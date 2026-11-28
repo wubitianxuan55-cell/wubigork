@@ -1,6 +1,8 @@
 // mock/memory.ts — 记忆/知识/资料域（T6-10.1 拆分自 lib/mock.ts，方法体零改动）。
 import type { AppBindings } from "../bridge";
 import type {
+  MemEntry,
+  MemFilter,
   ProfileFactView,
   SkillSuggestion,
 } from "../types";
@@ -16,6 +18,43 @@ const whisperProactiveCfg = {
   quietStartHour: -1,
   quietEndHour: -1,
 };
+
+// 记忆中枢只读服务（2026-11-28 重构）mock 数据：办公两条 + 画像一条，够走查外壳、
+// 筛选与详情；板块脑文档 / 图文 / 聊天按不可用如实返回。
+const memMockNow = "2026-11-28T12:00:00Z";
+const memMockEntries: MemEntry[] = [
+  {
+    source: "office", id: "qufei-koujing", title: "取费口径", summary: "二类工程按 2020 定额",
+    body: "取费按 2020 版定额，二次搬运费单独列项。", type: "project", kind: "semantic",
+    board: "office", workspace: "/mock/2630合并沧州", workspaceName: "2630合并沧州", workspaceCurrent: true,
+    mode: "cost", modeLabel: "造价", space: "work", status: "active",
+    createdAt: memMockNow, updatedAt: memMockNow,
+  },
+  {
+    source: "office", id: "reply-concise", title: "答复要精炼", summary: "反感小作文",
+    body: "方向 / 规划问题直接给两段短列表。", type: "feedback", kind: "procedural",
+    board: "office", workspace: "/mock/2630合并沧州", workspaceName: "2630合并沧州", workspaceCurrent: true,
+    modeLabel: "通用", space: "work", status: "pinned", pinned: true, updatedAt: memMockNow,
+  },
+  {
+    source: "profile", id: "user-role", title: "用户是造价工程师", summary: "做市政造价",
+    body: "常年做市政道路与排水的造价编制。", type: "user", kind: "semantic",
+    board: "main", space: "shared", status: "active", updatedAt: memMockNow,
+  },
+];
+
+// memMockFilter 与 Go 侧 memhub.visible 同口径的空间 / 工作区 / 模式 / 状态 / 关键词过滤。
+function memMockFilter(f: MemFilter = {}): MemEntry[] {
+  const want = new Set(f.sources ?? []);
+  let rows = memMockEntries.filter((e) => want.size === 0 || want.has(e.source));
+  if (f.space) rows = rows.filter((e) => e.space === f.space || e.space === "shared");
+  if (f.workspace) rows = rows.filter((e) => !e.workspace || e.workspace === f.workspace);
+  if (f.mode) rows = rows.filter((e) => e.mode === f.mode);
+  rows = f.status ? rows.filter((e) => e.status === f.status) : rows.filter((e) => e.status !== "archived");
+  const q = (f.query ?? "").trim().toLowerCase();
+  if (q) rows = rows.filter((e) => `${e.title} ${e.summary} ${e.body ?? ""}`.toLowerCase().includes(q));
+  return rows;
+}
 
 type MemoryMethods = Pick<
   AppBindings,
@@ -39,6 +78,8 @@ type MemoryMethods = Pick<
   | "MemoryRecall"
   | "WenxueMemoryBrowse"
   | "MemoryMorningBrief"
+  // 记忆中枢只读服务（2026-11-28 重构）。
+  | "MemorySources" | "MemoryEntries" | "MemorySummary"
 >;
 
 export function buildMemory(_s: MakeMockState): MemoryMethods {
@@ -425,6 +466,52 @@ export function buildMemory(_s: MakeMockState): MemoryMethods {
     // WenxueMemoryBrowse mock：图文脑独立库，mock 环境无图文引擎 → 诚实空态。
     async WenxueMemoryBrowse() {
       return { available: false, storeDir: "", count: 0, facts: [] };
+    },
+
+    // 记忆中枢只读服务（2026-11-28 重构）mock：来源清单 / 列表 / 确定性汇总。
+    async MemorySources() {
+      const count = (key: string) => memMockEntries.filter((e) => e.source === key).length;
+      return [
+        { key: "office", board: "office", label: "办公记忆", space: "work", available: true, writable: true, count: count("office"), note: "只有当前工作区可写" },
+        { key: "office-docs", board: "office", label: "板块脑文档", space: "work", available: false, writable: true, count: 0, note: "办公引擎未就绪" },
+        { key: "profile", board: "main", label: "用户画像", space: "shared", available: true, writable: true, count: count("profile") },
+        { key: "wenxue", board: "wenxue", label: "图文记忆", space: "work", available: false, writable: true, count: 0, note: "没有图文脑" },
+        { key: "whisper", board: "chat", label: "聊天记忆", space: "play", available: false, writable: true, count: 0, note: "没有聊天记忆数据" },
+      ];
+    },
+    async MemoryEntries(f: MemFilter = {}) {
+      const rows = memMockFilter(f);
+      const offset = Math.max(0, f.offset ?? 0);
+      const limit = f.limit && f.limit > 0 ? f.limit : 200;
+      return {
+        entries: rows.slice(offset, offset + limit), total: rows.length, limit, offset,
+        truncated: offset + limit < rows.length,
+      };
+    },
+    async MemorySummary(f: MemFilter = {}) {
+      const rows = memMockFilter(f);
+      const tally = (pick: (e: MemEntry) => string | undefined) =>
+        rows.reduce<Record<string, number>>((acc, e) => {
+          const k = pick(e);
+          if (k) acc[k] = (acc[k] ?? 0) + 1;
+          return acc;
+        }, {});
+      const paths = [...new Set(rows.map((e) => e.workspace).filter((p): p is string => !!p))];
+      return {
+        total: rows.length,
+        bySource: tally((e) => e.source),
+        byStatus: tally((e) => e.status),
+        byMode: tally((e) => (e.source === "office" || e.source === "wenxue" ? e.modeLabel : undefined)),
+        bySpace: tally((e) => e.space),
+        workspaces: paths.map((path) => {
+          const first = rows.find((e) => e.workspace === path);
+          return {
+            path, name: first?.workspaceName ?? "", current: !!first?.workspaceCurrent, unknown: false,
+            count: rows.filter((e) => e.workspace === path).length,
+          };
+        }),
+        overlaps: [], merges: [], conflicts: [], timeline: [],
+      };
     },
   };
 }

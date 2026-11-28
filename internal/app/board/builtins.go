@@ -100,10 +100,15 @@ var builtinManifests = []Manifest{
 		KeepAlive: Bool(true), Layout: "padded",
 		MenuOrder: 8, InMenu: Bool(true),
 		Space: SpaceWork, // 工位·记忆中枢
+		// 2026-11-28 记忆中枢重构：左轨 = 星图（默认）/ 全部记忆 / 各来源 / 探索 / 汇总。
+		// 与前端 boards/manifests.ts 的 MEMORYHUB_NAV 同步。
 		Nav: &NavSpec{Children: []NavChild{
-			{ID: "profile", Label: "用户画像"}, {ID: "office", Label: "办公记忆"},
-			{ID: "materials", Label: "项目资料"}, {ID: "whisper", Label: "聊天记忆"},
-			{ID: "graph", Label: "记忆图谱"}, {ID: "digitallife", Label: "数字生命"},
+			{ID: "atlas", Label: "星图"}, {ID: "all", Label: "全部记忆"},
+			{ID: "office", Label: "办公记忆"}, {ID: "profile", Label: "用户画像"},
+			{ID: "wenxue", Label: "图文记忆"}, {ID: "whisper", Label: "聊天记忆"},
+			{ID: "graph", Label: "记忆图谱"}, {ID: "materials", Label: "项目资料"},
+			{ID: "digitallife", Label: "数字生命"}, {ID: "database", Label: "数据库"},
+			{ID: "summary", Label: "汇总"},
 		}},
 		Bindings: []string{"MemoryB", "CostB"}, // 记忆库聚合（成本库已独立为一级板块）
 	},

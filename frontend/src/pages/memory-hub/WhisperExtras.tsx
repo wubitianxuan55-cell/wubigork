@@ -1,27 +1,19 @@
+// WhisperExtras.tsx — 聊天记忆库的「情节 / 纪念日」两页 + 关系图谱 + 导出归档。
+// 记忆中枢看板重构：自 gaea/components/memoryhub/WhisperMemoryLibrary.tsx 原样
+// 抽出（行为 / 文案 / 确认与错误处理逐条保持一致，v4.416 emoji→色点等同款保留）；
+// 「事实」页由共享浏览组件接管，不在本文件职责内（本组件不再拉取 WhisperMemories）。
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DownloadOutlined, HeartOutlined, ReadOutlined, IdcardOutlined, HomeOutlined, AimOutlined, SmileOutlined, ClockCircleOutlined, ShareAltOutlined, HistoryOutlined, CalendarOutlined, SoundOutlined } from "@ant-design/icons";
+import { DownloadOutlined, ReadOutlined, ShareAltOutlined, HistoryOutlined, CalendarOutlined, SoundOutlined } from "@ant-design/icons";
 import { Modal, message } from "antd";
-import { RefreshCw } from "../../icons";
-import { app } from "../../lib/bridge";
-import { DOMAIN_COLORS } from "../../lib/domainColors";
-import type { WhisperAnchorReplayView, WhisperAnchorView, WhisperEpisodeView, WhisperEpisodeReplayView, WhisperMemoryView } from "../../lib/types";
-import { EmptyState } from "../EmptyState";
-import { WhisperGraphPanel, currentPersonalityId } from "../../../components/WhisperGraphPanel";
-
-// 对齐后端 memory_taxonomy.go 6 domain（与 WhisperMemoryModal 一致）
-// 3.0 Wave 4：领域分类 emoji → antd 图标（MASTER「no emoji-as-icon」）
-const DOMAIN_LABELS: Record<string, string> = {
-  IDENTITY: "身份", SOCIAL: "社交", DAILY_LIFE: "日常",
-  PURSUITS: "追求", INNER_WORLD: "内心", TEMPORAL: "时间",
-};
-const DOMAIN_ICONS: Record<string, React.ReactNode> = {
-  IDENTITY: <IdcardOutlined />, SOCIAL: <HeartOutlined />, DAILY_LIFE: <HomeOutlined />,
-  PURSUITS: <AimOutlined />, INNER_WORLD: <SmileOutlined />, TEMPORAL: <ClockCircleOutlined />,
-};
-const DOMAIN_ORDER = ["IDENTITY", "SOCIAL", "DAILY_LIFE", "PURSUITS", "INNER_WORLD", "TEMPORAL"];
+import { RefreshCw } from "../../gaea/icons";
+import { app } from "../../gaea/lib/bridge";
+import { DOMAIN_COLORS } from "../../gaea/lib/domainColors";
+import type { WhisperAnchorReplayView, WhisperAnchorView, WhisperEpisodeView, WhisperEpisodeReplayView } from "../../gaea/lib/types";
+import { EmptyState } from "../../gaea/components/EmptyState";
+import { WhisperGraphPanel, currentPersonalityId } from "../../components/WhisperGraphPanel";
 
 // 主导情绪 → 效价色点（禁 emoji 当图标，MASTER 红线；色点+中文标签双通道，
-// 领域图标迁移同款先例见上 DOMAIN_ICONS）。色全走语义令牌，不手写 hex。
+// 先例为原 WhisperMemoryLibrary 事实页的领域图标迁移 DOMAIN_ICONS）。色全走语义令牌，不手写 hex。
 const EMOTION_TONES: Record<string, string> = {
   开心: "var(--md-sys-color-success)", 喜悦: "var(--md-sys-color-success)", 快乐: "var(--md-sys-color-success)",
   兴奋: "var(--md-sys-color-success)", 期待: "var(--md-sys-color-success)", 惊喜: "var(--md-sys-color-success)",
@@ -64,15 +56,20 @@ function formatTime(iso: string): string {
   return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** WhisperMemoryLibrary 右脑聊天记忆库（只读）：hermes.db 记忆事实 + 情节记忆浏览。 */
-export function WhisperMemoryLibrary() {
-  const [tab, setTab] = useState<"facts" | "episodes" | "anchors">("facts");
-  const [facts, setFacts] = useState<WhisperMemoryView[]>([]);
+export type WhisperExtrasTab = "episodes" | "anchors";
+
+export interface WhisperExtrasProps {
+  /** 初始页（缺省「情节」）；仅首挂载生效，之后由组件内 tab 切换接管。 */
+  initialTab?: WhisperExtrasTab;
+}
+
+/** WhisperExtras 聊天记忆库「情节 / 纪念日」（只读）：情节记忆 + 时间锚点浏览、关系图谱、导出归档。 */
+export function WhisperExtras(props: WhisperExtrasProps): JSX.Element {
+  const [tab, setTab] = useState<WhisperExtrasTab>(props.initialTab ?? "episodes");
   const [episodes, setEpisodes] = useState<WhisperEpisodeView[]>([]);
   const [anchors, setAnchors] = useState<WhisperAnchorView[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<WhisperMemoryView | null>(null);
   const [selectedEp, setSelectedEp] = useState<WhisperEpisodeView | null>(null);
   const [replay, setReplay] = useState<WhisperEpisodeReplayView | null>(null);
   const [replayLoading, setReplayLoading] = useState(false);
@@ -82,17 +79,23 @@ export function WhisperMemoryLibrary() {
   const [anchorReplayLoading, setAnchorReplayLoading] = useState(false);
   const [anchorReplayError, setAnchorReplayError] = useState("");
   const [graphOpen, setGraphOpen] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   const load = useCallback(() => {
     setLoading(true);
-    Promise.all([app.WhisperMemories(), app.WhisperEpisodes(), app.WhisperAnchors()])
-      .then(([fl, el, al]) => {
-        setFacts(fl);
+    setLoadError("");
+    // 2026-11-28 记忆中枢重构：加载失败不再吞——原文摆出来并给重试，不落回空态
+    // （原实现吞错，读失败和「没有情节」长得一样）。
+    Promise.all([app.WhisperEpisodes(), app.WhisperAnchors()])
+      .then(([el, al]) => {
         setEpisodes(el);
         setAnchors(al);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch((err) => {
+        setLoadError(String(err));
+        setLoading(false);
+      });
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -147,15 +150,6 @@ export function WhisperMemoryLibrary() {
   }, []);
 
   const q = query.trim().toLowerCase();
-  const filtered = useMemo(
-    () => facts.filter((f) =>
-      !q ||
-      f.subject.toLowerCase().includes(q) ||
-      f.summary.toLowerCase().includes(q) ||
-      f.subcategory.toLowerCase().includes(q),
-    ),
-    [facts, q],
-  );
   const filteredEpisodes = useMemo(
     () => episodes.filter((e) =>
       !q || e.summary.toLowerCase().includes(q) || e.dominantEmotion.toLowerCase().includes(q),
@@ -170,19 +164,6 @@ export function WhisperMemoryLibrary() {
     [anchors, q],
   );
 
-  // 按 6 domain 分组（未识别的归入"其他"）
-  const groups = useMemo(() => {
-    const byDomain = new Map<string, WhisperMemoryView[]>();
-    for (const f of filtered) {
-      const key = DOMAIN_ORDER.includes(f.domain) ? f.domain : "其他";
-      if (!byDomain.has(key)) byDomain.set(key, []);
-      byDomain.get(key)!.push(f);
-    }
-    const order = [...DOMAIN_ORDER];
-    if (byDomain.has("其他")) order.push("其他");
-    return order.filter((d) => byDomain.has(d)).map((d) => ({ domain: d, items: byDomain.get(d)! }));
-  }, [filtered]);
-
   return (
     <div className="h-full flex flex-col">
       {/* 工具条 */}
@@ -190,16 +171,8 @@ export function WhisperMemoryLibrary() {
         <div className="text-fg text-[13px] font-medium">聊天记忆</div>
         <span className="text-fg-faint text-[11px]">gaea 的人格记忆（hermes.db，只读）</span>
         <div className="ml-auto flex items-center gap-2">
-          {/* Tab 切换：事实 / 情节 */}
+          {/* Tab 切换：情节 / 纪念日 */}
           <div className="flex rounded-lg border border-border bg-bg p-0.5">
-            <button
-              className={`px-2.5 h-6.5 rounded-md text-[12px] transition-colors ${
-                tab === "facts" ? "bg-bg-elev text-fg shadow-sm" : "text-fg-faint hover:text-fg"
-              }`}
-              onClick={() => setTab("facts")}
-            >
-              事实
-            </button>
             <button
               className={`px-2.5 h-6.5 rounded-md text-[12px] transition-colors ${
                 tab === "episodes" ? "bg-bg-elev text-fg shadow-sm" : "text-fg-faint hover:text-fg"
@@ -226,7 +199,7 @@ export function WhisperMemoryLibrary() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`搜索${tab === "facts" ? "记忆" : tab === "episodes" ? "情节" : "纪念日"}…`}
+            placeholder={`搜索${tab === "episodes" ? "情节" : "纪念日"}…`}
             className="w-40 px-3 h-8 rounded-lg border border-border bg-bg text-fg text-[12px] placeholder:text-fg-faint outline-none focus:border-accent transition-colors"
           />
           <button
@@ -257,9 +230,15 @@ export function WhisperMemoryLibrary() {
 
       {/* 内容区 */}
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
+        {loadError && (
+          <p className="mh-error mh-inline-error" role="alert">
+            读取失败：{loadError}
+            <button type="button" className="mh-btn mh-btn--ghost" onClick={load}>重试</button>
+          </p>
+        )}
         {loading ? (
           <div className="py-10 text-center text-fg-faint text-[13px]">加载中…</div>
-        ) : tab === "episodes" ? (
+        ) : loadError ? null : tab === "episodes" ? (
           /* ── 情节时间线（时间倒序，情绪角标 + 强度条 + 关键词） ── */
           filteredEpisodes.length === 0 ? (
             <EmptyState message="暂无情节记忆 — 与 gaea 深入对话（≥3 轮/情绪峰值）后会自动沉淀记忆片段" />
@@ -308,7 +287,7 @@ export function WhisperMemoryLibrary() {
               })}
             </div>
           )
-        ) : tab === "anchors" ? (
+        ) : (
           /* ── 纪念日时间锚点（日期倒序，类型徽标 + 情绪） ── */
           filteredAnchors.length === 0 ? (
             <EmptyState message="暂无时间锚点 — 对话中提到生日/纪念日/里程碑并伴随情绪时，gaea 会自动沉淀「那一天」，点击即可回放原始对话" />
@@ -337,81 +316,8 @@ export function WhisperMemoryLibrary() {
               ))}
             </div>
           )
-        ) : filtered.length === 0 ? (
-          <EmptyState message="暂无聊天记忆 — 与角色对话产生的人格记忆会出现在这里（只读浏览）" />
-        ) : (
-          /* ── 事实分组列表 ── */
-          <div className="space-y-4">
-            {groups.map((g) => (
-              <div key={g.domain}>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span className="text-fg-dim" style={{ fontSize: 13, color: "var(--md-sys-color-text-secondary)" }}>{DOMAIN_ICONS[g.domain]}</span>
-                  <span className="text-fg-dim text-[12px] font-medium">{DOMAIN_LABELS[g.domain] ?? g.domain}</span>
-                  <span className="text-fg-faint text-[10.5px]">{g.items.length}</span>
-                </div>
-                <div className="space-y-1.5">
-                  {g.items.map((f) => (
-                    <div
-                      key={f.id}
-                      className="p-2.5 rounded-lg border border-border bg-bg-soft/50 hover:border-accent/50 cursor-pointer transition-colors"
-                      onClick={() => setSelected(f)}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="text-fg text-[12.5px] font-medium truncate">{f.subject}</span>
-                        {f.tier === "core" && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[10px]">核心</span>
-                        )}
-                        {f.status === "retired" && (
-                          <span className="px-1.5 py-0.5 rounded bg-bg-elev text-fg-faint text-[10px]">已退役</span>
-                        )}
-                        <span className="ml-auto shrink-0 text-fg-faint text-[10.5px]">
-                          W{f.weight.toFixed(1)} · C{f.confidence.toFixed(1)}
-                        </span>
-                      </div>
-                      <div className="mt-1 text-fg-dim text-[12px] leading-relaxed line-clamp-2">{f.summary}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
         )}
       </div>
-
-      {/* 事实详情弹窗 */}
-      <Modal
-        open={!!selected}
-        onCancel={() => setSelected(null)}
-        footer={null}
-        width={520}
-        destroyOnHidden
-        transitionName=""
-        maskTransitionName=""
-        title={
-          <span>
-            <span className="text-pink-400">聊天记忆</span>
-            {" · "}{selected?.subject}
-          </span>
-        }
-      >
-        {selected && (
-          <div className="space-y-2.5">
-            <div className="p-3 rounded-lg bg-bg-soft border border-border text-fg-dim text-[13px] leading-relaxed whitespace-pre-wrap">
-              {selected.summary}
-            </div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12px]">
-              <RowItem label="领域" value={selected.domain} />
-              <RowItem label="子类" value={selected.subcategory} />
-              <RowItem label="权重" value={selected.weight.toFixed(2)} />
-              <RowItem label="置信度" value={selected.confidence.toFixed(2)} />
-              <RowItem label="层级" value={selected.tier === "core" ? "核心" : selected.tier || "普通"} />
-              <RowItem label="状态" value={selected.status === "retired" ? "已退役" : "活跃"} />
-              <RowItem label="更新" value={selected.updatedAt ? new Date(selected.updatedAt).toLocaleString() : ""} />
-              <RowItem label="ID" value={selected.id} mono />
-            </div>
-          </div>
-        )}
-      </Modal>
 
       {/* 情节详情弹窗 */}
       <Modal

@@ -10,6 +10,10 @@ import type {
   MemoryGraphView,
   SemanticGraphView,
   MemoryHubOverview,
+  MemSourceView,
+  MemFilter,
+  MemPage,
+  MemSummary,
   MemorySuggestionsView,
   MemoryView,
   AIFeedbackItem,
@@ -61,6 +65,11 @@ export interface MemoryBindings {
   MemorySuggestions(): Promise<MemorySuggestionsView>;
   // ── 记忆中枢 ──
   MemoryHubOverview(): Promise<MemoryHubOverview>;
+  // 记忆中枢只读服务（2026-11-28 重构）：跨来源 / 跨工作区列记忆与确定性汇总。
+  // 全部只读；Filter.Workspace 必须在已知工作区清单内。
+  MemorySources(): Promise<MemSourceView[]>;
+  MemoryEntries(f: MemFilter): Promise<MemPage>;
+  MemorySummary(f: MemFilter): Promise<MemSummary>;
   ProfileList(): Promise<ProfileFactView[]>;
   ProfileSave(f: ProfileFactView): Promise<void>;
   ProfileDelete(name: string): Promise<void>;

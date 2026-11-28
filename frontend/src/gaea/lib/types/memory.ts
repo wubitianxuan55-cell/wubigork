@@ -1,5 +1,5 @@
 import type { WireShape } from "./shared";
-import type { app as AppModels } from "../../../../wailsjs/go/models";
+import type { app as AppModels, memhub as MemHubModels } from "../../../../wailsjs/go/models";
 
 // Memory panel payloads (desktop/app.go MemoryView).
 export type MemoryDoc = WireShape<AppModels.MemoryDoc>;
@@ -216,3 +216,15 @@ export interface AIFeedbackItem {
   /** RFC3339 */
   createdAt: string;
 }
+
+// ── 记忆中枢只读服务（2026-11-28 记忆中枢重构·包1）────────────────
+// 后端 internal/gaea/memhub：四个记忆库（办公 / 板块脑文档 / 画像 / 图文 / 聊天）
+// 归一成同一种条目，归属（工作区 / 模式 / 空间）与隐私过滤在服务端强制。
+// 别名统一走 WireShape<AppModels.memhub.X>。共享浏览组件 components/memory 自带
+// 一份字段同名、可选性更宽的接口，靠结构兼容对接。
+
+export type MemSourceView = WireShape<MemHubModels.SourceView>;
+export type MemEntry = WireShape<MemHubModels.Entry>;
+export type MemFilter = WireShape<MemHubModels.Filter>;
+export type MemPage = WireShape<MemHubModels.Page>;
+export type MemSummary = WireShape<MemHubModels.SummaryView>;

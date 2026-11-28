@@ -29,7 +29,7 @@ type MemoryDuplicateView struct {
 //
 // 与 memory.DistillMergeCandidates 是两套口径（审计 AP5-06 现场钉死，非同源
 // 复制，行为冻结中）：本函数=模糊相似度（textsim 对 描述+正文/标题 ≥ 阈值
-// 即报，人审建议面板，不设上限、不分区 space、保留方向=名称靠前）；
+// 即报，人审建议面板，不设上限、按空间分区、保留方向=名称靠前）；
 // DistillMergeCandidates=确定性检测（归一化同名异写/同类型同描述逐字相等，
 // 仅同 space 内成对，上限 8，保留方向=UpdatedAt 较新），其「宁漏勿误」纪律
 // 刻意拒绝模糊相似度——误合并记忆是不可逆伤害，故两套输出必然有交集之外
@@ -37,6 +37,11 @@ type MemoryDuplicateView struct {
 // 对同输入的差异已由 gaea_memory_meta_compare_test.go 钉成机器可见事实；
 // 是否把本函数收敛为 DistillMergeCandidates 的映射（改绑定输出）或从绑定面
 // 移除（改绑定面）在拍板池，未拍板前维持现状。
+//
+// 2026-11-28 记忆中枢重构：两臂都按空间分区（工位 / 乐园的事实不配对）。原因
+// 是本面板的输出直接喂 GaeaMemoryMerge——此前一对分属两个空间的「重复」可以被
+// 合并，等于乐园记忆并进工位（或反之），踩双空间红线；DistillMergeCandidates
+// 一直按空间分区，本函数补齐同一条纪律。收敛与否的拍板池问题不受影响。
 func (a *App) GaeaMemoryDuplicates(min float64) []MemoryDuplicateView {
 	if min <= 0 {
 		min = 0.55
@@ -63,6 +68,9 @@ func (a *App) GaeaMemoryDuplicates(min float64) []MemoryDuplicateView {
 	}
 	for i := 0; i < len(facts); i++ {
 		for j := i + 1; j < len(facts); j++ {
+			if facts[i].Space != facts[j].Space {
+				continue // 工位 / 乐园不配对：合并绝不跨空间
+			}
 			score := memoryFactSimilarity(facts[i], facts[j])
 			if score >= min {
 				add(facts[i].Name, facts[i].Title, facts[j].Name, facts[j].Title, score, "fuzzy")
@@ -74,7 +82,7 @@ func (a *App) GaeaMemoryDuplicates(min float64) []MemoryDuplicateView {
 	for _, p := range a.vectorConsolidatePairs() {
 		ka, kOK := factsByName(facts, p.A)
 		kb, k2OK := factsByName(facts, p.B)
-		if !kOK || !k2OK {
+		if !kOK || !k2OK || ka.Space != kb.Space {
 			continue
 		}
 		add(ka.Name, ka.Title, kb.Name, kb.Title, p.Score, "vector")
@@ -158,8 +166,8 @@ func (a *App) GaeaMemoryMerge(targetName string, sourceNames []string) (string, 
 			continue
 		}
 		src, ok := byName[sn]
-		if !ok {
-			continue
+		if !ok || src.Space != target.Space {
+			continue // 跨空间的来源不并：工位 / 乐园各自成库（双空间红线）
 		}
 		for _, t := range src.Tags {
 			tagSet[t] = true

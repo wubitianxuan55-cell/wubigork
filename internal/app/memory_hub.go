@@ -10,6 +10,7 @@ import (
 
 	"github.com/gaea/gaea/internal/gaea/config"
 	"github.com/gaea/gaea/internal/gaea/db"
+	"github.com/gaea/gaea/internal/gaea/memhub"
 	"github.com/gaea/gaea/internal/gaea/memory"
 	"github.com/gaea/gaea/internal/gaea/pins"
 	"github.com/gaea/gaea/internal/whisper"
@@ -106,6 +107,26 @@ func (a *App) whisperDataRootSafe() string {
 	return a.whisperDataRoot
 }
 
+// hubWhisperFacts 是中枢透镜下可见的聊天（轻语）事实：滤掉 privacy_level 为
+// intimate / explicit 的条目（判据与引擎 FactStore.PrivacyFilter 同款）。中枢是
+// 工位面板上的只读透镜，恒按 adult 模式关闭处理——2026-11-28 前中枢各面（库页、
+// 3D 图谱、总览计数）都不过滤，所有人格的全部事实一览无余。
+func (a *App) hubWhisperFacts() []whisper.MemoryFact {
+	root := a.whisperDataRootSafe()
+	if root == "" {
+		return nil
+	}
+	all := whisperdb.LoadFactsFromDB(root)
+	out := make([]whisper.MemoryFact, 0, len(all))
+	for _, f := range all {
+		if f.PrivacyLevel == "intimate" || f.PrivacyLevel == "explicit" {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
 // officeStoreOverride 测试注入的隔离办公记忆存储（避免触碰真实用户库）。
 var (
 	officeStoreOverride    memory.Store
@@ -180,7 +201,7 @@ func (a *App) GaeaProfileConflicts() []string {
 // GaeaWhisperMemories 返回轻语（hermes.db）记忆事实只读列表。
 // 轻语记忆由 gaea 自己管理，记忆中枢只读浏览，不提供写入。
 func (a *App) GaeaWhisperMemories() []WhisperMemoryView {
-	facts := whisperdb.LoadFactsFromDB(a.whisperDataRoot)
+	facts := a.hubWhisperFacts()
 	out := make([]WhisperMemoryView, 0, len(facts))
 	for _, f := range facts {
 		out = append(out, WhisperMemoryView{
@@ -258,40 +279,58 @@ type WenxueMemoryBrowseView struct {
 	Facts     []WenxueMemoryFactView `json:"facts"`
 }
 
-// hubWenxueBrainStore 图文脑 facts 存储（跨书全览：List 不过滤项目）。
-func (a *App) hubWenxueBrainStore() memory.Store {
+// wenxueBookStore 图文脑里「当前这本书」的 facts 存储。引擎按书的工作区路径
+// 分桶写入（facts.project = slugify(书目录)），读必须用同一个 cwd。
+//
+// 2026-11-28 记忆中枢重构盘底：此前这里传的是 ""，等于按 gaea 进程目录找桶，
+// 引擎写的那本书的桶永远读不到——用真实库只读核实：线上图文脑只有
+// 「天下第一」一个桶，中枢图文库与文学板块记忆面板却都读空；两边的单测都用
+// cwd="" 播种再用同一个错的 Store 读，自洽通过。
+func (a *App) wenxueBookStore() memory.Store {
 	dir := wenxueBrainDir()
 	if dir == "" {
 		return memory.Store{}
 	}
-	return memory.SQLiteStoreFor(db.GetDatabase(dir), dir, "")
+	return memory.SQLiteStoreFor(db.GetDatabase(dir), dir, wenxueWorkspace())
 }
 
-// GaeaWenxueMemoryBrowse 图文脑记忆只读浏览（中枢图文库数据面）。
+// GaeaWenxueMemoryBrowse 图文脑记忆只读浏览（跨书全览）。取数走记忆中枢只读
+// 服务（internal/gaea/memhub）：跨项目列举、隐藏作品恒滤、项目桶对回书。
 func (a *App) GaeaWenxueMemoryBrowse() WenxueMemoryBrowseView {
 	view := WenxueMemoryBrowseView{Facts: []WenxueMemoryFactView{}}
-	dir := wenxueBrainDir()
-	if dir == "" {
+	if wenxueBrainDir() == "" {
 		return view
 	}
 	view.Available = true
-	view.StoreDir = dir
-	for _, m := range a.hubWenxueBrainStore().List() {
-		view.Facts = append(view.Facts, WenxueMemoryFactView{
-			Name:        m.Name,
-			Title:       m.Title,
-			Description: m.Description,
-			Type:        string(m.Type),
-			Body:        m.Body,
-			Space:       m.Space,
-			UpdatedAt:   fmtTimeOrEmpty(m.UpdatedAt),
-			LastUsedAt:  fmtTimeOrEmpty(m.LastUsedAt),
-			Pinned:      m.Pinned,
-			Invalid:     !m.InvalidAt.IsZero(),
-		})
+	view.StoreDir = wenxueBrainDir()
+	page, err := a.memHub().List(memhub.Filter{Sources: []string{memhub.SourceWenxue}, Limit: memhub.MaxLimit})
+	if err == nil {
+		for _, e := range page.Entries {
+			view.Facts = append(view.Facts, WenxueMemoryFactView{
+				Name:        e.ID,
+				Title:       e.Title,
+				Description: e.Summary,
+				Type:        e.Type,
+				Body:        e.Body,
+				Space:       e.Space,
+				UpdatedAt:   e.UpdatedAt,
+				LastUsedAt:  e.LastUsedAt,
+				Pinned:      e.Pinned,
+				Invalid:     e.Status == memhub.StatusInvalid,
+			})
+		}
 	}
 	view.Count = len(view.Facts)
 	return view
+}
+
+// hubWenxueEntries 图文脑在中枢透镜下的可见条目（跨书、隐藏作品已滤）。
+func (a *App) hubWenxueEntries() []memhub.Entry {
+	page, err := a.memHub().List(memhub.Filter{Sources: []string{memhub.SourceWenxue}, Limit: memhub.MaxLimit})
+	if err != nil {
+		return nil
+	}
+	return page.Entries
 }
 
 // GaeaMemoryHubOverview 返回记忆中枢聚合总览：各库条目数 + 最近更新时间。
@@ -300,9 +339,17 @@ func (a *App) GaeaMemoryHubOverview() MemoryHubOverview {
 
 	ov.ProfileCount = len(a.hubProfileStore().All())
 	ov.OfficeCount = len(a.hubOfficeStore().List())
-	ov.WhisperCount = len(whisperdb.LoadFactsFromDB(a.whisperDataRoot))
+	ov.WhisperCount = len(a.hubWhisperFacts())
+	// 图文脑取数走只读服务（跨书 + 隐藏作品恒滤），不再按进程目录桶硬读。
+	var wenxueLatest time.Time
 	if wenxueBrainDir() != "" {
-		ov.WenxueCount = len(a.hubWenxueBrainStore().List())
+		wenxue := a.hubWenxueEntries()
+		ov.WenxueCount = len(wenxue)
+		for _, e := range wenxue {
+			if t, err := time.Parse(time.RFC3339, e.UpdatedAt); err == nil && t.After(wenxueLatest) {
+				wenxueLatest = t
+			}
+		}
 	}
 	ov.PinnedCount = hubPinnedCount()
 	// 数据库存档计数（v4.479）：跨工作区走查会话/附件目录，只 stat 不读内容。
@@ -316,16 +363,13 @@ func (a *App) GaeaMemoryHubOverview() MemoryHubOverview {
 	// 最近更新时间：办公 facts（与文学脑，若启用）里最近一次写入/修订的时间。
 	// 旧成本库退役（2026-11-26）前这里只看成本条目的 UpdatedAt。
 	var latest time.Time
-	stores := []memory.Store{a.hubOfficeStore()}
-	if wenxueBrainDir() != "" {
-		stores = append(stores, a.hubWenxueBrainStore())
-	}
-	for _, st := range stores {
-		for _, m := range st.List() {
-			if m.UpdatedAt.After(latest) {
-				latest = m.UpdatedAt
-			}
+	for _, m := range a.hubOfficeStore().List() {
+		if m.UpdatedAt.After(latest) {
+			latest = m.UpdatedAt
 		}
+	}
+	if wenxueLatest.After(latest) {
+		latest = wenxueLatest
 	}
 	if !latest.IsZero() {
 		ov.LatestUpdated = latest.Format("2006-01-02 15:04")
@@ -429,11 +473,8 @@ func (a *App) GaeaMemoryGraph() MemoryGraphView {
 		}
 	}
 
-	// 轻语事实（按权重取前 N，控制规模）；数据根目录未配置时跳过
-	var whisperFacts []whisper.MemoryFact
-	if a.whisperDataRootSafe() != "" {
-		whisperFacts = whisperdb.LoadFactsFromDB(a.whisperDataRootSafe())
-	}
+	// 轻语事实（按权重取前 N，控制规模）；只取中枢透镜下可见的（隐私级已滤）。
+	whisperFacts := a.hubWhisperFacts()
 	sort.Slice(whisperFacts, func(i, j int) bool { return whisperFacts[i].Weight > whisperFacts[j].Weight })
 	for i, f := range whisperFacts {
 		if i >= whisperGraphN {

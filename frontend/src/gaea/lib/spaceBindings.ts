@@ -495,6 +495,11 @@ export const GAEA_METHOD_FACETS = {
   SkillDistillDecide: "work",
   SkillStats: "work",
   MemoryHubOverview: "work",
+  // 记忆中枢只读服务（2026-11-28 重构）：跨来源 / 跨工作区列记忆与确定性汇总。
+  // 空间过滤与隐私恒滤在服务端强制；中枢是工位面板，这里标 work。
+  MemorySources: "work",
+  MemoryEntries: "work",
+  MemorySummary: "work",
   WenxueMemoryBrowse: "work",
   // 数据库存档（v4.479）：本设备聊天记录/上传文件管理，记忆中枢 work 面。
   DatabaseOverview: "work",

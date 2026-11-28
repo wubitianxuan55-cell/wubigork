@@ -4,6 +4,7 @@ package app
 
 import (
 	"github.com/gaea/gaea/internal/gaea/feedback"
+	"github.com/gaea/gaea/internal/gaea/memhub"
 	"github.com/gaea/gaea/internal/whisper"
 )
 
@@ -17,6 +18,7 @@ func (b *MemoryB) GaeaMemory() MemoryView { return b.a.GaeaMemory() }
 func (b *MemoryB) GaeaMemoryArchivedList(limit int, offset int) (MemoryArchivedPage, error) { return b.a.GaeaMemoryArchivedList(limit, offset) }
 func (b *MemoryB) GaeaMemoryCleanupArchived() (int, error) { return b.a.GaeaMemoryCleanupArchived() }
 func (b *MemoryB) GaeaMemoryDuplicates(min float64) []MemoryDuplicateView { return b.a.GaeaMemoryDuplicates(min) }
+func (b *MemoryB) GaeaMemoryEntries(f memhub.Filter) (memhub.Page, error) { return b.a.GaeaMemoryEntries(f) }
 func (b *MemoryB) GaeaMemoryEvalRun() (MemoryEvalReport, error) { return b.a.GaeaMemoryEvalRun() }
 func (b *MemoryB) GaeaMemoryFeedback(messageID string, rating string, excerpt string, space string) error { return b.a.GaeaMemoryFeedback(messageID, rating, excerpt, space) }
 func (b *MemoryB) GaeaMemoryGraph() MemoryGraphView { return b.a.GaeaMemoryGraph() }
@@ -28,7 +30,9 @@ func (b *MemoryB) GaeaMemoryPin(name string, pinned bool) error { return b.a.Gae
 func (b *MemoryB) GaeaMemoryRecall(query string, limit int) MemoryRecallView { return b.a.GaeaMemoryRecall(query, limit) }
 func (b *MemoryB) GaeaMemorySemanticGraph() SemanticGraphView { return b.a.GaeaMemorySemanticGraph() }
 func (b *MemoryB) GaeaMemorySetRetentionDays(days int) error { return b.a.GaeaMemorySetRetentionDays(days) }
+func (b *MemoryB) GaeaMemorySources() []memhub.SourceView { return b.a.GaeaMemorySources() }
 func (b *MemoryB) GaeaMemorySuggestions() MemorySuggestionsView { return b.a.GaeaMemorySuggestions() }
+func (b *MemoryB) GaeaMemorySummary(f memhub.Filter) (memhub.SummaryView, error) { return b.a.GaeaMemorySummary(f) }
 func (b *MemoryB) GaeaMemoryUnarchive(name string) error { return b.a.GaeaMemoryUnarchive(name) }
 func (b *MemoryB) GaeaMemoryUnarchiveBatch(names []string) (int, error) { return b.a.GaeaMemoryUnarchiveBatch(names) }
 func (b *MemoryB) GaeaProfileConflicts() []string { return b.a.GaeaProfileConflicts() }

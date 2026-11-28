@@ -16,7 +16,7 @@
 //（v4.285），argc 按收窄后的门面形参计；variadic=true 的名字契约测试按
 // 「至少 argc-1 个」放宽。
 //
-// 共 689 名（原生变参 18 名已收窄标注）。
+// 共 692 名（原生变参 18 名已收窄标注）。
 
 export const bindingSignatures = {
   AddCustomEngine: { argc: 3, variadic: false, params: "name string, baseURL string, apiKey string" },
@@ -195,6 +195,7 @@ export const bindingSignatures = {
   GaeaMemoryArchivedList: { argc: 2, variadic: false, params: "limit int, offset int" },
   GaeaMemoryCleanupArchived: { argc: 0, variadic: false, params: "" },
   GaeaMemoryDuplicates: { argc: 1, variadic: false, params: "min float64" },
+  GaeaMemoryEntries: { argc: 1, variadic: false, params: "f memhub.Filter" },
   GaeaMemoryEvalRun: { argc: 0, variadic: false, params: "" },
   GaeaMemoryFeedback: { argc: 4, variadic: false, params: "messageID string, rating string, excerpt string, space string" },
   GaeaMemoryGraph: { argc: 0, variadic: false, params: "" },
@@ -206,7 +207,9 @@ export const bindingSignatures = {
   GaeaMemoryRecall: { argc: 2, variadic: false, params: "query string, limit int" },
   GaeaMemorySemanticGraph: { argc: 0, variadic: false, params: "" },
   GaeaMemorySetRetentionDays: { argc: 1, variadic: false, params: "days int" },
+  GaeaMemorySources: { argc: 0, variadic: false, params: "" },
   GaeaMemorySuggestions: { argc: 0, variadic: false, params: "" },
+  GaeaMemorySummary: { argc: 1, variadic: false, params: "f memhub.Filter" },
   GaeaMemoryUnarchive: { argc: 1, variadic: false, params: "name string" },
   GaeaMemoryUnarchiveBatch: { argc: 1, variadic: false, params: "names []string" },
   GaeaMeta: { argc: 0, variadic: false, params: "" },
@@ -710,5 +713,5 @@ export const bindingSignatures = {
   WhisperWeixinStatus: { argc: 0, variadic: false, params: "" },
 } as const;
 
-// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 689。
-export const bindingSignatureCount = 689;
+// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 692。
+export const bindingSignatureCount = 692;

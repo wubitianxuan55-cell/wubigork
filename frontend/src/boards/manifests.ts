@@ -85,10 +85,15 @@ const SETTINGS_NAV: BoardNavChild[] = [
   { id: 'security', label: '安全' }, { id: 'data', label: '数据' },
   { id: 'about', label: '关于' },
 ]
+// 2026-11-28 记忆中枢重构：左轨 = 星图（默认）/ 全部记忆 / 各来源 / 探索 / 汇总。
+// 与 Go board/builtins.go 的 memoryhub Nav 同步。
 const MEMORYHUB_NAV: BoardNavChild[] = [
-  { id: 'profile', label: '用户画像' }, { id: 'office', label: '办公记忆' },
-  { id: 'materials', label: '项目资料' }, { id: 'whisper', label: '聊天记忆' },
-  { id: 'graph', label: '记忆图谱' }, { id: 'digitallife', label: '数字生命' },
+  { id: 'atlas', label: '星图' }, { id: 'all', label: '全部记忆' },
+  { id: 'office', label: '办公记忆' }, { id: 'profile', label: '用户画像' },
+  { id: 'wenxue', label: '图文记忆' }, { id: 'whisper', label: '聊天记忆' },
+  { id: 'graph', label: '记忆图谱' }, { id: 'materials', label: '项目资料' },
+  { id: 'digitallife', label: '数字生命' }, { id: 'database', label: '数据库' },
+  { id: 'summary', label: '汇总' },
 ]
 // 造价数据库（2026-11-25 推倒重建）：三级造价数据 清单 → 定额 → 工料机。
 // 与 Go board/builtins.go 的 cost Nav 同步，防 normalizeManifests 后端字段优先导致分裂。

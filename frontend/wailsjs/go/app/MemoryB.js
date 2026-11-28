@@ -26,6 +26,10 @@ export function GaeaMemoryDuplicates(arg1) {
   return window['go']['app']['MemoryB']['GaeaMemoryDuplicates'](arg1);
 }
 
+export function GaeaMemoryEntries(arg1) {
+  return window['go']['app']['MemoryB']['GaeaMemoryEntries'](arg1);
+}
+
 export function GaeaMemoryEvalRun() {
   return window['go']['app']['MemoryB']['GaeaMemoryEvalRun']();
 }
@@ -70,8 +74,16 @@ export function GaeaMemorySetRetentionDays(arg1) {
   return window['go']['app']['MemoryB']['GaeaMemorySetRetentionDays'](arg1);
 }
 
+export function GaeaMemorySources() {
+  return window['go']['app']['MemoryB']['GaeaMemorySources']();
+}
+
 export function GaeaMemorySuggestions() {
   return window['go']['app']['MemoryB']['GaeaMemorySuggestions']();
+}
+
+export function GaeaMemorySummary(arg1) {
+  return window['go']['app']['MemoryB']['GaeaMemorySummary'](arg1);
 }
 
 export function GaeaMemoryUnarchive(arg1) {

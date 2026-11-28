@@ -92,6 +92,13 @@ func wenxuePersistWorkspace(abs string) {
 // 条目带成人等级（adultLevel，读 书籍信息.md 档位行）；锁定态（PIN 已设未
 // 解锁）下隐藏清单内的书不进列表（私密保护面，见 wenxue_privacy.go）。
 func (a *App) WenxueListWorkspaces() []WorkspaceView {
+	return a.wenxueFilterHiddenWorkspaces(wenxueAllWorkspaces())
+}
+
+// wenxueAllWorkspaces 列出图文根下的全部书工作空间，不过滤隐藏作品（列表绑定
+// 过滤后再展示）。记忆中枢需要这份完整清单：它要把图文脑里的项目桶对回书，
+// 并据此判断哪些桶属于隐藏作品（2026-11-28 记忆中枢重构）。
+func wenxueAllWorkspaces() []WorkspaceView {
 	root := wenxueWorkspaceRoot()
 	_ = os.MkdirAll(root, 0o755)
 	current := wenxueWorkspace()
@@ -119,7 +126,7 @@ func (a *App) WenxueListWorkspaces() []WorkspaceView {
 		}
 		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
 	})
-	return a.wenxueFilterHiddenWorkspaces(out)
+	return out
 }
 
 // WenxueMeta 返回图文侧看到的会话元信息（2026-11-15 刀1）：独立引擎锚——

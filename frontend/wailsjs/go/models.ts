@@ -6828,6 +6828,352 @@ export namespace herdsman {
 
 }
 
+export namespace memhub {
+	
+	export class Conflict {
+	    name: string;
+	    detail?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Conflict(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class Entry {
+	    source: string;
+	    id: string;
+	    title: string;
+	    summary: string;
+	    body?: string;
+	    type?: string;
+	    kind?: string;
+	    tags?: string[];
+	    board: string;
+	    workspace?: string;
+	    workspaceName?: string;
+	    workspaceCurrent?: boolean;
+	    workspaceBucket?: string;
+	    workspaceUnknown?: boolean;
+	    mode?: string;
+	    modeLabel?: string;
+	    space?: string;
+	    status: string;
+	    pinned?: boolean;
+	    persona?: string;
+	    personaName?: string;
+	    domain?: string;
+	    subcategory?: string;
+	    weight?: number;
+	    confidence?: number;
+	    tier?: string;
+	    createdAt?: string;
+	    updatedAt?: string;
+	    lastUsedAt?: string;
+	    sourceSession?: string;
+	    sourceMessage?: string;
+	    archivedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Entry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.summary = source["summary"];
+	        this.body = source["body"];
+	        this.type = source["type"];
+	        this.kind = source["kind"];
+	        this.tags = source["tags"];
+	        this.board = source["board"];
+	        this.workspace = source["workspace"];
+	        this.workspaceName = source["workspaceName"];
+	        this.workspaceCurrent = source["workspaceCurrent"];
+	        this.workspaceBucket = source["workspaceBucket"];
+	        this.workspaceUnknown = source["workspaceUnknown"];
+	        this.mode = source["mode"];
+	        this.modeLabel = source["modeLabel"];
+	        this.space = source["space"];
+	        this.status = source["status"];
+	        this.pinned = source["pinned"];
+	        this.persona = source["persona"];
+	        this.personaName = source["personaName"];
+	        this.domain = source["domain"];
+	        this.subcategory = source["subcategory"];
+	        this.weight = source["weight"];
+	        this.confidence = source["confidence"];
+	        this.tier = source["tier"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	        this.lastUsedAt = source["lastUsedAt"];
+	        this.sourceSession = source["sourceSession"];
+	        this.sourceMessage = source["sourceMessage"];
+	        this.archivedAt = source["archivedAt"];
+	    }
+	}
+	export class EntryRef {
+	    source: string;
+	    id: string;
+	    title: string;
+	    workspaceName?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new EntryRef(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.workspaceName = source["workspaceName"];
+	    }
+	}
+	export class Filter {
+	    sources?: string[];
+	    workspace?: string;
+	    mode?: string;
+	    space?: string;
+	    status?: string;
+	    type?: string;
+	    kind?: string;
+	    query?: string;
+	    ids?: string[];
+	    persona?: string;
+	    limit?: number;
+	    offset?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Filter(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sources = source["sources"];
+	        this.workspace = source["workspace"];
+	        this.mode = source["mode"];
+	        this.space = source["space"];
+	        this.status = source["status"];
+	        this.type = source["type"];
+	        this.kind = source["kind"];
+	        this.query = source["query"];
+	        this.ids = source["ids"];
+	        this.persona = source["persona"];
+	        this.limit = source["limit"];
+	        this.offset = source["offset"];
+	    }
+	}
+	export class MergePair {
+	    keep: string;
+	    archive: string;
+	    reason: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MergePair(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.keep = source["keep"];
+	        this.archive = source["archive"];
+	        this.reason = source["reason"];
+	    }
+	}
+	export class Overlap {
+	    title: string;
+	    entries: EntryRef[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Overlap(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.entries = this.convertValues(source["entries"], EntryRef);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Page {
+	    entries: Entry[];
+	    total: number;
+	    limit: number;
+	    offset: number;
+	    truncated: boolean;
+	    notes?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Page(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.entries = this.convertValues(source["entries"], Entry);
+	        this.total = source["total"];
+	        this.limit = source["limit"];
+	        this.offset = source["offset"];
+	        this.truncated = source["truncated"];
+	        this.notes = source["notes"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SourceView {
+	    key: string;
+	    board: string;
+	    label: string;
+	    space: string;
+	    available: boolean;
+	    writable: boolean;
+	    count: number;
+	    storeDir?: string;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SourceView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.board = source["board"];
+	        this.label = source["label"];
+	        this.space = source["space"];
+	        this.available = source["available"];
+	        this.writable = source["writable"];
+	        this.count = source["count"];
+	        this.storeDir = source["storeDir"];
+	        this.note = source["note"];
+	    }
+	}
+	export class TimelinePoint {
+	    week: string;
+	    count: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TimelinePoint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.week = source["week"];
+	        this.count = source["count"];
+	    }
+	}
+	export class WorkspaceCount {
+	    path?: string;
+	    name?: string;
+	    current?: boolean;
+	    unknown?: boolean;
+	    count: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new WorkspaceCount(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.name = source["name"];
+	        this.current = source["current"];
+	        this.unknown = source["unknown"];
+	        this.count = source["count"];
+	    }
+	}
+	export class SummaryView {
+	    total: number;
+	    bySource: Record<string, number>;
+	    byStatus: Record<string, number>;
+	    byMode: Record<string, number>;
+	    bySpace: Record<string, number>;
+	    workspaces: WorkspaceCount[];
+	    overlaps: Overlap[];
+	    merges: MergePair[];
+	    conflicts: Conflict[];
+	    timeline: TimelinePoint[];
+	    notes?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SummaryView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.total = source["total"];
+	        this.bySource = source["bySource"];
+	        this.byStatus = source["byStatus"];
+	        this.byMode = source["byMode"];
+	        this.bySpace = source["bySpace"];
+	        this.workspaces = this.convertValues(source["workspaces"], WorkspaceCount);
+	        this.overlaps = this.convertValues(source["overlaps"], Overlap);
+	        this.merges = this.convertValues(source["merges"], MergePair);
+	        this.conflicts = this.convertValues(source["conflicts"], Conflict);
+	        this.timeline = this.convertValues(source["timeline"], TimelinePoint);
+	        this.notes = source["notes"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+
+}
+
 export namespace modelengine {
 	
 	export class EngineStatus {
