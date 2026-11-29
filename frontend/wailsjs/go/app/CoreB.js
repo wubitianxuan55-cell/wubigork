@@ -18,6 +18,10 @@ export function DeleteProject(arg1) {
   return window['go']['app']['CoreB']['DeleteProject'](arg1);
 }
 
+export function GaeaFigureProbe(arg1) {
+  return window['go']['app']['CoreB']['GaeaFigureProbe'](arg1);
+}
+
 export function GaeaSpaceActivate(arg1) {
   return window['go']['app']['CoreB']['GaeaSpaceActivate'](arg1);
 }
