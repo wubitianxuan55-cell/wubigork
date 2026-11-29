@@ -4,6 +4,19 @@
   `releases/gaea-context-tokens-20261129-6bb3e7bb/`（exe `4051e1b5…`）；四件回写 `build/bin` 与装机位一致。
   安装时遇到一次 `gaea.exe` 文件占用（Copy-Item IOException），确认无 gaea 进程后重试即过。
 
+## 2026-11-29 上下文时间线缺数据修复 + 打包装机（8ea6c034）
+
+- **现象**：上下文时间线无柱、步骤 brief 空、统计卡 0；用户问“是不是漏了传送信息”。
+- **根因**：上游图表读 `RequestRecord` 扁平字段（`time/total/system...`）与 `ContextEventRecord`
+  （`time` + `compaction/model` 等 kind）；gaea 传的是 `ts + category 嵌套` 原样对象，全部 undefined。
+- **修复**：`contextui/adapter/timeline.ts` 加 request/event/counts/last 映射（详见包 PACKAGE-INFO）；
+  真机 dev 截图 `.tmp/ctx-timeline4.png`：时间线堆叠柱与 y 轴 42.7k/32.0k/…、步骤 brief
+  （实际 350.6k / 输出 93 / 缓存 99.88%）、统计卡 2 轮次/60 步/注入 6 全部出数。
+- **打包**：提交 `8ea6c034`；干净树 `.worktrees/pkg-8ea6c034`（已回收）；前端 27.82s；
+  payload 冒烟 200；INSTALL OK（**PID 32472**，started 15:57:37 > build 15:56:40）；
+  四件回写 `build/bin` 与装机位一致。包 `releases/gaea-context-timeline-20261129-8ea6c034/`，
+  exe `0c0fdb77…1870a6`。装机时先遇 KILL FAIL（旧壳未退），确认无 gaea 进程后重装即过。
+
 ## 2026-11-29 上下文 UI 底色/分区修复：DSH token 桥 + 打包装机（2130e9ed）
 
 - **现象**：上游 dsh-context 组件读 `--dsw-alias-*`（bg-layer / border-l* / label-* / state-* / shadow），
