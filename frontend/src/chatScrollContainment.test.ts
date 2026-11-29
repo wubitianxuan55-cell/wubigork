@@ -106,8 +106,8 @@ describe('chat and voice scroll containment', () => {
     expect(dock).toContain('left: 50%')
     expect(commandRow).toContain('display: flex')
     expect(commandRow).toContain('justify-content: center')
-    expect(primary).toContain('border-radius: 999px')
-    expect(diagnostics).toContain('border-radius: 999px')
+    expect(primary).toContain('border-radius: 8px')
+    expect(diagnostics).toContain('border-radius: 8px')
   })
 
   it('keeps the transcript translucent in both light and dark themes', () => {

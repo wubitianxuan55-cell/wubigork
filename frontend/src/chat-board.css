@@ -106,7 +106,7 @@
   align-items: center;
   gap: 4px;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: 8px;
   border: 1px solid var(--md-sys-color-outline-variant);
   background: color-mix(in srgb, var(--md-sys-color-surface-container-high) 70%, transparent);
 }
@@ -121,7 +121,7 @@
   font-size: 12px;
   line-height: 1;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: 8px;
   cursor: pointer;
   transition: background 180ms, color 180ms, box-shadow 180ms;
 }
@@ -167,7 +167,7 @@
   align-items: center;
   gap: 5px;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -222,7 +222,7 @@
 .chat-user-capsule {
   max-width: min(72%, 560px);
   padding: 9px 15px;
-  border-radius: 18px 18px 5px 18px;
+  border-radius: 12px 12px 5px 12px;
   /* 3.0 用户气泡语义色：primary-container 底 + on-primary-container 文字（12 主题对比度 ≥4.5:1） */
   background: var(--md-sys-color-primary-container);
   border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 26%, transparent);
@@ -246,7 +246,7 @@
 .chat-assistant-name .ai-dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--gaea-glow);
   box-shadow: 0 0 8px var(--gaea-glow);
 }
@@ -597,7 +597,7 @@
 .chat-wel-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--gaea-glow);
   box-shadow: 0 0 8px var(--gaea-glow);
   animation: chatWelBlink 2.2s ease-in-out infinite;
@@ -627,7 +627,7 @@
 .chat-suggestion-card {
   position: relative;
   padding: 14px 15px;
-  border-radius: 14px;
+  border-radius: 10px;
   border: 1px solid var(--md-sys-color-outline-variant);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--gaea-glow) 5%, transparent), transparent 46%),
@@ -726,7 +726,7 @@
   gap: 6px;
   padding: 7px 9px;
   pointer-events: auto;
-  border-radius: 22px;
+  border-radius: 16px;
   transition: border-color 200ms, box-shadow 200ms;
 }
 
@@ -739,7 +739,7 @@
   top: 0;
   height: 1px;
   background: var(--v3-edge);
-  border-radius: 22px 22px 0 0;
+  border-radius: 16px 16px 0 0;
   pointer-events: none;
 }
 
@@ -770,7 +770,7 @@
   height: 26px;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 8px;
   background: transparent;
   color: var(--md-sys-color-text-secondary);
   font-size: 12px;
@@ -822,7 +822,7 @@
 
 .chat-quick-chip {
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: 8px;
   cursor: pointer;
   user-select: none;
   background: var(--gaea-glass-bg, var(--md-sys-color-surface-container));
@@ -912,7 +912,7 @@
   flex-shrink: 0;
   font-size: 9.5px;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--gaea-glow) 26%, transparent);
   color: var(--gaea-glow);
   background: color-mix(in srgb, var(--gaea-glow) 8%, transparent);
@@ -938,7 +938,7 @@
   align-items: center;
   gap: 6px;
   padding: 7px 14px;
-  border-radius: 999px;
+  border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--gaea-glow) 28%, transparent);
   background: color-mix(in srgb, var(--md-sys-color-surface-container) 88%, transparent);
   backdrop-filter: blur(12px) saturate(140%);
@@ -1159,7 +1159,7 @@
 .chat-inspector-tag {
   font-size: 9.5px;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--gaea-glow) 26%, transparent);
   color: var(--gaea-glow);
   background: color-mix(in srgb, var(--gaea-glow) 8%, transparent);
@@ -1212,7 +1212,7 @@
 .chat-inspector-status-dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: 30%;
   flex-shrink: 0;
 }
 
@@ -1273,7 +1273,7 @@
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 8px;
   border: 1px solid var(--color-border);
   background: var(--color-surface-container);
   color: var(--color-text-secondary);

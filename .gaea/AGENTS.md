@@ -4,7 +4,7 @@
 > 修改后请保持 UTF-8；.ps1 脚本需 UTF-8 带 BOM（见「沙箱环境备忘」）。
 >
 > **注入预算（2026-11-24 实测）**：gaea 把本文件自动注入本仓内每一次代理会话的提示词，单文件上限
-> **32KB**（`internal/gaea/memory/doc.go` 的 `docMaxBytes`），超出部分直接截断、不报错。清理前本文件
+> **32KB**（`internal/gaea/memory/doc.go` 的 `docMaxBytes`；分支 `feat/memory-rebuild` 起在 `internal/gaea/mnemo/docs.go`，超限改为截断并留标记），超出部分被截断。清理前本文件
 > 40KB，「已知注意」「发布流程」等尾部规则一直没被注入。所以这里只留现行规则，按
 > 「强制规则 → 现行决策 → 约定 → 纪律 → 流程 → 水位」由重到轻排列；逐条状态与历史写
 > `.gaea/progress.md`，不写在这里。
@@ -84,6 +84,11 @@
   测试夹具，供后续优化做测试，**勿删**。
 - 角色库剧照默认跟随绘梦（ImageBackend/ImageModel），可在模型中心单独绑定
 - 文生视频依赖本地 ComfyUI 安装 LTX-Video 模型
+- 编程隔离栈当前为 DSH `0.2.2-rc.5` + dsh-wubi `2.1.0` + REA `6.10.1`
+  + dsh-nebula-memory `2.0.4`；记忆星云隔离端口为 `8930`，避开官方桌面
+  占用的 `8898`。
+  手动运行 `dsh plugin` 必须显式设置 `DSH_HOME=C:\AI\dsh\home`；
+  升级 DSH 或 dsh-wubi 时要同批更新前端常量和 preflight 双版本闸。
 - 里程碑：2026-08-12 完成通用办公全面打磨（显示/布局/安全三线：成本库/记忆/知识库/技能写入全部硬性确认
   含 yolo、子代理路径；子代理不再继承持久化写入工具）
 
@@ -162,7 +167,7 @@ gaea 是 Windows 桌面端「通用办公」AI 助手（Wails v2：Go 1.26 后�
   本地 OCR 只保留 Unlimited-OCR-2（llama 后端）做兜底，一次最多 30 页；OvisOCR2 / python
   后端 / tesseract 已退役。WPS 更多能力的开发施工单见 `进度计划/gaea-wps-capability-plan-20261126.md`。
 - 内置子代理技能：format-convert / chart-builder / doc-assemble
-- 记忆系统：SQLite（`%APPDATA%\gaea\Hephaestus.db` facts 表，按项目 slug 隔离）+ 文档记忆（AGENTS.md 层级）
+- 记忆系统：分支 `feat/memory-rebuild`（提交 `a1c09a1a`，2026-11-29，待并回 main）起改为**一条记忆一个 Markdown 文件**（`%APPDATA%\gaea\memory\<板块>\<归属目录>\`，目录即归属；派生索引 `_index\index.db` 可重建；本地 bge-m3 + bge-reranker 检索），代码在 `internal/gaea/mnemo`，绑定面是 23 个 `GaeaMemory*`；并回前 main 上仍是旧的 `Hephaestus.db` facts。文档记忆（AGENTS.md 层级）保持文件、留在原位。接续单 `进度计划/gaea-memory-rebuild-20261129.md`
 - 环境依赖：LibreOffice（soffice）、node 全局 docx、Python 3.13（lxml/openpyxl/pypdf/pdfplumber/reportlab/pandas/matplotlib 等）
 - 本地 AI 底座：**Herdsman**（localhost:8080/v1；embedding/reranker、视觉、解析/OCR、生图等），
   gaea 的视觉/检索/OCR/解析/生图等依赖它，升级可能破坏契约——用 App.HerdsmanProbe 启动探测。

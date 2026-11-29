@@ -89,7 +89,7 @@
   height: 36px;
   padding: 0 34px 0 34px;
   border: 1px solid var(--mb-line);
-  border-radius: 999px;
+  border-radius: 14px;
   background: var(--mb-panel);
   color: var(--fg);
   transition: border-color 200ms ease, background-color 200ms ease;
@@ -122,7 +122,7 @@
   flex-wrap: wrap;
   gap: 2px;
   padding: 2px;
-  border-radius: 999px;
+  border-radius: 14px;
   background: var(--mb-wash);
 }
 
@@ -130,7 +130,7 @@
   height: 24px;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 12px;
   background: transparent;
   color: var(--fg-dim);
   font-size: 12px;
@@ -168,7 +168,7 @@
   height: 30px;
   padding: 0 11px;
   border: 1px solid var(--mb-line-strong);
-  border-radius: 999px;
+  border-radius: 14px;
   background: var(--bg-elev);
   color: var(--fg);
   font-size: 12.5px;
@@ -230,7 +230,7 @@
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 9px;
   background: transparent;
   color: var(--fg-dim);
   cursor: pointer;
@@ -366,7 +366,7 @@
   width: 7px;
   height: 7px;
   border: 1.5px solid var(--mb-src, var(--accent));
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--mb-src, var(--accent));
 }
 
@@ -409,7 +409,7 @@
   width: 6px;
   height: 6px;
   margin-right: 5px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--accent);
 }
 
@@ -702,7 +702,7 @@
 
 .mb-note-tags span {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--mb-wash);
   color: var(--fg-dim);
   font-size: 11px;
@@ -932,7 +932,7 @@
   flex-wrap: wrap;
   gap: 2px;
   padding: 2px;
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--mb-wash);
 }
 
@@ -940,7 +940,7 @@
   height: 24px;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 12px;
   background: transparent;
   color: var(--fg-dim);
   font-size: 12px;
@@ -966,7 +966,7 @@
   height: 28px;
   padding: 0 10px;
   border: 1px dashed var(--mb-line-strong);
-  border-radius: 999px;
+  border-radius: 12px;
   background: transparent;
   color: var(--fg-dim);
   font-size: 12px;
@@ -1006,7 +1006,7 @@
 .me-more > summary {
   height: 28px;
   padding: 5px 10px 0;
-  border-radius: 999px;
+  border-radius: 12px;
   color: var(--fg-dim);
   list-style: none;
   cursor: pointer;
@@ -1121,7 +1121,7 @@
   gap: 4px;
   padding: 1px 7px;
   border: 1px solid var(--mb-line-strong);
-  border-radius: 999px;
+  border-radius: 10px;
   color: var(--fg-dim);
   font-size: 11px;
   line-height: 1.5;
@@ -1140,7 +1140,7 @@
 .mb-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--mb-src, var(--accent));
 }
 
@@ -1216,7 +1216,7 @@
   margin-left: auto;
   padding: 0 11px;
   border: 1px solid var(--mb-line-strong);
-  border-radius: 999px;
+  border-radius: 11px;
   background: var(--bg);
   color: var(--fg-dim);
   font: inherit;
@@ -1228,7 +1228,7 @@
 .bm-toggle i {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--fg-faint);
 }
 
@@ -1275,7 +1275,7 @@
   margin: 6px 0 2px;
   padding: 3px;
   border: 1px solid var(--mb-line);
-  border-radius: 999px;
+  border-radius: 14px;
   background: var(--mb-panel);
 }
 
@@ -1286,7 +1286,7 @@
   height: 28px;
   padding: 0 14px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 12px;
   background: transparent;
   color: var(--fg-dim);
   font: inherit;
@@ -1307,7 +1307,7 @@
 
 .bm-tab-badge {
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--mb-wash);
   color: var(--fg-faint);
   font-size: 10.5px;
@@ -1327,7 +1327,7 @@
   gap: 2px;
   margin: 2px 0 0 14px;
   padding: 2px;
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--mb-wash);
 }
 
@@ -1335,7 +1335,7 @@
   height: 24px;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 10px;
   background: transparent;
   color: var(--fg-dim);
   font: inherit;
@@ -1388,7 +1388,7 @@
   height: 32px;
   padding: 0 12px;
   border: 1px solid var(--mb-line-strong);
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--bg-elev);
   color: var(--fg);
 }

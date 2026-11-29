@@ -1,6 +1,7 @@
 # gaea 记忆体系三脑架构
 
 > 状态：已完成（2026-08，阶段 1-5 全部落地）
+> **2026-11-29：本文件描述的旧记忆体系已决定整体删除、从零重建**（用户令「前期记忆体系全体删除，太混乱了」）。本文转为历史存档，不再作为设计权威；现行计划见 `进度计划/gaea-memory-rebuild-20261129.md`，调研见 `docs/gaea-memory-systems-survey-2026-11.md`。重建落地后本文移入 `docs/archive/`。
 > 依据：用户决策 + 行业调研（ChatGPT/Claude Memory、SillyTavern 四轨、Character Card V2）
 
 ## 一、命名体系（希腊神话宇宙观）

@@ -22,9 +22,9 @@
   --mc-warn: var(--md-sys-color-warning);
   --mc-danger: var(--color-destructive); /* 替代硬编码 #fb7185，随主题（暗 #ef4444 / 亮 #dc2626） */
   --mc-accent-soft: color-mix(in srgb, var(--mc-accent) 14%, transparent); /* 消费点原无定义（柠檬绿 fallback 不随主题），补定义 */
-  --mc-radius-lg: var(--md-sys-radius-lg); /* 18px → 16px（收敛全局半径体系） */
-  --mc-radius-md: var(--md-sys-radius-md); /* 13px → 12px */
-  --mc-radius-sm: var(--md-sys-radius-sm); /* 9px → 8px（当前无消费点，保留定义） */
+  --mc-radius-lg: var(--md-sys-radius-lg);
+  --mc-radius-md: var(--md-sys-radius-md);
+  --mc-radius-sm: var(--md-sys-radius-sm);
 
   width: 100%;
   flex: 1 1 auto;
@@ -692,7 +692,7 @@
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--mc-text) 8%, transparent);
   color: var(--mc-muted);
   font-size: 10.5px;
@@ -724,7 +724,7 @@
 .mc-chip-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: currentColor;
   flex: 0 0 auto;
 }
@@ -747,7 +747,7 @@
 .mc-status-dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: color-mix(in srgb, var(--mc-text) 32%, transparent);
   flex: 0 0 auto;
 }
@@ -1002,7 +1002,7 @@
 
 .mc-engine-cluster-count {
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--mc-muted);
   background: color-mix(in srgb, var(--mc-text) 6%, transparent);
   font-size: 10px;
@@ -1111,7 +1111,7 @@
   min-height: 26px;
   padding: 2px 7px;
   border: 1px solid var(--mc-border);
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--mc-text) 4%, transparent);
   color: var(--mc-muted);
   font-size: 10px;
@@ -1273,7 +1273,7 @@
   align-items: center;
   padding: 2px 8px;
   border: 1px solid var(--mc-border);
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--mc-muted);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
@@ -1284,7 +1284,7 @@
 .mc-splitbar {
   display: flex;
   height: 10px;
-  border-radius: 999px;
+  border-radius: 8px;
   overflow: hidden;
   background: color-mix(in srgb, var(--mc-text) 8%, transparent);
 }

@@ -271,7 +271,7 @@
   gap: 9px;
   padding: 7px 9px;
   border: 1px solid transparent;
-  border-radius: 13px;
+  border-radius: 10px;
   background: transparent;
   color: var(--wx-muted);
   cursor: pointer;
@@ -291,7 +291,7 @@
   justify-content: center;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--wx-text, var(--color-text, var(--fg))) 8%, transparent);
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--wx-raised, var(--color-bg-container, var(--bg)));
   color: var(--wx-text, var(--color-text, var(--fg)));
   font-size: calc(var(--wx-avatar-size, 32px) * 0.4);
@@ -403,7 +403,7 @@
   width: 6px;
   height: 6px;
   flex-shrink: 0;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--wx-muted);
 }
 .wx-dot.is-running {
@@ -561,7 +561,7 @@
   display: inline-flex;
   padding: 5px;
   border: 1px solid color-mix(in srgb, var(--wx-accent) 15%, var(--wx-line));
-  border-radius: 20px 20px 20px 7px;
+  border-radius: 12px 12px 12px 7px;
   background: linear-gradient(145deg, color-mix(in srgb, var(--wx-accent) 10%, var(--wx-raised)), var(--wx-panel));
   box-shadow: 0 12px 26px color-mix(in srgb, var(--wx-accent) 10%, transparent);
 }
@@ -578,7 +578,7 @@
   width: 12px;
   height: 12px;
   border: 3px solid var(--wx-panel);
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--wx-muted);
 }
 .wx-avatar-status.is-running {
@@ -607,7 +607,7 @@
   margin-top: 14px;
   overflow: hidden;
   border: 1px solid var(--wx-line);
-  border-radius: 18px;
+  border-radius: 12px;
   background:
     linear-gradient(115deg, color-mix(in srgb, var(--wx-accent) 5%, var(--wx-panel)) 0 24%, var(--wx-panel) 52%);
   animation: wx-enter 340ms 20ms var(--wx-ease) both;
@@ -649,7 +649,7 @@
   height: 138px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--wx-text) 10%, transparent);
-  border-radius: 17px 17px 17px 6px;
+  border-radius: 10px 10px 10px 6px;
   background:
     radial-gradient(circle at 50% 34%, color-mix(in srgb, var(--wx-accent) 18%, transparent), transparent 44%),
     var(--wx-raised);
@@ -899,7 +899,7 @@
 .wx-channel-control {
   min-width: 0;
   border: 1px solid var(--wx-line);
-  border-radius: 18px;
+  border-radius: 12px;
   background: var(--wx-panel);
 }
 .wx-route-card {
@@ -955,7 +955,7 @@
   padding: 24px 16px 18px;
   overflow: hidden;
   border: 1px solid var(--wx-line);
-  border-radius: 15px;
+  border-radius: 10px;
   background:
     radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--wx-accent) 9%, transparent), transparent 32%),
     linear-gradient(color-mix(in srgb, var(--wx-text) 2.8%, transparent) 1px, transparent 1px),
@@ -1005,7 +1005,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid var(--wx-line-strong);
-  border-radius: 14px 14px 14px 5px;
+  border-radius: 10px 10px 10px 5px;
   background: var(--wx-panel);
   color: color-mix(in srgb, var(--wx-text) 76%, var(--wx-muted));
   font-size: 18px;
@@ -1015,7 +1015,7 @@
   width: 54px;
   height: 54px;
   border-color: color-mix(in srgb, var(--wx-accent) 18%, var(--wx-line));
-  border-radius: 18px 18px 18px 6px;
+  border-radius: 12px 12px 12px 6px;
   background: var(--wx-accent-soft);
   color: var(--wx-accent);
   font-size: 23px;
@@ -1182,7 +1182,7 @@
   margin-top: 14px;
   padding: 16px 18px;
   border: 1px solid var(--wx-line);
-  border-radius: 18px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--wx-panel) 88%, transparent);
   animation: wx-enter 360ms 115ms var(--wx-ease) both;
 }
@@ -1298,7 +1298,7 @@
   grid-template-columns: repeat(3, minmax(100px, 0.5fr)) minmax(220px, 1.15fr);
   overflow: hidden;
   border: 1px solid var(--wx-line);
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--wx-panel);
   animation: wx-enter 340ms 30ms var(--wx-ease) both;
 }
@@ -1380,7 +1380,7 @@
   margin-top: 12px;
   padding: 14px;
   border: 1px solid var(--wx-line);
-  border-radius: 15px;
+  border-radius: 10px;
   background: var(--wx-panel);
   animation: wx-enter 340ms 75ms var(--wx-ease) both;
 }
@@ -1415,7 +1415,7 @@
   margin-top: 12px;
   overflow: hidden;
   border: 1px solid var(--wx-line);
-  border-radius: 15px;
+  border-radius: 10px;
   background: var(--wx-panel);
   animation: wx-enter 340ms 115ms var(--wx-ease) both;
 }
@@ -1543,7 +1543,7 @@
   margin-top: 12px;
   padding: 15px;
   border: 1px dashed color-mix(in srgb, var(--wx-muted) 26%, transparent);
-  border-radius: 14px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--wx-text) 2%, transparent);
 }
 .wx-rem-empty-icon {
@@ -1610,7 +1610,7 @@
   overflow: hidden;
   padding: 18px;
   border: 1px solid var(--wx-line);
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--wx-panel);
 }
 .wx-guide-card-featured {
@@ -1717,7 +1717,7 @@
   gap: 9px;
   padding: 30px;
   border: 1px solid var(--wx-line);
-  border-radius: 18px;
+  border-radius: 12px;
   background:
     radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--wx-accent) 8%, transparent), transparent 28%),
     var(--wx-panel);
@@ -1732,7 +1732,7 @@
   justify-content: center;
   margin-bottom: 3px;
   border: 1px solid color-mix(in srgb, var(--wx-accent) 14%, var(--wx-line));
-  border-radius: 20px 20px 20px 7px;
+  border-radius: 12px 12px 12px 7px;
   background: var(--wx-accent-soft);
   color: var(--wx-accent);
   font-size: 26px;
@@ -1770,7 +1770,7 @@
 .wx-qr-step-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: color-mix(in srgb, var(--color-text-secondary, var(--fg-faint)) 38%, transparent);
 }
 .wx-qr-step.is-current {
@@ -1798,7 +1798,7 @@
   justify-content: center;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--color-text, var(--fg)) 6%, transparent);
-  border-radius: 18px 18px 18px 6px;
+  border-radius: 12px 12px 12px 6px;
   background: var(--color-bg-container, var(--md-sys-color-surface-container));
   box-shadow: 0 18px 40px color-mix(in srgb, var(--color-primary, var(--accent)) 9%, transparent);
 }

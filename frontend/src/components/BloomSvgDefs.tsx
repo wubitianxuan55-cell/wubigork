@@ -35,7 +35,7 @@ const FOG_FIELDS = {
 } as const
 
 /**
- * SVG-only parts of Bloom 0.29: the liquid lens and the three light fog masks.
+ * SVG-only parts of Bloom 0.30.1: the liquid lens and the three light fog masks.
  * Keeping these as real SVG filters/masks preserves the upstream edge
  * refraction and irregular fog contours instead of approximating them with blur.
  */

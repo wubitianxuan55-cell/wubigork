@@ -11,7 +11,7 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
-  border-radius: 14px;
+  border-radius: 10px;
   background:
     radial-gradient(circle at 24% 12%, color-mix(in srgb, var(--color-primary) 9%, transparent), transparent 34%),
     color-mix(in srgb, var(--color-surface-container) 92%, transparent);

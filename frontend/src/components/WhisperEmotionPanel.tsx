@@ -58,9 +58,9 @@ const TrustGlowBar: React.FC<{ trust: number; rifts: number; stage: string }> = 
         <span>信任</span>
         <span style={{ color: 'var(--whisper-accent, #e85388)', fontWeight: 600, fontSize: 12 }}>{trust.toFixed(0)}</span>
       </div>
-      <div style={{ height: 6, borderRadius: 999, background: C('color-bg-elevated'), overflow: 'hidden' }}>
+      <div style={{ height: 6, borderRadius: 8, background: C('color-bg-elevated'), overflow: 'hidden' }}>
         <div style={{
-          height: '100%', width: `${pct}%`, borderRadius: 999,
+          height: '100%', width: `${pct}%`, borderRadius: 8,
           background: 'var(--whisper-accent, #e85388)',
           boxShadow: '0 0 6px var(--whisper-accent, #e85388)',
           transition: 'width 700ms cubic-bezier(0.4,0,0.2,1)',
@@ -91,8 +91,8 @@ const TisorBars: React.FC<{ T: number; I: number; S: number; O: number; R: numbe
         {dims.map(d => (
           <div key={d.label} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5 }}>
             <span style={{ width: 32, fontSize: 11, color: C('color-text-secondary') }}>{d.label}</span>
-            <div style={{ flex: 1, height: 6, borderRadius: 999, background: C('color-bg-elevated'), overflow: 'hidden' }}>
-              <div style={{ height: '100%', width: `${d.val}%`, borderRadius: 999, background: 'var(--whisper-accent, #e85388)', opacity: 0.7, transition: 'width 700ms cubic-bezier(0.4,0,0.2,1)' }} />
+            <div style={{ flex: 1, height: 6, borderRadius: 8, background: C('color-bg-elevated'), overflow: 'hidden' }}>
+              <div style={{ height: '100%', width: `${d.val}%`, borderRadius: 8, background: 'var(--whisper-accent, #e85388)', opacity: 0.7, transition: 'width 700ms cubic-bezier(0.4,0,0.2,1)' }} />
             </div>
             <span style={{ width: 32, textAlign: 'right', fontSize: 11, color: C('color-text-secondary'), fontVariantNumeric: 'tabular-nums' }}>{d.val.toFixed(0)}</span>
           </div>
@@ -188,10 +188,10 @@ export const WhisperEmotionPanel: React.FC<EmotionPanelProps> = (props) => {
             {(Object.keys(dimLabels) as Array<keyof typeof dimLabels>).map(dim => (
               <div key={dim} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5 }}>
                 <span style={{ width: 32, fontSize: 11, color: C('color-text-secondary') }}>{dimLabels[dim]}</span>
-                <div style={{ flex: 1, height: 6, borderRadius: 999, background: C('color-bg-elevated'), overflow: 'hidden' }}>
+                <div style={{ flex: 1, height: 6, borderRadius: 8, background: C('color-bg-elevated'), overflow: 'hidden' }}>
                   <div style={{
                     height: '100%', width: `${Math.min(100, Math.max(0, (userSixDims as Record<string, number>)[dim]))}%`,
-                    borderRadius: 999, background: 'var(--whisper-accent)', opacity: 0.6,
+                    borderRadius: 8, background: 'var(--whisper-accent)', opacity: 0.6,
                     transition: 'width 700ms cubic-bezier(0.4,0,0.2,1)',
                   }} />
                 </div>

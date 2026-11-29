@@ -1,0 +1,208 @@
+/*
+ * Apple-inspired interaction motion for a dense desktop product.
+ *
+ * This is a web approximation, not an Apple platform API. Feedback is short,
+ * transform-only and interruptible; spatial layers use a decelerating curve,
+ * while everything collapses to static under reduced motion or WebView2's
+ * frame-rate degraded mode.
+ */
+:root {
+  --gaea-motion-fast: 100ms;
+  --gaea-motion-base: 160ms;
+  --gaea-motion-slow: 220ms;
+  --gaea-motion-exit: 120ms;
+  --gaea-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --gaea-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --gaea-ease-spring: cubic-bezier(0.2, 1.32, 0.35, 1);
+  --gaea-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --gaea-press-scale: 0.97;
+}
+
+:where(
+  .ant-btn,
+  .v3-rail-item,
+  .v3-glass-toggle,
+  .v3-model-pill,
+  .gaea-theme-trigger,
+  .gaea-theme-menu__option,
+  .gaea-theme-menu__mode button,
+  .settings-nav-item,
+  .settings-panel-tabs__tab,
+  .office-send-button
+) {
+  transition-property: color, background-color, border-color, box-shadow, transform;
+  transition-duration:
+    var(--gaea-motion-fast),
+    var(--gaea-motion-base),
+    var(--gaea-motion-fast),
+    var(--gaea-motion-base),
+    var(--gaea-motion-fast);
+  transition-timing-function:
+    var(--gaea-ease-standard),
+    var(--gaea-ease-enter),
+    var(--gaea-ease-standard),
+    var(--gaea-ease-enter),
+    var(--gaea-ease-standard);
+}
+
+:where(.v3-rail-icon, .settings-nav-item__icon, .settings-panel-tabs__icon) {
+  transition:
+    transform var(--gaea-motion-base) var(--gaea-ease-spring),
+    color var(--gaea-motion-fast) var(--gaea-ease-standard),
+    background-color var(--gaea-motion-base) var(--gaea-ease-enter);
+}
+
+@keyframes gaea-spring-in {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  68% {
+    opacity: 1;
+    transform: scale(1.055);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes gaea-indicator-in {
+  from {
+    opacity: 0;
+    transform: translateY(50%) scaleY(0.25);
+  }
+  to {
+    opacity: 0.9;
+    transform: translateY(50%) scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @media (hover: hover) {
+    .v3-rail-item:hover .v3-rail-icon {
+      transform: translateY(-1px) scale(1.08);
+    }
+
+    .settings-nav-item:hover .settings-nav-item__icon {
+      transform: translateX(1.5px) scale(1.06);
+    }
+
+    .settings-panel-tabs__tab:hover .settings-panel-tabs__icon {
+      transform: translateY(-1px) scale(1.06);
+    }
+
+    .v3-card.is-interactive:hover {
+      transform: translateY(-2px) scale(1.002);
+    }
+  }
+
+  .v3-rail-item.is-active .v3-rail-icon,
+  .settings-nav-item.is-active .settings-nav-item__icon,
+  .settings-panel-tabs__tab.is-active .settings-panel-tabs__icon,
+  .gaea-theme-menu__mode button[data-active="true"] {
+    animation: gaea-spring-in var(--gaea-motion-slow) var(--gaea-ease-spring) both;
+  }
+
+  .v3-rail-item.is-active::after {
+    animation: gaea-indicator-in var(--gaea-motion-base) var(--gaea-ease-spring) both;
+  }
+
+  .ant-segmented-thumb,
+  .ant-tabs-ink-bar {
+    transition:
+      transform var(--gaea-motion-base) var(--gaea-ease-spring),
+      width var(--gaea-motion-base) var(--gaea-ease-spring),
+      inset-inline-start var(--gaea-motion-base) var(--gaea-ease-spring) !important;
+  }
+
+  .ant-switch .ant-switch-handle {
+    transition:
+      inset-inline-start var(--gaea-motion-base) var(--gaea-ease-spring),
+      transform var(--gaea-motion-fast) var(--gaea-ease-standard) !important;
+  }
+
+  .ant-switch:active .ant-switch-handle {
+    transform: scale(0.9);
+  }
+
+  :root:not(.gaea-raf-degraded)
+    :where(
+      .ant-btn,
+      .v3-rail-item,
+      .v3-glass-toggle,
+      .v3-model-pill,
+      .gaea-theme-trigger,
+      .gaea-theme-menu__option,
+      .gaea-theme-menu__mode button,
+      .settings-nav-item,
+      .settings-panel-tabs__tab,
+      .office-send-button
+    ):not(:disabled):active {
+    transform: scale(var(--gaea-press-scale));
+    transition-duration: var(--gaea-motion-fast);
+    transition-timing-function: var(--gaea-ease-exit);
+  }
+}
+
+:root.gaea-raf-degraded
+  :where(
+    .ant-btn,
+    .v3-rail-item,
+    .v3-glass-toggle,
+    .v3-model-pill,
+    .gaea-theme-trigger,
+    .gaea-theme-menu__option,
+    .gaea-theme-menu__mode button,
+    .settings-nav-item,
+    .settings-panel-tabs__tab,
+    .office-send-button
+  ):active,
+.ui-reduced-motion
+  :where(
+    .ant-btn,
+    .v3-rail-item,
+    .v3-glass-toggle,
+    .v3-model-pill,
+    .gaea-theme-trigger,
+    .gaea-theme-menu__option,
+    .gaea-theme-menu__mode button,
+    .settings-nav-item,
+    .settings-panel-tabs__tab,
+    .office-send-button
+  ):active {
+  transform: none;
+  transition-duration: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.v3-rail-icon, .settings-nav-item__icon, .settings-panel-tabs__icon) {
+    transform: none !important;
+    transition-duration: 0ms !important;
+  }
+
+  :where(
+    .v3-rail-item.is-active,
+    .settings-nav-item.is-active,
+    .settings-panel-tabs__tab.is-active,
+    .gaea-theme-menu__mode button[data-active="true"],
+    .v3-card.is-interactive
+  ) {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  :where(
+    .ant-btn,
+    .v3-rail-item,
+    .v3-glass-toggle,
+    .gaea-theme-trigger,
+    .gaea-theme-menu__option,
+    .gaea-theme-menu__mode button,
+    .settings-nav-item,
+    .settings-panel-tabs__tab,
+    .office-send-button
+  ) {
+    transition-duration: 0ms;
+  }
+}

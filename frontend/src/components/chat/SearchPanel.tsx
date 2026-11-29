@@ -78,7 +78,7 @@ export const SearchPanel: React.FC<{
         <div style={{ padding: '8px 14px 0', display: 'flex', flexWrap: 'wrap', gap: 4 }}>
           {data.queries.map(q => (
             <span key={q} style={{
-              fontSize: 10.5, padding: '2px 8px', borderRadius: 999,
+              fontSize: 10.5, padding: '2px 8px', borderRadius: 8,
               background: 'var(--md-sys-color-surface-variant)', color: C('color-text-secondary'),
             }}>{q}</span>
           ))}

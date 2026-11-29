@@ -294,7 +294,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                   style={{
                     width: 64,
                     height: 64,
-                    borderRadius: 20,
+                    borderRadius: 12,
                     background: `${C('color-primary')}12`,
                     display: 'flex',
                     alignItems: 'center',
@@ -376,7 +376,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                       style={{
                         position: 'relative',
                         padding: '10px 14px',
-                        borderRadius: isUser ? '16px 4px 16px 16px' : '4px 16px 16px 16px',
+                        borderRadius: isUser ? '10px 4px 10px 10px' : '4px 10px 10px 10px',
                         background: isUser
                           ? 'var(--md-sys-color-primary-container)'
                           : C('color-bg-elevated'),
@@ -498,7 +498,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                   <div
                     style={{
                       padding: '10px 14px',
-                      borderRadius: '4px 16px 16px 16px',
+                      borderRadius: '4px 10px 10px 10px',
                       background: C('color-bg-elevated'),
                       border: `1px solid ${C('color-border')}`,
                       color: C('color-text'),
@@ -530,7 +530,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                 <div
                   style={{
                     padding: '12px 18px',
-                    borderRadius: '4px 16px 16px 16px',
+                    borderRadius: '4px 10px 10px 10px',
                     background: C('color-bg-elevated'),
                     border: `1px solid ${C('color-border')}`,
                   }}
@@ -563,7 +563,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
                 padding: '8px 10px',
                 background: C('color-bg-container'),
                 border: `1px solid ${C('color-border')}`,
-                borderRadius: 16,
+                borderRadius: 10,
                 boxShadow: `0 4px 24px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04)`,
                 transition: 'box-shadow 0.2s',
               }}

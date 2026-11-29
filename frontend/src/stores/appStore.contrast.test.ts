@@ -88,7 +88,7 @@ describe('Bloom 壳层与按钮前景契约', () => {
   }
 })
 
-describe('Bloom 0.29 可读强调轨契约', () => {
+describe('Bloom 0.30.1 可读强调轨契约', () => {
   for (const preset of PRESETS) {
     for (const dark of [true, false]) {
       it(`${preset}${dark ? 'D' : 'L'} 使用上游 readableAccent 与背景前景`, () => {

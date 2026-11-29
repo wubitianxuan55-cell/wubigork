@@ -10,7 +10,7 @@
   display: flex;
   flex-direction: column;
   max-height: 78vh;
-  border-radius: 16px;
+  border-radius: 10px;
   overflow: hidden;
 }
 
@@ -73,14 +73,14 @@
 .cd-chat-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--gaea-glow);
 }
 
 /* 当前人格：primary 实底=强语义保留，彩影退役改中性影 */
 .cd-current {
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 10px;
   font-weight: 600;
   color: var(--md-sys-color-on-primary);
@@ -90,7 +90,7 @@
 }
 
 .cd-close {
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--md-sys-color-text-secondary);
 }
 
@@ -103,7 +103,7 @@
   max-height: 400px;
   overflow: hidden;
   flex-shrink: 0;
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--color-surface-container, var(--md-sys-color-surface-container));
 }
 
@@ -195,7 +195,7 @@
   z-index: 4;
   max-width: 60%;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: rgb(255 255 255);
@@ -513,7 +513,7 @@
   top: 6px;
   z-index: 3;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -617,14 +617,14 @@
 
 /* 保存钮：彩影退役改投影令牌 */
 .cd-save {
-  border-radius: 999px;
+  border-radius: 8px;
   padding-left: 18px;
   padding-right: 18px;
   box-shadow: var(--shadow-sm);
 }
 
 .cd-foot-actions .ant-btn:not(.cd-save) {
-  border-radius: 999px;
+  border-radius: 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {

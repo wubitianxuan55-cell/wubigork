@@ -1,0 +1,20 @@
+/*
+ * iOS 26-style continuous corners, approximated with CSS superellipses.
+ *
+ * corner-shape is progressive enhancement: unsupported engines keep the
+ * plain border-radius arc. superellipse(1.5) sits between a circular arc
+ * (1) and a true squircle (2), following the DSH Web treatment. gaea applies
+ * it without round opt-outs: avatars, state dots and switch knobs use compact
+ * rounded-square radii instead of remaining true circles.
+ */
+@supports (corner-shape: superellipse(1.5)) {
+  :root {
+    --gaea-corner-shape: superellipse(1.5);
+  }
+
+  *,
+  *::before,
+  *::after {
+    corner-shape: var(--gaea-corner-shape);
+  }
+}

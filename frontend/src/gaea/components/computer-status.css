@@ -10,7 +10,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--gaea-surface-high);
   color: var(--gaea-ink-primary);
   font-size: 12.5px;
@@ -22,7 +22,7 @@
 .computer-status-bar__dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--gaea-accent);
   animation: computer-status-pulse 1.2s ease-in-out infinite;
 }

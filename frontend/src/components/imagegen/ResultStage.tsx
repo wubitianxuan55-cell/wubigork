@@ -95,7 +95,7 @@ export const ResultStage: React.FC<Props> = ({
           </Typography.Paragraph>
           {onRetry && (
             <Button size="small" icon={<ReloadOutlined />} onClick={onRetry}
-              style={{ borderRadius: 999, fontSize: 12 }}>重试</Button>
+              style={{ borderRadius: 8, fontSize: 12 }}>重试</Button>
           )}
         </div>
       </div>
@@ -189,7 +189,7 @@ export const ResultStage: React.FC<Props> = ({
           {r.kind === 'video' && (
             <span style={{
               position: 'absolute', top: 10, left: 10, display: 'inline-flex', alignItems: 'center', gap: 4,
-              background: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: '3px 10px', fontSize: 11, color: '#fff', // hex-exempt 图片覆盖层 chrome
+              background: 'rgba(0,0,0,0.55)', borderRadius: 8, padding: '3px 10px', fontSize: 11, color: '#fff', // hex-exempt 图片覆盖层 chrome
               backdropFilter: 'blur(4px)',
             }}>
               <VideoCameraOutlined style={{ fontSize: 11 }} /> 视频
@@ -197,7 +197,7 @@ export const ResultStage: React.FC<Props> = ({
           )}
           <div style={{
             position: 'absolute', top: 10, right: 10, background: 'rgba(0,0,0,0.55)',
-            borderRadius: 999, padding: '3px 10px', fontSize: 11, color: '#fff', backdropFilter: 'blur(4px)', // hex-exempt 图片覆盖层 chrome
+            borderRadius: 8, padding: '3px 10px', fontSize: 11, color: '#fff', backdropFilter: 'blur(4px)', // hex-exempt 图片覆盖层 chrome
           }}>
             {r.time}s
           </div>
@@ -261,7 +261,7 @@ export const ResultStage: React.FC<Props> = ({
           {r.kind === 'video' && (
             <span style={{
               position: 'absolute', top: 6, left: 6, display: 'inline-flex', alignItems: 'center', gap: 4,
-              background: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: '2px 8px', fontSize: 10, color: '#fff', // hex-exempt 图片覆盖层 chrome
+              background: 'rgba(0,0,0,0.55)', borderRadius: 8, padding: '2px 8px', fontSize: 10, color: '#fff', // hex-exempt 图片覆盖层 chrome
               backdropFilter: 'blur(4px)',
             }}>
               <VideoCameraOutlined style={{ fontSize: 10 }} /> 视频
@@ -269,7 +269,7 @@ export const ResultStage: React.FC<Props> = ({
           )}
           <div style={{
             position: 'absolute', top: 6, right: 6, background: 'rgba(0,0,0,0.55)',
-            borderRadius: 999, padding: '2px 8px', fontSize: 10, color: '#fff', backdropFilter: 'blur(4px)', // hex-exempt 图片覆盖层 chrome
+            borderRadius: 8, padding: '2px 8px', fontSize: 10, color: '#fff', backdropFilter: 'blur(4px)', // hex-exempt 图片覆盖层 chrome
           }}>
             {r.time}s
           </div>
@@ -312,7 +312,7 @@ const Action: React.FC<{ icon: React.ReactNode; label: string; onClick: (e: Reac
     style={{
       display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
       border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(0,0,0,0.42)',
-      color: '#fff', fontSize: 11, borderRadius: 999, padding: '4px 8px', cursor: 'pointer', // hex-exempt 图片覆盖层 chrome
+      color: '#fff', fontSize: 11, borderRadius: 8, padding: '4px 8px', cursor: 'pointer', // hex-exempt 图片覆盖层 chrome
       fontFamily: 'inherit', pointerEvents: 'auto', backdropFilter: 'blur(4px)',
     }}
   >

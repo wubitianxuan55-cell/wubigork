@@ -14,8 +14,8 @@ body {
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 320ms;
-  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation-duration: var(--gaea-motion-slow, 220ms);
+  animation-timing-function: var(--gaea-ease-enter, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 body::after {
@@ -121,7 +121,7 @@ body::after {
 
 :root[data-gaea-mode="dark"][data-gaea-ambience-dark="galaxy"] .gaea-stardust > b.s-met {
   position: absolute;
-  border-radius: 999px;
+  border-radius: 8px;
   opacity: 0;
   transform-origin: 0 50%;
   --stardust-colour: var(--gaea-motion-1);
@@ -320,8 +320,9 @@ body::after {
  * pass-through becomes an extra full-page layer above the stardust and makes
  * the static reduced-motion field disappear.
  *
- * The contract only activates for veil/matte/liquid. Solid mode deliberately
- * keeps each board's original opaque layout.
+ * The contract only activates for veil/matte/liquid. Functional navigation
+ * and controls use Liquid Glass; page content uses a denser standard material
+ * so the material does not compete with text and data.
  */
 :root[data-gaea-surface]:not([data-gaea-surface="solid"]) .gaea-shell-content .page-enter > div {
   background-color: transparent !important;
@@ -350,57 +351,113 @@ body::after {
 }
 
 :root[data-gaea-surface]:not([data-gaea-surface="solid"]) .gaea-shell-content .page-enter :is(
-  .v3-panel,
-  .v3-card,
-  .chat-main,
   .chat-topic-sidebar,
   .chat-inspector,
   .chat-composer-wrap,
   .office-sidebar,
-  .ig-result-canvas,
   .ig-control-rail,
   .ig-top-strip,
   .ig-task-center,
   .ig-bottom-bar,
   .cl-rail-col,
-  .cl-list-col,
-  .cl-detail-col,
   .pantheon-rail,
-  .pantheon-council-preview,
-  .atlas-ambience,
-  .atlas-stream,
   .clib-masthead,
   .clib-inspector,
-  .wx-main,
   .wx-rail,
-  .wx-playbook,
-  .wx-channel-control,
-  .wx-route-card,
   .sched-command-deck,
   .sched-toolbar,
-  .sched-gantt-frame,
-  .sched-gantt-tablepane,
-  .sched-gantt-canvaspane,
   .sched-dock,
   .rt-page-header,
-  .rt-kpi-grid,
-  .rt-chart-card,
-  .rt-quality,
-  .rt-attention,
   .rt-health-strip,
-  .rt-section,
-  .rt-runtime-card,
-  .rt-resource-card,
-  .rt-empty-state,
-  .rt-engine-card,
-  .mc-rail,
-  .mc-model-card,
-  .mc-empty
+  .mc-rail
 ) {
   background-color: var(--gaea-material-fill) !important;
   background-image: var(--gaea-shell-sheen) !important;
   -webkit-backdrop-filter: var(--gaea-material-filter) !important;
   backdrop-filter: var(--gaea-material-filter) !important;
+}
+
+/*
+ * Bloom sidebar signature: a 4% accent tint with a 120px top wash and a
+ * right-edge outer glow, composited over the shared material sheen so the
+ * glass recipe is preserved. Only left-hand rails get it; inspectors and
+ * right-hand panes keep the neutral material.
+ */
+:root[data-gaea-surface]:not([data-gaea-surface="solid"]) .gaea-shell-content .page-enter :is(
+  .chat-topic-sidebar,
+  .office-sidebar,
+  .ig-control-rail,
+  .cl-rail-col,
+  .pantheon-rail,
+  .clib-masthead,
+  .wx-rail,
+  .sched-command-deck,
+  .mc-rail
+) {
+  background-color: color-mix(in oklch, var(--gaea-accent) 4%, var(--gaea-material-fill)) !important;
+  background-image:
+    linear-gradient(180deg, color-mix(in oklch, var(--gaea-accent) 6%, transparent), transparent 120px),
+    var(--gaea-shell-sheen) !important;
+  box-shadow:
+    16px 0 28px -16px color-mix(in srgb, var(--gaea-accent) 22%, transparent),
+    var(--gaea-shell-edge),
+    var(--gaea-shell-shadow) !important;
+}
+
+:root[data-gaea-surface]:not([data-gaea-surface="solid"]) .gaea-shell-content .page-enter :is(
+  .chat-topic-sidebar,
+  .office-sidebar,
+  .ig-control-rail,
+  .cl-rail-col,
+  .pantheon-rail,
+  .clib-masthead,
+  .wx-rail,
+  .sched-command-deck,
+  .mc-rail
+) ::-webkit-scrollbar {
+  width: 4px;
+  height: 0;
+}
+
+:root[data-gaea-surface]:not([data-gaea-surface="solid"]) .gaea-shell-content .page-enter :is(
+  .v3-panel,
+  .v3-card,
+  .ig-result-canvas,
+  .cl-list-col,
+  .cl-detail-col,
+  .pantheon-council-preview,
+  .atlas-ambience,
+  .atlas-stream,
+  .wx-main,
+  .wx-playbook,
+  .wx-channel-control,
+  .wx-route-card,
+  .sched-gantt-frame,
+  .sched-gantt-tablepane,
+  .sched-gantt-canvaspane,
+  .rt-kpi-grid,
+  .rt-chart-card,
+  .rt-quality,
+  .rt-attention,
+  .rt-section,
+  .rt-runtime-card,
+  .rt-resource-card,
+  .rt-empty-state,
+  .rt-engine-card,
+  .mc-model-card,
+  .mc-empty
+) {
+  background-color: var(--gaea-content-fill) !important;
+  background-image: var(--gaea-content-sheen) !important;
+  -webkit-backdrop-filter: var(--gaea-content-filter) !important;
+  backdrop-filter: var(--gaea-content-filter) !important;
+}
+
+:root[data-gaea-surface]:not([data-gaea-surface="solid"]) .gaea-shell-content .page-enter .chat-main {
+  background-color: transparent !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 .v3-panel {
@@ -425,10 +482,15 @@ body::after {
 
 .v3-rail {
   border: 1px solid var(--gaea-line-hairline);
-  border-radius: 18px;
-  background-color: var(--gaea-shell-rail-fill) !important;
-  background-image: var(--gaea-shell-sheen) !important;
-  box-shadow: var(--gaea-shell-edge), var(--gaea-shell-shadow) !important;
+  border-radius: 12px;
+  background-color: color-mix(in oklch, var(--gaea-accent) 4%, var(--gaea-shell-rail-fill)) !important;
+  background-image:
+    linear-gradient(180deg, color-mix(in oklch, var(--gaea-accent) 6%, transparent), transparent 120px),
+    var(--gaea-shell-sheen) !important;
+  box-shadow:
+    16px 0 28px -16px color-mix(in srgb, var(--gaea-accent) 22%, transparent),
+    var(--gaea-shell-edge),
+    var(--gaea-shell-shadow) !important;
   backdrop-filter: var(--gaea-shell-filter) !important;
   -webkit-backdrop-filter: var(--gaea-shell-filter) !important;
 }
@@ -590,7 +652,7 @@ body::after {
   width: 14px;
   height: 14px;
   flex: 0 0 auto;
-  border-radius: 50%;
+  border-radius: 30%;
   box-shadow:
     inset 0 1px 1px color-mix(in srgb, var(--gaea-ink-on-accent) 42%, transparent),
     inset 0 -1px 1px color-mix(in srgb, var(--gaea-absolute-black) 18%, transparent),
@@ -610,13 +672,14 @@ body::after {
 
 .gaea-theme-popover .ant-popover-inner {
   overflow: hidden;
-  border: 1px solid var(--gaea-line-hairline);
-  border-radius: 12px;
+  border: 1px solid var(--gaea-line-hairline) !important;
+  border-radius: 14px;
   color: var(--gaea-ink-primary);
-  background: var(--gaea-shell-popover-fill);
-  box-shadow: var(--gaea-shell-edge), var(--gaea-shadow-ambient);
-  backdrop-filter: var(--gaea-shell-popover-filter);
-  -webkit-backdrop-filter: var(--gaea-shell-popover-filter);
+  background-color: var(--gaea-shell-popover-fill) !important;
+  background-image: var(--gaea-shell-popover-image, var(--gaea-shell-sheen)) !important;
+  box-shadow: var(--gaea-shell-edge), var(--gaea-shell-shadow) !important;
+  backdrop-filter: var(--gaea-shell-popover-filter) !important;
+  -webkit-backdrop-filter: var(--gaea-shell-popover-filter) !important;
 }
 
 .gaea-theme-menu {
@@ -627,13 +690,13 @@ body::after {
   padding: 0 0 6px;
   scrollbar-width: thin;
   transform-origin: top right;
-  animation: gaea-menu-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: gaea-menu-in var(--gaea-motion-slow, 220ms) var(--gaea-ease-enter, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 @keyframes gaea-menu-in {
   from {
     opacity: 0;
-    transform: translateY(-12px) scale(0.96);
+    transform: translateY(-4px) scale(0.97, 0.92);
   }
   to {
     opacity: 1;
@@ -644,7 +707,7 @@ body::after {
 @keyframes gaea-menu-row-in {
   from {
     opacity: 0;
-    transform: translateY(-7px);
+    transform: translateY(-3px);
   }
   to {
     opacity: 1;
@@ -658,11 +721,11 @@ body::after {
 .gaea-theme-menu__mode,
 .gaea-theme-menu__hint,
 .gaea-theme-menu__foot {
-  animation: gaea-menu-row-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: gaea-menu-row-in var(--gaea-motion-base, 160ms) var(--gaea-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
 }
 
 .gaea-theme-menu__option {
-  animation-delay: calc(30ms + var(--gaea-row-index, 0) * 12ms);
+  animation-delay: calc(20ms + var(--gaea-row-index, 0) * 6ms);
 }
 
 .gaea-theme-menu__section-title,
@@ -670,7 +733,7 @@ body::after {
 .gaea-theme-menu__mode,
 .gaea-theme-menu__hint,
 .gaea-theme-menu__foot {
-  animation-delay: 174ms;
+  animation-delay: 112ms;
 }
 
 .gaea-theme-menu__head {
@@ -701,7 +764,7 @@ body::after {
   gap: 6px;
   margin-left: auto;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--gaea-ink-secondary);
   background: var(--gaea-accent-soft);
   font-size: 12px;
@@ -1201,6 +1264,123 @@ body::after {
   box-shadow: var(--gaea-shadow-focus), var(--gaea-shadow-raised) !important;
 }
 
+/*
+ * Bloom 0.30.1 composer live states.
+ * A focused draft breathes an accent wash over the island (light themes use a
+ * top-left radial; dark themes sweep a band, because a dark sweep reads as a
+ * dirty block on light surfaces). A running turn holds a 1.5px accent ring on
+ * the island edge. Both are decorative and park under reduced motion. Office,
+ * chat, wenxue and sin share the same composer component.
+ */
+:is(.chat-composer.gaea-glass-shell, .office-composer-card) {
+  position: relative;
+}
+
+:is(.chat-composer.gaea-glass-shell, .office-composer-card)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    color-mix(in oklch, var(--gaea-accent) 24%, transparent) 42%,
+    color-mix(in oklch, var(--gaea-accent) 10%, transparent) 58%,
+    transparent 100%
+  );
+  background-size: 260% 100%;
+  background-position: 120% 0;
+  transition: opacity 350ms ease;
+}
+
+:root[data-gaea-mode="light"] :is(.chat-composer.gaea-glass-shell, .office-composer-card)::after {
+  background: radial-gradient(
+    130% 150% at 16% 0%,
+    color-mix(in oklch, var(--gaea-accent) 9%, transparent) 0%,
+    color-mix(in oklch, var(--gaea-accent) 4%, transparent) 36%,
+    transparent 70%
+  );
+  background-size: 100% 100%;
+}
+
+:is(.chat-composer.gaea-glass-shell, .office-composer-card):focus-within:has(
+    :is(.chat-input-textarea, .office-composer-textarea):not(:placeholder-shown)
+  )::after {
+  opacity: 1;
+  animation: gaea-typing-sweep 1.9s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+:root[data-gaea-mode="light"]
+  :is(.chat-composer.gaea-glass-shell, .office-composer-card):focus-within:has(
+    :is(.chat-input-textarea, .office-composer-textarea):not(:placeholder-shown)
+  )::after {
+  animation: gaea-typing-breath 2.8s ease-in-out infinite;
+}
+
+@keyframes gaea-typing-sweep {
+  0% {
+    background-position: 120% 0;
+  }
+  55% {
+    background-position: -20% 0;
+  }
+  100% {
+    background-position: -20% 0;
+  }
+}
+
+@keyframes gaea-typing-breath {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+:is(.chat-composer.gaea-glass-shell, .office-composer-card):is(
+    [data-gaea-running="true"],
+    :has(.chat-composer-running)
+  )::before {
+  content: '';
+  display: block;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--gaea-accent) 55%, transparent);
+  animation: gaea-ring-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes gaea-ring-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.chat-composer.gaea-glass-shell, .office-composer-card)::after,
+  :is(.chat-composer.gaea-glass-shell, .office-composer-card):is(
+      [data-gaea-running="true"],
+      :has(.chat-composer-running)
+    )::before {
+    animation: none;
+  }
+  :is(.chat-composer.gaea-glass-shell, .office-composer-card):focus-within:has(
+      :is(.chat-input-textarea, .office-composer-textarea):not(:placeholder-shown)
+    )::after {
+    opacity: 0.5;
+    background-position: 50% 0;
+  }
+}
+
 .gaea-app-layout .office-composer-input-row,
 .gaea-app-layout .office-chat-empty .office-composer-input-row {
   border-bottom: 1px solid var(--gaea-line-hairline) !important;
@@ -1233,7 +1413,7 @@ body::after {
   height: 36px !important;
   padding: 0 !important;
   border: 0 !important;
-  border-radius: 50% !important;
+  border-radius: 30% !important;
   color: color-mix(in oklch, var(--gaea-accent) 70%, var(--gaea-ink-secondary)) !important;
   background: transparent !important;
   background-image:
@@ -1267,7 +1447,7 @@ body::after {
   height: 36px !important;
   padding: 0 !important;
   border: 0 !important;
-  border-radius: 50% !important;
+  border-radius: 30% !important;
   color: var(--gaea-ink-primary) !important;
   background: transparent !important;
   background-image:
@@ -1310,7 +1490,7 @@ body::after {
 
 .gaea-app-layout .office-quick-action {
   border: 1px solid var(--gaea-line-hairline);
-  border-radius: 12px;
+  border-radius: 14px;
   color: var(--gaea-ink-secondary);
   background-color: var(--gaea-material-fill);
   background-image: var(--gaea-shell-sheen);

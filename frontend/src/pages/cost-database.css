@@ -150,7 +150,7 @@
   gap: 6px;
   padding: 0 4px 0 8px;
   border: 1px solid color-mix(in srgb, var(--warn) 36%, transparent);
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--warn) 10%, transparent);
   color: var(--warn);
   font-size: 11px;
@@ -341,7 +341,7 @@
   align-items: center;
   padding: 0 8px;
   border: 1px solid color-mix(in srgb, var(--warn) 36%, transparent);
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--warn) 10%, transparent);
   color: var(--warn);
   font-size: 10.5px;
@@ -1931,7 +1931,7 @@
   align-items: center;
   padding: 0 8px;
   border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--fg);
   font-size: 10.5px;

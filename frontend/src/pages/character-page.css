@@ -71,7 +71,7 @@
   align-items: center;
   gap: 6px;
   padding: 3px 11px;
-  border-radius: 999px;
+  border-radius: 8px;
   border: 1px solid var(--md-sys-color-outline-variant);
   background: var(--color-surface-container-high, var(--md-sys-color-surface-container-high));
   font-size: 12px;
@@ -534,7 +534,7 @@
 .char-detail-avatar {
   width: 64px;
   height: 64px;
-  border-radius: 14px;
+  border-radius: 10px;
   object-fit: cover;
   flex-shrink: 0;
   border: 1px solid var(--md-sys-color-outline-variant);

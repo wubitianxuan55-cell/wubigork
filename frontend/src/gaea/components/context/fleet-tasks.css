@@ -192,7 +192,7 @@
   align-items: center;
   justify-content: center;
   border: 2px solid color-mix(in srgb, var(--fleet-task-hue) 76%, var(--bg-elev, var(--panel)));
-  border-radius: 50%;
+  border-radius: 30%;
   color: var(--fleet-task-hue);
   background: color-mix(in srgb, var(--fleet-task-hue) 8%, transparent);
   font-size: 8px;
@@ -282,7 +282,7 @@
   margin-left: auto;
   padding: 1px 5px;
   border: 1px solid var(--border-soft);
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--fg-faint);
   font-size: 8px;
   text-align: center;

@@ -131,7 +131,7 @@
   padding: 2px 7px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--fleet-violet, var(--info)) 36%, var(--border-soft));
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--fg);
   background: color-mix(in srgb, var(--fleet-violet, var(--info)) 7%, transparent);
   font: inherit;
@@ -280,7 +280,7 @@
   min-height: 20px;
   padding: 1px 7px;
   border: 1px solid color-mix(in srgb, var(--fleet-event-color, var(--fg-faint)) 34%, var(--border-soft));
-  border-radius: 999px;
+  border-radius: 8px;
   color: color-mix(in srgb, var(--fleet-event-color, var(--fg-dim)) 78%, var(--fg));
   background: color-mix(in srgb, var(--fleet-event-color, var(--fg-faint)) 7%, transparent);
   font-size: 9px;

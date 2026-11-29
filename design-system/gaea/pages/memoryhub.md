@@ -1,4 +1,5 @@
 # gaea 3.0 板块蓝图 · memoryhub 记忆中枢
+
 ## 2026-11-29 · 反馈层（AI 反馈加强；包 1b）
 
 > - 触发：用户 11-29 两条口径——「反馈为了靠模型运行中暴露问题方便后期优化迭代，不能当记忆注入上下文」「反馈不用问我，模型自己决定，但要提醒他反馈」。
@@ -13,6 +14,7 @@
 >   - **状态靠形态**：左侧细线——待分诊实线强调色、处理中虚线、已修复绿色、不做灰色并整体淡下去；颜色之外恒有文字。
 > - 一套件四处挂载：`components/memory/FeedbackPanel`（+ `feedback.css`）在中枢「反馈」层与办公 / 文学 / 绘梦面板的「反馈」页是同一件，板块面板只多一个 `board` 过滤；跨板块入口走 `events.ts` 的 `openMemoryHubLayer("feedback")`（事件 + 冷启标记，`OPEN_STATS_DRAWER` 同款）。
 > - 约束遵守：只用主题令牌；键盘可达（筹片与文字钮都是原生按钮）；`prefers-reduced-motion` 下卡片无过渡；通知 `role=status` 原子播报。
+> - 圆角契约（并回 main 时对齐，2026-11-29）：外观线在 `src/gaea/appearance/conformance.test.ts` 钉了「字面圆角 ≤ 20px、控件不得是正圆」。本页与共享件里的胶囊 `999px` 全部改成按控件高度取 10 / 12 / 14 / 16px 的圆角矩形，圆点与旋钮 `50%` → `30%`，方形图标钮 → `9px`；下文的「胶囊」「圆片」按此理解。
 > - 主要文件：`frontend/src/components/memory/{FeedbackPanel.tsx,feedback.css,FeedbackPanel.test.tsx}`、`BoardMemoryPanel.tsx`、`pages/MemoryHubPage.tsx`、`events.ts`、`internal/gaea/feedback/*`、`internal/gaea/tool/builtin/aifeedback*.go`。
 > - 验证：`tsc -b` 全绿；面板组件测试 6 例；Go 侧反馈库 12 例 + 隔离守卫 3 例（结构 + 行为 + 阳性对照）。真机走查待装机。
 

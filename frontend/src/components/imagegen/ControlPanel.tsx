@@ -305,7 +305,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   title="移除参考图"
                   className="img-picker-btn"
                   style={{
-                    position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: '50%',
+                    position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: '30%',
                     border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(0,0,0,0.55)',
                     color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', // hex-exempt 图片覆盖层 chrome
                   }}
@@ -431,11 +431,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               </span>
               {engineRunning && !engineStarting ? (
                 <Button size="small" danger icon={<PoweroffOutlined />} onClick={onStopEngine}
-                  style={{ borderRadius: 999, fontSize: 12, flexShrink: 0 }}>停止</Button>
+                  style={{ borderRadius: 8, fontSize: 12, flexShrink: 0 }}>停止</Button>
               ) : (
                 <Button size="small" type="primary" icon={<PlayCircleOutlined />}
                   loading={engineStarting || backendSwitching} onClick={onStartEngine}
-                  style={{ borderRadius: 999, fontSize: 12, flexShrink: 0 }}>启动</Button>
+                  style={{ borderRadius: 8, fontSize: 12, flexShrink: 0 }}>启动</Button>
               )}
             </div>
           )}
@@ -606,7 +606,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       )}
                       className="img-picker-btn"
                       style={{
-                        padding: '5px 9px', borderRadius: 999, cursor: 'pointer', fontSize: 11,
+                        padding: '5px 9px', borderRadius: 8, cursor: 'pointer', fontSize: 11,
                         border: '1px solid',
                         borderColor: active ? 'var(--color-primary)' : 'var(--border-subtle)',
                         background: active ? 'rgba(var(--accent-rgb), 0.14)' : 'color-mix(in srgb, var(--color-text) 3%, transparent)',

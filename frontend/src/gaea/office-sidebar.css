@@ -886,7 +886,7 @@
   bottom: 7px;
   width: 5px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--accent);
   box-shadow: 0 0 0 2px var(--office-panel);
 }

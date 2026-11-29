@@ -103,7 +103,7 @@ export const GenerationBar: React.FC<Props> = ({
             <span>{hint}</span>
           </span>
           {queueTotal > 0 && (
-            <Tag icon={<DatabaseOutlined />} color="processing" style={{ marginInlineEnd: 0, borderRadius: 999, fontSize: 11 }}>
+            <Tag icon={<DatabaseOutlined />} color="processing" style={{ marginInlineEnd: 0, borderRadius: 8, fontSize: 11 }}>
               队列 {queueTotal}
             </Tag>
           )}
@@ -119,7 +119,7 @@ export const GenerationBar: React.FC<Props> = ({
               size="middle"
               icon={<CloseCircleOutlined />}
               onClick={onCancel}
-              style={{ borderRadius: 999, fontSize: 12 }}
+              style={{ borderRadius: 8, fontSize: 12 }}
             >
               取消
             </Button>

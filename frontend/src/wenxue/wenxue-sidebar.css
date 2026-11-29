@@ -363,7 +363,7 @@
   width: 6px;
   height: 6px;
   flex: none;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--accent);
   box-shadow: 0 0 0 3px var(--office-accent-wash);
 }
@@ -1559,7 +1559,7 @@
   width: 3px;
   height: 22px;
   flex: none;
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--fg-faint) 30%, transparent);
 }
 
@@ -1853,7 +1853,7 @@
   width: 3px;
   height: 25px;
   flex: none;
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--fg-faint) 28%, transparent);
 }
 
@@ -2171,7 +2171,7 @@
   bottom: 7px;
   width: 5px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--accent);
   box-shadow: 0 0 0 2px var(--office-panel);
 }

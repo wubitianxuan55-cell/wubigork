@@ -113,7 +113,7 @@ export const CompanionAvatar: React.FC<Props> = ({
   return (
     <canvas
       ref={canvasRef}
-      style={{ width: size, height: size, borderRadius: '50%' }}
+      style={{ width: size, height: size, borderRadius: '30%' }}
       aria-hidden
     />
   )

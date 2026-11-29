@@ -21,13 +21,13 @@
 | gaea-tool-registry-map-2026-11.md | P0 工具面注册表地图（2026-11-10） |
 | gaea-code-atlas-2026-11.md | 项目代码图谱（2026-11-10 建图） |
 | third-party-notices.md | 第三方代码与设计来源许可记录 |
-| gaea-programming-rea-plugin-integration-20261108.md | 编程板块 DSH Web + REA + 桌面插件迁移（环境记录；插件版本以 2026-11-22 当日总账为准） |
+| gaea-programming-rea-plugin-integration-20261108.md | 编程板块 DSH Web + REA + 插件迁移（环境记录；当前版本已更新到 2026-11-28） |
 
 ## 政策 / 约定 / 数据集
 
 | 文档 | 内容 |
 |---|---|
-| MEMORY_ARCHITECTURE.md | 记忆体系三脑架构（2026-08 落地） |
+| MEMORY_ARCHITECTURE.md | 记忆体系三脑架构（2026-08 落地；**2026-11-29 已决定整体删除、从零重建**，现行计划见 `进度计划/gaea-memory-rebuild-20261129.md`） |
 | ADULT_MODE.md | 成人模式决策记录（2026-08-14 成文，2026-11-16 仍在修订） |
 | DREAM_WRITE_POLICY.md | 记忆「自动做梦」写入审批决策（2026-09-21 建议制修订） |
 | evaluation-set.md | 生产化评估集（1.x 真实修复点样本，能力验收基线） |
@@ -62,6 +62,7 @@
 | gaea-lingxi-memory-eval-2026-11.md | 灵犀记忆三层×gaea 现状对照评估（2026-11-13，B4 产物，不落地） |
 | gaea-w1-bottom-workbench-decision-2026-11.md | W1 底部工作台/终端拍板决策备忘（2026-11-13，待拍板） |
 | gaea-agent-memory-nebula-distill-2026-11.md | Nebula Memory → gaea 记忆中枢对齐蒸馏报告（2026-11-22） |
+| gaea-memory-systems-survey-2026-11.md | 记忆体系从零重建·上游调研（2026-11-28/29）：13 个系统源码级核实、156 处锚点；计划与接续单在 `进度计划/gaea-memory-rebuild-20261129.md`（方案已批准，待开工） |
 | gaea-obscura-egolite-browser-distill-research-2026-11.md | Obscura × ego(lite) 浏览器蒸馏可研（2026-11-14，P1+P2 已动刀） |
 | gaea-deepseek-chatdemo-distill-2026-11.md | DeepSeek chat-demo 蒸馏调研（唯一事实源） |
 | gaea-better-sidebar-go-iteration-2026-11.md | 现行唯一迭代与交接入口（2026-11-12 已提交并打包） |

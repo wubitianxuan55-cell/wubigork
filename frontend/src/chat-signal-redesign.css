@@ -20,9 +20,9 @@
   --signal-success: var(--md-sys-color-success);
   --signal-warning: var(--md-sys-color-warning);
   --signal-danger: var(--md-sys-color-destructive);
-  --signal-radius-sm: 9px;
-  --signal-radius-md: 14px;
-  --signal-radius-lg: 18px;
+  --signal-radius-sm: 6px;
+  --signal-radius-md: 8px;
+  --signal-radius-lg: 16px;
   position: relative;
   gap: 0;
   padding: 0;
@@ -247,7 +247,7 @@
   min-height: 28px;
   padding: 0 10px;
   border: 1px solid var(--signal-line);
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--signal-muted);
   font-size: 10px;
 }
@@ -284,7 +284,7 @@
   max-width: min(68%, 560px);
   padding: 10px 14px;
   border: 1px solid var(--signal-accent-line);
-  border-radius: 15px 15px 5px 15px;
+  border-radius: 10px 10px 5px 10px;
   background: color-mix(in srgb, var(--signal-accent) 9%, var(--signal-panel-raised));
   color: var(--signal-ink);
   font-size: 13.5px;
@@ -357,7 +357,7 @@
   min-height: 34px;
   padding: 0 13px;
   border-color: var(--signal-line-strong);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--signal-panel-raised);
   color: var(--signal-muted);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--signal-bg) 58%, transparent);
@@ -421,7 +421,7 @@
 .chat-signal-redesign .chat-welcome-local-dot {
   width: 5px;
   height: 5px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--signal-success);
 }
 
@@ -440,7 +440,7 @@
   display: grid;
   place-items: center;
   border: 1px solid var(--signal-line-strong);
-  border-radius: 28px;
+  border-radius: 14px;
   background:
     radial-gradient(circle at 30% 20%, var(--signal-accent-soft), transparent 60%),
     var(--signal-panel-raised);
@@ -453,7 +453,7 @@
   width: 8px;
   height: 8px;
   border: 2px solid var(--signal-panel-raised);
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--signal-success);
   content: "";
 }
@@ -522,7 +522,7 @@
   height: 44px;
   display: grid;
   place-items: center;
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--signal-accent);
   color: var(--md-sys-color-on-primary, var(--accent-fg));
   font-size: 18px;
@@ -557,7 +557,7 @@
 .chat-signal-redesign .chat-welcome-voice-live i {
   width: 2px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--signal-accent);
   transform-origin: center;
   transition: transform 180ms ease;
@@ -1244,7 +1244,7 @@
 .chat-signal-redesign .vc2-message.is-user p {
   padding: 9px 12px;
   border: 1px solid var(--signal-accent-line);
-  border-radius: 13px 13px 4px 13px;
+  border-radius: 10px 10px 4px 10px;
   background: color-mix(in srgb, var(--signal-accent) 8%, var(--signal-panel-raised));
 }
 
@@ -1291,7 +1291,7 @@
   gap: 6px;
   padding: 0 10px;
   border: 1px solid var(--signal-accent-line);
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--signal-panel-raised) 94%, transparent);
   color: var(--signal-ink);
   font: inherit;
@@ -1322,7 +1322,7 @@
   width: 44px;
   height: 44px;
   margin-bottom: 10px;
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--signal-accent-soft);
 }
 
@@ -1343,7 +1343,7 @@
   min-width: 156px;
   height: 44px;
   padding-inline: 18px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 12px;
   box-shadow: 0 7px 18px var(--signal-accent-soft);
 }
@@ -1368,7 +1368,7 @@
 
 .chat-signal-redesign .vc2-interrupt-button.ant-btn {
   height: 44px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 11px;
 }
 
@@ -1452,7 +1452,7 @@
 
 .chat-signal-redesign .voice-console-v2--bar .vc2-bar-meter i {
   width: 2px;
-  border-radius: 999px;
+  border-radius: 8px;
 }
 
 .chat-signal-redesign .voice-console-v2--bar .vc2-bar-phase {
@@ -1509,7 +1509,7 @@
 .chat-signal-redesign .voice-console-v2--bar .vc2-bar-btn.is-primary.ant-btn-sm {
   min-height: 34px;
   border-color: transparent;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--signal-accent);
   color: var(--md-sys-color-on-primary, var(--accent-fg));
   font-weight: 620;
@@ -1527,7 +1527,7 @@
 .chat-signal-redesign .voice-console-v2--float {
   z-index: 900;
   inset: 14px;
-  border-radius: 22px;
+  border-radius: 12px;
   background:
     radial-gradient(ellipse 50% 36% at 28% 4%, var(--signal-accent-soft), transparent 70%),
     var(--signal-bg);
@@ -1587,7 +1587,7 @@
     width: 72px;
     height: 72px;
     flex-basis: 72px;
-    border-radius: 22px;
+    border-radius: 12px;
   }
 
   .chat-signal-redesign .chat-welcome h2 {
@@ -1907,7 +1907,7 @@ html.gaea-voice-room-open .v3-telemetry {
   padding: 16px;
   overflow: hidden;
   border: 1px solid var(--signal-line);
-  border-radius: 22px;
+  border-radius: 12px;
   background:
     radial-gradient(ellipse 45% 42% at 18% 0%, var(--signal-accent-soft), transparent 68%),
     color-mix(in srgb, var(--signal-panel) 92%, var(--signal-bg));
@@ -1954,7 +1954,7 @@ html.gaea-voice-room-open .v3-telemetry {
   height: 42px;
   flex-basis: 42px;
   border-color: var(--signal-accent-line);
-  border-radius: 14px;
+  border-radius: 10px;
   background:
     radial-gradient(circle at 32% 24%, color-mix(in srgb, var(--signal-ink) 14%, transparent), transparent 58%),
     var(--signal-accent-soft);
@@ -1974,7 +1974,7 @@ html.gaea-voice-room-open .v3-telemetry {
   flex: 1;
   min-height: 0;
   border: 1px solid var(--signal-line);
-  border-radius: 18px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--signal-panel) 88%, var(--signal-bg));
 }
 
@@ -2131,7 +2131,7 @@ html.gaea-voice-room-open .v3-telemetry {
   padding: 20px;
   overflow: hidden;
   border-left: 1px solid var(--signal-line);
-  border-radius: 0 17px 17px 0;
+  border-radius: 0 10px 10px 0;
   background: color-mix(in srgb, var(--signal-bg) 76%, var(--signal-panel));
   box-shadow: inset 1px 0 0 color-mix(in srgb, var(--signal-ink) 4%, transparent);
 }
@@ -2160,7 +2160,7 @@ html.gaea-voice-room-open .v3-telemetry {
   margin-top: 2px;
   padding: 10px 12px 7px;
   border-color: var(--signal-line);
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--signal-panel-raised);
 }
 
@@ -2181,7 +2181,7 @@ html.gaea-voice-room-open .v3-telemetry {
 .chat-signal-redesign .chat-voice-room-main .vc2-primary-button.ant-btn {
   min-width: 170px;
   height: 48px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 12.5px;
 }
 
@@ -2189,7 +2189,7 @@ html.gaea-voice-room-open .v3-telemetry {
 .chat-signal-redesign .chat-voice-room-main .vc2-end-session.ant-btn {
   height: 48px;
   padding-inline: 16px;
-  border-radius: 999px;
+  border-radius: 8px;
   border-color: var(--signal-line);
   background: transparent;
   color: var(--signal-muted);
@@ -2231,7 +2231,7 @@ html.gaea-voice-room-open .v3-telemetry {
     "feedback feedback feedback";
   gap: 18px 30px;
   border-color: var(--signal-line);
-  border-radius: 20px;
+  border-radius: 12px;
   background:
     radial-gradient(ellipse 56% 58% at 20% 18%, var(--signal-accent-soft), transparent 72%),
     var(--signal-panel-raised);
@@ -2334,7 +2334,7 @@ html.gaea-voice-room-open .v3-telemetry {
     overflow: hidden;
     border-top: 1px solid var(--signal-line);
     border-left: 0;
-    border-radius: 0 0 17px 17px;
+    border-radius: 0 0 10px 10px;
     box-shadow: none;
   }
 
@@ -2352,7 +2352,7 @@ html.gaea-voice-room-open .v3-telemetry {
   .chat-signal-redesign .chat-voice-room-main > .voice-console-v2 {
     margin: 6px;
     padding: 12px;
-    border-radius: 17px;
+    border-radius: 10px;
   }
 
   .chat-signal-redesign .chat-voice-room-main .vc2-header {
@@ -2381,7 +2381,7 @@ html.gaea-voice-room-open .v3-telemetry {
   }
 
   .chat-signal-redesign .chat-voice-room-main .vc2-layout {
-    border-radius: 14px;
+    border-radius: 10px;
   }
 
   .chat-signal-redesign .chat-voice-room-main .vc2-orb {
@@ -2513,7 +2513,7 @@ html.gaea-voice-room-open .v3-telemetry {
 .chat-signal-redesign .chat-voice-room-main .vc2-thread::-webkit-scrollbar-thumb {
   min-height: 42px;
   border: 2px solid transparent;
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--signal-muted) 38%, transparent);
   background-clip: padding-box;
 }
@@ -2725,7 +2725,7 @@ html.gaea-voice-room-open .v3-telemetry {
   gap: 10px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--signal-line) 82%, var(--signal-accent-line));
-  border-radius: 20px;
+  border-radius: 12px;
   background:
     radial-gradient(ellipse 46% 48% at 20% -4%, var(--signal-accent-soft), transparent 72%),
     linear-gradient(180deg, color-mix(in srgb, var(--signal-ink) 2%, transparent), transparent 38%),
@@ -2811,7 +2811,7 @@ html.gaea-voice-room-open .v3-telemetry {
   gap: 0;
   overflow: hidden;
   border: 1px solid var(--signal-line);
-  border-radius: 17px;
+  border-radius: 10px;
   background:
     radial-gradient(ellipse 66% 74% at 42% 48%, color-mix(in srgb, var(--signal-accent) 8%, transparent), transparent 72%),
     color-mix(in srgb, var(--signal-panel) 88%, var(--signal-bg));
@@ -3002,7 +3002,7 @@ html.gaea-voice-room-open .v3-telemetry {
   padding: 16px 16px 12px;
   overflow: hidden;
   border: 0;
-  border-radius: 14px;
+  border-radius: 10px;
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
@@ -3098,7 +3098,7 @@ html.gaea-voice-room-open .v3-telemetry {
   min-width: 158px;
   height: 46px;
   padding-inline: 20px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 12px;
 }
 
@@ -3107,7 +3107,7 @@ html.gaea-voice-room-open .v3-telemetry {
   height: 46px;
   padding-inline: 15px;
   border-color: rgba(130, 175, 255, 0.18);
-  border-radius: 999px;
+  border-radius: 8px;
   background:
     linear-gradient(150deg, rgba(255, 255, 255, 0.045), transparent),
     rgba(8, 14, 28, 0.58);
@@ -3134,7 +3134,7 @@ html.gaea-voice-room-open .v3-telemetry {
   margin: 8px auto 0;
   padding: 0 12px;
   border: 1px solid rgba(130, 175, 255, 0.14);
-  border-radius: 999px;
+  border-radius: 8px;
   background: rgba(8, 14, 28, 0.52);
   backdrop-filter: blur(16px) saturate(130%);
   -webkit-backdrop-filter: blur(16px) saturate(130%);
@@ -3154,7 +3154,7 @@ html.gaea-voice-room-open .v3-telemetry {
     max-height: calc(100% - 16px);
     margin: 8px;
     padding: 12px;
-    border-radius: 18px;
+    border-radius: 12px;
   }
 
   .chat-signal-redesign .chat-voice-room-main .vc2-header {

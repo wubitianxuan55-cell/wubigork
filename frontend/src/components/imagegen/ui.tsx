@@ -61,7 +61,7 @@ export const StatusDot: React.FC<{ tone: 'ok' | 'warn' | 'danger' | 'idle' }> = 
     : 'var(--color-text-secondary)'
   return (
     <span style={{
-      width: 7, height: 7, borderRadius: '50%', background: color, display: 'inline-block', flexShrink: 0,
+      width: 7, height: 7, borderRadius: '30%', background: color, display: 'inline-block', flexShrink: 0,
       boxShadow: tone === 'idle' ? 'none' : `0 0 6px ${color}`,
     }} />
   )

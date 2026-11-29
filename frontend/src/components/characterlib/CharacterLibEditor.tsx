@@ -579,7 +579,7 @@ const CharacterLibEditor: React.FC<Props> = ({
       transitionName=""
       maskTransitionName=""
       styles={{
-        content: { padding: 0, borderRadius: 16, overflow: 'hidden', background: 'var(--md-sys-color-surface-container)' },
+        content: { padding: 0, borderRadius: 10, overflow: 'hidden', background: 'var(--md-sys-color-surface-container)' },
         body: { padding: 0 },
       }}
     >

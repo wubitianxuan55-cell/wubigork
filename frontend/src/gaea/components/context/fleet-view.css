@@ -32,7 +32,7 @@
   padding: 15px 16px 13px;
   overflow: hidden;
   border: 1px solid var(--fleet-line);
-  border-radius: 14px;
+  border-radius: 10px;
   background:
     radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--fleet-violet) 14%, transparent), transparent 42%),
     linear-gradient(115deg, color-mix(in srgb, var(--fleet-cyan) 5%, transparent), transparent 55%),
@@ -126,7 +126,7 @@
   padding: 0 8px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--fleet-violet) 38%, var(--border-soft));
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--fg);
   background: color-mix(in srgb, var(--fleet-violet) 8%, var(--bg-elev, var(--md-sys-color-surface-container)));
   font: inherit;

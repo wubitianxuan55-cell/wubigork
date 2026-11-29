@@ -147,7 +147,7 @@ export const AssetLibrary: React.FC<{ onClose: () => void }> = ({ onClose }) => 
       {/* 顶条：返回 + 标题 + 计数 + 空间切换 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
         <Button size="small" icon={<ArrowLeftOutlined />} onClick={onClose}
-          style={{ borderRadius: 999, fontSize: 12 }}>
+          style={{ borderRadius: 8, fontSize: 12 }}>
           {t('imagehubT1.libraryBack')}
         </Button>
         <Typography.Text style={{ fontSize: 13, fontWeight: 600 }}>
@@ -287,9 +287,9 @@ export const AssetLibrary: React.FC<{ onClose: () => void }> = ({ onClose }) => 
                     )}
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, marginTop: 4 }}>
-                    {a.model && <Tag color="blue" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 999 }}>{a.model}</Tag>}
-                    <Tag style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 999 }}>{a.cost || t('imagehubT1.costUnset')}</Tag>
-                    {a.kind === 'video' && <Tag color="orange" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 999 }}>{t('imagehubT1.kindVideo')}</Tag>}
+                    {a.model && <Tag color="blue" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 8 }}>{a.model}</Tag>}
+                    <Tag style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 8 }}>{a.cost || t('imagehubT1.costUnset')}</Tag>
+                    {a.kind === 'video' && <Tag color="orange" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 8 }}>{t('imagehubT1.kindVideo')}</Tag>}
                   </div>
                   <div style={{ fontSize: 10, color: C('color-text-secondary'), marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {[boardLabel(t, a.source_board), a.created_at].filter(Boolean).join(' · ')}
@@ -300,7 +300,7 @@ export const AssetLibrary: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             {filtered.length > visibleCount && (
               <div style={{ display: 'flex', justifyContent: 'center', padding: '10px 0' }}>
                 <Button size="small" onClick={() => setVisibleCount((n) => n + LIB_PAGE_SIZE)}
-                  style={{ borderRadius: 999, fontSize: 12 }}>
+                  style={{ borderRadius: 8, fontSize: 12 }}>
                   {t('imagehubT1.loadMore')}
                 </Button>
               </div>

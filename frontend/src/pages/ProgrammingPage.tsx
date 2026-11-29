@@ -24,12 +24,14 @@ import type {
 } from '../gaea/lib/types'
 import './programming-page.css'
 
-export const DSH_VERSION = '0.2.2-rc.1'
+export const DSH_VERSION = '0.2.2-rc.5'
+export const DSH_WUBI_VERSION = '2.1.0'
 export const DSH_REPO_URL = 'https://github.com/deepseek-ai/deepseek-harness#run'
 export const DSH_NPM_VERSION_URL = `https://www.npmjs.com/package/@deepseek-ai/dsh/v/${DSH_VERSION}`
 export const DSH_WUBI_UPSTREAM_URL = 'https://github.com/mmparko/dsh-purge'
-export const REA_VERSION = '6.8.0'
-export const REA_TOOL_COUNT = 229
+export const DSH_WUBI_CHECKOUT = String.raw`C:\AI\wubigrok\dsh-wubi`
+export const REA_VERSION = '6.10.1'
+export const REA_TOOL_COUNT = 263
 export const REA_REPO_URL = 'https://github.com/morluto/rea'
 export const DSH_LOCAL_URL = 'http://dsh.wails.localhost:3091'
 export const DSH_INSTALL_COMMAND = `npm install --prefix C:\\AI\\dsh @deepseek-ai/dsh@${DSH_VERSION}`
@@ -48,7 +50,10 @@ function preflightIssue(pre: ProgrammingWebPreflight): string {
   if (!pre.node_found) return '未找到 Node.js；DeepSeek Harness 0.2.2 需要 Node.js 24.9 或更高。'
   if (!pre.install_ready) return `未找到隔离安装：${pre.root}`
   if (!pre.profile_ready) return '独立 Web profile 尚未初始化。'
-  if (!pre.plugin_ready) return 'Web profile 尚未链接本地 dsh-wubi 插件。'
+  if (!pre.plugin_ready) {
+    if (!pre.plugin_version) return 'Web profile 尚未链接本地 dsh-wubi 插件。'
+    return `当前 dsh-wubi ${pre.plugin_version}，适配目标为 ${pre.plugin_expected}。`
+  }
   if (!pre.rea_ready) return 'REA MCP 注册或 reverse-engineer-anything 技能尚未就绪。'
   if (!pre.isolated) return '安装根、DSH_HOME 或 DSH_BASE 超出了隔离目录。'
   if (!pre.version_ok) return `当前 DSH ${pre.version || '未知'}，适配目标为 ${pre.expected}。`
@@ -169,6 +174,8 @@ function SetupContent({
   busy: boolean
   onRetry: () => void
 }) {
+  const pluginVersion = preflight?.plugin_version || DSH_WUBI_VERSION
+  const pluginVersionOK = preflight?.plugin_version_ok ?? true
   return (
     <div className="programming-scroll">
       <div className="programming-shell">
@@ -189,7 +196,7 @@ function SetupContent({
             </span>
             <span className="programming-badge">
               <SafetyCertificateOutlined aria-hidden="true" />
-              dsh-wubi 2.0.0 · 已适配
+              dsh-wubi {pluginVersion} · {pluginVersionOK ? '已适配' : '需更新'}
             </span>
             <span className="programming-badge is-ok">
               <CheckCircleOutlined aria-hidden="true" />
@@ -263,7 +270,7 @@ function SetupContent({
               </div>
               <div>
                 <dt>插件仓库</dt>
-                <dd><code>C:\AI\wubigrok\clones\dsh-wubi</code></dd>
+                <dd><code>{DSH_WUBI_CHECKOUT}</code></dd>
               </div>
             </dl>
             <div className="programming-isolation-note">
@@ -299,7 +306,7 @@ function SetupContent({
               <span>02</span>
               <div>
                 <strong>插件</strong>
-                <p>本地 dsh-wubi 2.0.0 已链接，REA MCP 与技能已注册。</p>
+                <p>本地 dsh-wubi {pluginVersion} 已链接，REA MCP 与技能已注册。</p>
               </div>
             </li>
             <li>
@@ -445,7 +452,7 @@ export default function ProgrammingPage() {
           </div>
         </div>
         <div className="programming-toolbar-actions">
-          <Tag bordered={false}>{DSH_VERSION}</Tag>
+          <Tag bordered={false}>{status?.version || DSH_VERSION}</Tag>
           <Button
             size="small"
             icon={<GlobalOutlined />}
@@ -498,7 +505,7 @@ export default function ProgrammingPage() {
         <div className="programming-loading" role="status" aria-live="polite">
           <Spin size="large" />
           <strong>正在启动隔离的 DeepSeek Harness Web</strong>
-          <span>正在校验 0.2.2-rc.1、dsh-wubi 与独立数据目录，并为当前进程取得访问令牌。</span>
+          <span>正在校验 {DSH_VERSION}、dsh-wubi 与独立数据目录，并为当前进程取得访问令牌。</span>
         </div>
       ) : (
         <SetupContent error={error} preflight={preflight} busy={busy} onRetry={() => void start()} />

@@ -248,7 +248,7 @@
   flex: 1;
   height: max(0.78cqh, 5px);
   border: 1px solid rgba(124, 213, 237, 0.24);
-  border-radius: 999px;
+  border-radius: 8px;
   background: rgba(2, 12, 19, 0.7);
   box-shadow: 0 0.4cqh 1.6cqh rgba(0, 0, 0, 0.3);
 }

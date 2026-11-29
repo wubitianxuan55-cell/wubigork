@@ -6,15 +6,20 @@
 :root {
   --gaea-grain-light: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='matrix' values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   --gaea-grain-dark: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='matrix' values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  --gaea-glass-blur: 24px;
   --gaea-material-fill: color-mix(in srgb, var(--gaea-surface-base) 58%, transparent);
   --gaea-material-fill-strong: color-mix(
     in srgb,
     color-mix(in srgb, var(--gaea-panel-tint-2) 82%, var(--gaea-panel-tint-3)) 86%,
     transparent
   );
-  --gaea-material-filter: blur(24px) saturate(1.15);
-  --gaea-material-edge: inset 0 0 0 1px var(--gaea-line-hairline);
-  --gaea-material-shadow: var(--gaea-shadow-raised);
+  --gaea-material-filter: blur(var(--gaea-glass-blur)) saturate(1.15);
+  --gaea-material-edge: inset 0 1px 0 color-mix(in srgb, var(--gaea-optics-white) 62%, transparent);
+  --gaea-material-shadow: 0 8px 24px -18px color-mix(in srgb, var(--gaea-surface-sunken) 20%, transparent);
+  --gaea-content-fill: color-mix(in srgb, var(--gaea-panel-tint-1) 88%, transparent);
+  --gaea-content-filter: blur(8px) saturate(1.06);
+  --gaea-content-sheen:
+    linear-gradient(145deg, color-mix(in srgb, var(--gaea-surface-bright) 12%, transparent), transparent 48%);
   --gaea-ambience-image: none;
   --gaea-fog-glaze: none;
   --gaea-fog-mask: none;
@@ -31,15 +36,23 @@
   --gaea-shell-trigger-fill: color-mix(in oklch, var(--gaea-panel-tint-2) 70%, transparent);
   --gaea-shell-trigger-image: none;
   --gaea-shell-trigger-filter: blur(14px) saturate(1.2);
-  --gaea-shell-popover-fill: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--gaea-panel-tint-2) 82%, var(--gaea-panel-tint-3)) 88%,
-    transparent
-  );
-  --gaea-shell-popover-filter: blur(18px) saturate(1.3);
+  --gaea-shell-popover-fill: color-mix(in srgb, var(--gaea-surface-base) 86%, transparent);
+  --gaea-shell-popover-image: none;
+  --gaea-shell-popover-filter: blur(var(--gaea-glass-blur)) saturate(1.15);
   --gaea-shell-edge: var(--gaea-material-edge);
   --gaea-shell-shadow: var(--gaea-material-shadow);
   --gaea-shell-filter: var(--gaea-material-filter);
+}
+
+/*
+ * Upstream dark glass is 22px, not 24px: dark panes read denser, so they need
+ * less haze. The edge is a single top highlight in frosted mode; the scale is
+ * carried by an 8/24/-18 shadow rather than a hairline ring.
+ */
+:root[data-gaea-mode="dark"] {
+  --gaea-glass-blur: 22px;
+  --gaea-material-edge: inset 0 1px 0 color-mix(in srgb, var(--gaea-optics-white) 16%, transparent);
+  --gaea-material-shadow: 0 8px 24px -18px color-mix(in srgb, var(--gaea-optics-black) 32%, transparent);
 }
 
 :root[data-gaea-surface="veil"] {
@@ -49,27 +62,25 @@
     color-mix(in srgb, var(--gaea-panel-tint-2) 82%, var(--gaea-panel-tint-3)) 86%,
     transparent
   );
-  --gaea-material-filter: blur(24px) saturate(1.15);
+  --gaea-material-filter: blur(var(--gaea-glass-blur)) saturate(1.15);
   --gaea-shell-sheen: none;
 }
 
 :root[data-gaea-surface="matte"] {
-  --gaea-material-fill: color-mix(in srgb, var(--gaea-surface-base) 48%, transparent);
+  --gaea-material-fill: color-mix(in srgb, var(--gaea-surface-base) 38%, transparent);
   --gaea-material-fill-strong: color-mix(in srgb, var(--gaea-panel-tint-2) 78%, transparent);
   --gaea-material-filter: blur(12px) saturate(1.02);
-  --gaea-material-edge:
-    inset 0 1px 0 color-mix(in srgb, var(--gaea-ink-primary) 12%, transparent),
-    inset 0 0 0 1px var(--gaea-line-hairline);
-  --gaea-material-shadow:
-    0 14px 42px color-mix(in srgb, var(--gaea-surface-sunken) 24%, transparent),
-    0 1px 4px color-mix(in srgb, var(--gaea-surface-sunken) 12%, transparent);
+  --gaea-material-edge: inset 0 1px 0 color-mix(in srgb, var(--gaea-ink-primary) 7%, transparent);
+  --gaea-material-shadow: 0 4px 14px -10px color-mix(in srgb, var(--gaea-surface-sunken) 18%, transparent);
+  --gaea-shell-popover-fill: color-mix(in srgb, var(--gaea-surface-base) 78%, transparent);
+  --gaea-shell-popover-image: none;
   --gaea-shell-canvas-image: var(--gaea-ambience-image);
   --gaea-shell-sheen: var(--gaea-grain-light);
-  --gaea-shell-rail-fill: color-mix(in srgb, var(--gaea-surface-base) 48%, transparent);
-  --gaea-shell-sidebar-fill: color-mix(in srgb, var(--md-sys-color-shell-sidebar) 48%, transparent);
-  --gaea-shell-strip-fill: color-mix(in srgb, var(--gaea-surface-base) 48%, transparent);
-  --gaea-shell-panel-fill: color-mix(in srgb, var(--gaea-surface-base) 48%, transparent);
-  --gaea-shell-composer-fill: color-mix(in srgb, var(--gaea-surface-base) 48%, transparent);
+  --gaea-shell-rail-fill: color-mix(in srgb, var(--gaea-surface-base) 38%, transparent);
+  --gaea-shell-sidebar-fill: color-mix(in srgb, var(--md-sys-color-shell-sidebar) 38%, transparent);
+  --gaea-shell-strip-fill: color-mix(in srgb, var(--gaea-surface-base) 38%, transparent);
+  --gaea-shell-panel-fill: color-mix(in srgb, var(--gaea-surface-base) 38%, transparent);
+  --gaea-shell-composer-fill: color-mix(in srgb, var(--gaea-surface-base) 38%, transparent);
   --gaea-shell-control-fill: color-mix(in srgb, var(--gaea-panel-tint-2) 58%, transparent);
   --gaea-shell-input-fill: color-mix(in srgb, var(--gaea-panel-tint-1) 52%, transparent);
   --gaea-shell-toolbar-fill: color-mix(in srgb, var(--gaea-panel-tint-2) 56%, transparent);
@@ -83,6 +94,9 @@
   --gaea-material-fill: color-mix(in srgb, var(--gaea-surface-base) 25%, transparent);
   --gaea-material-fill-strong: color-mix(in srgb, var(--gaea-panel-tint-2) 90%, transparent);
   --gaea-material-filter: blur(3px) url("#gaea-liquid-lens") saturate(1.2);
+  --gaea-content-fill: var(--gaea-material-fill);
+  --gaea-content-filter: var(--gaea-material-filter);
+  --gaea-content-sheen: var(--gaea-shell-sheen);
   --gaea-material-edge:
     inset 0 1px 0 color-mix(in srgb, var(--gaea-surface-bright) 92%, transparent),
     inset 1px 0 0 color-mix(in srgb, var(--gaea-surface-bright) 62%, transparent),
@@ -90,9 +104,8 @@
     inset -1px 0 0 color-mix(in srgb, var(--gaea-surface-sunken) 12%, transparent),
     inset 0 4px 5px -4px color-mix(in srgb, var(--gaea-surface-bright) 64%, transparent);
   --gaea-material-shadow:
-    0 2px 4px -2px color-mix(in srgb, var(--gaea-surface-sunken) 24%, transparent),
-    0 12px 28px -20px color-mix(in srgb, var(--gaea-surface-sunken) 32%, transparent),
-    0 0 48px -16px color-mix(in srgb, var(--gaea-accent) 16%, transparent);
+    0 2px 4px -2px color-mix(in srgb, var(--gaea-surface-sunken) 14%, transparent),
+    0 12px 28px -20px color-mix(in srgb, var(--gaea-surface-sunken) 22%, transparent);
   --gaea-shell-canvas-image: var(--gaea-ambience-image);
   --gaea-shell-sheen:
     radial-gradient(120% 85% at 12% -28%, color-mix(in srgb, var(--gaea-surface-bright) 34%, transparent), transparent 65%),
@@ -146,13 +159,13 @@
   --gaea-shell-trigger-fill: transparent;
   --gaea-shell-trigger-image: var(--gaea-shell-sheen);
   --gaea-shell-trigger-filter: var(--gaea-material-filter);
-  --gaea-shell-popover-fill:
-    linear-gradient(
-      145deg,
-      color-mix(in oklch, var(--gaea-surface-base) 94%, transparent),
-      color-mix(in oklch, var(--gaea-surface-base) 90%, transparent)
-    );
-  --gaea-shell-popover-filter: var(--gaea-material-filter);
+  --gaea-shell-popover-fill: transparent;
+  --gaea-shell-popover-image: linear-gradient(
+    145deg,
+    color-mix(in oklch, var(--gaea-surface-base) 94%, transparent),
+    color-mix(in oklch, var(--gaea-surface-base) 90%, transparent)
+  );
+  --gaea-shell-popover-filter: blur(16px) url("#gaea-liquid-lens") saturate(1.25);
   --gaea-shell-edge:
     inset 0 1px 0 color-mix(in srgb, var(--gaea-optics-white) 24%, transparent),
     inset 1px 0 0 color-mix(in srgb, var(--gaea-optics-white) 12%, transparent),
@@ -183,13 +196,13 @@
   --gaea-shell-trigger-fill: transparent;
   --gaea-shell-trigger-image: var(--gaea-shell-sheen);
   --gaea-shell-trigger-filter: var(--gaea-material-filter);
-  --gaea-shell-popover-fill:
-    linear-gradient(
-      145deg,
-      color-mix(in srgb, var(--gaea-optics-white) 90%, transparent),
-      color-mix(in srgb, var(--gaea-optics-white) 84%, transparent)
-    );
-  --gaea-shell-popover-filter: var(--gaea-material-filter);
+  --gaea-shell-popover-fill: transparent;
+  --gaea-shell-popover-image: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--gaea-optics-white) 90%, transparent),
+    color-mix(in srgb, var(--gaea-optics-white) 84%, transparent)
+  );
+  --gaea-shell-popover-filter: blur(16px) url("#gaea-liquid-lens") saturate(1.25);
   --gaea-shell-edge:
     inset 0 1px 0 color-mix(in srgb, var(--gaea-optics-white) 98%, transparent),
     inset 1px 0 0 color-mix(in srgb, var(--gaea-optics-white) 72%, transparent),
@@ -334,6 +347,9 @@
     --gaea-material-fill: var(--gaea-surface-base);
     --gaea-material-fill-strong: var(--gaea-panel-tint-2);
     --gaea-material-filter: none;
+    --gaea-content-fill: var(--gaea-panel-tint-1);
+    --gaea-content-filter: none;
+    --gaea-content-sheen: none;
     --gaea-material-edge: inset 0 0 0 1px var(--gaea-line-hairline);
     --gaea-material-shadow: none;
     --gaea-shell-canvas-image: var(--gaea-ambience-image);
@@ -350,6 +366,7 @@
     --gaea-shell-trigger-image: none;
     --gaea-shell-trigger-filter: none;
     --gaea-shell-popover-fill: var(--gaea-panel-tint-2);
+    --gaea-shell-popover-image: none;
     --gaea-shell-popover-filter: none;
     --gaea-shell-edge: inset 0 0 0 1px var(--gaea-line-hairline);
     --gaea-shell-shadow: none;
@@ -362,6 +379,9 @@
     --gaea-material-fill: Canvas;
     --gaea-material-fill-strong: Canvas;
     --gaea-material-filter: none;
+    --gaea-content-fill: Canvas;
+    --gaea-content-filter: none;
+    --gaea-content-sheen: none;
     --gaea-material-shadow: none;
     --gaea-ambience-image: none;
     --gaea-fog-glaze: none;
@@ -380,6 +400,7 @@
     --gaea-shell-trigger-image: none;
     --gaea-shell-trigger-filter: none;
     --gaea-shell-popover-fill: Canvas;
+    --gaea-shell-popover-image: none;
     --gaea-shell-popover-filter: none;
     --gaea-shell-edge: none;
     --gaea-shell-shadow: none;

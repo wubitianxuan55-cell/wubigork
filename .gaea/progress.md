@@ -1,3 +1,232 @@
+## 2026-11-29 记忆体系从零重建·包 1b：AI 反馈加强（`74a618a0`，未推送未装机）
+
+- **来源**：用户令「继续完善记忆中枢」。开工后用户连发两条口径：「反馈为了靠模型运行中暴露问题方便后期优化迭代，不能当记忆注入上下文」「反馈不用问我，模型自己决定，但要提醒他反馈」——已落进代码与守卫（接续单 §5.4）。工作树 `.worktrees/mnemo-p1`（`feat/memory-rebuild`）。
+- **提交**：`74a618a0`（66 文件，+4007 / −896），父 `33441b2b`；分支领先 origin/main 6 个提交。工作树干净。
+- **后端**：`internal/gaea/feedback` 重写为文件库——独立根 `%APPDATA%\gaea\feedback\`（与记忆根平级），一条一个 JSON 文件；状态 / 去向 / 批次 / 出现次数 / 运行环境；同工具同报错（归一后）并入未结条目累计，措辞不同的列成疑似重复；旧 `ai-feedback.jsonl` 开库时一次性导入（标记防复活）。`ai_feedback` 实例化：板块 / 工作区 / 模型装配期定下，会话 id 与最近失败的工具报错从会话历史读，入参去掉 `board`；循环守卫首次越线时在对话尾部提醒模型反馈（工具面里没有 `ai_feedback` 就不提）；`GaeaMemoryRate`：回答点踩且引用了记忆 → 下一轮提醒模型自查（改记忆仍走 remember 确认卡）。
+- **前端**：共享件 `components/memory/FeedbackPanel`（念卡 + 状态筹片 + 操作条），中枢「反馈」层与办公 / 文学 / 绘梦面板「反馈」页同一件，带「去记忆中枢处理全部」；两份 `AIFeedbackSection` 删除；两棵树 `App.tsx` 接 `onRate`。
+- **隔离守卫**：`isolation_test.go`——结构层（mnemo / control / agent / whisper 与 `boot/sysprompt.go` 不得 import feedback）+ 行为层（写 4 条反馈后四板块的前缀 / 可见集 / 召回 / `memory_search` 全不含，带阳性对照）。
+- **验证**：全仓 `go build` / `go vet` 过；feedback 15 例，tool / agent / boot / control / mnemo 绿；app 1316 例四分片全绿；改动行 golangci-lint 0；前端 tsc 0 错、改动 36 文件 eslint 0、vitest 全量 4880 例（4878 绿；`appearance/architecture` 一例基线红、一例负载抖动单跑绿）；`npm run build` + `wails build` 过（产物 61,372,928 B，sha256 `cd6e8dac…`，仅作门禁）；生成器三件无漂移。
+- **未做 / 待令**：聊天板块接 `ai_feedback`（接续单 §10-32）；人格状态机退役（§12）、并回 main、打包装机 + 真机走查、导入 52 条仍等令。用户数据零触碰。
+
+## 2026-11-29 记忆体系从零重建·包 2：聊天旧人格记忆退役 + 聊天接新系统（`9aa0d731`，未推送未装机）
+
+- **来源**：用户令「继续完善新的记忆中枢，旧的整体退役」，中途补充「聊天板块增加记忆工具，人格相关代码全部退役」。后一句我问过一次范围（只拆人格记忆 / 连人格状态机一起拆 / 连角色库也拆），用户选**连人格状态机一起拆、角色库保留**；约定先出「会跟着消失的功能」清单过目再动状态机。工作树 `.worktrees/mnemo-p1`（`feat/memory-rebuild`）。接续单 `进度计划/gaea-memory-rebuild-20261129.md`（§0 / §3.10 / §10-26~30 / §12）。
+- **提交**：`9aa0d731`（185 文件，+3103 / −17356），父 `a1c09a1a`；分支领先 origin/main 4 个提交。工作树干净。
+- **拆除**：`internal/whisper` 的人格记忆（事实库 / 知识图谱 / 关联索引 / 情节 / 主动回想 / 时间锚点 / 自动抽取与写入队列 / 巩固 / 自编辑 / 矛盾检测 / 冷启动 / 向量库 / 归档导出 / 离线思绪 / 记忆→信任度 / 记忆→情绪回声）；`hermes.db` 七张记忆表的仓储与建表迁移语句（存量库旧表原样保留、不再读写）；应用层 12 个绑定、持久化、GUI / 语音 / 微信三条通道的每轮自动写入；前端中枢「聊天（旧）」只读面、关系图谱面板、角色库旧记忆列表 / 编辑弹窗。保留：勿扰习惯、初次见面日期与 gaea 生日、角色库、聊天历史、回合追踪。
+- **聊天接新系统**：mnemo 具名工作区（角色 = 工作区）、`RecallNames`、`RebuildPrefix`、`Remember.Draft`；引擎接缝 `MemoryPrefix` / `RecallMemory`；每实例一份会话（库重开 / 开关切换就地重接）；`memory_search` / `remember` 进聊天工具面——联网关时走「流式直通 + 流末处理工具调用后续写」，逐字流式不丢；`remember` 永不直接执行，提出即预填便签随终帧下发并落消息 extra，用户存下才写（来路 agent）；微信 / 语音通道不暴露写入工具。前端：`BoardMemoryPanel` 增 `workspacePath`，聊天右栏「记忆」入口（弹窗挂共享面板）、消息下的便签卡、角色库「记忆」页。
+- **顺手修的既有问题**：绘梦的状态行误报办公会话（`boardCtrl` 对聊天 / 绘梦返回 nil）。
+- **验证**：app 1314 例四分片全绿；whisper / mnemo / tool / boot / control / characterlib 绿；`internal/gaea` 其余包只剩基线红（`trajectory` 交付折叠金标）；前端 tsc 0 错、vitest 全量 509 文件 4874 例（4872 绿；`appearance/architecture` 一例基线红、`SecurityPanel` 一例全量并发抖动单跑绿）、改动 39 文件 eslint 0；改动行 golangci-lint 0 issue；`npm run build` 25s + `wails build` 20s 过（产物 61,282,304 B，sha256 `66ff729f…3883bb24`）；生成器三件与 wailsjs 无内容漂移；`check-docs` 过。
+- **坑**：带工具的回合别默认送进整轮缓冲的循环（逐字流式会丢）；进程级缓存的会话要核对绑的库实例；测试里记忆相关的三个耦合点（进程级库的假后端、沙箱配置把开关关掉、假服务器同时收向量请求）；子代理因用量上限中途失败，做完的部分要逐项核。全录接续单 §9「第四次会话的坑」。
+- **未做**：人格状态机本体未动（清单待过目）；未 push、未并回 main（main 现领先四个提交：`cb090d0c` / `62f1165a` / `a2250945` / `d77010b7`）、未打包装机、未导入、未真机走查；包 1b 反馈加强、包 3 清场、文档收口未动；用户数据零触碰。
+
+## 2026-11-29 外观批提交 a2250945 + 干净树打包装机（Bloom 逐项对齐续批）
+
+- **提交**：`a2250945`（17 文件，+522/−68），父 `62f1165a`。编程板块提交 `cb090d0c`（DSH rc.5 / dsh-wubi 2.1.0 / REA 6.10.1）在同包内。
+- **构建**：干净树 `.worktrees/pkg-a2250945`（detached）；前端 `npm run build` 33.28s；`wails build -s -ldflags "-s -w" -trimpath` 55.081s，bindings 未跳过；`git diff --ignore-cr-at-eol` 为空、工作树 0 改动。
+- **冒烟**：正式 payload `/api/health` **200**（PID 13412，已回收）。
+- **装机**：`gaea_install.ps1 -SourceDir <payload> -Launch` 输出 `INSTALL OK`；新 PID `37012`，启动 `11:48:25` > 构建 `11:48:07`，桌面仅 `gaea.lnk`。
+- **包**：`releases/gaea-appearance-20261129-a2250945`（payload 四件 + 运行 zip + 源码 zip + `PACKAGE-INFO.md` + `SHA256SUMS.txt`）。
+- **SHA256**：exe `b0d94b10e1e198bd6bb9d987128e17b4236fc533c457bbc178bb28073b6ec9eb`；ORT `68d0d5f5…`；sherpa-c `408f9ab6…`；sherpa-cxx `dbac55ce…`；zip `30977c6a…`；src zip `cced62fc…`（全文在包内 SHA256SUMS）。
+- **回写**：包版四件已复制回主树 `build/bin`，payload = build/bin = 装机位三处哈希一致。
+- **坑**：`App.tsx` / `office-ui.css` / `wenxue-ui.css` 三处是「同尺寸等长替换」（12→14、10→16），`ops_edit_file` 保留 mtime 导致 git stat 缓存直接漏判——`git add` 也没纳入；`touch` 刷新 mtime 后才入暂存。以后同尺寸编辑完必须 `touch` 或 `git update-index --really-refresh` 复核。
+- **未做**：未 push。主树剩余未提交项均属记忆重建线（`.gaea/AGENTS.md`、`docs/MEMORY_ARCHITECTURE.md`、`docs/README.md`、调研/接续单、`scripts/memhub_realcheck.go`），本批未触碰。
+
+## 2026-11-29 外观第四轮：Markdown 表格对齐上游列线/表头/斑马（工作树内，未提交）
+
+- **来源**：用户「继续」，收掉上游清单最后一项。DSH 侧是 `_tableScroll` 表格，gaea 的对应面是聊天/办公渲染的 Markdown 表格（`.md table`）。
+- **之前**：Codex 式极简——只有行分隔横线 + 表头底色，无列线、无斑马。
+- **现在**：列线 `--gaea-line-hairline`（末列去掉）、行线 `--gaea-line-soft`、表头 accent 6% 淡染并用主文字色、偶数行 3.5% 正文色斑马。
+- **证据**：注入真实 `.md` 表格 DOM 实拍 `temp/gaea-table-dark2.png`、`temp/gaea-table-light.png`；computed 实测表头 `oklch(…)/0.06`、列线 `0.1`、行线 `0.2`、斑马 `0.035`。
+- **坑**：首页不加载 `gaea/styles.css`（只有会话面才加载），直接注入 `.md` 会得到「规则不生效」的假象；验证前先 `import('/src/gaea/styles.css')` 再量 computed。
+- **验证**：外观 28 + Markdown + 输入岛共 **57 例全绿**（8.73s）；`npm run build` 成功（37.26s）；`check-docs` 通过；`git diff --check` 干净。
+- **边界**：未构建 Wails、未打包、未装机、未提交。
+
+## 2026-11-29 外观第三轮：亮色/设置页走查 + 上游侧栏签名（工作树内，未提交）
+
+- **来源**：用户「继续」。接第二轮留的两端：亮色与设置页的圆角走查、上游侧栏染色与滚动条。
+- **亮色与设置页**：Edge CDP 切亮色并进入「设置 › 通用 › 外观」实拍；composer `16px`、设置卡片 `14px`、色块/按钮 9–10px，无错位、无发灰，未改码。
+- **侧栏签名**：左侧 `.chat-topic-sidebar` / `.office-sidebar` / `.ig-control-rail` / `.cl-rail-col` / `.pantheon-rail` / `.clib-masthead` / `.wx-rail` / `.sched-command-deck` / `.mc-rail` 与全局 `.v3-rail` 叠 4% accent 平染 + 120px 顶部 6% 渐隐 + 右缘 `16px 0 28px -16px` accent 22% 外光；右栏与检查器保持中性，侧栏滚动条收 4px。
+- **证据**：`temp/gaea-light-full2.png`、`temp/gaea-sidebar-light.png`、`temp/gaea-sidebar-dark.png`、`temp/gaea-light-settings.png`；computed 实测侧栏背景为「accent 6% 渐变 + 液态 sheen」、外光 `16 0 28 -16 accent 22%`。
+- **验证**：外观/输入岛定向 28 例全绿；`tsc -b` 0；改动面 ESLint 0；`npm run build` 成功（37.53s）；全量 vitest 沿用上一轮 520 文件 / 4985 例（本轮仅 CSS/文档）。
+- **边界**：未构建 Wails、未打包、未装机、未提交；Vite 与 Edge 预览进程已关。
+
+## 2026-11-29 外观第二轮：圆角不再锁 iOS 26 尺度，按审美分档（工作树内，未提交）
+
+- **来源**：用户「继续，关于圆角那里不再强制 iOS 26 尺度，要以审美角度出发」。上一轮「4/6/8/10/12/14 六档 + 禁止 16px 以上」的机械约束作废，圆角改为按表面尺度取档。
+- **新尺度**：标签/微件 4–6px；行内控件 8–10px；卡片、浮层、快捷卡 12–14px；输入岛、居中弹窗与大面板 16px；上限 20px。连续曲率 `superellipse(1.5)` 与非真圆控件（30%）保留。
+- **落点**：Ant `borderRadiusLG` 12→14（`App.tsx`）；输入岛办公 / 文学 / 聊天 / 原罪统一 16（`office-ui.css`、`components.css`、`wenxue-ui.css`、`chat-workspace.css`、`chat-board.css`、`chat-signal-redesign.css` 的 `--signal-radius-lg`）；主题面板 12→14；`.v3-panel` 10→14；快捷卡 12→14；Ant Modal 由未定义的 `--md-sys-radius-xl` 改为固定 16。
+- **真机实测**：composer `16px`、quick action `14px`、主题面板 `14px`、rail `12px`、rail item `11px`；截图 `temp/gaea-radius-full.png`、`temp/gaea-radius-composer.png`、`temp/gaea-radius-menu.png`。16px 输入岛的玻璃边缘比 10px 明显更松弛，与上游 composer 16px 一致。
+- **守卫**：`conformance.test.ts` 的字面量上限 14→20，测试名改为 surface scale；连续曲率、非真圆、正方形一级导航三项断言原样保留。
+- **验证**：`tsc -b` 0；改动面 ESLint 0；全量 vitest **520 文件 / 4985 例全绿**（281.16s）；`npm run build` 成功（34.82s，仅既有 chunk 体积警告）；`check-docs` 通过。
+- **坑**：`chat-workspace.css` / `chat-board.css` / `v3/foundation.css` 是原生 CRLF 文件，`ops_edit_file` 的 LF/CRLF 两轮替换均不匹配；改用 `tools.edit` 精确串（先核唯一性，chat-workspace 有两处同形块，补全块头才唯一）。
+- **边界**：未构建 Wails、未打包、未装机、未提交；Vite 与 Edge 预览进程收口时关闭。
+
+## 2026-11-29 外观继续对齐上游：Bloom 0.30.1 材质配方逐项复核 + 输入岛三态（工作树内，未提交）
+
+- **来源**：用户令「外观继续对齐上游」；核对上游仍停在 `dsh-bloom-theme` 0.30.1（`a1e1e9f`，npm latest 同版，fetch 无新提交）后，用户拍板「按 Bloom 源码逐项复核并补齐差异」。
+- **复核口径**：以 `C:\AI\re\dsh-bloom-theme` 的 `src/css/{glass,liquid,adaptive}.ts`、`src/tokens.ts`、`src/css/component.ts` 为源，对 gaea 第 3 层 materials 与全局观感逐条对表；只补实现差异，iOS 26 已拍板的圆角/动效尺度不动。
+- **材质对齐**（`frontend/src/gaea/appearance/materials.css`）：
+  - 毛玻璃：`blur(var(--gaea-glass-blur)) saturate(1.15)`，亮 24px / 暗 22px（上游 `--bloom-glass-blur`）；边缘由 1px 发丝环改为单条顶部白高光 62%（暗 16%）；层次改 `0 8px 24px -18px` 冷影；浮动面 86%。
+  - 磨砂玻璃：透底 48%→38%，边缘改正文色 7% 顶部高光 + `0 4px 14px -10px` 短影，浮动面 78%。
+  - 液态玻璃：浮动面改上游 145° 近实底渐变（暗 94/90% 底、亮 90/84% 白）；FLOAT 阴影收为 14/22%，去掉非上游的 accent 外晕；新增 `--gaea-shell-popover-image` 契约，Ant 弹层与主题面板消费。
+- **全局观感**（`frontend/src/index.css`）：文本选区改 accent 22% 覆盖、不再强制 on-primary 字色；滚动条 thumb 接 accent 30%（hover 55%）并补 `scrollbar-color`；`accent-color` 跟随主题色。
+- **输入岛三态**（`components.css` + `Composer.tsx`）：焦点且有草稿时 accent 光带扫过（亮色为左上径向呼吸）；运行中由 `data-gaea-running` / `.chat-composer-running` 触发 1.5px accent 呼吸环；办公 / 聊天 / 文学 / 原罪共用同一组件；`prefers-reduced-motion` 退静态。
+- **真机证据**：Vite 5199 + Edge CDP 实拍 `temp/gaea-align-light.png`、`temp/gaea-align-typing2.png`、`temp/gaea-align-ring.png`、`temp/gaea-align-ring-corner.png`；实测运行环 1.5px accent，草稿光带可见但不过亮，弹层 computed 背景走新渐变。
+- **偏离保留**：圆角/连续曲率与 100/160/220ms 动效仍按 2026-11-29 iOS 26 批次；其中**圆角尺度已于同日第二轮按审美放开**（见下条），软玻璃弹层保留 16px 液态镜片（上一批真机结论），仅换填充配方。
+- **验证**：外观定向 `architecture`/`conformance` 19 例 + `Composer.queue` 9 例全绿；`tsc -b` 0；改动面 ESLint 0；`npm run build` 成功（首次 33.12s，回写后复验 21.36s，仅既有 chunk 体积警告）。
+- **坑**：①`ops_edit_file` 保留文件 mtime，Vite HMR 不感知，必须 `touch` 或重启 dev 才生效（本轮先照旧 CSS 截图，白拍两轮后才发现）。②同一工具在 LF 文件里写入带 CRLF 的新文本，会把整文件转成 CRLF：`index.css` 因此整片 diff（已按 LF 回写，现 11/7 行）。③`ops_read_files` 单次读取可能 `complete:false`：`components.css` 被截断成 779 行写回，已 `git checkout` 还原并重打同样两处改动（净损失 0），此后写全文件前必须先核 `complete`。
+- **边界**：未构建 Wails、未打包、未装机、未提交；Vite 与 Edge CDP 临时进程已关。其他会话的记忆体系工作树未触碰。
+
+## 2026-11-29 第三次会话 记忆体系从零重建：包 1 全部落地并提交（a1c09a1a）；中枢界面按「脑舞台」重做
+
+- **来源**：用户令「继续完成记忆中枢」；中途令「UI使用技能重新设计，不要搞像数据库那种」→ 载入 `ui-ux-pro-max` 检索，三选一（脑舞台 / 念流双栏 / 时间星河）由用户选定**脑舞台**。工作树 `.worktrees/mnemo-p1`（`feat/memory-rebuild`）。接续单 `进度计划/gaea-memory-rebuild-20261129.md` §0 仍是唯一入口（§3.9 = 本次细化决定，§10-19~25 = 新增待拍板）。
+- **提交**：包 1 提交为 `a1c09a1a`（354 文件，+14233 / −39227；本地未推送），连同 `0893be2c`（步 1/2）整包就绪。工作树干净。`main` 领先分叉点两个提交（编程线、外观线），并回待令。
+- **前端管线**：两棵树（gaea / wenxue）的类型、桥、映射、分面表、mock 换成 23 个 `GaeaMemory*`；统一检索 `brain` → `memory`；会话 store 里的旧记忆动作与事实库链路（`refreshFactBase` / `factBase` / `useMemoryActions`）拆除；文学树绑定名单落成可重复跑的 `scripts/sync_wenxue_binding_lists.mjs`（名单 = Go 全集 ∪ 10 个 A1① 除名的欠账名字，整体重导会让 drift 锁变红）。
+- **共享件** `components/memory/`：召回框 + 筹片 + 念卡流｜笔记卡（`MemoryBrowser` / `EntryList` / `EntryDetail`）、便签「记一条」（`EntryEditor` + `capture.ts`：第一行标题、紧接短句摘要、其余正文；类型 / 固化 / 落点是开关，引用键与标签收在「更多选项」）、`DocsPanel`、`BoardMemoryPanel`（记忆｜规则文档｜反馈）、`UnclaimedPanel`、操作表 `actions.ts`。组件不 import 任何板块的桥（`MemBridge` 端口）。
+- **中枢脑舞台**：`pages/MemoryHubPage.tsx` + `pages/memory-hub/{NeuralView,neuralLayout,logic,HubSearch,DocsView,WhisperFacts}` + `mind.css`。神经网络铺满整页（板块 = 脑区、归属分组 = 簇、记忆 = 光点、连线 = 向量相似；最近召回命中的点亮）；左上身份胶囊 + 一行状态 + 召回框，右上贴边胶囊（向量 / 精排、资料计数、记忆开关、重建索引、记一条），右侧浮出笔记卡，底部停靠条五层（网络 / 记忆 / 固化 / 反馈 / 资料）。设计简报落 `design-system/gaea/pages/memoryhub.md` 顶部条目。
+- **三处挂载**：办公 `gaea/components/MemoryPanel.tsx`、文学 `wenxue/components/WenxueMemoryPanel.tsx`（套 HubFrame）、绘梦 `components/imagegen/HuimengMemorySeat.tsx`（ImageGenPage 轨道「记忆」tab，席位）；板块面板默认看「板块级 + 本工作区」。流程蒸馏（技能结晶）迁到中枢固化层；语音脑球继续用 3D 脑舞台（`atlas.css` 改由语音层自带）。
+- **更正一条旧记录**：回答 👍/👎 不是「无界面在用」——办公与文学 `App.tsx` 一直在用。绑定价上个会话已删，本次把界面保住并改成注入回调 `onRate`，两棵树暂不传（按钮不显示），落库安家排包 1b。
+- **验证**：全前端 `tsc -b` 0 错；vitest 全量 510 文件 4914 例（4913 绿 + 1 例基线红 `gaea/appearance/architecture.test.ts`，HEAD 开临时工作树复核同红，CRLF 检出所致）；改动文件 ESLint 0；`npm run build` + `wails build` 过（产物 sha256 `8d4e42b7…2250b1`）；生成器三件无漂移；无头 Edge 走 mock（`?mock=1`）走查中枢五层与三处面板。
+- **mock 走查逮到并修掉的真问题（8）**：身份胶囊里按钮套按钮（点「待认领」冒泡回网络）；条目少时网络缩成一团（加稀疏放大）；换层不收召回结果栈；笔记卡写死通高；召回结果文件命中文字居中；「记一条」落点下拉显示与行为不符；非强调色板块的画布色解析成灰点（`color()` / `oklch()` 正则认不全 → 改 canvas 读像素）；堆叠布局宽容器下返回键被 CSS 藏掉。另：改色板解析时漏 import，被走查当场逮到。
+- **待用户**（接续单 §10）：并回 main 的方式与时机（§10-21）；push / 干净树打包装机 / 真机走查 / 导入 52 条；回答点踩事件现在恢复按钮还是等包 1b（§10-20）；文学树 10 个欠账造价绑定清不清（§10-19）；技能结晶的新位置、语音 3D 脑球算不算旧体系残余（§10-22/23）。
+- **未做**：导入办公在用 52 条；南岸 11 条搬迁目标确认；新架构文档与旧文档归档；并回 main；打包装机。用户数据零触碰。
+
+## 2026-11-29 iOS 26 液态玻璃补完：内容卡扩展、弹层镜片与指针高光删除（工作树内，未提交）
+
+- **来源**：用户先令「验证 iOS 26 液态玻璃风是否到位」，随后要求「开始优化」，
+  并两次纠偏：「软玻璃要扩大到内容卡」「指针镜面高光做得太垃圾，删除」。
+- **Apple 基线**：核对官方 Materials 与 Adopting Liquid Glass。常规材质需要
+  半透明、背景模糊、边缘高光与层级；液态材质不能退化成普通毛玻璃。项目按用户
+  视觉要求，在 `soft` 模式下将液态材质扩展到内容卡。
+- **材质分层**：`veil / matte` 内容卡使用标准材质；`soft` 内容卡直接别名
+  `--gaea-material-fill` / `--gaea-material-filter` / `--gaea-shell-sheen`，
+  因此设置卡、内容面板与功能壳层统一为 `25%` 透底、
+  `blur(3px) url("#gaea-liquid-lens") saturate(1.2)`。
+- **弹层根修**：旧 `index.css` 用 `!important` 把所有 Ant 弹层固定为
+  `blur(24px) saturate(150%)`，覆盖主题变量。现改为消费
+  `--gaea-shell-popover-fill/filter` 与 sheen；软玻璃弹层实测为
+  `blur(16px) url("#gaea-liquid-lens") saturate(1.25)`，并保留多层内高光和
+  18px/54px 柔影。
+- **非真圆与高光边界**：输入区发送键仍为 `30% + superellipse(1.5)`；页面
+  控制类元素扫描无 `50% / 99px / 999px` 真圆。指针镜面高光 hook、测试、CSS
+  变量与径向跟随层已全部删除，只保留不依赖鼠标的静态玻璃高光。
+- **真机证据**：`surface=soft, mode=dark` 下侧栏、输入岛、内容卡均实测使用
+  液态镜片；设置内容卡为 `rgba(...,0.25)` + 液态滤镜；菜单打开后不再被 24px
+  普通模糊劫持。截图 `temp/gaea-liquid-ios26-content-soft.png`、
+  `temp/gaea-liquid-ios26-optimized.png`。
+- **验证**：最终外观定向 **5 文件 / 127 例全绿**；`tsc -b` 0；改动面 ESLint 0；
+  `npm run build` 成功（6626 modules / 29.00s，仅既有动态导入与 chunk 体积
+  警告）；指针高光在前端源码中检索为 0。此前前端全量 **520 文件 / 4982 例**
+  仍为基线。
+- **边界**：未构建 Wails、未打包、未装机、未提交。Dev Vite 与右侧预览保留，
+  主仓既有记忆体系、编程插件改动未触碰。
+
+## 2026-11-29 iOS 26 连续曲率外观统一：紧凑圆角、非真圆控件与短促组件动效（工作树内，未提交）
+
+- **来源**：用户令「参照最新的 iOS 组件动效，优化外观，去除所有大圆角，改用 iOS
+  式圆角」，随后明确「iOS 26 用连续曲率近似」，最终纠偏「不要真圆控件」并要求
+  一级导航保持正方形。
+- **设计读法**：高密度桌面工作台，保留信息架构、Bloom 配色与玻璃材质；采用
+  Apple 式克制轮廓与短促反馈。`DESIGN_VARIANCE 5 / MOTION_INTENSITY 5 /
+  VISUAL_DENSITY 8`。
+- **连续曲率**：新增 `frontend/src/gaea/appearance/corner-shape.css`，参考
+  `C:\AI\re\deepseek-harness\packages\client\ui-theme\src\styles\corner-shape.css`
+  的已实测契约，在 `@supports (corner-shape: superellipse(1.5))` 内用通配选择器
+  覆盖元素及 `::before` / `::after`；不支持引擎保留标准 `border-radius` 回退。
+  **没有 `corner-shape: round` 例外**。
+- **圆角尺度**：设计令牌收为 6/8/10/12px，字面量上限 14px；批量处理前端 50+
+  CSS 文件及 18 个 TS/TSX 文件，清除全部 16px 以上、`99px` / `999px` 大圆角。
+  Ant Design 的 fast/normal/slow 圆角改为 6/8/12。
+- **非真圆控件**：头像、状态点、开关轨道/旋钮、滑块把手、缩略图等原 `50%` 控件
+  统一改为 `30% + superellipse(1.5)`；不再保留头像/状态点/开关的圆形例外。
+  一级导航由实测 `34×40` 改为 `34×34` 正方形（`width:100% + aspect-ratio:1`）。
+- **组件动效**：新增 `frontend/src/gaea/appearance/ios-motion.css`；按压 100ms
+  `scale(0.97)`，常规状态 160ms、空间入场 220ms、退出 120ms，只动 transform /
+  颜色 / 背景 / 边框 / 阴影。一级导航图标 hover 弹性抬起 `translateY(-1px)
+  scale(1.08)`，选中图标与指示条弹出；设置侧栏/页签图标位移，Ant 分段滑块、
+  tab 指示条与 Switch 旋钮接弹簧曲线；输入岛聚焦上浮 1px，交互卡片轻抬 2px。
+  主题菜单由 320ms 回弹改为 220ms 去回弹；页面入场 / rise 延迟同步压缩。系统
+  减少动态、应用内减弱动态及 WebView2 rAF 降级均退静态。
+- **真机证据**：Edge CDP 实测 `CSS.supports('corner-shape','superellipse(1.5)')`
+  为 true；主题菜单内层 `12px + superellipse(1.5)`、色块 `9px + superellipse`；
+  状态点 `30% + superellipse`；一级导航 6 项均为 `34×34 / ratio=1`。hover 一级
+  导航后图标实际计算为 `matrix(1.08,0,0,1.08,0,-1)`，transition 为 160ms
+  `cubic-bezier(0.2,1.32,0.35,1)`。截图在
+  `temp/gaea-ios-home-ready.png`、`temp/gaea-ios-theme-menu.png`、
+  `temp/gaea-ios-settings.png`、`temp/gaea-ios-chat-nonround.png`、
+  `temp/gaea-ios-nav-square-ready.png`。Vite 预览已在 Codex 右侧打开。
+- **验证**：前端全量 vitest **520 文件 / 4982 例全绿**（272.86s）；最终可见
+  动效与正方形导航落码后，外观定向 **5 文件 / 126 例全绿**；`tsc -b` 0；
+  改动面 ESLint 0；最终 `npm run build` 成功（6626 modules / 22.77s，仅既有动态
+  导入与 chunk 体积警告）；`check-docs` 通过；`git diff --check` 无空白错误。
+- **边界**：未构建 Wails、未打包、未装机、未提交。主仓既有记忆体系与编程插件
+  未提交改动原样保留；Dev Vite 保留运行供右侧预览。
+
+## 2026-11-29 Bloom 外观上游基线对齐 0.30.1（参考仓、文档与守卫，无视觉代码变更）
+
+- **来源**：用户令「外观蒸馏的上游软件已经更新，对齐同步」；代理就绪后重新拉取
+  `webkubor/dsh-bloom-theme`。
+- **上游事实**：`origin/main` = `a1e1e9f`（2026-11-28，仅 `.gitignore`），最终发布标签
+  `v0.30.1` = `ab06f1f`（2026-11-25）；npm `latest` 同为 **0.30.1**。参考克隆已补全
+  历史并把 `main` 快进到 `origin/main`，当前 `C:\AI\re\dsh-bloom-theme` 跟踪干净。
+- **差异审计**：0.29.0 → 0.30.1 的调色板、主题令牌、语义令牌、材质、背景、玻璃与
+  星尘实现逐文件 diff 为 0；上游 `src` 只动 6 个文件，分别是设置页切换器 CSS 提前
+  注入、设置行图标固定 16px、匿名遥测端点/DNT/GPC、版本号与语言说明。
+- **本地化判定**：gaea 外观 CSS 随壳层模块加载，不存在 DSH 的切换器晚挂载窗口；
+  设置行使用 Ant Design 控件，不消费上游 `.dsh-bloom-row__icon`；gaea 也没有该匿名
+  遥测端点。因此以上均不移植，15 套配色与视觉参数保持原样，避免为“跟版本号”改出
+  无依据的视觉漂移。
+- **同步落盘**：更新 `design-system/gaea/{appearance-system-v4,MASTER}.md`、
+  `docs/third-party-notices.md`、外观实现注释与机检描述到 0.30.1；
+  `C:\AI\re\README.md` 登记参考仓 HEAD、tag、文件数与体积。
+- **验证**：外观/主题/菜单/设置定向 vitest **4 文件 120/120**；`tsc -b` 0；
+  改动面 ESLint 0；`node scripts/check-docs.mjs` 通过（悬空 0 / 孤儿 0）；
+  `git diff --check` 仅既有行尾提示；上游视觉源文件 diff=0。
+- **边界**：未构建 Wails、未打包、未装机、未提交。主仓原有记忆体系与编程插件
+  未提交改动原样保留，本轮只叠加外观基线与项目记忆。
+
+## 2026-11-29 第二次会话 记忆体系从零重建：步 3 + 步 4/5 后端面落地并验证（工作树内，未提交）；前端停在管线层
+
+- **来源**：用户令「继续完成记忆中枢」；中途令「做好记录，下个会话继续」。工作树 `.worktrees/mnemo-p1`（`feat/memory-rebuild`）。接续单 `进度计划/gaea-memory-rebuild-20261129.md` §0 是唯一入口（含前端断点、新绑定契约、已删绑定清单、复跑命令）。
+- **提交**：步 1/2 提交为 `0893be2c`（本地未推送）当基线。此后全部未提交：214 个改动文件 + 12 个新文件。
+- **mnemo 补面**（51 例）：会话写入面（`Session.Save/Archive/Invalidate/Neighbors/Store/Root/LastRecall`、层级 board / workspace、尾部提示队列）与管理面（`Store.Rename/SimilarPairs/Health`、召回轨迹）；脱敏补 GitHub / Google / Slack token 形态。
+- **步 3 引擎切换**：boot / control / agent / tool 改走 mnemo 会话视图（前缀 = 规则文档 + 固化正文 + 索引，开会话时冻结）；`remember` 迁入 `tool/builtin`、`memory_search` 改实例化工具（删进程级兜底槽，子代理不再串仓）；`remember` 四板块恒确认（恒确认集）并自带确认卡摘要（新增 `tool.ApprovalSubjecter`，卡片带近邻提示）；boot 接上尾部提示队列（旧版从未接线）。删除：`/dream` `/distill`、会话临时记忆与章节化差分（配置键 `section_diff` 摘除）。验证：boot 装配测试 8 例（前缀确定性、三层隔离、总开关、实例化、库生命周期）、control 7 例、`-race` 干净。
+- **步 4 后端**：桌面端记忆库进程级单例，办公 / 文学引擎传入板块键；新绑定 23 个（`internal/app/gaea_mnemo_bindings.go`）；AI 反馈两绑定改从配置取路径保活；统一检索 `brain` 组换 `memory` 组；中枢两个非记忆库规模并入总览。
+- **步 5 后端拆除**：`internal/gaea/{memory,memhub,bm25,factbase}` 四个包、应用层 19 个旧文件、三脑（`brain_*` / `main_brain` / `MainBrainChat`）、会话事实三件工具、流水线验收的记忆回写、画像绑定全部删除；注册表地图与生成器清单同步；绑定门面与 wailsjs 再生成。
+- **验证**：全仓 `go build` / `go vet` 过；app 1347 例四分片 57 秒全绿；引擎各包绿；改动行 golangci-lint 0 issue。范围外的红（基线 `206ec6dc` 上开临时工作树复核同样红）：`trajectory` 的 `TestFoldDeliverablesGolden`、`voice/realtime` 的 `TestPipelineMultiTurnNoSnowball`；control `refs_test.go:92` 测试桩既有数据竞争。
+- **前端**：只重导了 wailsjs（`wails generate module`）与生成器三件（`bindingNames.ts` 663 名 / `legacyBindings.ts` 197 名 / `mock/bindingSignatures.ts`）；手写类型、桥、mock、`spaceBindings`、消费面、界面都没动，tsc 现在是红的。
+- **待用户**（接续单 §10-12~18）：流水线验收的记忆回写已删要不要做成可勾选项；一并删掉的旧功能有无要留的；旧语义向量行何时清；范围外的红测试另开刀还是放着；包 1 的提交 / push / 装机时机。
+- **未做**：前端全部；导入办公在用 52 条；南岸 11 条搬迁目标确认；文档；干净树打包装机。用户数据零触碰。
+
+## 2026-11-29 记忆体系从零重建：步 1 新包 mnemo + 步 2 检索实弹校准落地（工作树内，未提交）
+
+- **来源**：用户令「开始重构gaea的记忆系统」，在 `.worktrees/mnemo-p1`（`feat/memory-rebuild` @206ec6dc）按接续单开工。
+- **步 1**：新包 `internal/gaea/mnemo`（12 个源文件：文件布局、`键: 值` 头、脱敏、汉字二元组分词、`_index\index.db`（FTS5 内置 bm25 + 向量 BLOB + 使用计数）、读写、存前查近邻、检索管线、会话视图、规则文档、旧库导入器）+ 导入工具 `scripts/mnemo_import.go`（默认只读报告，真导须 `-apply -yes 导入`）。44 个单测、vet、golangci-lint、`-race` 全绿。测试逮到并修掉的真 bug：搬移撞名漏查目标目录（同名文件会被 rename 覆盖）、同目录同名更新被误判撞名、FTS 查询别名、工作区目录键大小写归并、未知头键写回丢失、固化块溢出挪位逻辑漏移植。
+- **步 2**：实弹校准（真实 52 条 × 57 道中文问句 × 本地 bge-m3 + bge-reranker-v2-m3）：出厂默认 49 正例全中、8 负例零误报、单轮中位 171 ms / p95 367 ms。`DefaultParams` 改为校准值（稠密下限 0.50 / 精排下限 0 / 无精排命中率下限 0.3 / 每臂 10 / 送精排 10 / 有精排就精排）。校准中修掉：本地精排上下文约 1024 token、超长条目在批量请求里得 0 分不报错（送精排文本截 600 字并拼上工作区名当上下文）；`qwen3-reranker-4b` 刻度是 1e-13 量级不可用（加了刻度防护）；无引擎实例跑 Sync 会清空向量。校准记录 = 工作树 `mnemo-p1` 的 docs 目录下 `gaea-mnemo-retrieval-calibration-2026-11.md`（随分支，未提交）。
+- **查实**：办公在用是 **52** 条（「53」= 52 条记忆 + 1 篇规则文档被旧中枢汇总计入）；待认领 11 条（南岸桶）建议迁 `D:\新工作\2630沿江一公里\南岸`，待用户确认。
+- **误操作（已处置）**：导入工具首版漏干跑标志，对真实旧库跑了一次真导——条目落临时目录（已删），在 `%APPDATA%\gaea\` 留了三个与现役件哈希相同的备份件（核对后已删，旧库未变）。脚本已修并复验零写入；纪律=动用户数据的脚本默认干跑 + 暗号 + 先临时目录验零写入。
+- **余**：用户定步 1/2 是否提交；确认南岸搬迁目标；然后步 3（引擎切换，动注入热路径）。入口仍是 `进度计划/gaea-memory-rebuild-20261129.md` §0。
+
+## 2026-11-29 凌晨 记忆体系从零重建：调研收官、方案 C 获批、计划落档（未动代码，下个会话开工）
+
+- **来源**：用户 11-28 令「重新设计记忆中枢系统，整合整个记忆系统」，继而「前期记忆体系全体删除，太混乱了，还不如从零开始搭建一套…聊天、办公、文学、绘梦共用这套系统但暂时相互不污染…记忆检索不要自己造轮子，就用本地模型的检索工具」。方案三改：整合旧库（作废）→ 从零重建 → 调研被否后重做。
+- **调研纪律（三次纠偏后定）**：先抓三份 README 摘要就被否（「你又在自己闭门造车」「开源模型你去开源仓库拿到源码看」）；此前还有一次把「答完三个待定点」当成方案获批就开写，被叫停。重做=14 个上游仓库浅克隆到 `C:\AI\re`（已登记其 README §三），八路子代理按六问读源码，**承重锚点主会话逐条打开核实 156 处**（三处路径前缀更正）。事实源 `docs/gaea-memory-systems-survey-2026-11.md`。
+- **结论**：接现成引擎不可行（没有 Go 库；中文普遍弱；多数写路径强依赖 LLM）；选定方案 C——**一条记忆一个 Markdown 文件、目录即归属、派生索引可重建 + 本地模型检索**（向量 bge-m3/qwen3-embedding + 中文字符二元组 → RRF k=60 → 本地精排），每个决定标出处。
+- **用户追加**：聊天人格记忆退役；编程板块暂不动；旧数据只导入办公在用 53 条；绘梦只留席位与面板；旧功能都不重建、中枢改做神经网络视觉；**AI 反馈机制并入本线加强**（实盘 6 条、两批 24 笔修复提交；卡手=板块靠自报 6 条错 4 条、无状态去向、不聚合、交接靠手工、绑定挂在旧记忆包上）。
+- **产出**：调研文档 + `进度计划/gaea-memory-rebuild-20261129.md`（接续单：包 1 核心 → 包 1b 反馈加强 → 包 2 聊天 → 包 3 清场，八步各带交付与验证）。
+- **状态**：主仓零代码改动。隔离工作树 `.worktrees/mnemo-p1`（分支 `feat/memory-rebuild` @206ec6dc）里有一个作废的 `internal/gaea/mnemo/mnemo.go`，开工先删。
+- **余**：下个会话从接续单 §0 开工。
+
+## 2026-11-28 夜 编程板块官方最新版与插件升级：DSH rc.5+Dsh-wubi 2.1.0+REA 6.10.1（终态壳 PID 38548）
+
+- **来源**：用户令「编程板块更新到官方最新版，包括插件」。npm `latest` 核对为 `@deepseek-ai/dsh@0.2.2-rc.5`；核心依赖树已全 rc.5，实际落后的是 Web profile 插件与页面/插件元数据。
+- **插件升级**（官方 `dsh plugin --profile web`，显式 `DSH_HOME=C:\AI\dsh\home`）：dshmarket 1.78.0→**1.85.0**、dsh-context 0.87.0→**0.88.0**、dsh-ops 0.5.5→**0.5.7**、dsh-unlag 1.17.10→**1.17.12**、skills-manager 1.5.0→**1.5.5**、better-sidebar 0.32.1→**0.33.0**、bloom-theme 0.29.0→**0.30.1**；genui 0.17.0 已最新；skill-explorer 保持 **0.4.21**（0.4.22 声明要求 DSH 0.2.3 alpha）。Memory Nebula 从 1.3.8 经上游事务安装器升到 **2.0.4**，包名迁为 `dsh-nebula-memory`，16 节点 / 2 关系保留。备份为 profiles/web 下 `*.bak-20261128-programming-latest` 与 `home\backups\memory-nebula\upgrade-20261128-195917-33220`。
+- **Memory Nebula 端口隔离**：官方桌面版旧插件占用 `8898`，上游 client 会先连到它并卡在「正在连接」。隔离副本的 host/client/server 默认端口改为 `8930`，`memory-nebula.json` 固定 `port=8930`；实弹 `/healthz` 返回 `dsh-nebula-memory 2.0.4`，面板可见 16 节点 / 2 关系。以后重装该插件必须复核并重打此端口补丁。
+- **代码**：编程前后端期望版本统一 rc.5 + dsh-wubi 2.1.0；preflight/status 新增 `plugin_version`、`plugin_expected`、`plugin_version_ok` 并 fail-closed 阻止插件版本漂移；页面/ mock / 类型同步，REA 显示 6.10.1·263 tools，插件仓库旧 `clones/` 路径改到 `C:\AI\wubigrok\dsh-wubi`。dsh-wubi 元数据 `dshTarget` 改 rc.5，README、release notes 与 rc.5 兼容记录同步。
+- **验证**：`check:compat` 通过；tsc 全项目；ProgrammingPage vitest 4/4；Go `TestProgrammingWeb*`；3092 冷启动插件共同加载 HTTP 200；frontend build 36.5s；wails build 45.7s；build/bin 冒烟 `/api/health` 200；INSTALL OK（初装壳 PID 46488，`18123` 监听）。Memory Nebula 升级后重启终态壳 **PID 38548**，DSH **PID 21164** 独立存活、`3091` HTTP 200。真机走查：编程页显示「运行中 · 0.2.2-rc.5」，内嵌 DSH、插件市场、上下文洞察、dsh-wubi 均加载；Memory Nebula 面板显示 **v2.0.4 / local**，隔离服务 `8930` `/healthz` 就绪。
+- **产物**：exe SHA256 `5739B4E13129AFBBABEEDE8059F67FB659D4662CF3C482585537543B9991E081`；build/bin 与 `C:\AI\gaea-app` 四件哈希一致。
+- **坑与善后**：官方 CLI 不读当前目录，首次未显式 `DSH_HOME` 时误建 `C:\Users\wubi\.dsh\profiles\web`；已立即移出个人 `.dsh`，隔离到 `C:\AI\dsh\home\recovery\misrouted-personal-web-profile-20261128-1947`，未动个人 `.dsh` 既有数据。后续所有命令均显式四路径环境变量。主仓与 dsh-wubi 改动未提交；用户已安装版本可直接使用。
+
 ## 2026-11-28 晚 方案库索引与编辑优化批：代码 `8453d067` + 绑定同步 `d4815eac` + 包 gaea-proposal-idxedit-20261128-d4815eac 装机 PID 61904（ZCode；随本批 push）
 
 - 来源：用户令「优化完善方案库的索引和编辑能力」。只读探针盘底（正式库 4 份方案 / 1268 节点 / 107 万字，向量 4635/4635；「监测」命中 454 节而界面卡 30 条上限；159 条同题路径〔37 条四份都有〕；3 条孤儿全文索引行；过期 / 缺行 0；最长节 2.5 万字）后交计划（一 编辑 / 二 索引 / 三待定点），用户回「按你的意见开始」= 三点按建议拍板全做：①结构修正放进板块（修正入库错误非录入入口，整册重录 / 从文件导入仍只在方案模式）②标题编号不改、只出层级不符提示 ③同题对照与导出本轮做，标签维度 / 撤销 / 方案模式工具面同步挂池。

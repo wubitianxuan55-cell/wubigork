@@ -878,7 +878,7 @@
 .wx-root .ctx-file-badge {
 
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 9px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1672,7 +1672,7 @@
 
   flex: none;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--ok);
   background: color-mix(in srgb, var(--ok) 11%, transparent);
   font-family: var(--font-mono, var(--mono));
@@ -1910,7 +1910,7 @@
   max-width: 45%;
   overflow: hidden;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--fg-dim);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   font-size: 8.5px;
@@ -1971,7 +1971,7 @@
 
   flex: none;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 11%, transparent);
   font-family: var(--font-mono, var(--mono));

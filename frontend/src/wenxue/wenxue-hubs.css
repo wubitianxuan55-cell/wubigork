@@ -19,9 +19,9 @@
   --wx-accent-line: color-mix(in srgb, var(--accent) 28%, var(--wx-line));
   --wx-serif: "Source Han Serif SC", "Noto Serif SC", "Songti SC", STSong,
     SimSun, serif;
-  --wx-radius-sm: 8px;
-  --wx-radius-md: 13px;
-  --wx-radius-lg: 20px;
+  --wx-radius-sm: 6px;
+  --wx-radius-md: 8px;
+  --wx-radius-lg: 12px;
   --wx-ease: cubic-bezier(0.22, 1, 0.36, 1);
   position: relative;
   display: flex;
@@ -372,7 +372,7 @@
   min-height: 26px;
   padding: 0 9px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--wx-ink-faint);
   background: transparent;
   font-size: 10.5px;
@@ -692,7 +692,7 @@
   justify-content: center;
   overflow: hidden;
   border: 1px solid var(--wx-line);
-  border-radius: 16px;
+  border-radius: 10px;
   color: var(--accent);
   background:
     radial-gradient(circle at 36% 24%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 46%),
@@ -965,7 +965,7 @@
   width: 5px;
   height: 5px;
   flex: none;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--wx-line-strong);
 }
 
@@ -1907,7 +1907,7 @@
   align-self: start;
   padding: 0 8px;
   border: 1px solid var(--wx-accent-line);
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--accent);
   background: var(--wx-paper);
   font-family: var(--font-mono, var(--mono));
@@ -2251,7 +2251,7 @@
   gap: 6px;
   padding: 3px 10px;
   border: 1px solid var(--border-soft, var(--md-sys-color-outline-variant));
-  border-radius: 999px;
+  border-radius: 8px;
   background: transparent;
   color: var(--fg-faint);
   font-size: 11px;
@@ -2261,7 +2261,7 @@
 .wx-root .wx-gallery-filter b {
   min-width: 15px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
   font-size: 9px;
@@ -2346,7 +2346,7 @@
 .wx-root .wx-gallery-source {
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent);
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 9px;
 }
 

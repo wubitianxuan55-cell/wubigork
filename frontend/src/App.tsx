@@ -286,9 +286,14 @@ const App: React.FC = () => {
       colorTextSecondary: effTokens.colorTextSecondary,
       colorBorder: effTokens.colorBorder,
       colorError: effTokens.colorDestructive, // antd 危险语义对齐 gaea 令牌（删除/错误确认）
-      borderRadius: density === 'compact' ? 12 : 16,       // M3 默认更大圆角
-      borderRadiusLG: density === 'compact' ? 14 : 20,
-      borderRadiusSM: density === 'compact' ? 8 : 12,
+      borderRadius: density === 'compact' ? 8 : 10,
+      borderRadiusLG: 14,
+      borderRadiusSM: 6,
+      motionDurationFast: '0.1s',
+      motionDurationMid: '0.16s',
+      motionDurationSlow: '0.22s',
+      motionEaseOut: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      motionEaseInOut: 'cubic-bezier(0.4, 0, 0.2, 1)',
       fontFamily: effFontFamily,
       fontSize: fontSize,
       controlHeight: density === 'compact' ? 32 : 36,

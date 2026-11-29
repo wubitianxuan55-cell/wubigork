@@ -72,7 +72,7 @@
   margin: 7px 0 10px;
   overflow: hidden;
   border: 1px solid var(--office-output-border);
-  border-radius: 14px;
+  border-radius: 10px;
   /* 2026-11-13 实弹反馈：底色透明=与对话窗口背景一致（边界由边框+圆角承担，
      不再垫 surface 色差）；状态色仅留在边框。 */
   background: transparent;
@@ -787,7 +787,7 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--office-output-border-strong);
-  border-radius: 16px;
+  border-radius: 10px;
   color: var(--fg);
   background: var(--bg-elev);
   box-shadow:
@@ -949,7 +949,7 @@
   justify-content: center;
   margin-top: 1px;
   border: 1.5px solid var(--fg-faint);
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--accent-fg);
 }
 
@@ -1069,7 +1069,7 @@
   max-height: min(44vh, 520px);
   overflow-y: auto;
   border: 1px solid var(--office-output-border-strong);
-  border-radius: 15px;
+  border-radius: 10px;
   color: var(--fg);
   background: var(--bg-elev);
   box-shadow:
@@ -1403,7 +1403,7 @@
   flex-shrink: 0;
   width: 5px;
   height: 5px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--md-sys-color-outline-variant);
 }
 .office-process-card__recent-row[data-kind="tool"] .office-process-card__recent-dot {
@@ -1426,7 +1426,7 @@
   overflow: hidden;
   isolation: isolate;
   border: 1px solid color-mix(in srgb, var(--delegate-state) 17%, var(--office-output-border));
-  border-radius: 13px;
+  border-radius: 10px;
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--delegate-state) 5%, transparent), transparent 44%),
     var(--office-output-surface);
@@ -1653,7 +1653,7 @@
   width: 5px;
   height: 5px;
   flex: none;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--accent);
   animation: office-delegate-pulse 1.6s ease-in-out infinite;
 }

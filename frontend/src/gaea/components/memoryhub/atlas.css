@@ -41,7 +41,7 @@
   color: var(--atlas-ink);
   background: var(--atlas-bg);
   border: 1px solid color-mix(in srgb, var(--gaea-chart-5) 8%, transparent);
-  border-radius: 18px;
+  border-radius: 12px;
   box-shadow:
     0 30px 90px color-mix(in srgb, var(--gaea-surface-sunken) 45%, transparent),
     inset 0 1px 0 color-mix(in srgb, var(--gaea-ink-primary) 3%, transparent);
@@ -507,7 +507,7 @@
   height: 22px;
   padding: 0 9px;
   border: 1px solid color-mix(in srgb, var(--gaea-chart-7) 32%, transparent);
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--gaea-chart-7);
   background: color-mix(in srgb, var(--gaea-chart-7) 7%, transparent);
   font-size: 9.5px;
@@ -674,7 +674,7 @@
 .atlas-nav-dot {
   width: 3px;
   height: 3px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--atlas-row);
   opacity: 0;
   box-shadow: 0 0 6px var(--atlas-row);
@@ -780,7 +780,7 @@
   display: block;
   height: 2px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--gaea-chart-5) 10%, transparent);
 }
 
@@ -854,7 +854,7 @@
   min-height: 0;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--gaea-chart-5) 14%, transparent);
-  border-radius: 15px;
+  border-radius: 10px;
   background:
     linear-gradient(158deg, color-mix(in srgb, var(--gaea-chart-5) 86%, transparent), color-mix(in srgb, var(--gaea-surface-sunken) 70%, transparent)),
     var(--atlas-glass);
@@ -1342,7 +1342,7 @@
   height: 29px;
   padding: 0 12px;
   border: 1px solid color-mix(in srgb, var(--gaea-chart-7) 30%, transparent);
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--gaea-chart-7);
   background: color-mix(in srgb, var(--gaea-chart-7) 6%, transparent);
   font-size: 9.5px;
@@ -1548,7 +1548,7 @@
   display: block;
   width: 17px;
   height: 9px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--gaea-chart-5) 20%, transparent);
   transition: background 160ms ease;
 }
@@ -1644,7 +1644,7 @@
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--color-border, color-mix(in srgb, var(--gaea-chart-5) 16%, transparent));
-  border-radius: 14px;
+  border-radius: 10px;
   color: var(--color-text, var(--gaea-ink-primary));
   background: var(--color-bg-layout, var(--gaea-surface-sunken));
   box-shadow: 0 30px 80px color-mix(in srgb, var(--gaea-surface-sunken) 52%, transparent);

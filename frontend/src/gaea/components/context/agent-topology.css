@@ -42,7 +42,7 @@
   align-items: center;
   padding: 0 7px;
   border: 1px solid var(--border-soft);
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--fg-dim);
   background: color-mix(in srgb, var(--fg) 2.5%, transparent);
   font-size: 9px;
@@ -284,7 +284,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid color-mix(in srgb, var(--agent-hue) 45%, var(--border-soft));
-  border-radius: 50%;
+  border-radius: 30%;
   color: color-mix(in srgb, var(--agent-hue) 72%, var(--fg));
   background: color-mix(in srgb, var(--agent-hue) 8%, var(--bg-elev, var(--md-sys-color-surface-container)));
   font-size: 8px;
