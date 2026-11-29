@@ -287,7 +287,7 @@ const App: React.FC = () => {
       colorBorder: effTokens.colorBorder,
       colorError: effTokens.colorDestructive, // antd 危险语义对齐 gaea 令牌（删除/错误确认）
       borderRadius: density === 'compact' ? 8 : 10,
-      borderRadiusLG: 12,
+      borderRadiusLG: 14,
       borderRadiusSM: 6,
       motionDurationFast: '0.1s',
       motionDurationMid: '0.16s',

@@ -155,7 +155,7 @@ describe('gaea 四层外观架构', () => {
       expect(materials).toContain(`${token}:`)
     }
     expect(materials).toContain(':root[data-gaea-surface="veil"]')
-    expect(materials).toContain('--gaea-material-filter: blur(24px) saturate(1.15)')
+    expect(materials).toContain('--gaea-material-filter: blur(var(--gaea-glass-blur)) saturate(1.15)')
     expect(materials).toContain(':root[data-gaea-surface="matte"]')
     expect(materials).toContain('--gaea-material-filter: blur(12px) saturate(1.02)')
     expect(materials).toContain(':root[data-gaea-surface="soft"]')

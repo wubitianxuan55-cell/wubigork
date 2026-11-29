@@ -35,6 +35,7 @@ html[data-bs-light] .gaea-brand-art {
 
 body {
   margin: 0;
+  accent-color: var(--gaea-accent);
   font-family: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -44,20 +45,23 @@ body {
   transition: background 0.6s ease;
 }
 
-/* ═══ 滚动条（全站单一真源：8px 中性胶囊，hover 提亮）═══
+/* ═══ 滚动条（全站单一真源：8px 主题色胶囊，hover 提亮）═══
  * 形态取自原 module-launcher 私有定义（v4.271 收敛为全局唯一）。
- * 用 on-surface 半透明而非 glow——主题色滚动条会喧宾夺主。 */
+ * Bloom 0.30.1 把 thumb 接到 accent（transparent 70% / hover 45%），窄栏与长文能读出当前配色。 */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--md-sys-color-on-surface) 18%, transparent);
+  background: color-mix(in oklch, var(--gaea-accent) 70%, transparent);
   border: 2px solid transparent;
   background-clip: content-box;
   border-radius: 8px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--md-sys-color-on-surface) 30%, transparent);
+  background: color-mix(in oklch, var(--gaea-accent) 45%, transparent);
   background-clip: content-box;
+}
+html {
+  scrollbar-color: color-mix(in oklch, var(--gaea-accent) 70%, transparent) transparent;
 }
 
 /* 移动端隐藏滚动条 */
@@ -357,7 +361,7 @@ body {
   background: var(--gaea-glass-bg, var(--md-sys-color-surface-container-high)) !important;
   -webkit-backdrop-filter: blur(28px) saturate(160%);
   backdrop-filter: blur(28px) saturate(160%);
-  border-radius: var(--md-sys-radius-xl) !important;
+  border-radius: 16px !important;
   box-shadow: var(--md-sys-elevation-5) !important;
   border: 1px solid var(--md-sys-color-outline-variant) !important;
 }
@@ -480,9 +484,9 @@ body {
 }
 
 /* ── 文本选区主题化 ── */
+/* Bloom 0.30.1 selection: accent at 22% alpha, no forced glyph colour. */
 ::selection {
-  background: var(--gaea-glow);
-  color: var(--md-sys-color-on-primary, #042f2e);
+  background: color-mix(in oklch, var(--gaea-accent) 78%, transparent);
 }
 
 /* ── 品牌文字霓虹 ── */
@@ -535,7 +539,7 @@ body {
 .ant-picker-dropdown .ant-picker-panel-container,
 .ant-tooltip-inner {
   background-color: var(--gaea-shell-popover-fill, var(--gaea-glass-bg, var(--md-sys-color-surface-container-high))) !important;
-  background-image: var(--gaea-shell-sheen, none) !important;
+  background-image: var(--gaea-shell-popover-image, var(--gaea-shell-sheen, none)) !important;
   -webkit-backdrop-filter: var(--gaea-shell-popover-filter, blur(24px) saturate(150%)) !important;
   backdrop-filter: var(--gaea-shell-popover-filter, blur(24px) saturate(150%)) !important;
   border: 1px solid var(--md-sys-color-outline-variant) !important;

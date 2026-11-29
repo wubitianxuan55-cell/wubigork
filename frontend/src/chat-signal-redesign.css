@@ -22,7 +22,7 @@
   --signal-danger: var(--md-sys-color-destructive);
   --signal-radius-sm: 6px;
   --signal-radius-md: 8px;
-  --signal-radius-lg: 12px;
+  --signal-radius-lg: 16px;
   position: relative;
   gap: 0;
   padding: 0;

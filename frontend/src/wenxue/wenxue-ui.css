@@ -460,7 +460,7 @@
   height: auto !important;
   max-height: none;
   border-color: color-mix(in srgb, var(--info) 16%, var(--office-line)) !important;
-  border-radius: 12px !important;
+  border-radius: 16px !important;
   background: color-mix(in srgb, var(--office-input-surface) 94%, transparent) !important;
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--fg) 5%, transparent),
@@ -576,7 +576,7 @@
 .wx-root .gaea-app-layout .office-composer-card {
 
   border: 1px solid var(--office-line-strong) !important;
-  border-radius: 10px !important;
+  border-radius: 16px !important;
   background: var(--office-panel) !important;
   box-shadow:
     0 1px 1px color-mix(in srgb, var(--fg) 4%, transparent),

@@ -484,8 +484,9 @@ body {
   border-top: 1px solid var(--border);
   margin: 16px 0;
 }
-/* 表格外框/横向滚动由 Markdown.tsx 的包裹层负责，这里只管表格内部：
-   Codex 式极简——去掉全网格与斑马纹，只留表头底色 + 行分隔横线。 */
+/* 表格外框/横向滚动由 Markdown.tsx 的包裹层负责，这里只管表格内部。
+   Bloom 0.30.1：列线用发丝强线、表头淡主题染、偶数行极淡斑马——深色玻璃底上
+   把列与行立起来，但不回到全网格。 */
 .md table {
   border-collapse: collapse;
   margin: 0;
@@ -494,14 +495,24 @@ body {
 }
 .md th,
 .md td {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--gaea-line-soft, var(--border));
+  border-right: 1px solid var(--gaea-line-hairline, var(--border));
   padding: 6px 10px;
   text-align: left;
   vertical-align: top;
 }
 .md th {
-  background: var(--bg-soft);
+  background: color-mix(in oklch, var(--gaea-accent, var(--fg)) 6%, transparent);
+  color: var(--gaea-ink-primary, var(--fg));
   font-weight: 600;
+  border-bottom-color: var(--gaea-line-soft, var(--border));
+}
+.md th:last-child,
+.md td:last-child {
+  border-right: none;
+}
+.md tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--gaea-ink-primary, var(--fg)) 3.5%, transparent);
 }
 .md tr:last-child td {
   border-bottom: none;

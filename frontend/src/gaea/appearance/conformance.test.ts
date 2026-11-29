@@ -44,7 +44,7 @@ describe('iOS 26 continuous-corner appearance contract', () => {
     expect(optOuts.map((file) => relative(repoFrontend, file))).toEqual([])
   })
 
-  it('keeps literal corner radii inside the compact scale', () => {
+  it('keeps literal corner radii inside the surface scale', () => {
     const oversized: string[] = []
     for (const file of sourceFiles(sourceRoot)) {
       const source = withoutComments(readFileSync(file, 'utf8'))
@@ -52,7 +52,7 @@ describe('iOS 26 continuous-corner appearance contract', () => {
       const inlineValues = [...source.matchAll(/borderRadius\s*:\s*(\d+)/g)].map((match) => `${match[1]}px`)
       for (const value of [...cssValues, ...inlineValues]) {
         for (const px of value.matchAll(/(\d+(?:\.\d+)?)px/g)) {
-          if (Number.parseFloat(px[1]) > 14) {
+          if (Number.parseFloat(px[1]) > 20) {
             oversized.push(`${relative(repoFrontend, file)}: ${value.trim()}`)
           }
         }
@@ -119,5 +119,42 @@ describe('iOS 26 continuous-corner appearance contract', () => {
     expect(motion).toContain('.ant-segmented-thumb')
     expect(motion).toContain('@media (prefers-reduced-motion: reduce)')
     expect(motion).toContain(':root.gaea-raf-degraded')
+  })
+
+  it('follows the Bloom 0.30.1 three-tier material recipes', () => {
+    const materials = readFileSync(join(sourceRoot, 'gaea/appearance/materials.css'), 'utf8')
+    const index = readFileSync(join(sourceRoot, 'index.css'), 'utf8')
+
+    // Frosted: 58% pane, 24/22px haze, a single top highlight plus an 8/24/-18 shadow.
+    expect(materials).toContain('--gaea-glass-blur: 24px;')
+    expect(materials).toContain('--gaea-glass-blur: 22px;')
+    expect(materials).toContain('--gaea-material-filter: blur(var(--gaea-glass-blur)) saturate(1.15);')
+    expect(materials).toContain('0 8px 24px -18px')
+
+    // Matte: 38% pane with grain, 7% ink top edge and a 4/14/-10 shadow.
+    expect(materials).toContain('--gaea-material-fill: color-mix(in srgb, var(--gaea-surface-base) 38%, transparent);')
+    expect(materials).toContain('0 4px 14px -10px')
+    expect(materials).toContain('var(--gaea-grain-light)')
+
+    // Floating surfaces: frosted 86%, matte 78%; liquid uses a near-opaque gradient.
+    expect(materials).toContain('--gaea-shell-popover-fill: color-mix(in srgb, var(--gaea-surface-base) 86%, transparent);')
+    expect(materials).toContain('--gaea-shell-popover-fill: color-mix(in srgb, var(--gaea-surface-base) 78%, transparent);')
+    expect(materials.match(/--gaea-shell-popover-image: linear-gradient/g)?.length).toBe(2)
+    expect(materials.match(/--gaea-shell-popover-image: none;/g)?.length).toBeGreaterThanOrEqual(3)
+
+    // Shared selection, scrollbar and popover image consume the upstream recipes.
+    expect(index).toContain('background: color-mix(in oklch, var(--gaea-accent) 78%, transparent);')
+    expect(index).toContain('color-mix(in oklch, var(--gaea-accent) 70%, transparent)')
+    expect(index).toContain('color-mix(in oklch, var(--gaea-accent) 45%, transparent)')
+    expect(index).toContain('var(--gaea-shell-popover-image, var(--gaea-shell-sheen, none))')
+    expect(index).toContain('accent-color: var(--gaea-accent);')
+
+    const components = readFileSync(join(sourceRoot, 'gaea/appearance/components.css'), 'utf8')
+    expect(components).toContain(':is(.chat-composer.gaea-glass-shell, .office-composer-card)')
+    expect(components).toContain('@keyframes gaea-typing-sweep')
+    expect(components).toContain('@keyframes gaea-typing-breath')
+    expect(components).toContain('[data-gaea-running="true"]')
+    expect(components).toContain(':has(.chat-composer-running)')
+    expect(components).toContain('@keyframes gaea-ring-breathe')
   })
 })
