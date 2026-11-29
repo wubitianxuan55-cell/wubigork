@@ -2,7 +2,7 @@
 // MemoryHubPage「脑舞台」测试（2026-11-29 记忆体系从零重建；界面按设计简报重做）。
 //
 // 桥用「真 mock + 可覆盖」的 Proxy：默认走 dev mock 的数据，个别用例按方法名覆盖。
-// 画布场景（NeuralView）、文件预览、三个资料库、聊天情节页在 jsdom 下替换为桩。
+// 画布场景（NeuralView）、文件预览、三个资料库在 jsdom 下替换为桩。
 import React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,7 +57,6 @@ vi.mock("./memory-hub/NeuralView", () => ({
     }),
 }));
 vi.mock("../gaea/components/FilePreviewModal", () => ({ FilePreviewModal: () => null }));
-vi.mock("./memory-hub/WhisperExtras", () => ({ WhisperExtras: () => React.createElement("div", { "data-testid": "whisper-extras" }) }));
 vi.mock("../gaea/components/memoryhub/MaterialsLibrary", () => ({ MaterialsLibrary: () => React.createElement("div", { "data-testid": "lib-materials" }) }));
 vi.mock("../gaea/components/memoryhub/DigitalLifeLibrary", () => ({ DigitalLifeLibrary: () => React.createElement("div", { "data-testid": "lib-digitallife" }) }));
 vi.mock("../gaea/components/memoryhub/DatabaseLibrary", () => ({ DatabaseLibrary: () => React.createElement("div", { "data-testid": "lib-database" }) }));
@@ -114,14 +113,14 @@ describe("MemoryHubPage 脑舞台", () => {
   it("默认落在网络场景：没有左轨 / 状态条，停靠条五项，「网络」为当前层，身份旁一行读出在用数", async () => {
     render(<MemoryHubPage />);
     const stage = await screen.findByTestId("neural-stage");
-    // dev mock：办公 4 条（含 1 条待认领）+ 文学 1 条，全部在用 → 5 个光点
-    await waitFor(() => expect(stage.getAttribute("data-nodes")).toBe("5"));
+    // dev mock：办公 4 条（含 1 条待认领）+ 文学 1 条 + 聊天 3 条，全部在用 → 8 个光点
+    await waitFor(() => expect(stage.getAttribute("data-nodes")).toBe("8"));
     expect(screen.queryByRole("navigation", { name: "记忆中枢导航" })).toBeNull();
     const items = within(dock()).getAllByRole("button");
     expect(items.map((b) => b.textContent)).toEqual(["网络", "记忆", "固化", "反馈", "资料"]);
     expect(items[0].getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("button", { name: /记忆中枢/ })).toBeTruthy();
-    expect((await screen.findByText(/在用/)).textContent).toContain("5");
+    expect((await screen.findByText(/在用/)).textContent).toContain("8");
     expect(screen.getByTestId("memory-hub-layer-neural")).toBeTruthy();
     expect(screen.queryByTestId("memory-hub-note")).toBeNull();
   });
@@ -131,7 +130,7 @@ describe("MemoryHubPage 脑舞台", () => {
     await screen.findByTestId("neural-stage");
     fireEvent.click(screen.getByTestId("memory-hub-dock-memories"));
     const layer = await screen.findByTestId("memory-hub-layer-memories");
-    expect(within(within(layer).getByRole("listbox")).getAllByRole("option")).toHaveLength(5); // dev mock：办公 4 + 文学 1
+    await waitFor(() => expect(within(within(layer).getByRole("listbox")).getAllByRole("option")).toHaveLength(8)); // dev mock：办公 4 + 文学 1 + 聊天 3
     expect(screen.getByTestId("memory-hub").getAttribute("data-layer")).toBe("memories");
     fireEvent.click(within(layer).getByRole("button", { name: "文学" }));
     // 换板块会重挂载念卡流：重新取列表再数。
@@ -224,15 +223,31 @@ describe("MemoryHubPage 脑舞台", () => {
     expect(await screen.findByTestId("memory-hub-layer-feedback")).toBeTruthy();
   });
 
-  it("聊天（旧）：只读的事实页，情节 / 纪念日交给搬出的旧组件", async () => {
+  it("聊天：并入新系统，和办公 / 文学走同一条念卡流（不再是旧人格记忆的只读事实页）", async () => {
     render(<MemoryHubPage />);
     await screen.findByTestId("neural-stage");
     fireEvent.click(screen.getByTestId("memory-hub-dock-memories"));
     const layer = await screen.findByTestId("memory-hub-layer-memories");
-    fireEvent.click(within(layer).getByRole("button", { name: "聊天（旧）" }));
-    expect(await within(layer).findByTestId("memory-hub-whisper")).toBeTruthy();
-    fireEvent.click(within(layer).getByRole("button", { name: "情节 · 纪念日" }));
-    expect(await screen.findByTestId("whisper-extras")).toBeTruthy();
+    fireEvent.click(within(layer).getByRole("button", { name: "聊天" }));
+    // dev mock：普通对话两条 + gaea 一条，走的是同一个浏览组件（listbox = 念卡流）。
+    // 换板块会重挂载念卡流：先等它取回列表。
+    const list = await within(layer).findByRole("listbox");
+    await waitFor(() => expect(within(list).getAllByRole("option")).toHaveLength(3));
+    expect(within(list).getByText("称呼与口味")).toBeTruthy();
+    expect(within(list).getByText("沧州项目的进度口径")).toBeTruthy();
+    // 取数范围只有聊天板块——和办公 / 文学同一组绑定。
+    expect(h.calls("MemoryEntries").at(-1)?.[0]).toMatchObject({ sources: ["chat"] });
+    // 旧人格记忆的只读面（事实 / 情节 · 纪念日 两页）不再存在；聊天没有待认领，面板不出现。
+    expect(within(layer).queryByTestId("memory-hub-whisper")).toBeNull();
+    expect(within(layer).queryByRole("button", { name: "事实" })).toBeNull();
+    expect(within(layer).queryByRole("button", { name: "情节 · 纪念日" })).toBeNull();
+    expect(within(layer).queryByTestId("unclaimed")).toBeNull();
+    // 点开是真实条目的笔记卡：来路一行写「聊天记忆 · 角色名」（聊天以角色为工作区，没有「当前」）。
+    fireEvent.click(within(list).getByRole("option", { name: /称呼与口味/ }));
+    const note = await screen.findByTestId("memory-hub-note");
+    expect(await within(note).findByRole("heading", { level: 3, name: "称呼与口味" })).toBeTruthy();
+    expect(await within(note).findByText(/聊天记忆 · 普通对话/)).toBeTruthy();
+    expect(within(note).queryByText(/当前/)).toBeNull();
   });
 
   it("待认领：身份旁给出入口，点开落在记忆层并展开待认领面板", async () => {

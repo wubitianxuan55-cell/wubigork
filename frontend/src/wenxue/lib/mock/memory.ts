@@ -65,7 +65,7 @@ const MEM_BOARDS: { key: string; label: string; note?: string }[] = [
   { key: "office", label: "办公记忆" },
   { key: "wenxue", label: "文学记忆" },
   { key: "huimeng", label: "绘梦记忆", note: "绘梦暂无对话引擎，先留席位" },
-  { key: "chat", label: "聊天记忆", note: "聊天板块待接入（旧人格记忆退役后并入）" },
+  { key: "chat", label: "聊天记忆" },
 ];
 
 function memBoardsOf(sources?: string[]): string[] {
@@ -160,11 +160,9 @@ type MemoryMethods = Pick<
   | "AIFeedbackList" | "AIFeedbackDelete"
   // 数据库存档（v4.479：本设备聊天记录与上传文件管理）
   | "DatabaseOverview" | "UploadsList" | "DeleteUpload"
-  | "WhisperMemories" | "WhisperEpisodes" | "WhisperEpisodeReplay" | "WhisperAnchors" | "WhisperAnchorReplay" | "WhisperMemoryRetell" | "WhisperCausalExplain" | "WhisperExportArchive"
-  // 轻语主动式频控配置对（v4.3c play 空间；批 44 NOT_MOCKED 续刀）。
-  | "WhisperProactiveConfig" | "WhisperProactiveSetConfig"
-  // 轻语图谱子图/立即评估（批 46 NOT_MOCKED 收尾刀）。
-  | "WhisperGraphSubgraph" | "WhisperProactiveNow"
+  // 轻语主动关心（play 空间）：频控配置对 + 立即评估。旧人格记忆族随
+  // 2026-11-29 记忆体系重建整体退役，走上面的 GaeaMemory*。
+  | "WhisperProactiveConfig" | "WhisperProactiveSetConfig" | "WhisperProactiveNow"
 >;
 
 export function buildMemory(_s: MakeMockState): MemoryMethods {
@@ -486,35 +484,6 @@ export function buildMemory(_s: MakeMockState): MemoryMethods {
     async DeleteUpload(_path: string) {
       // mock: no-op——浏览器开发态无文件可删。
     },
-    async WhisperMemories() {
-      return [];
-    },
-    async WhisperEpisodes() {
-      return [];
-    },
-    async WhisperEpisodeReplay(episodeId: string) {
-      return {
-        id: episodeId, summary: "", dominantEmotion: "", emotionalIntensity: 0,
-        keywords: [], createdAt: "", sourceSessionId: "", startTurn: 0, endTurn: 0,
-        dialogue: [], replayable: false,
-      };
-    },
-    async WhisperAnchors() {
-      return [];
-    },
-    async WhisperAnchorReplay(anchorId: string) {
-      return {
-        anchorId, anchorDate: "", anchorType: "", domain: "", summary: "",
-        emotionalValence: 0, emotionalIntensity: 0, linkedFactSummaries: [],
-        replayable: false,
-      };
-    },
-    async WhisperMemoryRetell(_kind: "episode" | "anchor", _id: string, _personalityId: string) {
-      return "（mock）那天的雨声、你说话的样子，我都还记得。";
-    },
-    async WhisperCausalExplain(_entity: string, _personalityId: string) {
-      return "（mock）看起来是最近的加班让睡眠变差了。";
-    },
 
     // ── 轻语主动式频控配置对（v4.3c play 空间；批 44 NOT_MOCKED 续刀）──────
     // 模块级配置槽 + Go 同款校验（limitPerHour ≥ 1；intervalMin 10–120；时窗
@@ -547,20 +516,10 @@ export function buildMemory(_s: MakeMockState): MemoryMethods {
       if (raw.quietEndHour !== undefined) whisperProactiveCfg.quietEndHour = raw.quietEndHour;
       if (raw.enabled !== undefined) whisperProactiveCfg.enabled = raw.enabled;
     },
-    async WhisperGraphSubgraph(_personalityID: string, _entity: string, _hops: number) {
-      // 只读空态（批 46 NOT_MOCKED 收尾刀）：Go 口径「entity 不存在返回空子图
-      // （非 nil，空 slice）」。批 50 已在 Go 侧补 json 标签对齐契约小写键
-      // （此前无标签序列化大写键，真机面板读契约字段恒空图——观察池疑点收口）。
-      return { nodes: [], edges: [] };
-    },
     async WhisperProactiveNow(_personalityID: string) {
       // 立即评估（批 46 NOT_MOCKED 收尾刀）：mock 无轻语会话状态机，恒门控
       // 未过（Go 合法返回 {shouldSend:false}，非错误）。
       return { shouldSend: false };
-    },
-    async WhisperExportArchive(_dir: string): Promise<number> {
-      // mock: no-op——无真实 whisper 库可打包，返回导出条目数 0。
-      return 0;
     },
   };
 }

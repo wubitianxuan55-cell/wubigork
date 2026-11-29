@@ -1,16 +1,17 @@
 // mock/voice.ts — 语音（TTS/ASR/轻语）域 dev mock（v4.171 批次一 legacy 直调转正）。
 // Go 侧对应 VoiceB 门面（internal/app/bindings_voice.go，VoiceApplySettings /
-// WhisperGetState/GetFacts/GetTraces/DeleteFact/UpdateFact 全部同名）。
-// 口径：查询类中性空态（无轻语人格状态库/事实/追踪）、动作类 no-op（浏览器
-// 开发无语音服务实例可应用、无事实库可删改）。消费方（CharacterMemoryModal /
-// WhisperMemoryModal / 语音设置面板）对空值均有兜底渲染，不编造数据。
+// WhisperGetState/GetTraces 全部同名）。旧人格事实族（GetFacts/DeleteFact/
+// UpdateFact）随 2026-11-29 记忆体系重建退役：角色的长期记忆走 mock/memory.ts 的
+// Memory*（板块 chat）。
+// 口径：查询类中性空态（无轻语人格状态库/追踪）、动作类 no-op（浏览器开发无
+// 语音服务实例可应用）。消费方（CharacterMemoryModal / 语音设置面板）对空值均有
+// 兜底渲染，不编造数据。
 import type { AppBindings } from "../bridge";
 
 type VoiceMethods = Pick<
   AppBindings,
   | "VoiceApplySettings"
-  | "WhisperGetState" | "WhisperGetFacts" | "WhisperGetTraces"
-  | "WhisperDeleteFact" | "WhisperUpdateFact"
+  | "WhisperGetState" | "WhisperGetTraces"
   // 批次二 legacy 直调转正（VoiceB 门面）：设置读（V1 对话文本绑定已随链退役）。
   | "VoiceGetSettings"
   // 批次三a legacy 直调转正（VoiceB 门面）：轻语清会话 + TTS base64 合成
@@ -49,17 +50,8 @@ export function buildVoice(): VoiceMethods {
       //（relationship/emotion/personality 均走 ?? 兜底），不编造维度读数。
       return {};
     },
-    async WhisperGetFacts(_personalityID: string) {
-      return [];
-    },
     async WhisperGetTraces(_personalityID: string) {
       return [];
-    },
-    async WhisperDeleteFact(_personalityID: string, _factID: string) {
-      // mock: no-op——无真实事实库可删（消费方 onFactsChange 过滤本地列表）。
-    },
-    async WhisperUpdateFact(_personalityID: string, _factID: string, _updates: Record<string, unknown>) {
-      // mock: no-op——同上，无事实可更新。
     },
     // ── 批次二 legacy 直调转正（Go VoiceB，同名前缀）────────────────
     async VoiceGetSettings() {

@@ -1,80 +1,10 @@
-import type { WireShape } from "./shared";
-import type { app as AppModels } from "../../../../wailsjs/go/models";
-
-// WhisperMemoryView 聊天（hermes.db）记忆事实只读视图。
-export type WhisperMemoryView = WireShape<AppModels.WhisperMemoryView>;
-
-// WhisperEpisodeView 聊天（hermes.db）情节记忆只读视图（时间倒序）。
-export type WhisperEpisodeView = WireShape<AppModels.WhisperEpisodeView>;
-
-// WhisperReplayLine 记忆回放中的一行原始对话。
-export interface WhisperReplayLine {
-  turnIndex: number;
-  role: string;
-  text: string;
-}
-
-// WhisperEpisodeReplayView 情节记忆回放视图：情节元数据 + 原始对话（只读）。
-export interface WhisperEpisodeReplayView {
-  id: string;
-  summary: string;
-  dominantEmotion: string;
-  emotionalIntensity: number;
-  keywords: string[];
-  createdAt: string;
-  sourceSessionId: string;
-  startTurn: number;
-  endTurn: number;
-  dialogue: WhisperReplayLine[];
-  replayable: boolean;
-}
-
-// WhisperAnchorView 轻语时间锚点只读视图（play 空间「纪念日」）。
-export interface WhisperAnchorView {
-  id: string;
-  anchorDate: string;
-  anchorType: string;
-  recurrenceRule: string;
-  domain: string;
-  summary: string;
-  emotionalValence: number;
-  emotionalIntensity: number;
-  linkedFactIds: string[];
-}
-
-// WhisperAnchorReplayView 时间锚点回放视图：锚点 + 关联事实摘要 + 情节回放。
-export interface WhisperAnchorReplayView {
-  anchorId: string;
-  anchorDate: string;
-  anchorType: string;
-  domain: string;
-  summary: string;
-  emotionalValence: number;
-  emotionalIntensity: number;
-  linkedFactSummaries: string[];
-  episodeReplay?: WhisperEpisodeReplayView;
-  replayable: boolean;
-}
-// ── v4.3 乐园做深（docs/gaea-v43-play-deepen-design.md）────────────────
-// 轻语关系图谱子图（whisper.Subgraph：实体=三元组 Subject/Object，边=Predicate）。
-export interface WhisperGraphNode {
-  id: string;
-  name: string;
-  type: string;
-  weight: number;
-}
-export interface WhisperGraphEdge {
-  from: string;
-  to: string;
-  type: string;
-  weight: number;
-  // v4.9 图谱情绪维度：正面/负面/中性（后端按事实效价派生，空=中性）。
-  emotionLabel?: string;
-}
-export interface WhisperSubgraph {
-  nodes: WhisperGraphNode[];
-  edges: WhisperGraphEdge[];
-}
+// whisper.ts — 轻语（Whisper）仍由前端手写的线格式。
+//
+// 2026-11-29 记忆体系从零重建：旧人格记忆（事实 / 情节 / 时间锚点 / 图谱子图及
+// 其回放）连同 Go 绑定一起退役，对应的视图类型随之删除——聊天人格的长期记忆就是
+// 记忆系统的板块 chat（线格式见 types/memory.ts）。这里只剩主动关心的两个视图
+// 与 TTS 参数；人格状态 / 对话追踪 / 人格预设（whisper 命名空间）直接取 wails
+// 生成物，不经本文件。
 // WhisperProactiveNow 返回：主动关心评估结果（shouldSend=false 时不发）。
 export interface WhisperProactiveResult {
   shouldSend: boolean;

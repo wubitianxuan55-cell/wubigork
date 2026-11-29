@@ -1,10 +1,12 @@
 // memory.ts — MemoryBindings（AppBindings 分域接口之一，Go MemoryB 门面）：
-// 记忆系统 / AI 反馈 / 轻语（Whisper）/微信触点/角色库/数字生命。
+// 记忆系统 / AI 反馈 / 轻语（Whisper）主动关心 / 微信触点 / 数据库存档。
 //
 // 2026-11-29 记忆体系从零重建：记忆的浏览与管理只剩这一组 GaeaMemory*（后端
 // internal/app/gaea_mnemo_bindings.go）。一套绑定四处挂载——中枢跨板块、跨工作区，
 // 办公 / 文学 / 绘梦面板只取本板块——范围全由 MemFilterView 入参决定。写入口只有
-// 这里的界面手写直接存，和引擎里的 remember 工具（恒弹确认卡）。
+// 这里的界面手写直接存，和引擎里的 remember 工具（恒弹确认卡）。旧的人格记忆族
+// （事实 / 情节 / 时间锚点 / 重述 / 图谱子图 / 因果解释 / 归档导出及其回放）同批
+// 从 Go 绑定面删除——聊天人格的长期记忆就是板块 chat，走上面这组 Memory*。
 import type {
   AIFeedbackItem,
   DatabaseOverview,
@@ -25,14 +27,8 @@ import type {
   WeixinAssistantView,
   WeixinReminderConfigView,
   WeixinReminderView,
-  WhisperAnchorReplayView,
-  WhisperAnchorView,
-  WhisperEpisodeReplayView,
-  WhisperEpisodeView,
-  WhisperMemoryView,
   WhisperProactiveConfigView,
   WhisperProactiveResult,
-  WhisperSubgraph,
 } from "../types";
 // chat 板块契约类型来自 wails 生成物（wails build 自动生成，勿手改生成物本身）。
 import type { whisper } from "../../../../wailsjs/go/models";
@@ -99,11 +95,8 @@ export interface MemoryBindings {
   // DeleteUpload 删除上传文件（护栏：路径必须落在白名单工作区的 .gaea/uploads 内）。
   DeleteUpload(path: string): Promise<void>;
 
-  // ── 轻语（Whisper）聊天人格记忆：包 2 随聊天线处理 ──
-  WhisperMemories(): Promise<WhisperMemoryView[]>;
-  // ── v4.3 会客厅：关系图谱 + 主动关心 ──
-  // WhisperGraphSubgraph 返回指定人格关系图谱中以 entity 为中心、hops 跳内子图。
-  WhisperGraphSubgraph(personalityId: string, entity: string, hops: number): Promise<WhisperSubgraph>;
+  // ── 轻语（Whisper）主动关心：v4.3 会客厅留存的那一半（人格记忆已并入上面的
+  // 记忆系统，板块 chat）──
   // WhisperProactiveNow 手动触发主动关心评估（「轻语先开口」按钮/定时器共用）。
   WhisperProactiveNow(personalityId: string): Promise<WhisperProactiveResult>;
   // WhisperProactiveConfig 返回主动关心定时推送配置（频控上限/间隔/时窗/开关）。
@@ -139,21 +132,6 @@ export interface MemoryBindings {
   WeixinReminderConfig(): Promise<WeixinReminderConfigView>;
   // WeixinReminderSetConfig 部分更新微信任务化配置（JSON 字符串）。
   WeixinReminderSetConfig(cfgJSON: string): Promise<void>;
-  // WhisperEpisodes 聊天情节记忆（hermes.db，时间倒序）。
-  WhisperEpisodes(): Promise<WhisperEpisodeView[]>;
-  // WhisperEpisodeReplay 情节记忆回放（hermes.db，只读）：按情节 ID 重建原始对话。
-  WhisperEpisodeReplay(episodeId: string): Promise<WhisperEpisodeReplayView>;
-  // WhisperAnchors 轻语时间锚点列表（hermes.db，play 空间纪念日）。
-  WhisperAnchors(): Promise<WhisperAnchorView[]>;
-  // WhisperAnchorReplay 按时间锚点回放「重访那一天」：锚点 → 关联情节 → 原始对话。
-  WhisperAnchorReplay(anchorId: string): Promise<WhisperAnchorReplayView>;
-  // WhisperMemoryRetell 让 gaea 以当前人格口吻把一段记忆重述成故事（LLM 叙事）。
-  WhisperMemoryRetell(kind: "episode" | "anchor", id: string, personalityId: string): Promise<string>;
-  // WhisperCausalExplain 跨事实因果推断：基于图谱「导致」边 + event_chain 关联
-  // 解释「为什么<entity>」，无证据时返回诚实回退文案。
-  WhisperCausalExplain(entity: string, personalityId: string): Promise<string>;
-  // WhisperExportArchive 导出聊天记忆归档（hermes.db → Markdown 分目录），返回文件数。
-  WhisperExportArchive(dir: string): Promise<number>;
   // PickDirectory 系统目录选择对话框，返回所选目录（取消返回空串）。
   PickDirectory(): Promise<string>;
   // Herdsman 深挖：数字生命记忆总览（只读）与最近异步操作。

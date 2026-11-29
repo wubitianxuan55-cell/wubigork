@@ -1953,6 +1953,7 @@ export namespace app {
 	    ready: boolean;
 	    workspaceKey?: string;
 	    workspacePath?: string;
+	    label?: string;
 	    mode?: string;
 	    modeLabel?: string;
 	    visible: number;
@@ -1969,6 +1970,7 @@ export namespace app {
 	        this.ready = source["ready"];
 	        this.workspaceKey = source["workspaceKey"];
 	        this.workspacePath = source["workspacePath"];
+	        this.label = source["label"];
 	        this.mode = source["mode"];
 	        this.modeLabel = source["modeLabel"];
 	        this.visible = source["visible"];
@@ -4449,247 +4451,6 @@ export namespace app {
 	        this.effective = source["effective"];
 	    }
 	}
-	export class WhisperReplayLine {
-	    turnIndex: number;
-	    role: string;
-	    text: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new WhisperReplayLine(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.turnIndex = source["turnIndex"];
-	        this.role = source["role"];
-	        this.text = source["text"];
-	    }
-	}
-	export class WhisperEpisodeReplayView {
-	    id: string;
-	    summary: string;
-	    dominantEmotion: string;
-	    emotionalIntensity: number;
-	    keywords: string[];
-	    // Go type: time
-	    createdAt: any;
-	    sourceSessionId: string;
-	    startTurn: number;
-	    endTurn: number;
-	    dialogue: WhisperReplayLine[];
-	    replayable: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new WhisperEpisodeReplayView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.summary = source["summary"];
-	        this.dominantEmotion = source["dominantEmotion"];
-	        this.emotionalIntensity = source["emotionalIntensity"];
-	        this.keywords = source["keywords"];
-	        this.createdAt = this.convertValues(source["createdAt"], null);
-	        this.sourceSessionId = source["sourceSessionId"];
-	        this.startTurn = source["startTurn"];
-	        this.endTurn = source["endTurn"];
-	        this.dialogue = this.convertValues(source["dialogue"], WhisperReplayLine);
-	        this.replayable = source["replayable"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class WhisperAnchorReplayView {
-	    anchorId: string;
-	    anchorDate: string;
-	    anchorType: string;
-	    domain: string;
-	    summary: string;
-	    emotionalValence: number;
-	    emotionalIntensity: number;
-	    linkedFactSummaries: string[];
-	    episodeReplay?: WhisperEpisodeReplayView;
-	    replayable: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new WhisperAnchorReplayView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.anchorId = source["anchorId"];
-	        this.anchorDate = source["anchorDate"];
-	        this.anchorType = source["anchorType"];
-	        this.domain = source["domain"];
-	        this.summary = source["summary"];
-	        this.emotionalValence = source["emotionalValence"];
-	        this.emotionalIntensity = source["emotionalIntensity"];
-	        this.linkedFactSummaries = source["linkedFactSummaries"];
-	        this.episodeReplay = this.convertValues(source["episodeReplay"], WhisperEpisodeReplayView);
-	        this.replayable = source["replayable"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class WhisperAnchorView {
-	    id: string;
-	    anchorDate: string;
-	    anchorType: string;
-	    recurrenceRule: string;
-	    domain: string;
-	    summary: string;
-	    emotionalValence: number;
-	    emotionalIntensity: number;
-	    linkedFactIds: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new WhisperAnchorView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.anchorDate = source["anchorDate"];
-	        this.anchorType = source["anchorType"];
-	        this.recurrenceRule = source["recurrenceRule"];
-	        this.domain = source["domain"];
-	        this.summary = source["summary"];
-	        this.emotionalValence = source["emotionalValence"];
-	        this.emotionalIntensity = source["emotionalIntensity"];
-	        this.linkedFactIds = source["linkedFactIds"];
-	    }
-	}
-	
-	export class WhisperEpisodeView {
-	    id: string;
-	    summary: string;
-	    dominantEmotion: string;
-	    emotionalIntensity: number;
-	    keywords: string[];
-	    startTurn: number;
-	    endTurn: number;
-	    // Go type: time
-	    createdAt: any;
-	    sourceSessionId: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new WhisperEpisodeView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.summary = source["summary"];
-	        this.dominantEmotion = source["dominantEmotion"];
-	        this.emotionalIntensity = source["emotionalIntensity"];
-	        this.keywords = source["keywords"];
-	        this.startTurn = source["startTurn"];
-	        this.endTurn = source["endTurn"];
-	        this.createdAt = this.convertValues(source["createdAt"], null);
-	        this.sourceSessionId = source["sourceSessionId"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class WhisperMemoryView {
-	    id: string;
-	    domain: string;
-	    subcategory: string;
-	    subject: string;
-	    summary: string;
-	    weight: number;
-	    confidence: number;
-	    tier: string;
-	    status: string;
-	    // Go type: time
-	    updatedAt: any;
-	
-	    static createFrom(source: any = {}) {
-	        return new WhisperMemoryView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.domain = source["domain"];
-	        this.subcategory = source["subcategory"];
-	        this.subject = source["subject"];
-	        this.summary = source["summary"];
-	        this.weight = source["weight"];
-	        this.confidence = source["confidence"];
-	        this.tier = source["tier"];
-	        this.status = source["status"];
-	        this.updatedAt = this.convertValues(source["updatedAt"], null);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	
 	
 	export class WorkspaceView {
 	    path: string;
@@ -9297,44 +9058,6 @@ export namespace tts {
 
 export namespace whisper {
 	
-	export class GraphEdge {
-	    from: string;
-	    to: string;
-	    type: string;
-	    weight: number;
-	    emotionLabel?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new GraphEdge(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.from = source["from"];
-	        this.to = source["to"];
-	        this.type = source["type"];
-	        this.weight = source["weight"];
-	        this.emotionLabel = source["emotionLabel"];
-	    }
-	}
-	export class GraphNode {
-	    id: string;
-	    name: string;
-	    type: string;
-	    weight: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new GraphNode(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.type = source["type"];
-	        this.weight = source["weight"];
-	    }
-	}
 	export class PersonalityDims {
 	    T: number;
 	    I: number;
@@ -9379,38 +9102,6 @@ export namespace whisper {
 	        this.hiddenPersona = this.convertValues(source["hiddenPersona"], PersonalityDims);
 	        this.requiresAdult18 = source["requiresAdult18"];
 	        this.voiceGuide = source["voiceGuide"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class Subgraph {
-	    nodes: GraphNode[];
-	    edges: GraphEdge[];
-	
-	    static createFrom(source: any = {}) {
-	        return new Subgraph(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.nodes = this.convertValues(source["nodes"], GraphNode);
-	        this.edges = this.convertValues(source["edges"], GraphEdge);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

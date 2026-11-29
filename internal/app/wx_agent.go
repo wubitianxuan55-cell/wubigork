@@ -537,16 +537,14 @@ func (w *whisperState) runWxAgentTurn(assistantID, personalityID, assistantName,
 }
 
 // finalizeWxAgentTurn agent 成功后的回合收尾（镜像 whisperChat 尾段）：WM 推入
-// + FinalizeTurn 状态机落定 + 轮次追踪落库 + 异步记忆写入/状态持久化——让
-// agent 回合与轻语回合一样进入记忆（「画一只猫」→「再画一只狗」上下文连续）。
+// + FinalizeTurn 状态机落定 + 轮次追踪落库 + 状态持久化。长期记忆不在这里写
+// （2026-11-29 记忆体系重建：微信通道没有确认面，不暴露写入工具）。
 func (w *whisperState) finalizeWxAgentTurn(orch *whisper.Orchestrator, pre whisper.PreLLMResult, userMsg, reply string) {
 	orch.LockTurn()
 	orch.WM.Push(orch.SessionID, whisper.Exchange{
 		TurnIndex: orch.State.Counters.TotalTurns, UserText: userMsg, AssistantText: reply,
 		Source: whisper.ExchangeSourceRaw,
 	})
-	l1Snap := orch.State.Relationship
-	l2Snap := orch.State.Emotion
 	turns := orch.State.Counters.TotalTurns
 	whisper.FinalizeTurn(orch, whisper.PostTurnContext{
 		SessionID: orch.SessionID, TurnIndex: turns,
@@ -558,25 +556,6 @@ func (w *whisperState) finalizeWxAgentTurn(orch *whisper.Orchestrator, pre whisp
 	if err := repos.AppendTurnTraceToDB(orch.DataRoot, orch.SessionID, pre.Trace); err != nil {
 		slog.Error("[wx-agent] 轮次追踪落库失败", "sessionID", orch.SessionID, "error", err)
 	}
-
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("whisper: memory write goroutine panic recovered", "panic", r)
-				w.recordMemoryWriteError(orch.SessionID, "panic", fmt.Errorf("memory write panic: %v", r))
-			}
-		}()
-		whisper.EnqueueMemoryWrite(w, whisper.MemoryWritePayload{
-			SessionID: orch.SessionID, TurnIndex: turns,
-			UserMsg: userMsg, AssistantText: reply,
-			L1: l1Snap, L2: l2Snap,
-			FactStore: orch.FactStore, TotalTurns: turns, KG: orch.KG,
-			EpisodicStore:      orch.EpisodicStore,
-			RecentExchanges:    buildRecentExchanges(orch),
-			TemporalAnchorSink: func(a whisper.TemporalAnchor) { orch.AddTemporalAnchor(a) },
-			AdultMode:          orch.AdultMode,
-		}, w.recordMemoryWriteError)
-	}()
 
 	go w.persistStateAsync(orch)
 }

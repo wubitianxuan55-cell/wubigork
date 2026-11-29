@@ -1,8 +1,5 @@
-// Package db — Schema V10: 成人记忆隐私等级
-// 100% 对齐 ackem src/main/db/schemaV10.ts
 package db
 
-const SchemaV10 = `
-ALTER TABLE memory_facts ADD COLUMN privacy_level TEXT DEFAULT 'normal';
-CREATE INDEX IF NOT EXISTS idx_facts_privacy_level ON memory_facts(privacy_level);
-`
+// SchemaV10 原为「成人记忆隐私等级」（memory_facts 的 privacy_level 列与索引）。
+// 2026-11-29 记忆体系重建：人格记忆退役，本迁移留空、只升版本号。
+const SchemaV10 = ``

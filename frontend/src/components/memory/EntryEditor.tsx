@@ -34,6 +34,9 @@ export interface EntryEditorProps {
   onDone: (saved?: MemEntry) => void;
   /** 「改为编辑那条」：把编辑器切到另一条已有记忆（由挂载方换 entry）。 */
   onSwitchTarget?: (target: MemEntry) => void;
+  /** 抬头那行小字（默认「记一条」/「编辑」）。聊天里模型提出、尚未落盘的便签
+   *  以 entry 形态预填进来，抬头写「模型想记一条」，不写成「编辑」。 */
+  kicker?: string;
 }
 
 const TYPE_OPTIONS = ["user", "feedback", "project", "reference"] as const;
@@ -160,7 +163,8 @@ export function EntryEditor(p: EntryEditorProps) {
         title: curTitle, summary: curSummary, body: curBody,
         type, mode, pinned, tags: splitTags(tagsText),
       };
-      if (entry && entry.id !== finalName) {
+      // 没有引用键的 entry（聊天里模型提出、还没落盘的便签）是新建，不走改名。
+      if (entry && entry.id && entry.id !== finalName) {
         // 改引用键：先把文件改名（旧版本与使用计数跟过去），再写新内容。
         const renamed = await bridge.MemoryRename(entry.source, entry.dir ?? "", entry.id, finalName);
         payload.dir = renamed.dir ?? payload.dir;
@@ -181,15 +185,15 @@ export function EntryEditor(p: EntryEditorProps) {
     <form
       className="me"
       data-testid="mem-editor"
-      aria-label={entry ? t(locale, "edit") : t(locale, "newEntry")}
+      aria-label={p.kicker ?? (entry ? t(locale, "edit") : t(locale, "newEntry"))}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
       <header className="me-head">
-        <span className="me-kicker">{entry ? t(locale, "edit") : t(locale, "newEntry")}</span>
-        {entry && <span className="me-id" title={entry.id}>{entry.id}</span>}
+        <span className="me-kicker">{p.kicker ?? (entry ? t(locale, "edit") : t(locale, "newEntry"))}</span>
+        {entry?.id ? <span className="me-id" title={entry.id}>{entry.id}</span> : null}
         <span className="me-head-actions">
           <button type="button" className="mb-btn mb-btn--ghost" disabled={saving} onClick={() => p.onDone()}>
             {t(locale, "cancel")}

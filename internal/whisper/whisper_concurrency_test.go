@@ -70,40 +70,6 @@ func TestWorkingMemory_ConcurrentClearNoPanic(t *testing.T) {
 	wg.Wait()
 }
 
-// ─── AssociationIndex 并发安全 ───────────────────────────────
-
-// TestAssociationIndex_ConcurrentAccess 并发 Add 与各类读写：Count 确定，无 panic。
-func TestAssociationIndex_ConcurrentAccess(t *testing.T) {
-	ai := NewAssociationIndex()
-	const n = 200
-	var wg sync.WaitGroup
-	for i := 0; i < n; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			ai.Add(Association{FactIDA: fmt.Sprintf("fa%d", i), FactIDB: fmt.Sprintf("fb%d", i), AssociationType: "related", Strength: 0.5})
-			ai.StrengthenOrCreate(fmt.Sprintf("fa%d", i), fmt.Sprintf("fb%d", i), "related", 0.3)
-			ai.WeakenByFactID(fmt.Sprintf("fa%d", i), 0.9)
-			ai.RecordActivation(fmt.Sprintf("fa%d", i))
-			ai.ClearActivated()
-			_ = ai.GetByID(fmt.Sprintf("fa%d", i))
-			_ = ai.GetLastActivated()
-			ai.Weaken(fmt.Sprintf("fa%d", i), 0.9)
-		}(i)
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			_ = ai.GetAssociations(fmt.Sprintf("fa%d", i))
-			_ = ai.ListAll()
-			_ = ai.Count()
-		}(i)
-	}
-	wg.Wait()
-	if got := ai.Count(); got != n {
-		t.Errorf("Count = %d, want %d", got, n)
-	}
-}
-
 // ─── HabitsStore 并发安全 ────────────────────────────────────
 
 // TestHabitsStore_ConcurrentAccess 并发 Upsert 与 MatchHabits/All/Count。
@@ -129,39 +95,6 @@ func TestHabitsStore_ConcurrentAccess(t *testing.T) {
 	wg.Wait()
 	if got := hs.Count(); got != n {
 		t.Errorf("Count = %d, want %d", got, n)
-	}
-}
-
-// ─── ActiveRecall 并发安全 ───────────────────────────────────
-
-// TestActiveRecall_ConcurrentAccess 并发 MarkRecalled 与 GetHistory/SelectRecallCandidate。
-func TestActiveRecall_ConcurrentAccess(t *testing.T) {
-	ar := NewActiveRecall()
-	fs := NewFactStore()
-	fs.Add(MemoryFact{Domain: "core", Subcategory: "X", Subject: "用户", Summary: "核心记忆", Weight: 10, Confidence: 0.9})
-	const n = 100
-	var wg sync.WaitGroup
-	for i := 0; i < n; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			ar.MarkRecalled(fmt.Sprintf("f%d", i), i)
-		}(i)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_ = ar.GetHistory()
-		}()
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			r := 0.0
-			_ = ar.SelectRecallCandidate(fs, 10, &r)
-		}()
-	}
-	wg.Wait()
-	if got := len(ar.GetHistory()); got != n {
-		t.Errorf("history length = %d, want %d", got, n)
 	}
 }
 

@@ -54,17 +54,11 @@ export function WhisperAssistantSave(arg1:assistant.Assistant):Promise<void>;
 
 export function WhisperClearSession(arg1:string):Promise<void>;
 
-export function WhisperDeleteFact(arg1:string,arg2:string):Promise<void>;
-
-export function WhisperGetFacts(arg1:string):Promise<Array<Record<string, any>>>;
-
 export function WhisperGetPersonalities():Promise<Array<whisper.PersonalityPreset>>;
 
 export function WhisperGetState(arg1:string):Promise<Record<string, any>>;
 
 export function WhisperGetTraces(arg1:string):Promise<Array<whisper.TurnTrace>>;
-
-export function WhisperUpdateFact(arg1:string,arg2:string,arg3:Record<string, any>):Promise<void>;
 
 export function WhisperWeixinGetQR():Promise<Record<string, any>>;
 

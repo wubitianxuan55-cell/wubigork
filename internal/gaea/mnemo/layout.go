@@ -48,6 +48,13 @@ func slugify(absPath string) string {
 	return r.Replace(absPath)
 }
 
+// NamedWorkspaceKey 把一个不是路径的归属标识折成目录键（聊天板块以角色 id 为
+// 工作区：gaea、plain、角色库里的角色 id）。与 WorkspaceKey 的区别是不取绝对
+// 路径——标识本身不含盘符与目录，折算结果与进程工作目录无关。空标识返回空串。
+func NamedWorkspaceKey(id string) string {
+	return slugify(strings.TrimSpace(id))
+}
+
 // unslugDrive 匹配 Windows 盘符形态的目录键：C--AI-wubigrok。
 var unslugDrive = regexp.MustCompile(`^([A-Za-z])--(.+)$`)
 

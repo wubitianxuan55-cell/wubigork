@@ -119,14 +119,6 @@ func TestExecuteToolBatch_UnknownTool(t *testing.T) {
 	}
 }
 
-func TestExecuteToolBatch_AppendMemory(t *testing.T) {
-	r := &AgentLoopRunner{}
-	results := r.executeToolBatch(context.Background(), []AgentAction{{Name: "append_memory"}})
-	if len(results) != 1 || results[0].Content != "记忆已记录" {
-		t.Errorf("append_memory 应返回已记录, got %v", results)
-	}
-}
-
 // TestExecuteToolBatch_UseComputerNilRouter Router 未接线时必须产出**诚实回执**
 // （线3 IN4-05 现场复核：旧行为「什么都不追加」= 模型拿到空结果集、用户侧看不到
 // 动作没执行；旧断言把该静默失败当期望，已随缺口修复一并更新）。
@@ -164,6 +156,14 @@ func TestDefaultAgentLoopRunner(t *testing.T) {
 		t.Error("默认运行器应注入 Llm")
 	}
 }
+
+// llmStub 测试用 LlmClient：固定返回 reply/err。
+type llmStub struct {
+	reply string
+	err   error
+}
+
+func (m llmStub) Chat(systemPrompt, userPrompt string) (string, error) { return m.reply, m.err }
 
 // recordingLlm 记录送入 LLM 的 user prompt，供「诚实回执是否真的回传给模型」断言。
 type recordingLlm struct {

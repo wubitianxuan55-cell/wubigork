@@ -273,7 +273,7 @@ func (s *Store) ImportLegacy(ctx context.Context, opts ImportOptions) (ImportRep
 		rep.Imported++
 	}
 	for l := range touched {
-		if err := s.ensureWorkspace(l, locPath[l]); err != nil {
+		if err := s.ensureWorkspace(l, workspaceMeta{path: locPath[l]}); err != nil {
 			slog.Warn("mnemo: 补工作区元数据失败", "loc", l.String(), "error", err)
 		}
 		if err := s.writeIndexMD(l); err != nil {

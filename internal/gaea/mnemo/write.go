@@ -50,6 +50,15 @@ func (se *Session) locFor(level string) Loc {
 	return Loc{Board: se.board}
 }
 
+// workspaceMeta 返回写进工作区 _workspace.json 的元数据：路径型工作区取绝对
+// 路径、展示名用末段；具名工作区原样记标识。
+func (se *Session) workspaceMeta() workspaceMeta {
+	if se.named {
+		return workspaceMeta{path: se.wsPath, name: se.wsName, verbatim: true}
+	}
+	return workspaceMeta{path: se.wsPath, name: se.wsName}
+}
+
 // Save 在会话里存一条记忆并刷新可见集。level 是归属层级（LevelBoard /
 // LevelWorkspace；空 = 板块级）。工作区目录第一次落条目时用会话手里的真实
 // 路径补 _workspace.json（比由目录键逆推可靠）。
@@ -62,7 +71,7 @@ func (se *Session) Save(ctx context.Context, level string, e Entry) (Entry, erro
 	}
 	l := se.locFor(level)
 	if l.Dir != "" {
-		if err := se.store.ensureWorkspace(l, se.wsPath); err != nil {
+		if err := se.store.ensureWorkspace(l, se.workspaceMeta()); err != nil {
 			return Entry{}, err
 		}
 	}

@@ -173,12 +173,14 @@ type MemOverviewView struct {
 	Notes           []string           `json:"notes"`
 }
 
-// MemBoardSessionView 一个板块引擎此刻的记忆会话状态。
+// MemBoardSessionView 一个板块引擎此刻的记忆会话状态。聊天没有唯一的引擎实例，
+// 每个带着记忆的角色会话各一行（Label 是角色名，WorkspacePath 是角色键）。
 type MemBoardSessionView struct {
 	Board         string            `json:"board"`
 	Ready         bool              `json:"ready"`
 	WorkspaceKey  string            `json:"workspaceKey,omitempty"`
 	WorkspacePath string            `json:"workspacePath,omitempty"`
+	Label         string            `json:"label,omitempty"`
 	Mode          string            `json:"mode,omitempty"`
 	ModeLabel     string            `json:"modeLabel,omitempty"`
 	Visible       int               `json:"visible"`
@@ -257,7 +259,6 @@ const (
 )
 
 var memBoardNotes = map[string]string{
-	mnemo.BoardChat:    "聊天板块待接入（旧人格记忆退役后并入）",
 	mnemo.BoardHuimeng: "绘梦暂无对话引擎，先留席位",
 }
 
@@ -557,7 +558,35 @@ func (a *App) GaeaMemoryWorkspaces(board string) ([]MemWorkspaceView, error) {
 			out = append(out, MemWorkspaceView{Board: b, Key: mnemo.WorkspaceKey(cur), Path: cur, Name: filepath.Base(filepath.Clean(cur)), Level: memLevelWorkspace, Current: true})
 		}
 	}
+	if b == mnemo.BoardChat {
+		// 聊天以角色为工作区：每个角色都给一行（目录还没建的给占位），面板要能
+		// 往本角色新建条目；不认识的现存目录照旧列出。
+		out = append(out, chatPersonaWorkspaceRows(a.chatPersonas(), out)...)
+	}
 	return out, nil
+}
+
+// chatPersonaWorkspaceRows 给还没有目录行的角色补占位行（Key = 角色键折成的目录键，
+// 与引擎开会话时用的同一算法）。
+func chatPersonaWorkspaceRows(personas []chatPersona, have []MemWorkspaceView) []MemWorkspaceView {
+	var out []MemWorkspaceView
+	for _, p := range personas {
+		key := mnemo.NamedWorkspaceKey(p.ID)
+		if key == "" {
+			continue
+		}
+		seen := false
+		for _, v := range have {
+			if v.Level == memLevelWorkspace && strings.EqualFold(v.Key, key) {
+				seen = true
+				break
+			}
+		}
+		if !seen {
+			out = append(out, MemWorkspaceView{Board: mnemo.BoardChat, Key: key, Path: p.ID, Name: p.Label, Level: memLevelWorkspace})
+		}
+	}
+	return out
 }
 
 // GaeaMemoryEntry 读一条记忆的全文、旧版本与近邻。
@@ -741,6 +770,15 @@ func (a *App) GaeaMemoryStatus() MemStatusView {
 	}
 	v.Enabled = memoryEnabled()
 	for _, b := range mnemo.Boards() {
+		if b == mnemo.BoardChat {
+			// 聊天按角色会话各一行；一个都还没建时给一行未就绪的占位。
+			if rows := chatMemorySessionsView(); len(rows) > 0 {
+				v.Boards = append(v.Boards, rows...)
+			} else {
+				v.Boards = append(v.Boards, MemBoardSessionView{Board: b})
+			}
+			continue
+		}
 		s := MemBoardSessionView{Board: b}
 		if c := boardCtrl(b); c != nil {
 			if se := c.Memory(); se != nil {
@@ -871,6 +909,9 @@ func (a *App) GaeaMemoryDocs(board string) (MemDocsView, error) {
 	if err != nil {
 		return MemDocsView{}, err
 	}
+	if b == mnemo.BoardChat || b == mnemo.BoardHuimeng {
+		return MemDocsView{}, fmt.Errorf("%s板块没有规则文档", mnemo.BoardLabel(b))
+	}
 	c := boardCtrl(b)
 	if c == nil || c.Memory() == nil {
 		return MemDocsView{}, fmt.Errorf("%s引擎未就绪（或记忆总开关关闭）", mnemo.BoardLabel(b))
@@ -957,7 +998,13 @@ func (a *App) GaeaMemorySave(v MemEntryView) (MemEntryView, error) {
 	} else if !errors.Is(err, mnemo.ErrNotFound) {
 		return MemEntryView{}, err
 	} else {
+		// 新条目的来路照界面给的记：面板手写是 manual；模型经 remember 提出、用户
+		// 在聊天里存下便签的那条是 agent（提出的是模型，确认并存下的是用户）。
 		e.Origin = mnemo.OriginManual
+		if mnemo.NormalizeOrigin(v.Origin) == mnemo.OriginAgent {
+			e.Origin = mnemo.OriginAgent
+		}
+		e.Session = strings.TrimSpace(v.Session)
 	}
 	saved, err := st.Save(context.Background(), l, e)
 	if err != nil {

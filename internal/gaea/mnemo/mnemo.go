@@ -322,6 +322,11 @@ type Scope struct {
 	Board     string `json:"board"`
 	Workspace string `json:"workspace,omitempty"` // 工作区绝对路径；空 = 无工作区（只看板块级）
 	Mode      string `json:"mode,omitempty"`      // 空 = 通用
+	// WorkspaceKey 是现成的归属目录键，给「归属不是文件路径」的板块用（聊天以
+	// 角色为工作区，见 NamedWorkspaceKey）。给了就用它，不再由 Workspace 折算。
+	WorkspaceKey string `json:"workspaceKey,omitempty"`
+	// WorkspaceName 是 _workspace.json 里的展示名；空 = 取 Workspace 的末段。
+	WorkspaceName string `json:"workspaceName,omitempty"`
 }
 
 // Filter 是列表与检索的取数范围。零值 = 全部板块、全部归属、未归档条目。

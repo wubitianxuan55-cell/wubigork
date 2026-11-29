@@ -5,7 +5,7 @@ import (
 )
 
 // TestSchemaV13_DropsWeixinTables 迁移链到 V14 后 weixin_* 4 表被 DROP（死表治理，
-// V13），既有表（memory_facts，V1 建表）不受影响。
+// V13），既有表（companion_state，V1 建表）不受影响。
 func TestSchemaV13_DropsWeixinTables(t *testing.T) {
 	dir := t.TempDir()
 	db, err := GetDatabase(dir)
@@ -14,7 +14,7 @@ func TestSchemaV13_DropsWeixinTables(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = CloseDatabase(dir) })
 
-	// 迁移应已推进到 V15（V14 = 图谱情绪维度列，V15 = 会话恢复补索引）
+	// 迁移应已推进到 V15（V14 / V15 原为记忆列与索引，2026-11-29 起留空只升版本号）
 	var v string
 	if err := db.QueryRow("SELECT value FROM schema_meta WHERE key='user_version'").Scan(&v); err != nil {
 		t.Fatalf("查询 user_version: %v", err)
@@ -34,10 +34,10 @@ func TestSchemaV13_DropsWeixinTables(t *testing.T) {
 
 	// 既有表不受影响
 	var cnt int
-	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='memory_facts'").Scan(&cnt); err != nil {
-		t.Fatalf("查询 memory_facts: %v", err)
+	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='companion_state'").Scan(&cnt); err != nil {
+		t.Fatalf("查询 companion_state: %v", err)
 	}
 	if cnt != 1 {
-		t.Errorf("memory_facts 应存在, got %d", cnt)
+		t.Errorf("companion_state 应存在, got %d", cnt)
 	}
 }

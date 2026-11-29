@@ -435,13 +435,17 @@ func fmtTimeOrEmpty(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
-// GaeaSetMemoryEnabled 设置办公记忆开关（记忆可控性）：关闭后系统提示词与
-// 逐轮上下文不再注入画像/规则/事实（磁盘记忆保留，面板仍可管理），持久化并
-// 重建办公引擎立即生效。
+// GaeaSetMemoryEnabled 设置记忆总开关（记忆可控性）：关闭后系统提示词与逐轮
+// 上下文不再注入记忆（磁盘记忆保留，面板仍可管理），持久化并重建办公引擎立即
+// 生效。聊天板块的引擎实例是进程级长存的，靠 chatMemResync 就地摘掉 / 接回。
 func (a *App) GaeaSetMemoryEnabled(enabled bool) error {
-	return a.gaeaApplyCfg(func(cfg *gaeaConfig.Config) {
+	if err := a.gaeaApplyCfg(func(cfg *gaeaConfig.Config) {
 		cfg.Memory.Enabled = enabled
-	})
+	}); err != nil {
+		return err
+	}
+	a.chatMemResync()
+	return nil
 }
 
 // ── 能力 / 插件 / 技能 ────────────────────────────────────────────

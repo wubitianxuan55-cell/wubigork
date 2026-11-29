@@ -102,42 +102,6 @@ export function GaeaSemanticSearch(arg1) {
   return window['go']['app']['MemoryB']['GaeaSemanticSearch'](arg1);
 }
 
-export function GaeaWhisperAnchorReplay(arg1) {
-  return window['go']['app']['MemoryB']['GaeaWhisperAnchorReplay'](arg1);
-}
-
-export function GaeaWhisperAnchors() {
-  return window['go']['app']['MemoryB']['GaeaWhisperAnchors']();
-}
-
-export function GaeaWhisperCausalExplain(arg1, arg2) {
-  return window['go']['app']['MemoryB']['GaeaWhisperCausalExplain'](arg1, arg2);
-}
-
-export function GaeaWhisperEpisodeReplay(arg1) {
-  return window['go']['app']['MemoryB']['GaeaWhisperEpisodeReplay'](arg1);
-}
-
-export function GaeaWhisperEpisodes() {
-  return window['go']['app']['MemoryB']['GaeaWhisperEpisodes']();
-}
-
-export function GaeaWhisperExportArchive(arg1) {
-  return window['go']['app']['MemoryB']['GaeaWhisperExportArchive'](arg1);
-}
-
-export function GaeaWhisperGraphSubgraph(arg1, arg2, arg3) {
-  return window['go']['app']['MemoryB']['GaeaWhisperGraphSubgraph'](arg1, arg2, arg3);
-}
-
-export function GaeaWhisperMemories() {
-  return window['go']['app']['MemoryB']['GaeaWhisperMemories']();
-}
-
-export function GaeaWhisperMemoryRetell(arg1, arg2, arg3) {
-  return window['go']['app']['MemoryB']['GaeaWhisperMemoryRetell'](arg1, arg2, arg3);
-}
-
 export function GaeaWhisperProactiveConfig() {
   return window['go']['app']['MemoryB']['GaeaWhisperProactiveConfig']();
 }

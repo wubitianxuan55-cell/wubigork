@@ -1,7 +1,6 @@
 package whisper
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -368,91 +367,6 @@ func TestOrchestrator_EmotionTracking(t *testing.T) {
 	}
 }
 
-// ─── 记忆系统测试 ──────────────────────────────────────────────
-
-func TestFactStore_AddAndRetrieve(t *testing.T) {
-	fs := NewFactStore()
-	f := MemoryFact{
-		ID: "test_1", Domain: "PERSONAL", Subcategory: "PREFERENCE",
-		Subject: "喜欢", Summary: "用户喜欢喝咖啡",
-		Weight: 2.0, Confidence: 0.8, SelfRelevance: 0.7,
-		Triggers: []string{"咖啡", "喝"},
-	}
-	fs.Add(f)
-
-	active := fs.ListActive()
-	if len(active) != 1 {
-		t.Fatalf("expected 1 active fact, got %d", len(active))
-	}
-	if active[0].Summary != "用户喜欢喝咖啡" {
-		t.Errorf("fact mismatch: %s", active[0].Summary)
-	}
-}
-
-func TestFactStore_SearchByTriggers(t *testing.T) {
-	fs := NewFactStore()
-	fs.Add(MemoryFact{
-		ID: "t1", Domain: "PERSONAL", Subcategory: "PREFERENCE",
-		Subject: "咖啡", Summary: "喜欢拿铁",
-		Weight: 2.0, Confidence: 0.8, SelfRelevance: 0.7,
-		Triggers: []string{"咖啡", "拿铁"},
-	})
-	fs.Add(MemoryFact{
-		ID: "t2", Domain: "PERSONAL", Subcategory: "PREFERENCE",
-		Subject: "茶", Summary: "喜欢绿茶",
-		Weight: 2.0, Confidence: 0.8, SelfRelevance: 0.7,
-		Triggers: []string{"茶", "绿茶"},
-	})
-
-	hits := fs.SearchByTriggers("我想喝咖啡")
-	if len(hits) != 1 {
-		t.Errorf("expected 1 hit for '咖啡', got %d", len(hits))
-	}
-}
-
-func TestFactStore_SelectForInjection(t *testing.T) {
-	fs := NewFactStore()
-	for i := 0; i < 5; i++ {
-		fs.Add(MemoryFact{
-			ID: fmt.Sprintf("f%d", i), Domain: "PERSONAL", Subcategory: "PREFERENCE",
-			Subject: fmt.Sprintf("事实%d", i), Summary: fmt.Sprintf("这是第%d条记忆", i),
-			Weight: float64(5 - i), Confidence: 0.8, SelfRelevance: 0.7,
-			Triggers: []string{fmt.Sprintf("t%d", i)},
-		})
-	}
-
-	selected := fs.SelectForInjection(500, 0.5, 0.5, 50)
-	if len(selected) == 0 {
-		t.Error("selectForInjection should return facts")
-	}
-	// 应该按权重排序（高权重在前）
-	if len(selected) >= 2 && selected[0].Weight < selected[1].Weight {
-		t.Error("facts should be sorted by relevance")
-	}
-}
-
-func TestKnowledgeGraph_AddAndQuery(t *testing.T) {
-	kg := NewKnowledgeGraph()
-	kg.Add("用户", "喜欢", "咖啡", 0.9, nil)
-	kg.Add("用户", "住在", "北京", 0.8, nil)
-
-	hits := kg.Query("用户喜欢什么", 5)
-	if len(hits) == 0 {
-		t.Error("KG query should return results")
-	}
-}
-
-func TestKnowledgeGraph_BuildContextBlock(t *testing.T) {
-	kg := NewKnowledgeGraph()
-	kg.Add("用户", "喜欢", "咖啡", 0.9, nil)
-	kg.Add("用户", "讨厌", "早起", 0.7, nil)
-
-	block := kg.BuildContextBlock("用户", 500)
-	if !strings.Contains(block, "咖啡") {
-		t.Errorf("context block should contain '咖啡': %s", block)
-	}
-}
-
 // ─── 工作记忆测试 ──────────────────────────────────────────────
 
 func TestWorkingMemory_PushAndGet(t *testing.T) {
@@ -473,36 +387,6 @@ func TestWorkingMemory_BuildContextBlock(t *testing.T) {
 	block := wm.BuildContextBlock("s1")
 	if !strings.Contains(block, "你好") {
 		t.Errorf("context block should contain recent messages: %s", block)
-	}
-}
-
-// ─── 主动回忆测试 ──────────────────────────────────────────────
-
-func TestActiveRecall_NoCandidates(t *testing.T) {
-	ar := NewActiveRecall()
-	fs := NewFactStore()
-	// 空 FactStore 应该返回 nil
-	c := ar.SelectRecallCandidate(fs, 10, nil)
-	if c != nil {
-		t.Error("empty fact store should return nil")
-	}
-}
-
-func TestActiveRecall_WithFacts(t *testing.T) {
-	ar := NewActiveRecall()
-	fs := NewFactStore()
-	fs.Add(MemoryFact{
-		ID: "core1", Domain: "PERSONAL", Subcategory: "PREFERENCE",
-		Subject: "喜欢", Summary: "用户喜欢喝咖啡",
-		Weight: 5.0, Confidence: 0.9, SelfRelevance: 0.8,
-		Triggers: []string{"咖啡"},
-	})
-
-	// 使用确定性 rng=0 确保命中
-	rng := 0.0
-	c := ar.SelectRecallCandidate(fs, 20, &rng)
-	if c == nil {
-		t.Error("should find a recall candidate")
 	}
 }
 

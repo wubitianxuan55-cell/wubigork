@@ -405,7 +405,7 @@ func (s *Store) Save(ctx context.Context, l Loc, e Entry) (Entry, error) {
 	e.fp = hashBytes(data)
 	if freshDir {
 		// 第一次往这个归属目录写：顺手落 _workspace.json（路径由目录键逆推）。
-		if err := s.ensureWorkspace(l, ""); err != nil {
+		if err := s.ensureWorkspace(l, workspaceMeta{}); err != nil {
 			slog.Warn("mnemo: 写工作区元数据失败", "loc", l.String(), "error", err)
 		}
 	}
@@ -708,7 +708,7 @@ func (s *Store) Move(from, to Loc, names []string, toPath string) error {
 	if len(items) == 0 {
 		return nil
 	}
-	if err := s.ensureWorkspace(to, toPath); err != nil {
+	if err := s.ensureWorkspace(to, workspaceMeta{path: toPath}); err != nil {
 		return err
 	}
 	ix, ixErr := s.ix()
@@ -735,8 +735,15 @@ func (s *Store) Move(from, to Loc, names []string, toPath string) error {
 	return nil
 }
 
+// workspaceMeta 是写进工作区 _workspace.json 的内容（见 Session.workspaceMeta）。
+type workspaceMeta struct {
+	path     string
+	name     string
+	verbatim bool // 路径型工作区要取绝对路径；具名工作区原样记
+}
+
 // ensureWorkspace 保证工作区目录存在且带 _workspace.json。
-func (s *Store) ensureWorkspace(l Loc, path string) error {
+func (s *Store) ensureWorkspace(l Loc, m workspaceMeta) error {
 	if l.Dir == "" || l.Dir == DirUnclaimed {
 		return nil
 	}
@@ -747,7 +754,7 @@ func (s *Store) ensureWorkspace(l Loc, path string) error {
 	if _, ok := readWorkspaceMeta(dir); ok {
 		return nil
 	}
-	p := strings.TrimSpace(path)
+	p := strings.TrimSpace(m.path)
 	if p == "" {
 		if u, ok := UnslugWorkspace(l.Dir); ok {
 			p = u
@@ -755,8 +762,14 @@ func (s *Store) ensureWorkspace(l Loc, path string) error {
 			p = l.Dir
 		}
 	}
-	p = absOf(p)
-	meta, err := json.Marshal(WorkspaceMeta{Path: p, Name: workspaceName(p)})
+	if !m.verbatim {
+		p = absOf(p)
+	}
+	name := strings.TrimSpace(m.name)
+	if name == "" {
+		name = workspaceName(p)
+	}
+	meta, err := json.Marshal(WorkspaceMeta{Path: p, Name: name})
 	if err != nil {
 		return err
 	}

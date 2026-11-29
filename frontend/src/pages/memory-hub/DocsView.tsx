@@ -15,7 +15,8 @@ import { SkillRecordModal } from "../../gaea/components/SkillRecordModal";
 import { LocaleProvider } from "../../gaea/lib/i18n";
 import { BOARD_LABEL } from "./logic";
 
-/** 有对话引擎、会加载规则文档的板块（绘梦没有引擎；聊天随包 2）。 */
+/** 有对话引擎、会加载规则文档的板块（绘梦没有引擎；聊天按角色开会话、不带规则
+ *  文档，后端对它直接报「没有规则文档」——所以这里没有它的页）。 */
 const DOC_BOARDS = ["office", "wenxue"] as const;
 
 export function DocsView({ onDocsChanged }: { onDocsChanged?: () => void }) {

@@ -238,63 +238,6 @@ func TestProactiveEvaluate_NonDndHabitDoesNotSkip(t *testing.T) {
 	}
 }
 
-// ─── 评估：生日祝福 ───────────────────────────────────────────
-
-// seedBirthdayFact 灌入当天生日的记忆事实（AgeMeta.BirthdayMMDD）。
-func seedBirthdayFact(orch *whisper.Orchestrator, now time.Time) {
-	todayMMDD := fmt.Sprintf("%02d-%02d", int(now.Month()), int(now.Day()))
-	orch.FactStore.Add(whisper.MemoryFact{
-		ID: "bf-1", Domain: "user_profile", Subcategory: "BASIC_PROFILE",
-		Subject: "用户生日", Summary: "用户的生日是今天", Weight: 1, Confidence: 0.9,
-		Status: "active", AgeMeta: &whisper.AgeMeta{BirthdayMMDD: todayMMDD},
-	})
-}
-
-func TestProactiveEvaluate_BirthdayTriggers(t *testing.T) {
-	a := newChatServiceTestApp(t)
-	now := proactiveNow()
-	orch := registerProactiveOrch(t, a.whisperState, "proT7", func(o *whisper.Orchestrator) {
-		// 低亲和（门控 silent）+ 生日事实 → 生日祝福应绕过门控
-		o.State.Counters.TotalTurns = 5
-		o.State.LastActive = now.Add(-2 * time.Hour)
-		o.State.Emotion = whisper.EmotionState{Aff: 10, Sec: 20, Aro: 5, Dom: 5, PrimaryLabel: "CALM_RATIONAL"}
-		o.State.Relationship = whisper.L1State{Stage: whisper.StageStranger, Trust: 10, Rifts: 0}
-		seedBirthdayFact(o, now)
-	})
-
-	res := a.evaluateProactiveForSession(orch, now)
-	if res == nil || !res.ShouldSend {
-		t.Fatalf("生日当天应触发生日祝福，got %+v", res)
-	}
-	if res.MessageType != whisper.ProactiveBirthday {
-		t.Fatalf("期望 birthday 类型，got %q", res.MessageType)
-	}
-	if res.PromptHint == "" {
-		t.Fatal("生日祝福 promptHint 不应为空")
-	}
-}
-
-func TestProactiveEvaluate_BirthdayOncePerDay(t *testing.T) {
-	a := newChatServiceTestApp(t)
-	now := proactiveNow()
-	orch := registerProactiveOrch(t, a.whisperState, "proT8", func(o *whisper.Orchestrator) {
-		o.State.Counters.TotalTurns = 5
-		o.State.LastActive = now.Add(-2 * time.Hour)
-		o.State.Emotion = whisper.EmotionState{Aff: 10, Sec: 20, Aro: 5, Dom: 5, PrimaryLabel: "CALM_RATIONAL"}
-		o.State.Relationship = whisper.L1State{Stage: whisper.StageStranger, Trust: 10, Rifts: 0}
-		seedBirthdayFact(o, now)
-	})
-
-	if res := a.evaluateProactiveForSession(orch, now); res == nil || res.MessageType != whisper.ProactiveBirthday {
-		t.Fatalf("首条应为生日祝福，got %+v", res)
-	}
-	// 标记当天已祝福 → 第二次不再走生日分支；低亲和门控 silent → 不推送
-	a.markBirthdayGreeted("proT8", now)
-	if res := a.evaluateProactiveForSession(orch, now); res != nil {
-		t.Fatalf("同一天不应重复生日祝福，got %+v", res)
-	}
-}
-
 // ─── tick 整轮：发送 + 记账 + 事件 payload ────────────────────
 
 func TestProactiveTicker_SendsAndRecords(t *testing.T) {
@@ -323,28 +266,6 @@ func TestProactiveTicker_SendsAndRecords(t *testing.T) {
 	}
 	if pushed := a.tickProactive(now); pushed != 0 {
 		t.Fatalf("预算满后应被频控拦住，got %d", pushed)
-	}
-}
-
-func TestProactiveTicker_BirthdayPushedOnce(t *testing.T) {
-	a := newChatServiceTestApp(t)
-	now := proactiveNow()
-	registerProactiveOrch(t, a.whisperState, "proT10", func(o *whisper.Orchestrator) {
-		o.State.Counters.TotalTurns = 5
-		o.State.LastActive = now.Add(-2 * time.Hour)
-		o.State.Emotion = whisper.EmotionState{Aff: 10, Sec: 20, Aro: 5, Dom: 5, PrimaryLabel: "CALM_RATIONAL"}
-		o.State.Relationship = whisper.L1State{Stage: whisper.StageStranger, Trust: 10, Rifts: 0}
-		seedBirthdayFact(o, now)
-	})
-
-	if pushed := a.tickProactive(now); pushed != 1 {
-		t.Fatalf("生日当天应推送 1 条，got %d", pushed)
-	}
-	if !a.birthdayGreetedToday("proT10", now) {
-		t.Fatal("发送后应标记当天已祝福")
-	}
-	if pushed := a.tickProactive(now); pushed != 0 {
-		t.Fatalf("同一天第二次 tick 不应再推送，got %d", pushed)
 	}
 }
 

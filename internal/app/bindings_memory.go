@@ -5,7 +5,6 @@ package app
 import (
 	"github.com/gaea/gaea/internal/gaea/feedback"
 	"github.com/gaea/gaea/internal/gaea/mnemo"
-	"github.com/gaea/gaea/internal/whisper"
 )
 
 // MemoryB 记忆中枢绑定门面（S2-3「App 绑定面拆分」）：仅暴露记忆中枢的方法，
@@ -37,15 +36,6 @@ func (b *MemoryB) GaeaMemoryStatus() MemStatusView { return b.a.GaeaMemoryStatus
 func (b *MemoryB) GaeaMemoryUnarchive(source string, dir string, name string) error { return b.a.GaeaMemoryUnarchive(source, dir, name) }
 func (b *MemoryB) GaeaMemoryWorkspaces(board string) ([]MemWorkspaceView, error) { return b.a.GaeaMemoryWorkspaces(board) }
 func (b *MemoryB) GaeaSemanticSearch(query string) ([]SemanticHitView, error) { return b.a.GaeaSemanticSearch(query) }
-func (b *MemoryB) GaeaWhisperAnchorReplay(anchorID string) (WhisperAnchorReplayView, error) { return b.a.GaeaWhisperAnchorReplay(anchorID) }
-func (b *MemoryB) GaeaWhisperAnchors() []WhisperAnchorView { return b.a.GaeaWhisperAnchors() }
-func (b *MemoryB) GaeaWhisperCausalExplain(entity string, personalityID string) (string, error) { return b.a.GaeaWhisperCausalExplain(entity, personalityID) }
-func (b *MemoryB) GaeaWhisperEpisodeReplay(episodeID string) (WhisperEpisodeReplayView, error) { return b.a.GaeaWhisperEpisodeReplay(episodeID) }
-func (b *MemoryB) GaeaWhisperEpisodes() []WhisperEpisodeView { return b.a.GaeaWhisperEpisodes() }
-func (b *MemoryB) GaeaWhisperExportArchive(dir string) (int, error) { return b.a.GaeaWhisperExportArchive(dir) }
-func (b *MemoryB) GaeaWhisperGraphSubgraph(personalityID string, entity string, hops int) (whisper.Subgraph, error) { return b.a.GaeaWhisperGraphSubgraph(personalityID, entity, hops) }
-func (b *MemoryB) GaeaWhisperMemories() []WhisperMemoryView { return b.a.GaeaWhisperMemories() }
-func (b *MemoryB) GaeaWhisperMemoryRetell(kind string, id string, personalityID string) (string, error) { return b.a.GaeaWhisperMemoryRetell(kind, id, personalityID) }
 func (b *MemoryB) GaeaWhisperProactiveConfig() (map[string]interface{}, error) { return b.a.GaeaWhisperProactiveConfig() }
 func (b *MemoryB) GaeaWhisperProactiveNow(personalityID string) (map[string]interface{}, error) { return b.a.GaeaWhisperProactiveNow(personalityID) }
 func (b *MemoryB) GaeaWhisperSetProactiveConfig(cfgJSON string) error { return b.a.GaeaWhisperSetProactiveConfig(cfgJSON) }

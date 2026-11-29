@@ -1,8 +1,8 @@
 // mock/memory.ts — 记忆系统 / AI 反馈 / 轻语（Whisper）/ 微信触点域的浏览器 dev mock。
 //
 // 2026-11-29 记忆体系从零重建：记忆面换成 GaeaMemory* 的内存小样例（办公三条 +
-// 文学一条，够走查中枢外壳、筛选、详情、回收站与规则文档）；绘梦留席位、聊天
-// 待接入，按不可用如实返回。
+// 文学一条 + 聊天三条，够走查中枢外壳、筛选、详情、回收站与规则文档）；绘梦留席位，
+// 按不可用如实返回。聊天随旧人格记忆退役并入（以角色为工作区，见 CHAT_PERSONAS）。
 import type { AppBindings } from "../bridge";
 import type {
   MemEntryView,
@@ -69,13 +69,37 @@ let memMockEntries: MemEntryView[] = [
     source: "wenxue", id: "wenxue-style", title: "文学行文偏好", summary: "短句、少形容词",
     body: "对话推动情节，段落不超过五行。", type: "user", origin: "imported",
   }),
+  // 聊天：以角色为工作区（dir = 角色键），没有「当前工作区」（不带 workspaceCurrent）。
+  memMockEntry({
+    source: "chat", id: "称呼与口味", title: "称呼与口味", summary: "叫我阿沧；不喝咖啡，喝茶",
+    body: "用户让我叫他阿沧。下午不喝咖啡，只喝茶——提议饮品时别推荐咖啡。", type: "user", origin: "agent",
+    dir: "plain", workspace: "plain", workspaceName: "普通对话",
+  }),
+  memMockEntry({
+    source: "chat", id: "reply-plain", title: "闲聊回复口径", summary: "闲聊别列清单",
+    body: "日常闲聊用两三句人话说完，不列要点、不加标题。", type: "feedback", origin: "agent",
+    dir: "plain", workspace: "plain", workspaceName: "普通对话",
+  }),
+  memMockEntry({
+    source: "chat", id: "cangzhou-progress", title: "沧州项目的进度口径", summary: "以周一例会的结论为准",
+    body: "2630 合并沧州这个项目的进度，以周一例会的结论为准，别按上周的旧口径说。", type: "project",
+    dir: "gaea", workspace: "gaea", workspaceName: "gaea",
+  }),
+];
+
+// 聊天的角色：普通对话（plain）+ 角色库里可聊天的角色（这里拿 gaea 代表）。角色键
+// 既是归属目录键，也是状态行里的 workspacePath——面板按它认「本角色」那一行。
+// 真机上这份清单来自角色库（whisperState.chatPersonas），mock 里写死两个。
+const CHAT_PERSONAS: { id: string; label: string }[] = [
+  { id: "plain", label: "普通对话" },
+  { id: "gaea", label: "gaea" },
 ];
 
 const MEM_BOARDS: { key: string; label: string; note?: string }[] = [
   { key: "office", label: "办公记忆" },
   { key: "wenxue", label: "文学记忆" },
   { key: "huimeng", label: "绘梦记忆", note: "绘梦暂无对话引擎，先留席位" },
-  { key: "chat", label: "聊天记忆", note: "聊天板块待接入（旧人格记忆退役后并入）" },
+  { key: "chat", label: "聊天记忆" },
 ];
 
 function memBoardsOf(sources?: string[]): string[] {
@@ -170,11 +194,10 @@ type MemoryMethods = Pick<
   | "AIFeedbackList" | "AIFeedbackDelete"
   // 数据库存档（v4.479：本设备聊天记录与上传文件管理）
   | "DatabaseOverview" | "UploadsList" | "DeleteUpload"
-  | "WhisperMemories" | "WhisperEpisodes" | "WhisperEpisodeReplay" | "WhisperAnchors" | "WhisperAnchorReplay" | "WhisperMemoryRetell" | "WhisperCausalExplain" | "WhisperExportArchive"
-  // 轻语主动式频控配置对（v4.3c play 空间；批 44 NOT_MOCKED 续刀）。
-  | "WhisperProactiveConfig" | "WhisperProactiveSetConfig"
-  // 轻语图谱子图/立即评估（批 46 NOT_MOCKED 收尾刀）。
-  | "WhisperGraphSubgraph" | "WhisperProactiveNow"
+  // 轻语主动关心（play 空间）：频控配置对（批 44 NOT_MOCKED 续刀）+ 立即评估
+  // （批 46 NOT_MOCKED 收尾刀）。旧人格记忆族（事实 / 情节 / 锚点 / 图谱 / 归档导出）
+  // 随 2026-11-29 记忆体系重建整体退役，走上面的 GaeaMemory*。
+  | "WhisperProactiveConfig" | "WhisperProactiveSetConfig" | "WhisperProactiveNow"
 >;
 
 export function buildMemory(_s: MakeMockState): MemoryMethods {
@@ -243,8 +266,18 @@ export function buildMemory(_s: MakeMockState): MemoryMethods {
           level: key === "_unclaimed" ? "unclaimed" : "workspace",
           live: es.filter((e) => e.status !== "archived" && e.status !== "invalid").length,
           total: es.length,
-          current: !!first.workspaceCurrent,
+          // 线上 current 带 omitempty：不是当前工作区就不带这个键（聊天恒不带）。
+          ...(first.workspaceCurrent ? { current: true } : {}),
         });
+      }
+      if (board === "chat") {
+        // 聊天以角色为工作区：每个角色都给一行（还没记过东西的给占位），面板要能
+        // 往本角色新建条目；没有「当前工作区」，所以谁都不带 current。
+        for (const p of CHAT_PERSONAS) {
+          if (!out.some((w) => w.level === "workspace" && w.key === p.id)) {
+            out.push({ board, key: p.id, path: p.id, name: p.label, level: "workspace", live: 0, total: 0 });
+          }
+        }
       }
       return out;
     },
@@ -339,22 +372,43 @@ export function buildMemory(_s: MakeMockState): MemoryMethods {
         root: "%APPDATA%\\gaea\\memory",
         enabled: true,
         health: memMockHealth,
-        boards: MEM_BOARDS.map((b) => ({
-          board: b.key,
-          ready: b.key === "office" || b.key === "wenxue",
-          workspaceKey: b.key === "office" ? memMockWs : undefined,
-          workspacePath: b.key === "office" ? "D:\\新工作\\2630合并沧州" : undefined,
-          mode: b.key === "office" ? "cost" : undefined,
-          modeLabel: b.key === "office" ? "造价" : undefined,
-          visible: b.key === "office" ? 3 : b.key === "wenxue" ? 1 : 0,
-          prefixBytes: b.key === "office" ? 1840 : b.key === "wenxue" ? 620 : 0,
-          lastRecall: { query: "", names: [], candidates: 0, reranked: false, at: undefined },
-        })),
+        boards: [
+          ...MEM_BOARDS.filter((b) => b.key !== "chat").map((b) => ({
+            board: b.key,
+            ready: b.key === "office" || b.key === "wenxue",
+            workspaceKey: b.key === "office" ? memMockWs : undefined,
+            workspacePath: b.key === "office" ? "D:\\新工作\\2630合并沧州" : undefined,
+            mode: b.key === "office" ? "cost" : undefined,
+            modeLabel: b.key === "office" ? "造价" : undefined,
+            visible: b.key === "office" ? 3 : b.key === "wenxue" ? 1 : 0,
+            prefixBytes: b.key === "office" ? 1840 : b.key === "wenxue" ? 620 : 0,
+            lastRecall: { query: "", names: [], candidates: 0, reranked: false, at: undefined },
+          })),
+          // 聊天没有唯一的引擎实例：一个带着记忆的角色会话各一行（label 是角色名，
+          // workspacePath 是角色键，面板按它认本角色）。真机上没有任何角色会话时
+          // 只给一行未就绪的占位；mock 里两个角色都在会话中。
+          ...CHAT_PERSONAS.map((p) => {
+            const live = memMockEntries.filter(
+              (e) => e.source === "chat" && e.dir === p.id && e.status !== "archived" && e.status !== "invalid",
+            );
+            return {
+              board: "chat",
+              ready: true,
+              workspaceKey: p.id,
+              workspacePath: p.id,
+              label: p.label,
+              visible: live.length,
+              prefixBytes: live.some((e) => e.status === "pinned") ? 540 : 0,
+              lastRecall: { query: "", names: [], candidates: 0, reranked: false, at: undefined },
+            };
+          }),
+        ],
       };
     },
     async MemoryDocs(board: string) {
       if (board === "huimeng" || board === "chat") {
-        throw new Error(`${MEM_BOARDS.find((b) => b.key === board)?.label ?? board}引擎未就绪（或记忆总开关关闭）`);
+        // Go 同款口径：这两个板块没有规则文档面（聊天按角色开会话，不带 AGENTS.md 层级）。
+        throw new Error(`${MEM_BOARDS.find((b) => b.key === board)?.label ?? board}板块没有规则文档`);
       }
       return {
         board,
@@ -496,35 +550,6 @@ export function buildMemory(_s: MakeMockState): MemoryMethods {
     async DeleteUpload(_path: string) {
       // mock: no-op——浏览器开发态无文件可删。
     },
-    async WhisperMemories() {
-      return [];
-    },
-    async WhisperEpisodes() {
-      return [];
-    },
-    async WhisperEpisodeReplay(episodeId: string) {
-      return {
-        id: episodeId, summary: "", dominantEmotion: "", emotionalIntensity: 0,
-        keywords: [], createdAt: "", sourceSessionId: "", startTurn: 0, endTurn: 0,
-        dialogue: [], replayable: false,
-      };
-    },
-    async WhisperAnchors() {
-      return [];
-    },
-    async WhisperAnchorReplay(anchorId: string) {
-      return {
-        anchorId, anchorDate: "", anchorType: "", domain: "", summary: "",
-        emotionalValence: 0, emotionalIntensity: 0, linkedFactSummaries: [],
-        replayable: false,
-      };
-    },
-    async WhisperMemoryRetell(_kind: "episode" | "anchor", _id: string, _personalityId: string) {
-      return "（mock）那天的雨声、你说话的样子，我都还记得。";
-    },
-    async WhisperCausalExplain(_entity: string, _personalityId: string) {
-      return "（mock）看起来是最近的加班让睡眠变差了。";
-    },
 
     // ── 轻语主动式频控配置对（v4.3c play 空间；批 44 NOT_MOCKED 续刀）──────
     // 模块级配置槽 + Go 同款校验（limitPerHour ≥ 1；intervalMin 10–120；时窗
@@ -557,20 +582,10 @@ export function buildMemory(_s: MakeMockState): MemoryMethods {
       if (raw.quietEndHour !== undefined) whisperProactiveCfg.quietEndHour = raw.quietEndHour;
       if (raw.enabled !== undefined) whisperProactiveCfg.enabled = raw.enabled;
     },
-    async WhisperGraphSubgraph(_personalityID: string, _entity: string, _hops: number) {
-      // 只读空态（批 46 NOT_MOCKED 收尾刀）：Go 口径「entity 不存在返回空子图
-      // （非 nil，空 slice）」。批 50 已在 Go 侧补 json 标签对齐契约小写键
-      // （此前无标签序列化大写键，真机面板读契约字段恒空图——观察池疑点收口）。
-      return { nodes: [], edges: [] };
-    },
     async WhisperProactiveNow(_personalityID: string) {
       // 立即评估（批 46 NOT_MOCKED 收尾刀）：mock 无轻语会话状态机，恒门控
       // 未过（Go 合法返回 {shouldSend:false}，非错误）。
       return { shouldSend: false };
-    },
-    async WhisperExportArchive(_dir: string): Promise<number> {
-      // mock: no-op——无真实 whisper 库可打包，返回导出条目数 0。
-      return 0;
     },
   };
 }

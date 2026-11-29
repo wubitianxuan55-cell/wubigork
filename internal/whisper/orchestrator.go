@@ -3,7 +3,6 @@ package whisper
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -45,9 +44,14 @@ type Orchestrator struct {
 	SessionID     string
 	Preset        PersonalityPreset
 	AssistantName string // 助手自定义名字（空=回退"gaea"）
-	FactStore     *FactStore
-	KG            *KnowledgeGraph
 	WM            *WorkingMemory
+	// MemoryPrefix 长期记忆的会话前缀（固化条目正文 + 索引）：app 层在实例建成后
+	// 注入一次，之后不变，进 system 稳定段。2026-11-29 记忆体系重建：聊天与
+	// 办公 / 文学共用 mnemo；本包不 import 它，只认这两块字符串。
+	MemoryPrefix string
+	// RecallMemory 本轮长期记忆召回（app 层注入 mnemo 会话的 Recall）。nil 或
+	// 返回空串 = 本轮没有相关记忆。第二个返回值是本轮注入的记忆名（追踪页用）。
+	RecallMemory func(query string) (string, []string)
 	// HistoryInMessages 历史走真实 append-only messages（调用方经
 	// PreLLMResult.RecentExchanges 构造），runtimeHint 不再拼最近对话。
 	// KV 前缀稳定化二刀（2026-11-01 提速）。
@@ -60,19 +64,12 @@ type Orchestrator struct {
 	// 字节不一致，前缀在轮尾即断。裁剪轮付一次全量 prefill，其余轮前缀
 	// 全命中。
 	PromptHistory    []Exchange
-	EpisodicStore    *EpisodicStore // 情节记忆（运行时实例，随会话持久化到 hermes.db）
-	Recall           *ActiveRecall
-	AssocIndex       *AssociationIndex     // P2: 关联索引（供 post-turn 纠正）
-	HabitsStore      *HabitsStore          // P2: 习惯存储（供 DnD/健康检测写入）
-	SelfEditor       *MemorySelfEditor     // v5.40: 记忆自编辑器
-	ProceduralHabits *ProceduralHabitStore // v5.40: 程序化习惯存储
+	HabitsStore      *HabitsStore // 用户作息 / 勿扰习惯（行为特性，不是人格记忆）
 	EngineID         string
 	ModelName        string // v5.66: 轻语专属 LLM 模型名
 	ImageModelName   string // v5.66: 轻语专属生图模型名
 	AdultMode        bool
 	DataRoot         string // v5.41: SQLite 持久化数据根目录
-	// v5.80: FTS 全文检索回调（app 层注入 repos.SearchFactIDsFTS 实现，避免主包依赖 db/repos 形成循环）
-	FTSSearch func(query string, limit int) []string
 	// v5.43: 桌面助手子系统
 	ConfirmSvc    *ConfirmService      // 确认服务
 	DeliveryCoord *DeliveryCoordinator // 消息分发协调
@@ -94,9 +91,8 @@ type Orchestrator struct {
 	mu sync.Mutex
 	// rhythm 节奏连续计数器（本会话独立，修复包级全局串台）。
 	rhythm RhythmCounters
-	// v4.3a: 关系记忆回填标记位——首个回合 restoreMemoryGraphFromState 执行后置位，
-	// 避免重复重建（不能依赖 turnIndex==1：重启后 Counters.TotalTurns 恢复为历史值）。
-	memoryGraphRestored bool
+	// habitsRestored 标记启动后首回合已从 State 回填过习惯库（幂等）。
+	habitsRestored bool
 }
 
 const (
@@ -126,32 +122,14 @@ const DeliveryContractClause = "【交付职责】当对方明确要求一件可
 func (o *Orchestrator) LockTurn()   { o.mu.Lock() }
 func (o *Orchestrator) UnlockTurn() { o.mu.Unlock() }
 
-// AddTemporalAnchor 追加时间锚点到 State.TemporalAnchors（供异步记忆写入
-// 从回合外调用）：持回合锁写入，避免与主回合状态快照（CloneFullState）竞态。
-func (o *Orchestrator) AddTemporalAnchor(a TemporalAnchor) {
-	if o == nil {
-		return
-	}
-	o.LockTurn()
-	defer o.UnlockTurn()
-	o.State.TemporalAnchors = append(o.State.TemporalAnchors, a)
-}
-
 func NewOrchestrator(sessionID string, preset PersonalityPreset) *Orchestrator {
 	personality := DefaultPersonalitySlice(preset.ID)
 	return &Orchestrator{
 		State:            DefaultFullState(personality),
 		SessionID:        sessionID,
 		Preset:           preset,
-		FactStore:        NewFactStore(),
-		KG:               NewKnowledgeGraph(),
 		WM:               NewWorkingMemory(),
-		EpisodicStore:    NewEpisodicStore(),
-		Recall:           NewActiveRecall(),
-		AssocIndex:       NewAssociationIndex(),
 		HabitsStore:      NewHabitsStore(),
-		SelfEditor:       NewMemorySelfEditor(),
-		ProceduralHabits: NewProceduralHabitStore(),
 		ConfirmSvc:       NewConfirmService(),
 		DeliveryCoord:    NewDeliveryCoordinator(),
 		AdultMode:        true, // 产品决策：成人内容默认开启（个人非商用定位，见 docs/ADULT_MODE.md）
@@ -181,9 +159,9 @@ func (o *Orchestrator) RecordPromptTurn(turnIndex int, userText, assistantText s
 }
 
 func (o *Orchestrator) PreLLMTurn(userMsg string) PreLLMResult {
-	// v4.3a: 重启后首回合回填关系记忆（关联索引/习惯库）并重建关联图（fail-open）。
-	// 必须在读 State 之前执行——State.Associations/Habits 已由 restoreWhisperState 装载。
-	o.restoreMemoryGraphFromState()
+	// 启动后首回合：从 State 回填习惯库（勿扰 / 作息，fail-open）。必须在读
+	// State 之前执行——State.Habits 已由 restoreWhisperState 装载。
+	o.restoreHabitsFromState()
 
 	now := time.Now()
 	state := o.State
@@ -210,13 +188,10 @@ func (o *Orchestrator) PreLLMTurn(userMsg string) PreLLMResult {
 		}
 	}
 
-	// ═══ 记忆增强：effectiveTrust + sharedEventsCount ═══
-	memAug := AugmentL1FromMemory(state.Relationship, o.FactStore)
-	l1WithMem := state.Relationship
-	l1WithMem.SharedEventsCount = memAug.SharedEventsCount
-	effectiveTrust := EffectiveTrustForL0(l1WithMem, o.FactStore)
-
 	// ═══ L0 事件解释 ═══
+	// 人格记忆已退役（2026-11-29 记忆体系重建）：记忆不再喂信任度，事件解释
+	// 只看关系状态自身的信任值。
+	effectiveTrust := state.Relationship.Trust
 	event := InterpretInput(userMsg, effectiveTrust)
 	eventType := string(event.Type)
 	o.recentEventTypes = append(o.recentEventTypes, eventType)
@@ -369,13 +344,11 @@ func (o *Orchestrator) PreLLMTurn(userMsg string) PreLLMResult {
 		psycheBlock += topicInjection
 	}
 
-	// 时间感知：特殊日期 + 种子块
+	// 时间感知：特殊日期 + 种子块（初次见面纪念日与角色生日来自 companion_state；
+	// 人格记忆的时间锚点已随记忆退役）
 	temporalSignal := DetectSpecialDates(now, state.FirstMetDate, state.AckemBirthday)
-	if temporalSignal != nil {
-		seed := BuildTemporalSeedTierBBlock(temporalSignal, o.FactStore, o.KG)
-		if seed != "" {
-			psycheBlock += "\n" + seed
-		}
+	if seed := BuildTemporalSeedTierBBlock(temporalSignal); seed != "" {
+		psycheBlock += "\n" + seed
 	}
 
 	psycheBlock += "\n\n" + FormatTimeContextBlock(time.Now())
@@ -418,13 +391,6 @@ func (o *Orchestrator) PreLLMTurn(userMsg string) PreLLMResult {
 	// 心理健康软关注
 	if DetectSoftConcern(userMsg) {
 		psycheBlock += "\n\n【注意】ta可能有些累了。温柔地回应，但不要追问。"
-	}
-
-	// 离线思绪注入
-	if len(state.OfflineThoughts) > 0 {
-		if hint := OfflineThoughtsToHint(state.OfflineThoughts); hint != "" {
-			psycheBlock += hint
-		}
 	}
 
 	// 重逢冲击注入
@@ -478,26 +444,21 @@ func (o *Orchestrator) PreLLMTurn(userMsg string) PreLLMResult {
 	newState.OriginExposure = AdvanceOriginStreak(newState.OriginExposure, fatherRef != nil, turnIndex)
 	o.State = newState
 
-	// ═══ Tier B 记忆检索 ═══
-	tierBBlock, memEcho, injectedFactIDs := o.buildTierBBlock(userMsg, newEmotion.Aff, turnIndex)
-
-	// 记忆回声叠加到状态情绪（对齐 ackem applyMemoryEcho）
-	if memEcho != (MemoryEcho{}) {
-		o.State.Emotion = ApplyMemoryEcho(o.State.Emotion, memEcho)
-	}
+	// ═══ 长期记忆召回（mnemo 会话，经 RecallMemory 接缝；没有装配就没有这一段）═══
+	tierBBlock, injectedMems := o.buildTierBBlock(userMsg)
 	// ═══ Tier A gaea快照（五刀双路：固定段进 system，动态段随本轮）═══
 	tierAStatic, tierADyn := o.buildTierASnapshot(newL1, newEmotion)
 
 	// ═══ 组装 system prompt（KV 前缀稳定化双路，见 psycheBlock 组装处注释）═══
 	// 稳定路（system，跨轮字节不变→引擎前缀缓存命中）：交付合同+voiceGuide+
-	// 身份段+tierA 固定段（行为优先级/人格基底）+GenUI；
+	// 身份段+长期记忆前缀+tierA 固定段（行为优先级/人格基底）+GenUI；
 	// 动态路（DynamicContext→本轮 user 消息前缀）：状态机/情绪/节奏/工作记忆/
 	// 运行时上下文——每轮必变，挪出 system 保住前缀（交付合同为常量段，
 	// 2026-11-06 交付合同刀追加，其余段落集合与旧实现完全一致）。
 	voiceGuide := BuildPresetVoiceGuide(o.Preset, o.AdultMode)
 	var staticParts []string
 	staticParts = append(staticParts, DeliveryContractClause)
-	for _, p := range []string{voiceGuide, strings.TrimPrefix(psycheStatic, "\n\n"), tierAStatic} {
+	for _, p := range []string{voiceGuide, strings.TrimPrefix(psycheStatic, "\n\n"), strings.TrimSpace(o.MemoryPrefix), tierAStatic} {
 		if p != "" {
 			staticParts = append(staticParts, p)
 		}
@@ -576,8 +537,8 @@ func (o *Orchestrator) PreLLMTurn(userMsg string) PreLLMResult {
 		L0:   TurnTraceL0{Type: event.Type, Intensity: event.Intensity, Sincerity: event.Sincerity},
 		L1:   TurnTraceL1{Trust: newL1.Trust, Rifts: newL1.Rifts, Stage: newL1.Stage, Atmosphere: newL1.Atmosphere},
 		L2:   TurnTraceL2{Aff: newEmotion.Aff, Sec: newEmotion.Sec, Aro: newEmotion.Aro, Dom: newEmotion.Dom, Label: newEmotion.PrimaryLabel},
-		L3: TurnTraceL3{Silent: silent, TierBChars: len(psycheBlock), FactsUsed: len(o.FactStore.ListActive()),
-			GateLevel: gateLevel, StrategyLevel: strategyLevel, ClampInjected: clampInjected, InjectedFactIDs: injectedFactIDs},
+		L3: TurnTraceL3{Silent: silent, TierBChars: len(psycheBlock), FactsUsed: len(injectedMems),
+			GateLevel: gateLevel, StrategyLevel: strategyLevel, ClampInjected: clampInjected, InjectedFactIDs: injectedMems},
 		L4: TurnTraceL4{Wrote: false},
 	}
 	trace.Timestamp = &now
@@ -985,8 +946,13 @@ func (o *Orchestrator) buildTierASnapshot(l1 L1State, emotion EmotionState) (sta
 
 // ─── Tier B 记忆上下文 ───────────────────────────────────────
 
-func (o *Orchestrator) buildTierBBlock(userMsg string, currentAff float64, turnIndex int) (string, MemoryEcho, []string) {
+// buildTierBBlock 组装本轮的记忆段并返回本轮注入的记忆名（追踪页的注入清单）。
+// 内容只有两样：工作记忆的近期对话（历史不走 messages 时）与长期记忆召回
+// （RecallMemory 接缝，mnemo 会话）。旧人格记忆（事实 / 图谱 / 情节 / 关联 /
+// 主动回想）已于 2026-11-29 记忆体系重建时退役。
+func (o *Orchestrator) buildTierBBlock(userMsg string) (string, []string) {
 	var parts []string
+	var names []string
 
 	// KV 前缀稳定化二刀配套：历史走 append-only messages 后，WM「近期对话」
 	// 块与 messages 历史同内容重复注入（同一 6 轮进两遍），HistoryInMessages
@@ -996,143 +962,47 @@ func (o *Orchestrator) buildTierBBlock(userMsg string, currentAff float64, turnI
 			parts = append(parts, wm)
 		}
 	}
-
-	facts := o.FactStore.SelectForInjection(TierBCharBudget, MinConfidenceForInjection, currentAff/100, currentAff)
-
-	// 触发词命中事实 boost 1.5x（对齐 ackem retriever 触发词加权）
-	triggerIDs := make(map[string]bool)
-	for _, f := range o.FactStore.SearchByTriggers(userMsg) {
-		triggerIDs[f.ID] = true
-	}
-
-	// FTS 全文检索召回（v5.80）：触发词只匹配 Triggers 字段，用户提到摘要里的词
-	// （如「咖啡」）时子串匹配不到；FTS5 索引（含 LIKE 中文降级）按
-	// subject/summary/triggers_text 全文命中，扩大召回。
-	ftsHits := make(map[string]bool)
-	if o.FTSSearch != nil {
-		for _, id := range o.FTSSearch(userMsg, 8) {
-			if f := o.FactStore.Get(id); f != nil && f.IsActive() {
-				ftsHits[f.ID] = true
-			}
+	if o.RecallMemory != nil {
+		if block, recalled := o.RecallMemory(userMsg); strings.TrimSpace(block) != "" {
+			parts = append(parts, strings.TrimSpace(block))
+			names = recalled
 		}
-	}
-
-	// v5.40: 时间感知调制 — 根据当前时间节律加权记忆排序
-	type scoredFact struct {
-		fact  *Fact
-		score float64
-	}
-	var ranked []scoredFact
-	if len(facts) > 0 || len(ftsHits) > 0 {
-		now := time.Now()
-		gapHours := time.Since(o.State.LastActive).Hours()
-		tCtx := BuildTemporalContext(gapHours, now)
-
-		boost := ComputeTemporalBoost(tCtx)
-		seen := make(map[string]bool, len(facts)+len(ftsHits))
-		for _, f := range facts {
-			seen[f.ID] = true
-			score := f.Weight * f.SelfRelevance * boost
-			if triggerIDs[f.ID] {
-				score *= 1.5
-			}
-			if ftsHits[f.ID] {
-				score *= 1.3
-			}
-			ranked = append(ranked, scoredFact{f, score})
-		}
-		// FTS 命中的事实若不在 SelectForInjection 预算内（子串命中但相关性分低），仍补入候选
-		for id := range ftsHits {
-			if seen[id] {
-				continue
-			}
-			if f := o.FactStore.Get(id); f != nil {
-				seen[id] = true
-				score := f.Weight * f.SelfRelevance * boost * 1.3
-				ranked = append(ranked, scoredFact{f, score})
-			}
-		}
-		sort.Slice(ranked, func(i, j int) bool { return ranked[i].score > ranked[j].score })
-
-		var fl []string
-		fl = append(fl, "【你记得关于ta的事】")
-		for _, sf := range ranked {
-			fl = append(fl, "· "+sf.fact.Subject+"："+truncStr(sf.fact.Summary, 120))
-		}
-		parts = append(parts, strings.Join(fl, "\n"))
-	}
-
-	// 记忆回声：从本次检索到的事实聚合情绪信号（对齐 ackem computeMemoryEcho）
-	sfPairs := make([]sfPair, 0, len(ranked))
-	for _, sf := range ranked {
-		sfPairs = append(sfPairs, sfPair{f: sf.fact, s: sf.score})
-	}
-	echo := ComputeMemoryEchoFacts(sfPairs, currentAff)
-
-	if kg := o.KG.BuildContextBlock(userMsg, KGCharBudget); kg != "" {
-		parts = append(parts, kg)
-	}
-
-	// 情节记忆检索（跨重启持久化后首次接入提示注入）
-	if o.EpisodicStore != nil {
-		// 五刀节食：3→2 条（情节摘要 ~100 字/条，动态段每轮全新 prefill）
-		if eps := o.EpisodicStore.Search(userMsg, 2); len(eps) > 0 {
-			var el []string
-			el = append(el, "【相关记忆片段】")
-			for _, ep := range eps {
-				el = append(el, "· "+truncStr(ep.Summary, 100))
-			}
-			parts = append(parts, strings.Join(el, "\n"))
-		}
-	}
-
-	// 关联扩散：从本次检索到的事实向关联记忆扩散（对齐 ackem retriever 关联扩散）
-	if o.AssocIndex != nil && len(ranked) > 0 {
-		var al []string
-		seen := make(map[string]bool)
-		top := ranked
-		if len(top) > 3 { // 五刀节食：5→3（事实扩散源收窄，头部分数最高）
-			top = top[:3]
-		}
-		for _, sf := range top {
-			for _, a := range o.AssocIndex.GetAssociations(sf.fact.ID) {
-				peerID := a.FactIDB
-				if a.FactIDB == sf.fact.ID {
-					peerID = a.FactIDA
-				}
-				if seen[peerID] {
-					continue
-				}
-				seen[peerID] = true
-				if peer := o.FactStore.Get(peerID); peer != nil && peer.IsActive() {
-					al = append(al, "· "+truncStr(peer.Summary, 80))
-				}
-			}
-		}
-		if len(al) > 0 {
-			parts = append(parts, "【关联记忆】\n"+strings.Join(al, "\n"))
-		}
-	}
-
-	if c := o.Recall.SelectRecallCandidate(o.FactStore, turnIndex, nil); c != nil {
-		parts = append(parts, "【可以自然提起的旧事】\n"+c.Prompt)
-		o.Recall.MarkRecalled(c.FactID, turnIndex)
 	}
 
 	result := strings.Join(parts, "\n\n")
-	if len([]rune(result)) > TierBCharBudget {
-		runes := []rune(result)
-		if len(runes) > TierBCharBudget {
-			result = string(runes[:TierBCharBudget])
+	if runes := []rune(result); len(runes) > TierBCharBudget {
+		result = string(runes[:TierBCharBudget])
+	}
+	return result, names
+}
+
+// restoreHabitsFromState 启动后首回合：从 State 回填习惯库（勿扰 / 作息，
+// 保留原 ID 与时间戳，不走检测逻辑）。幂等：habitsRestored 置位后不再执行。
+func (o *Orchestrator) restoreHabitsFromState() {
+	if o == nil || o.habitsRestored {
+		return
+	}
+	o.habitsRestored = true
+	if o.HabitsStore != nil && o.HabitsStore.Count() == 0 && len(o.State.Habits) > 0 {
+		for _, h := range o.State.Habits {
+			o.HabitsStore.Upsert(h)
 		}
 	}
-	// 探针归因：进入本轮注入清单的事实 ID（ranked 全量；尾部可能被上面
-	// TierBCharBudget 截断，验收时按此口径解读）。
-	injectedIDs := make([]string, 0, len(ranked))
-	for _, sf := range ranked {
-		injectedIDs = append(injectedIDs, sf.fact.ID)
+}
+
+// syncHabitsToState 回合末把习惯库快照进 State：app 的 persistStateAsync 随后
+// CloneFullState 快照落库，user_habits 随 companion_state 装配更新。
+func (o *Orchestrator) syncHabitsToState() {
+	if o == nil || o.HabitsStore == nil {
+		return
 	}
-	return result, echo, injectedIDs
+	all := o.HabitsStore.All()
+	o.State.Habits = make([]UserHabit, 0, len(all))
+	for _, h := range all {
+		if h != nil {
+			o.State.Habits = append(o.State.Habits, *h)
+		}
+	}
 }
 
 // ─── 人格一致性守卫 ──────────────────────────────────────────

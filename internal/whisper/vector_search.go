@@ -191,32 +191,6 @@ type ScoredDoc struct {
 
 // ─── 语义搜索（Jaccard）─────────────────────────────────────────
 
-const semanticSearchMinSimilarity = 0.12
-const semanticSearchTopK = 5
-
-// SearchBySemantics 基于 Jaccard 字符集的语义搜索
-func SearchBySemantics(facts []*Fact, query string) []ScoredDoc {
-	var results []ScoredDoc
-	for _, f := range facts {
-		if !f.IsActive() {
-			continue
-		}
-		text := f.Subject + " " + f.Summary
-		charScore := charJaccard(query, text)
-		kwScore := keywordJaccard(query, text) * 1.2
-		score := math.Max(charScore, kwScore)
-		if score >= semanticSearchMinSimilarity {
-			results = append(results, ScoredDoc{ID: f.ID, Score: score})
-		}
-	}
-
-	sort.Slice(results, func(i, j int) bool { return results[i].Score > results[j].Score })
-	if len(results) > semanticSearchTopK {
-		results = results[:semanticSearchTopK]
-	}
-	return results
-}
-
 // charJaccard 字符集 Jaccard 相似度
 func charJaccard(a, b string) float64 {
 	setA := make(map[rune]bool)

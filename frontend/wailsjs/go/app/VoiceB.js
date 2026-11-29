@@ -102,14 +102,6 @@ export function WhisperClearSession(arg1) {
   return window['go']['app']['VoiceB']['WhisperClearSession'](arg1);
 }
 
-export function WhisperDeleteFact(arg1, arg2) {
-  return window['go']['app']['VoiceB']['WhisperDeleteFact'](arg1, arg2);
-}
-
-export function WhisperGetFacts(arg1) {
-  return window['go']['app']['VoiceB']['WhisperGetFacts'](arg1);
-}
-
 export function WhisperGetPersonalities() {
   return window['go']['app']['VoiceB']['WhisperGetPersonalities']();
 }
@@ -120,10 +112,6 @@ export function WhisperGetState(arg1) {
 
 export function WhisperGetTraces(arg1) {
   return window['go']['app']['VoiceB']['WhisperGetTraces'](arg1);
-}
-
-export function WhisperUpdateFact(arg1, arg2, arg3) {
-  return window['go']['app']['VoiceB']['WhisperUpdateFact'](arg1, arg2, arg3);
 }
 
 export function WhisperWeixinGetQR() {

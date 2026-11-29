@@ -14,7 +14,7 @@ type PreTurnSnapshot struct {
 	AdultConsecutiveVulnerable int
 	AdultLastRejectedTurn      int
 	Rhythm                     RhythmCounters
-	MemoryGraphRestored        bool
+	HabitsRestored             bool
 }
 
 func (o *Orchestrator) SnapshotPreTurn() PreTurnSnapshot {
@@ -29,7 +29,7 @@ func (o *Orchestrator) SnapshotPreTurn() PreTurnSnapshot {
 		AdultConsecutiveVulnerable: o.adultConsecutiveVulnerable,
 		AdultLastRejectedTurn:      o.adultLastRejectedTurn,
 		Rhythm:                     o.rhythm,
-		MemoryGraphRestored:        o.memoryGraphRestored,
+		HabitsRestored:             o.habitsRestored,
 	}
 }
 
@@ -44,5 +44,5 @@ func (o *Orchestrator) RestorePreTurn(s PreTurnSnapshot) {
 	o.adultConsecutiveVulnerable = s.AdultConsecutiveVulnerable
 	o.adultLastRejectedTurn = s.AdultLastRejectedTurn
 	o.rhythm = s.Rhythm
-	o.memoryGraphRestored = s.MemoryGraphRestored
+	o.habitsRestored = s.HabitsRestored
 }

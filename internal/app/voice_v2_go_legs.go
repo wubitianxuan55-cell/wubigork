@@ -150,8 +150,9 @@ func (a *mediaState) rollbackPrepared(prepared *voiceV2PreparedTurn) {
 	a.app.whisperState.rollbackVoiceV2PreparedTurn(prepared)
 }
 
-// voiceV2LongTermContext plain 会话（无人格预推进）的只读长期记忆注入段：
-// 触发词命中+高权重/核心记忆，总预算压在一段短提示内（首轮 prefill 不被回忆拖长）。
+// voiceV2LongTermContext 无人格预推进的语音会话的只读长期记忆注入段：固化前缀
+// + 本轮召回（mnemo 会话，与文字聊天同一份记忆）。没有装配到记忆返回空串。
+// 2026-11-29 记忆体系重建：原先读引擎里的事实库，人格记忆退役后改读 mnemo。
 func (a *mediaState) voiceV2LongTermContext(userMsg string) string {
 	if a.app == nil || a.app.whisperState == nil {
 		return ""
@@ -161,35 +162,21 @@ func (a *mediaState) voiceV2LongTermContext(userMsg string) string {
 		return ""
 	}
 	orch := a.app.whisperState.getOrCreateOrch(pid)
-	if orch == nil || orch.FactStore == nil {
+	cm := a.app.whisperState.chatMemoryOf(orch)
+	if cm == nil {
 		return ""
 	}
-	candidates := append(orch.FactStore.SearchByTriggers(userMsg), orch.FactStore.SelectForInjection(1200, 0.55, 0, 50)...)
-	candidates = append(candidates, orch.FactStore.SelectCoreFacts(4)...)
-	seen := map[string]bool{}
-	var lines []string
-	used := 0
-	for _, f := range candidates {
-		if f == nil || !f.IsActive() || seen[f.ID] {
-			continue
-		}
-		seen[f.ID] = true
-		summary := strings.TrimSpace(f.Summary)
-		if summary == "" {
-			continue
-		}
-		line := "- " + summary
-		runes := len([]rune(line))
-		if used+runes > 900 || len(lines) >= 8 {
-			break
-		}
-		lines = append(lines, line)
-		used += runes + 1
+	parts := make([]string, 0, 2)
+	if p := strings.TrimSpace(cm.prefix()); p != "" {
+		parts = append(parts, p)
 	}
-	if len(lines) == 0 {
+	if r := strings.TrimSpace(cm.recallBlock(userMsg)); r != "" {
+		parts = append(parts, r)
+	}
+	if len(parts) == 0 {
 		return ""
 	}
-	return "【Gaea 长期记忆（只读，可能过时；自然接续，不要逐条复述）】\n" + strings.Join(lines, "\n")
+	return "【长期记忆（只读，可能过时；自然接续，不要逐条复述）】\n" + strings.Join(parts, "\n\n")
 }
 
 // voiceV2ChatLLMStream 语音对话「跟随聊天板块」腿的可桩点（测试替身注入）。

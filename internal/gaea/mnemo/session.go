@@ -54,7 +54,9 @@ type Session struct {
 	opts   SessionOptions
 	board  string
 	ws     string // 工作区键；"" = 无工作区
-	wsPath string // 工作区原始路径（第一次往该目录落条目时写进 _workspace.json）
+	wsPath string // 工作区原始路径或标识（第一次往该目录落条目时写进 _workspace.json）
+	wsName string // 工作区展示名；"" = 取路径末段
+	named  bool   // 归属不是文件路径（Scope.WorkspaceKey 给的）：元数据原样记标识
 	mode   string // "" = 通用
 
 	prefix   string          // 冻结的前缀块
@@ -88,16 +90,26 @@ func (s *Store) Session(ctx context.Context, opts SessionOptions) (*Session, err
 		store:    s,
 		opts:     opts,
 		board:    board,
-		ws:       s.workspaceKey(board, opts.Scope.Workspace),
 		wsPath:   strings.TrimSpace(opts.Scope.Workspace),
+		wsName:   strings.TrimSpace(opts.Scope.WorkspaceName),
 		mode:     NormalizeMode(opts.Scope.Mode),
 		inPrefix: map[string]bool{},
+	}
+	if key := strings.TrimSpace(opts.Scope.WorkspaceKey); key != "" {
+		// 具名工作区：目录键由调用方给（归属不是文件路径）。键不合法当没有工作区。
+		if safeDirKey(key) && key != DirUnclaimed {
+			se.ws, se.named, se.wsPath = key, true, key
+		} else {
+			slog.Warn("mnemo: 具名工作区键不合法，按无工作区处理", "board", board, "key", key)
+		}
+	} else {
+		se.ws = s.workspaceKey(board, opts.Scope.Workspace)
 	}
 	if se.ws != "" {
 		// 工作区目录已在而没有 _workspace.json：用会话手里的真实路径补上
 		// （只补已有目录，不为空工作区新起目录）。
 		if _, err := os.Stat(s.dir(Loc{Board: board, Dir: se.ws})); err == nil {
-			if err := s.ensureWorkspace(Loc{Board: board, Dir: se.ws}, opts.Scope.Workspace); err != nil {
+			if err := s.ensureWorkspace(Loc{Board: board, Dir: se.ws}, se.workspaceMeta()); err != nil {
 				slog.Warn("mnemo: 补工作区元数据失败", "loc", se.ws, "error", err)
 			}
 		}
@@ -185,8 +197,12 @@ func (se *Session) Mode() string { return se.mode }
 func (se *Session) Docs() *Docs { return se.docs }
 
 // Prefix 返回冻结的前缀块：规则文档 + 固化条目正文 + 索引行。会话开头拼进
-// 系统提示词，之后不变；没有可注入的内容时返回空串。
-func (se *Session) Prefix() string { return se.prefix }
+// 系统提示词，之后不变（RebuildPrefix 除外）；没有可注入的内容时返回空串。
+func (se *Session) Prefix() string {
+	se.mu.Lock()
+	defer se.mu.Unlock()
+	return se.prefix
+}
 
 // Visible 返回会话看得见的条目（未归档，含失效），按名称排序。
 func (se *Session) Visible() []Entry {
@@ -241,21 +257,33 @@ func (se *Session) rank(ctx context.Context, query string) ([]Hit, error) {
 // Recall 返回本轮的召回块：正文已完整进前缀的固化条目不再重复；没有相关
 // 记忆时返回空串。顺手记一条召回轨迹（LastRecall，面板用；不进前缀、不落盘）。
 func (se *Session) Recall(ctx context.Context, query string) string {
+	block, _ := se.RecallNames(ctx, query)
+	return block
+}
+
+// RecallNames 同 Recall，另外返回本轮注入的记忆名（聊天引擎的回合追踪拿它当
+// 「注入清单」；办公 / 文学引擎由回复里的 [MEM:name] 记触达，不需要这个）。
+func (se *Session) RecallNames(ctx context.Context, query string) (string, []string) {
 	hits, err := se.rank(ctx, query)
 	if err != nil {
 		slog.Warn("mnemo: 召回失败，本轮不注入记忆", "error", err)
-		return ""
+		return "", nil
 	}
-	rest := hits[:0:0]
+	se.mu.Lock()
+	inPrefix := se.inPrefix
+	rest := make([]Hit, 0, len(hits))
 	for i := range hits {
-		if !se.inPrefix[hits[i].Name] {
+		if !inPrefix[hits[i].Name] {
 			rest = append(rest, hits[i])
 		}
 	}
+	se.mu.Unlock()
 	block, packed := packRecallTraced(rest, se.store.opts.Params.RecallBudget, se.store.opts.Params.RecallEntryCap)
 	trace := RecallTrace{Query: truncateRunes(strings.Join(strings.Fields(query), " "), 120), Candidates: len(rest), At: se.store.now()}
+	names := make([]string, 0, len(packed))
 	for i := range packed {
 		trace.Names = append(trace.Names, packed[i].Name)
+		names = append(names, packed[i].Name)
 	}
 	if len(hits) > 0 {
 		trace.Reranked = hits[0].Reranked
@@ -263,7 +291,7 @@ func (se *Session) Recall(ctx context.Context, query string) string {
 	se.mu.Lock()
 	se.trace = trace
 	se.mu.Unlock()
-	return block
+	return block, names
 }
 
 // ── 引用 ──────────────────────────────────────────────────────────────
@@ -363,7 +391,33 @@ func (se *Session) buildPrefix() string {
 		}
 	}
 	se.mu.Unlock()
+	return se.renderPrefix(live, se.inPrefix)
+}
 
+// RebuildPrefix 按当前可见集重算前缀并原子替换（连同「哪些条目已完整进前缀」
+// 的去重集）。会话很短的引擎不需要它——前缀到下一场会话才更新；进程级长存的
+// 会话（聊天板块的引擎实例、普通对话的记忆会话）靠它让后来固化 / 取消固化
+// 的条目尽快生效，代价是下一轮引擎前缀缓存失效一次。重算结果仍是确定的
+// （按名排序、不含时间戳）。
+func (se *Session) RebuildPrefix() {
+	se.mu.Lock()
+	live := make([]Entry, 0, len(se.entries))
+	for i := range se.entries {
+		if se.entries[i].Live() {
+			live = append(live, se.entries[i])
+		}
+	}
+	se.mu.Unlock()
+	inPrefix := make(map[string]bool)
+	prefix := se.renderPrefix(live, inPrefix)
+	se.mu.Lock()
+	se.prefix, se.inPrefix = prefix, inPrefix
+	se.mu.Unlock()
+}
+
+// renderPrefix 渲染前缀：规则文档 + 固化条目正文 + 索引行。正文完整进固化块的
+// 条目名记进 inPrefix（召回去重的唯一依据）。
+func (se *Session) renderPrefix(live []Entry, inPrefix map[string]bool) string {
 	docsFull, docsCompact := "", ""
 	if se.docs != nil && len(se.docs.List) > 0 {
 		var cf, cc strings.Builder
@@ -376,8 +430,8 @@ func (se *Session) buildPrefix() string {
 		cc.WriteString("\n")
 		docsFull, docsCompact = cf.String(), cc.String()
 	}
-	pinned := se.pinnedBlock(live)
-	index := se.indexBlock(live)
+	pinned := se.pinnedBlock(live, inPrefix)
+	index := se.indexBlock(live, inPrefix)
 	if docsFull == "" && pinned == "" && index == "" {
 		return ""
 	}
@@ -409,7 +463,7 @@ func firstLine(body string) string {
 // 稳定），单行化、截到单条上限。装不下的跳过继续，并在块尾追加溢出提示。
 // 正文完整进块的条目名记进 inPrefix（召回去重的唯一依据）；被截断或被挤出的
 // 不记——它们仍要走召回，不能两处皆失。
-func (se *Session) pinnedBlock(live []Entry) string {
+func (se *Session) pinnedBlock(live []Entry, inPrefix map[string]bool) string {
 	pinned := make([]Entry, 0, len(live))
 	for i := range live {
 		if live[i].Pinned && strings.TrimSpace(live[i].Body) != "" {
@@ -480,7 +534,7 @@ func (se *Session) pinnedBlock(live []Entry) string {
 	for _, c := range emitted {
 		b.WriteString(c.line)
 		if !c.cut {
-			se.inPrefix[c.name] = true // 正文完整进块的才从召回去重
+			inPrefix[c.name] = true // 正文完整进块的才从召回去重
 		}
 	}
 	b.WriteString(notice)
@@ -519,10 +573,10 @@ const indexHint = "以往会话沉淀的记忆。文件名即引用键——采�
 
 // indexBlock 渲染索引行：在用条目一行一条、按名称升序，不含时间戳。正文已
 // 完整进固化块的条目不再列（同一批记忆只列一遍）。超预算按行边界截断并追加提示。
-func (se *Session) indexBlock(live []Entry) string {
+func (se *Session) indexBlock(live []Entry, inPrefix map[string]bool) string {
 	items := make([]Entry, 0, len(live))
 	for i := range live {
-		if !se.inPrefix[live[i].Name] {
+		if !inPrefix[live[i].Name] {
 			items = append(items, live[i])
 		}
 	}

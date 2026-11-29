@@ -47,9 +47,6 @@ func AppendDesktopAgentRoundMessages(
 
 	var blocks []string
 	for _, tr := range toolResults {
-		if tr.Name == "append_memory" {
-			continue
-		}
 		label := tr.Name
 		if l, ok := toolLabel[tr.Name]; ok {
 			label = l

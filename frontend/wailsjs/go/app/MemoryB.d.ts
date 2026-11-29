@@ -3,7 +3,6 @@
 import {feedback} from '../models';
 import {app} from '../models';
 import {mnemo} from '../models';
-import {whisper} from '../models';
 
 export function GaeaAIFeedbackDelete(arg1:string):Promise<void>;
 
@@ -54,24 +53,6 @@ export function GaeaMemoryUnarchive(arg1:string,arg2:string,arg3:string):Promise
 export function GaeaMemoryWorkspaces(arg1:string):Promise<Array<app.MemWorkspaceView>>;
 
 export function GaeaSemanticSearch(arg1:string):Promise<Array<app.SemanticHitView>>;
-
-export function GaeaWhisperAnchorReplay(arg1:string):Promise<app.WhisperAnchorReplayView>;
-
-export function GaeaWhisperAnchors():Promise<Array<app.WhisperAnchorView>>;
-
-export function GaeaWhisperCausalExplain(arg1:string,arg2:string):Promise<string>;
-
-export function GaeaWhisperEpisodeReplay(arg1:string):Promise<app.WhisperEpisodeReplayView>;
-
-export function GaeaWhisperEpisodes():Promise<Array<app.WhisperEpisodeView>>;
-
-export function GaeaWhisperExportArchive(arg1:string):Promise<number>;
-
-export function GaeaWhisperGraphSubgraph(arg1:string,arg2:string,arg3:number):Promise<whisper.Subgraph>;
-
-export function GaeaWhisperMemories():Promise<Array<app.WhisperMemoryView>>;
-
-export function GaeaWhisperMemoryRetell(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function GaeaWhisperProactiveConfig():Promise<Record<string, any>>;
 

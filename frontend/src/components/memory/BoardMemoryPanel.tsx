@@ -20,6 +20,8 @@ export interface MemBoardSession {
   ready: boolean;
   workspaceKey?: string;
   workspacePath?: string;
+  /** 归属不是文件路径的板块（聊天按角色各一行）的角色名。 */
+  label?: string;
   mode?: string;
   modeLabel?: string;
   visible: number;
@@ -47,6 +49,12 @@ export interface BoardMemoryPanelProps {
   /** 「反馈」页的内容（各板块自己渲染；不传则没有这一页）。只在切到该页时挂载。 */
   feedback?: ReactNode;
   feedbackCount?: number;
+  /**
+   * 归属不是文件路径的板块（聊天以角色为工作区）传本会话的角色键：面板按它认
+   * 「本角色」的工作区与状态行，新建的条目默认落这个角色。不传 = 用后端标的
+   * 当前工作区（办公 / 文学的口径）。
+   */
+  workspacePath?: string;
   onChanged?: () => void;
   testId?: string;
 }
@@ -79,7 +87,13 @@ export function BoardMemoryPanel(p: BoardMemoryPanelProps) {
     let cancelled = false;
     bridge.MemoryWorkspaces(source)
       .then((ws) => {
-        if (!cancelled) setCurrentKey((ws ?? []).find((w) => w.current)?.key ?? null);
+        if (cancelled) return;
+        const list = ws ?? [];
+        setCurrentKey(
+          p.workspacePath
+            ? (list.find((w) => w.level === "workspace" && w.path === p.workspacePath)?.key ?? null)
+            : (list.find((w) => w.current)?.key ?? null),
+        );
       })
       .catch(() => {
         if (!cancelled) setCurrentKey(null);
@@ -93,13 +107,14 @@ export function BoardMemoryPanel(p: BoardMemoryPanelProps) {
       .then((st) => {
         if (cancelled) return;
         setEnabled(st?.enabled ?? null);
-        setSession((st?.boards ?? []).find((b) => b.board === source) ?? null);
+        const rows = (st?.boards ?? []).filter((b) => b.board === source);
+        setSession(p.workspacePath ? (rows.find((b) => b.workspacePath === p.workspacePath) ?? null) : (rows[0] ?? null));
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [bridge, source, tick]);
+  }, [bridge, source, p.workspacePath, tick]);
 
   useEffect(() => {
     if (!notice) return;
@@ -113,11 +128,14 @@ export function BoardMemoryPanel(p: BoardMemoryPanelProps) {
     () => ({
       bridge,
       draftSource: source,
+      // 新条目默认落当前工作区（后端在没给目录时也会这样落；显式给出来是因为
+      // 聊天没有「后端标的当前工作区」，要靠面板认本角色）。
+      draftDir: currentKey || undefined,
       draftLevel: "workspace" as const,
       allowModes: p.hasModes,
       onSaved: () => refresh(),
     }),
-    [bridge, source, p.hasModes, refresh],
+    [bridge, source, currentKey, p.hasModes, refresh],
   );
 
   const base: MemFilter = scope === "session"

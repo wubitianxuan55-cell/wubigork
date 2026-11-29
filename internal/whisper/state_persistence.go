@@ -71,7 +71,6 @@ func DefaultFullState(personality PersonalitySlice) FullState {
 		Personality:          personality,
 		UserProfile:          DefaultUserProfile(),
 		DesireStack:          DefaultDesireStack(),
-		OfflineThoughts:      []OfflineThought{},
 		EmergencePersistence: &EmergencePersistence{Active: nil, History: []EmergenceHistoryEntry{}},
 		OriginExposure:       DefaultOriginExposure(),
 	}
@@ -138,11 +137,6 @@ func CloneFullState(s FullState) FullState {
 		clone.DesireStack.Slots = slots
 	}
 
-	// 离线思绪：值切片深拷贝
-	if s.OfflineThoughts != nil {
-		clone.OfflineThoughts = make([]OfflineThought, len(s.OfflineThoughts))
-		copy(clone.OfflineThoughts, s.OfflineThoughts)
-	}
 
 	// 情绪涌现：深拷贝 Active（含 Context map）与 History 切片
 	if s.EmergencePersistence != nil {
@@ -164,18 +158,10 @@ func CloneFullState(s FullState) FullState {
 		clone.EmergencePersistence = ep
 	}
 
-	// v4.3a: 关系记忆三表切片——值切片深拷贝（异步快照独立于主流程后续修改）
-	if s.Associations != nil {
-		clone.Associations = make([]Association, len(s.Associations))
-		copy(clone.Associations, s.Associations)
-	}
+	// 习惯切片——值切片深拷贝（异步快照独立于主流程后续修改）
 	if s.Habits != nil {
 		clone.Habits = make([]UserHabit, len(s.Habits))
 		copy(clone.Habits, s.Habits)
-	}
-	if s.TemporalAnchors != nil {
-		clone.TemporalAnchors = make([]TemporalAnchor, len(s.TemporalAnchors))
-		copy(clone.TemporalAnchors, s.TemporalAnchors)
 	}
 
 	return clone

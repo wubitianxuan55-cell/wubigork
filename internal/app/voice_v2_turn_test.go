@@ -9,7 +9,7 @@ import (
 	"github.com/gaea/gaea/internal/whisper"
 )
 
-func TestVoiceV2CommitTurnPersistsOnceAndSchedulesPersonaMemory(t *testing.T) {
+func TestVoiceV2CommitTurnPersistsOnce(t *testing.T) {
 	a := newChatServiceTestApp(t)
 	pid := "voice_commit_test"
 	sessionID := "whisper_" + pid
@@ -22,22 +22,16 @@ func TestVoiceV2CommitTurnPersistsOnceAndSchedulesPersonaMemory(t *testing.T) {
 		whisperSessionsMu.Unlock()
 	})
 
-	oldEnqueue, oldPersist := voiceV2EnqueueMemory, voiceV2PersistState
+	oldPersist := voiceV2PersistState
 	var mu sync.Mutex
-	var payloads []whisper.MemoryWritePayload
 	var persists int
-	voiceV2EnqueueMemory = func(_ *whisperState, payload whisper.MemoryWritePayload) {
-		mu.Lock()
-		payloads = append(payloads, payload)
-		mu.Unlock()
-	}
 	voiceV2PersistState = func(_ *whisperState, _ *whisper.Orchestrator) {
 		mu.Lock()
 		persists++
 		mu.Unlock()
 	}
 	t.Cleanup(func() {
-		voiceV2EnqueueMemory, voiceV2PersistState = oldEnqueue, oldPersist
+		voiceV2PersistState = oldPersist
 	})
 
 	topic, err := a.ChatTopicCreate("语音记忆", pid)
@@ -70,19 +64,10 @@ func TestVoiceV2CommitTurnPersistsOnceAndSchedulesPersonaMemory(t *testing.T) {
 	}
 
 	mu.Lock()
-	gotPayload := len(payloads)
 	gotPersists := persists
-	var captured whisper.MemoryWritePayload
-	if gotPayload > 0 {
-		captured = payloads[0]
-	}
 	mu.Unlock()
-	if gotPayload != 1 || gotPersists != 1 {
-		t.Fatalf("memory enqueue=%d persist=%d, want 1/1", gotPayload, gotPersists)
-	}
-	if captured.TurnIndex != 1 || !strings.Contains(captured.UserMsg, "晨跑") ||
-		!strings.Contains(captured.AssistantText, "清晨") {
-		t.Fatalf("记忆载荷不完整: %#v", captured)
+	if gotPersists != 1 {
+		t.Fatalf("状态持久化调度 = %d, want 1", gotPersists)
 	}
 
 	dup, err := a.whisperState.VoiceV2CommitTurn(
@@ -96,21 +81,15 @@ func TestVoiceV2CommitTurnPersistsOnceAndSchedulesPersonaMemory(t *testing.T) {
 	}
 	msgs, _ = a.chatStore.ListMessages(topic.ID)
 	mu.Lock()
-	gotPayload = len(payloads)
 	gotPersists = persists
 	mu.Unlock()
-	if len(msgs) != 2 || gotPayload != 1 || gotPersists != 1 {
-		t.Fatalf("重复提交产生副作用: messages=%d enqueue=%d persist=%d", len(msgs), gotPayload, gotPersists)
+	if len(msgs) != 2 || gotPersists != 1 {
+		t.Fatalf("重复提交产生副作用: messages=%d persist=%d", len(msgs), gotPersists)
 	}
 }
 
 func TestVoiceV2CommitTurnPlainSkipsPersonaMemory(t *testing.T) {
 	a := newChatServiceTestApp(t)
-	oldEnqueue := voiceV2EnqueueMemory
-	calls := 0
-	voiceV2EnqueueMemory = func(_ *whisperState, _ whisper.MemoryWritePayload) { calls++ }
-	t.Cleanup(func() { voiceV2EnqueueMemory = oldEnqueue })
-
 	topic, err := a.ChatTopicCreate("普通语音", "plain")
 	if err != nil {
 		t.Fatalf("ChatTopicCreate: %v", err)
@@ -121,8 +100,8 @@ func TestVoiceV2CommitTurnPlainSkipsPersonaMemory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VoiceV2CommitTurn(plain): %v", err)
 	}
-	if result["memoryScheduled"] != false || calls != 0 {
-		t.Fatalf("plain 不应写人格记忆: result=%#v calls=%d", result, calls)
+	if result["memoryScheduled"] != false {
+		t.Fatalf("plain 不推进人格状态: %#v", result)
 	}
 	msgs, err := a.chatStore.ListMessages(topic.ID)
 	if err != nil || len(msgs) != 2 {
@@ -157,17 +136,10 @@ func TestVoiceV2PreparedTurnRollsBackAndCommitReusesSamePreLLM(t *testing.T) {
 		whisperSessionsMu.Unlock()
 	})
 
-	oldEnqueue, oldPersist := voiceV2EnqueueMemory, voiceV2PersistState
-	var mu sync.Mutex
-	enqueueCount := 0
-	voiceV2EnqueueMemory = func(_ *whisperState, _ whisper.MemoryWritePayload) {
-		mu.Lock()
-		enqueueCount++
-		mu.Unlock()
-	}
+	oldPersist := voiceV2PersistState
 	voiceV2PersistState = func(_ *whisperState, _ *whisper.Orchestrator) {}
 	t.Cleanup(func() {
-		voiceV2EnqueueMemory, voiceV2PersistState = oldEnqueue, oldPersist
+		voiceV2PersistState = oldPersist
 	})
 
 	orch := a.whisperState.getOrCreateOrch(pid)
@@ -208,12 +180,6 @@ func TestVoiceV2PreparedTurnRollsBackAndCommitReusesSamePreLLM(t *testing.T) {
 	}
 	if got := orch.State.Counters.TotalTurns; got != 1 {
 		t.Fatalf("最终轮次 = %d, want 1", got)
-	}
-	mu.Lock()
-	gotEnqueue := enqueueCount
-	mu.Unlock()
-	if gotEnqueue != 1 {
-		t.Fatalf("预推进提交记忆任务 = %d, want 1", gotEnqueue)
 	}
 }
 
@@ -306,17 +272,10 @@ func TestVoiceV2CommitMismatchKeepsChatAndSkipsPersonaMemory(t *testing.T) {
 		whisperSessionsMu.Unlock()
 	})
 
-	oldEnqueue, oldPersist := voiceV2EnqueueMemory, voiceV2PersistState
-	var mu sync.Mutex
-	enqueueCount := 0
-	voiceV2EnqueueMemory = func(_ *whisperState, _ whisper.MemoryWritePayload) {
-		mu.Lock()
-		enqueueCount++
-		mu.Unlock()
-	}
+	oldPersist := voiceV2PersistState
 	voiceV2PersistState = func(_ *whisperState, _ *whisper.Orchestrator) {}
 	t.Cleanup(func() {
-		voiceV2EnqueueMemory, voiceV2PersistState = oldEnqueue, oldPersist
+		voiceV2PersistState = oldPersist
 	})
 
 	orchA := a.whisperState.getOrCreateOrch(pidA)
@@ -348,12 +307,6 @@ func TestVoiceV2CommitMismatchKeepsChatAndSkipsPersonaMemory(t *testing.T) {
 	orchB := a.whisperState.getOrCreateOrch(pidB)
 	if got := orchB.State.Counters.TotalTurns; got != 0 {
 		t.Fatalf("B 不得被错配提交推进: TotalTurns=%d", got)
-	}
-	mu.Lock()
-	got := enqueueCount
-	mu.Unlock()
-	if got != 0 {
-		t.Fatalf("错配提交不得进人格记忆队列: enqueue=%d", got)
 	}
 }
 

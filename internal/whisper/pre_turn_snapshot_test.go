@@ -15,7 +15,7 @@ func TestPreTurnSnapshotRestoresVisibleAndHiddenTurnState(t *testing.T) {
 	o.adultConsecutiveVulnerable = 1
 	o.adultLastRejectedTurn = 2
 	o.rhythm = RhythmCounters{Chatter: 4, Monologue: 1}
-	o.memoryGraphRestored = true
+	o.habitsRestored = true
 
 	snap := o.SnapshotPreTurn()
 	o.State.Counters.TotalTurns = 9
@@ -29,7 +29,7 @@ func TestPreTurnSnapshotRestoresVisibleAndHiddenTurnState(t *testing.T) {
 	o.adultConsecutiveVulnerable = 3
 	o.adultLastRejectedTurn = 9
 	o.rhythm = RhythmCounters{Chatter: 0, Monologue: 8}
-	o.memoryGraphRestored = false
+	o.habitsRestored = false
 
 	o.RestorePreTurn(snap)
 	if o.State.Counters.TotalTurns != 3 || o.State.Emotion.Aff != 42 {
@@ -42,7 +42,7 @@ func TestPreTurnSnapshotRestoresVisibleAndHiddenTurnState(t *testing.T) {
 		o.adultConsecutiveVulnerable != 1 || o.adultLastRejectedTurn != 2 {
 		t.Fatalf("成人模式状态未恢复")
 	}
-	if o.rhythm != (RhythmCounters{Chatter: 4, Monologue: 1}) || !o.memoryGraphRestored {
-		t.Fatalf("节奏/图恢复标记未恢复: %+v %v", o.rhythm, o.memoryGraphRestored)
+	if o.rhythm != (RhythmCounters{Chatter: 4, Monologue: 1}) || !o.habitsRestored {
+		t.Fatalf("节奏/习惯回填标记未恢复: %+v %v", o.rhythm, o.habitsRestored)
 	}
 }

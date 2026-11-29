@@ -406,6 +406,8 @@ func TestMnemoRecallGraphAndStatus(t *testing.T) {
 	}
 
 	// 状态与总览：后端健康如实、四个板块会话位齐全（引擎未就绪 Ready=false）。
+	// 聊天的记忆会话是进程级登记的，别的测试里普通对话会懒建一份——先清掉。
+	resetChatMemoriesForTest()
 	status := a.GaeaMemoryStatus()
 	if status.Root != vec.Root() || !status.Health.EmbedAvailable || status.Health.RerankConfigured || len(status.Boards) != len(mnemo.Boards()) {
 		t.Errorf("状态不对：%+v", status)

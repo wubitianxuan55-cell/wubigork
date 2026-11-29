@@ -278,12 +278,6 @@ func (r *AgentLoopRunner) executeToolBatch(ctx context.Context, actions []AgentA
 				Name:    "web_search",
 				Content: result,
 			})
-		case "append_memory":
-			// 记忆写入由 ingest 管线处理
-			results = append(results, ToolResultForFollowUp{
-				Name:    "append_memory",
-				Content: "记忆已记录",
-			})
 		default:
 			results = append(results, ToolResultForFollowUp{
 				Name:    act.Name,

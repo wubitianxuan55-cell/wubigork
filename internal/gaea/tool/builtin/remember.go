@@ -177,7 +177,50 @@ func (r *Remember) planSave(in *rememberArgs) (rememberPlan, error) {
 	return p, nil
 }
 
-func (r *Remember) save(ctx context.Context, sessionID string, in rememberArgs, raw json.RawMessage) (string, error) {
+// RememberDraft 是模型提出、尚未落盘的一条记忆。聊天板块没有硬确认闸：模型经
+// remember 提出后，由界面把这条预填成便签交给用户，用户存下才写入（同一个
+// Session.Save）。办公 / 文学的确认卡不走这里——它们的闸在 control。
+type RememberDraft struct {
+	Level string
+	Mode  string
+	Entry mnemo.Entry
+	Prev  *mnemo.Entry  // 按名更新时的旧条目
+	Near  []mnemo.Entry // 与它高度相似的已有记忆
+}
+
+// Draft 把一次 save 的参数解析成待确认的便签（不落盘）。action=forget 返回
+// ErrForgetNotSupported：删除只走面板的回收站。
+var ErrForgetNotSupported = errors.New("删除记忆请走记忆面板（本通道只提出、不直接删）")
+
+func (r *Remember) Draft(ctx context.Context, sessionID string, args json.RawMessage) (RememberDraft, error) {
+	var in rememberArgs
+	if err := json.Unmarshal(args, &in); err != nil {
+		return RememberDraft{}, fmt.Errorf("invalid arguments: %w", err)
+	}
+	switch strings.ToLower(strings.TrimSpace(in.Action)) {
+	case "", "save":
+	case "forget":
+		return RememberDraft{}, ErrForgetNotSupported
+	default:
+		return RememberDraft{}, fmt.Errorf("未知 action %q（save / forget）", in.Action)
+	}
+	d, err := r.prepare(sessionID, in, args)
+	if err != nil {
+		return RememberDraft{}, err
+	}
+	out := RememberDraft{Level: d.level, Mode: d.mode, Entry: d.e, Prev: d.prev}
+	out.Near = r.nearDuplicates(ctx, d.rememberPlan, in, d.e.Name)
+	return out, nil
+}
+
+// draft 是一次写入在落盘前定下的全部内容：归属与条目本身。
+type draft struct {
+	rememberPlan
+	e mnemo.Entry
+}
+
+// prepare 校验参数并定下归属与条目（save 与 Draft 共用；不落盘）。
+func (r *Remember) prepare(sessionID string, in rememberArgs, raw json.RawMessage) (draft, error) {
 	if strings.TrimSpace(in.Description) == "" || strings.TrimSpace(in.Body) == "" {
 		// 缺参回显收到的键（铜陵反馈 #16/#19 同款：模型反复缺同一批键时，
 		// 键面让它立刻看出哪个键没发出去）。
@@ -192,11 +235,11 @@ func (r *Remember) save(ctx context.Context, sessionID string, in rememberArgs, 
 		if strings.TrimSpace(in.Description) != "" {
 			missing = "body"
 		}
-		return "", fmt.Errorf("%s is required（本次收到键：%s——缺 %s 没送达，多半没发出去或发进了别的键；description=索引里的一行钩子）", missing, strings.Join(keys, ", "), missing)
+		return draft{}, fmt.Errorf("%s is required（本次收到键：%s——缺 %s 没送达，多半没发出去或发进了别的键；description=索引里的一行钩子）", missing, strings.Join(keys, ", "), missing)
 	}
 	p, err := r.planSave(&in)
 	if err != nil {
-		return "", err
+		return draft{}, err
 	}
 	e := mnemo.Entry{
 		Name:    mnemo.NormalizeName(strings.TrimSpace(in.Name)),
@@ -221,6 +264,15 @@ func (r *Remember) save(ctx context.Context, sessionID string, in rememberArgs, 
 			e.Tags = p.prev.Tags
 		}
 	}
+	return draft{rememberPlan: p, e: e}, nil
+}
+
+func (r *Remember) save(ctx context.Context, sessionID string, in rememberArgs, raw json.RawMessage) (string, error) {
+	d, err := r.prepare(sessionID, in, raw)
+	if err != nil {
+		return "", err
+	}
+	p, e := d.rememberPlan, d.e
 	saved, err := r.se.Save(ctx, p.level, e)
 	if err != nil {
 		var taken *mnemo.NameTakenError

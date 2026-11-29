@@ -187,28 +187,17 @@ export const GAEA_METHOD_FACETS = {
   // 书架工作空间绑定。引擎族走 gaea-event-sin 专用通道/书目录会话；全部 play
   // （sin 命名空间专用，工位侧不消费）。
 
-  // ── play：乐园数据面（轻语聊天记忆）──────────────────────────
-  WhisperMemories: "play",
-  WhisperEpisodes: "play",
-  WhisperEpisodeReplay: "play",
-  WhisperAnchors: "play",
-  WhisperAnchorReplay: "play",
-  WhisperMemoryRetell: "play",
-  WhisperCausalExplain: "play",
-  WhisperExportArchive: "play",
-  // v4.3 会客厅：关系图谱/主动关心（轻语数据面）；书封生成（创作间 play）
-  WhisperGraphSubgraph: "play",
+  // ── play：乐园数据面（轻语）──────────────────────────
+  // v4.3 会客厅留存的主动关心（轻语数据面）：立即评估 + v4.3c 的定时推送配置
+  //（频控/时窗）。旧人格记忆族 2026-11-29 随记忆体系重建退役，聊天人格的长期
+  // 记忆走 Memory*（shared）。
   WhisperProactiveNow: "play",
-  // v4.3c 后续小步：主动关心定时推送配置（频控/时窗，play 数据面）
   WhisperProactiveConfig: "play",
   WhisperProactiveSetConfig: "play",
-  // v4.171 批次一 legacy 直调转正：轻语读取/写入族（角色记忆面板 CharacterMemoryModal
-  // 与轻语记忆 WhisperMemoryModal 消费，同 WhisperMemories 归 play 数据面）。
+  // v4.171 批次一 legacy 直调转正：轻语状态读取（角色库的角色档案弹窗
+  // CharacterMemoryModal 消费，归 play 数据面；旧的事实读写族已随记忆体系重建退役）。
   WhisperGetState: "play",
-  WhisperGetFacts: "play",
   WhisperGetTraces: "play",
-  WhisperDeleteFact: "play",
-  WhisperUpdateFact: "play",
   // 数据面，同伏笔读写族归 play。
   // 伏笔生命周期清理与统计（t1-P3，spec §8.1/§5.1）：三个清理入口（章节删除/
   // 重分析前清理/项目重置，手动条目只重置不删除）+ 统计（分状态+超期数），
@@ -254,7 +243,7 @@ export const GAEA_METHOD_FACETS = {
   TTSVoiceParams: "shared",
   // 批次三a legacy 直调转正：TTS base64 合成入口同 TTSVoiceParams 归 shared
   // （语音朗读两空间共用；WhisperClearSession 是轻语会话运行时清空，
-  // 同 WhisperGetState/GetFacts 等轻语数据面归 play；语音运行时启停族归 play）。
+  // 同 WhisperGetState/GetTraces 等轻语数据面归 play；语音运行时启停族归 play）。
   TTSSpeakBase64: "shared",
   TTSSpeakBase64WithParams: "shared",
   // M5 刀一执行回执 TTS 朗读（VoiceConsoleV2 speakActionAck；同朗读面 shared）

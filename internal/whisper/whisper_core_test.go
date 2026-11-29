@@ -2,7 +2,6 @@ package whisper
 
 import (
 	"testing"
-	"time"
 )
 
 // ─── emotional_emergence: 情感延续检测 ────────────────────────
@@ -303,63 +302,6 @@ func TestClearActiveDesires(t *testing.T) {
 	// active 槽应被置 nil
 	if stack.Slots[0] != nil {
 		t.Error("active 槽应被置为 nil")
-	}
-}
-
-// ─── age_computer ────────────────────────────────────────────
-
-func TestInferBirthYear(t *testing.T) {
-	// 2024-06-15 记录，生日 03-01（已过）→ 2024-age
-	if got := InferBirthYear(25, "03-01", "2024-06-15T00:00:00Z"); got != 1999 {
-		t.Errorf("生日已过 InferBirthYear = %d, want 1999", got)
-	}
-	// 生日 12-01（未过）→ 2024-age-1
-	if got := InferBirthYear(25, "12-01", "2024-06-15T00:00:00Z"); got != 1998 {
-		t.Errorf("生日未过 InferBirthYear = %d, want 1998", got)
-	}
-	// 无生日 → 直接减
-	if got := InferBirthYear(25, "", "2024-06-15T00:00:00Z"); got != 1999 {
-		t.Errorf("无生日 InferBirthYear = %d, want 1999", got)
-	}
-	// 非法记录时间 → 用当前年（不崩溃即可）
-	_ = InferBirthYear(25, "03-01", "bad-time")
-}
-
-func TestComputeCurrentAge_BirthdayPassed(t *testing.T) {
-	// birthYear 已知 + 生日已过 → now.Year - birthYear
-	now := time.Now()
-	// 构造生日为今年已过日期（用昨天的月日）
-	mmdd := now.AddDate(0, 0, -1).Format("01-02")
-	got := ComputeCurrentAge(0, now.Year()-30, mmdd, false, "")
-	if got != 30 {
-		t.Errorf("生日已过 ComputeCurrentAge = %d, want 30", got)
-	}
-}
-
-func TestComputeCurrentAge_BirthdayNotPassed(t *testing.T) {
-	now := time.Now()
-	// 生日为今年未来日期（用明天的月日，除非年底）
-	mmdd := now.AddDate(0, 0, 1).Format("01-02")
-	// 若跨年边界，改为 01-01
-	if mmdd == "01-01" {
-		mmdd = "01-01"
-	}
-	got := ComputeCurrentAge(0, now.Year()-30, mmdd, false, "")
-	if got != 29 {
-		t.Errorf("生日未过 ComputeCurrentAge = %d, want 29", got)
-	}
-}
-
-func TestComputeCurrentAge_NoBirthYear(t *testing.T) {
-	// 无 birthYear：用 recordedAt 计算
-	recorded := time.Now().AddDate(-2, 0, 0).Format(time.RFC3339)
-	got := ComputeCurrentAge(20, 0, "", false, recorded)
-	if got != 22 {
-		t.Errorf("无 birthYear ComputeCurrentAge = %d, want 22", got)
-	}
-	// 无任何信息：返回原 age
-	if got := ComputeCurrentAge(20, 0, "", false, ""); got != 20 {
-		t.Errorf("无信息 ComputeCurrentAge = %d, want 20", got)
 	}
 }
 

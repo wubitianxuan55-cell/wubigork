@@ -42,8 +42,6 @@ import { AIFeedbackSection } from "../gaea/components/AIFeedbackSection";
 import { NeuralView } from "./memory-hub/NeuralView";
 import { DocsView } from "./memory-hub/DocsView";
 import { HubSearch } from "./memory-hub/HubSearch";
-import { WhisperExtras } from "./memory-hub/WhisperExtras";
-import { WhisperFacts } from "./memory-hub/WhisperFacts";
 import { BOARD_LABEL, formatCount, nodeIDOf, nodeToEntryRef, normalizeHits, type EntryRef, type HubHit, type HubLayer } from "./memory-hub/logic";
 import "../gaea/styles.css";
 import "../gaea/tailwind.css";
@@ -66,7 +64,9 @@ const LAYERS: { id: HubLayer; label: string; hint: string; icon: React.ReactNode
   { id: "materials", label: "资料", hint: "项目资料、数字生命、数据库", icon: <FolderOutlined aria-hidden="true" /> },
 ];
 
-/** 记忆层里的板块筹片：三个新系统板块 + 绘梦席位；「聊天」是旧人格记忆的只读面。 */
+/** 记忆层里的板块筹片：办公 / 文学 / 绘梦 / 聊天四个板块，都走同一条 MemoryBrowser
+ *  （2026-11-29 旧人格记忆退役：聊天以角色为工作区，一个角色一个归属，没有
+ *  「当前工作区」，所以不再有单独的只读面）。 */
 const MEMORY_BOARDS = ["", "office", "wenxue", "huimeng", "chat"] as const;
 type MemoryBoard = (typeof MEMORY_BOARDS)[number];
 
@@ -514,12 +514,12 @@ function MindStage() {
                     aria-pressed={memoriesBoard === b}
                     onClick={() => setMemoriesBoard(b)}
                   >
-                    {b === "" ? "全部" : b === "chat" ? "聊天（旧）" : BOARD_LABEL[b]}
+                    {b === "" ? "全部" : BOARD_LABEL[b]}
                   </button>
                 ))}
               </span>
             </div>
-            {memoriesBoard !== "chat" && unclaimed > 0 && (memoriesBoard === "" || (overview?.boards ?? []).some((x) => x.board === memoriesBoard && x.unclaimed > 0)) && (
+            {unclaimed > 0 && (memoriesBoard === "" || (overview?.boards ?? []).some((x) => x.board === memoriesBoard && x.unclaimed > 0)) && (
               <details className="mind-unclaimed" open={unclaimedOpen} onToggle={(e) => setUnclaimedOpen((e.target as HTMLDetailsElement).open)}>
                 <summary>待认领 {formatCount(unclaimed)} 条</summary>
                 <UnclaimedPanel
@@ -531,28 +531,24 @@ function MindStage() {
                 />
               </details>
             )}
-            {memoriesBoard === "chat" ? (
-              <WhisperLegacy />
-            ) : (
-              <MemoryBrowser
-                key={memoriesBoard}
-                load={loadEntries}
-                base={memoriesBoard ? { sources: [memoriesBoard] } : {}}
-                layout="stacked"
-                selected={null}
-                onSelectedChange={(e) => {
-                  if (e) void pick({ source: e.source, dir: e.dir, id: e.id });
-                }}
-                actions={noteActions}
-                editor={{ bridge: app, draftSource: memoriesBoard || "office", draftLevel: "workspace", onSaved: refresh }}
-                renderMarkdown={renderMarkdown}
-                locale={locale}
-                sourceLabel={(k) => srcLabel(locale, k)}
-                label="全部记忆"
-                onChanged={refresh}
-                testId="memory-hub-browser"
-              />
-            )}
+            <MemoryBrowser
+              key={memoriesBoard}
+              load={loadEntries}
+              base={memoriesBoard ? { sources: [memoriesBoard] } : {}}
+              layout="stacked"
+              selected={null}
+              onSelectedChange={(e) => {
+                if (e) void pick({ source: e.source, dir: e.dir, id: e.id });
+              }}
+              actions={noteActions}
+              editor={{ bridge: app, draftSource: memoriesBoard || "office", draftLevel: "workspace", onSaved: refresh }}
+              renderMarkdown={renderMarkdown}
+              locale={locale}
+              sourceLabel={(k) => srcLabel(locale, k)}
+              label="全部记忆"
+              onChanged={refresh}
+              testId="memory-hub-browser"
+            />
           </section>
         )}
 
@@ -701,24 +697,6 @@ function MindStage() {
       <Suspense fallback={null}>
         <FilePreviewModal />
       </Suspense>
-    </div>
-  );
-}
-
-/** 聊天板块的旧人格记忆（只读，待包 2 并入新系统）。 */
-function WhisperLegacy() {
-  const [tab, setTab] = useState<"facts" | "extras">("facts");
-  return (
-    <div className="mind-whisper" data-testid="memory-hub-whisper">
-      <div className="mind-panel-bar">
-        <span className="mind-chiprow" role="group" aria-label="聊天记忆的页">
-          <button type="button" className={`mind-chip${tab === "facts" ? " is-on" : ""}`} aria-pressed={tab === "facts"} onClick={() => setTab("facts")}>事实</button>
-          <button type="button" className={`mind-chip${tab === "extras" ? " is-on" : ""}`} aria-pressed={tab === "extras"} onClick={() => setTab("extras")}>情节 · 纪念日</button>
-        </span>
-      </div>
-      <div className="mind-scroll">
-        {tab === "facts" ? <WhisperFacts /> : <WhisperExtras />}
-      </div>
     </div>
   );
 }

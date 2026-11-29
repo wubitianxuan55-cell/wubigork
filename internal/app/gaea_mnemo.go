@@ -113,8 +113,13 @@ func (a *App) memoryEngineOptions() mnemo.LocalOptions {
 }
 
 // boardCtrl 返回某个板块的引擎控制器（记忆会话挂在它上面）；引擎未就绪为 nil。
+// 聊天与绘梦没有这一套控制器：聊天的记忆会话按角色各持一份（whisper_memory.go），
+// 绘梦没有对话引擎。
 func boardCtrl(board string) *control.Controller {
-	if board == mnemo.BoardWenxue {
+	switch board {
+	case mnemo.BoardChat, mnemo.BoardHuimeng:
+		return nil
+	case mnemo.BoardWenxue:
 		return wenxueCtrl()
 	}
 	return gaeaCtrl()
@@ -122,8 +127,11 @@ func boardCtrl(board string) *control.Controller {
 
 // boardWorkspace 返回某个板块当前引擎的工作区路径（空 = 未就绪或无工作区）。
 // 优先取引擎记忆会话的归属（与引擎实际看到的范围一致），引擎未就绪时退回
-// 板块自己的工作区配置。
+// 板块自己的工作区配置。聊天以角色为工作区，没有唯一的「当前工作区」。
 func boardWorkspace(board string) string {
+	if board == mnemo.BoardChat {
+		return ""
+	}
 	if c := boardCtrl(board); c != nil {
 		if se := c.Memory(); se != nil {
 			if ws := se.WorkspaceKey(); ws != "" {
@@ -149,6 +157,11 @@ func mnemoUnslug(key string) string {
 // memoryChanged 会话中途改了记忆之后调用：刷新该板块引擎的可见集（下一轮召回
 // 与按名读立刻看得到），并排一条尾部提示让模型知道这次改动。前缀不动。
 func (a *App) memoryChanged(board, note string) {
+	if board == mnemo.BoardChat {
+		// 聊天没有尾部提示队列：只刷新各角色会话的可见集，下一轮召回看得到。
+		chatMemRefresh()
+		return
+	}
 	if c := boardCtrl(board); c != nil {
 		c.RefreshMemory()
 		c.QueueMemory(note)
