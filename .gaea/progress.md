@@ -1,3 +1,31 @@
+## 2026-11-29 上下文页改用上游 dsh-context 组件（vendor + adapter，P0/P1）
+
+- **来源**：用户令「gaea 上下文功能对齐 dsh-context 最新版，对齐很痛苦，能不能直接挂载插件」。
+  结论：插件是 DSH web 插件（cordis patch + 6 个 `dsh-client-*` 注入），挂不进 Wails 壳；
+  改走「vendor 上游客户端 + 适配层」，不让手抄继续追版本。
+- **工作树** `.agents/worktrees/context-vendor`（分支 `context-vendor`，从 `d77010b7`），
+  提交 `18d845a5`（骨架）/ `89844977`（A/B 开关）/ `5760c530`（投影与样式）。
+- **上游**：`C:\AI\re\dsh-context`（clone，main `44d5704`，tag `v0.88.0` = `235894b`，Apache-2.0）。
+  `scripts/sync-dsh-context.mjs` 按相对 import 闭包抽 188 文件 / 1.5 MiB 到
+  `frontend/src/gaea/contextui/vendor`，逐文件 sha256 写 `UPSTREAM.json`；每个 .ts/.tsx
+  顶部加 `// @ts-nocheck`（上游由 tsdown 出包、非 strict-clean，只在 adapter 边界做类型检查）。
+- **shim**：primitives（图标映射 @ant-design/icons；StateDot/Tooltip/JsonTree/MarkdownText/
+  writeClipboard/useCodeHighlighter）、workspacePath、cordis、sessionProjection、simpleIcons。
+  `tsconfig.contextui.json` 与 `vite.config.ts` 的 SHIM_ALIAS 双份映射（vitest projects 不继承根 resolve）。
+- **adapter**：`timeline.ts` 把 gaea `ContextTimeline` 重命名成上游 `Snapshot`；`projections.ts`
+  已接 `contextTimeline / contextBreakdown / tokenUsage / contextPressure`，`contextHeaders /
+  agentTeam / subagentCatalog` 仍返回 null（上游自动降级）；`host.ts` 是最小宿主
+  （ctx/kit/settings/heads），文案直接用上游 `DICTS.zh`。
+- **挂载**：`components/ContextViewSwitch.tsx` 默认上游视图；`?ctx=legacy` 或
+  `localStorage['gaea.ctx.upstream']='0'` 回退旧视图；测试环境恒旧视图。
+  子代理弹层（`GaeaSubagentContextView` 自定义时间线）暂不接。
+- **验证**：`tsc -p tsconfig.contextui.json` 0 错；`tsc -b` 0 错；`npm run build` 25.88s；
+  定向 vitest 49/49（新增 mount 冒烟 2 例）。
+- **真机走查**（vite `?mock=1&ctx=upstream` + Edge CDP 截图，`.tmp/ctx-upstream2.png`）：
+  上游统计 / Token 环 / 当前上下文堆叠条 / 上下文浏览器全部用 gaea 数据渲染，版本显示 0.88.0。
+- **余**：文学板块接线；`contextHeaders`（request_header 聚合）与 `agentTeam/subagentCatalog`
+  投影；删旧 `ContextView`+28 个 `context/*`；亮暗/宽窄走查；上游升版后的 sync 演练。
+
 ## 2026-11-29 外观批提交 a2250945 + 干净树打包装机（Bloom 逐项对齐续批）
 
 - **提交**：`a2250945`（17 文件，+522/−68），父 `62f1165a`。编程板块提交 `cb090d0c`（DSH rc.5 / dsh-wubi 2.1.0 / REA 6.10.1）在同包内。
