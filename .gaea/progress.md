@@ -1,3 +1,15 @@
+## 2026-11-29 外观批提交 a2250945 + 干净树打包装机（Bloom 逐项对齐续批）
+
+- **提交**：`a2250945`（17 文件，+522/−68），父 `62f1165a`。编程板块提交 `cb090d0c`（DSH rc.5 / dsh-wubi 2.1.0 / REA 6.10.1）在同包内。
+- **构建**：干净树 `.worktrees/pkg-a2250945`（detached）；前端 `npm run build` 33.28s；`wails build -s -ldflags "-s -w" -trimpath` 55.081s，bindings 未跳过；`git diff --ignore-cr-at-eol` 为空、工作树 0 改动。
+- **冒烟**：正式 payload `/api/health` **200**（PID 13412，已回收）。
+- **装机**：`gaea_install.ps1 -SourceDir <payload> -Launch` 输出 `INSTALL OK`；新 PID `37012`，启动 `11:48:25` > 构建 `11:48:07`，桌面仅 `gaea.lnk`。
+- **包**：`releases/gaea-appearance-20261129-a2250945`（payload 四件 + 运行 zip + 源码 zip + `PACKAGE-INFO.md` + `SHA256SUMS.txt`）。
+- **SHA256**：exe `b0d94b10e1e198bd6bb9d987128e17b4236fc533c457bbc178bb28073b6ec9eb`；ORT `68d0d5f5…`；sherpa-c `408f9ab6…`；sherpa-cxx `dbac55ce…`；zip `30977c6a…`；src zip `cced62fc…`（全文在包内 SHA256SUMS）。
+- **回写**：包版四件已复制回主树 `build/bin`，payload = build/bin = 装机位三处哈希一致。
+- **坑**：`App.tsx` / `office-ui.css` / `wenxue-ui.css` 三处是「同尺寸等长替换」（12→14、10→16），`ops_edit_file` 保留 mtime 导致 git stat 缓存直接漏判——`git add` 也没纳入；`touch` 刷新 mtime 后才入暂存。以后同尺寸编辑完必须 `touch` 或 `git update-index --really-refresh` 复核。
+- **未做**：未 push。主树剩余未提交项均属记忆重建线（`.gaea/AGENTS.md`、`docs/MEMORY_ARCHITECTURE.md`、`docs/README.md`、调研/接续单、`scripts/memhub_realcheck.go`），本批未触碰。
+
 ## 2026-11-29 外观第四轮：Markdown 表格对齐上游列线/表头/斑马（工作树内，未提交）
 
 - **来源**：用户「继续」，收掉上游清单最后一项。DSH 侧是 `_tableScroll` 表格，gaea 的对应面是聊天/办公渲染的 Markdown 表格（`.md table`）。
