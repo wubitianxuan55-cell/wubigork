@@ -296,8 +296,60 @@
 }
 
 /* 念卡：标题、摘要钩子、一行来路；左侧一条板块色细线。状态靠形态。 */
+.mb-card-wrap {
+  position: relative;
+  display: flex;
+}
+
+.mb-card-wrap.is-selected .mb-card {
+  border-color: var(--mb-line-strong);
+}
+
+/* 行尾删除图标：平时不显，悬停 / 键盘聚焦到这一行 / 这一条选中时出现；触屏没有悬停，恒显。 */
+.mb-card-del {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+.mb-card-wrap:hover .mb-card-del,
+.mb-card-wrap:focus-within .mb-card-del,
+.mb-card-wrap.is-selected .mb-card-del {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mb-card-del:hover,
+.mb-card-del:focus-visible {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+@media (hover: none) {
+  .mb-card-del {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 .mb-card {
   position: relative;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: stretch;
   gap: 12px;
@@ -339,6 +391,8 @@
 .mb-card-main {
   display: flex;
   min-width: 0;
+  flex: 1;
+  padding-right: 26px;
   flex-direction: column;
   gap: 2px;
 }

@@ -274,4 +274,56 @@ describe("MemoryBrowser", () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "End" });
     expect(document.activeElement).toBe(card("第三条"));
   });
+
+  // 2026-11-29 用户反馈「记忆面板没有删除按钮」：删除不能只有先点开笔记卡才找得到。
+  it("卡片行尾有删除图标：点了走操作表里的「删除」并先确认，不用先点开笔记卡", async () => {
+    const archive = vi.fn(async (_source: string, _dir: string, _name: string) => undefined);
+    const load = loader([office(), office({ id: "gone", title: "已回收的那条", status: "archived" }), wenxue()]);
+    render(
+      <MemoryBrowser
+        load={load}
+        base={{ sources: ["office", "wenxue"] }}
+        actions={(e) => (e.source === "office" && e.status === "active"
+          ? [{ id: "archive", label: "删除", confirm: "删除后进回收站，可恢复。", run: (x: MemEntry) => archive(x.source, x.dir ?? "", x.id) }]
+          : [])}
+      />,
+    );
+    await screen.findByText("取费口径");
+    // 回收站里的那条、没声明操作的文学条目都不给图标。
+    const icons = screen.getAllByTestId("mem-card-delete");
+    expect(icons).toHaveLength(1);
+    expect(icons[0].getAttribute("aria-label")).toMatch(/^删除这条记忆：取费口径$/);
+    const confirm = vi.spyOn(Modal, "confirm").mockImplementation((cfg) => {
+      cfg.onOk?.(() => undefined);
+      return { destroy: () => undefined, update: () => undefined };
+    });
+    fireEvent.click(icons[0]);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0][0].content).toBe("删除后进回收站，可恢复。");
+    await waitFor(() => expect(archive).toHaveBeenCalledWith("office", "d-ws-a", "qufei-koujing"));
+    // 点图标不等于选中这条：笔记卡不弹出来。
+    expect(screen.queryByTestId("mem-note")).toBeNull();
+    confirm.mockRestore();
+  });
+
+  it("没声明操作的挂载不给删除图标；方向键在卡间走不受图标影响", async () => {
+    render(<MemoryBrowser load={loader([office(), office({ id: "second", title: "第二条" })])} />);
+    await screen.findByText("取费口径");
+    expect(screen.queryAllByTestId("mem-card-delete")).toHaveLength(0);
+  });
+
+  it("回收站里的条目：「彻底删除」直接摆在操作行上，不再收进「更多」", async () => {
+    const purge = vi.fn(async () => undefined);
+    render(
+      <MemoryBrowser
+        load={loader([office({ id: "gone", title: "已回收的那条", status: "archived" })])}
+        actions={() => [{ id: "purge", label: "彻底删除", danger: true, confirm: "不可恢复。", run: purge }]}
+      />,
+    );
+    await screen.findByText("已回收的那条");
+    fireEvent.click(card("已回收的那条"));
+    const note = screen.getByTestId("mem-note");
+    expect(within(note).getByRole("button", { name: "彻底删除" })).toBeTruthy();
+    expect(within(note).queryByText("更多")).toBeNull();
+  });
 });

@@ -222,6 +222,9 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
     ? state.entries.find((e) => entryKeyOf(e) === entryKeyOf(selected)) ?? selected
     : null;
   const actions = live ? (p.actions?.(live) ?? []) : [];
+  // 某一条的「删除」动作（操作表里 id=archive：进回收站，可恢复）；没有或不可用返回 undefined。
+  const deleteAction = (entry: MemEntry): MemAction | undefined =>
+    p.actions?.(entry).find((a) => a.id === "archive" && !a.disabled);
 
   const stacked = (p.layout ?? "split") === "stacked";
   const editor = p.editor;
@@ -313,6 +316,13 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
               hasFilter={hasFilter}
               hideCurrentWorkspace={p.hideCurrentWorkspace}
               onLoadMore={state.entries.length < state.total ? () => setLimit((v) => v + pageSize) : undefined}
+              onDelete={p.actions ? (entry) => {
+                // 行尾删除图标 = 操作表里的「删除」（进回收站，可恢复）；确认弹窗与忙碌态
+                // 走同一个 handler，和笔记卡上的按钮一个样。
+                const a = deleteAction(entry);
+                if (a) handler.trigger(a, entry);
+              } : undefined}
+              canDelete={p.actions ? (entry) => !!deleteAction(entry) : undefined}
             />
           </section>
         )}

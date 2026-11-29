@@ -58,7 +58,9 @@ describe("buildMemActions（操作表）", () => {
   const actions = buildMemActions(bridge, "zh");
   const base: MemEntry = { source: "office", id: "x", title: "t", summary: "", board: "office", level: "workspace", status: "active" };
 
-  it("在用条目：编辑 / 固化 / 标失效 / 移入回收站 / 彻底删除（危险）", () => {
+  it("在用条目：编辑 / 固化 / 标失效 / 删除（进回收站）/ 彻底删除（危险）", () => {
+    expect(actions(base).find((a) => a.id === "archive")?.label).toBe("删除");
+    expect(actions(base).find((a) => a.id === "archive")?.danger).toBeFalsy();
     const ids = actions(base).map((a) => a.id);
     expect(ids).toEqual(["edit", "pin", "invalidate", "archive", "purge"]);
     expect(actions(base).find((a) => a.id === "purge")?.danger).toBe(true);

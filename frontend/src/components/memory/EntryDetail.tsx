@@ -125,8 +125,12 @@ export function EntryDetail(p: EntryDetailProps) {
 
   const tags = (entry.tags ?? []).filter(Boolean);
   const all = (p.actions ?? []).filter((a) => !a.editor || !!p.renderEditor);
-  const normal = all.filter((a) => !a.danger);
-  const danger = all.filter((a) => a.danger);
+  // 回收站里的条目：危险动作（彻底删除）直接摆出来——这里本来就是在处理「要不要删」，
+  // 再收进「更多」等于没有（2026-11-29 用户反馈）。其余条目的彻底删除仍收在「更多」里，
+  // 防误点：在用的条目先走「删除」进回收站。
+  const inRecycleBin = entry.status === "archived";
+  const normal = all.filter((a) => !a.danger || inRecycleBin);
+  const danger = all.filter((a) => a.danger && !inRecycleBin);
   const renderAction = (a: MemAction) => (
     <button
       key={a.id}

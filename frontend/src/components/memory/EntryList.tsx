@@ -4,9 +4,11 @@
 // 模式），左侧一条板块色细线。状态靠形态表达：固化带图钉、失效虚线褪色、回收整体
 // 淡下去——不再挂一排徽章。四态分明：加载 / 空（「没有符合条件」与「这里还没有」
 // 是两句不同的话）/ 失败（原文 + 重试）/ 就绪。方向键在卡间移动焦点，Enter 或空格选中。
+// 每张卡行尾有一个删除图标（2026-11-29 用户反馈「记忆面板没有删除按钮」：删除不能
+// 只有先点开笔记卡才找得到）。图标是卡片的兄弟节点——按钮里不能再套按钮。
 
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
-import { AlertCircle, Inbox, Loader2, RefreshCw } from "../../gaea/icons";
+import { AlertCircle, Inbox, Loader2, RefreshCw, Trash2 } from "../../gaea/icons";
 import { t } from "./i18n";
 import { entryKeyOf } from "./types";
 import type { MemEntriesState, MemEntry, MemLocale } from "./types";
@@ -16,6 +18,11 @@ export interface EntryListProps {
   selectedKey: string | null;
   onSelect: (entry: MemEntry) => void;
   locale?: MemLocale;
+  /** 行尾删除图标点了之后做什么（挂载方接操作表里的「删除」：进回收站，可恢复）。
+   *  不传 = 这一处列表不给删除入口（只读挂载）。回收站里和旧版本不给图标。 */
+  onDelete?: (entry: MemEntry) => void;
+  /** 这一条给不给删除图标（挂载方按操作表判断：这条有没有「删除」动作）。缺省都给。 */
+  canDelete?: (entry: MemEntry) => boolean;
   /** 多板块列表：每张卡写明板块。 */
   showSource?: boolean;
   sourceLabel?: (source: string) => string | undefined;
@@ -85,7 +92,10 @@ export function EntryList(p: EntryListProps) {
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const rows = rowRefs.current.filter((el): el is HTMLButtonElement => el !== null);
-    const idx = rows.indexOf(document.activeElement as HTMLButtonElement);
+    // 焦点在行尾的删除图标上时，按它所在的那一行算（方向键照常在卡间走）。
+    const active = document.activeElement as HTMLElement | null;
+    const activeRow = active?.classList.contains("mb-card") ? active : (active?.closest(".mb-card-wrap")?.querySelector(".mb-card") as HTMLElement | null);
+    const idx = rows.indexOf(activeRow as HTMLButtonElement);
     let next = -1;
     if (e.key === "ArrowDown") next = Math.min(rows.length - 1, idx + 1);
     else if (e.key === "ArrowUp") next = Math.max(0, idx - 1);
@@ -109,9 +119,10 @@ export function EntryList(p: EntryListProps) {
           const key = entryKeyOf(entry);
           const selected = key === p.selectedKey;
           const origin = originLine(locale, entry, p);
+          const deletable = !!p.onDelete && entry.status !== "archived" && entry.status !== "history" && (!p.canDelete || p.canDelete(entry));
           return (
+            <div key={key} role="none" className={`mb-card-wrap${selected ? " is-selected" : ""}`}>
             <button
-              key={key}
               ref={(el) => {
                 rowRefs.current[i] = el;
               }}
@@ -140,6 +151,22 @@ export function EntryList(p: EntryListProps) {
                 {origin && <span className="mb-card-origin">{origin}</span>}
               </span>
             </button>
+            {deletable && (
+              <button
+                type="button"
+                className="mb-card-del"
+                aria-label={`${t(locale, "deleteEntry")}：${entry.title || entry.id}`}
+                title={t(locale, "actDeleteHint")}
+                data-testid="mem-card-delete"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  p.onDelete?.(entry);
+                }}
+              >
+                <Trash2 size={13} aria-hidden="true" />
+              </button>
+            )}
+            </div>
           );
         })}
       </div>
