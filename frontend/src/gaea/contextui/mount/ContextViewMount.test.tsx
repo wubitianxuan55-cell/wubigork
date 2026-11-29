@@ -64,7 +64,7 @@ describe('ContextViewMount (P0 vendored view)', () => {
   })
 
   it('flag is off unless ?ctx=upstream', async () => {
-    const { upstreamContextEnabled } = await import('../../components/ContextViewSwitch')
+    const { upstreamContextEnabled } = await import('./upstreamFlag')
     expect(upstreamContextEnabled()).toBe(false)
   })
 })
