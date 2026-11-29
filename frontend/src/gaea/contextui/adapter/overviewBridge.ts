@@ -68,6 +68,26 @@ function sessionsOf(view: ContextInsightsView, scope: OverviewScope): InsightsSe
   })
 }
 
+function spaceLabel(spaceId: string | undefined): string {
+  if (spaceId === 'work') return '工位'
+  if (spaceId === 'play') return '乐园'
+  return spaceId ?? ''
+}
+
+function tokenPartsOf(sessions: InsightsSession[]): { key: string; value: number }[] {
+  const totals = { system: 0, tools: 0, user: 0, inject: 0, skill: 0, assistant: 0, tool: 0 }
+  for (const session of sessions) {
+    totals.system += session.composition.system
+    totals.tools += session.composition.tools
+    totals.user += session.composition.user
+    totals.inject += session.composition.inject
+    totals.skill += session.composition.skill
+    totals.assistant += session.composition.assistant
+    totals.tool += session.composition.tool
+  }
+  return Object.entries(totals).map(([key, value]) => ({ key, value }))
+}
+
 function partsOf(session: InsightsSession): { key: string; value: number }[] {
   const c = session.composition
   return [
@@ -100,7 +120,7 @@ function summaryValue(view: ContextInsightsView, scope: OverviewScope) {
       costSessions: sessions.filter((s) => (s.cost ?? 0) > 0).length,
       usageSessions: sessions.filter((s) => s.requests > 0).length,
       cacheHit: typeof kpi.cacheHitPercent === 'number' ? kpi.cacheHitPercent.toFixed(2) + '%' : null,
-      tokenParts: null,
+      tokenParts: tokenPartsOf(sessions),
       timing: null,
       windowTiming: {
         calls: kpi.calls ?? kpi.requests,
@@ -153,7 +173,7 @@ function pageValue(view: ContextInsightsView, scope: OverviewScope) {
   }))
   const groups = new Map<string, number>()
   for (const session of sessions) {
-    const key = session.spaceId ?? ''
+    const key = spaceLabel(session.spaceId)
     groups.set(key, (groups.get(key) ?? 0) + 1)
   }
   return {
@@ -183,7 +203,7 @@ function tallyValue(view: ContextInsightsView, field: string) {
 function projectsValue(view: ContextInsightsView) {
   const groups = new Map<string, { tokens: number; sessions: number }>()
   for (const session of view.sessions) {
-    const key = session.spaceId ?? ''
+    const key = spaceLabel(session.spaceId)
     const row = groups.get(key) ?? { tokens: 0, sessions: 0 }
     row.tokens += session.tokens
     row.sessions += 1
@@ -230,7 +250,54 @@ async function overviewResponse(init: RequestInit | undefined): Promise<Response
 
 let timelineFetcher: ((sessionId: string) => Promise<ContextTimeline>) | null = null
 let familyFetcher: ((sessionPath: string) => Promise<unknown>) | null = null
+let runsFetcher: ((sessionPath: string) => Promise<unknown>) | null = null
 let lastSessionId = ''
+
+export function installRunsService(next: ((sessionPath: string) => Promise<unknown>) | null): () => void {
+  runsFetcher = next
+  installRouteTransport()
+  return () => {
+    if (runsFetcher === next) runsFetcher = null
+  }
+}
+
+interface RunLike {
+  ref: string
+  status: string
+  task: string
+  answer?: string
+  lastText?: string
+  lastTool?: string
+  model?: string
+  kind?: string
+  updatedAt?: string
+}
+
+interface RunsViewLike {
+  runs?: RunLike[]
+}
+
+async function runsStream(sessionPath: string): Promise<RunsViewLike | null> {
+  if (runsFetcher === null || sessionPath === '') return null
+  try {
+    return (await runsFetcher(sessionPath)) as RunsViewLike
+  } catch {
+    return null
+  }
+}
+
+function runBanner(run: RunLike): { messages: unknown[]; roster: unknown[]; descriptor: unknown; lastReply?: unknown } {
+  const roster = [{ name: run.ref, description: run.task }]
+  const descriptor = {
+    mode: run.kind === 'model_tool' ? 'one-shot' : 'continuable',
+    label: run.task,
+    ...(run.model === undefined ? {} : { agentModel: run.model }),
+  }
+  const text = run.answer ?? run.lastText ?? ''
+  const stamp = run.updatedAt !== undefined ? Date.parse(run.updatedAt) : Number.NaN
+  const lastReply = text === '' ? undefined : { time: Number.isFinite(stamp) ? Math.floor(stamp / 1000) : 0, text }
+  return { messages: [], roster, descriptor, ...(lastReply === undefined ? {} : { lastReply }) }
+}
 
 export function installFamilyService(next: ((sessionPath: string) => Promise<unknown>) | null): () => void {
   familyFetcher = next
@@ -332,6 +399,7 @@ async function fleetResponse(init: RequestInit | undefined): Promise<Response> {
   const sessionId = body.sessionId ?? body.batch?.rootId ?? lastSessionId
   if (sessionId !== '') lastSessionId = sessionId
   const stream = await familyStream(sessionId)
+  const runs = await runsStream(sessionId)
   if (body.batch !== undefined) {
     const ids = Array.isArray(body.batch.ids) ? body.batch.ids : []
     const rows: Record<string, unknown> = {}
@@ -342,12 +410,21 @@ async function fleetResponse(init: RequestInit | undefined): Promise<Response> {
         continue
       }
       const messages = messagesFor(stream, id)
-      rows[id] = messages.length === 0 ? { messages: [], delegations: [], roster: [] } : { messages, delegations: [], roster: [] }
+      const run = runs === null ? undefined : (runs.runs ?? []).find((entry) => entry.ref === id)
+      const banner = run === undefined ? { messages: [], roster: [], descriptor: undefined } : runBanner(run)
+      rows[id] = {
+        messages,
+        delegations: [],
+        roster: banner.roster,
+        ...(banner.descriptor === undefined ? {} : { descriptor: banner.descriptor }),
+        ...(banner.lastReply === undefined ? {} : { lastReply: banner.lastReply }),
+      }
     }
     return jsonResponse({ rows, missing, total: ids.length })
   }
   const messages = stream === null ? [] : messagesFor(stream, null)
-  const detail = { messages, delegations: [], roster: [] }
+  const roster = (runs?.runs ?? []).map((run) => ({ name: run.ref, description: run.task }))
+  const detail = { messages, delegations: [], roster }
   if (body.summary === true) {
     return jsonResponse({ rootId: sessionId, detail, members: [], counts: {} })
   }

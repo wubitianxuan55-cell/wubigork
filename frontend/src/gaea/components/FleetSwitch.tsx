@@ -15,6 +15,7 @@ export function FleetSwitch(props: { sessionPath?: string }): ReactElement {
       network={network}
       fetchTimeline={app.ContextView}
       fetchFamily={app.FamilyEvents}
+      fetchRuns={app.SubagentRuns}
     />
   )
 }
