@@ -54,6 +54,7 @@ var RegistryMap = map[string]RegistryEntry{
 	"format_convert":   {"builtin-workspace", "work", "produce", "agent-produce", "output 落点存在且格式正确"},
 	"chart_gen":        {"builtin-workspace", "work", "produce", "agent-produce", "图片落点存在（单系列图回归钉）"},
 	"diagram_gen":      {"builtin-workspace", "work", "produce", "agent-produce", "图片落点存在（无边树图回归钉）"},
+	"site_plan":        {"builtin-workspace", "work", "produce", "agent-produce", "图片落点存在（底图叠绘渲染冒烟+坐标 0~1 硬拒）"},
 	"vision":           {"builtin-workspace", "work", "read", "none", "描述对应图片内容"},
 	"doc_render":       {"builtin-workspace", "work", "read", "none", "只读渲染 PNG；覆盖率字段 P2"},
 	"md_validate":      {"builtin-workspace", "work", "read", "none", "编号/引用/列数机检与回执一致（只读；多代理并行编制撞号实测落地）"},

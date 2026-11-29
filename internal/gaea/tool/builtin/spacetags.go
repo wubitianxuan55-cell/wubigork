@@ -41,6 +41,7 @@ var spaceTags = map[string]string{
 	"format_convert":  spaces.SpaceWork,
 	"chart_gen":       spaces.SpaceWork,
 	"diagram_gen":     spaces.SpaceWork,
+	"site_plan":       spaces.SpaceWork, // 平面布置图底图叠绘（方案档图件质量批 2026-11-29）
 	"diagram":         spaces.SpaceWork,
 	"screen_capture":  spaces.SpaceWork,
 	"vision":          spaces.SpaceWork,

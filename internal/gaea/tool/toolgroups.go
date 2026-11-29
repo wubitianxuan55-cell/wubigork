@@ -57,7 +57,7 @@ var toolGroupMembers = map[ToolGroupName][]string{
 	// 一环，只在方案档出现——此前挂在 core，造价/标准档每轮白付六个 schema。
 	ToolGroupLongdoc: {"longdoc_manifest", "longdoc_build", "longdoc_verify",
 		"proposal_save", "proposal_search", "proposal_read", "proposal_update", "proposal_delete", "proposal_export"},
-	ToolGroupMedia: {"image_gen", "chart_gen", "diagram", "diagram_gen"},
+	ToolGroupMedia: {"image_gen", "chart_gen", "diagram", "diagram_gen", "site_plan"},
 }
 
 // ToolGroups 返回可配置组清单（稳定序：配置渲染/面板展示按此序）。

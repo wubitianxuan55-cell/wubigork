@@ -407,13 +407,14 @@ func isReaderTool(name string) bool {
 
 // isProducerTool 报告工具是否为「生成/导出类」产物工具：产物路径出现在
 // output/output_path 参数中（format_convert 导出 Markdown、chart_gen/diagram_gen
-// 落盘 png/svg、office_generate 按 output_path 声明落点）。v4.23 前的前端启发式
+// 落盘 png/svg、site_plan 底图叠绘落盘 png、office_generate 按 output_path
+// 声明落点）。v4.23 前的前端启发式
 // （WRITE_TOOL_NAMES + 正文扩展名白名单）不覆盖生成类，是产物漏登的主因之一，
 // v4.24 权威产物登记表显式纳入；office_generate 为 P1a 声明入口（2026-11-09
 // 众神殿裁决 action-3）。
 func isProducerTool(name string) bool {
 	switch name {
-	case "format_convert", "chart_gen", "diagram_gen", "office_generate":
+	case "format_convert", "chart_gen", "diagram_gen", "site_plan", "office_generate":
 		return true
 	default:
 		return false
@@ -426,8 +427,8 @@ func isProducerTool(name string) bool {
 // pptx_apply/xlsx_apply，2026-11-09 众神殿裁决 action-3；基础五写与前端
 // lib/changes.ts WRITE_TOOL_NAMES 一致，并已核对工具注册表全集——v4.519 摘除
 // 从未注册的幽灵名 notebook_edit/delete_range/delete_symbol）
-// + 生成/导出类 4 种（isProducerTool：format_convert/chart_gen/diagram_gen/
-// office_generate）。
+// + 生成/导出类 5 种（isProducerTool：format_convert/chart_gen/diagram_gen/
+// site_plan/office_generate）。
 // bash/screen_capture 不登记：产物路径不出现在结构化参数里（bash 由命令
 // 决定、screen_capture 落 .gaea/uploads/ 由系统生成路径），无法从参数权威
 // 提取，不做启发式猜测；bash 的 durable 写由 P1b PublishGuard 发布边界拦截。

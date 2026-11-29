@@ -39,7 +39,7 @@ var wenxueDeniedTools = []string{
 	// 进度计划三件（shared 装配，图文不装）
 	"schedule_get", "schedule_apply", "schedule_analyze",
 	// 图表/图面/文档渲染/格式转换/截屏（小说创作无消费面）
-	"chart_gen", "diagram_gen", "diagram", "doc_render",
+	"chart_gen", "diagram_gen", "site_plan", "diagram", "doc_render",
 	"format_convert", "screen_capture",
 	// 交付事实库（2026-11-15 众神殿首刀除名，pan_1794754879290 裁决）：语义=
 	// 办公交付任务的"确认数字/单位/期限"收集（PersistWrite），与图文写作闭环

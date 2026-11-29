@@ -91,6 +91,7 @@
 | `semantic_search` | extra-app | work | read | none | 召回与向量库一致 |
 | `send_message` | build-internal | shared | meta | none | 传话按目标态路由：steer/排队/续聊 |
 | `session_search` | build-internal | shared | read | none | 检索命中与会话存档一致 |
+| `site_plan` | builtin-workspace | work | produce | agent-produce | 图片落点存在（底图叠绘渲染冒烟+坐标 0~1 硬拒） |
 | `sidebar_open` | builtin-workspace | work | interactive | none | 侧栏打开对应文件（自声明 work） |
 | `subagent_list` | build-internal | shared | read | none | 子代理清单与存档一致 |
 | `summarize_file` | build-internal | shared | read | none | 摘要覆盖大文件截断语义 |

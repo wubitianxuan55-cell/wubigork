@@ -3,6 +3,7 @@ package builtin
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -254,33 +255,6 @@ func TestComputeFlowLevels(t *testing.T) {
 	assertLevels(t, levels, map[string]int{"a": 0, "b": 1, "x": 0, "y": 1})
 }
 
-// TestWrapLabel 折行纯函数： rune 计数、边界值。
-func TestWrapLabel(t *testing.T) {
-	cases := []struct {
-		in       string
-		maxChars int
-		want     string
-	}{
-		{"短标签", 14, "短标签"},
-		{"", 14, ""},
-		{"正好十四个字符的标签哦", 14, "正好十四个字符的标签哦"},               // 11 字
-		{"一二三四五六七八九十一二三四", 14, "一二三四五六七八九十一二三四"},         // 恰 14 字不折
-		{"一二三四五六七八九十一二三四五六", 14, "一二三四五六七八九十一二三四\n五六"},   // 16 字 → 14+2
-		{"一二三四五六七八九十一二三四五六七", 14, "一二三四五六七八九十一二三四\n五六七"}, // 17 字 → 14+3
-		{"abcdefgh", 3, "abc\ndef\ngh"},
-		{"超长中文标签自动折行处理验证用例字符串", 14, "超长中文标签自动折行处理验证\n用例字符串"}, // 19 字 → 14+5
-	}
-	for _, tc := range cases {
-		if got := wrapLabel(tc.in, tc.maxChars); got != tc.want {
-			t.Errorf("wrapLabel(%q, %d) = %q, want %q", tc.in, tc.maxChars, got, tc.want)
-		}
-	}
-	// 行数验证：20 字 → 2 行
-	if got := wrapLabel("并行任务A：数据清洗、格式转换与质量校验", 14); strings.Count(got, "\n") != 1 {
-		t.Errorf("20 字标签应折为 2 行，got %q", got)
-	}
-}
-
 // diagramRenderSkip 环境（Python/matplotlib）不可用时跳过渲染冒烟。
 func diagramRenderSkip(t *testing.T, err error) {
 	t.Helper()
@@ -425,5 +399,66 @@ func TestDiagramGenNoEdgesRegression(t *testing.T) {
 			t.Skip("matplotlib 不可用，跳过渲染回归（nil edges 修复已由脚本行保证）")
 		}
 		t.Fatalf("无边 diagram_gen 应成功（nil edges=null 回归）: %v", err)
+	}
+}
+
+// TestDiagramGenFlowSerpentineRender 量字定框根修回归（2026-11-29 方案档图件
+// 质量批，黄甲实弹样张同源）：横排单链六步+回边——旧渲染器「框宽按节点数算、
+// 折行硬切 14 字」会出现文字出框、孤字断行（「倍）」「）」孤行）与单行撑爆
+// 画布；新渲染器量字定框+S 形折排必须排版体检全绿。
+func TestDiagramGenFlowSerpentineRender(t *testing.T) {
+	requireDiagramPython(t)
+	out := filepath.Join(t.TempDir(), "serpentine.png")
+	labels := []string{
+		"自检发现不合格（CMA确认）",
+		"技术总工复核，通报监理见证",
+		"24h内编制二次清挖指令（外延≥0.5m，加密0.5m）",
+		"扩挖实施：土方随批次外运",
+		"加密布点复检（≥原布点1.5倍）",
+		"复检合格，单元闭环（监理签认）",
+	}
+	nodes := make([]map[string]interface{}, 0, len(labels))
+	for i, l := range labels {
+		nodes = append(nodes, map[string]interface{}{"id": fmt.Sprintf("n%d", i+1), "label": l})
+	}
+	raw, _ := json.Marshal(map[string]interface{}{
+		"title": "不合格区域扩挖与复检闭环流程",
+		"kind":  "flow", "layout": "horizontal",
+		"nodes": nodes,
+		"edges": []map[string]interface{}{
+			{"from": "n1", "to": "n2"}, {"from": "n2", "to": "n3"},
+			{"from": "n3", "to": "n4"}, {"from": "n4", "to": "n5"},
+			{"from": "n5", "to": "n6"},
+			{"from": "n5", "to": "n3", "label": "复检不合格"},
+		},
+		"output": out,
+	})
+	res, err := (diagramGen{}).Execute(context.Background(), raw)
+	diagramRenderSkip(t, err)
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	var r struct {
+		OK     bool   `json:"ok"`
+		Path   string `json:"output"`
+		Layout struct {
+			Status     string `json:"status"`
+			IssueCount int    `json:"issue_count"`
+		} `json:"layout"`
+	}
+	if err := json.Unmarshal([]byte(res), &r); err != nil {
+		t.Fatalf("parse result: %v", err)
+	}
+	if !r.OK {
+		t.Fatalf("result not ok: %s", res)
+	}
+	if r.Layout.Status != "ok" || r.Layout.IssueCount != 0 {
+		t.Fatalf("量字定框后排版体检应全绿: status=%s issues=%d", r.Layout.Status, r.Layout.IssueCount)
+	}
+	if d := os.Getenv("GAEA_DIAGRAM_DUMP"); d != "" {
+		png, err := os.ReadFile(r.Path)
+		if err == nil {
+			_ = os.WriteFile(filepath.Join(d, "flow_serpentine.png"), png, 0o644)
+		}
 	}
 }

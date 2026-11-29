@@ -51,6 +51,7 @@ func (w Workspace) Tools(enabled ...string) []tool.Tool {
 		formatConvert{workDir: w.Dir},
 		chartGen{workDir: w.Dir},
 		diagramGen{workDir: w.Dir},
+		sitePlan{workDir: w.Dir},
 		visionTool{workDir: w.Dir},
 		docRender{workDir: w.Dir},
 		quarantineList{workDir: w.Dir},
