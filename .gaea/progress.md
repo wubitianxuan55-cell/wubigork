@@ -76,6 +76,12 @@
   页面壳渲染但中栏报「历史数据加载失败」——fleet 的 history/detail 还没接到
   `GaeaFamilyEvents`/`SubagentRuns`/`DETAIL_ROUTE head`，属下一轮数据映射。
   `tsc -b` 0 错、`npm run build` 32.72s；提交 `a3537756`。
+- **编队第二轮**：修 route 桥契约——`/fleet` summary 返回 `{rootId, detail, members, counts}`，
+  detail 返回合法空 FleetDetail；`/detail` 按请求分三型：`part`→完整 history 页
+  （rev/part/rows/first/last/total/atStart/atEnd）、`head`→`{head}`、其余→`{rev,head}`；
+  `/heads` 返回空表。实机截图 `.tmp/fleet-up.png`：上游编队页完整渲染（Hero/Agent 网络/
+  跨 Agent 协作/协作任务/事件检查），当前 mock 网络只给到根节点，子 Agent 与事件为空态——
+  下一轮接 `FamilyEvents`/`SubagentRuns` 与真实 `AgentNetwork`。
 - **余**：FamilyTotals 成本行；headers 实机可视化；文学 headers 面；上游升版 sync 演练；打包装机。
 - **未过（已解决）**：亮色走查——用 CDP 置 `documentElement.dataset.theme='light'` 后截图仍是暗色，
   gaea 主题由 React 状态重写，需要走真实主题切换入口（未找到稳定入口）；留待下一轮。
