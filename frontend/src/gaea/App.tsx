@@ -38,7 +38,7 @@ import { WorkspacePane } from "./components/WorkspacePane";
 import { ChatTabs, type ChatTabId } from "./components/ChatTabs";
 import { ContextViewSwitch } from "./components/ContextViewSwitch";
 import { InsightsSwitch } from "./components/InsightsSwitch";
-import { Fleet } from "./components/insights/Fleet";
+import { FleetSwitch } from "./components/FleetSwitch";
 import { ContextModal, ContextPill } from "./components/ContextModal";
 import { TrajectoryView } from "./components/TrajectoryView";
 import { SubagentThread } from "./components/SubagentThread";
@@ -998,7 +998,7 @@ export default function App() {
                       />
                     )}
                     {chatTab === "fleet" && (
-                      <Fleet
+                      <FleetSwitch
                         running={state.running}
                         sessionPath={currentSessionPath ?? undefined}
                         onViewContext={(ref) => {

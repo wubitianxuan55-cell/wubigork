@@ -227,8 +227,30 @@ async function overviewResponse(init: RequestInit | undefined): Promise<Response
   })
 }
 
+async function fleetResponse(init: RequestInit | undefined): Promise<Response> {
+  // Fleet detail/summary/batch: gaea has no per-subagent transcript page yet, so the
+  // panel gets an empty batch (rows render from projections, details stay absent).
+  const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as { batch?: unknown }) : {}
+  if (body.batch !== undefined) {
+    return new Response(JSON.stringify({ ok: true, value: { rows: {}, missing: [], total: 0 } }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+  return new Response(JSON.stringify({ ok: true, value: null }), { status: 200, headers: { 'content-type': 'application/json' } })
+}
+
+/** Install the fetch hook the patched vendored route.ts dispatches through. */
+export function installRouteTransport(): () => void {
+  ;(globalThis as unknown as { __gaeaRouteFetch?: unknown }).__gaeaRouteFetch = gaeaRouteFetch
+  return () => {
+    delete (globalThis as unknown as { __gaeaRouteFetch?: unknown }).__gaeaRouteFetch
+  }
+}
+
 /** fetch-compatible POST transport used by the vendored route.ts. */
 export async function gaeaRouteFetch(route: string, init?: RequestInit): Promise<Response> {
   if (route.endsWith('/overview')) return overviewResponse(init)
+  if (route.endsWith('/fleet')) return fleetResponse(init)
   return new Response(JSON.stringify({ ok: false, error: 'route not bridged: ' + route }), { status: 404 })
 }

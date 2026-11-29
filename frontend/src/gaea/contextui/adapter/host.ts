@@ -19,7 +19,10 @@ export function makeTranslate(): (key: string, params?: Record<string, string | 
   }
 }
 
-export function makeHost(t: (key: string, params?: Record<string, string | number>) => string): {
+export function makeHost(
+  t: (key: string, params?: Record<string, string | number>) => string,
+  services: Record<string, unknown> = {},
+): {
   ctx: ClientCtx
   kit: ViewKit
   settings: ContextSettings
@@ -32,7 +35,7 @@ export function makeHost(t: (key: string, params?: Record<string, string | numbe
     subscribe: () => () => {},
   }
   const ctx = {
-    get: (name: string): unknown => (name === 'locale' ? locale : undefined),
+    get: (name: string): unknown => (name in services ? services[name] : name === 'locale' ? locale : undefined),
     locale,
     slots: { inject: () => undefined, register: () => undefined, entries: () => [] },
     on: () => () => {},
