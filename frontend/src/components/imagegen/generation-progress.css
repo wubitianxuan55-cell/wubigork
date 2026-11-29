@@ -11,14 +11,14 @@
 
 .ig-progress-track {
   height: 6px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--md-sys-color-text, var(--color-text)) 10%, transparent);
   overflow: hidden;
 }
 
 .ig-progress-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: 8px;
   background: linear-gradient(90deg, var(--color-primary), var(--gaea-glow));
   box-shadow: 0 0 10px color-mix(in srgb, var(--gaea-glow) 55%, transparent);
   transition: width 320ms ease;

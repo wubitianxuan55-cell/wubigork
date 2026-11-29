@@ -53,7 +53,7 @@ body {
   background: color-mix(in srgb, var(--md-sys-color-on-surface) 18%, transparent);
   border: 2px solid transparent;
   background-clip: content-box;
-  border-radius: 999px;
+  border-radius: 8px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--md-sys-color-on-surface) 30%, transparent);
@@ -292,7 +292,7 @@ body {
 .typing-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--md-sys-color-primary);
   animation: typingBounce 1.2s ease-in-out infinite;
 }
@@ -313,7 +313,7 @@ body {
   background: transparent !important;
 }
 .ant-menu-horizontal .ant-menu-item {
-  border-radius: 28px !important;  /* M3 pill shape */
+  border-radius: 14px !important;  /* M3 pill shape */
   margin: 0 2px !important;
   padding: 0 16px !important;
   height: 36px !important;
@@ -336,7 +336,7 @@ body {
 /* ═══ Chapter Tabs ═══ */
 .chapter-tabs .ant-tabs-nav { margin-bottom: 0 !important; }
 .chapter-tabs .ant-tabs-tab {
-  border-radius: 20px !important;
+  border-radius: 12px !important;
   padding: 6px 14px !important;
   margin: 4px 2px !important;
   background: transparent !important;
@@ -469,7 +469,7 @@ body {
 .live-dot {
   display: inline-block;
   width: 8px; height: 8px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--gaea-glow);
   box-shadow: 0 0 8px var(--gaea-glow), 0 0 18px var(--gaea-glow);
   animation: livePulse 2.2s ease-in-out infinite;
@@ -534,9 +534,10 @@ body {
 .ant-select-dropdown,
 .ant-picker-dropdown .ant-picker-panel-container,
 .ant-tooltip-inner {
-  background: var(--gaea-glass-bg, var(--md-sys-color-surface-container-high)) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
-  backdrop-filter: blur(24px) saturate(150%) !important;
+  background-color: var(--gaea-shell-popover-fill, var(--gaea-glass-bg, var(--md-sys-color-surface-container-high))) !important;
+  background-image: var(--gaea-shell-sheen, none) !important;
+  -webkit-backdrop-filter: var(--gaea-shell-popover-filter, blur(24px) saturate(150%)) !important;
+  backdrop-filter: var(--gaea-shell-popover-filter, blur(24px) saturate(150%)) !important;
   border: 1px solid var(--md-sys-color-outline-variant) !important;
   box-shadow: var(--md-sys-elevation-3) !important;
 }

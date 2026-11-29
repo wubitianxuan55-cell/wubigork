@@ -15,8 +15,8 @@
   --rt-success: var(--color-success, #1a9b68);
   --rt-danger: var(--color-destructive, #d14343);
   --rt-warning: var(--color-warning, #b97816);
-  --rt-radius: var(--radius-lg, 16px);
-  --rt-radius-sm: var(--radius-md, 12px);
+  --rt-radius: var(--radius-lg, 10px);
+  --rt-radius-sm: var(--radius-md, 8px);
   width: 100%;
   max-width: 1480px;
   margin: 0 auto;
@@ -311,7 +311,7 @@
   height: 7px;
   flex: none;
   display: inline-block;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--rt-muted);
 }
 
@@ -712,7 +712,7 @@
 .rt-token-split {
   height: 3px;
   margin-top: 10px;
-  border-radius: 999px;
+  border-radius: 8px;
   overflow: hidden;
   background: color-mix(in srgb, var(--rt-accent) 17%, transparent);
 }
@@ -871,7 +871,7 @@
 .rt-chart-legend i.is-line {
   width: 11px;
   height: 2px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--rt-accent);
 }
 
@@ -1041,7 +1041,7 @@
 .rt-outcome-bar {
   position: relative;
   height: 8px;
-  border-radius: 999px;
+  border-radius: 8px;
   overflow: hidden;
   background: color-mix(in srgb, var(--rt-danger) 32%, var(--rt-surface-solid));
 }
@@ -1129,7 +1129,7 @@
 
 .rt-latency-track {
   height: 5px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--rt-text) 7%, transparent);
   overflow: hidden;
 }
@@ -1412,7 +1412,7 @@
 .rt-call-volume > span {
   height: 4px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--rt-text) 7%, transparent);
 }
 
@@ -1822,7 +1822,7 @@ button.rt-table-status:hover {
 
 .rt-meter-track {
   height: 5px;
-  border-radius: 999px;
+  border-radius: 8px;
   overflow: hidden;
   background: color-mix(in srgb, var(--rt-text) 8%, transparent);
 }

@@ -449,7 +449,7 @@
   content: "";
   display: block;
   height: 10px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--lx-fill);
   animation: wx-lx-skeleton 1.4s ease-in-out infinite;
   width: 78%;
@@ -462,7 +462,7 @@
   display: block;
   height: 10px;
   margin-top: 8px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--lx-fill);
   animation: wx-lx-skeleton 1.4s ease-in-out infinite;
   animation-delay: .2s;
@@ -647,7 +647,7 @@
 .wx-root .office-file-card__chip {
 
   flex: none;
-  border-radius: 999px;
+  border-radius: 8px;
   padding: 1px 5px;
   color: var(--lx-text3);
   background: var(--lx-fill);
@@ -772,7 +772,7 @@
 
   min-width: 16px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--lx-text3);
   background: var(--lx-fill);
   font-family: var(--font-mono, var(--mono));

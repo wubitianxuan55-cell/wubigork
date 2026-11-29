@@ -197,7 +197,7 @@ function buildStardust(): StardustNode[] {
   return nodes
 }
 
-/** Exact deterministic particle set from Bloom 0.29 starlight.ts. */
+/** Exact deterministic particle set from Bloom 0.30.1 starlight.ts. */
 const BloomStardust: React.FC = () => {
   const nodes = useMemo(buildStardust, [])
   return (

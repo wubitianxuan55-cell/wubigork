@@ -257,7 +257,7 @@ const SearchModal: React.FC<SearchModalProps> = ({ open, onClose, space }) => {
               style={{
                 border: `1px solid ${scope === o.value ? C('color-primary') : C('color-border')}`,
                 color: scope === o.value ? C('color-primary') : C('color-text-secondary'),
-                background: 'transparent', borderRadius: 999, padding: '2px 12px',
+                background: 'transparent', borderRadius: 8, padding: '2px 12px',
                 fontSize: 12, cursor: 'pointer',
               }}
             >

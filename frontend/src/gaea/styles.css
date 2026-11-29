@@ -53,22 +53,23 @@
      ChatCodeBlock 同用；--hl-* 生效令牌仍在此名下由该文件定义） ── */
 
   /* ── layout ────────────────────────────────────────────────────────── */
-  --radius: var(--md-sys-radius-md, 12px); /* v4.256 桥接 M3 圆角令牌（原 9px 孤值收敛） */
+  --radius: var(--md-sys-radius-md, 8px);
   --maxw: min(1000px, 100%);
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans",
     "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
 
   /* ── motion ────────────────────────────────────────────────────────── */
-  --dur-fast: 120ms;
-  --dur-base: 180ms;
-  --dur-slow: 340ms;
-  --dur-slower: 420ms;
-  --ease-out: cubic-bezier(0.2, 0.72, 0.2, 1);
-  --ease-decelerate: cubic-bezier(0.2, 0.7, 0.1, 1);
-  --ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --motion-pop-scale: 0.98;
-  --motion-rise: 4px;
+  --dur-fast: 100ms;
+  --dur-base: 160ms;
+  --dur-slow: 220ms;
+  --dur-slower: 280ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-decelerate: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-pop-scale: 0.97;
+  --motion-rise: 5px;
 
   /* ── --ds-* canonical 令牌完整定义（3.0 Wave 2 补全，此前仅 2/14 定义、27 处消费失效）── */
   --ds-bg-app: var(--bg);
@@ -77,11 +78,11 @@
   --ds-gradient-topbar: linear-gradient(90deg, var(--bg) 0%, var(--bg-soft) 100%);
   --ds-font-display: var(--sans);
   --ds-font-mono: var(--mono);
-  --ds-radius-sm: var(--md-sys-radius-sm, 8px);
-  --ds-radius-lg: var(--md-sys-radius-lg, 16px);
-  --ds-radius-xl: var(--md-sys-radius-xl, 28px);
-  --ds-radius-3xl: 24px;
-  --ds-radius-pill: 999px;
+  --ds-radius-sm: var(--md-sys-radius-sm, 6px);
+  --ds-radius-lg: var(--md-sys-radius-lg, 10px);
+  --ds-radius-xl: var(--md-sys-radius-xl, 12px);
+  --ds-radius-3xl: var(--md-sys-radius-xl, 12px);
+  --ds-radius-pill: var(--md-sys-radius-md, 8px);
   --ds-shadow-card: var(--md-sys-elevation-2);
   --ds-shadow-card-hover: var(--md-sys-elevation-3);
   --ds-shadow-panel: var(--md-sys-elevation-3);
@@ -797,7 +798,7 @@ select:focus-visible,
   content: "";
   position: absolute;
   inset: -12px -4px -16px -4px;
-  border-radius: 20px;
+  border-radius: 12px;
   background:
     radial-gradient(circle at top left, color-mix(in srgb, var(--accent) 7%, transparent), transparent 28%),
     radial-gradient(circle at right 14% bottom 18%, color-mix(in srgb, var(--accent) 4%, transparent), transparent 24%);
@@ -841,7 +842,7 @@ body::after {
   flex-direction: column;
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 10px;
   box-shadow: var(--ds-shadow-dropdown);
   overflow: hidden;
   animation: palette-in 0.16s cubic-bezier(0.34, 1.4, 0.5, 1);

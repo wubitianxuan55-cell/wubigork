@@ -89,7 +89,7 @@
   width: 6px;
   height: 6px;
   flex: none;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--ok, var(--md-sys-color-success));
 }
 

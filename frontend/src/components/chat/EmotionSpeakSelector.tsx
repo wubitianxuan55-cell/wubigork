@@ -57,7 +57,7 @@ export const EmotionSpeakSelector: React.FC<EmotionSpeakSelectorProps> = ({ valu
             onClick={() => pick(e.value)}
             onKeyDown={ev => { if (ev.key === 'Enter') pick(e.value) }}
             style={active ? activeStyle : rowStyle}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: e.color, display: 'inline-block', flexShrink: 0 }} />
+            <span style={{ width: 8, height: 8, borderRadius: '30%', background: e.color, display: 'inline-block', flexShrink: 0 }} />
             <span>{e.label}</span>
             {active && <CheckOutlined style={{ marginLeft: 'auto', color: '#f472b6', fontSize: 11 }} />} {/* hex-exempt 品牌识别色（轻语玫红，选中态） */}
           </div>
@@ -84,7 +84,7 @@ export const EmotionSpeakSelector: React.FC<EmotionSpeakSelectorProps> = ({ valu
           <SmileOutlined style={{ fontSize: 12 }} />
           {effectiveLabel ? (
             <>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: effectiveColor, display: 'inline-block' }} />
+              <span style={{ width: 8, height: 8, borderRadius: '30%', background: effectiveColor, display: 'inline-block' }} />
               {effectiveLabel}
             </>
           ) : (

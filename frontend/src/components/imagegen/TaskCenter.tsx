@@ -281,7 +281,7 @@ export const TaskCenter: React.FC<Props> = ({
                         {q.task.prompt || '(空提示词)'}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
-                        <Tag color={meta.color} style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 999 }}>
+                        <Tag color={meta.color} style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 8 }}>
                           {meta.label}
                         </Tag>
                         <Typography.Text style={{ fontSize: 10, color: C('color-text-secondary') }}>
@@ -295,12 +295,12 @@ export const TaskCenter: React.FC<Props> = ({
               <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                 {activeRunning && (
                   <Button size="small" block icon={<CloseCircleOutlined />} onClick={onCancelQueue}
-                    style={{ borderRadius: 999, fontSize: 11 }}>
+                    style={{ borderRadius: 8, fontSize: 11 }}>
                     取消排队
                   </Button>
                 )}
                 <Button size="small" block icon={<DeleteOutlined />} onClick={onClearQueue}
-                  style={{ borderRadius: 999, fontSize: 11 }}>
+                  style={{ borderRadius: 8, fontSize: 11 }}>
                   清空记录
                 </Button>
               </div>
@@ -328,7 +328,7 @@ export const TaskCenter: React.FC<Props> = ({
               placeholder="搜索模板"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              style={{ borderRadius: 999, fontSize: 12 }}
+              style={{ borderRadius: 8, fontSize: 12 }}
             />
 
             {customMatch.length > 0 && (
@@ -364,7 +364,7 @@ export const TaskCenter: React.FC<Props> = ({
             )}
 
             <Button size="small" block icon={<AppstoreOutlined />} onClick={onManageTemplates}
-              style={{ borderRadius: 999, fontSize: 11, marginTop: 2 }}>
+              style={{ borderRadius: 8, fontSize: 11, marginTop: 2 }}>
               管理模板库
             </Button>
           </div>
@@ -382,7 +382,7 @@ const TemplateGroup: React.FC<{
 }> = ({ title, color, items, onApply }) => (
   <div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 5 }}>
-      <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, flexShrink: 0 }} />
+      <span style={{ width: 7, height: 7, borderRadius: '30%', background: color, flexShrink: 0 }} />
       <Typography.Text style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', color: C('color-text-secondary') }}>
         {title}
       </Typography.Text>

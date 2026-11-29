@@ -25,7 +25,7 @@ const ChatPersonaBarInner: React.FC<ChatPersonaBarProps> = ({
       <div className="chat-persona-meta">
         <Typography.Text strong style={{ fontSize: 14, color: C('color-text') }}>{companionName}</Typography.Text>
         <span className="chat-chip" style={{ color: 'var(--gaea-glow)', borderColor: 'color-mix(in srgb, var(--gaea-glow) 30%, transparent)' }}>
-          <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--gaea-glow)' }} />
+          <span style={{ width: 6, height: 6, borderRadius: '30%', background: 'var(--gaea-glow)' }} />
           AI 陪伴
         </span>
       </div>
@@ -33,7 +33,7 @@ const ChatPersonaBarInner: React.FC<ChatPersonaBarProps> = ({
     <PersonaPicker activeId={activeId}
       onSelect={onSelect} onManage={onManage}>
       <Button type="primary" size="small" icon={<SwapOutlined />}
-        style={{ borderRadius: 16, height: 30, fontSize: 12, flexShrink: 0 }}>
+        style={{ borderRadius: 10, height: 30, fontSize: 12, flexShrink: 0 }}>
         选择角色
       </Button>
     </PersonaPicker>

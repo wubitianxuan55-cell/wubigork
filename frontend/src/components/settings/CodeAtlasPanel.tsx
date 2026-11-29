@@ -420,7 +420,7 @@ const CodeAtlasPanel: React.FC = () => {
             <span
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 5,
-                padding: '2px 8px', borderRadius: 999,
+                padding: '2px 8px', borderRadius: 8,
                 background: 'color-mix(in srgb, var(--gaea-glow) 10%, transparent)',
                 border: '1px solid color-mix(in srgb, var(--gaea-glow) 30%, transparent)',
                 color: 'var(--md-sys-color-text)', fontSize: 11,

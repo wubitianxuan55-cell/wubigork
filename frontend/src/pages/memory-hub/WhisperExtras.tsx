@@ -44,7 +44,7 @@ function EmotionDot({ label }: { label: string }) {
   return (
     <span
       aria-hidden="true"
-      style={{ display: "inline-block", width: 6, height: 6, borderRadius: "50%", background: emotionTone(label), flexShrink: 0 }}
+      style={{ display: "inline-block", width: 6, height: 6, borderRadius: '30%', background: emotionTone(label), flexShrink: 0 }}
     />
   );
 }

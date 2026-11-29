@@ -194,7 +194,7 @@ describe('gaea 四层外观架构', () => {
     expect(settings).toContain('background-color: color-mix(in srgb, var(--gaea-surface-raised) 72%, transparent)')
   })
 
-  it('颜色令牌对齐 Bloom 0.29 的可读轨、文案阶梯与状态 tertiary', () => {
+  it('颜色令牌对齐 Bloom 0.30.1 的可读轨、文案阶梯与状态 tertiary', () => {
     const tokens = readFileSync(join(frontendRoot, 'theme/tokens.ts'), 'utf8')
     const app = readFileSync(join(frontendRoot, 'App.tsx'), 'utf8')
     const semantic = readFileSync(join(frontendRoot, 'gaea/appearance/semantic.css'), 'utf8')

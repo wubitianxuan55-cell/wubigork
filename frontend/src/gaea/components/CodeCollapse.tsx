@@ -61,7 +61,7 @@ export function CodeCollapse({
       >
         <span
           style={{
-            display: "inline-flex", alignItems: "center", padding: "3px 12px", borderRadius: 999,
+            display: "inline-flex", alignItems: "center", padding: "3px 12px", borderRadius: 8,
             border: "1px solid var(--md-sys-color-outline-variant)",
              background: "var(--gaea-surface-high)",
              color: "var(--gaea-ink-secondary)", fontSize: 10.5,

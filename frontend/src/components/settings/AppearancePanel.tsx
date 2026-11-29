@@ -46,7 +46,7 @@ function useThemeOptions(): ThemeOption[] {
 function ThemeOrb({ color, size = 20 }: { color: string; size?: number }) {
   return (
     <span style={{
-      width: size, height: size, borderRadius: '50%', flexShrink: 0,
+      width: size, height: size, borderRadius: '30%', flexShrink: 0,
       background: `radial-gradient(circle at 35% 30%, ${color}, color-mix(in srgb, ${color} 45%, var(--md-sys-color-surface-dim)))`,
       boxShadow: `var(--gaea-shadow-raised)`,
     }} />
@@ -59,7 +59,7 @@ function AppearancePreview({ t, previewing }: { t: ThemeOption; previewing: bool
   const tr = useT()
   return (
     <div style={{
-      borderRadius: 16, overflow: 'hidden',
+      borderRadius: 10, overflow: 'hidden',
       border: '1px solid var(--md-sys-color-outline-variant)',
       boxShadow: 'var(--gaea-shadow-raised)',
       transition: 'all var(--md-sys-transition-fast)',
@@ -80,7 +80,7 @@ function AppearancePreview({ t, previewing }: { t: ThemeOption; previewing: bool
           </span>
           <span style={{
             marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 3,
-            fontSize: 10, padding: '2px 8px', borderRadius: 999,
+            fontSize: 10, padding: '2px 8px', borderRadius: 8,
             color: 'var(--md-sys-color-success)',
             border: '1px solid color-mix(in srgb, var(--md-sys-color-success) 30%, transparent)',
             background: 'color-mix(in srgb, var(--md-sys-color-success) 10%, transparent)',
@@ -96,7 +96,7 @@ function AppearancePreview({ t, previewing }: { t: ThemeOption; previewing: bool
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
             <span style={{
-              width: 16, height: 16, borderRadius: '50%',
+              width: 16, height: 16, borderRadius: '30%',
               background: `radial-gradient(circle at 35% 30%, ${t.color}, color-mix(in srgb, ${t.color} 45%, var(--md-sys-color-surface-dim)))`,
               boxShadow: 'var(--gaea-shadow-raised)',
             }} />
@@ -405,7 +405,7 @@ export const SurfacePanel: React.FC = () => {
   )
 }
 
-/** AmbiencePanel — 亮色与深色背景分别保存，对齐 Bloom 0.29 的两套氛围预设。 */
+/** AmbiencePanel — 亮色与深色背景分别保存，对齐 Bloom 0.30.1 的两套氛围预设。 */
 export const AmbiencePanel: React.FC = () => {
   const t = useT()
   const darkMode = useAppStore((s) => s.darkMode)

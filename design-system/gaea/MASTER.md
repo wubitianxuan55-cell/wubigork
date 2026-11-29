@@ -3,8 +3,9 @@
 > **当前覆盖（2026-11-22）：v4「Bloom Surface」**。配色、材质、背景与壳层映射以
 > `design-system/gaea/appearance-system-v4.md` 为准；本文件以下 v3 规则仅保留历史
 > 结构信息，与 v4 冲突时以 v4 为准。旧 7 套主题已删除，现有主题为 Bloom 15 套
-> 全量配色入口；自动换色同样使用 15 套。顶栏采用 Bloom 0.29 六列色块网格，
-> 材质与亮暗背景细节收在设置页。
+> 全量配色入口；自动换色同样使用 15 套。顶栏采用 Bloom 0.30.1 六列色块网格，
+> 材质与亮暗背景细节收在设置页。2026-11-29 起，全部圆角统一为紧凑尺度并叠加
+> `superellipse(1.5)` 连续曲率；不得保留大圆角或真圆控件例外。
 
 > **LOGIC:** When building a specific page, first check `design-system/gaea/pages/[page-name].md`.
 > If that file exists, its rules **override** this Master file.

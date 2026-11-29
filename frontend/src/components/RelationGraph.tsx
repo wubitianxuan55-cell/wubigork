@@ -452,7 +452,7 @@ const RelationGraph: React.FC<RelationGraphProps> = ({
           color: 'var(--color-text)', boxShadow: '0 4px 16px rgba(0,0,0,0.35)',
         }}>
           <div style={{ fontWeight: 600, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ width: 8, height: 8, borderRadius: selectedNode.kind === 'career' ? 1 : '50%', background: selectedNode.color || '#6b7280', display: 'inline-block' }} />
+            <span style={{ width: 8, height: 8, borderRadius: selectedNode.kind === 'career' ? 1 : '30%', background: selectedNode.color || '#6b7280', display: 'inline-block' }} />
             {selectedNode.name}
           </div>
           {selectedNode.kind === 'character' && (
@@ -537,7 +537,7 @@ const Legend: React.FC = () => (
       <div style={{ color: 'var(--color-text)', fontWeight: 600, marginBottom: 4, fontSize: 11 }}>角色</div>
       {Object.entries(roleCN).map(([k, v]) => (
         <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 6, lineHeight: '18px' }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: roleColorTokens[k], flexShrink: 0 }} />
+          <span style={{ width: 8, height: 8, borderRadius: '30%', background: roleColorTokens[k], flexShrink: 0 }} />
           <span>{v}</span>
         </div>
       ))}
@@ -545,7 +545,7 @@ const Legend: React.FC = () => (
     <div>
       <div style={{ color: 'var(--color-text)', fontWeight: 600, marginBottom: 4, fontSize: 11 }}>组织</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, lineHeight: '18px' }}>
-        <span style={{ width: 10, height: 10, borderRadius: '50%', background: orgColorToken, flexShrink: 0 }} />
+        <span style={{ width: 10, height: 10, borderRadius: '30%', background: orgColorToken, flexShrink: 0 }} />
         <span>势力/组织</span>
       </div>
       <div style={{ color: 'var(--color-text)', fontWeight: 600, marginBottom: 4 }}>结构边（§7.5）</div>

@@ -161,7 +161,7 @@ const ChatTopicSidebar: React.FC<ChatTopicSidebarProps> = ({
             {visibleTopics.length === 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '48px 16px', textAlign: 'center' }}>
                 <div style={{
-                  width: 48, height: 48, borderRadius: 14,
+                  width: 48, height: 48, borderRadius: 10,
                   background: `${C('color-primary')}10`,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   marginBottom: 14,

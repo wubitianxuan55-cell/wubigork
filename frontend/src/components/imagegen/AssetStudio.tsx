@@ -168,7 +168,7 @@ export const AssetStudio: React.FC<{
       {/* 顶条：返回 + 标题 + 去素材库出口 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, flexWrap: 'wrap' }}>
         <Button size="small" icon={<ArrowLeftOutlined />} onClick={onClose}
-          style={{ borderRadius: 999, fontSize: 12 }}>
+          style={{ borderRadius: 8, fontSize: 12 }}>
           {t('imagehubT1.libraryBack')}
         </Button>
         <Typography.Text style={{ fontSize: 13, fontWeight: 600 }}>
@@ -179,7 +179,7 @@ export const AssetStudio: React.FC<{
         </Typography.Text>
         <div style={{ marginLeft: 'auto' }}>
           <Button size="small" icon={<FileImageOutlined />} onClick={onOpenLibrary}
-            style={{ borderRadius: 999, fontSize: 12 }}>
+            style={{ borderRadius: 8, fontSize: 12 }}>
             {t('imagehubT1.studioWorksOpenLib')}
           </Button>
         </div>
@@ -226,7 +226,7 @@ export const AssetStudio: React.FC<{
           {chars.length < charTotal && (
             <div style={{ marginTop: 8 }}>
               <Button size="small" onClick={() => void loadChars(charPage + 1)}
-                style={{ borderRadius: 999, fontSize: 12 }}>
+                style={{ borderRadius: 8, fontSize: 12 }}>
                 {t('imagehubT1.loadMore')}
               </Button>
             </div>
@@ -322,7 +322,7 @@ export const AssetStudio: React.FC<{
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       {tp.icon && <span style={{ fontSize: 12 }}>{tp.icon}</span>}
                       <Typography.Text style={{ fontSize: 12, fontWeight: 600 }}>{tp.label}</Typography.Text>
-                      {tp.size && <Tag style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 999 }}>{tp.size}</Tag>}
+                      {tp.size && <Tag style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 8 }}>{tp.size}</Tag>}
                     </div>
                     {tp.description && (
                       <Typography.Text type="secondary" style={{ fontSize: 10.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
@@ -331,7 +331,7 @@ export const AssetStudio: React.FC<{
                     )}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       {(tp.tags || []).slice(0, 3).map((x) => (
-                        <Tag key={x} style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 999 }}>{x}</Tag>
+                        <Tag key={x} style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px', borderRadius: 8 }}>{x}</Tag>
                       ))}
                       <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--color-primary)' }}>
                         {t('imagehubT1.studioTplApply')}
@@ -343,7 +343,7 @@ export const AssetStudio: React.FC<{
               {filteredTemplates.length > tplVisible && (
                 <div style={{ marginTop: 8 }}>
                   <Button size="small" onClick={() => setTplVisible((n) => n + TPL_PAGE_SIZE)}
-                    style={{ borderRadius: 999, fontSize: 12 }}>
+                    style={{ borderRadius: 8, fontSize: 12 }}>
                     {t('imagehubT1.loadMore')}
                   </Button>
                 </div>

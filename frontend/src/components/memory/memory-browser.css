@@ -274,7 +274,7 @@
   height: 18px;
   padding: 0 7px;
   border: 1px solid var(--mb-line-strong);
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--fg-dim);
   font-size: 11px;
   line-height: 1;
@@ -298,7 +298,7 @@
 .mb-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 30%;
   background: var(--mb-src, var(--accent));
 }
 

@@ -345,13 +345,17 @@ export function getBloomThemeTokens(base: ThemePreset, darkMode: boolean): Theme
     sidebarNavActiveAccent: mixTransparent(accent, darkMode ? 80 : 86),
     sidebarNavHover: mixTransparent(text, 95),
     ...elevationTokens(darkMode, palette.morandi),
-    radiusSm: '8px',
-    radiusMd: '12px',
-    radiusLg: '16px',
-    radiusXl: '24px',
-    transitionFast: '160ms cubic-bezier(0.2, 0.8, 0.2, 1)',
-    transitionNormal: '240ms cubic-bezier(0.2, 0.8, 0.2, 1)',
-    transitionSlow: '320ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+    // iOS-inspired compact web scale. Continuous curvature is applied by
+    // appearance/corner-shape.css; these remain plain-radius fallbacks.
+    radiusSm: '6px',
+    radiusMd: '8px',
+    radiusLg: '10px',
+    radiusXl: '12px',
+    // Short, interruptible state transitions. Exit animations opt into the
+    // faster end of this range instead of inheriting a long global duration.
+    transitionFast: '100ms cubic-bezier(0.22, 1, 0.36, 1)',
+    transitionNormal: '160ms cubic-bezier(0.22, 1, 0.36, 1)',
+    transitionSlow: '220ms cubic-bezier(0.22, 1, 0.36, 1)',
     accentRgb: rgbTuple(accent),
     ambienceRgb: palette.morandi.replace(/\s+/g, ''),
     motion1: motion[0],

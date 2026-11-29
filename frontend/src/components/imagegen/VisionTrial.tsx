@@ -237,7 +237,7 @@ export const VisionTrial: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       {/* 顶条：返回 + 标题 + 原语徽标 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, flexWrap: 'wrap' }}>
         <Button size="small" icon={<ArrowLeftOutlined />} onClick={onClose}
-          style={{ borderRadius: 999, fontSize: 12 }}>
+          style={{ borderRadius: 8, fontSize: 12 }}>
           {t('imagehubT1.libraryBack')}
         </Button>
         <Typography.Text style={{ fontSize: 13, fontWeight: 600 }}>
@@ -396,7 +396,7 @@ export const VisionTrial: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     </div>
                   )}
                   <Tag color={h.action === 'understand' ? 'geekblue' : 'cyan'}
-                    style={{ marginInlineEnd: 0, marginTop: 4, fontSize: 10, lineHeight: '16px', borderRadius: 999 }}>
+                    style={{ marginInlineEnd: 0, marginTop: 4, fontSize: 10, lineHeight: '16px', borderRadius: 8 }}>
                     {h.action === 'understand' ? t('imagehubT1.visionCapUnderstand') : t('imagehubT1.visionCapRead')}
                   </Tag>
                 </button>

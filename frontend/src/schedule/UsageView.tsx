@@ -185,7 +185,7 @@ export const UsageView: React.FC<{ usage: UsageResult }> = ({ usage }) => {
                       <span
                         style={{
                           position: 'absolute', top: 1, right: 1, width: 4, height: 4,
-                          borderRadius: '50%', background: OVER_COLOR,
+                          borderRadius: '30%', background: OVER_COLOR,
                         }}
                       />
                     )}
