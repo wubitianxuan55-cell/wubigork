@@ -23,8 +23,14 @@
   定向 vitest 49/49（新增 mount 冒烟 2 例）。
 - **真机走查**（vite `?mock=1&ctx=upstream` + Edge CDP 截图，`.tmp/ctx-upstream2.png`）：
   上游统计 / Token 环 / 当前上下文堆叠条 / 上下文浏览器全部用 gaea 数据渲染，版本显示 0.88.0。
-- **余**：文学板块接线；`contextHeaders`（request_header 聚合）与 `agentTeam/subagentCatalog`
-  投影；删旧 `ContextView`+28 个 `context/*`；亮暗/宽窄走查；上游升版后的 sync 演练。
+- **第二轮（同日）**：文学板块接同一开关（`wenxue/components/ContextViewSwitch.tsx`，共用
+  `contextui/mount/upstreamFlag.ts`）；`agentTeam / subagentCatalog` 由 `AgentNetwork` 映射
+  （`adapter/team.ts`，root=lead、children=teammates），办公开关订阅 `agentNetworkStore` 传入
+  `family`——提交 `376ede23`。走查：1680 宽布局正常；**1100 窄窗**单列可读，但右侧插件卡
+  横向溢出、统计行挤成两列；**编队行仍空**（该行吃 `FamilyTotals` 成本口径，不是 agentTeam）；
+  `contextHeaders` 仍缺——request_header 聚合在 Go 侧没有导出 binding，需补 `GaeaContextHeaders`。
+- **余**：`contextHeaders` 的 Go binding；窄窗溢出与 FamilyTotals 行；亮色走查；删旧
+  `ContextView`+28 个 `context/*`；上游升版后的 sync 演练。
 
 ## 2026-11-29 外观批提交 a2250945 + 干净树打包装机（Bloom 逐项对齐续批）
 
