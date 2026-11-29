@@ -1,3 +1,9 @@
+- **再加一包（6bb3e7bb）**：装机后主树又落了一笔记忆面板删除入口（`6bb3e7bb`），为使装机版吃满
+  token 桥 + 记忆删除两笔，从该 tip 重打：干净树 `.worktrees/pkg-6bb3e7bb`，前端 37.95s、wails 构建成功；
+  payload 冒烟 200；INSTALL OK（**PID 42192**，started 15:38:55 > build 15:38:05）；包
+  `releases/gaea-context-tokens-20261129-6bb3e7bb/`（exe `4051e1b5…`）；四件回写 `build/bin` 与装机位一致。
+  安装时遇到一次 `gaea.exe` 文件占用（Copy-Item IOException），确认无 gaea 进程后重试即过。
+
 ## 2026-11-29 上下文 UI 底色/分区修复：DSH token 桥 + 打包装机（2130e9ed）
 
 - **现象**：上游 dsh-context 组件读 `--dsw-alias-*`（bg-layer / border-l* / label-* / state-* / shadow），
