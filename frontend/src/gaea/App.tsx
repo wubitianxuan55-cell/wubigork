@@ -36,7 +36,7 @@ const HistoryPanel = lazy(() => import("./components/HistoryPanel").then(m => ({
 const CapabilitiesPanel = lazy(() => import("./components/CapabilitiesPanel").then(m => ({ default: m.CapabilitiesPanel })));
 import { WorkspacePane } from "./components/WorkspacePane";
 import { ChatTabs, type ChatTabId } from "./components/ChatTabs";
-import { ContextView } from "./components/ContextView";
+import { ContextViewSwitch } from "./components/ContextViewSwitch";
 import { Insights } from "./components/context/Insights";
 import { Fleet } from "./components/context/Fleet";
 import { ContextModal, ContextPill } from "./components/ContextModal";
@@ -969,7 +969,7 @@ export default function App() {
                     )}
                     {chatTab === "trajectory" && <TrajectoryView running={state.running} sessionPath={currentSessionPath ?? undefined} />}
                     {chatTab === "context" && (
-                      <ContextView
+                      <ContextViewSwitch
                         running={state.running}
                         sessionPath={currentSessionPath ?? undefined}
                         contextWindow={state.context.window}
