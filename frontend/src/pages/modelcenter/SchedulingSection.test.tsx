@@ -64,6 +64,10 @@ describe('SchedulingSection · 故障转移开关卡（C 刀）', () => {
 
   it('切换开关调用 setEngineFailover(true)，成功后芯片更新为「已开启」', async () => {
     mocks.getEngineFailover.mockResolvedValue(false)
+    // 开启成功后组件会回读一次；mock 必须跟着变，否则满载下回读覆盖本地态。
+    mocks.setEngineFailover.mockImplementation(async () => {
+      mocks.getEngineFailover.mockResolvedValue(true)
+    })
     render(<SchedulingSection />)
     const sw = await waitFor(() => {
       const s = failoverCard().querySelector('button[role="switch"]')
