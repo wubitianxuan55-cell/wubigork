@@ -1,3 +1,24 @@
+## 2026-11-29 上下文/洞察/编队上游化：合分支 + 干净树打包 + 装机（852acae3）
+
+- **合分支**：`context-vendor` 13 个提交合入 main（父 `06e6df8a` 记忆体系重建），merge commit
+  **`852acae3`**。冲突 7 处：App/文学 App 取 main 版后改回 switch 接线；bridge 四表取 main 版后补
+  `ContextHeaders`；`progress.md` 用「本分支新增段 + main 全文」拼接；生成物
+  `bindingNames.ts`/`mock/bindingSignatures.ts` 用 `gen_bindings` 再生（**657** 名）。
+- **构建**：干净工作树 `.worktrees/pkg-852acae3`（detached 852acae3，junction node_modules）；
+  前端 `npm run build` **24.41s**；`wails build -s -ldflags "-s -w" -trimpath` **51.548s**
+  （ucrt64 cgo、bindings 未跳过）。构建前按纪律杀掉在跑的 gaea PID 34724，并把三 DLL 预置进
+  工作树 `build/bin` 作为 gen_bindings 的 PATH 前置。
+- **冒烟**：payload 正式路径 `/api/health` **200**（PID 19344 已回收）。
+- **装机**：INSTALL OK，新壳 **PID 30628**，started 15:23:55 > build 15:22:50；桌面仅 `gaea.lnk`。
+- **回写**：包版四件回写主树 `build/bin`，与 `C:\AI\gaea-app`、payload 三方逐件哈希一致。
+- **包**：`releases/gaea-context-vendor-20261129-852acae3/`
+  - `payload/`：gaea.exe 61,741,568 B + 三 DLL（DLL 哈希与 bloom029 基线一致）
+  - 二进制 zip 33,829,246 B；源码 zip 832,866,704 B；`PACKAGE-INFO.md`；`SHA256SUMS.txt`
+  - exe SHA256 `a0f68586b75117fc2c3cb1ab3c7d797c888f56e76724cf3e815a9b4aef3f8534`
+- **未动**：主树既有的未提交记忆 UI 改动（`frontend/src/components/memory/*` 5 件，mtime 15:23）
+  与 `.gaea/AGENTS.md` 保持原样，不并入本包。
+- **未推**：仅本地合入 + 打包 + 装机；push 待令。
+
 ## 2026-11-29 上下文页改用上游 dsh-context 组件（vendor + adapter，P0/P1）
 
 - **来源**：用户令「gaea 上下文功能对齐 dsh-context 最新版，对齐很痛苦，能不能直接挂载插件」。
