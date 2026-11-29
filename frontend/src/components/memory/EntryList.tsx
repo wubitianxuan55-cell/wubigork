@@ -8,7 +8,7 @@
 // 只有先点开笔记卡才找得到）。图标是卡片的兄弟节点——按钮里不能再套按钮。
 
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
-import { AlertCircle, Inbox, Loader2, RefreshCw, Trash2 } from "../../gaea/icons";
+import { AlertCircle, Inbox, Loader2, Pencil, RefreshCw, Trash2 } from "../../gaea/icons";
 import { t } from "./i18n";
 import { entryKeyOf } from "./types";
 import type { MemEntriesState, MemEntry, MemLocale } from "./types";
@@ -23,6 +23,15 @@ export interface EntryListProps {
   onDelete?: (entry: MemEntry) => void;
   /** 这一条给不给删除图标（挂载方按操作表判断：这条有没有「删除」动作）。缺省都给。 */
   canDelete?: (entry: MemEntry) => boolean;
+  /** 卡片上的编辑入口：直接打开这一条的行内编辑器。 */
+  onEdit?: (entry: MemEntry) => void;
+  /** 这一条给不给编辑图标（只有当前可写且未回收的条目有 editor 动作）。 */
+  canEdit?: (entry: MemEntry) => boolean;
+  /** 批量选择状态；不传 = 不显示选择框。 */
+  checkedKeys?: Set<string>;
+  onToggleChecked?: (entry: MemEntry) => void;
+  checkedAll?: boolean;
+  onToggleAll?: () => void;
   /** 多板块列表：每张卡写明板块。 */
   showSource?: boolean;
   sourceLabel?: (source: string) => string | undefined;
@@ -68,7 +77,21 @@ export function EntryList(p: EntryListProps) {
   const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   if (state.status === "loading") {
-    return <State icon={<Loader2 className="mb-spin" aria-hidden="true" />} text={t(locale, "loading")} />;
+    return (
+      <div className="mb-state mb-state--loading" role="status">
+        <span className="mb-state-icon"><Loader2 className="mb-spin" aria-hidden="true" /></span>
+        <span className="mb-state-text">{t(locale, "loading")}</span>
+        <div className="mb-skeleton" aria-hidden="true">
+          {[0, 1, 2].map((n) => (
+            <span key={n} className="mb-skeleton-row">
+              <i />
+              <b />
+              <em />
+            </span>
+          ))}
+        </div>
+      </div>
+    );
   }
   if (state.status === "error") {
     return (
@@ -87,7 +110,16 @@ export function EntryList(p: EntryListProps) {
     );
   }
   if (state.entries.length === 0) {
-    return <State icon={<Inbox className="mb-state-icon" aria-hidden="true" />} text={p.emptyHint ?? t(locale, p.hasFilter ? "emptyFiltered" : "emptyPlain")} />;
+    return (
+      <State
+        icon={(
+          <span className="mb-empty-mark">
+            <Inbox aria-hidden="true" />
+          </span>
+        )}
+        text={p.emptyHint ?? t(locale, p.hasFilter ? "emptyFiltered" : "emptyPlain")}
+      />
+    );
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -108,6 +140,23 @@ export function EntryList(p: EntryListProps) {
 
   return (
     <div className="mb-list-wrap">
+      <div className="mb-list-head">
+        <span>{t(locale, "listLabel")}</span>
+        <span className="mb-list-meta">
+          {p.checkedKeys && p.onToggleAll && (
+            <label className="mb-check-all">
+              <input
+                type="checkbox"
+                checked={p.checkedAll === true}
+                onChange={p.onToggleAll}
+                aria-label={t(locale, "selectAllEntries")}
+              />
+              {t(locale, "selectAll")}
+            </label>
+          )}
+          <span>{t(locale, "countAll", { total: state.total })}</span>
+        </span>
+      </div>
       <div
         className="mb-list"
         role="listbox"
@@ -118,10 +167,21 @@ export function EntryList(p: EntryListProps) {
         {state.entries.map((entry, i) => {
           const key = entryKeyOf(entry);
           const selected = key === p.selectedKey;
+          const checked = !!p.checkedKeys?.has(key);
           const origin = originLine(locale, entry, p);
           const deletable = !!p.onDelete && entry.status !== "archived" && entry.status !== "history" && (!p.canDelete || p.canDelete(entry));
+          const editable = !!p.onEdit && (!p.canEdit || p.canEdit(entry));
           return (
-            <div key={key} role="none" className={`mb-card-wrap${selected ? " is-selected" : ""}`}>
+            <div key={key} role="none" className={`mb-card-wrap${selected ? " is-selected" : ""}${checked ? " is-checked" : ""}`}>
+            {p.checkedKeys && p.onToggleChecked && (
+              <input
+                type="checkbox"
+                className="mb-card-check"
+                checked={checked}
+                onChange={() => p.onToggleChecked?.(entry)}
+                aria-label={`${t(locale, "selectEntry")}：${entry.title || entry.id}`}
+              />
+            )}
             <button
               ref={(el) => {
                 rowRefs.current[i] = el;
@@ -141,6 +201,7 @@ export function EntryList(p: EntryListProps) {
                 }
               }}
             >
+              <span className="mb-card-index" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
               <span className="mb-card-thread" aria-hidden="true" />
               <span className="mb-card-main">
                 <span className="mb-card-title">
@@ -151,20 +212,39 @@ export function EntryList(p: EntryListProps) {
                 {origin && <span className="mb-card-origin">{origin}</span>}
               </span>
             </button>
-            {deletable && (
-              <button
-                type="button"
-                className="mb-card-del"
-                aria-label={`${t(locale, "deleteEntry")}：${entry.title || entry.id}`}
-                title={t(locale, "actDeleteHint")}
-                data-testid="mem-card-delete"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  p.onDelete?.(entry);
-                }}
-              >
-                <Trash2 size={13} aria-hidden="true" />
-              </button>
+            {(editable || deletable) && (
+              <span className="mb-card-actions">
+                {editable && (
+                  <button
+                    type="button"
+                    className="mb-card-action mb-card-edit"
+                    aria-label={`${t(locale, "edit")}：${entry.title || entry.id}`}
+                    title={t(locale, "edit")}
+                    data-testid="mem-card-edit"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      p.onEdit?.(entry);
+                    }}
+                  >
+                    <Pencil size={13} aria-hidden="true" />
+                  </button>
+                )}
+                {deletable && (
+                  <button
+                    type="button"
+                    className="mb-card-action mb-card-del"
+                    aria-label={`${t(locale, "deleteEntry")}：${entry.title || entry.id}`}
+                    title={t(locale, "actDeleteHint")}
+                    data-testid="mem-card-delete"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      p.onDelete?.(entry);
+                    }}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                  </button>
+                )}
+              </span>
             )}
             </div>
           );

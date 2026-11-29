@@ -8,7 +8,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Input, Modal } from "antd";
 import { LeftOutlined } from "@ant-design/icons";
-import { AlertCircle, Inbox } from "../../gaea/icons";
+import { AlertCircle } from "../../gaea/icons";
 import { fmtTime, modeLabel, originLabel, sourceFallbackLabel, statusLabel, t } from "./i18n";
 import { useEntryActions, type EntryActionHandler } from "./useEntryActions";
 import type { MemAction, MemEntry, MemLocale } from "./types";
@@ -112,7 +112,11 @@ export function EntryDetail(p: EntryDetailProps) {
   if (!entry) {
     return (
       <div className="mb-detail mb-detail--empty">
-        <Inbox className="mb-state-icon" aria-hidden="true" />
+        <div className="mb-empty-desk" aria-hidden="true">
+          <span />
+          <span />
+          <i />
+        </div>
         <strong className="mb-state-title">{t(locale, "detailEmptyTitle")}</strong>
         <span className="mb-state-text">{p.emptyHint ?? t(locale, "detailEmptyHint")}</span>
       </div>
@@ -148,7 +152,7 @@ export function EntryDetail(p: EntryDetailProps) {
   const showStatus = entry.status !== "active";
 
   return (
-    <article className="mb-note" aria-busy={h.busyId !== null} data-testid="mem-note">
+    <article className="mb-note" aria-busy={h.busyId !== null} data-source={entry.source} data-testid="mem-note">
       <header className="mb-note-head">
         {p.onBack && (
           <button type="button" className="mb-icon-btn mb-back" aria-label={t(locale, "backToList")} onClick={p.onBack}>

@@ -44,6 +44,10 @@ function bridgeStub() {
 }
 
 const card = (name: string) => screen.getByRole("option", { name: new RegExp(name) });
+const openFilters = () => {
+  const trigger = screen.getByRole("button", { name: /筛选|Filters/ });
+  if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.click(trigger);
+};
 
 describe("MemoryBrowser", () => {
   it("按固定范围取数；选中一张念卡后笔记卡给出正文与来路", async () => {
@@ -101,6 +105,7 @@ describe("MemoryBrowser", () => {
     // 空库 vs 筛选后无命中是两句不同的话（状态用筹片切，不是下拉）
     render(<MemoryBrowser load={loader([])} />);
     expect(await screen.findByText("这里还没有记忆")).toBeTruthy();
+    openFilters();
     fireEvent.click(within(screen.getByRole("group", { name: "状态" })).getByRole("button", { name: "已失效" }));
     expect(await screen.findByText("没有符合条件的记忆")).toBeTruthy();
   });
@@ -109,6 +114,7 @@ describe("MemoryBrowser", () => {
     const load = loader([office()]);
     render(<MemoryBrowser load={load} />);
     await screen.findByText("取费口径");
+    openFilters();
     const group = screen.getByRole("group", { name: "状态" });
     fireEvent.click(within(group).getByRole("button", { name: "回收站" }));
     await waitFor(() => expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ status: "archived" })));
@@ -201,6 +207,23 @@ describe("MemoryBrowser", () => {
     expect(screen.getByText(/取费按 2020 版定额/)).toBeTruthy();
   });
 
+  it("卡片直接给编辑入口：不用先打开笔记卡也能进入这一条的行内编辑器", async () => {
+    const bridge = bridgeStub();
+    render(
+      <MemoryBrowser
+        load={loader([office()])}
+        editor={{ bridge, draftSource: "office" }}
+        actions={() => [{ id: "edit", label: "编辑", editor: true }]}
+      />,
+    );
+    await screen.findByText("取费口径");
+    const edit = screen.getByTestId("mem-card-edit");
+    expect(edit.getAttribute("aria-label")).toBe("编辑：取费口径");
+    fireEvent.click(edit);
+    const form = await screen.findByTestId("mem-editor");
+    expect((within(form).getByLabelText("标题") as HTMLInputElement).value).toBe("取费口径");
+  });
+
   it("「记一条」是便签：第一行标题、紧接短句摘要、其余正文；存下走 MemorySave 并通知", async () => {
     const bridge = bridgeStub();
     const onSaved = vi.fn();
@@ -261,6 +284,7 @@ describe("MemoryBrowser", () => {
     render(<MemoryBrowser load={loader([office()])} locale="en" />);
     await screen.findByText("取费口径");
     expect(screen.getByText("Showing 1 of 1")).toBeTruthy();
+    openFilters();
     expect(within(screen.getByRole("group", { name: "Status" })).getByText("In use")).toBeTruthy();
   });
 
@@ -310,6 +334,33 @@ describe("MemoryBrowser", () => {
     render(<MemoryBrowser load={loader([office(), office({ id: "second", title: "第二条" })])} />);
     await screen.findByText("取费口径");
     expect(screen.queryAllByTestId("mem-card-delete")).toHaveLength(0);
+  });
+
+  it("批量选择：可全选当前列表，确认后逐条移入回收站并清空选择", async () => {
+    const archive = vi.fn(async (_source: string, _dir: string, _name: string) => undefined);
+    const load = loader([office(), office({ id: "second", title: "第二条" })]);
+    render(
+      <MemoryBrowser
+        load={load}
+        actions={() => [{ id: "archive", label: "删除", run: (entry: MemEntry) => archive(entry.source, entry.dir ?? "", entry.id) }]}
+      />,
+    );
+    await screen.findByText("取费口径");
+    fireEvent.click(screen.getByRole("checkbox", { name: "全选当前列表" }));
+    expect(screen.getByText("已选 2 条")).toBeTruthy();
+
+    const confirm = vi.spyOn(Modal, "confirm").mockImplementation((cfg) => {
+      void cfg.onOk?.();
+      return { destroy: () => undefined, update: () => undefined };
+    });
+    fireEvent.click(screen.getByRole("button", { name: /批量删除/ }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0][0].content).toBe("将选中的 2 条记忆移入回收站？可在「回收站」中恢复。");
+    await waitFor(() => expect(archive).toHaveBeenCalledTimes(2));
+    expect(archive).toHaveBeenCalledWith("office", "d-ws-a", "qufei-koujing");
+    expect(archive).toHaveBeenCalledWith("office", "d-ws-a", "second");
+    await waitFor(() => expect(screen.queryByText("已选 2 条")).toBeNull());
+    confirm.mockRestore();
   });
 
   it("回收站里的条目：「彻底删除」直接摆在操作行上，不再收进「更多」", async () => {

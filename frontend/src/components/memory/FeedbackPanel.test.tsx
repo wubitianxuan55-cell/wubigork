@@ -77,7 +77,8 @@ describe("FeedbackPanel", () => {
     renderPanel({ board: "wenxue" });
     const wenxueCards = await screen.findAllByTestId("fb-card");
     expect(wenxueCards).toHaveLength(1);
-    expect(screen.getByText("长文生成输出污染级联")).toBeTruthy();
+    expect(within(wenxueCards[0]).getByText("长文生成输出污染级联")).toBeTruthy();
+    expect(within(screen.getByTestId("fb-detail")).getByText("详情 fb-2")).toBeTruthy();
     expect(screen.getByText(/这里只列本板块的反馈/)).toBeTruthy();
   });
 

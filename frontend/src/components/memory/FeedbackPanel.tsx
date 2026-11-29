@@ -9,7 +9,7 @@
 // 左侧细线的颜色加「待分诊 / 处理中 / 已修复 / 不做」文字双传达，不挂键值表。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, RefreshCw } from "../../gaea/icons";
+import { AlertCircle, ChevronRight, RefreshCw } from "../../gaea/icons";
 import { sourceFallbackLabel, t } from "./i18n";
 import type { FbBatch, FbItem, FbPair, FbStatus, FeedbackBridge, MemLocale, MemSourceKey } from "./types";
 import { fbBoardOf, fbIsOpen, fbWorkspaceName } from "./types";
@@ -95,7 +95,7 @@ export function FeedbackPanel(p: FeedbackPanelProps) {
   const [filter, setFilter] = useState<Filter>("open");
   const [boardPick, setBoardPick] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | "selected" | null>(null);
   const [resolution, setResolution] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -159,6 +159,14 @@ export function FeedbackPanel(p: FeedbackPanelProps) {
         return byBoard;
     }
   }, [scope, boardPick, filter]);
+
+  // 反馈详情是分诊的主信息：列表范围变化后保持当前条目；当前条目被筛掉时
+  // 自动切到新范围的第一条，用户打开页面就能直接看到正文，不必猜标题可否展开。
+  useEffect(() => {
+    setActiveId((previous) =>
+      previous && visible.some((item) => item.id === previous) ? previous : visible[0]?.id ?? null,
+    );
+  }, [visible]);
 
   // 角标与计数：范围或数据变了就报一次（未结数 / 总数）。
   useEffect(() => {
@@ -262,7 +270,20 @@ export function FeedbackPanel(p: FeedbackPanelProps) {
     });
 
   const title = (id: string) => (items ?? []).find((it) => it.id === id)?.title ?? id;
+  const originOf = (it: FbItem): string => {
+    const c = it.context;
+    return [
+      c?.board ? sourceFallbackLabel(l, c.board) : "",
+      fbWorkspaceName(c?.workspace),
+      c?.model,
+      c?.appVersion ? `v${c.appVersion}` : "",
+      dayOf(it.createdAt),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
   const selIds = visible.filter((it) => selected.has(it.id)).map((it) => it.id);
+  const active = visible.find((it) => it.id === activeId) ?? null;
   const pairKey = (x: FbPair) => `${x.a}|${x.b}`;
   const suggestions = pairs.filter(
     (x) => !dismissed.has(pairKey(x)) && visible.some((it) => it.id === x.a) && visible.some((it) => it.id === x.b),
@@ -372,115 +393,167 @@ export function FeedbackPanel(p: FeedbackPanelProps) {
               )}
             </div>
           )}
-          <ul className="fb-list" aria-label={t(l, "tabFeedback")}>
-            {visible.map((it) => {
-              const c = it.context;
-              const origin = [
-                c?.board ? sourceFallbackLabel(l, c.board) : "",
-                fbWorkspaceName(c?.workspace),
-                c?.model,
-                c?.appVersion ? `v${c.appVersion}` : "",
-                dayOf(it.createdAt),
-              ]
-                .filter(Boolean)
-                .join(" · ");
-              const closed = it.status === "fixed" || it.status === "wontfix";
-              return (
-                <li key={it.id} className={`fb-card${selected.has(it.id) ? " is-selected" : ""}`} data-status={it.status} data-board={fbBoardOf(it)} data-testid="fb-card">
-                  <span className="fb-thread" aria-hidden="true" />
-                  <input type="checkbox" className="fb-check" checked={selected.has(it.id)} onChange={() => toggle(it.id)} aria-label={it.title} disabled={it.status === "duplicate"} />
-                  <div className="fb-main">
-                    <div className="fb-head">
-                      <button
-                        type="button"
-                        className="fb-title"
-                        aria-expanded={expanded === it.id}
-                        onClick={() => setExpanded(expanded === it.id ? null : it.id)}
-                        data-testid="fb-title"
-                      >
-                        {it.title}
-                      </button>
-                      {(it.occurrences ?? 0) > 0 && <span className="fb-pill">{t(l, "fbOccur", { n: (it.occurrences ?? 0) + 1 })}</span>}
-                      <span className="fb-status">{fbStatusLabel(l, it.status)}</span>
-                    </div>
-                    {origin && <p className="fb-origin">{origin}{it.origin === "legacy" ? ` · ${t(l, "fbLegacy")}` : ""}{c?.source === "model" ? ` · ${t(l, "fbSelfReported")}` : ""}</p>}
-                    {c?.tool && (
-                      <p className="fb-tool">
-                        <code>{c.tool}</code> {c.error}
-                      </p>
-                    )}
-                    {expanded === it.id && (
-                      <>
-                        <div className="fb-detail" data-testid="fb-detail">
-                          {it.detail}
+          <div className="fb-workspace">
+            <section className="fb-index" aria-label={t(l, "tabFeedback")}>
+              <header className="fb-index-head">
+                <span>{t(l, "tabFeedback")}</span>
+                <span>{visible.length}</span>
+              </header>
+              <ul className="fb-list" aria-label={t(l, "tabFeedback")}>
+                {visible.map((it) => {
+                  const c = it.context;
+                  const origin = originOf(it);
+                  const isActive = activeId === it.id;
+                  return (
+                    <li
+                      key={it.id}
+                      className={`fb-card${isActive ? " is-active" : ""}${selected.has(it.id) ? " is-selected" : ""}`}
+                      data-status={it.status}
+                      data-board={fbBoardOf(it)}
+                      data-testid="fb-card"
+                    >
+                      <span className="fb-thread" aria-hidden="true" />
+                      <input
+                        type="checkbox"
+                        className="fb-check"
+                        checked={selected.has(it.id)}
+                        onChange={() => toggle(it.id)}
+                        aria-label={it.title}
+                        disabled={it.status === "duplicate"}
+                      />
+                      <div className="fb-main">
+                        <div className="fb-head">
+                          <button
+                            type="button"
+                            className="fb-title"
+                            aria-current={isActive ? "true" : undefined}
+                            onClick={() => setActiveId(it.id)}
+                            data-testid="fb-title"
+                          >
+                            <span>{it.title}</span>
+                            <ChevronRight className="fb-title-chevron" size={13} aria-hidden="true" />
+                          </button>
+                          {(it.occurrences ?? 0) > 0 && <span className="fb-pill">{t(l, "fbOccur", { n: (it.occurrences ?? 0) + 1 })}</span>}
+                          <span className="fb-status">{fbStatusLabel(l, it.status)}</span>
                         </div>
-                        <p className="fb-origin">
-                          {categoryLabel(l, it.category)} · {severityLabel(l, it.severity)}
-                          {it.batch ? ` · ${t(l, "fbBatchOf", { id: it.batch })}` : ""}
-                          {c?.sessionId ? ` · ${c.sessionId}` : ""}
-                        </p>
+                        {origin && <p className="fb-origin">{origin}{it.origin === "legacy" ? ` · ${t(l, "fbLegacy")}` : ""}{c?.source === "model" ? ` · ${t(l, "fbSelfReported")}` : ""}</p>}
+                        {c?.tool && (
+                          <p className="fb-tool">
+                            <code>{c.tool}</code> {c.error}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {visible.length === 0 && (
+                <p className="fb-empty">
+                  <strong>{filter === "open" ? t(l, "fbEmptyOpen") : t(l, "fbEmptyFiltered")}</strong>
+                  {filter === "open" ? t(l, "fbEmptyHint") : ""}
+                </p>
+              )}
+            </section>
+
+            <aside className="fb-detailpane" aria-label={t(l, "fbDetailTitle")}>
+              {active ? (
+                <article className="fb-detail-card" data-testid="fb-detail">
+                  <header className="fb-detail-head">
+                    <span className="fb-detail-kicker">{t(l, "fbDetailTitle")}</span>
+                    <h3>{active.title}</h3>
+                    <p className="fb-origin">{originOf(active)}</p>
+                  </header>
+                  <div className="fb-detail-scroll">
+                    <p className="fb-detail-copy">
+                      {active.detail || t(l, "fbDetailNoBody")}
+                    </p>
+                    <dl className="fb-facts">
+                      <div>
+                        <dt>{t(l, "fbCategory")}</dt>
+                        <dd>{categoryLabel(l, active.category)}</dd>
+                      </div>
+                      <div>
+                        <dt>{t(l, "fbSeverity")}</dt>
+                        <dd>{severityLabel(l, active.severity)}</dd>
+                      </div>
+                      {active.context?.workspace && (
+                        <div>
+                          <dt>{t(l, "workspace")}</dt>
+                          <dd title={active.context.workspace}>{fbWorkspaceName(active.context.workspace)}</dd>
+                        </div>
+                      )}
+                      {active.context?.sessionId && (
+                        <div>
+                          <dt>{t(l, "fbSession")}</dt>
+                          <dd className="mb-mono">{active.context.sessionId}</dd>
+                        </div>
+                      )}
+                      {active.batch && (
+                        <div>
+                          <dt>{t(l, "fbBatchLabel")}</dt>
+                          <dd className="mb-mono">{active.batch}</dd>
+                        </div>
+                      )}
+                    </dl>
+                  </div>
+                  <footer className="fb-detail-actions">
+                    {active.status === "fixed" || active.status === "wontfix" ? (
+                      <>
+                        <button type="button" className="fb-act" disabled={busy} onClick={() => setStatus(active, "new")}>
+                          {t(l, "fbReopen")}
+                        </button>
+                        <input
+                          className="fb-res"
+                          value={resolution[active.id] ?? active.resolution ?? ""}
+                          placeholder={t(l, "fbResolution")}
+                          aria-label={t(l, "fbResolution")}
+                          onChange={(e) => setResolution((prev) => ({ ...prev, [active.id]: e.target.value }))}
+                        />
+                        <button type="button" className="fb-act" disabled={busy} onClick={() => void saveResolution(active)}>
+                          {t(l, "fbResolutionSave")}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <input
+                          className="fb-res"
+                          value={resolution[active.id] ?? ""}
+                          placeholder={t(l, "fbResolution")}
+                          aria-label={t(l, "fbResolution")}
+                          onChange={(e) => setResolution((prev) => ({ ...prev, [active.id]: e.target.value }))}
+                        />
+                        <button type="button" className="fb-act" disabled={busy} onClick={() => setStatus(active, "fixed")} data-testid="fb-mark-fixed">
+                          {t(l, "fbMarkFixed")}
+                        </button>
+                        <button type="button" className="fb-act" disabled={busy} onClick={() => setStatus(active, "wontfix")} data-testid="fb-mark-wontfix">
+                          {t(l, "fbMarkWontfix")}
+                        </button>
                       </>
                     )}
-                    <div className="fb-actions">
-                      {closed ? (
-                        <>
-                          <button type="button" className="fb-act" disabled={busy} onClick={() => setStatus(it, "new")}>
-                            {t(l, "fbReopen")}
-                          </button>
-                          <input
-                            className="fb-res"
-                            value={resolution[it.id] ?? it.resolution ?? ""}
-                            placeholder={t(l, "fbResolution")}
-                            aria-label={t(l, "fbResolution")}
-                            onChange={(e) => setResolution((prev) => ({ ...prev, [it.id]: e.target.value }))}
-                          />
-                          <button type="button" className="fb-act" disabled={busy} onClick={() => void saveResolution(it)}>
-                            {t(l, "fbResolutionSave")}
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <input
-                            className="fb-res"
-                            value={resolution[it.id] ?? ""}
-                            placeholder={t(l, "fbResolution")}
-                            aria-label={t(l, "fbResolution")}
-                            onChange={(e) => setResolution((prev) => ({ ...prev, [it.id]: e.target.value }))}
-                          />
-                          <button type="button" className="fb-act" disabled={busy} onClick={() => setStatus(it, "fixed")} data-testid="fb-mark-fixed">
-                            {t(l, "fbMarkFixed")}
-                          </button>
-                          <button type="button" className="fb-act" disabled={busy} onClick={() => setStatus(it, "wontfix")} data-testid="fb-mark-wontfix">
-                            {t(l, "fbMarkWontfix")}
-                          </button>
-                        </>
-                      )}
-                      {confirmDelete === it.id ? (
-                        <>
-                          <button type="button" className="fb-act is-danger" disabled={busy} onClick={() => void remove(it.id)} data-testid="fb-delete-confirm">
-                            {t(l, "fbDeleteConfirm")}
-                          </button>
-                          <button type="button" className="fb-act" onClick={() => setConfirmDelete(null)}>
-                            {t(l, "fbCancel")}
-                          </button>
-                        </>
-                      ) : (
-                        <button type="button" className="fb-act is-danger" disabled={busy} onClick={() => setConfirmDelete(it.id)} data-testid="fb-delete">
-                          {t(l, "fbDelete")}
+                    {confirmDelete === active.id ? (
+                      <>
+                        <button type="button" className="fb-act is-danger" disabled={busy} onClick={() => void remove(active.id)} data-testid="fb-delete-confirm">
+                          {t(l, "fbDeleteConfirm")}
                         </button>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {visible.length === 0 && (
-            <p className="fb-empty">
-              <strong>{filter === "open" ? t(l, "fbEmptyOpen") : t(l, "fbEmptyFiltered")}</strong>
-              {filter === "open" ? t(l, "fbEmptyHint") : ""}
-            </p>
-          )}
+                        <button type="button" className="fb-act" onClick={() => setConfirmDelete(null)}>
+                          {t(l, "fbCancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="fb-act is-danger" disabled={busy} onClick={() => setConfirmDelete(active.id)} data-testid="fb-delete">
+                        {t(l, "fbDelete")}
+                      </button>
+                    )}
+                  </footer>
+                </article>
+              ) : (
+                <div className="fb-detail-empty">
+                  <strong>{t(l, "fbDetailEmpty")}</strong>
+                  <span>{t(l, "fbDetailHint")}</span>
+                </div>
+              )}
+            </aside>
+          </div>
         </>
       )}
 

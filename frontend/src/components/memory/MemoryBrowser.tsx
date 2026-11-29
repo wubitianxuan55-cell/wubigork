@@ -8,7 +8,8 @@
 // 看笔记卡；窄容器下 split 自动退成单栏（见 CSS 容器查询）。
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Plus, Search, X } from "../../gaea/icons";
+import { Modal } from "antd";
+import { ChevronRight, Plus, Search, X } from "../../gaea/icons";
 import { EntryDetail } from "./EntryDetail";
 import { EntryEditor } from "./EntryEditor";
 import { EntryList } from "./EntryList";
@@ -128,17 +129,20 @@ function Chips<T extends string>({ label, value, options, name, onChange }: {
 }) {
   return (
     <span className="mb-chips" role="group" aria-label={label}>
-      {options.map((v) => (
-        <button
-          key={v || "all"}
-          type="button"
-          className={`mb-chip${value === v ? " is-on" : ""}`}
-          aria-pressed={value === v}
-          onClick={() => onChange(v)}
-        >
-          {name(v)}
-        </button>
-      ))}
+      <span className="mb-chip-label" aria-hidden="true">{label}</span>
+      <span className="mb-chip-options">
+        {options.map((v) => (
+          <button
+            key={v || "all"}
+            type="button"
+            className={`mb-chip${value === v ? " is-on" : ""}`}
+            aria-pressed={value === v}
+            onClick={() => onChange(v)}
+          >
+            {name(v)}
+          </button>
+        ))}
+      </span>
     </span>
   );
 }
@@ -151,7 +155,11 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
   const [mode, setMode] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [limit, setLimit] = useState(pageSize);
+  const [checkedKeys, setCheckedKeys] = useState<Set<string>>(new Set());
+  const [bulkNotice, setBulkNotice] = useState("");
+  const [bulkError, setBulkError] = useState("");
 
   const base = p.base ?? {};
   // 不 memo：取数钩子按内容指纹判等，这里每次渲染给新对象没关系。
@@ -215,6 +223,22 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.status, state.fetching, state.entries]);
 
+  // 勾选只属于当前可见结果集：换筛选或条目被删后，不把看不见的条目偷偷带进批量操作。
+  useEffect(() => {
+    if (state.status !== "ready") return;
+    const visibleKeys = new Set(state.entries.map(entryKeyOf));
+    setCheckedKeys((previous) => {
+      const next = new Set([...previous].filter((key) => visibleKeys.has(key)));
+      return next.size === previous.size ? previous : next;
+    });
+  }, [state.entries, state.status]);
+
+  useEffect(() => {
+    if (!bulkNotice) return;
+    const timer = setTimeout(() => setBulkNotice(""), 4000);
+    return () => clearTimeout(timer);
+  }, [bulkNotice]);
+
   const onChangedRef = useRef(p.onChanged);
   onChangedRef.current = p.onChanged;
   const handler = useEntryActions(locale, () => onChangedRef.current?.(), reloadRef.current);
@@ -225,6 +249,12 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
   // 某一条的「删除」动作（操作表里 id=archive：进回收站，可恢复）；没有或不可用返回 undefined。
   const deleteAction = (entry: MemEntry): MemAction | undefined =>
     p.actions?.(entry).find((a) => a.id === "archive" && !a.disabled);
+  const editAction = (entry: MemEntry): MemAction | undefined =>
+    p.actions?.(entry).find((a) => a.editor && !a.disabled);
+  const selectionEnabled = !!p.actions;
+  const checkedEntries = state.entries.filter((entry) => checkedKeys.has(entryKeyOf(entry)));
+  const deletableEntries = checkedEntries.filter((entry) => !!deleteAction(entry));
+  const checkedAll = state.entries.length > 0 && state.entries.every((entry) => checkedKeys.has(entryKeyOf(entry)));
 
   const stacked = (p.layout ?? "split") === "stacked";
   const editor = p.editor;
@@ -234,15 +264,78 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
   const showSource = p.showSource ?? (base.sources?.length ?? 0) !== 1;
   const hasFilter = !!(query.trim() || status || type || mode);
   const hasChips = (filters.status && !base.status) || filters.type || filters.mode;
+  const activeFilterCount = Number(!!status) + Number(!!type) + Number(!!mode);
   const clearFilters = () => {
     setQuery("");
     setStatus("");
     setType("");
     setMode("");
   };
+  const toggleChecked = (entry: MemEntry) => {
+    const key = entryKeyOf(entry);
+    setBulkError("");
+    setCheckedKeys((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const toggleAllChecked = () => {
+    setBulkError("");
+    setCheckedKeys((previous) => {
+      const visibleKeys = state.entries.map(entryKeyOf);
+      const all = visibleKeys.length > 0 && visibleKeys.every((key) => previous.has(key));
+      if (all) return new Set();
+      return new Set(visibleKeys);
+    });
+  };
+  const deleteChecked = () => {
+    if (deletableEntries.length === 0) {
+      setBulkError(t(locale, "batchDeleteNoop"));
+      return;
+    }
+    Modal.confirm({
+      title: t(locale, "batchDelete"),
+      content: t(locale, "batchDeleteConfirm", { n: deletableEntries.length }),
+      okText: t(locale, "confirmOk"),
+      cancelText: t(locale, "confirmCancel"),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setBulkError("");
+        let removed = 0;
+        let firstError = "";
+        for (const entry of deletableEntries) {
+          const action = deleteAction(entry);
+          try {
+            if (!action?.run) throw new Error(t(locale, "batchDeleteNoop"));
+            await action.run(entry);
+            removed++;
+          } catch (err) {
+            firstError ||= err instanceof Error ? err.message : String(err);
+          }
+        }
+        setCheckedKeys(new Set());
+        onChangedRef.current?.();
+        reloadRef.current();
+        const failed = deletableEntries.length - removed;
+        if (failed > 0) {
+          setBulkError(t(locale, "batchDeleteFailed", { ok: removed, failed, err: firstError }));
+        } else {
+          setBulkNotice(t(locale, "batchDeleteDone", { n: removed }));
+        }
+      },
+    });
+  };
+  const sourceTone = base.sources?.length === 1 ? base.sources[0] ?? "all" : "all";
 
   return (
-    <div className="mb" data-layout={stacked ? "stacked" : "split"} data-testid={p.testId}>
+    <div
+      className="mb"
+      data-layout={stacked ? "stacked" : "split"}
+      data-source={sourceTone}
+      data-testid={p.testId}
+    >
       <div className="mb-bar">
         {filters.query && (
           <div className="mb-search">
@@ -262,7 +355,19 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
           </div>
         )}
         {p.toolbarExtra}
-        <span className="mb-spacer" aria-hidden="true" />
+        {hasChips && (
+          <button
+            type="button"
+            className={`mb-filterbtn${filtersOpen || activeFilterCount > 0 ? " is-on" : ""}`}
+            aria-expanded={filtersOpen}
+            aria-controls="memory-filter-panel"
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            {t(locale, "filters")}
+            {activeFilterCount > 0 && <span>{activeFilterCount}</span>}
+            <ChevronRight className={filtersOpen ? "is-open" : undefined} size={12} aria-hidden="true" />
+          </button>
+        )}
         {editor && (
           <button type="button" className="mb-btn mb-btn--primary" onClick={handler.startCreate} data-testid="mem-new">
             <Plus aria-hidden="true" />
@@ -270,17 +375,20 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
           </button>
         )}
       </div>
+
       {hasChips && (
-        <div className="mb-chipbar">
-          {filters.status && !base.status && (
-            <Chips label={t(locale, "status")} value={status} options={STATUS_OPTIONS} name={(v) => statusName(locale, v)} onChange={setStatus} />
-          )}
-          {filters.type && (
-            <Chips label={t(locale, "type")} value={type} options={TYPE_CHIPS} name={(v) => typeName(locale, v)} onChange={setType} />
-          )}
-          {filters.mode && (
-            <Chips label={t(locale, "mode")} value={mode} options={MODE_OPTIONS} name={(v) => modeName(locale, v)} onChange={setMode} />
-          )}
+        <div id="memory-filter-panel" className="mb-filterpanel" hidden={!filtersOpen}>
+          <div className="mb-filtergroups">
+            {filters.status && !base.status && (
+              <Chips label={t(locale, "status")} value={status} options={STATUS_OPTIONS} name={(v) => statusName(locale, v)} onChange={setStatus} />
+            )}
+            {filters.type && (
+              <Chips label={t(locale, "type")} value={type} options={TYPE_CHIPS} name={(v) => typeName(locale, v)} onChange={setType} />
+            )}
+            {filters.mode && (
+              <Chips label={t(locale, "mode")} value={mode} options={MODE_OPTIONS} name={(v) => modeName(locale, v)} onChange={setMode} />
+            )}
+          </div>
           {hasFilter && (
             <button type="button" className="mb-btn mb-btn--ghost" onClick={clearFilters}>
               {t(locale, "clearFilters")}
@@ -288,6 +396,28 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
           )}
         </div>
       )}
+
+      {selectionEnabled && checkedKeys.size > 0 && (
+        <div className="mb-bulkbar" role="region" aria-label={t(locale, "batchDelete")}>
+          <strong>{t(locale, "selectedEntries", { n: checkedKeys.size })}</strong>
+          <button type="button" className="mb-btn mb-btn--ghost" onClick={() => setCheckedKeys(new Set())}>
+            {t(locale, "clearSel")}
+          </button>
+          <button
+            type="button"
+            className="mb-btn mb-btn--danger"
+            disabled={deletableEntries.length === 0}
+            title={deletableEntries.length === 0 ? t(locale, "batchDeleteNoop") : undefined}
+            onClick={deleteChecked}
+          >
+            {t(locale, "batchDelete")}
+            {deletableEntries.length > 0 ? `（${deletableEntries.length}）` : ""}
+          </button>
+        </div>
+      )}
+
+      {bulkNotice && <p className="mb-bulk-note" role="status">{bulkNotice}</p>}
+      {bulkError && <p className="mb-bulk-note mb-bulk-note--error" role="alert">{bulkError}</p>}
 
       {state.notes.length > 0 && (
         <div className="mb-notes">
@@ -323,6 +453,18 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
                 if (a) handler.trigger(a, entry);
               } : undefined}
               canDelete={p.actions ? (entry) => !!deleteAction(entry) : undefined}
+              onEdit={p.actions ? (entry) => {
+                const a = editAction(entry);
+                if (!a) return;
+                fromListRef.current = true;
+                selectRef.current(entry);
+                handler.trigger(a, entry);
+              } : undefined}
+              canEdit={p.actions ? (entry) => !!editAction(entry) : undefined}
+              checkedKeys={selectionEnabled ? checkedKeys : undefined}
+              onToggleChecked={selectionEnabled ? toggleChecked : undefined}
+              checkedAll={checkedAll}
+              onToggleAll={selectionEnabled ? toggleAllChecked : undefined}
             />
           </section>
         )}

@@ -6,7 +6,7 @@
 // 办公与文学不再各写一份面板。
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertCircle } from "../../gaea/icons";
+import { AlertCircle, BookOpen, Brain, MessageSquare } from "../../gaea/icons";
 import { MemoryBrowser } from "./MemoryBrowser";
 import { DocsPanel, type DocsBridge } from "./DocsPanel";
 import { EntryExtras } from "./EntryExtras";
@@ -169,33 +169,75 @@ export function BoardMemoryPanel(p: BoardMemoryPanelProps) {
     }
   };
 
-  const tabs: { id: Tab; label: string; badge?: number }[] = [
-    { id: "memory", label: t(locale, "tabMemory"), badge: count ?? undefined },
-    ...(p.docs === false ? [] : [{ id: "docs" as const, label: t(locale, "tabDocs") }]),
-    { id: "feedback" as const, label: t(locale, "tabFeedback"), badge: fbOpen || undefined },
+  const tabs: { id: Tab; label: string; badge?: number; icon: typeof Brain }[] = [
+    { id: "memory", label: t(locale, "tabMemory"), badge: count ?? undefined, icon: Brain },
+    ...(p.docs === false ? [] : [{ id: "docs" as const, label: t(locale, "tabDocs"), icon: BookOpen }]),
+    { id: "feedback" as const, label: t(locale, "tabFeedback"), badge: fbOpen || undefined, icon: MessageSquare },
   ];
+  const scopeControl = (
+    <div className="bm-scope" role="group" aria-label={t(locale, "level")}>
+      <button type="button" aria-pressed={scope === "session"} className={scope === "session" ? "is-active" : undefined} onClick={() => setScope("session")}>
+        {t(locale, "scopeSession")}
+      </button>
+      <button type="button" aria-pressed={scope === "all"} className={scope === "all" ? "is-active" : undefined} onClick={() => setScope("all")}>
+        {t(locale, "scopeAll")}
+      </button>
+    </div>
+  );
 
   return (
-    <div className="bm" data-testid={p.testId ?? "board-memory"}>
+    <div
+      className="bm"
+      data-board={source}
+      data-title-hidden={p.hideTitle ? "true" : undefined}
+      data-testid={p.testId ?? "board-memory"}
+    >
       <header className="bm-head">
         <div className="bm-title">
-          {!p.hideTitle && <strong>{sourceFallbackLabel(locale, source)}</strong>}
+          <span className="bm-titleline">
+            {!p.hideTitle && <strong>{sourceFallbackLabel(locale, source)}</strong>}
+            <span className="bm-kicker">
+              <i aria-hidden="true" />
+              {t(locale, source === "office" ? "boardKickerOffice" : source === "wenxue" ? "boardKickerWenxue" : "boardKickerGeneric")}
+            </span>
+          </span>
           <span className="bm-sub" data-testid="board-memory-sub">
             {count !== null && t(locale, "countAll", { total: count })}
             {session?.ready ? ` · ${t(locale, "sessionVisible", { n: session.visible })}` : ""}
           </span>
         </div>
+        <div className="bm-tabs" role="tablist">
+          {tabs.map((x) => {
+            const Icon = x.icon;
+            return (
+              <button
+                key={x.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === x.id}
+                className={tab === x.id ? "is-active" : undefined}
+                onClick={() => setTab(x.id)}
+              >
+                <Icon size={14} aria-hidden="true" />
+                <span>{x.label}</span>
+                {x.badge !== undefined && <span className="bm-tab-badge">{x.badge}</span>}
+              </button>
+            );
+          })}
+        </div>
         <button
           type="button"
           className={`bm-toggle${enabled ? " is-on" : ""}`}
           aria-pressed={enabled === true}
+          aria-label={enabled ? t(locale, "memoryOn") : t(locale, "memoryOff")}
           disabled={enabled === null || toggling}
           title={enabled ? t(locale, "memoryOnHint") : t(locale, "memoryOffHint")}
           onClick={() => void toggle()}
           data-testid="board-memory-toggle"
         >
-          <i aria-hidden="true" />
-          {enabled ? t(locale, "memoryOn") : t(locale, "memoryOff")}
+          <span className="bm-toggle-track" aria-hidden="true"><i /></span>
+          <span className="bm-toggle-label">{t(locale, "tabMemory")}</span>
+          <span className="bm-toggle-state">{enabled ? t(locale, "switchOn") : t(locale, "switchOff")}</span>
         </button>
       </header>
 
@@ -207,32 +249,8 @@ export function BoardMemoryPanel(p: BoardMemoryPanelProps) {
         </p>
       )}
 
-      <div className="bm-tabs" role="tablist">
-        {tabs.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === x.id}
-            className={tab === x.id ? "is-active" : undefined}
-            onClick={() => setTab(x.id)}
-          >
-            {x.label}
-            {x.badge !== undefined && <span className="bm-tab-badge">{x.badge}</span>}
-          </button>
-        ))}
-      </div>
-
       {tab === "memory" && (
         <div className="bm-body">
-          <div className="bm-scope" role="group" aria-label={t(locale, "level")}>
-            <button type="button" aria-pressed={scope === "session"} className={scope === "session" ? "is-active" : undefined} onClick={() => setScope("session")}>
-              {t(locale, "scopeSession")}
-            </button>
-            <button type="button" aria-pressed={scope === "all"} className={scope === "all" ? "is-active" : undefined} onClick={() => setScope("all")}>
-              {t(locale, "scopeAll")}
-            </button>
-          </div>
           <MemoryBrowser
             load={load}
             base={base}
@@ -247,6 +265,7 @@ export function BoardMemoryPanel(p: BoardMemoryPanelProps) {
             pendingOpen={pendingOpen}
             onPendingOpened={() => setPendingOpen(null)}
             onChanged={refresh}
+            toolbarExtra={scopeControl}
             extra={(entry: MemEntry) => (
               <EntryExtras
                 bridge={bridge}
