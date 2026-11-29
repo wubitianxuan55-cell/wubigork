@@ -680,6 +680,8 @@ export const GAEA_METHOD_FACETS = {
   // 评审族归 play（play 锁 +5，数量锁待主代理收口同步）。
   // 书源取书（书源→拆书导入 t1）：搜书/目录预览/在线导入/取消——书架「在线搜书」
   // 数据面（规格 docs/gaea-novel-booksource-import-2026-09.md），同导入/书封族归 play。
+  // 上下文请求头档案（OfficeB）：办公上下文页消费，归 work。
+  ContextHeaders: "work",
 } as const satisfies Record<keyof AppBindings, BindingSpace>;
 
 /** 编译期双向断言（与 bridge 绑定面漂移检查同范式）：分类表不得出现

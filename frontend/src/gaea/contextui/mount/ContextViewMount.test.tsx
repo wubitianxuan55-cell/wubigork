@@ -54,6 +54,15 @@ describe('ContextViewMount (P0 vendored view)', () => {
     await waitFor(() => expect(container.querySelector('[class*="lc-"]')).not.toBeNull())
   })
 
+
+  it('maps the contextHeaders projection from a gaea header archive', async () => {
+    const { makeProjections } = await import('../adapter/projections')
+    const headers = { headers: [{ seq: 3, time: 1750000000, systemTokens: 120, tools: [{ name: 'read_file', tokens: 45 }] }] }
+    const projections = makeProjections(TIMELINE, null, headers)
+    expect(projections('contextHeaders')).toEqual(headers)
+    expect(makeProjections(TIMELINE, null, { headers: [] })('contextHeaders')).toBeNull()
+  })
+
   it('flag is off unless ?ctx=upstream', async () => {
     const { upstreamContextEnabled } = await import('../../components/ContextViewSwitch')
     expect(upstreamContextEnabled()).toBe(false)

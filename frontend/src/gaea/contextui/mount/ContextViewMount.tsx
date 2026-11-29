@@ -2,7 +2,7 @@
 // Host-agnostic on purpose: the caller supplies the timeline fetcher, so this
 // module (and its typecheck project) never imports gaea runtime code.
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
-import type { ContextTimeline } from '../../lib/types/context'
+import type { ContextHeaders, ContextTimeline } from '../../lib/types/context'
 import { makeContextView } from '../vendor/src/client/components/contextView'
 import { makeHost, makeTranslate } from '../adapter/host'
 import { makeProjections } from '../adapter/projections'
@@ -34,6 +34,8 @@ export interface ContextViewMountProps {
   reloadKey?: number
   /** gaea AgentNetwork snapshot feeding agentTeam / subagentCatalog. */
   family?: unknown
+  /** request_header archive feeding the contextHeaders projection. */
+  fetchHeaders?: (sessionPath: string) => Promise<ContextHeaders>
 }
 
 function normalize(tl: ContextTimeline): ContextTimeline {
@@ -50,6 +52,7 @@ function normalize(tl: ContextTimeline): ContextTimeline {
 
 export function ContextViewMount(props: ContextViewMountProps): ReactElement {
   const [timeline, setTimeline] = useState<ContextTimeline | null>(null)
+  const [headers, setHeaders] = useState<ContextHeaders | null>(null)
   const fetchTimeline = props.fetchTimeline
   const sessionPath = props.sessionPath
   useEffect(() => {
@@ -64,9 +67,23 @@ export function ContextViewMount(props: ContextViewMountProps): ReactElement {
     }
   }, [fetchTimeline, sessionPath, props.reloadKey])
 
+  const fetchHeaders = props.fetchHeaders
+  useEffect(() => {
+    if (fetchHeaders === undefined) return undefined
+    let live = true
+    fetchHeaders(sessionPath)
+      .then((value: ContextHeaders) => {
+        if (live) setHeaders(value)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [fetchHeaders, sessionPath, props.reloadKey])
+
   const host = useMemo(() => makeHost(makeTranslate()), [])
   const Body = useMemo(() => makeContextView(host.ctx, host.kit, host.settings, host.heads), [host])
-  const projections = useMemo(() => makeProjections(timeline, props.family ?? null), [timeline, props.family])
+  const projections = useMemo(() => makeProjections(timeline, props.family ?? null, headers), [timeline, props.family, headers])
   const useProjection = useCallback((key: string) => projections(key), [projections])
   return (
     <div className="ctx-up">

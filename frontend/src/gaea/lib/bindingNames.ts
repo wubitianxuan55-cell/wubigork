@@ -95,6 +95,7 @@ export const bindingNames = [
 	"GaeaContext",
 	"GaeaContextCommands",
 	"GaeaContextDna",
+	"GaeaContextHeaders",
 	"GaeaContextInsights",
 	"GaeaContextNodeDetail",
 	"GaeaContextSurface",

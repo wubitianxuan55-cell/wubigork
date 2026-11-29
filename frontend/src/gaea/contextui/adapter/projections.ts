@@ -1,7 +1,7 @@
 // The seven projection keys the vendored context view reads.
 // gaea feeds them from one ContextTimeline payload; upstream narrowers validate
 // each shape and fall back to null when a key is absent.
-import type { ContextTimeline as GaeaTimeline } from '../../lib/types/context'
+import type { ContextHeaders as GaeaHeaders, ContextTimeline as GaeaTimeline } from '../../lib/types/context'
 import { toUpstreamTimeline } from './timeline'
 import { toAgentTeam, toSubagentCatalog } from './team'
 
@@ -26,7 +26,7 @@ function usageOf(tl: GaeaTimeline): { uncachedInputTokens: number; outputTokens:
   return { uncachedInputTokens, outputTokens, cacheReadTokens, cacheWriteTokens: 0 }
 }
 
-export function makeProjections(tl: GaeaTimeline | null, family: unknown): (key: string) => unknown {
+export function makeProjections(tl: GaeaTimeline | null, family: unknown, headers?: GaeaHeaders | null): (key: string) => unknown {
   const timeline = toUpstreamTimeline(tl)
   return (key: string): unknown => {
     switch (key) {
@@ -43,8 +43,9 @@ export function makeProjections(tl: GaeaTimeline | null, family: unknown): (key:
           ? null
           : { pressureTokens: totalOf(tl.current), contextWindow: tl.window }
       case 'contextHeaders':
-        // request_header 聚合只有 node detail 一条路（P1 再接），先降级。
-        return null
+        return headers !== null && headers !== undefined && headers.headers.length > 0
+          ? { headers: headers.headers }
+          : null
       case 'agentTeam':
         return toAgentTeam(family)
       case 'subagentCatalog':

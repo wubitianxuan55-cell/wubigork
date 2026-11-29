@@ -24,7 +24,15 @@ export function ContextViewSwitch(props: ComponentProps<typeof ContextView>) {
     return subscribeAgentNetwork((net) => setFamily(net), { path: sessionPath, live: false })
   }, [props.fetchTimeline, sessionPath])
   if (props.fetchTimeline === undefined && upstreamContextEnabled()) {
-    return <ContextViewMount sessionPath={sessionPath} fetchTimeline={app.ContextView} reloadKey={tick} family={family} />
+    return (
+      <ContextViewMount
+        sessionPath={sessionPath}
+        fetchTimeline={app.ContextView}
+        fetchHeaders={app.ContextHeaders}
+        reloadKey={tick}
+        family={family}
+      />
+    )
   }
   return <ContextView {...props} />
 }

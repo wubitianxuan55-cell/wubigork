@@ -120,6 +120,24 @@ func (a *App) GaeaContextView(sessionPath ...string) (contextview.ContextTimelin
 	return tl, nil
 }
 
+// GaeaContextHeaders 返回全部 request_header 的轻量档案（seq/time + system 与
+// 逐工具估算 token），对齐 dsh-context 的 contextHeaders 投影；schema 正文仍走
+// GaeaContextNodeDetail 懒加载。sessionPath 语义同 GaeaContextView。
+func (a *App) GaeaContextHeaders(sessionPath ...string) (contextview.ContextHeaders, error) {
+	path := resolveGaeaSessionPath(sessionPath)
+	if path == "" {
+		return contextview.EmptyContextHeaders(), nil
+	}
+	entries, err := readEntriesForCached(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return contextview.EmptyContextHeaders(), nil
+		}
+		return contextview.EmptyContextHeaders(), err
+	}
+	return contextview.HeadersFor(entries), nil
+}
+
 // GaeaContextNodeDetail 懒加载浏览器节点的「完整调用」详情（v4.80）：按 seq
 // 回读会话日志（tool_result 配对 dispatch 取参数；user/assistant 取全文），
 // 不随节点列表整包下发。sessionPath 可选，语义同 GaeaContextView。
