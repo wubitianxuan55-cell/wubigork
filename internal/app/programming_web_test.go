@@ -160,7 +160,8 @@ func TestProgrammingWebPreflightIsolatedInstall(t *testing.T) {
 	writeTestFile(t, filepath.Join(base, "dsh", "package.json"), `{"version":"`+programmingWebExpected+`"}`)
 	writeTestFile(t, filepath.Join(base, "dsh", "lib", "bin.js"), "// cli")
 	writeTestFile(t, filepath.Join(home, "profiles", "web", "package.json"), `{"name":"dsh-profile-web"}`)
-	writeTestFile(t, filepath.Join(home, "profiles", "web", "node_modules", "dsh-wubi", "package.json"), `{"name":"dsh-wubi","version":"2.0.0"}`)
+	pluginPackage := filepath.Join(home, "profiles", "web", "node_modules", "dsh-wubi", "package.json")
+	writeTestFile(t, pluginPackage, `{"name":"dsh-wubi","version":"`+programmingWebPluginExpected+`"}`)
 	// REA 就绪判定挂红队预设的 rea-mcp 行（2026-11-10 前查 cordis.patch.yml 标记行）。
 	writeTestFile(t, filepath.Join(home, ".agent-presets", "redteam", "agent.cordis.yml"),
 		"- id: rea-mcp\n  command: node\n  serverName: rea\n")
@@ -178,11 +179,20 @@ func TestProgrammingWebPreflightIsolatedInstall(t *testing.T) {
 	if pre["all_ready"] != true {
 		t.Fatalf("expected all_ready=true, got %+v", pre)
 	}
-	if pre["isolated"] != true || pre["version_ok"] != true {
+	if pre["isolated"] != true || pre["version_ok"] != true || pre["plugin_version_ok"] != true {
 		t.Fatalf("isolation/version checks failed: %+v", pre)
+	}
+	if pre["plugin_version"] != programmingWebPluginExpected || pre["plugin_expected"] != programmingWebPluginExpected {
+		t.Fatalf("plugin version check failed: %+v", pre)
 	}
 	if pre["rea_ready"] != true || pre["agents_home"] != agentsHome {
 		t.Fatalf("REA/agents checks failed: %+v", pre)
+	}
+
+	writeTestFile(t, pluginPackage, `{"name":"dsh-wubi","version":"0.0.0"}`)
+	pre = (&App{}).GetProgrammingWebPreflight()
+	if pre["plugin_ready"] != false || pre["plugin_version_ok"] != false || pre["all_ready"] != false {
+		t.Fatalf("plugin version drift must fail closed: %+v", pre)
 	}
 }
 

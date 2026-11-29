@@ -7,6 +7,7 @@ export interface ProgrammingWebStatus {
   root: string
   home: string
   version: string
+  plugin_version: string
   log: string
   uptime_s: number
   detached?: boolean
@@ -18,6 +19,9 @@ export interface ProgrammingWebPreflight {
   install_ready: boolean
   profile_ready: boolean
   plugin_ready: boolean
+  plugin_version: string
+  plugin_expected: string
+  plugin_version_ok: boolean
   rea_ready: boolean
   isolated: boolean
   version_ok: boolean

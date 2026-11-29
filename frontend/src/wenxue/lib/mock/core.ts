@@ -850,7 +850,8 @@ export function buildCore(s: MakeMockState): CoreMethods {
         url: "http://dsh.wails.localhost:3091/",
         root: String.raw`C:\AI\dsh`,
         home: String.raw`C:\AI\dsh\home`,
-        version: "0.2.2-rc.1",
+        version: "0.2.2-rc.5",
+        plugin_version: "2.1.0",
         log: String.raw`C:\AI\dsh\home\dsh-web.log`,
         uptime_s: 0,
       };
@@ -862,6 +863,9 @@ export function buildCore(s: MakeMockState): CoreMethods {
         install_ready: true,
         profile_ready: false,
         plugin_ready: false,
+        plugin_version: "",
+        plugin_expected: "2.1.0",
+        plugin_version_ok: false,
         rea_ready: false,
         isolated: true,
         version_ok: true,
@@ -871,8 +875,8 @@ export function buildCore(s: MakeMockState): CoreMethods {
         home: String.raw`C:\AI\dsh\home`,
         agents_home: String.raw`C:\AI\dsh\home\agents`,
         base: String.raw`C:\AI\dsh\node_modules\@deepseek-ai`,
-        version: "0.2.2-rc.1",
-        expected: "0.2.2-rc.1",
+        version: "0.2.2-rc.5",
+        expected: "0.2.2-rc.5",
       };
     },
     async StartProgrammingWeb() {

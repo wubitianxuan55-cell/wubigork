@@ -34,14 +34,14 @@ import (
 )
 
 const (
-	defaultProgrammingWebRoot    = `C:\AI\dsh`
-	programmingWebPort           = 3091
-	programmingWebBaseURL        = "http://dsh.wails.localhost:3091"
-	programmingWebTrustedHost    = "dsh.wails.localhost:3091"
-	// 2026-11-22 DSH 栈升级到 0.2.2-rc.5（dsh-wubi 适配同批跟进）；升级 DSH
-	// 运行时必须同批抬此常量——2026-11-24 实锤：只升栈不改码，八查 version=false
-	// 编程板块拒绝启动。
-	programmingWebExpected = "0.2.2-rc.5"
+	defaultProgrammingWebRoot = `C:\AI\dsh`
+	programmingWebPort        = 3091
+	programmingWebBaseURL     = "http://dsh.wails.localhost:3091"
+	programmingWebTrustedHost = "dsh.wails.localhost:3091"
+	// 升级 DSH 运行时或 dsh-wubi 时必须同批抬这两个常量：preflight 把运行时与
+	// 插件版本都当作启动闸，避免「文件还在但补丁目标已变」的半升级状态。
+	programmingWebExpected       = "0.2.2-rc.5"
+	programmingWebPluginExpected = "2.1.0"
 	programmingWebReadyTimeout   = 30 * time.Second
 	programmingWebMaxLogTailLine = 200
 )
@@ -280,8 +280,8 @@ func adoptProgrammingWebSession() {
 	programmingWebDetached = true
 }
 
-func programmingWebDshVersion(root string) string {
-	raw, err := os.ReadFile(filepath.Join(programmingWebBase(root), "dsh", "package.json"))
+func programmingWebPackageVersion(path string) string {
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return ""
 	}
@@ -292,6 +292,16 @@ func programmingWebDshVersion(root string) string {
 		return ""
 	}
 	return strings.TrimSpace(pkg.Version)
+}
+
+func programmingWebDshVersion(root string) string {
+	return programmingWebPackageVersion(filepath.Join(programmingWebBase(root), "dsh", "package.json"))
+}
+
+func programmingWebPluginVersion(root string) string {
+	return programmingWebPackageVersion(filepath.Join(
+		programmingWebHome(root), "profiles", "web", "node_modules", "dsh-wubi", "package.json",
+	))
 }
 
 // programmingWebREAReady 判定隔离 REA 就绪。2026-11-08 起 REA MCP（229 个
@@ -349,17 +359,18 @@ func (a *App) GetProgrammingWebStatus() map[string]interface{} {
 	}
 	root := programmingWebRoot()
 	return map[string]interface{}{
-		"running":  running,
-		"owned":    owned,
-		"starting": starting,
-		"pid":      pid,
-		"url":      url,
-		"root":     root,
-		"home":     programmingWebHome(root),
-		"version":  programmingWebDshVersion(root),
-		"log":      programmingWebLogPath(root),
-		"uptime_s": uptime,
-		"detached": detached,
+		"running":        running,
+		"owned":          owned,
+		"starting":       starting,
+		"pid":            pid,
+		"url":            url,
+		"root":           root,
+		"home":           programmingWebHome(root),
+		"version":        programmingWebDshVersion(root),
+		"plugin_version": programmingWebPluginVersion(root),
+		"log":            programmingWebLogPath(root),
+		"uptime_s":       uptime,
+		"detached":       detached,
 	}
 }
 
@@ -371,9 +382,12 @@ func (a *App) GetProgrammingWebPreflight() map[string]interface{} {
 	base := programmingWebBase(root)
 	nodePath, nodeErr := exec.LookPath("node")
 	version := programmingWebDshVersion(root)
+	pluginVersion := programmingWebPluginVersion(root)
 	installReady := fileExists(programmingWebEntry(root))
 	profileReady := fileExists(filepath.Join(home, "profiles", "web", "package.json"))
-	pluginReady := fileExists(filepath.Join(home, "profiles", "web", "node_modules", "dsh-wubi", "package.json"))
+	pluginFound := fileExists(filepath.Join(home, "profiles", "web", "node_modules", "dsh-wubi", "package.json"))
+	pluginVersionOK := pluginVersion == programmingWebPluginExpected
+	pluginReady := pluginFound && pluginVersionOK
 	reaReady := programmingWebREAReady(root, home, agentsHome)
 	isolated := programmingWebWithin(home, root) &&
 		programmingWebWithin(agentsHome, root) &&
@@ -383,22 +397,25 @@ func (a *App) GetProgrammingWebPreflight() map[string]interface{} {
 	allReady := nodeErr == nil && installReady && profileReady && pluginReady && reaReady &&
 		isolated && versionOK && portFree
 	return map[string]interface{}{
-		"node_found":    nodeErr == nil,
-		"node_path":     nodePath,
-		"install_ready": installReady,
-		"profile_ready": profileReady,
-		"plugin_ready":  pluginReady,
-		"rea_ready":     reaReady,
-		"isolated":      isolated,
-		"version_ok":    versionOK,
-		"port_free":     portFree,
-		"all_ready":     allReady,
-		"root":          root,
-		"home":          home,
-		"agents_home":   agentsHome,
-		"base":          base,
-		"version":       version,
-		"expected":      programmingWebExpected,
+		"node_found":        nodeErr == nil,
+		"node_path":         nodePath,
+		"install_ready":     installReady,
+		"profile_ready":     profileReady,
+		"plugin_ready":      pluginReady,
+		"plugin_version":    pluginVersion,
+		"plugin_expected":   programmingWebPluginExpected,
+		"plugin_version_ok": pluginVersionOK,
+		"rea_ready":         reaReady,
+		"isolated":          isolated,
+		"version_ok":        versionOK,
+		"port_free":         portFree,
+		"all_ready":         allReady,
+		"root":              root,
+		"home":              home,
+		"agents_home":       agentsHome,
+		"base":              base,
+		"version":           version,
+		"expected":          programmingWebExpected,
 	}
 }
 

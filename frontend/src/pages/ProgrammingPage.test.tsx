@@ -5,6 +5,7 @@ import ProgrammingPage, {
   DSH_LOCAL_URL,
   DSH_REPO_URL,
   DSH_VERSION,
+  DSH_WUBI_VERSION,
   REA_REPO_URL,
 } from './ProgrammingPage'
 import type {
@@ -46,6 +47,7 @@ const running: ProgrammingWebStatus = {
   root: String.raw`C:\AI\dsh`,
   home: String.raw`C:\AI\dsh\home`,
   version: DSH_VERSION,
+  plugin_version: DSH_WUBI_VERSION,
   log: String.raw`C:\AI\dsh\home\dsh-web.log`,
   uptime_s: 12,
 }
@@ -65,6 +67,9 @@ const ready: ProgrammingWebPreflight = {
   install_ready: true,
   profile_ready: true,
   plugin_ready: true,
+  plugin_version: DSH_WUBI_VERSION,
+  plugin_expected: DSH_WUBI_VERSION,
+  plugin_version_ok: true,
   rea_ready: true,
   isolated: true,
   version_ok: true,
@@ -126,7 +131,7 @@ describe('ProgrammingPage', () => {
 
     render(<ProgrammingPage />)
 
-    expect(await screen.findByText(/适配目标为 0\.2\.2-rc\.1/)).toBeTruthy()
+    expect(await screen.findByText(/适配目标为 0\.2\.2-rc\.5/)).toBeTruthy()
     expect(screen.getByRole('button', { name: /外部浏览器打开/ })).toBeTruthy()
     const install = screen.getByRole('link', { name: /打开官方网页版安装说明/ })
     expect(install.getAttribute('href')).toBe(DSH_REPO_URL)
@@ -135,7 +140,8 @@ describe('ProgrammingPage', () => {
     expect(screen.getByText(DSH_INSTALL_COMMAND)).toBeTruthy()
     const rea = screen.getByRole('link', { name: /REA 逆向工程工具/ })
     expect(rea.getAttribute('href')).toBe(REA_REPO_URL)
-    expect(screen.getByText(/REA MCP 6\.8\.0 · 229 tools/)).toBeTruthy()
+    expect(screen.getByText(/REA MCP 6\.10\.1 · 263 tools/)).toBeTruthy()
+    expect(screen.getByText(`dsh-wubi ${DSH_WUBI_VERSION} · 已适配`)).toBeTruthy()
     expect(screen.getByText(String.raw`C:\AI\dsh\home\agents`)).toBeTruthy()
   })
 
