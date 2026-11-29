@@ -1,5 +1,5 @@
 import { Plus, RefreshCw, Search, X, Brain } from "../icons";
-import "./insights/context-view.css";
+import "./context-view.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   MemorySuggestionsView, MemoryView, SkillDistillView,

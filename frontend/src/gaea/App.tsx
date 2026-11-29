@@ -990,26 +990,10 @@ export default function App() {
                       />
                     )}
                     {chatTab === "insights" && (
-                      <InsightsSwitch
-                        running={state.running}
-                        onOpenSession={(p) => {
-                          void handleResumeSession(p);
-                        }}
-                      />
+                      <InsightsSwitch />
                     )}
                     {chatTab === "fleet" && (
-                      <FleetSwitch
-                        running={state.running}
-                        sessionPath={currentSessionPath ?? undefined}
-                        onViewContext={(ref) => {
-                          setCtxModalRef(ref);
-                          setCtxModalOpen(true);
-                        }}
-                        onOpenAside={(ref, title) => {
-                          setWorkspacePanel(true);
-                          usePaneTabsStore.getState().openSubagentPane(ref, title || ref);
-                        }}
-                      />
+                      <FleetSwitch sessionPath={currentSessionPath ?? undefined} />
                     )}
                     {chatTab === "memory" && (
                       <MemoryPanel

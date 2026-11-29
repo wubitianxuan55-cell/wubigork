@@ -4,7 +4,7 @@ import { makeAgentHeads } from '../vendor/src/client/agentHeads'
 import { makeFleetView } from '../vendor/src/client/components/fleetView'
 import { makeFleetFace } from '../adapter/fleetFace'
 import { makeHost, makeTranslate } from '../adapter/host'
-import { installRouteTransport, installTimelineService } from '../adapter/overviewBridge'
+import { installFamilyService, installRouteTransport, installTimelineService } from '../adapter/overviewBridge'
 import '../vendorStyles'
 import './context-view-shim.css'
 import type { AgentNetwork } from '../../lib/types'
@@ -13,10 +13,12 @@ export function FleetMount(props: {
   sessionPath: string
   network: AgentNetwork | null
   fetchTimeline: (sessionPath: string) => Promise<import('../../lib/types/context').ContextTimeline>
+  fetchFamily: (sessionPath: string) => Promise<unknown>
 }): ReactElement {
   useState(() => installRouteTransport())
   useState(() => installTimelineService(props.fetchTimeline))
-  const face = useMemo(() => makeFleetFace(props.network), [props.network])
+  useState(() => installFamilyService(props.fetchFamily))
+  const face = useMemo(() => makeFleetFace(props.network, props.sessionPath), [props.network, props.sessionPath])
   const host = useMemo(() => makeHost(makeTranslate(), { sessions: face }), [face])
   const heads = useMemo(() => makeAgentHeads(), [])
   const Body = useMemo(() => makeFleetView(host.ctx, host.kit, heads), [host, heads])

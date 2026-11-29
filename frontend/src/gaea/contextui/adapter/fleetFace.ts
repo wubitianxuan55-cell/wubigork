@@ -51,10 +51,13 @@ function teamOf(net: AgentNetwork): { enabled: boolean; members: unknown[] } | n
   return { enabled: members.length > 1, members }
 }
 
-export function buildFleetSnapshot(net: AgentNetwork | null): unknown {
+export function buildFleetSnapshot(net: AgentNetwork | null, rootIdOverride?: string): unknown {
   if (net === null) return { byId: {} }
   const root = (net as { root?: NetNode }).root
   if (root === undefined) return { byId: {} }
+  // The fleet model roots the forest at the current session id; gaea's network root
+  // id ("root") is a display id, so the root row is re-keyed to the session path.
+  const rootKey = rootIdOverride !== undefined && rootIdOverride !== '' ? rootIdOverride : root.id
   const byId: Record<string, SnapshotRow> = {}
   const team = teamOf(net)
   const catalog: { id: string; name: string; mode: 'continuable' }[] = []
@@ -67,7 +70,7 @@ export function buildFleetSnapshot(net: AgentNetwork | null): unknown {
       catalog.push({ id: child.id, name: child.name, mode: 'continuable' })
       byId[child.id] = {
         title: child.name,
-        parentId: node.id,
+        parentId: node.id === root.id ? rootKey : node.id,
         origin: 'subagent',
         running: child.status === 'running',
         updatedAt: (child.updatedAt ?? 0) * 1000,
@@ -76,19 +79,19 @@ export function buildFleetSnapshot(net: AgentNetwork | null): unknown {
       walk(child, child.id)
     }
   }
-  byId[root.id] = {
+  byId[rootKey] = {
     title: root.name,
     running: root.status === 'running',
     updatedAt: (root.updatedAt ?? 0) * 1000,
     projectionValues: { agentTeam: team, subagentCatalog: catalog },
   }
-  walk(root, root.id)
+  walk(root, rootKey)
   return { byId }
 }
 
 /** A DSH-compatible sessions face: stable snapshot per network, no polling. */
-export function makeFleetFace(net: AgentNetwork | null): FleetSessionsFace {
-  const snapshot = buildFleetSnapshot(net)
+export function makeFleetFace(net: AgentNetwork | null, rootIdOverride?: string): FleetSessionsFace {
+  const snapshot = buildFleetSnapshot(net, rootIdOverride)
   const listeners = new Set<() => void>()
   return {
     list: {

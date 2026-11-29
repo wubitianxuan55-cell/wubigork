@@ -229,6 +229,53 @@ async function overviewResponse(init: RequestInit | undefined): Promise<Response
 }
 
 let timelineFetcher: ((sessionId: string) => Promise<ContextTimeline>) | null = null
+let familyFetcher: ((sessionPath: string) => Promise<unknown>) | null = null
+let lastSessionId = ''
+
+export function installFamilyService(next: ((sessionPath: string) => Promise<unknown>) | null): () => void {
+  familyFetcher = next
+  installRouteTransport()
+  return () => {
+    if (familyFetcher === next) familyFetcher = null
+  }
+}
+
+interface FamilyEventLike {
+  seq: number
+  ts: number
+  agent: string
+  kind: string
+  role?: string
+  text?: string
+  ref?: string
+}
+
+interface FamilyStreamLike {
+  events?: FamilyEventLike[]
+}
+
+function messagesFor(stream: FamilyStreamLike, agentId: string | null): unknown[] {
+  const events = Array.isArray(stream.events) ? stream.events : []
+  return events
+    .filter((event) => (agentId === null ? event.agent === 'main' : event.agent === agentId || event.agent === 'main'))
+    .filter((event) => event.kind === 'message')
+    .map((event) => ({
+      seq: event.seq,
+      time: event.ts,
+      kind: 'relay',
+      ...(event.agent === 'main' ? {} : { from: event.agent }),
+      text: event.text ?? '',
+    }))
+}
+
+async function familyStream(sessionPath: string): Promise<FamilyStreamLike | null> {
+  if (familyFetcher === null || sessionPath === '') return null
+  try {
+    return (await familyFetcher(sessionPath)) as FamilyStreamLike
+  } catch {
+    return null
+  }
+}
 
 export function installTimelineService(next: ((sessionId: string) => Promise<ContextTimeline>) | null): () => void {
   timelineFetcher = next
@@ -276,12 +323,33 @@ async function detailResponse(init: RequestInit | undefined): Promise<Response> 
 
 async function fleetResponse(init: RequestInit | undefined): Promise<Response> {
   const body = typeof init?.body === 'string'
-    ? (JSON.parse(init.body) as { batch?: unknown; summary?: boolean; sessionId?: string })
+    ? (JSON.parse(init.body) as {
+        batch?: { ids?: string[]; mode?: string; rootId?: string }
+        summary?: boolean
+        sessionId?: string
+      })
     : {}
-  if (body.batch !== undefined) return jsonResponse({ rows: {}, missing: [], total: 0 })
-  const detail = { messages: [], delegations: [], roster: [] }
+  const sessionId = body.sessionId ?? body.batch?.rootId ?? lastSessionId
+  if (sessionId !== '') lastSessionId = sessionId
+  const stream = await familyStream(sessionId)
+  if (body.batch !== undefined) {
+    const ids = Array.isArray(body.batch.ids) ? body.batch.ids : []
+    const rows: Record<string, unknown> = {}
+    const missing: string[] = []
+    for (const id of ids) {
+      if (stream === null) {
+        missing.push(id)
+        continue
+      }
+      const messages = messagesFor(stream, id)
+      rows[id] = messages.length === 0 ? { messages: [], delegations: [], roster: [] } : { messages, delegations: [], roster: [] }
+    }
+    return jsonResponse({ rows, missing, total: ids.length })
+  }
+  const messages = stream === null ? [] : messagesFor(stream, null)
+  const detail = { messages, delegations: [], roster: [] }
   if (body.summary === true) {
-    return jsonResponse({ rootId: body.sessionId ?? '', detail, members: [], counts: {} })
+    return jsonResponse({ rootId: sessionId, detail, members: [], counts: {} })
   }
   return jsonResponse(detail)
 }
@@ -300,5 +368,9 @@ export async function gaeaRouteFetch(route: string, init?: RequestInit): Promise
   if (route.endsWith('/fleet')) return fleetResponse(init)
   if (route.endsWith('/detail')) return detailResponse(init)
   if (route.endsWith('/heads')) return jsonResponse({ heads: {} })
+  if (route.endsWith('/backfill')) return jsonResponse({ complete: true, running: false, remaining: 0, failed: 0, total: 0, covered: 0, unsupported: 0, unreadable: 0 })
+  if (route.endsWith('/balance')) return jsonResponse(null)
+  if (route.endsWith('/recom')) return jsonResponse(null)
+  if (route.endsWith('/skills')) return jsonResponse({ skills: [] })
   return new Response(JSON.stringify({ ok: false, error: 'route not bridged: ' + route }), { status: 404 })
 }
