@@ -1,4 +1,4 @@
-## 2026-11-29 办公 / 文学记忆工作台 UI 重做（未提交）
+## 2026-11-29 办公 / 文学记忆工作台 UI 重做（b16fc2c4）
 
 - **用户令**：重做办公与文学板块的记忆标签页；随后逐条反馈压缩顶部、取消搜索独立一行、
   状态/类型/模式不要平铺、规则文档需优化、反馈详情要直接可见、增加记忆编辑/删除与批量选择、
@@ -19,7 +19,17 @@
 - **验证**：Vite mock 亮暗走查，1273、900、768 宽度；编辑、删除确认、筛选面板、
   反馈详情分栏、规则文件切换/脏态/追加、批次选择均实测。`npx tsc -b` 通过；memory 定向
   vitest 4 文件 37 例全过；改动文件 ESLint 0；`npm run build` 26.34s 通过。
-- **边界**：只做前端共享面板与文学挂载点，未改后端绑定/数据格式；未做 Wails 构建、装机或打包。
+- **桌面交付**：提交 `b16fc2c4`；干净树 `.worktrees/pkg-b16fc2c4`（junction node_modules）
+  Vite 39.79s + Wails 58.206s（bindings 未跳过）。exe 62,217,216B / SHA256
+  `b70752ab…9bd57`，直接导入 `sherpa-onnx-c-api.dll`，后者再导入 `onnxruntime.dll`。
+  payload `/api/health` 200（PID 18028 回收）；装包版 INSTALL OK，新壳 PID 24836
+  （21:00:43 > 构建 21:00:11），`18123/healthz` 200；四件回写主树 `build/bin`，
+  payload/build/bin/装机位三处哈希一致。
+- **包**：`releases/gaea-memory-workspace-20261129-b16fc2c4/`——payload 四件、运行包
+  34,625,524B、`git archive` 源码包 57,375,902B（排除 `releases/`，源码条目 5602、
+  releases 条目 0）、`PACKAGE-INFO.md`、`SHA256SUMS.txt`（6/6 复算通过）。
+  运行包 SHA256 `04ff086d…20d7`；源码包 SHA256 `9d7fcf4b…e7807`。
+- **边界**：只做前端共享面板与文学挂载点，未改后端绑定/数据格式；未 push。
 
 ## 2026-11-29 上游上下文插件对接补全 + 配色桥根修 + 打包装机（d33af30e）
 
