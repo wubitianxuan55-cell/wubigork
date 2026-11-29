@@ -122,6 +122,10 @@ export function GaeaContextDna(arg1, arg2) {
   return window['go']['app']['OfficeB']['GaeaContextDna'](arg1, arg2);
 }
 
+export function GaeaContextHeaders(arg1) {
+  return window['go']['app']['OfficeB']['GaeaContextHeaders'](arg1);
+}
+
 export function GaeaContextInsights(arg1, arg2) {
   return window['go']['app']['OfficeB']['GaeaContextInsights'](arg1, arg2);
 }

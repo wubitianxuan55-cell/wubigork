@@ -5276,6 +5276,88 @@ export namespace contextview {
 	        this.to = source["to"];
 	    }
 	}
+	export class HeaderTool {
+	    name: string;
+	    tokens: number;
+	    plugin?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HeaderTool(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.tokens = source["tokens"];
+	        this.plugin = source["plugin"];
+	    }
+	}
+	export class HeaderRecord {
+	    seq: number;
+	    time: number;
+	    systemTokens?: number;
+	    tools: HeaderTool[];
+	
+	    static createFrom(source: any = {}) {
+	        return new HeaderRecord(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.seq = source["seq"];
+	        this.time = source["time"];
+	        this.systemTokens = source["systemTokens"];
+	        this.tools = this.convertValues(source["tools"], HeaderTool);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ContextHeaders {
+	    headers: HeaderRecord[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ContextHeaders(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.headers = this.convertValues(source["headers"], HeaderRecord);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class InsightsSession {
 	    path: string;
 	    title?: string;
@@ -5914,6 +5996,8 @@ export namespace contextview {
 		    return a;
 		}
 	}
+	
+	
 	
 	
 	
