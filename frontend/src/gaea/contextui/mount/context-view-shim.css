@@ -1,0 +1,7 @@
+/* P0: scope + the token bridge placeholder. Upstream CSS uses its own custom
+   properties; map them onto gaea tokens here instead of editing vendor styles. */
+.ctx-up {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}

@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noFallthroughCasesInSwitch": true,
+    "types": [],
+    "paths": {
+      "@deepseek-ai/dsh-client-ui-primitives": ["./src/gaea/contextui/shim/primitives"],
+      "@deepseek-ai/dsh-util-workspace-path": ["./src/gaea/contextui/shim/workspacePath"],
+      "@deepseek-ai/cordis": ["./src/gaea/contextui/shim/cordis"],
+      "@deepseek-ai/dsh-session-projection": ["./src/gaea/contextui/shim/sessionProjection"],
+      "@deepseek-ai/dsh-session-projection/types": ["./src/gaea/contextui/shim/sessionProjection"],
+      "simple-icons": ["./src/gaea/contextui/shim/simpleIcons"]
+    }
+  },
+  "include": ["src/gaea/contextui"]
+}
