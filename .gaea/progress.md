@@ -36,7 +36,21 @@
   提交 `ab9ff676`。验证：`go test ./internal/gaea/contextview` 绿、`CGO_ENABLED=0 go build` 绿、
   漂移守卫 OK（693 名）、`tsc -b`/`tsc -p tsconfig.contextui.json` 0 错、`npm run build` 33.53s、
   mount 测试 3/3。
-- **未过**：亮色走查——用 CDP 置 `documentElement.dataset.theme='light'` 后截图仍是暗色，
+- **第四轮**：亮色走查通过（设置 › 通用 › 外观 › 亮色模式，`data-theme=mist`，截图
+  `.tmp/ctx-light4.png`）；窄窗 1100 修好（shim css 给 `.lc-cols` 子项 `min-width:0` +
+  `overflow-wrap:anywhere`，实测 `maxOverflow=0`，`.tmp/ctx-narrow2.png`）。
+- **删手写视图**：gaea 侧 `components/ContextView.tsx`（1990 行）、`ContextView.test.tsx`、
+  `ContextModal.test.tsx`、`context/{CommandsCard,inspector,trend-focus.test}`；文学同构删除；
+  合计 **−9875 行**。保留 `Insights/Fleet/cards/cats/agent*` 与 `context-view.css`（洞察/编队
+  仍用这些卡片）。`ContextViewSwitch` 成为唯一入口（上游挂载 + live reload + agentNetwork +
+  headers）；文学桥没有 `ContextHeaders` 面，该板块 headers 投影降级空档案。
+- **门禁**：appearance 契约测试排除 `contextui/vendor`（上游 CSS/组件不归 gaea 设计系统）；
+  shim `StateDot` 颜色字面量改 `--gaea-state-*` token；`vitest run src/gaea/appearance` 19/19。
+- **全量 vitest**：4890/4891 通过；唯一失败 `memoryhub/DatabaseLibrary.test.tsx`「清单导入」在
+  满负载下抖动（隔离复跑 6/6 绿，与既有 flaky 口径同族）。`tsc -b` 0 错；`npm run build` 40.02s。
+- **提交**：`a61096c2`（删手写视图）/ `d5319c89`（契约作用域）。
+- **余**：FamilyTotals 成本行；headers 实机可视化；文学 headers 面；上游升版 sync 演练；打包装机。
+- **未过（已解决）**：亮色走查——用 CDP 置 `documentElement.dataset.theme='light'` 后截图仍是暗色，
   gaea 主题由 React 状态重写，需要走真实主题切换入口（未找到稳定入口）；留待下一轮。
 - **余**：`contextHeaders` 的实机可视化（mock 无 request_header 数据）；窄窗右侧溢出；
   亮色走查；删旧 `ContextView`+28 个 `context/*`；上游升版 sync 演练。
