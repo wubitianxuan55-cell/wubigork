@@ -33,8 +33,8 @@ describe("workspaceTabs 清单完整性（任务已迁主区编队）", () => {
     expect(ids.sort()).toEqual([...WORKSPACE_TAB_IDS].sort());
   });
 
-  it("清单为 7 Tab（2026-11-14 CAD 图纸/进度计划回归右栏一级 Tab）；不含已删除面板", () => {
-    expect(WORKSPACE_TABS.map((t) => t.id)).toEqual(["files", "deliverables", "browser", "git", "ui", "cad", "schedule"]);
+  it("清单为 8 Tab（2026-11-14 CAD/进度回归右栏；2026-11-29 增图面 drawio viewer）；不含已删除面板", () => {
+    expect(WORKSPACE_TABS.map((t) => t.id)).toEqual(["files", "deliverables", "browser", "git", "ui", "cad", "schedule", "drawio"]);
     expect(WORKSPACE_TABS.some((t) => (t.id as string) === "materials")).toBe(false);
     expect(WORKSPACE_TABS.some((t) => (t.id as string) === "cost")).toBe(false);
     expect(isWorkspaceTabId("materials")).toBe(false); // 旧存储值收敛回默认
@@ -223,11 +223,11 @@ describe("workspaceTabs 宽度契约（全局键：最后一次拖拽胜出）",
 describe("workspaceTabs 声明式设置启用集（全局键，学 booleanMapOf 净化）", () => {
   afterEach(cleanupStorage);
 
-  it("无记录时为空覆盖（按清单 defaultEnabled 启用；cad 可选卡默认关）", () => {
+  it("无记录时为空覆盖（按清单 defaultEnabled 启用；cad/drawio 可选卡默认关）", () => {
     expect(loadEnabledTabs()).toEqual({});
     const resolved = resolveEnabledTabs({});
     for (const id of WORKSPACE_TAB_IDS) {
-      expect(resolved[id]).toBe(id === "cad" ? false : true);
+      expect(resolved[id]).toBe(id === "cad" || id === "drawio" ? false : true);
     }
   });
 
@@ -254,8 +254,8 @@ describe("workspaceTabs 声明式设置启用集（全局键，学 booleanMapOf 
     const allOff: WorkspaceEnabledMap = {};
     for (const id of WORKSPACE_TAB_IDS) allOff[id] = false;
     const rescued = resolveEnabledTabs(allOff);
-    // 兜底恢复默认启用集（cad 按清单默认仍为可选关闭，其余全启用）。
-    for (const id of WORKSPACE_TAB_IDS) expect(rescued[id]).toBe(id === "cad" ? false : true);
+    // 兜底恢复默认启用集（cad/drawio 按清单默认仍为可选关闭，其余全启用）。
+    for (const id of WORKSPACE_TAB_IDS) expect(rescued[id]).toBe(id === "cad" || id === "drawio" ? false : true);
   });
 
   it("firstEnabledTab 按清单顺序回退到第一个启用面板", () => {

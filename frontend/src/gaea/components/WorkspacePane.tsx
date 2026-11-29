@@ -41,6 +41,7 @@ const WORKSPACE_TAB_COPY: Record<WorkspaceTabId, string> = {
   ui: "生成式交互面板与看板",
   cad: "图纸解析、文本与识图",
   schedule: "甘特、网络图与计划体检",
+  drawio: "drawio viewer 渲染流程图与布置图",
 };
 
 function WorkspacePanelManager({

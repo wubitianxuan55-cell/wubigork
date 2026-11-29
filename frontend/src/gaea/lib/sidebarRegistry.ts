@@ -27,6 +27,7 @@ import { GenuiPanel } from "../components/GenuiPanel";
 // 2026-11-14 CAD/进度计划回归右栏一级 Tab（退役 ToolSheet 承载）：保持既有
 // React.lazy 代码切分——注册表经 lazy 引用面板组件，激活对应视图 tab 才拉 chunk。
 const LazyCadPanel = lazy(() => import("../components/cad/CadPanel").then((m) => ({ default: m.CadPanel })));
+const LazyDrawioPanel = lazy(() => import("../components/drawio/DrawioPanel").then((m) => ({ default: m.DrawioPanel })));
 const LazyScheduleTool = lazy(() => import("../components/schedule/ScheduleTool").then((m) => ({ default: m.ScheduleTool })));
 
 function workspaceLoading(label: string): ReactNode {
@@ -148,6 +149,15 @@ const RENDERERS: Record<WorkspaceTabId, (ctx: WorkspacePanelContext) => ReactNod
       Suspense,
       { fallback: workspaceLoading("正在载入进度工作台…") },
       createElement(LazyScheduleTool, { onAsk: ctx.onAsk }),
+    ),
+  // 图面面板（drawio viewer）：打开请求经 lib/drawioOpen 总线投递，文件树/
+  // 交付卡/chat 链点 .drawio 直达本面板；viewer 资产 vendored（public/
+  // vendor/drawio/）只读，布局几何由 diagram_gen 写入 XML。
+  drawio: () =>
+    createElement(
+      Suspense,
+      { fallback: workspaceLoading("正在载入图面…") },
+      createElement(LazyDrawioPanel, null),
     ),
 };
 

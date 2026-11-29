@@ -58,9 +58,9 @@ describe("sidebarRegistry 注册表完整性（蒸馏 dsh-better-sidebar registe
       expect(entry.label.trim().length).toBeGreaterThan(0);
       expect(entry.icon).toBeTypeOf("function");
       expect(entry.keywords.length).toBeGreaterThan(0);
-      // v4.23 行为基线：面板默认启用；例外=cad 可选卡（master-plan「可选使用」
+      // v4.23 行为基线：面板默认启用；例外=cad/drawio 可选卡（「可选使用」
       // 红线，defaultEnabled:false，经管理开关/＋下拉/文件打开链启用）。
-      expect(entry.defaultEnabled).toBe(entry.id === "cad" ? false : true);
+      expect(entry.defaultEnabled).toBe(entry.id === "cad" || entry.id === "drawio" ? false : true);
       const def = WORKSPACE_TABS.find((t) => t.id === entry.id);
       expect(def).toBeTruthy();
     }

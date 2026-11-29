@@ -35,7 +35,7 @@ import { loadOptionalLayoutSize, saveLayoutSize } from "./layoutPreferences";
 // 两者的 ToolSheet 承载——「CAD 看图」「进度计划」改右栏标签页，办公板块经
 // 文件链可直接打开 CAD，见 lib/cadOpen.ts）。cad 沿用 v4.524「可选使用」红线
 // defaultEnabled:false（欢迎网格/＋下拉/文件打开链三处入口点击即启用）。
-export const WORKSPACE_TAB_IDS = ["files", "deliverables", "browser", "git", "ui", "cad", "schedule"] as const;
+export const WORKSPACE_TAB_IDS = ["files", "deliverables", "browser", "git", "ui", "cad", "schedule", "drawio"] as const;
 export type WorkspaceTabId = (typeof WORKSPACE_TAB_IDS)[number];
 
 export interface WorkspaceTabDef {
@@ -69,6 +69,12 @@ export const WORKSPACE_TABS: WorkspaceTabDef[] = [
   // 进度计划工具面（横道/单代号/双代号/质量体检 + 问这个计划；完整编制工作台
   // 仍走 SchedulePage 深链接）。
   { id: "schedule", label: "进度计划", icon: LineChart, keywords: ["schedule", "进度", "计划", "甘特", "gantt"], defaultEnabled: true },
+  // 图面面板（2026-11-29 用户令「右侧面板加入 drawio viewer，生成后可以打开
+  // 流程图」）：diagram_gen/site_plan 的 .drawio 产物经 lib/drawioOpen 直达
+  // 本面板，vendored drawio viewer（public/vendor/drawio/，Apache 2.0 只读
+  // 上游资产）渲染。可选使用红线同 CAD：defaultEnabled:false，打开链/＋下拉
+  // 点击即启用。
+  { id: "drawio", label: "图面", icon: Blocks, keywords: ["drawio", "图面", "流程图", "diagram", "布置图", "viewer"], defaultEnabled: false },
 ];
 
 // 历史持久化值只保留仍可安全映射的别名。tasks/subagents 随右栏任务退役，

@@ -12,6 +12,7 @@ import {
 } from "../lib/layoutPreferences";
 import { setPaneFileOpenHandler } from "../lib/paneFileOpen";
 import { isCadFilePath, openCadPaneFile } from "../lib/cadOpen";
+import { isDrawioFilePath, openDrawioPaneFile } from "../lib/drawioOpen";
 import { usePaneTabsStore } from "../lib/paneTabs";
 import { SIDEBAR_REGISTRY } from "../lib/sidebarRegistry";
 import { usePreviewStore } from "../lib/store";
@@ -137,6 +138,16 @@ export function usePreviewPanel({ effectiveSidebarWidth, setRightTab, handleWork
         closeFilePreviewRaw();
         setWorkspacePanel(true);
         openCadPaneFile(rel);
+      });
+      return;
+    }
+    // .drawio 图面文件：pane 文件 tab 只会当 XML 文本展示，统一落右栏「图面」
+    // 面板由 vendored drawio viewer 渲染（lib/drawioOpen，cadOpen 同款路由）。
+    if (isDrawioFilePath(rel)) {
+      withPreviewDiscard(() => {
+        closeFilePreviewRaw();
+        setWorkspacePanel(true);
+        openDrawioPaneFile(rel);
       });
       return;
     }
