@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/gaea/gaea/internal/gaea/proc"
@@ -290,13 +289,9 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 	}
 
 	// 查找 Python：Windows 优先 python（python3 常被商店别名劫持）
-	candidates := []string{"python", "python3"}
-	if runtime.GOOS != "windows" {
-		candidates = []string{"python3", "python"}
-	}
-	python, err := lookPathFirst(candidates)
-	if err != nil {
-		return "", fmt.Errorf("未找到 Python（需要安装 Python 和 matplotlib）")
+	python, pyErr := resolvePythonWithMatplotlib()
+	if pyErr != nil {
+		return "", fmt.Errorf("chart_gen 找不到可用解释器: %w", pyErr)
 	}
 
 	input := map[string]interface{}{
@@ -344,15 +339,3 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 		result.Output, result.SizeBytes, p.ChartType, p.Title, len(p.Values), layoutNote)), nil
 }
 
-// lookPathFirst returns the first executable found among candidates.
-func lookPathFirst(candidates []string) (string, error) {
-	var lastErr error
-	for _, c := range candidates {
-		if p, err := exec.LookPath(c); err == nil {
-			return p, nil
-		} else {
-			lastErr = err
-		}
-	}
-	return "", lastErr
-}

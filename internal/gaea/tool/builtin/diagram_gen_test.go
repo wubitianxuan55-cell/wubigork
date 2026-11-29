@@ -270,8 +270,8 @@ func diagramRenderSkip(t *testing.T, err error) {
 
 // TestDiagramGenFlowBranchLayouts 冒烟：分支/汇合 flow 的 vertical + horizontal 各渲染一张。
 func TestDiagramGenFlowBranchLayouts(t *testing.T) {
-	if _, err := lookPathFirst([]string{"python", "python3"}); err != nil {
-		t.Skip("python 不可用，跳过渲染冒烟")
+	if _, err := resolvePythonWithMatplotlib(); err != nil {
+		t.Skip("python+matplotlib 不可用，跳过渲染冒烟")
 	}
 	for _, layout := range []string{"vertical", "horizontal"} {
 		t.Run(layout, func(t *testing.T) {
@@ -326,8 +326,8 @@ func TestDiagramGenFlowBranchLayouts(t *testing.T) {
 // vertical / horizontal 两种布局下各渲染一张，回边走侧向虚线弧，不再报循环依赖
 // （2026-11-28 黄甲反馈）。GAEA_DIAGRAM_DUMP 指向目录时把图另存一份供目检。
 func TestDiagramGenFlowBackEdgesRender(t *testing.T) {
-	if _, err := lookPathFirst([]string{"python", "python3"}); err != nil {
-		t.Skip("python 不可用，跳过渲染冒烟")
+	if _, err := resolvePythonWithMatplotlib(); err != nil {
+		t.Skip("python+matplotlib 不可用，跳过渲染冒烟")
 	}
 	for _, layout := range []string{"vertical", "horizontal"} {
 		t.Run(layout, func(t *testing.T) {

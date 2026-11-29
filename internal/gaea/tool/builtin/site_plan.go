@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/gaea/gaea/internal/gaea/proc"
@@ -464,6 +463,13 @@ func (d sitePlan) Execute(ctx context.Context, args json.RawMessage) (string, er
 		p.Output = "site_plan.png"
 	}
 	p.Output = resolveIn(d.workDir, p.Output)
+	if p.Drawio {
+		// .drawio 落点同样走 resolveIn（同 diagram_gen 根修）
+		p.DrawioOutput = d.drawioPathOf(p.Output, resolveIn(d.workDir, p.DrawioOutput))
+		if dir := filepath.Dir(p.DrawioOutput); dir != "." {
+			_ = os.MkdirAll(dir, 0755)
+		}
+	}
 	if dir := filepath.Dir(p.Output); dir != "." {
 		_ = os.MkdirAll(dir, 0755)
 	}
@@ -477,19 +483,11 @@ func (d sitePlan) Execute(ctx context.Context, args json.RawMessage) (string, er
 		northOn = *p.NorthArrow
 	}
 
-	candidates := []string{"python", "python3"}
-	if runtime.GOOS != "windows" {
-		candidates = []string{"python3", "python"}
-	}
-	var py string
-	for _, c := range candidates {
-		if _, err := exec.LookPath(c); err == nil {
-			py = c
-			break
-		}
-	}
-	if py == "" {
-		return "", fmt.Errorf("未找到 Python，请先安装 Python")
+	// 解释器解析（2026-11-29 工具级故障修）：逐候选探测 matplotlib，选可用者；
+	// 全挂时错误带回 python 路径/退出码/输出头，不再出「exit 1 无诊断」。
+	py, pyErr := resolvePythonWithMatplotlib()
+	if pyErr != nil {
+		return "", fmt.Errorf("diagram_gen 找不到可用解释器: %w", pyErr)
 	}
 
 	payload, _ := json.Marshal(map[string]interface{}{
@@ -523,7 +521,8 @@ func (d sitePlan) Execute(ctx context.Context, args json.RawMessage) (string, er
 	cmd.Stdin = strings.NewReader(string(payload))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("site_plan 执行失败: %w\n%s", err, strings.TrimSpace(string(out)))
+		return "", fmt.Errorf("site_plan 执行失败: %w (python=%s)\n输出: %s",
+			err, py, truncateRunes(string(out), 800))
 	}
 	var res map[string]interface{}
 	if err := json.Unmarshal(out, &res); err != nil {

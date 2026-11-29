@@ -140,6 +140,7 @@ export const bindingNames = [
 	"GaeaDocxApplyEdit",
 	"GaeaExportDeliverable",
 	"GaeaFamilyEvents",
+	"GaeaFigureProbe",
 	"GaeaFileIndexRebuild",
 	"GaeaFileSearch",
 	"GaeaFileSemanticSearch",

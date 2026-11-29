@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"encoding/json"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -12,6 +14,9 @@ import (
 	stdruntime "runtime"
 	"strings"
 	"sync"
+	"time"
+
+	gaeaTool "github.com/gaea/gaea/internal/gaea/tool/builtin"
 
 	"github.com/gaea/gaea/internal/ai"
 	"github.com/gaea/gaea/internal/auth"
@@ -1529,3 +1534,44 @@ type UpdateInfo struct {
 
 // GaeaSaveWindowState 窗口状态由 gaea 主窗口管理。
 func (a *App) GaeaSaveWindowState(state map[string]interface{}) error { return nil }
+
+// GaeaFigureProbe 图件工具诊断探针（2026-11-29 工具级故障排障）：在真实壳
+// 进程内跑「解释器解析 + diagram_gen 样例渲染」全链，返回逐候选探测结果与
+// 渲染回执——真机走查/rpc 排障用（/api/rpc 反射直调，无需前端接线）。
+// 只写系统临时目录，不触碰工作区。
+func (a *App) GaeaFigureProbe(argsJson string) map[string]interface{} {
+	out := map[string]interface{}{}
+	py, pyErr := gaeaTool.ResolvePythonWithMatplotlibExported()
+	out["python"] = py
+	if pyErr != nil {
+		out["resolve_error"] = pyErr.Error()
+		out["candidates"] = gaeaTool.PythonDiagSnapshotExported()
+		return out
+	}
+	out["candidates"] = gaeaTool.PythonDiagSnapshotExported()
+	// v2：完全复刻 agent 调用形态——workDir=工作区、output=相对路径（含
+	// diagram_gen 内部 resolveIn/MkdirAll 链）；落盘走工作区 .gaea/work/。
+	tmp := filepath.Join(gaeaCwd(), ".gaea", "work", fmt.Sprintf("gaea_figure_probe_%d.png", time.Now().UnixNano()))
+	tool := gaeaTool.NewDiagramGenForProbeWithWorkDir(gaeaCwd())
+	args := []byte(argsJson)
+	if len(strings.TrimSpace(argsJson)) == 0 {
+		args, _ = json.Marshal(map[string]interface{}{
+			"title": "探针", "kind": "flow",
+			"nodes": []map[string]string{{"id": "a", "label": "节点甲"}, {"id": "b", "label": "节点乙"}},
+			"edges": []map[string]string{{"from": "a", "to": "b"}},
+			"output": ".gaea/work/gaea_figure_probe_agent.png",
+		})
+	}
+	res, err := tool.Execute(context.Background(), args)
+	out["execute_error"] = ""
+	if err != nil {
+		out["execute_error"] = err.Error()
+	} else {
+		out["execute_result"] = res
+		if st, statErr := os.Stat(tmp); statErr == nil {
+			out["output_bytes"] = st.Size()
+		}
+		_ = os.Remove(tmp)
+	}
+	return out
+}

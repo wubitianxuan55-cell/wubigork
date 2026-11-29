@@ -69,8 +69,8 @@ func TestFigureFontsPreferBoldCapableFamily(t *testing.T) {
 // 冒烟：真实渲染链（Python+matplotlib）跑一张多系列分组柱状图。
 // 环境缺 Python/matplotlib 时跳过（与 diagram_gen 冒烟同口径）。
 func TestChartGenMultiSeriesSmoke(t *testing.T) {
-	if _, err := lookPathFirst([]string{"python", "python3"}); err != nil {
-		t.Skip("python 不可用，跳过渲染冒烟")
+	if _, err := resolvePythonWithMatplotlib(); err != nil {
+		t.Skip("python+matplotlib 不可用，跳过渲染冒烟")
 	}
 	out := filepath.Join(t.TempDir(), "grouped.png")
 	args := map[string]interface{}{
@@ -118,7 +118,7 @@ func TestChartGenMultiSeriesSmoke(t *testing.T) {
 // 的缺省值不生效 → len(None) 炸——单系列图表（bar/line/pie 等）此前全部失败。
 // 修=脚本 `params.get('series') or []`；本测以生产形态（省略 series）钉住。
 func TestChartGenSingleSeriesRegression(t *testing.T) {
-	if _, err := lookPathFirst([]string{"python", "python3"}); err != nil {
+	if _, err := resolvePythonWithMatplotlib(); err != nil {
 		t.Skip("python 不可用，跳过渲染回归")
 	}
 	out := filepath.Join(t.TempDir(), "single.png")

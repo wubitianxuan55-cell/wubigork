@@ -47,6 +47,7 @@ export const GAEA_METHOD_FACETS = {
   // v4.171 批次一 legacy 直调转正：应用信息/板块清单（壳层元信息，两空间共用，
   // AboutPanel/主页 launcher 消费）。
   GetAppInfo: "shared",
+  GaeaFigureProbe: "shared", // 图件诊断探针（App 绑定，rpc/诊断用，非 agent 工具）
   GetBoardManifests: "shared",
   Models: "shared",
   SetModel: "shared",

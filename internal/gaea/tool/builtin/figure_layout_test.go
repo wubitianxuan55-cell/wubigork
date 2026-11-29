@@ -32,9 +32,9 @@ ax.text(1.02, 0.45, "CLIPPED AT AXES EDGE", fontsize=10,
 report = check_figure_layout(fig, [{"name": "node-a", "text": text, "box": box}])
 print(json.dumps(report, ensure_ascii=False))
 `
-	python, err := lookPathFirst([]string{"python", "python3"})
+	python, err := resolvePythonWithMatplotlib()
 	if err != nil {
-		t.Skip("python unavailable")
+		t.Skip("python+matplotlib unavailable")
 	}
 	cmd := exec.Command(python, "-c", script)
 	out, err := cmd.CombinedOutput()
