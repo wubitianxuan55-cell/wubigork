@@ -1,5 +1,6 @@
 // Fleet tab A/B switch: ?fleet=upstream (or localStorage gaea.fleet.upstream=1).
 import { useEffect, useState, type ReactElement } from 'react'
+import { app } from '../lib/bridge'
 import { subscribeAgentNetwork } from '../lib/agentNetworkStore'
 import type { AgentNetwork } from '../lib/types'
 import { Fleet } from './insights/Fleet'
@@ -31,6 +32,6 @@ export function FleetSwitch(props: {
     if (!upstream) return undefined
     return subscribeAgentNetwork((net) => setNetwork(net), { path: sessionPath, live: false })
   }, [upstream, sessionPath])
-  if (upstream) return <FleetMount sessionPath={sessionPath} network={network} />
+  if (upstream) return <FleetMount sessionPath={sessionPath} network={network} fetchTimeline={app.ContextView} />
   return <Fleet {...props} />
 }

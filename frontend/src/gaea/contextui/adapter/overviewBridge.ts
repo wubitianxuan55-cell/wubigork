@@ -2,7 +2,8 @@
 // Upstream fetches `api/dsh-context/overview` over HTTP; inside gaea those routes
 // do not exist, so the patched route.ts dispatches through this module and we
 // synthesize the four overview parts from GaeaContextInsights.
-import type { ContextInsightsView, InsightsSession } from '../../lib/types/context'
+import type { ContextInsightsView, InsightsSession, ContextTimeline } from '../../lib/types/context'
+import { toUpstreamTimeline } from './timeline'
 
 export type InsightsFetcher = (range: string, includeArchived: boolean) => Promise<ContextInsightsView>
 
@@ -227,17 +228,62 @@ async function overviewResponse(init: RequestInit | undefined): Promise<Response
   })
 }
 
-async function fleetResponse(init: RequestInit | undefined): Promise<Response> {
-  // Fleet detail/summary/batch: gaea has no per-subagent transcript page yet, so the
-  // panel gets an empty batch (rows render from projections, details stay absent).
-  const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as { batch?: unknown }) : {}
-  if (body.batch !== undefined) {
-    return new Response(JSON.stringify({ ok: true, value: { rows: {}, missing: [], total: 0 } }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
+let timelineFetcher: ((sessionId: string) => Promise<ContextTimeline>) | null = null
+
+export function installTimelineService(next: ((sessionId: string) => Promise<ContextTimeline>) | null): () => void {
+  timelineFetcher = next
+  installRouteTransport()
+  return () => {
+    if (timelineFetcher === next) timelineFetcher = null
+  }
+}
+
+function jsonResponse(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify({ ok: status === 200, value }), { status, headers: { 'content-type': 'application/json' } })
+}
+
+async function headOf(sessionId: string): Promise<unknown> {
+  if (sessionId === '' || timelineFetcher === null) return null
+  try {
+    return toUpstreamTimeline(await timelineFetcher(sessionId))
+  } catch {
+    return null
+  }
+}
+
+async function detailResponse(init: RequestInit | undefined): Promise<Response> {
+  const body = typeof init?.body === 'string'
+    ? (JSON.parse(init.body) as { sessionId?: string; head?: boolean; part?: string })
+    : {}
+  const sessionId = typeof body.sessionId === 'string' ? body.sessionId : ''
+  if (typeof body.part === 'string') {
+    // History page contract: rev/part/rows/first/last/total/atStart/atEnd.
+    return jsonResponse({
+      rev: 1,
+      part: body.part,
+      rows: [],
+      first: 0,
+      last: -1,
+      total: 0,
+      atStart: true,
+      atEnd: true,
     })
   }
-  return new Response(JSON.stringify({ ok: true, value: null }), { status: 200, headers: { 'content-type': 'application/json' } })
+  const head = await headOf(sessionId)
+  if (body.head === true) return jsonResponse({ head })
+  return jsonResponse({ rev: 1, ...(head === null ? {} : { head }) })
+}
+
+async function fleetResponse(init: RequestInit | undefined): Promise<Response> {
+  const body = typeof init?.body === 'string'
+    ? (JSON.parse(init.body) as { batch?: unknown; summary?: boolean; sessionId?: string })
+    : {}
+  if (body.batch !== undefined) return jsonResponse({ rows: {}, missing: [], total: 0 })
+  const detail = { messages: [], delegations: [], roster: [] }
+  if (body.summary === true) {
+    return jsonResponse({ rootId: body.sessionId ?? '', detail, members: [], counts: {} })
+  }
+  return jsonResponse(detail)
 }
 
 /** Install the fetch hook the patched vendored route.ts dispatches through. */
@@ -252,5 +298,7 @@ export function installRouteTransport(): () => void {
 export async function gaeaRouteFetch(route: string, init?: RequestInit): Promise<Response> {
   if (route.endsWith('/overview')) return overviewResponse(init)
   if (route.endsWith('/fleet')) return fleetResponse(init)
+  if (route.endsWith('/detail')) return detailResponse(init)
+  if (route.endsWith('/heads')) return jsonResponse({ heads: {} })
   return new Response(JSON.stringify({ ok: false, error: 'route not bridged: ' + route }), { status: 404 })
 }
