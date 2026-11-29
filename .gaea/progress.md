@@ -57,6 +57,9 @@
   （洞察/编队页签继续用，行为零改动），`context/` 目录自此不存在；修 `MemoryPanel` 的
   `./context/context-view.css` 引用。验证：`tsc -b` 0 错、insights/context/appearance 定向
   **98 例全绿**、`npm run build` **29.27s**。
+- **第七轮（收口）**：内存中枢存档库用例的会话行断言由 `getByText` 改为 `findByText`
+  （等待 `listProjectSessions` 异步落位，满载时序不再冒充回归）。最终门禁：全量 vitest
+  **515 文件 / 4890 例全绿**；`tsc -b` **0 错**；`npm run build` **35.48s**。
 - **提交**：`43b5fdcd`（清死开关 + README 现状）。
 - **余**：FamilyTotals 成本行；headers 实机可视化；文学 headers 面；上游升版 sync 演练；打包装机。
 - **未过（已解决）**：亮色走查——用 CDP 置 `documentElement.dataset.theme='light'` 后截图仍是暗色，
