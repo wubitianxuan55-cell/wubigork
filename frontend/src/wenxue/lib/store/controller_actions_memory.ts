@@ -1,14 +1,12 @@
-// controller_actions_memory.ts — 记忆/画像族动作 hook（批 36 FE3-11 hook 分域
-// 首刀，自 controller.ts 原位搬移，零逻辑改动）：logBridgeError/errText/failWrite
-// 桥接错误三助手 + useMemoryActions（fetchMemory/remember/forget/saveDoc/
-// updateFact/changeFactType 六件）。useStore/ensureEventsBound/useController
-// 主体见 controller.ts。
-// factBase 三件摘除（2026-11-17 审查批6）：wenxue UI 零渲染且读的是办公引擎
-// 事实库（跨板块误读源）——clearFactBase/promoteFactBase/refreshFactBase 整链退役。
-import { useCallback } from "react";
+// controller_actions_memory.ts — 桥接错误三助手（logBridgeError/errText/failWrite；
+// 批 36 FE3-11 hook 分域首刀，自 controller.ts 原位搬移）。文件名沿用，导入路径不变。
+//
+// useMemoryActions（fetchMemory/remember/forget/saveDoc/updateFact/changeFactType）
+// 随旧记忆体系退役（2026-11-29 记忆体系从零重建）：文学面板经 app.Memory*（本树桥
+// 的 GaeaMemory* 面）直取直存，不再经会话 store。factBase 三件此前已摘除
+// （2026-11-17 审查批6）。useStore/ensureEventsBound/useController 主体见 controller.ts。
 import { app } from "../bridge";
 import type { Action } from "./controller_state";
-import type { MemoryView } from "../types";
 
 // 避免掩盖业务错误。T6-1.2 去静默 catch：错误必须可见。
 export function logBridgeError(where: string, err: unknown): void {
@@ -30,18 +28,4 @@ export function errText(err: unknown): string {
 export function failWrite(dispatch: (a: Action) => void, what: string, err: unknown): void {
   logBridgeError(what, err);
   dispatch({ type: "event", e: { kind: "notice", level: "warn", text: `${what}失败：${errText(err)}，请重试` } });
-}
-
-// useMemoryActions：记忆/画像族六件。
-export function useMemoryActions(dispatch: (a: Action) => void) {
-  const fetchMemory = useCallback((): Promise<MemoryView> => app.Memory().catch((err) => {
-    logBridgeError("fetchMemory", err);
-    return { docs: [], facts: [], scopes: [], storeDir: "", available: false } as MemoryView;
-  }), []);
-  const remember = useCallback(async (scope: string, note: string) => { await app.Remember(scope, note).catch((err) => failWrite(dispatch, "保存记忆", err)); }, [dispatch]);
-  const forget = useCallback(async (name: string) => { await app.Forget(name).catch((err) => failWrite(dispatch, "删除记忆", err)); }, [dispatch]);
-  const saveDoc = useCallback(async (path: string, body: string) => { await app.SaveDoc(path, body).catch((err) => failWrite(dispatch, "保存文档", err)); }, [dispatch]);
-  const updateFact = useCallback(async (name: string, body: string) => { await app.UpdateFact(name, body).catch((err) => failWrite(dispatch, "更新画像", err)); }, [dispatch]);
-  const changeFactType = useCallback(async (name: string, typ: string) => { await app.ChangeFactType(name, typ).catch((err) => failWrite(dispatch, "修改画像类型", err)); }, [dispatch]);
-  return { fetchMemory, remember, forget, saveDoc, updateFact, changeFactType };
 }

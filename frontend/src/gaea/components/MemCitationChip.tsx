@@ -2,24 +2,27 @@ import { memo, useCallback, useEffect, useState } from "react";
 import { Brain } from "../icons";
 import { app } from "../lib/bridge";
 import { useT } from "../lib/i18n";
-import type { MemoryFact } from "../lib/types";
+import type { MemEntryView } from "../lib/types";
 
 // MemCitationChip — 记忆引用徽标（C2 记忆引用可追溯，蒸馏 codex memories/read
 // citation 闭环）：渲染模型回答中的 [MEM:<name>] 引用键，点击弹层展示记忆
-// 详情（标题/类型/正文摘要/最近使用/沉淀来源）——办公用户可验证「你引用的
-// 资料是不是真的」，并暴露记忆的沉淀来源会话。
+// 详情（标题 / 类型 / 正文 / 最近使用 / 来路）——办公用户可验证「你引用的资料
+// 是不是真的」。2026-11-29 记忆体系从零重建：数据改经 GaeaMemoryEntries 按
+// 引用键取本板块（office）的条目；解析不到的键后端发出前已剥掉，这里仍留
+// 「没找到」的诚实态（旧会话日志里的历史回答可能带失效键）。
 export const MemCitationChip = memo(function MemCitationChip({ name }: { name: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [fact, setFact] = useState<MemoryFact | null>(null);
+  const [entry, setEntry] = useState<MemEntryView | null>(null);
   const [missing, setMissing] = useState(false);
 
   const load = useCallback(async () => {
     setMissing(false);
     try {
-      const view = await app.Memory();
-      const hit = view.facts.find((f) => f.name.toLowerCase() === name.toLowerCase()) ?? null;
-      if (hit) setFact(hit);
+      // 同名可落在不同工作区：先取第一条；列表不取回收站里的。
+      const page = await app.MemoryEntries({ sources: ["office"], ids: [name], limit: 5 });
+      const hit = (page?.entries ?? []).find((e) => e.status !== "invalid") ?? (page?.entries ?? [])[0] ?? null;
+      if (hit) setEntry(hit);
       else setMissing(true);
     } catch {
       setMissing(true);
@@ -59,36 +62,34 @@ export const MemCitationChip = memo(function MemCitationChip({ name }: { name: s
           >
             {missing ? (
               <span className="block text-[12px] text-fg-dim">{t("mem.citationNotFound")}</span>
-            ) : fact ? (
+            ) : entry ? (
               <>
                 <span className="flex items-center gap-1.5 mb-1">
                   <Brain size={12} className="text-accent shrink-0" aria-hidden />
-                  <span className="text-[13px] font-semibold text-fg truncate">{fact.title || fact.name}</span>
-                  <span className="ml-auto shrink-0 text-[9px] uppercase text-fg-faint/70 border border-border-soft/60 rounded px-1 py-px font-mono">
-                    {fact.type}
-                  </span>
+                  <span className="text-[13px] font-semibold text-fg truncate">{entry.title || entry.id}</span>
+                  {entry.type && (
+                    <span className="ml-auto shrink-0 text-[9px] uppercase text-fg-faint/70 border border-border-soft/60 rounded px-1 py-px font-mono">
+                      {entry.type}
+                    </span>
+                  )}
                 </span>
-                {fact.description && (
-                  <span className="block text-[12px] text-fg-dim leading-relaxed mb-1">{fact.description}</span>
+                {entry.summary && (
+                  <span className="block text-[12px] text-fg-dim leading-relaxed mb-1">{entry.summary}</span>
                 )}
-                {fact.body && (
+                {entry.body && (
                   <span className="block text-[12px] text-fg-dim/80 leading-relaxed max-h-28 overflow-auto whitespace-pre-wrap">
-                    {fact.body}
+                    {entry.body}
                   </span>
                 )}
-                {(fact.sourceSession || fact.lastUsedAt) && (
-                  <span className="block mt-2 pt-2 border-t border-border-soft/60 text-[10.5px] text-fg-faint space-y-0.5">
-                    {fact.sourceSession && (
-                      <span className="block truncate" title={fact.sourceSession}>
-                        {t("mem.citationSource")}: {fact.sourceSession}
-                        {fact.sourceMessage ? ` · ${fact.sourceMessage}` : ""}
-                      </span>
-                    )}
-                    {fact.lastUsedAt && (
-                      <span className="block">{t("mem.citationLastUsed")}: {fact.lastUsedAt.slice(0, 10)}</span>
-                    )}
-                  </span>
-                )}
+                <span className="block mt-2 pt-2 border-t border-border-soft/60 text-[10.5px] text-fg-faint space-y-0.5">
+                  {entry.workspaceName && <span className="block truncate">{entry.workspaceName}</span>}
+                  {(entry.sourceSession || entry.lastUsedAt) && (
+                    <span className="block truncate" title={entry.sourceSession}>
+                      {entry.sourceSession ? `${t("mem.citationSource")}: ${entry.sourceSession}` : ""}
+                      {entry.lastUsedAt ? ` · ${t("mem.citationLastUsed")}: ${entry.lastUsedAt.slice(0, 10)}` : ""}
+                    </span>
+                  )}
+                </span>
               </>
             ) : (
               <span className="block text-[12px] text-fg-faint">{t("mem.citationLoading")}</span>

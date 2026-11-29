@@ -272,10 +272,10 @@ export const ToolCard = memo(function ToolCard({ item, subcalls, isToolVisible, 
   const compact = useCompact();
   const slots = useTaskSlots();
   const diffs = useMemo(() => diffsFor(item.name, item.args), [item.name, item.args]);
-  // 波3.5 实弹反馈：提炼记忆（remember/fact_add）行点击直接弹窗查看完整内容，
+  // 波3.5 实弹反馈：记忆写入（remember）行点击直接弹窗查看完整内容，
   // 行内主体显示记忆正文首行（不再要求展开翻 JSON args）。
   const memoryPeek = useMemo(
-    () => (item.name === "remember" || item.name === "fact_add" ? parseMemoryPeek(item.name, item.args) : null),
+    () => parseMemoryPeek(item.name, item.args),
     [item.name, item.args],
   );
   const [peekOpen, setPeekOpen] = useState(false);

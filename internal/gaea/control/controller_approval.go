@@ -12,6 +12,7 @@ import (
 
 	"github.com/gaea/gaea/internal/gaea/event"
 	"github.com/gaea/gaea/internal/gaea/permission"
+	"github.com/gaea/gaea/internal/gaea/tool"
 	"github.com/gaea/gaea/internal/schedule"
 )
 
@@ -185,6 +186,33 @@ var hardAskTools = map[string]bool{
 	"computer_key": true,
 }
 
+// alwaysHardAsk 是不随空间策略放行的硬确认工具（2026-11-29 记忆体系重建）：
+// remember 写的是跨会话生效的长期记忆，「未经确认不写」在四个板块都成立——
+// 聊天席的产品默认空集（config.SpacePermissionsFor：play 不弹审批卡）不再能
+// 把它清掉。hardAskSet 把它并进生效集，四个 gate 挂点与 gateApprover 同步生效。
+var alwaysHardAsk = map[string]bool{"remember": true}
+
+// isHardAsk 报告一次调用是否必须逐条经用户确认（空间策略集 ∪ 恒确认集）。
+func (c *Controller) isHardAsk(tool string) bool {
+	return c.hardAskSet()[tool]
+}
+
+// approvalSubjectFor 生成硬性审批的确认摘要。工具自带摘要的（tool.ApprovalSubjecter，
+// 实例化、读得到本引擎的会话状态——如 remember 点名「更新哪条 / 与哪条相似」）
+// 优先；没有或给了空串，回落到按工具名的包级纯函数，最后是通用摘要。
+func (c *Controller) approvalSubjectFor(ctx context.Context, name string, args json.RawMessage) string {
+	if c.reg != nil {
+		if t, ok := c.reg.Get(name); ok {
+			if s, ok := t.(tool.ApprovalSubjecter); ok {
+				if subject := s.ApprovalSubject(ctx, args); subject != "" {
+					return subject
+				}
+			}
+		}
+	}
+	return approvalSubjectFor(name, args)
+}
+
 // gateApprover adapts the Controller to permission.Approver. It is distinct
 // from the public Approve command (different signature, different direction).
 type gateApprover struct{ c *Controller }
@@ -212,9 +240,10 @@ func (g gateApprover) Approve(ctx context.Context, tool, subject string, args js
 	}
 	// 持久化写入（记忆/方案库/造价库）必须逐条经用户确认：
 	// auto/yolo 权限级别也强制询问，且不记忆会话放行。集合按空间策略
-	// 参数化（S1.5-A：play 产品默认空集 = 不弹审批卡；默认集 = 包级 hardAskTools）。
-	if g.c.hardAskSet()[tool] {
-		allow, _, denial, err := g.c.requestApproval(ctx, tool, approvalSubjectFor(tool, args), true, event.ApprovalSourceHardAsk)
+	// 参数化（S1.5-A：默认集 = 包级 hardAskTools）；remember 另在恒确认集里，
+	// 任何空间策略都放不开（2026-11-29）。
+	if g.c.isHardAsk(tool) {
+		allow, _, denial, err := g.c.requestApproval(ctx, tool, g.c.approvalSubjectFor(ctx, tool, args), true, event.ApprovalSourceHardAsk)
 		return allow, false, denial, err
 	}
 	// diff 确认闭环刀C：schedule_apply project 通道（args.project 非空=整计划
@@ -259,7 +288,7 @@ func approvalSubjectFor(tool string, args json.RawMessage) string {
 	case "cost_library":
 		return costLibraryApprovalSubject(args)
 	case "remember":
-		return rememberApprovalSubject(args)
+		return rememberSubjectFallback(args)
 	case "proposal_save":
 		return proposalSaveApprovalSubject(args)
 	case "proposal_update":
@@ -273,6 +302,43 @@ func approvalSubjectFor(tool string, args json.RawMessage) string {
 		return permission.Subject(args)
 	}
 	return permission.Subject(args)
+}
+
+// rememberSubjectFallback 是 remember 确认卡的兜底摘要：注册表里没有绑定记忆
+// 会话的工具实例、或实例给不出摘要时用。只看参数——标题 / 名称 / 钩子 / 类型，
+// 不查近邻。正式路径见 tool.ApprovalSubjecter（builtin.Remember）。
+func rememberSubjectFallback(args json.RawMessage) string {
+	var p struct {
+		Action      string `json:"action"`
+		Name        string `json:"name"`
+		Title       string `json:"title"`
+		Description string `json:"description"`
+		Type        string `json:"type"`
+	}
+	if err := json.Unmarshal(args, &p); err != nil {
+		return ""
+	}
+	if strings.EqualFold(strings.TrimSpace(p.Action), "forget") {
+		return "删除记忆（进回收站，可恢复）：" + strings.TrimSpace(p.Name)
+	}
+	label := strings.TrimSpace(p.Title)
+	if label == "" {
+		label = strings.TrimSpace(p.Name)
+	}
+	if label == "" {
+		label = strings.TrimSpace(p.Description)
+	}
+	if label == "" {
+		return ""
+	}
+	parts := []string{"写入记忆：" + label}
+	if s := strings.TrimSpace(p.Description); s != "" && s != label {
+		parts = append(parts, s)
+	}
+	if s := strings.TrimSpace(p.Type); s != "" {
+		parts = append(parts, "类型 "+strings.ToLower(s))
+	}
+	return strings.Join(parts, " · ")
 }
 
 // scheduleApplyIsProjectChannel 判定 schedule_apply 是否 project 整量通道
@@ -398,7 +464,7 @@ func (c *Controller) RequestPermission(ctx context.Context, tool, subject, reaso
 	subject = strings.TrimSpace(subject)
 	// 硬纪律 1：hardAsk（逐条确认）工具不接受升级申请——它们的功能形态就是
 	// 每条写操作单独确认，一条「规则」无法表达逐条纪律。
-	if c.hardAskSet()[tool] {
+	if c.isHardAsk(tool) {
 		return false, "refused_hardask", nil
 	}
 	// 硬纪律 2：deny 规则任何模式硬拒——升级申请不能成为绕过面。
@@ -1114,54 +1180,6 @@ func costLibraryApprovalSubject(args json.RawMessage) string {
 	}
 	if p.Force {
 		parts = append(parts, "连带解除引用")
-	}
-	return strings.Join(parts, " · ")
-}
-
-// rememberApprovalSubject 展示将要写入记忆的条目（名称/描述/类型/是否仅会话）。
-func rememberApprovalSubject(args json.RawMessage) string {
-	if len(args) == 0 {
-		return ""
-	}
-	var p struct {
-		Action      string `json:"action"`
-		Name        string `json:"name"`
-		Title       string `json:"title"`
-		Description string `json:"description"`
-		Type        string `json:"type"`
-		Session     bool   `json:"session"`
-	}
-	if err := json.Unmarshal(args, &p); err != nil {
-		return ""
-	}
-	// 2026-11-25：forget / promote_session_facts 并入 remember（action 区分），三种
-	// 动作都走这张确认卡（未经确认不写持久化数据的红线不变）。
-	switch strings.ToLower(strings.TrimSpace(p.Action)) {
-	case "forget":
-		return "删除记忆：" + strings.TrimSpace(p.Name)
-	case "promote":
-		return "把本次会话沉淀的临时事实提升为永久记忆（跨会话自动加载）"
-	}
-	label := strings.TrimSpace(p.Title)
-	if label == "" {
-		label = strings.TrimSpace(p.Name)
-	}
-	if label == "" {
-		label = strings.TrimSpace(p.Description)
-	}
-	if label == "" {
-		return ""
-	}
-	scope := "永久记忆"
-	if p.Session {
-		scope = "仅本次会话"
-	}
-	parts := []string{"写入" + scope + "：" + label}
-	if s := strings.TrimSpace(p.Description); s != "" && s != label {
-		parts = append(parts, s)
-	}
-	if s := strings.TrimSpace(p.Type); s != "" {
-		parts = append(parts, "类型 "+s)
 	}
 	return strings.Join(parts, " · ")
 }

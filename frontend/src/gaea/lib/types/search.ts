@@ -1,6 +1,7 @@
 import type { WireShape } from "./shared";
 import type { app as AppModels } from "../../../../wailsjs/go/models";
 import type { FileSemanticHit, WorkspaceSearchHit } from "./files";
+import type { MemHitView } from "./memory";
 
 // 跨库统一语义检索命中（cost / knowledge / office，本地 bge-m3）。
 export interface SemanticHitView {
@@ -10,26 +11,20 @@ export interface SemanticHitView {
   text: string;
 }
 
-// BrainHit 是三脑统一检索命中（brain.main 主脑 / brain.left 左脑 / brain.right 右脑）。
-export interface BrainHit {
-  brain: string;
-  entity: string;
-  text: string;
-  score: number;
-}
 // SearchScope 是统一检索的空间范围（S1.2-C，docs/gaea-memory-isolation-design.md）：
 // ""=全部（旧行为，仅用户显式选择「全部」时使用）；"work"/"play"=只搜对应空间。
 // 双空间红线：默认只搜当前空间（GaeaSpaceActive 下发的 space）。
 export type SearchScope = "" | "work" | "play";
 
-// UnifiedSearchView 是一次「跨库统一检索」调用的完整结果（记忆统一层第一刀：
-// hub 搜索由 4 绑定前端拼装收敛为 1 绑定后端聚合）：
+// UnifiedSearchView 是一次「跨库统一检索」调用的完整结果（hub 搜索由 4 绑定前端
+// 拼装收敛为 1 绑定后端聚合）：
 // keyword = 工作区全文关键词命中（轻量 RAG），semantic = 跨库语义命中，
-// brain = 三脑命中（brain.main/left/right），files = 文件语义命中。
+// memory = 记忆命中（2026-11-29 记忆体系从零重建：取代原 brain 三脑命中；工位查
+// 办公板块、乐园查聊天板块，走 mnemo 的混合检索），files = 文件语义命中。
 export interface UnifiedSearchView {
   keyword: WorkspaceSearchHit[];
   semantic: SemanticHitView[];
-  brain?: BrainHit[];
+  memory?: MemHitView[];
   files?: FileSemanticHit[];
 }
 

@@ -1,20 +1,22 @@
-// components/memory/MemoryBrowser.tsx — 共享记忆浏览组件：筛选条 + 列表｜详情 + 操作。
+// components/memory/MemoryBrowser.tsx — 共享记忆浏览件：召回框 + 筹片 + 念卡流｜笔记卡。
 //
-// 中枢与各板块的挂载点都用它（2026-11-28 记忆中枢重构）：
-//   - 板块面板传 base = { sources: ["office"] }（本来源）与自己的操作表；
-//   - 中枢传跨来源 / 跨工作区的范围，操作表按来源分派。
-// 数据怎么取由挂载方的 load 决定（中枢走只读服务 app.MemoryEntries）；组件不 import
-// 任何板块的桥。layout="split" 是列表｜详情两栏，"stacked" 是先列表、选中后看详情。
+// 中枢与各板块的挂载点都用它（2026-11-29 记忆体系从零重建，界面按「脑舞台」设计
+// 简报重做）：没有筛选下拉和表格——上面一条召回框（子串搜）加一排筹片（状态 /
+// 类型 / 模式），下面是念卡流；点一张卡，旁边浮出笔记卡。数据怎么取由挂载方的
+// load 决定；组件不 import 任何板块的桥——要编辑时挂载方把自己的桥当 MemBridge
+// 传进来（editor）。layout="split" 是念卡流｜笔记卡，"stacked" 是先念卡流、选中后
+// 看笔记卡；窄容器下 split 自动退成单栏（见 CSS 容器查询）。
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Search, X } from "../../gaea/icons";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Plus, Search, X } from "../../gaea/icons";
 import { EntryDetail } from "./EntryDetail";
+import { EntryEditor } from "./EntryEditor";
 import { EntryList } from "./EntryList";
 import { t } from "./i18n";
 import { useEntryActions } from "./useEntryActions";
 import { useMemoryEntries } from "./useMemoryEntries";
+import type { MemAction, MemBridge, MemEntry, MemFilter, MemLocale, MemPage } from "./types";
 import { entryKeyOf } from "./types";
-import type { MemAction, MemEntry, MemFilter, MemLocale, MemPage } from "./types";
 import "./memory-browser.css";
 
 export interface MemoryBrowserFilters {
@@ -22,68 +24,79 @@ export interface MemoryBrowserFilters {
   status?: boolean;
   type?: boolean;
   mode?: boolean;
-  persona?: boolean;
+}
+
+/** 行内编辑器的接线（给了才出现「记一条」与「编辑」）。 */
+export interface MemoryEditorConfig {
+  bridge: MemBridge;
+  /** 新建时记到哪个板块（板块键）。 */
+  draftSource: string;
+  /** 新建时的默认落点。 */
+  draftDir?: string;
+  draftLevel?: "board" | "workspace";
+  allowModes?: boolean;
+  /** 存好之后通知（挂载方刷新汇总等）。 */
+  onSaved?: (saved: MemEntry) => void;
 }
 
 export interface MemoryBrowserProps {
   /** 稳定的取数函数（模块级或 useCallback），返回一页。 */
   load: (f: MemFilter) => Promise<MemPage>;
-  /** 固定范围（来源 / 空间 / 工作区等）：用户改不了的部分。 */
+  /** 固定范围（来源 / 工作区 / 状态等）：用户改不了的部分。 */
   base?: MemFilter;
-  /** 哪些筛选控件显示。缺省：搜索、状态、类型。 */
+  /** 哪些筹片显示。缺省：召回框、状态、类型。 */
   filters?: MemoryBrowserFilters;
   /** 操作表：按来源声明一次，这里按条目取。 */
   actions?: (entry: MemEntry) => MemAction[];
-  /** 行内编辑器：动作 editor=true 时承接。 */
-  renderEditor?: (entry: MemEntry, close: () => void) => ReactNode;
+  editor?: MemoryEditorConfig;
+  /** 笔记卡正文的渲染器（挂载方的 Markdown 件）。 */
+  renderMarkdown?: (text: string) => ReactNode;
   locale?: MemLocale;
   layout?: "split" | "stacked";
-  /** 来源的展示名（缺省用组件词典）。 */
+  /** 板块的展示名（缺省用组件词典）。 */
   sourceLabel?: (source: string) => string | undefined;
-  /** 列表是否带来源徽章。缺省：base.sources 恰好一个时不带。 */
+  /** 念卡流是否写明板块。缺省：base.sources 恰好一个时不写。 */
   showSource?: boolean;
   /** 受控选中；不传则组件自管。 */
   selected?: MemEntry | null;
   onSelectedChange?: (entry: MemEntry | null) => void;
-  /** 从外部点名打开一条（检索命中 / 星图节点）。 */
-  pendingOpen?: { source: string; id: string } | null;
+  /** 从外部点名打开一条（召回命中 / 网络光点）。 */
+  pendingOpen?: { source: string; dir?: string; id: string } | null;
   /** 点名请求处理完（成功或失败）后通知，挂载方据此清掉请求。 */
   onPendingOpened?: () => void;
   /** 任一操作成功后通知。 */
   onChanged?: () => void;
+  /** 关闭笔记卡（给了才出现关闭钮）。 */
+  onClose?: () => void;
   emptyHint?: string;
-  /** 列表的可访问名称。 */
+  /** 念卡流的可访问名称。 */
   label?: string;
   pageSize?: number;
-  /** 详情的附加区（按条目）。 */
+  /** 笔记卡的附加区（按条目）。 */
   extra?: (entry: MemEntry) => ReactNode;
-  /** 筛选条右侧的附加控件。 */
+  /** 筹片行右侧的附加控件。 */
   toolbarExtra?: ReactNode;
   /** 没有任何操作时的只读说明（按条目）。 */
   readonlyNote?: (entry: MemEntry) => string | null;
+  /** 单工作区的面板里不重复写当前工作区名。 */
+  hideCurrentWorkspace?: boolean;
   testId?: string;
 }
 
-// 已知运行模式（与后端 memory.modeLabels 一致）；空 = 通用。
+// 已知运行模式（与后端 mnemo.ModeLabel 一致）；空 = 通用。
 const MODE_OPTIONS = ["", "cost", "proposal"] as const;
 const TYPE_OPTIONS = ["user", "feedback", "project", "reference"] as const;
-const STATUS_OPTIONS = ["active", "pinned", "decaying", "invalid"] as const;
+const TYPE_CHIPS = ["", ...TYPE_OPTIONS] as const;
+/** 状态筹片与后端 Filter.Status 同口径："" = 未回收的全部（活跃 + 固化 + 失效）。 */
+const STATUS_OPTIONS = ["", "invalid", "archived"] as const;
 const DEFAULT_PAGE = 200;
 
-function uniquePersonas(entries: MemEntry[]): { id: string; name: string }[] {
-  const seen = new Map<string, string>();
-  for (const e of entries) {
-    if (e.persona && !seen.has(e.persona)) seen.set(e.persona, e.personaName || e.persona);
-  }
-  return [...seen].map(([id, name]) => ({ id, name }));
-}
-
+/** 状态筹片的名字：与后端 Filter.Status 同口径（"" = 未回收的全部）。 */
 function statusName(locale: MemLocale, status: string): string {
   switch (status) {
-    case "pinned": return t(locale, "stPinned");
-    case "decaying": return t(locale, "stDecaying");
     case "invalid": return t(locale, "stInvalid");
-    default: return t(locale, "stActive");
+    case "archived": return t(locale, "recycleTitle");
+    default: return t(locale, "chipLive");
   }
 }
 
@@ -92,6 +105,7 @@ function typeName(locale: MemLocale, type: string): string {
     case "user": return t(locale, "tyUser");
     case "feedback": return t(locale, "tyFeedback");
     case "project": return t(locale, "tyProject");
+    case "": return t(locale, "allTypes");
     default: return t(locale, "tyReference");
   }
 }
@@ -100,8 +114,33 @@ function modeName(locale: MemLocale, mode: string): string {
   switch (mode) {
     case "cost": return t(locale, "modeCost");
     case "proposal": return t(locale, "modeProposal");
-    default: return t(locale, "generalMode");
+    default: return t(locale, "allModes");
   }
+}
+
+/** 一组单选筹片。 */
+function Chips<T extends string>({ label, value, options, name, onChange }: {
+  label: string;
+  value: T;
+  options: readonly T[];
+  name: (v: T) => string;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <span className="mb-chips" role="group" aria-label={label}>
+      {options.map((v) => (
+        <button
+          key={v || "all"}
+          type="button"
+          className={`mb-chip${value === v ? " is-on" : ""}`}
+          aria-pressed={value === v}
+          onClick={() => onChange(v)}
+        >
+          {name(v)}
+        </button>
+      ))}
+    </span>
+  );
 }
 
 export function MemoryBrowser(p: MemoryBrowserProps) {
@@ -112,7 +151,6 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
   const [mode, setMode] = useState("");
-  const [persona, setPersona] = useState("");
   const [limit, setLimit] = useState(pageSize);
 
   const base = p.base ?? {};
@@ -123,10 +161,11 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
     ...(status ? { status } : {}),
     ...(type ? { type } : {}),
     ...(mode ? { mode } : {}),
-    ...(persona ? { persona } : {}),
     limit,
   };
   const state = useMemoryEntries(p.load, filter);
+  const reloadRef = useRef(state.reload);
+  reloadRef.current = state.reload;
 
   // 选中：受控（传了 selected）或自管。
   const [inner, setInner] = useState<MemEntry | null>(null);
@@ -137,7 +176,7 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
     p.onSelectedChange?.(entry);
   };
 
-  // 从外部点名打开（检索命中 / 星图节点）：按 id 取一条并选中。
+  // 从外部点名打开（召回命中 / 网络光点）：按 id 取一条并选中。
   const pendingCb = useRef(p.onPendingOpened);
   pendingCb.current = p.onPendingOpened;
   useEffect(() => {
@@ -145,7 +184,7 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
     if (!po) return;
     let cancelled = false;
     Promise.resolve()
-      .then(() => p.load({ sources: [po.source], ids: [po.id], limit: 1 }))
+      .then(() => p.load({ sources: [po.source], ...(po.dir !== undefined ? { dirs: [po.dir] } : {}), ids: [po.id], limit: 1 }))
       .then((page) => {
         if (cancelled) return;
         const entry = page?.entries?.[0];
@@ -165,44 +204,43 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.pendingOpen, p.load]);
 
-  // 从列表里选中的条目，重取后已不在列表（被删 / 被筛掉）→ 收起详情。
+  // 从念卡流里选中的条目，重取后已不在列表（被删 / 被筛掉）→ 收起笔记卡。
   const fromListRef = useRef(false);
   useEffect(() => {
     if (!selected || !fromListRef.current || state.status !== "ready" || state.fetching) return;
-    if (!state.entries.some((e) => e.source === selected.source && e.id === selected.id)) {
+    if (!state.entries.some((e) => entryKeyOf(e) === entryKeyOf(selected))) {
       fromListRef.current = false;
       selectRef.current(null);
     }
-  }, [state.status, state.fetching, state.entries, selected]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status, state.fetching, state.entries]);
 
-  const handler = useEntryActions(locale, p.onChanged, state.reload);
-  const live = useMemo(
-    () => (selected ? state.entries.find((e) => e.source === selected.source && e.id === selected.id) ?? selected : null),
-    [state.entries, selected],
-  );
+  const onChangedRef = useRef(p.onChanged);
+  onChangedRef.current = p.onChanged;
+  const handler = useEntryActions(locale, () => onChangedRef.current?.(), reloadRef.current);
+  const live = selected
+    ? state.entries.find((e) => entryKeyOf(e) === entryKeyOf(selected)) ?? selected
+    : null;
   const actions = live ? (p.actions?.(live) ?? []) : [];
 
-  // 人格筛选项：没按人格筛时从当前数据取；筛了之后沿用上一份，免得选项塌成一个。
-  const personasNow = useMemo(() => uniquePersonas(state.entries), [state.entries]);
-  const personasRef = useRef(personasNow);
-  if (!persona) personasRef.current = personasNow;
-
   const stacked = (p.layout ?? "split") === "stacked";
-  const showList = !stacked || !live;
-  const showDetail = !stacked || !!live;
+  const editor = p.editor;
+  const editorOpen = !!editor && (handler.creating || handler.editing !== null);
+  const showList = !stacked || (!live && !editorOpen);
+  const showDetail = !stacked || !!live || editorOpen;
   const showSource = p.showSource ?? (base.sources?.length ?? 0) !== 1;
-  const hasFilter = !!(query.trim() || status || type || mode || persona);
+  const hasFilter = !!(query.trim() || status || type || mode);
+  const hasChips = (filters.status && !base.status) || filters.type || filters.mode;
   const clearFilters = () => {
     setQuery("");
     setStatus("");
     setType("");
     setMode("");
-    setPersona("");
   };
 
   return (
     <div className="mb" data-layout={stacked ? "stacked" : "split"} data-testid={p.testId}>
-      <div className="mb-toolbar">
+      <div className="mb-bar">
         {filters.query && (
           <div className="mb-search">
             <Search aria-hidden="true" />
@@ -220,44 +258,33 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
             )}
           </div>
         )}
-        {filters.status && !base.status && (
-          <select className="mb-select" aria-label={t(locale, "status")} value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">{t(locale, "allStatus")}</option>
-            {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s}>{statusName(locale, s)}</option>
-            ))}
-          </select>
-        )}
-        {filters.type && (
-          <select className="mb-select" aria-label={t(locale, "type")} value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="">{t(locale, "allTypes")}</option>
-            {TYPE_OPTIONS.map((x) => (
-              <option key={x} value={x}>{typeName(locale, x)}</option>
-            ))}
-          </select>
-        )}
-        {filters.mode && (
-          <select className="mb-select" aria-label={t(locale, "mode")} value={mode} onChange={(e) => setMode(e.target.value)}>
-            {MODE_OPTIONS.map((m) => (
-              <option key={m || "general"} value={m}>{m ? modeName(locale, m) : t(locale, "allModes")}</option>
-            ))}
-          </select>
-        )}
-        {filters.persona && personasRef.current.length > 1 && (
-          <select className="mb-select" aria-label={t(locale, "persona")} value={persona} onChange={(e) => setPersona(e.target.value)}>
-            <option value="">{t(locale, "allPersonas")}</option>
-            {personasRef.current.map((x) => (
-              <option key={x.id} value={x.id}>{x.name}</option>
-            ))}
-          </select>
-        )}
-        {hasFilter && (
-          <button type="button" className="mb-btn mb-btn--ghost" onClick={clearFilters}>
-            {t(locale, "clearFilters")}
+        {p.toolbarExtra}
+        <span className="mb-spacer" aria-hidden="true" />
+        {editor && (
+          <button type="button" className="mb-btn mb-btn--primary" onClick={handler.startCreate} data-testid="mem-new">
+            <Plus aria-hidden="true" />
+            {t(locale, "newEntry")}
           </button>
         )}
-        {p.toolbarExtra}
       </div>
+      {hasChips && (
+        <div className="mb-chipbar">
+          {filters.status && !base.status && (
+            <Chips label={t(locale, "status")} value={status} options={STATUS_OPTIONS} name={(v) => statusName(locale, v)} onChange={setStatus} />
+          )}
+          {filters.type && (
+            <Chips label={t(locale, "type")} value={type} options={TYPE_CHIPS} name={(v) => typeName(locale, v)} onChange={setType} />
+          )}
+          {filters.mode && (
+            <Chips label={t(locale, "mode")} value={mode} options={MODE_OPTIONS} name={(v) => modeName(locale, v)} onChange={setMode} />
+          )}
+          {hasFilter && (
+            <button type="button" className="mb-btn mb-btn--ghost" onClick={clearFilters}>
+              {t(locale, "clearFilters")}
+            </button>
+          )}
+        </div>
+      )}
 
       {state.notes.length > 0 && (
         <div className="mb-notes">
@@ -277,30 +304,77 @@ export function MemoryBrowser(p: MemoryBrowserProps) {
               selectedKey={live ? entryKeyOf(live) : null}
               onSelect={(entry) => {
                 fromListRef.current = true;
+                handler.closeEditor();
                 selectRef.current(entry);
               }}
               showSource={showSource}
               sourceLabel={p.sourceLabel}
               emptyHint={p.emptyHint}
               hasFilter={hasFilter}
+              hideCurrentWorkspace={p.hideCurrentWorkspace}
               onLoadMore={state.entries.length < state.total ? () => setLimit((v) => v + pageSize) : undefined}
             />
           </section>
         )}
         {showDetail && (
           <section className="mb-col mb-col--detail">
-            <EntryDetail
-              entry={live}
-              locale={locale}
-              actions={actions}
-              handler={handler}
-              renderEditor={p.renderEditor}
-              sourceLabel={live ? p.sourceLabel?.(live.source) : undefined}
-              readonlyNote={live ? p.readonlyNote?.(live) ?? null : null}
-              onBack={stacked ? () => selectRef.current(null) : undefined}
-            >
-              {live && p.extra?.(live)}
-            </EntryDetail>
+            {editorOpen && editor && handler.creating ? (
+              <EntryEditor
+                key="__new"
+                bridge={editor.bridge}
+                locale={locale}
+                entry={null}
+                draftSource={editor.draftSource}
+                draftDir={editor.draftDir}
+                draftLevel={editor.draftLevel}
+                allowModes={editor.allowModes}
+                onDone={(saved) => {
+                  handler.closeEditor();
+                  if (!saved) return;
+                  fromListRef.current = false;
+                  selectRef.current(saved);
+                  editor.onSaved?.(saved);
+                  onChangedRef.current?.();
+                  reloadRef.current();
+                }}
+              />
+            ) : (
+              <EntryDetail
+                entry={live}
+                locale={locale}
+                actions={actions}
+                handler={handler}
+                renderMarkdown={p.renderMarkdown}
+                renderEditor={editor ? (entry, close) => (
+                  <EntryEditor
+                    key={entryKeyOf(entry)}
+                    bridge={editor.bridge}
+                    locale={locale}
+                    entry={entry}
+                    draftSource={editor.draftSource}
+                    draftDir={editor.draftDir}
+                    draftLevel={editor.draftLevel}
+                    allowModes={editor.allowModes}
+                    onSwitchTarget={(target) => handler.editEntry(target)}
+                    onDone={(saved) => {
+                      close();
+                      if (!saved) return;
+                      fromListRef.current = false;
+                      selectRef.current(saved);
+                      editor.onSaved?.(saved);
+                      onChangedRef.current?.();
+                      reloadRef.current();
+                    }}
+                  />
+                ) : undefined}
+                readonlyNote={live ? p.readonlyNote?.(live) ?? null : null}
+                sourceLabel={live ? p.sourceLabel?.(live.source) : undefined}
+                onBack={() => selectRef.current(null)}
+                onClose={live ? p.onClose : undefined}
+              >
+                {live && p.extra?.(live)}
+              </EntryDetail>
+            )}
           </section>
         )}
       </div>

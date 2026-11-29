@@ -10,108 +10,92 @@ export function GaeaAIFeedbackList() {
   return window['go']['app']['MemoryB']['GaeaAIFeedbackList']();
 }
 
-export function GaeaMemory() {
-  return window['go']['app']['MemoryB']['GaeaMemory']();
+export function GaeaMemoryArchive(arg1, arg2, arg3) {
+  return window['go']['app']['MemoryB']['GaeaMemoryArchive'](arg1, arg2, arg3);
 }
 
-export function GaeaMemoryArchivedList(arg1, arg2) {
-  return window['go']['app']['MemoryB']['GaeaMemoryArchivedList'](arg1, arg2);
+export function GaeaMemoryDocAppend(arg1, arg2, arg3) {
+  return window['go']['app']['MemoryB']['GaeaMemoryDocAppend'](arg1, arg2, arg3);
 }
 
-export function GaeaMemoryCleanupArchived() {
-  return window['go']['app']['MemoryB']['GaeaMemoryCleanupArchived']();
+export function GaeaMemoryDocWrite(arg1, arg2, arg3) {
+  return window['go']['app']['MemoryB']['GaeaMemoryDocWrite'](arg1, arg2, arg3);
 }
 
-export function GaeaMemoryDuplicates(arg1) {
-  return window['go']['app']['MemoryB']['GaeaMemoryDuplicates'](arg1);
+export function GaeaMemoryDocs(arg1) {
+  return window['go']['app']['MemoryB']['GaeaMemoryDocs'](arg1);
 }
 
 export function GaeaMemoryEntries(arg1) {
   return window['go']['app']['MemoryB']['GaeaMemoryEntries'](arg1);
 }
 
-export function GaeaMemoryEvalRun() {
-  return window['go']['app']['MemoryB']['GaeaMemoryEvalRun']();
+export function GaeaMemoryEntry(arg1, arg2, arg3) {
+  return window['go']['app']['MemoryB']['GaeaMemoryEntry'](arg1, arg2, arg3);
 }
 
-export function GaeaMemoryFeedback(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['MemoryB']['GaeaMemoryFeedback'](arg1, arg2, arg3, arg4);
+export function GaeaMemoryGraph(arg1, arg2, arg3) {
+  return window['go']['app']['MemoryB']['GaeaMemoryGraph'](arg1, arg2, arg3);
 }
 
-export function GaeaMemoryGraph() {
-  return window['go']['app']['MemoryB']['GaeaMemoryGraph']();
+export function GaeaMemoryInvalidate(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['MemoryB']['GaeaMemoryInvalidate'](arg1, arg2, arg3, arg4, arg5);
 }
 
-export function GaeaMemoryHubOverview() {
-  return window['go']['app']['MemoryB']['GaeaMemoryHubOverview']();
+export function GaeaMemoryMove(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['MemoryB']['GaeaMemoryMove'](arg1, arg2, arg3, arg4, arg5);
 }
 
-export function GaeaMemoryLifecycle() {
-  return window['go']['app']['MemoryB']['GaeaMemoryLifecycle']();
+export function GaeaMemoryNeighbors(arg1) {
+  return window['go']['app']['MemoryB']['GaeaMemoryNeighbors'](arg1);
 }
 
-export function GaeaMemoryMerge(arg1, arg2) {
-  return window['go']['app']['MemoryB']['GaeaMemoryMerge'](arg1, arg2);
+export function GaeaMemoryOverview() {
+  return window['go']['app']['MemoryB']['GaeaMemoryOverview']();
 }
 
-export function GaeaMemoryMorningBrief() {
-  return window['go']['app']['MemoryB']['GaeaMemoryMorningBrief']();
+export function GaeaMemoryPurge(arg1, arg2, arg3) {
+  return window['go']['app']['MemoryB']['GaeaMemoryPurge'](arg1, arg2, arg3);
 }
 
-export function GaeaMemoryPin(arg1, arg2) {
-  return window['go']['app']['MemoryB']['GaeaMemoryPin'](arg1, arg2);
+export function GaeaMemoryRebuild() {
+  return window['go']['app']['MemoryB']['GaeaMemoryRebuild']();
 }
 
-export function GaeaMemoryRecall(arg1, arg2) {
-  return window['go']['app']['MemoryB']['GaeaMemoryRecall'](arg1, arg2);
+export function GaeaMemoryRecall(arg1, arg2, arg3) {
+  return window['go']['app']['MemoryB']['GaeaMemoryRecall'](arg1, arg2, arg3);
 }
 
-export function GaeaMemorySemanticGraph() {
-  return window['go']['app']['MemoryB']['GaeaMemorySemanticGraph']();
+export function GaeaMemoryRename(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['MemoryB']['GaeaMemoryRename'](arg1, arg2, arg3, arg4);
 }
 
-export function GaeaMemorySetRetentionDays(arg1) {
-  return window['go']['app']['MemoryB']['GaeaMemorySetRetentionDays'](arg1);
+export function GaeaMemoryRestore(arg1, arg2, arg3) {
+  return window['go']['app']['MemoryB']['GaeaMemoryRestore'](arg1, arg2, arg3);
+}
+
+export function GaeaMemorySave(arg1) {
+  return window['go']['app']['MemoryB']['GaeaMemorySave'](arg1);
+}
+
+export function GaeaMemorySetPinned(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['MemoryB']['GaeaMemorySetPinned'](arg1, arg2, arg3, arg4);
 }
 
 export function GaeaMemorySources() {
   return window['go']['app']['MemoryB']['GaeaMemorySources']();
 }
 
-export function GaeaMemorySuggestions() {
-  return window['go']['app']['MemoryB']['GaeaMemorySuggestions']();
+export function GaeaMemoryStatus() {
+  return window['go']['app']['MemoryB']['GaeaMemoryStatus']();
 }
 
-export function GaeaMemorySummary(arg1) {
-  return window['go']['app']['MemoryB']['GaeaMemorySummary'](arg1);
+export function GaeaMemoryUnarchive(arg1, arg2, arg3) {
+  return window['go']['app']['MemoryB']['GaeaMemoryUnarchive'](arg1, arg2, arg3);
 }
 
-export function GaeaMemoryUnarchive(arg1) {
-  return window['go']['app']['MemoryB']['GaeaMemoryUnarchive'](arg1);
-}
-
-export function GaeaMemoryUnarchiveBatch(arg1) {
-  return window['go']['app']['MemoryB']['GaeaMemoryUnarchiveBatch'](arg1);
-}
-
-export function GaeaProfileConflicts() {
-  return window['go']['app']['MemoryB']['GaeaProfileConflicts']();
-}
-
-export function GaeaProfileDelete(arg1) {
-  return window['go']['app']['MemoryB']['GaeaProfileDelete'](arg1);
-}
-
-export function GaeaProfileList() {
-  return window['go']['app']['MemoryB']['GaeaProfileList']();
-}
-
-export function GaeaProfileResolveConflict(arg1, arg2) {
-  return window['go']['app']['MemoryB']['GaeaProfileResolveConflict'](arg1, arg2);
-}
-
-export function GaeaProfileSave(arg1) {
-  return window['go']['app']['MemoryB']['GaeaProfileSave'](arg1);
+export function GaeaMemoryWorkspaces(arg1) {
+  return window['go']['app']['MemoryB']['GaeaMemoryWorkspaces'](arg1);
 }
 
 export function GaeaSemanticSearch(arg1) {

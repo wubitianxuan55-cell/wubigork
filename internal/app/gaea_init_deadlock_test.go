@@ -29,6 +29,9 @@ func TestGaeaInitAutoResumeWithSessions(t *testing.T) {
 		os.Setenv("APPDATA", oldAPPDATA)
 		os.Setenv("XDG_CONFIG_HOME", oldXDG)
 	}()
+	// 引擎会在这里的临时用户目录下开记忆库单例：收尾关掉，否则 Windows 上
+	// 索引库句柄锁住目录、TempDir 删不掉。
+	t.Cleanup(ResetMnemoStoreForTest)
 
 	bridge.SetClient(ai.NewClient(config.Load()))
 

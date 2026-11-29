@@ -4,7 +4,7 @@ package app
 
 import (
 	"github.com/gaea/gaea/internal/gaea/feedback"
-	"github.com/gaea/gaea/internal/gaea/memhub"
+	"github.com/gaea/gaea/internal/gaea/mnemo"
 	"github.com/gaea/gaea/internal/whisper"
 )
 
@@ -14,32 +14,28 @@ type MemoryB struct{ a *App }
 
 func (b *MemoryB) GaeaAIFeedbackDelete(id string) error { return b.a.GaeaAIFeedbackDelete(id) }
 func (b *MemoryB) GaeaAIFeedbackList() []feedback.Item { return b.a.GaeaAIFeedbackList() }
-func (b *MemoryB) GaeaMemory() MemoryView { return b.a.GaeaMemory() }
-func (b *MemoryB) GaeaMemoryArchivedList(limit int, offset int) (MemoryArchivedPage, error) { return b.a.GaeaMemoryArchivedList(limit, offset) }
-func (b *MemoryB) GaeaMemoryCleanupArchived() (int, error) { return b.a.GaeaMemoryCleanupArchived() }
-func (b *MemoryB) GaeaMemoryDuplicates(min float64) []MemoryDuplicateView { return b.a.GaeaMemoryDuplicates(min) }
-func (b *MemoryB) GaeaMemoryEntries(f memhub.Filter) (memhub.Page, error) { return b.a.GaeaMemoryEntries(f) }
-func (b *MemoryB) GaeaMemoryEvalRun() (MemoryEvalReport, error) { return b.a.GaeaMemoryEvalRun() }
-func (b *MemoryB) GaeaMemoryFeedback(messageID string, rating string, excerpt string, space string) error { return b.a.GaeaMemoryFeedback(messageID, rating, excerpt, space) }
-func (b *MemoryB) GaeaMemoryGraph() MemoryGraphView { return b.a.GaeaMemoryGraph() }
-func (b *MemoryB) GaeaMemoryHubOverview() MemoryHubOverview { return b.a.GaeaMemoryHubOverview() }
-func (b *MemoryB) GaeaMemoryLifecycle() MemoryLifecycleView { return b.a.GaeaMemoryLifecycle() }
-func (b *MemoryB) GaeaMemoryMerge(targetName string, sourceNames []string) (string, error) { return b.a.GaeaMemoryMerge(targetName, sourceNames) }
-func (b *MemoryB) GaeaMemoryMorningBrief() (string, error) { return b.a.GaeaMemoryMorningBrief() }
-func (b *MemoryB) GaeaMemoryPin(name string, pinned bool) error { return b.a.GaeaMemoryPin(name, pinned) }
-func (b *MemoryB) GaeaMemoryRecall(query string, limit int) MemoryRecallView { return b.a.GaeaMemoryRecall(query, limit) }
-func (b *MemoryB) GaeaMemorySemanticGraph() SemanticGraphView { return b.a.GaeaMemorySemanticGraph() }
-func (b *MemoryB) GaeaMemorySetRetentionDays(days int) error { return b.a.GaeaMemorySetRetentionDays(days) }
-func (b *MemoryB) GaeaMemorySources() []memhub.SourceView { return b.a.GaeaMemorySources() }
-func (b *MemoryB) GaeaMemorySuggestions() MemorySuggestionsView { return b.a.GaeaMemorySuggestions() }
-func (b *MemoryB) GaeaMemorySummary(f memhub.Filter) (memhub.SummaryView, error) { return b.a.GaeaMemorySummary(f) }
-func (b *MemoryB) GaeaMemoryUnarchive(name string) error { return b.a.GaeaMemoryUnarchive(name) }
-func (b *MemoryB) GaeaMemoryUnarchiveBatch(names []string) (int, error) { return b.a.GaeaMemoryUnarchiveBatch(names) }
-func (b *MemoryB) GaeaProfileConflicts() []string { return b.a.GaeaProfileConflicts() }
-func (b *MemoryB) GaeaProfileDelete(name string) error { return b.a.GaeaProfileDelete(name) }
-func (b *MemoryB) GaeaProfileList() []ProfileFactView { return b.a.GaeaProfileList() }
-func (b *MemoryB) GaeaProfileResolveConflict(name string, prefer string) error { return b.a.GaeaProfileResolveConflict(name, prefer) }
-func (b *MemoryB) GaeaProfileSave(f ProfileFactView) error { return b.a.GaeaProfileSave(f) }
+func (b *MemoryB) GaeaMemoryArchive(source string, dir string, name string) error { return b.a.GaeaMemoryArchive(source, dir, name) }
+func (b *MemoryB) GaeaMemoryDocAppend(board string, path string, note string) (string, error) { return b.a.GaeaMemoryDocAppend(board, path, note) }
+func (b *MemoryB) GaeaMemoryDocWrite(board string, path string, body string) (string, error) { return b.a.GaeaMemoryDocWrite(board, path, body) }
+func (b *MemoryB) GaeaMemoryDocs(board string) (MemDocsView, error) { return b.a.GaeaMemoryDocs(board) }
+func (b *MemoryB) GaeaMemoryEntries(f MemFilterView) (MemPageView, error) { return b.a.GaeaMemoryEntries(f) }
+func (b *MemoryB) GaeaMemoryEntry(source string, dir string, name string) (MemEntryDetailView, error) { return b.a.GaeaMemoryEntry(source, dir, name) }
+func (b *MemoryB) GaeaMemoryGraph(f MemFilterView, minSim float64, maxPer int) (MemGraphView, error) { return b.a.GaeaMemoryGraph(f, minSim, maxPer) }
+func (b *MemoryB) GaeaMemoryInvalidate(source string, dir string, name string, reason string, supersededBy string) error { return b.a.GaeaMemoryInvalidate(source, dir, name, reason, supersededBy) }
+func (b *MemoryB) GaeaMemoryMove(source string, fromDir string, toDir string, names []string, toPath string) error { return b.a.GaeaMemoryMove(source, fromDir, toDir, names, toPath) }
+func (b *MemoryB) GaeaMemoryNeighbors(draft MemEntryView) ([]MemEntryView, error) { return b.a.GaeaMemoryNeighbors(draft) }
+func (b *MemoryB) GaeaMemoryOverview() MemOverviewView { return b.a.GaeaMemoryOverview() }
+func (b *MemoryB) GaeaMemoryPurge(source string, dir string, name string) error { return b.a.GaeaMemoryPurge(source, dir, name) }
+func (b *MemoryB) GaeaMemoryRebuild() (mnemo.SyncStats, error) { return b.a.GaeaMemoryRebuild() }
+func (b *MemoryB) GaeaMemoryRecall(f MemFilterView, query string, limit int) (MemRecallView, error) { return b.a.GaeaMemoryRecall(f, query, limit) }
+func (b *MemoryB) GaeaMemoryRename(source string, dir string, name string, newName string) (MemEntryView, error) { return b.a.GaeaMemoryRename(source, dir, name, newName) }
+func (b *MemoryB) GaeaMemoryRestore(source string, dir string, name string) error { return b.a.GaeaMemoryRestore(source, dir, name) }
+func (b *MemoryB) GaeaMemorySave(v MemEntryView) (MemEntryView, error) { return b.a.GaeaMemorySave(v) }
+func (b *MemoryB) GaeaMemorySetPinned(source string, dir string, name string, pinned bool) error { return b.a.GaeaMemorySetPinned(source, dir, name, pinned) }
+func (b *MemoryB) GaeaMemorySources() []MemSourceView { return b.a.GaeaMemorySources() }
+func (b *MemoryB) GaeaMemoryStatus() MemStatusView { return b.a.GaeaMemoryStatus() }
+func (b *MemoryB) GaeaMemoryUnarchive(source string, dir string, name string) error { return b.a.GaeaMemoryUnarchive(source, dir, name) }
+func (b *MemoryB) GaeaMemoryWorkspaces(board string) ([]MemWorkspaceView, error) { return b.a.GaeaMemoryWorkspaces(board) }
 func (b *MemoryB) GaeaSemanticSearch(query string) ([]SemanticHitView, error) { return b.a.GaeaSemanticSearch(query) }
 func (b *MemoryB) GaeaWhisperAnchorReplay(anchorID string) (WhisperAnchorReplayView, error) { return b.a.GaeaWhisperAnchorReplay(anchorID) }
 func (b *MemoryB) GaeaWhisperAnchors() []WhisperAnchorView { return b.a.GaeaWhisperAnchors() }

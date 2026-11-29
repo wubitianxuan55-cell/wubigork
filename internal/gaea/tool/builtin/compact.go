@@ -20,7 +20,7 @@ var compactDesc = map[string]string{
 	"web_search":         "搜索公开网页，返回结构化JSON(title/url/snippet/source)，支持引用追踪；传url直接抓取该页整页文本",
 	"todo_write":         "更新任务清单(全量替换,最多一个进行中)",
 	"complete_step":      "完成计划步骤(step/result/evidence;kind=verification|diff|files|manual,禁止纯manual)",
-	"memory_search":      "记忆检索与读取(query=关键词检索,返回名称+摘要;name=按名读全文;只含当前运行模式与通用的记忆)",
+	"memory_search":      "记忆检索与读取(query=关键词检索,返回名称+摘要;name=按名读全文;只含本板块、本工作区与板块级、当前运行模式与通用的记忆)",
 	"read_skill":         "读取指定技能(skill)的完整内容",
 	"format_convert":     "文档格式转换(docx/xlsx/pptx/pdf→Markdown;PDF优先经本机WPS:文字型出真表格/扫描件走WPS在线OCR(174页约1分钟);WPS不可用退本地提取与OCR(限30页,用pages分段);preserve_images保留内嵌图片sidecar;回执带标题/表格/图片计数;to=xlsx=PDF/图片/图片目录→Excel真表格(必须给output;清单定额报价单取数用;扫描件走WPS在线识别默认ai_fix;回执列疑似缺格行须对照原件抽检);to=docx=PDF→Word(录库PDF源必经;转md自动表格重建))",
 	"chart_gen":          "matplotlib统计图表(bar/line/pie/scatter/hbar/area/donut;series多系列→grouped_bar/stacked_bar)",
@@ -91,7 +91,7 @@ var compactSchema = map[string]json.RawMessage{
 	"complete_step": json.RawMessage(
 		`{"type":"object","properties":{"step":{"type":"string"},"step_index":{"type":"integer","minimum":1},"result":{"type":"string"},"evidence":{"type":"array","minItems":1,"items":{"type":"object","properties":{"kind":{"type":"string","enum":["verification","diff","files","manual"]},"summary":{"type":"string"},"command":{"type":"string"},"paths":{"type":"array","items":{"type":"string"}}},"required":["kind","summary"]}}},"required":["result","evidence"]}`),
 	"memory_search": json.RawMessage(
-		`{"type":"object","properties":{"query":{"type":"string","description":"关键词检索；与 name 二选一"},"name":{"type":"string","description":"按名称读一条全文"},"kind":{"type":"string","enum":["semantic","episodic","procedural"]}}}`),
+		`{"type":"object","properties":{"query":{"type":"string","description":"关键词或一句问话；与 name 二选一"},"name":{"type":"string","description":"按名称读一条全文"}}}`),
 	"read_skill": json.RawMessage(
 		`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`),
 	"format_convert": json.RawMessage(

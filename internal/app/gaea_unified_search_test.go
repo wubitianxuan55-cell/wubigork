@@ -1,5 +1,8 @@
 package app
 
+// 统一检索测试。2026-11-29 记忆体系重建后四组为 keyword / semantic / memory /
+// files：记忆组走 mnemo 的混合检索（按板块取数），语义组只剩工作区资料（file）。
+
 import (
 	"context"
 	"encoding/json"
@@ -10,14 +13,15 @@ import (
 	"testing"
 
 	"github.com/gaea/gaea/internal/gaea/db"
-	"github.com/gaea/gaea/internal/gaea/memory"
+	"github.com/gaea/gaea/internal/gaea/mnemo"
 	"github.com/gaea/gaea/internal/gaea/retrieval"
 	"github.com/gaea/gaea/internal/gaea/semantic"
 )
 
 // newUnifiedSearchEnv 搭建统一检索测试环境：临时用户目录 + mock embedding 服务
-// + 临时 Hephaestus.db；办公记忆/文件向量/向量索引全部注入隔离存储，避免触碰真实库。
-func newUnifiedSearchEnv(t *testing.T) {
+// + 临时 Hephaestus.db + 隔离记忆库（接同一个 mock 向量服务），不触碰真实库。
+// 返回记忆库供用例播种。
+func newUnifiedSearchEnv(t *testing.T) *mnemo.Store {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("USERPROFILE", home)
@@ -55,15 +59,30 @@ func newUnifiedSearchEnv(t *testing.T) {
 		db.CloseDatabase(home)
 		SetAppSemanticStoreForTest(nil)
 		SetAppEmbedderForTest(nil)
-		ResetOfficeStoreForTest()
+		ResetMnemoStoreForTest()
 	})
 	SetAppSemanticStoreForTest(semantic.Open(gdb))
 	SetAppEmbedderForTest(retrieval.NewEmbedder(srv.URL, "bge-m3"))
-	SetOfficeStoreForTest(memory.SQLiteStoreFor(gdb, home, home))
+
+	mem, err := mnemo.NewLocal(mnemo.LocalOptions{Root: t.TempDir(), EmbedBaseURL: srv.URL, EmbedModel: "bge-m3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = mem.Close() })
+	SetMnemoStoreForTest(mem)
+	return mem
 }
 
-// TestGaeaUnifiedSearch_Combined 组合结果正确性：一次调用同时返回
-// 关键词全文命中（工作区文件）与跨库语义命中（两条办公记忆）。
+func memNames(hits []MemHitView) map[string]bool {
+	out := map[string]bool{}
+	for _, h := range hits {
+		out[h.Entry.Source+"/"+h.Entry.ID] = true
+	}
+	return out
+}
+
+// TestGaeaUnifiedSearch_Combined 组合结果正确性：一次调用同时返回关键词全文
+// 命中（工作区文件）与记忆命中（两条办公记忆）；语义组不再出办公记忆。
 func TestGaeaUnifiedSearch_Combined(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.MkdirAll("docs", 0o755); err != nil {
@@ -72,24 +91,20 @@ func TestGaeaUnifiedSearch_Combined(t *testing.T) {
 	if err := os.WriteFile("docs/方案.md", []byte("振动锤选型要点：需匹配地质条件。"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	newUnifiedSearchEnv(t)
+	mem := newUnifiedSearchEnv(t)
+	board := mnemo.Loc{Board: mnemo.BoardOffice}
+	for _, e := range []mnemo.Entry{
+		{Name: "office-pile-rent", Title: "振动锤租赁台班", Summary: "租赁价格按台班计", Body: "租赁价格按台班计。", Type: mnemo.TypeProject},
+		{Name: "office-pile", Title: "打桩机械台账", Summary: "振动锤与静压桩机配置", Body: "记录现场机械调度。", Type: mnemo.TypeProject},
+	} {
+		if _, err := mem.Save(context.Background(), board, e); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	// 显式填充嵌入的 *core：embedding 未配置时 localSearchEmbedder 会走到
 	// resolveHerdsmanSearchModel（读 a.engineMgr），零值 App 的 core 为 nil 会崩溃。
 	a := &App{core: &core{}}
-	// 办公记忆（语义跨库命中：office；name 用纯 ASCII，SQLite 后端会 slug 化）
-	if _, err := a.hubOfficeStore().Save(memory.Memory{
-		Name: "office-pile-rent", Title: "振动锤租赁台班", Body: "租赁价格按台班计。",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// 办公记忆（语义跨库命中：office）
-	if _, err := a.hubOfficeStore().Save(memory.Memory{
-		Name: "office-pile", Title: "打桩机械台账", Description: "振动锤与静压桩机配置", Body: "记录现场机械调度。",
-	}); err != nil {
-		t.Fatal(err)
-	}
-
 	view, err := a.GaeaUnifiedSearch("振动锤", 10)
 	if err != nil {
 		t.Fatalf("GaeaUnifiedSearch: %v", err)
@@ -108,81 +123,46 @@ func TestGaeaUnifiedSearch_Combined(t *testing.T) {
 	if !kwHit {
 		t.Fatalf("关键词未命中 docs/方案.md: %+v", view.Keyword)
 	}
-
-	// 语义段：两条办公记忆都命中
-	wantSem := map[string]bool{
-		"office/office-pile-rent": false,
-		"office/office-pile":      false,
+	// 记忆段：两条办公记忆都命中，带来源板块与引用键。
+	got := memNames(view.Memory)
+	if !got["office/office-pile-rent"] || !got["office/office-pile"] {
+		t.Fatalf("记忆组未命中两条办公记忆: %+v", view.Memory)
 	}
+	// 语义段只剩文件一路：不出办公记忆。
 	for _, h := range view.Semantic {
-		key := h.Kind + "/" + h.Name
-		if _, ok := wantSem[key]; ok {
-			wantSem[key] = true
+		if h.Kind == "office" {
+			t.Fatalf("语义组不应再出办公记忆（记忆走 mnemo）: %+v", view.Semantic)
 		}
 	}
-	for key, found := range wantSem {
-		if !found {
-			t.Errorf("语义未命中 %s: %+v", key, view.Semantic)
-		}
-	}
-
-	// 记忆统一层扩展：brain 组在测试环境（未 initBrain，a.brain==nil）应为
-	// 空数组且不报错；files 组结构完整（本环境无预建文件向量，命中可空但数组非 nil）。
-	if view.Brain == nil {
-		t.Fatal("brain 应为空数组（非 nil），保证 JSON 序列化为 []")
-	}
-	if len(view.Brain) != 0 {
-		t.Errorf("未装配三脑时 brain 应为空: %+v", view.Brain)
-	}
-	if view.Files == nil {
-		t.Fatal("files 应为数组（非 nil），保证 JSON 序列化为 []")
+	if view.Memory == nil || view.Semantic == nil || view.Files == nil {
+		t.Fatal("四组都应为数组（非 nil），保证 JSON 序列化为 []")
 	}
 }
 
 // TestGaeaUnifiedSearch_EmptyQuery 空 query 返回空视图（四组均为空数组），不报错。
 func TestGaeaUnifiedSearch_EmptyQuery(t *testing.T) {
-	// 显式填充嵌入的 *core：embedding 未配置时 localSearchEmbedder 会走到
-	// resolveHerdsmanSearchModel（读 a.engineMgr），零值 App 的 core 为 nil 会崩溃。
 	a := &App{core: &core{}}
 	view, err := a.GaeaUnifiedSearch("", 10)
 	if err != nil {
 		t.Fatalf("空 query 不应报错: %v", err)
 	}
-	if len(view.Keyword) != 0 || len(view.Semantic) != 0 || len(view.Brain) != 0 || len(view.Files) != 0 {
+	if len(view.Keyword) != 0 || len(view.Semantic) != 0 || len(view.Memory) != 0 || len(view.Files) != 0 {
 		t.Fatalf("空 query 应返回空视图: %+v", view)
 	}
-	if view.Keyword == nil || view.Semantic == nil || view.Brain == nil || view.Files == nil {
+	if view.Keyword == nil || view.Semantic == nil || view.Memory == nil || view.Files == nil {
 		t.Fatalf("空 query 也应返回空数组（非 nil，JSON 序列化为 []）: %+v", view)
 	}
 	view2, err := a.GaeaUnifiedSearch("   ", 10)
 	if err != nil {
 		t.Fatalf("空白 query 不应报错: %v", err)
 	}
-	if len(view2.Keyword) != 0 || len(view2.Semantic) != 0 || len(view2.Brain) != 0 || len(view2.Files) != 0 {
+	if len(view2.Keyword) != 0 || len(view2.Semantic) != 0 || len(view2.Memory) != 0 || len(view2.Files) != 0 {
 		t.Fatalf("空白 query 应返回空视图: %+v", view2)
 	}
 }
 
-// TestGaeaUnifiedSearch_BrainNil 三脑未装配（a.brain==nil）时 brain 组为空数组
-// 且不报错——hub 搜索降级为 keyword/semantic/files 照常。
-func TestGaeaUnifiedSearch_BrainNil(t *testing.T) {
-	t.Chdir(t.TempDir())
-	newUnifiedSearchEnv(t)
-	a := &App{core: &core{}}
-	view, err := a.GaeaUnifiedSearch("振动锤", 10)
-	if err != nil {
-		t.Fatalf("brain nil 不应报错: %v", err)
-	}
-	if view.Brain == nil {
-		t.Fatal("brain 应为空数组（非 nil）")
-	}
-	if len(view.Brain) != 0 {
-		t.Fatalf("brain nil 时命中应为空: %+v", view.Brain)
-	}
-}
-
 // TestGaeaUnifiedSearch_EmbeddingUnavailable embedding 不可用降级：
-// semantic 为空数组而 keyword 照常返回（与现有降级行为一致）。
+// semantic 为空数组而 keyword / memory 照常返回（记忆走字面臂）。
 func TestGaeaUnifiedSearch_EmbeddingUnavailable(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.MkdirAll("docs", 0o755); err != nil {
@@ -191,22 +171,28 @@ func TestGaeaUnifiedSearch_EmbeddingUnavailable(t *testing.T) {
 	if err := os.WriteFile("docs/成本测算.md", []byte("本项目成本测算总金额为 100 万元。"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	newUnifiedSearchEnv(t)
+	mem := newUnifiedSearchEnv(t)
+	if _, err := mem.Save(context.Background(), mnemo.Loc{Board: mnemo.BoardOffice}, mnemo.Entry{
+		Name: "cost-note", Title: "成本测算口径", Summary: "成本测算按清单口径", Body: "成本测算按清单口径，不下浮。", Type: mnemo.TypeProject,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	// 模拟 embedding 未配置/引擎未启动
 	SetAppEmbedderForTest(nil)
+	plain, err := mnemo.Open(mnemo.Options{Root: mem.Root()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = plain.Close() })
+	SetMnemoStoreForTest(plain)
 
-	// 显式填充嵌入的 *core：embedding 未配置时 localSearchEmbedder 会走到
-	// resolveHerdsmanSearchModel（读 a.engineMgr），零值 App 的 core 为 nil 会崩溃。
 	a := &App{core: &core{}}
-	view, err := a.GaeaUnifiedSearch("成本", 10)
+	view, err := a.GaeaUnifiedSearch("成本测算", 10)
 	if err != nil {
 		t.Fatalf("embedding 不可用不应报错: %v", err)
 	}
-	if view.Semantic == nil {
-		t.Fatal("semantic 应为空数组（非 nil），保证 JSON 序列化为 []")
-	}
-	if len(view.Semantic) != 0 {
-		t.Fatalf("embedding 不可用时 semantic 应为空: %+v", view.Semantic)
+	if view.Semantic == nil || len(view.Semantic) != 0 {
+		t.Fatalf("embedding 不可用时 semantic 应为空数组: %+v", view.Semantic)
 	}
 	kwHit := false
 	for _, h := range view.Keyword {
@@ -217,9 +203,11 @@ func TestGaeaUnifiedSearch_EmbeddingUnavailable(t *testing.T) {
 	if !kwHit {
 		t.Fatalf("embedding 不可用时关键词仍应命中: %+v", view.Keyword)
 	}
+	if !memNames(view.Memory)["office/cost-note"] {
+		t.Fatalf("embedding 不可用时记忆仍应按字面命中: %+v", view.Memory)
+	}
 }
 
-// scopeHitByName / scopeBrainHit 辅助：检索结果按名称/脑归类。
 func scopeSemNames(hits []SemanticHitView) map[string]bool {
 	out := map[string]bool{}
 	for _, h := range hits {
@@ -228,26 +216,9 @@ func scopeSemNames(hits []SemanticHitView) map[string]bool {
 	return out
 }
 
-func scopeBrainHits(hits []Hit) map[string]bool {
-	out := map[string]bool{}
-	for _, h := range hits {
-		out[h.Brain+"|"+h.Entity] = true
-	}
-	return out
-}
-
-// scopeFakeBrainAdapter 测试注入的三脑适配器（右脑/主脑命中可控）。
-type scopeFakeBrainAdapter struct {
-	hits []Hit
-}
-
-func (f *scopeFakeBrainAdapter) Read(string) ([]Fact, error)        { return nil, nil }
-func (f *scopeFakeBrainAdapter) Write(string, string, string) error { return nil }
-func (f *scopeFakeBrainAdapter) Search(string) ([]Hit, error)       { return f.hits, nil }
-
-// S1.2 B 读端隔离器：GaeaUnifiedSearch scope 过滤——工位搜索不见乐园记忆
-// （semantic office 按空间回查、file 恒 work、brain 右脑 play
-// 专属、keyword 共享工作区面不过滤）；scope 缺省 "" = 全部（旧行为）。
+// S1.2 B 读端隔离器：GaeaUnifiedSearch scope 过滤——工位（work）搜办公板块、
+// 乐园（play）搜聊天板块，跨板块没有查询入口；file 恒为共享语义源不过滤；
+// scope 缺省 "" 按工位处理。
 func TestGaeaUnifiedSearchScopeIsolation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.MkdirAll("docs", 0o755); err != nil {
@@ -256,62 +227,44 @@ func TestGaeaUnifiedSearchScopeIsolation(t *testing.T) {
 	if err := os.WriteFile("docs/方案.md", []byte("振动锤选型要点：需匹配地质条件。"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	newUnifiedSearchEnv(t)
-
+	mem := newUnifiedSearchEnv(t)
 	a := &App{core: &core{}}
-	// 文件向量（恒 work 的共享语义源；这个角色原由旧成本库条目扮演，旧库
-	// 2026-11-26 退役后改用 file 向量。文件向量由索引任务维护，检索只查已
-	// 持久化的向量，所以这里直接预热 file kind）
+	// 文件向量（恒 work 的共享语义源）。文件向量由索引任务维护，检索只查已
+	// 持久化的向量，所以这里直接预热 file kind
 	if _, err := a.hubSemanticStore().Ensure(context.Background(), a.localSearchEmbedder(), "file", []semantic.Doc{
 		{ID: "docs/pile-rent.md", Text: "振动锤租赁台班 按台班计租"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// 办公 facts：work + play 各一条（同库混存两空间）
-	if _, err := a.hubOfficeStore().Save(memory.Memory{
-		Name: "office-pile", Title: "打桩机械台账", Description: "振动锤与静压桩机配置", Body: "记录现场机械调度。",
-	}); err != nil {
-		t.Fatal(err)
+	// 办公板块一条、聊天板块一条（各在自己目录，互不可见）
+	for _, e := range []struct {
+		l mnemo.Loc
+		v mnemo.Entry
+	}{
+		{mnemo.Loc{Board: mnemo.BoardOffice}, mnemo.Entry{Name: "office-pile", Title: "打桩机械台账", Summary: "振动锤与静压桩机配置", Body: "记录现场机械调度。", Type: mnemo.TypeProject}},
+		{mnemo.Loc{Board: mnemo.BoardChat}, mnemo.Entry{Name: "chat-pile", Title: "乐园设备", Summary: "振动锤游戏机配置", Body: "游戏厅设备记录。", Type: mnemo.TypeProject}},
+	} {
+		if _, err := mem.Save(context.Background(), e.l, e.v); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := a.hubOfficeStore().Save(memory.Memory{
-		Name: "office-play", Space: "play", Title: "乐园设备", Description: "振动锤游戏机配置", Body: "游戏厅设备记录。",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// 三脑：主脑共享命中 + 右脑（whisper=play 专属）命中；左脑走真实 facts 源
-	a.brain = &BrainStore{
-		main:  &scopeFakeBrainAdapter{hits: []Hit{{Brain: BrainMain, Entity: "共享画像", Text: "振动锤相关画像"}}},
-		left:  &leftBrain{src: &officeFactLeftSource{store: a.hubOfficeStore()}},
-		right: &scopeFakeBrainAdapter{hits: []Hit{{Brain: BrainRight, Entity: "轻语记忆", Text: "振动锤轻语"}}},
-	}
-	t.Cleanup(func() { a.brain = nil })
 
-	// ── scope=work：不见 play ──────────────────────────────────
+	// ── scope=work：只见办公板块 ────────────────────────────────
 	work, err := a.GaeaUnifiedSearch("振动锤", 10, "work")
 	if err != nil {
 		t.Fatalf("work scope: %v", err)
 	}
 	semWork := scopeSemNames(work.Semantic)
-	if !semWork["file/docs/pile-rent.md"] || !semWork["office/office-pile"] {
-		t.Fatalf("work scope 语义应含 file+office-work: %v", semWork)
+	if !semWork["file/docs/pile-rent.md"] {
+		t.Fatalf("work scope 语义应含 file: %v", semWork)
 	}
-	if semWork["office/office-play"] {
-		t.Fatalf("work scope 不得出现 play 记忆（隔离红线）: %v", semWork)
+	memWork := memNames(work.Memory)
+	if !memWork["office/office-pile"] {
+		t.Fatalf("work scope 记忆组应见办公记忆: %v", memWork)
 	}
-	brWork := scopeBrainHits(work.Brain)
-	if _, ok := brWork["brain.right|轻语记忆"]; ok {
-		t.Fatalf("work scope 不得出现 brain.right（whisper=play 专属）: %v", brWork)
+	if memWork["chat/chat-pile"] {
+		t.Fatalf("work scope 不得出现聊天板块记忆（隔离红线）: %v", memWork)
 	}
-	if _, ok := brWork["brain.left|打桩机械台账"]; !ok {
-		t.Fatalf("work scope 左脑应见 work 事实: %v", brWork)
-	}
-	if _, ok := brWork["brain.left|乐园设备"]; ok {
-		t.Fatalf("work scope 左脑不得见 play 事实: %v", brWork)
-	}
-	if _, ok := brWork["brain.main|共享画像"]; !ok {
-		t.Fatalf("主脑共享面 work 可见: %v", brWork)
-	}
-	// keyword 共享工作区面：work scope 照常命中
 	kwWork := false
 	for _, h := range work.Keyword {
 		if h.Path == "docs/方案.md" {
@@ -322,53 +275,30 @@ func TestGaeaUnifiedSearchScopeIsolation(t *testing.T) {
 		t.Fatalf("keyword 共享面 work 应命中: %+v", work.Keyword)
 	}
 
-	// ── scope=play：office 只见 play 侧；file 不过滤（共享
-	// 源、无 play 侧数据可漏，锚点 5）────────────────────────────
+	// ── scope=play：只见聊天板块；file 不过滤（共享源）──────────
 	play, err := a.GaeaUnifiedSearch("振动锤", 10, "play")
 	if err != nil {
 		t.Fatalf("play scope: %v", err)
 	}
-	semPlay := scopeSemNames(play.Semantic)
-	if !semPlay["office/office-play"] {
-		t.Fatalf("play scope 语义应含 play 记忆: %v", semPlay)
-	}
-	if !semPlay["file/docs/pile-rent.md"] {
+	if semPlay := scopeSemNames(play.Semantic); !semPlay["file/docs/pile-rent.md"] {
 		t.Fatalf("play scope file 不过滤（共享源）: %v", semPlay)
 	}
-	if semPlay["office/office-pile"] {
-		t.Fatalf("play scope 不得出现 work 侧 office 记忆: %v", semPlay)
+	memPlay := memNames(play.Memory)
+	if !memPlay["chat/chat-pile"] {
+		t.Fatalf("play scope 记忆组应见聊天板块记忆: %v", memPlay)
 	}
-	brPlay := scopeBrainHits(play.Brain)
-	if _, ok := brPlay["brain.right|轻语记忆"]; !ok {
-		t.Fatalf("play scope 应见 brain.right（play 专属）: %v", brPlay)
-	}
-	if _, ok := brPlay["brain.left|乐园设备"]; !ok {
-		t.Fatalf("play scope 左脑应见 play 事实: %v", brPlay)
-	}
-	if _, ok := brPlay["brain.left|打桩机械台账"]; ok {
-		t.Fatalf("play scope 左脑不得见 work 事实: %v", brPlay)
+	if memPlay["office/office-pile"] {
+		t.Fatalf("play scope 不得出现办公板块记忆: %v", memPlay)
 	}
 
-	// ── scope 缺省 ""：全部（旧行为）──────────────────────────
-	all, err := a.GaeaUnifiedSearch("振动锤", 10)
-	if err != nil {
-		t.Fatalf("缺省 scope: %v", err)
-	}
-	semAll := scopeSemNames(all.Semantic)
-	if !semAll["office/office-pile"] || !semAll["office/office-play"] || !semAll["file/docs/pile-rent.md"] {
-		t.Fatalf("缺省 scope 应全量（旧行为）: %v", semAll)
-	}
-	// 三脑全搜：主脑 1 + 左脑（work+play 事实各 1）+ 右脑 1 = 4
-	if len(all.Brain) != 4 {
-		t.Fatalf("缺省 scope 三脑全搜: %+v", all.Brain)
-	}
-
-	// ── 非法 scope：回退 ""（全部/旧行为）──────────────────────
-	bogus, err := a.GaeaUnifiedSearch("振动锤", 10, "bogus")
-	if err != nil {
-		t.Fatalf("非法 scope 不应报错: %v", err)
-	}
-	if len(bogus.Semantic) != len(all.Semantic) || len(bogus.Brain) != 4 {
-		t.Fatalf("非法 scope 应等价缺省: %+v", bogus)
+	// ── scope 缺省 "" 与非法值：都按工位处理 ─────────────────────
+	for _, sc := range []string{"", "bogus"} {
+		view, err := a.GaeaUnifiedSearch("振动锤", 10, sc)
+		if err != nil {
+			t.Fatalf("scope %q 不应报错: %v", sc, err)
+		}
+		if got := memNames(view.Memory); !got["office/office-pile"] || got["chat/chat-pile"] {
+			t.Fatalf("scope %q 应等价工位（只见办公板块）: %v", sc, got)
+		}
 	}
 }

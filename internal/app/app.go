@@ -289,8 +289,6 @@ type App struct {
 	*officeState
 	*pantheonState
 
-	brain *BrainStore
-
 	modules *ModuleRegistry
 
 	// 外部本地引擎进程引用——gaea 代启时登记，停止/状态走 *_proc.go。
@@ -588,7 +586,6 @@ func (a *App) Startup(ctx context.Context) {
 
 	// 统一聊天会话存储（chat.db）
 	a.chatStore = chat.NewStore(filepath.Join(a.whisperDataRoot, "chat"))
-	a.initBrain()
 	a.initModules()
 	stage("charlib+stores")
 	// Voice V2（刀6）：8792 记忆网关已退役——LLM 腿进程内直连聊天板块功能绑定

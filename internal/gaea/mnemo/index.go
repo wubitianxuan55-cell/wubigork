@@ -215,6 +215,32 @@ func (ix *index) removeRow(l Loc, name string) error {
 	return ix.deleteRow(l, name)
 }
 
+// renameRow 把一行的名称改掉：向量、指纹与使用计数都留给新名称。没有这一行
+// 时什么都不做——下次 Sync 会补。
+func (ix *index) renameRow(l Loc, oldName, newName string) error {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	rowid, ok, err := ix.rowidOf(l, oldName)
+	if err != nil || !ok {
+		return err
+	}
+	if _, err := ix.db.Exec(`UPDATE entries SET name=? WHERE rowid=?`, newName, rowid); err != nil {
+		return err
+	}
+	if _, err := ix.db.Exec(`UPDATE fts SET name=? WHERE rowid=?`, newName, rowid); err != nil {
+		return err
+	}
+	_, err = ix.db.Exec(`UPDATE usage SET name=? WHERE board=? AND ws=? AND name=?`, newName, l.Board, l.Dir, oldName)
+	return err
+}
+
+// counts 统计索引里的条目数与带向量的条目数（全库）。
+func (ix *index) counts() (indexed, vectorized int) {
+	_ = ix.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN length(vec) > 0 THEN 1 ELSE 0 END), 0) FROM entries`).
+		Scan(&indexed, &vectorized)
+	return indexed, vectorized
+}
+
 // remove 彻底删掉一行：entries、FTS 与使用计数。
 func (ix *index) remove(l Loc, name string) error {
 	ix.mu.Lock()

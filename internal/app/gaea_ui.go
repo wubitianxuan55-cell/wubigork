@@ -16,7 +16,6 @@ import (
 	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
 	"github.com/gaea/gaea/internal/gaea/control"
 	"github.com/gaea/gaea/internal/gaea/event"
-	"github.com/gaea/gaea/internal/gaea/factbase"
 	"github.com/gaea/gaea/internal/gaea/fileutil"
 	"github.com/gaea/gaea/internal/gaea/provider"
 	"github.com/gaea/gaea/internal/gaea/spaces"
@@ -850,9 +849,11 @@ func deleteSessionFile(dir, sessionPath string) error {
 	if err := os.Remove(sessionPath); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	// 事实底座与会话同生共死：删除会话时顺带清理 <session>-facts.json。
-	if factsPath := factbase.PathFor(sessionPath); factsPath != "" {
-		_ = os.Remove(factsPath)
+	// 旧会话事实底座与会话同生共死：删除会话时顺带清理 <session>-facts.json
+	// （2026-11-29 记忆体系重建后会话事实库不再写入，这里只收拾历史遗留文件）。
+	if base := filepath.Base(sessionPath); base != "." && base != "" {
+		legacy := strings.TrimSuffix(base, filepath.Ext(base)) + "-facts.json"
+		_ = os.Remove(filepath.Join(filepath.Dir(sessionPath), legacy))
 	}
 	// 注册表（标题 / 置顶）统一放在会话目录；归档子目录删除时向上取父目录。
 	registryDir := dir

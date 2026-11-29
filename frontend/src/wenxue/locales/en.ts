@@ -605,7 +605,7 @@ export const en = {
   "shell.search.catCharacters": "Characters",
   "shell.search.files": "Workspace files",
   "shell.search.memory": "Memory search",
-  "shell.search.brain": "Brain memory",
+  "shell.search.brain": "Long-term memory",
   "shell.search.scopeAria": "Search scope",
   "shell.search.allTag": "All",
   "shell.search.count": "{count} items",

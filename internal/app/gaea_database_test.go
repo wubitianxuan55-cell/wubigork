@@ -7,8 +7,7 @@ import (
 	"testing"
 
 	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
-	"github.com/gaea/gaea/internal/gaea/db"
-	whisperdb "github.com/gaea/gaea/internal/whisper/db"
+	"github.com/gaea/gaea/internal/gaea/mnemo"
 )
 
 // seedDatabaseRoot 在临时工作区造会话/附件存档，返回根路径。
@@ -173,26 +172,28 @@ func TestDedupeRoots(t *testing.T) {
 	}
 }
 
-// MemoryHubOverview 新计数：sessionCount/uploadCount 随数据库存档走。
-// 注意：①whisperDataRoot 经 whisperState 指针提升——裸 App 必须构造
-// whisperState（nil 解引用，characterlib_handler_test 同款）；②总览会经
-// GetDatabase 单例打开 Hephaestus.db/hermes.db——cleanup LIFO 先关库再删
-// t.TempDir（Windows 锁，否则 RemoveAll panic）。
+// 中枢总览里的数据库库计数：sessionCount/uploadCount 随数据库存档走。
+// 2026-11-29 记忆体系重建后总览改由 GaeaMemoryOverview 出（记忆按板块计数 +
+// 两个非记忆库规模）；记忆库注入隔离实例，不碰真实用户目录。
 func TestMemoryHubOverviewDatabaseCounts(t *testing.T) {
 	withDatabaseWorkspace(t)
-	t.Cleanup(func() { _ = db.CloseDatabase(gaeaConfig.MemoryUserDir()) })
-	// 2026-11-16 图文库接入：总览会开图文脑池（MemoryUserDir/wenxue-brain），
-	// 不关则 TempDir 严格 RemoveAll 在句柄延迟释放下误报（db 目录清理先例）。
-	t.Cleanup(func() { _ = db.CloseDatabase(filepath.Join(gaeaConfig.MemoryUserDir(), "wenxue-brain")) })
+	mem, err := mnemo.Open(mnemo.Options{Root: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = mem.Close() })
+	SetMnemoStoreForTest(mem)
+	t.Cleanup(ResetMnemoStoreForTest)
 
-	root := t.TempDir()
-	t.Cleanup(func() { _ = whisperdb.CloseDatabase(root) })
-	a := &App{core: &core{}, whisperState: &whisperState{core: &core{}, app: &App{}, whisperDataRoot: root}}
-	ov := a.GaeaMemoryHubOverview()
+	a := &App{core: &core{}}
+	ov := a.GaeaMemoryOverview()
 	if ov.SessionCount != 3 {
 		t.Fatalf("sessionCount = %d, want 3（活跃 2+归档 1）", ov.SessionCount)
 	}
 	if ov.UploadCount != 2 {
 		t.Fatalf("uploadCount = %d, want 2", ov.UploadCount)
+	}
+	if len(ov.Boards) != len(mnemo.Boards()) || ov.Root != mem.Root() {
+		t.Fatalf("总览应带四个板块与记忆根：%+v", ov)
 	}
 }

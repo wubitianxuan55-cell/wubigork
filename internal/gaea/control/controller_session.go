@@ -24,10 +24,6 @@ func (c *Controller) NewSession() error {
 		c.mu.Lock()
 		c.resetSessionAuthorityLocked()
 		c.resetSessionPolicyToBootLocked() // 刀4：新会话回 boot 基线，存档策略不泄漏
-		c.sessionFacts = nil
-		if c.sectionStore != nil {
-			c.sectionStore.Reset()
-		}
 		c.mu.Unlock()
 		return nil
 	}
@@ -41,10 +37,6 @@ func (c *Controller) NewSession() error {
 	}
 	c.resetSessionAuthorityLocked()
 	c.resetSessionPolicyToBootLocked() // 刀4：新会话回 boot 基线，存档策略不泄漏
-	c.sessionFacts = nil
-	if c.sectionStore != nil {
-		c.sectionStore.Reset()
-	}
 	c.mu.Unlock()
 	ns := agent.NewSession(c.systemPrompt)
 	c.mu.Lock()
@@ -105,15 +97,6 @@ func (c *Controller) Resume(s *agent.Session, path string) {
 	c.mu.Lock()
 	c.sessionPath = path
 	c.resetSessionAuthorityLocked()
-	if c.sectionStore != nil {
-		if s != nil && s.HasContent() {
-			// 恢复的 transcript 已经带着上一轮注入，但新控制器内存里没有
-			// 可比快照：按 Unknown=当有，下一次只发替换通知，不重复叠加。
-			c.sectionStore.ResetUnknown(sessionFactsSectionID)
-		} else {
-			c.sectionStore.Reset()
-		}
-	}
 	f := c.logFormat
 	c.mu.Unlock()
 	// 3.0 Step 1：恢复的会话继承当前持久化格式（事件日志模式下 Save 双写、
@@ -303,11 +286,6 @@ func (c *Controller) SetSpace(space string) { c.applySpace(space) }
 func (c *Controller) applySpace(space string) {
 	c.mu.Lock()
 	c.space = space
-	// 空间切换使在途记忆快照过期（刀B v4.246）：在途 Load 完成后按代号被
-	// 拒绝换入，下次写路径以新空间重载（与改前一致：applySpace 本就不刷新）。
-	if c.mem != nil {
-		c.memGen++
-	}
 	path := c.sessionPath
 	exec := c.executor
 	spaceForPath := c.writeSpaceForLocked(path)

@@ -59,12 +59,7 @@ func TestWenxueSurfaceDeniesFactAndOfficeFamilies(t *testing.T) {
 	for _, d := range denied {
 		denySet[d] = true
 	}
-	// fact_* 除名（众神殿首刀）：办公交付事实库不进图文会话。
-	for _, n := range []string{"fact_add(filter)", "fact_list(filter)", "fact_clear(filter)"} {
-		if !denySet[n] {
-			t.Fatalf("交付事实库工具 %s 应被图文引擎拒绝装配（census 守卫）", n)
-		}
-	}
+	// （fact_* 三件 2026-11-29 随记忆体系重建删除，不再在装配面。）
 	// 办公域抽样：生成/批处理/COM/CAD/造价/进度/浏览器。（文件流水线 dag_plan
 	// 2026-11-25 起不再进办公 ExtraTools，不在本 census 枚举面。）
 	for _, n := range []string{

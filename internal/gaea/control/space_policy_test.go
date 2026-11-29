@@ -21,19 +21,51 @@ func (s spaceStubTool) Execute(_ context.Context, _ json.RawMessage) (string, er
 func (s spaceStubTool) ReadOnly() bool                                               { return false }
 
 // TestHardAskSetParameterized hardAsk 参数化（S1.5-A）：Options.HardAskTools
-// 非 nil 快照生效（含空集），nil 回退包级默认集（现状）。
+// 非 nil 快照生效（含空集），nil 回退包级默认集（现状）。恒确认集（remember）
+// 不随策略走：空集与自定义集的结果里都恒有它（2026-11-29 记忆体系重建）。
 func TestHardAskSetParameterized(t *testing.T) {
 	c := New(Options{HardAskTools: map[string]bool{}})
-	if got := c.hardAskSet(); got == nil || len(got) != 0 {
-		t.Fatalf("空集应生效: %v", got)
+	if got := c.hardAskSet(); len(got) != 1 || !got["remember"] {
+		t.Fatalf("空集生效后应只剩恒确认的 remember: %v", got)
+	}
+	if len(c.hardAskTools) != 0 {
+		t.Fatalf("不应改写注入的策略快照: %v", c.hardAskTools)
 	}
 	custom := New(Options{HardAskTools: map[string]bool{"cost_save": true}})
-	if got := custom.hardAskSet(); len(got) != 1 || !got["cost_save"] {
-		t.Fatalf("自定义集应生效: %v", got)
+	if got := custom.hardAskSet(); len(got) != 2 || !got["cost_save"] || !got["remember"] {
+		t.Fatalf("自定义集应生效并并入 remember: %v", got)
 	}
 	def := New(Options{})
 	if got := def.hardAskSet(); len(got) != len(hardAskTools) {
 		t.Fatalf("nil 应回退包级默认集: got %v want %v", got, hardAskTools)
+	}
+}
+
+// TestRememberAlwaysHardAskInPlay play 的空集策略放不开记忆写入（2026-11-29
+// 记忆体系重建：remember 四板块恒确认）。
+func TestRememberAlwaysHardAskInPlay(t *testing.T) {
+	c, ids, prompts := approvalIDs()
+	c.hardAskTools = map[string]bool{} // 等价 boot 按 play 策略注入空集
+	c.SetPermLevel("yolo")
+	g := permission.NewGate(c.policy, gateApprover{c})
+	g.AlwaysAsk = c.hardAskSet()
+
+	done := make(chan bool, 1)
+	go func() {
+		allow, _, err := g.Check(context.Background(), "remember", json.RawMessage(`{"name":"偏好","description":"d","body":"b"}`), false)
+		done <- allow && err == nil
+	}()
+	select {
+	case id := <-ids:
+		c.Approve(id, DecisionAllowOnce)
+	case <-time.After(2 * time.Second):
+		t.Fatal("play + yolo 下 remember 仍必须弹确认卡")
+	}
+	if !<-done {
+		t.Fatal("批准后应放行")
+	}
+	if *prompts != 1 {
+		t.Fatalf("remember 触发审批 %d 次，want 1", *prompts)
 	}
 }
 
@@ -61,8 +93,8 @@ func TestHardAskEmptySetPersistsRule(t *testing.T) {
 }
 
 // TestPlayPolicyNoApprovalCard play 装配语义（产品确认）：mode=allow +
-// hard_ask 空集 → 记忆/知识库等写入不再弹审批卡；deny 硬拒绝规则仍生效。
-// gate 按 EnableInteractiveApproval/SetPermLevel 的挂点方式组装。
+// hard_ask 空集 → 除恒确认的 remember 外，写入不再弹审批卡；deny 硬拒绝规则
+// 仍生效。gate 按 EnableInteractiveApproval/SetPermLevel 的挂点方式组装。
 func TestPlayPolicyNoApprovalCard(t *testing.T) {
 	requests := 0
 	c := New(Options{
@@ -77,13 +109,8 @@ func TestPlayPolicyNoApprovalCard(t *testing.T) {
 	g := permission.NewGate(c.policy, gateApprover{c})
 	g.AlwaysAsk = c.hardAskSet() // 与 controller.go 三个挂点一致
 
-	// 写入类（remember 非只读）：mode=allow 直接放行，不弹卡。
-	allow, reason, err := g.Check(context.Background(), "remember", json.RawMessage(`{"name":"偏好","title":"t"}`), false)
-	if err != nil || !allow || reason != "" {
-		t.Fatalf("play remember Check = (%v,%q,%v), want 放行", allow, reason, err)
-	}
-	// AlwaysAsk 空集：cost_save 也不经 hardAsk 强制确认（策略 allow 放行）。
-	allow, _, err = g.Check(context.Background(), "cost_save", json.RawMessage(`{"title":"x"}`), false)
+	// AlwaysAsk 只剩恒确认的 remember：cost_save 经策略 allow 直接放行，不弹卡。
+	allow, _, err := g.Check(context.Background(), "cost_save", json.RawMessage(`{"title":"x"}`), false)
 	if err != nil || !allow {
 		t.Fatalf("play cost_save Check = (%v,%v), want 放行", allow, err)
 	}
@@ -92,7 +119,7 @@ func TestPlayPolicyNoApprovalCard(t *testing.T) {
 	}
 
 	// 硬拒绝规则仍生效：deny > allow。
-	allow, reason, err = g.Check(context.Background(), "bash", json.RawMessage(`{"command":"rm -rf /"}`), false)
+	allow, reason, err := g.Check(context.Background(), "bash", json.RawMessage(`{"command":"rm -rf /"}`), false)
 	if err != nil || allow || reason == "" {
 		t.Fatalf("play deny 规则应硬拒绝: (%v,%q,%v)", allow, reason, err)
 	}

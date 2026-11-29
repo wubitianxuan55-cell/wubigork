@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"github.com/gaea/gaea/internal/gaea/agent"
-	"github.com/gaea/gaea/internal/gaea/config"
-	"github.com/gaea/gaea/internal/gaea/memory"
 )
 
 // Submit 是 HTTP/SSE 简单前端的单入口。桌面端 Send 与本方法共用 dispatchSlash
@@ -33,9 +31,9 @@ func (c *Controller) Submit(input string) {
 	})
 }
 
-// dispatchSlash 处理全部预输入标记：内建斜杠动词（/plan /compact /dream
-// /memories /goal /perm /distill /new）、"#<note>" 快记、/mcp__ prompt、
-// 自定义命令、技能与 unknown 告知。返回 false=非斜杠/井号输入，走正常回合。
+// dispatchSlash 处理全部预输入标记：内建斜杠动词（/plan /compact /memories
+// /goal /perm /new）、"#<note>" 快记、/mcp__ prompt、自定义命令、技能与 unknown
+// 告知。返回 false=非斜杠/井号输入，走正常回合。
 func (c *Controller) dispatchSlash(trimmed string) bool {
 	switch {
 	case trimmed == "/plan" || strings.HasPrefix(trimmed, "/plan "):
@@ -98,74 +96,35 @@ func (c *Controller) dispatchSlash(trimmed string) bool {
 				}
 			}
 		}()
-	case strings.HasPrefix(trimmed, "/dream"):
-		sub := strings.TrimSpace(strings.TrimPrefix(trimmed, "/dream"))
-		go func() {
-			defer func() {
-				if r := recover(); r != nil {
-					slog.Error("controller: /dream panic recovered", "panic", r)
-					c.notice("dream crashed: " + fmt.Sprint(r))
-				}
-			}()
-			if c.Running() {
-				c.notice("cannot dream while a turn is running")
-				return
-			}
-			switch {
-			case sub == "scan" || strings.HasPrefix(sub, "scan "):
-				dir := c.sessionDir
-				if dir == "" {
-					dir = config.ArchiveDir()
-				}
-				text := c.dreamText(dir)
-				c.notice(text)
-			case sub == "extract" || strings.HasPrefix(sub, "extract "):
-				if err := c.Dream(context.Background()); err != nil {
-					c.notice("dream extract failed: " + err.Error())
-				} else {
-					c.notice("dream: knowledge extracted to memory")
-					if err := c.Snapshot(); err != nil {
-						slog.Warn("controller: snapshot after dream extract", "err", err)
-					}
-				}
-			default:
-				// /dream (no args) → show dream analysis
-				dir := c.sessionDir
-				if dir == "" {
-					dir = config.ArchiveDir()
-				}
-				text := c.dreamText(dir)
-				c.notice(text)
-				c.notice("Use /dream extract to write learnings to memory, or /dream scan for details")
-			}
-		}()
 	case trimmed == "/memories" || strings.HasPrefix(trimmed, "/memories "):
+		// 2026-11-29 记忆体系重建：/dream 与 /distill（会话自动提炼 + 工具序列
+		// 归纳）随旧记忆功能退役删除——新体系只记明确写入的内容，不做自动抽取。
 		query := strings.TrimSpace(strings.TrimPrefix(trimmed, "/memories"))
-		if mem := c.Memory(); mem != nil && mem.Search != nil {
-			if query == "" {
-				query = "project code feature fix"
-			}
-			matches := mem.Search.Search(query)
-			if len(matches) == 0 {
-				c.notice("no memories found")
-				return true
-			}
-			var sb strings.Builder
-			sb.WriteString(fmt.Sprintf("memories (%d found):\n", len(matches)))
-			limit := 8
-			if len(matches) < limit {
-				limit = len(matches)
-			}
-			for i, m := range matches[:limit] {
-				sb.WriteString(fmt.Sprintf("  %d. [%.0f] %s\n", i+1, m.Score, m.Name))
-			}
-			if len(matches) > limit {
-				sb.WriteString(fmt.Sprintf("  ... and %d more\n", len(matches)-limit))
-			}
-			c.notice(sb.String())
-		} else {
-			c.notice("memory search not available")
+		if query == "" {
+			query = "project code feature fix"
 		}
+		c.mu.Lock()
+		se := c.mem
+		c.mu.Unlock()
+		if se == nil {
+			c.notice("memory search not available")
+			return true
+		}
+		hits, err := se.Search(context.Background(), query, 8)
+		if err != nil {
+			c.notice("memory search failed: " + err.Error())
+			return true
+		}
+		if len(hits) == 0 {
+			c.notice("no memories found")
+			return true
+		}
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "memories (%d found):\n", len(hits))
+		for i := range hits {
+			fmt.Fprintf(&sb, "  %d. %s [%s] %s\n", i+1, hits[i].DisplayTitle(), hits[i].Name, hits[i].Summary)
+		}
+		c.notice(sb.String())
 		return true
 	case strings.HasPrefix(trimmed, "/goal "):
 		goal := strings.TrimSpace(strings.TrimPrefix(trimmed, "/goal"))
@@ -194,45 +153,6 @@ func (c *Controller) dispatchSlash(trimmed string) bool {
 			c.notice("未知权限级别: " + level + " — 使用 ask/auto/yolo (或 a/w/y)")
 		}
 		return true
-	case strings.HasPrefix(trimmed, "/distill"):
-		sub := strings.TrimSpace(strings.TrimPrefix(trimmed, "/distill"))
-		go func() {
-			defer func() {
-				if r := recover(); r != nil {
-					slog.Error("controller: /distill panic recovered", "panic", r)
-					c.notice("distill crashed: " + fmt.Sprint(r))
-				}
-			}()
-			if c.Running() {
-				c.notice("cannot distill while a turn is running")
-				return
-			}
-			switch {
-			case sub == "scan" || strings.HasPrefix(sub, "scan "):
-				dir := c.sessionDir
-				if dir == "" {
-					dir = config.ArchiveDir()
-				}
-				text := c.distillText(dir)
-				c.notice(text)
-			case sub == "create" || strings.HasPrefix(sub, "create "):
-				// Generate skill templates from detected patterns
-				patterns := c.detectPatterns()
-				if len(patterns) == 0 {
-					c.notice("distill: no patterns to create skills from")
-					return
-				}
-				created := c.createSkillTemplates(patterns)
-				c.notice("distill: " + fmt.Sprintf("%d", created) + " skill templates created in .gaea/skills/")
-			default:
-				if err := c.Distill(context.Background()); err != nil {
-					c.notice("distill failed: " + err.Error())
-				} else {
-					c.notice("distill complete — patterns saved to memory")
-					c.notice("Use /distill create to generate skill templates, or /distill scan for details")
-				}
-			}
-		}()
 	case trimmed == "/new":
 		go func() {
 			defer func() {
@@ -260,7 +180,7 @@ func (c *Controller) dispatchSlash(trimmed string) bool {
 			c.notice("nothing to remember")
 			return true
 		}
-		if path, err := c.QuickAdd(memory.ScopeProject, note); err != nil {
+		if path, err := c.QuickAdd(note); err != nil {
 			c.notice("memory: " + err.Error())
 		} else {
 			c.notice("remembered → " + path)
@@ -300,8 +220,8 @@ func (c *Controller) dispatchSlash(trimmed string) bool {
 		// 非 slash 输入：由调用方走正常回合（dispatchSlash 返回 false）。
 		return false
 	}
-	// 走到这里=斜杠/井号预输入且 case 体未显式 return（/distill /new 等异步
-	// go func 形态）——已处理。
+	// 走到这里=斜杠/井号预输入且 case 体未显式 return（/new 等异步 go func
+	// 形态）——已处理。
 	return strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "#")
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -106,16 +105,6 @@ func TestMemoryWriteAlwaysRequiresApproval(t *testing.T) {
 	}
 	if *prompts != 1 {
 		t.Fatalf("持久化写入触发审批 %d 次，want 1", *prompts)
-	}
-}
-
-// TestMemoryApprovalSubjects 验证记忆审批摘要包含关键字段。
-func TestMemoryApprovalSubjects(t *testing.T) {
-	rm := rememberApprovalSubject(json.RawMessage(`{"name":"prefers-tabs","title":"用户偏好","description":"喜欢先给大纲再展开","type":"user"}`))
-	for _, want := range []string{"写入永久记忆：用户偏好", "喜欢先给大纲再展开", "类型 user"} {
-		if !strings.Contains(rm, want) {
-			t.Fatalf("remember subject %q 缺少 %q", rm, want)
-		}
 	}
 }
 

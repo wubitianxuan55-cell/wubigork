@@ -29,14 +29,14 @@ import (
 	"github.com/gaea/gaea/internal/gaea/guardian"
 	"github.com/gaea/gaea/internal/gaea/hook"
 	"github.com/gaea/gaea/internal/gaea/jobs"
-	"github.com/gaea/gaea/internal/gaea/memory"
+	"github.com/gaea/gaea/internal/gaea/mnemo"
 	"github.com/gaea/gaea/internal/gaea/nilutil"
 	"github.com/gaea/gaea/internal/gaea/permission"
 	"github.com/gaea/gaea/internal/gaea/plugin"
-	"github.com/gaea/gaea/internal/gaea/telemetry"
 	"github.com/gaea/gaea/internal/gaea/provider"
 	"github.com/gaea/gaea/internal/gaea/skill"
 	"github.com/gaea/gaea/internal/gaea/strutil"
+	"github.com/gaea/gaea/internal/gaea/telemetry"
 	"github.com/gaea/gaea/internal/gaea/tool"
 )
 
@@ -59,20 +59,16 @@ type Controller struct {
 	// ""=space.mode=off（忽略空间：新会话落平铺目录、日志不写 space 字段）。
 	// 由 Options.Space / SetSpace 注入；会话写入侧的空间自描述以「路径归属」
 	// 为准折算（writeSpaceForLocked），目录分区方案的决定性优势。
-	space         string
-	host          *plugin.Host
-	commands      []command.Command
-	skills        []skill.Skill
-	hooks         *hook.Runner // session hook runner; nil-safe (no hooks configured)
-	mem           *memory.Set
-	memoryEnabled bool // false 时跳过逐轮记忆上下文注入（记忆开关）
-	// memGen/memLoadedGen 是记忆写侧代号（刀B v4.246）：每次记忆写路径或
-	// 空间切换推进 memGen；快照在锁外重载完成后按代号提交（gen ≥ 已换入代号
-	// 才换入），防慢 Load 把更新的快照回退。由 c.mu 保护。
-	memGen       uint64
-	memLoadedGen uint64
-	cleanup      func()
-	startedOnce  bool // guards the one-shot SessionStart hook on first turn
+	space    string
+	host     *plugin.Host
+	commands []command.Command
+	skills   []skill.Skill
+	hooks    *hook.Runner // session hook runner; nil-safe (no hooks configured)
+	// mem 是本引擎的记忆会话视图（2026-11-29 记忆体系重建）；nil = 记忆关闭。
+	// 可见集、前缀与召回都在 mnemo 里；控制器只持有它（见 controller_memory.go）。
+	mem         *mnemo.Session
+	cleanup     func()
+	startedOnce bool // guards the one-shot SessionStart hook on first turn
 
 	// balanceURL/balanceKey target the active provider's optional wallet-balance
 	// endpoint (empty when the provider declares none). balanceKind selects the
@@ -126,10 +122,10 @@ type Controller struct {
 	// turnStep 是在跑回合的设置准入快照（codex 蒸馏 B4，第四批 P5）：
 	// 回合启动时记录，运行中的权限/模型维度变更被拒（SetPermLevelReported /
 	// SetContextWindowReported），回合按被准入时的权威跑完。由 mu 保护。
-	turnStep stepSnapshot
-	approvals   map[string]chan approvalReply
-	asks        map[string]chan []event.AskAnswer
-	granted     map[string]bool
+	turnStep  stepSnapshot
+	approvals map[string]chan approvalReply
+	asks      map[string]chan []event.AskAnswer
+	granted   map[string]bool
 	// grantedRules 记录 request_permission 批准的会话级规则（C4 升级申请）：
 	// subject 沿用策略文件的 glob 语义（"Tool" / "Tool(subject-glob)"），由
 	// ruleGrantedLocked 在闸门短路口做 glob 匹配——批准的规则对本会话内
@@ -185,9 +181,6 @@ type Controller struct {
 	// a fresh memory takes effect this session without busting the prompt cache;
 	// it joins the prefix naturally on the next session.
 	pendingMemory []string
-	// sessionFacts holds temporary memories the model saved with session=true.
-	// They persist across turns and can be promoted via PromoteSessionFacts().
-	sessionFacts []memory.Memory
 	// goal is set via /goal — the stopping condition for the session.
 	goal string
 
@@ -203,12 +196,6 @@ type Controller struct {
 	// denyNetworkTools 是断网闸开关（P8，Options.DenyNetworkTools 注入）：
 	// true 时 newGate 产物统一包 NetworkGate——网络能力工具拒绝。
 	denyNetworkTools bool
-	// sectionDiff / sectionStore 是章节化差分（codex 蒸馏 T7）：开启后
-	// Compose 的 session-facts 注入走快照差分（不变零注入/变更替换通知/清空
-	// 移除通知）；关闭（默认）走原全量注入，行为逐字节不变。快照账本随会话
-	// 生命周期（构造即建，开关只决定是否使用）。
-	sectionDiff  bool
-	sectionStore *tiancontext.SectionStore
 
 	// guardian 是动作级自动评审（codex 蒸馏 T11）：nil=关闭（默认）。只在
 	// 常规 Ask 通道（gate）的用户卡之前预判；hardAsk/project 通道不走
@@ -285,9 +272,6 @@ type Options struct {
 	// "never"=绝不弹窗，Ask 一律硬拒绝并给理由（Gate.ApprovalMode）；""/其他=
 	// 现状。无人值守会话的部署档用。
 	ApprovalMode string
-	// SectionDiff 开启 Compose 注入的章节化差分（codex 蒸馏 T7）：session-facts
-	// 不变零注入/变更替换通知/清空移除通知。默认 false=全量注入（现状逐字节）。
-	SectionDiff bool
 	// DenyNetworkTools 开启断网闸（codex 蒸馏 B6 折算，第四批 P8）：
 	// [sandbox] network=false 时网络能力工具（web/浏览器/mcp__）在闸门层
 	// 拒绝。newGate 的四个换级点统一包装（boot 注入）。
@@ -322,7 +306,7 @@ type Options struct {
 	Commands []command.Command
 	Skills   []skill.Skill
 	Hooks    *hook.Runner
-	Memory   *memory.Set
+	Memory   *mnemo.Session // 本引擎的记忆会话视图；nil = 记忆关闭
 	Cleanup  func()
 	// BalanceURL/BalanceKey wire the active provider's optional wallet-balance
 	// endpoint and bearer key; empty when the provider declares no balance_url.
@@ -339,9 +323,6 @@ type Options struct {
 	Registry  *tool.Registry
 	PluginCtx context.Context
 	CtxMgr    *tiancontext.ContextManager // V3.0 Phase 5
-	// MemoryDisabled 关闭自动记忆注入（系统提示词画像 + 逐轮记忆上下文）。
-	// 零值（false）= 记忆开启；文档记忆文件不受影响，重新开启即恢复。
-	MemoryDisabled bool
 	// no confinement). Frontends pass the cwd they launched the session in.
 	WorkspaceRoot string
 }
@@ -357,55 +338,47 @@ func New(opts Options) *Controller {
 		pluginCtx = context.Background()
 	}
 	c := &Controller{
-		runner:           opts.Runner,
-		executor:         opts.Executor,
-		sink:             sink,
-		policy:           opts.Policy,
-		approvalMode:     opts.ApprovalMode,
-		label:            opts.Label,
-		systemPrompt:     opts.SystemPrompt,
-		sessionDir:       opts.SessionDir,
-		sessionPath:      opts.SessionPath,
-		logFormat:        opts.LogFormat,
-		space:            opts.Space,
-		host:             opts.Host,
-		commands:         opts.Commands,
-		skills:           opts.Skills,
-		hooks:            opts.Hooks,
-		mem:              opts.Memory,
-		memoryEnabled:    !opts.MemoryDisabled,
-		cleanup:          opts.Cleanup,
-		balanceURL:       opts.BalanceURL,
-		balanceKey:       opts.BalanceKey,
-		balanceKind:      opts.BalanceKind,
-		jobs:             opts.Jobs,
-		reg:              opts.Registry,
-		pluginCtx:        pluginCtx,
-		ctxMgr:           opts.CtxMgr,
-		permLevel:        "ask",
-		sectionDiff:        opts.SectionDiff,
-		denyNetworkTools:   opts.DenyNetworkTools,
-		networkAmendment:   opts.NetworkGateAmendment,
-		networkHostAllow:   opts.NetworkHostAllow,
-		persistNetworkHost: opts.PersistNetworkHost,
+		runner:               opts.Runner,
+		executor:             opts.Executor,
+		sink:                 sink,
+		policy:               opts.Policy,
+		approvalMode:         opts.ApprovalMode,
+		label:                opts.Label,
+		systemPrompt:         opts.SystemPrompt,
+		sessionDir:           opts.SessionDir,
+		sessionPath:          opts.SessionPath,
+		logFormat:            opts.LogFormat,
+		space:                opts.Space,
+		host:                 opts.Host,
+		commands:             opts.Commands,
+		skills:               opts.Skills,
+		hooks:                opts.Hooks,
+		mem:                  opts.Memory,
+		cleanup:              opts.Cleanup,
+		balanceURL:           opts.BalanceURL,
+		balanceKey:           opts.BalanceKey,
+		balanceKind:          opts.BalanceKind,
+		jobs:                 opts.Jobs,
+		reg:                  opts.Registry,
+		pluginCtx:            pluginCtx,
+		ctxMgr:               opts.CtxMgr,
+		permLevel:            "ask",
+		denyNetworkTools:     opts.DenyNetworkTools,
+		networkAmendment:     opts.NetworkGateAmendment,
+		networkHostAllow:     opts.NetworkHostAllow,
+		persistNetworkHost:   opts.PersistNetworkHost,
 		networkExemptOnce:    map[string]bool{},
 		networkExemptSession: map[string]bool{},
 		bootApprovalMode:     opts.ApprovalMode,
 		bootDenyNetworkTools: opts.DenyNetworkTools,
 		bootPermMode:         opts.Policy.Mode,
 		guardian:             opts.Guardian,
-		sectionStore:     tiancontext.NewSectionStore(),
-		approvalTimeout:  opts.ApprovalTimeout,
-		persistAllowRule: opts.PersistAllowRule,
-		hardAskTools:     opts.HardAskTools,
-		approvals:        map[string]chan approvalReply{},
-		asks:             map[string]chan []event.AskAnswer{},
-		granted:          map[string]bool{},
-	}
-	// Checkpoints: bind a store to the session and route writer pre-edits into it.
-	if c.executor != nil {
-		c.executor.SetSessionSaver(c)
-		c.executor.SetPromoter(c)
+		approvalTimeout:      opts.ApprovalTimeout,
+		persistAllowRule:     opts.PersistAllowRule,
+		hardAskTools:         opts.HardAskTools,
+		approvals:            map[string]chan approvalReply{},
+		asks:                 map[string]chan []event.AskAnswer{},
+		granted:              map[string]bool{},
 	}
 	// 3.0 Step 1 事件日志模式接线：把持久化格式注入当前会话并挂上检查点
 	// flush 钩子（fail-closed：模型调用前由 executor 触发，失败中止回合）。
@@ -746,27 +719,18 @@ func (c *Controller) runTurnWithRaw(ctx context.Context, input, raw string) erro
 	return nil
 }
 
-// touchMemoryCitations 解析最终回复中的 [MEM:name] 引用并触达对应记忆（更新
-// last_used_at，高频排序与前端引用徽标同源）——记忆引用可追溯的回传侧。
-// 静默：记忆关闭/未命中/未知键都不报错，不影响回合结果。
-//
-// S1.2 B 读端隔离器：解析限定当前会话空间——c.SessionSpace() 是会话路径归属
-// 的写入侧空间自描述（"work"/"play"；space.mode=off 时 ""=不过滤=旧行为，
-// 不强行归一 work 以免 off 模式旧数据不可见）。跨空间键不命中不 Touch。
-//
-// 5.1 记忆事件日志：解析结果（命中+悬空）落 cite 事件（尽力而为，DB 不可用
-// 自动跳过）——命中键成图上「回复引用了它」的事件事实；悬空键（模型幻觉/已删）
-// 不触达不进实体，但留痕可查，即 [MEM:] 图寻址「悬空拒写」的观测侧。
+// touchMemoryCitations 解析最终回复中的 [MEM:name] 引用并给对应记忆记一次使用
+// （次数 + 最近使用；面板的使用痕迹与引用徽标同源）——记忆引用可追溯的回传侧。
+// 静默：记忆关闭 / 没有引用 / 引用键不在可见集都不报错，不影响回合结果。
+// 悬空键在回复定稿前已由 boot 装的 FinalizeText 剥掉（mnemo.Session.StripDangling）。
 func (c *Controller) touchMemoryCitations() {
-	if c.mem == nil || !c.memoryEnabled {
+	se := c.memorySession()
+	if se == nil {
 		return
 	}
-	space := c.SessionSpace()
-	r := c.mem.ResolveCitationsDetailed(lastAssistantText(c.History()), space)
-	if len(r.Resolved) == 0 && len(r.Dangling) == 0 {
-		return
+	if names := mnemo.ExtractCitationNames(lastAssistantText(c.History())); len(names) > 0 {
+		se.Touch(names)
 	}
-	(&memory.EventLog{DB: c.mem.DB}).AppendCiteEvents(r.Resolved, r.Dangling, space)
 }
 
 // lastAssistantText returns the content of the most recent assistant message with
@@ -964,11 +928,32 @@ func (c *Controller) newGate() *permission.Gate {
 // hardAskSet 返回生效的逐条强制审批工具集（S1.5-A）：Options.HardAskTools
 // 非空快照优先（按空间策略），nil = 包级默认集 hardAskTools（现状）。4 个
 // gate 挂点与 gateApprover 统一经本函数取值，保证空间策略一致生效。
+//
+// 恒确认集（alwaysHardAsk，含 remember）不随空间策略走：结果集恒含它们——
+// play 的空集也放不开记忆写入。调用方只读，不要改返回的集合。
 func (c *Controller) hardAskSet() map[string]bool {
+	base := hardAskTools
 	if c.hardAskTools != nil {
-		return c.hardAskTools
+		base = c.hardAskTools
 	}
-	return hardAskTools
+	complete := true
+	for name := range alwaysHardAsk {
+		if !base[name] {
+			complete = false
+			break
+		}
+	}
+	if complete {
+		return base
+	}
+	out := make(map[string]bool, len(base)+len(alwaysHardAsk))
+	for name := range base {
+		out[name] = true
+	}
+	for name := range alwaysHardAsk {
+		out[name] = true
+	}
+	return out
 }
 
 // Ask implements agent.Asker: it emits an AskRequest and blocks until

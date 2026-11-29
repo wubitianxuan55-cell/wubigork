@@ -436,7 +436,10 @@ func (c *Config) PermissionsForSpace(space string) SpacePermissions {
 	out := flat
 	if space == spaces.SpacePlay {
 		out.Mode = "allow"       // play 产品默认（显式段 mode 仍可覆盖）
-		out.HardAsk = []string{} // 显式空集：不弹审批卡（remember 等不再确认）
+		out.HardAsk = []string{} // 显式空集：其余硬确认工具在 play 不弹卡（remember 除外，
+		// 见下）
+		// 2026-11-29 记忆体系重建：remember 写的是跨会话生效的长期记忆，在聊天席
+		// 同样要逐条确认——它列入 control 的恒确认集，不随这里的空集放行。
 	}
 	if perm := prof.Permissions; perm != nil {
 		if perm.Mode != "" {
@@ -857,10 +860,6 @@ type AgentConfig struct {
 	// 「不摘要、直接换窗口」的压缩通道（含切小窗口模型时的降档预压缩）。
 	// 默认 false = 只有原有摘要式压缩，行为逐字节不变。
 	CompactionNewWindow bool `toml:"compaction_new_window"`
-	// SectionDiff 开启注入的章节化差分（codex 蒸馏 T7）：session-facts 等逐轮
-	// 注入按快照差分——不变零注入、变更替换通知、清空移除通知。默认 false=
-	// 全量注入（现状逐字节）。
-	SectionDiff bool `toml:"section_diff"`
 }
 
 // ToolSpillEnabled 返回泄洪的生效开关：nil（未配置）= 默认开。

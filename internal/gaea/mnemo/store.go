@@ -32,12 +32,13 @@ const maxHistoryVersions = 20
 
 // Options 配置一个记忆库。
 type Options struct {
-	Root       string                      // 记忆根目录（必填）
-	Embedder   retrieval.EmbeddingProvider // nil = 没有稠密臂
-	EmbedModel string                      // 向量模型名（换模型后旧向量自动判过期重算）
-	Reranker   retrieval.RerankProvider    // nil = 没有精排
-	Params     SearchParams                // 零值字段取 DefaultParams
-	Now        func() time.Time            // 供测试注入时钟（须并发安全）；nil = time.Now
+	Root        string                      // 记忆根目录（必填）
+	Embedder    retrieval.EmbeddingProvider // nil = 没有稠密臂
+	EmbedModel  string                      // 向量模型名（换模型后旧向量自动判过期重算）
+	Reranker    retrieval.RerankProvider    // nil = 没有精排
+	RerankModel string                      // 精排模型名（只用于面板显示；不参与向量新旧判定）
+	Params      SearchParams                // 零值字段取 DefaultParams
+	Now         func() time.Time            // 供测试注入时钟（须并发安全）；nil = time.Now
 }
 
 // Store 是一个记忆根的读写句柄。打开不落盘；第一次写才建目录。
@@ -860,13 +861,13 @@ func (s *Store) reindex(ctx context.Context, l Loc, e *Entry) error {
 	return ix.upsert(l, e.Name, row)
 }
 
-// SyncStats 是一次 Sync 的账。
+// SyncStats 是一次 Sync 的账（经 GaeaMemoryRebuild 上前端，带 json 标签）。
 type SyncStats struct {
-	Scanned  int  // 扫过的条目
-	Updated  int  // 重写的索引行
-	Embedded int  // 本次补上的向量
-	Removed  int  // 清掉的孤儿行（文件已不在）
-	Engine   bool // 向量引擎本次是否可用
+	Scanned  int  `json:"scanned"`  // 扫过的条目
+	Updated  int  `json:"updated"`  // 重写的索引行
+	Embedded int  `json:"embedded"` // 本次补上的向量
+	Removed  int  `json:"removed"`  // 清掉的孤儿行（文件已不在）
+	Engine   bool `json:"engine"`   // 向量引擎本次是否可用
 }
 
 // Sync 把取数范围内的文件与索引对齐：指纹变了的行重写，缺向量的批量补

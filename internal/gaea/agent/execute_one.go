@@ -13,7 +13,7 @@ import (
 	"github.com/gaea/gaea/internal/gaea/event"
 	"github.com/gaea/gaea/internal/gaea/evidence"
 	"github.com/gaea/gaea/internal/gaea/jobs"
-	"github.com/gaea/gaea/internal/gaea/memory"
+	"github.com/gaea/gaea/internal/gaea/mnemo"
 	"github.com/gaea/gaea/internal/gaea/provider"
 	"github.com/gaea/gaea/internal/gaea/spill"
 	"github.com/gaea/gaea/internal/gaea/tool"
@@ -225,23 +225,15 @@ func (a *AgentRunner) executeOne(ctx context.Context, call provider.ToolCall) to
 		cctx = jobs.WithManager(cctx, a.jobs)
 	}
 	if a.memQueue != nil {
-		cctx = memory.WithQueue(cctx, a.memQueue)
+		cctx = mnemo.WithQueue(cctx, a.memQueue)
 	}
-	// S1.2 A：把会话空间盖章到工具调用 ctx（与 WithQueue 同注入点）。ctx 已由
-	// agent.Run 注入会话空间（SpaceFromContext 缺省 work）——remember/memory_search
-	// 等记忆工具经 memory.SpaceFromContext 读取，写读都限定本空间。
-	cctx = memory.WithSpace(cctx, SpaceFromContext(ctx))
-	if a.sessionSaver != nil {
-		cctx = memory.WithSessionSaver(cctx, a.sessionSaver)
-	}
+	// 记忆工具（remember / memory_search）自 2026-11-29 起直接绑定本引擎的记忆
+	// 会话，归属由会话自带，不再经 ctx 盖空间章。
 	// v4.379 spill 泄洪库盖章（read_spill 工具经 ctx 取库，与 jobs/queue 同注入点）。
 	cctx = spill.WithStore(cctx, a.spill)
 	// send_message 通道（dsh 蒸馏 2026-11）：执行器自盖章，嵌套工具（task）
 	// 派生的子代理凭此把中期回报投进宿主 steer 队列。
 	cctx = WithRunner(cctx, a)
-	if a.promoter != nil {
-		cctx = memory.WithPromoter(cctx, a.promoter)
-	}
 	var result string
 	var err error
 	if ct, ok := t.(tool.ContextualTool); ok {

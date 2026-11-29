@@ -514,17 +514,24 @@ func recallLine(e *Entry, capRunes int) string {
 // packRecall 按名次贪心装预算（rune）：装得下的进块，装不下的跳过继续看下一条；
 // 全都装不下也保底给第一条——返回空块与「没有相关记忆」无法区分。
 func packRecall(hits []Hit, budget, capRunes int) string {
+	block, _ := packRecallTraced(hits, budget, capRunes)
+	return block
+}
+
+// packRecallTraced 是 packRecall 的带账版本：同时返回实际装进块的条目（召回
+// 轨迹用）。
+func packRecallTraced(hits []Hit, budget, capRunes int) (string, []Hit) {
 	if len(hits) == 0 || budget <= 0 {
-		return ""
+		return "", nil
 	}
 	header := recallHeader + "\n"
 	if utf8.RuneCountInString(header) >= budget {
-		return header
+		return header, nil
 	}
 	written := utf8.RuneCountInString(header)
 	var b strings.Builder
 	b.WriteString(header)
-	packed := false
+	packed := []Hit{}
 	for i := range hits {
 		line := recallLine(&hits[i].Entry, capRunes)
 		n := utf8.RuneCountInString(line)
@@ -533,10 +540,11 @@ func packRecall(hits []Hit, budget, capRunes int) string {
 		}
 		b.WriteString(line)
 		written += n
-		packed = true
+		packed = append(packed, hits[i])
 	}
-	if !packed {
+	if len(packed) == 0 {
 		b.WriteString(recallLine(&hits[0].Entry, capRunes))
+		packed = append(packed, hits[0])
 	}
-	return b.String()
+	return b.String(), packed
 }

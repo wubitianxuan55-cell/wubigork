@@ -100,6 +100,17 @@ type UsageHinter interface {
 	UsageHint(args json.RawMessage) string
 }
 
+// ApprovalSubjecter is an optional capability for tools whose calls always go
+// through a user confirmation card (the hard-ask gate): the tool renders the
+// card's summary itself. The package-level subject is a pure function of the
+// arguments; a tool that holds session state can say more — which entry an
+// update lands on, what it is a near-duplicate of. Called on the gate path
+// before the user is prompted, so implementations must be quick and must not
+// fail the call: returning "" falls back to the generic subject.
+type ApprovalSubjecter interface {
+	ApprovalSubject(ctx context.Context, args json.RawMessage) string
+}
+
 // PersistWriteTool is an optional capability a Tool may implement to declare
 // that it performs persistent writes to shared stores (cost library / memory /
 // knowledge base / skill files). Sub-agents are never given such tools — they

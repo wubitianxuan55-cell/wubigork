@@ -1,6 +1,5 @@
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
 import { Bot, ChevronDown, ChevronRight, Brain, FileText, RefreshCw, Rollback, ThumbsDown, ThumbsDownFilled, ThumbsUp, ThumbsUpFilled } from "../icons";
-import { app } from "../lib/bridge";
 import { MemoMarkdown } from "./MemoMarkdown";
 import { useT } from "../lib/i18n";
 import { useCompact } from "../hooks/useCompact";
@@ -225,6 +224,9 @@ export const UserMessage = memo(function UserMessage({
 
 // ── AssistantMessage ──────────────────────────────────────────────────────
 
+/** 回答反馈的落库回调：rating + 消息 id + 回答摘要。 */
+export type AnswerRateHandler = (rating: "up" | "down", messageID: string, excerpt: string) => Promise<void>;
+
 export const AssistantMessage = memo(function AssistantMessage({
   item,
   turnNo,
@@ -232,7 +234,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   deliverOmitPaths,
   canRegenerate,
   onRegenerateTurn,
-  onFeedback,
+  onRate,
 }: {
   item: AssistantItem;
   onCollapse?: () => void;
@@ -247,8 +249,10 @@ export const AssistantMessage = memo(function AssistantMessage({
    *  回调按轮号重发（controller.regenerate），props 恒稳定以保 memo。 */
   canRegenerate?: boolean;
   onRegenerateTurn?: (turn: number) => void;
-  /** 回答反馈入口（v4.238）：传=显示 👍/👎（记忆事件 op=feedback 落库）。 */
-  onFeedback?: boolean;
+  /** 回答反馈入口（v4.238）：传=显示 👍/👎。落库由挂载方决定（注入回调）——
+   *  旧的 GaeaMemoryFeedback 事件绑定随记忆体系重建删除，办公 App 在包 1b
+   *  （点踩 → 标记该记忆有问题）安家前不传，入口即不显示。 */
+  onRate?: AnswerRateHandler;
 }) {
   const t = useT();
   const compact = useCompact();
@@ -271,20 +275,19 @@ export const AssistantMessage = memo(function AssistantMessage({
   const handleRegenerate = useCallback(() => {
     if (turnNo != null) onRegenerateTurn?.(turnNo);
   }, [onRegenerateTurn, turnNo]);
-  // 回答反馈（v4.238）：一次有效（事件日志追加式，不可撤回），失败回退可重试。
+  // 回答反馈（v4.238）：一次有效，失败回退可重试；落库走挂载方注入的 onRate。
   const [rated, setRated] = useState<"up" | "down" | null>(null);
   const toast = useToast();
   const sendFeedback = useCallback((rating: "up" | "down") => {
-    if (rated) return;
+    if (rated || !onRate) return;
     setRated(rating); // 乐观锁钮：失败回退可重试
-    app
-      .MemoryFeedback(item.id, rating, item.text, "work")
+    onRate(rating, item.id, item.text)
       .then(() => toast.show(rating === "up" ? t("msg.feedbackThanks") : t("msg.feedbackThanksDown"), "info"))
       .catch((err: unknown) => {
         setRated(null);
         toast.show(`${t("msg.feedbackFailed")}: ${err instanceof Error ? err.message : String(err)}`, "error");
       });
-  }, [rated, item.id, item.text, toast, t]);
+  }, [rated, onRate, item.id, item.text, toast, t]);
 
   const reasoningDisplay = displayReasoningText(item.reasoning ?? "", {
     streaming: item.streaming ?? false,
@@ -383,7 +386,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           {/* 其余消息操作浮在正文右上角，不占正文下方固定高度。复制与
               单条回答“沉淀为技能”已按实弹反馈删除；会话级录制仍在输入卡。 */}
           {item.text && !streaming && (
-            (canRegenerate && onRegenerateTurn && turnNo != null) || onFeedback
+            (canRegenerate && onRegenerateTurn && turnNo != null) || onRate
           ) && (
             <div className="relative h-0" data-testid="assistant-message-actions">
               <div className={`pointer-events-none absolute right-0 top-0 z-10 flex -translate-y-full items-center gap-1 rounded-md bg-bg/90 px-1 py-0.5 transition-opacity duration-150 ${
@@ -400,7 +403,7 @@ export const AssistantMessage = memo(function AssistantMessage({
                   {t("msg.regenerate")}
                 </button>
               )}
-              {onFeedback && (
+              {onRate && (
                 <>
                   <button
                     type="button"

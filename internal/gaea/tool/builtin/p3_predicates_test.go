@@ -20,8 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gaea/gaea/internal/gaea/memory"
-	"github.com/gaea/gaea/internal/gaea/spaces"
+	"github.com/gaea/gaea/internal/gaea/mnemo"
 	"github.com/gaea/gaea/internal/gaea/tool"
 )
 
@@ -66,28 +65,24 @@ func p3Args(t *testing.T, m map[string]any) json.RawMessage {
 // 不编造（谓词=检索精度与诚实缺省）。造价库沉淀→检索的金标例随旧成本库退役
 // 拆除（2026-11-26）。
 func p3ReadRetrieval(t *testing.T) {
+	ctx := context.Background()
 
-	// ── 金标例：记忆库沉淀→检索命中（temp UserDir，不碰真实用户库；
-	// Name 走 ASCII slug——记忆 Save 校验不接受纯 CJK 名）──
-	opts := memory.Options{UserDir: t.TempDir(), CWD: t.TempDir()}
-	set := memory.Load(opts)
-	idxMem := memory.Memory{Name: "client-xlsx-preference", Type: memory.TypeProject, Kind: memory.KindSemantic,
-		Description: "客户偏好", Body: "报表交付偏好 XLSX 格式"}
-	if _, err := set.Store.Save(idxMem); err != nil {
+	// ── 金标例：记忆沉淀→检索命中（临时记忆根，不碰真实用户库；2026-11-29
+	// 记忆体系重建后记忆是文件、检索经本引擎的记忆会话）──
+	se := memSessionFor(t, t.TempDir())
+	if _, err := se.Save(ctx, mnemo.LevelWorkspace, mnemo.Entry{
+		Name: "client-xlsx-preference", Type: mnemo.TypeProject, Title: "客户偏好",
+		Summary: "客户偏好报表用 XLSX 格式", Body: "报表交付偏好 XLSX 格式",
+	}); err != nil {
 		t.Fatal(err)
 	}
-	idx := memory.Load(opts).Search
-	if idx == nil {
-		t.Fatal("索引为空")
-	}
-	ctx := memory.WithSpace(context.Background(), spaces.SpaceWork)
-	ctx = memory.WithSessionSaver(ctx, stubIndexSource{idx: idx, space: spaces.SpaceWork})
-	if out, err := (memorySearch{}).Execute(ctx, p3Args(t, map[string]any{"query": "客户偏好"})); err != nil || !strings.Contains(out, "客户偏好") {
-		t.Fatalf("记忆检索应命中（名称+描述形态）: %q %v", out, err)
+	ms := NewMemorySearch(se)
+	if out, err := ms.Execute(ctx, p3Args(t, map[string]any{"query": "客户偏好"})); err != nil || !strings.Contains(out, "客户偏好") {
+		t.Fatalf("记忆检索应命中（名称+摘要形态）: %q %v", out, err)
 	}
 	// ── 缺陷例：query 与 name 都缺正确失败（2026-11-25 memory_get 并入后二者至少给一个）（检索为模糊匹配语义——小语料下
 	// 「无关查询零命中」不成立，诚实缺省以参数闸 fail-closed 为否面）──
-	if _, err := (memorySearch{}).Execute(ctx, json.RawMessage(`{}`)); err == nil || !strings.Contains(err.Error(), "至少给一个") {
+	if _, err := ms.Execute(ctx, json.RawMessage(`{}`)); err == nil || !strings.Contains(err.Error(), "至少给一个") {
 		t.Fatalf("query 与 name 都缺应正确失败: %v", err)
 	}
 }

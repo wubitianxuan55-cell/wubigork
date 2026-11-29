@@ -609,7 +609,7 @@ export const zhTW: Record<DictKey, string> = {
   "shell.search.catCharacters": "角色",
   "shell.search.files": "工作區檔案",
   "shell.search.memory": "記憶檢索",
-  "shell.search.brain": "三腦記憶",
+  "shell.search.brain": "長期記憶",
   "shell.search.scopeAria": "搜尋範圍",
   "shell.search.allTag": "全部",
   "shell.search.count": "{count} 條",

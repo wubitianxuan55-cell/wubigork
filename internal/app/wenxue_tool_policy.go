@@ -45,7 +45,6 @@ var wenxueDeniedTools = []string{
 	// 办公交付任务的"确认数字/单位/期限"收集（PersistWrite），与图文写作闭环
 	// 无关——回写纪律走 时间线/角色卡（wenxue-workbench）。办公实现与
 	// RegistryMap 契约行不动，仅图文面不装配。
-	"fact_add", "fact_list", "fact_clear",
 	// 浏览器自动化族（前缀匹配）
 	"browser_",
 

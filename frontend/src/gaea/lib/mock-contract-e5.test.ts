@@ -23,17 +23,18 @@ describe("E5 契约层 mock（进料与质量）", () => {
     });
   });
 
-  it("UnifiedSearch 记忆统一层扩展：brain/files 两组结构对齐 Go", async () => {
+  it("UnifiedSearch 记忆统一层扩展：memory/files 两组结构对齐 Go", async () => {
     const v = await app.UnifiedSearch("振动锤", 8, "");
-    // 记忆统一层第一刀：GaeaUnifiedSearch 四组视图（keyword/semantic/brain/files）
-    expect(Array.isArray(v.brain)).toBe(true);
+    // 2026-11-29 记忆体系从零重建：GaeaUnifiedSearch 四组视图（keyword/semantic/memory/files），
+    // 原三脑 brain 组换成 mnemo 混合检索的 memory 组（MemHitView：entry + 各臂归因）。
+    expect(Array.isArray(v.memory)).toBe(true);
     expect(Array.isArray(v.files)).toBe(true);
-    // brain 命中：三脑命名空间 + entity/text
-    (v.brain ?? []).forEach((h) => {
-      expect(typeof h.brain).toBe("string");
-      expect(typeof h.entity).toBe("string");
-      expect(typeof h.text).toBe("string");
+    (v.memory ?? []).forEach((h) => {
+      expect(typeof h.entry.source).toBe("string");
+      expect(typeof h.entry.id).toBe("string");
+      expect(typeof h.entry.title).toBe("string");
       expect(typeof h.score).toBe("number");
+      expect(typeof h.reranked).toBe("boolean");
     });
     // files 命中：path/snippet（供 hub 预览 / @引用）
     (v.files ?? []).forEach((h) => {
@@ -42,26 +43,25 @@ describe("E5 契约层 mock（进料与质量）", () => {
     });
   });
 
-  it("UnifiedSearch scope=work：三脑滤 brain.right（轻语=play 专属），语义只含 work 域", async () => {
+  it("UnifiedSearch scope=work：记忆组查工位板块（办公），语义只含 work 域", async () => {
     const v = await app.UnifiedSearch("振动锤", 8, "work");
-    // 设计检索面地图：brain.left/main 属 work，brain.right 属 play → work scope 滤 right。
-    expect((v.brain ?? []).some((h) => h.brain === "brain.right")).toBe(false);
-    expect((v.brain ?? []).some((h) => h.brain === "brain.left")).toBe(true);
+    // 工位范围查办公板块：命中条目全落 office，且至少一条。
+    expect((v.memory ?? []).length).toBeGreaterThan(0);
+    expect((v.memory ?? []).every((h) => h.entry.source === "office")).toBe(true);
     // semantic 只对最终 hits 过滤：work 演示域为 cost/knowledge（非 play 分区命中）。
     expect((v.semantic ?? []).some((h) => h.name.includes("娱乐"))).toBe(false);
   });
 
-  it("UnifiedSearch scope=play：三脑只留 brain.right，语义为 play 分区命中", async () => {
+  it("UnifiedSearch scope=play：乐园查聊天板块（待接入 → 记忆组为空数组不报错），语义为 play 分区命中", async () => {
     const v = await app.UnifiedSearch("游戏", 8, "play");
-    expect((v.brain ?? []).every((h) => h.brain === "brain.right")).toBe(true);
-    expect((v.brain ?? []).length).toBeGreaterThan(0);
+    expect(Array.isArray(v.memory)).toBe(true);
+    expect(v.memory ?? []).toHaveLength(0);
     expect((v.semantic ?? []).some((h) => h.name.includes("娱乐"))).toBe(true);
   });
 
   it("UnifiedSearch scope=\"\"（全部）：work + play 两分区命中都返回（显式选择才跨空间）", async () => {
     const v = await app.UnifiedSearch("振动锤", 8, "");
-    expect((v.brain ?? []).some((h) => h.brain === "brain.left")).toBe(true);
-    expect((v.brain ?? []).some((h) => h.brain === "brain.right")).toBe(true);
+    expect((v.memory ?? []).length).toBeGreaterThan(0);
     expect((v.semantic ?? []).some((h) => h.name.includes("娱乐"))).toBe(true);
   });
 

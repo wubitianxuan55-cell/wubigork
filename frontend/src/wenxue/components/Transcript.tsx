@@ -5,7 +5,7 @@ import { LxThought } from "./lingxiIcons";
 import type { Item } from "../lib/store";
 import { useItems, useTurnStartAt } from "../lib/store";
 import { t, useT } from "../lib/i18n";
-import { AssistantMessage, UserMessage } from "./Message";
+import { AssistantMessage, UserMessage, type AnswerRateHandler } from "./Message";
 import { StreamingIndicator } from "./StreamingIndicator";
 import { WorkHeader } from "./WorkHeader";
 import { ToolCard } from "./ToolCard";
@@ -258,7 +258,7 @@ function renderOutsideItems(
     canRegenerateId?: string;
     onRegenerateTurn?: (turn: number) => void;
     /** v4.238 回答反馈能力开关（App 层恒传 true）。 */
-    onFeedback?: boolean;
+    onRate?: AnswerRateHandler;
     /** 轮尾登记合并卡须排除的路径键集（同轮其它段正文已提及的文件）。 */
     deliverOmitPaths?: ReadonlySet<string>;
     /** 波3.5 实弹反馈：本段正文卡的跨段去重 omit 集（同轮内该路径的首现段
@@ -320,7 +320,7 @@ function renderOutsideItems(
               onCollapse={ctx.onCollapse}
               canRegenerate={ctx.canRegenerateId === it.id}
               onRegenerateTurn={ctx.onRegenerateTurn}
-              onFeedback={ctx.onFeedback}
+              onRate={ctx.onRate}
             />
           </div>
         );
@@ -379,7 +379,7 @@ function renderOutsideItems(
 // 由 Transcript 用 useCallback 稳定化后传入，memo 才能生效。
 export const TurnBlock = memo(function TurnBlock({
   seg, running, isLast, turnNo, turnTail, openTurn, onToggleTurn, onRewindTurn, onCollapse,
-  dismissedErrors, onDismissError, turnElsRef, workHeader, turnDoneSuppressed, tailOmitMentions, textOmitMentions, canRegenerateId, onRegenerateTurn, onFeedback, subcalls,
+  dismissedErrors, onDismissError, turnElsRef, workHeader, turnDoneSuppressed, tailOmitMentions, textOmitMentions, canRegenerateId, onRegenerateTurn, onRate, subcalls,
   delegationNames = EMPTY_DELEGATION_NAMES,
 }: {
   seg: Segment;
@@ -400,7 +400,7 @@ export const TurnBlock = memo(function TurnBlock({
   canRegenerateId?: string;
   onRegenerateTurn?: (turn: number) => void;
   /** v4.238 回答反馈能力开关（透传 AssistantMessage）。 */
-  onFeedback?: boolean;
+  onRate?: AnswerRateHandler;
   turnElsRef: React.MutableRefObject<Map<number, HTMLElement>>;
   /** v4.26 工作态头部：锚定在最后一轮的用户消息段（WorkHeader 自订 store 的
    *  running/turnStartAt/items，running→done 转换不依赖本组件重渲染）。 */
@@ -439,11 +439,11 @@ export const TurnBlock = memo(function TurnBlock({
     () =>
       renderOutsideItems(seg.outsideItems, {
         turnNo, turnTail, openTurn, onToggleTurn, onRewindTurn, onCollapse,
-        dismissedErrors, onDismissError, canRegenerateId, onRegenerateTurn, onFeedback,
+        dismissedErrors, onDismissError, canRegenerateId, onRegenerateTurn, onRate,
         deliverOmitPaths: tailOmitMentions, textOmitPaths: textOmitMentions, subcalls,
         delegationNames, setTurnEl,
       }),
-    [seg.outsideItems, turnNo, turnTail, openTurn, onToggleTurn, onRewindTurn, onCollapse, dismissedErrors, onDismissError, canRegenerateId, onRegenerateTurn, onFeedback, tailOmitMentions, textOmitMentions, subcalls, delegationNames, setTurnEl],
+    [seg.outsideItems, turnNo, turnTail, openTurn, onToggleTurn, onRewindTurn, onCollapse, dismissedErrors, onDismissError, canRegenerateId, onRegenerateTurn, onRate, tailOmitMentions, textOmitMentions, subcalls, delegationNames, setTurnEl],
   );
   // 轮尾无正文段（reasoning-first 回合里工具段在正文之后成为轮尾）：
   // 登记-only 交付卡原来只挂在轮尾段的 AssistantMessage 上，这里整段缺席
@@ -815,14 +815,14 @@ export const ProcessCard = memo(function ProcessCard({
 
 export function Transcript({
   // 欢迎页移除后 Transcript 不再消费 onPrompt；保留宿主契约，避免嵌入方同步改签名。
-  onPrompt: _onPrompt, onRewind, onRegenerate, onFeedback, running, onThreadEl, onScrollToTurnReady,
+  onPrompt: _onPrompt, onRewind, onRegenerate, onRate, running, onThreadEl, onScrollToTurnReady,
 }: {
   onPrompt: (text: string) => void;
   onRewind?: (turn: number, scope: string) => void;
   /** v4.236 重新生成：controller.regenerate（截断该轮后原样重发）。 */
   onRegenerate?: (turn: number) => void;
   /** v4.238 回答反馈能力开关。 */
-  onFeedback?: boolean;
+  onRate?: AnswerRateHandler;
   running: boolean;
   onThreadEl?: (el: HTMLElement | null) => void;
   onScrollToTurnReady?: (fn: (turn: number) => void) => void;
@@ -1180,7 +1180,7 @@ export function Transcript({
                   onDismissError={dismissError}
                   canRegenerateId={canRegenerateId}
                   onRegenerateTurn={handleRegenerateTurn}
-                  onFeedback={onFeedback}
+                  onRate={onRate}
                   turnElsRef={turnEls}
                   subcalls={turnSubcalls.get(turnNos.get(segIdx) ?? -1) ?? EMPTY_SUBCALLS}
                   delegationNames={delegationNames}

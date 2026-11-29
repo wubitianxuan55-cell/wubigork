@@ -1,11 +1,12 @@
-// components/memory/EntryList.tsx — 记忆条目列表（键盘可达）。
+// components/memory/EntryList.tsx — 记忆卡流（键盘可达）。
 //
-// 四态分明：加载 / 空（「没有符合条件」与「这里还没有」是两句不同的话）/ 失败
-// （原文 + 重试）/ 就绪。方向键在行间移动焦点，Enter 或空格选中。
+// 每条记忆是一张念卡，不是表格行：标题、摘要钩子、一行人话的来路（板块 · 工作区 ·
+// 模式），左侧一条板块色细线。状态靠形态表达：固化带图钉、失效虚线褪色、回收整体
+// 淡下去——不再挂一排徽章。四态分明：加载 / 空（「没有符合条件」与「这里还没有」
+// 是两句不同的话）/ 失败（原文 + 重试）/ 就绪。方向键在卡间移动焦点，Enter 或空格选中。
 
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { AlertCircle, Inbox, Loader2, RefreshCw } from "../../gaea/icons";
-import { EntryBadges } from "./EntryBadges";
 import { t } from "./i18n";
 import { entryKeyOf } from "./types";
 import type { MemEntriesState, MemEntry, MemLocale } from "./types";
@@ -15,7 +16,7 @@ export interface EntryListProps {
   selectedKey: string | null;
   onSelect: (entry: MemEntry) => void;
   locale?: MemLocale;
-  /** 多来源列表：每行带来源徽章。 */
+  /** 多板块列表：每张卡写明板块。 */
   showSource?: boolean;
   sourceLabel?: (source: string) => string | undefined;
   /** 列表的可访问名称。 */
@@ -26,6 +27,8 @@ export interface EntryListProps {
   /** 服务端还有更多：给「再显示」按钮。 */
   onLoadMore?: () => void;
   footerExtra?: ReactNode;
+  /** 当前工作区的条目不写工作区名。 */
+  hideCurrentWorkspace?: boolean;
 }
 
 function State(props: { tone?: "error"; icon: ReactNode; title?: string; text?: ReactNode; action?: ReactNode }) {
@@ -37,6 +40,20 @@ function State(props: { tone?: "error"; icon: ReactNode; title?: string; text?: 
       {props.action}
     </div>
   );
+}
+
+/** 卡片的一行来路：只写有信息量的那几项。 */
+function originLine(locale: MemLocale | undefined, e: MemEntry, p: EntryListProps): string {
+  const parts: string[] = [];
+  if (p.showSource) parts.push(p.sourceLabel?.(e.source) ?? e.source);
+  if (e.workspaceUnknown || e.level === "unclaimed") parts.push(t(locale, "lvUnclaimed"));
+  else if (e.level === "board" && !p.hideCurrentWorkspace) parts.push(t(locale, "lvBoard"));
+  else if (e.level !== "board" && !(p.hideCurrentWorkspace && e.workspaceCurrent)) parts.push(e.workspaceName || e.workspace || "");
+  if (e.mode) parts.push(e.modeLabel || t(locale, "generalMode"));
+  if (e.status === "invalid") parts.push(t(locale, "stInvalid"));
+  else if (e.status === "archived") parts.push(t(locale, "stArchived"));
+  else if (e.status === "history") parts.push(t(locale, "stHistory"));
+  return parts.filter(Boolean).join(" · ");
 }
 
 export function EntryList(p: EntryListProps) {
@@ -63,7 +80,7 @@ export function EntryList(p: EntryListProps) {
     );
   }
   if (state.entries.length === 0) {
-    return <State icon={<Inbox aria-hidden="true" />} text={p.emptyHint ?? t(locale, p.hasFilter ? "emptyFiltered" : "emptyPlain")} />;
+    return <State icon={<Inbox className="mb-state-icon" aria-hidden="true" />} text={p.emptyHint ?? t(locale, p.hasFilter ? "emptyFiltered" : "emptyPlain")} />;
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -91,6 +108,7 @@ export function EntryList(p: EntryListProps) {
         {state.entries.map((entry, i) => {
           const key = entryKeyOf(entry);
           const selected = key === p.selectedKey;
+          const origin = originLine(locale, entry, p);
           return (
             <button
               key={key}
@@ -101,7 +119,9 @@ export function EntryList(p: EntryListProps) {
               role="option"
               aria-selected={selected}
               tabIndex={selected || (!p.selectedKey && i === 0) ? 0 : -1}
-              className="mb-row"
+              className={`mb-card${selected ? " is-selected" : ""}${entry.status === "invalid" ? " is-invalid" : ""}${entry.status === "archived" || entry.status === "history" ? " is-faded" : ""}`}
+              data-board={entry.source}
+              data-status={entry.status}
               onClick={() => p.onSelect(entry)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
@@ -110,9 +130,15 @@ export function EntryList(p: EntryListProps) {
                 }
               }}
             >
-              <span className="mb-row-title">{entry.title || entry.id}</span>
-              {entry.summary && <span className="mb-row-summary">{entry.summary}</span>}
-              <EntryBadges entry={entry} locale={locale} showSource={p.showSource} sourceLabel={p.sourceLabel} />
+              <span className="mb-card-thread" aria-hidden="true" />
+              <span className="mb-card-main">
+                <span className="mb-card-title">
+                  {entry.pinned && <i className="mb-card-pin" title={t(locale, "stPinned")} aria-label={t(locale, "stPinned")} />}
+                  {entry.title || entry.id}
+                </span>
+                {entry.summary && <span className="mb-card-summary">{entry.summary}</span>}
+                {origin && <span className="mb-card-origin">{origin}</span>}
+              </span>
             </button>
           );
         })}

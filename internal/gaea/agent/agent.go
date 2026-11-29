@@ -15,7 +15,7 @@ import (
 	"github.com/gaea/gaea/internal/gaea/event"
 	"github.com/gaea/gaea/internal/gaea/evidence"
 	"github.com/gaea/gaea/internal/gaea/jobs"
-	"github.com/gaea/gaea/internal/gaea/memory"
+	"github.com/gaea/gaea/internal/gaea/mnemo"
 	"github.com/gaea/gaea/internal/gaea/nilutil"
 	"github.com/gaea/gaea/internal/gaea/provider"
 	"github.com/gaea/gaea/internal/gaea/spaces"
@@ -446,12 +446,12 @@ type AgentRunner struct {
 	// 但读侧跨协程必须无竞争）。
 	turnSeq atomic.Int32
 
-	// memQueue, when non-nil, lets the remember/forget tools fold a turn-tail note
-	// about a just-made memory change into the next turn, so it applies this
-	// session without touching the cache-stable prefix. Set via SetMemoryQueue.
-	memQueue     memory.Queue
-	sessionSaver memory.SessionSaver
-	promoter     memory.SessionFactPromoter
+	// memQueue, when non-nil, lets the remember tool fold a turn-tail note about
+	// a just-made memory change into the next turn, so it applies this session
+	// without touching the cache-stable prefix. Set via SetMemoryQueue.
+	// 2026-11-29 记忆体系重建：会话临时记忆（SessionSaver）与转正（Promoter）
+	// 两条管线随功能退役删除；记忆工具直接绑定本引擎的记忆会话，不再经 ctx。
+	memQueue mnemo.Queue
 	// checkpointFlusher 是事件日志模式下「模型调用前 flush 检查点（fail-closed）」
 	// 的落盘钩子：由控制器注入（会话路径 + 消息投影 + 已消费 log seq 写入
 	// <id>.gaea-checkpoint.json），agent 在模型调用边界经 FlushCheckpointFailClosed
@@ -657,15 +657,9 @@ func (a *AgentRunner) MergeRuntimePrompt(content string) {
 }
 func (a *AgentRunner) SetGoal(g string) { a.goal = g }
 
-// SetMemoryQueue installs the sink the remember/forget tools use to apply a
-// memory change in the current session. The controller wires itself in.
-func (a *AgentRunner) SetMemoryQueue(q memory.Queue) { a.memQueue = q }
-
-// SetSessionSaver installs the sink the remember tool uses when session=true.
-func (a *AgentRunner) SetSessionSaver(s memory.SessionSaver) { a.sessionSaver = s }
-
-// SetPromoter installs the sink `remember` (action=promote) uses.
-func (a *AgentRunner) SetPromoter(p memory.SessionFactPromoter) { a.promoter = p }
+// SetMemoryQueue installs the sink the remember tool uses to apply a memory
+// change in the current session. The controller wires itself in.
+func (a *AgentRunner) SetMemoryQueue(q mnemo.Queue) { a.memQueue = q }
 
 // SetCheckpointFlusher 注入模型调用前的检查点 flush 钩子（事件日志模式）。
 // 控制器在装配时调用；nil（legacy 模式）时 flush 为 no-op。

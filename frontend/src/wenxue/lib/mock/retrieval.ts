@@ -95,27 +95,17 @@ export function buildRetrieval(_s: MakeMockState): RetrievalMethods {
     //     cost/knowledge/office 为 work 域，play scope 返回 play 分区命中。
     //   · keyword/files：工作区单根目录=共享面，不过滤。
     async UnifiedSearch(query: string, topN = 10, scope = "") {
-      if (!query.trim()) return { keyword: [], semantic: [], brain: [], files: [] };
+      if (!query.trim()) return { keyword: [], semantic: [], memory: [], files: [] };
       const kw = await (this as unknown as WithWorkspaceSearch).WorkspaceSearch(query, topN);
       const sem = await this.SemanticSearch(query);
       const files = await this.FileSemanticSearch(query, topN);
-      const workBrain = [
+      // 记忆命中（2026-11-29 记忆体系从零重建：取代原 brain 三脑样例）。
+      const workMemory = [
         {
-          brain: "brain.left",
-          entity: "雾港来信-写作偏好",
-          text: "图文脑写作偏好：悬疑基调，短句造雾感；每章先摸时间线再落笔。",
-          score: 0.9,
+          entry: { source: "wenxue", id: "雾港来信-写作偏好", board: "wenxue", title: "雾港来信写作偏好", summary: "悬疑基调，短句造雾感；每章先摸时间线再落笔", level: "workspace", status: "active" },
+          score: 0.0328, dense: 0.82, denseRank: 1, sparseRank: 1, coverage: 1, rerankScore: 4.2, reranked: true,
         },
       ];
-      const playBrain = [
-        {
-          brain: "brain.right",
-          entity: "游戏偏好",
-          text: "轻语记忆：偏好策略与模拟经营类游戏。",
-          score: 0.88,
-        },
-      ];
-      const workSemantic = sem.length ? sem.slice(0, 2) : [];
       const playSemantic = [
         {
           kind: "office" as const,
@@ -127,8 +117,8 @@ export function buildRetrieval(_s: MakeMockState): RetrievalMethods {
       return {
         keyword: kw.length ? kw.slice(0, 2) : [],
         semantic:
-          scope === "play" ? playSemantic : scope === "work" ? workSemantic : [...workSemantic, ...playSemantic],
-        brain: scope === "play" ? playBrain : scope === "work" ? workBrain : [...workBrain, ...playBrain],
+          scope === "play" ? playSemantic : scope === "work" ? (sem.length ? sem.slice(0, 2) : []) : [...(sem.length ? sem.slice(0, 2) : []), ...playSemantic],
+        memory: scope === "play" ? [] : workMemory,
         files: files.length ? files.slice(0, 2) : [],
       };
     },

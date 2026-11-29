@@ -15,7 +15,6 @@ import type {
   FamilyEventStreamView,
   DeliverableRegistryView,
   DirEntry,
-  FactBaseView,
   FilePickResult,
   FilePreview,
   FileSearchHit,
@@ -171,13 +170,6 @@ export interface CoreBindings {
   // Jobs lists the running background jobs (bash/task started in the background)
   // for the status-bar indicator.
   Jobs(): Promise<JobView[]>;
-  // FactBase reads the current conversation's fact base (settled facts before
-  // deliverables); FactBaseClear resets it from the sidebar panel.
-  FactBase(): Promise<FactBaseView>;
-  FactBaseClear(): Promise<void>;
-  // FactBasePromote writes the fact base into permanent memory (dedup by key),
-  // returning how many facts were saved/updated.
-  FactBasePromote(): Promise<number>;
   // CaptureSkill 把一次成功对话沉淀为可复用技能（写入 .gaea/skills + 全局镜像，
   // 成功后热加载引擎）。同名技能允许覆盖。
   CaptureSkill(input: SkillCaptureInput): Promise<SkillCaptureResult>;

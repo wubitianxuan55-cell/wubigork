@@ -663,6 +663,16 @@ func (a *App) plainChatRequestMessages(topicID, userMessage string) []ai.ChatMes
 	return msgs
 }
 
+// containsAny 报告 s 是否含 subs 里任一子串。
+func containsAny(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
+}
+
 // classifyChatStreamError —— B1 错误分类（chat-demo describe.ts 语义对齐，
 // docs/gaea-deepseek-chatdemo-distill-2026-11.md §1.3）：给 error 帧补结构化
 // code，前端按码出友好文案与动作按钮（如引擎不可达→跳模型中心）。

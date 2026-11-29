@@ -59,9 +59,6 @@ var spaceTags = map[string]string{
 	"semantic_search": spaces.SpaceWork,
 	"routine_llm":     spaces.SpaceWork,
 	"translate_text":  spaces.SpaceWork,
-	"fact_add":        spaces.SpaceWork,
-	"fact_list":       spaces.SpaceWork,
-	"fact_clear":      spaces.SpaceWork,
 	// office 五工具+office_batch（app 层 gaeaExtraTools 装配）：办公域=work。
 	// 2026-11-10 空间契约漂移刀入表——此前两处皆缺，靠 fail-open 缺省 shared
 	// 混进 play 空间，与 RegistryMap 契约行（work）相悖（守卫钉在

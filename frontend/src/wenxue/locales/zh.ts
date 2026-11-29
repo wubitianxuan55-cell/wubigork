@@ -605,7 +605,7 @@ export const zh: Record<DictKey, string> = {
   "shell.search.catCharacters": "角色",
   "shell.search.files": "工作区文件",
   "shell.search.memory": "记忆检索",
-  "shell.search.brain": "三脑记忆",
+  "shell.search.brain": "长期记忆",
   "shell.search.scopeAria": "搜索范围",
   "shell.search.allTag": "全部",
   "shell.search.count": "{count} 条",

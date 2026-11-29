@@ -10,7 +10,6 @@ import (
 	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
 	"github.com/gaea/gaea/internal/gaea/control"
 	"github.com/gaea/gaea/internal/gaea/i18n"
-	"github.com/gaea/gaea/internal/gaea/memory"
 )
 
 // ── 元信息 / 状态（对齐 gaeaW desktop/app_meta.go）──────────────────
@@ -408,84 +407,9 @@ func (a *App) GaeaJobs() []JobView {
 	return out
 }
 
-// ── 记忆 / 知识 ──────────────────────────────────────────────────
-
-// MemoryDoc 是面板的一个文档记忆文件。
-type MemoryDoc struct {
-	Path  string `json:"path"`
-	Scope string `json:"scope"`
-	Body  string `json:"body"`
-}
-
-// MemoryFact 是一个已保存的自动记忆。
-type MemoryFact struct {
-	Name          string `json:"name"`
-	Title         string `json:"title,omitempty"`
-	Description   string `json:"description"`
-	Type          string `json:"type"`
-	Body          string `json:"body"`
-	LastUsedAt    string `json:"lastUsedAt,omitempty"`    // 最近使用（RFC3339，溯源/高频展示）
-	SourceSession string `json:"sourceSession,omitempty"` // 沉淀来源会话
-	SourceMessage string `json:"sourceMessage,omitempty"` // 沉淀来源消息/轮次
-	Pinned        bool   `json:"pinned,omitempty"`        // 固化（5.3 三态生命周期：免疫衰减/豁免清理）
-	Invalid       bool   `json:"invalid,omitempty"`       // 9.3 失效标记（原文保留，注入面排除）——图文脑面板消费
-	UpdatedAt     string `json:"updatedAt,omitempty"`     // 最近写入（RFC3339）
-}
-
-// MemoryScope 是一个可写快捷添加目标。
-type MemoryScope struct {
-	Scope string `json:"scope"`
-	Path  string `json:"path"`
-}
-
-// MemoryView 是记忆面板的完整负载。
-type MemoryView struct {
-	Docs      []MemoryDoc   `json:"docs"`
-	Facts     []MemoryFact  `json:"facts"`
-	Scopes    []MemoryScope `json:"scopes"`
-	StoreDir  string        `json:"storeDir"`
-	Available bool          `json:"available"`
-	Enabled   bool          `json:"enabled"`   // 记忆开关（当前生效值）
-}
-
-var writableScopes = []memory.Scope{memory.ScopeUser, memory.ScopeProject, memory.ScopeLocal}
-
-// GaeaMemory 返回记忆面板数据。
-func (a *App) GaeaMemory() MemoryView {
-	view := MemoryView{Docs: []MemoryDoc{}, Facts: []MemoryFact{}, Scopes: []MemoryScope{}}
-	// Facts/available 以管理面真实状态为准（hubOfficeStore 直连 SQLite，与
-	// GaeaMemoryLifecycle/注入体检同取数路径）：引擎控制器要等构建才有——此前
-	// facts 等控制器，新起壳面板误报「不可用—未配置」而同库生命周期/体检都能
-	// 读到活跃条（v4.243 真机走查实锤）。docs/scopes 是引擎域文件面，控制器
-	// 就绪时补充；不可用仅在用户目录不可解析（Store 零值退化）时成立。
-	store := a.hubOfficeStore()
-	view.Available = gaeaConfig.MemoryUserDir() != ""
-	for _, f := range store.List() {
-		view.Facts = append(view.Facts, MemoryFact{
-			Name: f.Name, Title: f.Title, Description: f.Description,
-			Type: string(f.Type), Body: f.Body,
-			LastUsedAt:    fmtTimeOrEmpty(f.LastUsedAt),
-			SourceSession: f.SourceSession,
-			SourceMessage: f.SourceMessage,
-			Pinned:        f.Pinned,
-		})
-	}
-	if c := gaeaCtrl(); c != nil {
-		if set := c.Memory(); set != nil {
-			view.StoreDir = set.Store.Dir
-			for _, d := range set.Docs {
-				view.Docs = append(view.Docs, MemoryDoc{Path: d.Path, Scope: string(d.Scope), Body: d.Body})
-			}
-			for _, sc := range writableScopes {
-				if p := set.DocPath(sc); p != "" {
-					view.Scopes = append(view.Scopes, MemoryScope{Scope: string(sc), Path: p})
-				}
-			}
-		}
-	}
-	view.Enabled = memoryEnabled()
-	return view
-}
+// ── 记忆开关 ──────────────────────────────────────────────────────
+// 记忆的浏览与管理绑定在 gaea_mnemo_bindings.go（2026-11-29 记忆体系重建）；这里
+// 只留总开关与两个小工具。
 
 // memoryEnabled 返回当前生效的记忆开关值（配置读取失败时默认开启）。
 func memoryEnabled() bool {
@@ -511,48 +435,6 @@ func fmtTimeOrEmpty(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
-// GaeaRemember 快捷添加一条记忆。
-func (a *App) GaeaRemember(scope, note string) (string, error) {
-	if c := gaeaCtrl(); c != nil {
-		return c.QuickAdd(parseScope(scope), note)
-	}
-	return "", nil
-}
-
-// GaeaForget 按名称删除自动记忆。
-func (a *App) GaeaForget(name string) error {
-	if c := gaeaCtrl(); c != nil {
-		return c.ForgetMemory(name)
-	}
-	return nil
-}
-
-// GaeaUpdateFact 覆盖一条事实的内容。
-func (a *App) GaeaUpdateFact(name, body string) (string, error) {
-	if c := gaeaCtrl(); c != nil {
-		return c.UpdateFact(name, body)
-	}
-	return "", nil
-}
-
-// GaeaChangeFactType 改变事实类型。
-func (a *App) GaeaChangeFactType(name, typ string) (string, error) {
-	if c := gaeaCtrl(); c != nil {
-		if err := c.ChangeFactType(name, typ); err != nil {
-			return "", err
-		}
-	}
-	return name, nil
-}
-
-// GaeaSaveDoc 覆盖记忆文档。
-func (a *App) GaeaSaveDoc(path, body string) (string, error) {
-	if c := gaeaCtrl(); c != nil {
-		return c.SaveDoc(path, body)
-	}
-	return "", nil
-}
-
 // GaeaSetMemoryEnabled 设置办公记忆开关（记忆可控性）：关闭后系统提示词与
 // 逐轮上下文不再注入画像/规则/事实（磁盘记忆保留，面板仍可管理），持久化并
 // 重建办公引擎立即生效。
@@ -561,19 +443,6 @@ func (a *App) GaeaSetMemoryEnabled(enabled bool) error {
 		cfg.Memory.Enabled = enabled
 	})
 }
-
-// parseScope 映射前端作用域 id 到 memory.Scope。
-func parseScope(s string) memory.Scope {
-	switch memory.Scope(s) {
-	case memory.ScopeUser:
-		return memory.ScopeUser
-	case memory.ScopeLocal:
-		return memory.ScopeLocal
-	default:
-		return memory.ScopeProject
-	}
-}
-
 
 // ── 能力 / 插件 / 技能 ────────────────────────────────────────────
 

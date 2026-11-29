@@ -33,7 +33,7 @@ import (
 	"github.com/gaea/gaea/internal/gaea/hook"
 	"github.com/gaea/gaea/internal/gaea/jobs"
 	"github.com/gaea/gaea/internal/gaea/largefile"
-	"github.com/gaea/gaea/internal/gaea/memory"
+	"github.com/gaea/gaea/internal/gaea/mnemo"
 	"github.com/gaea/gaea/internal/gaea/permission"
 	"github.com/gaea/gaea/internal/gaea/plugin"
 	"github.com/gaea/gaea/internal/gaea/provider"
@@ -158,12 +158,19 @@ type Options struct {
 	// 与 extras 路径既有语义一致）。零值 false = wenxue 现状逐字节。
 	SkillFilterKeepsInstall bool
 	// MemoryUserDir 是记忆脑目录覆盖（2026-11-16 记忆左右脑批）：非空时本引擎
-	// 的全部记忆面——用户级 doc 记忆/画像文档发现、auto-memory SQLite 后端、
-	// remember 画像表、会话检索 FTS、引用消毒 store——都锚定该目录（DB 路径
-	// 随目录推导，db.GetDatabase 按目录分池），与默认脑物理隔离；控制器记忆
-	// 热重载复用首载快照的 UserDir/DB，全链跟随。空值 = config.MemoryUserDir()
-	// 现状逐字节（办公引擎不传）。
+	// 的用户级规则文档发现与会话检索 FTS 锚定该目录（DB 路径随目录推导，
+	// db.GetDatabase 按目录分池），与默认脑物理隔离。2026-11-29 记忆体系重建后
+	// 长期记忆不再存库：没注入 MemoryStore 时，boot 自开的记忆库也落在这个目录
+	// 下的 memory\。空值 = config.MemoryUserDir() 现状逐字节（办公引擎不传）。
 	MemoryUserDir string
+	// MemoryStore 是记忆库句柄（2026-11-29 记忆体系重建）：桌面端持进程级单例
+	// 注入，各板块引擎共用同一个库、各看各的板块目录。nil = boot 按 [retrieval]
+	// 配置自开一个（CLI / 测试），随控制器清理关闭。
+	MemoryStore *mnemo.Store
+	// MemoryBoard 是本引擎的板块键（mnemo.BoardOffice / BoardWenxue /
+	// BoardHuimeng / BoardChat）：本引擎的记忆落在哪个板块目录、与哪个板块互不
+	// 可见。空 = 办公。
+	MemoryBoard string
 	// SystemPrompt 是板块身份提示词覆写（2026-11-16 图文身份分板）：非空时
 	// 顶替 cfg.ResolveSystemPrompt() 作为 L1 基底（部署级 prefix/suffix、语言
 	// 策略、记忆、技能索引等装配块照常叠加）。板块引擎传自己的身份（图文走
@@ -227,9 +234,9 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 	if opts.SpaceAnchor != "" {
 		space = opts.SpaceAnchor
 	}
-	// 记忆脑目录（2026-11-16 左右脑批）：effective 一处算好，四处消费点
-	//（sysprompt 主 Load / sessionquery / remember ProfileStore / 引用消毒）
-	// 统一取它——空值=现状 config.MemoryUserDir() 逐字节。
+	// 记忆脑目录（2026-11-16 左右脑批）：effective 一处算好，各消费点（sysprompt
+	// 规则文档发现 / sessionquery / 自开记忆库的根）统一取它——空值=现状
+	// config.MemoryUserDir() 逐字节。
 	memUserDir := orDefault(opts.MemoryUserDir, config.MemoryUserDir())
 	modelName := opts.Model
 	if modelName == "" {
@@ -324,17 +331,33 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 		cwd, _ = os.Getwd()
 	}
 
+	// 记忆会话（2026-11-29 记忆体系重建）：每个引擎一个 mnemo.Session——可见集
+	// = 本板块的板块级目录 ∪ 本工作区目录（再按运行模式收窄），前缀在这里拼
+	// 一次就冻结。记忆总开关关闭时为 nil：不注入、不召回、不装记忆工具。
+	mem, ownStore, err := openMemorySession(ctx, cfg, opts, memUserDir, cwd)
+	if err != nil {
+		return nil, err
+	}
+	// 自开的记忆库：Build 中途失败就关掉；成功时交给控制器清理（末尾置 keepStoreOpen）。
+	keepStoreOpen := false
+	if ownStore {
+		defer func() {
+			if !keepStoreOpen {
+				_ = mem.Store().Close()
+			}
+		}()
+	}
+
 	// V10.22: system prompt + memory + skills assembled in sysprompt.go
 	// 传入工作空间根（opts.Cwd），项目画像/技能索引基于真实工作区而非进程目录。
-	// v4.5.1a 红线补课：记忆注入侧按装配空间收窄（space=""=mode=off 旧行为）。
-	// sp, err := buildSystemPrompt(...) 参数链见该函数注释；ModeLine 是办公
-	// 运行模式行（2026-11-21 众神殿终案，非空时技能索引后追加；空=零注入）。
-	sp, err := buildSystemPrompt(cfg, cwd, space, opts.MemoryMode, opts.Stderr, opts.OnSkillUse, opts.SkillFilter, opts.SkillExtras, memUserDir, opts.SystemPrompt, opts.ModeLine)
+	// 记忆块 = mnemo 会话视图冻结的前缀（规则文档 + 固化正文 + 索引行）；sp, err :=
+	// buildSystemPrompt(...) 参数链见该函数注释；ModeLine 是办公运行模式行
+	// （2026-11-21 众神殿终案，非空时技能索引后追加；空=零注入）。
+	sp, err := buildSystemPrompt(cfg, cwd, mem, opts.Stderr, opts.OnSkillUse, opts.SkillFilter, opts.SkillExtras, opts.SystemPrompt, opts.ModeLine)
 	if err != nil {
 		return nil, err
 	}
 	sysPrompt := sp.prompt
-	mem := sp.mem
 	skills := sp.skills
 	compiler := sp.compiler
 	runtimeCtx := sp.runtimeCtx
@@ -380,6 +403,16 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 				cleanup()
 			}
 			_ = eventLogSink.Close()
+		}
+	}
+	if ownStore && mem != nil {
+		// boot 自开的记忆库随控制器关闭（桌面端注入的单例不在这里关）。
+		inner := ctrlCleanup
+		ctrlCleanup = func() {
+			if inner != nil {
+				inner()
+			}
+			_ = mem.Store().Close()
 		}
 	}
 	maxSteps := cfg.Agent.MaxSteps
@@ -574,11 +607,14 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 		opts.OnNodeRunnerReady(taskTool.RunNew)
 	}
 
-	// The `remember` tool lets the model persist durable facts to the project's
-	// auto-memory store (and forget / promote them by action); the saved index
-	// loads into the prefix on the next session. forget / promote_session_facts /
-	// memory_get 三个独立工具 2026-11-25 并入 remember 与 memory_search。
-	addGated(reg, opts.ToolFilter, memory.NewRememberTool(mem.Store, memory.NewProfileStore(db.GetDatabase(memUserDir))))
+	// 记忆两件工具（2026-11-29 记忆体系重建）：都绑定本引擎的记忆会话、实例化
+	// 注册（与 read_skill 同一模式）。`remember` 存 / 删——四板块恒弹确认卡，
+	// 写入随下一场会话进前缀；`memory_search` 检索 / 按名读。记忆总开关关闭时
+	// 两件都不装（没有会话可绑）。
+	if mem != nil {
+		addGated(reg, opts.ToolFilter, builtin.NewRemember(mem))
+		addGated(reg, opts.ToolFilter, builtin.NewMemorySearch(mem))
+	}
 
 	// The `ask` tool puts structured multiple-choice questions to the user. It
 	// reaches them through the Asker on the call context, which interactive
@@ -798,23 +834,14 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 
 	// v4.211 记忆 5.1 出口闸：最终回复定稿时剥离悬空 [MEM:] 引用键（真·发送前
 	// ——改写后的全文随 Message 事件发出并进 session/摘要，模型幻觉键到不了
-	// 持久层）。被剥离键落 dangling cite 事件（AppendCiteEvents）保住可观测性；
-	// 命中键不在这里 Touch——触达仍是回合收尾 touchMemoryCitations 的职责。
-	// 门控与装配同源：记忆总闸关闭 / 库不可用时不注入（nil = 不改写，子代理
-	// 与 headless executor 均不受影响）。
-	if cfg.Memory.Enabled {
-		if gdb := db.GetDatabase(memUserDir); gdb != nil {
-			sanitizeStore := memory.SQLiteStoreFor(gdb, memUserDir, cwd)
-			sanitizeLog := &memory.EventLog{DB: gdb}
-			sanitizeSpace := space
-			executor.SetFinalizeText(func(text string) string {
-				cleaned, stripped := sanitizeStore.StripDanglingCitations(text, sanitizeSpace)
-				if len(stripped) > 0 {
-					sanitizeLog.AppendCiteEvents(nil, stripped, sanitizeSpace)
-				}
-				return cleaned
-			})
-		}
+	// 持久层）。命中键不在这里记使用——那是回合收尾 touchMemoryCitations 的职责。
+	// 2026-11-29 记忆体系重建：剥离按本引擎记忆会话的可见集判定；没有会话
+	// （记忆总闸关闭）时不改写，子代理与 headless executor 均不受影响。
+	if mem != nil {
+		executor.SetFinalizeText(func(text string) string {
+			cleaned, _ := mem.StripDangling(text)
+			return cleaned
+		})
 	}
 
 	// V7.0: session archive for cross-session Dream/Distill
@@ -928,7 +955,6 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 		Sink:         sink,
 		Policy:       policy,
 		ApprovalMode: perm.ApprovalMode,
-		SectionDiff:  cfg.Agent.SectionDiff,
 		Guardian:     opts.Guardian,
 		Label:        label,
 		SystemPrompt: sysPrompt,
@@ -950,9 +976,8 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 			pcfg.Network.GateHostAllow = append(pcfg.Network.GateHostAllow, entry)
 			return pcfg.Save()
 		},
-		Hooks:          hookRunner,
-		Memory:         mem,
-		MemoryDisabled: !cfg.Memory.Enabled,
+		Hooks:  hookRunner,
+		Memory: mem,
 		// C4 TimedOut：审批等待超时贯通（0 = 不超时，交互场景默认等待）。
 		ApprovalTimeout: time.Duration(approvalTimeoutSecs) * time.Second,
 		// S1.5-A：逐条强制审批工具集按空间策略生效（nil = control 包级默认集
@@ -986,6 +1011,9 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 		WorkspaceRoot: cwd,
 	}
 	ctrl := control.New(ctrlOpts)
+	// remember 写入后的尾部提示经执行器盖章到工具调用 ctx（mnemo.WithQueue）——
+	// 控制器是队列的持有者。旧版从未接上这一步，提示只在测试里到得了模型。
+	executor.SetMemoryQueue(ctrl)
 	ctrl.WireJobWake() // Z6 蒸馏刀：后台任务完成主动唤醒（自激励预算在 controller 侧）
 	// v4.61：惰性 subagents store 的会话路径源（写盘发生在回合内，此时必已
 	// 有会话路径；与 eventLogSink 的 SetPathSource 同一晚绑定时序）。
@@ -998,6 +1026,7 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 		eventLogSink.SetPathSource(func() string { return ctrl.SessionPath() })
 		eventLogSink.SetSpaceSource(func() string { return ctrl.SessionSpace() })
 	}
+	keepStoreOpen = true // 自开的记忆库已交给控制器清理
 	return ctrl, nil
 }
 

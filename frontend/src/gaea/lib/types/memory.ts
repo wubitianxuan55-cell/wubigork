@@ -1,123 +1,94 @@
 import type { WireShape } from "./shared";
-import type { app as AppModels, memhub as MemHubModels } from "../../../../wailsjs/go/models";
+import type { app as AppModels, mnemo as MnemoModels } from "../../../../wailsjs/go/models";
 
-// Memory panel payloads (desktop/app.go MemoryView).
-export type MemoryDoc = WireShape<AppModels.MemoryDoc>;
+// ── 记忆系统（2026-11-29 记忆体系从零重建：internal/gaea/mnemo）──────────
+// 一条记忆一个 Markdown 文件，目录即归属，索引可重建。后端唯一读写面是
+// MemoryB 门面的 GaeaMemory*（internal/app/gaea_mnemo_bindings.go）；中枢与
+// 办公 / 文学 / 绘梦面板吃同一组绑定，只是取数范围不同。
+// 线格式 = WireShape<AppModels.Mem*>（Go 结构体带 json 标签，TestWireShapeGuard
+// 钉着 camelCase）；共享浏览组件 components/memory 自带一份字段同名、可选性更宽
+// 的接口，靠结构兼容对接。
 
-export type MemoryFact = WireShape<AppModels.MemoryFact>;
+/** 一个板块作为记忆来源的可用性与规模（板块键 office / wenxue / huimeng / chat）。 */
+export type MemSourceView = WireShape<AppModels.MemSourceView>;
 
-export type MemoryScope = WireShape<AppModels.MemoryScope>;
+/** 一条记忆：id = 引用键（文件名，`[MEM:id]` 用）；dir = 归属目录键（空 = 板块级）；
+ *  level = board / workspace / unclaimed；status = active / pinned / invalid /
+ *  archived（详情里的旧版本为 history）。 */
+export type MemEntryView = WireShape<AppModels.MemEntryView>;
 
-export interface MemoryView {
-  docs: MemoryDoc[];
-  facts: MemoryFact[];
-  scopes: MemoryScope[];
-  storeDir: string;
-  available: boolean;
-  enabled?: boolean; // 记忆开关（当前生效值）
-  dreamMode?: string; // 自动做梦模式（off/suggest/auto，v4.377 建议制默认 suggest）
-  archives?: MemoryArchive[];
-}
-export interface MemoryArchive {
-  name: string;
-  title?: string;
-  description: string;
-  type: string;
-  body: string;
-  path?: string;
-  archivedAt?: string;
-}
+/** 取数范围：sources 空 = 全部板块；workspace 给工作区路径或目录键，对不回已知
+ *  归属时返回空页；dirs 直接给目录键（"" = 板块级）。limit 默认 200、上限 1000。 */
+export type MemFilterView = WireShape<AppModels.MemFilterView>;
 
-// MemoryArchivedView 是办公记忆归档列表中的一条（GaeaMemoryArchivedList）：
-// 归档超过 90 天的事实为硬删除候选（GaeaMemoryCleanupArchived 清理）。
-export type MemoryArchivedView = WireShape<AppModels.MemoryArchivedView>;
+/** 一页记忆；空页的 entries / notes 也是 []（不是 null）。 */
+export type MemPageView = WireShape<AppModels.MemPageView>;
 
+/** 一个归属目录（板块级 / 待认领 / 某个工作区）及其规模。 */
+export type MemWorkspaceView = WireShape<AppModels.MemWorkspaceView>;
 
-export type MemoryLifecycleView = WireShape<AppModels.MemoryLifecycleView>;
+/** 一条记忆的全文、旧版本与近邻。 */
+export type MemEntryDetailView = WireShape<AppModels.MemEntryDetailView>;
 
-// MemoryRecallHit / MemoryRecallView 星云召回（GaeaMemoryRecall，Nebula Memory
-// 蒸馏 P1 四臂融合）：词法 lexical / 语义 semantic / 图谱 graph / 置顶 pinned，
-// 命中带臂归因（可解释 wire 面）；degraded 如实标注本次降级臂（无 embedder 等）。
-// 手写接口（MemoryEvalReport 先例：不依赖 wailsjs 生成物，防包环）。
-export interface MemoryRecallHit {
-  name: string;
+/** 一次检索的命中：score 是融合分，dense / denseRank / sparseRank / coverage /
+ *  rerankScore 是各臂归因（面板解释「为什么命中」用）。 */
+export type MemHitView = WireShape<AppModels.MemHitView>;
+
+/** 一次检索的结果与降级说明（semantic / rerank 如实标注本次有没有用上）。 */
+export type MemRecallView = WireShape<AppModels.MemRecallView>;
+
+/** 一个板块的规模。 */
+export type MemBoardStatView = WireShape<AppModels.MemBoardStatView>;
+
+/** 中枢汇总：各板块计数、待认领、检索后端健康，以及同住中枢的两个非记忆库
+ *  规模（项目资料数 / 会话数 / 附件数）。 */
+export type MemOverviewView = WireShape<AppModels.MemOverviewView>;
+
+/** 一个板块引擎此刻的记忆会话状态（工作区、模式、可见数、最近召回轨迹）。 */
+export type MemBoardSessionView = WireShape<AppModels.MemBoardSessionView>;
+
+/** 记忆系统状态：检索后端健康 + 各板块会话。 */
+export type MemStatusView = WireShape<AppModels.MemStatusView>;
+
+/** 一份规则文档（AGENTS.md 层级；保持文件、留在原位）。 */
+export type MemDocView = WireShape<AppModels.MemDocView>;
+export type MemDocScopeView = WireShape<AppModels.MemDocScopeView>;
+export type MemDocsView = WireShape<AppModels.MemDocsView>;
+
+/** 神经网络视图：节点是在用记忆（id = 板块|目录键|名称），连线是向量相似度。 */
+export type MemGraphNodeView = WireShape<AppModels.MemGraphNodeView>;
+export type MemGraphLinkView = WireShape<AppModels.MemGraphLinkView>;
+export type MemGraphView = WireShape<AppModels.MemGraphView>;
+
+/** 检索后端健康：向量 / 精排模型是否配置、此刻是否可用，索引与向量条数。 */
+export type MemHealth = WireShape<MnemoModels.Health>;
+
+/** 一次逐轮召回的轨迹。Go 侧 at 是 time.Time（wails 生成 any），线上是 RFC3339
+ *  串或空。 */
+export type MemRecallTrace = Omit<WireShape<MnemoModels.RecallTrace>, "at"> & { at?: string };
+
+/** 派生索引重建的统计。 */
+export type MemSyncStats = WireShape<MnemoModels.SyncStats>;
+
+// ── AI 反馈（ai_feedback 工具入库；加强落在包 1b）────────────────────────
+// AIFeedbackItem AI 反馈条目（<userDir>/ai-feedback.jsonl；记忆中枢「反馈」区
+// 展示 / 删除 / 导出 md）。手写类型：字段简单稳定，不挂 wails 生成件命名。
+export interface AIFeedbackItem {
+  id: string;
+  /** 提交板块（模型自报）：chat | office | wenxue */
+  board?: string;
+  /** tool-friction | bug | missing-capability | workflow | other */
+  category?: string;
+  /** low | medium | high */
+  severity?: string;
   title: string;
-  kind: string;
-  type: string;
-  space: string;
-  preview: string;
-  score: number;
-  arms: string[];
-  pinned: boolean;
+  detail?: string;
+  /** RFC3339 */
+  createdAt: string;
 }
-export interface MemoryRecallView {
-  query: string;
-  total: number;
-  hits: MemoryRecallHit[];
-  degraded?: Record<string, string>;
-}
-
-// MemoryEvalReport 是记忆注入体检报告（GaeaMemoryEvalRun，市场调研候选2）。
-// 手写接口（wailsjs models 为生成物不随源入库，MemoryArchivedPage 同口径）。
-// 2026-11-25：体检对象收成记忆索引一块（晨报预载/项目本体两块已停注）。
-export interface MemoryEvalReport {
-  memoryEnabled: boolean;
-  spaceModeOn: boolean;
-  indexPresent: boolean;
-  indexBytes: number;
-  indexBudget: number;
-  entryCount: number;
-  truncated: boolean;
-  pinnedTotal: number;
-  pinnedInIndex: number;
-  missingPinned?: string[];
-  violations?: string[];
-  passed: boolean;
-  note?: string;
-}
-
-// MemoryArchivedPage 是归档列表分页结果（GaeaMemoryArchivedList）。
-export interface MemoryArchivedPage {
-  items: MemoryArchivedView[];
-  total: number;
-  limit: number;
-  offset: number;
-  /** 归档保留期（天），后端 gaea_memory_lifecycle.go RetentionDays 下发；mock 未带时 UI 回退 90 */
-  retentionDays?: number;
-}
-
-export interface MemorySuggestion {
-  id: string;
-  name: string;
-  title?: string;
-  description: string;
-  type: string;
-  body: string;
-  reason: string;
-  evidence: string[];
-}
-
-export interface SkillSuggestion {
-  id: string;
-  name: string;
-  description: string;
-  scope: string;
-  body: string;
-  reason: string;
-  evidence: string[];
-}
-
-export type MemorySuggestionsView = WireShape<AppModels.MemorySuggestionsView>;
-
-// ── 记忆中枢（Memory Hub）类型 ──────────────────────────────────────
-
-// ProfileFactView 主脑全局画像事实（跨板块共享的用户画像）。
-export type ProfileFactView = WireShape<AppModels.ProfileFactView>;
-// MemoryHubOverview 记忆中枢聚合总览。
-export type MemoryHubOverview = WireShape<AppModels.MemoryHubOverview>;
 
 // ── 数据库存档（v4.479：本设备聊天记录与上传文件管理）────────────────
-// 手写接口（MemoryEvalReport 先例：不依赖 wailsjs 生成物，防包环）。
+// 手写接口（不依赖 wailsjs 生成物，防包环）。
 
 // DatabaseProjectStats 一个工作区的数据库存档统计。
 export interface DatabaseProjectStats {
@@ -150,24 +121,12 @@ export interface UploadFileRow {
   kind: "attach" | "paste" | "other"; // attach=上传附件 paste=粘贴图片
 }
 
-// ── 记忆图谱 ────────────────────────────────────────────────────────
-export type GraphNode = WireShape<AppModels.GraphNode>;
-export type GraphLink = WireShape<AppModels.GraphLink>;
-export type MemoryGraphView = WireShape<AppModels.MemoryGraphView>;
-
-// SemanticGraphView 是记忆语义图谱（事件日志投影，GaeaMemorySemanticGraph）：
-// 与 MemoryGraphView 同渲染面（GraphView source="semantic"），节点 type 取
-// entity/event/source，另带日志/悬空统计。
-export type SemanticGraphView = WireShape<AppModels.SemanticGraphView>;
-// 办公记忆疑似重复对（keep 为建议保留项）。
-export type MemoryDuplicateView = WireShape<AppModels.MemoryDuplicateView>;
-
 // ── 流程蒸馏（阶段七 7.2-2：journal 历史挖掘 → 技能结晶建议）──────────
 
 // SkillDistillCandidateView 是一条跨会话重复流程候选（GaeaSkillDistillCandidates）：
 // pattern 为 PatternLine 步骤行（如 "edit_file .md"，视图层直显）；repeat 为出现
-// 该模式的不同会话数；evidence 为人类可读证据行。手写接口（MemoryEvalReport
-// 先例：不依赖 wailsjs 生成物，防包环）。
+// 该模式的不同会话数；evidence 为人类可读证据行。手写接口（不依赖 wailsjs
+// 生成物，防包环）。
 export interface SkillDistillCandidateView {
   id: string;
   pattern: string[];
@@ -193,38 +152,3 @@ export interface SkillStatView {
   ok: number;
   lastAt: number;
 }
-
-// WenxueMemoryFactView 图文脑记忆事实只读视图（记忆中枢图文库，2026-11-16）。
-export type WenxueMemoryFactView = WireShape<AppModels.WenxueMemoryFactView>;
-
-// WenxueMemoryBrowseView 图文脑记忆只读浏览回执（Available=false=无图文脑）。
-export type WenxueMemoryBrowseView = WireShape<AppModels.WenxueMemoryBrowseView>;
-
-// AIFeedbackItem AI 反馈条目（ai_feedback 工具入库 <userDir>/ai-feedback.jsonl；
-// 记忆面板「AI 反馈」区展示/删除/导出 md。手写类型：字段简单稳定，不挂
-// wails 生成件命名）。
-export interface AIFeedbackItem {
-  id: string;
-  /** 提交板块（模型自报）：chat | office | wenxue */
-  board?: string;
-  /** tool-friction | bug | missing-capability | workflow | other */
-  category?: string;
-  /** low | medium | high */
-  severity?: string;
-  title: string;
-  detail?: string;
-  /** RFC3339 */
-  createdAt: string;
-}
-
-// ── 记忆中枢只读服务（2026-11-28 记忆中枢重构·包1）────────────────
-// 后端 internal/gaea/memhub：四个记忆库（办公 / 板块脑文档 / 画像 / 图文 / 聊天）
-// 归一成同一种条目，归属（工作区 / 模式 / 空间）与隐私过滤在服务端强制。
-// 别名统一走 WireShape<AppModels.memhub.X>。共享浏览组件 components/memory 自带
-// 一份字段同名、可选性更宽的接口，靠结构兼容对接。
-
-export type MemSourceView = WireShape<MemHubModels.SourceView>;
-export type MemEntry = WireShape<MemHubModels.Entry>;
-export type MemFilter = WireShape<MemHubModels.Filter>;
-export type MemPage = WireShape<MemHubModels.Page>;
-export type MemSummary = WireShape<MemHubModels.SummaryView>;

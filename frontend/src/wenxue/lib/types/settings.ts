@@ -12,10 +12,6 @@ export type BalanceInfo = WireShape<AppModels.BalanceInfo>;
 // JobView is one running background job (desktop/app.go Jobs) for the status bar.
 export type JobView = WireShape<AppModels.JobView>;
 
-
-// FactBaseView: the fact-base panel view: facts + copy-ready Markdown.
-export type FactBaseView = WireShape<AppModels.FactBaseView>;
-
 // SkillCaptureInput 是一次成功对话沉淀为技能的输入（桌面端 GaeaCaptureSkill）。
 export type SkillCaptureInput = WireShape<AppModels.SkillCaptureInput>;
 

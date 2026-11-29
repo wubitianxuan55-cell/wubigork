@@ -1,18 +1,17 @@
 package boot
 
 import (
+	"context"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/gaea/gaea/internal/gaea/cache"
 	"github.com/gaea/gaea/internal/gaea/config"
-	"github.com/gaea/gaea/internal/gaea/db"
 	"github.com/gaea/gaea/internal/gaea/genui"
-	"github.com/gaea/gaea/internal/gaea/memory"
+	"github.com/gaea/gaea/internal/gaea/mnemo"
 	"github.com/gaea/gaea/internal/gaea/outputstyle"
 	"github.com/gaea/gaea/internal/gaea/pins"
 	"github.com/gaea/gaea/internal/gaea/skill"
@@ -23,7 +22,6 @@ import (
 // syspromptOut contains the artifacts produced by building the system prompt.
 type syspromptOut struct {
 	prompt     string
-	mem        *memory.Set
 	skills     []skill.Skill
 	compiler   *cache.Compiler
 	runtimeCtx *cache.RuntimeLayer
@@ -32,17 +30,57 @@ type syspromptOut struct {
 	readSkill func(name string) (string, error)
 }
 
+// openMemorySession 为本引擎打开记忆会话（2026-11-29 记忆体系重建）。
+//
+// 返回 nil（own=false）= 记忆总开关关闭。没注入记忆库时按 [retrieval] 配置自开
+// 一个（own=true，调用方负责关闭）；记忆检索的模型固定 bge-m3 + bge-reranker-v2-m3
+// （阈值按它们校准，见 mnemo.NewLocal）。板块键取 opts.MemoryBoard（空 = 办公），
+// 可见范围 = 该板块的板块级目录 ∪ 本工作区目录，再按运行模式收窄。
+func openMemorySession(ctx context.Context, cfg *config.Config, opts Options, memUserDir, cwd string) (*mnemo.Session, bool, error) {
+	if cfg == nil || !cfg.Memory.Enabled {
+		return nil, false, nil
+	}
+	st := opts.MemoryStore
+	own := false
+	if st == nil {
+		s, err := mnemo.NewLocal(mnemo.LocalOptions{
+			Root:          mnemo.RootUnder(memUserDir),
+			EmbedBaseURL:  orDefault(cfg.Retrieval.EmbedBaseURL, "http://localhost:8080"),
+			EmbedModel:    cfg.Retrieval.EmbedModel,
+			RerankBaseURL: orDefault(cfg.Retrieval.RerankBaseURL, "http://localhost:8080"),
+		})
+		if err != nil {
+			return nil, false, fmt.Errorf("记忆库打不开：%w", err)
+		}
+		st, own = s, true
+	}
+	board := strings.ToLower(strings.TrimSpace(opts.MemoryBoard))
+	if board == "" {
+		board = mnemo.BoardOffice
+	}
+	se, err := st.Session(ctx, mnemo.SessionOptions{
+		Scope:      mnemo.Scope{Board: board, Workspace: cwd, Mode: opts.MemoryMode},
+		DocUserDir: memUserDir,
+	})
+	if err != nil {
+		if own {
+			_ = st.Close()
+		}
+		return nil, false, fmt.Errorf("记忆会话装配失败（板块 %s）：%w", board, err)
+	}
+	return se, own, nil
+}
+
 // buildSystemPrompt assembles the L1 identity block: base system prompt +
 // output style + language policy + persistent memory + skills index. It also
 // scans the project profile and initialises the runtime context layer.
 //
-// space 是装配空间的配置生效值（v4.5.1a 红线补课：""=space.mode=off 平铺形态
-// 走空值全量=旧行为；"work"/"play"=系统提示词记忆索引只在该空间读——会话画像
-// 与记忆索引不再跨空间泄露，兑现 S1.2 读端硬隔离的注入侧承诺）。
-// memMode 是会话运行模式（2026-11-25 办公工具梳理批·记忆按模式隔离）：非空时
-// 记忆索引/检索/逐轮召回只含「通用 + 本模式」的记忆，""=模式维度未启用（现状）。
-// 晨报预载与项目本体注入两块同批停注——它们与记忆索引逐条重复，同一批记忆一轮
-// 曾列四遍；现在系统提示词里只留索引一处，正文另由逐轮召回按相关度注入。
+// mem 是本引擎的记忆会话（2026-11-29 记忆体系重建；nil = 记忆关闭、零注入）：
+// 前缀块（规则文档 + 固化正文 + 索引行）由会话在开会话时装配并冻结，这里只是
+// 拼上去——按名称排序、不含时间戳，所以召回与触达都不会翻动它。可见范围
+// （板块 / 工作区 / 运行模式）在 openMemorySession 里定。
+// 晨报预载与项目本体注入两块早已停注——它们与记忆索引逐条重复；系统提示词里
+// 只留记忆前缀一处，正文另由逐轮召回按相关度注入。
 // skillFilter/skillExtras（2026-11-15 刀2，图文板块技能子集）：filter 非空时
 // 索引/slash/run_skill/ctrl.Skills 面只留放行名单；extras 追加宿主内嵌技能
 // （appended before filter——extras 必须自证通过 filter）。read_skill 解析器
@@ -53,7 +91,7 @@ type syspromptOut struct {
 // 在技能索引之后追加固定文本「当前模式 + 本档未载入能力组 + 切档指引」
 // （DSH-r5 裁决：ToolHide 与模式提示必须同批上线，防能力无声消失）。空 =
 // 零注入、现状逐字节。
-func buildSystemPrompt(cfg *config.Config, cwd, space, memMode string, stderrPath io.Writer, onSkillUse func(name string, ok bool), skillFilter func(name string) bool, skillExtras []skill.Skill, memUserDir string, systemPromptOverride string, modeLine string) (*syspromptOut, error) {
+func buildSystemPrompt(cfg *config.Config, cwd string, mem *mnemo.Session, stderrPath io.Writer, onSkillUse func(name string, ok bool), skillFilter func(name string) bool, skillExtras []skill.Skill, systemPromptOverride string, modeLine string) (*syspromptOut, error) {
 	// 板块身份覆写（2026-11-16 图文身份分板）：非空顶替全局配置解析——图文
 	// 引擎传自己的身份，不再吃办公 system_prompt。空 = 现状逐字节。
 	var sysPrompt string
@@ -80,53 +118,18 @@ func buildSystemPrompt(cfg *config.Config, cwd, space, memMode string, stderrPat
 	sysPrompt += "\n\n" + config.LanguagePolicy
 	sysPrompt += "\n\n" + genui.OfficePointer
 
-	// memUserDir 由 Build 一处算好传入（2026-11-16 记忆左右脑批）：非空覆盖值
-	// =板块脑目录（docs 发现/文件后端/ScopeUser 写/SQLite 后端全随目录；DB 随
-	// 目录推导分池），空值=config.MemoryUserDir() 现状逐字节。
-	userDir := memUserDir
-	gdb := db.GetDatabase(userDir)
-	if _, err := memory.MigrateLegacyFileMemory(userDir, gdb); err != nil {
-		log.Printf("[hephaestus] 办公记忆迁移失败: %v", err)
-	}
-	// 记忆发现（项目级 AGENTS.md/文档索引）基于工作区根，桌面端传入的是
-	// 用户选定的工作空间（opts.Cwd），而不是进程启动目录。
-	// v4.5.1a：Store 经 InSpace 视图收窄读端——work 会话的画像/索引只含 work
-	// 记忆，play 只含 play；space.mode=off 时 space="" 不过滤（旧行为零变化）。
-	// 2026-11-25：再叠 InMode 视图按运行模式收窄（memMode 空=不过滤）。
-	mem := memory.Load(memory.Options{CWD: cwd, UserDir: userDir, DB: gdb, Space: space, Mode: memMode})
-	// 记忆开关：关闭时不把画像/文档索引折进系统提示词（磁盘记忆保留，
-	// 面板仍可管理；重新开启后下一次引擎重建即恢复注入）。
-	if cfg.Memory.Enabled {
-		sysPrompt = memory.Compose(sysPrompt, mem)
-		if mem.Empty() {
-			memory.InitDefaults(mem)
+	// 记忆前缀（2026-11-29 记忆体系重建）：规则文档 + 固化条目正文 + 索引行，
+	// 由会话视图在开会话时装配并冻结。没有记忆也没有规则文档时是空串、零注入。
+	if mem != nil {
+		if block := mem.Prefix(); block != "" {
+			sysPrompt = strings.TrimRight(sysPrompt, "\n") + "\n\n" + block
 		}
-	}
-	// 固化正文注入（v4.378，activation 二维：pinned=正文随会话快照装配，
-	// relevant=仅检索可达——reasonix memory/activation.go 蒸馏）：固化事实
-	// 正文预算化进入缓存稳定前缀，「固化」动作有功能后果。仅门控记忆总开关
-	// （两空间各自的空间收窄视图都注入——activation 与 scope 正交）；排序
-	// Name 升序保证 touch 不翻动前缀；空集合零注入。
-	if cfg.Memory.Enabled {
-		res := memory.BuildPinnedFacts(mem.Store.List(), 0)
-		if res.Block != "" {
-			sysPrompt = strings.TrimRight(sysPrompt, "\n") + "\n\n" + res.Block
-		}
-		// 固化块发射面留给召回侧去重（众神殿 2026-11-28 论证 action-2/4）：
-		// 去重依据跟「实际注入的前缀」走——本 Set 即 controller 持有的实例，
-		// 会话中途重载换 Set 时由 finishMemoryReload 携带本状态。
-		mem.SetPinnedFactsState(memory.PinnedFactsState{
-			Emitted:   res.Emitted,
-			Truncated: res.Truncated,
-			Omitted:   res.Omitted,
-		})
 	}
 	// 常用资料（已固定）：工作区 .gaea/pinned.json 清单自动带入新会话，
 	// 文本类附正文摘要、办公文档列名按需读取（装配而非灌输）。
 	if block := pins.Block(cwd); block != "" {
 		sysPrompt = strings.TrimRight(sysPrompt, "\n") + "\n\n" + block
 	}
-	builtin.SetMemorySearchIndex(mem.Search)
 	builtin.SetSearchConfig(cfg.Search)
 	builtin.SetSearchProxy(cfg.NetworkProxySpec())
 	// 3.0 Step 3d Provider Seam：搜索/检索/视觉/文档转换后端由 gaea.toml 配置驱动，
@@ -209,7 +212,6 @@ func buildSystemPrompt(cfg *config.Config, cwd, space, memMode string, stderrPat
 
 	return &syspromptOut{
 		prompt:     sysPrompt,
-		mem:        mem,
 		skills:     skills,
 		compiler:   compiler,
 		runtimeCtx: runtimeCtx,

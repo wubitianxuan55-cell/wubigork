@@ -86,9 +86,7 @@ export function useSessionLoaders(dispatch: (a: Action) => void, store: { getSta
     }).catch((err) => logBridgeError("reconcileFinalAnswer", err));
   }, [store, dispatch]);
 
-  const refreshFactBase = useCallback(() => {
-    app.FactBase().then(factBase => dispatch({ type: "factbase", factBase })).catch((err) => logBridgeError("refreshFactBase", err));
-  }, [dispatch]);
-
-  return { loadItemsFoldedFirst, loadSessionData, reconcileFinalAnswer, refreshFactBase };
+  // refreshFactBase 随事实库退役（2026-11-29 记忆体系从零重建）：会话事实三件工具
+  // 与 FactBase 绑定一并删除；长期记忆由面板经 app.Memory* 直取，不进会话 store。
+  return { loadItemsFoldedFirst, loadSessionData, reconcileFinalAnswer };
 }

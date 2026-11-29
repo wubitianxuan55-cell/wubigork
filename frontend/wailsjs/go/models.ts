@@ -801,63 +801,6 @@ export namespace app {
 	    }
 	}
 	
-	export class FactView {
-	    key: string;
-	    value: string;
-	    source?: string;
-	    category?: string;
-	    updatedAt: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new FactView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.key = source["key"];
-	        this.value = source["value"];
-	        this.source = source["source"];
-	        this.category = source["category"];
-	        this.updatedAt = source["updatedAt"];
-	    }
-	}
-	export class FactBaseView {
-	    facts: FactView[];
-	    markdown: string;
-	    count: number;
-	    path: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new FactBaseView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.facts = this.convertValues(source["facts"], FactView);
-	        this.markdown = source["markdown"];
-	        this.count = source["count"];
-	        this.path = source["path"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	
 	export class FilePickResult {
 	    path: string;
 	    name: string;
@@ -1293,42 +1236,6 @@ export namespace app {
 	        this.isCurrent = source["isCurrent"];
 	    }
 	}
-	export class GraphLink {
-	    source: string;
-	    target: string;
-	    type: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new GraphLink(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.source = source["source"];
-	        this.target = source["target"];
-	        this.type = source["type"];
-	    }
-	}
-	export class GraphNode {
-	    id: string;
-	    name: string;
-	    type: string;
-	    desc: string;
-	    val: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new GraphNode(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.type = source["type"];
-	        this.desc = source["desc"];
-	        this.val = source["val"];
-	    }
-	}
 	export class HerdsmanCatalogModel {
 	    name: string;
 	    display_name: string;
@@ -1740,24 +1647,6 @@ export namespace app {
 	        this.subagentRef = source["subagentRef"];
 	    }
 	}
-	export class Hit {
-	    brain: string;
-	    entity: string;
-	    text: string;
-	    score: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new Hit(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.brain = source["brain"];
-	        this.entity = source["entity"];
-	        this.text = source["text"];
-	        this.score = source["score"];
-	    }
-	}
 	export class ImageDirectorPlan {
 	    model: string;
 	    prompt: string;
@@ -2059,46 +1948,234 @@ export namespace app {
 	        this.tool_timeout_sec = source["tool_timeout_sec"];
 	    }
 	}
-	export class MemoryArchivedView {
-	    name: string;
-	    title?: string;
-	    description: string;
-	    type: string;
-	    kind: string;
-	    archivedAt: string;
+	export class MemBoardSessionView {
+	    board: string;
+	    ready: boolean;
+	    workspaceKey?: string;
+	    workspacePath?: string;
+	    mode?: string;
+	    modeLabel?: string;
+	    visible: number;
+	    prefixBytes: number;
+	    lastRecall: mnemo.RecallTrace;
 	
 	    static createFrom(source: any = {}) {
-	        return new MemoryArchivedView(source);
+	        return new MemBoardSessionView(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.title = source["title"];
-	        this.description = source["description"];
-	        this.type = source["type"];
-	        this.kind = source["kind"];
-	        this.archivedAt = source["archivedAt"];
+	        this.board = source["board"];
+	        this.ready = source["ready"];
+	        this.workspaceKey = source["workspaceKey"];
+	        this.workspacePath = source["workspacePath"];
+	        this.mode = source["mode"];
+	        this.modeLabel = source["modeLabel"];
+	        this.visible = source["visible"];
+	        this.prefixBytes = source["prefixBytes"];
+	        this.lastRecall = this.convertValues(source["lastRecall"], mnemo.RecallTrace);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class MemBoardStatView {
+	    board: string;
+	    label: string;
+	    live: number;
+	    pinned: number;
+	    invalid: number;
+	    archived: number;
+	    boardLevel: number;
+	    unclaimed: number;
+	    workspaces: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemBoardStatView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.board = source["board"];
+	        this.label = source["label"];
+	        this.live = source["live"];
+	        this.pinned = source["pinned"];
+	        this.invalid = source["invalid"];
+	        this.archived = source["archived"];
+	        this.boardLevel = source["boardLevel"];
+	        this.unclaimed = source["unclaimed"];
+	        this.workspaces = source["workspaces"];
 	    }
 	}
-	export class MemoryArchivedPage {
-	    items: MemoryArchivedView[];
-	    total: number;
-	    limit: number;
-	    offset: number;
-	    retentionDays: number;
+	export class MemDocScopeView {
+	    scope: string;
+	    path: string;
 	
 	    static createFrom(source: any = {}) {
-	        return new MemoryArchivedPage(source);
+	        return new MemDocScopeView(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.items = this.convertValues(source["items"], MemoryArchivedView);
-	        this.total = source["total"];
-	        this.limit = source["limit"];
-	        this.offset = source["offset"];
-	        this.retentionDays = source["retentionDays"];
+	        this.scope = source["scope"];
+	        this.path = source["path"];
+	    }
+	}
+	export class MemDocView {
+	    path: string;
+	    scope: string;
+	    body: string;
+	    bytes: number;
+	    writable: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemDocView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.scope = source["scope"];
+	        this.body = source["body"];
+	        this.bytes = source["bytes"];
+	        this.writable = source["writable"];
+	    }
+	}
+	export class MemDocsView {
+	    board: string;
+	    docs: MemDocView[];
+	    scopes: MemDocScopeView[];
+	    cwd?: string;
+	    userDir?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemDocsView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.board = source["board"];
+	        this.docs = this.convertValues(source["docs"], MemDocView);
+	        this.scopes = this.convertValues(source["scopes"], MemDocScopeView);
+	        this.cwd = source["cwd"];
+	        this.userDir = source["userDir"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class MemEntryView {
+	    source: string;
+	    id: string;
+	    title: string;
+	    summary: string;
+	    body?: string;
+	    type?: string;
+	    tags?: string[];
+	    board: string;
+	    dir?: string;
+	    level: string;
+	    workspace?: string;
+	    workspaceName?: string;
+	    workspaceCurrent?: boolean;
+	    workspaceBucket?: string;
+	    workspaceUnknown?: boolean;
+	    mode?: string;
+	    modeLabel?: string;
+	    status: string;
+	    pinned?: boolean;
+	    origin?: string;
+	    sourceSession?: string;
+	    useCount?: number;
+	    lastUsedAt?: string;
+	    createdAt?: string;
+	    updatedAt?: string;
+	    archivedAt?: string;
+	    invalidAt?: string;
+	    invalidReason?: string;
+	    supersededBy?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemEntryView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.summary = source["summary"];
+	        this.body = source["body"];
+	        this.type = source["type"];
+	        this.tags = source["tags"];
+	        this.board = source["board"];
+	        this.dir = source["dir"];
+	        this.level = source["level"];
+	        this.workspace = source["workspace"];
+	        this.workspaceName = source["workspaceName"];
+	        this.workspaceCurrent = source["workspaceCurrent"];
+	        this.workspaceBucket = source["workspaceBucket"];
+	        this.workspaceUnknown = source["workspaceUnknown"];
+	        this.mode = source["mode"];
+	        this.modeLabel = source["modeLabel"];
+	        this.status = source["status"];
+	        this.pinned = source["pinned"];
+	        this.origin = source["origin"];
+	        this.sourceSession = source["sourceSession"];
+	        this.useCount = source["useCount"];
+	        this.lastUsedAt = source["lastUsedAt"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	        this.archivedAt = source["archivedAt"];
+	        this.invalidAt = source["invalidAt"];
+	        this.invalidReason = source["invalidReason"];
+	        this.supersededBy = source["supersededBy"];
+	    }
+	}
+	export class MemEntryDetailView {
+	    entry: MemEntryView;
+	    versions: MemEntryView[];
+	    neighbors: MemEntryView[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MemEntryDetailView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.entry = this.convertValues(source["entry"], MemEntryView);
+	        this.versions = this.convertValues(source["versions"], MemEntryView);
+	        this.neighbors = this.convertValues(source["neighbors"], MemEntryView);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2120,124 +2197,96 @@ export namespace app {
 		}
 	}
 	
-	export class MemoryDoc {
-	    path: string;
-	    scope: string;
-	    body: string;
+	export class MemFilterView {
+	    sources?: string[];
+	    workspace?: string;
+	    dirs?: string[];
+	    mode?: string;
+	    status?: string;
+	    type?: string;
+	    query?: string;
+	    ids?: string[];
+	    limit?: number;
+	    offset?: number;
 	
 	    static createFrom(source: any = {}) {
-	        return new MemoryDoc(source);
+	        return new MemFilterView(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.path = source["path"];
-	        this.scope = source["scope"];
-	        this.body = source["body"];
+	        this.sources = source["sources"];
+	        this.workspace = source["workspace"];
+	        this.dirs = source["dirs"];
+	        this.mode = source["mode"];
+	        this.status = source["status"];
+	        this.type = source["type"];
+	        this.query = source["query"];
+	        this.ids = source["ids"];
+	        this.limit = source["limit"];
+	        this.offset = source["offset"];
 	    }
 	}
-	export class MemoryDuplicateView {
-	    keep: string;
-	    keepTitle: string;
-	    dup: string;
-	    dupTitle: string;
-	    score: number;
-	    source?: string;
+	export class MemGraphLinkView {
+	    source: string;
+	    target: string;
+	    sim: number;
 	
 	    static createFrom(source: any = {}) {
-	        return new MemoryDuplicateView(source);
+	        return new MemGraphLinkView(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.keep = source["keep"];
-	        this.keepTitle = source["keepTitle"];
-	        this.dup = source["dup"];
-	        this.dupTitle = source["dupTitle"];
-	        this.score = source["score"];
 	        this.source = source["source"];
+	        this.target = source["target"];
+	        this.sim = source["sim"];
 	    }
 	}
-	export class MemoryEvalReport {
-	    memoryEnabled: boolean;
-	    spaceModeOn: boolean;
-	    indexPresent: boolean;
-	    indexBytes: number;
-	    indexBudget: number;
-	    entryCount: number;
-	    truncated: boolean;
-	    pinnedTotal: number;
-	    pinnedInIndex: number;
-	    missingPinned?: string[];
-	    violations?: string[];
-	    passed: boolean;
+	export class MemGraphNodeView {
+	    id: string;
+	    board: string;
+	    dir?: string;
+	    title: string;
+	    group: string;
+	    type?: string;
+	    useCount?: number;
+	    pinned?: boolean;
+	    current?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemGraphNodeView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.board = source["board"];
+	        this.dir = source["dir"];
+	        this.title = source["title"];
+	        this.group = source["group"];
+	        this.type = source["type"];
+	        this.useCount = source["useCount"];
+	        this.pinned = source["pinned"];
+	        this.current = source["current"];
+	    }
+	}
+	export class MemGraphView {
+	    nodes: MemGraphNodeView[];
+	    links: MemGraphLinkView[];
+	    semantic: boolean;
 	    note?: string;
 	
 	    static createFrom(source: any = {}) {
-	        return new MemoryEvalReport(source);
+	        return new MemGraphView(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.memoryEnabled = source["memoryEnabled"];
-	        this.spaceModeOn = source["spaceModeOn"];
-	        this.indexPresent = source["indexPresent"];
-	        this.indexBytes = source["indexBytes"];
-	        this.indexBudget = source["indexBudget"];
-	        this.entryCount = source["entryCount"];
-	        this.truncated = source["truncated"];
-	        this.pinnedTotal = source["pinnedTotal"];
-	        this.pinnedInIndex = source["pinnedInIndex"];
-	        this.missingPinned = source["missingPinned"];
-	        this.violations = source["violations"];
-	        this.passed = source["passed"];
+	        this.nodes = this.convertValues(source["nodes"], MemGraphNodeView);
+	        this.links = this.convertValues(source["links"], MemGraphLinkView);
+	        this.semantic = source["semantic"];
 	        this.note = source["note"];
-	    }
-	}
-	export class MemoryFact {
-	    name: string;
-	    title?: string;
-	    description: string;
-	    type: string;
-	    body: string;
-	    lastUsedAt?: string;
-	    sourceSession?: string;
-	    sourceMessage?: string;
-	    pinned?: boolean;
-	    invalid?: boolean;
-	    updatedAt?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new MemoryFact(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.title = source["title"];
-	        this.description = source["description"];
-	        this.type = source["type"];
-	        this.body = source["body"];
-	        this.lastUsedAt = source["lastUsedAt"];
-	        this.sourceSession = source["sourceSession"];
-	        this.sourceMessage = source["sourceMessage"];
-	        this.pinned = source["pinned"];
-	        this.invalid = source["invalid"];
-	        this.updatedAt = source["updatedAt"];
-	    }
-	}
-	export class MemoryGraphView {
-	    nodes: GraphNode[];
-	    links: GraphLink[];
-	
-	    static createFrom(source: any = {}) {
-	        return new MemoryGraphView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.nodes = this.convertValues(source["nodes"], GraphNode);
-	        this.links = this.convertValues(source["links"], GraphLink);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2258,86 +2307,78 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class MemoryHubOverview {
-	    profileCount: number;
-	    officeCount: number;
-	    whisperCount: number;
-	    wenxueCount: number;
-	    pinnedCount: number;
-	    sessionCount: number;
-	    uploadCount: number;
-	    latestUpdated: string;
+	export class MemHitView {
+	    entry: MemEntryView;
+	    score: number;
+	    dense: number;
+	    denseRank: number;
+	    sparseRank: number;
+	    coverage: number;
+	    rerankScore: number;
+	    reranked: boolean;
 	
 	    static createFrom(source: any = {}) {
-	        return new MemoryHubOverview(source);
+	        return new MemHitView(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.profileCount = source["profileCount"];
-	        this.officeCount = source["officeCount"];
-	        this.whisperCount = source["whisperCount"];
-	        this.wenxueCount = source["wenxueCount"];
-	        this.pinnedCount = source["pinnedCount"];
+	        this.entry = this.convertValues(source["entry"], MemEntryView);
+	        this.score = source["score"];
+	        this.dense = source["dense"];
+	        this.denseRank = source["denseRank"];
+	        this.sparseRank = source["sparseRank"];
+	        this.coverage = source["coverage"];
+	        this.rerankScore = source["rerankScore"];
+	        this.reranked = source["reranked"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class MemOverviewView {
+	    root: string;
+	    enabled: boolean;
+	    boards: MemBoardStatView[];
+	    health: mnemo.Health;
+	    unclaimed: number;
+	    pinnedMaterials: number;
+	    sessionCount: number;
+	    uploadCount: number;
+	    latestUpdated?: string;
+	    notes: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MemOverviewView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.root = source["root"];
+	        this.enabled = source["enabled"];
+	        this.boards = this.convertValues(source["boards"], MemBoardStatView);
+	        this.health = this.convertValues(source["health"], mnemo.Health);
+	        this.unclaimed = source["unclaimed"];
+	        this.pinnedMaterials = source["pinnedMaterials"];
 	        this.sessionCount = source["sessionCount"];
 	        this.uploadCount = source["uploadCount"];
 	        this.latestUpdated = source["latestUpdated"];
-	    }
-	}
-	export class MemoryLifecycleItem {
-	    name: string;
-	    title?: string;
-	    description?: string;
-	    kind: string;
-	    type: string;
-	    space?: string;
-	    score: number;
-	    daysIdle: number;
-	    lastUsedAt?: string;
-	    stabilityDays: number;
-	    citeCount: number;
-	    dormant?: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new MemoryLifecycleItem(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.title = source["title"];
-	        this.description = source["description"];
-	        this.kind = source["kind"];
-	        this.type = source["type"];
-	        this.space = source["space"];
-	        this.score = source["score"];
-	        this.daysIdle = source["daysIdle"];
-	        this.lastUsedAt = source["lastUsedAt"];
-	        this.stabilityDays = source["stabilityDays"];
-	        this.citeCount = source["citeCount"];
-	        this.dormant = source["dormant"];
-	    }
-	}
-	export class MemoryLifecycleView {
-	    pinned: MemoryLifecycleItem[];
-	    decaying: MemoryLifecycleItem[];
-	    activeCount: number;
-	    archivedCount: number;
-	    retentionDays: number;
-	    staleAfterDays: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new MemoryLifecycleView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.pinned = this.convertValues(source["pinned"], MemoryLifecycleItem);
-	        this.decaying = this.convertValues(source["decaying"], MemoryLifecycleItem);
-	        this.activeCount = source["activeCount"];
-	        this.archivedCount = source["archivedCount"];
-	        this.retentionDays = source["retentionDays"];
-	        this.staleAfterDays = source["staleAfterDays"];
+	        this.notes = source["notes"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2358,50 +2399,26 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class MemoryRecallHit {
-	    name: string;
-	    title: string;
-	    kind: string;
-	    type: string;
-	    space: string;
-	    preview: string;
-	    score: number;
-	    arms: string[];
-	    pinned: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new MemoryRecallHit(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.title = source["title"];
-	        this.kind = source["kind"];
-	        this.type = source["type"];
-	        this.space = source["space"];
-	        this.preview = source["preview"];
-	        this.score = source["score"];
-	        this.arms = source["arms"];
-	        this.pinned = source["pinned"];
-	    }
-	}
-	export class MemoryRecallView {
-	    query: string;
+	export class MemPageView {
+	    entries: MemEntryView[];
 	    total: number;
-	    hits: MemoryRecallHit[];
-	    degraded?: Record<string, string>;
+	    limit: number;
+	    offset: number;
+	    truncated: boolean;
+	    notes: string[];
 	
 	    static createFrom(source: any = {}) {
-	        return new MemoryRecallView(source);
+	        return new MemPageView(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.query = source["query"];
+	        this.entries = this.convertValues(source["entries"], MemEntryView);
 	        this.total = source["total"];
-	        this.hits = this.convertValues(source["hits"], MemoryRecallHit);
-	        this.degraded = source["degraded"];
+	        this.limit = source["limit"];
+	        this.offset = source["offset"];
+	        this.truncated = source["truncated"];
+	        this.notes = source["notes"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2422,128 +2439,88 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class MemoryScope {
-	    scope: string;
-	    path: string;
+	export class MemRecallView {
+	    hits: MemHitView[];
+	    semantic: boolean;
+	    rerank: boolean;
+	    ms: number;
+	    note?: string;
 	
 	    static createFrom(source: any = {}) {
-	        return new MemoryScope(source);
+	        return new MemRecallView(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.scope = source["scope"];
-	        this.path = source["path"];
+	        this.hits = this.convertValues(source["hits"], MemHitView);
+	        this.semantic = source["semantic"];
+	        this.rerank = source["rerank"];
+	        this.ms = source["ms"];
+	        this.note = source["note"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
-	export class MergeSuggestionView {
-	    id: string;
-	    keep: string;
-	    archive: string;
-	    keepTitle?: string;
-	    archiveTitle?: string;
-	    keepUpdatedAt?: string;
-	    archiveUpdatedAt?: string;
-	    reason: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new MergeSuggestionView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.keep = source["keep"];
-	        this.archive = source["archive"];
-	        this.keepTitle = source["keepTitle"];
-	        this.archiveTitle = source["archiveTitle"];
-	        this.keepUpdatedAt = source["keepUpdatedAt"];
-	        this.archiveUpdatedAt = source["archiveUpdatedAt"];
-	        this.reason = source["reason"];
-	    }
-	}
-	export class SkillSuggestionView {
-	    id: string;
-	    name: string;
-	    description: string;
-	    scope: string;
-	    body: string;
-	    reason: string;
-	    evidence: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new SkillSuggestionView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.description = source["description"];
-	        this.scope = source["scope"];
-	        this.body = source["body"];
-	        this.reason = source["reason"];
-	        this.evidence = source["evidence"];
-	    }
-	}
-	export class MemorySuggestionsView {
-	    skills: SkillSuggestionView[];
-	    merges?: MergeSuggestionView[];
-	    generatedAt: string;
+	export class MemSourceView {
+	    key: string;
+	    board: string;
+	    label: string;
+	    space: string;
 	    available: boolean;
-	    source: string;
+	    writable: boolean;
+	    count: number;
+	    storeDir?: string;
+	    note?: string;
 	
 	    static createFrom(source: any = {}) {
-	        return new MemorySuggestionsView(source);
+	        return new MemSourceView(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.skills = this.convertValues(source["skills"], SkillSuggestionView);
-	        this.merges = this.convertValues(source["merges"], MergeSuggestionView);
-	        this.generatedAt = source["generatedAt"];
+	        this.key = source["key"];
+	        this.board = source["board"];
+	        this.label = source["label"];
+	        this.space = source["space"];
 	        this.available = source["available"];
-	        this.source = source["source"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class MemoryView {
-	    docs: MemoryDoc[];
-	    facts: MemoryFact[];
-	    scopes: MemoryScope[];
-	    storeDir: string;
-	    available: boolean;
-	    enabled: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new MemoryView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.docs = this.convertValues(source["docs"], MemoryDoc);
-	        this.facts = this.convertValues(source["facts"], MemoryFact);
-	        this.scopes = this.convertValues(source["scopes"], MemoryScope);
+	        this.writable = source["writable"];
+	        this.count = source["count"];
 	        this.storeDir = source["storeDir"];
-	        this.available = source["available"];
+	        this.note = source["note"];
+	    }
+	}
+	export class MemStatusView {
+	    root: string;
+	    enabled: boolean;
+	    health: mnemo.Health;
+	    boards: MemBoardSessionView[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MemStatusView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.root = source["root"];
 	        this.enabled = source["enabled"];
+	        this.health = this.convertValues(source["health"], mnemo.Health);
+	        this.boards = this.convertValues(source["boards"], MemBoardSessionView);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2564,7 +2541,34 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class MemWorkspaceView {
+	    board: string;
+	    key: string;
+	    path?: string;
+	    name: string;
+	    level: string;
+	    live: number;
+	    total: number;
+	    current?: boolean;
+	    hidden?: boolean;
 	
+	    static createFrom(source: any = {}) {
+	        return new MemWorkspaceView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.board = source["board"];
+	        this.key = source["key"];
+	        this.path = source["path"];
+	        this.name = source["name"];
+	        this.level = source["level"];
+	        this.live = source["live"];
+	        this.total = source["total"];
+	        this.current = source["current"];
+	        this.hidden = source["hidden"];
+	    }
+	}
 	export class Meta {
 	    label: string;
 	    subagentLabel?: string;
@@ -2815,30 +2819,6 @@ export namespace app {
 		    }
 		    return a;
 		}
-	}
-	export class ProfileFactView {
-	    name: string;
-	    title: string;
-	    description: string;
-	    type: string;
-	    kind: string;
-	    tags: string[];
-	    body: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new ProfileFactView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.title = source["title"];
-	        this.description = source["description"];
-	        this.type = source["type"];
-	        this.kind = source["kind"];
-	        this.tags = source["tags"];
-	        this.body = source["body"];
-	    }
 	}
 	export class ProjectCard {
 	    title: string;
@@ -3464,46 +3444,6 @@ export namespace app {
 	        this.critical = source["critical"];
 	    }
 	}
-	export class SemanticGraphView {
-	    nodes: GraphNode[];
-	    links: GraphLink[];
-	    eventCount: number;
-	    entityCount: number;
-	    danglingRefs: string[];
-	    projectedSeq: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new SemanticGraphView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.nodes = this.convertValues(source["nodes"], GraphNode);
-	        this.links = this.convertValues(source["links"], GraphLink);
-	        this.eventCount = source["eventCount"];
-	        this.entityCount = source["entityCount"];
-	        this.danglingRefs = source["danglingRefs"];
-	        this.projectedSeq = source["projectedSeq"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class SemanticHitView {
 	    kind: string;
 	    name: string;
@@ -3762,7 +3702,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	
 	
 	export class SlashArgItem {
 	    label: string;
@@ -4276,7 +4215,7 @@ export namespace app {
 	export class UnifiedSearchView {
 	    keyword: WorkspaceSearchHit[];
 	    semantic: SemanticHitView[];
-	    brain: Hit[];
+	    memory: MemHitView[];
 	    files: FileSemanticHit[];
 	
 	    static createFrom(source: any = {}) {
@@ -4287,7 +4226,7 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.keyword = this.convertValues(source["keyword"], WorkspaceSearchHit);
 	        this.semantic = this.convertValues(source["semantic"], SemanticHitView);
-	        this.brain = this.convertValues(source["brain"], Hit);
+	        this.memory = this.convertValues(source["memory"], MemHitView);
 	        this.files = this.convertValues(source["files"], FileSemanticHit);
 	    }
 	
@@ -4436,93 +4375,6 @@ export namespace app {
 	        this.modTime = source["modTime"];
 	    }
 	}
-	export class WenxueMemoryArchivedView {
-	    name: string;
-	    title?: string;
-	    type: string;
-	    body: string;
-	    archivedAt?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new WenxueMemoryArchivedView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.title = source["title"];
-	        this.type = source["type"];
-	        this.body = source["body"];
-	        this.archivedAt = source["archivedAt"];
-	    }
-	}
-	export class WenxueMemoryFactView {
-	    name: string;
-	    title?: string;
-	    description?: string;
-	    type: string;
-	    body: string;
-	    space?: string;
-	    updatedAt?: string;
-	    lastUsedAt?: string;
-	    pinned?: boolean;
-	    invalid?: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new WenxueMemoryFactView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.title = source["title"];
-	        this.description = source["description"];
-	        this.type = source["type"];
-	        this.body = source["body"];
-	        this.space = source["space"];
-	        this.updatedAt = source["updatedAt"];
-	        this.lastUsedAt = source["lastUsedAt"];
-	        this.pinned = source["pinned"];
-	        this.invalid = source["invalid"];
-	    }
-	}
-	export class WenxueMemoryBrowseView {
-	    available: boolean;
-	    storeDir: string;
-	    count: number;
-	    facts: WenxueMemoryFactView[];
-	
-	    static createFrom(source: any = {}) {
-	        return new WenxueMemoryBrowseView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.available = source["available"];
-	        this.storeDir = source["storeDir"];
-	        this.count = source["count"];
-	        this.facts = this.convertValues(source["facts"], WenxueMemoryFactView);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	
 	export class WenxuePrivacyBook {
 	    name: string;
 	    path: string;
@@ -6828,176 +6680,53 @@ export namespace herdsman {
 
 }
 
-export namespace memhub {
+export namespace mnemo {
 	
-	export class Conflict {
-	    name: string;
-	    detail?: string;
+	export class Health {
+	    embedConfigured: boolean;
+	    embedModel: string;
+	    embedAvailable: boolean;
+	    rerankConfigured: boolean;
+	    rerankModel: string;
+	    rerankAvailable: boolean;
+	    indexed: number;
+	    vectorized: number;
 	
 	    static createFrom(source: any = {}) {
-	        return new Conflict(source);
+	        return new Health(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.detail = source["detail"];
+	        this.embedConfigured = source["embedConfigured"];
+	        this.embedModel = source["embedModel"];
+	        this.embedAvailable = source["embedAvailable"];
+	        this.rerankConfigured = source["rerankConfigured"];
+	        this.rerankModel = source["rerankModel"];
+	        this.rerankAvailable = source["rerankAvailable"];
+	        this.indexed = source["indexed"];
+	        this.vectorized = source["vectorized"];
 	    }
 	}
-	export class Entry {
-	    source: string;
-	    id: string;
-	    title: string;
-	    summary: string;
-	    body?: string;
-	    type?: string;
-	    kind?: string;
-	    tags?: string[];
-	    board: string;
-	    workspace?: string;
-	    workspaceName?: string;
-	    workspaceCurrent?: boolean;
-	    workspaceBucket?: string;
-	    workspaceUnknown?: boolean;
-	    mode?: string;
-	    modeLabel?: string;
-	    space?: string;
-	    status: string;
-	    pinned?: boolean;
-	    persona?: string;
-	    personaName?: string;
-	    domain?: string;
-	    subcategory?: string;
-	    weight?: number;
-	    confidence?: number;
-	    tier?: string;
-	    createdAt?: string;
-	    updatedAt?: string;
-	    lastUsedAt?: string;
-	    sourceSession?: string;
-	    sourceMessage?: string;
-	    archivedAt?: string;
+	export class RecallTrace {
+	    query: string;
+	    names: string[];
+	    candidates: number;
+	    reranked: boolean;
+	    // Go type: time
+	    at: any;
 	
 	    static createFrom(source: any = {}) {
-	        return new Entry(source);
+	        return new RecallTrace(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.source = source["source"];
-	        this.id = source["id"];
-	        this.title = source["title"];
-	        this.summary = source["summary"];
-	        this.body = source["body"];
-	        this.type = source["type"];
-	        this.kind = source["kind"];
-	        this.tags = source["tags"];
-	        this.board = source["board"];
-	        this.workspace = source["workspace"];
-	        this.workspaceName = source["workspaceName"];
-	        this.workspaceCurrent = source["workspaceCurrent"];
-	        this.workspaceBucket = source["workspaceBucket"];
-	        this.workspaceUnknown = source["workspaceUnknown"];
-	        this.mode = source["mode"];
-	        this.modeLabel = source["modeLabel"];
-	        this.space = source["space"];
-	        this.status = source["status"];
-	        this.pinned = source["pinned"];
-	        this.persona = source["persona"];
-	        this.personaName = source["personaName"];
-	        this.domain = source["domain"];
-	        this.subcategory = source["subcategory"];
-	        this.weight = source["weight"];
-	        this.confidence = source["confidence"];
-	        this.tier = source["tier"];
-	        this.createdAt = source["createdAt"];
-	        this.updatedAt = source["updatedAt"];
-	        this.lastUsedAt = source["lastUsedAt"];
-	        this.sourceSession = source["sourceSession"];
-	        this.sourceMessage = source["sourceMessage"];
-	        this.archivedAt = source["archivedAt"];
-	    }
-	}
-	export class EntryRef {
-	    source: string;
-	    id: string;
-	    title: string;
-	    workspaceName?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new EntryRef(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.source = source["source"];
-	        this.id = source["id"];
-	        this.title = source["title"];
-	        this.workspaceName = source["workspaceName"];
-	    }
-	}
-	export class Filter {
-	    sources?: string[];
-	    workspace?: string;
-	    mode?: string;
-	    space?: string;
-	    status?: string;
-	    type?: string;
-	    kind?: string;
-	    query?: string;
-	    ids?: string[];
-	    persona?: string;
-	    limit?: number;
-	    offset?: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new Filter(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.sources = source["sources"];
-	        this.workspace = source["workspace"];
-	        this.mode = source["mode"];
-	        this.space = source["space"];
-	        this.status = source["status"];
-	        this.type = source["type"];
-	        this.kind = source["kind"];
 	        this.query = source["query"];
-	        this.ids = source["ids"];
-	        this.persona = source["persona"];
-	        this.limit = source["limit"];
-	        this.offset = source["offset"];
-	    }
-	}
-	export class MergePair {
-	    keep: string;
-	    archive: string;
-	    reason: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new MergePair(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.keep = source["keep"];
-	        this.archive = source["archive"];
-	        this.reason = source["reason"];
-	    }
-	}
-	export class Overlap {
-	    title: string;
-	    entries: EntryRef[];
-	
-	    static createFrom(source: any = {}) {
-	        return new Overlap(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.title = source["title"];
-	        this.entries = this.convertValues(source["entries"], EntryRef);
+	        this.names = source["names"];
+	        this.candidates = source["candidates"];
+	        this.reranked = source["reranked"];
+	        this.at = this.convertValues(source["at"], null);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -7018,159 +6747,26 @@ export namespace memhub {
 		    return a;
 		}
 	}
-	export class Page {
-	    entries: Entry[];
-	    total: number;
-	    limit: number;
-	    offset: number;
-	    truncated: boolean;
-	    notes?: string[];
+	export class SyncStats {
+	    scanned: number;
+	    updated: number;
+	    embedded: number;
+	    removed: number;
+	    engine: boolean;
 	
 	    static createFrom(source: any = {}) {
-	        return new Page(source);
+	        return new SyncStats(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.entries = this.convertValues(source["entries"], Entry);
-	        this.total = source["total"];
-	        this.limit = source["limit"];
-	        this.offset = source["offset"];
-	        this.truncated = source["truncated"];
-	        this.notes = source["notes"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class SourceView {
-	    key: string;
-	    board: string;
-	    label: string;
-	    space: string;
-	    available: boolean;
-	    writable: boolean;
-	    count: number;
-	    storeDir?: string;
-	    note?: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new SourceView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.key = source["key"];
-	        this.board = source["board"];
-	        this.label = source["label"];
-	        this.space = source["space"];
-	        this.available = source["available"];
-	        this.writable = source["writable"];
-	        this.count = source["count"];
-	        this.storeDir = source["storeDir"];
-	        this.note = source["note"];
+	        this.scanned = source["scanned"];
+	        this.updated = source["updated"];
+	        this.embedded = source["embedded"];
+	        this.removed = source["removed"];
+	        this.engine = source["engine"];
 	    }
 	}
-	export class TimelinePoint {
-	    week: string;
-	    count: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new TimelinePoint(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.week = source["week"];
-	        this.count = source["count"];
-	    }
-	}
-	export class WorkspaceCount {
-	    path?: string;
-	    name?: string;
-	    current?: boolean;
-	    unknown?: boolean;
-	    count: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new WorkspaceCount(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.path = source["path"];
-	        this.name = source["name"];
-	        this.current = source["current"];
-	        this.unknown = source["unknown"];
-	        this.count = source["count"];
-	    }
-	}
-	export class SummaryView {
-	    total: number;
-	    bySource: Record<string, number>;
-	    byStatus: Record<string, number>;
-	    byMode: Record<string, number>;
-	    bySpace: Record<string, number>;
-	    workspaces: WorkspaceCount[];
-	    overlaps: Overlap[];
-	    merges: MergePair[];
-	    conflicts: Conflict[];
-	    timeline: TimelinePoint[];
-	    notes?: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new SummaryView(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.total = source["total"];
-	        this.bySource = source["bySource"];
-	        this.byStatus = source["byStatus"];
-	        this.byMode = source["byMode"];
-	        this.bySpace = source["bySpace"];
-	        this.workspaces = this.convertValues(source["workspaces"], WorkspaceCount);
-	        this.overlaps = this.convertValues(source["overlaps"], Overlap);
-	        this.merges = this.convertValues(source["merges"], MergePair);
-	        this.conflicts = this.convertValues(source["conflicts"], Conflict);
-	        this.timeline = this.convertValues(source["timeline"], TimelinePoint);
-	        this.notes = source["notes"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	
 
 }
 

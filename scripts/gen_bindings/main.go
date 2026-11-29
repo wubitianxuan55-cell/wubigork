@@ -73,8 +73,8 @@ var excludedBindings = map[string]bool{
 	"GaeaSemanticIndexStatus":  true,
 	"GaeaWorkcostProjectApply": true,
 	"GaeaWorkcostProjectFees":  true, "GaeaWorkcostProjectParse": true,
-	"AddOutlineNode": true, "AnalyzeStyle": true, "BrainCrossRefs": true,
-	"BrainWrite": true, "BrainstormBranches": true, "BuildBacklinkIndex": true,
+	"AddOutlineNode": true, "AnalyzeStyle": true,
+	"BrainstormBranches": true, "BuildBacklinkIndex": true,
 	"BuildContextBudget": true, "BuildRichContext": true, "ChatCharacter": true,
 	"ChatCharacterDetail": true, "ChatOutline": true, "ChatOutlineNode": true,
 	"CheckModuleIntegrity": true, "CloseProject": true, "ContinueOutline": true,
@@ -91,7 +91,7 @@ var excludedBindings = map[string]bool{
 	"GetTTSConfig": true, "GetTTSStatus": true, "GetWorldMapImage": true,
 	"HerdsmanHealth": true, "HerdsmanProbe": true, "ImportStyleProfile": true,
 	"InjectMemories": true, "ListSnapshots": true, "LocalTranslate": true,
-	"MainBrainChat": true, "MigrateProjectToV4": true, "OfficeCancelJob": true,
+	"MigrateProjectToV4": true, "OfficeCancelJob": true,
 	"OfficeExecute": true, "OfficeGetJobState": true, "OfficeGetMode": true,
 	"OfficeIsTask": true, "OfficeListFolder": true, "OfficeReadFile": true,
 	"OfficeSetMode": true, "ParseLinks": true, "QueryEntities": true,
@@ -189,7 +189,7 @@ func mapMethod(m method) string {
 	case strings.HasPrefix(n, "TTS"), strings.HasPrefix(n, "Voice"),
 		strings.HasPrefix(n, "Whisper"), strings.HasPrefix(n, "ASR"):
 		return "voice"
-	case strings.HasPrefix(n, "Chat"), strings.HasPrefix(n, "MainBrainChat"),
+	case strings.HasPrefix(n, "Chat"),
 		strings.HasPrefix(n, "Brain"), n == "RunModule":
 		return "chat"
 	case strings.HasPrefix(n, "Wenxue"):
@@ -317,7 +317,6 @@ var explicitOverrides = map[string]string{
 	"GetStyleProfile":           "core",
 	"ImportStyleProfile":        "core",
 	"ChatGeneral":               "chat",
-	"MainBrainChat":             "chat",
 	// 阶段 3（D3）：分流统计/索引状态/受控测评归属模型中心与记忆中枢
 	"GaeaUsageOverview":       "model",
 	"GaeaGetUsdCnyRate":       "model", // T6-6.2 汇率配置（模型中心）

@@ -303,19 +303,6 @@ describe("useController 写路径失败可见化（T7-4）", () => {
     expect(useStore.getState().sessionNonce).toBe(nonceBefore); // 未触发 reset
   });
 
-  it("saveDoc 失败：可见化", async () => {
-    const f = facade();
-    f.GaeaSaveDoc = vi.fn(async () => { throw new Error("write boom"); });
-    inject(f);
-    const { result } = renderHook(() => useController());
-    await flush();
-
-    await act(async () => { await result.current.saveDoc("a.md", "body"); });
-
-    expect(noticeText()).toContain("保存文档失败");
-    expect(noticeText()).toContain("write boom");
-  });
-
   it("deleteSession 失败：可见化", async () => {
     const f = facade();
     f.GaeaDeleteSession = vi.fn(async () => { throw new Error("del boom"); });
@@ -361,17 +348,5 @@ describe("useController 写路径失败可见化（T7-4）", () => {
     expect(list).toEqual([]);
     expect(lfe).toHaveBeenCalledWith(expect.stringContaining("listSessions"));
     expect(notices()).toHaveLength(0); // 降级路径不弹窗
-  });
-
-  it("remember 失败：可见化", async () => {
-    const f = facade();
-    f.GaeaRemember = vi.fn(async () => { throw new Error("mem boom"); });
-    inject(f);
-    const { result } = renderHook(() => useController());
-    await flush();
-
-    await act(async () => { await result.current.remember("work", "note"); });
-
-    expect(noticeText()).toContain("保存记忆失败");
   });
 });

@@ -10,7 +10,6 @@ import (
 // 方法体零改动——纯委托给 App 实例（b.a.<Method>）。
 type ChatB struct{ a *App }
 
-func (b *ChatB) BrainSearch(query string, brains string) (string, error) { return b.a.BrainSearch(query, brains) }
 func (b *ChatB) Chat(systemPrompt string, userPrompt string) (string, error) { return b.a.Chat(systemPrompt, userPrompt) }
 func (b *ChatB) ChatAppendMessages(topicID string, messages []ChatMessageInput) error { return b.a.ChatAppendMessages(topicID, messages) }
 func (b *ChatB) ChatContinue(topicID string, assistantMsgID int64) (string, error) { return b.a.ChatContinue(topicID, assistantMsgID) }

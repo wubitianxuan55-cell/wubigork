@@ -1,21 +1,24 @@
 /**
- * MemoryAtlasStage —— 记忆中枢「活体星图」场景（three.js / WebGL）。
+ * MemoryAtlasStage —— 3D「活体脑」场景（three.js / WebGL）。
+ *
+ * 2026-11-29 起只给语音板块的脑球当视觉底座（voice/components/
+ * VoiceMemoryBrainLayer：相位 / 音频脉冲通道，不传记忆节点）。记忆中枢的
+ * 「旧星图」已随记忆体系从零重建退役，中枢改用神经网络视图。
  *
  * 中间不是贴图、不是 2D 剪影，也不是 Canvas 伪 3D：它加载的是 NIH 3D
  * 「Detailed Human Brain Model」的 18,511 顶点真实脑网格（CC BY 4.0），
  * 用 GPU 渲染成「发光脑壳 + 脑回线框 + 顶点粒子」三层，任何角度旋转都是
- * 同一个 3D 脑。左右半球按 x<0 / x>0 分金/紫；只有真实 GraphNode 才是
- * 大光点，点击/悬浮用 three Raycaster，不伪造记忆条目。
+ * 同一个 3D 脑。左右半球按 x<0 / x>0 分色；传入 GraphNode 时才有大光点，
+ * 点击/悬浮用 three Raycaster，不伪造条目。
  *
  * 性能：26,265 三角面 + 43k 棱 + 18.5k 粒子全部走 GPU；DPR 上限 1.5，
- * 页面不可见时停画。3D 依赖只在打开记忆中枢时懒加载（页面侧 React.lazy），
- * GraphView 的 3d-force-graph 仍是独立 chunk。
+ * 页面不可见时停画。3D 依赖只在挂载方懒加载。
  */
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { DOMAIN_COLORS, DOMAIN_LABELS } from "../../lib/domainColors";
 import { resolveThemeColor } from "../../../utils/theme";
-import type { GraphLink, GraphNode } from "../../lib/types";
+import type { GraphLink, GraphNode } from "./atlasTypes";
 import { ATLAS_NODE_LIMIT } from "./atlasConfig";
 import { decodeBrainMesh } from "./brainMeshDecoder";
 

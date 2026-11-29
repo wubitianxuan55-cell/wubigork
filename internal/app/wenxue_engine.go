@@ -26,6 +26,7 @@ import (
 	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
 	"github.com/gaea/gaea/internal/gaea/control"
 	"github.com/gaea/gaea/internal/gaea/event"
+	"github.com/gaea/gaea/internal/gaea/mnemo"
 	"github.com/gaea/gaea/internal/gaea/provider/bridge"
 )
 
@@ -282,11 +283,13 @@ func (a *App) wenxueBuildController() (*control.Controller, error) {
 		// read_skill/能力抽屉五面同源收口）。
 		SkillFilter: wenxueSkillFilter,
 		SkillExtras: wenxueSkillExtras(),
-		// 记忆左右脑（2026-11-16）：图文脑独立目录（docs/画像/auto-memory/
-		// remember 画像表/会话检索/引用消毒全随目录；DB 路径随目录推导分池）
-		// ——与办公脑物理隔离。办公引擎不传=默认脑现状逐字节。基目录取不到
-		// 时不 scope（回退默认，宁共享不建野目录）。
+		// 图文脑目录（2026-11-16）：2026-11-29 记忆体系重建后长期记忆统一进
+		// 进程级记忆库的 wenxue 板块（与办公 / 聊天互不可见）；这里只剩用户级
+		// 规则文档与会话检索还锚在这个目录。基目录取不到时不 scope（回退默认）。
 		MemoryUserDir: wenxueBrainDir(),
+		// 记忆库单例 + 文学板块键：条目落 <记忆根>\wenxue\<工作区键>\。
+		MemoryStore: a.memoryStore(),
+		MemoryBoard: mnemo.BoardWenxue,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("图文引擎初始化失败: %w", err)

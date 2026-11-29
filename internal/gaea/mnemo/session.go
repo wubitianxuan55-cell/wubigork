@@ -50,20 +50,22 @@ type SessionOptions struct {
 
 // Session 是一个会话的记忆视图。
 type Session struct {
-	store *Store
-	opts  SessionOptions
-	board string
-	ws    string // 工作区键；"" = 无工作区
-	mode  string // "" = 通用
+	store  *Store
+	opts   SessionOptions
+	board  string
+	ws     string // 工作区键；"" = 无工作区
+	wsPath string // 工作区原始路径（第一次往该目录落条目时写进 _workspace.json）
+	mode   string // "" = 通用
 
 	prefix   string          // 冻结的前缀块
 	inPrefix map[string]bool // 正文已完整进前缀的条目名（召回时去重）
 	docs     *Docs
 
 	mu      sync.Mutex
-	entries []Entry        // 模式可见的条目（任何状态）
+	entries []Entry        // 模式可见的条目（未归档，含失效）
 	byName  map[string]int // 名称 → entries 下标
 	vecs    map[LocName][]float32
+	trace   RecallTrace // 最近一次召回的轨迹（面板用）
 }
 
 // Session 为一个会话打开记忆视图：先把可见范围的索引补齐（缺向量的条目趁
@@ -87,6 +89,7 @@ func (s *Store) Session(ctx context.Context, opts SessionOptions) (*Session, err
 		opts:     opts,
 		board:    board,
 		ws:       s.workspaceKey(board, opts.Scope.Workspace),
+		wsPath:   strings.TrimSpace(opts.Scope.Workspace),
 		mode:     NormalizeMode(opts.Scope.Mode),
 		inPrefix: map[string]bool{},
 	}
@@ -142,7 +145,7 @@ func (se *Session) dirs() []string {
 	return []string{"", se.ws}
 }
 
-// load 从文件重读可见集（任何状态）与它们的向量。
+// load 从文件重读可见集（未归档，含失效）与它们的向量。
 func (se *Session) load() error {
 	all, err := se.store.List(Filter{Board: se.board, Dirs: se.dirs()})
 	if err != nil {
@@ -185,7 +188,7 @@ func (se *Session) Docs() *Docs { return se.docs }
 // 系统提示词，之后不变；没有可注入的内容时返回空串。
 func (se *Session) Prefix() string { return se.prefix }
 
-// Visible 返回会话看得见的条目（任何状态），按名称排序。
+// Visible 返回会话看得见的条目（未归档，含失效），按名称排序。
 func (se *Session) Visible() []Entry {
 	se.mu.Lock()
 	defer se.mu.Unlock()
@@ -195,7 +198,7 @@ func (se *Session) Visible() []Entry {
 	return out
 }
 
-// Get 按名称取一条可见记忆（任何状态）。
+// Get 按名称取一条可见记忆（未归档，含失效）。
 func (se *Session) Get(name string) (Entry, bool) {
 	se.mu.Lock()
 	defer se.mu.Unlock()
@@ -236,7 +239,7 @@ func (se *Session) rank(ctx context.Context, query string) ([]Hit, error) {
 }
 
 // Recall 返回本轮的召回块：正文已完整进前缀的固化条目不再重复；没有相关
-// 记忆时返回空串。
+// 记忆时返回空串。顺手记一条召回轨迹（LastRecall，面板用；不进前缀、不落盘）。
 func (se *Session) Recall(ctx context.Context, query string) string {
 	hits, err := se.rank(ctx, query)
 	if err != nil {
@@ -249,7 +252,18 @@ func (se *Session) Recall(ctx context.Context, query string) string {
 			rest = append(rest, hits[i])
 		}
 	}
-	return packRecall(rest, se.store.opts.Params.RecallBudget, se.store.opts.Params.RecallEntryCap)
+	block, packed := packRecallTraced(rest, se.store.opts.Params.RecallBudget, se.store.opts.Params.RecallEntryCap)
+	trace := RecallTrace{Query: truncateRunes(strings.Join(strings.Fields(query), " "), 120), Candidates: len(rest), At: se.store.now()}
+	for i := range packed {
+		trace.Names = append(trace.Names, packed[i].Name)
+	}
+	if len(hits) > 0 {
+		trace.Reranked = hits[0].Reranked
+	}
+	se.mu.Lock()
+	se.trace = trace
+	se.mu.Unlock()
+	return block
 }
 
 // ── 引用 ──────────────────────────────────────────────────────────────

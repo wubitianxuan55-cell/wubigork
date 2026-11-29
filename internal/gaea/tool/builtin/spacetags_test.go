@@ -36,7 +36,7 @@ func TestToolSpaceClassification(t *testing.T) {
 		"web_fetch", "web_search", "format_convert", "chart_gen", "diagram_gen", "diagram",
 		"screen_capture", "vision", "ocr",
 		"semantic_search",
-		"routine_llm", "translate_text", "fact_add", "fact_list", "fact_clear",
+		"routine_llm", "translate_text",
 	}
 	for _, name := range work {
 		if got := ToolSpace(name); got != "work" {

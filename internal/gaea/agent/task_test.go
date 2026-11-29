@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/gaea/gaea/internal/gaea/event"
-	"github.com/gaea/gaea/internal/gaea/memory"
 	"github.com/gaea/gaea/internal/gaea/provider"
 	"github.com/gaea/gaea/internal/gaea/skill"
 	"github.com/gaea/gaea/internal/gaea/tool"
+	"github.com/gaea/gaea/internal/gaea/tool/builtin"
 )
 
 // TestFilterRegistryStripsPersistentWrites 回归：子代理注册表必须剔除
@@ -316,9 +316,8 @@ func TestFilterRegistryAutoExcludesNewPersistWriteTool(t *testing.T) {
 // 再收成两项（造价库的 cost_library / cost_project_apply 由 boot 构造，不在本用例）。
 func TestPersistWriteSetMatchesLegacySix(t *testing.T) {
 	reg := tool.NewRegistry()
-	// 两个都由 boot 构造。
-	var nilStore memory.Store
-	reg.Add(memory.NewRememberTool(nilStore, nil))
+	// 两个都由 boot 构造（remember 绑定记忆会话，这里传 nil 只看标记）。
+	reg.Add(builtin.NewRemember(nil))
 	reg.Add(skill.NewInstallSkillTool(nil, nil))
 
 	got := reg.PersistWriteNames()

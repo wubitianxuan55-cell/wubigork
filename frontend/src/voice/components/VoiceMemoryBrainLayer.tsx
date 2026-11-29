@@ -1,6 +1,9 @@
 import React from "react";
 import { MemoryAtlasStage } from "../../gaea/components/memoryhub/MemoryAtlasStage";
-import type { GraphLink, GraphNode } from "../../gaea/lib/types";
+// 舞台样式（.atlas-stage / .atlas-canvas）自 2026-11-29 起由本文件带入：记忆中枢
+// 不再挂这个舞台，语音脑球不能再指望中枢页面的全局 CSS 先加载。
+import "../../gaea/components/memoryhub/atlas.css";
+import type { GraphLink, GraphNode } from "../../gaea/components/memoryhub/atlasTypes";
 import type { VoiceSessionState } from "../session/voiceSession";
 
 const EMPTY_NODES: GraphNode[] = [];
