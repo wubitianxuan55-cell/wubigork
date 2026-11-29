@@ -29,8 +29,18 @@
   `family`——提交 `376ede23`。走查：1680 宽布局正常；**1100 窄窗**单列可读，但右侧插件卡
   横向溢出、统计行挤成两列；**编队行仍空**（该行吃 `FamilyTotals` 成本口径，不是 agentTeam）；
   `contextHeaders` 仍缺——request_header 聚合在 Go 侧没有导出 binding，需补 `GaeaContextHeaders`。
-- **余**：`contextHeaders` 的 Go binding；窄窗溢出与 FamilyTotals 行；亮色走查；删旧
-  `ContextView`+28 个 `context/*`；上游升版后的 sync 演练。
+- **第三轮**：补 `GaeaContextHeaders(sessionPath)` 只读绑定（`contextview/headers.go` 折叠
+  request_header 为 seq/time + system/逐工具估算 token，非 nil 空集；`headers_test.go` 两例），
+  重生成 wails 门面（`gen_bindings`，693 名）、`bindingNames.ts` 与 `mock/bindingSignatures.ts`；
+  前端 core 面 `ContextHeaders` + mappings + spaceBindings(work) + mock，`contextHeaders` 投影接通；
+  提交 `ab9ff676`。验证：`go test ./internal/gaea/contextview` 绿、`CGO_ENABLED=0 go build` 绿、
+  漂移守卫 OK（693 名）、`tsc -b`/`tsc -p tsconfig.contextui.json` 0 错、`npm run build` 33.53s、
+  mount 测试 3/3。
+- **未过**：亮色走查——用 CDP 置 `documentElement.dataset.theme='light'` 后截图仍是暗色，
+  gaea 主题由 React 状态重写，需要走真实主题切换入口（未找到稳定入口）；留待下一轮。
+- **余**：`contextHeaders` 的实机可视化（mock 无 request_header 数据）；窄窗右侧溢出；
+  亮色走查；删旧 `ContextView`+28 个 `context/*`；上游升版 sync 演练。
+
 
 ## 2026-11-29 外观批提交 a2250945 + 干净树打包装机（Bloom 逐项对齐续批）
 
