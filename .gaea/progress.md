@@ -1,3 +1,19 @@
+## 2026-11-29 上下文 UI 底色/分区修复：DSH token 桥 + 打包装机（2130e9ed）
+
+- **现象**：上游 dsh-context 组件读 `--dsw-alias-*`（bg-layer / border-l* / label-* / state-* / shadow），
+  gaea 只有 `--gaea-*`，变量缺失 → 卡片底色与页面同色、无边界。
+- **修复**：新增 `frontend/src/gaea/contextui/dswTokens.css`，作用域 `.ctx-up`，把 28 个 `--dsw-*`
+  映射到 gaea 语义 token（surface-raised/high、line-hairline/soft/strong、ink-primary/secondary/tertiary、
+  state-*、accent、shadow-raised/ambient、focus-ring），`vendorStyles.ts` 末尾引入。
+- **真机验证**：dev（main 树 + mock）截图 `.tmp/ctx-tokens.png` / `.tmp/insights-tokens.png`——
+  卡片实测 `background rgb(49,63,72)`、`border rgba(146,168,179,.18)`，区域划分恢复；洞察 KPI/图表卡分层。
+- **打包装机**：提交 `2130e9ed`；干净树 `.worktrees/pkg-tokens-2130e9ed`；前端 23.57s、wails **48.453s**；
+  payload 冒烟 200；INSTALL OK（**PID 33112**，started 15:35:36 > build 15:34:41）；包版四件回写
+  `build/bin` 与 `C:\AI\gaea-app` 哈希一致。
+- **包**：`releases/gaea-context-ui-tokens-20261129-2130e9ed/`（payload / 二进制 zip 33,829,391 B /
+  源码 zip 832,912,035 B / PACKAGE-INFO / SHA256SUMS）；exe SHA256 `3cbfd3b7…c704a5`。
+- **未动**：主树记忆 UI 未提交改动与 `.gaea/AGENTS.md` 保持原样；未 push。
+
 ## 2026-11-29 上下文/洞察/编队上游化：合分支 + 干净树打包 + 装机（852acae3）
 
 - **合分支**：`context-vendor` 13 个提交合入 main（父 `06e6df8a` 记忆体系重建），merge commit
