@@ -61,6 +61,14 @@
   （等待 `listProjectSessions` 异步落位，满载时序不再冒充回归）。最终门禁：全量 vitest
   **515 文件 / 4890 例全绿**；`tsc -b` **0 错**；`npm run build` **35.48s**。
 - **提交**：`43b5fdcd`（清死开关 + README 现状）。
+- **洞察页跟进（新目标）**：sync roots 扩到 `overviewPanel`/`fleetView`（vendor 216 文件 / 1.8 MiB）；
+  sync 对 `route.ts` 打一行传输补丁（`globalThis.__gaeaRouteFetch ?? fetch`），新 `adapter/overviewBridge.ts`
+  把 `api/dsh-context/overview` 的 summary/days/page/tally/projects 五个 part 从
+  `GaeaContextInsights` 合成（revision/pricingReady 按上游契约放在 value 内，coverage 补全八字段）；
+  `mount/InsightsMount.tsx` 渲染 `makeOverviewPanel`，A/B 开关 `InsightsSwitch`（`?insights=upstream`，
+  默认仍旧页）。样式收口到 `contextui/vendorStyles.ts`（两个 mount 共用，避免只挂一个页签时样式缺失）。
+  实机截图 `.tmp/insights-up.png`：KPI/近 7 天图/活跃度热力/项目分布/技能工具命令统计全部用 gaea 数据渲染。
+  提交 `b9956141`。**余**：项目分布键仍是 spaceId（work/play）；Token 统计 tokenParts 未供；编队页未接。
 - **余**：FamilyTotals 成本行；headers 实机可视化；文学 headers 面；上游升版 sync 演练；打包装机。
 - **未过（已解决）**：亮色走查——用 CDP 置 `documentElement.dataset.theme='light'` 后截图仍是暗色，
   gaea 主题由 React 状态重写，需要走真实主题切换入口（未找到稳定入口）；留待下一轮。

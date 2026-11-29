@@ -32,6 +32,14 @@ gaea feeds every key the view asks for:
 | `contextHeaders` | `GaeaContextHeaders` (request_header archive) |
 | `agentTeam` / `subagentCatalog` | `GaeaAgentNetwork` snapshot |
 
+## Insights tab
+
+`mount/InsightsMount.tsx` renders upstream `overviewPanel` and installs a route
+bridge: the vendored `route.ts` is patched during sync to dispatch
+`api/dsh-context/overview` through `globalThis.__gaeaRouteFetch`, which
+`adapter/overviewBridge.ts` implements on top of `GaeaContextInsights`
+(summary / days / page / tally / projects). A/B: `?insights=upstream`.
+
 ## Sync
 
 ```sh
