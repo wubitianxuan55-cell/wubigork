@@ -1,0 +1,45 @@
+/* DSH design-token bridge for the vendored dsh-context UI.
+   Upstream styles read --dsw-alias-* variables; gaea exposes its own --gaea-* semantic
+   tokens. Without this layer every card background/border/label resolves to nothing and
+   the page flattens into one colour. Scoped to the mount so gaea chrome is untouched. */
+.ctx-up {
+  /* surfaces: page -> layer1 (cards) -> layer2 (inner blocks) */
+  --dsw-alias-bg-layer-1: var(--gaea-surface-raised, var(--gaea-surface-main, #ffffff));
+  --dsw-alias-bg-layer-2: var(--gaea-surface-high, var(--gaea-surface-raised, #f5f5f5));
+  --dsw-alias-bg-mask-1: color-mix(in oklch, var(--gaea-surface-base, #000) 62%, transparent);
+
+  /* text */
+  --dsw-alias-label-primary: var(--gaea-ink-primary, currentColor);
+  --dsw-alias-label-secondary: var(--gaea-ink-secondary, color-mix(in oklch, currentColor 70%, transparent));
+  --dsw-alias-label-tertiary: var(--gaea-ink-tertiary, color-mix(in oklch, currentColor 55%, transparent));
+  --dsw-alias-label-dimmed: var(--gaea-ink-dimmed, color-mix(in oklch, currentColor 40%, transparent));
+  --dsw-alias-label-primary-foreground: var(--gaea-accent-ink, #ffffff);
+
+  /* lines / borders */
+  --dsw-alias-border-l1: var(--gaea-line-hairline, color-mix(in oklch, currentColor 10%, transparent));
+  --dsw-alias-border-l2: var(--gaea-line-soft, color-mix(in oklch, currentColor 14%, transparent));
+  --dsw-alias-border-l3: var(--gaea-line-strong, color-mix(in oklch, currentColor 20%, transparent));
+  --dsw-alias-border-l4: var(--gaea-line-strong, color-mix(in oklch, currentColor 26%, transparent));
+
+  /* states */
+  --dsw-alias-state-success-primary: var(--gaea-state-success, #4f9d63);
+  --dsw-alias-state-warn-primary: var(--gaea-state-warning, #b58a2b);
+  --dsw-alias-state-error-primary: var(--gaea-state-danger, #c25555);
+  --dsw-alias-state-business-primary: var(--gaea-accent, #4a86c8);
+
+  /* brand / buttons / interaction */
+  --dsw-alias-brand-primary: var(--gaea-accent-readable, var(--gaea-accent, #4a86c8));
+  --dsw-alias-button-primary-fill: var(--gaea-accent, #4a86c8);
+  --dsw-alias-button-info-fill: var(--gaea-state-info, var(--gaea-accent, #4a86c8));
+  --dsw-alias-interactive-bg-hover: var(--gaea-surface-high, color-mix(in oklch, currentColor 8%, transparent));
+  --dsw-alias-interactive-bg-active: var(--gaea-surface-highest, color-mix(in oklch, currentColor 12%, transparent));
+
+  /* shadows / focus */
+  --dsw-shadow-lv1: var(--gaea-shadow-raised, 0 1px 2px rgb(0 0 0 / 0.08));
+  --dsw-shadow-lv2: var(--gaea-shadow-ambient, 0 6px 18px rgb(0 0 0 / 0.10));
+  --dsw-shadow-lv3: var(--gaea-shadow-ambient, 0 12px 32px rgb(0 0 0 / 0.14));
+  --dsw-shadow-lv1-blur: 12px;
+  --dsw-focus-ring-color: var(--gaea-accent, #4a86c8);
+  --dsw-focus-ring-width: 2px;
+  --dsw-static-neutral-bluish-75: var(--gaea-line-strong, color-mix(in oklch, currentColor 22%, transparent));
+}
