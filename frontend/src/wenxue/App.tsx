@@ -39,7 +39,7 @@ const CapabilitiesPanel = lazy(() => import("./components/CapabilitiesPanel").th
 import { WorkspacePane } from "./components/WorkspacePane";
 import { ChatTabs, CHAT_VIEW_TAB_IDS, type ChatTabId } from "./components/ChatTabs";
 import { ContextViewSwitch } from "./components/ContextViewSwitch";
-import { Insights } from "./components/context/Insights";
+import { Insights } from "./components/insights/Insights";
 import { ContextModal, ContextPill } from "./components/ContextModal";
 import { TrajectoryView } from "./components/TrajectoryView";
 import { SubagentThread } from "./components/SubagentThread";

@@ -53,6 +53,10 @@
   `npm run build` 22.67s。全量 vitest 三轮：4890 例中每轮仅 1 例失败且**逐轮换文件**
   （DatabaseLibrary ×2 / SchedulingSection ×1），隔离复跑均绿，主树同文件也出现同族抖动
   → 载重/时序 flake，与上下文改动零交集。contextui 定向 2/2、appearance 19/19、`tsc -b` 0 错。
+- **第六轮**：清理目标字面项——剩余卡片从 `components/context/` 迁到 `components/insights/`
+  （洞察/编队页签继续用，行为零改动），`context/` 目录自此不存在；修 `MemoryPanel` 的
+  `./context/context-view.css` 引用。验证：`tsc -b` 0 错、insights/context/appearance 定向
+  **98 例全绿**、`npm run build` **29.27s**。
 - **提交**：`43b5fdcd`（清死开关 + README 现状）。
 - **余**：FamilyTotals 成本行；headers 实机可视化；文学 headers 面；上游升版 sync 演练；打包装机。
 - **未过（已解决）**：亮色走查——用 CDP 置 `documentElement.dataset.theme='light'` 后截图仍是暗色，
