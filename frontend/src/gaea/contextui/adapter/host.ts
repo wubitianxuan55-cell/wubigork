@@ -55,6 +55,8 @@ export function makeHost(t: (key: string, params?: Record<string, string | numbe
     insightsEntry: () => 'auto',
     overviewAutoSteps: () => 0,
     overviewRange: () => '7d',
+    defaultOverviewRange: () => '7d',
+    set: async () => {},
     fleetTab: () => 'team',
     balanceSource: () => 'auto',
   } as unknown as ContextSettings

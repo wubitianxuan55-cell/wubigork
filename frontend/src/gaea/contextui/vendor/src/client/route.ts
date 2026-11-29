@@ -23,7 +23,7 @@ export interface RouteEnvelope<T> {
 }
 
 function postJson(route: string, body: unknown, options: RouteOptions = {}): Promise<Response> {
-  return fetch(route, {
+  return ((globalThis as any).__gaeaRouteFetch ?? fetch)(route, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),

@@ -15,7 +15,11 @@ function arg(name, fallback) {
 }
 const upstream = resolve(arg('upstream', 'C:/AI/re/dsh-context'))
 const outDir = resolve(arg('out', 'frontend/src/gaea/contextui/vendor'))
-const roots = ['src/client/components/contextView.tsx']
+const roots = [
+  'src/client/components/contextView.tsx',
+  'src/client/components/overviewPanel.tsx',
+  'src/client/components/fleetView.tsx',
+]
 
 const srcRoot = join(upstream, 'src')
 const styleDir = join(srcRoot, 'client', 'styles')
@@ -59,7 +63,13 @@ for (const file of files) {
   if (/\.(ts|tsx)$/.test(file)) {
     // Vendored third-party code is not type-checked: upstream ships built by tsdown
     // and is not strict-clean. gaea type-checks the adapter boundary instead.
-    writeFileSync(dest, '// @ts-nocheck (vendored dsh-context; see UPSTREAM.json)\n' + readFileSync(file, 'utf8'))
+    let text = readFileSync(file, 'utf8')
+    if (rel.endsWith('src/client/route.ts')) {
+      // Route transport patch (documented in contextui/README): the DSH plugin's
+      // HTTP routes do not exist inside gaea, so POSTs go through an installed bridge.
+      text = text.replace('return fetch(route, {', 'return ((globalThis as any).__gaeaRouteFetch ?? fetch)(route, {')
+    }
+    writeFileSync(dest, '// @ts-nocheck (vendored dsh-context; see UPSTREAM.json)\n' + text)
   } else {
     copyFileSync(file, dest)
   }

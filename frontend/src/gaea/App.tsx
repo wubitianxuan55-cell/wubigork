@@ -37,7 +37,7 @@ const CapabilitiesPanel = lazy(() => import("./components/CapabilitiesPanel").th
 import { WorkspacePane } from "./components/WorkspacePane";
 import { ChatTabs, type ChatTabId } from "./components/ChatTabs";
 import { ContextViewSwitch } from "./components/ContextViewSwitch";
-import { Insights } from "./components/insights/Insights";
+import { InsightsSwitch } from "./components/InsightsSwitch";
 import { Fleet } from "./components/insights/Fleet";
 import { ContextModal, ContextPill } from "./components/ContextModal";
 import { TrajectoryView } from "./components/TrajectoryView";
@@ -990,7 +990,7 @@ export default function App() {
                       />
                     )}
                     {chatTab === "insights" && (
-                      <Insights
+                      <InsightsSwitch
                         running={state.running}
                         onOpenSession={(p) => {
                           void handleResumeSession(p);
