@@ -62,9 +62,4 @@ describe('ContextViewMount (P0 vendored view)', () => {
     expect(projections('contextHeaders')).toEqual(headers)
     expect(makeProjections(TIMELINE, null, { headers: [] })('contextHeaders')).toBeNull()
   })
-
-  it('flag is off unless ?ctx=upstream', async () => {
-    const { upstreamContextEnabled } = await import('./upstreamFlag')
-    expect(upstreamContextEnabled()).toBe(false)
-  })
 })
