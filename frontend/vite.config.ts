@@ -65,6 +65,10 @@ function wailsCompatPlugin() {
 export default defineConfig({
   plugins: [react(), tailwindcss(), wailsCompatPlugin()],
   resolve: { alias: SHIM_ALIAS },
+  define: {
+    __DSH_CTX_VERSION__: JSON.stringify('0.88.0'),
+    __DSH_CTX_REPO__: JSON.stringify('https://github.com/bowenliang123/dsh-context'),
+  },
   test: {
     // 双项目拆环境（2026-11-12 成本刀）：全量 4301 用例的实际执行只占 CPU
     // 总账 ~12.5%（544s），其余 ~87.5% 是每文件固定开销——模块 import

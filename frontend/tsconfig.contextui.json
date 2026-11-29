@@ -5,7 +5,7 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "strict": false,
+    "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
@@ -14,7 +14,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
-    "types": [],
+    "types": ["vite/client"],
     "paths": {
       "@deepseek-ai/dsh-client-ui-primitives": ["./src/gaea/contextui/shim/primitives"],
       "@deepseek-ai/dsh-util-workspace-path": ["./src/gaea/contextui/shim/workspacePath"],

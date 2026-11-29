@@ -49,7 +49,7 @@ describe('ContextViewMount (P0 vendored view)', () => {
 
   it('renders upstream dsh-context markup for a gaea session', async () => {
     const { ContextViewMount } = await import('./ContextViewMount')
-    const { container } = render(<ContextViewMount sessionPath="/tmp/session.jsonl" />)
+    const { container } = render(<ContextViewMount sessionPath="/tmp/session.jsonl" fetchTimeline={contextViewMock} />)
     await waitFor(() => expect(contextViewMock).toHaveBeenCalledWith('/tmp/session.jsonl'))
     await waitFor(() => expect(container.querySelector('[class*="lc-"]')).not.toBeNull())
   })

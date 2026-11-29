@@ -1,9 +1,7 @@
-// ContextViewMount: the gaea entry that renders the vendored dsh-context view
-// against a gaea session. Mount it in place of the hand-written ContextView
-// behind a switch while the A/B comparison runs.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { app } from '../../lib/bridge'
-import { useLiveReload } from '../../hooks/useLiveReload'
+// ContextViewMount: renders the vendored dsh-context view for a gaea session.
+// Host-agnostic on purpose: the caller supplies the timeline fetcher, so this
+// module (and its typecheck project) never imports gaea runtime code.
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import type { ContextTimeline } from '../../lib/types/context'
 import { makeContextView } from '../vendor/src/client/components/contextView'
 import { makeHost, makeTranslate } from '../adapter/host'
@@ -22,37 +20,55 @@ import '../vendor/src/client/styles/detailSections.css'
 import '../vendor/src/client/styles/commandPanel.css'
 import '../vendor/src/client/styles/agentGraph.css'
 import '../vendor/src/client/styles/jump.css'
+import '../vendor/src/client/styles/recom.css'
+import '../vendor/src/client/styles/modal.css'
+import '../vendor/src/client/styles/settings.css'
+import '../vendor/src/client/styles/attachments.css'
+import '../vendor/src/client/styles/dateRange.css'
 import './context-view-shim.css'
 
-function useGaeaTimeline(sessionPath: string): ContextTimeline | null {
-  const [timeline, setTimeline] = useState<ContextTimeline | null>(null)
-  const seq = useRef(0)
-  const load = useCallback(() => {
-    const mine = ++seq.current
-    app
-      .ContextView(sessionPath)
-      .then((tl: ContextTimeline) => {
-        if (mine !== seq.current) return
-        setTimeline({ ...tl, requests: tl.requests ?? [], events: tl.events ?? [], nodes: tl.nodes ?? [], archive: tl.archive ?? [], files: tl.files ?? [], commands: tl.commands ?? [] })
-      })
-      .catch(() => {})
-  }, [sessionPath])
-  useEffect(() => {
-    load()
-  }, [load])
-  useLiveReload(true, load)
-  return timeline
+export interface ContextViewMountProps {
+  sessionPath: string
+  fetchTimeline: (sessionPath: string) => Promise<ContextTimeline>
+  /** Bump to refetch (the host wires its live-reload tick here). */
+  reloadKey?: number
 }
 
-export function ContextViewMount(props: { sessionPath: string }): ReactElement {
-  const timeline = useGaeaTimeline(props.sessionPath)
+function normalize(tl: ContextTimeline): ContextTimeline {
+  return {
+    ...tl,
+    requests: tl.requests ?? [],
+    events: tl.events ?? [],
+    nodes: tl.nodes ?? [],
+    archive: tl.archive ?? [],
+    files: tl.files ?? [],
+    commands: tl.commands ?? [],
+  }
+}
+
+export function ContextViewMount(props: ContextViewMountProps): ReactElement {
+  const [timeline, setTimeline] = useState<ContextTimeline | null>(null)
+  const fetchTimeline = props.fetchTimeline
+  const sessionPath = props.sessionPath
+  useEffect(() => {
+    let live = true
+    fetchTimeline(sessionPath)
+      .then((tl: ContextTimeline) => {
+        if (live) setTimeline(normalize(tl))
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [fetchTimeline, sessionPath, props.reloadKey])
+
   const host = useMemo(() => makeHost(makeTranslate()), [])
   const Body = useMemo(() => makeContextView(host.ctx, host.kit, host.settings, host.heads), [host])
   const projections = useMemo(() => makeProjections(timeline, null), [timeline])
   const useProjection = useCallback((key: string) => projections(key), [projections])
   return (
     <div className="ctx-up">
-      <Body sessionId={props.sessionPath} useProjection={useProjection} />
+      <Body sessionId={sessionPath} useProjection={useProjection} />
     </div>
   )
 }
