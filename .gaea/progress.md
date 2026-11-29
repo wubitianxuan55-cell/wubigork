@@ -68,7 +68,14 @@
   `mount/InsightsMount.tsx` 渲染 `makeOverviewPanel`，A/B 开关 `InsightsSwitch`（`?insights=upstream`，
   默认仍旧页）。样式收口到 `contextui/vendorStyles.ts`（两个 mount 共用，避免只挂一个页签时样式缺失）。
   实机截图 `.tmp/insights-up.png`：KPI/近 7 天图/活跃度热力/项目分布/技能工具命令统计全部用 gaea 数据渲染。
-  提交 `b9956141`。**余**：项目分布键仍是 spaceId（work/play）；Token 统计 tokenParts 未供；编队页未接。
+  提交 `b9956141`。**余**：项目分布键仍是 spaceId（work/play）；Token 统计 tokenParts 未供。
+- **编队页跟进**：`adapter/fleetFace.ts` 把 `AgentNetwork` 合成为上游 fleetModel 读的
+  sessions 快照（byId 行 + projectionValues.agentTeam/subagentCatalog + origin/parentId），
+  `mount/FleetMount.tsx` 渲染 `makeFleetView`，`FleetSwitch` A/B（`?fleet=upstream`，默认旧页）；
+  route 桥增 `/fleet` 分支（batch 返回空批、detail 返回 null）。实机截图 `.tmp/fleet-up.png`：
+  页面壳渲染但中栏报「历史数据加载失败」——fleet 的 history/detail 还没接到
+  `GaeaFamilyEvents`/`SubagentRuns`/`DETAIL_ROUTE head`，属下一轮数据映射。
+  `tsc -b` 0 错、`npm run build` 32.72s；提交 `a3537756`。
 - **余**：FamilyTotals 成本行；headers 实机可视化；文学 headers 面；上游升版 sync 演练；打包装机。
 - **未过（已解决）**：亮色走查——用 CDP 置 `documentElement.dataset.theme='light'` 后截图仍是暗色，
   gaea 主题由 React 状态重写，需要走真实主题切换入口（未找到稳定入口）；留待下一轮。
