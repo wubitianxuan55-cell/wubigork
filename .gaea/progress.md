@@ -1,3 +1,72 @@
+## 2026-11-29 上游上下文插件对接补全 + 配色桥根修 + 打包装机（d33af30e）
+
+- **用户令**：「完善对上游上下文插件的对接，完成所有需要数据的映射，包括UI」。中途补充（逐条落进本包）：
+  旧手写视图不管；**上游 vendor 源码不动**（方便后续升级，定制一律落 gaea 接缝层）；时间线的 DNA / 事件标记 /
+  按轮按步 / 柱状图要能用；配色要跟系统联动且各层分开、不能一团色；文学板块补编队页和子代理；
+  对照上游在 DSH 上的亮暗效果图校色；上下文统计里的小卡片边框要看得见。
+- **盘底结论**：上游视图读三路——座位投影（只喂了皮）、15 条路由（`/facts` `/history` `/delta` `/version`
+  没接，`/detail` 只回常数 rev 和空集合，`/heads` 空桩，`/fleet` `/overview` 各接一半）、宿主服务
+  （`sessions` 只在编队页给过一次快照且从不通知；`heads` 空对象；步详情正文通道 `watchHistoryFaces`
+  从未调用）。形状/单位：gaea 的 unix 秒直接塞给要毫秒的上游；`cost` / `timing.tools` / 文件 `kind`
+  形状都对不上；事件丢 `from/to`。gaea 侧：智能体网络订阅 `live:false` 轮询从不启动；编队页无刷新路径；
+  请求头取数函数每次渲染换身份。**上游按响应消息序号认请求**（请求头序号 < 请求序号，据此给每步配
+  请求头），gaea 用请求头序号 → 每步配到的是上一步的请求头。
+- **后端**（`internal/gaea/contextview`）：请求记录补 `responseSeq` / `provider` / `model`；头补
+  `model` / `provider`；会话计数 `toolTally` / `programTally` / `humanInputs` / `answers` / `lastUser`；
+  事件补 `count` / `sub` / `name` / `items` / `detail` / `agent` 与 agent（task 派发）/ ask（ask_user）/
+  技能装载事件，切换事件两侧带模型名；逐步计时段 `spans`；当前在上下文里的助手三拆 `currentAssistant`
+  （Token 圆环的思考/回复/调用参数，缺它时助手全被算进「工具调用」）；`Category.Total` 计入 skill；
+  带 @引用 的用户消息预览不再为空；新增会话分页 `ConversationPageFor`；新绑定
+  `GaeaContextConversationPage` / `WenxueContextHeaders` / `WenxueContextConversationPage`。
+  没补 `maxOutputTokens`：办公引擎没有这项配置，留空不编。
+- **前端**（`frontend/src/gaea/contextui`，`vendor/` 零改动）：适配层重写为 snapshot / timelineRoutes /
+  sessionsFace / fleet / overview / routeHub / host / contentPage；统一会话挂载 `useContextSession`
+  （常驻会话面按内容签名变更才通知，变了发 `invalidate('fleet'|'heads')`）；编队页也走座位投影；
+  路由中枢按会话注册（取代模块单例 + 全局槽）；两棵树 Switch 改 live 订阅、忙碌判定含后台子代理、
+  取数函数身份稳定；文学板块补「编队」页（上游编队视图，9 页签）；设置偏好键改成上游 11 键（旧键迁移，
+  设置卡同步）；编队点成员 → 右栏开子代理对话页签；上游「插件设置」→ 设置中心上下文偏好卡。
+- **配色根修**：令牌桥从 `.ctx-up` 提到 `<body>`——上游在 body 上声明 `--lc-*` 中间变量再去引用
+  `--dsw-*`，自定义属性在声明处解析，桥只挂在挂载点上时 body 级全部失效成空值：小卡（`.lc-core-kv`）
+  底色透明、且上游不画边 → 只剩字；分隔线同理。实测修复前后：`--lc-control-track` 空 → `#d3dce2`，
+  小卡底色 `rgba(0,0,0,0)` → `rgb(211,220,226)`。另：画布透出页面底色、控件底取内层块色、小卡补
+  内描边。**数据分类色不接 gaea 主题色板**（gaea 各主题是低饱和邻近色，motion-1 就是主色，十类会糊成
+  一片）：亮色用上游原值，暗色整套等比提亮（只动亮度）。走查中纠过两次：① 把红/绿/琥珀接到 gaea
+  状态色 → 亮色下工具定义变深褐、用户消息变墨绿，对照上游效果图鲜度不齐，改回；② 暗色只提亮蓝紫
+  三个 → 靛蓝~蓝色距从 63 掉到 28，改成整套等比提亮后回到 55。
+- **走查实测**（无头 Edge `?mock=1`，亮/暗 × 1680/1100，canvas 读回各层色值）：亮色 页面 236 → 卡片
+  220 → 内层块 211，暗色 32/42/50 → 49/63/72 → 64/78/89，文字对卡片 12.5:1 / 9.7:1；暗色十个分类色
+  对卡片 ≥3.5:1，最小色距 34（紫~紫罗兰，上游亮色自带间距 33）；柱 13 根、标记点 6、按轮 4 根、
+  DNA 柱 13。时间线另有真实渲染测试 5 例（柱数 / 标记 / 按轮按步 / DNA 色阶 / 计时条带）。
+- **门禁**：Go build/vet；contextview/boot/control/tool/agent 绿（trajectory `TestFoldDeliverablesGolden`
+  1 例为在册基线红）；app 1316 例四分片 60s 全绿；tsc 0、contextui 独立工程 tsc 0、ESLint 全量 0 错
+  （顺手修掉 `shim/sessionProjection.ts` 两个空接口的基线错）、外观契约绿（修掉 main 上
+  `dswTokens.css` 颜色字面量的基线红）；vitest 全量 497 文件 4759 例全过（277s）；生成器三件 + wailsjs
+  无漂移。
+- **打包**：提交 `d33af30e` 已快进并回 main；干净树 `.worktrees/ctx-map` 构建，前端 vite 22.8s、
+  wails 21s；exe 载入期导入 onnxruntime / sherpa-c-api（cgo 未降级）；payload 冒烟 200（PID 25428
+  已回收）；INSTALL OK（**PID 42024**，started 18:44:32 > build 18:41:25，诊断口 18123 `/healthz`
+  200）；四件回写 `build/bin`，payload / build/bin / 装机位三处哈希一致。包
+  `releases/gaea-context-upstream-20261129-d33af30e/`，exe `1e43910f…15e265`（62,145,024 B）。
+  **未 push**（main 领先 origin/main，等用户令）。
+- **报备**：冒烟前用户的 gaea 壳（PID 42552）在跑，冒烟后不在了（在册先例：冒烟的第二实例会顶掉在跑
+  的壳；也可能是自行退出，无法区分）→ 已装新版并拉起（PID 42024）。
+- **本轮坑**：
+  - **自定义属性在声明处解析**：上游把中间变量声明在 `body` 上，桥接变量挂在子树里 = 中间变量全空。
+    症状是「底色透明 / 没有线」，不是「颜色不对」，很容易误判成取值问题。
+  - PowerShell 命令里带 `$var` 不要经 bash 双引号内联（`$p` 被 bash 吃空 → 「不允许使用空管道元素」），
+    写成 .ps1 文件 `-File` 跑；bash 双引号里的 `\\$PKG` 会被吃成字面量 `$PKG` 拼进文件名。
+  - ugrep 对含 `\(` 或 `-F` 与 `-E` 混用的复杂 pattern 会整条不输出且无报错：一律 `grep -F -e` 多段。
+  - 花括号展开遇到带连字符的名字（`{onnxruntime.dll,sherpa-onnx-c-api,…}`）会把 `.` 吃掉，逐个写全名。
+  - jsdom 里上游时间线能画柱（DOM 画的，不依赖量宽）；DNA 柱类名是 `.lc-bar-dna`（`.lc-dna-cell`
+    只是高亮层）；上游事件面板的 ask 行只显示选项不显示题面。
+  - 上游 `fmt()` 把 ≥1000 的数缩成 `1.0k`：断言「数值变了」要选 3 位数。
+  - 开发 mock 的 `firstTs/lastTs` 是 2025-06 的固定值：成员标「运行中」时编队卡显示上万小时，是 mock
+    数据老旧不是换算错误。
+  - 走查用的开发服务器在 `.worktrees` 里起时，日志重定向的目标目录要先建好（`.tmp` 不存在 → 静默退出）。
+- **余项**：真机走查（用户）：上下文 / 洞察 / 编队三页、文学板块编队页、步详情正文（真实会话）、暗色；
+  push 等令；上游版本升级演练；缓存写入 token / 平台余额 / 峰谷计价 / 每请求首 token 时间 gaea 日志
+  没记，未伪造；会话页签头部「编队」页签上的「在侧边栏打开」类宿主动作（上游 DSH 壳专属）按不可用处理。
+
 - **再加一包（6bb3e7bb）**：装机后主树又落了一笔记忆面板删除入口（`6bb3e7bb`），为使装机版吃满
   token 桥 + 记忆删除两笔，从该 tip 重打：干净树 `.worktrees/pkg-6bb3e7bb`，前端 37.95s、wails 构建成功；
   payload 冒烟 200；INSTALL OK（**PID 42192**，started 15:38:55 > build 15:38:05）；包
