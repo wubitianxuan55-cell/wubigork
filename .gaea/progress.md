@@ -90,7 +90,13 @@
   （12 Agent / 3 运行 / 11 节点 + 9 空闲折叠）。修 `SchedulingSection` 用例 mock 与回读不同步的
   时序抖动。门禁：**全量 vitest 504 文件 / 4813 例全绿**、`tsc -b` 0 错、`npm run build` 35.69s。
   提交 `a37ba4ce`（删旧实现）/ `99c61db4`（用例时序）。
-- **余**：项目分布键 spaceId；Token 统计 tokenParts；SubagentRuns 富化；上游升版 sync 演练；打包装机。
+- **三债修复**：`/fleet` 的 batch/detail 用 `SubagentRuns` 富化 roster（ref+task）、descriptor
+  （mode/label/model）、lastReply（answer/lastText+updatedAt）；编排快照之外的消息仍走
+  `FamilyEvents`（实机：消息 22 / 跨 Agent 协作 22 记录 · 12 泳道）。overview summary 的
+  `tokenParts` 改为按会话 `composition` 七类合计（环形 259.2k，七行占比全出）；
+  项目分布键 `work/play` → `工位/乐园`。门禁：全量 vitest **504 文件 / 4813 例全绿**、
+  `tsc -b` 0 错、`npm run build` 37.24s。提交 `aa7ce9d5`。
+- **余**：上游升版 sync 演练；合主树/打包装机。
 - **未过（已解决）**：亮色走查——用 CDP 置 `documentElement.dataset.theme='light'` 后截图仍是暗色，
   gaea 主题由 React 状态重写，需要走真实主题切换入口（未找到稳定入口）；留待下一轮。
 - **余**：`contextHeaders` 的实机可视化（mock 无 request_header 数据）；窄窗右侧溢出；

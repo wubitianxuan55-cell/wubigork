@@ -59,5 +59,6 @@ Upstream is Apache-2.0; `vendor/LICENSE` is kept.
 - [x] office + wenxue boards on the vendored view, legacy view deleted
 - [x] light/dark walkthrough, 1680/1100 widths
 - [x] Insights tab on upstream `overviewPanel` (route bridge over `GaeaContextInsights`)
-- [x] Fleet tab on upstream `fleetView` (sessions face from `AgentNetwork`, messages from `FamilyEvents`)
+- [x] Fleet tab on upstream `fleetView` (sessions face from `AgentNetwork`; messages from
+      `FamilyEvents`; roster / descriptor / lastReply enriched from `SubagentRuns`)
 - [ ] upstream version-bump sync drill (next tag)
