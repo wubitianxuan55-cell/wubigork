@@ -58,6 +58,6 @@ Upstream is Apache-2.0; `vendor/LICENSE` is kept.
 - [x] all seven projection keys wired
 - [x] office + wenxue boards on the vendored view, legacy view deleted
 - [x] light/dark walkthrough, 1680/1100 widths
+- [x] Insights tab on upstream `overviewPanel` (route bridge over `GaeaContextInsights`)
+- [x] Fleet tab on upstream `fleetView` (sessions face from `AgentNetwork`, messages from `FamilyEvents`)
 - [ ] upstream version-bump sync drill (next tag)
-- [x] `context/*` removed: insight/fleet cards moved to `components/insights/` and still gaea-native
-      (migrating those two tabs to upstream `overviewPanel`/`fleetView` is future work)

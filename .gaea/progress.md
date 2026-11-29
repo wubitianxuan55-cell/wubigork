@@ -82,7 +82,15 @@
   `/heads` 返回空表。实机截图 `.tmp/fleet-up.png`：上游编队页完整渲染（Hero/Agent 网络/
   跨 Agent 协作/协作任务/事件检查），当前 mock 网络只给到根节点，子 Agent 与事件为空态——
   下一轮接 `FamilyEvents`/`SubagentRuns` 与真实 `AgentNetwork`。
-- **余**：FamilyTotals 成本行；headers 实机可视化；文学 headers 面；上游升版 sync 演练；打包装机。
+- **洞察/编队收口（新目标收尾）**：两页签翻默认到上游（`InsightsSwitch`/`FleetSwitch` 只剩挂载路径），
+  两个板块的 `components/insights` 整目录删除（**45 文件 / −12,864 行**，含卡片/编队子件与测试），
+  共享 `context-view.css` 移到 `components/context-view.css`（MemoryPanel 仍在用）。
+  编队 route 桥接 `FamilyEvents`→`FleetMessage`（batch/detail/summary 三型契约），
+  backfill/balance/recom/skills 补桩；快照根节点按会话路径 re-key，Agent 网络真实展开
+  （12 Agent / 3 运行 / 11 节点 + 9 空闲折叠）。修 `SchedulingSection` 用例 mock 与回读不同步的
+  时序抖动。门禁：**全量 vitest 504 文件 / 4813 例全绿**、`tsc -b` 0 错、`npm run build` 35.69s。
+  提交 `a37ba4ce`（删旧实现）/ `99c61db4`（用例时序）。
+- **余**：项目分布键 spaceId；Token 统计 tokenParts；SubagentRuns 富化；上游升版 sync 演练；打包装机。
 - **未过（已解决）**：亮色走查——用 CDP 置 `documentElement.dataset.theme='light'` 后截图仍是暗色，
   gaea 主题由 React 状态重写，需要走真实主题切换入口（未找到稳定入口）；留待下一轮。
 - **余**：`contextHeaders` 的实机可视化（mock 无 request_header 数据）；窄窗右侧溢出；
