@@ -15,6 +15,7 @@ func (b *CoreB) AddCustomEngine(name string, baseURL string, apiKey string) (str
 func (b *CoreB) AdvancedConfigGet() map[string]string { return b.a.AdvancedConfigGet() }
 func (b *CoreB) CreateProject(dir string, title string, genre string, style string) (map[string]interface{}, error) { return b.a.CreateProject(dir, title, genre, style) }
 func (b *CoreB) DeleteProject(dir string) error { return b.a.DeleteProject(dir) }
+func (b *CoreB) GaeaFigureProbe(argsJson string) map[string]interface{} { return b.a.GaeaFigureProbe(argsJson) }
 func (b *CoreB) GaeaSpaceActivate(space string) (SpaceActiveView, error) { return b.a.GaeaSpaceActivate(space) }
 func (b *CoreB) GaeaSpaceActive() SpaceActiveView { return b.a.GaeaSpaceActive() }
 func (b *CoreB) GaeaSpaceList() []SpaceOption { return b.a.GaeaSpaceList() }

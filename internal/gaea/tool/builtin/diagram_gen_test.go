@@ -3,8 +3,8 @@ package builtin
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"encoding/xml"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -536,7 +536,7 @@ func TestDiagramGenA4Aspect(t *testing.T) {
 	edges := make([]map[string]interface{}, 0, 13)
 	for i := 0; i < 14; i++ {
 		nodes = append(nodes, map[string]interface{}{
-			"id": fmt.Sprintf("s%d", i+1),
+			"id":    fmt.Sprintf("s%d", i+1),
 			"label": fmt.Sprintf("施工阶段 %d：交底与验收", i+1),
 		})
 		if i > 0 {
@@ -571,4 +571,148 @@ func TestDiagramGenA4Aspect(t *testing.T) {
 	if r.Layout.Status != "ok" {
 		t.Fatalf("列分后排版体检应全绿: %s", res)
 	}
+}
+
+// TestDiagramGenEdgeLabelNoOverlap 边标签量位定标回归（2026-11-30 方案档图件
+// 质量续刀，黄甲「筛下↔筛上」样张同源）：同源双分支边标签此前锚中点裸放
+// 100% overlap（layout 回执可见）；登记制+flush_edge_labels 统一放量后，
+// 分支边标签沿各自分支段错开，排版体检 text_overlap 必须清零。回边（闭环）
+// 标签同队列。
+func TestDiagramGenEdgeLabelNoOverlap(t *testing.T) {
+	requireDiagramPython(t)
+	out := filepath.Join(t.TempDir(), "labels.png")
+	raw, _ := json.Marshal(map[string]interface{}{
+		"title": "填筑料筛分与复检闭环",
+		"kind":  "flow", "layout": "vertical",
+		"nodes": []map[string]interface{}{
+			{"id": "check", "label": "筛分密实度检测"},
+			{"id": "low", "label": "筛下料扩挖处理"},
+			{"id": "high", "label": "筛上料直接上坝"},
+			{"id": "re", "label": "加密布点复检"},
+			{"id": "ok", "label": "单元工程验收闭环"},
+		},
+		"edges": []map[string]interface{}{
+			{"from": "check", "to": "low", "label": "筛下"},
+			{"from": "check", "to": "high", "label": "筛上"},
+			{"from": "low", "to": "re", "label": "扩挖后"},
+			{"from": "high", "to": "ok", "label": "抽检合格"},
+			{"from": "re", "to": "ok", "label": "复检合格"},
+			{"from": "re", "to": "check", "label": "仍不合格"},
+		},
+		"output": out,
+	})
+	res, err := (diagramGen{}).Execute(context.Background(), raw)
+	diagramRenderSkip(t, err)
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	var r struct {
+		OK     bool `json:"ok"`
+		Layout struct {
+			Status     string `json:"status"`
+			IssueCount int    `json:"issue_count"`
+			Issues     []struct {
+				Type   string `json:"type"`
+				Target string `json:"target"`
+			} `json:"issues"`
+		} `json:"layout"`
+	}
+	if err := json.Unmarshal([]byte(res), &r); err != nil {
+		t.Fatalf("parse result: %v", err)
+	}
+	if !r.OK {
+		t.Fatalf("result not ok: %s", res)
+	}
+	for _, is := range r.Layout.Issues {
+		if is.Type == "text_overlap" {
+			t.Fatalf("边标签仍重叠: %s raw=%s", is.Target, res)
+		}
+	}
+}
+
+// TestDiagramGenAvoidRoute 避障正交布线回归（2026-11-30 刀②，drawio 蒸馏
+// libavoid 思想）：framework 越级边（顶层直指底层）直线被整条中间带挡住——
+// 必须判交并改走「stub 侧移+带间走廊」正交肘形（avoid_routes ≥1），排版
+// 体检全绿；普通跨带边不受影响。
+func TestDiagramGenAvoidRoute(t *testing.T) {
+	requireDiagramPython(t)
+	t.Run("framework_skip_level_blocked", func(t *testing.T) {
+		out := filepath.Join(t.TempDir(), "avoid.png")
+		raw, _ := json.Marshal(map[string]interface{}{
+			"title": "越级指挥绕障",
+			"kind":  "framework",
+			"nodes": []map[string]interface{}{
+				{"id": "a1", "label": "项目总负责人", "level": 0, "group": "决策层"},
+				{"id": "b1", "label": "施工技术组（方案与交底）", "level": 1, "group": "执行层"},
+				{"id": "b2", "label": "质量安全组（巡查与闭合）", "level": 1, "group": "执行层"},
+				{"id": "b3", "label": "物资设备组（供应与维保）", "level": 1, "group": "执行层"},
+				{"id": "c1", "label": "综合协调办公室", "level": 2, "group": "支撑层"},
+			},
+			"edges": []map[string]interface{}{
+				{"from": "a1", "to": "b1"}, {"from": "a1", "to": "b2"}, {"from": "a1", "to": "b3"},
+				{"from": "b1", "to": "c1"}, {"from": "b2", "to": "c1"}, {"from": "b3", "to": "c1"},
+				{"from": "a1", "to": "c1", "label": "越级直报"},
+			},
+			"output": out,
+		})
+		res, err := (diagramGen{}).Execute(context.Background(), raw)
+		diagramRenderSkip(t, err)
+		if err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		var r struct {
+			OK          bool `json:"ok"`
+			AvoidRoutes int  `json:"avoid_routes"`
+			Layout      struct {
+				Status string `json:"status"`
+			} `json:"layout"`
+		}
+		if err := json.Unmarshal([]byte(res), &r); err != nil {
+			t.Fatalf("parse result: %v", err)
+		}
+		if !r.OK || r.Layout.Status != "ok" {
+			t.Fatalf("result=%s", res)
+		}
+		if r.AvoidRoutes < 1 {
+			t.Fatalf("越级边穿整带应触发肘形绕行（avoid_routes=%d）: %s", r.AvoidRoutes, res)
+		}
+	})
+	t.Run("framework_multiband_edges", func(t *testing.T) {
+		out := filepath.Join(t.TempDir(), "avoid_fw.png")
+		raw, _ := json.Marshal(map[string]interface{}{
+			"title": "跨带避障框架图",
+			"kind":  "framework",
+			"nodes": []map[string]interface{}{
+				{"id": "a1", "label": "施工准备与图纸会审", "level": 0, "group": "管理层"},
+				{"id": "a2", "label": "资源配置与班组交底", "level": 0, "group": "管理层"},
+				{"id": "b1", "label": "主体结构分层流水作业", "level": 1, "group": "执行层"},
+				{"id": "b2", "label": "机电预留预埋同步跟进", "level": 1, "group": "执行层"},
+				{"id": "b3", "label": "质量安全双线巡查闭合", "level": 1, "group": "执行层"},
+				{"id": "c1", "label": "分部工程验收与资料归档移交", "level": 2, "group": "验收层"},
+			},
+			"edges": []map[string]interface{}{
+				{"from": "a1", "to": "b2", "label": "插入"},
+				{"from": "a2", "to": "b3", "label": "移交"},
+				{"from": "b3", "to": "c1", "label": "消缺"},
+			},
+			"output": out,
+		})
+		res, err := (diagramGen{}).Execute(context.Background(), raw)
+		diagramRenderSkip(t, err)
+		if err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		var r struct {
+			OK     bool `json:"ok"`
+			Layout struct {
+				Status string `json:"status"`
+			} `json:"layout"`
+		}
+		if err := json.Unmarshal([]byte(res), &r); err != nil {
+			t.Fatalf("parse result: %v", err)
+		}
+		if !r.OK || r.Layout.Status != "ok" {
+			t.Fatalf("framework 跨带边渲染应全绿: %s", res)
+		}
+	})
 }

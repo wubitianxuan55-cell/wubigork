@@ -36,7 +36,7 @@ func (t imageGenTool) root() string {
 func (t imageGenTool) Name() string { return "image_gen" }
 
 func (t imageGenTool) Description() string {
-	return "生成图片：根据文字描述生成一张或多张图片，保存为 PNG/JPG 到工作区 .gaea/uploads/ 并返回文件路径。支持指定尺寸、数量、随机种子和 LoRA。云端生成通常几十秒到数分钟。"
+	return "生成图片：根据文字描述生成一张或多张图片，保存为 PNG/JPG 到工作区 .gaea/uploads/ 并返回文件路径。支持指定尺寸、数量、随机种子和 LoRA；ref_images 提供参考图时走图生图（效果图垫底图/风格参照，仅 ComfyUI/herdsman 后端支持，xAI/GLM 仅文生图会诚实报错）。带文字的流程图/框架图/布置图不要用本工具（中文会乱码），改走 diagram_gen/site_plan。云端生成通常几十秒到数分钟。"
 }
 
 func (t imageGenTool) Schema() json.RawMessage {
@@ -45,6 +45,8 @@ func (t imageGenTool) Schema() json.RawMessage {
 "properties":{
   "prompt":{"type":"string","description":"图片内容描述（英文效果通常更好）"},
   "negative":{"type":"string","description":"可选：负面提示词，描述不希望出现的内容"},
+  "ref_images":{"type":"array","items":{"type":"string"},"description":"可选：参考图（图生图），最多 4 张；工作区相对/绝对路径或 data URL。仅 ComfyUI/herdsman 后端支持；提供即走图生图，效果=垫底图/风格参照"},
+  "denoise":{"type":"number","description":"可选：图生图重绘幅度 0-1（默认 0.65，低值更贴近参考图；仅 ComfyUI 消费）"},
   "size":{"type":"string","description":"可选：尺寸，如 1024x1024 / 1024x1792（仅 ComfyUI 后端支持）"},
   "model":{"type":"string","description":"可选：图片模型名，默认使用模型中心配置"},
   "n":{"type":"integer","description":"可选：生成数量（默认1）","minimum":1,"maximum":4},
@@ -62,18 +64,20 @@ func (t imageGenTool) CompactDescription() string {
 }
 
 func (t imageGenTool) CompactSchema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string"},"negative":{"type":"string"},"size":{"type":"string"},"model":{"type":"string"},"n":{"type":"integer"},"seed":{"type":"integer"}},"required":["prompt"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string"},"negative":{"type":"string"},"ref_images":{"type":"array","items":{"type":"string"}},"denoise":{"type":"number"},"size":{"type":"string"},"model":{"type":"string"},"n":{"type":"integer"},"seed":{"type":"integer"}},"required":["prompt"]}`)
 }
 
 func (t imageGenTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var p struct {
-		Prompt   string `json:"prompt"`
-		Negative string `json:"negative"`
-		Size     string `json:"size"`
-		Model    string `json:"model"`
-		N        int    `json:"n"`
-		Seed     int    `json:"seed"`
-		Lora     string `json:"lora"`
+		Prompt    string   `json:"prompt"`
+		Negative  string   `json:"negative"`
+		RefImages []string `json:"ref_images"`
+		Denoise   float64  `json:"denoise"`
+		Size      string   `json:"size"`
+		Model     string   `json:"model"`
+		N         int      `json:"n"`
+		Seed      int      `json:"seed"`
+		Lora      string   `json:"lora"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("invalid args: %w", err)
@@ -90,6 +94,32 @@ func (t imageGenTool) Execute(ctx context.Context, args json.RawMessage) (string
 	if p.Seed == 0 {
 		p.Seed = int(time.Now().UnixNano() % 1000000)
 	}
+	// 参考图接线（2026-11-30 方案档图件质量批刀③，三刀方案悬置的 A 刀）：
+	// 底层管线 img2img/qedit 早已全支持（画室/角色库在用），agent 工具面此前
+	// 只暴露纯文生图。后端能力差异 upfront 诚实报错（不静默丢参考图）：
+	// xAI（含空缺省）与 GLM 仅文生图；ComfyUI/herdsman 支持图生图。
+	wantRef := len(p.RefImages) > 0
+	switch {
+	case wantRef && (t.a.cfg.ImageBackend == "" || t.a.cfg.ImageBackend == ai.ImageBackendTypeXAI):
+		return "", fmt.Errorf("当前图片后端 xAI 只支持纯文生图，不支持参考图/图生图。" +
+			"带底图/文字的图件请改走 site_plan（布置图叠绘）或 diagram_gen（流程框架图）；" +
+			"确需图生图请在模型中心把图片后端切到 ComfyUI/herdsman")
+	case wantRef && t.a.cfg.ImageBackend == ai.ImageBackendTypeGLM:
+		return "", fmt.Errorf("当前图片后端 GLM 仅支持文生图。" +
+			"带底图/文字的图件请改走 site_plan（布置图叠绘）或 diagram_gen（流程框架图）；" +
+			"确需图生图请在模型中心把图片后端切到 ComfyUI/herdsman")
+	}
+	if len(p.RefImages) > 4 {
+		return "", fmt.Errorf("ref_images 最多 4 张，当前 %d 张", len(p.RefImages))
+	}
+	refURLs := make([]string, 0, len(p.RefImages))
+	for _, rp := range p.RefImages {
+		u, err := imageRefDataURL(t.root(), rp)
+		if err != nil {
+			return "", fmt.Errorf("参考图 %q 不可用: %w", rp, err)
+		}
+		refURLs = append(refURLs, u)
+	}
 	model := t.a.cfg.ImageModel
 	if p.Model != "" {
 		model = p.Model
@@ -104,6 +134,16 @@ func (t imageGenTool) Execute(ctx context.Context, args json.RawMessage) (string
 		Size:     p.Size,
 		Seed:     p.Seed,
 		Lora:     p.Lora,
+	}
+	if len(refURLs) > 0 {
+		// 图生图口径与画室一致：InitImage=首张参考图，全量进 RefImages
+		// （qedit/edit 路线按槽消费）；denoise 未给时留 0，ComfyUI 端缺省 0.65。
+		req.Mode = "img2img"
+		req.InitImage = refURLs[0]
+		req.RefImages = refURLs
+		if p.Denoise > 0 && p.Denoise <= 1 {
+			req.Denoise = p.Denoise
+		}
 	}
 	// 非 ComfyUI 后端不接受 size 参数（xAI 返回 400）。
 	// 3.0 Step 3d #5：后端判定引用注册表 kind 常量（ai.ImageBackendKindComfyUI），
@@ -164,6 +204,45 @@ func (t imageGenTool) Execute(ctx context.Context, args json.RawMessage) (string
 	}
 	emitGen("done", files, "")
 	return "生图完成，文件：\n" + strings.Join(out, "\n"), nil
+}
+
+// imageRefDataURL 参考图统一换装成 data URL（后端管线只吃 data URL）：
+// data URL 原样透传；本地文件按工作区根解析（绝对路径原样、相对路径 join
+// 根，join 后不存在时回退按进程 cwd 的原始相对路径再试一次），按扩展名定
+// MIME。找不到/读不动时如实报错，不静默降级成纯文生图。
+func imageRefDataURL(baseDir, ref string) (string, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return "", fmt.Errorf("参考图路径为空")
+	}
+	if strings.HasPrefix(ref, "data:") {
+		return ref, nil
+	}
+	path := ref
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(baseDir, ref)
+		if _, err := os.Stat(path); err != nil {
+			if _, err2 := os.Stat(ref); err2 == nil {
+				path = ref // 兜底：进程 cwd 下的相对路径（工作区根=cwd 的常态）
+			} else {
+				return "", fmt.Errorf("文件不存在（工作区根 %s 下）: %s", baseDir, ref)
+			}
+		}
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	mime := "image/png"
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".jpg", ".jpeg":
+		mime = "image/jpeg"
+	case ".webp":
+		mime = "image/webp"
+	case ".gif":
+		mime = "image/gif"
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b), nil
 }
 
 // saveGenImage 把图片 data URL 保存到工作区 .gaea/uploads/，

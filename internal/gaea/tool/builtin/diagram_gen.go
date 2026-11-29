@@ -29,6 +29,17 @@ func init() { tool.RegisterBuiltin(diagramGen{}) }
 // 层间连线改通道布线（横移只在带间空隙、竖穿选带内空隙 x、平行边分离）——
 // 连线不再压节点框；新增 .drawio 导出（mxGraphModel XML，drawio 桌面版可
 // 人工精修）。
+//
+// 2026-11-30 边标签量位定标（方案档图件质量续刀）：同源双分支边（筛下↔筛上）
+// 标签锚中点裸放 100% overlap——标签改为登记制（路径+锚点），全部边画完后
+// flush_edge_labels 统一放量：实测 bbox，锚点被占（撞已放标签/节点框）时沿
+// 各自路径按弧长前后找空位，再不行法向双侧偏移兜底。回边标签锚弧顶后同样
+// 走该队列（退役各自的临时推离逻辑）。
+//
+// 2026-11-30 避障正交布线（drawio 蒸馏 libavoid 思想移植，刀②补全）：draw_edge
+// 直线段穿节点框（Liang-Barsky 判交，障碍=框+NODE_BUF 膨胀）时改走正交肘形——
+// 出边短柄降入带间/列间空隙走廊直行再入目标（全堵回退直线）；S 形跨行斜线、
+// framework 跨带连线同治。回执 avoid_routes=绕行边数。
 type diagramGen struct{ workDir string }
 
 func (diagramGen) Name() string { return "diagram_gen" }
@@ -420,12 +431,13 @@ def draw_arrow(ax, x1, y1, x2, y2, label=""):
     ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2), arrowstyle="-|>",
                                  mutation_scale=16, color="#7f7f7f", linewidth=1.4))
     if label:
-        mx, my = (x1+x2)/2, (y1+y2)/2
-        ax.text(mx, my, label, fontsize=9, ha="center", va="center",
-                color="#7f7f7f", bbox=dict(facecolor="white", edgecolor="none", pad=0.8))
+        # 标签不即时落图：登记进量位定标队列（flush_edge_labels 统一防重叠）
+        _pending_labels.append({'pts': [(x1, y1), (x2, y2)], 'label': label,
+                                'color': '#7f7f7f',
+                                'anchor': ((x1 + x2) / 2.0, (y1 + y2) / 2.0)})
 
 def draw_polyline(ax, pts, label="", color="#7f7f7f", lw=1.4):
-    """通道布线折线：末段带箭头；标签放中段点（白底防底图/线条干扰）。"""
+    """通道布线折线：末段带箭头；标签登记进量位定标队列（锚点=弧长中点）。"""
     clean = [pts[0]]
     for p in pts[1:]:
         if abs(p[0] - clean[-1][0]) > 1e-9 or abs(p[1] - clean[-1][1]) > 1e-9:
@@ -441,13 +453,8 @@ def draw_polyline(ax, pts, label="", color="#7f7f7f", lw=1.4):
     ax.annotate('', xy=clean[-1], xytext=clean[-2], zorder=2,
                 arrowprops=dict(arrowstyle='-|>', color=color, lw=lw, mutation_scale=16))
     if label:
-        mid = clean[len(clean) // 2 - 1] if len(clean) > 3 else clean[1]
-        mx, my = (clean[len(clean)//2 - 1][0] + clean[len(clean)//2][0]) / 2.0, \
-                 (clean[len(clean)//2 - 1][1] + clean[len(clean)//2][1]) / 2.0
-        if len(clean) > 3:
-            mx, my = mid[0], mid[1]
-        ax.text(mx, my, label, fontsize=9, ha="center", va="center",
-                color=color, bbox=dict(facecolor="white", edgecolor="none", pad=0.8))
+        _pending_labels.append({'pts': clean, 'label': label, 'color': color,
+                                'anchor': None})
 
 def draw_back_arrow(ax, x1, y1, x2, y2, rad, dip, label="", side_right=True):
     # 回边（复检不合格→返工这类循环）：走节点侧面绕行的虚线弧，不压在层间直线上。
@@ -457,33 +464,132 @@ def draw_back_arrow(ax, x1, y1, x2, y2, rad, dip, label="", side_right=True):
                                  linestyle=(0, (4, 3)),
                                  connectionstyle="arc3,rad=%s" % rad))
     if label:
-        # 标签放弧顶（弦中点沿鼓向偏移）：arc3 的 rad>0 鼓向行进方向右侧
-        # （法向量 (uy,-ux)）、rad<0 鼓向左侧；与弧的实际位置绑定，不再按朝向猜
-        # （修标签飞出画布外）。落点若撞节点框，沿鼓向逐步推离（坐标精排后
-        # 弧顶可能贴近节点，2026-11-29 serpentine 体检实证）。
+        # 标签锚弧顶（弦中点沿鼓向偏移）：arc3 的 rad>0 鼓向行进方向右侧
+        # （法向量 (uy,-ux)）、rad<0 鼓向左侧；防撞节点/其他标签统一交量位
+        # 定标（flush_edge_labels 沿弦前后找空位），不再各自为战。
         L = max(((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5, 0.01)
         ux, uy = (x2 - x1) / L, (y2 - y1) / L
         side = 1.0 if rad >= 0 else -1.0
         nx, ny = uy * side, -ux * side
-        mx = (x1 + x2) / 2.0 + nx * dip * 0.72
-        my = (y1 + y2) / 2.0 + ny * dip * 0.72
-        for _ in range(8):
-            hit = False
-            for nid in place:
-                pcx, pcy, pw, ph = place[nid]
-                if abs(mx - pcx) <= pw / 2 + 0.15 and abs(my - pcy) <= ph / 2 + 0.12:
-                    hit = True
-                    break
-            if not hit:
-                break
-            mx += nx * 0.2
-            my += ny * 0.2
-        ax.text(mx, my, label, fontsize=9, ha="center", va="center",
-                color="#B04A3A", bbox=dict(facecolor="white", edgecolor="none", pad=0.8))
+        anchor = ((x1 + x2) / 2.0 + nx * dip * 0.72,
+                  (y1 + y2) / 2.0 + ny * dip * 0.72)
+        _pending_labels.append({'pts': [(x1, y1), (x2, y2)], 'label': label,
+                                'color': '#B04A3A', 'anchor': anchor})
+
+# ── 避障正交布线（drawio 蒸馏 libavoid 思想移植，2026-11-30 刀②）────────
+# 直线段（尤其 S 形跨行的斜线、同带/跨带连线）穿节点框时改走正交肘形：
+# 出边 jetty 短柄（已有 ±0.05 缘出点）→ 降/横移到带间·列间空隙走廊 →
+# 走廊直行 → 升入目标。障碍=节点框+NODE_BUF 膨胀；判交=Liang-Barsky
+# （与 site_plan 动线告警同款裁剪式）；走廊候选=膨胀框间隙中点，按离中心
+# 距离排序（确定）；全堵回退原直线（排版体检兜底可见）。
+_avoid_count = 0      # 走了肘形绕行的边数（回执 avoid_routes 供验收）
+
+def _path_blocked(pts):
+    """折线任一段穿障碍框（跳过包含整条折线首/尾端的框=起终点自身）。"""
+    if len(pts) < 2:
+        return True
+    def _contains(pt, nid):
+        pcx, pcy, pw, ph = place[nid]
+        return (abs(pt[0] - pcx) <= pw / 2 + NODE_BUF and
+                abs(pt[1] - pcy) <= ph / 2 + NODE_BUF)
+    ends = [nid for nid in place if _contains(pts[0], nid) or _contains(pts[-1], nid)]
+    for i in range(len(pts) - 1):
+        ax_, ay_ = pts[i]
+        bx_, by_ = pts[i + 1]
+        dx, dy = bx_ - ax_, by_ - ay_
+        for nid in place:
+            if nid in ends:
+                continue
+            pcx, pcy, pw, ph = place[nid]
+            xmin, xmax = pcx - pw/2 - NODE_BUF, pcx + pw/2 + NODE_BUF
+            ymin, ymax = pcy - ph/2 - NODE_BUF, pcy + ph/2 + NODE_BUF
+            t0, t1 = 0.0, 1.0
+            ok = True
+            for p, q in ((-dx, ax_ - xmin), (dx, xmax - ax_),
+                         (-dy, ay_ - ymin), (dy, ymax - ay_)):
+                if p == 0:
+                    if q < 0:
+                        ok = False
+                        break
+                else:
+                    r = q / p
+                    if p < 0:
+                        if r > t0:
+                            t0 = r
+                    else:
+                        if r < t1:
+                            t1 = r
+            if ok and t0 <= t1:
+                return True
+    return False
+
+def _gap_mids(lo, hi, span_lo, span_hi, vertical):
+    """行程带 [span_lo,span_hi] 内走廊坐标候选：与行程带相交的膨胀框沿
+    垂直（vertical=True→按 y 收集，走廊是水平线）或水平方向的间隙中点，
+    按离 (lo+hi)/2 距离排序。"""
+    rects = []
+    for nid in place:
+        pcx, pcy, pw, ph = place[nid]
+        if vertical:
+            a0, a1 = pcx - pw/2 - NODE_BUF, pcx + pw/2 + NODE_BUF
+            b0, b1 = pcy - ph/2 - NODE_BUF, pcy + ph/2 + NODE_BUF
+        else:
+            a0, a1 = pcy - ph/2 - NODE_BUF, pcy + ph/2 + NODE_BUF
+            b0, b1 = pcx - pw/2 - NODE_BUF, pcx + pw/2 + NODE_BUF
+        if a1 < span_lo or a0 > span_hi:
+            continue
+        rects.append((b0, b1))
+    if not rects:
+        return []
+    rects.sort()
+    mids, prev = [], lo - 0.1
+    for (r0, r1) in rects:
+        if r0 > prev:
+            mids.append((prev + r0) / 2.0)
+        prev = max(prev, r1)
+    if hi > prev:
+        mids.append((prev + hi) / 2.0)
+    center = (lo + hi) / 2.0
+    mids.sort(key=lambda m: (round(abs(m - center), 4), round(m, 4)))
+    return mids
+
+def _avoid_route(x1, y1, x2, y2, horiz):
+    """正交肘形绕行：走廊候选（带/列间隙中点）× 出入stub侧移候选（近旁空隙）
+    逐组合判交，首个全通者胜；全堵返回 None（回退原直线）。side-step 处理
+    「整条带挡住竖降 stub」——stub 先横移到侧旁空隙再降走廊。"""
+    global _avoid_count
+    if not horiz:
+        lo, hi = min(y1, y2), max(y1, y2)
+        ys = [(y1 + y2) / 2.0]
+        for m in _gap_mids(lo, hi, min(x1, x2), max(x1, x2), True):
+            if lo - 1e-9 <= m <= hi + 1e-9:
+                ys.append(m)
+        xs = [x1] + _gap_mids(x1, x1, -1e9, 1e9, False)[:4]
+        for ym in ys:
+            for fx in xs:
+                pts = [(x1, y1), (fx, y1), (fx, ym), (x2, ym), (x2, y2)]
+                if not _path_blocked(pts):
+                    _avoid_count += 1
+                    return pts
+    else:
+        lo, hi = min(x1, x2), max(x1, x2)
+        xs = [(x1 + x2) / 2.0]
+        for m in _gap_mids(lo, hi, min(y1, y2), max(y1, y2), False):
+            if lo - 1e-9 <= m <= hi + 1e-9:
+                xs.append(m)
+        ys = [y1] + _gap_mids(y1, y1, -1e9, 1e9, True)[:4]
+        for xm in xs:
+            for fy in ys:
+                pts = [(x1, y1), (xm, y1), (xm, fy), (x2, fy), (x2, y2)]
+                if not _path_blocked(pts):
+                    _avoid_count += 1
+                    return pts
+    return None
 
 def draw_edge(ax, a, b, label="", back=False, orient='v', dip=BACK_DIP, force_axis=None):
     """按两框相对位置自动选出发边侧（横向主导走侧缘、纵向主导走上下缘）；
-    force_axis='v'/'h' 可强制（S 形跨行连线走上下缘，避免长斜线）。"""
+    force_axis='v'/'h' 可强制（S 形跨行连线走上下缘，避免长斜线）。
+    直线段穿节点框时自动改走避障肘形（_avoid_route，2026-11-30 刀②）。"""
     if back:
         if orient == 'v':
             sx, sy = a[0] + a[2]/2 + 0.05, a[1]
@@ -512,7 +618,99 @@ def draw_edge(ax, a, b, label="", back=False, orient='v', dip=BACK_DIP, force_ax
         sgn = 1.0 if dy > 0 else -1.0
         x1, y1 = a[0], a[1] + sgn * (a[3]/2 + 0.05)
         x2, y2 = b[0], b[1] - sgn * (b[3]/2 + 0.05)
+    # 直线段穿框 → 正交肘形绕行（libavoid 刀②）；绕不动回退直线
+    if _path_blocked([(x1, y1), (x2, y2)]):
+        pts = _avoid_route(x1, y1, x2, y2, horiz)
+        if pts is not None:
+            draw_polyline(ax, pts, label)
+            return
     draw_arrow(ax, x1, y1, x2, y2, label)
+
+# ── 边标签量位定标（2026-11-30 方案档图件质量续刀）────────────────────
+# 同源双分支（筛下↔筛上）标签 100% overlap 实锤后的根修：标签不再随边即时
+# 落图，先登记（路径+锚点+颜色），全部边画完后统一放量——实测标签 bbox，
+# 锚点被占（撞已放标签/节点框）时沿各自路径按弧长前后找空位，再不行沿锚点
+# 处法向双侧偏移兜底。同源分支各自沿自己的分支段错开；处理顺序=边序（确定）。
+_pending_labels = []   # {'pts':[(x,y),...], 'label':str, 'color':str, 'anchor':(x,y)|None}
+_label_boxes = []      # 已放标签的数据坐标 bbox（x0,y0,x1,y1）
+
+def _poly_len(pts):
+    return sum(((pts[i+1][0]-pts[i][0])**2 + (pts[i+1][1]-pts[i][1])**2) ** 0.5
+               for i in range(len(pts)-1))
+
+def _poly_at(pts, s):
+    """折线弧长 s 处的坐标（线性插值；越界夹回两端）。"""
+    run = 0.0
+    for i in range(len(pts)-1):
+        L = ((pts[i+1][0]-pts[i][0])**2 + (pts[i+1][1]-pts[i][1])**2) ** 0.5
+        if L <= 1e-9:
+            continue
+        if run + L >= s - 1e-9:
+            t = (s - run) / L
+            return (pts[i][0] + (pts[i+1][0]-pts[i][0]) * t,
+                    pts[i][1] + (pts[i+1][1]-pts[i][1]) * t)
+        run += L
+    return pts[-1]
+
+def _label_hits(mx, my, w, h):
+    for (x0, y0, x1, y1) in _label_boxes:
+        if mx + w/2 > x0 + 0.02 and mx - w/2 < x1 - 0.02 and \
+           my + h/2 > y0 + 0.02 and my - h/2 < y1 - 0.02:
+            return True
+    for nid in place:
+        pcx, pcy, pw, ph = place[nid]
+        if abs(mx - pcx) < pw/2 + w/2 + 0.06 and abs(my - pcy) < ph/2 + h/2 + 0.06:
+            return True
+    return False
+
+def place_edge_label(pts, label, color, anchor):
+    label = str(label or '').strip()
+    if not label:
+        return
+    w, h = text_inch(label, 9)
+    total = _poly_len(pts)
+    if anchor is None:
+        anchor = _poly_at(pts, total / 2.0)
+    # 候选=锚点+路径弧长采样点（避开两端各 12%，步进 0.12in），按离锚点距离
+    # 排序（距离-坐标双重 tiebreaker=确定）。
+    cands = [anchor]
+    s = total * 0.12
+    while s <= total * 0.88:
+        cands.append(_poly_at(pts, s))
+        s += 0.12
+    scored = []
+    for c in cands:
+        d = ((c[0]-anchor[0])**2 + (c[1]-anchor[1])**2) ** 0.5
+        scored.append((d, round(c[0], 4), round(c[1], 4), c))
+    scored.sort(key=lambda t: (t[0], t[1], t[2]))
+    chosen = None
+    for _, _, _, c in scored:
+        if not _label_hits(c[0], c[1], w, h):
+            chosen = c
+            break
+    if chosen is None:
+        # 路径全线被占：锚点处段向量的法向双侧偏移兜底（白底标签压线侧也读得清）
+        seg = pts[1] if len(pts) > 1 else (anchor[0] + 1.0, anchor[1])
+        dx, dy = seg[0] - anchor[0], seg[1] - anchor[1]
+        L = ((dx*dx + dy*dy) ** 0.5) or 1.0
+        nx, ny = dy / L, -dx / L
+        for k in (1, -1, 2, -2, 3, -3):
+            c = (anchor[0] + nx * 0.16 * k, anchor[1] + ny * 0.16 * k)
+            if not _label_hits(c[0], c[1], w, h):
+                chosen = c
+                break
+    if chosen is None:
+        chosen = anchor   # 实在放不下按锚点落（排版体检会报 text_overlap）
+    _label_boxes.append((chosen[0] - w/2, chosen[1] - h/2,
+                         chosen[0] + w/2, chosen[1] + h/2))
+    ax.text(chosen[0], chosen[1], label, fontsize=9, ha="center", va="center",
+            color=color, zorder=4,
+            bbox=dict(facecolor="white", edgecolor="none", pad=0.8))
+
+def flush_edge_labels():
+    for item in _pending_labels:
+        place_edge_label(item['pts'], item['label'], item['color'], item['anchor'])
+    _pending_labels.clear()
 
 # ── Sugiyama 阶段三/四（drawio 蒸馏移植，2026-11-29）──────────────────
 def _median(vals):
@@ -565,10 +763,12 @@ def coord_pass(rows, nbr_map, nlv_of, gap, lo, hi, get_desired, place):
             run = x + b['w'] + gap
             cx, cy, w, h = place[b['id']]
             place[b['id']] = (x + b['w'] / 2.0, cy, w, h)
-        run = hi
+        # 右→左压界同样保 gap（2026-11-30 根修：run=x 丢 gap 把框压成零间距
+        # 紧贴，图面难看且吃光避障布线的膨胀走廊）
+        run = hi + gap
         for b in reversed(row):
             cx, cy, w, h = place[b['id']]
-            x = min(cx - w / 2.0, run - b['w'])
+            x = min(cx - w / 2.0, run - b['w'] - gap)
             run = x
             place[b['id']] = (x + b['w'] / 2.0, cy, w, h)
 
@@ -968,6 +1168,9 @@ else:
     print(json.dumps({"ok": False, "error": "kind 仅支持 framework/flow"}))
     sys.exit(1)
 
+# 全部边画完：边标签统一量位定标落图（防重叠），再进标题与排版体检
+flush_edge_labels()
+
 if title:
     ax.set_title(title, fontsize=15, fontweight="bold", color=NAVY)
 plt.tight_layout()
@@ -1069,6 +1272,7 @@ size_bytes = os.path.getsize(output)
 result = {"ok": True, "output": output, "size_bytes": size_bytes,
           "nodes": len(nodes), "font_note": _font_note,
           "layout": layout_report,
+          "avoid_routes": _avoid_count,
           "aspect": round(fig_h / fig_w, 2)}
 if fig_h / fig_w > A4_RATIO:
     result["a4_note"] = ("画布高/宽=%.2f 超 A4 纵排可用比例（~%.2f）：插入 140mm 版心会按高度二次缩放、"

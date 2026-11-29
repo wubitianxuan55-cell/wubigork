@@ -335,6 +335,9 @@ var explicitOverrides = map[string]string{
 	"GaeaBenchmarkExport":       "model",
 	// 3.0 Step 2：板块 manifest 查询挂 CoreB（前缀规则默认 core，显式声明对齐文档）
 	"GetBoardManifests": "core",
+	// 图件诊断探针挂 CoreB（前缀规则会落 office；rpc 排障直调、前端无消费面，
+	// 2026-11-29 f3d4e26b 加方法时漏走生成器致绑定面 661/660 失衡）
+	"GaeaFigureProbe": "core",
 	// S4 双空间：GaeaSpace* 绑定面挂 CoreB（前缀规则会落 office，设计 §6 显式覆盖）
 	"GaeaSpaceList":       "core",
 	"GaeaSpaceActive":     "core",
