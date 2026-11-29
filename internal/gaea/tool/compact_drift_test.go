@@ -11,11 +11,11 @@ import (
 	"github.com/gaea/gaea/internal/gaea/largefile"
 	"github.com/gaea/gaea/internal/gaea/skill"
 	"github.com/gaea/gaea/internal/gaea/tool"
-
-	// Side-effect import: registers every compile-time built-in tool so the
-	// tool.Builtins() enumeration below covers the whole builtin compact
-	// table (builtin/compact.go).
-	_ "github.com/gaea/gaea/internal/gaea/tool/builtin"
+	// tool/builtin registers every compile-time built-in tool as a side effect
+	// of import, so the tool.Builtins() enumeration below covers the whole
+	// builtin compact table (builtin/compact.go); memory_search is constructed
+	// explicitly below.
+	"github.com/gaea/gaea/internal/gaea/tool/builtin"
 )
 
 // productionCompactTools enumerates every production CompactDescriptor that is
@@ -50,8 +50,11 @@ func productionCompactTools(t *testing.T) map[string]tool.Tool {
 	tools["run_skill"] = skill.NewRunSkillTool(nil, nil)
 	tools["install_skill"] = skill.NewInstallSkillTool(nil, nil)
 	tools["summarize_file"] = largefile.NewSummarizeTool(nil)
+	// memory_search 自 2026-11-29 起是实例化工具（绑定本引擎的记忆会话，boot
+	// 构造），不再经 RegisterBuiltin 自注册——这里显式枚举，守卫面不丢。
+	tools["memory_search"] = builtin.NewMemorySearch(nil)
 
-	for _, want := range []string{"read_file", "bash", "browser_click", "task", "run_skill", "install_skill", "summarize_file"} {
+	for _, want := range []string{"read_file", "bash", "browser_click", "task", "run_skill", "install_skill", "summarize_file", "memory_search"} {
 		if _, ok := tools[want]; !ok {
 			t.Fatalf("enumeration lost %q — productionCompactTools no longer covers all implementers", want)
 		}

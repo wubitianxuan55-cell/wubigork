@@ -29,6 +29,8 @@ func TestGaeaReloadHotLoadsConfig(t *testing.T) {
 		os.Setenv("APPDATA", oldAPPDATA)
 		os.Setenv("XDG_CONFIG_HOME", oldXDG)
 	}()
+	// 引擎会在这里的临时用户目录下开记忆库单例：收尾关掉（Windows 句柄锁目录）。
+	t.Cleanup(ResetMnemoStoreForTest)
 
 	bridge.SetClient(ai.NewClient(config.Load()))
 

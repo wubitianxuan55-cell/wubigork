@@ -3,8 +3,6 @@
 import {app} from '../models';
 import {chat} from '../models';
 
-export function BrainSearch(arg1:string,arg2:string):Promise<string>;
-
 export function Chat(arg1:string,arg2:string):Promise<string>;
 
 export function ChatAppendMessages(arg1:string,arg2:Array<app.ChatMessageInput>):Promise<void>;

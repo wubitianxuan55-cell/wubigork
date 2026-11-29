@@ -1,16 +1,18 @@
-// components/memory/EntryDetail.tsx — 记忆条目详情（检查器）。
+// components/memory/EntryDetail.tsx — 记忆的笔记卡（读它，不是查它）。
 //
-// 纯展示 + 动作条。操作由挂载方按来源声明一次（actions），这里只负责渲染与
-// 转交执行；没有声明操作的来源（中枢里的图文 / 聊天）显示只读说明而不是一排
-// 灰按钮。可在中枢的检查器、列表右栏、板块面板里单独使用。
+// 标题、一句钩子、正文当文章读（挂载方可传 Markdown 渲染器）；来路压成一行人话
+// （板块 · 工作区 · 模式 / 用过几次、最近一次、怎么来的），不再是键值表。操作是
+// 安静的文字钮：常用动作一排，彻底删除收在「更多」里。补话（失效原因）走弹窗。
+// 可在中枢的悬浮卡、板块面板的右栏里单独使用。
 
-import { type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Input, Modal } from "antd";
 import { LeftOutlined } from "@ant-design/icons";
 import { AlertCircle, Inbox } from "../../gaea/icons";
-import { EntryBadges } from "./EntryBadges";
-import { fmtTime, kindLabel, sourceFallbackLabel, spaceLabel, statusLabel, t, typeLabel } from "./i18n";
+import { fmtTime, modeLabel, originLabel, sourceFallbackLabel, statusLabel, t } from "./i18n";
 import { useEntryActions, type EntryActionHandler } from "./useEntryActions";
 import type { MemAction, MemEntry, MemLocale } from "./types";
+import { sameEntry } from "./types";
 
 export interface EntryDetailProps {
   entry: MemEntry | null;
@@ -22,22 +24,83 @@ export interface EntryDetailProps {
   onChanged?: () => void;
   /** 行内编辑器：动作 editor=true 时承接。 */
   renderEditor?: (entry: MemEntry, close: () => void) => ReactNode;
+  /** 正文渲染器（各板块自己的 Markdown 件）；不传按纯文本预排版显示。 */
+  renderMarkdown?: (text: string) => ReactNode;
   sourceLabel?: string;
   /** 没有任何操作时给用户看的只读说明。 */
   readonlyNote?: string | null;
-  /** 堆叠布局下的返回按钮。 */
+  /** 返回列表（窄容器单栏态）。 */
   onBack?: () => void;
   emptyHint?: string;
-  /** 附加区（如聊天来源的情节回放入口）。 */
+  /** 附加区（旧版本、相近记忆等）。 */
   children?: ReactNode;
+  /** 关闭按钮（悬浮卡）。 */
+  onClose?: () => void;
 }
 
-function MetaRow({ k, children }: { k: string; children: ReactNode }) {
+/** 来路一行：板块 · 工作区 · 模式。挂载方给了板块展示名就用它（多板块的挂载点）。 */
+function whereLine(locale: MemLocale | undefined, entry: MemEntry, label?: string): string {
+  const parts: string[] = [label ?? sourceFallbackLabel(locale, entry.source)];
+  if (entry.workspaceUnknown || entry.level === "unclaimed") {
+    parts.push(t(locale, "lvUnclaimed"));
+    if (entry.workspaceBucket) parts.push(entry.workspaceBucket);
+  } else if (entry.level === "board") {
+    parts.push(t(locale, "lvBoard"));
+  } else {
+    parts.push(`${entry.workspaceName || entry.workspace || t(locale, "lvWorkspace")}${entry.workspaceCurrent ? ` · ${t(locale, "currentTag")}` : ""}`);
+  }
+  if (entry.mode) parts.push(entry.modeLabel || modeLabel(locale, entry.mode));
+  return parts.filter(Boolean).join(" · ");
+}
+
+/** 行迹一行：用过几次、最近一次、怎么来的。 */
+function traceLine(locale: MemLocale | undefined, entry: MemEntry): string {
+  const parts: string[] = [t(locale, "useCount", { n: entry.useCount ?? 0 })];
+  if (entry.lastUsedAt) parts.push(`${t(locale, "lastUsedAt")} ${fmtTime(entry.lastUsedAt, locale)}`);
+  const og = originLabel(locale, entry.origin);
+  if (og) parts.push(og);
+  if (entry.sourceSession) parts.push(entry.sourceSession);
+  return parts.join(" · ");
+}
+
+/** ActionPrompt 是「需要用户补一句话」的动作的输入弹窗（失效原因）。 */
+export function ActionPrompt({ h, locale }: { h: EntryActionHandler; locale: MemLocale | undefined }) {
+  const p = h.prompting;
+  const [value, setValue] = useState("");
+  useEffect(() => {
+    if (p) setValue("");
+  }, [p]);
+  if (!p) return null;
+  const empty = !!p.action.prompt?.required && !value.trim();
+  const title = p.action.prompt?.title ?? p.action.label;
   return (
-    <>
-      <dt>{k}</dt>
-      <dd>{children}</dd>
-    </>
+    <Modal
+      open
+      title={title}
+      okText={t(locale, "confirmOk")}
+      cancelText={t(locale, "confirmCancel")}
+      okButtonProps={{ danger: true, disabled: empty }}
+      confirmLoading={h.busyId !== null}
+      onOk={() => h.submitPrompt(value)}
+      onCancel={h.cancelPrompt}
+      destroyOnClose
+    >
+      <p className="mb-prompt-target">{p.entry.title || p.entry.id}</p>
+      <Input.TextArea
+        autoSize={{ minRows: 2, maxRows: 5 }}
+        placeholder={p.action.prompt?.placeholder}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onPressEnter={(e) => {
+          if (!e.shiftKey && !empty) {
+            e.preventDefault();
+            h.submitPrompt(value);
+          }
+        }}
+        aria-label={title}
+        autoFocus
+      />
+    </Modal>
   );
 }
 
@@ -56,13 +119,10 @@ export function EntryDetail(p: EntryDetailProps) {
     );
   }
 
-  const sameEntry = h.editing?.source === entry.source && h.editing?.id === entry.id;
-  if (sameEntry && p.renderEditor) {
+  if (sameEntry(h.editing, entry) && p.renderEditor) {
     return <div className="mb-detail mb-detail--editing">{p.renderEditor(entry, h.closeEditor)}</div>;
   }
 
-  const type = typeLabel(locale, entry.type);
-  const kind = kindLabel(locale, entry.kind);
   const tags = (entry.tags ?? []).filter(Boolean);
   const all = (p.actions ?? []).filter((a) => !a.editor || !!p.renderEditor);
   const normal = all.filter((a) => !a.danger);
@@ -71,7 +131,7 @@ export function EntryDetail(p: EntryDetailProps) {
     <button
       key={a.id}
       type="button"
-      className={a.danger ? "mb-btn mb-btn--danger mb-btn--spaced" : "mb-btn"}
+      className={a.danger ? "mb-act mb-act--danger" : "mb-act"}
       disabled={a.disabled || h.busyId !== null}
       title={a.disabled ? a.reason || undefined : undefined}
       onClick={() => h.trigger(a, entry)}
@@ -79,30 +139,37 @@ export function EntryDetail(p: EntryDetailProps) {
       {a.label}
     </button>
   );
+  const where = whereLine(locale, entry, p.sourceLabel);
+  const trace = traceLine(locale, entry);
+  const showStatus = entry.status !== "active";
 
   return (
-    <article className="mb-detail" aria-busy={h.busyId !== null}>
-      <header className="mb-detail-head">
+    <article className="mb-note" aria-busy={h.busyId !== null} data-testid="mem-note">
+      <header className="mb-note-head">
         {p.onBack && (
-          <button type="button" className="mb-icon-btn" aria-label={t(locale, "backToList")} onClick={p.onBack}>
+          <button type="button" className="mb-icon-btn mb-back" aria-label={t(locale, "backToList")} onClick={p.onBack}>
             <LeftOutlined aria-hidden="true" />
           </button>
         )}
-        <span className="mb-kicker">{p.sourceLabel ?? sourceFallbackLabel(locale, entry.source)}</span>
-        <span className="mb-mono mb-detail-id" title={entry.id}>{entry.id}</span>
+        <span className="mb-note-where">{where}</span>
+        {p.onClose && (
+          <button type="button" className="mb-icon-btn" aria-label={t(locale, "close")} onClick={p.onClose}>
+            <CloseGlyph />
+          </button>
+        )}
       </header>
-      <h3 className="mb-detail-title">{entry.title || entry.id}</h3>
-      <div className="mb-detail-badges">
-        <EntryBadges entry={entry} locale={locale} showActiveStatus />
-        {type && <span className="mb-badge">{type}</span>}
-        {kind && <span className="mb-badge">{kind}</span>}
-        {entry.personaName && <span className="mb-badge">{entry.personaName}</span>}
-      </div>
+      <h3 className="mb-note-title">{entry.title || entry.id}</h3>
+      {entry.summary && entry.summary !== entry.title && <p className="mb-note-hook">{entry.summary}</p>}
 
       {all.length > 0 && (
-        <div className="mb-detail-actions" role="group" aria-label={t(locale, "actions")}>
+        <div className="mb-note-actions" role="group" aria-label={t(locale, "actions")}>
           {normal.map(renderAction)}
-          {danger.map(renderAction)}
+          {danger.length > 0 && (
+            <details className="mb-more">
+              <summary aria-label={t(locale, "moreOptions")}>{t(locale, "more")}</summary>
+              <span className="mb-more-body">{danger.map(renderAction)}</span>
+            </details>
+          )}
         </div>
       )}
       {all.length === 0 && p.readonlyNote && <p className="mb-readonly">{p.readonlyNote}</p>}
@@ -112,47 +179,44 @@ export function EntryDetail(p: EntryDetailProps) {
           {h.error}
         </p>
       )}
+      <ActionPrompt h={h} locale={locale} />
 
-      {(entry.body || entry.summary) && (
-        <div className="mb-detail-body">
-          {entry.body || entry.summary}
-        </div>
+      {entry.status === "invalid" && (
+        <p className="mb-notice mb-notice--invalid">
+          <AlertCircle aria-hidden="true" />
+          {statusLabel(locale, entry.status)}
+          {entry.invalidReason ? `：${entry.invalidReason}` : ""}
+          {entry.supersededBy ? ` · ${t(locale, "supersededBy")} ${entry.supersededBy}` : ""}
+        </p>
       )}
 
-      <dl className="mb-meta">
-        {(entry.workspace || entry.workspaceUnknown) && (
-          <MetaRow k={t(locale, "workspace")}>
-            {entry.workspaceUnknown
-              ? `${t(locale, "unknownWorkspace")}（${entry.workspaceBucket ?? ""}）`
-              : entry.workspaceName || entry.workspace}
-            {entry.workspaceCurrent ? ` · ${t(locale, "currentTag")}` : ""}
-          </MetaRow>
-        )}
-        <MetaRow k={t(locale, "status")}>
-          {statusLabel(locale, entry.status)}
-          {/* 「共享」对画像每条都成立，不进状态行。 */}
-          {entry.space && entry.space !== "shared" ? ` · ${spaceLabel(locale, entry.space)}` : ""}
-        </MetaRow>
-        {entry.mode && <MetaRow k={t(locale, "mode")}>{entry.modeLabel || t(locale, "generalMode")}</MetaRow>}
-        {tags.length > 0 && <MetaRow k={t(locale, "tags")}>{tags.join(" · ")}</MetaRow>}
-        {entry.domain && (
-          <MetaRow k={t(locale, "domain")}>
-            {entry.domain}
-            {entry.subcategory ? ` / ${entry.subcategory}` : ""}
-          </MetaRow>
-        )}
-        {(entry.sourceSession || entry.sourceMessage) && (
-          <MetaRow k={t(locale, "provenance")}>
-            {entry.sourceSession || "—"}
-            {entry.sourceMessage ? ` · ${entry.sourceMessage}` : ""}
-          </MetaRow>
-        )}
-        {entry.createdAt && <MetaRow k={t(locale, "createdAt")}>{fmtTime(entry.createdAt, locale)}</MetaRow>}
-        {entry.updatedAt && <MetaRow k={t(locale, "updatedAt")}>{fmtTime(entry.updatedAt, locale)}</MetaRow>}
-        {entry.lastUsedAt && <MetaRow k={t(locale, "lastUsedAt")}>{fmtTime(entry.lastUsedAt, locale)}</MetaRow>}
-        {entry.archivedAt && <MetaRow k={t(locale, "archivedAt")}>{fmtTime(entry.archivedAt, locale)}</MetaRow>}
-      </dl>
+      <div className="mb-note-body">
+        {entry.body
+          ? (p.renderMarkdown ? p.renderMarkdown(entry.body) : <span className="mb-note-plain">{entry.body}</span>)
+          : entry.summary || <span className="mb-note-empty">{t(locale, "detailEmptyHint")}</span>}
+      </div>
+
+      <footer className="mb-note-foot">
+        {tags.length > 0 && <p className="mb-note-tags">{tags.map((x) => <span key={x}>{x}</span>)}</p>}
+        <p className="mb-note-trace">
+          <span className="mb-mono mb-note-id" title={entry.id}>{entry.id}</span>
+          {showStatus && <span data-status={entry.status}>{statusLabel(locale, entry.status)}</span>}
+          <span>{trace}</span>
+          {entry.createdAt && <span>{t(locale, "createdAt")} {fmtTime(entry.createdAt, locale)}</span>}
+          {entry.updatedAt && entry.updatedAt !== entry.createdAt && <span>{t(locale, "updatedAt")} {fmtTime(entry.updatedAt, locale)}</span>}
+          {entry.invalidAt && <span>{t(locale, "invalidAt")} {fmtTime(entry.invalidAt, locale)}</span>}
+          {entry.archivedAt && <span>{t(locale, "archivedAt")} {fmtTime(entry.archivedAt, locale)}</span>}
+        </p>
+      </footer>
       {p.children}
     </article>
+  );
+}
+
+function CloseGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+      <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+    </svg>
   );
 }

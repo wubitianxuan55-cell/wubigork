@@ -231,14 +231,6 @@ type DesireStack struct {
 	Slots []*Desire `json:"slots"`
 }
 
-// OfflineThought P2-4 离线思维
-type OfflineThought struct {
-	ID        string    `json:"id"`
-	Content   string    `json:"content"`
-	CreatedAt time.Time `json:"createdAt"`
-	Delivered bool      `json:"delivered"`
-}
-
 // ─── 表达参数 ──────────────────────────────────────────────────
 
 // ExpressionParams L5 表达参数
@@ -312,17 +304,14 @@ type FullState struct {
 	Personality          PersonalitySlice      `json:"personality"`
 	UserProfile          *UserProfile          `json:"userProfile,omitempty"`
 	DesireStack          DesireStack           `json:"desireStack"`
-	OfflineThoughts      []OfflineThought      `json:"offlineThoughts"`
 	EmergencePersistence *EmergencePersistence `json:"emergencePersistence,omitempty"`
 	FirstMetDate         *time.Time            `json:"firstMetDate,omitempty"`
 	AckemBirthday        *time.Time            `json:"ackemBirthday,omitempty"`
 	OriginExposure       *OriginExposure       `json:"originExposure,omitempty"`
-	// v4.3a: 会客厅关系记忆——关联索引/作息习惯/时间锚点随状态持久化。
-	// 落库由 repos 装配进 memory_associations / user_habits / temporal_anchors 三表
-	// （见 repos/memory_graph.go）；内存态 ↔ 本字段的双向同步见 memory_graph_persist.go。
-	Associations    []Association    `json:"associations,omitempty"`
-	Habits          []UserHabit      `json:"habits,omitempty"`
-	TemporalAnchors []TemporalAnchor `json:"temporalAnchors,omitempty"`
+	// 作息 / 勿扰习惯随状态持久化（落库由 repos 装配进 user_habits 表；内存态 ↔
+	// 本字段的同步见 orchestrator.go 的 restoreHabitsFromState / syncHabitsToState）。
+	// 关联索引与时间锚点已随人格记忆退役（2026-11-29 记忆体系重建）。
+	Habits []UserHabit `json:"habits,omitempty"`
 	// PendingSearch 待补槽位续接状态（众神殿 action-7 最小续接刀）：上一轮
 	// 触发过搜索时记录其查询词与轮次，下一轮用户短答实体（如「明天天气」→
 	// 「四川成都」）时做一次合并检索。随 state_json 持久化（重启续接同样可
@@ -401,10 +390,11 @@ type TurnTraceL3 struct {
 	TopicSource   string        `json:"topicSource,omitempty"`
 	EmergenceType EmergenceType `json:"emergenceType,omitempty"`
 	// 探针归因字段（众神殿人格论证刀0，进度计划/gaea-chat-persona-optimization-20261105.md §1.5）：
-	// Silent 记录的是 CalcSilence、FactsUsed 是活跃事实总数，均不能承担归因；
-	// 验收须看本轮实际注入面。GateLevel/StrategyLevel 是本轮门控与策略档位，
-	// ClampInjected 是 ≤15 字钳制是否注入，InjectedFactIDs 是 Tier B 实际进入
-	// 注入清单的事实 ID（ranked 全量，尾部可能被 TierBCharBudget 截断）。
+	// Silent 记录的是 CalcSilence，不能承担归因；验收须看本轮实际注入面。
+	// GateLevel/StrategyLevel 是本轮门控与策略档位，ClampInjected 是 ≤15 字钳制
+	// 是否注入，InjectedFactIDs 是本轮实际注入的长期记忆名（mnemo 召回；
+	// 字段名为兼容已落库的追踪，内容自 2026-11-29 起是 [MEM:name] 的名字），
+	// FactsUsed 是它的条数。
 	GateLevel       string   `json:"gateLevel,omitempty"`
 	StrategyLevel   string   `json:"strategyLevel,omitempty"`
 	ClampInjected   bool     `json:"clampInjected,omitempty"`
@@ -440,61 +430,10 @@ type RhythmDecision struct {
 	Instruction    string     `json:"instruction"`
 }
 
-// ─── 记忆系统类型 ──────────────────────────────────────────────
-
-// MemoryFact 核心记忆事实
-type MemoryFact struct {
-	ID              string    `json:"id"`
-	Domain          string    `json:"domain"`
-	Subcategory     string    `json:"subcategory"`
-	Subject         string    `json:"subject"`
-	Summary         string    `json:"summary"`
-	Weight          float64   `json:"weight"`
-	Confidence      float64   `json:"confidence"`
-	Status          string    `json:"status"` // active/retired
-	SelfRelevance   float64   `json:"selfRelevance"`
-	Triggers        []string  `json:"triggers"`
-	SourceSessionID string    `json:"sourceSessionId"`
-	SourceTurnIndex int       `json:"sourceTurnIndex"`
-	CreatedAt       time.Time `json:"createdAt"`
-	UpdatedAt       time.Time `json:"updatedAt"`
-	Tier            string    `json:"tier,omitempty"`         // core/archival
-	Sensitivity     string    `json:"sensitivity,omitempty"`  // normal/avoid
-	PrivacyLevel    string    `json:"privacyLevel,omitempty"` // normal/intimate/explicit
-	// P1新增字段（对齐 ackem MemoryFact）
-	EmotionalContext *EmotionalContext `json:"emotionalContext,omitempty"` // 写入时的情感快照
-	UpdateTrail      []string          `json:"updateTrail,omitempty"`      // 合并时间轨迹
-	DerivedFrom      []string          `json:"derivedFrom,omitempty"`      // consolidated 溯源 ID
-	FactLayer        string            `json:"factLayer,omitempty"`        // raw/consolidated
-	AgeMeta          *AgeMeta          `json:"ageMeta,omitempty"`          // 年龄元数据
-}
-
-// AgeMeta 年龄元数据（对齐 ackem types AgeMeta）
-type AgeMeta struct {
-	Age          int    `json:"age"`
-	BirthdayMMDD string `json:"birthdayMMDD,omitempty"`
-	BirthYear    int    `json:"birthYear,omitempty"`
-	RecordedAt   string `json:"recordedAt,omitempty"`
-	IsEstimate   bool   `json:"isEstimate"`
-}
-
-// Episode 情节记忆片段
-type Episode struct {
-	ID                 string    `json:"id"`
-	Summary            string    `json:"summary"`
-	EmotionalIntensity float64   `json:"emotionalIntensity"`
-	DominantEmotion    string    `json:"dominantEmotion"`
-	Keywords           []string  `json:"keywords"`
-	PrevEpisodeID      *string   `json:"prevEpisodeId,omitempty"`
-	SourceSessionID    string    `json:"sourceSessionId"`
-	StartTurn          int       `json:"startTurn"`
-	EndTurn            int       `json:"endTurn"`
-	CreatedAt          time.Time `json:"createdAt"`
-}
-
 // ─── 习惯系统 ──────────────────────────────────────────────────
 
-// UserHabit 用户习惯槽
+// UserHabit 用户习惯槽（勿扰 / 作息；行为特性，不是长期记忆——长期记忆自
+// 2026-11-29 起统一在 mnemo，本包经 MemoryPrefix / RecallMemory 两个接缝使用）。
 type UserHabit struct {
 	ID              string  `json:"id"`
 	Type            string  `json:"type"`              // dnd/suppress_type/health_reminder
@@ -512,19 +451,6 @@ type UserHabit struct {
 	Note            string  `json:"note,omitempty"`
 	CreatedAt       int64   `json:"createdAt"`
 	UpdatedAt       int64   `json:"updatedAt"`
-}
-
-// ─── 关联索引 ──────────────────────────────────────────────────
-
-// Association 记忆关联边
-type Association struct {
-	ID              string  `json:"id"`
-	FactIDA         string  `json:"factIdA"`
-	FactIDB         string  `json:"factIdB"`
-	AssociationType string  `json:"associationType"` // temporal/entity/event_chain/emotion_peak/self_reference/thematic
-	Strength        float64 `json:"strength"`        // 0-1
-	CreatedAt       int64   `json:"createdAt"`
-	LastActivatedAt int64   `json:"lastActivatedAt"`
 }
 
 // ─── 检索类型 ──────────────────────────────────────────────────

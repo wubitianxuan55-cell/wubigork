@@ -6,9 +6,9 @@ const DISABLED_COMMAND_PREFIXES = ["schedule", "cad"] as const;
 // 工具面；引擎侧 wenxue_tool_policy.go 按组反查整组拒绝，此处同口径）。
 const DISABLED_TOOL_PREFIXES = ["schedule_", "cad_", "cost_", "longdoc_", "proposal_"] as const;
 
-// 办公域工具（刀1 引擎侧物理卸载的同一批；fact_* 三件为首刀收口批除名
-// 2026-11-15 众神殿）：本地面板兜底不展示。与 wenxue_tool_policy.go 同源
-// 对齐，改名单两处同批。
+// 办公域工具（刀1 引擎侧物理卸载的同一批）：本地面板兜底不展示。与
+// wenxue_tool_policy.go 同源对齐，改名单两处同批。（fact_* 三件已于 2026-11-29
+// 随记忆体系从零重建全局删除，名单里不再列。）
 const DISABLED_TOOL_NAMES = [
   "office_generate", "office_batch",
   "docx_apply", "pptx_apply",
@@ -19,7 +19,6 @@ const DISABLED_TOOL_NAMES = [
   "cost_library", // 造价库维护（2026-11-25 进引擎侧 deny 名单，此处同批补齐）
   "chart_gen", "diagram_gen", "diagram", "doc_render", "format_convert",
   "screen_capture", "semantic_search",
-  "fact_add", "fact_list", "fact_clear",
   "browser_",
   // 图文瘦身刀（2026-11-16）：写作闭环外的面板杂音，引擎侧 wenxue_tool_policy.go
   // 同源（含 boot 直注册件，boot.addGated 同闸）。multi_edit / edit_lines / replace 已于

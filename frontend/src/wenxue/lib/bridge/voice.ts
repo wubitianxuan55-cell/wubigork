@@ -8,18 +8,13 @@ export interface VoiceBindings {
   // VoiceApplySettings 部分更新语音设置（patch 增量合并；wailsjsCompat 直调转正，
   // useChatVoice / 语音设置面板 / 模型中心 BindSection / api/settings.ts 消费）。
   VoiceApplySettings(patch: Record<string, unknown>): Promise<void>;
-  // ── Whisper 轻语读取/写入族（Go VoiceB 门面，同批转正；角色记忆面板
-  // CharacterMemoryModal 与轻语记忆 WhisperMemoryModal 消费）──
+  // ── Whisper 轻语状态读取（Go VoiceB 门面，同批转正；角色库的角色档案弹窗
+  // CharacterMemoryModal 消费）。旧的事实读写族随 2026-11-29 记忆体系重建退役：
+  // 角色的长期记忆走 MemoryBindings 的 Memory*（板块 chat）──
   // WhisperGetState 返回人格状态快照（情绪/关系/人格维度/欲望栈/总轮次）。
   WhisperGetState(personalityID: string): Promise<Record<string, unknown>>;
-  // WhisperGetFacts 返回人格已沉淀事实列表。
-  WhisperGetFacts(personalityID: string): Promise<Array<Record<string, unknown>>>;
   // WhisperGetTraces 返回人格最近对话追踪（TurnTrace 列表）。
   WhisperGetTraces(personalityID: string): Promise<Array<Record<string, unknown>>>;
-  // WhisperDeleteFact 按 factID 删除一条事实。
-  WhisperDeleteFact(personalityID: string, factID: string): Promise<void>;
-  // WhisperUpdateFact 对既有事实做字段级部分更新（updates 只写给定键）。
-  WhisperUpdateFact(personalityID: string, factID: string, updates: Record<string, unknown>): Promise<void>;
   // ── 批次二 wailsjsCompat 双轨退役转正（Go VoiceB 门面，同名前缀）──
   // VoiceGetSettings 读取语音设置快照（与 VoiceApplySettings patch 写配对）。
   VoiceGetSettings(): Promise<Record<string, unknown>>;

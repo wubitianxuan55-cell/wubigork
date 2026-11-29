@@ -5,6 +5,8 @@
 package whisper
 
 import (
+	"fmt"
+	"strings"
 	"time"
 )
 
@@ -140,4 +142,23 @@ func DetectSeason(now time.Time) string {
 // IsSpecialSeason 是否为特殊季节
 func IsSpecialSeason(season string) bool {
 	return season == "winter" || season == "spring"
+}
+
+// BuildTemporalSeedTierBBlock 把高优先级的特殊日期（初次见面整百日 / 整月）
+// 写成本轮的时间提示。日期只来自 companion_state（初次见面日与角色生日）；
+// 人格记忆的时间锚点与图谱联想已随记忆退役（2026-11-29）。
+func BuildTemporalSeedTierBBlock(signal *TemporalSignal) string {
+	if signal == nil {
+		return ""
+	}
+	var parts []string
+	for _, sd := range signal.SpecialDates {
+		if sd.Priority == "high" {
+			parts = append(parts, fmt.Sprintf("今天%s。你可以自然地提起这个特别的日子。", sd.Label))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "【时间感知 · 今天特别】\n" + strings.Join(parts, "\n")
 }

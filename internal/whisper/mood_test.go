@@ -196,22 +196,6 @@ func TestMood_FullStatePersistence(t *testing.T) {
 	}
 }
 
-// TestApplyMemoryEcho_PreservesMood 记忆回声按值拷贝 EmotionState，Mood 应保留。
-func TestApplyMemoryEcho_PreservesMood(t *testing.T) {
-	es := EmotionState{
-		Aff: 10, Sec: 10, Aro: 10, Dom: 10,
-		PrimaryLabel: "CALM_RATIONAL",
-		Mood:         [4]float64{3, -4, 5, -6},
-	}
-	got := ApplyMemoryEcho(es, MemoryEcho{Aff: 20, Sec: -20})
-	if got.Mood != es.Mood {
-		t.Fatalf("记忆回声应保留 Mood: got %v, want %v", got.Mood, es.Mood)
-	}
-	if got.Aff != 30 || got.Sec != -10 {
-		t.Fatalf("记忆回声应叠加四维: got %+v", got)
-	}
-}
-
 // TestMoodLowAroAffMean_Threshold 低落判定阈值常量语义：均值 = (Aro+Aff)/2。
 func TestMoodLowAroAffMean_Threshold(t *testing.T) {
 	low := [4]float64{-30, 0, -25, 0}  // (Aro+Aff)/2 = -27.5 < -20 → 低落

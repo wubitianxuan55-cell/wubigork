@@ -85,12 +85,13 @@ function sectionsFromUnified(
       rows: v.semantic.map((h) => ({ file: h.kind, context: h.text })),
     })
   }
-  if (v.brain?.length) {
+  // 记忆命中（2026-11-29 记忆体系从零重建：原 brain 三脑命中换成 memory）。
+  if (v.memory?.length) {
     out.push({
       key: 'brain',
       label: t('shell.search.brain'),
       icon: <FileTextOutlined style={{ color: '#f472b6' /* hex-exempt 分类识别色 */ }} />,
-      rows: v.brain.map((h) => ({ file: `${h.brain} · ${h.entity}`, context: h.text })),
+      rows: v.memory.map((h) => ({ file: `${h.entry.workspaceName || h.entry.board} · ${h.entry.title || h.entry.id}`, context: h.entry.summary || h.entry.body || '' })),
     })
   }
   return out

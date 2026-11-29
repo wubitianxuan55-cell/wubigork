@@ -21,8 +21,6 @@ import (
 // 方法体零改动——纯委托给 App 实例（b.a.<Method>）。
 type OfficeB struct{ a *App }
 
-func (b *OfficeB) GaeaAcceptMergeSuggestion(keep string, archive string) (string, error) { return b.a.GaeaAcceptMergeSuggestion(keep, archive) }
-func (b *OfficeB) GaeaAcceptSkillSuggestion(candidate interface{}) (string, error) { return b.a.GaeaAcceptSkillSuggestion(candidate) }
 func (b *OfficeB) GaeaAddMCPServer(input MCPServerInput) (int, error) { return b.a.GaeaAddMCPServer(input) }
 func (b *OfficeB) GaeaAddPermissionRule(list string, rule string) error { return b.a.GaeaAddPermissionRule(list, rule) }
 func (b *OfficeB) GaeaAgentNetwork(sessionPath string) (trajectory.AgentNetwork, error) { return b.a.GaeaAgentNetwork(sessionPath) }
@@ -48,7 +46,6 @@ func (b *OfficeB) GaeaCancel() { b.a.GaeaCancel() }
 func (b *OfficeB) GaeaCapabilities() CapabilitiesView { return b.a.GaeaCapabilities() }
 func (b *OfficeB) GaeaCaptureScreen() (string, error) { return b.a.GaeaCaptureScreen() }
 func (b *OfficeB) GaeaCaptureSkill(in SkillCaptureInput) (SkillCaptureResult, error) { return b.a.GaeaCaptureSkill(in) }
-func (b *OfficeB) GaeaChangeFactType(name string, typ string) (string, error) { return b.a.GaeaChangeFactType(name, typ) }
 func (b *OfficeB) GaeaCheckUpdate() (*UpdateInfo, error) { return b.a.GaeaCheckUpdate() }
 func (b *OfficeB) GaeaCommands() []CommandInfo { return b.a.GaeaCommands() }
 func (b *OfficeB) GaeaContext() ContextInfo { return b.a.GaeaContext() }
@@ -92,15 +89,11 @@ func (b *OfficeB) GaeaDocumentLint(rel string) (standard.LintReport, error) { re
 func (b *OfficeB) GaeaDocxAcceptChanges(rel string, accept bool) (PreviewResult, error) { return b.a.GaeaDocxAcceptChanges(rel, accept) }
 func (b *OfficeB) GaeaDocxApplyEdit(rel string, selectedText string, replacement string) (PreviewResult, error) { return b.a.GaeaDocxApplyEdit(rel, selectedText, replacement) }
 func (b *OfficeB) GaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, error) { return b.a.GaeaExportDeliverable(in) }
-func (b *OfficeB) GaeaFactBase() FactBaseView { return b.a.GaeaFactBase() }
-func (b *OfficeB) GaeaFactBaseClear() error { return b.a.GaeaFactBaseClear() }
-func (b *OfficeB) GaeaFactBasePromote() (int, error) { return b.a.GaeaFactBasePromote() }
 func (b *OfficeB) GaeaFamilyEvents(sessionPath string) (trajectory.FamilyEventStream, error) { return b.a.GaeaFamilyEvents(sessionPath) }
 func (b *OfficeB) GaeaFileIndexRebuild() (*tasks.Task, error) { return b.a.GaeaFileIndexRebuild() }
 func (b *OfficeB) GaeaFileSearch(query string, limit int, exclude []string) []FileSearchHit { return b.a.GaeaFileSearch(query, limit, exclude) }
 func (b *OfficeB) GaeaFileSemanticSearch(query string, topN int) ([]FileSemanticHit, error) { return b.a.GaeaFileSemanticSearch(query, topN) }
 func (b *OfficeB) GaeaFileTreeWatch(paths []string, exclude []string) error { return b.a.GaeaFileTreeWatch(paths, exclude) }
-func (b *OfficeB) GaeaForget(name string) error { return b.a.GaeaForget(name) }
 func (b *OfficeB) GaeaFork(turn int) error { return b.a.GaeaFork(turn) }
 func (b *OfficeB) GaeaGitCommit(message string) (string, error) { return b.a.GaeaGitCommit(message) }
 func (b *OfficeB) GaeaGitCommitDetail(hash string) (GitCommitDetail, error) { return b.a.GaeaGitCommitDetail(hash) }
@@ -153,7 +146,6 @@ func (b *OfficeB) GaeaReadFilePage(rel string, offset int64) (workbench.TextPage
 func (b *OfficeB) GaeaReadTextFile(rel string) (workbench.TextFile, error) { return b.a.GaeaReadTextFile(rel) }
 func (b *OfficeB) GaeaRecognizeImage(imagePath string, prompt string) (string, error) { return b.a.GaeaRecognizeImage(imagePath, prompt) }
 func (b *OfficeB) GaeaReload() (GaeaReloadResult, error) { return b.a.GaeaReload() }
-func (b *OfficeB) GaeaRemember(scope string, note string) (string, error) { return b.a.GaeaRemember(scope, note) }
 func (b *OfficeB) GaeaRemoveMCPServer(name string) error { return b.a.GaeaRemoveMCPServer(name) }
 func (b *OfficeB) GaeaRemovePermissionRule(list string, rule string) error { return b.a.GaeaRemovePermissionRule(list, rule) }
 func (b *OfficeB) GaeaRemoveRecentWorkspace(path string) error { return b.a.GaeaRemoveRecentWorkspace(path) }
@@ -170,7 +162,6 @@ func (b *OfficeB) GaeaRollbackRecord(id string) error { return b.a.GaeaRollbackR
 func (b *OfficeB) GaeaRouteIntent(text string, dryRun bool) IntentResult { return b.a.GaeaRouteIntent(text, dryRun) }
 func (b *OfficeB) GaeaRunning() bool { return b.a.GaeaRunning() }
 func (b *OfficeB) GaeaSaveAttachmentFile(fileName string, base64Data string) (string, error) { return b.a.GaeaSaveAttachmentFile(fileName, base64Data) }
-func (b *OfficeB) GaeaSaveDoc(path string, body string) (string, error) { return b.a.GaeaSaveDoc(path, body) }
 func (b *OfficeB) GaeaSaveFileAs(defaultName string, base64Data string) (string, error) { return b.a.GaeaSaveFileAs(defaultName, base64Data) }
 func (b *OfficeB) GaeaSavePastedImage(dataURL string) (string, error) { return b.a.GaeaSavePastedImage(dataURL) }
 func (b *OfficeB) GaeaSaveProvider(p ProviderView) error { return b.a.GaeaSaveProvider(p) }
@@ -240,11 +231,9 @@ func (b *OfficeB) GaeaTrajectory(sessionPath string) (trajectory.Trajectory, err
 func (b *OfficeB) GaeaUnarchiveSession(path string) (string, error) { return b.a.GaeaUnarchiveSession(path) }
 func (b *OfficeB) GaeaUnifiedSearch(query string, topN int, scope string) (UnifiedSearchView, error) { return b.a.GaeaUnifiedSearch(query, topN, scope) }
 func (b *OfficeB) GaeaUnpinMaterial(rel string) []FileSearchHit { return b.a.GaeaUnpinMaterial(rel) }
-func (b *OfficeB) GaeaUpdateFact(name string, body string) (string, error) { return b.a.GaeaUpdateFact(name, body) }
 func (b *OfficeB) GaeaUploadsList(root string) []UploadFileRow { return b.a.GaeaUploadsList(root) }
 func (b *OfficeB) GaeaVerifyRecord(id string) (evidence.Verdict, error) { return b.a.GaeaVerifyRecord(id) }
 func (b *OfficeB) GaeaVersion() string { return b.a.GaeaVersion() }
-func (b *OfficeB) GaeaWenxueMemoryBrowse() WenxueMemoryBrowseView { return b.a.GaeaWenxueMemoryBrowse() }
 func (b *OfficeB) GaeaWorkspaceSearch(query string, limit int) []WorkspaceSearchHit { return b.a.GaeaWorkspaceSearch(query, limit) }
 func (b *OfficeB) GaeaWorkspaceUploadAbort(token string) error { return b.a.GaeaWorkspaceUploadAbort(token) }
 func (b *OfficeB) GaeaWorkspaceUploadAppend(token string, base64Chunk string) error { return b.a.GaeaWorkspaceUploadAppend(token, base64Chunk) }

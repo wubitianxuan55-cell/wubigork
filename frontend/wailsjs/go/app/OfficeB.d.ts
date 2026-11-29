@@ -14,10 +14,6 @@ import {control} from '../models';
 import {pptxedit} from '../models';
 import {skillstats} from '../models';
 
-export function GaeaAcceptMergeSuggestion(arg1:string,arg2:string):Promise<string>;
-
-export function GaeaAcceptSkillSuggestion(arg1:any):Promise<string>;
-
 export function GaeaAddMCPServer(arg1:app.MCPServerInput):Promise<number>;
 
 export function GaeaAddPermissionRule(arg1:string,arg2:string):Promise<void>;
@@ -67,8 +63,6 @@ export function GaeaCapabilities():Promise<app.CapabilitiesView>;
 export function GaeaCaptureScreen():Promise<string>;
 
 export function GaeaCaptureSkill(arg1:app.SkillCaptureInput):Promise<app.SkillCaptureResult>;
-
-export function GaeaChangeFactType(arg1:string,arg2:string):Promise<string>;
 
 export function GaeaCheckUpdate():Promise<app.UpdateInfo>;
 
@@ -156,12 +150,6 @@ export function GaeaDocxApplyEdit(arg1:string,arg2:string,arg3:string):Promise<a
 
 export function GaeaExportDeliverable(arg1:app.ExportDeliverableInput):Promise<app.ExportDeliverableResult>;
 
-export function GaeaFactBase():Promise<app.FactBaseView>;
-
-export function GaeaFactBaseClear():Promise<void>;
-
-export function GaeaFactBasePromote():Promise<number>;
-
 export function GaeaFamilyEvents(arg1:string):Promise<trajectory.FamilyEventStream>;
 
 export function GaeaFileIndexRebuild():Promise<tasks.Task>;
@@ -171,8 +159,6 @@ export function GaeaFileSearch(arg1:string,arg2:number,arg3:Array<string>):Promi
 export function GaeaFileSemanticSearch(arg1:string,arg2:number):Promise<Array<app.FileSemanticHit>>;
 
 export function GaeaFileTreeWatch(arg1:Array<string>,arg2:Array<string>):Promise<void>;
-
-export function GaeaForget(arg1:string):Promise<void>;
 
 export function GaeaFork(arg1:number):Promise<void>;
 
@@ -278,8 +264,6 @@ export function GaeaRecognizeImage(arg1:string,arg2:string):Promise<string>;
 
 export function GaeaReload():Promise<app.GaeaReloadResult>;
 
-export function GaeaRemember(arg1:string,arg2:string):Promise<string>;
-
 export function GaeaRemoveMCPServer(arg1:string):Promise<void>;
 
 export function GaeaRemovePermissionRule(arg1:string,arg2:string):Promise<void>;
@@ -311,8 +295,6 @@ export function GaeaRouteIntent(arg1:string,arg2:boolean):Promise<app.IntentResu
 export function GaeaRunning():Promise<boolean>;
 
 export function GaeaSaveAttachmentFile(arg1:string,arg2:string):Promise<string>;
-
-export function GaeaSaveDoc(arg1:string,arg2:string):Promise<string>;
 
 export function GaeaSaveFileAs(arg1:string,arg2:string):Promise<string>;
 
@@ -452,15 +434,11 @@ export function GaeaUnifiedSearch(arg1:string,arg2:number,arg3:string):Promise<a
 
 export function GaeaUnpinMaterial(arg1:string):Promise<Array<app.FileSearchHit>>;
 
-export function GaeaUpdateFact(arg1:string,arg2:string):Promise<string>;
-
 export function GaeaUploadsList(arg1:string):Promise<Array<app.UploadFileRow>>;
 
 export function GaeaVerifyRecord(arg1:string):Promise<evidence.Verdict>;
 
 export function GaeaVersion():Promise<string>;
-
-export function GaeaWenxueMemoryBrowse():Promise<app.WenxueMemoryBrowseView>;
 
 export function GaeaWorkspaceSearch(arg1:string,arg2:number):Promise<Array<app.WorkspaceSearchHit>>;
 

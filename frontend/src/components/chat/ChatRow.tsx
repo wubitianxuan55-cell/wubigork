@@ -16,6 +16,7 @@ import { MarkdownContent } from '../MarkdownContent'
 import AnsweredByLine from './AnsweredByLine'
 import type { AnsweredByInfo } from './AnsweredByLine'
 import { SearchCard } from './SearchCard'
+import { MemoryNoteCard } from './MemoryNoteCard'
 import type { ChatMsg } from '../../pages/chat/types'
 import { useGenuiScope } from '../../genui/scope'
 import { buildMarkdownGenuiOverrides } from './genuiAdapter'
@@ -229,6 +230,8 @@ export const ChatRow: React.FC<ChatRowProps> = ({
         </div>
       )}
       {!msg.error && !msg.streaming && <SearchCard value={msg.extra?.search} onOpenSources={onOpenSources} />}
+      {/* 模型经 remember 提出的记忆：预填便签卡，用户存下才落盘（流式 / 错误 / 用户行不渲染） */}
+      {!msg.error && !msg.streaming && msg.role === 'assistant' && <MemoryNoteCard value={msg.extra?.memory_requests} />}
       {msg.content && !msg.streaming && (
         <div className={`chat-msg-actions${msg.extra?.answered_by != null ? ' has-metrics' : ''}`}>
           <Tooltip title={copied ? '已复制' : '复制'}>

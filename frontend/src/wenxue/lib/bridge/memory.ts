@@ -1,74 +1,104 @@
-// memory.ts — MemoryBindings（AppBindings 分域接口之一，Go MemoryB 门面）：
-// 办公记忆/记忆中枢/轻语（Whisper）/微信触点/角色库之外的记忆与画像域
-// （图文板块：知识库面已随 2026-11-15 刀0 撤除）。
+// memory.ts — MemoryBindings（AppBindings 分域接口之一，Go MemoryB 门面）——文学树
+// 的那份：与办公树同形（同一组 Go 绑定）。跨树运行期 import 会破坏板块隔离，所以
+// 接口在两棵树各述一遍；改绑定时两处同批。
+//
+// 2026-11-29 记忆体系从零重建：记忆的浏览与管理只剩这一组 GaeaMemory*（后端
+// internal/app/gaea_mnemo_bindings.go）。一套绑定四处挂载——中枢跨板块、跨工作区，
+// 办公 / 文学 / 绘梦面板只取本板块——范围全由 MemFilterView 入参决定。写入口只有
+// 这里的界面手写直接存，和引擎里的 remember 工具（恒弹确认卡）。旧的人格记忆族
+// （事实 / 情节 / 时间锚点 / 重述 / 图谱子图 / 因果解释 / 归档导出及其回放）同批
+// 从 Go 绑定面删除——聊天人格的长期记忆就是板块 chat，走上面这组 Memory*。
 import type {
+  AIFeedbackBatch,
+  AIFeedbackItem,
+  AIFeedbackPair,
+  AIFeedbackPatch,
   DatabaseOverview,
-  MemoryArchivedPage,
-  MemoryLifecycleView,
-  MemoryEvalReport,
-  MemoryDuplicateView,
-  MemoryGraphView,
-  SemanticGraphView,
-  MemoryHubOverview,
-  MemorySuggestionsView,
-  MemoryView,
-  ProfileFactView,
-  SkillSuggestion,
+  MemDocsView,
+  MemEntryDetailView,
+  MemEntryView,
+  MemFilterView,
+  MemGraphView,
+  MemOverviewView,
+  MemPageView,
+  MemRecallView,
+  MemSourceView,
+  MemStatusView,
+  MemSyncStats,
+  MemWorkspaceView,
   UploadFileRow,
   WeixinAssistantStatusRow,
   WeixinAssistantView,
   WeixinReminderConfigView,
   WeixinReminderView,
-  WhisperAnchorReplayView,
-  WhisperAnchorView,
-  WhisperEpisodeReplayView,
-  WhisperEpisodeView,
-  WhisperMemoryView,
   WhisperProactiveConfigView,
   WhisperProactiveResult,
-  WhisperSubgraph,
 } from "../types";
 // chat 板块契约类型来自 wails 生成物（wails build 自动生成，勿手改生成物本身）。
 import type { whisper } from "../../../../wailsjs/go/models";
 
-import type { AIFeedbackItem } from "../types";
-
 export interface MemoryBindings {
-  // Memory panel: read the loaded REASONIX.md hierarchy + saved auto-memories,
-  // quick-add a note to a scope's REASONIX.md (≡ "#<note>"), and overwrite a doc
-  // from the in-place editor.
-  Memory(): Promise<MemoryView>;
-  // AIFeedbackList/Delete AI 反馈库（2026-11-20：ai_feedback 工具收集，记忆面板
-  // 反馈区查看/删除/导出；Go GaeaAIFeedback* 同名直通，库全局跨板块）。
-  AIFeedbackList(): Promise<AIFeedbackItem[]>;
-  AIFeedbackDelete(id: string): Promise<void>;
-  Remember(scope: string, note: string): Promise<string>;
-  Forget(name: string): Promise<void>;
-  SaveDoc(path: string, body: string): Promise<string>;
-  UpdateFact(name: string, body: string): Promise<string>;
-  ChangeFactType(name: string, type: string): Promise<string>;
-  // SetMemoryEnabled 记忆开关（记忆可控性）：关闭后不再注入画像/规则/事实，
-  // 持久化并重建办公引擎立即生效。
+  // ── 记忆系统（2026-11-29 从零重建，internal/gaea/mnemo）──
+  // SetMemoryEnabled 记忆总开关：关闭后不注入规则文档 / 固化正文 / 索引，也不召回，
+  // 持久化并重建各板块引擎立即生效。
   SetMemoryEnabled(enabled: boolean): Promise<void>;
-  // MemoryPin 固化/解除固化一条办公记忆（5.3 三态生命周期）。
-  MemoryPin(name: string, pinned: boolean): Promise<void>;
-  // MemoryFeedback 助手回答反馈（点赞/点踩）落记忆事件（op=feedback，
-  // v4.238 能力层）：messageID=助手消息 id；rating=up/down；excerpt=回答
-  // 摘要（后端截断）；space=事件行空间标记。消费者=事件图谱/事件日志。
-  MemoryFeedback(messageID: string, rating: string, excerpt: string, space: string): Promise<void>;
-  // MemoryLifecycle 三态生命周期总览（固化/衰减/归档 + 衰减评分）。
-  MemoryLifecycle(): Promise<MemoryLifecycleView>;
-  // MemoryEvalRun 记忆注入体检（市场调研候选2）：对真实库跑装配点同款
-  // 构建器，断言预算/泄漏/悬空五不变量（设计档
-  // docs/gaea-memory-injection-eval-design-2026-09.md）。
-  MemoryEvalRun(): Promise<MemoryEvalReport>;
-  MemorySuggestions(): Promise<MemorySuggestionsView>;
-  // ── 记忆中枢 ──
-  MemoryHubOverview(): Promise<MemoryHubOverview>;
-  ProfileList(): Promise<ProfileFactView[]>;
-  ProfileSave(f: ProfileFactView): Promise<void>;
-  ProfileDelete(name: string): Promise<void>;
-  ProfileConflicts(): Promise<string[]>;
+  // MemorySources 四个板块作为记忆来源的可用性与在用数。
+  MemorySources(): Promise<MemSourceView[]>;
+  // MemoryEntries 按范围列记忆（分页；隐藏作品服务端恒滤；空页也是 []）。
+  MemoryEntries(f: MemFilterView): Promise<MemPageView>;
+  // MemoryEntry 一条记忆的全文 + 旧版本 + 近邻。
+  MemoryEntry(source: string, dir: string, name: string): Promise<MemEntryDetailView>;
+  // MemoryWorkspaces 一个板块的归属目录清单（板块级 / 待认领 / 各工作区）。
+  MemoryWorkspaces(board: string): Promise<MemWorkspaceView[]>;
+  // MemoryRecall 混合检索（与逐轮召回同一条管线），带各臂归因与降级说明。
+  MemoryRecall(f: MemFilterView, query: string, limit: number): Promise<MemRecallView>;
+  // MemoryGraph 神经网络视图：节点 = 在用记忆，连线 = 向量相似度。
+  MemoryGraph(f: MemFilterView, minSim: number, maxPer: number): Promise<MemGraphView>;
+  // MemoryNeighbors 存前查近邻（draft 的 Source / Dir 决定落点与范围）。
+  MemoryNeighbors(draft: MemEntryView): Promise<MemEntryView[]>;
+  // MemoryOverview 中枢汇总：各板块计数、待认领、检索后端健康、项目资料数 /
+  // 会话数 / 附件数。
+  MemoryOverview(): Promise<MemOverviewView>;
+  // MemoryStatus 后端健康 + 各板块引擎会话（工作区、模式、可见数、最近召回轨迹）。
+  MemoryStatus(): Promise<MemStatusView>;
+  // MemoryDocs 某板块当前会话加载的规则文档与可写范围（引擎未就绪报错）。
+  MemoryDocs(board: string): Promise<MemDocsView>;
+  // MemorySave 新建 / 更新一条记忆（同名同目录 = 更新，旧版本留底；落盘前脱敏）。
+  MemorySave(v: MemEntryView): Promise<MemEntryView>;
+  // MemoryRename 改引用键（= 文件名）。
+  MemoryRename(source: string, dir: string, name: string, newName: string): Promise<MemEntryView>;
+  // MemoryArchive / MemoryUnarchive 回收站（可恢复）。
+  MemoryArchive(source: string, dir: string, name: string): Promise<void>;
+  MemoryUnarchive(source: string, dir: string, name: string): Promise<void>;
+  // MemoryInvalidate 标失效（原文保留、不再注入；reason 与 supersededBy 至少给一个）
+  // / MemoryRestore 撤销失效。
+  MemoryInvalidate(source: string, dir: string, name: string, reason: string, supersededBy: string): Promise<void>;
+  MemoryRestore(source: string, dir: string, name: string): Promise<void>;
+  // MemorySetPinned 固化 / 取消固化：固化条目的正文进每场会话的前缀。
+  MemorySetPinned(source: string, dir: string, name: string, pinned: boolean): Promise<void>;
+  // MemoryPurge 彻底删除（文件、旧版本、索引行与使用计数），不可恢复；界面先确认。
+  MemoryPurge(source: string, dir: string, name: string): Promise<void>;
+  // MemoryMove 同一板块内换归属目录（待认领 → 工作区、工作区 ↔ 板块级）；撞名整批拒绝。
+  MemoryMove(source: string, fromDir: string, toDir: string, names: string[], toPath: string): Promise<void>;
+  // MemoryDocAppend 往规则文档追加一行 / MemoryDocWrite 覆盖一份规则文档。
+  MemoryDocAppend(board: string, path: string, note: string): Promise<string>;
+  MemoryDocWrite(board: string, path: string, body: string): Promise<string>;
+  // MemoryRebuild 清空派生索引后全量重建（向量按当前模型重算；使用计数保留）。
+  MemoryRebuild(): Promise<MemSyncStats>;
+  // MemoryRate 回答 👍 / 👎（包 1b）：点踩不弹窗、不写库，只给引擎排一条尾部提示，
+  // 下一轮提醒模型自查被引用的记忆（改记忆仍走 remember 确认卡）。
+  MemoryRate(board: string, rating: string, text: string): Promise<void>;
+
+  // ── AI 反馈（2026-11-29 包 1b）：开发台账，永不进上下文；写入不问用户。这里是分诊面 ──
+  // AIFeedbackList 未并入的全部（出现多的在前）/ Suggestions 疑似重复配对 /
+  // Update 改状态与去向 / Merge 并入 / Delete 删除 / Batch 登记批次并生成交接文档。
+  AIFeedbackList(): Promise<AIFeedbackItem[]>;
+  AIFeedbackSuggestions(): Promise<AIFeedbackPair[]>;
+  AIFeedbackUpdate(id: string, p: AIFeedbackPatch): Promise<AIFeedbackItem>;
+  AIFeedbackMerge(target: string, ids: string[]): Promise<AIFeedbackItem>;
+  AIFeedbackDelete(id: string): Promise<void>;
+  AIFeedbackBatch(ids: string[]): Promise<AIFeedbackBatch>;
+
   // ── 数据库存档（v4.479：本设备聊天记录与上传文件管理）──
   // DatabaseOverview 跨工作区（当前+最近）统计会话/归档/上传文件与磁盘占用。
   DatabaseOverview(): Promise<DatabaseOverview>;
@@ -76,10 +106,9 @@ export interface MemoryBindings {
   UploadsList(root: string): Promise<UploadFileRow[]>;
   // DeleteUpload 删除上传文件（护栏：路径必须落在白名单工作区的 .gaea/uploads 内）。
   DeleteUpload(path: string): Promise<void>;
-  WhisperMemories(): Promise<WhisperMemoryView[]>;
-  // ── v4.3 会客厅：关系图谱 + 主动关心 ──
-  // WhisperGraphSubgraph 返回指定人格关系图谱中以 entity 为中心、hops 跳内子图。
-  WhisperGraphSubgraph(personalityId: string, entity: string, hops: number): Promise<WhisperSubgraph>;
+
+  // ── 轻语（Whisper）主动关心：v4.3 会客厅留存的那一半（人格记忆已并入上面的
+  // 记忆系统，板块 chat）──
   // WhisperProactiveNow 手动触发主动关心评估（「轻语先开口」按钮/定时器共用）。
   WhisperProactiveNow(personalityId: string): Promise<WhisperProactiveResult>;
   // WhisperProactiveConfig 返回主动关心定时推送配置（频控上限/间隔/时窗/开关）。
@@ -115,51 +144,9 @@ export interface MemoryBindings {
   WeixinReminderConfig(): Promise<WeixinReminderConfigView>;
   // WeixinReminderSetConfig 部分更新微信任务化配置（JSON 字符串）。
   WeixinReminderSetConfig(cfgJSON: string): Promise<void>;
-  // WhisperEpisodes 聊天情节记忆（hermes.db，时间倒序）。
-  WhisperEpisodes(): Promise<WhisperEpisodeView[]>;
-  // WhisperEpisodeReplay 情节记忆回放（hermes.db，只读）：按情节 ID 重建原始对话。
-  WhisperEpisodeReplay(episodeId: string): Promise<WhisperEpisodeReplayView>;
-  // WhisperAnchors 轻语时间锚点列表（hermes.db，play 空间纪念日）。
-  WhisperAnchors(): Promise<WhisperAnchorView[]>;
-  // WhisperAnchorReplay 按时间锚点回放「重访那一天」：锚点 → 关联情节 → 原始对话。
-  WhisperAnchorReplay(anchorId: string): Promise<WhisperAnchorReplayView>;
-  // WhisperMemoryRetell 让 gaea 以当前人格口吻把一段记忆重述成故事（LLM 叙事）。
-  WhisperMemoryRetell(kind: "episode" | "anchor", id: string, personalityId: string): Promise<string>;
-  // WhisperCausalExplain 跨事实因果推断：基于图谱「导致」边 + event_chain 关联
-  // 解释「为什么<entity>」，无证据时返回诚实回退文案。
-  WhisperCausalExplain(entity: string, personalityId: string): Promise<string>;
-  // WhisperExportArchive 导出聊天记忆归档（hermes.db → Markdown 分目录），返回文件数。
-  WhisperExportArchive(dir: string): Promise<number>;
   // PickDirectory 系统目录选择对话框，返回所选目录（取消返回空串）。
   PickDirectory(): Promise<string>;
-  MemoryGraph(): Promise<MemoryGraphView>;
-  // SemanticGraph 记忆语义图谱：事件日志投影（entity/event/source 三向边），
-  // 与 MemoryGraph（标签/分类关联图）同一渲染面、不同事实源。
-  SemanticGraph(): Promise<SemanticGraphView>;
-  // ── 做梦 2.0 晨报（纯本地主动预取）──
-  // MemoryMorningBrief 返回「今日晨报」JSON 串（前端 JSON.parse 后渲染）：
-  // work 空间记忆 top5 + 常驻规则 + 近 24h dream 沉淀计数。零 LLM、只读。
-  MemoryMorningBrief(): Promise<string>;
-  // ── 办公记忆查重/合并 ──
-  MemoryDuplicates(min: number): Promise<MemoryDuplicateView[]>;
-  MemoryMerge(targetName: string, sourceNames: string[]): Promise<string>;
-  // ── 办公记忆归档生命周期（T6-8.2 / 记忆统一层）──
-  // MemoryArchivedList 分页列出归档（含超过 90 天的硬删除候选），
-  // 响应含 retentionDays（归档保留期天数，前端展示「归档保留 N 天」）；
-  // MemoryCleanupArchived 硬删除归档超过保留期的事实，返回删除条数（无超期返回 0）；
-  // MemoryUnarchive 恢复一条已归档记忆回活跃列表（误归档可在保留期内一键恢复）；
-  // MemoryUnarchiveBatch 批量恢复（逐条恢复、失败跳过并聚合错误，返回成功数）；
-  // MemorySetRetentionDays 设置归档保留期（天，钳制 [1,730]，持久化生效）。
-  MemoryArchivedList(limit: number, offset: number): Promise<MemoryArchivedPage>;
-  MemoryCleanupArchived(): Promise<number>;
-  MemoryUnarchive(name: string): Promise<void>;
-  MemoryUnarchiveBatch(names: string[]): Promise<number>;
-  MemorySetRetentionDays(days: number): Promise<void>;
   // Herdsman 深挖：数字生命记忆总览（只读）与最近异步操作。
   HerdsmanDigitalLife(): Promise<unknown>;
   HerdsmanOperations(): Promise<unknown>;
-  // 画像冲突裁决
-  ProfileResolveConflict(name: string, prefer: string): Promise<void>;
-  AcceptMergeSuggestion(keep: string, archive: string): Promise<string>;
-  AcceptSkillSuggestion(candidate: SkillSuggestion): Promise<string>;
 }

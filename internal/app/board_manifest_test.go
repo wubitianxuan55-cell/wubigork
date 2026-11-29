@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 
@@ -243,63 +242,5 @@ func TestGetBoardManifestsCanonical(t *testing.T) {
 	got2 := cb.GetBoardManifests()
 	if len(got2) != len(manifests) {
 		t.Errorf("CoreB 委托数量不一致: %d vs %d", len(got2), len(manifests))
-	}
-}
-
-// TestMainBrainDefaultBranchDispatchable 审计 AP9-03 复核回归锁：canonical
-// 清单 + 生产 resolver 装配后，classifyMainBrainIntent 的 default 分支
-// （"gaea","chat"）必须能派发到 ChatGeneral 闭包（审计声称「主脑默认分支
-// 永远派发失败」——实为 moduleOfIntent 误读：gaea.chat→gaea、gaea.create→
-// office 是不同模块，无静默覆盖；此测试钉死该事实防回归）。
-func TestMainBrainDefaultBranchDispatchable(t *testing.T) {
-	a := &App{}
-	a.modules = NewModuleRegistry()
-	if err := a.modules.FillFromManifests(board.Builtins(), a.resolveIntent); err != nil {
-		t.Fatalf("canonical 清单装配失败: %v", err)
-	}
-	moduleID, intent := classifyMainBrainIntent("帮我看看今天的安排")
-	if moduleID != "gaea" || intent != "chat" {
-		t.Fatalf("default 分支应落 (gaea,chat)，实得 (%s,%s)", moduleID, intent)
-	}
-	if !a.modules.Has(moduleID) {
-		t.Fatalf("模块 %q 未注册（默认分支将派发失败）", moduleID)
-	}
-	// resolver 必须给出非 nil 闭包（裸 App 执行闭包会因 core 未装配 panic，
-	// 这里只断言「有 handler」，闭包连通性由 ChatGeneral 自身用例覆盖）。
-	_, h, ok := a.resolveIntent("gaea", "chat")
-	if !ok || h == nil {
-		t.Fatalf("default 分支 (gaea,chat) 解析失败：ok=%v handler=nil=%v", ok, h == nil)
-	}
-	// gaea 板块的双意图各自成模块（gaea.chat→gaea、gaea.create→office），
-	// 装配不得报多意图完整性错误。
-	if a.modules.Err() != nil {
-		t.Fatalf("装配记录了完整性错误: %v", a.modules.Err())
-	}
-}
-
-// TestMainBrainClassifierBranchesDispatchable 审计 AP9-06 可执行部分：分类器
-// （classifyMainBrainIntent）与注册表两套口径的机器对齐守卫——分类器每个
-// 分支的 (module, intent) 硬编码输出，必须在 manifest 驱动装配的注册表中
-// 可派发（模块已注册且声明该意图）。CheckModuleIntegrity 的完整性断言只
-// 覆盖「manifest 声明意图」方向、不覆盖分类器输出，两边漂移时 MainBrainChat
-// 只会在运行期告警跳过（D8 路径）——本守卫把漂移提前到测试期拦红。
-func TestMainBrainClassifierBranchesDispatchable(t *testing.T) {
-	a := &App{}
-	a.initModules()
-	for _, msg := range []string{
-		"写一份标书",     // → office.create
-		"和轻语聊聊天",    // → whisper.chat
-		"画一张星空图",    // → imagegen.generate
-		"帮我看看今天的安排", // → gaea.chat（default 分支）
-	} {
-		moduleID, intent := classifyMainBrainIntent(msg)
-		intents, ok := a.modules.IntentsOf(moduleID)
-		if !ok {
-			t.Errorf("分类器分支 %q → 模块 %q 未注册（MainBrainChat 运行期只会告警跳过）", msg, moduleID)
-			continue
-		}
-		if !slices.Contains(intents, intent) {
-			t.Errorf("分类器分支 %q → (%q,%q)：模块已注册但未声明该意图（Intents=%v）", msg, moduleID, intent, intents)
-		}
 	}
 }

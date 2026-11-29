@@ -10,29 +10,41 @@ import (
 )
 
 // ─── T7-1.1 ③ 跨会话持久化并发安全 + 末轮落库 ──────────────────
+//
+// 2026-11-29 记忆体系重建：这些测试原先拿「事实表行数」当观测面，人格记忆退役后
+// 改看 companion_state 行——并发不互相覆盖、同会话串行、末轮落库这三条性质不变。
 
-// TestPersistConcurrent_NoOverwrite 两会话并发持久化：全局单写锁（persistMu）
-// 串行化「全表读→内存合并→全表替换」，两会话的事实都必须落库（互不覆盖，H3）。
-func TestPersistConcurrent_NoOverwrite(t *testing.T) {
+func openTestWhisperDB(t *testing.T) string {
+	t.Helper()
 	dataRoot := t.TempDir()
 	if _, err := db.GetDatabase(dataRoot); err != nil {
 		t.Fatalf("GetDatabase: %v", err)
 	}
-	defer db.CloseDatabase(dataRoot)
+	t.Cleanup(func() { db.CloseDatabase(dataRoot) })
+	return dataRoot
+}
+
+func loadTestWhisperState(t *testing.T, dataRoot, sessionID string) *whisper.FullState {
+	t.Helper()
+	state, err := repos.LoadCompanionStateFromDB(dataRoot, sessionID)
+	if err != nil {
+		t.Fatalf("LoadCompanionStateFromDB(%s): %v", sessionID, err)
+	}
+	return state
+}
+
+// TestPersistConcurrent_NoOverwrite 两会话并发持久化：全局单写锁（persistMu）
+// 串行化落库，两个会话的状态都必须在库里（互不覆盖）。
+func TestPersistConcurrent_NoOverwrite(t *testing.T) {
+	dataRoot := openTestWhisperDB(t)
 
 	orch1 := whisper.NewOrchestrator("sess-a", whisper.PersonalityPresets[0])
 	orch1.DataRoot = dataRoot
-	orch1.FactStore.Add(whisper.MemoryFact{
-		Domain: "preference", Subcategory: "FOOD", Subject: "用户",
-		Summary: "A喜欢吃辣", Weight: 2, Confidence: 0.9, SourceSessionID: "sess-a",
-	})
+	orch1.State.Counters.TotalTurns = 3
 
 	orch2 := whisper.NewOrchestrator("sess-b", whisper.PersonalityPresets[0])
 	orch2.DataRoot = dataRoot
-	orch2.FactStore.Add(whisper.MemoryFact{
-		Domain: "preference", Subcategory: "DRINK", Subject: "用户",
-		Summary: "B喜欢喝咖啡", Weight: 1, Confidence: 0.9, SourceSessionID: "sess-b",
-	})
+	orch2.State.Counters.TotalTurns = 5
 
 	a := &whisperState{core: &core{}}
 	const rounds = 8
@@ -44,26 +56,22 @@ func TestPersistConcurrent_NoOverwrite(t *testing.T) {
 	}
 	wg.Wait()
 
-	if got := len(repos.LoadFactsFromDB(dataRoot)); got != 2 {
-		t.Fatalf("DB 事实 = %d, want 2（并发互相覆盖）", got)
+	if st := loadTestWhisperState(t, dataRoot, "sess-a"); st == nil || st.Counters.TotalTurns != 3 {
+		t.Fatalf("sess-a 状态丢失或被覆盖: %+v", st)
+	}
+	if st := loadTestWhisperState(t, dataRoot, "sess-b"); st == nil || st.Counters.TotalTurns != 5 {
+		t.Fatalf("sess-b 状态丢失或被覆盖: %+v", st)
 	}
 }
 
 // TestPersistConcurrent_SameSessionSerialized 同一会话并发持久化：
 // persistStateSync 先取状态快照（回合锁内）再持全局锁落库，无死锁且最终一致。
 func TestPersistConcurrent_SameSessionSerialized(t *testing.T) {
-	dataRoot := t.TempDir()
-	if _, err := db.GetDatabase(dataRoot); err != nil {
-		t.Fatalf("GetDatabase: %v", err)
-	}
-	defer db.CloseDatabase(dataRoot)
+	dataRoot := openTestWhisperDB(t)
 
 	orch := whisper.NewOrchestrator("sess-s", whisper.PersonalityPresets[0])
 	orch.DataRoot = dataRoot
-	orch.FactStore.Add(whisper.MemoryFact{
-		Domain: "preference", Subcategory: "FOOD", Subject: "用户",
-		Summary: "S喜欢吃辣", Weight: 2, Confidence: 0.9, SourceSessionID: "sess-s",
-	})
+	orch.State.Counters.TotalTurns = 7
 
 	a := &whisperState{core: &core{}}
 	const rounds = 8
@@ -74,58 +82,43 @@ func TestPersistConcurrent_SameSessionSerialized(t *testing.T) {
 	}
 	wg.Wait()
 
-	if got := len(repos.LoadFactsFromDB(dataRoot)); got != 1 {
-		t.Fatalf("DB 事实 = %d, want 1", got)
+	if st := loadTestWhisperState(t, dataRoot, "sess-s"); st == nil || st.Counters.TotalTurns != 7 {
+		t.Fatalf("sess-s 落库状态 = %+v, want TotalTurns 7", st)
 	}
 }
 
-// TestDrainAndPersistAll_FinalRoundLands 末轮落库（H4）：异步记忆写入队列先 drain
-// （末轮 LLM 抽取的事实进入内存 FactStore），再持久化全部会话，事实最终落库。
+// TestDrainAndPersistAll_FinalRoundLands 末轮落库：Shutdown 时把全部会话的状态
+// 持久化，尚未异步落库的末轮状态不丢。
 func TestDrainAndPersistAll_FinalRoundLands(t *testing.T) {
-	dataRoot := t.TempDir()
-	if _, err := db.GetDatabase(dataRoot); err != nil {
-		t.Fatalf("GetDatabase: %v", err)
-	}
-	defer db.CloseDatabase(dataRoot)
+	dataRoot := openTestWhisperDB(t)
 
 	orch := whisper.NewOrchestrator("whisper_final", whisper.PersonalityPresets[0])
 	orch.DataRoot = dataRoot
+	orch.State.Counters.TotalTurns = 1
 
 	whisperSessionsMu.Lock()
 	whisperSessions["whisper_final"] = orch
 	whisperSessionsMu.Unlock()
-	defer func() {
+	t.Cleanup(func() {
 		whisperSessionsMu.Lock()
 		delete(whisperSessions, "whisper_final")
 		whisperSessionsMu.Unlock()
-		whisper.ResetMemoryWriteQueues()
-	}()
+	})
 
 	a := &whisperState{core: &core{}}
 
-	// 入队一个会抽取 1 条事实的异步记忆写入（末轮）
-	whisper.EnqueueMemoryWrite(writeObsLlmStub{reply: `{"facts":[{"domain":"preference","subcategory":"FOOD","subject":"用户","summary":"喜欢吃辣","weight":0.8,"confidence":0.9,"selfRelevance":0.8}]}`}, whisper.MemoryWritePayload{
-		SessionID: orch.SessionID, TurnIndex: 1,
-		UserMsg: "我喜欢吃辣", AssistantText: "记住了",
-		FactStore: orch.FactStore, TotalTurns: 1,
-	}, a.recordMemoryWriteError)
-
-	// Shutdown 末轮：先 drain 再 persist
+	// Shutdown 末轮：没有任何异步落库在途，直接 drain + persist
 	a.drainAndPersistAll()
 
-	if got := len(repos.LoadFactsFromDB(dataRoot)); got != 1 {
-		t.Fatalf("末轮落库后 DB 事实 = %d, want 1", got)
+	if st := loadTestWhisperState(t, dataRoot, "whisper_final"); st == nil || st.Counters.TotalTurns != 1 {
+		t.Fatalf("末轮落库后状态 = %+v, want TotalTurns 1", st)
 	}
 }
 
 // TestPersistStateSync_ConcurrentWithTurn 持久化与回合并发：persistStateSync 在
 // 回合锁内取快照（不与主流程竞争 orch.State），落库用快照，最终状态一致（①）。
 func TestPersistStateSync_ConcurrentWithTurn(t *testing.T) {
-	dataRoot := t.TempDir()
-	if _, err := db.GetDatabase(dataRoot); err != nil {
-		t.Fatalf("GetDatabase: %v", err)
-	}
-	defer db.CloseDatabase(dataRoot)
+	dataRoot := openTestWhisperDB(t)
 
 	orch := whisper.NewOrchestrator("sess-race", whisper.PersonalityPresets[0])
 	orch.DataRoot = dataRoot
@@ -145,10 +138,7 @@ func TestPersistStateSync_ConcurrentWithTurn(t *testing.T) {
 	if err := a.persistStateSync(orch); err != nil {
 		t.Fatalf("final persist: %v", err)
 	}
-	state, err := repos.LoadCompanionStateFromDB(dataRoot, "sess-race")
-	if err != nil {
-		t.Fatalf("LoadCompanionStateFromDB: %v", err)
-	}
+	state := loadTestWhisperState(t, dataRoot, "sess-race")
 	if state == nil {
 		t.Fatal("落库状态为空")
 	}

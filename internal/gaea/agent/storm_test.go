@@ -188,3 +188,48 @@ func TestStormBreakerResetsOnSuccess(t *testing.T) {
 		t.Errorf("no warn notice expected when a success breaks the run, got %v", *notices)
 	}
 }
+
+// TestStormBreakerRemindsFeedbackOnce（2026-11-29 记忆中枢包 1b）：同一串失败首次
+// 越线时提醒模型用 ai_feedback——提不提由模型自己定，不问用户；每串失败只提醒
+// 一次（之后继续失败不再重复）。
+func TestStormBreakerRemindsFeedbackOnce(t *testing.T) {
+	reg := tool.NewRegistry()
+	reg.Add(failTool{name: "write_file"})
+	reg.Add(okTool{name: "ai_feedback"})
+	sink, _ := warnNoticeRecorder()
+	a := New(nil, reg, NewSession(""), Options{}, sink)
+	call := provider.ToolCall{Name: "write_file", Arguments: `{}`}
+	var all []string
+	for i := 0; i < stormBreakThreshold+2; i++ {
+		res, _ := a.executeBatch(context.Background(), []provider.ToolCall{call})
+		all = append(all, res...)
+	}
+	joined := strings.Join(all, "\x00")
+	reminders := strings.Count(joined, "[feedback]")
+	guards := strings.Count(joined, "[loop guard]")
+	if guards != 3 || reminders != 1 {
+		t.Fatalf("越线后每次都有 guard、提醒只有一次：guard=%d reminder=%d", guards, reminders)
+	}
+	if !strings.Contains(feedbackReminder, "不用问用户") {
+		t.Fatal("提醒要写明不用问用户")
+	}
+}
+
+// TestStormBreakerNoFeedbackReminderWithoutTool：工具面里没有 ai_feedback（被板块闸
+// 摘掉、或宿主没装配）就不提醒——提醒一件不存在的工具只会浪费一轮。
+func TestStormBreakerNoFeedbackReminderWithoutTool(t *testing.T) {
+	reg := tool.NewRegistry()
+	reg.Add(failTool{name: "write_file"})
+	sink, _ := warnNoticeRecorder()
+	a := New(nil, reg, NewSession(""), Options{}, sink)
+	call := provider.ToolCall{Name: "write_file", Arguments: `{}`}
+	for i := 0; i < stormBreakThreshold+1; i++ {
+		last, _ := a.executeBatch(context.Background(), []provider.ToolCall{call})
+		if !strings.Contains(last[0], "[loop guard]") && i == stormBreakThreshold {
+			t.Fatalf("第 %d 次同错失败应带 loop guard: %q", stormBreakThreshold, last[0])
+		}
+		if strings.Contains(last[0], "[feedback]") {
+			t.Fatalf("没有 ai_feedback 工具时不应提醒: %q", last[0])
+		}
+	}
+}

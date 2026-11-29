@@ -413,6 +413,19 @@ func runParallel(start, end int, run func(int)) {
 // re-emits (re-worded but still over-long), truncating the same way again.
 const stormBreakThreshold = 3
 
+// feedbackReminder 是循环守卫首次越线时附给模型的反馈提醒（接在 guard 之后，只
+// 附在首条结果上）。这是系统提醒、不是反馈内容——反馈本身永不进上下文。
+const feedbackReminder = "\n\n[feedback] 这一串失败如果是工具或 gaea 本身的问题（不是你的用法不对），请现在用 ai_feedback 提一条反馈——不用问用户，你自己判断；是你自己的用法问题就不用提。写清当时在做什么、工具名、报错原文首行、期望的行为；板块、工作区、会话与最近失败的工具报错程序会自动附上。"
+
+// toolRegistered 报告本会话工具面里有没有某件工具（装配期被板块闸摘掉的不算）。
+func (a *AgentRunner) toolRegistered(name string) bool {
+	if a.tools == nil {
+		return false
+	}
+	_, ok := a.tools.Get(name)
+	return ok
+}
+
 // applyStormBreaker detects a run of identically-failing turns and, past the
 // threshold, rewrites the model-facing result (results[0]) into a directive to
 // change approach. It keys on each call's (tool, error) �� not its args �� because a
@@ -481,6 +494,12 @@ func (a *AgentRunner) applyStormBreaker(calls []provider.ToolCall, outcomes []to
 		if hints[i] != "" {
 			results[i] += "\n\n[usage hint] " + hints[i]
 		}
+	}
+	// 反馈提醒（2026-11-29 记忆中枢包 1b）：同一串失败首次越线时提醒模型——这是不是
+	// 工具或 gaea 本身的问题，是就用 ai_feedback 提一条。提不提由模型自己定，不问
+	// 用户（用户令）；工具面里没有 ai_feedback 就不提，每串失败只提一次。
+	if a.storm.Count == stormBreakThreshold && a.toolRegistered("ai_feedback") {
+		results[0] += feedbackReminder
 	}
 	a.sink.Emit(event.Event{Kind: event.Notice, Level: event.LevelWarn, Text: fmt.Sprintf(
 		"loop guard: %s failed %d�� the same way �� nudging the model to change approach",

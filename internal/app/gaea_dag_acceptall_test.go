@@ -2,7 +2,8 @@ package app
 
 // GaeaDagAcceptAll 一键验收测试（成品直出首刀，DeliverableRegistry 用户面）：
 // 全 done 一键全收、部分已验收后只收余量、无可验收提示非错误。验收语义
-// （状态翻转+AcceptedAt+记忆回流）与单验收共用 dagAcceptMemoryWrite 同真源。
+// （状态翻转+AcceptedAt）与单验收同一真源；2026-11-29 记忆体系重建后验收
+// 不再自动回写记忆。
 
 import (
 	"context"
@@ -36,7 +37,7 @@ func TestDagAcceptAll(t *testing.T) {
 	}
 	waitDagDone(t, id)
 
-	// 全 done：一键全收，产物计数与记忆回流逐节点到位。
+	// 全 done：一键全收，产物计数到位。
 	out, err := a.GaeaDagAcceptAll(id)
 	if err != nil {
 		t.Fatalf("GaeaDagAcceptAll: %v", err)
@@ -48,9 +49,6 @@ func TestDagAcceptAll(t *testing.T) {
 	for _, nid := range []string{"read", "pivot", "report"} {
 		if n := dagNode(t, r, nid); n.Status != dag.StatusAccepted || n.AcceptedAt == "" {
 			t.Fatalf("节点 %s 应 accepted+AcceptedAt: %+v", nid, n)
-		}
-		if m, ok := officeStoreOverride.Get(nid); !ok || m.Title == "" {
-			t.Fatalf("节点 %s 记忆回流缺失", nid)
 		}
 	}
 
@@ -81,8 +79,8 @@ func TestDagAcceptAll(t *testing.T) {
 	}
 }
 
-// TestDagAcceptAllSingleAcceptRegression 单验收回归：重构共用记忆回写核心后
-// 单节点路径语义不变（状态/记忆/文案）。
+// TestDagAcceptAllSingleAcceptRegression 单验收回归：单节点路径语义不变
+// （状态/文案）。
 func TestDagAcceptAllSingleAcceptRegression(t *testing.T) {
 	journalDir := injectDagEnv(t)
 	id := planChain(t)

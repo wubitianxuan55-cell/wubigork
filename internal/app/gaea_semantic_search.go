@@ -40,6 +40,8 @@ func (a *App) GaeaSemanticIndexStatus() SemanticIndexStatus {
 	if err != nil {
 		return SemanticIndexStatus{Available: false, Error: err.Error()}
 	}
+	// kind=office 是旧记忆体系留下的向量行（记忆现在有自己的索引），不报给前端。
+	delete(counts, "office")
 	return SemanticIndexStatus{Available: true, Counts: counts}
 }
 
@@ -92,39 +94,14 @@ func (a *App) semanticSearchHitsOnDemand(query string, topN int) ([]SemanticHitV
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	// 一次 COUNT 查询拿到各 kind 现有向量条数（廉价信号，替代每查询全量扫描）。
-	counts, err := st.Counts()
-	if err != nil {
-		return nil, err
-	}
-
-	// 办公记忆 facts
-	facts := a.hubOfficeStore().List()
-	if len(facts) > 0 {
-		docs := make([]semantic.Doc, 0, len(facts))
-		keep := make(map[string]bool, len(facts))
-		for _, m := range facts {
-			docs = append(docs, semantic.Doc{
-				ID:   m.Name,
-				Text: m.Title + " " + m.Description + " " + m.Body,
-			})
-			keep[m.Name] = true
-		}
-		if counts["office"] != len(docs) {
-			if _, err := st.Ensure(ctx, e, "office", docs); err != nil {
-				return nil, err
-			}
-			_, _ = st.Stale("office", keep)
-		}
-	}
-
-	// 工作区资料：文件索引由定时任务维护，docs=nil → 直接 SearchReady 查库。
-	// 审计 P1 AP5-05：perKind 与总截由调用方 topN 推导（此前固定 6/20，
-	// 调用方声明的召回口径形同虚设——评测 Recall@10 传 10 即得 10 条口径）。
+	// 2026-11-29 记忆体系重建：办公记忆不再往这份向量索引里写（记忆有自己的
+	// 派生索引与检索管线，见 mnemo）——这里只剩工作区资料一路。旧库 kind=office
+	// 的向量行是历史遗留的派生数据，原样留着不动（清理由用户另行确认），检索
+	// 面在 fusedToViews 里把它滤掉。
 	if topN <= 0 {
 		topN = 20
 	}
-	kinds := []string{"office", "file"}
+	kinds := []string{"file"}
 	perKind := topN / len(kinds)
 	if perKind < 1 {
 		perKind = 1
@@ -152,6 +129,9 @@ func (a *App) semanticSearchHitsOnDemand(query string, topN int) ([]SemanticHitV
 func fusedToViews(fused []semantic.FusedHit, st *semantic.Store) []SemanticHitView {
 	out := make([]SemanticHitView, 0, len(fused))
 	for _, f := range fused {
+		if f.Kind == "office" {
+			continue // 旧记忆向量行（见 semanticSearchHitsOnDemand）；记忆命中走 mnemo
+		}
 		text := ""
 		if st != nil {
 			text, _ = st.DocOf(f.Kind, f.ID)

@@ -8,7 +8,7 @@ import { create } from "zustand";
 import { useShallow } from "zustand/shallow";
 import { app, onEvent, onReady } from "../bridge";
 import { noteEventSeq, resetEventSync } from "../eventSync";
-import { logBridgeError, useMemoryActions } from "./controller_actions_memory";
+import { logBridgeError } from "./controller_actions_memory";
 import { useSessionActions } from "./controller_actions_session";
 import { useTurnActions } from "./controller_actions_turn";
 import { useWorkspaceActions } from "./controller_actions_workspace";
@@ -140,10 +140,11 @@ export function useController() {
   const { send, steer, cancel, approve, answerQuestion, setPermLevel } = useTurnActions(dispatch, store);
   const { newSession, listSessions, listProjectSessions, fetchSessionStats, resumeSession, archiveSession, unarchiveSession, pinSession, deleteSession, renameSession, refreshMeta } = useSessionActions(dispatch, loadItemsFoldedFirst);
   const { pickWorkspace, switchWorkspace, setModel } = useWorkspaceActions(dispatch);
-  const { fetchMemory, remember, forget, saveDoc, updateFact, changeFactType } = useMemoryActions(dispatch);
+  // 记忆不再经会话 store（2026-11-29 记忆体系从零重建）：文学面板经 app.Memory*
+  // 直取直存，写入后由后端排一条尾部提示给引擎。
   const { rewind, regenerate } = useRewindActions(dispatch, loadItemsFoldedFirst, store, send);
 
-  return { state, send, steer, cancel, approve, answerQuestion, setPermLevel, newSession, listSessions, listProjectSessions, resumeSession, archiveSession, unarchiveSession, pinSession, deleteSession, renameSession, refreshMeta, pickWorkspace, switchWorkspace, rewind, setModel, fetchMemory, remember, forget, saveDoc, updateFact, changeFactType, fetchSessionStats, regenerate };
+  return { state, send, steer, cancel, approve, answerQuestion, setPermLevel, newSession, listSessions, listProjectSessions, resumeSession, archiveSession, unarchiveSession, pinSession, deleteSession, renameSession, refreshMeta, pickWorkspace, switchWorkspace, rewind, setModel, fetchSessionStats, regenerate };
 }
 
 // useItems 订阅 items 数组，与 useController 分离。

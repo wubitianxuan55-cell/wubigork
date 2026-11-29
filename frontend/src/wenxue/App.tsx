@@ -31,6 +31,12 @@ import { ExportMenu, type ExportFormat } from "./components/ExportMenu";
 import { WorkspacePanelToggleIcon } from "../components/WorkspacePanelToggleIcon";
 const WenxueCharacterHub = lazy(() => import("./components/WenxueCharacterHub").then(m => ({ default: m.WenxueCharacterHub })));
 const WenxueReadingHub = lazy(() => import("./components/WenxueReadingHub").then(m => ({ default: m.WenxueReadingHub })));
+// 回答 👍 / 👎（2026-11-29 记忆中枢包 1b）：不弹窗问用户；点踩时给引擎排一条尾部
+// 提示，下一轮提醒模型自查被引用的记忆（改记忆仍走 remember 确认卡）。模块级函数
+// 引用稳定，Transcript 不因回调换引用而重渲染。
+const rateAnswer = (rating: "up" | "down", _messageID: string, excerpt: string) =>
+  app.MemoryRate("wenxue", rating, excerpt);
+
 const WenxueMemoryPanel = lazy(() => import("./components/WenxueMemoryPanel").then(m => ({ default: m.WenxueMemoryPanel })));
 const WenxueSettingsHub = lazy(() => import("./components/WenxueSettingsHub").then(m => ({ default: m.WenxueSettingsHub })));
 const WenxueHome = lazy(() => import("./components/WenxueHome").then(m => ({ default: m.WenxueHome })));
@@ -53,7 +59,7 @@ import { SelectionToComposer } from "./components/SelectionToComposer";
 import { NewSessionToast, JobDoneNotifier, RunStatus } from "./components/AppStatus";
 
 import { exportAsMarkdown } from "./lib/export";
-import type { MemoryView, SessionMeta, SubagentRunView, TaskTemplate, WorkspaceView } from "./lib/types";
+import type { SessionMeta, SubagentRunView, TaskTemplate, WorkspaceView } from "./lib/types";
 import { useTodoExtractor } from "./hooks/useTodoExtractor";
 import { useModeManager } from "./hooks/useModeManager";
 import { useSessionManager } from "./hooks/useSessionManager";
@@ -145,19 +151,12 @@ export default function App() {
     rewind,
     regenerate,
     setModel,
-    fetchMemory,
-    remember,
-    forget,
-    saveDoc,
-    updateFact,
     fetchSessionStats,
   } = useController();
   const t = useT();
   const { permLevel, setPermLevel, thinkLevel, handleThinkLevelChange, switchingModel, switchModel } = useModeManager(ctrlSetPermLevel, setModel);
   const { histView, setHistView, capsOpen, setCapsOpen, anyOpen, closeTopmost } = useDrawers();
-  // 记忆 tab 已退役（2026-11-16 记忆左右脑批）：memView 视图快照不再进 UI，
-  // setMemView 仅为 useSessionHandlers 契约保留。
-  const [, setMemView] = useState<MemoryView | null>(null);
+  // 记忆面板自取自存（2026-11-29 记忆体系从零重建）：视图快照不再进 App 层。
   const { sidebarSessions, sidebarQuery, setSidebarQuery, newSessionDone, refreshSessions, startNewSession, handleResumeSession, handleDeleteSession, handleRenameSession, projectGroups, projectGroupsLoaded, refreshProjectGroups } = useSessionManager(newSession, listSessions, listProjectSessions, resumeSession, deleteSession, renameSession, (msg) => toast.show(msg, "warn"));
   // 私密保护面联动（2026-11-23 眼睛失效根修）：隐藏/还原书后 Go 侧书单即变，
   // 侧栏分组（书单+会话+首页最近作品三面共用 projectGroups）必须重拉——
@@ -343,7 +342,7 @@ export default function App() {
     [switchModel, send, openPaneView, currentSessionPath, toast],
   );
 
-  // 会话/历史/记忆操作回调集 → app/useSessionHandlers
+  // 会话/历史操作回调集 → app/useSessionHandlers
   const {
     openHistory, closeHistory, onResumeSession, onDeleteSession, onRenameSession,
     confirmDeleteCurrent, switchFolder, resumeSessionInProject,
@@ -351,8 +350,7 @@ export default function App() {
   } = useSessionHandlers({
     t, toast, refreshSessions, deleteSession, newSessionAndReset, pickWorkspace,
     switchWorkspace, handleResumeSession, handleDeleteSession, handleRenameSession,
-    projectGroups, archiveSession, unarchiveSession, pinSession, remember, forget,
-    saveDoc, updateFact, fetchMemory, setMemView, setHistView, setDeleteConfirm,
+    projectGroups, archiveSession, unarchiveSession, pinSession, setHistView, setDeleteConfirm,
     closeFilePreview, setWorkspacePanel,
   });
 
@@ -900,7 +898,8 @@ export default function App() {
                     {chatTab === "chat" && !showWenxueHome && (
                       <GenuiScopeProvider scope={{ scope: "wenxue", sessionKey: currentSessionKey }}>
                         <GenuiActionProvider onAction={genuiActionHandler}>
-                          <Transcript onPrompt={send} running={state.running} onRewind={rewind} onRegenerate={regenerate} onFeedback onScrollToTurnReady={setScrollToTurn} />
+                          {/* 回答 👍/👎 暂不接：落库随记忆体系重建安家（包 1b 点踩→标记该记忆有问题）。 */}
+                          <Transcript onPrompt={send} running={state.running} onRewind={rewind} onRegenerate={regenerate} onRate={rateAnswer} onScrollToTurnReady={setScrollToTurn} />
                           {state.items.length > 1 && <JumpBar items={state.items} scrollToTurn={scrollToTurn ?? undefined} />}
                         </GenuiActionProvider>
                       </GenuiScopeProvider>

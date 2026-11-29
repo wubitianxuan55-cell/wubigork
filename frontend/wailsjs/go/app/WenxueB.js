@@ -50,10 +50,6 @@ export function WenxueCapabilities() {
   return window['go']['app']['WenxueB']['WenxueCapabilities']();
 }
 
-export function WenxueChangeFactType(arg1, arg2) {
-  return window['go']['app']['WenxueB']['WenxueChangeFactType'](arg1, arg2);
-}
-
 export function WenxueCommands() {
   return window['go']['app']['WenxueB']['WenxueCommands']();
 }
@@ -128,10 +124,6 @@ export function WenxueFileSearch(arg1, arg2, arg3) {
 
 export function WenxueFileTreeWatch(arg1, arg2) {
   return window['go']['app']['WenxueB']['WenxueFileTreeWatch'](arg1, arg2);
-}
-
-export function WenxueForget(arg1) {
-  return window['go']['app']['WenxueB']['WenxueForget'](arg1);
 }
 
 export function WenxueFork(arg1) {
@@ -216,38 +208,6 @@ export function WenxueListWorkspaces() {
 
 export function WenxueMaterials(arg1) {
   return window['go']['app']['WenxueB']['WenxueMaterials'](arg1);
-}
-
-export function WenxueMemory() {
-  return window['go']['app']['WenxueB']['WenxueMemory']();
-}
-
-export function WenxueMemoryArchive(arg1) {
-  return window['go']['app']['WenxueB']['WenxueMemoryArchive'](arg1);
-}
-
-export function WenxueMemoryArchivedList() {
-  return window['go']['app']['WenxueB']['WenxueMemoryArchivedList']();
-}
-
-export function WenxueMemoryInvalidate(arg1, arg2) {
-  return window['go']['app']['WenxueB']['WenxueMemoryInvalidate'](arg1, arg2);
-}
-
-export function WenxueMemoryPin(arg1, arg2) {
-  return window['go']['app']['WenxueB']['WenxueMemoryPin'](arg1, arg2);
-}
-
-export function WenxueMemoryRestoreInvalidate(arg1) {
-  return window['go']['app']['WenxueB']['WenxueMemoryRestoreInvalidate'](arg1);
-}
-
-export function WenxueMemorySuggestions() {
-  return window['go']['app']['WenxueB']['WenxueMemorySuggestions']();
-}
-
-export function WenxueMemoryUnarchive(arg1) {
-  return window['go']['app']['WenxueB']['WenxueMemoryUnarchive'](arg1);
 }
 
 export function WenxueMeta() {
@@ -346,10 +306,6 @@ export function WenxueReload() {
   return window['go']['app']['WenxueB']['WenxueReload']();
 }
 
-export function WenxueRemember(arg1, arg2) {
-  return window['go']['app']['WenxueB']['WenxueRemember'](arg1, arg2);
-}
-
 export function WenxueRemoveMCPServer(arg1) {
   return window['go']['app']['WenxueB']['WenxueRemoveMCPServer'](arg1);
 }
@@ -392,10 +348,6 @@ export function WenxueRunning() {
 
 export function WenxueSaveAttachmentFile(arg1, arg2) {
   return window['go']['app']['WenxueB']['WenxueSaveAttachmentFile'](arg1, arg2);
-}
-
-export function WenxueSaveDoc(arg1, arg2) {
-  return window['go']['app']['WenxueB']['WenxueSaveDoc'](arg1, arg2);
 }
 
 export function WenxueSavePastedImage(arg1) {
@@ -468,10 +420,6 @@ export function WenxueUnarchiveSession(arg1) {
 
 export function WenxueUnpinMaterial(arg1) {
   return window['go']['app']['WenxueB']['WenxueUnpinMaterial'](arg1);
-}
-
-export function WenxueUpdateFact(arg1, arg2) {
-  return window['go']['app']['WenxueB']['WenxueUpdateFact'](arg1, arg2);
 }
 
 export function WenxueVerifyRecord(arg1) {

@@ -7,10 +7,10 @@ import (
 	"github.com/gaea/gaea/internal/ai"
 	"github.com/gaea/gaea/internal/config"
 	"github.com/gaea/gaea/internal/gaea/agent"
-	"github.com/gaea/gaea/internal/gaea/memory"
 	"github.com/gaea/gaea/internal/gaea/provider/bridge"
 	"github.com/gaea/gaea/internal/gaea/skill"
 	"github.com/gaea/gaea/internal/gaea/tool"
+	"github.com/gaea/gaea/internal/gaea/tool/builtin"
 )
 
 // TestGaeaDynamicToolSchemasValid 检查 boot.Build 动态注册的工具（skill/memory/
@@ -20,8 +20,6 @@ import (
 func TestGaeaDynamicToolSchemasValid(t *testing.T) {
 	bridge.SetClient(ai.NewClient(config.Load()))
 	skStore := skill.New(skill.Options{DisableBuiltins: true})
-	memSet := memory.Load(memory.Options{})
-	_ = memSet // memory.Set 内部持有 Store
 
 	reg := tool.NewRegistry()
 	reg.Add(agent.NewAskTool())
@@ -31,7 +29,9 @@ func TestGaeaDynamicToolSchemasValid(t *testing.T) {
 		{Name: "test", Description: "d", Render: func([]string) string { return "" }},
 	}))
 	reg.Add(skill.NewInstallSkillTool(skStore, nil))
-	reg.Add(memory.NewRememberTool(memory.Store{}, nil))
+	// 记忆两件工具绑定本引擎的记忆会话（2026-11-29 记忆体系重建）；这里只验 schema。
+	reg.Add(builtin.NewRemember(nil))
+	reg.Add(builtin.NewMemorySearch(nil))
 
 	bad := 0
 	for _, sch := range reg.Schemas() {

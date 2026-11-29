@@ -32,8 +32,6 @@ export function WenxueCancel():Promise<void>;
 
 export function WenxueCapabilities():Promise<app.CapabilitiesView>;
 
-export function WenxueChangeFactType(arg1:string,arg2:string):Promise<string>;
-
 export function WenxueCommands():Promise<Array<app.CommandInfo>>;
 
 export function WenxueContext():Promise<app.ContextInfo>;
@@ -71,8 +69,6 @@ export function WenxueFamilyEvents(arg1:string):Promise<trajectory.FamilyEventSt
 export function WenxueFileSearch(arg1:string,arg2:number,arg3:Array<string>):Promise<Array<app.FileSearchHit>>;
 
 export function WenxueFileTreeWatch(arg1:Array<string>,arg2:Array<string>):Promise<void>;
-
-export function WenxueForget(arg1:string):Promise<void>;
 
 export function WenxueFork(arg1:number):Promise<void>;
 
@@ -115,22 +111,6 @@ export function WenxueListSessions():Promise<Array<app.SessionMeta>>;
 export function WenxueListWorkspaces():Promise<Array<app.WorkspaceView>>;
 
 export function WenxueMaterials(arg1:number):Promise<Array<app.FileSearchHit>>;
-
-export function WenxueMemory():Promise<app.MemoryView>;
-
-export function WenxueMemoryArchive(arg1:string):Promise<void>;
-
-export function WenxueMemoryArchivedList():Promise<Array<app.WenxueMemoryArchivedView>>;
-
-export function WenxueMemoryInvalidate(arg1:string,arg2:string):Promise<void>;
-
-export function WenxueMemoryPin(arg1:string,arg2:boolean):Promise<void>;
-
-export function WenxueMemoryRestoreInvalidate(arg1:string):Promise<void>;
-
-export function WenxueMemorySuggestions():Promise<app.MemorySuggestionsView>;
-
-export function WenxueMemoryUnarchive(arg1:string):Promise<void>;
 
 export function WenxueMeta():Promise<app.Meta>;
 
@@ -180,8 +160,6 @@ export function WenxueReadTextFile(arg1:string):Promise<workbench.TextFile>;
 
 export function WenxueReload():Promise<app.GaeaReloadResult>;
 
-export function WenxueRemember(arg1:string,arg2:string):Promise<string>;
-
 export function WenxueRemoveMCPServer(arg1:string):Promise<void>;
 
 export function WenxueRenameSession(arg1:string,arg2:string):Promise<void>;
@@ -203,8 +181,6 @@ export function WenxueRollbackRecord(arg1:string):Promise<void>;
 export function WenxueRunning():Promise<boolean>;
 
 export function WenxueSaveAttachmentFile(arg1:string,arg2:string):Promise<string>;
-
-export function WenxueSaveDoc(arg1:string,arg2:string):Promise<string>;
 
 export function WenxueSavePastedImage(arg1:string):Promise<string>;
 
@@ -241,8 +217,6 @@ export function WenxueTrajectory(arg1:string):Promise<trajectory.Trajectory>;
 export function WenxueUnarchiveSession(arg1:string):Promise<string>;
 
 export function WenxueUnpinMaterial(arg1:string):Promise<Array<app.FileSearchHit>>;
-
-export function WenxueUpdateFact(arg1:string,arg2:string):Promise<string>;
 
 export function WenxueVerifyRecord(arg1:string):Promise<evidence.Verdict>;
 

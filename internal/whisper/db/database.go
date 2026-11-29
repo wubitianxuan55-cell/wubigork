@@ -201,22 +201,21 @@ func ClearStructuredData(dataRoot string) error {
 		return fmt.Errorf("数据库不可用: %w", err)
 	}
 
+	// 人格记忆的旧表（memory_facts / episodes / knowledge_triples /
+	// memory_associations / temporal_anchors / fact_embeddings）已随记忆退役
+	// 不再建、不再读写；存量库里的旧表与旧行不在这里清——清旧数据要用户另行确认。
 	tables := []string{
-		"companion_state", "chat_history", "memory_facts",
-		"episodes", "procedural_habits", "kv_store",
-		"knowledge_triples", "turn_traces", "diary",
+		"companion_state", "chat_history",
+		"procedural_habits", "kv_store",
+		"turn_traces", "diary",
 		"openforu_workspaces", "openforu_sessions", "openforu_runs",
-		"shared_events", "memory_associations", "temporal_anchors",
+		"shared_events",
 		"user_habits", "foreground_history", "decision_log",
-		"fact_embeddings",
 		// 注：weixin_* 4 表（weixin_account/weixin_sync/weixin_context/weixin_seen）
 		// 已由 SchemaV13 DROP 移除，清表列表不再引用
 	}
 
 	return WithTransaction(dataRoot, func(tx *sql.Tx) error {
-		// v4.3a: 事务内延迟外键检查 —— memory_associations 外键引用 memory_facts，
-		// 清空顺序中 memory_facts 先于 memory_associations；延迟到 COMMIT 统一检查，
-		// 两者均被删除后引用完整性自然成立（否则 DELETE memory_facts 被外键拦截）。
 		if _, err := tx.Exec("PRAGMA defer_foreign_keys = ON"); err != nil {
 			return fmt.Errorf("开启延迟外键检查失败: %w", err)
 		}

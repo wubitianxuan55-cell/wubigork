@@ -2,7 +2,7 @@
 // WenxueB 新增方法（WenxueCreateNovel）。文件面既有方法（ListDirBatch/
 // Preview 等）经 mappings 重定向到 WenxueB 同名 fork，不在本接口重复声明。
 // 2026-11-15 二次改造隔离刀。
-import type { Meta, ProjectGroup, SessionMeta, WenxueMemoryArchivedView, WorkspaceView } from "../types";
+import type { Meta, ProjectGroup, SessionMeta, WorkspaceView } from "../types";
 
 // ToolSurfaceViewB/ToolSurfaceEntryB 与 Go app.ToolSurfaceView / control.ToolSurfaceEntry
 // 同形（wenxue 树局部重述——跨树 import 会破坏板块隔离）。
@@ -27,13 +27,8 @@ export interface WenxueExtraBindings {
   // WenxueCreateNovel 建书 + 关键信息（infoJson={genre,intro,targetWords,adultLevel}，
   // 空串=全年龄缺省）：落 书籍信息.md 并自动固定注入新会话。
   WenxueCreateNovel(name: string, infoJson: string): Promise<WorkspaceView>;
-  // ── 图文脑生命周期（记忆面板优化批，2026-11-16）──
-  WenxueMemoryPin(name: string, pinned: boolean): Promise<void>;
-  WenxueMemoryArchive(name: string): Promise<void>;
-  WenxueMemoryArchivedList(): Promise<WenxueMemoryArchivedView[]>;
-  WenxueMemoryUnarchive(name: string): Promise<void>;
-  WenxueMemoryInvalidate(name: string, reason: string): Promise<void>;
-  WenxueMemoryRestoreInvalidate(name: string): Promise<void>;
+  // 文学记忆不再有专属绑定：2026-11-29 记忆体系从零重建后与中枢、办公共用
+  // GaeaMemory*（见 ./memory.ts），范围由 sources=["wenxue"] 决定。
   /** 删除 tuwen 根下的一部小说及其整个工作空间。 */
   WenxueDeleteNovel(path: string): Promise<void>;
   /** 当前小说工作空间列表（只含 tuwen 根下一级目录）。 */

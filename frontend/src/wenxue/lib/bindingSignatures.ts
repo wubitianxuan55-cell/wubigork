@@ -16,7 +16,7 @@
 //（v4.285），argc 按收窄后的门面形参计；variadic=true 的名字契约测试按
 // 「至少 argc-1 个」放宽。
 //
-// 共 814 名（原生变参 19 名已收窄标注）。
+// 共 802 名（原生变参 19 名已收窄标注）。
 
 export const bindingSignatures = {
   AddCustomEngine: { argc: 3, variadic: false, params: "name string, baseURL string, apiKey string" },
@@ -359,15 +359,6 @@ export const bindingSignatures = {
   GaeaUsageOverview: { argc: 0, variadic: false, params: "" },
   GaeaVerifyRecord: { argc: 1, variadic: false, params: "id string" },
   GaeaVersion: { argc: 0, variadic: false, params: "" },
-  GaeaWhisperAnchorReplay: { argc: 1, variadic: false, params: "anchorID string" },
-  GaeaWhisperAnchors: { argc: 0, variadic: false, params: "" },
-  GaeaWhisperCausalExplain: { argc: 2, variadic: false, params: "entity string, personalityID string" },
-  GaeaWhisperEpisodeReplay: { argc: 1, variadic: false, params: "episodeID string" },
-  GaeaWhisperEpisodes: { argc: 0, variadic: false, params: "" },
-  GaeaWhisperExportArchive: { argc: 1, variadic: false, params: "dir string" },
-  GaeaWhisperGraphSubgraph: { argc: 3, variadic: false, params: "personalityID string, entity string, hops int" },
-  GaeaWhisperMemories: { argc: 0, variadic: false, params: "" },
-  GaeaWhisperMemoryRetell: { argc: 3, variadic: false, params: "kind string, id string, personalityID string" },
   GaeaWhisperProactiveConfig: { argc: 0, variadic: false, params: "" },
   GaeaWhisperProactiveNow: { argc: 1, variadic: false, params: "personalityID string" },
   GaeaWhisperSetProactiveConfig: { argc: 1, variadic: false, params: "cfgJSON string" },
@@ -773,17 +764,14 @@ export const bindingSignatures = {
   WhisperAssistantList: { argc: 0, variadic: false, params: "" },
   WhisperAssistantSave: { argc: 1, variadic: false, params: "ast assistant.Assistant" },
   WhisperClearSession: { argc: 1, variadic: false, params: "personalityID string" },
-  WhisperDeleteFact: { argc: 2, variadic: false, params: "personalityID string, factID string" },
-  WhisperGetFacts: { argc: 1, variadic: false, params: "personalityID string" },
   WhisperGetPersonalities: { argc: 0, variadic: false, params: "" },
   WhisperGetState: { argc: 1, variadic: false, params: "personalityID string" },
   WhisperGetTraces: { argc: 1, variadic: false, params: "personalityID string" },
-  WhisperUpdateFact: { argc: 3, variadic: false, params: "personalityID string, factID string, updates map[string]interface{}" },
   WhisperWeixinGetQR: { argc: 0, variadic: false, params: "" },
   WhisperWeixinQRStatus: { argc: 1, variadic: false, params: "qrcode string" },
   WhisperWeixinQRStatusWithCode: { argc: 2, variadic: false, params: "qrcode string, verifyCode string" },
   WhisperWeixinStatus: { argc: 0, variadic: false, params: "" },
 } as const;
 
-// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 813。
-export const bindingSignatureCount = 814;
+// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 801。
+export const bindingSignatureCount = 802;

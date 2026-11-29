@@ -35,7 +35,6 @@ var pantheonGrokWorkspaceTools = []string{
 
 var pantheonGrokOfficeReadTools = map[string]bool{
 	"memory_search":    true,
-	"fact_list":        true,
 	"web_search":       true,
 	"web_fetch":        true,
 	"read_skill":       true,

@@ -3,19 +3,19 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { Modal } from "antd";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryBrowser } from "./MemoryBrowser";
-import type { MemEntry, MemFilter, MemPage } from "./types";
+import type { MemBridge, MemEntry, MemFilter, MemPage } from "./types";
 
 const office = (over: Partial<MemEntry> = {}): MemEntry => ({
   source: "office", id: "qufei-koujing", title: "取费口径", summary: "二类工程按 2020 定额",
-  body: "取费按 2020 版定额，二次搬运费单独列项。", type: "project", kind: "semantic",
-  board: "office", workspace: "/ws/a", workspaceName: "2630合并沧州", workspaceCurrent: true,
-  mode: "cost", modeLabel: "造价", space: "work", status: "active", sourceSession: "session-1",
+  body: "取费按 2020 版定额，二次搬运费单独列项。", type: "project",
+  board: "office", dir: "d-ws-a", level: "workspace", workspace: "/ws/a", workspaceName: "2630合并沧州", workspaceCurrent: true,
+  mode: "cost", modeLabel: "造价", status: "active", sourceSession: "session-1",
   ...over,
 });
 
-const profile = (over: Partial<MemEntry> = {}): MemEntry => ({
-  source: "profile", id: "user-role", title: "用户是造价工程师", summary: "做市政造价",
-  board: "main", space: "shared", status: "active", ...over,
+const wenxue = (over: Partial<MemEntry> = {}): MemEntry => ({
+  source: "wenxue", id: "wenxue-style", title: "文学行文偏好", summary: "短句、少形容词",
+  board: "wenxue", level: "board", status: "active", ...over,
 });
 
 const page = (entries: MemEntry[], total = entries.length): MemPage => ({
@@ -33,36 +33,49 @@ function loader(entries: MemEntry[], total?: number) {
   });
 }
 
-const row = (name: string) => screen.getByRole("option", { name: new RegExp(name) });
+/** 编辑器要的桥：内存替身（近邻为空、落点清单为空、保存原样回）。 */
+function bridgeStub() {
+  return {
+    MemoryWorkspaces: vi.fn(async () => []),
+    MemoryNeighbors: vi.fn(async () => []),
+    MemorySave: vi.fn(async (v: MemEntry) => v),
+    MemoryEntry: vi.fn(async () => ({ entry: office(), versions: [], neighbors: [] })),
+  } as unknown as MemBridge;
+}
+
+const card = (name: string) => screen.getByRole("option", { name: new RegExp(name) });
 
 describe("MemoryBrowser", () => {
-  it("按固定范围取数，选中一条后详情给出归属、正文与来源", async () => {
-    const load = loader([office(), office({ id: "other", title: "别的规矩", mode: undefined, modeLabel: "通用", sourceSession: undefined })]);
-    render(<MemoryBrowser load={load} base={{ sources: ["office"], space: "work" }} />);
+  it("按固定范围取数；选中一张念卡后笔记卡给出正文与来路", async () => {
+    const load = loader([office(), office({ id: "other", title: "别的规矩", mode: undefined, modeLabel: undefined, sourceSession: undefined })]);
+    render(<MemoryBrowser load={load} base={{ sources: ["office"], dirs: ["", "d-ws-a"] }} />);
     await screen.findByText("取费口径");
-    expect(load).toHaveBeenCalledWith(expect.objectContaining({ sources: ["office"], space: "work", limit: 200 }));
+    expect(load).toHaveBeenCalledWith(expect.objectContaining({ sources: ["office"], dirs: ["", "d-ws-a"], limit: 200 }));
+    // 单板块的念卡流不写板块名；念卡上有一行来路（工作区 · 模式）
+    expect(screen.queryByText("办公记忆")).toBeNull();
+    expect(within(card("取费口径")).getByText("2630合并沧州 · 造价")).toBeTruthy();
 
-    expect(screen.queryByText("办公记忆")).toBeNull(); // 单来源列表不带来源徽章
-    fireEvent.click(row("取费口径"));
+    fireEvent.click(card("取费口径"));
     expect(screen.getByRole("heading", { level: 3, name: "取费口径" })).toBeTruthy();
     expect(screen.getByText(/取费按 2020 版定额/)).toBeTruthy();
-    expect(screen.getAllByText("2630合并沧州 · 当前").length).toBeGreaterThanOrEqual(1); // 列表行与详情各一枚
-    expect(screen.getAllByText("造价").length).toBeGreaterThanOrEqual(2); // 徽章与模式行
+    expect(screen.getByText(/办公记忆 · 2630合并沧州 · 当前 · 造价/)).toBeTruthy(); // 来路一行，不是键值表
     expect(screen.getByText(/session-1/)).toBeTruthy();
+    expect(screen.getByText(/使用 0 次/)).toBeTruthy();
+    expect(screen.queryByRole("definition")).toBeNull();
   });
 
   it("搜索词防抖后带着 query 重取，清空立即撤回条件", async () => {
-    const load = loader([office(), profile()]);
-    render(<MemoryBrowser load={load} base={{ sources: ["office", "profile"] }} filters={{ query: true }} />);
+    const load = loader([office(), wenxue()]);
+    render(<MemoryBrowser load={load} base={{ sources: ["office", "wenxue"] }} filters={{ query: true }} />);
     await screen.findByText("取费口径");
     const input = screen.getByLabelText("搜索标题、摘要、正文");
-    fireEvent.change(input, { target: { value: "市政" } });
-    await waitFor(() => expect(load).toHaveBeenCalledWith(expect.objectContaining({ query: "市政" })));
-    expect(await screen.findByText("用户是造价工程师")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "短句" } });
+    await waitFor(() => expect(load).toHaveBeenCalledWith(expect.objectContaining({ query: "短句" })));
+    expect(await screen.findByText("文学行文偏好")).toBeTruthy();
     expect(screen.queryByText("取费口径")).toBeNull();
     fireEvent.click(screen.getByLabelText("清空搜索词"));
     await screen.findByText("取费口径");
-    expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ sources: ["office", "profile"], limit: 200 }));
+    expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ sources: ["office", "wenxue"], limit: 200 }));
   });
 
   it("四态分明：加载、失败带重试、筛选后无命中、本来就空", async () => {
@@ -74,45 +87,54 @@ describe("MemoryBrowser", () => {
 
     // 失败：原文 + 重试，不伪装成空
     const flaky = vi.fn()
-      .mockRejectedValueOnce(new Error("办公记忆库不可用"))
+      .mockRejectedValueOnce(new Error("记忆库不可用"))
       .mockResolvedValue(page([office()]));
     const second = render(<MemoryBrowser load={flaky} />);
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByText("读取失败")).toBeTruthy();
-    expect(screen.getByText("办公记忆库不可用")).toBeTruthy();
+    expect(screen.getByText("记忆库不可用")).toBeTruthy();
     expect(screen.queryByText("这里还没有记忆")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByText("取费口径")).toBeTruthy();
     second.unmount();
 
-    // 空库 vs 筛选后无命中是两句不同的话
-    const empty = loader([]);
-    render(<MemoryBrowser load={empty} />);
+    // 空库 vs 筛选后无命中是两句不同的话（状态用筹片切，不是下拉）
+    render(<MemoryBrowser load={loader([])} />);
     expect(await screen.findByText("这里还没有记忆")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("状态"), { target: { value: "pinned" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "状态" })).getByRole("button", { name: "已失效" }));
     expect(await screen.findByText("没有符合条件的记忆")).toBeTruthy();
   });
 
-  it("操作按来源声明：能写的条目给动作，执行后通知刷新；危险动作先确认", async () => {
+  it("筹片是单选开关：点「回收站」带 status=archived 重取，再点一次不松口", async () => {
+    const load = loader([office()]);
+    render(<MemoryBrowser load={load} />);
+    await screen.findByText("取费口径");
+    const group = screen.getByRole("group", { name: "状态" });
+    fireEvent.click(within(group).getByRole("button", { name: "回收站" }));
+    await waitFor(() => expect(load).toHaveBeenLastCalledWith(expect.objectContaining({ status: "archived" })));
+    expect(within(group).getByRole("button", { name: "回收站" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("操作按来源声明：能写的条目给动作，执行后通知刷新；危险动作收在「更多」里且先确认", async () => {
     const pin = vi.fn(async (_entry: MemEntry) => undefined);
     const del = vi.fn(async (_entry: MemEntry) => undefined);
-    const load = loader([office(), profile()]);
+    const load = loader([office(), wenxue()]);
     const onChanged = vi.fn();
     render(
       <MemoryBrowser
         load={load}
-        base={{ sources: ["office", "profile"] }}
+        base={{ sources: ["office", "wenxue"] }}
         onChanged={onChanged}
         actions={(e) => (e.source === "office"
           ? [
             { id: "pin", label: "固化", run: pin },
-            { id: "del", label: "删除", danger: true, confirm: "确定删除这条记忆？", run: del },
+            { id: "del", label: "彻底删除", danger: true, confirm: "确定彻底删除这条记忆？", run: del },
           ]
           : [])}
       />,
     );
     await screen.findByText("取费口径");
-    fireEvent.click(row("取费口径"));
+    fireEvent.click(card("取费口径"));
     fireEvent.click(screen.getByRole("button", { name: "固化" }));
     await waitFor(() => expect(pin).toHaveBeenCalledTimes(1));
     expect(pin.mock.calls[0][0]).toMatchObject({ source: "office", id: "qufei-koujing" });
@@ -123,9 +145,10 @@ describe("MemoryBrowser", () => {
       cfg.onOk?.(() => undefined);
       return { destroy: () => undefined, update: () => undefined };
     });
-    fireEvent.click(screen.getByRole("button", { name: "删除" }));
+    fireEvent.click(screen.getByText("更多"));
+    fireEvent.click(screen.getByRole("button", { name: "彻底删除" }));
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(confirm.mock.calls[0][0].content).toBe("确定删除这条记忆？");
+    expect(confirm.mock.calls[0][0].content).toBe("确定彻底删除这条记忆？");
     await waitFor(() => expect(del).toHaveBeenCalledTimes(1));
     confirm.mockRestore();
   });
@@ -139,71 +162,86 @@ describe("MemoryBrowser", () => {
       />,
     );
     await screen.findByText("取费口径");
-    fireEvent.click(row("取费口径"));
+    fireEvent.click(card("取费口径"));
     fireEvent.click(screen.getByRole("button", { name: "固化" }));
     expect(await screen.findByText("操作失败：引擎未就绪")).toBeTruthy();
   });
 
   it("没有声明操作的来源显示只读说明，而不是一排灰按钮", async () => {
-    const load = loader([profile()]);
     render(
       <MemoryBrowser
-        load={load}
+        load={loader([wenxue()])}
         actions={() => []}
-        readonlyNote={(e) => (e.source === "profile" ? "只读：画像的修改在办公板块。" : null)}
+        readonlyNote={(e) => (e.source === "wenxue" ? "只读：文学记忆的修改在文学板块。" : null)}
       />,
     );
-    await screen.findByText("用户是造价工程师");
-    fireEvent.click(row("用户是造价工程师"));
-    expect(screen.getByText("只读：画像的修改在办公板块。")).toBeTruthy();
+    await screen.findByText("文学行文偏好");
+    fireEvent.click(card("文学行文偏好"));
+    expect(screen.getByText("只读：文学记忆的修改在文学板块。")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "操作" })).toBeNull();
   });
 
-  it("editor 动作打开挂载方的行内编辑器，关闭后回到详情", async () => {
+  it("「编辑」打开行内编辑器（标题 / 摘要 / 正文三处直接改），取消回到笔记卡", async () => {
     const load = loader([office()]);
+    const bridge = bridgeStub();
     render(
       <MemoryBrowser
         load={load}
+        editor={{ bridge, draftSource: "office" }}
         actions={() => [{ id: "edit", label: "编辑", editor: true }]}
-        renderEditor={(entry, close) => (
-          <div>
-            <p>{`编辑中：${entry.title}`}</p>
-            <button type="button" onClick={close}>完成</button>
-          </div>
-        )}
       />,
     );
     await screen.findByText("取费口径");
-    fireEvent.click(row("取费口径"));
+    fireEvent.click(card("取费口径"));
     fireEvent.click(screen.getByRole("button", { name: "编辑" }));
-    expect(screen.getByText("编辑中：取费口径")).toBeTruthy();
-    expect(screen.queryByText(/取费按 2020 版定额/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "完成" }));
+    const form = screen.getByTestId("mem-editor");
+    expect((within(form).getByLabelText("标题") as HTMLInputElement).value).toBe("取费口径");
+    expect(screen.queryByTestId("mem-note")).toBeNull(); // 编辑时笔记卡让位给编辑器
+    fireEvent.click(within(form).getByRole("button", { name: "取消" }));
     expect(screen.getByText(/取费按 2020 版定额/)).toBeTruthy();
   });
 
-  it("从外部点名打开：按来源与 id 取一条并选中，处理完通知挂载方", async () => {
-    const load = loader([office(), profile()]);
+  it("「记一条」是便签：第一行标题、紧接短句摘要、其余正文；存下走 MemorySave 并通知", async () => {
+    const bridge = bridgeStub();
+    const onSaved = vi.fn();
+    const load = vi.fn(async (f: MemFilter): Promise<MemPage> => page(f.ids?.length ? [office()] : []));
+    render(<MemoryBrowser load={load} editor={{ bridge, draftSource: "office", onSaved }} />);
+    await screen.findByText("这里还没有记忆");
+    fireEvent.click(screen.getByRole("button", { name: /记一条/ }));
+    const form = await screen.findByTestId("mem-editor");
+    const capture = within(form).getByLabelText("便签");
+    fireEvent.change(capture, { target: { value: "振动锤选型\n要匹配地质条件与桩型\n\n先查历史台班价，再定锤型。" } });
+    expect(within(form).getByText("振动锤选型 › 要匹配地质条件与桩型")).toBeTruthy(); // 即时预览
+    fireEvent.click(within(form).getByRole("button", { name: "记下" }));
+    await waitFor(() => expect(bridge.MemorySave).toHaveBeenCalledTimes(1));
+    expect(bridge.MemorySave).toHaveBeenCalledWith(expect.objectContaining({
+      source: "office", title: "振动锤选型", summary: "要匹配地质条件与桩型", body: "先查历史台班价，再定锤型。",
+      id: "振动锤选型", level: "workspace",
+    }));
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("从外部点名打开：按来源、目录与 id 取一条并选中，处理完通知挂载方", async () => {
+    const load = loader([office(), wenxue()]);
     const onPendingOpened = vi.fn();
     render(
       <MemoryBrowser
         load={load}
-        base={{ sources: ["office"], space: "work" }}
-        pendingOpen={{ source: "profile", id: "user-role" }}
+        base={{ sources: ["office"] }}
+        pendingOpen={{ source: "wenxue", id: "wenxue-style" }}
         onPendingOpened={onPendingOpened}
       />,
     );
-    expect(await screen.findByRole("heading", { level: 3, name: "用户是造价工程师" })).toBeTruthy();
-    expect(load).toHaveBeenCalledWith({ sources: ["profile"], ids: ["user-role"], limit: 1 });
+    expect(await screen.findByRole("heading", { level: 3, name: "文学行文偏好" })).toBeTruthy();
+    expect(load).toHaveBeenCalledWith({ sources: ["wenxue"], ids: ["wenxue-style"], limit: 1 });
     expect(onPendingOpened).toHaveBeenCalled();
   });
 
-  it("堆叠布局：先列表，选中后看详情，返回回到列表", async () => {
-    const load = loader([office()]);
-    render(<MemoryBrowser load={load} layout="stacked" />);
+  it("堆叠布局：先念卡流，选中后看笔记卡，返回回到念卡流", async () => {
+    render(<MemoryBrowser load={loader([office()])} layout="stacked" />);
     await screen.findByText("取费口径");
     expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
-    fireEvent.click(row("取费口径"));
+    fireEvent.click(card("取费口径"));
     expect(screen.getByRole("heading", { level: 3, name: "取费口径" })).toBeTruthy();
     expect(screen.queryByRole("listbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "返回列表" }));
@@ -220,22 +258,20 @@ describe("MemoryBrowser", () => {
   });
 
   it("locale 切到英文时标签跟着换", async () => {
-    const load = loader([office()]);
-    render(<MemoryBrowser load={load} locale="en" />);
+    render(<MemoryBrowser load={loader([office()])} locale="en" />);
     await screen.findByText("取费口径");
     expect(screen.getByText("Showing 1 of 1")).toBeTruthy();
-    expect(within(screen.getByLabelText("Status")).getByText("All statuses")).toBeTruthy();
+    expect(within(screen.getByRole("group", { name: "Status" })).getByText("In use")).toBeTruthy();
   });
 
-  it("列表里方向键在行间移动焦点", async () => {
-    const load = loader([office(), office({ id: "second", title: "第二条" }), office({ id: "third", title: "第三条" })]);
-    render(<MemoryBrowser load={load} />);
+  it("念卡流里方向键在卡间移动焦点", async () => {
+    render(<MemoryBrowser load={loader([office(), office({ id: "second", title: "第二条" }), office({ id: "third", title: "第三条" })])} />);
     await screen.findByText("取费口径");
-    const first = row("取费口径");
+    const first = card("取费口径");
     first.focus();
     fireEvent.keyDown(first, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(row("第二条"));
+    expect(document.activeElement).toBe(card("第二条"));
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "End" });
-    expect(document.activeElement).toBe(row("第三条"));
+    expect(document.activeElement).toBe(card("第三条"));
   });
 });

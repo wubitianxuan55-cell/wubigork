@@ -70,20 +70,26 @@ func (a *App) chatSendPlain(topicID, message string, searchEnabled, thinking, fo
 	var reply, reasoning string
 	var searchRuns []chatSearchTrace
 	var searchRounds, searches int
+	memoryRequests := []chatMemoryRequest{} // 空也要是 []：线格式不发 null
+	// 长期记忆（2026-11-29 记忆体系重建）：固化前缀拼在系统提示词后、本轮召回
+	// 接在给模型的那份用户消息后（落库的仍是原句）。没装配到记忆时两份都与从前
+	// 逐字节一致。
+	mem := a.plainChatMemory()
+	msgs := dressPlainChatMessages([]ai.ChatMessage{{Role: "system", Content: chatPlainSystemPrompt}, {Role: "user", Content: userMessage}}, mem)
 	// B7 工具循环（按钮语义=允许联网总开关）：开着即带 web_search 真工具，
-	// 要不要搜/搜什么由模型判断（关键词门控退役）；关闭=不传工具零变化。
-	if searchEnabled || forceSearch {
-		res, loopErr := a.runBoundedSearchToolLoop(a.ctx, eng, model,
-			[]ai.ChatMessage{{Role: "system", Content: chatPlainSystemPrompt}, {Role: "user", Content: userMessage}},
-			opts, forceSearch, nil, nil, nil)
+	// 要不要搜/搜什么由模型判断（关键词门控退役）；关闭且没装配记忆=不传工具零变化。
+	if searchEnabled || forceSearch || mem != nil {
+		res, loopErr := a.runChatToolLoop(a.ctx, eng, model, msgs,
+			opts, forceSearch, searchEnabled || forceSearch, mem, nil, nil, nil)
 		if loopErr != nil {
 			return nil, loopErr
 		}
 		reply, reasoning = res.Reply, res.Reasoning
 		searchRuns, searchRounds, searches = res.SearchRuns, res.SearchRounds, res.Searches
+		memoryRequests = res.MemoryRequests
 	} else {
 		reply, reasoning, err = a.clientRef().ChatSimpleStreamDetailed(a.ctx, model,
-			chatPlainSystemPrompt, userMessage, opts)
+			msgs[0].Content, msgs[len(msgs)-1].Content, opts)
 		if err != nil {
 			return nil, err
 		}
@@ -92,6 +98,9 @@ func (a *App) chatSendPlain(topicID, message string, searchEnabled, thinking, fo
 	persistedExtra := map[string]interface{}{}
 	if reasoning != "" {
 		persistedExtra["reasoning"] = reasoning
+	}
+	if len(memoryRequests) > 0 {
+		persistedExtra["memory_requests"] = memoryRequests
 	}
 	searchSummary := summarizeChatSearchRuns(searchRuns, searchRounds)
 	if searchEnabled || forceSearch {
@@ -663,6 +672,16 @@ func (a *App) plainChatRequestMessages(topicID, userMessage string) []ai.ChatMes
 	return msgs
 }
 
+// containsAny 报告 s 是否含 subs 里任一子串。
+func containsAny(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
+}
+
 // classifyChatStreamError —— B1 错误分类（chat-demo describe.ts 语义对齐，
 // docs/gaea-deepseek-chatdemo-distill-2026-11.md §1.3）：给 error 帧补结构化
 // code，前端按码出友好文案与动作按钮（如引擎不可达→跳模型中心）。
@@ -706,6 +725,9 @@ func (a *App) runChatStreamPlain(ctx context.Context, runID, topicID, userMessag
 	// B7 工具循环（按钮语义=允许联网总开关）：开着即带 web_search 真工具，
 	// 要不要搜/搜什么由模型判断（关键词门控退役）；关闭=不传工具零变化。
 	toolMode := searchEnabled || forceSearch
+	// 长期记忆（2026-11-29 记忆体系重建）：装配了就带记忆工具进循环，前缀与
+	// 召回由 dressPlainChatMessages 穿在消息上；没装配时与从前逐字节一致。
+	mem := a.plainChatMemory()
 	// 可观测性（2026-11-11 联网开关脱节排查）：决策因子入日志，按钮态与
 	// 实际请求是否一致一条 grep 可验。
 	slog.Info("chat stream plain", "engine", eng, "searchEnabled", searchEnabled, "forceSearch", forceSearch, "toolMode", toolMode)
@@ -719,6 +741,7 @@ func (a *App) runChatStreamPlain(ctx context.Context, runID, topicID, userMessag
 	var firstTokenAt time.Time
 	var searchRuns []chatSearchTrace
 	var searchRounds, searches int
+	memoryRequests := []chatMemoryRequest{} // 空也要是 []：线格式不发 null
 	// 多轮上下文（2026-11-11 根修）：system + 话题历史 + 当前 user——plain
 	// 此前每轮单发，下一轮不知道上一轮说了什么。
 	// A 批分支感知：重生成=路径到问题前；编辑提问=路径含父（截到父）；
@@ -732,14 +755,15 @@ func (a *App) runChatStreamPlain(ctx context.Context, runID, topicID, userMessag
 	default:
 		chatMessages = a.plainChatRequestMessages(topicID, userMessage)
 	}
+	chatMessages = dressPlainChatMessages(chatMessages, mem)
 	if toolMode {
-		res, loopErr := a.runBoundedSearchToolLoop(ctx, eng, model,
+		res, loopErr := a.runChatToolLoop(ctx, eng, model,
 			chatMessages,
 			ai.ChatSimpleOptions{
 				EngineID: eng, Feature: "chat", EnableThinking: thinking, DisableThinking: !thinking,
 				DisableFailover: source == "feature",
 			},
-			forceSearch,
+			forceSearch, toolMode, mem,
 			func(ev chatToolLoopEvent) {
 				payload := map[string]interface{}{
 					"type": "status", "phase": ev.Phase, "round": ev.Round,
@@ -782,6 +806,7 @@ func (a *App) runChatStreamPlain(ctx context.Context, runID, topicID, userMessag
 		usage = res.Usage
 		firstTokenAt = res.FirstToken
 		searchRuns, searchRounds, searches = res.SearchRuns, res.SearchRounds, res.Searches
+		memoryRequests = res.MemoryRequests
 		// The tool-loop canonical reply is the only persistence authority.
 		// onDelta is a transport surface and may never become the source of truth.
 		reply.Reset()
@@ -789,50 +814,72 @@ func (a *App) runChatStreamPlain(ctx context.Context, runID, topicID, userMessag
 		reasoning.Reset()
 		reasoning.WriteString(res.Reasoning)
 	} else {
-		chunks, cancel, err := a.clientRef().ChatStreamMessages(ctx, model, chatMessages,
-			ai.ChatSimpleOptions{
-				EngineID: eng, Feature: "chat", EnableThinking: thinking, DisableThinking: !thinking,
-				DisableFailover: source == "feature",
-			}, nil)
-		if err != nil {
-			a.emit("chat-stream:"+runID, map[string]interface{}{"type": "error", "error": err.Error()})
-			return
+		// 流式直通：正文边收边发。装配了记忆时流末带回工具调用就执行记忆工具、把结果
+		// 接上再流一轮，正文续在同一个回复上（至多续 chatMemStreamRounds 轮）——逐字
+		// 流式不因为带记忆而变成整段一起蹦出。
+		var streamTools []ai.ChatToolSchema
+		if mem != nil {
+			streamTools = mem.toolDefs()
 		}
-		defer cancel()
-		mf := &markupDeltaFilter{} // B7 残刀三：非工具轮标记流式吞除
-		for chunk := range chunks {
-			if chunk.Error != "" {
-				if ctx.Err() != nil {
-					// 取消打断流：已流出 partial 留在 reply builder，break 走下方
-					// 取消落库（对齐 whisper 非工具分支 P1-5 语义，action-3）——
-					// 不再对用户裸奔 error「请求已取消」。
-					break
-				}
-				a.emit("chat-stream:"+runID, map[string]interface{}{"type": "error", "error": chunk.Error, "code": classifyChatStreamError(chunk.Error)})
+		for memRound := 0; ; memRound++ {
+			chunks, cancel, err := a.clientRef().ChatStreamMessages(ctx, model, chatMessages,
+				ai.ChatSimpleOptions{
+					EngineID: eng, Feature: "chat", EnableThinking: thinking, DisableThinking: !thinking,
+					DisableFailover: source == "feature",
+				}, streamTools)
+			if err != nil {
+				a.emit("chat-stream:"+runID, map[string]interface{}{"type": "error", "error": err.Error()})
 				return
 			}
-			if chunk.Done {
-				usage = chunk.Usage
-				break
-			}
-			if (chunk.Content != "" || chunk.Reasoning != "") && firstTokenAt.IsZero() {
-				firstTokenAt = time.Now()
-			}
-			if chunk.Content != "" {
-				safe := mf.feed(chunk.Content)
-				if safe != "" {
-					reply.WriteString(safe)
-					a.emit("chat-stream:"+runID, map[string]interface{}{"type": "delta", "content": safe})
+			mf := &markupDeltaFilter{}   // B7 残刀三：非工具轮标记流式吞除
+			var roundRaw strings.Builder // 本轮原始正文（含文本形态的工具调用标记）
+			var toolCalls []ai.ChatToolCall
+			for chunk := range chunks {
+				if chunk.Error != "" {
+					if ctx.Err() != nil {
+						// 取消打断流：已流出 partial 留在 reply builder，break 走下方
+						// 取消落库（对齐 whisper 非工具分支 P1-5 语义，action-3）——
+						// 不再对用户裸奔 error「请求已取消」。
+						break
+					}
+					cancel()
+					a.emit("chat-stream:"+runID, map[string]interface{}{"type": "error", "error": chunk.Error, "code": classifyChatStreamError(chunk.Error)})
+					return
+				}
+				if chunk.Done {
+					usage = chunk.Usage
+					toolCalls = chunk.ToolCalls
+					break
+				}
+				if (chunk.Content != "" || chunk.Reasoning != "") && firstTokenAt.IsZero() {
+					firstTokenAt = time.Now()
+				}
+				if chunk.Content != "" {
+					roundRaw.WriteString(chunk.Content)
+					safe := mf.feed(chunk.Content)
+					if safe != "" {
+						reply.WriteString(safe)
+						a.emit("chat-stream:"+runID, map[string]interface{}{"type": "delta", "content": safe})
+					}
+				}
+				if chunk.Reasoning != "" {
+					reasoning.WriteString(chunk.Reasoning)
+					a.emit("chat-stream:"+runID, map[string]interface{}{"type": "reasoning", "content": chunk.Reasoning})
 				}
 			}
-			if chunk.Reasoning != "" {
-				reasoning.WriteString(chunk.Reasoning)
-				a.emit("chat-stream:"+runID, map[string]interface{}{"type": "reasoning", "content": chunk.Reasoning})
+			if rest := mf.flush(); rest != "" {
+				reply.WriteString(rest)
+				a.emit("chat-stream:"+runID, map[string]interface{}{"type": "delta", "content": rest})
 			}
-		}
-		if rest := mf.flush(); rest != "" {
-			reply.WriteString(rest)
-			a.emit("chat-stream:"+runID, map[string]interface{}{"type": "delta", "content": rest})
+			cancel()
+			// 文本形态的记忆工具调用已从外发流里剥掉，这里补记进来一并执行。
+			if markupCalls, _ := extractMarkupToolCalls(roundRaw.String()); len(markupCalls) > 0 {
+				toolCalls = append(toolCalls, markupCalls...)
+			}
+			if len(toolCalls) == 0 || mem == nil || ctx.Err() != nil || memRound >= chatMemStreamRounds {
+				break
+			}
+			chatMessages = a.appendMemoryToolResults(ctx, mem, chatMessages, roundRaw.String(), toolCalls, &memoryRequests)
 		}
 	}
 
@@ -904,6 +951,9 @@ func (a *App) runChatStreamPlain(ctx context.Context, runID, topicID, userMessag
 	if cancelled {
 		persistedExtra["stopped"] = true
 	}
+	if len(memoryRequests) > 0 {
+		persistedExtra["memory_requests"] = memoryRequests
+	}
 	searchSummary := summarizeChatSearchRuns(searchRuns, searchRounds)
 	if toolMode {
 		persistedExtra["search"] = searchSummary
@@ -926,16 +976,39 @@ func (a *App) runChatStreamPlain(ctx context.Context, runID, topicID, userMessag
 		return
 	}
 	a.emit("chat-stream:"+runID, map[string]interface{}{
-		"type":           finalType,
-		"reply":          replyStr,
-		"reasoning":      reasoningStr,
-		"topicID":        topicID,
-		"answered_by":    answeredBy,
-		"search_state":   searchSummary["state"],
-		"searches":       searches,
-		"search_rounds":  searchRounds,
-		"search_summary": searchSummary,
+		"type":            finalType,
+		"reply":           replyStr,
+		"reasoning":       reasoningStr,
+		"topicID":         topicID,
+		"answered_by":     answeredBy,
+		"search_state":    searchSummary["state"],
+		"searches":        searches,
+		"search_rounds":   searchRounds,
+		"search_summary":  searchSummary,
+		"memory_requests": memoryRequests,
 	})
+}
+
+// dressPlainChatMessages 给普通对话的消息穿上长期记忆：固化前缀拼在首条 system
+// 后（跨轮稳定，吃引擎前缀缓存），本轮召回块接在末条 user 后。mem 为 nil 或
+// 没有内容时原样返回；落库的始终是用户原句（这里只改送给模型的那份）。
+func dressPlainChatMessages(msgs []ai.ChatMessage, mem *chatMemory) []ai.ChatMessage {
+	if mem == nil || len(msgs) == 0 {
+		return msgs
+	}
+	out := make([]ai.ChatMessage, len(msgs))
+	copy(out, msgs)
+	if out[0].Role == "system" {
+		if p := mem.prefix(); p != "" {
+			out[0].Content += "\n\n" + p
+		}
+	}
+	if last := len(out) - 1; out[last].Role == "user" {
+		if blk := mem.recallBlock(out[last].Content); blk != "" {
+			out[last].Content += "\n\n" + blk
+		}
+	}
+	return out
 }
 
 func (a *App) runChatStreamPersona(ctx context.Context, runID, topicID, userMessage, mode string, searchEnabled, thinking, forceSearch bool) {
@@ -983,6 +1056,12 @@ func (a *App) runChatStreamPersona(ctx context.Context, runID, topicID, userMess
 	if reasoning != "" {
 		persistedExtra["reasoning"] = reasoning
 	}
+	// 模型经 remember 提出的记忆（预填便签，用户存下才落库）随消息落库，
+	// 重开话题卡片还在。
+	memoryRequests, _ := out["memoryRequests"].([]chatMemoryRequest)
+	if len(memoryRequests) > 0 {
+		persistedExtra["memory_requests"] = memoryRequests
+	}
 	extra := ""
 	if b, marshalErr := json.Marshal(persistedExtra); marshalErr == nil {
 		extra = string(b)
@@ -1008,15 +1087,16 @@ func (a *App) runChatStreamPersona(ctx context.Context, runID, topicID, userMess
 		slog.Warn("chat stream persona 空回复不落库", "runID", runID, "finalType", finalType)
 	}
 	a.emit("chat-stream:"+runID, map[string]interface{}{
-		"type":        finalType,
-		"reply":       reply,
-		"reasoning":   reasoning,
-		"topicID":     topicID,
-		"mode":        mode,
-		"emotion":     out["emotion"],
-		"aff":         out["aff"],
-		"aro":         out["aro"],
-		"answered_by": answeredBy,
+		"type":            finalType,
+		"reply":           reply,
+		"reasoning":       reasoning,
+		"topicID":         topicID,
+		"mode":            mode,
+		"emotion":         out["emotion"],
+		"aff":             out["aff"],
+		"aro":             out["aro"],
+		"answered_by":     answeredBy,
+		"memory_requests": memoryRequests,
 	})
 }
 

@@ -105,14 +105,17 @@ func TestChatToolLoop_SearchErrorStillAnswers(t *testing.T) {
 	}
 }
 
-// TestChatToolLoop_SearchOffNoTools 搜索关=不传工具（零风险回滚面：请求与
-// 旧版逐字节一致），模型直答。
+// TestChatToolLoop_SearchOffNoTools 搜索关=不传 web_search（零风险回滚面：
+// 联网那一半与旧版一致）；装配了记忆时只带两个记忆工具，模型直答。
 func TestChatToolLoop_SearchOffNoTools(t *testing.T) {
-	var sawTools atomic.Bool
+	var sawSearch, sawTools atomic.Bool
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if strings.Contains(string(body), `"tools"`) {
 			sawTools.Store(true)
+		}
+		if strings.Contains(string(body), `"web_search"`) {
+			sawSearch.Store(true)
 		}
 		sseReply(w, "好的")
 	})
@@ -126,8 +129,12 @@ func TestChatToolLoop_SearchOffNoTools(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ChatSend: %v", err)
 	}
-	if sawTools.Load() {
-		t.Fatal("搜索关=不应携带 tools 字段")
+	if sawSearch.Load() {
+		t.Fatal("搜索关=不应携带 web_search 工具")
+	}
+	// 没装配记忆（测试沙箱里记忆总开关默认开着，通常已装配）= 一个工具都不带。
+	if sawTools.Load() == (a.plainChatMemory() == nil) {
+		t.Fatalf("带不带工具应与是否装配记忆一致： sawTools=%v memory=%v", sawTools.Load(), a.plainChatMemory() != nil)
 	}
 	if out["reply"] != "好的" {
 		t.Errorf("reply = %v", out["reply"])

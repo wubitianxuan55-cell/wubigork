@@ -12,6 +12,7 @@ import {
 import { useFeatureModel } from '../../hooks/useFeatureModel'
 import { CompanionAvatar } from '../CompanionAvatar'
 import PersonaPicker from '../PersonaPicker'
+import { ChatMemorySection } from './ChatMemorySection'
 import type { ChatMsg, Personality } from '../../pages/chat/types'
 
 export interface ChatInspectorProps {
@@ -139,6 +140,9 @@ const ChatInspectorInner: React.FC<ChatInspectorProps> = ({
             </PersonaPicker>
           </div>
         </section>
+
+        {/* ── 记忆（2026-11-29 记忆体系重建：与办公 / 文学 / 绘梦共用一套长期记忆，按角色作用域）── */}
+        <ChatMemorySection mode={mode} personaLabel={persona?.label} />
 
         {/* ── 当前模型 ── */}
         <section className="chat-inspector-section" aria-label="当前模型">

@@ -23,7 +23,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/gaea/gaea/internal/gaea/agent"
 	"github.com/gaea/gaea/internal/gaea/agent/session"
@@ -32,7 +31,6 @@ import (
 	"github.com/gaea/gaea/internal/gaea/control"
 	"github.com/gaea/gaea/internal/gaea/event"
 	"github.com/gaea/gaea/internal/gaea/i18n"
-	"github.com/gaea/gaea/internal/gaea/memhub"
 	"github.com/gaea/gaea/internal/gaea/trajectory"
 )
 
@@ -484,159 +482,6 @@ func (a *App) WenxueCapabilities() CapabilitiesView {
 		view.Skills = append(view.Skills, SkillView{Name: s.Name, Description: s.Description, Scope: string(s.Scope), RunAs: string(s.RunAs)})
 	}
 	return view
-}
-
-// ── 记忆面板（ctrl 锚定记忆库，随图文 Cwd=小说目录天然隔离）────────
-
-// WenxueMemory 返回图文会话记忆面板数据（体与办公 GaeaMemory 同构）。
-// facts 挂图文脑（2026-11-16 面板恢复批修正：本绑定曾读 hubOfficeStore=混源
-// 遗留，与 docs/scopes 的 ctrl 锚（图文脑）不同源；现全部锚 wenxue-brain）。
-func (a *App) WenxueMemory() MemoryView {
-	view := MemoryView{Docs: []MemoryDoc{}, Facts: []MemoryFact{}, Scopes: []MemoryScope{}}
-	view.Available = wenxueBrainDir() != ""
-	// 当前这本书的桶（引擎按书目录分桶写入）。2026-11-28 前读的是 cwd="" 的
-	// Store = gaea 进程目录桶，面板「事实」页签线上恒空，见 wenxueBookStore。
-	for _, f := range a.wenxueBookStore().List() {
-		view.Facts = append(view.Facts, MemoryFact{
-			Name: f.Name, Title: f.Title, Description: f.Description,
-			Type: string(f.Type), Body: f.Body,
-			LastUsedAt:    fmtTimeOrEmpty(f.LastUsedAt),
-			SourceSession: f.SourceSession,
-			SourceMessage: f.SourceMessage,
-			Pinned:        f.Pinned,
-			Invalid:       !f.InvalidAt.IsZero(),
-			UpdatedAt:     fmtTimeOrEmpty(f.UpdatedAt),
-		})
-	}
-	if c := wenxueCtrl(); c != nil {
-		if set := c.Memory(); set != nil {
-			view.StoreDir = set.Store.Dir
-			for _, d := range set.Docs {
-				view.Docs = append(view.Docs, MemoryDoc{Path: d.Path, Scope: string(d.Scope), Body: d.Body})
-			}
-			for _, sc := range writableScopes {
-				if p := set.DocPath(sc); p != "" {
-					view.Scopes = append(view.Scopes, MemoryScope{Scope: string(sc), Path: p})
-				}
-			}
-		}
-	}
-	view.Enabled = memoryEnabled()
-	return view
-}
-
-// WenxueRemember/WenxueForget/WenxueUpdateFact/WenxueChangeFactType/WenxueSaveDoc
-// 记忆面板写侧五件（体与办公对应件同构）。
-func (a *App) WenxueRemember(scope, note string) (string, error) {
-	if c := wenxueCtrl(); c != nil {
-		return c.QuickAdd(parseScope(scope), note)
-	}
-	return "", nil
-}
-
-func (a *App) WenxueForget(name string) error {
-	if c := wenxueCtrl(); c != nil {
-		return c.ForgetMemory(name)
-	}
-	return nil
-}
-
-func (a *App) WenxueUpdateFact(name, body string) (string, error) {
-	if c := wenxueCtrl(); c != nil {
-		return c.UpdateFact(name, body)
-	}
-	return "", nil
-}
-
-func (a *App) WenxueChangeFactType(name, typ string) (string, error) {
-	if c := wenxueCtrl(); c != nil {
-		if err := c.ChangeFactType(name, typ); err != nil {
-			return "", err
-		}
-	}
-	return name, nil
-}
-
-func (a *App) WenxueSaveDoc(path, body string) (string, error) {
-	if c := wenxueCtrl(); c != nil {
-		return c.SaveDoc(path, body)
-	}
-	return "", nil
-}
-
-// ── 图文脑生命周期（2026-11-16 面板优化批）──────────────────────
-// 固化/归档/失效恢复与办公脑同机制（5.3/9.3），经 wenxueBookStore 直达图文脑
-// 里当前这本书的桶（2026-11-28 前读的是 cwd="" 的进程目录桶，这些按钮对真实
-// 记忆全部无效）；全部只影响 wenxue-brain，办公零接触。
-
-// WenxueMemoryPin 图文脑固化/解固（免疫衰减归档、注入排序加权）。
-func (a *App) WenxueMemoryPin(name string, pinned bool) error {
-	if pinned {
-		return a.wenxueBookStore().Pin(name)
-	}
-	return a.wenxueBookStore().Unpin(name)
-}
-
-// WenxueMemoryArchive 归档一条事实（软删：退出注入面，原文保留可恢复）。
-func (a *App) WenxueMemoryArchive(name string) error {
-	_, err := a.wenxueBookStore().Archive(name)
-	return err
-}
-
-// WenxueMemoryArchivedView 归档条目只读视图。
-type WenxueMemoryArchivedView struct {
-	Name       string `json:"name"`
-	Title      string `json:"title,omitempty"`
-	Type       string `json:"type"`
-	Body       string `json:"body"`
-	ArchivedAt string `json:"archivedAt,omitempty"`
-}
-
-// WenxueMemoryArchivedList 图文脑归档清单（跨书全览，隐藏作品恒滤）。取数走
-// 记忆中枢只读服务，时间倒序由服务排序保证。
-func (a *App) WenxueMemoryArchivedList() []WenxueMemoryArchivedView {
-	out := []WenxueMemoryArchivedView{}
-	if wenxueBrainDir() == "" {
-		return out
-	}
-	page, err := a.memHub().List(memhub.Filter{Sources: []string{memhub.SourceWenxue}, Status: memhub.StatusArchived, Limit: memhub.MaxLimit})
-	if err != nil {
-		return out
-	}
-	for _, e := range page.Entries {
-		out = append(out, WenxueMemoryArchivedView{
-			Name: e.ID, Title: e.Title, Type: e.Type, Body: e.Body,
-			ArchivedAt: e.ArchivedAt,
-		})
-	}
-	return out
-}
-
-// WenxueMemoryUnarchive 恢复归档事实（重新参与注入）。
-func (a *App) WenxueMemoryUnarchive(name string) error {
-	return a.wenxueBookStore().Unarchive(name)
-}
-
-// WenxueMemoryInvalidate 失效标记（9.3）：该事实已被新事实推翻——退出注入
-// 面，原文保留可查可恢复。
-func (a *App) WenxueMemoryInvalidate(name, reason string) error {
-	return a.wenxueBookStore().Invalidate(name, reason)
-}
-
-// WenxueMemoryRestoreInvalidate 失效恢复（清标记，重新参与注入）。
-func (a *App) WenxueMemoryRestoreInvalidate(name string) error {
-	return a.wenxueBookStore().RestoreInvalidate(name)
-}
-
-// WenxueMemorySuggestions 图文记忆建议卡（诚实空态）：auto-dream 已删
-// （2026-11-20），图文侧无待确认建议队列；记忆管理走记忆面板写侧五件与
-// 记忆中枢，技能/合并候选走 GaeaMemorySuggestions 共享管线。
-func (a *App) WenxueMemorySuggestions() MemorySuggestionsView {
-	return MemorySuggestionsView{
-		Skills:      []SkillSuggestionView{},
-		GeneratedAt: time.Now().Format(time.RFC3339),
-		Source:      "图文记忆建议（auto-dream 已移除）",
-	}
 }
 
 // ── 权限档位 / 事件补拉 / 子代理追问 ────────────────────────────

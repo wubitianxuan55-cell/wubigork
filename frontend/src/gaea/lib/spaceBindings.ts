@@ -183,28 +183,17 @@ export const GAEA_METHOD_FACETS = {
   // 书架工作空间绑定。引擎族走 gaea-event-sin 专用通道/书目录会话；全部 play
   // （sin 命名空间专用，工位侧不消费）。
 
-  // ── play：乐园数据面（轻语聊天记忆）──────────────────────────
-  WhisperMemories: "play",
-  WhisperEpisodes: "play",
-  WhisperEpisodeReplay: "play",
-  WhisperAnchors: "play",
-  WhisperAnchorReplay: "play",
-  WhisperMemoryRetell: "play",
-  WhisperCausalExplain: "play",
-  WhisperExportArchive: "play",
-  // v4.3 会客厅：关系图谱/主动关心（轻语数据面）；书封生成（创作间 play）
-  WhisperGraphSubgraph: "play",
+  // ── play：乐园数据面（轻语）──────────────────────────
+  // v4.3 会客厅留存的主动关心（轻语数据面）：立即评估 + v4.3c 的定时推送配置
+  //（频控/时窗）。旧人格记忆族 2026-11-29 随记忆体系重建退役，聊天人格的长期
+  // 记忆走 Memory*（shared）。
   WhisperProactiveNow: "play",
-  // v4.3c 后续小步：主动关心定时推送配置（频控/时窗，play 数据面）
   WhisperProactiveConfig: "play",
   WhisperProactiveSetConfig: "play",
-  // v4.171 批次一 legacy 直调转正：轻语读取/写入族（角色记忆面板 CharacterMemoryModal
-  // 与轻语记忆 WhisperMemoryModal 消费，同 WhisperMemories 归 play 数据面）。
+  // v4.171 批次一 legacy 直调转正：轻语状态读取（角色库的角色档案弹窗
+  // CharacterMemoryModal 消费，归 play 数据面；旧的事实读写族已随记忆体系重建退役）。
   WhisperGetState: "play",
-  WhisperGetFacts: "play",
   WhisperGetTraces: "play",
-  WhisperDeleteFact: "play",
-  WhisperUpdateFact: "play",
   // NovelSearch 章内全文检索（ChapterPage 小说创作间消费，同书封归 play）。
   // 批次二 legacy 直调转正（NovelB 门面）：世界观读写/一致性检查/伏笔读写/
   // 批量角色/阅读助手/场景插图——小说创作间数据面，同书封/NovelSearch 归 play。
@@ -252,7 +241,7 @@ export const GAEA_METHOD_FACETS = {
   TTSVoiceParams: "shared",
   // 批次三a legacy 直调转正：TTS base64 合成入口同 TTSVoiceParams 归 shared
   // （语音朗读两空间共用；WhisperClearSession 是轻语会话运行时清空，
-  // 同 WhisperGetState/GetFacts 等轻语数据面归 play；语音运行时启停族归 play）。
+  // 同 WhisperGetState/GetTraces 等轻语数据面归 play；语音运行时启停族归 play）。
   TTSSpeakBase64: "shared",
   TTSSpeakBase64WithParams: "shared",
   // M5 刀一执行回执 TTS 朗读（VoiceConsoleV2 speakActionAck；同朗读面 shared）
@@ -381,9 +370,6 @@ export const GAEA_METHOD_FACETS = {
   AgentNetwork: "work",
   Balance: "work",
   Jobs: "work",
-  FactBase: "work",
-  FactBaseClear: "work",
-  FactBasePromote: "work",
   CaptureSkill: "work",
   SkillDraftFromSession: "work",
   SkillDraftSave: "work",
@@ -476,48 +462,50 @@ export const GAEA_METHOD_FACETS = {
   CadRaster: "work",
   CadTexts: "work",
   CadCount: "work",
-  Memory: "work",
-  Remember: "work",
-  Forget: "work",
-  SaveDoc: "work",
-  UpdateFact: "work",
-  ChangeFactType: "work",
+  // 记忆系统（2026-11-29 从零重建）：浏览与管理只剩这一组 GaeaMemory*，中枢
+  // （跨板块、跨工作区）与办公 / 文学 / 绘梦面板（本板块）共用，范围由入参决定；
+  // 板块隔离、隐藏作品恒滤、脱敏在服务端强制。中枢是工位面板，这里标 work。
   SetMemoryEnabled: "work",
-  MemorySuggestions: "work",
-  // AI 反馈库（2026-11-20）：办公/文学记忆面板反馈区共用（库全局跨板块）。
+  MemorySources: "work",
+  MemoryEntries: "work",
+  MemoryEntry: "work",
+  MemoryWorkspaces: "work",
+  MemoryRecall: "work",
+  MemoryGraph: "work",
+  MemoryNeighbors: "work",
+  MemoryOverview: "work",
+  MemoryStatus: "work",
+  MemoryDocs: "work",
+  MemorySave: "work",
+  MemoryRename: "work",
+  MemoryArchive: "work",
+  MemoryUnarchive: "work",
+  MemoryInvalidate: "work",
+  MemoryRestore: "work",
+  MemorySetPinned: "work",
+  MemoryPurge: "work",
+  MemoryMove: "work",
+  MemoryDocAppend: "work",
+  MemoryDocWrite: "work",
+  MemoryRebuild: "work",
+  MemoryRate: "work",
+  // AI 反馈库（2026-11-20）：记忆中枢反馈区（库全局跨板块）。
   AIFeedbackList: "work",
   AIFeedbackDelete: "work",
-  AcceptMergeSuggestion: "work",
-  AcceptSkillSuggestion: "work",
+  AIFeedbackUpdate: "work",
+  AIFeedbackMerge: "work",
+  AIFeedbackBatch: "work",
+  AIFeedbackSuggestions: "work",
   // journal 历史蒸馏（7.2-2）：journal 证据链恒 work 空间，建议/蒸馏/决定同域。
   SkillDistillCandidates: "work",
   SkillDistillDraft: "work",
   SkillDistillDecide: "work",
   SkillStats: "work",
-  MemoryHubOverview: "work",
-  // 记忆中枢只读服务（2026-11-28 重构）：跨来源 / 跨工作区列记忆与确定性汇总。
-  // 空间过滤与隐私恒滤在服务端强制；中枢是工位面板，这里标 work。
-  MemorySources: "work",
-  MemoryEntries: "work",
-  MemorySummary: "work",
-  WenxueMemoryBrowse: "work",
   // 数据库存档（v4.479）：本设备聊天记录/上传文件管理，记忆中枢 work 面。
   DatabaseOverview: "work",
   UploadsList: "work",
   DeleteUpload: "work",
-  ProfileList: "work",
-  ProfileSave: "work",
-  ProfileDelete: "work",
-  ProfileConflicts: "work",
   PickDirectory: "work",
-  MemoryGraph: "work",
-  SemanticGraph: "work",
-  MemoryPin: "work",
-  MemoryFeedback: "work",
-  MemoryLifecycle: "work",
-  MemoryEvalRun: "work",
-  // 晨报（做梦 2.0 主动预取）：只读 work 空间记忆，play 不渲染（双空间红线）。
-  MemoryMorningBrief: "work",
   // 方案库板块（一级板块，与造价库并列）：清单/标题树/阅读/检索/删除，2026-11-27
   // 补元数据与小节的编辑面。工位资产；删除经界面二次确认。
   // 录入（整册重录、从文件导入）只在办公方案模式里由模型完成，不走绑定面；
@@ -574,17 +562,8 @@ export const GAEA_METHOD_FACETS = {
   WorkcostQuotaDetachEverywhere: "work",
   WorkcostQuotaRegionBackfill: "work",
   RetrievalEvalRun: "work",
-  MemoryDuplicates: "work",
-  MemoryRecall: "work",
-  MemoryMerge: "work",
-  MemoryArchivedList: "work",
-  MemoryCleanupArchived: "work",
-  MemoryUnarchive: "work",
-  MemoryUnarchiveBatch: "work",
-  MemorySetRetentionDays: "work",
   FileIndexRebuild: "work",
   FileSemanticSearch: "work",
-  ProfileResolveConflict: "work",
   PickFiles: "work",
   ReadFileB64: "work",
   SaveFileAs: "work",

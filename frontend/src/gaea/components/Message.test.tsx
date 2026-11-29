@@ -1,7 +1,7 @@
 // v4.26 子代理答复徽标：带 subagentRef 的 assistant 消息加「子代理」小徽标；
 // 字段缺省（undefined）行为与现状完全一致（契约：store 稍后为 assistant item
 // 追加可选字段 subagentRef?: string，渲染层已提前承接）。
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "./Toast";
 import { render, fireEvent } from "@testing-library/react";
 import { AssistantMessage } from "./Message";
@@ -35,13 +35,13 @@ describe("AssistantMessage subagentRef 徽标", () => {
   });
 
   it("正文不再渲染复制与沉淀技能按钮", () => {
-    const view = render(wrap(<AssistantMessage item={assistant({ text: "普通回答" })} onFeedback />));
+    const view = render(wrap(<AssistantMessage item={assistant({ text: "普通回答" })} onRate={vi.fn(async () => undefined)} />));
     expect(view.queryByRole("button", { name: /copy|复制/i })).toBeNull();
     expect(view.queryByRole("button", { name: /save as skill|沉淀|技能/i })).toBeNull();
   });
 
   it("剩余消息操作使用零高度浮层，不制造正文下方空行", () => {
-    const view = render(wrap(<AssistantMessage item={assistant({ text: "普通回答" })} onFeedback />));
+    const view = render(wrap(<AssistantMessage item={assistant({ text: "普通回答" })} onRate={vi.fn(async () => undefined)} />));
     const actions = view.getByTestId("assistant-message-actions");
     expect(actions.className).toContain("h-0");
     expect(actions.querySelector(".absolute")).not.toBeNull();
@@ -79,42 +79,35 @@ describe("AssistantMessage 重新生成按钮（v4.232）", () => {
   });
 });
 
-describe("AssistantMessage 回答反馈（v4.238 能力层）", () => {
-  function injectFeedback(ok: boolean) {
-    const spy = vi.fn(
+describe("AssistantMessage 回答反馈（v4.238 能力层；2026-11-29 起落库走注入回调）", () => {
+  // 旧的 GaeaMemoryFeedback 事件绑定随记忆体系重建删除：组件只负责一次有效的
+  // 乐观锁钮，落库由挂载方经 onRate 注入（包 1b「点踩 → 标记该记忆有问题」安家）。
+  function rateSpy(ok: boolean) {
+    return vi.fn(
       ok
         ? async () => undefined
         : async () => { throw new Error("库不可用"); },
     );
-    (window as unknown as { go?: unknown }).go = {
-      app: {
-        OfficeB: { GaeaMemoryFeedback: spy, GaeaLogFrontendError: vi.fn(async () => {}) },
-      },
-    };
-    return spy;
   }
-  afterEach(() => {
-    delete (window as unknown as { go?: unknown }).go;
-  });
 
-  it("点 👍：按（消息id, up, 正文, work）落库，按钮进已反馈态", async () => {
-    const spy = injectFeedback(true);
+  it("点 👍：按（up, 消息id, 正文）交给注入回调，按钮进已反馈态", async () => {
+    const spy = rateSpy(true);
     const view = render(wrap(
-      <AssistantMessage item={assistant({ id: "a9", text: "值得点赞的回答" })} onFeedback />,
+      <AssistantMessage item={assistant({ id: "a9", text: "值得点赞的回答" })} onRate={spy} />,
     ));
     fireEvent.click(view.getByRole("button", { name: "有用" }));
     await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
-    expect(spy).toHaveBeenCalledWith("a9", "up", "值得点赞的回答", "work");
-    // 已反馈：双钮禁用（事件追加式不可撤回）
+    expect(spy).toHaveBeenCalledWith("up", "a9", "值得点赞的回答");
+    // 已反馈：双钮禁用（一次有效）
     expect((view.getByRole("button", { name: "有用" }) as HTMLButtonElement).disabled).toBe(true);
     expect((view.getByRole("button", { name: "需改进" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("落库失败：回退可重试 + toast 可见", async () => {
-    const spy = injectFeedback(false);
+    const spy = rateSpy(false);
     const view = render(wrap(
       <ToastProvider>
-        <AssistantMessage item={assistant({ id: "a10", text: "回答" })} onFeedback />
+        <AssistantMessage item={assistant({ id: "a10", text: "回答" })} onRate={spy} />
       </ToastProvider>
     ));
     fireEvent.click(view.getByRole("button", { name: "需改进" }));
@@ -124,7 +117,7 @@ describe("AssistantMessage 回答反馈（v4.238 能力层）", () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
-  it("未传 onFeedback：不渲染反馈钮（能力面熄灯口径）", () => {
+  it("未传 onRate：不渲染反馈钮（挂载方没安家时入口不显示）", () => {
     const view = render(wrap(<AssistantMessage item={assistant({ text: "回答" })} />));
     expect(view.queryByRole("button", { name: "有用" })).toBeNull();
   });

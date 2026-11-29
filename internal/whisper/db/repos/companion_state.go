@@ -12,6 +12,11 @@ import (
 	"github.com/gaea/gaea/internal/whisper/db"
 )
 
+// nullStr 把空串折成 NULL 列（原先定义在记忆事实仓库里，记忆退役后挪到这里）。
+func nullStr(s string) sql.NullString {
+	return sql.NullString{String: s, Valid: s != ""}
+}
+
 // LoadCompanionStateFromDB 从数据库加载同伴状态
 func LoadCompanionStateFromDB(dataRoot, sessionID string) (*whisper.FullState, error) {
 	sqlDB, openErr := db.GetDatabase(dataRoot)
@@ -49,9 +54,6 @@ func LoadCompanionStateFromDB(dataRoot, sessionID string) (*whisper.FullState, e
 			state.EmergencePersistence = &ep
 		}
 	}
-
-	// v4.3a: 关系记忆三表回填（关联/习惯/锚点），fail-open（表失败保留 JSON 字段）
-	loadMemoryGraphIntoState(sqlDB, &state)
 
 	return &state, nil
 }
@@ -94,10 +96,6 @@ func SaveCompanionStateToDB(dataRoot, sessionID string, state whisper.FullState)
 		return err
 	}
 
-	// v4.3a: 关系记忆三表落库（关联/习惯/锚点随状态持久化）
-	if err := saveMemoryGraphFromState(sqlDB, &state); err != nil {
-		return err
-	}
 	return nil
 }
 

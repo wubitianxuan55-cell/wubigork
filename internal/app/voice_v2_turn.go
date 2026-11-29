@@ -15,9 +15,6 @@ import (
 )
 
 var (
-	voiceV2EnqueueMemory = func(a *whisperState, payload whisper.MemoryWritePayload) {
-		whisper.EnqueueMemoryWrite(a, payload, a.recordMemoryWriteError)
-	}
 	voiceV2PersistState = func(a *whisperState, orch *whisper.Orchestrator) {
 		go a.persistStateAsync(orch)
 	}
@@ -320,8 +317,8 @@ func (a *whisperState) VoiceV2CommitTurn(
 	slog.Info("Voice V2 回合已提交", "topicID", topicID, "responseID", responseID,
 		"itemID", itemID, "personality", topic.Mode, "memoryScheduled", result["memoryScheduled"])
 	if warning != nil {
-		result["warning"] = "聊天已保存，但人格记忆收尾失败: " + warning.Error()
-		slog.Warn("Voice V2 人格记忆收尾失败（聊天已落库）",
+		result["warning"] = "聊天已保存，但人格状态收尾失败: " + warning.Error()
+		slog.Warn("Voice V2 人格状态收尾失败（聊天已落库）",
 			"topicID", topicID, "personality", topic.Mode, "responseID", responseID, "error", warning)
 		a.emit("voice-v2-commit-warning", map[string]interface{}{
 			"topicID": topicID, "responseID": responseID,
@@ -354,7 +351,8 @@ func (a *whisperState) voiceV2ResponseCommitted(topicID, responseID string) (boo
 }
 
 // finalizeVoiceV2PersonaTurn 复用 whisperChatCore 的回合尾链，但不重复调用模型。
-// 这样 V2 sidecar 生成的回答能推进同一套关系/情绪/工作记忆/FactStore。
+// 这样 V2 sidecar 生成的回答能推进同一套关系/情绪/工作记忆（长期记忆不在
+// 这里写：2026-11-29 记忆体系重建，语音通道没有确认面，不暴露写入工具）。
 func (a *whisperState) finalizeVoiceV2PersonaTurn(
 	personalityID, userText, assistantText, itemID string,
 ) (info map[string]interface{}, warning error) {
@@ -376,7 +374,7 @@ func (a *whisperState) finalizeVoiceV2PersonaTurn(
 	}
 	if mismatch {
 		return nil, fmt.Errorf(
-			"人格错配：生成按其它人格预推进、提交按 %s；预推进已回滚，聊天已保存、人格记忆不写", personalityID)
+			"人格错配：生成按其它人格预推进、提交按 %s；预推进已回滚，聊天已保存、人格状态不推进", personalityID)
 	}
 	if prepared != nil && prepared.orch == orch {
 		orch.LockTurn()
@@ -405,9 +403,6 @@ func (a *whisperState) completeVoiceV2TurnLocked(
 		orch.RecordPromptTurn(turns, userText, assistantText)
 	}
 
-	l1Snap := orch.State.Relationship
-	l2Snap := orch.State.Emotion
-	recent := buildRecentExchanges(orch)
 	whisper.FinalizeTurn(orch, whisper.PostTurnContext{
 		SessionID: orch.SessionID, TurnIndex: turns,
 		UserMsg: userText, AssistantText: assistantText,
@@ -417,15 +412,6 @@ func (a *whisperState) completeVoiceV2TurnLocked(
 		slog.Warn("Voice V2 轮次追踪落库失败", "sessionID", orch.SessionID, "error", err)
 	}
 
-	voiceV2EnqueueMemory(a, whisper.MemoryWritePayload{
-		SessionID: orch.SessionID, TurnIndex: turns,
-		UserMsg: userText, AssistantText: assistantText,
-		L1: l1Snap, L2: l2Snap,
-		FactStore: orch.FactStore, TotalTurns: turns, KG: orch.KG,
-		EpisodicStore: orch.EpisodicStore, RecentExchanges: recent,
-		TemporalAnchorSink: func(anchor whisper.TemporalAnchor) { orch.AddTemporalAnchor(anchor) },
-		AdultMode:          orch.AdultMode,
-	})
 	voiceV2PersistState(a, orch)
 
 	return map[string]interface{}{

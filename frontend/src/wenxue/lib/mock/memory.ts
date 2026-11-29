@@ -1,8 +1,20 @@
-// mock/memory.ts — 记忆/知识/资料域（T6-10.1 拆分自 lib/mock.ts，方法体零改动）。
+// mock/memory.ts — 文学树的记忆系统 / AI 反馈 / 轻语（Whisper）域浏览器 dev mock。
+//
+// 2026-11-29 记忆体系从零重建：记忆面换成 GaeaMemory* 的内存小样例（文学三条：
+// 板块级、本书工作区、待认领各一，够走查文学面板的筛选、详情、回收站与规则
+// 文档）。与办公树那份同形不同数据——跨树运行期 import 会破坏板块隔离。
 import type { AppBindings } from "../bridge";
 import type {
-  ProfileFactView,
-  SkillSuggestion,
+  AIFeedbackItem,
+  AIFeedbackPair,
+  AIFeedbackPatch,
+  MemEntryView,
+  MemFilterView,
+  MemGraphView,
+  MemHitView,
+  MemRecallView,
+  MemSourceView,
+  MemWorkspaceView,
 } from "../types";
 import { emitMock as emit } from "./shared";
 import type { MakeMockState } from "./state";
@@ -17,151 +29,574 @@ const whisperProactiveCfg = {
   quietEndHour: -1,
 };
 
+// ── 记忆样例（内存态，刷新即复位）────────────────────────────────────────
+const memMockNow = "2026-11-29T09:00:00Z";
+const memMockWs = "C--AI-tuwen-雾港纪事";
+
+// ── AI 反馈样例（内存态；独立库、永不进上下文、不问用户——2026-11-29 包 1b）──────
+let fbMockItems: AIFeedbackItem[] = [
+  {
+    id: "fb-1",
+    title: "insert_table 列宽参数不直观",
+    detail: "希望按厘米直接给，现在要先换算成 twips；照文档给的数填进去列宽全乱。",
+    category: "tool-friction",
+    severity: "medium",
+    status: "new",
+    origin: "model",
+    context: { source: "program", board: "office", workspace: "C:\\AI\\tuwen\\雾港纪事", sessionId: "sess-mock-1", model: "glm-5.4", appVersion: "4.544.0", tool: "insert_table", error: "列宽必须是正整数 twips", failCount: 1 },
+    createdAt: memMockNow,
+    updatedAt: memMockNow,
+  },
+  {
+    id: "fb-2",
+    title: "长文生成输出污染级联",
+    detail: "重写约 500 行大纲时混入重复行 / 镜像行，write_file 落盘脏内容且回执仍报成功。",
+    category: "bug",
+    severity: "high",
+    status: "triaging",
+    batch: "fb-batch-20261128-01",
+    occurrences: 2,
+    context: { source: "program", board: "office", workspace: "C:\\AI\\tuwen\\雾港纪事", sessionId: "sess-mock-2", model: "glm-5.4", appVersion: "4.544.0" },
+    createdAt: "2026-11-28T10:37:13Z",
+    updatedAt: memMockNow,
+  },
+  {
+    id: "fb-3",
+    title: "交接卡逐件体检缺 xlsx 打开性检查",
+    detail: "交付的 xlsx 损坏要等用户打开才发现。",
+    category: "missing-capability",
+    severity: "low",
+    status: "fixed",
+    resolution: "879ebc8d",
+    origin: "legacy",
+    context: { source: "model", board: "office" },
+    createdAt: "2026-11-27T09:00:00Z",
+    updatedAt: "2026-11-28T12:00:00Z",
+  },
+  {
+    id: "fb-4",
+    title: "insert_table 列宽单位不好记",
+    detail: "按厘米直接给列宽会更顺手，twips 换算容易出错。",
+    category: "tool-friction",
+    severity: "low",
+    status: "new",
+    origin: "model",
+    context: { source: "program", board: "office", workspace: "C:\\AI\\tuwen\\雾港纪事" },
+    createdAt: "2026-11-28T12:39:05Z",
+    updatedAt: "2026-11-28T12:39:05Z",
+  },
+];
+
+// fbMockTokens 汉字二元组 + 英文 / 数字词（与 Go 侧 feedback.tokens 同款口径的简化版）。
+function fbMockTokens(text: string): Set<string> {
+  const set = new Set<string>();
+  const lower = text.toLowerCase();
+  for (const m of lower.matchAll(/[a-z0-9_-]{2,}/g)) set.add(m[0]);
+  const cjk = lower.replace(/[^\p{Script=Han}]/gu, "");
+  for (let i = 1; i < cjk.length; i++) set.add(cjk[i - 1] + cjk[i]);
+  return set;
+}
+
+function fbMockSuggestions(): AIFeedbackPair[] {
+  const open = fbMockItems.filter((it) => !it.mergedInto && (it.status === "new" || it.status === "triaging"));
+  const toks = open.map((it) => fbMockTokens(it.title + "\n" + (it.detail ?? "")));
+  const out: AIFeedbackPair[] = [];
+  for (let i = 0; i < open.length; i++) {
+    for (let j = i + 1; j < open.length; j++) {
+      let inter = 0;
+      for (const t of toks[i]) if (toks[j].has(t)) inter++;
+      const score = toks[i].size && toks[j].size ? inter / (toks[i].size + toks[j].size - inter) : 0;
+      if (score >= 0.5) out.push({ a: open[i].id, b: open[j].id, score });
+    }
+  }
+  return out;
+}
+
+function fbMockBatchMarkdown(id: string, items: AIFeedbackItem[]): string {
+  const lines = [`# AI 反馈批次 ${id}`, "", `> 记忆中枢「反馈」层生成，共 ${items.length} 条。**本文件不自动注入任何会话。**`, ""];
+  items.forEach((it, i) => {
+    lines.push(`## ${i + 1}. ${it.title}`, "", `- ID：\`${it.id}\` ｜ 分类：${it.category ?? "other"} ｜ 出现：${(it.occurrences ?? 0) + 1} 次`, "");
+    lines.push(it.detail ?? "", "");
+  });
+  return lines.join("\n");
+}
+function memMockEntry(p: Partial<MemEntryView> & Pick<MemEntryView, "source" | "id" | "title" | "summary">): MemEntryView {
+  return {
+    board: p.source,
+    level: p.dir === undefined ? "board" : p.dir === "_unclaimed" ? "unclaimed" : "workspace",
+    status: "active",
+    createdAt: memMockNow,
+    updatedAt: memMockNow,
+    origin: "manual",
+    ...p,
+  } as MemEntryView;
+}
+
+let memMockEntries: MemEntryView[] = [
+  memMockEntry({
+    source: "wenxue", id: "wenxue-style", title: "文学行文偏好", summary: "短句、少形容词",
+    body: "对话推动情节，段落不超过五行。", type: "user",
+    status: "pinned", pinned: true, tags: ["文风"],
+  }),
+  memMockEntry({
+    source: "wenxue", id: "wugang-renwu", title: "雾港纪事人物口径", summary: "主角不轻易原谅",
+    body: "主角对背叛的反应是疏远，不是爆发；原谅要留到卷三。", type: "project",
+    dir: memMockWs, workspace: "C:\\AI\\tuwen\\雾港纪事", workspaceName: "雾港纪事", workspaceCurrent: true,
+    tags: ["人物"],
+  }),
+  memMockEntry({
+    source: "wenxue", id: "juqing-jinzhan", title: "剧情推进节奏", summary: "每章一个转折",
+    body: "单章 3000 字左右，章末留钩子；连续两章不写同一场景。", type: "feedback",
+    dir: memMockWs, workspace: "C:\\AI\\tuwen\\雾港纪事", workspaceName: "雾港纪事", workspaceCurrent: true,
+  }),
+];
+
+const MEM_BOARDS: { key: string; label: string; note?: string }[] = [
+  { key: "office", label: "办公记忆" },
+  { key: "wenxue", label: "文学记忆" },
+  { key: "huimeng", label: "绘梦记忆", note: "绘梦暂无对话引擎，先留席位" },
+  { key: "chat", label: "聊天记忆" },
+];
+
+function memBoardsOf(sources?: string[]): string[] {
+  const want = new Set(sources ?? []);
+  return MEM_BOARDS.map((b) => b.key).filter((k) => want.size === 0 || want.has(k));
+}
+
+// memMockFilter 与 Go 侧 memResolve / st.List 同口径：板块 → 归属目录 → 模式 / 状态 /
+// 类型 → 子串。workspace 给了但对不回任何归属时返回空。
+function memMockFilter(f: MemFilterView = {}): MemEntryView[] {
+  const boards = memBoardsOf(f.sources);
+  let rows = memMockEntries.filter((e) => boards.includes(e.source));
+  if (f.dirs && f.dirs.length > 0) {
+    const dirs = new Set(f.dirs.map((d) => d.trim()));
+    rows = rows.filter((e) => dirs.has((e.dir ?? "").trim()));
+  } else if (f.workspace) {
+    const ws = f.workspace.trim().toLowerCase();
+    const hit = rows.some(
+      (e) => (e.workspace ?? "").toLowerCase() === ws || (e.dir ?? "").toLowerCase() === ws || (e.workspaceBucket ?? "").toLowerCase() === ws,
+    );
+    if (!hit) return [];
+    rows = rows.filter(
+      (e) => (e.workspace ?? "").toLowerCase() === ws || (e.dir ?? "").toLowerCase() === ws || (e.workspaceBucket ?? "").toLowerCase() === ws,
+    );
+  }
+  if (f.mode !== undefined && f.mode !== "") rows = rows.filter((e) => (e.mode ?? "") === f.mode);
+  if (f.ids && f.ids.length > 0) rows = rows.filter((e) => f.ids!.some((id) => id.toLowerCase() === e.id.toLowerCase()));
+  rows = f.status ? rows.filter((e) => e.status === f.status) : rows.filter((e) => e.status !== "archived");
+  if (f.type) rows = rows.filter((e) => e.type === f.type);
+  const q = (f.query ?? "").trim().toLowerCase();
+  if (q) rows = rows.filter((e) => `${e.title} ${e.summary} ${e.body ?? ""}`.toLowerCase().includes(q));
+  return rows.sort((a, b) => (a.updatedAt ?? "") < (b.updatedAt ?? "") ? 1 : -1);
+}
+
+function memMockPage(f: MemFilterView = {}) {
+  const rows = memMockFilter(f);
+  const offset = Math.max(0, f.offset ?? 0);
+  const limit = f.limit && f.limit > 0 ? Math.min(f.limit, 1000) : 200;
+  return {
+    entries: rows.slice(offset, offset + limit), total: rows.length, limit, offset,
+    truncated: offset + limit < rows.length, notes: [] as string[],
+  };
+}
+
+function memMockStat(board: string) {
+  const rows = memMockEntries.filter((e) => e.source === board);
+  const live = rows.filter((e) => e.status !== "archived" && e.status !== "invalid");
+  return {
+    board,
+    label: MEM_BOARDS.find((b) => b.key === board)?.label ?? board,
+    live: live.length,
+    pinned: live.filter((e) => e.status === "pinned").length,
+    invalid: rows.filter((e) => e.status === "invalid").length,
+    archived: rows.filter((e) => e.status === "archived").length,
+    boardLevel: rows.filter((e) => !e.dir).length,
+    unclaimed: rows.filter((e) => e.dir === "_unclaimed").length,
+    workspaces: new Set(rows.map((e) => e.dir).filter((d) => d && d !== "_unclaimed")).size,
+  };
+}
+
+const memMockHealth = {
+  embedConfigured: true, embedModel: "bge-m3", embedAvailable: true,
+  rerankConfigured: true, rerankModel: "bge-reranker-v2-m3", rerankAvailable: true,
+  indexed: memMockEntries.length, vectorized: memMockEntries.length,
+};
+
+// 汉字二元组 + 英文词的覆盖率（只给 mock 的检索归因看个样子）。
+function memMockBigrams(s: string): string[] {
+  const out: string[] = [];
+  const t = s.toLowerCase();
+  for (const w of t.split(/[^\p{L}\p{N}]+/u).filter(Boolean)) {
+    if (/^\p{Script=Han}+$/u.test(w)) {
+      if (w.length <= 4) out.push(w);
+      for (let i = 0; i + 2 <= w.length; i++) out.push(w.slice(i, i + 2));
+    } else {
+      out.push(w);
+    }
+  }
+  return out;
+}
+
 type MemoryMethods = Pick<
   AppBindings,
-  | "Memory" | "MemoryArchivedList" | "MemoryCleanupArchived" | "MemoryUnarchive"
-  | "MemoryUnarchiveBatch" | "MemorySetRetentionDays"
-  | "Remember" | "Forget" | "SaveDoc" | "UpdateFact" | "ChangeFactType"
-  | "SetMemoryEnabled" | "MemorySuggestions"
-  | "WenxueMemoryPin" | "WenxueMemoryArchive" | "WenxueMemoryArchivedList" | "WenxueMemoryUnarchive" | "WenxueMemoryInvalidate" | "WenxueMemoryRestoreInvalidate"
-  | "AcceptSkillSuggestion" | "AcceptMergeSuggestion"
-  | "FactBase" | "FactBaseClear" | "FactBasePromote"
-  | "MemoryHubOverview" | "ProfileList" | "ProfileSave" | "ProfileDelete"
-  | "ProfileConflicts" | "ProfileResolveConflict"
+  | "SetMemoryEnabled"
+  // 记忆系统（2026-11-29 从零重建）。
+  | "MemorySources" | "MemoryEntries" | "MemoryEntry" | "MemoryWorkspaces"
+  | "MemoryRecall" | "MemoryGraph" | "MemoryNeighbors"
+  | "MemoryOverview" | "MemoryStatus" | "MemoryDocs"
+  | "MemorySave" | "MemoryRename" | "MemoryArchive" | "MemoryUnarchive"
+  | "MemoryInvalidate" | "MemoryRestore" | "MemorySetPinned" | "MemoryPurge" | "MemoryMove"
+  | "MemoryDocAppend" | "MemoryDocWrite" | "MemoryRebuild" | "MemoryRate"
+  | "AIFeedbackList" | "AIFeedbackDelete" | "AIFeedbackUpdate" | "AIFeedbackMerge"
+  | "AIFeedbackBatch" | "AIFeedbackSuggestions"
   // 数据库存档（v4.479：本设备聊天记录与上传文件管理）
   | "DatabaseOverview" | "UploadsList" | "DeleteUpload"
-| "WhisperMemories" | "WhisperEpisodes" | "WhisperEpisodeReplay" | "WhisperAnchors" | "WhisperAnchorReplay" | "WhisperMemoryRetell" | "WhisperCausalExplain" | "WhisperExportArchive" | "MemoryGraph"
-  // 轻语主动式频控配置对（v4.3c play 空间；批 44 NOT_MOCKED 续刀）。
-  | "WhisperProactiveConfig" | "WhisperProactiveSetConfig"
-  // 轻语图谱子图/立即评估（批 46 NOT_MOCKED 收尾刀）。
-  | "WhisperGraphSubgraph" | "WhisperProactiveNow"
-  | "MemoryDuplicates" | "MemoryMerge" | "SemanticGraph" | "MemoryPin" | "MemoryFeedback" | "MemoryLifecycle" | "MemoryEvalRun"
-  | "MemoryMorningBrief"
+  // 轻语主动关心（play 空间）：频控配置对 + 立即评估。旧人格记忆族随
+  // 2026-11-29 记忆体系重建整体退役，走上面的 GaeaMemory*。
+  | "WhisperProactiveConfig" | "WhisperProactiveSetConfig" | "WhisperProactiveNow"
 >;
 
 export function buildMemory(_s: MakeMockState): MemoryMethods {
   return {
-    async Memory() {
-      return {
-        available: true,
-        storeDir: "~/.config/gaea/projects/-mock/memory",
-        docs: [
-          {
-            path: "REASONIX.md",
-            scope: "project",
-            body: "# gaea project memory\n\nMock doc shown in the browser dev seam.\n\n## Notes\n\n- prefers concise replies",
-          },
-          {
-            path: "~/.config/gaea/REASONIX.md",
-            scope: "user",
-            body: "# User memory\n\nAlways respond in 中文.",
-          },
-        ],
-        facts: [
-          {
-            name: "prefers-tabs",
-            description: "User prefers tabs",
-            type: "user",
-            body: "Indent with tabs.",
-            lastUsedAt: new Date(Date.now() - 3 * 86400000).toISOString(),
-            sourceSession: "session-mock-demo.jsonl",
-            sourceMessage: "turn 2",
-            pinned: true,
-          },
-        ],
-        enabled: true,
-        dreamMode: _s.dreamMode,
-        scopes: [
-          { scope: "user", path: "~/.config/gaea/REASONIX.md" },
-          { scope: "project", path: "REASONIX.md" },
-          { scope: "local", path: "REASONIX.local.md" },
-        ],
-      };
-    },
-    async MemoryArchivedList(limit: number, offset: number) {
-      // mock: 演示归档分页（含 retentionDays，对齐 GaeaMemoryArchivedList）。
-      const items = [
-        {
-          name: "pile-v2",
-          title: "桩基施工 要点（修订）",
-          description: "振动锤选型需匹配地质条件（旧版重复归档）",
-          type: "reference",
-          kind: "semantic",
-          archivedAt: new Date(Date.now() - 3 * 86400000).toISOString(),
-        },
-        {
-          name: "cost-2025",
-          title: "2025 年机械台班价（已过期）",
-          description: "过期的价格快照，保留期内待清理",
-          type: "project",
-          kind: "episodic",
-          archivedAt: new Date(Date.now() - 40 * 86400000).toISOString(),
-        },
-      ];
-      const total = items.length;
-      const page = items.slice(offset, offset + limit);
-      return { items: page, total, limit, offset, retentionDays: 90 };
-    },
-    async MemoryCleanupArchived() {
-      // mock: 无真实归档库可清理，返回删除条数 0（Go 侧为清理条目计数）。
-      return 0;
-    },
-    async MemoryUnarchive(name: string) {
-      // mock: no-op——浏览器开发环境无持久化归档库（真实实现恢复事实回活跃列表）。
-      emit({ kind: "notice", level: "info", text: `unarchived → ${name}` });
-    },
-    async MemoryUnarchiveBatch(names: string[]) {
-      // mock: 批量恢复返回成功数（全部成功）。
-      emit({ kind: "notice", level: "info", text: `batch unarchived → ${names.join(", ")}` });
-      return names.length;
-    },
-    async MemorySetRetentionDays(days: number) {
-      // mock: no-op——浏览器开发环境无持久化配置（真实实现写 config 并生效）。
-      emit({ kind: "notice", level: "info", text: `retention → ${days} 天` });
-    },
-    async Remember(scope: string, note: string) {
-      emit({ kind: "notice", level: "info", text: `remembered → ${scope}` });
-      return `${scope} REASONIX.md (mock): ${note}`;
-    },
-    async Forget(name: string) {
-      emit({ kind: "notice", level: "info", text: `forgot → ${name}` });
-    },
-    async SaveDoc(path: string, _body: string) {
-      emit({ kind: "notice", level: "info", text: `saved → ${path}` });
-      return path;
-    },
-    async UpdateFact(name: string, _body: string) {
-      emit({ kind: "notice", level: "info", text: `updated → ${name}` });
-      return name;
-    },
-    async ChangeFactType(name: string, typ: string) {
-      emit({ kind: "notice", level: "info", text: `type changed → ${name} (${typ})` });
-      return name;
-    },
     async SetMemoryEnabled(enabled: boolean) {
       emit({ kind: "notice", level: "info", text: `memory ${enabled ? "enabled" : "disabled"}` });
     },
-    async MemorySuggestions() {
-      return { memories: [], skills: [], merges: [], generatedAt: new Date().toISOString(), available: false, source: "mock" };
+    // ── 记忆系统 mock ────────────────────────────────────────
+    async MemorySources() {
+      const out: MemSourceView[] = MEM_BOARDS.map((b) => ({
+        key: b.key,
+        board: b.key,
+        label: b.label,
+        space: "shared",
+        available: true,
+        writable: true,
+        count: memMockEntries.filter((e) => e.source === b.key && e.status !== "archived" && e.status !== "invalid").length,
+        storeDir: `%APPDATA%\\gaea\\memory\\${b.key}`,
+        ...(b.note ? { note: b.note } : {}),
+      }));
+      return out;
     },
-    async AcceptMergeSuggestion(_keep: string, _archive: string) {
-      return "mock-merge";
+    async MemoryEntries(f: MemFilterView = {}) {
+      return memMockPage(f);
     },
-    async AcceptSkillSuggestion(_candidate: SkillSuggestion) {
-      return "mock-skill-path";
+    async MemoryEntry(source: string, dir: string, name: string) {
+      const e = memMockEntries.find(
+        (x) => x.source === source && (x.dir ?? "") === (dir ?? "") && x.id.toLowerCase() === name.toLowerCase(),
+      );
+      if (!e) throw new Error(`记忆不存在：${source}/${dir}/${name}`);
+      return {
+        entry: e,
+        versions: [] as MemEntryView[],
+        neighbors: memMockEntries
+          .filter((x) => x !== e && x.source === source && x.status !== "archived")
+          .map((x) => ({ ...x, _score: memMockBigrams(`${x.title} ${x.summary}`).filter((g) => memMockBigrams(`${e.title} ${e.summary}`).includes(g)).length }))
+          .filter((x) => (x as { _score: number })._score > 0)
+          .sort((a, b) => (b as { _score: number })._score - (a as { _score: number })._score)
+          .slice(0, 6)
+          .map(({ _score: _s, ...rest }) => rest as MemEntryView),
+      };
     },
-    async FactBase() {
-      return { facts: [], markdown: "", count: 0, path: "" };
+    async MemoryWorkspaces(board: string): Promise<MemWorkspaceView[]> {
+      const rows = memMockEntries.filter((e) => e.source === board);
+      const out: MemWorkspaceView[] = [
+        { board, key: "", path: "", name: "板块级（全部工作区）", level: "board", live: 0, total: 0 },
+      ];
+      const byDir = new Map<string, MemEntryView[]>();
+      for (const e of rows) {
+        const d = e.dir ?? "";
+        if (!byDir.has(d)) byDir.set(d, []);
+        byDir.get(d)!.push(e);
+      }
+      for (const [key, es] of byDir) {
+        if (key === "") {
+          out[0].live = es.filter((e) => e.status !== "archived" && e.status !== "invalid").length;
+          out[0].total = es.length;
+          continue;
+        }
+        const first = es[0];
+        out.push({
+          board,
+          key,
+          path: first.workspace ?? "",
+          name: first.workspaceName ?? first.workspaceBucket ?? key,
+          level: key === "_unclaimed" ? "unclaimed" : "workspace",
+          live: es.filter((e) => e.status !== "archived" && e.status !== "invalid").length,
+          total: es.length,
+          current: !!first.workspaceCurrent,
+        });
+      }
+      return out;
     },
-    async FactBaseClear() {
-      // browser dev mock: nothing to clear（无持久化事实库）
+    async MemoryRecall(f: MemFilterView, query: string, limit: number): Promise<MemRecallView> {
+      const q = (query ?? "").trim();
+      if (!q) return { hits: [], semantic: true, rerank: true, ms: 0 };
+      const start = Date.now();
+      const grams = memMockBigrams(q);
+      const base = memMockFilter({ ...f, query: "" });
+      const hits: MemHitView[] = base
+        .map((e) => {
+          const text = memMockBigrams(`${e.title} ${e.summary} ${e.body ?? ""}`);
+          const overlap = grams.filter((g) => text.includes(g)).length;
+          const coverage = grams.length ? overlap / grams.length : 0;
+          return { e, coverage };
+        })
+        .filter((x) => x.coverage > 0)
+        .sort((a, b) => b.coverage - a.coverage)
+        .map((x, i) => ({
+          entry: x.e,
+          score: Number((1 / (60 + i + 1) * 2).toFixed(6)),
+          dense: Number((0.5 + x.coverage * 0.4).toFixed(4)),
+          denseRank: i + 1,
+          sparseRank: i + 1,
+          coverage: Number(x.coverage.toFixed(4)),
+          rerankScore: Number((x.coverage * 6 - 1).toFixed(4)),
+          reranked: true,
+        }))
+        .slice(0, Math.max(1, limit));
+      return { hits, semantic: true, rerank: true, ms: Date.now() - start };
     },
-    async FactBasePromote() {
-      return 0; // browser dev mock: no persistent memory（无事实可提升，返回 0 条）
+    async MemoryGraph(f: MemFilterView, minSim: number, maxPer: number): Promise<MemGraphView> {
+      const nodes: MemGraphView["nodes"] = memMockFilter({ ...f, status: undefined })
+        .filter((e) => e.status !== "archived" && e.status !== "invalid")
+        .map((e) => ({
+          id: `${e.board}|${e.dir ?? ""}|${e.id}`,
+          board: e.board,
+          dir: e.dir,
+          title: e.title,
+          group: !e.dir ? "板块级" : e.dir === "_unclaimed" ? "待认领" : (e.workspaceName ?? e.dir),
+          type: e.type,
+          useCount: e.useCount,
+          pinned: e.pinned,
+          current: e.workspaceCurrent,
+        }));
+      const th = minSim > 0 ? minSim : 0.5;
+      const links: MemGraphView["links"] = [];
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          if (nodes[i].board !== nodes[j].board) continue;
+          const a = memMockBigrams(nodes[i].title);
+          const b = memMockBigrams(nodes[j].title);
+          const shared = a.filter((g) => b.includes(g)).length;
+          const sim = shared / Math.max(1, Math.min(a.length, b.length));
+          if (sim >= th) links.push({ source: nodes[i].id, target: nodes[j].id, sim: Number(sim.toFixed(4)) });
+        }
+      }
+      const capped = maxPer > 0 ? links.slice(0, maxPer * nodes.length) : links;
+      return {
+        nodes, links: capped, semantic: capped.length > 0,
+        ...(capped.length === 0 && nodes.length > 1 ? { note: "暂无相似连线：条目之间相似度都低于阈值" } : {}),
+      };
     },
-    // ── 记忆中枢 Mock ────────────────────────────────────────
-    async MemoryHubOverview() {
-      return { profileCount: 4, officeCount: 5, whisperCount: 5, wenxueCount: 0, pinnedCount: 4, sessionCount: 0, uploadCount: 0, latestUpdated: "刚刚" };
+    async MemoryNeighbors(draft: MemEntryView) {
+      const grams = memMockBigrams(`${draft.title} ${draft.summary} ${draft.body ?? ""}`);
+      return memMockEntries
+        .filter((x) => x.source === draft.source && x.id !== draft.id && x.status !== "archived")
+        .map((x) => ({ x, score: memMockBigrams(`${x.title} ${x.summary} ${x.body ?? ""}`).filter((g) => grams.includes(g)).length }))
+        .filter((h) => h.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 6)
+        .map((h) => h.x);
+    },
+    async MemoryOverview() {
+      const boards = MEM_BOARDS.map((b) => memMockStat(b.key));
+      const live = memMockEntries.filter((e) => e.status !== "archived" && e.status !== "invalid");
+      return {
+        root: "%APPDATA%\\gaea\\memory",
+        enabled: true,
+        boards,
+        health: memMockHealth,
+        unclaimed: live.filter((e) => e.level === "unclaimed").length,
+        pinnedMaterials: 3,
+        sessionCount: 12,
+        uploadCount: 5,
+        latestUpdated: "2026-11-29 09:00",
+        notes: [] as string[],
+      };
+    },
+    async MemoryStatus() {
+      return {
+        root: "%APPDATA%\\gaea\\memory",
+        enabled: true,
+        health: memMockHealth,
+        boards: MEM_BOARDS.map((b) => ({
+          board: b.key,
+          ready: b.key === "office" || b.key === "wenxue",
+          workspaceKey: b.key === "office" ? memMockWs : undefined,
+          workspacePath: b.key === "office" ? "D:\\新工作\\2630合并沧州" : undefined,
+          mode: b.key === "office" ? "cost" : undefined,
+          modeLabel: b.key === "office" ? "造价" : undefined,
+          visible: b.key === "office" ? 3 : b.key === "wenxue" ? 1 : 0,
+          prefixBytes: b.key === "office" ? 1840 : b.key === "wenxue" ? 620 : 0,
+          lastRecall: { query: "", names: [], candidates: 0, reranked: false, at: undefined },
+        })),
+      };
+    },
+    async MemoryDocs(board: string) {
+      if (board === "huimeng" || board === "chat") {
+        throw new Error(`${MEM_BOARDS.find((b) => b.key === board)?.label ?? board}引擎未就绪（或记忆总开关关闭）`);
+      }
+      return {
+        board,
+        docs: [
+          { path: `%APPDATA%\\gaea\\AGENTS.md`, scope: "user", body: "# 办公约定的持久记忆\n\n- 未经确认不写用户持久化数据。\n", bytes: 46, writable: true },
+          { path: `${board === "office" ? "D:\\新工作\\2630合并沧州" : "C:\\AI\\tuwen\\当前作品"}\\AGENTS.md`, scope: "project", body: "# 工作区约定\n\n- 表格不手搓，交给 gaea 改。\n", bytes: 38, writable: true },
+        ],
+        scopes: [
+          { scope: "user", path: `%APPDATA%\\gaea\\AGENTS.md` },
+          { scope: "project", path: `${board === "office" ? "D:\\新工作\\2630合并沧州" : "C:\\AI\\tuwen\\当前作品"}\\AGENTS.md` },
+        ],
+        cwd: board === "office" ? "D:\\新工作\\2630合并沧州" : "C:\\AI\\tuwen\\当前作品",
+        userDir: "%APPDATA%\\gaea",
+      };
+    },
+    async MemorySave(v: MemEntryView) {
+      const id = (v.id || v.title || "").trim();
+      if (!id) throw new Error("记忆名称不合法（汉字 / 小写字母 / 数字 / 连字符）");
+      const now = new Date().toISOString();
+      const i = memMockEntries.findIndex((e) => e.source === v.source && (e.dir ?? "") === (v.dir ?? "") && e.id.toLowerCase() === id.toLowerCase());
+      let saved: MemEntryView;
+      if (i >= 0) {
+        saved = { ...memMockEntries[i], ...v, id, updatedAt: now };
+        memMockEntries[i] = saved;
+        emit({ kind: "notice", level: "info", text: `updated → ${id}` });
+      } else {
+        saved = memMockEntry({ ...v, id, updatedAt: now, createdAt: now, level: v.dir ? "workspace" : "board" });
+        memMockEntries = [saved, ...memMockEntries];
+        emit({ kind: "notice", level: "info", text: `saved → ${id}` });
+      }
+      return saved;
+    },
+    async MemoryRename(source: string, dir: string, name: string, newName: string) {
+      const e = memMockEntries.find((x) => x.source === source && (x.dir ?? "") === (dir ?? "") && x.id === name);
+      if (!e) throw new Error(`记忆不存在：${name}`);
+      e.id = newName.trim();
+      emit({ kind: "notice", level: "info", text: `renamed → ${newName}` });
+      return { ...e };
+    },
+    async MemoryArchive(source: string, dir: string, name: string) {
+      const e = memMockEntries.find((x) => x.source === source && (x.dir ?? "") === (dir ?? "") && x.id === name);
+      if (!e) throw new Error(`记忆不存在：${name}`);
+      e.status = "archived";
+      e.archivedAt = new Date().toISOString();
+    },
+    async MemoryUnarchive(source: string, dir: string, name: string) {
+      const e = memMockEntries.find((x) => x.source === source && (x.dir ?? "") === (dir ?? "") && x.id === name);
+      if (!e) throw new Error(`记忆不存在：${name}`);
+      e.status = e.pinned ? "pinned" : "active";
+      delete e.archivedAt;
+    },
+    async MemoryInvalidate(source: string, dir: string, name: string, reason: string, supersededBy: string) {
+      const e = memMockEntries.find((x) => x.source === source && (x.dir ?? "") === (dir ?? "") && x.id === name);
+      if (!e) throw new Error(`记忆不存在：${name}`);
+      if (!reason && !supersededBy) throw new Error("失效原因与取代者至少给一个");
+      e.status = "invalid";
+      e.invalidReason = reason;
+      e.supersededBy = supersededBy;
+      e.invalidAt = new Date().toISOString();
+    },
+    async MemoryRestore(source: string, dir: string, name: string) {
+      const e = memMockEntries.find((x) => x.source === source && (x.dir ?? "") === (dir ?? "") && x.id === name);
+      if (!e) throw new Error(`记忆不存在：${name}`);
+      e.status = e.pinned ? "pinned" : "active";
+      delete e.invalidReason;
+      delete e.supersededBy;
+      delete e.invalidAt;
+    },
+    async MemorySetPinned(source: string, dir: string, name: string, pinned: boolean) {
+      const e = memMockEntries.find((x) => x.source === source && (x.dir ?? "") === (dir ?? "") && x.id === name);
+      if (!e) throw new Error(`记忆不存在：${name}`);
+      e.pinned = pinned;
+      if (e.status !== "archived" && e.status !== "invalid") e.status = pinned ? "pinned" : "active";
+    },
+    async MemoryPurge(source: string, dir: string, name: string) {
+      const before = memMockEntries.length;
+      memMockEntries = memMockEntries.filter((x) => !(x.source === source && (x.dir ?? "") === (dir ?? "") && x.id === name));
+      if (memMockEntries.length === before) throw new Error(`记忆不存在：${name}`);
+      emit({ kind: "notice", level: "info", text: `purged → ${name}` });
+    },
+    async MemoryMove(source: string, fromDir: string, toDir: string, names: string[], toPath: string) {
+      const moving = memMockEntries.filter((x) => x.source === source && (x.dir ?? "") === (fromDir ?? "") && names.includes(x.id));
+      if (moving.length !== names.length) throw new Error("有记忆不在来源目录里——整批未移动");
+      const clash = moving.some((m) =>
+        memMockEntries.some((x) => x.source === source && (x.dir ?? "") === (toDir ?? "") && x.id.toLowerCase() === m.id.toLowerCase() && !names.includes(x.id)),
+      );
+      if (clash) throw new Error("目标里已有同名记忆——整批未移动");
+      for (const m of moving) {
+        m.dir = toDir;
+        m.level = toDir ? (toDir === "_unclaimed" ? "unclaimed" : "workspace") : "board";
+        if (toDir) {
+          m.workspace = toPath || toDir;
+          m.workspaceName = toPath ? toPath.split(/[\\/]/).filter(Boolean).pop() : toDir;
+          m.workspaceBucket = undefined;
+          m.workspaceUnknown = false;
+        } else {
+          m.workspace = undefined;
+          m.workspaceName = undefined;
+          m.workspaceCurrent = false;
+        }
+      }
+      emit({ kind: "notice", level: "info", text: `moved ${names.length} → ${toDir || "板块级"}` });
+    },
+    async MemoryDocAppend(board: string, path: string, _note: string) {
+      if (board === "huimeng" || board === "chat") {
+        throw new Error(`${MEM_BOARDS.find((b) => b.key === board)?.label ?? board}引擎未就绪（或记忆总开关关闭）`);
+      }
+      emit({ kind: "notice", level: "info", text: `appended → ${path}` });
+      return path;
+    },
+    async MemoryDocWrite(board: string, path: string, _body: string) {
+      if (board === "huimeng" || board === "chat") {
+        throw new Error(`${MEM_BOARDS.find((b) => b.key === board)?.label ?? board}引擎未就绪（或记忆总开关关闭）`);
+      }
+      emit({ kind: "notice", level: "info", text: `saved → ${path}` });
+      return path;
+    },
+    async MemoryRebuild() {
+      return { scanned: memMockEntries.length, updated: 0, embedded: memMockEntries.length, removed: 0, engine: true };
+    },
+    // 回答 👍 / 👎（包 1b）：点踩只排一条尾部提示（提示在引擎侧，mock 里只回执）。
+    async MemoryRate(_board: string, _rating: string, _text: string) {
+      if (_rating === "down") emit({ kind: "notice", level: "info", text: "answer marked needs improvement → the model re-checks it next turn" });
+    },
+
+    // ── AI 反馈库（2026-11-20；2026-11-29 包 1b）：独立库、永不进上下文、不问用户。
+    async AIFeedbackList() {
+      return fbMockItems.filter((it) => !it.mergedInto);
+    },
+    async AIFeedbackSuggestions() {
+      return fbMockSuggestions();
+    },
+    async AIFeedbackUpdate(id: string, p: AIFeedbackPatch) {
+      const it = fbMockItems.find((x) => x.id === id);
+      if (!it) throw new Error(`feedback ${id} 不存在`);
+      Object.assign(it, p);
+      it.updatedAt = memMockNow;
+      return { ...it };
+    },
+    async AIFeedbackMerge(target: string, ids: string[]) {
+      const t = fbMockItems.find((x) => x.id === target);
+      if (!t) throw new Error(`feedback ${target} 不存在`);
+      for (const id of ids) {
+        const it = fbMockItems.find((x) => x.id === id);
+        if (!it || it.id === target || it.mergedInto) continue;
+        t.occurrences = (t.occurrences ?? 0) + (it.occurrences ?? 0) + 1;
+        it.mergedInto = target;
+        it.status = "duplicate";
+      }
+      return { ...t };
+    },
+    async AIFeedbackDelete(id: string) {
+      fbMockItems = fbMockItems.filter((it) => it.id !== id);
+      emit({ kind: "notice", level: "info", text: `feedback deleted → ${id}` });
+    },
+    async AIFeedbackBatch(ids: string[]) {
+      const chosen = fbMockItems.filter((it) => ids.includes(it.id) && !it.mergedInto);
+      const id = `fb-batch-${memMockNow.slice(0, 10).replace(/-/g, "")}-01`;
+      for (const it of chosen) {
+        it.batch = id;
+        if (it.status === "new") it.status = "triaging";
+      }
+      return { id, createdAt: memMockNow, count: chosen.length, markdown: fbMockBatchMarkdown(id, chosen) };
     },
     // ── 数据库存档 mock（v4.479）：浏览器开发态无设备存档，空态/no-op。──
     async DatabaseOverview() {
@@ -172,52 +607,6 @@ export function buildMemory(_s: MakeMockState): MemoryMethods {
     },
     async DeleteUpload(_path: string) {
       // mock: no-op——浏览器开发态无文件可删。
-    },
-    async ProfileList() {
-      return [];
-    },
-    // ── 以下族形参对齐 Go 门面签名（X1-11 契约测试）：浏览器 dev 回退为固定
-    // 空态/no-op，实参只收不用（_ 前缀）。行为零变化。──
-    async ProfileSave(_f: ProfileFactView) {
-      // mock: no-op——浏览器开发环境无人物档案库（真实实现写入记忆中枢 profile 表）。
-    },
-    async ProfileDelete(_name: string) {
-      // mock: no-op——同上，无档案可删。
-    },
-    async ProfileConflicts() {
-      return [];
-    },
-    async ProfileResolveConflict(_name: string, _prefer: string) {
-      // mock: no-op——无冲突档案可仲裁。
-    },
-    async WhisperMemories() {
-      return [];
-    },
-    async WhisperEpisodes() {
-      return [];
-    },
-    async WhisperEpisodeReplay(episodeId: string) {
-      return {
-        id: episodeId, summary: "", dominantEmotion: "", emotionalIntensity: 0,
-        keywords: [], createdAt: "", sourceSessionId: "", startTurn: 0, endTurn: 0,
-        dialogue: [], replayable: false,
-      };
-    },
-    async WhisperAnchors() {
-      return [];
-    },
-    async WhisperAnchorReplay(anchorId: string) {
-      return {
-        anchorId, anchorDate: "", anchorType: "", domain: "", summary: "",
-        emotionalValence: 0, emotionalIntensity: 0, linkedFactSummaries: [],
-        replayable: false,
-      };
-    },
-    async WhisperMemoryRetell(_kind: "episode" | "anchor", _id: string, _personalityId: string) {
-      return "（mock）那天的雨声、你说话的样子，我都还记得。";
-    },
-    async WhisperCausalExplain(_entity: string, _personalityId: string) {
-      return "（mock）看起来是最近的加班让睡眠变差了。";
     },
 
     // ── 轻语主动式频控配置对（v4.3c play 空间；批 44 NOT_MOCKED 续刀）──────
@@ -251,168 +640,10 @@ export function buildMemory(_s: MakeMockState): MemoryMethods {
       if (raw.quietEndHour !== undefined) whisperProactiveCfg.quietEndHour = raw.quietEndHour;
       if (raw.enabled !== undefined) whisperProactiveCfg.enabled = raw.enabled;
     },
-    async MemoryGraph() {
-      // 浏览器开发态样例：让记忆中枢的星图/记忆流在无后端时可评审。
-      const nodes = [
-        { id: "p:1", type: "profile", name: "偏好先看结论", desc: "长回答先给结论，再展开依据。", val: 1.3 },
-        { id: "p:2", type: "profile", name: "造价口径偏好", desc: "习惯用本地信息价与历史组价对照。", val: 1.1 },
-        { id: "p:3", type: "profile", name: "短句沟通", desc: "不喜欢过度铺陈，句子尽量短。", val: 0.9 },
-        { id: "p:4", type: "profile", name: "深夜工作", desc: "夜间更常处理造价与文档。", val: 0.7 },
-        { id: "o:1", type: "office", name: "广联达导入注意", desc: "导入前统一清单编码与单位。", val: 1.2 },
-        { id: "o:2", type: "office", name: "周报模板", desc: "本周完成 / 风险 / 下周计划三段式。", val: 0.9 },
-        { id: "o:3", type: "office", name: "项目 A 组价习惯", desc: "措施费单列，不并入综合单价。", val: 1 },
-        { id: "o:4", type: "office", name: "询价流程", desc: "至少三家比价，记录询价时间。", val: 0.8 },
-        { id: "o:5", type: "office", name: "交付前自检", desc: "格式 / 数字 / 引用三遍检查。", val: 0.7 },
-        { id: "w:1", type: "whisper", name: "深夜聊项目压力", desc: "那晚说进度压得喘不过气，后来一起拆成了三步。", val: 1.3 },
-        { id: "w:2", type: "whisper", name: "喜欢的说话方式", desc: "直接、不绕弯，但别冷冰冰。", val: 1.1 },
-        { id: "w:3", type: "whisper", name: "一次被安慰的记忆", desc: "方案被推翻后，先被接住情绪再谈修改。", val: 1 },
-        { id: "w:4", type: "whisper", name: "生日提醒", desc: "提前一周提醒，不要说教。", val: 0.8 },
-        { id: "w:5", type: "whisper", name: "周末计划", desc: "想去看展，顺路吃一家小面。", val: 0.7 },
-        { id: "m:1", type: "material", name: "施工组织设计.docx", desc: "项目 A 实施版，含总进度与资源计划。", val: 1.1 },
-        { id: "m:2", type: "material", name: "综合单价分析.xlsx", desc: "清单第 3 册，含人材机拆解。", val: 1 },
-        { id: "m:3", type: "material", name: "现场照片", desc: "桩基施工与围挡现状。", val: 0.7 },
-        { id: "m:4", type: "material", name: "合同条款", desc: "付款节点与变更签证约定。", val: 0.9 },
-        { id: "c:1", type: "cost", name: "振动锤台班价", desc: "本地市场 2026-Q3 询价中位值。", val: 1.2 },
-        { id: "c:2", type: "cost", name: "钢筋信息价", desc: "HRB400E 综合到货价。", val: 1 },
-        { id: "c:3", type: "cost", name: "模板周转", desc: "按 5 次周转摊销。", val: 0.8 },
-      ];
-      const links = [
-        { source: "k:1", target: "c:1", type: "reference" },
-        { source: "k:1", target: "o:4", type: "same-tag" },
-        { source: "k:2", target: "m:1", type: "reference" },
-        { source: "k:3", target: "m:2", type: "reference" },
-        { source: "k:3", target: "c:2", type: "reference" },
-        { source: "k:3", target: "c:3", type: "reference" },
-        { source: "k:4", target: "m:1", type: "same-category" },
-        { source: "k:5", target: "o:5", type: "same-tag" },
-        { source: "k:6", target: "m:1", type: "same-category" },
-        { source: "p:1", target: "o:2", type: "same-tag" },
-        { source: "p:1", target: "w:2", type: "same-tag" },
-        { source: "p:2", target: "o:3", type: "same-tag" },
-        { source: "p:2", target: "c:2", type: "reference" },
-        { source: "p:3", target: "w:2", type: "same-tag" },
-        { source: "p:4", target: "w:1", type: "same-tag" },
-        { source: "o:1", target: "m:2", type: "reference" },
-        { source: "o:3", target: "m:2", type: "reference" },
-        { source: "o:4", target: "c:1", type: "reference" },
-        { source: "o:5", target: "m:4", type: "same-category" },
-        { source: "w:1", target: "p:4", type: "same-tag" },
-        { source: "w:3", target: "p:1", type: "same-tag" },
-        { source: "w:4", target: "p:1", type: "same-tag" },
-        { source: "m:1", target: "c:3", type: "same-category" },
-        { source: "m:3", target: "m:1", type: "same-tag" },
-      ];
-      return { nodes, links };
-    },
-    async WhisperGraphSubgraph(_personalityID: string, _entity: string, _hops: number) {
-      // 只读空态（批 46 NOT_MOCKED 收尾刀）：Go 口径「entity 不存在返回空子图
-      // （非 nil，空 slice）」。批 50 已在 Go 侧补 json 标签对齐契约小写键
-      // （此前无标签序列化大写键，真机面板读契约字段恒空图——观察池疑点收口）。
-      return { nodes: [], edges: [] };
-    },
     async WhisperProactiveNow(_personalityID: string) {
       // 立即评估（批 46 NOT_MOCKED 收尾刀）：mock 无轻语会话状态机，恒门控
       // 未过（Go 合法返回 {shouldSend:false}，非错误）。
       return { shouldSend: false };
     },
-    async MemoryFeedback(_messageID: string, _rating: string, _excerpt: string, _space: string) {
-      // mock：反馈即成功（真机落 memory_events 事件，事件图谱可查）。
-      return undefined;
-    },
-    async MemoryPin(_name: string, _pinned: boolean) {
-      // mock：固化切换成功即回（面板 reload 后 pinned 徽标随 mock 数据展示）。
-    },
-    async MemoryLifecycle() {
-      return {
-        pinned: [
-          { name: "cost-rule", title: "造价规则", description: "组价先查历史价", kind: "semantic", type: "feedback", space: "work", score: 1, daysIdle: 0, lastUsedAt: "", stabilityDays: 67.5, citeCount: 2 },
-        ],
-        decaying: [
-          { name: "old-note", title: "旧偏好", description: "很久没被引用的项目笔记", kind: "episodic", type: "project", space: "work", score: 0.12, daysIdle: 118, lastUsedAt: "", stabilityDays: 30, citeCount: 0, dormant: true },
-        ],
-        activeCount: 5,
-        archivedCount: 2,
-        retentionDays: 90,
-        staleAfterDays: 60,
-      };
-    },
-    async MemoryEvalRun() {
-      // mock：全合规小样例（记忆索引的结构不变量体检，确定性无模型调用）。
-      return {
-        memoryEnabled: true,
-        spaceModeOn: true,
-        indexPresent: true,
-        indexBytes: 96,
-        indexBudget: 4096,
-        entryCount: 2,
-        truncated: false,
-        pinnedTotal: 1,
-        pinnedInIndex: 1,
-        violations: [],
-        passed: true,
-      };
-    },
-    async SemanticGraph() {
-      // mock：entity/event/source 三向边的小样例（事件日志投影形态，节点只带
-      // 视图五字段 id/name/type/desc/val，状态/口径文案进 desc）。
-      const nodes = [
-        { id: "mem:mock/cost-rule", type: "entity", name: "造价规则", desc: "active · feedback · work · 组价先查历史价", val: 1 },
-        { id: "mem:mock/price-band", type: "entity", name: "价格带", desc: "active · project · work · P25/中位/P75", val: 1 },
-        { id: "mem:mock/style-note", type: "entity", name: "文风偏好", desc: "archived · project · play", val: 1 },
-        { id: "ev:1", type: "event", name: "save · 造价规则", desc: "组价先查历史价", val: 0.5 },
-        { id: "ev:2", type: "event", name: "cite · 价格带", desc: "", val: 0.5 },
-        { id: "ev:3", type: "event", name: "archive · 文风偏好", desc: "", val: 0.5 },
-        { id: "src:mock/local", type: "source", name: "本机写入", desc: "", val: 0.8 },
-        { id: "src:mock/session-x", type: "source", name: "session-x", desc: "", val: 0.8 },
-      ];
-      const links = [
-        { source: "src:mock/local", target: "ev:1", type: "produces" },
-        { source: "ev:1", target: "mem:mock/cost-rule", type: "affects" },
-        { source: "src:mock/session-x", target: "ev:2", type: "produces" },
-        { source: "ev:2", target: "mem:mock/price-band", type: "affects" },
-        { source: "mem:mock/cost-rule", target: "mem:mock/price-band", type: "references" },
-        { source: "src:mock/local", target: "ev:3", type: "produces" },
-        { source: "ev:3", target: "mem:mock/style-note", type: "affects" },
-      ];
-      return { nodes, links, eventCount: 3, entityCount: 3, danglingRefs: ["ghost-key"], projectedSeq: 3 };
-    },
-    async MemoryDuplicates(_min: number) {
-      return [
-        {
-          keep: "pile", keepTitle: "桩基施工要点",
-          dup: "pile-v2", dupTitle: "桩基施工 要点（修订）",
-          score: 0.87,
-        },
-      ];
-    },
-    async MemoryMerge(targetName: string, _sourceNames: string[]) {
-      return targetName;
-    },
-    async MemoryMorningBrief() {
-      // mock: 返回「今日晨报」JSON 串（对齐 Go 侧 GaeaMemoryMorningBrief 契约，
-      // 前端 JSON.parse 后渲染；items 为空时组件静默隐藏）。
-      const now = Date.now();
-      return JSON.stringify({
-        items: [
-          { name: "示例工作记忆", description: "办公会话沉淀的示例事实：本地优先、零 LLM 晨报预取", kind: "semantic", category: "project", updatedAt: now - 3600_000, lastUsedAt: now },
-        ],
-        rules: ["晨报只读 work 空间记忆，play 不渲染"],
-        dreamed24h: 0,
-        generatedAt: now,
-      });
-    },
-    async WhisperExportArchive(_dir: string): Promise<number> {
-      // mock: no-op——无真实 whisper 库可打包，返回导出条目数 0。
-      return 0;
-    },
-    async WenxueMemoryPin(_name: string, _pinned: boolean) {},
-    async WenxueMemoryArchive(_name: string) {},
-    async WenxueMemoryArchivedList() {
-      return [];
-    },
-    async WenxueMemoryUnarchive(_name: string) {},
-    async WenxueMemoryInvalidate(_name: string, _reason: string) {},
-    async WenxueMemoryRestoreInvalidate(_name: string) {},
-
   };
 }

@@ -2,7 +2,7 @@
 
 > **2026-11-24 清理**（用户令「许多记载的文档已经过期可以清理」）：顶层只留现行文档。已收官 / 未立项的规划、已退役的功能与引擎、
 > 已闭环线的调研与过程档共 41 份移入 `docs/archive/`；此前只登记在本索引、实际早已归档的文件改在 `docs/archive/README.md` 登记。
-> 顶层现为 74 份文档（计数以 `node scripts/check-docs.mjs` 输出为准）。**当前没有长期规划**（用户 2026-11-24 明示）。
+> 顶层现为 75 份文档（计数以 `node scripts/check-docs.mjs` 输出为准）。**当前没有长期规划**（用户 2026-11-24 明示）。
 >
 > **维护规则（防孤儿）**：新增 / 移动文档必须同步本索引；**未登记文档视同孤儿**。文档过期（功能退役、计划收官或作废、结论被取代）
 > 就移入 `docs/archive/` 并在那里登记一行，不要留在顶层只改标签。引用任文档前先读其头部状态行。
@@ -42,6 +42,7 @@
 |---|---|
 | gaea-space-dimension-design.md | 双空间 S1.1 空间维度落地设计（v3.8.0 收官） |
 | gaea-memory-isolation-design.md | 双空间 S1.2 记忆空间隔离器设计（v3.8.0 收官） |
+| gaea-mnemo-retrieval-calibration-2026-11.md | 新记忆体系（mnemo）检索管线实弹校准记录：真实 52 条 × 57 道中文问句定出的阈值、延迟与五个坑 |
 | gaea-space-assembly-design.md | 双空间 S1.3~S1.5 按空间装配设计（v3.8.0 收官） |
 | gaea-space-shell-design.md | 双空间壳 S2.1 设计（v3.9.0 收官） |
 | gaea-page-migration-design.md | 页面迁入设计 P1（v3.9.0 收官） |

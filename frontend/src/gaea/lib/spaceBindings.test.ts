@@ -123,7 +123,7 @@ describe("spaceBindings 分类表（S2.3 bridge 分面）", () => {
   it("SPACE_BINDINGS 解析与抽查：办公/任务→work，轻语→play，空间/模型→shared", () => {
     expect(bindingSpaceOf("XlsxPlanEdit")).toBe("work");
     expect(bindingSpaceOf("TaskList")).toBe("work");
-    expect(bindingSpaceOf("WhisperMemories")).toBe("play");
+    expect(bindingSpaceOf("WhisperProactiveNow")).toBe("play");
     expect(bindingSpaceOf("GaeaSpaceActivate")).toBe("shared");
     expect(bindingSpaceOf("GaeaSpaceList")).toBe("shared");
     expect(bindingSpaceOf("UnifiedSearch")).toBe("shared"); // scope 参数隔离（S1.2-C）
@@ -136,8 +136,8 @@ describe("spaceBindings 分类表（S2.3 bridge 分面）", () => {
   it("isBindingAllowedInSpace：shared 两空间可达，work/play 仅所属空间", () => {
     expect(isBindingAllowedInSpace("XlsxPlanEdit", "work")).toBe(true);
     expect(isBindingAllowedInSpace("XlsxPlanEdit", "play")).toBe(false);
-    expect(isBindingAllowedInSpace("WhisperMemories", "play")).toBe(true);
-    expect(isBindingAllowedInSpace("WhisperMemories", "work")).toBe(false);
+    expect(isBindingAllowedInSpace("WhisperProactiveNow", "play")).toBe(true);
+    expect(isBindingAllowedInSpace("WhisperProactiveNow", "work")).toBe(false);
     expect(isBindingAllowedInSpace("GaeaSpaceList", "work")).toBe(true);
     expect(isBindingAllowedInSpace("GaeaSpaceList", "play")).toBe(true);
     // 未知名方法：fail-closed（FE3-06）——未登记 ≠ work，两空间一律拒绝
@@ -148,7 +148,7 @@ describe("spaceBindings 分类表（S2.3 bridge 分面）", () => {
   // ── FE3-06：未登记名 fail-closed（原兜底 work，是门面代理唯一运行时防线）──
   it("bindingSpaceOf：已登记名原值返回，未登记名返回哨兵 unknown（不再兜底 work）", () => {
     expect(bindingSpaceOf("XlsxPlanEdit")).toBe("work");
-    expect(bindingSpaceOf("WhisperMemories")).toBe("play");
+    expect(bindingSpaceOf("WhisperProactiveNow")).toBe("play");
     expect(bindingSpaceOf("GaeaSpaceList")).toBe("shared");
     // 未登记：哨兵，不是 work（改坏锚点：兜底 `?? "work"` → 本断言 FAIL）
     expect(bindingSpaceOf("NoSuchMethod")).toBe(UNKNOWN_BINDING_SPACE);
@@ -183,7 +183,7 @@ describe("spaceBindings 分类表（S2.3 bridge 分面）", () => {
   // 反证：已登记名的门控路径零告警（否则「留痕」会退化为满屏噪声，日志失效）。
   it("已登记名零告警：work/play/shared 三门面解析都不打 warn", () => {
     expect(bindingSpaceOf("XlsxPlanEdit")).toBe("work");
-    expect(isBindingAllowedInSpace("WhisperMemories", "play")).toBe(true);
+    expect(isBindingAllowedInSpace("WhisperProactiveNow", "play")).toBe(true);
     expect(isBindingAllowedInSpace("GaeaSpaceList", "work")).toBe(true);
     expect(isSharedBinding("GaeaSpaceList")).toBe(true);
     expect(warnCalls).toEqual([]);

@@ -187,12 +187,8 @@ type whisperState struct {
 	weixinServers map[string]*weixin.Server
 	weixinMu      sync.Mutex
 
-	// T6-5.3 异步写可观测：记忆写入/持久化协程错误计数 + 最近错误摘要
-	// （内部方法读取，不新增 Wails 绑定）。
-	writeErrors whisperWriteErrors
-
 	// Voice V2 外部生成轮的后端收尾串行闸：同一 response_id 的 WebSocket
-	// 重试/前端重复回执必须只落一次聊天、一次状态推进、一次记忆抽取。
+	// 重试/前端重复回执必须只落一次聊天、一次状态推进。
 	voiceV2CommitMu sync.Mutex
 	// V2 生成前已推进的 PreLLMTurn 台账（M5 前置，2026-11-05 单槽重构）：
 	// key = itemID（协议权威关联键；旧 sidecar 无 itemID 用 "" 兼容键）。提交时
@@ -288,8 +284,6 @@ type App struct {
 	*whisperState
 	*officeState
 	*pantheonState
-
-	brain *BrainStore
 
 	modules *ModuleRegistry
 
@@ -588,7 +582,6 @@ func (a *App) Startup(ctx context.Context) {
 
 	// 统一聊天会话存储（chat.db）
 	a.chatStore = chat.NewStore(filepath.Join(a.whisperDataRoot, "chat"))
-	a.initBrain()
 	a.initModules()
 	stage("charlib+stores")
 	// Voice V2（刀6）：8792 记忆网关已退役——LLM 腿进程内直连聊天板块功能绑定

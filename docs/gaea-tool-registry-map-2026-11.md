@@ -6,7 +6,7 @@
 
 | 工具 | 来源 | 空间 | 副作用 | 证据档 | 验收谓词 |
 |---|---|---|---|---|---|
-| `ai_feedback` | builtin-workspace | shared | write | none | 条目入 <userDir>/ai-feedback.jsonl，面板反馈区可核销（gaea 自管数据区，非用户文件） |
+| `ai_feedback` | builtin-workspace | shared | write | none | 条目入 <userDir>/feedback/ 独立反馈库（永不注入上下文；中枢反馈层分诊 / 批次导出） |
 | `ask` | build-internal | shared | interactive | none | 用户答案回传当前席 |
 | `bash` | builtin-workspace | work | write | publish-guard | durable 写被发布边界拦截/隔离（P1b）；前台+后台双路径 |
 | `bash_output` | builtin-domain | work | read | none | 输出增量与 job 缓冲一致 |
@@ -42,9 +42,6 @@
 | `docx_apply` | extra-app | work | write | office-journal | 修订制写入（accept:true=接受全部修订，Journal 记录名仍为 docx_accept）；基线快照+证据卡；通道 A=文本流含替换+修订在册引用级（P2） |
 | `edit_file` | builtin-workspace | work | write | agent-write | 通道 A 摘要比对（新在旧亡）；expected_revision CAS 可选 |
 | `exit_plan_mode` | build-internal | shared | interactive | none | 计划呈现与批准流转 |
-| `fact_add` | extra-app | work | write | none | PersistWrite：事实库写入可查 |
-| `fact_clear` | extra-app | work | write | none | PersistWrite：清空可查 |
-| `fact_list` | extra-app | work | read | none | 清单与库一致 |
 | `format_convert` | builtin-workspace | work | produce | agent-produce | output 落点存在且格式正确 |
 | `genui_validate` | builtin-domain | shared | read | none | 校验结论与产物一致 |
 | `grep` | builtin-workspace | work | read | none | 命中行与实况一致；offset 续页游标+凭据围栏跳过记账 |
@@ -58,7 +55,7 @@
 | `ls` | builtin-workspace | work | read | none | 清单与实况一致 |
 | `mcp__<server>__<tool>` | plugin-mcp | 随插件 | 随工具 | 随工具 | 动态热插（plugins.go/controller_mcp.go reg.Add 同账）；名单凭证边界不枚举，P0 按非凭证方式标注 |
 | `md_validate` | builtin-workspace | work | read | none | 编号/引用/列数机检与回执一致（只读；多代理并行编制撞号实测落地） |
-| `memory_search` | builtin-domain | shared | read | none | 召回与记忆库一致；给 name 按名读正文 |
+| `memory_search` | build-internal | shared | read | none | 召回与本引擎记忆会话一致；只读本板块可见集；给 name 按名读正文 |
 | `move_file` | builtin-workspace | work | write | agent-write | 目标存在且源已迁移 |
 | `ocr` | extra-app | work | read | none | 全文提取与图片内容一致（seam 测试防真拉起） |
 | `office_batch` | extra-app | work | meta | task-center | 批量转 PDF 进持久调度器：断窗续跑/可取消/可重试/进度逐文件；out_dir 声明=产物目录；Result 逐文件报告（P4） |
@@ -83,7 +80,7 @@
 | `read_spill` | builtin-domain | shared | read | none | 溢出读与落盘内容一致 |
 | `read_subagent_result` | build-internal | shared | read | none | 子代理结果读取一致 |
 | `recall_archived` | builtin-domain | shared | read | none | 归档召回与存档一致（显式 SpaceShared） |
-| `remember` | build-internal | shared | write | none | PersistWrite：记忆存/删/转正可查（action=save/forget/promote） |
+| `remember` | build-internal | shared | write | none | PersistWrite：记忆存/删可查（action=save/forget）；四板块恒弹确认卡，卡片带近邻提示 |
 | `request_permission` | build-internal | shared | interactive | none | 审批请求与裁决回传 |
 | `routine_llm` | extra-app | work | read | none | 子调用回执与 feature 绑定一致 |
 | `run_skill` | build-internal | shared | produce | none | 技能子会话产物按其工具各自登记；项目命令只展开提示词文本不执行 |

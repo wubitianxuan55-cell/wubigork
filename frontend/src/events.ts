@@ -76,6 +76,9 @@ export const FRONTEND_EVENTS = {
   /** 打开任务收件箱面板（命令面板空态入口；消费方=MainLayout 的常驻
       TaskInboxHost，首页删除后仍无条件可开） */
   OPEN_TASK_INBOX: 'gaea-open-task-inbox',
+  /** 打开记忆中枢的某一层（payload { layer }；已挂载场景由 MemoryHubPage 监听，
+      未挂载首次跳转走 MEMORY_HUB_LAYER_FLAG 补开——OPEN_STATS_DRAWER 同款） */
+  OPEN_MEMORY_HUB_LAYER: 'gaea-open-memory-hub-layer',
 } as const
 
 /** 「按模型明细」跳转的抽屉补开标记（sessionStorage；模型中心挂载效应消费即清） */
@@ -85,6 +88,21 @@ export const OPEN_STATS_FLAG = 'gaea.stats-drawer-open'
  *  'cad' | 'schedule'。办公 App 常驻挂载前事件无人听 → 首次懒加载挂载效应
  *  消费即清；已挂载场景由 OPEN_TOOL 监听顺带清除，杜绝标记残留） */
 export const OPEN_TOOL_FLAG = 'gaea.tool-open'
+
+/** 跨板块打开记忆中枢某一层的冷启补开标记（sessionStorage；值为层名。
+ *  MemoryHubPage 挂载效应消费即清；已挂载场景由 OPEN_MEMORY_HUB_LAYER 监听顺带清除） */
+export const MEMORY_HUB_LAYER_FLAG = 'gaea.memory-hub-layer'
+
+/** 跳到记忆中枢并打开指定层：各板块面板「去记忆中枢处理全部」的入口。 */
+export function openMemoryHubLayer(layer: string): void {
+  try {
+    sessionStorage.setItem(MEMORY_HUB_LAYER_FLAG, layer)
+  } catch {
+    /* 隐私模式等存不进去：已挂载场景仍能靠事件打开 */
+  }
+  emitFrontendEvent(FRONTEND_EVENTS.OPEN_MEMORY_HUB_LAYER, { layer })
+  emitFrontendEvent(FRONTEND_EVENTS.NAVIGATE, { page: 'memoryhub' })
+}
 
 export type FrontendEventName = (typeof FRONTEND_EVENTS)[keyof typeof FRONTEND_EVENTS]
 

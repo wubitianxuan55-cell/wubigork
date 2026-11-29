@@ -6,6 +6,7 @@ package app
 // DISABLED_TOOL_NAMES 同源（改名单两处同批，本测试兜底引擎侧）。
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gaea/gaea/internal/gaea/tool"
@@ -52,12 +53,12 @@ func TestWenxueToolFilterDeniesOfficeFamily(t *testing.T) {
 	}
 }
 
-func TestWenxueToolFilterDeniesFactFamily(t *testing.T) {
-	// 2026-11-15 众神殿首刀除名（pan_1794754879290）：交付事实库是办公语义，
-	// 图文回写纪律走 时间线/角色卡，不装 fact_*。办公实现不动。
-	for _, n := range []string{"fact_add", "fact_list", "fact_clear"} {
-		if wenxueToolFilter(n) {
-			t.Fatalf("交付事实库工具 %s 应被图文引擎拒绝装配", n)
+// 会话事实三件（fact_add / fact_list / fact_clear）2026-11-29 随记忆体系重建
+// 删除：办公 ExtraTools 里不再有它们（防幽灵名复入）。
+func TestOfficeExtraToolsHaveNoFactFamily(t *testing.T) {
+	for _, tl := range extraToolsWithMediaRoot(&App{}, nil) {
+		if strings.HasPrefix(tl.Name(), "fact_") {
+			t.Fatalf("会话事实工具 %s 已随记忆体系重建删除，不应再装配", tl.Name())
 		}
 	}
 }

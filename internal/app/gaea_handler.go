@@ -19,6 +19,7 @@ import (
 	"github.com/gaea/gaea/internal/gaea/control"
 	"github.com/gaea/gaea/internal/gaea/event"
 	"github.com/gaea/gaea/internal/gaea/fileutil"
+	"github.com/gaea/gaea/internal/gaea/mnemo"
 	"github.com/gaea/gaea/internal/gaea/provider/bridge"
 	"github.com/gaea/gaea/internal/gaea/spaces"
 	"github.com/gaea/gaea/internal/gaea/tool"
@@ -214,6 +215,12 @@ func (a *App) gaeaBuildController() (*control.Controller, error) {
 	opts.ToolHide = hide
 	opts.ModeLine = composeModeLine(runMode, face, hide)
 	opts.SkillExtras = officeRunModeSkillExtras(runMode)
+	// 记忆（2026-11-29 记忆体系从零重建）：进程级记忆库单例 + 办公板块键。
+	// 板块级与工作区级条目、运行模式收窄都由引擎里的会话视图处理。
+	opts.MemoryStore = a.memoryStore()
+	opts.MemoryBoard = mnemo.BoardOffice
+	// AI 反馈（包 1b）：独立反馈库单例；反馈永不进上下文。
+	opts.Feedback = a.feedbackStore()
 	// 模式专属身份提示词（2026-11-21 用户拍板，wenxue 身份分板同构）：造价/
 	// 方案档顶替全局 agent.system_prompt 作 L1 基底（配置键 system_prompt_cost/
 	// system_prompt_proposal 可覆盖内置默认）；standard 空=现状逐字节。
@@ -966,9 +973,8 @@ func extraToolsWithMediaRoot(a *App, mediaRoot func() string) []tool.Tool {
 		diagramTool{a: a},
 		routineLLMTool{a: a},
 		translateTextTool{a: a},
-		factAddTool{},
-		factListTool{},
-		factClearTool{},
+		// 会话事实三件（fact_add / fact_list / fact_clear）2026-11-29 随记忆体系
+		// 重建删除：会话事实库不再重建，长期记忆只走 remember 工具（恒确认）。
 		// 6.3 文件流水线：规划工具 dag_plan 已于 2026-11-25 从模型工具面下线
 		// （68 个真实办公会话零调用；办公工具梳理批）。运行面（任务中心→文件
 		// 流水线）与模板实例化保留，实现留作测试夹具。

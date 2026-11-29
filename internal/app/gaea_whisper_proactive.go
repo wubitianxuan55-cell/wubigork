@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/gaea/gaea/internal/whisper"
@@ -13,8 +12,7 @@ import (
 // ─── 主动关心定时推送（v4.3c，play 空间会客厅）────────────────────
 //
 // 信号链：就绪（有历史回合）→ 频控（AttentionManager ≤N 条/小时）→
-// 作息尊重（MatchHabits 命中 dnd 免打扰习惯）→ 生日祝福（DetectSpecialDatesV2
-// 命中生日且当天未祝福）→ 门控 + 合成器（EvaluateProactiveGate +
+// 作息尊重（MatchHabits 命中 dnd 免打扰习惯）→ 门控 + 合成器（EvaluateProactiveGate +
 // ComposeProactiveMessage，与 GaeaWhisperProactiveNow 同款参数装配）。
 // 合成成功经 `gaea-whisper-proactive` 事件推前端。play 红线：只读评估 +
 // 事件发射，不落盘任何 work 目录。
@@ -225,20 +223,8 @@ func (a *whisperState) evaluateProactiveForSession(orch *whisper.Orchestrator, n
 		}
 	}
 
-	// ③ 生日祝福：DetectSpecialDatesV2 命中生日且当天未祝福 → 生日消息类型。
-	if !a.birthdayGreetedToday(personalityID, now) {
-		for _, sd := range a.detectSpecialDates(orch, now) {
-			if sd.Type == "birthday" {
-				return &whisper.ProactiveComposeResult{
-					ShouldSend:  true,
-					MessageType: whisper.ProactiveBirthday,
-					PromptHint:  buildBirthdayHint(sd.Subject, personalityID),
-				}
-			}
-		}
-	}
-
-	// ④ 门控 + 合成器（与 GaeaWhisperProactiveNow 同款参数装配）。
+	// ③ 门控 + 合成器（与 GaeaWhisperProactiveNow 同款参数装配）。
+	//（生日祝福分支已随人格记忆退役：它只认记忆事实里的生日，没有别的来源。）
 	timeOfDay := timeOfDayFor(now)
 	gate := whisper.EvaluateProactiveGate(
 		st.Emotion.Aff, st.Emotion.Aro, st.Emotion.Sec,
@@ -258,57 +244,53 @@ func (a *whisperState) evaluateProactiveForSession(orch *whisper.Orchestrator, n
 	return res
 }
 
-// detectSpecialDates 装配 DetectSpecialDatesV2 的四类数据源：相识日/ackem 生日
-// （状态指针）/ 生日事实（FactStore 中带 AgeMeta.BirthdayMMDD 的记忆）/
-// 时间锚点（State.TemporalAnchors）。
-func (a *whisperState) detectSpecialDates(orch *whisper.Orchestrator, now time.Time) []whisper.SpecialDateV2 {
-	firstMet := ""
-	if orch.State.FirstMetDate != nil {
-		firstMet = orch.State.FirstMetDate.Format("2006-01-02")
+// ─── 手动触发（v4.3c，play 空间）──────────────────────────────
+
+// GaeaWhisperProactiveNow 手动触发一次主动关心评估：用现成门控
+// （EvaluateProactiveGate）+ 合成器（ComposeProactiveMessage）按当前关系 / 情绪 /
+// 时段评估，返回是否该发与消息类型 / 提示词。前端「轻语先开口」按钮与定时器共用
+// 同一评估入口；定时器频控由前端 / 调用侧承担。原在 gaea_whisper_play.go（与
+// 图谱子图绑定同文件），图谱随人格记忆退役后挪到这里。
+func (a *whisperState) GaeaWhisperProactiveNow(personalityID string) (map[string]interface{}, error) {
+	orch := a.getOrCreateOrch(personalityID)
+	if orch == nil {
+		return nil, fmt.Errorf("轻语会话未就绪")
 	}
-	ackemBD := ""
-	if orch.State.AckemBirthday != nil {
-		ackemBD = orch.State.AckemBirthday.Format("2006-01-02")
+	orch.LockTurn()
+	defer orch.UnlockTurn()
+	st := orch.State
+	now := timeOfDayNow()
+	gate := whisper.EvaluateProactiveGate(
+		st.Emotion.Aff, st.Emotion.Aro, st.Emotion.Sec,
+		st.Relationship.Trust, st.Relationship.Rifts,
+		st.Relationship.Stage, now, orch.AdultMode)
+	res := whisper.ComposeProactiveMessage(
+		gate, st.Emotion.Aff, st.Emotion.Sec,
+		st.Relationship.Trust, st.Relationship.Stage,
+		now, 0, false, personalityID)
+	if res == nil || !res.ShouldSend {
+		return map[string]interface{}{"shouldSend": false}, nil
 	}
-	var birthdays []whisper.BirthdayEntryV2
-	for _, f := range orch.FactStore.ListAll() {
-		if f.AgeMeta != nil && f.AgeMeta.BirthdayMMDD != "" {
-			birthdays = append(birthdays, whisper.BirthdayEntryV2{
-				Subject:      f.Subject,
-				BirthdayMMDD: f.AgeMeta.BirthdayMMDD,
-			})
-		}
-	}
-	var anchors []whisper.AnchorEntryV2
-	for _, an := range orch.State.TemporalAnchors {
-		anchors = append(anchors, whisper.AnchorEntryV2{
-			AnchorDate:         an.AnchorDate,
-			AnchorType:         string(an.AnchorType),
-			LinkedFactIDs:      strings.Join(an.LinkedFactIDs, ","),
-			EmotionalIntensity: an.EmotionalIntensity,
-		})
-	}
-	return whisper.DetectSpecialDatesV2(now, firstMet, ackemBD, birthdays, anchors)
+	return map[string]interface{}{
+		"shouldSend":  true,
+		"messageType": string(res.MessageType),
+		"promptHint":  res.PromptHint,
+	}, nil
 }
 
-// buildBirthdayHint 生日祝福提示词（人格感知，风格对齐合成器各分支 hint）。
-func buildBirthdayHint(subject, personalityID string) string {
-	name := subject
-	if name == "" {
-		name = "ta"
+// timeOfDayNow 返回当前时段标签（late_night 23-5 点，其余空串——合成器仅
+// 消费 late_night 分支）。v4.3c：实现收敛到 timeOfDayFor（定时推送可注入 now）。
+func timeOfDayNow() string {
+	return timeOfDayFor(time.Now())
+}
+
+// timeOfDayFor 由指定时间计算时段标签（测试可注入 now）。
+func timeOfDayFor(t time.Time) string {
+	h := t.Hour()
+	if h >= 23 || h < 5 {
+		return "late_night"
 	}
-	base := "今天是" + name + "的生日。用温暖真诚的语气送上生日祝福，可以自然提起你们之间的一些共同回忆，但不要长篇大论。"
-	switch personalityID {
-	case "tsundere":
-		return base + " 保持傲娇——明明是关心却装作不以为然。"
-	case "yandere":
-		return base + " 带着一点独占感的祝福。"
-	case "kuudere":
-		return base + " 话不多，但字字有温度。"
-	case "genki":
-		return base + " 元气满满地为ta庆生！"
-	}
-	return base
+	return ""
 }
 
 // ─── 频控配置绑定（v4.3c，play 空间）──────────────────────────

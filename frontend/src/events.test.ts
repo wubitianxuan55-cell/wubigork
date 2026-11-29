@@ -39,10 +39,10 @@ describe('BACKEND_EVENTS（§4.1，23 个）', () => {
 
 })
 
-describe('FRONTEND_EVENTS（§4.2，7 个）', () => {
-  it('共 7 个前端自定义事件常量', () => {
+describe('FRONTEND_EVENTS（§4.2，8 个；2026-11-29 增 OPEN_MEMORY_HUB_LAYER）', () => {
+  it('共 8 个前端自定义事件常量', () => {
     // OPEN_TASK_INBOX：收件箱面板入口归位命令面板空态
-    expect(Object.keys(FRONTEND_EVENTS)).toHaveLength(7)
+    expect(Object.keys(FRONTEND_EVENTS)).toHaveLength(8)
   })
 
   it('常量名与事件名一致', () => {

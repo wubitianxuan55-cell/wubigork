@@ -11,11 +11,10 @@
 // 消费方：frontend/src/gaea/lib/bridge/drift.ts——LegacySurfaceNames 类型派生 +
 // 「不过期/不重叠」两把编译期锁（手改、漏再生、与 AppBindings 认领重叠都会红）。
 //
-// 共 194 名 = Go 导出 692 − 认领且 Go 存在 498（facets 键 499，其中 mock-only 名无 Go 绑定不计）。
+// 共 180 名 = Go 导出 656 − 认领且 Go 存在 476（facets 键 477，其中 mock-only 名无 Go 绑定不计）。
 
 export const legacyBindings = [
   "AddCustomEngine",
-  "BrainSearch",
   "Chat",
   "ChatGeneral",
   "CreateProject",
@@ -95,7 +94,6 @@ export const legacyBindings = [
   "WenxueBalance",
   "WenxueCancel",
   "WenxueCapabilities",
-  "WenxueChangeFactType",
   "WenxueCommands",
   "WenxueContext",
   "WenxueContextCommands",
@@ -115,7 +113,6 @@ export const legacyBindings = [
   "WenxueFamilyEvents",
   "WenxueFileSearch",
   "WenxueFileTreeWatch",
-  "WenxueForget",
   "WenxueFork",
   "WenxueGalleryList",
   "WenxueGitCommit",
@@ -137,14 +134,6 @@ export const legacyBindings = [
   "WenxueListSessions",
   "WenxueListWorkspaces",
   "WenxueMaterials",
-  "WenxueMemory",
-  "WenxueMemoryArchive",
-  "WenxueMemoryArchivedList",
-  "WenxueMemoryInvalidate",
-  "WenxueMemoryPin",
-  "WenxueMemoryRestoreInvalidate",
-  "WenxueMemorySuggestions",
-  "WenxueMemoryUnarchive",
   "WenxueMeta",
   "WenxueNewSession",
   "WenxueOpenWorkspacePath",
@@ -167,7 +156,6 @@ export const legacyBindings = [
   "WenxueReadFilePage",
   "WenxueReadTextFile",
   "WenxueReload",
-  "WenxueRemember",
   "WenxueRemoveMCPServer",
   "WenxueRenameSession",
   "WenxueRenameWorkspacePath",
@@ -179,7 +167,6 @@ export const legacyBindings = [
   "WenxueRollbackRecord",
   "WenxueRunning",
   "WenxueSaveAttachmentFile",
-  "WenxueSaveDoc",
   "WenxueSavePastedImage",
   "WenxueSaveWorkspacePathAs",
   "WenxueSaveWorkspacePathsAs",
@@ -197,7 +184,6 @@ export const legacyBindings = [
   "WenxueTrajectory",
   "WenxueUnarchiveSession",
   "WenxueUnpinMaterial",
-  "WenxueUpdateFact",
   "WenxueVerifyRecord",
   "WenxueWorkspaceUploadAbort",
   "WenxueWorkspaceUploadAppend",

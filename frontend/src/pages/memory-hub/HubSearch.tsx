@@ -1,28 +1,27 @@
 // pages/memory-hub/HubSearch.tsx — 检索结果（检查器里的一组命中行）。
 //
-// 此前页面把几组结果拼成一种「合成命中」，点开只有标题和预览；现在能对回条目的
-// 都带引用，点了直接打开真实记忆。文件命中保留预览与 @ 引用两个动作。
+// 记忆命中带引用，点了打开真实记忆的详情；文件命中保留预览与 @ 引用两个动作。
+// 每条记忆命中带各臂归因（向量 / 字面 / 覆盖 / 精排），回答「为什么命中它」。
 
 import { useEffect, useState } from "react";
 import { AlertCircle, X } from "../../gaea/icons";
 import { useComposerInsertStore, usePreviewStore } from "../../gaea/lib/store";
-import { RECALL_ARM_LABEL, type EntryRef, type HubHit } from "./logic";
+import type { EntryRef, HubHit } from "./logic";
 
 export interface HubSearchProps {
   query: string;
   phase: "loading" | "ready" | "failed";
   hits: HubHit[];
   error?: string;
+  note?: string;
   onOpenEntry: (ref: EntryRef) => void;
   onClose: () => void;
   onRetry?: () => void;
 }
 
 const GROUP_LABEL: Record<HubHit["group"], string> = {
-  recall: "星云召回",
-  brain: "三脑命中",
-  semantic: "语义命中",
-  file: "文件",
+  memory: "记忆",
+  file: "文件与资料",
 };
 
 export function HubSearch(p: HubSearchProps) {
@@ -38,7 +37,7 @@ export function HubSearch(p: HubSearchProps) {
     setReferenced(path);
   };
 
-  const groups: HubHit["group"][] = ["recall", "brain", "semantic", "file"];
+  const groups: HubHit["group"][] = ["memory", "file"];
   const inView = groups.filter((g) => p.hits.some((h) => h.group === g));
 
   return (
@@ -59,7 +58,10 @@ export function HubSearch(p: HubSearchProps) {
         </button>
       </div>
 
-      {p.phase === "ready" && p.hits.length === 0 && <p className="mh-empty">没有命中。换个说法，或把范围切到「全部」再试。</p>}
+      {p.note && <p className="mh-status-note" role="status">{p.note}</p>}
+      {p.phase === "ready" && p.hits.length === 0 && (
+        <p className="mh-empty">没有命中。换个说法，或把范围切到「全部」再试。</p>
+      )}
 
       {inView.map((g) => (
         <div key={g}>
@@ -67,13 +69,12 @@ export function HubSearch(p: HubSearchProps) {
           {p.hits.filter((h) => h.group === g).map((h) => {
             const inner = (
               <>
-                <span className={`mh-hit-tag${h.group === "recall" ? " mh-hit-tag--recall" : ""}`}>{h.label}</span>
+                <span className={`mh-hit-tag${h.group === "memory" ? " mh-hit-tag--recall" : ""}`}>{h.label}</span>
                 <span className="mh-hit-title">{h.title}</span>
                 {h.text && <span className="mh-hit-text">{h.text}</span>}
                 {h.arms && h.arms.length > 0 && (
                   <span className="mh-hit-arms">
-                    {h.arms.map((arm) => <span key={arm}>{RECALL_ARM_LABEL[arm] ?? arm}</span>)}
-                    {typeof h.score === "number" && <span>{Math.round(h.score * 100)}%</span>}
+                    {h.arms.map((arm) => <span key={arm}>{arm}</span>)}
                   </span>
                 )}
               </>

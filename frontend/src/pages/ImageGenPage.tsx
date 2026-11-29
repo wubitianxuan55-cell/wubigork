@@ -11,7 +11,7 @@ import { Button, message } from 'antd'
 import {
   PictureOutlined, FolderOpenOutlined,
   SwapOutlined, VideoCameraOutlined,
-  AppstoreOutlined, EyeOutlined, BulbOutlined,
+  AppstoreOutlined, EyeOutlined, BulbOutlined, ReadOutlined,
 } from '@ant-design/icons'
 import Lightbox from '../components/Lightbox'
 import CustomTemplateModal from '../components/imagegen/CustomTemplateModal'
@@ -24,6 +24,7 @@ import { TaskCenter } from '../components/imagegen/TaskCenter'
 import { AssetLibrary } from '../components/imagegen/AssetLibrary'
 import { AssetStudio } from '../components/imagegen/AssetStudio'
 import { VisionTrial } from '../components/imagegen/VisionTrial'
+import { HuimengMemorySeat } from '../components/imagegen/HuimengMemorySeat'
 import InstructionEditModal from '../components/imagegen/InstructionEditModal'
 import CutoutModal from '../components/imagegen/CutoutModal'
 import StudioUsagePanel from '../components/imagegen/StudioUsagePanel'
@@ -118,6 +119,8 @@ const ImageGenPage: React.FC = () => {
   // T1 创作资产面板 + 识图试用：与素材库同模式（轨道 tab，激活时替换工作台）。
   const [assetStudioOpen, setAssetStudioOpen] = useState(false)
   const [visionTrialOpen, setVisionTrialOpen] = useState(false)
+  // 绘梦记忆席位（2026-11-29 记忆体系从零重建）：轨道 tab，激活时替换工作台。
+  const [memorySeatOpen, setMemorySeatOpen] = useState(false)
   const [directorOpen, setDirectorOpen] = useState(false)
   // 指令编辑源图（刀 C：结果卡「指令编辑」→ InstructionEditModal）
   const [instructEditSource, setInstructEditSource] = useState<GenResult | null>(null)
@@ -302,7 +305,7 @@ const ImageGenPage: React.FC = () => {
             role="tab"
             aria-selected={assetLibraryOpen}
             className={`ig-mode-item${assetLibraryOpen ? ' is-active' : ''}`}
-            onClick={() => { setAssetLibraryOpen(true); setAssetStudioOpen(false); setVisionTrialOpen(false) }}
+            onClick={() => { setAssetLibraryOpen(true); setAssetStudioOpen(false); setVisionTrialOpen(false); setMemorySeatOpen(false) }}
           >
             <FolderOpenOutlined /> {t('imagehubT1.libraryNav')}
           </button>
@@ -311,7 +314,7 @@ const ImageGenPage: React.FC = () => {
             role="tab"
             aria-selected={assetStudioOpen}
             className={`ig-mode-item${assetStudioOpen ? ' is-active' : ''}`}
-            onClick={() => { setAssetStudioOpen(true); setAssetLibraryOpen(false); setVisionTrialOpen(false) }}
+            onClick={() => { setAssetStudioOpen(true); setAssetLibraryOpen(false); setVisionTrialOpen(false); setMemorySeatOpen(false) }}
           >
             <AppstoreOutlined /> {t('imagehubT1.studioNav')}
           </button>
@@ -320,9 +323,20 @@ const ImageGenPage: React.FC = () => {
             role="tab"
             aria-selected={visionTrialOpen}
             className={`ig-mode-item${visionTrialOpen ? ' is-active' : ''}`}
-            onClick={() => { setVisionTrialOpen(true); setAssetLibraryOpen(false); setAssetStudioOpen(false) }}
+            onClick={() => { setVisionTrialOpen(true); setAssetLibraryOpen(false); setAssetStudioOpen(false); setMemorySeatOpen(false) }}
           >
             <EyeOutlined /> {t('imagehubT1.visionNav')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={memorySeatOpen}
+            data-testid="memory-seat-tab"
+            className={`ig-mode-item${memorySeatOpen ? ' is-active' : ''}`}
+            onClick={() => { setMemorySeatOpen(true); setAssetLibraryOpen(false); setAssetStudioOpen(false); setVisionTrialOpen(false) }}
+            title="绘梦记忆席位：与办公、文学、聊天同一套记忆系统的一个板块位"
+          >
+            <ReadOutlined /> 记忆
           </button>
           <button
             type="button"
@@ -371,6 +385,8 @@ const ImageGenPage: React.FC = () => {
         />
       ) : visionTrialOpen ? (
         <VisionTrial onClose={() => setVisionTrialOpen(false)} />
+      ) : memorySeatOpen ? (
+        <HuimengMemorySeat onClose={() => setMemorySeatOpen(false)} />
       ) : (
         <>
       {/* 3 分区工作台：左控制台 zone | 中画布 zone | 右历史·任务 inspector */}

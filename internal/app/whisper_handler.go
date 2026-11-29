@@ -137,18 +137,13 @@ func (a *whisperState) getOrCreateOrch(personalityID string) *whisper.Orchestrat
 	orch.DataRoot = a.whisperDataRoot
 	// KV 前缀稳定化二刀：历史走 append-only messages（见 whisperChat 调用处注释）
 	orch.HistoryInMessages = true
-	// FTS 全文检索回调：buildTierBBlock 经此走 hermes.db FTS5 索引（含 LIKE 中文降级）
-	orch.FTSSearch = func(query string, limit int) []string {
-		ids, err := repos.SearchFactIDsFTS(a.whisperDataRoot, query, limit)
-		if err != nil {
-			return nil
-		}
-		return ids
-	}
+	// 长期记忆（2026-11-29 记忆体系重建）：固化前缀与每轮召回两个接缝，在发布前
+	// 接好（见 whisper_memory.go）。没装配到记忆时为 nil，引擎按「不带记忆」运行。
+	chatMem := a.attachChatMemory(orch)
 
-	// 众神殿刀4：先恢复后发布——状态恢复、生日自愈与历史回灌全部完成后才进
+	// 众神殿刀4：先恢复后发布——状态恢复与历史回灌全部完成后才进
 	// whisperSessions，并发首轮与旁路读（追踪页等）不再可能拿到半成品实例
-	//（PreLLMTurn 读到空 WM/空 FactStore 的窗口关闭）。双建代价从「浪费一次
+	//（PreLLMTurn 读到空 WM 的窗口关闭）。双建代价从「浪费一次
 	// 构建」变为「浪费一次构建+恢复」，同键并发首轮罕见，可接受；构建段无
 	// 全局副作用，先建者让位的语义不变。
 	if err := restoreWhisperState(orch); err != nil {
@@ -166,6 +161,9 @@ func (a *whisperState) getOrCreateOrch(personalityID string) *whisper.Orchestrat
 		return existing
 	}
 	whisperSessions[sessionID] = orch
+	if chatMem != nil {
+		chatMemories[sessionID] = chatMem
+	}
 	whisperSessionsMu.Unlock()
 	return orch
 }
@@ -251,6 +249,15 @@ func (a *whisperState) whisperChatCore(
 	slog.Info("[whisper] WhisperChat start", "userMsg", msgPreview, "personality", personalityID)
 
 	orch := a.getOrCreateOrch(personalityID)
+
+	// 记忆工具（2026-11-29 记忆体系重建）：只有聊天板块的界面通道带 memory_search
+	// 与 remember——微信与语音没有确认面，不暴露写入工具；引擎没装配到记忆时不带。
+	// 必须在持回合锁之前取：库重开过的缓存会话会在这里就地重新接上（它自己拿
+	// 回合锁写接缝），持锁后再取会把自己锁死。
+	var memTools *chatMemory
+	if !lowLatency && assistantName == "" {
+		memTools = a.chatMemoryOf(orch)
+	}
 
 	// T7-1.1 会话并发安全：同一角色 GUI/微信/语音三入口串行化，
 	// 防止状态机并发撕裂（TotalTurns/情绪/成人 FSM）。
@@ -391,6 +398,7 @@ func (a *whisperState) whisperChatCore(
 	var reply, reasoning string
 	var usage *ai.ChatUsage
 	var firstTokenAt time.Time
+	memoryRequests := []chatMemoryRequest{}
 	streamPending := ""
 	emitDelta := func(delta string) {
 		if onDelta == nil {
@@ -424,10 +432,12 @@ func (a *whisperState) whisperChatCore(
 	var finishedAt time.Time
 	var cancelled bool
 	for attempt := 1; ; attempt++ {
-		// B7 工具循环分岔（聊天板块）：模型自己决定要不要搜/搜什么；流式经
-		// emitDelta 照常外发。循环内有界（≤2 搜索 ≤3 轮），失败走 callErr。
+		// B7 工具循环分岔（聊天板块，允许联网时）：模型自己决定要不要搜 / 搜什么、
+		// 要不要查记忆或提出记一条。这一支整轮缓冲后才外发（正文里可能混着文本形态
+		// 的工具调用），有界（≤2 搜索 ≤3 轮），失败走 callErr。
 		if toolSearchMode {
-			res, loopErr := a.app.runBoundedSearchToolLoop(ctx, engine, model, messages, opts, forceSearch, nil, emitDelta, onReasoning)
+			res, loopErr := a.app.runChatToolLoop(ctx, engine, model, messages, opts, forceSearch, true, memTools, nil, emitDelta, onReasoning)
+			memoryRequests = res.MemoryRequests
 			finishedAt = time.Now()
 			if loopErr != nil && ctx.Err() != nil {
 				// action-3（pan_1794012727813）：取消终态不抹已生成内容——
@@ -453,64 +463,85 @@ func (a *whisperState) whisperChatCore(
 			// 工具循环空正文：不重试（模型已有多轮机会），按空正文守卫收尾
 			break
 		}
-		chunks, cancel, callErr := a.clientRef().ChatStreamMessages(ctx, model, messages, opts, nil)
-		mf := &markupDeltaFilter{} // B7 残刀三：非工具轮（voice/低延迟/联网关）标记流式吞除
-		if callErr != nil && ctx.Err() != nil {
-			// 首 token 前取消（建连即取消）：按取消终态收尾，不算故障——
-			// 空回复由下方守卫挡住落库与记账。建连失败时 cancel 为 nil
-			//（ChatStreamMessages 错误路径返回 nil, nil, err），无需清理。
-			finishedAt = time.Now()
-			cancelled = true
-			reply, reasoning = "", ""
-			break
-		}
-		if callErr != nil {
-			slog.Error("[whisper] LLM call failed", "error", callErr)
-			return nil, callErr
+		// 流式直通（联网关 / 语音 / 微信）：正文边收边发。带记忆工具时（只有界面聊天
+		// 通道会带）流末若带回工具调用，执行记忆工具、把结果接在 messages 后再流一轮，
+		// 正文续在同一个回复上（至多续 chatMemStreamRounds 轮）——逐字流式不因为带
+		// 记忆而变成整段一起蹦出。
+		var streamTools []ai.ChatToolSchema
+		if memTools != nil {
+			streamTools = memTools.toolDefs()
 		}
 		var replyBuilder, reasoningBuilder strings.Builder
 		usage = nil
 		firstTokenAt = time.Time{}
-		streamPending = ""
-		for chunk := range chunks {
-			if chunk.Error != "" {
-				callErr = errors.New(chunk.Error)
+		for memRound := 0; ; memRound++ {
+			chunks, cancel, callErr := a.clientRef().ChatStreamMessages(ctx, model, messages, opts, streamTools)
+			mf := &markupDeltaFilter{} // B7 残刀三：非工具轮（voice/低延迟/联网关）标记流式吞除
+			if callErr != nil && ctx.Err() != nil {
+				// 首 token 前取消（建连即取消）：按取消终态收尾，不算故障——
+				// 空回复由下方守卫挡住落库与记账。建连失败时 cancel 为 nil
+				//（ChatStreamMessages 错误路径返回 nil, nil, err），无需清理。
+				finishedAt = time.Now()
+				cancelled = true
 				break
 			}
-			if chunk.Done {
-				usage = chunk.Usage
+			if callErr != nil {
+				slog.Error("[whisper] LLM call failed", "error", callErr)
+				return nil, callErr
+			}
+			streamPending = ""
+			var roundRaw strings.Builder // 本轮原始正文（含文本形态的工具调用标记）
+			var toolCalls []ai.ChatToolCall
+			for chunk := range chunks {
+				if chunk.Error != "" {
+					callErr = errors.New(chunk.Error)
+					break
+				}
+				if chunk.Done {
+					usage = chunk.Usage
+					toolCalls = chunk.ToolCalls
+					break
+				}
+				if (chunk.Content != "" || chunk.Reasoning != "") && firstTokenAt.IsZero() {
+					firstTokenAt = time.Now()
+				}
+				if chunk.Content != "" {
+					roundRaw.WriteString(chunk.Content)
+					safe := mf.feed(chunk.Content)
+					if safe != "" {
+						replyBuilder.WriteString(safe)
+						emitDelta(safe)
+					}
+				}
+				if chunk.Reasoning != "" {
+					reasoningBuilder.WriteString(chunk.Reasoning)
+					if onReasoning != nil {
+						onReasoning(chunk.Reasoning)
+					}
+				}
+			}
+			if onDelta != nil && streamPending != "" {
+				onDelta(streamPending)
+			}
+			if rest := mf.flush(); rest != "" {
+				replyBuilder.WriteString(rest)
+				emitDelta(rest)
+			}
+			cancel()
+			finishedAt = time.Now()
+			cancelled = ctx.Err() != nil
+			if callErr != nil && !cancelled {
+				slog.Error("[whisper] LLM call failed", "error", callErr)
+				return nil, callErr
+			}
+			// 文本形态的记忆工具调用已从外发流里剥掉，这里补记进来一并执行。
+			if markupCalls, _ := extractMarkupToolCalls(roundRaw.String()); len(markupCalls) > 0 {
+				toolCalls = append(toolCalls, markupCalls...)
+			}
+			if len(toolCalls) == 0 || memTools == nil || cancelled || memRound >= chatMemStreamRounds {
 				break
 			}
-			if (chunk.Content != "" || chunk.Reasoning != "") && firstTokenAt.IsZero() {
-				firstTokenAt = time.Now()
-			}
-			if chunk.Content != "" {
-				safe := mf.feed(chunk.Content)
-				if safe != "" {
-					replyBuilder.WriteString(safe)
-					emitDelta(safe)
-				}
-			}
-			if chunk.Reasoning != "" {
-				reasoningBuilder.WriteString(chunk.Reasoning)
-				if onReasoning != nil {
-					onReasoning(chunk.Reasoning)
-				}
-			}
-		}
-		if onDelta != nil && streamPending != "" {
-			onDelta(streamPending)
-		}
-		if rest := mf.flush(); rest != "" {
-			replyBuilder.WriteString(rest)
-			emitDelta(rest)
-		}
-		cancel()
-		finishedAt = time.Now()
-		cancelled = ctx.Err() != nil
-		if callErr != nil && !cancelled {
-			slog.Error("[whisper] LLM call failed", "error", callErr)
-			return nil, callErr
+			messages = a.app.appendMemoryToolResults(ctx, memTools, messages, roundRaw.String(), toolCalls, &memoryRequests)
 		}
 		reply = replyBuilder.String()
 		reasoning = reasoningBuilder.String()
@@ -583,9 +614,9 @@ func (a *whisperState) whisperChatCore(
 	}
 
 	// 众神殿刀1：空轮/取消轮不得伪装成完整回合记账——不推 WM/PromptHistory、
-	// 不 FinalizeTurn（SharedEventsCount++/轻量事实/companion_reply 全在其内）、
-	// 不入记忆队列。PreLLMTurn 侧状态演化随 persistStateAsync 照常落盘，保持
-	// 内存/磁盘一致；轮次追踪仍落库（探针诚实记录，L4.Wrote=false）。
+	// 不 FinalizeTurn（SharedEventsCount++ 在其内）。PreLLMTurn 侧状态演化随
+	// persistStateAsync 照常落盘，保持内存/磁盘一致；轮次追踪仍落库（探针诚实
+	// 记录，L4.Wrote=false）。
 	skipBookkeeping := cancelled || strings.TrimSpace(reply) == ""
 	if !skipBookkeeping {
 		orch.WM.Push(orch.SessionID, whisper.Exchange{
@@ -603,8 +634,6 @@ func (a *whisperState) whisperChatCore(
 		}
 	}
 
-	l1Snap := orch.State.Relationship
-	l2Snap := orch.State.Emotion
 	turns := orch.State.Counters.TotalTurns
 
 	if !skipBookkeeping {
@@ -617,30 +646,6 @@ func (a *whisperState) whisperChatCore(
 	// 轮次追踪持久化（按会话归属，供角色库「追踪」页查看）
 	if err := repos.AppendTurnTraceToDB(orch.DataRoot, orch.SessionID, preResult.Trace); err != nil {
 		slog.Error("[whisper] 轮次追踪落库失败", "sessionID", orch.SessionID, "error", err)
-	}
-
-	if !skipBookkeeping {
-		go func() {
-			defer func() {
-				if r := recover(); r != nil {
-					slog.Error("whisper: memory write goroutine panic recovered", "panic", r)
-					a.recordMemoryWriteError(orch.SessionID, "panic", fmt.Errorf("memory write panic: %v", r))
-				}
-			}()
-			// T6-5.3：错误回传（LLM 失败/JSON 解析失败/panic）计入 WriteErrors 计数
-			whisper.EnqueueMemoryWrite(a, whisper.MemoryWritePayload{
-				SessionID: orch.SessionID, TurnIndex: turns,
-				UserMsg: userMsg, AssistantText: reply,
-				L1: l1Snap, L2: l2Snap,
-				FactStore: orch.FactStore, TotalTurns: turns, KG: orch.KG,
-				EpisodicStore:   orch.EpisodicStore,
-				RecentExchanges: buildRecentExchanges(orch),
-				// 时间锚点写出口：摄入命中锚点策略 → 锁内落 State.TemporalAnchors，
-				// 随 companion_state 持久化（「重访雨夜」数据源接线）
-				TemporalAnchorSink: func(a whisper.TemporalAnchor) { orch.AddTemporalAnchor(a) },
-				AdultMode:          orch.AdultMode,
-			}, a.recordMemoryWriteError)
-		}()
 	}
 
 	// 槽位续接状态机：本轮触发搜索→记录（下一轮可合并检索）；否则消费/清除
@@ -673,10 +678,11 @@ func (a *whisperState) whisperChatCore(
 		"totalTurns":   orch.State.Counters.TotalTurns,
 		"desireSlots":  buildDesireSlots(orch.State.DesireStack),
 		"trace":        preResult.Trace,
-		"facts":        buildFactsList(orch.FactStore),
-		"sharedEvents": orch.State.Counters.SharedEventsCount,
-		"answered_by":  answeredBy,
-		"cancelled":    cancelled,
+		// 模型经 remember 提出的记忆（预填便签，用户存下才落库；没有就是空数组）
+		"memoryRequests": memoryRequests,
+		"sharedEvents":   orch.State.Counters.SharedEventsCount,
+		"answered_by":    answeredBy,
+		"cancelled":      cancelled,
 	}, nil
 }
 
@@ -695,47 +701,6 @@ func buildDesireSlots(stack whisper.DesireStack) []map[string]interface{} {
 	return slots
 }
 
-func buildFactsList(fs *whisper.FactStore) []map[string]interface{} {
-	active := fs.ListActive()
-	facts := make([]map[string]interface{}, 0, len(active))
-	for _, f := range active {
-		fact := map[string]interface{}{
-			"id":           f.ID,
-			"domain":       f.Domain,
-			"subcategory":  f.Subcategory,
-			"subject":      f.Subject,
-			"summary":      f.Summary,
-			"weight":       f.Weight,
-			"confidence":   f.Confidence,
-			"createdAt":    f.CreatedAt.Format("2006-01-02 15:04"),
-			"updatedAt":    f.UpdatedAt.Format("2006-01-02 15:04"),
-			"tier":         f.RawTier,
-			"triggers":     f.Triggers,
-			"sensitivity":  f.Sensitivity,
-			"privacyLevel": f.PrivacyLevel,
-		}
-		if f.EmotionalContext != nil {
-			fact["emotionalContext"] = map[string]interface{}{
-				"valence":   f.EmotionalContext.Valence,
-				"intensity": f.EmotionalContext.Intensity,
-				"trust":     f.EmotionalContext.Trust,
-				"relStage":  string(f.EmotionalContext.RelStage),
-			}
-		}
-		facts = append(facts, fact)
-	}
-	return facts
-}
-
-// WhisperGetFacts 独立获取当前会话的记忆列表
-func (a *whisperState) WhisperGetFacts(personalityID string) []map[string]interface{} {
-	orch := a.getOrCreateOrch(personalityID)
-	if orch == nil {
-		return nil
-	}
-	return buildFactsList(orch.FactStore)
-}
-
 // WhisperGetTraces 获取角色的轮次追踪（角色库「追踪」页；按会话从 hermes.db 读取）
 func (a *whisperState) WhisperGetTraces(personalityID string) []whisper.TurnTrace {
 	if a.whisperDataRoot == "" {
@@ -746,32 +711,6 @@ func (a *whisperState) WhisperGetTraces(personalityID string) []whisper.TurnTrac
 		return nil
 	}
 	return traces
-}
-
-// WhisperDeleteFact 删除指定记忆
-func (a *whisperState) WhisperDeleteFact(personalityID string, factID string) error {
-	whisperSessionsMu.RLock()
-	orch, ok := whisperSessions["whisper_"+personalityID]
-	whisperSessionsMu.RUnlock()
-	if !ok {
-		return fmt.Errorf("no active session")
-	}
-	orch.FactStore.RetireFact(factID)
-	slog.Info("[whisper] fact deleted", "id", factID)
-	return nil
-}
-
-// WhisperUpdateFact 更新记忆字段
-func (a *whisperState) WhisperUpdateFact(personalityID string, factID string, updates map[string]interface{}) error {
-	whisperSessionsMu.RLock()
-	orch, ok := whisperSessions["whisper_"+personalityID]
-	whisperSessionsMu.RUnlock()
-	if !ok {
-		return fmt.Errorf("no active session")
-	}
-	orch.FactStore.UpdateFact(factID, updates)
-	slog.Info("[whisper] fact updated", "id", factID)
-	return nil
 }
 
 func (a *whisperState) WhisperGetState(personalityID string) map[string]interface{} {
@@ -886,6 +825,7 @@ func (a *whisperState) WhisperClearSession(personalityID string) error {
 	whisperSessionsMu.Lock()
 	delete(whisperSessions, sessionID)
 	whisperSessionsMu.Unlock()
+	dropChatMemory(sessionID)
 	return nil
 }
 
@@ -1338,45 +1278,17 @@ func restoreWhisperState(orch *whisper.Orchestrator) error {
 			TurnIndex: int(ti), UserText: ut, AssistantText: at, Source: src,
 		})
 	}
-	// 角色记忆隔离：事实/情节按会话加载，知识图谱按归属事实过滤——
-	// 每个角色只恢复自己的记忆，不串其他角色
-	facts := repos.LoadFactsFromDBForSession(orch.DataRoot, orch.SessionID)
-	if len(facts) > 0 {
-		orch.FactStore.Restore(facts)
-	}
-	ownFactIDs := make(map[string]bool, len(facts))
-	for _, f := range facts {
-		ownFactIDs[f.ID] = true
-	}
-	if eps, err := repos.LoadEpisodesFromDBForSession(orch.DataRoot, orch.SessionID); err == nil && len(eps) > 0 {
-		for _, ep := range eps {
-			orch.EpisodicStore.Add(ep)
-		}
-	}
-	if tris, err := repos.LoadTriplesFromDB(orch.DataRoot); err == nil && len(tris) > 0 {
-		var mine []whisper.Triple
-		for _, t := range tris {
-			if tripleOwnedBySession(t, ownFactIDs) {
-				mine = append(mine, t)
-			}
-		}
-		if len(mine) > 0 {
-			orch.KG.Restore(mine)
-		}
-	}
+	// 长期记忆不在 hermes.db 里（2026-11-29 记忆体系重建）：统一在 mnemo，每个
+	// 引擎实例经 attachChatMemory 接上，这里不再恢复事实 / 情节 / 图谱。
 	return nil
 }
 
-// persistMu 全局持久化互斥（T7-1.1 跨会话正确性）：persistFactsToDB/
-// persistEpisodesToDB/persistKGToDB 都是「全表读 → 内存合并 → 全表替换」，
-// SQLite 单连接只串行化单条语句，「读→改→写」跨语句交错会让后完成者
-// 用旧快照覆盖先完成者的写入（多会话并发聊天时记忆互相丢失）。
-// 持久化整体持锁，串行化所有会话的落库。
+// persistMu 全局持久化互斥（T7-1.1 跨会话正确性）：会话状态落库串行化，
+// 多会话并发聊天时互不踩踏。持久化整体持锁。
 var persistMu sync.Mutex
 
 // persistStateSync 同步持久化会话状态（T7-1.1 ③）：先在回合锁内取状态快照
-// （不阻塞下一轮对话），再在全局单写锁（persistMu）内落库，串行化所有会话的
-// 「全表读→内存合并→全表替换」，避免多会话并发互相覆盖（H3）。返回落库错误。
+// （不阻塞下一轮对话），再在全局单写锁（persistMu）内落库。返回落库错误。
 // 供 persistStateAsync（异步）与 drainAndPersistAll（Shutdown 末轮）共用，
 // 测试也可直接调用做确定性断言。
 func (a *whisperState) persistStateSync(orch *whisper.Orchestrator) error {
@@ -1389,28 +1301,24 @@ func (a *whisperState) persistStateSync(orch *whisper.Orchestrator) error {
 	return persistWhisperStateWithSnapshot(orch, stateSnap)
 }
 
-// persistStateAsync 异步持久化会话状态（fire-and-forget，T6-5.3）：
-// 落库失败与 panic 统一计入 WriteErrors 计数并记录日志，不再静默丢弃。
+// persistStateAsync 异步持久化会话状态（fire-and-forget）：落库失败与 panic 记日志。
 func (a *whisperState) persistStateAsync(orch *whisper.Orchestrator) {
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("whisper: persist state goroutine panic recovered", "panic", r)
-			a.recordMemoryWriteError(orch.SessionID, "persist_panic", fmt.Errorf("persist state panic: %v", r))
 		}
 	}()
 	if err := a.persistStateSync(orch); err != nil {
-		a.recordMemoryWriteError(orch.SessionID, "persist", err)
+		slog.Error("[whisper] 会话状态异步落库失败", "sessionID", orch.SessionID, "error", err)
 	}
 }
 
-// drainAndPersistAll 末轮落库（T7-1.1 ③）：Shutdown 时先 drain 全部异步记忆
-// 写入队列（保证末轮 LLM 抽取的事实已进入内存 FactStore，H4），再按全局单写锁
-// 串行持久化所有会话，避免进程退出时末轮记忆/状态丢失。
+// drainAndPersistAll 末轮落库（T7-1.1 ③）：Shutdown 时按全局单写锁串行持久化
+// 所有会话，避免进程退出时末轮状态丢失。
 func (a *whisperState) drainAndPersistAll() {
 	// V2 已预推进但尚未收到 response.done 的回合属于未提交状态；退出时先
 	// 回滚，避免把幽灵情绪/轮次写进 companion_state。
 	a.rollbackVoiceV2Prepared()
-	whisper.DrainAllMemoryWriteJobs()
 
 	whisperSessionsMu.RLock()
 	orchs := make([]*whisper.Orchestrator, 0, len(whisperSessions))
@@ -1429,8 +1337,8 @@ func (a *whisperState) drainAndPersistAll() {
 	}
 }
 
-// persistWhisperState 持久化会话状态（同伴状态/聊天历史/事实/情节/图谱）。
-// 任一落库失败返回合并错误（不中断后续写回），由调用方记录与计数。
+// persistWhisperState 持久化会话状态（同伴状态 / 聊天历史）。
+// 任一落库失败返回合并错误（不中断后续写回），由调用方记录。
 // 测试直接调用本函数（以 orch.State 当前值落库）；异步路径请用
 // persistWhisperStateWithSnapshot 避免与主流程竞争。
 func persistWhisperState(orch *whisper.Orchestrator) error {
@@ -1467,137 +1375,8 @@ func persistWhisperStateWithSnapshot(orch *whisper.Orchestrator, stateSnap whisp
 			errs = append(errs, err)
 		}
 	}
-	// 记忆贯通：事实/情节/图谱均按会话合并写回，其他角色的记忆不被覆盖
-	if err := persistFactsToDB(orch); err != nil {
-		errs = append(errs, err)
-	}
-	if err := persistEpisodesToDB(orch); err != nil {
-		errs = append(errs, err)
-	}
-	if err := persistKGToDB(orch); err != nil {
-		errs = append(errs, err)
-	}
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 	return nil
-}
-
-// persistFactsToDB 事实合并写回：本会话 ID 用内存版替换（含退役态），其他会话保留 DB 版。
-// 落库/FTS 重建失败均记录日志并返回错误（T6-5.3 不再吞错）。
-func persistFactsToDB(orch *whisper.Orchestrator) error {
-	all := orch.FactStore.ListAll()
-	mine := make(map[string]bool, len(all))
-	for _, f := range all {
-		mine[f.ID] = true
-	}
-	dbFacts := repos.LoadFactsFromDB(orch.DataRoot)
-	merged := make([]whisper.MemoryFact, 0, len(dbFacts)+len(all))
-	for _, f := range dbFacts {
-		if mine[f.ID] {
-			continue // 本会话事实由内存版提供
-		}
-		merged = append(merged, f)
-	}
-	for _, f := range all {
-		merged = append(merged, f.MemoryFact)
-	}
-	var errs []error
-	if err := repos.ReplaceFactsInDB(orch.DataRoot, merged); err != nil {
-		slog.Error("[whisper] 事实落库失败", "sessionID", orch.SessionID, "error", err)
-		errs = append(errs, err)
-	}
-	// FTS 全文索引重建：事实写回后让 memory_facts_fts 与主表同步
-	if err := repos.RebuildFactsFTS(orch.DataRoot); err != nil {
-		slog.Error("[whisper] FTS 事实索引重建失败", "sessionID", orch.SessionID, "error", err)
-		errs = append(errs, err)
-	}
-	if len(errs) > 0 {
-		return errors.Join(errs...)
-	}
-	return nil
-}
-
-// persistEpisodesToDB 情节按会话合并写回：本会话以内存为准，其他会话保留 DB 版。
-// 落库/FTS 重建失败均记录日志并返回错误（T6-5.3 不再吞错）。
-func persistEpisodesToDB(orch *whisper.Orchestrator) error {
-	eps := orch.EpisodicStore.ListAll()
-	dbEps, err := repos.LoadEpisodesFromDB(orch.DataRoot)
-	merged := make([]whisper.Episode, 0, len(dbEps)+len(eps))
-	if err == nil {
-		for _, e := range dbEps {
-			if e.SourceSessionID == orch.SessionID {
-				continue // 本会话情节由内存版提供
-			}
-			merged = append(merged, e)
-		}
-	}
-	merged = append(merged, eps...)
-	var errs []error
-	if len(merged) > 0 {
-		if err := repos.ReplaceEpisodesInDB(orch.DataRoot, merged); err != nil {
-			slog.Error("[whisper] 情节落库失败", "sessionID", orch.SessionID, "error", err)
-			errs = append(errs, err)
-		}
-		// FTS 全文索引重建：情节写回后让 episodes_fts 与主表同步
-		if err := repos.RebuildEpisodesFTS(orch.DataRoot); err != nil {
-			slog.Error("[whisper] FTS 情节索引重建失败", "sessionID", orch.SessionID, "error", err)
-			errs = append(errs, err)
-		}
-	}
-	if len(errs) > 0 {
-		return errors.Join(errs...)
-	}
-	return nil
-}
-
-// persistKGToDB 知识图谱按归属合并写回：三元组从 facts 派生，
-// 归属本会话（source_fact_ids 命中本会话事实）的以内存为准，其余保留 DB 版。
-// 落库失败记录日志并返回错误（T6-5.3 不再吞错）。
-func persistKGToDB(orch *whisper.Orchestrator) error {
-	tris := orch.KG.ListAll()
-	ownFactIDs := make(map[string]bool)
-	for _, f := range orch.FactStore.ListAll() {
-		ownFactIDs[f.ID] = true
-	}
-	dbTris, err := repos.LoadTriplesFromDB(orch.DataRoot)
-	merged := make([]whisper.Triple, 0, len(dbTris)+len(tris))
-	if err == nil {
-		for _, t := range dbTris {
-			if tripleOwnedBySession(t, ownFactIDs) {
-				continue // 本会话三元组由内存版提供
-			}
-			merged = append(merged, t)
-		}
-	}
-	merged = append(merged, tris...)
-	if len(merged) > 0 {
-		if err := repos.ReplaceTriplesInDB(orch.DataRoot, merged); err != nil {
-			slog.Error("[whisper] 图谱落库失败", "sessionID", orch.SessionID, "error", err)
-			return err
-		}
-	}
-	return nil
-}
-
-// tripleOwnedBySession 判断三元组是否归属某会话（source_fact_ids 命中该会话任一事实）。
-// 无来源事实的三元组视为全局遗留，不归属任何会话。
-func tripleOwnedBySession(t whisper.Triple, factIDs map[string]bool) bool {
-	if len(t.SourceFactIDs) == 0 {
-		return false
-	}
-	for _, id := range t.SourceFactIDs {
-		if factIDs[id] {
-			return true
-		}
-	}
-	return false
-}
-func buildRecentExchanges(orch *whisper.Orchestrator) []whisper.ExchangePair {
-	exs := orch.WM.GetAll(orch.SessionID)
-	pairs := make([]whisper.ExchangePair, 0, len(exs))
-	for _, e := range exs {
-		pairs = append(pairs, whisper.ExchangePair{User: e.UserText, Assistant: e.AssistantText})
-	}
-	return pairs
 }

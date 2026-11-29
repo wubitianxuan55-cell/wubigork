@@ -31,6 +31,12 @@ import { AskCard } from "./components/AskCard";
 import { ToolbarButton } from "./components/ToolbarButton";
 import { ExportMenu, type ExportFormat } from "./components/ExportMenu";
 import { WorkspacePanelToggleIcon } from "../components/WorkspacePanelToggleIcon";
+// 回答 👍 / 👎（2026-11-29 记忆中枢包 1b）：不弹窗问用户；点踩时给引擎排一条尾部
+// 提示，下一轮提醒模型自查被引用的记忆（改记忆仍走 remember 确认卡）。模块级函数
+// 引用稳定，Transcript 不因回调换引用而重渲染。
+const rateAnswer = (rating: "up" | "down", _messageID: string, excerpt: string) =>
+  app.MemoryRate("office", rating, excerpt);
+
 const MemoryPanel = lazy(() => import("./components/MemoryPanel").then(m => ({ default: m.MemoryPanel })));
 const HistoryPanel = lazy(() => import("./components/HistoryPanel").then(m => ({ default: m.HistoryPanel })));
 const CapabilitiesPanel = lazy(() => import("./components/CapabilitiesPanel").then(m => ({ default: m.CapabilitiesPanel })));
@@ -53,7 +59,7 @@ import { NewSessionToast, JobDoneNotifier, RunStatus } from "./components/AppSta
 import { ComputerStatusBar } from "./components/ComputerStatusBar";
 
 import { exportAsMarkdown } from "./lib/export";
-import type { MemoryView, SessionMeta, TaskTemplate } from "./lib/types";
+import type { SessionMeta, TaskTemplate } from "./lib/types";
 import type { OfficeRunModeViewB } from "./lib/bridge/model";
 import { useTodoExtractor } from "./hooks/useTodoExtractor";
 import { useModeManager } from "./hooks/useModeManager";
@@ -129,12 +135,6 @@ export default function App() {
     rewind,
     regenerate,
     setModel,
-    fetchMemory,
-    remember,
-    forget,
-    saveDoc,
-    updateFact,
-    changeFactType,
     fetchSessionStats,
   } = useController();
   const t = useT();
@@ -153,8 +153,8 @@ export default function App() {
   }, []);
   useEffect(() => { void refreshRunMode(); }, [refreshRunMode]);
   const { histView, setHistView, capsOpen, setCapsOpen, anyOpen, closeTopmost } = useDrawers();
-  // v4.73：记忆由抽屉迁入主区 tab——视图快照在 App 层维护，动作写盘后统一刷新。
-  const [memView, setMemView] = useState<MemoryView | null>(null);
+  // v4.73：记忆是主区 tab。2026-11-29 记忆体系从零重建后面板自取自存（经
+  // app.Memory*），视图快照不再放 App 层。
   const { sidebarSessions, sidebarQuery, setSidebarQuery, newSessionDone, refreshSessions, startNewSession, handleResumeSession, handleDeleteSession, handleRenameSession, projectGroups } = useSessionManager(newSession, listSessions, listProjectSessions, resumeSession, deleteSession, renameSession, (msg) => toast.show(msg, "warn"));
   // 新会话建会即定档（可能触发引擎重建换档面）——重拉视图刷新 active。
   useEffect(() => { if (newSessionDone) void refreshRunMode(); }, [newSessionDone, refreshRunMode]);
@@ -312,18 +312,6 @@ export default function App() {
 
   const { todoItem, todos, showTodos, setDismissedTodo } = useTodoExtractor(state.items);
 
-  // 记忆视图：打开（主区 tab / 命令 / /memory）时取新鲜快照；
-  // 写操作成功后 re-fetch，标签页即时反映落盘结果。
-  const openMemory = useCallback(async () => {
-    setMemView(await fetchMemory());
-  }, [fetchMemory, setMemView]);
-
-  // 主区 tab 激活「记忆」即拉取新鲜快照（后续写操作自行刷新）。
-  useEffect(() => {
-    if (chatTab === "memory") void openMemory();
-  }, [chatTab, openMemory]);
-
-
   // handleSend intercepts the slash commands that need a desktop-native action
   // before they reach the backend: "/model <ref>" rebuilds on that model,
   // "/memory" switches to the memory tab, and "/context" switches to the
@@ -367,19 +355,15 @@ export default function App() {
     [switchModel, send, setChatTab, openPaneView, currentSessionPath],
   );
 
-  // 会话/历史/记忆操作回调集 → app/useSessionHandlers
+  // 会话/历史操作回调集 → app/useSessionHandlers
   const {
     openHistory, closeHistory, onResumeSession, onDeleteSession, onRenameSession,
     confirmDeleteCurrent, switchFolder, resumeSessionInProject,
     resumeRecentSession, onArchiveSession, onPinSession, onRestoreSession,
-    onRemember, onForget, onSaveDoc, onSaveFact,
-    onAcceptSkillSuggestion, onAcceptMergeSuggestion, onRefreshSuggestions,
-    distillView, distillLoading, refreshDistill, draftDistill, ignoreDistill, crystallizeDistill,
   } = useSessionHandlers({
     t, toast, refreshSessions, deleteSession, newSessionAndReset, pickWorkspace,
     switchWorkspace, handleResumeSession, handleDeleteSession, handleRenameSession,
-    projectGroups, archiveSession, unarchiveSession, pinSession, remember, forget,
-    saveDoc, updateFact, fetchMemory, setMemView, setHistView, setDeleteConfirm,
+    projectGroups, archiveSession, unarchiveSession, pinSession, setHistView, setDeleteConfirm,
     closeFilePreview, setWorkspacePanel,
   });
 
@@ -633,7 +617,7 @@ export default function App() {
       // 未启用标注与「点击即启用」；v4.525~2026-11-13 期间的 ToolSheet 显式
       // 命令项 cmd-schedule/cmd-tool-cad 随临时面板退役）。完整编制工作台仍经
       // 进度计划面板头部「完整工作台」深链接（旧 NAVIGATE 板块路由保留）。
-      { id: "cmd-memory", group: t("palette.group.commands") ?? "命令", title: t("topbar.memory") ?? "记忆", icon: <Brain size={15} />, compact: true, keywords: ["memory", "记忆"], run: () => { setChatTab("memory"); void openMemory(); } },
+      { id: "cmd-memory", group: t("palette.group.commands") ?? "命令", title: t("topbar.memory") ?? "记忆", icon: <Brain size={15} />, compact: true, keywords: ["memory", "记忆"], run: () => setChatTab("memory") },
       { id: "cmd-history", group: t("palette.group.commands") ?? "命令", title: t("topbar.history") ?? "历史", icon: <MessageSquare size={15} />, compact: true, keywords: ["history", "历史"], run: () => void openHistory() },
     ];
     // 右侧面板命令项：由 sidebarRegistry 注册表派生；pane 语义下命令 = 开视图 tab。
@@ -711,7 +695,7 @@ export default function App() {
       { chatTab, rightTab: rightTab ?? "files" },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setWorkspacePanel 为 hook 返回的稳定 dispatch（模板 run 内引用），deps 原样保留
-  }, [t, sidebarSessions, openMemory, openHistory, onResumeSession, openPaneView, closeFilePreview, templates, send, newSessionAndReset, chatTab, rightTab, paletteQuery, currentSessionPath, paneEnabled, setPaneEnabled]);
+  }, [t, sidebarSessions, openHistory, onResumeSession, openPaneView, closeFilePreview, templates, send, newSessionAndReset, chatTab, rightTab, paletteQuery, currentSessionPath, paneEnabled, setPaneEnabled]);
 
   const layoutStyle = useMemo(
     () =>
@@ -962,7 +946,8 @@ export default function App() {
                     {chatTab === "chat" && (
                       <GenuiScopeProvider scope={{ scope: "office", sessionKey: currentSessionKey }}>
                         <GenuiActionProvider onAction={genuiActionHandler}>
-                          <Transcript onPrompt={send} running={state.running} onRewind={rewind} onRegenerate={regenerate} onFeedback onScrollToTurnReady={setScrollToTurn} />
+                          {/* 回答 👍/👎 暂不接：落库随记忆体系重建安家（包 1b 点踩→标记该记忆有问题）。 */}
+                          <Transcript onPrompt={send} running={state.running} onRewind={rewind} onRegenerate={regenerate} onRate={rateAnswer} onScrollToTurnReady={setScrollToTurn} />
                           {state.items.length > 1 && <JumpBar items={state.items} scrollToTurn={scrollToTurn ?? undefined} />}
                         </GenuiActionProvider>
                       </GenuiScopeProvider>
@@ -1011,25 +996,7 @@ export default function App() {
                         }}
                       />
                     )}
-                    {chatTab === "memory" && (
-                      <MemoryPanel
-                        view={memView}
-                        onRemember={onRemember}
-                        onForget={onForget}
-                        onSaveDoc={onSaveDoc}
-                        onSaveFact={onSaveFact}
-                        onChangeType={changeFactType}
-                        onAcceptSkillSuggestion={onAcceptSkillSuggestion}
-                        onAcceptMergeSuggestion={onAcceptMergeSuggestion}
-                        onRefreshSuggestions={onRefreshSuggestions}
-                        distillView={distillView}
-                        distillLoading={distillLoading}
-                        onRefreshDistill={refreshDistill}
-                        onDraftDistill={draftDistill}
-                        onIgnoreDistill={ignoreDistill}
-                        onCrystallizeDistill={crystallizeDistill}
-                      />
-                    )}
+                    {chatTab === "memory" && <MemoryPanel />}
                   </>
                 )}
               </>

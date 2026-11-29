@@ -7,9 +7,12 @@ package app
 //
 // 设计约束：
 //   - 有界：每次回合至多 2 次搜索、3 轮模型调用；末轮去掉工具强制收敛正文
-//   - 单工具面：只暴露 web_search（读写面其余工具归 agent/办公链，不进聊天）
+//   - 工具面：web_search（允许联网时）+ 记忆工具（memory_search / remember，装配了
+//     记忆会话时；2026-11-29 记忆体系重建）。读写面其余工具归 agent/办公链，不进聊天
+//   - 记忆写入不在这里执行：remember 只把参数变成一张预填便签挂到本轮结果上
+//     （MemoryRequests），用户在界面上存下才落库
 //   - 流式透传：每轮正文/思考 delta 即刻外发（模型的「先搜一下」旁白自然可见）
-//   - 零风险回滚面：searchEnabled=false 时不传工具，请求与旧版逐字节一致
+//   - 零风险回滚面：searchEnabled=false 且没装配记忆时不传工具，请求与旧版逐字节一致
 //   - voice（lowLatency）不走本循环，保留 B5/B6 规则+拟查询路径（延迟敏感）
 
 import (
@@ -45,21 +48,27 @@ func webSearchToolDef() (ai.ChatToolSchema, bool) {
 	}, true
 }
 
-// toolSearchMax 每回合搜索上限；toolLoopMaxRounds 模型调用轮上限（末轮无工具强收敛）。
+// toolSearchMax 每回合搜索上限；toolLoopMaxRounds 模型调用轮上限（末轮无工具强收敛）；
+// chatMemRequestMax 每回合最多提出几条记忆（便签）。
 const (
 	toolSearchMax     = 2
 	toolLoopMaxRounds = 3
+	chatMemRequestMax = 1
+	// chatMemStreamRounds 是流式直通路径上记忆工具的续写轮数上限：流末带回工具调用
+	// → 执行 → 再流一轮，至多续这么多轮。
+	chatMemStreamRounds = 2
 )
 
 // toolLoopResult 一次有界循环的产出（对齐 whisperChatCore 消费面）。
 type toolLoopResult struct {
-	Reply        string
-	Reasoning    string
-	Usage        *ai.ChatUsage
-	FirstToken   time.Time
-	Searches     int
-	SearchRounds int
-	SearchRuns   []chatSearchTrace
+	Reply          string
+	Reasoning      string
+	Usage          *ai.ChatUsage
+	FirstToken     time.Time
+	Searches       int
+	SearchRounds   int
+	SearchRuns     []chatSearchTrace
+	MemoryRequests []chatMemoryRequest
 }
 
 // chatToolLoopEvent is the small progress contract shared by the plain stream
@@ -99,26 +108,38 @@ func notifyToolLoop(onEvent func(chatToolLoopEvent), ev chatToolLoopEvent) {
 	}
 }
 
-// runBoundedSearchToolLoop 有界工具循环主体。messages 会被就地追加（assistant
+// runChatToolLoop 有界工具循环主体。messages 会被就地追加（assistant
 // tool_calls 与 tool 结果对），调用方传入初始 [system, history..., user]。
-// onDelta/onReasoning 为空时不外发（阻塞面聚合）。
-func (a *App) runBoundedSearchToolLoop(
+// withSearch：带不带 web_search（允许联网时 true）；mem：记忆会话（nil = 不带
+// 记忆工具）。onDelta/onReasoning 为空时不外发（阻塞面聚合）。
+func (a *App) runChatToolLoop(
 	ctx context.Context,
 	engine, model string,
 	messages []ai.ChatMessage,
 	opts ai.ChatSimpleOptions,
-	mustSearch bool,
+	mustSearch, withSearch bool,
+	mem *chatMemory,
 	onEvent func(chatToolLoopEvent),
 	onDelta, onReasoning func(string),
 ) (res toolLoopResult, retErr error) {
-	toolDef, ok := webSearchToolDef()
-	if !ok {
+	res.MemoryRequests = []chatMemoryRequest{}
+	var tools []ai.ChatToolSchema
+	if withSearch {
+		if toolDef, ok := webSearchToolDef(); ok {
+			tools = append(tools, toolDef)
+		} else {
+			mustSearch = false
+		}
+	}
+	if mem != nil {
+		tools = append(tools, mem.toolDefs()...)
+	}
+	if len(tools) == 0 {
 		// 工具本体未注册（理论不可达）：降级为无工具直答，不失败
 		res.Reasoning = ""
 		notifyToolLoop(onEvent, chatToolLoopEvent{Phase: "fallback", Round: 1})
 		return res, nil
 	}
-	tools := []ai.ChatToolSchema{toolDef}
 	if mustSearch && len(messages) > 0 {
 		// 强制搜索：指令并入首条 system 内容（2026-11-06 实机 500 病例：
 		// 曾在末条 user 前插 system 消息，qwen 模板拒绝「System message
@@ -146,7 +167,7 @@ func (a *App) runBoundedSearchToolLoop(
 			// 不进落库/提示历史。
 			msgs := make([]ai.ChatMessage, 0, len(messages)+1)
 			msgs = append(msgs, messages...)
-			msgs = append(msgs, ai.ChatMessage{Role: "user", Content: "（搜索到此为止。请立刻基于上方已获取的搜索结果与你的知识给出最终回答；不要再调用工具，也不要输出任何工具调用格式的文本。）"})
+			msgs = append(msgs, ai.ChatMessage{Role: "user", Content: "（工具调用到此为止。请立刻基于上方已获取的结果与你的知识给出最终回答；不要再调用工具，也不要输出任何工具调用格式的文本。）"})
 			messages = msgs
 		}
 		var sbContent, sbReasoning strings.Builder
@@ -247,7 +268,13 @@ func (a *App) runBoundedSearchToolLoop(
 		assistantMsg := ai.ChatMessage{Role: "assistant", Content: content, ToolCalls: toolCalls}
 		messages = append(messages, assistantMsg)
 		for _, tc := range toolCalls {
-			out, run := a.executeChatToolCall(&searches, tc, onEvent)
+			var out string
+			var run *chatSearchTrace
+			if tc.Function.Name == "memory_search" || tc.Function.Name == "remember" {
+				out = a.executeChatMemoryCall(ctx, mem, tc, &res.MemoryRequests)
+			} else {
+				out, run = a.executeChatToolCall(&searches, tc, onEvent)
+			}
 			if run != nil {
 				res.SearchRuns = append(res.SearchRuns, *run)
 			}
@@ -435,6 +462,51 @@ func (a *App) executeChatToolCall(
 		})
 		return "[各搜索引擎均未返回相关结果，请基于已有知识回答，并如实说明]", run
 	}
+}
+
+// executeChatMemoryCall 执行聊天里的记忆工具调用，返回回填 tool 消息的文本面。
+// memory_search 直接查（只读）；remember 不落盘——把参数变成一张预填便签挂到 reqs
+// （随本轮结果交给界面），回给模型一句「已交给用户确认」。参数不合法时把原因回给
+// 模型重提。
+func (a *App) executeChatMemoryCall(ctx context.Context, mem *chatMemory, tc ai.ChatToolCall, reqs *[]chatMemoryRequest) string {
+	if mem == nil {
+		return "[记忆在本会话不可用，请直接回答]"
+	}
+	args := json.RawMessage(tc.Function.Arguments)
+	switch tc.Function.Name {
+	case "memory_search":
+		out, err := mem.search.Execute(ctx, args)
+		if err != nil {
+			return "[记忆检索失败：" + err.Error() + "]"
+		}
+		return out
+	case "remember":
+		req, err := mem.draft(ctx, args)
+		if err != nil {
+			return "[没有提出：" + err.Error() + "]"
+		}
+		if len(*reqs) >= chatMemRequestMax {
+			return "[本轮已经提出过一条记忆，等用户存下后再提新的]"
+		}
+		*reqs = append(*reqs, req)
+		return "已把这条记忆整理成便签交给用户确认（用户存下才算记住）。在用户确认前不要说「我已经记住了」；现在继续对话。"
+	}
+	return "[不支持的工具，请直接基于已有知识回答]"
+}
+
+// appendMemoryToolResults 流式直通路径流末带回了工具调用：执行其中的记忆工具，把
+// assistant(tool_calls) 与 tool 结果接在 messages 后，供下一轮续写。roundRaw 是这一轮
+// 的原始正文（可能含文本形态的工具调用标记），取剥掉标记后的散文当 assistant 内容。
+func (a *App) appendMemoryToolResults(ctx context.Context, mem *chatMemory, messages []ai.ChatMessage, roundRaw string, toolCalls []ai.ChatToolCall, reqs *[]chatMemoryRequest) []ai.ChatMessage {
+	_, cleaned := extractMarkupToolCalls(roundRaw)
+	out := append(messages, ai.ChatMessage{Role: "assistant", Content: cleaned, ToolCalls: toolCalls})
+	for _, tc := range toolCalls {
+		out = append(out, ai.ChatMessage{
+			Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name,
+			Content: a.executeChatMemoryCall(ctx, mem, tc, reqs),
+		})
+	}
+	return out
 }
 
 // errString 轻量 error 包装（循环内 chunk.Error → error 返回）。

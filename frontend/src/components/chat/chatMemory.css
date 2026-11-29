@@ -1,0 +1,151 @@
+/* chatMemory.css — 聊天板块的记忆件：消息下的「模型想记一条」便签卡，与右栏的
+   记忆入口。配色沿用聊天卡片（--chat-* 令牌），与联网搜索卡同一套形制。 */
+
+.chat-memory-notes {
+  width: min(100%, 78ch);
+  margin: 7px 0 5px;
+}
+
+.chat-memory-note {
+  overflow: hidden;
+  border: 1px solid var(--chat-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--chat-accent) 4%, var(--chat-surface));
+}
+
+.chat-memory-note + .chat-memory-note {
+  margin-top: 6px;
+}
+
+.chat-memory-note-head {
+  display: flex;
+  min-height: 44px;
+  padding: 7px 10px;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.chat-memory-note-icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--chat-accent) 10%, transparent);
+  color: var(--chat-accent);
+  font-size: 12px;
+}
+
+.chat-memory-note-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.chat-memory-note-copy strong {
+  color: var(--chat-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.chat-memory-note-copy small {
+  color: var(--chat-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.chat-memory-note-copy small.is-near {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-memory-note-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-memory-note-actions button {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--chat-line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--chat-text);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.chat-memory-note-actions button:hover {
+  border-color: var(--chat-accent);
+  color: var(--chat-accent);
+}
+
+.chat-memory-note-actions button:focus-visible {
+  outline: 2px solid var(--chat-accent);
+  outline-offset: 1px;
+}
+
+.chat-memory-note-actions button.is-primary {
+  border-color: color-mix(in srgb, var(--chat-accent) 55%, var(--chat-line));
+  color: var(--chat-accent);
+}
+
+.chat-memory-note-editor {
+  padding: 4px 10px 10px;
+}
+
+.chat-memory-note-editor .me {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.chat-memory-note.is-settled {
+  display: flex;
+  padding: 6px 10px;
+  align-items: center;
+  gap: 8px;
+  color: var(--chat-muted);
+  font-size: 11px;
+}
+
+/* ── 右栏「记忆」入口 ─────────────────────────────────────────── */
+
+.chat-memory-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-memory-entry-meta {
+  color: var(--chat-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.chat-memory-entry-meta strong {
+  color: var(--chat-text);
+  font-weight: 600;
+}
+
+.chat-memory-entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chat-memory-modal .ant-modal-body {
+  padding: 12px 16px 16px;
+}
+
+/* 便签卡里的共享编辑器在聊天气泡宽度下收窄正文行高 */
+.chat-memory-note-editor .me-note {
+  max-height: none;
+}

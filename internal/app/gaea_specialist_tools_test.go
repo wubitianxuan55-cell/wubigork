@@ -12,87 +12,14 @@ import (
 	"time"
 
 	"github.com/gaea/gaea/internal/gaea/db"
-	"github.com/gaea/gaea/internal/gaea/memory"
 	"github.com/gaea/gaea/internal/gaea/retrieval"
 	"github.com/gaea/gaea/internal/gaea/semantic"
 	"github.com/gaea/gaea/internal/gaea/tasks"
 )
 
-// TestSemanticSearchTool_EndToEnd 本地 bge-m3 mock + 临时向量库：
-// 云端 agent 通过 semantic_search 工具按语义命中办公记忆。
-func TestSemanticSearchTool_EndToEnd(t *testing.T) {
-	home, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	// runner 的 TEMP 是 8.3 短名/junction 形态：数据根落在重解析点上会触发
-	// 各处 RealPath 护栏/路径比对不一致（2026-10-30 语义检索零命中实锤），
-	// 先解出真路径再注入环境。
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("HOME", home)
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Input []string `json:"input"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		data := make([]map[string]any, 0, len(req.Input))
-		for i, s := range req.Input {
-			vec := []float32{0, 0}
-			if strings.Contains(s, "驳接爪") {
-				vec[0] = 1
-			}
-			if strings.Contains(s, "水泥") {
-				vec[1] = 1
-			}
-			data = append(data, map[string]any{"index": i, "embedding": vec})
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
-	}))
-	defer srv.Close()
-
-	gdb := db.GetDatabase(home)
-	if gdb == nil {
-		t.Fatal("GetDatabase nil")
-	}
-	t.Cleanup(func() {
-		db.CloseDatabase(home)
-		SetAppSemanticStoreForTest(nil)
-		SetAppEmbedderForTest(nil)
-		ResetOfficeStoreForTest()
-	})
-	SetAppSemanticStoreForTest(semantic.Open(gdb))
-	SetAppEmbedderForTest(retrieval.NewEmbedder(srv.URL, "bge-m3"))
-	// 播种办公记忆（此前播的是旧成本库条目；该测试曾经从不播种，本地靠开发者
-	// 真实库里恰有「驳接爪」条目才侥幸命中，runner 空库实锤未命中）。embedder
-	// mock 按「驳接爪/水泥」给正交向量，检索应命中播种条目。
-	SetOfficeStoreForTest(memory.SQLiteStoreFor(gdb, home, home))
-	a := &App{}
-	ms := a.hubOfficeStore()
-	if _, err := ms.Save(memory.Memory{
-		Name: "spider-claw", Title: "驳接爪工艺", Description: "不锈钢驳接爪 90 度安装工艺，幕墙转角固定件",
-	}); err != nil {
-		t.Fatalf("seed 驳接爪: %v", err)
-	}
-	if _, err := ms.Save(memory.Memory{
-		Name: "cement-cure", Title: "水泥养护", Description: "水泥浇筑完成后 7 天养护期",
-	}); err != nil {
-		t.Fatalf("seed 水泥: %v", err)
-	}
-
-	tool := semanticSearchTool{a: a}
-
-	reply, err := tool.Execute(context.Background(), json.RawMessage(`{"query":"不锈钢驳接爪 90 度"}`))
-	if err != nil {
-		t.Fatalf("Execute: %v", err)
-	}
-	if strings.Contains(reply, "没有找到") {
-		t.Fatalf("语义检索未命中: %s", reply)
-	}
-	if !strings.Contains(reply, "相似度") {
-		t.Errorf("返回缺少相似度字段: %s", reply)
-	}
-}
+// 2026-11-29 记忆体系重建：semantic_search 不再查办公记忆（记忆走 mnemo 的
+// memory_search 与逐轮召回），原「语义命中办公记忆」端到端用例随之删除；
+// 工作区文件一路（scope=file）照旧由下面的用例覆盖。
 
 // TestSemanticSearchTool_EmptyQuery 空 query 应返回参数错误。
 func TestSemanticSearchTool_EmptyQuery(t *testing.T) {

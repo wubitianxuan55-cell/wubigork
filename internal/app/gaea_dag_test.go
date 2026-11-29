@@ -2,9 +2,8 @@ package app
 
 // 6.3 文件流水线 App 层测试（设计 docs/gaea-office-dag-63-design-2026-09.md §5）：
 // fake runner 锁 3 节点链全生命周期——起跑→产物归因（证据卡窗口增量）→重跑
-// 降验收→验收回流记忆；Cancel 级联 skipped；上游失败下游跳过；runner 未接线
-// fail-closed；重启中断懒清扫。全程临时工作区 + 隔离记忆库，不触碰真实用户
-// 数据（injectWorkSpace / SetOfficeStoreForTest 先例）。
+// 降验收→验收；Cancel 级联 skipped；上游失败下游跳过；runner 未接线
+// fail-closed；重启中断懒清扫。全程临时工作区，不触碰真实用户数据。
 
 import (
 	"context"
@@ -22,12 +21,11 @@ import (
 	"github.com/gaea/gaea/internal/gaea/config"
 	"github.com/gaea/gaea/internal/gaea/dag"
 	"github.com/gaea/gaea/internal/gaea/evidence"
-	"github.com/gaea/gaea/internal/gaea/memory"
 )
 
-// injectDagEnv 隔离三件套：t.Chdir 临时工作区（gaeaCwd 回退 os.Getwd，空 cfg
-// = injectWorkSpace 先例）+ 隔离记忆库 + 清空 nodeRunner/cancels。返回证据卡
-// 目录（fake runner 往里落卡模拟节点产物）。
+// injectDagEnv 隔离两件套：t.Chdir 临时工作区（gaeaCwd 回退 os.Getwd，空 cfg
+// = injectWorkSpace 先例）+ 清空 nodeRunner/cancels。返回证据卡目录（fake
+// runner 往里落卡模拟节点产物）。
 func injectDagEnv(t *testing.T) string {
 	t.Helper()
 	tmp := t.TempDir()
@@ -45,9 +43,6 @@ func injectDagEnv(t *testing.T) string {
 		ga.followUp, ga.nodeRunner = origFollowUp, origNode
 		ga.followUpMu.Unlock()
 	})
-
-	SetOfficeStoreForTest(memory.Store{Dir: t.TempDir(), GlobalDir: t.TempDir()})
-	t.Cleanup(ResetOfficeStoreForTest)
 
 	journalDir := filepath.Join(tmp, ".gaea", "work", "journal")
 	if err := os.MkdirAll(journalDir, 0o755); err != nil {
@@ -133,7 +128,7 @@ func dagNode(t *testing.T, r dag.Run, id string) dag.Node {
 }
 
 // TestDagLifecycle 全生命周期：3 节点链起跑→各节点产物归因正确→验收降级重跑
-// →验收回流记忆。
+// →验收。
 func TestDagLifecycle(t *testing.T) {
 	journalDir := injectDagEnv(t)
 	id := planChain(t)
@@ -175,7 +170,7 @@ func TestDagLifecycle(t *testing.T) {
 		t.Fatalf("report 节点 ref 未回写: %+v", n)
 	}
 
-	// 验收：节点 accepted + 产物回流记忆。
+	// 验收：节点 accepted（2026-11-29 记忆体系重建后验收不再自动回写记忆）。
 	if out, err := a.GaeaDagNodeAccept(id, "read"); err != nil {
 		t.Fatalf("GaeaDagNodeAccept: %v", err)
 	} else if !strings.Contains(out, "已验收") {
@@ -184,10 +179,6 @@ func TestDagLifecycle(t *testing.T) {
 	r, _ = (&App{}).dagStore().Get(id)
 	if n := dagNode(t, r, "read"); n.Status != dag.StatusAccepted || n.AcceptedAt == "" {
 		t.Fatalf("验收状态错误: %+v", n)
-	}
-	store := officeStoreOverride
-	if m, ok := store.Get("read"); !ok || m.Title != "读报表" {
-		t.Fatalf("记忆回流缺失: %+v ok=%v", m, ok)
 	}
 
 	// 重跑已验收节点：验收失效（退回 done）→ 重新执行 → 重新验收。

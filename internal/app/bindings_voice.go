@@ -37,12 +37,9 @@ func (b *VoiceB) WhisperAssistantDelete(id string) error { return b.a.WhisperAss
 func (b *VoiceB) WhisperAssistantList() []assistant.Assistant { return b.a.WhisperAssistantList() }
 func (b *VoiceB) WhisperAssistantSave(ast assistant.Assistant) error { return b.a.WhisperAssistantSave(ast) }
 func (b *VoiceB) WhisperClearSession(personalityID string) error { return b.a.WhisperClearSession(personalityID) }
-func (b *VoiceB) WhisperDeleteFact(personalityID string, factID string) error { return b.a.WhisperDeleteFact(personalityID, factID) }
-func (b *VoiceB) WhisperGetFacts(personalityID string) []map[string]interface{} { return b.a.WhisperGetFacts(personalityID) }
 func (b *VoiceB) WhisperGetPersonalities() []whisper.PersonalityPreset { return b.a.WhisperGetPersonalities() }
 func (b *VoiceB) WhisperGetState(personalityID string) map[string]interface{} { return b.a.WhisperGetState(personalityID) }
 func (b *VoiceB) WhisperGetTraces(personalityID string) []whisper.TurnTrace { return b.a.WhisperGetTraces(personalityID) }
-func (b *VoiceB) WhisperUpdateFact(personalityID string, factID string, updates map[string]interface{}) error { return b.a.WhisperUpdateFact(personalityID, factID, updates) }
 func (b *VoiceB) WhisperWeixinGetQR() (map[string]interface{}, error) { return b.a.WhisperWeixinGetQR() }
 func (b *VoiceB) WhisperWeixinQRStatus(qrcode string) (map[string]interface{}, error) { return b.a.WhisperWeixinQRStatus(qrcode) }
 func (b *VoiceB) WhisperWeixinQRStatusWithCode(qrcode string, verifyCode string) (map[string]interface{}, error) { return b.a.WhisperWeixinQRStatusWithCode(qrcode, verifyCode) }

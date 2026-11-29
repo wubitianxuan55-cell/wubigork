@@ -40,6 +40,8 @@ interface ChatStreamPayload {
   sources?: number
   elapsed_ms?: number
   search_summary?: Record<string, unknown>
+  /** 模型经 remember 提出的记忆（预填便签，用户存下才落库）；没有就不带 */
+  memory_requests?: unknown
 }
 
 export interface UseChatStreamOptions {
@@ -329,6 +331,11 @@ export function useChatStream(opts: UseChatStreamOptions) {
                       rounds: p.search_rounds,
                     }
                   }
+                  // 模型经 remember 提出的记忆：随 done 帧下发并已落库在消息 extra 里，
+                  // 这里写回 extra 让便签卡立刻出现（重开话题时从 extra 恢复）。
+                  if (Array.isArray(p.memory_requests) && p.memory_requests.length > 0) {
+                    extra.memory_requests = p.memory_requests
+                  }
                   cancelPendingDelta()
                   setStreamText(''); setStreamKey(null); setStreamStatus(''); resetStreamReasoning()
                   updateMessage(am.key, { content: reply, streaming: false, reasoning, extra })
@@ -348,6 +355,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
                   setStreamText(''); setStreamKey(null); setStreamStatus(''); resetStreamReasoning()
                   const extra: Record<string, unknown> = {}
                   if (p.answered_by && typeof p.answered_by === 'object') extra.answered_by = p.answered_by
+                  if (Array.isArray(p.memory_requests) && p.memory_requests.length > 0) extra.memory_requests = p.memory_requests
                   updateMessage(am.key, {
                     content: partial ? partial + '\n\n（已停止生成）' : '（已停止生成，未收到内容）',
                     streaming: false, reasoning: p.reasoning || reasoningAcc, extra,

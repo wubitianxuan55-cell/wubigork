@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/gaea/gaea/internal/gaea/db"
-	"github.com/gaea/gaea/internal/gaea/memory"
 	"github.com/gaea/gaea/internal/gaea/retrieval"
 	"github.com/gaea/gaea/internal/gaea/semantic"
 )
@@ -80,8 +79,10 @@ func TestRetrievalEvalRecallMath(t *testing.T) {
 }
 
 // TestRetrievalEvalRunMini 端到端测评：mock embedder（关键词→确定性命中向量）+
-// 临时 semantic store（办公记忆 + 文件种子数据），迷你查询集内嵌（不依赖 docs 文件），
+// 临时 semantic store（文件种子数据），迷你查询集内嵌（不依赖 docs 文件），
 // 断言逐条 recall、recall@10、0.8 阈值 passed 判定。
+// 2026-11-29 记忆体系重建后办公记忆不入这份向量索引（记忆检索另有校准记录
+// docs/gaea-mnemo-retrieval-calibration-2026-11.md），这里只测文件一路。
 func TestRetrievalEvalRunMini(t *testing.T) {
 	dir := t.TempDir()
 	gdb := db.GetDatabase(dir)
@@ -92,7 +93,6 @@ func TestRetrievalEvalRunMini(t *testing.T) {
 		db.CloseDatabase(dir)
 		SetAppSemanticStoreForTest(nil)
 		SetAppEmbedderForTest(nil)
-		ResetOfficeStoreForTest()
 	})
 
 	// mock embedder：含关键词的文本得到确定性命中向量
@@ -129,47 +129,34 @@ func TestRetrievalEvalRunMini(t *testing.T) {
 	SetAppSemanticStoreForTest(st)
 	SetAppEmbedderForTest(e)
 
-	// 办公记忆种子：1 条（SQLite 后端 name 会 slug 化，用纯 ASCII name）
-	ms := memory.SQLiteStoreFor(gdb, dir, dir)
-	SetOfficeStoreForTest(ms)
-	if _, err := ms.Save(memory.Memory{
-		Name:        "vib-select",
-		Title:       "桩基施工-振动锤选型",
-		Description: "振动锤选型需匹配地质",
-		Tags:        []string{"振动锤", "桩基"},
-		Body:        "HP300 用于 800 管桩",
-	}); err != nil {
-		t.Fatal(err)
-	}
-
 	// 工作区文件向量：直接预热 "file" kind（检索只查已持久化向量，不走扫描）。
 	if _, err := st.Ensure(context.Background(), e, "file", []semantic.Doc{
 		{ID: "docs/投标文件模板.md", Text: "投标文件格式要求 商务标 技术标"},
 		{ID: "docs/水泥价格表.md", Text: "P.O 42.5 水泥 吨 480"},
+		{ID: "docs/桩基施工方案.md", Text: "振动锤 选型 HP300 用于 800 管桩"},
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	// 迷你查询集（内嵌，不依赖 docs 文件）：每条均有确定性预期命中。
 	items := []RetrievalEvalItem{
-		{Query: "打桩锤 台班 价格", Expected: []RetrievalEvalHit{{Kind: "office", Name: "vib-select"}}},
 		{Query: "P.O 42.5 水泥 多少钱", Expected: []RetrievalEvalHit{{Kind: "file", Name: "docs/水泥价格表.md"}}},
-		{Query: "振动锤 选型 要点", Expected: []RetrievalEvalHit{{Kind: "office", Name: "vib-select"}}},
 		{Query: "投标文件 格式 要求", Expected: []RetrievalEvalHit{{Kind: "file", Name: "docs/投标文件模板.md"}}},
+		{Query: "振动锤 选型 要点", Expected: []RetrievalEvalHit{{Kind: "file", Name: "docs/桩基施工方案.md"}}},
 	}
 	a := &App{}
 	rep, err := a.runRetrievalEval(items)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Total != 4 {
-		t.Errorf("total = %d, want 4", rep.Total)
+	if rep.Total != 3 {
+		t.Errorf("total = %d, want 3", rep.Total)
 	}
 	if rep.Threshold != 0.8 {
 		t.Errorf("threshold = %v, want 0.8", rep.Threshold)
 	}
-	if len(rep.PerQuery) != 4 {
-		t.Fatalf("perQuery = %d, want 4", len(rep.PerQuery))
+	if len(rep.PerQuery) != 3 {
+		t.Fatalf("perQuery = %d, want 3", len(rep.PerQuery))
 	}
 	for _, pq := range rep.PerQuery {
 		if pq.Recall != 1 {
@@ -195,7 +182,7 @@ func TestRetrievalEvalRunEngineUnavailable(t *testing.T) {
 	SetAppSemanticStoreForTest(nil)
 	a := &App{core: &core{}} // core 非空：engineMgr 为 nil 即「embedding 未配置」
 	_, err := a.runRetrievalEval([]RetrievalEvalItem{
-		{Query: "打桩锤", Expected: []RetrievalEvalHit{{Kind: "office", Name: "vib-select"}}},
+		{Query: "打桩锤", Expected: []RetrievalEvalHit{{Kind: "file", Name: "docs/pile.md"}}},
 	})
 	if err == nil {
 		t.Fatal("embedding 未配置应返回 error")

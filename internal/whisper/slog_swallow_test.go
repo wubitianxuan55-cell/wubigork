@@ -2,8 +2,6 @@ package whisper
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -63,100 +61,6 @@ func logContainsMsg(records []slog.Record, substr string) bool {
 		}
 	}
 	return false
-}
-
-// llmStub 测试用 LlmClient：固定返回 reply/err。
-type llmStub struct {
-	reply string
-	err   error
-}
-
-func (m llmStub) Chat(systemPrompt, userPrompt string) (string, error) { return m.reply, m.err }
-
-// ── memory_ingest 吞错 → 日志（T6-1.3）─────────────────────────────
-
-// TestMemoryIngest_LLMFailureLogs LLM 事实抽取失败必须记录日志（不再静默 return）。
-func TestMemoryIngest_LLMFailureLogs(t *testing.T) {
-	fs := NewFactStore()
-	p := NewMemoryIngestPipeline(llmStub{err: errors.New("llm down")})
-	records := captureLogs(t, func() {
-		p.AfterTurn(IngestTurnArgs{
-			SessionID: "s1", TurnIndex: 3,
-			UserMsg: "我喜欢吃辣", CompanionMsg: "记住了",
-			FactStore: fs, TotalTurns: 0,
-		})
-	})
-	if !logContainsMsg(records, "LLM 事实抽取失败") {
-		t.Fatalf("未记录 LLM 事实抽取失败日志, got %v", logMsgs(records))
-	}
-	if fs.Count() != 0 {
-		t.Fatalf("LLM 失败后不应写入任何事实, got %d", fs.Count())
-	}
-}
-
-// TestMemoryIngest_ParseFailureLogs LLM 返回坏 JSON 时解析失败必须记录日志。
-func TestMemoryIngest_ParseFailureLogs(t *testing.T) {
-	fs := NewFactStore()
-	p := NewMemoryIngestPipeline(llmStub{reply: "这不是 JSON 输出"})
-	records := captureLogs(t, func() {
-		p.AfterTurn(IngestTurnArgs{
-			SessionID: "s1", TurnIndex: 4,
-			UserMsg: "我喜欢吃辣", CompanionMsg: "记住了",
-			FactStore: fs, TotalTurns: 0,
-		})
-	})
-	if !logContainsMsg(records, "事实抽取结果 JSON 解析失败") {
-		t.Fatalf("未记录解析失败日志, got %v", logMsgs(records))
-	}
-	if fs.Count() != 0 {
-		t.Fatalf("解析失败后不应写入任何事实, got %d", fs.Count())
-	}
-}
-
-// ── memory_consolidator 吞错 → 日志（T6-1.3）──────────────────────
-
-// seedRawFacts 灌入 consolidationMinFacts 条互不重复的原始事实（Subcategory 各不相同，
-// 避免 Jaccard 去重合并导致条数不足）。
-func seedRawFacts(fs *FactStore) {
-	for i := 0; i < consolidationMinFacts; i++ {
-		fs.Add(MemoryFact{
-			Domain: "user_profile", Subcategory: fmt.Sprintf("BASIC_PROFILE_%d", i), Subject: "用户",
-			Summary: fmt.Sprintf("事实%d：用户喜欢不同的内容%d", i, i), Weight: 1, Confidence: 0.8,
-		})
-	}
-}
-
-// TestMemoryConsolidate_LLMFailureLogs 记忆整合 LLM 调用失败必须记录日志。
-func TestMemoryConsolidate_LLMFailureLogs(t *testing.T) {
-	fs := NewFactStore()
-	seedRawFacts(fs)
-	mc := NewMemoryConsolidator()
-	records := captureLogs(t, func() {
-		added := mc.Consolidate(fs, llmStub{err: errors.New("llm down")}, nil, "s1", 1)
-		if added != 0 {
-			t.Fatalf("LLM 失败时整合数应为 0, got %d", added)
-		}
-	})
-	if !logContainsMsg(records, "记忆整合 LLM 调用失败") {
-		t.Fatalf("未记录记忆整合 LLM 调用失败日志, got %v", logMsgs(records))
-	}
-}
-
-// TestMemoryConsolidate_ParseFailureLogs 记忆整合结果坏 JSON（兜底提取也失败）
-// 必须记录日志。
-func TestMemoryConsolidate_ParseFailureLogs(t *testing.T) {
-	fs := NewFactStore()
-	seedRawFacts(fs)
-	mc := NewMemoryConsolidator()
-	records := captureLogs(t, func() {
-		added := mc.Consolidate(fs, llmStub{reply: "纯文本回复，没有 JSON 结构"}, nil, "s1", 1)
-		if added != 0 {
-			t.Fatalf("解析失败时整合数应为 0, got %d", added)
-		}
-	})
-	if !logContainsMsg(records, "记忆整合结果解析失败") {
-		t.Fatalf("未记录记忆整合解析失败日志, got %v", logMsgs(records))
-	}
 }
 
 // ── task_plan_store persist 吞错 → 日志（T6-1.3）──────────────────
