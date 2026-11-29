@@ -41,6 +41,16 @@ const (
 	maxFiles    = 400  // 文件活动（dsh maxFileOps 同值）
 	maxCommands = 400  // 命令执行（dsh maxCommands 同值）
 	maxCmdPrevw = 240  // 命令行预览截断（全文在日志 tool_dispatch）
+	maxSpans    = 2000 // 计时段（步详情时间轴条带）
+)
+
+// 计时段类型（对齐上游 TimingSpan.kind；gaea 日志没有流式工具参数增量，
+// toolarg 段诚实缺席）。
+const (
+	spanTTFT      = "ttft"
+	spanReasoning = "reasoning"
+	spanText      = "text"
+	spanTools     = "tools"
 )
 
 // FoldTimeline 把会话日志条目序列折叠为逐请求上下文快照。纯函数：同输入
@@ -66,6 +76,21 @@ func FoldTimeline(entries []session.LogEntry, window int64, retention int) Conte
 		Files:        f.files,
 		NodesDropped: f.nodesDropped,
 		NodesFloor:   f.nodesFloor,
+		Model:        f.model,
+		Provider:     f.provider,
+		ToolTally:    f.toolTally,
+		ProgramTally: f.programTally,
+		HumanInputs:  f.humanInputs,
+		Answers:      f.answers,
+		LastUser:     f.lastUserText,
+		Spans:        f.spans,
+	}
+	if split := f.assistantReasoningLive + f.assistantAnswersLive + f.assistantCallsLive; split > 0 {
+		tl.CurrentAssistant = &AssistantSplit{
+			Reasoning:    f.assistantReasoningLive,
+			AnswerTokens: f.assistantAnswersLive,
+			CallTokens:   f.assistantCallsLive,
+		}
 	}
 	if len(f.commands) > 0 {
 		tl.Commands = f.commands
@@ -110,6 +135,9 @@ func FoldTimeline(entries []session.LogEntry, window int64, retention int) Conte
 	if tl.Commands == nil {
 		tl.Commands = []CommandRecord{}
 	}
+	if tl.Spans == nil {
+		tl.Spans = []TimingSpan{}
+	}
 	// The caller passes the model's current window. Historical request headers
 	// may carry an older value (for example 256k before an Office model switch);
 	// those remain in per-request records, but the live timeline summary must
@@ -136,6 +164,13 @@ type folding struct {
 	skillTok     int64 // 活着的 skill 节点 token 合计（run_skill 结果）
 	assistantTok int64 // 活着的 assistant 节点 token 合计（含运行期工具调用参数重放账）
 	toolTok      int64 // 活着的 tool 节点 token 合计
+
+	// assistant 活节点的三拆（与 assistantTok 同拍增减；压缩时随节点一起回收）：
+	// 上游 Token 圆环把「助手」拆成思考 / 回复 / 工具调用参数三段画，读的就是这组
+	// 当前在上下文里的拆分。按计数器维护而不是扫节点表，浏览器节点窗口截断不影响。
+	assistantReasoningLive int64
+	assistantAnswersLive   int64
+	assistantCallsLive     int64
 
 	// catItems 是各活分类的节点条数（user/inject/skill/assistant/tool）。
 	// 与上面 token 计数器同为增量维护：浏览器视图截断（trimBrowserWindow）
@@ -179,6 +214,13 @@ type folding struct {
 	rateOut        float64
 	rateCacheHit   float64
 	provider       string // 最新 request_header 的供应商实例名（切换事件判定）
+	model          string // 最新 request_header 的模型 id（没戳的日志为空；只被非空值覆盖）
+	toolTally      map[string]int
+	programTally   map[string]int
+	humanInputs    int
+	answers        int
+	lastUserText   string
+	spans          []TimingSpan
 
 	// ─── 命令执行折叠（bash 工具推导）状态 ───
 	openCmds map[string]*CommandRecord // dispatch id → 待收结果的命令记录
@@ -257,6 +299,8 @@ func (f *folding) apply(e session.LogEntry) {
 		f.timingTurnDone(e)
 	case "compaction_done":
 		f.applyCompaction(e)
+	case "ask_request":
+		f.applyAsk(e)
 	}
 	// 上一条日志 ts（下一步骤起点 header 缺失时的退化基准）。
 	if e.Ts > 0 {
@@ -308,19 +352,27 @@ func (f *folding) applyHeader(e session.LogEntry) {
 	}
 	// 供应商实例戳（v4.542 刀1）：请求头带 provider 实例名，折叠出模型切换
 	// 事件（dsh switch 事件同款）。旧日志无戳（零值），不造事件。
-	if h.Provider != "" {
-		if f.provider != "" && f.provider != h.Provider {
+	// 标签取「模型 id，没戳则供应商实例名」：有模型 id 的日志按模型切换记，
+	// 旧日志口径不变（按供应商实例切换记）。
+	if h.Provider != "" || h.Model != "" {
+		label := providerModelLabel(h.Provider, h.Model)
+		if (f.provider != "" || f.model != "") && label != providerModelLabel(f.provider, f.model) {
 			f.events = append(f.events, ContextEvent{
 				Kind: "switch",
 				Seq:  e.Seq,
-				From: f.provider,
-				To:   h.Provider,
+				From: providerModelLabel(f.provider, f.model),
+				To:   label,
 				Turn: f.turn,
 				Step: f.step,
 				Ts:   e.Ts,
 			})
 		}
-		f.provider = h.Provider
+		if h.Provider != "" {
+			f.provider = h.Provider
+		}
+		if h.Model != "" {
+			f.model = h.Model
+		}
 	}
 	f.systemTok = estimateTokens(h.System)
 	var toolsTotal int64
@@ -353,6 +405,8 @@ func (f *folding) applyHeader(e session.LogEntry) {
 		BriefUser: f.lastUser,
 		BriefIn:   append([]string(nil), f.lastIn...),
 		BriefResp: f.lastToolCall,
+		Provider:  f.provider,
+		Model:     f.model,
 		// 跳转锚点与 brief 文本同源同拍：user 锚最后一条用户消息节点，resp 锚
 		// 优先工具结果节点、退化 assistant 消息节点（0=前端不渲染跳转）。
 		BriefUserSeq: f.lastUserSeq,
@@ -393,9 +447,14 @@ func (f *folding) applyUser(e session.LogEntry) {
 	if user != "" {
 		tok := estimateTokens(user)
 		f.userTok += tok
-		f.lastUser = briefOf(user, maxBrief)
+		f.humanInputs++
+		// 引用块拆出后正文以空行开头：先去首尾空白再取首行预览，否则用户节点
+		// 的预览与最近一条用户消息恒为空（带 @引用 的消息在浏览器里成空行）。
+		trimmed := strings.TrimSpace(user)
+		f.lastUser = briefOf(trimmed, maxBrief)
+		f.lastUserText = briefOf(trimmed, 200)
 		f.lastUserSeq = e.Seq
-		f.addNode(SurfaceNode{Seq: e.Seq, Ts: e.Ts, Cat: catUser, Tokens: tok, Text: briefOf(user, maxNodePreview)})
+		f.addNode(SurfaceNode{Seq: e.Seq, Ts: e.Ts, Cat: catUser, Tokens: tok, Text: briefOf(trimmed, maxNodePreview)})
 	}
 	if inject != "" {
 		tok := estimateTokens(inject)
@@ -502,6 +561,14 @@ func (f *folding) applyAssistant(e session.LogEntry) {
 	if err := json.Unmarshal(e.Payload, &p); err != nil {
 		return
 	}
+	// 响应序号：本行就是当前待完成请求的响应消息（运行期日志的 message 行；
+	// 同一请求只认第一条）。没有待完成请求的孤儿消息不记。
+	if f.pending != nil && f.pending.ResponseSeq == 0 {
+		f.pending.ResponseSeq = e.Seq
+	}
+	if strings.TrimSpace(p.Text) != "" {
+		f.answers++
+	}
 	ans := estimateTokens(p.Text)
 	reas := estimateTokens(p.Reasoning)
 	var call int64
@@ -526,6 +593,9 @@ func (f *folding) applyAssistant(e session.LogEntry) {
 	f.stats.AssistantReasoning += reas
 	f.stats.AssistantAnswerTokens += ans
 	f.stats.AssistantCallTokens += call
+	f.assistantReasoningLive += reas
+	f.assistantAnswersLive += ans
+	f.assistantCallsLive += call
 	if p.Text != "" {
 		f.lastAssistant = briefOf(p.Text, maxBrief)
 		f.lastAssistantSeq = e.Seq
@@ -553,6 +623,10 @@ func (f *folding) applyToolDispatch(e session.LogEntry) {
 	}
 	if p.Partial || p.Name == "" {
 		return
+	}
+	// task 委派派发 = 派生代理事件（对齐上游 agent 事件）。
+	if p.Name == "task" {
+		f.applyAgentSpawn(e, p.Args)
 	}
 	// 运行期参数重放账：工具名+参数会随助手消息进入后续请求的上下文
 	// （迁移日志无派发事件、由 applyAssistant 的内嵌 tool_calls 记账）。
@@ -583,6 +657,13 @@ func (f *folding) openCommand(e session.LogEntry, dispatchID, tool, args string)
 	}
 	if f.openCmds == nil {
 		f.openCmds = map[string]*CommandRecord{}
+	}
+	// 逐命令程序名计数（与洞察页程序统计同一提取口径）。
+	if program := commandProgram(a.Command); program != "" {
+		if f.programTally == nil {
+			f.programTally = map[string]int{}
+		}
+		f.programTally[program]++
 	}
 	rec := &CommandRecord{
 		Seq:        e.Seq,
@@ -625,6 +706,7 @@ func (f *folding) attachCallTokens(tok int64) {
 	}
 	f.assistantTok += tok
 	f.stats.AssistantCallTokens += tok
+	f.assistantCallsLive += tok
 	for i := len(f.nodes) - 1; i >= 0; i-- {
 		if f.nodes[i].Cat == catAssistant {
 			f.nodes[i].Tokens += tok
@@ -708,10 +790,25 @@ func (f *folding) applyToolResult(e session.LogEntry) {
 	if p.Name == "run_skill" {
 		f.skillTok += tok
 		f.stats.Skills++
-		f.addNode(SurfaceNode{Seq: e.Seq, Ts: e.Ts, Cat: catSkill, Tokens: tok, Text: briefOf(text, maxNodePreview), Tool: p.Name, Name: f.takeSkillName(p.ID), Err: p.Err != ""})
+		skill := f.takeSkillName(p.ID)
+		f.addNode(SurfaceNode{Seq: e.Seq, Ts: e.Ts, Cat: catSkill, Tokens: tok, Text: briefOf(text, maxNodePreview), Tool: p.Name, Name: skill, Err: p.Err != ""})
+		// 技能装载记成 inject 事件（对齐上游 sub=skill、form=instructions）：
+		// 事件流里看得到技能指令何时进入上下文。装载失败不记。
+		if p.Err == "" {
+			f.events = append(f.events, ContextEvent{
+				Kind: "inject", Sub: "skill", Form: "instructions", Name: skill,
+				Seq: e.Seq, Delta: tok, Turn: f.turn, Step: f.step, Ts: e.Ts,
+			})
+		}
 	} else {
 		f.toolTok += tok
 		f.stats.ToolCalls++
+		if p.Name != "" {
+			if f.toolTally == nil {
+				f.toolTally = map[string]int{}
+			}
+			f.toolTally[p.Name]++
+		}
 		f.addNode(SurfaceNode{Seq: e.Seq, Ts: e.Ts, Cat: catTool, Tokens: tok, Text: briefOf(text, maxNodePreview), Tool: p.Name, Err: p.Err != ""})
 	}
 	// 结果到达：最近一次工具交换的 brief 锚点改到结果节点（来源 chip+全文，
@@ -1036,6 +1133,7 @@ func (f *folding) applyUsage(e session.LogEntry) {
 func (f *folding) applyCompaction(e session.LogEntry) {
 	f.stats.Compacts++
 	var reclaimed int64
+	archived := 0
 	kept := f.nodes[:0]
 	for _, n := range f.nodes {
 		if n.Cat == catSystem || n.Cat == catTools || n.Gone != nil {
@@ -1045,6 +1143,7 @@ func (f *folding) applyCompaction(e session.LogEntry) {
 		gone := e.Seq
 		n.Gone = &gone
 		f.archive = append(f.archive, n)
+		archived++
 		switch n.Cat {
 		case catUser:
 			f.userTok -= n.Tokens
@@ -1054,6 +1153,9 @@ func (f *folding) applyCompaction(e session.LogEntry) {
 			f.skillTok -= n.Tokens
 		case catAssistant:
 			f.assistantTok -= n.Tokens
+			f.assistantReasoningLive -= n.Reasoning
+			f.assistantAnswersLive -= n.AnswerTokens
+			f.assistantCallsLive -= n.CallTokens
 		case catTool:
 			f.toolTok -= n.Tokens
 		}
@@ -1065,6 +1167,7 @@ func (f *folding) applyCompaction(e session.LogEntry) {
 		Kind:  "compact",
 		Seq:   e.Seq,
 		Delta: -reclaimed,
+		Count: archived,
 		Turn:  f.turn,
 		Step:  f.step,
 		Ts:    e.Ts,
@@ -1307,6 +1410,8 @@ type requestHeaderPayload struct {
 	// Provider 是供应商实例名（v4.542 刀1 追加列，旧日志零值=无戳不折叠
 	// 切换事件）。
 	Provider string `json:"provider,omitempty"`
+	// Model 是模型 id（日志 payload.model；提供方条目没配 model 时为空）。
+	Model string `json:"model,omitempty"`
 	// v4.212（5.2）前缀稳定判定（追加列，旧日志零值=未计算不折叠）。
 	CompileHash     string `json:"compileHash,omitempty"`
 	PrevCompileHash string `json:"prevCompileHash,omitempty"`

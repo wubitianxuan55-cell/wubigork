@@ -230,6 +230,8 @@ export const gaeaToGaea = {
   ContextNodeDetail: "WenxueContextNodeDetail",
   ContextSurface: "WenxueContextSurface",
   ContextCommands: "WenxueContextCommands",
+  ContextHeaders: "WenxueContextHeaders",
+  ContextConversationPage: "WenxueContextConversationPage",
   // 证据链读侧三件换锚书工作区账本（2026-11-17 审查批7 刀A：写侧
   // boot.JournalDir 本就按 opts.Cwd=书目录落盘，读侧此前只有办公版——
   // 版本时间线/回滚读错账本）。

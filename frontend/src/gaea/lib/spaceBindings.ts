@@ -363,6 +363,8 @@ export const GAEA_METHOD_FACETS = {
   ContextView: "work",
   ContextDna: "work",
   ContextCommands: "work",
+  // 步详情正文的会话分页（OfficeB）：办公上下文页消费，归 work。
+  ContextConversationPage: "work",
   ContextSurface: "work",
   ContextInsights: "work",
   FamilyEvents: "work",

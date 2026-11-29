@@ -241,6 +241,7 @@ export const gaeaToGaea = {
   ContextNodeDetail: "GaeaContextNodeDetail",
   ContextSurface: "GaeaContextSurface",
   ContextCommands: "GaeaContextCommands",
+  ContextConversationPage: "GaeaContextConversationPage",
   GaeaJournalList: "GaeaJournalList",
   GaeaGitStatus: "GaeaGitStatus",
   GaeaGitDiff: "GaeaGitDiff",

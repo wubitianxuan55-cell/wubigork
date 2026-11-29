@@ -16,7 +16,7 @@
 //（v4.285），argc 按收窄后的门面形参计；variadic=true 的名字契约测试按
 // 「至少 argc-1 个」放宽。
 //
-// 共 657 名（原生变参 19 名已收窄标注）。
+// 共 660 名（原生变参 22 名已收窄标注）。
 
 export const bindingSignatures = {
   AddCustomEngine: { argc: 3, variadic: false, params: "name string, baseURL string, apiKey string" },
@@ -113,6 +113,7 @@ export const bindingSignatures = {
   GaeaCommands: { argc: 0, variadic: false, params: "" },
   GaeaContext: { argc: 0, variadic: false, params: "" },
   GaeaContextCommands: { argc: 3, variadic: true, params: "beforeSeq int64, limit int, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
+  GaeaContextConversationPage: { argc: 3, variadic: true, params: "throughSeq int64, ref string, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   GaeaContextDna: { argc: 2, variadic: true, params: "seqs []int64, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   GaeaContextHeaders: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   GaeaContextInsights: { argc: 2, variadic: false, params: "rangeKey string, includeArchived bool" },
@@ -565,7 +566,9 @@ export const bindingSignatures = {
   WenxueCommands: { argc: 0, variadic: false, params: "" },
   WenxueContext: { argc: 0, variadic: false, params: "" },
   WenxueContextCommands: { argc: 3, variadic: true, params: "beforeSeq int64, limit int, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
+  WenxueContextConversationPage: { argc: 3, variadic: true, params: "throughSeq int64, ref string, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueContextDna: { argc: 2, variadic: true, params: "seqs []int64, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
+  WenxueContextHeaders: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueContextInsights: { argc: 2, variadic: false, params: "rangeKey string, includeArchived bool" },
   WenxueContextNodeDetail: { argc: 2, variadic: true, params: "seq int64, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueContextSurface: { argc: 2, variadic: true, params: "seq int64, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
@@ -678,5 +681,5 @@ export const bindingSignatures = {
   WhisperWeixinStatus: { argc: 0, variadic: false, params: "" },
 } as const;
 
-// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 657。
-export const bindingSignatureCount = 657;
+// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 660。
+export const bindingSignatureCount = 660;

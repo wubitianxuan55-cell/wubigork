@@ -21,3 +21,34 @@
 .ctx-up .lc-card-rate {
   overflow-wrap: anywhere;
 }
+
+/* 上下文统计里的小卡（轮次 / 步数 / 技能加载 / 模型回复）：上游靠「比卡片深一档的
+   底色」把它衬出来，不画边。gaea 的卡片本身带色，底色差不够醒目——补一道细边
+   （内描边，不占布局），小卡的轮廓在亮暗两套里都看得见。 */
+.ctx-up .lc-core-kv {
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
+}
+
+/* 上游的赞助推介卡（DeepSeek 平台推广，组件自己去外网取文案）不是 gaea 的内容：
+   在 gaea 的挂载样式里隐藏，不改上游组件。 */
+.ctx-up .lc-recom {
+  display: none;
+}
+
+/* 洞察页热力图的强度色阶：上游按它的蓝色数据色排；在 gaea 里换成系统主色的
+   色阶（主色自带明暗两档），热力图跟着当前主题走。 */
+.ctx-up .lc-heat-1 {
+  background: color-mix(in srgb, var(--gaea-accent-readable, var(--gaea-accent)) 28%, transparent);
+}
+.ctx-up .lc-heat-2 {
+  background: color-mix(in srgb, var(--gaea-accent-readable, var(--gaea-accent)) 50%, transparent);
+}
+.ctx-up .lc-heat-3 {
+  background: color-mix(in srgb, var(--gaea-accent-readable, var(--gaea-accent)) 72%, transparent);
+}
+.ctx-up .lc-heat-4 {
+  background: color-mix(in srgb, var(--gaea-accent-readable, var(--gaea-accent)) 92%, transparent);
+}
+.ctx-up button.lc-heat-cell:hover {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--gaea-accent-readable, var(--gaea-accent)) 70%, transparent);
+}

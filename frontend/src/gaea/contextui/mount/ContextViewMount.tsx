@@ -1,75 +1,45 @@
-// ContextViewMount: renders the vendored dsh-context view for a gaea session.
-// Host-agnostic on purpose: the caller supplies the timeline fetcher, so this
-// module (and its typecheck project) never imports gaea runtime code.
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
-import type { ContextHeaders, ContextTimeline } from '../../lib/types/context'
+// Context tab: the vendored dsh-context view over one gaea session. Host-agnostic:
+// the caller supplies a ContextSource (stable fetchers) and the agent-network
+// snapshot; the sessions face, route hub, settings, locale and heads are wired by
+// useContextSession. The seat projection carries the full head (legacy mode), so
+// everything the head can hold arrives through useProjection and refreshes whenever
+// gaea pushes a new timeline.
+import { useMemo, type ReactElement } from 'react'
+import type { AgentNetwork } from '../../lib/types'
 import { makeContextView } from '../vendor/src/client/components/contextView'
-import { makeHost, makeTranslate } from '../adapter/host'
-import { makeProjections } from '../adapter/projections'
+import type { ContextSource } from '../adapter/routeHub'
+import { useContextSession } from './useContextSession'
+import { useUpstreamTheme } from './upstreamTheme'
 import '../vendorStyles'
 import './context-view-shim.css'
 
 export interface ContextViewMountProps {
   sessionPath: string
-  fetchTimeline: (sessionPath: string) => Promise<ContextTimeline>
+  source: ContextSource
   /** Bump to refetch (the host wires its live-reload tick here). */
   reloadKey?: number
-  /** gaea AgentNetwork snapshot feeding agentTeam / subagentCatalog. */
-  family?: unknown
-  /** request_header archive feeding the contextHeaders projection. */
-  fetchHeaders?: (sessionPath: string) => Promise<ContextHeaders>
-}
-
-function normalize(tl: ContextTimeline): ContextTimeline {
-  return {
-    ...tl,
-    requests: tl.requests ?? [],
-    events: tl.events ?? [],
-    nodes: tl.nodes ?? [],
-    archive: tl.archive ?? [],
-    files: tl.files ?? [],
-    commands: tl.commands ?? [],
-  }
+  /** gaea AgentNetwork snapshot (membership, running state, stamps). */
+  network?: AgentNetwork | null
+  /** gaea app language; the upstream dictionary follows it. */
+  locale?: string
+  /** gaea is in dark mode (mirrors upstream's dark scope onto the document). */
+  dark?: boolean
 }
 
 export function ContextViewMount(props: ContextViewMountProps): ReactElement {
-  const [timeline, setTimeline] = useState<ContextTimeline | null>(null)
-  const [headers, setHeaders] = useState<ContextHeaders | null>(null)
-  const fetchTimeline = props.fetchTimeline
-  const sessionPath = props.sessionPath
-  useEffect(() => {
-    let live = true
-    fetchTimeline(sessionPath)
-      .then((tl: ContextTimeline) => {
-        if (live) setTimeline(normalize(tl))
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [fetchTimeline, sessionPath, props.reloadKey])
-
-  const fetchHeaders = props.fetchHeaders
-  useEffect(() => {
-    if (fetchHeaders === undefined) return undefined
-    let live = true
-    fetchHeaders(sessionPath)
-      .then((value: ContextHeaders) => {
-        if (live) setHeaders(value)
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [fetchHeaders, sessionPath, props.reloadKey])
-
-  const host = useMemo(() => makeHost(makeTranslate()), [])
+  useUpstreamTheme(props.dark)
+  const session = useContextSession({
+    sessionPath: props.sessionPath,
+    source: props.source,
+    reloadKey: props.reloadKey ?? 0,
+    network: props.network ?? null,
+    locale: props.locale ?? 'zh',
+  })
+  const host = session.host
   const Body = useMemo(() => makeContextView(host.ctx, host.kit, host.settings, host.heads), [host])
-  const projections = useMemo(() => makeProjections(timeline, props.family ?? null, headers), [timeline, props.family, headers])
-  const useProjection = useCallback((key: string) => projections(key), [projections])
   return (
     <div className="ctx-up">
-      <Body sessionId={sessionPath} useProjection={useProjection} />
+      <Body sessionId={props.sessionPath} useProjection={session.useProjection} />
     </div>
   )
 }

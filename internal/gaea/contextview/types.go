@@ -19,9 +19,10 @@ type Category struct {
 	Tool      int64 `json:"tool"`
 }
 
-// Total 返回六分类合计。
+// Total 返回七分类合计（含 Skill：skill 节点是模型可见上下文的一部分，
+// 漏计会让按实际 promptTokens 等比缩放后的分类之和偏大）。
 func (c Category) Total() int64 {
-	return c.System + c.Tools + c.User + c.Inject + c.Assistant + c.Tool
+	return c.System + c.Tools + c.User + c.Inject + c.Skill + c.Assistant + c.Tool
 }
 
 // Stats 是会话级上下文统计（效果图「上下文统计」卡）。
@@ -72,6 +73,16 @@ type RequestRecord struct {
 	// Estimated 标记该请求在回合结束时未见 usage 事件，按当前估算分类关闭
 	// （旧日志/无 usage 提供方；诚实标注「估算」，不伪造用量数字）。
 	Estimated bool `json:"estimated,omitempty"`
+	// ResponseSeq 是该请求的响应消息行（message / assistant_message）序号，
+	// 0 = 该请求没有响应消息行。Seq 是 request_header 行序号；上游
+	// dsh-context 的请求记录以响应消息序号为准（请求头序号 < 请求序号，
+	// 据此给每一步配上它自己的请求头、并按序号取该步之前的 surface），两个
+	// 语义不能混用一个字段。
+	ResponseSeq int64 `json:"responseSeq,omitempty"`
+	// Provider / Model 是该请求的供应商实例名与模型 id（request_header 戳；
+	// 旧日志、或提供方条目没配 model 时为空）。成本按「厂商 / 模型」归桶的依据。
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
 
 	// Delta 是「对比上一步」（dsh-context 同名能力的 Go 折叠版）：该请求相对
 	// 上一次请求的模型可见 surface 净变化；首个请求 First=true（基线=空）。
@@ -115,12 +126,25 @@ type RequestDelta struct {
 	First  bool       `json:"first,omitempty"`  // 首个请求：基线=空，差值即全量构成
 }
 
-// ContextEvent 是一次上下文变化（注入/压缩/剪枝/切换/模式）。
+// ContextEvent 是一次上下文变化（注入/压缩/剪枝/切换/模式/派生代理/询问）。
 type ContextEvent struct {
-	Kind   string `json:"kind"` // inject | compact | prune | switch | mode
+	Kind   string `json:"kind"` // inject | compact | prune | switch | mode | agent | ask
 	Seq    int64  `json:"seq"`
 	Delta  int64  `json:"delta"`
 	Source string `json:"source,omitempty"`
+	// Sub 是事件子类机器键（对齐上游 ContextEventRecord.sub：inject 事件
+	// sub=skill 表示技能指令装载，区别于引用块注入）。
+	Sub string `json:"sub,omitempty"`
+	// Name 是事件主体名（对齐上游 name：技能名、派生代理的任务摘要、ask 的题面）。
+	Name string `json:"name,omitempty"`
+	// Count 是事件涉及的条数（压缩 = 归档的节点数；对齐上游 count）。
+	Count int `json:"count,omitempty"`
+	// Items 是事件涉及的条目名（ask 事件的选项等）。
+	Items []string `json:"items,omitempty"`
+	// Detail 是事件明细（ask 事件的补充说明等）。
+	Detail string `json:"detail,omitempty"`
+	// Agent 是事件所属的子代理引用（kind=agent 专有）。
+	Agent string `json:"agent,omitempty"`
 	// Form 是 inject 专有的源形态机器键（刀13，对齐上游 inject 事件 form
 	// 细分）：file|dir|image|session|resource|mixed——由引用块标签解析得出，
 	// 无标签的旧格式注入留空（前端不渲染分类 chip）。Source 相应为定位名串。
@@ -394,6 +418,48 @@ type ContextTimeline struct {
 	Rate *CostRate `json:"rate,omitempty"`
 	// Compact 是压缩水位块（窗口未知/内核未初始化时 nil；见 CompactTiers）。
 	Compact *CompactTiers `json:"compact,omitempty"`
+
+	// ── 头信息（对齐上游 Snapshot 头部）──
+	// Model / Provider 是最新一次请求的模型 id 与供应商实例名（request_header
+	// 戳；没戳的旧日志为空）。上游同处的 maxOutputTokens 办公引擎没有对应
+	// 配置，不设字段（留空比编一个数诚实）。
+	Model    string `json:"model,omitempty"`
+	Provider string `json:"provider,omitempty"`
+
+	// ── 会话级计数（对齐上游 Snapshot 标量；折叠层看得到全部事件，不受
+	// 浏览器节点窗口截断影响）──
+	// ToolTally / ProgramTally 是逐工具名 / 逐命令程序名的调用次数。
+	ToolTally    map[string]int `json:"toolTally,omitempty"`
+	ProgramTally map[string]int `json:"programTally,omitempty"`
+	// HumanInputs 是用户消息条数（不含引用块注入）；Answers 是带正文的助手
+	// 消息条数；LastUser 是最近一条用户消息的开头（≤200 字）。
+	HumanInputs int    `json:"humanInputs,omitempty"`
+	Answers     int    `json:"answers,omitempty"`
+	LastUser    string `json:"lastUser,omitempty"`
+	// Spans 是逐步计时段（步详情时间轴条带的数据源；日志秒级，段端点是
+	// unix 秒，不伪造毫秒）。
+	Spans []TimingSpan `json:"spans,omitempty"`
+	// CurrentAssistant 是当前仍在上下文里的助手消息的三拆（对齐上游
+	// current.assistantReasoning / assistantAnswerTokens / assistantCallTokens：
+	// Token 圆环按它把「助手」拆成思考 / 回复 / 工具调用参数三段）。没有活的
+	// 助手节点时为 nil。
+	CurrentAssistant *AssistantSplit `json:"currentAssistant,omitempty"`
+}
+
+// AssistantSplit 是助手消息 token 的三拆：思考 / 正文 / 工具调用参数。
+type AssistantSplit struct {
+	Reasoning    int64 `json:"reasoning"`
+	AnswerTokens int64 `json:"answerTokens"`
+	CallTokens   int64 `json:"callTokens"`
+}
+
+// TimingSpan 是一段计时区间（对齐上游 TimingSpan）。Kind ∈ ttft | reasoning |
+// text | tools：等待首 token / 模型思考 / 模型回复 / 工具执行。Start、End 是
+// unix 秒（含首不含尾的区间端点；日志时间戳本身是秒级）。
+type TimingSpan struct {
+	Kind  string `json:"kind"`
+	Start int64  `json:"start"`
+	End   int64  `json:"end"`
 }
 
 // SurfaceSnapshot 是历史请求时点模型实际可见的 surface（浏览器按需求值）。
@@ -444,5 +510,6 @@ func EmptyTimeline() ContextTimeline {
 		Archive:  []SurfaceNode{},
 		Files:    []FileActivity{},
 		Commands: []CommandRecord{},
+		Spans:    []TimingSpan{},
 	}
 }

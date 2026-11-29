@@ -6,20 +6,20 @@ import { app as gaeaApp } from '../../gaea/lib/bridge'
 import { gaeaSettings } from '../../api/settings'
 import type { SettingsView } from '../../gaea/lib/types'
 import {
-  loadContextPrefs, saveContextPref,
-  type CtxTrendGranularity, type CtxTrendMode, type CtxOverviewAuto, type CtxBrowserSort, type CtxFileSort,
+  loadContextUiPrefs, saveContextUiPref,
+  type DefaultDeltaBase, type DefaultFileSort, type DefaultGranularity, type DefaultOverviewRange,
+  type DefaultTimelineMode, type DefaultToolSort, type OverviewAutoSteps,
 } from '../../gaea/lib/contextPrefs'
 
 /**
- * ContextPrefsPanel —「上下文页偏好」卡（办公分组，蒸馏规划 2.5d）。
+ * ContextPrefsPanel —「上下文页偏好」卡（办公分组）。
  *
- * 上下文页的趋势粒度/模式、浏览器分类内排序、文件活动排序此前是卡内瞬时
- * toggle（重开即丢），本卡补设置中心入口；存储与上下文页内 toggle 共用同一
- * localStorage 键（gaea.context.prefs，lib/contextPrefs），两处改动互通。
- * 选项文案复用上下文页既有 i18n 键（contextview.gran*、mode*、sort*、filesSort* 系列），
- * 不另造一份口径。
+ * 上下文页渲染的是上游 dsh-context 视图，它的默认值（趋势粒度/模式/对比基线、
+ * 工具与文件排序、自动总览阈值、洞察范围）就是上游那份 11 键偏好
+ * （lib/contextPrefs，与视图共用同一存储）：视图经上游自己的设置服务读，
+ * 这张卡写，两处互通。入口位置 / 平台余额来源这类 DSH 壳专属的键不在此开放。
  *
- * 生效时机：上下文页挂载时读初值 → 切换在页面重新打开后生效（脚注如实标注）。
+ * 生效时机：视图挂载时读初值 → 切换在页面重新打开后生效（脚注如实标注）。
  */
 
 /** 单行选择：左标签+说明、右 Radio.Group（形状对齐 ChatPanel 语音行）。 */
@@ -50,11 +50,11 @@ const ChoiceRow = <T extends string>({ label, desc, value, options, onChange }: 
 
 const ContextPrefsPanel: React.FC = () => {
   const t = useT()
-  const [granularity, setGranularity] = useState<CtxTrendGranularity>(() => loadContextPrefs().trendGranularity)
-  const [mode, setMode] = useState<CtxTrendMode>(() => loadContextPrefs().trendMode)
-  const [overviewAuto, setOverviewAuto] = useState<CtxOverviewAuto>(() => loadContextPrefs().trendOverviewAuto)
-  const [browserSort, setBrowserSort] = useState<CtxBrowserSort>(() => loadContextPrefs().browserSort)
-  const [fileSort, setFileSort] = useState<CtxFileSort>(() => loadContextPrefs().fileSort)
+  const [prefs, setPrefs] = useState(() => loadContextUiPrefs())
+  const save = useCallback(<K extends keyof typeof prefs>(key: K, value: (typeof prefs)[K]) => {
+    setPrefs((cur) => ({ ...cur, [key]: value }))
+    saveContextUiPref(key, value)
+  }, [])
 
   return (
     <SettingsSection
@@ -63,61 +63,82 @@ const ContextPrefsPanel: React.FC = () => {
       instant
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <ChoiceRow<CtxTrendGranularity>
+        <ChoiceRow<DefaultGranularity>
           label={t('settings.context.trendGranularity')}
           desc={t('settings.context.trendGranularityDesc')}
-          value={granularity}
+          value={prefs.defaultGranularity}
           options={[
             { value: 'step', label: t('contextview.granStep') },
             { value: 'turn', label: t('contextview.granTurn') },
           ]}
-          onChange={(v) => { setGranularity(v); saveContextPref('trendGranularity', v) }}
+          onChange={(v) => save('defaultGranularity', v)}
         />
-        <ChoiceRow<CtxTrendMode>
+        <ChoiceRow<DefaultTimelineMode>
           label={t('settings.context.trendMode')}
           desc={t('settings.context.trendModeDesc')}
-          value={mode}
+          value={prefs.defaultTimelineMode}
           options={[
             { value: 'total', label: t('contextview.modeTotal') },
             { value: 'delta', label: t('contextview.modeDelta') },
           ]}
-          onChange={(v) => { setMode(v); saveContextPref('trendMode', v) }}
+          onChange={(v) => save('defaultTimelineMode', v)}
         />
-        <ChoiceRow<CtxOverviewAuto>
+        <ChoiceRow<DefaultDeltaBase>
+          label={t('settings.context.deltaBase')}
+          desc={t('settings.context.deltaBaseDesc')}
+          value={prefs.defaultDeltaBase}
+          options={[
+            { value: 'step', label: t('contextview.granStep') },
+            { value: 'turn', label: t('contextview.granTurn') },
+          ]}
+          onChange={(v) => save('defaultDeltaBase', v)}
+        />
+        <ChoiceRow<OverviewAutoSteps>
           label={t('settings.context.overviewAuto')}
           desc={t('settings.context.overviewAutoDesc')}
-          value={overviewAuto}
+          value={prefs.overviewAutoSteps}
           options={[
             { value: '100', label: t('settings.context.overviewAutoSteps', { n: 100 }) },
             { value: '200', label: t('settings.context.overviewAutoSteps', { n: 200 }) },
             { value: '300', label: t('settings.context.overviewAutoSteps', { n: 300 }) },
             { value: 'off', label: t('settings.context.overviewAutoOff') },
           ]}
-          onChange={(v) => { setOverviewAuto(v); saveContextPref('trendOverviewAuto', v) }}
+          onChange={(v) => save('overviewAutoSteps', v)}
         />
-        <ChoiceRow<CtxBrowserSort>
+        <ChoiceRow<DefaultToolSort>
           label={t('settings.context.browserSort')}
           desc={t('settings.context.browserSortDesc')}
-          value={browserSort}
+          value={prefs.defaultToolSort}
           options={[
-            { value: 'time', label: t('contextview.sortTime') },
+            { value: 'count', label: t('contextview.sortCount') },
             { value: 'size', label: t('contextview.sortSize') },
             { value: 'name', label: t('contextview.sortName') },
           ]}
-          onChange={(v) => { setBrowserSort(v); saveContextPref('browserSort', v) }}
+          onChange={(v) => save('defaultToolSort', v)}
         />
-        <ChoiceRow<CtxFileSort>
+        <ChoiceRow<DefaultFileSort>
           label={t('settings.context.fileSort')}
           desc={t('settings.context.fileSortDesc')}
-          value={fileSort}
+          value={prefs.defaultFileSort}
           options={[
             { value: 'count', label: t('contextview.filesSortCalls') },
             { value: 'lines', label: t('contextview.filesSortLines') },
-            { value: 'recent', label: t('contextview.filesSortLatest') },
+            { value: 'latest', label: t('contextview.filesSortLatest') },
             { value: 'path', label: t('contextview.filesSortPath') },
             { value: 'name', label: t('contextview.filesSortName') },
           ]}
-          onChange={(v) => { setFileSort(v); saveContextPref('fileSort', v) }}
+          onChange={(v) => save('defaultFileSort', v)}
+        />
+        <ChoiceRow<DefaultOverviewRange>
+          label={t('settings.context.overviewRange')}
+          desc={t('settings.context.overviewRangeDesc')}
+          value={prefs.defaultOverviewRange}
+          options={[
+            { value: 'today', label: t('contextview.rangeToday') },
+            { value: '7d', label: t('contextview.range7d') },
+            { value: '30d', label: t('contextview.range30d') },
+          ]}
+          onChange={(v) => save('defaultOverviewRange', v)}
         />
       </div>
       <Typography.Text style={{ display: 'block', marginTop: 12, fontSize: 11, color: 'var(--md-sys-color-text-secondary)' }}>

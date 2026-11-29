@@ -73,10 +73,25 @@ export interface ContextRequestRecord {
   activeMs?: number;
   estimated?: boolean; // 回合末未见 usage，按估算分类关闭（旧日志/无用量提供方）
   delta?: ContextRequestDelta; // 较上一步净变化（首个请求 first=true）
+  prefix?: ContextPrefixVerdict; // 相邻请求前缀稳定判定（未计算时缺席）
+  // 响应消息行序号（上游 dsh-context 的请求记录以它为序号；缺省=无响应消息行）。
+  responseSeq?: number;
+  provider?: string; // 供应商实例名（request_header 戳）
+  model?: string; // 模型 id（request_header 戳；提供方条目没配 model 时缺席）
+}
+
+// ContextPrefixVerdict 是一次相邻请求的前缀稳定判定（request_header 编译摘要）。
+export interface ContextPrefixVerdict {
+  stable: boolean;
+  prefixBytes?: number;
+  appendCount?: number;
+  rewriteCount?: number;
+  hash?: string;
+  prevHash?: string;
 }
 
 export interface ContextEvent {
-  kind: "inject" | "compact" | "prune" | "switch" | "mode";
+  kind: "inject" | "compact" | "prune" | "switch" | "mode" | "agent" | "ask";
   seq: number;
   delta?: number;
   source?: string;
@@ -86,8 +101,14 @@ export interface ContextEvent {
   turn: number;
   step: number;
   ts: number;
-  from?: string; // kind=switch 专有：切换前供应商实例名
-  to?: string; // kind=switch 专有：切换后供应商实例名
+  from?: string; // kind=switch 专有：切换前标签（模型 id，没戳则是供应商实例名）
+  to?: string; // kind=switch 专有：切换后标签
+  sub?: string; // 事件子类（inject 事件 sub=skill：技能指令装载）
+  name?: string; // 事件主体名（技能名 / 派生代理的任务摘要 / ask 的题面）
+  count?: number; // 涉及条数（压缩=归档节点数）
+  items?: string[]; // 涉及的条目名（ask 的选项）
+  detail?: string; // 明细（派生代理按调用指定的模型等）
+  agent?: string; // 所属子代理引用
 }
 
 export interface FileActivity {
@@ -261,6 +282,45 @@ export interface ContextTimeline {
   timing?: ContextTiming;
   rate?: ContextCostRate; // 最近一次用量上报的单价快照（成本 hover 用）
   compact?: ContextCompactTiers; // 压缩水位块（窗口未知时缺席）
+  model?: string; // 最新一次请求的模型 id（没戳的旧日志缺席）
+  provider?: string; // 最新一次请求的供应商实例名
+  toolTally?: Record<string, number>; // 逐工具名调用次数
+  programTally?: Record<string, number>; // 逐命令程序名调用次数
+  humanInputs?: number; // 用户消息条数（不含引用块注入）
+  answers?: number; // 带正文的助手消息条数
+  lastUser?: string; // 最近一条用户消息的开头（≤200 字）
+  spans?: ContextTimingSpan[]; // 逐步计时段（步详情时间轴条带）
+  currentAssistant?: ContextAssistantSplit; // 当前仍在上下文里的助手三拆
+}
+
+// ContextAssistantSplit 是当前仍在上下文里的助手消息 token 三拆：思考 / 正文 /
+// 工具调用参数（上游 Token 圆环按它把「助手」拆成三段画）。
+export interface ContextAssistantSplit {
+  reasoning: number;
+  answerTokens: number;
+  callTokens: number;
+}
+
+// ContextTimingSpan 是一段计时区间（对齐上游 TimingSpan）。kind ∈ ttft |
+// reasoning | text | tools；start/end 是 unix 秒（日志即秒级，不伪造毫秒）。
+export interface ContextTimingSpan {
+  kind: "ttft" | "reasoning" | "text" | "tools";
+  start: number;
+  end: number;
+}
+
+// ConversationRecord 是会话分页里的一条记录，对齐上游 dsh-context 的历史分页
+// 契约（GaeaContextConversationPage 返回值）。type ∈ user/message |
+// assistant/message | tool/call | tool/result | request/header | system/message |
+// compaction/summary；seq 是日志行序号；data 是该类型的载荷。
+export interface ConversationRecord {
+  type: string;
+  seq: number;
+  data: unknown;
+}
+
+export interface ConversationPage {
+  records: ConversationRecord[];
 }
 
 // ContextSurfaceSnapshot 是历史 request_header 时点的模型可见 surface。

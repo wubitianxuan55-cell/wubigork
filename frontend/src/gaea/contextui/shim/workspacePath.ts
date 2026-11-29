@@ -10,12 +10,18 @@ export function pathPartsOf(path: string): { dir: string; directory: string; nam
   return { dir, directory: dir, name, stem: dot > 0 ? name.slice(0, dot) : name, ext: dot > 0 ? name.slice(dot + 1) : '' }
 }
 
+// 上游的调用形态是 fileAddressFor(sessionId, workspace, path)：路径是最后一个
+// 参数。此前取第一个，拿到的是会话 id，文件行点击的地址全错。
 export function fileAddressFor(...args: unknown[]): string {
-  const value = args[0]
-  if (typeof value === 'string') return value
-  const rec = value as { path?: unknown; address?: unknown } | null
-  if (rec && typeof rec.path === 'string') return rec.path
-  if (rec && typeof rec.address === 'string') return rec.address
+  for (let i = args.length - 1; i >= 0; i--) {
+    const value = args[i]
+    if (typeof value === 'string' && value !== '') return value
+  }
+  for (const arg of args) {
+    const rec = arg as { path?: unknown; address?: unknown } | null
+    if (rec && typeof rec.path === 'string') return rec.path
+    if (rec && typeof rec.address === 'string') return rec.address
+  }
   return ''
 }
 

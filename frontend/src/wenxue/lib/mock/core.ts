@@ -30,7 +30,7 @@ type CoreMethods = Pick<
   | "WenxuePrivacyOverview" | "WenxuePrivacySetPin" | "WenxuePrivacyUnlock"
   | "WenxuePrivacyLock" | "WenxuePrivacySetMaskOnBlur" | "WenxuePrivacySetBookHidden"
   | "GaeaSpaceList" | "GaeaSpaceActive" | "GaeaSpaceActivate" | "GaeaSpaceProfiles" | "GaeaSpaceProfileSet"
-  | "ContextUsage" | "ContextView" | "ContextDna" | "ContextCommands" | "ContextNodeDetail" | "ContextSurface" | "Trajectory" | "AgentNetwork" | "Jobs" | "ContextInsights" | "FamilyEvents"
+  | "ContextUsage" | "ContextHeaders" | "ContextView" | "ContextDna" | "ContextCommands" | "ContextConversationPage" | "ContextNodeDetail" | "ContextSurface" | "Trajectory" | "AgentNetwork" | "Jobs" | "ContextInsights" | "FamilyEvents"
   | "GaeaBrowserObserve" | "GaeaSubagentContextView"
   | "Meta" | "Commands" | "Capabilities"
   | "AddMCPServer" | "RemoveMCPServer" | "RetryMCPServer" | "SetMCPServerEnabled"
@@ -214,6 +214,30 @@ export function buildCore(s: MakeMockState): CoreMethods {
     async EngineInit() {},
     async ContextUsage() {
       return { used: 1280, window: 1_000_000 };
+    },
+    async ContextHeaders(_sessionPath?: string) {
+      // contextHeaders 投影：mock 无 request_header 持久档，恒空档案。
+      return { headers: [] }
+    },
+    async ContextConversationPage(_throughSeq: number, _ref?: string, _sessionPath?: string) {
+      // 会话分页 mock：固定一份与下方 ContextView 节点对齐的记录（与办公 mock 同源）。
+      const text = (t: string) => [{ type: "text", text: t }];
+      return {
+        records: [
+          { type: "system/message", seq: 1, data: { message: { content: text("你是 gaea 办公助手。按用户目标拆解任务；工具结果必须核验后再作答。") } } },
+          { type: "request/header", seq: 2, data: { header: { tools: [
+            { name: "read_file", description: "读取工作区文件", schema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } },
+          ] } } },
+          { type: "user/message", seq: 3, data: { content: text("Referenced context:\n\n<file path=\"internal/gaea/config/config.go\">…</file>") } },
+          { type: "tool/call", seq: 4, data: { callId: "c4", name: "read_file", arguments: '{"path":"internal/gaea/config/config.go"}' } },
+          { type: "tool/result", seq: 4, data: { message: { toolCallId: "c4", isError: false, content: text("package main …") } } },
+          { type: "user/message", seq: 5, data: { content: text("帮我梳理 config 装载链路（mock 跳转锚点样例）") } },
+          { type: "assistant/message", seq: 6, data: { message: { content: [
+            { type: "reasoning", text: "先看 Load() 的调用方…" },
+            { type: "text", text: "好的，config 装载从 Load() 入口…（mock 跳转锚点样例）" },
+          ] } } },
+        ],
+      };
     },
     async ContextView(_sessionPath?: string) {
       // 浏览器开发 mock：固定一份与效果图形态一致的快照。

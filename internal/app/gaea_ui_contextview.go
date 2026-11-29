@@ -138,6 +138,44 @@ func (a *App) GaeaContextHeaders(sessionPath ...string) (contextview.ContextHead
 	return contextview.HeadersFor(entries), nil
 }
 
+// GaeaContextConversationPage 返回会话分页——上游 dsh-context 步详情正文通道
+// （remote.session.page）的 gaea 侧实现：throughSeq 所在步骤的日志行按上游
+// 历史分页契约出记录（见 contextview.ConversationPageFor）。ref 非空 = 读该
+// 子代理的 transcript；sessionPath 可选，语义同 GaeaContextView。日志不存在
+// 时返回空页（前端按空数组消费），不报错。
+func (a *App) GaeaContextConversationPage(throughSeq int64, ref string, sessionPath ...string) (contextview.ConversationPage, error) {
+	empty := contextview.ConversationPage{Records: []contextview.ConversationRecord{}}
+	path := resolveGaeaSessionPath(sessionPath)
+	if ref != "" {
+		if !gaeaAgent.ValidRunRef(ref) {
+			return contextview.ConversationPage{}, fmt.Errorf("非法的子代理引用 %q", ref)
+		}
+		dir := sessionDirForPath(path)
+		if dir == "" {
+			return contextview.ConversationPage{}, fmt.Errorf("会话路径无法定位目录")
+		}
+		entries, err := session.ReadLogRepaired(filepath.Join(dir, "subagents", ref+".jsonl"))
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return empty, nil
+			}
+			return contextview.ConversationPage{}, err
+		}
+		return contextview.ConversationPageFor(entries, throughSeq), nil
+	}
+	if path == "" {
+		return empty, nil
+	}
+	entries, err := readEntriesForCached(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return empty, nil
+		}
+		return contextview.ConversationPage{}, err
+	}
+	return contextview.ConversationPageFor(entries, throughSeq), nil
+}
+
 // GaeaContextNodeDetail 懒加载浏览器节点的「完整调用」详情（v4.80）：按 seq
 // 回读会话日志（tool_result 配对 dispatch 取参数；user/assistant 取全文），
 // 不随节点列表整包下发。sessionPath 可选，语义同 GaeaContextView。

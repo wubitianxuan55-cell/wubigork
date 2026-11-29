@@ -5093,6 +5093,22 @@ export namespace chat {
 
 export namespace contextview {
 	
+	export class AssistantSplit {
+	    reasoning: number;
+	    answerTokens: number;
+	    callTokens: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new AssistantSplit(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.reasoning = source["reasoning"];
+	        this.answerTokens = source["answerTokens"];
+	        this.callTokens = source["callTokens"];
+	    }
+	}
 	export class CatDelta {
 	    cat: string;
 	    items?: number;
@@ -5251,6 +5267,12 @@ export namespace contextview {
 	    seq: number;
 	    delta: number;
 	    source?: string;
+	    sub?: string;
+	    name?: string;
+	    count?: number;
+	    items?: string[];
+	    detail?: string;
+	    agent?: string;
 	    form?: string;
 	    turn: number;
 	    step: number;
@@ -5268,6 +5290,12 @@ export namespace contextview {
 	        this.seq = source["seq"];
 	        this.delta = source["delta"];
 	        this.source = source["source"];
+	        this.sub = source["sub"];
+	        this.name = source["name"];
+	        this.count = source["count"];
+	        this.items = source["items"];
+	        this.detail = source["detail"];
+	        this.agent = source["agent"];
 	        this.form = source["form"];
 	        this.turn = source["turn"];
 	        this.step = source["step"];
@@ -5568,6 +5596,22 @@ export namespace contextview {
 		    return a;
 		}
 	}
+	export class TimingSpan {
+	    kind: string;
+	    start: number;
+	    end: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TimingSpan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.start = source["start"];
+	        this.end = source["end"];
+	    }
+	}
 	export class CostRate {
 	    inputPer1M?: number;
 	    outputPer1M?: number;
@@ -5796,6 +5840,9 @@ export namespace contextview {
 	    cacheHitTokens?: number;
 	    cacheMissTokens?: number;
 	    estimated?: boolean;
+	    responseSeq?: number;
+	    provider?: string;
+	    model?: string;
 	    delta?: RequestDelta;
 	    prefix?: PrefixVerdict;
 	
@@ -5822,6 +5869,9 @@ export namespace contextview {
 	        this.cacheHitTokens = source["cacheHitTokens"];
 	        this.cacheMissTokens = source["cacheMissTokens"];
 	        this.estimated = source["estimated"];
+	        this.responseSeq = source["responseSeq"];
+	        this.provider = source["provider"];
+	        this.model = source["model"];
 	        this.delta = this.convertValues(source["delta"], RequestDelta);
 	        this.prefix = this.convertValues(source["prefix"], PrefixVerdict);
 	    }
@@ -5897,6 +5947,15 @@ export namespace contextview {
 	    timing?: ContextTiming;
 	    rate?: CostRate;
 	    compact?: CompactTiers;
+	    model?: string;
+	    provider?: string;
+	    toolTally?: Record<string, number>;
+	    programTally?: Record<string, number>;
+	    humanInputs?: number;
+	    answers?: number;
+	    lastUser?: string;
+	    spans?: TimingSpan[];
+	    currentAssistant?: AssistantSplit;
 	
 	    static createFrom(source: any = {}) {
 	        return new ContextTimeline(source);
@@ -5920,6 +5979,62 @@ export namespace contextview {
 	        this.timing = this.convertValues(source["timing"], ContextTiming);
 	        this.rate = this.convertValues(source["rate"], CostRate);
 	        this.compact = this.convertValues(source["compact"], CompactTiers);
+	        this.model = source["model"];
+	        this.provider = source["provider"];
+	        this.toolTally = source["toolTally"];
+	        this.programTally = source["programTally"];
+	        this.humanInputs = source["humanInputs"];
+	        this.answers = source["answers"];
+	        this.lastUser = source["lastUser"];
+	        this.spans = this.convertValues(source["spans"], TimingSpan);
+	        this.currentAssistant = this.convertValues(source["currentAssistant"], AssistantSplit);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class ConversationRecord {
+	    type: string;
+	    seq: number;
+	    data: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConversationRecord(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.type = source["type"];
+	        this.seq = source["seq"];
+	        this.data = source["data"];
+	    }
+	}
+	export class ConversationPage {
+	    records: ConversationRecord[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ConversationPage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.records = this.convertValues(source["records"], ConversationRecord);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -6180,6 +6295,7 @@ export namespace contextview {
 		    return a;
 		}
 	}
+	
 
 }
 

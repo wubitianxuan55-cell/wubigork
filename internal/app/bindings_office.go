@@ -50,6 +50,7 @@ func (b *OfficeB) GaeaCheckUpdate() (*UpdateInfo, error) { return b.a.GaeaCheckU
 func (b *OfficeB) GaeaCommands() []CommandInfo { return b.a.GaeaCommands() }
 func (b *OfficeB) GaeaContext() ContextInfo { return b.a.GaeaContext() }
 func (b *OfficeB) GaeaContextCommands(beforeSeq int64, limit int, sessionPath string) (contextview.CommandPage, error) { return b.a.GaeaContextCommands(beforeSeq, limit, sessionPath) }
+func (b *OfficeB) GaeaContextConversationPage(throughSeq int64, ref string, sessionPath string) (contextview.ConversationPage, error) { return b.a.GaeaContextConversationPage(throughSeq, ref, sessionPath) }
 func (b *OfficeB) GaeaContextDna(seqs []int64, sessionPath string) ([]contextview.DnaSample, error) { return b.a.GaeaContextDna(seqs, sessionPath) }
 func (b *OfficeB) GaeaContextHeaders(sessionPath string) (contextview.ContextHeaders, error) { return b.a.GaeaContextHeaders(sessionPath) }
 func (b *OfficeB) GaeaContextInsights(rangeKey string, includeArchived bool) (contextview.ContextInsights, error) { return b.a.GaeaContextInsights(rangeKey, includeArchived) }

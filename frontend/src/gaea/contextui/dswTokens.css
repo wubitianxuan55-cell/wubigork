@@ -1,45 +1,108 @@
 /* DSH design-token bridge for the vendored dsh-context UI.
    Upstream styles read --dsw-alias-* variables; gaea exposes its own --gaea-* semantic
    tokens. Without this layer every card background/border/label resolves to nothing and
-   the page flattens into one colour. Scoped to the mount so gaea chrome is untouched. */
-.ctx-up {
+   the page flattens into one colour.
+
+   Declared on <body>, not on the mount. Upstream declares its own --lc-* aliases
+   (control track, fine/strong lines, canvas, sub-panel background, shadows) on <body>
+   and points them at --dsw-*; a custom property is resolved where it is declared, so
+   with the bridge scoped to the mount every --lc-* on <body> came out invalid (empty):
+   stat tiles lost their fill and separators lost their lines. None of these names are
+   read by gaea's own styles, so declaring them here touches nothing else.
+
+   Colours come from gaea tokens only (the view renders inside gaea, the tokens always
+   exist); the few fallbacks are named system colours, never literals. */
+body {
   /* surfaces: page -> layer1 (cards) -> layer2 (inner blocks) */
-  --dsw-alias-bg-layer-1: var(--gaea-surface-raised, var(--gaea-surface-main, #ffffff));
-  --dsw-alias-bg-layer-2: var(--gaea-surface-high, var(--gaea-surface-raised, #f5f5f5));
-  --dsw-alias-bg-mask-1: color-mix(in oklch, var(--gaea-surface-base, #000) 62%, transparent);
+  --dsw-alias-bg-layer-1: var(--gaea-surface-raised, var(--gaea-surface-main, white));
+  --dsw-alias-bg-layer-2: var(--gaea-surface-high, var(--gaea-surface-raised, white));
+  --dsw-alias-bg-mask-1: color-mix(in oklch, var(--gaea-surface-base, black) 62%, transparent);
 
   /* text */
   --dsw-alias-label-primary: var(--gaea-ink-primary, currentColor);
   --dsw-alias-label-secondary: var(--gaea-ink-secondary, color-mix(in oklch, currentColor 70%, transparent));
   --dsw-alias-label-tertiary: var(--gaea-ink-tertiary, color-mix(in oklch, currentColor 55%, transparent));
   --dsw-alias-label-dimmed: var(--gaea-ink-dimmed, color-mix(in oklch, currentColor 40%, transparent));
-  --dsw-alias-label-primary-foreground: var(--gaea-accent-ink, #ffffff);
+  --dsw-alias-label-primary-foreground: var(--gaea-accent-ink, white);
 
-  /* lines / borders */
+  /* lines / borders：四级各取一档（发丝 / 软 / 粗 / 最粗），细线与粗线才拉得开 */
   --dsw-alias-border-l1: var(--gaea-line-hairline, color-mix(in oklch, currentColor 10%, transparent));
   --dsw-alias-border-l2: var(--gaea-line-soft, color-mix(in oklch, currentColor 14%, transparent));
   --dsw-alias-border-l3: var(--gaea-line-strong, color-mix(in oklch, currentColor 20%, transparent));
-  --dsw-alias-border-l4: var(--gaea-line-strong, color-mix(in oklch, currentColor 26%, transparent));
+  --dsw-alias-border-l4: var(--gaea-line-max, var(--gaea-line-strong, color-mix(in oklch, currentColor 26%, transparent)));
 
   /* states */
-  --dsw-alias-state-success-primary: var(--gaea-state-success, #4f9d63);
-  --dsw-alias-state-warn-primary: var(--gaea-state-warning, #b58a2b);
-  --dsw-alias-state-error-primary: var(--gaea-state-danger, #c25555);
-  --dsw-alias-state-business-primary: var(--gaea-accent, #4a86c8);
+  --dsw-alias-state-success-primary: var(--gaea-state-success);
+  --dsw-alias-state-warn-primary: var(--gaea-state-warning);
+  --dsw-alias-state-error-primary: var(--gaea-state-danger);
+  --dsw-alias-state-business-primary: var(--gaea-accent);
 
   /* brand / buttons / interaction */
-  --dsw-alias-brand-primary: var(--gaea-accent-readable, var(--gaea-accent, #4a86c8));
-  --dsw-alias-button-primary-fill: var(--gaea-accent, #4a86c8);
-  --dsw-alias-button-info-fill: var(--gaea-state-info, var(--gaea-accent, #4a86c8));
+  --dsw-alias-brand-primary: var(--gaea-accent-readable, var(--gaea-accent));
+  --dsw-alias-button-primary-fill: var(--gaea-accent);
+  --dsw-alias-button-info-fill: var(--gaea-state-info, var(--gaea-accent));
   --dsw-alias-interactive-bg-hover: var(--gaea-surface-high, color-mix(in oklch, currentColor 8%, transparent));
   --dsw-alias-interactive-bg-active: var(--gaea-surface-highest, color-mix(in oklch, currentColor 12%, transparent));
 
   /* shadows / focus */
-  --dsw-shadow-lv1: var(--gaea-shadow-raised, 0 1px 2px rgb(0 0 0 / 0.08));
-  --dsw-shadow-lv2: var(--gaea-shadow-ambient, 0 6px 18px rgb(0 0 0 / 0.10));
-  --dsw-shadow-lv3: var(--gaea-shadow-ambient, 0 12px 32px rgb(0 0 0 / 0.14));
+  --dsw-shadow-lv1: var(--gaea-shadow-raised, 0 1px 2px color-mix(in oklch, black 8%, transparent));
+  --dsw-shadow-lv2: var(--gaea-shadow-ambient, 0 6px 18px color-mix(in oklch, black 10%, transparent));
+  --dsw-shadow-lv3: var(--gaea-shadow-ambient, 0 12px 32px color-mix(in oklch, black 14%, transparent));
   --dsw-shadow-lv1-blur: 12px;
-  --dsw-focus-ring-color: var(--gaea-accent, #4a86c8);
+  --dsw-focus-ring-color: var(--gaea-accent);
   --dsw-focus-ring-width: 2px;
-  --dsw-static-neutral-bluish-75: var(--gaea-line-strong, color-mix(in oklch, currentColor 22%, transparent));
+  /* 上游的中性轨道色：兼作画布底与控件底。控件底 = 比卡片深/高一档的内层块色；
+     画布底在 gaea 里另取（见文件末尾的 .ctx-up 覆盖）。 */
+  --dsw-static-neutral-bluish-75: var(--gaea-surface-high, var(--gaea-surface-low, canvas));
+  /* 近黑墨色（上游查找高亮的字色） */
+  --dsw-static-neutral-1000: var(--gaea-ink-primary, currentColor);
+
+  /* 上游样式表还在读、此前没接的几个变量（没定义时解析为空） */
+  --dsw-alias-bg-base: var(--gaea-surface-main, var(--gaea-surface-raised, canvas));
+  --dsw-alias-bg-layer-3: var(--gaea-surface-overlay, var(--gaea-surface-highest, canvas));
+  --dsw-alias-bg-module-platform: var(--gaea-surface-sunken, var(--gaea-surface-low, canvas));
+  --dsw-font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --dsw-radius-md: 10px;
+
+  /* ── 数据色（上游图表读 --color-*-500）──
+     分类色（系统提示词 / 工具定义 / 用户消息 / 注入 / 技能 / 助手 / 工具结果，加上
+     圆环里的思考 / 回复）是上游的十色分类色板：色相两两错开，亮度齐整。亮色下
+     保持上游原值——不接到 gaea 的主题色板上：gaea 每套主题的色板是低饱和邻近色
+     （motion-1 就是主色），接过去十类会糊成一片；也不把红 / 绿 / 琥珀换成 gaea 的
+     状态色（那是为文字对比度调的深色，混进来亮色下会变成深褐 / 墨绿，鲜度不齐）。
+     真正跟系统走的只有中性数据色（零位线 / 事件小旗 / 悬停阴影 / 堆叠底色）→ 墨色。 */
+  --color-neutral-500: var(--gaea-ink-secondary);
+  --color-slate-400: var(--gaea-ink-tertiary);
+  /* 上游的样式表读了它却没有定义（圆环轨道 / 耗时条底色）。 */
+  --color-gray-400: var(--gaea-ink-tertiary);
+}
+
+/* 暗色：上游的宿主（DSH）给自己的色板配了暗色档，这里 vendored 的只有它的一套
+   亮色兜底值——照原样用在 gaea 的深色卡片上，蓝紫色系只有 2.4~2.9 : 1，会沉底。
+   整套等比提亮（色相、饱和度不动）：蓝紫一家（蓝 260 / 靛 277 / 紫 293 / 紫红 304 /
+   粉 354）在圆环和 DNA 里并排出现，动了色相或饱和度就会糊到一起。只在上游视图
+   挂着时生效（data-ds-dark-theme 由挂载点镜像 gaea 的深色开关）。
+   这十个值是上游色板的暗色档（与 vendor 的 tailwind.css 同色相同饱和度），属于
+   数据色板定义，不走 gaea 令牌。 */
+body[data-ds-dark-theme] {
+  --color-red-500: oklch(72% 0.21 25);
+  --color-orange-500: oklch(78% 0.17 48);
+  --color-amber-500: oklch(84% 0.15 70);
+  --color-green-500: oklch(80% 0.18 150);
+  --color-teal-500: oklch(78% 0.13 182.5);
+  --color-blue-500: oklch(74% 0.214 260);
+  --color-indigo-500: oklch(70% 0.233 277);
+  --color-violet-500: oklch(72% 0.25 293);
+  --color-purple-500: oklch(74% 0.265 304);
+  --color-pink-500: oklch(77% 0.241 354);
+}
+
+/* 上游的两个 --lc-* 中间变量在 gaea 里要分开取：
+   · 画布：上游自己铺一层画布色、卡片浮在上面。gaea 的页面本身就是那一层，
+     画布透出页面底色（透明），卡片靠「比页面深一档 + 边框 + 阴影」浮起来。
+   · 控件底（小卡 / 开关组的底）：上游亮色下让画布色兼这一职，在 gaea 里该取比
+     卡片高一档的内层块色。 */
+.ctx-up {
+  --lc-canvas: transparent;
+  --lc-control-track: var(--dsw-alias-bg-layer-2);
 }

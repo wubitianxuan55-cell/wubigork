@@ -352,6 +352,9 @@ export const GAEA_METHOD_FACETS = {
   ContextView: "work",
   ContextDna: "work",
   ContextCommands: "work",
+  // 上下文请求头档案与步详情正文的会话分页（WenxueB）：图文上下文页消费，归 work。
+  ContextHeaders: "work",
+  ContextConversationPage: "work",
   ContextSurface: "work",
   ContextInsights: "work",
   FamilyEvents: "work",

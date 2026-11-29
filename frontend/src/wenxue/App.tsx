@@ -46,6 +46,7 @@ import { WorkspacePane } from "./components/WorkspacePane";
 import { ChatTabs, CHAT_VIEW_TAB_IDS, type ChatTabId } from "./components/ChatTabs";
 import { ContextViewSwitch } from "./components/ContextViewSwitch";
 import { InsightsSwitch } from "./components/InsightsSwitch";
+import { FleetSwitch } from "./components/FleetSwitch";
 import { ContextModal, ContextPill } from "./components/ContextModal";
 import { TrajectoryView } from "./components/TrajectoryView";
 import { SubagentThread } from "./components/SubagentThread";
@@ -59,7 +60,7 @@ import { SelectionToComposer } from "./components/SelectionToComposer";
 import { NewSessionToast, JobDoneNotifier, RunStatus } from "./components/AppStatus";
 
 import { exportAsMarkdown } from "./lib/export";
-import type { SessionMeta, SubagentRunView, TaskTemplate, WorkspaceView } from "./lib/types";
+import type { SubagentRunView, TaskTemplate, WorkspaceView } from "./lib/types";
 import { useTodoExtractor } from "./hooks/useTodoExtractor";
 import { useModeManager } from "./hooks/useModeManager";
 import { useSessionManager } from "./hooks/useSessionManager";
@@ -119,6 +120,12 @@ export default function App() {
   // 2.5e /context 居中弹层（dsh 同名能力）。ctxModalRef 非空 = 查看该子代理。
   const [ctxModalOpen, setCtxModalOpen] = useState(false);
   const [ctxModalRef, setCtxModalRef] = useState<string | null>(null);
+  // 上下文页里点开某个子代理 → 弹层看它的上下文。回调身份稳定（取数源经 ref
+  // 读它，App 每次渲染不会让上游视图重挂）。
+  const openSubagentContext = useCallback((ref: string) => {
+    setCtxModalRef(ref);
+    setCtxModalOpen(true);
+  }, []);
   const [chatTab, setChatTab] = useState<ChatTabId>(() => {
     try {
       const saved = readWorkbenchValue("gaea.chatTab");
@@ -909,24 +916,13 @@ export default function App() {
                       <ContextViewSwitch
                         running={state.running}
                         sessionPath={currentSessionPath ?? undefined}
-                        contextWindow={state.context.window}
-                        showAgentNetwork={false}
-                        onViewSubagentContext={(ref) => {
-                          setCtxModalRef(ref);
-                          setCtxModalOpen(true);
-                        }}
-                        sessionName={
-                          currentSessionPath
-                            ? sessionTitle(
-                                (sidebarSessions.find((s) => s.path === currentSessionPath) ?? { path: currentSessionPath, title: "", preview: "" }) as SessionMeta,
-                                currentSessionPath.split(/[/]/).pop() ?? "",
-                              )
-                            : undefined
-                        }
-                        model={state.meta?.label ?? undefined}
+                        onViewSubagentContext={openSubagentContext}
                       />
                     )}
                     {chatTab === "insights" && <InsightsSwitch />}
+                    {chatTab === "fleet" && (
+                      <FleetSwitch sessionPath={currentSessionPath ?? undefined} running={state.running} onViewSubagentContext={openSubagentContext} />
+                    )}
                     {chatTab === "characters" && (
                       <Suspense fallback={null}>
                         <WenxueCharacterHub />
@@ -1186,16 +1182,6 @@ export default function App() {
         title={ctxModalRef ? `子代理上下文 · ${ctxModalRef}` : undefined}
         running={state.running}
         sessionPath={currentSessionPath ?? undefined}
-        contextWindow={state.context.window}
-        sessionName={
-          currentSessionPath
-            ? sessionTitle(
-                (sidebarSessions.find((s) => s.path === currentSessionPath) ?? { path: currentSessionPath, title: "", preview: "" }) as SessionMeta,
-                currentSessionPath.split(/[/]/).pop() ?? "",
-              )
-            : undefined
-        }
-        model={state.meta?.label ?? undefined}
       />
 
       {/* v4.68 task 卡多候选歧义选择器：一张卡同时匹配 ≥2 个 running 子代理

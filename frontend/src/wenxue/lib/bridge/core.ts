@@ -6,7 +6,9 @@ import type {
   CapabilitiesView,
   CommandInfo,
   ContextCommandPage,
+  ConversationPage,
   ContextDnaSample,
+  ContextHeaders,
   ContextInfo,
   ContextNodeDetailView,
   ContextSurfaceSnapshot,
@@ -143,6 +145,12 @@ export interface CoreBindings {
   // 单元素数组可选（Go 变参 → JS 数组，与 Trajectory 同形态）：[path]=按该
   // 会话读取（UI 会话切换语义）；缺省/[]=内核当前会话。
   ContextView(sessionPath: string): Promise<ContextTimeline>;
+  // ContextHeaders 返回全部 request_header 的轻量档案（contextHeaders 投影）。
+  ContextHeaders(sessionPath: string): Promise<ContextHeaders>;
+  // ContextConversationPage 返回会话分页（上游 dsh-context 步详情正文通道）：
+  // throughSeq 所在步骤的日志行按上游历史分页契约出记录。ref 非空 = 读该
+  // 子代理的 transcript；sessionPath 语义同 ContextView。
+  ContextConversationPage(throughSeq: number, ref: string, sessionPath: string): Promise<ConversationPage>;
   // 批量历史请求读取序 DNA（最多 128 个 seq；日志单次折叠）。
   ContextDna(seqs: number[], sessionPath: string): Promise<ContextDnaSample[]>;
   // 命令历史向前分页（400 条常规窗口之外）。

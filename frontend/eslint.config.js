@@ -17,6 +17,8 @@ export default defineConfig([
     'wailsjs', // Wails 生成代码，不进 lint
     '.eslint-out.json',
     '.tmp', // 瞬态产物（esbuild 目检挂具等，gitignored）：bundle 内 legal comments 会触发 eslint 指令错
+    // 上游 dsh-context 的原样副本（contextui/vendor）：只读、随上游版本整体替换，不进 gaea 的 lint
+    'src/gaea/contextui/vendor',
   ]),
   {
     files: ['**/*.{ts,tsx}'],

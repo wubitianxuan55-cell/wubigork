@@ -62,8 +62,16 @@ export function WenxueContextCommands(arg1, arg2, arg3) {
   return window['go']['app']['WenxueB']['WenxueContextCommands'](arg1, arg2, arg3);
 }
 
+export function WenxueContextConversationPage(arg1, arg2, arg3) {
+  return window['go']['app']['WenxueB']['WenxueContextConversationPage'](arg1, arg2, arg3);
+}
+
 export function WenxueContextDna(arg1, arg2) {
   return window['go']['app']['WenxueB']['WenxueContextDna'](arg1, arg2);
+}
+
+export function WenxueContextHeaders(arg1) {
+  return window['go']['app']['WenxueB']['WenxueContextHeaders'](arg1);
 }
 
 export function WenxueContextInsights(arg1, arg2) {

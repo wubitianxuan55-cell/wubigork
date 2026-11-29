@@ -12,7 +12,7 @@ import type {
 import { delay, emitUpdater } from "./shared";
 import { switchWorkspace } from "./state";
 import type { MakeMockState } from "./state";
-import type { ContextInsightsView } from "../types/context";
+import type { ContextInsightsView, ContextRequestRecord } from "../types/context";
 
 // mock 空间 profile（浏览器演示态）：模块级状态支撑 GaeaSpaceProfileSet 编辑
 // 闭环；真机的 ResolveModel 校验在 Go 侧，演示态非空即收。
@@ -26,7 +26,7 @@ type CoreMethods = Pick<
   AppBindings,
   | "ListWorkspaces" | "PickWorkspace" | "SwitchWorkspace" | "RemoveRecentWorkspace" | "CreateProject"
   | "GaeaSpaceList" | "GaeaSpaceActive" | "GaeaSpaceActivate" | "GaeaSpaceProfiles" | "GaeaSpaceProfileSet"
-  | "ContextUsage" | "ContextHeaders" | "ContextView" | "ContextDna" | "ContextCommands" | "ContextNodeDetail" | "ContextSurface" | "Trajectory" | "AgentNetwork" | "Jobs" | "ContextInsights" | "FamilyEvents"
+  | "ContextUsage" | "ContextHeaders" | "ContextView" | "ContextDna" | "ContextCommands" | "ContextConversationPage" | "ContextNodeDetail" | "ContextSurface" | "Trajectory" | "AgentNetwork" | "Jobs" | "ContextInsights" | "FamilyEvents"
   | "GaeaBrowserObserve" | "GaeaSubagentContextView"
   | "Meta" | "Commands" | "Capabilities"
   | "WenxuePromptGet" | "WenxuePromptSet" | "AdvancedConfigGet"
@@ -79,17 +79,82 @@ export function buildCore(s: MakeMockState): CoreMethods {
       // contextHeaders 投影：mock 无 request_header 持久档，恒空档案。
       return { headers: [] }
     },
+    async ContextConversationPage(_throughSeq: number, _ref?: string, _sessionPath?: string) {
+      // 会话分页 mock：固定一份与下方 ContextView 节点对齐的记录（seq 1 系统提示词
+      // 读取键 / 2 请求头 / 3 注入 / 4 工具结果 / 5 用户 / 6 助手 / 8 识图结果）。
+      const text = (t: string) => [{ type: "text", text: t }];
+      return {
+        records: [
+          { type: "system/message", seq: 1, data: { message: { content: text("你是 gaea 办公助手。按用户目标拆解任务；工具结果必须核验后再作答。") } } },
+          { type: "request/header", seq: 2, data: { header: { tools: [
+            { name: "read_file", description: "读取工作区文件", schema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } },
+            { name: "vision", description: "识图", schema: { type: "object", properties: { image_path: { type: "string" } } } },
+          ] } } },
+          { type: "user/message", seq: 3, data: { content: text("Referenced context:\n\n<file path=\"internal/gaea/config/config.go\">…</file>") } },
+          { type: "tool/call", seq: 4, data: { callId: "c4", name: "read_file", arguments: '{"path":"internal/gaea/config/config.go"}' } },
+          { type: "tool/result", seq: 4, data: { message: { toolCallId: "c4", isError: false, content: text("package main …") } } },
+          { type: "user/message", seq: 5, data: { content: text("帮我梳理 config 装载链路（mock 跳转锚点样例）") } },
+          { type: "assistant/message", seq: 6, data: { message: { content: [
+            { type: "reasoning", text: "先看 Load() 的调用方…" },
+            { type: "text", text: "好的，config 装载从 Load() 入口…（mock 跳转锚点样例）" },
+          ] } } },
+          { type: "tool/call", seq: 8, data: { callId: "c8", name: "vision", arguments: '{"image_path":"reports/季度报表.png"}' } },
+          { type: "tool/result", seq: 8, data: { message: { toolCallId: "c8", isError: false, content: text("图中是一张季度报表截图（mock 样例：图片缩略卡走查）") } } },
+        ],
+      };
+    },
 
     async ContextView(_sessionPath?: string) {
       // 浏览器开发 mock：固定一份与效果图形态一致的快照。
+      // 多步趋势（3 轮 12 步）：上游时间线要有多根柱才看得出 DNA / 标记点 / 按轮聚合；
+      // 序号接在单步样例（seq 1~31）之后，原有节点与文件的序号不动。
+      const trend: ContextRequestRecord[] = [];
+      let trendSeq = 33;
+      [4, 5, 3].forEach((steps, turnIndex) => {
+        for (let step = 1; step <= steps; step++) {
+          trend.push({
+            seq: trendSeq, responseSeq: trendSeq + 1, ts: 1750000100 + trendSeq, turn: turnIndex + 2, step,
+            provider: "gaea", model: turnIndex === 0 ? "glm-a" : "glm-x",
+            category: { system: 2100, tools: 10400, user: 20, skill: step % 3 === 0 ? 300 : 0, inject: 21000 + step * 800, assistant: 1200 + step * 2600, tool: 8000 + step * 4200 + turnIndex * 9000 },
+            promptTokens: 46000 + trendSeq * 900, outputTokens: 40 + step * 12, cacheHitTokens: 45000 + trendSeq * 890, cacheMissTokens: 900 + step,
+            activeMs: 8000 + step * 500,
+          });
+          trendSeq += 2;
+        }
+        trendSeq += 1;
+      });
       return {
         ok: true,
         window: 1_000_000,
+        model: "glm-x",
+        provider: "gaea",
         current: { system: 2100, tools: 10400, user: 20, skill: 0, inject: 21900, assistant: 93400, tool: 114000 },
-        stats: { turns: 2, steps: 60, injects: 6, compacts: 0, prunes: 0, toolCalls: 279, images: 0, cacheHitPercent: 99.57, costEstimate: 3.83 },
+        stats: { turns: 5, steps: 72, injects: 7, compacts: 1, prunes: 1, toolCalls: 291, images: 0, skills: 4, cacheHitPercent: 99.57, costEstimate: 3.83 },
+        toolTally: { read_file: 38, write_file: 12, grep: 9, bash: 3 },
+        humanInputs: 4,
+        answers: 13,
+        lastUser: "帮我梳理 config 装载链路",
+        currentAssistant: { reasoning: 23400, answerTokens: 51200, callTokens: 18800 },
+        timing: {
+          wallMs: 262_000, ttftMs: 38_000, genMs: 121_000, calls: 13, toolsMs: 24_000, toolCalls: 9,
+          reasoningMs: 31000, reasoningBlocks: 9, textMs: 84000, textBlocks: 13, outputTokens: 1730,
+        },
+        // 逐步计时段（秒粒度）：最近三步。
+        spans: [
+          { kind: "ttft", start: 1750000133, end: 1750000135 },
+          { kind: "reasoning", start: 1750000135, end: 1750000138 },
+          { kind: "text", start: 1750000138, end: 1750000141 },
+          { kind: "tools", start: 1750000142, end: 1750000144 },
+          { kind: "ttft", start: 1750000147, end: 1750000149 },
+          { kind: "reasoning", start: 1750000149, end: 1750000152 },
+          { kind: "text", start: 1750000152, end: 1750000155 },
+          { kind: "ttft", start: 1750000159, end: 1750000160 },
+          { kind: "text", start: 1750000160, end: 1750000163 },
+          { kind: "tools", start: 1750000164, end: 1750000166 },
+        ],
         requests: [
           {
-            seq: 8, ts: 1750000000, turn: 1, step: 1,
+            seq: 8, responseSeq: 9, ts: 1750000000, turn: 1, step: 1, provider: "gaea", model: "glm-x",
             category: { system: 2100, tools: 10400, user: 20, skill: 0, inject: 21000, assistant: 1200, tool: 8000 },
             briefUser: "grep C:\\AI\\wubigrok\\internal\\gaea\\config",
             briefResp: "read C:\\AI\\wubigrok\\internal\\gaea\\config\\config.go",
@@ -107,11 +172,15 @@ export function buildCore(s: MakeMockState): CoreMethods {
               ],
             },
           },
+          ...trend,
         ],
         events: [
           { kind: "inject", seq: 2, delta: 10500, source: "指令注入 · .gaea\\AGENTS.md", turn: 1, step: 4, ts: 1750000000 },
-          { kind: "compact", seq: 30, delta: -535500, source: "ratio", turn: 2, step: 20, ts: 1750000100 },
+          { kind: "compact", seq: 30, delta: -535500, count: 3, source: "ratio", turn: 2, step: 20, ts: 1750000100 },
           { kind: "prune", seq: 31, delta: 0, source: "bash", turn: 2, step: 21, ts: 1750000101 },
+          { kind: "switch", seq: 40, delta: 0, from: "glm-a", to: "glm-x", turn: 2, step: 1, ts: 1750000140 },
+          { kind: "agent", seq: 52, delta: 0, name: "核对工程量清单", turn: 3, step: 2, ts: 1750000152 },
+          { kind: "ask", seq: 66, delta: 0, name: "选口径", items: ["清单口径", "定额口径"], count: 1, turn: 3, step: 3, ts: 1750000166 },
         ],
         nodes: [
           { seq: 1, cat: "system", tokens: 2100 },
@@ -121,6 +190,8 @@ export function buildCore(s: MakeMockState): CoreMethods {
           { seq: 5, cat: "user", tokens: 20, text: "帮我梳理 config 装载链路（mock 跳转锚点样例）" },
           { seq: 6, cat: "assistant", tokens: 1200, text: "好的，config 装载从 Load() 入口…（mock 跳转锚点样例）" },
           { seq: 8, cat: "tool", tokens: 500, text: "图中是一张季度报表截图（mock 样例：图片缩略卡走查）", tool: "vision" },
+          { seq: 36, ts: 1750000136, cat: "assistant", tokens: 12400, text: "先核对清单，再对照图纸逐项看。", reasoning: 2100, answerTokens: 6300, callTokens: 4000 },
+          { seq: 45, ts: 1750000145, cat: "skill", tokens: 300, text: "技能正文 …", tool: "run_skill", name: "造价-结算" },
         ],
         archive: [],
         // 2.5e 成本 hover 走查样例：最近一次用量上报的单价（每 1M tokens）

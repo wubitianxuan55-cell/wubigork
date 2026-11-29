@@ -118,6 +118,10 @@ export function GaeaContextCommands(arg1, arg2, arg3) {
   return window['go']['app']['OfficeB']['GaeaContextCommands'](arg1, arg2, arg3);
 }
 
+export function GaeaContextConversationPage(arg1, arg2, arg3) {
+  return window['go']['app']['OfficeB']['GaeaContextConversationPage'](arg1, arg2, arg3);
+}
+
 export function GaeaContextDna(arg1, arg2) {
   return window['go']['app']['OfficeB']['GaeaContextDna'](arg1, arg2);
 }

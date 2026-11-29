@@ -1,32 +1,39 @@
-// Fleet tab: the vendored upstream fleet view over gaea's agent network.
-import { useMemo, useState, type ReactElement } from 'react'
-import { makeAgentHeads } from '../vendor/src/client/agentHeads'
+// Fleet tab: the vendored upstream fleet view over gaea's agent family. Shares
+// useContextSession with the context tab: same timeline head through the seat
+// projection (so the mission pulse has requests / events / nodes), same sessions
+// face (rows carry each member's own projections), same routes (/fleet, /heads).
+import { useMemo, type ReactElement } from 'react'
+import type { AgentNetwork } from '../../lib/types'
 import { makeFleetView } from '../vendor/src/client/components/fleetView'
-import { makeFleetFace } from '../adapter/fleetFace'
-import { makeHost, makeTranslate } from '../adapter/host'
-import { installFamilyService, installRouteTransport, installRunsService, installTimelineService } from '../adapter/overviewBridge'
+import type { ContextSource } from '../adapter/routeHub'
+import { useContextSession } from './useContextSession'
+import { useUpstreamTheme } from './upstreamTheme'
 import '../vendorStyles'
 import './context-view-shim.css'
-import type { AgentNetwork } from '../../lib/types'
 
-export function FleetMount(props: {
+export interface FleetMountProps {
   sessionPath: string
-  network: AgentNetwork | null
-  fetchTimeline: (sessionPath: string) => Promise<import('../../lib/types/context').ContextTimeline>
-  fetchFamily: (sessionPath: string) => Promise<unknown>
-  fetchRuns: (sessionPath: string) => Promise<unknown>
-}): ReactElement {
-  useState(() => installRouteTransport())
-  useState(() => installTimelineService(props.fetchTimeline))
-  useState(() => installFamilyService(props.fetchFamily))
-  useState(() => installRunsService(props.fetchRuns))
-  const face = useMemo(() => makeFleetFace(props.network, props.sessionPath), [props.network, props.sessionPath])
-  const host = useMemo(() => makeHost(makeTranslate(), { sessions: face }), [face])
-  const heads = useMemo(() => makeAgentHeads(), [])
-  const Body = useMemo(() => makeFleetView(host.ctx, host.kit, heads), [host, heads])
+  source: ContextSource
+  reloadKey?: number
+  network?: AgentNetwork | null
+  locale?: string
+  dark?: boolean
+}
+
+export function FleetMount(props: FleetMountProps): ReactElement {
+  useUpstreamTheme(props.dark)
+  const session = useContextSession({
+    sessionPath: props.sessionPath,
+    source: props.source,
+    reloadKey: props.reloadKey ?? 0,
+    network: props.network ?? null,
+    locale: props.locale ?? 'zh',
+  })
+  const host = session.host
+  const Body = useMemo(() => makeFleetView(host.ctx, host.kit, host.heads), [host])
   return (
     <div className="ctx-up">
-      <Body sessionId={props.sessionPath} />
+      <Body sessionId={props.sessionPath} useProjection={session.useProjection} />
     </div>
   )
 }

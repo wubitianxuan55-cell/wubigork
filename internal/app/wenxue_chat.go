@@ -585,7 +585,8 @@ func (a *App) wenxueSessionPathArg(args []string) []string {
 
 // WenxueContextView/WenxueContextNodeDetail/WenxueContextSurface/
 // WenxueContextCommands/WenxueContextDna/WenxueContextInsights/WenxueTrajectory/
-// WenxueAgentNetwork/WenxueFamilyEvents/WenxueSubagentContextView 看板族：
+// WenxueAgentNetwork/WenxueFamilyEvents/WenxueSubagentContextView/
+// WenxueContextHeaders/WenxueContextConversationPage 看板族：
 // 一行委托办公实现（显式路径语义），仅缺省解析换图文当前会话。
 
 func (a *App) WenxueContextView(sessionPath ...string) (contextview.ContextTimeline, error) {
@@ -602,6 +603,17 @@ func (a *App) WenxueContextSurface(seq int64, sessionPath ...string) (contextvie
 
 func (a *App) WenxueContextCommands(beforeSeq int64, limit int, sessionPath ...string) (contextview.CommandPage, error) {
 	return a.GaeaContextCommands(beforeSeq, limit, a.wenxueSessionPathArg(sessionPath)...)
+}
+
+// WenxueContextHeaders / WenxueContextConversationPage：请求头档案与步详情正文
+// 的会话分页（上游 dsh-context 的 contextHeaders 投影与 remote.session.page），
+// 同族委托。
+func (a *App) WenxueContextHeaders(sessionPath ...string) (contextview.ContextHeaders, error) {
+	return a.GaeaContextHeaders(a.wenxueSessionPathArg(sessionPath)...)
+}
+
+func (a *App) WenxueContextConversationPage(throughSeq int64, ref string, sessionPath ...string) (contextview.ConversationPage, error) {
+	return a.GaeaContextConversationPage(throughSeq, ref, a.wenxueSessionPathArg(sessionPath)...)
 }
 
 func (a *App) WenxueContextDna(seqs []int64, sessionPath ...string) ([]contextview.DnaSample, error) {

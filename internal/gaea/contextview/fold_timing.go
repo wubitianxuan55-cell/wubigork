@@ -39,6 +39,18 @@ func (f *folding) timingToken(e session.LogEntry) {
 	f.genStart = e.Ts
 	if start, ok := f.timingStepBase(e.Ts); ok {
 		f.timing.TTFTMs += (e.Ts - start) * 1000
+		f.pushSpan(spanTTFT, start, e.Ts)
+	}
+}
+
+// pushSpan 追加一段计时区间（端点 unix 秒；空段跳过），超出 maxSpans 丢最旧。
+func (f *folding) pushSpan(kind string, start, end int64) {
+	if start <= 0 || end <= start {
+		return
+	}
+	f.spans = append(f.spans, TimingSpan{Kind: kind, Start: start, End: end})
+	if len(f.spans) > maxSpans {
+		f.spans = append([]TimingSpan(nil), f.spans[len(f.spans)-maxSpans:]...)
 	}
 }
 
@@ -62,7 +74,9 @@ func (f *folding) timingSpan(e session.LogEntry, reasoning bool) {
 	}
 }
 
-// timingSpanFlush 在 message 关闭时把段入账（块数=有该类增量的步数）。
+// timingSpanFlush 在 message 关闭时把段入账（块数=有该类增量的步数），并落
+// 两段计时区间（条带数据源）：每条增量落在它那一秒里，所以区间右端取
+// 「末条 + 1 秒」；思考与回复在同一秒交界时回复段从思考段右端起算，不重叠。
 func (f *folding) timingSpanFlush() {
 	if f.reasoningStart != 0 && f.reasoningLast > f.reasoningStart {
 		f.timing.ReasoningMs += (f.reasoningLast - f.reasoningStart) * 1000
@@ -75,6 +89,14 @@ func (f *folding) timingSpanFlush() {
 	}
 	if f.textStart != 0 {
 		f.timing.TextBlocks++
+	}
+	cursor := int64(0)
+	if f.reasoningStart != 0 {
+		cursor = f.reasoningLast + 1
+		f.pushSpan(spanReasoning, f.reasoningStart, cursor)
+	}
+	if f.textStart != 0 {
+		f.pushSpan(spanText, max64(f.textStart, cursor), f.textLast+1)
 	}
 	f.reasoningStart = 0
 	f.reasoningLast = 0
@@ -94,6 +116,7 @@ func (f *folding) timingAssistant(e session.LogEntry) {
 		}
 	} else if start, ok := f.timingStepBase(e.Ts); ok {
 		f.timing.TTFTMs += (e.Ts - start) * 1000
+		f.pushSpan(spanTTFT, start, e.Ts)
 	}
 	f.genStart = 0
 }
@@ -130,6 +153,7 @@ func (f *folding) timingToolResult(e session.LogEntry) {
 	ms := (e.Ts - o.ts) * 1000
 	f.timing.ToolsMs += ms
 	f.timing.ToolCalls++
+	f.pushSpan(spanTools, o.ts, e.Ts+1)
 	name := p.Name
 	if name == "" {
 		name = o.name
@@ -223,4 +247,11 @@ func (f *folding) timingToolsRanked() []ToolTiming {
 func (t ContextTiming) nonZero() bool {
 	return t.WallMs > 0 || t.TTFTMs > 0 || t.GenMs > 0 || t.Calls > 0 ||
 		t.ToolsMs > 0 || t.ToolCalls > 0 || len(t.Tools) > 0
+}
+
+func max64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }

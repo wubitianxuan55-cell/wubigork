@@ -72,6 +72,8 @@ export function GaeaContext():Promise<app.ContextInfo>;
 
 export function GaeaContextCommands(arg1:number,arg2:number,arg3:string):Promise<contextview.CommandPage>;
 
+export function GaeaContextConversationPage(arg1:number,arg2:string,arg3:string):Promise<contextview.ConversationPage>;
+
 export function GaeaContextDna(arg1:Array<number>,arg2:string):Promise<Array<contextview.DnaSample>>;
 
 export function GaeaContextHeaders(arg1:string):Promise<contextview.ContextHeaders>;

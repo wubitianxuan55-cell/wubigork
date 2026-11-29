@@ -30,7 +30,9 @@ func (b *WenxueB) WenxueCapabilities() CapabilitiesView { return b.a.WenxueCapab
 func (b *WenxueB) WenxueCommands() []CommandInfo { return b.a.WenxueCommands() }
 func (b *WenxueB) WenxueContext() ContextInfo { return b.a.WenxueContext() }
 func (b *WenxueB) WenxueContextCommands(beforeSeq int64, limit int, sessionPath string) (contextview.CommandPage, error) { return b.a.WenxueContextCommands(beforeSeq, limit, sessionPath) }
+func (b *WenxueB) WenxueContextConversationPage(throughSeq int64, ref string, sessionPath string) (contextview.ConversationPage, error) { return b.a.WenxueContextConversationPage(throughSeq, ref, sessionPath) }
 func (b *WenxueB) WenxueContextDna(seqs []int64, sessionPath string) ([]contextview.DnaSample, error) { return b.a.WenxueContextDna(seqs, sessionPath) }
+func (b *WenxueB) WenxueContextHeaders(sessionPath string) (contextview.ContextHeaders, error) { return b.a.WenxueContextHeaders(sessionPath) }
 func (b *WenxueB) WenxueContextInsights(rangeKey string, includeArchived bool) (contextview.ContextInsights, error) { return b.a.WenxueContextInsights(rangeKey, includeArchived) }
 func (b *WenxueB) WenxueContextNodeDetail(seq int64, sessionPath string) (contextview.NodeDetail, error) { return b.a.WenxueContextNodeDetail(seq, sessionPath) }
 func (b *WenxueB) WenxueContextSurface(seq int64, sessionPath string) (contextview.SurfaceSnapshot, error) { return b.a.WenxueContextSurface(seq, sessionPath) }

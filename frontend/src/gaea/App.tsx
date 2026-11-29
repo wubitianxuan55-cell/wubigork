@@ -59,7 +59,7 @@ import { NewSessionToast, JobDoneNotifier, RunStatus } from "./components/AppSta
 import { ComputerStatusBar } from "./components/ComputerStatusBar";
 
 import { exportAsMarkdown } from "./lib/export";
-import type { SessionMeta, TaskTemplate } from "./lib/types";
+import type { TaskTemplate } from "./lib/types";
 import type { OfficeRunModeViewB } from "./lib/bridge/model";
 import { useTodoExtractor } from "./hooks/useTodoExtractor";
 import { useModeManager } from "./hooks/useModeManager";
@@ -106,6 +106,12 @@ export default function App() {
   // 2.5e /context 居中弹层（dsh 同名能力）。ctxModalRef 非空 = 查看该子代理。
   const [ctxModalOpen, setCtxModalOpen] = useState(false);
   const [ctxModalRef, setCtxModalRef] = useState<string | null>(null);
+  // 上下文页 / 编队页里点开某个子代理 → 弹层看它的上下文。回调身份稳定（取数源
+  // 经 ref 读它，App 每次渲染不会让上游视图重挂）。
+  const openSubagentContext = useCallback((ref: string) => {
+    setCtxModalRef(ref);
+    setCtxModalOpen(true);
+  }, []);
   // 每次冷启动先落到新建会话的「对话」首页；页签持久化只服务本次运行内
   // 的办公工作台切换，不再把上次停留的上下文/记忆等页签带到首屏。
   const [chatTab, setChatTab] = useState<ChatTabId>("chat");
@@ -957,25 +963,13 @@ export default function App() {
                       <ContextViewSwitch
                         running={state.running}
                         sessionPath={currentSessionPath ?? undefined}
-                        contextWindow={state.context.window}
-                        showAgentNetwork={false}
-                        onViewSubagentContext={(ref) => {
-                          setCtxModalRef(ref);
-                          setCtxModalOpen(true);
-                        }}
-                        sessionName={
-                          currentSessionPath
-                            ? sessionTitle(
-                                (sidebarSessions.find((s) => s.path === currentSessionPath) ?? { path: currentSessionPath, title: "", preview: "" }) as SessionMeta,
-                                currentSessionPath.split(/[/]/).pop() ?? "",
-                              )
-                            : undefined
-                        }
-                        model={state.meta?.label ?? undefined}
+                        onViewSubagentContext={openSubagentContext}
                       />
                     )}
                     {chatTab === "insights" && <InsightsSwitch />}
-                    {chatTab === "fleet" && <FleetSwitch sessionPath={currentSessionPath ?? undefined} />}
+                    {chatTab === "fleet" && (
+                      <FleetSwitch sessionPath={currentSessionPath ?? undefined} running={state.running} onViewSubagentContext={openSubagentContext} />
+                    )}
                     {chatTab === "memory" && <MemoryPanel />}
                   </>
                 )}
@@ -1196,16 +1190,6 @@ export default function App() {
         title={ctxModalRef ? `子代理上下文 · ${ctxModalRef}` : undefined}
         running={state.running}
         sessionPath={currentSessionPath ?? undefined}
-        contextWindow={state.context.window}
-        sessionName={
-          currentSessionPath
-            ? sessionTitle(
-                (sidebarSessions.find((s) => s.path === currentSessionPath) ?? { path: currentSessionPath, title: "", preview: "" }) as SessionMeta,
-                currentSessionPath.split(/[/]/).pop() ?? "",
-              )
-            : undefined
-        }
-        model={state.meta?.label ?? undefined}
       />
 
       {/* v4.68 task 卡多候选歧义选择器：一张卡同时匹配 ≥2 个 running 子代理

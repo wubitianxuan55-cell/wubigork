@@ -80,9 +80,21 @@ export const IconChecklistOutlineRegular = makeIcon(CheckSquareOutlined)
 export const IconQueueOutlineRegular = makeIcon(BarsOutlined)
 export const IconUsersOutlineRegular = makeIcon(TeamOutlined)
 
+// 上游给 StateDot 的状态值（agentGraph / missionPulse / commsEvent / commandPanel）：
+// ongoing 运行中、done 完成、failed / error 失败、warning 中止或被拒、loading 读取中、
+// idle 空闲。此前只认 ongoing / done，失败与中止都落成中性灰。
+const STATE_DOT_COLORS: Record<string, string> = {
+  ongoing: 'var(--gaea-state-warning, currentColor)',
+  loading: 'var(--gaea-accent, currentColor)',
+  done: 'var(--gaea-state-success, currentColor)',
+  failed: 'var(--gaea-state-danger, currentColor)',
+  error: 'var(--gaea-state-danger, currentColor)',
+  warning: 'var(--gaea-state-warning, currentColor)',
+}
+
 export function StateDot(props: { state?: string; size?: number; className?: string }): ReactElement {
   const s = props.size ?? 8
-  const color = props.state === 'ongoing' ? 'var(--gaea-state-warning, currentColor)' : props.state === 'done' ? 'var(--gaea-state-success, currentColor)' : 'var(--gaea-label-tertiary, currentColor)'
+  const color = STATE_DOT_COLORS[props.state ?? ''] ?? 'var(--gaea-ink-tertiary, currentColor)'
   return <span className={'inline-block shrink-0 rounded-full ' + (props.className ?? '')} style={{ width: s, height: s, background: color }} />
 }
 
