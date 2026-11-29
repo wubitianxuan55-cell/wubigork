@@ -82,7 +82,7 @@ export const IconUsersOutlineRegular = makeIcon(TeamOutlined)
 
 export function StateDot(props: { state?: string; size?: number; className?: string }): ReactElement {
   const s = props.size ?? 8
-  const color = props.state === 'ongoing' ? 'var(--ak-warning, #faad14)' : props.state === 'done' ? 'var(--ak-success, #52c41a)' : 'var(--ak-fg-faint, #8c8c8c)'
+  const color = props.state === 'ongoing' ? 'var(--gaea-state-warning, currentColor)' : props.state === 'done' ? 'var(--gaea-state-success, currentColor)' : 'var(--gaea-label-tertiary, currentColor)'
   return <span className={'inline-block shrink-0 rounded-full ' + (props.className ?? '')} style={{ width: s, height: s, background: color }} />
 }
 
