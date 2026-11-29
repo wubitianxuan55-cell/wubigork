@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"encoding/xml"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -442,8 +443,9 @@ func TestDiagramGenFlowSerpentineRender(t *testing.T) {
 		OK     bool   `json:"ok"`
 		Path   string `json:"output"`
 		Layout struct {
-			Status     string `json:"status"`
-			IssueCount int    `json:"issue_count"`
+			Status     string   `json:"status"`
+			IssueCount int      `json:"issue_count"`
+			Issues     []string `json:"issues_text"`
 		} `json:"layout"`
 	}
 	if err := json.Unmarshal([]byte(res), &r); err != nil {
@@ -453,12 +455,120 @@ func TestDiagramGenFlowSerpentineRender(t *testing.T) {
 		t.Fatalf("result not ok: %s", res)
 	}
 	if r.Layout.Status != "ok" || r.Layout.IssueCount != 0 {
-		t.Fatalf("量字定框后排版体检应全绿: status=%s issues=%d", r.Layout.Status, r.Layout.IssueCount)
+		t.Fatalf("量字定框后排版体检应全绿: status=%s issues=%d raw=%s",
+			r.Layout.Status, r.Layout.IssueCount, res)
 	}
 	if d := os.Getenv("GAEA_DIAGRAM_DUMP"); d != "" {
 		png, err := os.ReadFile(r.Path)
 		if err == nil {
 			_ = os.WriteFile(filepath.Join(d, "flow_serpentine.png"), png, 0o644)
 		}
+	}
+}
+
+// TestDiagramGenDrawioExport drawio 蒸馏刀③（2026-11-29）：drawio=true 时
+// 同时落 .drawio（mxGraphModel XML，drawio 桌面版可人工精修）。验收=XML 可
+// 解析、结构四件（mxfile/diagram/mxGraphModel/root）齐全、cell 数 ≥ 节点+边+根两枚。
+func TestDiagramGenDrawioExport(t *testing.T) {
+	requireDiagramPython(t)
+	dir := t.TempDir()
+	out := filepath.Join(dir, "org.png")
+	raw, _ := json.Marshal(map[string]interface{}{
+		"title": "组织架构", "kind": "framework", "drawio": true,
+		"nodes": []map[string]interface{}{
+			{"id": "a", "label": "经理", "level": 0},
+			{"id": "b", "label": "一组", "level": 1},
+			{"id": "c", "label": "二组", "level": 1},
+		},
+		"edges": []map[string]interface{}{
+			{"from": "a", "to": "b"}, {"from": "a", "to": "c"},
+		},
+		"output": out,
+	})
+	res, err := (diagramGen{}).Execute(context.Background(), raw)
+	diagramRenderSkip(t, err)
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	var r struct {
+		OK          bool   `json:"ok"`
+		Drawio      string `json:"drawio"`
+		DrawioBytes int64  `json:"drawio_bytes"`
+	}
+	if err := json.Unmarshal([]byte(res), &r); err != nil {
+		t.Fatalf("parse result: %v", err)
+	}
+	if !r.OK || r.Drawio == "" || r.DrawioBytes < 200 {
+		t.Fatalf("drawio 导出缺失: %s", res)
+	}
+	data, err := os.ReadFile(r.Drawio)
+	if err != nil {
+		t.Fatalf("read drawio: %v", err)
+	}
+	var root struct {
+		Diagram []struct {
+			Model struct {
+				Root struct {
+					Cells []struct {
+						ID     string `xml:"id,attr"`
+						Vertex string `xml:"vertex,attr"`
+						Edge   string `xml:"edge,attr"`
+					} `xml:"mxCell"`
+				} `xml:"root"`
+			} `xml:"mxGraphModel"`
+		} `xml:"diagram"`
+	}
+	if err := xml.Unmarshal(data, &root); err != nil {
+		t.Fatalf(".drawio XML 不可解析: %v\n%s", err, data)
+	}
+	if len(root.Diagram) != 1 || len(root.Diagram[0].Model.Root.Cells) < 7 {
+		t.Fatalf("cell 数异常: diagram=%d cells=%d", len(root.Diagram), len(root.Diagram[0].Model.Root.Cells))
+	}
+}
+
+// TestDiagramGenA4Aspect A4 版式刀（2026-11-29 用户令）：14 级长链竖排的
+// 画布高/宽必然超 A4 纵排可用比例（~1.75），渲染器必须自动列分（竖向蛇形）
+// 压回比例内——插入 A4 正文 140mm 版心不再二次缩水。
+func TestDiagramGenA4Aspect(t *testing.T) {
+	requireDiagramPython(t)
+	out := filepath.Join(t.TempDir(), "long_chain.png")
+	nodes := make([]map[string]interface{}, 0, 14)
+	edges := make([]map[string]interface{}, 0, 13)
+	for i := 0; i < 14; i++ {
+		nodes = append(nodes, map[string]interface{}{
+			"id": fmt.Sprintf("s%d", i+1),
+			"label": fmt.Sprintf("施工阶段 %d：交底与验收", i+1),
+		})
+		if i > 0 {
+			edges = append(edges, map[string]interface{}{"from": fmt.Sprintf("s%d", i), "to": fmt.Sprintf("s%d", i+1)})
+		}
+	}
+	raw, _ := json.Marshal(map[string]interface{}{
+		"title": "十四阶段施工流程", "kind": "flow", "layout": "vertical",
+		"nodes": nodes, "edges": edges, "output": out,
+	})
+	res, err := (diagramGen{}).Execute(context.Background(), raw)
+	diagramRenderSkip(t, err)
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	var r struct {
+		OK     bool    `json:"ok"`
+		Aspect float64 `json:"aspect"`
+		Layout struct {
+			Status string `json:"status"`
+		} `json:"layout"`
+	}
+	if err := json.Unmarshal([]byte(res), &r); err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if !r.OK {
+		t.Fatalf("not ok: %s", res)
+	}
+	if r.Aspect > 1.9 {
+		t.Fatalf("A4 列分未生效：aspect=%.2f 应 ≤1.9（%s）", r.Aspect, res)
+	}
+	if r.Layout.Status != "ok" {
+		t.Fatalf("列分后排版体检应全绿: %s", res)
 	}
 }

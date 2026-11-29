@@ -3,6 +3,8 @@ package builtin
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,7 +29,7 @@ func requireSitePlanPython(t *testing.T) {
 // 供底图叠绘测试使用——不依赖任何真实项目资料。
 func makeSyntheticBase(t *testing.T, path string) {
 	t.Helper()
-	code := `
+	code := fmt.Sprintf(`
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -40,7 +42,7 @@ ax.add_patch(mp.Rectangle((0.40, 0.0), 0.05, 1.0, facecolor='#B8B2A6'))
 ax.text(0.5, 0.485, '场内既有道路', fontsize=9, ha='center')
 ax.axis('off')
 fig.savefig(r'%s', dpi=120)
-`
+`, path)
 	py := ""
 	for _, c := range []string{"python", "python3"} {
 		if _, err := exec.LookPath(c); err == nil {
@@ -195,5 +197,130 @@ func TestSitePlanGridCalibration(t *testing.T) {
 			t.Skipf("matplotlib 不可用，跳过: %v", err)
 		}
 		t.Fatalf("grid 校准版应渲染成功: %v", err)
+	}
+}
+
+// TestSitePlanRouteWarnings drawio 蒸馏刀②（2026-11-29）：动线严格穿越非端点
+// 分区时回执必须给 route_warnings——动线路径是业务意图不自动改道，但确定性
+// 检测要让 agent 看见穿越。
+func TestSitePlanRouteWarnings(t *testing.T) {
+	requireSitePlanPython(t)
+	dir := t.TempDir()
+	base := filepath.Join(dir, "base.png")
+	makeSyntheticBase(t, base)
+	out := filepath.Join(dir, "plan.png")
+	raw, _ := json.Marshal(map[string]interface{}{
+		"base_image": base,
+		"items": []map[string]interface{}{
+			{"label": "分区A", "kind": "area",
+				"coords": [][]float64{{0.3, 0.4}, {0.6, 0.4}, {0.6, 0.7}, {0.3, 0.7}}},
+			{"label": "动线", "kind": "line", "color": "#EF6C00",
+				"coords": [][]float64{{0.05, 0.25}, {0.9, 0.25}}},
+		},
+		"legend": false,
+		"output": out,
+	})
+	res, err := (sitePlan{}).Execute(context.Background(), raw)
+	if err != nil {
+		if strings.Contains(err.Error(), "matplotlib") {
+			t.Skipf("matplotlib 不可用，跳过: %v", err)
+		}
+		t.Fatalf("Execute: %v", err)
+	}
+	// 动线 y=0.25 横穿分区 y∈[0.4,0.7] 之外——此例不应告警（线不穿分区）
+	var r struct {
+		OK             bool     `json:"ok"`
+		RouteWarnEmpty []string `json:"route_warnings"`
+	}
+	if err := json.Unmarshal([]byte(res), &r); err != nil || !r.OK {
+		t.Fatalf("result: %v %s", err, res)
+	}
+	if len(r.RouteWarnEmpty) != 0 {
+		t.Fatalf("不穿越的动线不应告警: %v", r.RouteWarnEmpty)
+	}
+
+	// 反例：动线横穿分区内部 → 必须告警
+	raw2, _ := json.Marshal(map[string]interface{}{
+		"base_image": base,
+		"items": []map[string]interface{}{
+			{"label": "分区A", "kind": "area",
+				"coords": [][]float64{{0.3, 0.4}, {0.6, 0.4}, {0.6, 0.7}, {0.3, 0.7}}},
+			{"label": "动线", "kind": "line", "color": "#EF6C00",
+				"coords": [][]float64{{0.1, 0.5}, {0.9, 0.5}}},
+		},
+		"legend": false,
+		"output": out,
+	})
+	res2, err := (sitePlan{}).Execute(context.Background(), raw2)
+	if err != nil {
+		t.Fatalf("Execute(2): %v", err)
+	}
+	var r2 struct {
+		RouteWarnings []string `json:"route_warnings"`
+	}
+	if err := json.Unmarshal([]byte(res2), &r2); err != nil {
+		t.Fatalf("parse(2): %v", err)
+	}
+	if len(r2.RouteWarnings) == 0 {
+		t.Fatalf("穿越分区内部的动线必须告警: %s", res2)
+	}
+}
+
+// TestSitePlanDrawioExport drawio=true：底图内嵌 base64 + 分区外接矩形 +
+// 动线锚点边，XML 可解析且结构齐全。
+func TestSitePlanDrawioExport(t *testing.T) {
+	requireSitePlanPython(t)
+	dir := t.TempDir()
+	base := filepath.Join(dir, "base.png")
+	makeSyntheticBase(t, base)
+	out := filepath.Join(dir, "plan.png")
+	raw, _ := json.Marshal(map[string]interface{}{
+		"base_image": base,
+		"items": []map[string]interface{}{
+			{"label": "分区A", "kind": "area",
+				"coords": [][]float64{{0.2, 0.5}, {0.5, 0.5}, {0.5, 0.8}, {0.2, 0.8}}},
+			{"label": "动线", "kind": "line",
+				"coords": [][]float64{{0.05, 0.3}, {0.4, 0.3}, {0.4, 0.45}}},
+		},
+		"drawio": true, "legend": false,
+		"output": out,
+	})
+	res, err := (sitePlan{}).Execute(context.Background(), raw)
+	if err != nil {
+		if strings.Contains(err.Error(), "matplotlib") {
+			t.Skipf("matplotlib 不可用，跳过: %v", err)
+		}
+		t.Fatalf("Execute: %v", err)
+	}
+	var r struct {
+		OK     bool   `json:"ok"`
+		Drawio string `json:"drawio"`
+	}
+	if err := json.Unmarshal([]byte(res), &r); err != nil || !r.OK || r.Drawio == "" {
+		t.Fatalf("drawio 导出缺失: %v %s", err, res)
+	}
+	data, err := os.ReadFile(r.Drawio)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if !strings.Contains(string(data), "shape=image") || !strings.Contains(string(data), "data:image/png,") {
+		t.Fatalf("底图未内嵌: %d bytes", len(data))
+	}
+	var root struct {
+		Diagram []struct {
+			Model struct {
+				Root struct {
+					Cells []struct {
+						ID string `xml:"id,attr"`
+					} `xml:"mxCell"`
+				} `xml:"root"`
+			} `xml:"mxGraphModel"`
+		} `xml:"diagram"`
+	}
+	if err := xml.Unmarshal(data, &root); err != nil {
+		t.Fatalf(".drawio XML 不可解析: %v", err)
+	}
+	if len(root.Diagram) != 1 || len(root.Diagram[0].Model.Root.Cells) < 6 {
+		t.Fatalf("cell 数异常: %d", len(root.Diagram[0].Model.Root.Cells))
 	}
 }

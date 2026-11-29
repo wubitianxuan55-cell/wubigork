@@ -50,6 +50,8 @@ func (sitePlan) Schema() json.RawMessage {
   "north_arrow":{"type":"boolean","description":"默认 true：右上角指北针"},
   "grid":{"type":"boolean","description":"true=叠加 0.1 间隔参考网格与坐标刻度（校准坐标用，正式出图关闭）"},
   "scale_note":{"type":"string","description":"比例/来源说明（如：底图为项目红线图，布置未按比例校核）"},
+  "drawio":{"type":"boolean","description":"true=同时导出 .drawio（底图内嵌 base64+分区外接矩形+动线 waypoint 边，drawio 桌面版可人工精修）"},
+  "drawio_output":{"type":"string","description":".drawio 输出路径（可选，缺省=输出图同目录同名 .drawio）"},
   "output":{"type":"string","description":"输出图片路径（.png）","default":"site_plan.png"}
 },
 "required":["base_image","items"]
@@ -60,7 +62,9 @@ func (sitePlan) ReadOnly() bool { return false }
 
 func (d sitePlan) WritePaths(args json.RawMessage) ([]string, error) {
 	var p struct {
-		Output string `json:"output,omitempty"`
+		Output       string `json:"output,omitempty"`
+		Drawio       bool   `json:"drawio,omitempty"`
+		DrawioOutput string `json:"drawio_output,omitempty"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return nil, err
@@ -68,7 +72,23 @@ func (d sitePlan) WritePaths(args json.RawMessage) ([]string, error) {
 	if strings.TrimSpace(p.Output) == "" {
 		p.Output = "site_plan.png"
 	}
-	return []string{resolveIn(d.workDir, p.Output)}, nil
+	paths := []string{resolveIn(d.workDir, p.Output)}
+	if p.Drawio {
+		paths = append(paths, resolveIn(d.workDir, d.drawioPathOf(p.Output, p.DrawioOutput)))
+	}
+	return paths, nil
+}
+
+// drawioPathOf 解析 .drawio 落点：显式路径优先，缺省=输出图同目录同名 .drawio。
+func (sitePlan) drawioPathOf(output, drawioOutput string) string {
+	if strings.TrimSpace(drawioOutput) != "" {
+		return drawioOutput
+	}
+	base := strings.TrimSuffix(output, filepath.Ext(output))
+	if base == "" {
+		base = "site_plan"
+	}
+	return base + ".drawio"
 }
 
 func (sitePlan) CompactDescription() string     { return compactDesc["site_plan"] }
@@ -90,6 +110,7 @@ try:
     import matplotlib.patheffects as pe
     from matplotlib.patches import Polygon, Circle, Patch
     from matplotlib.lines import Line2D
+    from xml.sax.saxutils import escape as _xesc
     import matplotlib.font_manager as fm
 except ImportError:
     print(json.dumps({"ok": False, "error": "matplotlib not installed. Run: pip install matplotlib"}))
@@ -230,10 +251,146 @@ layout_report = check_figure_layout(fig, layout_boxes)
 plt.savefig(output, dpi=200, bbox_inches="tight")
 plt.close()
 
+# ── 动线障碍穿越告警（2026-11-29 drawio 蒸馏刀②，确定性检测）─────────────
+# 动线路径是业务意图，不自动改道；线段严格穿过分区（除线段两端点所在分区外）
+# 时在回执列 warning，交 agent 调坐标或 vision 复核。
+def _seg_rect_hit(p1, p2, rect):
+    """Liang-Barsky：线段与矩形严格相交（非贴边/非端点触碰）。"""
+    x0, y0, x1, y1 = rect
+    dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, p1[0] - x0), (dx, x1 - p1[0]), (-dy, p1[1] - y0), (dy, y1 - p1[1])):
+        if p == 0:
+            if q < 0:
+                return False
+        else:
+            r = q / p
+            if p < 0:
+                if r > t1:
+                    return False
+                if r > t0:
+                    t0 = r
+            else:
+                if r < t0:
+                    return False
+                if r < t1:
+                    t1 = r
+    return (t1 - t0) > 1e-6
+
+def _in_rect(p, rect):
+    return rect[0] <= p[0] <= rect[2] and rect[1] <= p[1] <= rect[3]
+
+route_warnings = []
+area_rects = []
+for it in items:
+    if str(it.get('kind')) == 'area':
+        cs = it.get('coords') or []
+        if len(cs) >= 3:
+            xs = [p[0] for p in cs]
+            ys = [p[1] for p in cs]
+            area_rects.append((str(it.get('label', '')), (min(xs), min(ys), max(xs), max(ys))))
+for it in items:
+    if str(it.get('kind')) != 'line':
+        continue
+    lname = str(it.get('label', ''))
+    cs = it.get('coords') or []
+    for si in range(len(cs) - 1):
+        p1, p2 = cs[si], cs[si + 1]
+        for aname, rect in area_rects:
+            if _in_rect(p1, rect) or _in_rect(p2, rect):
+                continue   # 端点在该分区内=起点/终点，属业务意图
+            if _seg_rect_hit(p1, p2, rect):
+                route_warnings.append("动线 '%s' 第 %d 段穿过分区 '%s'（调整坐标绕行或确认意图）"
+                                      % (lname, si + 1, aname))
+
 size_bytes = os.path.getsize(output)
-print(json.dumps({"ok": True, "output": output, "size_bytes": size_bytes,
-                  "items": len(items), "base": {"w": iw, "h": ih},
-                  "layout": layout_report}, ensure_ascii=False))
+
+# ── .drawio 导出（mxGraphModel XML；底图内嵌 base64，分区按外接矩形）──────
+drawio_path = None
+drawio_note = ''
+if params.get('drawio'):
+    import base64
+    dio_out = params.get('drawio_output') or ''
+    if not dio_out:
+        _base = os.path.splitext(output)[0]
+        dio_out = (_base if _base else 'site_plan') + '.drawio'
+    with open(base_image, 'rb') as f:
+        b64 = base64.b64encode(f.read()).decode('ascii')
+    L = []
+    L.append('<mxfile host="gaea" agent="gaea-site_plan" version="26.0.3">')
+    L.append('  <diagram id="gaea-site-1" name="%s">' % _xesc(title or 'Page-1'))
+    L.append('    <mxGraphModel dx="1200" dy="800" grid="0" gridSize="10" guides="1" '
+             'tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" '
+             'pageWidth="850" pageHeight="1100" math="0" shadow="0">')
+    L.append('      <root>')
+    L.append('        <mxCell id="0"/>')
+    L.append('        <mxCell id="1" parent="0"/>')
+    L.append('        <mxCell id="baseimg" value="" style="shape=image;imageAspect=0;aspect=fixed;'
+             'image=data:image/png,%s;" vertex="1" parent="1">' % b64)
+    L.append('          <mxGeometry x="0" y="0" width="%d" height="%d" as="geometry"/>' % (iw, ih))
+    L.append('        </mxCell>')
+    q = {'"': '&quot;', "'": '&apos;'}
+    # 分区=外接矩形（多边形保真交给 PNG；XML 侧可精修位置/大小/配色）
+    for i2, it in enumerate(items):
+        kind2 = str(it.get('kind', 'area'))
+        cs = it.get('coords') or []
+        c2 = str(it.get('color') or PALETTE[i2 % len(PALETTE)])
+        label2 = str(it.get('label', ''))
+        if kind2 == 'area' and len(cs) >= 3:
+            xs = [p[0] for p in cs]
+            ys = [p[1] for p in cs]
+            L.append('        <mxCell id="z%d" value="%s" style="rounded=0;whiteSpace=wrap;html=1;'
+                     'fillColor=%s;fillOpacity=30;strokeColor=%s;fontSize=11;" vertex="1" parent="1">'
+                     % (i2, _xesc(label2, q), c2, c2))
+            L.append('          <mxGeometry x="%.0f" y="%.0f" width="%.0f" height="%.0f" as="geometry"/>'
+                     % (min(xs) * iw, ih * (1 - max(ys)), (max(xs) - min(xs)) * iw, (max(ys) - min(ys)) * ih))
+            L.append('        </mxCell>')
+        elif kind2 == 'line' and len(cs) >= 2:
+            L.append('        <mxCell id="la%d" value="" style="fillColor=none;strokeColor=none;" vertex="1" parent="1">' % i2)
+            L.append('          <mxGeometry x="%.0f" y="%.0f" width="1" height="1" as="geometry"/>'
+                     % (cs[0][0] * iw, ih * (1 - cs[0][1])))
+            L.append('        </mxCell>')
+            L.append('        <mxCell id="lb%d" value="" style="fillColor=none;strokeColor=none;" vertex="1" parent="1">' % i2)
+            L.append('          <mxGeometry x="%.0f" y="%.0f" width="1" height="1" as="geometry"/>'
+                     % (cs[-1][0] * iw, ih * (1 - cs[-1][1])))
+            L.append('        </mxCell>')
+            pts = []
+            for p in cs[1:-1]:
+                pts.append('          <mxPoint x="%.0f" y="%.0f"/>' % (p[0] * iw, ih * (1 - p[1])))
+            L.append('        <mxCell id="l%d" value="%s" style="html=1;endArrow=block;strokeColor=%s;'
+                     'strokeWidth=2;" edge="1" parent="1" source="la%d" target="lb%d">'
+                     % (i2, _xesc(label2, q), c2, i2, i2))
+            L.append('          <mxGeometry relative="1" as="geometry">')
+            if pts:
+                L.append('            <Array as="points">')
+                L.extend(pts)
+                L.append('            </Array>')
+            L.append('          </mxGeometry>')
+            L.append('        </mxCell>')
+        elif kind2 == 'point' and len(cs) == 1:
+            L.append('        <mxCell id="p%d" value="%s" style="ellipse;html=1;fillColor=%s;'
+                     'strokeColor=#ffffff;fontSize=11;" vertex="1" parent="1">'
+                     % (i2, _xesc(label2, q), c2))
+            L.append('          <mxGeometry x="%.0f" y="%.0f" width="14" height="14" as="geometry"/>'
+                     % (cs[0][0] * iw - 7, ih * (1 - cs[0][1]) - 7))
+            L.append('        </mxCell>')
+    L.append('      </root>')
+    L.append('    </mxGraphModel>')
+    L.append('  </diagram>')
+    L.append('</mxfile>')
+    with open(dio_out, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(L))
+    drawio_path = dio_out
+    drawio_note = '底图内嵌 base64；分区按外接矩形导出（多边形保真看 PNG）；动线=锚点+waypoint 边'
+
+result = {"ok": True, "output": output, "size_bytes": size_bytes,
+          "items": len(items), "base": {"w": iw, "h": ih},
+          "layout": layout_report, "route_warnings": route_warnings}
+if drawio_path:
+    result["drawio"] = drawio_path
+    result["drawio_bytes"] = os.path.getsize(drawio_path)
+    result["drawio_note"] = drawio_note
+print(json.dumps(result, ensure_ascii=False))
 `
 
 func (d sitePlan) Execute(ctx context.Context, args json.RawMessage) (string, error) {
@@ -246,12 +403,14 @@ func (d sitePlan) Execute(ctx context.Context, args json.RawMessage) (string, er
 			Color  string      `json:"color,omitempty"`
 			Weight float64     `json:"weight,omitempty"`
 		} `json:"items"`
-		Title      string `json:"title,omitempty"`
-		Legend     *bool  `json:"legend,omitempty"`
-		NorthArrow *bool  `json:"north_arrow,omitempty"`
-		Grid       bool   `json:"grid,omitempty"`
-		ScaleNote  string `json:"scale_note,omitempty"`
-		Output     string `json:"output,omitempty"`
+		Title        string `json:"title,omitempty"`
+		Legend       *bool  `json:"legend,omitempty"`
+		NorthArrow   *bool  `json:"north_arrow,omitempty"`
+		Grid         bool   `json:"grid,omitempty"`
+		Drawio       bool   `json:"drawio,omitempty"`
+		DrawioOutput string `json:"drawio_output,omitempty"`
+		ScaleNote    string `json:"scale_note,omitempty"`
+		Output       string `json:"output,omitempty"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("参数无效: %w", err)
@@ -334,16 +493,31 @@ func (d sitePlan) Execute(ctx context.Context, args json.RawMessage) (string, er
 	}
 
 	payload, _ := json.Marshal(map[string]interface{}{
-		"base_image":  base,
-		"items":       p.Items,
-		"title":       p.Title,
-		"legend":      legendOn,
-		"north_arrow": northOn,
-		"grid":        p.Grid,
-		"scale_note":  p.ScaleNote,
-		"output":      p.Output,
+		"base_image":    base,
+		"items":         p.Items,
+		"title":         p.Title,
+		"legend":        legendOn,
+		"north_arrow":   northOn,
+		"grid":          p.Grid,
+		"drawio":        p.Drawio,
+		"drawio_output": p.DrawioOutput,
+		"scale_note":    p.ScaleNote,
+		"output":        p.Output,
 	})
-	cmd := exec.CommandContext(ctx, py, "-c", sitePlanScript)
+	// 脚本含底图叠绘+告警+drawio 导出，接近/超过 Windows ~32K 命令行上限：
+	// 与 diagram_gen 同款落临时文件执行，用完即删。
+	tmp, err := os.CreateTemp("", "gaea_siteplan_*.py")
+	if err != nil {
+		return "", fmt.Errorf("创建脚本临时文件失败: %w", err)
+	}
+	scriptPath := tmp.Name()
+	defer os.Remove(scriptPath)
+	if _, err := tmp.WriteString(sitePlanScript); err != nil {
+		tmp.Close()
+		return "", fmt.Errorf("写入渲染脚本失败: %w", err)
+	}
+	tmp.Close()
+	cmd := exec.CommandContext(ctx, py, scriptPath)
 	cmd.Env = proc.CommandEnv()
 	hideBashWindow(cmd) // Windows: 防止弹出 cmd 黑框
 	cmd.Stdin = strings.NewReader(string(payload))

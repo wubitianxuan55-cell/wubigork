@@ -470,6 +470,9 @@ func ExtractDeliverablePaths(name string, args json.RawMessage) []string {
 		push(stringField(fields, "output"))
 		// office_generate 的声明写路径键（P1a；验收=声明路径=实际落点）。
 		push(stringField(fields, "output_path"))
+		// diagram_gen/site_plan 的 .drawio 导出键（2026-11-29 drawio 蒸馏刀③；
+		// 缺省同名派生路径不经参数，由回执 drawio 字段可见，登记盲区已知）。
+		push(stringField(fields, "drawio_output"))
 		return out
 	}
 	for _, key := range []string{"path", "file_path", "notebook_path", "destination",

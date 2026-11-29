@@ -24,8 +24,8 @@ var compactDesc = map[string]string{
 	"read_skill":         "读取指定技能(skill)的完整内容",
 	"format_convert":     "文档格式转换(docx/xlsx/pptx/pdf→Markdown;PDF优先经本机WPS:文字型出真表格/扫描件走WPS在线OCR(174页约1分钟);WPS不可用退本地提取与OCR(限30页,用pages分段);preserve_images保留内嵌图片sidecar;回执带标题/表格/图片计数;to=xlsx=PDF/图片/图片目录→Excel真表格(必须给output;清单定额报价单取数用;扫描件走WPS在线识别默认ai_fix;回执列疑似缺格行须对照原件抽检);to=docx=PDF→Word(录库PDF源必经;转md自动表格重建))",
 	"chart_gen":          "matplotlib统计图表(bar/line/pie/scatter/hbar/area/donut;series多系列→grouped_bar/stacked_bar)",
-	"diagram_gen":        "框架图/流程图生成(matplotlib,中文清晰,量字定框防文字出框;flow按edges拓扑分层,S形多行折排,回边虚线弧,layout=vertical|horizontal)",
-	"site_plan":          "平面布置图绘制(在项目底图上叠绘:分区多边形/动线折线/点位标记+图例+指北针,坐标用底图相对0~1;底图路径+分区JSON→PNG,先vision读底图定参照)",
+	"diagram_gen":        "框架图/流程图生成(matplotlib,中文清晰,量字定框;Sugiyama全四阶段:拓扑分层+交叉消减+坐标精排,连线通道布线不压节点;flow支持分支/汇合/回边,S形折排;drawio=true可同时导出.drawio精修)",
+	"site_plan":          "平面布置图绘制(在项目底图上叠绘:分区多边形/动线折线/点位标记+图例+指北针,坐标用底图相对0~1;动线穿分区回执告警;drawio=true可同时导出.drawio精修;先vision读底图定参照)",
 	"proposal_save":      "方案入库(标题1~4级;outline按源文件切正文,可append分批;本地图片复制为托管资产;或直给sections;action=status查进度;dry_run演练不写库)",
 	"proposal_search":    "检索方案库(全文+本地语义召回+精排;scope=title查标题树;可按层级/类型/年度/方案过滤)",
 	"proposal_read":      "读方案库小节(整节自动分页;query只取相关段落;scope=subtree连子节)",
@@ -100,9 +100,9 @@ var compactSchema = map[string]json.RawMessage{
 	"chart_gen": json.RawMessage(
 		`{"type":"object","properties":{"labels":{"type":"array","items":{"type":"string"}},"values":{"type":"array","items":{"type":"number"}},"series":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"values":{"type":"array","items":{"type":"number"}}},"required":["values"]}},"chart_type":{"type":"string","enum":["bar","line","pie","scatter","hbar","area","donut","grouped_bar","stacked_bar"]},"title":{"type":"string"},"output":{"type":"string"}},"required":["labels"]}`),
 	"diagram_gen": json.RawMessage(
-		`{"type":"object","properties":{"title":{"type":"string"},"kind":{"type":"string","enum":["framework","flow"]},"layout":{"type":"string","enum":["vertical","horizontal"]},"nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"},"level":{"type":"integer"},"group":{"type":"string"}},"required":["id","label"]}},"edges":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"label":{"type":"string"}},"required":["from","to"]}},"output":{"type":"string"}},"required":["nodes"]}`),
+		`{"type":"object","properties":{"title":{"type":"string"},"kind":{"type":"string","enum":["framework","flow"]},"layout":{"type":"string","enum":["vertical","horizontal"]},"nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"},"level":{"type":"integer"},"group":{"type":"string"}},"required":["id","label"]}},"edges":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"label":{"type":"string"}},"required":["from","to"]}},"drawio":{"type":"boolean"},"drawio_output":{"type":"string"},"output":{"type":"string"}},"required":["nodes"]}`),
 	"site_plan": json.RawMessage(
-		`{"type":"object","properties":{"base_image":{"type":"string"},"title":{"type":"string"},"items":{"type":"array"},"legend":{"type":"boolean"},"north_arrow":{"type":"boolean"},"scale_note":{"type":"string"},"output":{"type":"string"}},"required":["base_image","items"]}`),
+		`{"type":"object","properties":{"base_image":{"type":"string"},"title":{"type":"string"},"items":{"type":"array"},"legend":{"type":"boolean"},"north_arrow":{"type":"boolean"},"grid":{"type":"boolean"},"drawio":{"type":"boolean"},"drawio_output":{"type":"string"},"scale_note":{"type":"string"},"output":{"type":"string"}},"required":["base_image","items"]}`),
 	"proposal_save": json.RawMessage(
 		`{"type":"object","properties":{"title":{"type":"string"},"project_type":{"type":"string"},"year":{"type":"string"},"summary":{"type":"string"},"mode":{"type":"string","enum":["replace","append"]},"overwrite":{"type":"boolean"},"source_file":{"type":"string"},"outline":{"type":"array"},"sections":{"type":"array"},"finalize":{"type":"boolean"},"action":{"type":"string","enum":["status"]},"dry_run":{"type":"boolean"}}}`),
 	"proposal_search": json.RawMessage(
