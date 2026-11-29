@@ -150,4 +150,5 @@ export interface OfficeBindings {
   WebSearchSettingsGet(): Promise<Record<string, unknown>>;
   WebSearchSettingsSet(tavilyKey: string, braveKey: string, searxngURL: string): Promise<void>;
   WebSearchTestConnection(): Promise<Record<string, unknown>>;
+
 }

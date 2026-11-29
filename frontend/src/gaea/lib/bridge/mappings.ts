@@ -45,6 +45,7 @@ export const gaeaToGaea = {
   SwitchWorkspace: "GaeaSwitchWorkspace",
   ContextUsage: "GaeaContext",
   ContextView: "GaeaContextView",
+  ContextHeaders: "GaeaContextHeaders",
   ContextInsights: "GaeaContextInsights",
   ContextDna: "GaeaContextDna",
   FamilyEvents: "GaeaFamilyEvents",

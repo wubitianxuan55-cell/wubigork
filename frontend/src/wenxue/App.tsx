@@ -44,8 +44,8 @@ const HistoryPanel = lazy(() => import("./components/HistoryPanel").then(m => ({
 const CapabilitiesPanel = lazy(() => import("./components/CapabilitiesPanel").then(m => ({ default: m.CapabilitiesPanel })));
 import { WorkspacePane } from "./components/WorkspacePane";
 import { ChatTabs, CHAT_VIEW_TAB_IDS, type ChatTabId } from "./components/ChatTabs";
-import { ContextView } from "./components/ContextView";
-import { Insights } from "./components/context/Insights";
+import { ContextViewSwitch } from "./components/ContextViewSwitch";
+import { InsightsSwitch } from "./components/InsightsSwitch";
 import { ContextModal, ContextPill } from "./components/ContextModal";
 import { TrajectoryView } from "./components/TrajectoryView";
 import { SubagentThread } from "./components/SubagentThread";
@@ -906,7 +906,7 @@ export default function App() {
                     )}
                     {chatTab === "trajectory" && <TrajectoryView running={state.running} sessionPath={currentSessionPath ?? undefined} />}
                     {chatTab === "context" && (
-                      <ContextView
+                      <ContextViewSwitch
                         running={state.running}
                         sessionPath={currentSessionPath ?? undefined}
                         contextWindow={state.context.window}
@@ -926,14 +926,7 @@ export default function App() {
                         model={state.meta?.label ?? undefined}
                       />
                     )}
-                    {chatTab === "insights" && (
-                      <Insights
-                        running={state.running}
-                        onOpenSession={(p) => {
-                          void handleResumeSession(p);
-                        }}
-                      />
-                    )}
+                    {chatTab === "insights" && <InsightsSwitch />}
                     {chatTab === "characters" && (
                       <Suspense fallback={null}>
                         <WenxueCharacterHub />

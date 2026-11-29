@@ -78,9 +78,10 @@ describe("DatabaseLibrary 记忆中枢数据库存档库（v4.479）", () => {
   it("展开项目可见会话行；两段确认删除调 DeleteSession 并重载", async () => {
     render(<DatabaseLibrary />);
     await screen.findByTestId("db-stats");
-    // 原生 details 内容常驻 DOM（v4.477 先例），直接断言会话行
-    expect(screen.getByText("调节池算量会话")).toBeTruthy();
-    expect(screen.getByText("清单导入")).toBeTruthy();
+    // 原生 details 内容常驻 DOM（v4.477 先例）；会话行来自异步 listProjectSessions，
+    // 满载下会晚于总览一拍——用 findByText 等它落位，别让时序抖动冒充回归。
+    expect(await screen.findByText("调节池算量会话")).toBeTruthy();
+    expect(await screen.findByText("清单导入")).toBeTruthy();
     // 两段确认：首点变确认态，再点执行
     const delBtns = screen.getAllByTestId("db-session-delete");
     fireEvent.click(delBtns[0]);

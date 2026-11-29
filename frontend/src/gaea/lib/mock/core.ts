@@ -26,7 +26,7 @@ type CoreMethods = Pick<
   AppBindings,
   | "ListWorkspaces" | "PickWorkspace" | "SwitchWorkspace" | "RemoveRecentWorkspace" | "CreateProject"
   | "GaeaSpaceList" | "GaeaSpaceActive" | "GaeaSpaceActivate" | "GaeaSpaceProfiles" | "GaeaSpaceProfileSet"
-  | "ContextUsage" | "ContextView" | "ContextDna" | "ContextCommands" | "ContextNodeDetail" | "ContextSurface" | "Trajectory" | "AgentNetwork" | "Jobs" | "ContextInsights" | "FamilyEvents"
+  | "ContextUsage" | "ContextHeaders" | "ContextView" | "ContextDna" | "ContextCommands" | "ContextNodeDetail" | "ContextSurface" | "Trajectory" | "AgentNetwork" | "Jobs" | "ContextInsights" | "FamilyEvents"
   | "GaeaBrowserObserve" | "GaeaSubagentContextView"
   | "Meta" | "Commands" | "Capabilities"
   | "WenxuePromptGet" | "WenxuePromptSet" | "AdvancedConfigGet"
@@ -75,6 +75,11 @@ export function buildCore(s: MakeMockState): CoreMethods {
     async ContextUsage() {
       return { used: 1280, window: 1_000_000 };
     },
+    async ContextHeaders(_sessionPath?: string) {
+      // contextHeaders 投影：mock 无 request_header 持久档，恒空档案。
+      return { headers: [] }
+    },
+
     async ContextView(_sessionPath?: string) {
       // 浏览器开发 mock：固定一份与效果图形态一致的快照。
       return {

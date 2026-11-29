@@ -224,6 +224,26 @@ export interface ContextCommandPage {
   total: number;
 }
 
+
+// 请求头档案（contextHeaders 投影，对齐 dsh-context HeaderRecord）：schema 正文
+// 不在这里，展开时仍走 ContextNodeDetail 的 header 详情。
+export interface ContextHeaderTool {
+  name: string;
+  tokens: number;
+  plugin?: string;
+}
+
+export interface ContextHeaderRecord {
+  seq: number;
+  time: number;
+  systemTokens?: number;
+  tools: ContextHeaderTool[];
+}
+
+export interface ContextHeaders {
+  headers: ContextHeaderRecord[];
+}
+
 export interface ContextTimeline {
   ok: boolean;
   window: number;

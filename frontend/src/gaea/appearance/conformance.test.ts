@@ -10,6 +10,8 @@ function sourceFiles(root: string, out: string[] = []): string[] {
     const absolute = join(root, entry)
     if (statSync(absolute).isDirectory()) {
       if (entry === 'node_modules' || entry === 'dist') continue
+      // 上游 vendor 的 dsh-context 样式不归 gaea 设计系统管：外观契约只约束自研 CSS。
+      if (entry === 'vendor' && absolute.includes('contextui')) continue
       sourceFiles(absolute, out)
     } else if (['.css', '.ts', '.tsx'].includes(extname(entry)) && !entry.includes('.test.')) {
       out.push(absolute)

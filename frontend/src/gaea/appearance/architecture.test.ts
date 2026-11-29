@@ -17,6 +17,8 @@ function collectFiles(root: string, out: string[] = []): string[] {
     const info = statSync(absolute)
     if (info.isDirectory()) {
       if (entry === 'mock' || entry === 'node_modules') continue
+      // 上游 vendor 的 dsh-context 样式/组件不归 gaea 四层外观架构管。
+      if (entry === 'vendor' && absolute.includes('contextui')) continue
       collectFiles(absolute, out)
     } else if (['.css', '.ts', '.tsx'].includes(extname(entry)) && !entry.includes('.test.')) {
       out.push(absolute)

@@ -42,9 +42,9 @@ const HistoryPanel = lazy(() => import("./components/HistoryPanel").then(m => ({
 const CapabilitiesPanel = lazy(() => import("./components/CapabilitiesPanel").then(m => ({ default: m.CapabilitiesPanel })));
 import { WorkspacePane } from "./components/WorkspacePane";
 import { ChatTabs, type ChatTabId } from "./components/ChatTabs";
-import { ContextView } from "./components/ContextView";
-import { Insights } from "./components/context/Insights";
-import { Fleet } from "./components/context/Fleet";
+import { ContextViewSwitch } from "./components/ContextViewSwitch";
+import { InsightsSwitch } from "./components/InsightsSwitch";
+import { FleetSwitch } from "./components/FleetSwitch";
 import { ContextModal, ContextPill } from "./components/ContextModal";
 import { TrajectoryView } from "./components/TrajectoryView";
 import { SubagentThread } from "./components/SubagentThread";
@@ -954,7 +954,7 @@ export default function App() {
                     )}
                     {chatTab === "trajectory" && <TrajectoryView running={state.running} sessionPath={currentSessionPath ?? undefined} />}
                     {chatTab === "context" && (
-                      <ContextView
+                      <ContextViewSwitch
                         running={state.running}
                         sessionPath={currentSessionPath ?? undefined}
                         contextWindow={state.context.window}
@@ -974,28 +974,8 @@ export default function App() {
                         model={state.meta?.label ?? undefined}
                       />
                     )}
-                    {chatTab === "insights" && (
-                      <Insights
-                        running={state.running}
-                        onOpenSession={(p) => {
-                          void handleResumeSession(p);
-                        }}
-                      />
-                    )}
-                    {chatTab === "fleet" && (
-                      <Fleet
-                        running={state.running}
-                        sessionPath={currentSessionPath ?? undefined}
-                        onViewContext={(ref) => {
-                          setCtxModalRef(ref);
-                          setCtxModalOpen(true);
-                        }}
-                        onOpenAside={(ref, title) => {
-                          setWorkspacePanel(true);
-                          usePaneTabsStore.getState().openSubagentPane(ref, title || ref);
-                        }}
-                      />
-                    )}
+                    {chatTab === "insights" && <InsightsSwitch />}
+                    {chatTab === "fleet" && <FleetSwitch sessionPath={currentSessionPath ?? undefined} />}
                     {chatTab === "memory" && <MemoryPanel />}
                   </>
                 )}

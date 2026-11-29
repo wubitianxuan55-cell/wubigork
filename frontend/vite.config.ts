@@ -2,6 +2,7 @@ import { defineConfig, defaultExclude } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import os from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { LOGIC_ENV_TEST_FILES } from './src/test/logicEnvFiles'
 
 // worker 上限跟机器走，避免把配置钉死在本机：
@@ -9,6 +10,17 @@ import { LOGIC_ENV_TEST_FILES } from './src/test/logicEnvFiles'
 // 本机 32 逻辑核 → 8；GitHub 4 vCPU runner → 4；8 逻辑核笔记本 → 4。
 const logical = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length
 const TEST_MAX_WORKERS = Math.max(4, Math.min(8, Math.floor(logical / 2)))
+
+// 上游 vendor 树引用的 DSH 包走 shim（与 tsconfig.contextui.json 同一映射）。
+// vitest 4 的 projects 不继承根 resolve，所以做成常量显式注入两个项目。
+const SHIM_ALIAS = {
+  '@deepseek-ai/dsh-client-ui-primitives': fileURLToPath(new URL('./src/gaea/contextui/shim/primitives.tsx', import.meta.url)),
+  '@deepseek-ai/dsh-util-workspace-path': fileURLToPath(new URL('./src/gaea/contextui/shim/workspacePath.ts', import.meta.url)),
+  '@deepseek-ai/dsh-session-projection/types': fileURLToPath(new URL('./src/gaea/contextui/shim/sessionProjection.ts', import.meta.url)),
+  '@deepseek-ai/dsh-session-projection': fileURLToPath(new URL('./src/gaea/contextui/shim/sessionProjection.ts', import.meta.url)),
+  '@deepseek-ai/cordis': fileURLToPath(new URL('./src/gaea/contextui/shim/cordis.ts', import.meta.url)),
+  'simple-icons': fileURLToPath(new URL('./src/gaea/contextui/shim/simpleIcons.ts', import.meta.url)),
+}
 
 // 双项目共享的预算（显式写进每个项目，vitest 4 的 projects 对根配置的继承
 // 语义存在版本差异，不依赖继承）。
@@ -52,6 +64,11 @@ function wailsCompatPlugin() {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), wailsCompatPlugin()],
+  resolve: { alias: SHIM_ALIAS },
+  define: {
+    __DSH_CTX_VERSION__: JSON.stringify('0.88.0'),
+    __DSH_CTX_REPO__: JSON.stringify('https://github.com/bowenliang123/dsh-context'),
+  },
   test: {
     // 双项目拆环境（2026-11-12 成本刀）：全量 4301 用例的实际执行只占 CPU
     // 总账 ~12.5%（544s），其余 ~87.5% 是每文件固定开销——模块 import
@@ -76,6 +93,7 @@ export default defineConfig({
     // 公共预算在两项目各自显式声明（TEST_COMMON），不依赖根配置继承语义。
     projects: [
       {
+        resolve: { alias: SHIM_ALIAS },
         test: {
           name: 'logic',
           environment: 'node',
@@ -85,6 +103,7 @@ export default defineConfig({
         },
       },
       {
+        resolve: { alias: SHIM_ALIAS },
         test: {
           name: 'ui',
           environment: 'jsdom',

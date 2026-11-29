@@ -11,7 +11,7 @@
 import { Modal } from "antd";
 import { fmtTokens } from "../lib/stats";
 import { useT } from "../lib/i18n";
-import { ContextView } from "./ContextView";
+import { ContextViewSwitch } from "./ContextViewSwitch";
 
 // v4.524：compactRatio/compactLeft（GaeaContext 附带）在场时按压缩水位提前
 // 变色——摘要压缩远早于窗口耗尽（缺省 80% 触发），只看「剩余%」会系统性
@@ -84,7 +84,7 @@ export function ContextModal({ open, onClose, running, sessionPath, sessionName,
     >
       {open && (
         <div className="max-h-[68vh] overflow-y-auto" data-testid="ctx-modal-body">
-          <ContextView
+          <ContextViewSwitch
             running={running}
             sessionPath={sessionPath}
             sessionName={sessionName}
