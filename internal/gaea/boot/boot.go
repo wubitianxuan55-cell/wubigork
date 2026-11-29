@@ -29,6 +29,7 @@ import (
 	"github.com/gaea/gaea/internal/gaea/control"
 	"github.com/gaea/gaea/internal/gaea/db"
 	"github.com/gaea/gaea/internal/gaea/event"
+	"github.com/gaea/gaea/internal/gaea/feedback"
 	"github.com/gaea/gaea/internal/gaea/guardian"
 	"github.com/gaea/gaea/internal/gaea/hook"
 	"github.com/gaea/gaea/internal/gaea/jobs"
@@ -171,6 +172,11 @@ type Options struct {
 	// BoardHuimeng / BoardChat）：本引擎的记忆落在哪个板块目录、与哪个板块互不
 	// 可见。空 = 办公。
 	MemoryBoard string
+	// Feedback 是 AI 反馈库句柄（2026-11-29 记忆中枢包 1b）：非空时 `ai_feedback`
+	// 换成绑定本引擎归属的实例（板块 / 工作区 / 模型在装配期定下，会话 id 与最近
+	// 失败的工具报错由工具从会话历史读）。反馈库与记忆库是两个库——反馈永不进
+	// 上下文，本包只在工具装配处引用它。nil = 保留全局件（CLI / TUI 自开库）。
+	Feedback *feedback.Store
 	// SystemPrompt 是板块身份提示词覆写（2026-11-16 图文身份分板）：非空时
 	// 顶替 cfg.ResolveSystemPrompt() 作为 L1 基底（部署级 prefix/suffix、语言
 	// 策略、记忆、技能索引等装配块照常叠加）。板块引擎传自己的身份（图文走
@@ -614,6 +620,20 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 	if mem != nil {
 		addGated(reg, opts.ToolFilter, builtin.NewRemember(mem))
 		addGated(reg, opts.ToolFilter, builtin.NewMemorySearch(mem))
+	}
+	// AI 反馈（2026-11-29 记忆中枢包 1b）：注入了反馈库就把全局件换成带归属的
+	// 实例。只在全局件已过装配闸（启用名单 / 板块名单 / 空间过滤）时替换——用户
+	// 没启用的工具不能从这里绕回来。
+	if opts.Feedback != nil {
+		if _, ok := reg.Get("ai_feedback"); ok {
+			board := strings.ToLower(strings.TrimSpace(opts.MemoryBoard))
+			if board == "" {
+				board = mnemo.BoardOffice
+			}
+			reg.Add(builtin.NewAIFeedback(opts.Feedback, feedback.Context{
+				Board: board, Workspace: cwd, Model: entry.Model,
+			}))
+		}
 	}
 
 	// The `ask` tool puts structured multiple-choice questions to the user. It

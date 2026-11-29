@@ -290,6 +290,8 @@ func (a *App) wenxueBuildController() (*control.Controller, error) {
 		// 记忆库单例 + 文学板块键：条目落 <记忆根>\wenxue\<工作区键>\。
 		MemoryStore: a.memoryStore(),
 		MemoryBoard: mnemo.BoardWenxue,
+		// AI 反馈（包 1b）：独立反馈库单例；反馈永不进上下文。
+		Feedback: a.feedbackStore(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("图文引擎初始化失败: %w", err)

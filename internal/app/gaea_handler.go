@@ -219,6 +219,8 @@ func (a *App) gaeaBuildController() (*control.Controller, error) {
 	// 板块级与工作区级条目、运行模式收窄都由引擎里的会话视图处理。
 	opts.MemoryStore = a.memoryStore()
 	opts.MemoryBoard = mnemo.BoardOffice
+	// AI 反馈（包 1b）：独立反馈库单例；反馈永不进上下文。
+	opts.Feedback = a.feedbackStore()
 	// 模式专属身份提示词（2026-11-21 用户拍板，wenxue 身份分板同构）：造价/
 	// 方案档顶替全局 agent.system_prompt 作 L1 基底（配置键 system_prompt_cost/
 	// system_prompt_proposal 可覆盖内置默认）；standard 空=现状逐字节。

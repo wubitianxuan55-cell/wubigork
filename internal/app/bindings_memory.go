@@ -11,8 +11,12 @@ import (
 // 方法体零改动——纯委托给 App 实例（b.a.<Method>）。
 type MemoryB struct{ a *App }
 
+func (b *MemoryB) GaeaAIFeedbackBatch(ids []string) (feedback.Batch, error) { return b.a.GaeaAIFeedbackBatch(ids) }
 func (b *MemoryB) GaeaAIFeedbackDelete(id string) error { return b.a.GaeaAIFeedbackDelete(id) }
 func (b *MemoryB) GaeaAIFeedbackList() []feedback.Item { return b.a.GaeaAIFeedbackList() }
+func (b *MemoryB) GaeaAIFeedbackMerge(target string, ids []string) (feedback.Item, error) { return b.a.GaeaAIFeedbackMerge(target, ids) }
+func (b *MemoryB) GaeaAIFeedbackSuggestions() []feedback.Pair { return b.a.GaeaAIFeedbackSuggestions() }
+func (b *MemoryB) GaeaAIFeedbackUpdate(id string, p feedback.Patch) (feedback.Item, error) { return b.a.GaeaAIFeedbackUpdate(id, p) }
 func (b *MemoryB) GaeaMemoryArchive(source string, dir string, name string) error { return b.a.GaeaMemoryArchive(source, dir, name) }
 func (b *MemoryB) GaeaMemoryDocAppend(board string, path string, note string) (string, error) { return b.a.GaeaMemoryDocAppend(board, path, note) }
 func (b *MemoryB) GaeaMemoryDocWrite(board string, path string, body string) (string, error) { return b.a.GaeaMemoryDocWrite(board, path, body) }
@@ -25,6 +29,7 @@ func (b *MemoryB) GaeaMemoryMove(source string, fromDir string, toDir string, na
 func (b *MemoryB) GaeaMemoryNeighbors(draft MemEntryView) ([]MemEntryView, error) { return b.a.GaeaMemoryNeighbors(draft) }
 func (b *MemoryB) GaeaMemoryOverview() MemOverviewView { return b.a.GaeaMemoryOverview() }
 func (b *MemoryB) GaeaMemoryPurge(source string, dir string, name string) error { return b.a.GaeaMemoryPurge(source, dir, name) }
+func (b *MemoryB) GaeaMemoryRate(board string, rating string, text string) error { return b.a.GaeaMemoryRate(board, rating, text) }
 func (b *MemoryB) GaeaMemoryRebuild() (mnemo.SyncStats, error) { return b.a.GaeaMemoryRebuild() }
 func (b *MemoryB) GaeaMemoryRecall(f MemFilterView, query string, limit int) (MemRecallView, error) { return b.a.GaeaMemoryRecall(f, query, limit) }
 func (b *MemoryB) GaeaMemoryRename(source string, dir string, name string, newName string) (MemEntryView, error) { return b.a.GaeaMemoryRename(source, dir, name, newName) }

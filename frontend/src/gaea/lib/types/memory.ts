@@ -70,21 +70,79 @@ export type MemRecallTrace = Omit<WireShape<MnemoModels.RecallTrace>, "at"> & { 
 /** 派生索引重建的统计。 */
 export type MemSyncStats = WireShape<MnemoModels.SyncStats>;
 
-// ── AI 反馈（ai_feedback 工具入库；加强落在包 1b）────────────────────────
-// AIFeedbackItem AI 反馈条目（<userDir>/ai-feedback.jsonl；记忆中枢「反馈」区
-// 展示 / 删除 / 导出 md）。手写类型：字段简单稳定，不挂 wails 生成件命名。
+// ── AI 反馈（ai_feedback 工具入库；2026-11-29 包 1b 加强）──────────────────
+// 反馈是开发台账，不是记忆：独立库 <userDir>/feedback/，一条一个文件，永不进任何
+// 会话上下文。写入不问用户（模型自己决定，循环守卫触发时系统提醒它）；面板是
+// 分诊面——改状态与去向、并重复、生成批次。手写类型：不挂 wails 生成件命名。
+
+// AIFeedbackContext 一条反馈当时的运行环境。板块 / 工作区 / 模型在引擎装配期定下，
+// 会话 id 与最近一次失败的工具报错由程序从会话历史读（source=program）；旧库导入
+// 的条目是模型自报的板块（source=model，可能不准）。
+export interface AIFeedbackContext {
+  source?: string;
+  board?: string;
+  workspace?: string;
+  sessionId?: string;
+  model?: string;
+  appVersion?: string;
+  tool?: string;
+  error?: string;
+  /** 本轮里同一工具同一报错出现过的次数 */
+  failCount?: number;
+}
+
+// new 待分诊 / triaging 处理中（已登记进批次）/ fixed 已修复 / wontfix 不做 / duplicate 已并入
+export type AIFeedbackStatus = "new" | "triaging" | "fixed" | "wontfix" | "duplicate";
+
+// AIFeedbackItem AI 反馈条目（记忆中枢「反馈」层与各板块面板展示 / 分诊 / 批次导出）。
 export interface AIFeedbackItem {
   id: string;
-  /** 提交板块（模型自报）：chat | office | wenxue */
-  board?: string;
+  title: string;
+  detail?: string;
   /** tool-friction | bug | missing-capability | workflow | other */
   category?: string;
   /** low | medium | high */
   severity?: string;
-  title: string;
-  detail?: string;
+  status: AIFeedbackStatus;
+  /** 去向：提交号或说明（已修复 / 不做时写） */
+  resolution?: string;
+  /** 已并入哪一条 */
+  mergedInto?: string;
+  /** 最近一次登记进的批次号 */
+  batch?: string;
+  /** model = 模型提交；legacy = 从旧库导入 */
+  origin?: string;
+  /** 同一工具同一报错第几次出现（0 = 首次） */
+  occurrences?: number;
+  context: AIFeedbackContext;
   /** RFC3339 */
   createdAt: string;
+  updatedAt?: string;
+}
+
+// AIFeedbackPatch 一次修改：缺省 = 不改。
+export interface AIFeedbackPatch {
+  status?: AIFeedbackStatus;
+  resolution?: string;
+  category?: string;
+  severity?: string;
+  title?: string;
+  detail?: string;
+}
+
+// AIFeedbackBatch 一次批次交接的产物（markdown 由前端另存，不自动注入任何会话）。
+export interface AIFeedbackBatch {
+  id: string;
+  createdAt: string;
+  count: number;
+  markdown: string;
+}
+
+// AIFeedbackPair 一对疑似重复（token 重合度，面板一键并入用）。
+export interface AIFeedbackPair {
+  a: string;
+  b: string;
+  score: number;
 }
 
 // ── 数据库存档（v4.479：本设备聊天记录与上传文件管理）────────────────

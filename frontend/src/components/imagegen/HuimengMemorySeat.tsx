@@ -10,7 +10,8 @@ import { BoardMemoryPanel } from '../../components/memory/BoardMemoryPanel'
 import { app } from '../../gaea/lib/bridge'
 import { useI18n } from '../../gaea/lib/i18n'
 import { MemoMarkdown } from '../../gaea/components/MemoMarkdown'
-import { AIFeedbackSection } from '../../gaea/components/AIFeedbackSection'
+import { openMemoryHubLayer } from '../../events'
+import { saveExportBlob } from '../../gaea/lib/saveFile'
 
 export const HuimengMemorySeat: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { locale } = useI18n()
@@ -34,7 +35,8 @@ export const HuimengMemorySeat: React.FC<{ onClose: () => void }> = ({ onClose }
           docs={false}
           hideTitle
           renderMarkdown={(text) => <MemoMarkdown text={text} streaming={false} />}
-          feedback={<AIFeedbackSection active />}
+          saveFeedbackFile={saveExportBlob}
+          onOpenFeedbackAll={() => openMemoryHubLayer("feedback")}
           testId="huimeng-memory"
         />
       </div>

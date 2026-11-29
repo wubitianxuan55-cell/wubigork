@@ -154,9 +154,14 @@ export const gaeaToGaea = {
   MemoryDocAppend: "GaeaMemoryDocAppend",
   MemoryDocWrite: "GaeaMemoryDocWrite",
   MemoryRebuild: "GaeaMemoryRebuild",
+  MemoryRate: "GaeaMemoryRate",
   // AI 反馈库：Go 方法同名直通（全局库，与办公面板同源展示）。
   AIFeedbackList: "GaeaAIFeedbackList",
   AIFeedbackDelete: "GaeaAIFeedbackDelete",
+  AIFeedbackUpdate: "GaeaAIFeedbackUpdate",
+  AIFeedbackMerge: "GaeaAIFeedbackMerge",
+  AIFeedbackBatch: "GaeaAIFeedbackBatch",
+  AIFeedbackSuggestions: "GaeaAIFeedbackSuggestions",
   LogFrontendError: "GaeaLogFrontendError",
   Settings: "GaeaSettings",
   // SaveSettings 短名 → Go OfficeB.GaeaSaveSettings（office 设置面板整体写回，

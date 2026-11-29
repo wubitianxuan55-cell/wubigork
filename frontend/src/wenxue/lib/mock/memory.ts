@@ -5,6 +5,9 @@
 // 文档）。与办公树那份同形不同数据——跨树运行期 import 会破坏板块隔离。
 import type { AppBindings } from "../bridge";
 import type {
+  AIFeedbackItem,
+  AIFeedbackPair,
+  AIFeedbackPatch,
   MemEntryView,
   MemFilterView,
   MemGraphView,
@@ -30,6 +33,93 @@ const whisperProactiveCfg = {
 const memMockNow = "2026-11-29T09:00:00Z";
 const memMockWs = "C--AI-tuwen-雾港纪事";
 
+// ── AI 反馈样例（内存态；独立库、永不进上下文、不问用户——2026-11-29 包 1b）──────
+let fbMockItems: AIFeedbackItem[] = [
+  {
+    id: "fb-1",
+    title: "insert_table 列宽参数不直观",
+    detail: "希望按厘米直接给，现在要先换算成 twips；照文档给的数填进去列宽全乱。",
+    category: "tool-friction",
+    severity: "medium",
+    status: "new",
+    origin: "model",
+    context: { source: "program", board: "office", workspace: "C:\\AI\\tuwen\\雾港纪事", sessionId: "sess-mock-1", model: "glm-5.4", appVersion: "4.544.0", tool: "insert_table", error: "列宽必须是正整数 twips", failCount: 1 },
+    createdAt: memMockNow,
+    updatedAt: memMockNow,
+  },
+  {
+    id: "fb-2",
+    title: "长文生成输出污染级联",
+    detail: "重写约 500 行大纲时混入重复行 / 镜像行，write_file 落盘脏内容且回执仍报成功。",
+    category: "bug",
+    severity: "high",
+    status: "triaging",
+    batch: "fb-batch-20261128-01",
+    occurrences: 2,
+    context: { source: "program", board: "office", workspace: "C:\\AI\\tuwen\\雾港纪事", sessionId: "sess-mock-2", model: "glm-5.4", appVersion: "4.544.0" },
+    createdAt: "2026-11-28T10:37:13Z",
+    updatedAt: memMockNow,
+  },
+  {
+    id: "fb-3",
+    title: "交接卡逐件体检缺 xlsx 打开性检查",
+    detail: "交付的 xlsx 损坏要等用户打开才发现。",
+    category: "missing-capability",
+    severity: "low",
+    status: "fixed",
+    resolution: "879ebc8d",
+    origin: "legacy",
+    context: { source: "model", board: "office" },
+    createdAt: "2026-11-27T09:00:00Z",
+    updatedAt: "2026-11-28T12:00:00Z",
+  },
+  {
+    id: "fb-4",
+    title: "insert_table 列宽单位不好记",
+    detail: "按厘米直接给列宽会更顺手，twips 换算容易出错。",
+    category: "tool-friction",
+    severity: "low",
+    status: "new",
+    origin: "model",
+    context: { source: "program", board: "office", workspace: "C:\\AI\\tuwen\\雾港纪事" },
+    createdAt: "2026-11-28T12:39:05Z",
+    updatedAt: "2026-11-28T12:39:05Z",
+  },
+];
+
+// fbMockTokens 汉字二元组 + 英文 / 数字词（与 Go 侧 feedback.tokens 同款口径的简化版）。
+function fbMockTokens(text: string): Set<string> {
+  const set = new Set<string>();
+  const lower = text.toLowerCase();
+  for (const m of lower.matchAll(/[a-z0-9_-]{2,}/g)) set.add(m[0]);
+  const cjk = lower.replace(/[^\p{Script=Han}]/gu, "");
+  for (let i = 1; i < cjk.length; i++) set.add(cjk[i - 1] + cjk[i]);
+  return set;
+}
+
+function fbMockSuggestions(): AIFeedbackPair[] {
+  const open = fbMockItems.filter((it) => !it.mergedInto && (it.status === "new" || it.status === "triaging"));
+  const toks = open.map((it) => fbMockTokens(it.title + "\n" + (it.detail ?? "")));
+  const out: AIFeedbackPair[] = [];
+  for (let i = 0; i < open.length; i++) {
+    for (let j = i + 1; j < open.length; j++) {
+      let inter = 0;
+      for (const t of toks[i]) if (toks[j].has(t)) inter++;
+      const score = toks[i].size && toks[j].size ? inter / (toks[i].size + toks[j].size - inter) : 0;
+      if (score >= 0.5) out.push({ a: open[i].id, b: open[j].id, score });
+    }
+  }
+  return out;
+}
+
+function fbMockBatchMarkdown(id: string, items: AIFeedbackItem[]): string {
+  const lines = [`# AI 反馈批次 ${id}`, "", `> 记忆中枢「反馈」层生成，共 ${items.length} 条。**本文件不自动注入任何会话。**`, ""];
+  items.forEach((it, i) => {
+    lines.push(`## ${i + 1}. ${it.title}`, "", `- ID：\`${it.id}\` ｜ 分类：${it.category ?? "other"} ｜ 出现：${(it.occurrences ?? 0) + 1} 次`, "");
+    lines.push(it.detail ?? "", "");
+  });
+  return lines.join("\n");
+}
 function memMockEntry(p: Partial<MemEntryView> & Pick<MemEntryView, "source" | "id" | "title" | "summary">): MemEntryView {
   return {
     board: p.source,
@@ -156,8 +246,9 @@ type MemoryMethods = Pick<
   | "MemoryOverview" | "MemoryStatus" | "MemoryDocs"
   | "MemorySave" | "MemoryRename" | "MemoryArchive" | "MemoryUnarchive"
   | "MemoryInvalidate" | "MemoryRestore" | "MemorySetPinned" | "MemoryPurge" | "MemoryMove"
-  | "MemoryDocAppend" | "MemoryDocWrite" | "MemoryRebuild"
-  | "AIFeedbackList" | "AIFeedbackDelete"
+  | "MemoryDocAppend" | "MemoryDocWrite" | "MemoryRebuild" | "MemoryRate"
+  | "AIFeedbackList" | "AIFeedbackDelete" | "AIFeedbackUpdate" | "AIFeedbackMerge"
+  | "AIFeedbackBatch" | "AIFeedbackSuggestions"
   // 数据库存档（v4.479：本设备聊天记录与上传文件管理）
   | "DatabaseOverview" | "UploadsList" | "DeleteUpload"
   // 轻语主动关心（play 空间）：频控配置对 + 立即评估。旧人格记忆族随
@@ -463,16 +554,49 @@ export function buildMemory(_s: MakeMockState): MemoryMethods {
     async MemoryRebuild() {
       return { scanned: memMockEntries.length, updated: 0, embedded: memMockEntries.length, removed: 0, engine: true };
     },
+    // 回答 👍 / 👎（包 1b）：点踩只排一条尾部提示（提示在引擎侧，mock 里只回执）。
+    async MemoryRate(_board: string, _rating: string, _text: string) {
+      if (_rating === "down") emit({ kind: "notice", level: "info", text: "answer marked needs improvement → the model re-checks it next turn" });
+    },
 
-    // ── AI 反馈库（2026-11-20）：browser dev mock 样例两条（真实库在 Go 侧 jsonl）。
+    // ── AI 反馈库（2026-11-20；2026-11-29 包 1b）：独立库、永不进上下文、不问用户。
     async AIFeedbackList() {
-      return [
-        { id: "fb-1", board: "office", category: "tool-friction", severity: "medium", title: "insert_table 列宽参数不直观", detail: "希望按厘米直接给。", createdAt: memMockNow },
-        { id: "fb-2", board: "office", category: "workflow", severity: "low", title: "交付前希望自动跑一遍 md_validate", createdAt: "2026-11-28T12:00:00Z" },
-      ];
+      return fbMockItems.filter((it) => !it.mergedInto);
+    },
+    async AIFeedbackSuggestions() {
+      return fbMockSuggestions();
+    },
+    async AIFeedbackUpdate(id: string, p: AIFeedbackPatch) {
+      const it = fbMockItems.find((x) => x.id === id);
+      if (!it) throw new Error(`feedback ${id} 不存在`);
+      Object.assign(it, p);
+      it.updatedAt = memMockNow;
+      return { ...it };
+    },
+    async AIFeedbackMerge(target: string, ids: string[]) {
+      const t = fbMockItems.find((x) => x.id === target);
+      if (!t) throw new Error(`feedback ${target} 不存在`);
+      for (const id of ids) {
+        const it = fbMockItems.find((x) => x.id === id);
+        if (!it || it.id === target || it.mergedInto) continue;
+        t.occurrences = (t.occurrences ?? 0) + (it.occurrences ?? 0) + 1;
+        it.mergedInto = target;
+        it.status = "duplicate";
+      }
+      return { ...t };
     },
     async AIFeedbackDelete(id: string) {
+      fbMockItems = fbMockItems.filter((it) => it.id !== id);
       emit({ kind: "notice", level: "info", text: `feedback deleted → ${id}` });
+    },
+    async AIFeedbackBatch(ids: string[]) {
+      const chosen = fbMockItems.filter((it) => ids.includes(it.id) && !it.mergedInto);
+      const id = `fb-batch-${memMockNow.slice(0, 10).replace(/-/g, "")}-01`;
+      for (const it of chosen) {
+        it.batch = id;
+        if (it.status === "new") it.status = "triaging";
+      }
+      return { id, createdAt: memMockNow, count: chosen.length, markdown: fbMockBatchMarkdown(id, chosen) };
     },
     // ── 数据库存档 mock（v4.479）：浏览器开发态无设备存档，空态/no-op。──
     async DatabaseOverview() {

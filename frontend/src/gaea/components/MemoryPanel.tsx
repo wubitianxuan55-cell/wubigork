@@ -6,7 +6,8 @@
 import { BoardMemoryPanel } from "../../components/memory/BoardMemoryPanel";
 import { app } from "../lib/bridge";
 import { useI18n } from "../lib/i18n";
-import { AIFeedbackSection } from "./AIFeedbackSection";
+import { openMemoryHubLayer } from "../../events";
+import { saveExportBlob } from "../lib/saveFile";
 import { MemoMarkdown } from "./MemoMarkdown";
 
 export function MemoryPanel() {
@@ -18,7 +19,8 @@ export function MemoryPanel() {
       hasModes
       locale={locale}
       renderMarkdown={(text) => <MemoMarkdown text={text} streaming={false} />}
-      feedback={<AIFeedbackSection active />}
+      saveFeedbackFile={saveExportBlob}
+      onOpenFeedbackAll={() => openMemoryHubLayer("feedback")}
       testId="memory-view"
     />
   );

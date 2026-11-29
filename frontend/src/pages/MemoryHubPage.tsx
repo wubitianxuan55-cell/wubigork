@@ -38,7 +38,9 @@ import { sourceFallbackLabel as srcLabel } from "../components/memory/i18n";
 import type { MemFilter, MemPage } from "../components/memory/types";
 import { entryKeyOf } from "../components/memory/types";
 import { MemoMarkdown } from "../gaea/components/MemoMarkdown";
-import { AIFeedbackSection } from "../gaea/components/AIFeedbackSection";
+import { FeedbackPanel } from "../components/memory/FeedbackPanel";
+import { saveExportBlob } from "../gaea/lib/saveFile";
+import { FRONTEND_EVENTS, MEMORY_HUB_LAYER_FLAG } from "../events";
 import { NeuralView } from "./memory-hub/NeuralView";
 import { DocsView } from "./memory-hub/DocsView";
 import { HubSearch } from "./memory-hub/HubSearch";
@@ -95,6 +97,31 @@ function MindStage() {
 
   // ── 层与选中 ──
   const [layer, setLayer] = useState<HubLayer>("neural");
+  // 跨板块入口（各板块面板「去记忆中枢处理全部」）：已挂载时听事件，冷启时读标记。
+  useEffect(() => {
+    const open = (value: unknown) => {
+      const l = typeof value === "string" ? value : (value as { layer?: unknown } | null)?.layer;
+      if (typeof l === "string" && LAYERS.some((x) => x.id === l)) setLayer(l as HubLayer);
+    };
+    let flag: string | null = null;
+    try {
+      flag = sessionStorage.getItem(MEMORY_HUB_LAYER_FLAG);
+      if (flag) sessionStorage.removeItem(MEMORY_HUB_LAYER_FLAG);
+    } catch {
+      flag = null;
+    }
+    if (flag) open(flag);
+    const onEvent = (e: Event) => {
+      try {
+        sessionStorage.removeItem(MEMORY_HUB_LAYER_FLAG);
+      } catch {
+        /* 存取不了标记也无妨 */
+      }
+      open((e as CustomEvent).detail);
+    };
+    window.addEventListener(FRONTEND_EVENTS.OPEN_MEMORY_HUB_LAYER, onEvent);
+    return () => window.removeEventListener(FRONTEND_EVENTS.OPEN_MEMORY_HUB_LAYER, onEvent);
+  }, []);
   const [selectedRef, setSelectedRef] = useState<EntryRef | null>(null);
   const [selected, setSelected] = useState<MemEntryView | null>(null);
   const [creating, setCreating] = useState(false);
@@ -583,7 +610,7 @@ function MindStage() {
 
         {layer === "feedback" && (
           <section className="mind-panel" aria-label="反馈" data-testid="memory-hub-feedback">
-            <AIFeedbackSection active />
+            <FeedbackPanel bridge={app} locale={locale} saveFile={saveExportBlob} testId="memory-hub-feedback-panel" />
           </section>
         )}
 

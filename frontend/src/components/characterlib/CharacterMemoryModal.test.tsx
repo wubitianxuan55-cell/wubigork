@@ -117,8 +117,10 @@ describe('CharacterMemoryModal', () => {
     const head = within(panel).getByTestId('board-memory-sub').textContent ?? ''
     expect(head).toMatch(/共 3 条/)
     expect(head).toMatch(/可见 2 条/)
-    // 聊天没有规则文档：面板只带「记忆」一页。
-    expect(within(panel).getAllByRole('tab')).toHaveLength(1)
+    // 聊天没有规则文档：面板带「记忆」「反馈」两页（反馈页自包 1b 起内建于共享面板，
+    // 角标取本板块未结数；dev mock 的反馈样例都是办公板块，所以聊天这里是 0、不显角标）。
+    expect(within(panel).getAllByRole('tab')).toHaveLength(2)
+    expect(within(panel).queryByRole('tab', { name: /反馈\d/ })).toBeNull()
     expect(within(panel).queryByRole('tab', { name: /规则文档/ })).toBeNull()
   })
 

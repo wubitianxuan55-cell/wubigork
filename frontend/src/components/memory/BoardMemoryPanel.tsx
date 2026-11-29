@@ -10,9 +10,11 @@ import { AlertCircle } from "../../gaea/icons";
 import { MemoryBrowser } from "./MemoryBrowser";
 import { DocsPanel, type DocsBridge } from "./DocsPanel";
 import { EntryExtras } from "./EntryExtras";
+import { FeedbackPanel } from "./FeedbackPanel";
 import { buildMemActions } from "./actions";
 import { sourceFallbackLabel, t } from "./i18n";
-import type { MemBridge, MemEntry, MemFilter, MemHealth, MemLocale, MemPage, MemSourceKey } from "./types";
+import { fbBoardOf, fbIsOpen } from "./types";
+import type { FeedbackBridge, MemBridge, MemEntry, MemFilter, MemHealth, MemLocale, MemPage, MemSourceKey } from "./types";
 
 /** 一个板块引擎此刻的记忆会话状态（GaeaMemoryStatus 的一行）。 */
 export interface MemBoardSession {
@@ -29,7 +31,7 @@ export interface MemBoardSession {
   lastRecall?: { query: string; names: string[]; candidates: number; reranked: boolean; at?: string };
 }
 
-export interface BoardMemoryBridge extends MemBridge, DocsBridge {
+export interface BoardMemoryBridge extends MemBridge, DocsBridge, FeedbackBridge {
   SetMemoryEnabled(enabled: boolean): Promise<void>;
   MemoryStatus(): Promise<{ enabled: boolean; root: string; health: MemHealth; boards: MemBoardSession[] }>;
 }
@@ -46,9 +48,10 @@ export interface BoardMemoryPanelProps {
   docs?: boolean;
   /** 不写面板自己的标题（挂载点已有页眉时用，如文学的 HubFrame）。 */
   hideTitle?: boolean;
-  /** 「反馈」页的内容（各板块自己渲染；不传则没有这一页）。只在切到该页时挂载。 */
-  feedback?: ReactNode;
-  feedbackCount?: number;
+  /** 批次交接文档落盘（壳内另存为对话框）；不传则反馈面板把文档复制到剪贴板。 */
+  saveFeedbackFile?: (blob: Blob, suggestedName: string) => Promise<boolean>;
+  /** 「去记忆中枢处理全部」的去处；不传则板块面板不显示这个入口。 */
+  onOpenFeedbackAll?: () => void;
   /**
    * 归属不是文件路径的板块（聊天以角色为工作区）传本会话的角色键：面板按它认
    * 「本角色」的工作区与状态行，新建的条目默认落这个角色。不传 = 用后端标的
@@ -74,6 +77,8 @@ export function BoardMemoryPanel(p: BoardMemoryPanelProps) {
   const [toggling, setToggling] = useState(false);
   const [pendingOpen, setPendingOpen] = useState<{ source: string; dir?: string; id: string } | null>(null);
   const [tick, setTick] = useState(0);
+  // 「反馈」页角标：本板块未结的反馈数（反馈面板切到该页才挂载，角标自己取）。
+  const [fbOpen, setFbOpen] = useState<number | null>(null);
 
   const onChangedRef = useRef(p.onChanged);
   onChangedRef.current = p.onChanged;
@@ -109,6 +114,12 @@ export function BoardMemoryPanel(p: BoardMemoryPanelProps) {
         setEnabled(st?.enabled ?? null);
         const rows = (st?.boards ?? []).filter((b) => b.board === source);
         setSession(p.workspacePath ? (rows.find((b) => b.workspacePath === p.workspacePath) ?? null) : (rows[0] ?? null));
+      })
+      .catch(() => undefined);
+    bridge.AIFeedbackList()
+      .then((list) => {
+        if (cancelled) return;
+        setFbOpen((list ?? []).filter((it) => fbBoardOf(it) === source && fbIsOpen(it)).length);
       })
       .catch(() => undefined);
     return () => {
@@ -161,7 +172,7 @@ export function BoardMemoryPanel(p: BoardMemoryPanelProps) {
   const tabs: { id: Tab; label: string; badge?: number }[] = [
     { id: "memory", label: t(locale, "tabMemory"), badge: count ?? undefined },
     ...(p.docs === false ? [] : [{ id: "docs" as const, label: t(locale, "tabDocs") }]),
-    ...(p.feedback ? [{ id: "feedback" as const, label: t(locale, "tabFeedback"), badge: p.feedbackCount }] : []),
+    { id: "feedback" as const, label: t(locale, "tabFeedback"), badge: fbOpen || undefined },
   ];
 
   return (
@@ -249,7 +260,18 @@ export function BoardMemoryPanel(p: BoardMemoryPanelProps) {
         </div>
       )}
       {tab === "docs" && <DocsPanel bridge={bridge} board={source} locale={locale} onChanged={refresh} />}
-      {tab === "feedback" && p.feedback && <div className="bm-feedback">{p.feedback}</div>}
+      {tab === "feedback" && (
+        <div className="bm-feedback">
+          <FeedbackPanel
+            bridge={bridge}
+            board={source}
+            locale={locale}
+            saveFile={p.saveFeedbackFile}
+            onOpenAll={p.onOpenFeedbackAll}
+            onCount={setFbOpen}
+          />
+        </div>
+      )}
     </div>
   );
 }

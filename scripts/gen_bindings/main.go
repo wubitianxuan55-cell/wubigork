@@ -323,12 +323,16 @@ var explicitOverrides = map[string]string{
 	"GaeaSetUsdCnyRate":       "model",
 	"GaeaSemanticIndexStatus": "memory",
 	// AI 反馈库（2026-11-20）：面板消费方是记忆面板反馈区，挂 MemoryB
-	"GaeaAIFeedbackList":   "memory",
-	"GaeaAIFeedbackDelete": "memory",
-	"GaeaBenchmarkList":    "model",
-	"GaeaBenchmarkStart":   "model",
-	"GaeaBenchmarkDetail":  "model",
-	"GaeaBenchmarkExport":  "model",
+	"GaeaAIFeedbackList":        "memory",
+	"GaeaAIFeedbackDelete":      "memory",
+	"GaeaAIFeedbackUpdate":      "memory",
+	"GaeaAIFeedbackMerge":       "memory",
+	"GaeaAIFeedbackBatch":       "memory",
+	"GaeaAIFeedbackSuggestions": "memory",
+	"GaeaBenchmarkList":         "model",
+	"GaeaBenchmarkStart":        "model",
+	"GaeaBenchmarkDetail":       "model",
+	"GaeaBenchmarkExport":       "model",
 	// 3.0 Step 2：板块 manifest 查询挂 CoreB（前缀规则默认 core，显式声明对齐文档）
 	"GetBoardManifests": "core",
 	// S4 双空间：GaeaSpace* 绑定面挂 CoreB（前缀规则会落 office，设计 §6 显式覆盖）

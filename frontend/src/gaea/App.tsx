@@ -31,6 +31,12 @@ import { AskCard } from "./components/AskCard";
 import { ToolbarButton } from "./components/ToolbarButton";
 import { ExportMenu, type ExportFormat } from "./components/ExportMenu";
 import { WorkspacePanelToggleIcon } from "../components/WorkspacePanelToggleIcon";
+// 回答 👍 / 👎（2026-11-29 记忆中枢包 1b）：不弹窗问用户；点踩时给引擎排一条尾部
+// 提示，下一轮提醒模型自查被引用的记忆（改记忆仍走 remember 确认卡）。模块级函数
+// 引用稳定，Transcript 不因回调换引用而重渲染。
+const rateAnswer = (rating: "up" | "down", _messageID: string, excerpt: string) =>
+  app.MemoryRate("office", rating, excerpt);
+
 const MemoryPanel = lazy(() => import("./components/MemoryPanel").then(m => ({ default: m.MemoryPanel })));
 const HistoryPanel = lazy(() => import("./components/HistoryPanel").then(m => ({ default: m.HistoryPanel })));
 const CapabilitiesPanel = lazy(() => import("./components/CapabilitiesPanel").then(m => ({ default: m.CapabilitiesPanel })));
@@ -941,7 +947,7 @@ export default function App() {
                       <GenuiScopeProvider scope={{ scope: "office", sessionKey: currentSessionKey }}>
                         <GenuiActionProvider onAction={genuiActionHandler}>
                           {/* 回答 👍/👎 暂不接：落库随记忆体系重建安家（包 1b 点踩→标记该记忆有问题）。 */}
-                          <Transcript onPrompt={send} running={state.running} onRewind={rewind} onRegenerate={regenerate} onScrollToTurnReady={setScrollToTurn} />
+                          <Transcript onPrompt={send} running={state.running} onRewind={rewind} onRegenerate={regenerate} onRate={rateAnswer} onScrollToTurnReady={setScrollToTurn} />
                           {state.items.length > 1 && <JumpBar items={state.items} scrollToTurn={scrollToTurn ?? undefined} />}
                         </GenuiActionProvider>
                       </GenuiScopeProvider>

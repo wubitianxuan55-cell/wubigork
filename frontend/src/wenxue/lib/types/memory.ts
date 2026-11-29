@@ -4,7 +4,11 @@
 // 绑定和同一个浏览组件，线格式只有一份（gaea/lib/types/memory.ts）。这里是纯类型
 // 转述（type-only，运行期零跨树依赖）：文学树自己的桥与面板按短名引用。
 export type {
+  AIFeedbackBatch,
+  AIFeedbackContext,
   AIFeedbackItem,
+  AIFeedbackPair,
+  AIFeedbackPatch,
   DatabaseOverview,
   DatabaseProjectStats,
   MemBoardSessionView,

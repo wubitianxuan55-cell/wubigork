@@ -451,9 +451,14 @@ export const GAEA_METHOD_FACETS = {
   MemoryDocAppend: "work",
   MemoryDocWrite: "work",
   MemoryRebuild: "work",
+  MemoryRate: "work",
   // AI 反馈库（2026-11-20）：记忆中枢反馈区（库全局跨板块）。
   AIFeedbackList: "work",
   AIFeedbackDelete: "work",
+  AIFeedbackUpdate: "work",
+  AIFeedbackMerge: "work",
+  AIFeedbackBatch: "work",
+  AIFeedbackSuggestions: "work",
   // journal 历史蒸馏（7.2-2）：journal 证据链恒 work 空间，建议/蒸馏/决定同域。
   SkillDistillCandidates: "work",
   SkillDistillDraft: "work",

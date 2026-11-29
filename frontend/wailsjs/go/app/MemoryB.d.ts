@@ -4,9 +4,17 @@ import {feedback} from '../models';
 import {app} from '../models';
 import {mnemo} from '../models';
 
+export function GaeaAIFeedbackBatch(arg1:Array<string>):Promise<feedback.Batch>;
+
 export function GaeaAIFeedbackDelete(arg1:string):Promise<void>;
 
 export function GaeaAIFeedbackList():Promise<Array<feedback.Item>>;
+
+export function GaeaAIFeedbackMerge(arg1:string,arg2:Array<string>):Promise<feedback.Item>;
+
+export function GaeaAIFeedbackSuggestions():Promise<Array<feedback.Pair>>;
+
+export function GaeaAIFeedbackUpdate(arg1:string,arg2:feedback.Patch):Promise<feedback.Item>;
 
 export function GaeaMemoryArchive(arg1:string,arg2:string,arg3:string):Promise<void>;
 
@@ -31,6 +39,8 @@ export function GaeaMemoryNeighbors(arg1:app.MemEntryView):Promise<Array<app.Mem
 export function GaeaMemoryOverview():Promise<app.MemOverviewView>;
 
 export function GaeaMemoryPurge(arg1:string,arg2:string,arg3:string):Promise<void>;
+
+export function GaeaMemoryRate(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function GaeaMemoryRebuild():Promise<mnemo.SyncStats>;
 

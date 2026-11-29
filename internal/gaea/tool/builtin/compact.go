@@ -36,7 +36,7 @@ var compactDesc = map[string]string{
 	"cad_ask":            "读取CAD图纸(DWG/DXF/PDF)并让视觉模型回答图纸问题(自动选质量最好图框高清渲染;PDF按页),发来图纸问内容/尺寸/数量时用",
 	"doc_render":         "把文档渲染成页PNG(只读,docx/pptx/xlsx/pdf→LibreOffice+poppler,供vision/视觉验收)",
 	"md_validate":        "md/txt/docx 机检(只读:题注撞号/跳号+引用对账+表格列数+source_pdf 内容保真对账;多代理并行编制后必跑;硬伤/提示分级;baseline=旧版只报新增)",
-	"ai_feedback":        "提交产品反馈(遇困难/发现不足主动提,一条一事;入记忆面板AI反馈区,用户可导出md)",
+	"ai_feedback":        "提交产品反馈(遇工具反复报错/行为不对/缺能力/流程摩擦时主动提,不用问用户,系统提醒时优先处理;一条一事,写清工具名+报错首行+期望;只供开发迭代,不进上下文)",
 	"browser_navigate":   "受控Edge打开URL(仅http/https,独立临时profile,不碰用户浏览器)",
 	"browser_read":       "读取受控浏览器页面文本(全文或selector局部,可截断,frame可选iframe内)",
 	"browser_snapshot":   "列出页面可交互元素([#ref] <tag> 文本),click/type前必须先snapshot拿ref",
@@ -57,7 +57,7 @@ var compactDesc = map[string]string{
 
 var compactSchema = map[string]json.RawMessage{
 	"ai_feedback": json.RawMessage(
-		`{"type":"object","properties":{"title":{"type":"string"},"detail":{"type":"string"},"category":{"type":"string","enum":["tool-friction","bug","missing-capability","workflow","other"]},"severity":{"type":"string","enum":["low","medium","high"]},"board":{"type":"string","enum":["chat","office","wenxue"]}},"required":["title","detail"]}`),
+		`{"type":"object","properties":{"title":{"type":"string"},"detail":{"type":"string"},"tool":{"type":"string","description":"出问题的工具名;对得上最近一次失败时报错首行自动附上"},"category":{"type":"string","enum":["tool-friction","bug","missing-capability","workflow","other"]},"severity":{"type":"string","enum":["low","medium","high"]}},"required":["title","detail"]}`),
 	"md_validate": json.RawMessage(
 		`{"type":"object","properties":{"path":{"type":"string"},"paths":{"type":"array","items":{"type":"string"},"description":"多文件全册模式(可单独给):跨章引用闭合即过,撞号跨文件检出"},"checks":{"type":"array","items":{"type":"string","enum":["numbering","orphans","table_columns"]}}},"required":[]}`),
 	"read_file": json.RawMessage(

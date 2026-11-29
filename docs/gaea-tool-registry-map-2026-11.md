@@ -6,7 +6,7 @@
 
 | 工具 | 来源 | 空间 | 副作用 | 证据档 | 验收谓词 |
 |---|---|---|---|---|---|
-| `ai_feedback` | builtin-workspace | shared | write | none | 条目入 <userDir>/ai-feedback.jsonl，面板反馈区可核销（gaea 自管数据区，非用户文件） |
+| `ai_feedback` | builtin-workspace | shared | write | none | 条目入 <userDir>/feedback/ 独立反馈库（永不注入上下文；中枢反馈层分诊 / 批次导出） |
 | `ask` | build-internal | shared | interactive | none | 用户答案回传当前席 |
 | `bash` | builtin-workspace | work | write | publish-guard | durable 写被发布边界拦截/隔离（P1b）；前台+后台双路径 |
 | `bash_output` | builtin-domain | work | read | none | 输出增量与 job 缓冲一致 |

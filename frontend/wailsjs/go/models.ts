@@ -6387,14 +6387,67 @@ export namespace evidence {
 
 export namespace feedback {
 	
+	export class Batch {
+	    id: string;
+	    createdAt: string;
+	    count: number;
+	    markdown: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Batch(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.createdAt = source["createdAt"];
+	        this.count = source["count"];
+	        this.markdown = source["markdown"];
+	    }
+	}
+	export class Context {
+	    source?: string;
+	    board?: string;
+	    workspace?: string;
+	    sessionId?: string;
+	    model?: string;
+	    appVersion?: string;
+	    tool?: string;
+	    error?: string;
+	    failCount?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Context(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.board = source["board"];
+	        this.workspace = source["workspace"];
+	        this.sessionId = source["sessionId"];
+	        this.model = source["model"];
+	        this.appVersion = source["appVersion"];
+	        this.tool = source["tool"];
+	        this.error = source["error"];
+	        this.failCount = source["failCount"];
+	    }
+	}
 	export class Item {
 	    id: string;
-	    board?: string;
-	    category?: string;
-	    severity?: string;
 	    title: string;
 	    detail?: string;
+	    category?: string;
+	    severity?: string;
+	    status: string;
+	    resolution?: string;
+	    mergedInto?: string;
+	    batch?: string;
+	    origin?: string;
+	    occurrences?: number;
+	    context: Context;
 	    createdAt: string;
+	    updatedAt: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Item(source);
@@ -6403,12 +6456,75 @@ export namespace feedback {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
-	        this.board = source["board"];
+	        this.title = source["title"];
+	        this.detail = source["detail"];
+	        this.category = source["category"];
+	        this.severity = source["severity"];
+	        this.status = source["status"];
+	        this.resolution = source["resolution"];
+	        this.mergedInto = source["mergedInto"];
+	        this.batch = source["batch"];
+	        this.origin = source["origin"];
+	        this.occurrences = source["occurrences"];
+	        this.context = this.convertValues(source["context"], Context);
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Pair {
+	    a: string;
+	    b: string;
+	    score: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Pair(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.a = source["a"];
+	        this.b = source["b"];
+	        this.score = source["score"];
+	    }
+	}
+	export class Patch {
+	    status?: string;
+	    resolution?: string;
+	    category?: string;
+	    severity?: string;
+	    title?: string;
+	    detail?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Patch(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = source["status"];
+	        this.resolution = source["resolution"];
 	        this.category = source["category"];
 	        this.severity = source["severity"];
 	        this.title = source["title"];
 	        this.detail = source["detail"];
-	        this.createdAt = source["createdAt"];
 	    }
 	}
 

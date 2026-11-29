@@ -169,10 +169,15 @@ export const gaeaToGaea = {
   MemoryDocAppend: "GaeaMemoryDocAppend",
   MemoryDocWrite: "GaeaMemoryDocWrite",
   MemoryRebuild: "GaeaMemoryRebuild",
+  MemoryRate: "GaeaMemoryRate",
   LogFrontendError: "GaeaLogFrontendError",
   // AI 反馈库（2026-11-20）：记忆中枢反馈区查看/删除。
   AIFeedbackList: "GaeaAIFeedbackList",
   AIFeedbackDelete: "GaeaAIFeedbackDelete",
+  AIFeedbackUpdate: "GaeaAIFeedbackUpdate",
+  AIFeedbackMerge: "GaeaAIFeedbackMerge",
+  AIFeedbackBatch: "GaeaAIFeedbackBatch",
+  AIFeedbackSuggestions: "GaeaAIFeedbackSuggestions",
   // 模型中心本地服务模型卡（drift 方向二认领；App() 兼容通道既有消费）。
   GaeaLocalServiceModels: "GaeaLocalServiceModels",
   Settings: "GaeaSettings",

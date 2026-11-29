@@ -199,6 +199,103 @@ export function sameEntry(a: MemEntry | null | undefined, b: MemEntry | null | u
   return !!a && !!b && a.source === b.source && (a.dir ?? "") === (b.dir ?? "") && a.id === b.id;
 }
 
+// ── AI 反馈（开发台账，永不进上下文；2026-11-29 包 1b）──────────────────────
+// 与各板块 lib/types/memory.ts 的 AIFeedback* 同形；这里只述一遍数据形状，面板
+// （FeedbackPanel）不依赖任何板块的 lib。
+
+/** 一条反馈当时的运行环境。source=program 由程序从会话取；model = 旧库导入的
+ *  条目，板块是模型自报的（可能不准）。 */
+export interface FbContext {
+  source?: string;
+  board?: string;
+  workspace?: string;
+  sessionId?: string;
+  model?: string;
+  appVersion?: string;
+  /** 提交前最近一次失败的工具与报错首行；本轮里出现的次数。 */
+  tool?: string;
+  error?: string;
+  failCount?: number;
+}
+
+/** new 待分诊 / triaging 处理中（已登记进批次）/ fixed 已修复 / wontfix 不做 /
+ *  duplicate 已并入（列表默认不出现）。 */
+export type FbStatus = "new" | "triaging" | "fixed" | "wontfix" | "duplicate";
+
+export interface FbItem {
+  id: string;
+  title: string;
+  detail?: string;
+  /** tool-friction | bug | missing-capability | workflow | other */
+  category?: string;
+  /** low | medium | high */
+  severity?: string;
+  status: FbStatus;
+  /** 去向：提交号或说明。 */
+  resolution?: string;
+  mergedInto?: string;
+  /** 最近一次登记进的批次号。 */
+  batch?: string;
+  /** model = 模型提交；legacy = 从旧库导入 */
+  origin?: string;
+  /** 同一工具同一报错第几次出现（0 = 首次）。 */
+  occurrences?: number;
+  context?: FbContext;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface FbPatch {
+  status?: FbStatus;
+  resolution?: string;
+  category?: string;
+  severity?: string;
+  title?: string;
+  detail?: string;
+}
+
+/** 一次批次交接的产物：markdown 由挂载方落盘，只生成、不自动注入任何会话。 */
+export interface FbBatch {
+  id: string;
+  createdAt: string;
+  count: number;
+  markdown: string;
+}
+
+/** 一对疑似重复。 */
+export interface FbPair {
+  a: string;
+  b: string;
+  score: number;
+}
+
+/** FeedbackBridge 是反馈面板对后端的全部依赖：形状 = 两棵树桥上的 AIFeedback* 方法。 */
+export interface FeedbackBridge {
+  AIFeedbackList(): Promise<FbItem[]>;
+  AIFeedbackSuggestions(): Promise<FbPair[]>;
+  AIFeedbackUpdate(id: string, p: FbPatch): Promise<FbItem>;
+  AIFeedbackMerge(target: string, ids: string[]): Promise<FbItem>;
+  AIFeedbackDelete(id: string): Promise<void>;
+  AIFeedbackBatch(ids: string[]): Promise<FbBatch>;
+}
+
+/** 反馈属于哪个板块：程序带的优先，旧数据退回模型自报的那一栏。 */
+export function fbBoardOf(it: FbItem): string {
+  return it.context?.board ?? "";
+}
+
+/** 未结 = 待分诊或处理中（还会重复出现的反馈往这些条目上累计）。 */
+export function fbIsOpen(it: FbItem): boolean {
+  return it.status === "new" || it.status === "triaging";
+}
+
+/** 工作区路径的末段当展示名；空值原样返回。 */
+export function fbWorkspaceName(path: string | undefined): string {
+  if (!path) return "";
+  const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
+
 /** 新建条目的空草稿。 */
 export function draftEntry(source: string, p: Partial<MemEntry> = {}): MemEntry {
   return { source, board: p.board ?? source, id: "", title: "", summary: "", body: "", type: "project", tags: [], level: "workspace", status: "active", ...p };

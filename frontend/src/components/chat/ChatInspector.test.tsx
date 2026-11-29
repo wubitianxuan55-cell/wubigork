@@ -18,6 +18,9 @@ vi.mock("../../gaea/lib/bridge", () => ({
     MemoryStatus: memoryStatus,
     MemoryWorkspaces: memoryWorkspaces,
     MemorySources: vi.fn(async () => [{ key: "chat", label: "聊天", count: 3 }]),
+    // 反馈页角标（包 1b）在面板挂载时取一次本板块未结数。
+    AIFeedbackList: vi.fn(async () => []),
+    AIFeedbackSuggestions: vi.fn(async () => []),
     MemoryEntries: memoryEntries,
     MemoryNeighbors: vi.fn(async () => []),
     MemorySave: vi.fn(),

@@ -9,7 +9,10 @@
 // （事实 / 情节 / 时间锚点 / 重述 / 图谱子图 / 因果解释 / 归档导出及其回放）同批
 // 从 Go 绑定面删除——聊天人格的长期记忆就是板块 chat，走上面这组 Memory*。
 import type {
+  AIFeedbackBatch,
   AIFeedbackItem,
+  AIFeedbackPair,
+  AIFeedbackPatch,
   DatabaseOverview,
   MemDocsView,
   MemEntryDetailView,
@@ -82,11 +85,19 @@ export interface MemoryBindings {
   MemoryDocWrite(board: string, path: string, body: string): Promise<string>;
   // MemoryRebuild 清空派生索引后全量重建（向量按当前模型重算；使用计数保留）。
   MemoryRebuild(): Promise<MemSyncStats>;
+  // MemoryRate 回答 👍 / 👎（包 1b）：点踩不弹窗、不写库，只给引擎排一条尾部提示，
+  // 下一轮提醒模型自查被引用的记忆（改记忆仍走 remember 确认卡）。
+  MemoryRate(board: string, rating: string, text: string): Promise<void>;
 
-  // ── AI 反馈（ai_feedback 工具收集；加强落在包 1b）──
-  // AIFeedbackList 反馈库（新→旧；全局跨板块）/ AIFeedbackDelete 面板逐条删除。
+  // ── AI 反馈（2026-11-29 包 1b）：开发台账，永不进上下文；写入不问用户。这里是分诊面 ──
+  // AIFeedbackList 未并入的全部（出现多的在前）/ Suggestions 疑似重复配对 /
+  // Update 改状态与去向 / Merge 并入 / Delete 删除 / Batch 登记批次并生成交接文档。
   AIFeedbackList(): Promise<AIFeedbackItem[]>;
+  AIFeedbackSuggestions(): Promise<AIFeedbackPair[]>;
+  AIFeedbackUpdate(id: string, p: AIFeedbackPatch): Promise<AIFeedbackItem>;
+  AIFeedbackMerge(target: string, ids: string[]): Promise<AIFeedbackItem>;
   AIFeedbackDelete(id: string): Promise<void>;
+  AIFeedbackBatch(ids: string[]): Promise<AIFeedbackBatch>;
 
   // ── 数据库存档（v4.479：本设备聊天记录与上传文件管理）──
   // DatabaseOverview 跨工作区（当前+最近）统计会话/归档/上传文件与磁盘占用。
