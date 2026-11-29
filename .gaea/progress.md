@@ -49,6 +49,11 @@
 - **全量 vitest**：4890/4891 通过；唯一失败 `memoryhub/DatabaseLibrary.test.tsx`「清单导入」在
   满负载下抖动（隔离复跑 6/6 绿，与既有 flaky 口径同族）。`tsc -b` 0 错；`npm run build` 40.02s。
 - **提交**：`a61096c2`（删手写视图）/ `d5319c89`（契约作用域）。
+- **第五轮（收口）**：删死开关 `upstreamFlag`（唯一入口已是挂载视图）、README 重写为现状；
+  `npm run build` 22.67s。全量 vitest 三轮：4890 例中每轮仅 1 例失败且**逐轮换文件**
+  （DatabaseLibrary ×2 / SchedulingSection ×1），隔离复跑均绿，主树同文件也出现同族抖动
+  → 载重/时序 flake，与上下文改动零交集。contextui 定向 2/2、appearance 19/19、`tsc -b` 0 错。
+- **提交**：`43b5fdcd`（清死开关 + README 现状）。
 - **余**：FamilyTotals 成本行；headers 实机可视化；文学 headers 面；上游升版 sync 演练；打包装机。
 - **未过（已解决）**：亮色走查——用 CDP 置 `documentElement.dataset.theme='light'` 后截图仍是暗色，
   gaea 主题由 React 状态重写，需要走真实主题切换入口（未找到稳定入口）；留待下一轮。
