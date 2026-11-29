@@ -3,6 +3,7 @@
 // each shape and fall back to null when a key is absent.
 import type { ContextTimeline as GaeaTimeline } from '../../lib/types/context'
 import { toUpstreamTimeline } from './timeline'
+import { toAgentTeam, toSubagentCatalog } from './team'
 
 function totalOf(c: GaeaTimeline['current']): number {
   return c.system + c.tools + c.user + c.inject + c.skill + c.assistant + c.tool
@@ -45,9 +46,9 @@ export function makeProjections(tl: GaeaTimeline | null, family: unknown): (key:
         // request_header 聚合只有 node detail 一条路（P1 再接），先降级。
         return null
       case 'agentTeam':
-        return family ?? null
+        return toAgentTeam(family)
       case 'subagentCatalog':
-        return null
+        return toSubagentCatalog(family)
       default:
         return null
     }

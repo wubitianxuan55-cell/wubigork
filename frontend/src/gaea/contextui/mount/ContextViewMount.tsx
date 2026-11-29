@@ -32,6 +32,8 @@ export interface ContextViewMountProps {
   fetchTimeline: (sessionPath: string) => Promise<ContextTimeline>
   /** Bump to refetch (the host wires its live-reload tick here). */
   reloadKey?: number
+  /** gaea AgentNetwork snapshot feeding agentTeam / subagentCatalog. */
+  family?: unknown
 }
 
 function normalize(tl: ContextTimeline): ContextTimeline {
@@ -64,7 +66,7 @@ export function ContextViewMount(props: ContextViewMountProps): ReactElement {
 
   const host = useMemo(() => makeHost(makeTranslate()), [])
   const Body = useMemo(() => makeContextView(host.ctx, host.kit, host.settings, host.heads), [host])
-  const projections = useMemo(() => makeProjections(timeline, null), [timeline])
+  const projections = useMemo(() => makeProjections(timeline, props.family ?? null), [timeline, props.family])
   const useProjection = useCallback((key: string) => projections(key), [projections])
   return (
     <div className="ctx-up">
