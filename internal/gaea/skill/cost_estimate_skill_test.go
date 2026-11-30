@@ -63,11 +63,22 @@ func TestCostEstimateSkill_CoversKeyClauses(t *testing.T) {
 			t.Fatalf("正文缺工作流条款 %q", c)
 		}
 	}
+	// 2026-11-30 用户定调：三层分解细度的边界 + 红线「清单只能挂定额」；旧句「每个
+	// 定额块落成一条定额」是定额库见块就建的根因，不许回潮。
+	for _, c := range []string{"清单沿实体拆，定额沿工序拆，工料机沿资源拆", "清单只能挂定额", "各拆到哪为止",
+		"每道工序先查库", "定额行的换算系数", "项目特征", "包含内容", "入库体检", "落成一条工序定额"} {
+		if !strings.Contains(sk.Body, c) {
+			t.Fatalf("正文缺三层分解细度条款 %q", c)
+		}
+	}
+	if strings.Contains(sk.Body, "每个定额块落成一条定额；") {
+		t.Fatal("正文不应再保留「每个定额块落成一条定额」的旧口径")
+	}
 	// 使用说明书随程序带一份（取代旧适配规范 v5.6）：要覆盖加行配方、结构规范、
 	// 入库红线，并把 v5.6 里已被推翻的说法改正。
 	manual := string(CostEstimateManual())
 	for _, c := range []string{"入库红线", "用户明确说可以入库", "槽位不够", "不是数量限制", "公式模板", "三层 ROUND", "import_project",
-		"疑似明细行溢出", "工作簿内对账", "附录 B", "地区只到省", "清单工程量"} {
+		"疑似明细行溢出", "工作簿内对账", "附录 B", "地区只到省", "清单工程量", "入库体检"} {
 		if !strings.Contains(manual, c) {
 			t.Fatalf("使用说明书缺 %q", c)
 		}
