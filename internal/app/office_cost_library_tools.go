@@ -70,6 +70,7 @@ func clActionSkeletons() map[string]string {
 		"import_open":    `{"action":"import_open","source":"资料/报价单.xlsx","project":{"name":"…","specialty":"土壤修复","region":"铜陵","price_period":"2026-06"},"controls":{"resources":120,"quotas":40,"bills":18}}`,
 		"import_add":     `{"action":"import_add","import_id":"…","resources":[…],"quotas":[…],"bills":[…]}`,
 		"import_project": `{"action":"import_project","path":".gaea/exports/….xlsx","specialty":"土壤修复","region":"铜陵","period":"2026-06","dry_run":true}`,
+		"compare_bills":  `{"action":"compare_bills","path":".gaea/work/测算簿.xlsx","baseline":".gaea/work/投标清单.csv"}`,
 		"borrow_quota":   `{"action":"borrow_quota","from_code":"…","specialty":"土壤修复","dry_run":true}`,
 		// 删除/去重类骨架（铜陵反馈 #16：这批动作的顶层列表参数连缺 6 次，
 		// loop guard 只拦不导时模型没有骨架可抄）。
@@ -106,6 +107,8 @@ type costLibraryArgs struct {
 	Action string `json:"action"`
 	DryRun bool   `json:"dry_run"`
 	Path   string `json:"path"`
+	// Baseline compare_bills 的基准清单表路径（归一化的一行一条清单，xlsx / csv）。
+	Baseline string `json:"baseline"`
 
 	// 字典扁平动作（dict_add/dict_update/dict_delete）：kind+name 直接给在顶层，
 	// 与嵌套 dict 对象并存（2026-11-25 铜陵反馈 #1/#13：action=dict 与参数 dict
@@ -246,7 +249,7 @@ const costLibraryMaxRows = 500
 
 // costLibraryActionLabel 动作中文名（回执头与确认卡摘要共用口径）。
 var costLibraryActionLabel = map[string]string{
-	"import_project": "导入测算工作簿", "template": "生成测算模版", "save_quota": "保存定额", "delete_quota": "删除定额",
+	"import_project": "导入测算工作簿", "compare_bills": "清单基准对照", "template": "生成测算模版", "save_quota": "保存定额", "delete_quota": "删除定额",
 	"save_resource": "保存工料机", "delete_resource": "删除工料机", "set_price": "工料机调价",
 	"bulk_price": "批量调价", "delete_items": "删除清单行", "delete_project": "删除项目",
 	"flywheel": "自生成企业定额", "dedupe": "工料机去重", "health": "库级健康扫描",
@@ -262,7 +265,7 @@ func (t costLibraryTool) Execute(_ context.Context, args json.RawMessage) (strin
 		return "", fmt.Errorf("cost_library 参数解析失败: %w", err)
 	}
 	if _, ok := costLibraryActionLabel[p.Action]; !ok && p.Action != "help" {
-		return "", fmt.Errorf("未知 action %q（录入资料 import_open/import_add/import_check/import_commit；import_project/save_quota/delete_quota/save_resource/delete_resource/set_price/bulk_price/delete_items/delete_project/flywheel/dedupe/health/classify/borrow_quota/dims/dict/dict_add/dict_update/dict_delete/template；参数契约 action=help）", p.Action)
+		return "", fmt.Errorf("未知 action %q（录入资料 import_open/import_add/import_check/import_commit；import_project/compare_bills/save_quota/delete_quota/save_resource/delete_resource/set_price/bulk_price/delete_items/delete_project/flywheel/dedupe/health/classify/borrow_quota/dims/dict/dict_add/dict_update/dict_delete/template；参数契约 action=help）", p.Action)
 	}
 	// help 只读不碰库：不必等 store 就绪。
 	if p.Action == "help" {
@@ -280,6 +283,8 @@ func (t costLibraryTool) Execute(_ context.Context, args json.RawMessage) (strin
 	switch p.Action {
 	case "import_project":
 		return t.importProject(s, p)
+	case "compare_bills":
+		return t.compareBills(p)
 	case "template":
 		return t.template(s, p)
 	case "save_quota":

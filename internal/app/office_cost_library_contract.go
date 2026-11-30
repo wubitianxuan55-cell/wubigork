@@ -163,7 +163,7 @@ var (
 // clActionFlow 定义动作在 help 里的呈现顺序（录入 → 定额工料机价格 → 删除 → 归类
 // → 字典），不在表里的动作排在后面。
 var clActionFlow = []string{
-	"import_open", "import_add", "import_project",
+	"import_open", "import_add", "import_project", "compare_bills",
 	"save_quota", "save_resource", "set_price", "borrow_quota",
 	"delete_quota", "delete_resource", "delete_items", "delete_project", "dedupe",
 	"classify", "dict", "dict_add", "dict_update", "dict_delete",
