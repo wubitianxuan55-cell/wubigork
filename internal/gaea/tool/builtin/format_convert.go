@@ -37,7 +37,7 @@ func (formatConvert) Schema() json.RawMessage {
   "all_pages":{"type":"boolean","description":"PDF 转 Markdown 时，超过单次上限（500 页）自动分段转完并拼接（须给 output，与 pages 互斥）；回执汇总总页数与各段页码"},
   "preserve_images":{"type":"boolean","description":"保留 DOCX/PPTX 内嵌图片：要求同时给 output，图片写入同名 -assets 目录，Markdown 改相对引用。录方案库时建议开启；不设则产物只含文字（图片不导出）"},
   "to":{"type":"string","enum":["md","xlsx","docx"],"description":"md（默认）=转 Markdown；xlsx=PDF/图片转 Excel 表格（走本机 WPS，需登录会员）；docx=PDF 转 Word 文档（走本机 WPS pdf2word，需登录会员）——录方案库的 PDF 源必须先走它"},
-  "scanned":{"type":"string","enum":["auto","true","false"],"description":"仅 to=xlsx/to=docx 且输入是 PDF：auto=自动判断（默认）；true=按扫描件走 WPS 在线识别；false=按文字型走本地引擎"},
+  "scanned":{"type":"string","enum":["auto","true","false"],"description":"输入是 PDF 时有效：auto=自动判断（默认）；true=按扫描件走 WPS 在线识别（md / xlsx / docx 都认——转 md 遇文字层是噪声或残缺、没被认成扫描件时用它强制）；false=按文字型走本地引擎（仅 xlsx / docx）"},
   "ai_fix":{"type":"boolean","description":"仅 to=xlsx 的在线识别路线：AI 修复，默认开（数字零丢改，约 14 秒/页）；false 快 8 倍但约 5% 数字格会丢改"},
   "per_page_sheet":{"type":"boolean","description":"仅 to=xlsx：一页一个工作表（默认全部页堆进一个工作表）"}
 },
@@ -85,7 +85,8 @@ type fcInput struct {
 	// To："xlsx" 走 to=xlsx（PDF / 图片 → Excel）；"docx" 走 to=docx（PDF → Word）；
 	// 空 / "md" 是默认的转 Markdown。
 	To string `json:"to,omitempty"`
-	// Scanned 仅 to=xlsx / to=docx 且输入是 PDF：空 / "auto"（默认）/ "true" / "false"。
+	// Scanned 输入是 PDF 时有效：空 / "auto"（默认）/ "true" / "false"。true 对
+	// md / xlsx / docx 都生效（md = 强制走扫描件路线）；false 只对 xlsx / docx 生效。
 	Scanned string `json:"scanned,omitempty"`
 	// AIFix 仅 to=xlsx 的在线识别路线；nil = 默认开。
 	AIFix *bool `json:"ai_fix,omitempty"`
@@ -105,6 +106,9 @@ var convertToExcel = docmd.ConvertToExcel
 
 // convertToDocx to=docx 的转换 seam（同上；单测不得真调 WPS）。
 var convertToDocx = docmd.ConvertToDocx
+
+// convertScannedPDF to=md 且 scanned=true 的强制扫描件路线 seam（同上）。
+var convertScannedPDF = docmd.PDFToMarkdownScanned
 
 // fcOutcome 一次转换的结果（后台 goroutine 经管道回传）。
 type fcOutcome struct {
@@ -203,6 +207,13 @@ func (f formatConvert) Execute(ctx context.Context, args json.RawMessage) (strin
 			ch <- fcOutcome{md: md, total: total, images: images, rep: rep, err: err, segments: segments}
 			return
 		}
+		if isPDF && p.Scanned == "true" {
+			// 强制按扫描件处理（WPS 在线 OCR → 本地 OCR）：文字层是噪声 / 残缺、
+			// 自动判断没认出扫描件时的手动出口。
+			md, total, truncated, images, err := convertScannedPDF(p.Path, p.Pages, docmd.DefaultMaxPDFPages, true)
+			ch <- fcOutcome{md: md, total: total, truncated: truncated, images: images, err: err}
+			return
+		}
 		md, total, truncated, images, rep, err := convertPreservingImagesReport(p.Path, p.Pages, docmd.DefaultMaxPDFPages)
 		ch <- fcOutcome{md: md, total: total, truncated: truncated, images: images, rep: rep, err: err}
 	}()
@@ -227,6 +238,12 @@ func (f formatConvert) Execute(ctx context.Context, args json.RawMessage) (strin
 		default:
 			return "", codedError("FORMAT_CONVERT_FAILED", "%v", err)
 		}
+	}
+	if isPDF && docmd.LooksLikeRawPDFDump(md) {
+		// 转换器把原始字节当正文返回的指纹（2026-11-30 实弹：68 页扫描件转出 7MB
+		// 乱码、回执 ok）。宁可如实报失败并指路，也不把几 MB 二进制交给模型。
+		return "", codedError("FORMAT_CONVERT_FAILED", "%s", "扫描件 PDF 没有可用的文字层，本次只读出了原始字节，已丢弃。"+
+			"取数请用 to=xlsx（清单 / 定额表 / 报价单，扫描件走 WPS 在线识别，可加 scanned=true），要正文用 to=md 加 scanned=true")
 	}
 	// 页数说明：截断 / 分段都在文件头尾放醒目标记（此前只在正文末尾夹一行小字）。
 	var topNote, endNote string

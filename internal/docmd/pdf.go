@@ -90,17 +90,7 @@ func pdfToMarkdownLimitImages(path, pages string, maxPages int, progress func(do
 	// 混入正文（真实文本流含 BT，会被保留）。
 	content := stripNonTextStreams(decoded)
 
-	// 页数单一判定点（IN3-11）：口径=页对象声明计数，取值面=原始字节（历史对外
-	// 口径，保持行为）；文本流视图的同一计数由该函数一并比对并诚实告警。
-	totalPages := pdfTotalPages(raw, content)
-	// 页对象在压缩对象流（/ObjStm）里的 PDF（Word 2016 起导出的默认形态）在原始字节里
-	// 数不到页。只数对象流里的页对象——正文文字流里出现 /Type /Page 字样的伪命中不算
-	// （见 pdf_pages_consistency_test 的反方向探针），补进总页数，页范围与截断保护才有
-	// 依据（2026-11-24 实弹：233 页的风险评估报告被数成 1 页）。
-	objStmPages := countObjStmPages(decoded)
-	if n := countPDFPages(raw) + objStmPages; n > totalPages {
-		totalPages = n
-	}
+	totalPages, objStmPages := pdfDeclaredPages(raw, content, decoded)
 	pagesHidden := objStmPages > 0 // 页归属关系自写提取拿不到
 
 	// 页数上限保护：把 pages 规格收敛到 maxPages 内（空规格 → 1-maxPages），
@@ -169,6 +159,19 @@ func pdfToMarkdownLimitImages(path, pages string, maxPages int, progress func(do
 		result = ""
 	} else if result == "" {
 		result = extractRawText(data)
+		if result != "" && preferWPS {
+			// BT/ET 读不出正文、原始字节兜底倒筛出了「文字」：这类 PDF 的文字层形态
+			// 自写提取认不全，兜底结果的保真度没保证。format_convert 口径是 WPS 优先
+			// （2026-11-26 拍板），先让 WPS 在线识别读一遍，没成再用兜底结果。
+			md, werr := wpsRescuePDF(path, pages, maxPages, &effSpec, &totalPages, &truncated, wpsRescueScanned)
+			if werr == nil {
+				if !keepImages {
+					md = stripDataImages(md)
+				}
+				return md, totalPages, truncated, nil
+			}
+			wpsErr = werr
+		}
 	}
 	if result == "" {
 		// 提取不到文字：扫描件，或字形号文字层（裸 <hex>Tj——自写提取只认 (...)Tj 与
@@ -211,6 +214,73 @@ func pdfToMarkdownLimitImages(path, pages string, maxPages int, progress func(do
 		return md, totalPages, truncated, nil
 	}
 	return result, totalPages, truncated, nil
+}
+
+// pdfDeclaredPages PDF 的对外总页数与「藏在压缩对象流里的页对象数」。
+// 页数单一判定点（IN3-11）：口径=页对象声明计数，取值面=原始字节（历史对外
+// 口径，保持行为）；文本流视图的同一计数由 pdfTotalPages 一并比对并诚实告警。
+// 页对象在压缩对象流（/ObjStm）里的 PDF（Word 2016 起导出的默认形态）在原始字节里
+// 数不到页。只数对象流里的页对象——正文文字流里出现 /Type /Page 字样的伪命中不算
+// （见 pdf_pages_consistency_test 的反方向探针），补进总页数，页范围与截断保护才有
+// 依据（2026-11-24 实弹：233 页的风险评估报告被数成 1 页）。
+func pdfDeclaredPages(raw, content, decoded string) (totalPages, objStmPages int) {
+	totalPages = pdfTotalPages(raw, content)
+	objStmPages = countObjStmPages(decoded)
+	if n := countPDFPages(raw) + objStmPages; n > totalPages {
+		totalPages = n
+	}
+	return totalPages, objStmPages
+}
+
+// PDFToMarkdownScanned 强制按扫描件处理：无视文字层，直接走 WPS 在线 OCR，WPS
+// 不可用或失败才落本地 OCR。format_convert to=md 且 scanned=true 时用——文字层
+// 是噪声 / 残缺、自动判断没认出扫描件时的手动出口（此前 scanned 对转 Markdown
+// 不生效，2026-11-30 实弹：模型加了参数照样拿回原始字节流）。
+// 返回值同 ConvertPreservingImagesReport：images 是产物里的 data URI 图片数（WPS
+// 在线识别带图；本地 OCR 不产图），keepImages=false 时 md 里的图片已去掉。
+func PDFToMarkdownScanned(path, pages string, maxPages int, keepImages bool) (md string, total int, truncated bool, images int, err error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", 0, false, 0, err
+	}
+	raw := string(data)
+	decoded := decodeFlateStreams(raw)
+	content := stripNonTextStreams(decoded)
+	totalPages, _ := pdfDeclaredPages(raw, content, decoded)
+	effSpec, truncated, err := capPageSpec(pages, maxPages, totalPages)
+	if err != nil {
+		return "", totalPages, false, 0, err
+	}
+	md, werr := wpsRescuePDF(path, pages, maxPages, &effSpec, &totalPages, &truncated, wpsRescueScanned)
+	if werr == nil {
+		images = countImageDataURIs(md)
+		if !keepImages {
+			md = stripDataImages(md)
+		}
+		return md, totalPages, truncated, images, nil
+	}
+	first, last := pageBounds(effSpec, totalPages)
+	sum := sha256.Sum256(data)
+	key := "pdf-scan:" + hex.EncodeToString(sum[:16]) + ":" + effSpec + ":" + engineOrderKey()
+	md, ocrErr := ocrCached(key, func() (string, error) {
+		return ocrPDFRange(path, effSpec, first, last, totalPages, nil)
+	})
+	if ocrErr != nil {
+		// 真因两头都带上：WPS 为什么没成、本地 OCR 为什么没成。
+		return "", totalPages, false, 0, fmt.Errorf("WPS 在线 OCR 没成功（%v）；本地 OCR 也没成功：%w", werr, ocrErr)
+	}
+	return md, totalPages, truncated, 0, nil
+}
+
+// LooksLikeRawPDFDump 转换产物开头是不是 PDF 文件头——转换器把原始字节当正文
+// 返回的指纹。合法正文不会以 "%PDF-" 开头（文件头注释在 PDF 语法里就是注释）。
+// format_convert 返回前过这道闸：宁可报「转换失败」也不把几 MB 二进制交给模型。
+func LooksLikeRawPDFDump(md string) bool {
+	head := md
+	if len(head) > 64 {
+		head = head[:64]
+	}
+	return strings.HasPrefix(head, "%PDF-")
 }
 
 // wpsRescueMode 两条 WPS 通路，对应自写提取的两种失败形态。
@@ -640,6 +710,11 @@ func extractRawText(data []byte) string {
 		// 只剩 PDF 结构垃圾（对象字典/trailer 等）说明是扫描件，返回空让上层走 OCR。
 		return ""
 	}
+	if rawTextJunky(out) {
+		// 结构垃圾之外的二进制可打印残渣（图像流里漏出来的 JPEG 字节）：同样回空，
+		// 让上层走 WPS 在线 OCR / 本地 OCR，不把乱码当正文报成功。
+		return ""
+	}
 	return out
 }
 
@@ -828,7 +903,11 @@ func stripNonTextStreams(s string) string {
 			pos = sc.pos
 			break
 		}
-		if isTextStreamBody(s[span.bodyStart:span.end]) {
+		dict := ""
+		if ds := findDictStart(s, span.dictEnd); ds >= 0 {
+			dict = s[ds : span.dictEnd+1]
+		}
+		if isTextStreamBody(dict, s[span.bodyStart:span.end]) {
 			// 文本内容流：整段保留给 BT/ET 提取
 			b.WriteString(s[sc.trim : span.end+len("endstream")])
 		} else {
@@ -840,14 +919,124 @@ func stripNonTextStreams(s string) string {
 	return b.String()
 }
 
-// isTextStreamBody 判断流内容是否为文本内容流：含 BT/ET 文本块与 Tj/TJ 文本操作符，
-// 且体积在合理范围内（排除大型图像/ICC 等二进制流）。
-func isTextStreamBody(body string) bool {
+// isTextStreamBody 判断流内容是否为文本内容流：流字典不是图像 / 字体 / 元数据这类
+// 二进制流，且流体里 BT/ET 文本块与 Tj/TJ 文本操作符都独立成记号，体积在合理范围内。
+//
+// 两条判定都是被实弹逼出来的（2026-11-30 太化南厂：68 页复印机扫描件的
+// format_convert 吐出 7MB 原始字节还报成功）——行扫描仪一页 JPEG 四五百 KB，
+// 随机字节里几乎必然凑齐 "BT""ET""Tj" 三个子串（那份文件 136 个流里 45 个
+// DCTDecode 流被判成文字流），所以不能只认子串，先看字典。
+func isTextStreamBody(dict, body string) bool {
 	if len(body) > 1<<20 {
 		return false
 	}
-	return strings.Contains(body, "BT") && strings.Contains(body, "ET") &&
-		(strings.Contains(body, "Tj") || strings.Contains(body, "TJ"))
+	if isBinaryStreamDict(dict) {
+		return false
+	}
+	return hasPDFToken(body, "BT") && hasPDFToken(body, "ET") &&
+		(hasPDFToken(body, "Tj") || hasPDFToken(body, "TJ"))
+}
+
+// binaryStreamDictKeys 流字典里一出现就判定为二进制流的过滤器 / 键：图像、
+// 内嵌字体程序（Length1~3 是字体三段的长度键）、传真与 JBIG2 图像。
+var binaryStreamDictKeys = []string{
+	"/DCTDecode", "/JPXDecode", "/CCITTFaxDecode", "/JBIG2Decode",
+	"/FontFile", "/Length1", "/Length2", "/Length3",
+}
+
+// isBinaryStreamDict 流字典声明的是图像 / 字体 / 元数据等二进制流。
+func isBinaryStreamDict(dict string) bool {
+	for _, k := range binaryStreamDictKeys {
+		if strings.Contains(dict, k) {
+			return true
+		}
+	}
+	return hasPDFNamePair(dict, "/Subtype", "/Image")
+}
+
+// hasPDFNamePair 报告 s 里是否有「key 后只隔空白就跟 value」的两个 PDF 名字
+// （如 "/Subtype /Image" / "/Subtype/Image"）。
+func hasPDFNamePair(s, key, value string) bool {
+	for i := 0; ; {
+		j := strings.Index(s[i:], key)
+		if j < 0 {
+			return false
+		}
+		j += i
+		k := j + len(key)
+		for k < len(s) && isPDFSpace(s[k]) {
+			k++
+		}
+		if strings.HasPrefix(s[k:], value) {
+			return true
+		}
+		i = j + len(key)
+	}
+}
+
+// hasPDFToken 报告 body 里是否有独立成记号的 tok：前面是开头、后面是结尾，
+// 或紧邻 PDF 分隔符 / 空白。内容流操作符一定被分隔；二进制流体里碰巧出现的
+// 字母组合多半黏在别的字节上。
+func hasPDFToken(body, tok string) bool {
+	for i := 0; ; {
+		j := strings.Index(body[i:], tok)
+		if j < 0 {
+			return false
+		}
+		j += i
+		end := j + len(tok)
+		if (j == 0 || isPDFDelimiter(body[j-1])) && (end == len(body) || isPDFDelimiter(body[end])) {
+			return true
+		}
+		i = j + 1
+	}
+}
+
+// isPDFDelimiter PDF 的分隔符与空白（含 NUL）：记号的边界。
+func isPDFDelimiter(c byte) bool {
+	switch c {
+	case 0, ' ', '\t', '\r', '\n', '\f',
+		'(', ')', '<', '>', '[', ']', '{', '}', '/', '%':
+		return true
+	}
+	return false
+}
+
+// rawTextJunky 判定 extractRawText 的产物是不是「二进制里筛出来的可打印垃圾」。
+// meaningfulText 的英文支线只数「像词的记号」，JPEG 可打印字节里随机也能凑够；
+// 这里看两个真文本不会破的性状：
+//   - 符号占比：中文全角标点早被 extractRawText 滤掉，英文标点也就几个点；
+//     随机可打印字节里符号（非字母数字）占三成上下；
+//   - 词间空格：真英文的空格约字母数的一成半，表格行的编码 / 名称 / 数字之间
+//     也有空格；随机可打印字节里空格不到百分之一。纯数字 / 纯汉字内容不受此条
+//     约束（字母不足 20 个不判）。
+func rawTextJunky(s string) bool {
+	var letters, digits, symbols, cjk, spaces int
+	for _, r := range s {
+		if r == '\n' || r == '\r' {
+			continue
+		}
+		switch {
+		case r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z':
+			letters++
+		case r >= '0' && r <= '9':
+			digits++
+		case r == ' ' || r == '\t':
+			spaces++
+		case r >= 0x4E00 && r <= 0x9FFF:
+			cjk++
+		case r < 0x80:
+			symbols++
+		}
+	}
+	word := letters + digits + symbols
+	if symbols*10 > word*3 {
+		return true
+	}
+	if letters >= 20 && cjk*10 < word && spaces*100 < word*6 {
+		return true
+	}
+	return false
 }
 
 func isPDFKeyword(s string) bool {
