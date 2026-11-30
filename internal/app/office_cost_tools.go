@@ -186,19 +186,22 @@ func (t costProjectTool) Execute(ctx context.Context, args json.RawMessage) (str
 			if exact && total > 0 {
 				return fmt.Sprintf("字面匹配共 %d 条，offset=%d 已到末尾。", total, p.Offset), nil
 			}
-			return fmt.Sprintf("定额库无匹配（specialty=%q keyword=%q exact=%t offset=%d）。可让用户提供定额编码或改用手填价。", p.Specialty, p.Keyword, exact, p.Offset), nil
+			return fmt.Sprintf("定额库无匹配（specialty=%q keyword=%q exact=%t offset=%d）。换几个叫法再搜一次（名称相近的会标〈语义〉）；确认库里没有才新建工序定额，可让用户提供定额编码。", p.Specialty, p.Keyword, exact, p.Offset), nil
 		}
 		nextOffset := -1
 		if hasMore && (p.Keyword == "" || exact) {
 			nextOffset = p.Offset + len(quotas)
 		}
+		// 复用信号（2026-11-30「能复用才是造价数据库的灵魂」）：每条定额被几个项目
+		// 用过。原来印的「引用 N 次」只数主定额列、数的是清单行数，看不出复用。
+		use, _ := s.QuotaProjectUse()
 		var b strings.Builder
 		fmt.Fprintf(&b, "定额 %d 条%s%s:\n", len(quotas),
 			clScale(t.listTotal(p.Keyword == "" && !exact, func() (int, error) { return s.CountQuotas(p.Specialty) }), total, exact, p.Offset, len(quotas), hasMore, nextOffset), clViaNote(hits))
 		for i, q := range quotas {
 			// 列表是轻量查询、不带含量行：此前照样打印「含量行 N」，N 恒为 0，
 			// 模型误以为导入失败而重复补录（2026-11-26 造价反馈，旺平 #6）。
-			fmt.Fprintf(&b, "- [%s] %s（%s，%s，引用 %d 次）%s\n", q.Code, q.Title, q.Unit, clDim(q.Specialty, "未标注专业"), q.UsageCount, clViaMark(hits[i].Via))
+			fmt.Fprintf(&b, "- [%s] %s（%s，%s，%d 个项目在用）%s\n", q.Code, q.Title, q.Unit, clDim(q.Specialty, "未标注专业"), use[q.Code], clViaMark(hits[i].Via))
 		}
 		b.WriteString("含量行用 action=quota 看单条详情（列表不带含量行）。\n")
 		if strings.TrimSpace(p.Specialty) == "" {
@@ -274,8 +277,16 @@ func (t costProjectTool) Execute(ctx context.Context, args json.RawMessage) (str
 			hits = hits[:p.Limit]
 		}
 		if len(hits) == 0 {
-			return fmt.Sprintf("清单库无匹配（specialty=%q keyword=%q project_id=%d）。", p.Specialty, p.Keyword, p.ProjectID), nil
+			return fmt.Sprintf("清单库无匹配（specialty=%q keyword=%q project_id=%d）。换几个叫法再搜；没有招标清单时用 cost_library action=bill_template name=清单名称 取库内同类清单的拆解模板；确认库里没有就按业主计量口径自拟。", p.Specialty, p.Keyword, p.ProjectID), nil
 		}
+		// 标准清单项（2026-11-30）：各项目里项目编码 / 单位写法不同的同一个清单项归到一处，
+		// 这里印它的码与「多少个项目有这个清单项」——复用信号，也是取拆解模板的钥匙。
+		ids := make([]int64, 0, len(hits))
+		for _, h := range hits {
+			ids = append(ids, h.Item.ID)
+		}
+		stdOfItem, _ := s.BillStdByItems(ids)
+		stdIdx, _ := s.BillStdIndex()
 		var b strings.Builder
 		fmt.Fprintf(&b, "清单行 %d 条（跨项目检索%s）%s：\n", len(hits),
 			clListScale(-1, len(hits), hasMore, -1), clViaNote(hits))
@@ -287,6 +298,9 @@ func (t costProjectTool) Execute(ctx context.Context, args json.RawMessage) (str
 			}
 			if len(it.QuotaCodes) > 0 {
 				line += " 定额=" + strings.Join(it.QuotaCodes, "+")
+			}
+			if r := stdIdx[stdOfItem[it.ID]]; r != nil {
+				line += fmt.Sprintf("｜标准清单项 %s（%d 个项目有此清单项；拆解模板 cost_library action=bill_template name=%s）", r.StdCode, r.Projects, r.StdCode)
 			}
 			b.WriteString(line + clViaMark(h.Via) + "\n")
 		}
@@ -622,7 +636,7 @@ func (t costProjectApplyTool) Schema() json.RawMessage {
     "specialty":{"type":"string","description":"清单专业（字典值，可选；不给=已有行保持原值，新行跟随项目默认专业）"},
     "quantity":{"type":"number","description":"工程量（必须>0）"},
     "quantity_expr":{"type":"string","description":"工程量计算式（留痕，可选）"},
-    "quota_code":{"type":"string","description":"主定额编码（与 quota_codes 合起来=该行全部挂接，整体替换；手填行留空）"},
+    "quota_code":{"type":"string","description":"主定额编码（与 quota_codes 合起来=该行全部挂接，整体替换；每行必须挂定额）"},
     "quota_codes":{"type":"array","items":{"type":"string"},"description":"其余定额编码（1:N 挂接；与 quota_code 同一批落库）"},
     "quota_factors":{"type":"object","description":"定额换算系数 {定额编码: 系数}（每一个清单单位含几个定额单位；须与 quota_code/quota_codes 同批给）。挂接量=清单工程量×系数；没列的定额沿用该行原有挂接的比例"},
     "feature":{"type":"string","description":"工序特征（可选）"},
@@ -930,6 +944,25 @@ func (t costProjectApplyTool) Execute(_ context.Context, args json.RawMessage) (
 					return "", fmt.Errorf("第 %d 行定额 %s 校验失败: %w（整批未写入）", i+1, c, err)
 				}
 				quotaSpec[c] = strings.TrimSpace(q.Specialty)
+			}
+		}
+		// 清单只能挂定额（2026-11-30 用户红线「口子不能开」）：写后不挂定额的行整批拦下。
+		//   - 显式给了挂接集合（quota_code / quota_codes）：集合本身不能为空；
+		//   - 没给集合（只改名 / 只给系数）：该行必须已经挂着定额——没有纯手填行。
+		// 基础校验（重码 / 缺字段 / 定额不存在）先跑完再跑这一遍，报错顺序才符合直觉。
+		for i, it := range p.Items {
+			ok := false
+			if it.QuotaCode != nil || it.QuotaCodes != nil {
+				ok = len(it.linkInputs(nil, nil)) > 0
+			} else if got, gerr := s.FindBillItem(p.ProjectID, strings.TrimSpace(it.Code)); gerr == nil && got != nil {
+				if old, lerr := s.BillQuotaLinks(got.ID); lerr == nil && len(old) > 0 {
+					ok = true
+				} else {
+					ok = strings.TrimSpace(got.QuotaCode) != ""
+				}
+			}
+			if !ok {
+				return "", fmt.Errorf("第 %d 行「%s」写后不挂定额——清单只能挂定额：给 quota_code / quota_codes（单资源的活先用 cost_library save_quota 建一条单资源定额再挂）；没有纯手填行。整批未写入", i+1, strings.TrimSpace(it.Title))
 			}
 		}
 		saved, droppedLinks, crossSpecialty := 0, 0, 0

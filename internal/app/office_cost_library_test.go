@@ -147,13 +147,17 @@ func TestCostProjectApplySaveItemsKeepsSnapshotAndLinks(t *testing.T) {
 	if len(item.QuotaCodes) != 1 || item.QuotaCodes[0] != "Q1" {
 		t.Fatalf("替换后应只剩 Q1，得到 %v", item.QuotaCodes)
 	}
-	// 显式清空挂接：传空串主定额 → 退回手填行。
-	run(map[string]any{"action": "save_items", "project_id": pid, "items": []map[string]any{
+	// 显式清空挂接（传空串主定额）：2026-11-30 起不再有「退回手填行」——清单只能挂
+	// 定额，整批拒绝，原有挂接保持不变。
+	bh, _ := json.Marshal(map[string]any{"action": "save_items", "project_id": pid, "items": []map[string]any{
 		{"code": "WP01", "title": "挖土（改名）", "unit": "m³", "quantity": 10, "quota_code": "", "price_override": 30},
 	}})
+	if out, err := (costProjectApplyTool{a: a}).Execute(context.Background(), bh); err == nil || !strings.Contains(err.Error()+out, "清单只能挂定额") {
+		t.Fatalf("显式清空定额应整批拒绝，got err=%v out=%s", err, out)
+	}
 	item, _ = s.FindBillItem(pid, "WP01")
-	if item.QuotaCode != "" || len(item.QuotaCodes) != 0 {
-		t.Fatalf("显式清空后应退回手填行，得到 %+v", item)
+	if item.QuotaCode != "Q1" || len(item.QuotaCodes) != 1 {
+		t.Fatalf("被拒后挂接应保持 Q1，得到 %+v", item)
 	}
 
 	// ④ update_rates 只改传入字段。

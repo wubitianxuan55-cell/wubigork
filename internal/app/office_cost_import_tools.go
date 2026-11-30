@@ -378,6 +378,10 @@ func clImportCheckReceipt(s *workcost.Store, imp *workcost.ImportSession) (strin
 		}
 		fmt.Fprintf(&out, "- [%s] %s：原表 %s / 现算 %s（%+.1f%%）\n", pc.Code, pc.Title, clMoney(pc.ListPrice), clMoney(pc.Computed), pc.DeviationPct)
 	}
+	// 入库体检（2026-11-30）：三层分解细度的错位，只提示、不计入结论。
+	if rep.Intake != nil {
+		out.WriteString(clIntakeSection(rep.Intake, clIntakeIntroStaged))
+	}
 	switch {
 	case rep.Problems > 0:
 		fmt.Fprintf(&out, "**结论**: 有 %d 处要处理——回到资料逐条核对，改完用 import_add 覆盖对应行，再 import_check。如实转述给用户，不要带着问题提交。\n", rep.Problems)

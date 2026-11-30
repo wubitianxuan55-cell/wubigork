@@ -71,6 +71,7 @@ func clActionSkeletons() map[string]string {
 		"import_add":     `{"action":"import_add","import_id":"…","resources":[…],"quotas":[…],"bills":[…]}`,
 		"import_project": `{"action":"import_project","path":".gaea/exports/….xlsx","specialty":"土壤修复","region":"铜陵","period":"2026-06","dry_run":true}`,
 		"compare_bills":  `{"action":"compare_bills","path":".gaea/work/测算簿.xlsx","baseline":".gaea/work/投标清单.csv"}`,
+		"bill_template":  `{"action":"bill_template","name":"施工围挡","specialty":"土壤修复"}`,
 		"borrow_quota":   `{"action":"borrow_quota","from_code":"…","specialty":"土壤修复","dry_run":true}`,
 		// 删除/去重类骨架（铜陵反馈 #16：这批动作的顶层列表参数连缺 6 次，
 		// loop guard 只拦不导时模型没有骨架可抄）。
@@ -78,6 +79,7 @@ func clActionSkeletons() map[string]string {
 		"delete_resource": `{"action":"delete_resource","ids":[3],"dry_run":true}`,
 		"delete_items":    `{"action":"delete_items","project_id":10,"item_ids":[101,102],"dry_run":true}`,
 		"dedupe":          `{"action":"dedupe","keep_id":1,"merge_ids":[2],"dry_run":true}`,
+		"merge_quota":     `{"action":"merge_quota","from_code":"D-01","codes":["D-02","D-03"],"dry_run":true}`,
 		"delete_project":  `{"action":"delete_project","project_id":10,"dry_run":true}`,
 	}
 }
@@ -250,9 +252,10 @@ const costLibraryMaxRows = 500
 // costLibraryActionLabel 动作中文名（回执头与确认卡摘要共用口径）。
 var costLibraryActionLabel = map[string]string{
 	"import_project": "导入测算工作簿", "compare_bills": "清单基准对照", "template": "生成测算模版", "save_quota": "保存定额", "delete_quota": "删除定额",
+	"bill_template": "拆解模板",
 	"save_resource": "保存工料机", "delete_resource": "删除工料机", "set_price": "工料机调价",
 	"bulk_price": "批量调价", "delete_items": "删除清单行", "delete_project": "删除项目",
-	"flywheel": "自生成企业定额", "dedupe": "工料机去重", "health": "库级健康扫描",
+	"flywheel": "自生成企业定额", "dedupe": "工料机去重", "merge_quota": "定额合并", "health": "库级健康扫描",
 	"classify": "整理归类", "borrow_quota": "借鉴生成定额", "dims": "维度盘点", "dict": "字典",
 	"import_open": "开导入", "import_add": "暂存导入行", "import_status": "暂存区回读", "import_check": "导入勾稽", "import_commit": "提交导入", "import_discard": "丢弃导入",
 	"dict_add": "新增字典项", "dict_update": "修改字典项", "dict_delete": "删除字典项",
@@ -265,7 +268,7 @@ func (t costLibraryTool) Execute(_ context.Context, args json.RawMessage) (strin
 		return "", fmt.Errorf("cost_library 参数解析失败: %w", err)
 	}
 	if _, ok := costLibraryActionLabel[p.Action]; !ok && p.Action != "help" {
-		return "", fmt.Errorf("未知 action %q（录入资料 import_open/import_add/import_check/import_commit；import_project/compare_bills/save_quota/delete_quota/save_resource/delete_resource/set_price/bulk_price/delete_items/delete_project/flywheel/dedupe/health/classify/borrow_quota/dims/dict/dict_add/dict_update/dict_delete/template；参数契约 action=help）", p.Action)
+		return "", fmt.Errorf("未知 action %q（录入资料 import_open/import_add/import_check/import_commit；import_project/compare_bills/save_quota/delete_quota/save_resource/delete_resource/set_price/bulk_price/delete_items/delete_project/flywheel/dedupe/merge_quota/health/classify/borrow_quota/dims/dict/dict_add/dict_update/dict_delete/template/bill_template；参数契约 action=help）", p.Action)
 	}
 	// help 只读不碰库：不必等 store 就绪。
 	if p.Action == "help" {
@@ -285,6 +288,8 @@ func (t costLibraryTool) Execute(_ context.Context, args json.RawMessage) (strin
 		return t.importProject(s, p)
 	case "compare_bills":
 		return t.compareBills(p)
+	case "bill_template":
+		return t.billTemplate(s, p)
 	case "template":
 		return t.template(s, p)
 	case "save_quota":
@@ -307,6 +312,8 @@ func (t costLibraryTool) Execute(_ context.Context, args json.RawMessage) (strin
 		return t.flywheel(s, p)
 	case "dedupe":
 		return t.dedupe(s, p)
+	case "merge_quota":
+		return t.mergeQuota(s, p)
 	case "classify":
 		return t.classify(s, p)
 	case "borrow_quota":
@@ -1112,7 +1119,18 @@ func (t costLibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (st
 		} else {
 			out.WriteString("ℹ **工作簿内对账**: 工作簿没有缓存金额（未重算），这一项没核——先 xlsx_recalc 再演练，否则公式链断了也看不出来。\n")
 		}
-		out.WriteString("\n落库口径：工料机按身份与地区 UPSERT（编码被占则消歧成「码-N」，含量行跟着落规范编码）；定额按专业内统一编码（同专业同内容复用，外专业同码另立并记借鉴来源），综合单价表的定额块逐块落成定额，一个清单挂多条定额时按 1:N 落挂接（定额行的系数进该定额的工程量）；有价的工料机各记一条价格事实（期 + 地区）。\n")
+		// 入库体检（2026-11-30）：三层分解细度的错位显形——同工序已在库 / 疑似同工序 /
+		// 带项目参数 / 整件定额 / 包价工料机 / 清单未走定额。只提示不拦；与正式落库
+		// 走同一段（ApplyProjectBundle），两份回执口径一致。
+		if inq, noQuota := workcost.IntakeFromBundle(b); len(inq) > 0 || len(noQuota) > 0 {
+			for i := range inq {
+				inq[i].Specialty = specialty
+			}
+			if rep, e := s.AuditIntake(inq, noQuota); e == nil {
+				out.WriteString(clIntakeSection(rep, clIntakeIntroDryRun))
+			}
+		}
+		out.WriteString("\n落库口径：工料机按身份与地区 UPSERT（编码被占则消歧成「码-N」，含量行跟着落规范编码）；定额按专业内统一编码，**库内已有同工序同规格的（同专业、名称与单位归一后相同）自动挂到那一条、含量以库内为准**（回执「同名归并」逐条列出），没有才用簿里的码新建；综合单价表的定额块逐块落成工序定额，一个清单挂多条定额时按 1:N 落挂接（定额行的系数进该定额的工程量）；清单行没有定额块的照落、不挂定额、点名「清单未走定额」（清单只能挂定额，没有纯手填行）；有价的工料机各记一条价格事实（期 + 地区）。\n")
 		out.WriteString("**下一步（入库红线）**：把工作簿交用户检查——给可点击路径、直接费与含税合计、过门结论、已知遗留；**用户明确同意后才去掉 dry_run 正式导入**。演练通过不等于可以入库，半成品草稿不入库。\n")
 		return out.String(), nil
 	}
@@ -1131,6 +1149,9 @@ func (t costLibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (st
 	}
 	fmt.Fprintf(&out, "**落库**: 工料机 新建 %d/更新 %d｜定额 新建 %d/更新 %d｜消耗行 %d｜清单 %d 行\n",
 		res.ResourceNew, res.ResourceUpd, res.QuotaNew, res.QuotaUpd, res.Lines, itemCount)
+	if res.Intake != nil && (len(res.Intake.Findings) > 0 || len(res.Intake.Merges) > 0) {
+		out.WriteString(clIntakeSection(res.Intake, clIntakeIntroFormal))
+	}
 	if res.ResourceRenamed > 0 {
 		fmt.Fprintf(&out, "**编码消歧**: %d 条工料机的编码已被别的资源占用，落成了「码-N」（含量行已跟着改指，不会悬空）\n", res.ResourceRenamed)
 		for i, rn := range res.Renames {
@@ -1333,6 +1354,14 @@ func (t costLibraryTool) saveQuota(s *workcost.Store, p costLibraryArgs) (string
 	if err := s.ValidateQuota(&q); err != nil {
 		return "", err
 	}
+	// 同工序同规格只能有一条（2026-11-30）：库里已有同名称同单位（归一后）的定额、
+	// 只是编码不同时不建第二条——要改那条就用它的编码更新；确实是另一种规格就改名。
+	if other, ok, e := s.ResolveQuotaIdentity(q.Specialty, q.Title, q.Unit, q.Code); e == nil && ok {
+		lib, _ := s.GetQuota(other)
+		use, _ := s.QuotaProjectUse()
+		return "", fmt.Errorf("库内已有同工序同规格的定额 %s「%s」（%s，%d 个项目在用）——同工序同规格只能有一条：改它的含量用 quota.code=%s 更新；要另建请把名称写成确实不同的规格（如带上厚度 / 运距 / 强度档）。库里名称相近但不同的候选见 save_quota dry_run 回执的「疑似同工序」",
+			other, lib.Title, lib.Unit, use[other], other)
+	}
 
 	var out strings.Builder
 	out.WriteString(clHead(p.DryRun, "save_quota"))
@@ -1359,6 +1388,13 @@ func (t costLibraryTool) saveQuota(s *workcost.Store, p costLibraryArgs) (string
 		}
 	}
 	fmt.Fprintf(&out, "**含量构成**: 人工 %d 行｜材料 %d 行｜机械 %d 行｜外委 %d 行\n", labor, material, machine, outsourced)
+	// 入库体检（只读显形，2026-11-30）：将新建的定额查同工序已在库 / 疑似同工序 /
+	// 带项目参数 / 整件 / 包价工料机。
+	if isNew {
+		if rep, e := s.AuditIntake([]workcost.IntakeQuota{clIntakeQuota(q)}, nil); e == nil {
+			out.WriteString(clIntakeSection(rep, clIntakeIntroSave))
+		}
+	}
 	if p.DryRun {
 		out.WriteString("\n演练通过。去掉 dry_run 正式保存。")
 		return out.String(), nil
@@ -1408,7 +1444,7 @@ func (t costLibraryTool) deleteQuota(s *workcost.Store, p costLibraryArgs) (stri
 		}
 	}
 	if len(blocked) > 0 {
-		return "", fmt.Errorf("以下定额仍被清单项引用，未删除：%s。先在这些清单行解除挂接（cost_project_apply save_items 重发该行且不带该定额），或确认后加 force=true（引用一并解除，相关清单项退回手填行）", strings.Join(blocked, "、"))
+		return "", fmt.Errorf("以下定额仍被清单项引用，未删除：%s。先把这些清单行改挂别的定额（cost_project_apply save_items 重发该行），或确认后加 force=true（引用一并解除，相关清单项暂时没有定额，cost_audit 会点名，须补挂）", strings.Join(blocked, "、"))
 	}
 	var out strings.Builder
 	out.WriteString(clHead(p.DryRun, "delete_quota"))
@@ -1424,7 +1460,7 @@ func (t costLibraryTool) deleteQuota(s *workcost.Store, p costLibraryArgs) (stri
 		}
 	}
 	if attached > 0 {
-		fmt.Fprintf(&out, "｜解除清单挂接 %d 条（这些清单行现在是手填行，cost_audit 会点名）", attached)
+		fmt.Fprintf(&out, "｜解除清单挂接 %d 条（这些清单行暂时没有定额，须补挂；cost_audit 会点名）", attached)
 	}
 	out.WriteString("\n")
 	if p.DryRun {
@@ -2591,6 +2627,12 @@ func (t costLibraryTool) health(s *workcost.Store) (string, error) {
 		rule = append(rule, fmt.Sprintf("[%s] %s「%s」的 %s =「%s」：%s", r.Tier, r.Code, r.Title, r.Field, r.Value, r.Fix))
 	}
 	section("不合规矩的数据（取值在字典外 / 类别不在四类内 / 期数不是 YYYY-MM）", len(hr.RuleIssues), "按条目后的处置指引：classify 改数据，或 dict add 把值收进字典", rule)
+	// 入库体检（2026-11-30）：三层分解细度的全库盘点——同工序副本、带项目参数、
+	// 整件定额、包价工料机、空定额、未分章节。只读。
+	if rep, e := s.LibraryIntake(); e == nil && (len(rep.Findings) > 0 || rep.NoChapter > 0) {
+		out.WriteString("\n")
+		out.WriteString(clIntakeSection(rep, clIntakeIntroLibrary))
+	}
 	if hr.TotalFindings == 0 {
 		out.WriteString("库级扫描全绿。")
 	}

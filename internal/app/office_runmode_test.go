@@ -12,11 +12,11 @@ package app
 
 import (
 	"context"
-	"slices"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -304,10 +304,28 @@ func TestCostProjectApplySaveItems(t *testing.T) {
 	}
 	out := mustOK(map[string]any{"action": "create_project", "name": "测算A", "management_rate": 0.1, "tax_rate": 0.09}, "项目已建档")
 	pid := parseID(t, out)
+	// 外委检测这种单资源的活也走定额（2026-11-30 红线：清单只能挂定额，没有纯手填行）：
+	// 建一条单资源定额（外委 ×1）再挂。
+	outw, err := s.SaveResource(workcost.Resource{Kind: "外委", Title: "外委检测", Unit: "项", BasePrice: 500, CurrentPrice: 500})
+	if err != nil {
+		t.Fatalf("保存外委资源失败: %v", err)
+	}
+	if _, err := s.SaveQuota(workcost.Quota{Code: "SZ-WW-001", Title: "外委检测", Unit: "项",
+		Items: []workcost.QuotaItem{{ResourceCode: outw.Code, Quantity: 1}}}, nil); err != nil {
+		t.Fatalf("保存单资源定额失败: %v", err)
+	}
 	mustOK(map[string]any{"action": "save_items", "project_id": pid, "items": []map[string]any{
 		{"code": "C01", "title": "挖土", "unit": "m³", "quantity": 100, "quota_code": "SZ-DL-001"},
-		{"title": "外委检测", "unit": "项", "quantity": 1, "price_override": 500},
+		{"title": "外委检测", "unit": "项", "quantity": 1, "quota_code": "SZ-WW-001"},
 	}}, "清单已写入 2/2 行")
+	// 纯手填行（不挂定额）：整批拒绝。
+	hand := map[string]any{"action": "save_items", "project_id": pid, "items": []map[string]any{
+		{"title": "手填行", "unit": "项", "quantity": 1, "price_override": 500},
+	}}
+	bh, _ := json.Marshal(hand)
+	if out, err := tl.Execute(context.Background(), bh); err == nil || !strings.Contains(err.Error()+out, "清单只能挂定额") {
+		t.Fatalf("不挂定额的清单行应整批拒绝，got err=%v out=%s", err, out)
+	}
 	// 悬空定额：整批拒绝（不编造定额号）。
 	bad := map[string]any{"action": "save_items", "project_id": pid, "items": []map[string]any{
 		{"title": "X", "unit": "m", "quantity": 1, "quota_code": "NOPE-999"},
