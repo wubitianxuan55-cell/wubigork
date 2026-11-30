@@ -176,6 +176,14 @@ func (b bash) publishCheck(g *tool.PublishGuard) error {
 	if err != nil || len(vs) == 0 {
 		return nil
 	}
+	if commandReadOnly(g.Command()) {
+		// 归因（2026-11-30 太化南厂实弹）：命令本身不可能写 durable 件，窗口内的
+		// 变化是外部改写——用户此刻在 Office 里保存、别的程序落盘。不是越界发布：
+		// 不隔离，原件留在原位，回执里说明（externalChangeNote）。以前一律当越界写
+		// 搬走，用户手改的交付件被一条只读的 openpyxl 核对命令挪出了 exports。
+		g.NoteExternal(vs)
+		return nil
+	}
 	if _, qerr := g.Quarantine(vs); qerr != nil {
 		return fmt.Errorf("%s\n隔离失败（越界件可能仍在正式工作区）：%v",
 			tool.ExpectedPathsNote(vs, nil, g.LastQuarantineDest()), qerr)
@@ -185,7 +193,7 @@ func (b bash) publishCheck(g *tool.PublishGuard) error {
 }
 
 // restageRewritten 脚本改写「已有正式件」被拦时，把隔离件自动放一份到
-// .gaea/work/<原相对路径>（2026-11-27 AI 反馈 #4）。合规链原本是「取回 → 改 →
+// .gaea/work/<文件名>（2026-11-27 AI 反馈 #4；2026-11-30 起平铺，不再镜像相对路径）。合规链原本是「取回 → 改 →
 // 再 move_file 回正式名」，取回这一步机械且每次都要走。过程目录是豁免面，放一份
 // 在那里不违反边界；回到正式名仍只有 move_file 一个出口（durable 落盘的合法
 // 出口不变）。返回追加到拦截文案后的说明；没有改写件或放不下时返回空串。
@@ -202,7 +210,15 @@ func (b bash) restageRewritten(stamp string, vs []tool.PublishViolation) string 
 		if !filepath.IsAbs(src) {
 			src = filepath.Join(v.Root, filepath.FromSlash(src))
 		}
-		rel := filepath.Join(".gaea", "work", filepath.FromSlash(v.RelPath))
+		// 平铺成 .gaea/work/<文件名>（2026-11-30 太化南厂反馈⑦：镜像相对路径会放出
+		// .gaea/work/.gaea/exports/ 这种双层 .gaea，与取回回执写的落点也对不上）；
+		// 不同目录的同名交付件先后被拦时带批次戳区分，不覆盖先放的那份。
+		base := filepath.Base(filepath.FromSlash(v.RelPath))
+		rel := filepath.Join(".gaea", "work", base)
+		if _, serr := os.Stat(filepath.Join(b.workDir, rel)); serr == nil {
+			ext := filepath.Ext(base)
+			rel = filepath.Join(".gaea", "work", strings.TrimSuffix(base, ext)+"-"+stamp[:min(15, len(stamp))]+ext)
+		}
 		dst := filepath.Join(b.workDir, rel)
 		fi, err := os.Stat(src)
 		if err != nil {
@@ -288,17 +304,43 @@ func relocationNote(pub *tool.PublishGuard) string {
 	return b.String()
 }
 
-// publishNotes 发布边界的事后备注：xlsx 缓存值体检 + 随迁件说明。
+// publishNotes 发布边界的事后备注：xlsx 缓存值体检 + 随迁件说明 + 外部改写说明。
 func publishNotes(pub *tool.PublishGuard, settled bool) string {
-	x := xlsxCacheNotes(pub, settled)
-	r := relocationNote(pub)
-	switch {
-	case x == "":
-		return r
-	case r == "":
-		return x
+	var parts []string
+	for _, p := range []string{xlsxCacheNotes(pub, settled), relocationNote(pub), externalChangeNote(pub)} {
+		if p != "" {
+			parts = append(parts, p)
+		}
 	}
-	return x + "\n" + r
+	return strings.Join(parts, "\n")
+}
+
+// externalChangeNote 外部改写说明：只读命令执行期间正式件新增 / 改写，不是命令
+// 写的（多半是用户此刻在 Office 里保存）——未隔离、文件留在原位。说一声，模型
+// 别再把它当成要取回的隔离件，也别当成自己写出来的交付。
+func externalChangeNote(pub *tool.PublishGuard) string {
+	if pub == nil {
+		return ""
+	}
+	vs := pub.External()
+	if len(vs) == 0 {
+		return ""
+	}
+	const show = 5
+	var b strings.Builder
+	b.WriteString("发布边界：这条命令不含写操作，执行期间下列正式件发生了变化（多半是用户此刻在 Office 里保存的），未隔离、文件留在原位：")
+	for i, v := range vs {
+		if i == show {
+			fmt.Fprintf(&b, " 等共 %d 件", len(vs))
+			break
+		}
+		kind := "已改写"
+		if v.Kind == "created" {
+			kind = "新增"
+		}
+		fmt.Fprintf(&b, "\n - %s（%s）", v.RelPath, kind)
+	}
+	return b.String()
 }
 
 // noteAfter 把体检备注接在一段回执后面；空备注原样返回。

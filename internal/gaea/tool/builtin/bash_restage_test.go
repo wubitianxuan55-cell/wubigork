@@ -1,8 +1,9 @@
 package builtin
 
 // bash_restage_test.go — 2026-11-27 AI 反馈 #4 回归钉：脚本改写「已有正式件」被
-// 发布边界拦截后，隔离件自动放一份到 .gaea/work/<原相对路径>，回执给一步回正式名
-// 的 move_file 写法；新建的越界件不享受（那本来就是该走 .gaea/work/ 或 move_file）。
+// 发布边界拦截后，隔离件自动放一份到 .gaea/work/<文件名>（2026-11-30 太化南厂
+// 反馈⑦起平铺，不再镜像相对路径放出双层 .gaea），回执给一步回正式名的 move_file
+// 写法；新建的越界件不享受（那本来就是该走 .gaea/work/ 或 move_file）。
 
 import (
 	"context"
@@ -40,7 +41,7 @@ func TestBashPublishRestagesRewrittenFormalFile(t *testing.T) {
 	}
 	for _, want := range []string{"formal.xlsx（modified）",
 		"隔离件已自动放一份到过程目录",
-		"- .gaea/exports/formal.xlsx → .gaea/work/.gaea/exports/formal.xlsx",
+		"- .gaea/exports/formal.xlsx → .gaea/work/formal.xlsx",
 		"move_file source=<上面的 .gaea/work/ 路径> destination=<原路径> overwrite=true"} {
 		if !strings.Contains(out, want) || !strings.Contains(err.Error(), want) {
 			t.Errorf("result 与 err 都应含 %q：\nout=%s\nerr=%v", want, out, err)
@@ -50,8 +51,11 @@ func TestBashPublishRestagesRewrittenFormalFile(t *testing.T) {
 	if _, serr := os.Stat(formal); !os.IsNotExist(serr) {
 		t.Error("越界件未隔离出正式位")
 	}
-	if raw, err := os.ReadFile(filepath.Join(ws, ".gaea", "work", ".gaea", "exports", "formal.xlsx")); err != nil || string(raw) != "rewritten by script" {
-		t.Errorf("过程目录应放一份脚本写出的件：%q（%v）", string(raw), err)
+	if raw, err := os.ReadFile(filepath.Join(ws, ".gaea", "work", "formal.xlsx")); err != nil || string(raw) != "rewritten by script" {
+		t.Errorf("过程目录应放一份脚本写出的件（平铺到 .gaea/work/<文件名>）：%q（%v）", string(raw), err)
+	}
+	if _, serr := os.Stat(filepath.Join(ws, ".gaea", "work", ".gaea")); !os.IsNotExist(serr) {
+		t.Errorf("不得镜像相对路径放出双层 .gaea：%v", serr)
 	}
 	q, _ := filepath.Glob(filepath.Join(ws, ".gaea", "publish-quarantine", "*", ".gaea", "exports", "formal.xlsx"))
 	if len(q) != 1 {

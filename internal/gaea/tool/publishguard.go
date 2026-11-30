@@ -66,6 +66,9 @@ type PublishGuard struct {
 	lastTouched []PublishViolation
 	// lastRelocations 最近一次 Scan 认出的随迁件（既有正式件在工作区内换了位置）。
 	lastRelocations []PublishRelocation
+	// lastExternal 最近一次 Scan 判给「外部改写」的 durable 新增/修改：命令本身只读，
+	// 变化不是它写的（2026-11-30）。不隔离，调用方在回执里说明。
+	lastExternal []PublishViolation
 }
 
 // WithSource 标注账本来源与命令预览（D6：归属证据——谁在何时因何命令隔离）。
@@ -242,6 +245,21 @@ func (g *PublishGuard) Relocations() []PublishRelocation {
 // 回执里提一句（2026-11-27 AI 反馈 #7）。
 func (g *PublishGuard) Touched() []PublishViolation {
 	return append([]PublishViolation(nil), g.lastTouched...)
+}
+
+// Command 账本用的命令预览原文（WithSource 传入；没传为空）。调用方拿它做事后
+// 归因——命令只读时，窗口内 durable 件的变化不是它写的。
+func (g *PublishGuard) Command() string { return g.commandPreview }
+
+// NoteExternal 记下判给外部改写的越界件：Scan 之后、Quarantine 之前调用，这些件
+// 不进隔离。
+func (g *PublishGuard) NoteExternal(vs []PublishViolation) {
+	g.lastExternal = append(g.lastExternal, vs...)
+}
+
+// External 最近一次 Scan 判给外部改写的 durable 新增/修改（未隔离、留在原位）。
+func (g *PublishGuard) External() []PublishViolation {
+	return append([]PublishViolation(nil), g.lastExternal...)
 }
 
 // PublishExempt 报告一个工作区相对路径是否属过程件豁免面（.gaea/work/、_draft/、
