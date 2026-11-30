@@ -107,6 +107,62 @@ func TestInspectNotOpenable(t *testing.T) {
 	}
 }
 
+// TestInspectOpenpyxlAbsoluteTarget openpyxl 存盘的工作簿关系文件里 Target 写的是包内
+// 绝对路径（/xl/worksheets/sheet1.xml），Excel / LibreOffice 写相对路径。以前绝对路径
+// 不剥前导斜杠，部件查不到就整张表静默跳过——合并格 / 有效性 / 公式读数恒 0，
+// xlsx_recalc 的结构对账对每一份脚本生成的簿子都报「0 → 89」假告警
+// （2026-11-30 太化南厂实测）。
+func TestInspectOpenpyxlAbsoluteTarget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "openpyxl-like.xlsx")
+	zw, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, finish := newZipWriter(t, zw)
+	w("xl/workbook.xml", `<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="综合单价" r:id="rId1"/></sheets></workbook>`)
+	w("xl/_rels/workbook.xml.rels", `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="/xl/worksheets/sheet1.xml"/></Relationships>`)
+	w("xl/worksheets/sheet1.xml", `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>1</v></c><c r="G1"><f>ROUND(A1*2,2)</f><v></v></c></row></sheetData><mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells><dataValidations count="1"><dataValidation type="list" sqref="D1"><formula1>"甲,乙"</formula1></dataValidation></dataValidations></worksheet>`)
+	finish()
+	zw.Close()
+
+	h, err := Inspect(path)
+	if err != nil {
+		t.Fatalf("openpyxl 式绝对路径应可体检: %v", err)
+	}
+	if h.Formulas != 1 || h.NoCachedValue != 1 {
+		t.Errorf("公式格应读出 1 个且缺缓存值（openpyxl 形态）：%+v", h)
+	}
+	if h.Merges != 1 || h.DataValidations != 1 {
+		t.Errorf("合并格 / 数据验证应各 1：得到 %d / %d", h.Merges, h.DataValidations)
+	}
+	shapes, err := rawFormulaShapes(path)
+	if err != nil {
+		t.Fatalf("公式形态应可读: %v", err)
+	}
+	if _, ok := shapes["综合单价"]["G1"]; !ok {
+		t.Errorf("公式形态应按表名读到 G1：%v", shapes)
+	}
+}
+
+// TestSheetPartsMissingPartFailsLoud 关系文件指向的部件不在包里 = 包坏了：点名报错，
+// 不再静默跳过（读数全 0 还报成功）。
+func TestSheetPartsMissingPartFailsLoud(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "broken.xlsx")
+	zw, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, finish := newZipWriter(t, zw)
+	w("xl/workbook.xml", `<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="清单" r:id="rId1"/></sheets></workbook>`)
+	w("xl/_rels/workbook.xml.rels", `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>`)
+	finish()
+	zw.Close()
+	_, err = Inspect(path)
+	if !errors.Is(err, ErrNotOpenable) || !strings.Contains(err.Error(), "清单") {
+		t.Fatalf("部件缺失应报 ErrNotOpenable 并点名工作表：%v", err)
+	}
+}
+
 // newZipWriter 往 zw 里逐件写 zip 条目；第二个返回值写中央目录收尾。
 func newZipWriter(t *testing.T, zw *os.File) (func(name, body string), func()) {
 	t.Helper()

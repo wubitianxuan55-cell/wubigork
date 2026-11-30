@@ -91,7 +91,7 @@ func rawFormulaShapes(path string) (map[string]map[string]formulaShape, error) {
 	for name, part := range parts {
 		zf, ok := files[part]
 		if !ok {
-			continue
+			return nil, fmt.Errorf("工作表部件缺失（%s）", part)
 		}
 		rc, oerr := zf.Open()
 		if oerr != nil {
@@ -153,6 +153,11 @@ func sheetParts(zr *zip.Reader) (map[string]string, error) {
 		t := strings.ReplaceAll(r.Target, "\\", "/")
 		switch {
 		case strings.HasPrefix(t, "/xl/"):
+			// openpyxl 写的 Target 是包内绝对路径（/xl/worksheets/sheet1.xml），
+			// zip 条目名没有前导斜杠——不剥掉就查不到部件，整张表被静默跳过
+			// （2026-11-30 实证：openpyxl 存盘件的合并格 / 有效性 / 公式读数恒 0，
+			// xlsx_recalc 的结构对账每轮都报「0 → 89」假告警）。
+			t = t[1:]
 		case strings.HasPrefix(t, "/"):
 			t = "xl" + t
 		default:
@@ -160,11 +165,21 @@ func sheetParts(zr *zip.Reader) (map[string]string, error) {
 		}
 		target[r.ID] = t
 	}
+	have := make(map[string]bool, len(zr.File))
+	for _, zf := range zr.File {
+		have[zf.Name] = true
+	}
 	out := map[string]string{}
 	for _, s := range wbSheets.Sheets {
-		if p, ok := target[s.RID]; ok {
-			out[s.Name] = p
+		p, ok := target[s.RID]
+		if !ok {
+			continue
 		}
+		if !have[p] {
+			// 部件不在包里 = 包坏了。点名，由调用方按打不开处理。
+			return nil, fmt.Errorf("工作表「%s」的部件 %s 不在包里", s.Name, p)
+		}
+		out[s.Name] = p
 	}
 	return out, nil
 }

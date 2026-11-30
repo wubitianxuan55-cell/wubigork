@@ -80,7 +80,8 @@ func Inspect(path string) (Health, error) {
 	for _, part := range parts {
 		zf, ok := files[part]
 		if !ok {
-			continue
+			// 以前查不到就静默跳过整张表，读数全 0 还报成功。
+			return h, fmt.Errorf("%w：工作表部件缺失（%s）", ErrNotOpenable, part)
 		}
 		rc, oerr := zf.Open()
 		if oerr != nil {
