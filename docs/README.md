@@ -55,6 +55,8 @@
 | 文档 | 内容 |
 |---|---|
 | gaea-cost-db-master-plan-2026-10.md | 造价数据库系统审视与分期规划（2026-10-07；后续刀路以本文为准，逐期关账） |
+| gaea-cost-quota-rules-2026-11-30.md | 清单 / 定额 / 工料机立规矩与存量盘点（2026-11-30 用户定调：三层各沿实体 / 工序 / 资源拆，清单只能挂定额；含国家口径、实现、存量盘点明细与待处置项） |
+| gaea-drawio-distill-2026-11.md | drawio 蒸馏报告（2026-11-29：ELK 布局管线 / libavoid 避障布线 / Sugiyama 四阶段 / mermaid 导入四面取证，证据在 `C:\AI\re\drawio\`） |
 | gaea-cad-tool-master-plan-2026-10.md | CAD 图纸识别工具总体规划（2026-10，当前刀路准绳） |
 | gaea-cad-recognition-market-survey-2026-10.md | CAD 图纸识别市场与开源技术调研（2026-10） |
 | gaea-cad-poc-report-2026-10.md | CAD PoC 门禁报告（2026-10-23） |
