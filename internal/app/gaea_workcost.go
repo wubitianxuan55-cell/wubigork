@@ -48,9 +48,13 @@ func (a *App) hubWorkcostStore() *workcost.Store {
 	workcostStoreOverrideMu.RUnlock()
 	userDir := config.MemoryUserDir()
 	if userDir == "" {
-		return workcost.Open(nil)
+		s := workcost.Open(nil)
+		syncMeasureLibrary(s)
+		return s
 	}
-	return workcost.Open(db.GetDatabase(userDir))
+	s := workcost.Open(db.GetDatabase(userDir))
+	syncMeasureLibrary(s)
+	return s
 }
 
 // ── 工料机资源库 ────────────────────────────────────────────────────

@@ -1071,3 +1071,27 @@ const SchemaV44 = `
 ALTER TABLE gf_bill_items ADD COLUMN std_code TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_bill_items_std ON gf_bill_items(std_code);
 `
+
+// SchemaV45 计量库（2026-11-30 用户定调「计量库放入造价数据库，可查看，也方便检索」）：
+// gf_measure_items 一张表装国家标准项目（GB/T 50854-2024 附录 A～R，内置，随程序带，每次
+// 开库按随技能走的表同步）与库内补充项目（标准里没有的：内置草案 M 开头 + 库里新增）。
+// builtin=1 的行同码覆盖，库里新增的不动。gf_measure_meta 记内置表的指纹，表变了才重新同步。
+// 与标准清单项码（B + 专业 + 分部 + 流水，SchemaV44）不是一族，用 M 前缀避免混淆。
+const SchemaV45 = `
+CREATE TABLE IF NOT EXISTS gf_measure_items (
+  code TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  unit TEXT NOT NULL DEFAULT '',
+  features TEXT NOT NULL DEFAULT '',
+  rule TEXT NOT NULL DEFAULT '',
+  work TEXT NOT NULL DEFAULT '',
+  appendix TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT '',
+  parent TEXT NOT NULL DEFAULT '',
+  builtin INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_measure_items_name ON gf_measure_items(name);
+CREATE INDEX IF NOT EXISTS idx_measure_items_parent ON gf_measure_items(parent);
+CREATE TABLE IF NOT EXISTS gf_measure_meta (key TEXT PRIMARY KEY, val TEXT NOT NULL DEFAULT '');
+`

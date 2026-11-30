@@ -74,11 +74,24 @@ func TestCostEstimateSkill_CoversKeyClauses(t *testing.T) {
 	if strings.Contains(sk.Body, "每个定额块落成一条定额；") {
 		t.Fatal("正文不应再保留「每个定额块落成一条定额」的旧口径")
 	}
+	// 2026-11-30 深夜用户定调「清单和定额都要以这个标准来，它其实就是计量单位的归一标准」：
+	// 名称不带尺寸、尺寸进项目特征、单位按国家标准表查；「规格档进定额名」是我自创的，不许回潮。
+	for _, c := range []string{"以国家标准为准", "action=measure", "由你判断哪一条是本项目", "尺寸写进项目特征", "计量单位跟国家标准项目的分法走",
+		"措施项目不按项计量", "库内已有的同类清单项", "成本测算"} {
+		if !strings.Contains(sk.Body, c) {
+			t.Fatalf("正文缺计量单位归一条款 %q", c)
+		}
+	}
+	for _, bad := range []string{"（+ 规格档）", "另立一档规格"} {
+		if strings.Contains(sk.Body, bad) {
+			t.Fatalf("正文不应再保留「规格档进定额名」的旧口径 %q", bad)
+		}
+	}
 	// 使用说明书随程序带一份（取代旧适配规范 v5.6）：要覆盖加行配方、结构规范、
 	// 入库红线，并把 v5.6 里已被推翻的说法改正。
 	manual := string(CostEstimateManual())
 	for _, c := range []string{"入库红线", "用户明确说可以入库", "槽位不够", "不是数量限制", "公式模板", "三层 ROUND", "import_project",
-		"疑似明细行溢出", "工作簿内对账", "附录 B", "地区只到省", "清单工程量", "入库体检"} {
+		"疑似明细行溢出", "工作簿内对账", "附录 B", "地区只到省", "清单工程量", "入库体检", "措施项目不按项计量"} {
 		if !strings.Contains(manual, c) {
 			t.Fatalf("使用说明书缺 %q", c)
 		}
