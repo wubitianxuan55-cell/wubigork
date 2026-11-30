@@ -597,6 +597,31 @@ func (imp *ImportSession) AddQuotas(s *Store, rows []ImportQuota) (ImportAddResu
 					in.Code, exist.Specialty, exist.Specialty, q.Specialty, in.Code))
 			}
 		}
+		if len(reasons) == 0 {
+			// 同工序同规格只能有一条（2026-11-30）：库里已有同身份、只是编码不同的
+			// 定额时退回并点名——清单改挂库内那条，不另建。同码更新的行不算（它就是那条）。
+			if code, ok, e := s.ResolveQuotaIdentity(q.Specialty, q.Title, q.Unit, q.Code); e == nil && ok {
+				libTitle, libUnit := "", ""
+				if lib, e2 := s.GetQuota(code); e2 == nil {
+					libTitle, libUnit = lib.Title, lib.Unit
+				}
+				reasons = append(reasons, fmt.Sprintf("库内已有同工序同规格的定额 %s「%s」（%s）——同工序同规格只能有一条：清单行改挂 %s，这一行不要提交（库里那条要改含量就用编码 %s 更新它）",
+					code, libTitle, libUnit, code, code))
+			}
+			// 本批 / 暂存区里自己撞身份：两个编码同名称同单位。
+			for _, other := range imp.quotas {
+				if other.Code == in.Code || other.Title == "" || other.Unit == "" {
+					continue
+				}
+				if firstNonEmpty(other.Specialty, imp.Specialty) != q.Specialty {
+					continue
+				}
+				if IntakeQuotaIdentity(other.Title, other.Unit) == IntakeQuotaIdentity(q.Title, q.Unit) {
+					reasons = append(reasons, fmt.Sprintf("与暂存区的定额 %s「%s」（%s）是同一道工序同一种规格——同工序同规格只能有一条，保留一个编码", other.Code, other.Title, other.Unit))
+					break
+				}
+			}
+		}
 		if len(reasons) > 0 {
 			res.Rejected = append(res.Rejected, ImportReject{Index: i + 1, Code: in.Code, Title: in.Title, Reasons: reasons})
 			continue
@@ -651,6 +676,11 @@ func (imp *ImportSession) billOf(s *Store, in ImportBill) (*BillItem, []BillQuot
 		}
 	}
 	links := in.links()
+	if len(links) == 0 {
+		// 清单只能挂定额（2026-11-30 用户红线「口子不能开」）：没有不挂定额的清单行
+		// ——单资源的活也先建一条单资源定额再挂；没有「纯手填行」这条路。
+		reasons = append(reasons, "没有挂定额——清单只能挂定额：给 quota_code / quota_codes（单资源的活先建一条单资源定额再挂；没有纯手填行）")
+	}
 	for _, l := range links {
 		if !imp.hasQuotaCode(s, l.QuotaCode) {
 			reasons = append(reasons, fmt.Sprintf("挂接的定额 %s 不在库也不在暂存区——先把定额提交进暂存区", l.QuotaCode))
@@ -739,6 +769,10 @@ type ImportReport struct {
 
 	// Problems 需要处理的总数 = 控制数不符 + 悬空 + 回读不符 + 单价偏差。
 	Problems int `json:"problems"`
+
+	// Intake 入库体检（只读显形，2026-11-30；不计入 Problems）：暂存定额的三层分解
+	// 细度与同工序候选，外加没挂定额的清单行。
+	Intake *IntakeReport `json:"intake,omitempty"`
 }
 
 // 偏差超过这个比例（且绝对差超过半元）才算单价对不上——原表与本库资源价本来
@@ -916,6 +950,13 @@ func (imp *ImportSession) Check(s *Store) (*ImportReport, error) {
 				ListPrice: b.ListPrice, Computed: computed, DeviationPct: dev})
 		}
 	}
+
+	// ⑤ 入库体检（只读显形，不计入 Problems）：三层分解细度的错位与同工序候选。
+	intake, e := s.AuditImportStaged(imp.quotas, imp.bills, imp.Specialty)
+	if e != nil {
+		return nil, e
+	}
+	rep.Intake = intake
 
 	for _, c := range rep.Controls {
 		if !c.OK {

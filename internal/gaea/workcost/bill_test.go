@@ -166,20 +166,21 @@ func TestResolveQuotaUnification(t *testing.T) {
 		t.Fatalf("内容全等应跨项目复用，得到 %+v（err=%v）", got, err)
 	}
 
-	// ④ 他项目内容不同：消歧 WP02-2，且 orig_code 保留原码。
-	got, err = s.ResolveQuota("WP02", "施工便道", "m", "5m宽双车道", "项目导入：C.xlsx", "")
+	// ④ 他项目内容不同（名称不同）：消歧 WP02-2，且 orig_code 保留原码。2026-11-30 起
+	// 内容只看定额身份（归一名称 + 单位），清单特征不再参与——它是清单的。
+	got, err = s.ResolveQuota("WP02", "施工围挡", "m", "5m宽双车道", "项目导入：C.xlsx", "")
 	if err != nil || got.Code != "WP02-2" {
 		t.Fatalf("内容不同应消歧 WP02-2，得到 %+v（err=%v）", got, err)
 	}
-	if _, err := s.SaveQuota(Quota{Code: got.Code, OrigCode: "WP02", Title: "施工便道", Unit: "m", Note: "5m宽双车道", Source: "项目导入：C.xlsx"}, nil); err != nil {
+	if _, err := s.SaveQuota(Quota{Code: got.Code, OrigCode: "WP02", Title: "施工围挡", Unit: "m", Note: "5m宽双车道", Source: "项目导入：C.xlsx"}, nil); err != nil {
 		t.Fatalf("消歧定额落库失败: %v", err)
 	}
 	q, err := s.GetQuota("WP02-2")
 	if err != nil || q.OrigCode != "WP02" {
 		t.Fatalf("消歧定额应保留 orig_code=WP02，得到 %q（err=%v）", q.OrigCode, err)
 	}
-	// 第三次冲突：WP02-3。
-	got, err = s.ResolveQuota("WP02", "施工便道", "m", "6m宽", "项目导入：D.xlsx", "")
+	// 第四种内容：WP02-3（只解析不落库，下面⑤要用这个空位）。
+	got, err = s.ResolveQuota("WP02", "冲洗场地", "m", "6m宽", "项目导入：D.xlsx", "")
 	if err != nil || got.Code != "WP02-3" {
 		t.Fatalf("第三个冲突应 WP02-3，得到 %+v（err=%v）", got, err)
 	}
@@ -202,6 +203,25 @@ func TestResolveQuotaUnification(t *testing.T) {
 	got, err = s.ResolveQuota("WP02", "施工便道", "m", "3m宽", "项目导入：G.xlsx", "")
 	if err != nil || got.Code != "WP02" || !got.Reuse {
 		t.Fatalf("未标注专业应按内容复用，得到 %+v（err=%v）", got, err)
+	}
+	// ⑧ 码库里没有、但库内已有同工序同规格的（2026-11-30「同工序同规格只能有一条」）：
+	// 挂过去不另建，SameIdentity 置位；清单特征不同也不影响。
+	got, err = s.ResolveQuota("ZZ-9", "施工便道", "m", "完全不同的特征", "项目导入：H.xlsx", "土壤修复")
+	if err != nil || got.Code != "WP02" || !got.Reuse || !got.SameIdentity || got.SameSource {
+		t.Fatalf("同工序同规格应归并到 WP02，得到 %+v（err=%v）", got, err)
+	}
+	// ⑨ 单位归一：m³ 与 m3 是同一种规格。
+	if _, err := s.SaveQuota(Quota{Code: "D1", OrigCode: "D1", Title: "垫层浇筑", Unit: "m³", Source: "项目导入：A.xlsx"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.ResolveQuota("X1", "垫层浇筑", "m3", "", "项目导入：B.xlsx", "")
+	if err != nil || got.Code != "D1" || !got.SameIdentity {
+		t.Fatalf("m³ 与 m3 应是同一条，得到 %+v（err=%v）", got, err)
+	}
+	// 名称差一个规格就不是同一条：新建。
+	got, err = s.ResolveQuota("X2", "垫层浇筑 C30", "m3", "", "项目导入：B.xlsx", "")
+	if err != nil || got.Code != "X2" || got.Reuse {
+		t.Fatalf("规格不同应新建，得到 %+v（err=%v）", got, err)
 	}
 }
 

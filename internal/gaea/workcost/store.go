@@ -36,6 +36,10 @@ func Open(gdb *sql.DB) *Store {
 		if err := s.EnsureGCodes(); err != nil {
 			slog.Warn("cost: 造价自有编码补授失败（下次开库重试）", "error", err)
 		}
+		// 标准清单项存量补授（幂等；库没升到 V44 静默跳过）。
+		if err := s.EnsureBillStd(); err != nil {
+			slog.Warn("cost: 标准清单项补授失败（下次开库重试）", "error", err)
+		}
 	}
 	return s
 }

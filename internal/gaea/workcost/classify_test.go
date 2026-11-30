@@ -11,7 +11,9 @@ import (
 	"github.com/gaea/gaea/internal/gaea/db"
 )
 
-// sampleBundle 手搭一份五表 bundle：两条有价工料机、一条清单项两条消耗行。
+// sampleBundle 手搭一份三级树表 bundle：两条有价工料机、一条清单项挂一个定额块
+// （码 WP01）、块内两条消耗行。2026-11-30 起清单行没有定额块不再凭空造定额
+// （清单只能挂定额），所以夹具也要带定额块。
 func sampleBundle(project, file, specialty, region, period string, laborPrice float64) *ProjectBundle {
 	return &ProjectBundle{
 		Project: project, FileName: file, Specialty: specialty, Region: region, Period: period,
@@ -19,10 +21,11 @@ func sampleBundle(project, file, specialty, region, period string, laborPrice fl
 			{Code: "L01", Kind: "人工", Title: "普工", Unit: "工日", Price: laborPrice},
 			{Code: "C20", Kind: "材料", Title: "商品混凝土", Spec: "C20", Unit: "m³", Price: 430},
 		},
-		Items: []ProjectItem{{Code: "WP01", Title: "垫层", Unit: "m³", Quantity: 100, Feature: "C20 垫层"}},
+		Items:       []ProjectItem{{Code: "WP01", Title: "垫层", Unit: "m³", Quantity: 100, Feature: "C20 垫层"}},
+		QuotaBlocks: []ProjectQuotaBlock{{ItemCode: "WP01", Code: "WP01", Title: "垫层", Unit: "m³", Factor: 1}},
 		Lines: []ProjectConsumption{
-			{ItemCode: "WP01", ItemTitle: "垫层", ResourceCode: "L01", Quantity: 0.5},
-			{ItemCode: "WP01", ItemTitle: "垫层", ResourceCode: "C20", Quantity: 1.02},
+			{ItemCode: "WP01", ItemTitle: "垫层", QuotaCode: "WP01", ResourceCode: "L01", Quantity: 0.5},
+			{ItemCode: "WP01", ItemTitle: "垫层", QuotaCode: "WP01", ResourceCode: "C20", Quantity: 1.02},
 		},
 	}
 }

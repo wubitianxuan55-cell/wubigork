@@ -45,9 +45,16 @@ type ApplyProjectResult struct {
 	Renames []string `json:"renames,omitempty"`
 	// QuotaDerived 跨专业另立（借鉴外专业同码定额）的定额条数。
 	QuotaDerived int `json:"quotaDerived"`
+	// QuotaMerged 同名归并的定额块数（簿里的码库里没有，但库内已有同工序同规格的
+	// 定额——挂过去不另建，2026-11-30）；QuotaMerges 是明细（簿内码 → 库内码）。
+	QuotaMerged int      `json:"quotaMerged"`
+	QuotaMerges []string `json:"quotaMerges,omitempty"`
 	// PriceFacts 写入的价格事实条数。
-	PriceFacts int      `json:"priceFacts"`
-	Errors     []string `json:"errors"`
+	PriceFacts int `json:"priceFacts"`
+	// Intake 入库体检（只读显形，2026-11-30）：三层分解细度的错位与同工序候选。
+	// 落库**之前**算——库里此时还没有本次新建的定额，与演练回执看到的是同一份库。
+	Intake *IntakeReport `json:"intake,omitempty"`
+	Errors []string      `json:"errors"`
 }
 
 // clRegionOrNone 回执里的地区显示：空=未标注。
@@ -353,6 +360,19 @@ func (s *Store) ApplyProjectBundle(b *ProjectBundle) ApplyProjectResult {
 			applyBlock{ProjectQuotaBlock: blk, lineKey: strings.TrimSpace(blk.Code)})
 	}
 
+	// 入库体检（只读显形）：同工序已在库 / 疑似同工序 / 带项目参数 / 整件定额 /
+	// 包价工料机 / 清单未走定额。只进回执，不影响下面的落库。
+	if inq, noQuota := IntakeFromBundle(b); len(inq) > 0 || len(noQuota) > 0 {
+		for i := range inq {
+			inq[i].Specialty = specialty
+		}
+		if rep, e := s.AuditIntake(inq, noQuota); e == nil {
+			res.Intake = rep
+		} else {
+			res.Errors = append(res.Errors, "入库体检失败: "+e.Error())
+		}
+	}
+
 	// 定额编码解析：原码 → 全局唯一定额编码。清单层的 quota_code 引用主定额
 	// （第一块）的解析码；挂接全量走 billLinks（1:N，块系数随行）。
 	resolved := map[string]string{}
@@ -361,12 +381,11 @@ func (s *Store) ApplyProjectBundle(b *ProjectBundle) ApplyProjectResult {
 	for _, it := range items {
 		blocks := blocksByItem[it.Code]
 		if len(blocks) == 0 {
-			origCode := QuotaCodeForItem(it)
-			if origCode == "" {
-				res.Errors = append(res.Errors, fmt.Sprintf("清单项「%s」无法生成定额编码，已跳过", it.Title))
-				continue
-			}
-			blocks = []applyBlock{{ProjectQuotaBlock: ProjectQuotaBlock{ItemCode: it.Code, Code: origCode}}}
+			// 清单只能挂定额（2026-11-30 用户红线「口子不能开」）：没有定额块的清单行
+			// 不再拿清单编码凭空造一条定额——那是假走定额。清单行照落、不挂定额，
+			// 回执点名，cost_audit 的「无计价路径」接着报；补上定额块重导即可。
+			res.Errors = append(res.Errors, fmt.Sprintf("清单项「%s」没有定额块——清单只能挂定额（单资源的活也建一条单资源定额）；补定额块后重导", it.Title))
+			continue
 		}
 		for bi, blk := range blocks {
 			origCode := blk.Code
@@ -376,6 +395,10 @@ func (s *Store) ApplyProjectBundle(b *ProjectBundle) ApplyProjectResult {
 			if err != nil {
 				res.Errors = append(res.Errors, fmt.Sprintf("定额编码解析失败 %s（%s）: %v", origCode, title, err))
 				continue
+			}
+			if rr.SameIdentity {
+				res.QuotaMerged++
+				res.QuotaMerges = append(res.QuotaMerges, fmt.Sprintf("%s「%s」→ %s", origCode, title, rr.Code))
 			}
 			if bi == 0 {
 				resolved[it.Code] = rr.Code
@@ -399,19 +422,24 @@ func (s *Store) ApplyProjectBundle(b *ProjectBundle) ApplyProjectResult {
 				}
 			}
 			q := Quota{
-				Code:         rr.Code,
-				OrigCode:     origCode,
-				Title:        title,
-				Specialty:    specialty,
-				Region:       region,
-				Unit:         unit,
-				CategoryPath: firstNonEmpty(it.CategoryPath, "综合单价/"+title),
+				Code:      rr.Code,
+				OrigCode:  origCode,
+				Title:     title,
+				Specialty: specialty,
+				Region:    region,
+				Unit:      unit,
+				// 备注与分类是定额自己的（工序说明、章节），不再抄清单的特征与分部
+				// ——那是「定额不是定额」在表结构上的来源（2026-11-30）。
+				CategoryPath: "",
 				Source:       src,
-				Note:         it.Feature,
+				Note:         "",
 				DerivedFrom:  rr.Derived,
 				Items:        grouped[qkey{it.Code, blk.lineKey}],
 			}
 			if existing != nil {
+				// 既有定额的备注与分类不因这次导入没带而被清空。
+				q.Note = existing.Note
+				q.CategoryPath = existing.CategoryPath
 				// 专业随来源定：同项目重导入时项目专业改了，它的定额跟着改；尚未标注
 				// 专业的既有定额被复用时顺手标上。其余情况专业不动（定额专业固定）。
 				if specialty != "" && existing.Specialty != specialty &&
@@ -509,10 +537,12 @@ func (s *Store) applyBillItems(b *ProjectBundle, items []ProjectItem, resolved m
 			Division:     it.Division,
 			Quantity:     qty,
 			QuantityExpr: it.QuantityExpr,
-			QuotaCode:    firstNonEmpty(resolved[it.Code], it.Code), // 统一码（与定额库锚点一致，便于索引引用）
-			Feature:      it.Feature,
-			ListPrice:    it.ListPrice, // 原表综合单价快照（重导入随工作簿刷新）
-			Sort:         i + 1,
+			// 主定额 = 解析出来的库内码。没有定额块的清单行留空（不再兜底成清单编码：
+			// 那会让清单挂着一个不存在的定额，看着像走了定额）。
+			QuotaCode: resolved[it.Code],
+			Feature:   it.Feature,
+			ListPrice: it.ListPrice, // 原表综合单价快照（重导入随工作簿刷新）
+			Sort:      i + 1,
 			// 专业留空=跟随项目默认专业（整理归类时可逐行覆盖，重导入不冲掉）。
 		}
 		saved, err := s.SaveBillItem(bill)
@@ -563,31 +593,36 @@ type QuotaResolution struct {
 	// SameSource 复用的是本项目自己的定额（同项目重导入）——头字段与消耗行随
 	// 工作簿刷新；别的项目的同专业同内容定额则保持不动。
 	SameSource bool
-	// Derived 借鉴溯源「借鉴 <专业> <码>」——外专业同码另立本专业新定额时非空。
+	// SameIdentity 原码在库里没有，但库内已有同工序同规格的定额（同专业、归一
+	// 名称与单位全等）——挂过去，不另建（2026-11-30「同工序同规格只能有一条」）。
+	// 含量以库内为准。
+	SameIdentity bool
+	// Derived 另立时的溯源说明（「借鉴 <专业> <原码>」）。
 	Derived string
 }
 
-// ResolveQuota 导入链定额编码解析规则（定额专业随来源定、跨专业不并）：
-//
-//  1. 原码全局未用 → 直接用原码（新定额，专业 = 项目专业）；
+// ResolveQuota 定额块 → 库内定额编码。规则按序：
+//  1. 原码在库里没有 → 先按身份键找：同专业、归一名称与单位全等的库内定额就是同一道
+//     工序同一种规格，复用它（SameIdentity）；也没有才用原码新建；
 //  2. 原码被同源占用（orig_code 与源文件都相同 = 同项目重导入）→ 复用（幂等）；
-//  3. 原码被他项目占用，标题+单位+工序特征全等，且专业相同（或任一方未标注）→
+//  3. 原码被他项目占用，标题+单位（归一后）全等，且专业相同（或任一方未标注）→
 //     复用同一条（同专业内真统一：同内容共享一条定额，多项目引用同一锚点）；
 //  4. 原码被他项目占用、内容全等但**专业不同** → 不并：另立本专业新定额（原码-N），
 //     Derived 记「借鉴 <既有专业> <原码>」——同样一件事各专业各有定额；
 //  5. 其余冲突 → 原码-N 消歧（N 从 2 起），orig_code 保留原码可溯源。
 func (s *Store) ResolveQuota(origCode, title, unit, feature, source, specialty string) (QuotaResolution, error) {
+	_ = feature // 清单特征不再参与定额身份（它是清单的，不是定额的）；参数保留给调用方。
 	var (
-		id                              int64
-		orig, src, et, eu, en, esp, edf string
+		id                          int64
+		orig, src, et, eu, esp, edf string
 	)
-	err := s.db.QueryRow(`SELECT id, COALESCE(orig_code,''), source, title, unit, COALESCE(note,''), COALESCE(specialty,''), COALESCE(derived_from,'')
-FROM gf_quotas WHERE code=?`, origCode).Scan(&id, &orig, &src, &et, &eu, &en, &esp, &edf)
+	err := s.db.QueryRow(`SELECT id, COALESCE(orig_code,''), source, title, unit, COALESCE(specialty,''), COALESCE(derived_from,'')
+FROM gf_quotas WHERE code=?`, origCode).Scan(&id, &orig, &src, &et, &eu, &esp, &edf)
 	if err == nil {
 		if orig == origCode && src == source {
 			return QuotaResolution{Code: origCode, Reuse: true, SameSource: true}, nil // 同项目重导入
 		}
-		sameContent := et == title && eu == unit && en == feature
+		sameContent := IntakeQuotaIdentity(et, eu) == IntakeQuotaIdentity(title, unit)
 		sameSpecialty := esp == "" || specialty == "" || esp == specialty
 		switch {
 		case sameContent && sameSpecialty:
@@ -607,6 +642,10 @@ FROM gf_quotas WHERE code=?`, origCode).Scan(&id, &orig, &src, &et, &eu, &en, &e
 		return QuotaResolution{Code: code}, nil
 	}
 	if strings.Contains(err.Error(), "no rows") {
+		// 原码在库里没有：先按身份键找同工序同规格的那一条，有就挂过去、不另建。
+		if code, ok, e := s.ResolveQuotaIdentity(specialty, title, unit, ""); e == nil && ok {
+			return QuotaResolution{Code: code, Reuse: true, SameIdentity: true}, nil
+		}
 		return QuotaResolution{Code: origCode}, nil
 	}
 	return QuotaResolution{}, err

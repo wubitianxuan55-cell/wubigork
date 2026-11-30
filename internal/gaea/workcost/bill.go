@@ -219,11 +219,17 @@ func (s *Store) SaveBillItem(item BillItem) (BillItem, error) {
 	err := s.db.QueryRow(`SELECT id FROM gf_bill_items WHERE project_id=? AND code=?`, item.ProjectID, item.Code).Scan(&existing)
 	if err == nil {
 		item.ID = existing
+		// 标准清单项码（billstd.go）：专业 + 归一名称 + 归一单位相同的清单行是同一个
+		// 标准清单项；名称 / 单位 / 专业改了就重新归并。
+		std, serr := s.billStdForSave(&item)
+		if serr != nil {
+			return item, serr
+		}
 		_, err = s.db.Exec(`UPDATE gf_bill_items SET title=?, unit=?, division=?, quantity=?, quantity_expr=?, quota_code=?, feature=?, price_override=?, list_price=?,
   sort=CASE WHEN ?<>0 THEN ? ELSE sort END,
-  specialty=COALESCE(NULLIF(?,''), specialty) WHERE id=?`,
+  specialty=COALESCE(NULLIF(?,''), specialty), std_code=? WHERE id=?`,
 			item.Title, item.Unit, item.Division, item.Quantity, item.QuantityExpr, item.QuotaCode, item.Feature, item.PriceOverride, item.ListPrice,
-			item.Sort, item.Sort, item.Specialty, existing)
+			item.Sort, item.Sort, item.Specialty, std, existing)
 		if err != nil {
 			return item, err
 		}
@@ -247,14 +253,18 @@ func (s *Store) SaveBillItem(item BillItem) (BillItem, error) {
 			item.Sort = maxSort + 1
 		}
 	}
-	// 新清单行授自有码（Q + 专业2 + 分部2 + 流水3，见 gcode.go）。
+	// 新清单行授自有码（Q + 专业2 + 分部2 + 流水3，见 gcode.go）与标准清单项码（见 billstd.go）。
 	gcode, err := s.newBillGCode(s.db, &item)
 	if err != nil {
 		return item, err
 	}
 	item.GCode = gcode
-	res, err := s.db.Exec(`INSERT INTO gf_bill_items (project_id, code, gcode, title, unit, division, quantity, quantity_expr, quota_code, feature, price_override, list_price, sort, specialty) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		item.ProjectID, item.Code, item.GCode, item.Title, item.Unit, item.Division, item.Quantity, item.QuantityExpr, item.QuotaCode, item.Feature, item.PriceOverride, item.ListPrice, item.Sort, item.Specialty)
+	std, err := s.billStdForSave(&item)
+	if err != nil {
+		return item, err
+	}
+	res, err := s.db.Exec(`INSERT INTO gf_bill_items (project_id, code, gcode, title, unit, division, quantity, quantity_expr, quota_code, feature, price_override, list_price, sort, specialty, std_code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		item.ProjectID, item.Code, item.GCode, item.Title, item.Unit, item.Division, item.Quantity, item.QuantityExpr, item.QuotaCode, item.Feature, item.PriceOverride, item.ListPrice, item.Sort, item.Specialty, std)
 	if err != nil {
 		return item, err
 	}
@@ -263,6 +273,22 @@ func (s *Store) SaveBillItem(item BillItem) (BillItem, error) {
 		item.QuotaCodes = []string{}
 	}
 	return item, nil
+}
+
+// billStdForSave 保存清单行时定标准清单项码：按生效专业（行自身为空取既有行的，再空
+// 取项目默认）+ 归一名称 + 归一单位归并到已有的标准清单项，没有就新发（billstd.go）。
+func (s *Store) billStdForSave(item *BillItem) (string, error) {
+	if !s.billStdColExists() {
+		return "", nil
+	}
+	specialty := strings.TrimSpace(item.Specialty)
+	if specialty == "" && item.ID > 0 {
+		_ = s.db.QueryRow(`SELECT COALESCE(specialty,'') FROM gf_bill_items WHERE id=?`, item.ID).Scan(&specialty)
+	}
+	if specialty == "" && item.ProjectID > 0 {
+		_ = s.db.QueryRow(`SELECT COALESCE(specialty,'') FROM gf_projects WHERE id=?`, item.ProjectID).Scan(&specialty)
+	}
+	return s.assignBillStd(s.db, specialty, item.Title, item.Unit, item.Division)
 }
 
 // FindBillItem 按项目与编码找清单项；不存在返回 nil（编码为空恒返回 nil——

@@ -177,7 +177,9 @@ func TestImportCommitRegionSplitKeepsOriginalAndRemaps(t *testing.T) {
 		if err != nil || added.Accepted != 1 {
 			t.Fatalf("工料机应入暂存 1 条: %+v %v", added, err)
 		}
-		if _, err := imp.AddQuotas(s, []ImportQuota{{Code: quotaCode, Title: "某工序", Unit: "m³",
+		// 名称带上定额码：2026-11-30 起同工序同规格（同名称同单位）只能有一条，两次提交
+		// 用同一个名称会被身份闸退回——本测试考的是工料机的地区分行，不是定额身份。
+		if _, err := imp.AddQuotas(s, []ImportQuota{{Code: quotaCode, Title: "某工序" + quotaCode, Unit: "m³",
 			Items: []ImportQuotaItem{{ResourceCode: resCode, Quantity: 10}}}}); err != nil {
 			t.Fatalf("定额入暂存失败: %v", err)
 		}

@@ -1059,3 +1059,15 @@ CREATE TABLE IF NOT EXISTS semantic_vec2_meta (
   updated_at TEXT    NOT NULL DEFAULT ''
 );
 `
+
+// SchemaV44 造价标准清单项（2026-11-30 用户定调「清单核心是项目特征；把清单拆解成
+// 通用定额是关键，能复用才是造价数据库的灵魂」）：gf_bill_items 加 std_code 列承载
+// 标准清单项码（B + 专业2 + 分部2 + 流水3）——与项目编码无关，专业 + 归一名称 +
+// 归一单位相同的就是同一个标准清单项。保存清单行时自动归并（已有沿用、没有新发），
+// 存量开库补授（workcost.EnsureBillStd；水位与三族自有码同表 gf_gcode_seq，B 前缀
+// 不与 Q/D/R 撞键）。拆解模板按它聚合清单挂接记录。非唯一索引：一个标准清单项对应
+// 多条清单行，这正是它的用处。
+const SchemaV44 = `
+ALTER TABLE gf_bill_items ADD COLUMN std_code TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_bill_items_std ON gf_bill_items(std_code);
+`
