@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest";
 import type { MemGraphNodeView } from "../../gaea/lib/types";
 import { BOARD_ORDER, nodeIDOf, nodeToEntryRef, normalizeHits, parseNodeID, simPercent } from "./logic";
 import { groupKey, hash01, hitTest, layoutNetwork, nodeRadius } from "./neuralLayout";
+import {
+  INITIAL_NETWORK_VIEW,
+  MAX_SCALE,
+  MIN_SCALE,
+  clampScale,
+  normalizeRotation,
+  rotateBy,
+  screenToView,
+  viewToScreen,
+  zoomAtPoint,
+} from "./viewTransform";
 
 const node = (p: Partial<MemGraphNodeView> & { id: string }): MemGraphNodeView => ({
   board: "office", title: p.id, group: "板块级", type: "project", ...p,
@@ -114,5 +125,36 @@ describe("neuralLayout（网络的纯几何）", () => {
 
   it("simPercent", () => {
     expect(simPercent(0.62)).toBe("62%");
+  });
+});
+
+describe("viewTransform（网络视角缩放 / 旋转 / 平移）", () => {
+  it("屏幕与布局坐标互逆，缩放和旋转后仍能准确命中", () => {
+    const view = { scale: 1.8, rotation: 0.73, panX: -34, panY: 51 };
+    const world = { x: 371, y: 228 };
+    const screen = viewToScreen(world.x, world.y, 1000, 640, view);
+    const roundtrip = screenToView(screen.x, screen.y, 1000, 640, view);
+    expect(roundtrip.x).toBeCloseTo(world.x, 8);
+    expect(roundtrip.y).toBeCloseTo(world.y, 8);
+  });
+
+  it("围绕指针缩放时，指针下的布局点保持不动", () => {
+    const before = { scale: 1, rotation: -0.42, panX: 18, panY: -27 };
+    const anchor = { x: 735, y: 211 };
+    const worldBefore = screenToView(anchor.x, anchor.y, 1100, 720, before);
+    const after = zoomAtPoint(before, 2.25, anchor.x, anchor.y, 1100, 720);
+    const worldAfter = screenToView(anchor.x, anchor.y, 1100, 720, after);
+    expect(worldAfter.x).toBeCloseTo(worldBefore.x, 8);
+    expect(worldAfter.y).toBeCloseTo(worldBefore.y, 8);
+  });
+
+  it("缩放夹在安全范围内，旋转归一，复位值稳定", () => {
+    expect(clampScale(0.1)).toBe(MIN_SCALE);
+    expect(clampScale(99)).toBe(MAX_SCALE);
+    expect(clampScale(Number.NaN)).toBe(1);
+    expect(normalizeRotation(Math.PI * 5)).toBeCloseTo(-Math.PI, 8);
+    const turned = rotateBy(INITIAL_NETWORK_VIEW, Math.PI * 2);
+    expect(turned.rotation).toBeCloseTo(0, 8);
+    expect(INITIAL_NETWORK_VIEW).toEqual({ scale: 1, rotation: 0, panX: 0, panY: 0 });
   });
 });

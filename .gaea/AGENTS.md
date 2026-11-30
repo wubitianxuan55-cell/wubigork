@@ -4,7 +4,7 @@
 > 修改后请保持 UTF-8；.ps1 脚本需 UTF-8 带 BOM（见「沙箱环境备忘」）。
 >
 > **注入预算（2026-11-24 实测）**：gaea 把本文件自动注入本仓内每一次代理会话的提示词，单文件上限
-> **32KB**（`internal/gaea/memory/doc.go` 的 `docMaxBytes`；分支 `feat/memory-rebuild` 起在 `internal/gaea/mnemo/docs.go`，超限改为截断并留标记），超出部分被截断。清理前本文件
+> **32KB**（现为 `internal/gaea/mnemo/docs.go` 的 `docMaxBytes`，超限改为截断并留标记），超出部分被截断。清理前本文件
 > 40KB，「已知注意」「发布流程」等尾部规则一直没被注入。所以这里只留现行规则，按
 > 「强制规则 → 现行决策 → 约定 → 纪律 → 流程 → 水位」由重到轻排列；逐条状态与历史写
 > `.gaea/progress.md`，不写在这里。
@@ -167,7 +167,7 @@ gaea 是 Windows 桌面端「通用办公」AI 助手（Wails v2：Go 1.26 后�
   本地 OCR 只保留 Unlimited-OCR-2（llama 后端）做兜底，一次最多 30 页；OvisOCR2 / python
   后端 / tesseract 已退役。WPS 更多能力的开发施工单见 `进度计划/gaea-wps-capability-plan-20261126.md`。
 - 内置子代理技能：format-convert / chart-builder / doc-assemble
-- 记忆系统：分支 `feat/memory-rebuild`（提交 `a1c09a1a`，2026-11-29，待并回 main）起改为**一条记忆一个 Markdown 文件**（`%APPDATA%\gaea\memory\<板块>\<归属目录>\`，目录即归属；派生索引 `_index\index.db` 可重建；本地 bge-m3 + bge-reranker 检索），代码在 `internal/gaea/mnemo`，绑定面是 23 个 `GaeaMemory*`；并回前 main 上仍是旧的 `Hephaestus.db` facts。文档记忆（AGENTS.md 层级）保持文件、留在原位。接续单 `进度计划/gaea-memory-rebuild-20261129.md`
+- 记忆系统：2026-11-29 起（`feat/memory-rebuild` 并回 main = `06e6df8a`，已装机）改为**一条记忆一个 Markdown 文件**（`%APPDATA%\gaea\memory\<板块>\<归属目录>\`，目录即归属；派生索引 `_index\index.db` 可重建；本地 bge-m3 + bge-reranker 检索），代码在 `internal/gaea/mnemo`，绑定面是 23 个 `GaeaMemory*`；旧的 `Hephaestus.db` facts 不再读写（文件原样留着，还托管方案库 / 向量 / 会话索引）。文档记忆（AGENTS.md 层级）保持文件、留在原位。AI 反馈是开发台账不是记忆：独立库 `%APPDATA%\gaea\feedback\`，任何反馈内容不进上下文；写入不问用户（模型自己决定，循环守卫触发时系统提醒）。接续单 `进度计划/gaea-memory-rebuild-20261129.md`
 - 环境依赖：LibreOffice（soffice）、node 全局 docx、Python 3.13（lxml/openpyxl/pypdf/pdfplumber/reportlab/pandas/matplotlib 等）
 - 本地 AI 底座：**Herdsman**（localhost:8080/v1；embedding/reranker、视觉、解析/OCR、生图等），
   gaea 的视觉/检索/OCR/解析/生图等依赖它，升级可能破坏契约——用 App.HerdsmanProbe 启动探测。

@@ -2643,3 +2643,21 @@
     flex: 1;
   }
 }
+
+/* 极窄窗口：检索独占一行，筛选与主操作落到下一行右侧。避免搜索框把
+   「记一条」挤出容器（375px 实拍发现）。 */
+@container memory-browser (max-width: 460px) {
+  .mb-bar {
+    flex-wrap: wrap;
+  }
+
+  .mb-search {
+    min-width: 0;
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .mb-bar > .mb-filterbtn {
+    margin-left: auto;
+  }
+}

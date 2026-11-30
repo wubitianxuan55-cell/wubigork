@@ -15,7 +15,8 @@
   --mind-glass: var(--gaea-glass-bg, color-mix(in srgb, var(--bg-elev) 72%, transparent));
   --mind-edge: linear-gradient(180deg, color-mix(in srgb, var(--fg) 12%, transparent), transparent 60%);
   --mind-lift: 0 10px 30px color-mix(in srgb, var(--bg) 55%, transparent);
-  --mind-top: 64px;
+  /* 顶栏固定两排：40px 身份/召回 + 8px 间距 + 32px 状态操作，再留 12px 呼吸。 */
+  --mind-top: 104px;
   --mind-bottom: 84px;
 
   position: relative;
@@ -68,31 +69,49 @@
 
 /* 别的层打开时场景退成底纹：淡化、轻微虚化、不再可点。 */
 .mind:not([data-layer="neural"]) .mind-scene {
-  opacity: 0.2;
-  filter: blur(1.5px) saturate(0.7);
+  opacity: 0.12;
+  filter: blur(3px) saturate(0.52);
   pointer-events: none;
 }
 
-/* ── 左上：身份 + 一行状态 ─────────────────────────────────────── */
+/* 内容层打开时再压一层极淡的主题底，避免网络标签透过正文。 */
+.mind:not([data-layer="neural"])::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 28%, transparent);
+  pointer-events: none;
+}
+
+/* ── 顶部驾驶舱：身份/召回固定第一排，状态操作固定第二排 ───────── */
 .mind-top {
   position: absolute;
   z-index: 10;
   top: 12px;
   right: 14px;
   left: 14px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px 10px;
   pointer-events: none;
 }
 
-.mind-top > * {
+.mind-top-main {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.mind-top-main > * {
   pointer-events: auto;
 }
 
 .mind-brand {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: 9px;
   max-width: 100%;
@@ -143,6 +162,7 @@
 }
 
 .mind-brand-sub {
+  min-width: 0;
   overflow: hidden;
   padding-right: 10px;
   color: var(--fg-dim);
@@ -177,8 +197,9 @@
 /* ── 召回框 ─────────────────────────────────────────────────────── */
 .mind-recall {
   position: relative;
-  flex: 1 1 300px;
-  max-width: 520px;
+  min-width: 260px;
+  max-width: 760px;
+  flex: 1 1 420px;
   height: 40px;
 }
 
@@ -242,17 +263,25 @@
 
 /* ── 右上：贴边状态 ─────────────────────────────────────────────── */
 .mind-hud {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  margin-left: auto;
+  justify-self: end;
+  min-width: 0;
+  pointer-events: auto;
 }
 
 .mind-hud-note {
+  position: absolute;
+  z-index: 22;
+  top: calc(100% + 6px);
+  right: 0;
   max-width: 46vw;
   padding: 6px 12px;
+  border: 1px solid var(--mind-line);
   border-radius: 10px;
   background: var(--bg-elev);
   box-shadow: var(--mind-lift);
@@ -323,6 +352,57 @@
   filter: brightness(1.08);
 }
 
+.mind-chip > svg {
+  flex: 0 0 auto;
+}
+
+.mind-chip-label,
+.mind-chip-value,
+.mind-chip-detail {
+  white-space: nowrap;
+}
+
+.mind-chip-value {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.mind-chip-detail {
+  color: var(--fg-faint);
+}
+
+.mind-chip--health {
+  gap: 6px;
+}
+
+.mind-signals {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.mind-signals > i {
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--fg-faint);
+  border-radius: 30%;
+  background: transparent;
+}
+
+.mind-signals > i.on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* 记忆层已经由分享件提供「记一条」，顶层不重复摆同一个主操作。 */
+.mind[data-layer="memories"] .mind-hud-new {
+  display: none;
+}
+
+/* 内容层只保留与当前内容相关的开关与主操作；引擎、资料计数、重建回到网络层。 */
+.mind:not([data-layer="neural"]) .mind-hud-secondary {
+  display: none;
+}
+
 .mind-chiprow {
   display: inline-flex;
   flex-wrap: wrap;
@@ -366,7 +446,9 @@
   overflow: hidden;
   border: 1px solid var(--mind-line-strong);
   border-radius: 18px;
-  background: var(--bg-elev);
+  background:
+    radial-gradient(ellipse 72% 38% at 12% -10%, var(--mind-wash), transparent 72%),
+    var(--gaea-panel-tint-1, var(--bg-elev-2));
   box-shadow: var(--mind-lift);
   pointer-events: auto;
   animation: mind-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -501,7 +583,7 @@
   overflow: hidden;
   border: 1px solid var(--mind-line-strong);
   border-radius: 18px;
-  background: var(--bg-elev);
+  background: var(--gaea-panel-tint-2, var(--bg-elev-2));
   box-shadow: var(--mind-lift);
   animation: mind-float 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -580,7 +662,13 @@
   display: block;
   width: 100%;
   height: 100%;
+  cursor: grab;
   touch-action: none;
+}
+
+.neural-canvas[data-drag-mode="rotate"],
+.neural-canvas[data-drag-mode="pan"] {
+  cursor: grabbing;
 }
 
 .neural-state {
@@ -609,14 +697,16 @@
 .neural-note {
   position: absolute;
   top: 8px;
-  left: 50%;
-  padding: 4px 12px;
+  left: 0;
+  max-width: min(680px, 78%);
+  padding: 5px 12px;
+  border: 1px solid var(--mind-line);
   border-radius: 12px;
   background: var(--mind-glass);
   backdrop-filter: blur(16px);
   color: var(--fg-dim);
   font-size: 11.5px;
-  transform: translateX(-50%);
+  line-height: 1.45;
 }
 
 .neural-foot {
@@ -632,10 +722,45 @@
 }
 
 .neural-legend {
+  display: grid;
+  grid-template-areas:
+    "title title"
+    "boards marks";
+  grid-template-columns: max-content max-content;
+  align-items: start;
+  gap: 5px 12px;
+  padding: 7px 10px 8px;
+  border: 1px solid var(--mind-line);
+  border-radius: 12px;
+  background: var(--mind-glass);
+  backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: inset 0 1px 0 var(--mind-edge);
+}
+
+.neural-legend-title {
+  grid-area: title;
+  color: var(--fg-faint);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+}
+
+.neural-legend-boards,
+.neural-legend-marks {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.neural-legend-boards {
+  grid-area: boards;
+}
+
+.neural-legend-marks {
+  grid-area: marks;
+  padding-left: 11px;
+  border-left: 1px solid var(--mind-line);
 }
 
 .neural-key {
@@ -674,9 +799,35 @@
   box-shadow: 0 0 8px var(--accent);
 }
 
+.neural-key > i.is-semantic-line {
+  width: 14px;
+  height: 2px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--fg-dim);
+}
+
+.neural-key > i.is-structural-line {
+  width: 14px;
+  height: 0;
+  border: 0;
+  border-top: 1px dashed var(--fg-faint);
+  background: transparent;
+}
+
+.neural-gesture-hint {
+  color: var(--fg-faint);
+  font-size: 10.5px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .neural-ctl {
   display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
   padding: 4px 6px 4px 12px;
@@ -685,6 +836,50 @@
   background: var(--mind-glass);
   backdrop-filter: blur(16px);
   pointer-events: auto;
+}
+
+.neural-viewctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--mind-wash);
+}
+
+.neural-view-btn {
+  display: inline-flex;
+  width: 26px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.neural-view-btn:hover {
+  background: var(--bg-elev);
+  color: var(--fg);
+}
+
+.neural-view-readout {
+  width: 46px;
+  color: var(--fg);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.neural-ctl-sep {
+  width: 1px;
+  height: 17px;
+  margin: 0 2px;
+  background: var(--mind-line-strong);
 }
 
 .neural-range {
@@ -923,27 +1118,37 @@
   margin-left: auto;
 }
 
-/* ── 窄容器 ────────────────────────────────────────────────────── */
+/* ── 响应式 ────────────────────────────────────────────────────── */
+@container mind (max-width: 1420px) {
+  .mind-chip-detail {
+    display: none;
+  }
+}
+
 @container mind (max-width: 1100px) {
   .neural-foot {
     bottom: 66px;
   }
 
-  .mind-hud-note {
-    order: -1;
-    max-width: 100%;
+  .mind-hud {
+    justify-self: stretch;
   }
 }
 
-@container mind (max-width: 900px) {
+@container mind (max-width: 780px) {
   .mind-recall {
     order: 3;
     flex-basis: 100%;
+    min-width: 0;
     max-width: none;
   }
 
+  .neural-stage {
+    top: 148px;
+  }
+
   .mind-layer {
-    inset: calc(var(--mind-top) + 44px) 10px calc(var(--mind-bottom) - 8px);
+    inset: 152px 10px calc(var(--mind-bottom) - 8px);
   }
 
   .mind:has(.mind-card) .mind-panel,
@@ -953,11 +1158,11 @@
   }
 
   .mind-card {
-    top: calc(var(--mind-top) + 44px);
+    top: 152px;
     right: 10px;
     left: 10px;
     width: auto;
-    max-height: calc(100% - var(--mind-top) - 44px - var(--mind-bottom));
+    max-height: calc(100% - 152px - var(--mind-bottom));
     z-index: 9;
   }
 
@@ -974,6 +1179,41 @@
 }
 
 @container mind (max-width: 620px) {
+  /* 极窄时主动作优先：引擎/资料/重建留在宽窗口网络层，窄窗口只保留
+     总开关和「记一条」，避免主操作被横向滚动裁到视口外。 */
+  .mind-hud-secondary {
+    display: none;
+  }
+
+  .mind-hud {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .mind-hud::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mind-hud .mind-chip {
+    flex: 0 0 auto;
+  }
+
+  .neural-gesture-hint {
+    display: none;
+  }
+
+  .neural-ctl {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .neural-viewctl {
+    flex: 0 0 auto;
+  }
+
   .mind-dock {
     right: 10px;
     left: 10px;

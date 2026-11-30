@@ -423,76 +423,96 @@ function MindStage() {
         />
       </div>
 
-      {/* 顶层：身份 + 一行状态 + 召回框 + 贴边状态。身份是玻璃胶囊：里头的名字可点
-          （回到网络），状态行里的「待认领」「重试」是各自独立的小按钮——不能套在
-          名字那个按钮里面（按钮嵌按钮，点一下会冒泡回网络）。 */}
+      {/* 顶层固定为两段：身份与召回同排，状态操作独占下一排。这样 1280 宽度下
+          第二排不会压进画布，也不会盖住内容层的标题。身份是玻璃胶囊：里头的名字
+          可点（回到网络），「待认领」「重试」仍是各自独立的小按钮。 */}
       <header className="mind-top">
-        <div className="mind-brand">
-          <button type="button" className="mind-brand-btn" onClick={() => selectLayer("neural")} title="回到网络" aria-label="记忆中枢">
-            <span className="mind-mark" aria-hidden="true"><GaeaMemoryIcon /></span>
-            <span className="mind-brand-name">记忆中枢</span>
-          </button>
-          <span className="mind-brand-sub" data-testid="memory-hub-status">
-            {overviewError ? (
-              <span role="alert">汇总读取失败：{overviewError}{" "}
-                <button type="button" className="mind-link" onClick={refresh}>重试</button>
-              </span>
-            ) : overview ? (
-              <>
-                在用 <strong>{formatCount(liveTotal)}</strong> 条
-                {unclaimed > 0 && <><span className="mind-sep">·</span><button type="button" className="mind-link" onClick={openUnclaimed} data-testid="memory-hub-unclaimed-link">待认领 {formatCount(unclaimed)}</button></>}
-                {latest && <><span className="mind-sep">·</span>最近 {latest}</>}
-              </>
-            ) : "正在读取…"}
-          </span>
-        </div>
-
-        <div className="mind-recall" role="search">
-          <input
-            ref={recallRef}
-            type="text"
-            aria-label="召回记忆与资料"
-            placeholder="召回：问一件事，命中的光点会亮起来；回车检索"
-            value={recallInput}
-            onChange={(e) => setRecallInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void runRecall(recallInput);
-            }}
-          />
-          {recallInput && (
-            <button type="button" className="mind-icon" aria-label="清空召回词" onClick={closeRecall}>
-              <X aria-hidden="true" />
+        <div className="mind-top-main">
+          <div className="mind-brand">
+            <button type="button" className="mind-brand-btn" onClick={() => selectLayer("neural")} title="回到网络" aria-label="记忆中枢">
+              <span className="mind-mark" aria-hidden="true"><GaeaMemoryIcon /></span>
+              <span className="mind-brand-name">记忆中枢</span>
             </button>
-          )}
-          {search && (
-            <div className="mind-recall-pop">
-              <HubSearch
-                query={search.q}
-                phase={search.phase}
-                hits={search.hits}
-                error={search.error}
-                note={search.note}
-                onClose={closeRecall}
-                onRetry={() => void runRecall(search.q)}
-                onOpenEntry={(ref) => {
-                  void pick(ref);
-                }}
-              />
-            </div>
-          )}
+            <span className="mind-brand-sub" data-testid="memory-hub-status">
+              {overviewError ? (
+                <span role="alert">汇总读取失败：{overviewError}{" "}
+                  <button type="button" className="mind-link" onClick={refresh}>重试</button>
+                </span>
+              ) : overview ? (
+                <>
+                  在用 <strong>{formatCount(liveTotal)}</strong> 条
+                  {unclaimed > 0 && <><span className="mind-sep">·</span><button type="button" className="mind-link" onClick={openUnclaimed} data-testid="memory-hub-unclaimed-link">待认领 {formatCount(unclaimed)}</button></>}
+                  {latest && <><span className="mind-sep">·</span>最近 {latest}</>}
+                </>
+              ) : "正在读取…"}
+            </span>
+          </div>
+
+          <div className="mind-recall" role="search">
+            <input
+              ref={recallRef}
+              type="text"
+              aria-label="召回记忆与资料"
+              placeholder="召回：问一件事，命中的光点会亮起来；回车检索"
+              value={recallInput}
+              onChange={(e) => setRecallInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void runRecall(recallInput);
+              }}
+            />
+            {recallInput && (
+              <button type="button" className="mind-icon" aria-label="清空召回词" onClick={closeRecall}>
+                <X aria-hidden="true" />
+              </button>
+            )}
+            {search && (
+              <div className="mind-recall-pop">
+                <HubSearch
+                  query={search.q}
+                  phase={search.phase}
+                  hits={search.hits}
+                  error={search.error}
+                  note={search.note}
+                  onClose={closeRecall}
+                  onRetry={() => void runRecall(search.q)}
+                  onOpenEntry={(ref) => {
+                    void pick(ref);
+                  }}
+                />
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="mind-hud">
+        <div className="mind-hud" role="group" aria-label="记忆状态与操作">
           {hudNotice && <span className="mind-hud-note" role="status">{hudNotice}</span>}
           {health && (
-            <span className="mind-chip is-static" title={`向量 ${health.embedModel || "未配置"} · 精排 ${health.rerankModel || "未配置"} · 索引 ${health.indexed} 条 / 向量 ${health.vectorized} 条`}>
-              <i className={health.embedAvailable ? "on" : ""} aria-hidden="true" />向量
-              <i className={health.rerankAvailable ? "on" : ""} aria-hidden="true" />精排
+            <span
+              className="mind-chip mind-chip--health mind-hud-secondary is-static"
+              title={`向量 ${health.embedModel || "未配置"} · 精排 ${health.rerankModel || "未配置"} · 索引 ${health.indexed} 条 / 向量 ${health.vectorized} 条`}
+              role="status"
+              aria-label={`语义索引 ${health.vectorized}/${health.indexed} 条`}
+            >
+              <span className="mind-signals" aria-hidden="true">
+                <i className={health.embedAvailable ? "on" : ""} />
+                <i className={health.rerankAvailable ? "on" : ""} />
+              </span>
+              <span className="mind-chip-label">索引</span>
+              <span className="mind-chip-value">{formatCount(health.vectorized)}/{formatCount(health.indexed)}</span>
             </span>
           )}
           {overview && (overview.pinnedMaterials > 0 || overview.sessionCount > 0 || overview.uploadCount > 0) && (
-            <button type="button" className="mind-chip" onClick={() => { setLayer("materials"); setMaterialTab("database"); }} title="项目资料 · 会话 · 附件">
-              资料 {overview.pinnedMaterials} · 会话 {overview.sessionCount} · 附件 {overview.uploadCount}
+            <button
+              type="button"
+              className="mind-chip mind-hud-secondary"
+              onClick={() => { setLayer("materials"); setMaterialTab("database"); }}
+              title={`项目资料 ${overview.pinnedMaterials} · 会话 ${overview.sessionCount} · 附件 ${overview.uploadCount}`}
+              aria-label={`项目资料 ${overview.pinnedMaterials}，会话 ${overview.sessionCount}，附件 ${overview.uploadCount}`}
+            >
+              <FolderOutlined aria-hidden="true" />
+              <span className="mind-chip-label">资料</span>
+              <span className="mind-chip-value">{formatCount(overview.pinnedMaterials)}</span>
+              <span className="mind-chip-detail">· 会话 {formatCount(overview.sessionCount)} · 附件 {formatCount(overview.uploadCount)}</span>
             </button>
           )}
           <button
@@ -505,14 +525,22 @@ function MindStage() {
             data-testid="memory-hub-toggle"
           >
             <i className={enabled ? "on" : ""} aria-hidden="true" />
-            记忆 {enabled ? "开" : "关"}
-          </button>
-          <button type="button" className="mind-chip" disabled={busy} onClick={() => void rebuild()} title="清空派生索引后全量重建（向量按当前模型重算，使用计数保留）">
-            <ReloadOutlined aria-hidden="true" />重建索引
+            <span className="mind-chip-label">记忆</span>
+            <span className="mind-chip-value">{enabled ? "开" : "关"}</span>
           </button>
           <button
             type="button"
-            className="mind-chip is-primary"
+            className="mind-chip mind-hud-secondary"
+            disabled={busy}
+            onClick={() => void rebuild()}
+            title="清空派生索引后全量重建（向量按当前模型重算，使用计数保留）"
+            aria-label="重建索引"
+          >
+            <ReloadOutlined aria-hidden="true" /><span className="mind-chip-label">重建索引</span>
+          </button>
+          <button
+            type="button"
+            className="mind-chip is-primary mind-hud-new"
             onClick={() => {
               setSelectedRef(null);
               setSelected(null);
@@ -521,7 +549,7 @@ function MindStage() {
             }}
             data-testid="memory-hub-new"
           >
-            <PlusOutlined aria-hidden="true" />记一条
+            <PlusOutlined aria-hidden="true" /><span>记一条</span>
           </button>
         </div>
       </header>
