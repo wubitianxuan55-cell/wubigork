@@ -189,7 +189,7 @@ const officeProposalLongformBody = `# 长篇技术方案编制工作流（方案
 - 结构图（流程图/框架图/组织架构/工艺流程）：diagram_gen——量字定框、中文清晰、回执自带 layout 体检；**禁用 image_gen**（扩散模型画中文必乱码），也不要手搓 matplotlib 画框图。
 - 统计图（柱/线/饼/散点）：chart_gen。
 - 平面布置图/总平面布置图/分区图/动线图（有真实底图的）：site_plan——必须画在项目实际底图上；坐标不确定先 grid=true 出校准版、vision 读底图定参照坐标，再出正式版；**禁用 image_gen**（扩散不认底图，必乱画）、**禁止凭空手绘方块冒充布置图**。
-- 效果图/鸟瞰渲染/氛围图（无文字标注要求）：image_gen。
+- 效果图/鸟瞰渲染/氛围图（无文字标注要求）：image_gen——可带 ref_images（≤4 张，工作区相对/绝对路径）垫项目底图或锚风格（图生图重绘幅度 denoise 默认 0.65，越低越贴参考图）；**仅 ComfyUI/herdsman 生图后端支持参考图**，xAI/GLM 只文生图（调用会报错，按报错指引改 deterministic 渲染器或提示用户切后端）。带区位关系的氛围图优先 site_plan 叠绘（可定位、可复现），image_gen 只承担纯视觉氛围。
 - 思维导图/时序图等轻量图：diagram（Mermaid）。
 
 ## 图件工艺（先定版面再画图）
