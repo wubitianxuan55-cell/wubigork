@@ -39,6 +39,7 @@ var opHandlers = map[string]func(*excelize.File, Op) (string, error){
 	"add_column":        applyAddColumn,
 	"copy_range":        applyCopyRange,
 	"clear_where":       applyClearWhere,
+	"clone_rows":        applyCloneRows,
 }
 
 func applySetFormula(f *excelize.File, op Op) (string, error) {

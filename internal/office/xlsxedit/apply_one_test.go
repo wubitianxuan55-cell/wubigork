@@ -47,6 +47,7 @@ func TestApplyOneSummaryContract(t *testing.T) {
 		{"delete_rows_blank", Op{Type: "delete_rows", Sheet: "数据", Blank: true}, "删行 整行空白：1 行（行 5）"},
 		{"delete_rows_row", Op{Type: "delete_rows", Sheet: "数据", Row: 3, Count: 2}, "删行 第 3-4 行：2 行（行 3, 4）"},
 		{"insert_rows", Op{Type: "insert_rows", Sheet: "数据", Row: 2, Count: 2}, "插入 2 行（第 2 行前）"},
+		{"clone_rows", Op{Type: "clone_rows", Sheet: "数据", Row: 2, BlockRows: 1, Count: 2}, "克隆第 2–2 行 × 2 份 → 新增 2 行（第 3–4 行），值 / 公式 / 样式 / 行高 / 大纲级别一并带过去"},
 		{"insert_columns", Op{Type: "insert_columns", Sheet: "数据", Col: "B"}, "插入 1 列（B 列前）"},
 		{"delete_columns", Op{Type: "delete_columns", Sheet: "数据", Col: "B"}, "删除 1 列（B 列起）"},
 		{"sort", Op{Type: "sort", Sheet: "数据", By: []SortKey{{Column: "B", Order: "desc"}}}, "排序 3 行（B ↓）"},
@@ -150,7 +151,7 @@ func TestApplyUnmergeCellsState(t *testing.T) {
 // 并补 summary 契约例（与 Op.Type 的前端契约面同账）。
 func TestOpHandlersKeySetLocked(t *testing.T) {
 	want := []string{
-		"add_column", "clean", "clear_where", "copy_range", "delete_columns", "delete_rows",
+		"add_column", "clean", "clear_where", "clone_rows", "copy_range", "delete_columns", "delete_rows",
 		"fill_blanks", "fill_range", "insert_columns", "insert_rows",
 		"merge_cells", "remove_duplicates", "replace", "set_col_width",
 		"set_formula", "set_style", "set_value", "sort", "split_column",

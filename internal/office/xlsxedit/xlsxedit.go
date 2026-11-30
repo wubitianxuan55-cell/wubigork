@@ -54,6 +54,9 @@ type Op struct {
 	After        string            `json:"after,omitempty"`        // add_column：插在该列后（缺省数据区右侧）
 	NumberFormat string            `json:"numberFormat,omitempty"` // add_column：新列数字格式
 	Values       bool              `json:"values,omitempty"`       // copy_range：按显示值复制；add_column：true 即报错（见 applyAddColumn）
+	BlockRows    int               `json:"blockRows,omitempty"`    // clone_rows：块的行数
+	ParentRow    int               `json:"parentRow,omitempty"`    // clone_rows：汇总本块的父行（可空；公式里引用本块的加项按副本续上）
+	ShiftSheets  bool              `json:"shiftSheets,omitempty"`  // clone_rows：带表名的引用也随副本平移（整组克隆时用）
 }
 
 // Where 是 delete_rows 的删行条件：col 列满足 is 条件即删该行。
@@ -399,7 +402,7 @@ func opCells(f *excelize.File, sheet string, op Op) []string {
 			cells = append(cells, axis)
 		}
 		return cells
-	case "remove_duplicates", "delete_rows", "insert_rows", "sort",
+	case "remove_duplicates", "delete_rows", "insert_rows", "sort", "clone_rows",
 		"insert_columns", "delete_columns":
 		// 行列位移类：整块 used range 纳入 diff 检查（内存与读取预算双封顶：
 		// 追加到 maxPlanDiffRead 即停，超出部分由 diffOps 计数截断）
