@@ -63,9 +63,9 @@ const p2: WorkcostBillProject = { ...p1, id: 2, name: '什邡地块治理', item
 /** 导出入参：与页面同一份「零值=不过滤」的筛选结构体。 */
 const EMPTY_FILTER = { projectId: 0, keyword: '', specialty: '', division: '', chapter: '', kind: '', category: '', region: '', period: '' }
 
-const row11 = { id: 11, projectId: 1, projectName: p1.name, code: 'WP01', gcode: 'Q0001001', title: '施工便道（铺筑压实）', unit: 'm', division: 'A临建', quantity: 850, quantityExpr: '长850×宽1', quotaCode: 'WP01', feature: '泥结碎石', priceOverride: 0, listPrice: 420, sort: 1, quotaCodes: ['WP01'] }
-const row12 = { id: 12, projectId: 1, projectName: p1.name, code: 'M001', title: '外委检测', unit: '项', division: 'D外运处置', quantity: 1, quantityExpr: '', quotaCode: '', feature: '', priceOverride: 5000, sort: 2, quotaCodes: [] }
-const row13 = { id: 13, projectId: 2, projectName: p2.name, code: 'WP01', gcode: 'Q0001002', title: '施工便道（铺筑压实）', unit: 'm', division: 'A临建', quantity: 300, quantityExpr: '', quotaCode: 'WP01', feature: '泥结碎石', priceOverride: 0, listPrice: 430, sort: 1, quotaCodes: ['WP01'] }
+const row11 = { id: 11, projectId: 1, projectName: p1.name, code: 'WP01', gcode: 'Q0001001', stdCode: 'B0123001', measureCode: 'M003', title: '施工便道（铺筑压实）', unit: 'm', division: 'A临建', quantity: 850, quantityExpr: '长850×宽1', quotaCode: 'WP01', feature: '泥结碎石', priceOverride: 0, listPrice: 420, sort: 1, quotaCodes: ['WP01'] }
+const row12 = { id: 12, projectId: 1, projectName: p1.name, code: 'M001', gcode: 'Q0002001', stdCode: 'B0124001', measureCode: 'M017', measureBorrowed: true, title: '外委检测', unit: '项', division: 'D外运处置', quantity: 1, quantityExpr: '', quotaCode: '', feature: '', priceOverride: 5000, sort: 2, quotaCodes: [] }
+const row13 = { id: 13, projectId: 2, projectName: p2.name, code: 'GB99', gcode: 'Q0001002', stdCode: 'B0123001', measureCode: 'M003', title: '施工便道（铺筑压实）', unit: 'm', division: 'A临建', quantity: 300, quantityExpr: '', quotaCode: 'WP01', feature: '泥结碎石', priceOverride: 0, listPrice: 430, sort: 1, quotaCodes: ['WP01'] }
 
 const quotaWP01: WorkcostQuota = {
   id: 1, code: 'WP01', gcode: 'D0101001', origCode: 'WP-1', title: '施工便道', specialty: '土壤修复', chapter: 'A临建', unit: 'm',
@@ -187,6 +187,9 @@ describe('造价数据库 · 三级浏览面', () => {
     expect(screen.getAllByText('什邡地块治理').length).toBeGreaterThanOrEqual(1) // 左栏项目 + 表格项目列
     expect(screen.getAllByText('¥171').length).toBe(2) // 两个项目各一行现算单价（参考价）
     expect(screen.getByText('手填')).toBeTruthy() // 未套定额的手填行
+    const bills = screen.getByTestId('cost-bill-rows')
+    expectText(bills, 'B0123001') // 标准项码主列
+    expectText(bills, 'GB99') // 项目原码独立显示
   })
 
   it('下钻：清单项综合单价分析 → 定额码 → 定额含量行 → 工料机价格卡；引用清单可回链', async () => {
@@ -194,6 +197,9 @@ describe('造价数据库 · 三级浏览面', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '查看「施工便道（铺筑压实）」的综合单价分析' })[0]!)
     const bill = await screen.findByTestId('cost-detail-bill')
     expectText(bill, '原表单价')
+    expectText(bill, 'B0123001')
+    expectText(bill, '项目原码 WP01')
+    expectText(bill, '计量 M003')
     expectText(bill, 'G Q0001001') // 库内自有码与来源码并显（SchemaV39）
     expect((await within(bill).findAllByText('¥162')).length).toBeGreaterThan(0) // 0.45 × 360
     const fees = within(bill).getByTestId('cost-fee-summary')
@@ -975,6 +981,7 @@ describe('造价数据库 · 库页编辑面（2026-11-27）', () => {
     const bill = await screen.findByTestId('cost-detail-bill')
     fireEvent.click(within(bill).getByTestId('cost-bill-edit-open'))
     const edit = await screen.findByTestId('cost-bill-edit')
+    expect((within(edit).getByTestId('cost-edit-bill-measure-code') as HTMLInputElement).value).toBe('M003')
     fireEvent.change(within(edit).getByTestId('cost-edit-bill-quantity'), { target: { value: '999' } })
     fireEvent.click(within(edit).getByTestId('cost-edit-save'))
     await waitFor(() => expect(mocks.WorkcostBillItemSave).toHaveBeenCalledTimes(1))
@@ -982,6 +989,7 @@ describe('造价数据库 · 库页编辑面（2026-11-27）', () => {
     expect(saved.id).toBe(11)
     expect(saved.quantity).toBe(999)
     expect(saved.title).toBe('施工便道（铺筑压实）')
+    expect(saved.measureCode).toBe('M003')
     // 保存后：提示 + 静默重读（不清空正在看的内容）
     expect(screen.getByTestId('cost-notice').textContent).toContain('已保存')
     await waitFor(() => expect(mocks.WorkcostBillProjects.mock.calls.length).toBeGreaterThanOrEqual(2))

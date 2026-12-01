@@ -187,6 +187,22 @@ func TestParseUnitPriceTreeNegativeFactor(t *testing.T) {
 	}
 }
 
+func TestParseUnitPriceTreeMeasureColumns(t *testing.T) {
+	rows := [][]any{
+		{"序号", "层级", "编码", "名称", "单位", "工程量", "单价", "金额", "计量标准码", "借用口径"},
+		{"1", "清单", "A01", "施工围挡", "m²", 1, 0, 0, "M001", "否"},
+		{"1.1", "定额", "D-WD", "围挡安装", "m²", 1, 0, 0},
+		{"", "人工", "L01", "", "", 0.1, 300, 30},
+	}
+	b := &ProjectBundle{Resources: []ProjectResource{{Code: "L01", Kind: "人工", Title: "普工", Unit: "工日"}}}
+	if err := parseUnitPriceSheet(sheetWithRows(t, "综合单价", rows), "综合单价", b); err != nil {
+		t.Fatalf("解析失败: %v", err)
+	}
+	if len(b.Items) != 1 || b.Items[0].MeasureCode != "M001" || b.Items[0].MeasureBorrowed {
+		t.Fatalf("清单行应读到计量标准码与借用标记，实得 %+v", b.Items)
+	}
+}
+
 // 旧「行类」版式拒收：退役后不再认，必须报错——此前是告警后继续导，定额与
 // 消耗行整批丢失而清单行照常入库。
 func TestParseProjectWorkbookRejectsOldRowKindLayout(t *testing.T) {

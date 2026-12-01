@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { WorkcostBillItem, WorkcostComposeLineView, WorkcostQuota, WorkcostQuotaItem, WorkcostResource } from '../../gaea/lib/types'
 import {
   NONE, OUTSIDE, alignItems, billSpecialties, capRows, categoryTreeOf, chaptersOf, consumptionOf, dimLabel, divisionsOf, effectivePrice,
-  facetMatch, filterBill, filterQuotas, filterResources, fmtMoney, fmtPeriod, fmtQty, fmtRate, groupBill, isCrossSpecialty,
+  facetMatch, filterBill, filterQuotas, filterResources, fmtMoney, fmtPeriod, fmtQty, fmtRate, groupBill, isCrossSpecialty, looksLikeStdBillCode,
   isKnownKind, kindCounts, kindLabel, kindsOf, linkedQuotas, matchKeyword, parseSelKey, pendingOf, pendingSummary, periodKey, periodsOf, quotaFactor,
   quotaUsageIndex, regionsOf, selKey, specialtiesOf, unitPriceOf, type BillRow,
 } from './logic'
@@ -102,6 +102,24 @@ describe('清单', () => {
     // 特征不同不归并（围挡与场地平整各自成组）。
     expect(groups.map((g) => g.key)).toHaveLength(new Set(groups.map((g) => g.key)).size)
     expect(groups.find((g) => g.title === '围挡')?.items).toHaveLength(1)
+  })
+
+  it('有标准项码时按标准项归并：名称同义、项目特征不同也仍是同一条库项', () => {
+    const groups = groupBill([
+      row({ id: 21, projectId: 1, projectName: 'P1', code: 'GB01', stdCode: 'B0123001', measureCode: 'M003', title: '施工便道', unit: 'm', feature: '泥结碎石' }),
+      row({ id: 22, projectId: 2, projectName: 'P2', code: 'A01', stdCode: 'B0123001', measureCode: 'M003', title: '临时道路', unit: 'm', feature: '混凝土面层' }),
+    ])
+    expect(groups).toHaveLength(1)
+    expect(groups[0]?.stdCode).toBe('B0123001')
+    expect(groups[0]?.projects).toEqual(['P1', 'P2'])
+    expect(groups[0]?.items.map((x) => x.id)).toEqual([21, 22])
+  })
+
+  it('识别历史项目原码里误填的 B 标准项码', () => {
+    expect(looksLikeStdBillCode('B0123013')).toBe(true)
+    expect(looksLikeStdBillCode(' b0123013 ')).toBe(true)
+    expect(looksLikeStdBillCode('010607004001')).toBe(false)
+    expect(looksLikeStdBillCode('B01')).toBe(false)
   })
 
   it('现算单价：手填价优先，否则挂接定额的综合单价求和；算不出给 null 不冒充 0', () => {

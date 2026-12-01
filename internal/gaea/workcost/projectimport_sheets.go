@@ -398,6 +398,8 @@ func parseUnitPriceSheet(f *excelize.File, sheet string, b *ProjectBundle) error
 	cSeq := colIndex(header, false, "序号")
 	cLevel := colIndex(header, false, "层级")
 	cCode := colIndex(header, false, "编码")
+	cMeasure := colIndex(header, false, "计量标准码", "标准项目码", "计量编码")
+	cBorrow := colIndex(header, false, "借用计量", "借用口径")
 	cTitle := colIndex(header, false, "名称")
 	cUnit := colIndex(header, false, "单位")
 	cQty := colIndex(header, false, "工程量")
@@ -468,7 +470,11 @@ func parseUnitPriceSheet(f *excelize.File, sheet string, b *ProjectBundle) error
 			}
 			seenItems[code] = true
 			itemCode, itemTitle, itemUnit = code, title, strings.TrimSpace(cellAt(f, sheet, r, cUnit))
-			it := ProjectItem{Code: code, Title: title, Unit: itemUnit, CategoryPath: "综合单价/" + firstNonEmpty(title, code)}
+			it := ProjectItem{
+				Code: code, Title: title, Unit: itemUnit, CategoryPath: "综合单价/" + firstNonEmpty(title, code),
+				MeasureCode:     strings.TrimSpace(cellAt(f, sheet, r, cMeasure)),
+				MeasureBorrowed: truthyCell(f, sheet, r, cBorrow),
+			}
 			it.ListPrice, it.ListPriceExpr = num(cPrice, r), expr(cPrice, r)
 			it.Quantity, it.QuantityExpr = num(cBillQty, r), expr(cBillQty, r)
 			it.SheetQuantity = it.Quantity // 「清单工程量」列的缓存值（对账用；工程量本身以清单表为准）
@@ -619,6 +625,8 @@ func parseBillSheet(f *excelize.File, sheet string, b *ProjectBundle) {
 	// 「单位工程」这类列劫持；「单项工程」「单位工程」列可以顶替「分部」。
 	cDiv := colIndex(header, false, "分部", "单项工程", "单位工程")
 	cCode := colIndex(header, false, "清单编码", "编码")
+	cMeasure := colIndex(header, false, "计量标准码", "标准项目码", "计量编码")
+	cBorrow := colIndex(header, false, "借用计量", "借用口径")
 	cTitle := colIndex(header, false, "项目名称", "名称")
 	cFeature := colIndex(header, false, "工序特征", "项目特征")
 	cUnit := colIndex(header, false, "计量单位", "单位")
@@ -680,6 +688,10 @@ func parseBillSheet(f *excelize.File, sheet string, b *ProjectBundle) {
 			if it.Unit == "" {
 				it.Unit = strings.TrimSpace(cellAt(f, sheet, r, cUnit))
 			}
+			if it.MeasureCode == "" {
+				it.MeasureCode = strings.TrimSpace(cellAt(f, sheet, r, cMeasure))
+			}
+			it.MeasureBorrowed = it.MeasureBorrowed || truthyCell(f, sheet, r, cBorrow)
 			// 工程量以清单表为准；这一格空着时保留综合单价表「清单工程量」列的值。
 			if qty > 0 || it.Quantity == 0 {
 				it.Quantity, it.QuantityExpr = qty, qtyExpr
@@ -709,7 +721,9 @@ func parseBillSheet(f *excelize.File, sheet string, b *ProjectBundle) {
 		if code != "" {
 			it := ProjectItem{
 				Code: code, Title: title, Unit: strings.TrimSpace(cellAt(f, sheet, r, cUnit)),
-				Division: div, Feature: strings.TrimSpace(cellAt(f, sheet, r, cFeature)),
+				MeasureCode:     strings.TrimSpace(cellAt(f, sheet, r, cMeasure)),
+				MeasureBorrowed: truthyCell(f, sheet, r, cBorrow),
+				Division:        div, Feature: strings.TrimSpace(cellAt(f, sheet, r, cFeature)),
 				Quantity: qty, QuantityExpr: qtyExpr,
 				CategoryPath: "综合单价/" + firstNonEmpty(div, title),
 			}

@@ -46,7 +46,7 @@ func (s *Store) SyncMeasureItems(rev string, seeds []MeasureItem) error {
 	}
 	var cur string
 	if err := s.db.QueryRow(`SELECT val FROM gf_measure_meta WHERE key='rev'`).Scan(&cur); err == nil && cur == rev {
-		return nil
+		return s.EnsureBillMeasureLinks()
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -72,7 +72,14 @@ func (s *Store) SyncMeasureItems(rev string, seeds []MeasureItem) error {
 	if _, err := tx.Exec(`INSERT INTO gf_measure_meta(key,val) VALUES('rev',?) ON CONFLICT(key) DO UPDATE SET val=excluded.val`, rev); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if _, err := tx.Exec(`DELETE FROM gf_measure_meta WHERE key='bill_links_v1'`); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// 计量库内容变了才做一次保守补链，不在每次开句柄时全表扫描。
+	return s.EnsureBillMeasureLinks()
 }
 
 // MeasureItems 检索：keyword 对编码 / 名称 / 项目特征做子串匹配（空 = 全部）；parent 非空只列
@@ -151,7 +158,14 @@ func (s *Store) SaveMeasureItem(it MeasureItem) (MeasureItem, error) {
 		rule=excluded.rule,work=excluded.work,appendix=excluded.appendix,source=excluded.source,
 		parent=excluded.parent,builtin=0,updated_at=excluded.updated_at`,
 		it.Code, it.Name, it.Unit, it.Features, it.Rule, it.Work, it.Appendix, it.Source, it.Parent, it.UpdatedAt)
-	return it, err
+	if err != nil {
+		return it, err
+	}
+	_, _ = s.db.Exec(`DELETE FROM gf_measure_meta WHERE key='bill_links_v1'`)
+	if err := s.EnsureBillMeasureLinks(); err != nil {
+		return it, err
+	}
+	return it, nil
 }
 
 // DeleteMeasureItem 删掉库里新增的补充项目；内置的不能删。
@@ -162,6 +176,15 @@ func (s *Store) DeleteMeasureItem(code string) error {
 	}
 	if it.Builtin {
 		return fmt.Errorf("%s 是内置的计量项目（%s），不能删", code, it.Source)
+	}
+	if s.billMeasureColExists() {
+		var refs int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM gf_bill_items WHERE measure_code=?`, code).Scan(&refs); err != nil {
+			return err
+		}
+		if refs > 0 {
+			return fmt.Errorf("计量项目 %s 仍被 %d 条清单行引用，不能删除；先改这些清单的 measure_code", code, refs)
+		}
 	}
 	_, err = s.db.Exec(`DELETE FROM gf_measure_items WHERE code=?`, code)
 	return err

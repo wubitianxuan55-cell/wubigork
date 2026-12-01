@@ -57,7 +57,7 @@ const TIER_LABEL: Record<Tier, string> = { bill: "清单", quota: "定额", reso
 // 「资料条目」导出口随旧成本库退役（2026-11-26 后端已删）——菜单里不再列。
 const EXPORT_ITEMS: ExportItem[] = [
   { key: "template", label: "测算模版（样表 + 使用说明书）", hint: "六表测算样表，旁边带一份使用说明书；版式以样表为准、程序不预填，综合单价表是唯一导入硬契约。填完经造价模式导回库" },
-  { key: "bill", label: "清单（当前筛选）", hint: "项目、编码、名称、特征、挂接定额、原表单价、现算单价" },
+  { key: "bill", label: "清单（当前筛选）", hint: "项目、标准项码、项目原码、计量标准、名称、特征、挂接定额、原表单价、现算单价" },
   { key: "quota", label: "定额（当前筛选）", hint: "定额主表 + 含量明细附表" },
   { key: "resource", label: "工料机（当前筛选）", hint: "主数据与取用价、被定额引用次数" },
 ];
@@ -814,7 +814,8 @@ function CostLibraryPage() {
   // 新建 / 复制另存（2026-11-28）：右栏换成新建表单；base 给了 = 以它为底复制。
   const [creating, setCreating] = useState<{ tier: Tier; base?: LibraryRow } | null>(null);
   const blankBill = (): BillRow => ({
-    id: 0, projectId: billF.projectId, projectName: "", code: "", gcode: "", title: "", unit: "", division: "", quantity: 0,
+    id: 0, projectId: billF.projectId, projectName: "", code: "", gcode: "", stdCode: "", measureCode: "", measureBorrowed: false,
+    title: "", unit: "", division: "", quantity: 0,
     quantityExpr: "", quotaCode: "", feature: "", priceOverride: 0, listPrice: 0, sort: 0, quotaCodes: [], specialty: "",
   });
   const blankQuota = (): WorkcostQuota => ({

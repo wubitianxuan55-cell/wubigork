@@ -242,7 +242,9 @@ const clImportRowsSchema = `  "resources":{"type":"array","description":"import_
     "derived":{"type":"array","items":{"type":"string"},"description":"由你换算的字段名"}
   }}},
   "bills":{"type":"array","description":"import_add：整理好的清单行（每批 ≤200）","items":{"type":"object","properties":{
-    "code":{"type":"string","description":"清单编码（空=自动 M 序号）"},
+    "code":{"type":"string","description":"项目/标书原码（空=自动 P 序号）。B 开头是标准清单项码，不能填这里"},
+    "measure_code":{"type":"string","description":"计量标准码：GB/T 50854 九位码或计量库 M 码。新行必填；12 位国标项目码可由前九位自动关联"},
+    "measure_borrowed":{"type":"boolean","description":"明确借用另一个计量项目的口径；仅名称/单位对不上时使用"},
     "title":{"type":"string","description":"名称（必填）"},
     "unit":{"type":"string","description":"单位（必填）"},
     "division":{"type":"string","description":"分部"},

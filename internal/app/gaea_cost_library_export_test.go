@@ -66,12 +66,12 @@ func TestCostLibraryExportBillAndGuard(t *testing.T) {
 	if len(sheets["分部分项清单"]) != 2 {
 		t.Fatalf("全部项目应导出 2 行，得到 %d", len(sheets["分部分项清单"]))
 	}
-	// 关键词筛选（忽略大小写）+ 分部筛选。列序：项目, 专业, 编码, 自有码, …, 手填单价（第 11 列）。
+	// 关键词筛选（忽略大小写）+ 分部筛选。列序：项目, 专业, 标准项码, 项目原码, …, 手填单价（第 14 列）。
 	out2 := filepath.Join(t.TempDir(), "清单-筛选")
 	if _, err := a.GaeaCostLibraryExport("bill", workcost.LibraryFilter{ProjectID: pid2, Keyword: "WP77", Division: "临建"}, out2); err != nil {
 		t.Fatalf("筛选导出失败: %v", err)
 	}
-	if rows := exportRows(t, out2+".xlsx")["分部分项清单"]; len(rows) != 1 || rows[0][2] != "WP77" || rows[0][11] != "30" {
+	if rows := exportRows(t, out2+".xlsx")["分部分项清单"]; len(rows) != 1 || rows[0][3] != "WP77" || rows[0][14] != "30" {
 		t.Fatalf("筛选后应只剩 WP77 且手填单价 30，得到 %v", rows)
 	}
 	// 「未标注专业」哨兵：清单行都没标专业（跟随项目默认专业，项目也没标）→ 两行都在。

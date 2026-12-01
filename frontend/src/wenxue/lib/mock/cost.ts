@@ -78,8 +78,8 @@ function ensureWorkcostSeed(): void {
     createdAt: "2026-10-07T10:00:00Z", updatedAt: "2026-10-07T10:00:00Z",
   }];
   mockBillItems = [
-    { id: mockBillSeq++, projectId: 1, code: "WP01", title: "施工便道（铺筑压实）", unit: "m", division: "A临建", quantity: 850, quantityExpr: "长850×宽1", quotaCode: "WP01", feature: "泥结碎石", priceOverride: 0, sort: 1 },
-    { id: mockBillSeq++, projectId: 1, code: "WP02", title: "场地平整", unit: "m²", division: "A临建", quantity: 12000, quantityExpr: "", quotaCode: "WP02", feature: "", priceOverride: 0, sort: 2 },
+    { id: mockBillSeq++, projectId: 1, code: "WP01", stdCode: "B0123001", measureCode: "M003", title: "施工便道（铺筑压实）", unit: "m", division: "A临建", quantity: 850, quantityExpr: "长850×宽1", quotaCode: "WP01", feature: "泥结碎石", priceOverride: 0, sort: 1 },
+    { id: mockBillSeq++, projectId: 1, code: "WP02", stdCode: "B0123002", measureCode: "010103001", title: "场地平整", unit: "m²", division: "A临建", quantity: 12000, quantityExpr: "", quotaCode: "WP02", feature: "", priceOverride: 0, sort: 2 },
   ];
   add("LDR", "机械", "装载机50型台班", "折旧700+柴油×70L+司机", "台班", 1445.9, "台班公式");
   add("C20", "材料", "C20商品混凝土", "泵送到场", "m³", 345, "商品混凝土C30减20");
@@ -350,10 +350,10 @@ export function buildCost(_s: MakeMockState): CostMethods {
         let maxSeq = 0;
         for (const b of mockBillItems) {
           if (b.projectId !== item.projectId) continue;
-          const m = /^M(\d{3})$/.exec(b.code);
+          const m = /^P(\d{3})$/.exec(b.code);
           if (m) maxSeq = Math.max(maxSeq, Number(m[1]));
         }
-        code = `M${String(maxSeq + 1).padStart(3, "0")}`;
+        code = `P${String(maxSeq + 1).padStart(3, "0")}`;
       }
       const existing = mockBillItems.find((b) => b.projectId === item.projectId && b.code === code);
       if (existing) {

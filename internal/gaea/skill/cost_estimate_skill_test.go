@@ -82,7 +82,8 @@ func TestCostEstimateSkill_CoversKeyClauses(t *testing.T) {
 	// 量纲仍按国标，基数取定额书惯例；编定额自查清单入正文。
 	for _, c := range []string{"以国家标准为准", "action=measure", "由你判断哪一条是本项目", "尺寸写进项目特征", "在国标单位的量纲上取定额书惯用的",
 		"扩大基数", "编定额自查清单", "系数守恒", "单资源定额",
-		"措施项目不按项计量", "库内已有的同类清单项", "成本测算"} {
+		"措施项目不按项计量", "库内已有的同类清单项", "成本测算",
+		"四种码不能混用", "measure_code", "std_code", "B 码绝不能填回项目原码", "measure_borrowed=true"} {
 		if !strings.Contains(sk.Body, c) {
 			t.Fatalf("正文缺计量单位归一条款 %q", c)
 		}
@@ -96,7 +97,8 @@ func TestCostEstimateSkill_CoversKeyClauses(t *testing.T) {
 	// 入库红线，并把 v5.6 里已被推翻的说法改正。
 	manual := string(CostEstimateManual())
 	for _, c := range []string{"入库红线", "用户明确说可以入库", "槽位不够", "不是数量限制", "公式模板", "三层 ROUND", "import_project",
-		"疑似明细行溢出", "工作簿内对账", "附录 B", "地区只到省", "清单工程量", "入库体检", "措施项目不按项计量"} {
+		"疑似明细行溢出", "工作簿内对账", "附录 B", "地区只到省", "清单工程量", "入库体检", "措施项目不按项计量",
+		"计量标准码", "B 标准项码", "measure_add"} {
 		if !strings.Contains(manual, c) {
 			t.Fatalf("使用说明书缺 %q", c)
 		}

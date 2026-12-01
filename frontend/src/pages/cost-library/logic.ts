@@ -100,9 +100,16 @@ export interface BillRow extends WorkcostBillItem {
   projectName: string;
 }
 
+/** 项目原码误填成本库标准清单项 B 码的存量识别（新写入由后端拒绝）。 */
+export function looksLikeStdBillCode(code: string | undefined): boolean {
+  return /^B[A-Z0-9]{7}$/.test((code ?? "").trim().toUpperCase());
+}
+
 /** 归并视图的一条库项：同名+同特征+同单位的清单项聚合。 */
 export interface BillGroup {
   key: string;
+  /** 标准清单项码；没有计量链的历史行为空。 */
+  stdCode: string;
   title: string;
   feature: string;
   unit: string;
@@ -178,7 +185,9 @@ export function facetMatch(filter: string | undefined, value: string | undefined
 // ── 清单 ─────────────────────────────────────────────────────────────
 
 /** 各级「关键词落在哪些字段」——筛选与分面共用同一口径，计数才跟得上搜索。 */
-const billKeywordFields = (it: BillRow): (string | undefined)[] => [it.title, it.code, it.feature, it.quotaCode, ...(it.quotaCodes ?? [])];
+const billKeywordFields = (it: BillRow): (string | undefined)[] => [
+  it.title, it.code, it.stdCode, it.measureCode, it.feature, it.quotaCode, ...(it.quotaCodes ?? []),
+];
 const quotaKeywordFields = (q: WorkcostQuota): (string | undefined)[] => [q.title, q.code, q.origCode, q.chapter];
 const resourceKeywordFields = (r: WorkcostResource): (string | undefined)[] => [r.title, r.code, r.spec, r.categoryPath];
 
@@ -262,7 +271,10 @@ export function projectCounts(rows: BillRow[], f: BillFacetScope = {}, ctx?: Fil
 export function groupBill(rows: BillRow[]): BillGroup[] {
   const map = new Map<string, BillRow[]>();
   for (const it of rows) {
-    const key = `${it.title}|${it.unit}|${it.feature}`;
+    // 标准项码存在时以它归组：名称同义、项目特征不同但计量项目相同仍是一条库项。
+    const key = it.stdCode?.trim()
+      ? `std:${it.stdCode.trim()}`
+      : `legacy:${it.title}|${it.unit}|${it.feature}`;
     const arr = map.get(key);
     if (arr) arr.push(it);
     else map.set(key, [it]);
@@ -270,6 +282,7 @@ export function groupBill(rows: BillRow[]): BillGroup[] {
   return [...map.entries()]
     .map(([key, items]) => ({
       key,
+      stdCode: items[0]?.stdCode ?? "",
       title: items[0]?.title ?? "",
       feature: items[0]?.feature ?? "",
       unit: items[0]?.unit ?? "",

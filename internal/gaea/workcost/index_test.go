@@ -71,8 +71,8 @@ func TestIndexDocs_KeepIdentityDropEmpty(t *testing.T) {
 	if got := QuotaIndexDoc("SZ-DL-002", "", "拆除旧路面", "", "", "m2", "", ""); strings.Contains(got, "组成") {
 		t.Fatalf("没有含量行就不该出现「组成」: %q", got)
 	}
-	if got, want := BillIndexDoc("010101001", "Q0001", "挖基础土方", "深度 2m 以内", "m3", "测试项目", "", ""),
-		"挖基础土方 010101001 Q0001 单位m3 项目特征：深度 2m 以内 项目：测试项目"; got != want {
+	if got, want := BillIndexDoc("010101001", "Q0001", "B0101001", "010101001", "挖基础土方", "深度 2m 以内", "m3", "测试项目", "", ""),
+		"挖基础土方 010101001 Q0001 B0101001 计量标准010101001 单位m3 项目特征：深度 2m 以内 项目：测试项目"; got != want {
 		t.Fatalf("清单正文=%q, want %q", got, want)
 	}
 }

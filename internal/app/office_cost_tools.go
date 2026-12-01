@@ -147,6 +147,17 @@ func (t costProjectTool) Execute(ctx context.Context, args json.RawMessage) (str
 			// 行尾带数字 id（2026-11-26 造价反馈，旺平 #6）：classify.bills / delete_items
 			// / borrow_quota 的 item_ids 都要它，契约写着「items 可查」而此处不打印。
 			line := fmt.Sprintf("- [%s] %s（%s）量=%g id=%d", it.Code, it.Title, it.Unit, it.Quantity, it.ID)
+			if it.StdCode != "" {
+				line += " 标准项=" + it.StdCode
+			}
+			if it.MeasureCode != "" {
+				line += " 计量=" + it.MeasureCode
+				if it.MeasureBorrowed {
+					line += "(借用)"
+				}
+			} else {
+				line += " 计量=待补"
+			}
 			if sp := strings.TrimSpace(it.Specialty); sp != "" {
 				line += " 专业=" + sp
 			}
@@ -303,6 +314,9 @@ func (t costProjectTool) Execute(ctx context.Context, args json.RawMessage) (str
 		for _, h := range hits {
 			it := h.Item
 			line := fmt.Sprintf("- 项目 #%d [%s] %s（%s）", it.ProjectID, it.Code, it.Title, it.Unit)
+			if it.MeasureCode != "" {
+				line += " 计量=" + it.MeasureCode
+			}
 			if sp := strings.TrimSpace(it.Specialty); sp != "" {
 				line += " 专业=" + sp
 			}
@@ -649,7 +663,9 @@ func (t costProjectApplyTool) Schema() json.RawMessage {
   "control_price":{"type":"number","description":"控制价（可选）"},
   "project_id":{"type":"integer","description":"项目 id（update_rates/save_items 必填）"},
   "items":{"type":"array","description":"清单行数组（save_items 必填，单批 ≤100 行）","items":{"type":"object","properties":{
-    "code":{"type":"string","description":"清单编码（空=自动 M 序号；同批内不得重复）"},
+    "code":{"type":"string","description":"项目/标书原码（空=自动 P 序号；同批内不得重复）。B 开头是本库标准清单项码，不能填这里"},
+    "measure_code":{"type":"string","description":"计量标准码：GB/T 50854 九位码或计量库 M 码（新行必填；12 位国标项目码可由前九位自动关联）"},
+    "measure_borrowed":{"type":"boolean","description":"明确借用另一个计量项目的口径；仅名称/单位与 measure_code 不一致时使用"},
     "title":{"type":"string","description":"清单项名称（必填）"},
     "unit":{"type":"string","description":"单位（必填）"},
     "division":{"type":"string","description":"分部（可选）"},
@@ -693,15 +709,17 @@ type costProjectApplyArgs struct {
 }
 
 type costProjectApplyItem struct {
-	Code         string   `json:"code"`
-	Title        string   `json:"title"`
-	Unit         string   `json:"unit"`
-	Division     string   `json:"division"`
-	Specialty    *string  `json:"specialty"` // 不给=已有行保持原值，新行跟随项目默认专业
-	Quantity     float64  `json:"quantity"`
-	QuantityExpr string   `json:"quantity_expr"`
-	QuotaCode    *string  `json:"quota_code"`
-	QuotaCodes   []string `json:"quota_codes"`
+	Code            string   `json:"code"`
+	MeasureCode     string   `json:"measure_code"`
+	MeasureBorrowed bool     `json:"measure_borrowed"`
+	Title           string   `json:"title"`
+	Unit            string   `json:"unit"`
+	Division        string   `json:"division"`
+	Specialty       *string  `json:"specialty"` // 不给=已有行保持原值，新行跟随项目默认专业
+	Quantity        float64  `json:"quantity"`
+	QuantityExpr    string   `json:"quantity_expr"`
+	QuotaCode       *string  `json:"quota_code"`
+	QuotaCodes      []string `json:"quota_codes"`
 	// QuotaFactors 定额换算系数（定额编码 → 每一个清单单位包含几个定额单位），须与
 	// quota_code / quota_codes 同批提交：挂接量 = 清单工程量 × 系数。没列的定额沿用
 	// 该行原有挂接的比例，没有原挂接 = 跟随清单工程量。
@@ -945,6 +963,14 @@ func (t costProjectApplyTool) Execute(_ context.Context, args json.RawMessage) (
 			if it.Quantity <= 0 {
 				return "", fmt.Errorf("第 %d 行工程量必须>0。整批未写入", i+1)
 			}
+			probe := workcost.BillItem{
+				ProjectID: p.ProjectID, Code: strings.TrimSpace(it.Code),
+				MeasureCode: it.MeasureCode, MeasureBorrowed: it.MeasureBorrowed,
+				Title: strings.TrimSpace(it.Title), Unit: strings.TrimSpace(it.Unit),
+			}
+			if err := s.PrepareBillMeasure(&probe); err != nil {
+				return "", fmt.Errorf("第 %d 行编码契约不合规：%w（整批未写入）", i+1, err)
+			}
 			if msg := it.badFactor(i + 1); msg != "" {
 				return "", fmt.Errorf("%s", msg)
 			}
@@ -991,6 +1017,7 @@ func (t costProjectApplyTool) Execute(_ context.Context, args json.RawMessage) (
 			code := strings.TrimSpace(it.Code)
 			item := workcost.BillItem{
 				ProjectID: p.ProjectID, Code: code,
+				MeasureCode: it.MeasureCode, MeasureBorrowed: it.MeasureBorrowed,
 				Title: strings.TrimSpace(it.Title), Unit: strings.TrimSpace(it.Unit),
 				Division: it.Division, Quantity: it.Quantity, QuantityExpr: it.QuantityExpr,
 				Feature:       it.Feature,
@@ -1074,7 +1101,7 @@ func (t costProjectApplyTool) Execute(_ context.Context, args json.RawMessage) (
 			}
 			saved++
 		}
-		receipt := fmt.Sprintf("项目 #%d 清单已写入 %d/%d 行（写前校验：编码唯一/工程量>0/定额存在）。用 cost_audit 跑机检后再交付。", p.ProjectID, saved, len(p.Items))
+		receipt := fmt.Sprintf("项目 #%d 清单已写入 %d/%d 行（写前校验：项目原码唯一/计量标准/工程量>0/定额存在）。用 cost_audit 跑机检后再交付。", p.ProjectID, saved, len(p.Items))
 		if droppedLinks > 0 {
 			receipt += fmt.Sprintf("\n注意：本次按整体替换解除了 %d 条原有定额挂接（不在提交的 quota_code/quota_codes 里）。若非本意，把原挂接补回后重发对应行。", droppedLinks)
 		}
@@ -1097,7 +1124,7 @@ type costAuditTool struct{ a *App }
 func (t costAuditTool) Name() string   { return "cost_audit" }
 func (t costAuditTool) ReadOnly() bool { return true }
 func (t costAuditTool) Description() string {
-	return "对测算项目跑确定性机检（只读，不改数据）：行级硬检=身份/单位缺失、无计价路径（无定额且无手填价）、定额悬空、资源悬空（HardCount>0 必须修复后再交付；资源悬空回执附可改的回存骨架）；信息项不阻塞=费率>1、规格档错配、引用的资源属于别的地区（region_mismatch）、跨项目查漏（只在同专业间比）、清单与定额专业对不上（specialty_gap：清单挂着外专业定额，应先借鉴生成本专业的；code_gap：国标清单编码的专业段与清单专业不一致）、库级健康扫描。费率≤0 是显式不计取，不报错。"
+	return "对测算项目跑确定性机检（只读，不改数据）：行级硬检=身份/单位缺失、无计价路径（无定额且无手填价）、定额悬空、资源悬空、计量标准悬空（HardCount>0 必须修复后再交付；资源悬空回执附可改的回存骨架）；信息项不阻塞=费率>1、规格档错配、引用的资源属于别的地区（region_mismatch）、跨项目查漏（只在同专业间比）、清单与定额专业对不上（specialty_gap：清单挂着外专业定额，应先借鉴生成本专业的；code_gap：国标清单编码的专业段与清单专业不一致）、历史清单未关联计量标准、明确借用口径、库级健康扫描。费率≤0 是显式不计取，不报错。"
 }
 func (t costAuditTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
@@ -1158,11 +1185,31 @@ func (t costAuditTool) Execute(_ context.Context, args json.RawMessage) (string,
 	quotaCache := map[string]*workcost.Quota{}
 	quotaOrder := []string{}              // 定额码出场序（跨地区检查按它遍历，回执稳定）
 	reportedDangling := map[string]bool{} // 同一悬空定额码只报一次（QuotaCode 与 QuotaCodes 双挂同码不去重会双报）
+	measureItems, err := s.MeasureItems("", "", 0)
+	if err != nil {
+		return "", fmt.Errorf("计量库读取失败: %w", err)
+	}
+	measureCodes := map[string]bool{}
+	for _, m := range measureItems {
+		measureCodes[m.Code] = true
+	}
+	missingMeasure, borrowedMeasure, legacyB := 0, 0, 0
 	for _, it := range items {
 		row := fmt.Sprintf("#%d[%s]", it.ID, it.Code)
 		if strings.TrimSpace(it.Title) == "" || strings.TrimSpace(it.Unit) == "" {
 			add("missing_identity", fmt.Sprintf("%s %s 缺名称或单位", row, it.Title), true)
 			continue // 身份缺失行的后续判定无意义
+		}
+		if it.MeasureCode == "" {
+			missingMeasure++
+		} else if !measureCodes[it.MeasureCode] {
+			add("dangling_measure", fmt.Sprintf("%s %s 关联的计量标准 %s 不在计量库", row, it.Title, it.MeasureCode), true)
+		}
+		if it.MeasureBorrowed {
+			borrowedMeasure++
+		}
+		if clStdCodeRe.MatchString(strings.ToUpper(strings.TrimSpace(it.Code))) {
+			legacyB++
 		}
 		// 套定额行 PriceOverride==0 是正常现算，不判；负手填价必错。
 		if it.Quantity <= 0 {
@@ -1193,6 +1240,9 @@ func (t costAuditTool) Execute(_ context.Context, args json.RawMessage) (string,
 				add("dangling_quota", fmt.Sprintf("%s %s 引用定额 %s 不存在", row, it.Title, c), true)
 			}
 		}
+	}
+	if missingMeasure > 0 || borrowedMeasure > 0 || legacyB > 0 {
+		add("measure_contract", fmt.Sprintf("清单编码契约：%d 行尚未关联计量标准（历史行可保留但新行会被拒收）；%d 行明确借用其他计量项目口径；%d 行项目原码仍是历史 B 标准项码（新写入会被拒）", missingMeasure, borrowedMeasure, legacyB), false)
 	}
 	// 硬检四：资源悬空——仅本项目已挂定额（且定额存在）的含量行，ResourceCode
 	// 非空但资源表查不到。资源缺失时快照价兜底可追溯（QuotaItem.ResourcePrice），

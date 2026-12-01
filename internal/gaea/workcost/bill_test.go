@@ -2,7 +2,7 @@
 //
 // 口径（用户定调 2026-10-07）：造价数据库只是数据库——录入费率/清单/模版，
 // 不做加总。本文件钉住：项目+费率 CRUD、清单项 CRUD（工程量/引用定额）、
-// 手填行自动 M 编号、幂等更新。
+// 手填行自动 P 编号、幂等更新。
 package workcost
 
 import "testing"
@@ -61,7 +61,7 @@ func TestBillItemSaveAndAutoCode(t *testing.T) {
 		t.Fatal("应分配 id")
 	}
 
-	// 手填行×2：code 空 → 自动 M001/M002。
+	// 手填行×2：code 空 → 自动 P001/P002（M 前缀保留给计量库补充项目）。
 	for _, title := range []string{"外委监测", "成品保护"} {
 		if _, err := s.SaveBillItem(BillItem{ProjectID: id, Title: title, Unit: "项", Quantity: 1, PriceOverride: 12000}); err != nil {
 			t.Fatalf("手填行 %s 失败: %v", title, err)
@@ -71,8 +71,8 @@ func TestBillItemSaveAndAutoCode(t *testing.T) {
 	if err != nil || len(items) != 3 {
 		t.Fatalf("清单应 3 条，得到 %d（err=%v）", len(items), err)
 	}
-	if items[1].Code != "M001" || items[2].Code != "M002" {
-		t.Errorf("手填行应自动编号 M001/M002，得到 %s/%s", items[1].Code, items[2].Code)
+	if items[1].Code != "P001" || items[2].Code != "P002" {
+		t.Errorf("手填行应自动编号 P001/P002，得到 %s/%s", items[1].Code, items[2].Code)
 	}
 	if items[0].Quantity != 850 {
 		t.Errorf("工程量应 850，得到 %v", items[0].Quantity)

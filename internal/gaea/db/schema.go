@@ -1119,3 +1119,15 @@ CREATE TABLE IF NOT EXISTS gf_quota_revisions (
 );
 CREATE INDEX IF NOT EXISTS idx_quota_revisions_code ON gf_quota_revisions(quota_code, id);
 `
+
+// SchemaV47 清单编码契约（2026-12-01）：gf_bill_items 增加 measure_code / measure_borrowed。
+// measure_code 指向 gf_measure_items.code（国标九位码或库内补充 M 码），是清单项跨项目
+// 复用的规范身份；measure_borrowed=1 表示明确借用了另一计量项目的口径。原 code 只保留
+// 项目/标书来源码，B 开头的 std_code 只作库内标准清单项码，不再充当项目原码。
+// 存量在 Open 后由 EnsureBillMeasureLinks 保守补链（只补能唯一确认的 12 位码前九位或
+// 名称+单位），无法确认的留空并在界面显形，不猜、不批量改写项目原码。
+const SchemaV47 = `
+ALTER TABLE gf_bill_items ADD COLUMN measure_code TEXT NOT NULL DEFAULT '';
+ALTER TABLE gf_bill_items ADD COLUMN measure_borrowed INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_bill_items_measure ON gf_bill_items(measure_code);
+`

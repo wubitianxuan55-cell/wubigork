@@ -104,9 +104,9 @@ function ensureWorkcostSeed(): void {
     createdAt: "2026-10-07T10:00:00Z", updatedAt: "2026-10-07T10:00:00Z",
   }];
   mockBillItems = [
-    { id: mockBillSeq++, projectId: 1, code: "WP01", gcode: "Q0001001", title: "施工便道（铺筑压实）", unit: "m", division: "A临建", quantity: 850, quantityExpr: "长850×宽1", quotaCode: "WP01", feature: "泥结碎石", priceOverride: 0, listPrice: 420, sort: 1, quotaCodes: ["WP01"] },
-    { id: mockBillSeq++, projectId: 1, code: "WP02", gcode: "Q0001002", title: "场地平整", unit: "m²", division: "A临建", quantity: 12000, quantityExpr: "", quotaCode: "WP02", feature: "", priceOverride: 0, sort: 2, quotaCodes: ["WP02"] },
-    { id: mockBillSeq++, projectId: 1, code: "M001", gcode: "Q0002001", title: "外委检测（手填）", unit: "项", division: "D外运处置", quantity: 1, quantityExpr: "", quotaCode: "", feature: "", priceOverride: 5000, sort: 3, quotaCodes: [] },
+    { id: mockBillSeq++, projectId: 1, code: "WP01", gcode: "Q0001001", stdCode: "B0123001", measureCode: "M003", title: "施工便道（铺筑压实）", unit: "m", division: "A临建", quantity: 850, quantityExpr: "长850×宽1", quotaCode: "WP01", feature: "泥结碎石", priceOverride: 0, listPrice: 420, sort: 1, quotaCodes: ["WP01"] },
+    { id: mockBillSeq++, projectId: 1, code: "WP02", gcode: "Q0001002", stdCode: "B0123002", measureCode: "010103001", title: "场地平整", unit: "m²", division: "A临建", quantity: 12000, quantityExpr: "", quotaCode: "WP02", feature: "", priceOverride: 0, sort: 2, quotaCodes: ["WP02"] },
+    { id: mockBillSeq++, projectId: 1, code: "M001", gcode: "Q0002001", stdCode: "B0124001", measureCode: "M017", measureBorrowed: true, title: "外委检测（手填）", unit: "项", division: "D外运处置", quantity: 1, quantityExpr: "", quotaCode: "", feature: "", priceOverride: 5000, sort: 3, quotaCodes: [] },
   ];
   add("LDR", "机械", "装载机50型台班", "折旧700+柴油×70L+司机", "台班", 1445.9, "台班公式");
   add("C20", "材料", "C20商品混凝土", "泵送到场", "m³", 345, "商品混凝土C30减20");
@@ -368,7 +368,8 @@ export function buildCost(_s: MakeMockState): CostMethods {
       const kw = keyword.trim();
       return mockBillItems.filter((b) =>
         (projectId === 0 || b.projectId === projectId)
-        && (kw === "" || b.title.includes(kw) || b.code.includes(kw) || (b.feature ?? "").includes(kw)));
+        && (kw === "" || b.title.includes(kw) || b.code.includes(kw) || (b.stdCode ?? "").includes(kw)
+          || (b.measureCode ?? "").includes(kw) || (b.feature ?? "").includes(kw)));
     },
     // ── 库维护（2026-11-28）：字典 / 解除全部挂接 / 定额地区回填 ──
     async WorkcostDictList(kind: string): Promise<WorkcostDictItem[]> {

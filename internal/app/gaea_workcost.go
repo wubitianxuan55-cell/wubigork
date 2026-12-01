@@ -230,7 +230,7 @@ func (a *App) GaeaWorkcostBillItems(projectID int64) []workcost.BillItem {
 }
 
 // GaeaWorkcostBillItemSave 新增/更新一条清单项（同项目同编码走更新；code 空
-// 自动生成 M 序号）。工程量与引用定额都是录入数据——合价导出时由 Excel 算。
+// 自动生成 P 序号）。工程量与引用定额都是录入数据——合价导出时由 Excel 算。
 func (a *App) GaeaWorkcostBillItemSave(item workcost.BillItem) (*workcost.BillItem, error) {
 	saved, err := a.hubWorkcostStore().SaveBillItem(item)
 	if err != nil {

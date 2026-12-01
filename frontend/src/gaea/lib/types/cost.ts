@@ -194,9 +194,16 @@ export interface WorkcostBillProject {
 export interface WorkcostBillItem {
   id: number;
   projectId: number;
+  /** 项目/标书原码；只在本项目内有引用意义。 */
   code: string;
   /** 库内自有码（Q+专业+分部+流水；SchemaV39）。code 是来源码映射列。 */
   gcode?: string;
+  /** 跨项目复用的标准清单项码（B+专业2+分部2+流水3），由库生成。 */
+  stdCode?: string;
+  /** 计量库规范项目码（GB/T 50854 九位码或补充 M 码），标准项身份的来源。 */
+  measureCode?: string;
+  /** 明确借用另一个计量项目的口径；名称/单位与 measureCode 不一致时为 true。 */
+  measureBorrowed?: boolean;
   title: string;
   unit: string;
   division: string;

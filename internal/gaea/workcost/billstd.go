@@ -6,10 +6,10 @@ package workcost
 // 拆解成通用定额是关键，能复用才是一个造价数据库的灵魂」。库里各项目的清单行各编
 // 各的码（TL40 / Q01 / 025B 的国标码），同一个清单项对不上号，拆解关系也就聚不起来。
 //
-// 标准清单项码（std_code）给清单行一个与项目编码无关的身份：**专业 + 归一名称 +
-// 归一单位**相同的就是同一个标准清单项。保存清单行时自动归并（已有就沿用、没有就
-// 新发），存量在开库时补授。码族 B + 专业2 + 分部2 + 流水3（分部段与清单自有码共用
-// 一套段号，见 gcode.go）。
+// 标准清单项码（std_code）给清单行一个与项目编码无关的身份。V47 起主身份是
+// measure_code（计量库九位 / M 码）；历史无链或明确借用的行才退回「专业 + 归一名称 +
+// 归一单位」。保存清单行时自动归并（已有就沿用、没有就新发），存量在开库后补授。
+// 码族 B + 专业2 + 分部2 + 流水3（分部段与清单自有码共用一套段号，见 gcode.go）。
 //
 // 拆解模板（BillTemplate）：同一个标准清单项在各项目里挂了哪些定额、各用多少
 // 换算系数、项目特征怎么写的——按标准码聚合清单挂接记录得出，只读。新项目没有招标
@@ -122,11 +122,78 @@ ON CONFLICT(prefix) DO UPDATE SET last=MAX(last, excluded.last)`, prefix, next);
 
 // assignBillStd 保存清单行时定标准码：已有同身份的就沿用，没有就新发。
 func (s *Store) assignBillStd(ex executor, specialty, title, unit, division string) (string, error) {
+	return s.assignBillStdForMeasure(ex, specialty, title, unit, division, "", false)
+}
+
+// findBillStdByMeasure 同一非借用计量项目已有标准码时直接沿用。跨项目、跨项目
+// 原码的名称同义项靠这里归并，而不是再按模型写出的文字另发一个 B 码。
+func (s *Store) findBillStdByMeasure(ex executor, measureCode string) (string, error) {
+	measureCode = strings.TrimSpace(measureCode)
+	if measureCode == "" || !s.billMeasureColExists() {
+		return "", nil
+	}
+	rows, err := ex.Query(`
+SELECT std_code, COUNT(*)
+FROM gf_bill_items
+WHERE measure_code=? AND measure_borrowed=0 AND std_code<>''
+GROUP BY std_code
+ORDER BY COUNT(*) DESC, std_code
+LIMIT 1`, measureCode)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return "", rows.Err()
+	}
+	var code string
+	var n int
+	if err := rows.Scan(&code, &n); err != nil {
+		return "", err
+	}
+	return code, rows.Err()
+}
+
+// assignBillStdForMeasure 有可用的计量项目时先按它归并；借用口径或历史无链继续
+// 走原来的「专业 + 名称 + 单位」文字身份。
+func (s *Store) assignBillStdForMeasure(ex executor, specialty, title, unit, division, measureCode string, borrowed bool) (string, error) {
+	if measureCode != "" && !borrowed {
+		if code, err := s.findBillStdByMeasure(ex, measureCode); err != nil || code != "" {
+			return code, err
+		}
+		// 计量项目优先时不能把另一计量项目下同名的历史 B 码拿来复用。
+		// 只有该 B 码尚未绑定其它计量项目（纯历史文字身份）才可承接。
+		if code, err := s.findBillStd(ex, specialty, title, unit); err != nil {
+			return "", err
+		} else if code != "" {
+			other, err := s.billStdHasOtherMeasure(ex, code, measureCode)
+			if err != nil {
+				return "", err
+			}
+			if other {
+				return s.newBillStdCode(ex, specialty, division)
+			}
+			return code, nil
+		}
+		return s.newBillStdCode(ex, specialty, division)
+	}
 	code, err := s.findBillStd(ex, specialty, title, unit)
 	if err != nil || code != "" {
 		return code, err
 	}
 	return s.newBillStdCode(ex, specialty, division)
+}
+
+func (s *Store) billStdHasOtherMeasure(ex executor, stdCode, measureCode string) (bool, error) {
+	if stdCode == "" || !s.billMeasureColExists() {
+		return false, nil
+	}
+	var n int
+	if err := ex.QueryRow(`SELECT COUNT(*) FROM gf_bill_items
+WHERE std_code=? AND measure_code<>'' AND measure_code<>?`, stdCode, measureCode).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 // EnsureBillStd 存量补授（幂等，Open 时调用）：std_code 为空的清单行按身份归并到
@@ -138,21 +205,34 @@ func (s *Store) EnsureBillStd() error {
 	if !s.billStdColExists() {
 		return nil
 	}
-	rows, err := s.db.Query(`
-SELECT i.id, COALESCE(NULLIF(i.specialty,''), NULLIF(p.specialty,''), ''), i.title, COALESCE(i.unit,''), COALESCE(i.division,'')
+	query := `
+SELECT i.id, COALESCE(NULLIF(i.specialty,''), NULLIF(p.specialty,''), ''), i.title, COALESCE(i.unit,''), COALESCE(i.division,'')`
+	if s.billMeasureColExists() {
+		query += `, COALESCE(i.measure_code,''), COALESCE(i.measure_borrowed,0)`
+	}
+	query += `
 FROM gf_bill_items i JOIN gf_projects p ON p.id=i.project_id
-WHERE i.std_code = '' ORDER BY i.id`)
+WHERE i.std_code = '' ORDER BY i.id`
+	rows, err := s.db.Query(query)
 	if err != nil {
 		return err
 	}
 	type pending struct {
 		id                          int64
 		specialty, title, unit, div string
+		measure                     string
+		borrowed                    int
 	}
 	var list []pending
 	for rows.Next() {
 		var r pending
-		if err := rows.Scan(&r.id, &r.specialty, &r.title, &r.unit, &r.div); err == nil {
+		var scanErr error
+		if s.billMeasureColExists() {
+			scanErr = rows.Scan(&r.id, &r.specialty, &r.title, &r.unit, &r.div, &r.measure, &r.borrowed)
+		} else {
+			scanErr = rows.Scan(&r.id, &r.specialty, &r.title, &r.unit, &r.div)
+		}
+		if scanErr == nil {
 			list = append(list, r)
 		}
 	}
@@ -172,7 +252,7 @@ WHERE i.std_code = '' ORDER BY i.id`)
 		return err
 	}
 	for _, r := range list {
-		code, err := s.assignBillStd(tx, r.specialty, r.title, r.unit, r.div)
+		code, err := s.assignBillStdForMeasure(tx, r.specialty, r.title, r.unit, r.div, r.measure, r.borrowed != 0)
 		if err != nil {
 			return err
 		}
@@ -188,13 +268,14 @@ WHERE i.std_code = '' ORDER BY i.id`)
 
 // BillStdRef 一个标准清单项的概要。
 type BillStdRef struct {
-	StdCode   string `json:"stdCode"`
-	Title     string `json:"title"`
-	Unit      string `json:"unit"`
-	Division  string `json:"division"`
-	Specialty string `json:"specialty"`
-	Projects  int    `json:"projects"` // 多少个项目有这个清单项
-	Rows      int    `json:"rows"`
+	StdCode     string `json:"stdCode"`
+	MeasureCode string `json:"measureCode"`
+	Title       string `json:"title"`
+	Unit        string `json:"unit"`
+	Division    string `json:"division"`
+	Specialty   string `json:"specialty"`
+	Projects    int    `json:"projects"` // 多少个项目有这个清单项
+	Rows        int    `json:"rows"`
 }
 
 // BillStdIndex 全库标准清单项概要，按标准码归并（检索回执与模板入口用）。
@@ -203,8 +284,12 @@ func (s *Store) BillStdIndex() (map[string]*BillStdRef, error) {
 	if !s.billStdColExists() {
 		return out, nil
 	}
+	measureExpr := "''"
+	if s.billMeasureColExists() {
+		measureExpr = "COALESCE(i.measure_code,'')"
+	}
 	rows, err := s.db.Query(`
-SELECT i.std_code, i.title, COALESCE(i.unit,''), COALESCE(i.division,''), i.project_id,
+SELECT i.std_code, ` + measureExpr + `, i.title, COALESCE(i.unit,''), COALESCE(i.division,''), i.project_id,
   COALESCE(NULLIF(i.specialty,''), NULLIF(p.specialty,''), '')
 FROM gf_bill_items i JOIN gf_projects p ON p.id=i.project_id
 WHERE i.std_code <> '' ORDER BY i.std_code, i.id`)
@@ -214,10 +299,11 @@ WHERE i.std_code <> '' ORDER BY i.std_code, i.id`)
 	defer func() { _ = rows.Close() }()
 	titles := map[string]map[string]int{}
 	specs := map[string]map[string]int{}
+	measures := map[string]map[string]int{}
 	for rows.Next() {
-		var code, title, unit, div, esp string
+		var code, measure, title, unit, div, esp string
 		var pid int64
-		if err := rows.Scan(&code, &title, &unit, &div, &pid, &esp); err != nil {
+		if err := rows.Scan(&code, &measure, &title, &unit, &div, &pid, &esp); err != nil {
 			continue
 		}
 		r := out[code]
@@ -226,6 +312,7 @@ WHERE i.std_code <> '' ORDER BY i.std_code, i.id`)
 			out[code] = r
 			titles[code] = map[string]int{}
 			specs[code] = map[string]int{}
+			measures[code] = map[string]int{}
 		}
 		r.Rows++
 		if titles[code][fmt.Sprintf("%d", pid)] == 0 {
@@ -237,6 +324,12 @@ WHERE i.std_code <> '' ORDER BY i.std_code, i.id`)
 			specs[code][esp]++
 			if specs[code][esp] > specs[code][r.Specialty] {
 				r.Specialty = esp
+			}
+		}
+		if measure != "" {
+			measures[code][measure]++
+			if measures[code][measure] > measures[code][r.MeasureCode] {
+				r.MeasureCode = measure
 			}
 		}
 	}
@@ -305,8 +398,12 @@ func (s *Store) BillTemplate(stdCode string) (*BillTemplate, error) {
 		return nil, nil
 	}
 	tpl := &BillTemplate{Quotas: []BillTemplateQuota{}, Features: []BillTemplateFeature{}}
+	measureExpr := "''"
+	if s.billMeasureColExists() {
+		measureExpr = "COALESCE(i.measure_code,'')"
+	}
 	irows, err := s.db.Query(`
-SELECT i.id, i.title, COALESCE(i.unit,''), COALESCE(i.division,''), i.quantity, COALESCE(i.feature,''), COALESCE(i.quota_code,''),
+SELECT i.id, i.title, COALESCE(i.unit,''), COALESCE(i.division,''), `+measureExpr+`, i.quantity, COALESCE(i.feature,''), COALESCE(i.quota_code,''),
   COALESCE(p.name,''), p.id
 FROM gf_bill_items i JOIN gf_projects p ON p.id=i.project_id
 WHERE i.std_code=? ORDER BY i.id`, stdCode)
@@ -314,15 +411,15 @@ WHERE i.std_code=? ORDER BY i.id`, stdCode)
 		return nil, err
 	}
 	type brow struct {
-		id, pid                       int64
-		title, unit, div, feature, qc string
-		project                       string
-		quantity                      float64
+		id, pid                                int64
+		title, unit, div, measure, feature, qc string
+		project                                string
+		quantity                               float64
 	}
 	var bills []brow
 	for irows.Next() {
 		var b brow
-		if err := irows.Scan(&b.id, &b.title, &b.unit, &b.div, &b.quantity, &b.feature, &b.qc, &b.project, &b.pid); err == nil {
+		if err := irows.Scan(&b.id, &b.title, &b.unit, &b.div, &b.measure, &b.quantity, &b.feature, &b.qc, &b.project, &b.pid); err == nil {
 			bills = append(bills, b)
 		}
 	}
@@ -353,7 +450,7 @@ WHERE i.std_code=? ORDER BY i.id`, stdCode)
 	for _, b := range bills {
 		projs[b.pid] = true
 	}
-	tpl.Std = &BillStdRef{StdCode: stdCode, Title: tally(func(b brow) string { return b.title }),
+	tpl.Std = &BillStdRef{StdCode: stdCode, MeasureCode: tally(func(b brow) string { return b.measure }), Title: tally(func(b brow) string { return b.title }),
 		Unit: tally(func(b brow) string { return b.unit }), Division: tally(func(b brow) string { return b.div }),
 		Projects: len(projs), Rows: len(bills)}
 

@@ -263,10 +263,10 @@ WHERE (i.title LIKE ? OR i.code LIKE ? OR COALESCE(i.gcode,'') LIKE ? OR i.featu
 	},
 	key: func(it BillItem) string { return strconv.FormatInt(it.ID, 10) },
 	flags: func(it BillItem, kw string) (bool, bool, bool) {
-		return eqAny(kw, it.Code, it.GCode), has(it.Title, kw), has(it.Feature, kw) || has(it.Division, kw)
+		return eqAny(kw, it.Code, it.GCode, it.StdCode, it.MeasureCode), has(it.Title, kw), has(it.Feature, kw) || has(it.Division, kw)
 	},
 	text: func(it BillItem) string {
-		return BillIndexDoc(it.Code, it.GCode, it.Title, it.Feature, it.Unit, "", it.Specialty, it.Division)
+		return BillIndexDoc(it.Code, it.GCode, it.StdCode, it.MeasureCode, it.Title, it.Feature, it.Unit, "", it.Specialty, it.Division)
 	},
 }
 

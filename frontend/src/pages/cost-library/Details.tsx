@@ -11,7 +11,7 @@ import type {
   WorkcostResourcePrice, WorkcostUsageRef,
 } from "../../gaea/lib/types";
 import {
-  alignItems, consumptionOf, dimLabel, effectivePrice, fmtMoney, fmtPeriod, fmtQty, fmtRate, isCrossSpecialty,
+  alignItems, consumptionOf, dimLabel, effectivePrice, fmtMoney, fmtPeriod, fmtQty, fmtRate, isCrossSpecialty, looksLikeStdBillCode,
   linkedQuotas, periodKey, quotaFactor, unitPriceOf, type BillRow,
 } from "./logic";
 import { BillEdit, QuotaEdit, ResourceEdit, type EditDicts } from "./Edit";
@@ -187,8 +187,17 @@ export function BillDetail({ item, refPrices, onOpenQuota, onOpenResource, speci
         {onSaved && !editing && <EditButton testid="cost-bill-edit-open" onClick={() => setEditing(true)} />}
         <h2 className="cl-detail-title">{item.title}</h2>
         <div className="cl-meta">
-          <span className="cl-code">{item.code}</span>
-          {item.gcode && <span className="cl-tag" data-testid="cost-bill-gcode" title="库内自有码（Q+专业+分部+流水；与外部码一一对应）">G {item.gcode}</span>}
+          {item.stdCode
+            ? <span className="cl-code" data-testid="cost-bill-std-code" title="跨项目复用的标准清单项码，由计量项目自动归并">{item.stdCode}</span>
+            : <span className="cl-dim" data-testid="cost-bill-std-code">标准项码待归</span>}
+          <span className={`cl-tag${looksLikeStdBillCode(item.code) ? " is-cross" : ""}`}
+            title={looksLikeStdBillCode(item.code) ? "历史数据把标准清单项 B 码误填成了项目原码；新写入会被拒" : "项目/标书原码"}>
+            项目原码 {item.code}{looksLikeStdBillCode(item.code) ? " · 历史B" : ""}
+          </span>
+          {item.measureCode
+            ? <span className="cl-tag" data-testid="cost-bill-measure-code" title={item.measureBorrowed ? "名称/单位与计量项目不一致，已明确标记借用" : "计量库规范项目码"}>计量 {item.measureCode}{item.measureBorrowed ? " · 借用" : ""}</span>
+            : <span className="cl-tag" data-testid="cost-bill-measure-code" title="历史行尚未关联计量项目">计量待补</span>}
+          {item.gcode && <span className="cl-tag" data-testid="cost-bill-gcode" title="库内行流水码（Q+专业+分部+流水）">G {item.gcode}</span>}
           {item.unit && <span>单位 {item.unit}</span>}
           {item.quantity > 0 && <span>工程量 {fmtQty(item.quantity)}</span>}
           {item.division && <span>分部 {item.division}</span>}

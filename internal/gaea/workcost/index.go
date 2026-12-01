@@ -47,10 +47,12 @@ func ResourceIndexDoc(code, gcode, title, spec, kind, unit, categoryPath string)
 	return joinDoc(title, spec, kind, code, gcode, seg("单位", unit), categoryPath)
 }
 
-// BillIndexDoc 清单行的索引正文：编码 + 名称 + 项目特征 + 单位 + 项目名。
+// BillIndexDoc 清单行的索引正文：项目原码 / 标准项码 / 计量项目码 + 名称 +
+// 项目特征 + 单位 + 项目名。三种码都属于「是什么」，改名不改价时一起重嵌。
 // 不含工程量 / 综合单价。
-func BillIndexDoc(code, gcode, title, feature, unit, projectName, specialty, division string) string {
-	return joinDoc(title, code, gcode, seg("单位", unit), seg("项目特征：", feature), seg("项目：", projectName),
+func BillIndexDoc(code, gcode, stdCode, measureCode, title, feature, unit, projectName, specialty, division string) string {
+	return joinDoc(title, code, gcode, stdCode, seg("计量标准", measureCode), seg("单位", unit),
+		seg("项目特征：", feature), seg("项目：", projectName),
 		seg("专业", specialty), division)
 }
 
@@ -226,17 +228,18 @@ FROM gf_resources ORDER BY code`, func(scan func(dest ...any) error) (string, st
 // billIndexSource 清单全量：清单行的键是行 ID（编码只在项目内唯一）；项目名取自项目表。
 func (s *Store) billIndexSource() vecindex.Source {
 	return s.streamIndex(`
-SELECT b.id, b.code, COALESCE(b.gcode,''), b.title, b.feature, b.unit,
+SELECT b.id, b.code, COALESCE(b.gcode,''), COALESCE(b.std_code,''), COALESCE(b.measure_code,''),
+  b.title, b.feature, b.unit,
   COALESCE(p.name,''), COALESCE(b.specialty,''), b.division
 FROM gf_bill_items b LEFT JOIN gf_projects p ON p.id=b.project_id
 ORDER BY b.id`, func(scan func(dest ...any) error) (string, string, bool) {
 		var id int64
-		var code, gcode, title, feature, unit, project, specialty, division string
-		if err := scan(&id, &code, &gcode, &title, &feature, &unit, &project, &specialty, &division); err != nil {
+		var code, gcode, stdCode, measureCode, title, feature, unit, project, specialty, division string
+		if err := scan(&id, &code, &gcode, &stdCode, &measureCode, &title, &feature, &unit, &project, &specialty, &division); err != nil {
 			return "", "", false
 		}
 		key := strconv.FormatInt(id, 10)
-		return key, BillIndexDoc(code, gcode, title, feature, unit, project, specialty, division), id != 0
+		return key, BillIndexDoc(code, gcode, stdCode, measureCode, title, feature, unit, project, specialty, division), id != 0
 	})
 }
 

@@ -85,13 +85,15 @@ type ProjectConsumption struct {
 
 // ProjectItem 解析出的清单项（综合单价表汇总行 + 费用汇总的工程量）。
 type ProjectItem struct {
-	Code         string  `json:"code"` // 清单编码（WP01/BJ01…）
-	Title        string  `json:"title"`
-	Unit         string  `json:"unit"`
-	Division     string  `json:"division"` // 分部（A临建/B支护降水…）
-	Feature      string  `json:"feature"`  // 工序特征
-	Quantity     float64 `json:"quantity"` // 工程量（费用汇总引用工程量表）
-	QuantityExpr string  `json:"quantityExpr"`
+	Code            string  `json:"code"`            // 项目/标书原码（WP01/BJ01…）
+	MeasureCode     string  `json:"measureCode"`     // 计量库规范项目码（国标九位 / M 码）
+	MeasureBorrowed bool    `json:"measureBorrowed"` // 明确借用另一个计量项目口径
+	Title           string  `json:"title"`
+	Unit            string  `json:"unit"`
+	Division        string  `json:"division"` // 分部（A临建/B支护降水…）
+	Feature         string  `json:"feature"`  // 工序特征
+	Quantity        float64 `json:"quantity"` // 工程量（费用汇总引用工程量表）
+	QuantityExpr    string  `json:"quantityExpr"`
 	// ListPrice 原表综合单价（汇总行/费用汇总的「综合单价」列，原表口径快照；
 	// 0=工作簿未给）。落 gf_bill_items.list_price 做对照显形与案例样本，不参与现算。
 	ListPrice     float64 `json:"listPrice"`
@@ -409,6 +411,19 @@ func cellValue(f *excelize.File, sheet, cell string) float64 {
 		return 0
 	}
 	return resolveFormulaRef(f, sheet, formula)
+}
+
+// truthyCell 读「是/否」类可选列；空列或空值恒 false。
+func truthyCell(f *excelize.File, sheet string, row, col int) bool {
+	if col <= 0 {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(cellAt(f, sheet, row, col))) {
+	case "是", "true", "1", "yes", "y", "借用":
+		return true
+	default:
+		return false
+	}
 }
 
 // resolveFormulaRef 解析形如 =工料机价格!F44 / ='工料机价格'!F44 / =F44 的引用。

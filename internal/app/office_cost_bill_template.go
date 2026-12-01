@@ -22,7 +22,7 @@ import (
 // clStdCodeRe 标准清单项码的形状：B + 专业2 + 分部2 + 流水3（共 8 位）。
 var clStdCodeRe = regexp.MustCompile(`^B[A-Z0-9]{7}$`)
 
-const clBillTemplateUsage = "用法：清单行沿用标准名称与单位，项目特征按本项目改写（是什么 + 包含哪些活）；定额行填上面的库内定额编码，换算系数按本项目特征调整，库里没有的工序才新建（先查后建）。"
+const clBillTemplateUsage = "用法：清单行沿用标准名称与单位，并把上面的 measure_code 写进清单行；项目特征按本项目改写（是什么 + 包含哪些活）。B 标准项码由库生成，不能回填项目原码。定额行填上面的库内定额编码，换算系数按本项目特征调整，库里没有的工序才新建（先查后建）。"
 
 // billTemplate 拆解模板：name=清单名称（归一后相同的都列出）或标准清单项码；specialty
 // 可选，限定专业。
@@ -84,8 +84,8 @@ func (t costLibraryTool) billTemplate(s *workcost.Store, p costLibraryArgs) (str
 			continue
 		}
 		fmt.Fprintf(&out, "### %s「%s」%s\n", r.StdCode, tpl.Std.Title, tpl.Std.Unit)
-		fmt.Fprintf(&out, "**标准清单项**: %s｜专业 %s｜分部 %s｜%d 个项目、%d 条清单行\n",
-			r.StdCode, clDim(r.Specialty, "未标注"), clDim(tpl.Std.Division, "未分部"), tpl.Std.Projects, tpl.Std.Rows)
+		fmt.Fprintf(&out, "**标准清单项**: %s｜计量标准 %s｜专业 %s｜分部 %s｜%d 个项目、%d 条清单行\n",
+			r.StdCode, clDim(tpl.Std.MeasureCode, "历史未链"), clDim(r.Specialty, "未标注"), clDim(tpl.Std.Division, "未分部"), tpl.Std.Projects, tpl.Std.Rows)
 		if tpl.NoQuota > 0 {
 			fmt.Fprintf(&out, "- ⚠ 其中 %d 条清单行没有走定额（存量，待补挂）\n", tpl.NoQuota)
 		}

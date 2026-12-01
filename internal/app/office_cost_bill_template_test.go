@@ -23,6 +23,7 @@ func stdCodeOf(t *testing.T, s *workcost.Store, id int64) string {
 // 同一道「围挡安装」；乙项目多挂一道「基础浇筑」。返回归并后的标准清单项码。
 func seedStdBills(t *testing.T, s *workcost.Store) string {
 	t.Helper()
+	syncMeasureLibrary(s)
 	for _, r := range []workcost.Resource{
 		{Code: "L01", Kind: workcost.KindLabor, Title: "普工", Unit: "工日", CurrentPrice: 300},
 		{Code: "C20", Kind: workcost.KindMaterial, Title: "商品混凝土", Unit: "m3", CurrentPrice: 430},
@@ -49,7 +50,7 @@ func seedStdBills(t *testing.T, s *workcost.Store) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		it, err := s.SaveBillItem(workcost.BillItem{ProjectID: pid, Code: code, Title: "施工围挡", Unit: unit, Division: "临建", Quantity: qty, Feature: feature})
+		it, err := s.SaveBillItem(workcost.BillItem{ProjectID: pid, Code: code, MeasureCode: "M001", Title: "施工围挡", Unit: unit, Division: "临建", Quantity: qty, Feature: feature})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -74,6 +75,7 @@ func TestCostLibraryBillTemplate(t *testing.T) {
 	out := clMust(t, tl, map[string]any{"action": "bill_template", "name": "施工围挡"}, "## 拆解模板")
 	for _, want := range []string{
 		"### " + code + "「施工围挡」m2",
+		"计量标准 M001",
 		"2 个项目、2 条清单行",
 		"**拆解序列**",
 		"- D-WD「围挡安装」m2 ×1（2 个项目在用）",

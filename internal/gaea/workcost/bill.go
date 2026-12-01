@@ -7,6 +7,7 @@
 package workcost
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -51,18 +52,22 @@ type BillProject struct {
 type BillItem struct {
 	ID        int64  `json:"id"`
 	ProjectID int64  `json:"projectId"`
-	Code      string `json:"code"` // 清单编码（WP01/BJ01…；手填行自动 M 序号）
+	Code      string `json:"code"` // 项目/标书原码（GB01、12 位国标码…；手填行自动 P 序号）
 	// GCode 库内自有码（Q+专业+分部+流水，SchemaV39；见 gcode.go）。Code 是
-	// 来源码（映射列），检索两码都吃。
-	GCode         string  `json:"gcode"`
-	Title         string  `json:"title"`
-	Unit          string  `json:"unit"`
-	Division      string  `json:"division"`      // 分部（A临建/B支护降水…）
-	Quantity      float64 `json:"quantity"`      // 工程量
-	QuantityExpr  string  `json:"quantityExpr"`  // 工程量计算式（留痕）
-	QuotaCode     string  `json:"quotaCode"`     // 引用定额（空=手填行）
-	Feature       string  `json:"feature"`       // 工序特征
-	PriceOverride float64 `json:"priceOverride"` // 0=按定额现算；>0=手填单价优先
+	// 来源码（映射列），检索两码都吃。StdCode 是跨项目标准清单项码（B 码），
+	// MeasureCode 指向计量库的规范项目（国标九位码 / 补充 M 码）。
+	GCode           string  `json:"gcode"`
+	StdCode         string  `json:"stdCode"`
+	MeasureCode     string  `json:"measureCode"`
+	MeasureBorrowed bool    `json:"measureBorrowed"` // 明确借用另一个计量项目的口径
+	Title           string  `json:"title"`
+	Unit            string  `json:"unit"`
+	Division        string  `json:"division"`      // 分部（A临建/B支护降水…）
+	Quantity        float64 `json:"quantity"`      // 工程量
+	QuantityExpr    string  `json:"quantityExpr"`  // 工程量计算式（留痕）
+	QuotaCode       string  `json:"quotaCode"`     // 引用定额（空=手填行）
+	Feature         string  `json:"feature"`       // 工序特征
+	PriceOverride   float64 `json:"priceOverride"` // 0=按定额现算；>0=手填单价优先
 	// ListPrice 原表综合单价快照（导入时从工作簿落库，SchemaV34；0=无快照）。
 	// 读取面现算口径不破坏——现算按资源现行价，快照只做对照显形与案例样本。
 	ListPrice float64 `json:"listPrice"`
@@ -173,22 +178,26 @@ WHERE id=?`, specialty, province, period, time.Now().Format(time.RFC3339), id)
 // billItemCols 清单行查询列（FindBillItem / BillItems 共用，避免两处列序漂移）。
 // 专业读取时已归一：行自身为空则取项目默认专业。
 const billItemCols = `
-SELECT i.id, i.project_id, i.code, COALESCE(i.gcode,''), i.title, i.unit, i.division, i.quantity, i.quantity_expr, i.quota_code,
+SELECT i.id, i.project_id, i.code, COALESCE(i.gcode,''), COALESCE(i.std_code,''),
+  COALESCE(i.measure_code,''), COALESCE(i.measure_borrowed,0), i.title, i.unit, i.division, i.quantity, i.quantity_expr, i.quota_code,
   i.feature, i.price_override, i.list_price, i.sort,
   COALESCE(NULLIF(i.specialty,''), NULLIF(p.specialty,''), '')
 FROM gf_bill_items i JOIN gf_projects p ON p.id=i.project_id`
 
 func scanBillItem(sc scanner) (*BillItem, error) {
 	var it BillItem
-	if err := sc.Scan(&it.ID, &it.ProjectID, &it.Code, &it.GCode, &it.Title, &it.Unit, &it.Division,
+	var borrowed int
+	if err := sc.Scan(&it.ID, &it.ProjectID, &it.Code, &it.GCode, &it.StdCode, &it.MeasureCode, &borrowed,
+		&it.Title, &it.Unit, &it.Division,
 		&it.Quantity, &it.QuantityExpr, &it.QuotaCode, &it.Feature, &it.PriceOverride, &it.ListPrice, &it.Sort,
 		&it.Specialty); err != nil {
 		return nil, err
 	}
+	it.MeasureBorrowed = borrowed != 0
 	return &it, nil
 }
 
-// SaveBillItem 新增/更新一条清单项（同项目同编码走更新；code 空自动生成 M 序号）。
+// SaveBillItem 新增/更新一条清单项（同项目同编码走更新；code 空自动生成 P 序号）。
 // 专业传空=保持原值（新行为空=跟随项目默认专业）——重导入不冲掉已归类的专业。
 // sort 传 0=保持原序（新行追加到末尾）：造价模式重发已有行不带序号，不应把行顶到
 // 列表最前面。
@@ -198,6 +207,7 @@ func (s *Store) SaveBillItem(item BillItem) (BillItem, error) {
 	}
 	item.Title = strings.TrimSpace(item.Title)
 	item.Code = strings.TrimSpace(item.Code)
+	item.MeasureCode = strings.ToUpper(strings.TrimSpace(item.MeasureCode))
 	if item.Title == "" {
 		return item, fmt.Errorf("清单项需要名称")
 	}
@@ -213,29 +223,35 @@ func (s *Store) SaveBillItem(item BillItem) (BillItem, error) {
 		if err != nil {
 			return item, err
 		}
-		item.Code = fmt.Sprintf("M%03d", n)
+		item.Code = fmt.Sprintf("P%03d", n)
+	} else if ok, why := CodeWellFormed(item.Code); !ok {
+		return item, fmt.Errorf("清单项目原码不合规矩：%s", why)
 	}
-	var existing int64
-	err := s.db.QueryRow(`SELECT id FROM gf_bill_items WHERE project_id=? AND code=?`, item.ProjectID, item.Code).Scan(&existing)
-	if err == nil {
-		item.ID = existing
+	existing, lookupErr := scanBillItem(s.db.QueryRow(
+		billItemCols+` WHERE i.project_id=? AND i.code=?`, item.ProjectID, item.Code))
+	if lookupErr == nil {
+		if err := s.resolveBillMeasureForSave(&item, existing, true); err != nil {
+			return item, err
+		}
+		item.ID = existing.ID
 		// 标准清单项码（billstd.go）：专业 + 归一名称 + 归一单位相同的清单行是同一个
-		// 标准清单项；名称 / 单位 / 专业改了就重新归并。
+		// 标准清单项；有计量项目时以 measure_code 为主身份。
 		std, serr := s.billStdForSave(&item)
 		if serr != nil {
 			return item, serr
 		}
-		_, err = s.db.Exec(`UPDATE gf_bill_items SET title=?, unit=?, division=?, quantity=?, quantity_expr=?, quota_code=?, feature=?, price_override=?, list_price=?,
+		_, err := s.db.Exec(`UPDATE gf_bill_items SET title=?, unit=?, division=?, quantity=?, quantity_expr=?, quota_code=?, feature=?, price_override=?, list_price=?,
   sort=CASE WHEN ?<>0 THEN ? ELSE sort END,
-  specialty=COALESCE(NULLIF(?,''), specialty), std_code=? WHERE id=?`,
+  specialty=COALESCE(NULLIF(?,''), specialty), measure_code=?, measure_borrowed=?, std_code=? WHERE id=?`,
 			item.Title, item.Unit, item.Division, item.Quantity, item.QuantityExpr, item.QuotaCode, item.Feature, item.PriceOverride, item.ListPrice,
-			item.Sort, item.Sort, item.Specialty, std, existing)
+			item.Sort, item.Sort, item.Specialty, item.MeasureCode, boolToInt(item.MeasureBorrowed), std, existing.ID)
 		if err != nil {
 			return item, err
 		}
+		item.StdCode = std
 		if item.Specialty == "" {
 			// 传空=保持原值：返回值回读库里的专业，回执不至于把已归类的专业显示成空。
-			_ = s.db.QueryRow(`SELECT specialty FROM gf_bill_items WHERE id=?`, existing).Scan(&item.Specialty)
+			_ = s.db.QueryRow(`SELECT specialty FROM gf_bill_items WHERE id=?`, existing.ID).Scan(&item.Specialty)
 		}
 		// 返回值按绑定面契约构造即非 nil（nil 切片 JSON null 崩前端）。
 		if item.QuotaCodes == nil {
@@ -243,7 +259,10 @@ func (s *Store) SaveBillItem(item BillItem) (BillItem, error) {
 		}
 		return item, nil
 	}
-	if !strings.Contains(err.Error(), "no rows") {
+	if lookupErr != sql.ErrNoRows {
+		return item, lookupErr
+	}
+	if err := s.resolveBillMeasureForSave(&item, nil, false); err != nil {
 		return item, err
 	}
 	if item.Sort == 0 {
@@ -263,8 +282,9 @@ func (s *Store) SaveBillItem(item BillItem) (BillItem, error) {
 	if err != nil {
 		return item, err
 	}
-	res, err := s.db.Exec(`INSERT INTO gf_bill_items (project_id, code, gcode, title, unit, division, quantity, quantity_expr, quota_code, feature, price_override, list_price, sort, specialty, std_code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		item.ProjectID, item.Code, item.GCode, item.Title, item.Unit, item.Division, item.Quantity, item.QuantityExpr, item.QuotaCode, item.Feature, item.PriceOverride, item.ListPrice, item.Sort, item.Specialty, std)
+	item.StdCode = std
+	res, err := s.db.Exec(`INSERT INTO gf_bill_items (project_id, code, gcode, title, unit, division, quantity, quantity_expr, quota_code, feature, price_override, list_price, sort, specialty, measure_code, measure_borrowed, std_code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		item.ProjectID, item.Code, item.GCode, item.Title, item.Unit, item.Division, item.Quantity, item.QuantityExpr, item.QuotaCode, item.Feature, item.PriceOverride, item.ListPrice, item.Sort, item.Specialty, item.MeasureCode, boolToInt(item.MeasureBorrowed), std)
 	if err != nil {
 		return item, err
 	}
@@ -288,7 +308,7 @@ func (s *Store) billStdForSave(item *BillItem) (string, error) {
 	if specialty == "" && item.ProjectID > 0 {
 		_ = s.db.QueryRow(`SELECT COALESCE(specialty,'') FROM gf_projects WHERE id=?`, item.ProjectID).Scan(&specialty)
 	}
-	return s.assignBillStd(s.db, specialty, item.Title, item.Unit, item.Division)
+	return s.assignBillStdForMeasure(s.db, specialty, item.Title, item.Unit, item.Division, item.MeasureCode, item.MeasureBorrowed)
 }
 
 // FindBillItem 按项目与编码找清单项；不存在返回 nil（编码为空恒返回 nil——
@@ -313,9 +333,10 @@ func (s *Store) FindBillItem(projectID int64, code string) (*BillItem, error) {
 	return it, nil
 }
 
-// nextBillCode 手填行自动编号（项目内 M 序号，跳过已用号）。
+// nextBillCode 手填行自动编号（项目内 P 序号，跳过已用号）。M 前缀留给计量库
+// 补充项目，项目原码不能再自动发 M 码造成两套身份撞脸。
 func (s *Store) nextBillCode(projectID int64) (int, error) {
-	rows, err := s.db.Query(`SELECT code FROM gf_bill_items WHERE project_id=? AND code LIKE 'M%'`, projectID)
+	rows, err := s.db.Query(`SELECT code FROM gf_bill_items WHERE project_id=? AND code LIKE 'P%'`, projectID)
 	if err != nil {
 		return 0, err
 	}
@@ -326,7 +347,7 @@ func (s *Store) nextBillCode(projectID int64) (int, error) {
 		if err := rows.Scan(&code); err != nil {
 			continue
 		}
-		digits := strings.TrimPrefix(code, "M")
+		digits := strings.TrimPrefix(code, "P")
 		if len(digits) != 3 {
 			continue
 		}

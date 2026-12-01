@@ -164,6 +164,8 @@ export function BillEdit({ item, specialtyOptions, onSaved, onCancel, dicts, onD
   const [division, setDivision] = useState(item.division);
   const [feature, setFeature] = useState(item.feature);
   const [priceOverride, setPriceOverride] = useState(item.priceOverride);
+  const [measureCode, setMeasureCode] = useState(item.measureCode ?? "");
+  const [measureBorrowed, setMeasureBorrowed] = useState(item.measureBorrowed ?? false);
   // 专业空=保持原值（SaveBillItem 的口径），所以下拉里保留「保持未标注」。
   const [specialty, setSpecialty] = useState(item.specialty ?? "");
   const [busy, setBusy] = useState(false);
@@ -190,7 +192,7 @@ export function BillEdit({ item, specialtyOptions, onSaved, onCancel, dicts, onD
     return () => { alive = false; };
   }, [item.id, creating]);
 
-  const snapshot = JSON.stringify([projectId, title, unit, quantity, division, feature, priceOverride, specialty]);
+  const snapshot = JSON.stringify([projectId, title, unit, quantity, division, feature, priceOverride, specialty, measureCode, measureBorrowed]);
   const [initial] = useState(snapshot);
   const dirty = creating || snapshot !== initial;
 
@@ -207,11 +209,15 @@ export function BillEdit({ item, specialtyOptions, onSaved, onCancel, dicts, onD
     setError("");
     try {
       const saved = await app.WorkcostBillItemSave({
-        // 新建：不带上模板里的 id / 挂接（编码留空，后端自动给 M 序号）。
-        ...(creating ? { ...item, id: 0, quotaCode: "", quotaCodes: [], linkQuantities: undefined, listPrice: 0, gcode: "" } : item),
+        // 新建：不带上模板里的 id / 挂接（编码留空，后端自动给 P 序号）。
+        ...(creating ? {
+          ...item, id: 0, code: "", gcode: "", stdCode: "", quotaCode: "", quotaCodes: [],
+          linkQuantities: undefined, listPrice: 0,
+        } : item),
         projectId: creating ? projectId : item.projectId,
         title: title.trim(), unit: unit.trim(), quantity, division: division.trim(),
         feature: feature.trim(), priceOverride, specialty: specialty.trim(),
+        measureCode: measureCode.trim().toUpperCase(), measureBorrowed,
       });
       if (creating) {
         onCreated?.(saved);
@@ -273,6 +279,17 @@ export function BillEdit({ item, specialtyOptions, onSaved, onCancel, dicts, onD
             options={unionOptions(dicts?.specialty, specialtyOptions)}
             add={dicts?.add ? (name) => dicts.add!("specialty", name) : undefined}
             onChange={setSpecialty} />
+        </Field>
+        <Field label="计量标准码" hint="国标九位码或计量库 M 码；项目原码本身可自动关联时也可留空">
+          <input className="cl-edit-input" value={measureCode} data-testid="cost-edit-bill-measure-code"
+            onChange={(e) => setMeasureCode(e.target.value)} placeholder="如 010101001 / M001" />
+        </Field>
+        <Field label="借用口径" hint="仅名称/单位与所选计量项目不一致时明确标记">
+          <label className="cl-edit-check">
+            <input type="checkbox" checked={measureBorrowed} data-testid="cost-edit-bill-measure-borrowed"
+              onChange={(e) => setMeasureBorrowed(e.target.checked)} />
+            明确借用该计量项目
+          </label>
         </Field>
         <Field label="手填单价" hint="0=不手填，按挂接定额现算"><NumInput value={priceOverride} onChange={setPriceOverride} /></Field>
       </div>

@@ -155,7 +155,14 @@ export interface WorkcostBillProject {
 export interface WorkcostBillItem {
   id: number;
   projectId: number;
+  /** 项目/标书原码；只在本项目内有引用意义。 */
   code: string;
+  /** 跨项目复用的标准清单项码（B 码），由库生成。 */
+  stdCode?: string;
+  /** 计量库规范项目码（国标九位码 / 补充 M 码）。 */
+  measureCode?: string;
+  /** 明确借用另一个计量项目的口径。 */
+  measureBorrowed?: boolean;
   title: string;
   unit: string;
   division: string;

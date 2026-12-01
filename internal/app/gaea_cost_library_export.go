@@ -185,7 +185,7 @@ func (a *App) costExportBill(f workcost.LibraryFilter) ([]string, [][]any, error
 			if !costExportPick(f.Division, it.Division) || !costExportPick(f.Specialty, it.Specialty) {
 				continue
 			}
-			if !costExportMatch(f.Keyword, it.Title, it.Code, it.GCode, it.Feature, it.QuotaCode, strings.Join(it.QuotaCodes, " ")) {
+			if !costExportMatch(f.Keyword, it.Title, it.Code, it.GCode, it.StdCode, it.MeasureCode, it.Feature, it.QuotaCode, strings.Join(it.QuotaCodes, " ")) {
 				continue
 			}
 			picked = append(picked, row{project: p, item: it})
@@ -205,7 +205,7 @@ func (a *App) costExportBill(f workcost.LibraryFilter) ([]string, [][]any, error
 	if err != nil {
 		return nil, nil, err
 	}
-	headers := []string{"项目", "专业", "编码", "自有码", "名称", "项目特征", "单位", "分部", "工程量", "工程量计算式",
+	headers := []string{"项目", "专业", "标准项码", "项目原码", "计量标准", "借用", "自有码", "名称", "项目特征", "单位", "分部", "工程量", "工程量计算式",
 		"挂接定额", "手填单价（元）", "原表单价（元）", "现算单价（元·人材机）"}
 	rows := make([][]any, 0, len(picked))
 	for _, r := range picked {
@@ -215,8 +215,13 @@ func (a *App) costExportBill(f workcost.LibraryFilter) ([]string, [][]any, error
 				unit += cp.CompositePrice
 			}
 		}
+		borrowed := ""
+		if r.item.MeasureBorrowed {
+			borrowed = "是"
+		}
 		rows = append(rows, []any{
-			r.project.Name, r.item.Specialty, r.item.Code, r.item.GCode, r.item.Title, r.item.Feature, r.item.Unit, r.item.Division,
+			r.project.Name, r.item.Specialty, r.item.StdCode, r.item.Code, r.item.MeasureCode, borrowed,
+			r.item.GCode, r.item.Title, r.item.Feature, r.item.Unit, r.item.Division,
 			r.item.Quantity, r.item.QuantityExpr, strings.Join(r.item.QuotaCodes, "+"),
 			costExportPrice(r.item.PriceOverride), costExportPrice(r.item.ListPrice), costExportPrice(unit),
 		})

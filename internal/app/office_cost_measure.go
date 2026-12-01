@@ -21,7 +21,7 @@ import (
 
 const clMeasureUsage = "用法：清单行的名称、计量单位、项目特征按这里写；定额的计量单位跟标准项目的分法走（浇筑 m³、钢筋 t、模板 m²、面层与地坪 m²、土方 m³）；被单位吸收的维度（厚度、高度）写进项目特征，不进名称。措施项目（附录 R）国标按「项」是招投标口径，**成本测算不按项**：拆成可计量的量（m² / m³ / t / m / 台次 / 口 / 点次 / 天），每一项照走「清单 → 定额 → 工料机」；降效类（夜间、冬雨季、特殊地区）按受影响的人工工日、机械台班乘降效系数计。标准里没有的看 M 开头的库内补充项目。"
 
-const clMeasureDecide = "沿用还是新增由你判断：库内已有同类清单项就沿用（名称、单位、特征写法照它，拆解模板用 cost_library action=bill_template name=清单名称 取）；标准、补充项目、库内都没有，就新增——cost_library action=measure_add measure={name, unit, features, rule, work, parent}，按 GB/T 50854-2024 的 4.1.4 五样自带（名称、项目特征、计量单位、工程量计算规则、工作内容），parent 填所拆自的国标措施项目编码。新增的进造价库的计量库，后面的项目 measure 检索得到；清单行导入后自动归成标准清单项。"
+const clMeasureDecide = "沿用还是新增由你判断：库内已有同类清单项就沿用（名称、单位、特征写法照它，拆解模板用 cost_library action=bill_template name=清单名称 取）；标准、补充项目、库内都没有，就新增——cost_library action=measure_add measure={name, unit, features, rule, work, parent}，按 GB/T 50854-2024 的 4.1.4 五样自带（名称、项目特征、计量单位、工程量计算规则、工作内容），parent 填所拆自的国标措施项目编码。新增的进造价库的计量库，后面的项目 measure 检索得到；清单行写库时把命中的计量项目码填进 measure_code，名称/单位必须与它一致（确属借用才标 measure_borrowed=true）。项目原码 code 只放招标/标书原码；B 开头是生成的标准清单项码，不能回填 code。"
 
 // costLibraryMeasure measure_add 的项目（嵌套对象；字段契约随 measure 回执发放）。
 type costLibraryMeasure struct {

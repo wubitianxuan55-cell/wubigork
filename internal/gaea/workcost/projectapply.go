@@ -535,19 +535,32 @@ func (s *Store) applyBillItems(b *ProjectBundle, items []ProjectItem, resolved m
 			qtyByCode[q.Code] = q.Value
 		}
 	}
+	for _, it := range items {
+		probe := BillItem{
+			ProjectID: projID, Code: strings.TrimSpace(it.Code),
+			MeasureCode: it.MeasureCode, MeasureBorrowed: it.MeasureBorrowed,
+			Title: firstNonEmpty(it.Title, "（未命名清单项）"), Unit: it.Unit,
+		}
+		if err := s.PrepareBillMeasure(&probe); err != nil {
+			res.Errors = append(res.Errors, fmt.Sprintf("清单项 %s（%s）编码契约不合规，本批清单未落库: %v", it.Code, it.Title, err))
+			return
+		}
+	}
 	for i, it := range items {
 		qty := it.Quantity
 		if qty == 0 {
 			qty = qtyByCode[it.Code]
 		}
 		bill := BillItem{
-			ProjectID:    projID,
-			Code:         it.Code,
-			Title:        firstNonEmpty(it.Title, "（未命名清单项）"),
-			Unit:         it.Unit,
-			Division:     it.Division,
-			Quantity:     qty,
-			QuantityExpr: it.QuantityExpr,
+			ProjectID:       projID,
+			Code:            it.Code,
+			MeasureCode:     it.MeasureCode,
+			MeasureBorrowed: it.MeasureBorrowed,
+			Title:           firstNonEmpty(it.Title, "（未命名清单项）"),
+			Unit:            it.Unit,
+			Division:        it.Division,
+			Quantity:        qty,
+			QuantityExpr:    it.QuantityExpr,
 			// 主定额 = 解析出来的库内码。没有定额块的清单行留空（不再兜底成清单编码：
 			// 那会让清单挂着一个不存在的定额，看着像走了定额）。
 			QuotaCode: resolved[it.Code],

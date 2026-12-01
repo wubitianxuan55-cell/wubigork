@@ -98,15 +98,17 @@ type ImportQuota struct {
 
 // ImportBill 模型整理好的一条清单行。
 type ImportBill struct {
-	Code         string   `json:"code"` // 空=自动 M 序号
-	Title        string   `json:"title"`
-	Unit         string   `json:"unit"`
-	Division     string   `json:"division"`
-	Specialty    string   `json:"specialty"` // 不给=跟随项目专业
-	Quantity     float64  `json:"quantity"`
-	QuantityExpr string   `json:"quantity_expr"`
-	QuotaCode    string   `json:"quota_code"`
-	QuotaCodes   []string `json:"quota_codes"`
+	Code            string   `json:"code"` // 项目/标书原码；空=自动 P 序号
+	MeasureCode     string   `json:"measure_code"`
+	MeasureBorrowed bool     `json:"measure_borrowed"`
+	Title           string   `json:"title"`
+	Unit            string   `json:"unit"`
+	Division        string   `json:"division"`
+	Specialty       string   `json:"specialty"` // 不给=跟随项目专业
+	Quantity        float64  `json:"quantity"`
+	QuantityExpr    string   `json:"quantity_expr"`
+	QuotaCode       string   `json:"quota_code"`
+	QuotaCodes      []string `json:"quota_codes"`
 	// QuotaFactors 定额换算系数（定额编码 → 每一个清单单位包含几个定额单位；三级
 	// 树表里是定额行「工程量」列）。没列的定额按 1 计。系数必须进金额链：清单
 	// 综合单价 = Σ(定额单价 × 系数)——漏传它，系数 ≠1 的定额块金额链就偏低。
@@ -641,16 +643,18 @@ func (imp *ImportSession) AddQuotas(s *Store, rows []ImportQuota) (ImportAddResu
 // billOf 把一条清单行整理成库里的形态并校验，收齐全部问题。
 func (imp *ImportSession) billOf(s *Store, in ImportBill) (*BillItem, []BillQuotaLinkInput, []string) {
 	b := BillItem{
-		Code:          strings.TrimSpace(in.Code),
-		Title:         strings.TrimSpace(in.Title),
-		Unit:          strings.TrimSpace(in.Unit),
-		Division:      strings.TrimSpace(in.Division),
-		Specialty:     strings.TrimSpace(in.Specialty),
-		Quantity:      in.Quantity,
-		QuantityExpr:  strings.TrimSpace(in.QuantityExpr),
-		Feature:       strings.TrimSpace(in.Feature),
-		PriceOverride: in.PriceOverride,
-		ListPrice:     in.ListPrice,
+		Code:            strings.TrimSpace(in.Code),
+		MeasureCode:     strings.ToUpper(strings.TrimSpace(in.MeasureCode)),
+		MeasureBorrowed: in.MeasureBorrowed,
+		Title:           strings.TrimSpace(in.Title),
+		Unit:            strings.TrimSpace(in.Unit),
+		Division:        strings.TrimSpace(in.Division),
+		Specialty:       strings.TrimSpace(in.Specialty),
+		Quantity:        in.Quantity,
+		QuantityExpr:    strings.TrimSpace(in.QuantityExpr),
+		Feature:         strings.TrimSpace(in.Feature),
+		PriceOverride:   in.PriceOverride,
+		ListPrice:       in.ListPrice,
 	}
 	var reasons []string
 	if b.Title == "" || b.Unit == "" {
@@ -1367,6 +1371,10 @@ func (imp *ImportSession) Commit(s *Store) (*ImportWriteResult, error) {
 
 	// 写前闸：逐行复校，收齐全部问题。
 	var problems []string
+	probeProjectID := int64(0)
+	if name := strings.TrimSpace(imp.Project.Name); name != "" {
+		_ = s.db.QueryRow(`SELECT id FROM gf_projects WHERE name=?`, name).Scan(&probeProjectID)
+	}
 	for _, r := range imp.resources {
 		if _, err := imp.resourceOf(s, r); err != nil {
 			problems = append(problems, fmt.Sprintf("工料机 %s「%s」：%v", r.Code, r.Title, err))
@@ -1378,7 +1386,14 @@ func (imp *ImportSession) Commit(s *Store) (*ImportWriteResult, error) {
 		}
 	}
 	for _, b := range imp.bills {
-		if _, _, reasons := imp.billOf(s, b); len(reasons) > 0 {
+		item, _, reasons := imp.billOf(s, b)
+		if len(reasons) == 0 {
+			item.ProjectID = probeProjectID
+			if err := s.PrepareBillMeasure(item); err != nil {
+				reasons = append(reasons, err.Error())
+			}
+		}
+		if len(reasons) > 0 {
 			problems = append(problems, fmt.Sprintf("清单 %s「%s」：%s", b.Code, b.Title, strings.Join(reasons, "；")))
 		}
 	}

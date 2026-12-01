@@ -5,7 +5,7 @@ import { memo, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Trash2 } from "../../gaea/icons";
 import type { WorkcostQuota, WorkcostResource } from "../../gaea/lib/types";
 import {
-  dimLabel, effectivePrice, fmtMoney, fmtPeriod, fmtQty, groupBill, linkedQuotas, selKey, splitByKeyword, unitPriceOf,
+  dimLabel, effectivePrice, fmtMoney, fmtPeriod, fmtQty, groupBill, linkedQuotas, looksLikeStdBillCode, selKey, splitByKeyword, unitPriceOf,
   type BillRow,
 } from "./logic";
 
@@ -41,7 +41,7 @@ interface SortState<K extends string> {
   dir: SortDirection;
 }
 type BillSortKey =
-  | "project" | "specialty" | "code" | "title" | "feature" | "unit"
+  | "project" | "specialty" | "stdCode" | "code" | "title" | "feature" | "unit"
   | "quantity" | "quotas" | "listPrice" | "price";
 type QuotaSortKey = "code" | "title" | "unit" | "specialty" | "chapter" | "region" | "usage" | "price";
 type ResourceSortKey = "code" | "kind" | "title" | "spec" | "unit" | "region" | "period" | "price" | "basePrice";
@@ -159,6 +159,7 @@ export const BillTable = memo(function BillTable(props: BillTableProps) {
     switch (key) {
       case "project": return row.projectName;
       case "specialty": return row.specialty;
+      case "stdCode": return row.stdCode;
       case "code": return row.code;
       case "title": return row.title;
       case "feature": return row.feature;
@@ -188,7 +189,13 @@ export const BillTable = memo(function BillTable(props: BillTableProps) {
         <td className={`cl-pri-1${it.specialty ? "" : " cl-dim"}`} title={it.specialty ? "专业" : "还没标注专业（待整理）"}>
           {dimLabel(it.specialty, "未标注")}
         </td>
-        <td className="cl-cell-code"><Highlight text={it.code} terms={props.highlight} /></td>
+        <td className="cl-cell-code" title="标准清单项码（跨项目复用）">
+          {it.stdCode ? <Highlight text={it.stdCode} terms={props.highlight} /> : <span className="cl-dim">未归</span>}
+        </td>
+        <td className="cl-cell-code cl-pri-1" title="项目/标书原码">
+          <Highlight text={it.code} terms={props.highlight} />
+          {looksLikeStdBillCode(it.code) && <span className="cl-tag is-cross" title="历史误填：这是标准清单项码，不是项目原码">历史B</span>}
+        </td>
         <td className="cl-cell-title">
           <button
             type="button"
@@ -253,6 +260,7 @@ export const BillTable = memo(function BillTable(props: BillTableProps) {
                 </button>
                 <span className="cl-meta">
                   <span>{g.unit || "—"}</span>
+                  <span>{g.stdCode || "历史文字归并"}</span>
                   <span>被 {g.projects.length} 个项目使用</span>
                   <span>{g.items.length} 条</span>
                   <span>{g.quotaCodes.length > 0 ? `定额 ${g.quotaCodes.join(" / ")}` : "未套定额"}</span>
@@ -266,7 +274,10 @@ export const BillTable = memo(function BillTable(props: BillTableProps) {
                         onClick={() => props.onOpen(it)}>
                         <CheckCell checked={checked.has(selKey("bill", it.id))} label={`选择 ${it.projectName} 的 ${it.title}`} onChange={(next) => props.onToggle(selKey("bill", it.id), next)} />
                         <td className="cl-cell-project cl-pri-2" title={it.projectName}>{it.projectName}</td>
-                        <td className="cl-cell-code">{it.code}</td>
+                        <td className="cl-cell-code" title="标准清单项码">{it.stdCode || <span className="cl-dim">未归</span>}</td>
+                        <td className="cl-cell-code cl-pri-1" title="项目/标书原码">
+                          {it.code}{looksLikeStdBillCode(it.code) && <span className="cl-tag is-cross">历史B</span>}
+                        </td>
                         <td className="cl-cell-title"><Highlight text={it.title} terms={props.highlight} /><SemanticTag on={props.semantic} /></td>
                         <td className="cl-pri-1">{it.unit || "—"}</td>
                         <td className="cl-num cl-pri-2">{fmtQty(it.quantity)}</td>
@@ -298,7 +309,8 @@ export const BillTable = memo(function BillTable(props: BillTableProps) {
           <th className="cl-check"><input type="checkbox" aria-label="全选当前清单" checked={allChecked} onChange={(e) => props.onToggleAll(e.target.checked)} /></th>
           {props.showProject && <SortHeader sort={sort} onSort={onSort} sortKey="project" label="项目" className="cl-pri-2" />}
           <SortHeader sort={sort} onSort={onSort} sortKey="specialty" label="专业" className="cl-pri-1" />
-          <SortHeader sort={sort} onSort={onSort} sortKey="code" label="编码" />
+          <SortHeader sort={sort} onSort={onSort} sortKey="stdCode" label="标准项码" />
+          <SortHeader sort={sort} onSort={onSort} sortKey="code" label="项目原码" className="cl-pri-1" />
           <SortHeader sort={sort} onSort={onSort} sortKey="title" label="名称" />
           <SortHeader sort={sort} onSort={onSort} sortKey="feature" label="项目特征" className="cl-pri-1" />
           <SortHeader sort={sort} onSort={onSort} sortKey="unit" label="单位" className="cl-pri-1" />
