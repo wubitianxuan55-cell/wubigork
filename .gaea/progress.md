@@ -1,11 +1,13 @@
-## 2026-12-02 清单编码契约 V47：四套码分离 + 计量身份硬约束（未提交）
+## 2026-12-02 清单编码契约 V47 与库内重编码（已提交并装机 PID 46540）
 
 - **用户追问**：「为什么造价数据库的清单编码五花八门，我们的技能和代码没有约束吗，制定的编码规则呢？」随后令「开始」。只读查明活库 159 条清单有 159 个来源 `code`、105 个 `std_code`，其中 18 条把 B 标准项码误当项目原码；页面只显示来源码，四套身份没有字段契约。
 - **SchemaV47**：`gf_bill_items.measure_code` 指向 `gf_measure_items.code`，`measure_borrowed` 标明确借用；标准项 `std_code` 改为按非借用计量项目归并，历史无链才退回「专业+名称+单位」。手填行自动码由 M 改为 P，M 只留计量库补充项目；V47 前自动 M 码作为历史行保留并可原样编辑。
 - **写入口**：新行无计量身份、`measure_code` 不存在、名称/单位与计量项目不一致且未标借用、新行拿 B 码当项目原码均拒收；`cost_project_apply save_items` 与 import commit 都先全批预检，任一行不合规整批不落库。被清单引用的计量项目禁止删除；`cost_audit` 显形未链接、借用、历史 B 码和悬空计量码。
 - **存量补链**：只按 12 位码前九位 / 九位或 M 码本身 / 名称+单位唯一命中三种证据补齐；不唯一留空，不改项目原码。活库副本 V46→V47 演练：159 行中 15 行补链、144 行待人工确认、0 借用，std_code 仍 105 个。
 - **界面与技能**：清单表拆「标准项码 / 项目原码」，详情并显计量码与历史 B 误填标记；编辑面可改计量标准码/借用口径；导出加入标准项码、项目原码、计量标准、借用列；技能正文、使用说明书、cost_library / cost_project_apply schema 与检索索引同步。
-- **验证**：db/workcost/skill 包、`internal/app -run TestCost`、前端 CostLibraryPage + logic 86 例、tsc、改动文件 ESLint、`npm run build`、`node scripts/check-docs.mjs` 全过（build 有既有 CSS minify warning，不影响产物）。活库尚未迁移（下次新版开库执行 V47）；未提交、未打包、未装机。
+- **验证**：db/workcost/skill 包、`internal/app -run TestCost`、前端 CostLibraryPage + logic 86 例、tsc、改动文件 ESLint、`npm run build`、`node scripts/check-docs.mjs` 全过（build 有既有 CSS minify warning，不影响产物）。
+- **提交与库内重编码**：代码提交 `26ba5033`，Wails 生成模型补提交 `04a1927c`。正式库先备份到 `%APPDATA%\gaea\backups\Hephaestus-20261202-prefinalrecode.db`（SHA256 `debb367826801bc34661e906201f32867f0f32e44eb6ee2d80d1b4d30c86ab00`），再迁 V47 并重发 Q/B：159 行 Q 码全唯一、105 个标准组，Q 变化 120 行、B 变化 113 行；项目原码/名称/单位/工程量/特征/定额挂接逐行未变，SQLite integrity ok，正式库 SHA256 `3532938a5598b7bff8f86ae8388a9f975fce7dda9b6383574cb39bbe1cb628a5`。15 行计量身份唯一补链，144 行仍待人工确认。
+- **打包装机**：`releases\gaea-cost-recode-20261202-04a1927c\`（干净树、前端 31.6s + Wails 45.1s、bindings 未跳过、payload 冒烟 200、7 项 SHA 复算通过、源码包排除 releases）；exe `8b838b8f254139de…`、binary zip `2dbe4c8f7762e653…`、src zip `f199316f206606eb…`。`gaea_install.ps1` 输出 INSTALL OK，新壳 PID 46540（07:07:59 > build 07:07:08），`/healthz` ok；包版四件回写 `build/bin`，payload / build/bin / 装机位三方哈希一致。取证与脚本在 `C:\AI\re\gaea-cost-recode-20261202\`。
 
 ## 2026-12-01 缓存命中率线：回合边界「服务端少报」根因=桥接层丢 reasoning_content（已提交 `71908153` 并装机 PID 29636）
 
