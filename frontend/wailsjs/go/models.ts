@@ -9779,6 +9779,9 @@ export namespace workcost {
 	    projectId: number;
 	    code: string;
 	    gcode: string;
+	    stdCode: string;
+	    measureCode: string;
+	    measureBorrowed: boolean;
 	    title: string;
 	    unit: string;
 	    division: string;
@@ -9803,6 +9806,9 @@ export namespace workcost {
 	        this.projectId = source["projectId"];
 	        this.code = source["code"];
 	        this.gcode = source["gcode"];
+	        this.stdCode = source["stdCode"];
+	        this.measureCode = source["measureCode"];
+	        this.measureBorrowed = source["measureBorrowed"];
 	        this.title = source["title"];
 	        this.unit = source["unit"];
 	        this.division = source["division"];
