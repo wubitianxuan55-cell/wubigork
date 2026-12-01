@@ -63,7 +63,7 @@ func clActionSkeletons() map[string]string {
 		"dict_add":       `{"action":"dict_add","kind":"region","name":"铜陵"}`,
 		"dict_update":    `{"action":"dict_update","kind":"region","name":"铜陵","rename":"铜陵市"}`,
 		"dict_delete":    `{"action":"dict_delete","kind":"region","name":"铜陵"}`,
-		"classify":       `{"action":"classify","dry_run":true,"classify":{"projects":[{"id":10,"specialty":"土壤修复"}]}}`,
+		"classify":       `{"action":"classify","classify_file":".gaea/work/classify.json","dry_run":true}`,
 		"save_quota":     `{"action":"save_quota","quota":{"code":"TR0001","title":"…","unit":"m3","specialty":"土壤修复","items":[{"resource_code":"R…","quantity":1.2}]}}`,
 		"save_resource":  `{"action":"save_resource","resource":{"kind":"材料","title":"…","unit":"t","current_price":300,"region":"铜陵","price_date":"2026-06"}}`,
 		"set_price":      `{"action":"set_price","resource_code":"R…","price":320,"period":"2026-06"}`,
@@ -251,6 +251,11 @@ type costLibraryResource struct {
 
 // costLibraryMaxRows 批量调价的单批上限。
 const costLibraryMaxRows = 500
+
+// clClassifyInlineMax classify 内联（手写进工具参数）每组的上限。成批归类动辄几百条，内联
+// 就是让模型一次生成几万 token 的工具参数——GLM 攒工具参数不流式，2026-12-01 实测流空闲
+// 10 分钟超时、重试四次都一样。超过就走文件（classify_file，与 classify 并列的顶层参数）。
+const clClassifyInlineMax = 40
 
 // costLibraryActionLabel 动作中文名（回执头与确认卡摘要共用口径）。
 var costLibraryActionLabel = map[string]string{
@@ -2206,8 +2211,10 @@ func (t costLibraryTool) classify(s *workcost.Store, p costLibraryArgs) (string,
 		return "", fmt.Errorf("classify 需要 classify 对象（顶层参数，projects / bills / quotas / resources 四组至少给一组）。字段契约：\n%s\n先 action=dims 看现有叫法", clClassifyContract)
 	}
 	plan := *p.Classify
-	// 手写转录的数组卡 500；classify_file 读来的不经转录，放宽。
-	maxRows := costLibraryMaxRows
+	// 内联（手写进工具参数）每组卡 clClassifyInlineMax：成批归类动辄几百条，内联就是让模型
+	// 一次生成几万 token 的工具参数——GLM 攒工具参数不流式，2026-12-01 实测流空闲 10 分钟
+	// 超时、重试四次都一样。超过就走文件；classify_file 读来的不经转录，放宽。
+	maxRows := clClassifyInlineMax
 	if p.FromFile["classify"] {
 		maxRows = clFileMaxRows
 	}
@@ -2216,11 +2223,11 @@ func (t costLibraryTool) classify(s *workcost.Store, p costLibraryArgs) (string,
 		n    int
 	}{{"projects", len(plan.Projects)}, {"bills", len(plan.Bills)}, {"quotas", len(plan.Quotas)}, {"resources", len(plan.Resources)}} {
 		if g.n > maxRows {
-			return "", fmt.Errorf("classify.%s 单批最多 %d 条（当前 %d），请分批提交；条目多时改走文件——classify_file=<工作区路径> 给 JSON 对象（单组 ≤%d 条）", g.name, maxRows, g.n, clFileMaxRows)
+			return "", fmt.Errorf("classify.%s 内联每组最多 %d 条（当前 %d）。成批归类一律走文件：先用脚本把同样的对象写成 JSON（如 .gaea/work/classify.json），再给顶层参数 classify_file=.gaea/work/classify.json——它与 classify 并列、不在 classify 对象里；两者只给一个（都给以 classify 对象为准）。文件单组 ≤%d 条", g.name, maxRows, g.n, clFileMaxRows)
 		}
 	}
 	if len(plan.Projects)+len(plan.Bills)+len(plan.Quotas)+len(plan.Resources) == 0 {
-		return "", fmt.Errorf("classify 四组都是空的：至少给一组要归类的条目")
+		return "", fmt.Errorf("classify 四组都是空的：至少给一组要归类的条目。成批归类走文件——顶层参数 classify_file=<工作区相对路径的 JSON>（它与 classify 并列，不要写成 classify.bills_file）；文件是对象，顶层键 projects / bills / quotas / resources 各给条目数组，字段同 classify")
 	}
 	var (
 		res *workcost.ClassifyResult

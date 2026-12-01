@@ -24,7 +24,7 @@ const clSchemaCoreA = `{
 "type":"object",
 "required":["action"],
 "properties":{
-  "action":{"type":"string","enum":["import_open","import_add","import_status","import_check","import_commit","import_discard","import_project","compare_bills","save_quota","delete_quota","save_resource","delete_resource","set_price","bulk_price","delete_items","delete_project","flywheel","dedupe","merge_quota","health","measure","measure_add","classify","borrow_quota","dims","dict","dict_add","dict_update","dict_delete","template","bill_template","help"],"description":"动作名。录入资料 import_open → import_add → import_check → import_commit（import_status 回读暂存区）；综合单价表是三级树表的测算簿走 import_project。import_add 的行字段契约随 import_open 回执发放，classify 的随 dims 回执发放（或 action=help）。compare_bills 拿测算簿与基准清单表逐行对账；template 把测算样表复制到工作区；health/dims/measure 只读；字典查看 dict，增改删 dict_add/dict_update/dict_delete"},
+  "action":{"type":"string","enum":["import_open","import_add","import_status","import_check","import_commit","import_discard","import_project","compare_bills","save_quota","delete_quota","save_resource","delete_resource","set_price","bulk_price","delete_items","delete_project","flywheel","dedupe","merge_quota","health","measure","measure_add","classify","borrow_quota","dims","dict","dict_add","dict_update","dict_delete","template","bill_template","help"],"description":"动作名。录入资料 import_open → import_add → import_check → import_commit（import_status 回读暂存区）；三级树表测算簿走 import_project。import_add 的行字段契约随 import_open 回执发放，classify 的随 dims 回执。compare_bills 拿测算簿与基准清单表逐行对账；template 复制测算样表到工作区；health/dims/measure 只读；字典查看 dict，增改删 dict_add/dict_update/dict_delete"},
   "dry_run":{"type":"boolean","description":"演练：校验、匹配、统计照做，但不写库、不弹确认"},
   "path":{"type":"string","description":"测算工作簿路径（import_project / compare_bills 必填，.xlsx，综合单价表须是三级树表、其余表参考；template 可选=模版落盘路径，工作区相对，缺省落 .gaea/exports）"},
   "baseline":{"type":"string","description":"compare_bills：基准清单表路径（.xlsx / .csv，工作区相对）。一行一条清单，表头含 编码 / 名称 / 单位 / 工程量，可带 综合单价 / 合价 / 项目特征；标书原件乱就先整理成这样一张表"},
@@ -101,7 +101,7 @@ const clSchemaCoreA = `{
 `
 
 // clClassifySchema classify 的完整字段契约（不常驻；随 dims 回执与 help 发放）。
-const clClassifySchema = `  "classify":{"type":"object","description":"批量整理归类（classify 用；每组 ≤500 条；没给的字段不动，值必须是字典里的）。先 dims 看现有叫法；条目多时改给 classify_file","properties":{
+const clClassifySchema = `  "classify":{"type":"object","description":"批量整理归类（classify 用；内联每组 ≤40 条，成批归类一律走 classify_file；没给的字段不动，值必须是字典里的）。先 dims 看现有叫法","properties":{
     "projects":{"type":"array","items":{"type":"object","properties":{
       "id":{"type":"integer","description":"项目 id（必填）"},
       "specialty":{"type":"string","description":"项目默认专业（字典值）"},
@@ -126,7 +126,7 @@ const clClassifySchema = `  "classify":{"type":"object","description":"批量整
       "period":{"type":"string","description":"现行价的期数 YYYY-MM（只能给还没有期的工料机补）"}
     }}}
   }},
-  "classify_file":{"type":"string","description":"classify 的 JSON 文件（工作区相对，如 .gaea/work/plan.json）：对象，顶层键 projects / bills / quotas / resources 各给条目数组，字段同 classify，由脚本生成、不经你转录；单组 ≤2000 条。给了 classify 对象则以对象为准"},
+  "classify_file":{"type":"string","description":"classify 的 JSON 文件（工作区相对，如 .gaea/work/plan.json）——顶层参数，与 classify 并列、不在 classify 对象里，两者只给一个（都给以 classify 对象为准）。文件是对象，顶层键 projects / bills / quotas / resources 各给条目数组，字段同 classify，由脚本生成、不经你转录；单组 ≤2000 条。不要把成百条条目内联进 classify"},
 `
 
 // clSchemaCoreB 常驻参数后段（借鉴生成、样表出口）。
@@ -139,7 +139,7 @@ const clSchemaCoreB = `  "from_code":{"type":"string","description":"源定额�
 `
 
 // clClassifyStub classify 在常驻面的占位说明。
-const clClassifyStub = `  "classify":{"type":"object","description":"批量整理归类（顶层参数）：projects / bills / quotas / resources 四组，每组 ≤500，没给的字段不动，值必须是字典里的。各组字段契约见 dims 回执或 action=help"},
+const clClassifyStub = `  "classify":{"type":"object","description":"批量整理归类（顶层参数）：projects / bills / quotas / resources 四组，内联每组 ≤40，没给的字段不动，值必须是字典里的。成批改给 classify_file（顶层参数）。各组字段契约见 dims 回执或 action=help"},
 `
 
 // clImportHeadSchema 导入会话与口径（import_open / import_commit 等的常驻参数）。
