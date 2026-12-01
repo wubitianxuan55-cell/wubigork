@@ -38,7 +38,7 @@ func TestTodoWriteReportsRequiredSignoffAndCachePath(t *testing.T) {
 	}
 
 	paths := (todoWrite{}).CachePaths(nil)
-	wantPath := filepath.Join(root, ".gaea", "todos.md")
+	wantPath := filepath.Join(root, ".gaea", "agent-todos.md")
 	if len(paths) != 1 || filepath.Clean(paths[0]) != wantPath {
 		t.Fatalf("todo_write cache paths = %v, want %s", paths, wantPath)
 	}

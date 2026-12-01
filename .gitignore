@@ -11,6 +11,8 @@ xlsx.out
 .gaea/work/
 .gaea/sessions/
 .gaea/cad/
+# 代理 todo 持久化是会话状态（2026-12-01 起叫 agent-todos.md；todos.md / progress.md 是项目长期记忆）
+.gaea/agent-todos.md
 
 # 灵犀逆向数据 2026-11-20 已整体迁出仓库（数据根 C:\AI\re\lingxi，见 AGENTS.md「蒸馏与逆向数据落盘」），
 # 原 re-lingxi/ 相关忽略规则一并作废——逆向数据不再进仓库，无需忽略规则。

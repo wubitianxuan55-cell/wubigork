@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gaea/gaea/internal/gaea/provider"
+	"github.com/gaea/gaea/internal/gaea/tool"
 )
 
 // mechanicalFoldDigest produces a fallback message when summarization failed.
@@ -85,17 +86,31 @@ func archiveMessages(dir string, msgs []provider.Message) (string, error) {
 	return path, nil
 }
 
-// readProgressFile reads the agent todo persistence file (.gaea/todos.md,
-// v4.27.4 改名) from the project root (found by walking up from cwd), falling
-// back to the legacy .gaea/progress.md name for existing workspaces. Returns
-// "" if neither exists or can't be read.
+// progressFileNames 代理 todo 持久化的文件名，新的在前：agent-todos.md（2026-12-01）→
+// todos.md（v4.27.4 起）→ progress.md（更早）。存量工作区的旧文件照读。
+var progressFileNames = []string{"agent-todos.md", "todos.md", "progress.md"}
+
+// readProgressFile reads the agent todo persistence file from the session
+// workspace (tool.WorkspaceRoot, injected by the host); when no resolver is
+// injected it falls back to walking up from cwd. Legacy file names are read
+// for existing workspaces. Returns "" if nothing exists or can't be read.
+// 工作区已知时只看工作区——不再去进程 cwd 的祖先里找：从开发仓目录拉起壳时，那里
+// 是宿主仓库的项目记忆文件（2026-12-01 事故，写入端同批根修见 builtin/todo.go）。
 func readProgressFile() string {
+	if ws := tool.WorkspaceRoot(); ws != "" {
+		for _, name := range progressFileNames {
+			if data, err := os.ReadFile(filepath.Join(ws, ".gaea", name)); err == nil {
+				return string(data)
+			}
+		}
+		return ""
+	}
 	dir, err := os.Getwd()
 	if err != nil {
 		return ""
 	}
 	for {
-		for _, name := range []string{"todos.md", "progress.md"} {
+		for _, name := range progressFileNames {
 			if data, err := os.ReadFile(filepath.Join(dir, ".gaea", name)); err == nil {
 				return string(data)
 			}

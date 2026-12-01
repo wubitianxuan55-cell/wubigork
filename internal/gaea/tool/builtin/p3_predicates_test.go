@@ -166,9 +166,12 @@ func p3TaskOrchestrate(t *testing.T) {
 	if !strings.Contains(out, "2 total") || !strings.Contains(out, "1 completed") || !strings.Contains(out, "1 in progress") {
 		t.Fatalf("编排计数应正确: %q", out)
 	}
-	md, err := os.ReadFile(filepath.Join(ws, ".gaea", "todos.md"))
+	md, err := os.ReadFile(filepath.Join(ws, ".gaea", "agent-todos.md"))
 	if err != nil || !strings.Contains(string(md), "生成报告") {
-		t.Fatalf("进度应落盘 .gaea/todos.md（断窗恢复原料）: %q %v", string(md), err)
+		t.Fatalf("进度应落盘 .gaea/agent-todos.md（断窗恢复原料）: %q %v", string(md), err)
+	}
+	if _, err := os.Stat(filepath.Join(ws, ".gaea", "todos.md")); !os.IsNotExist(err) {
+		t.Fatalf("todo_write 不得写宿主仓库项目记忆同名的 todos.md (stat err = %v)", err)
 	}
 	// ── 缺陷例：非法状态 → 正确失败 ──
 	if _, err := tw.Execute(context.Background(), p3Args(t, map[string]any{

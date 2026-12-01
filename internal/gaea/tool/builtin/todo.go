@@ -66,18 +66,14 @@ func (todoWrite) ReadOnly() bool { return true }
 func (todoWrite) CompactDescription() string     { return compactDesc["todo_write"] }
 func (todoWrite) CompactSchema() json.RawMessage { return compactSchema["todo_write"] }
 
-// CachePaths lets the host invalidate a cached read of .gaea/todos.md after the
+// CachePaths lets the host invalidate a cached read of the agent todo file after the
 // checklist changes. todo_write remains read-only for approval purposes.
 func (todoWrite) CachePaths(json.RawMessage) []string {
-	cwd, err := os.Getwd()
-	if err != nil {
+	dir := progressGaeaDir()
+	if dir == "" {
 		return nil
 	}
-	gaeaDir := findGaeaDir(cwd)
-	if gaeaDir == "" {
-		return nil
-	}
-	return []string{filepath.Join(gaeaDir, "todos.md")}
+	return []string{filepath.Join(dir, progressFileName)}
 }
 
 func (todoWrite) Execute(ctx context.Context, args json.RawMessage) (string, error) {
@@ -110,12 +106,16 @@ func (todoWrite) Execute(ctx context.Context, args json.RawMessage) (string, err
 		return "", err
 	}
 
-	// V10.6: 计划进度持久化 — 每次 todo_write 同步写入 .gaea/todos.md
+	// V10.6: 计划进度持久化 — 每次 todo_write 同步写入 .gaea/agent-todos.md
 	// compaction 后丢失 todo 状态时，系统提示会引导 agent 读取此文件恢复进度
 	// v4.27.4: 文件名从 progress.md 改为 todos.md——progress.md 与使用 gaea
 	// 开发自身仓库时的项目记忆文件（发布进度）同名，办公代理每个 todo_write
 	// 都会覆盖它（真实事故：wubigrok 仓库发布进度一天内被办公任务 todo 覆盖
 	// 四次）。读取端 compact_util.readProgressFile 优先 todos.md、回退旧名。
+	// 2026-12-01: 两处根修——① 落点改为**会话工作区**（宿主注入 tool.WorkspaceRoot；
+	//    此前按进程 cwd 向上找 .gaea/，从开发仓目录拉起壳后办公代理的 todo_write 把
+	//    开发仓的 .gaea/todos.md——项目长期记忆——整个覆盖，025B 入库会话再犯）；
+	// ② 文件名改 agent-todos.md，不再与宿主仓库的 todos.md / progress.md 撞名。
 	saveProgressMarkdown(p.Todos)
 
 	result := fmt.Sprintf("Todos updated: %d total — %d completed, %d in progress, %d pending.",
@@ -137,23 +137,37 @@ func (todoWrite) Execute(ctx context.Context, args json.RawMessage) (string, err
 	return result, nil
 }
 
-// saveProgressMarkdown writes the current todo list to .gaea/todos.md
-// in the project root (discovered by walking up from cwd). This survives
-// compaction and lets the agent recover its plan after context resets.
-// v4.27.4 改名 todos.md（原 progress.md 与宿主仓库的项目记忆文件撞名，
-// 见上方 Run 注释）。
-func saveProgressMarkdown(todos []todoItem) {
-	// Find project root by looking for .gaea/ directory
-	dir, err := os.Getwd()
-	if err != nil {
-		return // can't save without knowing where we are
+// progressFileName 代理 todo 持久化的文件名。不叫 todos.md / progress.md——那是宿主仓库
+// 项目长期记忆的文件名（见 Run 注释里的两次事故）。
+const progressFileName = "agent-todos.md"
+
+// progressGaeaDir 代理 todo 持久化该落的 .gaea 目录：会话工作区的（宿主注入的工作区
+// 解析器），没注入才退回「进程 cwd 向上找」。返回空=不知道落哪，不写。
+func progressGaeaDir() string {
+	if ws := tool.WorkspaceRoot(); ws != "" {
+		return filepath.Join(ws, ".gaea")
 	}
-	root := findGaeaDir(dir)
-	if root == "" {
-		return // no .gaea/ found
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return findGaeaDir(cwd)
+}
+
+// saveProgressMarkdown writes the current todo list to .gaea/agent-todos.md
+// in the session workspace (tool.WorkspaceRoot; falls back to walking up from
+// cwd when the host injected no resolver). This survives compaction and lets
+// the agent recover its plan after context resets.
+func saveProgressMarkdown(todos []todoItem) {
+	dir := progressGaeaDir()
+	if dir == "" {
+		return // no workspace known
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
 	}
 
-	path := filepath.Join(root, "todos.md")
+	path := filepath.Join(dir, progressFileName)
 	var b strings.Builder
 	b.WriteString("# 任务进度\n\n")
 	b.WriteString(fmt.Sprintf("> 最后更新: %s\n\n", time.Now().Format("2006-01-02 15:04:05")))
