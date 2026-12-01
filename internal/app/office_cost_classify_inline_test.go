@@ -1,8 +1,9 @@
 package app
 
-// classify 内联上限（2026-12-01）：成批归类内联进工具参数会让模型一次生成几万 token 的参数，
-// GLM 攒工具参数不流式，流空闲 10 分钟超时、重试四次都一样。内联超过上限直接拒，并指向
-// classify_file（顶层参数）；空四组的报错也要把 classify_file 的位置说清。
+// classify 内联上限按字节（2026-12-01 晚改）：上午的紧急修复按条数卡 40，下午 025B 的 43 条
+// 定额归分部就被它连拒两次，每次重写都是几分钟的沉默（GLM 写工具参数不边写边传）。
+// 现在内联按序列化后的字符数卡 6000：几十条短条目直接过；超了才拒，报错先指 rules、再指
+// classify_file。空四组的报错同样要把路说清。
 
 import (
 	"fmt"
@@ -10,29 +11,45 @@ import (
 	"testing"
 )
 
-func TestCostLibraryClassifyInlineCapPointsToFile(t *testing.T) {
+func TestCostLibraryClassifyInlineCapIsByBytes(t *testing.T) {
 	a, cleanup := workcostTestApp(t)
 	defer cleanup()
 	tl := costLibraryTool{a: a}
-	quotas := make([]map[string]any, 0, 41)
-	for i := 0; i < 41; i++ {
-		quotas = append(quotas, map[string]any{"code": fmt.Sprintf("D%03d", i), "chapter": "临建"})
+	// 025B 同款：43 条短条目（1700 字符左右）——此前被「内联每组最多 40 条」拒掉。
+	quotas := make([]map[string]any, 0, 43)
+	for i := 0; i < 43; i++ {
+		quotas = append(quotas, map[string]any{"code": fmt.Sprintf("LJ%02d", i+1), "chapter": "临建"})
 	}
 	out, err := clRun(t, tl, map[string]any{"action": "classify", "dry_run": true, "classify": map[string]any{"quotas": quotas}})
-	if err == nil || !strings.Contains(err.Error(), "classify.quotas 内联每组最多 40 条") ||
+	if err != nil {
+		t.Fatalf("43 条短条目不该再被条数上限拒掉，得到 err=%v：\n%s", err, out)
+	}
+	if !strings.Contains(out, "未执行 43 条") {
+		t.Fatalf("库里没有这些定额，演练应把它们列为冲突（定额不存在）：%s", out)
+	}
+	// 超过 6000 字符才拒；报错先指 rules，再指文件。
+	big := make([]map[string]any, 0, 200)
+	for i := 0; i < 200; i++ {
+		big = append(big, map[string]any{"code": fmt.Sprintf("D%03d", i), "chapter": strings.Repeat("很长的分部名字", 4)})
+	}
+	_, err = clRun(t, tl, map[string]any{"action": "classify", "dry_run": true, "classify": map[string]any{"quotas": big}})
+	if err == nil || !strings.Contains(err.Error(), "超过上限 6000") || !strings.Contains(err.Error(), "rules") ||
 		!strings.Contains(err.Error(), "classify_file=.gaea/work/classify.json") {
-		t.Fatalf("内联超限的报错应指向 classify_file，得到 err=%v：\n%s", err, out)
+		t.Fatalf("内联超限的报错应先指 rules 再指 classify_file，得到 err=%v", err)
 	}
 	_, err = clRun(t, tl, map[string]any{"action": "classify", "dry_run": true,
 		"classify": map[string]any{"bills_file": "", "quotas_file": ""}})
-	if err == nil || !strings.Contains(err.Error(), "不要写成 classify.bills_file") {
+	if err == nil || !strings.Contains(err.Error(), "不要写成 classify.bills_file") || !strings.Contains(err.Error(), "classify_file=.gaea/work/classify.json") {
 		t.Fatalf("空四组的报错应说明 classify_file 的位置，得到 err=%v", err)
 	}
-	// 常驻面把 classify_file 说成顶层参数；骨架给的是文件形态。
-	if !strings.Contains(string(costLibraryResidentSchema()), "成批改给 classify_file（顶层参数）") {
-		t.Error("常驻 schema 的 classify 占位说明应点名 classify_file 是顶层参数")
+	// 常驻面：classify 与 rules 都是顶层参数，成批首选 rules；骨架给规则形态。
+	resident := string(costLibraryResidentSchema())
+	for _, want := range []string{`"rules":{"type":"object"`, "成批首选", "内联按字节限 6000", "classify / classify_file 只给一个"} {
+		if !strings.Contains(resident, want) {
+			t.Errorf("常驻 schema 的 classify / rules 说明应含 %q", want)
+		}
 	}
-	if sk := clActionSkeletons()["classify"]; !strings.Contains(sk, `"classify_file":".gaea/work/classify.json"`) {
-		t.Errorf("classify 骨架应是文件形态：%s", sk)
+	if sk := clActionSkeletons()["classify"]; !strings.Contains(sk, `"rules":{"quotas":[{"code_prefix"`) {
+		t.Errorf("classify 骨架应是规则形态：%s", sk)
 	}
 }

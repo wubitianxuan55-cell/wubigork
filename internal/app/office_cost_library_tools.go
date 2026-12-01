@@ -59,11 +59,12 @@ func (costLibraryTool) Description() string {
 // 一张骨架）与 action=help 共用同一份。
 func clActionSkeletons() map[string]string {
 	return map[string]string{
-		"dict":           `{"action":"dict","kind":"region"}`,
-		"dict_add":       `{"action":"dict_add","kind":"region","name":"铜陵"}`,
-		"dict_update":    `{"action":"dict_update","kind":"region","name":"铜陵","rename":"铜陵市"}`,
-		"dict_delete":    `{"action":"dict_delete","kind":"region","name":"铜陵"}`,
-		"classify":       `{"action":"classify","classify_file":".gaea/work/classify.json","dry_run":true}`,
+		"dict":        `{"action":"dict","kind":"region"}`,
+		"dict_add":    `{"action":"dict_add","kind":"region","name":"铜陵"}`,
+		"dict_update": `{"action":"dict_update","kind":"region","name":"铜陵","rename":"铜陵市"}`,
+		"dict_delete": `{"action":"dict_delete","kind":"region","name":"铜陵"}`,
+		// 骨架给成批首选的规则形态（按编码前缀选条目）；逐条清单与文件的写法见 dims 回执 / help 的契约。
+		"classify":       `{"action":"classify","rules":{"quotas":[{"code_prefix":"TR-SL","chapter":"水处理与降水"}]},"dry_run":true}`,
 		"save_quota":     `{"action":"save_quota","quota":{"code":"TR0001","title":"…","unit":"m3","specialty":"土壤修复","items":[{"resource_code":"R…","quantity":1.2}]}}`,
 		"save_resource":  `{"action":"save_resource","resource":{"kind":"材料","title":"…","unit":"t","current_price":300,"region":"铜陵","price_date":"2026-06"}}`,
 		"set_price":      `{"action":"set_price","resource_code":"R…","price":320,"period":"2026-06"}`,
@@ -159,6 +160,9 @@ type costLibraryArgs struct {
 	NewTitle string `json:"new_title"`
 	// 整理归类（classify）。
 	Classify *workcost.ClassifyPlan `json:"classify"`
+	// 按规则批量归类（2026-12-01）：条目由规则从库里选（编码前缀 / 编码清单 / 只补空值），
+	// 模型写一行规则代替逐条手写；与 classify / classify_file 只给一个。
+	Rules *costLibraryClassifyRules `json:"rules"`
 	// dims 汇总开关（2026-11-27 复盘 P4：明细抽样占大头，多数盘点只要总量——
 	// summary=true 时给字典/分布/待整理计数，不带明细）。
 	Summary bool `json:"summary"`
@@ -252,11 +256,6 @@ type costLibraryResource struct {
 
 // costLibraryMaxRows 批量调价的单批上限。
 const costLibraryMaxRows = 500
-
-// clClassifyInlineMax classify 内联（手写进工具参数）每组的上限。成批归类动辄几百条，内联
-// 就是让模型一次生成几万 token 的工具参数——GLM 攒工具参数不流式，2026-12-01 实测流空闲
-// 10 分钟超时、重试四次都一样。超过就走文件（classify_file，与 classify 并列的顶层参数）。
-const clClassifyInlineMax = 40
 
 // costLibraryActionLabel 动作中文名（回执头与确认卡摘要共用口径）。
 var costLibraryActionLabel = map[string]string{
@@ -2238,9 +2237,26 @@ func (t costLibraryTool) dims(s *workcost.Store, summary bool) (string, error) {
 }
 
 // classify 批量整理归类（演练与正式共用同一套校验与冲突判定）。
+// clClassifyGuidance 成批归类的三条路，报错时给模型：规则 → 文件 → 内联。
+const clClassifyGuidance = "成批归类别逐条手写：能用规则选就用顶层参数 rules（如 {\"action\":\"classify\",\"rules\":{\"quotas\":[{\"code_prefix\":\"LJ\",\"chapter\":\"临建\"}]},\"dry_run\":true}，按编码前缀 code_prefix / 编码清单 codes / 名称关键词 title_contains / only_empty 只补空值选条目）；规则选不出来的写成 JSON 文件再给 classify_file=.gaea/work/classify.json（顶层参数，与 classify 对象并列、只给一个，不要写成 classify.bills_file；文件是对象，顶层键 projects / bills / quotas / resources 各给条目数组，单组 ≤2000 条）；内联只留给零星条目"
+
 func (t costLibraryTool) classify(s *workcost.Store, p costLibraryArgs) (string, error) {
+	var ruleNotes []string
+	if p.Rules != nil {
+		if p.Classify != nil || p.FromFile["classify"] {
+			return "", fmt.Errorf("rules 与 classify / classify_file 只给一个：rules 按规则从库里选条目，classify 给逐条清单")
+		}
+		// 按规则选条目（2026-12-01）：模型写一行规则，条目由库里按规则选出，展开后走
+		// 同一条 Preview / Apply——不再让模型把几十上百条编码逐条手写成参数。
+		expanded, notes, err := t.expandClassifyRules(s, *p.Rules)
+		if err != nil {
+			return "", err
+		}
+		p.Classify = &expanded
+		ruleNotes = notes
+	}
 	if p.Classify == nil {
-		return "", fmt.Errorf("classify 需要 classify 对象（顶层参数，projects / bills / quotas / resources 四组至少给一组）。字段契约：\n%s\n先 action=dims 看现有叫法", clClassifyContract)
+		return "", fmt.Errorf("classify 需要 classify 对象（逐条清单：projects / bills / quotas / resources 四组至少给一组）；成批归类比逐条手写省事的是顶层参数 rules（按规则选条目，写法见下方契约）。字段契约：\n%s\n先 action=dims 看现有叫法", clClassifyContract)
 	}
 	plan := *p.Classify
 	// 条目必须带身份（2026-12-01 025B 实测：模型把 68 条归章方案压成 10 条只有 chapter /
@@ -2250,23 +2266,19 @@ func (t costLibraryTool) classify(s *workcost.Store, p costLibraryArgs) (string,
 	if err := clClassifyEntryIdentity(plan); err != nil {
 		return "", err
 	}
-	// 内联（手写进工具参数）每组卡 clClassifyInlineMax：成批归类动辄几百条，内联就是让模型
-	// 一次生成几万 token 的工具参数——GLM 攒工具参数不流式，2026-12-01 实测流空闲 10 分钟
-	// 超时、重试四次都一样。超过就走文件；classify_file 读来的不经转录，放宽。
-	maxRows := clClassifyInlineMax
-	if p.FromFile["classify"] {
-		maxRows = clFileMaxRows
-	}
-	for _, g := range []struct {
-		name string
-		n    int
-	}{{"projects", len(plan.Projects)}, {"bills", len(plan.Bills)}, {"quotas", len(plan.Quotas)}, {"resources", len(plan.Resources)}} {
-		if g.n > maxRows {
-			return "", fmt.Errorf("classify.%s 内联每组最多 %d 条（当前 %d）。成批归类一律走文件：先用脚本把同样的对象写成 JSON（如 .gaea/work/classify.json），再给顶层参数 classify_file=.gaea/work/classify.json——它与 classify 并列、不在 classify 对象里；两者只给一个（都给以 classify 对象为准）。文件单组 ≤%d 条", g.name, maxRows, g.n, clFileMaxRows)
+	// 内联（手写进工具参数）按字节卡：GLM 写工具参数不边写边传，一段长参数就是几分钟的
+	// 沉默（2026-12-01 实测）。此前按条数卡 40——025B 的 43 条定额（1700 字符）被拒两次，
+	// 每次重写都是几分钟。文件读来的与规则展开的不经模型转录，不受此限（文件另有行数上限）。
+	if !p.FromFile["classify"] && ruleNotes == nil {
+		if blob, err := json.Marshal(plan); err == nil && len(blob) > clClassifyInlineMaxBytes {
+			return "", fmt.Errorf("classify 内联参数 %d 字符，超过上限 %d——%s", len(blob), clClassifyInlineMaxBytes, clClassifyGuidance)
 		}
 	}
 	if len(plan.Projects)+len(plan.Bills)+len(plan.Quotas)+len(plan.Resources) == 0 {
-		return "", fmt.Errorf("classify 四组都是空的：至少给一组要归类的条目。成批归类走文件——顶层参数 classify_file=<工作区相对路径的 JSON>（它与 classify 并列，不要写成 classify.bills_file）；文件是对象，顶层键 projects / bills / quotas / resources 各给条目数组，字段同 classify")
+		if ruleNotes != nil {
+			return "", fmt.Errorf("rules 一条都没选中（%s）：核对编码前缀 code_prefix / 编码清单 codes，或去掉 only_empty（它只选目标字段还是空的行）", strings.Join(ruleNotes, "；"))
+		}
+		return "", fmt.Errorf("classify 四组都是空的：至少给一组要归类的条目——%s", clClassifyGuidance)
 	}
 	var (
 		res *workcost.ClassifyResult
@@ -2287,6 +2299,9 @@ func (t costLibraryTool) classify(s *workcost.Store, p costLibraryArgs) (string,
 	}
 	if p.FileNote != "" {
 		fmt.Fprintf(&out, "**载荷来源**: %s\n", p.FileNote)
+	}
+	if ruleNotes != nil {
+		out.WriteString(clClassifyRuleNotes(ruleNotes))
 	}
 	a := res.Applied
 	fmt.Fprintf(&out, "**%s**: 项目 %d｜清单 %d｜定额 %d｜工料机 %d\n",

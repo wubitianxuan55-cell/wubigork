@@ -24,17 +24,17 @@ const clSchemaCoreA = `{
 "type":"object",
 "required":["action"],
 "properties":{
-  "action":{"type":"string","enum":["import_open","import_add","import_status","import_check","import_commit","import_discard","import_project","compare_bills","save_quota","delete_quota","save_resource","delete_resource","set_price","bulk_price","delete_items","delete_project","flywheel","dedupe","merge_quota","health","measure","measure_add","classify","borrow_quota","dims","dict","dict_add","dict_update","dict_delete","template","bill_template","quota_history","help"],"description":"动作名。录入资料 import_open → import_add → import_check → import_commit（import_status 回读暂存区）；三级树表测算簿走 import_project。import_add 的行字段契约随 import_open 回执发放，classify 的随 dims 回执。compare_bills 拿测算簿与基准清单表逐行对账；template 复制测算样表到工作区；health/dims/measure 只读；字典查看 dict，增改删 dict_add/dict_update/dict_delete"},
+  "action":{"type":"string","enum":["import_open","import_add","import_status","import_check","import_commit","import_discard","import_project","compare_bills","save_quota","delete_quota","save_resource","delete_resource","set_price","bulk_price","delete_items","delete_project","flywheel","dedupe","merge_quota","health","measure","measure_add","classify","borrow_quota","dims","dict","dict_add","dict_update","dict_delete","template","bill_template","quota_history","help"],"description":"动作名。录入资料 import_open → import_add → import_check → import_commit（import_status 回读暂存区）；三级树表测算簿走 import_project。import_add 的行字段契约随 import_open 回执发放，classify 的随 dims 回执。template 复制测算样表到工作区；health/dims/measure 只读；字典查看 dict，增改删 dict_add/dict_update/dict_delete"},
   "dry_run":{"type":"boolean","description":"演练：校验、匹配、统计照做，但不写库、不弹确认"},
-  "path":{"type":"string","description":"测算工作簿路径（import_project / compare_bills 必填，.xlsx，综合单价表须是三级树表、其余表参考；template 可选=模版落盘路径，工作区相对，缺省落 .gaea/exports）"},
-  "baseline":{"type":"string","description":"compare_bills：基准清单表路径（.xlsx / .csv，工作区相对）。一行一条清单，表头含 编码 / 名称 / 单位 / 工程量，可带 综合单价 / 合价 / 项目特征；标书原件乱就先整理成这样一张表"},
-  "kind":{"type":"string","enum":["specialty","region","category","alias"],"description":"字典类别（dict_add/dict_update/dict_delete 用）：specialty=专业 / region=地区 / category=工料机分类 / alias=检索别名（name=行话别名、parent=标准说法）"},
-  "name":{"type":"string","description":"字典项名称（dict_* 用；分类=完整路径，如 材料/土建材料/钢材，新增分类要先有上级路径）；bill_template 用它给清单名称"},
+  "path":{"type":"string","description":"工作簿路径（import_project / compare_bills 必填，.xlsx，综合单价表须是三级树表、其余表参考；template 可选=模版落盘路径，工作区相对，缺省 .gaea/exports）"},
+  "baseline":{"type":"string","description":"compare_bills：基准清单表路径（.xlsx / .csv，工作区相对）。一行一条清单，表头含 编码 / 名称 / 单位 / 工程量，可带 综合单价 / 合价 / 项目特征"},
+  "kind":{"type":"string","enum":["specialty","region","category","alias"],"description":"字典类别（dict_add/dict_update/dict_delete 用）：specialty=专业 / region=地区 / category=工料机分类 / alias=检索别名"},
+  "name":{"type":"string","description":"字典项名称（dict_* 用；分类=完整路径，如 材料/土建材料/钢材）；bill_template 用它给清单名称"},
   "rename":{"type":"string","description":"dict_update：改成什么名字"},
-  "code":{"type":"string","description":"专业的标准代码（dict_add/dict_update 可选，如国标清单专业代码 04=市政），机检清单编码专业段用；quota_history 填定额编码"},
-  "parent":{"type":"string","description":"上级字典项（dict_add/dict_update 可选；仅分类有层级；地区是平铺的省级行政区，无上级；检索别名（kind=alias）必填=对应的标准说法）"},
-  "level":{"type":"integer","description":"层级（dict_add 可选，1=顶级）"},
-  "sort":{"type":"integer","description":"排序（dict_update 可选）"},
+  "code":{"type":"string","description":"专业标准代码（dict_add/dict_update 可选，如 04=市政），机检清单编码用；quota_history 填定额编码"},
+  "parent":{"type":"string","description":"上级字典项（仅分类有层级；检索别名 kind=alias 必填=对应的标准说法）"},
+  "level":{"type":"integer","description":"层级（1=顶级）"},
+  "sort":{"type":"integer","description":"排序"},
   "quota":{"type":"object","description":"定额（save_quota 必填）","properties":{
     "code":{"type":"string","description":"定额编码（必填；已存在=更新）"},
     "title":{"type":"string","description":"定额名称"},
@@ -44,29 +44,29 @@ const clSchemaCoreA = `{
     "category_path":{"type":"string","description":"分类路径"},
     "source":{"type":"string","description":"来源（手工录入/企业定额…）"},
     "note":{"type":"string","description":"备注"},
-    "items":{"type":"array","description":"工料机含量行（整组替换；每行引用一个在库的工料机编码；不给=保留原有含量行；新建定额必须给，可为空数组）","items":{"type":"object","properties":{
+    "items":{"type":"array","description":"工料机含量行（整组替换；每行引用在库的工料机编码；不给=保留原有；新建必须给，可为空数组）","items":{"type":"object","properties":{
       "resource_code":{"type":"string","description":"工料机编码（必填，必须在库；需要新资源先用 save_resource 建）"},
       "quantity":{"type":"number","description":"含量（0=工序模板占位，不计费）"},
       "loss_rate":{"type":"number","description":"损耗率（0.03=3%）"},
       "note":{"type":"string","description":"备注"}
     }}
   }}},
-  "resource":{"type":"object","description":"工料机（save_resource 必填；按 id 或 code 定位已有资源，未给的字段保持原值）","properties":{
+  "resource":{"type":"object","description":"工料机（save_resource 必填；按 id 或 code 定位，未给的字段保持原值）","properties":{
     "id":{"type":"integer","description":"资源 id（改已有资源时给）"},
     "code":{"type":"string","description":"资源编码（按它定位已有资源；新建给了就照用、须未被占用，不给自动分配）"},
     "kind":{"type":"string","description":"类别：人工/材料/机械/外委"},
     "title":{"type":"string","description":"名称"},
     "spec":{"type":"string","description":"规格"},
-    "unit":{"type":"string","description":"单位：工日/t/m³/台班"},
+    "unit":{"type":"string","description":"单位"},
     "base_price":{"type":"number","description":"基准价（元）"},
     "current_price":{"type":"number","description":"现行价（元；核算取用价，现行价优先）"},
     "category_path":{"type":"string","description":"分类路径"},
     "source":{"type":"string","description":"来源：信息价/市场询价/企业定额"},
     "supplier":{"type":"string","description":"供应商"},
     "region":{"type":"string","description":"省份=省级行政区（如 四川省；只到省；空=待整理；工料机按省分行）"},
-    "price_date":{"type":"string","description":"现行价的期数，YYYY-MM，如 2026-06"},
+    "price_date":{"type":"string","description":"现行价的期数 YYYY-MM"},
     "price_type":{"type":"string","description":"价格口径：到场价/信息价/含税…"},
-    "valid_until":{"type":"string","description":"有效期至（YYYY-MM-DD，可空）"},
+    "valid_until":{"type":"string","description":"有效期至 YYYY-MM-DD"},
     "loss_rate":{"type":"number","description":"损耗率（0.03=3%）"},
     "note":{"type":"string","description":"备注/计算式"},
     "tags":{"type":"array","items":{"type":"string"},"description":"标签"},
@@ -78,7 +78,7 @@ const clSchemaCoreA = `{
   "price_type":{"type":"string","description":"调价口径（set_price 可选，默认 到场价）"},
   "period":{"type":"string","description":"期数，YYYY-MM（set_price/import_project 可选；import_project 不给=导入当月）"},
   "region":{"type":"string","description":"省份=省级行政区（如 四川省；只到省）。set_price=这条价的省份；import_project=项目所在省份"},
-  "specialty":{"type":"string","description":"专业（字典值）。import_project=项目默认专业，本次新建的定额专业随它；flywheel=只生成该专业的候选（同词干多专业时必给）；borrow_quota=目标专业"},
+  "specialty":{"type":"string","description":"专业（字典值）。import_project=项目默认专业，新建的定额专业随它；flywheel=只生成该专业的候选（同词干多专业时必给）；borrow_quota=目标专业"},
   "note":{"type":"string","description":"调价依据（set_price 可选）"},
   "control_price":{"type":"number","description":"import_project 可选：显式控制价（元），覆盖费用汇总里读到的值"},
   "rows":{"type":"array","description":"批量调价行（bulk_price 必填，单批 ≤500）","items":{"type":"object","properties":{
@@ -91,17 +91,17 @@ const clSchemaCoreA = `{
     "note":{"type":"string","description":"备注"}
   }}},
   "codes":{"type":"array","items":{"type":"string"},"description":"编码列表：delete_quota / merge_quota 填定额编码；delete_resource 填工料机编码"},
-  "ids":{"type":"array","items":{"type":"integer"},"description":"工料机 id 列表（delete_resource 用，与 codes 二选一）"},
-  "force":{"type":"boolean","description":"仍被引用时一并解除引用（清单项退回手填行/定额含量行悬空），默认 false=拒绝"},
+  "ids":{"type":"array","items":{"type":"integer"},"description":"工料机 id 列表（delete_resource，与 codes 二选一）"},
+  "force":{"type":"boolean","description":"仍被引用时一并解除引用，默认 false=拒绝"},
   "project_id":{"type":"integer","description":"项目 id（delete_items/delete_project 必填）"},
   "item_ids":{"type":"array","items":{"type":"integer"},"description":"清单行 id 列表（delete_items 必填）"},
-  "stems":{"type":"array","items":{"type":"string"},"description":"要生成的聚类词干 orig_code（flywheel，取自 dry_run 预览的 origCode）"},
+  "stems":{"type":"array","items":{"type":"string"},"description":"聚类词干 orig_code（flywheel，取自 dry_run 预览的 origCode）"},
   "keep_id":{"type":"integer","description":"保留的工料机 id（dedupe 必填）"},
   "merge_ids":{"type":"array","items":{"type":"integer"},"description":"合并掉的工料机 id（dedupe 必填）"},
 `
 
 // clClassifySchema classify 的完整字段契约（不常驻；随 dims 回执与 help 发放）。
-const clClassifySchema = `  "classify":{"type":"object","description":"批量整理归类（classify 用；内联每组 ≤40 条，成批归类一律走 classify_file；没给的字段不动，值必须是字典里的）。先 dims 看现有叫法","properties":{
+const clClassifySchema = `  "classify":{"type":"object","description":"批量整理归类（classify 用；逐条清单，内联按字节限 6000；成批先用 rules 按规则选，或 classify_file；没给的字段不动，值必须是字典里的）。先 dims 看现有叫法","properties":{
     "projects":{"type":"array","items":{"type":"object","properties":{
       "id":{"type":"integer","description":"项目 id（必填）"},
       "specialty":{"type":"string","description":"项目默认专业（字典值）"},
@@ -126,20 +126,49 @@ const clClassifySchema = `  "classify":{"type":"object","description":"批量整
       "period":{"type":"string","description":"现行价的期数 YYYY-MM（只能给还没有期的工料机补）"}
     }}}
   }},
-  "classify_file":{"type":"string","description":"classify 的 JSON 文件（工作区相对，如 .gaea/work/plan.json）——顶层参数，与 classify 并列、不在 classify 对象里，两者只给一个（都给以 classify 对象为准）。文件是对象，顶层键 projects / bills / quotas / resources 各给条目数组，字段同 classify，由脚本生成、不经你转录；单组 ≤2000 条。不要把成百条条目内联进 classify"},
+  "rules":{"type":"object","description":"classify 按规则成批归类（顶层参数，与 classify / classify_file 只给一个；成批首选）：条目由规则从库里选出来，你只写「哪类编码归哪」，不必逐条手写。每组是规则数组，一条规则 = 选哪些（code_prefix / codes / title_contains / only_empty）+ 改成什么（至少一个目标字段）","properties":{
+    "quotas":{"type":"array","items":{"type":"object","properties":{
+      "code_prefix":{"type":"string","description":"定额编码前缀，如 LJ（选中 LJ 开头的全部）"},
+      "codes":{"type":"array","items":{"type":"string"},"description":"定额编码清单（逐个点名；与前缀同给取并集）"},
+      "title_contains":{"type":"array","items":{"type":"string"},"description":"名称包含其中任一词即选中（不分大小写；与编码条件同给取交集）"},
+      "only_empty":{"type":"boolean","description":"true=只选目标字段还是空的行（只补空值，不动已归的）"},
+      "chapter":{"type":"string","description":"归到的分部（专业内；先用库里已有叫法，没有可新增）"},
+      "specialty":{"type":"string","description":"专业（字典值；定额专业固定，只补空值）"}
+    }}},
+    "bills":{"type":"array","items":{"type":"object","properties":{
+      "code_prefix":{"type":"string","description":"清单编码前缀"},
+      "codes":{"type":"array","items":{"type":"string"},"description":"清单编码清单（同码可在多个项目都有，一并选中）"},
+      "title_contains":{"type":"array","items":{"type":"string"},"description":"名称包含其中任一词即选中（与编码条件同给取交集）"},
+      "only_empty":{"type":"boolean","description":"true=只选目标字段还是空的行"},
+      "division":{"type":"string","description":"归到的分部"},
+      "specialty":{"type":"string","description":"专业（字典值，覆盖项目默认专业）"}
+    }}},
+    "resources":{"type":"array","items":{"type":"object","properties":{
+      "code_prefix":{"type":"string","description":"工料机编码前缀"},
+      "codes":{"type":"array","items":{"type":"string"},"description":"工料机编码清单"},
+      "title_contains":{"type":"array","items":{"type":"string"},"description":"名称包含其中任一词即选中（与编码条件同给取交集）"},
+      "only_empty":{"type":"boolean","description":"true=只选目标字段还是空的行"},
+      "kind":{"type":"string","description":"类别：人工/材料/机械/外委"},
+      "category_path":{"type":"string","description":"分类路径（字典值）"},
+      "region":{"type":"string","description":"省份（省级行政区，只到省）"},
+      "period":{"type":"string","description":"现行价的期数 YYYY-MM（只能给还没有期的）"}
+    }}}
+  }},
+  "classify_file":{"type":"string","description":"classify 的 JSON 文件（工作区相对，如 .gaea/work/plan.json）——顶层参数，与 rules / classify 并列、不在 classify 对象里，三者只给一个（都给以 classify 对象为准）。文件是对象，顶层键 projects / bills / quotas / resources 各给条目数组，字段同 classify，由脚本生成、不经你转录；单组 ≤2000 条。不要把成百条条目内联进 classify"},
 `
 
 // clSchemaCoreB 常驻参数后段（借鉴生成、样表出口）。
 const clSchemaCoreB = `  "from_code":{"type":"string","description":"源定额编码：borrow_quota=外专业那条；merge_quota=保留的那条"},
   "new_code":{"type":"string","description":"借鉴生成的新定额编码（borrow_quota 可选，缺省 原码-N）"},
   "new_title":{"type":"string","description":"借鉴生成的新定额名称（borrow_quota 可选，缺省沿用源定额）"},
-  "template":{"type":"object","description":"样表出口参数（action=template）：name 文件名（缺省 成本测算模版）、path 落盘路径（工作区相对，缺省 .gaea/exports）。版式、口径、工料机预填都由你在样表上完成——程序不再渲染","properties":{
+  "template":{"type":"object","description":"样表出口参数（action=template）：name 文件名（缺省 成本测算模版）、path 落盘路径（工作区相对，缺省 .gaea/exports）。版式、口径、工料机预填都由你在样表上完成","properties":{
     "name":{"type":"string"},"path":{"type":"string"}
   }},
 `
 
 // clClassifyStub classify 在常驻面的占位说明。
-const clClassifyStub = `  "classify":{"type":"object","description":"批量整理归类（顶层参数）：projects / bills / quotas / resources 四组，内联每组 ≤40，没给的字段不动，值必须是字典里的。成批改给 classify_file（顶层参数）。各组字段契约见 dims 回执或 action=help"},
+const clClassifyStub = `  "classify":{"type":"object","description":"批量整理归类（顶层参数）：projects / bills / quotas / resources 四组逐条清单，内联按字节限 6000，没给的字段不动，值必须是字典里的。字段契约见 dims 回执或 action=help"},
+  "rules":{"type":"object","description":"classify 按规则成批归类（成批首选）：quotas / bills / resources 各给规则数组，按编码前缀 code_prefix / 编码清单 codes / 名称关键词 title_contains / only_empty 选条目再给目标字段；与 classify / classify_file 只给一个，字段见 dims 回执"},
 `
 
 // clImportHeadSchema 导入会话与口径（import_open / import_commit 等的常驻参数）。

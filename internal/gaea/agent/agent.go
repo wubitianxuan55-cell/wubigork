@@ -517,6 +517,10 @@ type AgentRunner struct {
 	// V5.13: �������籩��·���������ͬ turn ���ظ����ã���ǰԤ����
 	paramStorm *ParamStormBreaker
 
+	// lastChunkNano 当前这次模型调用最后一次收到数据的时间（纳秒；0=还没收到过）。
+	// 沉默看门狗（agent_wait.go）据此报「已等多久、多久没新输出」。
+	lastChunkNano atomic.Int64
+
 	// V5.15: Ԥ���ſء���׷�ٻỰ�ۼƷ��ã�80%����/100%��ϡ�
 	budgetGate *BudgetGate
 

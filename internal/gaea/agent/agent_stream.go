@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/gaea/gaea/internal/gaea/event"
 	"github.com/gaea/gaea/internal/gaea/provider"
@@ -89,6 +90,12 @@ func (a *AgentRunner) stream(ctx context.Context, turn int) (string, string, str
 	// compare against session baseline; emit Notice on drift (not panic).
 	prevShape := a.verifyPrefixAndShape()
 
+	// 沉默看门狗（2026-12-01）：GLM 写工具参数不边写边传，一段长参数就是几分钟零输出，界面上
+	// 只有「思考中」，用户分不清在写还是死了（025B：三段 5～8 分钟的沉默全被手动取消）。
+	// 每 15 秒报一次已等多久、多久没新输出；只发 Phase，子代理场景被 subSinkFor 丢弃。
+	stopWatch := a.emitWaitPhases(ctx)
+	defer stopWatch()
+
 	ch, err := a.prov.Stream(ctx, provider.Request{
 		Messages:    msgs,
 		Tools:       tools,
@@ -111,6 +118,7 @@ func (a *AgentRunner) stream(ctx context.Context, turn int) (string, string, str
 	var usage *provider.Usage
 	batcher := newStreamBatcher(a.sink)
 	for chunk := range ch {
+		a.lastChunkNano.Store(time.Now().UnixNano())
 		switch chunk.Type {
 		case provider.ChunkReasoning:
 			reasoning.WriteString(chunk.Text)

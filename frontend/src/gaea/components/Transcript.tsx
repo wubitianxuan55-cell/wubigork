@@ -531,13 +531,20 @@ function InlineReasoning({ item, metaLines }: { item: AssistantItem; metaLines?:
 
 const THINKING_PHASE_TEXTS = new Set(["思考中", "思考中…"]);
 
+// 「思考中」一类的状态行：原有的两个短文案，加上沉默看门狗（2026-12-01）追加的计时文案
+// 「思考中 · 已 2 分 10 秒，其中 1 分 55 秒没有新输出…」——同一前缀，同样在 reasoning 到达后折叠。
+function isThinkingPhaseText(text: string): boolean {
+  const t = text.trim();
+  return THINKING_PHASE_TEXTS.has(t) || t.startsWith("思考中 ·");
+}
+
 // processItems 里，模型每轮调用前会先落一条 phase「思考中」，随后才落
 // assistant.reasoning。两者同时展示时，前一条只是状态占位，思考卡已经承担
 // 了同一信息。仅在后续确有 reasoning 时折叠该 phase；首包尚未到达时仍保留，
 // 避免运行态重新变成静默窗口。
 function isRedundantThinkingPhase(items: Item[], index: number): boolean {
   const item = items[index];
-  if (item.kind !== "phase" || !THINKING_PHASE_TEXTS.has(item.text.trim())) return false;
+  if (item.kind !== "phase" || !isThinkingPhaseText(item.text)) return false;
   for (let i = index + 1; i < items.length; i++) {
     const next = items[i];
     if (next.kind === "phase" || next.kind === "tool" || next.kind === "compaction") return false;
