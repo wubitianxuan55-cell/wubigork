@@ -59,7 +59,13 @@ func (costLibraryTool) loadPayloadFiles(p *costLibraryArgs) error {
 			p.FileNote += fmt.Sprintf("%s %d 行读自 %s；", g.label, len(rows), shown)
 		}
 	case "classify":
-		if strings.TrimSpace(p.ClassifyFile) == "" || p.Classify != nil {
+		if strings.TrimSpace(p.ClassifyFile) == "" {
+			return nil
+		}
+		if p.Classify != nil {
+			// 两者都给：以 classify 对象为准（契约如此），但要在回执里说清文件没读——
+			// 否则模型以为自己传的是文件，把对象里的错当成文件没生效（2026-12-01 025B）。
+			p.FileNote = fmt.Sprintf("classify 对象（classify_file=%s 也给了，未读取——两者只给一个；都给以对象为准）", strings.TrimSpace(p.ClassifyFile))
 			return nil
 		}
 		rows, shown, err := clReadPayloadObject(p.ClassifyFile)

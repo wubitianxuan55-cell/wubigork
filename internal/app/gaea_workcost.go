@@ -140,9 +140,11 @@ func (a *App) GaeaWorkcostResourceUsage(code string) []workcost.UsageRef {
 
 // ── 消耗定额库 ──────────────────────────────────────────────────────
 
-// GaeaWorkcostQuotaSave 新建/更新消耗定额（含工料机含量行，整组替换）。
+// GaeaWorkcostQuotaSave 新建/更新消耗定额（含工料机含量行，整组替换）。既有定额被改写
+// 前留修订快照（quota_history 可查），来源记「界面编辑」。
 func (a *App) GaeaWorkcostQuotaSave(q workcost.Quota) (*workcost.Quota, error) {
-	return a.hubWorkcostStore().SaveQuota(q, nil)
+	saved, _, err := a.hubWorkcostStore().SaveQuotaWithRevision(q, nil, "界面编辑")
+	return saved, err
 }
 
 // GaeaWorkcostQuotaGet 按编码读取定额（含含量行）；不存在返回 nil。

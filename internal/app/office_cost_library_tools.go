@@ -72,6 +72,7 @@ func clActionSkeletons() map[string]string {
 		"import_project": `{"action":"import_project","path":".gaea/exports/….xlsx","specialty":"土壤修复","region":"铜陵","period":"2026-06","dry_run":true}`,
 		"compare_bills":  `{"action":"compare_bills","path":".gaea/work/测算簿.xlsx","baseline":".gaea/work/投标清单.csv"}`,
 		"bill_template":  `{"action":"bill_template","name":"施工围挡","specialty":"土壤修复"}`,
+		"quota_history":  `{"action":"quota_history","code":"TR-SL01"}`,
 		"measure":        `{"action":"measure","name":"地坪"}`,
 		"measure_add":    `{"action":"measure_add","measure":{"name":"…","unit":"m²","features":"…","rule":"…","work":"…","parent":"011601006"}}`,
 		"borrow_quota":   `{"action":"borrow_quota","from_code":"…","specialty":"土壤修复","dry_run":true}`,
@@ -260,7 +261,7 @@ const clClassifyInlineMax = 40
 // costLibraryActionLabel 动作中文名（回执头与确认卡摘要共用口径）。
 var costLibraryActionLabel = map[string]string{
 	"import_project": "导入测算工作簿", "compare_bills": "清单基准对照", "template": "生成测算模版", "save_quota": "保存定额", "delete_quota": "删除定额",
-	"bill_template": "拆解模板", "measure": "查计量标准", "measure_add": "新增计量项目",
+	"bill_template": "拆解模板", "measure": "查计量标准", "measure_add": "新增计量项目", "quota_history": "定额修订历史",
 	"save_resource": "保存工料机", "delete_resource": "删除工料机", "set_price": "工料机调价",
 	"bulk_price": "批量调价", "delete_items": "删除清单行", "delete_project": "删除项目",
 	"flywheel": "自生成企业定额", "dedupe": "工料机去重", "merge_quota": "定额合并", "health": "库级健康扫描",
@@ -276,7 +277,7 @@ func (t costLibraryTool) Execute(_ context.Context, args json.RawMessage) (strin
 		return "", fmt.Errorf("cost_library 参数解析失败: %w", err)
 	}
 	if _, ok := costLibraryActionLabel[p.Action]; !ok && p.Action != "help" {
-		return "", fmt.Errorf("未知 action %q（录入资料 import_open/import_add/import_check/import_commit；import_project/compare_bills/save_quota/delete_quota/save_resource/delete_resource/set_price/bulk_price/delete_items/delete_project/flywheel/dedupe/merge_quota/health/classify/borrow_quota/dims/dict/dict_add/dict_update/dict_delete/template/bill_template/measure/measure_add；参数契约 action=help）", p.Action)
+		return "", fmt.Errorf("未知 action %q（录入资料 import_open/import_add/import_check/import_commit；import_project/compare_bills/save_quota/delete_quota/save_resource/delete_resource/set_price/bulk_price/delete_items/delete_project/flywheel/dedupe/merge_quota/health/classify/borrow_quota/dims/dict/dict_add/dict_update/dict_delete/template/bill_template/measure/measure_add/quota_history；参数契约 action=help）", p.Action)
 	}
 	// help 只读不碰库：不必等 store 就绪。
 	if p.Action == "help" {
@@ -298,6 +299,8 @@ func (t costLibraryTool) Execute(_ context.Context, args json.RawMessage) (strin
 		return t.compareBills(p)
 	case "bill_template":
 		return t.billTemplate(s, p)
+	case "quota_history":
+		return t.quotaHistory(s, p)
 	case "measure":
 		return t.measure(s, p)
 	case "measure_add":
@@ -1131,6 +1134,15 @@ func (t costLibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (st
 		} else {
 			out.WriteString("ℹ **工作簿内对账**: 工作簿没有缓存金额（未重算），这一项没核——先 xlsx_recalc 再演练，否则公式链断了也看不出来。\n")
 		}
+		// 换算系数速览（2026-12-01 025B 反馈 #3 / A3）：定额工程量 = 清单工程量 × 系数。
+		// 此前系数在任何回执里都看不到——R10 帷幕改扩大单位后系数没重算、金额错百倍，
+		// 只能靠人工抽查金额发现。列合价最大的几块，量级对不对一眼能看。
+		if lines := clFactorOverview(b); len(lines) > 0 {
+			out.WriteString("**换算系数速览**（定额工程量 = 清单工程量 × 系数；列合价最大的 5 块。量级要在工程量计算表里对得上物理量——490m 的帷幕挂 100m 的定额应得 4.9；换了定额单位或扩大基数，系数必须重算）:\n")
+			for _, l := range lines {
+				fmt.Fprintf(&out, "- %s\n", l)
+			}
+		}
 		// 入库体检（2026-11-30）：三层分解细度的错位显形——同工序已在库 / 疑似同工序 /
 		// 带项目参数 / 整件定额 / 包价工料机 / 清单未走定额。只提示不拦；与正式落库
 		// 走同一段（ApplyProjectBundle），两份回执口径一致。
@@ -1161,6 +1173,18 @@ func (t costLibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (st
 	}
 	fmt.Fprintf(&out, "**落库**: 工料机 新建 %d/更新 %d｜定额 新建 %d/更新 %d｜消耗行 %d｜清单 %d 行\n",
 		res.ResourceNew, res.ResourceUpd, res.QuotaNew, res.QuotaUpd, res.Lines, itemCount)
+	if res.QuotaRevised > 0 {
+		// 修订留痕（2026-12-01 025B 反馈 A7）：重导会改写既有定额的含量、连带所有引用
+		// 它的项目——哪几条、改了什么必须点名，旧版有快照可查。
+		fmt.Fprintf(&out, "**定额修订留痕 %d 条**——这次导入改写了既有定额的头字段或含量行，旧版已存快照（cost_library action=quota_history code=<定额码> 查）；引用它们的清单项下次读取即按新含量重算，确认这是你要的改法:\n", res.QuotaRevised)
+		for i, l := range res.QuotaRevisions {
+			if i >= clCap(len(res.QuotaRevisions)) {
+				fmt.Fprintf(&out, "- …共 %d 条\n", len(res.QuotaRevisions))
+				break
+			}
+			fmt.Fprintf(&out, "- %s\n", l)
+		}
+	}
 	if res.Intake != nil && (len(res.Intake.Findings) > 0 || len(res.Intake.Merges) > 0) {
 		out.WriteString(clIntakeSection(res.Intake, clIntakeIntroFormal))
 	}
@@ -1406,13 +1430,21 @@ func (t costLibraryTool) saveQuota(s *workcost.Store, p costLibraryArgs) (string
 		if rep, e := s.AuditIntake([]workcost.IntakeQuota{clIntakeQuota(q)}, nil); e == nil {
 			out.WriteString(clIntakeSection(rep, clIntakeIntroSave))
 		}
+	} else if diff := workcost.QuotaChangeSummary(existing, &q); diff != "" {
+		// 更新既有定额：演练就把「会改掉什么」说清（2026-12-01 025B 反馈 A7——重导、
+		// 改含量会连带所有引用它的项目，之前连改了哪行都看不到）。
+		fmt.Fprintf(&out, "**将改动**（旧版会存修订快照，之后用 cost_library action=quota_history code=%s 查）：%s\n", code, diff)
 	}
 	if p.DryRun {
 		out.WriteString("\n演练通过。去掉 dry_run 正式保存。")
 		return out.String(), nil
 	}
-	if _, err := s.SaveQuota(q, nil); err != nil {
+	_, rev, err := s.SaveQuotaWithRevision(q, nil, "save_quota")
+	if err != nil {
 		return "", fmt.Errorf("定额 %s 保存失败: %w", code, err)
+	}
+	if rev != nil {
+		fmt.Fprintf(&out, "**修订留痕**: 第 %d 版已存快照（%s）——历次修订用 cost_library action=quota_history code=%s 查。\n", rev.Rev, rev.Diff, code)
 	}
 	if c, _, err := s.ComposeQuota(code, nil); err == nil {
 		fmt.Fprintf(&out, "**现算综合单价**（人材机）: %s", clMoney(c.CompositePrice))
@@ -2211,6 +2243,13 @@ func (t costLibraryTool) classify(s *workcost.Store, p costLibraryArgs) (string,
 		return "", fmt.Errorf("classify 需要 classify 对象（顶层参数，projects / bills / quotas / resources 四组至少给一组）。字段契约：\n%s\n先 action=dims 看现有叫法", clClassifyContract)
 	}
 	plan := *p.Classify
+	// 条目必须带身份（2026-12-01 025B 实测：模型把 68 条归章方案压成 10 条只有 chapter /
+	// specialty、没有 code 的条目发上来，回执却是「演练成功 + 10 条定额不存在」，它照原样
+	// 连发五次）。没有编码的条目在库里只有「不存在」一种结局——直接按契约错退回并点名
+	// 是第几条，不给「演练成功」的假象。
+	if err := clClassifyEntryIdentity(plan); err != nil {
+		return "", err
+	}
 	// 内联（手写进工具参数）每组卡 clClassifyInlineMax：成批归类动辄几百条，内联就是让模型
 	// 一次生成几万 token 的工具参数——GLM 攒工具参数不流式，2026-12-01 实测流空闲 10 分钟
 	// 超时、重试四次都一样。超过就走文件；classify_file 读来的不经转录，放宽。
@@ -2247,7 +2286,7 @@ func (t costLibraryTool) classify(s *workcost.Store, p costLibraryArgs) (string,
 		fmt.Fprintf(&out, "⚠ 参数已救回：%s 原本发在 quota 里，已挪到正确位置——这些键都是顶层参数，直接顶层直给。\n", p.Misnamed)
 	}
 	if p.FileNote != "" {
-		fmt.Fprintf(&out, "**读自文件**: %s\n", p.FileNote)
+		fmt.Fprintf(&out, "**载荷来源**: %s\n", p.FileNote)
 	}
 	a := res.Applied
 	fmt.Fprintf(&out, "**%s**: 项目 %d｜清单 %d｜定额 %d｜工料机 %d\n",

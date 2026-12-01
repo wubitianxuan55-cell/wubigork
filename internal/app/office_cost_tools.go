@@ -107,6 +107,11 @@ func (t costProjectTool) Execute(ctx context.Context, args json.RawMessage) (str
 			return "", err
 		}
 		if len(projects) == 0 {
+			// 库空提示（2026-12-01 025B 实测：库清空后这里回「暂无项目」，模型仍按
+			// 「上次项目在库」的惯性推进，直到用户插话才转向重编定额体系）。
+			if n, e := s.CountQuotas(""); e == nil && n == 0 {
+				return "造价库暂无测算项目（定额 0 条——**库是空的**）。若是清库后重编：开工前先与用户对齐重建口径——清单来源（投标清单还是自拟）、定额标准（按规范重新编制定额体系，还是只沿用 / 只归章）、价格口径（金额沿用历史定案，还是按新含量重新测算），再动手；新做测算在测算样表上编（cost-estimate 技能）。只是要建项目，用 cost_project_apply action=create_project。", nil
+			}
 			return "造价库暂无测算项目。用 cost_project_apply action=create_project 建项目开始测算。", nil
 		}
 		var b strings.Builder
@@ -185,6 +190,11 @@ func (t costProjectTool) Execute(ctx context.Context, args json.RawMessage) (str
 		if len(quotas) == 0 {
 			if exact && total > 0 {
 				return fmt.Sprintf("字面匹配共 %d 条，offset=%d 已到末尾。", total, p.Offset), nil
+			}
+			if n, e := s.CountQuotas(""); e == nil && n == 0 {
+				// 库空提示（2026-12-01 025B）：清库后定额体系要按规范重新编制，别沿用
+				// 旧编码与旧含量硬套。
+				return "定额库无匹配——**库是空的**（库内定额 0 条）。清库后重编：定额体系按规范重新编制（先读 cost-estimate 技能「清单 / 定额 / 工料机」一节与编定额自查清单），并与用户对齐口径（重新编制，还是从别处沿用；价格从哪来）；本专业没有的，可用 cost_library borrow_quota 以外专业同类定额为底生成。", nil
 			}
 			return fmt.Sprintf("定额库无匹配（specialty=%q keyword=%q exact=%t offset=%d）。换几个叫法再搜一次（名称相近的会标〈语义〉）；确认库里没有才新建工序定额，可让用户提供定额编码。", p.Specialty, p.Keyword, exact, p.Offset), nil
 		}
@@ -456,8 +466,8 @@ func (t costProjectTool) runSummary(projectID int64) (string, error) {
 	byDivision := map[string]bool{}
 	divAmount, divRows := map[string]float64{}, map[string]int{}
 	var divOrder []string
-	// 与导入快照不一致的行数与按工程量合计的差额。
-	snapDiff, snapDelta := 0, 0.0
+	// 与导入快照不一致的行数与按工程量合计的差额；只差 ±0.01 的另计（舍入位次差）。
+	snapDiff, snapDelta, snapTiny := 0, 0.0, 0
 	for _, it := range items {
 		qty := it.Quantity
 		row := fmt.Sprintf("- [%s] %s（%s）量=%g", it.Code, it.Title, it.Unit, qty)
@@ -550,6 +560,9 @@ func (t costProjectTool) runSummary(projectID int64) (string, error) {
 			if diff := unit - it.ListPrice; math.Abs(diff) >= 0.005 {
 				snapDiff++
 				snapDelta += diff * qty
+				if math.Abs(diff) <= 0.011 {
+					snapTiny++
+				}
 				fmt.Fprintf(&b, " 导入快照=%.2f（差 %+.2f）", it.ListPrice, diff)
 			}
 		}
@@ -559,7 +572,14 @@ func (t costProjectTool) runSummary(projectID int64) (string, error) {
 		fmt.Fprintf(&b, "（另有 %d 行无现算，未计入合计）\n", unpriced)
 	}
 	if snapDiff > 0 {
-		fmt.Fprintf(&b, "与导入快照（原表综合单价）不一致 %d 行，按工程量合计差 %+.2f——导入后调过资源价或含量，属正常重算；本该一致却对不上，先查工作簿两层 ROUND（定额行 M、清单 H），再逐行看定额含量。\n", snapDiff, snapDelta)
+		// 舍入位次差单列（2026-12-01 025B 反馈 #6）：工作簿与库内先舍后乘的次序不同，
+		// 综合单价会差 ±0.01——两边链路都对，此前文案「不一致=口径分叉」引得人白排查。
+		if snapDiff == snapTiny {
+			fmt.Fprintf(&b, "与导入快照（原表综合单价）差 %d 行，每行只差 ±0.01——舍入位次差，正常、不用排查；按工程量合计差 %+.2f 就是 差 × 工程量。\n", snapDiff, snapDelta)
+		} else {
+			fmt.Fprintf(&b, "与导入快照（原表综合单价）不一致 %d 行（其中 %d 行只差 ±0.01，属舍入位次差、不用查；其余 %d 行要查），按工程量合计差 %+.2f——导入后调过资源价或含量，属正常重算；本该一致却对不上，先查工作簿两层 ROUND（定额行 M、清单 H），再逐行看定额含量。\n",
+				snapDiff, snapTiny, snapDiff-snapTiny, snapDelta)
+		}
 	}
 	// 分部小计（2026-11-26 造价反馈，百锦路 #6）：与旧测算对账时按分部看差额，
 	// 不必逐行誊录手算。
@@ -583,8 +603,8 @@ func (t costProjectTool) runSummary(projectID int64) (string, error) {
 	if proj.ControlPrice > 0 {
 		fmt.Fprintf(&b, "（占控制价 %.1f%%）", fees.ControlUtilPct)
 	}
-	b.WriteString("\n舍入口径：每条定额单价舍到分；清单综合单价=Σ(系数×定额单价) 再舍到分；合价=综合单价×工程量；取费链逐段舍到分——与六表工作簿的 =ROUND(…,2) 同口径，两边应逐分一致。\n")
-	b.WriteString("口径：综合单价=人材机口径（不含管利税）；手填价行人材机归属=整价归材料；导出 xlsx 以本链同源公式生成，两边金额必须一致——不一致=口径分叉，以库内现算为准排查。\n")
+	b.WriteString("\n舍入口径：每条定额单价舍到分；清单综合单价=Σ(系数×定额单价) 再舍到分；合价=综合单价×工程量；取费链逐段舍到分——与六表工作簿的 =ROUND(…,2) 同口径，两边应一致（综合单价差 ±0.01 是舍入位次差，正常）。\n")
+	b.WriteString("口径：综合单价=人材机口径（不含管利税）；手填价行人材机归属=整价归材料；导出 xlsx 以本链同源公式生成，两边金额应一致——综合单价只差 ±0.01 属舍入位次差；差得更多才是口径分叉，以库内现算为准排查。\n")
 	if len(warnSeen) > 0 {
 		keys := make([]string, 0, len(warnSeen))
 		for w := range warnSeen {
@@ -1270,16 +1290,21 @@ func (t costAuditTool) Execute(_ context.Context, args json.RawMessage) (string,
 			continue
 		}
 		quotaGrades := map[string]bool{}
+		// gradeSrc 档 → 带这一档的定额 / 资源：回执给路径（要换就换这几行），别让人再
+		// 去翻含量行找是哪一条带的档（2026-12-01 025B 反馈 #5）。
+		gradeSrc := map[string][]string{}
 		for _, c := range append([]string{it.QuotaCode}, it.QuotaCodes...) {
 			if c = strings.TrimSpace(c); c == "" || quotaCache[c] == nil {
 				continue
 			}
 			for g := range costSpecGrades(quotaCache[c].Title) {
 				quotaGrades[g] = true
+				gradeSrc[g] = clAppendUnique(gradeSrc[g], "定额「"+quotaCache[c].Title+"」")
 			}
 			for _, qi := range quotaCache[c].Items {
 				for g := range costSpecGrades(qi.Title + " " + qi.Spec) {
 					quotaGrades[g] = true
+					gradeSrc[g] = clAppendUnique(gradeSrc[g], strings.TrimSpace(qi.Title+" "+strings.TrimSpace(qi.Spec)))
 				}
 			}
 		}
@@ -1304,7 +1329,17 @@ func (t costAuditTool) Execute(_ context.Context, args json.RawMessage) (string,
 				qg = append(qg, g)
 			}
 			sort.Strings(qg)
-			add("spec_grade_mismatch", fmt.Sprintf("#%d[%s] %s 清单特征档 %v 与定额/资源档 %v 不一致——确认规格档或换资源（暂代需在交付说明注明）", it.ID, it.Code, it.Title, ig, qg), false)
+			var src []string
+			for _, g := range qg {
+				for _, s := range gradeSrc[g] {
+					src = clAppendUnique(src, s)
+				}
+			}
+			if len(src) > 3 {
+				src = append(src[:3:3], "…")
+			}
+			add("spec_grade_mismatch", fmt.Sprintf("#%d[%s] %s 清单特征档 %v 与定额/资源档 %v 不一致——先分清是哪种：① 真错配：换同档的定额或资源（cost_project action=quotas 搜同档；save_quota 改含量行）；② 投标特征原文与实做不同：在交付说明注明即可，属正常；③ 库内无同档只能暂代：交付说明注明。%v 来自：%s",
+				it.ID, it.Code, it.Title, ig, qg, qg, strings.Join(src, "、")), false)
 		}
 	}
 

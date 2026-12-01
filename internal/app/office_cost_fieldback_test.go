@@ -87,6 +87,10 @@ func TestCostAuditSpecGrade(t *testing.T) {
 	if !strings.Contains(out, "spec_grade_mismatch") || !strings.Contains(out, "C20") || !strings.Contains(out, "C60") {
 		t.Fatalf("G1 行 C20×C60 错配应报 INFO：\n%s", out)
 	}
+	// 回执给路径：点出是哪条定额 / 资源带的档，并分清真错配与「特征原文与实做不同」。
+	if !strings.Contains(out, "[C60] 来自：定额「C60 混凝土浇筑」、商品混凝土 C60") || !strings.Contains(out, "投标特征原文与实做不同") {
+		t.Fatalf("规格档错配应点名档的来源与处置分支：\n%s", out)
+	}
 	// G2 同档不报：spec_grade_mismatch 只出现一次。
 	if n := strings.Count(out, "spec_grade_mismatch"); n != 1 {
 		t.Fatalf("错配应恰 1 条（G2 同档不报），got %d：\n%s", n, out)

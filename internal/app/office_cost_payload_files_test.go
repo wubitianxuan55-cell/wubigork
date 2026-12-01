@@ -189,7 +189,7 @@ func TestCostClassifyPayloadFile(t *testing.T) {
 	})
 	clWriteWS(t, ws, ".gaea/work/plan.json", string(plan))
 	out = clMust(t, tl, map[string]any{"action": "classify", "dry_run": true, "classify_file": ".gaea/work/plan.json"}, "将改动**: 项目 0｜清单 1｜定额 1｜工料机 0")
-	if !strings.Contains(out, "**读自文件**: classify 读自 .gaea/work/plan.json；") {
+	if !strings.Contains(out, "**载荷来源**: classify 读自 .gaea/work/plan.json；") {
 		t.Errorf("classify 回执应点名读自文件：%s", out)
 	}
 	if q, _ := s.GetQuota("A"); q.Chapter != "" {
@@ -199,7 +199,11 @@ func TestCostClassifyPayloadFile(t *testing.T) {
 	bad, _ := json.Marshal(map[string]any{"quotas": []map[string]any{{"code": 123}}})
 	clWriteWS(t, ws, ".gaea/work/badplan.json", string(bad))
 	clMustFail(t, tl, map[string]any{"action": "classify", "dry_run": true, "classify_file": ".gaea/work/badplan.json"}, "quotas：第 1 行")
-	// 数组/对象同时给：以 classify 对象为准。
-	clMust(t, tl, map[string]any{"action": "classify", "dry_run": true, "classify": map[string]any{"quotas": []map[string]any{{"code": "A", "chapter": "混凝土工程"}}},
+	// 数组/对象同时给：以 classify 对象为准，回执写明文件没读（2026-12-01 025B：模型
+	// 以为自己传的是文件，把对象里的错当成文件没生效）。
+	both := clMust(t, tl, map[string]any{"action": "classify", "dry_run": true, "classify": map[string]any{"quotas": []map[string]any{{"code": "A", "chapter": "混凝土工程"}}},
 		"classify_file": ".gaea/work/badplan.json"}, "定额 1｜工料机 0")
+	if !strings.Contains(both, "classify_file=.gaea/work/badplan.json 也给了，未读取") {
+		t.Errorf("对象与文件同时给时应写明文件未读取：%s", both)
+	}
 }
