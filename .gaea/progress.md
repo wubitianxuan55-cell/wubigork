@@ -1,3 +1,17 @@
+## 2026-12-01 缓存命中率线：回合边界「服务端少报」根因=桥接层丢 reasoning_content（已提交 `71908153` 并装机 PID 29636）
+
+- **用户令**：「把 DSH 的缓存架构理解透，优化 gaea 的缓存机制，命中率太低」；中途追问「是上下文到 256K 时会被压缩或裁剪一次吗」「南岸 110→111 突然丢 5 万 token，现在都没找到原因」「DSH 千分之一我们 1%」。教训：我先做分因统计和架构对照，绕了很久才做最便宜的「原样重发」。
+- **实测底数（办公日志探针 `%TEMP%\gaeaprobe\cache_*.py`，11-26 起 4653 请求）**：加权命中 98.43%；超额 miss 分因：正常增长 0.42%、服务端少报 0.20%、稳定前缀整段 0 命中 0.19%、空闲后 0.17%、会话首请求 0.08%、恢复 0.05%、改写 0.06%。**15 次「服务端少报」全部是新用户回合的首请求**（含 gaea 自己注入的「待办未完成」提醒）；不是 256K（太化平滑越到 42.7 万）。DSH 真机日志（`C:\AI\dsh\home\sessions\…\session.v4.jsonl.zstd`，`dsh_stats.py`）：长会话 99.3~99.85%、约 100 场零回缩、上下文到 72.7 万、空闲数小时仍命中。
+- **真 API 回放坐实（探针 `scripts/cache_replay_live.go`，未跟踪）**：南岸第 95 个请求（会话文件前 223 条消息+日志里的工具面）按 gaea 序列化原样重发 → `prompt_tokens=184844`，与当时一字不差；换 v4-pro 185,531、走 `/anthropic` 184,843（Messages 协议 usage 是 chat 计数的 2 倍）——与端点、模型档无关。合成回合中段请求不回传推理被 400「The reasoning_content in the thinking mode must be passed back」。**同一请求 assistant 消息回传 `reasoning_content` → 241,988 / 命中 241,664（99.87%）**。
+- **根因**：`bridge.toChatMessages` 不拷贝 `provider.Message.ReasoningContent`（会话文件里一直存着）。回合中段服务端从缓存代补看不出来；一换回合，服务端按「无推理」形态重建整段会话——缓存从 system+tools 之后全失效，并丢弃上一回合的大块工具结果（模型真看不到技能正文/读进来的文件）。上游 DSH `llm-deepseek/serialize.ts` 的 `assistant()` 对全部历史回传 `thinking` 块，所以零下降。
+- **修法**：① `ai.ChatMessage` 加 `ReasoningContent`（`reasoning_content,omitempty`，带图 MarshalJSON 分支同步；无推理路径字节不变）；② 桥接层回传；③ `ai.Client` 新增 `bodyForMarshal`——仅 deepseek/glm 上送，其他引擎序列化前剥掉（返回副本，不动原请求，故障转移换引擎不受影响），ChatStream/chatOnce 两个漏斗同点位。
+- **门禁**：`internal/ai`、`bridge`、`agent`、`control`、`provider`、`session` 全绿（新增 `reasoning_replay_test.go` 5 例、`bridge_reasoning_test.go` 1 例）；`go build ./internal/...` 通过；Wails 绑定面不变（绑的是 `ChatMessageInput`/`chat.Message`）。**实弹**：修后的生产路径（桥接+ai.Client+引擎管理器）重发同一请求 → 241,988 / 命中 241,792（99.9%）；GLM 小请求带 `reasoning_content` 返回 200。
+- **门禁（补全）**：`golangci-lint --new-from-rev=HEAD` 0；`internal/app` 整包 241s 全绿。
+- **提交**：`71908153`（未推送；只含修复 7 个文件，`chat-board.css` 旧改动与探针未入）。
+- **包**：`releases/gaea-reasoning-replay-20261201-71908153/`——干净树 `.worktrees/pkg-71908153`（junction node_modules）前端通过 + `wails build -s -ldflags "-s -w" -trimpath` 59.1s（Skip Bindings=false，零漂移；exe 导入表含 sherpa-onnx-c-api.dll）；隔离冒烟 `/api/health` 200；exe `1c5b0a979a71eaeb` / zip `6df3a01596db0823` 35,187,331 B / src.zip `c525d372d5d7ce8e` 58,639,949 B（git archive，排除 releases/）。
+- **装机**：用户令「继续」后执行（装机前核实 gaea 未运行、会话空闲）→ `INSTALL OK` 新壳 **PID 29636**（启动 23:28:31 > 构建 23:27:16），诊断口 `/healthz` ok；包版四件回写主树 `build/bin`，payload / 装机位 / build/bin 三处哈希一致；工作树已回收（先摘 junction）。本轮真 API 约 12 个请求，数元以内。
+- **余项**：真机会话验收（装机后回合边界命中率与上下文曲线）；GLM 多轮实弹；推送待令。DSH 三层缓存模型（结构/通道/改写出口）的对照与通道拆分等结构项仍挂，优先级让位于本根因。
+
 ## 2026-12-01 classify 通道根修（rules 按规则选条目 / 内联按字节 / 沉默计时；提交 `bce14e23`）
 
 - **用户令**：「现在要解决 classify 的问题，已经发生无数次了」；「几十条就要十几分钟，几百条、上千条怎么办，这个是我们代码的设计问题」。此前两句定调：**「classify 是什么东西，懂不懂就出问题」**（内部工具名不该甩给用户）、**「你他妈比模型聪明，以后的每一个项目你都能预判」**（讽刺我说「让模型起标签名不该」「批量改数据不该走模型」过了头——只修通道，按项目的判断留给模型）。
