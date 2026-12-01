@@ -4,8 +4,8 @@ import "encoding/json"
 
 // ChatMessage OpenAI 兼容消息格式
 type ChatMessage struct {
-	Role    string   `json:"role"`
-	Content string   `json:"content"`
+	Role    string `json:"role"`
+	Content string `json:"content"`
 	// Images 是本条消息附带的多模态图片（data URL，provider 层序列化前编码）。
 	// 不占 JSON 键：有图时 MarshalJSON 把 Content 展开为 content parts
 	// （[{type:text},{type:image_url},…]），无图路径与旧结构体序列化逐字节一致。
@@ -13,6 +13,11 @@ type ChatMessage struct {
 	ToolCalls  []ChatToolCall `json:"tool_calls,omitempty"`   // assistant：模型请求的工具调用
 	ToolCallID string         `json:"tool_call_id,omitempty"` // tool：回传的工具调用 ID
 	Name       string         `json:"name,omitempty"`         // tool：工具名（部分 API 需要）
+	// ReasoningContent 是 assistant 消息回传的思考内容。DeepSeek/GLM 思考模式的工具
+	// 调用子轮次要求回传（不回传时新回合首个请求服务端按「无推理」形态重建整段
+	// 会话：缓存全失效并丢弃上一回合的大块工具结果）；是否上送由 ai.Client 按引擎
+	// 决定（见 bodyForMarshal）。空=不出 JSON 键，无推理路径序列化字节不变。
+	ReasoningContent string `json:"reasoning_content,omitempty"`
 }
 
 // MarshalJSON 有图时把 Content 展开为 OpenAI 多模态 content parts；无图路径
@@ -33,17 +38,19 @@ func (m ChatMessage) MarshalJSON() ([]byte, error) {
 	}
 	// 显式镜像字段（不内嵌原结构体：Content 的 string/parts 两型靠这层区分）。
 	return json.Marshal(struct {
-		Role       string           `json:"role"`
-		Content    []map[string]any `json:"content"`
-		ToolCalls  []ChatToolCall   `json:"tool_calls,omitempty"`
-		ToolCallID string           `json:"tool_call_id,omitempty"`
-		Name       string           `json:"name,omitempty"`
+		Role             string           `json:"role"`
+		Content          []map[string]any `json:"content"`
+		ToolCalls        []ChatToolCall   `json:"tool_calls,omitempty"`
+		ToolCallID       string           `json:"tool_call_id,omitempty"`
+		Name             string           `json:"name,omitempty"`
+		ReasoningContent string           `json:"reasoning_content,omitempty"`
 	}{
-		Role:       m.Role,
-		Content:    parts,
-		ToolCalls:  m.ToolCalls,
-		ToolCallID: m.ToolCallID,
-		Name:       m.Name,
+		Role:             m.Role,
+		Content:          parts,
+		ToolCalls:        m.ToolCalls,
+		ToolCallID:       m.ToolCallID,
+		Name:             m.Name,
+		ReasoningContent: m.ReasoningContent,
 	})
 }
 

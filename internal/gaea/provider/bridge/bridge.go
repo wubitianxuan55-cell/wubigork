@@ -265,6 +265,13 @@ func toChatMessages(msgs []provider.Message) []ai.ChatMessage {
 			Images:     encodedImgs[i],
 			ToolCallID: m.ToolCallID,
 			Name:       m.Name,
+			// 思考内容随 assistant 消息回传（2026-12-01 根修）：DeepSeek/GLM 思考模式
+			// 的工具调用子轮次要求回传 reasoning_content。此前这里丢掉不传，回合
+			// 中段服务端还肯从缓存代补，一换回合就按「无推理」形态重建整段会话——
+			// 缓存从 system+tools 之后全失效，并丢弃上一回合的大块工具结果（南岸
+			// 会话第 95 个请求：不回传处理 184,844/命中 19,200；回传 241,988/命中
+			// 241,664，真 API 复现）。是否真的上送由 ai.Client 按引擎决定。
+			ReasoningContent: m.ReasoningContent,
 		}
 		for _, tc := range m.ToolCalls {
 			cm.ToolCalls = append(cm.ToolCalls, ai.ChatToolCall{

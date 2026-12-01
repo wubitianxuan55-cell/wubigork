@@ -61,7 +61,7 @@ func (c *Client) ChatStream(ctx context.Context, req *ChatRequest) (<-chan SSECh
 	if !req.skipIncludeUsage && req.StreamOptions == nil {
 		req.StreamOptions = &ChatStreamOptions{IncludeUsage: true}
 	}
-	body, err := json.Marshal(req)
+	body, err := json.Marshal(bodyForMarshal(req, reqEngine))
 	if err != nil {
 		c.releaseSem()
 		c.recordUsage(req.Feature, reqEngine, reqModel, start, 0, 0, 0, 0, false, err.Error())

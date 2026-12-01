@@ -288,6 +288,40 @@ func (c *Client) resolveChatEndpoint(engineID string) (endpoint string, apiKey s
 	return endpoint, token, nil
 }
 
+// reasoningReplayEngines 思考模式的工具调用子轮次要求回传 reasoning_content 的
+// 引擎。DeepSeek：不回传时新回合首个请求服务端按「无推理」形态重建整段会话——
+// 缓存从 system+tools 之后全失效，并丢弃上一回合的大块工具结果（2026-12-01 真
+// API 复现：同一请求不回传处理 184,844 token/命中 19,200，回传 241,988/命中
+// 241,664；上游 DSH 对全部历史回传 thinking 块）；GLM 同款要求。其他引擎不发
+// 该字段（OpenAI 官方拒绝消息上的未知字段；本地 Qwen 系维持不回传）。
+var reasoningReplayEngines = map[string]bool{"deepseek": true, "glm": true}
+
+// bodyForMarshal 返回用于序列化的请求：引擎不回传 reasoning_content 而消息里带了
+// 该字段时，返回剥掉字段的消息副本；其余情况原样返回。不动原请求——故障转移
+// 换到需要回传的引擎时原字段仍在（ChatStream/chatOnce 两个漏斗共用）。
+func bodyForMarshal(req *ChatRequest, engineID string) *ChatRequest {
+	if req == nil || reasoningReplayEngines[engineID] {
+		return req
+	}
+	has := false
+	for i := range req.Messages {
+		if req.Messages[i].ReasoningContent != "" {
+			has = true
+			break
+		}
+	}
+	if !has {
+		return req
+	}
+	cp := *req
+	cp.Messages = make([]ChatMessage, len(req.Messages))
+	copy(cp.Messages, req.Messages)
+	for i := range cp.Messages {
+		cp.Messages[i].ReasoningContent = ""
+	}
+	return &cp
+}
+
 // applyConvHeader 会话粘性路由头（Z0 蒸馏刀，对话档第 2/5 轮收口）：xAI 的
 // 前缀缓存条目按服务器存（128-token 块粒度 exact-prefix），同会话请求带
 // x-grok-conv-id 保持路由一致才容易命中；其他引擎与空键不设。

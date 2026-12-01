@@ -100,7 +100,7 @@ func (c *Client) chatOnce(ctx context.Context, req *ChatRequest) (*ChatResponse,
 	c.applyThinkingBudgetGuard(req, reqEngine)
 	c.applyWhirlThinkingDefault(req, reqEngine)
 
-	body, err := json.Marshal(req)
+	body, err := json.Marshal(bodyForMarshal(req, reqEngine))
 	if err != nil {
 		c.recordUsage(req.Feature, reqEngine, reqModel, start, 0, 0, 0, 0, false, err.Error())
 		return nil, fmt.Errorf("marshal request: %w", err)
