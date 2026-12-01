@@ -40,7 +40,7 @@ const clSchemaCoreA = `{
     "title":{"type":"string","description":"定额名称"},
     "unit":{"type":"string","description":"计量单位"},
     "specialty":{"type":"string","description":"专业（字典值；新建定额时给。已有定额的专业固定，不改）"},
-    "chapter":{"type":"string","description":"分部（本专业内的分部，归到已有分部叫法上；字段名沿用 chapter）"},
+    "chapter":{"type":"string","description":"分部（本专业内的分部；先用已有叫法，没有可新增；字段名沿用 chapter）"},
     "category_path":{"type":"string","description":"分类路径"},
     "source":{"type":"string","description":"来源（手工录入/企业定额…）"},
     "note":{"type":"string","description":"备注"},
@@ -116,7 +116,7 @@ const clClassifySchema = `  "classify":{"type":"object","description":"批量整
     "quotas":{"type":"array","items":{"type":"object","properties":{
       "code":{"type":"string","description":"定额编码（必填）"},
       "specialty":{"type":"string","description":"专业——定额专业固定：只补空值，或按引用它的清单项纠错；对不上会进冲突清单，改用 borrow_quota"},
-      "chapter":{"type":"string","description":"分部（本专业内的分部；字段名沿用 chapter）"}
+      "chapter":{"type":"string","description":"定额分部（专业内；不限定个数——先用库里本专业已有的叫法，没有合适的直接写新的，如 临建 / 措施 / 检测 / 给排水 / 电气；字段名沿用 chapter）"}
     }}},
     "resources":{"type":"array","items":{"type":"object","properties":{
       "code":{"type":"string","description":"工料机编码（必填）"},

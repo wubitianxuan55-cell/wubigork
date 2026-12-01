@@ -454,12 +454,12 @@ export function QuotaEdit({ quota, specialtyOptions, chapterOptionsOf, resources
               if (!chapterOptionsOf(next).includes(chapter)) setChapter("");
             }} />
         </Field>
-        <Field label="分部" hint="随专业走；没有合适的就保持未归">
-          <select className="cl-select" aria-label="定额分部" value={chapter} onChange={(e) => setChapter(e.target.value)}>
-            <option value="">未归分部</option>
-            {chapterOptionsOf(specialty).map((c) => <option key={c} value={c}>{c}</option>)}
-            {chapter && !chapterOptionsOf(specialty).includes(chapter) && <option value={chapter}>{chapter}</option>}
-          </select>
+        <Field label="分部" hint="随专业走；下拉里没有的就地写一个（如 临建 / 电气 / 检测 / 给排水），不限定个数；没有合适的保持未归">
+          <DictSelect label="定额分部" testid="cost-edit-quota-chapter" value={chapter} emptyLabel="未归分部"
+            options={chapterOptionsOf(specialty)}
+            add={async (name) => name.trim()}
+            addLabel="用这个分部"
+            onChange={setChapter} />
         </Field>
         <Field label="地区" hint="省级行政区（只到省）；随上游清单项目导入带上，没有合适的就留空">
           <DictSelect label="定额地区" value={region} emptyLabel="未标地区"

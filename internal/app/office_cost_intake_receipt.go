@@ -59,7 +59,7 @@ func clIntakeSection(rep *workcost.IntakeReport, intro string) string {
 			rep.Total, rep.Reuse-rep.Merged, rep.Merged, rep.New, intro)
 	}
 	if rep.NoChapter > 0 {
-		fmt.Fprintf(&b, "- **未分章节 %d 条**——定额按工序归章（classify 的 chapter）；土壤修复的九个章节叫法见 soil-remediation-costing 技能。\n", rep.NoChapter)
+		fmt.Fprintf(&b, "- **未分章节 %d 条**——定额按工序或工程类别归分部（classify 的 chapter）；不限定个数，先用库里本专业已有的叫法、没有再新增（土壤修复常用的见 soil-remediation-costing 技能）。\n", rep.NoChapter)
 	}
 	if rep.Declared > 0 {
 		fmt.Fprintf(&b, "- **已声明单资源定额 %d 条**——备注写了「单资源定额」（能单独询价的成品 / 服务），不当整件定额点名。\n", rep.Declared)

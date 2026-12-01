@@ -1136,6 +1136,28 @@ describe('造价数据库 · 索引与编辑优化（2026-11-28）', () => {
     await waitFor(() => expect((within(edit).getByTestId('cost-edit-quota-specialty') as HTMLSelectElement).value).toBe('水利水电工程'))
   })
 
+  it('定额分部不限定个数：下拉里没有的就地写一个（如 临建），保存带上去；分部不是字典、不写字典', async () => {
+    // 2026-12-01 用户定调「分部增加临建、电气、检测、给排水等，不要限制死 9 个」：此前分部是
+    // 纯下拉、只列库里已有的——清库后只剩几个工艺章节，新的分部选不到也加不了。
+    await renderReady()
+    const quota = await openQuotaDetail()
+    fireEvent.click(within(quota).getByTestId('cost-quota-edit-open'))
+    const edit = await screen.findByTestId('cost-quota-edit')
+    const select = within(edit).getByTestId('cost-edit-quota-chapter') as HTMLSelectElement
+    const options = optionTexts(select)
+    expect(options[0]).toBe('未归分部')
+    expect(options.at(-1)).toBe('＋ 新增…')
+    const dictWrites = mocks.WorkcostDictSet.mock.calls.length
+    fireEvent.change(select, { target: { value: '__add__' } })
+    fireEvent.change(await within(edit).findByLabelText('新增定额分部'), { target: { value: ' 临建 ' } })
+    fireEvent.click(within(edit).getByTestId('cost-edit-quota-chapter-confirm'))
+    await waitFor(() => expect((within(edit).getByTestId('cost-edit-quota-chapter') as HTMLSelectElement).value).toBe('临建'))
+    expect(mocks.WorkcostDictSet.mock.calls.length).toBe(dictWrites)
+    fireEvent.click(within(edit).getByTestId('cost-edit-save'))
+    await waitFor(() => expect(mocks.WorkcostQuotaSave).toHaveBeenCalledTimes(1))
+    expect((mocks.WorkcostQuotaSave.mock.calls[0][0] as WorkcostQuota).chapter).toBe('临建')
+  })
+
   it('期数可以手填新月份：工料机的价格期数是输入框（已有期给候选），保存带上去', async () => {
     await renderReady()
     fireEvent.click(screen.getAllByRole('button', { name: '查看「施工便道（铺筑压实）」的综合单价分析' })[0]!)
