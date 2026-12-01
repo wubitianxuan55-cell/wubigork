@@ -908,7 +908,7 @@ func (s *Store) BorrowQuota(req BorrowRequest, write bool) (*BorrowResult, error
 	}
 	if !res.Existed {
 		if write {
-			saved, err := s.saveQuota(ex, q, idx)
+			saved, _, err := s.saveQuota(ex, q, idx, "borrow_quota")
 			if err != nil {
 				return nil, err
 			}

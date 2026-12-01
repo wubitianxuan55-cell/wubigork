@@ -965,8 +965,9 @@ func costLibraryArgsNoWrite(args json.RawMessage) bool {
 		return true
 	}
 	switch strings.TrimSpace(p.Action) {
-	case "health", "dims", "bill_template", "measure":
-		// bill_template：标准清单项的拆解模板，只读；measure：查国家计量标准，只读。
+	case "health", "dims", "bill_template", "measure", "quota_history":
+		// bill_template：标准清单项的拆解模板，只读；measure：查国家计量标准，只读；
+		// quota_history：定额历次修订，只读。
 		return true
 	case "template":
 		// 生成测算模版：只读库、只在工作区 exports 新增一个文件，不写库。

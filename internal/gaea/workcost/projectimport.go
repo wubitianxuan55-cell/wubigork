@@ -126,6 +126,9 @@ type ProjectQuotaBlock struct {
 	// Row 定额行在综合单价表里的行号；Amount 定额行金额 H 的缓存值（对账用）。
 	Row    int     `json:"row"`
 	Amount float64 `json:"amount"`
+	// Note 定额行「备注」列的原文——定额自己的工序说明 / 含量算式（2026-12-01：此前
+	// 定额行备注不进库，含量算式只活在脚本里；入库体检也靠它认「单资源定额」声明）。
+	Note string `json:"note"`
 }
 
 // ProjectFeeParams 解析出的取费参数（费用汇总下半段）。费率之外带各段金额

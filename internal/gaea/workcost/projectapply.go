@@ -49,6 +49,11 @@ type ApplyProjectResult struct {
 	// 定额——挂过去不另建，2026-11-30）；QuotaMerges 是明细（簿内码 → 库内码）。
 	QuotaMerged int      `json:"quotaMerged"`
 	QuotaMerges []string `json:"quotaMerges,omitempty"`
+	// QuotaRevised 这次导入改写了既有定额（头字段或含量行变了）、留了修订快照的条数；
+	// QuotaRevisions 是明细（定额码 + 改了什么）。旧版存在 gf_quota_revisions，
+	// cost_library action=quota_history 可查（2026-12-01 025B 反馈 A7）。
+	QuotaRevised   int      `json:"quotaRevised"`
+	QuotaRevisions []string `json:"quotaRevisions,omitempty"`
 	// PriceFacts 写入的价格事实条数。
 	PriceFacts int `json:"priceFacts"`
 	// Intake 入库体检（只读显形，2026-11-30）：三层分解细度的错位与同工序候选。
@@ -428,17 +433,18 @@ func (s *Store) ApplyProjectBundle(b *ProjectBundle) ApplyProjectResult {
 				Specialty: specialty,
 				Region:    region,
 				Unit:      unit,
-				// 备注与分类是定额自己的（工序说明、章节），不再抄清单的特征与分部
-				// ——那是「定额不是定额」在表结构上的来源（2026-11-30）。
+				// 备注与分类是定额自己的，不再抄清单的特征与分部——那是「定额不是定额」
+				// 在表结构上的来源（2026-11-30）。备注取定额行「备注」列（工序说明 /
+				// 含量算式 / 「单资源定额」声明）；此前它不进库，算式只活在脚本里。
 				CategoryPath: "",
 				Source:       src,
-				Note:         "",
+				Note:         strings.TrimSpace(blk.Note),
 				DerivedFrom:  rr.Derived,
 				Items:        grouped[qkey{it.Code, blk.lineKey}],
 			}
 			if existing != nil {
-				// 既有定额的备注与分类不因这次导入没带而被清空。
-				q.Note = existing.Note
+				// 既有定额的分类不因这次导入没带而被清空；备注随定额行刷新，没带才保留。
+				q.Note = firstNonEmpty(strings.TrimSpace(blk.Note), existing.Note)
 				q.CategoryPath = existing.CategoryPath
 				// 专业随来源定：同项目重导入时项目专业改了，它的定额跟着改；尚未标注
 				// 专业的既有定额被复用时顺手标上。其余情况专业不动（定额专业固定）。
@@ -477,8 +483,13 @@ func (s *Store) ApplyProjectBundle(b *ProjectBundle) ApplyProjectResult {
 					q.Items = existing.Items
 				}
 			}
-			if _, err := s.SaveQuota(q, idx); err != nil {
+			_, rev, err := s.SaveQuotaWithRevision(q, idx, src)
+			if err != nil {
 				res.Errors = append(res.Errors, fmt.Sprintf("定额 %s（%s）落库失败: %v", rr.Code, title, err))
+			} else if rev != nil {
+				res.QuotaRevised++
+				res.QuotaRevisions = append(res.QuotaRevisions, fmt.Sprintf("%s「%s」第 %d 版被替换（旧版落库 %s）：%s",
+					rev.QuotaCode, rev.Title, rev.Rev, rev.ChangedAt, rev.Diff))
 			}
 		}
 	}

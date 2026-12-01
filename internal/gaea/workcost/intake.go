@@ -16,6 +16,9 @@ package workcost
 //            字符二元组 Jaccard ≥0.5。阈值拿真实库 421 条校准过（intake_test.go）。
 //   param    名称带项目参数——尺寸、天数、运距、配比、「重庆版」这类项目专属信息。
 //   whole    整件定额——单位是 项/座/套/台/个 且只有一两行含量：整件包价应拆成工序。
+//            定额备注里声明了「单资源定额」的除外（2026-12-01 025B 实测：家具摊销、洗车
+//            设备成套这类**有意的**单资源定额每轮演练都被点名，真问题反而被淹没）——
+//            是不是可询价的成品 / 服务由使用模型按技能判断，内核只认它的显式声明。
 //   bundle   包价工料机——含量行是「项」包价、以元计价、人工机械捆在一起的包干、
 //            带工期的一次性摊销：不是能单独询价的资源。
 //   empty    空定额——没有含量行。
@@ -58,16 +61,26 @@ type IntakeQuota struct {
 	Unit      string
 	Specialty string
 	Items     []IntakeItem
+	// Note 定额自己的备注（定额行「备注」列 / 库内 note）：认「单资源定额」声明用。
+	Note string
+}
+
+// IntakeCandidateItem 候选定额的一条含量行（回执里与本次的并排对照用）。
+type IntakeCandidateItem struct {
+	Title    string  `json:"title"`
+	Unit     string  `json:"unit"`
+	Quantity float64 `json:"quantity"`
 }
 
 // IntakeCandidate 库内的候选定额。
 type IntakeCandidate struct {
-	Code     string `json:"code"`
-	Title    string `json:"title"`
-	Unit     string `json:"unit"`
-	Projects int    `json:"projects"` // 被几个项目引用
-	Exact    bool   `json:"exact"`    // 归一名称与单位全等；否则只是名称相近
-	Reason   string `json:"reason,omitempty"`
+	Code     string                `json:"code"`
+	Title    string                `json:"title"`
+	Unit     string                `json:"unit"`
+	Projects int                   `json:"projects"` // 被几个项目引用
+	Exact    bool                  `json:"exact"`    // 归一名称与单位全等；否则只是名称相近
+	Reason   string                `json:"reason,omitempty"`
+	Items    []IntakeCandidateItem `json:"items,omitempty"` // 含量行（最多 8 行）：同工序就对照它，别凭感觉另建
 }
 
 // IntakeFinding 一条发现。
@@ -90,6 +103,8 @@ type IntakeMerge struct {
 	// ContentDiff 本簿含量与库内含量的行数或数值不同（含量以库内为准，差异如实显形）。
 	ContentDiff bool   `json:"contentDiff"`
 	Diff        string `json:"diff,omitempty"`
+	// DiffRows 逐行差异（「普通工 库内 0.7 → 本簿 0.65」），最多 6 行。
+	DiffRows []string `json:"diffRows,omitempty"`
 }
 
 // IntakeReport 一次入库（或全库）的体检报告。
@@ -100,6 +115,8 @@ type IntakeReport struct {
 	New      int             `json:"new"` // 将新建
 	Merges   []IntakeMerge   `json:"merges,omitempty"`
 	Findings []IntakeFinding `json:"findings"`
+	// Declared 备注里声明了「单资源定额」的条数——不再当整件定额点名，只计数。
+	Declared int `json:"declared,omitempty"`
 	// NoChapter 没分章节的定额条数（只有全库体检填）。
 	NoChapter int `json:"noChapter,omitempty"`
 }
@@ -306,14 +323,24 @@ func (ix *intakeIndex) sortHits(hits []intakeHit) {
 	})
 }
 
+// intakeCandidateItemsMax 候选定额在回执里最多列几行含量。
+const intakeCandidateItemsMax = 8
+
 func (ix *intakeIndex) candidates(hits []intakeHit, max int) []IntakeCandidate {
 	out := []IntakeCandidate{}
 	for i, h := range hits {
 		if i >= max {
 			break
 		}
-		out = append(out, IntakeCandidate{Code: h.lib.q.Code, Title: h.lib.q.Title, Unit: h.lib.q.Unit,
-			Projects: ix.use[h.lib.q.Code], Exact: h.exact, Reason: h.reason})
+		c := IntakeCandidate{Code: h.lib.q.Code, Title: h.lib.q.Title, Unit: h.lib.q.Unit,
+			Projects: ix.use[h.lib.q.Code], Exact: h.exact, Reason: h.reason}
+		for j, it := range h.lib.q.Items {
+			if j >= intakeCandidateItemsMax {
+				break
+			}
+			c.Items = append(c.Items, IntakeCandidateItem{Title: strings.TrimSpace(it.Title), Unit: strings.TrimSpace(it.Unit), Quantity: it.Quantity})
+		}
+		out = append(out, c)
 	}
 	return out
 }
@@ -347,14 +374,27 @@ func (ix *intakeIndex) matchFindings(q IntakeQuota) []IntakeFinding {
 	return nil
 }
 
+// intakeDeclaredSingle 定额备注里声明了「单资源定额」（一条含量行、资源是能单独询价的
+// 成品或服务：家具一批、设备成套、运输服务）。判定的规矩在技能里，由使用模型下；
+// 内核只认这句显式声明——声明了就不再当整件定额 / 包价工料机点名，只计数。
+func intakeDeclaredSingle(q IntakeQuota) bool {
+	return strings.Contains(intakeNorm(q.Note), "单资源")
+}
+
+// intakeWholeLike 形态上像整件定额：单位是 项/座/套/台/个 且只有一两行含量。
+func intakeWholeLike(q IntakeQuota) bool {
+	return intakeWholeUnits[normBillUnit(q.Unit)] && len(q.Items) <= 2
+}
+
 // shapeFindings 这条定额自己的形态问题：名称带项目参数 / 整件 / 包价工料机 / 空定额。
 func shapeFindings(q IntakeQuota) []IntakeFinding {
 	var out []IntakeFinding
 	unit := normBillUnit(q.Unit)
+	declared := intakeDeclaredSingle(q)
 	if m := intakeParamRe.FindString(q.Title); m != "" {
 		out = append(out, IntakeFinding{Kind: IntakeParam, Code: q.Code, Title: q.Title, Unit: q.Unit, Detail: "命中「" + m + "」"})
 	}
-	if intakeWholeUnits[unit] && len(q.Items) <= 2 {
+	if !declared && intakeWholeUnits[unit] && len(q.Items) <= 2 {
 		out = append(out, IntakeFinding{Kind: IntakeWhole, Code: q.Code, Title: q.Title, Unit: q.Unit})
 	}
 	var rows []string
@@ -363,7 +403,8 @@ func shapeFindings(q IntakeQuota) []IntakeFinding {
 			rows = append(rows, "「"+strings.TrimSpace(it.Title)+"」"+strings.TrimSpace(it.Unit)+"——"+r)
 		}
 	}
-	if len(rows) > 0 {
+	// 声明了单资源定额的，它那一行成品 / 服务采购价就是定额本体，不当包价工料机。
+	if len(rows) > 0 && !(declared && len(q.Items) == 1) {
 		out = append(out, IntakeFinding{Kind: IntakeBundle, Code: q.Code, Title: q.Title, Unit: q.Unit, Detail: strings.Join(rows, "；")})
 	}
 	if len(q.Items) == 0 {
@@ -458,8 +499,13 @@ func (s *Store) ResolveQuotaIdentity(specialty, title, unit, excludeCode string)
 	return hits[0], true, rows.Err()
 }
 
-// intakeContentDiff 本簿含量与库内含量的差异说明（空串=没差异）。
-func intakeContentDiff(inq []IntakeItem, lib []QuotaItem) string {
+// intakeDiffRowsMax 逐行差异最多列几行。
+const intakeDiffRowsMax = 6
+
+// intakeContentDiff 本簿含量与库内含量的差异说明（空串=没差异）与逐行差异。此前只报
+// 「库内 N 行 / 本簿 M 行」，行数相同、数值不同时什么都看不出来——同名归并把含量
+// 以库内为准，差在哪里必须逐行显形（2026-12-01 025B 反馈 A2/A4）。
+func intakeContentDiff(inq []IntakeItem, lib []QuotaItem) (string, []string) {
 	qty := func(xs []float64) {
 		sort.Float64s(xs)
 	}
@@ -479,9 +525,53 @@ func intakeContentDiff(inq []IntakeItem, lib []QuotaItem) string {
 		}
 	}
 	if same {
-		return ""
+		return "", nil
 	}
-	return fmt.Sprintf("含量有差异：库内 %d 行 / 本簿 %d 行", len(b), len(a))
+	// 逐行对照按资源编码：库内有、本簿也有但数值不同；只在一侧有的单独点名。
+	libRow := map[string]QuotaItem{}
+	for _, it := range lib {
+		libRow[strings.TrimSpace(it.ResourceCode)] = it
+	}
+	var rows []string
+	seenIn := map[string]bool{}
+	for _, it := range inq {
+		c := strings.TrimSpace(it.ResourceCode)
+		seenIn[c] = true
+		l, ok := libRow[c]
+		if !ok {
+			continue
+		}
+		if math.Abs(l.Quantity-it.Quantity) > 1e-6 {
+			rows = appendRows(rows, fmt.Sprintf("%s（%s）库内 %g → 本簿 %g", intakeRowTitle(it.Title, l.Title), c, l.Quantity, it.Quantity))
+		}
+	}
+	for _, it := range inq {
+		c := strings.TrimSpace(it.ResourceCode)
+		if _, ok := libRow[c]; !ok {
+			rows = appendRows(rows, fmt.Sprintf("%s（%s）仅本簿 %g", intakeRowTitle(it.Title, ""), c, it.Quantity))
+		}
+	}
+	for _, l := range lib {
+		c := strings.TrimSpace(l.ResourceCode)
+		if !seenIn[c] {
+			rows = appendRows(rows, fmt.Sprintf("%s（%s）仅库内 %g", intakeRowTitle(l.Title, ""), c, l.Quantity))
+		}
+	}
+	return fmt.Sprintf("含量有差异：库内 %d 行 / 本簿 %d 行", len(b), len(a)), rows
+}
+
+func intakeRowTitle(a, b string) string {
+	if t := strings.TrimSpace(a); t != "" {
+		return t
+	}
+	return strings.TrimSpace(b)
+}
+
+func appendRows(rows []string, line string) []string {
+	if len(rows) >= intakeDiffRowsMax {
+		return rows
+	}
+	return append(rows, line)
 }
 
 // AuditIntake 体检一批待入库的定额块（只读），导入测算簿用：簿里的码不在库、但库内
@@ -515,13 +605,14 @@ func (s *Store) auditIntake(inq []IntakeQuota, extra []IntakeFinding, autoMerge 
 				rep.New++
 				rep.Findings = append(rep.Findings, ms...)
 				rep.Findings = append(rep.Findings, shapeFindings(q)...)
+				rep.noteDeclared(q)
 				continue
 			}
 			// 同名归并：与 ResolveQuota 同一个选择（被更多项目用过的在前）。
 			c := ms[0].Candidates[0]
 			m := IntakeMerge{From: q.Code, To: c.Code, Title: q.Title, Unit: q.Unit, Projects: c.Projects}
 			if l := ix.byCode[c.Code]; l != nil {
-				m.Diff = intakeContentDiff(q.Items, l.q.Items)
+				m.Diff, m.DiffRows = intakeContentDiff(q.Items, l.q.Items)
 				m.ContentDiff = m.Diff != ""
 			}
 			rep.Reuse++
@@ -529,13 +620,23 @@ func (s *Store) auditIntake(inq []IntakeQuota, extra []IntakeFinding, autoMerge 
 			rep.Merges = append(rep.Merges, m)
 			// 形态问题照报：并进去之前，名称与含量的毛病仍然要处理。
 			rep.Findings = append(rep.Findings, shapeFindings(q)...)
+			rep.noteDeclared(q)
 			continue
 		}
 		rep.New++
 		rep.Findings = append(rep.Findings, ms...)
 		rep.Findings = append(rep.Findings, shapeFindings(q)...)
+		rep.noteDeclared(q)
 	}
 	return rep, nil
+}
+
+// noteDeclared 形态上像整件定额、但备注声明了「单资源定额」的只计数（shapeFindings
+// 已经不再把它报成 whole）。
+func (r *IntakeReport) noteDeclared(q IntakeQuota) {
+	if intakeWholeLike(q) && intakeDeclaredSingle(q) {
+		r.Declared++
+	}
 }
 
 // AuditImportStaged 模型读表导入的暂存区体检：暂存的定额行 + 没挂定额的清单行。
@@ -548,7 +649,8 @@ func (s *Store) AuditImportStaged(quotas []ImportQuota, bills []ImportBill, spec
 	inq := make([]IntakeQuota, 0, len(quotas))
 	for _, q := range quotas {
 		iq := IntakeQuota{Code: strings.TrimSpace(q.Code), Title: q.Title, Unit: q.Unit,
-			Specialty: firstNonEmpty(strings.TrimSpace(q.Specialty), strings.TrimSpace(specialty))}
+			Specialty: firstNonEmpty(strings.TrimSpace(q.Specialty), strings.TrimSpace(specialty)),
+			Note:      strings.TrimSpace(q.Note)}
 		for _, it := range q.Items {
 			ii := IntakeItem{ResourceCode: strings.TrimSpace(it.ResourceCode), Quantity: it.Quantity}
 			if r, ok := idx[ii.ResourceCode]; ok {
@@ -611,6 +713,7 @@ func IntakeFromBundle(b *ProjectBundle) ([]IntakeQuota, []IntakeFinding) {
 				Title: firstNonEmpty(blk.Title, strings.TrimSpace(it.Title)),
 				Unit:  firstNonEmpty(blk.Unit, strings.TrimSpace(it.Unit)),
 				Items: grouped[qkey{it.Code, code}],
+				Note:  strings.TrimSpace(blk.Note),
 			})
 		}
 	}
@@ -690,12 +793,13 @@ func (s *Store) LibraryIntake() (*IntakeReport, error) {
 
 	// ③ 形态问题逐条。
 	for _, l := range ix.ordered {
-		q := IntakeQuota{Code: l.q.Code, Title: l.q.Title, Unit: l.q.Unit, Specialty: l.q.Specialty}
+		q := IntakeQuota{Code: l.q.Code, Title: l.q.Title, Unit: l.q.Unit, Specialty: l.q.Specialty, Note: l.q.Note}
 		for _, it := range l.q.Items {
 			q.Items = append(q.Items, IntakeItem{ResourceCode: it.ResourceCode, Title: it.Title, Unit: it.Unit,
 				Kind: it.Kind, Quantity: it.Quantity})
 		}
 		rep.Findings = append(rep.Findings, shapeFindings(q)...)
+		rep.noteDeclared(q)
 	}
 	return rep, nil
 }

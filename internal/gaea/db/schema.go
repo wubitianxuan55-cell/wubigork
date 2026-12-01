@@ -1095,3 +1095,27 @@ CREATE INDEX IF NOT EXISTS idx_measure_items_name ON gf_measure_items(name);
 CREATE INDEX IF NOT EXISTS idx_measure_items_parent ON gf_measure_items(parent);
 CREATE TABLE IF NOT EXISTS gf_measure_meta (key TEXT PRIMARY KEY, val TEXT NOT NULL DEFAULT '');
 `
+
+// SchemaV46 定额修订留痕（2026-12-01 025B 反馈 A7「定额版本无生命周期」）：gf_quota_revisions
+// 存每条定额被更新**之前**的旧状态——头字段 + 含量行（JSON）+ 差异摘要 + 谁改的。
+// 定额更新走「先删含量行再整组重插」，重导一份测算簿会静默改掉库内含量、连带所有
+// 引用它的项目；此前旧含量与备注算式无处可查。内容没变的保存不存。只留痕不拦截，
+// 读走 workcost.QuotaRevisions（cost_library action=quota_history）。
+const SchemaV46 = `
+CREATE TABLE IF NOT EXISTS gf_quota_revisions (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  quota_code   TEXT NOT NULL DEFAULT '',
+  rev          INTEGER NOT NULL DEFAULT 0,
+  title        TEXT NOT NULL DEFAULT '',
+  specialty    TEXT NOT NULL DEFAULT '',
+  chapter      TEXT NOT NULL DEFAULT '',
+  unit         TEXT NOT NULL DEFAULT '',
+  note         TEXT NOT NULL DEFAULT '',
+  items        TEXT NOT NULL DEFAULT '[]',
+  changed_at   TEXT NOT NULL DEFAULT '',
+  replaced_at  TEXT NOT NULL DEFAULT '',
+  replaced_by  TEXT NOT NULL DEFAULT '',
+  diff         TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_quota_revisions_code ON gf_quota_revisions(quota_code, id);
+`

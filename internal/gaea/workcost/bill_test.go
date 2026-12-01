@@ -186,8 +186,8 @@ func TestResolveQuotaUnification(t *testing.T) {
 	}
 
 	// ⑤ 外专业同码同内容：不并——另立本专业新定额，溯源记借鉴。
-	if _, err := s.saveQuota(s.db, Quota{Code: "WP02", OrigCode: "WP02", Title: "施工便道", Unit: "m", Note: "3m宽",
-		Source: "项目导入：A.xlsx", Specialty: "土壤修复"}, nil); err != nil {
+	if _, _, err := s.saveQuota(s.db, Quota{Code: "WP02", OrigCode: "WP02", Title: "施工便道", Unit: "m", Note: "3m宽",
+		Source: "项目导入：A.xlsx", Specialty: "土壤修复"}, nil, "测试"); err != nil {
 		t.Fatalf("把 WP02 标成土壤修复失败: %v", err)
 	}
 	got, err = s.ResolveQuota("WP02", "施工便道", "m", "3m宽", "项目导入：E.xlsx", "市政")

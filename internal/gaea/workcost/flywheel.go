@@ -38,7 +38,7 @@ func (s *Store) QuotaFlywheelPreview() (QuotaFlywheelPreview, error) {
 
 // allQuotasWithItems 全量定额+含量行（两条查询内存拼装，避免逐定额 N+1）。
 func (s *Store) allQuotasWithItems() ([]Quota, error) {
-	rows, err := s.db.Query(`SELECT code, COALESCE(orig_code,''), title, COALESCE(unit,''), COALESCE(source,''), COALESCE(specialty,'')
+	rows, err := s.db.Query(`SELECT code, COALESCE(orig_code,''), title, COALESCE(unit,''), COALESCE(source,''), COALESCE(specialty,''), COALESCE(note,'')
 FROM gf_quotas ORDER BY code`)
 	if err != nil {
 		return nil, err
@@ -46,11 +46,11 @@ FROM gf_quotas ORDER BY code`)
 	byCode := map[string]*Quota{}
 	var order []string
 	for rows.Next() {
-		var code, orig, title, unit, source, specialty string
-		if e := rows.Scan(&code, &orig, &title, &unit, &source, &specialty); e != nil {
+		var code, orig, title, unit, source, specialty, note string
+		if e := rows.Scan(&code, &orig, &title, &unit, &source, &specialty, &note); e != nil {
 			continue
 		}
-		byCode[code] = &Quota{Code: code, OrigCode: orig, Title: title, Unit: unit, Source: source, Specialty: specialty}
+		byCode[code] = &Quota{Code: code, OrigCode: orig, Title: title, Unit: unit, Source: source, Specialty: specialty, Note: note}
 		order = append(order, code)
 	}
 	if e := rows.Err(); e != nil {
@@ -148,7 +148,7 @@ func (s *Store) QuotaFlywheelApply(origCodes []string, specialty string) (*Quota
 			continue
 		}
 		cand.NewCode = code
-		if _, err := s.SaveQuota(BuildEnterpriseQuota(cand), nil); err != nil {
+		if _, _, err := s.SaveQuotaWithRevision(BuildEnterpriseQuota(cand), nil, "flywheel"); err != nil {
 			res.Skipped = append(res.Skipped, QuotaFlywheelSkip{
 				Key: stem, Title: cand.Title, Reason: fmt.Sprintf("落库失败: %v", err)})
 			continue

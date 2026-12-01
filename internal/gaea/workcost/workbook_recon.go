@@ -23,6 +23,7 @@ package workcost
 import (
 	"fmt"
 	"math"
+	"strings"
 )
 
 // ReconIssue 工作簿内对账的一处不平。
@@ -46,6 +47,7 @@ var reconKindLabel = map[string]string{
 	"bill_total":  "清单表直接费合计 ≠ 各行合价之和",
 	"total":       "费用汇总直接费 ≠ 清单表合价合计",
 	"empty_price": "工料机价格表有编码没有单价",
+	"dup_quota":   "同一清单重复挂同一条定额",
 }
 
 // Text 回执里的一行。
@@ -54,7 +56,7 @@ func (is ReconIssue) Text() string {
 	if is.Row > 0 {
 		head += fmt.Sprintf("（第 %d 行）", is.Row)
 	}
-	if is.Kind == "empty_price" {
+	if is.Kind == "empty_price" || is.Kind == "dup_quota" {
 		return head + "——" + is.Detail
 	}
 	return fmt.Sprintf("%s：表内 %.2f / 应为 %.2f（差 %+.2f）——%s", head, is.Shown, is.Expect, is.Expect-is.Shown, is.Detail)
@@ -108,6 +110,26 @@ func WorkbookRecon(b *ProjectBundle) []ReconIssue {
 	for i := range b.Items {
 		it := &b.Items[i]
 		blocks := blocksByItem[it.Code]
+		// 同一清单重复挂同一条定额（2026-12-01 025B 实测）：消耗行只按（清单码, 定额码）
+		// 归块，两块的明细分不开，按码合起来算会把定额行报成「公式没覆盖全部明细行」
+		// （应为 2 倍），真正的原因反而看不出。解析端已把第二块整块跳过；这里给别的
+		// 来路的 bundle 兜底——点名根因，这一项的其余核对不做。
+		dup := false
+		firstRowOf := map[string]int{}
+		for _, blk := range blocks {
+			c := strings.TrimSpace(blk.Code)
+			first, seen := firstRowOf[c]
+			if seen {
+				issues = append(issues, ReconIssue{Kind: "dup_quota", Code: it.Code, Row: blk.Row,
+					Detail: fmt.Sprintf("定额 %s 挂了两块（第 %d、%d 行）：库里只取第一块——要加量改第一块的换算系数或含量，不要复制一块", c, first, blk.Row)})
+				dup = true
+				break
+			}
+			firstRowOf[c] = blk.Row
+		}
+		if dup {
+			continue
+		}
 		var (
 			lineCount   int
 			itemShown   float64 // Σ(定额行金额 × 系数)

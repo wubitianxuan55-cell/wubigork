@@ -1505,7 +1505,7 @@ func (imp *ImportSession) Commit(s *Store) (*ImportWriteResult, error) {
 			}
 		}
 		_, existErr := s.GetQuota(q.Code)
-		if _, err := s.saveQuota(s.db, *q, idx); err != nil {
+		if _, _, err := s.saveQuota(s.db, *q, idx, "模型读表导入"); err != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("定额 %s「%s」写入失败: %v", in.Code, in.Title, err))
 			continue
 		}

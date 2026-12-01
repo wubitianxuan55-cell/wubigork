@@ -411,6 +411,8 @@ func parseUnitPriceSheet(f *excelize.File, sheet string, b *ProjectBundle) error
 	cMaterial := colIndex(header, false, "材料")
 	cMachine := colIndex(header, false, "机械")
 	b.HasFeeSplit = cLabor > 0 && cMaterial > 0 && cMachine > 0
+	// 备注列（定额行写工序说明 / 含量算式 / 「单资源定额」声明）；没有这一列不拦。
+	cNote := colIndex(header, false, "备注")
 	if cLevel == 0 || cCode == 0 || cQty == 0 {
 		return fmt.Errorf("「%s」表头缺 层级 / 编码 / 工程量 列，读不了三级树表", sheet)
 	}
@@ -443,13 +445,17 @@ func parseUnitPriceSheet(f *excelize.File, sheet string, b *ProjectBundle) error
 	// 不得错挂到上一组 / 上一块。
 	itemCode, itemTitle, itemUnit := "", "", ""
 	quotaCode := ""
+	// 同一清单下已见过的定额块 → 首块的行号（判同码重复挂接）；dupQuota 是刚被跳过
+	// 的重复块的定额码（其下明细行跳过时点名原因）。
+	blockRow := map[string]int{}
+	dupQuota := ""
 	for r := hdr + 1; r <= maxRow; r++ {
 		level := strings.TrimSpace(cellAt(f, sheet, r, cLevel))
 		code := strings.TrimSpace(cellAt(f, sheet, r, cCode))
 		title := strings.TrimSpace(cellAt(f, sheet, r, cTitle))
 		switch {
 		case level == treeLevelItem:
-			quotaCode, itemCode = "", ""
+			quotaCode, itemCode, dupQuota = "", "", ""
 			if code == "" {
 				if title != "" {
 					b.skip(f, sheet, r, fmt.Sprintf("清单行「%s」缺清单编码，整组跳过", title))
@@ -474,7 +480,7 @@ func parseUnitPriceSheet(f *excelize.File, sheet string, b *ProjectBundle) error
 			}
 			b.Items = append(b.Items, it)
 		case level == treeLevelQuota:
-			quotaCode = ""
+			quotaCode, dupQuota = "", ""
 			if code == "" {
 				if title != "" {
 					b.skip(f, sheet, r, fmt.Sprintf("定额行「%s」缺定额编码（清单 %s）", title, itemCode))
@@ -496,6 +502,17 @@ func parseUnitPriceSheet(f *excelize.File, sheet string, b *ProjectBundle) error
 					Excerpt: rowExcerpt(f, sheet, r, maxProbeCols)})
 				continue
 			}
+			// 同一清单重复挂同一条定额（2026-12-01 025B 实测：洗车台补挂 4 座水池后
+			// TR-SL01、LJ27 各挂了两块）。挂接表按 清单+定额 唯一，重复块只会让含量行
+			// 重复落、合价翻倍——此前解析端不拦，对账按码把两块的明细合起来算，报成
+			// 「定额行公式没覆盖全部明细行」（应为 2 倍），真正的原因要人工读行才找得到。
+			// 现在第二块连同其下明细整块跳过并点名；要加量改第一块的换算系数或含量。
+			if first, dup := blockRow[itemCode+"\x00"+code]; dup {
+				dupQuota = code
+				b.skip(f, sheet, r, fmt.Sprintf("同一清单（%s）重复挂定额 %s——只取第一块（第 %d 行），这一块连同其下明细不导入；要加量改第一块的换算系数或含量，不要复制一块", itemCode, code, first))
+				continue
+			}
+			blockRow[itemCode+"\x00"+code] = r
 			factor := num(cQty, r)
 			if factor < 0 {
 				b.Warnings = append(b.Warnings,
@@ -507,12 +524,17 @@ func parseUnitPriceSheet(f *excelize.File, sheet string, b *ProjectBundle) error
 				ItemCode: itemCode, Code: code, Title: title,
 				Unit: strings.TrimSpace(cellAt(f, sheet, r, cUnit)), Factor: factor,
 				Row: r, Amount: num(cAmount, r),
+				Note: strings.TrimSpace(cellAt(f, sheet, r, cNote)),
 			})
 		case level != "" && isKnownKind(normalizeKind(level)):
 			if code == "" && num(cQty, r) == 0 {
 				continue // 没用到的明细槽（取价公式是样表预置的，不算「行上有东西」）
 			}
 			if quotaCode == "" {
+				if dupQuota != "" {
+					b.skip(f, sheet, r, fmt.Sprintf("明细行「%s」属于重复挂接的定额 %s 第二块，随块跳过", code, dupQuota))
+					continue
+				}
 				b.skip(f, sheet, r, fmt.Sprintf("明细行「%s」上方没有可用的定额行（定额行缺编码或被跳过），整行跳过", code))
 				continue
 			}

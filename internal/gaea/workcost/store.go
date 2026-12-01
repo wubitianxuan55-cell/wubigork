@@ -812,22 +812,29 @@ func (s *Store) ResourceIndex() (map[string]Resource, error) {
 // 含量行的 Title/Spec/Unit/Kind 若为空，自动从被引用的资源补齐（定额表只需
 // 填 resource_code + quantity，展示字段由资源库派生，避免两处维护同一事实）。
 func (s *Store) SaveQuota(q Quota, idx map[string]Resource) (*Quota, error) {
+	saved, _, err := s.SaveQuotaWithRevision(q, idx, "")
+	return saved, err
+}
+
+// SaveQuotaWithRevision 保存定额，并返回这次更新留下的修订快照（新建、或内容没变的
+// 重复保存为 nil）。by 是改动来源，写进快照：save_quota / 项目导入：<文件名> / 界面编辑。
+func (s *Store) SaveQuotaWithRevision(q Quota, idx map[string]Resource, by string) (*Quota, *QuotaRevision, error) {
 	if err := s.requireDB(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	saved, err := s.saveQuota(tx, q, idx)
+	saved, rev, err := s.saveQuota(tx, q, idx, by)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return saved, nil
+	return saved, rev, nil
 }
 
 // ValidateQuota 定额入库前的规矩校验（SaveQuota 与演练共用，规矩见 rules.go）：
@@ -863,10 +870,11 @@ func (s *Store) ValidateQuota(q *Quota) error {
 }
 
 // saveQuota 定额落库的主体：在调用方给的句柄/事务上执行（借鉴生成要与改挂清单行
-// 同一个事务，所以不开自己的事务）。
-func (s *Store) saveQuota(ex executor, q Quota, idx map[string]Resource) (*Quota, error) {
+// 同一个事务，所以不开自己的事务）。既有定额被改写前先留修订快照（quotarevision.go；
+// by = 改动来源），内容没变时第二个返回值为 nil。
+func (s *Store) saveQuota(ex executor, q Quota, idx map[string]Resource, by string) (*Quota, *QuotaRevision, error) {
 	if err := s.ValidateQuota(&q); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if q.Status == "" {
 		q.Status = "现行"
@@ -874,13 +882,14 @@ func (s *Store) saveQuota(ex executor, q Quota, idx map[string]Resource) (*Quota
 	if idx == nil {
 		var err error
 		if idx, err = s.ResourceIndex(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	now := nowText()
 
 	var existID int64
 	var createdAt string
+	var rev *QuotaRevision
 	e := ex.QueryRow(`SELECT id, created_at FROM gf_quotas WHERE code=?`, q.Code).Scan(&existID, &createdAt)
 	// 注意：e 在命中/未命中两路上都会被复用，故下面各分支一律显式判定并立即
 	// 处置，不把「上一步的错误值」带到后续成功路径（这正是 SaveResource 早期
@@ -891,6 +900,12 @@ func (s *Store) saveQuota(ex executor, q Quota, idx map[string]Resource) (*Quota
 		if createdAt != "" {
 			q.CreatedAt = createdAt
 		}
+		// 修订留痕：旧的头字段与含量行在下面的 UPDATE / DELETE 之后就没了。
+		var eRev error
+		rev, eRev = s.saveQuotaRevision(ex, q, by)
+		if eRev != nil {
+			return nil, nil, eRev
+		}
 		if _, err := ex.Exec(`
 UPDATE gf_quotas SET title=?, specialty=?, chapter=?, unit=?, category_path=?,
   base_labor=?, base_material=?, base_machine=?, source=?, region=?, price_date=?,
@@ -898,13 +913,13 @@ UPDATE gf_quotas SET title=?, specialty=?, chapter=?, unit=?, category_path=?,
 			q.Title, q.Specialty, q.Chapter, q.Unit, q.CategoryPath,
 			q.BaseLabor, q.BaseMaterial, q.BaseMachine, q.Source, q.Region, q.PriceDate,
 			q.Note, q.Status, q.OrigCode, q.DerivedFrom, now, q.ID); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	case sql.ErrNoRows:
 		// 新定额授自有码（D + 专业2 + 章节2 + 流水3，见 gcode.go）。
 		gcode, e1 := s.newQuotaGCode(ex, &q)
 		if e1 != nil {
-			return nil, e1
+			return nil, nil, e1
 		}
 		q.GCode = gcode
 		res, e2 := ex.Exec(`
@@ -915,11 +930,11 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			q.BaseLabor, q.BaseMaterial, q.BaseMachine, q.Source, q.Region, q.PriceDate,
 			q.Note, q.Status, q.OrigCode, q.DerivedFrom, now, now)
 		if e2 != nil {
-			return nil, e2
+			return nil, nil, e2
 		}
 		q.ID, _ = res.LastInsertId()
 	default:
-		return nil, e
+		return nil, nil, e
 	}
 	if q.CreatedAt == "" {
 		q.CreatedAt = now
@@ -927,7 +942,7 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 	q.UpdatedAt = now
 
 	if _, err := ex.Exec(`DELETE FROM gf_quota_items WHERE quota_code=?`, q.Code); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range q.Items {
 		it := &q.Items[i]
@@ -963,10 +978,10 @@ INSERT INTO gf_quota_items(quota_code, resource_code, kind, title, spec, unit,
 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			it.QuotaCode, it.ResourceCode, it.Kind, it.Title, it.Spec, it.Unit,
 			it.Quantity, it.ResourcePrice, it.LossRate, it.Note, i, now, now); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return &q, nil
+	return &q, rev, nil
 }
 
 // GetQuota 按编码读取定额及其含量行。

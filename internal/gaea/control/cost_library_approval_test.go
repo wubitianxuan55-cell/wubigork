@@ -50,6 +50,8 @@ func TestCostLibraryArgsNoWrite(t *testing.T) {
 		{"提交导入正式=写库", map[string]any{"action": "import_commit", "import_id": "imp-1"}, false},
 		// 生成测算模版（六表，2026-11-25）：只读库、只在工作区新增一个文件，不写库。
 		{"生成测算模版不写库", map[string]any{"action": "template", "template": map[string]any{"specialty": "市政", "region": "重庆中心城区"}}, true},
+		// 定额修订历史（2026-12-01）：只读。
+		{"定额修订历史只读", map[string]any{"action": "quota_history", "code": "A"}, true},
 	}
 	for _, tc := range cases {
 		b, _ := json.Marshal(tc.args)
