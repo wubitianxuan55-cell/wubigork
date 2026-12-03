@@ -9,6 +9,7 @@ import { Table } from "../../icons";
 import type { XlsxCell, XlsxSheet } from "../../lib/types";
 import { condStyleFor } from "../../lib/xlsxCondFmt";
 import { colToLetter, formatCellValue, parseRef } from "./numFmt";
+import { readablePair } from "./readablePair";
 
 export function SheetGrid({
   sheet,
@@ -199,17 +200,20 @@ export function SheetGrid({
                 const isEditing = editingRef === ref;
                 const isFrozenRow = freezeRow > 0 && r <= freezeRow;
                 const isColSelected = selectedCol === letter;
-                // 条件格式命中：fill/fontColor/bold 整体覆盖基础样式（Excel 语义）
+                // 条件格式命中：fill/fontColor/bold 整体覆盖基础样式（Excel 语义）。
+                // 文件色对经 readablePair 调和（深色模式根修 2026-12-03）：只给
+                // fill/只给 fontColor 时按亮度补齐另一侧，浅字不再落文件浅底隐形。
                 const cond = condStyleFor(sheet.condRules, ref, cell);
-                const displayBackground = cond?.fill
-                  ? `#${cond.fill}`
-                  : cell?.style?.fill
-                    ? `#${cell.style.fill}`
-                    : isFrozenRow
-                      ? "var(--bg)"
-                      : isColSelected
-                         ? "var(--gaea-accent-soft)"
-                        : undefined;
+                const readable = readablePair(
+                  cond?.fill ?? cell?.style?.fill,
+                  cond?.fontColor ?? cell?.style?.fontColor,
+                );
+                const displayBackground = readable.background
+                  ?? (isFrozenRow
+                    ? "var(--bg)"
+                    : isColSelected
+                      ? "var(--gaea-accent-soft)"
+                      : undefined);
                 return (
                   <td
                     key={ref}
@@ -238,11 +242,7 @@ export function SheetGrid({
                         : cell?.style?.strike
                           ? "line-through"
                           : undefined,
-                      color: cond?.fontColor
-                        ? `#${cond.fontColor}`
-                        : cell?.style?.fontColor
-                          ? `#${cell.style.fontColor}`
-                          : undefined,
+                      color: readable.color,
                       background: displayBackground,
                       textAlign: (cell?.style?.align as CSSProperties["textAlign"]) ?? undefined,
                       whiteSpace: isFrozenRow ? "nowrap" : cell?.style?.wrap ? "pre-wrap" : "nowrap",

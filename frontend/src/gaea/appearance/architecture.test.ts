@@ -48,7 +48,14 @@ describe('gaea 四层外观架构', () => {
     files.push(join(frontendRoot, 'App.tsx'))
     const literal = /#(?:[0-9a-f]{3,8})\b|rgba?\(\s*\d|hsla?\(\s*\d/i
     const violations = files.flatMap((file) => {
-      const source = stripComments(readFileSync(file, 'utf8'))
+      // S2.2 约定：行内 `// hex-exempt` 标记豁免整行（品牌识别色/主题无关
+      // 对比常量等，如 xlsxpreview/readablePair.ts）。先按行摘除再注释剥离。
+      const source = stripComments(
+        readFileSync(file, 'utf8')
+          .split('\n')
+          .filter((line) => !line.includes('hex-exempt'))
+          .join('\n'),
+      )
       return literal.test(source) ? [relative(repoFrontend, file)] : []
     })
     expect(violations).toEqual([])
