@@ -24,7 +24,7 @@ func (genuiValidate) Name() string { return "genui_validate" }
 func (genuiValidate) ReadOnly() bool { return true }
 
 func (genuiValidate) Description() string {
-	return "Validate a genui fence JSON spec before emitting it. Returns ✅ OK（N 节点）or ❌ with paths/fields to fix. Use for any complex spec (≥3 components or a table)."
+	return "genui 围栏发前校验（结构闸，只读）：JSON 语法、根形状、64 类组件白名单与上限。返回 ✅ OK（N 节点）或 ❌ 带路径/字段的诊断。复杂规格（≥3 组件或表格/图表/表单）发前必跑；最终以渲染器为准（新类型字段级校验由渲染器兜底）。"
 }
 
 func (genuiValidate) Schema() json.RawMessage {
@@ -38,7 +38,7 @@ func (genuiValidate) Schema() json.RawMessage {
 }
 
 func (genuiValidate) CompactDescription() string {
-	return "Validate a genui fence JSON spec before emitting it."
+	return "genui 围栏发前校验(只读结构闸:JSON语法/根形状/64类白名单与上限;复杂规格必跑,渲染器为最终权威)"
 }
 
 func (genuiValidate) CompactSchema() json.RawMessage {

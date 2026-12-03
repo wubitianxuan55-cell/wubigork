@@ -1,8 +1,12 @@
 // 办公 UI 面板 store：模型以 panel:true 围栏投递的常驻会话级工作台。
 // 内容随会话隔离（内存）；历史重放按消息顺序重发即可收敛终态。
+// vendored 切换（2026-12-03）：append 合并语义收编上游 shared/panel-merge
+// （tabs 按标签合并、computed 汇聚、标题继承），replace 语义不变；
+// 发布去重（seen 指纹窗口）是 gaea 对 resync 的加固，保留。
 import { create } from "zustand";
-import type { GenuiSpec } from "../../genui";
-import { GENUI_LIMITS } from "../../genui/spec";
+import type { GenuiSpec } from "../../genui/vendor/client/spec.ts";
+import { GENUI_LIMITS } from "../../genui/vendor/client/genui-runtime/limits.ts";
+import { mergePanelSpecs } from "../../genui/vendor/shared/panel-merge.ts";
 import { fingerprint } from "../../genui/fingerprint";
 
 export interface GenuiPanelSession {
@@ -23,25 +27,8 @@ export function sanitizeSessionKey(path?: string): string {
   return path ? path.replace(/[\\/:*?"<>|]/g, "_") : "unsaved";
 }
 
-function mergeAppend(existing: GenuiSpec | undefined, add: GenuiSpec): GenuiSpec {
-  if (existing === undefined) return add;
-  const existingTabs = existing.items.find((i) => i.type === "tabs");
-  const addTabs = add.items.find((i) => i.type === "tabs");
-  if (existingTabs?.type === "tabs" && addTabs?.type === "tabs") {
-    const merged = [...existingTabs.tabs];
-    for (const tab of addTabs.tabs) {
-      const hit = merged.find((m) => m.label === tab.label);
-      if (hit) hit.items = [...hit.items, ...tab.items];
-      else merged.push(tab);
-    }
-    const items = existing.items.map((i) => (i.type === "tabs" ? { ...i, tabs: merged } : i));
-    return { ...existing, items: clipItems(items) };
-  }
-  return { ...existing, items: clipItems([...existing.items, ...add.items]) };
-}
-
 function clipItems(items: GenuiSpec["items"]): GenuiSpec["items"] {
-  // FE6-19：原为字面量 200，与 GENUI_LIMITS.maxNodes/spec 双口径；改为同源。
+  // FE6-19：与 GENUI_LIMITS.maxNodes 同源（上游面板 200 节点上限语义）。
   const budget = GENUI_LIMITS.maxNodes;
   return items.slice(0, budget);
 }
@@ -73,8 +60,13 @@ export const useGenuiPanelStore = create<GenuiPanelState>()((set) => ({
         const oldest = seen.values().next().value;
         if (oldest !== undefined) seen.delete(oldest);
       }
-      const content =
-        spec.append === true ? mergeAppend(prev.content, spec) : { ...spec, append: undefined, panel: undefined };
+      let content: GenuiSpec;
+      if (spec.append === true) {
+        const merged = mergePanelSpecs(prev.content ?? null, spec);
+        content = { ...merged, items: clipItems(merged.items) };
+      } else {
+        content = { ...spec, append: undefined, panel: undefined };
+      }
       return {
         sessions: {
           ...s.sessions,

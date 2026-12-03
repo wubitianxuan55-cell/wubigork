@@ -20,7 +20,7 @@ describe("Markdown 本地文件预览", () => {
         <Markdown text={`摘要\n${fence}`} genuiKey="a1" />
       </GenuiScopeProvider>,
     );
-    expect(container.querySelector(".gui-stat")).toBeTruthy();
+    expect(container.querySelector('[class*="stat"]')).toBeTruthy();
     expect(screen.getByText("营收")).toBeTruthy();
 
     const panelFence =
@@ -328,7 +328,7 @@ describe("Markdown GenUI 稳定性（办公表格闪烁回归）", () => {
         <Markdown text={`开场\n${fence}`} genuiKey="fx1" />
       </GenuiScopeProvider>,
     );
-    const block = view.container.querySelector(".gui-block");
+    const block = view.container.querySelector('[class*="block"]');
     expect(block).toBeTruthy();
 
     view.rerender(
@@ -336,7 +336,7 @@ describe("Markdown GenUI 稳定性（办公表格闪烁回归）", () => {
         <Markdown text={`开场\n${fence}\n\n补充说明一段。`} genuiKey="fx1" />
       </GenuiScopeProvider>,
     );
-    const after = view.container.querySelector(".gui-block");
+    const after = view.container.querySelector('[class*="block"]');
     expect(after).toBeTruthy();
     expect(after).toBe(block);
   });

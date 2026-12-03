@@ -63,7 +63,7 @@ describe("聊天 markdown 缝渲染 GenUI", () => {
     expect(screen.getByText("四个维度")).toBeTruthy();
     expect(screen.getByText("无常")).toBeTruthy();
     expect(screen.getByText("梦醒即逝。")).toBeTruthy();
-    expect(document.querySelector(".gui-list-record")).toBeTruthy();
+    expect(document.querySelector('[class*="list"]')).toBeTruthy();
   });
 });
 

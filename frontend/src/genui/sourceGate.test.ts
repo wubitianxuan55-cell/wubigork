@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { genuiPlaceholderUrl, genuiSourceExceedsLimit } from "./sourceGate";
-import { splitGenuiFences } from "./parse";
+import { splitGenuiFences } from "./markdownFence";
 
 describe("GenUI source guard", () => {
   it("uses a stable .invalid placeholder and rejects oversized sources before scanning fences", () => {

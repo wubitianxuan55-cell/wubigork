@@ -1,20 +1,17 @@
 // 交互状态持久化：答案/锁定/字段值，按 stateKey 存取，LRU 有界。
 // 与上游语义一致：只存交互值，不存正文/spec；password 值永不落库。
+// vendored 切换（2026-12-03）：状态形状收编上游 BlockInteractionState
+// （补 multiAnswers 复选组），gaea 以 native host 模式自管持久化
+// （UpstreamBlock initialState/onStateChange 桥），键沿用 gaea.genui.interaction。
 
-import { GENUI_LIMITS } from "./spec";
+import type { BlockInteractionState } from "./vendor/client/interaction-store.ts";
+import { GENUI_LIMITS } from "./vendor/client/genui-runtime/limits.ts";
 
 const STORE_KEY = "gaea.genui.interaction";
-// 节点上限与守卫/面板同源（FE6-19：原为字面量 200，调预算时会与守卫口径漂移）。
+// 块数上限与守卫/面板同源（FE6-19：原为字面量 200，调预算时会与守卫口径漂移）。
 const MAX_BLOCKS = GENUI_LIMITS.maxNodes;
 
-export interface BlockInteractionState {
-  /** radio group → 选中项 label。 */
-  answers?: Record<string, string>;
-  /** submit 本地判卷后锁定。 */
-  locked?: boolean;
-  /** 带 id 的输入值（password 已剥离）。 */
-  fields?: Record<string, string>;
-}
+export type { BlockInteractionState };
 
 interface StoreShape {
   order: string[];

@@ -13,6 +13,13 @@ const TEST_MAX_WORKERS = Math.max(4, Math.min(8, Math.floor(logical / 2)))
 
 // 上游 vendor 树引用的 DSH 包走 shim（与 tsconfig.contextui.json 同一映射）。
 // vitest 4 的 projects 不继承根 resolve，所以做成常量显式注入两个项目。
+// DSH 上下文插件版本（vendor meta 与运行监测「上游插件」面板共用；同步时
+// 与 scripts/sync-dsh-context.mjs 的 --tag 一并改）。
+const CTX_DEFINES = {
+  __DSH_CTX_VERSION__: JSON.stringify('0.88.0'),
+  __DSH_CTX_REPO__: JSON.stringify('https://github.com/bowenliang123/dsh-context'),
+}
+
 const SHIM_ALIAS = {
   '@deepseek-ai/dsh-client-ui-primitives': fileURLToPath(new URL('./src/gaea/contextui/shim/primitives.tsx', import.meta.url)),
   '@deepseek-ai/dsh-util-workspace-path': fileURLToPath(new URL('./src/gaea/contextui/shim/workspacePath.ts', import.meta.url)),
@@ -65,10 +72,7 @@ function wailsCompatPlugin() {
 export default defineConfig({
   plugins: [react(), tailwindcss(), wailsCompatPlugin()],
   resolve: { alias: SHIM_ALIAS },
-  define: {
-    __DSH_CTX_VERSION__: JSON.stringify('0.88.0'),
-    __DSH_CTX_REPO__: JSON.stringify('https://github.com/bowenliang123/dsh-context'),
-  },
+  define: { ...CTX_DEFINES },
   test: {
     // 双项目拆环境（2026-11-12 成本刀）：全量 4301 用例的实际执行只占 CPU
     // 总账 ~12.5%（544s），其余 ~87.5% 是每文件固定开销——模块 import
@@ -94,6 +98,7 @@ export default defineConfig({
     projects: [
       {
         resolve: { alias: SHIM_ALIAS },
+        define: { ...CTX_DEFINES },
         test: {
           name: 'logic',
           environment: 'node',
@@ -104,6 +109,7 @@ export default defineConfig({
       },
       {
         resolve: { alias: SHIM_ALIAS },
+        define: { ...CTX_DEFINES },
         test: {
           name: 'ui',
           environment: 'jsdom',

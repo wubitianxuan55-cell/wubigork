@@ -112,6 +112,8 @@ export function subjectOf(name: string, args: string): string {
     case "chart_gen":
     case "diagram_gen":
       return str(a, "title");
+    case "echart_render":
+      return "ECharts";
     case "schedule_get":
     case "schedule_apply":
     case "schedule_analyze":
@@ -353,6 +355,12 @@ export function summarize(name: string, args: string, output?: string, error?: s
       if (!type) return "";
       const n = Number(text.match(/数据点:\s*(\d+)/)?.[1] ?? text.match(/类别:\s*(\d+)/)?.[1] ?? 0);
       return n > 0 ? `${type} · ${countOf(n, "tool.pointOne", "tool.pointOther")}` : type;
+    }
+    case "echart_render": {
+      const text = extractOutputFromEnvelope(output);
+      const size = text.match(/尺寸\s*(\d+x\d+)/)?.[1];
+      const bytes = text.match(/（(\d+) 字节/)?.[1];
+      return size !== undefined ? `PNG ${size}${bytes ? ` · ${(Number(bytes) / 1024).toFixed(0)}KB` : ""}` : "";
     }
     case "diagram_gen": {
       // diagram_gen 返回裸 JSON（非 ToolEnvelope）

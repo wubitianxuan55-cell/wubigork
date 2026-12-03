@@ -3,67 +3,135 @@ package genui
 import (
 	"fmt"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 // limits_sync_test.go —— X1-07 的机器守卫 + GA2-05 的「常量真的被执行」守卫。
 //
-// 1) TestGenuiLimitsSync：Go 侧常量集（limits.go）↔ frontend/src/genui/limits.ts
-//    逐字节相同。手改 TS、或改 Go 后忘记重新生成，这里都会红——前端 spec.ts 的
-//    GENUI_LIMITS / GENUI_NODE_TYPES 正是从这个生成物构造的。
-//    重新生成： GAEA_GENUI_LIMITS_UPDATE=1 go test -run TestGenuiLimitsSync ./internal/gaea/genui/
+// 1) TestGenuiLimitsSync：vendored 切换（2026-12-03）后方向反转——vendor
+//    （frontend/src/genui/vendor 的上游 limits.ts / schema.ts / guard.ts）是
+//    唯一真相源，Go 侧 limits.go 由 scripts/sync-dsh-genui.mjs --go 派生。
+//    本测试解析 vendor 原文，逐值断言 Go 常量与其一致：升级后忘跑 --go、
+//    或手改 limits.go，这里都会红。
 //
-// 2) TestEveryLimitIsEnforced：为每个上限常量构造"刚刚超限"的规格，断言
-//    ValidateSpec 判非法。GA2-05 的根因是常量声明后零引用（Go 不报未使用常量、
-//    lint 兜不住），本测试让"新增常量但忘了接校验"当场失败。
+// 2) TestEveryLimitIsEnforced：为 ValidateSpec 实际执行的上限构造"刚刚超限"
+//    的规格断言判非法（GA2-05）。上游新增的渲染器专属上限（maxTabs 等）
+//    由 vendored 渲染器执行，不在 Go 校验面，故只点名 Go 实际执行的条目。
 
-// limitsTSPath 是前端生成物的仓内路径（相对本包目录）。
-const limitsTSPath = "../../../frontend/src/genui/limits.ts"
+// vendorLimitsTSPath / vendorSchemaTSPath / vendorGuardTSPath 是 vendor 原文
+// 的仓内路径（相对本包目录）。
+const (
+	vendorLimitsTSPath = "../../../frontend/src/genui/vendor/client/genui-runtime/limits.ts"
+	vendorSchemaTSPath = "../../../frontend/src/genui/vendor/client/genui-runtime/schema.ts"
+	vendorGuardTSPath  = "../../../frontend/src/genui/vendor/client/guard.ts"
+)
 
-// renderLimitsTS 渲染生成物内容（生成与校验共用同一函数，故两侧不可能漂移）。
-func renderLimitsTS() string {
-	var b strings.Builder
-	b.WriteString("// Code generated from internal/gaea/genui/limits.go — DO NOT EDIT MANUALLY.\n")
-	b.WriteString("// 单一真相源在 Go 侧（审计 2026-10-02 X1-07）；重新生成：\n")
-	b.WriteString("//   GAEA_GENUI_LIMITS_UPDATE=1 go test -run TestGenuiLimitsSync ./internal/gaea/genui/\n")
-	b.WriteString("// 由 limits_sync_test.go 的 TestGenuiLimitsSync 逐字节校验（手改必红）。\n\n")
-	b.WriteString("/** Go 侧 genui 上限常量（唯一真相源；spec.ts 在此之上补渲染器专属上限）。 */\n")
-	b.WriteString("export const GENUI_GO_LIMITS = {\n")
-	for _, e := range Limits {
-		fmt.Fprintf(&b, "  %s: %d,\n", e.Name, e.Value)
+// parseVendorLimits 从 vendor limits.ts 的 GENUI_LIMITS 对象块解析 name→value
+//（与 scripts/sync-dsh-genui.mjs --go 同一提取口径）。
+func parseVendorLimits(t *testing.T) map[string]int {
+	t.Helper()
+	raw, err := os.ReadFile(vendorLimitsTSPath)
+	if err != nil {
+		t.Fatalf("读 vendor limits.ts 失败（%s）: %v", vendorLimitsTSPath, err)
 	}
-	b.WriteString("} as const;\n\n")
-	b.WriteString("/** Go 侧合法组件 type 白名单（唯一真相源；spec.ts 用它构造 GENUI_NODE_TYPES）。 */\n")
-	b.WriteString("export const GENUI_GO_NODE_TYPES: readonly string[] = [\n")
-	for _, t := range NodeTypeList() {
-		fmt.Fprintf(&b, "  %q,\n", t)
+	src := string(raw)
+	start := strings.Index(src, "export const GENUI_LIMITS")
+	if start < 0 {
+		t.Fatal("vendor limits.ts 结构变了：找不到 GENUI_LIMITS")
 	}
-	b.WriteString("];\n")
-	return b.String()
+	end := strings.Index(src[start:], "\n}")
+	block := src[start:start+end]
+	// 数值允许 12_000 分隔符；注释行与文档不含 `name: 数字,` 形态。
+	// RE2 的 $ 不吃 \r（vendor 检出可能 CRLF），行尾显式容忍 \r。
+	re := regexp.MustCompile(`(?m)^\s{2}([A-Za-z]\w*): ([\d_]+),\r?$`)
+	out := map[string]int{}
+	for _, m := range re.FindAllStringSubmatch(block, -1) {
+		v, err := strconv.Atoi(strings.ReplaceAll(m[2], "_", ""))
+		if err != nil {
+			t.Fatalf("vendor limits 数值解析失败 %s: %v", m[2], err)
+		}
+		out[m[1]] = v
+	}
+	if len(out) < 40 {
+		t.Fatalf("vendor limits 解析过少（%d 条）——结构核对", len(out))
+	}
+	return out
 }
 
-// TestGenuiLimitsSync 双向断言：Go 常量集 == 前端生成物（逐字节）。
-func TestGenuiLimitsSync(t *testing.T) {
-	want := renderLimitsTS()
-	if os.Getenv("GAEA_GENUI_LIMITS_UPDATE") == "1" {
-		if err := os.WriteFile(limitsTSPath, []byte(want), 0o644); err != nil {
-			t.Fatalf("重新生成 %s 失败: %v", limitsTSPath, err)
-		}
-		t.Logf("已从 Go 常量重新生成 %s", limitsTSPath)
-		return
-	}
-	got, err := os.ReadFile(limitsTSPath)
+// parseVendorTypes 从 vendor schema.ts 的 RAW_COMPONENT_SCHEMAS 键与 guard.ts
+// 修复 case 提取 type 白名单（与 --go 同一口径）。
+func parseVendorTypes(t *testing.T) map[string]bool {
+	t.Helper()
+	schemaRaw, err := os.ReadFile(vendorSchemaTSPath)
 	if err != nil {
-		t.Fatalf("读前端生成物失败（%s）: %v；先跑 GAEA_GENUI_LIMITS_UPDATE=1 生成", limitsTSPath, err)
+		t.Fatalf("读 vendor schema.ts 失败: %v", err)
 	}
-	if string(got) != want {
-		t.Fatalf("Go 常量与前端生成物已漂移（%s）：\n--- got ---\n%s\n--- want ---\n%s\n"+
-			"修法：GAEA_GENUI_LIMITS_UPDATE=1 go test -run TestGenuiLimitsSync ./internal/gaea/genui/",
-			limitsTSPath, got, want)
+	guardRaw, err := os.ReadFile(vendorGuardTSPath)
+	if err != nil {
+		t.Fatalf("读 vendor guard.ts 失败: %v", err)
 	}
-	if len(Limits) == 0 || len(NodeTypeList()) != 34 {
-		t.Fatalf("常量表异常：限值 %d 条，type %d 个（应为 34）", len(Limits), len(NodeTypeList()))
+	out := map[string]bool{}
+	// RAW 条目两种形态：多行 `name: {` 与单行 `name: schema(...)`（与 --go 同口径）。
+	// 同款边界切片：RAW 块之外还有同名形态的键（如 options），整文件扫会误收。
+	rawSrc := string(schemaRaw)
+	rawStart := strings.Index(rawSrc, "const RAW_COMPONENT_SCHEMAS")
+	rawEnd := strings.Index(rawSrc[rawStart:], "\n}")
+	if rawStart < 0 || rawEnd < 0 {
+		t.Fatal("vendor schema.ts 结构变了：找不到 RAW_COMPONENT_SCHEMAS 边界")
+	}
+	keyRe := regexp.MustCompile(`(?m)^  ([a-z][a-z-]*): (?:\{|schema\()`)
+	caseRe := regexp.MustCompile(`case '([a-z][a-z-]*)': \{`)
+	for _, m := range keyRe.FindAllStringSubmatch(rawSrc[rawStart:rawStart+rawEnd], -1) {
+		out[m[1]] = true
+	}
+	for _, m := range caseRe.FindAllStringSubmatch(string(guardRaw), -1) {
+		out[m[1]] = true
+	}
+	if len(out) < 55 {
+		t.Fatalf("vendor types 解析过少（%d 个）——结构核对", len(out))
+	}
+	return out
+}
+
+// TestGenuiLimitsSync 逐值断言：Go 常量 == vendor 原文。
+func TestGenuiLimitsSync(t *testing.T) {
+	vendor := parseVendorLimits(t)
+	declared := map[string]int{}
+	// gaea 宿主策略闸（非上游派生），不在 vendor 里，跳过 vendor 对账。
+	gaeaHostLimits := map[string]bool{"maxFenceBody": true, "maxErrors": true}
+	for _, e := range Limits {
+		declared[e.Name] = e.Value
+		if gaeaHostLimits[e.Name] {
+			continue
+		}
+		if v, ok := vendor[e.Name]; !ok {
+			t.Errorf("Go Limits 条目 %q 在 vendor 中已不存在——升级后重跑 scripts/sync-dsh-genui.mjs --go", e.Name)
+		} else if v != e.Value {
+			t.Errorf("Go %s=%d 与 vendor=%d 漂移", e.Name, e.Value, v)
+		}
+	}
+	for name := range vendor {
+		if _, ok := declared[name]; !ok {
+			t.Errorf("vendor 新增上限 %q 未进 Go（重跑 scripts/sync-dsh-genui.mjs --go）", name)
+		}
+	}
+	vendorTypes := parseVendorTypes(t)
+	goTypes := NodeTypeList()
+	for _, typ := range goTypes {
+		if !vendorTypes[typ] {
+			t.Errorf("Go 白名单多出 vendor 没有的 type %q", typ)
+		}
+	}
+	for typ := range vendorTypes {
+		if !nodeTypes[typ] {
+			t.Errorf("vendor type %q 未进 Go 白名单（重跑 scripts/sync-dsh-genui.mjs --go）", typ)
+		}
+	}
+	if len(Limits) == 0 || len(goTypes) < 55 {
+		t.Fatalf("常量表异常：限值 %d 条，type %d 个", len(Limits), len(goTypes))
 	}
 }
 

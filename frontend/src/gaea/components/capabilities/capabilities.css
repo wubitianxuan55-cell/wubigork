@@ -1536,3 +1536,93 @@
     grid-column: 2;
   }
 }
+
+/* ── 上游插件 tab（VendorPluginsSection，能力区第四块，2026-12-03）：vendored 上游组件版本与同步 ── */
+.vp-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.vp-row {
+  border: 1px solid var(--color-border);
+  border-radius: var(--md-sys-radius-md, 8px);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vp-row__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vp-row__head strong {
+  font-size: 12.5px;
+  color: var(--color-text);
+}
+.vp-badge {
+  border-radius: 8px; /* 16px 高徽章的满胶囊（外观契约 ≤20px 尺度） */
+  padding: 1px 9px;
+  font-size: 10.5px;
+}
+.vp-badge--muted {
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+.vp-badge--fresh {
+  border: 1px solid color-mix(in srgb, var(--gaea-state-success) 55%, transparent);
+  color: var(--gaea-state-success);
+  background: color-mix(in srgb, var(--gaea-state-success) 10%, transparent);
+}
+.vp-badge--stale {
+  border: 1px solid color-mix(in srgb, var(--gaea-state-warning) 55%, transparent);
+  color: var(--gaea-state-warning);
+  background: color-mix(in srgb, var(--gaea-state-warning) 12%, transparent);
+}
+.vp-refresh {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  padding: 2px 5px;
+  cursor: pointer;
+}
+.vp-refresh:hover {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-text-secondary) 12%, transparent);
+}
+.vp-row__kv {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+}
+.vp-row__kv code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  color: var(--color-text);
+}
+.vp-dim {
+  opacity: 0.72;
+  margin-left: 4px;
+}
+.vp-link {
+  margin-left: 8px;
+  color: var(--gaea-glow, var(--color-primary));
+}
+.vp-sync {
+  border-top: 1px dashed var(--color-border);
+  padding-top: 5px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+.vp-sync code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--gaea-state-warning);
+  word-break: break-all;
+}

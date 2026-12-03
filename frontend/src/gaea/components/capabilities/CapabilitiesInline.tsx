@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Globe, Cpu, Plus, RefreshCw, Wand2 } from "../../icons";
+import { Blocks, Globe, Cpu, Plus, RefreshCw, Wand2 } from "../../icons";
 import { app } from "../../lib/bridge";
 import { useT } from "../../lib/i18n";
 import { useCapabilitiesData } from "../../hooks/useCapabilitiesData";
 import { ServerGroup, FailedServersNotice, AddServerForm } from "./ServersSection";
 import { ToolsTabContent } from "./ToolsSection";
 import { SkillsSection } from "./SkillsSection";
+import { VendorPluginsSection } from "./VendorPluginsSection";
 import "./capabilities.css";
 
 // CapabilitiesInline — 能力面板内联主体（设置中枢批 4 从 CapabilitiesPanel 拆出
@@ -14,9 +15,9 @@ import "./capabilities.css";
 // 抽屉版包 ResizableDrawer+DrawerHeader，内联版顶部自带 summary+reload 工具行
 // （原抽屉头部 reload 按钮随主体走，两版同位）。
 
-type CapTab = "servers" | "tools" | "skills";
+type CapTab = "servers" | "tools" | "skills" | "plugins";
 
-const TAB_ORDER: CapTab[] = ["servers", "tools", "skills"];
+const TAB_ORDER: CapTab[] = ["servers", "tools", "skills", "plugins"];
 
 export function CapabilitiesInline({
   toolCounts = {},
@@ -40,6 +41,7 @@ export function CapabilitiesInline({
     servers: null,
     tools: null,
     skills: null,
+    plugins: null,
   });
   const [expandedSkills, setExpandedSkills] = useState<Set<string>>(() => new Set());
   const [expandedErrors, setExpandedErrors] = useState<Set<string>>(() => new Set());
@@ -94,6 +96,7 @@ export function CapabilitiesInline({
     { key: "servers", label: t("caps.connectorsTab"), shortLabel: "MCP", icon: <Globe size={13} aria-hidden />, count: view?.servers.length },
     { key: "tools", label: "工具", shortLabel: "工具", icon: <Cpu size={13} aria-hidden /> },
     { key: "skills", label: t("caps.skillsTab"), shortLabel: "技能", icon: <Wand2 size={13} aria-hidden />, count: view?.skills.length },
+    { key: "plugins", label: "上游插件", shortLabel: "上游插件", icon: <Blocks size={13} aria-hidden />, count: 2 },
   ];
 
   const selectTab = (next: CapTab, focus = false) => {
@@ -309,6 +312,18 @@ export function CapabilitiesInline({
               {visitedTabs.has("skills") && (
                 <SkillsSection skills={view.skills} counts={skillCounts} usage={skillUsage} expanded={expandedSkills} onToggle={toggleSkill} />
               )}
+            </div>
+          </div>
+
+          <div
+            className="caps-panel caps-panel--scroll"
+            role="tabpanel"
+            id={`${tabId}-panel-plugins`}
+            aria-labelledby={`${tabId}-tab-plugins`}
+            hidden={tab !== "plugins"}
+          >
+            <div className="caps-scroll-body">
+              {visitedTabs.has("plugins") && <VendorPluginsSection />}
             </div>
           </div>
         </>

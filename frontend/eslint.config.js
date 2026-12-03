@@ -19,6 +19,8 @@ export default defineConfig([
     '.tmp', // 瞬态产物（esbuild 目检挂具等，gitignored）：bundle 内 legal comments 会触发 eslint 指令错
     // 上游 dsh-context 的原样副本（contextui/vendor）：只读、随上游版本整体替换，不进 gaea 的 lint
     'src/gaea/contextui/vendor',
+    // 上游 dsh-genui 的原样副本（genui/vendor，sync-dsh-genui.mjs 管理）：同上
+    'src/genui/vendor',
   ]),
   {
     files: ['**/*.{ts,tsx}'],
@@ -54,6 +56,8 @@ export default defineConfig([
           'domainColors.test.ts',
           // 守卫测试：断言「这些硬编码 hex 已从源码消失」，hex 字面量就是判据
           'contrast-hex.test.ts',
+          // 亮度调和的测试夹具：断言文件自带色→中性对比色的映射，hex 是判据
+          'readablePair.test.ts',
           // 模板/常量数据（herdsman 提示词模板、绘梦模板、聊天人格色）
           'herdsmanTemplates.ts',
           'imageTemplates.ts',

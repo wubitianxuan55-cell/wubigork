@@ -62,7 +62,11 @@ vi.mock("./SkillsSection", () => ({
   SkillsSection: () => <div data-testid="skills-content">技能列表</div>,
 }));
 
-describe("CapabilitiesInline 三页签", () => {
+vi.mock("./VendorPluginsSection", () => ({
+  VendorPluginsSection: () => <div data-testid="plugins-content">上游插件</div>,
+}));
+
+describe("CapabilitiesInline 四页签", () => {
   afterEach(() => cleanup());
 
   it("方向键切换页签、同步焦点，并在离开后保留已访问内容", () => {
@@ -71,6 +75,7 @@ describe("CapabilitiesInline 三页签", () => {
     const servers = screen.getByRole("tab", { name: /MCP 服务器/ });
     const tools = screen.getByRole("tab", { name: /工具/ });
     const skills = screen.getByRole("tab", { name: /Agent 技能/ });
+    const plugins = screen.getByRole("tab", { name: /上游插件/ });
     expect(screen.queryByTestId("tools-content")).toBeNull();
 
     fireEvent.keyDown(servers, { key: "ArrowRight" });
@@ -79,10 +84,17 @@ describe("CapabilitiesInline 三页签", () => {
     expect(screen.getByTestId("tools-content")).toBeTruthy();
 
     fireEvent.keyDown(tools, { key: "End" });
+    // End = 末位页签：上游插件（2026-12-03 迁入 MCP/技能能力区）
+    expect(plugins.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(plugins);
+    expect(screen.getByTestId("plugins-content")).toBeTruthy();
+    // 工具页已访问且保持挂载，返回时不丢搜索/展开状态。
+    expect(screen.getByTestId("tools-content")).toBeTruthy();
+
+    fireEvent.keyDown(plugins, { key: "ArrowLeft" });
     expect(skills.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(skills);
     expect(screen.getByTestId("skills-content")).toBeTruthy();
-    // 工具页已访问且保持挂载，返回时不丢搜索/展开状态。
-    expect(screen.getByTestId("tools-content")).toBeTruthy();
+    expect(screen.getByTestId("plugins-content")).toBeTruthy();
   });
 });

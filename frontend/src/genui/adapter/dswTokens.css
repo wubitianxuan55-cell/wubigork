@@ -1,0 +1,35 @@
+/* dsh-genui vendor → gaea 主题令牌桥。
+   vendor 的 --dsl-g-* 体系全部锚在宿主 --dsw-alias-* 上（DSH 宿主语义）；
+   gaea 没有这层别名，这里在 :root 一次性声明映射（沿用 dsh-context
+   dswTokens.css 先例：自定义属性在声明处解析，桥必须盖住 vendor 声明点
+   所在子树，:root 是最大作用域）。 */
+
+:root {
+  /* 文本三档 */
+  --dsw-alias-label-primary: var(--color-text, var(--md-sys-color-text, #e6e6e6));
+  --dsw-alias-label-secondary: var(--color-text-secondary, var(--md-sys-color-text-secondary, rgba(230, 230, 230, 0.72)));
+  --dsw-alias-label-tertiary: color-mix(in srgb, var(--dsw-alias-label-primary) 55%, transparent);
+  --dsw-alias-label-caption: color-mix(in srgb, var(--dsw-alias-label-primary) 45%, transparent);
+
+  /* 表面三层 */
+  --dsw-alias-bg-base: var(--color-bg, var(--md-sys-color-surface, #17171c));
+  --dsw-alias-bg-layer-1: var(--color-surface-container, var(--md-sys-color-surface-container, rgba(255, 255, 255, 0.04)));
+  --dsw-alias-bg-layer-2: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+  --dsw-alias-bg-layer-3: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
+
+  /* 边框两档 */
+  --dsw-alias-border-l1: var(--color-border, var(--md-sys-color-border, rgba(128, 128, 128, 0.3)));
+  --dsw-alias-border-l2: color-mix(in srgb, var(--dsw-alias-border-l1) 60%, var(--dsw-alias-label-primary) 12%);
+
+  /* 语义状态 */
+  --dsw-alias-state-success-primary: var(--color-success, #34d399);
+  --dsw-alias-state-success-secondary: color-mix(in srgb, var(--dsw-alias-state-success-primary) 18%, transparent);
+  --dsw-alias-state-error-primary: var(--color-destructive, #ef4444);
+  --dsw-alias-state-warn-primary: var(--color-warning, #f59e0b);
+  --dsw-alias-state-warn-secondary: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 18%, transparent);
+  --dsw-alias-state-business-primary: var(--gaea-glow, var(--color-primary, var(--md-sys-color-primary, #7d8cff)));
+
+  /* markdown 面 */
+  --dsw-alias-markdown-code-block: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
+  --dsw-alias-markdown-hr: var(--dsw-alias-border-l1);
+}

@@ -27,7 +27,7 @@ func builtinSkills() []Skill {
 		},
 		{
 			Name:        "genui",
-			Description: "生成式 UI 词汇手册：回答中用 ```genui 围栏输出卡片/表格/图表/表单/quiz 前必读，含组件词汇、JSON 自检与纪律。",
+			Description: "生成式 UI 词汇手册（上游 dsh-genui 0.17 裁切版）：回答中用 genui 围栏输出交互组件前必读——62 类组件词汇（布局/展示/echart 图表/gantt 甘特/schedule 时间表/compare 对比/表单判卷/quiz/社交预览等）、版式三判据（不设配额）、JSON 自检与 panel:true 面板用法。",
 			Body:        genui.Handbook,
 			Scope:       ScopeBuiltin,
 			Path:        "(builtin)",

@@ -43,7 +43,7 @@ describe("办公 GenUI 验收走查", () => {
       vi.advanceTimersByTime(320);
     });
     expect(onAction).toHaveBeenCalledTimes(1);
-    expect(onAction).toHaveBeenCalledWith("refresh", {});
+    expect(onAction).toHaveBeenCalledWith("refresh", { label: "刷新", type: "button" });
   });
 
   it("panel:true 投递右栏 UI 面板；右栏可展示；重放同一消息不重复变更", () => {
@@ -86,7 +86,7 @@ describe("办公 GenUI 验收走查", () => {
     act(() => {
       vi.advanceTimersByTime(320);
     });
-    expect(host).toHaveBeenCalledWith("recalc", {});
+    expect(host).toHaveBeenCalledWith("recalc", { label: "重算", type: "button" });
     expect(getGenuiActionHandler()).toBe(host);
   });
 });

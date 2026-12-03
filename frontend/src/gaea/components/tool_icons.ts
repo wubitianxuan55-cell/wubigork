@@ -20,7 +20,7 @@ export const ICONS: Record<string, Icon> = {
   interrupt_agent: Ban, subagent_list: List,
   // 图表
   stats: Table, chart: Table,
-  chart_gen: Table, "chart-builder": Table,
+  chart_gen: Table, "chart-builder": Table, echart_render: Table,
   // 办公
   format_convert: FileText, "format-convert": FileText, "doc-assemble": Layers,
   // 通讯

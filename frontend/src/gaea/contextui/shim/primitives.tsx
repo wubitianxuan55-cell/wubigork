@@ -1,6 +1,7 @@
 // P0 shim for @deepseek-ai/dsh-client-ui-primitives.
 // Icons map onto @ant-design/icons (already a gaea dependency); state dots,
 // tooltips and rich-text surfaces are minimal stand-ins until P1 replaces them.
+import { useState } from 'react'
 import type { ComponentType, CSSProperties, ReactElement } from 'react'
 import {
   ApiOutlined,
@@ -122,8 +123,210 @@ export interface JsonTreeLabels {
   [key: string]: unknown
 }
 
-export function JsonTree(props: { data?: unknown; label?: string; labels?: JsonTreeLabels }): ReactElement {
-  return <pre className="lc-json-shim">{typeof props.label === 'string' ? props.label + '\n' : ''}{JSON.stringify(props.data, null, 2)}</pre>
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+
+const JSON_DEFAULT_OPEN_DEPTH = 2
+
+/** 单个对象/数组节点（aria 树语义：contextui richText 依赖
+ *  [role=tree] [data-json-expander][aria-expanded] 自动展开，勿改面）。 */
+function JsonNode(props: {
+  name: string
+  value: JsonValue
+  path: string
+  depth: number
+  labels: JsonTreeLabels
+  copyable: boolean
+  copiedKey: string | null
+  onCopy(key: string, text: string): void
+}): ReactElement {
+  const { name, value, path, depth, labels, copyable, copiedKey, onCopy } = props
+  const [open, setOpen] = useState(depth < JSON_DEFAULT_OPEN_DEPTH)
+  const entries: Array<[string, JsonValue]> = Array.isArray(value)
+    ? value.map((v, i) => [String(i), v])
+    : Object.entries(value as { [k: string]: JsonValue })
+  return (
+    <div role="treeitem" className="dshp-json__node">
+      <button
+        type="button"
+        data-json-expander
+        aria-expanded={open}
+        className="dshp-json__toggle"
+        onClick={() => setOpen(!open)}
+        aria-label={open ? labels.collapseNode : labels.expandNode}
+      >
+        {open ? '▾' : '▸'} {name}
+        <span className="dshp-json__count">{entries.length}</span>
+      </button>
+      {open && (
+        <div role="tree" className="dshp-json__children">
+          {entries.map(([k, v]) => (
+            <JsonValueView key={k} name={k} value={v} path={`${path}.${k}`} depth={depth + 1} labels={labels} copyable={copyable} copiedKey={copiedKey} onCopy={onCopy} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function JsonLeaf(props: {
+  name: string
+  value: JsonValue
+  path: string
+  labels: JsonTreeLabels
+  copyable: boolean
+  copiedKey: string | null
+  onCopy(key: string, text: string): void
+}): ReactElement {
+  const { name, value, path, labels, copyable, copiedKey, onCopy } = props
+  return (
+    <div className="dshp-json__leaf">
+      <span className="dshp-json__key">{name}</span>
+      <span className="dshp-json__value">{String(value)}</span>
+      {copyable && (
+        <button
+          type="button"
+          className="dshp-copy-btn"
+          title={labels.copyButtonTitle?.(labels.copyValue ?? '')}
+          onClick={() => onCopy(path, String(value))}
+        >
+          {copiedKey === path ? labels.copied : copiedKey === `${path}:failed` ? labels.copyFailed : labels.copyValue}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function JsonValueView(props: {
+  name: string
+  value: JsonValue
+  path: string
+  depth: number
+  labels: JsonTreeLabels
+  copyable: boolean
+  copiedKey: string | null
+  onCopy(key: string, text: string): void
+}): ReactElement {
+  const { name, value, path, depth, labels, copyable, copiedKey, onCopy } = props
+  if (value !== null && typeof value === 'object') {
+    return <JsonNode name={name} value={value} path={path} depth={depth} labels={labels} copyable={copyable} copiedKey={copiedKey} onCopy={onCopy} />
+  }
+  return <JsonLeaf name={name} value={value} path={path} labels={labels} copyable={copyable} copiedKey={copiedKey} onCopy={onCopy} />
+}
+
+export function JsonTree(props: { data?: unknown; label?: string; labels?: JsonTreeLabels; copyable?: boolean }): ReactElement {
+  const { data, label = 'JSON', labels = {}, copyable = false } = props
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const onCopy = (key: string, text: string): void => {
+    void writeClipboard(text).then((ok) => setCopiedKey(ok ? key : `${key}:failed`))
+    window.setTimeout(() => setCopiedKey(null), 1200)
+  }
+  if (data === null || data === undefined || typeof data !== 'object') {
+    return <pre className="lc-json-shim">{JSON.stringify(data, null, 2)}</pre>
+  }
+  const pretty = JSON.stringify(data, null, 2)
+  return (
+    <div className="dshp-json">
+      {copyable && (
+        <div className="dshp-json__toolbar">
+          <button type="button" className="dshp-copy-btn" onClick={() => onCopy('pretty', pretty)}>
+            {copiedKey === 'pretty' ? labels.copied : labels.copyPrettyJson}
+          </button>
+          <button type="button" className="dshp-copy-btn" onClick={() => onCopy('compact', JSON.stringify(data))}>
+            {copiedKey === 'compact' ? labels.copied : labels.copyCompactJson}
+          </button>
+        </div>
+      )}
+      <JsonValueView name={label} value={data as JsonValue} path="$" depth={0} labels={labels} copyable={copyable} copiedKey={copiedKey} onCopy={onCopy} />
+    </div>
+  )
+}
+
+/* ── dsh-genui vendor 需要的代码展示件（CodeBlock / DiffBlock）──
+   genui CodeNode/DiffNode（blocks/advanced.tsx）经 primitive-adapter 运行时
+   re-export 这两个件；labels 实参来自 vendor primitive-labels.ts。 */
+
+export interface CodeBlockProps {
+  code: string
+  lang?: string
+  copyLabel?: string
+  copiedLabel?: string
+}
+
+export const CodeBlock = function CodeBlock(props: CodeBlockProps): ReactElement {
+  const { code, lang, copyLabel = 'Copy', copiedLabel = 'Copied' } = props
+  const [copied, setCopied] = useState(false)
+  const copy = (): void => {
+    void writeClipboard(code).then((ok) => {
+      if (ok) {
+        setCopied(true)
+        window.setTimeout(() => setCopied(false), 1200)
+      }
+    })
+  }
+  return (
+    <div className="dshp-codeblock" data-lang={lang}>
+      <button type="button" className="dshp-copy-btn" onClick={copy} aria-label={copied ? copiedLabel : copyLabel}>
+        {copied ? copiedLabel : copyLabel}
+      </button>
+      <pre className="dshp-code">
+        <code>{code}</code>
+      </pre>
+    </div>
+  )
+}
+
+export interface DiffHunk {
+  path?: string
+  oldText?: string | null
+  newText?: string
+}
+
+export interface DiffBlockLabels {
+  copy?: string
+  copied?: string
+  codeLabel?: string
+  wrapLabel?: string
+  unwrapLabel?: string
+  collapseAria?: string
+  expandAria?: (hidden: number) => string
+  collapse?: string
+  expand?: (hidden: number) => string
+  files?: (count: number) => string
+}
+
+const LONG_DIFF_CHARS = 1200
+
+const DiffFile = function DiffFile(props: { hunk: DiffHunk; labels: DiffBlockLabels }): ReactElement {
+  const { hunk, labels } = props
+  const [collapsed, setCollapsed] = useState(true)
+  const total = (hunk.oldText?.length ?? 0) + (hunk.newText?.length ?? 0)
+  return (
+    <div className="dshp-diff__file">
+      <div className="dshp-diff__path">{hunk.path ?? labels.codeLabel ?? 'diff'}</div>
+      {collapsed && total > LONG_DIFF_CHARS ? (
+        <button type="button" className="dshp-diff__expand" onClick={() => setCollapsed(false)}>
+          {labels.expand?.(total - LONG_DIFF_CHARS) ?? '+' + String(total - LONG_DIFF_CHARS)}
+        </button>
+      ) : (
+        <>
+          {hunk.oldText !== undefined && hunk.oldText !== null && hunk.oldText !== '' && <pre className="dshp-diff__old">{hunk.oldText}</pre>}
+          {hunk.newText !== undefined && hunk.newText !== '' && <pre className="dshp-diff__new">{hunk.newText}</pre>}
+        </>
+      )}
+    </div>
+  )
+}
+
+export const DiffBlock = function DiffBlock(props: { diffs: DiffHunk[]; labels?: DiffBlockLabels }): ReactElement {
+  const labels = props.labels ?? {}
+  return (
+    <div className="dshp-diff">
+      {props.diffs.map((hunk, i) => (
+        <DiffFile hunk={hunk} labels={labels} key={i} />
+      ))}
+      <div className="dshp-diff__footer">{labels.files?.(props.diffs.length) ?? String(props.diffs.length)}</div>
+    </div>
+  )
 }
 
 export function MarkdownText(props: { text: string; labels?: unknown }): ReactElement {

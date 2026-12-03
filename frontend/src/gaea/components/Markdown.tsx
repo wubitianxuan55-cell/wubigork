@@ -41,8 +41,8 @@ import { useTOptional } from "../lib/i18n";
 import { CodeCollapse, type CodeCollapseLabels } from "./CodeCollapse";
 import { FileChip } from "./FileChip";
 import { MemCitationChip } from "./MemCitationChip";
-import { extractFence, GenuiMarkdownFence, genuiFenceStateKey, isGenuiFenceLang } from "../../genui/markdownFence";
-import { parseGenuiFenceBody, splitGenuiFences } from "../../genui/parse";
+import { extractFence, GenuiMarkdownFence, genuiFenceStateKey, isGenuiFenceLang, splitGenuiFences } from "../../genui/markdownFence";
+import { resolveGenuiFenceBody } from "../../genui/adapter/resolve";
 import { CopyableTable } from "../../components/CopyableTable";
 import { markdownTextAlign } from "../lib/copyMarkdown";
 import { useGenuiScope } from "../../genui/scope";
@@ -620,7 +620,8 @@ export const Markdown = memo(function Markdown({
     const { segments } = splitGenuiFences(text);
     for (const seg of segments) {
       if (seg.kind !== "fence" || !seg.closed) continue;
-      const spec = parseGenuiFenceBody(seg.body);
+      // vendored：面板发布与渲染同一上游守卫口径（未过守卫的规格不发布）。
+      const spec = resolveGenuiFenceBody(seg.body).spec;
       if (spec?.panel === true) {
         publishPanel(genuiScope.sessionKey, `${genuiKey}#${seg.fenceNo}`, spec);
       }

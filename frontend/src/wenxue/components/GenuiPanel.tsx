@@ -1,6 +1,6 @@
 // 右侧工作台「UI」Tab：展示模型经 panel:true 围栏投递的会话级 UI 面板。
 import { useState } from "react";
-import { GenuiBlock } from "../../genui/GenuiBlock";
+import { UpstreamBlock as GenuiBlock } from "../../genui/adapter/UpstreamBlock";
 import { GenuiActionProvider } from "../../genui/GenuiActionContext";
 import { genuiPanelKey } from "../../genui/fingerprint";
 import { sanitizeSessionKey, useGenuiPanelStore } from "../lib/genuiPanel";

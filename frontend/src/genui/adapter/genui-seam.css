@@ -1,0 +1,191 @@
+/* gaea 接缝 chrome 样式（原 styles.css 裁留）：面板 chip、坏围栏降级面、
+   超限占位。vendor 组件样式由其自带 CSS modules 承载，令牌桥见 dswTokens.css。 */
+.gui-panel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px dashed color-mix(in srgb, var(--color-primary, #7d8cff) 45%, transparent);
+  background: color-mix(in srgb, var(--color-primary, #7d8cff) 8%, transparent);
+  color: var(--color-primary, #7d8cff);
+  font-size: 11.5px;
+}
+/* 围栏解析失败的降级面（markdownFence GenuiMarkdownFence）：渲染在
+   markdown 流里，走全局令牌兜底。 */
+.gui-fence-fallback {
+  margin: 8px 0;
+  border: 1px dashed var(--color-border, var(--md-sys-color-border, rgba(128, 128, 128, 0.4)));
+  border-radius: var(--md-sys-radius-md, var(--radius-md, 8px));
+  overflow: hidden;
+  font-size: 12px;
+}
+.gui-fence-fallback summary {
+  padding: 5px 10px;
+  cursor: pointer;
+  color: var(--color-text-secondary, var(--md-sys-color-text-secondary, inherit));
+  user-select: none;
+}
+.gui-fence-fallback[open] summary {
+  border-bottom: 1px solid var(--color-border, var(--md-sys-color-border, rgba(128, 128, 128, 0.25)));
+}
+.gui-fence-fallback pre {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 240px;
+  overflow: auto;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.gui-fence-placeholder {
+  display: inline-block;
+  margin: 4px 0;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--color-warning, #f59e0b);
+  color: var(--color-warning, #f59e0b);
+  font-size: 11.5px;
+}
+/* 尾随正文检测（上游 #418）：spec 可渲染但 JSON 根后有未消费文本时，
+   围栏下方给一条提示条，内容不再静默蒸发。 */
+.gui-fence-tail-warn {
+  margin: 4px 0 0;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-warning, #f59e0b) 12%, transparent);
+  color: var(--color-warning, #f59e0b);
+  font-size: 11.5px;
+}
+
+/* ── DSH primitives shim（contextui/shim/primitives.tsx 的 dshp-* 面）──
+   code/json/diff 三个 shim 组件的最小样式，只消费 gaea 全局令牌。 */
+.dshp-codeblock {
+  position: relative;
+  margin: 6px 0;
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.3));
+  border-radius: 8px;
+  overflow: hidden;
+}
+.dshp-codeblock .dshp-copy-btn,
+.dshp-json .dshp-copy-btn {
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.3));
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary, inherit);
+  padding: 1px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.dshp-codeblock .dshp-copy-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.dshp-codeblock .dshp-copy-btn:hover,
+.dshp-json .dshp-copy-btn:hover {
+  background: rgba(128, 128, 128, 0.12);
+}
+.dshp-codeblock .dshp-code {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 320px;
+  overflow: auto;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.dshp-json {
+  margin: 6px 0;
+  font-size: 12px;
+}
+.dshp-json__toolbar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.dshp-json__toggle {
+  background: transparent;
+  border: none;
+  color: var(--color-text, inherit);
+  cursor: pointer;
+  padding: 1px 4px;
+  font-size: 12px;
+  text-align: left;
+}
+.dshp-json__count {
+  margin-left: 6px;
+  color: var(--color-text-secondary, inherit);
+  font-size: 10.5px;
+}
+.dshp-json__children {
+  margin-left: 14px;
+  border-left: 1px solid var(--color-border, rgba(128, 128, 128, 0.25));
+  padding-left: 8px;
+}
+.dshp-json__leaf {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 1px 4px;
+}
+.dshp-json__key {
+  color: var(--color-text-secondary, inherit);
+}
+.dshp-json__value {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11.5px;
+  word-break: break-all;
+}
+.dshp-diff {
+  margin: 6px 0;
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.3));
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 12px;
+}
+.dshp-diff__path {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--color-border, rgba(128, 128, 128, 0.25));
+  color: var(--color-text-secondary, inherit);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+}
+.dshp-diff__old {
+  margin: 0;
+  padding: 6px 10px;
+  background: color-mix(in srgb, #ef4444 12%, transparent);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11.5px;
+}
+.dshp-diff__new {
+  margin: 0;
+  padding: 6px 10px;
+  background: color-mix(in srgb, #34d399 12%, transparent);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11.5px;
+}
+.dshp-diff__expand {
+  margin: 4px 10px;
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.3));
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary, inherit);
+  padding: 2px 10px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.dshp-diff__footer {
+  padding: 4px 10px;
+  color: var(--color-text-secondary, inherit);
+  font-size: 10.5px;
+}

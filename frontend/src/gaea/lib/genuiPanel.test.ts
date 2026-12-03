@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useGenuiPanelStore } from "./genuiPanel";
-import type { GenuiSpec } from "../../genui/spec";
+import type { GenuiSpec } from "../../genui/vendor/client/spec.ts";
 
 const statSpec = (label: string): GenuiSpec => ({
   items: [{ type: "stat", label, value: "1" }],

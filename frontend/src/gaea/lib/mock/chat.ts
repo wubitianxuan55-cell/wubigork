@@ -323,8 +323,9 @@ export function buildChat(s: MakeMockState): ChatMethods {
       emit({ kind: "turn_done" });
     },
     async Steer(text: string) {
-      // 运行中插话：模拟 agent 收到 guidance 后回显 notice 并继续。
-      emit({ kind: "notice", level: "info", text: `已插话：${text.slice(0, 40)}` });
+      // 运行中插话：模拟 agent 收到 guidance 后回显插话收据（专用 steer kind，
+      // 与真实后端 gaeaKindName 映射一致）并继续。
+      emit({ kind: "steer", text });
     },
     async Approve(_id: string, _decision: string) {
       if (pendingFlow !== "approval") return;

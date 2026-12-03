@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { GenuiPanel } from "./GenuiPanel";
 import { useGenuiPanelStore } from "../lib/genuiPanel";
-import type { GenuiSpec } from "../../genui/spec";
+import type { GenuiSpec } from "../../genui/vendor/client/spec.ts";
 
 const spec: GenuiSpec = {
   title: "订单看板",

@@ -43,8 +43,8 @@ import { FileChip } from "./FileChip";
 import { MemCitationChip } from "./MemCitationChip";
 import { CopyableTable } from "../../components/CopyableTable";
 import { markdownTextAlign } from "../../gaea/lib/copyMarkdown";
-import { extractFence, GenuiMarkdownFence, genuiFenceStateKey, isGenuiFenceLang } from "../../genui/markdownFence";
-import { parseGenuiFenceBody, splitGenuiFences } from "../../genui/parse";
+import { extractFence, GenuiMarkdownFence, genuiFenceStateKey, isGenuiFenceLang, splitGenuiFences } from "../../genui/markdownFence";
+import { resolveGenuiFenceBody } from "../../genui/adapter/resolve";
 import { useGenuiScope } from "../../genui/scope";
 import { useGenuiPanelStore } from "../lib/genuiPanel";
 import { ensureKatexCss, hasMathContent, normalizeMath } from "../lib/mathText";
@@ -645,7 +645,8 @@ export const Markdown = memo(function Markdown({
     const { segments } = splitGenuiFences(text);
     for (const seg of segments) {
       if (seg.kind !== "fence" || !seg.closed) continue;
-      const spec = parseGenuiFenceBody(seg.body);
+      // vendored：面板发布与渲染同一上游守卫口径（未过守卫的规格不发布）。
+      const spec = resolveGenuiFenceBody(seg.body).spec;
       if (spec?.panel === true) {
         publishPanel(genuiScope.sessionKey, `${genuiKey}#${seg.fenceNo}`, spec);
       }
