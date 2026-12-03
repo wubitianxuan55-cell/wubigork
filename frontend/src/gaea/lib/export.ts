@@ -15,6 +15,7 @@ export function exportAsMarkdown(items: Item[]): string {
         if (it.error) lines.push(`> ❌ ${it.error}\n`);
         break;
       case "notice": lines.push(`> ${it.level==="warn"?"⚠️":"ℹ️"} ${it.text}\n`); break;
+      case "steer": lines.push(`> ⚡ ${it.text}\n`); break;
       case "phase": lines.push(`> 📌 ${it.text}\n`); break;
     }
   }

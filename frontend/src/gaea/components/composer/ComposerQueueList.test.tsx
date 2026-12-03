@@ -103,7 +103,7 @@ describe("ComposerQueueList 排队列表", () => {
     expect(onCancelAll).toHaveBeenCalledTimes(1);
   });
 
-  it("发送中显示徽标，编辑/删除/插话禁用", () => {
+  it("发送中显示徽标，只钉 sending 条，其余项照常可操作", () => {
     const onEdit = vi.fn();
     const onCancel = vi.fn();
     const onSteer = vi.fn();
@@ -122,19 +122,21 @@ describe("ComposerQueueList 排队列表", () => {
       />,
     );
     expect(screen.getByTestId("composer-queue-sending").textContent).toContain("发送中");
+    // 发送中窗口：全部插话仍禁用（派发中途插话有竞态），全部取消只清 pending、可用
     expect(screen.getByTestId("composer-queue-steer-all")).toHaveProperty("disabled", true);
-    expect(screen.getByTestId("composer-queue-cancel-all")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("composer-queue-cancel-all")).toHaveProperty("disabled", false);
 
+    // sending 条自身锁定（无握把、点按无效）；pending 条照常可编辑/插话
     fireEvent.click(screen.getByText("正在发出的问题"));
-    fireEvent.click(screen.getByText("下一条"));
-    fireEvent.click(screen.getByTestId("composer-queue-steer-1"));
-    fireEvent.click(screen.getByTestId("composer-queue-steer-all"));
-    fireEvent.click(screen.getByTestId("composer-queue-cancel-all"));
     expect(onEdit).not.toHaveBeenCalled();
-    expect(onCancel).not.toHaveBeenCalled();
-    expect(onSteer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("下一条"));
+    expect(onEdit).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getByTestId("composer-queue-steer-1"));
+    expect(onSteer).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getByTestId("composer-queue-steer-all"));
     expect(onSteerAll).not.toHaveBeenCalled();
-    expect(onCancelAll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("composer-queue-cancel-all"));
+    expect(onCancelAll).toHaveBeenCalledTimes(1);
   });
 
   it("拖拽 pending 项回调 onReorder；点握把不触发编辑", () => {

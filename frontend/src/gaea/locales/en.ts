@@ -286,6 +286,7 @@ export const en = {
   "msg.showSummary": "show summary",
   "msg.hideSummary": "hide summary",
   "msg.dismissError": "Dismiss error",
+  "msg.steerReceipt": "Inserted into current turn",
   "mem.citationChipTitle": "View memory {name}",
   "mem.citationTitle": "Memory citation",
   "mem.citationNotFound": "Citation not found in memory (may be archived or deleted)",

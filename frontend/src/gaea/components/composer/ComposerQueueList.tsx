@@ -1,5 +1,6 @@
 // Composer 拆分产物：排队列表 —— 排队项可撤回编辑、逐条/全部取消、
-// 逐条/全部插话（Steer）、拖拽排序。发送中那条钉住；编辑/删除/Steer 整列锁定。
+// 逐条/全部插话（Steer）、拖拽排序。操作钮常显（低对比、hover 高亮）；
+// 锁定只钉发送中那条（2026-12-03 从整列锁死细化），其余项照常可操作。
 import { useState } from "react";
 import { Ban, GripVertical, Loader2, Pencil, X, Zap } from "../../icons";
 import { useT } from "../../lib/i18n";
@@ -26,7 +27,7 @@ export function ComposerQueueList({
   if (items.length === 0) return null
   const busy = isQueueBusy(items)
   const pending = pendingItems(items)
-  const bulkDisabled = busy || pending.length === 0
+      const bulkDisabled = pending.length === 0
   const clearDrag = () => { setDragFrom(null); setDragOver(null) }
   return (
     <div
@@ -46,7 +47,7 @@ export function ComposerQueueList({
               type="button"
               data-testid="composer-queue-steer-all"
               className="inline-flex items-center gap-0.5 h-5 px-1.5 rounded border-0 bg-transparent text-[10px] text-fg-faint hover:text-accent hover:bg-accent/10 cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:text-fg-faint disabled:hover:bg-transparent"
-              disabled={bulkDisabled}
+              disabled={bulkDisabled || busy}
               onClick={onSteerAll}
               title={busy ? t("composer.queueLockedHint") : t("composer.queueSteerAllTitle")}
             >
@@ -69,7 +70,7 @@ export function ComposerQueueList({
       </div>
       {items.map((item, i) => {
         const sending = item.status === "sending"
-        const locked = busy
+        const locked = sending // 只钉发送中那条；其余 pending 项照常可编辑/取消
         const dragging = dragFrom === i
         const over = dragOver === i && dragFrom !== null && dragFrom !== i
         return (
@@ -125,29 +126,29 @@ export function ComposerQueueList({
                   {t("composer.queueSending")}
                 </span>
               ) : (
-                <Pencil size={11} className="shrink-0 opacity-0 group-hover:opacity-100 text-fg-faint/60 transition-opacity" />
+                <Pencil size={12} className="shrink-0 text-fg-faint/45 group-hover:text-fg-faint/80 transition-colors" />
               )}
             </button>
             {running && !sending && (
               <button
                 type="button"
                 data-testid={`composer-queue-steer-${i}`}
-                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 inline-flex items-center justify-center w-5 h-5 border-0 rounded bg-transparent text-fg-faint hover:text-accent hover:bg-accent/10 cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-default disabled:hover:text-fg-faint disabled:hover:bg-transparent"
+                className="inline-flex items-center justify-center w-6 h-6 border-0 rounded bg-transparent text-fg-faint/55 hover:text-accent hover:bg-accent/10 cursor-pointer transition-colors duration-150 disabled:opacity-40 disabled:cursor-default disabled:hover:text-fg-faint/55 disabled:hover:bg-transparent"
                 disabled={locked}
                 onClick={() => onSteerItem(i)}
                 title={locked ? t("composer.queueLockedHint") : t("composer.queueSteerTitle")}
               >
-                <Zap size={12} />
+                <Zap size={13} />
               </button>
             )}
             <button
               type="button"
-              className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 inline-flex items-center justify-center w-5 h-5 border-0 rounded bg-transparent text-fg-faint hover:text-err hover:bg-err/10 cursor-pointer transition-all duration-150 disabled:opacity-40 disabled:cursor-default disabled:hover:text-fg-faint disabled:hover:bg-transparent"
+              className="inline-flex items-center justify-center w-6 h-6 border-0 rounded bg-transparent text-fg-faint/55 hover:text-err hover:bg-err/10 cursor-pointer transition-colors duration-150 disabled:opacity-40 disabled:cursor-default disabled:hover:text-fg-faint/55 disabled:hover:bg-transparent"
               disabled={locked}
               onClick={() => onCancelItem(i)}
               title={locked ? t("composer.queueLockedHint") : t("composer.queueCancelTitle")}
             >
-              <X size={12} />
+              <X size={13} />
             </button>
           </div>
         )

@@ -16,6 +16,16 @@ const todoArgs = JSON.stringify({
 });
 
 describe("applyEvent", () => {
+  it("steer 插话收据落结构化行，不改运行态", () => {
+    const s0 = base({ running: true, turnActive: true });
+    const s = applyEvent(s0, { kind: "steer", text: "改成横向排版" });
+    const row = s.items[s.items.length - 1] as Extract<Item, { kind: "steer" }>;
+    expect(row.kind).toBe("steer");
+    expect(row.id).toMatch(/^st/);
+    expect(row.text).toBe("改成横向排版");
+    expect(s.running).toBe(true);
+  });
+
   it("turn_started 重置本轮状态", () => {
     const s = applyEvent(base({ running: false, turnActive: false }), { kind: "turn_started" });
     expect(s.running).toBe(true);

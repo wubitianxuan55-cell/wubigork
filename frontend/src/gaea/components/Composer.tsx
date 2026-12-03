@@ -328,17 +328,18 @@ export function Composer({
     if (typeof restored === "string") setTextCaretEnd(restored);
   };
 
-  // 发送中整列锁定：不可编辑、删除、Steer（停止当前回合仍走 handleCancel）。
+  // 发送中只钉 sending 那条（2026-12-03 从整列锁死细化）：其余 pending 项
+  // 照常可编辑、删除、排序；派发定时器持有的是条目对象本身，不依赖下标，
+  // 并发增删安全。停止当前回合仍走 handleCancel。
   const cancelQueueItem = (index: number) => {
-    if (isQueueBusy(queueRef.current)) return;
     const item = queueRef.current[index];
     if (!item || item.status !== "pending") return;
     syncQueue(removeAt(queueRef.current, index));
   };
 
   const cancelAllQueue = () => {
-    if (isQueueBusy(queueRef.current)) return;
-    syncQueue([]);
+    // 只清 pending；sending 那条已在派发中，等 running 翻转由 dropSending 收走。
+    syncQueue(queueRef.current.filter((q) => q.status === "sending"));
   };
 
   const steerQueueItem = (index: number) => {
@@ -365,7 +366,6 @@ export function Composer({
   // 点击排队卡片 → 该项从队列移除、文本回填输入框；输入框已有草稿先暂存
   // 回队列原位（保持顺序），避免输入内容丢失。改完 Enter 重新入队/发送。
   const editQueueItem = (index: number) => {
-    if (isQueueBusy(queueRef.current)) return;
     const target = queueRef.current[index];
     if (target == null || target.status !== "pending") return;
     const draft = text.trim();

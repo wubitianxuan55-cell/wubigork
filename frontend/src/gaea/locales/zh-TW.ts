@@ -291,6 +291,7 @@ export const zhTW: Record<DictKey, string> = {
   "msg.showSummary": "顯示摘要",
   "msg.hideSummary": "收起摘要",
   "msg.dismissError": "關閉錯誤提示",
+  "msg.steerReceipt": "已插入目前回合",
   "mem.citationChipTitle": "查看記憶 {name}",
   "mem.citationTitle": "記憶引用",
   "mem.citationNotFound": "未在記憶庫中找到該引用（可能已歸檔或刪除）",

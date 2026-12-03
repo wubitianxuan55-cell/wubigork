@@ -13,6 +13,10 @@ export type EventKind =
   | "tool_result"
   | "usage"
   | "notice"
+  // 运行中插话收据（2026-12-03 从 notice 分离）：前端渲染「已插入当前回合」
+  // 结构化行，不再混入系统 notice 文本流。resync 折叠器跳过 steer 日志条目，
+  // 补拉快照不产生该 kind。
+  | "steer"
   | "phase"
   | "approval_request"
   | "ask_request"

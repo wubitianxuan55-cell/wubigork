@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- buildSegments 纯函数导出供测试与消息渲染复用 */
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowDown, Ban, CheckCircle, ChevronRight, FileText, ListTree, Loader } from "../icons";
+import { AlertCircle, ArrowDown, Ban, CheckCircle, ChevronRight, FileText, ListTree, Loader, Zap } from "../icons";
 import { LxThought } from "./lingxiIcons";
 import type { Item } from "../lib/store";
 import { useItems, useTurnStartAt } from "../lib/store";
@@ -378,6 +378,16 @@ function renderOutsideItems(
           );
         }
         return <div key={it.id} className="notice">{it.text}</div>;
+      case "steer":
+        // 插话收据（2026-12-03 从 notice 分离）：⚡ +「已插入当前回合」+原文，
+        // 与系统提示区分；长文截断，hover 看全文。
+        return (
+          <div key={it.id} className="flex items-center gap-1.5 px-4 py-1 text-[11px] text-accent/90" title={it.text}>
+            <span aria-hidden className="shrink-0"><Zap size={12} /></span>
+            <span className="shrink-0 text-fg-faint">{t("msg.steerReceipt")}</span>
+            <span className="text-fg-dim truncate">{it.text}</span>
+          </div>
+        );
       case "compaction":
         return <CompactionCard key={it.id} item={it} />;
       default:
@@ -746,6 +756,18 @@ export const ProcessCard = memo(function ProcessCard({
           out.push(
             <div key={it.id} className="office-process-step" data-kind="notice">
               <div className="notice">{it.text}</div>
+            </div>,
+          );
+          break;
+        case "steer":
+          // 插话收据（与消息流主分支同款结构化行，2026-12-03 从 notice 分离）。
+          out.push(
+            <div key={it.id} className="office-process-step" data-kind="steer">
+              <div className="flex items-center gap-1.5 text-[11px] text-accent/90" title={it.text}>
+                <span aria-hidden className="shrink-0"><Zap size={12} /></span>
+                <span className="shrink-0 text-fg-faint">{t("msg.steerReceipt")}</span>
+                <span className="text-fg-dim truncate">{it.text}</span>
+              </div>
             </div>,
           );
           break;

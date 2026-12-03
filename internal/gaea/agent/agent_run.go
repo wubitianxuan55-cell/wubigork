@@ -146,7 +146,12 @@ func (a *AgentRunner) runDirect(ctx context.Context, input string) (*TurnResult,
 				content = it.text
 			}
 			a.session.Add(provider.Message{Role: provider.RoleUser, Content: content})
-			a.sink.Emit(event.Event{Kind: event.Steer, Text: it.text})
+			// 用户插话不再在此回显（2026-12-03 去重）：Controller.Steer 接受
+			// 入队时已 emit 过一次，消费点再发就是两条相同 notice 在对话窗
+			// 重复显示。父/子代理通道没有接受时 emit，消费点仍回显一次。
+			if it.origin != steerFromUser {
+				a.sink.Emit(event.Event{Kind: event.Steer, Text: it.text})
+			}
 			// 用户插话重置重复链（Distilled from Reasonix/dsh
 			// repeat-tool-reminder：新指引值得新绳子）。
 			a.repeatSig, a.repeatCount = "", 0

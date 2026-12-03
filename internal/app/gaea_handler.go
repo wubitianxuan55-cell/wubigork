@@ -916,10 +916,11 @@ func gaeaEventMap(e event.Event) map[string]interface{} {
 			m["parentId"] = e.ParentToolID
 		}
 	case event.Steer:
-		// 运行中插话：agent 已把该消息作为当前回合 guidance 消费，
-		// 前端以轻量 notice 回显（不渲染成独立用户气泡）。
+		// 运行中插话收据（2026-12-03 从裸 notice 分离为专用 kind）：前端渲染
+		// 带「已插入当前回合」标识的结构化行，与系统提示区分（不渲染成独立
+		// 用户气泡）。磁盘日志仍按 steer kind 落（EventLogSink 在 sink 链上游，
+		// 折叠器跳过 steer 条目，resync 口径不变）。
 		m["text"] = e.Text
-		m["level"] = "info"
 	}
 	return m
 }
@@ -934,7 +935,7 @@ func gaeaKindName(k event.Kind) string {
 		event.ApprovalResolved: "approval_resolved", event.AskResolved: "ask_resolved",
 		event.ApprovalAuto: "approval_auto",
 		event.TurnDone:     "turn_done", event.CompactionStarted: "compaction_started",
-		event.CompactionDone: "compaction_done", event.Steer: "notice",
+		event.CompactionDone: "compaction_done", event.Steer: "steer",
 		event.SubagentMessage: "subagent_message",
 	}
 	if n, ok := names[k]; ok {

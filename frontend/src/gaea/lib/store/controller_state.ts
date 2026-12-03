@@ -21,6 +21,9 @@ export type Item =
   | { kind: "assistant"; id: string; text: string; reasoning: string; streaming: boolean; subagentRef?: string }
   | { kind: "phase"; id: string; text: string }
   | { kind: "notice"; id: string; level: "info" | "warn"; text: string }
+  // 运行中插话收据（2026-12-03 从 notice 分离）：渲染带「已插入当前回合」
+  // 标识的结构化行。resync 折叠器跳过 steer 日志条目，快照里不会出现。
+  | { kind: "steer"; id: string; text: string }
   | { kind: "compaction"; id: string; pending: boolean; trigger: string; messages: number; summary: string; archive: string }
   | { kind: "tool"; id: string; name: string; args: string; readOnly: boolean; status: ToolStatus; output?: string; error?: string; truncated?: boolean; recoverable?: boolean; parentId?: string; sources?: ToolSource[] }
   | { kind: "ocr"; id: string; path: string; name: string; engine: string; stage: "engine-start" | "running" | "cached" | "done" | "failed"; done: number; total: number; chars: number; err: string }
@@ -459,6 +462,8 @@ export function applyEvent(s: ControllerState, e: WireEvent): ControllerState {
       return { ...s, usage: tagged, perTurnUsage: acc, perTurnExecutorUsage: accSrc(prevExecutor, isExecutor ? u : undefined), perTurnSubUsage: accSrc(prevSub, isSub ? u : undefined), turnSteps: steps, context: { ...s.context, used }, turnTokens: s.turnTokens + (tagged?.completionTokens ?? 0) };
     }
     case "notice": return { ...s, running: s.turnActive ? s.running : false, seq: s.seq + 1, items: [...s.items, { kind: "notice", id: `n${s.seq}`, level: e.level ?? "info", text: e.text ?? "" }] };
+    // 插话收据：与 notice 同款落行语义，id 前缀 st（不撞 sa 子代理气泡前缀）。
+    case "steer": return { ...s, running: s.turnActive ? s.running : false, seq: s.seq + 1, items: [...s.items, { kind: "steer", id: `st${s.seq}`, text: e.text ?? "" }] };
     case "phase": return { ...s, seq: s.seq + 1, items: [...s.items, { kind: "phase", id: `p${s.seq}`, text: e.text ?? "" }] };
     case "approval_request": return { ...s, approval: e.approval };
     case "ask_request": return { ...s, ask: e.ask };
