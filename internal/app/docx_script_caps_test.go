@@ -61,7 +61,7 @@ func TestDocxScriptMissing(t *testing.T) {
 	ws := t.TempDir()
 	old := writeFakeDocxScript(t, ws, fakeOldCreateDocx)
 	got := docxScriptMissing(old)
-	want := "--subtitle --author --bid-copy --bid-date --toc-spec --heading-numbering --template-file"
+	want := "--subtitle --author --bid-copy --bid-date --toc-spec --heading-numbering --template-file --base-dir"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("旧版镜像缺的扩展参数\n got %v\nwant %s", got, want)
 	}

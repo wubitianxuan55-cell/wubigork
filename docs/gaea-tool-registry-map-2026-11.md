@@ -41,6 +41,7 @@
 | `doc_render` | builtin-workspace | work | read | none | 只读渲染 PNG；覆盖率字段 P2 |
 | `docx_apply` | extra-app | work | write | office-journal | 修订制写入（accept:true=接受全部修订，Journal 记录名仍为 docx_accept）；基线快照+证据卡；通道 A=文本流含替换+修订在册引用级（P2） |
 | `edit_file` | builtin-workspace | work | write | agent-write | 通道 A 摘要比对（新在旧亡）；expected_revision CAS 可选 |
+| `echart_render` | builtin-workspace | work | produce | agent-produce | 图片落点存在且 PNG 带物理分辨率（事件桥回填单测；真机探针 /genui-echart-probe） |
 | `exit_plan_mode` | build-internal | shared | interactive | none | 计划呈现与批准流转 |
 | `format_convert` | builtin-workspace | work | produce | agent-produce | output 落点存在且格式正确 |
 | `genui_validate` | builtin-domain | shared | read | none | 校验结论与产物一致 |

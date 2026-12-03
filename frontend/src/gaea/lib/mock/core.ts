@@ -27,7 +27,7 @@ type CoreMethods = Pick<
   | "ListWorkspaces" | "PickWorkspace" | "SwitchWorkspace" | "RemoveRecentWorkspace" | "CreateProject"
   | "GaeaSpaceList" | "GaeaSpaceActive" | "GaeaSpaceActivate" | "GaeaSpaceProfiles" | "GaeaSpaceProfileSet"
   | "ContextUsage" | "ContextHeaders" | "ContextView" | "ContextDna" | "ContextCommands" | "ContextConversationPage" | "ContextNodeDetail" | "ContextSurface" | "Trajectory" | "AgentNetwork" | "Jobs" | "ContextInsights" | "FamilyEvents"
-  | "GaeaBrowserObserve" | "GaeaSubagentContextView"
+  | "GaeaBrowserObserve" | "GaeaSubagentContextView" | "GaeaFigureProbe" | "GenuiEchartRenderResult"
   | "Meta" | "Commands" | "Capabilities"
   | "WenxuePromptGet" | "WenxuePromptSet" | "AdvancedConfigGet"
   | "AddMCPServer" | "RemoveMCPServer" | "RetryMCPServer" | "SetMCPServerEnabled"
@@ -437,6 +437,16 @@ export function buildCore(s: MakeMockState): CoreMethods {
       // 浏览器观察窗单帧（v4.28 A2；批 45 NOT_MOCKED 续刀三）：浏览器未运行是
       // 观察窗的正常态（Go 不返回 error，前端按空态渲染）——mock 恒空态。
       return { available: false, url: "", title: "", image: "", width: 0, height: 0, updatedAt: 0 };
+    },
+    async GenuiEchartRenderResult(_argsJson: string) {
+      // echart_render 事件桥回传口：演示态无等待中的工具任务，弃单竞态回执。
+      return { ok: false };
+    },
+    async GaeaFigureProbe() {
+      // 图件工具诊断探针（11-29 图件线）：演示态无真实图件管线，返回失败
+      // 信封（形状与 Go map[string]interface{} 对齐，调用方按 ok 判）。
+      // 门面零参口径（bridge/core.ts），raw Go 绑定是 (argsJson string)。
+      return { ok: false, error: "mock：图件探针仅真机可用" };
     },
     async FamilyEvents(_sessionPath: string) {
       // 浏览器开发 mock：main+两个子代理的合并事件流样例（形状与

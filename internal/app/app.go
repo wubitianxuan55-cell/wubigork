@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -28,6 +29,7 @@ import (
 	"github.com/gaea/gaea/internal/gaea/computer"
 	gaeacfg "github.com/gaea/gaea/internal/gaea/config"
 	gaeadb "github.com/gaea/gaea/internal/gaea/db"
+	"github.com/gaea/gaea/internal/gaea/echartbridge"
 	"github.com/gaea/gaea/internal/gaea/filewatch"
 	"github.com/gaea/gaea/internal/gaea/secure"
 	"github.com/gaea/gaea/internal/gaea/tasks"
@@ -342,6 +344,19 @@ func New() *App {
 	// 共享 prompt 引擎（角色库生成面消费；磁盘 prompts/ 优先，SetPromptFS 兜底内置）。
 	c.eng = prompt.NewEngine(filepath.Join(cfg.ResourceDir, "prompts"))
 	a := &App{core: c}
+	// echart_render 事件桥（2026-12-03）：生产壳无 CDP 调试口，工具渲染走
+	// Wails 事件 → 前端离屏渲染 → GenuiEchartRenderResult 绑定回传（echartbridge）。
+	echartbridge.SetEmitter(func(job echartbridge.Job) {
+		a.emit("genui:echart:render", map[string]interface{}{
+			"id":         job.ID,
+			"option":     job.Option,
+			"width":      job.Width,
+			"height":     job.Height,
+			"pixelRatio": job.PixelRatio,
+			"background": job.Background,
+			"assetPath":  job.AssetPath,
+		})
+	})
 	a.projectState = &projectState{core: c, app: a, mu: sync.RWMutex{}}
 	a.mediaState = &mediaState{core: c, app: a}
 	a.whisperState = &whisperState{
@@ -663,6 +678,51 @@ func startDebugServer() {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write(buf[:n])
 	})
+	// GET /genui-echart-probe → echart_render 事件桥全链自检（2026-12-03）：
+	// emit 事件 → 前端监听者离屏渲染 echarts → GenuiEchartRenderResult 回传
+	// dataURL → 本 handler 校验 PNG 魔数并回 JSON。前端未就绪/桥断时返回
+	// ok:false 与原因，供装机后实测「能不能工作」。
+	mux.HandleFunc("/genui-echart-probe", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		out := map[string]interface{}{"ok": false}
+		defer func() {
+			_ = json.NewEncoder(w).Encode(out)
+		}()
+		option := `{"xAxis":{"type":"category","data":["甲","乙","丙"]},"yAxis":{"type":"value"},"series":[{"type":"bar","data":[3,7,4]}],"grid":{"left":40,"top":20,"right":10,"bottom":30}}`
+		renderCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		dataURL, err := echartbridge.Render(renderCtx, echartbridge.Job{
+			Option:     option,
+			Width:      480,
+			Height:     320,
+			PixelRatio: 2,
+			Background: "#ffffff",
+			AssetPath:  "/genui-assets/echarts-full.js",
+		})
+		if err != nil {
+			out["error"] = err.Error()
+			return
+		}
+		const prefix = "data:image/png;base64,"
+		if !strings.HasPrefix(dataURL, prefix) {
+			out["error"] = "回执不是 PNG dataURL"
+			return
+		}
+		png, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(dataURL, prefix))
+		if err != nil || len(png) < 8 || string(png[:4]) != "\x89PNG" {
+			out["error"] = "PNG 解码/魔数校验失败"
+			return
+		}
+		out["ok"] = true
+		out["bytes"] = len(png)
+	})
+	// GET /genui-echart-debug → 桥可观测快照（emitter/jobs/mount ping 计数）。
+	mux.HandleFunc("/genui-echart-debug", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(echartbridge.Snapshot())
+	})
+	// GET /doc-chart-probe → 「图表进 docx」整链装机实测（debug_probes.go）。
+	addDocChartProbes(mux)
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {

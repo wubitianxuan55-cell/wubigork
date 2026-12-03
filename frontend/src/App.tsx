@@ -16,6 +16,7 @@ initRuntimePolyfill()
 import { ensureLightContrast } from './lib/accent'
 import { subscribeWailsEvent } from './gaea/lib/wailsEvents'
 import { handleImageGenPressureEvent } from './utils/imagegenPressure'
+import { mountEchartRenderBridge } from './genui/adapter/echartRenderBridge'
 import { SYNTAX_PALETTE } from './theme/syntaxPalette'
 import { useThemeAutoRotation } from './hooks/useThemeAutoRotation'
 
@@ -73,6 +74,11 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!window.runtime?.EventsOn) return
     return subscribeWailsEvent(window.runtime, 'imagegen:pressure', handleImageGenPressureEvent)
+  }, [])
+
+  // echart_render 事件桥（壳内离屏渲染；生产壳无 CDP 调试口，这是唯一通道）
+  useEffect(() => {
+    mountEchartRenderBridge()
   }, [])
 
   // 同步 M3 CSS 变量到 :root

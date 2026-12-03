@@ -55,6 +55,27 @@ func TestParseChartInputValidation(t *testing.T) {
 	}
 }
 
+// 出图尺寸参数（2026-12-03 四坑之④）：缺省 10×6@150 不动（存量行为）；给了就
+// 钳制进域；单系列/多系列两条解析路径都要走到钳制。
+func TestParseChartInputSize(t *testing.T) {
+	p, err := parseChartInput(json.RawMessage(`{"labels":["a","b"],"values":[1,2]}`))
+	if err != nil || p.WidthIn != 10 || p.HeightIn != 6 || p.DPI != 150 {
+		t.Fatalf("缺省尺寸应保持 10×6@150: %+v %v", p, err)
+	}
+	p, err = parseChartInput(json.RawMessage(`{"labels":["a","b"],"values":[1,2],"width_in":6.3,"height_in":3.5,"dpi":200}`))
+	if err != nil || p.WidthIn != 6.3 || p.HeightIn != 3.5 || p.DPI != 200 {
+		t.Fatalf("文档尺寸应原样采用: %+v %v", p, err)
+	}
+	p, err = parseChartInput(json.RawMessage(`{"labels":["a","b"],"chart_type":"grouped_bar","series":[{"values":[1,2]}],"width_in":99,"height_in":0.1,"dpi":9999}`))
+	if err != nil || p.WidthIn != 20 || p.HeightIn != 1 || p.DPI != 300 {
+		t.Fatalf("多系列路径越界尺寸应钳到 20×1@300: %+v %v", p, err)
+	}
+	p, err = parseChartInput(json.RawMessage(`{"labels":["a"],"values":[1],"width_in":-3,"height_in":-1,"dpi":10}`))
+	if err != nil || p.WidthIn != 10 || p.HeightIn != 6 || p.DPI != 72 {
+		t.Fatalf("非正值取缺省、dpi 钳下限: %+v %v", p, err)
+	}
+}
+
 func TestFigureFontsPreferBoldCapableFamily(t *testing.T) {
 	for name, script := range map[string]string{"chart_gen": chartScript, "diagram_gen": diagramScript} {
 		if !strings.Contains(script, "for font in ['Microsoft YaHei', 'SimHei'") {

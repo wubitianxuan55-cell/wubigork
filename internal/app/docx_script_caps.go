@@ -2,12 +2,15 @@ package app
 
 // create_docx.py 的扩展参数能力探测（2026-11-28 黄甲反馈）。
 //
-// 脚本查找（findSkillScript）在工作区没播种 docx 技能时会回落到用户 skills 镜像
-// （~/.codex/skills 等），那里的副本可能是旧版：实测黄甲工作区用到的是 2026-08-09
-// 的镜像，不认 --toc-spec / --subtitle / --author / --bid-copy / --bid-date /
-// --heading-numbering / --template-file 七个参数——封面参数让 longdoc_build 整单
-// 失败（exit status 2 + argparse usage），目录两遍法的 pass-1 报错后回落成空 TOC
-// 域，回执里只剩一长串 usage（实测一次硬失败、四次降级）。
+// 工作区播种的 docx 技能副本可能停在旧版（实测黄甲工作区 2026-08-09 的镜像不认
+// --toc-spec / --subtitle / --author / --bid-copy / --bid-date / --heading-numbering /
+// --template-file 七个参数）——封面参数让 longdoc_build 整单失败（exit status 2 +
+// argparse usage），目录两遍法的 pass-1 报错后回落成空 TOC 域，回执里只剩一长串
+// usage（实测一次硬失败、四次降级）。
+//
+// 2026-12-03 起 create_docx.py 随二进制内嵌（bundled_skills.go）：没播种的工作区
+// 恒用现行脚本，外厂目录副本不再回落——本探测只剩「工作区自己播种了旧副本」
+// 一种触发场景，机制保留。
 //
 // 做法：静态读脚本源码找 add_argument（不执行 python），不支持的扩展参数不发；
 // 缺了哪些记成一句话备注，由调用方写进回执醒目位。基础参数（--spec/--title/
@@ -35,6 +38,7 @@ var docxExtFlags = []docxExtFlag{
 	{"--toc-spec", "目录页码未回填（打开文档后全选再 F9 刷新）"},
 	{"--heading-numbering", "标题编号联动未生效"},
 	{"--template-file", "登记的格式模板未套用（退回内置模板）"},
+	{"--base-dir", "图片相对路径未按工作区根解析（改绝对路径）"},
 }
 
 type docxScriptCaps struct {
@@ -116,6 +120,6 @@ func docxScriptDegradeNote(script string, skipped []string) string {
 			losses = append(losses, f.loss)
 		}
 	}
-	return fmt.Sprintf("本机 create_docx.py 是旧版（%s，缺 %s）：%s。根治：把现行 docx 技能装进本工作区（.gaea/skills/docx/scripts/create_docx.py）",
+	return fmt.Sprintf("本机 create_docx.py 是旧版（%s，缺 %s）：%s。根治：该工作区自己播种的 .gaea/skills/docx/scripts/create_docx.py 停在旧版——更新它，或删掉这份副本以回落随包的现行脚本",
 		script, strings.Join(skipped, " "), strings.Join(losses, "；"))
 }

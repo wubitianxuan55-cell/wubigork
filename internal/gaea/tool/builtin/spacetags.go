@@ -40,6 +40,7 @@ var spaceTags = map[string]string{
 	"web_search":      spaces.SpaceWork,
 	"format_convert":  spaces.SpaceWork,
 	"chart_gen":       spaces.SpaceWork,
+	"echart_render":   spaces.SpaceWork, // ECharts option→PNG 文档图（壳内离屏渲染，词汇同对话 echart 组件）
 	"diagram_gen":     spaces.SpaceWork,
 	"site_plan":       spaces.SpaceWork, // 平面布置图底图叠绘（方案档图件质量批 2026-11-29）
 	"diagram":         spaces.SpaceWork,

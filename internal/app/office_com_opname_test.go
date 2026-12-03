@@ -51,3 +51,51 @@ func TestNormalizeOpNames(t *testing.T) {
 		t.Fatalf("无改写时应原样透传，实得 %s / %v", same, none)
 	}
 }
+
+// 2026-12-03 实弹四坑之③：模型把「图1 龙港区…」整句当 caption 传，Word
+// InsertCaption 再加一层「图 1」，成品成了「图 1 图1 …」。工具侧剥离自带编号并报出。
+func TestNormalizeOpsStripsCaptionLabel(t *testing.T) {
+	cases := []struct {
+		op, caption, want string
+		changed           bool
+	}{
+		{"insert_image", "图1 龙港区农用地土壤重金属超标点位分布（测试样例）", "龙港区农用地土壤重金属超标点位分布（测试样例）", true}, // 实测形态
+		{"insert_image", "图 1-1 各标段季度产值完成情况", "各标段季度产值完成情况", true},
+		{"insert_image", "图\u30002\u3000工艺流程", "工艺流程", true}, // 全角空格
+		{"insert_image", "图二、工艺流程", "工艺流程", true},
+		{"insert_image", "图1．工艺流程", "工艺流程", true}, // 全白句点
+		{"insert_table", "表 2-3 主要设备清单", "主要设备清单", true},
+		{"insert_image", "图论分析法示意", "图论分析法示意", false},       // 「图」后非编号
+		{"insert_image", "图1:500 地形图", "图1:500 地形图", false}, // 比例写法，标签后无空白
+		{"insert_image", "图1.5 倍示意", "图1.5 倍示意", false},     // 小数不是编号标签
+		{"insert_table", "图1 误把图号给了表", "图1 误把图号给了表", false}, // 编号词与操作不符
+		{"insert_image", "各工序计划工程量", "各工序计划工程量", false},     // 本就规范
+		{"picture", "图1 实验装置", "图1 实验装置", false},            // 幻灯片字面标签，不剥
+	}
+	for _, tc := range cases {
+		op := json.RawMessage(`{"op":"` + tc.op + `","caption":` + mustJSON(tc.caption) + `,"path":"a.png"}`)
+		out, nameNotes, captionNotes := normalizeOps([]json.RawMessage{op})
+		var sent []map[string]any
+		if err := json.Unmarshal([]byte(out), &sent); err != nil || len(sent) != 1 {
+			t.Fatalf("%s: 下发文本不是合法单元素数组: %v %s", tc.op, err, out)
+		}
+		if got := sent[0]["caption"]; got != tc.want {
+			t.Errorf("%s caption=%q: got %q, want %q", tc.op, tc.caption, got, tc.want)
+		}
+		if sent[0]["path"] != "a.png" {
+			t.Errorf("%s: 其余字段应原样保留: %v", tc.op, sent[0])
+		}
+		if len(nameNotes) != 0 {
+			t.Errorf("%s: 不该报操作名改写: %v", tc.op, nameNotes)
+		}
+		if (len(captionNotes) == 1) != tc.changed || len(captionNotes) > 1 {
+			t.Errorf("%s caption=%q: changed=%v notes=%v", tc.op, tc.caption, tc.changed, captionNotes)
+		}
+	}
+	// 没带 caption / caption 非字符串：原样透传
+	plain := json.RawMessage(`{"op":"insert_image","caption":123}`)
+	out, _, notes := normalizeOps([]json.RawMessage{plain})
+	if out != "["+string(plain)+"]" || len(notes) != 0 {
+		t.Errorf("caption 非字符串应原样透传: %s %v", out, notes)
+	}
+}

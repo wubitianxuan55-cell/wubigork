@@ -48,6 +48,7 @@ export const GAEA_METHOD_FACETS = {
   // AboutPanel/主页 launcher 消费）。
   GetAppInfo: "shared",
   GaeaFigureProbe: "shared", // 图件诊断探针（App 绑定，rpc/诊断用，非 agent 工具）
+  GenuiEchartRenderResult: "shared", // echart_render 事件桥回传口（前端监听者→工具，非 agent 工具）
   GetBoardManifests: "shared",
   Models: "shared",
   SetModel: "shared",

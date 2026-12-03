@@ -42,6 +42,10 @@ export function GaeaSpaceProfiles() {
   return window['go']['app']['CoreB']['GaeaSpaceProfiles']();
 }
 
+export function GenuiEchartRenderResult(arg1) {
+  return window['go']['app']['CoreB']['GenuiEchartRenderResult'](arg1);
+}
+
 export function GetActiveOCRModel() {
   return window['go']['app']['CoreB']['GetActiveOCRModel']();
 }

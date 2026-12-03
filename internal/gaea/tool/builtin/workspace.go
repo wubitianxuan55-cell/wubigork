@@ -50,6 +50,7 @@ func (w Workspace) Tools(enabled ...string) []tool.Tool {
 		listDir{workDir: w.Dir},
 		formatConvert{workDir: w.Dir},
 		chartGen{workDir: w.Dir},
+		echartRender{workDir: w.Dir},
 		diagramGen{workDir: w.Dir},
 		sitePlan{workDir: w.Dir},
 		visionTool{workDir: w.Dir},

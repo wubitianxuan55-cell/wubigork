@@ -21,6 +21,7 @@ func (b *CoreB) GaeaSpaceActive() SpaceActiveView { return b.a.GaeaSpaceActive()
 func (b *CoreB) GaeaSpaceList() []SpaceOption { return b.a.GaeaSpaceList() }
 func (b *CoreB) GaeaSpaceProfileSet(space string, key string, ref string) ([]SpaceProfileView, error) { return b.a.GaeaSpaceProfileSet(space, key, ref) }
 func (b *CoreB) GaeaSpaceProfiles() []SpaceProfileView { return b.a.GaeaSpaceProfiles() }
+func (b *CoreB) GenuiEchartRenderResult(argsJson string) map[string]interface{} { return b.a.GenuiEchartRenderResult(argsJson) }
 func (b *CoreB) GetActiveOCRModel() map[string]string { return b.a.GetActiveOCRModel() }
 func (b *CoreB) GetAppInfo() map[string]interface{} { return b.a.GetAppInfo() }
 func (b *CoreB) GetBoardManifests() []board.Manifest { return b.a.GetBoardManifests() }

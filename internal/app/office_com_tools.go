@@ -810,7 +810,7 @@ func (t officeComEditTool) execute(ctx context.Context, session string, args jso
 	if err != nil {
 		return "", err
 	}
-	opsJSON, opNotes := normalizeOpNames(in.Ops)
+	opsJSON, opNotes, captionNotes := normalizeOps(in.Ops)
 	settings := officeComSettings()
 	editArgs := map[string]any{
 		"app": kind, "ops": json.RawMessage(opsJSON),
@@ -855,6 +855,9 @@ func (t officeComEditTool) execute(ctx context.Context, session string, args jso
 	if len(opNotes) > 0 {
 		out += "\n（操作名已归一：" + strings.Join(opNotes, "；") + "——操作名用小写 ASCII，下次照归一后的名字发。）"
 	}
+	if len(captionNotes) > 0 {
+		out += "\n（caption 自带图号/表号已剥离：" + strings.Join(captionNotes, "；") + "——caption 只给标题，编号由题注域自动生成。）"
+	}
 	return out, nil
 }
 
@@ -863,7 +866,14 @@ func (t officeComEditTool) execute(ctx context.Context, session string, args jso
 // 除被改写的那条外其余 op 原样透传，不做字段级校验——未知字段会被 helper 的
 // Bag.Unread 点名，不悄悄失效。
 func normalizeOpNames(ops []json.RawMessage) (string, []string) {
-	var notes []string
+	out, nameNotes, _ := normalizeOps(ops)
+	return out, nameNotes
+}
+
+// normalizeOps 是下发前对 ops 的全部整形：操作名归一（notes=被改写清单）与
+// caption 自带图号/表号剥离（captionNotes）。两类备注在回执里分开列——各自的
+// 纠正提示不同。
+func normalizeOps(ops []json.RawMessage) (out string, notes, captionNotes []string) {
 	buf := strings.Builder{}
 	buf.WriteByte('[')
 	for i, op := range ops {
@@ -881,12 +891,57 @@ func normalizeOpNames(ops []json.RawMessage) (string, []string) {
 						notes = append(notes, name+"→"+fixed)
 					}
 				}
+				if note, changed := stripCaptionLabel(m, normalizeOpName(name), i+1); changed {
+					if b, err := json.Marshal(m); err == nil {
+						op = b
+						captionNotes = append(captionNotes, note)
+					}
+				}
 			}
 		}
 		buf.Write(op)
 	}
 	buf.WriteByte(']')
-	return buf.String(), notes
+	return buf.String(), notes, captionNotes
+}
+
+// captionAutoNumberedOps 带 caption 且由 Word 题注域自动编号的操作 → 编号词。
+// 幻灯片/形状类操作的 caption 是字面标签（「图1 实验装置」是合法文案），不在表内。
+var captionAutoNumberedOps = map[string]string{
+	"insert_image": "图", "insert_diagram": "图", "insert_flowchart": "图",
+	"insert_table": "表",
+}
+
+// captionLabelRe 匹配 caption 开头自带的编号标签：「图1 」「图 1-1 」「图二、」「图1．」。
+// 标签后的收口只认三种：空白；顿号或全白句点（可不带空白——「图二、工艺流程」）；
+// 半角句点后必须跟空白（「图1.5 倍」的小数、「图1:500 地形图」的比例都不碰）。
+var captionLabelRe = regexp.MustCompile(`^[\s\x{3000}]*([图表])[\s\x{3000}]*(?:\d+|[一二三四五六七八九十百]+)(?:[\s\x{3000}]*[-–—][\s\x{3000}]*\d+)*(?:[\s\x{3000}]*[、．][\s\x{3000}]*|\.?[\s\x{3000}]+)`)
+
+// stripCaptionLabel 把 op.caption 开头的编号词标签剥掉（2026-12-03 实弹四坑之③）：
+// helper 的 Caption() 用 Word InsertCaption 生成「图 1  标题」，模型按中文习惯把
+// 「图1 龙港区…」整句当 caption 传，成品成了「图 1 图1 龙港区…」，事后还得
+// replace_text 去重。指南已写「caption 只给标题」，仍挡不住——工具侧兜一道并
+// 在回执里如实报出改写。OfficeHelper.cs 是上游逐字节件，定制落在这一接缝层。
+func stripCaptionLabel(m map[string]json.RawMessage, opName string, idx int) (string, bool) {
+	kind, numbered := captionAutoNumberedOps[opName]
+	if !numbered {
+		return "", false
+	}
+	raw, ok := m["caption"]
+	if !ok {
+		return "", false
+	}
+	var caption string
+	if json.Unmarshal(raw, &caption) != nil || caption == "" {
+		return "", false
+	}
+	loc := captionLabelRe.FindStringSubmatchIndex(caption)
+	if loc == nil || caption[loc[2]:loc[3]] != kind {
+		return "", false
+	}
+	title := strings.TrimSpace(caption[loc[1]:])
+	m["caption"], _ = json.Marshal(title)
+	return fmt.Sprintf("第 %d 条 op（%s）的 caption「%s」自带%s号已剥离", idx, opName, strings.TrimSpace(caption[:loc[1]]), kind), true
 }
 
 // normalizeOpName 把操作名归一：去首尾空白、转小写、去掉拉丁字母上的附加符。

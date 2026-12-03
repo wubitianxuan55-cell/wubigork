@@ -2,10 +2,11 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/gaea/gaea/internal/gaea/echartbridge"
 	"io"
 	"log/slog"
 	"os"
@@ -1557,8 +1558,8 @@ func (a *App) GaeaFigureProbe(argsJson string) map[string]interface{} {
 	if len(strings.TrimSpace(argsJson)) == 0 {
 		args, _ = json.Marshal(map[string]interface{}{
 			"title": "探针", "kind": "flow",
-			"nodes": []map[string]string{{"id": "a", "label": "节点甲"}, {"id": "b", "label": "节点乙"}},
-			"edges": []map[string]string{{"from": "a", "to": "b"}},
+			"nodes":  []map[string]string{{"id": "a", "label": "节点甲"}, {"id": "b", "label": "节点乙"}},
+			"edges":  []map[string]string{{"from": "a", "to": "b"}},
 			"output": ".gaea/work/gaea_figure_probe_agent.png",
 		})
 	}
@@ -1573,5 +1574,27 @@ func (a *App) GaeaFigureProbe(argsJson string) map[string]interface{} {
 		}
 		_ = os.Remove(tmp)
 	}
+	return out
+}
+
+// GenuiEchartRenderResult echart_render 事件桥回传口（2026-12-03）：前端监听
+// genui:echart:render 事件离屏渲染后，把 {id, dataUrl} 或 {id, error} 回填给
+// 等待中的工具（echartbridge.Resolve；弃单竞态返回 ok=false 不算错）。
+func (a *App) GenuiEchartRenderResult(argsJson string) map[string]interface{} {
+	out := map[string]interface{}{"ok": false}
+	var req struct {
+		ID      string `json:"id"`
+		DataURL string `json:"dataUrl"`
+		Error   string `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(argsJson), &req); err != nil {
+		out["error"] = err.Error()
+		return out
+	}
+	if req.ID == "" {
+		out["error"] = "id 不能为空"
+		return out
+	}
+	out["ok"] = echartbridge.Resolve(req.ID, req.DataURL, req.Error)
 	return out
 }

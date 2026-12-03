@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,7 +21,7 @@ type chartGen struct{ workDir string }
 func (chartGen) Name() string { return "chart_gen" }
 
 func (chartGen) Description() string {
-	return "生成统计图表：单系列支持 bar 柱状图、line 折线图、pie 饼图、scatter 散点图、hbar 横向条形图、area 面积图、donut 环形图；多系列对比（多年份/多分组/多指标）传 series 数组，配合 grouped_bar 分组柱状、stacked_bar 堆叠柱状、bar 并列柱状、line 多折线。使用 Python matplotlib 生成 PNG/SVG 图片，通常几秒。需要系统中安装 Python 和 matplotlib。"
+	return "matplotlib 统计图表的兜底位：文档/方案用图优先用 echart_render（与对话内图表同一套词汇）；本工具在 echart_render 报不可用（无桌面壳）或需要 SVG 矢量时使用。单系列支持 bar 柱状图、line 折线图、pie 饼图、scatter 散点图、hbar 横向条形图、area 面积图、donut 环形图；多系列对比（多年份/多分组/多指标）传 series 数组，配合 grouped_bar 分组柱状、stacked_bar 堆叠柱状、bar 并列柱状、line 多折线。需要系统中安装 Python 和 matplotlib。"
 }
 
 func (chartGen) Schema() json.RawMessage {
@@ -33,6 +34,9 @@ func (chartGen) Schema() json.RawMessage {
   "chart_type":{"type":"string","description":"图表类型：bar（柱状）、line（折线）、pie（饼图）、scatter（散点）、hbar（横向条形）、area（面积）、donut（环形）、grouped_bar（分组柱状，多系列）、stacked_bar（堆叠柱状，多系列）","default":"bar"},
   "title":{"type":"string","description":"图表标题"},
   "output":{"type":"string","description":"输出图片路径（.png 或 .svg）","default":"chart.png"},
+  "width_in":{"type":"number","description":"图宽（英寸，2..20；缺省 10）。文档用图按落纸宽度出图：16cm 版心≈6.3，图上 9pt 字落纸即 9pt；缺省 10in 宽插进文档会缩到约 60%、字号跟着缩","default":10},
+  "height_in":{"type":"number","description":"图高（英寸，1..20；缺省 6）。版心图建议 3.5 左右","default":6},
+  "dpi":{"type":"integer","description":"输出分辨率（72..300；缺省 150）","default":150},
   "xlabel":{"type":"string","description":"X轴标签"},
   "ylabel":{"type":"string","description":"Y轴标签"}
 },
@@ -72,7 +76,19 @@ type chartInput struct {
 	Output    string             `json:"output,omitempty"`
 	XLabel    string             `json:"xlabel,omitempty"`
 	YLabel    string             `json:"ylabel,omitempty"`
+	WidthIn   float64            `json:"width_in,omitempty"`
+	HeightIn  float64            `json:"height_in,omitempty"`
+	DPI       int                `json:"dpi,omitempty"`
 }
+
+// chart_gen 出图尺寸缺省与钳制域。缺省 10×6in 不动（存量行为）；文档契约靠
+// 参数引导——2026-12-03 实弹四坑之④：缺省 10in 宽的图插进 16cm 版心只剩 63%，
+// 9pt 标注落纸 5.7pt，helper 的字号可读性检查报「56%」。
+const (
+	chartDefaultWidthIn  = 10.0
+	chartDefaultHeightIn = 6.0
+	chartDefaultDPI      = 150
+)
 
 // chartSeriesTypes 允许携带 series 多系列的类型；grouped_bar/stacked_bar 必须
 // 多系列，bar/line 携带 series 时升级为并列柱状/多折线。
@@ -104,7 +120,7 @@ func parseChartInput(raw json.RawMessage) (chartInput, error) {
 				return p, fmt.Errorf("series[%d] 的 values 长度（%d）与 labels（%d）不一致", i, len(s.Values), len(p.Labels))
 			}
 		}
-		return p, nil
+		return clampChartSize(p), nil
 	}
 	if p.ChartType == "grouped_bar" || p.ChartType == "stacked_bar" {
 		return p, fmt.Errorf("chart_type=%s 需要 series 参数提供多系列数据", p.ChartType)
@@ -118,7 +134,24 @@ func parseChartInput(raw json.RawMessage) (chartInput, error) {
 	if len(p.Values) != len(p.Labels) {
 		return p, fmt.Errorf("labels 和 values 长度不一致")
 	}
-	return p, nil
+	return clampChartSize(p), nil
+}
+
+// clampChartSize 出图尺寸缺省与钳制（宽 2..20in、高 1..20in、dpi 72..300）。
+func clampChartSize(p chartInput) chartInput {
+	if p.WidthIn <= 0 {
+		p.WidthIn = chartDefaultWidthIn
+	}
+	p.WidthIn = math.Max(2, math.Min(20, p.WidthIn))
+	if p.HeightIn <= 0 {
+		p.HeightIn = chartDefaultHeightIn
+	}
+	p.HeightIn = math.Max(1, math.Min(20, p.HeightIn))
+	if p.DPI <= 0 {
+		p.DPI = chartDefaultDPI
+	}
+	p.DPI = clampInt(p.DPI, 72, 300)
+	return p
 }
 
 var chartScript = `
@@ -165,10 +198,13 @@ title = params.get('title', '')
 output = params.get('output', 'chart.png')
 xlabel = params.get('xlabel', '')
 ylabel = params.get('ylabel', '')
+fig_w = float(params.get('width_in') or 10)
+fig_h = float(params.get('height_in') or 6)
+dpi = int(params.get('dpi') or 150)
 
 PALETTE = ['#4C8BF5', '#F6A609', '#34A853', '#EA4335', '#9B59B6', '#00BCD4', '#FF7043', '#8D6E63', '#7986CB', '#66BB6A']
 
-fig, ax = plt.subplots(figsize=(10, 6))
+fig, ax = plt.subplots(figsize=(fig_w, fig_h))
 multi = len(series) > 0
 is_pieish = ctype in ('pie', 'donut')
 
@@ -265,12 +301,13 @@ if ylabel:
 
 plt.tight_layout()
 layout_report = check_figure_layout(fig)
-plt.savefig(output, dpi=150, bbox_inches='tight')
+plt.savefig(output, dpi=dpi, bbox_inches='tight')
 plt.close()
 
 size_bytes = os.path.getsize(output)
 print(json.dumps({"ok": True, "output": output, "size_bytes": size_bytes,
-                  "font_note": _font_note, "layout": layout_report},
+                  "font_note": _font_note, "layout": layout_report,
+                  "width_in": fig_w, "height_in": fig_h, "dpi": dpi},
                  ensure_ascii=False))
 `
 
@@ -303,6 +340,9 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 		"output":     p.Output,
 		"xlabel":     p.XLabel,
 		"ylabel":     p.YLabel,
+		"width_in":   p.WidthIn,
+		"height_in":  p.HeightIn,
+		"dpi":        p.DPI,
 	}
 	inputJSON, _ := json.Marshal(input)
 
@@ -331,11 +371,14 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 	}
 
 	layoutNote := "\n" + formatFigureLayout(result.Layout, result.FontNote)
-	if len(p.Series) > 0 {
-		return tool.WrapText(fmt.Sprintf("✅ 图表已生成: %s（%d 字节，类型: %s）\n标题: %s\n系列: %d · 类别: %d%s",
-			result.Output, result.SizeBytes, p.ChartType, p.Title, len(p.Series), len(p.Labels), layoutNote)), nil
+	sizeNote := fmt.Sprintf("%.1f×%.1f in @%ddpi", p.WidthIn, p.HeightIn, p.DPI)
+	if p.WidthIn >= 9 {
+		sizeNote += "；10in 宽的图插进 16cm 版心会缩到约 60%，文档用图建议 width_in≈6.3、height_in≈3.5（图上字号即落纸字号）"
 	}
-	return tool.WrapText(fmt.Sprintf("✅ 图表已生成: %s（%d 字节，类型: %s）\n标题: %s\n数据点: %d%s",
-		result.Output, result.SizeBytes, p.ChartType, p.Title, len(p.Values), layoutNote)), nil
+	if len(p.Series) > 0 {
+		return tool.WrapText(fmt.Sprintf("✅ 图表已生成: %s（%d 字节，类型: %s，%s）\n标题: %s\n系列: %d · 类别: %d%s",
+			result.Output, result.SizeBytes, p.ChartType, sizeNote, p.Title, len(p.Series), len(p.Labels), layoutNote)), nil
+	}
+	return tool.WrapText(fmt.Sprintf("✅ 图表已生成: %s（%d 字节，类型: %s，%s）\n标题: %s\n数据点: %d%s",
+		result.Output, result.SizeBytes, p.ChartType, sizeNote, p.Title, len(p.Values), layoutNote)), nil
 }
-

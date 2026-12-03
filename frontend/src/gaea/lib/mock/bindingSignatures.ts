@@ -159,7 +159,9 @@ export const bindingSignatures = {
   GaeaDocxApplyEdit: { argc: 3, variadic: false, params: "rel string, selectedText string, replacement string" },
   GaeaExportDeliverable: { argc: 1, variadic: false, params: "in ExportDeliverableInput" },
   GaeaFamilyEvents: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
+  GaeaFigureProbe: { argc: 0, variadic: false, params: "" }, // 门面零参：argsJson 由调用方组包，raw Go 绑定为 (argsJson string)
   GaeaFileIndexRebuild: { argc: 0, variadic: false, params: "" },
+  GenuiEchartRenderResult: { argc: 1, variadic: false, params: "argsJson string" },
   GaeaFileSearch: { argc: 3, variadic: false, params: "query string, limit int, exclude []string" },
   GaeaFileSemanticSearch: { argc: 2, variadic: false, params: "query string, topN int" },
   GaeaFileTreeWatch: { argc: 2, variadic: false, params: "paths []string, exclude []string" },
@@ -682,4 +684,4 @@ export const bindingSignatures = {
 } as const;
 
 // 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 660。
-export const bindingSignatureCount = 660;
+export const bindingSignatureCount = 662;

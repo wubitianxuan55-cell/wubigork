@@ -24,6 +24,8 @@ export function GaeaSpaceProfileSet(arg1:string,arg2:string,arg3:string):Promise
 
 export function GaeaSpaceProfiles():Promise<Array<app.SpaceProfileView>>;
 
+export function GenuiEchartRenderResult(arg1:string):Promise<Record<string, any>>;
+
 export function GetActiveOCRModel():Promise<Record<string, string>>;
 
 export function GetAppInfo():Promise<Record<string, any>>;

@@ -33,7 +33,7 @@ func TestToolSpaceClassification(t *testing.T) {
 	work := []string{
 		"read_file", "write_file", "edit_file", "move_file",
 		"ls", "grep", "bash", "bash_output", "kill_shell", "wait",
-		"web_fetch", "web_search", "format_convert", "chart_gen", "diagram_gen", "diagram",
+		"web_fetch", "web_search", "format_convert", "chart_gen", "echart_render", "diagram_gen", "diagram",
 		"screen_capture", "vision", "ocr",
 		"semantic_search",
 		"routine_llm", "translate_text",

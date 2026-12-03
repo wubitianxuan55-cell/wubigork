@@ -342,6 +342,9 @@ export interface CoreBindings {
   // GaeaFigureProbe 图件工具诊断探针（2026-11-29 工具级故障排障）：壳内跑
   // 解释器解析 + diagram_gen 样例渲染，返回逐候选探测与回执（rpc/诊断用）。
   GaeaFigureProbe(): Promise<Record<string, unknown>>;
+  // GenuiEchartRenderResult echart_render 事件桥回传（2026-12-03）：前端监听
+  // genui:echart:render 事件离屏渲染后，经此把 dataURL/错误回填等待中的工具。
+  GenuiEchartRenderResult(argsJson: string): Promise<unknown>;
   // SaveFileAs 系统「另存为」对话框 + 写入 base64 内容（进度计划导出链路，v4.162）。
   // 返回实际写入路径；用户取消返回空串。
   SaveFileAs(defaultName: string, base64Data: string): Promise<string>;

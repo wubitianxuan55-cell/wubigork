@@ -26,9 +26,16 @@ Spec schema (UTF-8 JSON):
 
 Markdown mode parses: #/##/### headings, paragraphs, |-| tables,
 -/1. lists, ``` fenced code, and images ![alt](path).
+
+Image paths: absolute, or relative — resolved in turn against the process
+cwd, the output .docx's directory, and --base-dir (the workspace root
+office_generate passes), first existing wins. Pictures are placed at their
+native printed size (PNG/JPEG dpi metadata) and shrunk only when wider than
+the text column.
 """
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import date
@@ -576,11 +583,15 @@ def render_blocks(doc, blocks, font, size, line_spacing, style,
             # 2026-11-21 复盘 A3：图片路径解析失败不再静默降级为占位文字（旧形态
             # 回执仍报成功、机检全绿，交付过 18 张图全是失败提示的整册）。改为
             # 记账，main 里统一硬失败（exit 2），不产出残缺交付物。
-            try:
-                doc.add_picture(b["path"], width=Cm(14))
-                doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
-            except Exception as e:
-                FAILED_IMAGES.append(f"{b['path']} ({e})")
+            resolved = resolve_image_path(b["path"])
+            if resolved is None:
+                FAILED_IMAGES.append(f"{b['path']} (相对路径按输出目录/工作区根均未找到)")
+            else:
+                try:
+                    add_doc_picture(doc, resolved)
+                    doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                except Exception as e:
+                    FAILED_IMAGES.append(f"{b['path']} ({e})")
         elif btype == "pagebreak":
             doc.add_page_break()
         elif btype == "caption":
@@ -878,6 +889,46 @@ def build(doc, title, subtitle, author, opts, blocks):
 # 图片加载失败记账（A3：失败即整体拒绝导出，见 main 的硬失败闸）。
 FAILED_IMAGES = []
 
+# 图片相对路径的解析基点（main 里按 --output/--base-dir 赋值）。
+OUTPUT_PATH = ""
+BASE_DIR = ""
+
+
+def resolve_image_path(p):
+    """图片路径解析（2026-12-03 echart→docx 四坑之②）：绝对路径原样；相对路径
+    依次按进程 cwd、输出 docx 同目录、--base-dir（工作区根，与 office_generate
+    的 output_path 口径一致）解析，取第一个存在的。都不在返回 None。
+
+    旧实现把相对路径直接交给 python-docx，按进程 cwd（gaea.exe 的工作目录）
+    解析——工作区相对与输出目录相对两种写法全都找不到，模型只能改绝对路径。
+    """
+    if not p or os.path.isabs(p):
+        return p
+    for root in (os.getcwd(), os.path.dirname(os.path.abspath(OUTPUT_PATH)), BASE_DIR):
+        if not root:
+            continue
+        cand = os.path.join(root, p)
+        if os.path.isfile(cand):
+            return cand
+    return None
+
+
+def add_doc_picture(doc, path):
+    """按原生印刷宽度插图，超过版心宽才缩到版心宽。
+
+    旧实现一律 14cm：echart_render 按文档契约出的 16cm 原生图被无谓缩 12.5%
+    （9pt 字变 7.9pt）。原生宽度取自图片 dpi 元数据（PNG 无 pHYs 时 python-docx
+    按 72dpi 估，宽图一律落「超版心缩放」分支，结果同样不溢出）。
+    """
+    sec = doc.sections[-1]
+    avail = sec.page_width - sec.left_margin - sec.right_margin
+    shape = doc.add_picture(path)
+    if avail > 0 and shape.width > avail:
+        ratio = avail / shape.width
+        shape.width = avail
+        shape.height = int(shape.height * ratio)
+    return shape
+
 
 def main():
     ap = argparse.ArgumentParser(description="Create a .docx from Markdown or JSON spec")
@@ -898,7 +949,12 @@ def main():
     ap.add_argument("--toc-spec", default="", help="静态目录 JSON 文件：[{text,level,page}]，代替 TOC 域（页码由两遍法回填）")
     ap.add_argument("--heading-numbering", default="auto", choices=["auto","on","off"], help="标题/图表编号联动：auto=按模板（公文 off），off=全字面（文学成册）")
     ap.add_argument("--template-file", default="", help="登记格式模板 JSON（格式参数一次性登记：字体/标题层级/编号/页眉框线/封面形态）；给定时代替 --template")
+    ap.add_argument("--base-dir", default="", help="图片相对路径的第三解析基点（工作区根；office_generate 传入）。前两个基点恒为进程 cwd 与输出 docx 同目录")
     args = ap.parse_args()
+
+    global OUTPUT_PATH, BASE_DIR
+    OUTPUT_PATH = os.path.abspath(args.output)
+    BASE_DIR = os.path.abspath(args.base_dir) if args.base_dir else ""
 
     with open(args.input, encoding="utf-8") as f:
         raw = f.read()
@@ -935,7 +991,7 @@ def main():
     build(doc, title, subtitle, author, opts, blocks)
     # A3 硬失败闸：有图片没嵌进去就拒绝产出——绝不导出「图全是失败提示」的整册。
     if FAILED_IMAGES:
-        print("[docx] 图片加载失败 %d 处，拒绝导出（改绝对路径/补图后重试）: %s"
+        print("[docx] 图片加载失败 %d 处，拒绝导出（相对路径按输出目录/工作区根解析；检查路径或改绝对路径后重试）: %s"
               % (len(FAILED_IMAGES), "; ".join(FAILED_IMAGES)), file=sys.stderr)
         return 2
     doc.save(args.output)

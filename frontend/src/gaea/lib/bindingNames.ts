@@ -388,6 +388,7 @@ export const bindingNames = [
 	"GenerateDiagram",
 	"GenerateFreeImage",
 	"GenerateMedia",
+	"GenuiEchartRenderResult",
 	"GetActiveEngine",
 	"GetActiveModel",
 	"GetActiveOCRModel",

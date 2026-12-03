@@ -121,7 +121,7 @@ func (t officeGenerateTool) Schema() json.RawMessage {
   "type":"object",
   "required":["markdown","format","output_path"],
   "properties":{
-    "markdown":{"type":"string","description":"受控 Markdown 全文（# 标题/段落/表格）"},
+    "markdown":{"type":"string","description":"受控 Markdown 全文（# 标题/段落/表格/图片引用）。图片写独立成行的 ![题注](路径)：绝对路径，或相对路径（按输出 docx 同目录、工作区根依次解析，与 output_path 同口径）；图下另起一行写「图 1-1 题注」即生成带编号的题注。图片找不到整单拒绝导出"},
     "format":{"type":"string","enum":["docx","pptx","xlsx","md","pdf"],"description":"交付格式"},
     "output_path":{"type":"string","description":"声明写路径（工作区相对路径，如 报告/季度总结.docx）；扩展名须与 format 一致"},
     "title":{"type":"string","description":"文档标题（缺省取 Markdown 首个标题）"},
@@ -151,7 +151,10 @@ func (t officeGenerateTool) Execute(_ context.Context, args json.RawMessage) (st
 		return "", fmt.Errorf("缺少 output_path（声明写路径）：durable 交付物必须声明落点，不接受隐式 ExportsDir 命名")
 	}
 	in.Format = strings.ToLower(strings.TrimPrefix(in.Format, "."))
-	res, err := t.a.GaeaExportDeliverable(in)
+	// 内核另返回降级备注（工作区播种的 create_docx.py 是旧版时哪些能力没生效）：
+	// 回执醒目位带出。旧实现走两返回值的门面把备注丢了——四个月里所有工作区都在
+	// 跑旧脚本，回执却恒报一切正常（2026-12-03 实弹）。
+	res, degrade, err := t.a.gaeaExportDeliverable(in)
 	if err != nil {
 		return "", err
 	}
@@ -161,7 +164,11 @@ func (t officeGenerateTool) Execute(_ context.Context, args json.RawMessage) (st
 		"从零生成（Markdown 模板链，无基线快照）",
 		fmt.Sprintf("format=%s size=%d bytes；落点=%s", res.Format, res.Size, res.Path),
 		"", "")
-	return fmt.Sprintf("已生成 %s：%s（%d bytes）。声明路径与实际落点一致；可用 doc_render 预览，交付面板可复核。", res.Format, res.Path, res.Size), nil
+	receipt := fmt.Sprintf("已生成 %s：%s（%d bytes）。声明路径与实际落点一致；可用 doc_render 预览，交付面板可复核。", res.Format, res.Path, res.Size)
+	if degrade != "" {
+		receipt += "\n⚠ " + degrade
+	}
+	return receipt, nil
 }
 
 // ── office_batch：批量转 PDF 提交进持久任务中心（P4）────────────────────

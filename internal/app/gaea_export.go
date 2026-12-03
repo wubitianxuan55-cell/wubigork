@@ -231,8 +231,10 @@ func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, 
 	}
 	// 中间 md 用随机临时名（2026-11-21 复盘 A1/A2：旧实现落 <输出stem>.md 再删，
 	// 输出名与章节源 md 同 stem 时先覆写后删除，源文件 11 次丢失——中间文件只许
-	// 是自己创建的临时件，绝不允许与任何既有文件同名）。落输出同目录：相对图片
-	// 路径仍按输出目录解析，行为不变。
+	// 是自己创建的临时件，绝不允许与任何既有文件同名）。落输出同目录：图片相对
+	// 路径的解析基点之一=输出 docx 同目录（另两个是进程 cwd 与 --base-dir 工作区根，
+	// 见脚本 resolve_image_path；2026-12-03 前脚本只按进程 cwd 解析，这条注释当时
+	// 并不成立）。
 	tmp, err := os.CreateTemp(filepath.Dir(outPath), ".gaea-tmp-md-*.md")
 	if err != nil {
 		return "", err
@@ -314,6 +316,12 @@ func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, 
 	}
 	if hn := strings.TrimSpace(in.HeadingNumbering); hn != "" && want("--heading-numbering") {
 		args = append(args, "--heading-numbering", hn)
+	}
+	// 图片相对路径的第三解析基点=工作区根（另两个恒为进程 cwd 与输出 docx 同目录）：
+	// 模型按 output_path 同口径写 `![](测试输出/x.png)`，旧脚本只按进程 cwd 解析
+	// 找不到，只能改绝对路径（2026-12-03 实弹）。旧脚本不认本参数不发，走降级备注。
+	if docxScriptSupports(script, "--base-dir") && gaeaCwd() != "" {
+		args = append(args, "--base-dir", gaeaCwd())
 	}
 	if err := runPython(args, 120); err != nil {
 		return "", fmt.Errorf("Word 导出失败: %w", err)
@@ -492,26 +500,6 @@ func exportXlsx(in ExportDeliverableInput, outPath string) error {
 
 func runPython(args []string, timeoutSec int) error {
 	return runProcess("python", args, timeoutSec)
-}
-
-// findSkillScript 定位技能脚本（工作区 .gaea/skills 或用户 skills 镜像）。
-func findSkillScript(skill, sub, name string) string {
-	candidates := []string{
-		filepath.Join(gaeaCwd(), ".gaea", "skills", skill, sub, name),
-		filepath.Join(gaeaCwd(), "skills", skill, sub, name),
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		candidates = append(candidates,
-			filepath.Join(home, ".codex", "skills", skill, sub, name),
-			filepath.Join(home, ".gaea", "skills", skill, sub, name),
-		)
-	}
-	for _, c := range candidates {
-		if info, err := os.Stat(c); err == nil && !info.IsDir() {
-			return c
-		}
-	}
-	return ""
 }
 
 // safeDeliverableName 生成交付物文件名（保留中文，去掉非法路径字符）。
