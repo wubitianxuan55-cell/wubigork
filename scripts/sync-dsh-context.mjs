@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // sync-dsh-context.mjs — vendor the upstream dsh-context client closure into gaea.
-// Usage: node scripts/sync-dsh-context.mjs [--upstream C:/AI/re/dsh-context] [--tag v0.88.0]
+// Usage: node scripts/sync-dsh-context.mjs [--upstream C:/AI/re/dsh-context] [--tag v0.90.1]
 // Copies only files reachable from the P0 root by relative imports, plus all styles.
 // Never edits copied files; writes UPSTREAM.json with commit + per-file sha256.
 import { createHash } from 'node:crypto'

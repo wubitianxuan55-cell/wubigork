@@ -2,6 +2,7 @@ import { defineConfig, defaultExclude } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import os from 'node:os'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { LOGIC_ENV_TEST_FILES } from './src/test/logicEnvFiles'
 
@@ -13,10 +14,17 @@ const TEST_MAX_WORKERS = Math.max(4, Math.min(8, Math.floor(logical / 2)))
 
 // 上游 vendor 树引用的 DSH 包走 shim（与 tsconfig.contextui.json 同一映射）。
 // vitest 4 的 projects 不继承根 resolve，所以做成常量显式注入两个项目。
-// DSH 上下文插件版本（vendor meta 与运行监测「上游插件」面板共用；同步时
-// 与 scripts/sync-dsh-context.mjs 的 --tag 一并改）。
+// DSH 上下文插件版本直接读同步生成的 UPSTREAM.json，避免 vendor 已换版、
+// 能力面板仍显示旧版本的两套真源。
+const CTX_VENDOR = JSON.parse(readFileSync(
+  new URL('./src/gaea/contextui/vendor/UPSTREAM.json', import.meta.url),
+  'utf8',
+)) as { tag: string; commit: string; syncedAt: string; fileCount: number }
 const CTX_DEFINES = {
-  __DSH_CTX_VERSION__: JSON.stringify('0.88.0'),
+  __DSH_CTX_VERSION__: JSON.stringify(CTX_VENDOR.tag.replace(/^v/i, '')),
+  __DSH_CTX_COMMIT__: JSON.stringify(CTX_VENDOR.commit),
+  __DSH_CTX_SYNCED_AT__: JSON.stringify(CTX_VENDOR.syncedAt.slice(0, 10)),
+  __DSH_CTX_FILE_COUNT__: JSON.stringify(CTX_VENDOR.fileCount),
   __DSH_CTX_REPO__: JSON.stringify('https://github.com/bowenliang123/dsh-context'),
 }
 

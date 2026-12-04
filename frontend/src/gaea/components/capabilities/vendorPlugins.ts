@@ -1,48 +1,72 @@
-// 上游插件（vendored）状态清单与上游最新版查询。
-// 数据源：vendor.meta.json / vite define 随包内嵌（当前版本）+ GitHub API
-// 实时查询（上游最新）；任何 fetch 失败返回 null（面板显示离线态，不假装最新）。
-// 同步命令与 scripts/sync-*.mjs 单源对照（改脚本须同步这里）。
+// 上游插件（vendored）状态清单与官方版本检测。
+// 当前版本只取随包元数据；官方版本只读 GitHub API。网络失败、限流、仓库异常
+// 都保留为可解释的失败结果，面板不会把“查不到”冒充成“已对齐”。
 import meta from "../../../genui/vendor.meta.json";
 
 declare const __DSH_CTX_VERSION__: string | undefined;
+declare const __DSH_CTX_COMMIT__: string | undefined;
+declare const __DSH_CTX_SYNCED_AT__: string | undefined;
+declare const __DSH_CTX_FILE_COUNT__: number | undefined;
 
 export interface VendorPluginInfo {
-  id: string;
+  id: "genui" | "context";
   name: string;
+  role: string;
+  description: string;
   /** 上游仓库 owner/name（GitHub API 用）。 */
   repo: string;
   repoUrl: string;
   /** 当前 vendored 版本：短 commit（genui）或 tag（context）。 */
   current: string;
+  /** GitHub 可引用的当前 ref：commit 原值或带 v 的 tag。 */
+  currentRef: string;
+  /** 当前 vendor 元数据记录的提交。 */
+  commit: string;
   /** 当前版本口径：'commit' | 'tag'。 */
   scheme: "commit" | "tag";
   syncedAt: string;
   detail: string;
+  clonePath: string;
+  fileCount: number;
   /** 本机同步命令（克隆位 + 同步脚本，升级唯一入口）。 */
   syncCommand: string;
 }
 
+const contextCurrent = typeof __DSH_CTX_VERSION__ === "string" ? __DSH_CTX_VERSION__ : "0.0.0-dev";
+
 export const VENDOR_PLUGINS: VendorPluginInfo[] = [
   {
     id: "genui",
-    name: "dsh-genui（GenUI 渲染内核）",
+    name: "dsh-genui",
+    role: "GenUI 渲染内核",
+    description: "回答内图表、卡片与交互界面",
     repo: "omdsh-dev/dsh-genui",
     repoUrl: "https://github.com/omdsh-dev/dsh-genui",
     current: meta.commit,
+    currentRef: meta.commit,
+    commit: meta.commit,
     scheme: "commit",
     syncedAt: meta.syncedAt,
-    detail: `embed 闭包 ${meta.files} 文件，克隆 ${meta.clone}`,
+    detail: "embed 闭包（随包）",
+    clonePath: meta.clone,
+    fileCount: meta.files,
     syncCommand: "node scripts/sync-dsh-genui.mjs --go --skill --assets",
   },
   {
     id: "context",
-    name: "dsh-context（上下文/洞察/编队）",
+    name: "dsh-context",
+    role: "上下文洞察",
+    description: "上下文、时间线与编队视图",
     repo: "bowenliang123/dsh-context",
     repoUrl: "https://github.com/bowenliang123/dsh-context",
-    current: typeof __DSH_CTX_VERSION__ === "string" ? __DSH_CTX_VERSION__ : "0.0.0-dev",
+    current: contextCurrent,
+    currentRef: contextCurrent.startsWith("v") ? contextCurrent : "v" + contextCurrent,
+    commit: typeof __DSH_CTX_COMMIT__ === "string" ? __DSH_CTX_COMMIT__ : "",
     scheme: "tag",
-    syncedAt: "2026-11-29",
-    detail: "客户端整份 vendored，adapter/mount/shim 桥（frontend/src/gaea/contextui/）",
+    syncedAt: typeof __DSH_CTX_SYNCED_AT__ === "string" ? __DSH_CTX_SYNCED_AT__ : "",
+    detail: "adapter / mount / shim 桥",
+    clonePath: "C:/AI/re/dsh-context",
+    fileCount: typeof __DSH_CTX_FILE_COUNT__ === "number" ? __DSH_CTX_FILE_COUNT__ : 0,
     syncCommand: "node scripts/sync-dsh-context.mjs --tag <上游版本>",
   },
 ];
@@ -51,44 +75,144 @@ export interface UpstreamLatest {
   /** 上游最新 commit 短 sha 或最新 tag。 */
   ref: string;
   date?: string;
+  /** 官方 commit / release / tag 页面。 */
+  url: string;
 }
 
-/** 查上游最新：genui 用 commits/main（同步粒度=commit），context 用最新 tag。 */
-export async function fetchUpstreamLatest(plugin: VendorPluginInfo): Promise<UpstreamLatest | null> {
+export type UpstreamFailureKind = "offline" | "rate-limit" | "not-found" | "unavailable" | "invalid";
+
+export interface UpstreamFailure {
+  kind: UpstreamFailureKind;
+  message: string;
+}
+
+export type UpstreamCheckResult =
+  | { ok: true; latest: UpstreamLatest; checkedAt: number }
+  | { ok: false; failure: UpstreamFailure; checkedAt: number };
+
+interface RequestSuccess<T> {
+  ok: true;
+  body: T;
+}
+
+interface RequestFailure {
+  ok: false;
+  failure: UpstreamFailure;
+}
+
+type RequestResult<T> = RequestSuccess<T> | RequestFailure;
+
+const GITHUB_ACCEPT = "application/vnd.github+json";
+const CHECK_TIMEOUT_MS = 8_000;
+
+function failureOfResponse(status: number): UpstreamFailure {
+  if (status === 403 || status === 429) {
+    return { kind: "rate-limit", message: "GitHub API 已限流，请稍后重试" };
+  }
+  if (status === 404) {
+    return { kind: "not-found", message: "上游仓库接口不可用" };
+  }
+  return { kind: "unavailable", message: `GitHub API 返回 ${status}` };
+}
+
+async function requestJson<T>(url: string, signal: AbortSignal): Promise<RequestResult<T>> {
   try {
-    if (plugin.scheme === "commit") {
-      const res = await fetch(`https://api.github.com/repos/${plugin.repo}/commits/main`, {
-        headers: { Accept: "application/vnd.github+json" },
-      });
-      if (!res.ok) return null;
-      const body = (await res.json()) as { sha?: string; commit?: { committer?: { date?: string } } };
-      if (typeof body.sha !== "string") return null;
-      return { ref: body.sha.slice(0, 7), date: body.commit?.committer?.date?.slice(0, 10) };
+    const response = await fetch(url, { headers: { Accept: GITHUB_ACCEPT }, signal });
+    if (!response.ok) return { ok: false, failure: failureOfResponse(response.status) };
+    try {
+      return { ok: true, body: (await response.json()) as T };
+    } catch {
+      return { ok: false, failure: { kind: "invalid", message: "GitHub 响应格式异常" } };
     }
-    // tag 口径：优先 latest release，仓库不发 release 时退首个 tag。
-    let res = await fetch(`https://api.github.com/repos/${plugin.repo}/releases/latest`, {
-      headers: { Accept: "application/vnd.github+json" },
-    });
-    if (res.ok) {
-      const body = (await res.json()) as { tag_name?: string };
-      if (typeof body.tag_name === "string") return { ref: body.tag_name };
-    }
-    res = await fetch(`https://api.github.com/repos/${plugin.repo}/tags`, {
-      headers: { Accept: "application/vnd.github+json" },
-    });
-    if (res.ok) {
-      const body = (await res.json()) as Array<{ name?: string }>;
-      if (Array.isArray(body) && typeof body[0]?.name === "string") return { ref: body[0].name };
-    }
-    return null;
   } catch {
-    return null;
+    return { ok: false, failure: { kind: "offline", message: "网络不可达或请求超时" } };
   }
 }
 
-/** 是否落后：commit 口径=上游 sha 前缀不接当前；tag 口径=去 v 前缀后不等。 */
+async function checkCommit(plugin: VendorPluginInfo, signal: AbortSignal): Promise<UpstreamCheckResult> {
+  const response = await requestJson<{
+    sha?: string;
+    html_url?: string;
+    commit?: { committer?: { date?: string } };
+  }>(`https://api.github.com/repos/${plugin.repo}/commits/main`, signal);
+  if (!response.ok) return { ok: false, failure: response.failure, checkedAt: Date.now() };
+  const body = response.body;
+  if (typeof body.sha !== "string") {
+    return { ok: false, failure: { kind: "invalid", message: "官方提交信息缺少 SHA" }, checkedAt: Date.now() };
+  }
+  return {
+    ok: true,
+    checkedAt: Date.now(),
+    latest: {
+      ref: body.sha.slice(0, 7),
+      date: body.commit?.committer?.date?.slice(0, 10),
+      url: typeof body.html_url === "string" ? body.html_url : plugin.repoUrl + "/commit/" + body.sha,
+    },
+  };
+}
+
+async function checkTag(plugin: VendorPluginInfo, signal: AbortSignal): Promise<UpstreamCheckResult> {
+  const release = await requestJson<{ tag_name?: string; html_url?: string; published_at?: string }>(
+    `https://api.github.com/repos/${plugin.repo}/releases/latest`,
+    signal,
+  );
+  if (release.ok) {
+    const body = release.body;
+    if (typeof body.tag_name !== "string") {
+      return { ok: false, failure: { kind: "invalid", message: "官方 Release 缺少 tag 名称" }, checkedAt: Date.now() };
+    }
+    return {
+      ok: true,
+      checkedAt: Date.now(),
+      latest: {
+        ref: body.tag_name,
+        date: body.published_at?.slice(0, 10),
+        url: typeof body.html_url === "string"
+          ? body.html_url
+          : plugin.repoUrl + "/releases/tag/" + body.tag_name,
+      },
+    };
+  }
+  if (release.failure.kind !== "not-found") {
+    return { ok: false, failure: release.failure, checkedAt: Date.now() };
+  }
+  const tags = await requestJson<Array<{ name?: string }>>(
+    `https://api.github.com/repos/${plugin.repo}/tags`,
+    signal,
+  );
+  if (!tags.ok) return { ok: false, failure: tags.failure, checkedAt: Date.now() };
+  const tag = Array.isArray(tags.body) ? tags.body[0]?.name : undefined;
+  if (typeof tag !== "string") {
+    return { ok: false, failure: { kind: "invalid", message: "官方 tag 列表为空或格式异常" }, checkedAt: Date.now() };
+  }
+  return {
+    ok: true,
+    checkedAt: Date.now(),
+    latest: { ref: tag, url: plugin.repoUrl + "/releases/tag/" + tag },
+  };
+}
+
+/** 官方版本检测：commit 口径走 main 最新提交，tag 口径走 Release / tag 兜底。 */
+export async function checkUpstream(plugin: VendorPluginInfo): Promise<UpstreamCheckResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
+  try {
+    return plugin.scheme === "commit"
+      ? await checkCommit(plugin, controller.signal)
+      : await checkTag(plugin, controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 上游是否落后：commit 口径=当前 SHA 是官方 SHA 的前缀；tag 口径=去 v 后不等。 */
 export function isBehind(plugin: VendorPluginInfo, latest: UpstreamLatest): boolean {
   if (plugin.scheme === "commit") return !latest.ref.startsWith(plugin.current);
   const norm = (v: string): string => v.replace(/^v/i, "");
   return norm(latest.ref) !== norm(plugin.current);
+}
+
+/** GitHub compare 页：从当前锁定 ref 到官方最新 ref。 */
+export function compareUrlOf(plugin: VendorPluginInfo, latest: UpstreamLatest): string {
+  return `${plugin.repoUrl}/compare/${encodeURIComponent(plugin.currentRef)}...${encodeURIComponent(latest.ref)}`;
 }

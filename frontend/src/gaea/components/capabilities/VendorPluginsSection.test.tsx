@@ -1,72 +1,164 @@
-// 上游插件面板单测：清单内容、上游比对三态（已对齐/可更新/离线）。
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+// 上游插件面板单测：清单、官方版本检测、错误解释、全局刷新和命令复制。
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { VENDOR_PLUGINS, isBehind } from "./vendorPlugins";
+import { VENDOR_PLUGINS, checkUpstream, compareUrlOf, isBehind } from "./vendorPlugins";
 import { VendorPluginsSection } from "./VendorPluginsSection";
+import upstreamContext from "../../contextui/vendor/UPSTREAM.json";
 
 afterEach(cleanup);
 
+const response = (body: unknown, status = 200) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => body,
+});
+const latest = (ref: string) => ({ ref, url: "https://github.com/example/repo/tree/" + ref });
+
 describe("vendorPlugins 清单", () => {
-  it("登记 genui 与 context 两个 vendored 插件，带同步命令与克隆口径", () => {
+  it("登记 genui 与 context 两个 vendored 插件，带同步命令、克隆位和文件数", () => {
     expect(VENDOR_PLUGINS.map((p) => p.id)).toEqual(["genui", "context"]);
     for (const p of VENDOR_PLUGINS) {
       expect(p.syncCommand).toContain("sync-dsh-");
       expect(p.repoUrl).toMatch(/^https:\/\/github\.com\//);
       expect(p.current).not.toBe("");
+      expect(p.clonePath).not.toBe("");
+      expect(p.fileCount).toBeGreaterThan(0);
+      expect(p.commit).not.toBe("");
     }
     expect(VENDOR_PLUGINS[0]?.scheme).toBe("commit");
     expect(VENDOR_PLUGINS[1]?.scheme).toBe("tag");
+    expect(VENDOR_PLUGINS[1]).toMatchObject({
+      current: upstreamContext.tag.replace(/^v/i, ""),
+      syncedAt: upstreamContext.syncedAt.slice(0, 10),
+    });
   });
 
   it("落后判定：commit 口径前缀不符即落后，tag 口径字符串不等即落后", () => {
     const genui = VENDOR_PLUGINS[0]!;
-    expect(isBehind(genui, { ref: "c745951" })).toBe(false);
-    expect(isBehind(genui, { ref: "deadbee" })).toBe(true);
+    expect(isBehind(genui, latest(genui.current + "0123456789abcdef0123456789abcdef0"))).toBe(false);
+    expect(isBehind(genui, latest("deadbee"))).toBe(true);
     const context = VENDOR_PLUGINS[1]!;
-    expect(isBehind(context, { ref: context.current })).toBe(false);
-    expect(isBehind(context, { ref: "v99.0.0" })).toBe(true);
-    expect(isBehind(context, { ref: "v" + context.current })).toBe(false);
+    expect(isBehind(context, latest(context.current))).toBe(false);
+    expect(isBehind(context, latest("v99.0.0"))).toBe(true);
+    expect(isBehind(context, latest("v" + context.current))).toBe(false);
+    expect(compareUrlOf(context, {
+      ref: "v99.0.0",
+      url: "https://github.com/bowenliang123/dsh-context/releases/tag/v99.0.0",
+    })).toBe(
+      "https://github.com/bowenliang123/dsh-context/compare/v" + context.current + "...v99.0.0",
+    );
   });
 });
 
-describe("VendorPluginsSection 三态", () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: string | URL) => {
-        const url = String(input);
-        if (url.includes("dsh-genui/commits/main")) {
-          return { ok: true, json: async () => ({ sha: "c745951fffffffffffffffffffffffffffffffff", commit: { committer: { date: "2026-12-03T00:00:00Z" } } }) };
-        }
-        if (url.includes("dsh-context/releases/latest")) {
-          return { ok: true, json: async () => ({ tag_name: "v0.88.0" }) };
-        }
-        return { ok: false, json: async () => ({}) };
-      }),
-    );
-  });
+describe("checkUpstream 官方检测", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("两个插件都渲染，上游对齐时显示「已对齐」", async () => {
-    render(<VendorPluginsSection />);
-    expect(screen.getByRole("region", { name: "上游插件" })).toBeTruthy();
-    await waitFor(() => {
-      expect(screen.getAllByText("已对齐")).toHaveLength(2);
+  it("commit 口径返回官方 SHA、日期与直达链接", async () => {
+    const genui = VENDOR_PLUGINS[0]!;
+    vi.stubGlobal("fetch", vi.fn(async () => response({
+      sha: "abcdef1234567890",
+      html_url: "https://github.com/omdsh-dev/dsh-genui/commit/abcdef1234567890",
+      commit: { committer: { date: "2026-12-04T12:00:00Z" } },
+    })));
+    await expect(checkUpstream(genui)).resolves.toMatchObject({
+      ok: true,
+      latest: {
+        ref: "abcdef1",
+        date: "2026-12-04",
+        url: "https://github.com/omdsh-dev/dsh-genui/commit/abcdef1234567890",
+      },
     });
   });
 
-  it("上游领先时显示「可更新」并给出同步命令", async () => {
+  it("tag 口径在无 Release 时回退 tags，限流时保留可解释错误", async () => {
+    const context = VENDOR_PLUGINS[1]!;
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.endsWith("/releases/latest")) return response({}, 404);
+      if (url.endsWith("/tags")) return response([{ name: "v0.91.0" }]);
+      return response({}, 500);
+    }));
+    await expect(checkUpstream(context)).resolves.toMatchObject({
+      ok: true,
+      latest: {
+        ref: "v0.91.0",
+        url: "https://github.com/bowenliang123/dsh-context/releases/tag/v0.91.0",
+      },
+    });
+
+    vi.stubGlobal("fetch", vi.fn(async () => response({}, 403)));
+    await expect(checkUpstream(context)).resolves.toMatchObject({
+      ok: false,
+      failure: { kind: "rate-limit", message: "GitHub API 已限流，请稍后重试" },
+    });
+  });
+});
+
+describe("VendorPluginsSection 重设计面板", () => {
+  let writeText: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    const genui = VENDOR_PLUGINS[0]!;
+    const context = VENDOR_PLUGINS[1]!;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string | URL) => {
         const url = String(input);
         if (url.includes("dsh-genui/commits/main")) {
-          return { ok: true, json: async () => ({ sha: "fffffff999999999999999999999999999999999", commit: { committer: { date: "2026-12-04T00:00:00Z" } } }) };
+          return response({
+            sha: genui.current + "0123456789abcdef0123456789abcdef0",
+            html_url: "https://github.com/omdsh-dev/dsh-genui/commit/" + genui.current,
+            commit: { committer: { date: genui.syncedAt + "T00:00:00Z" } },
+          });
         }
         if (url.includes("dsh-context/releases/latest")) {
-          return { ok: true, json: async () => ({ tag_name: "v0.88.0" }) };
+          return response({
+            tag_name: "v" + context.current,
+            html_url: "https://github.com/bowenliang123/dsh-context/releases/tag/v" + context.current,
+            published_at: context.syncedAt + "T00:00:00Z",
+          });
         }
-        return { ok: false, json: async () => ({}) };
+        return response({}, 500);
+      }),
+    );
+    writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("概览、双版本与已对齐状态都渲染", async () => {
+    render(<VendorPluginsSection />);
+    expect(screen.getByRole("region", { name: "上游插件" })).toBeTruthy();
+    expect(screen.getByText("随包内嵌的第三方 UI 与能力，按官方仓库核对版本。")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getAllByText("已对齐")).toHaveLength(2);
+    });
+    expect(screen.getAllByText("当前内嵌")).toHaveLength(2);
+    expect(screen.getAllByText("官方最新")).toHaveLength(2);
+    expect(screen.getByText(/检测于 /)).toBeTruthy();
+  });
+
+  it("上游领先时显示「可更新」、准确命令与 compare 链接", async () => {
+    const genui = VENDOR_PLUGINS[0]!;
+    const context = VENDOR_PLUGINS[1]!;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("dsh-genui/commits/main")) {
+          return response({
+            sha: "fffffff999999999999999999999999999999999",
+            html_url: "https://github.com/omdsh-dev/dsh-genui/commit/fffffff999999999999999999999999999999999",
+            commit: { committer: { date: "2026-12-04T00:00:00Z" } },
+          });
+        }
+        if (url.includes("dsh-context/releases/latest")) {
+          return response({ tag_name: "v" + context.current, html_url: "https://github.com/bowenliang123/dsh-context/releases/tag/v" + context.current });
+        }
+        return response({}, 500);
       }),
     );
     render(<VendorPluginsSection />);
@@ -74,14 +166,44 @@ describe("VendorPluginsSection 三态", () => {
       expect(screen.getByText("可更新")).toBeTruthy();
     });
     expect(screen.getByText(/sync-dsh-genui\.mjs/)).toBeTruthy();
+    const compare = screen.getByRole("link", { name: /查看变更/ });
+    expect(compare.getAttribute("href")).toBe(
+      "https://github.com/omdsh-dev/dsh-genui/compare/" + genui.current + "...fffffff",
+    );
   });
 
-  it("fetch 失败时诚实显示离线，不假装最新", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+  it("复制同步命令会给出成功反馈", async () => {
     render(<VendorPluginsSection />);
     await waitFor(() => {
-      expect(screen.getAllByText(/无法获取上游/)).toHaveLength(2);
+      expect(screen.getAllByText("已对齐")).toHaveLength(2);
     });
+    fireEvent.click(screen.getByRole("button", { name: "复制 dsh-genui 同步命令" }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith("node scripts/sync-dsh-genui.mjs --go --skill --assets");
+    });
+    expect(screen.getByText("已复制")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "复制 dsh-context 同步命令" }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenLastCalledWith(
+        "node scripts/sync-dsh-context.mjs --tag v" + VENDOR_PLUGINS[1]!.current,
+      );
+    });
+  });
+
+  it("全局重新检测会再次请求两个官方版本", async () => {
+    render(<VendorPluginsSection />);
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole("button", { name: "重新检测全部上游插件" }));
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(4));
+  });
+
+  it("限流时显示「未确认」和具体原因，不假装最新", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => response({}, 403)));
+    render(<VendorPluginsSection />);
+    await waitFor(() => {
+      expect(screen.getAllByText("未确认", { selector: ".vp-badge" })).toHaveLength(2);
+    });
+    expect(screen.getAllByText("GitHub API 已限流，请稍后重试")).toHaveLength(2);
     expect(screen.queryByText("可更新")).toBeNull();
     expect(screen.queryByText("已对齐")).toBeNull();
   });

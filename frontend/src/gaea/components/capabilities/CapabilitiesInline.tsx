@@ -7,6 +7,7 @@ import { ServerGroup, FailedServersNotice, AddServerForm } from "./ServersSectio
 import { ToolsTabContent } from "./ToolsSection";
 import { SkillsSection } from "./SkillsSection";
 import { VendorPluginsSection } from "./VendorPluginsSection";
+import { VENDOR_PLUGINS } from "./vendorPlugins";
 import "./capabilities.css";
 
 // CapabilitiesInline — 能力面板内联主体（设置中枢批 4 从 CapabilitiesPanel 拆出
@@ -96,7 +97,7 @@ export function CapabilitiesInline({
     { key: "servers", label: t("caps.connectorsTab"), shortLabel: "MCP", icon: <Globe size={13} aria-hidden />, count: view?.servers.length },
     { key: "tools", label: "工具", shortLabel: "工具", icon: <Cpu size={13} aria-hidden /> },
     { key: "skills", label: t("caps.skillsTab"), shortLabel: "技能", icon: <Wand2 size={13} aria-hidden />, count: view?.skills.length },
-    { key: "plugins", label: "上游插件", shortLabel: "上游插件", icon: <Blocks size={13} aria-hidden />, count: 2 },
+    { key: "plugins", label: "上游插件", shortLabel: "上游", icon: <Blocks size={13} aria-hidden />, count: VENDOR_PLUGINS.length },
   ];
 
   const selectTab = (next: CapTab, focus = false) => {

@@ -313,9 +313,9 @@ const OFFICE_TABS: SettingsPanelTab[] = [
   {
     key: 'capabilities',
     label: '工具与技能',
-    description: '查看并管理连接器、MCP 服务器、工具与技能。',
+    description: '查看并管理连接器、MCP 服务器、工具、技能与上游插件。',
     icon: <ThunderboltOutlined />,
-    keywords: ['工具', '技能', 'mcp', '连接器', '服务器', '能力', '重载', '热加载'],
+    keywords: ['工具', '技能', 'mcp', '连接器', '服务器', '能力', '重载', '热加载', '上游插件', '版本'],
     content: <CapabilitiesInline />,
   },
 ]

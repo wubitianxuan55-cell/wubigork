@@ -13,6 +13,7 @@ version can be dropped in wholesale. Everything gaea-specific lives outside it:
 - `vendor/` — upstream `src/client` + `src/shared` closure, copied byte-for-byte
   (plus a `// @ts-nocheck` header). Written by `scripts/sync-dsh-context.mjs`;
   never edit by hand. Provenance + per-file sha256 in `vendor/UPSTREAM.json`.
+  Current pin: `v0.90.1` (`5d8f87c`, 2026-12-03; vendored 2026-12-04).
 - `shim/` — replacements for the `@deepseek-ai/*` modules the vendor tree
   imports (`dsh-client-ui-primitives`, `dsh-util-workspace-path`, `cordis`,
   `dsh-session-projection`, plus `simple-icons`). Icons map to
@@ -98,7 +99,7 @@ there, so a mount-scoped bridge leaves them empty (tiles without fill, no lines)
 ## Sync
 
 ```sh
-node scripts/sync-dsh-context.mjs --tag v0.88.0
+node scripts/sync-dsh-context.mjs --tag v0.90.1
 cd frontend && ./node_modules/.bin/tsc -p tsconfig.contextui.json
 ```
 
@@ -121,4 +122,5 @@ Upstream is Apache-2.0; `vendor/LICENSE` is kept.
 - [x] full seam: timeline routes, sessions face, fleet detail, overview scope,
       step-detail content, settings, locale, navigation (2026-11-29)
 - [x] colour bridge on `<body>`; light/dark walkthrough with measured contrasts
-- [ ] upstream version-bump sync drill (next tag)
+- [x] upstream version-bump sync drill: `v0.90.1` includes duration / throughput /
+      cache timeline metrics and the host-day overview anchor
