@@ -40,7 +40,7 @@ const (
 	qwen4ModelFile  = "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf" // 分片首件，llama 自动接续
 	qwen4MTPFile    = "mtp-Qwen4-35B-A3B-Q8_0.gguf"
 	qwen4MMProjFile = "mmproj-F16.gguf"
-	qwen4CtxSize    = 32768
+	qwen4CtxSize    = 65536 // 2026-12-04 用户令：qwen4 独占档提到 64K，长文留足上下文
 	// 服务端默认采样=官方思考套件（ModelScope Qwen/Qwen4-35B-A3B 模型卡
 	// 2026-12-04）：qwen4 思考原生、模板缺省开思考（effort=high），缺省态配
 	// 思考套件。非思考套件由请求漏斗随 enable_thinking=false 配对下发

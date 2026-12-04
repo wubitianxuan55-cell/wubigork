@@ -49,6 +49,9 @@ func TestLlamaProfile_Qwen4UsesExternalMTP(t *testing.T) {
 	if p.Reasoning != "auto" || p.ReasoningFormat != "deepseek" {
 		t.Fatalf("Qwen4 reasoning = (%q,%q), want (auto,deepseek)", p.Reasoning, p.ReasoningFormat)
 	}
+	if qwen4CtxSize != 65536 || p.CtxSize != 65536 {
+		t.Fatalf("Qwen4 context = constant %d / profile %d, want 65536 both", qwen4CtxSize, p.CtxSize)
+	}
 }
 
 // TestLlamaServerArgs_Qwen4WiresDraftAndMmproj 锁启动参数组装：qwen4 外挂
@@ -58,6 +61,7 @@ func TestLlamaServerArgs_Qwen4WiresDraftAndMmproj(t *testing.T) {
 	args := llamaServerArgs(p, "model.gguf", "mtp.gguf", "mmproj.gguf", qwen4CtxSize)
 	joined := strings.Join(args, " ")
 	for _, flag := range []string{
+		"--ctx-size 65536",
 		"--spec-type draft-mtp", "-md mtp.gguf", "--spec-draft-ngl 99",
 		"--mmproj mmproj.gguf", "--alias qwen4_35b_a3b",
 		"--reasoning auto", "--reasoning-format deepseek",
