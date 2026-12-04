@@ -1,5 +1,5 @@
 // @ts-nocheck (vendored dsh-context; see UPSTREAM.json)
-import { endOfDayKey, startOfDayKey } from '../shared/days'
+import { endOfDayKey, startOfDayKey, startOfRecentRange } from '../shared/days'
 import type { DefaultOverviewRange } from '../shared/types'
 
 export type OverviewCoverage = 'all' | 'active' | 'archived'
@@ -21,16 +21,7 @@ export function orderedDayRange(a: string, b: string): DayRange {
 }
 
 export function rangeWindowOf(range: OverviewRange, now: number): RangeWindow {
-  return { start: rangeStartOf(range, now), end: null }
-}
-
-function rangeStartOf(range: OverviewRange, now: number): number {
-  if (range === 'today') {
-    const midnight = new Date(now)
-    midnight.setHours(0, 0, 0, 0)
-    return midnight.getTime()
-  }
-  return now - (range === '7d' ? 7 : 30) * 86_400_000
+  return { start: startOfRecentRange(range, now), end: null }
 }
 
 export function dayRangeWindow(range: DayRange): { start: number; end: number } | null {

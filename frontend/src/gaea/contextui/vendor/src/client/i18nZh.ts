@@ -3,6 +3,11 @@ export const DICT_ZH = {
   'tab.context': '上下文',
   'tab.fleet': '编队',
   'sidebar.guideDescription': '查看上下文的构成、统计、演变。',
+  'panel.timeline': '时间线',
+  'panel.tools': '工具',
+  'panel.commands': '命令',
+  'panel.skills': '技能',
+  'panel.subagents': '子 Agent',
   'recom.sponsor': '推介',
   'field.clear': '清除输入',
   'cat.system': '系统提示词',
@@ -31,6 +36,7 @@ export const DICT_ZH = {
   'stats.answers': '模型回复',
   'stats.skills': '技能加载',
   'stats.skillsJump': '在上下文浏览器中展开技能注入',
+  'stats.subagentsJump': '打开 Agent 网络',
   'stats.answersJump': '在上下文浏览器中筛选回答',
   'stats.sessionJump': '滚动到上下文时间线',
   'stats.user': '用户',
@@ -117,6 +123,7 @@ export const DICT_ZH = {
   'placement.hide': '隐藏',
   'settings.insightsEntry': '上下文洞察',
   'settings.fleetTab': '编队标签页',
+  'settings.sessionPanelCard': '会话面板 · 上下文卡片',
   'showHide.show': '显示',
   'showHide.hide': '隐藏',
   'settings.gran': '上下文时间线 · 粒度',
@@ -142,8 +149,7 @@ export const DICT_ZH = {
   'timeline.duration': '耗时',
   'timeline.durationTip': '在柱子上叠加每步的活跃耗时曲线（步骤开始至结束，含模型与工具调用，不含等待你决策或回答的时间），按图中右侧的四分位坐标轴读数；轮次粒度下为一轮各步耗时之和',
   'timeline.tps': '吞吐率',
-  'timeline.tpsAxis': '吞吐率 · P95',
-  'timeline.tpsTip': '按步展示输出速度：输出 tokens ÷ 生成时长，与内置轨迹同口径；轮次粒度取该轮最后一步。',
+  'timeline.tpsTip': '按步展示输出速度：输出 tokens ÷ 生成时长，与内置轨迹同口径；轮次粒度取该轮最后一步；超过 1,000 tok/s 的突发视为异常，不显示。',
   'timeline.cache': '缓存',
   'timeline.cacheAxis': '缓存命中率',
   'timeline.cacheTip': '按步展示缓存命中率：缓存读取 ÷ 计费输入；轮次粒度取该轮最后一步。',
@@ -186,7 +192,7 @@ export const DICT_ZH = {
   'detail.output': '输出 {n}',
   'detail.cache': '缓存 {n}%',
   'detail.tps': '吞吐率 {n} tok/s',
-  'detail.tpsTip': '输出 tokens ÷ 生成时长（首 token 到消息落库），与内置轨迹同口径。',
+  'detail.tpsTip': '输出 tokens ÷ 生成时长（首 token 到消息落库），与内置轨迹同口径；超过 1,000 tok/s 的突发不显示。',
   'detail.durationTip': '步骤开始到结束，扣除等待你决策或回答的时间。',
   'brief.turn': '用户',
   'brief.input': '输入',
@@ -815,4 +821,3 @@ export const DICT_ZH = {
 } satisfies Record<string, string>
 
 export type DictKey = keyof typeof DICT_ZH
-
