@@ -153,18 +153,72 @@ func TestRefreshIndexesAppends(t *testing.T) {
 	}
 }
 
-// 目录隔离：绑定不同会话目录的 Store 互相看不见（空间隔离由目录构造）。
+// 目录隔离：生产环境所有工作区共用一个用户级数据库，绑定不同会话目录的
+// Store 也必须互相看不见。旧测试给两个 Store 各开一个临时库，恰好绕过了
+// 共享 FTS 表里的跨工作区残留。
 func TestStoresAreIsolatedByDir(t *testing.T) {
 	dirA, dirB := t.TempDir(), t.TempDir()
 	writeSessionLog(t, dirA, "sess-a", []logLine{
 		userLine(1, 100, "secret of workspace A"),
 	})
-	sa, sb := NewStore(dbForTest(t), dirA), NewStore(dbForTest(t), dirB)
+	sharedDB := dbForTest(t)
+	sa, sb := NewStore(sharedDB, dirA), NewStore(sharedDB, dirB)
 	if hits, err := sa.Search("workspace A", 0); err != nil || len(hits) != 1 {
 		t.Fatalf("own dir must hit: %d hits / %v", len(hits), err)
 	}
 	if hits, err := sb.Search("workspace A", 0); err != nil || len(hits) != 0 {
 		t.Fatalf("other dir must not see foreign sessions: %d hits / %v", len(hits), err)
+	}
+	if sessions, messages := sb.Stats(); sessions != 0 || messages != 0 {
+		t.Fatalf("other dir stats must stay empty: sessions=%d messages=%d", sessions, messages)
+	}
+}
+
+// 共享库回归：FTS、最近会话和 handoff 都只能看当前会话目录。这里故意让两个
+// 工作区使用同一个 session id，防止后续查询只按 id 过滤又串回别的书。
+func TestSharedDBReadPathsStayScoped(t *testing.T) {
+	sharedDB := dbForTest(t)
+	dirA, dirB := t.TempDir(), t.TempDir()
+	const id = "20261204-120000.000000000-gaea"
+	writeSessionLog(t, dirA, id, []logLine{
+		userLine(1, 100, "甲书独占 第三章 外书秘密 foreign-alpha"),
+		assistantLine(2, 200, "甲书回复 foreign-beta"),
+	})
+	writeSessionLog(t, dirB, id, []logLine{
+		userLine(1, 300, "乙书独占 第三章 本书秘密"),
+		assistantLine(2, 400, "乙书回复"),
+	})
+	sa, sb := NewStore(sharedDB, dirA), NewStore(sharedDB, dirB)
+	if _, err := sa.Recent(0); err != nil {
+		t.Fatal(err)
+	}
+
+	// LIKE 降级路也不能串书（CJK 中间子串不走 FTS）。
+	if hits, err := sb.Search("外书秘密", 0); err != nil || len(hits) != 0 {
+		t.Fatalf("foreign CJK content leaked into LIKE search: %+v / %v", hits, err)
+	}
+	// 两词分别落在国外会话的不同消息里：也不能被 searchAcross 放宽路捞回。
+	if hits, err := sb.Search("foreign-alpha foreign-beta", 0); err != nil || len(hits) != 0 {
+		t.Fatalf("foreign content leaked into cross-message search: %+v / %v", hits, err)
+	}
+	if hits, err := sb.Search("本书秘密", 0); err != nil || len(hits) != 1 || hits[0].Path != filepath.Join(dirB, id+".gaea-log.jsonl") {
+		t.Fatalf("own CJK content must still be searchable: %+v / %v", hits, err)
+	}
+
+	list, err := sb.Recent(0)
+	if err != nil || len(list) != 1 || list[0].FirstPrompt != "乙书独占 第三章 本书秘密" {
+		t.Fatalf("recent sessions leaked across workspaces: %+v / %v", list, err)
+	}
+	if sessions, messages := sb.Stats(); sessions != 1 || messages != 2 {
+		t.Fatalf("stats must count only current workspace: sessions=%d messages=%d", sessions, messages)
+	}
+
+	card, err := sb.Handoff(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if card.FirstPrompt != "乙书独占 第三章 本书秘密" || card.LastReply != "乙书回复" {
+		t.Fatalf("handoff resolved a foreign session with the same id: %+v", card)
 	}
 }
 

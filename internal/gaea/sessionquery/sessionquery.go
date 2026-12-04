@@ -43,15 +43,37 @@ const snippetHalfWindow = 80
 
 // Store 绑定一个会话目录（=工作区×空间分区）与用户级 SQLite。
 type Store struct {
-	db  *sql.DB
-	dir string
+	db           *sql.DB
+	dir          string
+	scopePattern string
 
 	mu      sync.Mutex
 	skipped map[string]error // 本次刷新读不出来的日志（路径 → 首个错误）
 }
 
 func NewStore(db *sql.DB, dir string) *Store {
-	return &Store{db: db, dir: dir, skipped: map[string]error{}}
+	if dir != "" {
+		dir = filepath.Clean(dir)
+		if abs, err := filepath.Abs(dir); err == nil {
+			dir = abs
+		}
+	}
+	return &Store{db: db, dir: dir, scopePattern: sessionScopePattern(dir), skipped: map[string]error{}}
+}
+
+// sessionScopePattern 是当前会话目录的 LIKE 前缀。用户级 FTS 表跨工作区共用，
+// 搜索结果必须按 path 收口；空目录故意给一个不可能命中的值，fail closed。
+func sessionScopePattern(dir string) string {
+	if dir == "" {
+		return "\x00"
+	}
+	sep := string(filepath.Separator)
+	if !strings.HasSuffix(dir, sep) {
+		dir += sep
+	}
+	// ESCAPE '\'：先转义反斜杠，再转义 LIKE 通配符。
+	dir = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(dir)
+	return dir + "%"
 }
 
 // metaRow 是一份日志的新鲜度指纹。
@@ -298,7 +320,9 @@ func (s *Store) searchFTS(terms []string, limit int) ([]Hit, error) {
 	}
 	rows, err := s.db.Query(
 		`SELECT path, session_id, role, seq, ts, snippet(session_fts, 0, '', '', ' … ', 24)
-		 FROM session_fts WHERE session_fts MATCH ? ORDER BY ts DESC LIMIT ?`, strings.Join(parts, " AND "), limit)
+		 FROM session_fts
+		 WHERE session_fts MATCH ? AND path LIKE ? ESCAPE '\'
+		 ORDER BY ts DESC LIMIT ?`, strings.Join(parts, " AND "), s.scopePattern, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -309,8 +333,8 @@ func (s *Store) searchFTS(terms []string, limit int) ([]Hit, error) {
 // searchLike 子串扫描：每词都要在 content 里出现（CJK 子串——unicode61 不切
 // CJK）。within 非空时只在这一个会话里找，取最新的一条。
 func (s *Store) searchLike(terms []string, limit int, within string) ([]Hit, error) {
-	var conds []string
-	var args []any
+	conds := []string{`path LIKE ? ESCAPE '\'`}
+	args := []any{s.scopePattern}
 	for _, t := range terms {
 		conds = append(conds, "content LIKE '%' || ? || '%'")
 		args = append(args, t)
@@ -350,7 +374,9 @@ func (s *Store) searchAcross(terms []string, limit int) ([]Hit, error) {
 	for _, t := range terms {
 		rows, err := s.db.Query(
 			`SELECT path, session_id, role, seq, ts, content FROM session_fts
-			 WHERE content LIKE '%' || ? || '%' ORDER BY ts DESC`, t)
+			 WHERE content LIKE '%' || ? || '%'
+			   AND path LIKE ? ESCAPE '\'
+			 ORDER BY ts DESC`, t, s.scopePattern)
 		if err != nil {
 			return nil, err
 		}
@@ -425,7 +451,9 @@ func (s *Store) Stats() (sessions, messages int) {
 	if s == nil || s.db == nil {
 		return 0, 0
 	}
-	_ = s.db.QueryRow(`SELECT COUNT(DISTINCT session_id), COUNT(*) FROM session_fts`).Scan(&sessions, &messages)
+	_ = s.db.QueryRow(
+		`SELECT COUNT(DISTINCT session_id), COUNT(*) FROM session_fts
+		 WHERE path LIKE ? ESCAPE '\'`, s.scopePattern).Scan(&sessions, &messages)
 	return sessions, messages
 }
 
@@ -573,7 +601,9 @@ func (s *Store) Recent(limit int) ([]SessionMeta, error) {
 	}
 	rows, err := s.db.Query(
 		`SELECT session_id, path, MIN(ts), MAX(ts), SUM(role='user'), SUM(role='assistant')
-		 FROM session_fts GROUP BY session_id, path ORDER BY MAX(ts) DESC LIMIT ?`, limit)
+		 FROM session_fts
+		 WHERE path LIKE ? ESCAPE '\'
+		 GROUP BY session_id, path ORDER BY MAX(ts) DESC LIMIT ?`, s.scopePattern, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -604,12 +634,12 @@ func (s *Store) Recent(limit int) ([]SessionMeta, error) {
 		}
 		// 首条用户消息（压成一句话）= 这场会话的任务。
 		var first string
-		if err := s.db.QueryRow(`SELECT content FROM session_fts WHERE session_id = ? AND role = 'user' ORDER BY seq ASC LIMIT 1`, r.id).Scan(&first); err == nil {
+		if err := s.db.QueryRow(`SELECT content FROM session_fts WHERE session_id = ? AND path = ? AND role = 'user' ORDER BY seq ASC LIMIT 1`, r.id, r.path).Scan(&first); err == nil {
 			m.FirstPrompt = oneLine(first, 80)
 		}
 		// 最后一条助手成稿的开头 = 这场会话怎么收的尾；要看全文用 handoff。
 		var last string
-		if err := s.db.QueryRow(`SELECT content FROM session_fts WHERE session_id = ? AND role = 'assistant' ORDER BY seq DESC LIMIT 1`, r.id).Scan(&last); err == nil {
+		if err := s.db.QueryRow(`SELECT content FROM session_fts WHERE session_id = ? AND path = ? AND role = 'assistant' ORDER BY seq DESC LIMIT 1`, r.id, r.path).Scan(&last); err == nil {
 			m.LastReply = oneLine(last, 160)
 		}
 		out = append(out, m)

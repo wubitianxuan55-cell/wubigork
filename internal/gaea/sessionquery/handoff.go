@@ -220,7 +220,9 @@ func (s *Store) locateSession(id string) (path, sid string, err error) {
 	if _, err := s.Refresh(); err != nil {
 		return "", "", err
 	}
-	rows, err := s.db.Query(`SELECT DISTINCT session_id, path FROM session_fts`)
+	rows, err := s.db.Query(
+		`SELECT DISTINCT session_id, path FROM session_fts
+		 WHERE path LIKE ? ESCAPE '\'`, s.scopePattern)
 	if err != nil {
 		return "", "", err
 	}
