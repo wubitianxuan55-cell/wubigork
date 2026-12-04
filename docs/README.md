@@ -57,6 +57,12 @@
 | gaea-cost-db-master-plan-2026-10.md | 造价数据库系统审视与分期规划（2026-10-07；后续刀路以本文为准，逐期关账） |
 | gaea-cost-quota-rules-2026-11-30.md | 清单 / 定额 / 工料机立规矩与存量盘点（2026-11-30 用户定调：三层各沿实体 / 工序 / 资源拆，清单只能挂定额；含国家口径、实现、存量盘点明细与待处置项） |
 | gaea-drawio-distill-2026-11.md | drawio 蒸馏报告（2026-11-29：ELK 布局管线 / libavoid 避障布线 / Sugiyama 四阶段 / mermaid 导入四面取证，证据在 `C:\AI\re\drawio\`） |
+| gaea-herdsman-modelcenter-contract-2026-12.md | Herdsman v0.9.1 契约 → 模型中心消费方案（2026-12-04：事实源分层 / type→kind 词表 / 三处判型判活缺陷 / A·B·C 三档改动 / 验收清单；2026-12-05 第二轮补「控制面三条通道」；证据在 `C:\AI\re\herdsman-0.9.1\`） |
+| gaea-herdsman-modelcenter-gap-2026-12.md | Herdsman 契约 × 模型中心**代码差距清单**（2026-12-05：8 条验收项核验 / 106 条目录混淆矩阵（11 条误判，含 4 个 MTP 真聊天模型被判 translation）/ P0·P1·P2 改造表（文件:行 → 现状 → 改法 → 判据）/ 模型卡 162 字段缺口 / 依赖 IPC·CLI 的阻塞点） |
+| gaea-modelcenter-features-2026-12.md | Herdsman 三块功能（**运行中心 / 调用统计 / 生成图片**）→ gaea 落位总图（2026-12-05：已有骨架 vs 真实缺口 / 板块与页签落位 / 三块共享事实（IPC 三坑、统计口径、20000 封顶） / 三个已复核的静默失效 / 依赖顺序 / 路线选型）——细则见下面三份 implement 文档 |
+| gaea-runtime-center-implement-2026-12.md | 「运行中心」实现方案（2026-12-05：IPC 运行时矩阵 15 条 + 模型 7 态矩阵 + 环境体检 + 安装卸载修复；新增 8 文件 / 改造 9 处，含 `internal/herdsman/ipc.go` 契约与降级链、验收 S1–S5） |
+| gaea-usage-stats-implement-2026-12.md | 「调用统计」实现方案（2026-12-05：`events.jsonl` 26 字段口径 + 与 `/v1/model-stats/summary` 582 项对账 0 差异 + 18 处落点 + A/B 两套数合并规则 + 28 条验收判据） |
+| gaea-image-generation-implement-2026-12.md | 「生成图片」实现方案（2026-12-05：三端点逐字段契约（含错类型探针取证）+ 请求级 16 项 / 启动级 12 项参数矩阵 + 绘梦式 UI 版式与状态机 + gaea 三条静默失效与 edits multipart 修复点） |
 | gaea-cad-tool-master-plan-2026-10.md | CAD 图纸识别工具总体规划（2026-10，当前刀路准绳） |
 | gaea-cad-recognition-market-survey-2026-10.md | CAD 图纸识别市场与开源技术调研（2026-10） |
 | gaea-cad-poc-report-2026-10.md | CAD PoC 门禁报告（2026-10-23） |
