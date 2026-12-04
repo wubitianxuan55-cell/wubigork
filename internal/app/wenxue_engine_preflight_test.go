@@ -218,7 +218,15 @@ func TestWenxueEnsureEngine_DispatchErrors(t *testing.T) {
 	originalProbe := strataPreflightProbe
 	t.Cleanup(func() { strataPreflightProbe = originalProbe })
 	strataPreflightProbe = func() ([]string, bool) { return nil, false }
-	cold, err := a.wenxueEnsureEngine("strata", "qwen3.8-flash-next-uncensored")
+	// 2026-12-04 Qwen3.8 模型退役后档位目录清空（strataProfiles=[]），「不在
+	// 档位目录」守卫会先于冷启动守卫触发。夹具自播种 qwen38fn_flash 档位
+	// （strataServeConfigs 保留的注册表契约名），本测钉的是冷启动守卫本身。
+	originalProfiles := strataProfiles
+	t.Cleanup(func() { strataProfiles = originalProfiles })
+	strataProfiles = []engineProfileOption{
+		{ID: "qwen38fn_flash", Label: "Qwen3.8 Flash Next", ModelID: "qwen38fn_flash"},
+	}
+	cold, err := a.wenxueEnsureEngine("strata", "qwen38fn_flash")
 	if err == nil || cold || !strings.Contains(err.Error(), "已禁用请求内热启动") {
 		t.Fatalf("Strata 未运行 = (cold=%v, err=%v), want immediate explicit-start error", cold, err)
 	}

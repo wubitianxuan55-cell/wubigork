@@ -111,7 +111,11 @@ func measureWenxueFace(t *testing.T) toolFaceView {
 // 工具混进图文工具面（约 4400 字符，25%），按组拒绝后复测 49 件 / 13285 字符
 // （描述 4971）。对照办公标准档 58 件 / 16404 字符：文学件数与字符都更少，
 // 但 wenxue_* 专属 19 件占约 4200 字符，是后续梳理的候选面（本批只立守卫）。
-var wenxueFaceBudget = officeFaceBudgetEntry{Tools: 49, Chars: 13750}
+//
+// 2026-12-04 抬 49→50：12-03「图表进 docx」批（fad5c284 echart_render 事件桥）
+// 给图文面新增图表渲染件，当批打包未跑 app 全量漏抬预算；独立工具不并入已有
+// 件（图表渲染有独立参数面），实测 13202 字符仍在字符预算内。
+var wenxueFaceBudget = officeFaceBudgetEntry{Tools: 50, Chars: 13750}
 
 // TestWenxueToolFaceBudget 防回胖守卫：模型实见的工具面不得超预算；deny 名单
 // 里的名字（含 boot 直注册面）不得出现在模型实见面。
