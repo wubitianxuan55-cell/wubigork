@@ -16,7 +16,7 @@
 
 import { create } from "zustand";
 import { normalizePreviewPath } from "./officeTurnProjection";
-import { WORKSPACE_TABS } from "./workspaceTabs";
+import { isWorkspaceViewId } from "./workspaceTabs";
 import { isCadFilePath } from "./cadExt";
 import { isDrawioFilePath } from "./drawioExt";
 import { recordRecentFile } from "./recentFiles";
@@ -281,10 +281,6 @@ export const usePaneTabsStore = create<PaneTabsState>()((set, get) => ({
 
 // ── 按会话持久化 ────────────────────────────────────────────────
 const PANE_STORAGE_PREFIX = "gaea.paneTabs.v1:";
-// 子代理会话页签（viewId="subagent"）是右栏一级视图：持久化净化必须认它，
-// 否则刷新/切会话回来 tab 被整条丢弃（子代理实弹修复）。
-const VIEW_IDS = new Set<string>([...WORKSPACE_TABS.map((t) => t.id), "subagent"]);
-
 export interface PaneTabsSnapshot {
   v: 1;
   tabs: PaneTab[];
@@ -304,7 +300,7 @@ export function sanitizePaneTabsSnapshot(value: unknown): PaneTabsSnapshot {
     if (item === null || typeof item !== "object") continue;
     const raw = item as Record<string, unknown>;
     if (typeof raw.id !== "string" || typeof raw.title !== "string" || seen.has(raw.id)) continue;
-    if (raw.kind === "view" && typeof raw.viewId === "string" && VIEW_IDS.has(raw.viewId)) {
+    if (raw.kind === "view" && typeof raw.viewId === "string" && isWorkspaceViewId(raw.viewId)) {
       const rawMeta = raw.meta !== null && typeof raw.meta === "object" ? (raw.meta as Record<string, unknown>) : undefined;
       const meta: { url?: string; subagentRef?: string } = {};
       if (typeof rawMeta?.url === "string") meta.url = rawMeta.url;

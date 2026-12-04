@@ -190,6 +190,19 @@ describe("paneTabs 快照净化（sanitizePaneTabsSnapshot）", () => {
     expect(bad.active).toBe("view:cad");
   });
 
+  it("命名空间视图 id 可持久化；未知无命名空间值仍丢弃", () => {
+    const snap = sanitizePaneTabsSnapshot({
+      tabs: [
+        { id: "view:test:probe", kind: "view", viewId: "test:probe", title: "探针" },
+        { id: "view:nope", kind: "view", viewId: "nope", title: "未知" },
+      ],
+      active: "view:test:probe",
+      order: ["view:test:probe", "view:nope"],
+    });
+    expect(snap.tabs.map((tab) => tab.viewId)).toEqual(["test:probe"]);
+    expect(snap.active).toBe("view:test:probe");
+  });
+
   it("dwg/dxf 文件 tab 是坏预览（2026-11-14 起统一落 CAD 面板）——净化丢弃，active 收敛", () => {
     const snap = sanitizePaneTabsSnapshot({
       tabs: [

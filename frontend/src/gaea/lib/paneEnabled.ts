@@ -17,16 +17,15 @@ import {
   resolveEnabledTabs,
   saveEnabledTabs,
   type WorkspaceEnabledMap,
-  type WorkspaceTabId,
 } from "./workspaceTabs";
 
 interface PaneEnabledState {
   /** 用户覆盖集（持久化权威）。 */
   overrides: WorkspaceEnabledMap;
   /** 覆盖集 + 清单默认 → 全量启用表（渲染与派生的权威入参）。 */
-  enabled: Record<WorkspaceTabId, boolean>;
+  enabled: Record<string, boolean>;
   /** 切换开关：写持久化 + 同步重算派生表。 */
-  setEnabled: (id: WorkspaceTabId, on: boolean) => void;
+  setEnabled: (id: string, on: boolean) => void;
 }
 
 export const usePaneEnabledStore = create<PaneEnabledState>()((set) => ({

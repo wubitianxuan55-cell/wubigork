@@ -12,8 +12,9 @@
 // 卡片 / 命令面板零改动。面板组件本体不感知注册表（学 better-sidebar：框架
 // 与 tab 内容解耦）。用 createElement 而非 JSX：注册表是 .ts 数据模块。
 
-import { Suspense, createElement, lazy } from "react";
+import { Suspense, createElement, lazy, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
+import type { PreviewResult } from "./types";
 import { DeliverablesPanel, type SessionDeliverable } from "../components/DeliverablesPanel";
 import { ChangesPanel } from "../components/ChangesPanel";
 import { GitPanel } from "../components/GitPanel";
@@ -41,7 +42,11 @@ function workspaceLoading(label: string): ReactNode {
 
 import type { SessionChange } from "./changes";
 import type { Icon } from "../icons";
-import { WORKSPACE_TABS, type WorkspaceTabId } from "./workspaceTabs";
+import {
+  WORKSPACE_TABS,
+  isNamespacedWorkspaceViewId,
+  type WorkspaceTabId,
+} from "./workspaceTabs";
 
 /** 注册表渲染上下文：App 右栏注入的面板公共依赖（面板 props 与旧渲染分支逐一对应）。 */
 export interface WorkspacePanelContext {
@@ -81,18 +86,48 @@ export interface WorkspacePanelContext {
 }
 
 export interface WorkspaceTabRegistration {
-  readonly id: WorkspaceTabId;
+  readonly id: string;
   readonly label: string;
   readonly icon: Icon;
-  /** 面板顺序（一级 Tab 次序，v4.27 扁平化后即展示序）。 */
+  /** 面板顺序（升序；同值时按注册先后稳定排序）。 */
   readonly order: number;
   /** 声明式设置卡的默认启用态。 */
   readonly defaultEnabled: boolean;
+  /** 欢迎卡片与面板管理器的说明。 */
+  readonly description: string;
   /** CommandPalette 模糊搜索关键词。 */
-  readonly keywords: string[];
+  readonly keywords: readonly string[];
   /** 面板渲染器：右栏激活时调用（每次只挂载激活面板，与旧行为一致）。 */
   readonly render: (ctx: WorkspacePanelContext) => ReactNode;
 }
+
+export interface WorkspaceFileViewerProps {
+  relPath: string;
+  embedded: boolean;
+  onClose: () => void;
+  /** 宿主统一读取入口：viewer 不直接接触 Wails bridge 或文件权限。 */
+  loadPreview: () => Promise<PreviewResult>;
+}
+
+export interface WorkspaceFileViewerRegistration {
+  readonly id: string;
+  /** 小写扩展名，不含点；`*` 表示兜底 viewer。 */
+  readonly exts: readonly string[];
+  /** 数值越小优先级越高；同优先级按注册先后。 */
+  readonly order: number;
+  readonly render: (props: WorkspaceFileViewerProps) => ReactNode;
+}
+
+const WORKSPACE_TAB_COPY: Record<WorkspaceTabId, string> = {
+  files: "浏览项目文件与目录",
+  deliverables: "查看交付物与文件变更",
+  browser: "观察网页操作与截图",
+  git: "状态、暂存与提交",
+  ui: "生成式交互面板与看板",
+  cad: "图纸解析、文本与识图",
+  schedule: "甘特、网络图与计划体检",
+  drawio: "drawio viewer 渲染流程图与布置图",
+};
 
 // 渲染接线（面板组件本体零改动；v4.53 起产物/变更经 MergedPanel 上下分区
 // 直接合并为一个面板；任务与 Agent 编队已迁主区「编队」）。
@@ -176,25 +211,194 @@ function openPaneFileTab(rel: string): void {
 /** 单一数据源：内置面板注册表（v4.28 起含浏览器观察窗，顺序即展示序）。
  *  stats 曾迁主区「概览」tab（v4.23 A4），v4.72 随 tab 删除（统计入上下文页）；
  *  materials/cost 标签已删除（v4.27）。 */
-export const SIDEBAR_REGISTRY: readonly WorkspaceTabRegistration[] = WORKSPACE_TABS.map(
-  (tab, order): WorkspaceTabRegistration => ({
+const BUILTIN_REGISTRATIONS: readonly WorkspaceTabRegistration[] = WORKSPACE_TABS.map(
+  (tab, index): WorkspaceTabRegistration => ({
     id: tab.id,
     label: tab.label,
     icon: tab.icon,
-    order,
+    order: index * 10,
     defaultEnabled: tab.defaultEnabled !== false,
+    description: WORKSPACE_TAB_COPY[tab.id],
     keywords: tab.keywords,
     render: RENDERERS[tab.id],
   }),
 );
 
-const REGISTRY_BY_ID = new Map<WorkspaceTabId, WorkspaceTabRegistration>(
-  SIDEBAR_REGISTRY.map((entry) => [entry.id, entry]),
-);
+/** 内置面板快照（兼容旧消费方；动态面板请用 getWorkspaceRegistrations / hook）。 */
+export const SIDEBAR_REGISTRY = BUILTIN_REGISTRATIONS;
 
-/** 按 id 取注册项（清单与注册表同源派生，必然命中；兜底首项防外来 id）。 */
-export function getWorkspaceRegistration(id: WorkspaceTabId): WorkspaceTabRegistration {
-  return REGISTRY_BY_ID.get(id) ?? SIDEBAR_REGISTRY[0];
+interface WorkspaceRegistryEntry {
+  readonly registration: WorkspaceTabRegistration;
+  readonly sequence: number;
+}
+
+const registrations = new Map<string, WorkspaceRegistryEntry>();
+const fileViewers = new Map<string, {
+  readonly registration: WorkspaceFileViewerRegistration;
+  readonly sequence: number;
+}>();
+const registryListeners = new Set<() => void>();
+let registrationSequence = 0;
+let registrationSnapshot: readonly WorkspaceTabRegistration[] = [];
+let fileViewerSnapshot: readonly WorkspaceFileViewerRegistration[] = [];
+
+function notifyRegistry(): void {
+  for (const listener of registryListeners) listener();
+}
+
+function rebuildRegistrationSnapshot(): void {
+  registrationSnapshot = [...registrations.values()]
+    .sort((a, b) =>
+      a.registration.order - b.registration.order
+      || a.sequence - b.sequence)
+    .map((entry) => entry.registration);
+}
+
+function rebuildFileViewerSnapshot(): void {
+  fileViewerSnapshot = [...fileViewers.values()]
+    .sort((a, b) =>
+      a.registration.order - b.registration.order
+      || a.sequence - b.sequence)
+    .map((entry) => entry.registration);
+}
+
+function normalizedKeywords(value: readonly string[] | undefined): readonly string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value ?? []) {
+    const key = item.trim();
+    if (key === "" || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out;
+}
+
+function addRegistration(
+  descriptor: WorkspaceTabRegistration,
+  builtin: boolean,
+): () => void {
+  const id = descriptor.id.trim();
+  if (id === "" || (!builtin && !isNamespacedWorkspaceViewId(id))) {
+    throw new Error("外部右栏 Tab id 必须使用命名空间，例如 plugin-id:tab-id");
+  }
+  if (!Number.isFinite(descriptor.order)) {
+    throw new Error(`右栏 Tab ${id} 的 order 必须是有限数字`);
+  }
+  if (!descriptor.label.trim()) {
+    throw new Error(`右栏 Tab ${id} 缺少 label`);
+  }
+  const registration: WorkspaceTabRegistration = Object.freeze({
+    ...descriptor,
+    id,
+    order: descriptor.order,
+    description: descriptor.description.trim(),
+    keywords: Object.freeze(normalizedKeywords(descriptor.keywords)),
+  });
+  const previous = registrations.get(id);
+  if (previous && !builtin) {
+    throw new Error(`右栏 Tab ${id} 已注册`);
+  }
+  registrations.set(id, { registration, sequence: previous?.sequence ?? registrationSequence++ });
+  rebuildRegistrationSnapshot();
+  notifyRegistry();
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    const current = registrations.get(id);
+    if (current?.registration !== registration) return;
+    registrations.delete(id);
+    rebuildRegistrationSnapshot();
+    notifyRegistry();
+  };
+}
+
+/** 注册一个运行时右栏 Tab；返回幂等 disposer。外部 id 必须带命名空间。 */
+export function registerWorkspaceTab(descriptor: WorkspaceTabRegistration): () => void {
+  return addRegistration(descriptor, false);
+}
+
+/** 注册一个右栏文件 viewer；只消费宿主统一 Preview 载荷，不自行越权读盘。 */
+export function registerFileViewer(
+  descriptor: WorkspaceFileViewerRegistration,
+): () => void {
+  const id = descriptor.id.trim();
+  if (!isNamespacedWorkspaceViewId(id)) {
+    throw new Error("外部文件 Viewer id 必须使用命名空间，例如 plugin-id:viewer-id");
+  }
+  if (!Number.isFinite(descriptor.order)) {
+    throw new Error(`文件 Viewer ${id} 的 order 必须是有限数字`);
+  }
+  const exts = [...new Set(descriptor.exts.map((ext) =>
+    ext.trim().toLowerCase().replace(/^\./, "")).filter(Boolean))];
+  if (exts.length === 0) throw new Error(`文件 Viewer ${id} 至少声明一个扩展名`);
+  const registration: WorkspaceFileViewerRegistration = Object.freeze({
+    ...descriptor,
+    id,
+    exts: Object.freeze(exts),
+    order: descriptor.order,
+  });
+  if (fileViewers.has(id)) throw new Error(`文件 Viewer ${id} 已注册`);
+  fileViewers.set(id, { registration, sequence: registrationSequence++ });
+  rebuildFileViewerSnapshot();
+  notifyRegistry();
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    if (fileViewers.get(id)?.registration !== registration) return;
+    fileViewers.delete(id);
+    rebuildFileViewerSnapshot();
+    notifyRegistry();
+  };
+}
+
+for (const registration of BUILTIN_REGISTRATIONS) addRegistration(registration, true);
+
+/** 当前注册快照：内置与运行时 Tab 统一按 order/注册序排序。 */
+export function getWorkspaceRegistrations(): readonly WorkspaceTabRegistration[] {
+  return registrationSnapshot;
+}
+
+export function getFileViewerRegistrations(): readonly WorkspaceFileViewerRegistration[] {
+  return fileViewerSnapshot;
+}
+
+/** React 消费入口：运行时注册/注销后右栏、命令面板同步刷新。 */
+export function useWorkspaceTabRegistrations(): readonly WorkspaceTabRegistration[] {
+  return useSyncExternalStore(
+    (listener) => {
+      registryListeners.add(listener);
+      return () => { registryListeners.delete(listener); };
+    },
+    getWorkspaceRegistrations,
+    getWorkspaceRegistrations,
+  );
+}
+
+function viewerForPath(path: string | null | undefined): WorkspaceFileViewerRegistration | undefined {
+  if (!path) return undefined;
+  const match = /\.([^.\\/]+)$/.exec(path);
+  const ext = match?.[1]?.toLowerCase() ?? "";
+  return fileViewerSnapshot.find((viewer) => viewer.exts.includes(ext))
+    ?? fileViewerSnapshot.find((viewer) => viewer.exts.includes("*"));
+}
+
+export function useWorkspaceFileViewer(path: string | null | undefined): WorkspaceFileViewerRegistration | undefined {
+  return useSyncExternalStore(
+    (listener) => {
+      registryListeners.add(listener);
+      return () => { registryListeners.delete(listener); };
+    },
+    () => viewerForPath(path),
+    () => viewerForPath(path),
+  );
+}
+
+/** 按 id 取当前注册项；插件卸载或旧快照引用未知 id 时返回 undefined。 */
+export function getWorkspaceRegistration(id: string): WorkspaceTabRegistration | undefined {
+  return registrations.get(id)?.registration;
 }
 
 

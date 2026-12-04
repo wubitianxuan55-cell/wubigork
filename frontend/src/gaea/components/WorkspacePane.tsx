@@ -2,6 +2,7 @@ import {
   createElement,
   useEffect,
   useId,
+  useMemo,
   useRef,
   type ComponentType,
   type KeyboardEvent,
@@ -11,8 +12,15 @@ import type { MenuProps } from "antd";
 import { usePaneTabsStore } from "../lib/paneTabs";
 import { usePaneEnabledStore } from "../lib/paneEnabled";
 import { normalizePreviewPath } from "../lib/officeTurnProjection";
-import { WORKSPACE_TABS, type WorkspaceTabId } from "../lib/workspaceTabs";
-import { getWorkspaceRegistration, type WorkspacePanelContext } from "../lib/sidebarRegistry";
+import { resolveEnabledEntries } from "../lib/workspaceTabs";
+import {
+  getWorkspaceRegistration,
+  useWorkspaceFileViewer,
+  useWorkspaceTabRegistrations,
+  type WorkspacePanelContext,
+  type WorkspaceTabRegistration,
+} from "../lib/sidebarRegistry";
+import { app } from "../lib/bridge";
 import { FileTypeIcon } from "../lib/fileIcon";
 import { confirmDiscardEditor } from "../lib/editorDrafts";
 import { FilePreview } from "./FilePreview";
@@ -33,39 +41,30 @@ import "./workspace-pane.css";
 //
 // 文件 tab 内容复用 FilePreview（embedded：docx/xlsx/md 等能力原样保留）。
 
-const WORKSPACE_TAB_COPY: Record<WorkspaceTabId, string> = {
-  files: "浏览项目文件与目录",
-  deliverables: "查看交付物与文件变更",
-  browser: "观察网页操作与截图",
-  git: "状态、暂存与提交",
-  ui: "生成式交互面板与看板",
-  cad: "图纸解析、文本与识图",
-  schedule: "甘特、网络图与计划体检",
-  drawio: "drawio viewer 渲染流程图与布置图",
-};
-
 function WorkspacePanelManager({
+  registrations,
   enabled,
   setEnabled,
 }: {
-  enabled: Record<WorkspaceTabId, boolean>;
-  setEnabled: (id: WorkspaceTabId, value: boolean) => void;
+  registrations: readonly WorkspaceTabRegistration[];
+  enabled: Record<string, boolean>;
+  setEnabled: (id: string, value: boolean) => void;
 }) {
   return (
     <div className="workspace-manager" role="group" aria-label="管理工作台面板">
       <div className="workspace-manager__head">
         <strong>工作台面板</strong>
-        <span>{WORKSPACE_TABS.filter((tab) => enabled[tab.id]).length}/{WORKSPACE_TABS.length} 已启用</span>
+        <span>{registrations.filter((tab) => enabled[tab.id]).length}/{registrations.length} 已启用</span>
       </div>
       <div className="workspace-manager__list">
-        {WORKSPACE_TABS.map((tab) => (
+        {registrations.map((tab) => (
           <label key={tab.id} className="workspace-manager__row">
             <span className="workspace-manager__icon" aria-hidden="true">
               <tab.icon size={13} />
             </span>
             <span className="workspace-manager__copy">
               <strong>{tab.label}</strong>
-              <span>{WORKSPACE_TAB_COPY[tab.id]}</span>
+              <span>{tab.description}</span>
             </span>
             <Switch
               size="small"
@@ -119,29 +118,38 @@ export function WorkspacePane({
 }: {
   context: WorkspacePanelContext;
   /** 视图级计数角标（deliverables=新产物）；0/缺省不显示。 */
-  badges?: Partial<Record<WorkspaceTabId, number>>;
+  badges?: Partial<Record<string, number>>;
   /** 激活视图变化通知（App 用于角标已读/命令面板重排等）。 */
-  onActiveViewChange?: (viewId: WorkspaceTabId | null) => void;
+  onActiveViewChange?: (viewId: string | null) => void;
 }) {
   const tabs = usePaneTabsStore((s) => s.tabs);
   const active = usePaneTabsStore((s) => s.active);
   // v4.524 可选卡红线：入口按启用集收敛（cad 默认关；store 为欢迎网格/＋下拉/
   // 命令面板三入口的响应式单源）。已开 tab 不因停用强关——启用集只管入口。
-  const enabled = usePaneEnabledStore((s) => s.enabled);
+  const registrations = useWorkspaceTabRegistrations();
+  const enabledOverrides = usePaneEnabledStore((s) => s.overrides);
+  const enabled = useMemo(
+    () => resolveEnabledEntries(registrations, enabledOverrides),
+    [registrations, enabledOverrides],
+  );
   const setEnabled = usePaneEnabledStore((s) => s.setEnabled);
-  const enabledTabs = WORKSPACE_TABS.filter((t) => enabled[t.id]);
-  const disabledTabs = WORKSPACE_TABS.filter((t) => !enabled[t.id]);
+  const enabledTabs = registrations.filter((t) => enabled[t.id]);
+  const disabledTabs = registrations.filter((t) => !enabled[t.id]);
   // U4 写后预览实时跟随：文件 tab 的 FilePreview 消费 reloadTicks 总线
   // （App 从 office 写类工具成功回执派生，800ms 防抖合并连写后递增）。
   const reloadTicks = usePaneTabsStore((s) => s.reloadTicks);
   const activeTab = tabs.find((t) => t.id === active) ?? tabs[tabs.length - 1];
   const activeTabId = activeTab?.id;
+  const activeViewId = activeTab?.kind === "view" ? activeTab.viewId : undefined;
+  const customFileViewer = useWorkspaceFileViewer(
+    activeTab?.kind === "file" ? activeTab.path : undefined,
+  );
   const paneId = useId();
   const stripRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const api = usePaneTabsStore.getState;
-  const openView = (viewId: WorkspaceTabId, title: string) => api().openView(viewId, title);
+  const openView = (viewId: string, title: string) => api().openView(viewId, title);
   const closeTab = (id: string) => {
     const tab = tabs.find((item) => item.id === id);
     confirmDiscardEditor(tab?.kind === "file" ? tab.path : undefined, () => api().close(id));
@@ -153,21 +161,21 @@ export function WorkspacePane({
 
   // 激活变化 → 通知外层（产物/任务角标已读、命令面板重排）
   useEffect(() => {
-    const viewId = activeTab?.kind === "view" && activeTab.viewId
-      ? (activeTab.viewId as WorkspaceTabId)
+    const viewId = activeViewId
+      ? activeViewId
       : activeTab?.kind === "file"
         ? "files"
         : null;
     onActiveViewChange?.(viewId);
-  }, [activeTab?.id, activeTab?.kind, activeTab?.viewId, onActiveViewChange]);
+  }, [activeTab?.id, activeTab?.kind, activeViewId, onActiveViewChange]);
 
-  const badgeOf = (viewId: WorkspaceTabId): number => {
+  const badgeOf = (viewId: string): number => {
     const n = badges?.[viewId];
     return typeof n === "number" && n > 0 ? n : 0;
   };
 
   const manageContent = (
-    <WorkspacePanelManager enabled={enabled} setEnabled={setEnabled} />
+    <WorkspacePanelManager registrations={registrations} enabled={enabled} setEnabled={setEnabled} />
   );
 
   useEffect(() => {
@@ -235,7 +243,7 @@ export function WorkspacePane({
               </span>
               <span className="workspace-launch-feature__copy">
                 <strong>{featuredTab.label}</strong>
-                <span>{WORKSPACE_TAB_COPY[featuredTab.id]}</span>
+                <span>{featuredTab.description}</span>
               </span>
               {badgeOf(featuredTab.id) > 0 && (
                 <span className="workspace-launch-badge">
@@ -272,7 +280,7 @@ export function WorkspacePane({
                       )}
                     </span>
                     <strong>{tab.label}</strong>
-                    <span>{WORKSPACE_TAB_COPY[tab.id]}</span>
+                    <span>{tab.description}</span>
                   </button>
                 );
               })}
@@ -290,7 +298,14 @@ export function WorkspacePane({
 
   // ── 内容渲染：视图 tab / 文件 tab ─────────────────────────
   let content: React.ReactNode = null;
-  if (activeTab?.kind === "file" && activeTab.path) {
+  if (activeTab?.kind === "file" && activeTab.path && customFileViewer) {
+    content = customFileViewer.render({
+      relPath: activeTab.path,
+      embedded: true,
+      onClose: () => closeTab(activeTab.id),
+      loadPreview: () => app.Preview(activeTab.path!),
+    });
+  } else if (activeTab?.kind === "file" && activeTab.path) {
     content = (
       <FilePreview
         relPath={activeTab.path}
@@ -321,8 +336,16 @@ export function WorkspacePane({
     );
   } else if (activeTab?.kind === "view" && activeTab.viewId) {
     // 视图 tab 统一走注册表渲染器（files=资源管理器，点文件开 pane 文件 tab；
-    // 产物/任务/浏览器复用各自面板）
-    content = getWorkspaceRegistration(activeTab.viewId as WorkspaceTabId).render(context);
+    // 产物/任务/浏览器复用各自面板）。动态插件卸载后旧快照如实显示不可用，
+    // 绝不回落到首项而误挂到另一个面板。
+    const registration = getWorkspaceRegistration(activeTab.viewId);
+    content = registration
+      ? registration.render(context)
+      : (
+        <div className="workspace-view-loading" role="status">
+          面板 {activeTab.title} 当前未注册
+        </div>
+      );
   }
 
   const activeIndex = Math.max(0, tabs.findIndex((tab) => tab.id === activeTab?.id));
@@ -369,7 +392,7 @@ export function WorkspacePane({
             const icon =
               tab.kind === "view"
                 ? (() => {
-                    const def = WORKSPACE_TABS.find((d) => d.id === tab.viewId);
+                    const def = tab.viewId ? getWorkspaceRegistration(tab.viewId) : undefined;
                     return def ? createElement(def.icon, { size: 13 }) : null;
                   })()
                 : createElement(FileTypeIcon as ComponentType<{ name: string; size?: number }>, {
@@ -377,7 +400,7 @@ export function WorkspacePane({
                     size: 13,
                   });
             const count =
-              tab.kind === "view" && tab.viewId ? badgeOf(tab.viewId as WorkspaceTabId) : 0;
+              tab.kind === "view" && tab.viewId ? badgeOf(tab.viewId) : 0;
             return (
               <div
                 key={tab.id}
@@ -447,7 +470,7 @@ export function WorkspacePane({
                   : []),
               ] as MenuProps["items"],
               onClick: ({ key }) => {
-                const def = WORKSPACE_TABS.find((tab) => tab.id === key);
+                const def = registrations.find((tab) => tab.id === key);
                 if (!def) return;
                 if (!enabled[def.id]) setEnabled(def.id, true);
                 openView(def.id, def.label);

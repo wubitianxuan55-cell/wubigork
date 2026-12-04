@@ -1,10 +1,17 @@
 // 注册表测试（v4.23 A0 框架先行）：完整性 + 每项可经 render 挂载。
 // 面板组件本体在各自测试文件已有覆盖，这里只验证「经注册表渲染」接线成立。
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Fragment } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "./i18n";
-import { SIDEBAR_REGISTRY, getWorkspaceRegistration, type WorkspacePanelContext } from "./sidebarRegistry";
+import {
+  SIDEBAR_REGISTRY,
+  getWorkspaceRegistration,
+  getWorkspaceRegistrations,
+  registerFileViewer,
+  registerWorkspaceTab,
+  type WorkspacePanelContext,
+} from "./sidebarRegistry";
 import { WORKSPACE_TABS, WORKSPACE_TAB_IDS } from "./workspaceTabs";
 import { resetPaneTabsForTest, usePaneTabsStore } from "./paneTabs";
 import { useCadOpenBus } from "./cadOpen";
@@ -68,13 +75,79 @@ describe("sidebarRegistry 注册表完整性（蒸馏 dsh-better-sidebar registe
 
   it("顺序与清单声明顺序一致（顺序即展示序）", () => {
     expect(SIDEBAR_REGISTRY.map((r) => r.id)).toEqual(WORKSPACE_TABS.map((t) => t.id));
-    expect(SIDEBAR_REGISTRY.map((r) => r.order)).toEqual([...SIDEBAR_REGISTRY.keys()]);
+    expect(SIDEBAR_REGISTRY.map((r) => r.order)).toEqual(
+      SIDEBAR_REGISTRY.map((_, index) => index * 10),
+    );
   });
 
   it("getWorkspaceRegistration 按 id 命中", () => {
     for (const entry of SIDEBAR_REGISTRY) {
-      expect(getWorkspaceRegistration(entry.id).id).toBe(entry.id);
+      expect(getWorkspaceRegistration(entry.id)?.id).toBe(entry.id);
     }
+  });
+});
+
+describe("sidebarRegistry 运行时注册服务", () => {
+  const disposers: Array<() => void> = [];
+  afterEach(() => {
+    for (const dispose of disposers.splice(0)) dispose();
+  });
+
+  const probe = {
+    id: "test:probe",
+    label: "探针面板",
+    icon: SIDEBAR_REGISTRY[0]!.icon,
+    order: 15,
+    defaultEnabled: true,
+    description: "运行时注册测试",
+    keywords: ["probe", "探针"],
+    render: () => <div>probe</div>,
+  } as const;
+
+  it("动态注册进入稳定排序快照，disposer 幂等注销", () => {
+    const dispose = registerWorkspaceTab(probe);
+    disposers.push(dispose);
+    expect(getWorkspaceRegistration("test:probe")?.label).toBe("探针面板");
+    expect(getWorkspaceRegistrations().map((entry) => entry.id)).toContain("test:probe");
+
+    dispose();
+    dispose();
+    expect(getWorkspaceRegistration("test:probe")).toBeUndefined();
+  });
+
+  it("拒绝无命名空间/重复 id；未知注册项不再回落首项", () => {
+    expect(() => registerWorkspaceTab({ ...probe, id: "probe" })).toThrow(/命名空间/);
+    const dispose = registerWorkspaceTab(probe);
+    disposers.push(dispose);
+    expect(() => registerWorkspaceTab(probe)).toThrow(/已注册/);
+    expect(getWorkspaceRegistration("plugin:missing")).toBeUndefined();
+  });
+
+  it("文件 viewer 按扩展名注册并注销", () => {
+    const dispose = registerFileViewer({
+      id: "test:viewer",
+      exts: [".PROBE"],
+      order: 10,
+      render: ({ relPath }) => <div>{relPath}</div>,
+    });
+    disposers.push(dispose);
+    expect(getWorkspaceRegistration("test:probe")).toBeUndefined();
+    // viewer 单独账本，不污染 tab 注册表
+    expect(getWorkspaceRegistrations().some((entry) => entry.id === "test:viewer")).toBe(false);
+    dispose();
+    const disposeAgain = registerFileViewer({
+      id: "test:viewer",
+      exts: ["probe"],
+      order: 10,
+      render: () => null,
+    });
+    disposers.push(disposeAgain);
+    expect(() => registerFileViewer({
+      id: "test:viewer",
+      exts: ["probe"],
+      order: 10,
+      render: () => null,
+    })).toThrow(/已注册/);
   });
 });
 
@@ -103,7 +176,7 @@ describe("sidebarRegistry 产物行打开接线（better-sidebar pane 文件 tab
     render(
       <LocaleProvider>
         <ToastProvider>
-          {getWorkspaceRegistration("deliverables").render(deliverCtx)}
+          {getWorkspaceRegistration("deliverables")!.render(deliverCtx)}
         </ToastProvider>
       </LocaleProvider>,
     );
@@ -132,7 +205,7 @@ describe("sidebarRegistry 产物行打开接线（better-sidebar pane 文件 tab
     render(
       <LocaleProvider>
         <ToastProvider>
-          {getWorkspaceRegistration("deliverables").render(deliverCtx)}
+          {getWorkspaceRegistration("deliverables")!.render(deliverCtx)}
         </ToastProvider>
       </LocaleProvider>,
     );
@@ -161,7 +234,7 @@ describe("sidebarRegistry 产物行打开接线（better-sidebar pane 文件 tab
     render(
       <LocaleProvider>
         <ToastProvider>
-          {getWorkspaceRegistration("deliverables").render(deliverCtx)}
+          {getWorkspaceRegistration("deliverables")!.render(deliverCtx)}
         </ToastProvider>
       </LocaleProvider>,
     );

@@ -4,6 +4,10 @@ import { Modal } from "antd";
 import { WorkspacePane } from "./WorkspacePane";
 import { ToastProvider } from "./Toast";
 import { resetPaneTabsForTest, usePaneTabsStore } from "../lib/paneTabs";
+import {
+  registerFileViewer,
+  registerWorkspaceTab,
+} from "../lib/sidebarRegistry";
 import type { PreviewResult } from "../lib/types";
 import { registerEditorDraft, unregisterEditorDraft } from "../lib/editorDrafts";
 
@@ -39,10 +43,13 @@ beforeEach(() => {
   mocks.preview.mockClear();
 });
 afterEach(() => {
+  for (const dispose of registryDisposers.splice(0)) dispose();
   resetPaneTabsForTest();
   localStorage.clear();
   vi.restoreAllMocks();
 });
+
+const registryDisposers: Array<() => void> = [];
 
 // 最小渲染上下文（Files 视图需要的字段；其余视图本用例不打开）
 const ctx = {
@@ -61,6 +68,54 @@ const ctx = {
 } as unknown as Parameters<typeof WorkspacePane>[0]["context"];
 
 describe("WorkspacePane pane 工作台（对标 better-sidebar）", () => {
+  it("运行时注册的 tab 自动进入欢迎页、＋菜单与内容渲染", async () => {
+    registryDisposers.push(registerWorkspaceTab({
+      id: "test:probe",
+      label: "探针面板",
+      icon: ({ size }) => <span data-testid="probe-icon">{size}</span>,
+      order: 15,
+      defaultEnabled: true,
+      description: "运行时插件页",
+      keywords: ["probe", "探针"],
+      render: () => <div>运行时候选内容</div>,
+    }));
+    render(
+      <ToastProvider>
+        <WorkspacePane context={ctx} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "打开探针面板" }));
+    expect(await screen.findByText("运行时候选内容")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "探针面板" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "新建标签页" })).toBeTruthy();
+  });
+
+  it("运行时文件 viewer 优先接管匹配扩展名，注销后回落到内置预览", async () => {
+    const dispose = registerFileViewer({
+      id: "test:probe-viewer",
+      exts: ["probe"],
+      order: 10,
+      render: ({ relPath }) => <div>自定义 viewer：{relPath}</div>,
+    });
+    registryDisposers.push(dispose);
+    usePaneTabsStore.getState().openFile("docs/sample.probe", "sample.probe");
+    const { rerender } = render(
+      <ToastProvider>
+        <WorkspacePane context={ctx} />
+      </ToastProvider>,
+    );
+    expect(await screen.findByText("自定义 viewer：docs/sample.probe")).toBeTruthy();
+
+    dispose();
+    rerender(
+      <ToastProvider>
+        <WorkspacePane context={ctx} />
+      </ToastProvider>,
+    );
+    expect(await screen.findByText("内容 of docs/sample.probe")).toBeTruthy();
+  });
+
   it("空态 = 欢迎卡片；点「文件」卡片开资源管理器视图 tab", async () => {
     mocks.listDir.mockResolvedValue([{ name: "README.md", isDir: false }]);
     const { container } = render(

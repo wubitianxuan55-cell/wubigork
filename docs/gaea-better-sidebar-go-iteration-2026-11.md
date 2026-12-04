@@ -6,9 +6,9 @@
 >
 > 硬边界：**不重写 gaea**；保留既有会话、任务、Office、记忆、导航和整体 UI 架构；**侧聊服务明确不做**。
 >
-> 上游基线：`dsh-better-sidebar v0.32.0`，解析后 commit `53e08cec61f1a3cfe32b86e6429876fff1ef0504`（2026-11-12）。
+> 上游基线：`dsh-better-sidebar v0.33.0`，解析后 commit `0f4b87c49dc6ae4aef7371be0a78f9d277a7b4e0`（2026-11-24；参考克隆 `C:\AI\re\dsh-better-sidebar`）。
 >
-> 当前批次：**路线图 F/F2/F3/G1/G2 全清并入 main + 真机双实证 + 全仓验证扫全绿（golangci/eslint 0、go 全仓零新增红、vitest 4361 绿）+ 日常装机**（main = `a51d55bd`，ahead origin 27 未 push；装机体 C:\AI\gaea-app = 同批构建 exe 8cd4660a）。
+> 当前批次：**路线图 F/F2/F3/G1/G2 全清并入 main + 真机双实证 + 全仓验证扫全绿 + 右栏运行时扩展注册（2026-12-03）**；右栏不再是静态枚举：内置 Tab 与运行时扩展统一进动态注册快照，外部 Tab/viewer 必须使用命名空间 id，文件数据仍只经宿主 Preview/Wails 围栏。
 > W1 三选项（A/B/C）待拍板（决策备忘 `docs/gaea-w1-bottom-workbench-decision-2026-11.md`）；X1 维持产品门；发版门欠账（v4.530~543 十四版折段）考古表见 day-log 2026-11-13 §13。
 
 本文替代旧的 2026-09 滚动规划，作为后续新会话的恢复入口。旧文档
@@ -109,13 +109,13 @@ git log -5 --oneline --decorate
 ### 2.2 上游基线
 
 - 产品：`omdsh-dev/DSH-better-sidebar`
-- 版本：`v0.32.0`
-- 注解 tag 对象：`a53a98808f9d2e960db98b1df6cec0e358121b6c`
-- 解析 commit：`53e08cec61f1a3cfe32b86e6429876fff1ef0504`
-- 提交日期：2026-11-12
-- 上游宿主基线：DSH `0.2.2-rc.1+`
+- 版本：`v0.33.0`
+- 注解 tag 对象：`e04a946b16484fceb4d5b824c2e04ec951d8feee`
+- 解析 commit：`0f4b87c49dc6ae4aef7371be0a78f9d277a7b4e0`
+- 提交日期：2026-11-24
+- 上游宿主基线：DSH `>=0.2.2-rc.3 <0.3.0`
 
-从旧规划的 v0.18.0 到当前 v0.32.0，文件工作台新增或强化了：
+从旧规划的 v0.18.0 到当前 v0.33.0，文件工作台新增或强化了：
 
 - 批量列目录与只监听展开目录；
 - Git 状态着色与目录汇总；
@@ -647,6 +647,7 @@ go vet ./internal/gaea/workbench ./internal/app
 | D07 | 文本保存使用 mtime CAS 和原子写 |
 | D08 | 删除是永久删除，但前端必须明确警告并二次确认 |
 | D09 | 底部工作台、终端、提交图分别受用户拍板门控 |
+| D10 | 学 DSH「宿主拥有右栏、扩展只注册描述符」边界，但不引入 Cordis/DSH runtime；扩展仅拿 `registerTab/registerFileViewer`，不得直接拿 pane store、Wails bridge 或文件路由 |
 
 ## 11. 迭代台账
 
@@ -667,6 +668,7 @@ go vet ./internal/gaea/workbench ./internal/app
 | G1.7 | 2026-11-13 | ✅ 已并入 main（快进 `277dc240`+`7b7f314d`） | 冲突/重命名/二进制展示策略收口：Go `GitFileStatus.conflict`（六形态）+`origPath`（-z rename 来源）+冲突 staged=false；GitPanel 冲突独立分组+不代解提示+展开行解决指引、rename `← 原名`；buildGitDiff 二进制诚实占位；gitStatusInk 六形态补齐 | Go 新 3 例（真仓 UU/rename 溯源/二进制 diff）+全包复跑绿；tsc+Vite 24.85s 绿；GitPanel 15 例（3 新）+ink+planDiff+契约 28+15 绿；7 文件 ESLint 绿；无新绑定（746 不变）；**真机走查已过（见 G1.8 行）** |
 | G1.8 | 2026-11-13 | ✅ 已并入 main | ①空仓（无提交 HEAD）降级矩阵测试：status 报未诞生分支、log 诚实报错、unstage/diff --cached 按空树语义成功（git ≥2.26 实锤——首提交场景 reset/unstage/diff 天然正确）；②G1.6/G1.7 真机走查收官：沙箱夹具真仓（UU 冲突+rename+二进制+双 worktree）+`GAEA_WALKTHROUGH=1`+`GAEA_WEBVIEW_DEBUG=1` CDP 驱动实壳——冲突组置顶+计数+不代解提示、rename `← 原名`、暂存计数排除冲突、工作树镜头三行徽标/分支、linked chip 主检出态正确不亮，全断言绿零缺陷 | 空仓新 1 例绿；wails build 19.03s（c7f4 @ `7b7f314d`+G1.8 测试）；正式路径冒烟 200（payload releases/gaea-g17-g18-walkthrough-20261113/，exe 2fd2741b）；走查截图 .tmp/walk-2/3；走查壳已回收、沙箱已清场 |
 | G2 | 2026-11-13 | ✅ 已并入 main（快进 `05dc2a91`+`c6f6d018`+`d8337d27`，真机走查 d048 后续提交） | 只读提交图：`GaeaGitGraph` 分页（parents/装饰/分支清单，branch 严格校验防注入）+`GaeaGitCommitDetail`（numstat 二进制 -1+4MB diff 预算+合并诚实空 diff+hash 十六进制校验）；前端 `commitGraph.ts` lane 纯函数（先清位再布父/MAX_LANES 钳制）+CommitGraphView 第五镜头（SVG lane/装饰 chip/分支筛选不 checkout/加载更多/详情展开复用 ChangesDiff）；绑定 746→748 | Go 新 2 例+app/workbench 全包 exit 0；tsc+Vite 24.01s；vitest 定向 30/30；11 文件 ESLint 零；drift 748 OK；**真机走查已过**：夹具仓（no-ff 合并+tag+rename+双 worktree）实壳断言全绿——6 行拓扑序/分支选项/tag 装饰/只读标注/合并「默认无 diff」提示/二进制占位/feature 筛选重拉 3 行精确；wails build 9.98s+冒烟 200（payload gaea-g2-walkthrough-20261113 exe a51323f4 留盘） |
+| R1 | 2026-12-03 | 🟡 工作树候选 | 右栏运行时注册：内置 8 Tab 与运行时 Tab 统一快照；`registerTab` 支持排序/默认启用/命名空间冲突拒绝/幂等 disposer；`registerFileViewer` 支持扩展名优先级与宿主统一 `loadPreview`；`installWorkspaceExtension` 组合生命周期+半装回滚；动态隐藏 Tab 不回落首项。内置 UI/Go 文件权威不变 | `tsc -b --force` 0；定向 78 例（注册/扩展/右栏/pane/App 契约）绿；相关 ESLint 0；`npm run build` 绿；全量 vitest **502 文件 / 4787 例**绿；`git -c core.whitespace=cr-at-eol diff --check` 绿；待真机走查/提交 |
 | UX-Context-Fleet | 2026-11-13 | ✅ 已提交并打包 `18fb5dcb` | 回源 dsh-context 0.84.1 对齐上下文与编队：Context 源码栅格、命令/事件/文件卡、仅对话输入；Agent 网络改编队卡片拓扑；右栏任务退役并迁移旧持久化值；全部未提交源码与截图入库 | 相关 161 例绿；`tsc -b`+前端 build 24.68s；docs 守卫绿；未提交快照 ZIP 526.8 MB / 源码 TAR 42.6 MB 及文件哈希记录；未做 Wails 构建/装机 |
 | F0 | 2026-11-12 | ✅ 已提交并打包 | 功能提交 `f49ea150`；独立干净工作树构建；预览 ZIP + 提交源码 TAR + 包记录 + 长期记忆更新 | 前端 build/Vite 20.38s；Wails 50.158s；smoke 200；ZIP/TAR/四件套 SHA256 已核验；未 push/未装机 |
 

@@ -98,6 +98,19 @@ export function isWorkspaceTabId(value: string): value is WorkspaceTabId {
   return (WORKSPACE_TAB_IDS as readonly string[]).includes(value);
 }
 
+// Runtime extensions must be namespaced so persisted state can distinguish a
+// real plugin tab from retired/hand-edited builtin ids such as "cost".
+const NAMESPACED_WORKSPACE_VIEW_RE = /^[a-z0-9][a-z0-9._-]{0,63}:[a-z0-9][a-z0-9._:-]{0,63}$/i;
+
+export function isNamespacedWorkspaceViewId(value: string): boolean {
+  return NAMESPACED_WORKSPACE_VIEW_RE.test(value);
+}
+
+/** Builtin pane view, special subagent pane, or a registered-plugin namespace. */
+export function isWorkspaceViewId(value: string): boolean {
+  return value === "subagent" || isWorkspaceTabId(value) || isNamespacedWorkspaceViewId(value);
+}
+
 // ── 会话隔离（蒸馏 dsh-better-sidebar 布局持久化）────────────────────
 // 记住用户上次选中的右侧面板 Tab：重开办公板块/重启应用后恢复，而不是
 // 每次回到「文件」。v3.0.8 起支持**按会话**持久化（C3 升级）：有 sessionKey
@@ -164,8 +177,8 @@ export function saveWorkspaceWidth(width: number): void {
   saveLayoutSize("workspacePanelWidth", width, clampWorkspaceWidth);
 }
 
-/** 声明式设置的启用覆盖集：id → 布尔；缺省 id = 清单 defaultEnabled。 */
-export type WorkspaceEnabledMap = Partial<Record<WorkspaceTabId, boolean>>;
+/** 声明式设置的启用覆盖集：id → 布尔；缺省 id = 注册项 defaultEnabled。 */
+export type WorkspaceEnabledMap = Record<string, boolean>;
 
 /** 启用集全局键（无会话后缀——学 better-sidebar 全局宽度键的命名位置）。 */
 const RIGHT_ENABLED_KEY = "gaea.rightPanel.v1:tabsEnabled";
@@ -178,6 +191,7 @@ export function sanitizeEnabledTabs(value: unknown): WorkspaceEnabledMap {
     if (typeof flag === "boolean") {
       const tabId = normalizeWorkspaceTabId(id);
       if (tabId) out[tabId] = flag;
+      else if (isNamespacedWorkspaceViewId(id)) out[id] = flag;
     }
   }
   return out;
@@ -201,8 +215,8 @@ export function saveEnabledTabs(map: WorkspaceEnabledMap): void {
 
 /** 覆盖集 + 清单默认 → 全量启用表（渲染与派生的权威入参）。
  *  兜底：全部被禁（手改存储/坏数据）时回默认集，右栏永远至少一个可用面板。 */
-export function resolveEnabledTabs(overrides: WorkspaceEnabledMap): Record<WorkspaceTabId, boolean> {
-  const out = {} as Record<WorkspaceTabId, boolean>;
+export function resolveEnabledTabs(overrides: WorkspaceEnabledMap): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
   for (const tab of WORKSPACE_TABS) out[tab.id] = overrides[tab.id] ?? tab.defaultEnabled !== false;
   if (!WORKSPACE_TABS.some((tab) => out[tab.id])) {
     // 兜底按清单默认（而非覆盖集——覆盖集正是全禁的来源）
@@ -211,8 +225,35 @@ export function resolveEnabledTabs(overrides: WorkspaceEnabledMap): Record<Works
   return out;
 }
 
+export interface WorkspaceEnabledEntry {
+  readonly id: string;
+  readonly defaultEnabled?: boolean;
+}
+
+/**
+ * Resolve a live registry snapshot against the persisted overrides. Runtime
+ * tabs therefore get their own defaults without teaching the storage layer
+ * every currently mounted plugin id.
+ */
+export function resolveEnabledEntries(
+  entries: readonly WorkspaceEnabledEntry[],
+  overrides: WorkspaceEnabledMap,
+): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const entry of entries) {
+    out[entry.id] = overrides[entry.id] ?? entry.defaultEnabled !== false;
+  }
+  if (entries.length > 0 && !entries.some((entry) => out[entry.id])) {
+    for (const entry of entries) out[entry.id] = entry.defaultEnabled !== false;
+    if (!entries.some((entry) => out[entry.id])) {
+      out[entries[0].id] = true;
+    }
+  }
+  return out;
+}
+
 /** 第一个启用的面板（激活 tab 被停用时的收敛目标，学 sanitizeState 失效指针修正）。 */
-export function firstEnabledTab(enabled: Record<WorkspaceTabId, boolean>): WorkspaceTabId {
+export function firstEnabledTab(enabled: Record<string, boolean>): WorkspaceTabId {
   for (const tab of WORKSPACE_TABS) {
     if (enabled[tab.id]) return tab.id;
   }

@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_WORKSPACE_TAB, WORKSPACE_TABS, WORKSPACE_TAB_IDS, isWorkspaceTabId,
+  isNamespacedWorkspaceViewId, isWorkspaceViewId,
   normalizeWorkspaceTabId,
   loadPersistedRightTab, savePersistedRightTab,
   WORKSPACE_MIN_WIDTH, WORKSPACE_MAX_WIDTH, WORKSPACE_DEFAULT_WIDTH,
   clampWorkspaceWidth, loadWorkspaceWidth, saveWorkspaceWidth,
-  loadEnabledTabs, saveEnabledTabs, sanitizeEnabledTabs, resolveEnabledTabs, firstEnabledTab,
+  loadEnabledTabs, saveEnabledTabs, sanitizeEnabledTabs, resolveEnabledTabs, resolveEnabledEntries,
+  firstEnabledTab,
   loadPersistedRightPanelState, savePersistedRightPanelState,
   type WorkspaceEnabledMap,
 } from "./workspaceTabs";
@@ -240,6 +242,7 @@ describe("workspaceTabs 声明式设置启用集（全局键，学 booleanMapOf 
 
   it("sanitize 丢弃非法 id 与非布尔值；旧 id 别名收敛（学 sanitizeState：坏值逐项丢弃不崩）", () => {
     expect(sanitizeEnabledTabs({ changes: false, nope: true, files: "yes", cost: 1 })).toEqual({ deliverables: false });
+    expect(sanitizeEnabledTabs({ "test:probe": true, "bad id": true })).toEqual({ "test:probe": true });
     expect(sanitizeEnabledTabs({ tasks: false, subagents: true })).toEqual({});
     expect(sanitizeEnabledTabs(null)).toEqual({});
     expect(sanitizeEnabledTabs(["files"])).toEqual({});
@@ -264,6 +267,24 @@ describe("workspaceTabs 声明式设置启用集（全局键，学 booleanMapOf 
     expect(firstEnabledTab({ ...allOn, files: false })).toBe("deliverables");
     expect(firstEnabledTab({ ...allOn, files: false, deliverables: false })).toBe("browser");
     expect(firstEnabledTab(resolveEnabledTabs({}))).toBe("files");
+  });
+
+  it("运行时注册项按自身默认值解析，不受内置清单长度限制", () => {
+    const entries = [
+      { id: "files", defaultEnabled: true },
+      { id: "test:probe", defaultEnabled: false },
+      { id: "test:always", defaultEnabled: true },
+    ];
+    expect(resolveEnabledEntries(entries, {})).toEqual({
+      files: true,
+      "test:probe": false,
+      "test:always": true,
+    });
+    expect(resolveEnabledEntries(entries, { "test:probe": true })["test:probe"]).toBe(true);
+    expect(isNamespacedWorkspaceViewId("test:probe")).toBe(true);
+    expect(isNamespacedWorkspaceViewId("probe")).toBe(false);
+    expect(isWorkspaceViewId("test:probe")).toBe(true);
+    expect(isWorkspaceViewId("subagent")).toBe(true);
   });
 });
 

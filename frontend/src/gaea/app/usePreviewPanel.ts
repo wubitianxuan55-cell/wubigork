@@ -14,7 +14,7 @@ import { setPaneFileOpenHandler } from "../lib/paneFileOpen";
 import { isCadFilePath, openCadPaneFile } from "../lib/cadOpen";
 import { isDrawioFilePath, openDrawioPaneFile } from "../lib/drawioOpen";
 import { usePaneTabsStore } from "../lib/paneTabs";
-import { SIDEBAR_REGISTRY } from "../lib/sidebarRegistry";
+import { getWorkspaceRegistrations } from "../lib/sidebarRegistry";
 import { usePreviewStore } from "../lib/store";
 import { confirmDiscardEditor } from "../lib/editorDrafts";
 import { readWorkbenchValue, writeWorkbenchValue } from "../lib/workbenchStorage";
@@ -121,11 +121,11 @@ export function usePreviewPanel({ effectiveSidebarWidth, setRightTab, handleWork
   }, []);
 
   // ── pane 视图/文件打开辅助（对标 better-sidebar：卡片/事件只开 tab）──
-  const openPaneView = useCallback((viewId: WorkspaceTabId) => {
+  const openPaneView = useCallback((viewId: string) => {
     withPreviewDiscard(() => {
       closeFilePreviewRaw();
       setWorkspacePanel(true);
-      const reg = SIDEBAR_REGISTRY.find((r) => r.id === viewId);
+      const reg = getWorkspaceRegistrations().find((r) => r.id === viewId);
       usePaneTabsStore.getState().openView(viewId, reg?.label ?? viewId);
     });
   }, [closeFilePreviewRaw, withPreviewDiscard]);

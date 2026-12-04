@@ -7,14 +7,14 @@ import { describe, expect, it } from 'vitest'
  * v4.168.0 刀1b 立锁（源级断言，App 巨组件不整页渲染，App.export.test.ts 先例）；
  * 2026-10-25 工具化改口径（ToolSheet 显式命令项）；2026-11-14 用户拍板 CAD 图纸/
  * 进度计划回归右栏一级 Tab——显式 cmd-schedule/cmd-tool-cad 退役，两入口由
- * SIDEBAR_REGISTRY 循环统一派生（cmd-cad/cmd-schedule 自带未启用标注与点击即
+ * 运行时工作台注册表循环统一派生（cmd-cad/cmd-schedule 自带未启用标注与点击即
  * 启用），深处组件 OPEN_TOOL 单通道与首页 tile 冷启补开改走 openToolTab。
  */
 const src = readFileSync(join(process.cwd(), 'src/gaea/App.tsx'), 'utf8')
 
 describe('办公域「进度计划/CAD 图纸」命令面板入口（2026-11-14 右栏一级 Tab）', () => {
-  it('命令面板经 SIDEBAR_REGISTRY 循环派生右栏命令项（cad/schedule 同权，不再单列）', () => {
-    expect(src).toMatch(/for \(const reg of SIDEBAR_REGISTRY\)/)
+  it('命令面板经运行时注册表循环派生右栏命令项（cad/schedule 同权，不再单列）', () => {
+    expect(src).toMatch(/for \(const reg of workspaceRegistrations\)/)
     expect(src).toContain('`cmd-${reg.id}`')
     // ToolSheet 时代的显式命令项已退役
     expect(src).not.toContain('id: "cmd-schedule"')
@@ -23,7 +23,7 @@ describe('办公域「进度计划/CAD 图纸」命令面板入口（2026-11-14 
 
   it('派生命令项语义=未启用先启用再开视图 tab（可选卡显式检索=用户意图）', () => {
     // 循环体截取锚定缩进闭合行（模板字面量含 `}`，不能按首个大括号切）
-    const loopBody = src.split('for (const reg of SIDEBAR_REGISTRY) {')[1]?.split('\n    }\n')[0] ?? ''
+    const loopBody = src.split('for (const reg of workspaceRegistrations) {')[1]?.split('\n    }\n')[0] ?? ''
     expect(loopBody).toContain('setPaneEnabled(reg.id, true)')
     expect(loopBody).toContain('openPaneView(reg.id)')
     expect(loopBody).toContain('未启用')

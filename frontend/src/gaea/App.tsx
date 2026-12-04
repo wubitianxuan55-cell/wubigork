@@ -74,7 +74,12 @@ import { readWorkbenchValue, writeWorkbenchValue } from "./lib/workbenchStorage"
 import {
   SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH,
 } from "./hooks/useLayoutSizes";
-import { loadPersistedRightPanelState, type WorkspaceTabId } from "./lib/workspaceTabs";
+import {
+  isWorkspaceTabId,
+  loadPersistedRightPanelState,
+  resolveEnabledEntries,
+  type WorkspaceTabId,
+} from "./lib/workspaceTabs";
 import { shouldAutoOpenBrowser } from "./lib/browserPrefs";
 import { setEventSyncFetcher } from "./lib/eventSync";
 import { parseSidebarOpenResult } from "./lib/sidebarOpen";
@@ -84,7 +89,10 @@ import { usePaneTabsStore } from "./lib/paneTabs";
 import { usePaneEnabledStore } from "./lib/paneEnabled";
 import { normalizePreviewPath } from "./lib/officeTurnProjection";
 import { makeComposerSessionKey } from "../lib/composerDrafts";
-import { SIDEBAR_REGISTRY, type WorkspacePanelContext } from "./lib/sidebarRegistry";
+import {
+  useWorkspaceTabRegistrations,
+  type WorkspacePanelContext,
+} from "./lib/sidebarRegistry";
 import { loadTemplates, FALLBACK_TEMPLATES } from "./lib/taskTemplates";
 
 // 瘦身 P3（巨文件拆分）：1) 会话/布局/命令等按域拆入 app/ 下 hooks，App.tsx
@@ -577,7 +585,12 @@ export default function App() {
 
   // v4.524 可选卡启用集（欢迎网格/＋下拉在 WorkspacePane，命令面板在此消费；
   // paneEnabled store 为三入口的响应式单源）。
-  const paneEnabled = usePaneEnabledStore((s) => s.enabled);
+  const workspaceRegistrations = useWorkspaceTabRegistrations();
+  const paneEnabledOverrides = usePaneEnabledStore((s) => s.overrides);
+  const paneEnabled = useMemo(
+    () => resolveEnabledEntries(workspaceRegistrations, paneEnabledOverrides),
+    [workspaceRegistrations, paneEnabledOverrides],
+  );
   const setPaneEnabled = usePaneEnabledStore((s) => s.setEnabled);
 
   // 工具入口统一落点（2026-11-14 用户拍板：CAD 图纸/进度计划从 ToolSheet 临时
@@ -629,7 +642,7 @@ export default function App() {
     // 右侧面板命令项：由 sidebarRegistry 注册表派生；pane 语义下命令 = 开视图 tab。
     // v4.524 可选卡：未启用面板命令显式标注「（未启用）」，运行即启用并打开
     // （显式检索=用户意图；欢迎网格「管理」是开关的常驻入口）。
-    for (const reg of SIDEBAR_REGISTRY) {
+    for (const reg of workspaceRegistrations) {
       const on = paneEnabled[reg.id];
       const Icon = reg.icon;
       cmds.push({
@@ -638,7 +651,7 @@ export default function App() {
         title: on ? `${reg.label}面板` : `${reg.label}面板（未启用）`,
         icon: <Icon size={15} />,
         compact: true,
-        keywords: reg.keywords,
+        keywords: [...reg.keywords],
         run: () => {
           if (!on) setPaneEnabled(reg.id, true);
           openPaneView(reg.id);
@@ -701,7 +714,7 @@ export default function App() {
       { chatTab, rightTab: rightTab ?? "files" },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setWorkspacePanel 为 hook 返回的稳定 dispatch（模板 run 内引用），deps 原样保留
-  }, [t, sidebarSessions, openHistory, onResumeSession, openPaneView, closeFilePreview, templates, send, newSessionAndReset, chatTab, rightTab, paletteQuery, currentSessionPath, paneEnabled, setPaneEnabled]);
+  }, [t, sidebarSessions, openHistory, onResumeSession, openPaneView, closeFilePreview, templates, send, newSessionAndReset, chatTab, rightTab, paletteQuery, currentSessionPath, workspaceRegistrations, paneEnabled, setPaneEnabled]);
 
   const layoutStyle = useMemo(
     () =>
@@ -1125,7 +1138,11 @@ export default function App() {
             context={panelContext}
             badges={tabBadges}
             onActiveViewChange={(viewId) => {
-              if (viewId !== rightTab) setRightTab(viewId);
+              if (viewId === null) {
+                if (rightTab !== null) setRightTab(null);
+              } else if (isWorkspaceTabId(viewId) && viewId !== rightTab) {
+                setRightTab(viewId);
+              }
             }}
           />
           {/* 宽度拖拽手柄：复用 preview-resizer 悬停/激活样式，absolute 贴左缘 */}
