@@ -10,6 +10,9 @@
 
 | 状态 | 任务 |
 |------|------|
+| ✅ | **上游插件面板重设计（2026-12-04）**：四页签布局修正；概览摘要、双插件维护卡、全部/单项重检、超时与限流分因、最近检测时间、版本直达、compare 更新入口、准确命令复制与成败反馈已落；tsc / 相关 vitest 57/57 / ESLint / Vite build 全绿，1440·520·375 暗亮主题走查通过。余 = Wails 构建装机待令 |
+| ✅ | **办公上下文插件对齐官方最新（2026-12-04）**：`dsh-context` `v0.90.1`（`5d8f87c6`）；vendor 版本改由 `UPSTREAM.json` 单源，补 0.90 三指标测试与洞察主机日键；tsc / 相关 vitest 45/45 / ESLint / Vite build / 219 文件哈希对账全过。余 = Wails 构建装机待令 |
+| ⏳ | **办公右栏运行时扩展注册 R1（2026-12-03）**：内置 Tab 与运行时 `registerTab/registerFileViewer` 已统一进动态快照；`installWorkspaceExtension` 提供组合生命周期与半装回滚；全量 vitest 502/4787、tsc、ESLint、Vite build 全绿。余 = 真机走查（欢迎卡/命令面板/动态 Tab 重载/自定义 viewer 接管）、提交待令；外部远程插件加载不在本刀 |
 | ⏳ | **图表进 docx 四坑批（2026-12-03）**：五笔分道提交已落、包 `gaea-genui-chart-20261203-ce867cf4` 装机 PID 47420（exe `290666e6`），探针复验 ok；余 = 模型实弹走查（各图族出图 + office_generate 相对路径图进 docx）/ push 待令 / 工作树 lint 存量 61 条待各线自清 / 无壳渲染器挂池 / chart_gen 退役条件见 progress.md |
 | ✅ | **清单编码契约 V47 + 库内重编码（2026-12-02）**：提交 `26ba5033` / `04a1927c`；正式库 V47、159 行 Q/B 全部重发（120 Q / 113 B 变化，105 个标准组），业务字段与定额挂接零变化、integrity ok；包 `gaea-cost-recode-20261202-04a1927c`，冒烟 200，装机 PID 46540，四件三方哈希一致 |
 | ⏳ | **V47 剩余计量身份确认**：现有库 159 行中只唯一补链 15 行，剩余 144 行 `measure_code` 待逐项确认；候选与旧新码见 `C:\AI\re\gaea-cost-recode-20261202\work\std_groups.tsv` / `recode_diff_final.tsv`，禁止按近似名称硬配 |

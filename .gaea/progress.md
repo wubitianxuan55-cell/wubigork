@@ -1,3 +1,43 @@
+## 2026-12-04 qwen4 上下文提升到 64K（已装机，未提交）
+
+- **用户令**：qwen4 从 32K 改到 64K。只改 qwen4 独占档位，qwen3.6/语音共用的 `qwen35CtxSize` 保持 32768。
+- **落地**：`qwen4CtxSize=65536`，档位启动参数现为 `--ctx-size 65536`；测试同步锁定常量、profile 与 llama-server 实发旗面。模型 GGUF 原生上下文 1,048,576，64K 仍在支持范围内。
+- **影响核算**：Qwen4 档案为 41 层、2 KV heads、K/V 各 256，f16 KV 理论值从 32K 约 2.56 GiB 翻倍到 64K 约 5.13 GiB；主模型 KV 约增 2.56 GiB，实际运行约增 3～4 GiB，含索引与临时缓冲。
+- **验证/装机**：`TestLlama.*Qwen4` 定向测试绿；前端构建绿（7033 modules）；Wails 35.309s 绿（bindings 未跳过）。新 exe SHA256 `71836C6FC3FD…B6BE0`，`build/bin` 冒烟 `/api/health` 200（PID 38344 已回收）；INSTALL OK，四件哈希与装机位一致，新壳 PID 38824 启动于 23:30:03（晚于构建 23:29:56）。
+- **余项**：qwen4 当前未运行；下次从模型中心启动时生效。64K 实机内存/首 token/生成速度基准待实弹。
+
+## 2026-12-04 session_search 跨书串检索根修（未提交）
+
+- **用户令**：文学普通书提问持续返回 xAI 403，定位后令修复。现场日志证明确非内容档位问题：`天下第一` 搜索“第三章”时，`session_search` 召回了 `日本之家` 两场成人会话并注入模型上下文，后续 Grok 调用全部 403。
+- **根因**：`sessionquery.Store` 绑定当前书会话目录，但 FTS、LIKE、跨消息检索、Stats、Recent、locateSession 均查询用户级全局 `session_fts` 而未按 `path` 收口；原隔离测试的两个 Store 各开临时库，绕过了生产共享库场景。
+- **修复**：Store 在构造时生成当前会话目录的转义 LIKE 前缀，所有读路径统一限定 `path LIKE ? ESCAPE '\'`；Recent 的首尾消息查询同时绑定精确 `path`，同 session id 跨书也不会串。空目录 fail closed。
+- **验证**：新测试先红后绿；回归使用同一数据库并故意复用 session id，覆盖 FTS、CJK LIKE、Recent、Stats、Handoff。`go test ./internal/gaea/sessionquery ./internal/gaea/boot -count=1` 全绿，`go vet ./internal/gaea/sessionquery` 0。
+- **构建装机（用户令）**：`frontend npm.cmd run build` 绿（7033 modules）；ucrt64 + CGO + 系统 TMP 下 `wails build -s -ldflags "-s -w" -trimpath` 绿（1m6.661s）。新 exe 75,264,000 B / SHA256 `3BBADBFB…27932`；`build\bin\gaea.exe` 冒烟 `/api/health` 200（PID 12572 已回收）。`gaea_install.ps1 -Launch` 输出 INSTALL OK，四件 SHA256 与 `build/bin` 一致，新壳 PID 27280 启动于 23:16:31，晚于构建时刻 23:16:15。
+
+## 2026-12-04 上游插件面板重设计（未提交）
+
+- **用户令**：「重新设计上游插件面板补齐功能」。
+- **视觉与结构**：能力区改为真正的四列页签；面板从两行文字升级为“概览摘要 + 双插件维护卡”。每卡展示角色、用途、当前内嵌版本、官方最新、commit / tag 锁定、同步日期、克隆位、文件数和同步桥说明；状态使用文字 + 图标徽标，不依赖颜色单独表达。
+- **功能补齐**：新增全部重检、单插件重检、最近检测时间、待同步 / 未确认汇总；官方检测带 8 秒超时，并把离线、限流、404、服务异常、响应格式异常分开说明。支持复制当前应执行的准确同步命令（context 会带入版本 tag）、复制成功 / 失败反馈、当前版本与最新版本直达链接；落后时展示 GitHub compare「查看变更」和完整操作提示。运行时只检测、不自动改自身，避免把源码同步与重构建伪装成前端可完成动作。
+- **门禁**：`tsc -b --force` 0；相关 vitest 57/57（面板状态、错误解释、全局刷新、命令复制、四页签、设置页与外观契约）；改动文件 ESLint 0；`npm run build` 绿（7033 modules，37.59s）。真机浏览器 `?mock=demo` 走查 1440 / 520 / 375 三档，暗亮主题下四页签、卡片、按钮换行和限流错误态均正常。
+- **余项**：未做 Wails 构建 / 装机；后续版本检测仍使用 GitHub 匿名 API，额度耗尽时面板如实报限流。
+
+## 2026-12-04 办公上下文插件 dsh-context 对齐官方最新 v0.90.1
+
+- **用户令**：办公板块的上下文插件更新到官方最新版。
+- **上游核验**：npm `dsh-context@latest` 与 GitHub 最新 tag 均为 **`v0.90.1`**（`5d8f87c6`，2026-12-03）。vendor 闭包已由提交 `9c44e58a` 整体换装；本轮补完换版后的版本面与 0.90 数据接缝。
+- **落地**：`UPSTREAM.json` 成为唯一版本真源——Vite define、能力区“上游插件”卡和同步日期都从它派生，不再把 `0.88.0` / `2026-11-29` 写死；README 与同步脚本命令更新到 `v0.90.1`；洞察 `/days` 补上游新增 `today` 主机日键。0.90 的耗时 / 吞吐率 / 缓存三种时间线指标直接复用既有 `activeMs` / `tps` / `cacheRead` 映射。
+- **验证**：contextui 与全前端 `tsc` 均 0；相关 vitest 45/45（含新版三指标切换、主机日键、版本卡与动态 vendor 元数据）；改动文件 ESLint 0；`npm run build` 绿（7033 modules，29.10s）；`UPSTREAM.json` 219 个文件对 `C:\AI\re\dsh-context` 逐文件 SHA256 对账 mismatches=0。
+- **余项**：未做 Wails 构建 / 装机；当前运行中的壳仍为旧前端产物。
+
+## 2026-12-03 办公右栏运行时扩展注册 R1（未提交）
+
+- **用户令**：同意「模仿 DSH 宿主拥有右栏、扩展只注册 tab/viewer」方案并令开始。明确不引入 Cordis/DSH runtime，也不把上游无围栏文件路由接进 gaea。
+- **落地**：`sidebarRegistry` 从静态 `WorkspaceTabId + RENDERERS` 升级为运行时快照服务——内置 8 Tab 与动态注册统一按 `order + 注册序` 排序；`registerWorkspaceTab` 幂等 disposer、命名空间 id 冲突拒绝、默认启用/说明/关键词进入同一描述符；`registerFileViewer` 以扩展名优先级接管右栏文件 Tab，viewer 只拿宿主 `loadPreview`，不接触 Wails bridge/文件路由；新增 `installWorkspaceExtension` 组合安装器，卸载逆序释放，安装中途抛错自动回滚半装项。
+- **承载面**：`WorkspacePane` 欢迎卡、＋菜单、面板管理、tab 图标与内容渲染全部改读动态快照；命令面板同步动态派生；未知/已卸载动态 Tab 如实显示「当前未注册」，不再错误回落首项；命名空间动态视图可随会话持久化，无命名空间旧值仍按原规则丢弃。App 的旧 `rightTab` 只接收内置 id，动态 Tab 不污染旧会话记录。
+- **验证**：`tsc -b --force` 0；相关 ESLint 0；`npm run build` 绿（7031 modules）；全量 vitest **502 文件 / 4787 例**全绿；定向覆盖动态注册/注销/冲突、文件 viewer 接管与回落、扩展半装回滚、动态视图持久化、欢迎卡与右栏渲染；`git -c core.whitespace=cr-at-eol diff --check` 0。
+- **余项**：真机走查（欢迎卡/命令面板/动态 Tab 关闭与重载/自定义 viewer 接管）；外部更新器/远程插件加载仍不在本刀，当前入口只服务仓内受控扩展。
+
 ## 2026-12-03 图表进 docx 四坑批：echart_render 真壳打通 + docx 构建脚本随包 + 文档契约（已装机 PID 8504，未提交）
 
 - **用户令**：「echart_render 无法出一张图到 docx」+ 模型侧反馈四坑（渲染超时/office_generate 不吃图片引用/题注重复编号/图缩 56%）+ 两问：借用 genui 生图这条路对不对（答=方向对、补三缺口）、chart_gen 是否退役（答=现在不退，降兜底位；实弹稳定后再议）。
@@ -17256,3 +17296,68 @@ App.palette 锚测试改判（openToolTab 签名放宽，语义锚不变）；�
 - **缓存命中率实弹（11-28 上午补测，探针读 gaea-log.jsonl 的 request_header.prefixStable + usage 缓存拆分）**：四场真机会话 252 请求、251 个相邻对 prefixStable=true 全绿、L1/工具面漂移告警 0 次——论证台账「相邻轮 SystemHash 实弹」关账。命中率（provider 实报）：沿江包1 97.8%（67 轮/523 万 prompt tok）、南岸 94.6%、太化 88.0%、铜陵 98.6%（121 轮/1400 万 tok）；全史聚合 model_stats.json：deepseek-flash 98.8% / glm-5.3-flash 98.7% / grok-4.7 93.7%，本地 herdsman 25-27% 为 llama KV 口径。miss=每轮新增尾部 tokens（召回在尾部属既定设计）。装机后（PID 26212）尚无实弹轮，下次聊天后可复跑对比。
 - **打包推送（11-28 09:2x）**：干净树 `.worktrees/pkg-ead1952a` @ ead1952a 构建，payload 冒烟 200，包 `releases/gaea-memory-inject-20261128-ead1952a/`（exe 2764514e…，SHA256SUMS 全录），包版装机 PID 50428、三处（payload/build/bin/装机位）哈希一致；src 包改用 `git archive HEAD` 并排除 releases/（旧包把历史包递归打进 src 是意外膨胀，不再延续）；26 提交推 origin/main。
 - 余：真机走查（记忆面板固化/溢出提示、召回去重观感）。
+
+## 2026-12-05 Herdsman 蒸馏第二轮：控制面三通道拆开，模型中心可走 IPC（无代码改动，纯调研）
+
+- **动机**：模型中心要「主动预热/让位」而不是只等冷启动。上一轮把 `/v1/herdsman/{preload,unload}`
+  记为「存在但形态未取证」，本轮把它彻底否证并找出真通道。
+- **三条通道**（互不相通，混用即 404）：①业务面 `127.0.0.1:8080/v1/*`（OpenAI 兼容）；
+  ②**Wails RPC** `POST http://wails.localhost/wails/runtime`（桌面 UI 的模型起停，methodID
+  3091929735 起 / 2448655591 停）——**外部进程不可达**（8080 上 404、带 Host 头仍 404、
+  域名解析到 198.18.0.39 虚拟主机）；③**IPC 命名管道** `\\.\pipe\Herdsman-skill-v1`——自定界 JSON、
+  一条连接一条请求、25 条操作（8 只读 + 17 写）、DACL `D:P(A;;GA;;;OW)`（仅同 Windows 用户）、
+  **无应用层鉴权**；④运维面 `/v1/admin/*`、`/health` 在 **`127.0.0.1:16621`（token-router 0.19.11 侧车）**，
+  与生命周期无关，且 `/health`、`/v1/admin/status` 免鉴权。
+- **实测打通**：裸管道 `models.list` → 106 条（installed 12 / running 8）；`models.status` 给
+  `runtime_info.launch_report.args` 真命令行 + `port`；`models.start`→`models.stop` 可逆往返
+  （sherpa-onnx-zh-14m），前后全量目录零差异。
+- **真路由表**：355 次 (method,path) 空体矩阵 → 52 个已挂载、316 未挂载；相对上轮 84 条字面量候选
+  新增确认 19 / 证伪 17 / 反向新增 21。两个假阳性陷阱：OPTIONS 恒 204；`http.FileServer` 的 18 B
+  纯文本 404（换真实文件名即 200 image/png）。
+- **前端口径修正**：内嵌 webpanel 切片（PE `go:embed` 表精确切 120 文件 / 36.5 MB）后确认
+  `/v1/herdsman` 在前端 0 命中；`/v1/admin/*` 的 404 是端口打错；`POST/PUT /v1/models` 无路由
+  ≠ 无模型增删改（那是 RPC 装/卸/改）。
+- **代码侧结论**（只读核验，未改）：`internal/herdsman.ClassifyModelCapability` 只读名字关键词、
+  不读目录 `type` → `herdsman-hybrid`（目录 type=`multimodal`）被误判 chat=false；另有 4 个
+  `…-MTP` 真聊天模型被 `mt` 子串判成 translation；106 条目录实测误判 11 条。
+  清单见 `docs/gaea-herdsman-modelcenter-gap-2026-12.md`（P0 3 / P1 6 / P2 4）。
+- **落盘**：数据全在 `C:\AI\re\herdsman-0.9.1\` —— 新增
+  `C:\AI\re\herdsman-0.9.1\docs\herdsman-ipc-protocol.md`（IPC 协议规范）、
+  `C:\AI\re\herdsman-0.9.1\work\frontend-lifecycle-contract.md`（Wails RPC 契约）、
+  `C:\AI\re\herdsman-0.9.1\work\route-truth-table.md`（真路由表）、
+  `C:\AI\re\herdsman-0.9.1\work\ipc-ops.json`（25 条操作词表）、
+  `C:\AI\re\herdsman-0.9.1\evidence\ipc\`（34 份原始报文）、
+  `C:\AI\re\herdsman-0.9.1\evidence\control-plane-reachability.md`（可达性矩阵）；
+  仓库只增两份 doc 并在 `docs/README.md` 登记。
+- 门禁：`node scripts/check-docs.mjs` OK（80 份 doc / 孤儿 0 / 悬空 0）。
+- 余（挂拍板池）：模型中心是否接 IPC（抽 `Lifecycle` 接口，CLI 子进程先落地）；
+  是否引入 video/media/music kind；是否消费 token-router 的模型卡元数据。
+
+## 2026-12-05 Herdsman 三块功能蒸馏：运行中心 / 调用统计 / 生成图片（无代码改动，纯调研）
+
+- **定位**：三块在 gaea 都有骨架（`herdsman_lifecycle.go` / `herdsman_stats.go` / `ImageGenPage` + `image_openai.go`），
+  本轮把它们对着 herdsman 真实契约逐字段拆开，产出可照抄的实现规格。
+- **落位总图**：`docs/gaea-modelcenter-features-2026-12.md`（板块/页签/依赖顺序/共享事实）；
+  细则三份：`docs/gaea-runtime-center-implement-2026-12.md`、`docs/gaea-usage-stats-implement-2026-12.md`、
+  `docs/gaea-image-generation-implement-2026-12.md`。
+- **运行中心**：IPC 拿到运行时矩阵 15 条（`installed_versions` 最多 8 套）与模型 7 态；四个坑已钉死——
+  `env.runtime_list` 的 `models_running/health` 恒空（真值在 `env.runtime_status`）；`models.stop` 必须
+  `force:true`；`models.start` 异步且"模型不存在也回 ok:true"；`env.runtime_status{comfyui}` 挂死 >180 s、
+  `env.check` 的 `all|system|runtime` >90 s 无响应。运行时安装/卸载/修复**只有 IPC 有**（CLI 无此命令）。
+- **调用统计**：26 字段指标字典 + 聚合定义式，用 `events.jsonl` 离线复算与 `GET /v1/model-stats/summary`
+  **逐字段对账 582/582 项 0 差异**（7d/30d/24h/按模型 6 组）。发现 gaea 现有口径 3 处偏差：`canceled` 混入
+  failed（`herdsman_stats.go:88-92`）、均值分母用 calls 且 int64 整除（`:132-134`）、`model` 空值行被丢弃
+  （`:79-81`，实测丢 15 条）；且 `HerdsmanModelStats.Total` 是**模型桶数 35 不是调用总数**。
+- **生成图片**：三端点字段靠"错类型探针"问出来（96 次全 400 零出图），实测出一张真图（19.5 s / 512×512 /
+  418,946 B / sha256 `676c4db7…`，落盘 `~\.cache\herdsman\images\`）。**gaea 三条静默失效已独立复核**：
+  `types.go:264` 发 `negative`（应 `negative_prompt`）、`:269` 发 `lora` 字符串（应 `loras[]`）、
+  `image_openai.go:247-250` 图生图结构体缺 `denoising_strength/mask/n`；`edits` 走 multipart 必 400。
+- **顺带修一个既有 bug 线索**：`gaea_usage_overview.go:56-57` 云端集合缺 `opencode-zen`（实盘 148 次 /
+  651 万 token）→ 被算成本地免费，「已节省」虚高。
+- **状态复原**：测试出图把 `zimage-turbo` 冷启动成 running，已 `models.stop --force` 复原为 stopped；
+  其余 12 条模型与轮前快照逐条一致。
+- **落盘**：数据全在 `C:\AI\re\herdsman-0.9.1\`（`docs\herdsman-{runtime-center,usage-stats,image-generation}-contract.md`、
+  `work\{runtime-center,stats-metrics,stats-reconcile,image-params}.json`、`evidence\{runtime-center,stats,image}\`、
+  `scripts\{probe-runtime-center,probe-image-generation,probe-image-fields,analyze-usage-stats}.*`）；
+  仓库只增四份 doc 并登记 `docs/README.md`。
+- 门禁：`node scripts/check-docs.mjs` OK（84 份 doc / 孤儿 0 / 悬空 0）。
