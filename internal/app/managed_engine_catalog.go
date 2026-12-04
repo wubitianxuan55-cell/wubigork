@@ -40,8 +40,9 @@ type engineProfileOption struct {
 	ModelID       string `json:"-"` // 该档位实际服务的模型 id（目录/请求路由用）
 	ModelDir      string `json:"-"` // llama/whirl 档位模型目录（相对统一模型根）
 	ModelFile     string `json:"-"` // llama/whirl 档位 GGUF 文件名
-	ModelsRoot    string `json:"-"` // llama 档位可选独立模型根（缺省=统一模型根；大模型放 D 盘等）
+	ModelsRoot    string `json:"-"` // llama 档位可选独立模型根（缺省=统一模型根）
 	ChatTemplate  string `json:"-"` // llama 档位可选 chat template 文件
+	SamplingArgs  string `json:"-"` // llama 档位服务端默认采样旗面（原样附加；空=用 llama-server 全局默认）
 	DraftModel    string `json:"-"` // llama 档位可选推测解码 draft/MTP GGUF
 	SpecType      string `json:"-"` // llama 档位推测解码类型（如 draft-mtp）
 	SpecDraftNMax int    `json:"-"` // llama 档位单步最大 draft 数

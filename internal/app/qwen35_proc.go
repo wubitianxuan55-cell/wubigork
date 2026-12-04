@@ -35,17 +35,20 @@ const (
 	gemma4_26BMTPFile     = "mtp-gemma-4-26B-A4B-it.gguf"
 	gemma4_26BCtxSize     = 32768
 	llamaDefaultProfileID = "qwen35"
-	// qwen4-35b-a3b（2026-12-04 发布）：GGUF 实际总参 56.38B（N-gram 等附加
-	// 模块随行），arch=qwen4exp 需 llama.cpp ≥b12969。本机 bench（b12977，
-	// 8060S Vulkan）：tg128 48.6 t/s。MTP 为外挂 draft（与 qwen35 内嵌不同，
-	// 同 gemma4 形态）；mmproj-F16 视觉编码器官方现货。模型在 D 盘（C 盘
-	// 容不下双副本），故本档位带独立 ModelsRoot。
-	qwen4ModelsRoot = `D:\模型`
+	// qwen4-35b-a3b（2026-12-04 发布）：GGUF 实际总参 56.38B（20B n-gram
+	// embedding + 2B MTP 随行），arch=qwen4exp 需 llama.cpp ≥b12969。本机
+	// bench（b12977，8060S Vulkan）：tg128 48.6 t/s。MTP 为外挂 draft（与
+	// qwen35 内嵌不同，同 gemma4 形态）；mmproj-F16 视觉编码器官方现货。
+	// 模型统一根 C:\AI\models（单副本原则，2026-12-04 用户令自 D 盘迁回）。
 	qwen4ModelDir   = `qwen4-35b-a3b-gguf\UD-Q4_K_M`
 	qwen4ModelFile  = "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf" // 分片首件，llama 自动接续
 	qwen4MTPFile    = "mtp-Qwen4-35B-A3B-Q8_0.gguf"
 	qwen4MMProjFile = "mmproj-F16.gguf"
 	qwen4CtxSize    = 32768
+	// 官方非思考模式推荐采样（ModelScope Qwen/Qwen4-35B-A3B 模型卡 2026-12-04；
+	// 与 --reasoning off 档位配套。思考模式套件 temp=1.0/top_p=0.95/presence=0，
+	// 待 gaea 桥接层回传 reasoning_content 后再议）。
+	qwen4SamplingArgs = "--temp 0.7 --top-p 0.80 --top-k 20 --min-p 0.0 --presence-penalty 1.5"
 )
 
 // qwen35ModelPath 35B gguf：统一模型根 C:\AI\models 优先（单副本原则），缺失
@@ -92,12 +95,12 @@ var llamaProfiles = []engineProfileOption{
 		ModelID:       "qwen4",
 		ModelDir:      qwen4ModelDir,
 		ModelFile:     qwen4ModelFile,
-		ModelsRoot:    qwen4ModelsRoot,
 		MMProj:        qwen4MMProjFile,
 		DraftModel:    qwen4MTPFile,
 		SpecType:      "draft-mtp",
 		SpecDraftNMax: 3,
 		CtxSize:       qwen4CtxSize,
+		SamplingArgs:  qwen4SamplingArgs,
 	},
 }
 
@@ -161,6 +164,10 @@ func llamaServerArgs(p engineProfileOption, model, draftModel, mmproj string, ct
 	}
 	if mmproj != "" {
 		args = append(args, "--mmproj", mmproj)
+	}
+	// 档位服务端默认采样（官方推荐旗面原样附加；请求显式采样仍可覆盖）。
+	if p.SamplingArgs != "" {
+		args = append(args, strings.Fields(p.SamplingArgs)...)
 	}
 	return args
 }

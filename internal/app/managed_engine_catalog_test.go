@@ -65,7 +65,7 @@ func TestLlamaProfileFromModels_RecognizesAliasesAndGGUFPaths(t *testing.T) {
 		{served: filepath.Join(`C:\AI\models`, gemma4_26BModelDir, gemma4_26BModelFile), want: "gemma4_26b_a4b"},
 		{served: "qwen4_35b_a3b", want: "qwen4_35b_a3b"},
 		{served: "qwen4", want: "qwen4_35b_a3b"},
-		{served: filepath.Join(`D:\模型`, qwen4ModelDir, qwen4ModelFile), want: "qwen4_35b_a3b"},
+		{served: filepath.Join(`C:\AI\models`, qwen4ModelDir, qwen4ModelFile), want: "qwen4_35b_a3b"},
 		// 反向碰撞：qwen35 与 qwen4 的 id 互不误匹配
 		{served: "qwen35", want: "qwen35"},
 	}
