@@ -322,13 +322,11 @@ describe('EngineSection · 自定义引擎', () => {
   it('⑦c Strata 生命周期：Qwen 冷启动必须显式预热并保持常驻', async () => {
     mStatusStrata.mockResolvedValue({
       running: false,
-      default_profile: 'qwen38fn_flash',
+      default_profile: '',
       auto_start: false,
       cold_start_seconds: 180,
       keep_resident: true,
-      profiles: [
-        { id: 'qwen38fn_flash', label: 'qwen3.8-flash-next-uncensored (UD-IQ4_XS)' },
-      ],
+      profiles: [],
     })
     renderSection()
     const strataCard = screen.getByText('Strata').closest('.mc-engine-card') as HTMLElement

@@ -27,9 +27,7 @@ interface LifecycleAPI {
 // 外部项目的档位契约在 Go 侧是单一来源；这里只做状态接口失败时的展示兜底。
 const API: Record<ManagedEngineID, LifecycleAPI> = {
   strata: {
-    fallbackProfiles: [
-      { id: 'qwen38fn_flash', label: 'qwen3.8-flash-next-uncensored (UD-IQ4_XS)' },
-    ],
+    fallbackProfiles: [],
     status: getStrataEngineStatus,
     stop: stopStrataEngine,
   },

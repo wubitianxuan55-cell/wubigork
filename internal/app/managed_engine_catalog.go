@@ -114,9 +114,22 @@ func managedCatalogModels(profiles []engineProfileOption, served []string, activ
 }
 
 // syncManagedEngineCatalog 把完整档位目录写入引擎模型列表；只改 Models，
-// 不改 DefaultModel（启动引擎不等于替用户绑定模型）。
+// 不改 DefaultModel（启动引擎不等于替用户绑定模型）。目录清空（如 2026-12-04
+// Qwen3.8 退役）时把模型列表刷成空，防模型中心继续显示退役档位的残留。
 func (c *core) syncManagedEngineCatalog(engineID string, profiles []engineProfileOption, served []string, activeProfile string) {
-	if c == nil || c.engineMgr == nil || len(profiles) == 0 {
+	if c == nil || c.engineMgr == nil {
+		return
+	}
+	if len(profiles) == 0 {
+		enabled := true
+		if eng, ok := c.engineMgr.GetEngine(engineID); ok {
+			enabled = eng.Enabled
+		}
+		_ = c.engineMgr.SaveEngine(modelengine.EngineConfig{
+			ID:      engineID,
+			Enabled: enabled,
+			Models:  []modelengine.ModelInfo{},
+		})
 		return
 	}
 	enabled := true

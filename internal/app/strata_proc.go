@@ -66,11 +66,11 @@ func strataPythonPath(project string) string {
 // strataProfiles 对齐 C:\AI\gaea-ENGINES\strata\repo 现有档位 JSON。
 // 8091 由 gaea 统一传入，JSON 里的 port 字段只作项目自身默认值。
 // 2026-11-24 用户拍板：Inkling-2-Mini 删除；Strata 只保留 Qwen3.8。
-// Qwen 冷启动要预填 55.43GiB 专家缓存（实测约 175s），不适合请求内热启动：
-// 由模型中心显式启动，启动后常驻，直到用户手动停止。
-var strataProfiles = []engineProfileOption{
-	{ID: "qwen38fn_flash", Label: "qwen3.8-flash-next-uncensored (UD-IQ4_XS)", ModelID: "qwen3.8-flash-next-uncensored", Config: `strata-qwen38fn-flash.json`},
-}
+// 2026-12-04 用户令：Qwen3.8 模型退役（磁盘 91GB flashnext-uncensored 待清），
+// 档位目录清空——Strata 引擎本体保留（proc/绑定/模型中心卡不动），目录回填
+// 即可复用。Qwen 冷启动要预填 55.43GiB 专家缓存（实测约 175s），不适合请求内
+// 热启动：由模型中心显式启动，启动后常驻，直到用户手动停止。
+var strataProfiles = []engineProfileOption{}
 
 // strataPreflightProbe 供聊天/图文预检与空闲策略注入；生产直接探 8091。
 var strataPreflightProbe = strataProbe
@@ -102,16 +102,23 @@ func (a *App) strataProjectPath() string {
 	return config.DefaultStrataPath
 }
 
+// strataServeConfigs 档位→档位 JSON（引擎侧启动器契约注册表，与模型目录
+// strataProfiles 解耦：目录管用户可见/可绑定面，注册表管启动器 argv 契约）。
+// 2026-12-04 Qwen3.8 模型退役（用户令）后目录为空，注册表保留契约防目录回填漂移。
+var strataServeConfigs = map[string]string{
+	"qwen38fn_flash": `strata-qwen38fn-flash.json`,
+}
+
 // strataServeInvocation 生成稳定的外部启动命令：项目自带的 Python 入口 +
 // 档位 JSON。gaea 只传 profile / 端口 / 日志目标。
 func strataServeInvocation(projectPath, profile string, port int) (string, []string, string, error) {
-	spec, ok := engineProfileByID(strataProfiles, profile)
+	cfgFile, ok := strataServeConfigs[profile]
 	if !ok {
 		return "", nil, "", fmt.Errorf("未知 Strata 档位: %q", profile)
 	}
 	python := strataPythonPath(projectPath)
 	server := strataServeEntryPath(projectPath)
-	cfgPath := filepath.Join(projectPath, spec.Config)
+	cfgPath := filepath.Join(projectPath, cfgFile)
 	return python, []string{
 		server,
 		"--engine", "strata",
@@ -159,7 +166,7 @@ func (a *App) StrataEngineStatus() map[string]interface{} {
 		"running":            ok,
 		"port":               strataPort,
 		"profile":            profile,
-		"default_profile":    "qwen38fn_flash",
+		"default_profile":    "", // 2026-12-04 Qwen3.8 退役，目录空、无默认档
 		"profiles":           engineProfileJSON(strataProfiles),
 		"project":            project,
 		"serve_script":       strataServeEntryPath(project),
@@ -180,6 +187,17 @@ func (a *App) StrataEngineStart(profile string) map[string]interface{} {
 			"reason":   "model-required",
 			"profiles": engineProfileJSON(strataProfiles),
 			"error":    "Strata 必须由功能绑定指定具体模型档位，不能只启动空引擎",
+		}
+	}
+	// 档位目录闸（探活/端口检查之前，确定性拒绝）：目录空或档位已退役
+	//（如 2026-12-04 Qwen3.8）一律 unknown-or-retired-profile，不进启动器。
+	if _, ok := engineProfileByID(strataProfiles, profile); !ok {
+		return map[string]interface{}{
+			"started":  false,
+			"reason":   "unknown-or-retired-profile",
+			"profile":  profile,
+			"profiles": engineProfileJSON(strataProfiles),
+			"error":    fmt.Sprintf("Strata 档位 %q 不在当前目录（可能已退役），不能启动", profile),
 		}
 	}
 	project := a.strataProjectPath()

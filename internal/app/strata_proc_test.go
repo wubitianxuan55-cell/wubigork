@@ -56,7 +56,8 @@ func TestStrataEngineStatus_Shape(t *testing.T) {
 	if st["project"] != config.DefaultStrataPath {
 		t.Fatalf("unexpected project: %v", st["project"])
 	}
-	if st["default_profile"] != "qwen38fn_flash" {
+	// 2026-12-04 Qwen3.8 退役：目录空、无默认档
+	if st["default_profile"] != "" {
 		t.Fatalf("unexpected default profile: %v", st["default_profile"])
 	}
 	if st["auto_start"] != false || st["keep_resident"] != true || st["cold_start_seconds"] != strataColdStartSeconds {
@@ -65,6 +66,22 @@ func TestStrataEngineStatus_Shape(t *testing.T) {
 	profiles, ok := st["profiles"].([]map[string]string)
 	if !ok || len(profiles) != len(strataProfiles) {
 		t.Fatalf("profiles payload = %#v", st["profiles"])
+	}
+}
+
+// TestStrataEngineStartRejectsRetiredProfile 锁退役闸：档位目录空后，任何
+// profile（含退役的 qwen38fn_flash）在探活/端口检查之前即确定性拒绝。
+func TestStrataEngineStartRejectsRetiredProfile(t *testing.T) {
+	a := &App{}
+	got := a.StrataEngineStart("qwen38fn_flash")
+	if started, _ := got["started"].(bool); started {
+		t.Fatalf("退役档位不应启动: %#v", got)
+	}
+	if got["reason"] != "unknown-or-retired-profile" {
+		t.Fatalf("reason = %#v, want unknown-or-retired-profile", got["reason"])
+	}
+	if _, ok := got["profiles"].([]map[string]string); !ok {
+		t.Fatalf("profiles payload missing: %#v", got)
 	}
 }
 
