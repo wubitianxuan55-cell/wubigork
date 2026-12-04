@@ -353,7 +353,7 @@ export function overviewPartValue(view: ContextInsightsView, body: OverviewReque
     case 'summary':
       return { summary: summaryValue(view, scope) }
     case 'days':
-      return { days: daysValue(view) }
+      return { days: daysValue(view), today: dayKeyOf(Date.now()) }
     case 'page':
       return { page: pageValue(view.sessions ?? [], scope, body.page) }
     case 'tally':

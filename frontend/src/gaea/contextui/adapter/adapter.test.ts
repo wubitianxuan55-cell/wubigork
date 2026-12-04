@@ -9,6 +9,7 @@ import { makeSessionPage, subagentRefOf } from './contentPage'
 import { fleetBatchValue, fleetDetailValue, fleetSummaryValue, settledSentenceOf, type FleetSource } from './fleet'
 import { makeHost, nestedOf, upstreamLocaleOf } from './host'
 import {
+  dayKeyOf,
   includeArchivedOf,
   overviewPartValue,
   pageValue,
@@ -314,6 +315,7 @@ describe('overview：洞察总览', () => {
     const part = overviewPartValue(INSIGHTS, { part: 'page', scope: { sort: 'tokens' }, page: 0 })
     // 页大小 30：三张会话卡同一页，按用量降序。
     expect((part!.page as { items: { title: string }[]; count: number }).items.map((i) => i.title)).toEqual(['乙会话', '甲会话', '丙会话'])
+    expect(overviewPartValue(INSIGHTS, { part: 'days' })).toMatchObject({ today: dayKeyOf(Date.now()) })
     expect(overviewPartValue(INSIGHTS, { part: 'nope' })).toBeNull()
   })
 })
