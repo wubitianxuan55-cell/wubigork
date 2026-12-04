@@ -68,8 +68,10 @@ func TestResolveChatModelRouteStartsBoundEngineAndNormalizesLlamaModel(t *testin
 	}
 }
 
-func TestResolveChatModelRouteNormalizesGemmaPath(t *testing.T) {
-	stale := `C:\AI\models\gemma-4-26b-a4b-it-qat\gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf`
+func TestResolveChatModelRouteNormalizesLlamaPath(t *testing.T) {
+	// gemma 档 2026-12-04 退役后，stale 路径 fixture 改用 qwen4 分片（同测
+	// 「GGUF 绝对路径归一到稳定档位 id 并持久化」行为）。
+	stale := `C:\AI\models\` + qwen4ModelDir + `\` + qwen4ModelFile
 	a := newChatEnginePreflightTestApp(t, stale)
 	original := ensureChatBindingEngineFn
 	t.Cleanup(func() { ensureChatBindingEngineFn = original })
@@ -84,14 +86,14 @@ func TestResolveChatModelRouteNormalizesGemmaPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveChatModelRoute: %v", err)
 	}
-	if engine != "llama" || model != "gemma4_26b_a4b" || source != "feature" {
-		t.Fatalf("route = (%q,%q,%q), want (llama,gemma4_26b_a4b,feature)", engine, model, source)
+	if engine != "llama" || model != "qwen4_35b_a3b" || source != "feature" {
+		t.Fatalf("route = (%q,%q,%q), want (llama,qwen4_35b_a3b,feature)", engine, model, source)
 	}
-	if ensuredModel != "gemma4_26b_a4b" {
-		t.Fatalf("ensure model = %q, want gemma4_26b_a4b", ensuredModel)
+	if ensuredModel != "qwen4_35b_a3b" {
+		t.Fatalf("ensure model = %q, want qwen4_35b_a3b", ensuredModel)
 	}
-	if _, got := a.cfg.GetFeatureModel("chat"); got != "gemma4_26b_a4b" {
-		t.Fatalf("normalized binding = %q, want gemma4_26b_a4b", got)
+	if _, got := a.cfg.GetFeatureModel("chat"); got != "qwen4_35b_a3b" {
+		t.Fatalf("normalized binding = %q, want qwen4_35b_a3b", got)
 	}
 }
 

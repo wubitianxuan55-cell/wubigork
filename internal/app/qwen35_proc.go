@@ -30,25 +30,22 @@ const (
 	// 原则）。2026-11-18 识图修复：llama 8124 此前不带 --mmproj 起服务——办公
 	// 聊天绑 llama 档时识图跟随链把图喂给纯文本 llama-server，识图必坏。
 	qwen35MmprojFile      = "mmproj-Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-f16.gguf"
-	gemma4_26BModelDir    = "gemma-4-26b-a4b-it-qat"
-	gemma4_26BModelFile   = "gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf"
-	gemma4_26BMTPFile     = "mtp-gemma-4-26B-A4B-it.gguf"
-	gemma4_26BCtxSize     = 32768
 	llamaDefaultProfileID = "qwen35"
 	// qwen4-35b-a3b（2026-12-04 发布）：GGUF 实际总参 56.38B（20B n-gram
 	// embedding + 2B MTP 随行），arch=qwen4exp 需 llama.cpp ≥b12969。本机
-	// bench（b12977，8060S Vulkan）：tg128 48.6 t/s。MTP 为外挂 draft（与
-	// qwen35 内嵌不同，同 gemma4 形态）；mmproj-F16 视觉编码器官方现货。
-	// 模型统一根 C:\AI\models（单副本原则，2026-12-04 用户令自 D 盘迁回）。
+	// bench（b12977，8060S Vulkan）：tg128 48.6 t/s。MTP 为外挂 draft；mmproj-F16
+	// 视觉编码器官方现货。模型统一根 C:\AI\models（单副本原则，2026-12-04
+	// 用户令自 D 盘迁回）。
 	qwen4ModelDir   = `qwen4-35b-a3b-gguf\UD-Q4_K_M`
 	qwen4ModelFile  = "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf" // 分片首件，llama 自动接续
 	qwen4MTPFile    = "mtp-Qwen4-35B-A3B-Q8_0.gguf"
 	qwen4MMProjFile = "mmproj-F16.gguf"
 	qwen4CtxSize    = 32768
-	// 官方非思考模式推荐采样（ModelScope Qwen/Qwen4-35B-A3B 模型卡 2026-12-04；
-	// 与 --reasoning off 档位配套。思考模式套件 temp=1.0/top_p=0.95/presence=0，
-	// 待 gaea 桥接层回传 reasoning_content 后再议）。
-	qwen4SamplingArgs = "--temp 0.7 --top-p 0.80 --top-k 20 --min-p 0.0 --presence-penalty 1.5"
+	// 服务端默认采样=官方思考套件（ModelScope Qwen/Qwen4-35B-A3B 模型卡
+	// 2026-12-04）：qwen4 思考原生、模板缺省开思考（effort=high），缺省态配
+	// 思考套件。非思考套件由请求漏斗随 enable_thinking=false 配对下发
+	//（temp=0.7/top_p=0.80/top_k=20/presence=1.5，见 client_chat.go）。
+	qwen4SamplingArgs = "--temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --presence-penalty 0.0"
 )
 
 // qwen35ModelPath 35B gguf：统一模型根 C:\AI\models 优先（单副本原则），缺失
@@ -79,28 +76,19 @@ var llamaProfiles = []engineProfileOption{
 		CtxSize:       qwen35CtxSize,
 	},
 	{
-		ID:            "gemma4_26b_a4b",
-		Label:         "gemma-4-26B-A4B-it QAT Q4_K_XL + MTP（自管 llama）",
-		ModelID:       "gemma4_26b_a4b",
-		ModelDir:      gemma4_26BModelDir,
-		ModelFile:     gemma4_26BModelFile,
-		DraftModel:    gemma4_26BMTPFile,
-		SpecType:      "draft-mtp",
-		SpecDraftNMax: 2,
-		CtxSize:       gemma4_26BCtxSize,
-	},
-	{
-		ID:            "qwen4_35b_a3b",
-		Label:         "qwen4-35b-a3b UD-Q4_K_M + MTP（自管 llama）",
-		ModelID:       "qwen4",
-		ModelDir:      qwen4ModelDir,
-		ModelFile:     qwen4ModelFile,
-		MMProj:        qwen4MMProjFile,
-		DraftModel:    qwen4MTPFile,
-		SpecType:      "draft-mtp",
-		SpecDraftNMax: 3,
-		CtxSize:       qwen4CtxSize,
-		SamplingArgs:  qwen4SamplingArgs,
+		ID:              "qwen4_35b_a3b",
+		Label:           "qwen4-35b-a3b UD-Q4_K_M + MTP（自管 llama）",
+		ModelID:         "qwen4",
+		ModelDir:        qwen4ModelDir,
+		ModelFile:       qwen4ModelFile,
+		MMProj:          qwen4MMProjFile,
+		DraftModel:      qwen4MTPFile,
+		SpecType:        "draft-mtp",
+		SpecDraftNMax:   3,
+		CtxSize:         qwen4CtxSize,
+		SamplingArgs:    qwen4SamplingArgs,
+		Reasoning:       "auto",
+		ReasoningFormat: "deepseek",
 	},
 }
 
@@ -134,6 +122,16 @@ func llamaProfileDraftModelPath(p engineProfileOption) string {
 	return filepath.Join(root, p.ModelDir, p.DraftModel)
 }
 
+// llamaReasoningMode 档位 --reasoning 模式：空=off（qwen35 现役语义——服务级
+// 关思考，显式开走请求漏斗 ctk）；思考原生档位（qwen4）显式 auto（模板缺省
+// 决定，官方缺省开思考 effort=high）。
+func llamaReasoningMode(p engineProfileOption) string {
+	if p.Reasoning == "" {
+		return "off"
+	}
+	return p.Reasoning
+}
+
 // llamaServerArgs 组装 llama-server 启动参数（纯函数，可测）：基础推理参数 +
 // 可选 chat template + 推测解码 + **可选 --mmproj**（档位带 vision 编码器且
 // 文件在位才加——2026-11-18 识图修复：qwen35 档此前不带 mmproj，办公聊天绑
@@ -147,8 +145,12 @@ func llamaServerArgs(p engineProfileOption, model, draftModel, mmproj string, ct
 		"--host", "127.0.0.1", "--port", fmt.Sprintf("%d", qwen35Port),
 		"--jinja", "-m", model, "-ngl", "99",
 		"--ctx-size", strconv.Itoa(ctxSize),
-		"--reasoning", "off", "-np", "1", "--cache-reuse", "256",
+		"--reasoning", llamaReasoningMode(p), "-np", "1", "--cache-reuse", "256",
 		"--alias", p.ID,
+	}
+	if p.ReasoningFormat != "" {
+		// deepseek=思考进 message.reasoning_content（gaea 解析通道）；空=server auto
+		args = append(args, "--reasoning-format", p.ReasoningFormat)
 	}
 	if p.ChatTemplate != "" && voiceV2FileExists(p.ChatTemplate) {
 		args = append(args, "--chat-template-file", p.ChatTemplate)

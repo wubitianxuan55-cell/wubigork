@@ -342,10 +342,10 @@ describe('EngineSection · 自定义引擎', () => {
     renderSection({
       llamaStatus: {
         running: false,
-        default_profile: 'gemma4_26b_a4b',
+        default_profile: 'qwen35',
         profiles: [
           { id: 'qwen35', label: 'qwen3.6-35b-a3b-mtp（自管 llama）' },
-          { id: 'gemma4_26b_a4b', label: 'gemma-4-26B-A4B-it QAT Q4_K_XL + MTP（自管 llama）' },
+          { id: 'qwen4_35b_a3b', label: 'qwen4-35b-a3b UD-Q4_K_M + MTP（自管 llama）' },
         ],
       },
     })

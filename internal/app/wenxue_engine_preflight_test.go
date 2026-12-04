@@ -94,13 +94,15 @@ func TestWenxueResolveRoute_FallbackChain(t *testing.T) {
 
 func TestWenxueResolveRoute_NormalizesLlamaPathReadOnly(t *testing.T) {
 	a := newWenxuePreflightTestApp(t)
-	stale := `C:\AI\models\gemma-4-26b-a4b-it-qat\gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf`
+	// gemma 档 2026-12-04 退役后，stale 路径 fixture 改用 qwen4 分片（同测
+	// 「GGUF 绝对路径归一到稳定档位 id、只读不落档」行为）。
+	stale := `C:\AI\models\` + qwen4ModelDir + `\` + qwen4ModelFile
 	a.cfg.SetFeatureModel("wenxue", "llama", stale)
 	a.cfg.SetFeatureModelEnabled("wenxue", true)
 
 	eng, mdl := a.wenxueResolveRoute()
-	if eng != "llama" || mdl != "gemma4_26b_a4b" {
-		t.Fatalf("route = (%q,%q), want (llama,gemma4_26b_a4b)", eng, mdl)
+	if eng != "llama" || mdl != "qwen4_35b_a3b" {
+		t.Fatalf("route = (%q,%q), want (llama,qwen4_35b_a3b)", eng, mdl)
 	}
 	// 只读归一：不落档（聊天侧 normalizeChatBoundModel 会持久化，图文不代写）
 	if _, got := a.cfg.GetFeatureModel("wenxue"); got != stale {

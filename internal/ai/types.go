@@ -108,6 +108,7 @@ type ChatRequest struct {
 	EnableThinking     *bool              `json:"enable_thinking,omitempty"`      // Qwen3 等本地模型：开启思考模式（输出 reasoning_content）
 	ChatTemplateKwargs map[string]any     `json:"chat_template_kwargs,omitempty"` // llama.cpp 系服务端模板参数（如 enable_thinking）
 	TopP               float64            `json:"top_p,omitempty"`                // nucleus sampling
+	TopK               int                `json:"top_k,omitempty"`                // llama.cpp server 顶层键（0=不发送，服务端默认 40）
 	FrequencyPenalty   float64            `json:"frequency_penalty,omitempty"`    // -2.0..2.0，抑制重复
 	PresencePenalty    float64            `json:"presence_penalty,omitempty"`     // -2.0..2.0，鼓励新话题
 	StreamOptions      *ChatStreamOptions `json:"stream_options,omitempty"`       // 流式用量上报（include_usage）
@@ -153,6 +154,9 @@ type ChatSimpleOptions struct {
 	//     显式关），EnableThinking 显式开；
 	//   - llama：缺省关（服务级 --reasoning off），EnableThinking 显式开走
 	//     chat_template_kwargs（顶层字段对 llama-server 无效，2026-11-11 实测）。
+	//     例外：qwen4 档（模型 id 含 qwen4）思考原生缺省开——服务级
+	//     --reasoning auto + 官方缺省 effort=high，DisableThinking 显式关并
+	//     随轮配对官方非思考采样套件（2026-12-04 接入）。
 	// 缺了「关」侧，strata 这种服务端默认开思考的引擎就无法被用户关掉——
 	// 界面上思考开关会变成空钮，推理照跑、预算照烧。
 	DisableThinking bool

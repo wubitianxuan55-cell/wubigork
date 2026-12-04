@@ -13,6 +13,7 @@ import (
 	"github.com/gaea/gaea/internal/modelengine"
 	"io"
 	"log/slog"
+	"strings"
 	"net/http"
 	"time"
 )
@@ -99,6 +100,7 @@ func (c *Client) chatOnce(ctx context.Context, req *ChatRequest) (*ChatResponse,
 	// 两条都要过预算守护（同 applyThinkingBudgetGuard 注释）。
 	c.applyThinkingBudgetGuard(req, reqEngine)
 	c.applyWhirlThinkingDefault(req, reqEngine)
+	c.applyLlamaQwen4ThinkingDefault(req, reqEngine)
 
 	body, err := json.Marshal(bodyForMarshal(req, reqEngine))
 	if err != nil {
@@ -304,6 +306,36 @@ func ClampThinkingMaxTokens(n int) int {
 	return n
 }
 
+// isQwen4Model 自管 llama 档位的 Qwen4 判定（served 别名 qwen4_35b_a3b /
+// 绑定模型 id qwen4 / GGUF 文件名均含 "qwen4"；qwen35 不含）。
+func isQwen4Model(model string) bool {
+	return strings.Contains(strings.ToLower(model), "qwen4")
+}
+
+// applyQwen4SamplingSuite 官方两套件随思考态配对（ModelScope Qwen 官方模型卡
+// 2026-12-04）。显式配置（opts.Temperature/opts.TopP > 0）优先于套件；TopK 与
+// PresencePenalty 无调用方入口，恒按套件。
+func applyQwen4SamplingSuite(req *ChatRequest, thinking bool, opts ChatSimpleOptions) {
+	if thinking {
+		if opts.Temperature <= 0 {
+			req.Temperature = 1.0
+		}
+		if opts.TopP <= 0 {
+			req.TopP = 0.95
+		}
+		req.TopK = 20
+		return
+	}
+	if opts.Temperature <= 0 {
+		req.Temperature = 0.7
+	}
+	if opts.TopP <= 0 {
+		req.TopP = 0.80
+	}
+	req.TopK = 20
+	req.PresencePenalty = 1.5
+}
+
 // applyThinkingBudgetGuard 思考原生引擎的生成预算兜底，落在 ChatStream/chatOnce
 // 两个漏斗入口上（流式与非流式各一个）。
 //
@@ -363,6 +395,39 @@ func (c *Client) applyWhirlThinkingDefault(req *ChatRequest, engineID string) {
 	}
 	f := false
 	req.EnableThinking = &f
+}
+
+// applyLlamaQwen4ThinkingDefault 自管 llama 引擎的 Qwen4 思考缺省兜底（与
+// applyWhirlThinkingDefault 同点位同型，罩住手装 ChatRequest 的调用路径）：
+// qwen4 思考原生、官方缺省开思考（effort=high），未表态的手装请求补
+// ctk enable_thinking=true 并抬思考预算守护；显式关（顶层/ctk=false）的请求
+// 补官方非思考采样套件。开思考轮采样走档位服务端默认（=官方思考套件），
+// 不在此覆写调用方可能自带的显式采样。
+func (c *Client) applyLlamaQwen4ThinkingDefault(req *ChatRequest, engineID string) {
+	if req == nil || c.engineMgr == nil {
+		return
+	}
+	eng, ok := c.engineMgr.GetEngine(engineID)
+	if !ok || eng.Type != modelengine.EngineLlama {
+		return
+	}
+	if !isQwen4Model(req.Model) {
+		return
+	}
+	if req.EnableThinking != nil {
+		if !*req.EnableThinking {
+			applyQwen4SamplingSuite(req, false, ChatSimpleOptions{})
+		}
+		return
+	}
+	if v, ok := req.ChatTemplateKwargs["enable_thinking"].(bool); ok {
+		if !v {
+			applyQwen4SamplingSuite(req, false, ChatSimpleOptions{})
+		}
+		return
+	}
+	req.ChatTemplateKwargs = map[string]any{"enable_thinking": true}
+	req.MaxTokens = ClampThinkingMaxTokens(req.MaxTokens)
 }
 
 // prepareStreamRequest 装配一轮流式请求：模型名兜底、default 采样、
@@ -456,6 +521,23 @@ func (c *Client) prepareStreamRequest(model string, messages []ChatMessage, opts
 			f := false
 			req.EnableThinking = &f
 		}
+
+	case engType == modelengine.EngineLlama && isQwen4Model(model):
+		// Qwen4（自管 llama 8124，2026-12-04 接入）：思考原生引擎——官方模板
+		// 缺省开思考、effort=high，档位服务级 --reasoning auto/--reasoning-format
+		// deepseek。通道用 chat_template_kwargs（herdsman b12110 真机结论：
+		// 顶层 enable_thinking 无效、ctk 唯一有效，同模板家族先例）。
+		//
+		// 采样按官方两套件随思考态配对（模型卡 2026-12-04）：思考
+		// temp=1.0/top_p=0.95/top_k=20/presence=0；非思考
+		// temp=0.7/top_p=0.80/top_k=20/presence=1.5。调用方显式配置的字段
+		//（Temperature/TopP）不覆盖——三态语义里显式值优先于官方套件。
+		// 服务端默认采样已随档位设为思考套件（qwen4_sampling_args），此处
+		// 显式下发是为显式关思考的轮次拿到正确非思考套件。
+		wantThinking := !opts.DisableThinking
+		req.ChatTemplateKwargs = map[string]any{"enable_thinking": wantThinking}
+		applyQwen4SamplingSuite(req, wantThinking, opts)
+		clampThinkingBudget(req, wantThinking)
 
 	case opts.EnableThinking:
 		if reqEngine == "herdsman" {
