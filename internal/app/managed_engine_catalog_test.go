@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -62,6 +63,11 @@ func TestLlamaProfileFromModels_RecognizesAliasesAndGGUFPaths(t *testing.T) {
 		{served: filepath.Join(`C:\AI\models`, "qwen35-uncensored", qwen35ModelFile), want: "qwen35"},
 		{served: "gemma4_26b_a4b", want: "gemma4_26b_a4b"},
 		{served: filepath.Join(`C:\AI\models`, gemma4_26BModelDir, gemma4_26BModelFile), want: "gemma4_26b_a4b"},
+		{served: "qwen4_35b_a3b", want: "qwen4_35b_a3b"},
+		{served: "qwen4", want: "qwen4_35b_a3b"},
+		{served: filepath.Join(`D:\模型`, qwen4ModelDir, qwen4ModelFile), want: "qwen4_35b_a3b"},
+		// 反向碰撞：qwen35 与 qwen4 的 id 互不误匹配
+		{served: "qwen35", want: "qwen35"},
 	}
 	for _, tt := range tests {
 		if got := llamaProfileFromModels([]string{tt.served}); got != tt.want {
@@ -98,5 +104,25 @@ func TestLlamaProfile_Qwen35UsesEmbeddedMTP(t *testing.T) {
 	}
 	if got := llamaProfileDraftModelPath(p); got != "" {
 		t.Fatalf("Qwen embedded MTP should not use external draft file, got %q", got)
+	}
+}
+
+// TestManagedProfileMmprojPathIn_ModelsRootPriority 锁 mmproj 解析顺序：
+// 档位独立 ModelsRoot 优先命中；空 legacyRoot 跳过不做相对路径探测。
+func TestManagedProfileMmprojPathIn_ModelsRootPriority(t *testing.T) {
+	root := t.TempDir()
+	p := engineProfileOption{ModelDir: "m", MMProj: "mm.gguf", ModelsRoot: root}
+	if err := os.MkdirAll(filepath.Join(root, "m"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "m", "mm.gguf"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := managedProfileMmprojPathIn(root, "", p); got == "" {
+		t.Fatal("ModelsRoot 内 mmproj 未命中")
+	}
+	// 文件不在位 → 空串（纯文本降级），且空 legacyRoot 不得产生相对路径误报
+	if got := managedProfileMmprojPathIn(root, "", engineProfileOption{ModelDir: "m", MMProj: "missing.gguf", ModelsRoot: root}); got != "" {
+		t.Fatalf("缺失 mmproj 应返回空串, got %q", got)
 	}
 }

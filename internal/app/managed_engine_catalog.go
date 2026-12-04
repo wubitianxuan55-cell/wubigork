@@ -40,6 +40,7 @@ type engineProfileOption struct {
 	ModelID       string `json:"-"` // 该档位实际服务的模型 id（目录/请求路由用）
 	ModelDir      string `json:"-"` // llama/whirl 档位模型目录（相对统一模型根）
 	ModelFile     string `json:"-"` // llama/whirl 档位 GGUF 文件名
+	ModelsRoot    string `json:"-"` // llama 档位可选独立模型根（缺省=统一模型根；大模型放 D 盘等）
 	ChatTemplate  string `json:"-"` // llama 档位可选 chat template 文件
 	DraftModel    string `json:"-"` // llama 档位可选推测解码 draft/MTP GGUF
 	SpecType      string `json:"-"` // llama 档位推测解码类型（如 draft-mtp）
@@ -48,10 +49,15 @@ type engineProfileOption struct {
 	MMProj        string `json:"-"` // whirl 档位可选 vision 编码器 GGUF（文件缺失时降级跳过）
 }
 
-// managedProfileMmprojPath 档位 vision 编码器（mmproj）文件路径：统一模型根
-// 优先、历史 base 根回退（llama qwen35 双布局兼容）；两处都缺=空串（纯文本
-// 档位，识图不得跟随）。whirl/llama 共用单副本文件。
+// managedProfileMmprojPath 档位 vision 编码器（mmproj）文件路径：档位独立
+// ModelsRoot 优先、统一模型根次之、历史 base 根回退（llama qwen35 双布局
+// 兼容）；全部缺失=空串（纯文本档位，识图不得跟随）。whirl/llama 共用单副本文件。
 func managedProfileMmprojPath(p engineProfileOption) string {
+	if p.ModelsRoot != "" {
+		if hit := managedProfileMmprojPathIn(p.ModelsRoot, "", p); hit != "" {
+			return hit
+		}
+	}
 	return managedProfileMmprojPathIn(voiceV2ModelsRoot, filepath.Join(voiceV2BaseRootDefault, "models"), p)
 }
 
@@ -60,6 +66,9 @@ func managedProfileMmprojPathIn(root, legacyRoot string, p engineProfileOption) 
 		return ""
 	}
 	for _, base := range []string{root, legacyRoot} {
+		if base == "" {
+			continue
+		}
 		candidate := filepath.Join(base, p.ModelDir, p.MMProj)
 		if voiceV2FileExists(candidate) {
 			return candidate

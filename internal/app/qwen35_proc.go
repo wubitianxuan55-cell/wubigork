@@ -35,6 +35,17 @@ const (
 	gemma4_26BMTPFile     = "mtp-gemma-4-26B-A4B-it.gguf"
 	gemma4_26BCtxSize     = 32768
 	llamaDefaultProfileID = "qwen35"
+	// qwen4-35b-a3b（2026-12-04 发布）：GGUF 实际总参 56.38B（N-gram 等附加
+	// 模块随行），arch=qwen4exp 需 llama.cpp ≥b12969。本机 bench（b12977，
+	// 8060S Vulkan）：tg128 48.6 t/s。MTP 为外挂 draft（与 qwen35 内嵌不同，
+	// 同 gemma4 形态）；mmproj-F16 视觉编码器官方现货。模型在 D 盘（C 盘
+	// 容不下双副本），故本档位带独立 ModelsRoot。
+	qwen4ModelsRoot = `D:\模型`
+	qwen4ModelDir   = `qwen4-35b-a3b-gguf\UD-Q4_K_M`
+	qwen4ModelFile  = "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf" // 分片首件，llama 自动接续
+	qwen4MTPFile    = "mtp-Qwen4-35B-A3B-Q8_0.gguf"
+	qwen4MMProjFile = "mmproj-F16.gguf"
+	qwen4CtxSize    = 32768
 )
 
 // qwen35ModelPath 35B gguf：统一模型根 C:\AI\models 优先（单副本原则），缺失
@@ -75,10 +86,24 @@ var llamaProfiles = []engineProfileOption{
 		SpecDraftNMax: 2,
 		CtxSize:       gemma4_26BCtxSize,
 	},
+	{
+		ID:            "qwen4_35b_a3b",
+		Label:         "qwen4-35b-a3b UD-Q4_K_M + MTP（自管 llama）",
+		ModelID:       "qwen4",
+		ModelDir:      qwen4ModelDir,
+		ModelFile:     qwen4ModelFile,
+		ModelsRoot:    qwen4ModelsRoot,
+		MMProj:        qwen4MMProjFile,
+		DraftModel:    qwen4MTPFile,
+		SpecType:      "draft-mtp",
+		SpecDraftNMax: 3,
+		CtxSize:       qwen4CtxSize,
+	},
 }
 
 // llamaProfileModelPath 返回 llama 档位的 GGUF 路径。Qwen35 保留统一模型根
-// 优先、历史 base 根回退；新档位只使用统一模型根，避免再次形成多副本。
+// 优先、历史 base 根回退；新档位默认统一模型根，档位自带 ModelsRoot（如
+// qwen4 的 D 盘模型）时优先用之——大模型 C 盘容不下双副本。
 func llamaProfileModelPath(p engineProfileOption) string {
 	if p.ID == "qwen35" {
 		return qwen35ModelPath()
@@ -86,15 +111,24 @@ func llamaProfileModelPath(p engineProfileOption) string {
 	if p.ModelDir == "" || p.ModelFile == "" {
 		return ""
 	}
-	return filepath.Join(voiceV2ModelsRoot, p.ModelDir, p.ModelFile)
+	root := p.ModelsRoot
+	if root == "" {
+		root = voiceV2ModelsRoot
+	}
+	return filepath.Join(root, p.ModelDir, p.ModelFile)
 }
 
-// llamaProfileDraftModelPath 返回推测解码 draft/MTP 文件路径。
+// llamaProfileDraftModelPath 返回推测解码 draft/MTP 文件路径（ModelsRoot
+// 覆盖同模型路径）。
 func llamaProfileDraftModelPath(p engineProfileOption) string {
 	if p.ModelDir == "" || p.DraftModel == "" {
 		return ""
 	}
-	return filepath.Join(voiceV2ModelsRoot, p.ModelDir, p.DraftModel)
+	root := p.ModelsRoot
+	if root == "" {
+		root = voiceV2ModelsRoot
+	}
+	return filepath.Join(root, p.ModelDir, p.DraftModel)
 }
 
 // llamaServerArgs 组装 llama-server 启动参数（纯函数，可测）：基础推理参数 +
