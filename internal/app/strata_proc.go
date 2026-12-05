@@ -78,6 +78,14 @@ var strataProfiles = []engineProfileOption{
 		Config:  "strata-qwen4-ultra.json",
 		ModelID: "qwen4-35b-a3b-ultra",
 	},
+	{
+		// 2026-12-05 用户令：Ultra 实测 29 t/s 不具备使用条件，补 Compact 档
+		// （官方 11.49GB，保真 89.3%，载入与解码都快得多）。
+		ID:      "qwen4_compact",
+		Label:   "qwen4-35b-a3b Compact（Strata .strata 官方包）",
+		Config:  "strata-qwen4-compact.json",
+		ModelID: "qwen4-35b-a3b-compact",
+	},
 }
 
 // strataPreflightProbe 供聊天/图文预检与空闲策略注入；生产直接探 8091。
@@ -99,6 +107,9 @@ func strataStartWaitFor(profileID string) time.Duration {
 
 // strataColdStartSecondsFor 模型中心卡上的冷启动提示秒数（按档位）。
 func strataColdStartSecondsFor(profileID string) int {
+	if profileID == "qwen4_compact" {
+		return 30 // 11.49GB 包，实测十余秒可载完，可请求内热启动
+	}
 	if profileID == "qwen4_ultra" {
 		return 300
 	}
@@ -140,6 +151,7 @@ func (a *App) strataProjectPath() string {
 var strataServeConfigs = map[string]string{
 	"qwen38fn_flash": `strata-qwen38fn-flash.json`,
 	"qwen4_ultra":    `strata-qwen4-ultra.json`,
+	"qwen4_compact":  `strata-qwen4-compact.json`,
 }
 
 // strataServeInvocation 生成稳定的外部启动命令：项目自带的 Python 入口 +
@@ -164,6 +176,8 @@ func strataProfileFromModels(served []string) string {
 	for _, id := range served {
 		lower := strings.ToLower(id)
 		switch {
+		case strings.Contains(lower, "compact"):
+			return "qwen4_compact"
 		case strings.Contains(lower, "qwen4"), strings.Contains(lower, "ultra"):
 			return "qwen4_ultra"
 		case strings.Contains(lower, "flash"):
