@@ -16,6 +16,15 @@
 .ctx-up .lc-cols > * {
   min-width: 0;
 }
+
+/* The upstream context view marks each wrap-capable card with the arbitrary
+   Tailwind utility `min-w-[min(360px,100%)]`. gaea's split CSS loading does
+   not reliably apply that generated utility inside the sidebar, which lets
+   two 250px cards squeeze into one row. Restore the upstream constraint here:
+   below roughly 729px the cards wrap; above it they stay in two columns. */
+.ctx-up .lc-cols > [class~="min-w-[min(360px,100%)]"] {
+  min-width: min(360px, 100%);
+}
 .ctx-up .lc-pi-value,
 .ctx-up .lc-card-sub,
 .ctx-up .lc-card-rate {
