@@ -249,6 +249,15 @@
   font-size: 12px;
 }
 .dshp-menu__item {
+  /* 行是 button（Enter / 空格原生触发点击），外观归零成菜单行。 */
+  appearance: none;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -261,6 +270,13 @@
 .dshp-menu__item:focus-visible {
   outline: none;
   background: color-mix(in srgb, var(--gaea-accent) 14%, transparent);
+}
+.dshp-menu__item.is-open {
+  background: color-mix(in srgb, var(--gaea-ink-primary) 7%, transparent);
+}
+.dshp-menu--submenu {
+  z-index: 1401;
+  overflow-y: auto;
 }
 .dshp-menu__item.is-selected {
   color: var(--gaea-accent);

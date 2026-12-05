@@ -216,6 +216,64 @@ func TestArchiveTempFilesRemovedOnClose(t *testing.T) {
 	}
 }
 
+func TestSubagentsLiveRootRowAndQueuedMember(t *testing.T) {
+	h, _ := setupWorkspace(t)
+	liveRows := func(t *testing.T) map[string]any {
+		t.Helper()
+		live := value(t, call(t, h, "subagents.live", map[string]any{"rootSessionId": "s"}))
+		rows, _ := live["live"].(map[string]any)
+		return rows
+	}
+	push := func(t *testing.T, payload string) {
+		t.Helper()
+		if err := h.SetSessionSubagents("s", payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	push(t, `{"members":[{"id":"sa_q","name":"等槽的","status":"queued","task":"整理引文"}],
+		"root":{"status":"running","lastText":"先把目录读一遍","lastTool":"read_file: D:/图/基础平面图.dwg","toolRunning":true}}`)
+	rows := liveRows(t)
+	// 根的行不带 running：上游按会话清单判定根的运行态（宿主无法给根分类）。
+	rootRow, _ := rows["s"].(map[string]any)
+	if _, has := rootRow["running"]; has {
+		t.Errorf("root row carries running: %v", rootRow)
+	}
+	if rootRow["text"] != "先把目录读一遍" {
+		t.Errorf("root text = %v", rootRow["text"])
+	}
+	rootSummary, _ := rootRow["summary"].(map[string]any)
+	if rootSummary["running"] != "tools" || rootSummary["runningDetail"] != "read_file: D:/图/基础平面图.dwg" || rootSummary["preparing"] != nil {
+		t.Errorf("root summary = %v", rootSummary)
+	}
+	// 排队中的成员：按运行中 · 准备中报（如实报「没在跑」会在任务树上显示成已完成）。
+	// 它还没有任何输出，所以不带 text。
+	queued, _ := rows["sa_q"].(map[string]any)
+	queuedSummary, _ := queued["summary"].(map[string]any)
+	if queued["running"] != true || queuedSummary["preparing"] != true || queued["text"] != nil {
+		t.Errorf("queued member live = %v", queued)
+	}
+
+	// 工具跑完、主会话在写回复：状态条回到「准备中」。
+	push(t, `{"members":[],"root":{"status":"running","lastText":"先说结论","lastTool":"read_file: x.dwg","toolRunning":false}}`)
+	rootRow, _ = liveRows(t)["s"].(map[string]any)
+	rootSummary, _ = rootRow["summary"].(map[string]any)
+	if rootSummary["preparing"] != true {
+		t.Errorf("root summary without a tool in flight = %v", rootSummary)
+	}
+	// 主会话停了：没有状态条，只留最后一段回复。
+	push(t, `{"members":[],"root":{"status":"idle","lastText":"结论如下"}}`)
+	rootRow, _ = liveRows(t)["s"].(map[string]any)
+	if rootRow["summary"] != nil || rootRow["text"] != "结论如下" {
+		t.Errorf("idle root row = %v", rootRow)
+	}
+	// 不带 root = 清掉上一次登记的根。
+	push(t, `{"members":[]}`)
+	if rootRow, _ = liveRows(t)["s"].(map[string]any); len(rootRow) != 0 {
+		t.Errorf("root row should be cleared, got %v", rootRow)
+	}
+}
+
 func TestSubagentsLiveAndLocatePush(t *testing.T) {
 	h, root := setupWorkspace(t)
 	if err := h.SetSessionSubagents("s", `{"members":[

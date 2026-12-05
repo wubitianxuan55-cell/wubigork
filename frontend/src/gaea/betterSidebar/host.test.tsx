@@ -25,9 +25,10 @@ import type { WorkspacePanelContext } from '../lib/sidebarRegistry'
 import type { WorkspacePanelContext as WenxueWorkspacePanelContext } from '../../wenxue/lib/sidebarRegistry'
 import { WENXUE_SIDEBAR_BOARD } from '../../wenxue/app/sidebarBoard'
 import type { PreviewResult } from '../lib/types'
-import { disposeSidebarHostForTests, getSidebarHost, pushSidebarOpen, type SidebarHost } from './host'
+import { disposeSidebarHostForTests, getSidebarHost, openSidebarFolder, pushSidebarOpen, type SidebarHost } from './host'
 import { sidebarSessionId } from './board'
 import { subagentChatAddress } from './paneBridge'
+import type { SidebarRootLive } from './members'
 import { createModuleTable, installModuleLoader, primitives, resetModuleLoaderForTests } from './index'
 import { createHostApiStub, type HostApiStub } from './testing/hostApiStub'
 
@@ -131,7 +132,15 @@ const ctx: WorkspacePanelContext = {
 }
 
 /** 办公 App 的最小替身：挂上宿主喂数口，再画 gaea 自己的右栏。 */
-function OfficeShell({ active, onPluginOpen }: { active: boolean; onPluginOpen: () => void }) {
+function OfficeShell({
+  active, onPluginOpen, running = false, rootLive, onRefreshSubagents,
+}: {
+  active: boolean
+  onPluginOpen: () => void
+  running?: boolean
+  rootLive?: SidebarRootLive
+  onRefreshSubagents?: () => void
+}) {
   useBetterSidebar({
     active,
     scope: 'gaea',
@@ -140,9 +149,13 @@ function OfficeShell({ active, onPluginOpen }: { active: boolean; onPluginOpen: 
     cwd: CWD,
     sessionPath: 'C:\\sessions\\session-1.jsonl',
     title: '演示会话',
-    running: false,
+    running,
     members: MEMBERS,
+    ...(rootLive === undefined ? {} : { rootLive }),
     locale: 'zh',
+    panelOpen: true,
+    togglePanel: () => {},
+    ...(onRefreshSubagents === undefined ? {} : { refreshSubagents: onRefreshSubagents }),
     onPluginOpen,
   })
   return <WorkspacePane context={ctx} />
@@ -173,6 +186,8 @@ function WenxueShell({ active, onPluginOpen }: { active: boolean; onPluginOpen: 
     title: '文学演示会话',
     running: false,
     locale: 'zh',
+    panelOpen: true,
+    togglePanel: () => {},
     onPluginOpen,
   })
   return (
@@ -193,12 +208,18 @@ function DualShell({ active }: { active: 'gaea' | 'wenxue' }) {
   )
 }
 
-function mountShell() {
+function mountShell(options: { running?: boolean; rootLive?: SidebarRootLive; onRefreshSubagents?: () => void } = {}) {
   const onPluginOpen = vi.fn()
   render(
     <LocaleProvider>
       <ToastProvider>
-        <OfficeShell active onPluginOpen={onPluginOpen} />
+        <OfficeShell
+          active
+          onPluginOpen={onPluginOpen}
+          running={options.running}
+          rootLive={options.rootLive}
+          onRefreshSubagents={options.onRefreshSubagents}
+        />
       </ToastProvider>
     </LocaleProvider>,
   )
@@ -542,6 +563,76 @@ describe('右栏 × 官方插件：宿主接线', () => {
     )
   })
 
+  it('主会话实时行随子代理快照登记给宿主：任务树的根节点卡片显示主会话在做什么', async () => {
+    // 宿主半按官方 SidebarChildLiveView 回根的实时行（根的行不带 running）。
+    stub = createHostApiStub({
+      sessionId: CONTROLLER_SESSION_ID,
+      cwd: CWD,
+      subagentsLive: {
+        [CONTROLLER_SESSION_ID]: {
+          text: '正在整理交付目录',
+          summary: { counts: [], running: 'tools', runningDetail: 'ls: 交付' },
+        },
+        sa_1: { running: true, text: '正在核对', lastEventTime: 1_700_000_000_000 },
+      },
+    })
+    vi.stubGlobal('fetch', stub.fetch)
+    mountShell({
+      running: true,
+      rootLive: { lastText: '正在整理交付目录', lastTool: 'ls', lastToolArgs: '{"path":"交付"}', toolRunning: true },
+    })
+    const host = await hostReady()
+    // 接线：实时行随子代理快照（带主会话运行态）登记给宿主半；活动词由宿主半从参数提。
+    await waitFor(() => {
+      const sent = mocks.setSessionSubagents.mock.calls
+        .map(([, payload]) => JSON.parse(payload) as { members: { id: string }[]; root?: Record<string, unknown> })
+        .find((payload) => payload.root !== undefined)
+      expect(sent?.root).toEqual({
+        status: 'running', lastText: '正在整理交付目录', lastTool: 'ls', lastToolArgs: '{"path":"交付"}', toolRunning: true,
+      })
+      expect(sent?.members.map((member) => member.id)).toEqual(['sa_1', 'sa_2'])
+    })
+
+    await act(async () => {
+      host.activation.sidebarRight.openTab('subagent', {})
+    })
+    const layer = layerOf('view:dsh-better-sidebar:subagent') as HTMLElement
+    expect(await within(layer).findByText('正在整理交付目录')).toBeTruthy()
+    expect(pluginReported()).toEqual([])
+  })
+
+  it('后台打开任务页（上游自动打开的闸内分支）：页签进条、前台不动，点上去才切过去', async () => {
+    mountShell()
+    const host = await hostReady()
+    // 读者正在看编辑器里的文件。
+    await act(async () => {
+      host.activation.sidebarRight.openResource('dsh-resource://file/session/abc/README.md')
+    })
+    await mustTab('file:README.md')
+    expect(host.activation.sidebarRight.isExpanded()).toBe(true)
+    expect(host.activation.sidebarRight.active()?.kind).toBe('editor')
+
+    // 上游 activateTasksPage 的闸内分支：经插件自己的服务，带 reveal: false。
+    const better = host.activation.ctx.get('betterSidebar') as { openTab(input: Record<string, unknown>): void } | undefined
+    await act(async () => {
+      better?.openTab({ type: 'subagent', title: '任务', reveal: false })
+    })
+    const tasksTab = await mustTab('view:dsh-better-sidebar:subagent')
+    expect(usePaneTabsStore.getState().active).toBe('file:README.md')
+    expect(isSelected('file:README.md')).toBe(true)
+    expect(host.bridgeOf('gaea')?.nativeTabOf('view:dsh-better-sidebar:subagent')?.visible).toBe(false)
+    expect(layerOf('view:dsh-better-sidebar:subagent')?.hidden).toBe(true)
+    expect(layerOf('file:README.md')?.hidden).toBe(false)
+
+    // 读者跟着未读点点过去：任务页成为前台。
+    await act(async () => {
+      fireEvent.click(within(tasksTab).getByRole('tab'))
+    })
+    await waitFor(() => expect(isSelected('view:dsh-better-sidebar:subagent')).toBe(true))
+    expect(host.bridgeOf('gaea')?.nativeTabOf('view:dsh-better-sidebar:subagent')?.visible).toBe(true)
+    expect(pluginReported()).toEqual([])
+  })
+
   it('树中定位经命名会话投递到官方 agent-opens', async () => {
     mountShell()
     await hostReady()
@@ -555,6 +646,31 @@ describe('右栏 × 官方插件：宿主接线', () => {
       '交付\\报告.docx',
       '',
     )
+  })
+
+  it('树中定位（用户手势）：不经被偏好挡住的 agent-opens 推送，直接开出以该目录为根的文件窗口', async () => {
+    mountShell()
+    const host = await hostReady()
+    mocks.pushOpen.mockClear()
+    await act(async () => {
+      await openSidebarFolder('gaea', SESSION_ID, '交付')
+    })
+    const tab = await mustTab('file:交付')
+    expect(tab.hasAttribute('data-plugin')).toBe(true)
+    expect(host.activation.sidebarRight.tabsOf(CONTROLLER_SESSION_ID).some((record) => record.kind === 'editor')).toBe(true)
+    // 缺省设置下推送会被插件的 agentOpenTools 偏好丢掉，所以这里一次都没推。
+    expect(mocks.pushOpen).not.toHaveBeenCalled()
+    expect(pluginReported()).toEqual([])
+  })
+
+  it('官方任务页的刷新按钮：经宿主回到本板块的子代理台账重拉', async () => {
+    const onRefreshSubagents = vi.fn()
+    mountShell({ onRefreshSubagents })
+    const host = await hostReady()
+    await act(async () => {
+      await host.activation.sessions.refreshSubagents(CONTROLLER_SESSION_ID)
+    })
+    expect(onRefreshSubagents).toHaveBeenCalledTimes(1)
   })
 
   it('切换会话会注销旧控制器根，避免旧工作区继续可访问', async () => {

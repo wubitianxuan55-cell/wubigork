@@ -45,6 +45,11 @@ export interface SidebarSessionsFace {
   fork(input: { sessionId: string; increaseTitle?: boolean }): Promise<string>
   /** 宿主面：fork 的实现由宿主接（没接就如实拒绝）。 */
   setForkImpl(impl: ((input: { sessionId: string; increaseTitle?: boolean }) => Promise<string>) | null): void
+  /**
+   * 宿主面：任务页「刷新」按钮的实现由宿主接（上游按根会话 id 回调）。没接时那次
+   * 点击是静默空操作。
+   */
+  setRefresher(fn: ((rootId: string) => void) | null): void
 }
 
 export function createSidebarSessions(): SidebarSessionsFace {
@@ -87,6 +92,9 @@ export function createSidebarSessions(): SidebarSessionsFace {
     },
     setForkImpl: (impl) => {
       forkImpl = impl
+    },
+    setRefresher: (fn) => {
+      face.setRefresher(fn)
     },
   }
 }

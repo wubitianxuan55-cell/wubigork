@@ -19,6 +19,7 @@ import {
   type PaneBridge,
 } from './paneBridge'
 import { fileTitleOf } from './address'
+import type { SidebarRootLive } from './members'
 import type { NativeTabRegistry } from './sidebarRight'
 
 export interface SidebarSessionInfo {
@@ -30,6 +31,8 @@ export interface SidebarSessionInfo {
   running?: boolean
   /** 当前主会话下的子代理运行快照（含嵌套 parentId）。 */
   members?: readonly SidebarMemberInfo[]
+  /** 主会话自己的实时行（任务树拓扑根节点卡片的文字与状态条）。 */
+  rootLive?: SidebarRootLive
 }
 
 export interface SidebarMemberInfo {
@@ -56,6 +59,8 @@ export interface SidebarHost {
   setBoardActive(boardId: string, active: boolean): void
   /** 登记板块当前会话；插件从会话清单取工作根。 */
   setSession(boardId: string, sessionKey: string | undefined, info: SidebarSessionInfo): void
+  /** 把板块当前登记的子代理快照（含主会话实时行）重推给宿主半。 */
+  refreshSubagents(boardId: string): void
   /** 取板块的对账桥；右栏正文 / 标题与关闭钩子都经它。 */
   bridgeOf(boardId: string): PaneBridge | undefined
   /** 当前可见板块的对账桥（兼容只关心眼前右栏的调用方）。 */
@@ -91,7 +96,17 @@ let activeBoardId: string | undefined
 const registeredBoards = new Map<string, SidebarBoard>()
 const registeredSessions = new Map<string, SessionRegistration>()
 const openHandlers = new Map<string, () => void>()
+/** 各板块右栏的展开状态面（useBetterSidebar 按板块登记）。 */
+const panelStates = new Map<string, SidebarPanelState>()
+/** 各板块「重拉子代理台账」的入口（任务页刷新按钮用）。 */
+const subagentRefreshers = new Map<string, () => void>()
 const listeners = new Set<() => void>()
+
+/** 一个板块右栏「开着吗 / 怎么开关」的面；控制器经它回答上游对宿主栏的两问。 */
+export interface SidebarPanelState {
+  isOpen(): boolean
+  toggle(): void
+}
 
 const publish = (next: SidebarHostSnapshot): void => {
   snapshot = next
@@ -181,8 +196,45 @@ async function build(): Promise<SidebarHost> {
 
   const currentBoard = (): SidebarBoard | undefined =>
     activeBoardId === undefined ? undefined : registeredBoards.get(activeBoardId)
+  const currentPanel = (): SidebarPanelState | undefined =>
+    activeBoardId === undefined ? undefined : panelStates.get(activeBoardId)
 
   const types = registerHostTypes(activation.registry, currentBoard)
+  // 任务页「刷新」：上游按根会话 id 回调，这里认回它属于哪个板块，让该板块重拉子代理台账。
+  activation.sessions.setRefresher((rootId) => {
+    const boardId = [...registeredBoards.keys()].find((id) => rootId === id || rootId.startsWith(`${id}:`))
+    const refresh = (boardId === undefined ? activeBoardId : boardId) ?? activeBoardId
+    if (refresh === undefined) return
+    subagentRefreshers.get(refresh)?.()
+  })
+  // 上游问的是「壳层当前可见板块的右栏」：面板面按激活板块现取，不绑死某一个板块。
+  activation.sidebarRight.bindPanel({
+    isExpanded: () => currentPanel()?.isOpen(),
+    active: () => (activeBoardId === undefined ? undefined : runtimes.get(activeBoardId)?.bridge.activeFace()),
+    toggleExpanded: () => {
+      currentPanel()?.toggle()
+    },
+  })
+
+  /** 子代理快照（随带主会话实时行）推给宿主半：宿主只留最新一份供 subagents.live 读。 */
+  const pushSubagents = (boardId: string, registration: SessionRegistration): void => {
+    const board = registeredBoards.get(boardId)
+    if (board === undefined) return
+    const controllerSessionId = sidebarSessionId(boardId, registration.sessionKey)
+    const { rootLive } = registration.info
+    void app
+      .GaeaSidebarSetSessionSubagents(
+        controllerSessionId,
+        JSON.stringify({
+          members: registration.info.members ?? [],
+          // 根的运行态随行带上：宿主只在主会话运行中给根节点出状态条。
+          ...(rootLive === undefined ? {} : { root: { status: registration.info.running === true ? 'running' : 'idle', ...rootLive } }),
+        }),
+      )
+      .catch((error: unknown) => {
+        console.error('[betterSidebar] 登记子代理树失败：', error)
+      })
+  }
 
   const applySession = (boardId: string, registration: SessionRegistration): void => {
     const board = registeredBoards.get(boardId)
@@ -207,14 +259,7 @@ async function build(): Promise<SidebarHost> {
         ...(member.lastTs === undefined ? {} : { lastTs: member.lastTs }),
       })),
     })
-    void app
-      .GaeaSidebarSetSessionSubagents(
-        controllerSessionId,
-        JSON.stringify({ members: registration.info.members ?? [] }),
-      )
-      .catch((error: unknown) => {
-        console.error('[betterSidebar] 登记子代理树失败：', error)
-      })
+    pushSubagents(boardId, registration)
     if (registration.info.cwd !== undefined && registration.info.cwd !== '') {
       rootCwd.set(controllerSessionId, registration.info.cwd)
       void app
@@ -295,6 +340,10 @@ async function build(): Promise<SidebarHost> {
         runtimes.get(boardId)?.bridge.sync()
       }
     },
+    refreshSubagents(boardId) {
+      const registration = registeredSessions.get(boardId)
+      if (registration !== undefined) pushSubagents(boardId, registration)
+    },
     bridgeOf: (boardId) => runtimes.get(boardId)?.bridge,
     get bridge() {
       return activeBoardId === undefined ? undefined : runtimes.get(activeBoardId)?.bridge
@@ -367,6 +416,21 @@ export function setSidebarSession(
   snapshot.host?.setSession(boardId, sessionId, info)
 }
 
+const sameRootLive = (left: SidebarRootLive | undefined, right: SidebarRootLive | undefined): boolean =>
+  left?.lastText === right?.lastText && left?.lastTool === right?.lastTool
+  && left?.lastToolArgs === right?.lastToolArgs && left?.toolRunning === right?.toolRunning
+
+/**
+ * 主会话实时行变了：只重推子代理快照（随带 root），不动会话登记，也不碰插件会话面
+ * （实时行不在会话快照的内容签名里，推了也不会让任务树重取）。值没变是 no-op。
+ */
+export function setSidebarRootLive(boardId: string, rootLive: SidebarRootLive | undefined): void {
+  const registration = registeredSessions.get(boardId)
+  if (registration === undefined || sameRootLive(registration.info.rootLive, rootLive)) return
+  registeredSessions.set(boardId, { ...registration, info: { ...registration.info, rootLive } })
+  snapshot.host?.refreshSubagents(boardId)
+}
+
 export function setSidebarLocale(next: string): void {
   locale = next
   snapshot.host?.setLocale(next)
@@ -376,6 +440,18 @@ export function setSidebarLocale(next: string): void {
 export function setSidebarOpenHandler(boardId: string, handler: (() => void) | undefined): void {
   if (handler === undefined) openHandlers.delete(boardId)
   else openHandlers.set(boardId, handler)
+}
+
+/** 登记（或注销）一个板块右栏的展开状态面：控制器据它回答上游「栏开着吗 / 前台哪页」并代为开关。 */
+export function setSidebarPanelState(boardId: string, state: SidebarPanelState | undefined): void {
+  if (state === undefined) panelStates.delete(boardId)
+  else panelStates.set(boardId, state)
+}
+
+/** 登记（或注销）一个板块「重拉子代理台账」的入口：官方任务页的刷新按钮经它触发。 */
+export function setSidebarSubagentRefresher(boardId: string, refresh: (() => void) | undefined): void {
+  if (refresh === undefined) subagentRefreshers.delete(boardId)
+  else subagentRefreshers.set(boardId, refresh)
 }
 
 export function getSidebarHost(): SidebarHost | undefined {
@@ -402,6 +478,28 @@ export async function pushSidebarOpen(
   )
 }
 
+/**
+ * 用户手势的「树中定位」：经插件自己的服务开一个以该目录为根的文件窗口——与上游收到
+ * agent-opens 的 folder 帧后所做的是同一个调用。
+ *
+ * 不走 agent-opens 推送：那条通道被插件的 agentOpenTools 偏好挡着（上游缺省关，本意是
+ * 「模型发起的打开」的开关），拿它送用户手势会在缺省设置下静默失效——文件页打开了，
+ * 定位却没发生。
+ *
+ * @param folder 工作区相对目录；插件按会话工作根解析成资源地址（fileAddress），宿主半的
+ *   文件路由只放行会话根以内的路径。
+ */
+export async function openSidebarFolder(boardId: string, sessionKey: string, folder: string): Promise<void> {
+  await ensureSidebarHost()
+  const service = getSidebarHost()?.activation.ctx.get('betterSidebar') as
+    { openTab?(seed: Record<string, unknown>, scope: unknown): void } | undefined
+  if (typeof service?.openTab !== 'function') throw new Error('[betterSidebar] 官方产物没有 betterSidebar 服务')
+  service.openTab(
+    { type: 'editor', path: folder, id: `editor:${folder}`, meta: { dir: true } },
+    { sessionId: sidebarSessionId(boardId, sessionKey) },
+  )
+}
+
 const subscribe = (listener: () => void): (() => void) => {
   listeners.add(listener)
   return () => {
@@ -421,6 +519,8 @@ export function disposeSidebarHostForTests(): void {
   registeredBoards.clear()
   registeredSessions.clear()
   openHandlers.clear()
+  panelStates.clear()
+  subagentRefreshers.clear()
   const host = snapshot.host
   publish(IDLE)
   host?.dispose()

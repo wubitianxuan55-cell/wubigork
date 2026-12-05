@@ -142,7 +142,8 @@ describe('sessionsFace：常驻会话面', () => {
     expect(pa.subagent).toEqual({ mode: 'continuable', label: '核对工程量' })
     const pb = snap.byId.sa_b.projectionValues as Record<string, unknown>
     expect(pb.contextTimeline).toBeUndefined()
-    expect(pb.subagentTiming).toEqual({ active: { since: (ts - 10) * 1000, through: now } })
+    // settledMs 是上游必填位：没有已结算的时长也要给 0（漏了它 Duration 算成 NaN）。
+    expect(pb.subagentTiming).toEqual({ settledMs: 0, active: { since: (ts - 10) * 1000, through: now } })
     const team = pa.agentTeam as { enabled: boolean; members: { id: string; role: string; phase: string }[] }
     expect(team.enabled).toBe(true)
     expect(team.members.map((m) => [m.id, m.role, m.phase])).toEqual([[SESSION, 'lead', 'active'], ['sa_a', 'teammate', 'active'], ['sa_b', 'teammate', 'active']])

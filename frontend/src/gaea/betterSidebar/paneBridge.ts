@@ -34,7 +34,7 @@ import {
   type SidebarBoard,
   type SidebarPaneTabLike,
 } from './board'
-import type { NativeTabRecord, NativeTabRegistry, SidebarRightController } from './sidebarRight'
+import type { NativeActivePage, NativeTabRecord, NativeTabRegistry, SidebarRightController } from './sidebarRight'
 import { navigationParamsOfPaneTab, paneMetaOfNative } from './tabParams'
 import { allPaneTabs, focusedPaneActive } from '../lib/paneTabs'
 
@@ -163,6 +163,12 @@ export interface PaneBridgeOptions {
 export interface PaneBridge {
   /** paneTabs tab 对应的控制器记录；不是插件 tab 或还没对上时回 undefined。 */
   nativeTabOf(paneId: string): NativeTabRecord | undefined
+  /**
+   * 右栏此刻的前台页（控制器回答上游「读者在看哪一页」用）。插件页回它对应的控制器
+   * 记录 id 与页类型；gaea 自己的面板回 paneTabs tab id 与 `gaea-preview`（文件
+   * 预览）或 `view:<视图 id>`。一页都没有回 undefined。
+   */
+  activeFace(): NativeActivePage | undefined
   /**
    * 用户在 gaea 的 tab 条上关一个 tab。插件 tab 先过控制器的关闭钩子——钩子抛错即
    * 否决（异常原样抛给调用方，tab 保留）；成功后由控制器那侧的对账把 paneTabs 的 tab
@@ -305,6 +311,28 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
     paneStore.getState().updateTabMeta?.(paneId, meta)
   }
 
+  const sameJSON = (left: unknown, right: unknown): boolean =>
+    left === right || JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
+
+  /**
+   * 控制器记录的导航参数与身份镜像回 pane tab 的附加状态。paneTabs 的持久化只认 meta：页类
+   * 重新打开会换种子（diff 页换目标文件、定位到别的行），记录也可能换 contentId（侧聊页的
+   * 旧身份不合规时换带官方前缀的新身份）——不跟着写回去，重启后恢复的就是旧种子 / 旧身份。
+   * 值没变不写。
+   */
+  const mirrorMeta = (paneId: string, native: NativeTabRecord | undefined, paneTab: SidebarPaneTabLike | undefined): void => {
+    if (native === undefined || paneTab === undefined) return
+    const meta = paneMetaOfNative(native)
+    if (meta === undefined) return
+    const current = paneTab.meta
+    if (
+      sameJSON(current?.nativeParams, meta.nativeParams)
+      && current?.nativeContentId === meta.nativeContentId
+      && (meta.url === undefined || current?.url === meta.url)
+    ) return
+    attachPaneMeta(paneId, meta)
+  }
+
   /** 控制器新开了一条记录 → 在 paneTabs 里建对应的 tab，回 paneTabs tab id。 */
   const createPane = (
     identity: Identity,
@@ -319,6 +347,23 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
       ? (rawParams as { title?: unknown }).title
       : undefined
     const title = typeof seededTitle === 'string' && seededTitle.trim() !== '' ? seededTitle : native.title
+    // 后台放进来的页（上游 revealIfOpened: false：记录不可见）不抢前台。paneTabs 的开页
+    // 动作一律激活新页，所以开完把前台还给原来的 tab。
+    const keepFront = native.visible ? null : focusedPaneActive(pane)
+    const paneId = placePane(identity, native, sessionId, cwd, title, nativeMeta)
+    if (keepFront !== null && paneId !== undefined && paneId !== keepFront) paneStore.getState().activate(keepFront)
+    return paneId
+  }
+
+  const placePane = (
+    identity: Identity,
+    native: NativeTabRecord,
+    sessionId: string,
+    cwd: string | undefined,
+    title: string,
+    nativeMeta: ReturnType<typeof paneMetaOfNative>,
+  ): string | undefined => {
+    const pane = paneStore.getState()
     if (identity.type === 'subagent') {
       if (board.openSubagentPane !== undefined) board.openSubagentPane(identity.ref, title)
       else pane.openSubagentPane?.(identity.ref, title)
@@ -409,6 +454,7 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
       if (nativeId === undefined) continue
       linkMap.set(tab.id, nativeId)
       claimed.add(nativeId)
+      mirrorMeta(tab.id, controller.tabsOf(sessionId).find((record) => record.id === nativeId), tab)
     }
     // ④ 控制器里多出来的、认得出身份的记录（paneTabs 没有对应的）：这一轮 paneTabs 是
     //    事实源，关掉。认不出身份的（插件被停用的页类型）与刚被钩子否决的不动。
@@ -467,6 +513,13 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
       claimed.add(record.id)
       opened = true
     }
+    // ①′ 记录的导航参数 / 身份有变的，镜像回 pane tab 的持久化状态（见 mirrorMeta）。
+    const linked = allPaneTabs(pane)
+    for (const record of nativeTabs) {
+      const linkedPaneId = paneIdOfNative(sessionId, record.id)
+      if (linkedPaneId === undefined) continue
+      mirrorMeta(linkedPaneId, record, linked.find((tab) => tab.id === linkedPaneId))
+    }
     // ② paneTabs tab 的控制器记录没了（插件侧关的）：关 paneTabs 的 tab。
     for (const [paneId, nativeId] of [...linkMap]) {
       if (live.has(nativeId)) continue
@@ -507,6 +560,24 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
       const nativeId = linksOf(sessionId).get(paneId)
       if (nativeId === undefined) return undefined
       return controller.tabsOf(sessionId).find((tab) => tab.id === nativeId)
+    },
+    activeFace() {
+      const pane = paneStore.getState()
+      if (pane.sessionKey === null) return undefined
+      const focusedActive = focusedPaneActive(pane)
+      const tab = allPaneTabs(pane).find((entry) => entry.id === focusedActive)
+      if (tab === undefined) return undefined
+      const sessionId = sidebarSessionId(board.id, pane.sessionKey)
+      const nativeId = links.get(sessionId)?.get(tab.id)
+      if (nativeId !== undefined) {
+        const native = controller.tabsOf(sessionId).find((record) => record.id === nativeId)
+        if (native !== undefined) return { id: native.id, kind: native.kind }
+      }
+      // 还没对上控制器记录的（对账没跑到的这一拍，或 gaea 自己的面板）：按 tab 自己认页类型。
+      if (tab.kind === 'view') {
+        return { id: tab.id, kind: pageKindOfViewId(tab.viewId) ?? `view:${tab.viewId ?? ''}` }
+      }
+      return { id: tab.id, kind: isPluginBodyTab(tab) ? 'editor' : GAEA_PREVIEW_KIND }
     },
     close(paneId) {
       const pane = paneStore.getState()

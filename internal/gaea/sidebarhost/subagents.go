@@ -23,10 +23,16 @@ type subagentMember struct {
 	LastTs   int64  `json:"lastTs,omitempty"`
 	LastText string `json:"lastText,omitempty"`
 	LastTool string `json:"lastTool,omitempty"`
+	// ToolRunning 目前只有主会话的实时行（payload 的 root）带：前端从聊天状态里
+	// 取最后一次主会话自己发起的工具，由它说这个工具是否还在跑。
+	ToolRunning bool `json:"toolRunning,omitempty"`
 }
 
 type subagentSetPayload struct {
 	Members []subagentMember `json:"members"`
+	// Root 是主会话自己的实时行（拓扑根节点 live view 的数据源）；缺省 = 清掉
+	// 上一次登记的根（切会话后不留上一个会话的活动）。
+	Root *subagentMember `json:"root,omitempty"`
 }
 
 const (
@@ -81,8 +87,68 @@ func (h *Host) SetSessionSubagents(sessionID, raw string) error {
 	}
 	h.subagentsMu.Lock()
 	h.subagentsBySession[sessionID] = members
+	if payload.Root != nil {
+		h.subagentsRootBySession[sessionID] = normalizeSubagentRoot(*payload.Root)
+	} else {
+		delete(h.subagentsRootBySession, sessionID)
+	}
 	h.subagentsMu.Unlock()
 	return nil
+}
+
+// normalizeSubagentRoot 收敛主会话实时行：文本与工具行按成员同款上限截断。工具行
+// 的活动词由 app 绑定接缝拼好（与子代理台账同一份提取），这里只存成品。
+func normalizeSubagentRoot(root subagentMember) subagentMember {
+	root.LastText = truncateRunes(root.LastText, subagentTextLimit)
+	root.LastTool = truncateRunes(root.LastTool, subagentToolLimit)
+	return root
+}
+
+// subagentLiveView 把一条成员（或主会话）的实时行折成官方 SidebarChildLiveView。
+//
+// topology root 的行不带 running：上游按会话清单判定根的运行态（宿主无法给根
+// 分类），根的工具是否在跑由前端报的 toolRunning 决定状态条是「运行中 · 工具」
+// 还是「准备中」。排队中的成员按运行中 · 准备中报：官方的任务树在没有团队投影
+// 时只有 运行中 / 已完成 两档，如实报「没在跑」会让等槽的成员看起来像跑完了。
+func subagentLiveView(m subagentMember, isRoot bool) map[string]any {
+	running := m.Status == "running" || m.Status == "queued"
+	view := map[string]any{}
+	if !isRoot {
+		view["running"] = running
+	}
+	if text := firstNonBlank(m.LastText, m.LastTool); text != "" {
+		view["text"] = text
+	}
+	if m.LastTs > 0 {
+		view["lastEventTime"] = m.LastTs * 1000
+	}
+	if running {
+		summary := map[string]any{
+			"counts":        []any{},
+			"running":       "tools",
+			"runningDetail": truncateRunes(m.LastTool, subagentToolLimit),
+		}
+		preparing := m.Status == "queued"
+		if isRoot {
+			preparing = preparing || !m.ToolRunning
+		} else if m.LastTool == "" {
+			preparing = true
+		}
+		if preparing {
+			summary["preparing"] = true
+		}
+		view["summary"] = summary
+	}
+	return view
+}
+
+func firstNonBlank(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func (h *Host) subagentsLive(_ context.Context, p payload) (any, error) {
@@ -95,33 +161,15 @@ func (h *Host) subagentsLive(_ context.Context, p payload) (any, error) {
 	}
 	h.subagentsMu.Lock()
 	members := append([]subagentMember(nil), h.subagentsBySession[root]...)
+	rootLive, hasRoot := h.subagentsRootBySession[root]
 	h.subagentsMu.Unlock()
-	live := map[string]any{root: map[string]any{}}
+	// 根的行恒在（上游的 childLive 对缺行按「这一批还没报」处理）；没登记过就是空行。
+	if !hasRoot {
+		rootLive = subagentMember{}
+	}
+	live := map[string]any{root: subagentLiveView(rootLive, true)}
 	for _, member := range members {
-		running := member.Status == "running"
-		view := map[string]any{"running": running}
-		text := member.LastText
-		if text == "" {
-			text = member.LastTool
-		}
-		if text != "" {
-			view["text"] = text
-		}
-		if member.LastTs > 0 {
-			view["lastEventTime"] = member.LastTs * 1000
-		}
-		if running {
-			summary := map[string]any{
-				"counts":        []any{},
-				"running":       "tools",
-				"runningDetail": truncateRunes(member.LastTool, subagentToolLimit),
-			}
-			if member.LastTool == "" {
-				summary["preparing"] = true
-			}
-			view["summary"] = summary
-		}
-		live[member.ID] = view
+		live[member.ID] = subagentLiveView(member, false)
 	}
 	return map[string]any{"live": live}, nil
 }

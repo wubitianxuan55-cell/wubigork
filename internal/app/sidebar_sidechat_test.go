@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	gaeaProvider "github.com/gaea/gaea/internal/gaea/provider"
@@ -18,24 +19,67 @@ func TestSidechatEventsCutInheritedSeedAndTranslateTools(t *testing.T) {
 		{Role: string(gaeaProvider.RoleAssistant), Content: "checking", ToolCalls: []gaeaProvider.ToolCall{{
 			ID: "call-1", Name: "read_file", Arguments: `{"path":"a.md"}`,
 		}}},
-		{Role: string(gaeaProvider.RoleTool), Content: "file body", ToolCallID: "call-1"},
+		{Role: string(gaeaProvider.RoleTool), Content: "file body", ToolCallID: "call-1", Name: "read_file"},
 	}
-	events, fork := sidechatEventsOf(messages, 3, 1_700_000_000_000)
+	events, fork, progress := sidechatEventsOf(sidechatEventsInput{
+		Messages: messages, SeedCount: 3, Base: 1_700_000_000_000, Now: 1_700_000_000_000,
+	})
 	var types []string
 	for _, event := range events {
 		types = append(types, event.Type)
 	}
-	if got, want := len(types), 5; got != want {
+	want := []string{
+		"session/end-seed", "turn/start", "user/message", "user/message",
+		"assistant/message", "tool/call", "tool/result", "turn/end",
+	}
+	if strings.Join(types, "|") != strings.Join(want, "|") {
 		t.Fatalf("event types = %v", types)
 	}
-	if types[0] != "session/end-seed" || types[1] != "user/message" ||
-		types[2] != "assistant/message" || types[3] != "tool/call" || types[4] != "tool/result" {
-		t.Fatalf("event types = %v", types)
+	// 建线程时「边界 + 提问」合成的一条消息拆成两行：边界是注入，提问是读者的话。
+	if kind := events[2].Data["source"].(map[string]any)["kind"]; kind != sidechatInjectionSource {
+		t.Fatalf("boundary source = %v", kind)
+	}
+	if kind := events[3].Data["source"].(map[string]any)["kind"]; kind != "user" {
+		t.Fatalf("question source = %v", kind)
+	}
+	if text := firstText(events[3]); text != "side question" {
+		t.Fatalf("question text = %q", text)
+	}
+	// 工具词表：read_file → read，path → file_path。
+	call := events[5].Data
+	if call["name"] != "read" || call["arguments"] != `{"file_path":"a.md"}` {
+		t.Fatalf("tool/call = %v", call)
+	}
+	if result := events[6].Data["message"].(map[string]any); result["isError"] == true || firstTextOf(result) != "file body" {
+		t.Fatalf("tool/result = %v", result)
+	}
+	if progress != (sidechatProgress{Turn: 1, Step: 2}) {
+		t.Fatalf("progress = %+v", progress)
 	}
 	if fork == nil || fork.User == nil || fork.User.Text != "parent question" ||
 		fork.Assistant == nil || fork.Assistant.Text != "parent answer" {
 		t.Fatalf("fork = %+v", fork)
 	}
+}
+
+func firstText(event sidebarhost.SidechatEvent) string {
+	blocks, _ := event.Data["content"].([]any)
+	if len(blocks) == 0 {
+		return ""
+	}
+	block, _ := blocks[0].(map[string]any)
+	text, _ := block["text"].(string)
+	return text
+}
+
+func firstTextOf(message map[string]any) string {
+	blocks, _ := message["content"].([]any)
+	if len(blocks) == 0 {
+		return ""
+	}
+	block, _ := blocks[0].(map[string]any)
+	text, _ := block["text"].(string)
+	return text
 }
 
 func TestSidechatTitleAndDequeue(t *testing.T) {

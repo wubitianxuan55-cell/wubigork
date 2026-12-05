@@ -266,19 +266,19 @@ export function buildSessionsSnapshot(input: SessionsInput, now: number): Sessio
   }
   for (const m of input.members) {
     const timeline = m.timeline ?? null
-    const running = m.status === 'running'
+    // 排队中（等并行槽）也算没结算：上游任务树在没有团队投影时只认这一个运行位，
+    // 如实报 false 会让等槽的成员画成「已完成」。
+    const running = m.status === 'running' || m.status === 'queued'
     const since = msOf(m.firstTs)
     const through = msOf(m.lastTs)
-    const settledMs = !running && since !== undefined && through !== undefined && through > since ? through - since : undefined
+    const settledMs = !running && since !== undefined && through !== undefined && through > since ? through - since : 0
+    const open = running && since !== undefined ? { since, through: now } : undefined
     const projections = {
       ...projectionsOf(timeline, team, catalogFor(m.id)),
-      ...(settledMs !== undefined || (running && since !== undefined)
-        ? {
-          subagentTiming: {
-            ...(settledMs !== undefined ? { settledMs } : {}),
-            ...(running && since !== undefined ? { active: { since, through: now } } : {}),
-          },
-        }
+      // settledMs 是上游的必填位（session-metrics 的 elapsedMs 直接拿它相加）：没有已结算
+      // 的时长也要给 0，漏了它运行中成员的 Duration 会算成 NaN 而整行不显示。
+      ...(settledMs > 0 || open !== undefined
+        ? { subagentTiming: { settledMs, ...(open === undefined ? {} : { active: open }) } }
         : {}),
       subagent: { mode: m.mode ?? 'continuable', ...(m.task ? { label: m.task } : {}) },
     }

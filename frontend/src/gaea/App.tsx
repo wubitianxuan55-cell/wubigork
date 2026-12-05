@@ -108,8 +108,10 @@ import { useWorkspaceLayout } from "./app/useWorkspaceLayout";
 import { usePreviewPanel } from "./app/usePreviewPanel";
 import { useBetterSidebar } from "./app/useBetterSidebar";
 import { GAEA_SIDEBAR_BOARD } from "./betterSidebar/gaeaBoard";
-import { pushSidebarOpen } from "./betterSidebar/host";
-import { sidebarMembersOf } from "./betterSidebar/members";
+import { openSidebarFolder, pushSidebarOpen } from "./betterSidebar/host";
+import { parentDirOf } from "./lib/deliverablesTurn";
+import { sidebarMembersOf, sidebarRootLiveOf } from "./betterSidebar/members";
+import { reloadSubagentRuns } from "./lib/subagentRunsStore";
 import { useBoardActive } from "../lib/boardActive";
 import { useSessionHandlers } from "./app/useSessionHandlers";
 import { useAppKeyboard } from "./app/useAppKeyboard";
@@ -469,14 +471,27 @@ export default function App() {
     void fetchSessionStats(currentSessionPath);
   }, [currentSessionPath, fetchSessionStats]);
 
-  // 产物「树中定位」：走官方 agent-opens 的 locate → 插件打开该文件父目录的文件窗口；
-  // 请求经 Go 宿主解析会话根并在侧栏未连接时排队。
+  // 产物「树中定位」：用户手势，直接经插件服务开一个以该文件所在目录为根的文件窗口
+  // （上游收到 agent-opens 的 folder 帧后做的是同一个调用）。不走推送——那条通道被插件
+  // 的 agentOpenTools 偏好挡着（上游缺省关），缺省设置下推过去会被静默丢弃。
   const handleRevealInTree = useCallback((rel: string) => {
     openPaneView("files");
-    void pushSidebarOpen("gaea", currentSessionKey, "locate", rel).catch((error: unknown) => {
+    // 根级文件：文件页本来就是工作区根的树，不用再开窗口。
+    const folder = parentDirOf(rel);
+    if (folder === "") return;
+    void openSidebarFolder("gaea", currentSessionKey, folder).catch((error: unknown) => {
       toast.show(error instanceof Error ? error.message : String(error), "warn");
     });
   }, [openPaneView, currentSessionKey, toast]);
+
+  // 模型发起的目录打开（sidebar_open 的 directory）：走官方 agent-opens 的 locate，
+  // 是否生效由插件的 agentOpenTools 偏好决定（与上游「模型发起的打开」同一个开关）；
+  // 请求经 Go 宿主解析会话根并在侧栏未连接时排队。
+  const handleModelOpenDirectory = useCallback((rel: string) => {
+    void pushSidebarOpen("gaea", currentSessionKey, "locate", rel).catch((error: unknown) => {
+      toast.show(error instanceof Error ? error.message : String(error), "warn");
+    });
+  }, [currentSessionKey, toast]);
 
   // v4.25 模型主动打开（对标 better-sidebar sidebar_open）：模型把关键产物/目录推到
   // 右栏文件工作台。按工具事件 id 去重；file → pane 文件 tab（官方插件编辑器 / gaea
@@ -492,13 +507,13 @@ export default function App() {
       if (!parsed) continue;
       sidebarOpenSeenRef.current.add(it.id);
       if (parsed.kind === "file") openPaneFile(parsed.pathRel);
-      else if (parsed.kind === "directory") handleRevealInTree(parsed.pathRel);
+      else if (parsed.kind === "directory") handleModelOpenDirectory(parsed.pathRel);
       requested = true;
     }
     if (requested) {
       openPaneView("files");
     }
-  }, [state.items, openPaneView, openPaneFile, handleRevealInTree]);
+  }, [state.items, openPaneView, openPaneFile, handleModelOpenDirectory]);
 
   // v4.28 A2 浏览器观察窗自动弹出：会话轨迹出现新 browser_* 工具且偏好开
   // （gaea.browserAutoOpen）→ 亮右栏开「浏览器」视图 tab。
@@ -563,11 +578,19 @@ export default function App() {
   );
 
   // 右栏挂官方 dsh-better-sidebar 插件（宿主单例的喂数口，见 app/useBetterSidebar）；
-  // 插件自己开 tab 时右栏没开就展开。
+  // 插件自己开 tab 时右栏没开就展开。上游的「后台打开」读右栏展开态，窄视口停放
+  // 后台页时经这个开关把栏收回去。
   const openWorkspacePanel = useCallback(() => setWorkspacePanel(true), [setWorkspacePanel]);
+  const toggleWorkspacePanelState = useCallback(() => setWorkspacePanel((open) => !open), [setWorkspacePanel]);
   const currentSessionMeta = sidebarSessions.find((s) => s.current);
   const gaeaBoardActive = useBoardActive("gaea");
   const sidebarMembers = useMemo(() => sidebarMembersOf(subagentRuns), [subagentRuns]);
+  // 主会话自己的实时行（任务树根节点卡片）：随流式输出逐字变化，喂数口里封顶推送节奏。
+  const sidebarRootLive = useMemo(() => sidebarRootLiveOf(state.items), [state.items]);
+  // 官方任务页「刷新」按钮：重拉当前会话的子代理台账（平时是 5 秒轮询）。
+  const refreshSidebarSubagents = useCallback(() => {
+    if (currentSessionPath) reloadSubagentRuns(currentSessionPath);
+  }, [currentSessionPath]);
   useBetterSidebar({
     scope: "gaea",
     active: gaeaBoardActive,
@@ -578,7 +601,11 @@ export default function App() {
     title: currentSessionMeta ? sessionTitle(currentSessionMeta, "会话") : undefined,
     running: state.running,
     members: sidebarMembers,
+    rootLive: sidebarRootLive,
     locale,
+    panelOpen: workspacePanelOpen,
+    togglePanel: toggleWorkspacePanelState,
+    refreshSubagents: refreshSidebarSubagents,
     onPluginOpen: openWorkspacePanel,
   });
 

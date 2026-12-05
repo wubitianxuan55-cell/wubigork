@@ -13,11 +13,19 @@ import (
 	"github.com/gaea/gaea/internal/gaea/spaces"
 )
 
+// SidechatDelta 是侧聊线程一轮里的一路流增量：正文（Reasoning=false）或思考
+// 推理增量（Reasoning=true）。官方侧聊转录把两路画成不同的流式行，所以分开交
+// 给宿主，而不是只给合并后的文本。
+type SidechatDelta struct {
+	Reasoning bool
+	Text      string
+}
+
 // SidechatRunner 是宿主侧侧聊线程执行面。线程复用持久子代理 transcript，
 // 因此工具、权限、并发闸、事件落盘和冷恢复都与普通子代理同源。
 type SidechatRunner interface {
 	StartSidechat(ctx context.Context, title string, seed []provider.Message) (string, error)
-	PromptSidechat(ctx context.Context, ref, title, prompt, engine, model string, seed []provider.Message, emit func(string)) error
+	PromptSidechat(ctx context.Context, ref, title, prompt, engine, model string, seed []provider.Message, emit func(SidechatDelta)) error
 	CancelSidechat(ref string) error
 	DisposeSidechat(ref string) error
 }
@@ -119,12 +127,12 @@ func (t *TaskTool) openSidechatRun(ctx context.Context, ref string) (*SubagentRu
 }
 
 // PromptSidechat 向一个线程追加一轮输入；调用方负责串行化同一线程的 prompt。
-// emit 只转发文本增量，权威 transcript 仍由 SubagentStore 快照落盘。
+// emit 只转发正文与思考的流增量，权威 transcript 仍由 SubagentStore 快照落盘。
 func (t *TaskTool) PromptSidechat(
 	ctx context.Context,
 	ref, title, prompt, engine, model string,
 	seed []provider.Message,
-	emit func(string),
+	emit func(SidechatDelta),
 ) error {
 	prompt = strings.TrimSpace(prompt)
 	if prompt == "" {
@@ -174,8 +182,14 @@ func (t *TaskTool) PromptSidechat(
 		maxSteps = 5
 	}
 	sink := event.FuncSink(func(e event.Event) {
-		if e.Kind == event.Text && emit != nil && e.Text != "" {
-			emit(e.Text)
+		if emit == nil || e.Text == "" {
+			return
+		}
+		switch e.Kind {
+		case event.Text:
+			emit(SidechatDelta{Text: e.Text})
+		case event.Reasoning:
+			emit(SidechatDelta{Reasoning: true, Text: e.Text})
 		}
 	})
 	result, err := t.runForeground(runCtx, run, false, func(runCtx context.Context) (string, error) {

@@ -55,11 +55,12 @@ type Options struct {
 	Logger *slog.Logger
 }
 
-// EventSource 是 changes.ops 的数据面：按游标给会话的文件工具事件，并在有新
-// 事件时唤醒等待者（ctx 取消即返回）。
+// EventSource 是 changes.ops 的数据面：按游标给会话的文件工具事件（译成上游
+// 词表；seq 是宿主自己的单调游标，客户端只回传不解读），并在游标之后出现新事件
+// 时唤醒等待者（ctx 取消即返回 false）。会话读不到不算错误——回空窗。
 type EventSource interface {
-	SessionEvents(sessionID string, afterSeq int64, limit int) (events []any, lastSeq int64)
-	Wait(ctx context.Context, sessionID string)
+	SessionEvents(sessionID string, afterSeq int64, limit int) (events []any, lastSeq int64, err error)
+	Wait(ctx context.Context, sessionID string, afterSeq int64) bool
 }
 
 type Host struct {
@@ -81,6 +82,8 @@ type Host struct {
 
 	subagentsMu        sync.Mutex
 	subagentsBySession map[string][]subagentMember
+	// subagentsRootBySession 是各会话主会话自己的实时行（随子代理快照一起登记）。
+	subagentsRootBySession map[string]subagentMember
 
 	pagesMu    sync.Mutex
 	pages      map[string]string
@@ -174,19 +177,20 @@ func New(opts Options) (*Host, error) {
 		origins[strings.ToLower(origin)] = true
 	}
 	h := &Host{
-		opts:               opts,
-		roots:              newSessionRoots(),
-		settings:           openSettings(opts.SettingsPath),
-		events:             opts.Events,
-		cache:              newDirCache(),
-		repos:              newRepoCache(),
-		tokenKey:           key,
-		allowedOrigins:     origins,
-		agentOpens:         newAgentOpenRegistry(),
-		archives:           newArchiveManager(),
-		sidechatHub:        newSidechatHub(),
-		subagentsBySession: map[string][]subagentMember{},
-		log:                logger,
+		opts:                   opts,
+		roots:                  newSessionRoots(),
+		settings:               openSettings(opts.SettingsPath),
+		events:                 opts.Events,
+		cache:                  newDirCache(),
+		repos:                  newRepoCache(),
+		tokenKey:               key,
+		allowedOrigins:         origins,
+		agentOpens:             newAgentOpenRegistry(),
+		archives:               newArchiveManager(),
+		sidechatHub:            newSidechatHub(),
+		subagentsBySession:     map[string][]subagentMember{},
+		subagentsRootBySession: map[string]subagentMember{},
+		log:                    logger,
 	}
 	h.methods = h.buildMethods()
 	if opts.Sidechat != nil {
@@ -204,6 +208,7 @@ func (h *Host) RemoveSession(sessionID string) {
 	h.roots.Delete(sessionID)
 	h.subagentsMu.Lock()
 	delete(h.subagentsBySession, sessionID)
+	delete(h.subagentsRootBySession, sessionID)
 	h.subagentsMu.Unlock()
 	h.sidechatRoots.Range(func(key, value any) bool {
 		if key == sessionID || value == sessionID {

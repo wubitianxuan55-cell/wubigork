@@ -67,12 +67,15 @@ func SidebarHandler(a *App) http.Handler {
 func (a *App) sidebarHost() (*sidebarhost.Host, error) {
 	sidebarOnce.Do(func() {
 		sidebarSidechats.SetApp(a)
+		sidebarEvents.sessions = sidebarSidechats
 		sidebarInst, sidebarErr = sidebarhost.New(sidebarhost.Options{
 			Assets:   a.distFS,
 			Git:      sidebarGitRunner,
 			Models:   sidebarModelService{app: a},
 			Sidechat: sidebarSidechats,
-			External: a.sidebarOpenExternal,
+			// 「变更」页签本轮透镜的数据面：读会话事件日志里的主会话文件读写。
+			Events:                sidebarEvents,
+			External:              a.sidebarOpenExternal,
 			RequireRegisteredRoot: true,
 			// 插件偏好是用户数据：跟 whisper_data 同一个用户数据根下的 plugins/。
 			SettingsPath: filepath.Join(config.DataRoot(), "plugins", "dsh-better-sidebar", "settings.json"),

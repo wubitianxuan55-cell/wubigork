@@ -168,8 +168,15 @@ export function saveWorkspaceWidth(width: number): void {
 /** 声明式设置的启用覆盖集：id → 布尔；缺省 id = 清单 defaultEnabled。 */
 export type WorkspaceEnabledMap = Partial<Record<WorkspaceTabId, boolean>>;
 
-/** 启用集全局键（无会话后缀——学 better-sidebar 全局宽度键的命名位置）。 */
-const RIGHT_ENABLED_KEY = "gaea.rightPanel.v1:tabsEnabled";
+/**
+ * 文学自己的启用集键（无会话后缀——学 better-sidebar 全局宽度键的命名位置）。
+ * 此前与办公共用 gaea.rightPanel.v1:tabsEnabled：两个板块的 store 各自读档、各写各的，
+ * 后写的把先写的整份覆盖（办公打开的 CAD 卡被文学的开关抹掉，反过来也一样），运行期
+ * 与重启后的状态还对不上。2026-12-06 起分开存。
+ */
+const RIGHT_ENABLED_KEY = "gaea.wenxue.rightPanel.v1:tabsEnabled";
+/** 与办公共用的旧键：只读迁移——文学自己还没写过时，沿用当时留在旧键里的覆盖集。 */
+const LEGACY_SHARED_ENABLED_KEY = "gaea.rightPanel.v1:tabsEnabled";
 
 /** 启用集净化：只保留合法 id 的布尔值（旧 id 先过别名表；坏值逐项丢弃不崩）。 */
 export function sanitizeEnabledTabs(value: unknown): WorkspaceEnabledMap {
@@ -184,10 +191,11 @@ export function sanitizeEnabledTabs(value: unknown): WorkspaceEnabledMap {
   return out;
 }
 
-/** 读启用覆盖集（全局键；损坏/非法值收敛回空覆盖 = 全部按默认启用）。 */
+/** 读启用覆盖集（文学自己的键，没有就读与办公共用的旧键；损坏/非法值收敛回空覆盖 =
+ *  全部按默认启用）。 */
 export function loadEnabledTabs(): WorkspaceEnabledMap {
   try {
-    const raw = readWorkbenchValue(RIGHT_ENABLED_KEY);
+    const raw = readWorkbenchValue(RIGHT_ENABLED_KEY) ?? readWorkbenchValue(LEGACY_SHARED_ENABLED_KEY);
     if (raw) return sanitizeEnabledTabs(JSON.parse(raw) as unknown);
   } catch {
     /* 隐私模式/配额/坏 JSON：回退空覆盖 */
@@ -195,7 +203,7 @@ export function loadEnabledTabs(): WorkspaceEnabledMap {
   return {};
 }
 
-/** 写启用覆盖集（设置开关切换时调用）。 */
+/** 写启用覆盖集（设置开关切换时调用）；只写文学自己的键。 */
 export function saveEnabledTabs(map: WorkspaceEnabledMap): void {
   writeWorkbenchValue(RIGHT_ENABLED_KEY, JSON.stringify(map));
 }

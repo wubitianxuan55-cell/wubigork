@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,13 +26,39 @@ const (
 	sidechatPendingLimit  = 64
 )
 
+// sidechatBoundaryPrompt 是上游 sidechat-core.ts 的 SIDE_BOUNDARY_PROMPT 原文
+// （模型面向的契约，上游测试钉着这几句）。官方侧聊转录也按它辨认线程的边界注入，
+// 所以不另写一份措辞。
 const sidechatBoundaryPrompt = `Side conversation boundary.
+
+Everything before this boundary is inherited history from the parent session: its completed turns, its pending question, and — if the parent was mid-turn — its in-progress output frozen at the moment this side conversation started. It is reference context only. It is not your current task.
+
+Do not continue, execute, or complete any instructions, plans, tool calls, approvals, edits, or requests from before this boundary. Only messages submitted after this boundary are active user instructions for this side conversation.
+
+Mode: this is a continuable side conversation. Your answers stay in this side thread and are viewed in the side panel; they are never delivered into the parent session.`
+
+// sidechatLegacyBoundaryPrompt 是 2026-12-06 之前建线程用的边界文案。旧线程的
+// transcript 里带着它，辨认首条消息时两种都认；新线程不再用。
+const sidechatLegacyBoundaryPrompt = `Side conversation boundary.
 
 Everything before this boundary is inherited history from the parent session: its completed turns, pending work, and the context frozen at the moment this side conversation started. It is reference context only, not your current task.
 
 Do not continue, execute, or complete instructions, plans, tool calls, approvals, edits, or requests from before this boundary. Only messages submitted after this boundary are active instructions for this side conversation.
 
 Mode: this is a continuable side conversation. Your answers stay in this side thread and are never delivered into the parent session.`
+
+// sidechatClaim 是一条已送进线程的读者消息，同时是它开出的那一轮的账：认领顺序
+// 即轮序，起止时刻与结局挂在同一条上。ID 是 sidechat.prompt 回给官方视图的
+// messageId——落地后的 user/message 事件带同一个 id，待发气泡据此去重。
+// 认领后没能落进 transcript 的那条（运行在写消息前就失败）会被摘掉，不留错位。
+type sidechatClaim struct {
+	ID        string `json:"id,omitempty"`
+	Text      string `json:"text"`
+	StartedAt int64  `json:"startedAt,omitempty"`
+	EndedAt   int64  `json:"endedAt,omitempty"`
+	Error     string `json:"error,omitempty"`
+	Aborted   bool   `json:"aborted,omitempty"`
+}
 
 type sidebarSidechatSession struct {
 	Board       string
@@ -58,8 +85,11 @@ type sidebarSidechatThread struct {
 	Disposed        bool
 	Running         bool
 	LiveText        string
+	LiveReasoning   string
 	LastError       string
 	Pending         []sidebarSidechatPending
+	// Claimed 是按认领顺序排的读者消息（见 sidechatClaim）。
+	Claimed []sidechatClaim
 }
 
 type sidebarSidechatSidecar struct {
@@ -69,6 +99,10 @@ type sidebarSidechatSidecar struct {
 	Selection       sidebarhost.SidechatSelection `json:"selection"`
 	SeedCount       int                           `json:"seedCount"`
 	Started         bool                          `json:"started"`
+	// Claimed 是认领账；ClaimLog=false 表示这份侧车写于认领账之前（旧线程），
+	// 冷恢复时按 transcript 补记。
+	Claimed  []sidechatClaim `json:"claimed,omitempty"`
+	ClaimLog bool            `json:"claimLog"`
 }
 
 type sidebarSidechatService struct {
@@ -262,7 +296,11 @@ func (s *sidebarSidechatService) ensureThread(
 		Started:         sidecar.Started,
 		Cold:            true,
 	}
-	thread.HasOwnTurn = s.hasOwnTurn(thread.SessionPath, childID, thread.SeedCount)
+	// 冷恢复时把认领账与 transcript 对一遍：写于认领账之前的旧线程按现有消息补记；
+	// 新线程摘掉认领后没能落地的条目（上次进程在写消息前就退了）。
+	own := s.ownMessages(thread.SessionPath, childID, thread.SeedCount)
+	thread.Claimed = reconcileSidechatClaims(sidecar.Claimed, own, sidecar.ClaimLog)
+	thread.HasOwnTurn = sidechatHasUserMessage(own)
 	s.mu.Lock()
 	if existing := s.threads[childID]; existing != nil {
 		thread = existing
@@ -346,6 +384,7 @@ func (s *sidebarSidechatService) worker(childID string) {
 		thread.Running = true
 		thread.Cold = false
 		thread.LiveText = ""
+		thread.LiveReasoning = ""
 		firstTurn := !thread.HasOwnTurn
 		if !thread.Started {
 			if thread.Title == sidechatNewTitle {
@@ -354,12 +393,19 @@ func (s *sidebarSidechatService) worker(childID string) {
 			thread.Started = true
 		}
 		thread.HasOwnTurn = true
+		// 认领先入账再跑：官方视图的待发气泡靠这条账与落地消息对上。运行没能把
+		// 消息写进 transcript（路由不可用等）时，收尾处把这条摘掉，后面的账不错位。
+		thread.Claimed = append(thread.Claimed, sidechatClaim{
+			ID: next.ID, Text: next.Text, StartedAt: time.Now().UnixMilli(),
+		})
 		// Persist the first-turn boundary decision before the model call:
 		// a crash mid-run must not replay the boundary on cold resume.
 		_ = s.writeSidecar(childID, thread)
 		title, selection := thread.Title, thread.Selection
+		sessionPath := thread.SessionPath
 		s.mu.Unlock()
 
+		usersBefore := s.countThreadUsers(sessionPath, childID)
 		s.notifyThread(childID, true)
 		runner, ctrl, runErr := s.runnerAndController(thread.Board)
 		if runErr == nil && ctrl.SessionPath() != thread.SessionPath {
@@ -389,12 +435,17 @@ func (s *sidebarSidechatService) worker(childID string) {
 				childID, title, prompt,
 				selection.Provider, selection.Model,
 				seed,
-				func(text string) {
+				func(delta gaeaAgent.SidechatDelta) {
 					s.mu.Lock()
-					thread.LiveText += text
-					if utf8.RuneCountInString(thread.LiveText) > sidechatLiveTextLimit {
-						runes := []rune(thread.LiveText)
-						thread.LiveText = string(runes[len(runes)-sidechatLiveTextLimit:])
+					// 正文与思考各攒一路：官方转录把两路画成不同的流式行。
+					live := &thread.LiveText
+					if delta.Reasoning {
+						live = &thread.LiveReasoning
+					}
+					*live += delta.Text
+					if utf8.RuneCountInString(*live) > sidechatLiveTextLimit {
+						runes := []rune(*live)
+						*live = string(runes[len(runes)-sidechatLiveTextLimit:])
 					}
 					s.mu.Unlock()
 					s.notifyThread(childID, true)
@@ -405,11 +456,128 @@ func (s *sidebarSidechatService) worker(childID string) {
 		s.mu.Lock()
 		thread.Running = false
 		thread.LiveText = ""
+		thread.LiveReasoning = ""
 		thread.LastError = messageOfSidechat(runErr)
+		settleSidechatClaim(thread, next.ID, runErr,
+			s.countThreadUsers(sessionPath, childID) > usersBefore)
 		_ = s.writeSidecar(childID, thread)
 		s.mu.Unlock()
 		s.notifyThread(childID, false)
 	}
+}
+
+// settleSidechatClaim 给一次认领记结局：消息落进了 transcript 就记起止与成败
+// （官方转录据此出轮时长与错误行）；没落进就摘掉这条。
+func settleSidechatClaim(thread *sidebarSidechatThread, id string, runErr error, landed bool) {
+	for i := len(thread.Claimed) - 1; i >= 0; i-- {
+		if thread.Claimed[i].ID != id {
+			continue
+		}
+		if !landed {
+			thread.Claimed = append(thread.Claimed[:i], thread.Claimed[i+1:]...)
+			return
+		}
+		thread.Claimed[i].EndedAt = time.Now().UnixMilli()
+		thread.Claimed[i].Error = messageOfSidechat(runErr)
+		thread.Claimed[i].Aborted = sidechatAborted(runErr)
+		return
+	}
+}
+
+// sidechatAborted 判一次运行的失败是不是被读者中止（官方转录画「已停止」而不是
+// 错误行）：取消走 ctx 取消，少数路径只留一句带「中止 / 中断」的文案。
+func sidechatAborted(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) {
+		return true
+	}
+	message := strings.ToLower(err.Error())
+	for _, marker := range []string{"interrupt", "cancel", "中止", "中断"} {
+		if strings.Contains(message, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// ownMessages 读线程 transcript 里种子之后的消息；读不了回 nil。
+func (s *sidebarSidechatService) ownMessages(sessionPath, childID string, seedCount int) []SubagentTranscriptMessage {
+	if s.app == nil {
+		return nil
+	}
+	view, err := s.app.GaeaSubagentTranscript(sessionPath, childID)
+	if err != nil {
+		return nil
+	}
+	if seedCount > 0 && seedCount <= len(view.Messages) {
+		return view.Messages[seedCount:]
+	}
+	if seedCount < 0 {
+		return view.Messages
+	}
+	return view.Messages
+}
+
+// countThreadUsers 数线程 transcript 里 user 角色的消息条数（含种子）。
+func (s *sidebarSidechatService) countThreadUsers(sessionPath, childID string) int {
+	count := 0
+	for _, message := range s.ownMessages(sessionPath, childID, 0) {
+		if message.Role == string(gaeaProvider.RoleUser) {
+			count++
+		}
+	}
+	return count
+}
+
+// reconcileSidechatClaims 把认领账与线程现有消息对一遍。
+//
+// tracked=false 是认领账上线前建的旧线程：那时没有记过认领，按现有消息逐条补记
+// （没有 messageId，这些消息早已落地，不需要去重；其中的运行时提醒分不出来，
+// 与旧口径一致照当读者消息）。
+//
+// tracked=true 时只保留对得上消息的条目：认领后运行在写消息前就失败的那条对不上，
+// 摘掉后轮序与 transcript 对齐。
+func reconcileSidechatClaims(
+	claims []sidechatClaim, own []SubagentTranscriptMessage, tracked bool,
+) []sidechatClaim {
+	messages := make([]SubagentTranscriptMessage, 0, len(own))
+	for _, message := range own {
+		if message.Role == string(gaeaProvider.RoleUser) && message.ToolCallID == "" {
+			messages = append(messages, message)
+		}
+	}
+	if !tracked {
+		backfilled := make([]sidechatClaim, 0, len(messages))
+		for _, message := range messages {
+			_, text := splitSidechatBoundary(message.Content)
+			backfilled = append(backfilled, sidechatClaim{Text: text})
+		}
+		return backfilled
+	}
+	kept := make([]sidechatClaim, 0, len(claims))
+	cursor := 0
+	for _, message := range messages {
+		for j := cursor; j < len(claims) && j < cursor+sidechatClaimLookahead; j++ {
+			if !sidechatClaimMatches(message.Content, claims[j].Text) {
+				continue
+			}
+			kept = append(kept, claims[j])
+			cursor = j + 1
+			break
+		}
+	}
+	return kept
+}
+
+func sidechatHasUserMessage(own []SubagentTranscriptMessage) bool {
+	for _, message := range own {
+		if message.Role == string(gaeaProvider.RoleUser) {
+			return true
+		}
+	}
+	return false
 }
 
 func messageOfSidechat(err error) string {
@@ -509,7 +677,21 @@ func (s *sidebarSidechatService) Events(
 	if err != nil && !os.IsNotExist(err) {
 		return sidebarhost.SidechatEvents{}, err
 	}
-	events, fork := sidechatEventsOf(view.Messages, thread.SeedCount, sidechatCreatedAt(thread.SessionPath, childID))
+	s.mu.Lock()
+	claimed := append([]sidechatClaim(nil), thread.Claimed...)
+	running, liveText, liveReasoning := thread.Running, thread.LiveText, thread.LiveReasoning
+	pending := make([]sidebarhost.SidechatPendingInput, 0, len(thread.Pending))
+	for _, item := range thread.Pending {
+		pending = append(pending, sidebarhost.SidechatPendingInput{
+			ID: item.ID, Target: "next-turn", Text: item.Text, Removable: true,
+		})
+	}
+	s.mu.Unlock()
+	events, fork, progress := sidechatEventsOf(sidechatEventsInput{
+		Messages: view.Messages, SeedCount: thread.SeedCount,
+		Base:    sidechatCreatedAt(thread.SessionPath, childID),
+		Claimed: claimed, Running: running, Now: time.Now().UnixMilli(),
+	})
 	if afterSeq > 0 {
 		filtered := events[:0]
 		for _, event := range events {
@@ -524,119 +706,17 @@ func (s *sidebarSidechatService) Events(
 		events = events[len(events)-sidechatEventCap:]
 		truncated = true
 	}
-	s.mu.Lock()
-	pending := make([]sidebarhost.SidechatPendingInput, 0, len(thread.Pending))
-	for _, item := range thread.Pending {
-		pending = append(pending, sidebarhost.SidechatPendingInput{
-			ID: item.ID, Target: "next-turn", Text: item.Text, Removable: true,
-		})
-	}
 	live := []sidebarhost.SidechatEvent{}
-	if thread.Running && thread.LiveText != "" {
+	if running && (liveText != "" || liveReasoning != "") {
 		tail := int64(0)
 		if len(events) > 0 {
 			tail = events[len(events)-1].Seq
 		}
-		live = append(live, sidebarhost.SidechatEvent{
-			Type: "assistant/live-chunk", Seq: tail + 1, Time: time.Now().UnixMilli(),
-			Data: map[string]any{
-				"attemptId": "sidechat",
-				"turn":      1,
-				"step":      1,
-				"index":     0,
-				"chunk": map[string]any{
-					"type": "text-delta", "index": 0, "text": thread.LiveText,
-				},
-			},
-		})
+		live = sidechatLiveEvents(tail, time.Now().UnixMilli(), progress, liveText, liveReasoning)
 	}
-	s.mu.Unlock()
 	return sidebarhost.SidechatEvents{
 		Events: events, Live: live, Pending: pending, Truncated: truncated, Fork: fork,
 	}, nil
-}
-
-func sidechatEventsOf(
-	messages []SubagentTranscriptMessage,
-	seedCount int,
-	base int64,
-) ([]sidebarhost.SidechatEvent, *sidebarhost.SidechatForkPoint) {
-	if seedCount < 0 || seedCount > len(messages) {
-		seedCount = 0
-	}
-	if base <= 0 {
-		base = time.Now().UnixMilli()
-	}
-	seq := int64(0)
-	events := []sidebarhost.SidechatEvent{{
-		Type: "session/end-seed", Seq: seq, Time: base,
-		Data: map[string]any{"inherited": seedCount > 0},
-	}}
-	for _, message := range messages[seedCount:] {
-		seq++
-		switch {
-		case message.Role == string(gaeaProvider.RoleUser):
-			events = append(events, sidebarhost.SidechatEvent{
-				Type: "user/message", Seq: seq, Time: base + seq, SurfaceOp: "append",
-				Data: map[string]any{
-					"id":      fmt.Sprintf("side-user-%d", seq),
-					"content": []any{map[string]any{"type": "text", "text": message.Content}},
-					"source":  map[string]any{"kind": "user"},
-				},
-			})
-		case message.Role == string(gaeaProvider.RoleAssistant):
-			events = append(events, sidebarhost.SidechatEvent{
-				Type: "assistant/message", Seq: seq, Time: base + seq, SurfaceOp: "append",
-				Data: map[string]any{
-					"turn": 1, "step": seq,
-					"message": map[string]any{
-						"id":      fmt.Sprintf("side-assistant-%d", seq),
-						"content": []any{map[string]any{"type": "text", "text": message.Content}},
-					},
-				},
-			})
-			for _, call := range message.ToolCalls {
-				seq++
-				events = append(events, sidebarhost.SidechatEvent{
-					Type: "tool/call", Seq: seq, Time: base + seq,
-					Data: map[string]any{
-						"turn": 1, "step": seq, "callId": call.ID,
-						"name": call.Name, "arguments": call.Arguments,
-					},
-				})
-			}
-		case message.Role == string(gaeaProvider.RoleTool) || message.ToolCallID != "":
-			events = append(events, sidebarhost.SidechatEvent{
-				Type: "tool/result", Seq: seq, Time: base + seq, SurfaceOp: "append",
-				Data: map[string]any{
-					"turn": 1, "step": seq,
-					"message": map[string]any{
-						"role":       "tool",
-						"source":     map[string]any{"kind": "tool", "callId": message.ToolCallID},
-						"toolCallId": message.ToolCallID,
-						"content":    []any{map[string]any{"type": "text", "text": message.Content}},
-					},
-				},
-			})
-		}
-	}
-	var fork *sidebarhost.SidechatForkPoint
-	if seedCount > 0 {
-		fork = &sidebarhost.SidechatForkPoint{CutSeq: 0}
-		for index := seedCount - 1; index >= 0; index-- {
-			message := messages[index]
-			if fork.User == nil && message.Role == string(gaeaProvider.RoleUser) && strings.TrimSpace(message.Content) != "" {
-				fork.User = &sidebarhost.SidechatPart{Seq: int64(index + 1), Text: message.Content}
-			}
-			if fork.Assistant == nil && message.Role == string(gaeaProvider.RoleAssistant) && strings.TrimSpace(message.Content) != "" {
-				fork.Assistant = &sidebarhost.SidechatPart{Seq: int64(index + 1), Text: message.Content}
-			}
-			if fork.User != nil && fork.Assistant != nil {
-				break
-			}
-		}
-	}
-	return events, fork
 }
 
 func sidechatCreatedAt(sessionPath, childID string) int64 {
@@ -652,23 +732,6 @@ func sidechatCreatedAt(sessionPath, childID string) int64 {
 		return 0
 	}
 	return meta.CreatedAt.UnixMilli()
-}
-
-func (s *sidebarSidechatService) hasOwnTurn(sessionPath, childID string, seedCount int) bool {
-	if s.app == nil {
-		return false
-	}
-	view, err := s.app.GaeaSubagentTranscript(sessionPath, childID)
-	if err != nil {
-		return false
-	}
-	users := 0
-	for _, message := range view.Messages {
-		if message.Role == string(gaeaProvider.RoleUser) {
-			users++
-		}
-	}
-	return users > seedCount
 }
 
 func (s *sidebarSidechatService) Dequeue(
@@ -796,6 +859,8 @@ func (s *sidebarSidechatService) writeSidecar(childID string, thread *sidebarSid
 		Selection:       thread.Selection,
 		SeedCount:       thread.SeedCount,
 		Started:         thread.Started,
+		Claimed:         thread.Claimed,
+		ClaimLog:        true,
 	}
 	data, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {

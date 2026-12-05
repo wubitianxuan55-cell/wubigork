@@ -15,7 +15,9 @@ import {
 import { IconCheckOutlineRegular } from '../../contextui/shim/primitives'
 import { IconCloseFillRegular } from './icons'
 
-/** 菜单项：普通项按 id 回调；separator 画分隔线；label 是不可点的分组标题（文案在 text）。 */
+/** 菜单项：普通项按 id 回调；separator 画分隔线；label 是不可点的分组标题（文案在 text）；
+ *  submenu 是悬停 / 聚焦时在右侧展开的二级菜单——子项的 id 回给同一个 onSelect，
+ *  父项自身不回调（与上游 primitives Menu 的口径一致）。 */
 export interface MenuItem {
   id?: string
   type?: 'separator' | 'label'
@@ -27,6 +29,7 @@ export interface MenuItem {
   description?: ReactNode
   checked?: boolean
   selected?: boolean
+  submenu?: readonly MenuItem[]
 }
 
 export interface MenuProps {
@@ -52,6 +55,9 @@ export interface MenuProps {
 
 const VIEWPORT_MARGIN = 6
 const ANCHOR_GAP = 4
+/** 二级菜单：指针停在父项上多久展开、离开父项与子菜单多久收起（给指针留出跨过间隙的时间）。 */
+const SUBMENU_OPEN_DELAY = 120
+const SUBMENU_CLOSE_DELAY = 180
 
 function itemNodes(root: HTMLElement | null): HTMLElement[] {
   return root === null
@@ -59,15 +65,34 @@ function itemNodes(root: HTMLElement | null): HTMLElement[] {
     : [...root.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')]
 }
 
+function itemKey(item: MenuItem, index: number): string {
+  return item.id ?? `item-${index}`
+}
+
+function clampInto(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(value, Math.max(min, max)))
+}
+
 /**
  * 下拉 / 右键菜单。官方产物的调用方自己控制 open 并在 onSelect 里收尾，
  * 所以这里选中后不替调用方关闭。
+ *
+ * 带 submenu 的父项在指针悬停或键盘聚焦（→）时于右侧展开二级菜单，贴不下翻到
+ * 左侧；子项选中后把子项的 id 回给 onSelect。只做一层：上游三处用到 submenu
+ * （Git 透镜的仓库 / 工作树、文件树的「打开方式」、任务板的负责人）都是一层。
  */
 export function Menu(props: MenuProps): ReactElement | null {
   const { open, onClose, items, onSelect, anchor, anchorPoint, x, y, align = 'start', compact, autoFocus, selectedId, selectedIds, role, className } = props
   const anchorRef = useRef<HTMLSpanElement>(null)
   const popupRef = useRef<HTMLDivElement>(null)
+  const submenuRef = useRef<HTMLDivElement>(null)
+  /** 父项 key → 它的行元素（展开二级菜单时量它的矩形）。 */
+  const rowRefs = useRef(new Map<string, HTMLElement>())
+  const submenuTimer = useRef<number | undefined>(undefined)
+  const focusSubmenu = useRef(false)
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
+  const [submenu, setSubmenu] = useState<string | null>(null)
+  const [submenuPosition, setSubmenuPosition] = useState<{ top: number; left: number; maxHeight: number } | null>(null)
 
   useLayoutEffect(() => {
     if (!open) {
@@ -106,11 +131,42 @@ export function Menu(props: MenuProps): ReactElement | null {
   }, [open, items, align, anchorPoint, x, y])
 
   useEffect(() => {
+    if (!open) setSubmenu(null)
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open || submenu === null) {
+      setSubmenuPosition(null)
+      return
+    }
+    const popup = submenuRef.current
+    const row = rowRefs.current.get(submenu)
+    if (popup === null || row === undefined) return
+    const rect = row.getBoundingClientRect()
+    const width = popup.offsetWidth
+    const height = popup.offsetHeight
+    const viewportWidth = window.innerWidth
+    const viewportHeight = window.innerHeight
+    const maxHeight = Math.max(120, viewportHeight - VIEWPORT_MARGIN * 2)
+    let left = rect.right + ANCHOR_GAP
+    // 右侧贴不下、左侧放得下：翻到父项左边。
+    if (left + width > viewportWidth - VIEWPORT_MARGIN && rect.left - ANCHOR_GAP - width >= VIEWPORT_MARGIN) {
+      left = rect.left - ANCHOR_GAP - width
+    }
+    left = clampInto(left, VIEWPORT_MARGIN, viewportWidth - width - VIEWPORT_MARGIN)
+    let top = rect.top - ANCHOR_GAP
+    if (top + height > viewportHeight - VIEWPORT_MARGIN) top = rect.bottom - height + ANCHOR_GAP
+    top = clampInto(top, VIEWPORT_MARGIN, viewportHeight - height - VIEWPORT_MARGIN)
+    setSubmenuPosition({ top, left, maxHeight })
+  }, [open, submenu, items])
+
+  useEffect(() => {
     if (!open) return
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target as Node | null
       if (target === null) return
-      if (popupRef.current?.contains(target) || anchorRef.current?.contains(target)) return
+      if (popupRef.current?.contains(target) || anchorRef.current?.contains(target)
+        || submenuRef.current?.contains(target)) return
       onClose()
     }
     document.addEventListener('pointerdown', onPointerDown, true)
@@ -126,22 +182,133 @@ export function Menu(props: MenuProps): ReactElement | null {
     ;(current ?? nodes[0])?.focus()
   }, [open, autoFocus, selectedId, position])
 
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    const nodes = itemNodes(popupRef.current)
+  // 键盘展开（→）时把焦点交给子菜单的第一项；指针展开不动焦点。
+  useEffect(() => {
+    if (submenu === null || submenuPosition === null || !focusSubmenu.current) return
+    focusSubmenu.current = false
+    itemNodes(submenuRef.current)[0]?.focus()
+  }, [submenu, submenuPosition])
+
+  const clearSubmenuTimer = (): void => {
+    if (submenuTimer.current !== undefined) window.clearTimeout(submenuTimer.current)
+    submenuTimer.current = undefined
+  }
+  const openSubmenuSoon = (key: string): void => {
+    clearSubmenuTimer()
+    if (submenu === key) return
+    submenuTimer.current = window.setTimeout(() => { submenuTimer.current = undefined; setSubmenu(key) }, SUBMENU_OPEN_DELAY)
+  }
+  const closeSubmenuSoon = (): void => {
+    clearSubmenuTimer()
+    submenuTimer.current = window.setTimeout(() => { submenuTimer.current = undefined; setSubmenu(null) }, SUBMENU_CLOSE_DELAY)
+  }
+  useEffect(() => clearSubmenuTimer, [])
+
+  const walk = (event: ReactKeyboardEvent<HTMLElement>, nodes: HTMLElement[], backwardKey: string): boolean => {
     const currentIndex = nodes.findIndex((node) => node === document.activeElement)
     let nextIndex = currentIndex
     if (event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % nodes.length
-    else if (event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + nodes.length) % nodes.length
+    else if (event.key === backwardKey) nextIndex = (currentIndex - 1 + nodes.length) % nodes.length
     else if (event.key === 'Home') nextIndex = 0
     else if (event.key === 'End') nextIndex = nodes.length - 1
-    else if (event.key === 'Escape' || event.key === 'Tab') {
-      onClose()
-      return
-    } else {
-      return
-    }
+    else return false
     event.preventDefault()
     nodes[nextIndex]?.focus()
+    return true
+  }
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      onClose()
+      return
+    }
+    // 焦点上的这一行带二级菜单：→ 展开并把焦点交给第一项。
+    const active = document.activeElement as HTMLElement | null
+    if (event.key === 'ArrowRight' && active?.dataset.submenuParent === 'true') {
+      const key = active.dataset.itemKey
+      if (key !== undefined) {
+        event.preventDefault()
+        clearSubmenuTimer()
+        focusSubmenu.current = true
+        setSubmenu(key)
+      }
+      return
+    }
+    walk(event, itemNodes(popupRef.current), 'ArrowUp')
+  }
+
+  const onSubmenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === 'ArrowLeft') {
+      // ← 只收二级菜单，焦点回到父项（主菜单的 Esc / Tab 仍归主菜单）。
+      event.preventDefault()
+      event.stopPropagation()
+      const parent = submenu === null ? undefined : rowRefs.current.get(submenu)
+      setSubmenu(null)
+      parent?.focus()
+      return
+    }
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      onClose()
+      return
+    }
+    walk(event, itemNodes(submenuRef.current), 'ArrowUp')
+  }
+
+  const submenuItem = submenu === null
+    ? undefined
+    : items.find((item, index) => itemKey(item, index) === submenu && item.submenu !== undefined)
+
+  const renderRow = (item: MenuItem, index: number, nested: boolean): ReactElement => {
+    const key = itemKey(item, index)
+    // 子菜单里的项不再往下嵌一层（上游只用到一层），照普通项画。
+    const parent = !nested && item.submenu !== undefined && item.submenu.length > 0
+    const id = item.id ?? ''
+    const chosen = item.selected === true || id === selectedId || (selectedIds?.includes(id) ?? false)
+    const classes = [
+      'dshp-menu__item',
+      chosen ? 'is-selected' : '',
+      item.danger === true ? 'is-danger' : '',
+      item.disabled === true ? 'is-disabled' : '',
+      parent && submenu === key ? 'is-open' : '',
+    ].filter(Boolean).join(' ')
+    return (
+      <button
+        key={key}
+        type="button"
+        role="menuitem"
+        tabIndex={-1}
+        data-item-id={id}
+        data-item-key={key}
+        data-submenu-parent={parent ? 'true' : undefined}
+        ref={(node) => { if (node === null) rowRefs.current.delete(key); else rowRefs.current.set(key, node) }}
+        className={classes}
+        aria-disabled={item.disabled === true || undefined}
+        aria-checked={item.checked !== undefined ? item.checked : undefined}
+        aria-haspopup={parent ? 'menu' : undefined}
+        aria-expanded={parent ? submenu === key : undefined}
+        onPointerEnter={() => {
+          if (item.disabled === true) return
+          if (parent) openSubmenuSoon(key)
+          else if (!nested) { clearSubmenuTimer(); setSubmenu(null) }
+        }}
+        onClick={(event) => {
+          event.stopPropagation()
+          if (item.disabled === true) return
+          if (parent) { clearSubmenuTimer(); setSubmenu(submenu === key ? null : key); return }
+          if (item.id === undefined) return
+          onSelect?.(item.id)
+        }}
+      >
+        {item.icon !== undefined && item.icon !== null && <span className="dshp-menu__icon">{item.icon}</span>}
+        <span className="dshp-menu__text">
+          {item.label}
+          {item.description !== undefined && item.description !== null && item.description !== '' && (
+            <span className="dshp-menu__desc">{item.description}</span>
+          )}
+        </span>
+        {chosen && <span className="dshp-menu__check"><IconCheckOutlineRegular size={14} /></span>}
+      </button>
+    )
   }
 
   return (
@@ -160,42 +327,35 @@ export function Menu(props: MenuProps): ReactElement | null {
             ? { position: 'fixed', visibility: 'hidden', top: 0, left: 0 }
             : { position: 'fixed', top: position.top, left: position.left }}
           onKeyDown={onKeyDown}
+          onPointerLeave={closeSubmenuSoon}
         >
           {items.map((item, index) => {
             if (item.type === 'separator') return <div key={item.id ?? `sep-${index}`} role="separator" className="dshp-menu__separator" />
             if (item.type === 'label') return <div key={item.id ?? `label-${index}`} className="dshp-menu__label">{item.text ?? item.label}</div>
-            const id = item.id ?? ''
-            const chosen = item.selected === true || id === selectedId || (selectedIds?.includes(id) ?? false)
-            const classes = [
-              'dshp-menu__item',
-              chosen ? 'is-selected' : '',
-              item.danger === true ? 'is-danger' : '',
-              item.disabled === true ? 'is-disabled' : '',
-            ].filter(Boolean).join(' ')
-            return (
-              <div
-                key={item.id ?? index}
-                role="menuitem"
-                tabIndex={-1}
-                data-item-id={id}
-                className={classes}
-                aria-disabled={item.disabled === true || undefined}
-                aria-checked={item.checked !== undefined ? item.checked : undefined}
-                onClick={() => {
-                  if (item.disabled === true || item.id === undefined) return
-                  onSelect?.(item.id)
-                }}
-              >
-                {item.icon !== undefined && item.icon !== null && <span className="dshp-menu__icon">{item.icon}</span>}
-                <span className="dshp-menu__text">
-                  {item.label}
-                  {item.description !== undefined && item.description !== null && item.description !== '' && (
-                    <span className="dshp-menu__desc">{item.description}</span>
-                  )}
-                </span>
-                {chosen && <span className="dshp-menu__check"><IconCheckOutlineRegular size={14} /></span>}
-              </div>
-            )
+            return renderRow(item, index, false)
+          })}
+        </div>,
+        document.body,
+      )}
+      {open && submenuItem !== undefined && createPortal(
+        <div
+          ref={submenuRef}
+          role="menu"
+          className={`dshp-menu dshp-menu--submenu${compact ? ' is-compact' : ''}`}
+          style={{
+            position: 'fixed',
+            top: submenuPosition?.top ?? 0,
+            left: submenuPosition?.left ?? 0,
+            maxHeight: submenuPosition?.maxHeight ?? 480,
+            visibility: submenuPosition === null ? 'hidden' : 'visible',
+          }}
+          onPointerEnter={clearSubmenuTimer}
+          onPointerLeave={closeSubmenuSoon}
+          onKeyDown={onSubmenuKeyDown}
+        >
+          {submenuItem.submenu?.map((item, index) => {
+            if (item.type === 'separator' || item.type === 'label') return null
+            return renderRow(item, index, true)
           })}
         </div>,
         document.body,

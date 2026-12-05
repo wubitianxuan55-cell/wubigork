@@ -41,13 +41,18 @@ func TestSidechatRunnerPersistsSeedAndSequentialTurns(t *testing.T) {
 	// 重开这个空线程并完成首轮。
 	task = NewTaskTool(prov, nil, tool.NewRegistry(), 20, 0, 0, "", "sys", &stubGate{}).WithTranscripts(store)
 	var emitted strings.Builder
-	if err := task.PromptSidechat(ctx, ref, "Side: 第一问", "第一问", "", "", seed, func(text string) {
-		emitted.WriteString(text)
+	var reasoning strings.Builder
+	if err := task.PromptSidechat(ctx, ref, "Side: 第一问", "第一问", "", "", seed, func(delta SidechatDelta) {
+		if delta.Reasoning {
+			reasoning.WriteString(delta.Text)
+			return
+		}
+		emitted.WriteString(delta.Text)
 	}); err != nil {
 		t.Fatalf("PromptSidechat first: %v", err)
 	}
-	if emitted.String() != "侧聊回答" {
-		t.Fatalf("emitted = %q", emitted.String())
+	if emitted.String() != "侧聊回答" || reasoning.String() != "" {
+		t.Fatalf("emitted = %q, reasoning = %q", emitted.String(), reasoning.String())
 	}
 	meta, err = store.loadMeta(ref)
 	if err != nil || meta.Status != SubagentCompleted || meta.Title != "Side: 第一问" {

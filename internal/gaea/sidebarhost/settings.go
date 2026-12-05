@@ -129,10 +129,16 @@ func (h *Host) changesOps(ctx context.Context, p payload) (any, error) {
 	if h.events == nil {
 		return map[string]any{"events": []any{}, "lastSeq": int64(afterSeq)}, nil
 	}
-	events, lastSeq := h.events.SessionEvents(sessionID, int64(afterSeq), eventsCap)
-	if len(events) == 0 && p["wait"] == true {
-		h.events.Wait(ctx, sessionID)
-		events, lastSeq = h.events.SessionEvents(sessionID, int64(afterSeq), eventsCap)
+	events, lastSeq, err := h.events.SessionEvents(sessionID, int64(afterSeq), eventsCap)
+	if err != nil {
+		return nil, newError("internal", err.Error(), http.StatusInternalServerError)
+	}
+	// 等到游标之后真有新事件再读一次（上游 WAIT_MS 内没有就回空窗）。
+	if len(events) == 0 && p["wait"] == true && h.events.Wait(ctx, sessionID, int64(afterSeq)) {
+		events, lastSeq, err = h.events.SessionEvents(sessionID, int64(afterSeq), eventsCap)
+		if err != nil {
+			return nil, newError("internal", err.Error(), http.StatusInternalServerError)
+		}
 	}
 	if events == nil {
 		events = []any{}

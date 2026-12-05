@@ -104,7 +104,8 @@ import { usePreviewPanel } from "./app/usePreviewPanel";
 import { useBetterSidebar } from "../gaea/app/useBetterSidebar";
 import { WENXUE_SIDEBAR_BOARD } from "./app/sidebarBoard";
 import { pushSidebarOpen } from "../gaea/betterSidebar/host";
-import { sidebarMembersOf } from "../gaea/betterSidebar/members";
+import { sidebarMembersOf, sidebarRootLiveOf } from "../gaea/betterSidebar/members";
+import { reloadSubagentRuns } from "./lib/subagentRunsStore";
 import { useBoardActive } from "../lib/boardActive";
 import { useSessionHandlers } from "./app/useSessionHandlers";
 import { useAppKeyboard } from "./app/useAppKeyboard";
@@ -591,7 +592,14 @@ export default function App() {
   const currentSessionMeta = sidebarSessions.find((session) => session.current);
   const wenxueBoardActive = useBoardActive("wenxue");
   const openWorkspacePanel = useCallback(() => setWorkspacePanel(true), [setWorkspacePanel]);
+  const toggleWorkspacePanelState = useCallback(() => setWorkspacePanel((open) => !open), [setWorkspacePanel]);
   const sidebarMembers = useMemo(() => sidebarMembersOf(subagentRuns), [subagentRuns]);
+  // 主会话自己的实时行（任务树根节点卡片）：随流式输出逐字变化，喂数口里封顶推送节奏。
+  const sidebarRootLive = useMemo(() => sidebarRootLiveOf(state.items), [state.items]);
+  // 官方任务页「刷新」按钮：重拉当前会话的子代理台账（平时是 5 秒轮询）。
+  const refreshSidebarSubagents = useCallback(() => {
+    if (currentSessionPath) reloadSubagentRuns(currentSessionPath);
+  }, [currentSessionPath]);
   useBetterSidebar({
     scope: "wenxue",
     active: wenxueBoardActive,
@@ -602,7 +610,11 @@ export default function App() {
     title: currentSessionMeta ? sessionTitle(currentSessionMeta, t("history.emptySession") ?? "会话") : undefined,
     running: state.running,
     members: sidebarMembers,
+    rootLive: sidebarRootLive,
     locale,
+    panelOpen: workspacePanelOpen,
+    togglePanel: toggleWorkspacePanelState,
+    refreshSubagents: refreshSidebarSubagents,
     onPluginOpen: openWorkspacePanel,
   });
 

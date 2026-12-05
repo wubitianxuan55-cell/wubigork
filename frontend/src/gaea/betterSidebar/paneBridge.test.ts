@@ -35,6 +35,7 @@ function setup() {
   registry.register({ id: 'dsh-better-sidebar:files', kind: 'files', keepMounted: true, priority: 'extension', title: () => '文件' })
   registry.register({ id: 'dsh-better-sidebar:git', kind: 'git', keepMounted: true, priority: 'extension', title: () => 'Git' })
   registry.register({ id: 'dsh-better-sidebar:diff', kind: 'diff', keepMounted: true, priority: 'extension', title: () => 'Diff' })
+  registry.register({ id: 'dsh-better-sidebar:subagent', kind: 'subagent', keepMounted: true, priority: 'extension', title: () => '任务' })
   registry.register({ id: 'dsh-better-sidebar:sidechat', kind: 'sidechat', keepMounted: true, multiple: true, priority: 'extension', title: () => '侧聊' })
   // gaea 的类型（照 host.ts）。
   registry.register({ id: 'gaea:preview', kind: GAEA_PREVIEW_KIND, priority: 'fallback', patterns: [FILE], canOpen: () => true, title: fileName })
@@ -272,6 +273,37 @@ describe('右栏对账：控制器 → paneTabs', () => {
     })
   })
 
+  it('侧聊页的身份带官方前缀；旧式随机身份恢复时换成带前缀的并回写 pane tab', () => {
+    const first = setupLive()
+    first.controller.openTab('sidechat', { params: { title: '侧聊 1', meta: { threadId: 'th_1' } } })
+    const original = first.controller.tabsOf(CONTROLLER_SID)[0]
+    // 上游 native/sidechat-bindings.ts 的 SIDECHAT_CONTENT_PREFIX：插件只认这个前缀的页为
+    // 独立 occurrence，据此持久化「页签 ↔ 线程」的绑定。
+    expect(original?.contentId.startsWith('sidebar://sidechat/')).toBe(true)
+
+    // 模拟旧版本落盘的 pane tab：contentId 是当时的随机 id。
+    usePaneTabsStore.getState().updateTabMeta?.('view:dsh-better-sidebar:sidechat', { nativeContentId: 'legacy-random-id' })
+    first.bridge.dispose()
+    live = undefined
+    const restored = setupLive()
+    const rebuilt = restored.controller.tabsOf(CONTROLLER_SID)[0]
+    expect(rebuilt?.contentId).not.toBe('legacy-random-id')
+    expect(rebuilt?.contentId.startsWith('sidebar://sidechat/')).toBe(true)
+    // 新身份回写持久化状态：下次重启沿用同一个，插件内存 / 本地存储里的绑定才认得回。
+    expect(usePaneTabsStore.getState().tabs[0]?.meta?.nativeContentId).toBe(rebuilt?.contentId)
+    expect(rebuilt?.navigation.params).toEqual({ title: '侧聊 1', meta: { threadId: 'th_1' } })
+  })
+
+  it('页类重新打开换了种子：pane tab 的持久化参数跟着更新', () => {
+    const { controller } = setupLive()
+    controller.openTab('diff', { params: { title: 'a.md ↔ b.md', diff: { path: 'a.md', staged: false } } })
+    controller.openTab('diff', { params: { title: 'c.md ↔ d.md', diff: { path: 'c.md', staged: true } } })
+    const paneTab = usePaneTabsStore.getState().tabs.find((entry) => entry.id === 'view:dsh-better-sidebar:diff')
+    // paneTabs 的持久化只认 meta：不回写的话，重启后 diff 页恢复的是上一个目标文件。
+    expect(paneTab?.meta?.nativeParams).toEqual({ title: 'c.md ↔ d.md', diff: { path: 'c.md', staged: true } })
+    expect(paneTab?.meta?.nativeContentId).toBe(controller.tabsOf(CONTROLLER_SID)[0]?.contentId)
+  })
+
   it('文件资源参数也往返：落点行与未知新字段随 pane tab 恢复', () => {
     const first = setupLive()
     first.controller.openResource(addr('docs/a.md'), {
@@ -328,6 +360,75 @@ describe('右栏对账：控制器 → paneTabs', () => {
     controller.openResource(addr('docs/a.md'))
     expect(paneIds()).toEqual(['file:docs\\a.md'])
     expect(controller.tabsOf(CONTROLLER_SID)).toHaveLength(1)
+  })
+})
+
+describe('面板面与后台打开', () => {
+  /** 照 host.ts 的接法登记面板面：栏开着，前台页由桥回答。 */
+  const bindPanel = (env: ReturnType<typeof setupLive>): void => {
+    env.controller.bindPanel({
+      isExpanded: () => true,
+      active: () => env.bridge.activeFace(),
+      toggleExpanded: () => {},
+    })
+  }
+
+  it('面板面报前台页：插件页回控制器记录 id 与页类型，gaea 自己的面板按 tab 认，空栏 undefined', () => {
+    const env = setupLive()
+    expect(env.bridge.activeFace()).toBeUndefined()
+    const pane = usePaneTabsStore.getState()
+    pane.openView('files', '文件')
+    const files = env.controller.tabsOf(CONTROLLER_SID).find((tab) => tab.kind === 'files')
+    expect(env.bridge.activeFace()).toEqual({ id: files?.id, kind: 'files' })
+    pane.openView('browser', '浏览器')
+    expect(env.bridge.activeFace()).toEqual({ id: 'view:browser', kind: 'view:browser' })
+    // 文件 tab 都有控制器记录（gaea 的预览类型也登记在注册表里）：回记录 id。
+    pane.openFile('交付/报告.docx', '报告.docx')
+    const preview = env.controller.tabsOf(CONTROLLER_SID).find((tab) => tab.kind === GAEA_PREVIEW_KIND)
+    expect(env.bridge.activeFace()).toEqual({ id: preview?.id, kind: GAEA_PREVIEW_KIND })
+    pane.openFile('docs/a.md', 'a.md')
+    const editor = env.controller.tabsOf(CONTROLLER_SID).find((tab) => tab.kind === 'editor')
+    expect(env.bridge.activeFace()).toEqual({ id: editor?.id, kind: 'editor' })
+  })
+
+  it('后台打开任务页（读者在看 gaea 自己的面板）：页签进 tab 条，前台不动，记录不可见；点上去才切过去', () => {
+    const env = setupLive()
+    bindPanel(env)
+    const pane = usePaneTabsStore.getState()
+    pane.openView('browser', '浏览器')
+    env.controller.openTab('subagent', { revealIfOpened: false, params: { title: '任务' } })
+    expect(paneIds()).toEqual(['view:browser', 'view:dsh-better-sidebar:subagent'])
+    expect(usePaneTabsStore.getState().active).toBe('view:browser')
+    expect(env.bridge.nativeTabOf('view:dsh-better-sidebar:subagent')?.visible).toBe(false)
+    // 页毕竟开出来了：宿主照常收到「插件开了页」（右栏收着时据此展开）。
+    expect(env.onPluginOpen).toHaveBeenCalledTimes(1)
+
+    usePaneTabsStore.getState().activate('view:dsh-better-sidebar:subagent')
+    expect(env.bridge.nativeTabOf('view:dsh-better-sidebar:subagent')?.visible).toBe(true)
+    expect(env.controller.activeTabOf(CONTROLLER_SID)?.kind).toBe('subagent')
+  })
+
+  it('后台打开任务页（读者在看插件自己的页）：同样不夺前台', () => {
+    const env = setupLive()
+    bindPanel(env)
+    usePaneTabsStore.getState().openView('git', 'Git')
+    env.controller.openTab('subagent', { revealIfOpened: false, params: { title: '任务' } })
+    expect(usePaneTabsStore.getState().active).toBe('view:git')
+    expect(env.controller.tabsOf(CONTROLLER_SID).map((tab) => [tab.kind, tab.visible])).toEqual([['git', true], ['subagent', false]])
+  })
+
+  it('栏里空着：后台打开的页照常上前台（不然开出来了没人看得见）', () => {
+    const env = setupLive()
+    bindPanel(env)
+    env.controller.openTab('subagent', { revealIfOpened: false, params: { title: '任务' } })
+    expect(usePaneTabsStore.getState().active).toBe('view:dsh-better-sidebar:subagent')
+  })
+
+  it('没登记面板面：读者在看 gaea 面板时无从得知，后台打开照旧上前台', () => {
+    const env = setupLive()
+    usePaneTabsStore.getState().openView('browser', '浏览器')
+    env.controller.openTab('subagent', { revealIfOpened: false, params: { title: '任务' } })
+    expect(usePaneTabsStore.getState().active).toBe('view:dsh-better-sidebar:subagent')
   })
 })
 
