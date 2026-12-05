@@ -74,6 +74,10 @@
 - 本机默认没有 gcc 时，`go build ./internal/app/` 在 `runtime/cgo` 就失败退出，不会报出
   app 包自身的编译错误（容易误读成通过）：类型检查用 `CGO_ENABLED=0 go build ./...`，
   真构建仍按「构建入口」走 ucrt64。
+- **右栏 DSH 上下文（2026-12-05）**：主区“上下文”是完整 `ContextView`；右栏必须传
+  `host: 'sidebar'`，隐藏 page-only 的上下文统计/插件信息并追加智能体关系。上游卡片靠
+  `min-w-[min(360px,100%)]` 换列，gaea 分块 CSS 下由
+  `contextui/mount/context-view-shim.css` 显式补回；窄栏单列、宽栏双列，办公/文学共用。
 - 方案库（一级板块，`internal/gaea/proposal` + `ProposalB`）：历史方案按标题 1~4 级存取，
   录入只在办公「方案」运行模式里由模型经 `proposal_save` 完成；检索复用本地 embedding /
   reranker 客户端，不另造检索工具。正文图片由 `proposal_assets` + `proposal-assets/`

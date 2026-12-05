@@ -1,6 +1,6 @@
 # 任务进度
 
-> 最后更新: 2026-12-05：**右栏上下文已改用 DSH `host: 'sidebar'` 形态并装机**——代码提交 `123b6e17`；主区标签仍保留完整上下文页，右栏隐藏页面总览/插件信息，从 Token、耗时、当前上下文、时间线、浏览器、事件、文件活动和智能体关系展开；定向 46/46，装机 PID 30148，四件哈希一致。
+> 最后更新: 2026-12-05：**右侧开始页 + DSH 上下文右栏正式打包并装机**——代码提交 `dc875c23`（含 `663dcc4d` / `c9fe5f17` / `123b6e17` / `dc875c23`）；干净树前端 + Wails 构建，payload 冒烟 200，装机 PID 26176；包 `releases/gaea-sidebar-context-20261205-dc875c23/`，桌面 ZIP + 源码 ZIP + PACKAGE-INFO + SHA256SUMS 齐全，payload / build/bin / 装机位四件一致。
 > 旧注（2026-12-05 下午晚些）：**better-sidebar 4-2 侧聊与子会话历史尾已落码**——官方 9 个 `sidechat.*` 方法、持久 `sa_` 线程、父历史 seed、队列/取消/冷恢复、事件尾翻译与 `/sidebar/ws/sidechat` 推送接通；官方子代理「查看转录」落到 gaea `SubagentPaneChat`
 > 旧注（2026-12-05 下午）：**better-sidebar 4-1b 已落码**——产物「树中定位」改走官方 `agent-opens`，官方子代理 tab 已接 gaea run 树、嵌套 catalog 与 `subagents.live` 实时行，假团队板已隐藏；方法面 42 实现 / 11 降级 / 0 缓期
 > 旧注（2026-12-05 下午早先）：**better-sidebar 4-1a 七个小方法已落码**——方法面 41 实现 / 12 降级 / 0 缓期；Git 模型与提交说明、ZIP 归档、自定义协议外部打开均接通（未提交、未重装机）
@@ -16,6 +16,7 @@
 
 | 状态 | 任务 |
 |------|------|
+| ✅ | **右侧面板 DSH 化交付包（2026-12-05）**：提交 `dc875c23`；官方开始页、办公/文学上下文卡、`host:'sidebar'` 布局与 360px 换列修正全部入包；干净树构建、冒烟、装机、三方哈希对账完成，包 `releases/gaea-sidebar-context-20261205-dc875c23/` |
 | ✅ | **右栏上下文 DSH sidebar 形态（2026-12-05）**：提交 `123b6e17`；`ContextViewMount` / 板块开关 / 两个右栏注册器贯通 `host:'sidebar'`，不再照搬主标签页；真机对照 DSH 后完成装机验证 |
 | ✅ | **右栏 DSH 上下文页（2026-12-05）**：提交 `c9fe5f17`；办公/文学新增 `context` 右栏页，复用 `ContextViewSwitch` 的完整 dsh-context 视图；官方开始页出现「上下文」卡，点击可看统计/事件/Token/耗时；定向 67/67、tsc/ESLint/Vite/Wails/冒烟全过，装机 PID 34752 |
 | ✅ | **官方 DSH 开始页接管（2026-12-05）**：提交 `663dcc4d`；插件 `sidebar.right.tab.guide` 槽真正渲染 `NativeGuide`，gaea 面板注册合并进同一 catalog；文件/Git、产物/浏览器/UI/CAD/图面/文学插图均可从官方卡片打开；办公/文学真壳验收、定向 23/23、tsc/ESLint/Vite/Wails/冒烟全过，装机 PID 35744 |

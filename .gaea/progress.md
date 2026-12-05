@@ -1,3 +1,12 @@
+## 2026-12-05 better-sidebar 开始页 + DSH 上下文右栏：桌面交付包（已提交、已装机）
+
+- **用户令**：「构建桌面端，git打包，做好文件记录和记忆更新」。从代码提交 **`dc875c23`** 创建独立干净树 `.worktrees/pkg-dc875c23`，不在主树混编。
+- **功能批次**：提交链 `663dcc4d`（官方 `NativeGuide` 开始页）→ `c9fe5f17`（办公/文学 Context 右栏入口）→ `123b6e17`（上游 `host: 'sidebar'` 形态）→ `dc875c23`（补回卡片 360px 换列约束）。
+- **构建**：干净树前端 `tsc -b` + Vite，7052 modules / 24.44s；Wails `-s -ldflags "-s -w" -trimpath` 53.262s，ucrt64 gcc / CGO=1 / bindings 未跳过。正式 payload 冒烟 `/api/health` 200（PID 13404，已回收）。
+- **交付**：包 `releases/gaea-sidebar-context-20261205-dc875c23/`；桌面 ZIP 41,369,406 B，源码 ZIP 64,504,369 B（`git archive`，排除 `releases/`）；`PACKAGE-INFO.md` / `SHA256SUMS` 已写入。
+- **装机**：`INSTALL OK`，PID **26176**，启动时间晚于构建；包版四件已回写主树 `build/bin`，payload / build/bin / `C:\AI\gaea-app` 三方哈希逐项一致。
+- **哈希**：exe `03F27970EB8363A3FB04F70246197DEA2C4EF84C2BBF58D70A90413E17E0D34F`；桌面 ZIP `F5DD9F4E4810993B9E8D1F9EDA51F3A42C6B4A6424C5B3D4CB868CEA7E22F63C`；源码 ZIP `68547668DB808DB3E33FCA94CD8CA10FD4AE38AA43A2BB4DB414EE8CB933DC6E`。
+
 ## 2026-12-05 右栏上下文改为上游 dsh-context `host: 'sidebar'` 形态（已提交、已装机）
 
 - **用户纠正**：右栏上下文不应照搬主对话区的完整上下文标签页。真机对照 DSH 后确认，DSH 右栏走的是同一个上游组件但传入 `host: 'sidebar'`；该分支隐藏页面顶部的「上下文统计 / 插件信息」总览，从 Token、耗时、当前上下文、时间线/浏览器、事件、文件活动继续，并追加智能体关系图。
