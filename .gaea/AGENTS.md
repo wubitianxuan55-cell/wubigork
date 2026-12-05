@@ -103,7 +103,10 @@
   DOCX / XLSX / PPTX viewer；插件未加载、viewer 未认领或运行异常时只显示错误与重试。
   XLSX 样式必须走增强 bundle 的 ExcelJS OOXML 映射，`office.js` 与
   `exceljs.LICENSE` 由 `scripts/sync-dsh-preview-plugins.mjs` 离线哈希锁定，
-  `--check` 必须通过。PDF 不与 Office 混路：经 `/sidebar/file` 取字节后以
+  `--check` 必须通过。增强包基线=上游源码 0.1.2（`fbafdc6`）+ gaea 转换器，源码树
+  `C:\AI\re\dsh-plugin-better-sidebar-plugin-office` 分支 `gae/xlsx-style-fidelity`；
+  DSH 本体的表格预览走它核心自带的 FortuneSheet 查看器而非 Office 插件，勿因
+  「DSH 里正常」推翻增强包。PDF 不与 Office 混路：经 `/sidebar/file` 取字节后以
   `application/pdf` Blob 交给浏览器原生 PDF viewer，保留字体、矢量、分页、搜索和缩放。
 - **GenUI 交互面板（2026-12-05 已装机）**：`panel:true` 首次出现必须自动展开右栏 UI 页，
   未闭合 replace 围栏用 `resolveGenuiFenceBodyStreaming` 局部刷新，append 等闭合后再合并；

@@ -714,6 +714,7 @@ go vet ./internal/gaea/workbench ./internal/app
 | D09 | 底部工作台、终端、提交图分别受用户拍板门控 |
 | D10 | 学 DSH「宿主拥有右栏、扩展只注册描述符」边界，但不引入 Cordis/DSH runtime；扩展仅拿 `registerTab/registerFileViewer`，不得直接拿 pane store、Wails bridge 或文件路由 |
 | D11 | **2026-12-05（用户令）**：右栏 UI 半改挂官方 dsh-better-sidebar npm 产物（宿主门面，不引 Cordis 本体），宿主半由 Go 按同一契约实现；与插件重叠的自研面退役，后期不再自己对齐界面。侧聊 / 终端 / 子代理三 tab 纳入本批（翻 D02）。图片保留 gaea 自研预览，**产物页暂时保留**，进度计划页删除。**2026-12-05 晚间再翻案**：Office（DOCX/XLSX/PPTX）只挂上游 viewer，手写 Office 浏览回退退役，插件故障只报错/重试；PDF 走浏览器原生 viewer。D04（工作区围栏）已在新宿主落实，主区通用文本预览已交官方编辑器 |
+| D12 | **2026-12-06（用户质疑后实测定案）**：右栏 XLSX 样式继续走 gaea 增强包（上游 Office 插件源码 0.1.2 `fbafdc6` + gaea ExcelJS 转换器；npm 0.2.0 无源码，与 0.1.2 全量对比仅 101 行压缩格式差异），**勿再因「上游在 DSH 里正常」推翻**——DSH 里带样式的表格由 DSH 核心 `@deepseek-ai/dsh-client-ui-sidebar-documentpreview`（FortuneSheet）绘制，官方 Office 插件转换器本身不出样式（`styles: {}`）。增强包回归（表尾丢行 / 通底合并展开 / 图表文件打不开 / 共享公式）已在 `C:\AI\re\dsh-plugin-better-sidebar-plugin-office` 分支 `gae/xlsx-style-fidelity` 修复；`sync-dsh-preview-plugins.mjs` 的 meta/NOTICE 以 `gaePatch` 如实声明「非 npm 原包」。显示 / 渲染类结论须先在真实软件里看 |
 
 ## 11. 迭代台账
 
@@ -751,21 +752,26 @@ go vet ./internal/gaea/workbench ./internal/app
 | 手写 Office 浏览回退退役 | 2026-12-05 | ✅ 已重装机 | 办公主预览/右栏的 DOCX / XLSX / PPTX 只走 DSH viewer；删除 DocxPreview / XlsxPreview / PptxOutline / PptxEditPanel 接线及全部原生兜底状态，插件故障只显示错误与重试；PDF 原生查看保持独立 | 前端 7058 modules / 31.19s；Wails 42.372s；定向 **32/32**；tsc / 目标 ESLint / smoke 200；装机 PID **35900**；exe `C9D0D68A…F65D`；四件一致；新装机版实际复开带格式 XLSX |
 | 右栏工作台打包 | 2026-12-05 | ✅ 已提交、独立打包并装机 | 提交 `a83f0f4b`；整批包含产物卡片、分栏/全屏、GenUI、参数桥、Office/Audio/Video 插件、Office 回退退役与 PDF 原生查看。资料库 / 文学独立 Office 入口仍保留 | clean worktree 前端 7058 modules / 38.56s；Wails 49.196s；smoke 200；全量前端首跑 4813/4817，4 处旧断言/外观契约修复后 clean 定向 **71/71**；Go sidebarhost 通过；装机 PID **17416**；包 `gaea-sidebar-workbench-20261205-a83f0f4b`，exe `681527CB…1D6F`；四件一致；6 条 SHA256SUMS 全 OK |
 
+| 右栏梳理落地批 | 2026-12-06 | ✅ 已提交并装机 | 四笔 `9153eb4c` / `554bffbb` / `656c9012` / `442d113b`：二进制写保护（WriteText 拒写二进制 + `.doc/.xls/.pdf` 转换预览不给「编辑」）；`body[data-ds-dark-theme]` 应用级常驻；变更面板补四个办公写工具；子代理目录补 `createdAt`；office 增强包回归修复（表尾丢行 / 通底合并展开 314 万格 / 图表文件打不开 / 共享公式），meta/NOTICE 以 `gaePatch` 如实声明来源（D12） | 前端 7058 modules / 28.89s；Wails 63.4s；smoke 200；包 `gaea-sidebar-fixes-20261206-442d113b`，exe `869E83F0…E556`；装机 **INSTALL OK** PID **43176**；四件三方对账一致；SHA256SUMS 6 项全 OK。余 = 真机走查、push 待令 |
+
 ## 12. 下一会话建议提示词
 
 需要继续代码时，新会话可直接使用：
 
 ```text
 先读 .gaea/AGENTS.md、.gaea/progress.md、.gaea/todos.md 和
-docs/gaea-better-sidebar-go-iteration-2026-11.md。
-2026-12-05 已改道：右栏挂官方 dsh-better-sidebar npm 产物（宿主门面 + Go 宿主半），
-第 1~3 步、多板块共宿主、4-1a、4-1b、4-2 与收口补刀已完成并装机。提交 `8b64f3ce`，
-当前 51 实现 / 2 降级 / 0 缓期，真壳探针 27/27；仅 teams 2 因 gaea 无共享任务板。
-「上游参数桥 + 侧边卡片设置」及「产物卡片 + 面板布局」均已落码并随主树日常构建装机；
-产物侧先按 in-app browser 的 `?mock=1` 演示流走查布局与操作。下一步真壳目检参数写入、
-侧聊恢复与办公 / 文学切换。
-下一步优先真机走查侧聊多页 / 取消 / 冷恢复、子代理「查看转录」与普通文本预览分流；
-终端另立 ConPTY 专项。
+docs/gaea-better-sidebar-go-iteration-2026-11.md（§10 的 D12、§11 末行）。
+2026-12-06 状态：右栏梳理落地批已提交（四笔至 `442d113b`）并干净树打包装机
+（包 `gaea-sidebar-fixes-20261206-442d113b`，装机 INSTALL OK PID 43176，
+exe `869E83F0…E556`，四件三方对账一致）。内容：二进制写保护、深色属性应用级
+常驻、变更面板认办公写工具、子代理目录 createdAt、office 增强包回归修复
+（表尾丢行 / 通底合并展开 / 图表文件打不开 / 共享公式）。
+XLSX 路线已定（D12）：增强包有效，勿翻；显示/渲染类结论先打开真实软件看。
+下一步优先真机走查：
+.doc/.xls/.pdf 无「编辑」按钮；深色下右栏样式；AI 改 Office 文件后变更面板可见；
+`03_实施过程/进度计划/_task_list_adj.xlsx`（原打不开）与
+`金具厂地块土壤修复资料清单.xlsx`（原卡顿）。
+随后 B：继续梳理余项（清单见 .gaea/progress.md 的 2026-12-06 节「余项」）。
 先检查当前工作树；不自行重开已拒绝项；产物页是「暂时保留」，勿删。
 本次只做 <批次号/功能>，按文档的验收标准和构建纪律执行；
 完成后同步本文台账、progress、todos 和 docs 索引。

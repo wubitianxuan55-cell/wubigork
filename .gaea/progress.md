@@ -1,3 +1,17 @@
+## 2026-12-06 右栏梳理落地批（已提交 442d113b 并打包装机）
+
+- **背景更正**：12-05 晚「XLSX 问题不在 Gaea 挂载」只对 Office 插件成立。实看 DSH（官方 0.2.0 原包在位）确认：DSH 里带样式的表格由 DSH 核心 `@deepseek-ai/dsh-client-ui-sidebar-documentpreview`（FortuneSheet）绘制，不是 Office 插件；官方 Office 插件转换器确实不出样式（`styles: {}`）。所以 gaea 的增强包有效且必要，「三选一」与「换回官方原包」作废。增强包基线 = 上游源码 0.1.2（`fbafdc6`）；npm 0.2.0 无源码，与 0.1.2 全量对比仅 101 行压缩格式差异。
+- **二进制写保护（P0）**：`workbench.WriteText` 对二进制目标拒写（`likelyBinary` 增 PDF / OLE / ZIP 等魔数表，读路径同步标记）；`FilePreview` 对 `.doc/.xls/.pdf` 的转换 markdown 不再给「编辑」。
+- **深色属性**：`body[data-ds-dark-theme]` 改由应用根 `UpstreamThemeFlag` 常驻镜像 `darkMode`，不再随上下文视图卸载而消失。
+- **数据映射**：变更面板白名单补 `docx_apply / pptx_apply / xlsx_apply / office_save`（写入层）；子代理目录条目补上游必需的 `createdAt`（毫秒）。
+- **增强包回归**（fork 分支 `gae/xlsx-style-fidelity` @ `751c37a`，补丁 `work/0001-xlsx-style-fidelity-regression-fixes.patch`）：表尾丢行（遍历上界）、通底合并区展开 314 万格、只含图表的文件打不开（去图表重试）、共享公式从格公式。26 单测绿、tsc 绿；41 个黄甲真实工作簿端到端：全部可开、内容格零丢失、最大 cellData 4717 条、常驻堆 +40MB。新 `office.js` 21,449,353 B / SHA256 `9f82d9ff…`，已同步进 gaea 与 DSH profile；`sync-dsh-preview-plugins.mjs` 的 meta/NOTICE 新增 `gaePatch` 如实声明来源。
+- **验证**：`tsc -b`、目标 ESLint、前端生产构建（7058 modules / 29.02s）、`go build` + `go vet`（workbench / app，ucrt64）、前端定向 20 文件 147 例等全绿。
+- **提交与装机（2026-12-06 凌晨，用户令「提交 → 干净树打包 → 装机」）**：四笔 `9153eb4c`（二进制写保护）/`554bffbb`（深色属性常驻）/`656c9012`（变更面板认办公写工具+子代理目录 createdAt）/`442d113b`（office 增强包+meta/NOTICE 如实）。干净树 `.worktrees/pkg-442d113b`（detach，node_modules junction，已按纪律摘除后删树）：前端 7058 modules / 28.89s、`wails build -s -ldflags "-s -w" -trimpath` 63.4s、build time 00:39:13。冒烟 payload 路径 200；包 `releases/gaea-sidebar-fixes-20261206-442d113b/`（PACKAGE-INFO / SHA256SUMS 6 项全 OK / payload.zip `DF359DD6…` 43MB / source-442d113b.zip `442D74B0…` 805MB）；装机 `INSTALL OK` PID **43176**（00:39:32 > 构建时刻）；exe `869E83F055F44E11DD58A8076ACE829B402914670CE927160D148C721BDEE556`，四件 payload / `build/bin` / `C:\AI\gaea-app` 三方对账一致（回写纪律已执行）。
+- **下个会话入口**：真机走查（.doc/.xls/.pdf 无「编辑」钮；深色下右栏样式；AI 改 Office 文件后变更面板可见；`03_实施过程/进度计划/_task_list_adj.xlsx` 原打不开、`金具厂地块土壤修复资料清单.xlsx` 原卡顿，验修复）；随后交接档 §12 的 B（余项）。push 待令。
+- **改动文件（16 改 + 2 新，未提交；建议按类分开提交，增强包单独一笔）**：二进制写保护 `internal/gaea/workbench/text.go`（+ `text_binary_guard_test.go`）、`frontend/src/gaea/components/FilePreview.tsx`（+ `.test.tsx`）；深色属性 `frontend/src/gaea/contextui/mount/upstreamTheme.ts`（+ `.test.tsx`）、`frontend/src/gaea/App.tsx`；映射 `frontend/src/gaea/lib/changes.ts`、`frontend/src/gaea/contextui/adapter/sessionsFace.ts`（+ `adapter.test.ts`、`betterSidebar/members.test.ts`）；增强包 `frontend/public/vendor/dsh-preview-plugins/office.js`、`NOTICE.md`、`preview-plugins.meta.json`、`scripts/sync-dsh-preview-plugins.mjs`；记录 `.gaea/{AGENTS,progress,todos}.md`、`docs/gaea-better-sidebar-go-iteration-2026-11.md`（D12 + 台账 + §12）。
+- **余项（梳理计划未动）**：树中定位默认静默失效（上游 `agentOpenTools` 默认 false，Go 把 locate 降级成父目录）；`changes.ops` 恒空（`EventSource` 无实现）；侧聊翻译只出 5/14 种事件、`tool/result` 无 isError；`autoOpenSubagent` 默认开且控制器无 `isExpanded`，任务页顶替当前页；Menu 替身不支持 submenu；两板块共用 `gaea.rightPanel.v1:tabsEnabled`（`lib/workspaceTabs.ts`）；侧聊 contentId 前缀、`sessions.fork` 与任务页刷新空桩。待拍板池：增强包 AGPL 安排、另存为新会话、文学 Office 路线、i18n。
+- **下个会话入口**：真机走查清单见上；随后交接档 §12 的 B（余项）。push 待令。
+
 ## 2026-12-05 右栏工作台与上游预览交付包（a83f0f4b）
 
 - **用户令**：「很好，我们手搓的office浏览可以删除了」。本刀把 Gaea 主预览 / 右侧工作台里 DOCX / XLSX / PPTX 的原生 viewer 回退路径拔除，Office 扩展名只进入上游 DSH viewer；插件宿主未就绪、运行时禁用、viewer 未认领或组件异常时，页面明确显示插件错误与重试，不再出现「切回 Gaea 原生预览」。
