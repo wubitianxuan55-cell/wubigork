@@ -312,11 +312,12 @@ gaea 是 Windows 桌面端「通用办公」AI 助手（Wails v2：Go 1.26 后�
 - 仍适用的教训：Radeon 8060S 这类核显上 ROCm PyTorch 追不上速度，Vulkan + ggml 才是突破口；
   HuggingFace 直连与 hf-mirror 常不通，ModelScope 直链快。
 
-## 版本状态（当前水位，2026-11-24）
+## 版本状态（当前水位，2026-12-05）
 
 - 产品版本 **4.544.0**（2026-11-17 发版）；之后都是日常装机包，不抬号。版本真源=`wails.json` 的 `productVersion`。
 - 2026-11-24 起 main 已全量推送（当时与 origin 一致）；装机位 `C:\AI\gaea-app` =
-  包 `releases/gaea-proposal-library-20261124-ddce2d4a/`（知识库退役 + 方案库一级板块 + 文学反馈批）。
+  包 `releases/gaea-sidebar-workbench-20261205-a83f0f4b/`（右侧工作台 + 上游预览插件 +
+  GenUI + 产物/变更布局；代码提交 `a83f0f4b`，装机 PID 17416）。
 - 各线最新进度、包记录与挂池看 `.gaea/progress.md` 顶部和 `.gaea/todos.md`，本节不逐条复述。
 
 ## 版本状态（历史存档）

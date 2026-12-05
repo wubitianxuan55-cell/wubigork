@@ -1,11 +1,13 @@
-## 2026-12-05 右栏手写 Office 浏览回退退役（已重装机）
+## 2026-12-05 右栏工作台与上游预览交付包（a83f0f4b）
 
 - **用户令**：「很好，我们手搓的office浏览可以删除了」。本刀把 Gaea 主预览 / 右侧工作台里 DOCX / XLSX / PPTX 的原生 viewer 回退路径拔除，Office 扩展名只进入上游 DSH viewer；插件宿主未就绪、运行时禁用、viewer 未认领或组件异常时，页面明确显示插件错误与重试，不再出现「切回 Gaea 原生预览」。
 - **代码收口**：`FilePreview.tsx` 删除 `DocxPreview / XlsxPreview / PptxOutline / PptxEditPanel` 的 Office 渲染接线，以及原生兜底状态、PPTX 页锚点/编辑面板状态；Office 插件路由不再依赖 `previewPlugins.enabled` 预判，确保插件关闭时也不会先落到旧 viewer。PDF 浏览器原生查看与它的页面兜底保持独立。
-- **测试**：`FilePreview + previewPlugins` **32/32**；新增「Office 插件不可用时不回退 Gaea 手写预览」断言，旧 PPTX 原生缩略/大纲/懒加载用例随回退链退役删除。`tsc -b`、目标 ESLint 均通过。
-- **构建装机**：前端生产构建 **7058 modules / 31.19s**；ucrt64 + `CGO_ENABLED=1` + 系统 TMP/TEMP 下 Wails **42.372s**（bindings 未跳过）；正式路径冒烟 `/api/health` 200。装机 PID **35900**（启动 21:22:14），exe SHA256 **`C9D0D68A4686361DEE9E96EAE9B7437FCB85EC9578725C84E1834EDFD7E3F65D`**；`build/bin` 与 `C:\AI\gaea-app` 四件逐项一致。
-- **真机验收**：新装机版右侧面板重新打开 `交付/黄甲竣工报告待补资料清单(1).xlsx`，Univer 工作表、样式、公式栏与标签正常，说明删除回落链未影响上游 Office 渲染。
-- **边界**：资料库 `FilePreviewModal` 与文学板块仍引用各自的原生 Office 组件，属于独立预览入口；本刀只退役办公主预览 / 右栏这块。未提交、未 push、未另打独立包。
+- **提交**：右栏整批（产物卡片、分栏/全屏、GenUI、参数桥、预览插件、Office/PDF 收口与回退退役）收成一笔 **`a83f0f4bdd0a981b9c4e533117a157bb039851cb`**，111 files。独立分支工作树 `codex/sidebar-workbench-20261205` / `C:\Users\wubi\.codex\worktrees\sidebar-workbench\wubigrok` 从该提交干净构建。
+- **测试**：全量前端首跑 **509 文件 / 4817 例**，4813 通过、4 失败；4 项均为旧 Office 断言或外观契约。修正后定向 39/39，clean worktree 扩到 **6 文件 71/71**；`tsc -b`、目标 ESLint、`go test ./internal/gaea/sidebarhost` 通过。`ci.ps1 -Quick` 的 go build/vet 通过，`golangci-lint` 被既有 115 条存量问题拦住（本次新增面未产生 ESLint 错误）。
+- **干净构建**：前端 **7058 modules / 38.56s**；ucrt64 + `CGO_ENABLED=1` + 系统 TMP/TEMP 下 Wails **49.196s**（bindings 未跳过）。正式 payload 冒烟 `/api/health` 200（PID 36220 已回收），装机 **PID 17416**（启动 21:37:54，晚于构建 21:36:30）；payload、主树 `build/bin`、`C:\AI\gaea-app` 四件 SHA256 逐项一致。
+- **包记录**：`releases/gaea-sidebar-workbench-20261205-a83f0f4b/`。exe 106,385,920 B / SHA256 **`681527CB81E818C2485BBC038E37E0D743A1ADC4E26790159584B0C14F991D6F`**；payload ZIP 45,366,664 B / **`7E2703109007326315430BBBF47BBC4E415D55DFF45A5AC33E8AC9E90962AB9C`**；源码 ZIP 843,584,018 B / 7414 entries / **`6B0A991032874F17834FDB16568CF0EA23EFF4CD1DEBC01C1EA8580CB49DBFD3`**。`PACKAGE-INFO.md` 与 `SHA256SUMS` 已落包，`sha256sum -c` 6/6 OK。
+- **真机验收**：打包装机版右侧实际打开 `交付/黄甲竣工报告待补资料清单(1).xlsx`，Univer 工作表、样式、公式栏与标签正常；Office 手写回退不再出现。
+- **边界**：资料库 `FilePreviewModal` 与文学板块仍引用各自的原生 Office 组件，属于独立预览入口；本批只退役办公主预览 / 右栏。代码分支 `main` 已提交，未 push；包目录按仓库约定只留本机、不入 Git。
 
 ## 2026-12-05 右栏 Office / PDF 上游预览收口（已装机）
 

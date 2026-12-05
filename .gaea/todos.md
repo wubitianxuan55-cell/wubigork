@@ -1,6 +1,7 @@
 # 任务进度
 
-> 最后更新: 2026-12-05：**右栏手写 Office 浏览回退已退役并重装机**——DOCX/XLSX/PPTX 现在只走上游 DSH Office 0.2.0 viewer；插件不可用就明确报错/重试，不再切换或回落到 Gaea 原生 Office viewer。增强 XLSX 样式映射与 PDF Blob 原生查看保持不变。验证 32/32、tsc/ESLint、前端 7058 modules、Wails 42.372s、冒烟 200；装机 PID 35900，exe `C9D0D68A…F65D`，四件哈希一致。余 = 未提交、未独立打包。
+> 最后更新: 2026-12-05：**右栏工作台与上游预览已提交并独立打包装机**——提交 `a83f0f4b`；干净树前端 7058 modules / 38.56s、Wails 49.196s、payload 冒烟 200；包 `releases/gaea-sidebar-workbench-20261205-a83f0f4b/`，装机 PID 17416。Office 只走上游 viewer，手写 Office 回退退役；ExcelJS 样式映射、PDF 原生查看和两格工作台一并入包。四件 SHA256、payload ZIP、源码 ZIP 与 `SHA256SUMS` 已落盘并核对。余 = 代码未 push。
+> 旧注（2026-12-05）：**右栏手写 Office 浏览回退已退役并重装机**——DOCX/XLSX/PPTX 现在只走上游 DSH Office 0.2.0 viewer；插件不可用就明确报错/重试，不再切换或回落到 Gaea 原生 Office viewer。增强 XLSX 样式映射与 PDF Blob 原生查看保持不变。验证 32/32、tsc/ESLint、前端 7058 modules、Wails 42.372s、冒烟 200；装机 PID 35900，exe `C9D0D68A…F65D`，四件哈希一致。余 = 未提交、未独立打包。
 > 旧注（2026-12-05）：**右栏 Office / PDF 已改上游预览优先并完成真机验收**——DOCX/XLSX/PPTX 默认直接渲染 DSH Office 0.2.0，移除手动预览切换，Gaea 原生只作插件故障兜底；增强 XLSX 恢复字体、填充、边框、对齐、数字格式、行高列宽、合并单元格和冻结窗格；PDF 改浏览器原生 Blob 查看器，实际 294 页矢量文档可正常分页缩放。ExcelJS 4.4.0 许可证已纳入离线同步校验。验证 37/37、tsc/构建/Wails/冒烟通过，装机 PID 44580，四件哈希与 `C:\AI\gaea-app` 一致。余 = 未提交、未独立打包。
 > 旧注（2026-12-05）：**右侧面板已补双格分栏 + 全屏，并安装 DSH 推荐的 Office / 音频 / 视频预览插件**——分栏最多两格、可拖拽/键盘调宽、焦点决定新页签落点，全屏保留全局导航并随会话持久化。Office 0.2.0 / Audio 0.1.0 / Video 0.1.5 已进入 DSH `web` profile。相关 71/71、tsc/ESLint、前端 build、Wails/冒烟/装机全绿，PID 45992；真机已实际切换分栏与全屏。
 > 旧注（2026-12-05）：**右栏产物卡片与布局已优化并装机**——三列卡面、路径常显、1-based 轮次、验收进度线、固定更多操作菜单；窄栏标题/操作自动分两行，宽栏产物两列；文件变更改为横向筛选 + 写入/编辑/读取三组，宽栏并排、窄栏单列；输入框上方旧交付停靠条及其组件/样式已删除。相关 63/63、tsc/ESLint、前端 build、Wails/冒烟/装机全绿，PID 40464；实际界面已用 `?mock=1` 走查。
@@ -21,6 +22,7 @@
 
 | 状态 | 任务 |
 |------|------|
+| ✅ | **右栏工作台与上游预览交付包（2026-12-05，提交 a83f0f4b，已装机 PID 17416）**：111 files；产物卡片/分栏全屏/GenUI/参数桥/Office-Audio-Video 插件/PDF 原生查看统一入包。clean worktree 前端 7058 modules / 38.56s、Wails 49.196s、smoke 200；前端全量首跑 4813/4817，4 处旧断言/外观契约修复后 clean 定向 71/71；Go sidebarhost 通过。包 `gaea-sidebar-workbench-20261205-a83f0f4b`，exe `681527CB…1D6F`，payload/build/bin/装机位四件一致；`PACKAGE-INFO.md`、`SHA256SUMS`、payload ZIP、source ZIP 全记录。余 = 未 push |
 | ✅ | **右栏手写 Office 浏览回退退役（2026-12-05，已重装机 PID 35900）**：Office 扩展名只进上游 DSH viewer，删除办公 `FilePreview` 的 Docx/Xlsx/PptxOutline/PptxEditPanel 回退接线与全部原生兜底状态；插件故障只显示错误和重试。新增无回退断言，旧 PPTX 原生浏览用例随回退链删除。32/32、tsc/ESLint、前端 7058 modules、Wails 42.372s、冒烟 200；exe `C9D0D68A…F65D`，四件一致；新装机版实际复开带格式 XLSX。余 = 未提交、未独立打包 |
 | ✅ | **右栏 Office / PDF 上游预览优先（2026-12-05，已装机 PID 44580）**：DOCX/XLSX/PPTX 默认 DSH Office viewer，移除手动预览切换，原生仅故障兜底；XLSX 增强 ExcelJS 样式映射；PDF 走 `/sidebar/file` → `application/pdf` Blob → 浏览器原生 iframe。ExcelJS 4.4.0 MIT 许可证纳入同步校验。真机目检带格式 XLSX 与 294 页 PDF；37/37、tsc、前端/Wails 构建、冒烟通过；四件哈希与 `C:\AI\gaea-app` 一致。余 = 未提交、未独立打包 |
 | ✅ | **右栏双格分栏 + 全屏 + DSH 预览插件（2026-12-05，已装机 PID 45992）**：办公/文学共用两格状态机；分栏/合并、20%–80% 拖拽与左右键 3%、焦点落点、右格关闭自动合并、全屏与关闭退出均持久化；插件页按 `onlyTabs` 分格挂载。DSH `web` profile 已装 Office 0.2.0 / Audio 0.1.0 / Video 0.1.5，只给 `protobufjs` 放开构建脚本。验证：6 文件 71/71、tsc/目标 ESLint、前端 7056 modules、Wails 1m55.245s、冒烟 200、真机分栏/全屏实点；exe `AC6E53B2…D6C0`。余 = 未提交、未打独立包 |
