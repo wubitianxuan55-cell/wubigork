@@ -200,8 +200,10 @@ export function FilePreview({
     return () => window.clearTimeout(id);
   }, [autoRefreshedAt]);
 
-  // 可编辑 = 纯文本/markdown 预览且未截断（截断内容不完整，写回会丢数据）
-  const editable = preview !== null && !loading && !editing &&
+  // 可编辑 = 纯文本/markdown 预览且未截断（截断内容不完整，写回会丢数据）；
+  // .doc/.xls/.pdf 的 markdown 是转换产物，写回会覆盖原文件（后端 WriteText 同样拒写）
+  const convertedBinary = /\.(doc|xls|pdf)$/i.test(relPath ?? "");
+  const editable = preview !== null && !loading && !editing && !convertedBinary &&
     (preview.kind === "markdown" || preview.kind === "text");
   const markdownHeadings = useMemo(
     () => preview?.kind === "markdown" ? extractMarkdownOutline(preview.body) : [],

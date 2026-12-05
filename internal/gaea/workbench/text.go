@@ -200,6 +200,9 @@ func WriteText(root, rel, content string, expectedMtimeMs int64) (WriteResult, e
 	}
 	_ = f.Close()
 	kind := detectEncodingSample(sample)
+	if likelyBinary(sample, kind) {
+		return WriteResult{}, fmt.Errorf("目标是二进制文件，不能按文本保存: %s", slashRel(cleanRel))
+	}
 	eol := detectEOL(sample, kind)
 	normalized := strings.ReplaceAll(content, "\r\n", "\n")
 	normalized = strings.ReplaceAll(normalized, "\r", "\n")
@@ -301,12 +304,37 @@ func resolveWritable(root, rel string) (string, string, error) {
 	return abs, cleanRel, nil
 }
 
+// binaryMagic holds the signatures of container formats whose opening bytes
+// are printable, so the control-byte heuristic alone would let an editor save
+// run over them (PDF, OLE compound documents, archives, images).
+var binaryMagic = [][]byte{
+	[]byte("%PDF"),
+	{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, // OLE: legacy Office
+	[]byte("PK\x03\x04"), []byte("PK\x05\x06"), []byte("PK\x07\x08"), // ZIP containers
+	[]byte("\x89PNG"), []byte("\xFF\xD8\xFF"), []byte("GIF8"), []byte("RIFF"),
+	[]byte("Rar!\x1A\x07"), []byte("7z\xBC\xAF\x27\x1C"),
+	[]byte("\x1F\x8B"), []byte("BZh"), []byte("\xFD7zXZ\x00"),
+	[]byte("\x7FELF"), []byte("SQLite format 3\x00"),
+}
+
+func hasBinaryMagic(sample []byte) bool {
+	for _, magic := range binaryMagic {
+		if bytes.HasPrefix(sample, magic) {
+			return true
+		}
+	}
+	return false
+}
+
 func likelyBinary(sample []byte, kind fileenc.Kind) bool {
-	switch kind {
-	case fileenc.UTF16LE, fileenc.UTF16BE, fileenc.UTF16LENoBOM, fileenc.UTF16BENoBOM:
+	if len(sample) == 0 {
 		return false
 	}
-	if len(sample) == 0 {
+	if hasBinaryMagic(sample) {
+		return true
+	}
+	switch kind {
+	case fileenc.UTF16LE, fileenc.UTF16BE, fileenc.UTF16LENoBOM, fileenc.UTF16BENoBOM:
 		return false
 	}
 	var controls, nuls int

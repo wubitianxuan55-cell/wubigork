@@ -203,6 +203,15 @@ describe("FilePreview 工作区内联编辑（C5）", () => {
     await waitFor(() => expect(screen.queryByText("编辑")).toBeNull());
   });
 
+  it(".doc/.xls/.pdf 的转换 markdown 不提供编辑（写回会覆盖原二进制文件）", async () => {
+    for (const path of ["交付/报告.doc", "台账.xls", "方案.pdf"]) {
+      const { unmount } = render(wrap(<FilePreview relPath={path} onClose={() => {}} />));
+      expect(await screen.findByText("旧内容")).toBeTruthy();
+      expect(screen.queryByText("编辑")).toBeNull();
+      unmount();
+    }
+  });
+
   it("截断的预览通过完整读取进入编辑，不拿截断正文写回", async () => {
     mocks.preview = { ...markdownPreview(), truncated: true, size: 5 * 1024 * 1024 };
     render(wrap(<FilePreview relPath="big.md" onClose={() => {}} />));
