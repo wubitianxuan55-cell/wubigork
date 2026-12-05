@@ -307,7 +307,8 @@ func NewManager(xaiAPIKey, deepseekKey string) *Manager {
 		Icon:    "desktop",
 		IsLocal: true,
 		// Strata 开源推理引擎（独立项目 C:\AI\gaea-ENGINES\strata\repo；gaea 侧
-		// 只保留 qwen3.8-flash-next-uncensored 冷启动档，见 app/strata_proc.go）。
+		// 档位目录见 app/strata_proc.go——2026-12-05 起为 Qwen4-35B-A3B 官方
+		// .strata Ultra 包，走 strata-q4-lite 形状引擎）。
 		// 8080 被 herdsman 占用，setup 装在 8091；免鉴权（Key 留空即不带
 		// Authorization 头）。模型清单随引擎加载状态变化，DefaultModel 留空
 		// 由刷新 /models 后取首个（TestConnection 同口径）。
