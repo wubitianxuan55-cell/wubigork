@@ -1,11 +1,14 @@
-## 2026-12-05 better-sidebar 4-1 收口补刀：工作区围栏 + 主区文本预览分流（未提交、未重装机）
+## 2026-12-05 better-sidebar 4-1 收口补刀：工作区围栏 + 主区文本预览分流（已提交、已装机）
 
 - **用户输入**：截图的 4-1/4-2 实施清单。逐项对账后，七方法、事件翻译 / 子代理树、树中定位、侧聊已完成；本轮补剩余两项代码缺口——`/sidebar/*` 工作区围栏、主区大预览通用文本交插件编辑器。
 - **工作区围栏**：桌面宿主开启 `RequireRegisteredRoot`；`session.* / fs.* / git.* / archive.* / changes.ops / subagents.live / sidechat.* / file/write/upload/html` 不再回落默认工作区或客户端 `cwd` 提示。所有文件目标先做词法根内检查，再用「最近存在父级 realpath」防 symlink 逃逸；Git 仓库与 linked worktree、外部 reveal 同样只能落在已登记根内。
 - **注销旧席位**：新增 `GaeaSidebarRemoveSession`；办公 / 文学切会话时主动注销旧命名会话根，避免旧工作区在切走后仍可访问。绑定面 667 → **668**。
 - **真壳探针**：`hostProbe.ts` 的新增 api 阶段断言未登记会话即使自带 `cwd` 也回 403、词法越根读回 403；原有 25 项探针扩展为 27 项。
 - **主区预览分流**：新增 `shouldDelegateMainPreview` 纯函数；通用文本 / 代码 / JSON / CSV / 无扩展名文件从主区 `CodeEditor / <pre>` 分支改开官方右栏编辑器。Markdown / MDX / JSONL / HTML 专用阅读面、Office / PDF / 图片、CAD / drawio、`.gsched.json` 保持原主区体验。
-- **验证**：strict workspace / traversal / symlink / external reveal / session removal 回归绿；前端 preview delegate + hook 定向 9/9；`tsc -b` 0；sidebarhost 相关包与 vet 绿；绑定漂移检查 668 绿。Wails 构建 / 装机 / 真壳探针 / 提交见下方收口记录。
+- **验证**：strict workspace / traversal / symlink / external reveal / session removal 回归绿；前端 preview delegate + hook 定向 9/9；`tsc -b` 0；sidebarhost 相关包与 vet 绿；绑定漂移检查 668 绿。
+- **提交与干净树构建**：代码提交 **`8b64f3ce`**；`.worktrees/pkg-8b64f3ce` 独立干净树前端 build 7051 modules / 38.64s，`wails build` 55.735s（ucrt64 / CGO=1 / bindings 未跳过）。正式 payload 冒烟 `/api/health` 200（PID 38284 已回收），装机 **PID 43172**，启动时间晚于构建；包 `releases/gaea-better-sidebar-20261205-8b64f3ce/`。
+- **真壳探针**：**27 / 27** 全绿，含未登记会话 403 与越根 403；fetch metadata 未透传、信任闸按 Origin/Referer 失败关闭。证据 `C:\AI\re\dsh-better-sidebar\evidence\shell-probe-2026-12-05-step4-4-2-8b64f3ce.json`（SHA256 `3AC45D7D…E3`）。
+- **哈希**：exe `3D6AE71A69803B44DB33D2C9CA96F9158A8A31EE9ADB1173F9EBDB5B132B6CA7`；zip `2E7DDAB47614BDE6FCA0084DAF864DDAAF3A2416DD7D01AC9D7F21BF01F1BD0D`；源码包 `4C0ADC3412D98C72CF9EB7120461F71F46D1CD75E359A5CBC80676D2BFC53B10`（已排除 `releases/`）。payload / 主树 `build/bin` / 装机位四件逐项一致。
 
 ## 2026-12-05 better-sidebar 第4步 4-2：侧聊与子会话历史尾（未提交、未重装机）
 

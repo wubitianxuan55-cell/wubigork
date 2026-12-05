@@ -9,7 +9,7 @@
 >
 > 上游基线：`dsh-better-sidebar v0.33.0`，解析后 commit `0f4b87c49dc6ae4aef7371be0a78f9d277a7b4e0`（2026-11-24；参考克隆 `C:\AI\re\dsh-better-sidebar`）。
 >
-> 当前批次：**改道挂官方插件（2026-12-05 用户令）——第 1~3 步、多板块共宿主、4-1a、4-1b、4-2 与收口补刀已落码**：Git 模型目录 / 钉选 / 提交说明、ZIP 归档、自定义协议外部打开、workflow 空表、产物「树中定位」、官方子代理树 / `subagents.live`、9 个 `sidechat.*`、侧聊 WS、子会话历史尾、登记会话根围栏、主区通用文本预览交官方编辑器均接通；当前方法面 **51 实现 / 2 降级 / 0 缓期**（未提交、未重装机），绑定 668。剩余 teams 2 因 gaea 无共享任务板；终端另立 ConPTY 专项。细目见 §6 X1、§10 D11 与 §11 台账。
+> 当前批次：**改道挂官方插件（2026-12-05 用户令）——第 1~3 步、多板块共宿主、4-1a、4-1b、4-2 与收口补刀已完成并装机**：Git 模型目录 / 钉选 / 提交说明、ZIP 归档、自定义协议外部打开、workflow 空表、产物「树中定位」、官方子代理树 / `subagents.live`、9 个 `sidechat.*`、侧聊 WS、子会话历史尾、登记会话根围栏、主区通用文本预览交官方编辑器均接通；当前方法面 **51 实现 / 2 降级 / 0 缓期**，绑定 668。提交 `8b64f3ce`，包 `gaea-better-sidebar-20261205-8b64f3ce`，真壳 27/27。剩余 teams 2 因 gaea 无共享任务板；终端另立 ConPTY 专项。细目见 §6 X1、§10 D11 与 §11 台账。
 > 上一批次：路线图 F/F2/F3/G1/G2 全清并入 main + 真机双实证 + 全仓验证扫全绿 + 右栏运行时扩展注册（2026-12-03）；右栏不再是静态枚举：内置 Tab 与运行时扩展统一进动态注册快照，外部 Tab/viewer 必须使用命名空间 id，文件数据仍只经宿主 Preview/Wails 围栏。
 > W1 三选项（A/B/C）待拍板（决策备忘 `docs/gaea-w1-bottom-workbench-decision-2026-11.md`）；X1 维持产品门；发版门欠账（v4.530~543 十四版折段）考古表见 day-log 2026-11-13 §13。
 
@@ -737,7 +737,7 @@ go vet ./internal/gaea/workbench ./internal/app
 | 4-1a 七个小方法 | 2026-12-05 | 🟡 工作树候选 | 模型目录/钉选/提交说明；stdlib ZIP 构建/状态/下载一次；reveal/自定义协议外部打开；workflow 空表；方法面 41 实现 / 12 降级 / 0 缓期 | `sidebarhost` 23 测试全绿 + vet 0；app CGO=0 编译 + `TestSidebar*` / `TestBindingsCompleteness` 绿；diff 卫生绿；未做 Wails / 装机 / 真机 |
 | 4-1b 树中定位 + 子代理 tab | 2026-12-05 | 🟡 工作树候选 | 产物行 / `sidebar_open(directory)` → 官方 `agent-opens` 父目录文件窗口；官方子代理树 + 嵌套 per-parent catalog + `subagents.live` 实时行；行内 `id` / 投影包装修正；假团队板关闭；方法面 42 实现 / 11 降级 / 0 缓期 | `tsc -b` 0；目标 ESLint 0；真插件 + 映射 10/10、contextui 21/21；sidebarhost 全包 + vet 0；app `TestSidebar*` / `TestBindingsCompleteness` 绿；`npm.cmd run build` 7050 modules / 29.09s；diff check 绿；未做 Wails / 装机 / 真机；历史尾留 4-2 |
 | 4-2 侧聊 + 子会话历史尾 | 2026-12-05 | 🟡 工作树候选 | TaskTool 持久 `sa_` 侧聊线程（空线程 / 父 seed / 串行 prompt / 队列 / 取消 / dispose / 冷恢复）；sidechat 9 方法与 WS 失效推送；sidecar route + 核心历史词表 + 8k 尾窗；官方 `subagentchat` 资源落到 gaea `SubagentPaneChat`；`Side:` 线程从父任务面过滤；方法面 51 实现 / 2 降级 / 0 缓期 | `tsc -b` 0；目标 ESLint 0；侧聊 / 历史尾前端 5 文件 52 例绿；`go test ./internal/gaea/agent ./internal/gaea/sidebarhost` 全绿；app 侧聊 / Sidebar / 绑定向定绿；`go vet` 三包 0；`npm.cmd run build` 7050 modules / 41.37s；绑定 667 与漂移检查绿；未做 Wails / 装机 / 真机；图片输入 / 推理强度下发未接 |
-| 4-1 收口补刀 | 2026-12-05 | 🟡 工作树候选 | `/sidebar/*` 只认登记根；切会话注销；文件 / Git / 归档 / changes / subagents / sidechat / reveal 根内围栏；词法 + realpath 防 symlink；主区通用文本预览交官方编辑器；绑定 668；真壳探针增至 27 项 | strict workspace / traversal / symlink / external reveal / session removal + preview 分流 9/9；`tsc` 0；target ESLint 0；sidebarhost 相关测试与 vet 绿；漂移检查 668 绿；Wails / 装机 / 真壳 / 提交见后续收口 |
+| 4-1 收口补刀 | 2026-12-05 | ✅ 已提交并装机 | `/sidebar/*` 只认登记根；切会话注销；文件 / Git / 归档 / changes / subagents / sidechat / reveal 根内围栏；词法 + realpath 防 symlink；主区通用文本预览交官方编辑器；绑定 668；方法面 51/2/0 | 提交 `8b64f3ce`；干净树前端 7051 modules / 38.64s + Wails 55.735s；payload 冒烟 200；装机 PID 43172；真壳 **27/27**，证据 `C:\AI\re\dsh-better-sidebar\evidence\shell-probe-2026-12-05-step4-4-2-8b64f3ce.json`；payload/build/bin/装机位四件哈希一致；包 `gaea-better-sidebar-20261205-8b64f3ce` |
 
 ## 12. 下一会话建议提示词
 
@@ -747,9 +747,10 @@ go vet ./internal/gaea/workbench ./internal/app
 先读 .gaea/AGENTS.md、.gaea/progress.md、.gaea/todos.md 和
 docs/gaea-better-sidebar-go-iteration-2026-11.md。
 2026-12-05 已改道：右栏挂官方 dsh-better-sidebar npm 产物（宿主门面 + Go 宿主半），
-第 1~3 步、多板块共宿主、4-1a、4-1b 与 4-2 已完成。当前 51 实现 / 2 降级 / 0 缓期，
-仅 teams 2 因 gaea 无共享任务板；终端另立 ConPTY 专项。下一步优先真机走查侧聊多页 /
-取消 / 冷恢复与子代理「查看转录」，再决定提交、打包装机或终端专项。
+第 1~3 步、多板块共宿主、4-1a、4-1b、4-2 与收口补刀已完成并装机。提交 `8b64f3ce`，
+当前 51 实现 / 2 降级 / 0 缓期，真壳探针 27/27；仅 teams 2 因 gaea 无共享任务板。
+下一步优先真机走查侧聊多页 / 取消 / 冷恢复、子代理「查看转录」与普通文本预览分流；
+终端另立 ConPTY 专项。
 先检查当前工作树；不自行重开已拒绝项；产物页是「暂时保留」，勿删。
 本次只做 <批次号/功能>，按文档的验收标准和构建纪律执行；
 完成后同步本文台账、progress、todos 和 docs 索引。
