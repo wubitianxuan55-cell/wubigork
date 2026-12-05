@@ -390,6 +390,11 @@ type TaskTool struct {
 	// [agent] subagent_max_depth 装配（缺省 DefaultSubagentMaxDepth，硬帽
 	// MaxSubagentMaxDepth）。零值=关闭，测试/旧装配零行为变化。
 	maxDepth int
+
+	// 侧聊线程：Start 先占一个持久 sa_ ref 并落 queued 侧车，后续 Prompt
+	// 复用同一 SubagentRun 顺序续写；Dispose 释放内存句柄但保留磁盘历史。
+	sidechatMu sync.Mutex
+	sidechats  map[string]*sidechatHandle
 }
 
 // SetSpill 开启子代理泄洪（boot 装配点按 [agent] tool_spill 调用）。

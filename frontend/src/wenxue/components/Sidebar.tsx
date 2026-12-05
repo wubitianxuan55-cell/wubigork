@@ -632,7 +632,13 @@ export function Sidebar({
         subscribeSubagentRuns(
           path,
           (runs, meta) => {
-            setSubagents((prev) => ({ ...prev, [path]: { status: meta.status, runs } }));
+            setSubagents((prev) => ({
+              ...prev,
+              [path]: {
+                status: meta.status,
+                runs: runs.filter((run) => !run.task?.trimStart().startsWith("Side: ")),
+              },
+            }));
           },
           { live: false },
         ),

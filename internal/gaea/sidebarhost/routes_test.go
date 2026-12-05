@@ -256,8 +256,8 @@ func TestAPIEnvelopeAndValidation(t *testing.T) {
 	if r := call(t, h, "fs.tree", map[string]any{"path": "x"}); !strings.Contains(string(r.raw), `missing or invalid`) {
 		t.Errorf("missing sessionId = %s", r.raw)
 	}
-	if r := call(t, h, "fs.tree", map[string]any{"sessionId": "s", "path": filepath.Join(t.TempDir(), "a.txt")}); code(t, r) != "fs-error" {
-		t.Errorf("列文件应 fs-error，得 %s", r.raw)
+	if r := call(t, h, "fs.tree", map[string]any{"sessionId": "s", "path": filepath.Join(t.TempDir(), "a.txt")}); r.status != http.StatusForbidden || code(t, r) != "forbidden" {
+		t.Errorf("越根列文件应 forbidden，得 %s", r.raw)
 	}
 	ok := call(t, h, "session.cwd", map[string]any{"sessionId": "s"})
 	v, _ := ok.body["value"].(map[string]any)
@@ -268,8 +268,8 @@ func TestAPIEnvelopeAndValidation(t *testing.T) {
 		t.Errorf("workflows.list 应是空表")
 	}
 	for method, want := range map[string]int{
-		"subagents.live": http.StatusServiceUnavailable, "sidechat.start": http.StatusServiceUnavailable,
-		"teams.taskCreate": http.StatusServiceUnavailable, "archive.build": http.StatusNotImplemented,
+		"sidechat.start":   http.StatusServiceUnavailable,
+		"teams.taskCreate": http.StatusServiceUnavailable,
 	} {
 		if r := call(t, h, method, map[string]any{"sessionId": "s"}); r.status != want {
 			t.Errorf("%s = %d, want %d", method, r.status, want)

@@ -41,8 +41,14 @@ describe('办公域「进度计划/CAD 图纸」命令面板入口（2026-11-14 
     expect(src).not.toMatch(/<ToolSheet/)
   })
 
-  it('App 已从 ../events 引入 FRONTEND_EVENTS + OPEN_TOOL_FLAG（§7.5 刀6 冷启补开用）', () => {
-    expect(src).toMatch(/import \{ FRONTEND_EVENTS, OPEN_TOOL_FLAG \} from "\.\.\/events"/)
+  it('App 已从 ../events 引入 emitFrontendEvent + FRONTEND_EVENTS + OPEN_TOOL_FLAG（§7.5 刀6 冷启补开用）', () => {
+    expect(src).toMatch(/import \{ emitFrontendEvent, FRONTEND_EVENTS, OPEN_TOOL_FLAG \} from "\.\.\/events"/)
+  })
+
+  it('openToolTab 对 schedule 改去完整的进度计划工作台页（2026-12-05 右栏进度计划页删除）', () => {
+    const body = src.split('const openToolTab = useCallback')[1]?.split('}, [openPaneView')[0] ?? ''
+    expect(body).toContain('if (tool === "schedule") {')
+    expect(body).toContain('emitFrontendEvent(FRONTEND_EVENTS.NAVIGATE, { page: "schedule" })')
   })
 
   it('深处组件打开工具面板的单通道存在：OPEN_TOOL 监听 → openToolTab', () => {

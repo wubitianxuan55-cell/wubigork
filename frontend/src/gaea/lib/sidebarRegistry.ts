@@ -15,21 +15,19 @@
 import { Suspense, createElement, lazy, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import type { PreviewResult } from "./types";
+import { BrowserPanel } from "../components/BrowserPanel";
+import { GenuiPanel } from "../components/GenuiPanel";
 import { DeliverablesPanel, type SessionDeliverable } from "../components/DeliverablesPanel";
 import { ChangesPanel } from "../components/ChangesPanel";
-import { GitPanel } from "../components/GitPanel";
-import { BrowserPanel } from "../components/BrowserPanel";
 import { MergedPanel } from "../components/MergedPanel";
-import { ExplorerView } from "../components/ExplorerView";
 import { usePaneTabsStore } from "./paneTabs";
 import { isCadFilePath, openCadPaneFile } from "./cadOpen";
-import { GenuiPanel } from "../components/GenuiPanel";
+import type { SessionChange } from "./changes";
 
-// 2026-11-14 CAD/进度计划回归右栏一级 Tab（退役 ToolSheet 承载）：保持既有
-// React.lazy 代码切分——注册表经 lazy 引用面板组件，激活对应视图 tab 才拉 chunk。
+// 2026-11-14 CAD 回归右栏一级 Tab（退役 ToolSheet 承载）：保持既有 React.lazy 代码
+// 切分——注册表经 lazy 引用面板组件，激活对应视图 tab 才拉 chunk。
 const LazyCadPanel = lazy(() => import("../components/cad/CadPanel").then((m) => ({ default: m.CadPanel })));
 const LazyDrawioPanel = lazy(() => import("../components/drawio/DrawioPanel").then((m) => ({ default: m.DrawioPanel })));
-const LazyScheduleTool = lazy(() => import("../components/schedule/ScheduleTool").then((m) => ({ default: m.ScheduleTool })));
 
 function workspaceLoading(label: string): ReactNode {
   return createElement(
@@ -40,7 +38,6 @@ function workspaceLoading(label: string): ReactNode {
   );
 }
 
-import type { SessionChange } from "./changes";
 import type { Icon } from "../icons";
 import {
   WORKSPACE_TABS,
@@ -48,16 +45,15 @@ import {
   type WorkspaceTabId,
 } from "./workspaceTabs";
 
-/** 注册表渲染上下文：App 右栏注入的面板公共依赖（面板 props 与旧渲染分支逐一对应）。 */
+/** 注册表渲染上下文：App 右栏注入的面板公共依赖（面板 props 与旧渲染分支逐一对应）。
+ *  2026-12-05 右栏的文件 / Git 两页改由官方 better-sidebar 插件画，原文件树专用的字段
+ *  （selectedFile / refreshKey / revealRequest / onRefreshPanel / onAutoWidenPanel /
+ *  onOpenFile）没有消费方了，已删。 */
 export interface WorkspacePanelContext {
-  /** 工作区根目录（文件面板 / 变更面板）。 */
-  cwd?: string;
-  /** 当前预览中的文件（文件面板选中态）。 */
-  selectedFile?: string;
-  /** 文件树刷新键（编辑回写后 +1）。 */
-  refreshKey: number;
   /** 当前会话路径（需按会话取数的面板共享）。 */
   currentSessionPath?: string;
+  /** 工作区根目录（变更面板）。 */
+  cwd?: string;
   /** 会话产物清单（产物面板）。 */
   sessionDeliverables: SessionDeliverable[];
   /** v4.30 产物自动置前：本会话新出现（尚未查看）的产物路径（产物 tab 角标
@@ -65,23 +61,15 @@ export interface WorkspacePanelContext {
   freshDeliverablePaths?: string[];
   /** 会话文件变更清单（变更面板）。 */
   sessionChanges: SessionChange[];
-  /** 打开文件 → 主区预览（Codex 式）。 */
-  onOpenFile: (rel: string) => void;
-  /** 收起右栏（文件面板头部 X / 产物定位回正文）。 */
+  /** 收起右栏。 */
   onClosePanel: () => void;
-  /** 刷新文件树。 */
-  onRefreshPanel: () => void;
   /** 产物定位来源轮次（收起右栏并滚动到对应消息）。 */
   onLocateSource: (turn: number) => void;
-  /** 产物行「树中定位」（v4.25 A3 reveal）：亮文件 tab 并高亮该行。 */
+  /** 产物行「树中定位」（v4.25 A3 reveal）：亮文件页。2026-12-05 起文件树归官方插件，
+   *  它没有对外暴露「在树中定位」的服务接口，所以只做得到亮起文件页，高亮那一步没了。 */
   onRevealInTree?: (rel: string) => void;
-  /** 树中定位请求体（nonce 变化触发一次：文件树展开父链 + 滚动 + 闪烁）。 */
-  revealRequest?: { rel: string; nonce: number } | null;
-  /** 打开第一个文件时自动加宽右栏到舒适阅读宽度（v4.27 Codex 式）。 */
-  onAutoWidenPanel?: () => void;
-  /** 工具面板回话通道（CAD「问图纸/交 AI 算量」、进度计划「问这个计划」）：
-   *  关右栏收焦点回对话并发送（App 接 send；v4.524 曾以此接 CadPanel，工具化
-   *  期间由 ToolSheet 分支消费，2026-11-14 回归右栏后回到本上下文）。 */
+  /** 工具面板回话通道（CAD「问图纸/交 AI 算量」）：关右栏收焦点回对话并发送
+   *  （App 接 send）。 */
   onAsk?: (text: string) => void;
 }
 
@@ -125,23 +113,16 @@ const WORKSPACE_TAB_COPY: Record<WorkspaceTabId, string> = {
   git: "状态、暂存与提交",
   ui: "生成式交互面板与看板",
   cad: "图纸解析、文本与识图",
-  schedule: "甘特、网络图与计划体检",
   drawio: "drawio viewer 渲染流程图与布置图",
 };
 
 // 渲染接线（面板组件本体零改动；v4.53 起产物/变更经 MergedPanel 上下分区
 // 直接合并为一个面板；任务与 Agent 编队已迁主区「编队」）。
 const RENDERERS: Record<WorkspaceTabId, (ctx: WorkspacePanelContext) => ReactNode> = {
-  // 行内「打开文件」统一走 pane 文件 tab（better-sidebar：多个文件 tab 并存，
-  // 同路径去重激活）。资源管理器与产物视图共用同一入口。
-  files: (ctx) =>
-    createElement(ExplorerView, {
-      cwd: ctx.cwd,
-      refreshKey: ctx.refreshKey,
-      revealRequest: ctx.revealRequest,
-      openFileTab: openPaneFileTab,
-      openMainPreview: ctx.onOpenFile,
-    }),
+  // 2026-12-05：文件与 Git 两页的正文由官方 dsh-better-sidebar 插件画（betterSidebar/
+  // PluginTabStack 在 WorkspacePane 里拦截渲染）。这里的登记只管入口元数据（欢迎卡、
+  // ＋下拉、命令面板、启用开关），render 不会被调到——返回 null 而不是自研面板。
+  files: () => null,
   deliverables: (ctx) =>
     createElement(MergedPanel, {
       primary: createElement(DeliverablesPanel, {
@@ -161,29 +142,17 @@ const RENDERERS: Record<WorkspaceTabId, (ctx: WorkspacePanelContext) => ReactNod
   // v4.28 A2 浏览器观察窗：数据自取（GaeaBrowserObserve + Trajectory 过滤
   // browser_* 工具记录），不依赖 ctx —— 被动观察面与工作区/会话路径解耦。
   browser: () => createElement(BrowserPanel),
-  // 2b Git 面板：数据自取（GaeaGit*，仓库=工作区 cwd）；onOpenFile 复用 pane 文件 tab。
-  git: (ctx) => createElement(GitPanel, {
-    onOpenFile: openPaneFileTab,
-    changes: ctx.sessionChanges,
-    cwd: ctx.cwd,
-  }),
+  // Git 页：同 files，正文在官方插件（类型登记见 betterSidebar/host.ts）。
+  git: () => null,
   // GenUI 会话面板：数据自取（genuiPanel store，按会话隔离）。
   ui: (ctx) => createElement(GenuiPanel, { sessionPath: ctx.currentSessionPath }),
   // CAD 图纸面板（pane 变体即本源形态；打开请求经 lib/cadOpen 总线投递，
-  // 文件树/交付卡/Git 行点 dwg/dxf 直达本面板）。
+  // 文件树/交付卡点 dwg/dxf 直达本面板）。
   cad: (ctx) =>
     createElement(
       Suspense,
       { fallback: workspaceLoading("正在载入图纸工作台…") },
       createElement(LazyCadPanel, { onAsk: ctx.onAsk }),
-    ),
-  // 进度计划工具面：视图/检查器复用 schedule/ 既有件，与 SchedulePage 共享
-  // useScheduleStore（agent schedule_* 写入即时可见）。
-  schedule: (ctx) =>
-    createElement(
-      Suspense,
-      { fallback: workspaceLoading("正在载入进度工作台…") },
-      createElement(LazyScheduleTool, { onAsk: ctx.onAsk }),
     ),
   // 图面面板（drawio viewer）：打开请求经 lib/drawioOpen 总线投递，文件树/
   // 交付卡/chat 链点 .drawio 直达本面板；viewer 资产 vendored（public/
@@ -196,21 +165,10 @@ const RENDERERS: Record<WorkspaceTabId, (ctx: WorkspacePanelContext) => ReactNod
     ),
 };
 
-/** 打开 pane 文件 tab（行内打开的统一入口）：路径去重、追加到工作台 tab 条。
- *  dwg/dxf 例外：统一落 CAD 图纸面板（lib/cadOpen），不开坏预览 tab。 */
-function openPaneFileTab(rel: string): void {
-  if (!rel) return;
-  if (isCadFilePath(rel)) {
-    openCadPaneFile(rel);
-    return;
-  }
-  const name = rel.split(/[\\/]/).pop() || rel;
-  usePaneTabsStore.getState().openFile(rel, name);
-}
-
 /** 单一数据源：内置面板注册表（v4.28 起含浏览器观察窗，顺序即展示序）。
  *  stats 曾迁主区「概览」tab（v4.23 A4），v4.72 随 tab 删除（统计入上下文页）；
- *  materials/cost 标签已删除（v4.27）。 */
+ *  materials/cost 标签已删除（v4.27）；进度计划页 2026-12-05 按用户令删除
+ *  （改走完整工作台页）。 */
 const BUILTIN_REGISTRATIONS: readonly WorkspaceTabRegistration[] = WORKSPACE_TABS.map(
   (tab, index): WorkspaceTabRegistration => ({
     id: tab.id,
@@ -223,6 +181,19 @@ const BUILTIN_REGISTRATIONS: readonly WorkspaceTabRegistration[] = WORKSPACE_TAB
     render: RENDERERS[tab.id],
   }),
 );
+
+/** 打开 pane 文件 tab（产物 / 变更面板行内打开的统一入口）：路径去重、追加到工作台 tab 条。
+ *  dwg/dxf 例外：统一落 CAD 图纸面板（lib/cadOpen），不开坏预览 tab。代码类文件由
+ *  官方插件编辑器画，Office / PDF / 图片由 gaea 的 FilePreview 画（对账层按扩展名分流）。 */
+function openPaneFileTab(rel: string): void {
+  if (!rel) return;
+  if (isCadFilePath(rel)) {
+    openCadPaneFile(rel);
+    return;
+  }
+  const name = rel.split(/[/\\]/).pop() || rel;
+  usePaneTabsStore.getState().openFile(rel, name);
+}
 
 /** 内置面板快照（兼容旧消费方；动态面板请用 getWorkspaceRegistrations / hook）。 */
 export const SIDEBAR_REGISTRY = BUILTIN_REGISTRATIONS;

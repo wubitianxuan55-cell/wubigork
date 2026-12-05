@@ -48,6 +48,10 @@ type gaeaRuntime struct {
 	// （随 controller 重建更新）。dagMu 串行化 run 档读改写，dagCancels 是
 	// runID→cancel 的在途执行登记（终态级联 + 重启中断懒清扫判据）。
 	nodeRunner gaeaAgent.SubagentRunRunner
+	// sidechat 是持久侧聊线程执行器；与 followUp 同属子代理内核，但按线程
+	// 持有空 sa_ ref、顺序接收多轮 prompt，并可独立取消/释放。
+	sidechat   gaeaAgent.SidechatRunner
+	sidechatMu sync.Mutex
 	dagMu      sync.Mutex
 	dagCancels sync.Map
 	// wire 是 gaea 事件流 → 前端 gaea-event 的转发层（v4.26 对话流式重造）：
@@ -184,6 +188,11 @@ func (a *App) gaeaBuildController() (*control.Controller, error) {
 			ga.followUpMu.Lock()
 			ga.nodeRunner = runner
 			ga.followUpMu.Unlock()
+		},
+		OnSidechatRunnerReady: func(runner gaeaAgent.SidechatRunner) {
+			ga.sidechatMu.Lock()
+			ga.sidechat = runner
+			ga.sidechatMu.Unlock()
 		},
 		// 7.2-2 判据②：read_skill/run_skill 工具级调用计数（包级函数无状态）。
 		OnSkillUse:      recordSkillUse,

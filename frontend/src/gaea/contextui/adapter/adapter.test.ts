@@ -146,7 +146,10 @@ describe('sessionsFace：常驻会话面', () => {
     const team = pa.agentTeam as { enabled: boolean; members: { id: string; role: string; phase: string }[] }
     expect(team.enabled).toBe(true)
     expect(team.members.map((m) => [m.id, m.role, m.phase])).toEqual([[SESSION, 'lead', 'active'], ['sa_a', 'teammate', 'active'], ['sa_b', 'teammate', 'active']])
-    expect(pa.subagentCatalog).toEqual([{ id: 'sa_a', name: '核对工程量', mode: 'continuable' }, { id: 'sa_b', name: '整理证据', mode: 'continuable' }])
+    expect(pa.subagentCatalog).toEqual([
+      { id: 'sa_a', name: '核对工程量', label: '核对工程量', mode: 'continuable' },
+      { id: 'sa_b', name: '整理证据', label: '整理证据', mode: 'continuable' },
+    ])
   })
 
   it('update：内容变了才换快照并通知；没变时同一个快照对象', () => {
@@ -173,7 +176,7 @@ describe('sessionsFace：常驻会话面', () => {
     expect(third.changedMembers).toEqual(['sa_a'])
     expect(face.subagentAddress?.('sa_a')).toEqual({ parentSessionId: SESSION, childSessionId: 'sa_a', mode: 'continuable' })
     expect(face.subagentAddress?.(SESSION)).toBeUndefined()
-    expect(sessionsKeyOf({ ...base, members: [member] })).toContain('sa_a|completed|0|0|0')
+    expect(sessionsKeyOf({ ...base, members: [member] })).toContain('sa_a|a|completed|')
     void face.refreshSubagents(SESSION)
     expect(refresher).toHaveBeenCalledWith(SESSION)
   })

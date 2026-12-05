@@ -66,9 +66,14 @@ func SidebarHandler(a *App) http.Handler {
 // sidebarHost 懒建宿主并启动回环监听；失败只发生一次，之后恒返回同一个错误。
 func (a *App) sidebarHost() (*sidebarhost.Host, error) {
 	sidebarOnce.Do(func() {
+		sidebarSidechats.SetApp(a)
 		sidebarInst, sidebarErr = sidebarhost.New(sidebarhost.Options{
-			Assets: a.distFS,
-			Git:    sidebarGitRunner,
+			Assets:   a.distFS,
+			Git:      sidebarGitRunner,
+			Models:   sidebarModelService{app: a},
+			Sidechat: sidebarSidechats,
+			External: a.sidebarOpenExternal,
+			RequireRegisteredRoot: true,
 			// 插件偏好是用户数据：跟 whisper_data 同一个用户数据根下的 plugins/。
 			SettingsPath: filepath.Join(config.DataRoot(), "plugins", "dsh-better-sidebar", "settings.json"),
 			// 页面 origin：Windows 生产壳恒为 http://wails.localhost（wails dev 走

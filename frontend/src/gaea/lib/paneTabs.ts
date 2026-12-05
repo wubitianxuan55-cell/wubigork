@@ -58,6 +58,11 @@ export interface PaneTabsState {
       单实例去重激活；内容=SubagentThread 右栏形态（WorkspacePane 特例渲染，
       不走静态注册表——本 tab 由目录树按 ref 动态开）。 */
   openSubagentPane: (ref: string, title: string) => void;
+  /**
+   * 打开一个多实例视图 tab（官方 better-sidebar 插件的多页类型，如侧聊多页模式）：
+   * 同一 viewId 每开一次都是新 tab，id 带 `#序号` 后缀区分；回新 tab 的 id。
+   */
+  openViewInstance: (viewId: string, title: string) => string;
   /** 打开文件 tab：同路径已开则激活，否则追加激活。 */
   openFile: (path: string, title: string) => void;
   /** 请求刷新某路径的已打开预览（App 从写类工具成功回执派生，经防抖调度器调进）。 */
@@ -79,6 +84,9 @@ export interface PaneTabsState {
 function touch(prev: string[], id: string): string[] {
   return [...prev.filter((x) => x !== id), id];
 }
+
+/** 多实例视图 tab 的序号发生器（openViewInstance）。 */
+let instanceSeq = 0;
 
 export const usePaneTabsStore = create<PaneTabsState>()((set, get) => ({
   tabs: [],
@@ -128,6 +136,24 @@ export const usePaneTabsStore = create<PaneTabsState>()((set, get) => ({
       active: id,
       order: touch(order, id),
     });
+  },
+
+  openViewInstance: (viewId, title) => {
+    if (!viewId) return "";
+    const { tabs, order } = get();
+    // 序号单调递增（重启后从 1 起），再避开持久化恢复出来的旧 id——不复用已关 tab 的 id，
+    // 右栏对账层按 id 记映射，复用会让新 tab 顶到旧映射上。
+    let seq = instanceSeq + 1;
+    while (tabs.some((t) => t.id === `view:${viewId}#${seq}`)) seq += 1;
+    instanceSeq = seq;
+    const id = `view:${viewId}#${seq}`;
+    const tab: PaneTab = { id, kind: "view", viewId, title };
+    set({
+      tabs: [...tabs, tab],
+      active: id,
+      order: touch(order, id),
+    });
+    return id;
   },
 
   openFile: (path, title) => {
@@ -361,4 +387,5 @@ export function resetPaneTabsForTest(): void {
     /* ignore */
   }
   usePaneTabsStore.setState({ tabs: [], active: null, order: [], sessionKey: null, reloadTicks: {} });
+  instanceSeq = 0;
 }

@@ -21,12 +21,17 @@ import {
   type WorkspaceTabRegistration,
 } from "../lib/sidebarRegistry";
 import { app } from "../lib/bridge";
+import { getSidebarHost } from "../betterSidebar/host";
+import { isPluginBodyTab } from "../betterSidebar/paneBridge";
+import { PluginTabChip, PluginTabStack } from "../betterSidebar/PluginTabStack";
+import { usePluginTabKind } from "../betterSidebar/usePluginTabKind";
 import { FileTypeIcon } from "../lib/fileIcon";
 import { confirmDiscardEditor } from "../lib/editorDrafts";
 import { FilePreview } from "./FilePreview";
 import { BrowserPane } from "./BrowserPane";
 import { SubagentPaneChat } from "./SubagentPaneChat";
 import { ChevronRight, PanelRightClose, Plus, Settings } from "../icons";
+import { useToast } from "./Toast";
 import "./workspace-pane.css";
 
 // WorkspacePane — 右栏工作台 pane（对标 dsh-better-sidebar）。
@@ -36,10 +41,14 @@ import "./workspace-pane.css";
 //   2. 点「文件」卡片 → view:files tab（资源管理器视图本身只是其中一个 tab）；
 //   3. 资源管理器里点文件 → file:<path> tab（文件浏览/编辑），与资源管理器
 //      并存于同一 tab 条；
-//   4. 产物/任务/浏览器同样是视图 tab（复用 sidebarRegistry 现有渲染器）；
+//   4. 浏览器同样是视图 tab（复用 sidebarRegistry 现有渲染器）；
 //   5. 关闭全部 tab 回到欢迎卡片态。
 //
-// 文件 tab 内容复用 FilePreview（embedded：docx/xlsx/md 等能力原样保留）。
+// 2026-12-05 起文件 / Git / 代码类文件页签的正文由官方 dsh-better-sidebar 插件画
+// （frontend/src/gaea/betterSidebar：宿主门面 + paneTabs ⇄ 插件控制器对账层）。tab 条
+// 仍是 gaea 自己的（paneTabs 是状态源），所以这里是宿主：标题 chip 与正文从插件的
+// 槽位登记里取（PluginTabStack），正文访问过就保持挂载（上游类型的 keepMounted 语义），
+// 关闭先过插件登记的关闭钩子。gaea 真能画预览的文件（Office / PDF / 图片）仍走 FilePreview。
 
 function WorkspacePanelManager({
   registrations,
@@ -115,12 +124,15 @@ export function WorkspacePane({
   context,
   badges,
   onActiveViewChange,
+  sidebarScope = "gaea",
 }: {
   context: WorkspacePanelContext;
   /** 视图级计数角标（deliverables=新产物）；0/缺省不显示。 */
   badges?: Partial<Record<string, number>>;
   /** 激活视图变化通知（App 用于角标已读/命令面板重排等）。 */
   onActiveViewChange?: (viewId: string | null) => void;
+  /** 官方插件宿主中的板块命名空间；办公固定为 gaea。 */
+  sidebarScope?: string;
 }) {
   const tabs = usePaneTabsStore((s) => s.tabs);
   const active = usePaneTabsStore((s) => s.active);
@@ -141,6 +153,7 @@ export function WorkspacePane({
   const activeTab = tabs.find((t) => t.id === active) ?? tabs[tabs.length - 1];
   const activeTabId = activeTab?.id;
   const activeViewId = activeTab?.kind === "view" ? activeTab.viewId : undefined;
+  const activePluginKind = usePluginTabKind(sidebarScope, activeTab?.id);
   const customFileViewer = useWorkspaceFileViewer(
     activeTab?.kind === "file" ? activeTab.path : undefined,
   );
@@ -149,9 +162,22 @@ export function WorkspacePane({
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const api = usePaneTabsStore.getState;
+  const toast = useToast();
   const openView = (viewId: string, title: string) => api().openView(viewId, title);
   const closeTab = (id: string) => {
     const tab = tabs.find((item) => item.id === id);
+    const sidebar = getSidebarHost();
+    // 官方插件的 tab：先过插件登记的关闭钩子（没保存的草稿落盘等），钩子抛错 = 否决，
+    // 页签保留；成功后由对账层把 paneTabs 这边的 tab 关掉。
+    const bridge = sidebar?.bridgeOf(sidebarScope);
+    if (bridge !== undefined && tab !== undefined && isPluginBodyTab(tab)) {
+      try {
+        bridge.close(id);
+      } catch (error) {
+        toast.show(`这个页签没能关上：${error instanceof Error ? error.message : String(error)}`, "error");
+      }
+      return;
+    }
     confirmDiscardEditor(tab?.kind === "file" ? tab.path : undefined, () => api().close(id));
   };
   const activateTab = (id: string) => {
@@ -159,7 +185,7 @@ export function WorkspacePane({
     confirmDiscardEditor(activeTab?.kind === "file" ? activeTab.path : undefined, () => api().activate(id));
   };
 
-  // 激活变化 → 通知外层（产物/任务角标已读、命令面板重排）
+  // 激活变化 → 通知外层（产物角标已读、命令面板重排）
   useEffect(() => {
     const viewId = activeViewId
       ? activeViewId
@@ -297,8 +323,16 @@ export function WorkspacePane({
   }
 
   // ── 内容渲染：视图 tab / 文件 tab ─────────────────────────
+  // 插件 tab（文件 / Git 页、代码类文件）的正文在 PluginTabStack 里；前台是 gaea 自己的
+  // 面板时栈只是隐藏，插件页的状态（树展开、滚动位、草稿）不丢。运行时注册的文件
+  // viewer 是宿主对某类扩展名的显式认领，优先于插件的兜底编辑器。
+  const pluginActive = activeTab !== undefined
+    && customFileViewer === undefined
+    && isPluginBodyTab(activeTab, activePluginKind);
   let content: React.ReactNode = null;
-  if (activeTab?.kind === "file" && activeTab.path && customFileViewer) {
+  if (pluginActive) {
+    content = null;
+  } else if (activeTab?.kind === "file" && activeTab.path && customFileViewer) {
     content = customFileViewer.render({
       relPath: activeTab.path,
       embedded: true,
@@ -335,8 +369,8 @@ export function WorkspacePane({
       />
     );
   } else if (activeTab?.kind === "view" && activeTab.viewId) {
-    // 视图 tab 统一走注册表渲染器（files=资源管理器，点文件开 pane 文件 tab；
-    // 产物/任务/浏览器复用各自面板）。动态插件卸载后旧快照如实显示不可用，
+    // 视图 tab 统一走注册表渲染器（产物/浏览器/UI/CAD/图面；文件与 Git 两页是插件
+    // tab，走不到这里）。动态插件卸载后旧快照如实显示不可用，
     // 绝不回落到首项而误挂到另一个面板。
     const registration = getWorkspaceRegistration(activeTab.viewId);
     content = registration
@@ -401,6 +435,15 @@ export function WorkspacePane({
                   });
             const count =
               tab.kind === "view" && tab.viewId ? badgeOf(tab.viewId) : 0;
+            // 插件 tab 的图标与标题由插件画（编辑器页内换文件、侧聊起了标题后 chip 跟着变）；
+            // 外面仍套 .workspace-tab__title，窄栏收纳规则对它照常生效。
+            const plugin = isPluginBodyTab(tab);
+            const plainLabel = (
+              <>
+                <span className="workspace-tab__icon">{icon}</span>
+                <span className="workspace-tab__title">{tab.title}</span>
+              </>
+            );
             return (
               <div
                 key={tab.id}
@@ -408,6 +451,7 @@ export function WorkspacePane({
                 data-active={isActive}
                 data-tab-kind={tab.kind}
                 data-view-id={tab.viewId ?? ""}
+                data-plugin={plugin ? "" : undefined}
                 className="workspace-tab"
               >
                 <button
@@ -424,8 +468,18 @@ export function WorkspacePane({
                   className="workspace-tab__main"
                   onClick={() => activateTab(tab.id)}
                 >
-                  <span className="workspace-tab__icon">{icon}</span>
-                  <span className="workspace-tab__title">{tab.title}</span>
+                  {plugin ? (
+                    <span className="workspace-tab__title workspace-tab__title--plugin">
+                      <PluginTabChip
+                        paneStore={usePaneTabsStore}
+                        scope={sidebarScope}
+                        paneId={tab.id}
+                        fallback={plainLabel}
+                      />
+                    </span>
+                  ) : (
+                    plainLabel
+                  )}
                   {count > 0 && (
                     <span className="workspace-tab__badge" title={`${count} 个新项目`}>
                       {count > 99 ? "99+" : count}
@@ -516,7 +570,15 @@ export function WorkspacePane({
         aria-labelledby={tabIdOf(activeIndex)}
         className="workspace-shell__body"
       >
-        <div className="workspace-shell__content">{content}</div>
+        <div className="workspace-shell__content">
+          {content}
+          <PluginTabStack
+            paneStore={usePaneTabsStore}
+            scope={sidebarScope}
+            hidden={!pluginActive}
+            activeId={pluginActive && activeTab ? activeTab.id : null}
+          />
+        </div>
       </div>
     </section>
   );

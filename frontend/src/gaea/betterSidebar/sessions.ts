@@ -20,6 +20,11 @@ export interface SidebarSessionRow {
 export interface SidebarSessionsSnapshot {
   readonly ids: readonly string[]
   readonly byId: Readonly<Record<string, SidebarSessionRow>>
+  readonly projectionsBySession: Readonly<Record<string, {
+    readonly values: Readonly<Record<string, unknown>>
+    readonly state: 'idle' | 'ready' | 'error'
+    readonly error?: string | null
+  }>>
 }
 
 export interface SidebarSessionsFace {
@@ -53,8 +58,13 @@ export function createSidebarSessions(): SidebarSessionsFace {
     const current = face.list.getSnapshot()
     if (wrapped !== undefined && current === baseSnapshot) return wrapped
     baseSnapshot = current
-    const byId = (current as SessionsSnapshot).byId as unknown as Record<string, SidebarSessionRow>
-    wrapped = { byId, ids: Object.keys(byId) }
+    const snapshot = current as SessionsSnapshot
+    const byId = snapshot.byId as unknown as Record<string, SidebarSessionRow>
+    wrapped = {
+      byId,
+      ids: Object.keys(byId),
+      projectionsBySession: snapshot.projectionsBySession,
+    }
     return wrapped
   }
   return {

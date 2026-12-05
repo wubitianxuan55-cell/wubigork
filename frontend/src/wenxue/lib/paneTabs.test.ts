@@ -33,6 +33,20 @@ describe("usePaneTabsStore.openSubagentPane（文学）", () => {
   });
 });
 
+describe("usePaneTabsStore.openViewInstance（文学接官方插件）", () => {
+  beforeEach(reset);
+
+  it("同一插件页每次开新实例，id 单调且各自可激活", () => {
+    const s = usePaneTabsStore.getState();
+    const first = s.openViewInstance("dsh-better-sidebar:sidechat", "侧聊 1");
+    const second = s.openViewInstance("dsh-better-sidebar:sidechat", "侧聊 2");
+    expect(first).not.toBe(second);
+    expect(usePaneTabsStore.getState().tabs.map((tab) => tab.title)).toEqual(["侧聊 1", "侧聊 2"]);
+    usePaneTabsStore.getState().activate(first);
+    expect(usePaneTabsStore.getState().active).toBe(first);
+  });
+});
+
 describe("sanitizePaneTabsSnapshot 子代理页签（文学）", () => {
   it("保留 viewId=subagent 与 meta.subagentRef", () => {
     const out = sanitizePaneTabsSnapshot({
@@ -57,5 +71,21 @@ describe("sanitizePaneTabsSnapshot 子代理页签（文学）", () => {
       ],
     });
     expect(out.tabs.map((t) => t.id)).toEqual(["view:gallery"]);
+  });
+
+  it("保留官方插件命名空间页签，但继续丢弃退役 / 手改的内置 id", () => {
+    const out = sanitizePaneTabsSnapshot({
+      v: 1,
+      active: "view:dsh-better-sidebar:sidechat#1",
+      order: ["view:dsh-better-sidebar:sidechat#1", "view:cost"],
+      tabs: [
+        { id: "view:dsh-better-sidebar:sidechat#1", kind: "view", viewId: "dsh-better-sidebar:sidechat", title: "侧聊" },
+        { id: "view:cost", kind: "view", viewId: "cost", title: "旧造价页" },
+      ],
+    });
+    expect(out.tabs).toEqual([
+      { id: "view:dsh-better-sidebar:sidechat#1", kind: "view", viewId: "dsh-better-sidebar:sidechat", title: "侧聊" },
+    ]);
+    expect(out.active).toBe("view:dsh-better-sidebar:sidechat#1");
   });
 });

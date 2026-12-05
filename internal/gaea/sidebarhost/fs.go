@@ -12,9 +12,8 @@ import (
 
 // session.* 与 fs.* 方法（上游 index.ts buildApi 对应条目的移植）。
 
-// SessionRoots 是会话 → 工作目录的登记表。宿主在会话建立/切换时 Set；没登记的
-// 会话退回默认根（当前办公工作区，可随宿主切换现取），再退回客户端随请求带的
-// cwd 提示。
+// SessionRoots 是会话 → 工作目录的登记表。桌面宿主开启 RequireRegisteredRoot
+// 后，没登记的会话一律拒绝；宽松模式保留默认根 / 客户端提示，供 CLI 与旧测试。
 type SessionRoots struct {
 	mu          sync.Mutex
 	defaultRoot string
@@ -33,6 +32,12 @@ func (s *SessionRoots) Set(sessionID, cwd string) {
 	}
 	s.mu.Lock()
 	s.roots[sessionID] = cwd
+	s.mu.Unlock()
+}
+
+func (s *SessionRoots) Delete(sessionID string) {
+	s.mu.Lock()
+	delete(s.roots, sessionID)
 	s.mu.Unlock()
 }
 
@@ -66,6 +71,18 @@ func (s *SessionRoots) fallback() string {
 	return root
 }
 
+func (s *SessionRoots) snapshot() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	roots := make([]string, 0, len(s.roots))
+	for _, root := range s.roots {
+		if root != "" {
+			roots = append(roots, root)
+		}
+	}
+	return roots
+}
+
 // cwdOf 解析一条文件/Git 请求的会话 cwd：已登记的会话根 > 默认根 > 客户端提示
 // > 进程 cwd（上游 sessionCwdOf 的顺序）。
 func (h *Host) cwdOf(p payload) (string, error) {
@@ -79,6 +96,9 @@ func (h *Host) cwdOf(p payload) (string, error) {
 func (h *Host) sessionCwd(sessionID, hint string) (string, error) {
 	if root := h.roots.lookup(sessionID); root != "" {
 		return requireAbsolute(root)
+	}
+	if h.opts.RequireRegisteredRoot {
+		return "", newError("forbidden", "session is not registered with this sidebar host", http.StatusForbidden)
 	}
 	if fallback := h.roots.fallback(); fallback != "" {
 		return requireAbsolute(fallback)
@@ -97,8 +117,46 @@ func (h *Host) sessionCwd(sessionID, hint string) (string, error) {
 	return cwd, nil
 }
 
+func (h *Host) requireRegisteredSession(sessionID string) error {
+	if !h.opts.RequireRegisteredRoot {
+		return nil
+	}
+	if strings.TrimSpace(sessionID) == "" || h.roots.lookup(sessionID) == "" {
+		return newError("forbidden", "session is not registered with this sidebar host", http.StatusForbidden)
+	}
+	return nil
+}
+
+func (h *Host) withinRegisteredRoots(path string) bool {
+	if !h.opts.RequireRegisteredRoot {
+		return true
+	}
+	absolute, err := requireAbsolute(path)
+	if err != nil {
+		return false
+	}
+	targetReal, realErr := resolveRealPath(absolute)
+	for _, root := range h.roots.snapshot() {
+		if withinDir(root, absolute) {
+			return true
+		}
+		if realErr != nil {
+			continue
+		}
+		rootReal, err := filepath.EvalSymlinks(root)
+		if err == nil && withinDir(rootReal, targetReal) {
+			return true
+		}
+	}
+	return false
+}
+
 func (h *Host) sessionPhase(_ context.Context, p payload) (any, error) {
-	if _, err := requireString(p, "sessionId"); err != nil {
+	sessionID, err := requireString(p, "sessionId")
+	if err != nil {
+		return nil, err
+	}
+	if err := h.requireRegisteredSession(sessionID); err != nil {
 		return nil, err
 	}
 	// gaea 的会话头由自己的壳渲染；这里恒报非空白会话。

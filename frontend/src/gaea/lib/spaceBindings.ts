@@ -595,7 +595,11 @@ export const GAEA_METHOD_FACETS = {
   GaeaGitCommitDetail: "work",
   // better-sidebar 宿主面：回环 WS 地址 + 会话根登记（工位工作台）。
   GaeaSidebarHostInfo: "work",
+  GaeaSidebarPushOpen: "work",
   GaeaSidebarSetSessionRoot: "work",
+  GaeaSidebarSetSessionSubagents: "work",
+  GaeaSidebarSetSessionContext: "work",
+  GaeaSidebarRemoveSession: "work",
   GaeaSubagentContextView: "work",
   VerifyRecord: "work",
   RollbackRecord: "work",

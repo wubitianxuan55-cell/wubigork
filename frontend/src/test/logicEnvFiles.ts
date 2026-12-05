@@ -41,7 +41,6 @@ export const LOGIC_ENV_TEST_FILES: string[] = [
   'src/gaea/lib/fileLinks.test.ts',
   'src/gaea/lib/gbase.test.ts',
   'src/gaea/lib/genuiPanel.test.ts',
-  'src/gaea/lib/gitStatusInk.test.ts',
   'src/gaea/lib/history.test.ts',
   'src/gaea/lib/mindmap.test.ts',
   'src/gaea/lib/mindmapEdit.test.ts',

@@ -40,6 +40,15 @@ type Options struct {
 	SettingsPath string
 	// Events 是会话文件工具事件源；nil = changes.ops 恒回空窗。
 	Events EventSource
+	// Models 是 Git 提交说明的模型目录与生成出口；nil = 面板只能跟随但无法生成。
+	Models ModelService
+	// Sidechat 是持久侧聊线程服务；nil = sidechat.* 按能力缺席降级。
+	Sidechat SidechatService
+	// RequireRegisteredRoot：桌面壳必须为每个会话显式登记工作根，未登记会话
+	// 不得回落到默认目录或客户端提示。CLI / 旧测试缺省 false。
+	RequireRegisteredRoot bool
+	// External 执行文件定位与 URL 外部打开；nil = open.external 如实拒绝。
+	External ExternalOpener
 	// AllowedOrigins 是 WebSocket 握手放行的页面 origin（如 http://wails.localhost）。
 	AllowedOrigins []string
 	// Logger 为空时用 slog.Default()。
@@ -65,7 +74,13 @@ type Host struct {
 	worktreeListZ  int
 	allowedOrigins map[string]bool
 	agentOpens     *agentOpenRegistry
+	archives       *archiveManager
+	sidechatHub    *sidechatHub
+	sidechatRoots  sync.Map
 	log            *slog.Logger
+
+	subagentsMu        sync.Mutex
+	subagentsBySession map[string][]subagentMember
 
 	pagesMu    sync.Mutex
 	pages      map[string]string
@@ -159,23 +174,44 @@ func New(opts Options) (*Host, error) {
 		origins[strings.ToLower(origin)] = true
 	}
 	h := &Host{
-		opts:           opts,
-		roots:          newSessionRoots(),
-		settings:       openSettings(opts.SettingsPath),
-		events:         opts.Events,
-		cache:          newDirCache(),
-		repos:          newRepoCache(),
-		tokenKey:       key,
-		allowedOrigins: origins,
-		agentOpens:     newAgentOpenRegistry(),
-		log:            logger,
+		opts:               opts,
+		roots:              newSessionRoots(),
+		settings:           openSettings(opts.SettingsPath),
+		events:             opts.Events,
+		cache:              newDirCache(),
+		repos:              newRepoCache(),
+		tokenKey:           key,
+		allowedOrigins:     origins,
+		agentOpens:         newAgentOpenRegistry(),
+		archives:           newArchiveManager(),
+		sidechatHub:        newSidechatHub(),
+		subagentsBySession: map[string][]subagentMember{},
+		log:                logger,
 	}
 	h.methods = h.buildMethods()
+	if opts.Sidechat != nil {
+		opts.Sidechat.SetNotifier(h.notifySidechat)
+	}
 	return h, nil
 }
 
 // SetSessionRoot 登记一个会话的工作目录（前端会话面建会话时调用）。
 func (h *Host) SetSessionRoot(sessionID, cwd string) { h.roots.Set(sessionID, cwd) }
+
+// RemoveSession 注销会话根与纯内存快照。侧聊/子代理 transcript 落盘不动，
+// 只是该会话不再有权通过 /sidebar/* 访问工作区。
+func (h *Host) RemoveSession(sessionID string) {
+	h.roots.Delete(sessionID)
+	h.subagentsMu.Lock()
+	delete(h.subagentsBySession, sessionID)
+	h.subagentsMu.Unlock()
+	h.sidechatRoots.Range(func(key, value any) bool {
+		if key == sessionID || value == sessionID {
+			h.sidechatRoots.Delete(key)
+		}
+		return true
+	})
+}
 
 // SetDefaultRoot 设未登记会话的默认根（当前办公工作区）。
 func (h *Host) SetDefaultRoot(cwd string) { h.roots.SetDefault(cwd) }
@@ -254,6 +290,8 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveFile(w, r)
 	case strings.HasPrefix(route, "html/"):
 		h.serveHTML(w, r)
+	case route == "archive":
+		h.serveArchive(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -262,25 +300,39 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // buildMethods 组 JSON API 方法表；Contract() 的清单从这里对账。
 func (h *Host) buildMethods() map[string]methodFunc {
 	m := map[string]methodFunc{
-		"session.phase":    h.sessionPhase,
-		"session.cwd":      h.sessionCwdMethod,
-		"fs.tree":          h.fsTree,
-		"fs.trees":         h.fsTrees,
-		"fs.search":        h.fsSearch,
-		"fs.read":          h.fsRead,
-		"fs.readPage":      h.fsReadPage,
-		"fs.rename":        h.fsRename,
-		"fs.mkdir":         h.fsMkdir,
-		"fs.createFile":    h.fsCreateFile,
-		"fs.remove":        h.fsRemove,
-		"settings.get":     h.settingsGet,
-		"settings.update":  h.settingsUpdate,
-		"changes.ops":      h.changesOps,
-		"git.graph":        h.gitGraph,
-		"git.history":      h.gitHistory,
-		"workflows.list":   h.workflowsList,
-		"git.models":       h.gitModels,
-		"git.commit-model": h.gitCommitModel,
+		"session.phase":       h.sessionPhase,
+		"session.cwd":         h.sessionCwdMethod,
+		"fs.tree":             h.fsTree,
+		"fs.trees":            h.fsTrees,
+		"fs.search":           h.fsSearch,
+		"fs.read":             h.fsRead,
+		"fs.readPage":         h.fsReadPage,
+		"fs.rename":           h.fsRename,
+		"fs.mkdir":            h.fsMkdir,
+		"fs.createFile":       h.fsCreateFile,
+		"fs.remove":           h.fsRemove,
+		"settings.get":        h.settingsGet,
+		"settings.update":     h.settingsUpdate,
+		"changes.ops":         h.changesOps,
+		"git.graph":           h.gitGraph,
+		"git.history":         h.gitHistory,
+		"workflows.list":      h.workflowsList,
+		"git.models":          h.gitModels,
+		"git.commit-model":    h.gitCommitModel,
+		"git.suggest-message": h.gitSuggestMessage,
+		"archive.build":       h.archiveBuild,
+		"archive.status":      h.archiveStatus,
+		"open.external":       h.openExternal,
+		"subagents.live":      h.subagentsLive,
+		"sidechat.start":      h.sidechatStart,
+		"sidechat.prompt":     h.sidechatPrompt,
+		"sidechat.cancel":     h.sidechatCancel,
+		"sidechat.dispose":    h.sidechatDispose,
+		"sidechat.info":       h.sidechatInfo,
+		"sidechat.events":     h.sidechatEvents,
+		"sidechat.dequeue":    h.sidechatDequeue,
+		"sidechat.models":     h.sidechatModels,
+		"sidechat.model":      h.sidechatModel,
 	}
 	for name, fn := range h.gitMethods() {
 		m[name] = fn
@@ -294,22 +346,8 @@ func (h *Host) buildMethods() map[string]methodFunc {
 // notMounted 是「宿主能力缺席」的方法：按上游同款降级形状/错误码应答。每一项
 // 在 Contract() 里登记为降级或缓期，由 contract_test.go 对着上游清单对账。
 var notMounted = map[string]methodFunc{
-	"subagents.live":      notMountedFunc("subagents-unavailable", "the host subagent runtime is not mounted in this deployment", http.StatusServiceUnavailable),
-	"teams.taskCreate":    notMountedFunc("team-error", "the agent-teams layer is not mounted in this deployment", http.StatusServiceUnavailable),
-	"teams.taskUpdate":    notMountedFunc("team-error", "the agent-teams layer is not mounted in this deployment", http.StatusServiceUnavailable),
-	"git.suggest-message": notMountedFunc("git-suggest-error", "cannot resolve a model route for this conversation", http.StatusServiceUnavailable),
-	"archive.build":       deferredFunc("archive is not mounted in this deployment yet"),
-	"archive.status":      deferredFunc("archive is not mounted in this deployment yet"),
-	"open.external":       deferredFunc("external open is not mounted in this deployment yet"),
-	"sidechat.cancel":     sidechatFunc,
-	"sidechat.dequeue":    sidechatFunc,
-	"sidechat.dispose":    sidechatFunc,
-	"sidechat.events":     sidechatFunc,
-	"sidechat.info":       sidechatFunc,
-	"sidechat.model":      sidechatFunc,
-	"sidechat.models":     sidechatFunc,
-	"sidechat.prompt":     sidechatFunc,
-	"sidechat.start":      sidechatFunc,
+	"teams.taskCreate": notMountedFunc("team-error", "the agent-teams layer is not mounted in this deployment", http.StatusServiceUnavailable),
+	"teams.taskUpdate": notMountedFunc("team-error", "the agent-teams layer is not mounted in this deployment", http.StatusServiceUnavailable),
 }
 
 func notMountedFunc(code, message string, status int) methodFunc {
@@ -322,23 +360,9 @@ func deferredFunc(message string) methodFunc {
 	}
 }
 
-func sidechatFunc(context.Context, payload) (any, error) {
-	return nil, newError("sidechat-error", "side chat is not mounted in this deployment yet", http.StatusServiceUnavailable)
-}
-
 // workflowsList：宿主从不跑 workflow 的部署回空表——缺席是常态，永远不是错误。
 func (h *Host) workflowsList(context.Context, payload) (any, error) {
 	return map[string]any{"runs": []any{}}, nil
-}
-
-// gitModels：宿主没有 LLM 目录时如实报 llm:false（「没登记适配器」而不是「路由失败」）。
-func (h *Host) gitModels(context.Context, payload) (any, error) {
-	return map[string]any{"llm": false, "providers": []any{}, "recent": []any{}}, nil
-}
-
-// gitCommitModel：没有钉住的路线（面板按「跟随会话」展示）。
-func (h *Host) gitCommitModel(context.Context, payload) (any, error) {
-	return map[string]any{"pinned": false}, nil
 }
 
 // MethodStatus 是 Contract() 的一项。
@@ -352,28 +376,10 @@ type MethodStatus struct {
 // methods 全等：上游新增一个方法而这里没接，测试当场红。
 var (
 	degradedMethods = map[string]string{
-		"git.models":          "第4步接 gaea 模型目录",
-		"git.commit-model":    "第4步接 gaea 模型目录",
-		"git.suggest-message": "第4步接 gaea 模型目录",
-		"subagents.live":      "子代理 tab 批次",
-		"teams.taskCreate":    "子代理 tab 批次",
-		"teams.taskUpdate":    "子代理 tab 批次",
-		"workflows.list":      "子代理 tab 批次（现恒空表）",
-		"sidechat.cancel":     "侧聊 tab 批次",
-		"sidechat.dequeue":    "侧聊 tab 批次",
-		"sidechat.dispose":    "侧聊 tab 批次",
-		"sidechat.events":     "侧聊 tab 批次",
-		"sidechat.info":       "侧聊 tab 批次",
-		"sidechat.model":      "侧聊 tab 批次",
-		"sidechat.models":     "侧聊 tab 批次",
-		"sidechat.prompt":     "侧聊 tab 批次",
-		"sidechat.start":      "侧聊 tab 批次",
+		"teams.taskCreate": "gaea 无 Agent Teams 共享任务板图层",
+		"teams.taskUpdate": "gaea 无 Agent Teams 共享任务板图层",
 	}
-	deferredMethods = map[string]string{
-		"archive.build":  "第4步归档",
-		"archive.status": "第4步归档",
-		"open.external":  "第4步外部打开",
-	}
+	deferredMethods = map[string]string{}
 )
 
 // Contract 是本宿主对上游方法清单的应答，键与方法表完全一致。
@@ -942,6 +948,7 @@ func (h *Host) Listen() error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/sidebar/ws/fs-watch", h.handleFsWatchWS)
 	mux.HandleFunc("/sidebar/ws/agent-opens", h.handleAgentOpensWS)
+	mux.HandleFunc("/sidebar/ws/sidechat", h.handleSidechatWS)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	h.wsLn = ln
 	h.wsBase = "ws://" + ln.Addr().String()
@@ -962,6 +969,7 @@ func (h *Host) WSBaseUrl() string {
 
 // Close 关回环监听。
 func (h *Host) Close() error {
+	h.archives.close()
 	h.wsMu.Lock()
 	defer h.wsMu.Unlock()
 	if h.wsLn == nil {

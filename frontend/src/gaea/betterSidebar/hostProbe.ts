@@ -139,6 +139,28 @@ function openSocket(url: string): Promise<WebSocket> {
 async function stageApi(job: ProbeJob, add: Sink): Promise<void> {
   const cwd = valueOf(await call('session.cwd', { sessionId: job.sessionId }))
   add(check('api: 同源 POST 的 JSON 体被读到（session.cwd 回登记的会话根）', samePath(cwd.cwd, job.dir), `cwd=${String(cwd.cwd)}`))
+  const unregistered = await call('session.cwd', {
+    sessionId: '__sidebar_probe_unregistered__',
+    cwd: job.dir,
+  })
+  add(
+    check(
+      'workspace: 未登记会话即使自带 cwd 提示也被拒绝',
+      unregistered.status === 403 && unregistered.text.includes('"forbidden"'),
+      `status=${unregistered.status}`,
+    ),
+  )
+  const escaped = await call('fs.read', {
+    sessionId: job.sessionId,
+    path: '..\\sidebar-probe-escape.txt',
+  })
+  add(
+    check(
+      'workspace: 词法越根路径回 403',
+      escaped.status === 403 && escaped.text.includes('"forbidden"'),
+      `status=${escaped.status}`,
+    ),
+  )
 
   const tree = await call('fs.tree', { sessionId: job.sessionId, path: job.dir, exclude: ['*.log'] })
   const names = ((valueOf(tree).entries ?? []) as Array<{ name: string }>).map((entry) => entry.name)

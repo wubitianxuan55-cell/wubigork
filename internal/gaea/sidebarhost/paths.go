@@ -1,6 +1,7 @@
 package sidebarhost
 
 import (
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -8,11 +9,16 @@ import (
 	"strings"
 )
 
-// resolveTarget 是全部文件路由共用的路径解析原语（上游 path-security.ts 的
-// resolveTarget）：相对目标拼到会话 cwd 下，绝对目标原样保留，`~` 展开到用户
-// 主目录，结果词法归一为绝对路径。与上游现状一致不设工作区围栏——可达范围以
-// OS 权限为界；/sidebar/html 预览路由是唯一另加「会话根目录内」约束的入口。
+// resolveTarget 是全部文件路由共用的路径解析原语：相对目标拼到会话 cwd 下，
+// 绝对目标原样保留，`~` 展开到用户主目录，结果词法归一为绝对路径。
+// gaea 比上游多一道 fail-closed 工作区围栏：词法目标与解析掉符号链接后的真实
+// 目标都必须落在会话根内。写入尚不存在的路径时，从最近存在的父级做同样的
+// realpath 校验，防止借父目录 symlink 逃出工作区。
 func resolveTarget(cwd, target string) (string, error) {
+	root, err := requireAbsolute(cwd)
+	if err != nil {
+		return "", err
+	}
 	expanded := target
 	if target == "~" || strings.HasPrefix(target, "~/") || strings.HasPrefix(target, `~\`) {
 		home, err := os.UserHomeDir()
@@ -34,7 +40,51 @@ func resolveTarget(cwd, target string) (string, error) {
 	default:
 		joined = filepath.Join(cwd, expanded)
 	}
-	return requireAbsolute(joined)
+	absolute, err := requireAbsolute(joined)
+	if err != nil {
+		return "", err
+	}
+	if !withinDir(root, absolute) {
+		return "", newError("forbidden", "target is outside the session workspace", http.StatusForbidden)
+	}
+	rootReal, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fsError("cannot resolve workspace root: %v", err)
+	}
+	targetReal, err := resolveRealPath(absolute)
+	if err != nil {
+		return "", fsError("cannot resolve target: %v", err)
+	}
+	if !withinDir(rootReal, targetReal) {
+		return "", newError("forbidden", "target resolves outside the session workspace", http.StatusForbidden)
+	}
+	return absolute, nil
+}
+
+// resolveRealPath walks up to the nearest existing parent, resolves symlinks on
+// that existing prefix, then appends the not-yet-created suffix. The returned
+// path is an absolute lexical-real hybrid suitable only for a containment check.
+func resolveRealPath(path string) (string, error) {
+	current := path
+	suffix := make([]string, 0, 4)
+	for {
+		real, err := filepath.EvalSymlinks(current)
+		if err == nil {
+			for index := len(suffix) - 1; index >= 0; index-- {
+				real = filepath.Join(real, suffix[index])
+			}
+			return real, nil
+		}
+		if !os.IsNotExist(err) {
+			return "", err
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return "", err
+		}
+		suffix = append(suffix, filepath.Base(current))
+		current = parent
+	}
 }
 
 func hasLeadingSeparator(path string) bool {

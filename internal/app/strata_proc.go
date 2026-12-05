@@ -66,30 +66,62 @@ func strataPythonPath(project string) string {
 // strataProfiles 对齐 C:\AI\gaea-ENGINES\strata\repo 现有档位 JSON。
 // 8091 由 gaea 统一传入，JSON 里的 port 字段只作项目自身默认值。
 // 2026-11-24 用户拍板：Inkling-2-Mini 删除；Strata 只保留 Qwen3.8。
-// 2026-12-04 用户令：Qwen3.8 模型退役（磁盘 91GB flashnext-uncensored 待清），
-// 档位目录清空——Strata 引擎本体保留（proc/绑定/模型中心卡不动），目录回填
-// 即可复用。Qwen 冷启动要预填 55.43GiB 专家缓存（实测约 175s），不适合请求内
-// 热启动：由模型中心显式启动，启动后常驻，直到用户手动停止。
-var strataProfiles = []engineProfileOption{}
+// 2026-12-04 用户令：Qwen3.8 模型退役（磁盘 91GB flashnext-uncensored 待清）。
+// 2026-12-05 用户令：接入 Qwen4-35B-A3B 官方 .strata Ultra 包——走 Strata 的
+// strata-q4-lite 形状引擎（q4_lite 几何，与 Flash-Next 的 strata 引擎互不替代）。
+// Qwen4 冷启动要载 28.08GB 包 + 21.76GB PLE 表，不适合请求内热启动：仍由
+// 模型中心显式启动，启动后常驻，直到用户手动停止。
+var strataProfiles = []engineProfileOption{
+	{
+		ID:      "qwen4_ultra",
+		Label:   "qwen4-35b-a3b Ultra（Strata .strata 官方包）",
+		Config:  "strata-qwen4-ultra.json",
+		ModelID: "qwen4-35b-a3b-ultra",
+	},
+}
 
 // strataPreflightProbe 供聊天/图文预检与空闲策略注入；生产直接探 8091。
 var strataPreflightProbe = strataProbe
 
-// strataColdStartOnly：该档无法把 2–3 分钟冷启动藏进一次聊天/写作请求。
+// strataColdStartOnly：该档无法把数分钟冷启动藏进一次聊天/写作请求。
 func strataColdStartOnly(profileID string) bool {
-	return profileID == "qwen38fn_flash"
+	return profileID == "qwen38fn_flash" || profileID == "qwen4_ultra"
 }
 
-// strataExplicitStartError 给请求路径即时、可操作反馈，而不是无反馈地等三分钟。
+// strataStartWaitFor 档位就绪轮询上限：Qwen4 Ultra 首次载入 28.08GB 包 +
+// 21.76GB PLE 表、还要预填专家缓存，实测可达数分钟，给 900s；其余 300s。
+func strataStartWaitFor(profileID string) time.Duration {
+	if profileID == "qwen4_ultra" {
+		return 900 * time.Second
+	}
+	return strataStartWait
+}
+
+// strataColdStartSecondsFor 模型中心卡上的冷启动提示秒数（按档位）。
+func strataColdStartSecondsFor(profileID string) int {
+	if profileID == "qwen4_ultra" {
+		return 300
+	}
+	return strataColdStartSeconds
+}
+
+// strataExplicitStartError 给请求路径即时、可操作反馈，而不是无反馈地等几分钟。
 func strataExplicitStartError(profile engineProfileOption) error {
-	return fmt.Errorf("%s 冷启动约 3 分钟，已禁用请求内热启动；请先到模型中心 → 语言模型点击“启动”，就绪后再发送", profile.Label)
+	wait := "约 3 分钟"
+	if profile.ID == "qwen4_ultra" {
+		wait = "约 3–5 分钟"
+	}
+	return fmt.Errorf("%s 冷启动%s，已禁用请求内热启动；请先到模型中心 → 语言模型点击“启动”，就绪后再发送", profile.Label, wait)
 }
 
 // strataQwenKeepResident：活跃 Qwen 档不参与空闲收割。冷启动成本远高于
 // 常驻占用；引擎卡仍提供显式“停止引擎”。
 func strataQwenKeepResident() bool {
 	served, ok := strataPreflightProbe()
-	return ok && strataProfileFromModels(served) == "qwen38fn_flash"
+	if !ok {
+		return false
+	}
+	return strataProfileFromModels(served) != ""
 }
 
 // strataProjectPath 返回 Strata 独立引擎项目根目录。配置为空时回退本机固定工作区。
@@ -107,6 +139,7 @@ func (a *App) strataProjectPath() string {
 // 2026-12-04 Qwen3.8 模型退役（用户令）后目录为空，注册表保留契约防目录回填漂移。
 var strataServeConfigs = map[string]string{
 	"qwen38fn_flash": `strata-qwen38fn-flash.json`,
+	"qwen4_ultra":    `strata-qwen4-ultra.json`,
 }
 
 // strataServeInvocation 生成稳定的外部启动命令：项目自带的 Python 入口 +
@@ -130,7 +163,10 @@ func strataServeInvocation(projectPath, profile string, port int) (string, []str
 func strataProfileFromModels(served []string) string {
 	for _, id := range served {
 		lower := strings.ToLower(id)
-		if strings.Contains(lower, "flash") {
+		switch {
+		case strings.Contains(lower, "qwen4"), strings.Contains(lower, "ultra"):
+			return "qwen4_ultra"
+		case strings.Contains(lower, "flash"):
 			return "qwen38fn_flash"
 		}
 	}
@@ -171,7 +207,7 @@ func (a *App) StrataEngineStatus() map[string]interface{} {
 		"project":            project,
 		"serve_script":       strataServeEntryPath(project),
 		"served_models":      served,
-		"cold_start_seconds": strataColdStartSeconds,
+		"cold_start_seconds": strataColdStartSecondsFor(profile),
 		"auto_start":         false,
 		"keep_resident":      true,
 	}
@@ -346,7 +382,7 @@ func (a *App) StrataEngineStart(profile string) map[string]interface{} {
 	}()
 
 	t0 := time.Now()
-	deadline := t0.Add(strataStartWait)
+	deadline := t0.Add(strataStartWaitFor(profile))
 	for time.Now().Before(deadline) {
 		if served, ok := strataProbe(); ok {
 			detected := strataProfileFromModels(served)

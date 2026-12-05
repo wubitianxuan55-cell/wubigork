@@ -4,11 +4,13 @@
 >
 > 目标：在现有 gaea 上增量复刻 `DSH-better-sidebar` 中适合 gaea 的能力。
 >
-> 硬边界：**不重写 gaea**；保留既有会话、任务、Office、记忆、导航和整体 UI 架构；**侧聊服务明确不做**。
+> 硬边界：**不重写 gaea**；保留既有会话、任务、Office、记忆、导航和整体 UI 架构；**侧聊服务明确不做**
+> （**2026-12-05 用户令翻案**：右栏改挂官方插件，侧聊 / 终端 / 子代理三 tab 本批一起做，见 §6 X1 与 §10 D11）。
 >
 > 上游基线：`dsh-better-sidebar v0.33.0`，解析后 commit `0f4b87c49dc6ae4aef7371be0a78f9d277a7b4e0`（2026-11-24；参考克隆 `C:\AI\re\dsh-better-sidebar`）。
 >
-> 当前批次：**路线图 F/F2/F3/G1/G2 全清并入 main + 真机双实证 + 全仓验证扫全绿 + 右栏运行时扩展注册（2026-12-03）**；右栏不再是静态枚举：内置 Tab 与运行时扩展统一进动态注册快照，外部 Tab/viewer 必须使用命名空间 id，文件数据仍只经宿主 Preview/Wails 围栏。
+> 当前批次：**改道挂官方插件（2026-12-05 用户令）——第 1~3 步、多板块共宿主、4-1a、4-1b、4-2 与收口补刀已落码**：Git 模型目录 / 钉选 / 提交说明、ZIP 归档、自定义协议外部打开、workflow 空表、产物「树中定位」、官方子代理树 / `subagents.live`、9 个 `sidechat.*`、侧聊 WS、子会话历史尾、登记会话根围栏、主区通用文本预览交官方编辑器均接通；当前方法面 **51 实现 / 2 降级 / 0 缓期**（未提交、未重装机），绑定 668。剩余 teams 2 因 gaea 无共享任务板；终端另立 ConPTY 专项。细目见 §6 X1、§10 D11 与 §11 台账。
+> 上一批次：路线图 F/F2/F3/G1/G2 全清并入 main + 真机双实证 + 全仓验证扫全绿 + 右栏运行时扩展注册（2026-12-03）；右栏不再是静态枚举：内置 Tab 与运行时扩展统一进动态注册快照，外部 Tab/viewer 必须使用命名空间 id，文件数据仍只经宿主 Preview/Wails 围栏。
 > W1 三选项（A/B/C）待拍板（决策备忘 `docs/gaea-w1-bottom-workbench-decision-2026-11.md`）；X1 维持产品门；发版门欠账（v4.530~543 十四版折段）考古表见 day-log 2026-11-13 §13。
 
 本文替代旧的 2026-09 滚动规划，作为后续新会话的恢复入口。旧文档
@@ -76,8 +78,8 @@ git log -5 --oneline --decorate
 | 从头重写 gaea | **不做** |
 | 把 better-sidebar 的 Node/Cordis 宿主搬进 gaea | **不做** |
 | 另起一套聊天、会话、任务、Office 或导航系统 | **不做** |
-| 侧聊服务 / 侧边对话 | **不做**；除非用户未来明确翻案 |
-| 照搬上游无工作区围栏的 fs 路由 | **不做**；gaea 保持更严格围栏 |
+| 侧聊服务 / 侧边对话 | **不做**；除非用户未来明确翻案（**2026-12-05 已翻案**：用户令挂官方插件并把侧聊 / 终端 / 子代理三 tab 纳入本批，见 §6 X1） |
+| 照搬上游无工作区围栏的 fs 路由 | **不做**；gaea 保持更严格围栏。2026-12-05 收口补刀已落实：桌面宿主只认显式登记会话根，切会话注销旧根；文件 / Git / 归档 / changes / subagents / sidechat / 外部 reveal 均做根内约束，文件目标另做词法 + realpath 双层校验 |
 | 为了“像素一致”牺牲现有 Office 编辑和证据链 | **不做** |
 
 ### 1.3 借鉴方式
@@ -529,6 +531,64 @@ F1 新增 17 个 Wails 方法，绑定面由 728 变为 **745**。
 
 上游的 `ctx.betterSidebar` 和插件开始页依赖 DSH 插件生态。gaea 没有同构插件市场，不应为了“蒸馏完整”引入一套模拟插件系统。只有出现真实第三方扩展需求时再评估。
 
+**2026-12-05 改道（用户令，翻掉上面的「维持产品门」）**：右栏直接运行官方 `dsh-better-sidebar` 的 npm 构建产物
+（UI 半，不 vendor 源码、不自己编译、后期不再逐版对齐界面），宿主半（文件 / Git / 终端 / 侧聊服务）由 gaea 的 Go
+按同一份契约实现（`internal/gaea/sidebarhost`），门面在 `frontend/src/gaea/betterSidebar/`。与插件重叠的自研面退役
+（文件树 / Git 面板 / 提交图 / 变更树 / 进度工具面）；**产物页按用户令暂时保留**；进度计划页删除（入口改去完整
+工作台页）；Office / PDF / 图片仍由 gaea 自己的预览画，代码 / 文本 / markdown / html / jsonl 交给插件编辑器。
+
+进度：第 1 步门面、第 2 步 Go 宿主契约核心、第 3 步右栏接线与退役已落码并装机；4-1a 七个小方法、
+4-1b 树中定位 / 子代理树、4-2 侧聊 / 子会话历史尾均已实现（未提交，见 §11）。**剩余第 4 步**：
+仅 2 个 teams 方法因 gaea 无 Agent Teams 共享任务板而降级；归档、外部打开、`subagents.live` 与
+sidechat 9 方法均已无缓期项，终端另立专项。
+
+**2026-12-05 多板块共宿主补刀**：官方插件仍只激活一份，`betterSidebar/host.ts` 为每个板块登记一条 paneTabs 桥，
+壳层用 `useBoardActive` 切换当前席位；办公 / 文学会话在控制器里分别加 `gaea:` / `wenxue:` 前缀，避免同一
+`.jsonl` 会话串席。文学 `WorkspacePane` 已接入官方文件 / Git / 文本编辑器 / 子代理任务树，保留
+Office / PDF / 图片预览与产物、浏览器、UI、插图面板；`paneTabs` 补 `openViewInstance` 与
+`dsh-better-sidebar:*` 持久化净化。
+该刀不改变第 4 步剩余契约面，也不含 Wails 重装与真机走查。
+
+**第 4 步设计草案（2026-12-05 读上游 v0.33.0 `src/` 后的成本底数，待用户拍板；锚点指上游源码行）**
+
+三张 tab 的宿主依赖不在一个量级，按成本排序：
+
+| 块 | 上游要宿主做什么 | gaea 现状 | 判断 |
+| --- | --- | --- | --- |
+| 七个小方法 | `git.models` / `git.commit-model` / `git.suggest-message`（`client/api.ts:525-535`）、`archive.build` / `archive.status` + `GET /sidebar/archive`（`api.ts:710-742`）、`open.external`（`open-external.ts`）、`workflows.list`（`api.ts:597-604`） | 有模型目录、`archive/zip`、系统默认程序打开（`internal/core/fs.go:215`）；无提交说明生成、无工作流 | 直接做。模型用会话当前聊天模型，钉选取落插件设置；`workflows.list` 恒回空（上游注释：空是常态不是错误）；归档下载受资产服务整段缓冲约束（256MB 上限） |
+| 子代理 tab | 会话树（子会话带 `parentId` / `origin:'subagent'`，`context-types.ts:164-174`）+ `subagents.live` 行（`SidebarChildLiveView`，`:211-224`）+ 子会话历史尾（`SidebarHistoryEntry`，`:192-196`，DSH 事件词表）+ 团队任务板（读走会话的 `agentTeam` 投影、写走 `teams.*`，`api.ts:225-236`、`context-types.ts:420-459`） | 有子代理运行时（`internal/gaea/agent/subagent_store.go` 的 `SubagentStore` / `SubagentRun` / `SubagentMeta`）；没有共享任务板 | **4-1b 已做**：run → 直属父级 catalog、行内 `id` / `parentId` / 时间戳、`subagents.live` 实时行、悬空 / 环安全收敛；`agentTeam.enabled:false`，任务板不画。**4-2 已做**：官方 `subagentchat` 资源落到 gaea `SubagentPaneChat`，提供子会话历史尾 |
+| 侧聊 tab | `sidechat.start` = 用父会话完整日志分叉出子会话、挂父会话的预设与模型、注入边界提示（`sidechat-routes.ts:15-22, 786-980`）；界面按 DSH 会话日志词表画（`client/sidechat-transcript.ts` 认 14 种事件：`user/message`、`assistant/message`、`assistant/attempt`、`assistant/live-chunk`、`tool/call`、`tool/result`、`tool/ptc-dispatch`、`tool/ptc-dispatch-start`、`deliverables/presented`、`turn/start`、`turn/end`、`llm/retry`、`llm/retry-started`、`compaction/summary`）+ 排队 / 取消 / 释放 / 换模型 / 出队 + 推送 WS `/sidebar/ws/sidechat` + 图片准入（`sidechat-image-admission.ts`） | 有 `Controller.Fork`（`internal/gaea/control/controller_rewind.go:129`，但分叉后**接管**为当前会话）和后台子代理运行时；事件词表与 DSH 不同 | **4-2 已做**：持久 `sa_` 侧聊线程以父消息 seed，按线程串行 prompt，支持队列 / 取消 / 冷恢复 / route / 8k 事件尾 / WS 失效；历史翻译成 user/assistant/tool 核心行。图片准入与推理强度下发未接，composer 不显示假能力 |
+| 终端 tab | 不是右栏页签：`terminal-bottom` 是 `bottomOnly`（`client/builtins/tabs.tsx:403-456`），住在插件自带、挂 `<body>` 的底部工作台（`client/index.tsx:351-373`、`Sidebar.tsx:708-771`）；插件不拥有进程，全程驱动宿主 `webTerminals` 服务（`client/terminal-client.ts:138-162`：`view` / `close` / `recover` + 快照帧 + 输入确认 + 进程恢复）；没有该服务时菜单行自动置灰（`tabs.tsx:436`） | **没有任何 PTY**（`go.mod` 无 pty 依赖，Go 侧无 ConPTY） | 单独立项：ConPTY 宿主 + WS 传输 + 屏幕快照 + 每会话配额 + `webTerminals` 门面 + 把底部工作台挂进 gaea 右栏；本质是任意命令执行入口，须先定围栏与鉴权 |
+
+建议分批：4-1 = 七个小方法 + 产物页「树中定位」复原 + 子代理 tab；4-2 = 侧聊 tab；终端另立专项（本批终端菜单行保持上游自带的置灰态）。三张 tab 都要事件词表翻译，翻译器是 4-1 与 4-2 的共同地基。
+
+**4-1a 已落地（2026-12-05）**：`git.models` 从 `GaeaModels()` 分组，`git.commit-model` 按
+`pluginSettings.git.commitModel` → 当前激活路线解析；`git.suggest-message` 用 staged 优先的 diff、
+12k 字符 prompt 与 30 秒硬超时，经 `ChatSimpleStreamWithOptions` 生成并清洗。归档走 stdlib
+`archive/zip` + 临时文件，带 256MB 上限、10 分钟 TTL、下载一次删除与 lexical+realpath 双层围栏；
+`open.external` 支持 reveal 与自定义协议 URL，拒绝 http/https/C0-C1 控制字符。`workflows.list` 继续
+空表但改登记为 implemented。剩余 4-1b = 树中定位 / 子代理 tab。
+
+**4-1b 已落地（2026-12-05）**：`GaeaSidebarPushOpen` 把办公 / 文学产物行与模型目录动作送进官方
+`agent-opens`；`locate` 文件转父目录 `folder`，目录直接打开，宿主按会话根做围栏与 backlog 补发。
+`GaeaSidebarSetSessionSubagents` 保存命名会话的 run 快照，`subagents.live` 返回运行态、实时文字与摘要；
+官方会话行补齐 `id` 和 `{values,state,error}` 投影包装，catalog 按父级分层，contextui 仍保留旧平面目录模式。
+当前方法面 42 实现 / 11 降级 / 0 缓期；子会话历史尾留 4-2。
+
+**4-2 已落地（2026-12-05）**：`agent.SidechatRunner` 复用 TaskTool 持久子代理线程——空线程立即占
+`sa_` ref，父消息作为 seed，后续 prompt 串行续写，支持队列 / 取消 / dispose / 冷恢复；
+`sidechat.start/prompt/cancel/dispose/info/events/dequeue/models/model` 九个方法与
+`/sidebar/ws/sidechat` 全部接通。app 侧以 sidecar 保存父会话、route、seed 数和首轮边界，
+把 provider transcript 翻译为官方 user / assistant / tool 事件，并提供 8k 尾窗口与 pending。
+官方 `subagentchat` 资源经 registry `get` 兼容面映射到 gaea 现有 `SubagentPaneChat`，
+形成真正的子会话历史尾。当前 **51 实现 / 2 降级 / 0 缓期**，仅 teams 2 保留了“无共享任务板”的如实降级。
+
+**收口补刀（2026-12-05）**：桌面宿主开启 `RequireRegisteredRoot`，未登记会话不再回落默认根或
+客户端 `cwd` 提示；切会话通过 `GaeaSidebarRemoveSession` 注销旧席位。`resolveTarget` 在全部
+文件路由上做词法根内检查 + 最近存在父级 realpath 检查，Git 仓库 / linked worktree 与外部 reveal
+也只能落已登记根。主区通用文本 / 代码 / CSV / 无扩展名预览改开官方右栏编辑器；Markdown、
+JSONL、HTML 专用阅读面与 Office / PDF / 图片、CAD / drawio、`.gsched.json` 保持原体验。
+
 ## 7. 每批工作的固定流程
 
 ### 7.1 开工
@@ -641,13 +701,14 @@ go vet ./internal/gaea/workbench ./internal/app
 | D01 | 在现有 gaea 上增量接线，不重建应用 |
 | D02 | 侧聊服务不做 |
 | D03 | Go 是文件、上传、监听和并发语义权威 |
-| D04 | 保留工作区围栏，不照搬上游无围栏路由 |
+| D04 | 保留工作区围栏，不照搬上游无围栏路由。**2026-12-05 已在新宿主完成**：`RequireRegisteredRoot` + 词法 / realpath 双层根内检查 + 切会话注销 |
 | D05 | 上传优先原生选择器；拖放走分片 |
 | D06 | 5MB 可编辑、256KB 分页；超过预算只读 |
 | D07 | 文本保存使用 mtime CAS 和原子写 |
 | D08 | 删除是永久删除，但前端必须明确警告并二次确认 |
 | D09 | 底部工作台、终端、提交图分别受用户拍板门控 |
 | D10 | 学 DSH「宿主拥有右栏、扩展只注册描述符」边界，但不引入 Cordis/DSH runtime；扩展仅拿 `registerTab/registerFileViewer`，不得直接拿 pane store、Wails bridge 或文件路由 |
+| D11 | **2026-12-05（用户令）**：右栏 UI 半改挂官方 dsh-better-sidebar npm 产物（宿主门面，不引 Cordis 本体），宿主半由 Go 按同一契约实现；与插件重叠的自研面退役，后期不再自己对齐界面。侧聊 / 终端 / 子代理三 tab 纳入本批（翻 D02）。Office / PDF / 图片保留 gaea 自研预览；**产物页暂时保留**；进度计划页删除。D04（工作区围栏）已在新宿主落实，主区通用文本预览已交官方编辑器 |
 
 ## 11. 迭代台账
 
@@ -671,6 +732,12 @@ go vet ./internal/gaea/workbench ./internal/app
 | R1 | 2026-12-03 | 🟡 工作树候选 | 右栏运行时注册：内置 8 Tab 与运行时 Tab 统一快照；`registerTab` 支持排序/默认启用/命名空间冲突拒绝/幂等 disposer；`registerFileViewer` 支持扩展名优先级与宿主统一 `loadPreview`；`installWorkspaceExtension` 组合生命周期+半装回滚；动态隐藏 Tab 不回落首项。内置 UI/Go 文件权威不变 | `tsc -b --force` 0；定向 78 例（注册/扩展/右栏/pane/App 契约）绿；相关 ESLint 0；`npm run build` 绿；全量 vitest **502 文件 / 4787 例**绿；`git -c core.whitespace=cr-at-eol diff --check` 绿；待真机走查/提交 |
 | UX-Context-Fleet | 2026-11-13 | ✅ 已提交并打包 `18fb5dcb` | 回源 dsh-context 0.84.1 对齐上下文与编队：Context 源码栅格、命令/事件/文件卡、仅对话输入；Agent 网络改编队卡片拓扑；右栏任务退役并迁移旧持久化值；全部未提交源码与截图入库 | 相关 161 例绿；`tsc -b`+前端 build 24.68s；docs 守卫绿；未提交快照 ZIP 526.8 MB / 源码 TAR 42.6 MB 及文件哈希记录；未做 Wails 构建/装机 |
 | F0 | 2026-11-12 | ✅ 已提交并打包 | 功能提交 `f49ea150`；独立干净工作树构建；预览 ZIP + 提交源码 TAR + 包记录 + 长期记忆更新 | 前端 build/Vite 20.38s；Wails 50.158s；smoke 200；ZIP/TAR/四件套 SHA256 已核验；未 push/未装机 |
+| 挂官方插件 1–3 | 2026-12-05 | 🟡 工作树候选（已装机未提交） | **改道**：门面（模块加载器 / cordis 子集 / 槽位 / 右栏控制器 / 会话 / 语言 / primitives 替身 73 名）+ 官方产物 0.33.0 五件入库与同步脚本；Go 宿主半 `internal/gaea/sidebarhost`（53 方法 = 34 实现 + 16 降级 + 3 缓期）挂 Wails 资产服务 `/sidebar/*`，浏览器信任闸 + HTML 预览令牌；右栏接线：paneTabs 仍是页签条状态源，`paneBridge` 与插件控制器双向对账，`PluginTabStack` 承载正文与标题 chip；退役自研面 22 文件；进度计划页删除、产物页保留；sync 脚本契约路由收窄后 meta 重生成 | `tsc -b` 0 / ESLint 0；全量 vitest 497/498 文件（4754/4755 例，唯一失败为未触碰文件、单跑绿的负载假红）；Go sidebarhost 包 + app 探针用例绿；wails build 32.6s、冒烟 200、INSTALL OK、四件哈希对账一致（exe `9C023E3D…`）；**真壳探针 25/25**（`C:\AI\re\dsh-better-sidebar\evidence\shell-probe-2026-12-05-step3-final.json`）；装机版走查（可访问性树）：欢迎卡无进度计划、点文件 = 插件文件页、点 md = 官方编辑器出正文、点 PDF = gaea 预览、加号菜单开 Git 页；未提交 / 未 push；目检项见 todos |
+| 多板块共宿主 + 文学右栏 | 2026-12-05 | 🟡 工作树候选（未重装机） | 官方插件单实例；新增板块适配面与办公 / 文学板卡，host 按 `useBoardActive` 切 paneTabs 桥；控制器会话命名空间隔离；CAD / drawio 类型仅办公可见时登记；文学 `WorkspacePane` 接 `PluginTabStack` / `PluginTabChip`，文件 / Git / 代码文本走插件，Office / PDF / 图片与文学专属页保留；文学 `paneTabs` 补多实例页与命名空间净化；控制器最终认领类型反向校正扩展名预判 | `tsc -b` 0；改动文件 ESLint 0；定向 39 文件 / 291 例全绿（含办公 + 文学双板块真插件切换）；全量 vitest **499 文件 / 4762 例全绿**（274.67s）；`npm.cmd run build` 绿（7049 modules，30.33s）；未做 Wails / 装机 / 真机 |
+| 4-1a 七个小方法 | 2026-12-05 | 🟡 工作树候选 | 模型目录/钉选/提交说明；stdlib ZIP 构建/状态/下载一次；reveal/自定义协议外部打开；workflow 空表；方法面 41 实现 / 12 降级 / 0 缓期 | `sidebarhost` 23 测试全绿 + vet 0；app CGO=0 编译 + `TestSidebar*` / `TestBindingsCompleteness` 绿；diff 卫生绿；未做 Wails / 装机 / 真机 |
+| 4-1b 树中定位 + 子代理 tab | 2026-12-05 | 🟡 工作树候选 | 产物行 / `sidebar_open(directory)` → 官方 `agent-opens` 父目录文件窗口；官方子代理树 + 嵌套 per-parent catalog + `subagents.live` 实时行；行内 `id` / 投影包装修正；假团队板关闭；方法面 42 实现 / 11 降级 / 0 缓期 | `tsc -b` 0；目标 ESLint 0；真插件 + 映射 10/10、contextui 21/21；sidebarhost 全包 + vet 0；app `TestSidebar*` / `TestBindingsCompleteness` 绿；`npm.cmd run build` 7050 modules / 29.09s；diff check 绿；未做 Wails / 装机 / 真机；历史尾留 4-2 |
+| 4-2 侧聊 + 子会话历史尾 | 2026-12-05 | 🟡 工作树候选 | TaskTool 持久 `sa_` 侧聊线程（空线程 / 父 seed / 串行 prompt / 队列 / 取消 / dispose / 冷恢复）；sidechat 9 方法与 WS 失效推送；sidecar route + 核心历史词表 + 8k 尾窗；官方 `subagentchat` 资源落到 gaea `SubagentPaneChat`；`Side:` 线程从父任务面过滤；方法面 51 实现 / 2 降级 / 0 缓期 | `tsc -b` 0；目标 ESLint 0；侧聊 / 历史尾前端 5 文件 52 例绿；`go test ./internal/gaea/agent ./internal/gaea/sidebarhost` 全绿；app 侧聊 / Sidebar / 绑定向定绿；`go vet` 三包 0；`npm.cmd run build` 7050 modules / 41.37s；绑定 667 与漂移检查绿；未做 Wails / 装机 / 真机；图片输入 / 推理强度下发未接 |
+| 4-1 收口补刀 | 2026-12-05 | 🟡 工作树候选 | `/sidebar/*` 只认登记根；切会话注销；文件 / Git / 归档 / changes / subagents / sidechat / reveal 根内围栏；词法 + realpath 防 symlink；主区通用文本预览交官方编辑器；绑定 668；真壳探针增至 27 项 | strict workspace / traversal / symlink / external reveal / session removal + preview 分流 9/9；`tsc` 0；target ESLint 0；sidebarhost 相关测试与 vet 绿；漂移检查 668 绿；Wails / 装机 / 真壳 / 提交见后续收口 |
 
 ## 12. 下一会话建议提示词
 
@@ -679,10 +746,11 @@ go vet ./internal/gaea/workbench ./internal/app
 ```text
 先读 .gaea/AGENTS.md、.gaea/progress.md、.gaea/todos.md 和
 docs/gaea-better-sidebar-go-iteration-2026-11.md。
-这是现有 gaea 的增量复刻，不重写；侧聊服务不做。
-先检查当前工作树；路线图 F/F2/F3/G1/G2 已全清并入 main，
-候选=W1 决策备忘三选项（docs/gaea-w1-bottom-workbench-decision-2026-11.md，
-Q1 待用户拍板）或用户点名的新批次；不自行重开已拒绝项。
+2026-12-05 已改道：右栏挂官方 dsh-better-sidebar npm 产物（宿主门面 + Go 宿主半），
+第 1~3 步、多板块共宿主、4-1a、4-1b 与 4-2 已完成。当前 51 实现 / 2 降级 / 0 缓期，
+仅 teams 2 因 gaea 无共享任务板；终端另立 ConPTY 专项。下一步优先真机走查侧聊多页 /
+取消 / 冷恢复与子代理「查看转录」，再决定提交、打包装机或终端专项。
+先检查当前工作树；不自行重开已拒绝项；产物页是「暂时保留」，勿删。
 本次只做 <批次号/功能>，按文档的验收标准和构建纪律执行；
 完成后同步本文台账、progress、todos 和 docs 索引。
 ```

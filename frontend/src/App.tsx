@@ -17,6 +17,7 @@ import { ensureLightContrast } from './lib/accent'
 import { subscribeWailsEvent } from './gaea/lib/wailsEvents'
 import { handleImageGenPressureEvent } from './utils/imagegenPressure'
 import { mountEchartRenderBridge } from './genui/adapter/echartRenderBridge'
+import { mountSidebarHostProbe } from './gaea/betterSidebar/hostProbe'
 import { SYNTAX_PALETTE } from './theme/syntaxPalette'
 import { useThemeAutoRotation } from './hooks/useThemeAutoRotation'
 
@@ -79,6 +80,11 @@ const App: React.FC = () => {
   // echart_render 事件桥（壳内离屏渲染；生产壳无 CDP 调试口，这是唯一通道）
   useEffect(() => {
     mountEchartRenderBridge()
+  }, [])
+
+  // dsh-better-sidebar 宿主路由的真壳自检监听者（诊断口 GET /sidebar-host-probe 触发）
+  useEffect(() => {
+    mountSidebarHostProbe()
   }, [])
 
   // 同步 M3 CSS 变量到 :root

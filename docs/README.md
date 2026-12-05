@@ -73,7 +73,7 @@
 | gaea-memory-systems-survey-2026-11.md | 记忆体系从零重建·上游调研（2026-11-28/29）：13 个系统源码级核实、156 处锚点；计划与接续单在 `进度计划/gaea-memory-rebuild-20261129.md`（方案已批准，待开工） |
 | gaea-obscura-egolite-browser-distill-research-2026-11.md | Obscura × ego(lite) 浏览器蒸馏可研（2026-11-14，P1+P2 已动刀） |
 | gaea-deepseek-chatdemo-distill-2026-11.md | DeepSeek chat-demo 蒸馏调研（唯一事实源） |
-| gaea-better-sidebar-go-iteration-2026-11.md | 现行唯一迭代与交接入口（2026-11-12 已提交并打包） |
+| gaea-better-sidebar-go-iteration-2026-11.md | 现行唯一迭代与交接入口（含 2026-12-05 官方插件多板块共宿主 / 文学右栏 / 4-1a 七方法） |
 | gaea-ui-benchmark-2026-10.md | UI 对标调研（2026-10） |
 | gaea-attention-transaction-2026-11.md | 注意力事务（2026-11-02，众神殿 super agent 讨论产物） |
 

@@ -1,6 +1,7 @@
 // 注册表测试（v4.23 A0 框架先行）：完整性 + 每项可经 render 挂载。
 // 面板组件本体在各自测试文件已有覆盖，这里只验证「经注册表渲染」接线成立。
-import { afterEach, describe, expect, it, vi } from "vitest";
+// 2026-12-05：文件 / Git 两页正文归官方 better-sidebar 插件（render 返回 null），产物页保留。
+import { afterEach, describe, expect, it } from "vitest";
 import { Fragment } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "./i18n";
@@ -19,12 +20,9 @@ import { usePaneEnabledStore } from "./paneEnabled";
 import { ToastProvider } from "../components/Toast";
 
 const ctx: WorkspacePanelContext = {
-  refreshKey: 0,
   sessionDeliverables: [],
   sessionChanges: [],
-  onOpenFile: () => {},
   onClosePanel: () => {},
-  onRefreshPanel: () => {},
   onLocateSource: () => {},
 };
 
@@ -53,11 +51,15 @@ describe("sidebarRegistry 注册表完整性（蒸馏 dsh-better-sidebar registe
     expect(cad!.label).toBe("CAD 图纸");
     expect(cad!.defaultEnabled).toBe(false);
     expect(typeof cad!.render).toBe("function");
-    const schedule = SIDEBAR_REGISTRY.find((r) => r.id === "schedule");
-    expect(schedule).toBeTruthy();
-    expect(schedule!.label).toBe("进度计划");
-    expect(schedule!.defaultEnabled).toBe(true);
-    expect(typeof schedule!.render).toBe("function");
+    // 2026-12-05 进度计划页删除（改走完整工作台页）
+    expect(SIDEBAR_REGISTRY.some((r) => (r.id as string) === "schedule")).toBe(false);
+  });
+
+  it("文件 / Git 两页：入口登记保留，正文不归注册表画（官方插件在 WorkspacePane 里接管）", () => {
+    const { container } = render(
+      <>{getWorkspaceRegistration("files")!.render(ctx)}{getWorkspaceRegistration("git")!.render(ctx)}</>,
+    );
+    expect(container.children.length).toBe(0);
   });
 
   it("元数据复用清单（单一数据源）：label/icon/keywords/defaultEnabled 同源", () => {
@@ -152,13 +154,14 @@ describe("sidebarRegistry 运行时注册服务", () => {
 });
 
 describe("sidebarRegistry 渲染接线（右栏经注册表渲染，面板组件本体零改动）", () => {
-  it("每个注册项的 render 均可挂载产出内容", () => {
+  it("每个注册项的 render 均可调用；自画的面板挂载产出内容，插件接管的页产出空", () => {
     // 面板组件接了 useT（i18n 批），裸渲染会抛——包 Provider 并钉 zh
     localStorage.setItem("gaea-lang", "zh");
+    const pluginBodied = new Set(["files", "git"]);
     const { container } = render(
       <LocaleProvider><>{SIDEBAR_REGISTRY.map((entry) => <Fragment key={entry.id}>{entry.render(ctx)}</Fragment>)}</></LocaleProvider>,
     );
-    expect(container.children.length).toBe(SIDEBAR_REGISTRY.length);
+    expect(container.children.length).toBe(SIDEBAR_REGISTRY.filter((entry) => !pluginBodied.has(entry.id)).length);
   });
 });
 
@@ -166,10 +169,8 @@ describe("sidebarRegistry 产物行打开接线（better-sidebar pane 文件 tab
   it("点击产物行 → 新增/激活 pane 文件 tab，不回落大预览回调", async () => {
     localStorage.setItem("gaea-lang", "zh");
     resetPaneTabsForTest();
-    const onOpenFile = vi.fn();
     const deliverCtx: WorkspacePanelContext = {
       ...ctx,
-      onOpenFile,
       cwd: "/mock",
       sessionDeliverables: [{ path: "docs/竞品调研报告.md", sourceId: "a1", turn: 1, versions: 2 }],
     };
@@ -189,16 +190,13 @@ describe("sidebarRegistry 产物行打开接线（better-sidebar pane 文件 tab
     const { tabs, active } = usePaneTabsStore.getState();
     expect(tabs.some((t) => t.kind === "file" && t.path === "docs/竞品调研报告.md")).toBe(true);
     expect(active).toBe("file:docs/竞品调研报告.md");
-    expect(onOpenFile).not.toHaveBeenCalled();
   });
 
   it("变更行「打开文件预览」→ 同样开 pane 文件 tab", async () => {
     localStorage.setItem("gaea-lang", "zh");
     resetPaneTabsForTest();
-    const onOpenFile = vi.fn();
     const deliverCtx: WorkspacePanelContext = {
       ...ctx,
-      onOpenFile,
       cwd: "/mock",
       sessionChanges: [{ path: "/mock/docs/成本测算.xlsx", count: 1, lastTouched: 5 }],
     };
@@ -216,7 +214,6 @@ describe("sidebarRegistry 产物行打开接线（better-sidebar pane 文件 tab
     const { tabs, active } = usePaneTabsStore.getState();
     expect(tabs.some((t) => t.kind === "file" && t.path === "/mock/docs/成本测算.xlsx")).toBe(true);
     expect(active).toBe("file:/mock/docs/成本测算.xlsx");
-    expect(onOpenFile).not.toHaveBeenCalled();
   });
 
   it("产物行为 dwg 图纸 → 统一路由右栏 CAD 面板（不开坏预览文件 tab；2026-11-14）", async () => {
@@ -224,10 +221,8 @@ describe("sidebarRegistry 产物行打开接线（better-sidebar pane 文件 tab
     resetPaneTabsForTest();
     useCadOpenBus.setState({ request: null });
     usePaneEnabledStore.getState().setEnabled("cad", false);
-    const onOpenFile = vi.fn();
     const deliverCtx: WorkspacePanelContext = {
       ...ctx,
-      onOpenFile,
       cwd: "/mock",
       sessionDeliverables: [{ path: "prod/结构平面图.dwg", sourceId: "c1", turn: 2, versions: 1 }],
     };
@@ -251,6 +246,5 @@ describe("sidebarRegistry 产物行打开接线（better-sidebar pane 文件 tab
     expect(usePaneEnabledStore.getState().enabled.cad).toBe(true);
     // 请求总线投递（CadPanel 挂载后按 nonce 消费装载）
     expect(useCadOpenBus.getState().request?.path).toBe("prod/结构平面图.dwg");
-    expect(onOpenFile).not.toHaveBeenCalled();
   });
 });

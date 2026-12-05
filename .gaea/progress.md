@@ -1,3 +1,85 @@
+## 2026-12-05 better-sidebar 4-1 收口补刀：工作区围栏 + 主区文本预览分流（未提交、未重装机）
+
+- **用户输入**：截图的 4-1/4-2 实施清单。逐项对账后，七方法、事件翻译 / 子代理树、树中定位、侧聊已完成；本轮补剩余两项代码缺口——`/sidebar/*` 工作区围栏、主区大预览通用文本交插件编辑器。
+- **工作区围栏**：桌面宿主开启 `RequireRegisteredRoot`；`session.* / fs.* / git.* / archive.* / changes.ops / subagents.live / sidechat.* / file/write/upload/html` 不再回落默认工作区或客户端 `cwd` 提示。所有文件目标先做词法根内检查，再用「最近存在父级 realpath」防 symlink 逃逸；Git 仓库与 linked worktree、外部 reveal 同样只能落在已登记根内。
+- **注销旧席位**：新增 `GaeaSidebarRemoveSession`；办公 / 文学切会话时主动注销旧命名会话根，避免旧工作区在切走后仍可访问。绑定面 667 → **668**。
+- **真壳探针**：`hostProbe.ts` 的新增 api 阶段断言未登记会话即使自带 `cwd` 也回 403、词法越根读回 403；原有 25 项探针扩展为 27 项。
+- **主区预览分流**：新增 `shouldDelegateMainPreview` 纯函数；通用文本 / 代码 / JSON / CSV / 无扩展名文件从主区 `CodeEditor / <pre>` 分支改开官方右栏编辑器。Markdown / MDX / JSONL / HTML 专用阅读面、Office / PDF / 图片、CAD / drawio、`.gsched.json` 保持原主区体验。
+- **验证**：strict workspace / traversal / symlink / external reveal / session removal 回归绿；前端 preview delegate + hook 定向 9/9；`tsc -b` 0；sidebarhost 相关包与 vet 绿；绑定漂移检查 668 绿。Wails 构建 / 装机 / 真壳探针 / 提交见下方收口记录。
+
+## 2026-12-05 better-sidebar 第4步 4-2：侧聊与子会话历史尾（未提交、未重装机）
+
+- **用户令**：「4-2 侧聊与子会话历史尾」。方法面从 42 实现 / 11 降级推进到 **51 实现 / 2 降级 / 0 缓期**；仅剩 Gaea 无 Agent Teams 共享任务板的 `teams.taskCreate` / `teams.taskUpdate`。
+- **侧聊内核**：`agent.SidechatRunner` 复用 TaskTool 持久子代理 transcript：空线程先占 `sa_` ref 并落 queued 侧车，父会话消息作为 seed，随后按线程顺序接收多轮 prompt；工具、权限、并发闸、取消、释放和冷恢复与普通子代理同源。queued/running 遗留侧车可重开，空线程重启不会变砖。
+- **宿主九方法**：`sidechat.start/prompt/cancel/dispose/info/events/dequeue/models/model` 全部接通；`/sidebar/ws/sidechat` 推送只带 `{threadId}` 的失效帧。模型目录复用 GaeaModels，选中路线用于下一轮；文本增量、queued pending、seed fork 点、错误/取消和 8000 事件尾窗口均按官方形状返回。
+- **app 侧**：新增命名会话上下文登记（controller id → 板块 + 磁盘 `.jsonl`），侧聊 sidecar 保存父会话、route、标题、seed 数和首轮边界状态；事件翻译把 gaea provider transcript 映射为 `user/message` / `assistant/message` / `tool/call` / `tool/result`，不把继承父日志误画成子线程正文。图片输入如实不挂能力，避免假入口。
+- **子会话历史尾**：新增官方 `subagentchat` 资源类型 + registry `get` 兼容面；官方子代理详情「查看转录」经 `dsh-resource://subagentchat/session/<ref>` 落到 gaea 现成 `SubagentPaneChat`，不再退化成重开任务拓扑页。`Side:` 线程保留在官方侧聊列表，同时从左侧子代理行、顶部子代理目录、task 卡和官方任务树中过滤。
+- **验证**：真插件侧聊页创建并读出历史尾；侧聊/历史尾前端定向 5 文件 / 52 例全绿；`tsc -b` 0；目标 ESLint 0；`go test ./internal/gaea/agent ./internal/gaea/sidebarhost` 全绿；app 侧聊 / Sidebar / 绑定向定绿；`go vet` 三包 0；`npm.cmd run build` 绿（7050 modules，41.37s）；绑定面 667 个方法与前端漂移检查绿。
+- **边界 / 未做**：侧聊图片输入未挂（能力字段不暴露）；推理强度只随选择返回、不下发到 gaea provider；未做 Wails 构建 / 装机 / 真机走查。终端仍需 ConPTY，另立专项。
+
+## 2026-12-05 better-sidebar 第4步 4-1b：树中定位 + 官方子代理 tab（未提交、未重装机）
+
+- **用户令**：「继续」「继续优化完善」。在 4-1a 七个小方法后，补齐 4-1b 的定位与子代理数据面；方法面推进到 **42 实现 / 11 降级 / 0 缓期**（剩侧聊 9 + teams 2）。
+- **树中定位复原**：新增前端 `pushSidebarOpen` → 绑定 `GaeaSidebarPushOpen`；办公与文学产物行「树中定位」、模型 `sidebar_open(directory)` 都改走官方 `agent-opens`。Go 对 `locate` 文件解析父目录并以官方 `folder` 打开文件窗口，目录目标直接打开；目标经会话根词法围栏并校验存在性，侧栏未连接时沿用宿主 backlog 补发。
+- **子代理 tab**：新增 `betterSidebar/members.ts` 把 gaea `SubagentRunView` 映射为 `parentId` / 秒级时间戳 / 模式 / lastText / lastTool；办公与文学都把 `subagentRuns` 推给宿主。Go 新增按命名会话保存的子代理快照与 `subagents.live`，回传每个子代理的 running、实时文字、最后事件时间与运行摘要。官方 `sessions.list` 行的 `projectionsBySession` 改为 `{ values, state, error }` 包装形状，并补行内 `id`；目录按父级分层，悬空父级 / 自环 / 父级环安全收敛到根，不再把嵌套代理抬平或丢树。
+- **呈现收口**：better-sidebar 只消费 `subagentCatalog`，显式下发 `agentTeam.enabled:false`，不伪造「团队任务板」；contextui 旧平面目录语义保持 `catalogMode:'flat'`，两边互不回归。打开官方子代理页可见根代理、嵌套卡片、运行中实时行，团队板不画。
+- **验证**：`tsc -b` 0；目标 ESLint 0；真插件集成 + 映射 10/10、contextui 适配器 21/21；`go test ./internal/gaea/sidebarhost` 全绿 + `go vet` 0；app 包 CGO=0 的 `TestSidebar*` / `TestBindingsCompleteness` 绿；`npm.cmd run build` 绿（7050 modules，29.09s）；`git diff --check` 绿。
+- **未做**：子会话历史尾仍随 4-2 侧聊事件翻译；4-2 侧聊、终端专项、Wails 构建 / 装机 / 真机走查均未做。当前装机版仍是 exe `9C023E3D`。
+
+## 2026-12-05 better-sidebar 第4步 4-1a：七个小方法落地（未提交、未重装机）
+
+- **用户令**：「继续优化完善」；按交接档 §6 X1 的 4-1 顺序，先做不依赖侧聊事件翻译的七个小方法。
+- **方法面从 34+16+3 推进到 41 实现 + 12 降级 + 0 缓期**：`workflows.list` 空表保持非错误语义；`git.models` / `git.commit-model` / `git.suggest-message` 接 gaea 模型目录、当前路线与插件 `pluginSettings.git.commitModel` 钉选；`archive.build` / `archive.status` + `GET /sidebar/archive` 接本地 ZIP；`open.external` 接文件定位与自定义协议 URL。
+- **提交说明生成**：模型目录按 `GaeaModels()` 的 provider 分组，默认/最近路线用当前激活模型；钉选优先、其次当前路线。生成走 `ChatSimpleStreamWithOptions`（512 tokens、低温、关闭思考与故障转移，feature=`sidebar-commit`），30 秒硬超时；prompt/清洗与上游同口径，staged 优先、其次 unstaged、仅未跟踪文件时按文件清单生成。
+- **归档**：stdlib `archive/zip` 写系统临时文件，不占请求内存；build 立即回 id，status 报 `building/ready/error` 与实写字节，下载一次即删；10 分钟 TTL、Host.Close 清场、最多 2 个并发构建。所有路径按会话根做 lexical + realpath 双层围栏，拒绝越根、符号链接绕过和 `../` 名称；资产服务仍是整段缓冲，沿用 256MB 上限。
+- **外部打开**：reveal 走系统文件管理器定位；URL 只收 `scheme://` 自定义协议（vscode/cursor/zed 等），拒绝 http/https 与 C0/C1 控制字符。失败如实回 `open-external`，不再报假成功。
+- **验证**：`sidebarhost` 23 测试全绿（新增归档/并发收尾/路径围栏、模型目录/钉选/外部打开、提交说明 prompt/清洗、下载一次、Close 清场），`go vet ./internal/gaea/sidebarhost` 0；app 包 CGO=0 编译通过，`TestSidebar*` 与 `TestBindingsCompleteness` 绿。
+- **未做**：4-1 的产物页「树中定位」复原与子代理 tab、4-2 侧聊、终端专项；未做 Wails 构建 / 装机 / 真机走查。
+
+## 2026-12-05 better-sidebar 多板块共宿主：文学右栏接入官方插件（未提交、未重装机）
+
+- **用户令**：「继续优化完善gaea的右侧面板，文学板块补齐」。
+- **结构落码**：官方插件仍只激活一份；新增 `betterSidebar/board.ts` 窄适配面、办公 `gaeaBoard.ts`、文学 `app/sidebarBoard.ts`。host 为每个板块各建一条 paneTabs ⇄ 控制器对账桥，壳层 `useBoardActive` 切换当前桥；控制器会话统一加 `gaea:` / `wenxue:` 命名空间，避免同盘会话串席。CAD / drawio 类型只在办公可见时登记，文学可见时只保留 Office / PDF / 图片兜底与文本编辑器。
+- **文学右栏**：`WorkspacePane` 接入 `PluginTabStack` / `PluginTabChip`，文件、Git、代码 / 文本 / markdown / html / jsonl 走官方插件；Office / PDF / 图片、产物、浏览器、UI、插图与子代理仍走文学自己的组件。`paneTabs` 补 `openViewInstance`（侧聊等多实例页），持久化净化认 `dsh-better-sidebar:*` 命名空间，关闭插件页签先过草稿落盘等关闭钩子。
+- **测试**：新增办公 + 文学双板块真插件集成例——两边各开文件页，切板块时 mounted 席位由 `gaea:…` 换到 `wenxue:…`，原板块页签不关闭，切回可恢复；paneBridge 用例改按命名会话断言。定向 39 文件 / 291 例全绿，最终全量 vitest **499 文件 / 4762 例全绿**（274.67s）；`tsc -b` 0，改动文件 ESLint 0，最终 `npm.cmd run build` 绿（7049 modules，30.33s）。插件最终认领类型还会反向校正扩展名预判：文学无 CAD 视图时 dwg 等 fallback 文件回到 FilePreview。
+- **边界**：这一刀只补“文学共享官方右栏 + 多实例宿主地基”，没有增加第 4 步的 sidechat / terminal / subagent 官方契约实现；未做 Wails 构建 / 装机 / 真机走查，当前装机版仍是上一包。
+
+## 2026-12-05 better-sidebar 挂官方插件：第3步右栏接线落地并装机（产物页保留、进度计划页删除；未提交）
+
+- **用户令**：「继续完善右侧面板」→「那边已经停止了，你接手继续」→「编辑器类型故意拒收 xlsx/pdf/图片/docx/pptx 等格式？不用如此，我们手搓的和上游的那个好，另外产物tab，进度计划tab删除」→ 中途改令「产物tab暂时不删除」。
+- **⓪ 收口对方半截**：真壳探针断言按事实重写——宿主侧看不到 `Sec-Fetch-Site`，信任闸恒走 Origin/Referer 回退且失败关闭（裸 GET 403）；html 两段改成「沙箱带令牌放行 / 不带令牌被拒」的形状；令牌正则 16 位。Go 探针测试同步。
+- **① 绑定**：`GaeaSidebarHostInfo`（给 wsBaseUrl）/ `GaeaSidebarSetSessionRoot` 走 gen_bindings 默认模式，绑定完整性过；`boot.ts` 把 Go 的 `ws://` 换成上游契约的 http 源。
+- **② 第 3 步右栏接线**（`frontend/src/gaea/betterSidebar/`）：paneTabs 仍是页签条状态源；`address.ts`（dsh-resource 地址文法）+ `paneBridge.ts`（tab 条 ⇄ 插件控制器双向对账，关闭先过插件关闭钩子）+ `host.ts`（宿主单例，登记 gaea:preview / gaea:editor-text / gaea:cad / gaea:drawio 四个类型）+ `PluginTabStack.tsx`（正文栈 keepMounted + 标题 chip）+ `app/useBetterSidebar.ts`（App 喂数口）。`WorkspacePane` 接入；注册表 `files` / `git` 正文让给插件。文件页签按扩展名静态分流：Office / PDF / 图片 → gaea 的 FilePreview，其余（代码 / 文本 / markdown / html / jsonl，含上游让出的 csv / tsv / fods / ppt）→ 插件编辑器。
+- **退役自研面 22 文件**（仅 gaea 副本，wenxue 平行副本不动）：ExplorerView / FileTree / RecentFilesBar / GitPanel / CommitGraphView / UnifiedChangesTree / schedule/ScheduleTool + gitStatusStore / gitStatusInk / commitGraph / unifiedChangesTree / fileTreeCompact 及各自测试。保留：DeliverablesPanel / ChangesPanel / MergedPanel / ChangesDiff / diff 库 / FileChip / recentFiles / fileIcon。注册表上下文删掉文件树专用字段（refreshKey / revealRequest / onRefreshPanel / onAutoWidenPanel / onOpenFile）；`usePreviewPanel` 去掉 `workspaceRefreshKey` 与本地 `openFilePreview`。
+- **进度计划页删除**：清单 / 注册表 / 入口三处（工具栏、工具卡、.gsched 摘要卡）改发 `NAVIGATE page:"schedule"` 去完整工作台页；持久化旧值收敛回「文件」。
+- **产物页**：先按令删除，后按改令还原——清单 / 注册表 / `useDeliverables`（回到 HEAD）/ App 接线（tabBadges、panelContext 产物字段）/ WorkspacePane 角标 / CSS / 两份测试；`deliverablePrefs` 与设置里的「产物自动置前」开关原样保留。
+- **④ sync 脚本**：`contract.routes` 收窄为真正会发请求的八族，meta 重生成 = 53 方法 / 7 路由 / 3 WebSocket / 4 懒块，`--check` 通过（离线用 `C:\AI\re\dsh-better-sidebar\work\npm-0.33.0\*.tgz`）。桶文件 `betterSidebar/index.ts` 收到只剩冒烟测试用的面。
+- **测试**：新增 `host.test.tsx`（真宿主 + 官方产物 + WorkspacePane 的 jsdom 集成，4 例）、`sidebarRight.test.ts`（3 例）、`testing/hostApiStub.ts`（宿主半桩）；`paneBridge.test.ts` 14 例；`WorkspacePane.test.tsx` 按新架构重写（6 例）；`workspaceTabs` / `sidebarRegistry` 两份测试只去进度计划断言。
+- **真机走查逋到的根修**：资源页签在插件眼里是「无路径的文件管理器」。根因 = 上游 `native/index.ts` 的 `fileParamsOf` 从记录的 **`contentId`** 读回文件地址（不看 `navigation.address`），而门面控制器给每条记录发随机 id。修法 = `contentId` 在资源页签上取地址本身、页类页签仍每次新身份；地址带 `#L行` 时随 params 下发 line。回归用例已锁（host.test 第 3 例 + sidebarRight.test）。
+- **门禁**：`tsc -b` 0；ESLint 0；全量 vitest **497/498 文件、4754/4755 例**（唯一失败 `modelcenter/SchedulingSection.test.tsx` 本批未触碰、单跑 4/4 绿 = 全量并发下的负载假红）；`go test ./internal/gaea/sidebarhost` 绿、app 包 `TestSidebarProbeSignalChecks` 绿；knip 余量 = 既有基线（本批新增面已清零）。
+- **装机**：主树构建 exe `9C023E3D…`（2026-12-05 11:36:26，Vite 25.5s + wails 32.6s，bindings 正常生成、语音 DLL 已链入）；正式路径冒烟 `/api/health` 200；`INSTALL OK`，四件哈希与装机位一致。
+- **真壳探针 25/25**（此前 18/24）：证据 `C:\AI\re\dsh-better-sidebar\evidence\shell-probe-2026-12-05-step3-final.json`。POST 体可读、Range 206、闸门失败关闭、沙箱请求被拒、HTML 令牌跳转、四懒块逐字节一致、回环 WS 握手 + fs-watch + 1008。
+- **装机版走查**（窗口不可截图，走可访问性树；11:41 壳被手动关掉，日志为正常 shutdown）：欢迎卡 = 文件 / 产物 / 浏览器 / Git / UI（+ 用户已启用的 CAD，图面隐藏），无进度计划卡；点「文件」= 官方插件文件页，列出黄甲真实目录；点 md = 新开编辑器页签（文件页保留），官方编辑器渲染出标题 / 段落 / 表格，工具条 = 目录 / 文件树面板 / 刷新 / 保存 / 查找 / 编辑 / 预览；点 PDF = gaea 自己的 FilePreview（版本条在、无插件工具条）；加号菜单 → Git 页打开（内部「本轮文件 / Git」两页签）。更早一次走查（调试标志构建，可截图）目检过文件页配色跟随 gaea 深色主题。
+- **已知取舍 / 待拍板 / 待目检**（都进了 todos）：
+  1. `/sidebar/*` 宿主路由未设工作区围栏（照搬上游现状），与交接档 §1.2 / D04 相悖，**需用户拍板**。
+  2. 产物页「树中定位」降级为只亮「文件」页（插件无对外 reveal 接口）；模型 `sidebar_open` 的 directory 分支同样只亮文件页。
+  3. 编辑器页内换文件后，paneTabs 里那条页签的 path / title 可能陈旧；插件改名 / 删除不会联动关掉 gaea 自画的 Office 预览页签。
+  4. 主区大预览的通用文本分支（CodeEditor / JsonlPreview）本批没动，是否也交给插件编辑器待定。
+  5. 目检：右栏默认 340px 宽下插件编辑器工具条是否拥挤；窄栏下非前台「文件」页签折成图标并滚出视野；Git 页 / 产物页观感。
+- **工具链事实**：Wails v2.13.0 + go-webview2 v1.0.22 在任何构建模式下都不开 CDP 9333（go-webview2 会清掉 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 再写入自己的参数，源码已核）。没有 CDP 时的两个替代：jsdom 里跑同一份官方产物导 DOM 概要（数据类问题）；computer-use 的可访问性树在不可见窗口上也能读能点。
+- **没做**：第 4 步（16 个降级方法 + 3 个缓期方法 + 侧聊 / 终端 / 子代理三 tab）；提交 / push（等用户令）。
+
+## 2026-12-05 better-sidebar 挂官方插件：第1步宿主门面 + 第2步 Go 宿主契约核心落码（未提交、未装机）
+
+- **用户令**：让 gaea 右侧面板直接用官方 DSH-better-sidebar 插件，与插件重叠的自研面退役，以后用官方插件、不再自己对齐。三令 = ①跑官方 npm 产物（产物不改）②侧聊/终端/子代理三个 tab 本批一起做 ③R1 已提交（`2026-12-05` 实核：R1 已落，HEAD `070df06d`，工作树只剩本线的未提交文件）。`2026-12-05` 又令「做完这一步，做好文件记录下个会话继续」。
+- **第1步（已落，未提交）**：`scripts/sync-dsh-better-sidebar.mjs`（npm `dsh-better-sidebar@0.33.0` 产物入库 + `vendor.meta.json` 契约清单 + `--dsw-*` 令牌审计，`--check` 过）；官方产物 `frontend/public/vendor/dsh-better-sidebar/lib/client*.js` 五件 9.35MB 只读；`frontend/src/gaea/betterSidebar/`（context / slots / sidebarRight / sessions / locale / moduleTable / moduleLoader / boot + primitives 派生模块 73 个名字 + dswTokens.css）。门禁：`tsc -b --force` 0、ESLint 0、vitest 6/6（官方产物在 jsdom 里真激活，文件页签体与标题条渲染出来）。
+- **第2步（本会话落码）**：新包 `internal/gaea/sidebarhost/`（15 个源文件 + 3 个测试文件：wire / fence / paths / tree / exclude / search / textenc / ops / fs / git / gitrepo / gitparse / gitgraph / settings / host）。`/sidebar/*` 挂 Wails 资产服务的 `Options.Handler`（`main.go`；接线在 `internal/app/sidebar_host.go`：git 走既有 hardened 出口、未登记会话的默认根跟随 `gaeaCwd`、偏好落 `<数据根>/plugins/dsh-better-sidebar/settings.json`、WS 握手只认 `http://wails.localhost`）。上游 53 个方法全部在方法表里：**34 个已实现**（fs 9、session 2、settings 2、changes.ops、git 全组 20）+ **16 个降级**（sidechat 9、subagents.live、teams 2、git 模型 3、workflows.list）+ **3 个缓期**（archive 2、open.external）；`TestContractMatchesVendorMeta` 对着 `vendor.meta.json` 守这张表。
+- **取证结论（改了设计的四条）**：①Wails v2.13 的 `Options.Handler` 收 Assets 未命中的 GET 与全部非 GET，POST 体经 IStream 可读——挂上去即可，静态资产链不用替换；②Windows 响应写入器整段缓冲后一次交给 WebView2，Wails 把 304 改写成 500（WebView2 遇 304 会卡死）并剥掉 If-None-Match——懒块 ETag 再验证永不触发，经资产服务的响应设了 256MB 上限（大文件下载要另走回环流式）；③沙箱 iframe（opaque origin）发出的请求一律 `Sec-Fetch-Site: cross-site`，任何 Referer 策略下都不带 Referer，fetch 的 Origin 是 `null`（无头 Edge 实测，证据 `C:\AI\re\dsh-better-sidebar\evidence\fetch-metadata-probe-2026-12-05.jsonl`，探针 `C:\AI\re\dsh-better-sidebar\scripts\probe-fetch-metadata.mjs`）；④gaea 的 BrowserPane 把远程页面以沙箱 iframe 嵌在同一个 WebView 里，它们能向 `/sidebar/*` 发请求——宿主必须有闸。
+- **闸门与 HTML 预览令牌**：`Sec-Fetch-Site: same-origin` 全放行；`none` 只放行 GET/HEAD；`cross-site` / `same-site` 一律拒；没有 Fetch Metadata 时退回 Origin/Referer 主机名等于本请求 Host，三个信号都没有就拒。插件 HTML 预览的相对资源来自 opaque 文档、过不了闸 → 首次同源加载 `/sidebar/html/<sid>/<path>` 时 302 到 `/sidebar/html/<sid>.<HMAC 令牌>/…`，文档里的相对 URL 自动继承令牌；远程页面拿不到令牌（首个请求就被拒），且该路由只服务会话根目录之下的文件（比上游多的一道约束）。WS：Host 必须是监听地址（挡 DNS rebinding）+ Origin 白名单。
+- **与上游的其它既定差异**：git 出口用 gaea 既有的 hardened 调用（超时/输出预算/-c 硬化/clean filter 中和）；状态行的「上限在产出中途掐断」没做（只做了解析后截 2000 行）；fs 路由与上游现状一致不设工作区围栏，但 Windows 上拒绝卷名之外带冒号的路径（NTFS 备用数据流）。
+- **验证**：`go test ./internal/gaea/sidebarhost/` 17/17（契约对账、闸门矩阵、真 git 仓库集成、Windows 目录联接删除不递归、Range / 302 令牌 / 越根 403、设置修订号冲突）；`go vet` 0；`golangci-lint` 新包 0 issues、main 与 app 增量 0 issues；`go build ./internal/app/`、`go vet .` 过（ucrt64 + CGO 环境）。**没做**：Wails 构建装机、真机探针。
+- **余项（下个会话入口见 todos 表首行）**：⓪ 先按 `docs/gaea-build-guide.md` 打包装机，真机核三件假设——资产服务请求带不带 `Sec-Fetch-Site`（被闸门拒绝会打 debug 日志）、POST 体端到端、回环 WS 握手；① 加绑定 `GaeaSidebarHostInfo`（给 wsBaseUrl）/ `GaeaSidebarSetSessionRoot`（跑 gen_bindings 默认模式 + TestBindingsCompleteness），`boot.ts` 注入 wsBaseUrl；② 第3步右栏接线 + 退役自研重叠面（R1 已提交，前提满足）；③ 第4步 + 侧聊 / 终端 / 子代理三个 tab；④ `scripts/sync-dsh-better-sidebar.mjs` 的 `contract.routes` 仍混着源码路径串（31 条，真路由只有 api/file/html/write/upload/archive/bundle/ws 八族），收窄后重生成 `vendor.meta.json`；⑤ 收尾时改 `docs/gaea-better-sidebar-go-iteration-2026-11.md` 的 X1 立场。
+
 ## 2026-12-04 qwen4 上下文提升到 64K（已装机，未提交）
 
 - **用户令**：qwen4 从 32K 改到 64K。只改 qwen4 独占档位，qwen3.6/语音共用的 `qwen35CtxSize` 保持 32768。

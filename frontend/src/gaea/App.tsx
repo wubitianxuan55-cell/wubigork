@@ -7,16 +7,16 @@ import {
   ClipboardList, Sparkles, Table,
 } from "./icons";
 import { Sidebar } from "./components/Sidebar";
-import { useT } from "./lib/i18n";
+import { useI18n, useT } from "./lib/i18n";
 import { sessionTitle, sessionTime } from "./lib/session";
 import { relativeTime } from "./lib/time";
-import { useComposerInsertStore, useController, useUpdatedFilesStore } from "./lib/store";
+import { useComposerInsertStore, useController } from "./lib/store";
 import { app } from "./lib/bridge";
 import { RESUME_SESSION_EVENT, consumePendingSessionResume } from "./lib/pendingSessionResume";
 import { GenuiActionProvider } from "../genui/GenuiActionContext";
 import { GenuiScopeProvider } from "../genui/scope";
 import { scheduleApplyArgsOf } from "../schedule/applyDiff";
-import { FRONTEND_EVENTS, OPEN_TOOL_FLAG } from "../events";
+import { emitFrontendEvent, FRONTEND_EVENTS, OPEN_TOOL_FLAG } from "../events";
 import { setGenuiActionHandler } from "./lib/genuiHost";
 import { clearGenuiPanel } from "./lib/genuiPanel";
 import { Transcript } from "./components/Transcript";
@@ -105,6 +105,11 @@ import { usePreviewAutoFront } from "./app/usePreviewAutoFront";
 import { useDeliverables } from "./app/useDeliverables";
 import { useWorkspaceLayout } from "./app/useWorkspaceLayout";
 import { usePreviewPanel } from "./app/usePreviewPanel";
+import { useBetterSidebar } from "./app/useBetterSidebar";
+import { GAEA_SIDEBAR_BOARD } from "./betterSidebar/gaeaBoard";
+import { pushSidebarOpen } from "./betterSidebar/host";
+import { sidebarMembersOf } from "./betterSidebar/members";
+import { useBoardActive } from "../lib/boardActive";
 import { useSessionHandlers } from "./app/useSessionHandlers";
 import { useAppKeyboard } from "./app/useAppKeyboard";
 import { useFleetAutoOpen } from "./app/useFleetAutoOpen";
@@ -152,6 +157,7 @@ export default function App() {
     fetchSessionStats,
   } = useController();
   const t = useT();
+  const { locale } = useI18n();
   const { permLevel, setPermLevel, thinkLevel, handleThinkLevelChange, switchingModel, switchModel } = useModeManager(ctrlSetPermLevel, setModel);
   // 办公运行模式（2026-11-21 众神殿 pan_1795202763988 终案）：视图快照
   // {configured, active, hide, extras}。切换=登记默认档（后端零重建）；
@@ -260,7 +266,7 @@ export default function App() {
   const autoWidenDoneRef = useRef(false);
   useEffect(() => {
     if (autoWidenDoneRef.current) return;
-    if (rightTab !== "cad" && rightTab !== "schedule") return;
+    if (rightTab !== "cad") return;
     autoWidenDoneRef.current = true;
     handleAutoWidenWorkspace();
   }, [rightTab, handleAutoWidenWorkspace]);
@@ -290,11 +296,10 @@ export default function App() {
   // 主区大预览 + 右侧工作台交互编排（预览队列/专注模式/pane 打开/拖拽）→ app/usePreviewPanel
   const {
     workspacePanelOpen, setWorkspacePanel,
-    workspaceRefreshKey, setWorkspaceRefreshKey,
     previewFile, previewList, previewIndex, closeFilePreview, navTo, closePreviewAt,
     previewReloadTicks,
     focusMode, toggleFocus,
-    openFilePreview, openPaneView, openPaneFile, backToFiles,
+    openPaneView, openPaneFile, backToFiles,
     toggleWorkspacePanel,
     previewWidth, previewMaximized, previewResizing, previewMaxWidth,
     togglePreviewMaximize, startPreviewResize,
@@ -434,6 +439,7 @@ export default function App() {
   }, [state.items]);
   // 会话产物/文件变更派生 + 新产物角标自动置前 → app/useDeliverables
   const { sessionDeliverables, sessionChanges, freshDeliverablePaths, freshDeliverableCount } = useDeliverables({ state, currentSessionKey, rightTab, openPaneView });
+  const tabBadges = freshDeliverableCount > 0 ? { deliverables: freshDeliverableCount } : undefined;
   // 预览浮窗状态机（U2）+ 写后预览实时跟随（U4）→ app/usePreviewAutoFront
   usePreviewAutoFront({ state, currentSessionKey, workspacePanelOpen, previewFile, focusMode });
   // 新后台任务/子代理运行自动切主区「编队」→ app/useFleetAutoOpen
@@ -447,16 +453,6 @@ export default function App() {
     subagentRuns,
   });
 
-  const tabBadges = freshDeliverableCount > 0 ? { deliverables: freshDeliverableCount } : undefined;
-
-  // 编辑后自动回写刷新：docx/xlsx 预览内编辑成功 → 文件树自动刷新（替代手动刷新）
-  const updatedAt = useUpdatedFilesStore((s) => s.updatedAt);
-  useEffect(() => {
-    if (Object.keys(updatedAt).length === 0) return;
-    setWorkspaceRefreshKey((k) => k + 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setWorkspaceRefreshKey 为 hook 返回的稳定 dispatch，deps 原样保留
-  }, [updatedAt]);
-
   // 会话切换（启动装载/新建/恢复/切换工作区）后拉取会话级派生统计，
   // 回填「全会话成本」的历史部分（评审缺陷 11）。
   useEffect(() => {
@@ -464,29 +460,19 @@ export default function App() {
     void fetchSessionStats(currentSessionPath);
   }, [currentSessionPath, fetchSessionStats]);
 
-  // ── v4.23 注册表渲染上下文：右栏面板公共依赖一次性组装 ──
-  // （学 better-sidebar 框架/内容解耦：面板 props 与旧渲染分支逐一对应，行为不变）
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- setWorkspaceRefreshKey 为 hook 返回的稳定 dispatch，deps 原样保留
-  const refreshWorkspacePanel = useCallback(() => setWorkspaceRefreshKey((k) => k + 1), []);
-  const locateDeliverableSource = useCallback((turn: number) => {
-    setWorkspacePanel(false);
-    scrollToTurn?.(turn);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setWorkspacePanel 为 hook 返回的稳定 dispatch，deps 原样保留
-  }, [scrollToTurn]);
-  // v4.25 A3 reveal：产物面板「树中定位」→ 亮文件 tab，文件树展开父链+滚动+闪烁。
-  // nonce 单调递增，同一文件重复定位也能再触发一次。
-  const revealNonceRef = useRef(0);
-  const [revealRequest, setRevealRequest] = useState<{ rel: string; nonce: number } | null>(null);
+  // 产物「树中定位」：走官方 agent-opens 的 locate → 插件打开该文件父目录的文件窗口；
+  // 请求经 Go 宿主解析会话根并在侧栏未连接时排队。
   const handleRevealInTree = useCallback((rel: string) => {
     openPaneView("files");
-    revealNonceRef.current += 1;
-    setRevealRequest({ rel, nonce: revealNonceRef.current });
-  }, [openPaneView]);
+    void pushSidebarOpen("gaea", currentSessionKey, "locate", rel).catch((error: unknown) => {
+      toast.show(error instanceof Error ? error.message : String(error), "warn");
+    });
+  }, [openPaneView, currentSessionKey, toast]);
 
-  // v4.25 模型主动打开（对标 better-sidebar sidebar_open）：模型把关键产物/目录
-  // 推到右栏文件工作台。按工具事件 id 去重；file → pane 文件 tab，
-  // directory → 文件树树中定位（v4.28 起接 reveal：
-  // 展开父链 + 滚动 + 目录行闪烁，FileTree 目录行已带 data-path 锚点）。
+  // v4.25 模型主动打开（对标 better-sidebar sidebar_open）：模型把关键产物/目录推到
+  // 右栏文件工作台。按工具事件 id 去重；file → pane 文件 tab（官方插件编辑器 / gaea
+  // 自己的 Office 预览），directory → 亮起「文件」页。2026-12-05 起不再做目录行的
+  // 展开定位高亮：文件树归官方插件，它没有对外暴露「在树中定位」的服务接口。
   const sidebarOpenSeenRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     let requested = false;
@@ -537,32 +523,52 @@ export default function App() {
   // 子代理 task 卡 live 预览/跳转/歧义选择器注入 → app/useTaskCards
   useTaskCards({ subRunsCacheRef, setTaskPickCandidates, currentSessionPath, openSubagentAside });
 
+  const locateDeliverableSource = useCallback((turn: number) => {
+    setWorkspacePanel(false);
+    scrollToTurn?.(turn);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setWorkspacePanel 为 hook 返回的稳定 dispatch，deps 原样保留
+  }, [scrollToTurn]);
+  // ── v4.23 注册表渲染上下文：右栏面板公共依赖一次性组装 ──
+  // （学 better-sidebar 框架/内容解耦：面板 props 与旧渲染分支逐一对应，行为不变）
   const panelContext = useMemo<WorkspacePanelContext>(
     () => ({
       cwd: state.meta?.cwd,
-      selectedFile: previewFile ?? undefined,
-      refreshKey: workspaceRefreshKey,
       currentSessionPath: currentSessionPath ?? undefined,
       sessionDeliverables,
       sessionChanges,
       freshDeliverablePaths,
-      onOpenFile: openFilePreview,
       onClosePanel: () => setWorkspacePanel(false),
-      onRefreshPanel: refreshWorkspacePanel,
       onLocateSource: locateDeliverableSource,
       onRevealInTree: handleRevealInTree,
-      revealRequest,
-      onAutoWidenPanel: handleAutoWidenWorkspace,
       onAsk: send,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setWorkspacePanel 为 hook 返回的稳定 dispatch（onClosePanel 内引用），deps 原样保留
     [
-      state.meta?.cwd, previewFile, workspaceRefreshKey, currentSessionPath,
+      state.meta?.cwd, currentSessionPath,
       sessionDeliverables, sessionChanges, freshDeliverablePaths,
-      openFilePreview, refreshWorkspacePanel, locateDeliverableSource,
-      handleRevealInTree, revealRequest, handleAutoWidenWorkspace, send,
+      locateDeliverableSource, handleRevealInTree, send,
     ],
   );
+
+  // 右栏挂官方 dsh-better-sidebar 插件（宿主单例的喂数口，见 app/useBetterSidebar）；
+  // 插件自己开 tab 时右栏没开就展开。
+  const openWorkspacePanel = useCallback(() => setWorkspacePanel(true), [setWorkspacePanel]);
+  const currentSessionMeta = sidebarSessions.find((s) => s.current);
+  const gaeaBoardActive = useBoardActive("gaea");
+  const sidebarMembers = useMemo(() => sidebarMembersOf(subagentRuns), [subagentRuns]);
+  useBetterSidebar({
+    scope: "gaea",
+    active: gaeaBoardActive,
+    board: GAEA_SIDEBAR_BOARD,
+    sessionKey: currentSessionKey,
+    cwd: state.meta?.cwd,
+    sessionPath: currentSessionPath,
+    title: currentSessionMeta ? sessionTitle(currentSessionMeta, "会话") : undefined,
+    running: state.running,
+    members: sidebarMembers,
+    locale,
+    onPluginOpen: openWorkspacePanel,
+  });
 
   // 任务模板（命令面板「任务模板」组数据源；loadTemplates 模块级缓存）。
   const [templates, setTemplates] = useState<TaskTemplate[]>(FALLBACK_TEMPLATES);
@@ -598,6 +604,12 @@ export default function App() {
   // 先启用再打开（与右栏＋下拉「点击即启用」同语义）。
   const openToolTab = useCallback(
     (tool: string) => {
+      // 进度计划页 2026-12-05 按用户令从右栏删除：它的三个入口（工具栏 / 工具卡 /
+      // .gsched 摘要卡）仍发 OPEN_TOOL，这里改去完整的进度计划工作台页。
+      if (tool === "schedule") {
+        emitFrontendEvent(FRONTEND_EVENTS.NAVIGATE, { page: "schedule" });
+        return;
+      }
       const id = tool as WorkspaceTabId; // 候选源=ComposerToolbar 按 variant 的 items，键恒为合法 pane id
       if (!usePaneEnabledStore.getState().enabled[id]) setPaneEnabled(id, true);
       openPaneView(id);
@@ -1130,10 +1142,12 @@ export default function App() {
 
         {workspacePanelOpen && (
         <div className="workspace-pane flex flex-col min-w-0 overflow-hidden border-l border-border-soft bg-bg transition-all duration-200">
-          {/* pane 工作台：空态欢迎卡 → 点卡片开视图 tab；资源管理器内点文件
-              新增文件 tab（对标 better-sidebar；内容分发在 WorkspacePane 内）。
+          {/* pane 工作台：空态欢迎卡 → 点卡片开视图 tab；文件页内点文件新增文件 tab
+              （对标 better-sidebar；内容分发在 WorkspacePane 内）。
               2026-11-14：CAD/进度计划同为一级视图 tab，§7.3 检查器 rail 宿主
-              退役——CadPanel pane 变体的依据面（文本清单/符号统计）本就内联。 */}
+              退役——CadPanel pane 变体的依据面（文本清单/符号统计）本就内联。
+              2026-12-05：文件 / Git 两页正文改由官方插件画；进度计划页删除（改走完整
+              工作台页），CAD 仍是一级视图 tab。 */}
           <WorkspacePane
             context={panelContext}
             badges={tabBadges}

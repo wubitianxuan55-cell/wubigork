@@ -372,7 +372,15 @@ export function GaeaSettings():Promise<app.SettingsView>;
 
 export function GaeaSidebarHostInfo():Promise<app.SidebarHostInfo>;
 
+export function GaeaSidebarPushOpen(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+
+export function GaeaSidebarRemoveSession(arg1:string):Promise<void>;
+
+export function GaeaSidebarSetSessionContext(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+
 export function GaeaSidebarSetSessionRoot(arg1:string,arg2:string):Promise<void>;
+
+export function GaeaSidebarSetSessionSubagents(arg1:string,arg2:string):Promise<void>;
 
 export function GaeaSkillDistillCandidates():Promise<app.SkillDistillView>;
 

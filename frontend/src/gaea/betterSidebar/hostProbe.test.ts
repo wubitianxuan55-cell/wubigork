@@ -38,6 +38,13 @@ function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
 }
 
+function forbidden(): Response {
+  return new Response(JSON.stringify({ ok: false, error: { code: 'forbidden', message: 'forbidden' } }), {
+    status: 403,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
 let failNext: string | undefined
 // 假宿主看不看得到 Sec-Fetch-Site：false = 生产壳形状（不透传，不带 Referer 的同源
 // GET 失败关闭回 403）；true = 会透传的传输（凭 same-origin 放行回 200）。
@@ -63,10 +70,12 @@ function installFetch(): void {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>
         switch (path.slice('/sidebar/api/'.length)) {
           case 'session.cwd':
+            if (String(body.sessionId) === '__sidebar_probe_unregistered__') return forbidden()
             return json({ ok: true, value: { sessionId: body.sessionId, cwd: DIR } })
           case 'fs.tree':
             return json({ ok: true, value: { path: body.path, entries: [{ name: 'a.txt' }, { name: '中文 名.txt' }], truncated: false } })
           case 'fs.read':
+            if (String(body.path ?? '').startsWith('..')) return forbidden()
             return json({ ok: true, value: { kind: 'text', content: '草稿\r\n第二行' } })
         }
       }
@@ -210,9 +219,14 @@ describe('sidebar 宿主自检（前端半边）', () => {
 
     expect(reports.map((report) => report.stage)).toEqual(['api', 'fence', 'html', 'assets', 'ws', 'done'])
     const api = reports[0]?.checks ?? []
-    expect(api.map((check) => check.name)).toEqual(['api: 同源 POST 的 JSON 体被读到（session.cwd 回登记的会话根）', 'api: 阶段执行抛错'])
-    expect(api[1]?.ok).toBe(false)
-    expect(api[1]?.detail).toContain('Failed to fetch')
+    expect(api.map((check) => check.name)).toEqual([
+      'api: 同源 POST 的 JSON 体被读到（session.cwd 回登记的会话根）',
+      'workspace: 未登记会话即使自带 cwd 提示也被拒绝',
+      'workspace: 词法越根路径回 403',
+      'api: 阶段执行抛错',
+    ])
+    expect(api[3]?.ok).toBe(false)
+    expect(api[3]?.detail).toContain('Failed to fetch')
     expect(reports.slice(1, -1).flatMap((report) => report.checks).every((check) => check.ok)).toBe(true)
   })
 

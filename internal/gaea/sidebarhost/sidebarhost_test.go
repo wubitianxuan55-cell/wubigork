@@ -111,6 +111,13 @@ func TestContractMatchesVendorMeta(t *testing.T) {
 			t.Errorf("本宿主多出上游清单里没有的方法 %q", name)
 		}
 	}
+	counts := map[string]int{}
+	for _, status := range got {
+		counts[status.Status]++
+	}
+	if counts["implemented"] != 51 || counts["degraded"] != 2 || counts["deferred"] != 0 {
+		t.Fatalf("契约状态计数 = %v，want implemented=51 degraded=2 deferred=0", counts)
+	}
 }
 
 func TestFenceMatrix(t *testing.T) {

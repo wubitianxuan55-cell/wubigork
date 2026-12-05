@@ -1,6 +1,12 @@
 # 任务进度
 
-> 最后更新: 2026-12-03 23:00（**图表进 docx 四坑批已分道提交并正式打包装机**：五笔 `11e157c3`（vendored dsh-genui 挂载）/`5572be28`（steer 收据）/`fad5c284`（图表→docx）/`70ce1c7b`（xlsx 色对，并行线收编）/`ce867cf4`（打包基线）；包 `gaea-genui-chart-20261203-ce867cf4` 冒烟 200、包版回写 build/bin、装机 PID 47420、`/doc-chart-probe` 复验 ok；提交未 push 待令。余 = 模型实弹走查 / push / 无壳渲染器挂池；明细见 `progress.md` 置顶条与 `releases/<包>/PACKAGE-INFO.md`）。
+> 最后更新: 2026-12-05：**better-sidebar 4-1/4-2 代码面已收齐**——九方法、子代理树/历史、产物定位、侧聊 9 方法、WS、`/sidebar/*` 登记根围栏、主区通用文本预览交官方编辑器全部落码；方法面 **51 实现 / 2 降级 / 0 缓期**。绑定 668。当前进入 Wails 构建 / 装机 / 真壳探针 / 提交收口；剩余 teams 2 无共享任务板，终端另立 ConPTY 专项
+> 旧注（2026-12-05 下午晚些）：**better-sidebar 4-2 侧聊与子会话历史尾已落码**——官方 9 个 `sidechat.*` 方法、持久 `sa_` 线程、父历史 seed、队列/取消/冷恢复、事件尾翻译与 `/sidebar/ws/sidechat` 推送接通；官方子代理「查看转录」落到 gaea `SubagentPaneChat`
+> 旧注（2026-12-05 下午）：**better-sidebar 4-1b 已落码**——产物「树中定位」改走官方 `agent-opens`，官方子代理 tab 已接 gaea run 树、嵌套 catalog 与 `subagents.live` 实时行，假团队板已隐藏；方法面 42 实现 / 11 降级 / 0 缓期
+> 旧注（2026-12-05 下午早先）：**better-sidebar 4-1a 七个小方法已落码**——方法面 41 实现 / 12 降级 / 0 缓期；Git 模型与提交说明、ZIP 归档、自定义协议外部打开均接通（未提交、未重装机）
+> 旧注（2026-12-05 上午）：**better-sidebar 挂官方插件——第1步宿主门面 + 第2步 Go 宿主契约核心落码，未提交未装机**（下个会话从真机探针开始；详录见 progress.md 同日节）
+>
+> 旧注（2026-12-03 23:00）：最后更新: 2026-12-03 23:00（**图表进 docx 四坑批已分道提交并正式打包装机**：五笔 `11e157c3`（vendored dsh-genui 挂载）/`5572be28`（steer 收据）/`fad5c284`（图表→docx）/`70ce1c7b`（xlsx 色对，并行线收编）/`ce867cf4`（打包基线）；包 `gaea-genui-chart-20261203-ce867cf4` 冒烟 200、包版回写 build/bin、装机 PID 47420、`/doc-chart-probe` 复验 ok；提交未 push 待令。余 = 模型实弹走查 / push / 无壳渲染器挂池；明细见 `progress.md` 置顶条与 `releases/<包>/PACKAGE-INFO.md`）。
 >
 > 旧注（2026-12-01 19:20）：最后更新: 2026-12-01 19:20（**classify 通道根修已提交 `bce14e23`、包 `gaea-classify-rules-20261201-bce14e23` 已打好并回写 build/bin，待用户关闭 gaea 后装机**——rules 按规则选条目（前缀 / 清单 / 名称关键词 / 只补空值），两千条 50 ms；内联上限改按字节；模型沉默时界面报已等秒数。此前同日：太化南厂 025B 清库重编反馈批九刀 + todo 持久化根修 + 分部不限定个数已装机 PID 2692（…`2854b41b`，未推送）。余 = 真机走查；明细见 `progress.md` 置顶两条）。
 >
@@ -10,6 +16,7 @@
 
 | 状态 | 任务 |
 |------|------|
+| 🔵 | **better-sidebar 挂官方插件（2026-12-05）**：第 1 步门面 + 第 2 步 Go 宿主契约 + 第 3 步右栏接线 / 自研面退役已落码并装机（未提交；真壳探针 25/25，证据 `C:\AI\re\dsh-better-sidebar\evidence\shell-probe-2026-12-05-step3-final.json`）。**多板块共宿主**：一份官方插件实例，办公 / 文学各自 paneTabs 桥与 `gaea:` / `wenxue:` 命名会话；文学补 `openViewInstance`、命名空间持久化、插件编辑器 / 文件页 / Git 页，产物、浏览器、UI、插图仍归文学自有组件；真插件双板块集成例锁定两边页签互不关闭。**4-1a 已完成**：`workflows.list` 空表、`git.models` / `git.commit-model` / `git.suggest-message`、`archive.build` / `archive.status` + 下载路由、`open.external` 接通。**4-1b 已完成**：产物「树中定位」经 `GaeaSidebarPushOpen` → 官方 `agent-opens` 打开文件父目录；办公 / 文学官方子代理 tab 接 gaea run 树、嵌套 catalog、`subagents.live` 实时行，`agentTeam.enabled:false` 不画假团队板。**4-2 已完成**：9 个 `sidechat.*` 方法、持久 `sa_` 线程、父历史 seed、队列/取消/冷恢复、历史事件翻译与 WS 失效推送；官方子代理「查看转录」落到 gaea `SubagentPaneChat`，`Side:` 线程从父任务面过滤。**围栏 / 预览分流已完成**：桌面宿主只认显式登记会话根，切会话注销旧根，文件/Git/归档/外部 reveal 词法 + realpath 根内校验；主区通用文本代码交官方右栏编辑器。当前 **51 实现 / 2 降级 / 0 缓期**（仅 teams 2），绑定 668。**收口待令 / 在途**：Wails 构建、装机、真壳 27 项探针、账本、按批次提交；终端 ConPTY 另立专项。**待用户目检**：文学右栏一致性、侧聊历史/流式、子代理查看转录、树中定位、文本预览分流、340px 工具条、窄栏文件页签、Git / 产物页观感 |
 | ✅ | **上游插件面板重设计（2026-12-04）**：四页签布局修正；概览摘要、双插件维护卡、全部/单项重检、超时与限流分因、最近检测时间、版本直达、compare 更新入口、准确命令复制与成败反馈已落；tsc / 相关 vitest 57/57 / ESLint / Vite build 全绿，1440·520·375 暗亮主题走查通过。余 = Wails 构建装机待令 |
 | ✅ | **办公上下文插件对齐官方最新（2026-12-04）**：`dsh-context` `v0.90.1`（`5d8f87c6`）；vendor 版本改由 `UPSTREAM.json` 单源，补 0.90 三指标测试与洞察主机日键；tsc / 相关 vitest 45/45 / ESLint / Vite build / 219 文件哈希对账全过。余 = Wails 构建装机待令 |
 | ⏳ | **办公右栏运行时扩展注册 R1（2026-12-03）**：内置 Tab 与运行时 `registerTab/registerFileViewer` 已统一进动态快照；`installWorkspaceExtension` 提供组合生命周期与半装回滚；全量 vitest 502/4787、tsc、ESLint、Vite build 全绿。余 = 真机走查（欢迎卡/命令面板/动态 Tab 重载/自定义 viewer 接管）、提交待令；外部远程插件加载不在本刀 |

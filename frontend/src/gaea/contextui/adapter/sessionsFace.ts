@@ -24,6 +24,8 @@ export type TeamPhase = 'provisioning' | 'active' | 'failed'
 export interface SessionMemberInput {
   id: string
   name: string
+  /** Parent session id; absent/empty = the root session. */
+  parentId?: string
   /** queued | running | completed | error | failed | aborted */
   status: string
   task?: string
@@ -40,6 +42,16 @@ export interface SessionsInput {
   title: string
   cwd?: string
   running: boolean
+  /**
+   * 是否把成员投影成官方 Agent Team。contextui 的既有网络视图默认保留；
+   * better-sidebar 的子代理页只消费 subagentCatalog，显式关掉以免伪造团队板。
+   */
+  enableTeamProjection?: boolean
+  /**
+   * `flat` 保留 contextui 的旧语义（所有成员都挂在根目录）；`parent` 按
+   * parentId 生成每层直属目录，供 better-sidebar 的官方子代理树使用。
+   */
+  catalogMode?: 'flat' | 'parent'
   /** 主会话最近活动时间（unix 秒） */
   rootTs?: number
   rootTimeline?: ContextTimeline | null
@@ -52,6 +64,11 @@ export interface SessionRow {
 
 export interface SessionsSnapshot {
   byId: Record<string, SessionRow>
+  projectionsBySession: Record<string, {
+    values: Record<string, unknown>
+    state: 'idle' | 'ready' | 'error'
+    error?: string | null
+  }>
 }
 
 export interface SessionsUpdate {
@@ -123,7 +140,24 @@ interface TeamMember {
   error?: string
 }
 
+interface CatalogEntry {
+  id: string
+  name: string
+  label: string
+  mode: 'one-shot' | 'continuable'
+}
+
+function buildFlatCatalog(input: SessionsInput): CatalogEntry[] {
+  return input.members.map((member) => ({
+    id: member.id,
+    name: member.name || member.id,
+    label: member.name || member.id,
+    mode: member.mode ?? 'continuable',
+  }))
+}
+
 function buildTeam(input: SessionsInput): { enabled: boolean; members: TeamMember[]; tasks: never[] } {
+  if (input.enableTeamProjection === false) return { enabled: false, members: [], tasks: [] }
   const members: TeamMember[] = [{ id: input.rootId, name: input.title || 'lead', role: 'lead', phase: 'active' }]
   for (const m of input.members) {
     members.push({ id: m.id, name: m.name || m.id, role: 'teammate', phase: phaseOf(m.status) })
@@ -131,8 +165,54 @@ function buildTeam(input: SessionsInput): { enabled: boolean; members: TeamMembe
   return { enabled: members.length > 1, members, tasks: [] }
 }
 
-function buildCatalog(input: SessionsInput): { id: string; name: string; mode: 'one-shot' | 'continuable' }[] {
-  return input.members.map((m) => ({ id: m.id, name: m.name || m.id, mode: m.mode ?? 'continuable' }))
+/**
+ * Resolve every member to an existing parent. Missing/dangling/self parents fall
+ * back to the root; a parent cycle is also cut at the root so nobody disappears
+ * from the official tree.
+ */
+function buildMemberParents(input: SessionsInput): Map<string, string> {
+  const byId = new Map(input.members.map((member) => [member.id, member]))
+  const rawParentOf = (member: SessionMemberInput): string =>
+    member.parentId !== undefined && member.parentId !== '' ? member.parentId : input.rootId
+  const parents = new Map<string, string>()
+  for (const member of input.members) {
+    let parentId = rawParentOf(member)
+    if (parentId === member.id || !byId.has(parentId)) parentId = input.rootId
+    if (parentId !== input.rootId) {
+      const seen = new Set<string>([member.id])
+      let cursor = parentId
+      while (cursor !== input.rootId && byId.has(cursor)) {
+        if (seen.has(cursor)) {
+          parentId = input.rootId
+          break
+        }
+        seen.add(cursor)
+        cursor = rawParentOf(byId.get(cursor) as SessionMemberInput)
+      }
+    }
+    parents.set(member.id, parentId)
+  }
+  return parents
+}
+
+/** The official catalog is per parent: only direct children belong in it. */
+function buildCatalogs(
+  input: SessionsInput,
+  parents: ReadonlyMap<string, string>,
+): Map<string, CatalogEntry[]> {
+  const catalogs = new Map<string, CatalogEntry[]>()
+  catalogs.set(input.rootId, [])
+  for (const member of input.members) catalogs.set(member.id, [])
+  for (const member of input.members) {
+    const parentId = parents.get(member.id) ?? input.rootId
+    catalogs.get(parentId)?.push({
+      id: member.id,
+      name: member.name || member.id,
+      label: member.name || member.id,
+      mode: member.mode ?? 'continuable',
+    })
+  }
+  return catalogs
 }
 
 function projectionsOf(timeline: ContextTimeline | null | undefined, team: unknown, catalog: unknown): Record<string, unknown> {
@@ -156,17 +236,26 @@ function stampOf(lastTs: number | undefined, running: boolean, now: number): num
 
 export function buildSessionsSnapshot(input: SessionsInput, now: number): SessionsSnapshot {
   const team = buildTeam(input)
-  const catalog = buildCatalog(input)
+  const hierarchical = input.catalogMode === 'parent'
+  const parents = hierarchical ? buildMemberParents(input) : undefined
+  const catalogs = parents === undefined ? undefined : buildCatalogs(input, parents)
+  const flatCatalog = buildFlatCatalog(input)
+  const catalogFor = (sessionId: string): CatalogEntry[] =>
+    catalogs === undefined ? flatCatalog : catalogs.get(sessionId) ?? []
   const byId: Record<string, SessionRow> = {}
+  const projectionsBySession: SessionsSnapshot['projectionsBySession'] = {}
   const rootTimeline = input.rootTimeline ?? null
+  const rootProjections = projectionsOf(rootTimeline, team, catalogFor(input.rootId))
+  projectionsBySession[input.rootId] = { values: rootProjections, state: 'ready', error: null }
   byId[input.rootId] = {
+    id: input.rootId,
     title: input.title,
     displayTitle: input.title,
     running: input.running,
     blank: false,
     updatedAt: stampOf(input.rootTs, input.running, now),
     ...(input.cwd ? { cwd: input.cwd } : {}),
-    projectionValues: projectionsOf(rootTimeline, team, catalog),
+    projectionValues: rootProjections,
   }
   for (const m of input.members) {
     const timeline = m.timeline ?? null
@@ -174,43 +263,51 @@ export function buildSessionsSnapshot(input: SessionsInput, now: number): Sessio
     const since = msOf(m.firstTs)
     const through = msOf(m.lastTs)
     const settledMs = !running && since !== undefined && through !== undefined && through > since ? through - since : undefined
+    const projections = {
+      ...projectionsOf(timeline, team, catalogFor(m.id)),
+      ...(settledMs !== undefined || (running && since !== undefined)
+        ? {
+          subagentTiming: {
+            ...(settledMs !== undefined ? { settledMs } : {}),
+            ...(running && since !== undefined ? { active: { since, through: now } } : {}),
+          },
+        }
+        : {}),
+      subagent: { mode: m.mode ?? 'continuable', ...(m.task ? { label: m.task } : {}) },
+    }
+    projectionsBySession[m.id] = { values: projections, state: 'ready', error: null }
     byId[m.id] = {
+      id: m.id,
       title: m.name || m.id,
       displayTitle: m.name || m.id,
-      parentId: input.rootId,
+      parentId: parents?.get(m.id) ?? (m.parentId !== undefined && m.parentId !== '' ? m.parentId : input.rootId),
       origin: 'subagent',
       running,
       blank: false,
       updatedAt: stampOf(m.lastTs, running, now),
       ...(input.cwd ? { cwd: input.cwd } : {}),
-      projectionValues: {
-        ...projectionsOf(timeline, team, catalog),
-        ...(settledMs !== undefined || (running && since !== undefined)
-          ? {
-            subagentTiming: {
-              ...(settledMs !== undefined ? { settledMs } : {}),
-              ...(running && since !== undefined ? { active: { since, through: now } } : {}),
-            },
-          }
-          : {}),
-        subagent: { mode: m.mode ?? 'continuable', ...(m.task ? { label: m.task } : {}) },
-      },
+      projectionValues: projections,
     }
   }
-  return { byId }
+  return { byId, projectionsBySession }
 }
 
 /** 快照的内容签名（不含运行中成员的「当前时间」戳）：同样的数据 → 同样的签名。 */
 export function sessionsKeyOf(input: SessionsInput): string {
-  const parts: string[] = [`${input.rootId}|${input.running ? 1 : 0}|${timelineRevOf(input.rootTimeline ?? null)}|${input.rootTs ?? 0}`]
+  const parts: string[] = [
+    `${input.rootId}|${input.title}|${input.cwd ?? ''}|${input.running ? 1 : 0}|${input.enableTeamProjection === false ? 0 : 1}|${input.catalogMode ?? 'flat'}|${timelineRevOf(input.rootTimeline ?? null)}|${input.rootTs ?? 0}`,
+  ]
   for (const m of input.members) {
-    parts.push(`${m.id}|${m.status}|${timelineRevOf(m.timeline ?? null)}|${m.firstTs ?? 0}|${m.lastTs ?? 0}`)
+    parts.push([
+      m.id, m.name, m.status, m.task ?? '', m.model ?? '', m.mode ?? '',
+      m.parentId ?? '', timelineRevOf(m.timeline ?? null), m.firstTs ?? 0, m.lastTs ?? 0,
+    ].join('|'))
   }
   return parts.join('\n')
 }
 
 export function createSessionsFace(): GaeaSessionsFace {
-  let snapshot: SessionsSnapshot = { byId: {} }
+  let snapshot: SessionsSnapshot = { byId: {}, projectionsBySession: {} }
   let key: string | null = null
   let lastRevs = new Map<string, number>()
   const listeners = new Set<() => void>()

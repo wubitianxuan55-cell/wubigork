@@ -1,6 +1,7 @@
 // marker 可选列（v4.87 统一 diff 查看器）：docx 段落序号 / xlsx 单元格 ref 等
 // 「行定位」标注。ChangesDiff 在 +/- 符号列后渲染定宽右对齐列；缺省不渲染，
-// 既有数据源（ChangesPanel LCS / GitPanel unified diff）零变化。
+// 既有数据源（ChangesPanel LCS）零变化（GitPanel 曾是另一个数据源，2026-12-05 随 Git 页
+// 正文归官方 better-sidebar 插件而退役）。
 export type DiffRow = { type: "ctx" | "add" | "del"; text: string; marker?: string };
 
 // lcsDiff 的输出操作流：ctx=两侧共有（ai/bi 均有效），del=仅 a 侧（bi=-1），

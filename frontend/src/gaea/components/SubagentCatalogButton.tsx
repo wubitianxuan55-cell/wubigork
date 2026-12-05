@@ -83,7 +83,7 @@ export function SubagentCatalogButton({
       return;
     }
     return subscribeSubagentRuns(sessionPath, (next) => {
-      setRuns(next.filter((r) => r.kind !== "model_tool"));
+      setRuns(next.filter((r) => r.kind !== "model_tool" && !r.task?.trimStart().startsWith("Side: ")));
     });
   }, [sessionPath]);
 

@@ -11,6 +11,7 @@ import {
   loadPreviewMaximized, savePreviewMaximized,
 } from "../lib/layoutPreferences";
 import { setPaneFileOpenHandler } from "../lib/paneFileOpen";
+import { shouldDelegateMainPreview } from "../betterSidebar/previewDelegate";
 import { isCadFilePath, openCadPaneFile } from "../lib/cadOpen";
 import { isDrawioFilePath, openDrawioPaneFile } from "../lib/drawioOpen";
 import { usePaneTabsStore } from "../lib/paneTabs";
@@ -37,7 +38,6 @@ export function usePreviewPanel({ effectiveSidebarWidth, setRightTab, handleWork
   const [previewMaximized, setPreviewMaximized] = useState(loadPreviewMaximized);
   const previewHalfWidthRef = useRef(previewWidth);
   const [previewResizing, setPreviewResizing] = useState(false);
-  const [workspaceRefreshKey, setWorkspaceRefreshKey] = useState(0);
   // P1-1 多文件预览队列：previewFile 与队列全部由全局 store 驱动（单一数据源），
   // 局部不再持有一份副本；openFilePreview 入队、navPreview ←/→ 切换。
   const previewFile = usePreviewStore((s) => s.previewFile);
@@ -91,20 +91,8 @@ export function usePreviewPanel({ effectiveSidebarWidth, setRightTab, handleWork
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅启动时收敛一次
   }, []);
 
-  // 点文件 → 收起右侧树，在主区域展开可拖宽的预览（Codex 式）
-  // P0-3：预览过的文件同步进「最近文件」快捷区——v4.439 起记账收敛到
-  // usePreviewStore.openFilePreview 单点（本函数即其唯一调用口），此处不再重复写。
-  // P1-1：经全局 store 入队，支持 ←/→ 多文件切换
-  const openFilePreview = useCallback((rel: string) => {
-    const open = () => {
-      setRightTab("files");
-      setWorkspacePanel(false);
-      usePreviewStore.getState().openFilePreview(rel);
-    };
-    if (previewFile && previewFile !== rel) confirmDiscardEditor(previewFile, open);
-    else open();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setRightTab 为 React dispatch（稳定引用），原 deps [] 语义保留
-  }, [previewFile]);
+  // 主区大预览的入队在 usePreviewStore.openFilePreview 单点（交付卡 / 正文文件链接
+  // 经全局 store 触发）。2026-12-05 右栏文件树改由官方插件画后，这里不再有本地入队口。
 
   // 对话内「交付文件」卡片与正文文件链接走 usePreviewStore（弹窗通道）。
   // 本页有嵌入式预览容器，把这类请求重定向为嵌入预览（弹窗仅保留给
@@ -158,6 +146,12 @@ export function usePreviewPanel({ effectiveSidebarWidth, setRightTab, handleWork
       usePaneTabsStore.getState().openFile(rel, name);
     });
   }, [closeFilePreviewRaw, withPreviewDiscard]);
+
+  // 主区通用文本 / 代码预览交给官方右栏编辑器；专用 Markdown、JSONL、HTML
+  // 阅读面与 Office / PDF / 图片仍走 gaea 主区预览。
+  useEffect(() => {
+    if (previewFile !== null && shouldDelegateMainPreview(previewFile)) openPaneFile(previewFile)
+  }, [previewFile, openPaneFile]);
 
   // 正文交付卡 / 行内附件 / 工具输出文件引用 → 统一开 pane 文件 tab
   // （组件深处无法下钻回调，经模块级注入；未注册页面回落大预览）。
@@ -226,11 +220,10 @@ export function usePreviewPanel({ effectiveSidebarWidth, setRightTab, handleWork
 
   return {
     workspacePanelOpen, setWorkspacePanel,
-    workspaceRefreshKey, setWorkspaceRefreshKey,
     previewFile, previewList, previewIndex, closeFilePreview, navTo, closePreviewAt,
     previewReloadTicks,
     focusMode, toggleFocus,
-    openFilePreview, openPaneView, openPaneFile, backToFiles,
+    openPaneView, openPaneFile, backToFiles,
     toggleWorkspacePanel,
     previewWidth, previewMaximized, previewResizing, previewMaxWidth,
     togglePreviewMaximize, startPreviewResize,

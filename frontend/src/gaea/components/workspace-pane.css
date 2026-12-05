@@ -694,6 +694,7 @@
 }
 
 .workspace-shell__content {
+  position: relative;
   min-width: 0;
   min-height: 0;
   flex: 1;
@@ -1022,6 +1023,45 @@
     width: 26px;
     padding-inline: 0;
   }
+}
+
+/* 官方 better-sidebar 插件的 tab 正文栈：盖在内容区上的一层，每个插件 tab 一层，
+   切走的层只是 display:none（上游类型的 keepMounted——树展开 / 滚动位 / 草稿靠组件
+   活着保住）。栈自身是 flex 列，插件正文的 .nativeTabHost 按 flex: 1 填满。
+   前台是 gaea 自己的面板时整栈 hidden，但 DOM 保持挂载。 */
+.workspace-plugin-stack,
+.workspace-plugin-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.workspace-plugin-stack[hidden],
+.workspace-plugin-layer[hidden] {
+  display: none;
+}
+
+.workspace-plugin-pending {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  color: var(--ws-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* tab 条上的插件标题 chip：图标 + 标题由插件画，这里只给它一个能截断的行内弹性盒。 */
+.workspace-tab__title--plugin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 @container (max-width: 300px) {

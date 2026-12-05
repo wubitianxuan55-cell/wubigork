@@ -4,7 +4,7 @@
 // 把心跳轮询加回来、或把 nowrap/行数上限删掉，功能测试不会红，只有用户
 // 感受到卡顿/参差。此处按仓内既有 source-guard 风格（App.tokens.test.ts /
 // contrast-hex.test.ts）把这些不变量钉死。
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -53,9 +53,10 @@ describe('启动页与最近文件单源守卫', () => {
     expect(read('boards/manifests.ts')).toContain("DEFAULT_BOARD_ID = 'gaea'")
   })
 
-  it('RecentFilesBar 同样订阅单源', () => {
-    const src = read('gaea/components/RecentFilesBar.tsx')
-    expect(src).toContain('useSyncExternalStore(subscribeRecentFiles, loadRecentFiles')
+  it('打开文件页签即记 recentFiles 单源（RecentFilesBar 已随自研文件树退役，记账口只剩 paneTabs）', () => {
+    const src = read('gaea/lib/paneTabs.ts')
+    expect(src).toContain('recordRecentFile(')
+    expect(existsSync(resolve(__dirname, 'gaea/components/RecentFilesBar.tsx'))).toBe(false)
   })
 })
 

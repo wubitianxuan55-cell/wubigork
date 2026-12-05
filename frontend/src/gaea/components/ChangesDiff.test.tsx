@@ -134,7 +134,7 @@ describe("ChangesDiff marker 列（v4.87 统一 diff 查看器：docx 段号 / x
     expect(rows[2].textContent).toBe("+13新段");
   });
 
-  it("无 marker：不渲染 marker 列（ChangesPanel/GitPanel 既有渲染零变化）", () => {
+  it("无 marker：不渲染 marker 列（ChangesPanel 既有渲染零变化）", () => {
     const { container } = render(
       <ChangesDiff diff={{ kind: "diff", hunks: [{ rows: [{ type: "add", text: "纯增行" }] }] }} />,
     );

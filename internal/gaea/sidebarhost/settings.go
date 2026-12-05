@@ -110,6 +110,9 @@ func (h *Host) changesOps(ctx context.Context, p payload) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := h.requireRegisteredSession(sessionID); err != nil {
+		return nil, err
+	}
 	afterSeq := -1.0
 	if value, present := p["afterSeq"]; present && value != nil {
 		number, ok := p.number("afterSeq")

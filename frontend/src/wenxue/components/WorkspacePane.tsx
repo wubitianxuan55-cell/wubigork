@@ -15,10 +15,15 @@ import { WORKSPACE_TABS, type WorkspaceTabId } from "../lib/workspaceTabs";
 import { getWorkspaceRegistration, type WorkspacePanelContext } from "../lib/sidebarRegistry";
 import { FileTypeIcon } from "../lib/fileIcon";
 import { confirmDiscardEditor } from "../lib/editorDrafts";
+import { getSidebarHost } from "../../gaea/betterSidebar/host";
+import { isPluginBodyTab } from "../../gaea/betterSidebar/paneBridge";
+import { PluginTabChip, PluginTabStack } from "../../gaea/betterSidebar/PluginTabStack";
+import { usePluginTabKind } from "../../gaea/betterSidebar/usePluginTabKind";
 import { FilePreview } from "./FilePreview";
 import { BrowserPane } from "./BrowserPane";
 import { SubagentPaneChat } from "./SubagentPaneChat";
 import { ChevronRight, PanelRightClose, Plus, Settings } from "../icons";
+import { useToast } from "./Toast";
 import "../../gaea/components/workspace-pane.css";
 
 // WorkspacePane — 右栏工作台 pane（对标 dsh-better-sidebar）。
@@ -106,12 +111,15 @@ export function WorkspacePane({
   context,
   badges,
   onActiveViewChange,
+  sidebarScope = "wenxue",
 }: {
   context: WorkspacePanelContext;
   /** 视图级计数角标（deliverables=新产物）；0/缺省不显示。 */
   badges?: Partial<Record<WorkspaceTabId, number>>;
   /** 激活视图变化通知（App 用于角标已读/命令面板重排等）。 */
   onActiveViewChange?: (viewId: WorkspaceTabId | null) => void;
+  /** 官方插件宿主中的板块命名空间；文学固定为 wenxue。 */
+  sidebarScope?: string;
 }) {
   const tabs = usePaneTabsStore((s) => s.tabs);
   const active = usePaneTabsStore((s) => s.active);
@@ -126,14 +134,25 @@ export function WorkspacePane({
   const reloadTicks = usePaneTabsStore((s) => s.reloadTicks);
   const activeTab = tabs.find((t) => t.id === active) ?? tabs[tabs.length - 1];
   const activeTabId = activeTab?.id;
+  const activePluginKind = usePluginTabKind(sidebarScope, activeTab?.id);
   const paneId = useId();
   const stripRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const api = usePaneTabsStore.getState;
+  const toast = useToast();
   const openView = (viewId: WorkspaceTabId, title: string) => api().openView(viewId, title);
   const closeTab = (id: string) => {
     const tab = tabs.find((item) => item.id === id);
+    const bridge = getSidebarHost()?.bridgeOf(sidebarScope);
+    if (bridge !== undefined && tab !== undefined && isPluginBodyTab(tab)) {
+      try {
+        bridge.close(id);
+      } catch (error) {
+        toast.show(`这个页签没能关上：${error instanceof Error ? error.message : String(error)}`, "error");
+      }
+      return;
+    }
     confirmDiscardEditor(tab?.kind === "file" ? tab.path : undefined, () => api().close(id));
   };
   const activateTab = (id: string) => {
@@ -263,8 +282,13 @@ export function WorkspacePane({
   }
 
   // ── 内容渲染：视图 tab / 文件 tab ─────────────────────────
+  // 文件 / Git / 代码类文件由官方插件正文栈画；Office / PDF / 图片、产物、插图、
+  // 子代理等文学自有页面仍走本板块组件。插件正文访问过就保持挂载。
+  const pluginActive = activeTab !== undefined && isPluginBodyTab(activeTab, activePluginKind);
   let content: React.ReactNode = null;
-  if (activeTab?.kind === "file" && activeTab.path) {
+  if (pluginActive) {
+    content = null;
+  } else if (activeTab?.kind === "file" && activeTab.path) {
     content = (
       <FilePreview
         relPath={activeTab.path}
@@ -347,6 +371,13 @@ export function WorkspacePane({
                     size: 13,
                   });
             const count = tab.kind === "view" && tab.viewId ? badgeOf(tab.viewId as WorkspaceTabId) : 0;
+            const plugin = isPluginBodyTab(tab);
+            const plainLabel = (
+              <>
+                <span className="workspace-tab__icon">{icon}</span>
+                <span className="workspace-tab__title">{tab.title}</span>
+              </>
+            );
             return (
               <div
                 key={tab.id}
@@ -354,6 +385,7 @@ export function WorkspacePane({
                 data-active={isActive}
                 data-tab-kind={tab.kind}
                 data-view-id={tab.viewId ?? ""}
+                data-plugin={plugin ? "" : undefined}
                 className="workspace-tab"
               >
                 <button
@@ -370,8 +402,18 @@ export function WorkspacePane({
                   className="workspace-tab__main"
                   onClick={() => activateTab(tab.id)}
                 >
-                  <span className="workspace-tab__icon">{icon}</span>
-                  <span className="workspace-tab__title">{tab.title}</span>
+                  {plugin ? (
+                    <span className="workspace-tab__title workspace-tab__title--plugin">
+                      <PluginTabChip
+                        paneStore={usePaneTabsStore}
+                        scope={sidebarScope}
+                        paneId={tab.id}
+                        fallback={plainLabel}
+                      />
+                    </span>
+                  ) : (
+                    plainLabel
+                  )}
                   {count > 0 && (
                     <span className="workspace-tab__badge" title={`${count} 个新项目`}>
                       {count > 99 ? "99+" : count}
@@ -445,7 +487,15 @@ export function WorkspacePane({
       </div>
 
       <div id={panelId} role="tabpanel" aria-labelledby={tabIdOf(activeIndex)} className="workspace-shell__body">
-        <div className="workspace-shell__content">{content}</div>
+        <div className="workspace-shell__content">
+          {content}
+          <PluginTabStack
+            paneStore={usePaneTabsStore}
+            scope={sidebarScope}
+            hidden={!pluginActive}
+            activeId={pluginActive && activeTab ? activeTab.id : null}
+          />
+        </div>
       </div>
     </section>
   );

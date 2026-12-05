@@ -7,7 +7,7 @@ import {
   ClipboardList, Sparkles, BookOpen, Shield,
 } from "./icons";
 import { Sidebar } from "./components/Sidebar";
-import { useT } from "./lib/i18n";
+import { useI18n, useT } from "./lib/i18n";
 import { sessionTitle, sessionTime } from "./lib/session";
 import { relativeTime } from "./lib/time";
 import { useComposerInsertStore, useController, useUpdatedFilesStore } from "./lib/store";
@@ -101,6 +101,11 @@ import { usePreviewAutoFront } from "./app/usePreviewAutoFront";
 import { useDeliverables } from "./app/useDeliverables";
 import { useWorkspaceLayout } from "./app/useWorkspaceLayout";
 import { usePreviewPanel } from "./app/usePreviewPanel";
+import { useBetterSidebar } from "../gaea/app/useBetterSidebar";
+import { WENXUE_SIDEBAR_BOARD } from "./app/sidebarBoard";
+import { pushSidebarOpen } from "../gaea/betterSidebar/host";
+import { sidebarMembersOf } from "../gaea/betterSidebar/members";
+import { useBoardActive } from "../lib/boardActive";
 import { useSessionHandlers } from "./app/useSessionHandlers";
 import { useAppKeyboard } from "./app/useAppKeyboard";
 
@@ -161,6 +166,7 @@ export default function App() {
     fetchSessionStats,
   } = useController();
   const t = useT();
+  const { locale } = useI18n();
   const { permLevel, setPermLevel, thinkLevel, handleThinkLevelChange, switchingModel, switchModel } = useModeManager(ctrlSetPermLevel, setModel);
   const { histView, setHistView, capsOpen, setCapsOpen, anyOpen, closeTopmost } = useDrawers();
   // 记忆面板自取自存（2026-11-29 记忆体系从零重建）：视图快照不再进 App 层。
@@ -484,7 +490,10 @@ export default function App() {
     openPaneView("files");
     revealNonceRef.current += 1;
     setRevealRequest({ rel, nonce: revealNonceRef.current });
-  }, [openPaneView]);
+    void pushSidebarOpen("wenxue", currentSessionKey, "locate", rel).catch((error: unknown) => {
+      toast.show(error instanceof Error ? error.message : String(error), "warn");
+    });
+  }, [openPaneView, currentSessionKey, toast]);
 
   // v4.25 模型主动打开（对标 better-sidebar sidebar_open）：模型把关键产物/目录
   // 推到右栏文件工作台。按工具事件 id 去重；file → pane 文件 tab，
@@ -565,6 +574,26 @@ export default function App() {
       handleRevealInTree, revealRequest, handleAutoWidenWorkspace,
     ],
   );
+
+  // 文学右栏与办公共用一份官方 better-sidebar 产物；板块适配器让文件 / Git / 文本
+  // 编辑器走官方 UI，Office / PDF / 图片、插图、产物与子代理仍由文学自己的组件画。
+  const currentSessionMeta = sidebarSessions.find((session) => session.current);
+  const wenxueBoardActive = useBoardActive("wenxue");
+  const openWorkspacePanel = useCallback(() => setWorkspacePanel(true), [setWorkspacePanel]);
+  const sidebarMembers = useMemo(() => sidebarMembersOf(subagentRuns), [subagentRuns]);
+  useBetterSidebar({
+    scope: "wenxue",
+    active: wenxueBoardActive,
+    board: WENXUE_SIDEBAR_BOARD,
+    sessionKey: currentSessionKey,
+    cwd: state.meta?.cwd,
+    sessionPath: currentSessionPath,
+    title: currentSessionMeta ? sessionTitle(currentSessionMeta, t("history.emptySession") ?? "会话") : undefined,
+    running: state.running,
+    members: sidebarMembers,
+    locale,
+    onPluginOpen: openWorkspacePanel,
+  });
 
   // 任务模板（命令面板「任务模板」组数据源；loadTemplates 模块级缓存）。
   const [templates, setTemplates] = useState<TaskTemplate[]>(FALLBACK_TEMPLATES);
@@ -1111,6 +1140,7 @@ export default function App() {
           <WorkspacePane
             context={panelContext}
             badges={tabBadges}
+            sidebarScope="wenxue"
             onActiveViewChange={(viewId) => {
               if (viewId !== rightTab) setRightTab(viewId);
             }}

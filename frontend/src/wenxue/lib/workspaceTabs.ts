@@ -85,6 +85,19 @@ export function isWorkspaceTabId(value: string): value is WorkspaceTabId {
   return (WORKSPACE_TAB_IDS as readonly string[]).includes(value);
 }
 
+// 官方 better-sidebar 插件页类型（例如 dsh-better-sidebar:sidechat）的命名空间 id。
+// 只收单冒号、两段安全字符，避免把手工输入 / 已退役内置 id 误当动态页。
+const NAMESPACED_WORKSPACE_VIEW_RE = /^[a-z0-9][a-z0-9._-]{0,63}:[a-z0-9][a-z0-9._:-]{0,63}$/i;
+
+export function isNamespacedWorkspaceViewId(value: string): boolean {
+  return NAMESPACED_WORKSPACE_VIEW_RE.test(value);
+}
+
+/** 内置 pane、特殊子代理 pane，或官方插件页类型。 */
+export function isWorkspaceViewId(value: string): boolean {
+  return value === "subagent" || isWorkspaceTabId(value) || isNamespacedWorkspaceViewId(value);
+}
+
 // ── 会话隔离（蒸馏 dsh-better-sidebar 布局持久化）────────────────────
 // 记住用户上次选中的右侧面板 Tab：重开办公板块/重启应用后恢复，而不是
 // 每次回到「文件」。v3.0.8 起支持**按会话**持久化（C3 升级）：有 sessionKey

@@ -21,7 +21,11 @@ export const opsMethods: Pick<
   | "GaeaGitGraph"
   | "GaeaGitCommitDetail"
   | "GaeaSidebarHostInfo"
+  | "GaeaSidebarPushOpen"
   | "GaeaSidebarSetSessionRoot"
+  | "GaeaSidebarSetSessionSubagents"
+  | "GaeaSidebarSetSessionContext"
+  | "GaeaSidebarRemoveSession"
   | "TaskList"
   | "TaskCancel"
   | "TaskKill"
@@ -127,9 +131,28 @@ export const opsMethods: Pick<
     // dev 下同样不可达，文件/Git 页签会显示不可用）。
     return { wsBaseUrl: "" };
   },
+  async GaeaSidebarPushOpen(sessionId: string, kind: string, target: string, title: string) {
+    void sessionId;
+    void kind;
+    void target;
+    void title;
+  },
   async GaeaSidebarSetSessionRoot(sessionId: string, root: string) {
     void sessionId;
     void root;
+  },
+  async GaeaSidebarSetSessionSubagents(sessionId: string, payload: string) {
+    void sessionId;
+    void payload;
+  },
+  async GaeaSidebarSetSessionContext(sessionId: string, board: string, sessionPath: string, title: string) {
+    void sessionId;
+    void board;
+    void sessionPath;
+    void title;
+  },
+  async GaeaSidebarRemoveSession(sessionId: string) {
+    void sessionId;
   },
   async GaeaGitDiff(path: string, staged: boolean) {
     void staged;

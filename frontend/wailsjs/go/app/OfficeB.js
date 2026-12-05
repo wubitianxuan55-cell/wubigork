@@ -718,8 +718,24 @@ export function GaeaSidebarHostInfo() {
   return window['go']['app']['OfficeB']['GaeaSidebarHostInfo']();
 }
 
+export function GaeaSidebarPushOpen(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['OfficeB']['GaeaSidebarPushOpen'](arg1, arg2, arg3, arg4);
+}
+
+export function GaeaSidebarRemoveSession(arg1) {
+  return window['go']['app']['OfficeB']['GaeaSidebarRemoveSession'](arg1);
+}
+
+export function GaeaSidebarSetSessionContext(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['OfficeB']['GaeaSidebarSetSessionContext'](arg1, arg2, arg3, arg4);
+}
+
 export function GaeaSidebarSetSessionRoot(arg1, arg2) {
   return window['go']['app']['OfficeB']['GaeaSidebarSetSessionRoot'](arg1, arg2);
+}
+
+export function GaeaSidebarSetSessionSubagents(arg1, arg2) {
+  return window['go']['app']['OfficeB']['GaeaSidebarSetSessionSubagents'](arg1, arg2);
 }
 
 export function GaeaSkillDistillCandidates() {

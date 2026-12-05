@@ -70,6 +70,9 @@ type Options struct {
 	// （taskTool.RunNew 管道，transcripts 落盘+headless 闸+过滤工具集），
 	// 宿主（App）保存后供 DAG 节点执行器调用；emit 语义同 EmitSubagentText。
 	OnNodeRunnerReady func(runner agent.SubagentRunRunner)
+	// OnSidechatRunnerReady 接收持久侧聊线程执行器（Start/Prompt/Cancel/
+	// Dispose），供 better-sidebar 的 sidechat.* 方法复用子代理工具面。
+	OnSidechatRunnerReady func(runner agent.SidechatRunner)
 	// Stderr is the writer for diagnostic warnings and plugin subprocess
 	// stderr output. When nil, defaults to os.Stderr. Set to io.Discard
 	// during model switch inside a bubbletea session to prevent any output
@@ -611,6 +614,9 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 	// 不依赖 EmitSubagentText——emit 由调用方逐次传入，nil 走 Discard。
 	if opts.OnNodeRunnerReady != nil {
 		opts.OnNodeRunnerReady(taskTool.RunNew)
+	}
+	if opts.OnSidechatRunnerReady != nil {
+		opts.OnSidechatRunnerReady(taskTool)
 	}
 
 	// 记忆两件工具（2026-11-29 记忆体系重建）：都绑定本引擎的记忆会话、实例化

@@ -3,6 +3,7 @@ package sidebarhost
 import (
 	"context"
 	"math"
+	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -32,7 +33,14 @@ func (h *Host) gitCwdOf(p payload) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return h.resolveWorktree(root, requested)
+	resolved, err := h.resolveWorktree(root, requested)
+	if err != nil {
+		return "", err
+	}
+	if h.opts.RequireRegisteredRoot && !withinDir(base, resolved) {
+		return "", newError("forbidden", "git worktree is outside the session workspace", http.StatusForbidden)
+	}
+	return resolved, nil
 }
 
 // selectedRepoOf 取 Git 面板在容器型 cwd 上选中的子仓库。
@@ -53,7 +61,14 @@ func (h *Host) repoRootOf(p payload, cwd string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return h.repoRoot(cwd, selected)
+	root, err := h.repoRoot(cwd, selected)
+	if err != nil {
+		return "", err
+	}
+	if h.opts.RequireRegisteredRoot && !withinDir(cwd, root) {
+		return "", newError("forbidden", "git repository is outside the session workspace", http.StatusForbidden)
+	}
+	return root, nil
 }
 
 // requireLineNumber 取一个必填的 1 起行号。

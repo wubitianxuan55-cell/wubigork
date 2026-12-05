@@ -72,6 +72,8 @@ export interface NativeTabRegistry {
   /** 宿主面。 */
   types(): readonly NativeTabType[]
   typeByKind(kind: string): NativeTabType | undefined
+  /** 官方插件兼容别名：按 kind 取类型（如 subagentchat 能力探测）。 */
+  get(kind: string): NativeTabType | undefined
   typeById(id: string): NativeTabType | undefined
   subscribe(listener: () => void): () => void
 }
@@ -221,6 +223,7 @@ export function createNativeTabRegistry(): NativeTabRegistry {
     }))),
     types: () => [...types],
     typeByKind: (kind) => types.find((type) => type.kind === kind),
+    get: (kind) => types.find((type) => type.kind === kind),
     typeById: (id) => types.find((type) => type.id === id),
     subscribe(listener) {
       listeners.add(listener)

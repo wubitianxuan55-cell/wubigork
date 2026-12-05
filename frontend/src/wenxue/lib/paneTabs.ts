@@ -16,7 +16,7 @@
 
 import { create } from "zustand";
 import { normalizePreviewPath } from "./officeTurnProjection";
-import { WORKSPACE_TABS } from "./workspaceTabs";
+import { isWorkspaceViewId } from "./workspaceTabs";
 import { recordRecentFile } from "./recentFiles";
 
 /** 一个 pane tab：视图（如资源管理器/产物/任务/浏览器）或文件。 */
@@ -57,6 +57,11 @@ export interface PaneTabsState {
       （WorkspacePane 特例渲染，不走静态注册表——本 tab 由目录树/委派卡按 ref
       动态开）。 */
   openSubagentPane: (ref: string, title: string) => void;
+  /**
+   * 打开一个多实例视图 tab（官方插件的多页类型，如侧聊多页模式）：
+   * 同一 viewId 每开一次都是新 tab，id 带 `#序号` 后缀区分；回新 tab 的 id。
+   */
+  openViewInstance: (viewId: string, title: string) => string;
   /** 打开文件 tab：同路径已开则激活，否则追加激活。 */
   openFile: (path: string, title: string) => void;
   /** 请求刷新某路径的已打开预览（App 从写类工具成功回执派生，经防抖调度器调进）。 */
@@ -78,6 +83,9 @@ export interface PaneTabsState {
 function touch(prev: string[], id: string): string[] {
   return [...prev.filter((x) => x !== id), id];
 }
+
+/** 多实例视图 tab 的序号发生器（openViewInstance）。 */
+let instanceSeq = 0;
 
 export const usePaneTabsStore = create<PaneTabsState>()((set, get) => ({
   tabs: [],
@@ -127,6 +135,23 @@ export const usePaneTabsStore = create<PaneTabsState>()((set, get) => ({
       active: id,
       order: touch(order, id),
     });
+  },
+
+  openViewInstance: (viewId, title) => {
+    if (!viewId) return "";
+    const { tabs, order } = get();
+    // 序号单调递增；同时避开持久化恢复出来的旧 id，防止新 tab 顶到旧映射。
+    let seq = instanceSeq + 1;
+    while (tabs.some((t) => t.id === `view:${viewId}#${seq}`)) seq += 1;
+    instanceSeq = seq;
+    const id = `view:${viewId}#${seq}`;
+    const tab: PaneTab = { id, kind: "view", viewId, title };
+    set({
+      tabs: [...tabs, tab],
+      active: id,
+      order: touch(order, id),
+    });
+    return id;
   },
 
   openFile: (path, title) => {
@@ -280,10 +305,6 @@ export const usePaneTabsStore = create<PaneTabsState>()((set, get) => ({
 
 // ── 按会话持久化 ────────────────────────────────────────────────
 const PANE_STORAGE_PREFIX = "gaea.paneTabs.v1:";
-// 子代理会话页签（viewId="subagent"）是右栏一级视图：持久化净化必须认它，
-// 否则刷新/切会话回来 tab 被整条丢弃（镜像办公 73d1a906 子代理实弹修复）。
-const VIEW_IDS = new Set<string>([...WORKSPACE_TABS.map((t) => t.id), "subagent"]);
-
 export interface PaneTabsSnapshot {
   v: 1;
   tabs: PaneTab[];
@@ -303,7 +324,7 @@ export function sanitizePaneTabsSnapshot(value: unknown): PaneTabsSnapshot {
     if (item === null || typeof item !== "object") continue;
     const raw = item as Record<string, unknown>;
     if (typeof raw.id !== "string" || typeof raw.title !== "string" || seen.has(raw.id)) continue;
-    if (raw.kind === "view" && typeof raw.viewId === "string" && VIEW_IDS.has(raw.viewId)) {
+    if (raw.kind === "view" && typeof raw.viewId === "string" && isWorkspaceViewId(raw.viewId)) {
       const rawMeta = raw.meta !== null && typeof raw.meta === "object" ? (raw.meta as Record<string, unknown>) : undefined;
       const meta: { url?: string; subagentRef?: string } = {};
       if (typeof rawMeta?.url === "string") meta.url = rawMeta.url;
@@ -358,4 +379,5 @@ export function resetPaneTabsForTest(): void {
     /* ignore */
   }
   usePaneTabsStore.setState({ tabs: [], active: null, order: [], sessionKey: null, reloadTicks: {} });
+  instanceSeq = 0;
 }

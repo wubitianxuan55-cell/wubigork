@@ -7,7 +7,7 @@
 // 消费方：frontend/src/wenxue/lib/bridge/drift.ts——LegacySurfaceNames 类型派生 +
 // 「不过期 / 不重叠」两把编译期锁（手改、漏再生、与 AppBindings 认领重叠都会红）。
 //
-// 共 246 名 = 名单 670 − 认领且在名单内 424（facets 键 431，其中 mock-only 名无 Go 绑定不计；名单里另有 10 个 Go 门面已除名、文学树仍在认领的欠账名字）。
+// 共 254 名 = 名单 678 − 认领且在名单内 424（facets 键 431，其中 mock-only 名无 Go 绑定不计；名单里另有 10 个 Go 门面已除名、文学树仍在认领的欠账名字）。
 
 export const legacyBindings = [
   "AddCustomEngine",
@@ -77,6 +77,7 @@ export const legacyBindings = [
   "GaeaDocumentLint",
   "GaeaExportDeliverable",
   "GaeaFamilyEvents",
+  "GaeaFigureProbe",
   "GaeaFileSearch",
   "GaeaFileTreeWatch",
   "GaeaFork",
@@ -163,6 +164,12 @@ export const legacyBindings = [
   "GaeaSetToolFace",
   "GaeaSetToolGroup",
   "GaeaSetUsdCnyRate",
+  "GaeaSidebarHostInfo",
+  "GaeaSidebarPushOpen",
+  "GaeaSidebarRemoveSession",
+  "GaeaSidebarSetSessionContext",
+  "GaeaSidebarSetSessionRoot",
+  "GaeaSidebarSetSessionSubagents",
   "GaeaSkillDraftFromSession",
   "GaeaSlashArgs",
   "GaeaSteer",
@@ -197,6 +204,7 @@ export const legacyBindings = [
   "GaeaXlsxRowOps",
   "GaeaXlsxSetCell",
   "GaeaZipDeliverables",
+  "GenuiEchartRenderResult",
   "GetActiveEngine",
   "GetActiveOCRModel",
   "GetDeepseekKeyStatus",

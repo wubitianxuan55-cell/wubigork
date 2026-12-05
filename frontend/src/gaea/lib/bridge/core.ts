@@ -396,9 +396,13 @@ export interface CoreBindings {
   // G2 提交详情：消息/引用/numstat/全量 unified diff（合并提交默认无 diff）。
   GaeaGitCommitDetail(hash: string): Promise<GitCommitDetailView>;
   // better-sidebar 宿主面：回环 WebSocket 基地址（官方产物的 /sidebar/ws/* 连这里，
-  // 空串 = 监听没起来）+ 会话工作根登记（插件按会话 id 取文件树/Git 的基准目录）。
+  // 空串 = 监听没起来）+ 会话工作根 / 子代理树登记 + agent-opens 推送。
   GaeaSidebarHostInfo(): Promise<SidebarHostInfoView>;
+  GaeaSidebarPushOpen(sessionId: string, kind: string, target: string, title: string): Promise<void>;
   GaeaSidebarSetSessionRoot(sessionId: string, root: string): Promise<void>;
+  GaeaSidebarSetSessionSubagents(sessionId: string, payload: string): Promise<void>;
+  GaeaSidebarSetSessionContext(sessionId: string, board: string, sessionPath: string, title: string): Promise<void>;
+  GaeaSidebarRemoveSession(sessionId: string): Promise<void>;
   // 2.5e 后半：指定子代理会话的上下文构成快照（Agent 网络节点跳转）。
   GaeaSubagentContextView(sessionPath: string, ref: string): Promise<ContextTimeline>;
   // v4.1b：双通道复核一张证据卡（A 结构/引用完整性 + B 视觉健全性）。

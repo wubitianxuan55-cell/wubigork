@@ -25,6 +25,8 @@ interface UseTaskCardsParams {
 }
 
 export function useTaskCards({ subRunsCacheRef, setTaskPickCandidates, currentSessionPath, openSubagentAside }: UseTaskCardsParams) {
+  const taskRuns = () =>
+    subRunsCacheRef.current.filter((run) => !run.task?.trimStart().startsWith("Side: "));
   // ② 子代理 task 卡 live 预览——运行期间 5s 轮询 GaeaSubagentRuns 喂
   //    taskActivity 注入点；派发期 args 不带 ref（ref 只在 tool_result 出现）。
   //    空 ref 回退：单个 running 直接绑定（原逻辑不变）；并行多个 running 时
@@ -35,7 +37,7 @@ export function useTaskCards({ subRunsCacheRef, setTaskPickCandidates, currentSe
   //    原 deps [currentSessionPath, openSubagentThread] 语义保留（下方 disable 同因）。
   useEffect(() => {
     setTaskCardActivityProvider((ref, args) => {
-      const runs = subRunsCacheRef.current;
+      const runs = taskRuns();
       const pick = (r: SubagentRunView) =>
         r ? { lastText: r.lastText, lastTool: r.lastTool, state: r.status } : undefined;
       if (ref) {
@@ -59,7 +61,7 @@ export function useTaskCards({ subRunsCacheRef, setTaskPickCandidates, currentSe
       if (ref) return ref;
       // 2026-11-18 实弹修复：后台委派完成后卡也要可点——打开目标在**全部
       // 运行**里唯一文本命中（旧逻辑只匹配 running，后台完成卡永不可点）。
-      return matchRunningRun(args, subRunsCacheRef.current)?.ref ?? "";
+      return matchRunningRun(args, taskRuns())?.ref ?? "";
     });
     // v4.68：空 ref 多候选（≥2 文本匹配 running）时 matchRunningRun 按宁缺
     // 勿错返回 ""，卡此前不可点、用户没有入口。歧义两槽位补上：渲染期判定
@@ -67,15 +69,15 @@ export function useTaskCards({ subRunsCacheRef, setTaskPickCandidates, currentSe
     // 瞬间现算，数据最新鲜；0 候选不弹，绝不自动跳转）。
     setTaskCardAmbiguityResolver((ref, args) => {
       if (ref) return false; // 已有唯一目标：不歧义
-      return matchRunningCandidates(args, subRunsCacheRef.current).length > 1;
+      return matchRunningCandidates(args, taskRuns()).length > 1;
     });
     setTaskCardAmbiguityHandler((args) => {
-      const cands = matchRunningCandidates(args, subRunsCacheRef.current);
+      const cands = matchRunningCandidates(args, taskRuns());
       if (cands.length === 0) return; // 点击瞬间已无候选：维持现状，不弹空壳
       setTaskPickCandidates(cands);
     });
     setTaskCardOpenHandler((ref) => {
-      const hit = subRunsCacheRef.current.find((r) => r.ref === ref);
+      const hit = taskRuns().find((r) => r.ref === ref);
       openSubagentAside({ ref, task: hit?.task });
     });
     return () => {

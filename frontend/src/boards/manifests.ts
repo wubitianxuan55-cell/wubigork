@@ -192,7 +192,8 @@ export const canonicalBoards: BoardManifest[] = [
     lazy: true, keepAlive: true, layout: 'padded',
     // 2026-11-14 用户拍板：进度板块从办公板块分离为一级板块（撤 v4.168.0 瘦身刀1 的
     // inMenu:false 合并语义）。办公侧承接入口保留：文件面 .gsched 摘要卡、命令面板项、
-    // 右栏一级 Tab（ScheduleTool）。与 Go builtins.go 同步翻，防 normalizeManifests
+    // 工具栏 / 工具卡（右栏的进度计划 Tab 2026-12-05 删除，这些入口改直达本页）。
+    // 与 Go builtins.go 同步翻，防 normalizeManifests
     // 后端字段优先导致真机/浏览器分裂。
     menuOrder: 13, inMenu: true, space: 'work',
     featureModel: 'schedule',

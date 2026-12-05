@@ -11,6 +11,7 @@ import {
   loadPreviewMaximized, savePreviewMaximized,
 } from "../lib/layoutPreferences";
 import { setPaneFileOpenHandler } from "../lib/paneFileOpen";
+import { shouldDelegateMainPreview } from "../../gaea/betterSidebar/previewDelegate";
 import { usePaneTabsStore } from "../lib/paneTabs";
 import { SIDEBAR_REGISTRY } from "../lib/sidebarRegistry";
 import { usePreviewStore } from "../lib/store";
@@ -136,6 +137,12 @@ export function usePreviewPanel({ effectiveSidebarWidth, setRightTab, handleWork
       usePaneTabsStore.getState().openFile(rel, name);
     });
   }, [closeFilePreviewRaw, withPreviewDiscard]);
+
+  // 文学同样把通用文本 / 代码主区预览交给官方右栏编辑器；书稿类 Markdown、
+  // JSONL、HTML 与 Office / PDF / 图片阅读面保持文学自己的主区预览。
+  useEffect(() => {
+    if (previewFile !== null && shouldDelegateMainPreview(previewFile)) openPaneFile(previewFile)
+  }, [previewFile, openPaneFile]);
 
   // 正文交付卡 / 行内附件 / 工具输出文件引用 → 统一开 pane 文件 tab
   // （组件深处无法下钻回调，经模块级注入；未注册页面回落大预览）。

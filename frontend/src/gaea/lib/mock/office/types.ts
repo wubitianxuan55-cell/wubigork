@@ -42,7 +42,7 @@ export type OfficeMethods = Pick<
   | "GaeaJournalList" | "VerifyRecord" | "RollbackRecord"
   | "GaeaGitStatus" | "GaeaGitDiff" | "GaeaGitStage" | "GaeaGitUnstage" | "GaeaGitDiscard" | "GaeaGitCommit" | "GaeaGitLog" | "GaeaGitWorktrees" | "GaeaGitGraph" | "GaeaGitCommitDetail"
   // better-sidebar 宿主面（Go OfficeB.GaeaSidebar*）。
-  | "GaeaSidebarHostInfo" | "GaeaSidebarSetSessionRoot"
+  | "GaeaSidebarHostInfo" | "GaeaSidebarPushOpen" | "GaeaSidebarSetSessionRoot" | "GaeaSidebarSetSessionSubagents" | "GaeaSidebarSetSessionContext" | "GaeaSidebarRemoveSession"
   // 批次三a legacy 直调转正（Go OfficeB.GaeaDataBackup*，Gaea 前缀经 mappings 映射）。
   | "DataBackupInfo" | "DataBackupCreate" | "DataBackupRestore"
   | "DataBackupCancel" | "DataBackupRollback" | "DataBackupRestoreResult"

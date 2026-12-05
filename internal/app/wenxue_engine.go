@@ -54,6 +54,9 @@ type wenxueRuntime struct {
 	// mu——Build 位点回调与 mu 上的重建互斥是死锁源）。
 	followUp   gaeaAgent.SubagentFollowUpRunner
 	followUpMu sync.Mutex
+	// sidechat 子代理内核的持久侧聊线程执行器；独立锁，理由同 followUp。
+	sidechat   gaeaAgent.SidechatRunner
+	sidechatMu sync.Mutex
 }
 
 // beginWenxueSend/endWenxueSend 标记一段发送（含最长 300s 的本地引擎冷启动
@@ -252,6 +255,11 @@ func (a *App) wenxueBuildController() (*control.Controller, error) {
 			wx.followUpMu.Lock()
 			wx.followUp = runner
 			wx.followUpMu.Unlock()
+		},
+		OnSidechatRunnerReady: func(runner gaeaAgent.SidechatRunner) {
+			wx.sidechatMu.Lock()
+			wx.sidechat = runner
+			wx.sidechatMu.Unlock()
 		},
 		// OnNodeRunnerReady 不挂：DAG 文件流水线是办公域（图文右栏无该面）。
 		OnSkillUse:      recordSkillUse,

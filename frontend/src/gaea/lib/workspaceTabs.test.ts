@@ -35,8 +35,8 @@ describe("workspaceTabs 清单完整性（任务已迁主区编队）", () => {
     expect(ids.sort()).toEqual([...WORKSPACE_TAB_IDS].sort());
   });
 
-  it("清单为 8 Tab（2026-11-14 CAD/进度回归右栏；2026-11-29 增图面 drawio viewer）；不含已删除面板", () => {
-    expect(WORKSPACE_TABS.map((t) => t.id)).toEqual(["files", "deliverables", "browser", "git", "ui", "cad", "schedule", "drawio"]);
+  it("清单为 7 Tab（2026-11-14 CAD 回归右栏；2026-11-29 增图面 drawio viewer；2026-12-05 进度计划页删除）；不含已删除面板", () => {
+    expect(WORKSPACE_TABS.map((t) => t.id)).toEqual(["files", "deliverables", "browser", "git", "ui", "cad", "drawio"]);
     expect(WORKSPACE_TABS.some((t) => (t.id as string) === "materials")).toBe(false);
     expect(WORKSPACE_TABS.some((t) => (t.id as string) === "cost")).toBe(false);
     expect(isWorkspaceTabId("materials")).toBe(false); // 旧存储值收敛回默认
@@ -44,7 +44,8 @@ describe("workspaceTabs 清单完整性（任务已迁主区编队）", () => {
     expect(isWorkspaceTabId("changes")).toBe(false); // v4.53 合并宿主=产物
     expect(isWorkspaceTabId("subagents")).toBe(false); // 已迁主区编队
     expect(isWorkspaceTabId("tasks")).toBe(false); // 右栏任务已退役
-    // 产物 Tab 段内含变更、任务 Tab 段内含分工：keywords 保留检索词
+    expect(isWorkspaceTabId("schedule")).toBe(false); // 2026-12-05 进度计划页删除（走完整工作台页）
+    // 产物 Tab 段内含变更：keywords 保留检索词
     const deliverables = WORKSPACE_TABS.find((t) => t.id === "deliverables");
     expect(deliverables!.keywords).toContain("变更");
     // v4.28 A2：浏览器观察窗清单项契约（id/label/keywords/defaultEnabled）
@@ -59,20 +60,16 @@ describe("workspaceTabs 清单完整性（任务已迁主区编队）", () => {
     expect(ui!.label).toBe("UI");
     expect(ui!.defaultEnabled).toBe(true);
     // 2026-11-14 CAD 图纸回归右栏：可选使用红线沿用（master-plan「可选使用」
-    // ——默认不占右栏位，经欢迎卡管理开关/＋下拉/文件打开链启用）；进度计划
-    // 常规一级 Tab 默认启用。
+    // ——默认不占右栏位，经欢迎卡管理开关/＋下拉/文件打开链启用）。
     const cad = WORKSPACE_TABS.find((t) => t.id === "cad");
     expect(cad).toBeTruthy();
     expect(cad!.label).toBe("CAD 图纸");
     expect(cad!.defaultEnabled).toBe(false);
-    const schedule = WORKSPACE_TABS.find((t) => t.id === "schedule");
-    expect(schedule).toBeTruthy();
-    expect(schedule!.label).toBe("进度计划");
-    expect(schedule!.defaultEnabled).toBe(true);
   });
 
-  it("旧 id 迁移：changes→deliverables；tasks/subagents 退役回 null", () => {
+  it("旧 id 迁移：changes→deliverables；tasks/subagents/schedule 退役回 null", () => {
     expect(normalizeWorkspaceTabId("changes")).toBe("deliverables");
+    expect(normalizeWorkspaceTabId("schedule")).toBeNull();
     expect(normalizeWorkspaceTabId("tasks")).toBeNull();
     expect(normalizeWorkspaceTabId("subagents")).toBeNull();
     expect(normalizeWorkspaceTabId("files")).toBe("files");
@@ -111,6 +108,14 @@ describe("workspaceTabs 清单完整性（任务已迁主区编队）", () => {
     expect(isWorkspaceTabId("changes")).toBe(false);
     expect(isWorkspaceTabId("tasks")).toBe(false);
     expect(isWorkspaceTabId("subagents")).toBe(false);
+    expect(isWorkspaceTabId("schedule")).toBe(false);
+  });
+
+  it("已退役的进度计划 id 读档收敛回默认「文件」，不报错", () => {
+    try { localStorage.setItem("gaea.rightPanel.v1:s1", "schedule"); } catch { /* ignore */ }
+    expect(loadPersistedRightTab("s1")).toBe(DEFAULT_WORKSPACE_TAB);
+    try { localStorage.setItem("gaea.work.rightPanel.v1:s1", JSON.stringify({ v: 1, tab: "schedule", enabled: { schedule: true }, width: 400 })); } catch { /* ignore */ }
+    expect(loadPersistedRightPanelState("s1")).toEqual({ v: 1, tab: DEFAULT_WORKSPACE_TAB, enabled: {}, width: 400 });
   });
 
 });
