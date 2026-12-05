@@ -1,3 +1,10 @@
+## 2026-12-05 右栏上下文改为上游 dsh-context `host: 'sidebar'` 形态（已提交、已装机）
+
+- **用户纠正**：右栏上下文不应照搬主对话区的完整上下文标签页。真机对照 DSH 后确认，DSH 右栏走的是同一个上游组件但传入 `host: 'sidebar'`；该分支隐藏页面顶部的「上下文统计 / 插件信息」总览，从 Token、耗时、当前上下文、时间线/浏览器、事件、文件活动继续，并追加智能体关系图。
+- **落码**：`ContextViewMount` 增加 `host?: 'sidebar'` 并透传给上游 `ContextView`；办公/文学的 `ContextViewSwitch` 转发该值，两个 `sidebarRegistry` 的右栏 render 固定传 `"sidebar"`。主区“上下文”标签仍走原完整页面，不互相影响。
+- **验证**：定向 5 文件 **46/46**；`tsc -b`、目标 ESLint、`npm.cmd run build`、Wails 构建 42.304s、冒烟 `/api/health` 200 全过。真壳右栏已从 Token 统计开始，不再出现主标签页总览与插件信息。
+- **提交 / 装机**：代码提交 **`123b6e17`**；装机 PID **30148**，exe SHA256 **`9CDF1145B4E5E790144A285E8A799D4765ECBDB690C4B0178CC32FF1FFD0E34E`**，`build/bin` / 装机位四件一致。
+
 ## 2026-12-05 右栏补齐 DSH 上下文页（已提交、已装机）
 
 - **用户问题**：「怎么在右侧面板看不到 dsh 有的上下文」。根因是 `dsh-context` 的视图本体已 vendor 并由主对话「上下文」页使用，但上游 `watchSidebarContextTab(...)` 的右栏注册没有在 gaea 适配宿主里启动，官方 guide catalog 自然收不到 Context 卡。
