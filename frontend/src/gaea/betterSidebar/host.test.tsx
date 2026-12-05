@@ -109,14 +109,14 @@ vi.mock('../lib/bridge', () => ({
 }))
 
 vi.mock('../components/ContextViewSwitch', () => ({
-  ContextViewSwitch: (props: { sessionPath?: string; running?: boolean }) => (
-    <div data-testid="office-context-pane">{`${props.sessionPath ?? ''}|${props.running === true}`}</div>
+  ContextViewSwitch: (props: { sessionPath?: string; running?: boolean; host?: string }) => (
+    <div data-testid="office-context-pane">{`${props.sessionPath ?? ''}|${props.running === true}|${props.host ?? ''}`}</div>
   ),
 }))
 
 vi.mock('../../wenxue/components/ContextViewSwitch', () => ({
-  ContextViewSwitch: (props: { sessionPath?: string; running?: boolean }) => (
-    <div data-testid="wenxue-context-pane">{`${props.sessionPath ?? ''}|${props.running === true}`}</div>
+  ContextViewSwitch: (props: { sessionPath?: string; running?: boolean; host?: string }) => (
+    <div data-testid="wenxue-context-pane">{`${props.sessionPath ?? ''}|${props.running === true}|${props.host ?? ''}`}</div>
   ),
 }))
 
@@ -364,7 +364,7 @@ describe('右栏 × 官方插件：宿主接线', () => {
     fireEvent.click(within(guide).getByRole('button', { name: /^上下文/ }))
     await mustTab('view:context')
     expect((await screen.findByTestId('office-context-pane')).textContent)
-      .toBe('C:\\sessions\\session-1.jsonl|false')
+      .toBe('C:\\sessions\\session-1.jsonl|false|sidebar')
     expect(usePaneTabsStore.getState().active).toBe('view:context')
     expect(pluginReported()).toEqual([])
   })

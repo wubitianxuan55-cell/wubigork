@@ -14,6 +14,8 @@ import { useWenxueContextSource } from './contextSource'
 export interface ContextViewSwitchProps {
   running: boolean
   sessionPath?: string
+  /** Right-side pane uses dsh-context's compact sidebar seat. */
+  host?: 'sidebar'
   /** 点开某个子代理的上下文（App 的居中弹层）。 */
   onViewSubagentContext?: (ref: string) => void
   /** 弹层里看某个子代理：时间线取数换成它的。 */
@@ -34,5 +36,5 @@ export function ContextViewSwitch(props: ContextViewSwitchProps): ReactElement {
   // 忙碌 = 主回合在跑，或有子代理在跑：后台子代理跑完的那一下也要刷新。
   useLiveReload(props.running || hasRunningAgent(network), () => setTick((n) => n + 1))
   useEffect(() => subscribeAgentNetwork(setNetwork, { path: sessionPath, live: true }), [sessionPath])
-  return <ContextViewMount sessionPath={sessionPath} source={source} reloadKey={tick} network={network} locale={locale} dark={dark} />
+  return <ContextViewMount sessionPath={sessionPath} source={source} host={props.host} reloadKey={tick} network={network} locale={locale} dark={dark} />
 }

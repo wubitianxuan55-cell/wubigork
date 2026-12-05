@@ -119,6 +119,17 @@ describe('ContextViewMount（上游视图吃 gaea 数据）', () => {
     expect(text).toContain('279')
   })
 
+  it('右栏侧车走上游 sidebar 形态：去掉页面总览，直接进入 Token 与时间线', async () => {
+    const { ContextViewMount } = await import('./ContextViewMount')
+    const utils = await renderContext(
+      <ContextViewMount sessionPath="/tmp/session.jsonl" source={makeSource()} host="sidebar" />,
+    )
+    const text = utils.container.textContent ?? ''
+    expect(text).not.toContain('上下文统计')
+    expect(text).not.toContain('插件信息')
+    expect(text).toContain('Token 统计')
+  })
+
   it('数据更新后画面跟着变（同一挂载，不重挂）', async () => {
     const { ContextViewMount } = await import('./ContextViewMount')
     const source = makeSource()

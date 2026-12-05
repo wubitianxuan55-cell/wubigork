@@ -16,6 +16,8 @@ import { useOfficeContextSource } from './contextSource'
 export interface ContextViewSwitchProps {
   running: boolean
   sessionPath?: string
+  /** Right-side pane uses dsh-context's compact sidebar seat. */
+  host?: 'sidebar'
   /** 点开某个子代理的上下文（App 的居中弹层）。 */
   onViewSubagentContext?: (ref: string) => void
   /** 弹层里看某个子代理：时间线取数换成它的。 */
@@ -38,5 +40,5 @@ export function ContextViewSwitch(props: ContextViewSwitchProps): ReactElement {
   useLiveReload(props.running || hasRunningAgent(network), () => setTick((n) => n + 1))
   // 挂载期间驱动智能体网络的 5 秒轮询（页面不可见时轮询器自己跳过）；卸载即停。
   useEffect(() => subscribeAgentNetwork(setNetwork, { path: sessionPath, live: true }), [sessionPath])
-  return <ContextViewMount sessionPath={sessionPath} source={source} reloadKey={tick} network={network} locale={locale} dark={dark} />
+  return <ContextViewMount sessionPath={sessionPath} source={source} host={props.host} reloadKey={tick} network={network} locale={locale} dark={dark} />
 }

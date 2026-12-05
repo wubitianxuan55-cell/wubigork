@@ -122,6 +122,7 @@ const RENDERERS: Record<WorkspaceTabId, (ctx: WorkspacePanelContext) => ReactNod
     running: ctx.running ?? false,
     sessionPath: ctx.currentSessionPath,
     onViewSubagentContext: ctx.onViewSubagentContext,
+    host: "sidebar",
   }),
   // GenUI 会话面板：数据自取（genuiPanel store，按会话隔离）。
   ui: (ctx) => createElement(GenuiPanel, { sessionPath: ctx.currentSessionPath }),

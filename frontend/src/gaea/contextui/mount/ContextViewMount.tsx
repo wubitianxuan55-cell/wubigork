@@ -16,6 +16,9 @@ import './context-view-shim.css'
 export interface ContextViewMountProps {
   sessionPath: string
   source: ContextSource
+  /** Upstream presentation seat. `sidebar` removes the page-only overview
+   *  carousel and enables the right-column agent graph. */
+  host?: 'sidebar'
   /** Bump to refetch (the host wires its live-reload tick here). */
   reloadKey?: number
   /** gaea AgentNetwork snapshot (membership, running state, stamps). */
@@ -39,7 +42,11 @@ export function ContextViewMount(props: ContextViewMountProps): ReactElement {
   const Body = useMemo(() => makeContextView(host.ctx, host.kit, host.settings, host.heads), [host])
   return (
     <div className="ctx-up">
-      <Body sessionId={props.sessionPath} useProjection={session.useProjection} />
+      <Body
+        sessionId={props.sessionPath}
+        useProjection={session.useProjection}
+        {...(props.host === undefined ? {} : { host: props.host })}
+      />
     </div>
   )
 }
