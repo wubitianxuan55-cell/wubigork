@@ -1,0 +1,524 @@
+/* dsh-better-sidebar 宿主门面 · primitives 替身样式。
+   类名前缀 dshp-（与 contextui 基础替身、genui 接缝同前缀，样式各自声明）。
+   全部走 gaea 令牌，不出现裸色值；圆角在 gaea 的尺度内。 */
+
+/* ── Button ── */
+.dshp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--gaea-motion-fast, 100ms),
+    border-color var(--gaea-motion-fast, 100ms),
+    color var(--gaea-motion-fast, 100ms),
+    transform var(--gaea-motion-fast, 100ms);
+}
+.dshp-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.dshp-btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+.dshp-btn__icon {
+  display: inline-flex;
+  align-items: center;
+}
+.dshp-btn--xs {
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+.dshp-btn--sm {
+  height: 24px;
+  padding: 0 8px;
+}
+.dshp-btn--md {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.dshp-btn--lg {
+  height: 32px;
+  padding: 0 14px;
+}
+.dshp-btn--outline {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--gaea-ink-primary) 22%, transparent);
+  color: var(--gaea-ink-primary);
+}
+.dshp-btn--outline:hover:not(:disabled) {
+  background: var(--gaea-surface-high, color-mix(in srgb, var(--gaea-ink-primary) 6%, transparent));
+}
+.dshp-btn--primary {
+  background: var(--gaea-accent);
+  color: var(--gaea-ink-on-accent, var(--gaea-accent-ink, Canvas));
+}
+.dshp-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gaea-accent) 85%, var(--gaea-surface-base, transparent));
+}
+.dshp-btn--ghost {
+  background: transparent;
+  color: var(--gaea-ink-secondary, var(--gaea-ink-primary));
+}
+.dshp-btn--ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gaea-ink-primary) 8%, transparent);
+  color: var(--gaea-ink-primary);
+}
+.dshp-btn--tone-danger {
+  color: var(--gaea-state-danger);
+  border-color: color-mix(in srgb, var(--gaea-state-danger) 40%, transparent);
+}
+
+/* ── Input ── */
+.dshp-input {
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--gaea-ink-primary) 20%, transparent);
+  border-radius: 6px;
+  background: var(--gaea-surface-main, transparent);
+  color: var(--gaea-ink-primary);
+  font: inherit;
+  font-size: 12px;
+}
+.dshp-input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--gaea-accent) 55%, transparent);
+  outline-offset: -1px;
+}
+
+/* ── Switch ── */
+.dshp-switch {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gaea-ink-primary) 24%, transparent);
+  cursor: pointer;
+  transition: background-color var(--gaea-motion-base, 160ms);
+}
+.dshp-switch.is-on {
+  background: var(--gaea-accent);
+}
+.dshp-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.dshp-switch__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--gaea-absolute-white, Canvas);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--gaea-ink-primary) 25%, transparent);
+  transition: transform var(--gaea-motion-base, 160ms);
+}
+.dshp-switch.is-on .dshp-switch__knob {
+  transform: translateX(12px);
+}
+
+/* ── Tag ── */
+.dshp-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.dshp-tag--neutral,
+.dshp-tag--quiet {
+  background: color-mix(in srgb, var(--gaea-ink-primary) 8%, transparent);
+  color: var(--gaea-ink-secondary, var(--gaea-ink-primary));
+}
+.dshp-tag--inline {
+  background: transparent;
+  color: var(--gaea-ink-tertiary, var(--gaea-ink-secondary));
+}
+.dshp-tag--page {
+  background: var(--gaea-surface-high, color-mix(in srgb, var(--gaea-ink-primary) 6%, transparent));
+  color: var(--gaea-ink-primary);
+}
+.dshp-tag--head {
+  background: color-mix(in srgb, var(--gaea-accent) 14%, transparent);
+  color: var(--gaea-accent);
+}
+.dshp-tag--untracked,
+.dshp-tag--success {
+  background: color-mix(in srgb, var(--gaea-state-success) 14%, transparent);
+  color: var(--gaea-state-success);
+}
+.dshp-tag--warn,
+.dshp-tag--warning {
+  background: color-mix(in srgb, var(--gaea-state-warning) 16%, transparent);
+  color: var(--gaea-warning-ink, var(--gaea-state-warning));
+}
+.dshp-tag--error,
+.dshp-tag--danger {
+  background: color-mix(in srgb, var(--gaea-state-danger) 14%, transparent);
+  color: var(--gaea-state-danger);
+}
+.dshp-tag--info {
+  background: color-mix(in srgb, var(--gaea-state-info, var(--gaea-accent)) 14%, transparent);
+  color: var(--gaea-state-info, var(--gaea-accent));
+}
+
+/* ── Pill ── */
+.dshp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gaea-ink-secondary, var(--gaea-ink-primary));
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dshp-pill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gaea-ink-primary) 8%, transparent);
+  color: var(--gaea-ink-primary);
+}
+.dshp-pill.is-active {
+  background: color-mix(in srgb, var(--gaea-accent) 14%, transparent);
+  color: var(--gaea-accent);
+}
+.dshp-pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── ConnectionIndicator ── */
+.dshp-conn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gaea-ink-primary) 10%, transparent);
+  background: color-mix(in srgb, var(--gaea-state-warning) 10%, transparent);
+  color: var(--gaea-ink-primary);
+  font-size: 12px;
+}
+.dshp-conn.is-recovered {
+  background: color-mix(in srgb, var(--gaea-state-success) 10%, transparent);
+}
+.dshp-conn__label {
+  flex: 1;
+}
+
+/* ── Menu ── */
+.dshp-menu__anchor {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+.dshp-menu {
+  z-index: 1400;
+  min-width: 160px;
+  max-width: 280px;
+  max-height: 60vh;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid color-mix(in srgb, var(--gaea-ink-primary) 12%, transparent);
+  border-radius: 10px;
+  background: var(--gaea-shell-popover-fill, var(--gaea-surface-raised, Canvas));
+  backdrop-filter: var(--gaea-shell-popover-filter, none);
+  box-shadow: var(--gaea-shadow-raised, none);
+  color: var(--gaea-ink-primary);
+  font-size: 13px;
+}
+.dshp-menu.is-compact {
+  min-width: 140px;
+  font-size: 12px;
+}
+.dshp-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: default;
+  user-select: none;
+}
+.dshp-menu__item:focus,
+.dshp-menu__item:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--gaea-accent) 14%, transparent);
+}
+.dshp-menu__item.is-selected {
+  color: var(--gaea-accent);
+}
+.dshp-menu__item.is-danger {
+  color: var(--gaea-state-danger);
+}
+.dshp-menu__item.is-disabled {
+  opacity: 0.45;
+}
+.dshp-menu__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--gaea-ink-secondary, currentColor);
+}
+.dshp-menu__text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dshp-menu__desc {
+  color: var(--gaea-ink-tertiary, var(--gaea-ink-secondary));
+  font-size: 11px;
+  line-height: 16px;
+  white-space: normal;
+}
+.dshp-menu__check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.dshp-menu__separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: color-mix(in srgb, var(--gaea-ink-primary) 10%, transparent);
+}
+.dshp-menu__label {
+  padding: 6px 8px 2px;
+  color: var(--gaea-ink-tertiary, var(--gaea-ink-secondary));
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* ── MenuSurface ── */
+.dshp-menu-surface {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--gaea-surface-raised, transparent);
+  color: var(--gaea-ink-primary);
+}
+
+/* ── Modal ── */
+.dshp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--gaea-scrim, color-mix(in srgb, var(--gaea-surface-sunken, Canvas) 60%, transparent));
+}
+.dshp-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--gaea-ink-primary) 12%, transparent);
+  border-radius: 14px;
+  background: var(--gaea-surface-raised, Canvas);
+  box-shadow: var(--gaea-shadow-ambient, none);
+  color: var(--gaea-ink-primary);
+}
+.dshp-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 14px 0 18px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.dshp-modal__head.is-bare {
+  justify-content: flex-end;
+}
+.dshp-modal__close {
+  display: inline-flex;
+  padding: 4px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gaea-ink-secondary, currentColor);
+  cursor: pointer;
+}
+.dshp-modal__close:hover {
+  background: color-mix(in srgb, var(--gaea-ink-primary) 8%, transparent);
+  color: var(--gaea-ink-primary);
+}
+.dshp-modal__body {
+  padding: 10px 18px 18px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.dshp-modal__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid color-mix(in srgb, var(--gaea-ink-primary) 10%, transparent);
+}
+
+/* ── Tooltip ── */
+.dshp-tip-anchor {
+  display: inline-flex;
+  align-items: center;
+}
+.dshp-tooltip {
+  z-index: 1450;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--gaea-ink-primary, CanvasText);
+  color: var(--gaea-surface-raised, Canvas);
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
+}
+
+/* ── 工具调用块 ── */
+.dshp-toolblock {
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--gaea-ink-primary) 12%, transparent);
+  border-radius: 8px;
+  background: var(--gaea-surface-raised, transparent);
+  color: var(--gaea-ink-primary);
+  font-size: 12px;
+}
+.dshp-toolblock__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gaea-ink-primary) 8%, transparent);
+}
+.dshp-toolblock__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono, ui-monospace, monospace);
+  color: inherit;
+  text-decoration: none;
+}
+a.dshp-toolblock__title:hover {
+  text-decoration: underline;
+}
+.dshp-toolblock__meta {
+  flex: none;
+  color: var(--gaea-ink-tertiary, var(--gaea-ink-secondary));
+  font-size: 11px;
+}
+.dshp-toolblock__copy {
+  flex: none;
+  padding: 2px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--gaea-ink-secondary, currentColor);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.dshp-toolblock__copy:hover {
+  background: color-mix(in srgb, var(--gaea-ink-primary) 8%, transparent);
+  color: var(--gaea-ink-primary);
+}
+.dshp-terminal__out,
+.dshp-toolblock__pre {
+  margin: 0;
+  padding: 8px;
+  max-height: 260px;
+  overflow: auto;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.dshp-toolblock__empty,
+.dshp-toolblock__answer {
+  padding: 8px;
+  color: var(--gaea-ink-secondary, var(--gaea-ink-primary));
+}
+.dshp-toolblock__list {
+  margin: 0;
+  padding: 6px 8px 6px 22px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+/* ── Markdown ── */
+.dshp-md.is-streaming {
+  opacity: 0.92;
+}
+.dshp-md-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 14px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--gaea-accent);
+  animation: dshp-md-blink 1s steps(2, start) infinite;
+}
+.dshp-md-file {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+}
+.dshp-md-mention {
+  display: inline;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--gaea-accent) 35%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--gaea-accent) 10%, transparent);
+  color: var(--gaea-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.dshp-md-image-missing {
+  color: var(--gaea-ink-tertiary, var(--gaea-ink-secondary));
+  font-size: 12px;
+}
+
+/* ── 图标 ── */
+.dshp-icon-spin {
+  animation: dshp-icon-spin 1s linear infinite;
+}
+@keyframes dshp-icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes dshp-md-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dshp-icon-spin,
+  .dshp-md-cursor {
+    animation: none;
+  }
+}

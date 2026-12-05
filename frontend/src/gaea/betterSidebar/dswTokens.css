@@ -1,0 +1,77 @@
+/* DSH 设计令牌桥 · dsh-better-sidebar 官方产物专用补集。
+   官方 npm 产物的样式读 --dsw-* 变量。contextui/dswTokens.css 已经在 <body> 上声明了
+   其中 24 个；这里只补该产物还读、而那一层没有的（清单由
+   scripts/sync-dsh-better-sidebar.mjs 的令牌审计给出，缺一个脚本就报错）。
+   声明在 <body> 上而不是挂载点：var() 在声明处解析，上游把中间变量挂在 body 上。
+
+   取值口径：
+   · 语义色（面 / 字 / 线 / 状态 / 强调 / 滚动条 / 悬停）一律接 gaea 令牌，随 gaea 主题走；
+   · 字体阶梯、圆角这类 gaea 没有对应物的，取 DSH 设计系统的原值
+     （C:\AI\re\deepseek-harness\packages\client\ui-theme\src\styles，14px 正文档）。
+   全文件不出现裸色值。 */
+body {
+  /* ── 强调与状态 ── */
+  --dsw-alias-accent: var(--gaea-accent);
+  --dsw-alias-accent-ink: var(--gaea-accent-ink, var(--gaea-ink-on-accent, Canvas));
+  --dsw-alias-accent-soft: var(--gaea-accent-soft, color-mix(in srgb, var(--gaea-accent) 10%, transparent));
+  --dsw-alias-state-business-tertiary: color-mix(in srgb, var(--gaea-accent) 14%, transparent);
+  --dsw-alias-state-warn-label: var(--gaea-warning-ink, var(--gaea-state-warning));
+  --dsw-alias-state-warn-tertiary: color-mix(in srgb, var(--gaea-state-warning) 16%, transparent);
+
+  /* ── 线 ── 暗色下更细的一档边线 */
+  --dsw-alias-border-l2-darkmode-thin: color-mix(in srgb, var(--gaea-ink-primary) 8%, transparent);
+
+  /* ── 按钮 ── */
+  --dsw-alias-button-primary-hover: color-mix(in srgb, var(--dsw-alias-brand-primary) 85%, var(--dsw-alias-bg-base));
+  --dsw-alias-button-info-label: var(--gaea-accent-ink, var(--gaea-ink-on-accent, Canvas));
+  --dsw-alias-button-floating-fill: var(--gaea-surface-raised, var(--dsw-alias-bg-layer-1));
+  --dsw-alias-button-floating-hover: var(--gaea-surface-high, var(--dsw-alias-bg-layer-2));
+  --dsw-alias-button-ghost-active-border: color-mix(in srgb, var(--gaea-ink-primary) 38%, transparent);
+  --dsw-alias-button-ghost-active-fill: color-mix(in srgb, var(--gaea-ink-primary) 8%, transparent);
+  --dsw-alias-button-ghost-active-hover: color-mix(in srgb, var(--gaea-ink-primary) 13%, transparent);
+
+  /* ── 悬停 / 滚动条 ── */
+  --dsw-alias-interactive-bg-hover-accent: color-mix(in srgb, var(--gaea-accent) 14%, transparent);
+  --dsw-alias-interactive-bg-hover-danger: color-mix(in srgb, var(--gaea-state-danger) 6%, transparent);
+  --dsw-alias-scrollbar-bg-l2: color-mix(in srgb, var(--gaea-ink-primary) 14%, transparent);
+  --dsw-alias-scrollbar-hover-l2: color-mix(in srgb, var(--gaea-ink-primary) 26%, transparent);
+
+  /* ── 面 ── */
+  --dsw-specific-bubble: var(--gaea-surface-low, var(--dsw-alias-bg-layer-2));
+  --dsw-specific-input-major: var(--gaea-surface-main, var(--dsw-alias-bg-layer-1));
+  --dsw-mask-blur: none;
+  --dsw-elevation-panel: 0 3px 8px 0 color-mix(in srgb, var(--gaea-ink-primary) 4%, transparent), 0 0 16px 0 color-mix(in srgb, var(--gaea-ink-primary) 2%, transparent);
+
+  /* ── 字体（DSH 14px 正文档原值）── */
+  --dsw-font-family: var(--sans, system-ui, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);
+  --dsw-font-mono: var(--mono, ui-monospace, 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace);
+  --ds-font-family-code: var(--dsw-font-mono);
+  --dsh-content-font-size: 14px;
+  --dsh-content-font-delta: 0px;
+  --dsh-code-font-size: 11px;
+  --dsh-code-font-delta: 0px;
+
+  --dsw-font-xxxs-strong-11: 500 11px/14px var(--dsw-font-family);
+  --dsw-font-xxxs-11: 400 11px/14px var(--dsw-font-family);
+  --dsw-font-xxs-strong-12: 500 12px/18px var(--dsw-font-family);
+  --dsw-font-xxs-12: 400 12px/18px var(--dsw-font-family);
+  --dsw-font-xs-strong-13: 500 13px/20px var(--dsw-font-family);
+  --dsw-font-xs-13: 400 13px/20px var(--dsw-font-family);
+  --dsw-font-s-strong-14: 500 14px/22px var(--dsw-font-family);
+  --dsw-font-s-14: 400 14px/22px var(--dsw-font-family);
+
+  --dsw-font-markdown-h1: 700 21px/30px var(--dsw-font-family);
+  --dsw-font-markdown-h2: 700 19px/28px var(--dsw-font-family);
+  --dsw-font-markdown-h3: 700 18px/26px var(--dsw-font-family);
+  --dsw-font-markdown-h4: 600 14px/24px var(--dsw-font-family);
+  --dsw-font-markdown-base: 400 14px/24px var(--dsw-font-family);
+  --dsw-font-markdown-base-strong: 600 14px/24px var(--dsw-font-family);
+  --dsw-font-markdown-table: 400 13px/22px var(--dsw-font-family);
+  --dsw-font-markdown-table-head: 500 13px/22px var(--dsw-font-family);
+  --dsw-font-markdown-code: 400 12px/19px var(--dsw-font-mono);
+  --dsw-font-markdown-code-block: 400 11px/19px var(--dsw-font-mono);
+  --dsw-font-markdown-code-block-small: 400 11px/16px var(--dsw-font-mono);
+
+  /* ── 圆角 ── */
+  --dsw-radius-sm: 8px;
+}
