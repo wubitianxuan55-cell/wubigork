@@ -295,6 +295,8 @@ export const bindingNames = [
 	"GaeaSetToolGroup",
 	"GaeaSetUsdCnyRate",
 	"GaeaSettings",
+	"GaeaSidebarHostInfo",
+	"GaeaSidebarSetSessionRoot",
 	"GaeaSkillDistillCandidates",
 	"GaeaSkillDistillDecide",
 	"GaeaSkillDistillDraft",

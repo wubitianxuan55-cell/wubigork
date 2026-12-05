@@ -47,3 +47,9 @@ export interface TaskInboxView {
   createdAt: number; // unix 毫秒
   updatedAt: number; // unix 毫秒
 }
+
+// ── dsh-better-sidebar 宿主面（Go GaeaSidebarHostInfo；字段名与 internal/app.SidebarHostInfo
+// 的 json 标签一致）──
+export interface SidebarHostInfoView {
+  wsBaseUrl: string; // 回环 WebSocket 基地址（ws://127.0.0.1:端口）；空 = 监听没起来
+}

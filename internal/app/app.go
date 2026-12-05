@@ -406,7 +406,7 @@ func (a *App) Startup(ctx context.Context) {
 
 	// 卡死诊断端口（仅本机）：即使 Wails 调用队列死锁，这个独立 HTTP
 	// 服务仍可访问，用于抓取 Go 协程栈定位进程级死锁。
-	startDebugServer()
+	startDebugServer(a)
 
 	// 统一检索核委托缝（众神殿 2026-11-05 网络搜索刀1：四入口收敛）：
 	// whisper agent loop 的 web_search 工具改走办公 builtin 同一条链
@@ -666,8 +666,8 @@ const debugServerPort = "127.0.0.1:18123"
 //	GET /healthz → "ok"（进程存活探针）
 //	GET /stack   → 全部 goroutine 栈（死锁定位）
 //
-// 独立 goroutine + 独立端口，不经过 Wails IPC，卡死时仍可响应。
-func startDebugServer() {
+// 独立 goroutine + 独立端口，不经过 Wails IPC，卡死时仍能响应。
+func startDebugServer(a *App) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("ok"))
@@ -723,6 +723,8 @@ func startDebugServer() {
 	})
 	// GET /doc-chart-probe → 「图表进 docx」整链装机实测（debug_probes.go）。
 	addDocChartProbes(mux)
+	// GET /sidebar-host-probe → dsh-better-sidebar 宿主路由真壳自检（sidebar_probe.go）。
+	addSidebarHostProbe(mux, a)
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {

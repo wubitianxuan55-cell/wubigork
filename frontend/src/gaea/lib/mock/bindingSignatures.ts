@@ -16,7 +16,7 @@
 //（v4.285），argc 按收窄后的门面形参计；variadic=true 的名字契约测试按
 // 「至少 argc-1 个」放宽。
 //
-// 共 660 名（原生变参 22 名已收窄标注）。
+// 共 664 名（原生变参 22 名已收窄标注）。
 
 export const bindingSignatures = {
   AddCustomEngine: { argc: 3, variadic: false, params: "name string, baseURL string, apiKey string" },
@@ -159,9 +159,8 @@ export const bindingSignatures = {
   GaeaDocxApplyEdit: { argc: 3, variadic: false, params: "rel string, selectedText string, replacement string" },
   GaeaExportDeliverable: { argc: 1, variadic: false, params: "in ExportDeliverableInput" },
   GaeaFamilyEvents: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
-  GaeaFigureProbe: { argc: 0, variadic: false, params: "" }, // 门面零参：argsJson 由调用方组包，raw Go 绑定为 (argsJson string)
+  GaeaFigureProbe: { argc: 1, variadic: false, params: "argsJson string" },
   GaeaFileIndexRebuild: { argc: 0, variadic: false, params: "" },
-  GenuiEchartRenderResult: { argc: 1, variadic: false, params: "argsJson string" },
   GaeaFileSearch: { argc: 3, variadic: false, params: "query string, limit int, exclude []string" },
   GaeaFileSemanticSearch: { argc: 2, variadic: false, params: "query string, topN int" },
   GaeaFileTreeWatch: { argc: 2, variadic: false, params: "paths []string, exclude []string" },
@@ -315,6 +314,8 @@ export const bindingSignatures = {
   GaeaSetToolGroup: { argc: 2, variadic: false, params: "group string, enabled bool" },
   GaeaSetUsdCnyRate: { argc: 1, variadic: false, params: "rate float64" },
   GaeaSettings: { argc: 0, variadic: false, params: "" },
+  GaeaSidebarHostInfo: { argc: 0, variadic: false, params: "" },
+  GaeaSidebarSetSessionRoot: { argc: 2, variadic: false, params: "sessionID string, root string" },
   GaeaSkillDistillCandidates: { argc: 0, variadic: false, params: "" },
   GaeaSkillDistillDecide: { argc: 3, variadic: false, params: "patternID string, decision string, skillName string" },
   GaeaSkillDistillDraft: { argc: 1, variadic: false, params: "patternID string" },
@@ -408,6 +409,7 @@ export const bindingSignatures = {
   GenerateDiagram: { argc: 1, variadic: false, params: "prompt string" },
   GenerateFreeImage: { argc: 8, variadic: false, params: "prompt string, negative string, size string, style string, model string, seed int, n int, lora string" },
   GenerateMedia: { argc: 1, variadic: false, params: "paramsJSON string" },
+  GenuiEchartRenderResult: { argc: 1, variadic: false, params: "argsJson string" },
   GetActiveEngine: { argc: 0, variadic: false, params: "" },
   GetActiveModel: { argc: 0, variadic: false, params: "" },
   GetActiveOCRModel: { argc: 0, variadic: false, params: "" },
@@ -683,5 +685,5 @@ export const bindingSignatures = {
   WhisperWeixinStatus: { argc: 0, variadic: false, params: "" },
 } as const;
 
-// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 660。
-export const bindingSignatureCount = 662;
+// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 664。
+export const bindingSignatureCount = 664;

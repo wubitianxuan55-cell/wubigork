@@ -47,6 +47,7 @@ import type {
   SearchScope,
   SessionMeta,
   SessionStatsView,
+  SidebarHostInfoView,
   SkillCaptureInput,
   SkillCaptureResult,
   SkillDraft,
@@ -341,7 +342,8 @@ export interface CoreBindings {
   ReadFileB64(path: string): Promise<string>;
   // GaeaFigureProbe 图件工具诊断探针（2026-11-29 工具级故障排障）：壳内跑
   // 解释器解析 + diagram_gen 样例渲染，返回逐候选探测与回执（rpc/诊断用）。
-  GaeaFigureProbe(): Promise<Record<string, unknown>>;
+  // 形参与 Go 方法一致（argsJson：诊断参数 JSON；界面无调用方）。
+  GaeaFigureProbe(argsJson: string): Promise<Record<string, unknown>>;
   // GenuiEchartRenderResult echart_render 事件桥回传（2026-12-03）：前端监听
   // genui:echart:render 事件离屏渲染后，经此把 dataURL/错误回填等待中的工具。
   GenuiEchartRenderResult(argsJson: string): Promise<unknown>;
@@ -393,6 +395,10 @@ export interface CoreBindings {
   GaeaGitGraph(skip: number, limit: number, branch: string): Promise<GitGraphPageView>;
   // G2 提交详情：消息/引用/numstat/全量 unified diff（合并提交默认无 diff）。
   GaeaGitCommitDetail(hash: string): Promise<GitCommitDetailView>;
+  // better-sidebar 宿主面：回环 WebSocket 基地址（官方产物的 /sidebar/ws/* 连这里，
+  // 空串 = 监听没起来）+ 会话工作根登记（插件按会话 id 取文件树/Git 的基准目录）。
+  GaeaSidebarHostInfo(): Promise<SidebarHostInfoView>;
+  GaeaSidebarSetSessionRoot(sessionId: string, root: string): Promise<void>;
   // 2.5e 后半：指定子代理会话的上下文构成快照（Agent 网络节点跳转）。
   GaeaSubagentContextView(sessionPath: string, ref: string): Promise<ContextTimeline>;
   // v4.1b：双通道复核一张证据卡（A 结构/引用完整性 + B 视觉健全性）。

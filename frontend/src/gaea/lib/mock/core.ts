@@ -442,10 +442,9 @@ export function buildCore(s: MakeMockState): CoreMethods {
       // echart_render 事件桥回传口：演示态无等待中的工具任务，弃单竞态回执。
       return { ok: false };
     },
-    async GaeaFigureProbe() {
+    async GaeaFigureProbe(_argsJson: string) {
       // 图件工具诊断探针（11-29 图件线）：演示态无真实图件管线，返回失败
       // 信封（形状与 Go map[string]interface{} 对齐，调用方按 ok 判）。
-      // 门面零参口径（bridge/core.ts），raw Go 绑定是 (argsJson string)。
       return { ok: false, error: "mock：图件探针仅真机可用" };
     },
     async FamilyEvents(_sessionPath: string) {

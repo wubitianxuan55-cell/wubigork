@@ -199,6 +199,8 @@ func (b *OfficeB) GaeaSetSubagentModelForSkill(skill string, ref string) error {
 func (b *OfficeB) GaeaSetToolFace(face string) error { return b.a.GaeaSetToolFace(face) }
 func (b *OfficeB) GaeaSetToolGroup(group string, enabled bool) error { return b.a.GaeaSetToolGroup(group, enabled) }
 func (b *OfficeB) GaeaSettings() SettingsView { return b.a.GaeaSettings() }
+func (b *OfficeB) GaeaSidebarHostInfo() SidebarHostInfo { return b.a.GaeaSidebarHostInfo() }
+func (b *OfficeB) GaeaSidebarSetSessionRoot(sessionID string, root string) error { return b.a.GaeaSidebarSetSessionRoot(sessionID, root) }
 func (b *OfficeB) GaeaSkillDistillCandidates() SkillDistillView { return b.a.GaeaSkillDistillCandidates() }
 func (b *OfficeB) GaeaSkillDistillDecide(patternID string, decision string, skillName string) error { return b.a.GaeaSkillDistillDecide(patternID, decision, skillName) }
 func (b *OfficeB) GaeaSkillDistillDraft(patternID string) (SkillRecordResult, error) { return b.a.GaeaSkillDistillDraft(patternID) }

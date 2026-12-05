@@ -20,6 +20,8 @@ export const opsMethods: Pick<
   | "GaeaGitWorktrees"
   | "GaeaGitGraph"
   | "GaeaGitCommitDetail"
+  | "GaeaSidebarHostInfo"
+  | "GaeaSidebarSetSessionRoot"
   | "TaskList"
   | "TaskCancel"
   | "TaskKill"
@@ -119,6 +121,15 @@ export const opsMethods: Pick<
         "+新增行",
       ].join("\n"),
     };
+  },
+  async GaeaSidebarHostInfo() {
+    // 浏览器 dev 没有 Go 宿主：回空地址，插件按「无实时通道」退化（HTTP 面在
+    // dev 下同样不可达，文件/Git 页签会显示不可用）。
+    return { wsBaseUrl: "" };
+  },
+  async GaeaSidebarSetSessionRoot(sessionId: string, root: string) {
+    void sessionId;
+    void root;
   },
   async GaeaGitDiff(path: string, staged: boolean) {
     void staged;

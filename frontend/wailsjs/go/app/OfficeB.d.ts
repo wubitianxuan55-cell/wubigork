@@ -370,6 +370,10 @@ export function GaeaSetToolGroup(arg1:string,arg2:boolean):Promise<void>;
 
 export function GaeaSettings():Promise<app.SettingsView>;
 
+export function GaeaSidebarHostInfo():Promise<app.SidebarHostInfo>;
+
+export function GaeaSidebarSetSessionRoot(arg1:string,arg2:string):Promise<void>;
+
 export function GaeaSkillDistillCandidates():Promise<app.SkillDistillView>;
 
 export function GaeaSkillDistillDecide(arg1:string,arg2:string,arg3:string):Promise<void>;

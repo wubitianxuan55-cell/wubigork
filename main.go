@@ -104,8 +104,11 @@ func main() {
 		Windows: &windows.Options{
 			WebviewDisableRendererCodeIntegrity: debugWebView,
 		},
+		// Handler 收 Assets 未命中的 GET 与全部非 GET：/sidebar/* 路由（dsh-better-sidebar
+		// 官方插件的宿主契约，实现见 internal/gaea/sidebarhost）挂在这里，静态资产链不变。
 		AssetServer: &assetserver.Options{
-			Assets: assets,
+			Assets:  assets,
+			Handler: app.SidebarHandler(application),
 		},
 		OnStartup:  application.Startup,
 		OnShutdown: application.Shutdown,

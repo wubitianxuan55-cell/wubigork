@@ -714,6 +714,14 @@ export function GaeaSettings() {
   return window['go']['app']['OfficeB']['GaeaSettings']();
 }
 
+export function GaeaSidebarHostInfo() {
+  return window['go']['app']['OfficeB']['GaeaSidebarHostInfo']();
+}
+
+export function GaeaSidebarSetSessionRoot(arg1, arg2) {
+  return window['go']['app']['OfficeB']['GaeaSidebarSetSessionRoot'](arg1, arg2);
+}
+
 export function GaeaSkillDistillCandidates() {
   return window['go']['app']['OfficeB']['GaeaSkillDistillCandidates']();
 }

@@ -3554,6 +3554,18 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class SidebarHostInfo {
+	    wsBaseUrl: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SidebarHostInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.wsBaseUrl = source["wsBaseUrl"];
+	    }
+	}
 	export class SkillCaptureInput {
 	    name: string;
 	    description: string;
