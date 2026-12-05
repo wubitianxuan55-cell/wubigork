@@ -73,14 +73,8 @@ func strataPythonPath(project string) string {
 // 模型中心显式启动，启动后常驻，直到用户手动停止。
 var strataProfiles = []engineProfileOption{
 	{
-		ID:      "qwen4_ultra",
-		Label:   "qwen4-35b-a3b Ultra（Strata .strata 官方包）",
-		Config:  "strata-qwen4-ultra.json",
-		ModelID: "qwen4-35b-a3b-ultra",
-	},
-	{
-		// 2026-12-05 用户令：Ultra 实测 29 t/s 不具备使用条件，补 Compact 档
-		// （官方 11.49GB，保真 89.3%，载入与解码都快得多）。
+		// 2026-12-05 用户令：Ultra 实测 29 t/s 不具备使用条件，已删包；只留
+		// Compact（官方 11.49GB，保真 89.3%，载入 3s、显存 8GiB、预填 +40%）。
 		ID:      "qwen4_compact",
 		Label:   "qwen4-35b-a3b Compact（Strata .strata 官方包）",
 		Config:  "strata-qwen4-compact.json",
@@ -93,7 +87,8 @@ var strataPreflightProbe = strataProbe
 
 // strataColdStartOnly：该档无法把数分钟冷启动藏进一次聊天/写作请求。
 func strataColdStartOnly(profileID string) bool {
-	return profileID == "qwen38fn_flash" || profileID == "qwen4_ultra"
+	// Compact 载入约 3s，可以请求内热启动；只有老 Qwen3.8 档仍需显式预热。
+	return profileID == "qwen38fn_flash"
 }
 
 // strataStartWaitFor 档位就绪轮询上限：Qwen4 Ultra 首次载入 28.08GB 包 +
@@ -108,10 +103,7 @@ func strataStartWaitFor(profileID string) time.Duration {
 // strataColdStartSecondsFor 模型中心卡上的冷启动提示秒数（按档位）。
 func strataColdStartSecondsFor(profileID string) int {
 	if profileID == "qwen4_compact" {
-		return 30 // 11.49GB 包，实测十余秒可载完，可请求内热启动
-	}
-	if profileID == "qwen4_ultra" {
-		return 300
+		return 30 // 11.49GB 包，实测 3s 载完，可请求内热启动
 	}
 	return strataColdStartSeconds
 }
@@ -119,9 +111,6 @@ func strataColdStartSecondsFor(profileID string) int {
 // strataExplicitStartError 给请求路径即时、可操作反馈，而不是无反馈地等几分钟。
 func strataExplicitStartError(profile engineProfileOption) error {
 	wait := "约 3 分钟"
-	if profile.ID == "qwen4_ultra" {
-		wait = "约 3–5 分钟"
-	}
 	return fmt.Errorf("%s 冷启动%s，已禁用请求内热启动；请先到模型中心 → 语言模型点击“启动”，就绪后再发送", profile.Label, wait)
 }
 
@@ -150,7 +139,6 @@ func (a *App) strataProjectPath() string {
 // 2026-12-04 Qwen3.8 模型退役（用户令）后目录为空，注册表保留契约防目录回填漂移。
 var strataServeConfigs = map[string]string{
 	"qwen38fn_flash": `strata-qwen38fn-flash.json`,
-	"qwen4_ultra":    `strata-qwen4-ultra.json`,
 	"qwen4_compact":  `strata-qwen4-compact.json`,
 }
 
@@ -178,8 +166,6 @@ func strataProfileFromModels(served []string) string {
 		switch {
 		case strings.Contains(lower, "compact"):
 			return "qwen4_compact"
-		case strings.Contains(lower, "qwen4"), strings.Contains(lower, "ultra"):
-			return "qwen4_ultra"
 		case strings.Contains(lower, "flash"):
 			return "qwen38fn_flash"
 		}
