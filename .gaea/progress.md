@@ -1,3 +1,13 @@
+## 2026-12-05 better-sidebar 开始页：改用官方 DSH guide（已提交、已装机）
+
+- **用户输入**：先给 DSH 右侧「开始」页，再给 gaea 旧 `WORKSPACE / 工作台` 页，要求右侧面板继续对齐。
+- **接管方式**：`HOST_DECLARED_SLOTS` 增加 `sidebar.right.tab.guide`，插件的官方 `NativeGuide` 现在真正生效；不再手工仿卡片。新增 `betterSidebar/PluginGuide.tsx` 消费槽位注入的 catalog / store / service，并把 gaea 自有面板注册合并进同一目录。
+- **混合目录**：文件 / Git 保留插件原卡（图标、文案、偏好都由插件管）；产物、浏览器、UI、CAD 图纸、图面、文学插图等宿主面板追加为 guide 卡。插件卡点击走 `sidebarRight.openTab`，宿主卡点击走对应板块 `paneTabs.openView`，两路都回到原有页签状态源。
+- **双板块**：办公与文学的空右栏共用同一官方「开始」页；文学实测同时出现「插图」，点击后正确打开 `view:gallery` 页签。宿主激活前仍回落旧欢迎页，避免启动闪空。
+- **验证**：`tsc -b`、目标 ESLint、`npm.cmd run build` 全绿；frontend 定向 4 文件 **23/23**（真实官方 bundle + 双板块宿主）；Wails 构建 52.856s，正式 `build/bin` 冒烟 `/api/health` 200。
+- **真壳目检**：办公与文学都显示官方两列卡片、「开始」标题和「更多」；办公点文件卡打开官方文件页，文学点插图卡打开插图页。恢复后停在文学「开始」页。
+- **提交 / 装机**：代码提交 **`663dcc4d`**；`gaea_install.ps1 -Launch` 成功，装机 PID **35744**，启动时间晚于构建。exe SHA256 **`4F3B19B2A84137BA969987CFC69F6BC6D99CE7C2D7E41124ED1B3707474CD1EE`**；`build/bin` / 装机位四件逐项一致。
+
 ## 2026-12-05 better-sidebar 4-1 收口补刀：工作区围栏 + 主区文本预览分流（已提交、已装机）
 
 - **用户输入**：截图的 4-1/4-2 实施清单。逐项对账后，七方法、事件翻译 / 子代理树、树中定位、侧聊已完成；本轮补剩余两项代码缺口——`/sidebar/*` 工作区围栏、主区大预览通用文本交插件编辑器。

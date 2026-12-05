@@ -1,6 +1,6 @@
 # 任务进度
 
-> 最后更新: 2026-12-05：**better-sidebar 4-1/4-2 已提交、构建、装机并完成真壳验收**——代码提交 `8b64f3ce`，包 `releases/gaea-better-sidebar-20261205-8b64f3ce/`，装机 PID 43172，真壳探针 **27/27**；方法面 **51 实现 / 2 降级 / 0 缓期**、绑定 668。payload / build/bin / 装机位四件哈希一致。剩余 teams 2 无共享任务板，终端另立 ConPTY 专项；主树另有一笔与本批无关的 `internal/modelengine/engine.go` 注释改动未动
+> 最后更新: 2026-12-05：**右栏开始页已切到官方 DSH guide 并装机**——代码提交 `663dcc4d`，声明 `sidebar.right.tab.guide`，文件/Git 用插件原卡，产物/浏览器/UI/CAD/图面/文学插图合并进同一官方目录；办公与文学真壳目检通过，装机 PID 35744，四件哈希一致。此前 better-sidebar 4-1/4-2 的 `8b64f3ce` 包与真壳探针 27/27 仍有效。主树另有一笔与本批无关的 `internal/modelengine/engine.go` 注释改动未动
 > 旧注（2026-12-05 下午晚些）：**better-sidebar 4-2 侧聊与子会话历史尾已落码**——官方 9 个 `sidechat.*` 方法、持久 `sa_` 线程、父历史 seed、队列/取消/冷恢复、事件尾翻译与 `/sidebar/ws/sidechat` 推送接通；官方子代理「查看转录」落到 gaea `SubagentPaneChat`
 > 旧注（2026-12-05 下午）：**better-sidebar 4-1b 已落码**——产物「树中定位」改走官方 `agent-opens`，官方子代理 tab 已接 gaea run 树、嵌套 catalog 与 `subagents.live` 实时行，假团队板已隐藏；方法面 42 实现 / 11 降级 / 0 缓期
 > 旧注（2026-12-05 下午早先）：**better-sidebar 4-1a 七个小方法已落码**——方法面 41 实现 / 12 降级 / 0 缓期；Git 模型与提交说明、ZIP 归档、自定义协议外部打开均接通（未提交、未重装机）
@@ -16,6 +16,7 @@
 
 | 状态 | 任务 |
 |------|------|
+| ✅ | **官方 DSH 开始页接管（2026-12-05）**：提交 `663dcc4d`；插件 `sidebar.right.tab.guide` 槽真正渲染 `NativeGuide`，gaea 面板注册合并进同一 catalog；文件/Git、产物/浏览器/UI/CAD/图面/文学插图均可从官方卡片打开；办公/文学真壳验收、定向 23/23、tsc/ESLint/Vite/Wails/冒烟全过，装机 PID 35744 |
 | ✅ | **better-sidebar 挂官方插件（2026-12-05）**：代码提交 `8b64f3ce`，独立干净树构建并装机。**多板块共宿主**：一份官方插件实例，办公 / 文学各自 paneTabs 桥与 `gaea:` / `wenxue:` 命名会话；文学补 `openViewInstance`、命名空间持久化、插件编辑器 / 文件页 / Git 页，产物、浏览器、UI、插图仍归文学自有组件；真插件双板块集成例锁定两边页签互不关闭。**4-1a**：Git 模型/提交说明、ZIP 归档、外部打开、workflow 空表。**4-1b**：树中定位、子代理树、嵌套 catalog、`subagents.live`、假团队板关闭。**4-2**：9 个 `sidechat.*`、持久 `sa_` 线程、seed/队列/取消/冷恢复、WS、子会话历史尾。**收口**：登记根围栏、切会话注销、文件/Git/归档/reveal 词法 + realpath 校验、主区通用文本交官方编辑器；**51 实现 / 2 降级 / 0 缓期**、绑定 668。包 `releases/gaea-better-sidebar-20261205-8b64f3ce/`，装机 PID 43172，真壳 **27/27**。**待用户目检**：文学右栏一致性、侧聊历史/流式、子代理查看转录、树中定位、文本预览分流、340px 工具条、窄栏文件页签、Git / 产物页观感 |
 | ✅ | **上游插件面板重设计（2026-12-04）**：四页签布局修正；概览摘要、双插件维护卡、全部/单项重检、超时与限流分因、最近检测时间、版本直达、compare 更新入口、准确命令复制与成败反馈已落；tsc / 相关 vitest 57/57 / ESLint / Vite build 全绿，1440·520·375 暗亮主题走查通过。余 = Wails 构建装机待令 |
 | ✅ | **办公上下文插件对齐官方最新（2026-12-04）**：`dsh-context` `v0.90.1`（`5d8f87c6`）；vendor 版本改由 `UPSTREAM.json` 单源，补 0.90 三指标测试与洞察主机日键；tsc / 相关 vitest 45/45 / ESLint / Vite build / 219 文件哈希对账全过。余 = Wails 构建装机待令 |
