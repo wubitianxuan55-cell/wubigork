@@ -82,6 +82,12 @@ export interface NativeOpenOptions {
   params?: unknown
   revealIfOpened?: boolean
   preferNewPane?: boolean
+  /**
+   * 页类 tab 的恢复身份。上游公开接口没有这项（页类 contentId 通常由宿主 mint），
+   * gaea 从持久化快照重建时为同一个侧聊 / 页签保留原 contentId，插件内存中的
+   * occurrence 绑定才能重新认回。
+   */
+  contentId?: string
 }
 
 export interface SidebarRightController {
@@ -258,7 +264,14 @@ export function createSidebarRight(registry: NativeTabRegistry): SidebarRightCon
     return created
   }
 
-  const createTab = (sessionId: string, kind: string, title: string, address: string, params: unknown): NativeTabRecord => {
+  const createTab = (
+    sessionId: string,
+    kind: string,
+    title: string,
+    address: string,
+    params: unknown,
+    restoredContentId?: string,
+  ): NativeTabRecord => {
     const seat = seatOf(sessionId)
     seat.counter += 1
     const id = `tab${seat.counter}`
@@ -275,7 +288,13 @@ export function createSidebarRight(registry: NativeTabRegistry): SidebarRightCon
       // 资源 tab 的身份 = 资源地址（DSH 宿主如此）：插件从 contentId 读回文件地址再解出种子
       // params（fileParamsOf 解析的是 info.tab.contentId）。发随机 id 它就认不出路径，编辑器
       // 会退成「无路径的文件管理器」。页类 tab 每次打开是一个新身份。
-      contentId: address === '' ? freshId() : address,
+      contentId: address !== ''
+        ? address
+        : restoredContentId !== undefined
+          && restoredContentId !== ''
+          && !seat.tabs.some((tab) => tab.contentId === restoredContentId)
+          ? restoredContentId
+          : freshId(),
       visible: true,
       navigation: { address, params, revision: 0 },
       signal: controller.signal,
@@ -359,7 +378,7 @@ export function createSidebarRight(registry: NativeTabRegistry): SidebarRightCon
           return
         }
       }
-      createTab(mounted, kind, type?.title('') ?? kind, '', options?.params)
+      createTab(mounted, kind, type?.title('') ?? kind, '', options?.params, options?.contentId)
       notify()
     },
     openResource(address, options) {

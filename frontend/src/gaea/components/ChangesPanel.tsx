@@ -222,9 +222,9 @@ export function ChangesPanel({
       const isOpen = expanded === c.path;
       const shownCalls = [...(calls.get(c.path) ?? [])].reverse();
       return (
-        <div key={c.path}>
+        <div key={c.path} className="changes-panel__item">
           <button
-            className="group flex items-center gap-2.5 px-2.5 py-2 text-left rounded-[var(--radius-md)] border border-transparent bg-transparent cursor-pointer transition-all duration-200 hover:bg-(color:--md-sys-color-surface-container-high) hover:shadow-[var(--v3-glow-faint)]"
+            className="changes-panel__row"
             onClick={() => setExpanded(isOpen ? null : c.path)}
             title={isOpen ? "收起 diff" : `展开 ${rel} 的改动 diff`}
             aria-label={isOpen ? `收起 ${rel} 的改动 diff` : `展开 ${rel} 的改动 diff`}
@@ -236,45 +236,19 @@ export function ChangesPanel({
               className={`shrink-0 transition-transform duration-200 ${isOpen ? "" : "-rotate-90"}`}
               style={{ color: "var(--md-sys-color-text-secondary)" }}
             />
-            <span
-              className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-colors"
-              style={{
-                background: "color-mix(in srgb, var(--gaea-glow) 8%, transparent)",
-                border: "1px solid var(--md-sys-color-outline-variant)",
-                color: "var(--md-sys-color-text-secondary)",
-              }}
-            >
+            <span className="changes-panel__file-icon">
               <FileText size={13} aria-hidden />
             </span>
-            <span className="min-w-0 flex-1">
-              <span
-                className={`block truncate text-fg-dim font-medium ${
-                  compact ? "text-[11.5px]" : "text-[12.5px]"
-                }`}
-              >
-                {name}
-              </span>
-              {/* v4.30 行级降噪：相对路径为次级信息，悬停次行显现（title 保留完整寻回路径） */}
-              <span
-                className="block truncate font-mono text-[10px] transition-opacity duration-150 group-hover:opacity-100 opacity-0"
-                style={{ color: "var(--md-sys-color-text-secondary)" }}
-              >
-                {rel}
-              </span>
+            <span className="changes-panel__file">
+              <span className="changes-panel__file-name">{name}</span>
+              <span className="changes-panel__file-path">{rel}</span>
             </span>
-            <span
-              className="shrink-0 rounded-full font-mono text-[10px] px-1.5 py-px"
-              style={{
-                background: "color-mix(in srgb, var(--gaea-glow) 10%, transparent)",
-                color: "var(--gaea-glow)",
-                border: "1px solid color-mix(in srgb, var(--gaea-glow) 26%, transparent)",
-              }}
-            >
+            <span className="changes-panel__count">
               {c.count} 次
             </span>
           </button>
           {isOpen && (
-            <div className="ml-9 mr-1.5 mb-1.5 flex flex-col gap-2 px-2.5 py-2 rounded-[var(--radius-md)] border border-border-soft bg-bg-soft/30">
+            <div className="changes-panel__expansion">
               {/* 操作条：打开预览 + 回滚（证据链基线快照） */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
@@ -352,7 +326,7 @@ export function ChangesPanel({
         type="button"
         aria-expanded={open}
         data-testid={`changes-layer-${key}`}
-        className="mt-1 flex w-full cursor-pointer items-center gap-1.5 border-0 bg-transparent px-2.5 py-1 text-left first:mt-0"
+        className="changes-panel__layer-head"
         onClick={() => setLayerOpen((cur) => ({ ...cur, [key]: !cur[key] }))}
       >
         <ChevronDown
@@ -361,15 +335,11 @@ export function ChangesPanel({
           className={`shrink-0 transition-transform duration-200 ${open ? "" : "-rotate-90"}`}
           style={{ color: "var(--md-sys-color-text-secondary)" }}
         />
-        <span className="text-[10.5px] font-medium" style={{ color: "var(--md-sys-color-text-secondary)" }}>
+        <span className="changes-panel__layer-label">
           {label}
         </span>
         <span
-          className="rounded-full px-1.5 text-[9px] tabular-nums"
-          style={{
-            background: "var(--md-sys-color-surface-container-high)",
-            color: "var(--md-sys-color-text-secondary)",
-          }}
+          className="changes-panel__layer-count"
         >
           {n}
         </span>
@@ -385,34 +355,19 @@ export function ChangesPanel({
       return (
         <button
           key={c.path}
-          className="group flex items-center gap-2.5 px-2.5 py-1.5 text-left rounded-[var(--radius-md)] border border-transparent bg-transparent cursor-pointer transition-all duration-200 hover:bg-(color:--md-sys-color-surface-container-high)"
+          className="changes-panel__row changes-panel__row--read"
           onClick={() => onOpenFile(c.path)}
           title={`打开 ${rel}`}
           aria-label={`打开 ${rel} 预览`}
         >
-          <span
-            className="w-6 h-6 rounded-md flex items-center justify-center shrink-0"
-            style={{
-              background: "color-mix(in srgb, var(--gaea-glow) 6%, transparent)",
-              border: "1px solid var(--md-sys-color-outline-variant)",
-              color: "var(--md-sys-color-text-secondary)",
-            }}
-          >
+          <span className="changes-panel__file-icon changes-panel__file-icon--read">
             <FileText size={11} aria-hidden />
           </span>
-          <span className="min-w-0 flex-1">
-            <span className={`block truncate text-fg-dim ${compact ? "text-[11px]" : "text-[12px]"}`}>{name}</span>
-            <span
-              className="block truncate font-mono text-[9.5px] transition-opacity duration-150 group-hover:opacity-100 opacity-0"
-              style={{ color: "var(--md-sys-color-text-secondary)" }}
-            >
-              {rel}
-            </span>
+          <span className="changes-panel__file">
+            <span className="changes-panel__file-name">{name}</span>
+            <span className="changes-panel__file-path">{rel}</span>
           </span>
-          <span
-            className="shrink-0 font-mono text-[9.5px] tabular-nums"
-            style={{ color: "var(--md-sys-color-text-secondary)" }}
-          >
+          <span className="changes-panel__count changes-panel__count--read">
             读 {c.count} 次
           </span>
         </button>
@@ -420,28 +375,26 @@ export function ChangesPanel({
     });
 
   return (
-    <div className="flex flex-col py-1">
+    <div className={`changes-panel${compact ? " changes-panel--compact" : ""}`}>
       {/* v3 细条头部：标题 + 汇总计数 */}
-      <div className="v3-panel-head">
+      <div className="v3-panel-head changes-panel__head">
         <Diff size={12} aria-hidden style={{ color: "var(--gaea-glow)" }} />
         <span className="v3-panel-title">文件变更</span>
         <span className="v3-panel-spacer" />
-        <span className="font-mono text-[10px]" style={{ color: "var(--md-sys-color-text-secondary)" }}>
+        <span className="changes-panel__summary">
           {unionPaths.size} 个文件 · {totalChanges} 次
         </span>
       </div>
       {/* 2a 类型筛选 chips（按扩展名分桶；计数=并集文件数） */}
-      <div className="flex flex-wrap items-center gap-1 px-2 pt-1.5">
+      <div className="changes-panel__filters" role="group" aria-label="按文件类型筛选">
         {CAT_LABELS.map(({ key, label }) => (
           <button
             key={key}
             type="button"
             aria-pressed={cat === key}
             data-testid={`changes-cat-${key}`}
-            className={`cursor-pointer rounded-full border-0 px-2 py-0.5 text-[10px] transition-colors ${
-              cat === key ? "bg-accent/15 text-accent" : "bg-transparent hover:text-fg"
-            }`}
-            style={{ color: cat === key ? undefined : "var(--md-sys-color-text-secondary)" }}
+            data-active={cat === key ? "true" : "false"}
+            className="changes-panel__filter"
             onClick={() => setCat(key)}
           >
             {label}
@@ -449,22 +402,28 @@ export function ChangesPanel({
           </button>
         ))}
       </div>
-      <div className="flex flex-col gap-px px-1.5 pt-1 pb-1">
+      <div className="changes-panel__layers">
         {!hasItems ? (
-          <>
+          <div className="changes-panel__group" data-layer="write">
             {layerHead("write", "变更", fMerged.length)}
             {layerOpen.write && fMerged.length > 0 && renderChangeRows(fMerged, writeCalls)}
-          </>
+          </div>
         ) : (
           <>
-            {layerHead("write", "写入", fWrite.length)}
-            {layerOpen.write && fWrite.length > 0 && renderChangeRows(fWrite, writeCalls)}
-            {layerHead("edit", "编辑", fEdit.length)}
-            {layerOpen.edit && fEdit.length > 0 && renderChangeRows(fEdit, editCalls)}
-            {layerHead("read", "读取", fRead.length)}
-            {layerOpen.read && fRead.length > 0 && renderReadRows(fRead)}
+            <div className="changes-panel__group" data-layer="write">
+              {layerHead("write", "写入", fWrite.length)}
+              {layerOpen.write && fWrite.length > 0 && renderChangeRows(fWrite, writeCalls)}
+            </div>
+            <div className="changes-panel__group" data-layer="edit">
+              {layerHead("edit", "编辑", fEdit.length)}
+              {layerOpen.edit && fEdit.length > 0 && renderChangeRows(fEdit, editCalls)}
+            </div>
+            <div className="changes-panel__group" data-layer="read">
+              {layerHead("read", "读取", fRead.length)}
+              {layerOpen.read && fRead.length > 0 && renderReadRows(fRead)}
+            </div>
             {!anyVisible && (
-              <div className="px-2.5 py-3 text-[10.5px] text-fg-faint">该类型暂无文件，换个分类试试。</div>
+              <div className="changes-panel__nothing">该类型暂无文件，换个分类试试。</div>
             )}
           </>
         )}

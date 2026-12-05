@@ -81,6 +81,34 @@
 - **右栏 Markdown 预览（2026-12-05）**：官方编辑器已经产出语义 Markdown，不要再按“没渲染”
   重写解析；gaea 的 `betterSidebar/primitives/markdown.tsx` 必须保留 `.dshp-md` 基础排版，
   否则标题/列表视觉上像纯文本。上游“目录”按钮阈值是 **3 个标题**，少于 3 不显示。
+- **右栏上游参数与设置（2026-12-05）**：paneTabs 必须经
+  `betterSidebar/tabParams.ts` 持久化 `meta.nativeParams / nativeContentId`，否则侧聊
+  `threadId`、diff、子代理和文件 `line` 在控制器重建 / 重启后丢失。槽位寻址要同时认上游
+  `key`（正文 / 标题）与 `id`（`settings.section(.icon)`），显式键未命中不得回落第一条。
+  “设置 → 右侧面板”直接渲染官方 `settings.section`，不要再手搓一份参数表。
+- **右栏产物卡片（2026-12-05）**：卡片固定为“类型徽标 / 正文 / 工具簇”三列，路径常显，
+  轮次用 `backendTurnOf(turn)` 显示为 1-based；版本入口与“更多产物操作”横向并排，不再
+  悬停才出现。面板窄于 460px 时标题与操作分两行，验收进度用 2px 细线；产物/变更合并区
+  默认给产物 62%，变更次区封顶 38%。容器宽度到 700px 时产物列表切两列，展开版本时间线
+  横跨两列。文件变更区使用横向滚动类型筛选、常显相对路径和写入/编辑/读取分组，宽栏三组
+  并排、窄栏单列。输入框上方的旧交付停靠条已删除，不得恢复；右侧产物页是唯一会话级常驻
+  入口，消息尾部交付卡保留。
+- **右栏分栏与全屏（2026-12-05）**：工作台最多两格；分栏把当前页签移入 `secondary`，
+  `focusedPane` 决定后续页签落点，右格关最后一页自动合并；分隔条比例锁在 20%–80%，支持
+  拖拽和左右键 3% 调整。全屏只隐藏对话/主区，保留左侧全局导航，状态随会话持久化且关闭
+  工作台自动退出；宽度不足 560px 禁用分栏。两个插件正文栈必须按 `onlyTabs` 分格挂载，
+  禁止同一插件页在两格重复渲染。
+- **右栏 Office / PDF 预览路线（2026-12-05 用户拍板）**：DOCX / XLSX / PPTX 默认直接渲染
+  DSH Office 插件，不再恢复「插件预览 / Gaea 原生」手动切换，也不再回落手写
+  DOCX / XLSX / PPTX viewer；插件未加载、viewer 未认领或运行异常时只显示错误与重试。
+  XLSX 样式必须走增强 bundle 的 ExcelJS OOXML 映射，`office.js` 与
+  `exceljs.LICENSE` 由 `scripts/sync-dsh-preview-plugins.mjs` 离线哈希锁定，
+  `--check` 必须通过。PDF 不与 Office 混路：经 `/sidebar/file` 取字节后以
+  `application/pdf` Blob 交给浏览器原生 PDF viewer，保留字体、矢量、分页、搜索和缩放。
+- **GenUI 交互面板（2026-12-05 已装机）**：`panel:true` 首次出现必须自动展开右栏 UI 页，
+  未闭合 replace 围栏用 `resolveGenuiFenceBodyStreaming` 局部刷新，append 等闭合后再合并；
+  已有面板的后续更新不抢前台。表单 stateKey 必须带交互结构签名，清空要同步清
+  `genui:panel:*` 状态；面板有撤销。动作回传超限要拒绝，禁止 `.slice()` 腰斩 JSON。
 - 方案库（一级板块，`internal/gaea/proposal` + `ProposalB`）：历史方案按标题 1~4 级存取，
   录入只在办公「方案」运行模式里由模型经 `proposal_save` 完成；检索复用本地 embedding /
   reranker 客户端，不另造检索工具。正文图片由 `proposal_assets` + `proposal-assets/`

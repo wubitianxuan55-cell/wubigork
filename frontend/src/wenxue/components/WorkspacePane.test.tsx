@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { WorkspacePane } from "./WorkspacePane";
 import { resetPaneTabsForTest, usePaneTabsStore } from "../lib/paneTabs";
 import type { WorkspacePanelContext } from "../lib/sidebarRegistry";
@@ -36,6 +36,7 @@ afterEach(() => {
   cleanup();
   resetPaneTabsForTest();
   localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 describe("文学 WorkspacePane", () => {
@@ -60,5 +61,24 @@ describe("文学 WorkspacePane", () => {
     expect(screen.getByTestId("subagent-pane-chat").textContent).toBe(
       "C:/books/wugang/.gaea/sessions/s1.jsonl|sa_1|核对第三章时间线",
     );
+  });
+
+  it("分栏和全屏按钮驱动双格状态", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 0, width: 900, height: 600,
+      top: 0, right: 900, bottom: 600, left: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    const store = usePaneTabsStore.getState();
+    store.openView("gallery", "插图");
+    usePaneTabsStore.getState().openView("ui", "交互面板");
+    render(<WorkspacePane context={context} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "分栏" }));
+    await waitFor(() => expect(document.querySelectorAll("[data-workspace-pane]")).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: "全屏" }));
+    expect(usePaneTabsStore.getState().fullscreen).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "合并分栏" }));
+    expect(usePaneTabsStore.getState().splitOpen).toBe(false);
   });
 });

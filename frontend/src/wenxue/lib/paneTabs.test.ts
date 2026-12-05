@@ -5,7 +5,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { sanitizePaneTabsSnapshot, usePaneTabsStore } from "./paneTabs";
 
-const reset = () => usePaneTabsStore.setState({ tabs: [], active: null, order: [], sessionKey: null, reloadTicks: {} });
+const reset = () => usePaneTabsStore.setState({
+  tabs: [], active: null, order: [],
+  splitOpen: false, splitTabs: [], splitActive: null, focusedPane: "primary", splitRatio: 0.5,
+  fullscreen: false, sessionKey: null, reloadTicks: {},
+});
 
 describe("usePaneTabsStore.openSubagentPane（文学）", () => {
   beforeEach(reset);
@@ -44,6 +48,26 @@ describe("usePaneTabsStore.openViewInstance（文学接官方插件）", () => {
     expect(usePaneTabsStore.getState().tabs.map((tab) => tab.title)).toEqual(["侧聊 1", "侧聊 2"]);
     usePaneTabsStore.getState().activate(first);
     expect(usePaneTabsStore.getState().active).toBe(first);
+  });
+});
+
+describe("usePaneTabsStore 双格分栏（文学）", () => {
+  beforeEach(reset);
+
+  it("当前页进入右格，焦点格决定后续打开位置，合并后恢复单格", () => {
+    const s = usePaneTabsStore.getState();
+    s.openView("files", "文件");
+    s.openView("gallery", "插图");
+    s.activate("view:files");
+    expect(s.splitPane()).toBe(true);
+    expect(usePaneTabsStore.getState().splitTabs.map((tab) => tab.id)).toEqual(["view:files"]);
+    usePaneTabsStore.getState().openView("ui", "交互面板");
+    expect(usePaneTabsStore.getState().splitTabs.map((tab) => tab.id)).toEqual(["view:files", "view:ui"]);
+    usePaneTabsStore.getState().setFullscreen(true);
+    expect(usePaneTabsStore.getState().fullscreen).toBe(true);
+    usePaneTabsStore.getState().mergeSplit();
+    expect(usePaneTabsStore.getState().tabs.map((tab) => tab.id)).toEqual(["view:gallery", "view:files", "view:ui"]);
+    expect(usePaneTabsStore.getState().splitOpen).toBe(false);
   });
 });
 

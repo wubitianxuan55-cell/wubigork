@@ -59,7 +59,7 @@ export const WORKSPACE_TABS: WorkspaceTabDef[] = [
   // 2b Git 面板最小集（分支/状态/暂存/提交/历史；仓库锚定工作区 cwd）。
   { id: "git", label: "Git", icon: GitBranch, keywords: ["git", "版本", "提交", "分支", "暂存", "diff", "commit", "history"], defaultEnabled: true },
   { id: "context", label: "上下文", icon: Gauge, keywords: ["context", "上下文", "构成", "统计", "演变", "token"], defaultEnabled: true },
-  { id: "ui", label: "UI", icon: Blocks, keywords: ["genui", "ui", "面板", "交互", "dashboard", "看板"], defaultEnabled: true },
+  { id: "ui", label: "交互面板", icon: Blocks, keywords: ["genui", "ui", "面板", "交互", "dashboard", "看板", "表单", "卡片"], defaultEnabled: true },
   // 插图册（2026-11-18）：image_gen 封面/场景插图/角色立绘 + 粘贴图（落
   // .gaea/uploads），数据面 WenxueGalleryList/Preview。右栏 pane 变体紧凑头。
   { id: "gallery", label: "插图", icon: Image, keywords: ["gallery", "插图", "图册", "剧照", "image", "立绘"], defaultEnabled: true },

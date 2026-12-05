@@ -195,6 +195,22 @@ describe('betterSidebar 宿主门面 · 激活官方产物', () => {
     expect(strip?.textContent ?? '').toBe('')
   })
 
+  it('官方“侧边卡片”设置分区可由真实产物渲染', async () => {
+    loadOfficialBundle()
+    activation = await activate()
+    const slot = activation.slots.find('settings.section', 'better-sidebar')
+    if (slot === undefined) throw new Error('settings.section 槽位缺失')
+    const injected = slot.inject?.()
+    if (injected === undefined) throw new Error('settings.section 注入面缺失')
+    let container: HTMLElement | undefined
+    await act(async () => {
+      const view = render(createElement(slot.component as ComponentType<Record<string, unknown>>, injected))
+      container = view.container
+    })
+    expect(container?.textContent).toContain('DSH-better-sidebar')
+    expect(container?.textContent).toContain('v0.33.0')
+  })
+
   it('关闭 tab 会先跑同类 close handler，handler 抛错即否决', async () => {
     loadOfficialBundle()
     activation = await activate()

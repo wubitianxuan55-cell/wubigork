@@ -8,17 +8,36 @@ import type { GenuiSpec } from "../../genui/vendor/client/spec.ts";
 import { GENUI_LIMITS } from "../../genui/vendor/client/genui-runtime/limits.ts";
 import { mergePanelSpecs } from "../../genui/vendor/shared/panel-merge.ts";
 import { fingerprint } from "../../genui/fingerprint";
+import { clearPanelBlockStates } from "../../genui/interaction";
+
+const PANEL_HISTORY_LIMIT = 20;
 
 export interface GenuiPanelSession {
   content?: GenuiSpec;
   /** 已处理的发布键（内容指纹），防流式/重放/resync 重复发布。 */
   seen: Set<string>;
   appendCount: number;
+  /** 最近一次内容变更时间（毫秒）。 */
+  updatedAt?: number;
+  /** 内容变更序号；相同内容的重放不递增。 */
+  revision: number;
+  /** 当前围栏仍在流式生成。 */
+  live: boolean;
+  /** 可撤销的上一版面板（限 20 版，仅会话内存）。 */
+  history: GenuiSpec[];
+  /** 最近一次闭合的稳定版本；流式局部帧不进入历史。 */
+  stableContent?: GenuiSpec;
 }
 
 interface GenuiPanelState {
   sessions: Record<string, GenuiPanelSession>;
-  publish: (sessionKey: string, sourceKey: string, spec: GenuiSpec) => void;
+  publish: (
+    sessionKey: string,
+    sourceKey: string,
+    spec: GenuiSpec,
+    options?: { live?: boolean },
+  ) => void;
+  undo: (sessionKey: string) => void;
   clear: (sessionKey: string) => void;
 }
 
@@ -47,11 +66,35 @@ function specFingerprint(spec: GenuiSpec): string {
 
 export const useGenuiPanelStore = create<GenuiPanelState>()((set) => ({
   sessions: {},
-  publish: (sessionKey, _sourceKey, spec) => {
+  publish: (sessionKey, _sourceKey, spec, options) => {
     set((s) => {
-      const prev = s.sessions[sessionKey] ?? { seen: new Set(), appendCount: 0 };
+      const prev = s.sessions[sessionKey] ?? {
+        seen: new Set(),
+        appendCount: 0,
+        revision: 0,
+        live: false,
+        history: [],
+        stableContent: undefined,
+      };
+      const live = options?.live === true;
       const dedupeKey = specFingerprint(spec);
-      if (prev.seen.has(dedupeKey)) return s;
+      if (prev.seen.has(dedupeKey)) {
+        if (prev.live === live) return s;
+        const finalize = prev.live && !live && prev.content !== undefined;
+        return {
+          sessions: {
+            ...s.sessions,
+            [sessionKey]: {
+              ...prev,
+              live,
+              history: finalize && prev.stableContent !== undefined
+                ? [...prev.history, prev.stableContent].slice(-PANEL_HISTORY_LIMIT)
+                : prev.history,
+              stableContent: finalize ? prev.content : prev.stableContent,
+            },
+          },
+        };
+      }
       const seen = new Set(prev.seen);
       seen.add(dedupeKey);
       // seen 只是发布指纹的去重窗口：每个节点对应一条指纹，取节点预算的 2 倍
@@ -74,18 +117,48 @@ export const useGenuiPanelStore = create<GenuiPanelState>()((set) => ({
             content,
             seen,
             appendCount: spec.append === true ? prev.appendCount + 1 : prev.appendCount,
+            updatedAt: Date.now(),
+            revision: prev.revision + 1,
+            live,
+            history: live || prev.stableContent === undefined
+              ? prev.history
+              : [...prev.history, prev.stableContent].slice(-PANEL_HISTORY_LIMIT),
+            stableContent: live ? prev.stableContent : content,
           },
         },
       };
     });
   },
-  clear: (sessionKey) =>
+  undo: (sessionKey) =>
+    set((s) => {
+      const prev = s.sessions[sessionKey];
+      if (prev === undefined || prev.history.length === 0) return s;
+      const history = prev.history.slice(0, -1);
+      const content = prev.history[prev.history.length - 1];
+      return {
+        sessions: {
+          ...s.sessions,
+          [sessionKey]: {
+            ...prev,
+            content,
+            history,
+            stableContent: content,
+            revision: prev.revision + 1,
+            updatedAt: Date.now(),
+            live: false,
+          },
+        },
+      };
+    }),
+  clear: (sessionKey) => {
+    clearPanelBlockStates("wenxue", sessionKey);
     set((s) => {
       if (!s.sessions[sessionKey]) return s;
       const next = { ...s.sessions };
       delete next[sessionKey];
       return { sessions: next };
-    }),
+    });
+  },
 }));
 
 export function clearGenuiPanel(sessionPath?: string): void {

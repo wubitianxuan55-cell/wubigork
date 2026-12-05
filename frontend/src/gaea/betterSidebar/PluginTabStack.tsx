@@ -117,18 +117,21 @@ function PluginTabLayer({
  * 承载全部插件 tab 的正文。hidden = 前台是 gaea 自己的面板（整栈隐藏但保持挂载）；
  * activeId = 前台那个插件 tab。
  */
-export function PluginTabStack({ paneStore, scope, hidden, activeId }: {
+export function PluginTabStack({ paneStore, scope, hidden, activeId, onlyTabs }: {
   paneStore: SidebarPaneStoreLike
   scope: string
   hidden: boolean
   activeId: string | null
+  /** 分栏时只挂载当前格自己拥有的 tab，避免左右两个栈重复渲染同一正文。 */
+  onlyTabs?: readonly SidebarPaneTabLike[]
 }) {
   const state = useSidebarHost()
-  const tabs = useSyncExternalStore(
+  const allTabs = useSyncExternalStore(
     paneStore.subscribe,
     () => paneStore.getState().tabs,
     () => paneStore.getState().tabs,
   )
+  const tabs = onlyTabs ?? allTabs
   const bodyTabs = tabs.filter((tab) => isPluginBodyTab(tab))
   if (bodyTabs.length === 0) return null
   return (

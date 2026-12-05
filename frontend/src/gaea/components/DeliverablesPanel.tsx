@@ -4,6 +4,7 @@ import { app } from "../lib/bridge";
 import type { DeliverableRegistryView, JournalChangeRecord, VerdictView, VerifyDiffRow } from "../lib/types";
 import {
   groupVersionsByPath,
+  normalizeVersionPath,
   versionLabel,
 } from "../lib/versionTimeline";
 import { loadDeliverableAutoOpen, saveDeliverableAutoOpen } from "../lib/deliverablePrefs";
@@ -336,94 +337,117 @@ export const DeliverablesPanel = memo(function DeliverablesPanel({
   }, [zipping, list, t, toast]);
 
   return (
-    <div className="flex flex-col h-full min-h-0 text-xs" style={{ color: "var(--md-sys-color-text-secondary)" }}>
+    <div className="deliverables-panel flex flex-col h-full min-h-0 text-xs" style={{ color: "var(--md-sys-color-text-secondary)" }}>
       {/* v3 细条头部：标题 + 计数徽标 + 复制全部 */}
-      <div className="v3-panel-head">
-        <FileText size={13} aria-hidden style={{ color: "var(--gaea-glow)" }} />
-        <span className="v3-panel-title">{t("deliverPanel.title")}</span>
-        {items.length > 0 && (
-          <span
-            className="rounded-full px-1.5 py-px text-[10px] font-mono"
-            style={{
-              background: "color-mix(in srgb, var(--gaea-glow) 10%, transparent)",
-              color: "var(--gaea-glow)",
-              border: "1px solid color-mix(in srgb, var(--gaea-glow) 26%, transparent)",
-            }}
-          >
-            {items.length}
-          </span>
-        )}
-        {/* A1 验收汇总：轻量「已验收 n/m」（accept.statusConfirmed + 计数，
-            title=accept.title）；无会话键 / 无产物时不渲染，不与计数徽标挤位。 */}
-        {acceptSummary && (
-          <span
-            data-testid="deliverable-acceptance-summary"
-            className="shrink-0 text-[10px] font-mono tabular-nums"
-            title={t("accept.title")}
-            style={{ color: acceptSummary.confirmed > 0 ? "var(--md-sys-color-success)" : "var(--md-sys-color-text-secondary)" }}
-          >
-            {t("accept.statusConfirmed")} {acceptSummary.confirmed}/{acceptSummary.total}
-          </span>
-        )}
-        <span className="v3-panel-spacer" />
-        {/* v4.32 线B：自动弹出胶囊（默认关 opt-in；形状/交互对齐 BrowserPanel
-            头部同款）——开=亮色点关、关=灰态点开；触发接线在 App，面板只管偏好。 */}
-        <button
-          type="button"
-          data-testid="deliverable-auto-open-toggle"
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-1.5 py-px text-[10px] leading-none transition-colors"
-          aria-pressed={autoOpen}
-          title={autoOpen
-            ? t("deliverPanel.autoOpenOn")
-            : t("deliverPanel.autoOpenOff")}
-          onClick={toggleAutoOpen}
-          style={autoOpen
-            ? {
-                background: "color-mix(in srgb, var(--gaea-glow) 12%, transparent)",
+      <div className="v3-panel-head deliverables-panel__head">
+        <div className="deliverables-panel__identity">
+          <FileText size={13} aria-hidden style={{ color: "var(--gaea-glow)" }} />
+          <span className="v3-panel-title">{t("deliverPanel.title")}</span>
+          {items.length > 0 && (
+            <span
+              className="rounded-full px-1.5 py-px text-[10px] font-mono"
+              style={{
+                background: "color-mix(in srgb, var(--gaea-glow) 10%, transparent)",
                 color: "var(--gaea-glow)",
-                border: "1px solid color-mix(in srgb, var(--gaea-glow) 30%, transparent)",
-              }
-            : {
-                background: "transparent",
-                color: "var(--md-sys-color-text-secondary)",
-                border: "1px solid var(--md-sys-color-outline-variant)",
+                border: "1px solid color-mix(in srgb, var(--gaea-glow) 26%, transparent)",
               }}
+            >
+              {items.length}
+            </span>
+          )}
+          {/* A1 验收汇总：轻量「已验收 n/m」（accept.statusConfirmed + 计数，
+              title=accept.title）；无会话键 / 无产物时不渲染，不与计数徽标挤位。 */}
+          {acceptSummary && (
+            <span
+              data-testid="deliverable-acceptance-summary"
+              className="shrink-0 text-[10px] font-mono tabular-nums"
+              title={t("accept.title")}
+              style={{ color: acceptSummary.confirmed > 0 ? "var(--md-sys-color-success)" : "var(--md-sys-color-text-secondary)" }}
+            >
+              {t("accept.statusConfirmed")} {acceptSummary.confirmed}/{acceptSummary.total}
+            </span>
+          )}
+        </div>
+        <span className="v3-panel-spacer" />
+        <div className="deliverables-panel__actions">
+          {/* v4.32 线B：自动弹出胶囊（默认关 opt-in；形状/交互对齐 BrowserPanel
+              头部同款）——开=亮色点关、关=灰态点开；触发接线在 App，面板只管偏好。 */}
+          <button
+            type="button"
+            data-testid="deliverable-auto-open-toggle"
+            className="deliverables-panel__auto-open inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-1.5 py-px text-[10px] leading-none transition-colors"
+            aria-pressed={autoOpen}
+            title={autoOpen
+              ? t("deliverPanel.autoOpenOn")
+              : t("deliverPanel.autoOpenOff")}
+            onClick={toggleAutoOpen}
+            style={autoOpen
+              ? {
+                  background: "color-mix(in srgb, var(--gaea-glow) 12%, transparent)",
+                  color: "var(--gaea-glow)",
+                  border: "1px solid color-mix(in srgb, var(--gaea-glow) 30%, transparent)",
+                }
+              : {
+                  background: "transparent",
+                  color: "var(--md-sys-color-text-secondary)",
+                  border: "1px solid var(--md-sys-color-outline-variant)",
+                }}
+          >
+            <span
+              className="inline-block h-1.5 w-1.5 rounded-full"
+              style={{ background: autoOpen ? "var(--gaea-glow)" : "var(--md-sys-color-outline-variant)" }}
+              aria-hidden
+            />
+            <span className="deliverables-panel__auto-label">
+              {t("deliverPanel.autoOpenLabel", { state: autoOpen ? t("deliverPanel.on") : t("deliverPanel.off") })}
+            </span>
+          </button>
+          {items.length > 0 && (
+            <>
+              <button
+                type="button"
+                className={iconBtn}
+                onClick={() => void zipDeliverables()}
+                disabled={zipping}
+                title={t("deliverPanel.zipTitle")}
+                aria-label={t("deliverPanel.zipAria")}
+              >
+                {zipping ? <Loader2 size={12} className="animate-spin" /> : <Archive size={12} />}
+              </button>
+              <button
+                type="button"
+                className={iconBtn}
+                onClick={() => void copyAllPaths()}
+                title={t("deliverPanel.copyAllPaths")}
+                aria-label={t("deliverPanel.copyAllPaths")}
+              >
+                <ClipboardList size={12} />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {acceptSummary && acceptSummary.total > 0 && (
+        <div
+          className="deliverables-panel__acceptance"
+          role="progressbar"
+          aria-label={t("accept.title")}
+          aria-valuemin={0}
+          aria-valuemax={acceptSummary.total}
+          aria-valuenow={acceptSummary.confirmed}
+          aria-valuetext={`${t("accept.statusConfirmed")} ${acceptSummary.confirmed}/${acceptSummary.total}`}
         >
           <span
-            className="inline-block h-1.5 w-1.5 rounded-full"
-            style={{ background: autoOpen ? "var(--gaea-glow)" : "var(--md-sys-color-outline-variant)" }}
-            aria-hidden
+            className="deliverables-panel__acceptance-fill"
+            style={{ width: `${(acceptSummary.confirmed / acceptSummary.total) * 100}%` }}
           />
-          {t("deliverPanel.autoOpenLabel", { state: autoOpen ? t("deliverPanel.on") : t("deliverPanel.off") })}
-        </button>
-        {items.length > 0 && (
-          <>
-            <button
-              type="button"
-              className={iconBtn}
-              onClick={() => void zipDeliverables()}
-              disabled={zipping}
-              title={t("deliverPanel.zipTitle")}
-              aria-label={t("deliverPanel.zipAria")}
-            >
-              {zipping ? <Loader2 size={12} className="animate-spin" /> : <Archive size={12} />}
-            </button>
-            <button
-              type="button"
-              className={iconBtn}
-              onClick={() => void copyAllPaths()}
-              title={t("deliverPanel.copyAllPaths")}
-              aria-label={t("deliverPanel.copyAllPaths")}
-            >
-              <ClipboardList size={12} />
-            </button>
-          </>
-        )}
-      </div>
+        </div>
+      )}
 
       {items.length === 0 ? (
         <div
-          className="flex flex-col items-center justify-center flex-1 gap-2 px-6 text-center"
+          className="deliverables-panel__empty flex flex-col items-center justify-center flex-1 gap-2 px-6 text-center"
           style={{ color: "var(--md-sys-color-text-secondary)" }}
         >
           <Paperclip size={24} aria-hidden className="opacity-40" />
@@ -434,27 +458,35 @@ export const DeliverablesPanel = memo(function DeliverablesPanel({
           </span>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-1.5">
-          {list.map((item) => (
-            <DeliverableRow
-              key={item.path}
-              item={item}
-              fresh={freshPaths?.includes(item.path) ?? false}
-              updated={updatedAt[item.path] != null}
-              accept={accSessionPath ? acceptanceOf(acceptMap, accSessionPath, item.path, updatedAtOf(item.path)) : "open"}
-              accAvailable={!!accSessionPath}
-              journal={journal}
-              groupedVersions={groupedVersions}
-              timelinePath={timelinePath}
-              onOpen={open}
-              onCopyPath={copyPath}
-              onLocateSource={onLocateSource}
-              onRevealInTree={onRevealInTree}
-              onToggleTimeline={(norm) => setTimelinePath((cur) => (cur === norm ? null : norm))}
-              onApplyAcceptance={applyAcceptance}
-              onRestoreVersion={restoreVersion}
-            />
-          ))}
+        <div className="deliverables-panel__list flex-1 min-h-0 overflow-y-auto">
+          {list.map((item) => {
+            const timelineExpanded = timelinePath === normalizeVersionPath(item.path);
+            return (
+              <div
+                key={item.path}
+                className={`deliverables-panel__item${timelineExpanded ? " deliverables-panel__item--expanded" : ""}`}
+              >
+                <DeliverableRow
+                  item={item}
+                  fresh={freshPaths?.includes(item.path) ?? false}
+                  updated={updatedAt[item.path] != null}
+                  accept={accSessionPath ? acceptanceOf(acceptMap, accSessionPath, item.path, updatedAtOf(item.path)) : "open"}
+                  accAvailable={!!accSessionPath}
+                  journal={journal}
+                  groupedVersions={groupedVersions}
+                  timelinePath={timelinePath}
+                  registryUpdatedAt={updatedAtOf(item.path)}
+                  onOpen={open}
+                  onCopyPath={copyPath}
+                  onLocateSource={onLocateSource}
+                  onRevealInTree={onRevealInTree}
+                  onToggleTimeline={(norm) => setTimelinePath((cur) => (cur === norm ? null : norm))}
+                  onApplyAcceptance={applyAcceptance}
+                  onRestoreVersion={restoreVersion}
+                />
+              </div>
+            );
+          })}
         </div>
       )}
 

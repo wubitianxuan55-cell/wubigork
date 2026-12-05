@@ -548,7 +548,7 @@ a.dshp-toolblock__title:hover {
   padding: 12px 14px;
   overflow-x: auto;
   border-radius: 8px;
-  background: var(--md-sys-color-surface-container, rgba(0, 0, 0, 0.3));
+  background: var(--md-sys-color-surface-container, var(--gaea-surface-sunken, transparent));
   font-family: var(--mono, ui-monospace, monospace);
   font-size: 12px;
   line-height: 1.65;

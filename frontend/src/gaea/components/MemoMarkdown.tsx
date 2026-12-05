@@ -92,7 +92,7 @@ export const MemoMarkdown = memo(function MemoMarkdown({ text, streaming, genuiK
   if (!streaming) {
     return (
       <div className="break-words overflow-wrap-break-word">
-        <Markdown text={text || ""} genuiKey={genuiKey} />
+        <Markdown text={text || ""} genuiKey={genuiKey} panelSourceText={text || ""} />
       </div>
     );
   }
@@ -100,9 +100,14 @@ export const MemoMarkdown = memo(function MemoMarkdown({ text, streaming, genuiK
   // 流式中：稳定部分 Markdown + 不稳定部分简单样式 + 闪烁光标
   return (
     <div className="break-words overflow-wrap-break-word">
-      {stable && (
+      {(stable || streaming) && (
         <div className="md text-[14px] leading-relaxed">
-          <Markdown text={stable} genuiKey={genuiKey} />
+          <Markdown
+            text={stable}
+            genuiKey={genuiKey}
+            panelSourceText={visible}
+            autoOpenPanel={streaming}
+          />
         </div>
       )}
       {pending && (
@@ -124,4 +129,7 @@ export const MemoMarkdown = memo(function MemoMarkdown({ text, streaming, genuiK
       />
     </div>
   );
-}, (prev, next) => prev.text === next.text && prev.streaming === next.streaming);
+}, (prev, next) =>
+  prev.text === next.text
+  && prev.streaming === next.streaming
+  && prev.genuiKey === next.genuiKey);

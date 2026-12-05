@@ -280,6 +280,8 @@ func TestAPIEnvelopeAndValidation(t *testing.T) {
 func TestFileHTMLAndBundleRoutes(t *testing.T) {
 	h, root := setupWorkspace(t)
 	writeFile(t, filepath.Join(root, "page.html"), "<p>hi</p>")
+	writeFile(t, filepath.Join(root, "voice.wav"), "RIFFvoice")
+	writeFile(t, filepath.Join(root, "clip.mp4"), "video-range")
 
 	media := do(t, h, http.MethodGet, "/sidebar/file?sessionId=s&path="+escape(filepath.Join(root, "a.txt")), "", nil)
 	if media.status != http.StatusOK || string(media.raw) != "0123456789" || media.header.Get("Accept-Ranges") != "bytes" || media.header.Get("X-Content-Type-Options") != "nosniff" {
@@ -298,6 +300,26 @@ func TestFileHTMLAndBundleRoutes(t *testing.T) {
 	}
 	if r := do(t, h, http.MethodPost, "/sidebar/file?sessionId=s&path=x", "", nil); r.status != http.StatusMethodNotAllowed {
 		t.Errorf("POST on file = %d", r.status)
+	}
+
+	audioMeta := do(t, h, http.MethodGet, "/audio-preview/meta?sessionId=s&path="+escape("voice.wav"), "", nil)
+	audioValue := value(t, audioMeta)
+	if audioMeta.status != http.StatusOK || audioValue["name"] != "voice.wav" || audioValue["mime"] != "audio/wav" {
+		t.Errorf("audio meta = %d %s", audioMeta.status, audioMeta.raw)
+	}
+	audioRange := do(t, h, http.MethodGet, "/audio-preview/media?sessionId=s&path="+escape("voice.wav"), "", map[string]string{"Range": "bytes=0-3"})
+	if audioRange.status != http.StatusPartialContent || string(audioRange.raw) != "RIFF" || audioRange.header.Get("Content-Type") != "audio/wav" {
+		t.Errorf("audio range = %d %q %v", audioRange.status, audioRange.raw, audioRange.header)
+	}
+	videoRange := do(t, h, http.MethodGet, "/video?sessionId=s&path="+escape("clip.mp4"), "", map[string]string{"Range": "bytes=6-10"})
+	if videoRange.status != http.StatusPartialContent || string(videoRange.raw) != "range" || videoRange.header.Get("Content-Type") != "video/mp4" {
+		t.Errorf("video range = %d %q %v", videoRange.status, videoRange.raw, videoRange.header)
+	}
+	if r := do(t, h, http.MethodGet, "/audio-preview/media?sessionId=s&path="+escape("a.txt"), "", nil); r.status != http.StatusForbidden {
+		t.Errorf("audio route extension guard = %d %s", r.status, r.raw)
+	}
+	if r := do(t, h, http.MethodGet, "/video?sessionId=s&path="+escape("a.txt"), "", nil); r.status != http.StatusForbidden {
+		t.Errorf("video route extension guard = %d %s", r.status, r.raw)
 	}
 
 	// HTML 预览：首次同源加载 302 到带令牌的地址。

@@ -26,6 +26,7 @@ declare global {
 
 const registered = new Map<string, Factory>()
 const evaluated = new Map<string, unknown>()
+const scripts = new Map<string, Promise<void>>()
 
 /** 安装加载器门面（幂等）；每次调用都换上最新的模块表。 */
 export function installModuleLoader(table: ModuleTable): void {
@@ -58,9 +59,37 @@ export function importRegistered(id: string): unknown {
   return exports
 }
 
+/**
+ * 按经典脚本方式加载一个 DSH client bundle。加载完成只代表 bundle 已调用
+ * `window.__ModuleLoader__.load(...)` 登记模块；factory 仍要由 `importRegistered`
+ * 首次执行。失败会清掉缓存，允许 UI 重试。
+ */
+export function loadModuleScript(id: string, url: string): Promise<void> {
+  if (isModuleRegistered(id)) return Promise.resolve()
+  const existing = scripts.get(url)
+  if (existing !== undefined) return existing
+  const pending = new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = url
+    script.async = true
+    script.onload = () => {
+      if (isModuleRegistered(id)) resolve()
+      else reject(new Error(`[betterSidebar] 脚本已加载但没有登记模块 ${id}：${url}`))
+    }
+    script.onerror = () => reject(new Error(`[betterSidebar] 插件脚本加载失败：${url}`))
+    document.head.appendChild(script)
+  }).catch((error: unknown) => {
+    scripts.delete(url)
+    throw error
+  })
+  scripts.set(url, pending)
+  return pending
+}
+
 /** 仅测试用：清空登记与求值缓存。 */
 export function resetModuleLoaderForTests(): void {
   registered.clear()
   evaluated.clear()
+  scripts.clear()
   loaderTable = undefined
 }

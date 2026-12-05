@@ -16,6 +16,18 @@ const renderT = (ui: ReactElement, lang: "zh" | "en" | "zh-TW" = "zh") => {
   return render(<LocaleProvider>{ui}</LocaleProvider>);
 };
 
+const openDeliverableMenu = (name: string) => {
+  if (screen.queryByRole("menu") !== null) fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(screen.getByRole("button", { name: `${name} · 更多产物操作` }));
+};
+
+const deliverableAction = (name: string, label: string): HTMLElement => {
+  const existing = screen.queryByRole("menuitem", { name: label });
+  if (existing !== null) return existing;
+  openDeliverableMenu(name);
+  return screen.getByRole("menuitem", { name: label });
+};
+
 // P4-H7：en 字典按需加载——i18n describe 的 en 断言前先等 chunk 就绪（其余 describe 不受影响）
 beforeAll(() => loadLocale("en"));
 
@@ -40,6 +52,28 @@ describe("DeliverablesPanel 会话产物面板", () => {
   it("无交付文件时显示空状态", () => {
     renderT(<DeliverablesPanel items={[]} onOpenFile={() => {}} />);
     expect(screen.getByText(/暂无交付文件/)).toBeTruthy();
+  });
+
+  it("产物卡片常显路径与轮次，并提供固定的更多操作入口", () => {
+    const view = renderT(
+      <DeliverablesPanel
+        items={[{ path: "exports/成本测算.xlsx", sourceId: "a1", turn: 3 }]}
+        sessionPath="panel-layout.jsonl"
+        onOpenFile={() => {}}
+      />,
+    );
+    const card = screen.getByText("成本测算.xlsx").closest(".office-file-card--panel") as HTMLElement;
+    expect(card).not.toBeNull();
+    expect(card.querySelector(".office-deliverable-panel__path")?.textContent).toBe("exports/成本测算.xlsx");
+    expect(card.querySelector(".office-deliverable-panel__meta")?.textContent).toContain("第 4 轮");
+    expect(screen.getByRole("button", { name: "成本测算.xlsx · 更多产物操作" })).toBeTruthy();
+    expect(view.container.querySelector(".office-deliverable-panel__actions")).toBeNull();
+    expect(view.container.querySelector(".deliverables-panel__identity")).toBeTruthy();
+    expect(view.container.querySelector(".deliverables-panel__actions")).toBeTruthy();
+    expect(view.container.querySelectorAll(".deliverables-panel__item")).toHaveLength(1);
+    const progress = screen.getByRole("progressbar", { name: "验收状态" });
+    expect(progress.getAttribute("aria-valuenow")).toBe("0");
+    expect(progress.getAttribute("aria-valuemax")).toBe("1");
   });
 
   it("编辑过的文件显示「已更新」徽标", () => {
@@ -95,7 +129,7 @@ describe("DeliverablesPanel 会话产物面板", () => {
         onLocateSource={(turn) => calls.push(turn)}
       />,
     );
-    fireEvent.click(screen.getByTitle("跳转到生成它的消息"));
+    fireEvent.click(deliverableAction("成本测算.xlsx", "跳转到生成它的消息"));
     expect(calls).toEqual([2]);
   });
 
@@ -109,7 +143,7 @@ describe("DeliverablesPanel 会话产物面板", () => {
         onRevealInTree={onRevealInTree}
       />,
     );
-    fireEvent.click(screen.getByTitle("树中定位：在文件树中展开并高亮该文件"));
+    fireEvent.click(deliverableAction("成本测算.xlsx", "树中定位"));
     expect(onRevealInTree).toHaveBeenCalledTimes(1);
     expect(onRevealInTree).toHaveBeenCalledWith("exports/成本测算.xlsx");
   });
@@ -121,7 +155,8 @@ describe("DeliverablesPanel 会话产物面板", () => {
         onOpenFile={() => {}}
       />,
     );
-    expect(screen.queryByTitle("树中定位：在文件树中展开并高亮该文件")).toBeNull();
+    openDeliverableMenu("成本测算.xlsx");
+    expect(screen.queryByRole("menuitem", { name: "树中定位" })).toBeNull();
   });
 
   it("图片产物渲染缩略图，非图片保留类型图标", async () => {
@@ -224,6 +259,11 @@ describe("DeliverablesPanel 版本时间线（v4.28 B1）", () => {
     // 初始收起
     expect(screen.queryByTestId("version-timeline")).toBeNull();
     fireEvent.click(screen.getByTitle("会话内更新了 2 次（产物版本时间线）"));
+    expect(
+      screen.getByTitle("会话内更新了 2 次（产物版本时间线）")
+        .closest(".deliverables-panel__item")
+        ?.classList.contains("deliverables-panel__item--expanded"),
+    ).toBe(true);
     // mock 3 条证据卡中仅 ev_1003 带 baselinePath → 时间线 1 行
     const rows = await screen.findAllByTestId("version-timeline-row");
     expect(rows).toHaveLength(1);
@@ -666,11 +706,11 @@ describe("DeliverablesPanel 验收状态（A1 交付验收闭环）", () => {
       />,
     );
 
-  // 行作用域取按钮：产物行 .group 容器内按 title 定位（多行同款按钮互不干扰）
-  const rowBtn = (rowText: string, title: string) => {
-    const row = screen.getByText(rowText).closest(".group");
-    expect(row).not.toBeNull();
-    return row!.querySelector(`button[title="${title}"]`);
+  const rowBtn = (rowText: string, title: string) =>
+    deliverableAction(rowText, title);
+  const queryRowBtn = (rowText: string, title: string) => {
+    openDeliverableMenu(rowText);
+    return screen.queryByRole("menuitem", { name: title });
   };
 
   const savedMap = () =>
@@ -701,13 +741,13 @@ describe("DeliverablesPanel 验收状态（A1 交付验收闭环）", () => {
     expect(rec?.at).toBeGreaterThan(0);
     // 已标记行操作位换「重新查看」
     expect(rowBtn("成本测算.xlsx", "重新查看")).toBeTruthy();
-    expect(rowBtn("成本测算.xlsx", "标记已验收")).toBeNull();
+    expect(queryRowBtn("成本测算.xlsx", "标记已验收")).toBeNull();
   });
 
   it("要求修改：徽标变「要求修改」且 localStorage 记 redo；汇总只数已验收", () => {
     renderAcceptPanel();
     fireEvent.click(rowBtn("方案.docx", "要求修改") as HTMLElement);
-    expect(screen.getByText("要求修改")).toBeTruthy();
+    expect(screen.getByTestId("deliverable-accept-badge").textContent).toContain("要求修改");
     expect(savedMap()["acc-sess.jsonl::.gaea/exports/方案.docx"].status).toBe("redo");
     expect(screen.getByText("已验收 0/2")).toBeTruthy();
   });
@@ -719,7 +759,7 @@ describe("DeliverablesPanel 验收状态（A1 交付验收闭环）", () => {
     fireEvent.click(rowBtn("成本测算.xlsx", "重新查看") as HTMLElement);
     expect(screen.queryByText("已验收")).toBeNull(); // open 不显示徽标
     expect(savedMap()["acc-sess.jsonl::exports/成本测算.xlsx"]).toBeUndefined();
-    expect(rowBtn("成本测算.xlsx", "标记已验收")).toBeTruthy();
+    expect(queryRowBtn("成本测算.xlsx", "标记已验收")).toBeTruthy();
     expect(rowBtn("成本测算.xlsx", "要求修改")).toBeTruthy();
     expect(screen.getByText("已验收 0/2")).toBeTruthy();
   });

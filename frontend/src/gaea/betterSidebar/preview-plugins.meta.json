@@ -1,0 +1,56 @@
+{
+  "vendor": "dsh-preview-plugins",
+  "plugins": [
+    {
+      "family": "office",
+      "package": "@huanlin/dsh-plugin-better-sidebar-plugin-office",
+      "version": "0.2.0",
+      "upstream": "HuanLinOTO/dsh-plugin-better-sidebar-plugin-office",
+      "license": "AGPL-3.0",
+      "moduleId": "@huanlin/dsh-plugin-better-sidebar-plugin-office",
+      "clientUrl": "/vendor/dsh-preview-plugins/office.js",
+      "file": "office.js",
+      "bytes": 20497942,
+      "sha256": "75c3cb74b7d91ccba70964c0e7c5cd561eaa12b1d74011d763b2d7ab81b50584",
+      "licenseFile": "office.LICENSE",
+      "licenseSha256": "abc76eadf851483c0cf2e1a1cbc257963b44d402fb8c84f17a7af3dd6293ac1e",
+      "embeddedLicenses": [
+        {
+          "package": "exceljs",
+          "version": "4.4.0",
+          "license": "MIT",
+          "licenseFile": "exceljs.LICENSE",
+          "licenseSha256": "2ed526b7e7c7681dc2347995b5036ddf73dc27d0539cdea59b6d4a72b63a57a0"
+        }
+      ]
+    },
+    {
+      "family": "audio",
+      "package": "@huanlin/dsh-plugin-better-sidebar-plugin-audio",
+      "version": "0.1.0",
+      "upstream": "HuanLinOTO/dsh-plugin-better-sidebar-plugin-audio",
+      "license": "MIT",
+      "moduleId": "@huanlin/dsh-plugin-better-sidebar-plugin-audio",
+      "clientUrl": "/vendor/dsh-preview-plugins/audio.js",
+      "file": "audio.js",
+      "bytes": 113131,
+      "sha256": "54dedae6d28992c7dbed798ef972bbe3ab69b5b84a6dfe2311aaadcf883cf8af",
+      "licenseFile": "audio.LICENSE",
+      "licenseSha256": "990226073de694f57be09c78524236bba28e3bfcb4ff81e1f4bb538ec76145df"
+    },
+    {
+      "family": "video",
+      "package": "dsh-video-preview",
+      "version": "0.1.5",
+      "upstream": "zemul/dsh-video-preview",
+      "license": "MIT",
+      "moduleId": "dsh-video-preview",
+      "clientUrl": "/vendor/dsh-preview-plugins/video.js",
+      "file": "video.js",
+      "bytes": 7795,
+      "sha256": "1b0b9339c8f70f5e417e4819b50c6383e4740d704060590b75e4d4a5009c2c7d",
+      "licenseFile": "video.LICENSE",
+      "licenseSha256": "1126322e2cc8d165adc4c792eeb195717de2bcc7b39be1ce77959d78e87ef685"
+    }
+  ]
+}

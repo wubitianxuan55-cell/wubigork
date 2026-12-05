@@ -57,7 +57,7 @@ describe("workspaceTabs 清单完整性（任务已迁主区编队）", () => {
     // GenUI 蒸馏：会话 UI 面板 Tab（v4.x 新增）
     const ui = WORKSPACE_TABS.find((t) => t.id === "ui");
     expect(ui).toBeTruthy();
-    expect(ui!.label).toBe("UI");
+    expect(ui!.label).toBe("交互面板");
     expect(ui!.defaultEnabled).toBe(true);
     // 2026-11-14 CAD 图纸回归右栏：可选使用红线沿用（master-plan「可选使用」
     // ——默认不占右栏位，经欢迎卡管理开关/＋下拉/文件打开链启用）。

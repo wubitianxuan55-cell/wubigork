@@ -2,6 +2,7 @@
    超限占位。vendor 组件样式由其自带 CSS modules 承载，令牌桥见 dswTokens.css。 */
 .gui-panel-chip {
   display: inline-flex;
+  min-height: 30px;
   align-items: center;
   gap: 6px;
   margin: 4px 0;
@@ -11,6 +12,61 @@
   background: color-mix(in srgb, var(--color-primary, #7d8cff) 8%, transparent);
   color: var(--color-primary, #7d8cff);
   font-size: 11.5px;
+}
+
+button.gui-panel-chip {
+  cursor: pointer;
+  font-family: inherit;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+button.gui-panel-chip:hover {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--color-primary, #7d8cff) 62%, transparent);
+  background: color-mix(in srgb, var(--color-primary, #7d8cff) 13%, transparent);
+}
+
+button.gui-panel-chip:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-primary, #7d8cff) 58%, transparent);
+  outline-offset: 2px;
+}
+
+.gui-panel-chip__action {
+  color: inherit;
+  font-weight: 650;
+  opacity: 0.82;
+}
+
+.gui-panel-pin {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  margin: 4px 0 0;
+  padding: 3px 9px;
+  border: 1px solid var(--color-border, rgba(128, 128, 128, 0.36));
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-secondary, inherit);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.gui-panel-pin:hover {
+  border-color: color-mix(in srgb, var(--color-primary, #7d8cff) 48%, transparent);
+  background: color-mix(in srgb, var(--color-primary, #7d8cff) 8%, transparent);
+  color: var(--color-primary, #7d8cff);
+}
+
+.gui-panel-pin:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-primary, #7d8cff) 58%, transparent);
+  outline-offset: 2px;
 }
 /* 围栏解析失败的降级面（markdownFence GenuiMarkdownFence）：渲染在
    markdown 流里，走全局令牌兜底。 */

@@ -13,10 +13,12 @@
 
 import type { ReactNode } from "react";
 import { UpstreamBlock } from "./adapter/UpstreamBlock";
-import { resolveGenuiFenceBody } from "./adapter/resolve";
+import { resolveGenuiFenceBody, resolveGenuiFenceBodyStreaming } from "./adapter/resolve";
 import { genuiSourceExceedsLimit, genuiPlaceholderUrl } from "./sourceGate";
 import { genuiStateKey } from "./fingerprint";
+import { genuiNeedsWidePanel } from "./panelLayout";
 import type { GenuiScope } from "./scope";
+import type { GenuiSpec } from "./vendor/client/spec.ts";
 
 /** 围栏标签：genui 主用 + dsh-ui 兼容别名（2026-09 拍板保留）。 */
 export const GENUI_FENCE_LANGS: ReadonlySet<string> = new Set(["genui", "dsh-ui"]);
@@ -105,15 +107,50 @@ export function splitGenuiFences(text: string): GenuiFenceSplit {
   return { segments, fenceIndex };
 }
 
+export interface GenuiPanelPublish {
+  readonly fenceNo: number;
+  readonly spec: GenuiSpec;
+  /** 围栏尚未闭合；replace 面板可提前刷新，append 必须等闭合。 */
+  readonly live: boolean;
+}
+
+/**
+ * 从整条消息中提取可投递到会话面板的规格。未闭合围栏允许 tier-1 局部解析，
+ * 因此面板可随生成逐步刷新；append 仍只接受闭合后的最终体，避免重复累计。
+ */
+export function collectGenuiPanelPublishes(text: string): GenuiPanelPublish[] {
+  if (genuiSourceExceedsLimit(text)) return [];
+  const publishes: GenuiPanelPublish[] = [];
+  for (const seg of splitGenuiFences(text).segments) {
+    if (seg.kind !== "fence") continue;
+    const resolution = seg.closed
+      ? resolveGenuiFenceBody(seg.body)
+      : resolveGenuiFenceBodyStreaming(seg.body);
+    const spec = resolution.spec;
+    if (spec?.panel !== true) continue;
+    // append 标记可能排在 JSON 后段，解析器尚未看到时不能先把旧面板误当成
+    // replace 覆盖；对原始正文提前识别，整个未闭合阶段都等最终体。
+    if (!seg.closed && (spec.append === true || /"append"\s*:\s*true\b/.test(seg.body))) continue;
+    publishes.push({ fenceNo: seg.fenceNo, spec, live: !seg.closed });
+  }
+  return publishes;
+}
+
 export function GenuiMarkdownFence({
   code,
   stateKey,
   /** office 对 panel:true 规格只渲染占位 chip（发布动作由宿主面板层负责）。 */
   panelRender = "block",
+  /** chip 模式下点击可展开右栏交互面板。 */
+  onOpenPanel,
+  /** 普通内联组件一键固定到右栏交互面板。 */
+  onPinPanel,
 }: {
   code: string;
   stateKey?: string;
   panelRender?: "block" | "chip";
+  onOpenPanel?: (options?: { wide?: boolean }) => void;
+  onPinPanel?: (spec: GenuiSpec) => void;
 }) {
   if (genuiSourceExceedsLimit(code)) {
     return (
@@ -143,7 +180,19 @@ export function GenuiMarkdownFence({
   if (spec.panel === true && panelRender === "chip") {
     return (
       <>
-        <div className="gui-panel-chip">已更新 UI 面板</div>
+        {onOpenPanel === undefined ? (
+          <div className="gui-panel-chip" role="status">已更新交互面板</div>
+        ) : (
+          <button
+            type="button"
+            className="gui-panel-chip"
+            onClick={() => onOpenPanel({ wide: genuiNeedsWidePanel(spec) })}
+            aria-label="打开交互面板"
+          >
+            已更新交互面板
+            <span className="gui-panel-chip__action" aria-hidden="true">打开</span>
+          </button>
+        )}
         {tailWarn}
       </>
     );
@@ -151,6 +200,16 @@ export function GenuiMarkdownFence({
   return (
     <>
       <UpstreamBlock spec={spec} stateKey={stateKey} />
+      {spec.panel !== true && onPinPanel !== undefined && (
+        <button
+          type="button"
+          className="gui-panel-pin"
+          onClick={() => onPinPanel(spec)}
+          aria-label="固定到右侧交互面板"
+        >
+          固定到右侧面板
+        </button>
+      )}
       {tailWarn}
     </>
   );

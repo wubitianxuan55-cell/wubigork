@@ -23,3 +23,16 @@ export function resolveGenuiFenceBody(body: string): GenuiFenceResolution {
     unconsumedText: r.unconsumedText,
   };
 }
+
+/**
+ * 流式中的未闭合围栏：只允许 tier-1 解析与已完整节点的局部修复，不采用回合结束
+ * 才合法的 tier-2 补全。面板可据此边生成边刷新，append 仍只认闭合后的最终体。
+ */
+export function resolveGenuiFenceBodyStreaming(body: string): GenuiFenceResolution {
+  const r = resolveFence(body, { settled: false });
+  return {
+    spec: r.spec,
+    errors: r.processed?.errors ?? [],
+    unconsumedText: r.unconsumedText,
+  };
+}

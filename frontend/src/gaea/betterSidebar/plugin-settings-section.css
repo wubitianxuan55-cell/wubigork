@@ -1,0 +1,71 @@
+/* 官方 Side card 设置分区的宿主外框；参数控件本身保持上游 CSS Module 样式。 */
+
+.workspace-plugin-settings {
+  --ps-accent: var(--gaea-glow, var(--accent));
+  --ps-border: var(--dsw-alias-border-l1, var(--border-soft, var(--md-sys-color-outline-variant)));
+  --ps-surface: var(--dsw-alias-bg-layer-2, var(--md-sys-color-surface-container));
+  --ps-muted: var(--dsw-alias-label-secondary, var(--fg-dim, var(--md-sys-color-text-secondary)));
+  min-width: 0;
+  color: var(--dsw-alias-label-primary, var(--fg, var(--md-sys-color-text)));
+}
+
+.workspace-plugin-settings > * {
+  min-width: 0;
+}
+
+.workspace-plugin-settings__state {
+  display: flex;
+  min-height: 132px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 22px;
+  border: 1px solid var(--ps-border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ps-surface) 72%, transparent);
+  color: var(--ps-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.workspace-plugin-settings__state--error {
+  flex-direction: column;
+  color: var(--dsw-alias-state-error-primary, var(--error, var(--md-sys-color-error, currentColor)));
+}
+
+.workspace-plugin-settings__state--error strong {
+  color: inherit;
+  font-size: 14px;
+}
+
+.workspace-plugin-settings__state--error span {
+  max-width: 620px;
+  line-height: 1.55;
+}
+
+.workspace-plugin-settings__mark {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--ps-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ps-accent) 12%, transparent);
+  animation: workspace-plugin-settings-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes workspace-plugin-settings-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-plugin-settings__mark {
+    animation: none;
+  }
+}

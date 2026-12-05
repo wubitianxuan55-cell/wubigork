@@ -1,3 +1,81 @@
+## 2026-12-05 右栏手写 Office 浏览回退退役（已重装机）
+
+- **用户令**：「很好，我们手搓的office浏览可以删除了」。本刀把 Gaea 主预览 / 右侧工作台里 DOCX / XLSX / PPTX 的原生 viewer 回退路径拔除，Office 扩展名只进入上游 DSH viewer；插件宿主未就绪、运行时禁用、viewer 未认领或组件异常时，页面明确显示插件错误与重试，不再出现「切回 Gaea 原生预览」。
+- **代码收口**：`FilePreview.tsx` 删除 `DocxPreview / XlsxPreview / PptxOutline / PptxEditPanel` 的 Office 渲染接线，以及原生兜底状态、PPTX 页锚点/编辑面板状态；Office 插件路由不再依赖 `previewPlugins.enabled` 预判，确保插件关闭时也不会先落到旧 viewer。PDF 浏览器原生查看与它的页面兜底保持独立。
+- **测试**：`FilePreview + previewPlugins` **32/32**；新增「Office 插件不可用时不回退 Gaea 手写预览」断言，旧 PPTX 原生缩略/大纲/懒加载用例随回退链退役删除。`tsc -b`、目标 ESLint 均通过。
+- **构建装机**：前端生产构建 **7058 modules / 31.19s**；ucrt64 + `CGO_ENABLED=1` + 系统 TMP/TEMP 下 Wails **42.372s**（bindings 未跳过）；正式路径冒烟 `/api/health` 200。装机 PID **35900**（启动 21:22:14），exe SHA256 **`C9D0D68A4686361DEE9E96EAE9B7437FCB85EC9578725C84E1834EDFD7E3F65D`**；`build/bin` 与 `C:\AI\gaea-app` 四件逐项一致。
+- **真机验收**：新装机版右侧面板重新打开 `交付/黄甲竣工报告待补资料清单(1).xlsx`，Univer 工作表、样式、公式栏与标签正常，说明删除回落链未影响上游 Office 渲染。
+- **边界**：资料库 `FilePreviewModal` 与文学板块仍引用各自的原生 Office 组件，属于独立预览入口；本刀只退役办公主预览 / 右栏这块。未提交、未 push、未另打独立包。
+
+## 2026-12-05 右栏 Office / PDF 上游预览收口（已装机）
+
+- **用户令**：「默认使用上游插件打开 office 文件，gaea 原生本来就是复刻上游的，可以退役了」；随后指出「XLSX 打开没有格式渲染」「PDF 也是」。
+- **默认路线**：DOCX / XLSX / PPTX 不再显示「插件预览 / Gaea 原生」切换，右侧面板默认直接挂 DSH Office 0.2.0 viewer；Gaea 原生 Office 仅在插件不可用、viewer 未认领或运行时异常时内部兜底。PDF 改走 DSH 同款浏览器原生 PDF 查看：先经 `/sidebar/file` 取字节，再以 `application/pdf` Blob URL 交给 iframe，保留字体、矢量、分页、搜索与缩放。
+- **XLSX 根因与增强**：原上游 `xlsx-to-univer.ts` 只搬值和公式，明确不映射字体、填充、边框等样式，所以问题不在 Gaea 挂载。增强版在 `C:\AI\re\dsh-plugin-better-sidebar-plugin-office` 基线 `fbafdc6f8b1bb55a95fdd66f3f7ad9974b8aea75` 上新增 `exceljs-to-univer.ts`，用 ExcelJS 读 OOXML 样式并映射字体/字号/粗斜体/下划线/颜色、填充、四边及多种边框、水平/垂直对齐、自动换行、数字格式、行列宽高与隐藏、合并单元格、隐藏工作表和冻结窗格。
+- **插件产物**：`frontend/public/vendor/dsh-preview-plugins/office.js` 为增强 bundle，20,497,942 B，SHA256 `75C3CB74B7D91CCBA70964C0E7C5CD561EAA12B1D74011D763B2D7AB81B50584`；ExcelJS 4.4.0 MIT 许可证同步为 `exceljs.LICENSE`，同步脚本已支持 `embeddedLicenses` 离线锁定并通过 `--check`。
+- **真机验收**：装机版 PID **44580**（启动 21:03:08）右侧面板实际打开 `D:\新工作\bangong\黄甲\交付\黄甲竣工报告待补资料清单(1).xlsx`，已目检标题字体/字号、深蓝表头、单元格填充、细边框、列宽、行高、自动换行与多工作表；同窗打开 `D:\新工作\bangong\黄甲\双流黄甲金具厂地块土壤修复方案（报批版）.pdf`，浏览器原生查看器显示 294 页封面、字体、矢量印章、分页工具栏与缩放控件。
+- **验证与装机位**：FilePreview + previewPlugins 定向 **37/37**，`tsc -b`、前端生产构建、Wails 构建和正式路径冒烟均通过。`build/bin` 与 `C:\AI\gaea-app` 四件逐项一致：`gaea.exe` `AE8AA04712F14044095BD9B181166D000C09F044487DF8946FD4EFE4EF257091`、`onnxruntime.dll` `68D0D5F502BE4509E2A16F932627A95137D748B2FAE519027F80125C0B1F550B`、`sherpa-onnx-c-api.dll` `7E68A48E07AEC932F19193E9A6E11EDF3B7DE6EE80B5275C61AE2E1A59DF99F6`、`sherpa-onnx-cxx-api.dll` `D4095D10DD1A170086337D9845276022BCF0A559AEC71B3254629A6498BADDF4`。
+- **边界**：未提交、未 push、未另打独立源码/ZIP 包；装机版仍为主树日常构建。
+
+## 2026-12-05 右栏双格分栏、全屏与 DSH 预览插件补齐（已装机）
+
+- **用户令**：「像 DSH 一样，右侧面板增加分栏和全屏」；随后追加安装 DSH-better-sidebar 推荐的 Office / 音频 / 视频预览插件，并比较 Office 预览方案。
+- **分栏状态**：办公 / 文学两份 `paneTabs` 均扩为最多 `primary` / `secondary` 两格；分栏把当前激活页签移入右格，`focusedPane` 决定新页签落点，右格关闭最后一页自动合并。分隔条比例锁在 20%–80%，支持拖拽与键盘左右键每次 3%；分栏、比例、焦点和全屏均随会话快照持久化。
+- **工作台交互**：新增分栏 / 合并分栏与全屏 / 退出全屏按钮；宽度不足 560px 禁用分栏。两格各自渲染页签栏和正文，`PluginTabStack` 新增 `onlyTabs` 分格挂载，插件控制器跟随 `focusedPaneActive`，避免同一插件页重复挂载。全屏隐藏对话与主区预览、保留左侧全局导航，关闭右栏自动退出。
+- **DSH 插件安装**：DSH `web` profile 安装并锁定 `@huanlin/dsh-plugin-better-sidebar-plugin-office@0.2.0`、`@huanlin/dsh-plugin-better-sidebar-plugin-audio@0.1.0`、`dsh-video-preview@0.1.5`。首次安装被 pnpm 供应链策略拦在 `protobufjs` postinstall；只把该包加入 `allowBuilds` 白名单，重跑后依赖、锁文件与 postinstall 全部完成。
+- **Office 对比**：DSH 插件是通用、自包含的只读预览（docx-preview / Univer / pptx-renderer），优势是独立加载、xlsx 表格交互和 pptx 不依赖 LibreOffice；gaea 自有预览与交付链结合更深（Word 大纲与批注队列、xlsx 公式栏/虚拟滚动/选区引用/图表转 Word/PPT、pptx 逐页 PDF 大纲与改页、版本对比和验收），因此 gaea 工作流整体更好，DSH 插件更适合独立 DSH 编辑器和通用文件浏览。音视频基础能力原本已有；新插件补的是音频波形/频谱/A-B 循环和音视频 HTTP Range 流式拖动。
+- **验证**：分栏 / 全屏相关 6 文件 **71/71**；`tsc -b` 与目标 ESLint 0；前端生产构建 **7056 modules / 28.24s**；Wails **1m55.245s**，bindings 正常生成；正式路径冒烟 `/api/health` 200。装机 PID **45992**（启动 19:59:09，晚于构建 19:59:01），exe SHA256 **`AC6E53B27AAD240F32F76E2042EFBFD67ED356D987493F270C480AC6BA93D6C0`**，build/bin 与 `C:\AI\gaea-app` 四件哈希一致。真机已实际点开“分栏”和“全屏”：双格出现、对话区隐藏、按钮切换为“退出全屏”。
+- **边界**：本轮仍是主树日常构建装机，未提交、未 push、未打独立包；插件装在外部 `C:\AI\dsh\home\profiles\web`，不进入 gaea 安装包。DSH 临时运行实例已关闭，3092 端口无残留监听。
+
+## 2026-12-05 右栏产物卡片与面板布局优化（已装机）
+
+- **用户令**：「下一步，优化产物卡片」→ 明确为右侧工作台里的会话产物卡；随后追加「优化产物面板布局」「变宽时产物变 2 列，文件变更区域的 UI 优化」。
+- **卡片**：办公 / 文学共用同一套结构——类型徽标、常显文件名与路径、轮次/登记时间、版本入口、固定“更多产物操作”菜单。旧 hover-only 操作轨移除；菜单保留跳源消息、树中定位、复制路径、外部打开、资源管理器定位和验收操作。轮次改走 `backendTurnOf`，不再出现“第 0 轮”；版本和时间按原登记口径保留。
+- **产物布局**：卡片改为类型徽标 / 正文 / 横向工具簇三列，最小高度 64px；标题与操作分组，窄于 460px 自动折成两行，340px 下自动弹出仅留状态点；验收汇总下增加 2px 进度线。产物/变更 `MergedPanel` 新增 compact 次区，产物主区由约 55% 提升到约 62%，文件变更封顶 38%。容器到 **700px** 时产物列表自动两列，版本时间线展开时 `grid-column: 1 / -1` 横跨两列。
+- **文件变更界面**：头部汇总、可横向滚动的类型筛选、写入 / 编辑 / 读取三组卡片；文件行常显相对路径，统一文件图标、名称层级和次数胶囊；宽栏三组并排，窄栏单列，展开 diff 仍在组内局部展开。
+- **输入框停靠条下线**：按用户令删除办公 / 文学两套 `DeliverablesDock` 挂载、组件、单测与 `.office-delivery-dock` / compact 卡样式；输入框上方不再占位。右侧产物页保留为唯一常驻入口，消息尾部交付卡不删。
+- **验证**：最终定向停靠条下线 / 产物 / 变更 / 文学 **4 文件 63/63**；`tsc -b`、目标 ESLint、本轮文件 diff 卫生通过；前端 build **7056 modules / 42.78s**；Wails **1m37.225s**；正式 `build/bin` 冒烟 `/api/health` 200。右侧实际界面已在 in-app browser 走查：宽栏演示产物 2 列，文件变更三组并排，输入框上方无交付停靠条。
+- **装机**：PID **40464**，启动 19:26:24 晚于构建 19:26:17；`gaea.exe` SHA256 **`266AF63640A1012B8AF2E2698D2CF9BE6ED34B73CB9C35E4ABEFE794D6562CC1`**，`build/bin` / `C:\AI\gaea-app` 四件哈希逐项一致。界面临时预览保持 `http://127.0.0.1:5175/?mock=1`。
+- **边界**：仍按主树日常构建，未提交、未打独立包；真实历史会话的 6 卡场景已目检，模拟流 2 卡场景已实跑。
+
+## 2026-12-05 Strata 0.2.27 + Qwen4-35B-A3B 官方 Ultra 包（strata-q4-lite 形状引擎）
+
+- **用户令**：「给gaea安装strata0.2.27并配上官方的ultra版本的Qwen4-35B-A3B」＋「strata-q4-lite Qwen4专属引擎」。
+- **仓升级**：`C:\AI\gaea-ENGINES\strata\repo` 由 v0.2.20 → `git fetch --tags` + `checkout -f v0.2.27`（旧本地改动存 `..\pre-0.2.27-local.patch`）；0.2.27 引擎零改动，Qwen4 走独立形状引擎 `strata-q4-lite 0.1.74`，原 `strata` 引擎不动。
+- **模型文件**：官方 HF `strata-engine/Qwen4-35B-A3B-Strata` → `C:\AI\models\qwen4-35b-a3b-strata`：Ultra 28,078,309,376 / PLE-Q8_0 21,760,423,792 / MTP 375,226,368，三者 SHA256 与官方 pinned 值逐一相符。直连 HF 单流仅 0.1MB/s，改 8 路 Range 并行（~10MB/s）下载约 2h。
+- **引擎安装**：`setup.py --family qwen4-35b-a3b --model Ultra --ple q8 --vision no --yes --no-start` → 组件落 `repo\engine\0.1.74-windows-x86_64-hip-rdna3`（archs 含 gfx1151），分词器 `repo\packs\qwen4-35b-a3b-ultra\tokenizer`，官方运行配置 `repo\terminal\strata-qwen4-35b-a3b-ultra.json`。
+- **gaea 接线**：`internal/app/strata_proc.go` 新增档位 `qwen4_ultra`（Label「qwen4-35b-a3b Ultra（Strata .strata 官方包）」、ModelID `qwen4-35b-a3b-ultra`、Config `strata-qwen4-ultra.json`）+ `strataServeConfigs` 注册 + `strataProfileFromModels` 认 qwen4/ultra + `strataQwenKeepResident` 放宽到任意已知档 + `strataColdStartOnly` / `strataStartWaitFor`(900s) / `strataColdStartSecondsFor`(300s)；仓根 `strata-qwen4-ultra.json` = 官方配置改 8091 端口与日志路径。
+- **实测**（8091，`--max-ctx 131072 --kv int8 --mtp ... --spec 2`）：加载 11.2s，专家 10,240 全进 VRAM（23.27 GiB）+ trunk 2.77 GiB；decode 33 tok/s、prompt ~106 tok/s；`/v1/models` 返回 `qwen4-35b-a3b-ultra`（context 131072）；中文回答与 reasoning_content 正常。
+- **注意**：① 思考默认 High，短 `max_tokens` 会被推理烧光（24 token 实测无正文）；gaea 的 strata 预算守护会抬到 4096，直连 curl 时要给够。② 0.2.27 在 NVIDIA/AMD 上 Qwen4 还不读图（官方称 0.2.28），故 `--vision no`。③ Ultra+PLE-Q8 约 50GB，本机 63.6GB 内存够但余量小；紧时换 PLE-Q4（11.52GB）。
+- 装机版 gaea（16:41 构建）已含该档位——并行 bettersidebar 线的提交 `8b64f3ce` 一并带走了 `strata_proc.go` 改动；注释对齐另提 `57f6a7a7`。
+
+- **Compact 档（2026-12-05 20:35 用户令）**：Ultra 实测 29 t/s 判为不适合日常，补官方 Compact（11.49GB，HF 被限速后改走 ModelScope 单流 24MB/s，6.5 分钟下完，SHA256 与官方 pinned 一致）。实测：载入 **3.0s**（Ultra 14s）、显存 **8.00GiB**（Ultra 23.27）、prefill 203/468/445/428 t/s（4K/16K/32K，Ultra 为 160/328/308/304）、decode **33.7/31.4/30.9/23.5 t/s**（Ultra 29.7/26.1/26.4/21.6）。**decode 只涨 13%**——同机 llama.cpp UD-Q4_K_M 是 48.6 t/s，说明 q4-lite 在 Windows 上受每 token 宿主开销制约（解码时约 2.5 个 CPU 核在忙），不是单纯带宽；MTP 依旧 draft 0。gaea 侧新增 `qwen4_compact` 档（提交 `438f01c5`），干净工作树构建 + 装机 + 冒烟 200 通过，装机版 exe `9952C318`。
+- **2026-12-05 21:20 用户令：llama qwen4 档默认上下文提到 128K**（`qwen4CtxSize` 65536→131072，提交 `23e4a563`；`qwen35_proc_test` 两处断言同批改到 131072 并通过），与 Strata Compact 对齐，不再需要临时 `--ctx-size`。
+- **2026-12-05 21:10 llama.cpp 同机对照实测**（同 prompt 文本、同 ctx 131072、唯一 tag 排除缓存）：llama-server 1.1.1-dev b12977 + UD-Q4_K_M + MTP 外挂 draft → prefill 832/878/796 t/s、decode 48.3/46.5/51.4 t/s、**draft 76–89 生效**；Strata Compact 为 468/445/428 与 31.4/30.9/23.5、draft 0。即 llama 解码 1.5×、预填 1.8–2×、32K 解码 2.2×。结论：这台机器上 Qwen4 要“可用速度”只能走 llama.cpp；数据存 `C:\AI\re\strata-qwen4-0.2.27\bench\llama-qwen4-128k.json`，README §4.1 有对照表。
+- **2026-12-05 20:58 用户令：删 Ultra、只留 Compact**。Ultra 包 28,078,309,376（`63c6473c…5438`）已删，盘面回收 28GB；gaea 档位只留 `qwen4_compact`（提交 `4b54f1d8`），冷启动守卫随之放开（Compact 3s 可请求内热启动）。干净工作树重构建 + 装机 + 冒烟 200，装机版 exe `AA616BE9`。记录：`C:\AI\re\strata-qwen4-0.2.27\README.md`（含文件 SHA256、实测表、MTP 证据、上游 issue 链接），已登记 `C:\AI\re\README.md` §二。速度问题按用户决定等社区/上游。
+- **性能实测（2026-12-05 19:00–19:50，直连 8091 /v1）**：加载 11–18s；Ultra+PLE-Q8 占 experts 23.27GiB + trunk 2.77GiB（KV int8 10,560B/token）；prefill 160 t/s（短）/ 328 / 308 / 304 t/s（4K/16K/32K），decode 28.0 / 26.1 / 26.4 / 21.6 t/s，32K+128 生成 77s；thinking High 22.1 t/s。MTP 侧车载入 203MiB 但 `draft_n` 恒 0（auto / on / off 与 `--spec 4 --spec-min-p 0.5` 都试过），开关差异在噪声内。原始每轮 timings：`C:\AI\re\strata-qwen4-ultra-0.2.27\bench\bench.json`；对照 llama.cpp qwen4 GGUF 档同机 tg128 48.6 t/s。
+
+## 2026-12-05 UI 交互面板“看不见”根修 + 可用性完善（已装机）
+
+- **用户令**：「优化完善它，现在什么看不见」→ 澄清目标是对话中 `panel:true` 围栏投递的右侧 UI 交互面板。
+- **根因**：`panel:true` 原先只写入隐藏的会话 store；右栏没有自动展开，对话里的“已更新 UI 面板”也是不可点击的静态 `<div>`。旧实现还只发布已闭合围栏，流式生成期间看不到任何内容。
+- **可见闭环**：未闭合 replace 围栏走 `settled:false` 局部解析并逐帧刷新；首次生成自动展开右栏、聚焦“交互面板”，复杂组件按内容自动抬宽。已有面板的后续更新不抢前台；关闭后可点对话里的“已更新交互面板”入口重新打开。普通内联 GenUI 新增“固定到右侧面板”。
+- **状态正确性**：面板交互 stateKey 改为“会话 + 交互结构签名”；字段身份/动作不变时保留输入，结构变化时自动换新状态，避免旧答案串表单。清空面板同步清表单/锁定/多选状态。新增最多 20 版会话内撤销，流式局部帧不进历史。
+- **反馈与边界**：头部显示生成中 / 第 N 次更新 / 时间；面板增加 `aria-busy`。动作回传上限从 1200 字提升到 16000 字，超限明确拒绝并提示拆分，不再截断出半截 JSON。
+- **验证**：GenUI / Markdown / 工作台相关 **20 文件 151/151**；`tsc -b`、目标 ESLint、文档守卫、diff 卫生全绿；最终前端 build **7058 modules / 38.87s**；Wails **1m12.394s**；正式 `build/bin` 冒烟 `/api/health` 200。真壳已目检“交互面板”页签、空态与生成提示。
+- **装机**：PID **30840**，启动晚于构建；`gaea.exe` SHA256 **`717C9F107C5E5B3A30A479679F892B25B7FEF863DF6F419A2D10B695CC0302D1`**，`build/bin` 与装机位一致。
+- **未做**：用真实模型再跑一轮 `panel:true` 动态动作/撤销/大表单实弹；这些已有 jsdom 闭环测试和真壳空态目检，仍值得在后续真实会话观察。
+
+## 2026-12-05 右栏上游参数桥 + 官方侧边卡片设置（未提交、未重装机）
+
+- **用户令**：「继续优化完善gaea的右侧面板，补齐对上游参数的映照」。
+- **参数往返**：新增 `betterSidebar/tabParams.ts`，把官方 `navigation.params` 与 paneTabs 的持久化 `meta.nativeParams` 双向镜像。页类 tab 保存并恢复 `contentId`，因此侧聊、diff、子代理页在应用重启 / 控制器重建后仍按原 occurrence 认回；文件资源参数（如 `line`）与上游未知新字段也原样透传，不因宿主字段表落后而丢参数。
+- **边界收口**：`PaneTab.meta` 增 `nativeParams / nativeContentId`，办公与文学两份 paneTabs 同步净化；`createNative` 重建页类 / 文件 / 子代理记录时把参数完整送回，控制器新建 pane 时把标题种子、URL、diff、meta 与 contentId 写回。多实例页的 `openViewInstance` 也接收同一附加状态。
+- **槽位寻址**：修正 `slots.find`——上游正文 / 标题槽按 `key`，设置分区与图标槽按 `id`；显式键未命中时不再回落第一条，避免把其他插件的正文或设置面板画错。
+- **设置 UI**：新增全局「右侧面板」设置组，直接渲染官方 `settings.section` 与 `settings.section.icon` 槽位；常规参数、页签启停、文件查看器、启动页布局和各页签二级参数全部复用上游组件。右侧面板的管理弹层增加「打开完整右侧面板设置」入口；加载、失败、重试都有可见状态。
+- **验证**：`tsc -b` 0；参数 / 槽位 / 设置 / 页面 6 文件 **73/73**，真实官方产物 boot + host **17/17**，办公 / 文学 WorkspacePane + paneTabs **14/14**；合计 **104/104**。目标 ESLint 0；`git diff --check` 0；`npm.cmd run build` 绿（**7055 modules / 38.55s**）。
+- **未做**：Wails 构建、装机、真壳目检；参数恢复的真实侧聊线程与 Google/多板块切换留待桌面构建后走查。
+
 ## 2026-12-05 右栏 Markdown 预览渲染与目录修复（已提交、已装机）
 
 - **用户反馈**：MD 文件打开没有渲染，目录也没有。真壳复现后确认 DOM 已是语义 Markdown（`h1/h2/ul/table`），不是上游解析失败，也不是基础 `<pre>` 替身。
@@ -6175,7 +6253,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **门禁**：全量 `ci.ps1` → CI OK（首轮挂 SA1012：抽共享内核后 GenerateScene 传 nil ctx——改 context.Background 后复绿）；漂移闸 OK@4.430.0（729 一致）；spaceBindings 数量锁 550→553。
 - **产物**：`releases/gaea-v4.430.0.exe` 51,645,440 B SHA256=`74974d7ae9f1e1975dfe6d3363c2bac36380bd1f2cee8408939af29298ea8a11`（`SHA256SUMS-v4.430.0.txt`；冒烟 200 过）；保留策略删 v4.426.0.exe，实存 5 版（430/429/428.1/428/427）。
 - **文档**：`releases/archive/v4.430.0.md` + 规格 `进度计划/gaea-novel-scene-cards-20260929.md`（含落地回填）+ CHANGELOG/README + releases/README + AGENTS 速览 + progress（本条）。
-- **坑/教训**：①**bash 内联 node -e 的模板字符串美元花括号被 shell 吞**（backtick 串里的 ${} 当 bad substitution）——多行前端补丁一律 .mjs 文件化执行（Write 工具写脚本→node 执行→删）。②**CRLF 文件的 python LF 锚不匹配**（read newline='' 保留 
+- **坑/教训**：①**bash 内联 node -e 的模板字符串美元花括号被 shell 吞**（backtick 串里的 ${} 当 bad substitution）——多行前端补丁一律 .mjs 文件化执行（Write 工具写脚本→node 执行→删）。②**CRLF 文件的 python LF 锚不匹配**（read newline='' 保留
 ，replace('
 ') 锚全 miss 静默）——跨行替换用 node split/join 或 Edit 工具（本批 Step3 补丁的 '
 
@@ -6193,8 +6271,8 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **门禁**：全量 `ci.ps1` → CI OK（golangci v2.14.0 0 issues/Go 全量绿/前端 vitest 409 文件 3558 例/E 系+卫生守卫）；漂移闸 OK@4.429.0（726 一致）。
 - **产物**：`releases/gaea-v4.429.0.exe` 51,592,192 B SHA256=`f90bee694ceaf3ee7cd624ef3633337f05bf35a56b7b9384d310d14e96a1e7a6`（`SHA256SUMS-v4.429.0.txt`；build.bat 冒烟 `/api/health` 200 过）；保留策略删 v4.425.0.exe，实存 5 版（429/428.1/428/427/426）。
 - **文档**：`releases/archive/v4.429.0.md` + 规格 `进度计划/gaea-novel-watchpool-20260929.md` + CHANGELOG/README + releases/README + AGENTS 速览 + progress（本条）。
-- **坑/教训**：①**release.ps1 预检挡未跟踪文件**——规格+发布说明正文须先 docs commit 再跑（v4.425 两段式同款：fix→docs→release）。②**测试期与后台全量 go test 并发改码=编译竞态自伤**（反向验证 mutate/restore 期间 ci 的 go test 编译到中间态裸 FAIL 无包名——反向验证必须在 ci 冻结窗口外做，且 ci 日志别 tail 截断要全量落盘）。③**python heredoc 写 TS 字面量 
- 的 CRLF 变体**：文件行尾 CRLF 时 python 的 
+- **坑/教训**：①**release.ps1 预检挡未跟踪文件**——规格+发布说明正文须先 docs commit 再跑（v4.425 两段式同款：fix→docs→release）。②**测试期与后台全量 go test 并发改码=编译竞态自伤**（反向验证 mutate/restore 期间 ci 的 go test 编译到中间态裸 FAIL 无包名——反向验证必须在 ci 冻结窗口外做，且 ci 日志别 tail 截断要全量落盘）。③**python heredoc 写 TS 字面量
+ 的 CRLF 变体**：文件行尾 CRLF 时 python 的
  锚不匹配（LF 版匹配）——跨行 replace 失败静默，须 node split/join 或行级操作。④**还原性验证必须复跑对应测试**：mutate→红→restore 的 restore 若锚不完整（只回注释没回代码体），单看 grep 通过会漏——还原后必须重跑该用例（本批 CancelDuringConnect 曾因此带病过夜到全量 ci 才暴露）。⑤**测试断言要选得出区分度的场景**：曲线守卫切书场景里 svg 的渲染条件（report 非空）被切书本身破坏=断言恒真；换重跑体检场景（report 被同值替换非空）才能测出守卫缺失。
 - **观察池（小说域新立案）**：GhostText 受控值疑点（同款 DOM 注入手法，真机补全接受不生效即此因）/memory 分支摘要语义（分支剧情是否算书内事实，需拍板）/零调用者绑定删除（宽口径 36，DSH headless 消费不可静态可见，需拍板）/G10 SceneRefs（随长篇刀2 消费）。
 
@@ -14606,7 +14684,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **门禁**：全量 `ci.ps1` → CI OK（首轮挂 SA1012：抽共享内核后 GenerateScene 传 nil ctx——改 context.Background 后复绿）；漂移闸 OK@4.430.0（729 一致）；spaceBindings 数量锁 550→553。
 - **产物**：`releases/gaea-v4.430.0.exe` 51,645,440 B SHA256=`74974d7ae9f1e1975dfe6d3363c2bac36380bd1f2cee8408939af29298ea8a11`（`SHA256SUMS-v4.430.0.txt`；冒烟 200 过）；保留策略删 v4.426.0.exe，实存 5 版（430/429/428.1/428/427）。
 - **文档**：`releases/archive/v4.430.0.md` + 规格 `进度计划/gaea-novel-scene-cards-20260929.md`（含落地回填）+ CHANGELOG/README + releases/README + AGENTS 速览 + progress（本条）。
-- **坑/教训**：①**bash 内联 node -e 的模板字符串美元花括号被 shell 吞**（backtick 串里的 ${} 当 bad substitution）——多行前端补丁一律 .mjs 文件化执行（Write 工具写脚本→node 执行→删）。②**CRLF 文件的 python LF 锚不匹配**（read newline='' 保留 
+- **坑/教训**：①**bash 内联 node -e 的模板字符串美元花括号被 shell 吞**（backtick 串里的 ${} 当 bad substitution）——多行前端补丁一律 .mjs 文件化执行（Write 工具写脚本→node 执行→删）。②**CRLF 文件的 python LF 锚不匹配**（read newline='' 保留
 ，replace('
 ') 锚全 miss 静默）——跨行替换用 node split/join 或 Edit 工具（本批 Step3 补丁的 '
 
@@ -14624,8 +14702,8 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **门禁**：全量 `ci.ps1` → CI OK（golangci v2.14.0 0 issues/Go 全量绿/前端 vitest 409 文件 3558 例/E 系+卫生守卫）；漂移闸 OK@4.429.0（726 一致）。
 - **产物**：`releases/gaea-v4.429.0.exe` 51,592,192 B SHA256=`f90bee694ceaf3ee7cd624ef3633337f05bf35a56b7b9384d310d14e96a1e7a6`（`SHA256SUMS-v4.429.0.txt`；build.bat 冒烟 `/api/health` 200 过）；保留策略删 v4.425.0.exe，实存 5 版（429/428.1/428/427/426）。
 - **文档**：`releases/archive/v4.429.0.md` + 规格 `进度计划/gaea-novel-watchpool-20260929.md` + CHANGELOG/README + releases/README + AGENTS 速览 + progress（本条）。
-- **坑/教训**：①**release.ps1 预检挡未跟踪文件**——规格+发布说明正文须先 docs commit 再跑（v4.425 两段式同款：fix→docs→release）。②**测试期与后台全量 go test 并发改码=编译竞态自伤**（反向验证 mutate/restore 期间 ci 的 go test 编译到中间态裸 FAIL 无包名——反向验证必须在 ci 冻结窗口外做，且 ci 日志别 tail 截断要全量落盘）。③**python heredoc 写 TS 字面量 
- 的 CRLF 变体**：文件行尾 CRLF 时 python 的 
+- **坑/教训**：①**release.ps1 预检挡未跟踪文件**——规格+发布说明正文须先 docs commit 再跑（v4.425 两段式同款：fix→docs→release）。②**测试期与后台全量 go test 并发改码=编译竞态自伤**（反向验证 mutate/restore 期间 ci 的 go test 编译到中间态裸 FAIL 无包名——反向验证必须在 ci 冻结窗口外做，且 ci 日志别 tail 截断要全量落盘）。③**python heredoc 写 TS 字面量
+ 的 CRLF 变体**：文件行尾 CRLF 时 python 的
  锚不匹配（LF 版匹配）——跨行 replace 失败静默，须 node split/join 或行级操作。④**还原性验证必须复跑对应测试**：mutate→红→restore 的 restore 若锚不完整（只回注释没回代码体），单看 grep 通过会漏——还原后必须重跑该用例（本批 CancelDuringConnect 曾因此带病过夜到全量 ci 才暴露）。⑤**测试断言要选得出区分度的场景**：曲线守卫切书场景里 svg 的渲染条件（report 非空）被切书本身破坏=断言恒真；换重跑体检场景（report 被同值替换非空）才能测出守卫缺失。
 - **观察池（小说域新立案）**：GhostText 受控值疑点（同款 DOM 注入手法，真机补全接受不生效即此因）/memory 分支摘要语义（分支剧情是否算书内事实，需拍板）/零调用者绑定删除（宽口径 36，DSH headless 消费不可静态可见，需拍板）/G10 SceneRefs（随长篇刀2 消费）。
 

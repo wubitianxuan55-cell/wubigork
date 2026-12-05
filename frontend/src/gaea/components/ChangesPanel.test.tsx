@@ -67,8 +67,12 @@ describe("ChangesPanel 文件变更面板（v4.25 diff 化）", () => {
   it("按最近改动倒序展示，并汇总文件数与改动次数（既有行为保持）", () => {
     const { container } = render(wrap(<ChangesPanel changes={changes} onOpenFile={() => {}} />));
     expect(screen.getByText(/2 个文件 · 2 次/)).toBeTruthy();
-    const names = Array.from(container.querySelectorAll("span.truncate.text-fg-dim")).map((n) => n.textContent);
+    const names = Array.from(container.querySelectorAll(".changes-panel__file-name")).map((n) => n.textContent);
     expect(names).toEqual(["b.md", "a.md"]);
+    expect(container.querySelector(".changes-panel__filters")).toBeTruthy();
+    expect(Array.from(container.querySelectorAll(".changes-panel__file-path")).map((n) => n.textContent))
+      .toEqual(["/ws/b.md", "/ws/a.md"]);
+    expect(container.querySelector(".changes-panel__filter[data-active='true']")?.textContent).toContain("全部");
   });
 
   it("无变更时展示空状态（prop 与 store items 均为空）", () => {

@@ -764,6 +764,8 @@ export const zh: Record<DictKey, string> = {
   "settings.cat.generalDesc": "外观",
   "settings.cat.chat": "聊天",
   "settings.cat.chatDesc": "伴侣 · 语音",
+  "settings.cat.rightpanel": "右侧面板",
+  "settings.cat.rightpanelDesc": "页签 · 卡片",
   "settings.cat.imagegen": "绘梦",
   "settings.cat.imagegenDesc": "图像后端",
   "settings.cat.office": "办公",

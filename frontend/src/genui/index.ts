@@ -23,7 +23,13 @@ export { resolveGenuiFenceBody } from "./adapter/resolve";
 export type { GenuiFenceResolution } from "./adapter/resolve";
 
 // 指纹与作用域
-export { fingerprint, genuiStateKey, genuiPanelKey } from "./fingerprint";
+export {
+  fingerprint,
+  genuiStateKey,
+  genuiPanelKey,
+  genuiPanelStateKey,
+  genuiInteractionSchemaKey,
+} from "./fingerprint";
 export { GenuiScopeProvider, useGenuiScope } from "./scope";
 export type { GenuiScope } from "./scope";
 

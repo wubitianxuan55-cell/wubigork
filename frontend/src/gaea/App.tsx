@@ -15,6 +15,7 @@ import { app } from "./lib/bridge";
 import { RESUME_SESSION_EVENT, consumePendingSessionResume } from "./lib/pendingSessionResume";
 import { GenuiActionProvider } from "../genui/GenuiActionContext";
 import { GenuiScopeProvider } from "../genui/scope";
+import { buildGenuiActionEnvelope } from "../genui/actionEnvelope";
 import { scheduleApplyArgsOf } from "../schedule/applyDiff";
 import { emitFrontendEvent, FRONTEND_EVENTS, OPEN_TOOL_FLAG } from "../events";
 import { setGenuiActionHandler } from "./lib/genuiHost";
@@ -23,7 +24,6 @@ import { Transcript } from "./components/Transcript";
 import { JumpBar } from "./components/JumpBar";
 import { useToast } from "./components/Toast";
 import { Composer } from "./components/Composer";
-import { DeliverablesDock } from "./components/DeliverablesDock";
 import { TodoCard } from "./components/TodoCard";
 import { ApprovalModal } from "./components/ApprovalModal";
 import { DeniedActionsDock } from "./components/DeniedActionsDock";
@@ -200,13 +200,15 @@ export default function App() {
   // 完整信封原文走 SubmitDisplay raw）。paylod 紧凑化防超长。
   const genuiActionHandler = useCallback(
     (action: string, payload: Record<string, unknown>) => {
-      const envelope = JSON.stringify({ action, payload });
-      const raw = `[genui-action] ${envelope}`.slice(0, 1200);
-      const display = `（UI 操作）${action}`.slice(0, 80);
-      if (state.running) steer(raw);
-      else send(display, raw);
+      const envelope = buildGenuiActionEnvelope(action, payload);
+      if (!envelope.ok) {
+        toast.show(envelope.error, "warn");
+        return;
+      }
+      if (state.running) steer(envelope.raw);
+      else send(envelope.display, envelope.raw);
     },
-    [state.running, steer, send],
+    [state.running, steer, send, toast],
   );
   useEffect(() => {
     setGenuiActionHandler(genuiActionHandler);
@@ -303,7 +305,13 @@ export default function App() {
     toggleWorkspacePanel,
     previewWidth, previewMaximized, previewResizing, previewMaxWidth,
     togglePreviewMaximize, startPreviewResize,
-  } = usePreviewPanel({ effectiveSidebarWidth, setRightTab, handleWorkspacePreviewModeChange });
+  } = usePreviewPanel({
+    effectiveSidebarWidth,
+    setRightTab,
+    handleWorkspacePreviewModeChange,
+    handleAutoWidenWorkspace,
+  });
+  const workspaceFullscreen = usePaneTabsStore((s) => s.fullscreen);
 
   // 统一交付出口：会话成果一键导出（docx/pptx/xlsx/md/pdf 同管线；
   // pdf 经 docx 中转 + LibreOffice 转换）。
@@ -789,6 +797,7 @@ export default function App() {
           previewResizing ? "layout--resizing layout--preview-resizing" : "",
           workspaceResizing ? "layout--resizing" : "",
           workspacePanelOpen ? "layout--workspace-open" : "",
+          workspacePanelOpen && workspaceFullscreen ? "layout--workspace-fullscreen" : "",
           previewFile ? "layout--preview-open" : "",
         ]
           .filter(Boolean)
@@ -1012,13 +1021,6 @@ export default function App() {
               showOfficeComposer ? "" : "office-composer-footer--status-only"
             }`}
           >
-            {/* 波3.5 实弹反馈：交付文件固定停靠条（输入框上方=窗口最下方，查找
-                方便）——会话级登记表驱动，消息流正文卡保留（不抽卡）。
-                新建会话空首页不挂载：避免沿用上一会话登记缓存，出现无主
-                「交互文件」面板。进入实际会话内容后才显示。 */}
-            {showOfficeComposer && !showCenteredComposer && (
-              <DeliverablesDock items={sessionDeliverables} />
-            )}
             <CompactContext.Provider value={compactMode}>
             {/* 审批是回合中的决策步骤，不是盖住正文的模态窗：放在输入岛上沿，
                 既不遮挡正在阅读的上下文，也不让用户误以为背景不可操作。 */}

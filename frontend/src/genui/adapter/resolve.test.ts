@@ -1,7 +1,7 @@
 // vendored 上游解析管线冒烟：gaea 缝只断言行为契约，深度行为回归由上游
 // 643 提交的测试面背书（见 C:\AI\re\dsh-genui\docs\embed-mount-plan.md §5）。
 import { describe, expect, it } from "vitest";
-import { resolveGenuiFenceBody } from "./resolve";
+import { resolveGenuiFenceBody, resolveGenuiFenceBodyStreaming } from "./resolve";
 
 describe("resolveGenuiFenceBody（vendored 上游 fence-resolve）", () => {
   it("合法规格通过守卫", () => {
@@ -46,6 +46,15 @@ describe("resolveGenuiFenceBody（vendored 上游 fence-resolve）", () => {
     expect(r.spec?.panel).toBe(true);
     const a = resolveGenuiFenceBody('{"title":"p","append":true,"items":[{"type":"text","content":"x"}]}');
     expect(a.spec?.append).toBe(true);
+  });
+
+  it("流式解析接受可渲染前缀，但不做 settled 补全", () => {
+    const partial = '{"panel":true,"items":[{"type":"text","content":"生成中"}]';
+    expect(resolveGenuiFenceBodyStreaming(partial).spec?.items[0]).toMatchObject({
+      type: "text",
+      content: "生成中",
+    });
+    expect(resolveGenuiFenceBodyStreaming("{oops").spec).toBeNull();
   });
 
   it("上游 unknown type 透传策略生效（2026-09 白名单外丢弃口径随 vendor 退役）", () => {

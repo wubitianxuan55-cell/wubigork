@@ -11,6 +11,7 @@ import {
   loadPreviewMaximized, savePreviewMaximized,
 } from "../lib/layoutPreferences";
 import { setPaneFileOpenHandler } from "../lib/paneFileOpen";
+import { setGenuiPanelOpenHandler } from "../lib/genuiHost";
 import { shouldDelegateMainPreview } from "../../gaea/betterSidebar/previewDelegate";
 import { usePaneTabsStore } from "../lib/paneTabs";
 import { SIDEBAR_REGISTRY } from "../lib/sidebarRegistry";
@@ -23,10 +24,19 @@ interface UsePreviewPanelParams {
   effectiveSidebarWidth: number;
   setRightTab: (tab: WorkspaceTabId | null) => void;
   handleWorkspacePreviewModeChange: (active: boolean) => void;
+  handleAutoWidenWorkspace: () => void;
 }
 
-export function usePreviewPanel({ effectiveSidebarWidth, setRightTab, handleWorkspacePreviewModeChange }: UsePreviewPanelParams) {
+export function usePreviewPanel({
+  effectiveSidebarWidth,
+  setRightTab,
+  handleWorkspacePreviewModeChange,
+  handleAutoWidenWorkspace,
+}: UsePreviewPanelParams) {
   const [workspacePanelOpen, setWorkspacePanel] = useState(false);
+  useEffect(() => {
+    if (!workspacePanelOpen) usePaneTabsStore.getState().setFullscreen(false);
+  }, [workspacePanelOpen]);
   const [previewWidth, setPreviewWidth] = useState(loadPreviewWidth);
   // v4.30 预览两档占幅（VS Code Toggle Maximized Panel 式）：最大化 = 占满
   // 可用宽度（视口 − 侧栏 − 聊天最小 360，与拖拽上限同源）；还原回到进入
@@ -128,6 +138,23 @@ export function usePreviewPanel({ effectiveSidebarWidth, setRightTab, handleWork
       usePaneTabsStore.getState().openView(viewId, reg?.label ?? viewId);
     });
   }, [closeFilePreviewRaw, withPreviewDiscard]);
+  // GenUI 投递是旁路事件，不经过用户点击：直接展开右栏并聚焦 UI 页签，
+  // 但不关闭主区预览，避免生成一张看板时打断正在看的文稿。
+  const revealGenuiPanel = useCallback((options?: { wide?: boolean }) => {
+    if (focusMode) {
+      setFocusMode(false);
+      writeWorkbenchValue("gaea.focusMode", "0");
+      handleWorkspacePreviewModeChange(false);
+    }
+    if (options?.wide === true) handleAutoWidenWorkspace();
+    setWorkspacePanel(true);
+    const reg = SIDEBAR_REGISTRY.find((r) => r.id === "ui");
+    usePaneTabsStore.getState().openView("ui", reg?.label ?? "交互面板");
+  }, [focusMode, handleAutoWidenWorkspace, handleWorkspacePreviewModeChange]);
+  useEffect(() => {
+    setGenuiPanelOpenHandler(revealGenuiPanel);
+    return () => setGenuiPanelOpenHandler(undefined);
+  }, [revealGenuiPanel]);
   const openPaneFile = useCallback((rel: string) => {
     if (!rel) return;
     withPreviewDiscard(() => {

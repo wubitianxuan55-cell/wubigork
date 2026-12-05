@@ -26,9 +26,9 @@ describe('App 办公导出 md 分支收口（审计刀B c）', () => {
     expect(exportSrc).not.toMatch(/createObjectURL/)
   })
 
-  it('新建会话空首页不挂载交付停靠条，避免旧会话登记缓存串入', () => {
-    expect(src).toContain('{showOfficeComposer && !showCenteredComposer && (')
-    expect(src).toContain('<DeliverablesDock items={sessionDeliverables} />')
+  it('输入框上方不再挂载交付文件停靠条，右侧产物面板为唯一会话级入口', () => {
+    expect(src).not.toContain('DeliverablesDock')
+    expect(src).not.toContain('office-delivery-dock')
   })
 
   it('输入区只在对话视图显示，切到上下文/编队等标签时不挂载', () => {

@@ -5,8 +5,9 @@
 import { app } from '../lib/bridge'
 import { createSidebarContext, type SidebarContext } from './context'
 import { createSidebarLocale } from './locale'
-import { importRegistered, installModuleLoader, isModuleRegistered } from './moduleLoader'
+import { importRegistered, installModuleLoader, loadModuleScript } from './moduleLoader'
 import { createModuleTable, requireFromTable, type ModuleTable } from './moduleTable'
+import { createPreviewPluginRuntime, type PreviewPluginRuntime } from './previewPlugins'
 import { createNativeTabRegistry, createSidebarRight, type NativeTabRegistry, type SidebarRightController } from './sidebarRight'
 import { createSidebarSessions, type SidebarSessionsFace } from './sessions'
 import { createSlotsService, type SlotsService } from './slots'
@@ -47,6 +48,8 @@ export interface SidebarHostOptions {
   /** 宿主 Remote 命名空间（设置文档更新事件、用本地应用打开）。 */
   remote?: unknown
   scriptUrl?: string
+  /** 是否加载 DSH 推荐的 Office / Audio / Video 预览插件。默认关闭，供测试注入。 */
+  previewPlugins?: boolean
 }
 
 export interface SidebarActivation {
@@ -57,24 +60,13 @@ export interface SidebarActivation {
   slots: SlotsService
   locale: ReturnType<typeof createSidebarLocale>
   moduleTable: ModuleTable
+  previewPlugins: PreviewPluginRuntime
   dispose(): void
 }
 
-let scriptPromise: Promise<void> | undefined
-
 /** 加载官方产物脚本（经典脚本，整页只加载一次）；产物已登记过就不再加载。 */
 export function loadPluginScript(url: string = PLUGIN_SCRIPT_URL): Promise<void> {
-  if (scriptPromise !== undefined) return scriptPromise
-  if (isModuleRegistered(PLUGIN_MODULE_ID)) return Promise.resolve()
-  scriptPromise = new Promise<void>((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = url
-    script.async = true
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error(`[betterSidebar] 官方产物脚本加载失败：${url}`))
-    document.head.appendChild(script)
-  })
-  return scriptPromise
+  return loadModuleScript(PLUGIN_MODULE_ID, url)
 }
 
 /**
@@ -129,6 +121,8 @@ export async function activateBetterSidebar(options: SidebarHostOptions): Promis
   const missing = REQUIRED_SERVICES.filter((name) => ctx.get(name) === undefined)
   if (missing.length > 0) throw new Error(`[betterSidebar] 宿主缺服务：${missing.join(', ')}`)
   plugin.apply(ctx)
+  const previewPlugins = createPreviewPluginRuntime(ctx, options.previewPlugins === true)
+  previewPlugins.warm()
 
   return {
     ctx,
@@ -138,6 +132,7 @@ export async function activateBetterSidebar(options: SidebarHostOptions): Promis
     slots,
     locale,
     moduleTable,
+    previewPlugins,
     dispose: () => ctx.dispose(),
   }
 }

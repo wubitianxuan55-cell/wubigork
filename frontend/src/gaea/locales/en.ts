@@ -763,6 +763,8 @@ export const en = {
   "settings.cat.generalDesc": "Appearance",
   "settings.cat.chat": "Chat",
   "settings.cat.chatDesc": "Companion · voice",
+  "settings.cat.rightpanel": "Right panel",
+  "settings.cat.rightpanelDesc": "Tabs · cards",
   "settings.cat.imagegen": "Imagegen",
   "settings.cat.imagegenDesc": "Image backend",
   "settings.cat.office": "Office",

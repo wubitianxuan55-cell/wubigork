@@ -219,10 +219,81 @@ describe('右栏对账：控制器 → paneTabs', () => {
 
   it('插件开页类（diff）：paneTabs 开带命名空间的视图 tab，标题取 seed', () => {
     const { controller } = setupLive()
-    controller.openTab('diff', { params: { title: 'a.md ↔ b.md' } })
+    controller.openTab('diff', {
+      params: {
+        title: 'a.md ↔ b.md',
+        diff: { path: 'a.md', staged: false },
+        meta: { source: 'changes' },
+      },
+    })
+    const native = controller.tabsOf(CONTROLLER_SID)[0]
     expect(usePaneTabsStore.getState().tabs).toEqual([
-      { id: 'view:dsh-better-sidebar:diff', kind: 'view', viewId: 'dsh-better-sidebar:diff', title: 'a.md ↔ b.md' },
+      {
+        id: 'view:dsh-better-sidebar:diff',
+        kind: 'view',
+        viewId: 'dsh-better-sidebar:diff',
+        title: 'a.md ↔ b.md',
+        meta: {
+          nativeParams: {
+            title: 'a.md ↔ b.md',
+            diff: { path: 'a.md', staged: false },
+            meta: { source: 'changes' },
+          },
+          nativeContentId: native?.contentId,
+        },
+      },
     ])
+  })
+
+  it('上游参数完整往返：侧聊 threadId / contentId 在控制器重建后仍原样送回', () => {
+    const first = setupLive()
+    first.controller.openTab('sidechat', {
+      params: { title: '侧聊 1', meta: { threadId: 'sa_thread_1' }, futureSeed: { keep: true } },
+    })
+    const original = first.controller.tabsOf(CONTROLLER_SID)[0]
+    const paneTab = usePaneTabsStore.getState().tabs[0]
+    expect(paneTab?.meta?.nativeParams).toEqual({
+      title: '侧聊 1',
+      meta: { threadId: 'sa_thread_1' },
+      futureSeed: { keep: true },
+    })
+    expect(paneTab?.meta?.nativeContentId).toBe(original?.contentId)
+
+    first.bridge.dispose()
+    live = undefined
+    const restored = setupLive()
+    const rebuilt = restored.controller.tabsOf(CONTROLLER_SID)[0]
+    expect(rebuilt?.kind).toBe('sidechat')
+    expect(rebuilt?.contentId).toBe(original?.contentId)
+    expect(rebuilt?.navigation.params).toEqual({
+      title: '侧聊 1',
+      meta: { threadId: 'sa_thread_1' },
+      futureSeed: { keep: true },
+    })
+  })
+
+  it('文件资源参数也往返：落点行与未知新字段随 pane tab 恢复', () => {
+    const first = setupLive()
+    first.controller.openResource(addr('docs/a.md'), {
+      params: { line: 42, meta: { jump: 'grep' }, futureParam: ['x'] },
+    })
+    const original = first.controller.tabsOf(CONTROLLER_SID)[0]
+    expect(usePaneTabsStore.getState().tabs[0]?.meta?.nativeParams).toEqual({
+      line: 42,
+      meta: { jump: 'grep' },
+      futureParam: ['x'],
+    })
+
+    first.bridge.dispose()
+    live = undefined
+    const restored = setupLive()
+    const rebuilt = restored.controller.tabsOf(CONTROLLER_SID)[0]
+    expect(rebuilt?.navigation.address).toBe(original?.navigation.address)
+    expect(rebuilt?.navigation.params).toEqual({
+      line: 42,
+      meta: { jump: 'grep' },
+      futureParam: ['x'],
+    })
   })
 
   it('多实例页类：插件开两个侧聊 = 两个 tab，按开启顺序一一配对', () => {
@@ -245,7 +316,7 @@ describe('右栏对账：控制器 → paneTabs', () => {
     expect(registry.candidates(subagentChatAddress('sa_child')).map((entry) => entry.kind)).toContain('subagentchat')
     controller.openResource(subagentChatAddress('sa_child'), { params: { title: '核对章节' } })
     expect(controller.tabsOf(CONTROLLER_SID).map((tab) => tab.kind)).toEqual(['subagentchat'])
-    expect(openSubagentPane).toHaveBeenCalledWith('sa_child', '子代理会话')
+    expect(openSubagentPane).toHaveBeenCalledWith('sa_child', '核对章节')
     expect(paneIds()).toEqual(['sub:sa_child'])
     expect(usePaneTabsStore.getState().tabs[0]?.meta?.subagentRef).toBe('sa_child')
     expect(bridge.nativeTabOf('sub:sa_child')?.kind).toBe('subagentchat')

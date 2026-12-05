@@ -229,6 +229,28 @@ body {
   display: none;
 }
 
+.layout--workspace-fullscreen {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+}
+
+.layout--workspace-fullscreen > .chat-pane,
+.layout--workspace-fullscreen > .preview-pane,
+.layout--workspace-fullscreen > .preview-resizer {
+  display: none;
+}
+
+.layout--workspace-fullscreen > .workspace-pane {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  grid-column: 2;
+  border-left: 0;
+}
+
+.layout--workspace-fullscreen > .workspace-pane .preview-resizer {
+  display: none;
+}
+
 /* 主区域预览面板：点文件后展开在聊天区右侧，宽度可拖 */
 .preview-pane {
   display: flex;
@@ -565,6 +587,9 @@ body {
   .workspace-pane {
     display: none;
   }
+  .layout--workspace-fullscreen > .workspace-pane {
+    display: flex;
+  }
   .layout--workspace-open > .plan-approval-dock {
     right: 32px;
     left: auto;
@@ -575,6 +600,12 @@ body {
 @media (max-width: 820px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .layout--workspace-fullscreen {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .layout--workspace-fullscreen > .workspace-pane {
+    grid-column: 1;
   }
   .layout > aside {
     display: none !important;

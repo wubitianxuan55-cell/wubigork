@@ -35,6 +35,8 @@ import {
   type SidebarPaneTabLike,
 } from './board'
 import type { NativeTabRecord, NativeTabRegistry, SidebarRightController } from './sidebarRight'
+import { navigationParamsOfPaneTab, paneMetaOfNative } from './tabParams'
+import { allPaneTabs, focusedPaneActive } from '../lib/paneTabs'
 
 /** 插件自己的页类在 paneTabs 里的视图 id 前缀（类型 kind 直接跟在后面）。 */
 export const PLUGIN_VIEW_PREFIX = 'dsh-better-sidebar:'
@@ -270,12 +272,37 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
   }
 
   /** 新建一条控制器记录，回它的 id。新建前后各取一次 id 清单，差集就是新建的那条。 */
-  const createNative = (identity: Identity, sessionId: string): string | undefined => {
+  const createNative = (
+    identity: Identity,
+    sessionId: string,
+    paneTab: SidebarPaneTabLike,
+  ): string | undefined => {
     const before = new Set(controller.tabsOf(sessionId).map((tab) => tab.id))
-    if (identity.type === 'page') controller.openTab(identity.kind, { revealIfOpened: false })
-    else if (identity.type === 'subagent') controller.openResource(subagentChatAddress(identity.ref), { revealIfOpened: false })
-    else controller.openResource(identity.key, { revealIfOpened: false })
+    const params = navigationParamsOfPaneTab(paneTab)
+    if (identity.type === 'page') {
+      const contentId = paneTab.meta?.nativeContentId
+      controller.openTab(identity.kind, {
+        revealIfOpened: false,
+        ...(params === undefined ? {} : { params }),
+        ...(contentId === undefined || contentId === '' ? {} : { contentId }),
+      })
+    } else if (identity.type === 'subagent') {
+      controller.openResource(subagentChatAddress(identity.ref), {
+        revealIfOpened: false,
+        ...(params === undefined ? {} : { params }),
+      })
+    } else {
+      controller.openResource(identity.key, {
+        revealIfOpened: false,
+        ...(params === undefined ? {} : { params }),
+      })
+    }
     return controller.tabsOf(sessionId).find((tab) => !before.has(tab.id))?.id
+  }
+
+  const attachPaneMeta = (paneId: string, meta: ReturnType<typeof paneMetaOfNative>): void => {
+    if (meta === undefined) return
+    paneStore.getState().updateTabMeta?.(paneId, meta)
   }
 
   /** 控制器新开了一条记录 → 在 paneTabs 里建对应的 tab，回 paneTabs tab id。 */
@@ -286,10 +313,18 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
     cwd: string | undefined,
   ): string | undefined => {
     const pane = paneStore.getState()
+    const nativeMeta = paneMetaOfNative(native)
+    const rawParams = native.navigation.params
+    const seededTitle = typeof rawParams === 'object' && rawParams !== null
+      ? (rawParams as { title?: unknown }).title
+      : undefined
+    const title = typeof seededTitle === 'string' && seededTitle.trim() !== '' ? seededTitle : native.title
     if (identity.type === 'subagent') {
-      if (board.openSubagentPane !== undefined) board.openSubagentPane(identity.ref, native.title)
-      else pane.openSubagentPane?.(identity.ref, native.title)
-      return `sub:${identity.ref}`
+      if (board.openSubagentPane !== undefined) board.openSubagentPane(identity.ref, title)
+      else pane.openSubagentPane?.(identity.ref, title)
+      const paneId = `sub:${identity.ref}`
+      attachPaneMeta(paneId, nativeMeta)
+      return paneId
     }
     if (identity.type === 'page') {
       const nativeViewId = board.nativeFileViews[identity.kind]
@@ -297,20 +332,23 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
         // 面板类文件：视图 tab 由这里开（与打开链各开一次，paneTabs 按 id 去重），文件本身
         // 交给宿主的打开链（启用可选卡 + 文件请求）。
         pane.openView(nativeViewId, options.labelOf(nativeViewId) ?? native.title)
+        attachPaneMeta(`view:${nativeViewId}`, nativeMeta)
         const path = parseFileAddress(native.navigation.address)?.path
         if (path !== undefined) board.openNativeViewFile?.(nativeViewId, path)
         return `view:${nativeViewId}`
       }
       const viewId = viewIdOfPageKind(identity.kind)
       if (viewId === undefined) return undefined
-      const params = native.navigation.params
-      const seeded = typeof params === 'object' && params !== null ? (params as { title?: unknown }).title : undefined
-      const label = options.labelOf(viewId) ?? (typeof seeded === 'string' ? seeded : native.title)
+      const label = options.labelOf(viewId) ?? title
       // 多实例页类（侧聊多页模式）：同类每开一次都是一个新 tab。
       if (registry.typeByKind(identity.kind)?.multiple === true) {
-        return pane.openViewInstance?.(viewId, label) ?? (pane.openView(viewId, label), `view:${viewId}`)
+        const paneId = pane.openViewInstance?.(viewId, label, nativeMeta)
+          ?? (pane.openView(viewId, label), `view:${viewId}`)
+        attachPaneMeta(paneId, nativeMeta)
+        return paneId
       }
       pane.openView(viewId, label)
+      attachPaneMeta(`view:${viewId}`, nativeMeta)
       return `view:${viewId}`
     }
     const path = parseFileAddress(identity.key)?.path
@@ -318,10 +356,15 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
     // paneTabs 里已有同一文件的 tab（拼写不同）就认它，不再开第二个。
     for (const tab of pane.tabs) {
       if (tab.kind !== 'file' || tab.path === undefined || tab.path === '') continue
-      if (sameResource(fileAddressFor(sessionId, cwd, tab.path), identity.key, cwd)) return tab.id
+      if (sameResource(fileAddressFor(sessionId, cwd, tab.path), identity.key, cwd)) {
+        attachPaneMeta(tab.id, nativeMeta)
+        return tab.id
+      }
     }
     pane.openFile(path, native.title)
-    return `file:${path}`
+    const paneId = `file:${path}`
+    attachPaneMeta(paneId, nativeMeta)
+    return paneId
   }
 
   // ── paneTabs → 控制器 ──────────────────────────────────────────────
@@ -339,7 +382,7 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
       if (!live.has(nativeId)) linkMap.delete(paneId)
     }
     // ② paneTabs 里已经关掉的 tab：关它的控制器记录。
-    const paneIds = new Set(pane.tabs.map((tab) => tab.id))
+    const paneIds = new Set(allPaneTabs(pane).map((tab) => tab.id))
     const vetoed = new Set<string>()
     for (const [paneId, nativeId] of [...linkMap]) {
       if (paneIds.has(paneId)) continue
@@ -355,14 +398,14 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
     }
     // ③ 每个插件 tab 认一条控制器记录：先按身份认领没被认的，没有再新建。
     const claimed = new Set(linkMap.values())
-    for (const tab of pane.tabs) {
+    for (const tab of allPaneTabs(pane)) {
       if (linkMap.has(tab.id)) continue
       const identity = identityOfPaneTab(tab, sessionId, cwd)
       if (identity === undefined) continue
       const found = controller.tabsOf(sessionId).find(
         (record) => !claimed.has(record.id) && matches(record, identity, sessionId, cwd),
       )
-      const nativeId = found?.id ?? createNative(identity, sessionId)
+      const nativeId = found?.id ?? createNative(identity, sessionId, tab)
       if (nativeId === undefined) continue
       linkMap.set(tab.id, nativeId)
       claimed.add(nativeId)
@@ -378,7 +421,8 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
       }
     }
     // ⑤ 可见性：前台 tab 是插件 tab 就亮它，否则插件的页全部收起。
-    const active = pane.tabs.find((tab) => tab.id === pane.active)
+    const focusedActive = focusedPaneActive(pane)
+    const active = allPaneTabs(pane).find((tab) => tab.id === focusedActive)
     controller.setActive(active === undefined ? undefined : linkMap.get(active.id))
   }
 
@@ -395,7 +439,7 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
     const nativeTabs = controller.tabsOf(sessionId)
     const live = new Set(nativeTabs.map((tab) => tab.id))
     // 记录已没了的映射这里不摘：② 靠它找到要关的那个 paneTabs tab。
-    const paneIds = new Set(pane.tabs.map((tab) => tab.id))
+    const paneIds = new Set(allPaneTabs(pane).map((tab) => tab.id))
     const claimed = new Set(linkMap.values())
     // ① 控制器记录没有对应的 paneTabs tab：先认已有的（身份相同），没有再开。
     let opened = false
@@ -404,7 +448,7 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
       const identity = identityOfNative(record, sessionId)
       if (identity === undefined) continue
       let existing: SidebarPaneTabLike | undefined
-      for (const tab of pane.tabs) {
+      for (const tab of allPaneTabs(pane)) {
         if (linkMap.has(tab.id)) continue
         const candidate = identityOfPaneTab(tab, sessionId, cwd)
         if (candidate !== undefined && matches(record, candidate, sessionId, cwd)) {
@@ -435,7 +479,7 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
     const current = paneStore.getState()
     if (
       activePaneId !== undefined && activePaneId !== current.active
-      && current.tabs.some((tab) => tab.id === activePaneId)
+      && allPaneTabs(current).some((tab) => tab.id === activePaneId)
     ) {
       current.activate(activePaneId)
     }
@@ -443,7 +487,7 @@ export function createPaneBridge(options: PaneBridgeOptions): PaneBridge {
   }
 
   const signatureOf = (pane: ReturnType<SidebarBoard['paneStore']['getState']>): string =>
-    `${pane.sessionKey ?? ''}|${pane.active ?? ''}|${pane.tabs.map((tab) => tab.id).join(',')}`
+    `${pane.sessionKey ?? ''}|${pane.active ?? ''}|${'splitActive' in pane ? pane.splitActive ?? '' : ''}|${'focusedPane' in pane ? pane.focusedPane : ''}|${allPaneTabs(pane).map((tab) => tab.id).join(',')}`
 
   paneSignature = signatureOf(paneStore.getState())
   const unsubscribePane = paneStore.subscribe(() => {

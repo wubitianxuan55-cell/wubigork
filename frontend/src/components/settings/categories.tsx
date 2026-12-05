@@ -14,6 +14,10 @@ import { GaeaScheduleIcon, GaeaMemoryIcon } from '../../boards/boardIcons'
 import CodeAtlasPanel from './CodeAtlasPanel'
 import AboutPanel from './AboutPanel'
 import {
+  RightPanelSettingsIcon,
+  RightPanelSettingsSection,
+} from '../../gaea/betterSidebar/PluginSettingsSection'
+import {
   ChatSettingsPanel,
   DataSettingsPanel,
   GeneralSettingsPanel,
@@ -89,6 +93,20 @@ export const SETTINGS_CATEGORIES: Category[] = [
     panel: (query, tab, onTabChange) => (
       <ChatSettingsPanel query={query} initialTab={tab} onTabChange={onTabChange} />
     ),
+  },
+  {
+    key: 'rightpanel',
+    zone: 'global',
+    icon: <RightPanelSettingsIcon />,
+    label: '右侧面板',
+    labelKey: 'settings.cat.rightpanel',
+    desc: '页签 · 卡片',
+    descKey: 'settings.cat.rightpanelDesc',
+    keywords: [
+      '右侧面板', '右栏', '侧边卡片', '侧栏', '工作台', '页签', '标签页', '文件', 'git',
+      '侧聊', '子代理', '编辑器', '启动页', '卡片', '偏好', '参数', 'sidebar', 'side card',
+    ],
+    panel: <RightPanelSettingsSection />,
   },
   {
     key: 'imagegen',

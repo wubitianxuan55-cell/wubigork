@@ -768,6 +768,8 @@ export const zhTW: Record<DictKey, string> = {
   "settings.cat.generalDesc": "外觀",
   "settings.cat.chat": "聊天",
   "settings.cat.chatDesc": "伴侶 · 語音",
+  "settings.cat.rightpanel": "右側面板",
+  "settings.cat.rightpanelDesc": "頁籤 · 卡片",
   "settings.cat.imagegen": "繪夢",
   "settings.cat.imagegenDesc": "影像後端",
   "settings.cat.office": "辦公",

@@ -30,7 +30,13 @@ export interface SlotsService {
   isDeclared(name: string): boolean
   /** 宿主面：某槽位下的全部登记（按登记顺序）。 */
   registrationsOf(name: string): readonly SlotRegistration[]
-  /** 宿主面：按 key 取某槽位的一条登记（没有 key 的登记取第一条）。 */
+  /**
+   * 宿主面：按调用方提供的键取某槽位的一条登记。
+   *
+   * 上游有两套寻址字段：正文 / 标题槽用 `key`，设置分区与图标槽用 `id`。
+   * 这里同时认两者；显式带键但没有命中时返回 undefined，不再回落到第一条——
+   * 回落会把 A 插件的正文或设置面板画成 B 的。
+   */
   find(name: string, key?: string): SlotRegistration | undefined
   /** 宿主面：登记增减时通知（右栏据此重渲染）。 */
   subscribe(listener: () => void): () => void
@@ -98,7 +104,8 @@ export function createSlotsService(ctx: SidebarContext): SlotsService {
     find(name, key) {
       const matches = registrations.filter((entry) => entry.name === name)
       if (matches.length === 0) return undefined
-      return (key === undefined ? undefined : matches.find((entry) => entry.key === key)) ?? matches[0]
+      if (key === undefined) return matches[0]
+      return matches.find((entry) => entry.key === key || entry.id === key)
     },
     subscribe(listener) {
       listeners.add(listener)

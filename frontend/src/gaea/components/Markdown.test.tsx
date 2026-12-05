@@ -30,7 +30,7 @@ describe("Markdown 本地文件预览", () => {
         <Markdown text={panelFence} genuiKey="a2" />
       </GenuiScopeProvider>,
     );
-    expect(panelBox.getByText("已更新 UI 面板")).toBeTruthy();
+    expect(panelBox.getByRole("button", { name: "打开交互面板" })).toBeTruthy();
     expect(panelBox.queryByText("面板指标")).toBeNull();
     expect(useGenuiPanelStore.getState().sessions["s1"]?.content?.items[0]).toMatchObject({
       type: "stat",

@@ -453,7 +453,7 @@ describe('右栏 × 官方插件：宿主接线', () => {
     expect(pluginReported()).toEqual([])
   })
 
-  it('Office 文件仍由 gaea 的 FilePreview 画；插件栈整栈隐藏但保持挂载', async () => {
+  it('Office 文件由 FilePreview 内的上游 viewer 承接；不再请求 gaea 原生预览', async () => {
     mountShell()
     const host = await hostReady()
     usePaneTabsStore.getState().openView('files', '文件')
@@ -462,8 +462,8 @@ describe('右栏 × 官方插件：宿主接线', () => {
 
     const docxTab = await mustTab('file:交付/报告.docx')
     expect(docxTab.hasAttribute('data-plugin')).toBe(false)
-    expect(mocks.preview).toHaveBeenCalledWith('交付/报告.docx')
-    expect(await screen.findByText('gaea 预览：交付/报告.docx')).toBeTruthy()
+    expect(mocks.preview).not.toHaveBeenCalled()
+    expect(await screen.findByText(/Office Preview 插件|正在载入 Office Preview/)).toBeTruthy()
     expect(document.querySelector<HTMLElement>('[data-workspace-plugin-stack]')?.hidden).toBe(true)
     expect(layerOf('view:files')).not.toBeNull()
     // 控制器里那条是 gaea 的预览类型，不是编辑器

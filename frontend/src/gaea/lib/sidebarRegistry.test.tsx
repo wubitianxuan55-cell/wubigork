@@ -43,7 +43,7 @@ describe("sidebarRegistry 注册表完整性（蒸馏 dsh-better-sidebar registe
     // GenUI 会话面板（panel:true 投递目标）
     const ui = SIDEBAR_REGISTRY.find((r) => r.id === "ui");
     expect(ui).toBeTruthy();
-    expect(ui!.label).toBe("UI");
+    expect(ui!.label).toBe("交互面板");
     expect(typeof ui!.render).toBe("function");
     const context = SIDEBAR_REGISTRY.find((r) => r.id === "context");
     expect(context).toBeTruthy();

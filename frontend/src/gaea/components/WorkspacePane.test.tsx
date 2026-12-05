@@ -69,7 +69,7 @@ const renderPane = () =>
 
 // 2026-12-05 起右栏的文件 / Git 两页与代码类文件页签的正文由官方 dsh-better-sidebar 插件画
 // （本文件不拉起宿主：插件栈停在「正在载入」占位）。这里锁的是宿主这一侧的行为：页签归属、
-// 分流规则（Office / PDF / 图片归 gaea 的 FilePreview）、关闭与焦点，插件正文本体在
+// 分流规则（Office / PDF / 图片归 gaea 的 FilePreview，其中 Office 再挂上游 viewer）、关闭与焦点，插件正文本体在
 // betterSidebar/ 下的测试里验。
 describe("WorkspacePane pane 工作台（对标 better-sidebar）", () => {
   it("运行时注册的 tab 自动进入欢迎页、＋菜单与内容渲染", async () => {
@@ -111,7 +111,7 @@ describe("WorkspacePane pane 工作台（对标 better-sidebar）", () => {
     expect(mocks.preview).not.toHaveBeenCalled();
   });
 
-  it("Office / PDF / 图片归 gaea 的 FilePreview：开文件 tab 浏览，关闭回上一个页签", async () => {
+  it("Office 文件由 FilePreview 内的上游 viewer 承接：不回退原生预览，关闭回上一个页签", async () => {
     const store = usePaneTabsStore.getState();
     store.openView("files", "文件");
     store.openFile("交付/报告.docx", "报告.docx");
@@ -120,7 +120,9 @@ describe("WorkspacePane pane 工作台（对标 better-sidebar）", () => {
     const fileTab = await screen.findByRole("tab", { name: "文件 报告.docx" });
     expect(fileTab.getAttribute("aria-selected")).toBe("true");
     expect(fileTab.closest("[data-plugin]")).toBeNull();
-    expect(await screen.findByText("内容 of 交付/报告.docx")).toBeTruthy();
+    expect(mocks.preview).not.toHaveBeenCalled();
+    expect(await screen.findByText("Office Preview 插件未能载入")).toBeTruthy();
+    expect(screen.queryByText("内容 of 交付/报告.docx")).toBeNull();
     // 前台是 gaea 自己的面板：插件栈整栈隐藏
     expect(document.querySelector<HTMLElement>("[data-workspace-plugin-stack]")?.hidden).toBe(true);
 
@@ -179,12 +181,12 @@ describe("WorkspacePane pane 工作台（对标 better-sidebar）", () => {
   it("页签使用 roving focus，方向键/End 切换且关闭钮不与 tab 嵌套", async () => {
     const store = usePaneTabsStore.getState();
     store.openView("git", "Git");
-    store.openView("ui", "UI");
+    store.openView("ui", "交互面板");
     store.activate("view:git");
     renderPane();
 
     const first = screen.getByRole("tab", { name: "Git" });
-    const second = screen.getByRole("tab", { name: "UI" });
+    const second = screen.getByRole("tab", { name: "交互面板" });
     expect(first.tabIndex).toBe(0);
     expect(second.tabIndex).toBe(-1);
     expect(first.querySelector("button")).toBeNull();
@@ -199,5 +201,63 @@ describe("WorkspacePane pane 工作台（对标 better-sidebar）", () => {
     fireEvent.keyDown(second, { key: "End" });
     expect(second.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(second);
+  });
+
+  it("分栏把当前页移入右格，两格各自渲染并可合并", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 0, width: 900, height: 600,
+      top: 0, right: 900, bottom: 600, left: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    registryDisposers.push(registerWorkspaceTab({
+      id: "test:split-left",
+      label: "左格探针",
+      icon: () => <span />,
+      order: 20,
+      defaultEnabled: true,
+      description: "左格",
+      keywords: [],
+      render: () => <div>左格正文</div>,
+    }));
+    registryDisposers.push(registerWorkspaceTab({
+      id: "test:split-right",
+      label: "右格探针",
+      icon: () => <span />,
+      order: 21,
+      defaultEnabled: true,
+      description: "右格",
+      keywords: [],
+      render: () => <div>右格正文</div>,
+    }));
+    const store = usePaneTabsStore.getState();
+    store.openView("test:split-left", "左格探针");
+    usePaneTabsStore.getState().openView("test:split-right", "右格探针");
+    usePaneTabsStore.getState().activate("view:test:split-left");
+    renderPane();
+
+    fireEvent.click(await screen.findByRole("button", { name: "分栏" }));
+    await waitFor(() => expect(document.querySelectorAll("[data-workspace-pane]")).toHaveLength(2));
+    expect(await screen.findByText("左格正文")).toBeTruthy();
+    expect(await screen.findByText("右格正文")).toBeTruthy();
+    const state = usePaneTabsStore.getState();
+    expect(state.tabs.map((tab) => tab.id)).toEqual(["view:test:split-right"]);
+    expect(state.splitTabs.map((tab) => tab.id)).toEqual(["view:test:split-left"]);
+    fireEvent.keyDown(screen.getByRole("separator", { name: "调整分栏宽度" }), { key: "ArrowRight" });
+    expect(usePaneTabsStore.getState().splitRatio).toBeCloseTo(0.53);
+
+    fireEvent.click(screen.getByRole("button", { name: "合并分栏" }));
+    await waitFor(() => expect(usePaneTabsStore.getState().splitOpen).toBe(false));
+    expect(document.querySelectorAll("[data-workspace-pane]")).toHaveLength(1);
+  });
+
+  it("全屏按钮更新工作台模式并提供退出状态", () => {
+    usePaneTabsStore.getState().openView("ui", "交互面板");
+    renderPane();
+    fireEvent.click(screen.getByRole("button", { name: "全屏" }));
+    expect(usePaneTabsStore.getState().fullscreen).toBe(true);
+    const exit = screen.getByRole("button", { name: "退出全屏" });
+    expect(exit.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(exit);
+    expect(usePaneTabsStore.getState().fullscreen).toBe(false);
   });
 });

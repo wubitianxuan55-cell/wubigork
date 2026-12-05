@@ -2,8 +2,12 @@
 // 内容自 DeliverablesPanel.tsx 原文件产物列表行整体迁出，逐字节照搬；行为零变化
 // （含 data-testid / v4.28 B1 时间线 / v4.31 A1 单版本入口 / v4.32 徽标细化 / A1 验收闭环）。
 import { Fragment } from "react";
+import { Dropdown } from "antd";
+import type { MenuProps } from "antd";
+import { MoreOutlined } from "@ant-design/icons";
 import { AlertCircle, CheckCircle, Copy, ExternalLink, FileText, FolderTree, ListTree, MessageSquare, RefreshCw, Rollback, Sparkles } from "../../icons";
 import { app } from "../../lib/bridge";
+import { backendTurnOf } from "../../lib/deliverablesTurn";
 import type { JournalChangeRecord } from "../../lib/types";
 import type { DeliverableAcceptance } from "../../lib/deliverableStatus";
 import { fileBadge, fileCardKind } from "../../lib/fileCard";
@@ -11,12 +15,13 @@ import { normalizeVersionPath } from "../../lib/versionTimeline";
 import { useT } from "../../lib/i18n";
 import { FileThumb } from "../FileThumb";
 import { VersionTimeline } from "../VersionTimeline";
-import { baseName, extOf, iconBtn } from "./shared";
+import { baseName, extOf, fmtRegistryTime } from "./shared";
 
 // 产物行：名称按钮（新/已更新/验收徽标）+ 版本时间线入口 + 行内操作位
 // （定位消息/树中定位/复制/外部打开/定位/验收标记）。
 export function DeliverableRow({
   item, fresh, updated, accept, accAvailable, journal, groupedVersions, timelinePath,
+  registryUpdatedAt,
   onOpen, onCopyPath, onLocateSource, onRevealInTree, onToggleTimeline,
   onApplyAcceptance, onRestoreVersion,
 }: {
@@ -28,6 +33,7 @@ export function DeliverableRow({
   journal: JournalChangeRecord[] | null;
   groupedVersions: Map<string, JournalChangeRecord[]>;
   timelinePath: string | null;
+  registryUpdatedAt?: number;
   onOpen: (path: string) => void;
   onCopyPath: (path: string) => void;
   onLocateSource?: (turn: number) => void;
@@ -57,6 +63,90 @@ export function DeliverableRow({
       ? t("deliverPanel.badgeSnapshots", { n: snapshotCount })
       : t("deliverPanel.badgeHistory");
   const timelineOpen = timelinePath === normPath;
+  const actionItems: NonNullable<MenuProps["items"]> = [];
+  if (turn != null && onLocateSource) {
+    actionItems.push({
+      key: "source",
+      icon: <MessageSquare size={12} aria-hidden />,
+      label: t("deliverPanel.locateMessage"),
+    });
+  }
+  if (onRevealInTree) {
+    actionItems.push({
+      key: "tree",
+      icon: <ListTree size={12} aria-hidden />,
+      label: t("deliverPanel.revealTree"),
+    });
+  }
+  if (actionItems.length > 0) actionItems.push({ type: "divider" });
+  actionItems.push(
+    {
+      key: "copy",
+      icon: <Copy size={12} aria-hidden />,
+      label: t("deliver.copyPath"),
+    },
+    {
+      key: "external",
+      icon: <ExternalLink size={12} aria-hidden />,
+      label: t("deliver.openExternal"),
+    },
+    {
+      key: "reveal",
+      icon: <FolderTree size={12} aria-hidden />,
+      label: t("deliver.reveal"),
+    },
+  );
+  if (accAvailable) {
+    actionItems.push({ type: "divider" });
+    if (accept === "open") {
+      actionItems.push(
+        {
+          key: "accept-confirm",
+          icon: <CheckCircle size={12} aria-hidden />,
+          label: t("accept.confirmAction"),
+        },
+        {
+          key: "accept-redo",
+          icon: <AlertCircle size={12} aria-hidden />,
+          label: t("accept.redoAction"),
+        },
+      );
+    } else {
+      actionItems.push({
+        key: "accept-reopen",
+        icon: <RefreshCw size={12} aria-hidden />,
+        label: t("accept.reopenAction"),
+      });
+    }
+  }
+  const onAction: MenuProps["onClick"] = ({ key }) => {
+    switch (key) {
+      case "source":
+        if (turn != null) onLocateSource?.(turn);
+        break;
+      case "tree":
+        onRevealInTree?.(path);
+        break;
+      case "copy":
+        onCopyPath(path);
+        break;
+      case "external":
+        void app.OpenWorkspacePath(path).catch(() => {});
+        break;
+      case "reveal":
+        void app.RevealWorkspacePath(path).catch(() => {});
+        break;
+      case "accept-confirm":
+        onApplyAcceptance(path, "confirmed");
+        break;
+      case "accept-redo":
+        onApplyAcceptance(path, "redo");
+        break;
+      case "accept-reopen":
+        onApplyAcceptance(path, "open");
+        break;
+    }
+  };
 
   return (
     <Fragment>
@@ -145,6 +235,14 @@ export function DeliverableRow({
           <span className="office-deliverable-panel__path">
             {path}
           </span>
+          {(turn != null || (registryUpdatedAt ?? 0) > 0) && (
+            <span className="office-deliverable-panel__meta">
+              {turn != null && <span>{t("deliverPanel.turnN", { n: backendTurnOf(turn) })}</span>}
+              {registryUpdatedAt != null && registryUpdatedAt > 0 && (
+                <span>{fmtRegistryTime(registryUpdatedAt)}</span>
+              )}
+            </span>
+          )}
         </button>
         {/* v4.28 B1：vN 次数徽标改为可点按钮——点开内联版本时间线
             （逐版本列表 + 预览 + 恢复）；作为名称按钮的兄弟节点避免
@@ -153,114 +251,30 @@ export function DeliverableRow({
             「版本」入口徽标（收 v4.28 欠账「单版本无入口」），title
             措辞区分「更新 N 次」与「有版本历史」两种语义。
             v4.32：非 rev 分支 title 带快照数（收「静态文案」欠账）。 */}
-        {(rev || journalEntry) && (
-          <button
-            type="button"
-            onClick={() => onToggleTimeline(normPath)}
-            aria-expanded={timelineOpen}
-            title={badgeTitle}
-            aria-label={t("deliverPanel.timelineAria", { name: baseName(path) })}
-            className="office-deliverable-panel__version shrink-0 inline-flex cursor-pointer items-center gap-0.5 rounded-full px-1.5 py-px text-[9px] leading-none font-mono transition-colors"
-            style={{
-              color: "var(--md-sys-color-primary)",
-              background: timelineOpen
-                ? "color-mix(in srgb, var(--md-sys-color-primary) 24%, transparent)"
-                : "color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent)",
-              border: "1px solid color-mix(in srgb, var(--md-sys-color-primary) 32%, transparent)",
-            }}
-          >
-            <Rollback size={8} aria-hidden />
-            {rev ? `v${rev}` : t("deliverPanel.versionsBadge")}
-          </button>
-        )}
-        <div className="office-deliverable-panel__actions shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-          {turn != null && onLocateSource && (
+        <div className="office-deliverable-panel__tools">
+          {(rev || journalEntry) && (
             <button
               type="button"
-              className={iconBtn}
-              onClick={() => onLocateSource(turn)}
-              title={t("deliverPanel.locateMessage")}
-              aria-label={t("deliverPanel.locateMessage")}
+              onClick={() => onToggleTimeline(normPath)}
+              aria-expanded={timelineOpen}
+              title={badgeTitle}
+              aria-label={t("deliverPanel.timelineAria", { name: baseName(path) })}
+              className="office-deliverable-panel__version"
             >
-              <MessageSquare size={12} />
+              <Rollback size={9} aria-hidden />
+              {rev ? `v${rev}` : t("deliverPanel.versionsBadge")}
             </button>
           )}
-          {onRevealInTree && (
+          <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: actionItems, onClick: onAction }}>
             <button
               type="button"
-              className={iconBtn}
-              onClick={() => onRevealInTree(path)}
-              title={t("deliverPanel.revealTreeTitle")}
-              aria-label={t("deliverPanel.revealTree")}
+              className="office-deliverable-panel__more"
+              title="更多产物操作"
+              aria-label={`${baseName(path)} · 更多产物操作`}
             >
-              <ListTree size={12} />
+              <MoreOutlined aria-hidden />
             </button>
-          )}
-          <button
-            type="button"
-            className={iconBtn}
-            onClick={() => onCopyPath(path)}
-            title={t("deliver.copyPath")}
-            aria-label={t("deliver.copyPath")}
-          >
-            <Copy size={12} />
-          </button>
-          <button
-            type="button"
-            className={iconBtn}
-            onClick={() => void app.OpenWorkspacePath(path).catch(() => {})}
-            title={t("deliver.openExternal")}
-            aria-label={t("deliver.openExternal")}
-          >
-            <ExternalLink size={12} />
-          </button>
-          <button
-            type="button"
-            className={iconBtn}
-            onClick={() => void app.RevealWorkspacePath(path).catch(() => {})}
-            title={t("deliver.reveal")}
-            aria-label={t("deliver.reveal")}
-          >
-            <FolderTree size={12} />
-          </button>
-          {/* A1 验收操作（与行内 icon 按钮同排）：open 行出「标记已验收/
-              要求修改」；已标记行换「重新查看」恢复 open（记录删除，
-              操作位复原）——两段式操作位，避免已定态行排三按钮。 */}
-          {accAvailable && (accept === "open" ? (
-            <>
-              <button
-                type="button"
-                className={iconBtn}
-                data-testid="deliverable-accept-confirm"
-                onClick={() => onApplyAcceptance(path, "confirmed")}
-                title={t("accept.confirmAction")}
-                aria-label={t("accept.confirmAction")}
-              >
-                <CheckCircle size={12} />
-              </button>
-              <button
-                type="button"
-                className={iconBtn}
-                data-testid="deliverable-accept-redo"
-                onClick={() => onApplyAcceptance(path, "redo")}
-                title={t("accept.redoAction")}
-                aria-label={t("accept.redoAction")}
-              >
-                <AlertCircle size={12} />
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              className={iconBtn}
-              data-testid="deliverable-accept-reopen"
-              onClick={() => onApplyAcceptance(path, "open")}
-              title={t("accept.reopenAction")}
-              aria-label={t("accept.reopenAction")}
-            >
-              <RefreshCw size={12} />
-            </button>
-          ))}
+          </Dropdown>
         </div>
       </div>
       {/* v4.28 B1 内联版本时间线：徽标点开后在该产物行下方展开。

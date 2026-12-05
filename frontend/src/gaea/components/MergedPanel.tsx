@@ -13,16 +13,22 @@ import type { ReactNode } from "react";
 export function MergedPanel({
   primary,
   secondary,
+  secondarySize = "default",
 }: {
   /** 主区（上半，flex-1 占大头、内部滚动）。 */
   primary: ReactNode;
-  /** 次区（下半，分隔线之下，高度随内容封顶 45%、内部滚动）。 */
+  /** 次区（下半，分隔线之下，高度随内容封顶、内部滚动）。 */
   secondary: ReactNode;
+  /** compact 给产物面板更多首屏高度；默认保持其他合并面板原比例。 */
+  secondarySize?: "default" | "compact";
 }) {
+  const secondaryClass = secondarySize === "compact"
+    ? "min-h-[72px] max-h-[38%]"
+    : "min-h-[88px] max-h-[45%]";
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex-1 min-h-0">{primary}</div>
-      <div className="shrink-0 min-h-[88px] max-h-[45%] border-t border-border-soft overflow-y-auto">
+      <div className={`shrink-0 ${secondaryClass} border-t border-border-soft overflow-y-auto`}>
         {secondary}
       </div>
     </div>

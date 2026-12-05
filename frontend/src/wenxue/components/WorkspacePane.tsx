@@ -3,12 +3,14 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type ComponentType,
   type KeyboardEvent,
 } from "react";
 import { Dropdown, Popover, Switch } from "antd";
 import type { MenuProps } from "antd";
-import { usePaneTabsStore } from "../lib/paneTabs";
+import { SplitCellsOutlined } from "@ant-design/icons";
+import { usePaneTabsStore, type PaneSide } from "../lib/paneTabs";
 import { usePaneEnabledStore } from "../lib/paneEnabled";
 import { normalizePreviewPath } from "../lib/officeTurnProjection";
 import { WORKSPACE_TABS, type WorkspaceTabId } from "../lib/workspaceTabs";
@@ -23,8 +25,9 @@ import { usePluginTabKind } from "../../gaea/betterSidebar/usePluginTabKind";
 import { FilePreview } from "./FilePreview";
 import { BrowserPane } from "./BrowserPane";
 import { SubagentPaneChat } from "./SubagentPaneChat";
-import { ChevronRight, PanelRightClose, Plus, Settings } from "../icons";
+import { ChevronRight, Maximize2, Minimize2, PanelRightClose, Plus, Settings } from "../icons";
 import { useToast } from "./Toast";
+import { useAppStore } from "../../stores/appStore";
 import "../../gaea/components/workspace-pane.css";
 
 // WorkspacePane — 右栏工作台 pane（对标 dsh-better-sidebar）。
@@ -56,6 +59,7 @@ function WorkspacePanelManager({
   enabled: Record<WorkspaceTabId, boolean>;
   setEnabled: (id: WorkspaceTabId, value: boolean) => void;
 }) {
+  const openSettings = useAppStore((state) => state.openSettings);
   return (
     <div className="workspace-manager" role="group" aria-label="管理工作台面板">
       <div className="workspace-manager__head">
@@ -83,6 +87,13 @@ function WorkspacePanelManager({
         ))}
       </div>
       <p className="workspace-manager__note">停用只隐藏入口，已经打开的页签不会被强制关闭。</p>
+      <button
+        type="button"
+        className="workspace-manager__settings-link"
+        onClick={() => openSettings('rightpanel')}
+      >
+        打开完整右侧面板设置
+      </button>
     </div>
   );
 }
@@ -109,11 +120,16 @@ function WorkspaceIllustration() {
   );
 }
 
-export function WorkspacePane({
+function WorkspacePaneSingle({
   context,
   badges,
   onActiveViewChange,
   sidebarScope = "wenxue",
+  pane,
+  splitOpen,
+  isRightmost,
+  canSplit,
+  onRequestSplit,
 }: {
   context: WorkspacePanelContext;
   /** 视图级计数角标（deliverables=新产物）；0/缺省不显示。 */
@@ -122,9 +138,20 @@ export function WorkspacePane({
   onActiveViewChange?: (viewId: WorkspaceTabId | null) => void;
   /** 官方插件宿主中的板块命名空间；文学固定为 wenxue。 */
   sidebarScope?: string;
+  pane: PaneSide;
+  splitOpen: boolean;
+  isRightmost: boolean;
+  canSplit: boolean;
+  onRequestSplit: () => void;
 }) {
-  const tabs = usePaneTabsStore((s) => s.tabs);
-  const active = usePaneTabsStore((s) => s.active);
+  const primaryTabs = usePaneTabsStore((s) => s.tabs);
+  const primaryActive = usePaneTabsStore((s) => s.active);
+  const splitTabs = usePaneTabsStore((s) => s.splitTabs);
+  const splitActive = usePaneTabsStore((s) => s.splitActive);
+  const focusedPane = usePaneTabsStore((s) => s.focusedPane);
+  const fullscreen = usePaneTabsStore((s) => s.fullscreen);
+  const tabs = pane === "secondary" ? splitTabs : primaryTabs;
+  const active = pane === "secondary" ? splitActive : primaryActive;
   // v4.524 可选卡红线：入口按启用集收敛（cad 默认关；store 为欢迎网格/＋下拉/
   // 命令面板三入口的响应式单源）。已开 tab 不因停用强关——启用集只管入口。
   const enabled = usePaneEnabledStore((s) => s.enabled);
@@ -143,7 +170,7 @@ export function WorkspacePane({
 
   const api = usePaneTabsStore.getState;
   const toast = useToast();
-  const openView = (viewId: WorkspaceTabId, title: string) => api().openView(viewId, title);
+  const openView = (viewId: WorkspaceTabId, title: string) => api().openView(viewId, title, pane);
   const closeTab = (id: string) => {
     const tab = tabs.find((item) => item.id === id);
     const bridge = getSidebarHost()?.bridgeOf(sidebarScope);
@@ -155,22 +182,23 @@ export function WorkspacePane({
       }
       return;
     }
-    confirmDiscardEditor(tab?.kind === "file" ? tab.path : undefined, () => api().close(id));
+    confirmDiscardEditor(tab?.kind === "file" ? tab.path : undefined, () => api().close(id, pane));
   };
   const activateTab = (id: string) => {
-    if (id === active) return;
-    confirmDiscardEditor(activeTab?.kind === "file" ? activeTab.path : undefined, () => api().activate(id));
+    if (id === active && focusedPane === pane) return;
+    confirmDiscardEditor(activeTab?.kind === "file" ? activeTab.path : undefined, () => api().activate(id, pane));
   };
 
   // 激活变化 → 通知外层（产物/任务角标已读、命令面板重排）
   useEffect(() => {
+    if (pane !== "primary") return;
     const viewId = activeTab?.kind === "view" && activeTab.viewId
       ? (activeTab.viewId as WorkspaceTabId)
       : activeTab?.kind === "file"
         ? "files"
         : null;
     onActiveViewChange?.(viewId);
-  }, [activeTab?.id, activeTab?.kind, activeTab?.viewId, onActiveViewChange]);
+  }, [pane, activeTab?.id, activeTab?.kind, activeTab?.viewId, onActiveViewChange]);
 
   const badgeOf = (viewId: WorkspaceTabId): number => {
     const n = badges?.[viewId];
@@ -189,31 +217,65 @@ export function WorkspacePane({
     const featuredTab = enabledTabs[0];
     const secondaryTabs = enabledTabs.slice(1);
     const fallback = (
-      <section data-workspace-pane className="workspace-shell workspace-shell--home" aria-label="工作台">
+      <section
+        data-workspace-pane
+        data-pane-side={pane}
+        className="workspace-shell workspace-shell--home"
+        aria-label="工作台"
+        onPointerDownCapture={() => api().focusPane(pane)}
+        onFocusCapture={() => api().focusPane(pane)}
+      >
         <header className="workspace-home__head">
           <div className="workspace-home__topline">
             <span className="workspace-home__eyebrow">STORY WORKSPACE</span>
             <div className="workspace-home__actions">
-              <Popover content={manageContent} trigger="click" placement="bottomRight">
+              {splitOpen && pane === "secondary" && (
                 <button
                   type="button"
-                  data-testid="tabs-manage"
+                  data-testid="workspace-split-merge"
                   className="workspace-icon-button"
-                  aria-label="管理工作台面板"
-                  title="管理工作台面板"
+                  aria-label="合并分栏"
+                  title="合并分栏"
+                  onClick={() => api().mergeSplit()}
                 >
-                  <Settings size={14} aria-hidden />
+                  <SplitCellsOutlined aria-hidden />
                 </button>
-              </Popover>
-              <button
-                type="button"
-                className="workspace-icon-button"
-                aria-label="收起工作台"
-                title="收起工作台"
-                onClick={() => context.onClosePanel?.()}
-              >
-                <PanelRightClose size={14} aria-hidden />
-              </button>
+              )}
+              {isRightmost && (
+                <>
+                  <Popover content={manageContent} trigger="click" placement="bottomRight">
+                    <button
+                      type="button"
+                      data-testid="tabs-manage"
+                      className="workspace-icon-button"
+                      aria-label="管理工作台面板"
+                      title="管理工作台面板"
+                    >
+                      <Settings size={14} aria-hidden />
+                    </button>
+                  </Popover>
+                  <button
+                    type="button"
+                    data-testid="workspace-fullscreen-toggle"
+                    className="workspace-icon-button"
+                    aria-label={fullscreen ? "退出全屏" : "全屏"}
+                    title={fullscreen ? "退出全屏" : "全屏"}
+                    aria-pressed={fullscreen}
+                    onClick={() => api().setFullscreen(!fullscreen)}
+                  >
+                    {fullscreen ? <Minimize2 size={14} aria-hidden /> : <Maximize2 size={14} aria-hidden />}
+                  </button>
+                  <button
+                    type="button"
+                    className="workspace-icon-button"
+                    aria-label="收起工作台"
+                    title="收起工作台"
+                    onClick={() => context.onClosePanel?.()}
+                  >
+                    <PanelRightClose size={14} aria-hidden />
+                  </button>
+                </>
+              )}
             </div>
           </div>
           <div className="workspace-home__hero">
@@ -358,7 +420,14 @@ export function WorkspacePane({
   };
 
   return (
-    <section data-workspace-pane className="workspace-shell workspace-shell--active" aria-label="工作台">
+    <section
+      data-workspace-pane
+      data-pane-side={pane}
+      className="workspace-shell workspace-shell--active"
+      aria-label="工作台"
+      onPointerDownCapture={() => api().focusPane(pane)}
+      onFocusCapture={() => api().focusPane(pane)}
+    >
       <div className="workspace-tabbar">
         <div
           ref={stripRef}
@@ -484,20 +553,63 @@ export function WorkspacePane({
               <Plus size={14} aria-hidden />
             </button>
           </Dropdown>
-          <Popover content={manageContent} trigger="click" placement="bottomRight">
-            <button type="button" title="管理工作台面板" aria-label="管理工作台面板" className="workspace-icon-button">
-              <Settings size={14} aria-hidden />
+
+          {!splitOpen && pane === "primary" && (
+            <button
+              type="button"
+              data-testid="workspace-split-toggle"
+              title={canSplit ? "分栏" : "栏宽不足，拖宽右侧面板后再分栏"}
+              aria-label="分栏"
+              className="workspace-icon-button"
+              disabled={!canSplit}
+              onClick={onRequestSplit}
+            >
+              <SplitCellsOutlined aria-hidden />
             </button>
-          </Popover>
-          <button
-            type="button"
-            title="收起工作台"
-            aria-label="收起工作台"
-            className="workspace-icon-button"
-            onClick={() => context.onClosePanel?.()}
-          >
-            <PanelRightClose size={14} aria-hidden />
-          </button>
+          )}
+
+          {splitOpen && pane === "secondary" && (
+            <button
+              type="button"
+              data-testid="workspace-split-merge"
+              title="合并分栏"
+              aria-label="合并分栏"
+              className="workspace-icon-button"
+              onClick={() => api().mergeSplit()}
+            >
+              <SplitCellsOutlined aria-hidden />
+            </button>
+          )}
+
+          {isRightmost && (
+            <>
+              <Popover content={manageContent} trigger="click" placement="bottomRight">
+                <button type="button" title="管理工作台面板" aria-label="管理工作台面板" className="workspace-icon-button">
+                  <Settings size={14} aria-hidden />
+                </button>
+              </Popover>
+              <button
+                type="button"
+                data-testid="workspace-fullscreen-toggle"
+                title={fullscreen ? "退出全屏" : "全屏"}
+                aria-label={fullscreen ? "退出全屏" : "全屏"}
+                aria-pressed={fullscreen}
+                className="workspace-icon-button"
+                onClick={() => api().setFullscreen(!fullscreen)}
+              >
+                {fullscreen ? <Minimize2 size={14} aria-hidden /> : <Maximize2 size={14} aria-hidden />}
+              </button>
+              <button
+                type="button"
+                title="收起工作台"
+                aria-label="收起工作台"
+                className="workspace-icon-button"
+                onClick={() => context.onClosePanel?.()}
+              >
+                <PanelRightClose size={14} aria-hidden />
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -509,9 +621,134 @@ export function WorkspacePane({
             scope={sidebarScope}
             hidden={!pluginActive}
             activeId={pluginActive && activeTab ? activeTab.id : null}
+            onlyTabs={tabs}
           />
         </div>
       </div>
     </section>
+  );
+}
+
+function WorkspaceSplitDivider({
+  ratio,
+  onRatioChange,
+}: {
+  ratio: number;
+  onRatioChange: (ratio: number) => void;
+}) {
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef({ startX: 0, startRatio: ratio, width: 1 });
+  return (
+    <div
+      className={`workspace-split__divider${dragging ? " is-active" : ""}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="调整分栏宽度"
+      aria-valuemin={20}
+      aria-valuemax={80}
+      aria-valuenow={Math.round(ratio * 100)}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        onRatioChange(ratio + (event.key === "ArrowLeft" ? -0.03 : 0.03));
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        const box = event.currentTarget.parentElement?.getBoundingClientRect();
+        dragRef.current = { startX: event.clientX, startRatio: ratio, width: box?.width ?? 1 };
+        setDragging(true);
+      }}
+      onPointerMove={(event) => {
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        const { startX, startRatio, width } = dragRef.current;
+        onRatioChange(startRatio + (event.clientX - startX) / Math.max(1, width));
+      }}
+      onPointerUp={(event) => {
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        event.currentTarget.releasePointerCapture(event.pointerId);
+        setDragging(false);
+      }}
+      onPointerCancel={() => setDragging(false)}
+    />
+  );
+}
+
+export function WorkspacePane({
+  context,
+  badges,
+  onActiveViewChange,
+  sidebarScope = "wenxue",
+}: {
+  context: WorkspacePanelContext;
+  badges?: Partial<Record<WorkspaceTabId, number>>;
+  onActiveViewChange?: (viewId: WorkspaceTabId | null) => void;
+  sidebarScope?: string;
+}) {
+  const splitOpen = usePaneTabsStore((s) => s.splitOpen);
+  const splitRatio = usePaneTabsStore((s) => s.splitRatio);
+  const setSplitRatio = usePaneTabsStore((s) => s.setSplitRatio);
+  const primaryTabs = usePaneTabsStore((s) => s.tabs);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    const node = shellRef.current;
+    if (!node) return;
+    const measure = () => setWidth(Math.round(node.getBoundingClientRect().width));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const requestSplit = () => {
+    usePaneTabsStore.getState().splitPane();
+  };
+  const canSplit = primaryTabs.length > 0 && width >= 560;
+
+  return (
+    <div
+      ref={shellRef}
+      className="workspace-split"
+      data-workspace-split={splitOpen ? "true" : undefined}
+      style={splitOpen
+        ? { gridTemplateColumns: `minmax(0, ${splitRatio}fr) 7px minmax(0, ${1 - splitRatio}fr)` }
+        : undefined}
+    >
+      <div className="workspace-split__pane" data-pane-side="primary">
+        <WorkspacePaneSingle
+          context={context}
+          badges={badges}
+          onActiveViewChange={onActiveViewChange}
+          sidebarScope={sidebarScope}
+          pane="primary"
+          splitOpen={splitOpen}
+          isRightmost={!splitOpen}
+          canSplit={canSplit}
+          onRequestSplit={requestSplit}
+        />
+      </div>
+      {splitOpen && (
+        <>
+          <WorkspaceSplitDivider ratio={splitRatio} onRatioChange={setSplitRatio} />
+          <div className="workspace-split__pane" data-pane-side="secondary">
+            <WorkspacePaneSingle
+              context={context}
+              badges={badges}
+              sidebarScope={sidebarScope}
+              pane="secondary"
+              splitOpen
+              isRightmost
+              canSplit={false}
+              onRequestSplit={requestSplit}
+            />
+          </div>
+        </>
+      )}
+    </div>
   );
 }

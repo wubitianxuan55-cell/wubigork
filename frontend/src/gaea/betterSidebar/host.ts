@@ -175,7 +175,7 @@ function registerHostTypes(
 }
 
 async function build(): Promise<SidebarHost> {
-  const activation = await activateBetterSidebar({ locale })
+  const activation = await activateBetterSidebar({ locale, previewPlugins: true })
   const rootCwd = new Map<string, string>()
   const runtimes = new Map<string, BoardRuntime>()
 

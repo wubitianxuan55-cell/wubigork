@@ -108,6 +108,7 @@ const RENDERERS: Record<WorkspaceTabId, (ctx: WorkspacePanelContext) => ReactNod
         cwd: ctx.cwd,
         onOpenFile: openPaneFileTab,
       }),
+      secondarySize: "compact",
     }),
   // v4.28 A2 浏览器观察窗：数据自取（GaeaBrowserObserve + Trajectory 过滤
   // browser_* 工具记录），不依赖 ctx —— 被动观察面与工作区/会话路径解耦。

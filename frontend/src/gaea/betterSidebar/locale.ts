@@ -8,6 +8,8 @@ type Dict = Record<string, unknown>
 export interface SidebarLocaleFace {
   getSnapshot(): { active: string }
   register(ns: string, lang: string, dict: Dict): () => void
+  /** 预览插件沿用的上游两参数形态：语言字典以对象一次登记。 */
+  register(ns: string, dictionaries: Record<string, Dict>): () => void
   subscribe(listener: Listener): () => void
   /** 绑定一个命名空间的翻译函数；没登记过的命名空间原样回 key（产物据此判断「宿主没这个词」）。 */
   bind(ns: string): (key: string, params?: Record<string, string | number>) => string
@@ -36,15 +38,26 @@ export function createSidebarLocale(initialActive: string): SidebarLocaleFace & 
     }
     return text
   }
+  const registerLanguage = (ns: string, lang: string, dict: Dict): (() => void) => {
+    const normalized = lang.toLowerCase()
+    const byLang = dictionaries.get(ns) ?? new Map<string, Dict>()
+    byLang.set(normalized, { ...(byLang.get(normalized) ?? {}), ...dict })
+    dictionaries.set(ns, byLang)
+    return () => {
+      byLang.delete(normalized)
+    }
+  }
   return {
     getSnapshot: () => snapshot,
-    register(ns, lang, dict) {
-      const byLang = dictionaries.get(ns) ?? new Map<string, Dict>()
-      byLang.set(lang.toLowerCase(), { ...(byLang.get(lang.toLowerCase()) ?? {}), ...dict })
-      dictionaries.set(ns, byLang)
-      return () => {
-        byLang.delete(lang.toLowerCase())
+    register(ns, langOrDictionaries: string | Record<string, Dict>, maybeDict?: Dict) {
+      if (typeof langOrDictionaries !== 'string') {
+        const disposers = Object.entries(langOrDictionaries)
+          .map(([lang, dict]) => registerLanguage(ns, lang, dict))
+        return () => {
+          for (const dispose of disposers.reverse()) dispose()
+        }
       }
+      return registerLanguage(ns, langOrDictionaries, maybeDict ?? {})
     },
     subscribe(listener) {
       listeners.add(listener)

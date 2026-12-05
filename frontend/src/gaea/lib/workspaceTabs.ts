@@ -63,7 +63,7 @@ export const WORKSPACE_TABS: WorkspaceTabDef[] = [
   { id: "browser", label: "浏览器", icon: Globe, keywords: ["browser", "浏览器", "观察", "网页"], defaultEnabled: true },
   { id: "git", label: "Git", icon: GitBranch, keywords: ["git", "版本", "提交", "分支", "暂存", "diff", "commit", "history"], defaultEnabled: true },
   { id: "context", label: "上下文", icon: Gauge, keywords: ["context", "上下文", "构成", "统计", "演变", "token"], defaultEnabled: true },
-  { id: "ui", label: "UI", icon: Blocks, keywords: ["genui", "ui", "面板", "交互", "dashboard", "看板"], defaultEnabled: true },
+  { id: "ui", label: "交互面板", icon: Blocks, keywords: ["genui", "ui", "面板", "交互", "dashboard", "看板", "表单", "卡片"], defaultEnabled: true },
   // 2026-11-14 回归右栏：CAD 图纸识图（解析/图框/问图纸/算量交 AI，cadOpen.ts
   // 让文件 dwg/dxf 点击直达本面板）。可选使用红线：默认不占右栏位。
   { id: "cad", label: "CAD 图纸", icon: Layers, keywords: ["cad", "图纸", "dwg", "dxf", "图框", "看图"], defaultEnabled: false },

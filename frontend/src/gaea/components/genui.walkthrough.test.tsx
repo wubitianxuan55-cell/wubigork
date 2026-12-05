@@ -7,7 +7,11 @@ import { GenuiActionProvider, type GenuiActionHandler } from "../../genui/GenuiA
 import { MemoMarkdown } from "./MemoMarkdown";
 import { GenuiPanel } from "./GenuiPanel";
 import { useGenuiPanelStore } from "../lib/genuiPanel";
-import { getGenuiActionHandler, setGenuiActionHandler } from "../lib/genuiHost";
+import {
+  getGenuiActionHandler,
+  setGenuiActionHandler,
+  setGenuiPanelOpenHandler,
+} from "../lib/genuiHost";
 
 vi.mock("../lib/bridge", () => ({
   app: new Proxy({}, { get: () => () => Promise.resolve({}) }),
@@ -19,6 +23,7 @@ afterEach(() => {
   vi.useRealTimers();
   useGenuiPanelStore.setState({ sessions: {} });
   setGenuiActionHandler(undefined);
+  setGenuiPanelOpenHandler(undefined);
 });
 
 describe("办公 GenUI 验收走查", () => {
@@ -55,7 +60,7 @@ describe("办公 GenUI 验收走查", () => {
       </GenuiScopeProvider>
     );
     const first = render(shell);
-    expect(first.getByText("已更新 UI 面板")).toBeTruthy();
+    expect(first.getByRole("button", { name: "打开交互面板" })).toBeTruthy();
     expect(useGenuiPanelStore.getState().sessions["s1"]?.content?.items[0]).toMatchObject({
       type: "stat",
       label: "造价",
@@ -88,5 +93,72 @@ describe("办公 GenUI 验收走查", () => {
     });
     expect(host).toHaveBeenCalledWith("recalc", { label: "重算", type: "button" });
     expect(getGenuiActionHandler()).toBe(host);
+  });
+
+  it("当前回合首次生成 panel:true 时自动展开交互面板", async () => {
+    const reveal = vi.fn();
+    setGenuiPanelOpenHandler(reveal);
+    const fence =
+      '```genui\n{"panel":true,"title":"自动展开","items":[{"type":"stat","label":"状态","value":"可见"}]}\n```';
+    render(
+      <GenuiScopeProvider scope={{ scope: "office", sessionKey: "s3" }}>
+        <MemoMarkdown text={fence} streaming genuiKey="a3" />
+      </GenuiScopeProvider>,
+    );
+    await vi.waitFor(() => expect(reveal).toHaveBeenCalledTimes(1));
+    expect(useGenuiPanelStore.getState().sessions["s3"]?.content?.title).toBe("自动展开");
+  });
+
+  it("未闭合面板围栏也能边生成边刷新并自动可见", async () => {
+    const reveal = vi.fn();
+    setGenuiPanelOpenHandler(reveal);
+    const partial = '```genui\n{"panel":true,"title":"生成中","items":[{"type":"stat","label":"进度","value":"42%"}],';
+    render(
+      <GenuiScopeProvider scope={{ scope: "office", sessionKey: "s4" }}>
+        <MemoMarkdown text={partial} streaming genuiKey="a4" />
+      </GenuiScopeProvider>,
+    );
+    await vi.waitFor(() => expect(reveal).toHaveBeenCalledTimes(1));
+    expect(useGenuiPanelStore.getState().sessions["s4"]).toMatchObject({
+      live: true,
+      content: { title: "生成中" },
+    });
+  });
+
+  it("已有面板的后续更新不抢右栏前台", async () => {
+    const reveal = vi.fn();
+    setGenuiPanelOpenHandler(reveal);
+    useGenuiPanelStore.getState().publish("s5", "old#0", {
+      panel: true,
+      items: [{ type: "text", content: "已有" }],
+    });
+    const fence =
+      '```genui\n{"panel":true,"items":[{"type":"text","content":"后台更新"}]}\n```';
+    render(
+      <GenuiScopeProvider scope={{ scope: "office", sessionKey: "s5" }}>
+        <MemoMarkdown text={fence} streaming genuiKey="a5" />
+      </GenuiScopeProvider>,
+    );
+    await vi.waitFor(() => {
+      expect(useGenuiPanelStore.getState().sessions["s5"]?.content?.items[0]).toMatchObject({
+        content: "后台更新",
+      });
+    });
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it("普通内联组件可一键固定为右侧面板", () => {
+    const reveal = vi.fn();
+    setGenuiPanelOpenHandler(reveal);
+    const fence =
+      '```genui\n{"title":"候选方案","items":[{"type":"table","columns":["方案","得分"],"rows":[["A","90"],["B","85"]]}]}\n```';
+    render(
+      <GenuiScopeProvider scope={{ scope: "office", sessionKey: "s6" }}>
+        <MemoMarkdown text={fence} streaming={false} genuiKey="a6" />
+      </GenuiScopeProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "固定到右侧交互面板" }));
+    expect(reveal).toHaveBeenCalledWith({ wide: true });
+    expect(useGenuiPanelStore.getState().sessions["s6"]?.content?.title).toBe("候选方案");
   });
 });

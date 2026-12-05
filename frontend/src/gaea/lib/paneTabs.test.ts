@@ -36,6 +36,9 @@ describe("paneTabs 右栏 pane tab 状态机（对标 better-sidebar）", () => 
     const s = usePaneTabsStore.getState();
     expect(s.tabs).toEqual([]);
     expect(s.active).toBeNull();
+    expect(s.splitOpen).toBe(false);
+    expect(s.splitTabs).toEqual([]);
+    expect(s.fullscreen).toBe(false);
   });
 
   it("点「文件」卡片 → 生成一个视图 tab（不是常驻）", () => {
@@ -142,6 +145,67 @@ describe("paneTabs reloadTicks 写后预览刷新总线（U4）", () => {
   });
 });
 
+describe("paneTabs 双格分栏与全屏（对齐 DSH）", () => {
+  it("分栏把当前 active 页移到右格，后续新页跟随焦点格", () => {
+    const api = usePaneTabsStore.getState();
+    api.openView("files", "文件");
+    api.openView("deliverables", "产物");
+    api.activate("view:files");
+    expect(api.splitPane()).toBe(true);
+
+    let s = usePaneTabsStore.getState();
+    expect(s.splitOpen).toBe(true);
+    expect(s.focusedPane).toBe("secondary");
+    expect(s.tabs.map((tab) => tab.id)).toEqual(["view:deliverables"]);
+    expect(s.splitTabs.map((tab) => tab.id)).toEqual(["view:files"]);
+    expect(s.splitActive).toBe("view:files");
+
+    usePaneTabsStore.getState().openView("browser", "浏览器");
+    s = usePaneTabsStore.getState();
+    expect(s.splitTabs.map((tab) => tab.id)).toEqual(["view:files", "view:browser"]);
+    expect(s.splitActive).toBe("view:browser");
+
+    s.focusPane("primary");
+    usePaneTabsStore.getState().openView("ui", "交互面板");
+    s = usePaneTabsStore.getState();
+    expect(s.tabs.map((tab) => tab.id)).toEqual(["view:deliverables", "view:ui"]);
+    expect(s.active).toBe("view:ui");
+  });
+
+  it("合并分栏把右格页接回左格，全屏状态独立保持", () => {
+    const api = usePaneTabsStore.getState();
+    api.openView("files", "文件");
+    api.openView("ui", "交互面板");
+    api.splitPane();
+    api.setFullscreen(true);
+    usePaneTabsStore.getState().mergeSplit();
+    const s = usePaneTabsStore.getState();
+    expect(s.splitOpen).toBe(false);
+    expect(s.splitTabs).toEqual([]);
+    expect(s.tabs.map((tab) => tab.id)).toEqual(["view:files", "view:ui"]);
+    expect(s.fullscreen).toBe(true);
+    s.setFullscreen(false);
+    expect(usePaneTabsStore.getState().fullscreen).toBe(false);
+  });
+
+  it("分栏比例限制在 20%–80%，随会话快照持久化", () => {
+    const api = usePaneTabsStore.getState();
+    api.setSessionKey("split-session");
+    api.openView("files", "文件");
+    api.splitPane();
+    usePaneTabsStore.getState().setSplitRatio(0.05);
+    expect(usePaneTabsStore.getState().splitRatio).toBe(0.2);
+    usePaneTabsStore.getState().setFullscreen(true);
+    usePaneTabsStore.getState().setSessionKey("other");
+    usePaneTabsStore.getState().setSessionKey("split-session");
+    const s = usePaneTabsStore.getState();
+    expect(s.splitOpen).toBe(true);
+    expect(s.splitTabs.map((tab) => tab.id)).toEqual(["view:files"]);
+    expect(s.splitRatio).toBe(0.2);
+    expect(s.fullscreen).toBe(true);
+  });
+});
+
 describe("paneTabs 文件树改名/删除调解（Go 工作台）", () => {
   it("文件改名同步 tab id/path/title 与刷新键", () => {
     const api = usePaneTabsStore.getState();
@@ -176,7 +240,18 @@ describe("paneTabs 文件树改名/删除调解（Go 工作台）", () => {
 
 describe("paneTabs 快照净化（sanitizePaneTabsSnapshot）", () => {
   it("非法形状回空；视图 id 白名单外丢弃", () => {
-    expect(sanitizePaneTabsSnapshot(null)).toEqual({ v: 1, tabs: [], active: null, order: [] });
+    expect(sanitizePaneTabsSnapshot(null)).toEqual({
+      v: 1,
+      tabs: [],
+      active: null,
+      order: [],
+      splitOpen: false,
+      splitTabs: [],
+      splitActive: null,
+      focusedPane: "primary",
+      splitRatio: 0.5,
+      fullscreen: false,
+    });
     expect(sanitizePaneTabsSnapshot({ tabs: "x" }).tabs).toEqual([]);
     const bad = sanitizePaneTabsSnapshot({
       tabs: [
@@ -219,4 +294,49 @@ describe("paneTabs 快照净化（sanitizePaneTabsSnapshot）", () => {
     expect(snap.tabs.map((t) => t.path ?? t.id)).toEqual(["view:files", "docs/图纸.pdf", "docs/报告.md"]);
     expect(snap.active).toBe("file:docs/报告.md");
   });
+
+  it("保留官方插件的导航参数与页类 contentId；文件参数也随文件 tab 落盘", () => {
+    const snap = sanitizePaneTabsSnapshot({
+      tabs: [
+        {
+          id: "view:dsh-better-sidebar:sidechat#1",
+          kind: "view",
+          viewId: "dsh-better-sidebar:sidechat",
+          title: "侧聊 1",
+          meta: {
+            nativeContentId: "page-occ-1",
+            nativeParams: {
+              title: "侧聊 1",
+              meta: { threadId: "sa_thread_1" },
+              diff: { path: "a.md" },
+            },
+          },
+        },
+        {
+          id: "file:docs/a.md",
+          kind: "file",
+          path: "docs/a.md",
+          title: "a.md",
+          meta: {
+            nativeContentId: "dsh-resource://file/session/s1/docs/a.md",
+            nativeParams: { line: 12, meta: { source: "chat" } },
+          },
+        },
+      ],
+      active: "file:docs/a.md",
+      order: ["view:dsh-better-sidebar:sidechat#1", "file:docs/a.md"],
+    })
+    expect(snap.tabs[0]?.meta).toEqual({
+      nativeContentId: "page-occ-1",
+      nativeParams: {
+        title: "侧聊 1",
+        meta: { threadId: "sa_thread_1" },
+        diff: { path: "a.md" },
+      },
+    })
+    expect(snap.tabs[1]?.meta).toEqual({
+      nativeContentId: "dsh-resource://file/session/s1/docs/a.md",
+      nativeParams: { line: 12, meta: { source: "chat" } },
+    })
+  })
 });

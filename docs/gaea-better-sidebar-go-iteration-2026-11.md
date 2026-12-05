@@ -10,6 +10,8 @@
 > 上游基线：`dsh-better-sidebar v0.33.0`，解析后 commit `0f4b87c49dc6ae4aef7371be0a78f9d277a7b4e0`（2026-11-24；参考克隆 `C:\AI\re\dsh-better-sidebar`）。
 >
 > 当前批次：**改道挂官方插件（2026-12-05 用户令）——第 1~3 步、多板块共宿主、4-1a、4-1b、4-2 与收口补刀已完成并装机**：Git 模型目录 / 钉选 / 提交说明、ZIP 归档、自定义协议外部打开、workflow 空表、产物「树中定位」、官方子代理树 / `subagents.live`、9 个 `sidechat.*`、侧聊 WS、子会话历史尾、登记会话根围栏、主区通用文本预览交官方编辑器均接通；当前方法面 **51 实现 / 2 降级 / 0 缓期**，绑定 668。提交 `8b64f3ce`，包 `gaea-better-sidebar-20261205-8b64f3ce`，真壳 27/27。剩余 teams 2 因 gaea 无共享任务板；终端另立 ConPTY 专项。细目见 §6 X1、§10 D11 与 §11 台账。
+> 同日追加：产物卡片与面板布局已优化并随主树日常构建装机——常显路径、1-based 轮次、验收进度、固定更多操作、横向版本工具簇、460px 窄栏两行标题；宽栏产物两列，文件变更宽栏三组并排，产物/变更约 62/38 分区。输入框上方的旧交付停靠条已彻底删除。
+> 同日再追加：右栏已补 DSH 式双格分栏与全屏，并安装 Office 0.2.0 / Audio 0.1.0 / Video 0.1.5。**2026-12-05 晚间按用户令再翻案**：DOCX / XLSX / PPTX 只走上游 Office 插件，Gaea 手写 Office 浏览回退已退役；增强 XLSX 的 ExcelJS OOXML 样式映射，PDF 改用浏览器原生 Blob 查看器。新装机版已实际复开带格式 XLSX，PDF 也已验收 294 页矢量文档。
 > 上一批次：路线图 F/F2/F3/G1/G2 全清并入 main + 真机双实证 + 全仓验证扫全绿 + 右栏运行时扩展注册（2026-12-03）；右栏不再是静态枚举：内置 Tab 与运行时扩展统一进动态注册快照，外部 Tab/viewer 必须使用命名空间 id，文件数据仍只经宿主 Preview/Wails 围栏。
 > W1 三选项（A/B/C）待拍板（决策备忘 `docs/gaea-w1-bottom-workbench-decision-2026-11.md`）；X1 维持产品门；发版门欠账（v4.530~543 十四版折段）考古表见 day-log 2026-11-13 §13。
 
@@ -535,7 +537,9 @@ F1 新增 17 个 Wails 方法，绑定面由 728 变为 **745**。
 （UI 半，不 vendor 源码、不自己编译、后期不再逐版对齐界面），宿主半（文件 / Git / 终端 / 侧聊服务）由 gaea 的 Go
 按同一份契约实现（`internal/gaea/sidebarhost`），门面在 `frontend/src/gaea/betterSidebar/`。与插件重叠的自研面退役
 （文件树 / Git 面板 / 提交图 / 变更树 / 进度工具面）；**产物页按用户令暂时保留**；进度计划页删除（入口改去完整
-工作台页）；Office / PDF / 图片仍由 gaea 自己的预览画，代码 / 文本 / markdown / html / jsonl 交给插件编辑器。
+工作台页）；代码 / 文本 / markdown / html / jsonl 交给插件编辑器。**2026-12-05 晚间翻案**：
+DOCX / XLSX / PPTX 也默认交给上游 Office viewer，gaea 原生仅故障兜底；PDF 走浏览器原生
+`application/pdf` Blob 查看器；图片仍由 gaea 自有预览。
 
 进度：第 1 步门面、第 2 步 Go 宿主契约核心、第 3 步右栏接线与退役已落码并装机；4-1a 七个小方法、
 4-1b 树中定位 / 子代理树、4-2 侧聊 / 子会话历史尾均已实现（未提交，见 §11）。**剩余第 4 步**：
@@ -708,7 +712,7 @@ go vet ./internal/gaea/workbench ./internal/app
 | D08 | 删除是永久删除，但前端必须明确警告并二次确认 |
 | D09 | 底部工作台、终端、提交图分别受用户拍板门控 |
 | D10 | 学 DSH「宿主拥有右栏、扩展只注册描述符」边界，但不引入 Cordis/DSH runtime；扩展仅拿 `registerTab/registerFileViewer`，不得直接拿 pane store、Wails bridge 或文件路由 |
-| D11 | **2026-12-05（用户令）**：右栏 UI 半改挂官方 dsh-better-sidebar npm 产物（宿主门面，不引 Cordis 本体），宿主半由 Go 按同一契约实现；与插件重叠的自研面退役，后期不再自己对齐界面。侧聊 / 终端 / 子代理三 tab 纳入本批（翻 D02）。Office / PDF / 图片保留 gaea 自研预览；**产物页暂时保留**；进度计划页删除。D04（工作区围栏）已在新宿主落实，主区通用文本预览已交官方编辑器 |
+| D11 | **2026-12-05（用户令）**：右栏 UI 半改挂官方 dsh-better-sidebar npm 产物（宿主门面，不引 Cordis 本体），宿主半由 Go 按同一契约实现；与插件重叠的自研面退役，后期不再自己对齐界面。侧聊 / 终端 / 子代理三 tab 纳入本批（翻 D02）。图片保留 gaea 自研预览，**产物页暂时保留**，进度计划页删除。**2026-12-05 晚间再翻案**：Office（DOCX/XLSX/PPTX）只挂上游 viewer，手写 Office 浏览回退退役，插件故障只报错/重试；PDF 走浏览器原生 viewer。D04（工作区围栏）已在新宿主落实，主区通用文本预览已交官方编辑器 |
 
 ## 11. 迭代台账
 
@@ -738,6 +742,12 @@ go vet ./internal/gaea/workbench ./internal/app
 | 4-1b 树中定位 + 子代理 tab | 2026-12-05 | 🟡 工作树候选 | 产物行 / `sidebar_open(directory)` → 官方 `agent-opens` 父目录文件窗口；官方子代理树 + 嵌套 per-parent catalog + `subagents.live` 实时行；行内 `id` / 投影包装修正；假团队板关闭；方法面 42 实现 / 11 降级 / 0 缓期 | `tsc -b` 0；目标 ESLint 0；真插件 + 映射 10/10、contextui 21/21；sidebarhost 全包 + vet 0；app `TestSidebar*` / `TestBindingsCompleteness` 绿；`npm.cmd run build` 7050 modules / 29.09s；diff check 绿；未做 Wails / 装机 / 真机；历史尾留 4-2 |
 | 4-2 侧聊 + 子会话历史尾 | 2026-12-05 | 🟡 工作树候选 | TaskTool 持久 `sa_` 侧聊线程（空线程 / 父 seed / 串行 prompt / 队列 / 取消 / dispose / 冷恢复）；sidechat 9 方法与 WS 失效推送；sidecar route + 核心历史词表 + 8k 尾窗；官方 `subagentchat` 资源落到 gaea `SubagentPaneChat`；`Side:` 线程从父任务面过滤；方法面 51 实现 / 2 降级 / 0 缓期 | `tsc -b` 0；目标 ESLint 0；侧聊 / 历史尾前端 5 文件 52 例绿；`go test ./internal/gaea/agent ./internal/gaea/sidebarhost` 全绿；app 侧聊 / Sidebar / 绑定向定绿；`go vet` 三包 0；`npm.cmd run build` 7050 modules / 41.37s；绑定 667 与漂移检查绿；未做 Wails / 装机 / 真机；图片输入 / 推理强度下发未接 |
 | 4-1 收口补刀 | 2026-12-05 | ✅ 已提交并装机 | `/sidebar/*` 只认登记根；切会话注销；文件 / Git / 归档 / changes / subagents / sidechat / reveal 根内围栏；词法 + realpath 防 symlink；主区通用文本预览交官方编辑器；绑定 668；方法面 51/2/0 | 提交 `8b64f3ce`；干净树前端 7051 modules / 38.64s + Wails 55.735s；payload 冒烟 200；装机 PID 43172；真壳 **27/27**，证据 `C:\AI\re\dsh-better-sidebar\evidence\shell-probe-2026-12-05-step4-4-2-8b64f3ce.json`；payload/build/bin/装机位四件哈希一致；包 `gaea-better-sidebar-20261205-8b64f3ce` |
+| 上游参数桥 + 侧边卡片设置 | 2026-12-05 | ✅ 已随本轮装机 | 新增 `tabParams.ts`：paneTabs ⇄ 官方 `navigation.params` 双向镜像，保存 `nativeContentId`，恢复侧聊 threadId、diff、子代理与文件 line，未知 JSON 字段继续透传；槽位寻址同时认 `key / id` 且严格失败；设置新增全局「右侧面板」，直接渲染官方 `settings.section(.icon)`，管理弹层直达 | `tsc -b` 0；参数 / 槽位 / 设置 / 页面 6 文件 73/73；真实官方产物 boot + host 17/17；办公 / 文学右栏回归 14/14，合计 104/104；目标 ESLint 0；diff check 0；已随产物卡片批主树构建装机 PID 38172；真侧聊恢复与多板块切换实弹仍可继续观察 |
+| GenUI 交互面板可见性收口 | 2026-12-05 | ✅ 已装机 | `panel:true` 首次自动展开，未闭合 replace 局部刷新；对话 chip 可点击、内联 UI 可固定；已有面板后续更新不抢前台；结构签名 stateKey + 清空联动 + 20 版撤销；复杂内容自动抬宽；动作消息 16k 上限且拒绝截断 | 20 文件 151/151；tsc / 目标 ESLint / docs / diff 全绿；前端 7058 modules / 38.87s；Wails 1m12.394s；smoke 200；装机 PID 30840；exe SHA256 `717C9F10…02D1`；真壳已目检交互面板页签与空态 |
+| 产物卡片 + 面板布局 + 文件变更界面 | 2026-12-05 | ✅ 已装机 | 三列卡面（类型 / 正文 / 工具簇）；文件名与路径常显；轮次改 `backendTurnOf` 为 1-based；版本与“更多产物操作”横向；固定菜单承接定位 / 复制 / 外部打开 / 验收；窄于 460px 标题与操作分两行，340px 收起自动弹出文案；宽度到 700px 产物切两列、时间线跨列；文件变更横向筛选、写入/编辑/读取三组、常显路径，宽栏三组并排；合并面板产物 / 变更约 62/38；输入框上方旧 `DeliverablesDock` 及其组件 / 测试 / 样式已删除 | 相关 **63/63**；tsc / 目标 ESLint / diff 卫生 0；前端 7056 modules / 42.78s；Wails 1m37.225s；smoke 200；装机 PID **40464**；exe SHA256 `266AF636…2CC1`；build/bin 与装机位四件一致；in-app browser `?mock=1` 宽栏实跑并确认停靠条消失 |
+| 右栏双格分栏 + 全屏 + DSH 预览插件 | 2026-12-05 | ✅ 已装机 | `primary / secondary` 两格，分栏移动当前页签、`focusedPane` 决定落点、右格末页自动合并；分隔条 20%–80%，拖拽与左右键 3%；分栏/比例/焦点/全屏持久化；宽度 <560px 禁分栏；全屏隐藏对话与主区、保留全局导航、关闭右栏退出；`PluginTabStack` 按 `onlyTabs` 分格挂载。DSH `web` profile 装 Office 0.2.0 / Audio 0.1.0 / Video 0.1.5 | 6 文件 **71/71**；tsc / 目标 ESLint 0；前端 7056 modules / 28.24s；Wails 1m55.245s；smoke 200；装机 PID **45992**；exe SHA256 `AC6E53B2…D6C0`；四件一致；真机实际切换双格与全屏 |
+| Office / PDF 上游预览收口 | 2026-12-05 | ✅ 已装机 | Office 默认直挂上游 viewer，删除手动切换，原生仅故障兜底；增强 ExcelJS 样式映射覆盖字体、填充、边框、对齐、数字格式、行列尺寸、合并、隐藏表和冻结；PDF 经 `/sidebar/file` → `application/pdf` Blob → 浏览器原生 iframe；同步脚本离线锁定 `office.js` 与 ExcelJS 4.4.0 MIT 许可证 | 定向 **37/37**；tsc、前端/Wails 构建、smoke 通过；装机 PID **44580**；exe `AE8AA047…7091`；四件与 `C:\AI\gaea-app` 一致；真机目检带格式 XLSX 与 294 页 PDF |
+| 手写 Office 浏览回退退役 | 2026-12-05 | ✅ 已重装机 | 办公主预览/右栏的 DOCX / XLSX / PPTX 只走 DSH viewer；删除 DocxPreview / XlsxPreview / PptxOutline / PptxEditPanel 接线及全部原生兜底状态，插件故障只显示错误与重试；PDF 原生查看保持独立 | 前端 7058 modules / 31.19s；Wails 42.372s；定向 **32/32**；tsc / 目标 ESLint / smoke 200；装机 PID **35900**；exe `C9D0D68A…F65D`；四件一致；新装机版实际复开带格式 XLSX |
 
 ## 12. 下一会话建议提示词
 
@@ -749,6 +759,9 @@ docs/gaea-better-sidebar-go-iteration-2026-11.md。
 2026-12-05 已改道：右栏挂官方 dsh-better-sidebar npm 产物（宿主门面 + Go 宿主半），
 第 1~3 步、多板块共宿主、4-1a、4-1b、4-2 与收口补刀已完成并装机。提交 `8b64f3ce`，
 当前 51 实现 / 2 降级 / 0 缓期，真壳探针 27/27；仅 teams 2 因 gaea 无共享任务板。
+「上游参数桥 + 侧边卡片设置」及「产物卡片 + 面板布局」均已落码并随主树日常构建装机；
+产物侧先按 in-app browser 的 `?mock=1` 演示流走查布局与操作。下一步真壳目检参数写入、
+侧聊恢复与办公 / 文学切换。
 下一步优先真机走查侧聊多页 / 取消 / 冷恢复、子代理「查看转录」与普通文本预览分流；
 终端另立 ConPTY 专项。
 先检查当前工作树；不自行重开已拒绝项；产物页是「暂时保留」，勿删。

@@ -26,9 +26,9 @@ beforeEach(() => {
 })
 
 describe('SettingsPage 按功能板块组织', () => {
-  it('渲染八个功能分组导航（小说分区随板块退役拆除，2026-11-15）', () => {
+  it('渲染功能分组导航（小说分区随板块退役拆除，2026-11-15）', () => {
     render(wrap(<SettingsPage />))
-    for (const label of ['通用', '聊天', '绘梦', '办公', '模型', '安全', '数据', '关于']) {
+    for (const label of ['通用', '聊天', '右侧面板', '绘梦', '办公', '模型', '安全', '数据', '关于']) {
       expect(screen.getByRole('button', { name: new RegExp(label) })).toBeTruthy()
     }
   })
@@ -308,7 +308,7 @@ describe('SettingsPage 键盘可达（2026-11-20：↑/↓/Home/End roving focus
     const { container } = render(wrap(<SettingsPage />))
     const list = container.querySelector('.settings-nav__list') as HTMLElement
     const items = () => Array.from(container.querySelectorAll<HTMLButtonElement>('.settings-nav-item'))
-    expect(items().length).toBe(15)
+    expect(items().length).toBe(16)
     const first = items()[0]
     first.focus()
     expect(document.activeElement).toBe(first)
@@ -341,7 +341,7 @@ describe('SettingsPage 键盘可达（2026-11-20：↑/↓/Home/End roving focus
     fireEvent.change(input, { target: { value: '外观' } })
     expect(container.querySelectorAll('.settings-nav-item').length).toBeLessThan(15)
     fireEvent.keyDown(input, { key: 'Escape' })
-    expect(container.querySelectorAll('.settings-nav-item').length).toBe(15)
+    expect(container.querySelectorAll('.settings-nav-item').length).toBe(16)
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(document.activeElement).not.toBe(input)
   })

@@ -262,7 +262,9 @@ func (h *Host) previewTokenTrusted(r *http.Request) bool {
 
 // ServeHTTP 是 /sidebar/* 的路由入口：信任闸 → 方法 → 各路由。
 func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !strings.HasPrefix(r.URL.Path, "/sidebar/") {
+	sidebarRoute := strings.HasPrefix(r.URL.Path, "/sidebar/")
+	previewMediaRoute := r.URL.Path == "/video" || strings.HasPrefix(r.URL.Path, "/audio-preview/")
+	if !sidebarRoute && !previewMediaRoute {
 		http.NotFound(w, r)
 		return
 	}
@@ -276,6 +278,19 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.recordSignal(true, r)
+	if previewMediaRoute {
+		switch r.URL.Path {
+		case "/video":
+			h.servePluginMedia(w, r, videoPreviewExts)
+		case "/audio-preview/meta":
+			h.serveAudioPreviewMeta(w, r)
+		case "/audio-preview/media":
+			h.servePluginMedia(w, r, audioPreviewExts)
+		default:
+			http.NotFound(w, r)
+		}
+		return
+	}
 	route := strings.TrimPrefix(r.URL.Path, "/sidebar/")
 	switch {
 	case strings.HasPrefix(route, "api/"):
@@ -295,6 +310,17 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+var audioPreviewExts = map[string]bool{
+	".mp3": true, ".wav": true, ".flac": true, ".ogg": true, ".oga": true,
+	".m4a": true, ".aac": true, ".opus": true, ".wma": true,
+}
+
+var videoPreviewExts = map[string]bool{
+	".mp4": true, ".webm": true, ".mov": true, ".qt": true, ".m4v": true,
+	".mkv": true, ".avi": true, ".wmv": true, ".flv": true, ".ogv": true,
+	".ogg": true, ".mpeg": true, ".mpg": true, ".3gp": true, ".3g2": true, ".m2ts": true,
 }
 
 // buildMethods 组 JSON API 方法表；Contract() 的清单从这里对账。
@@ -696,6 +722,61 @@ func byteRangeOf(header string, size int64) (start, end int64, kind int) {
 		return 0, 0, 0
 	}
 	return start, end, 1
+}
+
+// servePluginMedia 给 DSH 推荐的音视频预览插件提供 Range 流。两个插件分别
+// 请求 /audio-preview/media 与 /video；这里复用 /sidebar/file 的会话根解析、
+// 信任闸和 Range 语义，但按插件类型收紧扩展名，避免变成通用读盘口。
+func (h *Host) servePluginMedia(w http.ResponseWriter, r *http.Request, allowed map[string]bool) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	raw := r.URL.Query().Get("path")
+	if raw == "" || !allowed[strings.ToLower(filepath.Ext(raw))] {
+		writeError(w, newError("forbidden", "this preview route only serves its declared media extensions", http.StatusForbidden))
+		return
+	}
+	h.serveFile(w, r)
+}
+
+// serveAudioPreviewMeta 对齐 audio 插件 host 半的元数据响应。扩展名先收紧，
+// 再走与其它会话文件路由相同的登记根解析。
+func (h *Host) serveAudioPreviewMeta(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	query := r.URL.Query()
+	sessionID, raw := query.Get("sessionId"), query.Get("path")
+	if !query.Has("sessionId") || !query.Has("path") || raw == "" {
+		writeError(w, badRequest("sessionId and path are required"))
+		return
+	}
+	if !audioPreviewExts[strings.ToLower(filepath.Ext(raw))] {
+		writeError(w, newError("forbidden", "this preview route only serves audio files", http.StatusForbidden))
+		return
+	}
+	target, err := h.resolveSessionTarget(sessionID, query.Get("cwd"), raw)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		writeError(w, fileReadError(target, err))
+		return
+	}
+	if !info.Mode().IsRegular() {
+		writeError(w, fsError("not a file"))
+		return
+	}
+	writeOk(w, map[string]any{
+		"path": target,
+		"name": filepath.Base(target),
+		"size": info.Size(),
+		"mime": mediaTypeForPath(target),
+	})
 }
 
 // serveFile 是编辑器图片的媒体路由：原始字节（二进制安全），?download=1 把

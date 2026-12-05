@@ -43,10 +43,13 @@ import { FileChip } from "./FileChip";
 import { MemCitationChip } from "./MemCitationChip";
 import { CopyableTable } from "../../components/CopyableTable";
 import { markdownTextAlign } from "../../gaea/lib/copyMarkdown";
-import { extractFence, GenuiMarkdownFence, genuiFenceStateKey, isGenuiFenceLang, splitGenuiFences } from "../../genui/markdownFence";
-import { resolveGenuiFenceBody } from "../../genui/adapter/resolve";
+import { extractFence, GenuiMarkdownFence, genuiFenceStateKey, isGenuiFenceLang } from "../../genui/markdownFence";
+import { useGenuiPanelPublisher } from "../../genui/useGenuiPanelPublisher";
+import { genuiNeedsWidePanel } from "../../genui/panelLayout";
+import type { GenuiSpec } from "../../genui/vendor/client/spec.ts";
 import { useGenuiScope } from "../../genui/scope";
 import { useGenuiPanelStore } from "../lib/genuiPanel";
+import { openGenuiPanel } from "../lib/genuiHost";
 import { ensureKatexCss, hasMathContent, normalizeMath } from "../lib/mathText";
 import { resolveMarkdownImagePath } from "../lib/markdownImage";
 
@@ -424,6 +427,8 @@ function buildComponents(
   autoExportMermaid: boolean,
   fenceKeyFor: ((body: string) => string | undefined) | undefined,
   codeLabels: CodeCollapseLabels,
+  onOpenPanel: (options?: { wide?: boolean }) => void,
+  onPinPanel: (spec: GenuiSpec) => void,
   imageBasePath?: string,
 ): Components {
   const Code = ({
@@ -450,6 +455,8 @@ function buildComponents(
           code={text}
           stateKey={fenceKeyFor?.(text)}
           panelRender="chip"
+          onOpenPanel={onOpenPanel}
+          onPinPanel={onPinPanel}
         />
       );
     }
@@ -626,32 +633,43 @@ export const Markdown = memo(function Markdown({
   text,
   autoExportMermaid = true,
   genuiKey,
+  panelSourceText,
+  autoOpenPanel = false,
   imageBasePath,
 }: {
   text: string;
   autoExportMermaid?: boolean;
   /** 消息级源 key：用于 GenUI 状态持久化与面板发布去重（预览等场景缺省）。 */
   genuiKey?: string;
+  /** 完整流式文本：MemoMarkdown 渲染稳定段时仍据此实时投递未闭合面板。 */
+  panelSourceText?: string;
+  /** 仅当前回合流式生成时自动展开交互面板。 */
+  autoOpenPanel?: boolean;
   /** Markdown 文件自身路径；本地相对图片据此解析到工作区。 */
   imageBasePath?: string;
 }) {
   if (hasMathContent(text)) ensureKatexCss();
   const openFilePreview = openPaneFileOrPreview;
   const genuiScope = useGenuiScope();
+  const genuiSessionKey = genuiScope?.sessionKey;
   const publishPanel = useGenuiPanelStore((s) => s.publish);
-  // panel:true 规格投递右栏 UI 面板（同一来源+内容指纹幂等；历史重放收敛）。
-  useEffect(() => {
-    if (genuiScope === null || genuiKey === undefined) return;
-    const { segments } = splitGenuiFences(text);
-    for (const seg of segments) {
-      if (seg.kind !== "fence" || !seg.closed) continue;
-      // vendored：面板发布与渲染同一上游守卫口径（未过守卫的规格不发布）。
-      const spec = resolveGenuiFenceBody(seg.body).spec;
-      if (spec?.panel === true) {
-        publishPanel(genuiScope.sessionKey, `${genuiKey}#${seg.fenceNo}`, spec);
-      }
-    }
-  }, [text, genuiKey, genuiScope, publishPanel]);
+  const panelExists = useGenuiPanelStore((s) =>
+    genuiSessionKey === undefined ? false : s.sessions[genuiSessionKey]?.content !== undefined
+  );
+  const pinPanel = useCallback((spec: GenuiSpec) => {
+    if (genuiSessionKey === undefined || genuiKey === undefined) return;
+    const pinned: GenuiSpec = { ...spec, panel: true, append: undefined };
+    publishPanel(genuiSessionKey, `${genuiKey}#pinned`, pinned);
+    openGenuiPanel({ wide: genuiNeedsWidePanel(pinned) });
+  }, [genuiKey, genuiSessionKey, publishPanel]);
+  useGenuiPanelPublisher({
+    text: panelSourceText ?? text,
+    sourceKey: genuiKey,
+    sessionKey: genuiSessionKey,
+    autoOpen: autoOpenPanel && !panelExists,
+    publish: publishPanel,
+    openPanel: openGenuiPanel,
+  });
   const t = useTOptional();
   // 组件映射按依赖 memo（同 gaea/components/Markdown 的 GenUI 表格闪烁修复）：
   // 内联 buildComponents 每次 render 造新 Code 闭包 → react-markdown 换组件
@@ -673,8 +691,16 @@ export const Markdown = memo(function Markdown({
     [t],
   );
   const components = useMemo(
-    () => buildComponents(openFilePreview, autoExportMermaid, fenceKeyFor, codeLabels, imageBasePath),
-    [openFilePreview, autoExportMermaid, fenceKeyFor, codeLabels, imageBasePath],
+    () => buildComponents(
+      openFilePreview,
+      autoExportMermaid,
+      fenceKeyFor,
+      codeLabels,
+      openGenuiPanel,
+      pinPanel,
+      imageBasePath,
+    ),
+    [openFilePreview, autoExportMermaid, fenceKeyFor, codeLabels, imageBasePath, pinPanel],
   );
   return (
     <div className="md text-[14px] leading-relaxed">

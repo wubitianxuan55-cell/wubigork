@@ -67,6 +67,31 @@ export function saveBlockState(stateKey: string, state: BlockInteractionState): 
   writeStore(store);
 }
 
+/** 删除单个块的交互值；清空面板时调用，避免下一张表单继承旧答案。 */
+export function clearBlockState(stateKey: string): void {
+  if (stateKey === "") return;
+  const store = readStore();
+  if (!(stateKey in store.blocks)) return;
+  delete store.blocks[stateKey];
+  store.order = store.order.filter((key) => key !== stateKey);
+  writeStore(store);
+}
+
+/** 删除某会话的所有面板交互代（schema key 后缀不同，均按前缀清掉）。 */
+export function clearPanelBlockStates(
+  scope: "office" | "wenxue",
+  sessionKey: string,
+): void {
+  if (sessionKey === "") return;
+  const prefix = `genui:${scope}:panel:${sessionKey}:`;
+  const store = readStore();
+  const order = store.order.filter((key) => !key.startsWith(prefix));
+  if (order.length === store.order.length) return;
+  const blocks: Record<string, BlockInteractionState> = {};
+  for (const key of order) blocks[key] = store.blocks[key];
+  writeStore({ order, blocks });
+}
+
 export function resetInteractionStore(): void {
   try {
     window.localStorage.removeItem(STORE_KEY);
@@ -87,10 +112,12 @@ export function resetInteractionStore(): void {
  */
 export function clearBlockStatesForSession(sessionKey: string): void {
   if (sessionKey === "") return;
+  clearPanelBlockStates("office", sessionKey);
+  clearPanelBlockStates("wenxue", sessionKey);
   const prefixes = [
     `genui:chat:${sessionKey}:`,
     `genui:office:${sessionKey}:`,
-    `genui:office:panel:${sessionKey}:`,
+    `genui:wenxue:${sessionKey}:`,
   ];
   const store = readStore();
   const order = store.order.filter((k) => !prefixes.some((p) => k.startsWith(p)));

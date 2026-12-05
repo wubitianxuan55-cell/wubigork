@@ -31,4 +31,17 @@ describe("MergedPanel 合并面板壳（v4.53 产物与变更/任务与分工直
     expect(sections[1].className).toContain("overflow-y-auto");
     expect(sections[1].className).toContain("border-t");
   });
+
+  it("产物面板使用 compact 次区，把更多首屏高度留给产物列表", () => {
+    const { container } = render(
+      <MergedPanel
+        primary={<div>主</div>}
+        secondary={<div>变更</div>}
+        secondarySize="compact"
+      />,
+    );
+    const secondary = container.firstElementChild!.children[1];
+    expect(secondary.className).toContain("min-h-[72px]");
+    expect(secondary.className).toContain("max-h-[38%]");
+  });
 });

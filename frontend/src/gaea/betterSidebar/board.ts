@@ -11,20 +11,41 @@ export interface SidebarPaneTabLike {
   readonly viewId?: string;
   readonly path?: string;
   readonly title: string;
-  readonly meta?: { readonly subagentRef?: string };
+  readonly meta?: SidebarPaneTabMeta;
+}
+
+/**
+ * paneTabs 里跨宿主保存的 tab 附加状态。
+ *
+ * `url / subagentRef` 是 gaea 自己渲染器消费的业务字段；`nativeParams` 与
+ * `nativeContentId` 是官方插件导航记录的完整镜像。后者不参与身份判定，只在上游
+ * 记录被关闭、重新认领或应用重启后重建时原样送回，避免只找回标题却丢掉侧聊线程、
+ * diff 目标或文件落点行。
+ */
+export interface SidebarPaneTabMeta {
+  readonly url?: string;
+  readonly subagentRef?: string;
+  readonly nativeParams?: Record<string, unknown>;
+  readonly nativeContentId?: string;
 }
 
 export interface SidebarPaneSnapshotLike {
   readonly tabs: readonly SidebarPaneTabLike[];
   readonly active: string | null;
+  readonly splitOpen: boolean;
+  readonly splitTabs: readonly SidebarPaneTabLike[];
+  readonly splitActive: string | null;
+  readonly focusedPane: "primary" | "secondary";
   readonly sessionKey: string | null;
   /** 与用户点 tab / 卡片同款的页签动作（Zustand store 把动作放在 state 上）。 */
   openView(viewId: string, title: string): void;
   /** 官方插件的多实例页类（例如侧聊多页）；没有该能力的板块可省略。 */
-  openViewInstance?(viewId: string, title: string): string;
+  openViewInstance?(viewId: string, title: string, meta?: SidebarPaneTabMeta): string;
   /** 打开一个子代理 transcript 侧栏页（官方 subagentchat 资源落到这里）。 */
   openSubagentPane?(ref: string, title: string): void;
   openFile(path: string, title: string): void;
+  /** 合并一条 tab 附加状态；不存在时 no-op。 */
+  updateTabMeta?(id: string, patch: SidebarPaneTabMeta): void;
   close(id: string): void;
   activate(id: string): void;
 }
