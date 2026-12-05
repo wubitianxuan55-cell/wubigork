@@ -75,10 +75,10 @@ describe('sessionsFace subagent projections', () => {
       members: [],
     })
     expect(snapshot.projectionsBySession['gaea:s'].values.subagentCatalog).toEqual([
-      { id: 'sa_parent', name: '父代理', label: '父代理', mode: 'continuable' },
+      { id: 'sa_parent', createdAt: 0, name: '父代理', label: '父代理', mode: 'continuable' },
     ])
     expect(snapshot.projectionsBySession.sa_parent.values.subagentCatalog).toEqual([
-      { id: 'sa_child', name: '子代理', label: '子代理', mode: 'continuable' },
+      { id: 'sa_child', createdAt: 0, name: '子代理', label: '子代理', mode: 'continuable' },
     ])
     expect(snapshot.projectionsBySession.sa_child).toMatchObject({
       values: { subagentCatalog: [] },

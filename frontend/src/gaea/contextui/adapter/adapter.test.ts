@@ -146,10 +146,20 @@ describe('sessionsFace：常驻会话面', () => {
     const team = pa.agentTeam as { enabled: boolean; members: { id: string; role: string; phase: string }[] }
     expect(team.enabled).toBe(true)
     expect(team.members.map((m) => [m.id, m.role, m.phase])).toEqual([[SESSION, 'lead', 'active'], ['sa_a', 'teammate', 'active'], ['sa_b', 'teammate', 'active']])
+    // 上游 SidebarSubagentCatalogEntry.createdAt = epoch ms，由 firstTs（unix 秒）换算。
     expect(pa.subagentCatalog).toEqual([
-      { id: 'sa_a', name: '核对工程量', label: '核对工程量', mode: 'continuable' },
-      { id: 'sa_b', name: '整理证据', label: '整理证据', mode: 'continuable' },
+      { id: 'sa_a', createdAt: (ts - 50) * 1000, name: '核对工程量', label: '核对工程量', mode: 'continuable' },
+      { id: 'sa_b', createdAt: (ts - 10) * 1000, name: '整理证据', label: '整理证据', mode: 'continuable' },
     ])
+  })
+
+  it('目录条目：成员没有 firstTs 时 createdAt 记 0 而不是缺字段', () => {
+    const snap = buildSessionsSnapshot(
+      { rootId: SESSION, title: 'main', running: false, members: [{ id: 'sa_x', name: '无时间', status: 'completed' }] },
+      1000,
+    )
+    const pa = snap.byId[SESSION].projectionValues as Record<string, unknown>
+    expect(pa.subagentCatalog).toEqual([{ id: 'sa_x', createdAt: 0, name: '无时间', label: '无时间', mode: 'continuable' }])
   })
 
   it('update：内容变了才换快照并通知；没变时同一个快照对象', () => {

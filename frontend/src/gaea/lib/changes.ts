@@ -13,10 +13,13 @@ export interface SessionChange {
 // 与工具卡「回滚本次」同链路。
 // v4.519：摘除从未注册的幽灵名（notebook_edit/delete_range/delete_symbol，
 // 与 Go 侧 evidence.isWriterTool 同批——名单只含工具注册表真实存在的名字）。
+// 办公写工具（docx_apply / pptx_apply / xlsx_apply / office_save）：Go 侧
+// isWriterTool 早已认账，这里漏记导致 AI 改过的 Office 文件不进「变更」面板。
 export const WRITE_TOOL_NAMES = new Set([
   "write_file", "edit_file", "edit_lines", "multi_edit",
   "move_file", "replace",
   "schedule_apply",
+  "docx_apply", "pptx_apply", "xlsx_apply", "office_save",
 ]);
 
 // 缺省计划 rel 单源在 schedule/paths.ts（零依赖常量模块，FE7-09）——
@@ -157,8 +160,12 @@ export const EDIT_TOOL_NAMES = new Set([
 
 /** 「写入」= 新建/整写/移动/生成：写入内容预览降级态（write_file 等）。
  *  schedule_apply（v4.146 刀A）= 整计划替换，无行级 old/new，归写入层；
- *  replace（D4）= 跨文件字面量批量替换，无行级锚点，同归写入层。 */
-export const WRITE_ONLY_TOOL_NAMES = new Set(["write_file", "move_file", "schedule_apply", "replace"]);
+ *  replace（D4）= 跨文件字面量批量替换，无行级锚点，同归写入层；
+ *  办公写工具（docx_apply 等）= 文档级落盘，无行级锚点，同归写入层。 */
+export const WRITE_ONLY_TOOL_NAMES = new Set([
+  "write_file", "move_file", "schedule_apply", "replace",
+  "docx_apply", "pptx_apply", "xlsx_apply", "office_save",
+]);
 
 /** 「读取」= 模型读过的输入文件（与后端 fileActionByTool read 白名单对齐）。 */
 export const READ_TOOL_NAMES = new Set(["read_file", "grep", "vision", "format_convert"]);

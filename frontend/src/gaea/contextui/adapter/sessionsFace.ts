@@ -140,8 +140,13 @@ interface TeamMember {
   error?: string
 }
 
+/** 子会话创建时间：上游目录条目要 epoch ms；gaea 的 firstTs 是 unix 秒，缺失记 0。 */
+const createdAtOf = (member: SessionMemberInput): number =>
+  typeof member.firstTs === 'number' && Number.isFinite(member.firstTs) ? member.firstTs * 1000 : 0
+
 interface CatalogEntry {
   id: string
+  createdAt: number
   name: string
   label: string
   mode: 'one-shot' | 'continuable'
@@ -150,6 +155,7 @@ interface CatalogEntry {
 function buildFlatCatalog(input: SessionsInput): CatalogEntry[] {
   return input.members.map((member) => ({
     id: member.id,
+    createdAt: createdAtOf(member),
     name: member.name || member.id,
     label: member.name || member.id,
     mode: member.mode ?? 'continuable',
@@ -207,6 +213,7 @@ function buildCatalogs(
     const parentId = parents.get(member.id) ?? input.rootId
     catalogs.get(parentId)?.push({
       id: member.id,
+      createdAt: createdAtOf(member),
       name: member.name || member.id,
       label: member.name || member.id,
       mode: member.mode ?? 'continuable',
