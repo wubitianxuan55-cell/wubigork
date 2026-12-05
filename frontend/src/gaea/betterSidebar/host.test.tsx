@@ -97,6 +97,7 @@ vi.mock('../lib/bridge', () => ({
     GaeaSubagentTranscript: (sessionPath: string, ref: string) => mocks.subagentTranscript(sessionPath, ref),
     SubagentTranscript: (sessionPath: string, ref: string) => mocks.subagentTranscript(sessionPath, ref),
     SubagentRuns: () => mocks.subagentRuns(),
+    DeliverableRegistry: vi.fn(async () => null),
     Preview: (rel: string) => mocks.preview(rel),
     WriteFile: vi.fn(async () => {}),
     OpenWorkspacePath: vi.fn(async () => {}),
@@ -222,6 +223,12 @@ const mustTab = async (paneId: string): Promise<HTMLElement> => {
   return node
 }
 
+const guideNode = async (): Promise<HTMLElement> => waitFor(() => {
+  const node = document.querySelector<HTMLElement>('[data-sidebar-right-guide]')
+  if (node === null) throw new Error('官方开始页没有出现')
+  return node
+})
+
 let errors: MockInstance<typeof console.error>
 let stub: HostApiStub
 
@@ -283,7 +290,7 @@ const pluginReported = (): string[] =>
     .filter((text) => text.includes('[dsh-better-sidebar]'))
 
 describe('右栏 × 官方插件：宿主接线', () => {
-  it('点「文件」卡片 → gaea 的 tab 条上出现插件页签，正文是官方插件的文件页', async () => {
+  it('官方「开始」页点文件卡 → gaea 的 tab 条上出现插件页签，正文是官方文件页', async () => {
     mountShell()
     await hostReady()
     // 传输接缝：Go 给的是 ws://，上游契约要 http:// 源（门面负责换）。
@@ -303,8 +310,10 @@ describe('右栏 × 官方插件：宿主接线', () => {
     )
     expect(mocks.setSessionRoot).toHaveBeenCalledWith(CONTROLLER_SESSION_ID, CWD)
 
-    // 欢迎卡片（插件根层里也有文字「文件」，按按钮的可访问名点）
-    fireEvent.click(screen.getByRole('button', { name: '打开文件' }))
+    const guide = await guideNode()
+    expect(guide.getAttribute('data-dsh-guide-grid')).toBe('true')
+    expect(screen.getByText('开始')).toBeTruthy()
+    fireEvent.click(within(guide).getByRole('button', { name: /^文件/ }))
     const tab = await mustTab('view:files')
     expect(tab.hasAttribute('data-plugin')).toBe(true)
     // 标题 chip 由插件画，落在 gaea 的页签标题位里
@@ -319,6 +328,38 @@ describe('右栏 × 官方插件：宿主接线', () => {
     const records = host?.activation.sidebarRight.tabsOf(CONTROLLER_SESSION_ID) ?? []
     expect(records.map((record) => [record.kind, record.visible])).toEqual([['files', true]])
     expect(host?.bridgeOf('gaea')?.nativeTabOf('view:files')?.id).toBe(records[0]?.id)
+    expect(pluginReported()).toEqual([])
+  })
+
+  it('官方开始页同时列出 gaea 自有面板，点产物卡直接打开对应页签', async () => {
+    mountShell()
+    await hostReady()
+    const guide = await guideNode()
+
+    fireEvent.click(within(guide).getByRole('button', { name: /^产物/ }))
+    await mustTab('view:deliverables')
+    expect(isSelected('view:deliverables')).toBe(true)
+    await waitFor(() => expect(document.querySelector('[data-sidebar-right-guide]')).toBeNull())
+    expect(usePaneTabsStore.getState().tabs.map((entry) => entry.id)).toEqual(['view:deliverables'])
+    expect(pluginReported()).toEqual([])
+  })
+
+  it('文学空右栏使用同一官方开始页，自有插图入口进入官方更多菜单', async () => {
+    render(
+      <LocaleProvider>
+        <ToastProvider>
+          <WenxueShell active onPluginOpen={vi.fn()} />
+        </ToastProvider>
+      </LocaleProvider>,
+    )
+    await hostReady()
+    const guide = await guideNode()
+    expect(screen.getByText('开始')).toBeTruthy()
+    expect(guide.getAttribute('data-dsh-guide-grid')).toBe('true')
+    expect(guide.querySelector('[data-sidebar-right-guide-entry="files"]')).not.toBeNull()
+
+    fireEvent.click(within(guide).getByRole('button', { name: '更多' }))
+    expect(await screen.findByRole('menuitem', { name: /^插图/ })).toBeTruthy()
     expect(pluginReported()).toEqual([])
   })
 
@@ -364,7 +405,7 @@ describe('右栏 × 官方插件：宿主接线', () => {
   it('在插件的文件树里点文件 → 文件页保留、新开编辑器页签，编辑器按地址去读文件', async () => {
     mountShell()
     const host = await hostReady()
-    fireEvent.click(screen.getByRole('button', { name: '打开文件' }))
+    fireEvent.click(within(await guideNode()).getByRole('button', { name: /^文件/ }))
     const filesLayer = layerOf('view:files')
     await waitFor(() => expect(filesLayer?.querySelector('[data-dsh-native-tab-host]')).not.toBeNull())
     // 插件文件树里的那一行（上游默认「独立」模式：点文件 = 新开窗口，文件页自己留着）

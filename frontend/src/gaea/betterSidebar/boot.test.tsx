@@ -123,6 +123,8 @@ describe('betterSidebar 宿主门面 · 激活官方产物', () => {
     const expectedKeys = ['dsh-better-sidebar:diff', 'dsh-better-sidebar:editor', 'dsh-better-sidebar:files', 'dsh-better-sidebar:git', 'dsh-better-sidebar:sidechat', 'dsh-better-sidebar:subagent']
     expect(slots.registrationsOf('sidebar.right.pane.tab').map((entry) => entry.key).sort()).toEqual(expectedKeys)
     expect(slots.registrationsOf('sidebar.right.pane.tab.title').map((entry) => entry.key).sort()).toEqual(expectedKeys)
+    expect(slots.isDeclared('sidebar.right.tab.guide')).toBe(true)
+    expect(slots.find('sidebar.right.tab.guide')?.component).toBeDefined()
     expect(slots.find('settings.section', 'better-sidebar')?.component).toBeDefined()
     expect(slots.find('settings.section.icon', 'better-sidebar')?.component).toBeDefined()
 

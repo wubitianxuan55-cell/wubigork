@@ -23,6 +23,7 @@ import {
 import { app } from "../lib/bridge";
 import { getSidebarHost } from "../betterSidebar/host";
 import { isPluginBodyTab } from "../betterSidebar/paneBridge";
+import { PluginGuide } from "../betterSidebar/PluginGuide";
 import { PluginTabChip, PluginTabStack } from "../betterSidebar/PluginTabStack";
 import { usePluginTabKind } from "../betterSidebar/usePluginTabKind";
 import { FileTypeIcon } from "../lib/fileIcon";
@@ -37,7 +38,7 @@ import "./workspace-pane.css";
 // WorkspacePane — 右栏工作台 pane（对标 dsh-better-sidebar）。
 //
 // 语义：
-//   1. tabs 为空 = 欢迎卡片（点卡片才开对应视图 tab）；
+//   1. tabs 为空 = 官方「开始」页；宿主尚未激活时回落旧欢迎卡片；
 //   2. 点「文件」卡片 → view:files tab（资源管理器视图本身只是其中一个 tab）；
 //   3. 资源管理器里点文件 → file:<path> tab（文件浏览/编辑），与资源管理器
 //      并存于同一 tab 条；
@@ -214,7 +215,7 @@ export function WorkspacePane({
   if (tabs.length === 0) {
     const featuredTab = enabledTabs[0];
     const secondaryTabs = enabledTabs.slice(1);
-    return (
+    const fallback = (
       <section
         data-workspace-pane
         className="workspace-shell workspace-shell--home"
@@ -319,6 +320,16 @@ export function WorkspacePane({
           </footer>
         </div>
       </section>
+    );
+    return (
+      <PluginGuide
+        paneStore={usePaneTabsStore}
+        scope={sidebarScope}
+        registrations={enabledTabs}
+        manageContent={manageContent}
+        onClosePanel={() => context.onClosePanel?.()}
+        fallback={fallback}
+      />
     );
   }
 

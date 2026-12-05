@@ -16,13 +16,11 @@ export const PLUGIN_MODULE_ID = 'dsh-better-sidebar'
 /** 官方产物在 gaea 资产里的位置（scripts/sync-dsh-better-sidebar.mjs 入库）。 */
 export const PLUGIN_SCRIPT_URL = '/vendor/dsh-better-sidebar/lib/client.js'
 
-/**
- * gaea 作为宿主声明、会渲染的槽位。开始页接管槽（sidebar.right.tab.guide）不声明：
- * gaea 有自己的首页，插件的登记会一直挂着不生效。
- */
+/** gaea 作为宿主声明、会渲染的槽位。开始页也由官方插件接管。 */
 export const HOST_DECLARED_SLOTS = [
   'sidebar.right.pane.tab',
   'sidebar.right.pane.tab.title',
+  'sidebar.right.tab.guide',
   'settings.section',
   'settings.section.icon',
 ] as const

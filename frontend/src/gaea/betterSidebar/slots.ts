@@ -2,7 +2,7 @@
 // dsh-better-sidebar 官方产物往这些槽位登记：
 //   sidebar.right.pane.tab        右栏 tab 的正文（每个 tab 类型一条，key = 类型的实现 id）
 //   sidebar.right.pane.tab.title  右栏 tab 条上的标题 chip
-//   sidebar.right.tab.guide       开始页接管（gaea 不声明这个槽，登记会一直挂着不生效）
+//   sidebar.right.tab.guide       开始页接管（gaea 的空右栏渲染这条登记）
 //   settings.section(.icon)       设置壳里的「侧边卡片」分区
 // gaea 是宿主：声明哪些槽、渲染时挑哪条登记，由 gaea 的右栏与设置页决定。
 // inject(name, cb) 的语义对齐上游：槽位已声明就立刻跑 cb，否则等声明时再跑；
