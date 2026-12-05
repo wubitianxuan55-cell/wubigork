@@ -78,6 +78,9 @@
   `host: 'sidebar'`，隐藏 page-only 的上下文统计/插件信息并追加智能体关系。上游卡片靠
   `min-w-[min(360px,100%)]` 换列，gaea 分块 CSS 下由
   `contextui/mount/context-view-shim.css` 显式补回；窄栏单列、宽栏双列，办公/文学共用。
+- **右栏 Markdown 预览（2026-12-05）**：官方编辑器已经产出语义 Markdown，不要再按“没渲染”
+  重写解析；gaea 的 `betterSidebar/primitives/markdown.tsx` 必须保留 `.dshp-md` 基础排版，
+  否则标题/列表视觉上像纯文本。上游“目录”按钮阈值是 **3 个标题**，少于 3 不显示。
 - 方案库（一级板块，`internal/gaea/proposal` + `ProposalB`）：历史方案按标题 1~4 级存取，
   录入只在办公「方案」运行模式里由模型经 `proposal_save` 完成；检索复用本地 embedding /
   reranker 客户端，不另造检索工具。正文图片由 `proposal_assets` + `proposal-assets/`

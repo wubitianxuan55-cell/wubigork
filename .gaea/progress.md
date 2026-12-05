@@ -1,3 +1,12 @@
+## 2026-12-05 右栏 Markdown 预览渲染与目录修复（已提交、已装机）
+
+- **用户反馈**：MD 文件打开没有渲染，目录也没有。真壳复现后确认 DOM 已是语义 Markdown（`h1/h2/ul/table`），不是上游解析失败，也不是基础 `<pre>` 替身。
+- **根因**：官方编辑器使用 gaea `betterSidebar/primitives/markdown.tsx` 的 `MarkdownText`，语义正确，但 `primitives.css` 只定义了 `.dshp-md` 的局部交互样式，没有带入 `.md-content` 的标题、列表、表格、引用、代码块等基础排版，所以视觉上像普通文本。
+- **修复**：在 `primitives/primitives.css` 为 `.dshp-md` 补齐标题层级、段落、列表与 marker、强/斜/删除线、链接、inline code、代码块、引用、分隔线、表格、图片和任务勾选框样式，全部接 gaea 主题令牌。
+- **目录**：上游 `MdToc` 逻辑保持不动；阈值确认是 **3 个标题**。真壳用 `知识库索引.md`（5 个标题）验证“目录”按钮出现，展开得到 4 个章节条目。
+- **验证**：新增 Markdown 语义渲染测试；定向 3 文件 **17/17**，`tsc -b`、目标 ESLint、`npm run build`、Wails 52.12s、`/api/health` 200 全过。真壳确认标题/表格/列表正常渲染，目录弹层可展开。
+- **提交 / 装机**：代码提交 **`0eefbddc`**；装机 PID **27380**，exe SHA256 **`1C78F0A73A975CA60A8637107C3A375E843FA7234A8E1D47166A52A0D1FBD79B`**。
+
 ## 2026-12-05 better-sidebar 开始页 + DSH 上下文右栏：桌面交付包（已提交、已装机）
 
 - **用户令**：「构建桌面端，git打包，做好文件记录和记忆更新」。从代码提交 **`dc875c23`** 创建独立干净树 `.worktrees/pkg-dc875c23`，不在主树混编。
