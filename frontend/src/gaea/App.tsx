@@ -7,6 +7,7 @@ import {
   ClipboardList, Sparkles, Table,
 } from "./icons";
 import { Sidebar } from "./components/Sidebar";
+import { UpstreamThemeFlag } from "./contextui/mount/upstreamTheme";
 import { useI18n, useT } from "./lib/i18n";
 import { sessionTitle, sessionTime } from "./lib/session";
 import { relativeTime } from "./lib/time";
@@ -788,6 +789,7 @@ export default function App() {
     <>
     <JobDoneNotifier jobs={state.jobs} />
     <ComputerStatusBar />
+    <UpstreamThemeFlag />
     <Layout className="gaea-app-layout">
       <div
         className={[
