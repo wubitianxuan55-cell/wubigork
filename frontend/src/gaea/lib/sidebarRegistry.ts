@@ -16,6 +16,7 @@ import { Suspense, createElement, lazy, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import type { PreviewResult } from "./types";
 import { BrowserPanel } from "../components/BrowserPanel";
+import { ContextViewSwitch } from "../components/ContextViewSwitch";
 import { GenuiPanel } from "../components/GenuiPanel";
 import { DeliverablesPanel, type SessionDeliverable } from "../components/DeliverablesPanel";
 import { ChangesPanel } from "../components/ChangesPanel";
@@ -71,6 +72,10 @@ export interface WorkspacePanelContext {
   /** 工具面板回话通道（CAD「问图纸/交 AI 算量」）：关右栏收焦点回对话并发送
    *  （App 接 send）。 */
   onAsk?: (text: string) => void;
+  /** 当前主回合是否运行中；上下文页用它决定实时刷新节流。 */
+  running?: boolean;
+  /** 右栏上下文页点开子代理上下文。 */
+  onViewSubagentContext?: (ref: string) => void;
 }
 
 export interface WorkspaceTabRegistration {
@@ -111,6 +116,7 @@ const WORKSPACE_TAB_COPY: Record<WorkspaceTabId, string> = {
   deliverables: "查看交付物与文件变更",
   browser: "观察网页操作与截图",
   git: "状态、暂存与提交",
+  context: "查看上下文的构成、统计、演变",
   ui: "生成式交互面板与看板",
   cad: "图纸解析、文本与识图",
   drawio: "drawio viewer 渲染流程图与布置图",
@@ -144,6 +150,12 @@ const RENDERERS: Record<WorkspaceTabId, (ctx: WorkspacePanelContext) => ReactNod
   browser: () => createElement(BrowserPanel),
   // Git 页：同 files，正文在官方插件（类型登记见 betterSidebar/host.ts）。
   git: () => null,
+  context: (ctx) =>
+    createElement(ContextViewSwitch, {
+      running: ctx.running ?? false,
+      sessionPath: ctx.currentSessionPath,
+      onViewSubagentContext: ctx.onViewSubagentContext,
+    }),
   // GenUI 会话面板：数据自取（genuiPanel store，按会话隔离）。
   ui: (ctx) => createElement(GenuiPanel, { sessionPath: ctx.currentSessionPath }),
   // CAD 图纸面板（pane 变体即本源形态；打开请求经 lib/cadOpen 总线投递，

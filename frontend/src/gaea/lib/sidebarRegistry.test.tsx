@@ -45,6 +45,11 @@ describe("sidebarRegistry 注册表完整性（蒸馏 dsh-better-sidebar registe
     expect(ui).toBeTruthy();
     expect(ui!.label).toBe("UI");
     expect(typeof ui!.render).toBe("function");
+    const context = SIDEBAR_REGISTRY.find((r) => r.id === "context");
+    expect(context).toBeTruthy();
+    expect(context!.label).toBe("上下文");
+    expect(context!.defaultEnabled).toBe(true);
+    expect(typeof context!.render).toBe("function");
     // 2026-11-14 CAD 图纸/进度计划回归右栏（ToolSheet 承载退役）
     const cad = SIDEBAR_REGISTRY.find((r) => r.id === "cad");
     expect(cad).toBeTruthy();

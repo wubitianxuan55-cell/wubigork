@@ -18,7 +18,7 @@
 // 与既有行为对齐）。
 
 import type { Icon } from "../icons";
-import { Blocks, FileText, FolderTree, GitBranch, Globe, Layers } from "../icons";
+import { Blocks, FileText, FolderTree, Gauge, GitBranch, Globe, Layers } from "../icons";
 import { readWorkbenchValue, writeWorkbenchValue } from "./workbenchStorage";
 import { loadOptionalLayoutSize, saveLayoutSize } from "./layoutPreferences";
 
@@ -35,7 +35,7 @@ import { loadOptionalLayoutSize, saveLayoutSize } from "./layoutPreferences";
 // 两者的 ToolSheet 承载——「CAD 看图」「进度计划」改右栏标签页，办公板块经
 // 文件链可直接打开 CAD，见 lib/cadOpen.ts）。cad 沿用 v4.524「可选使用」红线
 // defaultEnabled:false（欢迎网格/＋下拉/文件打开链三处入口点击即启用）。
-export const WORKSPACE_TAB_IDS = ["files", "deliverables", "browser", "git", "ui", "cad", "drawio"] as const;
+export const WORKSPACE_TAB_IDS = ["files", "deliverables", "browser", "git", "context", "ui", "cad", "drawio"] as const;
 export type WorkspaceTabId = (typeof WORKSPACE_TAB_IDS)[number];
 
 export interface WorkspaceTabDef {
@@ -62,6 +62,7 @@ export const WORKSPACE_TABS: WorkspaceTabDef[] = [
   // 不拉起浏览器；「新 browser_* 工具自动弹出」由 App 经 browserPrefs 接线）。
   { id: "browser", label: "浏览器", icon: Globe, keywords: ["browser", "浏览器", "观察", "网页"], defaultEnabled: true },
   { id: "git", label: "Git", icon: GitBranch, keywords: ["git", "版本", "提交", "分支", "暂存", "diff", "commit", "history"], defaultEnabled: true },
+  { id: "context", label: "上下文", icon: Gauge, keywords: ["context", "上下文", "构成", "统计", "演变", "token"], defaultEnabled: true },
   { id: "ui", label: "UI", icon: Blocks, keywords: ["genui", "ui", "面板", "交互", "dashboard", "看板"], defaultEnabled: true },
   // 2026-11-14 回归右栏：CAD 图纸识图（解析/图框/问图纸/算量交 AI，cadOpen.ts
   // 让文件 dwg/dxf 点击直达本面板）。可选使用红线：默认不占右栏位。

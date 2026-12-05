@@ -541,12 +541,15 @@ export default function App() {
       onLocateSource: locateDeliverableSource,
       onRevealInTree: handleRevealInTree,
       onAsk: send,
+      running: state.running,
+      onViewSubagentContext: openSubagentContext,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setWorkspacePanel 为 hook 返回的稳定 dispatch（onClosePanel 内引用），deps 原样保留
     [
       state.meta?.cwd, currentSessionPath,
       sessionDeliverables, sessionChanges, freshDeliverablePaths,
       locateDeliverableSource, handleRevealInTree, send,
+      state.running, openSubagentContext,
     ],
   );
 

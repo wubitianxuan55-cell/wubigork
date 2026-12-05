@@ -565,6 +565,8 @@ export default function App() {
       onRevealInTree: handleRevealInTree,
       revealRequest,
       onAutoWidenPanel: handleAutoWidenWorkspace,
+      running: state.running,
+      onViewSubagentContext: openSubagentContext,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setWorkspacePanel 为 hook 返回的稳定 dispatch（onClosePanel 内引用），deps 原样保留
     [
@@ -572,6 +574,7 @@ export default function App() {
       sessionDeliverables, sessionChanges, freshDeliverablePaths,
       openFilePreview, refreshWorkspacePanel, locateDeliverableSource,
       handleRevealInTree, revealRequest, handleAutoWidenWorkspace,
+      state.running, openSubagentContext,
     ],
   );
 

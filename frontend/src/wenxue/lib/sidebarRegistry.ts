@@ -18,6 +18,7 @@ import { DeliverablesPanel, type SessionDeliverable } from "../components/Delive
 import { ChangesPanel } from "../components/ChangesPanel";
 import { GitPanel } from "../components/GitPanel";
 import { BrowserPanel } from "../components/BrowserPanel";
+import { ContextViewSwitch } from "../components/ContextViewSwitch";
 import { MergedPanel } from "../components/MergedPanel";
 import { ExplorerView } from "../components/ExplorerView";
 import { usePaneTabsStore } from "./paneTabs";
@@ -59,6 +60,10 @@ export interface WorkspacePanelContext {
   revealRequest?: { rel: string; nonce: number } | null;
   /** 打开第一个文件时自动加宽右栏到舒适阅读宽度（v4.27 Codex 式）。 */
   onAutoWidenPanel?: () => void;
+  /** 当前主回合是否运行中；上下文页用它决定实时刷新节流。 */
+  running?: boolean;
+  /** 右栏上下文页点开子代理上下文。 */
+  onViewSubagentContext?: (ref: string) => void;
 }
 
 export interface WorkspaceTabRegistration {
@@ -112,6 +117,11 @@ const RENDERERS: Record<WorkspaceTabId, (ctx: WorkspacePanelContext) => ReactNod
     onOpenFile: openPaneFileTab,
     changes: ctx.sessionChanges,
     cwd: ctx.cwd,
+  }),
+  context: (ctx) => createElement(ContextViewSwitch, {
+    running: ctx.running ?? false,
+    sessionPath: ctx.currentSessionPath,
+    onViewSubagentContext: ctx.onViewSubagentContext,
   }),
   // GenUI 会话面板：数据自取（genuiPanel store，按会话隔离）。
   ui: (ctx) => createElement(GenuiPanel, { sessionPath: ctx.currentSessionPath }),

@@ -44,6 +44,7 @@ const WORKSPACE_TAB_COPY: Record<WorkspaceTabId, string> = {
   deliverables: "查看交付物与文件变更",
   browser: "观察网页操作与截图",
   git: "状态、暂存与提交",
+  context: "查看上下文的构成、统计、演变",
   ui: "模型生成的可交互面板",
   gallery: "封面、场景插图与角色立绘",
 };

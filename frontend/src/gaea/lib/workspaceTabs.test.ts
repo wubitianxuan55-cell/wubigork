@@ -36,7 +36,7 @@ describe("workspaceTabs 清单完整性（任务已迁主区编队）", () => {
   });
 
   it("清单为 7 Tab（2026-11-14 CAD 回归右栏；2026-11-29 增图面 drawio viewer；2026-12-05 进度计划页删除）；不含已删除面板", () => {
-    expect(WORKSPACE_TABS.map((t) => t.id)).toEqual(["files", "deliverables", "browser", "git", "ui", "cad", "drawio"]);
+    expect(WORKSPACE_TABS.map((t) => t.id)).toEqual(["files", "deliverables", "browser", "git", "context", "ui", "cad", "drawio"]);
     expect(WORKSPACE_TABS.some((t) => (t.id as string) === "materials")).toBe(false);
     expect(WORKSPACE_TABS.some((t) => (t.id as string) === "cost")).toBe(false);
     expect(isWorkspaceTabId("materials")).toBe(false); // 旧存储值收敛回默认

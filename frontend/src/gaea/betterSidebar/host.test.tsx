@@ -108,6 +108,18 @@ vi.mock('../lib/bridge', () => ({
   onSubagentText: () => () => {},
 }))
 
+vi.mock('../components/ContextViewSwitch', () => ({
+  ContextViewSwitch: (props: { sessionPath?: string; running?: boolean }) => (
+    <div data-testid="office-context-pane">{`${props.sessionPath ?? ''}|${props.running === true}`}</div>
+  ),
+}))
+
+vi.mock('../../wenxue/components/ContextViewSwitch', () => ({
+  ContextViewSwitch: (props: { sessionPath?: string; running?: boolean }) => (
+    <div data-testid="wenxue-context-pane">{`${props.sessionPath ?? ''}|${props.running === true}`}</div>
+  ),
+}))
+
 const ctx: WorkspacePanelContext = {
   cwd: CWD,
   currentSessionPath: 'C:\\sessions\\session-1.jsonl',
@@ -344,6 +356,19 @@ describe('右栏 × 官方插件：宿主接线', () => {
     expect(pluginReported()).toEqual([])
   })
 
+  it('开始页包含 DSH 上下文卡，点开后落到当前会话的上下文页', async () => {
+    mountShell()
+    await hostReady()
+    const guide = await guideNode()
+
+    fireEvent.click(within(guide).getByRole('button', { name: /^上下文/ }))
+    await mustTab('view:context')
+    expect((await screen.findByTestId('office-context-pane')).textContent)
+      .toBe('C:\\sessions\\session-1.jsonl|false')
+    expect(usePaneTabsStore.getState().active).toBe('view:context')
+    expect(pluginReported()).toEqual([])
+  })
+
   it('文学空右栏使用同一官方开始页，自有插图入口进入官方更多菜单', async () => {
     render(
       <LocaleProvider>
@@ -357,6 +382,7 @@ describe('右栏 × 官方插件：宿主接线', () => {
     expect(screen.getByText('开始')).toBeTruthy()
     expect(guide.getAttribute('data-dsh-guide-grid')).toBe('true')
     expect(guide.querySelector('[data-sidebar-right-guide-entry="files"]')).not.toBeNull()
+    expect(within(guide).getByRole('button', { name: /^上下文/ })).toBeTruthy()
 
     fireEvent.click(within(guide).getByRole('button', { name: '更多' }))
     expect(await screen.findByRole('menuitem', { name: /^插图/ })).toBeTruthy()
