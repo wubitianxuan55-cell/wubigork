@@ -1,9 +1,11 @@
 // 同步 DSH-better-sidebar 推荐的三个文件预览插件到 gaea 自有资产。
 //
-// 这里只取 npm 包已经构建好的 client 半，不编译、不改上游代码：
+// 这里把各插件的 client 半取进 gaea 自有资产：
 //   · Office: @huanlin/dsh-plugin-better-sidebar-plugin-office
-//   · Audio:  @huanlin/dsh-plugin-better-sidebar-plugin-audio
-//   · Video:  dsh-video-preview
+//     —— 不是 npm 原包：gaea 在上游源码上重建的增强包（带样式的 XLSX 转换器），
+//        来源基线与改动范围记在 gaePatch 里，并写进 NOTICE 如实声明。
+//   · Audio:  @huanlin/dsh-plugin-better-sidebar-plugin-audio（npm 原包，原样拷贝）
+//   · Video:  dsh-video-preview（npm 原包，原样拷贝）
 //
 // 默认从隔离 DSH 的 web profile 读取（C:\AI\dsh\home\profiles\web）。
 // 产物入库到 frontend/public/vendor/dsh-preview-plugins/，同时写
@@ -51,6 +53,14 @@ const PLUGINS = [
         sha256: '2ed526b7e7c7681dc2347995b5036ddf73dc27d0539cdea59b6d4a72b63a57a0',
       },
     ],
+    gaePatch: {
+      name: 'xlsx-style-fidelity',
+      sourceBaseline:
+        'HuanLinOTO/dsh-plugin-better-sidebar-plugin-office@fbafdc6 (package 0.1.2; npm 0.2.0 publishes no source and differs only by rebuild noise)',
+      sourceTree: 'C:/AI/re/dsh-plugin-better-sidebar-plugin-office',
+      changes:
+        'ExcelJS-based XLSX converter (styles, merges, dimensions, frozen panes, shared formulas) with a sanitized retry for chart-only drawings; the rest of the plugin is upstream.',
+    },
   },
   {
     family: 'audio',
@@ -129,6 +139,7 @@ function buildMeta() {
         licenseSha256: license.length > 0 ? sha256(license) : null,
       }
       if (embeddedLicenses.length > 0) result.embeddedLicenses = embeddedLicenses
+      if (plugin.gaePatch !== undefined) result.gaePatch = plugin.gaePatch
       return result
     }),
   }
@@ -181,8 +192,9 @@ function sync(meta) {
   const notice = [
     '# DSH preview plugin bundles',
     '',
-    'These browser bundles are copied verbatim from the following upstream npm packages.',
-    'Gaea applies them through its dsh-better-sidebar host facade.',
+    'These browser bundles are taken from the following upstream npm packages and applied',
+    'through the dsh-better-sidebar host facade. A bundle without a "Modified by gaea"',
+    'entry below is the published package, copied verbatim.',
     '',
     ...meta.plugins.flatMap((plugin) => [
       `## ${plugin.package} ${plugin.version}`,
@@ -192,6 +204,14 @@ function sync(meta) {
       `- Bundle: ${plugin.file}`,
       `- Bundle SHA256: ${plugin.sha256}`,
       '',
+      ...(plugin.gaePatch === undefined
+        ? []
+        : [
+            `- Modified by gaea: ${plugin.gaePatch.name}`,
+            `- Source baseline: ${plugin.gaePatch.sourceBaseline}`,
+            `- Changes: ${plugin.gaePatch.changes}`,
+            '',
+          ]),
       ...(plugin.embeddedLicenses ?? []).flatMap((embedded) => [
         `- Embedded dependency: ${embedded.package} ${embedded.version}`,
         `- Embedded license: ${embedded.license}`,

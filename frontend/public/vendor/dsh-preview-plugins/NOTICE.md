@@ -1,14 +1,19 @@
 # DSH preview plugin bundles
 
-These browser bundles are copied verbatim from the following upstream npm packages.
-Gaea applies them through its dsh-better-sidebar host facade.
+These browser bundles are taken from the following upstream npm packages and applied
+through the dsh-better-sidebar host facade. A bundle without a "Modified by gaea"
+entry below is the published package, copied verbatim.
 
 ## @huanlin/dsh-plugin-better-sidebar-plugin-office 0.2.0
 
 - Upstream: https://github.com/HuanLinOTO/dsh-plugin-better-sidebar-plugin-office
 - License: AGPL-3.0
 - Bundle: office.js
-- Bundle SHA256: 75c3cb74b7d91ccba70964c0e7c5cd561eaa12b1d74011d763b2d7ab81b50584
+- Bundle SHA256: 9f82d9ffab9f8d82077a617321ff15f29b2e5447eb805471e96ad5066743c6fe
+
+- Modified by gaea: xlsx-style-fidelity
+- Source baseline: HuanLinOTO/dsh-plugin-better-sidebar-plugin-office@fbafdc6 (package 0.1.2; npm 0.2.0 publishes no source and differs only by rebuild noise)
+- Changes: ExcelJS-based XLSX converter (styles, merges, dimensions, frozen panes, shared formulas) with a sanitized retry for chart-only drawings; the rest of the plugin is upstream.
 
 - Embedded dependency: exceljs 4.4.0
 - Embedded license: MIT

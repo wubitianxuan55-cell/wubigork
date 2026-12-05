@@ -10,8 +10,8 @@
       "moduleId": "@huanlin/dsh-plugin-better-sidebar-plugin-office",
       "clientUrl": "/vendor/dsh-preview-plugins/office.js",
       "file": "office.js",
-      "bytes": 20497942,
-      "sha256": "75c3cb74b7d91ccba70964c0e7c5cd561eaa12b1d74011d763b2d7ab81b50584",
+      "bytes": 21449353,
+      "sha256": "9f82d9ffab9f8d82077a617321ff15f29b2e5447eb805471e96ad5066743c6fe",
       "licenseFile": "office.LICENSE",
       "licenseSha256": "abc76eadf851483c0cf2e1a1cbc257963b44d402fb8c84f17a7af3dd6293ac1e",
       "embeddedLicenses": [
@@ -22,7 +22,13 @@
           "licenseFile": "exceljs.LICENSE",
           "licenseSha256": "2ed526b7e7c7681dc2347995b5036ddf73dc27d0539cdea59b6d4a72b63a57a0"
         }
-      ]
+      ],
+      "gaePatch": {
+        "name": "xlsx-style-fidelity",
+        "sourceBaseline": "HuanLinOTO/dsh-plugin-better-sidebar-plugin-office@fbafdc6 (package 0.1.2; npm 0.2.0 publishes no source and differs only by rebuild noise)",
+        "sourceTree": "C:/AI/re/dsh-plugin-better-sidebar-plugin-office",
+        "changes": "ExcelJS-based XLSX converter (styles, merges, dimensions, frozen panes, shared formulas) with a sanitized retry for chart-only drawings; the rest of the plugin is upstream."
+      }
     },
     {
       "family": "audio",
