@@ -1,3 +1,11 @@
+## 2026-12-05 右栏补齐 DSH 上下文页（已提交、已装机）
+
+- **用户问题**：「怎么在右侧面板看不到 dsh 有的上下文」。根因是 `dsh-context` 的视图本体已 vendor 并由主对话「上下文」页使用，但上游 `watchSidebarContextTab(...)` 的右栏注册没有在 gaea 适配宿主里启动，官方 guide catalog 自然收不到 Context 卡。
+- **落码**：办公与文学的 `WORKSPACE_TABS` 新增 `context`，排序在 Git 后；两个 `sidebarRegistry` 的 render 直接挂现有 `ContextViewSwitch`，数据取数、时间线、洞察、编队、子代理上下文弹层与运行中刷新全部复用原链路。
+- **宿主接线**：两个板块的 `WorkspacePanelContext` 增加 `running` 与 `onViewSubagentContext`，App 把当前回合状态和现有上下文弹层回调注入；新增页仍由官方 `NativeGuide` 的 catalog 渲染，因此“开始”页和页签条视觉与上一版一致。
+- **验证**：定向 6 文件 **67/67**；`tsc -b`、目标 ESLint、`npm.cmd run build`、Wails 构建 32.464s、`/api/health` 200 全过。真壳点击“上下文”后右侧完整出现上下文统计、事件、Token、耗时与插件信息。
+- **提交 / 装机**：代码提交 **`c9fe5f17`**；装机 PID **34752**，exe SHA256 **`BBE27C81FAC35628B9181F178C81D93E7944414703C2772FD73A74DE8A24BAA1`**，`build/bin` / 装机位四件一致。
+
 ## 2026-12-05 better-sidebar 开始页：改用官方 DSH guide（已提交、已装机）
 
 - **用户输入**：先给 DSH 右侧「开始」页，再给 gaea 旧 `WORKSPACE / 工作台` 页，要求右侧面板继续对齐。
