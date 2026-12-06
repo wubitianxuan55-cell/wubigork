@@ -1111,7 +1111,9 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 		for i, png := range pngs {
 			ink, pctPage, pctOcc := ldvPageInk(png)
 			if ink < 0 {
-				continue // 解码失败页跳过（如实不猜）
+				// 解码失败页不猜数，但要写明这一页没查（此前静默跳过）。
+				r.line("[warn] 第 %d 页 PNG 解码失败，该页未查空白页", i+1)
+				continue
 			}
 			inks = append(inks, pageInk{Page: i + 1, InkPctPage: pctPage, InkPctOcc: pctOcc})
 			if ink < 0.005 {
@@ -1119,7 +1121,9 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 			}
 		}
 	} else {
-		r.line("[1] 像素面不可用（%v）——空白页/墨覆盖跳过", perr)
+		// 硬检面没执行不能算通过（2026-12-06 审计 AP3-02）：poppler 缺席或超时时
+		// 空白页这一项硬伤没查，此前只记一行信息，回执结论却是「✓ 全部通过」。
+		r.fail("版面机检未执行：像素面不可用（%v）——空白页 / 墨覆盖没查，本回执不代表版面通过", perr)
 	}
 
 	// ② 文本面：bbox 越界。
@@ -1140,7 +1144,8 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 			r.fail("文本越界共 %d 处（上列前 8）", overflow)
 		}
 	} else {
-		r.line("[2] 文本 bbox 面不可用（%v）——越界检查跳过", terr)
+		// 同上：文本越界是硬伤，没查就是没通过。
+		r.fail("版面机检未执行：文本 bbox 面不可用（%v）——文本越界没查，本回执不代表版面通过", terr)
 	}
 
 	// ③ 图片面：有效 ppi。

@@ -46,6 +46,11 @@ func TestLongdocVerifyLayoutBlankPage(t *testing.T) {
 		}
 		t.Fatal(err)
 	}
+	// 渲染链（poppler 三件）缺席：硬检面没执行，回执如实判未通过（2026-12-06 起
+	// 不再是「✓ 全部通过」）——依赖缺失如实跳过本用例。
+	if strings.Contains(out, "版面机检未执行") {
+		t.Skipf("poppler 工具缺席：%s", out)
+	}
 	if !strings.Contains(out, "空白页") {
 		t.Fatalf("双分页断造的空白页应 fail：\n%s", out)
 	}
@@ -54,5 +59,29 @@ func TestLongdocVerifyLayoutBlankPage(t *testing.T) {
 	}
 	if strings.Contains(out, "✓ 全部通过") {
 		t.Fatalf("有空白页不得全过：\n%s", out)
+	}
+}
+
+// TestLongdocVerifyLayoutUnavailableIsNotPass —— 硬检面没执行不能算通过
+// （2026-12-06 审计 AP3-02）：像素面 / 文本面不可用此前只记一行信息，issues 为空，
+// 回执结论却是「✓ 全部通过」，模型据此向用户宣告版面合格。坏 PDF 让渲染必失败
+// ——本用例不依赖 poppler / LibreOffice 在不在。
+func TestLongdocVerifyLayoutUnavailableIsNotPass(t *testing.T) {
+	oldCfg := ga.cfg
+	ga.cfg = &gaeaConfig.Config{Workspace: ormRepoRootForSkills(t)}
+	defer func() { ga.cfg = oldCfg }()
+	bad := filepath.Join(t.TempDir(), "bad.pdf")
+	if err := os.WriteFile(bad, []byte("%PDF-1.4\n这不是一个能渲染的 PDF\n%%EOF\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := ldvRun(t, `{"action":"layout","docx":`+ldvJSON(bad)+`}`)
+	if err != nil {
+		t.Fatalf("硬检面不可用应落回执结论，不应只抛错： %v", err)
+	}
+	if strings.Contains(out, "✓ 全部通过") {
+		t.Fatalf("硬检面没执行不得全过：\n%s", out)
+	}
+	if !strings.Contains(out, "版面机检未执行") {
+		t.Fatalf("应写明哪一面没执行：\n%s", out)
 	}
 }
