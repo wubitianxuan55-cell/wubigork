@@ -888,7 +888,13 @@ func (c *Controller) ApproveDenied(id string) {
 		}
 	}
 	c.mu.Unlock()
-	c.notice(fmt.Sprintf("已追认：%s %s——模型下次同参调用将放行", act.tool, act.subject))
+	// 提示语按是否真授予分叉（2026-12-06 审计 GA4-03）：hardAsk 逐条确认，追认
+	// 只是把账本条目销掉、下次仍弹卡——此前照样说「下次同参调用将放行」。
+	if act.alwaysPrompt {
+		c.notice(fmt.Sprintf("已追认：%s %s——这类动作逐条确认，模型下次调用仍会弹卡由你批准", act.tool, act.subject))
+	} else {
+		c.notice(fmt.Sprintf("已追认：%s %s——模型下次同参调用将放行", act.tool, act.subject))
+	}
 }
 
 // argvAllowedLocked 报告会话 argv 规则集是否放行该调用（调用方持锁）：

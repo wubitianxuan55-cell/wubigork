@@ -134,6 +134,20 @@ func TestApproveDeniedHardAskNeverGrants(t *testing.T) {
 	if len(c.PendingDeniedActions()) != 0 {
 		t.Fatalf("追认后账本应清空")
 	}
+	// 提示语必须与实际一致（2026-12-06 审计 GA4-03）：hardAsk 追认不写授权、下次
+	// 仍弹卡，不能对用户说「模型下次同参调用将放行」。
+	var notice string
+	for _, e := range rec.snapshot() {
+		if e.Kind == event.Notice && strings.Contains(e.Text, "已追认") {
+			notice = e.Text
+		}
+	}
+	if notice == "" {
+		t.Fatal("追认后应有一条提示")
+	}
+	if strings.Contains(notice, "将放行") || !strings.Contains(notice, "仍会") {
+		t.Fatalf("hardAsk 追认提示与实际不符（实际下次仍弹卡）: %q", notice)
+	}
 	// 下一次调用仍要弹卡（rec 再收到 ApprovalRequest = 未写 granted 的证据）。
 	done := make(chan bool, 1)
 	go func() {
