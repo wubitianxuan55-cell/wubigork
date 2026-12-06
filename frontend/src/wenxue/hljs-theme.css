@@ -69,21 +69,12 @@
 
 /* ── highlight.js token theme (mapped to palette) ────────────────────────── */
 
-
-
 .wx-root .hljs-comment,
 .wx-root .hljs-quote {
-
-
 
   color: var(--hl-comment);
   font-style: italic;
 }
-
-
-
-
-
 
 .wx-root .hljs-keyword,
 .wx-root .hljs-selector-tag,
@@ -94,15 +85,8 @@
 .wx-root .hljs-name,
 .wx-root .hljs-strong {
 
-
-
   color: var(--hl-keyword);
 }
-
-
-
-
-
 
 .wx-root .hljs-string,
 .wx-root .hljs-regexp,
@@ -110,15 +94,8 @@
 .wx-root .hljs-attribute,
 .wx-root .hljs-meta .hljs-string {
 
-
-
   color: var(--hl-string);
 }
-
-
-
-
-
 
 .wx-root .hljs-number,
 .wx-root .hljs-symbol,
@@ -127,44 +104,23 @@
 .wx-root .hljs-selector-attr,
 .wx-root .hljs-selector-pseudo {
 
-
-
   color: var(--hl-number);
 }
-
-
-
-
-
 
 .wx-root .hljs-title,
 .wx-root .hljs-title.function_,
 .wx-root .hljs-section .hljs-title {
 
-
-
   color: var(--hl-func);
 }
-
-
-
-
-
 
 .wx-root .hljs-class .hljs-title,
 .wx-root .hljs-title.class_,
 .wx-root .hljs-built_in,
 .wx-root .hljs-attr {
 
-
-
   color: var(--hl-type);
 }
-
-
-
-
-
 
 .wx-root .hljs-variable,
 .wx-root .hljs-template-variable,
@@ -173,47 +129,22 @@
 .wx-root .hljs-selector-id,
 .wx-root .hljs-selector-class {
 
-
-
   color: var(--hl-builtin);
 }
-
-
-
-
-
 
 .wx-root .hljs-meta,
 .wx-root .hljs-comment .hljs-doctag {
 
-
-
   color: var(--hl-meta);
 }
 
-
-
-
-
-
 .wx-root .hljs-emphasis {
-
-
 
   font-style: italic;
 }
 
-
-
-
-
-
 .wx-root .hljs-strong {
-
-
 
   font-weight: 600;
 }
-
-
 

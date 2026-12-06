@@ -7,7 +7,6 @@
    No glass is used on the information plane.
    ═══════════════════════════════════════════════════════════════════════ */
 
-
 .wx-root .gaea-app-layout {
 
   --office-panel: var(--gaea-panel-tint-1, var(--md-sys-color-surface-container, var(--bg-soft)));
@@ -33,15 +32,11 @@
   font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
 }
 
-
-
 .wx-root .gaea-app-layout.ant-layout,
 .wx-root .gaea-app-layout .layout {
 
   background: var(--bg);
 }
-
-
 
 .wx-root .gaea-app-layout .chat-pane {
 
@@ -59,8 +54,6 @@
   isolation: isolate;
 }
 
-
-
 .wx-root .gaea-app-layout .chat-pane.office-chat-active {
 
   --office-grid-line: color-mix(in srgb, var(--info) 5%, transparent);
@@ -74,11 +67,9 @@
   background-size: auto, auto, auto, 80px 80px, 80px 80px;
 }
 
-
 /* Sidebar-specific styling lives in office-sidebar.css. */
 
 /* ── Context bar ──────────────────────────────────────────────────────── */
-
 
 .wx-root .gaea-app-layout .office-topbar {
 
@@ -92,14 +83,10 @@
   box-shadow: none !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-topbar::after {
 
   display: none;
 }
-
-
 
 .wx-root .office-topbar__primary {
 
@@ -109,14 +96,10 @@
   height: 32px;
 }
 
-
-
 .wx-root .office-topbar__primary > div {
 
   min-width: 0;
 }
-
-
 
 .wx-root .office-topbar button,
 .wx-root .office-topbar .toolbar-btn,
@@ -135,15 +118,12 @@
     transform var(--dur-fast) ease !important;
 }
 
-
 /* 工作区路径名可能很长，按旧分隔布局同宽上限截断 */
 
 .wx-root .office-topbar .office-workspace-switch {
 
   max-width: 240px;
 }
-
-
 
 .wx-root .office-topbar button:hover,
 .wx-root .office-topbar .toolbar-btn:hover,
@@ -154,14 +134,10 @@
   background: var(--office-panel-raised) !important;
 }
 
-
-
 .wx-root .office-topbar button:active {
 
   transform: translateY(1px);
 }
-
-
 
 .wx-root .office-topbar > .flex-1 + .flex > button {
 
@@ -169,9 +145,7 @@
   padding-inline: 7px;
 }
 
-
 /* ── View tabs（2026-11-13 顶栏合并：标签并入 office-topbar，不再独占一行） ── */
-
 
 .wx-root .gaea-app-layout .office-view-tabs {
 
@@ -186,13 +160,10 @@
   scrollbar-width: none;
 }
 
-
-
 .wx-root .office-view-tabs::-webkit-scrollbar {
 
   display: none;
 }
-
 
 /* 顶栏是 drag-region，标签与动态会话 tab 整组豁免拖拽 */
 
@@ -202,8 +173,6 @@
   --wails-draggable: no-drag;
   -webkit-app-region: no-drag;
 }
-
-
 
 .wx-root .office-view-tabs [role="tab"] {
 
@@ -217,15 +186,11 @@
   white-space: nowrap;
 }
 
-
-
 .wx-root .office-view-tabs [role="tab"]:hover {
 
   color: var(--fg) !important;
   background: transparent !important;
 }
-
-
 
 .wx-root .office-view-tabs [role="tab"][aria-selected="true"] {
 
@@ -234,8 +199,6 @@
   box-shadow: none !important;
   font-weight: 620;
 }
-
-
 
 .wx-root .office-view-tabs [role="tab"] > span.absolute {
 
@@ -248,14 +211,12 @@
   background: var(--accent) !important;
 }
 
-
 /* 目标截图的主上下文页签是纯文字 + 底缘指示线；动态会话仍保留状态点与关闭。 */
 
 .wx-root .office-view-tabs [role="tab"] > svg {
 
   display: none;
 }
-
 
 /* extraTab 内嵌关闭小钮不被顶栏通用按钮规则撑大 */
 
@@ -267,9 +228,7 @@
   color: inherit !important;
 }
 
-
 /* ── Command input ────────────────────────────────────────────────────── */
-
 
 .wx-root .gaea-app-layout .office-composer-footer {
 
@@ -279,8 +238,6 @@
   backdrop-filter: none !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-composer-footer--status-only {
 
   padding: 0 !important;
@@ -288,14 +245,10 @@
   background: transparent !important;
 }
 
-
-
 .wx-root .gaea-app-layout .chat-pane.office-chat-empty {
 
   position: relative;
 }
-
-
 
 .wx-root .gaea-app-layout .chat-pane.office-chat-empty > .office-composer-footer {
 
@@ -310,8 +263,6 @@
   background: transparent !important;
 }
 
-
-
 .wx-root .office-empty-heading {
 
   position: absolute;
@@ -325,8 +276,6 @@
   text-align: center;
   pointer-events: none;
 }
-
-
 
 .wx-root .office-empty-welcome {
 
@@ -345,15 +294,11 @@
   text-wrap: balance;
 }
 
-
-
 .wx-root .office-empty-welcome > svg {
 
   flex: none;
   color: var(--info);
 }
-
-
 
 .wx-root .office-empty-heading h1 {
 
@@ -368,8 +313,6 @@
   text-wrap: balance;
 }
 
-
-
 .wx-root .office-quick-actions {
 
   position: absolute;
@@ -383,8 +326,6 @@
   max-width: 100%;
   transform: translateX(-50%);
 }
-
-
 
 .wx-root .office-quick-action {
 
@@ -417,16 +358,12 @@
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-
-
 .wx-root .office-quick-action > svg {
 
   flex: none;
   color: var(--fg-faint);
   transition: color 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-
-
 
 .wx-root .office-quick-action:hover {
 
@@ -439,21 +376,15 @@
   transform: translateY(-1px);
 }
 
-
-
 .wx-root .office-quick-action:hover > svg {
 
   color: var(--accent);
 }
 
-
-
 .wx-root .office-quick-action:active {
 
   transform: translateY(0) scale(0.985);
 }
-
-
 
 .wx-root .gaea-app-layout .chat-pane.office-chat-empty .office-composer-card {
 
@@ -470,28 +401,20 @@
   -webkit-backdrop-filter: blur(18px) saturate(120%);
 }
 
-
-
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-input-row {
 
   background: color-mix(in srgb, var(--office-input-surface) 96%, transparent) !important;
 }
-
-
 
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-toolbar {
 
   background: color-mix(in srgb, var(--office-input-surface) 92%, transparent) !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-composer-footer::before {
 
   display: none;
 }
-
-
 
 .wx-root .office-composer-stack {
 
@@ -499,14 +422,10 @@
   margin: 0 auto;
 }
 
-
-
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-stack {
 
   width: min(872px, 100%);
 }
-
-
 
 .wx-root .office-toolbar-status {
 
@@ -516,16 +435,12 @@
   margin-left: auto;
 }
 
-
-
 .wx-root .office-toolbar-context {
 
   display: inline-flex;
   min-width: 0;
   align-items: center;
 }
-
-
 
 .wx-root .office-toolbar-context [data-testid="ctx-pill"] {
 
@@ -538,15 +453,11 @@
   font-size: 10px !important;
 }
 
-
-
 .wx-root .office-toolbar-context [data-testid="ctx-pill"]:hover {
 
   color: var(--fg) !important;
   background: var(--office-panel) !important;
 }
-
-
 
 .wx-root .office-toolbar-context [data-testid="ctx-pill"] > span:first-child {
 
@@ -555,8 +466,6 @@
   background: var(--office-line-strong) !important;
 }
 
-
-
 .wx-root .office-composer-root,
 .wx-root .gaea-app-layout .office-composer {
 
@@ -564,14 +473,10 @@
   max-width: min(900px, 100%);
 }
 
-
-
 .wx-root .office-composer::before {
 
   display: none !important;
 }
-
-
 
 .wx-root .gaea-app-layout .office-composer-card {
 
@@ -589,15 +494,11 @@
     box-shadow var(--dur-fast) ease !important;
 }
 
-
-
 .wx-root .office-run-status {
 
   background: transparent !important;
   border-bottom-color: transparent !important;
 }
-
-
 
 .wx-root .gaea-app-layout .office-composer-card:focus-within {
 
@@ -607,14 +508,10 @@
     var(--office-shadow) !important;
 }
 
-
-
 .wx-root .office-composer-card > div:first-of-type {
 
   display: none;
 }
-
-
 
 .wx-root .gaea-app-layout .office-composer-input-row {
 
@@ -626,8 +523,6 @@
   background: var(--office-panel) !important;
 }
 
-
-
 .wx-root .office-composer-caret {
 
   width: 2px;
@@ -638,8 +533,6 @@
   background: var(--accent);
 }
 
-
-
 .wx-root .gaea-app-layout .office-composer-textarea {
 
   min-height: 80px;
@@ -649,15 +542,11 @@
   line-height: 1.62 !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-input-row {
 
   min-height: 132px;
   border-bottom-color: transparent !important;
 }
-
-
 
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-textarea {
 
@@ -666,29 +555,21 @@
   line-height: 1.65 !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-caret {
 
   display: none;
 }
-
-
 
 .wx-root .gaea-app-layout .office-composer-textarea::placeholder {
 
   color: var(--fg-faint) !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-composer-textarea:focus,
 .wx-root .gaea-app-layout .office-composer-textarea:focus-visible {
 
   outline: none !important;
 }
-
-
 
 .wx-root .gaea-app-layout .office-send-button {
 
@@ -701,14 +582,10 @@
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent-fg) 16%, transparent);
 }
 
-
-
 .wx-root .gaea-app-layout .office-send-button:hover {
 
   filter: brightness(1.06);
 }
-
-
 
 .wx-root .gaea-app-layout .office-send-button:disabled {
 
@@ -718,16 +595,12 @@
   box-shadow: none;
 }
 
-
-
 .wx-root .gaea-app-layout .office-chat-empty .office-send-button {
 
   width: 38px !important;
   height: 38px !important;
   border-radius: 8px !important;
 }
-
-
 
 .wx-root .gaea-app-layout .office-chat-empty .office-send-button:disabled {
 
@@ -736,8 +609,6 @@
   background: color-mix(in srgb, var(--accent) 13%, var(--office-input-surface)) !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-composer-toolbar {
 
   min-height: 43px;
@@ -745,8 +616,6 @@
   gap: 3px !important;
   background: color-mix(in srgb, var(--office-panel-raised) 54%, var(--office-panel)) !important;
 }
-
-
 
 .wx-root .office-composer-toolbar .office-toolbar-workspace,
 .wx-root .office-composer-toolbar .office-toolbar-param,
@@ -759,8 +628,6 @@
   background: transparent !important;
 }
 
-
-
 .wx-root .office-composer-toolbar .office-toolbar-workspace {
 
   padding-inline: 7px !important;
@@ -768,8 +635,6 @@
   background: var(--office-panel) !important;
   border-color: var(--office-line) !important;
 }
-
-
 
 .wx-root .office-composer-toolbar .office-toolbar-icon {
 
@@ -779,15 +644,11 @@
   color: var(--fg-faint) !important;
 }
 
-
-
 .wx-root .office-composer-toolbar .office-toolbar-icon:hover {
 
   color: var(--accent) !important;
   background: var(--office-accent-wash) !important;
 }
-
-
 
 .wx-root .office-composer-toolbar .office-toolbar-param:hover,
 .wx-root .office-composer-toolbar .office-toolbar-plan:hover {
@@ -797,16 +658,12 @@
   background: var(--office-panel) !important;
 }
 
-
-
 .wx-root .office-composer-toolbar .office-toolbar-hint {
 
   color: var(--fg-faint) !important;
   font-family: var(--font-mono, var(--mono));
   font-size: 9px !important;
 }
-
-
 
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-toolbar .office-toolbar-workspace,
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-toolbar .office-toolbar-param,
@@ -816,8 +673,6 @@
   border-radius: 8px !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-toolbar .office-toolbar-workspace,
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-toolbar .office-toolbar-param,
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-toolbar .office-toolbar-plan {
@@ -826,21 +681,16 @@
   background: color-mix(in srgb, var(--office-input-surface) 92%, transparent) !important;
 }
 
-
-
 .wx-root .office-empty-heading,
 .wx-root .office-quick-actions {
 
   animation: wx-office-empty-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-
-
 .wx-root .office-quick-actions {
 
   animation-delay: 80ms;
 }
-
 
 @keyframes wx-office-empty-rise {
 
@@ -855,13 +705,10 @@
   }
 }
 
-
-
 .wx-root .office-quick-actions {
 
   animation-name: wx-office-quick-rise;
 }
-
 
 @keyframes wx-office-quick-rise {
 
@@ -876,8 +723,6 @@
   }
 }
 
-
-
 .wx-root .gaea-app-layout .workspace-pane {
 
   background: var(--office-panel) !important;
@@ -886,14 +731,10 @@
   -webkit-backdrop-filter: none !important;
 }
 
-
-
 .wx-root .gaea-app-layout .workspace-pane::before {
 
   display: none;
 }
-
-
 
 .wx-root .gaea-app-layout .preview-pane {
 
@@ -901,9 +742,7 @@
   border-left: 1px solid var(--office-line);
 }
 
-
 /* ── Focus and motion ─────────────────────────────────────────────────── */
-
 
 .wx-root .office-sidebar button:focus-visible,
 .wx-root .office-sidebar input:focus-visible,
@@ -916,7 +755,6 @@
   outline-offset: 2px !important;
 }
 
-
 @media (prefers-reduced-motion: reduce) {
 
   
@@ -928,7 +766,6 @@
     transition: none !important;
   }
 
-
   
 .wx-root .office-empty-heading,
 .wx-root .office-quick-actions {
@@ -937,7 +774,6 @@
   }
 
 }
-
 
 @media (prefers-reduced-transparency: reduce) {
 
@@ -949,7 +785,6 @@
     -webkit-backdrop-filter: none;
   }
 
-
   
 .wx-root .gaea-app-layout .office-chat-empty .office-composer-input-row {
 
@@ -957,7 +792,6 @@
   }
 
 }
-
 
 /* ── Desktop breakpoints ──────────────────────────────────────────────── */
 
@@ -969,7 +803,6 @@
     padding-inline: 12px !important;
   }
 
-
   /* 顶栏合并后窄屏仍收起工作区切换钮（与合并前行为一致） */
   
 .wx-root .office-topbar .office-workspace-switch {
@@ -977,13 +810,11 @@
     display: none;
   }
 
-
   
 .wx-root .office-composer-footer {
 
     padding-inline: 14px !important;
   }
-
 
   
 .wx-root .gaea-app-layout .chat-pane.office-chat-empty > .office-composer-footer {
@@ -991,13 +822,11 @@
     width: calc(100% - 28px);
   }
 
-
   
 .wx-root .office-empty-heading h1 {
 
     font-size: clamp(34px, 8vw, 48px);
   }
-
 
   
 .wx-root .office-quick-actions {
@@ -1007,14 +836,12 @@
     width: min(100%, 560px);
   }
 
-
   
 .wx-root .office-quick-action {
 
     min-height: 42px;
     padding-inline: 16px;
   }
-
 
   
 .wx-root .office-composer-toolbar .office-toolbar-hint {
@@ -1023,7 +850,6 @@
   }
 
 }
-
 
 /* ── 私密保护面（2026-11-23 无限制档小说四形态）────────────────────── */
 

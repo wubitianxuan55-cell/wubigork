@@ -176,9 +176,6 @@
   color: var(--md-sys-color-text-secondary);
 }
 
-
-
-
 /* ── 消息区：Claude 式居中流（3.0：74ch 阅读宽度，对齐 .v3-reading） ── */
 .chat-flow {
   max-width: 74ch;
@@ -708,7 +705,6 @@
 
 /* ── 右侧记忆抽屉 ── */
 
-
 /* ── 会话侧边栏（标题 + 首条预览 + 模式徽章） ── */
 .chat-topic-item {
   position: relative;
@@ -764,7 +760,6 @@
   border-color: color-mix(in srgb, var(--md-sys-color-on-primary-container) 32%, transparent);
   background: color-mix(in srgb, var(--md-sys-color-on-primary-container) 10%, transparent);
 }
-
 
 .chat-topic-preview {
   font-size: 11px;

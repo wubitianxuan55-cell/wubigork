@@ -145,8 +145,6 @@ aside[aria-label="gaea navigation"] .sidebar-session-scroll {
 
 /* ── 消息（保持既有收敛；消息层视觉由 chat 子代理在组件内升级） ── */
 
-
-
 /* 推理面板：安静、细线引导 */
 .reasoning__head {
   font-size: 12px;
@@ -225,7 +223,6 @@ aside[aria-label="gaea navigation"] .sidebar-session-scroll {
 .welcome-logo {
   border-radius: 12px;
 }
-
 
 /* 欢迎页渐次入场：每组内容依次升起，克制且不干扰阅读 */
 .welcome-rise {

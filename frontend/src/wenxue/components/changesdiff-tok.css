@@ -13,19 +13,16 @@
 
    未列出的 tok-* 类无着色规则，自然回落继承色。 */
 
-
 .wx-root .tok-keyword {
 
   color: var(--hl-keyword);
 }
-
 
 .wx-root .tok-string,
 .wx-root .tok-string2 {
 
   color: var(--hl-string);
 }
-
 
 .wx-root .tok-number,
 .wx-root .tok-bool,
@@ -35,7 +32,6 @@
   color: var(--hl-number);
 }
 
-
 .wx-root .tok-comment,
 .wx-root .tok-meta {
 
@@ -43,25 +39,21 @@
   font-style: italic;
 }
 
-
 .wx-root .tok-typeName,
 .wx-root .tok-namespace {
 
   color: var(--hl-type);
 }
 
-
 .wx-root .tok-propertyName {
 
   color: var(--hl-func);
 }
 
-
 .wx-root .tok-operator {
 
   color: var(--hl-builtin);
 }
-
 
 .wx-root .tok-definition {
 

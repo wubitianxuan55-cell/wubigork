@@ -169,7 +169,6 @@
     "Cascadia Code", "SF Mono", Consolas, ui-monospace, monospace;
 }
 
-
 /* Force light regardless of OS when the user picks it in Settings. */
 
 /* ── warm reading theme — amber accent ──────────────────────────────────── */
@@ -566,7 +565,6 @@ body {
 
 /* 滚动条走 index.css 全站单一真源（v4.271 收敛，本文件 10px 旧定义已删） */
 
-
 /* ── history drawer: click-to-resume rows with rename/delete actions ────────── */
 
 /* ── plan approval dock ─────────────────────────────────────────────────── */
@@ -748,9 +746,7 @@ body {
   color: var(--accent);
 }
 
-
 /* ── button recipes (DESIGN.md §7) ───────────────────────────────────────── */
-
 
 /* Card recipe — matches DESIGN.md §7 */
 .card {
@@ -804,7 +800,6 @@ body {
   color: var(--fg-dim);
   border: 1px solid var(--border-soft);
 }
-
 
 /* ── focus ring ──────────────────────────────────────────────────────────── */
 *:focus-visible {
@@ -1206,8 +1201,6 @@ body::after {
     margin-right: 0;
   }
 }
-
-
 
 .phase,
 .notice {

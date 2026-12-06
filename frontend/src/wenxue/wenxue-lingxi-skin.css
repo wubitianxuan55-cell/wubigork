@@ -28,7 +28,6 @@
   --lx-group: color-mix(in srgb, var(--bg) 60%, var(--container, var(--bg)));
 }
 
-
 .wx-root .chat-pane.office-chat-active .office-process-card,
 .wx-root .chat-pane.office-chat-empty .office-process-card,
 .wx-root .chat-pane.office-chat-active .office-tool-card,
@@ -43,7 +42,6 @@
   --lx-group: color-mix(in srgb, var(--bg) 60%, var(--container, var(--bg)));
 }
 
-
 /* ── 1. 过程卡：灵犀折叠条形态（透明 fit-content 头 + 16px 文本 + 无框） ── */
 
 .wx-root .office-process-card {
@@ -54,14 +52,12 @@
   box-shadow: none;
 }
 
-
 .wx-root .office-process-card[data-running="true"],
 .wx-root .office-process-card[data-status="error"],
 .wx-root .office-process-card[data-status="stopped"] {
 
   border: 0;
 }
-
 
 .wx-root .office-process-card__head {
 
@@ -76,26 +72,21 @@
   color: var(--lx-text2);
 }
 
-
 .wx-root .office-process-card__head:hover {
  background: var(--lx-fill); }
 
-
 .wx-root .office-process-card__rail {
  display: none; }
-
 
 .wx-root .office-process-card__icon {
 
   display: none; /* 灵犀折叠条无图标：箭头+文本即全部（showcase 基准） */
 }
 
-
 .wx-root .office-process-card[data-running="true"] .office-process-card__icon {
 
   display: none;
 }
-
 
 .wx-root .office-process-card__meta {
 
@@ -103,7 +94,6 @@
   font-weight: 400;
   color: var(--lx-text2);
 }
-
 
 .wx-root .office-process-card__status {
 
@@ -117,34 +107,27 @@
   font-weight: 400;
 }
 
-
 .wx-root .office-process-card__status svg {
  display: none; }
-
 
 .wx-root .office-process-card__status[data-status="error"] {
  color: var(--err) !important; }
 
-
 .wx-root .office-process-card__status[data-status="stopped"] {
  color: var(--warn) !important; }
 
-
 .wx-root .office-process-card__chevron {
  color: var(--lx-text3); }
-
 
 .wx-root .office-process-card[data-compact="true"] .office-process-card__head {
 
   min-height: 28px; gap: 5px; padding: 3px 8px;
 }
 
-
 .wx-root .office-process-card[data-compact="true"] .office-process-card__icon {
 
   width: 16px; height: 16px; border-radius: 4px;
 }
-
 
 /* 展开体：去盒装，走灵犀 collapsible 的安静缩进 */
 
@@ -156,10 +139,8 @@
   padding: 2px 10px 8px 26px;
 }
 
-
 .wx-root .office-process-card__body::before {
  background: var(--lx-line); }
-
 
 /* ── 2. 步骤：工具步骤 = workbench-step-card（96px 裁剪 + 群底 + 细边） ── */
 
@@ -173,20 +154,17 @@
   overflow: hidden;
 }
 
-
 .wx-root .office-process-card__body .office-process-step[data-kind="tool"] > * {
 
   max-height: 96px;
   overflow: hidden;
 }
 
-
 .wx-root .office-process-card__body .office-process-step[data-kind="reasoning"],
 .wx-root .office-process-card__body .office-process-step[data-kind="text"] {
 
   background: transparent; border: 0; border-radius: 0; padding: 0;
 }
-
 
 /* ── 3. 思考卡安静化：灵犀 .card/.header/.ai-reasoning（gaea=.reasoning） ── */
 
@@ -196,7 +174,6 @@
   border: 0;
   box-shadow: none;
 }
-
 
 .wx-root .chat-pane .reasoning__head {
 
@@ -211,7 +188,6 @@
   color: var(--lx-text2);
 }
 
-
 .wx-root .chat-pane .reasoning__head:hover {
  background: var(--lx-fill); }
 
@@ -220,10 +196,8 @@
 .wx-root .chat-pane .reasoning__label {
  white-space: nowrap; flex-shrink: 0; }
 
-
 .wx-root .chat-pane .reasoning__head {
  overflow: hidden; }
-
 
 .wx-root .chat-pane .reasoning__body,
 .wx-root .chat-pane .reasoning__preview {
@@ -233,13 +207,11 @@
   line-height: 20px;
 }
 
-
 .wx-root .chat-pane .reasoning__body {
 
   max-height: 160px;
   overflow-y: auto;
 }
-
 
 /* ── 4. 工具卡：28px 内联头 + 三段布局（icon/标题…状态） ───────────── */
 
@@ -257,7 +229,6 @@
   box-shadow: none;
 }
 
-
 .wx-root .office-tool-card__head {
 
   display: inline-flex;
@@ -272,10 +243,8 @@
   background: transparent;
 }
 
-
 .wx-root .office-tool-card__head:hover {
  background: var(--lx-fill); }
-
 
 .wx-root .office-tool-card__icon {
 
@@ -283,7 +252,6 @@
   color: var(--lx-icon3);
   border-radius: 4px;
 }
-
 
 .wx-root .office-tool-card__identity {
 
@@ -295,7 +263,6 @@
   gap: 6px;
 }
 
-
 .wx-root .office-tool-card__name {
 
   font-size: 13px;
@@ -304,7 +271,6 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-
 .wx-root .office-tool-card__subject {
 
   font-size: 13px;
@@ -312,13 +278,11 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-
 .wx-root .office-tool-card__trail {
 
   flex: 0 0 auto;
   gap: 6px;
 }
-
 
 .wx-root .office-tool-card__status {
 
@@ -326,17 +290,14 @@
   color: var(--lx-text3);
 }
 
-
 .wx-root .office-tool-card__summary {
 
   font-size: 12px;
   color: var(--lx-text3);
 }
 
-
 .wx-root .office-tool-card__chevron {
  color: var(--lx-text3); }
-
 
 .wx-root .office-tool-card__body {
 
@@ -351,13 +312,11 @@
   background: transparent;
 }
 
-
 .wx-root .office-tool-card[data-status="running"] .office-tool-card__head {
 
   background: var(--lx-fill-strong);
   border-radius: 8px;
 }
-
 
 /* ── 5. diff：灵犀 ± 左竖条色块（绑定既有行级 span） ──────────────── */
 
@@ -368,10 +327,8 @@
   padding: 4px 8px;
 }
 
-
 .wx-root .office-tool-card__diff > code {
  display: block; }
-
 
 .wx-root .office-tool-card__diff span.block {
 
@@ -387,7 +344,6 @@
   word-break: break-word;
 }
 
-
 .wx-root .office-tool-card__diff span.block:first-child .office-diff__label,
 .wx-root .office-tool-card__diff span.block .office-diff__label {
 
@@ -397,17 +353,14 @@
   user-select: none;
 }
 
-
 .wx-root .office-tool-card__diff span.block[data-diff="add"] {
 
   background: color-mix(in srgb, var(--ok) 8%, transparent);
   border-left-color: color-mix(in srgb, var(--ok) 60%, transparent);
 }
 
-
 .wx-root .office-tool-card__diff span.block[data-diff="add"] .office-diff__label {
  color: var(--ok); }
-
 
 .wx-root .office-tool-card__diff span.block[data-diff="del"] {
 
@@ -415,18 +368,14 @@
   border-left-color: color-mix(in srgb, var(--err) 60%, transparent);
 }
 
-
 .wx-root .office-tool-card__diff span.block[data-diff="del"] .office-diff__label {
  color: var(--err); }
-
 
 .wx-root .office-tool-card__diff span.block[data-diff="del"] {
  color: var(--lx-text3); }
 
-
 .wx-root .office-tool-card__diff span.block[data-diff="ctx"] {
  color: var(--lx-text3); }
-
 
 /* ── 6. 运行中骨架（灵犀 1.4s shimmer，绑运行态步骤卡空体） ────────── */
 @keyframes wx-lx-skeleton {
@@ -435,13 +384,11 @@
   50%      { opacity: 1; }
 }
 
-
 .wx-root .office-process-step[data-kind="tool"] .office-tool-card[data-status="running"] .office-tool-card__body:empty {
 
   display: block;
   min-height: 34px;
 }
-
 
 .wx-root .office-process-step[data-kind="tool"] .office-tool-card[data-status="running"] .office-tool-card__body:empty::before {
 
@@ -453,7 +400,6 @@
   animation: wx-lx-skeleton 1.4s ease-in-out infinite;
   width: 78%;
 }
-
 
 .wx-root .office-process-step[data-kind="tool"] .office-tool-card[data-status="running"] .office-tool-card__body:empty::after {
 
@@ -468,7 +414,6 @@
   width: 58%;
 }
 
-
 /* ── 7. 文件成果卡：灵犀 2 列类型渐变网格（.claw-present-files） ───── */
 
 .wx-root .office-deliverables {
@@ -479,14 +424,12 @@
   container-type: inline-size;
 }
 
-
 .wx-root .office-deliverables__grid {
 
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-
 
 .wx-root .office-file-card {
 
@@ -513,38 +456,29 @@
     transform .15s ease;
 }
 
-
 .wx-root .office-file-card[data-kind="word"] {
  --lx-file-tone: var(--gaea-state-info); }
-
 
 .wx-root .office-file-card[data-kind="excel"] {
  --lx-file-tone: var(--gaea-state-success); }
 
-
 .wx-root .office-file-card[data-kind="ppt"] {
  --lx-file-tone: var(--gaea-state-warning); }
-
 
 .wx-root .office-file-card[data-kind="pdf"] {
  --lx-file-tone: var(--gaea-state-danger); }
 
-
 .wx-root .office-file-card[data-kind="image"] {
  --lx-file-tone: var(--gaea-accent); }
-
 
 .wx-root .office-file-card[data-kind="html"] {
  --lx-file-tone: var(--gaea-state-warning); }
 
-
 .wx-root .office-file-card[data-kind="markdown"] {
  --lx-file-tone: var(--gaea-chart-5); }
 
-
 .wx-root .office-file-card[data-kind="txt"] {
  --lx-file-tone: var(--gaea-ink-tertiary); }
-
 
 .wx-root .office-file-card:hover,
 .wx-root .office-file-card:focus-within {
@@ -552,12 +486,10 @@
   border-color: var(--lx-line-strong);
 }
 
-
 .wx-root .office-file-card:active {
 
   transform: scale(.995);
 }
-
 
 .wx-root .office-file-card__open {
 
@@ -576,13 +508,11 @@
   cursor: pointer;
 }
 
-
 .wx-root .office-file-card__open:focus-visible {
 
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-
 
 .wx-root .office-file-card__badge {
 
@@ -604,7 +534,6 @@
   user-select: none;
 }
 
-
 .wx-root .office-file-card__copy {
 
   display: flex;
@@ -613,7 +542,6 @@
   justify-content: center;
   gap: 2px;
 }
-
 
 .wx-root .office-file-card__name {
 
@@ -626,13 +554,11 @@
   white-space: nowrap;
 }
 
-
 .wx-root .office-file-card:hover .office-file-card__name,
 .wx-root .office-file-card:focus-within .office-file-card__name {
 
   color: var(--fg);
 }
-
 
 .wx-root .office-file-card__meta {
 
@@ -641,7 +567,6 @@
   align-items: center;
   gap: 4px;
 }
-
 
 .wx-root .office-file-card__chip {
 
@@ -655,20 +580,17 @@
   line-height: 12px;
 }
 
-
 .wx-root .office-file-card__chip[data-tone="success"] {
 
   color: var(--ok);
   background: color-mix(in srgb, var(--ok) 10%, transparent);
 }
 
-
 .wx-root .office-file-card__chip[data-tone="warning"] {
 
   color: var(--warn);
   background: color-mix(in srgb, var(--warn) 10%, transparent);
 }
-
 
 .wx-root .office-file-card__actions {
 
@@ -686,7 +608,6 @@
   transition: opacity .15s ease;
 }
 
-
 .wx-root .office-file-card:hover .office-file-card__actions,
 .wx-root .office-file-card:focus-within .office-file-card__actions {
 
@@ -694,19 +615,16 @@
   pointer-events: auto;
 }
 
-
 .wx-root .office-file-card__actions button {
 
   width: 22px;
   height: 22px;
 }
 
-
 .wx-root .office-file-card[data-missing="true"] .office-file-card__badge {
 
   filter: grayscale(1);
 }
-
 
 /* ── 9. 右侧会话产物面板：沿用成果卡类型色与紧凑操作位 ─────────────── */
 
@@ -724,7 +642,6 @@
     color-mix(in srgb, var(--bg-elev) 82%, transparent);
 }
 
-
 .wx-root .office-file-card--panel > .office-file-card__badge {
 
   width: 28px;
@@ -734,7 +651,6 @@
   border-radius: 7px;
   font-size: 7.5px;
 }
-
 
 .wx-root .office-deliverable-panel__thumb {
 
@@ -749,7 +665,6 @@
   overflow: hidden;
   border-radius: 7px;
 }
-
 
 .wx-root .office-deliverable-panel__open {
 
@@ -767,14 +682,12 @@
   cursor: pointer;
 }
 
-
 .wx-root .office-deliverable-panel__open:focus-visible {
 
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   border-radius: 8px;
 }
-
 
 .wx-root .office-deliverable-panel__title-row {
 
@@ -784,7 +697,6 @@
   gap: 5px;
 }
 
-
 .wx-root .office-file-card--panel .office-file-card__name {
 
   min-width: 0;
@@ -792,7 +704,6 @@
   font-weight: 620;
   line-height: 19px;
 }
-
 
 .wx-root .office-deliverable-panel__path {
 
@@ -882,13 +793,11 @@
   background: var(--lx-fill);
 }
 
-
 .wx-root .office-file-card--panel[data-fresh="true"] {
 
   border-color: color-mix(in srgb, var(--accent) 28%, var(--lx-line));
   box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 72%, transparent);
 }
-
 
 @media (max-width: 680px) {
 

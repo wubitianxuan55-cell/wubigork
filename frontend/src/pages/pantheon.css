@@ -2903,7 +2903,6 @@
 
   /* .pantheon-welcome h2 两行手工断行后不再限宽（ch 限宽按拉丁字形，CJK 下会把断行绞碎） */
 
-
   .pantheon-council-preview {
     max-width: 620px;
   }

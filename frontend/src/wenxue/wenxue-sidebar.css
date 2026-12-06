@@ -2,7 +2,6 @@
    The panel is intentionally quiet: one primary action, compact utilities,
    a readable project tree, and a low-priority status footer. */
 
-
 .wx-root .gaea-app-layout .office-sidebar {
 
   padding: 0 10px 9px !important;
@@ -14,8 +13,6 @@
   border-right: 1px solid var(--office-line) !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__brand {
 
   min-height: 60px;
@@ -23,8 +20,6 @@
   flex-shrink: 0;
   border-bottom: 1px solid var(--office-line);
 }
-
-
 
 .wx-root .office-sidebar__brand-copy {
 
@@ -36,8 +31,6 @@
   line-height: 1.2;
 }
 
-
-
 .wx-root .office-sidebar__brand-name {
 
   color: var(--fg) !important;
@@ -45,8 +38,6 @@
   font-weight: 680 !important;
   letter-spacing: -0.025em !important;
 }
-
-
 
 .wx-root .office-sidebar__workspace-name {
 
@@ -59,8 +50,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-
 
 .wx-root .office-sidebar__collapse {
 
@@ -79,8 +68,6 @@
   transition: color 160ms ease, border-color 160ms ease, background 160ms ease !important;
 }
 
-
-
 .wx-root .office-sidebar__collapse:hover {
 
   border-color: color-mix(in srgb, var(--accent) 42%, var(--border-soft)) !important;
@@ -88,14 +75,10 @@
   background: color-mix(in srgb, var(--accent) 9%, var(--bg-elevated)) !important;
 }
 
-
-
 .wx-root .office-sidebar__collapse:active {
 
   transform: scale(.97);
 }
-
-
 
 .wx-root .office-sidebar[data-narrow="true"]:not([data-collapsed="true"]) .office-sidebar__collapse {
 
@@ -104,14 +87,10 @@
   padding: 0;
 }
 
-
-
 .wx-root .office-sidebar[data-narrow="true"]:not([data-collapsed="true"]) .office-sidebar__collapse-label {
 
   display: none;
 }
-
-
 
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__new {
 
@@ -126,15 +105,11 @@
   text-align: left;
 }
 
-
-
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__new:hover {
 
   border-color: color-mix(in srgb, var(--accent) 42%, transparent) !important;
   background: color-mix(in srgb, var(--accent) 14%, transparent) !important;
 }
-
-
 
 .wx-root .office-sidebar__new-icon {
 
@@ -149,8 +124,6 @@
   background: var(--accent);
 }
 
-
-
 .wx-root .office-sidebar__new-label {
 
   min-width: 0;
@@ -163,8 +136,6 @@
   white-space: nowrap;
 }
 
-
-
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__new--compact {
 
   width: 34px !important;
@@ -176,8 +147,6 @@
   background: var(--office-accent-wash) !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__utilities {
 
   display: grid;
@@ -185,8 +154,6 @@
   gap: 5px !important;
   margin: 0 1px 10px !important;
 }
-
-
 
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__utility {
 
@@ -208,15 +175,11 @@
     border-color var(--dur-fast) ease;
 }
 
-
-
 .wx-root .office-sidebar__utility > svg {
 
   flex: none;
   color: var(--fg-faint);
 }
-
-
 
 .wx-root .office-sidebar__utility > span {
 
@@ -227,8 +190,6 @@
   white-space: nowrap;
 }
 
-
-
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__utility:hover {
 
   color: var(--fg) !important;
@@ -236,14 +197,10 @@
   background: var(--office-panel) !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__utility:hover > svg {
 
   color: var(--accent);
 }
-
-
 
 .wx-root .office-sidebar__root-label {
 
@@ -252,8 +209,6 @@
   font-size: 9px;
   letter-spacing: 0.02em;
 }
-
-
 
 .wx-root .office-sidebar__workspace-error {
 
@@ -266,29 +221,21 @@
   line-height: 1.4;
 }
 
-
-
 .wx-root .office-sidebar__sessions {
 
   padding: 0 1px;
 }
-
-
 
 .wx-root .office-sidebar__search {
 
   margin-bottom: 9px;
 }
 
-
-
 .wx-root .office-sidebar__search > svg {
 
   z-index: 1;
   color: var(--fg-faint) !important;
 }
-
-
 
 .wx-root .gaea-app-layout .office-sidebar__search-input {
 
@@ -307,14 +254,10 @@
     background-color var(--dur-fast) ease;
 }
 
-
-
 .wx-root .gaea-app-layout .office-sidebar__search-input::placeholder {
 
   color: var(--fg-faint) !important;
 }
-
-
 
 .wx-root .gaea-app-layout .office-sidebar__search-input:focus {
 
@@ -322,8 +265,6 @@
   background: var(--office-panel) !important;
   box-shadow: 0 0 0 3px var(--office-accent-wash) !important;
 }
-
-
 
 .wx-root .office-sidebar__section-head {
 
@@ -334,8 +275,6 @@
   padding: 0 5px 5px;
 }
 
-
-
 .wx-root .office-sidebar__section-title {
 
   color: var(--fg-dim);
@@ -345,8 +284,6 @@
   text-transform: uppercase;
 }
 
-
-
 .wx-root .office-sidebar__section-count {
 
   color: var(--fg-faint);
@@ -355,16 +292,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-
-
 .wx-root .office-sidebar__section-rule {
 
   height: 1px;
   flex: 1;
   background: var(--office-line);
 }
-
-
 
 .wx-root .office-sidebar__section-action {
 
@@ -381,15 +314,11 @@
     background-color var(--dur-fast) ease;
 }
 
-
-
 .wx-root .office-sidebar__section-action:hover {
 
   color: var(--fg);
   background: var(--office-panel);
 }
-
-
 
 .wx-root .office-sidebar__section-action:disabled {
 
@@ -397,22 +326,16 @@
   cursor: default;
 }
 
-
-
 .wx-root .office-sidebar__list {
 
   padding-right: 1px;
 }
-
-
 
 .wx-root .office-sidebar__list .sidebar-session-scroll {
 
   scrollbar-width: thin;
   scrollbar-color: var(--office-line-strong) transparent;
 }
-
-
 
 .wx-root .office-project-row {
 
@@ -433,8 +356,6 @@
     border-color var(--dur-fast) ease;
 }
 
-
-
 .wx-root .office-project-row:hover {
 
   color: var(--fg);
@@ -442,22 +363,16 @@
   background: var(--office-panel) !important;
 }
 
-
-
 .wx-root .office-project-row.is-current {
 
   color: var(--fg);
   background: color-mix(in srgb, var(--office-panel) 80%, transparent) !important;
 }
 
-
-
 .wx-root .office-project-row > svg {
 
   flex: none;
 }
-
-
 
 .wx-root .office-project-current {
 
@@ -468,8 +383,6 @@
   font-weight: 620 !important;
 }
 
-
-
 .wx-root .office-project-count {
 
   margin-left: 1px;
@@ -478,14 +391,10 @@
   opacity: 0.9;
 }
 
-
-
 .wx-root .office-tree-row {
 
   min-width: 0;
 }
-
-
 
 .wx-root .office-tree-row[data-sidebar-row="session"]::before,
 .wx-root .office-tree-row[data-sidebar-row="subagent"]::before,
@@ -501,8 +410,6 @@
   pointer-events: none;
   background: var(--office-line);
 }
-
-
 
 .wx-root .office-session-row {
 
@@ -521,15 +428,11 @@
     border-color var(--dur-fast) ease;
 }
 
-
-
 .wx-root .office-session-row:hover {
 
   border-color: var(--office-line);
   background: var(--office-panel) !important;
 }
-
-
 
 .wx-root .office-session-row.sidebar-session-active {
 
@@ -537,8 +440,6 @@
   background: var(--office-accent-wash) !important;
   box-shadow: none !important;
 }
-
-
 
 .wx-root .office-session-branch-toggle {
 
@@ -562,8 +463,6 @@
     background-color var(--dur-fast) ease;
 }
 
-
-
 .wx-root .office-session-row:hover .office-session-branch-toggle,
 .wx-root .office-session-branch-toggle:focus-visible,
 .wx-root .office-session-branch-toggle.is-open {
@@ -571,15 +470,11 @@
   opacity: 1;
 }
 
-
-
 .wx-root .office-session-branch-toggle:hover {
 
   color: var(--fg);
   background: var(--office-panel-raised);
 }
-
-
 
 .wx-root .office-session-main {
 
@@ -596,22 +491,16 @@
   cursor: pointer;
 }
 
-
-
 .wx-root .office-session-main:disabled {
 
   cursor: default;
 }
-
-
 
 .wx-root .office-session-icon {
 
   flex: none;
   margin-top: 3px;
 }
-
-
 
 .wx-root .office-session-title {
 
@@ -621,22 +510,16 @@
   letter-spacing: -0.005em;
 }
 
-
-
 .wx-root .office-session-row.sidebar-session-active .office-session-title {
 
   color: var(--fg) !important;
   font-weight: 620 !important;
 }
 
-
-
 .wx-root .office-session-row.sidebar-session-active .office-session-icon {
 
   color: var(--accent) !important;
 }
-
-
 
 .wx-root .office-session-time {
 
@@ -644,8 +527,6 @@
   font-size: 8.5px !important;
   opacity: 0.9;
 }
-
-
 
 .wx-root .office-session-preview {
 
@@ -655,16 +536,12 @@
   opacity: 0.9;
 }
 
-
-
 .wx-root .office-session-state {
 
   padding: 1px 4px !important;
   border-radius: 4px !important;
   font-size: 8.5px !important;
 }
-
-
 
 .wx-root .office-session-actions {
 
@@ -677,16 +554,12 @@
   background: var(--office-panel);
 }
 
-
-
 .wx-root .office-session-actions button {
 
   width: 21px !important;
   height: 21px !important;
   border-radius: 5px !important;
 }
-
-
 
 .wx-root .office-subagent-row {
 
@@ -702,15 +575,11 @@
     border-color var(--dur-fast) ease;
 }
 
-
-
 .wx-root .office-subagent-row:hover {
 
   border-color: var(--office-line);
   background: var(--office-panel);
 }
-
-
 
 .wx-root .office-subagent-main {
 
@@ -725,15 +594,11 @@
   cursor: pointer;
 }
 
-
-
 .wx-root .office-subagent-main > span:last-child > span:last-child {
 
   color: var(--fg-faint) !important;
   opacity: 0.95;
 }
-
-
 
 .wx-root .office-subagent-note {
 
@@ -742,8 +607,6 @@
   padding: 5px 8px 5px 28px !important;
   color: var(--fg-faint);
 }
-
-
 
 .wx-root .office-archive-row {
 
@@ -765,23 +628,17 @@
     background-color var(--dur-fast) ease;
 }
 
-
-
 .wx-root .office-archive-row:hover {
 
   color: var(--fg);
   background: var(--office-panel);
 }
 
-
-
 .wx-root .office-archive-row > span:last-child {
 
   color: var(--fg-faint) !important;
   opacity: 0.9;
 }
-
-
 
 .wx-root .office-archived-row {
 
@@ -794,22 +651,16 @@
   transition: background-color var(--dur-fast) ease;
 }
 
-
-
 .wx-root .office-archived-row:hover {
 
   background: var(--office-panel);
 }
-
-
 
 .wx-root .office-archived-row > button > span:last-child {
 
   color: var(--fg-faint) !important;
   opacity: 0.9;
 }
-
-
 
 .wx-root .office-tree-more {
 
@@ -826,15 +677,11 @@
   cursor: pointer;
 }
 
-
-
 .wx-root .office-tree-more:hover {
 
   color: var(--fg);
   background: var(--office-panel);
 }
-
-
 
 .wx-root .office-tree-empty {
 
@@ -843,8 +690,6 @@
   font-size: 10.5px;
   line-height: 1.45;
 }
-
-
 
 .wx-root .office-sidebar__empty {
 
@@ -858,14 +703,10 @@
   text-align: center;
 }
 
-
-
 .wx-root .office-sidebar__empty--compact {
 
   min-height: 110px;
 }
-
-
 
 .wx-root .office-sidebar__empty-icon {
 
@@ -880,16 +721,12 @@
   background: var(--office-panel);
 }
 
-
-
 .wx-root .office-sidebar__empty strong {
 
   color: var(--fg-dim);
   font-size: 11.5px;
   font-weight: 600;
 }
-
-
 
 .wx-root .office-sidebar__empty p {
 
@@ -900,15 +737,11 @@
   line-height: 1.5;
 }
 
-
-
 .wx-root .office-sidebar__jobs {
 
   padding: 8px 1px 4px;
   border-top: 1px solid var(--office-line);
 }
-
-
 
 .wx-root .office-sidebar__group-label {
 
@@ -921,15 +754,11 @@
   font-weight: 600;
 }
 
-
-
 .wx-root .office-sidebar__jobs > div + div {
 
   max-height: 112px;
   padding-right: 1px;
 }
-
-
 
 .wx-root .office-sidebar__collapsed-nav {
 
@@ -938,8 +767,6 @@
   padding: 10px 0 4px;
   border-top: 1px solid var(--office-line);
 }
-
-
 
 .wx-root .office-sidebar__collapsed-action {
 
@@ -959,16 +786,12 @@
     border-color var(--dur-fast) ease;
 }
 
-
-
 .wx-root .office-sidebar__collapsed-action:hover {
 
   color: var(--fg);
   border-color: var(--office-line);
   background: var(--office-panel);
 }
-
-
 
 .wx-root .office-sidebar__current {
 
@@ -979,14 +802,10 @@
   font-size: 11px !important;
 }
 
-
-
 .wx-root .office-sidebar[data-collapsed="true"] {
 
   padding-inline: 8px !important;
 }
-
-
 
 .wx-root .office-sidebar[data-collapsed="true"] .office-sidebar__brand {
 
@@ -994,8 +813,6 @@
   align-items: center;
   padding: 8px 0 9px !important;
 }
-
-
 
 .wx-root .office-sidebar[data-collapsed="true"] .office-sidebar__collapse {
 
@@ -1008,14 +825,11 @@
   background: color-mix(in srgb, var(--accent) 8%, transparent) !important;
 }
 
-
-
 .wx-root .office-sidebar :focus-visible {
 
   outline: 2px solid var(--accent) !important;
   outline-offset: 1px !important;
 }
-
 
 @media (prefers-reduced-motion: reduce) {
 
@@ -1032,14 +846,10 @@
 
 }
 
-
-
 .wx-root .office-sidebar[data-narrow="true"] .office-sidebar__utilities {
 
   grid-template-columns: minmax(0, 1fr);
 }
-
-
 
 /* Wenxue sidebar redesign: manuscript-first hierarchy.
    The sidebar is a product navigator, so hierarchy comes from type, spacing
@@ -1056,16 +866,12 @@
   ) !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__brand {
 
   min-height: 56px;
   padding: 10px 4px 9px !important;
   border-bottom-color: color-mix(in srgb, var(--office-line) 72%, transparent);
 }
-
-
 
 .wx-root .office-sidebar__brand-name {
 
@@ -1074,8 +880,6 @@
   gap: 7px;
   letter-spacing: -0.02em !important;
 }
-
-
 
 .wx-root .office-sidebar__brand-mode {
 
@@ -1091,8 +895,6 @@
   text-transform: none;
 }
 
-
-
 .wx-root .office-sidebar__workspace-name {
 
   margin-top: 1px;
@@ -1102,8 +904,6 @@
   font-weight: 560 !important;
   letter-spacing: 0 !important;
 }
-
-
 
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__new {
 
@@ -1117,22 +917,16 @@
   box-shadow: inset 0 1px 0 color-mix(in srgb, white 18%, transparent);
 }
 
-
-
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__new:hover {
 
   border-color: color-mix(in srgb, var(--accent) 84%, white) !important;
   background: color-mix(in srgb, var(--accent) 90%, white) !important;
 }
 
-
-
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__new:active {
 
   transform: scale(0.985);
 }
-
-
 
 .wx-root .office-sidebar__new-icon {
 
@@ -1144,16 +938,12 @@
   background: color-mix(in srgb, black 13%, transparent);
 }
 
-
-
 .wx-root .office-sidebar__new-label {
 
   color: var(--accent-fg, var(--md-sys-color-on-primary)) !important;
   font-size: 12.5px;
   font-weight: 680;
 }
-
-
 
 .wx-root .gaea-app-layout .office-sidebar .office-sidebar__new--compact {
 
@@ -1162,15 +952,11 @@
   border-radius: 9px !important;
 }
 
-
-
 .wx-root .office-sidebar__section-head {
 
   min-height: 25px;
   padding: 0 4px 5px;
 }
-
-
 
 .wx-root .office-sidebar__section-title {
 
@@ -1181,8 +967,6 @@
   text-transform: none;
 }
 
-
-
 .wx-root .office-sidebar__root-label {
 
   padding: 1px 5px;
@@ -1191,21 +975,15 @@
   font-size: 8px;
 }
 
-
-
 .wx-root .office-sidebar__sessions {
 
   padding: 0;
 }
 
-
-
 .wx-root .office-sidebar__search {
 
   margin-bottom: 6px;
 }
-
-
 
 .wx-root .gaea-app-layout .office-sidebar__search-input {
 
@@ -1213,8 +991,6 @@
   border-radius: 8px !important;
   font-size: 11px !important;
 }
-
-
 
 .wx-root .office-sidebar__section-action--icon {
 
@@ -1225,21 +1001,15 @@
   padding: 1px 5px;
 }
 
-
-
 .wx-root .office-sidebar__list {
 
   padding-right: 0;
 }
 
-
-
 .wx-root .office-sidebar__list .sidebar-session-scroll {
 
   padding-top: 1px;
 }
-
-
 
 .wx-root .office-sidebar__empty {
 
@@ -1250,22 +1020,16 @@
   background: color-mix(in srgb, var(--office-panel) 34%, transparent);
 }
 
-
-
 .wx-root .office-sidebar__empty-icon {
 
   color: color-mix(in srgb, var(--accent) 68%, var(--fg-faint));
 }
-
-
 
 .wx-root .office-sidebar__empty strong {
 
   color: var(--fg);
   font-size: 11px;
 }
-
-
 
 .wx-root .office-sidebar__empty p {
 
@@ -1274,8 +1038,6 @@
   font-size: 9.5px;
   line-height: 1.55;
 }
-
-
 
 .wx-root .office-sidebar__utility-dock {
 
@@ -1287,14 +1049,10 @@
   border-top: 1px solid color-mix(in srgb, var(--office-line) 72%, transparent);
 }
 
-
-
 .wx-root .office-sidebar__utility-dock--single {
 
   grid-template-columns: minmax(0, 1fr);
 }
-
-
 
 .wx-root .office-sidebar__utility-dock .office-sidebar__utility {
 
@@ -1304,8 +1062,6 @@
   color: var(--fg-faint);
 }
 
-
-
 .wx-root .office-sidebar__utility-dock .office-sidebar__utility:hover {
 
   color: var(--fg);
@@ -1313,15 +1069,11 @@
   background: color-mix(in srgb, var(--office-panel) 60%, transparent) !important;
 }
 
-
-
 .wx-root .office-sidebar :focus-visible {
 
   outline: 2px solid color-mix(in srgb, var(--accent) 82%, white) !important;
   outline-offset: 2px !important;
 }
-
-
 
 /* Unified novel tree: novels are parents and sessions are direct descendants. */
 
@@ -1331,15 +1083,11 @@
   padding: 0 1px 4px;
 }
 
-
-
 .wx-root .office-sidebar__library .office-sidebar__section-head {
 
   flex: none;
   margin-top: 1px;
 }
-
-
 
 .wx-root .office-sidebar__library .office-sidebar__search {
 
@@ -1347,15 +1095,11 @@
   margin-bottom: 7px;
 }
 
-
-
 .wx-root .office-sidebar__library .office-sidebar__list {
 
   flex: 1;
   min-height: 0;
 }
-
-
 
 .wx-root .office-novel-group {
 
@@ -1371,22 +1115,16 @@
     background-color var(--dur-fast) ease;
 }
 
-
-
 .wx-root .office-novel-group:hover {
 
   background: color-mix(in srgb, var(--office-panel) 52%, var(--bg-elevated));
 }
-
-
 
 .wx-root .office-novel-group.is-current {
 
   border-color: color-mix(in srgb, var(--office-accent-line) 62%, transparent);
   background: color-mix(in srgb, var(--office-accent-wash) 68%, transparent);
 }
-
-
 
 .wx-root .office-novel-group .office-project-row {
 
@@ -1400,14 +1138,10 @@
   background: transparent !important;
 }
 
-
-
 .wx-root .office-novel-group .office-project-row:hover {
 
   background: transparent !important;
 }
-
-
 
 .wx-root .office-novel-spine {
 
@@ -1418,14 +1152,10 @@
   background: color-mix(in srgb, var(--fg-faint) 28%, transparent);
 }
 
-
-
 .wx-root .office-novel-group.is-current .office-novel-spine {
 
   background: var(--accent);
 }
-
-
 
 .wx-root .office-novel-actions {
 
@@ -1434,8 +1164,6 @@
   align-items: center;
   gap: 1px;
 }
-
-
 
 .wx-root .office-novel-action {
 
@@ -1457,16 +1185,12 @@
     opacity var(--dur-fast) ease;
 }
 
-
-
 .wx-root .office-novel-group:hover .office-novel-action,
 .wx-root .office-novel-group.is-current .office-novel-action,
 .wx-root .office-novel-action:focus-visible {
 
   opacity: 1;
 }
-
-
 
 .wx-root .office-novel-action:hover {
 
@@ -1475,8 +1199,6 @@
   background: var(--office-accent-wash);
 }
 
-
-
 .wx-root .office-novel-action--danger:hover {
 
   border-color: color-mix(in srgb, var(--md-sys-color-destructive) 44%, transparent);
@@ -1484,15 +1206,11 @@
   background: color-mix(in srgb, var(--md-sys-color-destructive) 9%, transparent);
 }
 
-
-
 .wx-root .office-novel-action:disabled {
 
   opacity: 0.3;
   cursor: default;
 }
-
-
 
 .wx-root .office-sidebar__list [data-sidebar-row="session"] .office-session-row {
 
@@ -1501,21 +1219,15 @@
   border-radius: 0 8px 8px 0;
 }
 
-
-
 .wx-root .office-sidebar__list [data-sidebar-row="session"] .office-session-row:hover {
 
   border-left-color: color-mix(in srgb, var(--accent) 42%, var(--office-line));
 }
 
-
-
 .wx-root .office-sidebar__list [data-sidebar-row="session"] .office-session-row.sidebar-session-active {
 
   border-left-color: var(--accent);
 }
-
-
 
 .wx-root .office-sidebar__list [data-sidebar-row="empty"] .office-tree-empty {
 
@@ -1524,8 +1236,6 @@
   border-left: 1px solid color-mix(in srgb, var(--office-line) 72%, transparent);
   border-radius: 0 7px 7px 0;
 }
-
-
 
 .wx-root .office-sidebar__empty-action {
 
@@ -1544,8 +1254,6 @@
   font-weight: 620;
   cursor: pointer;
 }
-
-
 
 .wx-root .office-sidebar__empty-action:hover {
 

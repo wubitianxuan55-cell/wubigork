@@ -374,7 +374,6 @@
   background: linear-gradient(90deg, color-mix(in srgb, var(--color-text) 8%, transparent), transparent);
 }
 
-
 .cd-fields {
   display: flex;
   flex-direction: column;
