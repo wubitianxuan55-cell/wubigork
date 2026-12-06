@@ -171,7 +171,8 @@ func (f ChatFunc) Chat(ctx context.Context, system, user string) (string, error)
 // 熔断：连续 3 次拒绝触发；allow 打断连续性。
 func TestBreaker(t *testing.T) {
 	var b Breaker
-	if b.RecordDenial() || b.RecordDenial() {
+	first, second := b.RecordDenial(), b.RecordDenial()
+	if first || second {
 		t.Fatalf("前两次不应触发")
 	}
 	if !b.RecordDenial() {

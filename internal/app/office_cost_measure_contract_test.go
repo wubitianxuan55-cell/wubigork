@@ -47,7 +47,7 @@ func TestCostProjectApplyBillMeasureContractBatchGate(t *testing.T) {
 		t.Fatalf("预检失败时整批不应落库，实得 %+v", got)
 	}
 
-	out, err = run(map[string]any{"action": "save_items", "project_id": pid, "items": []any{row("A01")}})
+	_, err = run(map[string]any{"action": "save_items", "project_id": pid, "items": []any{row("A01")}})
 	if err != nil {
 		t.Fatalf("合规行应写入: %v", err)
 	}

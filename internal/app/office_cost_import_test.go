@@ -5,6 +5,7 @@ package app
 // 控制数 / 单价对照）→ 提交。回读核对用真 xlsx 与 csv 验，全走隔离库。
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -673,7 +674,7 @@ func TestCostImportStatusAndPartialAmend(t *testing.T) {
 		}
 	}
 	// 提交后库里行 = 修正后的合并结果。
-	if _, err := tl.Execute(nil, []byte(`{"action":"import_commit","import_id":"`+id+`"}`)); err != nil {
+	if _, err := tl.Execute(context.Background(), []byte(`{"action":"import_commit","import_id":"`+id+`"}`)); err != nil {
 		t.Fatalf("提交失败: %v", err)
 	}
 	gq, err := s.GetQuota("D-90")

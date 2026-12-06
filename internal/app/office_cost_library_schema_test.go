@@ -11,6 +11,7 @@ package app
 //   - 常驻面预算：行契约不常驻是为了省每轮上下文，常驻面回胖即红。
 
 import (
+	"context"
 	"encoding/json"
 	"regexp"
 	"strings"
@@ -125,7 +126,7 @@ func TestCostLibraryContractRidesReceipts(t *testing.T) {
 	// classify 缺参：错误里直接给契约，不用再跑一趟 help。
 	clMustFail(t, tl, map[string]any{"action": "classify"}, "category_path")
 	// help 不碰库也拿得到（零 App 实例）。
-	out, err := (costLibraryTool{}).Execute(nil, json.RawMessage(`{"action":"help"}`))
+	out, err := (costLibraryTool{}).Execute(context.Background(), json.RawMessage(`{"action":"help"}`))
 	if err != nil {
 		t.Fatalf("help 应成功: %v", err)
 	}

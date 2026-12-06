@@ -35,7 +35,7 @@ func EncodeImagePart(path string, maxEdge int) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("image part: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	img, _, err := image.Decode(f)
 	if err != nil {
 		return "", fmt.Errorf("image part: decode %s: %w", path, err)

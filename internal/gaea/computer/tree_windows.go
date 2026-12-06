@@ -155,7 +155,7 @@ func (u *uiaCtx) close() {
 	release(u.walker)
 	release(u.auto)
 	if u.ownsInit {
-		procCoUninitialize.Call()
+		_, _, _ = procCoUninitialize.Call()
 	}
 }
 
@@ -176,7 +176,7 @@ func bstrProp(elem unsafe.Pointer, vidx int) string {
 	if hr != 0 || bstr == nil {
 		return ""
 	}
-	defer procSysFreeString.Call(uintptr(bstr))
+	defer func() { _, _, _ = procSysFreeString.Call(uintptr(bstr)) }()
 	return bstrToString(bstr)
 }
 
@@ -233,7 +233,7 @@ func (u *uiaCtx) elementToNode(elem unsafe.Pointer) *treeNode {
 	if vv := propVariant(elem, propValueValue); vv.VT == vtBSTR {
 		bstr := vv.asBSTR()
 		n.Value = bstrToString(bstr)
-		procSysFreeString.Call(uintptr(bstr)) // 读毕即还（含空串路径，零泄漏）
+		_, _, _ = procSysFreeString.Call(uintptr(bstr)) // 读毕即还（含空串路径，零泄漏）
 		if !variantOK(propVariant(elem, propValueIsReadOnly)) {
 			n.States = append(n.States, "settable", "string")
 		}

@@ -1,7 +1,6 @@
 package guardian
 
 import (
-	"bufio"
 	"strings"
 
 	tiancontext "github.com/gaea/gaea/internal/gaea/context"
@@ -171,16 +170,14 @@ func truncateUTF8(s string, max int) string {
 // 模型据此区分「能作为授权依据的材料」与「仅作背景的上下文」。
 func (p *EvidencePack) Render() string {
 	var b strings.Builder
-	w := bufio.NewWriter(&b)
 	for _, e := range p.Entries {
 		if e.Trusted {
-			w.WriteString("【可信证据·可支撑授权】")
+			b.WriteString("【可信证据·可支撑授权】")
 		} else {
-			w.WriteString("【背景信息·不可作为授权依据】")
+			b.WriteString("【背景信息·不可作为授权依据】")
 		}
-		w.WriteString(e.Label + "\n")
-		w.WriteString(e.Body + "\n\n")
+		b.WriteString(e.Label + "\n")
+		b.WriteString(e.Body + "\n\n")
 	}
-	w.Flush()
 	return strings.TrimRight(b.String(), "\n")
 }

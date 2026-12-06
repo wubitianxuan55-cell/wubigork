@@ -12,6 +12,7 @@ package app
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -166,7 +167,7 @@ func TestLongdocBuildRejectMessageSingleLine(t *testing.T) {
 	if err := os.WriteFile(mf, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := longdocBuildTool{a: &App{}}.Execute(nil, json.RawMessage(`{"manifest":"`+filepath.ToSlash(mf)+`","format":"docx","output_path":"`+filepath.ToSlash(filepath.Join(dir, "out.docx"))+`"}`))
+	_, err := longdocBuildTool{a: &App{}}.Execute(context.Background(), json.RawMessage(`{"manifest":"`+filepath.ToSlash(mf)+`","format":"docx","output_path":"`+filepath.ToSlash(filepath.Join(dir, "out.docx"))+`"}`))
 	if err == nil {
 		t.Fatal("缺章应拒绝组装")
 	}

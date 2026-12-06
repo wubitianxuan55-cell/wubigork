@@ -211,8 +211,8 @@ func TypeTextRaw(text string) error {
 
 // FocusWindow 把目标窗拉到前台（SwitchToThisWindow 稳定路径 + SetForeground 兜底）。
 func FocusWindow(windowID int) {
-	procSwitchToThisWindow.Call(uintptr(windowID), 1)
-	procSetForegroundWindowIn.Call(uintptr(windowID))
+	_, _, _ = procSwitchToThisWindow.Call(uintptr(windowID), 1)
+	_, _, _ = procSetForegroundWindowIn.Call(uintptr(windowID))
 	time.Sleep(60 * time.Millisecond) // 前台切换落定
 }
 

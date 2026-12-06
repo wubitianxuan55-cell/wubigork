@@ -35,7 +35,13 @@ const (
 // per-server 超时（刀2）参与指纹：改超时必须换缓存键。
 func SpecFingerprint(s Spec) string {
 	h := sha256.New()
-	writeField := func(k, v string) { fmt.Fprintf(h, "%s\x00%s\x00", k, v) }
+	// 每个字段写成 键 \0 值 \0；hash.Hash 的 Write 不会失败，不必接错。
+	writeField := func(k, v string) {
+		h.Write([]byte(k))
+		h.Write([]byte{0})
+		h.Write([]byte(v))
+		h.Write([]byte{0})
+	}
 	writeField("type", s.Type)
 	writeField("command", s.Command)
 	writeField("url", s.URL)

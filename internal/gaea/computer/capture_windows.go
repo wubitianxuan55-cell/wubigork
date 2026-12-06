@@ -40,12 +40,12 @@ func captureFullScreen() (*Shot, error) {
 		return nil, fmt.Errorf("computer: capture save: %w", err)
 	}
 	if err := jpeg.Encode(f, img, &jpeg.Options{Quality: 70}); err != nil {
-		f.Close()
-		os.Remove(rel)
+		_ = f.Close()
+		_ = os.Remove(rel)
 		return nil, fmt.Errorf("computer: capture encode: %w", err)
 	}
 	if err := f.Close(); err != nil {
-		os.Remove(rel)
+		_ = os.Remove(rel)
 		return nil, fmt.Errorf("computer: capture save: %w", err)
 	}
 	return &Shot{

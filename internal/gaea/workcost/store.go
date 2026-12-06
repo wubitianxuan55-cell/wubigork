@@ -246,7 +246,7 @@ func (s *Store) ResolveResourcePrev(r Resource) (*Resource, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var hits []Resource
 	for rows.Next() {
 		row, err := scanResource(rows)

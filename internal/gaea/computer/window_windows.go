@@ -64,7 +64,7 @@ func ListWindows() ([]Window, error) {
 	if err := procEnumWindows.Find(); err != nil {
 		return nil, fmt.Errorf("computer: %w", err)
 	}
-	procEnumWindows.Call(cb, 0)
+	_, _, _ = procEnumWindows.Call(cb, 0)
 	return out, nil
 }
 
@@ -104,13 +104,13 @@ func windowTextW(hwnd uintptr) string {
 		return ""
 	}
 	buf := make([]uint16, n+1)
-	procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(n+1))
+	_, _, _ = procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(n+1))
 	return syscall.UTF16ToString(buf)
 }
 
 func windowRectW(hwnd uintptr) (x, y, w, h int) {
 	var r struct{ Left, Top, Right, Bottom int32 }
-	procGetWindowRectW.Call(hwnd, uintptr(unsafe.Pointer(&r)))
+	_, _, _ = procGetWindowRectW.Call(hwnd, uintptr(unsafe.Pointer(&r)))
 	return int(r.Left), int(r.Top), int(r.Right - r.Left), int(r.Bottom - r.Top)
 }
 
@@ -118,7 +118,7 @@ func windowRectW(hwnd uintptr) (x, y, w, h int) {
 // 失败返回空串（窗口仍可用，只是授权面拿不到稳定标识）。
 func processPathOfW(hwnd uintptr) string {
 	var pid uint32
-	procGetWindowThreadPID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	_, _, _ = procGetWindowThreadPID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	if pid == 0 {
 		return ""
 	}
@@ -126,7 +126,7 @@ func processPathOfW(hwnd uintptr) string {
 	if h == 0 {
 		return ""
 	}
-	defer procCloseHandleW.Call(h)
+	defer func() { _, _, _ = procCloseHandleW.Call(h) }()
 	buf := make([]uint16, maxPathW)
 	size := uint32(len(buf))
 	ret, _, _ := procQueryFullImageNameW.Call(h, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))

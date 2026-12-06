@@ -449,7 +449,7 @@ func recoveryArtifactFor(path string, withHash bool) recoveryArtifact {
 	if err != nil {
 		return art
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return art

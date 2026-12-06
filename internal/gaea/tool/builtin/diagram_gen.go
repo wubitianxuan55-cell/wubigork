@@ -1382,12 +1382,14 @@ func (d diagramGen) Execute(ctx context.Context, args json.RawMessage) (string, 
 		return "", fmt.Errorf("创建脚本临时文件失败: %w", err)
 	}
 	scriptPath := tmp.Name()
-	defer os.Remove(scriptPath)
+	defer func() { _ = os.Remove(scriptPath) }()
 	if _, err := tmp.WriteString(diagramScript); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return "", fmt.Errorf("写入渲染脚本失败: %w", err)
 	}
-	tmp.Close()
+	if err := tmp.Close(); err != nil {
+		return "", fmt.Errorf("写入渲染脚本失败: %w", err)
+	}
 	cmd := exec.CommandContext(ctx, py, scriptPath)
 	cmd.Env = proc.CommandEnv()
 	hideBashWindow(cmd) // Windows: 防止弹出 cmd 黑框
