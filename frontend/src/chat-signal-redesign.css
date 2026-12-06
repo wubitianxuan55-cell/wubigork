@@ -1366,17 +1366,6 @@
   box-shadow: none;
 }
 
-.chat-signal-redesign .vc2-interrupt-button.ant-btn {
-  height: 44px;
-  border-radius: 8px;
-  font-size: 11px;
-}
-
-.chat-signal-redesign .vc2-command-hint {
-  color: var(--signal-faint);
-  font-size: 10px;
-}
-
 .chat-signal-redesign .vc2-diagnostics {
   border-top-color: var(--signal-line);
 }
@@ -1777,10 +1766,6 @@
   .chat-signal-redesign .vc2-command-row {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .chat-signal-redesign .vc2-command-hint {
-    text-align: left;
   }
 
   .chat-signal-redesign .vc2-primary-actions {
@@ -2185,7 +2170,6 @@ html.gaea-voice-room-open .v3-telemetry {
   font-size: 12.5px;
 }
 
-.chat-signal-redesign .chat-voice-room-main .vc2-interrupt-button.ant-btn,
 .chat-signal-redesign .chat-voice-room-main .vc2-end-session.ant-btn {
   height: 48px;
   padding-inline: 16px;
@@ -2207,12 +2191,6 @@ html.gaea-voice-room-open .v3-telemetry {
   border-color: color-mix(in srgb, var(--signal-danger) 54%, var(--signal-line)) !important;
   background: color-mix(in srgb, var(--signal-danger) 7%, transparent) !important;
   color: var(--signal-danger) !important;
-}
-
-.chat-signal-redesign .chat-voice-room-main .vc2-command-hint {
-  max-width: 280px;
-  margin-left: 4px;
-  font-size: 10px;
 }
 
 .chat-signal-redesign .chat-voice-room-main .vc2-diagnostics {
@@ -2418,11 +2396,6 @@ html.gaea-voice-room-open .v3-telemetry {
   .chat-signal-redesign .chat-voice-room-main .vc2-end-session.ant-btn {
     width: auto;
     flex: 0 0 auto;
-    margin-left: 0;
-  }
-
-  .chat-signal-redesign .chat-voice-room-main .vc2-command-hint {
-    max-width: none;
     margin-left: 0;
   }
 
@@ -2637,10 +2610,6 @@ html.gaea-voice-room-open .v3-telemetry {
     font-size: 13.5px;
     line-height: 1.45;
     -webkit-line-clamp: 2;
-  }
-
-  .chat-signal-redesign .chat-voice-room-main .vc2-command-hint {
-    display: none;
   }
 
   .chat-signal-redesign .chat-voice-room-main .vc2-command-row {
