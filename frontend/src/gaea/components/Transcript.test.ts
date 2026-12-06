@@ -31,7 +31,7 @@ describe("buildSegments", () => {
       tool("t2", "write_file"),
       a("a3", "这是最终正文", "补充收尾"),
     ];
-    const segs = buildSegments(items, false);
+    const segs = buildSegments(items);
 
     // 用户问题独立一段
     expect(segs[0].outsideItems.map((x) => x.id)).toEqual(["u1"]);
@@ -61,7 +61,7 @@ describe("buildSegments", () => {
       a("a3", "补充", ""),
     ];
     // running=true：两轮都交替（第二轮最后一个段带正文）
-    const segs = buildSegments(items, true);
+    const segs = buildSegments(items);
     // 第一轮：用户 → 思考卡 + 正文（同段：思考进卡、正文在外）
     expect(segs[0].outsideItems.map((x) => x.id)).toEqual(["u1"]);
     expect(segs[1].processItems.map((x) => x.id)).toEqual(["a1"]);
@@ -74,7 +74,7 @@ describe("buildSegments", () => {
     expect(segs[4].outsideItems.map((x) => x.id)).toEqual(["a3"]);
 
     // running=false：结果与 running=true 完全一致（无大过程卡合并）
-    const done = buildSegments(items, false);
+    const done = buildSegments(items);
     expect(done.map((s) => ({ p: s.processItems.map((x) => x.id), o: s.outsideItems.map((x) => x.id) }))).toEqual(
       segs.map((s) => ({ p: s.processItems.map((x) => x.id), o: s.outsideItems.map((x) => x.id) })),
     );
@@ -82,7 +82,7 @@ describe("buildSegments", () => {
 
   it("纯文本回复不产生过程卡", () => {
     const items: Item[] = [u("u1", "你好"), a("a1", "你好，有什么可以帮你？", "")];
-    const segs = buildSegments(items, false);
+    const segs = buildSegments(items);
     expect(segs).toHaveLength(2);
     expect(segs[0].processItems).toHaveLength(0);
     expect(segs[0].outsideItems.map((x) => x.id)).toEqual(["u1"]);
@@ -100,7 +100,7 @@ describe("buildSegments", () => {
       a("parent-reply", "父代理汇总", ""),
       tool("t1", "read_file"),
     ];
-    const segs = buildSegments(items, true);
+    const segs = buildSegments(items);
     const visibleIds = segs.flatMap((seg) => [
       ...seg.processItems.map((item) => item.id),
       ...seg.outsideItems.map((item) => item.id),
@@ -125,7 +125,7 @@ describe("v4.308 尾随工具段合并", () => {
       tool("t1", "ls"),
       tool("t2", "write_file"),
     ];
-    const segs = buildSegments(items, false);
+    const segs = buildSegments(items);
     // 用户段 + 合并后的单段（工具进前段过程、正文留在外面）
     expect(segs).toHaveLength(2);
     expect(segs[1].processItems.map((x) => x.id)).toEqual(["a1", "t1", "t2"]);
@@ -134,7 +134,7 @@ describe("v4.308 尾随工具段合并", () => {
 
   it("工具段前无正文（用户后直接工具）不合并，保持独立段", () => {
     const items: Item[] = [u("u1", "跑个任务"), tool("t1", "bash")];
-    const segs = buildSegments(items, false);
+    const segs = buildSegments(items);
     expect(segs).toHaveLength(2);
     expect(segs[1].processItems.map((x) => x.id)).toEqual(["t1"]);
     expect(segs[1].outsideItems).toHaveLength(0);
@@ -147,7 +147,7 @@ describe("v4.308 尾随工具段合并", () => {
       tool("t1", "write_file"),
       a("a2", "第二步结论", ""),
     ];
-    const segs = buildSegments(items, false);
+    const segs = buildSegments(items);
     expect(segs).toHaveLength(3);
     expect(segs[1].outsideItems.map((x) => x.id)).toEqual(["a1"]);
     expect(segs[2].processItems.map((x) => x.id)).toEqual(["t1"]);
@@ -168,7 +168,7 @@ describe("v4.26 phase 收编", () => {
       phase("p2", "正在重试 (1/3)"),
       a("a1", "查完了", ""),
     ];
-    const segs = buildSegments(items, true);
+    const segs = buildSegments(items);
     expect(segs[0].outsideItems.map((x) => x.id)).toEqual(["u1"]);
     expect(segs[0].processItems).toHaveLength(0);
     // phase 累积进过程段；正文 a1 与过程段同段但独立显示（交替段规则不变）
@@ -222,7 +222,7 @@ describe("委派家族上浮（task/run_skill 一等对话卡）", () => {
       a("a1", "", "分派三个子代理"),
       taskTool("t1"), taskTool("t2"), taskTool("t3"),
     ];
-    const segs = buildSegments(items, true);
+    const segs = buildSegments(items);
     // 过程卡只含思考；三个 task 卡同段上浮在消息流
     expect(segs[1].processItems.map((x) => x.id)).toEqual(["a1"]);
     expect(segs[1].outsideItems.map((x) => x.id)).toEqual(["t1", "t2", "t3"]);
@@ -235,7 +235,7 @@ describe("委派家族上浮（task/run_skill 一等对话卡）", () => {
       a("a1", "", "再想想"),
       a("a2", "安排好了", ""),
     ];
-    const segs = buildSegments(items, false);
+    const segs = buildSegments(items);
     expect(segs[1].outsideItems.map((x) => x.id)).toEqual(["t1"]);
     expect(segs[1].processItems).toHaveLength(0);
     expect(segs[2].processItems.map((x) => x.id)).toEqual(["a1"]);
@@ -248,7 +248,7 @@ describe("委派家族上浮（task/run_skill 一等对话卡）", () => {
       taskTool("t1", "running"),
       taskTool("t1/nested", "running", "t1"),
     ];
-    const segs = buildSegments(items, true);
+    const segs = buildSegments(items);
     expect(segs[1].outsideItems.map((x) => x.id)).toEqual(["t1"]);
     expect(segs[1].processItems).toHaveLength(0);
     expect(segs[2].processItems.map((x) => x.id)).toEqual(["t1/nested"]);
@@ -256,7 +256,7 @@ describe("委派家族上浮（task/run_skill 一等对话卡）", () => {
 
   it("普通工具仍进过程卡（回归钉：上浮只对委派家族）", () => {
     const items: Item[] = [u("u1", "读"), tool("t1", "read_file")];
-    const segs = buildSegments(items, true);
+    const segs = buildSegments(items);
     expect(segs[1].processItems.map((x) => x.id)).toEqual(["t1"]);
     expect(segs[1].outsideItems).toHaveLength(0);
   });
@@ -269,7 +269,7 @@ describe("委派家族上浮（task/run_skill 一等对话卡）", () => {
       a("a1", "", "调技能"),
       { kind: "tool", id: "s1", name: "run_skill", args: "{}", readOnly: false, status: "done", output: "技能正文折叠结果" } as Item,
     ];
-    const segs = buildSegments(items, true);
+    const segs = buildSegments(items);
     expect(segs[1].processItems.map((x) => x.id)).toEqual(["a1", "s1"]);
     expect(segs[1].outsideItems).toHaveLength(0);
   });
@@ -280,7 +280,7 @@ describe("委派家族上浮（task/run_skill 一等对话卡）", () => {
       a("a1", "", "派子代理技能"),
       { kind: "tool", id: "s1", name: "run_skill", args: "{}", readOnly: false, status: "done", output: "结论…\nSubagent reference: sa_20261120_1" } as Item,
     ];
-    const segs = buildSegments(items, true);
+    const segs = buildSegments(items);
     expect(segs[1].processItems.map((x) => x.id)).toEqual(["a1"]);
     expect(segs[1].outsideItems.map((x) => x.id)).toEqual(["s1"]);
   });

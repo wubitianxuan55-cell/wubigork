@@ -64,10 +64,7 @@ const SESSION_ROW_HEIGHT = 44;
 /** jsdom/无布局环境下容器的兜底高度；真实浏览器由 ResizeObserver 测得实际高度。 */
 const SIDEBAR_VIEWPORT_FALLBACK = 480;
 
-// 过渡期：SessionMeta.interrupted 由契约层子代理统一补充（后端列表接口新增字段），
-// 此处以内联类型断言读取；契约层补齐字段定义后可移除断言。
-const isInterruptedSession = (s: SessionMeta): boolean =>
-  (s as SessionMeta & { interrupted?: boolean }).interrupted === true;
+const isInterruptedSession = (s: SessionMeta): boolean => s.interrupted === true;
 
 // ── 虚拟滚动行模型：把「分组头 / 空态 / 会话 / 显示更多 / 归档头 / 归档项」拍平成等高的行 ──
 type SessionRowItem =
@@ -103,7 +100,6 @@ interface SessionRowUI {
   archivedOpen: Record<string, boolean>;
   setArchivedOpen: Dispatch<SetStateAction<Record<string, boolean>>>;
   toggleProject: (path: string, defaultOpen: boolean) => void;
-  isProjectOpen: (g: ProjectGroup) => boolean;
   // 2026-11-19：项目行双击切换到该项目工作区。
   onSwitchProject: (path: string) => void;
   // 2026-11-19 项目行 +：在指定项目新建会话（非当前先切工作区再新建）。
@@ -689,9 +685,6 @@ export function Sidebar({
   // 高频搜索防抖：输入框值即时更新（localQuery），过滤/搜索消费防抖后的值
   const debouncedQuery = useDebouncedValue(localQuery, 250);
 
-  const isProjectOpen = (g: ProjectGroup): boolean =>
-    g.path in projectsOpen ? projectsOpen[g.path] : g.current;
-
   const toggleProject = (path: string, defaultOpen: boolean) => {
     setProjectsOpen((prev) => {
       const next = { ...prev, [path]: !(path in prev ? prev[path] : defaultOpen) };
@@ -799,7 +792,6 @@ export function Sidebar({
     archivedOpen,
     setArchivedOpen,
     toggleProject,
-    isProjectOpen,
     onSwitchProject,
     onNewSessionInProject,
     onRemoveProject,

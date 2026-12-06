@@ -148,7 +148,7 @@ function alternatingSegments(turn: Item[]): Segment[] {
   return segments;
 }
 
-export function buildSegments(items: Item[], _running = false): Segment[] {
+export function buildSegments(items: Item[]): Segment[] {
   // 后台 task/bash 的启动回执已由结构化工具/委派卡表达；子代理最终答复
   // 也会被父代理吸收后再输出。两者都不在父对话重复成行，其他 notice 原样保留。
   const visibleItems = items.filter(
@@ -934,7 +934,7 @@ export function Transcript({
   // 最后一轮时，已完成段的签名不变 → 引用不变 → TurnBlock memo 生效。
   const segCache = useRef(new Map<number, { sig: string; seg: Segment }>());
   const segments = useMemo(() => {
-    const built = buildSegments(merged, running);
+    const built = buildSegments(merged);
     const cache = segCache.current;
     const out: Segment[] = [];
     built.forEach((seg, i) => {
@@ -950,7 +950,7 @@ export function Transcript({
     // 剪枝：段数收缩（新会话）时丢弃多余缓存
     for (const k of cache.keys()) if (k >= built.length) cache.delete(k);
     return out;
-  }, [merged, running]);
+  }, [merged]);
 
   // turn→DOM 元素映射（用于跳转）
   const turnEls = useRef(new Map<number, HTMLElement>());
@@ -1102,7 +1102,6 @@ export function Transcript({
         }
       }
     });
-    void textOut;
     return { tail: out, text: textOut };
   }, [segments, turnNos, turnTails]);
 

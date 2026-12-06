@@ -335,8 +335,8 @@ export function SubagentThread({
     [isMtTab, renderItems, running],
   );
   const segments = useMemo(
-    () => buildSegments(conversationItems, running),
-    [conversationItems, running],
+    () => buildSegments(conversationItems),
+    [conversationItems],
   );
   const delegationNames = useMemo(
     () => buildDelegationNameMap(conversationItems),
@@ -658,7 +658,6 @@ export function SubagentThread({
                           <ToolCard
                             key={it.id}
                             item={it}
-                            subcalls={EMPTY_SUBCALLS.get(it.id)}
                             delegationName={delegationNames.get(it.id)}
                           />
                         );

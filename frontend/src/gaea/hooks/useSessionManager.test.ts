@@ -47,7 +47,7 @@ describe("useSessionManager", () => {
     const { result } = renderHook(() => useSessionManager(d.newSession, d.listSessions, d.listProjectSessions, d.resumeSession, d.deleteSession, d.renameSession, d.onError));
     await act(async () => { await result.current.refreshSessions(); });
     const interrupted = result.current.sidebarSessions.find((s) => s.path === "/int");
-    expect((interrupted as SessionMeta & { interrupted?: boolean }).interrupted).toBe(true);
+    expect(interrupted?.interrupted).toBe(true);
   });
 
   it("恢复会话失败时回调 onError", async () => {
