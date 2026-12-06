@@ -68,7 +68,14 @@ func (w Workspace) Tools(enabled ...string) []tool.Tool {
 		scheduleGet{workDir: w.Dir},
 		scheduleApply{workDir: w.Dir, roots: roots},
 		scheduleAnalyze{workDir: w.Dir},
-		proposalSaveTool{workDir: w.Dir}, // source_file 相对路径按工作区解析
+		// proposal 三件的相对路径都按工作区解析：save 的 source_file、update 的
+		// 正文图片托管根（AssetBaseDir）、export 的 output 落点。2026-12-06 审计
+		// （GA3-01）：此前清单只有 save，update / export 在生产里 workDir 恒为空——
+		// 测试手工构造 {workDir: dir} 所以全绿。TestWorkspaceBindsEveryWorkDirTool
+		// 现在机械守着这张清单。
+		proposalSaveTool{workDir: w.Dir},
+		proposalUpdateTool{workDir: w.Dir},
+		proposalExportTool{workDir: w.Dir},
 	}
 	if len(enabled) == 0 {
 		return all
