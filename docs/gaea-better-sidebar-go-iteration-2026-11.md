@@ -756,7 +756,8 @@ go vet ./internal/gaea/workbench ./internal/app
 | 右栏工作台打包 | 2026-12-05 | ✅ 已提交、独立打包并装机 | 提交 `a83f0f4b`；整批包含产物卡片、分栏/全屏、GenUI、参数桥、Office/Audio/Video 插件、Office 回退退役与 PDF 原生查看。资料库 / 文学独立 Office 入口仍保留 | clean worktree 前端 7058 modules / 38.56s；Wails 49.196s；smoke 200；全量前端首跑 4813/4817，4 处旧断言/外观契约修复后 clean 定向 **71/71**；Go sidebarhost 通过；装机 PID **17416**；包 `gaea-sidebar-workbench-20261205-a83f0f4b`，exe `681527CB…1D6F`；四件一致；6 条 SHA256SUMS 全 OK |
 
 | 右栏梳理落地批 | 2026-12-06 | ✅ 已提交并装机 | 四笔 `9153eb4c` / `554bffbb` / `656c9012` / `442d113b`：二进制写保护（WriteText 拒写二进制 + `.doc/.xls/.pdf` 转换预览不给「编辑」）；`body[data-ds-dark-theme]` 应用级常驻；变更面板补四个办公写工具；子代理目录补 `createdAt`；office 增强包回归修复（表尾丢行 / 通底合并展开 314 万格 / 图表文件打不开 / 共享公式），meta/NOTICE 以 `gaePatch` 如实声明来源（D12） | 前端 7058 modules / 28.89s；Wails 63.4s；smoke 200；包 `gaea-sidebar-fixes-20261206-442d113b`，exe `869E83F0…E556`；装机 **INSTALL OK** PID **43176**；四件三方对账一致；SHA256SUMS 6 项全 OK。余 = 真机走查、push 待令 |
-| 右栏梳理第二批·余项清账 | 2026-12-06 | 🟡 已提交并打包（未装机 / 未 push） | 代码 `bb5e7716` + 记录 `7e58d93d`：`changes.ops` 接数据面（会话事件日志按字节偏移增量索引 + gaea→DSH 工具词表翻译，`EventSource` 接 `host.go`）；侧聊事件翻译升级（认领账、上游边界常量、turn / step、reasoning、`isError`、bash / edit / read 卡片、live 文本与推理、中止 / 失败）；控制器宿主面板面 + `revealIfOpened:false` 真实语义（后台任务页不顶替当前页，`preferNewPane` 暂按普通打开）；Menu 替身 submenu；子代理映射（`settledMs` 必填位、排队成员、主会话实时行随子代理快照 `root` 登记）；文学启用集独立键；侧聊 contentId 官方前缀 + 导航参数 / 身份回写 pane meta；任务页刷新与树中定位（用户手势直调插件服务，绕开缺省关闭的 `agentOpenTools`）接通 | `tsc -b` 0；ESLint 0；前端定向 **163 文件 / 1420 例**；`vite build` 37.51s；Go `sidebarhost` + `agent` 全包、app 定向绿，`go vet` 三包 0；干净树前端 40.17s + Wails 1m19.9s；冒烟 payload 路径 200；包 `gaea-sidebar-batch2-20261206-bb5e7716`（exe `E1B07C5E…D52F5C`），`build/bin` 已回写对账一致；**坑 = git 跟踪的 `build/voice-dlls` 还是 sherpa v2.0.2 旧件（go.mod 要 v2.0.3），payload 误取即 `0xC0000139`，须取 `build/bin` 的三件**；未装机 / 未 push / 未真机。未做 = Tokens 行（需 Go 数据模型）、真分栏、`sessions.fork` |
+| 右栏梳理第二批·余项清账 | 2026-12-06 | ✅ 已提交、打包并装机（已 push） | 代码 `bb5e7716` + 记录 `7e58d93d`：`changes.ops` 接数据面（会话事件日志按字节偏移增量索引 + gaea→DSH 工具词表翻译，`EventSource` 接 `host.go`）；侧聊事件翻译升级（认领账、上游边界常量、turn / step、reasoning、`isError`、bash / edit / read 卡片、live 文本与推理、中止 / 失败）；控制器宿主面板面 + `revealIfOpened:false` 真实语义（后台任务页不顶替当前页，`preferNewPane` 暂按普通打开）；Menu 替身 submenu；子代理映射（`settledMs` 必填位、排队成员、主会话实时行随子代理快照 `root` 登记）；文学启用集独立键；侧聊 contentId 官方前缀 + 导航参数 / 身份回写 pane meta；任务页刷新与树中定位（用户手势直调插件服务，绕开缺省关闭的 `agentOpenTools`）接通 | `tsc -b` 0；ESLint 0；前端定向 **163 文件 / 1420 例**；`vite build` 37.51s；Go `sidebarhost` + `agent` 全包、app 定向绿，`go vet` 三包 0；干净树前端 40.17s + Wails 1m19.9s；冒烟 payload 路径 200；包 `gaea-sidebar-batch2-20261206-bb5e7716`（exe `E1B07C5E…D52F5C`），`build/bin` 已回写对账一致；**坑 = git 跟踪的 `build/voice-dlls` 还是 sherpa v2.0.2 旧件（go.mod 要 v2.0.3），payload 误取即 `0xC0000139`，须取 `build/bin` 的三件**；装机 **INSTALL OK** PID **16116**（08:36:51 > 构建时刻），四件三方对账一致；已 push。未做 = Tokens 行（需 Go 数据模型）、真分栏、`sessions.fork`；余 = 真机走查 |
+| 插件专夹 plugins/ | 2026-12-06 | ✅ 已提交并 push | 用户令：gaea 直连的上游插件克隆放回工作空间、新建专夹统一存放、后续插件同此。三个克隆自 `C:\AI\re` 迁入仓内 **`plugins\`**（`dsh-context` @ `5d8f87c` / `dsh-genui` @ `dbc4d87` / office fork `gae/xlsx-style-fidelity` @ `751c37a`，git 树与 junction 完好，`C:\AI\re` 已清并在其 README §六第三批登记）；audio / video 预览插件是 npm 原包无克隆可搬。8 文件同步：三个 sync 脚本默认路径、两个 vendor meta、上游插件面板 clonePath、`.gitignore` `/plugins/`（不入库）、AGENTS.md 数据落盘规则补专夹例外（**后续新增插件克隆一律放 `plugins\`**） | `sync-dsh-preview-plugins --check` 过；docs 守卫过；`plugins/` 确认被忽略。坑 = 搬不动是前会话残留 vitest / pnpm 与另一会话持久 bash 链占锁；genui「失败」是原地改名已成功的误读；`taskkill //PID` 双斜杠。提交 `86bf4d8f` + 记录 `8bd1fc7a` |
 
 ## 12. 下一会话建议提示词
 
@@ -765,25 +766,27 @@ go vet ./internal/gaea/workbench ./internal/app
 ```text
 先读 .gaea/AGENTS.md、.gaea/progress.md（首节）、.gaea/todos.md 和
 docs/gaea-better-sidebar-go-iteration-2026-11.md（§10 的 D12、§11 末两行）。
-2026-12-06 状态：
-① 右栏梳理落地批已提交（四笔至 `442d113b`）、干净树打包装机并 push
+2026-12-06 状态（装机 + 推送已过）：
+① 右栏梳理落地批：已提交（四笔至 `442d113b`）、打包装机并 push
 （包 `gaea-sidebar-fixes-20261206-442d113b`，装机 PID 43176，exe `869E83F0…E556`）。
-② 右栏梳理第二批·余项清账已提交（`bb5e7716` + 记录 `7e58d93d`）并干净树打包：
-包 `releases/gaea-sidebar-batch2-20261206-bb5e7716/`，冒烟 200，`build/bin`
-已回写（exe `E1B07C5E…D52F5C`）；**未装机 / 未 push**。
-内容：changes.ops 数据面、侧聊事件翻译、后台打开不顶替当前页、Menu submenu、
-子代理映射（settledMs / 排队 / 根节点实时行）、文学启用集独立键、
-侧聊 contentId 官方前缀 + 导航参数回写、任务页刷新与树中定位接通。
+② 右栏梳理第二批·余项清账：已提交（`bb5e7716` + 记录 `7e58d93d` / `08c73747`），
+干净树打包 + 装机 + push 全过——包 `releases/gaea-sidebar-batch2-20261206-bb5e7716/`，
+装机 **INSTALL OK** PID **16116**（exe `E1B07C5E…D52F5C`，四件三方对账一致），
+origin/main → `8bd1fc7a`。内容：changes.ops 数据面、侧聊事件翻译、后台打开
+不顶替当前页、Menu submenu、子代理映射（settledMs / 排队 / 根节点实时行）、
+文学启用集独立键、侧聊 contentId 官方前缀 + 导航参数回写、任务页刷新与
+树中定位接通。
+③ 插件专夹 `plugins\` 已落地并 push（`86bf4d8f` + `8bd1fc7a`）：context /
+genui / office fork 三克隆自 `C:\AI\re` 迁入仓内统一管理，后续新插件同此。
 坑：git 跟踪的 `build/voice-dlls` 还是 sherpa v2.0.2（go.mod 要 v2.0.3），
 干净树拼 payload 取 DLL 必须取主树 `build/bin`（下批可顺手把 voice-dlls 同步到 v2.0.3）。
 XLSX 路线已定（D12）：增强包有效，勿翻；显示/渲染类结论先打开真实软件看。
-下一步优先装机 + 真机走查第二批（装机等用户令，`gaea_install.ps1 -SourceDir
-releases\gaea-sidebar-batch2-20261206-bb5e7716\payload`；装机脚本自带杀壳）：
-新子代理出现时任务页不顶替当前页且页签带未读点；任务页根节点显示主会话
+下一步 = 真机走查（装机版 PID 16116 上即可看，两条清单）：
+第二批：新子代理出现时任务页不顶替当前页且页签带未读点；任务页根节点显示主会话
 实时行、排队成员显示运行中·准备中、运行中成员出 Duration；侧聊出回复 /
 推理 / 工具卡片与失败态；产物「树中定位」开出所在目录的文件窗口；
 Git 透镜与文件树右键的二级菜单可点；「变更」页签本轮透镜有数据。
-第一批走查项仍欠：.doc/.xls/.pdf 无「编辑」钮、深色下右栏样式、
+第一批：.doc/.xls/.pdf 无「编辑」钮、深色下右栏样式、
 AI 改 Office 文件后变更面板可见、`_task_list_adj.xlsx` 可开。
 已知未做（见 progress 首节「余项」）：Tokens 行（子代理 transcript 不记用量，
 需 Go 给 run meta 记用量，待拍板）、「在旁边打开」真分栏、sessions.fork。
