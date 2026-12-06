@@ -422,11 +422,13 @@ func isProducerTool(name string) bool {
 }
 
 // IsDeliverableTool 报告工具是否会向工作区落盘产物（v4.24 C1 权威产物
-// 登记表的登记口径）：写类 9 种（isWriterTool：write_file/edit_file/
-// multi_edit/edit_lines/move_file 基础五写 + P1a 四类写 docx_apply/docx_accept/
-// pptx_apply/xlsx_apply，2026-11-09 众神殿裁决 action-3；基础五写与前端
-// lib/changes.ts WRITE_TOOL_NAMES 一致，并已核对工具注册表全集——v4.519 摘除
-// 从未注册的幽灵名 notebook_edit/delete_range/delete_symbol）
+// 登记表的登记口径）：写类（isWriterTool：write_file/edit_file/move_file 三写
+// + P1a 的 docx_apply/pptx_apply/xlsx_apply（2026-11-09 众神殿裁决 action-3；
+// docx_accept 自 2026-11-25 起只是 docx_apply 的 accept:true 写法）+ office_save。
+// 名单核对过工具注册表全集：v4.519 摘除从未注册的幽灵名
+// notebook_edit/delete_range/delete_symbol，2026-11-25 再摘 multi_edit/
+// edit_lines/replace——前端 lib/changes.ts 的 WRITE_TOOL_NAMES 为读旧日志仍留
+// 着这几个名字，两侧名单因此并不一致）
 // + 生成/导出类 5 种（isProducerTool：format_convert/chart_gen/diagram_gen/
 // site_plan/office_generate）。
 // bash/screen_capture 不登记：产物路径不出现在结构化参数里（bash 由命令

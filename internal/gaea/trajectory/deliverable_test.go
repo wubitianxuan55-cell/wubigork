@@ -134,17 +134,17 @@ func TestFoldDeliverablesGolden(t *testing.T) {
 			total: 0,
 		},
 		{
-			name: "paths 数组 + edits 片段 + 覆盖键去重",
+			// 2026-11-25（799e9ba8）起 multi_edit / edit_lines / replace 不在写类
+			// 名单里——从未注册的幽灵名，登记表对它们不认账。本用例原先断言
+			// multi_edit 登记 3 条，自那一刀起一直是红的。
+			name: "已摘除的幽灵工具名不登记（multi_edit / edit_lines）",
 			entries: []session.LogEntry{
 				dEntry(1, 100, "turn_started", map[string]any{}),
-				dDispatch(2, 110, "multi_edit", `{"edits":[{"path":"交付/a.md"},{"file_path":"交付/b.md"},{"path":"交付/a.md"}],"paths":["交付/c.md"]}`),
+				dDispatch(2, 110, "multi_edit", `{"edits":[{"path":"交付/a.md"},{"file_path":"交付/b.md"}],"paths":["交付/c.md"]}`),
+				dDispatch(3, 120, "edit_lines", `{"path":"交付/b.md"}`),
 			},
-			want: []DeliverableEntry{
-				{Path: "交付/a.md", Tool: "multi_edit", Turn: 1, UpdatedAt: 110, Touches: 1},
-				{Path: "交付/b.md", Tool: "multi_edit", Turn: 1, UpdatedAt: 110, Touches: 1},
-				{Path: "交付/c.md", Tool: "multi_edit", Turn: 1, UpdatedAt: 110, Touches: 1},
-			},
-			total: 3,
+			want:  []DeliverableEntry{},
+			total: 0,
 		},
 		{
 			name: "迁移/投影产物：assistant_message 内嵌工具调用与 tool_dispatch 同面",

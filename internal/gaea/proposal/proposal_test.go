@@ -962,9 +962,19 @@ func TestMigrationFromV35(t *testing.T) {
 	res := saveA(t, st, "升级后录入", []saveSection{{1, "第一章", "正文"}})
 	var v string
 	_ = gdb.QueryRow(`SELECT value FROM schema_meta WHERE key='user_version'`).Scan(&v)
-	// 链尾随迁移清单走（当前 V43）：断言升级到底，而不是钉死某个旧版本号。
-	if v != "43" || res.Stats.Sections != 1 {
-		t.Fatalf("user_version=%s sections=%d", v, res.Stats.Sections)
+	// 断言升级到底：期望值取「全新空库的 user_version」（即迁移链终点），不钉
+	// 字面量——2026-11-28 之后迁移链从 V43 走到 V47，钉死的 "43" 让这里红了
+	// 一周多，而它本来要守的只是「从 V35 一路升到最新」。
+	freshDir := t.TempDir()
+	fresh := db.GetDatabase(freshDir)
+	if fresh == nil {
+		t.Fatal("全新空库打开失败：GetDatabase 返回 nil")
+	}
+	var want string
+	_ = fresh.QueryRow(`SELECT value FROM schema_meta WHERE key='user_version'`).Scan(&want)
+	_ = db.CloseDatabase(freshDir)
+	if v != want || res.Stats.Sections != 1 {
+		t.Fatalf("user_version=%s want %s sections=%d", v, want, res.Stats.Sections)
 	}
 }
 
