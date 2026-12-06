@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 上游 primitives 的接缝层：按上游导出面镜像，组件与工具函数、hook 混合导出是形态要求 */
 // P0 shim for @deepseek-ai/dsh-client-ui-primitives.
 // Icons map onto @ant-design/icons (already a gaea dependency); state dots,
 // tooltips and rich-text surfaces are minimal stand-ins until P1 replaces them.

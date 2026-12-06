@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:sharded": "node scripts/test-shard.mjs",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "knip": "knip"
   },
   "dependencies": {

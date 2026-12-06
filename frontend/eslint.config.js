@@ -8,8 +8,9 @@ import localRules from './eslint-rules/index.js'
 
 // 前端 CI 门禁约定（2026-08-14 长期规划 E1-1）：
 // - 硬错误（rules-of-hooks 等会掩盖真实缺陷的规则）必须清零；
-// - 存量风格问题（no-empty / no-unused-vars / ban-ts-comment /
-//   react-refresh / no-namespace）降为 warn，随迭代逐步清理，不阻塞门禁。
+// - 风格类规则（no-empty / no-unused-vars / ban-ts-comment / react-refresh / no-namespace）
+//   档位仍是 warn，但 lint 脚本带 --max-warnings 0（2026-12-06 审计：存量清零后上锁）：
+//   新增一条警告即拦门禁。确属有意的写法用行内或文件级 disable，并写明理由。
 export default defineConfig([
   globalIgnores([
     'dist',
@@ -21,6 +22,9 @@ export default defineConfig([
     'src/gaea/contextui/vendor',
     // 上游 dsh-genui 的原样副本（genui/vendor，sync-dsh-genui.mjs 管理）：同上
     'src/genui/vendor',
+    // 上游预览插件与 drawio 的整包产物（官方 npm 包原样入库，随 sync-dsh-preview-plugins.mjs 替换）：
+    // 第三方压缩产物不进 gaea 的 lint——office.js 40 万行，解析一次只为报 4 条它自己的指令冗余。
+    'public/vendor',
   ]),
   {
     files: ['**/*.{ts,tsx}'],

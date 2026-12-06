@@ -351,6 +351,7 @@ export default function VoiceSettingsPanel() {
     } catch (_) { /* 初始化失败忽略 */ }
   }
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅挂载时初始化一次；三个函数每次渲染重建，列入依赖会反复触发
   useEffect(() => { checkHealth(); loadSettings(); void refreshV2Status() }, [])
 
   const applyVoiceSettings = (patch: Record<string, unknown>) => {

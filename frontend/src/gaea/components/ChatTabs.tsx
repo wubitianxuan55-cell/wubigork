@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- CHAT_VIEW_TAB_IDS 是视图 tab 单源，供 App 持久化校验与本文件共用 */
 import type React from "react";
 import { BarChart3, Blocks, Brain, ListTree, MessageSquare, PieChart } from "../icons";
 

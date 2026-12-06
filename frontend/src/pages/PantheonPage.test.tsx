@@ -1193,6 +1193,46 @@ describe('PantheonPage', () => {
     expect(streamText()).not.toContain('失败后残留')
   })
 
+  it('当前会议的席位启动会弹铭牌提示；别的会议的席位启动不弹', async () => {
+    let handler: ((event: PantheonEvent) => void) | undefined
+    pantheonApiMocks.subscribe.mockImplementation((fn) => {
+      handler = fn
+      return () => {}
+    })
+    const running = sessionFixture()
+    mocks.list.mockResolvedValue([{
+      id: running.id,
+      title: running.title,
+      status: running.status,
+      phase: running.phase,
+      createdAt: running.createdAt,
+      updatedAt: running.updatedAt,
+      agentCount: running.participants.length,
+    }])
+    mocks.get.mockResolvedValue(running)
+
+    render(<PantheonPage />)
+    fireEvent.click(await screen.findByTestId('pantheon-session-pan_test'))
+    await screen.findByTestId('pantheon-stream')
+    const emit = (event: Partial<PantheonEvent>) => {
+      act(() => handler?.({
+        seq: 0, sessionId: 'pan_test', phase: 'opening', round: 1,
+        at: Date.now(), ...event,
+      } as PantheonEvent))
+    }
+    const seatToasts = () => document.querySelectorAll('.pantheon-seat-toast')
+
+    // 2026-11-03 拍板的席位启动提示（2s 自消）从加入起就没弹过：事件回调的依赖数组
+    // 为空，里面读的 active 永远是挂载时的 null。判「是不是当前会议」须走同步 ref。
+    emit({ seq: 1, agentId: 'grok', kind: 'agent_started', text: 'Grok 开始第 1 轮发言' })
+    expect(seatToasts()).toHaveLength(1)
+    expect(seatToasts()[0].textContent).toContain('Grok')
+
+    // 后台另一场会议的席位启动：不打扰当前会场
+    emit({ seq: 2, sessionId: 'pan_other', agentId: 'codex', kind: 'agent_started', round: 1 })
+    expect(seatToasts()).toHaveLength(1)
+  })
+
   it('重试后的旧 Attempt 增量不得进入新 Attempt 直播', async () => {
     let handler: ((event: PantheonEvent) => void) | undefined
     pantheonApiMocks.subscribe.mockImplementation((fn) => {

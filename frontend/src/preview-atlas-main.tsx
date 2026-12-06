@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- Vite 入口文件（preview-atlas.html），不导出、不参与热更新 */
 // 预览专用入口（不入库）：单独挂 CodeAtlasPanel，供 UI 目检明暗两态。
 // 关键：md-sys 令牌由 App.tsx 运行时注入 :root，不挂 App 的预览壳必须复刻
 // 同一注入（getThemeTokens 同源），否则 var(--md-sys-*) 全 invalid——SVG 在

@@ -527,7 +527,7 @@ const ChatPage: React.FC = () => {
     }
     window.addEventListener('gaea-chat-history-replaced', onReplaced)
     return () => window.removeEventListener('gaea-chat-history-replaced', onReplaced)
-  }, [invalidateLoads, topicsApi])
+  }, [invalidateLoads, topicsApi, activeIdRef, setTopics])
 
   // 角色库切换人格 → 聊天板块联动
   useEffect(() => {
@@ -574,7 +574,7 @@ const ChatPage: React.FC = () => {
       force: forceSearchRef.current,
     })
   }, [sending, send, activeIdRef, modeRef])
-  const handleFillInput = useCallback((label: string) => { setInput(label); inputRef.current?.focus?.() }, [])
+  const handleFillInput = useCallback((label: string) => { setInput(label); inputRef.current?.focus?.() }, [setInput])
   const handleRetry = useCallback((msgKey: string) => {
     const idx = messages.findIndex(m => m.key === msgKey)
     if (idx < 0) return

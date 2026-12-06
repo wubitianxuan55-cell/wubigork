@@ -471,7 +471,9 @@ const PantheonPage: React.FC = () => {
       // 席位启动公告动画（2026-11-03 用户拍板「弹窗动画显示(2s),不影响正常工作」）：
       // 右上 notification 2s 自消、非模态不阻塞；各席专属动画条（grok 金环/codex
       // 扫描线/zcode 呼吸/dsh 涟漪）。并行开场多席同时启动时天然堆叠。
-      if (active && event.sessionId === active.id) {
+      // 「是不是当前会议」读同步 ref：本回调依赖数组固定，直接读 active 拿到的永远是
+      // 挂载时的 null——提示从加入起就没弹过（2026-12-06 审计由 exhaustive-deps 报出）。
+      if (event.sessionId === activeIDRef.current) {
         const accent = AGENT_ACCENTS[event.agentId] || 'var(--pantheon-accent)'
         // 众神殿铭牌风（用户拍板「动画要有众神殿风格」）：金线框+衬线席名+
         // eyebrow 轮次铭文+各席专属动画条；右上浮层 2s 自消、非模态不阻塞。
@@ -535,7 +537,7 @@ const PantheonPage: React.FC = () => {
       updated[index] = next
       return updated
     })
-  }, [])
+  }, [notificationApi])
 
   useEffect(() => {
     let cancelled = false

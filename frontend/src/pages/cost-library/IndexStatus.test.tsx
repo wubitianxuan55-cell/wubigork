@@ -1,7 +1,8 @@
 // IndexStatus.test.tsx — 造价数据库状态栏的「语义索引」状态钮：文案分档与点击补齐。
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { IndexStatus, indexSummary } from './IndexStatus'
+import { IndexStatus } from './IndexStatus'
+import { indexSummary } from './indexSummary'
 import type { CostIndexStatusView } from '../../gaea/lib/types'
 
 const KINDS = ['wc_quota', 'wc_res', 'wc_bill'] as const

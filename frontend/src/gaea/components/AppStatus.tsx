@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 测速采样与差商是纯函数，与状态条组件同文件供测试直接复用 */
 import { useEffect, useRef, useState } from "react";
 import { Cpu } from "../icons";
 import { fmtTokens } from "../lib/stats";

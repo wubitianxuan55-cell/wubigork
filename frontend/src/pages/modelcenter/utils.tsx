@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 模型中心纯工具模块（分类/选项构造/常量，含图标 JSX 故为 .tsx），不导出组件，非热更新场景 */
 import type { ReactNode } from 'react'
 import { CloudOutlined, DesktopOutlined, GlobalOutlined, KeyOutlined, RocketOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import type { EngineConfig, ModelInfo } from '../../api/engines'

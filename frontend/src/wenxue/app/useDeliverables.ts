@@ -107,6 +107,7 @@ export function useDeliverables({ state, currentSessionKey, rightTab, openPaneVi
         openPaneView("deliverables");
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只随产物列表与 tab 变化重算；cwd 取快照，基线由上面的会话切换 effect 重置
   }, [sessionDeliverables, rightTab, openPaneView]);
   // 激活产物 tab = 已查看 → 清零角标与「新」徽标
   useEffect(() => {
