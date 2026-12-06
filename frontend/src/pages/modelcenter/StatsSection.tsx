@@ -59,7 +59,8 @@ export function StatsSection() {
 
   return (
     <div className="mc-drawer-body">
-      {/* 工具条：口径元信息 + 排序/刷新/清空（抽屉自带「模型调用统计」标题，块内不再重复） */}
+      {/* 工具条：口径元信息 + 排序/刷新/清空。本块没有标题：「模型调用统计」是抽屉时代的
+          标题，随抽屉退役；现在是设置页「质量与成本」的末块，直接接在归因块后面 */}
       <div className="mc-stats-toolbar">
         <div className="mc-stats-meta">
           {callStats?.since && <span className="mc-meta-chip">统计自 {callStats.since}</span>}

@@ -56,7 +56,6 @@ function renderStats(over: Partial<ModelCenterContextValue> = {}) {
     setTrendRange: vi.fn(),
     loadCallStats: vi.fn(),
     handleResetCallStats: vi.fn(),
-    openStatsDrawer: vi.fn(),
     ...over,
   } as unknown as ModelCenterContextValue
   return render(

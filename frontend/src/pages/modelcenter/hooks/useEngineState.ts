@@ -2,12 +2,12 @@
  * useEngineState — 模型中心「引擎管理/语言模型」状态 Hook（T6-6.4 UI 拆分）
  *
  * 归集引擎列表、活跃模型、连接测试、引擎启停与各云端 API Key 的全部状态，
- * 原 ModelCenterPage 顶部 42 个 useState 中的引擎/密钥 14 项下沉于此。
- * 顶层页面仅保留全局状态（category/statsOpen/loggingIn），并通过本 Hook
- * 组合出模型中心共享上下文。
+ * 原 ModelCenterPage 顶部 42 个 useState 中的引擎/密钥 14 项下沉于此，
+ * 再由 useModelCenterBundle 组合成模型中心共享上下文。
  *
- * T6-6.5 竞态修复：refreshLocalModels 带请求序号守卫，切分类（category 变化）
- * 时 effect 清理会作废在途刷新的结果；5s 定时器随 category 重置。
+ * 2026-12-06 审计 FE6-18：category 参数删除——一级分区收成三个后，三个分区读的
+ * 是同一份引擎数据，切分区不再需要作废在途刷新或重排 5s 定时器（T6-6.5 的
+ * refreshSeq 守卫随之拆除；loadAll 自带 loadAllSeq，晚到的旧响应仍会被丢弃）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { errText } from '../../../utils/errText'
@@ -23,7 +23,7 @@ import {
   addCustomEngine, updateCustomEngine, removeCustomEngine,
   type EngineConfig, type EngineStatus,
 } from '../../../api/engines'
-import { isManagedEngineId, kindOf, engineLabel, modelMeta, type Category, type ModelCardData } from '../utils'
+import { isManagedEngineId, kindOf, engineLabel, modelMeta, type ModelCardData } from '../utils'
 
 export interface EngineState {
   loading: boolean
@@ -47,7 +47,6 @@ export interface EngineState {
   settingGlmEndpoint: boolean
   handleSetGlmEndpoint: (family: 'std' | 'coding') => Promise<void>
   loadAll: () => Promise<void>
-  refreshLocalModels: () => Promise<void>
   llmModels: ModelCardData[]
   localModels: LocalServiceModel[]
   ttsModels: ModelCardData[]
@@ -71,7 +70,7 @@ export interface EngineState {
   handleRemoveCustomEngine: (engineID: string) => Promise<void>
 }
 
-export function useEngineState(category: Category): EngineState {
+export function useEngineState(): EngineState {
   const [engines, setEngines] = useState<EngineConfig[]>([])
   const [localModels, setLocalModels] = useState<LocalServiceModel[]>([])
   const [loading, setLoading] = useState(true)
@@ -91,8 +90,6 @@ export function useEngineState(category: Category): EngineState {
 
   // T6-6.5 竞态守卫：loadAll 的最新请求序号，晚到的旧响应直接丢弃。
   const loadAllSeq = useRef(0)
-  // refreshLocalModels 的请求序号：切分类（category effect 清理）会自增使在途刷新作废。
-  const refreshSeq = useRef(0)
 
   const loadAll = useCallback(async () => {
     const seq = ++loadAllSeq.current
@@ -138,24 +135,15 @@ export function useEngineState(category: Category): EngineState {
     }
   }, [])
 
-  // 本地引擎模型列表延后 5 秒刷新，且仅在用户尚未切换分类时执行。
-  // T6-6.5：请求序号守卫——切分类时 effect 体自增 refreshSeq，在途刷新
-  // 返回时序号不匹配即丢弃（不触发 loadAll，避免旧结果覆盖新分类视图）。
-  const refreshLocalModels = useCallback(async () => {
-    const seq = ++refreshSeq.current
-    await Promise.allSettled(['herdsman', 'breeze', 'strata', 'llama', 'whirl'].map(id => refreshEngineModels(id)))
-    if (seq !== refreshSeq.current) return // 过期刷新结果：切分类后已作废，丢弃
-    await loadAll()
-  }, [loadAll])
-
-  // T6-6.5：5s 定时器随 category 重置（effect 依赖 category）。
-  // effect 体开头自增 refreshSeq 作废上一分类在途的刷新：切分类后旧分类
-  // 触发的刷新返回时序号不匹配即被丢弃（避免旧结果覆盖新分类视图）。
+  // 本地引擎模型列表延后 5 秒刷新，刷完重读引擎状态：启动阶段不抢线程，首屏
+  // 只读已保存的状态。挂载后排一次，卸载时取消。
   useEffect(() => {
-    refreshSeq.current++ // 作废上一分类（或挂载前）在途刷新
-    const timer = window.setTimeout(() => { void refreshLocalModels() }, 5000)
+    const timer = window.setTimeout(() => {
+      void Promise.allSettled(['herdsman', 'breeze', 'strata', 'llama', 'whirl'].map(id => refreshEngineModels(id)))
+        .then(() => loadAll())
+    }, 5000)
     return () => window.clearTimeout(timer)
-  }, [refreshLocalModels, category])
+  }, [loadAll])
 
   // 首次进入模型中心读取已保存的引擎状态（启动阶段不抢线程，仅读取）。
   useEffect(() => { void loadAll() }, [loadAll])
@@ -355,7 +343,6 @@ export function useEngineState(category: Category): EngineState {
     settingGlmEndpoint,
     handleSetGlmEndpoint,
     loadAll,
-    refreshLocalModels,
     llmModels, ttsModels, sttModels, imageModels, specialtyModels, localModels,
     makeModels,
     isModelActive,

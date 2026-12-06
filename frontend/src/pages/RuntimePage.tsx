@@ -844,7 +844,7 @@ export default function RuntimePage() {
   const modelSectionRef = useRef<HTMLElement | null>(null)
   const operationsSectionRef = useRef<HTMLElement | null>(null)
   const recentSectionRef = useRef<HTMLElement | null>(null)
-  const stats = useStatsState(false, !livePaused)
+  const stats = useStatsState(!livePaused)
 
   const pushSeries = useCallback((key: string, value: number | null) => {
     if (value == null) return

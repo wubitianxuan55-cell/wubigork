@@ -1,12 +1,12 @@
 /**
- * useEngineState.test.tsx — T6-6.5 竞态守卫测试
+ * useEngineState.test.tsx — 延迟刷新（进入模型中心 5 秒后刷新本地引擎模型列表）
+ * 与各 handler 契约测试。
  *
- * 1) 延迟 mock 下旧分类触发的 refreshLocalModels 结果不覆盖新分类；
- * 2) 5s 定时器随 category 重置（切分类后旧定时器不再触发刷新）。
+ * 2026-12-06 审计 FE6-18：category 参数删除后，原「T6-6.5 竞态守卫」两条用例
+ * （切分类作废在途刷新、5s 定时器随分类重置）随被测机制一并退役，换成下面两条。
  */
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Category } from '../utils'
 
 vi.mock('../../../api/engines', () => ({
   getEngines: vi.fn(),
@@ -61,60 +61,41 @@ beforeEach(() => {
   vi.mocked(app.GetActiveModel).mockResolvedValue('')
 })
 
-describe('useEngineState · T6-6.5 竞态守卫', () => {
-  it('延迟 mock 下旧分类的刷新结果不覆盖新分类（过期结果被丢弃）', async () => {
-    let release!: (v: never[]) => void
-    const gate = new Promise<never[]>((r) => { release = r })
-    mRefresh.mockReturnValue(gate)
-
-    const { result, rerender } = renderHook(
-      ({ cat }: { cat: Category }) => useEngineState(cat),
-      { initialProps: { cat: 'overview' } },
-    )
-    // 挂载：loadAll 读取一次引擎列表
-    await act(async () => {})
-    expect(mGetEngines).toHaveBeenCalledTimes(1)
-
-    // 发起一次慢速的本地模型刷新（挂起在 gate 上）
-    let refreshPromise!: Promise<void>
-    act(() => {
-      refreshPromise = result.current.refreshLocalModels()
-    })
-
-    // 切分类：effect 清理自增 refreshSeq，作废在途刷新
-    rerender({ cat: 'models' })
-    await act(async () => {
-      release!([])
-      await refreshPromise
-    })
-
-    // 过期刷新未落地：getEngines 仍只有挂载时一次调用，状态未被旧结果覆盖
-    expect(mGetEngines).toHaveBeenCalledTimes(1)
-    expect(result.current.engines).toEqual([])
-  })
-
-  it('5s 定时器随 category 重置：切分类后旧定时器不再触发刷新', async () => {
+describe('useEngineState · 延迟刷新本地引擎模型列表', () => {
+  it('挂载 5 秒后刷新五个本地引擎的模型列表，刷完重读引擎状态', async () => {
     vi.useFakeTimers()
     try {
-      const { rerender } = renderHook(
-        ({ cat }: { cat: Category }) => useEngineState(cat),
-        { initialProps: { cat: 'overview' } },
-      )
+      const { result } = renderHook(() => useEngineState())
       await act(async () => {}) // 冲刷挂载 effect 与 loadAll 微任务
+      expect(mGetEngines).toHaveBeenCalledTimes(1)
 
-      // t=4000：首次刷新定时器（t=5000 触发）尚未到达
-      await act(async () => { vi.advanceTimersByTime(4000) })
+      // t=4999：还没到
+      await act(async () => { vi.advanceTimersByTime(4999) })
       expect(mRefresh).not.toHaveBeenCalled()
+      expect(mGetEngines).toHaveBeenCalledTimes(1)
 
-      // 切分类 → 清理旧定时器并重排（新定时器 t=4000+5000=9000 触发）
-      rerender({ cat: 'bind' })
-      await act(async () => { vi.advanceTimersByTime(4900) }) // t=8900 旧定时器若未重置早已触发
-      expect(mRefresh).not.toHaveBeenCalled()
-
-      // 新分类下定时器到达 5s：触发一次刷新（一次刷新 = 4 个本地引擎各刷一次：
-      // herdsman / breeze / strata / llama / whirl）
-      await act(async () => { vi.advanceTimersByTime(200) }) // t=9100
+      // t=5000：刷新一次（一次刷新 = 5 个本地引擎各刷一次）
+      await act(async () => { vi.advanceTimersByTime(1) })
       expect(mRefresh).toHaveBeenCalledTimes(5)
+      // 刷完才重读引擎列表：第二次 getEngines 排在五次刷新之后
+      await act(async () => {})
+      expect(mGetEngines).toHaveBeenCalledTimes(2)
+      expect(mRefresh.mock.invocationCallOrder[4]).toBeLessThan(mGetEngines.mock.invocationCallOrder[1])
+      expect(result.current.engines).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('5 秒内卸载则不再刷新', async () => {
+    vi.useFakeTimers()
+    try {
+      const { unmount } = renderHook(() => useEngineState())
+      await act(async () => {})
+      unmount()
+      await act(async () => { vi.advanceTimersByTime(6000) })
+      expect(mRefresh).not.toHaveBeenCalled()
+      expect(mGetEngines).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
     }
@@ -123,7 +104,7 @@ describe('useEngineState · T6-6.5 竞态守卫', () => {
 
 describe('useEngineState · 自定义引擎 handler 契约（A 刀）', () => {
   it('handleAddCustomEngine：透传三元组调用 addCustomEngine，成功后 loadAll 刷新并返回 true', async () => {
-    const { result } = renderHook(() => useEngineState('engine'))
+    const { result } = renderHook(() => useEngineState())
     await act(async () => {}) // 冲刷挂载 loadAll
     expect(mGetEngines).toHaveBeenCalledTimes(1)
 
@@ -136,7 +117,7 @@ describe('useEngineState · 自定义引擎 handler 契约（A 刀）', () => {
   })
 
   it('handleAddCustomEngine：失败返回 false（errText 收窄为 message，不抛出）', async () => {
-    const { result } = renderHook(() => useEngineState('engine'))
+    const { result } = renderHook(() => useEngineState())
     await act(async () => {})
     mAddCustom.mockRejectedValue(new Error('地址无效'))
     let ok: boolean | null = null
@@ -146,7 +127,7 @@ describe('useEngineState · 自定义引擎 handler 契约（A 刀）', () => {
   })
 
   it('handleUpdateCustomEngine：apiKey 空串透传（后端语义=不改 Key），成功刷新', async () => {
-    const { result } = renderHook(() => useEngineState('engine'))
+    const { result } = renderHook(() => useEngineState())
     await act(async () => {})
     mUpdateCustom.mockResolvedValue(undefined)
     let ok = false
@@ -157,7 +138,7 @@ describe('useEngineState · 自定义引擎 handler 契约（A 刀）', () => {
   })
 
   it('handleRemoveCustomEngine：调用 removeCustomEngine 并刷新（无返回值）', async () => {
-    const { result } = renderHook(() => useEngineState('engine'))
+    const { result } = renderHook(() => useEngineState())
     await act(async () => {})
     mRemoveCustom.mockResolvedValue(undefined)
     await act(async () => { await result.current.handleRemoveCustomEngine('custom-1') })
@@ -182,7 +163,7 @@ describe('useEngineState · 模型元数据透传（B 刀）', () => {
         { id: 'glm-4', owned_by: 'glm', status: 'running', kind: 'llm' },
       ]),
     ])
-    const { result } = renderHook(() => useEngineState('models'))
+    const { result } = renderHook(() => useEngineState())
     await act(async () => {})
     const withMeta = result.current.llmModels.find(m => m.modelId === 'glm-5.3')
     expect(withMeta?.meta).toMatchObject({ context_length: 200_000, free: true, points_in: 2.5 })
@@ -210,7 +191,7 @@ describe('useEngineState · 受管模型绑定（按需启动）', () => {
     vi.mocked(setActiveEngine).mockResolvedValue(undefined)
     vi.mocked(setEngineDefaultModel).mockResolvedValue(undefined)
 
-    const { result } = renderHook(() => useEngineState('models'))
+    const { result } = renderHook(() => useEngineState())
     await act(async () => {})
     await act(async () => { await result.current.handleStartModel(card) })
 
@@ -233,7 +214,7 @@ describe('useEngineState · 本地服务目录 merge', () => {
       { engineId: 'local:vision', modelId: 'qwen35-mmproj', name: '本地识图（qwen35 mmproj）', kind: 'vision', detail: 'd', ready: false },
       { engineId: 'local:stt', modelId: 'sherpa-zipformer-int8', name: '本地语音识别（sherpa int8）', kind: 'stt', detail: 'd', ready: true },
     ])
-    const { result } = renderHook(() => useEngineState('overview'))
+    const { result } = renderHook(() => useEngineState())
     await act(async () => { await Promise.resolve() })
     const spec = result.current.specialtyModels
     const ids = spec.map(m => m.engineId + ':' + m.modelId)

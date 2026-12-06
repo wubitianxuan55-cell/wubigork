@@ -20,17 +20,16 @@ import './modelcenter/modelcenter.css'
 // 模型中心首页：只保留三条高频操作入口——模型一览、功能绑定、引擎管理。
 // 运行概览、模型库、测评、成本归因与运行策略统一迁入“设置 → 模型”。
 const ModelCenterPage: React.FC = () => {
-  // T6-6.4：顶层仅保留全局状态（分类/统计抽屉），
-  // 42 个 useState 按 5 分类（引擎管理/调用统计/图片生成/语音模型/功能绑定）
-  // 下沉到独立 Hook；各 Section 经共享 Context 消费同一份状态。
+  // T6-6.4：顶层只保留当前一级分区；42 个 useState 按五类状态
+  // （引擎/调用统计/图片生成/语音模型/功能绑定）下沉到独立 Hook，
+  // 各 Section 经共享 Context 消费同一份状态。
   const [category, setCategory] = useState<Category>('models')
 
   // 五 hook 组装+同步 effects+三 Context 值单源（设置中枢批 3 抽出
   // useModelCenterBundle，与设置页 ModelSettingsProvider 共享同一份组装）
-  const { ctx, stateCtx, actionsCtx, engine } = useModelCenterBundle(category, false, {
-    setCategory,
-    openStatsDrawer: () => {},
-  })
+  // setCategory 进动作通道只有一个读取方：总览区引擎卡的「管理」按钮（OverviewSection）。
+  // 总览区只挂在设置页宿主里，那里的 setCategory 是空函数——见台账 D15。
+  const { ctx, stateCtx, actionsCtx, engine } = useModelCenterBundle({ setCategory })
 
   // 模型中心左侧分类切换后，把主区滚动容器回到顶部，避免上一分类的滚动位置
   // 残留，导致功能绑定等页面顶部的控件落在可视区域外、看起来像下拉框点不开。

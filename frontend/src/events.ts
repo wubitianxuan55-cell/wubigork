@@ -1,12 +1,12 @@
 /**
  * events.ts — 事件名常量表 + subscribe() 统一封装（3.0 01 报告 §4）
  *
- * 后端事件 28 个（window.runtime.EventsOn 全量订阅点，§4.1）+ 前端自定义事件 4 个（§4.2）。
+ * 后端事件 23 个（window.runtime.EventsOn 全量订阅点，§4.1）+ 前端自定义事件 7 个（§4.2）。
  * subscribe() 收敛"规范路径（wailsjs runtime 返回卸载函数）"与"手动路径（window.runtime 裸调）"
  * 两套并存（§4.3），统一返回 () => void 卸载函数。
  */
 
-// ─── 后端事件（§4.1，27 个）────────────────────────────────────────────
+// ─── 后端事件（§4.1，23 个）────────────────────────────────────────────
 export const BACKEND_EVENTS = {
   /** 顶栏模型标签刷新（MainLayout） */
   MODEL_CHANGED: 'model-changed',
@@ -67,9 +67,6 @@ export const FRONTEND_EVENTS = {
   GAEA_PROJECT_CHARS_CHANGED: 'gaea-project-chars-changed',
   /** AI 辅助发送（ChapterEditor 内部） */
   AI_ASSIST_SEND: 'ai-assist-send',
-  /** 打开模型中心「详细统计」抽屉（运行监测「按模型明细」跨板跳转联动，
-      已挂载场景；未挂载首次跳转走 OPEN_STATS_FLAG 补开） */
-  OPEN_STATS_DRAWER: 'gaea-open-stats-drawer',
   /** 打开办公右栏工具 Tab（CAD 图纸/进度计划；payload { tool: 'cad' | 'schedule' }；
       发射方=交付卡/工具卡等深处组件，消费方=办公 App 根 openToolTab） */
   OPEN_TOOL: 'gaea-open-tool',
@@ -77,12 +74,9 @@ export const FRONTEND_EVENTS = {
       TaskInboxHost，首页删除后仍无条件可开） */
   OPEN_TASK_INBOX: 'gaea-open-task-inbox',
   /** 打开记忆中枢的某一层（payload { layer }；已挂载场景由 MemoryHubPage 监听，
-      未挂载首次跳转走 MEMORY_HUB_LAYER_FLAG 补开——OPEN_STATS_DRAWER 同款） */
+      未挂载首次跳转走 MEMORY_HUB_LAYER_FLAG 补开，与 OPEN_TOOL_FLAG 同一手法） */
   OPEN_MEMORY_HUB_LAYER: 'gaea-open-memory-hub-layer',
 } as const
-
-/** 「按模型明细」跳转的抽屉补开标记（sessionStorage；模型中心挂载效应消费即清） */
-export const OPEN_STATS_FLAG = 'gaea.stats-drawer-open'
 
 /** 首页工具 tile 打开右栏工具 Tab 的冷启补开标记（sessionStorage；值为工具名
  *  'cad' | 'schedule'。办公 App 常驻挂载前事件无人听 → 首次懒加载挂载效应

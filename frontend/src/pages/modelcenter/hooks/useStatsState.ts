@@ -1,8 +1,8 @@
 /**
  * useStatsState — 模型中心「调用统计」状态 Hook（T6-6.4 UI 拆分）
  *
- * 归集模型调用统计抽屉的全部状态（汇总、排序、趋势范围）与加载/重置逻辑。
- * 调用统计抽屉打开时每 15s 定时刷新（statsOpen 由顶层传入）。
+ * 归集模型调用统计的全部状态（汇总、排序、趋势范围）与加载/重置逻辑，
+ * 每 30s 定时刷新（pollingEnabled 传 false 关掉轮询，只按需加载）。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { message } from 'antd'
@@ -22,7 +22,7 @@ export interface StatsState {
   handleResetCallStats: () => Promise<void>
 }
 
-export function useStatsState(statsOpen: boolean, pollingEnabled = true): StatsState {
+export function useStatsState(pollingEnabled = true): StatsState {
   const [callStats, setCallStats] = useState<ModelStatsSummary | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [statsSort, setStatsSort] = useState<StatsSort>('calls')
@@ -46,15 +46,14 @@ export function useStatsState(statsOpen: boolean, pollingEnabled = true): StatsS
   }, [])
 
   // 3.0「引擎控制台」：右侧统计检查器常显，进入页面即加载（2026-10 检查器
-  // 并入运行监测后，本页消费方=总览 KPI/异常清单 + 详细统计抽屉）；
-  // 页面 keep-alive 常驻，统计需自行定期刷新——基础 30s 轮询，
-  // 统计抽屉打开期间加快到 15s。
+  // 并入运行监测后，消费方=设置页总览的 KPI/异常清单与调用统计块）；
+  // 页面 keep-alive 常驻，统计需自行定期刷新——30s 轮询。
   useEffect(() => {
     const tick = () => { if (gate && pollingEnabled) void loadCallStats() }
     tick()
-    const timer = window.setInterval(tick, statsOpen ? 15000 : 30000)
+    const timer = window.setInterval(tick, 30000)
     return () => window.clearInterval(timer)
-  }, [statsOpen, loadCallStats, gate, pollingEnabled])
+  }, [loadCallStats, gate, pollingEnabled])
 
   const handleResetCallStats = async () => {
     try {

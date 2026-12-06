@@ -24,17 +24,13 @@ export function runtimeOn(event: string, handler: (data: unknown) => void): (() 
 /**
  * useModelCenterBundle — 模型中心五 hook 组装 + 三 Context 值单源
  * （设置中枢批 3 抽出：ModelCenterPage 与设置页 ModelSettingsProvider 共用，
- * 组装/同步 effects 不再两份漂移）。category 仅驱动 hooks 内刷新节奏（定时器/
- * 在途守卫），无 rail 导航语义——设置侧传固定值即可。
+ * 组装/同步 effects 不再两份漂移）。deps.setCategory 进动作通道是给总览区
+ * 引擎卡「管理」按钮用的；rail 分区状态归 ModelCenterPage 自己，不进这里。
  */
-export function useModelCenterBundle(
-  category: Category,
-  statsOpen: boolean,
-  deps: { setCategory: (c: Category) => void; openStatsDrawer: () => void },
-) {
-  const { setCategory, openStatsDrawer } = deps
-  const engine = useEngineState(category)
-  const stats = useStatsState(statsOpen)
+export function useModelCenterBundle(deps: { setCategory: (c: Category) => void }) {
+  const { setCategory } = deps
+  const engine = useEngineState()
+  const stats = useStatsState()
   const image = useImageState()
   const voice = useVoiceState()
   const bind = useBindState(engine.engines)
@@ -98,7 +94,6 @@ export function useModelCenterBundle(
   // deps 无法建立，拆分后 state 通道由各 hook 的状态字段组成（内容变化才重渲染），
   // 动作通道单独承载函数引用波动。
   const stateCtx: ModelCenterStateValue = useMemo(() => ({
-    category,
     engines: engine.engines, engineStatuses: engine.engineStatuses,
     editingURLs: engine.editingURLs,
     savingEngine: engine.savingEngine, testingEngine: engine.testingEngine,
@@ -128,7 +123,7 @@ export function useModelCenterBundle(
     sinImageModelOptions: bind.sinImageModelOptions, sinImageSaving: bind.sinImageSaving,
     llmModels: engine.llmModels, ttsModels: engine.ttsModels, sttModels: engine.sttModels,
     imageModels: engine.imageModels, specialtyModels: engine.specialtyModels,
-  }), [category, engine, stats, image, voice, bind])
+  }), [engine, stats, image, voice, bind])
 
   const actionsCtx: ModelCenterActionsValue = useMemo(() => ({
     setCategory,
@@ -163,14 +158,13 @@ export function useModelCenterBundle(
     handleRemoveCustomEngine: engine.handleRemoveCustomEngine,
     handleSetGlmEndpoint: engine.handleSetGlmEndpoint,
     handleResetCallStats: stats.handleResetCallStats, loadCallStats: stats.loadCallStats,
-    openStatsDrawer,
     handleToggleComfy: image.handleToggleComfy, handleSaveImageBackend: image.handleSaveImageBackend,
     handleSetVoiceModel: voice.handleSetVoiceModel, handleSetOCRModel: voice.handleSetOCRModel,
     handleSaveFeature: bind.handleSaveFeature, handleToggleFeatureEnabled: bind.handleToggleFeatureEnabled,
     handleSavePortrait: bind.handleSavePortrait,
     handleSaveSinImage: bind.handleSaveSinImage,
     handleSaveChatVoice: voice.handleSaveChatVoice, handleClearChatVoice: voice.handleClearChatVoice,
-  }), [setCategory, openStatsDrawer, engine, stats, image, voice, bind])
+  }), [setCategory, engine, stats, image, voice, bind])
 
   const ctx: ModelCenterContextValue = useMemo(
     () => ({ ...stateCtx, ...actionsCtx }),

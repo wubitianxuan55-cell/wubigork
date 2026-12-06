@@ -41,7 +41,7 @@ describe('useStatsState 趋势聚合', () => {
       ],
       per_model: [],
     })
-    const { result } = renderHook(() => useStatsState(false))
+    const { result } = renderHook(() => useStatsState())
     await waitFor(() => expect(result.current.callStats?.total_calls).toBe(10))
 
     expect(result.current.trendData.length).toBe(2) // 昨天 + 今天各一条
@@ -69,7 +69,7 @@ describe('useStatsState 趋势聚合', () => {
       ],
       per_model: [],
     })
-    const { result } = renderHook(() => useStatsState(false))
+    const { result } = renderHook(() => useStatsState())
     await waitFor(() => expect(result.current.callStats?.total_calls).toBe(3))
 
     act(() => result.current.setTrendRange('today'))
@@ -91,7 +91,7 @@ describe('useStatsState 趋势聚合', () => {
       trend: [],
       per_model: [],
     })
-    const { result } = renderHook(() => useStatsState(false, false))
+    const { result } = renderHook(() => useStatsState(false))
     await Promise.resolve()
     expect(getStatsMock).not.toHaveBeenCalled()
 
@@ -107,7 +107,7 @@ describe('useStatsState 趋势聚合', () => {
     getStatsMock.mockImplementation(() => new Promise((resolve) => {
       resolveStats = resolve
     }))
-    const { result } = renderHook(() => useStatsState(false, false))
+    const { result } = renderHook(() => useStatsState(false))
 
     let first: Promise<void> | undefined
     let second: Promise<void> | undefined
