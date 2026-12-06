@@ -834,6 +834,13 @@ let applyingExternal = false
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 /** 最近一次与文件达成一致的 JSON（编辑防抖期间不被外部回读覆盖的基准） */
 let lastSyncedRaw = ''
+/**
+ * 装载失败后置位，直到下一次水合/重水合成功：期间工程未装载——内存里是 persist
+ * 缓存或内置示例，currentPath 是空串——一切保存关闸。此前 Load 抛错后仍放行编辑：
+ * 随手一改，缓存/示例内容就整量写进缺省工程文件，状态栏还从「保存失败」翻成
+ * 「已保存」（2026-12-06 审计 FE9-01，丢工程文件）。
+ */
+let loadFailed = false
 /** agent 写计划的即时回读触发（App 工具事件喂入：schedule_apply 成功回执即调） */
 let pollNow: (() => void) | null = null
 export function notifyScheduleFileChanged(): void {
@@ -844,11 +851,21 @@ function projectRaw(p: SchedProject): string {
   return JSON.stringify(normalizeProject(p))
 }
 
+/** 装载失败的统一提示（状态栏 title 与禁止保存时的 syncError 同一句） */
+function scheduleLoadFailedMessage(e: unknown): string {
+  const cause = e instanceof Error ? e.message : String(e)
+  return `工程未装载，已禁止保存（${cause}）。当前显示的是缓存或示例内容——请「重新装载」，或在工程列表里切换到能读出的工程。`
+}
+
 async function doSave(): Promise<void> {
   // project 与 currentPath 同刻快照（v4.139 #15 刀1）：保存目标永远=装载时的
   // 工程文件。防抖在途时切工程由 switchProject 先冲刷后切指针兜底——即使保存
   // 迟到也落在旧 rel 上，结构性防「旧内容写进新文件」竞态（设计 §3.2 方案 A）。
   const { project, currentPath } = useScheduleStore.getState()
+  if (loadFailed || !currentPath) {
+    useScheduleStore.setState({ sync: 'error', syncError: scheduleLoadFailedMessage('工程未装载') })
+    return
+  }
   useScheduleStore.setState({ sync: 'saving' })
   try {
     const r = await saveScheduleFile(project, currentPath)
@@ -859,31 +876,64 @@ async function doSave(): Promise<void> {
   }
 }
 
+/** 装载失败 → 只读：置标志、清 currentPath、错误落指示器（首装与重新装载共用） */
+function markLoadFailed(e: unknown): void {
+  loadFailed = true
+  useScheduleStore.setState({
+    hydrated: true,
+    sync: 'error',
+    syncError: scheduleLoadFailedMessage(e),
+    currentPath: '',
+  })
+}
+
+/**
+ * 从文件水合当前工程（首装与「重新装载」共用）。成功即解除只读；失败向上抛，
+ * 由调用方 markLoadFailed。须在 hydrating=true 下调用（落位不经编辑订阅器）。
+ */
+async function hydrateFromFile(): Promise<void> {
+  const r = await loadScheduleFile()
+  if (r.exists && r.project) {
+    lastSyncedRaw = projectRaw(r.project)
+    // currentPath 以文件回执为准（多工程指针解析在 Go 侧），展示口径随之
+    useScheduleStore.setState({ project: r.project, currentPath: r.path, hydrated: true, sync: 'saved', syncError: null })
+  } else {
+    // 迁移：localStorage 旧数据（persist 中间件维护）上文件；无则落当前内存态
+    const ls = typeof localStorage !== 'undefined' ? localStorage.getItem('gaea.schedule.v1') : null
+    let seed = useScheduleStore.getState().project
+    try {
+      const legacy = ls ? (JSON.parse(ls)?.state?.project as SchedProject | undefined) : undefined
+      if (legacy) seed = normalizeProject(legacy)
+    } catch { /* 坏缓存忽略，落内存态 */ }
+    useScheduleStore.setState({ project: seed, currentPath: r.path, hydrated: true, syncError: null })
+    lastSyncedRaw = projectRaw(seed)
+    await doSave()
+  }
+  loadFailed = false
+}
+
+/** 「重新装载」：装载失败后的显式重试。成功即解除只读并落位文件内容；失败保持只读。 */
+export async function retryScheduleLoad(): Promise<void> {
+  hydrating = true
+  try {
+    await hydrateFromFile()
+  } catch (e) {
+    markLoadFailed(e)
+  } finally {
+    hydrating = false
+  }
+  void refreshProjectsCache()
+}
+
 /** 板块挂载时调用一次：文件水合 + 编辑自动保存 + agent 写入回读 */
 export async function initScheduleSync(): Promise<void> {
   if (syncStarted) return
   syncStarted = true
   hydrating = true
   try {
-    const r = await loadScheduleFile()
-    if (r.exists && r.project) {
-      lastSyncedRaw = projectRaw(r.project)
-      // currentPath 以文件回执为准（多工程指针解析在 Go 侧），展示口径随之
-      useScheduleStore.setState({ project: r.project, currentPath: r.path, hydrated: true, sync: 'saved' })
-    } else {
-      // 迁移：localStorage 旧数据（persist 中间件维护）上文件；无则落当前内存态
-      const ls = typeof localStorage !== 'undefined' ? localStorage.getItem('gaea.schedule.v1') : null
-      let seed = useScheduleStore.getState().project
-      try {
-        const legacy = ls ? (JSON.parse(ls)?.state?.project as SchedProject | undefined) : undefined
-        if (legacy) seed = normalizeProject(legacy)
-      } catch { /* 坏缓存忽略，落内存态 */ }
-      useScheduleStore.setState({ project: seed, currentPath: r.path, hydrated: true })
-      lastSyncedRaw = projectRaw(seed)
-      await doSave()
-    }
+    await hydrateFromFile()
   } catch (e) {
-    useScheduleStore.setState({ hydrated: true, sync: 'error', syncError: e instanceof Error ? e.message : String(e) })
+    markLoadFailed(e)
   } finally {
     hydrating = false
   }
@@ -893,7 +943,7 @@ export async function initScheduleSync(): Promise<void> {
 
   // 编辑 → 防抖 800ms 自动保存（外部回读不触发）
   useScheduleStore.subscribe((s, prev) => {
-    if (applyingExternal || hydrating || !s.hydrated) return
+    if (applyingExternal || hydrating || !s.hydrated || loadFailed) return
     if (s.project === prev.project) return
     const st = useScheduleStore.getState()
     if (st.sync !== 'error' && st.sync !== 'dirty') useScheduleStore.setState({ sync: 'dirty' })
@@ -965,6 +1015,7 @@ async function rehydrateCurrent(): Promise<void> {
     hydrating = false
   }
   resetHistorySession()
+  loadFailed = false // 装载失败后经切换/新建/删除重水合成功：解除只读
 }
 
 /**

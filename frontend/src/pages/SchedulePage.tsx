@@ -41,7 +41,7 @@ import type { GanttGroupField, GanttSort } from '../schedule/ganttGroup'
 import type { SchedRenderMode, SchedTaskStyle, SchedView } from '../schedule/types'
 import { taskWarn, warnSummary, type WarnAlgorithm } from '../schedule/warn'
 import type { SchedLink, SchedProject } from '../schedule/types'
-import { useScheduleStore, isGroupRow, initScheduleSync } from '../schedule/store'
+import { useScheduleStore, isGroupRow, initScheduleSync, retryScheduleLoad } from '../schedule/store'
 /** W6 收尾：状态栏命中区。命中判定与菜单条目都走既有纯函数层（hitRegion/hitMenu），
  *  页面只负责挂 `data-hit` 与把条目渲染成浮层——不另写第二份右键菜单。 */
 import { hitRegionOfElement, type HitRegion } from '../schedule/hitRegion'
@@ -1615,6 +1615,15 @@ const SchedulePage: React.FC = () => {
         <span style={{ marginLeft: 'auto' }} aria-live="off" title={syncError ?? currentPath ?? SCHEDULE_FILE_PATH}>
           {!hydrated ? '读取计划…' : sync === 'dirty' ? '改动待保存…'
             : sync === 'saving' ? '保存中…'
+            // 装载失败=只读（2026-12-06 审计 FE9-01）：此前这里显示「保存失败」，
+            // 而内存里的缓存/示例内容会随编辑整量写进缺省工程文件。
+            : sync === 'error' && !currentPath
+              ? <span className="sched-sb-crit" data-testid="sched-statusbar-unloaded">
+                  工程未装载 ·{' '}
+                  <button type="button" className="sched-sb-reload" onClick={() => { void retryScheduleLoad() }}>
+                    重新装载
+                  </button>
+                </span>
             : sync === 'error' ? <span className="sched-sb-crit">保存失败</span>
             : savedAt ? <>已保存 {savedAt} · <span className="sched-dim">agent 可读写</span></> : '已同步 · agent 可读写'}
         </span>

@@ -1694,6 +1694,16 @@
   color: var(--sched-critical);
   font-weight: 700;
 }
+/* 装载失败态的「重新装载」入口：状态栏内的文字按钮 */
+.sched-statusbar .sched-sb-reload {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+}
 
 /* 网络图进度统计牌（斑马红字大数字；挂图例行右端，不遮挡节点） */
 .sched-net-badge {
