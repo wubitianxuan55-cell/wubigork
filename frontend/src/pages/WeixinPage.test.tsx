@@ -277,6 +277,27 @@ describe('微信助手工作台 · 通道轨道与详情', () => {
     }, LOAD)
   })
 
+  it('配对码相位：提示写明输入后自动校验，不渲染没接线的「重新校验」按钮；输入后改走带码轮询', async () => {
+    // 审计 FE6-11：这个按钮原本没有 onClick；配对码由 2s 轮询自动带上，不需要手动触发。
+    mocks.WhisperWeixinQRStatus.mockResolvedValue({ status: 'need_verifycode' })
+    await renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: '新增微信助手' }, LOAD))
+    await waitFor(() => {
+      expect(document.querySelector('.wx-pk-item.is-active')?.textContent).toContain('盖亚')
+    }, LOAD)
+    fireEvent.change(screen.getByPlaceholderText('助手名字（必填）'), { target: { value: '小北' } })
+    fireEvent.click(screen.getByRole('button', { name: '下一步：扫码绑定' }))
+
+    await screen.findByText('需要手机配对码', undefined, LOAD)
+    expect(screen.getByText(/输入后自动校验/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '重新校验' })).toBeNull()
+
+    // 输入配对码 → 轮询改走带码接口（输入即校验）
+    mocks.WhisperWeixinQRStatusWithCode.mockResolvedValue({ status: 'need_verifycode' })
+    fireEvent.change(screen.getByPlaceholderText('配对码'), { target: { value: '123456' } })
+    await waitFor(() => expect(mocks.WhisperWeixinQRStatusWithCode).toHaveBeenCalledWith('qr-token', '123456'), LOAD)
+  })
+
   it('⑨ 人格选择器：直接消费角色库分组与剧照 + 立绘随 Save 带出', async () => {
     mocks.WhisperWeixinQRStatus.mockResolvedValue({ status: 'confirmed', botToken: 'tok-n', botId: 'bot-n', userId: 'uid-n' })
     await renderPage()

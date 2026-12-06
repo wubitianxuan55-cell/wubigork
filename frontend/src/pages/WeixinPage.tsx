@@ -1021,11 +1021,12 @@ const WeixinPage: React.FC = () => {
           {qrPhase === 'scanned' && <Typography.Text type="secondary">已扫码，请在手机上确认</Typography.Text>}
           {qrPhase === 'needVerify' && (
             <>
-              <Alert type="info" showIcon message="需要手机配对码" description="请在微信手机端查看配对码并输入。" />
+              {/* 输入即校验：verifyCode 一变，上面的轮询 effect 立刻带码重查一次并继续
+                  每 2s 查。这里原有一个没接 onClick 的「重新校验」按钮（审计 FE6-11）。 */}
+              <Alert type="info" showIcon message="需要手机配对码" description="请在微信手机端查看配对码并输入，输入后自动校验。" />
               <Input
                 placeholder="配对码" value={verifyCode}
                 onChange={(e) => setVerifyCode(e.target.value)}
-                addonAfter={<Button type="link" size="small">重新校验</Button>}
               />
             </>
           )}
