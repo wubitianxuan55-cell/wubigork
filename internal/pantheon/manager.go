@@ -552,6 +552,9 @@ func (m *Manager) Start(req StartRequest) (*Session, error) {
 	m.runs[session.ID] = session
 	m.wg.Add(1)
 	m.mu.Unlock()
+	// 返回前先克隆：run 协程一起来就改活对象，克隆再读它就是数据竞争
+	// （2026-12-06 审计 PN1-02 取证时 -race 实锤，每场议事启动都中）。
+	started := cloneSession(session)
 	go func() {
 		defer m.wg.Done()
 		defer func() {
@@ -563,7 +566,7 @@ func (m *Manager) Start(req StartRequest) (*Session, error) {
 		}()
 		m.run(runCtx, session, available, chairman, 1, nil)
 	}()
-	return cloneSession(session), nil
+	return started, nil
 }
 
 // Deliberation path labels (2026-10-31 裁决第二刀)：对照实验可表达——
@@ -669,12 +672,17 @@ func (m *Manager) Cancel(id string) error {
 	return nil
 }
 
+// beginAgentCall 登记一次席位调用。prompt 是本次真正发出的任务书：输入侧
+// 对账锚（sha256 + 字数）在这里就写进 CallRef——调用对象一经登记就会被
+// SkipAgent / RetryAgent 在锁内读，之后再改它的字段就是数据竞争
+// （2026-12-06 审计 PN1-02 取证时 -race 实锤）。
 func (m *Manager) beginAgentCall(
 	ctx context.Context,
 	session *Session,
 	status AgentStatus,
 	phase string,
 	round int,
+	prompt string,
 ) (context.Context, *activeAgentCall) {
 	callCtx, cancel := context.WithCancel(ctx)
 	callID := seatCallID(session.ID, status.ID, phase, round)
@@ -693,6 +701,7 @@ func (m *Manager) beginAgentCall(
 		}
 	}
 	m.mu.Unlock()
+	promptSha, promptRunes := seatPromptSnapshot(prompt)
 	call := &activeAgentCall{
 		sessionID: session.ID,
 		CallRef: CallRef{
@@ -700,6 +709,8 @@ func (m *Manager) beginAgentCall(
 			AttemptID:      newAttemptID(time.Now().UnixMilli()),
 			RetryOfAttempt: retryOf,
 			Attempt:        attempt,
+			PromptSha256:   promptSha,
+			PromptRunes:    promptRunes,
 		},
 		agentID: status.ID,
 		cancel:  cancel,
@@ -1118,6 +1129,7 @@ func (m *Manager) Resume(id string) (*Session, error) {
 	m.cancels[session.ID] = cancel
 	m.runs[session.ID] = session
 	m.wg.Add(1)
+	out := cloneSession(session) // 持锁克隆：run 协程一起来就改活对象（同 Start）
 	m.mu.Unlock()
 	go func() {
 		defer m.wg.Done()
@@ -1130,7 +1142,6 @@ func (m *Manager) Resume(id string) (*Session, error) {
 		}()
 		m.run(runCtx, session, available, chairman, resumeRound, history)
 	}()
-	out := cloneSession(session)
 	m.emitSafe(event)
 	return out, nil
 }
@@ -1206,35 +1217,42 @@ func (m *Manager) run(
 		// runSeat 执行一席并入库：返回 (贡献, prompt 是否超限, 是否成功)。
 		// 入库（appendContribution）自带锁，并行下安全；clipped 记账由调用方
 		// 单线程收集，避免闭包写共享切片。
-		// drainLiveNotes 把活对象上外部新增的贡献（用户插话，走 AddUserNote 直接
-		// 改活 session）同步进本地 history——否则下一席 prompt 看不到插话
-		// （2026-11-03 V2 P0 交付收据的最小实现：按 ID 对账，幂等）。
-		drainLiveNotes := func() {
+		// pendingLiveNotes 找出活对象上外部新增、还没进本地 history 的用户插话
+		// （AddUserNote 直接改活 session；按 ID 对账，幂等）。它只读不写：
+		// history 归父协程独占——并行轮里各席 goroutine 同时对账，此前各自
+		// 追加一份，无锁并发写同一个切片，插话可能丢、切片头可能撕裂
+		// （2026-12-06 审计 PN1-02，-race 实锤）。
+		pendingLiveNotes := func() []Contribution {
 			m.mu.Lock()
-			pending := make([]Contribution, 0, 2)
+			defer m.mu.Unlock()
 			seen := make(map[string]bool, len(history))
 			for _, item := range history {
 				seen[item.ID] = true
 			}
+			var pending []Contribution
 			for _, item := range session.Contributions {
-				if !seen[item.ID] {
+				if seen[item.ID] {
+					continue
+				}
+				if item.Phase == PhaseUserNote || item.AgentID == "user" {
 					pending = append(pending, item)
 				}
 			}
-			m.mu.Unlock()
-			for _, item := range pending {
-				if item.Phase == PhaseUserNote || item.AgentID == "user" {
-					history = append(history, item)
-				}
-			}
+			return pending
 		}
 
 		runSeat := func(agentID string, position int) (Contribution, bool, bool) {
-			drainLiveNotes()
+			if !parallelRound {
+				// 串行轮里 runSeat 由父协程直接调用：对账与追加都在这里。
+				// 并行轮的对账在起协程之前由父协程做过一次（轮内各席不写）。
+				history = append(history, pendingLiveNotes()...)
+			}
 			status := available[agentID]
 			files := m.transcriptFor(session)
 			m.mu.Lock()
 			openIssues := openIssuesLocked(session)
+			// 主席定向派工读 Contributions：并行轮里别的席位正往里追加，同锁读。
+			chairInstruction := chairInstructionFor(session, status.ID, round)
 			m.mu.Unlock()
 			var prompt string
 			if round == 1 {
@@ -1261,8 +1279,8 @@ func (m *Manager) run(
 				// B4 预算阶梯第一档：高水位时往轮全文形态（seeded/全量窗口）
 				// 退回梯度——每席提示词从这一席起立即瘦身。
 				mode = budgetDowngradeMode(mode, m.sessionBudgetTier(session))
-				// A1 主席定向派工：上一轮小结信封里对本席的指令随提示词注入。
-				chairInstruction := chairInstructionFor(session, status.ID, round)
+				// A1 主席定向派工：上一轮小结信封里对本席的指令随提示词注入
+				// （chairInstruction 已在锁内取好，见上）。
 				prompt = discussionPromptMode(session.Request, status, history, round, position+1, len(roundOrder), files, openIssues, mode, chairInstruction)
 			}
 			clipped := promptExceedsBudget(prompt)
@@ -1350,6 +1368,8 @@ func (m *Manager) run(
 				ok           bool
 			}
 			outcomes := make([]seatOutcome, len(roundOrder))
+			// 并行轮开始前由父协程对账一次用户插话；轮内各席只读 history。
+			history = append(history, pendingLiveNotes()...)
 			var openingWG sync.WaitGroup
 			for position, agentID := range roundOrder {
 				if ctx.Err() != nil {
@@ -1832,11 +1852,11 @@ func (m *Manager) runOne(ctx context.Context, session *Session, status AgentStat
 	}
 	images := attachmentPaths(session.Request.Attachments)
 	if adapter.invoke != nil {
-		callCtx, call := m.beginAgentCall(ctx, session, status, phase, round)
+		callCtx, call := m.beginAgentCall(ctx, session, status, phase, round, prompt)
 		defer m.endAgentCall(session.ID, call)
 		// M1 输入侧对账锚：哈希与字数锚 clampPrompt 后真正发出的任务书，
-		// 随 CallRef 流入贡献与定稿（retries 共用同一份任务书）。
-		call.PromptSha256, call.PromptRunes = seatPromptSnapshot(prompt)
+		// 随 CallRef 流入贡献与定稿（retries 共用同一份任务书）——在
+		// beginAgentCall 里随 CallRef 一次写定。
 		text, duration, usage, err := m.runModelSeat(
 			callCtx,
 			session,
@@ -1873,11 +1893,8 @@ func (m *Manager) runOne(ctx context.Context, session *Session, status AgentStat
 		}
 		workDir = dir
 	}
-	callCtx, call := m.beginAgentCall(ctx, session, status, phase, round)
+	callCtx, call := m.beginAgentCall(ctx, session, status, phase, round, prompt)
 	defer m.endAgentCall(session.ID, call)
-	// M1 输入侧对账锚：CLI 席同款盖章（任务书经 Stdin/--prompt/文件三型
-	// 传输，宿主侧只留指纹）。与模型席分支同一口径。
-	call.PromptSha256, call.PromptRunes = seatPromptSnapshot(prompt)
 	// 引擎会话续接：只有声明了 buildResume 的席位（DSH）才带 --session-id。
 	// 首次调用 resumeID 为空 = 新建会话，引擎返回的 sessionId 落回 Participant，
 	// 下一轮同席续接——前缀缓存命中率由此从「只有固定 system 前缀」抬到

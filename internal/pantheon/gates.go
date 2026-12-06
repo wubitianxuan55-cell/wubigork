@@ -599,6 +599,7 @@ func (m *Manager) ResolveGate(id, action, reason string) (*Session, error) {
 	m.cancels[session.ID] = cancel
 	m.runs[session.ID] = session
 	m.wg.Add(1)
+	out := cloneSession(session) // 持锁克隆：run 协程一起来就改活对象（同 Start）
 	m.mu.Unlock()
 
 	go func() {
@@ -612,7 +613,6 @@ func (m *Manager) ResolveGate(id, action, reason string) (*Session, error) {
 		}()
 		m.run(runCtx, session, available, chairman, startRound, history)
 	}()
-	out := cloneSession(session)
 	m.emitSafe(event)
 	return out, nil
 }

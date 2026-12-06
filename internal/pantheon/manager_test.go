@@ -71,8 +71,10 @@ func (r *toolStreamingFakeRunner) RunStreamWithTools(
 	onDelta func(string),
 	onTool func(ToolTrace),
 ) (string, error) {
+	r.mu.Lock() // 并行轮多席同时进来：计数与内嵌的 calls 共用一把锁
 	r.next++
 	id := fmt.Sprintf("tool-%d", r.next)
+	r.mu.Unlock()
 	onTool(ToolTrace{
 		ID: id, Name: "命令", Status: "started", Input: "rg --files",
 	})
