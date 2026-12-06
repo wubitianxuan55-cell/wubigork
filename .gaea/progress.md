@@ -1,4 +1,4 @@
-## 2026-12-06 右栏梳理第二批：余项清账（已落码未提交、未装机）
+## 2026-12-06 右栏梳理第二批：余项清账（已提交 bb5e7716 + 干净树打包，未装机 / 未 push）
 
 - **用户令**：「继续系统性梳理一遍右侧面板，优化完善细节，补充未完成的数据映射等」。承接同日凌晨落地批的「余项」清单，逐项回源上游 0.33.0 源码（`C:\AI\re\dsh-better-sidebar\work\npm-0.33.0\extracted\package`）核锚点后落地；全部在主树工作区，**未提交 / 未打包 / 未装机 / 未 push**（等用户令）。
 - **changes.ops（原恒空）**：`internal/app/sidebar_events.go` 新 `sidebarEventSource`——按行增量索引会话事件日志 `<id>.gaea-log.jsonl`，只留主会话自己的、参数完整的 read / write / edit；游标用行尾字节偏移（日志 `seq` 有两个写入器，真实日志里出现过重复，不能当唯一键）；`Wait` 300ms 轮询、上限 25s；`EventSource` 接口改进 `host.go`，`settings.go` 的 `changesOps` 只在 `Wait` 回 true 时重读。
@@ -12,6 +12,7 @@
 - **验证**：`tsc -b` 0；ESLint（改动文件 + betterSidebar 全目录）0；前端定向 vitest **163 文件 / 1420 例**全绿（betterSidebar 全部、contextui、gaea/lib、wenxue/lib、gaea/app、WorkspacePane、DeliverablesPanel、settings）；`npx vite build` 37.51s 绿；Go `sidebarhost` + `agent` 全包、app 定向（Sidebar / Sidechat / BindingsCompleteness）全绿，`go vet` 三包 0，gofmt 0。
 - **改动文件（27 改 + 7 新）**：Go `internal/app/sidebar_{dsh_vocab,events,sidechat_events}.go`（新）+ `sidebar_{features,host,sidechat}.go` + `sidebar_{subagents,translate}_test.go`（新）+ `sidebar_sidechat_test.go`；`internal/gaea/agent/sidechat{,_test}.go`；`internal/gaea/sidebarhost/{host,settings,subagents}.go` + `features_test.go`。前端 `betterSidebar/{sidebarRight,paneBridge,host,members,sessions}.ts` + 各自测试、`primitives/overlay.tsx`（+ `overlay.test.tsx` 新）+ `primitives.css`、`app/useBetterSidebar.ts`、`contextui/adapter/{sessionsFace,adapter.test}.ts`、`gaea/App.tsx`、`wenxue/App.tsx`、`wenxue/lib/workspaceTabs.ts`（+ 测试新）。
 - **余项**：Tokens 行（需 Go 数据模型）；「在旁边打开」真分栏；失败 / 中止成员在任务树无「错误」态（上游非团队路径只有两态）；`sessions.fork`、`jobs` 服务、`sessions.openSubagent`（产品决策）；7 种无事实源的侧聊事件。下一步 = 真机走查（后台任务页不顶替当前页 + 未读点、根节点实时行、侧聊卡片与 reasoning、树中定位、Menu 二级菜单、变更页签本轮透镜），随后等令提交 → 干净树打包 → 装机。
+- **提交与打包（2026-12-06 上午，用户令「git打包」）**：两笔 `bb5e7716`（34 文件代码）/ `7e58d93d`（记录）。干净树 `.worktrees/pkg-bb5e7716`（detach，junction 已摘后删树）：前端 vite 40.17s、`wails build -s -ldflags "-s -w" -trimpath` 1m19.9s、build time 08:02。冒烟 payload 路径 200；包 `releases/gaea-sidebar-batch2-20261206-bb5e7716/`（PACKAGE-INFO / SHA256SUMS 6 项 / payload.zip `22D9F459…` 44.9MB / source-bb5e7716.zip `C7C6BEC4…` 844MB）；回写主树 `build/bin` 四件对账一致（exe `E1B07C5EE75671619466B658E830F05F74C290DA99DC0E999B48857AEDD52F5C`）。**坑**：git 跟踪的 `build/voice-dlls/` 还是 sherpa v2.0.2 旧件（go.mod 要 v2.0.3），payload 初版误取它冒烟 `0xC0000139`（入口点找不到），改取主树 `build/bin`（=最近装机版）三件后通过——干净树拼包取 DLL 一律取 `build/bin`；`voice-dlls` 与 go.mod 落后一版，下批顺手同步。**未装机 / 未 push（等令）**。
 
 ## 2026-12-06 右栏梳理落地批（已提交 442d113b 并打包装机）
 
