@@ -1,6 +1,6 @@
 {
   "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
-  "head": "4a8ba1cb",
+  "head": "92c64f18",
   "fixed": {
     "GA1-01": { "commit": "10f952aa", "note": "预执行协程改取会话快照" },
     "GA3-01": { "commit": "b1a1aaf5", "note": "proposal_update / proposal_export 补绑工作区" },
@@ -39,9 +39,15 @@
     "AP4-08": { "commit": "ec3b29bd", "note": "5 个绑定壳删除（656→651）。更正：largefile.SummarizeFile / SummarizeFiles 仍被 summarize_file 工具在用，保留——审计说它「再无他人调用」不成立" },
     "AP5-08": { "commit": "2c0bfbc7", "note": "实数 8 个不是 10 个（651→643）。WenxueCommands / WenxueSlashArgs 是活的：文学壳把文学自己的桥注入共享 Composer（ComposerBridge 要求这两项），审计按文本检索漏了跨树注入" },
     "GA7-06": { "commit": "a2fabab2", "note": "缩到 provider 包内做：retry.go 整文件、SanitizeToolPairing 一族、AuthError 删除。未动：boot 组合根（已裁不重提）、boot.NewProvider（三个测试文件的装配入口）、ImageTokenEstimate（contextview/imgtoken.go 在用，随上下文视图后端残留那刀看）、config.Default() 里的内置 provider 声明（用户配置面）" },
-    "GA10-03": { "commit": "4a8ba1cb", "note": "范围比审计说的更深：不止内核半边，「工作区状态」整条链只写不读——boot 把 ctxMgr 交给 AgentRunner（只存不读）→ 派发器 NotifyEdit → OnFileEdited → TrackEdit → RecentEdits 环，全仓零读取方；boot 传给 FlowLayer 的 CompactPolicy 也是只写字段（真正的压缩策略走 agent.CompactionConfig）。L2 两种格式先补逐字节金样、旧代码上跑绿再删。遗留：FlowLayer（L4）生产恒空（Add 零生产调用，换会话时清的是空表），整层摘不摘属结构决定，转 W4 候选" }
+    "GA10-03": { "commit": "4a8ba1cb", "note": "范围比审计说的更深：不止内核半边，「工作区状态」整条链只写不读——boot 把 ctxMgr 交给 AgentRunner（只存不读）→ 派发器 NotifyEdit → OnFileEdited → TrackEdit → RecentEdits 环，全仓零读取方；boot 传给 FlowLayer 的 CompactPolicy 也是只写字段（真正的压缩策略走 agent.CompactionConfig）。L2 两种格式先补逐字节金样、旧代码上跑绿再删。遗留：FlowLayer（L4）生产恒空（Add 零生产调用，换会话时清的是空表），整层摘不摘属结构决定，转 W4 候选" },
+    "GA1-11": { "commit": "4a8ba1cb", "note": "随 W2-05 一并清：AgentRunner.ctxMgr 字段、SetCtxMgr、Options.CtxMgr 与派发器的编辑观察者（EditObserver / SetObserver / NotifyEdit）整链删除，注释与实现不符的问题不复存在" },
+    "FE10-05": { "commit": "36a112cc", "note": "33 个零引用文件与专测死拷贝的 ComposerAttachmentBar.uploads.test.tsx 删除（34 文件 −3024 行）。行数按 HEAD 计是 2986 不是 3019。两份 wenxue bindingSignatures.ts 同样无人 import，是生成管线产物，随 FE1-07 处理" },
+    "FE1-01": { "commit": "d8a88c8f", "note": "盲区修好：文学树三份名单副本补进排除项、测试文件不算调用路径、knownDead 登记齐 10 名。本刀不删绑定——10 名全在 FE1-02 / D3 / v4.507 拍板里。与审计出入：修好后实测零命中是 10 名不是 61（61 是含认领面的全口径数，且 W1-05 / W2 已清掉一批）；认领面仍无死检，属 FE1-02。注释仍算命中（偏保守，当前 legacy 面没有仅注释命中的名字）" },
+    "FE11-07": { "commit": "92c64f18", "note": "四个文件与四个测试删除，d3-force / @types/d3-force 直依赖摘除。锁文件只手改两处 importer 条目：pnpm 11 重解析会带来 200 多行无关的 peer 后缀，已回退不要；d3-force 包本体仍在锁里（d3 全家桶的传递依赖）" }
   },
-  "partial": {},
+  "partial": {
+    "FE5-16": { "commit": "92c64f18", "note": "文件部分已做：workspaceExtension / bookSearchHistory / utils/text 三个文件与测试删除（连带删 sidebarRegistry.getFileViewerRegistrations、theme.RELATION_LABELS、eslint 两条过期豁免）。审计说 characterStatus.ts 也零引用不成立——CharacterLibEditor 在用。余下未做：manifests.ts 15 个只被测试引用的导出、五个无人消费的 hook 返回值（useBridgeWatch 的 alive 等）" }
+  },
   "refuted": {
     "AP2-01": { "note": "文本对话不走 whisper 编排器：前端对 Whisper 聊天绑定零调用（人格话题走普通流式+人格注入），「清空后下一轮带着旧上下文」的文本场景不成立。whisper 编排器仍被语音 V2 回合、主动问候、微信 Agent 使用——清空对话不重置伴聊状态属轻语情绪系统的产品口径（09-25 拍板池），不在本轮。" }
   },
@@ -60,7 +66,7 @@
     "AI1-03", "AP1-01", "AP4-02", "AP4-03", "AP4-05", "AP5-09", "AP6-02", "AP6-05",
     "FE11-04", "FE2-01", "FE2-02", "FE3-01", "FE6-06", "FE7-03", "GA1-09", "GA10-01", "GA6-03",
     "SC1-02", "SC1-03", "SC1-08", "SC1-09", "SC1-10",
-    "FE11-05", "AP1-02"
+    "FE11-05", "AP1-02", "FE5-16"
   ],
   "decisions": [
     {
@@ -285,6 +291,33 @@
       "files": "internal/gaea/context/{metrics,fork,store_file}.go（整删）、flow.go、manager.go；cache/runtime.go；agent/{agent,agent_config,tool_dispatch,execute_one}.go；boot/boot.go",
       "risk": "中：动的是上下文内核与派发器；L2 两种格式逐字节金样先行，删前删后一致",
       "accept": "internal/gaea/... 全树测试绿；三处反向变异均逮住；18 文件 +75 / −1653"
+    },
+    {
+      "id": "W2-06",
+      "commit": "36a112cc",
+      "refs": ["FE10-05"],
+      "title": "文学树 33 个零引用文件（旧 Composer 整条依赖链）",
+      "files": "frontend/src/wenxue/{components/composer,hooks,components,lib} 下 33 个文件 + ComposerAttachmentBar.uploads.test.tsx",
+      "risk": "low；29 个全仓零 import，其余 4 个只被这批死件自己引用",
+      "accept": "从两个真实入口重算可达性复核；tsc / knip / vitest（30 文件 216 例）绿；34 文件 −3024"
+    },
+    {
+      "id": "W2-07",
+      "commit": "d8a88c8f",
+      "refs": ["FE1-01"],
+      "title": "死绑定守卫的盲区（文学树三份名单副本喂出来的假命中）",
+      "files": "scripts/check-bindings-drift.ps1",
+      "risk": "low；只动守卫，不删绑定",
+      "accept": "修前报 StrataModelStop 假复活、在册死 0；修后在册死 10 名且无清册提示；反向两处（去一条登记→红；塞一个活名→请清册）"
+    },
+    {
+      "id": "W2-08",
+      "commit": "92c64f18",
+      "refs": ["FE11-07", "FE5-16"],
+      "title": "办公树 7 个零挂载孤儿文件 + d3-force 直依赖",
+      "files": "components/{ChatPanel,RelationGraph,SkillModal}、gaea/lib/workspaceExtension.ts、utils/{bookSearchHistory,text}.ts 及测试；package.json、pnpm-lock.yaml、eslint.config.js、utils/theme.ts、gaea/lib/sidebarRegistry.ts、test/logicEnvFiles.ts",
+      "risk": "low；components/ChatPanel.tsx 与在用的 settings/ChatPanel.tsx 同名，别误判",
+      "accept": "tsc / eslint 全量 / knip / frontend-e-check / vitest（34 文件 239 例）/ vite 构建绿；pnpm install --frozen-lockfile 过；20 文件 −2254"
     }
   ]
 }

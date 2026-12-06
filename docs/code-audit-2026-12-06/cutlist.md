@@ -2,7 +2,7 @@
 
 > 由 `machine/tools/cutlist.mjs` 从 `units/*.json` 与 `status.json` 渲染，**不手改**。
 > 改处置只改 `status.json`，然后 `node docs/code-audit-2026-12-06/machine/tools/cutlist.mjs .`。
-> 台账截至提交 `4a8ba1cb`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
+> 台账截至提交 `92c64f18`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
 
 ## 一、P0 台账
 
@@ -155,6 +155,9 @@
 | W2-03a | 文学树 8 个零调用绑定退役 | internal/app/wenxue_chat.go、wenxue_workspace.go；文学树映射 / 接口 / 认领 / mock | low；WenxuePinMaterial 降为未导出（建书自动固定仍调）；Commands / SlashArgs 经共享 Composer 注入是活的，保留 | 绑定面 651→643；tsc / 漂移闸绿 | `AP5-08` | `2c0bfbc7` |
 | W2-04 | provider 多后端时代的死件 | internal/gaea/provider/retry.go（整删）、provider.go | low；注册表里生产只剩 bridge 一个 kind | go build / vet / provider 包测试绿；6 文件 +6 / −918 | `GA7-06` | `a2fabab2` |
 | W2-05 | TCCA 只写不读的整链：指标账本、Fork、明细环、会话状态与编辑观察者 | internal/gaea/context/{metrics,fork,store_file}.go（整删）、flow.go、manager.go；cache/runtime.go；agent/{agent,agent_config,tool_dispatch,execute_one}.go；boot/boot.go | 中：动的是上下文内核与派发器；L2 两种格式逐字节金样先行，删前删后一致 | internal/gaea/... 全树测试绿；三处反向变异均逮住；18 文件 +75 / −1653 | `GA10-03` | `4a8ba1cb` |
+| W2-06 | 文学树 33 个零引用文件（旧 Composer 整条依赖链） | frontend/src/wenxue/{components/composer,hooks,components,lib} 下 33 个文件 + ComposerAttachmentBar.uploads.test.tsx | low；29 个全仓零 import，其余 4 个只被这批死件自己引用 | 从两个真实入口重算可达性复核；tsc / knip / vitest（30 文件 216 例）绿；34 文件 −3024 | `FE10-05` | `36a112cc` |
+| W2-07 | 死绑定守卫的盲区（文学树三份名单副本喂出来的假命中） | scripts/check-bindings-drift.ps1 | low；只动守卫，不删绑定 | 修前报 StrataModelStop 假复活、在册死 0；修后在册死 10 名且无清册提示；反向两处（去一条登记→红；塞一个活名→请清册） | `FE1-01` | `d8a88c8f` |
+| W2-08 | 办公树 7 个零挂载孤儿文件 + d3-force 直依赖 | components/{ChatPanel,RelationGraph,SkillModal}、gaea/lib/workspaceExtension.ts、utils/{bookSearchHistory,text}.ts 及测试；package.json、pnpm-lock.yaml、eslint.config.js、utils/theme.ts、gaea/lib/sidebarRegistry.ts、test/logicEnvFiles.ts | low；components/ChatPanel.tsx 与在用的 settings/ChatPanel.tsx 同名，别误判 | tsc / eslint 全量 / knip / frontend-e-check / vitest（34 文件 239 例）/ vite 构建绿；pnpm install --frozen-lockfile 过；20 文件 −2254 | `FE11-07` `FE5-16` | `92c64f18` |
 
 ### W1 里等拍板的条目
 
@@ -201,7 +204,6 @@
 - `FE9-13` 状态栏右键菜单是僵尸界面：两项永久禁用
 - `FE9-18` api.ts 过渡强转接口残留，绕过 bridge 类型
 - `FE10-16` DocxPreview 只读门控后留下约 500 行死编辑链
-- `FE11-07` 四个零挂载孤儿文件共 1540 行
 - `FE11-10` 语音健康卡「语音识别」恒显示失败：V1 残留
 - `GA5-15` 退役兜底残留：4 个零调用死符号
 - `GA6-07` 注释把 _feedback 画在记忆根下，与红线前提相反
@@ -221,9 +223,9 @@
 | `AP4-08` | 免拍板 | S | 检索入口 5 个零引用绑定，GaeaSummarizeFile 整条链已死 | internal/app/gaea_summarize.go:25,48 | ✓ 已修 `ec3b29bd` |
 | `AP5-08` | 免拍板 | M | 10 个零引用文学绑定可退役（3 件与办公同死） | internal/app/wenxue_workspace.go:1265-1708 | ✓ 已修 `2c0bfbc7` |
 | `AP6-04` | 免拍板 | S | CharacterSave 台词重生成分支恒不触发 | internal/app/characterlib_handler.go:121-136 | ✓ 已修 `60eced84` |
-| `FE1-01` | 免拍板 | S | 死绑定守卫被文学树名单喂饱，182 名零检出 | scripts/check-bindings-drift.ps1:103-105 | 进波前复核 |
+| `FE1-01` | 免拍板 | S | 死绑定守卫被文学树名单喂饱，182 名零检出 | scripts/check-bindings-drift.ps1:103-105 | ✓ 已修 `d8a88c8f` |
 | `FE1-02` | 需拍板 | M | 认领面 49 个零调用绑定无守卫，按空间成族 | frontend/src/gaea/lib/bridge/model.ts:16-18 | 待拍板  |
-| `FE10-05` | 免拍板 | S | 文学树 33 个零引用文件共 3019 行 | frontend/src/wenxue/components/composer/ComposerToolbar.tsx:1-240 | 进波前复核 |
+| `FE10-05` | 免拍板 | S | 文学树 33 个零引用文件共 3019 行 | frontend/src/wenxue/components/composer/ComposerToolbar.tsx:1-240 | ✓ 已修 `36a112cc` |
 | `GA7-06` | 免拍板 | S | provider包多后端时代死件约330行零调用 | internal/gaea/provider/retry.go:1-3 | ✓ 已修 `a2fabab2` |
 | `GA10-03` | 免拍板 | M | TCCA 内核半数仅测试在养，注释称控制器在用 | internal/gaea/cache/runtime.go:282-283 | ✓ 已修 `4a8ba1cb` |
 | `SC1-04` | 免拍板 | S | internal/style 整包零使用方（已核实） | internal/style/profile.go:49-65 | ✓ 已修 `21078ae2` |
