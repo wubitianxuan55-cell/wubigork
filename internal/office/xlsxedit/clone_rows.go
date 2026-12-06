@@ -288,9 +288,10 @@ func applyCloneRows(f *excelize.File, op Op) (string, error) {
 		return "", err
 	}
 	maxCol := coords[3]
-	// 源块快照：值、公式、样式、行属性，插入前读。
+	// 源块快照：值、类型、公式、样式、行属性，插入前读。
 	type cellSnap struct {
 		formula, raw string
+		typ          excelize.CellType
 		styleID      int
 	}
 	snaps := map[[2]int]cellSnap{}
@@ -300,6 +301,7 @@ func applyCloneRows(f *excelize.File, op Op) (string, error) {
 			s := cellSnap{}
 			s.formula, _ = f.GetCellFormula(op.Sheet, axis)
 			s.raw, _ = f.GetCellValue(op.Sheet, axis, excelize.Options{RawCellValue: true})
+			s.typ, _ = f.GetCellType(op.Sheet, axis)
 			s.styleID, _ = f.GetCellStyle(op.Sheet, axis)
 			if s.formula != "" || s.raw != "" || s.styleID != 0 {
 				snaps[[2]int{r - from, c}] = s
@@ -356,7 +358,7 @@ func applyCloneRows(f *excelize.File, op Op) (string, error) {
 						return "", err
 					}
 				case s.raw != "":
-					if err := f.SetCellValue(op.Sheet, axis, typedCellValue(s.raw)); err != nil {
+					if err := f.SetCellValue(op.Sheet, axis, cellWriteValue(s.raw, s.typ)); err != nil {
 						return "", err
 					}
 				}
@@ -413,18 +415,4 @@ func mustMerges(f *excelize.File, sheet string) []excelize.MergeCell {
 		return nil
 	}
 	return ms
-}
-
-// typedCellValue 原始值文本还原成带类型的值（数值保数值，TRUE/FALSE 保布尔）。
-func typedCellValue(raw string) interface{} {
-	if n, err := strconv.ParseFloat(raw, 64); err == nil {
-		return n
-	}
-	switch strings.ToUpper(raw) {
-	case "TRUE":
-		return true
-	case "FALSE":
-		return false
-	}
-	return raw
 }

@@ -503,6 +503,121 @@ func TestApplyOps_AddColumnFormulaAndValue(t *testing.T) {
 	}
 }
 
+// TestApplyOps_SortAndCopyKeepTextNumbersAsText —— 文本型数字格（定额编码、证件号）
+// 排序 / 复制后必须仍是文本（2026-12-06 审计 OF1-01）：写回此前只看「原始值能否
+// ParseFloat」，带前导零的编码变成 40205017001，18 位证件号经 float64 末位失真。
+func TestApplyOps_SortAndCopyKeepTextNumbersAsText(t *testing.T) {
+	path := buildBase(t)
+	f0, err := excelize.OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for axis, text := range map[string]string{"C2": "040205017001", "C3": "110101199001011234", "C4": "007"} {
+		if err := f0.SetCellStr("数据", axis, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f0.NewSheet("副本"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f0.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f0.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// B 降序后行序为：广州(007) → 上海(18 位) → 北京(定额编码)。
+	if _, err := ApplyOps(path, []Op{{Type: "sort", Sheet: "数据", By: []SortKey{{Column: "B", Order: "desc"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	for axis, want := range map[string]string{"C2": "007", "C3": "110101199001011234", "C4": "040205017001"} {
+		if got := readValue(t, path, "数据", axis); got != want {
+			t.Errorf("排序后 %s = %q，文本型数字被改写（want %q）", axis, got, want)
+		}
+	}
+
+	// 原始值复制与显示值复制都保持文本。
+	for _, values := range []bool{false, true} {
+		to := "副本!A1"
+		if values {
+			to = "副本!A6"
+		}
+		if _, err := ApplyOps(path, []Op{{Type: "copy_range", Sheet: "数据", Range: "A1:C4", To: to, Values: values}}); err != nil {
+			t.Fatalf("copy_range values=%v: %v", values, err)
+		}
+		off := 0
+		if values {
+			off = 5
+		}
+		for i, want := range []string{"007", "110101199001011234", "040205017001"} {
+			axis, _ := excelize.CoordinatesToCellName(3, 2+i+off)
+			if got := readValue(t, path, "副本", axis); got != want {
+				t.Errorf("copy_range values=%v 后 副本!%s = %q，want %q", values, axis, got, want)
+			}
+		}
+	}
+}
+
+// TestApplyOps_CloneRowsKeepsTextAndBoolType 克隆行块同样按源格类型写回：文本格的
+// 定额编码不变数值，布尔格不变 1/0（审计 OF1-01 同根）。
+func TestApplyOps_CloneRowsKeepsTextAndBoolType(t *testing.T) {
+	path := buildBase(t)
+	f0, err := excelize.OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f0.SetCellStr("数据", "C2", "040205017001"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f0.SetCellBool("数据", "D2", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f0.Save(); err != nil {
+		t.Fatal(err)
+	}
+	f0.Close()
+
+	if _, err := ApplyOps(path, []Op{{Type: "clone_rows", Sheet: "数据", Row: 2, BlockRows: 1, Count: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readValue(t, path, "数据", "C3"); got != "040205017001" {
+		t.Errorf("克隆后 C3 = %q，文本型数字被改写（want \"040205017001\"）", got)
+	}
+	if got := readValue(t, path, "数据", "D3"); got != "TRUE" {
+		t.Errorf("克隆后 D3 = %q，布尔格被写成数值（want \"TRUE\"）", got)
+	}
+}
+
+func TestApplyOps_SortKeepsBoolType(t *testing.T) {
+	path := buildBase(t)
+	f0, err := excelize.OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 布尔列两头对放：B 降序后第 2、4 行互换（第 3 行不动），布尔格跟着行走。
+	if err := f0.SetCellBool("数据", "C2", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := f0.SetCellBool("数据", "C4", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f0.Save(); err != nil {
+		t.Fatal(err)
+	}
+	f0.Close()
+
+	if _, err := ApplyOps(path, []Op{{Type: "sort", Sheet: "数据", By: []SortKey{{Column: "B", Order: "desc"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readValue(t, path, "数据", "C2"); got != "TRUE" {
+		t.Errorf("排序后 C2 = %q，布尔格被写成数值（want \"TRUE\"）", got)
+	}
+	if got := readValue(t, path, "数据", "C4"); got != "FALSE" {
+		t.Errorf("排序后 C4 = %q，布尔格被写成数值（want \"FALSE\"）", got)
+	}
+}
+
 func TestApplyOps_CopyRangeValues(t *testing.T) {
 	path := buildBase(t)
 	f0, err := excelize.OpenFile(path)

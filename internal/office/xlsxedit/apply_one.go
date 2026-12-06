@@ -1085,11 +1085,7 @@ func applySort(f *excelize.File, op Op) (string, error) {
 				if err := f.SetCellFormula(op.Sheet, axis, strings.TrimPrefix(adjustRowRefs(cv.formula, delta), "=")); err != nil {
 					return "", err
 				}
-			} else if n, err := strconv.ParseFloat(cv.raw, 64); err == nil && cv.raw != "" {
-				if err := f.SetCellValue(op.Sheet, axis, n); err != nil {
-					return "", err
-				}
-			} else if err := f.SetCellValue(op.Sheet, axis, cv.raw); err != nil {
+			} else if err := f.SetCellValue(op.Sheet, axis, cellWriteValue(cv.raw, cv.typ)); err != nil {
 				return "", err
 			}
 			if writes++; writes > maxCellsPerOp {
@@ -1277,11 +1273,19 @@ func applyCopyRange(f *excelize.File, op Op) (string, error) {
 
 // copyCellValue 读源格要复制的值：缺省按原始值保类型（数值→float64）；
 // 公式格无独立原始值，取显示值（数值形态保数值）。values=true 按显示值。
+// 文本格（定额编码、证件号）两种模式都保持字符串——见 cellWriteValue。
 func copyCellValue(f *excelize.File, sheet, axis string, display bool) (interface{}, error) {
+	t, terr := f.GetCellType(sheet, axis)
+	if terr != nil {
+		t = excelize.CellTypeUnset
+	}
 	if display {
 		disp, err := f.GetCellValue(sheet, axis)
 		if err != nil {
 			return nil, err
+		}
+		if textCell(t) {
+			return disp, nil
 		}
 		if n, perr := strconv.ParseFloat(strings.TrimSpace(disp), 64); perr == nil && disp != "" {
 			return n, nil
@@ -1303,8 +1307,30 @@ func copyCellValue(f *excelize.File, sheet, axis string, display bool) (interfac
 	if err != nil {
 		return nil, err
 	}
-	if n, perr := strconv.ParseFloat(raw, 64); perr == nil && raw != "" {
-		return n, nil
+	return cellWriteValue(raw, t), nil
+}
+
+// textCell 源格是否文本型（共享字符串 / 内联字符串）。
+func textCell(t excelize.CellType) bool {
+	return t == excelize.CellTypeSharedString || t == excelize.CellTypeInlineString
+}
+
+// cellWriteValue 把读到的原始值按源格类型还原成写回用的值（sort / copy_range /
+// clone_rows 共用）。此前只看「能否 ParseFloat」（2026-12-06 审计 OF1-01）：
+//   - 文本格：定额编码「040205017001」排序、复制、克隆后变「40205017001」，
+//     18 位证件号末三位失真 → 文本一律保持字符串；
+//   - 布尔格原始值是 "1"/"0" → 写回成数值 → 按布尔写；
+//
+// 其余类型（数值、日期、错误、公式结果）沿用「数值形态保数值」的口径。
+func cellWriteValue(raw string, typ excelize.CellType) interface{} {
+	switch {
+	case textCell(typ):
+		return raw
+	case typ == excelize.CellTypeBool:
+		return raw == "1" || strings.EqualFold(raw, "TRUE")
 	}
-	return raw, nil
+	if n, err := strconv.ParseFloat(raw, 64); err == nil && raw != "" {
+		return n
+	}
+	return raw
 }
