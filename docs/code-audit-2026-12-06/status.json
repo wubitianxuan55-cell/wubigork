@@ -1,6 +1,6 @@
 {
   "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
-  "head": "34bc4142",
+  "head": "dbcda565",
   "fixed": {
     "GA1-01": { "commit": "10f952aa", "note": "预执行协程改取会话快照" },
     "GA3-01": { "commit": "b1a1aaf5", "note": "proposal_update / proposal_export 补绑工作区" },
@@ -54,7 +54,12 @@
     "OF1-13": { "commit": "75ff5819", "note": "internal/office 根包只剩 aliases.go 一层转发，整文件删除" },
     "GA6-06": { "commit": "7a7fea2f", "note": "semantic.Store 的 Search / SearchMany / Coverage / VectorsOf、db.WithTransaction、feedback.StatusLabel、包级 sessionquery.FormatHits 删除；DocOf 被误删的注释补回" },
     "GA4-19": { "commit": "1411dec4", "note": "点名的孤儿 / 错位注释逐处归位或删除（command.go 那处 10-02 一轮已改）；sandbox 包注释、SkillsConfig 的技能根目录说法、splitFrontmatter 的解析器路径三处与代码不符的已改。审计漏报一个：Controller.Submit 本身全仓零调用（连测试都没有），doc 里说的 HTTP/SSE 调用方早已不存在——方法删除，文件改名 controller_slash.go；slash.go 文件尾 managementNotice 的遗注释一并删。没加审计建议的 revive 规则（新增门禁，会牵出全仓存量，另议）" },
-    "GA10-13": { "commit": "34bc4142", "note": "ctxFrags 通路、三阶段裁剪、随之只写不读的裁剪记账（OriginalBytes / RetainedBytes / Review.TrimmedBytes）与 context/fragment.go 整套 T6 碎片契约删除；ApplyBudget 收成「两条不可裁剪条目合计超预算即拒」。顺带修 actionBody 用 s[:2048] 截断切出半个 UTF-8 字符的真缺陷。没动：ReviewSystemPrompt 第 1 条括号里的「工具输出、框架注入等」——这两类内容现在不可能出现在评审输入里，但改提示词属于行为调整" }
+    "GA10-13": { "commit": "34bc4142", "note": "ctxFrags 通路、三阶段裁剪、随之只写不读的裁剪记账（OriginalBytes / RetainedBytes / Review.TrimmedBytes）与 context/fragment.go 整套 T6 碎片契约删除；ApplyBudget 收成「两条不可裁剪条目合计超预算即拒」。顺带修 actionBody 用 s[:2048] 截断切出半个 UTF-8 字符的真缺陷。没动：ReviewSystemPrompt 第 1 条括号里的「工具输出、框架注入等」——这两类内容现在不可能出现在评审输入里，但改提示词属于行为调整" },
+    "AP4-16": { "commit": "3d062c3a", "note": "gaea_handler.go 的 gaeaLevelName 重复注释删除。审计点名的另外两处（gaea_ui_extra.go）已随 W1-05 死绑定删除，不复存在" },
+    "SC1-20": { "commit": "3d062c3a", "note": "chat/store.go 两处：AppendMessage 的 RETURNING 注释改成与代码一致（seq 仍由 INSERT 子查询分配，RETURNING 只取回）；ListMessages 注释挪回自己的函数。审计点名的 internal/project 两处已随 W1-07 删除，不复存在" },
+    "AP5-17": { "commit": "5207bbc5", "note": "wenxueDropTuwenKeywordHits / wenxueDropTuwenFileHits / wenxuePathInTuwenRoot 删除：keyword 与 files 两组的 Path 都是办公工作区相对路径，谓词的相对分支恒返回 false，生产上一条命中也没摘过。换成把「Path 恒为工作区相对路径、不越出根」钉在 wssearch 与 fileindex.Scan 的用例上（变异验证过）。遗留转 D14：办公工作区若把图文根整个包进来，书稿会以相对路径进索引——被删的过滤对这种情况本来也挡不住" },
+    "AP2-12": { "commit": "908b0f45", "note": "轻语引擎选择器九个方法、旧子进程 TTS 桩六个、GetEngineList、injectChatSearchResult 删除；whisper.Orchestrator 三个只有死方法读写的字段删除，WhisperGetState 连带去掉恒为空串的 engineID 键；persistWhisperState 与 localEngineProc.set 挪进测试文件。与审计出入：localEngineProc.set 不是「无调用方」，有一个测试在用（伪造登记态）。审计漏报：gen_bindings 的 excludedBindings 116 个名字里 54 个早已连方法体一起删除，一并除名（名单 116 → 46），绑定面 643 不变" },
+    "AI1-11": { "commit": "dbcda565", "note": "EmotionTTSParamsMap 与 GetEmotionVoiceParams 原样下沉进 internal/tts，GaeaTTSVoiceParams 改调 tts 包（输出不变）；描述型参数映射、人格修饰、VoiceRuntimeConfig 一族、死的那份 WAV 封装删除，internal/voice 根包不复存在（目录下只剩 native / realtime 两个子包）。没有照审计说的把 breeze_stream_handler.go 改用 voice 导出的 WAV 封装——活的只有 app 那一份，删掉死的就不重复了" }
   },
   "partial": {
     "FE5-16": { "commit": "92c64f18", "note": "文件部分已做：workspaceExtension / bookSearchHistory / utils/text 三个文件与测试删除（连带删 sidebarRegistry.getFileViewerRegistrations、theme.RELATION_LABELS、eslint 两条过期豁免）。审计说 characterStatus.ts 也零引用不成立——CharacterLibEditor 在用。余下未做：manifests.ts 15 个只被测试引用的导出、五个无人消费的 hook 返回值（useBridgeWatch 的 alive 等）" },
@@ -82,7 +87,8 @@
     "SC1-02", "SC1-03", "SC1-08", "SC1-09", "SC1-10",
     "FE11-05", "AP1-02", "FE5-16",
     "GA1-12", "GA3-15", "GA2-15", "GA9-19", "GA10-07", "GA10-08", "GA10-18", "GA5-16", "OF1-13",
-    "GA6-06", "GA4-12", "GA4-14", "GA4-19", "GA10-13"
+    "GA6-06", "GA4-12", "GA4-14", "GA4-19", "GA10-13",
+    "AP4-16", "SC1-20", "AP5-17", "AP2-12", "AI1-11"
   ],
   "decisions": [
     {
@@ -188,6 +194,14 @@
       "fact": "前端 296 对文件 59377 行：186 件代码等价（152 件逐字节相同）、40 件真分叉、31 件文学独有；另有 12 处办公修复没镜像到文学树（漏同步）。后端 25 对孪生函数：16 对只差一个根解析函数，3 对已漂移。",
       "advice": "按计划默认：本战役做漂移守卫 + 后端孪生收敛 + 补齐漏同步；前端整树收敛先出设计方案给你过目。",
       "default": "守卫 + 后端收敛 + 补漏同步；前端出方案"
+    },
+    {
+      "id": "D14",
+      "title": "办公工作区包住图文根时，书稿会进办公索引",
+      "members": ["AP5-17"],
+      "fact": "办公文件索引与关键词检索只扫办公工作区，命中的是相对路径；图文根是固定目录 C:\\AI\\tuwen。两边不重叠时互不相干。但办公工作区是可以随便选的——选成 C:\\AI，或选成某本书的目录，书稿就会以相对路径进办公索引，统一搜索搜得到。原「tuwen 命中摘除」过滤对相对路径恒放行，从来没有挡过这种情况（5207bbc5 已删）。",
+      "advice": "在索引入口按绝对路径排除图文根：fileIndexTaskHandler 拿到扫描结果后丢掉落在图文根内的文件，wssearch 同口径。十几行，加一条「工作区 = C:\\AI 时书稿不进索引」的用例。代价：若你确实想把一本书的目录当办公工作区搜，文件搜索会对它返回空——这与「跨板块搜索永远不吐 tuwen」的既定口径一致。",
+      "default": "做（等令）；不做也行，现状只是把一直存在的口子说清楚了"
     }
   ],
   "cuts": [
@@ -388,6 +402,42 @@
       "files": "internal/gaea/guardian/{evidence,review}.go；internal/gaea/context/fragment.go 与测试（整删）；config/config.go 注释",
       "risk": "中：授权评审器。生产路径逐字节不变；顺带修参数回放截断切出半个 UTF-8 字符",
       "accept": "guardian / context / control / config 四包测试绿；新用例五个变异全逮住；6 文件 +110 / −394"
+    },
+    {
+      "id": "W2-15a",
+      "commit": "3d062c3a",
+      "refs": ["AP4-16", "SC1-20"],
+      "title": "成批补注释留下的重复行与错位注释",
+      "files": "internal/app/gaea_handler.go、internal/chat/store.go",
+      "risk": "纯注释；审计点名的七处里五处已随 W1 的刀删除",
+      "accept": "chat 包测试绿；2 文件 +3 / −4"
+    },
+    {
+      "id": "W2-15b",
+      "commit": "5207bbc5",
+      "refs": ["AP5-17"],
+      "title": "统一搜索的 tuwen 过滤是空转——删除，改成把路径契约钉在用例上",
+      "files": "internal/app/wenxue_privacy.go、gaea_unified_search.go 与三个测试文件",
+      "risk": "统一检索输出逐字节不变；隐私相关，遗留转 D14",
+      "accept": "app 包整包 golangci 0 issues；TestWorkspaceSearchHits / WenxuePrivacy* / UnifiedSearch* 绿；Scan 改绝对路径的变异被逮住；5 文件 +22 / −79"
+    },
+    {
+      "id": "W2-15c",
+      "commit": "908b0f45",
+      "refs": ["AP2-12"],
+      "title": "未绑定的死方法：轻语引擎选择器、旧 TTS 桩；摘除名单 54 个僵尸名",
+      "files": "internal/app/whisper_handler.go、tts_handler.go、chat_search_adapter.go、local_engine_proc.go 与测试；internal/whisper/orchestrator.go；scripts/gen_bindings/main.go 与重出的 bindings_completeness_test.go",
+      "risk": "WhisperGetState 返回少一个恒为空串的 engineID 键（前端无读取方）；绑定面 643 不变",
+      "accept": "app / whisper / gen_bindings 三处 vet 与 lint 0 issues；whisper 全树测试绿；app 包六组用例绿；11 文件 +58 / −328"
+    },
+    {
+      "id": "W2-15d",
+      "commit": "dbcda565",
+      "refs": ["AI1-11"],
+      "title": "voice 根包只剩一个活函数——情绪参数预设表下沉 tts，根包删除",
+      "files": "internal/tts/emotion_params.go（新）；internal/voice 根包五个文件整删、一个测试搬进 tts；internal/app/tts_handler.go",
+      "risk": "GaeaTTSVoiceParams 输出不变；语音管线未动",
+      "accept": "tts、voice/native、voice/realtime 测试绿；app 与 tts 包 lint 0 issues；8 文件 +61 / −474"
     }
   ]
 }

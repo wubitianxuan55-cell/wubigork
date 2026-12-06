@@ -2,7 +2,7 @@
 
 > 由 `machine/tools/cutlist.mjs` 从 `units/*.json` 与 `status.json` 渲染，**不手改**。
 > 改处置只改 `status.json`，然后 `node docs/code-audit-2026-12-06/machine/tools/cutlist.mjs .`。
-> 台账截至提交 `34bc4142`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
+> 台账截至提交 `dbcda565`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
 
 ## 一、P0 台账
 
@@ -131,6 +131,13 @@
 - **建议**：按计划默认：本战役做漂移守卫 + 后端孪生收敛 + 补齐漏同步；前端整树收敛先出设计方案给你过目。
 - **默认**：守卫 + 后端收敛 + 补漏同步；前端出方案
 
+### D14 · 办公工作区包住图文根时，书稿会进办公索引
+
+- **条目**：`AP5-17`
+- **事实**：办公文件索引与关键词检索只扫办公工作区，命中的是相对路径；图文根是固定目录 C:\AI\tuwen。两边不重叠时互不相干。但办公工作区是可以随便选的——选成 C:\AI，或选成某本书的目录，书稿就会以相对路径进办公索引，统一搜索搜得到。原「tuwen 命中摘除」过滤对相对路径恒放行，从来没有挡过这种情况（5207bbc5 已删）。
+- **建议**：在索引入口按绝对路径排除图文根：fileIndexTaskHandler 拿到扫描结果后丢掉落在图文根内的文件，wssearch 同口径。十几行，加一条「工作区 = C:\AI 时书稿不进索引」的用例。代价：若你确实想把一本书的目录当办公工作区搜，文件搜索会对它返回空——这与「跨板块搜索永远不吐 tuwen」的既定口径一致。
+- **默认**：做（等令）；不做也行，现状只是把一直存在的口子说清楚了
+
 ## 三、已排刀单（已逐条对源码复核）
 
 ### W1
@@ -164,6 +171,10 @@
 | W2-12 | 任务调度器纯死码：三个退役 Kind 常量、只建不用的全局信号量、预留字段、遮蔽内建的 min | internal/gaea/tasks/tasks.go、internal/app/gaea_tasks.go 与五个测试文件 | low；不改行为 | tasks 包全量测试、app 包任务相关七个用例绿；7 文件 +58 / −65 | `GA4-14` | `3b0987a1` |
 | W2-13 | 拆文件遗留的孤儿注释归位；Controller.Submit 零调用删除 | internal/gaea/control（六个文件，controller_submit.go 改名 controller_slash.go）、sandbox、config/config.go、skill/skill.go | low；纯注释 + 删一个无调用方的方法 | control / sandbox / config / skill 四包测试绿；11 文件 +29 / −80 | `GA4-19` | `1411dec4` |
 | W2-14 | guardian 评审证据包的上下文分源恒为空：删 ctxFrags 通路与 T6 碎片契约 | internal/gaea/guardian/{evidence,review}.go；internal/gaea/context/fragment.go 与测试（整删）；config/config.go 注释 | 中：授权评审器。生产路径逐字节不变；顺带修参数回放截断切出半个 UTF-8 字符 | guardian / context / control / config 四包测试绿；新用例五个变异全逮住；6 文件 +110 / −394 | `GA10-13` | `34bc4142` |
+| W2-15a | 成批补注释留下的重复行与错位注释 | internal/app/gaea_handler.go、internal/chat/store.go | 纯注释；审计点名的七处里五处已随 W1 的刀删除 | chat 包测试绿；2 文件 +3 / −4 | `AP4-16` `SC1-20` | `3d062c3a` |
+| W2-15b | 统一搜索的 tuwen 过滤是空转——删除，改成把路径契约钉在用例上 | internal/app/wenxue_privacy.go、gaea_unified_search.go 与三个测试文件 | 统一检索输出逐字节不变；隐私相关，遗留转 D14 | app 包整包 golangci 0 issues；TestWorkspaceSearchHits / WenxuePrivacy* / UnifiedSearch* 绿；Scan 改绝对路径的变异被逮住；5 文件 +22 / −79 | `AP5-17` | `5207bbc5` |
+| W2-15c | 未绑定的死方法：轻语引擎选择器、旧 TTS 桩；摘除名单 54 个僵尸名 | internal/app/whisper_handler.go、tts_handler.go、chat_search_adapter.go、local_engine_proc.go 与测试；internal/whisper/orchestrator.go；scripts/gen_bindings/main.go 与重出的 bindings_completeness_test.go | WhisperGetState 返回少一个恒为空串的 engineID 键（前端无读取方）；绑定面 643 不变 | app / whisper / gen_bindings 三处 vet 与 lint 0 issues；whisper 全树测试绿；app 包六组用例绿；11 文件 +58 / −328 | `AP2-12` | `908b0f45` |
+| W2-15d | voice 根包只剩一个活函数——情绪参数预设表下沉 tts，根包删除 | internal/tts/emotion_params.go（新）；internal/voice 根包五个文件整删、一个测试搬进 tts；internal/app/tts_handler.go | GaeaTTSVoiceParams 输出不变；语音管线未动 | tts、voice/native、voice/realtime 测试绿；app 与 tts 包 lint 0 issues；8 文件 +61 / −474 | `AI1-11` | `dbcda565` |
 
 ### W1 里等拍板的条目
 
