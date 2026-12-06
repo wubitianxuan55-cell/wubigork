@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -412,17 +411,6 @@ func (h *Host) writeWorkspaceUpload(cwd, dir, relativePath string, body io.Reade
 	return target, info.Size(), nil
 }
 
-// sameSpelling 是 Windows 自己比较两条路径拼写的办法：扩展长度前缀不算名字，
-// 大小写自由。只在卷回答不了 inode 时（FAT/exFAT、部分网络共享）走到这里。
-func sameSpelling(a, b string) bool {
-	strip := func(value string) string { return strings.TrimPrefix(value, `\\?\`) }
-	left, right := strip(a), strip(b)
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(left, right)
-	}
-	return left == right
-}
-
 // isWorkspaceRoot 判 target 是否就是会话根目录。只比拼写不够：一条大小写变体、
 // 一个 \\?\ 前缀、一个 8.3 短名、一个映射盘符都曾走过字符串比较把「删这一行」
 // 变成「递归删整个项目」。dev+ino 是文件系统自己的身份，不看拼写。lstat 是
@@ -432,7 +420,7 @@ func isWorkspaceRoot(target, root string) bool {
 	entry, entryErr := os.Lstat(target)
 	base, baseErr := os.Lstat(root)
 	if entryErr != nil || baseErr != nil {
-		return sameSpelling(target, root)
+		return samePathIdentity(target, root)
 	}
 	return os.SameFile(entry, base)
 }

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/gaea/gaea/internal/gaea/wspath"
 )
 
 // resolveTarget 是全部文件路由共用的路径解析原语：相对目标拼到会话 cwd 下，
@@ -44,47 +46,21 @@ func resolveTarget(cwd, target string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !withinDir(root, absolute) {
+	if !wspath.Within(root, absolute) {
 		return "", newError("forbidden", "target is outside the session workspace", http.StatusForbidden)
 	}
-	rootReal, err := filepath.EvalSymlinks(root)
+	rootReal, err := wspath.RealPath(root)
 	if err != nil {
 		return "", fsError("cannot resolve workspace root: %v", err)
 	}
-	targetReal, err := resolveRealPath(absolute)
+	targetReal, err := wspath.RealPath(absolute)
 	if err != nil {
 		return "", fsError("cannot resolve target: %v", err)
 	}
-	if !withinDir(rootReal, targetReal) {
+	if !wspath.Within(rootReal, targetReal) {
 		return "", newError("forbidden", "target resolves outside the session workspace", http.StatusForbidden)
 	}
 	return absolute, nil
-}
-
-// resolveRealPath walks up to the nearest existing parent, resolves symlinks on
-// that existing prefix, then appends the not-yet-created suffix. The returned
-// path is an absolute lexical-real hybrid suitable only for a containment check.
-func resolveRealPath(path string) (string, error) {
-	current := path
-	suffix := make([]string, 0, 4)
-	for {
-		real, err := filepath.EvalSymlinks(current)
-		if err == nil {
-			for index := len(suffix) - 1; index >= 0; index-- {
-				real = filepath.Join(real, suffix[index])
-			}
-			return real, nil
-		}
-		if !os.IsNotExist(err) {
-			return "", err
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return "", err
-		}
-		suffix = append(suffix, filepath.Base(current))
-		current = parent
-	}
 }
 
 func hasLeadingSeparator(path string) bool {
@@ -124,21 +100,12 @@ func parentOf(path string) *string {
 	return &parent
 }
 
-// withinDir 报告 path 是否落在 dir 之下（词法比较；Windows 大小写不敏感）。
-func withinDir(dir, path string) bool {
-	rel, err := filepath.Rel(dir, path)
-	if err != nil {
-		return false
-	}
-	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return false
-	}
-	return true
-}
-
-// samePathIdentity 是比较两条绝对检出根用的平台身份：Windows 大小写自由。
+// samePathIdentity 是比较两条绝对检出根用的平台身份：Windows 大小写自由，
+// 扩展长度前缀（\\?\）不算名字（2026-12 审计 GA9-03：与 ops.go 的
+// sameSpelling 合并为单源）。
 func samePathIdentity(a, b string) bool {
-	a, b = filepath.Clean(a), filepath.Clean(b)
+	strip := func(value string) string { return strings.TrimPrefix(value, `\\?\`) }
+	a, b = strip(filepath.Clean(a)), strip(filepath.Clean(b))
 	if runtime.GOOS == "windows" {
 		return strings.EqualFold(a, b)
 	}

@@ -2,6 +2,7 @@ package sidebarhost
 
 import (
 	"context"
+	"github.com/gaea/gaea/internal/gaea/wspath"
 	"math"
 	"net/http"
 	"os"
@@ -135,16 +136,16 @@ func (h *Host) withinRegisteredRoots(path string) bool {
 	if err != nil {
 		return false
 	}
-	targetReal, realErr := resolveRealPath(absolute)
+	targetReal, realErr := wspath.RealPath(absolute)
 	for _, root := range h.roots.snapshot() {
-		if withinDir(root, absolute) {
+		if wspath.Within(root, absolute) {
 			return true
 		}
 		if realErr != nil {
 			continue
 		}
-		rootReal, err := filepath.EvalSymlinks(root)
-		if err == nil && withinDir(rootReal, targetReal) {
+		rootReal, err := wspath.RealPath(root)
+		if err == nil && wspath.Within(rootReal, targetReal) {
 			return true
 		}
 	}

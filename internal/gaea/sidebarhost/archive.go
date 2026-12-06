@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/gaea/gaea/internal/gaea/wspath"
 	"io"
 	"net/http"
 	"net/url"
@@ -161,7 +162,7 @@ func (h *Host) collectArchiveMembers(cwd string, paths []string) ([]archiveMembe
 	if err != nil {
 		return nil, badRequest("invalid workspace root")
 	}
-	rootReal, err := filepath.EvalSymlinks(rootAbs)
+	rootReal, err := wspath.RealPath(rootAbs)
 	if err != nil {
 		return nil, fsError("cannot resolve workspace root")
 	}
@@ -175,14 +176,20 @@ func (h *Host) collectArchiveMembers(cwd string, paths []string) ([]archiveMembe
 		if err != nil {
 			return nil, err
 		}
-		if !withinDir(rootAbs, target) {
+		if !wspath.Within(rootAbs, target) {
 			return nil, newError("forbidden", "archive path is outside the session workspace", http.StatusForbidden)
 		}
-		targetReal, err := filepath.EvalSymlinks(target)
+		// 存在性是 archive 的前置（打包的是已存在的成员）。旧实现靠
+		// EvalSymlinks 的 ENOENT 顺带给出；RealPath 对不存在的路径按
+		// 「最近存在祖先」设计为成功，这里显式补回（审计 GA9-03 用例）。
+		if _, err := os.Stat(target); err != nil {
+			return nil, fileReadError(target, err)
+		}
+		targetReal, err := wspath.RealPath(target)
 		if err != nil {
 			return nil, fileReadError(target, err)
 		}
-		if !withinDir(rootReal, targetReal) {
+		if !wspath.Within(rootReal, targetReal) {
 			return nil, newError("forbidden", "archive path resolves outside the session workspace", http.StatusForbidden)
 		}
 		err = filepath.WalkDir(targetReal, func(path string, entry os.DirEntry, walkErr error) error {

@@ -2,6 +2,7 @@ package sidebarhost
 
 import (
 	"context"
+	"github.com/gaea/gaea/internal/gaea/wspath"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -37,7 +38,7 @@ func (h *Host) gitCwdOf(p payload) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if h.opts.RequireRegisteredRoot && !withinDir(base, resolved) {
+	if h.opts.RequireRegisteredRoot && !wspath.Within(base, resolved) {
 		return "", newError("forbidden", "git worktree is outside the session workspace", http.StatusForbidden)
 	}
 	return resolved, nil
@@ -65,7 +66,7 @@ func (h *Host) repoRootOf(p payload, cwd string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if h.opts.RequireRegisteredRoot && !withinDir(cwd, root) {
+	if h.opts.RequireRegisteredRoot && !wspath.Within(cwd, root) {
 		return "", newError("forbidden", "git repository is outside the session workspace", http.StatusForbidden)
 	}
 	return root, nil

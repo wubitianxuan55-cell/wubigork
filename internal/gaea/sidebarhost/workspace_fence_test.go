@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -115,5 +116,26 @@ func TestStrictWorkspaceFencesExternalReveal(t *testing.T) {
 	}
 	if len(opened) != 1 || opened[0] != "reveal:"+inside {
 		t.Fatalf("opened = %v", opened)
+	}
+}
+
+// TestStrictWorkspaceRejectsJunctionEscape 目录联接逃逸：mklink /J 不需要管理员
+// 权限（与 symlink 不同），而当前 Windows 运行时的 filepath.EvalSymlinks 不解析
+// 联接——旧自写 realpath 由此放行，wspath.RealPath
+// （GetFinalPathNameByHandle）解析（2026-12 审计 GA9-03）。
+func TestStrictWorkspaceRejectsJunctionEscape(t *testing.T) {
+	h := newStrictWorkspaceHost(t, nil)
+	root := t.TempDir()
+	h.SetSessionRoot("s", root)
+	outsideDir := t.TempDir()
+	writeFile(t, filepath.Join(outsideDir, "outside.txt"), "secret")
+
+	link := filepath.Join(root, "junction")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, outsideDir).CombinedOutput(); err != nil {
+		t.Skipf("skip junction assertion: %v (%s)", err, out)
+	}
+	r := call(t, h, "fs.read", map[string]any{"sessionId": "s", "path": "junction/outside.txt"})
+	if r.status != http.StatusForbidden || code(t, r) != "forbidden" {
+		t.Fatalf("junction escape = %d %s", r.status, r.raw)
 	}
 }

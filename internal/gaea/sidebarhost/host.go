@@ -26,6 +26,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fsnotify/fsnotify"
+	"github.com/gaea/gaea/internal/gaea/wspath"
 	"github.com/gorilla/websocket"
 )
 
@@ -946,7 +947,7 @@ func (h *Host) serveHTML(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if !withinDir(cwd, absolute) {
+	if !wspath.Within(cwd, absolute) {
 		writeError(w, newError("forbidden", "path is outside the session workspace", http.StatusForbidden))
 		return
 	}

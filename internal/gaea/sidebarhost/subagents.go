@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/gaea/gaea/internal/gaea/wspath"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -202,7 +203,7 @@ func (h *Host) PushAgentOpenForSession(sessionID, kind, target, title string) er
 		if err != nil {
 			return err
 		}
-		if !withinDir(cwd, absolute) {
+		if !wspath.Within(cwd, absolute) {
 			return fmt.Errorf("target is outside the session workspace")
 		}
 		info, err := osStat(absolute)
@@ -226,7 +227,7 @@ func (h *Host) PushAgentOpenForSession(sessionID, kind, target, title string) er
 			} else if !info.IsDir() {
 				return fmt.Errorf("target is not a file or folder")
 			}
-			if !withinDir(cwd, absolute) {
+			if !wspath.Within(cwd, absolute) {
 				return fmt.Errorf("target parent is outside the session workspace")
 			}
 			wireKind = "folder"
