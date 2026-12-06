@@ -99,7 +99,7 @@ describe('voice AudioWorklet 采样率兼容', () => {
     expect(after[after.length - 1].__gaeaPlayLevel).toBe(0)
   })
 
-  it('sink 诊断 tap：process 实际外放样本按 ≈1s 攒批回传（2026-11-07 重叠线复开）', () => {
+  it('sink 诊断 tap：默认关；显式打开后 process 实际外放样本按 ≈1s 攒批回传（2026-11-07 重叠线复开）', () => {
     const { Processor, posted } = loadProcessor('sinkProcessor.js', 16000)
     const p = new Processor() as unknown as {
       port: { onmessage: ((event: { data: unknown }) => void) | null }
@@ -107,8 +107,8 @@ describe('voice AudioWorklet 采样率兼容', () => {
       tapOn: boolean
       tapBatchSamples: number
     }
-    // 默认开启；攒满一批（16000 样本）须回传一条 tap 消息，值与外放一致
-    expect(p.tapOn).toBe(true)
+    // 默认关闭（2026-12-06 审计 FE11-04：此前常开，整段外放音频一直落盘）
+    expect(p.tapOn).toBe(false)
     expect(p.tapBatchSamples).toBe(16000)
     const tapCount = () =>
       posted.filter((d) => d && typeof d === 'object' && (d as { type?: string }).type === 'tap').length
@@ -116,9 +116,18 @@ describe('voice AudioWorklet 采样率兼容', () => {
     const pcm = new Int16Array(16001).fill(16384)
     p.port.onmessage?.({ data: { type: 'pcm', buffer: pcm.buffer } })
     // 128 样本/帧 × 125 帧 = 16000（fill 报告消息独立计数不干扰 tap 断言）
-    for (let f = 0; f < 125; f++) {
-      p.process([], [[new Float32Array(128)]])
+    const play125 = () => {
+      for (let f = 0; f < 125; f++) {
+        p.process([], [[new Float32Array(128)]])
+      }
     }
+    play125()
+    expect(tapCount()).toBe(0) // 没打开：外放照常，一条也不回传
+    p.port.onmessage?.({ data: { type: 'tap', on: true } })
+    expect(p.tapOn).toBe(true)
+    p.port.onmessage?.({ data: { type: 'pcm', buffer: pcm.buffer } })
+    play125()
+    // 打开后攒满一批（16000 样本）须回传一条 tap 消息，值与外放一致
     expect(tapCount()).toBe(1)
     const taps = posted.filter(
       (d) => d && typeof d === 'object' && (d as { type?: string }).type === 'tap',

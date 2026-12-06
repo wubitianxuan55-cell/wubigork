@@ -14,6 +14,10 @@
 //
 // 文件：os.UserConfigDir()/gaea/diag/voice-playback-tap-<file>.pcm；保留最近
 // 5 个（诊断刀，不进发布纪律面——修复定形后整刀可撤）。
+//
+// 开关（2026-12-06 审计 FE11-04）：前端默认不回传——排障时窗口 URL 带
+// ?voicediag=1（或 useVoiceChatV2 传 diagTap:true）才开。此前常开，一小时会话
+// 约 345MB 原始 PCM 落进用户配置目录。
 package realtime
 
 import (

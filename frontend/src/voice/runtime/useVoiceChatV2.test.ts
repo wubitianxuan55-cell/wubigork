@@ -472,3 +472,70 @@ describe('useVoiceChatV2 开麦读所选录音设备（FE11-01）', () => {
     act(() => { result.current.stopMic() })
   })
 })
+
+// 2026-12-06 审计 FE11-04：播放诊断 tap 是 2026-11-07 的排障刀，worklet 默认开、
+// 主线程从不发关闭消息——音频线程逐样本 Int16 化、每秒一条消息、每 500ms 一次
+// 磁盘写，整段外放音频一直落进用户配置目录。现在默认关，诊断开关打开才通知
+// worklet 回传。
+describe('useVoiceChatV2 播放诊断 tap 默认关（FE11-04）', () => {
+  const tapOns = () =>
+    sinkMessages.filter(
+      (m) => (m as { type?: string; on?: boolean }).type === 'tap' && (m as { on?: boolean }).on === true,
+    ).length
+  // 连上并等 onopen；返回卸载函数（调用方负责卸载，卸载会停掉 POST 泵）
+  const connectOnce = async (opts: Parameters<typeof useVoiceChatV2>[0]) => {
+    const t = new FakeTransport()
+    const view = renderHook(() => useVoiceChatV2({ ...opts, transportFactory: () => t }))
+    await act(async () => { await view.result.current.connect() })
+    act(() => { t.onopen?.() })
+    return view
+  }
+
+  beforeEach(() => { sinkMessages.length = 0 })
+  afterEach(() => { window.history.replaceState(null, '', '/') })
+
+  it('缺省不通知 worklet 回传', async () => {
+    const view = await connectOnce({})
+    expect(tapOns()).toBe(0)
+    view.unmount()
+  })
+
+  it('URL 带 ?voicediag=1 才通知；diagTap 选项可显式打开', async () => {
+    window.history.replaceState(null, '', '/?voicediag=0')
+    const off = await connectOnce({})
+    expect(tapOns()).toBe(0)
+    window.history.replaceState(null, '', '/?voicediag=1')
+    const byURL = await connectOnce({})
+    expect(tapOns()).toBe(1)
+    const byOption = await connectOnce({ diagTap: true })
+    expect(tapOns()).toBe(2)
+    off.unmount(); byURL.unmount(); byOption.unmount()
+  })
+
+  it('缺省不落盘：worklet 即便回传 tap 批，POST 泵也不发；打开后才发到 /v1/diag/playback', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true } as Response)
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const feedTap = () =>
+        act(() => { sinkNodes.at(-1)?.port.onmessage?.({ data: { type: 'tap', rate: 48000, buffer: new ArrayBuffer(8) } }) })
+      const posted = () => fetchSpy.mock.calls.filter(([url]) => String(url).endsWith('/v1/diag/playback')).length
+
+      const off = await connectOnce({})
+      feedTap()
+      act(() => { vi.advanceTimersByTime(1600) })
+      expect(posted()).toBe(0)
+
+      const on = await connectOnce({ diagTap: true })
+      feedTap()
+      act(() => { vi.advanceTimersByTime(1600) })
+      expect(posted()).toBe(1)
+      const call = fetchSpy.mock.calls.find(([url]) => String(url).endsWith('/v1/diag/playback'))
+      const headers = (call?.[1]?.headers ?? {}) as Record<string, string>
+      expect(headers['X-Gaea-Diag-File']).toMatch(/^[0-9a-f]{16}$/)
+      off.unmount(); on.unmount()
+    } finally {
+      vi.useRealTimers()
+      fetchSpy.mockRestore()
+    }
+  })
+})

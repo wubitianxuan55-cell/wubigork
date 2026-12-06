@@ -34,11 +34,19 @@ export interface UseVoiceChatV2Options {
   transportFactory?: (url: string) => VoiceTransport
   /** mock 回放专用哑线缆工厂（replayEvents 消费；与真连互不干扰） */
   makeReplayTransport?: (url: string) => VoiceTransport
+  /** 播放诊断 tap：整段外放音频落盘（8791 /v1/diag/playback），排障用。默认关；
+   *  不传时读 URL ?voicediag=1。 */
+  diagTap?: boolean
   /** 轮完成回执（response.done=completed）：聊天写回等消费方 */
   onTurnComplete?: (turn: VoiceV2Turn) => void
 }
 
 const DEFAULT_URL = 'ws://127.0.0.1:8791/v1/realtime'
+
+/** 播放诊断 tap 的缺省开关：URL 带 ?voicediag=1 才开。 */
+function diagTapFromURL(): boolean {
+  try { return new URLSearchParams(window.location.search).get('voicediag') === '1' } catch { return false }
+}
 // P1 有限次自动重连：指数退避 1/2/4/8/15s 封顶，最多 5 次后交还手动
 const RECONNECT_MAX_ATTEMPTS = 5
 const RECONNECT_BASE_MS = 1000
@@ -290,14 +298,18 @@ export function useVoiceChatV2(opts: UseVoiceChatV2Options = {}): VoiceChatV2Api
       if (e.data && typeof e.data.__gaeaPlayLevel === 'number') {
         onPlayLevelThrottled(Math.max(0, Math.min(1, e.data.__gaeaPlayLevel)))
       }
-      // 诊断 tap 批（≈1s/条）：入队待 POST 泵落盘，不碰 React
-      if (e.data && e.data.type === 'tap' && e.data.buffer instanceof ArrayBuffer) {
+      // 诊断 tap 批（≈1s/条）：入队待 POST 泵落盘，不碰 React。诊断没开就不入队
+      // （tapFileRef 为空）——WebView2 可能还缓存着旧版 worklet在回传，不能让它
+      // 在内存里无限攒。
+      if (e.data && e.data.type === 'tap' && e.data.buffer instanceof ArrayBuffer && tapFileRef.current) {
         tapRateRef.current = typeof e.data.rate === 'number' ? e.data.rate : 16000
         tapQueueRef.current.push(e.data.buffer)
       }
     }
     sinkCtxRef.current = ctx
     sinkNodeRef.current = node
+    // 诊断 tap 默认关（worklet 侧同）；开关打开才通知它开始回传
+    if (optsRef.current.diagTap ?? diagTapFromURL()) node.port.postMessage({ type: 'tap', on: true })
     if (ctx.sampleRate !== 16000) pushTail(`音频输出 ${ctx.sampleRate}Hz（16k source 自动重采样）`)
     // 高水位 8s（2026-11-07 修复 C，原 3s）：worklet ring 已扩 30s，水位线给
     // 报告迟到留足余量——报告迟到 1s 也不双灌（此前 3s 水位+报告迟到=重复灌
@@ -418,12 +430,14 @@ export function useVoiceChatV2(opts: UseVoiceChatV2Options = {}): VoiceChatV2Api
         setConnected(true)
         setNote('')
         pushTail('已连接')
-        // 诊断 tap：新会话开新文件（truncate 首块）；文件标识本会话共用
-        tapFileRef.current = Array.from(crypto.getRandomValues(new Uint8Array(8)))
-          .map((b) => b.toString(16).padStart(2, '0'))
-          .join('')
-        tapTruncateRef.current = true
-        tapSeqRef.current = 0
+        // 诊断 tap：开关打开时新会话开新文件（truncate 首块），文件标识本会话共用
+        if (optsRef.current.diagTap ?? diagTapFromURL()) {
+          tapFileRef.current = Array.from(crypto.getRandomValues(new Uint8Array(8)))
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('')
+          tapTruncateRef.current = true
+          tapSeqRef.current = 0
+        }
         // 重连成功：有意断开标记作废
         deliberateCloseRef.current = false
         if (reconnectTimerRef.current != null) {

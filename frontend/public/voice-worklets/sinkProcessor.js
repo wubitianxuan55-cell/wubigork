@@ -40,8 +40,10 @@ class SinkProcessor extends AudioWorkletProcessor {
     this.havePrev = false
     // 播放面诊断 tap（2026-11-07 重叠线复开）：process() 实际外放样本攒批回传，
     // 主线程 POST /v1/diag/playback 落盘 → 分窗声纹解析定位杂音/重叠/加速。
-    // 开销面：Int16 化 + 1s 一条消息，默认开启（诊断刀，修复定形后撤）。
-    this.tapOn = true
+    // 开销面：Int16 化 + 1s 一条消息 + 主线程每 500ms 一次磁盘写。默认关闭
+    // （2026-12-06 审计 FE11-04：排障刀此前常开，一小时会话约 345MB 原始 PCM
+    // 落进用户配置目录）；宿主诊断开关打开时发 {type:'tap',on:true} 才开。
+    this.tapOn = false
     this.tapRate = outRate
     this.tapBatchSamples = outRate // ≈1s 一批
     this.tapBuf = null
