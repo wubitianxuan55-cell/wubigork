@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/gaea/gaea/internal/tts"
-	"github.com/gaea/gaea/internal/voice"
 )
 
 // ── TTS 语音朗读 ──────────────────────────────────────────────────────────────
@@ -307,7 +306,7 @@ func voicePreviewCapable(engineID, model string) bool {
 // GaeaTTSVoiceParams 返回情绪标签对应的结构化 TTS 参数（v4.3d，shared）：
 // 前端预览/调试与语音管道共用；未知情绪返回零值（引擎默认）。
 func (a *App) GaeaTTSVoiceParams(emotion string) tts.TTSParams {
-	return voice.GetEmotionVoiceParams(emotion)
+	return tts.GetEmotionVoiceParams(emotion)
 }
 
 // ttsStreamingProviders 构建流式 TTS 的合成器链（注册表驱动）：

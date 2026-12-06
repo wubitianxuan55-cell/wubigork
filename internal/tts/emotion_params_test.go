@@ -1,14 +1,13 @@
-// Package voice — 结构化情绪→TTS 参数测试（v4.3d 立；11.6 补全 9 标签）。
+// 结构化情绪→TTS 参数测试（v4.3d 立；11.6 补全 9 标签；原在 internal/voice
+// 根包，2026-12-06 审计 AI1-11 随 EmotionTTSParamsMap 下沉到本包）。
 //
-// 覆盖 GetEmotionVoiceParams：ANGRY/CALM 精确值、其余标签方向与 Edge 参数
-// 一致且 Emotion 词宁缺勿误留空、未知/空标签零值、双路径覆盖面一致。
-package voice
+// 覆盖 GetEmotionVoiceParams：ANGRY/CALM 精确值、其余标签方向与既定的 Edge
+// 方向一致且 Emotion 词宁缺勿误留空、未知/空标签零值、九个标签无零值条目。
+package tts
 
 import (
 	"strings"
 	"testing"
-
-	"github.com/gaea/gaea/internal/tts"
 )
 
 func TestGetEmotionVoiceParams_Angry(t *testing.T) {
@@ -45,14 +44,14 @@ func TestGetEmotionVoiceParams_Calm(t *testing.T) {
 
 func TestGetEmotionVoiceParams_UnknownIsZeroValue(t *testing.T) {
 	p := GetEmotionVoiceParams("UNKNOWN_EMOTION")
-	if p != (tts.TTSParams{}) {
+	if p != (TTSParams{}) {
 		t.Errorf("未知标签应返回零值 TTSParams, got %+v", p)
 	}
 }
 
 func TestGetEmotionVoiceParams_EmptyIsZeroValue(t *testing.T) {
 	p := GetEmotionVoiceParams("")
-	if p != (tts.TTSParams{}) {
+	if p != (TTSParams{}) {
 		t.Errorf("空标签应返回零值 TTSParams, got %+v", p)
 	}
 }
@@ -96,7 +95,7 @@ func TestGetEmotionVoiceParams_OtherKnownLabelsFollowEdgeDirection(t *testing.T)
 	}
 	for _, c := range cases {
 		p := GetEmotionVoiceParams(c.label)
-		if p == (tts.TTSParams{}) {
+		if p == (TTSParams{}) {
 			t.Errorf("标签 %s 应有非中性参数，got 零值", c.label)
 			continue
 		}
@@ -119,19 +118,17 @@ func TestEmotionTTSParamsMap_AllNineLabelsNonNeutral(t *testing.T) {
 		t.Errorf("EmotionTTSParamsMap 应恰好含 9 个非中性条目, got %d", len(EmotionTTSParamsMap))
 	}
 	for label, p := range EmotionTTSParamsMap {
-		if p == (tts.TTSParams{}) {
+		if p == (TTSParams{}) {
 			t.Errorf("映射表条目 %s 不应为零值", label)
 		}
 	}
-	// 表键集与 EmotionVoiceMap 完全一致（两条路径同覆盖面，防漏标签）。
-	for label := range EmotionVoiceMap {
+	// 九个 L2 情绪标签一个不少（描述型参数那条路径已删，这里直接列键集）。
+	for _, label := range []string{
+		"ANGRY_ATTACK", "CALM_RATIONAL", "SWEET_ATTACHMENT", "SHY_HEARTBEAT", "QUIET_FOND",
+		"TSUNDERE", "COLD_DETACHED", "HURT_GRIEVANCE", "FEARFUL_OBEDIENT",
+	} {
 		if _, ok := EmotionTTSParamsMap[label]; !ok {
-			t.Errorf("标签 %s 在描述路径有映射但结构化路径缺失", label)
-		}
-	}
-	for label := range EmotionTTSParamsMap {
-		if _, ok := EmotionVoiceMap[label]; !ok {
-			t.Errorf("标签 %s 在结构化路径有映射但描述路径缺失", label)
+			t.Errorf("标签 %s 缺结构化参数", label)
 		}
 	}
 }
