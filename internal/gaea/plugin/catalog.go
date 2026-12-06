@@ -140,23 +140,9 @@ func (c *Client) listToolsCached(ctx context.Context, fp string) ([]tool.Tool, e
 }
 
 // toolsFromCatalog 用缓存目录形状对新连接重建工具包装（绑定当前 client）。
+// 构造与首次拉取同走 adoptTools——两条路径的包装配置不允许再分叉。
 func (c *Client) toolsFromCatalog(raw []mcpTool) []tool.Tool {
-	tools := make([]tool.Tool, 0, len(raw))
-	infos := make([]ToolInfo, 0, len(raw))
-	for _, t := range raw {
-		infos = append(infos, ToolInfo{Name: t.Name, Description: t.Description})
-		tools = append(tools, &remoteTool{
-			client:   c,
-			name:     toolName(c.name, t.Name),
-			rawName:  t.Name,
-			desc:     t.Description,
-			schema:   canonicalizeSchema(t.InputSchema),
-			readOnly: t.Annotations != nil && t.Annotations.ReadOnlyHint,
-		})
-	}
-	sort.SliceStable(infos, func(i, j int) bool { return infos[i].Name < infos[j].Name })
-	c.tools = infos
-	return sortToolsByName(tools)
+	return c.adoptTools(raw)
 }
 
 // startWithDeadline 是 start + 目录拉取的 deadline 包装（B8 启动解耦）：

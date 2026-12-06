@@ -610,10 +610,22 @@ func (c *Client) listTools(ctx context.Context) ([]tool.Tool, error) {
 		return nil, fmt.Errorf("plugin %q: decode tools/list: %w", c.name, err)
 	}
 
-	toolInfos := make([]ToolInfo, 0, len(out.Tools))
-	tools := make([]tool.Tool, 0, len(out.Tools))
-	for _, t := range out.Tools {
-		toolInfos = append(toolInfos, ToolInfo{Name: t.Name, Description: t.Description})
+	// B8 目录缓存（第四批 P9）：留一份原始目录形状供 catalog 缓存（工具
+	// 对象绑定本连接不可跨重建复用，缓存的是形状）。
+	c.lastRawTools = out.Tools
+	return c.adoptTools(out.Tools), nil
+}
+
+// adoptTools 用一份原始目录形状建工具包装并登记 ToolInfo 清单。listTools（首次
+// 拉取）与 toolsFromCatalog（缓存命中）两条路径共用——此前各写一份构造，缓存
+// 命中那份漏了 toolTimeout：配了 tool_timeout_sec 的服务器，30 分钟内任意一次
+// controller 重建之后调用就不再有预算，挂死的服务器会卡住整个回合
+// （2026-12-06 审计 GA4-02）。
+func (c *Client) adoptTools(raw []mcpTool) []tool.Tool {
+	tools := make([]tool.Tool, 0, len(raw))
+	infos := make([]ToolInfo, 0, len(raw))
+	for _, t := range raw {
+		infos = append(infos, ToolInfo{Name: t.Name, Description: t.Description})
 		tools = append(tools, &remoteTool{
 			client:      c,
 			name:        toolName(c.name, t.Name),
@@ -624,12 +636,9 @@ func (c *Client) listTools(ctx context.Context) ([]tool.Tool, error) {
 			toolTimeout: c.toolTimeout,
 		})
 	}
-	sort.SliceStable(toolInfos, func(i, j int) bool { return toolInfos[i].Name < toolInfos[j].Name })
-	c.tools = toolInfos
-	// B8 目录缓存（第四批 P9）：留一份原始目录形状供 catalog 缓存（工具
-	// 对象绑定本连接不可跨重建复用，缓存的是形状）。
-	c.lastRawTools = out.Tools
-	return sortToolsByName(tools), nil
+	sort.SliceStable(infos, func(i, j int) bool { return infos[i].Name < infos[j].Name })
+	c.tools = infos
+	return sortToolsByName(tools)
 }
 
 // toolName builds the model-visible namespaced name "mcp__<server>__<tool>",

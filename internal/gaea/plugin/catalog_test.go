@@ -104,3 +104,18 @@ func TestToolsFromCatalogRebindsNewClient(t *testing.T) {
 		t.Errorf("重建后形状漂移: %v vs %v", rt2.name, rt.name)
 	}
 }
+
+// 命中缓存重建的包装与首次拉取同配置：tool_timeout_sec 不能在重建后静默失效
+// （2026-12-06 审计 GA4-02：缓存命中路径的构造曾漏掉 toolTimeout——配了预算的
+// 服务器，30 分钟内任意一次 controller 重建之后调用就不再有预算）。
+func TestToolsFromCatalogKeepsToolTimeout(t *testing.T) {
+	c := &Client{name: "srv", toolTimeout: 7 * time.Second}
+	tools := c.toolsFromCatalog([]mcpTool{{Name: "echo", InputSchema: []byte(`{"type":"object"}`)}})
+	rt, ok := tools[0].(*remoteTool)
+	if !ok {
+		t.Fatalf("tool type = %T", tools[0])
+	}
+	if rt.toolTimeout != c.toolTimeout {
+		t.Fatalf("缓存命中路径 toolTimeout = %v, want %v", rt.toolTimeout, c.toolTimeout)
+	}
+}
