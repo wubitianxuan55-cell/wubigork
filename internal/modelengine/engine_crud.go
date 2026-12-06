@@ -147,7 +147,9 @@ func (m *Manager) SetEngineConnectedForTest(engineID string) {
 	}
 }
 
-// SaveEngine 保存引擎配置
+// SaveEngine 保存引擎配置。补丁口径：只带 ID 的字段不动——Models / BaseURL /
+// DefaultModel 空值=不改；Enabled 是例外，零值=停用（前端表单恒回传）。
+// 整体替换模型清单（含清空）走 SetEngineModels。
 func (m *Manager) SaveEngine(cfg EngineConfig) error {
 	m.mu.Lock()
 	existing, ok := m.engines[cfg.ID]
@@ -186,6 +188,28 @@ func (m *Manager) SaveEngine(cfg EngineConfig) error {
 	m.SyncUserPrices()
 	m.saveState()
 	return nil
+}
+
+// SetEngineModels 整体替换引擎的模型清单（托管引擎档位目录同步专用），落盘
+// 失败如实返回。与 SaveEngine 的补丁口径相反：传空清单就是清空——档位目录
+// 退役（如 2026-12-04 Qwen3.8）后模型中心不该继续显示退役档位；此前经
+// SaveEngine 传空清单，被它「空值=不改」的守卫吃掉，保存错误又被调用方丢弃
+// （2026-12-06 审计 AI1-01）。只动 Models 与悬空的 DefaultModel，不动
+// Enabled / BaseURL。
+func (m *Manager) SetEngineModels(engineID string, models []ModelInfo) error {
+	m.mu.Lock()
+	existing, ok := m.engines[engineID]
+	if !ok {
+		m.mu.Unlock()
+		return fmt.Errorf("引擎 %s 不存在", engineID)
+	}
+	if models == nil {
+		models = []ModelInfo{}
+	}
+	existing.Models = models
+	repairDanglingDefaultLocked(existing, models)
+	m.mu.Unlock()
+	return m.writeState()
 }
 
 // SetDefaultModel 设置引擎的默认模型

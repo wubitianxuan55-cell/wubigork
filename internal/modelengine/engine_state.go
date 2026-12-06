@@ -1,10 +1,12 @@
 // engine_state.go 引擎状态持久化（engines.json）：stateFile 结构、
-// LoadState（重启重建 custom 引擎/清洗脏数据/恢复价目）与 saveState
-// （读锁快照 + 原子写盘；未设路径时静默跳过）。
+// LoadState（重启重建 custom 引擎/清洗脏数据/恢复价目）与落盘
+// （读锁快照 + 原子写盘；未设路径时静默跳过）：saveState 失败只记日志，
+// writeState 把失败报给调用方。
 package modelengine
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"strings"
@@ -99,14 +101,22 @@ func (m *Manager) LoadState(path string) error {
 	return nil
 }
 
-// saveState 将当前引擎状态快照写回状态文件（path 未设置时跳过）。
-// 调用方不得持有写锁；内部自行加读锁快照。
+// saveState 将当前引擎状态快照写回状态文件（path 未设置时跳过），失败只记
+// 日志。调用方不得持有写锁；内部自行加读锁快照。要把落盘失败报给调用方的
+// 写入口走 writeState。
 func (m *Manager) saveState() {
+	if err := m.writeState(); err != nil {
+		slog.Warn("保存引擎状态失败", "error", err)
+	}
+}
+
+// writeState 同 saveState，落盘失败如实返回（path 未设置时无事可做）。
+func (m *Manager) writeState() error {
 	m.mu.RLock()
 	path := m.statePath
 	if path == "" {
 		m.mu.RUnlock()
-		return
+		return nil
 	}
 	f := stateFile{Engines: make(map[string]EngineConfig, len(m.engines))}
 	for id, e := range m.engines {
@@ -118,10 +128,10 @@ func (m *Manager) saveState() {
 
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
-		slog.Warn("序列化引擎状态失败", "error", err)
-		return
+		return fmt.Errorf("序列化引擎状态: %w", err)
 	}
 	if err := fileutil.AtomicWrite(path, data, 0644); err != nil {
-		slog.Warn("保存引擎状态失败", "path", path, "error", err)
+		return fmt.Errorf("写引擎状态 %s: %w", path, err)
 	}
+	return nil
 }

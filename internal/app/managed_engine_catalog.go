@@ -8,6 +8,7 @@ package app
 // 而不是被 /v1/models 当前只返回一条所限制。
 
 import (
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"time"
@@ -113,34 +114,21 @@ func managedCatalogModels(profiles []engineProfileOption, served []string, activ
 	return out
 }
 
-// syncManagedEngineCatalog 把完整档位目录写入引擎模型列表；只改 Models，
-// 不改 DefaultModel（启动引擎不等于替用户绑定模型）。目录清空（如 2026-12-04
-// Qwen3.8 退役）时把模型列表刷成空，防模型中心继续显示退役档位的残留。
+// syncManagedEngineCatalog 把完整档位目录整体换进引擎的模型清单；只改 Models
+// 与悬空的 DefaultModel，不改用户的 Enabled / DefaultModel 绑定（启动引擎不等于
+// 替用户绑定模型）。目录清空（如 2026-12-04 Qwen3.8 退役）时把模型列表刷成空，
+// 防模型中心继续显示退役档位的残留。
 func (c *core) syncManagedEngineCatalog(engineID string, profiles []engineProfileOption, served []string, activeProfile string) {
 	if c == nil || c.engineMgr == nil {
 		return
 	}
-	if len(profiles) == 0 {
-		enabled := true
-		if eng, ok := c.engineMgr.GetEngine(engineID); ok {
-			enabled = eng.Enabled
-		}
-		_ = c.engineMgr.SaveEngine(modelengine.EngineConfig{
-			ID:      engineID,
-			Enabled: enabled,
-			Models:  []modelengine.ModelInfo{},
-		})
-		return
+	// 走 SetEngineModels 而不是 SaveEngine：后者是「空值=不改」的补丁口径，
+	// 空清单会被吃掉、Enabled 还得先回读再传入，漏传即静默停用引擎
+	// （2026-12-06 审计 AI1-01）。
+	models := managedCatalogModels(profiles, served, activeProfile)
+	if err := c.engineMgr.SetEngineModels(engineID, models); err != nil {
+		slog.Warn("同步托管引擎档位目录失败", "engine", engineID, "models", len(models), "error", err)
 	}
-	enabled := true
-	if eng, ok := c.engineMgr.GetEngine(engineID); ok {
-		enabled = eng.Enabled
-	}
-	_ = c.engineMgr.SaveEngine(modelengine.EngineConfig{
-		ID:      engineID,
-		Enabled: enabled,
-		Models:  managedCatalogModels(profiles, served, activeProfile),
-	})
 }
 
 // managedEngineSpec 返回引擎的档位目录与当前 /v1/models 探活结果。
