@@ -2,11 +2,12 @@
  * voice/runtime/useVoiceChatV2.test.ts — 会话运行时钩子测试（哑线缆 + 桩桥）。
  */
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useVoiceChatV2, type VoiceV2Turn } from './useVoiceChatV2'
 import type { VoiceTransport } from '../client/VoiceClientV2'
 import { FIXTURE_BARGEIN, FIXTURE_TURN } from '../session/fixtures'
 import { app } from '../../gaea/lib/bridge'
+import { saveMicDeviceId } from '../../utils/micDevices'
 
 class FakeTransport implements VoiceTransport {
   sent: string[] = []
@@ -389,5 +390,85 @@ describe('useVoiceChatV2', () => {
     act(() => { sinkNodes[0]?.port.onmessage?.({ data: { __gaeaPlayLevel: 0 } }) })
     expect(result.current.playLevel).toBe(0)
     expect(result.current.playLevelRef?.current).toBe(0)
+  })
+})
+
+// 2026-12-06 审计 FE11-01：设置页「录音设备」只把所选设备存进 localStorage，
+// 开麦的采集约束从不读它——选了真麦克风，对话仍采系统默认（可能是零信号
+// 虚拟设备），设置页那句「下次语音对话生效」是空话。
+describe('useVoiceChatV2 开麦读所选录音设备（FE11-01）', () => {
+  const gumCalls: Array<MediaStreamConstraints | undefined> = []
+  let exactUnavailable = false // 所选设备拔了的现场
+  const mediaDesc = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
+
+  const gum = async (c?: MediaStreamConstraints): Promise<MediaStream> => {
+    gumCalls.push(c)
+    const want = (c?.audio as MediaTrackConstraints | undefined)?.deviceId
+    const exact = (want as { exact?: string } | undefined)?.exact || ''
+    if (exactUnavailable && exact) throw new DOMException('unavailable', 'OverconstrainedError')
+    const track = { stop() {}, getSettings: () => ({ deviceId: exact || 'mic-default' }) }
+    return { getAudioTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream
+  }
+
+  // startMic 的特性检测看原型上有无 audioWorklet（真浏览器是原型 getter），
+  // 文件头的 FakeAudioCtx 把它放在实例上、只够不开麦的用例用。
+  class MicCtx {
+    sampleRate = 16000
+    destination = {}
+    close = async () => undefined
+    resume = async () => undefined
+    state = 'running'
+    get audioWorklet() { return { addModule: async () => undefined } }
+    createMediaStreamSource() { return { connect: () => undefined } }
+  }
+
+  beforeEach(() => {
+    gumCalls.length = 0
+    exactUnavailable = false
+    localStorage.clear()
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: gum } })
+    vi.stubGlobal('AudioContext', MicCtx)
+  })
+  afterEach(() => {
+    vi.stubGlobal('AudioContext', FakeAudioCtx)
+    if (mediaDesc) Object.defineProperty(navigator, 'mediaDevices', mediaDesc)
+    else delete (navigator as { mediaDevices?: unknown }).mediaDevices
+    localStorage.clear()
+  })
+
+  const openMic = async () => {
+    const t = new FakeTransport()
+    const { result } = renderHook(() => useVoiceChatV2({ transportFactory: () => t }))
+    await act(async () => { await result.current.connect() })
+    act(() => { t.onopen?.() })
+    await act(async () => { await result.current.startMic() })
+    return result
+  }
+  const EC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+
+  it('未选设备：采集约束与修前逐字相同', async () => {
+    const result = await openMic()
+    expect(result.current.micOn).toBe(true)
+    expect(gumCalls).toEqual([{ audio: { ...EC, channelCount: 1 } }])
+    act(() => { result.current.stopMic() })
+  })
+
+  it('已选设备：首档约束带所选 deviceId，回声消除/降噪/单声道照保', async () => {
+    saveMicDeviceId('mic-real')
+    const result = await openMic()
+    expect(gumCalls).toEqual([{ audio: { ...EC, channelCount: 1, deviceId: { exact: 'mic-real' } } }])
+    expect(result.current.note).toBe('')
+    expect(result.current.tail.join('\n')).not.toContain('所选麦克风不可用')
+    act(() => { result.current.stopMic() })
+  })
+
+  it('所选设备不在：落回阶梯采系统默认，并在状态尾条里说出来', async () => {
+    saveMicDeviceId('mic-real')
+    exactUnavailable = true
+    const result = await openMic()
+    expect(gumCalls).toEqual([{ audio: { ...EC, channelCount: 1, deviceId: { exact: 'mic-real' } } }, { audio: EC }])
+    expect(result.current.micOn).toBe(true)
+    expect(result.current.tail.join('\n')).toContain('所选麦克风不可用')
+    act(() => { result.current.stopMic() })
   })
 })

@@ -16,6 +16,7 @@ import {
 import type { ServerEvent } from '../protocol/events'
 import { app } from '../../gaea/lib/bridge'
 import { subscribeWailsEvent } from '../../gaea/lib/wailsEvents'
+import { loadMicDeviceId } from '../../utils/micDevices'
 
 export interface VoiceV2Turn {
   user: string
@@ -602,16 +603,26 @@ export function useVoiceChatV2(opts: UseVoiceChatV2Options = {}): VoiceChatV2Api
       // 采集约束阶梯（884e9eb3 同族）：回声消除/降噪在每一档都保住（扬声器外放
       // 场景丢了 EC = AI 自打断截断回复，2026-11-01 实弹教训）；仅逐档削设备级
       // 约束。AudioWorklet 无 bufferSize 参数，ScriptProcessor 雷不存在。
+      // 设置页「录音设备」存的那支进首档（此前从不读：选了真麦克风，对话仍采
+      // 系统默认的零信号虚拟设备，设置页那句「下次语音对话生效」是空话）。设备
+      // 不在再落阶梯；落到别支要说出来——哑麦提示只说「不可用」，设置页里显示
+      // 的仍是用户选的那支。
+      const savedMicId = loadMicDeviceId()
+      const pick = savedMicId ? { deviceId: { exact: savedMicId } } : {}
       let stream: MediaStream
       const ec = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { ...ec, channelCount: 1 } })
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { ...ec, channelCount: 1, ...pick } })
       } catch {
         try {
           stream = await navigator.mediaDevices.getUserMedia({ audio: ec })
         } catch {
           stream = await navigator.mediaDevices.getUserMedia({ audio: true })
         }
+      }
+      if (savedMicId) {
+        const used = stream.getAudioTracks()[0]?.getSettings().deviceId
+        if (used && used !== savedMicId) pushTail('所选麦克风不可用，已回落系统默认设备')
       }
       at('ctx')
       let ctx: AudioContext
