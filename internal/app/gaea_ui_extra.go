@@ -19,8 +19,6 @@ import (
 
 	gaeaTool "github.com/gaea/gaea/internal/gaea/tool/builtin"
 
-	"github.com/gaea/gaea/internal/ai"
-	"github.com/gaea/gaea/internal/auth"
 	"github.com/gaea/gaea/internal/config"
 	gaeaAttachment "github.com/gaea/gaea/internal/gaea/attachment"
 	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
@@ -29,25 +27,21 @@ import (
 	"github.com/gaea/gaea/internal/gaea/fileutil"
 	"github.com/gaea/gaea/internal/gaea/tool"
 	"github.com/gaea/gaea/internal/gaea/wspath"
-	"github.com/gaea/gaea/internal/modelengine"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // ── 设置面板视图（对齐 gaeaW desktop/settings_app.go）────────────────
 
-// ProviderView 是设置面板的引擎条目（gaea 侧映射模型中心引擎）。
+// ProviderView 是设置面板的引擎条目（gaea 侧映射模型中心引擎）。原罪时代的
+// apiKeyEnv / balanceUrl / contextWindow / oauthKind / oauthReady 五字段全仓无
+// 赋值点，随办公 provider 面板的五个死绑定一并删除（2026-12-06 审计 AP1-01）。
 type ProviderView struct {
-	Name          string   `json:"name"`
-	Kind          string   `json:"kind"`
-	BaseURL       string   `json:"baseUrl"`
-	Models        []string `json:"models"`
-	Default       string   `json:"default"`
-	APIKeyEnv     string   `json:"apiKeyEnv"`
-	KeySet        bool     `json:"keySet"`
-	BalanceURL    string   `json:"balanceUrl"`
-	ContextWindow int      `json:"contextWindow"`
-	OAuthKind     string   `json:"oauthKind"`
-	OAuthReady    bool     `json:"oauthReady"`
+	Name    string   `json:"name"`
+	Kind    string   `json:"kind"`
+	BaseURL string   `json:"baseUrl"`
+	Models  []string `json:"models"`
+	Default string   `json:"default"`
+	KeySet  bool     `json:"keySet"`
 }
 
 // PermissionsView 是权限设置。
@@ -87,7 +81,6 @@ type SettingsView struct {
 	Sandbox        SandboxView       `json:"sandbox"`
 	Agent          AgentView         `json:"agent"`
 	ConfigPath     string            `json:"configPath"`
-	ProviderKinds  []string          `json:"providerKinds"`
 	Bypass         bool              `json:"bypass"`
 	// PromptPrefix/Suffix 是部署级系统提示词首尾拼接（刀14，dsh-context
 	// promptPrefix/promptSuffix 蒸馏；顶层字段——写回显式含空串=停用，
@@ -125,7 +118,6 @@ func (a *App) GaeaSettings() SettingsView {
 		Providers:      []ProviderView{},
 		SubagentModels: map[string]string{},
 		SubagentSkills: []string{},
-		ProviderKinds:  []string{"wubigrok"}, // 内部 provider 注册名（bridge provider）
 		DefaultModel:   a.GaeaModel(),
 	}
 	if a.engineMgr != nil {
@@ -267,133 +259,10 @@ func (a *App) GaeaSaveSettings(view SettingsView) error {
 	})
 }
 
-// GaeaSaveProvider 保存模型中心引擎配置（更新已有引擎）。
-// 模型中心引擎为固定预置清单（xai/herdsman/deepseek 等），不支持新增。
-func (a *App) GaeaSaveProvider(p ProviderView) error {
-	if a.engineMgr == nil {
-		return errors.New("gaea: 模型中心未初始化")
-	}
-	cfg := modelengine.EngineConfig{
-		ID:           p.Name,
-		Name:         p.Name,
-		Type:         modelengine.EngineType(p.Kind),
-		BaseURL:      p.BaseURL,
-		DefaultModel: p.Default,
-		Enabled:      true,
-	}
-	return a.engineMgr.SaveEngine(cfg)
-}
-
-// GaeaDeleteProvider 删除模型中心引擎。模型中心引擎固定，不支持删除。
-func (a *App) GaeaDeleteProvider(name string) error {
-	return fmt.Errorf("模型中心引擎 %s 为内置固定引擎，不支持删除", name)
-}
-
-// GaeaLoginProvider 触发 xAI OAuth 登录（办公板块 provider 面板入口）。
-// 仅 xai 引擎支持 OAuth 登录，其余引擎走 API Key 配置。
-func (a *App) GaeaLoginProvider(name string) error {
-	if name != "xai" && name != "xAI (Grok)" {
-		return fmt.Errorf("引擎 %s 不支持 OAuth 登录，请直接配置 API Key", name)
-	}
-	return a.Login()
-}
-
-// GaeaLogoutProvider 登出 xAI（清除本地 token）。
-func (a *App) GaeaLogoutProvider(name string) error {
-	if name != "xai" && name != "xAI (Grok)" {
-		return fmt.Errorf("引擎 %s 不支持 OAuth 登出", name)
-	}
-	if a.cfg == nil || a.cfg.TokenStorePath == "" {
-		return errors.New("gaea: token 存储路径未配置")
-	}
-	store := auth.NewTokenStore(a.cfg.TokenStorePath)
-	if err := store.Delete(); err != nil {
-		return fmt.Errorf("清除 xAI token 失败: %w", err)
-	}
-	if a.engineMgr != nil {
-		a.engineMgr.UpdateXAIKey("")
-	}
-	a.setClient(ai.NewClient(a.cfg))
-	a.configureClient()
-	return nil
-}
-
-// GaeaSetProviderKey 设置引擎 API Key（按引擎映射到模型中心的 key 槽位）。
-func (a *App) GaeaSetProviderKey(apiKeyEnv, value string) error {
-	if a.engineMgr == nil {
-		return errors.New("gaea: 模型中心未初始化")
-	}
-	env := strings.ToLower(apiKeyEnv)
-	switch {
-	case strings.Contains(env, "xai") || strings.Contains(env, "grok"):
-		a.engineMgr.UpdateXAIKey(value)
-		return nil
-	case strings.Contains(env, "deepseek") || strings.Contains(env, "deep"):
-		a.engineMgr.UpdateDeepseekKey(value)
-		return nil
-	case strings.Contains(env, "glm") || strings.Contains(env, "zhipu") || strings.Contains(env, "bigmodel"):
-		a.engineMgr.UpdateGLMKey(value)
-		return nil
-	default:
-		return fmt.Errorf("不支持的引擎 Key 环境变量 %q", apiKeyEnv)
-	}
-}
-
-// GaeaSetPermissionMode 设置权限模式（ask/auto/yolo），持久化并重建。
-func (a *App) GaeaSetPermissionMode(mode string) error {
-	return a.gaeaApplyCfg(func(cfg *gaeaConfig.Config) {
-		cfg.Permissions.Mode = mode
-	})
-}
-
-// GaeaAddPermissionRule 追加权限规则（allow/ask/deny 列表）。
-func (a *App) GaeaAddPermissionRule(list, rule string) error {
-	if rule == "" {
-		return errors.New("规则不能为空")
-	}
-	return a.gaeaApplyCfg(func(cfg *gaeaConfig.Config) {
-		perms := &cfg.Permissions
-		switch list {
-		case "allow":
-			perms.Allow = appendUnique(perms.Allow, rule)
-		case "ask":
-			perms.Ask = appendUnique(perms.Ask, rule)
-		case "deny":
-			perms.Deny = appendUnique(perms.Deny, rule)
-		}
-	})
-}
-
-// GaeaRemovePermissionRule 移除权限规则。
-func (a *App) GaeaRemovePermissionRule(list, rule string) error {
-	return a.gaeaApplyCfg(func(cfg *gaeaConfig.Config) {
-		perms := &cfg.Permissions
-		switch list {
-		case "allow":
-			perms.Allow = removeString(perms.Allow, rule)
-		case "ask":
-			perms.Ask = removeString(perms.Ask, rule)
-		case "deny":
-			perms.Deny = removeString(perms.Deny, rule)
-		}
-	})
-}
-
-// GaeaSetSandbox 设置沙箱参数（bash 模式/网络/写入根），持久化并重建。
-func (a *App) GaeaSetSandbox(bash string, network bool, workspaceRoot string, allowWrite []string) error {
-	return a.gaeaApplyCfg(func(cfg *gaeaConfig.Config) {
-		cfg.Sandbox.Bash = bash
-		cfg.Sandbox.Network = network
-		if workspaceRoot != "" {
-			cfg.Sandbox.WorkspaceRoot = workspaceRoot
-		}
-		if allowWrite != nil {
-			cfg.Sandbox.AllowWrite = allowWrite
-		}
-	})
-}
-
 // GaeaSetAgentParams 设置 agent 核心参数（温度/最大步数/系统提示词），持久化并重建。
+// 设置域仍在用的单点写口之一（useModeManager 的温度滑杆经 SetAgentParams 调用）；
+// 同族的其余单点 setter 与 provider 面板绑定前端零调用，2026-12-06 审计 AP4-05 /
+// AP1-01 删除，设置的写口以 GaeaSaveSettings 整体写回为主。
 func (a *App) GaeaSetAgentParams(temperature float64, maxSteps int, systemPrompt string) error {
 	return a.gaeaApplyCfg(func(cfg *gaeaConfig.Config) {
 		cfg.Agent.Temperature = temperature
@@ -402,45 +271,6 @@ func (a *App) GaeaSetAgentParams(temperature float64, maxSteps int, systemPrompt
 			cfg.Agent.SystemPrompt = systemPrompt
 		}
 	})
-}
-
-// GaeaSetSubagentEffort 设置子代理推理强度。
-func (a *App) GaeaSetSubagentEffort(effort string) error {
-	return a.gaeaApplyCfg(func(cfg *gaeaConfig.Config) { cfg.Agent.SubagentEffort = effort })
-}
-
-// GaeaSetSubagentModelForSkill 设置指定技能的子代理模型。
-// GaeaSetSubagentModelForSkill 设置指定技能的子代理模型。
-func (a *App) GaeaSetSubagentModelForSkill(skill, ref string) error {
-	return a.gaeaApplyCfg(func(cfg *gaeaConfig.Config) {
-		if cfg.Agent.SubagentModels == nil {
-			cfg.Agent.SubagentModels = map[string]string{}
-		}
-		cfg.Agent.SubagentModels[skill] = ref
-	})
-}
-
-// appendUnique 追加元素（去重）。
-
-// appendUnique 追加元素（去重）。
-func appendUnique(list []string, v string) []string {
-	for _, x := range list {
-		if x == v {
-			return list
-		}
-	}
-	return append(list, v)
-}
-
-// removeString 移除元素。
-func removeString(list []string, v string) []string {
-	out := list[:0]
-	for _, x := range list {
-		if x != v {
-			out = append(out, x)
-		}
-	}
-	return out
 }
 
 // GaeaSetPermLevel 设置权限级别（ask/auto/yolo），真实生效。
@@ -1532,9 +1362,6 @@ type UpdateInfo struct {
 	Version string `json:"version"`
 	Notes   string `json:"notes"`
 }
-
-// GaeaSaveWindowState 窗口状态由 gaea 主窗口管理。
-func (a *App) GaeaSaveWindowState(state map[string]interface{}) error { return nil }
 
 // GaeaFigureProbe 图件工具诊断探针（2026-11-29 工具级故障排障）：在真实壳
 // 进程内跑「解释器解析 + diagram_gen 样例渲染」全链，返回逐候选探测结果与

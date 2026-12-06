@@ -2,10 +2,21 @@ import type { WireShape } from "./shared";
 import type { app as AppModels } from "../../../../wailsjs/go/models";
 
 // Settings panel payloads (desktop/settings_app.go).
-export type ProviderView = WireShape<AppModels.ProviderView>;
+// ProviderView：引擎条目（Go app.ProviderView 的现行定义，6 个字段）。手写而不派生
+// 自 wailsjs 生成类：生成物要等下次 wails build 才跟上 2026-12-06 的字段删除
+// （审计 AP1-01：apiKeyEnv / balanceUrl / contextWindow / oauthKind / oauthReady
+// 五字段全仓无赋值点），期间派生类型还带着旧字段、required，会把夹具判红。
+export interface ProviderView {
+  name: string;
+  kind: string;
+  baseUrl: string;
+  models: string[];
+  default: string;
+  keySet: boolean;
+}
 
 // BalanceInfo is the wallet-balance readout (desktop/app.go Balance). available
-// is false when the provider declares no balanceUrl or a fetch failed; display is
+// is false when the engine declares no balance source or a fetch failed; display is
 // the formatted amount (e.g. "¥110.00").
 export type BalanceInfo = WireShape<AppModels.BalanceInfo>;
 
@@ -40,7 +51,6 @@ export interface SettingsView {
   sandbox: SandboxView;
   agent: AgentView;
   configPath: string;
-  providerKinds: string[]; // provider implementations the kernel registered (for the kind picker)
   bypass: boolean; // DEPRECATED — use permLevel instead
   permLevel?: string; // live permission level this session (\"ask\"|\"auto\"|\"yolo\")
   // 刀14：部署级系统提示词首尾拼接（空串=停用；SaveSettings 显式写回，

@@ -22,7 +22,6 @@ import (
 type OfficeB struct{ a *App }
 
 func (b *OfficeB) GaeaAddMCPServer(input MCPServerInput) (int, error) { return b.a.GaeaAddMCPServer(input) }
-func (b *OfficeB) GaeaAddPermissionRule(list string, rule string) error { return b.a.GaeaAddPermissionRule(list, rule) }
 func (b *OfficeB) GaeaAgentNetwork(sessionPath string) (trajectory.AgentNetwork, error) { return b.a.GaeaAgentNetwork(sessionPath) }
 func (b *OfficeB) GaeaAnswer(id string, answers []event.AskAnswer) { b.a.GaeaAnswer(id, answers) }
 func (b *OfficeB) GaeaApplyUpdate() error { return b.a.GaeaApplyUpdate() }
@@ -82,7 +81,6 @@ func (b *OfficeB) GaeaDataBackupRestore(zipPath string) (map[string]interface{},
 func (b *OfficeB) GaeaDataBackupRestoreResult() map[string]interface{} { return b.a.GaeaDataBackupRestoreResult() }
 func (b *OfficeB) GaeaDataBackupRollback() (bool, error) { return b.a.GaeaDataBackupRollback() }
 func (b *OfficeB) GaeaDatabaseOverview() DatabaseOverview { return b.a.GaeaDatabaseOverview() }
-func (b *OfficeB) GaeaDeleteProvider(name string) error { return b.a.GaeaDeleteProvider(name) }
 func (b *OfficeB) GaeaDeleteSession(path string) error { return b.a.GaeaDeleteSession(path) }
 func (b *OfficeB) GaeaDeleteUpload(path string) error { return b.a.GaeaDeleteUpload(path) }
 func (b *OfficeB) GaeaDeleteWorkspacePaths(paths []string) error { return b.a.GaeaDeleteWorkspacePaths(paths) }
@@ -117,8 +115,6 @@ func (b *OfficeB) GaeaListSessions() []SessionMeta { return b.a.GaeaListSessions
 func (b *OfficeB) GaeaListWorkspaces() []WorkspaceView { return b.a.GaeaListWorkspaces() }
 func (b *OfficeB) GaeaLocalServiceModels() []LocalServiceModel { return b.a.GaeaLocalServiceModels() }
 func (b *OfficeB) GaeaLogFrontendError(message string) { b.a.GaeaLogFrontendError(message) }
-func (b *OfficeB) GaeaLoginProvider(name string) error { return b.a.GaeaLoginProvider(name) }
-func (b *OfficeB) GaeaLogoutProvider(name string) error { return b.a.GaeaLogoutProvider(name) }
 func (b *OfficeB) GaeaMaterials(limit int) []FileSearchHit { return b.a.GaeaMaterials(limit) }
 func (b *OfficeB) GaeaMeta() Meta { return b.a.GaeaMeta() }
 func (b *OfficeB) GaeaNewSession() error { return b.a.GaeaNewSession() }
@@ -149,7 +145,6 @@ func (b *OfficeB) GaeaReadTextFile(rel string) (workbench.TextFile, error) { ret
 func (b *OfficeB) GaeaRecognizeImage(imagePath string, prompt string) (string, error) { return b.a.GaeaRecognizeImage(imagePath, prompt) }
 func (b *OfficeB) GaeaReload() (GaeaReloadResult, error) { return b.a.GaeaReload() }
 func (b *OfficeB) GaeaRemoveMCPServer(name string) error { return b.a.GaeaRemoveMCPServer(name) }
-func (b *OfficeB) GaeaRemovePermissionRule(list string, rule string) error { return b.a.GaeaRemovePermissionRule(list, rule) }
 func (b *OfficeB) GaeaRemoveRecentWorkspace(path string) error { return b.a.GaeaRemoveRecentWorkspace(path) }
 func (b *OfficeB) GaeaRenameSession(path string, title string) error { return b.a.GaeaRenameSession(path, title) }
 func (b *OfficeB) GaeaRenameWorkspacePath(rel string, name string) (workbench.MutationResult, error) { return b.a.GaeaRenameWorkspacePath(rel, name) }
@@ -166,9 +161,7 @@ func (b *OfficeB) GaeaRunning() bool { return b.a.GaeaRunning() }
 func (b *OfficeB) GaeaSaveAttachmentFile(fileName string, base64Data string) (string, error) { return b.a.GaeaSaveAttachmentFile(fileName, base64Data) }
 func (b *OfficeB) GaeaSaveFileAs(defaultName string, base64Data string) (string, error) { return b.a.GaeaSaveFileAs(defaultName, base64Data) }
 func (b *OfficeB) GaeaSavePastedImage(dataURL string) (string, error) { return b.a.GaeaSavePastedImage(dataURL) }
-func (b *OfficeB) GaeaSaveProvider(p ProviderView) error { return b.a.GaeaSaveProvider(p) }
 func (b *OfficeB) GaeaSaveSettings(view SettingsView) error { return b.a.GaeaSaveSettings(view) }
-func (b *OfficeB) GaeaSaveWindowState(state map[string]interface{}) error { return b.a.GaeaSaveWindowState(state) }
 func (b *OfficeB) GaeaSaveWorkspacePathAs(rel string) (string, error) { return b.a.GaeaSaveWorkspacePathAs(rel) }
 func (b *OfficeB) GaeaSaveWorkspacePathsAs(paths []string) (string, error) { return b.a.GaeaSaveWorkspacePathsAs(paths) }
 func (b *OfficeB) GaeaScheduleExportXlsx(projectJSON string) (string, error) { return b.a.GaeaScheduleExportXlsx(projectJSON) }
@@ -191,11 +184,6 @@ func (b *OfficeB) GaeaSetMCPServerEnabled(name string, enabled bool) error { ret
 func (b *OfficeB) GaeaSetMemoryEnabled(enabled bool) error { return b.a.GaeaSetMemoryEnabled(enabled) }
 func (b *OfficeB) GaeaSetOfficeRunMode(mode string) error { return b.a.GaeaSetOfficeRunMode(mode) }
 func (b *OfficeB) GaeaSetPermLevel(level string) error { return b.a.GaeaSetPermLevel(level) }
-func (b *OfficeB) GaeaSetPermissionMode(mode string) error { return b.a.GaeaSetPermissionMode(mode) }
-func (b *OfficeB) GaeaSetProviderKey(apiKeyEnv string, value string) error { return b.a.GaeaSetProviderKey(apiKeyEnv, value) }
-func (b *OfficeB) GaeaSetSandbox(bash string, network bool, workspaceRoot string, allowWrite []string) error { return b.a.GaeaSetSandbox(bash, network, workspaceRoot, allowWrite) }
-func (b *OfficeB) GaeaSetSubagentEffort(effort string) error { return b.a.GaeaSetSubagentEffort(effort) }
-func (b *OfficeB) GaeaSetSubagentModelForSkill(skill string, ref string) error { return b.a.GaeaSetSubagentModelForSkill(skill, ref) }
 func (b *OfficeB) GaeaSetToolFace(face string) error { return b.a.GaeaSetToolFace(face) }
 func (b *OfficeB) GaeaSetToolGroup(group string, enabled bool) error { return b.a.GaeaSetToolGroup(group, enabled) }
 func (b *OfficeB) GaeaSettings() SettingsView { return b.a.GaeaSettings() }

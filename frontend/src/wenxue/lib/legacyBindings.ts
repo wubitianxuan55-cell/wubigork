@@ -7,7 +7,7 @@
 // 消费方：frontend/src/wenxue/lib/bridge/drift.ts——LegacySurfaceNames 类型派生 +
 // 「不过期 / 不重叠」两把编译期锁（手改、漏再生、与 AppBindings 认领重叠都会红）。
 //
-// 共 254 名 = 名单 678 − 认领且在名单内 424（facets 键 431，其中 mock-only 名无 Go 绑定不计；名单里另有 10 个 Go 门面已除名、文学树仍在认领的欠账名字）。
+// 共 254 名 = 名单 666 − 认领且在名单内 412（facets 键 419，其中 mock-only 名无 Go 绑定不计；名单里另有 10 个 Go 门面已除名、文学树仍在认领的欠账名字）。
 
 export const legacyBindings = [
   "AddCustomEngine",

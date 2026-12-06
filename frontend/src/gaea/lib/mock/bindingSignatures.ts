@@ -16,7 +16,7 @@
 //（v4.285），argc 按收窄后的门面形参计；variadic=true 的名字契约测试按
 // 「至少 argc-1 个」放宽。
 //
-// 共 668 名（原生变参 22 名已收窄标注）。
+// 共 656 名（原生变参 22 名已收窄标注）。
 
 export const bindingSignatures = {
   AddCustomEngine: { argc: 3, variadic: false, params: "name string, baseURL string, apiKey string" },
@@ -81,7 +81,6 @@ export const bindingSignatures = {
   GaeaAIFeedbackSuggestions: { argc: 0, variadic: false, params: "" },
   GaeaAIFeedbackUpdate: { argc: 2, variadic: false, params: "id string, p feedback.Patch" },
   GaeaAddMCPServer: { argc: 1, variadic: false, params: "input MCPServerInput" },
-  GaeaAddPermissionRule: { argc: 2, variadic: false, params: "list string, rule string" },
   GaeaAgentNetwork: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   GaeaAnswer: { argc: 2, variadic: false, params: "id string, answers []event.AskAnswer" },
   GaeaApplyUpdate: { argc: 0, variadic: false, params: "" },
@@ -149,7 +148,6 @@ export const bindingSignatures = {
   GaeaDataBackupRestoreResult: { argc: 0, variadic: false, params: "" },
   GaeaDataBackupRollback: { argc: 0, variadic: false, params: "" },
   GaeaDatabaseOverview: { argc: 0, variadic: false, params: "" },
-  GaeaDeleteProvider: { argc: 1, variadic: false, params: "name string" },
   GaeaDeleteSession: { argc: 1, variadic: false, params: "path string" },
   GaeaDeleteUpload: { argc: 1, variadic: false, params: "path string" },
   GaeaDeleteWorkspacePaths: { argc: 1, variadic: false, params: "paths []string" },
@@ -187,8 +185,6 @@ export const bindingSignatures = {
   GaeaListWorkspaces: { argc: 0, variadic: false, params: "" },
   GaeaLocalServiceModels: { argc: 0, variadic: false, params: "" },
   GaeaLogFrontendError: { argc: 1, variadic: false, params: "message string" },
-  GaeaLoginProvider: { argc: 1, variadic: false, params: "name string" },
-  GaeaLogoutProvider: { argc: 1, variadic: false, params: "name string" },
   GaeaMaterials: { argc: 1, variadic: false, params: "limit int" },
   GaeaMemoryArchive: { argc: 3, variadic: false, params: "source string, dir string, name string" },
   GaeaMemoryDocAppend: { argc: 3, variadic: false, params: "board string, path string, note string" },
@@ -257,7 +253,6 @@ export const bindingSignatures = {
   GaeaRecognizeImage: { argc: 2, variadic: false, params: "imagePath string, prompt string" },
   GaeaReload: { argc: 0, variadic: false, params: "" },
   GaeaRemoveMCPServer: { argc: 1, variadic: false, params: "name string" },
-  GaeaRemovePermissionRule: { argc: 2, variadic: false, params: "list string, rule string" },
   GaeaRemoveRecentWorkspace: { argc: 1, variadic: false, params: "path string" },
   GaeaRenameSession: { argc: 2, variadic: false, params: "path string, title string" },
   GaeaRenameWorkspacePath: { argc: 2, variadic: false, params: "rel string, name string" },
@@ -278,9 +273,7 @@ export const bindingSignatures = {
   GaeaSaveAttachmentFile: { argc: 2, variadic: false, params: "fileName string, base64Data string" },
   GaeaSaveFileAs: { argc: 2, variadic: false, params: "defaultName string, base64Data string" },
   GaeaSavePastedImage: { argc: 1, variadic: false, params: "dataURL string" },
-  GaeaSaveProvider: { argc: 1, variadic: false, params: "p ProviderView" },
   GaeaSaveSettings: { argc: 1, variadic: false, params: "view SettingsView" },
-  GaeaSaveWindowState: { argc: 1, variadic: false, params: "state map[string]interface{}" },
   GaeaSaveWorkspacePathAs: { argc: 1, variadic: false, params: "rel string" },
   GaeaSaveWorkspacePathsAs: { argc: 1, variadic: false, params: "paths []string" },
   GaeaScheduleExportXlsx: { argc: 1, variadic: false, params: "projectJSON string" },
@@ -305,11 +298,6 @@ export const bindingSignatures = {
   GaeaSetModel: { argc: 1, variadic: false, params: "name string" },
   GaeaSetOfficeRunMode: { argc: 1, variadic: false, params: "mode string" },
   GaeaSetPermLevel: { argc: 1, variadic: false, params: "level string" },
-  GaeaSetPermissionMode: { argc: 1, variadic: false, params: "mode string" },
-  GaeaSetProviderKey: { argc: 2, variadic: false, params: "apiKeyEnv string, value string" },
-  GaeaSetSandbox: { argc: 4, variadic: false, params: "bash string, network bool, workspaceRoot string, allowWrite []string" },
-  GaeaSetSubagentEffort: { argc: 1, variadic: false, params: "effort string" },
-  GaeaSetSubagentModelForSkill: { argc: 2, variadic: false, params: "skill string, ref string" },
   GaeaSetToolFace: { argc: 1, variadic: false, params: "face string" },
   GaeaSetToolGroup: { argc: 2, variadic: false, params: "group string, enabled bool" },
   GaeaSetUsdCnyRate: { argc: 1, variadic: false, params: "rate float64" },
@@ -689,5 +677,5 @@ export const bindingSignatures = {
   WhisperWeixinStatus: { argc: 0, variadic: false, params: "" },
 } as const;
 
-// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 668。
-export const bindingSignatureCount = 668;
+// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 656。
+export const bindingSignatureCount = 656;

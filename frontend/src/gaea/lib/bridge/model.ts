@@ -3,35 +3,21 @@
 import type {
   ModelInfo,
   ModelSwitchEstimate,
-  ProviderView,
   SettingsView,
 } from "../types";
 
 export interface ModelBindings {
   Models(): Promise<ModelInfo[]>;
   SetModel(name: string): Promise<void>;
-  // Settings panel: read the resolved config and apply edits (each writes config
-  // and rebuilds the controller live). Secrets go through SetProviderKey (→ .env).
+  // Settings panel: read the resolved config; the whole-view write path is
+  // SaveSettings, plus two single-field setters that still have callers
+  // (SetDefaultModel; SetAgentParams drives the temperature slider). The other
+  // per-field setters and the provider-panel bindings were removed 2026-12-06
+  // (audit AP1-01/AP4-05): no caller on either side. Secrets go through the
+  // model centre (SetDeepseekKey / SetGlmKey / AddCustomEngine).
   Settings(): Promise<SettingsView>;
   SetDefaultModel(ref: string): Promise<void>;
-  SaveProvider(p: ProviderView): Promise<void>;
-  DeleteProvider(name: string): Promise<void>;
-  LoginProvider(name: string): Promise<void>;
-  LogoutProvider(name: string): Promise<void>;
-  SetProviderKey(apiKeyEnv: string, value: string): Promise<void>;
-  SetPermissionMode(mode: string): Promise<void>;
-  AddPermissionRule(list: string, rule: string): Promise<void>;
-  RemovePermissionRule(list: string, rule: string): Promise<void>;
-  SetSandbox(bash: string, network: boolean, workspaceRoot: string, allowWrite: string[]): Promise<void>;
   SetAgentParams(temperature: number, maxSteps: number, systemPrompt: string): Promise<void>;
-  // FE3-04：SetSubagentTemperature/SetEffort/SetSubagentModel 三个 mock-only 死名
-  // 已整体摘除——Go 侧从无对应绑定（bindingSignatures 744 名可证），前端亦零调用
-  // 者；推理强度/子代理模型的实际写口见下两个真实绑定（Gaea 前缀同名直调）。
-  // SetSubagentEffort sets the reasoning effort for sub-agents. "" = inherit from Effort.
-  SetSubagentEffort(effort: string): Promise<void>;
-  // SetSubagentModelForSkill sets a per-skill sub-agent model override.
-  // skill is one of explore|research|review|security-review. Empty ref = inherit.
-  SetSubagentModelForSkill(skill: string, ref: string): Promise<void>;
   // SetPermLevel controls permission strictness: "ask" (default, prompt before writes),
   // "auto" (allow writes without asking), or "yolo" (skip all prompts).
   SetPermLevel(level: string): Promise<void>;

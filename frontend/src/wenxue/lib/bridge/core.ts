@@ -302,8 +302,6 @@ export interface CoreBindings {
   // chat/whisper/novel/office/gaea/characterlib）。
   GetFeatureModel(feature: string): Promise<Record<string, string>>;
   GetFeatureModelEnabled(feature: string): Promise<boolean>;
-  // Window state persistence.
-  SaveWindowState(state: {width:number;height:number;x:number;y:number;maximised:boolean}): Promise<void>;
   // UnifiedSearch 跨库统一检索一次调用：工作区关键词命中（topN 条）+ 语义跨库命中。
   // S1.2-B/C（docs/gaea-memory-isolation-design.md）：签名加 scope 参数——
   // ""=全部（旧行为，仅显式选择时使用），"work"/"play"=只搜对应空间；前端默认

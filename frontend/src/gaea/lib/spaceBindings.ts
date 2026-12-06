@@ -38,7 +38,6 @@ export const GAEA_METHOD_FACETS = {
   ApplyUpdate: "shared",
   OpenDownloadPage: "shared",
   LogFrontendError: "shared",
-  SaveWindowState: "shared",
   GaeaSpaceList: "shared",
   GaeaSpaceActive: "shared",
   GaeaSpaceActivate: "shared",
@@ -106,20 +105,7 @@ export const GAEA_METHOD_FACETS = {
   WebSearchSettingsGet: "shared",
   WebSearchSettingsSet: "shared",
   WebSearchTestConnection: "shared",
-  SaveProvider: "shared",
-  DeleteProvider: "shared",
-  LoginProvider: "shared",
-  LogoutProvider: "shared",
-  SetProviderKey: "shared",
-  SetPermissionMode: "shared",
-  AddPermissionRule: "shared",
-  RemovePermissionRule: "shared",
-  SetSandbox: "shared",
   SetAgentParams: "shared",
-  // FE3-04：SetSubagentTemperature/SetEffort/SetSubagentModel 三名已随 AppBindings
-  // 摘除（Go 从无绑定、零调用者的 mock-only 死面），facets 同步收缩。
-  SetSubagentEffort: "shared",
-  SetSubagentModelForSkill: "shared",
   SetPermLevel: "shared",
   // 办公运行模式（2026-11-21 众神殿终案）：设置档位面，非空间域 → shared
   //（同 SetPermLevel 设置族口径）。

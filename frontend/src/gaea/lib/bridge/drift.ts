@@ -50,6 +50,8 @@ export const MOCK_ONLY_NAMES = [
   // FE3-04 摘除三名（零前端调用者，已从 AppBindings/GAEA_METHOD_FACETS/mock
   // 三处整体移除）：SetSubagentTemperature（Go 从未实现）、SetEffort（实际走
   // GaeaSetSubagentEffort）、SetSubagentModel（实际走 GaeaSetSubagentModelForSkill）。
+  // 注：这两个 Go 单点写口本身也已于 2026-12-06 随审计 AP4-05 退役，设置的写口
+  // 只剩 SaveSettings 整体写回与 SetDefaultModel / SetAgentParams / SetPermLevel。
 ] as const;
 
 /** AppBindings mock-only：Go 侧无对应绑定方法（仅 dev mock 提供）。 */

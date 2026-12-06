@@ -372,10 +372,9 @@ export function buildModel(s: MakeMockState): ModelMethods {
       };
     },
     async Balance() {
-      // Mirror the active mock provider: deepseek-flash carries a balance_url.
-      const p = s.settings.providers.find((x) => x.name === s.settings.defaultModel);
-      if (!p?.balanceUrl) return { available: false, display: "" };
-      return { available: true, display: "¥128.50" };
+      // provider 面板的 balanceUrl 字段已退役（2026-12-06 审计 AP1-01）；mock 一律
+      // 报「无余额」，真实读数由后端 Balance 给。
+      return { available: false, display: "" };
     },
     // ── v4.171 批次一 legacy 直调转正（Go ModelB）──────────────────────
     async SetFeatureModel(_feature: string, _engineID: string, _modelName: string) {

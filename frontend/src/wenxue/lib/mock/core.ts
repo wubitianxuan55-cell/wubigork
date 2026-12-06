@@ -35,7 +35,7 @@ type CoreMethods = Pick<
   | "Meta" | "Commands" | "Capabilities"
   | "AddMCPServer" | "RemoveMCPServer" | "RetryMCPServer" | "SetMCPServerEnabled"
   | "SlashArgs"
-  | "Version" | "CheckUpdate" | "ApplyUpdate" | "OpenDownloadPage" | "SaveWindowState"
+  | "Version" | "CheckUpdate" | "ApplyUpdate" | "OpenDownloadPage"
   | "LogFrontendError"
   | "GetProgrammingWebPreflight" | "GetProgrammingWebStatus"
   | "StartProgrammingWeb" | "OpenProgrammingWebExternal"
@@ -858,9 +858,6 @@ export function buildCore(s: MakeMockState): CoreMethods {
       if (typeof window !== "undefined") {
         window.open("https://github.com/wubitianxuan55-cell/gaea/releases/latest", "_blank", "noopener");
       }
-    },
-    async SaveWindowState(_state: {width:number;height:number;x:number;y:number;maximised:boolean}) {
-      // no-op：浏览器开发环境无 shell 窗口可持久化（真实实现写入窗口管理器配置）。
     },
     async LogFrontendError(message: string) {
       console.error("[frontend]", message);
