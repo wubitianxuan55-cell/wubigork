@@ -113,6 +113,42 @@ func TestCostLibraryExportBillAndGuard(t *testing.T) {
 	}
 }
 
+// 系数行的「现算单价」必须与 cost_project summary 的综合单价同源（2026-12-06 审计
+// AP3-03：导出此前只把定额单价直接相加——不乘挂接量、不舍到分，同一行导出 469.2、
+// summary 9.38，summary 还写着「两边金额应一致」）。
+func TestCostLibraryExportBillMatchesSummaryOnFactorRow(t *testing.T) {
+	a, cleanup := workcostTestApp(t)
+	defer cleanup()
+	s := a.hubWorkcostStore()
+	_, pid, _ := clSeed(t, s)
+	it, err := s.SaveBillItem(workcost.BillItem{ProjectID: pid, Code: "WP02", Title: "系数行", Unit: "m³", Quantity: 100, QuotaCode: "A"})
+	if err != nil {
+		t.Fatalf("建系数行失败: %v", err)
+	}
+	// 定额 A 单价 460×1.02=469.20；挂接量 2 ÷ 清单量 100 → 综合单价 9.384 舍到分 9.38。
+	if _, err := s.AttachBillQuotaLink(it.ID, "A", 2); err != nil {
+		t.Fatalf("挂接失败: %v", err)
+	}
+	summary, err := (costProjectTool{a: a}).runSummary(pid)
+	if err != nil {
+		t.Fatalf("summary 失败: %v", err)
+	}
+	if !strings.Contains(summary, "综合单价=9.38 合价=938.00") {
+		t.Fatalf("summary 前置不符：\n%s", summary)
+	}
+	out := filepath.Join(t.TempDir(), "清单-系数行")
+	if _, err := a.GaeaCostLibraryExport("bill", workcost.LibraryFilter{ProjectID: pid, Keyword: "WP02"}, out); err != nil {
+		t.Fatalf("导出失败: %v", err)
+	}
+	rows := exportRows(t, out+".xlsx")["分部分项清单"]
+	if len(rows) != 1 || rows[0][3] != "WP02" {
+		t.Fatalf("应只导出 WP02，得到 %v", rows)
+	}
+	if got := rows[0][16]; got != "9.38" {
+		t.Fatalf("系数行现算单价 = %s，与 summary 的综合单价 9.38 不一致", got)
+	}
+}
+
 func TestCostLibraryExportQuotaResource(t *testing.T) {
 	a, cleanup := workcostTestApp(t)
 	defer cleanup()

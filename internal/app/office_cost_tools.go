@@ -485,66 +485,31 @@ func (t costProjectTool) runSummary(projectID int64) (string, error) {
 	for _, it := range items {
 		qty := it.Quantity
 		row := fmt.Sprintf("- [%s] %s（%s）量=%g", it.Code, it.Title, it.Unit, qty)
-		var total, labor, material, machine, other float64
+		var links []workcost.BillQuotaLink
 		if it.PriceOverride > 0 {
-			total = it.PriceOverride * qty
-			material = total // 手填价约定：整价归材料
 			row += fmt.Sprintf(" 手填价=%.2f", it.PriceOverride)
 		} else {
 			// 定额挂接（含 1:N 组合）：link.Quantity>0 用定额自身工程量，0=跟随清单量。
-			links, lerr := s.BillQuotaLinks(it.ID)
-			linkQty := map[string]float64{}
-			if lerr == nil {
-				for _, l := range links {
-					linkQty[strings.TrimSpace(l.QuotaCode)] = l.Quantity
-				}
-			}
-			used := map[string]bool{}
-			for _, c := range append([]string{it.QuotaCode}, it.QuotaCodes...) {
-				if c = strings.TrimSpace(c); c == "" || used[c] {
-					continue
-				}
-				used[c] = true
-				cp := composes[c]
-				if cp == nil {
-					continue // 悬空定额由 cost_audit 硬检点名；此处不重复
-				}
-				lq := qty
-				if l := linkQty[c]; l > 0 {
-					lq = l
-				}
-				total += cp.Subtotal * lq
-				labor += cp.LaborFee * lq
-				material += cp.MaterialFee * lq
-				machine += cp.MachineFee * lq
-				other += cp.OtherFee * lq
-				for _, w := range cp.Warnings {
-					warnSeen[w] = true
-				}
+			var lerr error
+			if links, lerr = s.BillQuotaLinks(it.ID); lerr != nil {
+				// 读不到挂接量就按清单量算（下方 ComposeBillItem 的跟随语义），但必须
+				// 写明——此前这个错被吞掉，系数行会被静默算错（2026-12-06 审计 AP3-04）。
+				row += fmt.Sprintf("（挂接量读取失败，按清单工程量算：%v）", lerr)
 			}
 		}
-		if total <= 0 && it.PriceOverride <= 0 {
+		// 算价口径唯一源（2026-12-06 审计 AP3-03）：与 cost_library 导出清单同走
+		// workcost.ComposeBillItem——手填价整价归材料、Σ(定额单价×挂接量)、清单
+		// 综合单价舍到分（与六表工作簿 =ROUND(综合单价!H<组清单行>,2) 同口径，
+		// 2026-11-26 造价反馈百锦路 #6 / 太原 #9）、合价=单价×工程量、三费随合价等比缩放。
+		pr := workcost.ComposeBillItem(it, links, composes)
+		total, labor, material, machine, other, unit := pr.Total, pr.Labor, pr.Material, pr.Machine, pr.Other, pr.Unit
+		for _, w := range pr.Warnings {
+			warnSeen[w] = true
+		}
+		if !pr.Priced {
 			unpriced++
 			fmt.Fprintf(&b, "%s → 无现算（缺定额挂接/悬空，cost_audit 会点名）\n", row)
 			continue
-		}
-		unit := 0.0
-		if qty > 0 {
-			// 清单综合单价取到分、合价=单价×工程量（2026-11-26 造价反馈，百锦路
-			// #6 / 太原 #9）：与六表工作簿 =ROUND(综合单价!H<组清单行>,2) 同口径。此前本口
-			// 用全精度 S×量，与工作簿「取到分再乘」差出按量放大的尾数，模型只能
-			// 逐行对账去反推舍入口径。
-			raw := total
-			unit = workcost.Round2(total / qty)
-			total = unit * qty
-			if raw > 0 {
-				// 三费拆分随合价等比缩放，保住 人+材+机(+其他)=合价 的恒等式。
-				k := total / raw
-				labor, material, machine, other = labor*k, material*k, machine*k, other*k
-			}
-			if it.PriceOverride > 0 {
-				material = total
-			}
 		}
 		direct += total
 		sumLabor += labor

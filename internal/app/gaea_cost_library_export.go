@@ -194,7 +194,7 @@ func (a *App) costExportBill(f workcost.LibraryFilter) ([]string, [][]any, error
 	codeSet := map[string]bool{}
 	var codes []string
 	for _, r := range picked {
-		for _, c := range r.item.QuotaCodes {
+		for _, c := range append([]string{r.item.QuotaCode}, r.item.QuotaCodes...) {
 			if c != "" && !codeSet[c] {
 				codeSet[c] = true
 				codes = append(codes, c)
@@ -209,12 +209,16 @@ func (a *App) costExportBill(f workcost.LibraryFilter) ([]string, [][]any, error
 		"挂接定额", "手填单价（元）", "原表单价（元）", "现算单价（元·人材机）"}
 	rows := make([][]any, 0, len(picked))
 	for _, r := range picked {
-		unit := 0.0
-		for _, c := range r.item.QuotaCodes {
-			if cp := composes[c]; cp != nil {
-				unit += cp.CompositePrice
+		// 现算单价与 cost_project summary 同源（workcost.ComposeBillItem，2026-12-06
+		// 审计 AP3-03）：含 1:N 挂接量（系数行）并舍到分。此前这里只把定额单价直接
+		// 相加——不乘挂接量、不舍到分，系数行偏小数倍，summary 却说两边应一致。
+		var links []workcost.BillQuotaLink
+		if r.item.PriceOverride <= 0 {
+			if l, lerr := s.BillQuotaLinks(r.item.ID); lerr == nil {
+				links = l
 			}
 		}
+		unit := workcost.ComposeBillItem(r.item, links, composes).Unit
 		borrowed := ""
 		if r.item.MeasureBorrowed {
 			borrowed = "是"
