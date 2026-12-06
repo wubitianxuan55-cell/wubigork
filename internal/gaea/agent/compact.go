@@ -700,7 +700,7 @@ var protectedTools = map[string]bool{
 // protectDelegationReceipt 委派回执（task/run_skill 的 tool result）按大小
 // 限额保护（2026-11-20 实测）：父代理只能看到子代理的最终答复——回执被
 // prune 换成占位符后，父侧等于丢失整路委派成果，只能整跑重派。小回执
-//（≤8KB，覆盖绝大多数「结论+要点」型答复）进保护面；超大回执仍走既有
+// （≤8KB，覆盖绝大多数「结论+要点」型答复）进保护面；超大回执仍走既有
 // prune（上下文纪律优先，重跑成本换上下文预算是正确取舍）。
 const delegationReceiptProtectMax = 8 << 10
 

@@ -25,8 +25,8 @@ import (
 
 // 上限常量（上游生产值同源：32 条 / 30 分钟）。
 const (
-	MCPStartTimeout  = 15 * time.Second
-	catalogTTL       = 30 * time.Minute
+	MCPStartTimeout   = 15 * time.Second
+	catalogTTL        = 30 * time.Minute
 	catalogMaxEntries = 32
 )
 

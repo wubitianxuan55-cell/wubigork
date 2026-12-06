@@ -24,18 +24,18 @@ import (
 // 有冷启动成本，同一壳进程复用）。
 
 type pythonCandidate struct {
-	name string // 候选来源描述（回执诊断用）
-	path string // 解析到的解释器绝对/相对路径（探测前）
+	name  string // 候选来源描述（回执诊断用）
+	path  string // 解析到的解释器绝对/相对路径（探测前）
 	probe string // 探测结论："ok" | 失败摘要
 }
 
 // diagramPythonCache 缓存解析结果（成功或失败都缓存——失败时每次调用同样
 // 快速失败并带出同样的诊断，不重复探测）。
 var (
-	diagramPythonOnce  sync.Once
-	diagramPythonPath  string
-	diagramPythonErr   error
-	diagramPythonDiag  []string
+	diagramPythonOnce sync.Once
+	diagramPythonPath string
+	diagramPythonErr  error
+	diagramPythonDiag []string
 )
 
 // pythonCandidates 组装候选解释器清单（确定性顺序）。

@@ -9,56 +9,56 @@ import "sort"
 // gaea 特有闸（maxFenceBody/maxErrors）是宿主策略，手工段，不从上游派生。
 
 const (
-	maxDepth = 8
-	maxNodes = 200
-	maxString = 2000
-	maxCode = 12000
-	maxCopyPreview = 2000
-	maxCopyPreviewLines = 30
-	maxMermaid = 8000
-	maxGridCols = 12
-	maxTabs = 12
-	maxCarouselItems = 24
-	maxImageGroupItems = 24
-	maxAccordionItems = 24
-	maxListItems = 50
-	maxOptions = 50
-	maxTableRows = 50
-	maxTableCols = 12
-	maxChartPoints = 60
-	maxPlotSeries = 8
-	maxPlotParams = 6
-	maxComputedFields = 50
-	maxMeshes = 5
-	maxMapLocations = 50
-	maxMapRoutes = 8
-	maxMapRoutePoints = 500
-	maxEditorChars = 12000
-	maxEntityMetadata = 24
-	maxEntityActions = 8
-	maxXThreadPosts = 25
-	maxSocialImages = 4
-	maxXPostText = 10000
-	maxLinkedInText = 6000
-	maxQuizOptions = 8
-	maxSteps = 24
-	maxTimelineItems = 24
-	maxBreadcrumbItems = 12
-	maxKeyValuePairs = 24
-	maxScheduleRows = 60
+	maxDepth                 = 8
+	maxNodes                 = 200
+	maxString                = 2000
+	maxCode                  = 12000
+	maxCopyPreview           = 2000
+	maxCopyPreviewLines      = 30
+	maxMermaid               = 8000
+	maxGridCols              = 12
+	maxTabs                  = 12
+	maxCarouselItems         = 24
+	maxImageGroupItems       = 24
+	maxAccordionItems        = 24
+	maxListItems             = 50
+	maxOptions               = 50
+	maxTableRows             = 50
+	maxTableCols             = 12
+	maxChartPoints           = 60
+	maxPlotSeries            = 8
+	maxPlotParams            = 6
+	maxComputedFields        = 50
+	maxMeshes                = 5
+	maxMapLocations          = 50
+	maxMapRoutes             = 8
+	maxMapRoutePoints        = 500
+	maxEditorChars           = 12000
+	maxEntityMetadata        = 24
+	maxEntityActions         = 8
+	maxXThreadPosts          = 25
+	maxSocialImages          = 4
+	maxXPostText             = 10000
+	maxLinkedInText          = 6000
+	maxQuizOptions           = 8
+	maxSteps                 = 24
+	maxTimelineItems         = 24
+	maxBreadcrumbItems       = 12
+	maxKeyValuePairs         = 24
+	maxScheduleRows          = 60
 	maxScheduleItemsPerGroup = 60
-	maxTreeDepth = 6
-	maxBlocksRows = 14
-	maxBlocksCells = 16
-	maxDiagramNodes = 9
-	maxDiagramEdges = 12
-	maxDiagramZones = 3
-	maxDiagramFocal = 2
-	maxDiagramLabel = 14
-	maxEChartOptionDepth = 10
-	maxEChartArrayLen = 500
-	maxEChartOptionNodes = 2000
-	maxJsonDepth = 32
+	maxTreeDepth             = 6
+	maxBlocksRows            = 14
+	maxBlocksCells           = 16
+	maxDiagramNodes          = 9
+	maxDiagramEdges          = 12
+	maxDiagramZones          = 3
+	maxDiagramFocal          = 2
+	maxDiagramLabel          = 14
+	maxEChartOptionDepth     = 10
+	maxEChartArrayLen        = 500
+	maxEChartOptionNodes     = 2000
+	maxJsonDepth             = 32
 
 	// —— gaea 宿主策略（非上游）——
 	// maxFenceBody 是围栏体的字节上限（Go 按字节；上游无此闸，gaea 收紧）。
@@ -68,72 +68,72 @@ const (
 )
 
 // nodeTypes 与 vendor GENUI_NATIVE_TYPES + guard 修复 case 同源
-//（未知 type 的最终裁决权在 vendored 渲染器，本表只做结构校验闸）。
+// （未知 type 的最终裁决权在 vendored 渲染器，本表只做结构校验闸）。
 var nodeTypes = map[string]bool{
-	"accordion": true,
-	"arrow": true,
-	"audio": true,
-	"avatar": true,
-	"badge": true,
-	"blocks": true,
-	"breadcrumb": true,
-	"button": true,
-	"callout": true,
-	"card": true,
-	"carousel": true,
-	"chart": true,
-	"checkbox": true,
-	"choices": true,
-	"code": true,
-	"col": true,
-	"compare": true,
-	"copy": true,
-	"date-picker": true,
-	"diagram": true,
-	"diff": true,
-	"divider": true,
-	"echart": true,
-	"editor": true,
-	"entity-card": true,
-	"file-tree": true,
-	"gantt": true,
-	"grid": true,
-	"hero": true,
-	"icon": true,
-	"image": true,
-	"image-group": true,
-	"input": true,
-	"json": true,
-	"keyvalue": true,
-	"link": true,
-	"linkedin-post": true,
-	"list": true,
-	"map": true,
-	"mermaid": true,
-	"plot": true,
-	"popover": true,
-	"progress": true,
-	"quiz": true,
-	"radio": true,
-	"row": true,
-	"schedule": true,
+	"accordion":         true,
+	"arrow":             true,
+	"audio":             true,
+	"avatar":            true,
+	"badge":             true,
+	"blocks":            true,
+	"breadcrumb":        true,
+	"button":            true,
+	"callout":           true,
+	"card":              true,
+	"carousel":          true,
+	"chart":             true,
+	"checkbox":          true,
+	"choices":           true,
+	"code":              true,
+	"col":               true,
+	"compare":           true,
+	"copy":              true,
+	"date-picker":       true,
+	"diagram":           true,
+	"diff":              true,
+	"divider":           true,
+	"echart":            true,
+	"editor":            true,
+	"entity-card":       true,
+	"file-tree":         true,
+	"gantt":             true,
+	"grid":              true,
+	"hero":              true,
+	"icon":              true,
+	"image":             true,
+	"image-group":       true,
+	"input":             true,
+	"json":              true,
+	"keyvalue":          true,
+	"link":              true,
+	"linkedin-post":     true,
+	"list":              true,
+	"map":               true,
+	"mermaid":           true,
+	"plot":              true,
+	"popover":           true,
+	"progress":          true,
+	"quiz":              true,
+	"radio":             true,
+	"row":               true,
+	"schedule":          true,
 	"segmented-control": true,
-	"select": true,
-	"slider": true,
-	"spacer": true,
-	"stat": true,
-	"steps": true,
-	"submit": true,
-	"svg": true,
-	"switch": true,
-	"table": true,
-	"tabs": true,
-	"text": true,
-	"textarea": true,
-	"timeline": true,
-	"video": true,
-	"visual": true,
-	"x-post": true,
+	"select":            true,
+	"slider":            true,
+	"spacer":            true,
+	"stat":              true,
+	"steps":             true,
+	"submit":            true,
+	"svg":               true,
+	"switch":            true,
+	"table":             true,
+	"tabs":              true,
+	"text":              true,
+	"textarea":          true,
+	"timeline":          true,
+	"video":             true,
+	"visual":            true,
+	"x-post":            true,
 }
 
 // LimitEntry 是上限常量的机器可读条目。

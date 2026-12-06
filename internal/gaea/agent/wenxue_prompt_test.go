@@ -16,15 +16,15 @@ func TestWenxueSingleModelPromptContract(t *testing.T) {
 
 	// 在场锚（文学 B 清单各节 + DSH r4 2.4 三句路径终版）。
 	for _, sub := range []string{
-		".gaea/work/<任务名>/",          // 过程文件句（work 锚字面量）
-		"wenxue_chapter_write",          // 写章：草稿
-		"wenxue_candidate_write",        // 写章：多方案
-		"wenxue_final_write",            // 定稿唯一通道
-		"wenxue_quality_check",          // 成批章节体检
-		"complete_step",                 // 签退
-		"记忆只走确认制",               // 记忆确认制（2026-11-23 对齐 workbench：不主动记录）
-		"不承诺「数据不出机」",           // 数据边界（文学允许外部检索与生图）
-		"宿主当前空间的默认导出落点",       // 导出句空间中立
+		".gaea/work/<任务名>/",      // 过程文件句（work 锚字面量）
+		"wenxue_chapter_write",   // 写章：草稿
+		"wenxue_candidate_write", // 写章：多方案
+		"wenxue_final_write",     // 定稿唯一通道
+		"wenxue_quality_check",   // 成批章节体检
+		"complete_step",          // 签退
+		"记忆只走确认制",                // 记忆确认制（2026-11-23 对齐 workbench：不主动记录）
+		"不承诺「数据不出机」",             // 数据边界（文学允许外部检索与生图）
+		"宿主当前空间的默认导出落点",          // 导出句空间中立
 	} {
 		if !strings.Contains(p, sub) {
 			t.Errorf("文学执行常量缺在场锚 %q", sub)

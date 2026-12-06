@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/gaea/gaea/internal/ai"
+	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
 	"github.com/gaea/gaea/internal/gaea/provider"
 	"github.com/gaea/gaea/internal/gaea/provider/bridge"
-	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
 )
 
 type featureCaptureClient struct{ got *ai.ChatRequest }

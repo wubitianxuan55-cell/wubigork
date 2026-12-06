@@ -19,8 +19,8 @@ func TestChatHistory_ExportImportRoundtrip(t *testing.T) {
 	}
 	// 带分支字段与业务 extra 的消息（roundtrip 必须原样保真）
 	u1, _ := a.chatStore.AppendMessage(topic.ID, "user", "问题一", `{"bt":{"p":0,"c":0}}`)
-	_, _ = a.chatStore.AppendMessage(topic.ID, "assistant", "回答一", `{"bt":{"p":` +
-		jsonInt(u1.ID) + `},"answered_by":{"engine":"herdsman"},"stopped":true}`)
+	_, _ = a.chatStore.AppendMessage(topic.ID, "assistant", "回答一", `{"bt":{"p":`+
+		jsonInt(u1.ID)+`},"answered_by":{"engine":"herdsman"},"stopped":true}`)
 
 	path, err := a.ChatExportHistory()
 	if err != nil {

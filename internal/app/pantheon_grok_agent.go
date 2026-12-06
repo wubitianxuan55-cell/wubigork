@@ -34,11 +34,11 @@ var pantheonGrokWorkspaceTools = []string{
 }
 
 var pantheonGrokOfficeReadTools = map[string]bool{
-	"memory_search":    true,
-	"web_search":       true,
-	"web_fetch":        true,
-	"read_skill":       true,
-	"ocr":              true,
+	"memory_search": true,
+	"web_search":    true,
+	"web_fetch":     true,
+	"read_skill":    true,
+	"ocr":           true,
 }
 
 // pantheonGrokOfficeRegistry builds a fresh registry for one council turn. Core

@@ -1,8 +1,8 @@
 package chat
 
 import (
-	"strconv"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )

@@ -43,7 +43,7 @@ const (
 const MaxRedirectHops = 10
 
 // OutboundPolicy 是一份出网策略。AllowedHosts 精确主机或子域后缀匹配
-//（口径同 withDirectHosts）；回环（localhost/127.0.0.1/::1）恒放行——
+// （口径同 withDirectHosts）；回环（localhost/127.0.0.1/::1）恒放行——
 // 本机引擎（herdsman/llama/ComfyUI）不是「出网」，restricted 也不该断本地。
 type OutboundPolicy struct {
 	Mode         string

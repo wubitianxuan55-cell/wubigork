@@ -209,9 +209,9 @@ type SubagentRun struct {
 	ParentRef   string
 	SpawnCallID string
 	// Depth 是本运行的嵌套级别（语义见 SubagentMeta.Depth）：派发方盖章。
-	Depth int
-	store       *SubagentStore
-	release     func()
+	Depth   int
+	store   *SubagentStore
+	release func()
 }
 
 // Release unlocks the run's ref in the store so another caller can
@@ -722,8 +722,8 @@ func (s *SubagentStore) PrepareContinue(ref, space string) (*SubagentRun, error)
 		ResumedFrom:   ref,
 		// 深度记账（2026-11-18 嵌套委派）：续跑继承原 run 的级别（级别属血缘，
 		// 发起方不改）；旧 meta 无字段按 1 降级（历史运行=主会话直派）。
-		Depth:  meta.Depth,
-		store:  s,
+		Depth:   meta.Depth,
+		store:   s,
 		release: func() { s.continueClaims.Delete(ref) },
 	}, nil
 }

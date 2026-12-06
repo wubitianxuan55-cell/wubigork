@@ -30,7 +30,7 @@ const (
 )
 
 // parseVendorLimits 从 vendor limits.ts 的 GENUI_LIMITS 对象块解析 name→value
-//（与 scripts/sync-dsh-genui.mjs --go 同一提取口径）。
+// （与 scripts/sync-dsh-genui.mjs --go 同一提取口径）。
 func parseVendorLimits(t *testing.T) map[string]int {
 	t.Helper()
 	raw, err := os.ReadFile(vendorLimitsTSPath)
@@ -43,7 +43,7 @@ func parseVendorLimits(t *testing.T) map[string]int {
 		t.Fatal("vendor limits.ts 结构变了：找不到 GENUI_LIMITS")
 	}
 	end := strings.Index(src[start:], "\n}")
-	block := src[start:start+end]
+	block := src[start : start+end]
 	// 数值允许 12_000 分隔符；注释行与文档不含 `name: 数字,` 形态。
 	// RE2 的 $ 不吃 \r（vendor 检出可能 CRLF），行尾显式容忍 \r。
 	re := regexp.MustCompile(`(?m)^\s{2}([A-Za-z]\w*): ([\d_]+),\r?$`)

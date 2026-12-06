@@ -9,8 +9,8 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image"
-	"image/jpeg"
 	_ "image/gif" // 注册解码器
+	"image/jpeg"
 	_ "image/png" // 注册解码器
 	"os"
 

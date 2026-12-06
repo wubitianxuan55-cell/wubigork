@@ -309,7 +309,7 @@ func resolveWritable(root, rel string) (string, string, error) {
 // run over them (PDF, OLE compound documents, archives, images).
 var binaryMagic = [][]byte{
 	[]byte("%PDF"),
-	{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, // OLE: legacy Office
+	{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1},                 // OLE: legacy Office
 	[]byte("PK\x03\x04"), []byte("PK\x05\x06"), []byte("PK\x07\x08"), // ZIP containers
 	[]byte("\x89PNG"), []byte("\xFF\xD8\xFF"), []byte("GIF8"), []byte("RIFF"),
 	[]byte("Rar!\x1A\x07"), []byte("7z\xBC\xAF\x27\x1C"),

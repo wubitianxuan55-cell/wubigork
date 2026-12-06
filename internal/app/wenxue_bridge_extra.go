@@ -23,9 +23,9 @@ import (
 	"sort"
 
 	"github.com/gaea/gaea/internal/ai"
+	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
 	"github.com/gaea/gaea/internal/gaea/evidence"
 	"github.com/gaea/gaea/internal/gaea/skill"
-	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
 	"github.com/gaea/gaea/internal/util"
 )
 

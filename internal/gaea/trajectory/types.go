@@ -187,7 +187,7 @@ type AgentNode struct {
 	// LastText/LastTool 是 C2 活动行（D1 会话骨架后由 run 直接落节点）：最后
 	// 一段 assistant 文本与最后一次工具调用摘要。工具调用骨架无此数据，
 	// omitempty 不改变历史输出形状。
-	LastText string `json:"lastText,omitempty"`
-	LastTool string `json:"lastTool,omitempty"`
+	LastText string      `json:"lastText,omitempty"`
+	LastTool string      `json:"lastTool,omitempty"`
 	Children []AgentNode `json:"children,omitempty"`
 }

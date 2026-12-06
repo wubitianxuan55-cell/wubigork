@@ -958,10 +958,10 @@ func TestDagWaveDeclaredRunsParallel(t *testing.T) {
 func TestDagNodeScope(t *testing.T) {
 	a := &App{}
 	for name, node := range map[string]dag.Node{
-		"只读节点":     {ReadOnly: true},
+		"只读节点":    {ReadOnly: true},
 		"声明写路径节点": {WritePaths: []string{"docs/out.docx"}},
-		"glob 节点":  {WritePaths: []string{"*.docx"}},
-		"未声明节点":    {},
+		"glob 节点": {WritePaths: []string{"*.docx"}},
+		"未声明节点":   {},
 	} {
 		ctx := a.dagNodeScope(context.Background(), node)
 		if _, ok := gaeaAgent.SubagentScopeFromContext(ctx); ok {

@@ -9,9 +9,10 @@ import (
 )
 
 // 设置中枢「文学提示词收编」绑对语义钉（2026-11-19）：
-// 1. ga.cfg 未初始化（测试/早期构建）→ Get 恒报板块默认，绝不回落办公人格
-//    （与 wenxueSystemPrompt() 同语义）；2. file 键优先——file 指向的档位
-//    内容即 effective；3. 双空 = 代码默认。Set 体一行委托 gaeaApplyCfg
+//  1. ga.cfg 未初始化（测试/早期构建）→ Get 恒报板块默认，绝不回落办公人格
+//     （与 wenxueSystemPrompt() 同语义）；2. file 键优先——file 指向的档位
+//     内容即 effective；3. 双空 = 代码默认。Set 体一行委托 gaeaApplyCfg
+//
 // （落盘+双引擎重建，既有测试面），此处不重复端到端。
 func TestWenxuePromptGet_Semantics(t *testing.T) {
 	a := shelfTestApp(t)

@@ -423,7 +423,7 @@ func schedulePreScanRaw(args json.RawMessage) error {
 	}
 	if len(raw.Project) > 0 {
 		var proj struct {
-			Tasks []map[string]json.RawMessage `json:"tasks"`
+			Tasks    []map[string]json.RawMessage `json:"tasks"`
 			Calendar *struct {
 				Workweek []json.Number `json:"workweek"`
 			} `json:"calendar"`

@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	gaeaBoot "github.com/gaea/gaea/internal/gaea/boot"
 	"github.com/gaea/gaea/internal/gaea/agent/testutil"
+	gaeaBoot "github.com/gaea/gaea/internal/gaea/boot"
 	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
 	"github.com/gaea/gaea/internal/gaea/event"
 	"github.com/gaea/gaea/internal/gaea/provider"

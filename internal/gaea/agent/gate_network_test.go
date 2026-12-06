@@ -53,12 +53,12 @@ func TestNetworkGateBlocksNetworkToolsOnly(t *testing.T) {
 
 // fakeAmender 是修正案的可编排桩：Allowed 走静态清单，Ask 返回编排值。
 type fakeAmender struct {
-	entries   []string
-	enabled   bool
-	askAllow  bool
+	entries    []string
+	enabled    bool
+	askAllow   bool
 	askPersist bool
-	asks      int
-	persisted []string
+	asks       int
+	persisted  []string
 }
 
 func (f *fakeAmender) Allowed(toolName, target string) bool {

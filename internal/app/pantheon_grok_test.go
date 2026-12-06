@@ -63,7 +63,7 @@ func TestRunPantheonGrokAgentUsesOfficeToolLoop(t *testing.T) {
 			Usage: &gaeaProvider.Usage{CacheHitTokens: 5600, CacheMissTokens: 600, CompletionTokens: 120, TotalTokens: 6320},
 		},
 		testutil.Turn{
-			Text:           "基于办公工具结果，建议继续验证。",
+			Text:  "基于办公工具结果，建议继续验证。",
 			Usage: &gaeaProvider.Usage{CacheHitTokens: 7500, CacheMissTokens: 300, CompletionTokens: 80, TotalTokens: 7880},
 		},
 	)
@@ -192,7 +192,7 @@ func TestPantheonGrokT0ExactSets(t *testing.T) {
 
 	wantOffice := map[string]bool{
 		"memory_search": true,
-		"web_search": true, "web_fetch": true, "read_skill": true,
+		"web_search":    true, "web_fetch": true, "read_skill": true,
 		"ocr": true,
 	}
 	gotOffice := map[string]bool{}

@@ -10,7 +10,7 @@ import (
 )
 
 // TestGaeaToolSurfaceUninitialized 引擎未装配：Tools 空、Mode=配置默认档
-//（前端落静态清单兜底的判据）。
+// （前端落静态清单兜底的判据）。
 func TestGaeaToolSurfaceUninitialized(t *testing.T) {
 	a := &App{}
 	view := a.GaeaToolSurface()

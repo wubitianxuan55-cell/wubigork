@@ -1,7 +1,7 @@
 // capability.go 是工具能力声明（codex 蒸馏 B6 折算，第四批 P8）。
 //
 // 三档能力（readOnly / 写盘 / 网络）：前两档已由 Tool 接口声明式自报
-//（ReadOnly / PersistWrite），本文件补第三档——网络出口。不给 Tool 接口加
+// （ReadOnly / PersistWrite），本文件补第三档——网络出口。不给 Tool 接口加
 // 方法（全量工具面 retrofit 是纯成本）：注册表侧集中名单 + 前缀规则，
 // 测试钉死防漂移——新增网络出口工具必须入表（sandbox 断网联动靠它闭合）。
 //

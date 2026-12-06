@@ -63,13 +63,13 @@ type Orchestrator struct {
 	// 永远无法命中；②WM 存原始 userMsg，与本轮实际发送内容（含动态前缀）
 	// 字节不一致，前缀在轮尾即断。裁剪轮付一次全量 prefill，其余轮前缀
 	// 全命中。
-	PromptHistory    []Exchange
-	HabitsStore      *HabitsStore // 用户作息 / 勿扰习惯（行为特性，不是人格记忆）
-	EngineID         string
-	ModelName        string // v5.66: 轻语专属 LLM 模型名
-	ImageModelName   string // v5.66: 轻语专属生图模型名
-	AdultMode        bool
-	DataRoot         string // v5.41: SQLite 持久化数据根目录
+	PromptHistory  []Exchange
+	HabitsStore    *HabitsStore // 用户作息 / 勿扰习惯（行为特性，不是人格记忆）
+	EngineID       string
+	ModelName      string // v5.66: 轻语专属 LLM 模型名
+	ImageModelName string // v5.66: 轻语专属生图模型名
+	AdultMode      bool
+	DataRoot       string // v5.41: SQLite 持久化数据根目录
 	// v5.43: 桌面助手子系统
 	ConfirmSvc    *ConfirmService      // 确认服务
 	DeliveryCoord *DeliveryCoordinator // 消息分发协调
@@ -125,15 +125,15 @@ func (o *Orchestrator) UnlockTurn() { o.mu.Unlock() }
 func NewOrchestrator(sessionID string, preset PersonalityPreset) *Orchestrator {
 	personality := DefaultPersonalitySlice(preset.ID)
 	return &Orchestrator{
-		State:            DefaultFullState(personality),
-		SessionID:        sessionID,
-		Preset:           preset,
-		WM:               NewWorkingMemory(),
-		HabitsStore:      NewHabitsStore(),
-		ConfirmSvc:       NewConfirmService(),
-		DeliveryCoord:    NewDeliveryCoordinator(),
-		AdultMode:        true, // 产品决策：成人内容默认开启（个人非商用定位，见 docs/ADULT_MODE.md）
-		adultBudget:      intensityBudgetMax,
+		State:         DefaultFullState(personality),
+		SessionID:     sessionID,
+		Preset:        preset,
+		WM:            NewWorkingMemory(),
+		HabitsStore:   NewHabitsStore(),
+		ConfirmSvc:    NewConfirmService(),
+		DeliveryCoord: NewDeliveryCoordinator(),
+		AdultMode:     true, // 产品决策：成人内容默认开启（个人非商用定位，见 docs/ADULT_MODE.md）
+		adultBudget:   intensityBudgetMax,
 	}
 }
 

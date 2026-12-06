@@ -17,7 +17,7 @@ func TestFormatReceiptMetrics(t *testing.T) {
 		{"abc", 3, 0},
 		{"对象与范围", 5, 5},
 		{"表1-4 与 图1-11", 12, 3}, // 汉字=表/与/图，其余数字/符号计入 chars
-		{"café café", 9, 0},      // é 各占 1 rune
+		{"café café", 9, 0},     // é 各占 1 rune
 	}
 	for _, tc := range cases {
 		got := FormatReceiptMetrics(tc.in)

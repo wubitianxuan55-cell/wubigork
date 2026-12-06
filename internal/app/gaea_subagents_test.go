@@ -144,9 +144,9 @@ func TestGaeaSubagentRuns_ModelTool(t *testing.T) {
 	meta := map[string]interface{}{
 		"ref": ref, "status": "completed", "kind": "model_tool", "tool": "vision",
 		"sessionPath": sessionPath,
-		"title":     "vision · 识别图片 C:\\x.png",
-		"createdAt": time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano),
-		"updatedAt": time.Now().Add(-time.Second).UTC().Format(time.RFC3339Nano),
+		"title":       "vision · 识别图片 C:\\x.png",
+		"createdAt":   time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano),
+		"updatedAt":   time.Now().Add(-time.Second).UTC().Format(time.RFC3339Nano),
 	}
 	writeJSON(t, filepath.Join(subDir, ref+".meta.json"), meta)
 	writeMessages(t, filepath.Join(subDir, ref+".jsonl"), []provider.Message{
@@ -211,7 +211,7 @@ func TestGaeaSubagentRuns_FollowUpError(t *testing.T) {
 	ref := "sa_20260901_090000_0000000003_c4c4c4c4"
 	writeJSON(t, filepath.Join(subDir, ref+".meta.json"), map[string]interface{}{
 		"ref": ref, "status": "completed", "title": "可追问的运行",
-		"sessionPath":  sessionPath,
+		"sessionPath":   sessionPath,
 		"followUpError": "provider 掉线：context deadline exceeded",
 		"createdAt":     time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano),
 		"updatedAt":     time.Now().UTC().Format(time.RFC3339Nano),

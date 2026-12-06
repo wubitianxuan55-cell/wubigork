@@ -88,7 +88,7 @@ func TestWenxueResolveCharacterCardLadder(t *testing.T) {
 	for _, tc := range []struct{ want, expect string }{
 		{"舅妈（王秀芬）", "角色/舅妈.md"},
 		{"表姨", "角色/表姨.md"},    // stem 等值（无标题行）
-		{"舅妈", "角色/舅妈.md"},      // 去括号等值命中 舅妈（王秀芬）
+		{"舅妈", "角色/舅妈.md"},    // 去括号等值命中 舅妈（王秀芬）
 		{"闺蜜", "角色/舅妈的闺蜜.md"}, // 唯一子串（卡名=舅妈的闺蜜）
 	} {
 		got, err := wenxueResolveCharacterCard(root, tc.want)

@@ -107,9 +107,9 @@ func TestLongdocVerifyCrossUniqueness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-		if !strings.Contains(out3, "孤立引用（全册并集）") {
-			t.Fatalf("全册孤儿引用应 fail：\n%s", out3)
-		}
+	if !strings.Contains(out3, "孤立引用（全册并集）") {
+		t.Fatalf("全册孤儿引用应 fail：\n%s", out3)
+	}
 }
 
 // 语义初筛（2026-11-21 反馈 P0-3 回归钉）：编号存在/对账齐但内容错换的「引用

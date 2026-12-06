@@ -56,7 +56,7 @@ func extraKeys() []string {
 }
 
 // TestApplyOneUnknownTypeFailsClosed 未知类型 fail-closed（ops_golden fixture
-//「未知操作类型」用例同口径的本地图钉；2026-11-21 复盘 B1/B2：文案补可用类型
+// 「未知操作类型」用例同口径的本地图钉；2026-11-21 复盘 B1/B2：文案补可用类型
 // 清单与 set_calendar 指引）。
 func TestApplyOneUnknownTypeFailsClosed(t *testing.T) {
 	p := Project{}

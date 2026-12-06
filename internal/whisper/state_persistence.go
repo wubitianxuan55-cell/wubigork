@@ -137,7 +137,6 @@ func CloneFullState(s FullState) FullState {
 		clone.DesireStack.Slots = slots
 	}
 
-
 	// 情绪涌现：深拷贝 Active（含 Context map）与 History 切片
 	if s.EmergencePersistence != nil {
 		ep := &EmergencePersistence{}

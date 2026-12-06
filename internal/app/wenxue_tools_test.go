@@ -231,7 +231,7 @@ func wenxueContains(s, sub string) bool {
 // TestWenxueBaseToolsImageGenWorkTagged 图文生图面回归（2026-11-16）：媒体根
 // 分档裁决的 image_gen 此前被 work 空间闸静默过滤（play 名表），wxWorkSpaceTool
 // 适配后图文装配面在场；办公 gaeaExtraTools 2026-11-20 由 play 收归 shared
-//（用户拍板：办公/文学都生图，前端生图卡双板块同批）。
+// （用户拍板：办公/文学都生图，前端生图卡双板块同批）。
 func TestWenxueBaseToolsImageGenWorkTagged(t *testing.T) {
 	_ = wenxueToolsTestRoot(t)
 	var wxTag, officeTag string
@@ -402,9 +402,9 @@ func TestWenxueStyleReport(t *testing.T) {
 	var resp struct {
 		Ok       bool `json:"ok"`
 		Chapters []struct {
-			Path          string  `json:"path"`
-			Number        int     `json:"number"`
-			DialogueRatio float64 `json:"dialogueRatio"`
+			Path           string  `json:"path"`
+			Number         int     `json:"number"`
+			DialogueRatio  float64 `json:"dialogueRatio"`
 			AvgSentenceLen float64 `json:"avgSentenceLen"`
 		} `json:"chapters"`
 		Summary struct {

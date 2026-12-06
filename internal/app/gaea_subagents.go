@@ -39,8 +39,8 @@ type SubagentRunView struct {
 	// 语义见 agent.SubagentMeta 同名注释）：ParentRef 空 = 主会话直接派生；
 	// SpawnCallID 把会话节点与事件日志工具调用树精确联结。旧 meta 无字段 =
 	// 空（读端降级：拓扑按 root 挂载、统计不迁移）。
-	ParentRef     string    `json:"parentRef,omitempty"`
-	SpawnCallID   string    `json:"spawnCallId,omitempty"`
+	ParentRef   string `json:"parentRef,omitempty"`
+	SpawnCallID string `json:"spawnCallId,omitempty"`
 	// Depth 是嵌套委派级别（2026-11-18，agent.SubagentMeta.Depth 透传）：
 	// 主会话直派=1、孙代=2……；0 = 旧 meta 未记录（读端按 1 降级）。
 	Depth         int       `json:"depth,omitempty"`

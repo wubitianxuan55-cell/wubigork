@@ -637,7 +637,7 @@ func wenxueChapterWriteTool() *wenxueTool {
 			out := map[string]any{
 				"saved": meta, "words": meta.Words, "hanzi": wenxueCountHanzi(in.Content),
 				"prevWords": prevWords,
-				"delta": meta.Words - prevWords, "prev": prev, "next": next,
+				"delta":     meta.Words - prevWords, "prev": prev, "next": next,
 				"revision":     wenxueRevision(in.Content),
 				"contentChars": utf8.RuneCountInString(in.Content), "wordCountRule": wenxueWordCountRule,
 			}
@@ -1734,7 +1734,7 @@ func wenxueFinalWriteTool() *wenxueTool {
 			}
 			out := map[string]any{
 				"saved": meta, "words": meta.Words, "hanzi": wenxueCountHanzi(in.Content),
-				"prevWords": prevWords,
+				"prevWords":    prevWords,
 				"delta":        meta.Words - prevWords,
 				"contentChars": utf8.RuneCountInString(in.Content), "wordCountRule": wenxueWordCountRule,
 				"hint": "定稿已入库：阅读标签页刷新即见；阅读 tab 与 wenxue_final_list/read 共享此目录",
@@ -1750,8 +1750,8 @@ func wenxueFinalWriteTool() *wenxueTool {
 
 func wenxueChapterDeliverTool() *wenxueTool {
 	return &wenxueTool{
-		name: "wenxue_chapter_deliver",
-		desc: "单章交付（2026-11-23 实测反馈）：把一章正文复制成独立 md 交付件（不搬原稿、不进定稿）。缺省落 .gaea/exports/单章/，回执给绝对路径与 hanzi 汉字数；阅读页只扫定稿目录，交付件不会出现在阅读页（本回执已如实声明）。",
+		name:     "wenxue_chapter_deliver",
+		desc:     "单章交付（2026-11-23 实测反馈）：把一章正文复制成独立 md 交付件（不搬原稿、不进定稿）。缺省落 .gaea/exports/单章/，回执给绝对路径与 hanzi 汉字数；阅读页只扫定稿目录，交付件不会出现在阅读页（本回执已如实声明）。",
 		schema:   `{"type":"object","properties":{"number":{"type":"integer","description":"章号（path 缺省时在章节/定稿目录按章号定位）"},"path":{"type":"string","description":"源章节文件相对路径（优先；章节/ 或 定稿/ 内）"},"source":{"type":"string","enum":["draft","final"],"description":"源目录：draft=章节目录（当前正文，缺省）/final=定稿目录"},"output_path":{"type":"string","description":"交付件落点（工作区内相对/绝对路径，须为 .md；缺省 .gaea/exports/单章/序号-标题.md）"}},"additionalProperties":false}`,
 		readOnly: false,
 		run: func(args json.RawMessage) (string, error) {
@@ -1824,7 +1824,7 @@ func wenxueChapterDeliverTool() *wenxueTool {
 				"delivered": outAbs, "source": rel,
 				"words": meta.Words, "hanzi": wenxueCountHanzi(body),
 				"wordCountRule": wenxueWordCountRule,
-				"hint":           "交付件独立于定稿：阅读页只扫定稿目录，不会收录本件；需要入库请走 wenxue_final_write",
+				"hint":          "交付件独立于定稿：阅读页只扫定稿目录，不会收录本件；需要入库请走 wenxue_final_write",
 			})
 		},
 	}
