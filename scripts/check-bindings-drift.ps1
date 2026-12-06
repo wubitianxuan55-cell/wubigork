@@ -12,10 +12,12 @@
 #
 # §4 死绑定检测（审计 FE3-03）：「名字被认领」≠「有人调用」——legacy 面
 # （legacyBindings.ts，gen_bindings -legacy-ts 产出）逐名在 frontend/src 源码
-# 做全名文本命中检查，零命中=死绑定。排除生成物/守卫/类型声明/mock（它们
-# 引用名字不代表有真实调用路径）；命中口径=文本命中（注释/测试也算，审计
-# 原口径，偏保守：只抓真正全仓不可达的）。新增死绑定 exit 1；在册死名单
-# （knownDead，附理由）仅提示；在册条目复活提示清册。
+# 做全名文本命中检查，零命中=死绑定。排除生成物/守卫/类型声明/mock/测试
+# （它们引用名字不代表有真实调用路径）；命中口径=文本命中（注释也算，偏
+# 保守：只抓真正全仓不可达的）。2026-12-06 审计 FE1-01：文学树的三份名单
+# 副本此前不在排除项里，被当源码读进来——它们以字面量含全部名字，等于给
+# 每个名字都造一次命中，本步自文学树名单引入起一直空转。新增死绑定
+# exit 1；在册死名单（knownDead，附理由）仅提示；在册条目复活提示清册。
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -72,17 +74,37 @@ $legacyPath = Join-Path $root 'frontend/src/gaea/lib/legacyBindings.ts'
 if (Test-Path $legacyPath) {
   # 在册死名单机制（首轮普查 109 名已于 A1① 清册——绑定面 744→635，见生成器
   # excludedBindings 与 round-54）：本守卫拦**普查之外的新增死绑定**（新导出即
-  # 失联=接线漏），并在在册条目复活时提示清册。清单暂空，未来新死绑定照旧
-  # 在此登记（附理由）。
+  # 失联=接线漏），并在在册条目复活时提示清册。
+  #
+  # 2026-12-06 审计 FE1-01 修好盲区后一次登记齐（当时实测 10 名零命中，全部在册）。
+  # 其中 8 名挂在待拍板条目上，拍板后按处置出册：
+  #   · FE1-02（认领面 49 个零调用绑定，按空间成族）：旧小说单 App 面里两树皆死
+  #     的 ChatGeneral / EngineUpdateStatus / GaeaBenchmarkDetail。ChatGeneral 的
+  #     Go 方法体不得删（module_bindings 的主脑 chat 派发闭包在调，见
+  #     chat_handler.go 头注），这里的「死」只指前端没有直接调用点。
+  #   · D3（角色库「小说项目」分支；FE1-02 也列了它们）：项目管理的五个
+  #     DeleteProject / GetNovelsDir / GetProjectInfo / OpenProject / UpdateProjectMeta。
+  # 历史登记（非待拍板）：
+  #   · 方案库三绑定（2026-11-23 立项时登记为界面挂池的预留死绑定）已于 2026-11-24
+  #     随一级板块「方案库」出册：五个绑定由 gaea/lib/bridge/proposal.ts 认领、
+  #     ProposalLibraryPage 真实调用。
+  #   · TianxuanModelStop 已随 tianxuan 引擎退役清册（2026-11-04，绑定面全删）。
+  #   · 单模型级启停 StrataModelStart / StrataModelStop：模型中心启停钮走引擎级
+  #     stop*Engine（v4.507 删零消费 api 包装时拍板 Go 绑定保留——单模型引擎停
+  #     模型=停引擎，前端面收窄）。
   $knownDead = @(
-    # （A1① 已清册；余下为登记在册的预留死绑定，附理由）
-    # 单模型级启停：模型中心启停钮走引擎级 stop*Engine（v4.507 删零消费 api
-    # 包装时拍板 Go 绑定保留——单模型引擎停模型=停引擎，前端面收窄）。
-    'StrataModelStop'
-    # 方案库三绑定（2026-11-23 立项时登记为界面挂池的预留死绑定）已于 2026-11-24
-    # 随一级板块「方案库」出册：五个绑定由 gaea/lib/bridge/proposal.ts 认领、
-    # ProposalLibraryPage 真实调用。
-    # TianxuanModelStop 已随 tianxuan 引擎退役清册（2026-11-04，绑定面全删）。
+    'StrataModelStart',
+    'StrataModelStop',
+    # FE1-02 等拍板
+    'ChatGeneral',
+    'EngineUpdateStatus',
+    'GaeaBenchmarkDetail',
+    # D3 等拍板
+    'DeleteProject',
+    'GetNovelsDir',
+    'GetProjectInfo',
+    'OpenProject',
+    'UpdateProjectMeta'
   )
 
   # 4a. legacy 名单（生成物，勿手改）。行尾可能挂版本注释（生成器
@@ -94,15 +116,25 @@ if (Test-Path $legacyPath) {
       ForEach-Object { $_.Groups[1].Value }
   )
 
-  # 4b. 收集 frontend/src 源码文本（排除生成物/守卫/类型声明/mock——引用不算调用路径）
+  # 4b. 收集 frontend/src 源码文本（排除生成物/守卫/类型声明/mock/测试——引用不算调用路径）。
+  # 两棵树的名单副本都必须在册外：bindingNames / legacyBindings / bindingSignatures
+  # 以字面量含全部名字，读进来等于给每个名字都造一次命中。漏排文学树那三份的后果
+  # 见文件头 FE1-01。
   $excludePatterns = @(
     'gaea/lib/bindingNames.ts',
     'gaea/lib/legacyBindings.ts',
     'gaea/lib/bindingSignatures.ts',
     'gaea/lib/bridge/drift.ts',
     'gaea/lib/spaceBindings.ts',
+    'wenxue/lib/bindingNames.ts',
+    'wenxue/lib/legacyBindings.ts',
+    'wenxue/lib/bindingSignatures.ts',
+    'wenxue/lib/bridge/drift.ts',
+    'wenxue/lib/spaceBindings.ts',
     'types/wails.d.ts',
-    '/mock/'          # 模拟实现不是真实调用路径（bindingSignatures 全名清单也在此目录）
+    '/mock/',         # 模拟实现不是真实调用路径（mock/bindingSignatures 全名清单也在此目录）
+    '.test.',        # 测试文件：只有测试在调 = 死绑定，不算调用路径
+    '.spec.'
   )
   $sb = New-Object System.Text.StringBuilder
   Get-ChildItem -Path (Join-Path $root 'frontend/src') -Recurse -Include *.ts,*.tsx -File |
@@ -124,7 +156,7 @@ if (Test-Path $legacyPath) {
   $newDead = @($dead | Where-Object { $knownDead -notcontains $_ })
   $revived = @($knownDead | Where-Object { $dead -notcontains $_ })
   if ($newDead.Count -gt 0) {
-    Write-Host "死绑定检测（FE3-03）：发现清单外死绑定 $($newDead.Count) 个（legacy 面共 $($legacyNames.Count) 名，零源码命中）：" -ForegroundColor Red
+    Write-Host "死绑定检测（FE3-03）：发现清单外死绑定 $($newDead.Count) 个（legacy 面共 $($legacyNames.Count) 名，非测试源码零命中）：" -ForegroundColor Red
     $newDead | ForEach-Object { Write-Host "  - $_" }
     Write-Host "处置：后端仍在导出但前端无任何调用路径。确认可删则从 Go 侧下导出并再生 legacyBindings.ts；确属预留则登记进本脚本 knownDead 并附理由。" -ForegroundColor Yellow
     exit 1
