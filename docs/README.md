@@ -134,6 +134,7 @@
 | codex-distill/ | codex 0.165.0→gaea 蒸馏的计划与施工档（入口 codex-distill/README.md；资产卡 63 篇） |
 | code-audit-2026-10-02/ | 2026-10-02 全仓代码审计（27 单元 + 6 分册 + 2 附录；入口 code-audit-2026-10-02/README.md）；`.gaea/AGENTS.md` 的 God 类型冻结约定引用其 decision-brief |
 | code-audit-2026-10-04/ | 2026-10-04 第三轮全仓审计收敛报告（入口 code-audit-2026-10-04/README.md） |
+| code-audit-2026-12-06/ | 2026-12-06 全仓代码审计第三轮（32 单元 593 条；入口 code-audit-2026-12-06/README.md；P0 台账 / 拍板清单 / 刀单在 cutlist.md，源头 `units/*.json` + `status.json`，`machine/tools/cutlist.mjs` 重出） |
 | distill/ | MuMuAINovel 蒸馏规格与实施交接书——**小说板块已于 2026-11-15 退役**，t2~t7 未实施，仅存档 |
 | research/ | agorai-distill / aidebate-distill / zcode-distill 原始调研稿目录 |
 | snapshots/ | 目检截图 12 张（2026-09-03，侧边栏 / 浏览器面板证据） |

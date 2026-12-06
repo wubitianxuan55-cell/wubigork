@@ -1,0 +1,46 @@
+手写非测试文件 1082 个，函数/方法 10003 个；生成文件 14 个 1063 行
+  ≥50 行：822 个
+  ≥100 行：205 个
+  ≥200 行：37 个
+  ≥400 行：7 个
+--- ≥200 行的函数
+830	分支 91	深度 15	internal/gaea/boot/boot.go:228	Build
+561	分支 119	深度 19	internal/pantheon/manager.go:1149	(*Manager).run
+525	分支 88	深度 21	internal/gaea/tool/builtin/bash.go:393	(bash).Execute
+518	分支 79	深度 17	internal/gaea/agent/agent_run.go:25	(*AgentRunner).runDirect
+472	分支 101	深度 15	internal/app/whisper_handler.go:216	(*whisperState).whisperChatCore
+413	分支 93	深度 16	internal/gaea/agent/execute_one.go:35	(*AgentRunner).executeOne
+402	分支 62	深度 14	internal/whisper/orchestrator.go:161	(*Orchestrator).PreLLMTurn
+380	分支 75	深度 17	internal/gaea/workcost/projectapply.go:123	(*Store).ApplyProjectBundle
+368	分支 102	深度 14	internal/app/office_cost_library_tools.go:878	(costLibraryTool).importProject
+359	分支 107	深度 16	internal/gaea/proposal/proposal.go:278	(*Store).Save
+336	分支 93	深度 16	internal/app/office_cost_tools.go:1140	(costAuditTool).Execute
+322	分支 69	深度 15	internal/gaea/tool/builtin/readfile.go:199	(readFile).Execute
+304	分支 74	深度 17	internal/gaea/workcost/classify.go:413	(*Store).classify
+296	分支 94	深度 13	internal/config/config_load.go:179	applyConfigFile
+286	分支 34	深度 17	internal/app/app.go:374	(*App).Startup
+281	分支 -1	深度 10	internal/gaea/skill/builtins.go:18	builtinSkills
+275	分支 48	深度 17	internal/app/chat_service.go:716	(*App).runChatStreamPlain
+273	分支 72	深度 15	internal/gaea/proposal/structure.go:196	(*Store).Restructure
+270	分支 77	深度 17	internal/app/office_cost_tools.go:849	(costProjectApplyTool).Execute
+264	分支 70	深度 19	internal/app/office_cost_tools.go:72	(costProjectTool).Execute
+263	分支 71	深度 16	internal/office/xlsxedit/profile.go:48	Profile
+256	分支 60	深度 17	internal/schedule/cpm.go:148	computeCpmFull
+240	分支 45	深度 21	internal/app/wenxue_book_build.go:28	wenxueBookBuildTool
+236	分支 37	深度 15	internal/gaea/agent/task.go:510	(*TaskTool).ExecuteWithContext
+229	分支 67	深度 17	internal/app/office_cost_library_tools.go:2404	(costLibraryTool).dict
+228	分支 23	深度 15	internal/app/strata_proc.go:219	(*App).StrataEngineStart
+228	分支 52	深度 20	scripts/cache_replay_live.go:326	main
+226	分支 66	深度 16	internal/schedule/xlsx.go:438	ImportXlsx
+223	分支 64	深度 16	internal/gaea/tool/builtin/grep.go:79	(grepTool).Execute
+218	分支 35	深度 13	internal/app/herdsman_digitallife.go:174	loadHerdsmanDigitalLife
+217	分支 34	深度 12	internal/gaea/config/render.go:20	RenderTOML
+214	分支 53	深度 12	internal/gaea/tool/builtin/md_validate.go:298	(mdValidate).Execute
+211	分支 45	深度 19	scripts/voice_design/main.go:167	main
+203	分支 36	深度 16	internal/gaea/contextview/insights.go:180	BuildInsights
+201	分支 22	深度 12	internal/pantheon/prompts.go:454	discussionPromptMode
+200	分支 41	深度 14	internal/app/office_cost_tools.go:432	(costProjectTool).runSummary
+200	分支 33	深度 22	internal/gaea/agent/agent_stream.go:46	(*AgentRunner).stream
+--- 分支数 ≥60 的函数（<200 行的另列）
+158	分支 68	深度 16	internal/gaea/tool/builtin/readonly_command.go:434	scanShell
+152	分支 68	深度 13	internal/schedule/project.go:79	Validate

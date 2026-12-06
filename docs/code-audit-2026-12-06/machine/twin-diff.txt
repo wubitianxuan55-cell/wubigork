@@ -1,0 +1,327 @@
+wenxue 树源文件 317 个 63921 行；gaea 树源文件 417 个 90826 行
+逐行相同	186 文件	22608 行
+轻微漂移	47 文件	10601 行
+明显漂移	23 文件	13990 行
+大幅分叉	33 文件	5850 行
+wenxue 独有	28 文件	10872 行
+
+## 明细（按相似度升序；漂移=需对账）
+  0%	大幅分叉	app/useAppKeyboard.ts	3 行	gaea/app/useAppKeyboard.ts 81 行 同路径
+  0%	wenxue 独有	app/useWenxuePrivacy.ts	102 行	-
+  0%	大幅分叉	components/ApprovalModal.tsx	4 行	gaea/components/ApprovalModal.tsx 243 行 同路径
+  0%	大幅分叉	components/CommandPalette.tsx	3 行	gaea/components/CommandPalette.tsx 255 行 同路径
+  0%	wenxue 独有	components/CommitGraphView.tsx	322 行	-
+  0%	wenxue 独有	components/ExplorerView.tsx	89 行	-
+  0%	wenxue 独有	components/FileTree.tsx	1364 行	-
+  0%	wenxue 独有	components/GitPanel.tsx	657 行	-
+  0%	wenxue 独有	components/PrivacyMask.tsx	139 行	-
+  0%	wenxue 独有	components/PrivacySidebarSection.tsx	199 行	-
+  0%	wenxue 独有	components/RecentFilesBar.tsx	45 行	-
+  0%	大幅分叉	components/Toast.tsx	6 行	gaea/components/Toast.tsx 66 行 同路径
+  0%	wenxue 独有	components/UnifiedChangesTree.tsx	242 行	-
+  0%	wenxue 独有	components/WenxueCharacterHub.tsx	1024 行	-
+  0%	wenxue 独有	components/WenxueGalleryHub.tsx	252 行	-
+  0%	wenxue 独有	components/WenxueHome.tsx	204 行	-
+  0%	wenxue 独有	components/WenxueHubFrame.tsx	112 行	-
+  0%	wenxue 独有	components/WenxueReadingHub.tsx	607 行	-
+  0%	wenxue 独有	components/WenxueSettingsHub.tsx	900 行	-
+  0%	wenxue 独有	components/wenxueHubUtils.ts	77 行	-
+  0%	大幅分叉	hooks/useComposerMenus.ts	4 行	gaea/hooks/useComposerMenus.ts 187 行 同路径
+  0%	大幅分叉	hooks/useSessionManager.ts	3 行	gaea/hooks/useSessionManager.ts 131 行 同路径
+  0%	wenxue 独有	lib/bindingSignatures.ts	778 行	-
+  0%	wenxue 独有	lib/boardPorts.ts	30 行	-
+  0%	wenxue 独有	lib/bridge/wenxue.ts	82 行	-
+  0%	大幅分叉	lib/capabilities.ts	5 行	gaea/lib/capabilities.ts 24 行 同路径
+  0%	大幅分叉	lib/clipboard.ts	2 行	gaea/lib/clipboard.ts 61 行 同路径
+  0%	大幅分叉	lib/codeHighlight.ts	2 行	gaea/lib/codeHighlight.ts 121 行 同路径
+  0%	wenxue 独有	lib/commitGraph.ts	71 行	-
+  0%	wenxue 独有	lib/disabledDomains.ts	59 行	-
+  0%	wenxue 独有	lib/fileTreeCompact.ts	64 行	-
+  0%	wenxue 独有	lib/gitStatusInk.ts	174 行	-
+  0%	wenxue 独有	lib/gitStatusStore.ts	108 行	-
+  0%	wenxue 独有	lib/homePrivacyPref.ts	9 行	-
+  0%	大幅分叉	lib/tools.ts	3 行	gaea/lib/tools.ts 535 行 同路径
+  0%	大幅分叉	lib/types/memory.ts	40 行	gaea/lib/types/memory.ts 213 行 同路径
+  0%	wenxue 独有	lib/unifiedChangesTree.ts	142 行	-
+  0%	大幅分叉	lib/useNow.ts	4 行	gaea/lib/useNow.ts 39 行 同路径
+  0%	wenxue 独有	wenxue-home.css	551 行	-
+  0%	wenxue 独有	wenxue-hubs.css	2469 行	-
+  0%	大幅分叉	components/Composer.tsx	27 行	gaea/components/Composer.tsx 644 行 同路径
+  1%	大幅分叉	components/ToolCard.tsx	21 行	gaea/components/ToolCard.tsx 552 行 同路径
+  5%	大幅分叉	components/FleetSwitch.tsx	34 行	gaea/components/FleetSwitch.tsx 32 行 同路径
+  8%	大幅分叉	lib/taskTemplates.ts	90 行	gaea/lib/taskTemplates.ts 77 行 同路径
+  9%	大幅分叉	components/tool_icons.ts	37 行	gaea/components/tool_icons.ts 8 行 同路径
+ 20%	大幅分叉	lib/legacyBindings.ts	268 行	gaea/lib/legacyBindings.ts 200 行 同路径
+ 21%	大幅分叉	lib/sidebarRegistry.ts	167 行	gaea/lib/sidebarRegistry.ts 390 行 同路径
+ 32%	大幅分叉	lib/bridge/office.ts	48 行	gaea/lib/bridge/office.ts 155 行 同路径
+ 32%	大幅分叉	components/FilterChip.tsx	18 行	wenxue/components/TabButton.tsx 28 行 内容匹配
+ 32%	大幅分叉	components/TabButton.tsx	28 行	wenxue/components/FilterChip.tsx 18 行 内容匹配
+ 32%	大幅分叉	app/sidebarBoard.ts	24 行	gaea/betterSidebar/gaeaBoard.ts 31 行 内容匹配
+ 36%	大幅分叉	lib/bridge/mappings.ts	295 行	gaea/lib/bridge/mappings.ts 323 行 同路径
+ 37%	大幅分叉	lib/domainColors.ts	38 行	gaea/lib/domainColors.ts 39 行 同路径
+ 39%	大幅分叉	hljs-theme.css	220 行	gaea/hljs-theme.css 124 行 同路径
+ 40%	大幅分叉	components/changesdiff-tok.css	71 行	gaea/components/changesdiff-tok.css 47 行 同路径
+ 41%	大幅分叉	wenxue-sidebar.css	2202 行	gaea/office-sidebar.css 916 行 内容匹配
+ 43%	大幅分叉	lib/bridge/cost.ts	169 行	gaea/lib/bridge/cost.ts 142 行 同路径
+ 44%	大幅分叉	wenxue-ui.css	1322 行	gaea/office-ui.css 735 行 内容匹配
+ 46%	大幅分叉	hooks/useComposerWorkspace.ts	60 行	gaea/hooks/useComposerWorkspace.ts 70 行 同路径
+ 47%	大幅分叉	lib/types/cost.ts	392 行	gaea/lib/types/cost.ts 312 行 同路径
+ 49%	大幅分叉	components/composer/ComposerToolbar.tsx	240 行	gaea/components/composer/ComposerToolbar.tsx 413 行 同路径
+ 54%	明显漂移	components/capabilities/ToolsSection.tsx	470 行	gaea/components/capabilities/ToolsSection.tsx 572 行 同路径
+ 54%	明显漂移	components/InsightsSwitch.tsx	14 行	gaea/components/InsightsSwitch.tsx 16 行 同路径
+ 54%	明显漂移	lib/bridge/proposal.ts	32 行	gaea/lib/bridge/proposal.ts 70 行 同路径
+ 56%	明显漂移	components/Sidebar.tsx	1219 行	gaea/components/Sidebar.tsx 1138 行 同路径
+ 60%	明显漂移	wenxue-lingxi-skin.css	921 行	gaea/office-lingxi-skin.css 620 行 内容匹配
+ 61%	明显漂移	lib/types/proposal.ts	86 行	gaea/lib/types/proposal.ts 168 行 同路径
+ 64%	明显漂移	lib/bridge/model.ts	131 行	gaea/lib/bridge/model.ts 213 行 同路径
+ 66%	明显漂移	wenxue-conversation.css	2265 行	gaea/office-conversation.css 1717 行 内容匹配
+ 67%	明显漂移	components/WenxueMemoryPanel.tsx	30 行	gaea/components/MemoryPanel.tsx 28 行 内容匹配
+ 67%	明显漂移	App.tsx	1277 行	gaea/App.tsx 1302 行 同路径
+ 70%	明显漂移	lib/store/controller_actions_workspace.ts	59 行	gaea/lib/store/controller_actions_workspace.ts 45 行 同路径
+ 71%	明显漂移	lib/tasksPrefs.ts	29 行	gaea/lib/tasksPrefs.ts 31 行 同路径
+ 73%	明显漂移	locales/en.ts	1672 行	gaea/locales/en.ts 2158 行 同路径
+ 73%	明显漂移	locales/zh-TW.ts	1671 行	gaea/locales/zh-TW.ts 2159 行 同路径
+ 73%	明显漂移	locales/zh.ts	1667 行	gaea/locales/zh.ts 2155 行 同路径
+ 74%	明显漂移	lib/bridge/chat.ts	39 行	gaea/lib/bridge/chat.ts 51 行 同路径
+ 74%	明显漂移	components/DeniedActionsDock.tsx	88 行	gaea/components/DeniedActionsDock.tsx 104 行 同路径
+ 74%	明显漂移	lib/workspaceTabs.ts	295 行	gaea/lib/workspaceTabs.ts 326 行 同路径
+ 76%	明显漂移	components/ContextViewSwitch.tsx	41 行	gaea/components/ContextViewSwitch.tsx 45 行 同路径
+ 76%	明显漂移	components/ChangesPanel.tsx	475 行	gaea/components/ChangesPanel.tsx 434 行 同路径
+ 77%	明显漂移	components/WorkspacePane.tsx	755 行	gaea/components/WorkspacePane.tsx 827 行 同路径
+ 77%	明显漂移	lib/paneEnabled.ts	45 行	gaea/lib/paneEnabled.ts 44 行 同路径
+ 79%	明显漂移	lib/spaceBindings.ts	709 行	gaea/lib/spaceBindings.ts 798 行 同路径
+ 82%	轻微漂移	components/CodeCollapse.tsx	77 行	gaea/components/CodeCollapse.tsx 77 行 同路径
+ 83%	轻微漂移	components/contextSource.ts	61 行	gaea/components/contextSource.ts 62 行 同路径
+ 83%	轻微漂移	lib/i18n.tsx	132 行	gaea/lib/i18n.tsx 164 行 同路径
+ 83%	轻微漂移	lib/store/controller.ts	169 行	gaea/lib/store/controller.ts 196 行 同路径
+ 85%	轻微漂移	app/usePreviewPanel.ts	251 行	gaea/app/usePreviewPanel.ts 259 行 同路径
+ 86%	轻微漂移	lib/bridge/appBindings.ts	39 行	gaea/lib/bridge/appBindings.ts 37 行 同路径
+ 86%	轻微漂移	components/Skeleton.tsx	59 行	gaea/components/Skeleton.tsx 59 行 同路径
+ 86%	轻微漂移	components/composer/ComposerWorkspaceMenu.tsx	53 行	gaea/components/composer/ComposerWorkspaceMenu.tsx 53 行 同路径
+ 86%	轻微漂移	components/ChatTabs.tsx	193 行	gaea/components/ChatTabs.tsx 166 行 同路径
+ 87%	轻微漂移	components/FileLinkText.tsx	42 行	gaea/components/FileLinkText.tsx 45 行 同路径
+ 87%	轻微漂移	hooks/useComposerAttachments.ts	415 行	gaea/hooks/useComposerAttachments.ts 419 行 同路径
+ 88%	轻微漂移	components/DrawerHeader.tsx	30 行	gaea/components/DrawerHeader.tsx 25 行 同路径
+ 88%	轻微漂移	components/composer/ComposerQueueList.tsx	165 行	gaea/components/composer/ComposerQueueList.tsx 166 行 同路径
+ 88%	轻微漂移	components/FilePreview.tsx	724 行	gaea/components/FilePreview.tsx 769 行 同路径
+ 88%	轻微漂移	lib/command.ts	24 行	gaea/lib/command.ts 25 行 同路径
+ 89%	轻微漂移	hooks/useToolStats.ts	28 行	gaea/hooks/useToolStats.ts 26 行 同路径
+ 90%	轻微漂移	components/capabilities/SkillsSection.tsx	176 行	gaea/components/capabilities/SkillsSection.tsx 173 行 同路径
+ 92%	轻微漂移	lib/types/session.ts	47 行	gaea/lib/types/session.ts 44 行 同路径
+ 92%	轻微漂移	lib/changes.ts	206 行	gaea/lib/changes.ts 226 行 同路径
+ 92%	轻微漂移	lib/types/wire.ts	175 行	gaea/lib/types/wire.ts 202 行 同路径
+ 92%	轻微漂移	components/capabilities/CapabilitiesInline.tsx	324 行	gaea/components/capabilities/CapabilitiesInline.tsx 335 行 同路径
+ 93%	轻微漂移	lib/bridge/core.ts	416 行	gaea/lib/bridge/core.ts 443 行 同路径
+ 93%	轻微漂移	lib/bridge/events.ts	163 行	gaea/lib/bridge/events.ts 162 行 同路径
+ 93%	轻微漂移	app/useSessionHandlers.ts	175 行	gaea/app/useSessionHandlers.ts 183 行 同路径
+ 93%	轻微漂移	components/SkillRecordModal.tsx	202 行	gaea/components/SkillRecordModal.tsx 206 行 同路径
+ 94%	轻微漂移	lib/paneTabs.ts	627 行	gaea/lib/paneTabs.ts 658 行 同路径
+ 94%	轻微漂移	lib/export.ts	23 行	gaea/lib/export.ts 24 行 同路径
+ 94%	轻微漂移	components/Markdown.tsx	718 行	gaea/components/Markdown.tsx 695 行 同路径
+ 95%	轻微漂移	lib/types.ts	51 行	gaea/lib/types.ts 56 行 同路径
+ 95%	轻微漂移	lib/types/files.ts	182 行	gaea/lib/types/files.ts 172 行 同路径
+ 96%	轻微漂移	components/deliverables/shared.ts	38 行	gaea/components/deliverables/shared.ts 36 行 同路径
+ 96%	轻微漂移	lib/mock.ts	72 行	gaea/lib/mock.ts 72 行 同路径
+ 96%	轻微漂移	lib/types/capabilities.ts	35 行	gaea/lib/types/capabilities.ts 33 行 同路径
+ 96%	轻微漂移	lib/store/controller_actions_rewind.ts	67 行	gaea/lib/store/controller_actions_rewind.ts 67 行 同路径
+ 96%	轻微漂移	components/composer/ComposerAttachmentBar.tsx	176 行	gaea/components/composer/ComposerAttachmentBar.tsx 181 行 同路径
+ 96%	轻微漂移	icons.ts	218 行	gaea/icons.ts 209 行 同路径
+ 96%	轻微漂移	components/DocxPreview.tsx	1038 行	gaea/components/DocxPreview.tsx 1021 行 同路径
+ 96%	轻微漂移	app/usePreviewAutoFront.ts	166 行	gaea/app/usePreviewAutoFront.ts 173 行 同路径
+ 97%	轻微漂移	components/ContextModal.tsx	90 行	gaea/components/ContextModal.tsx 90 行 同路径
+ 97%	轻微漂移	lib/store/controller_state.ts	526 行	gaea/lib/store/controller_state.ts 550 行 同路径
+ 97%	轻微漂移	components/Transcript.tsx	1246 行	gaea/components/Transcript.tsx 1288 行 同路径
+ 97%	轻微漂移	components/GenuiPanel.tsx	95 行	gaea/components/GenuiPanel.tsx 96 行 同路径
+ 97%	轻微漂移	components/MemCitationChip.tsx	111 行	gaea/components/MemCitationChip.tsx 111 行 同路径
+ 97%	轻微漂移	components/SelectionToComposer.tsx	114 行	gaea/components/SelectionToComposer.tsx 114 行 同路径
+ 97%	轻微漂移	components/WorkHeader.tsx	147 行	gaea/components/WorkHeader.tsx 147 行 同路径
+ 97%	轻微漂移	lib/toolArgs.ts	163 行	gaea/lib/toolArgs.ts 167 行 同路径
+ 98%	轻微漂移	lib/taskActivity.ts	352 行	gaea/lib/taskActivity.ts 343 行 同路径
+ 98%	逐行相同	components/ScreenCropOverlay.tsx	152 行	gaea/components/ScreenCropOverlay.tsx 152 行 同路径
+ 98%	逐行相同	lib/genuiPanel.ts	167 行	gaea/lib/genuiPanel.ts 167 行 同路径
+ 99%	逐行相同	lib/bindingNames.ts	685 行	gaea/lib/bindingNames.ts 672 行 同路径
+ 99%	逐行相同	lib/types/pantheon.ts	455 行	gaea/lib/types/pantheon.ts 467 行 同路径
+ 99%	逐行相同	components/BrowserPanel.tsx	367 行	gaea/components/BrowserPanel.tsx 367 行 同路径
+ 99%	逐行相同	components/MindMapView.tsx	414 行	gaea/components/MindMapView.tsx 414 行 同路径
+ 99%	逐行相同	components/DeliverablesPanel.tsx	520 行	gaea/components/DeliverablesPanel.tsx 523 行 同路径
+100%	逐行相同	app/layout.ts	3 行	gaea/app/layout.ts 3 行 同路径
+100%	逐行相同	app/sessionCleanup.ts	11 行	gaea/app/sessionCleanup.ts 11 行 同路径
+100%	逐行相同	app/useDeliverables.ts	125 行	gaea/app/useDeliverables.ts 126 行 同路径
+100%	逐行相同	app/useSubagentTabs.ts	139 行	gaea/app/useSubagentTabs.ts 140 行 同路径
+100%	逐行相同	app/useTaskCards.ts	93 行	gaea/app/useTaskCards.ts 93 行 同路径
+100%	逐行相同	app/useWorkspaceLayout.ts	90 行	gaea/app/useWorkspaceLayout.ts 90 行 同路径
+100%	逐行相同	components/AgentTree.tsx	339 行	gaea/components/AgentTree.tsx 339 行 同路径
+100%	逐行相同	components/AppStatus.tsx	123 行	gaea/components/AppStatus.tsx 123 行 同路径
+100%	逐行相同	components/ArgMenu.tsx	39 行	gaea/components/ArgMenu.tsx 39 行 同路径
+100%	逐行相同	components/AskCard.tsx	293 行	gaea/components/AskCard.tsx 293 行 同路径
+100%	逐行相同	components/BrowserPane.tsx	180 行	gaea/components/BrowserPane.tsx 180 行 同路径
+100%	逐行相同	components/CapabilitiesPanel.tsx	46 行	gaea/components/CapabilitiesPanel.tsx 44 行 同路径
+100%	逐行相同	components/ChangesDiff.tsx	228 行	gaea/components/ChangesDiff.tsx 228 行 同路径
+100%	逐行相同	components/CloseButton.tsx	18 行	gaea/components/CloseButton.tsx 18 行 同路径
+100%	逐行相同	components/CodeEditor.tsx	73 行	gaea/components/CodeEditor.tsx 73 行 同路径
+100%	逐行相同	components/DeliverableCards.tsx	225 行	gaea/components/DeliverableCards.tsx 225 行 同路径
+100%	逐行相同	components/DocxOutline.tsx	95 行	gaea/components/DocxOutline.tsx 95 行 同路径
+100%	逐行相同	components/ErrorCard.tsx	31 行	gaea/components/ErrorCard.tsx 31 行 同路径
+100%	逐行相同	components/ExportMenu.tsx	90 行	gaea/components/ExportMenu.tsx 90 行 同路径
+100%	逐行相同	components/FileChip.tsx	59 行	gaea/components/FileChip.tsx 59 行 同路径
+100%	逐行相同	components/FileMenu.tsx	53 行	gaea/components/FileMenu.tsx 53 行 同路径
+100%	逐行相同	components/FileThumb.tsx	129 行	gaea/components/FileThumb.tsx 129 行 同路径
+100%	逐行相同	components/FileVersionStrip.tsx	111 行	gaea/components/FileVersionStrip.tsx 111 行 同路径
+100%	逐行相同	components/HistoryPanel.tsx	263 行	gaea/components/HistoryPanel.tsx 263 行 同路径
+100%	逐行相同	components/HlCode.tsx	27 行	gaea/components/HlCode.tsx 27 行 同路径
+100%	逐行相同	components/ImageGenCard.tsx	73 行	gaea/components/ImageGenCard.tsx 73 行 同路径
+100%	逐行相同	components/JsonlPreview.tsx	60 行	gaea/components/JsonlPreview.tsx 60 行 同路径
+100%	逐行相同	components/JumpBar.tsx	120 行	gaea/components/JumpBar.tsx 120 行 同路径
+100%	逐行相同	components/MarkdownToc.tsx	76 行	gaea/components/MarkdownToc.tsx 76 行 同路径
+100%	逐行相同	components/MemoMarkdown.tsx	136 行	gaea/components/MemoMarkdown.tsx 136 行 同路径
+100%	逐行相同	components/MenuContainer.tsx	46 行	gaea/components/MenuContainer.tsx 46 行 同路径
+100%	逐行相同	components/MergedPanel.tsx	37 行	gaea/components/MergedPanel.tsx 37 行 同路径
+100%	逐行相同	components/Message.tsx	437 行	gaea/components/Message.tsx 437 行 同路径
+100%	逐行相同	components/PasteManager.tsx	163 行	gaea/components/PasteManager.tsx 163 行 同路径
+100%	逐行相同	components/PreviewNavBar.tsx	97 行	gaea/components/PreviewNavBar.tsx 97 行 同路径
+100%	逐行相同	components/ResizableDrawer.tsx	196 行	gaea/components/ResizableDrawer.tsx 196 行 同路径
+100%	逐行相同	components/SandboxedHtml.tsx	43 行	gaea/components/SandboxedHtml.tsx 43 行 同路径
+100%	逐行相同	components/SlashMenu.tsx	55 行	gaea/components/SlashMenu.tsx 55 行 同路径
+100%	逐行相同	components/StreamingIndicator.tsx	77 行	gaea/components/StreamingIndicator.tsx 77 行 同路径
+100%	逐行相同	components/SubagentCatalogButton.tsx	195 行	gaea/components/SubagentCatalogButton.tsx 195 行 同路径
+100%	逐行相同	components/SubagentPaneChat.tsx	73 行	gaea/components/SubagentPaneChat.tsx 73 行 同路径
+100%	逐行相同	components/SubagentThread.tsx	820 行	gaea/components/SubagentThread.tsx 820 行 同路径
+100%	逐行相同	components/TodoCard.tsx	208 行	gaea/components/TodoCard.tsx 208 行 同路径
+100%	逐行相同	components/ToolGroup.tsx	126 行	gaea/components/ToolGroup.tsx 127 行 同路径
+100%	逐行相同	components/ToolbarButton.tsx	30 行	gaea/components/ToolbarButton.tsx 30 行 同路径
+100%	逐行相同	components/TrajectoryView.tsx	479 行	gaea/components/TrajectoryView.tsx 479 行 同路径
+100%	逐行相同	components/UpdateBanner.tsx	67 行	gaea/components/UpdateBanner.tsx 67 行 同路径
+100%	逐行相同	components/VersionTimeline.tsx	589 行	gaea/components/VersionTimeline.tsx 589 行 同路径
+100%	逐行相同	components/capabilities/ServersSection.tsx	402 行	gaea/components/capabilities/ServersSection.tsx 402 行 同路径
+100%	逐行相同	components/composer/ComposerDragOverlay.tsx	17 行	gaea/components/composer/ComposerDragOverlay.tsx 17 行 同路径
+100%	逐行相同	components/composer/ComposerInputRow.tsx	94 行	gaea/components/composer/ComposerInputRow.tsx 94 行 同路径
+100%	逐行相同	components/composer/ComposerTableBanner.tsx	30 行	gaea/components/composer/ComposerTableBanner.tsx 30 行 同路径
+100%	逐行相同	components/composer/composerQueue.ts	65 行	gaea/components/composer/composerQueue.ts 65 行 同路径
+100%	逐行相同	components/deliverables/DeliverableRow.tsx	295 行	gaea/components/deliverables/DeliverableRow.tsx 295 行 同路径
+100%	逐行相同	components/deliverables/EvidenceSection.tsx	359 行	gaea/components/deliverables/EvidenceSection.tsx 359 行 同路径
+100%	逐行相同	components/deliverables/RegistrySection.tsx	77 行	gaea/components/deliverables/RegistrySection.tsx 77 行 同路径
+100%	逐行相同	components/lingxiIcons.tsx	92 行	gaea/components/lingxiIcons.tsx 92 行 同路径
+100%	逐行相同	components/useLazyPdfPages.ts	116 行	gaea/components/useLazyPdfPages.ts 116 行 同路径
+100%	逐行相同	components/verify/VerifyArtifactsThumbs.tsx	296 行	gaea/components/verify/VerifyArtifactsThumbs.tsx 296 行 同路径
+100%	逐行相同	hooks/useBridgeWatch.ts	56 行	gaea/hooks/useBridgeWatch.ts 56 行 同路径
+100%	逐行相同	hooks/useCapabilitiesData.ts	100 行	gaea/hooks/useCapabilitiesData.ts 100 行 同路径
+100%	逐行相同	hooks/useCompact.tsx	7 行	gaea/hooks/useCompact.tsx 7 行 同路径
+100%	逐行相同	hooks/useDebouncedValue.ts	24 行	gaea/hooks/useDebouncedValue.ts 24 行 同路径
+100%	逐行相同	hooks/useDrawers.ts	26 行	gaea/hooks/useDrawers.ts 29 行 同路径
+100%	逐行相同	hooks/useLayoutSizes.ts	43 行	gaea/hooks/useLayoutSizes.ts 43 行 同路径
+100%	逐行相同	hooks/useLiveReload.ts	41 行	gaea/hooks/useLiveReload.ts 41 行 同路径
+100%	逐行相同	hooks/useModeManager.ts	47 行	gaea/hooks/useModeManager.ts 47 行 同路径
+100%	逐行相同	hooks/usePreviewProgress.ts	34 行	gaea/hooks/usePreviewProgress.ts 34 行 同路径
+100%	逐行相同	hooks/useSidebar.ts	96 行	gaea/hooks/useSidebar.ts 96 行 同路径
+100%	逐行相同	hooks/useTodoExtractor.ts	27 行	gaea/hooks/useTodoExtractor.ts 27 行 同路径
+100%	逐行相同	lib/agentNetworkStore.ts	169 行	gaea/lib/agentNetworkStore.ts 169 行 同路径
+100%	逐行相同	lib/booleanPref.ts	42 行	gaea/lib/booleanPref.ts 42 行 同路径
+100%	逐行相同	lib/bridge.ts	30 行	gaea/lib/bridge.ts 30 行 同路径
+100%	逐行相同	lib/bridge/cad.ts	89 行	gaea/lib/bridge/cad.ts 89 行 同路径
+100%	逐行相同	lib/bridge/charlib.ts	46 行	gaea/lib/bridge/charlib.ts 46 行 同路径
+100%	逐行相同	lib/bridge/drift.ts	96 行	gaea/lib/bridge/drift.ts 96 行 同路径
+100%	逐行相同	lib/bridge/http.ts	142 行	gaea/lib/bridge/http.ts 142 行 同路径
+100%	逐行相同	lib/bridge/image.ts	90 行	gaea/lib/bridge/image.ts 90 行 同路径
+100%	逐行相同	lib/bridge/memory.ts	153 行	gaea/lib/bridge/memory.ts 152 行 同路径
+100%	逐行相同	lib/bridge/pantheon.ts	43 行	gaea/lib/bridge/pantheon.ts 43 行 同路径
+100%	逐行相同	lib/bridge/proxy.ts	266 行	gaea/lib/bridge/proxy.ts 266 行 同路径
+100%	逐行相同	lib/bridge/voice.ts	68 行	gaea/lib/bridge/voice.ts 68 行 同路径
+100%	逐行相同	lib/browserPolicy.ts	79 行	gaea/lib/browserPolicy.ts 79 行 同路径
+100%	逐行相同	lib/browserPrefs.ts	34 行	gaea/lib/browserPrefs.ts 34 行 同路径
+100%	逐行相同	lib/bytes.ts	20 行	gaea/lib/bytes.ts 20 行 同路径
+100%	逐行相同	lib/cmLanguage.ts	38 行	gaea/lib/cmLanguage.ts 38 行 同路径
+100%	逐行相同	lib/composer.ts	23 行	gaea/lib/composer.ts 23 行 同路径
+100%	逐行相同	lib/deliverablePrefs.ts	40 行	gaea/lib/deliverablePrefs.ts 40 行 同路径
+100%	逐行相同	lib/deliverableStatus.ts	109 行	gaea/lib/deliverableStatus.ts 109 行 同路径
+100%	逐行相同	lib/deliverablesTurn.ts	251 行	gaea/lib/deliverablesTurn.ts 250 行 同路径
+100%	逐行相同	lib/diff.ts	73 行	gaea/lib/diff.ts 74 行 同路径
+100%	逐行相同	lib/diffHighlight.ts	82 行	gaea/lib/diffHighlight.ts 82 行 同路径
+100%	逐行相同	lib/diffRender.ts	153 行	gaea/lib/diffRender.ts 154 行 同路径
+100%	逐行相同	lib/docxAnnotationQueue.ts	327 行	gaea/lib/docxAnnotationQueue.ts 327 行 同路径
+100%	逐行相同	lib/docxOutline.ts	198 行	gaea/lib/docxOutline.ts 198 行 同路径
+100%	逐行相同	lib/docxText.ts	54 行	gaea/lib/docxText.ts 54 行 同路径
+100%	逐行相同	lib/docxTextDiff.ts	55 行	gaea/lib/docxTextDiff.ts 55 行 同路径
+100%	逐行相同	lib/editorDrafts.ts	66 行	gaea/lib/editorDrafts.ts 66 行 同路径
+100%	逐行相同	lib/eventSync.ts	157 行	gaea/lib/eventSync.ts 157 行 同路径
+100%	逐行相同	lib/fileBadge.ts	49 行	gaea/lib/fileBadge.ts 49 行 同路径
+100%	逐行相同	lib/fileCard.ts	58 行	gaea/lib/fileCard.ts 58 行 同路径
+100%	逐行相同	lib/fileIcon.tsx	80 行	gaea/lib/fileIcon.tsx 80 行 同路径
+100%	逐行相同	lib/fileLinks.ts	205 行	gaea/lib/fileLinks.ts 205 行 同路径
+100%	逐行相同	lib/fileTreePrefs.ts	65 行	gaea/lib/fileTreePrefs.ts 65 行 同路径
+100%	逐行相同	lib/genuiHost.ts	40 行	gaea/lib/genuiHost.ts 40 行 同路径
+100%	逐行相同	lib/gsapAnimations.ts	19 行	gaea/lib/gsapAnimations.ts 19 行 同路径
+100%	逐行相同	lib/jsonlRecords.ts	77 行	gaea/lib/jsonlRecords.ts 77 行 同路径
+100%	逐行相同	lib/lang.ts	115 行	gaea/lib/lang.ts 115 行 同路径
+100%	逐行相同	lib/layoutPreferences.ts	142 行	gaea/lib/layoutPreferences.ts 142 行 同路径
+100%	逐行相同	lib/markdownCut.ts	49 行	gaea/lib/markdownCut.ts 49 行 同路径
+100%	逐行相同	lib/markdownImage.ts	52 行	gaea/lib/markdownImage.ts 52 行 同路径
+100%	逐行相同	lib/markdownOutline.ts	44 行	gaea/lib/markdownOutline.ts 44 行 同路径
+100%	逐行相同	lib/mathText.ts	37 行	gaea/lib/mathText.ts 37 行 同路径
+100%	逐行相同	lib/mdViewPref.ts	24 行	gaea/lib/mdViewPref.ts 24 行 同路径
+100%	逐行相同	lib/memCitations.ts	24 行	gaea/lib/memCitations.ts 24 行 同路径
+100%	逐行相同	lib/mindmap.ts	216 行	gaea/lib/mindmap.ts 216 行 同路径
+100%	逐行相同	lib/mindmapEdit.ts	165 行	gaea/lib/mindmapEdit.ts 165 行 同路径
+100%	逐行相同	lib/officeTurnProjection.ts	637 行	gaea/lib/officeTurnProjection.ts 637 行 同路径
+100%	逐行相同	lib/pageLazy.ts	127 行	gaea/lib/pageLazy.ts 127 行 同路径
+100%	逐行相同	lib/paletteRank.ts	40 行	gaea/lib/paletteRank.ts 40 行 同路径
+100%	逐行相同	lib/paneFileOpen.ts	27 行	gaea/lib/paneFileOpen.ts 27 行 同路径
+100%	逐行相同	lib/pendingSessionResume.ts	36 行	gaea/lib/pendingSessionResume.ts 36 行 同路径
+100%	逐行相同	lib/pickFile.ts	105 行	gaea/lib/pickFile.ts 105 行 同路径
+100%	逐行相同	lib/planDiff.ts	182 行	gaea/lib/planDiff.ts 182 行 同路径
+100%	逐行相同	lib/pptxTextDiff.ts	247 行	gaea/lib/pptxTextDiff.ts 247 行 同路径
+100%	逐行相同	lib/processStatus.ts	35 行	gaea/lib/processStatus.ts 35 行 同路径
+100%	逐行相同	lib/projectGroups.ts	19 行	gaea/lib/projectGroups.ts 19 行 同路径
+100%	逐行相同	lib/reasoningDisplay.ts	43 行	gaea/lib/reasoningDisplay.ts 43 行 同路径
+100%	逐行相同	lib/recentFiles.ts	79 行	gaea/lib/recentFiles.ts 79 行 同路径
+100%	逐行相同	lib/recentObjects.ts	101 行	gaea/lib/recentObjects.ts 101 行 同路径
+100%	逐行相同	lib/remarkFileLinks.ts	63 行	gaea/lib/remarkFileLinks.ts 63 行 同路径
+100%	逐行相同	lib/remarkMemCitations.ts	62 行	gaea/lib/remarkMemCitations.ts 62 行 同路径
+100%	逐行相同	lib/sanitize.ts	132 行	gaea/lib/sanitize.ts 132 行 同路径
+100%	逐行相同	lib/saveFile.ts	60 行	gaea/lib/saveFile.ts 60 行 同路径
+100%	逐行相同	lib/session.ts	16 行	gaea/lib/session.ts 16 行 同路径
+100%	逐行相同	lib/sidebarOpen.ts	67 行	gaea/lib/sidebarOpen.ts 67 行 同路径
+100%	逐行相同	lib/stats.ts	11 行	gaea/lib/stats.ts 11 行 同路径
+100%	逐行相同	lib/store.ts	10 行	gaea/lib/store.ts 10 行 同路径
+100%	逐行相同	lib/store/commonts.ts	46 行	gaea/lib/store/commonts.ts 46 行 同路径
+100%	逐行相同	lib/store/controller_actions_load.ts	94 行	gaea/lib/store/controller_actions_load.ts 93 行 同路径
+100%	逐行相同	lib/store/controller_actions_memory.ts	32 行	gaea/lib/store/controller_actions_memory.ts 33 行 同路径
+100%	逐行相同	lib/store/controller_actions_session.ts	68 行	gaea/lib/store/controller_actions_session.ts 67 行 同路径
+100%	逐行相同	lib/store/controller_actions_turn.ts	58 行	gaea/lib/store/controller_actions_turn.ts 60 行 同路径
+100%	逐行相同	lib/store/preview.ts	79 行	gaea/lib/store/preview.ts 79 行 同路径
+100%	逐行相同	lib/subagentPrefs.ts	26 行	gaea/lib/subagentPrefs.ts 26 行 同路径
+100%	逐行相同	lib/subagentRender.ts	98 行	gaea/lib/subagentRender.ts 98 行 同路径
+100%	逐行相同	lib/subagentRunsStore.ts	161 行	gaea/lib/subagentRunsStore.ts 161 行 同路径
+100%	逐行相同	lib/tableData.ts	72 行	gaea/lib/tableData.ts 72 行 同路径
+100%	逐行相同	lib/taskSpace.ts	11 行	gaea/lib/taskSpace.ts 11 行 同路径
+100%	逐行相同	lib/time.ts	34 行	gaea/lib/time.ts 34 行 同路径
+100%	逐行相同	lib/types/agent.ts	31 行	gaea/lib/types/agent.ts 31 行 同路径
+100%	逐行相同	lib/types/context.ts	512 行	gaea/lib/types/context.ts 513 行 同路径
+100%	逐行相同	lib/types/deliverables.ts	15 行	gaea/lib/types/deliverables.ts 15 行 同路径
+100%	逐行相同	lib/types/git.ts	90 行	gaea/lib/types/git.ts 90 行 同路径
+100%	逐行相同	lib/types/office.ts	286 行	gaea/lib/types/office.ts 286 行 同路径
+100%	逐行相同	lib/types/programming.ts	44 行	gaea/lib/types/programming.ts 44 行 同路径
+100%	逐行相同	lib/types/resync.ts	27 行	gaea/lib/types/resync.ts 27 行 同路径
+100%	逐行相同	lib/types/search.ts	47 行	gaea/lib/types/search.ts 47 行 同路径
+100%	逐行相同	lib/types/settings.ts	63 行	gaea/lib/types/settings.ts 63 行 同路径
+100%	逐行相同	lib/types/shared.ts	14 行	gaea/lib/types/shared.ts 14 行 同路径
+100%	逐行相同	lib/types/shell.ts	23 行	gaea/lib/types/shell.ts 23 行 同路径
+100%	逐行相同	lib/types/subagent.ts	60 行	gaea/lib/types/subagent.ts 60 行 同路径
+100%	逐行相同	lib/types/tasks.ts	55 行	gaea/lib/types/tasks.ts 55 行 同路径
+100%	逐行相同	lib/types/trajectory.ts	108 行	gaea/lib/types/trajectory.ts 108 行 同路径
+100%	逐行相同	lib/types/updater.ts	20 行	gaea/lib/types/updater.ts 20 行 同路径
+100%	逐行相同	lib/types/weixin.ts	39 行	gaea/lib/types/weixin.ts 39 行 同路径
+100%	逐行相同	lib/types/whisper.ts	29 行	gaea/lib/types/whisper.ts 29 行 同路径
+100%	逐行相同	lib/useEntranceAnimation.ts	76 行	gaea/lib/useEntranceAnimation.ts 76 行 同路径
+100%	逐行相同	lib/useGSAPCollapse.ts	208 行	gaea/lib/useGSAPCollapse.ts 208 行 同路径
+100%	逐行相同	lib/useMountTransition.ts	47 行	gaea/lib/useMountTransition.ts 47 行 同路径
+100%	逐行相同	lib/useSpaceScope.ts	64 行	gaea/lib/useSpaceScope.ts 64 行 同路径
+100%	逐行相同	lib/useUpdater.ts	101 行	gaea/lib/useUpdater.ts 101 行 同路径
+100%	逐行相同	lib/verifyArtifacts.ts	261 行	gaea/lib/verifyArtifacts.ts 261 行 同路径
+100%	逐行相同	lib/verifyDiff.ts	223 行	gaea/lib/verifyDiff.ts 223 行 同路径
+100%	逐行相同	lib/versionCompare.ts	324 行	gaea/lib/versionCompare.ts 323 行 同路径
+100%	逐行相同	lib/versionTimeline.ts	59 行	gaea/lib/versionTimeline.ts 59 行 同路径
+100%	逐行相同	lib/wailsEvents.ts	33 行	gaea/lib/wailsEvents.ts 33 行 同路径
+100%	逐行相同	lib/workbenchStorage.ts	34 行	gaea/lib/workbenchStorage.ts 34 行 同路径
+100%	逐行相同	lib/xlsxCellDiff.ts	193 行	gaea/lib/xlsxCellDiff.ts 193 行 同路径
+
+gaea 树无同路径 wenxue 文件的：136 个 39246 行

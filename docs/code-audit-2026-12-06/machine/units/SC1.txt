@@ -1,0 +1,50 @@
+单元 SC1 · 进度·项目·角色库·旧小说时代小包与类型
+足迹：^internal\/(schedule|project|characterlib|chat|scene|maturecraft|skill|taskinbox|core|assistant|style|snapshot|types)\/
+非测试源文件 62 个，共 13578 行
+
+## 最大的 25 个文件（行数 路径）
+742 internal/characterlib/store.go
+689 internal/schedule/ops.go
+673 internal/schedule/xlsx.go
+596 internal/schedule/mpp.go
+442 internal/schedule/cpm.go
+431 internal/chat/store.go
+406 internal/schedule/analysis.go
+390 internal/schedule/types.go
+354 internal/project/project_chapters.go
+350 internal/types/types.go
+347 internal/schedule/index.go
+336 internal/schedule/project.go
+312 internal/characterlib/portrait.go
+303 internal/schedule/mpp_rows.go
+298 internal/project/project_stores.go
+295 internal/snapshot/snapshot.go
+282 internal/assistant/manager.go
+279 internal/scene/scene.go
+271 internal/schedule/blocks.go
+267 internal/types/character_state.go
+259 internal/core/fs.go
+250 internal/types/analysis_v2.go
+245 internal/chat/branches.go
+240 internal/types/foreshadow_v2.go
+238 internal/schedule/calendar.go
+
+## ≥150 行的函数（3 个）
+256 行/分支 60 internal/schedule/cpm.go:148 computeCpmFull
+226 行/分支 66 internal/schedule/xlsx.go:438 ImportXlsx
+152 行/分支 68 internal/schedule/project.go:79 Validate
+
+## deadcode 报的不可达函数（7 条）
+internal/style/profile.go:49	NewAnalyzer
+internal/style/profile.go:65	Analyzer.Analyze
+internal/style/profile.go:209	ImportProfileFromMarkdown
+internal/types/change_decl.go:44	StripExcludeHits
+internal/types/change_decl.go:57	CharacterDetected
+internal/types/change_decl.go:71	FindCharacterByName
+internal/types/story_memory.go:50	StoryMemoryID
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

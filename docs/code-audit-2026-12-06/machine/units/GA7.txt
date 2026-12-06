@@ -1,0 +1,44 @@
+单元 GA7 · 配置·装配·供应商
+足迹：^internal\/gaea\/(config|boot|provider)\/  |  ^internal\/config\/
+非测试源文件 35 个，共 8370 行
+
+## 最大的 25 个文件（行数 路径）
+1408 internal/gaea/config/config.go
+1365 internal/gaea/boot/boot.go
+616 internal/gaea/config/render_preserve.go
+475 internal/config/config_load.go
+469 internal/gaea/provider/provider.go
+448 internal/config/config_save.go
+321 internal/gaea/config/render.go
+309 internal/config/config_types.go
+309 internal/gaea/config/edit.go
+309 internal/gaea/provider/bridge/bridge.go
+222 internal/gaea/boot/sysprompt.go
+220 internal/gaea/config/config_paths.go
+186 internal/config/config_keys.go
+176 internal/gaea/provider/schema_canonicalize.go
+148 internal/config/config_prefs.go
+147 internal/gaea/provider/retry.go
+131 internal/gaea/provider/llm.go
+117 internal/config/config.go
+107 internal/config/config_features.go
+92 internal/gaea/boot/dynamic_tools.go
+90 internal/gaea/config/mcpjson.go
+82 internal/gaea/config/recent.go
+72 internal/gaea/provider/imagepart.go
+64 internal/config/walkthrough.go
+62 internal/gaea/boot/plugins.go
+
+## ≥150 行的函数（3 个）
+830 行/分支 91 internal/gaea/boot/boot.go:228 Build
+296 行/分支 94 internal/config/config_load.go:179 applyConfigFile
+217 行/分支 34 internal/gaea/config/render.go:20 RenderTOML
+
+## deadcode 报的不可达函数（1 条）
+internal/config/config.go:95	ResolveResourceDirForTest
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

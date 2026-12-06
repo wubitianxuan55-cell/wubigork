@@ -1,0 +1,193 @@
+单元 FE10 · 前端·文学树（办公前端的整树拷贝）
+足迹：^frontend\/src\/wenxue\/(排除…)\/|lib\/(bindingNames|spaceBindings|bindingSignatures)\.ts$)  |  ^frontend\/src\/pages\/WenxuePage
+非测试源文件 296 个，共 59377 行
+
+## 最大的 25 个文件（行数 路径）
+2469 frontend/src/wenxue/wenxue-hubs.css
+2265 frontend/src/wenxue/wenxue-conversation.css
+2202 frontend/src/wenxue/wenxue-sidebar.css
+1672 frontend/src/wenxue/locales/en.ts
+1671 frontend/src/wenxue/locales/zh-TW.ts
+1667 frontend/src/wenxue/locales/zh.ts
+1364 frontend/src/wenxue/components/FileTree.tsx
+1322 frontend/src/wenxue/wenxue-ui.css
+1277 frontend/src/wenxue/App.tsx
+1246 frontend/src/wenxue/components/Transcript.tsx
+1219 frontend/src/wenxue/components/Sidebar.tsx
+1038 frontend/src/wenxue/components/DocxPreview.tsx
+1024 frontend/src/wenxue/components/WenxueCharacterHub.tsx
+921 frontend/src/wenxue/wenxue-lingxi-skin.css
+900 frontend/src/wenxue/components/WenxueSettingsHub.tsx
+820 frontend/src/wenxue/components/SubagentThread.tsx
+755 frontend/src/wenxue/components/WorkspacePane.tsx
+724 frontend/src/wenxue/components/FilePreview.tsx
+718 frontend/src/wenxue/components/Markdown.tsx
+657 frontend/src/wenxue/components/GitPanel.tsx
+637 frontend/src/wenxue/lib/officeTurnProjection.ts
+627 frontend/src/wenxue/lib/paneTabs.ts
+607 frontend/src/wenxue/components/WenxueReadingHub.tsx
+589 frontend/src/wenxue/components/VersionTimeline.tsx
+551 frontend/src/wenxue/wenxue-home.css
+
+## ≥150 行的函数（0 个）
+
+## deadcode 报的不可达函数（0 条）
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## 文学树 ↔ 办公树配对（本单元文件，相似度升序，前 60）
+  0%	大幅分叉	app/useAppKeyboard.ts	3 行	gaea/app/useAppKeyboard.ts 81 行 同路径
+  0%	wenxue 独有	app/useWenxuePrivacy.ts	102 行	-
+  0%	大幅分叉	components/ApprovalModal.tsx	4 行	gaea/components/ApprovalModal.tsx 243 行 同路径
+  0%	大幅分叉	components/CommandPalette.tsx	3 行	gaea/components/CommandPalette.tsx 255 行 同路径
+  0%	wenxue 独有	components/CommitGraphView.tsx	322 行	-
+  0%	wenxue 独有	components/ExplorerView.tsx	89 行	-
+  0%	wenxue 独有	components/FileTree.tsx	1364 行	-
+  0%	wenxue 独有	components/GitPanel.tsx	657 行	-
+  0%	wenxue 独有	components/PrivacyMask.tsx	139 行	-
+  0%	wenxue 独有	components/PrivacySidebarSection.tsx	199 行	-
+  0%	wenxue 独有	components/RecentFilesBar.tsx	45 行	-
+  0%	大幅分叉	components/Toast.tsx	6 行	gaea/components/Toast.tsx 66 行 同路径
+  0%	wenxue 独有	components/UnifiedChangesTree.tsx	242 行	-
+  0%	wenxue 独有	components/WenxueCharacterHub.tsx	1024 行	-
+  0%	wenxue 独有	components/WenxueGalleryHub.tsx	252 行	-
+  0%	wenxue 独有	components/WenxueHome.tsx	204 行	-
+  0%	wenxue 独有	components/WenxueHubFrame.tsx	112 行	-
+  0%	wenxue 独有	components/WenxueReadingHub.tsx	607 行	-
+  0%	wenxue 独有	components/WenxueSettingsHub.tsx	900 行	-
+  0%	wenxue 独有	components/wenxueHubUtils.ts	77 行	-
+  0%	大幅分叉	hooks/useComposerMenus.ts	4 行	gaea/hooks/useComposerMenus.ts 187 行 同路径
+  0%	大幅分叉	hooks/useSessionManager.ts	3 行	gaea/hooks/useSessionManager.ts 131 行 同路径
+  0%	wenxue 独有	lib/boardPorts.ts	30 行	-
+  0%	大幅分叉	lib/capabilities.ts	5 行	gaea/lib/capabilities.ts 24 行 同路径
+  0%	大幅分叉	lib/clipboard.ts	2 行	gaea/lib/clipboard.ts 61 行 同路径
+  0%	大幅分叉	lib/codeHighlight.ts	2 行	gaea/lib/codeHighlight.ts 121 行 同路径
+  0%	wenxue 独有	lib/commitGraph.ts	71 行	-
+  0%	wenxue 独有	lib/disabledDomains.ts	59 行	-
+  0%	wenxue 独有	lib/fileTreeCompact.ts	64 行	-
+  0%	wenxue 独有	lib/gitStatusInk.ts	174 行	-
+  0%	wenxue 独有	lib/gitStatusStore.ts	108 行	-
+  0%	wenxue 独有	lib/homePrivacyPref.ts	9 行	-
+  0%	大幅分叉	lib/tools.ts	3 行	gaea/lib/tools.ts 535 行 同路径
+  0%	大幅分叉	lib/types/memory.ts	40 行	gaea/lib/types/memory.ts 213 行 同路径
+  0%	wenxue 独有	lib/unifiedChangesTree.ts	142 行	-
+  0%	大幅分叉	lib/useNow.ts	4 行	gaea/lib/useNow.ts 39 行 同路径
+  0%	wenxue 独有	wenxue-home.css	551 行	-
+  0%	wenxue 独有	wenxue-hubs.css	2469 行	-
+  0%	大幅分叉	components/Composer.tsx	27 行	gaea/components/Composer.tsx 644 行 同路径
+  1%	大幅分叉	components/ToolCard.tsx	21 行	gaea/components/ToolCard.tsx 552 行 同路径
+  5%	大幅分叉	components/FleetSwitch.tsx	34 行	gaea/components/FleetSwitch.tsx 32 行 同路径
+  8%	大幅分叉	lib/taskTemplates.ts	90 行	gaea/lib/taskTemplates.ts 77 行 同路径
+  9%	大幅分叉	components/tool_icons.ts	37 行	gaea/components/tool_icons.ts 8 行 同路径
+ 20%	大幅分叉	lib/legacyBindings.ts	268 行	gaea/lib/legacyBindings.ts 200 行 同路径
+ 21%	大幅分叉	lib/sidebarRegistry.ts	167 行	gaea/lib/sidebarRegistry.ts 390 行 同路径
+ 32%	大幅分叉	components/FilterChip.tsx	18 行	wenxue/components/TabButton.tsx 28 行 内容匹配
+ 32%	大幅分叉	components/TabButton.tsx	28 行	wenxue/components/FilterChip.tsx 18 行 内容匹配
+ 32%	大幅分叉	app/sidebarBoard.ts	24 行	gaea/betterSidebar/gaeaBoard.ts 31 行 内容匹配
+ 37%	大幅分叉	lib/domainColors.ts	38 行	gaea/lib/domainColors.ts 39 行 同路径
+ 39%	大幅分叉	hljs-theme.css	220 行	gaea/hljs-theme.css 124 行 同路径
+ 40%	大幅分叉	components/changesdiff-tok.css	71 行	gaea/components/changesdiff-tok.css 47 行 同路径
+ 41%	大幅分叉	wenxue-sidebar.css	2202 行	gaea/office-sidebar.css 916 行 内容匹配
+ 44%	大幅分叉	wenxue-ui.css	1322 行	gaea/office-ui.css 735 行 内容匹配
+ 46%	大幅分叉	hooks/useComposerWorkspace.ts	60 行	gaea/hooks/useComposerWorkspace.ts 70 行 同路径
+ 47%	大幅分叉	lib/types/cost.ts	392 行	gaea/lib/types/cost.ts 312 行 同路径
+ 49%	大幅分叉	components/composer/ComposerToolbar.tsx	240 行	gaea/components/composer/ComposerToolbar.tsx 413 行 同路径
+ 54%	明显漂移	components/capabilities/ToolsSection.tsx	470 行	gaea/components/capabilities/ToolsSection.tsx 572 行 同路径
+ 54%	明显漂移	components/InsightsSwitch.tsx	14 行	gaea/components/InsightsSwitch.tsx 16 行 同路径
+ 56%	明显漂移	components/Sidebar.tsx	1219 行	gaea/components/Sidebar.tsx 1138 行 同路径
+ 60%	明显漂移	wenxue-lingxi-skin.css	921 行	gaea/office-lingxi-skin.css 620 行 内容匹配
+
+## CSS 零引用（本单元）
+wenxue/wenxue-sidebar.css	2202 行	类 94	零引用 22	疑动态 0	例: office-sidebar__workspaces office-sidebar__workspace-list office-sidebar__workspace-row office-sidebar__workspace-copy office-sidebar__workspace-title office-sidebar__workspace-meta office-sidebar__workspace-dot office-sidebar__workspace-empty office-sidebar__shelf-note office-sidebar__new-session office-sidebar__fact-summary office-sidebar__current-book
+wenxue/wenxue-home.css	551 行	类 37	零引用 3	疑动态 0	例: wx-home-work-cover--v1 wx-home-work-cover--v2 wx-home-work-cover--v3
+wenxue/wenxue-conversation.css	2265 行	类 124	零引用 1	疑动态 0	例: office-process-card__recent-dot
+wenxue/wenxue-lingxi-skin.css	921 行	类 52	零引用 1	疑动态 0	例: office-flow-root
+wenxue/wenxue-ui.css	1322 行	类 61	零引用 1	疑动态 0	例: wx-privacy-sidebar-title
+wenxue/wenxue-hubs.css	2469 行	类 168	零引用 0	疑动态 3	例: 
+第一方 CSS 文件 68 个；类名 4887 个：源码有字面量引用 4353，疑动态拼接 137，零引用 397（8.1%）
+
+## 绑定面普查摘要
+## 零引用（dead）
+BreezeDeleteVoice	测试文件 0
+CharacterAssociate	测试文件 0
+CharacterDrawRandom	测试文件 0
+CharacterImportPreview	测试文件 1
+CharacterSetInjectConfig	测试文件 0
+CharacterSetProgressions	测试文件 0
+CharacterSetProjectState	测试文件 0
+ChatAppendMessages	测试文件 3
+ChatGeneral	测试文件 1
+DeleteProject	测试文件 0
+EngineUpdateStatus	测试文件 0
+GaeaAddPermissionRule	测试文件 0
+GaeaBenchmarkDetail	测试文件 1
+GaeaContextDna	测试文件 0
+GaeaContextSurface	测试文件 0
+GaeaDagGet	测试文件 0
+GaeaDeleteProvider	测试文件 0
+GaeaFigureProbe	测试文件 0
+GaeaFileIndexRebuild	测试文件 0
+GaeaFileSemanticSearch	测试文件 0
+GaeaLoginProvider	测试文件 0
+GaeaLogoutProvider	测试文件 0
+GaeaModels	测试文件 0
+GaeaRemovePermissionRule	测试文件 0
+GaeaSaveProvider	测试文件 0
+GaeaSaveWindowState	测试文件 0
+GaeaSemanticSearch	测试文件 0
+GaeaSetDefaultModel	测试文件 0
+GaeaSetPermissionMode	测试文件 0
+GaeaSetProviderKey	测试文件 0
+GaeaSetSandbox	测试文件 0
+GaeaSetSubagentEffort	测试文件 0
+GaeaSetSubagentModelForSkill	测试文件 0
+GaeaSummarizeFile	测试文件 0
+GaeaTTSVoiceParams	测试文件 0
+GaeaTaskCancel	测试文件 0
+GaeaTaskKill	测试文件 0
+GaeaTaskRetry	测试文件 0
+GaeaVersion	测试文件 1
+GaeaWhisperProactiveConfig	测试文件 0
+GaeaWhisperProactiveNow	测试文件 0
+GaeaWhisperSetProactiveConfig	测试文件 0
+GaeaWorkcostResourceGet	测试文件 0
+GaeaWorkspaceSearch	测试文件 0
+GetNovelsDir	测试文件 0
+GetProjectInfo	测试文件 0
+OpenProject	测试文件 0
+StrataModelStart	测试文件 0
+StrataModelStop	测试文件 0
+UpdateProjectMeta	测试文件 0
+VoiceV2Stop	测试文件 1
+WenxueCommands	测试文件 0
+WenxueContextDna	测试文件 0
+WenxueContextNodeDetail	测试文件 0
+WenxueContextSurface	测试文件 0
+WenxueMaterials	测试文件 0
+WenxuePermLevel	测试文件 0
+WenxuePinMaterial	测试文件 0
+WenxuePinnedMaterials	测试文件 0
+WenxueSlashArgs	测试文件 0
+WenxueUnpinMaterial	测试文件 0
+## 只在注释里（comment-only）
+ChatMessagesList	测试文件 2
+ChatSend	测试文件 1
+GaeaCaptureSkill	测试文件 0
+GaeaContextNodeDetail	测试文件 0
+GaeaModelSwitchEstimate	测试文件 0
+GaeaSpaceActivate	测试文件 1
+GaeaSpaceList	测试文件 2
+GaeaTaskOutput	测试文件 0
+WhirlEngineStart	测试文件 0
+## 只有 1 个生产文件引用（逐名待看）
+BreezeSaveVoice	components/VoiceSettingsPanel.tsx
+CharacterAssociateTo	api/characterlib.ts
+CharacterDelete	api/characterlib.ts
+CharacterDissociate	api/characterlib.ts
+CharacterFillAll	api/characterlib.ts
+CharacterGenerateFill	api/characterlib.ts
+CharacterGeneratePortrait	api/characterlib.ts
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

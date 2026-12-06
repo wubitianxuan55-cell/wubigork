@@ -1,0 +1,63 @@
+单元 GA1 · 代理内核 gaea/agent · 会话 · 轨迹
+足迹：^internal\/gaea\/(agent|trajectory)\/
+非测试源文件 98 个，共 21757 行
+
+## 最大的 25 个文件（行数 路径）
+1900 internal/gaea/agent/task.go
+1253 internal/gaea/agent/subagent_store.go
+1176 internal/gaea/agent/agent.go
+1006 internal/gaea/agent/compact.go
+808 internal/gaea/agent/session/log.go
+712 internal/gaea/trajectory/fold.go
+706 internal/gaea/agent/execute_one.go
+670 internal/gaea/agent/agent_run.go
+571 internal/gaea/agent/batch_executor.go
+469 internal/gaea/agent/complete_subtask.go
+461 internal/gaea/agent/interrupted_recovery.go
+403 internal/gaea/agent/compress.go
+394 internal/gaea/agent/session/save.go
+326 internal/gaea/agent/discover_tools.go
+315 internal/gaea/agent/agent_stream.go
+314 internal/gaea/trajectory/family.go
+303 internal/gaea/agent/render/sink.go
+301 internal/gaea/agent/recall_archived.go
+287 internal/gaea/agent/textutils/text.go
+260 internal/gaea/agent/toolguard/repair.go
+240 internal/gaea/agent/sidechat.go
+232 internal/gaea/agent/compact_summary.go
+222 internal/gaea/trajectory/agentnet.go
+213 internal/gaea/agent/model_tool_recorder.go
+210 internal/gaea/agent/reasoning_language.go
+
+## ≥150 行的函数（7 个）
+518 行/分支 79 internal/gaea/agent/agent_run.go:25 (*AgentRunner).runDirect
+413 行/分支 93 internal/gaea/agent/execute_one.go:35 (*AgentRunner).executeOne
+236 行/分支 37 internal/gaea/agent/task.go:510 (*TaskTool).ExecuteWithContext
+200 行/分支 33 internal/gaea/agent/agent_stream.go:46 (*AgentRunner).stream
+188 行/分支 39 internal/gaea/agent/batch_executor.go:21 (*AgentRunner).executeBatch
+181 行/分支 35 internal/gaea/agent/task.go:1231 (*TaskTool).runSubSession
+176 行/分支 38 internal/gaea/agent/compact_summary.go:14 BuildCompactSummary
+
+## deadcode 报的不可达函数（11 条）
+internal/gaea/agent/reasoning_language.go:134	WithResponseLanguagePreference
+internal/gaea/agent/reasoning_language.go:142	ResponseLanguageFromContext
+internal/gaea/agent/reasoning_language.go:155	WithReasoningLanguagePreference
+internal/gaea/agent/reasoning_language.go:163	ReasoningLanguageFromContext
+internal/gaea/agent/render/sink.go:286	DimText
+internal/gaea/agent/subagent_store.go:284	EphemeralSubagentRun
+internal/gaea/agent/task.go:305	IsSubagentMetaTool
+internal/gaea/agent/testutil/mock_provider.go:180	UsageTurn
+internal/gaea/agent/testutil/mock_provider.go:193	ErrorTurn
+internal/gaea/agent/wait_subagents.go:29	isAnyRunRef
+internal/gaea/agent/wait_subagents.go:33	agentHasPrefix
+
+## 包依赖图里的条目
+internal/gaea/agent/testutil	生产使用方 0	仅测试使用方 4	
+internal/gaea/agent/budget	生产使用方 1	仅测试使用方 1	internal/gaea/agent
+internal/gaea/agent/cache	生产使用方 1	仅测试使用方 1	internal/gaea/agent
+internal/gaea/agent/render	生产使用方 1	仅测试使用方 1	internal/gaea/agent
+internal/gaea/agent/toolguard	生产使用方 1	仅测试使用方 1	internal/gaea/agent
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

@@ -1,0 +1,53 @@
+单元 GA5 · 造价域 gaea/workcost
+足迹：^internal\/gaea\/workcost\/
+非测试源文件 29 个，共 15164 行
+
+## 最大的 25 个文件（行数 路径）
+1554 internal/gaea/workcost/importstage.go
+1298 internal/gaea/workcost/store.go
+1154 internal/gaea/workcost/projectimport_sheets.go
+979 internal/gaea/workcost/classify.go
+806 internal/gaea/workcost/intake.go
+802 internal/gaea/workcost/search.go
+711 internal/gaea/workcost/projectapply.go
+609 internal/gaea/workcost/bill.go
+605 internal/gaea/workcost/projectimport.go
+566 internal/gaea/workcost/gcode.go
+559 internal/gaea/workcost/rules.go
+542 internal/gaea/workcost/billstd.go
+494 internal/gaea/workcost/flywheel.go
+449 internal/gaea/workcost/billcompare.go
+421 internal/gaea/workcost/workcost.go
+396 internal/gaea/workcost/audit.go
+385 internal/gaea/workcost/index.go
+373 internal/gaea/workcost/billmeasure.go
+334 internal/gaea/workcost/health.go
+326 internal/gaea/workcost/bulkprice.go
+254 internal/gaea/workcost/quotarevision.go
+239 internal/gaea/workcost/usage.go
+235 internal/gaea/workcost/feerecon.go
+216 internal/gaea/workcost/workbook_recon.go
+207 internal/gaea/workcost/measure.go
+
+## ≥150 行的函数（8 个）
+380 行/分支 75 internal/gaea/workcost/projectapply.go:123 (*Store).ApplyProjectBundle
+304 行/分支 74 internal/gaea/workcost/classify.go:413 (*Store).classify
+195 行/分支 34 internal/gaea/workcost/projectimport_sheets.go:392 parseUnitPriceSheet
+192 行/分支 45 internal/gaea/workcost/importstage.go:1362 (*ImportSession).Commit
+183 行/分支 45 internal/gaea/workcost/importstage.go:790 (*ImportSession).Check
+163 行/分支 30 internal/gaea/workcost/flywheel.go:285 BuildQuotaFlywheelPreview
+160 行/分支 40 internal/gaea/workcost/search.go:274 runSearch
+152 行/分支 35 internal/gaea/workcost/billstd.go:395 (*Store).BillTemplate
+
+## deadcode 报的不可达函数（4 条）
+internal/gaea/workcost/billquota.go:177	Store.quotaLinksByItems
+internal/gaea/workcost/billstd.go:124	Store.assignBillStd
+internal/gaea/workcost/projectapply.go:85	QuotaCodeForItem
+internal/gaea/workcost/workcost.go:209	DefaultRateSet
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，1 对）
+ 63%	共享   19 行	internal/gaea/workcost/store.go:545 (*Store).listQuotasPaged (37 行)	↔	internal/gaea/workcost/store.go:1040 (*Store).ListQuotas (38 行)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

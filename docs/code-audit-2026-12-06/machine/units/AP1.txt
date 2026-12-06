@@ -1,0 +1,48 @@
+单元 AP1 · 应用层·主干·装配·路由·引擎目录
+足迹：^internal\/app\/(app\.go|app_shutdown|logging|module_|nonnil|debug_probes|app_info|stats_handler|runtime_monitor|advanced_config_ui|websearch_settings|auth_handler|intent_|model_router|modelcatalog|gaea_route_|chat_engine_preflight|gaea_local_services|gaea_background_notice|guardian_caller|project_|chat_handler|office_handler|play_guardrails|managed_engine_|engine_update_check|feature_model_handler|model_engine_handler|local_engine_proc|herdsman_|gaea_herdsman|gpu_perf|imagegen_pressure|imagehub_|bundled_skills)
+非测试源文件 49 个，共 8440 行
+
+## 最大的 25 个文件（行数 路径）
+1027 internal/app/app.go
+657 internal/app/intent_router.go
+454 internal/app/model_engine_handler.go
+413 internal/app/herdsman_digitallife.go
+366 internal/app/herdsman_lifecycle.go
+281 internal/app/engine_update_check.go
+266 internal/app/herdsman_catalog.go
+265 internal/app/local_engine_proc.go
+260 internal/app/model_router.go
+246 internal/app/feature_model_handler.go
+244 internal/app/debug_probes.go
+221 internal/app/managed_engine_catalog.go
+208 internal/app/websearch_settings.go
+206 internal/app/imagehub_ledger.go
+190 internal/app/gaea_route_suggestions.go
+188 internal/app/herdsman_stats.go
+183 internal/app/chat_engine_preflight.go
+175 internal/app/runtime_monitor.go
+161 internal/app/managed_engine_idle.go
+156 internal/app/module_registry.go
+149 internal/app/imagehub_usage.go
+149 internal/app/module_bindings.go
+142 internal/app/auth_handler.go
+142 internal/app/play_guardrails.go
+141 internal/app/bundled_skills.go
+
+## ≥150 行的函数（2 个）
+286 行/分支 34 internal/app/app.go:374 (*App).Startup
+218 行/分支 35 internal/app/herdsman_digitallife.go:174 loadHerdsmanDigitalLife
+
+## deadcode 报的不可达函数（0 条）
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## internal/app 包级函数（纯逻辑下沉候选）
+245	(6 个包级函数 / 4 个方法 28 行)	internal/app/herdsman_digitallife.go	loadHerdsmanDigitalLife(218)
+193	(6 个包级函数 / 0 个方法 0 行)	internal/app/debug_probes.go	addDocChartProbes(87) runEchartToolProbe(26) probeDocxImages(29)
+189	(7 个包级函数 / 5 个方法 59 行)	internal/app/herdsman_lifecycle.go	runHerdsmanCLI(63) parseHerdsmanLaunchPresets(46)
+184	(5 个包级函数 / 11 个方法 503 行)	internal/app/app.go	New(34) startDebugServer(72) CLILogin(27) copyPath(37)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

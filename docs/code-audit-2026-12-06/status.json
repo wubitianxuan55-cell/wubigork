@@ -1,0 +1,222 @@
+{
+  "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
+  "head": "41387243",
+  "fixed": {
+    "GA1-01": { "commit": "10f952aa", "note": "预执行协程改取会话快照" },
+    "GA3-01": { "commit": "b1a1aaf5", "note": "proposal_update / proposal_export 补绑工作区" },
+    "GA4-02": { "commit": "d301a796", "note": "MCP 目录缓存命中后 tool_timeout_sec 仍生效" },
+    "AP3-01": { "commit": "2bb5774a", "note": "office_close 确认不了「有没有未保存修改」时不关闭" },
+    "AP3-02": { "commit": "20e5806a", "note": "layout 门硬检面没执行不再报「全部通过」" },
+    "GA5-01": { "commit": "7dc9a637", "note": "读表导入重提工料机没给的字段继承既有行" },
+    "AP3-03": { "commit": "915d3c94", "note": "清单导出与 summary 并成一条算价链" },
+    "PN1-01": { "commit": "ae49a8ab", "note": "会话落盘失败上屏（17 处丢弃清零）" },
+    "SC1-01": { "commit": "d4073166", "note": "助手索引表在增删后重建" },
+    "GA9-01": { "commit": "3ddebedb", "note": "computer_state 二次观察崩溃（UIA 元素缓存悬垂指针）" },
+    "OF1-01": { "commit": "41e8cc87", "note": "sort / copy_range / clone_rows 按源格类型写回" },
+    "GA8-01": { "commit": "cbb0c00e", "note": "洞察页统计每个会话的全部请求" },
+    "GA7-01": { "commit": "a322714a", "note": "宿主接管加载时回写恒写用户配置" },
+    "AI1-01": { "commit": "a2736a64", "note": "新增 SetEngineModels，档位目录退役后清空模型清单" },
+    "PN1-02": { "commit": "f99c3b5e", "note": "并行轮三处数据竞争；internal/pantheon 进本机 -race 门" },
+    "FE6-01": { "commit": "93e176f0", "note": "切人格经 persistPersonality 广播" },
+    "FE8-01": { "commit": "31f2fef9", "note": "「设置路径」不再嵌在 disabled 按钮里" },
+    "FE9-01": { "commit": "084d8674", "note": "装载失败后只读，状态栏给「重新装载」" },
+    "FE5-02": { "commit": "cd6e273e", "note": "隐藏态下办公 App 快捷键与 Esc 不再生效" },
+    "FE5-01": { "commit": "1f9de4e5", "note": "权限条只读引擎实况（store meta.permLevel）" },
+    "FE11-01": { "commit": "41387243", "note": "开麦首档约束带所选 deviceId，设备不在落阶梯并提示；未真麦实弹" }
+  },
+  "partial": {
+    "GA4-03": { "commit": "3cdea96c", "note": "提示语已改（不再说「下次同参调用将放行」）；追认按钮对 hardAsk 置灰排进 W1-04；是否引入一次性 grant 待拍板" }
+  },
+  "refuted": {
+    "AP2-01": { "note": "文本对话不走 whisper 编排器：前端对 Whisper 聊天绑定零调用（人格话题走普通流式+人格注入），「清空后下一轮带着旧上下文」的文本场景不成立。whisper 编排器仍被语音 V2 回合、主动问候、微信 Agent 使用——清空对话不重置伴聊状态属轻语情绪系统的产品口径（09-25 拍板池），不在本轮。" }
+  },
+  "outOfScope": {
+    "AP5-01": { "note": "成人向无限制档的恒守线/破甲契约是产品内容口径（11-15 用户拍板的既定裁决，口径锚 ADULT_MODE.md），不是代码质量问题，不进刀单。" }
+  },
+  "reclass": {
+    "FE4-01": { "decision": "免拍板", "note": "8 个 --dsw-static-* 的值上游有定义（plugins/dsh-genui/src/client/artifact/standalone-theme.ts，vendor 内有同款拷贝），照上游值补进 genui 适配层令牌桥即可，不需要自拟色板。" },
+    "SC1-10": { "decision": "需拍板", "note": "CharacterAssociateTo 是「加入小说」的活路径（CharacterLibraryPage.tsx:175），随办公版角色库「加入小说」去留一起拍板；其余五个桥接面随 FE6-06 / FE7-03。" },
+    "AP1-01": { "note": "SettingsView.Providers 有读取方（components/settings/OfficePanel.tsx:124），字段与 GaeaSettings 的填充段保留；只删五个 provider 绑定与 ProviderView 里无赋值的五字段。" },
+    "SC1-09": { "note": "ListSkills 绑定有活调用方（gaea/contextSource.ts:43、wenxue/contextSource.ts:42、components/SkillModal.tsx:37），绑定与 internal/skill 包保留；只删 maturecraft 的四个写作区段与 skill 包里仅测试引用的两个函数。" },
+    "FE11-05": { "status": "fixed", "commit": "cd6e273e", "note": "与 FE5-02 同一处，随 cd6e273e 修掉。" },
+    "AP1-02": { "status": "fixed", "commit": "a2736a64", "note": "与 AI1-01 同一处，随 a2736a64 修掉。" }
+  },
+  "verified": [
+    "AI1-03", "AP1-01", "AP4-02", "AP4-03", "AP4-05", "AP5-09", "AP6-02", "AP6-05",
+    "FE11-04", "FE2-01", "FE2-02", "FE3-01", "FE6-06", "FE7-03", "GA1-09", "GA10-01", "GA6-03",
+    "SC1-02", "SC1-03", "SC1-08", "SC1-09", "SC1-10",
+    "FE11-05", "AP1-02"
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "title": "DAG 流水线域整链去留",
+      "members": ["AP4-02", "FE2-01", "GA10-01", "GA1-09"],
+      "fact": "规划工具 dag_plan 11-25 下线（68 个真实办公会话零调用）、唯一宿主 TasksWorkbench 11-13 删除、DagPanel 全仓零挂载；现存 Go 1681 行 + 测试 1880 行、前端 1448 行 + 测试 584 行、13 个 GaeaDag* 绑定、[dag] 配置段、task 的 8 个退役参数。注释仍写「运行面保留」，与现状矛盾。",
+      "advice": "退役。这是 11-13 / 11-18 / 11-25 三次「干净退役」决定的收尾，不是新删功能。",
+      "default": "等你一句话；同意后 Go 包、绑定、面板、配置段、task 退役参数分五刀提交"
+    },
+    {
+      "id": "D2",
+      "title": "任务取消 / 重试 / 输出四个绑定",
+      "members": ["AP4-03"],
+      "fact": "GaeaTaskCancel / Kill / Retry / Output 全仓零调用；tasks.Manager 只剩 file_index 与 office_batch 两个 kind，批量任务跑起来后用户停不了、失败了不能重试、看不到输出。",
+      "advice": "先删四个死绑定并改掉过期注释（不丢任何现有功能）；「批量任务可取消」是补界面，属新功能，另立项。",
+      "default": "删绑定 + 改注释"
+    },
+    {
+      "id": "D3",
+      "title": "办公版角色库的「小说项目」分支",
+      "members": ["AP6-05", "FE6-06", "FE7-03", "SC1-10"],
+      "fact": "appStore.projectPath 全前端无写入方，办公侧 hasProject 恒 false：角色库顶部常驻「当前未打开小说项目」横幅，「从当前小说导入」「同步到当前小说」两个按钮恒灰，移出项目分支永不出现。活路径只剩「加入小说」（选一本书，把角色写进它的 characters.json）。文学树自己的角色中枢测试里钉着「不调 ImportProject / SyncProject」红线。",
+      "advice": "保留「加入小说」，清掉「当前小说项目」死枝（横幅、两个恒灰按钮、三组处理函数、组件三个 props）与后端 8 个零调用绑定。",
+      "default": "保留加入小说 + 清死枝"
+    },
+    {
+      "id": "D4",
+      "title": "PPT / DOCX / XLSX 原生编辑入口",
+      "members": ["FE2-02"],
+      "fact": "12-05 a83f0f4b 右栏改走上游插件预览后，PptxEditPanel（v4.156「pptx 真编辑」面板，469 行）零挂载；DocxPreview / XlsxPreview 在办公树里也只剩记忆中枢的预览弹窗一条侧门。框选即改、修订接受拒绝、单元格直编这些调 gaea 自家绑定的入口，工作台里已无路径。",
+      "advice": "在上游插件预览的头部留一个「原生编辑」入口切回自家面板——简化界面不等于删功能。若你确认上游插件已承接 AI 编辑，则改为删这三个面板及其绑定。",
+      "default": "保留入口（等令）"
+    },
+    {
+      "id": "D5",
+      "title": "追认 hardAsk 动作是否真放行",
+      "members": ["GA4-03"],
+      "fact": "提示语已改（3cdea96c）。剩下一个口径问题：hardAsk（造价库、记忆写入、proposal、装技能、电脑操控按键）的追认现在是「只销账不放行」。",
+      "advice": "维持逐条确认，不引入一次性 grant；追认按钮对 hardAsk 条目置灰（排进 W1-04，免拍板）。",
+      "default": "不放行，按钮置灰"
+    },
+    {
+      "id": "D6",
+      "title": "PermissionRequest 钩子事件",
+      "members": ["GA4-01"],
+      "fact": "事件常量、阻断判定、两处调用都在，但装载白名单里没有它——settings.json 里配了也永远不触发。",
+      "advice": "删。runner.go 自述参数改写「暂时原样放行」，功能从未成型；留一半比没有更误导。",
+      "default": "删（等令）"
+    },
+    {
+      "id": "D7",
+      "title": "web_search 的降级状态怎么透给模型",
+      "members": ["GA3-02"],
+      "fact": "检索核会算出 DEGRADED 与原因，办公工具只取结果数组，状态被丢——主源超时退到 bing-only、或覆盖门判定词面不相干时，模型照常当「实时检索结果」引用。",
+      "advice": "(a) 非 OK 时在 JSON 数组尾追加一个 {source:\"_meta\", state, reason} 对象，数组外形不变。",
+      "default": "(a)"
+    },
+    {
+      "id": "D8",
+      "title": "bash 长跑进程被 Job 句柄连带杀掉",
+      "members": ["GA2-01"],
+      "fact": "读码结论（未做运行时复现）：命中「进程仍在后台运行」的早期返回分支，return 时 defer 关掉 KILL_ON_JOB_CLOSE 的 Job 句柄，整棵进程树被内核终止，回执却说还在跑。",
+      "advice": "先写一个真实进程的复现实验；复现即修——早期返回时把进程登记进 jobs 管理器，句柄随 job 生命周期关闭，回执形态不变。",
+      "default": "先复现，复现即修"
+    },
+    {
+      "id": "D9",
+      "title": "微信抓包常驻",
+      "members": ["AI1-03"],
+      "fact": "协议探明期的一次性抓包基建在 Server 构造时无条件开启：qr_status 抓的是含 BotToken 的成功响应全文，inbound_media 追加整批消息原文，文件无轮转无上限，凭据明文长期留在 %LocalAppData%\\gaea\\wx_capture.jsonl。",
+      "advice": "默认关（CapturePath 为空即整体 no-op），qr_status 一类直接删；排障需要时显式配置路径才开。",
+      "default": "默认关（等令）"
+    },
+    {
+      "id": "D10",
+      "title": "文学 PIN 锁的保护面",
+      "members": ["AP5-09"],
+      "fact": "wenxuePrivacyIsLocked 全仓一个调用方（只把书单里的隐藏书名字置空）。文件树、读文、预览、图册、切书、引擎启动时自动恢复当前书会话，都不查隐藏或锁定；现书恒保留。",
+      "advice": "按文件头自述的语义补齐：锁定态下这些入口共用一道读闸，收掉「现书恒保留」例外。",
+      "default": "补齐（等令）"
+    },
+    {
+      "id": "D11",
+      "title": "semantic_search 默认档名不副实",
+      "members": ["AP4-01"],
+      "fact": "工具描述说默认在办公记忆里查，实际两档查的都是同一份工作区文件索引（11-29 记忆重建后这份索引里已没有记忆）。模型被问「上次那个项目怎么定的」只会拿到文件命中或空。",
+      "advice": "(b) 默认档接 mnemo.Search（与 GaeaUnifiedSearch 的 memory 组同源），file 档保留。",
+      "default": "(b)（等令）"
+    },
+    {
+      "id": "D12",
+      "title": "数据库迁移做基线合并",
+      "members": ["GA6-03"],
+      "fact": "47 段迁移没有「现行结构」基线，新装从 V2 全量回放；其中 16 段建的 21 张表（cost_* 13 张、knowledge_history、memory_events、mem_graph_* 等）已无读写方。",
+      "advice": "做：新库走基线（V48，只含 26 张活表现行 DDL），旧库继续走原链；旧库里的死表不 DROP。",
+      "default": "做（等令）"
+    },
+    {
+      "id": "D13",
+      "title": "办公↔文学双树做到哪一步",
+      "members": ["FE10-07", "FE10-08", "FE10-09", "FE10-04"],
+      "fact": "前端 296 对文件 59377 行：186 件代码等价（152 件逐字节相同）、40 件真分叉、31 件文学独有；另有 12 处办公修复没镜像到文学树（漏同步）。后端 25 对孪生函数：16 对只差一个根解析函数，3 对已漂移。",
+      "advice": "按计划默认：本战役做漂移守卫 + 后端孪生收敛 + 补齐漏同步；前端整树收敛先出设计方案给你过目。",
+      "default": "守卫 + 后端收敛 + 补漏同步；前端出方案"
+    }
+  ],
+  "cuts": [
+    {
+      "id": "W1-01",
+      "refs": ["FE4-01"],
+      "title": "plot 多序列调色板：genui 令牌桥补齐 8 个 --dsw-static-*",
+      "files": "frontend/src/genui/adapter/dswTokens.css；scripts/sync-dsh-genui.mjs（加令牌审计）；新增 vitest",
+      "risk": "只动适配层与同步脚本，vendor 不改；值照上游 standalone-theme.ts",
+      "accept": "桥声明覆盖 vendor 内全部不带回退值的 --dsw-* 读取；审计脚本对人为删除一处声明必须变红"
+    },
+    {
+      "id": "W1-02",
+      "refs": ["AP6-02"],
+      "title": "生图链三个死参数与两条不可达分支",
+      "files": "internal/app/image_handler.go（clientOverride / backendOverride / saveDir、generateFreeImageProvenanced 包装）；相关过期注释；imagehub_binding_ledger_test.go",
+      "risk": "低；sourceBoard 恒为 imagegen 保留，台账登记行为不变",
+      "accept": "图像相关 go test 绿；生成回执字段金样不变"
+    },
+    {
+      "id": "W1-03",
+      "refs": ["FE11-04"],
+      "title": "播放诊断 tap 默认关",
+      "files": "frontend/public/voice-worklets/sinkProcessor.js；voice/runtime/useVoiceChatV2.ts；voice/worklets.test.ts",
+      "risk": "语音发版门：装机前须真麦烟测；默认路径少一条/秒 postMessage 与每 500ms 一次磁盘写",
+      "accept": "worklet 默认 tapOn=false；?voicediag=1 时才生成 tap 文件名；相关 vitest 绿"
+    },
+    {
+      "id": "W1-04",
+      "refs": ["GA4-03"],
+      "title": "追认按钮对 hardAsk 条目置灰",
+      "files": "frontend/src/gaea/components/DeniedActionsDock.tsx 及测试",
+      "risk": "纯界面诚实化，不改后端口径",
+      "accept": "source=hard_ask / project_plan 的条目追认按钮 disabled 并说明原因；其余条目照旧"
+    },
+    {
+      "id": "W1-05",
+      "refs": ["AP1-01", "AP4-05"],
+      "title": "删办公设置写通道的 16 个死绑定",
+      "files": "internal/app/gaea_ui_extra.go；scripts/gen_bindings 登记表；bindings_office.go（再生）；前端 bindingNames / mappings / legacyBindings / mock / bindingSignatures / spaceBindings；types/settings.ts、types/updater.ts、bridge/model.ts",
+      "risk": "绑定面 668→652，绑定漂移闸与 mock 签名锁须同批；SettingsView.Providers 有读取方（OfficePanel.tsx:124）保留",
+      "accept": "TestBindingsCompleteness、check-bindings-drift、knip、tsc、设置页 vitest 全绿"
+    },
+    {
+      "id": "W1-06",
+      "refs": ["FE3-01"],
+      "title": "旧星图残留：节点层、atlasTypes / atlasConfig、atlas.css 死样式",
+      "files": "frontend/src/gaea/components/memoryhub/MemoryAtlasStage.tsx、atlasTypes.ts、atlasConfig.ts、atlas.css；voice/components/VoiceMemoryBrainLayer.tsx",
+      "risk": "语音脑球的视觉回归——须在真实软件里看一眼",
+      "accept": "css-dead 复扫 atlas.css 零引用类清零；指针事件不再对空数组做命中测试；tsc / vitest 绿"
+    },
+    {
+      "id": "W1-07",
+      "refs": ["SC1-02", "SC1-03"],
+      "title": "小说退役残留：project 包死面 + scene / snapshot 整包 + types 14 个文件",
+      "files": "internal/project/{project_stores,plan_store,finalize_store,story_spine_store}.go 等；internal/scene、internal/snapshot；internal/types 14 个文件",
+      "risk": "编译器兜底；internal/style 整包零引用同批处理",
+      "accept": "go build ./... / go vet / go test 绿；go-deppkgs 复扫无零使用方包"
+    },
+    {
+      "id": "W1-08",
+      "refs": ["SC1-08", "SC1-09"],
+      "title": "core/modes.go 与三个死类型；maturecraft 四个写作区段",
+      "files": "internal/core/modes.go、types.go；internal/maturecraft/maturecraft.go",
+      "risk": "ListSkills 绑定有活调用方，internal/skill 包保留",
+      "accept": "两包 go test 绿；包头注释同步"
+    }
+  ]
+}

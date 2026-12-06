@@ -1,0 +1,204 @@
+## 按扩展名（入库文件，排除 plugins/ node_modules vendor releases dsh-wubi）
+go	2266 文件	499909 行
+md	695 文件	173096 行
+tsx	703 文件	166730 行
+ts	999 文件	164328 行
+css	69 文件	77556 行
+json	98 文件	49087 行
+py	90 文件	15115 行
+js	24 文件	8191 行
+yaml	3 文件	7141 行
+mjs	18 文件	4020 行
+ps1	12 文件	1051 行
+yml	2 文件	264 行
+toml	1 文件	77 行
+
+## 合计：Go 非测试 289453 行/1096 文件；Go 测试 210456 行/1170 文件；前端源 240011 行/1170 文件；前端测试 78541 行；CSS 76784 行
+
+## Go 按包（非测试 ≥1500 行）
+包	非测试行	文件数	测试行	测试文件数
+internal/app	73874	247	57549	306
+internal/gaea/tool/builtin	18997	65	13425	88
+internal/gaea/agent	15698	69	14975	106
+internal/gaea/workcost	15154	29	7859	32
+internal/whisper	12625	70	4592	29
+internal/pantheon	12120	27	9628	35
+internal/gaea/sidebarhost	7500	20	1744	7
+internal/docmd	7070	20	5147	32
+internal/schedule	5180	15	5467	18
+internal/gaea/mnemo	5138	15	3264	12
+internal/gaea/control	5057	15	4901	29
+internal/ai	5024	16	5689	31
+internal/gaea/proposal	4952	9	2758	7
+internal/modelengine	3955	18	4771	16
+scripts	3951	16	0	0
+internal/office/xlsxedit	3813	8	2894	14
+internal/gaea/contextview	3759	14	2523	12
+internal/voice/realtime	3673	9	2305	13
+internal/gaea/config	3240	11	2723	24
+internal/gaea/tool	3031	18	2501	20
+internal/gaea/agent/session	2712	14	3460	21
+internal/gaea/skill	2691	15	2193	14
+internal/channels/weixin	2289	7	2802	8
+internal/gaea/browser	2245	10	1516	4
+internal/types	2094	15	1222	6
+internal/gaea/boot	1922	9	2559	22
+internal/config	1875	9	1169	5
+internal/gaea/computer	1818	14	595	6
+internal/gaea/plugin	1768	10	848	7
+internal/project	1695	8	1006	7
+internal/gaea/workbench	1692	4	405	2
+internal/characterlib	1604	6	1089	4
+internal/gaea/trajectory	1596	5	1307	6
+
+## Go 包总数 141；其中非测试 <300 行的包 49 个
+
+## Go ≥900 行的非测试文件（48 个）
+3547	internal/pantheon/manager.go
+2708	internal/app/office_cost_library_tools.go
+2343	internal/app/wenxue_tools.go
+2174	internal/app/wenxue_workspace.go
+1899	internal/gaea/agent/task.go
+1665	internal/app/chat_service.go
+1600	internal/app/gaea_ui_extra.go
+1596	internal/app/office_com_tools.go
+1553	internal/gaea/workcost/importstage.go
+1539	internal/app/office_cost_tools.go
+1463	internal/voice/realtime/pipeline.go
+1426	internal/gaea/tool/builtin/diagram_gen.go
+1422	internal/gaea/contextview/fold.go
+1407	internal/gaea/config/config.go
+1382	internal/app/whisper_handler.go
+1364	internal/gaea/boot/boot.go
+1332	internal/gaea/sidebarhost/host.go
+1310	internal/office/xlsxedit/apply_one.go
+1298	internal/gaea/control/controller.go
+1297	internal/gaea/workcost/store.go
+1257	internal/gaea/tasks/tasks.go
+1254	internal/app/gaea_mnemo_bindings.go
+1252	internal/gaea/agent/subagent_store.go
+1244	internal/app/office_longdoc_verify.go
+1203	internal/docmd/pdf.go
+1190	scripts/gen_bindings/main.go
+1189	internal/gaea/control/controller_approval.go
+1175	internal/gaea/agent/agent.go
+1162	internal/gaea/tool/builtin/bash.go
+1153	internal/gaea/workcost/projectimport_sheets.go
+1138	internal/channels/weixin/clawbot.go
+1133	internal/gaea/db/schema.go
+1117	internal/app/image_handler.go
+1077	internal/ai/image_comfyui.go
+1045	internal/app/gaea_handler.go
+1038	internal/office/omml/latex.go
+1037	internal/gaea/proposal/proposal.go
+1037	internal/whisper/orchestrator.go
+1034	internal/gaea/tool/builtin/proposal_tools.go
+1028	internal/app/app.go
+1024	internal/gaea/mnemo/store.go
+1022	internal/pantheon/runner.go
+1016	internal/app/gaea_ui_contextview.go
+1005	internal/gaea/agent/compact.go
+990	internal/docmd/docx_rebuild.go
+978	internal/gaea/workcost/classify.go
+974	internal/app/characterlib_gen_handler.go
+952	internal/app/office_longdoc_tools.go
+
+## 前端按二级目录（源 ≥3000 行）
+目录	源行	测试行	CSS 行
+frontend/src/gaea/components	33795	14483	6502
+frontend/src/gaea/lib	30177	13398	0
+frontend/src/wenxue/lib	27259	902	0
+frontend/src/wenxue/components	25434	2531	70
+frontend/src/schedule	17523	15454	2852
+frontend/src/pages	13451	7162	24394
+frontend/src/pages/modelcenter	6771	2483	1693
+frontend/src/components	6482	1703	510
+frontend/src/gaea/locales	6469	0	0
+frontend/src/pages/pantheon	5861	1515	0
+frontend/src/gaea/betterSidebar	5680	2454	815
+frontend/src/components/imagegen	5340	2163	2942
+frontend/src/wenxue/locales	5007	0	0
+frontend/src/components/settings	4935	946	0
+frontend/src/components/memory	4392	668	3174
+frontend/src/pages/cost-library	3993	587	0
+frontend/src/components/chat	3191	1573	151
+frontend/src/gaea/contextui	3171	1066	171
+
+## 前端 ≥800 行的源文件与样式表（77 个）
+14138	frontend/src/pages/pantheon.css
+3991	frontend/src/pages/pantheon/PantheonRecord.tsx
+3968	frontend/src/gaea/components/memoryhub/brainMeshData.ts
+3701	frontend/src/chat-signal-redesign.css
+2773	frontend/src/chat-workspace.css
+2663	frontend/src/components/memory/memory-browser.css
+2625	frontend/src/components/imagegen/imagegen.css
+2468	frontend/src/wenxue/wenxue-hubs.css
+2356	frontend/src/pages/runtime.css
+2264	frontend/src/wenxue/wenxue-conversation.css
+2201	frontend/src/wenxue/wenxue-sidebar.css
+2167	frontend/src/pages/weixin-page.css
+2158	frontend/src/gaea/locales/zh-TW.ts
+2157	frontend/src/gaea/locales/en.ts
+2154	frontend/src/gaea/locales/zh.ts
+2103	frontend/src/gaea/components/capabilities/capabilities.css
+2071	frontend/src/pages/RuntimePage.tsx
+2067	frontend/src/pages/cost-database.css
+2066	frontend/src/voice/voiceV2.css
+2007	frontend/src/schedule/schedule.css
+1983	frontend/src/gaea/components/memoryhub/atlas.css
+1838	frontend/src/pages/settings-page.css
+1778	frontend/src/gaea/components/workspace-pane.css
+1716	frontend/src/gaea/office-conversation.css
+1704	frontend/src/pages/ProposalLibraryPage.tsx
+1693	frontend/src/pages/modelcenter/modelcenter.css
+1671	frontend/src/wenxue/locales/en.ts
+1670	frontend/src/wenxue/locales/zh-TW.ts
+1666	frontend/src/wenxue/locales/zh.ts
+1648	frontend/src/pages/SchedulePage.tsx
+1548	frontend/src/gaea/appearance/components.css
+1450	frontend/src/pages/CostLibraryPage.tsx
+1433	frontend/src/pages/WeixinPage.tsx
+1363	frontend/src/wenxue/components/FileTree.tsx
+1343	frontend/src/chat-board.css
+1323	frontend/src/pages/PantheonPage.tsx
+1321	frontend/src/wenxue/wenxue-ui.css
+1307	frontend/src/pages/proposal-library.css
+1301	frontend/src/gaea/App.tsx
+1287	frontend/src/gaea/components/Transcript.tsx
+1276	frontend/src/wenxue/App.tsx
+1246	frontend/src/gaea/styles.css
+1245	frontend/src/wenxue/components/Transcript.tsx
+1239	frontend/src/pages/memory-hub/mind.css
+1218	frontend/src/wenxue/components/Sidebar.tsx
+1137	frontend/src/gaea/components/Sidebar.tsx
+1099	frontend/src/schedule/GanttView.tsx
+1075	frontend/src/schedule/store.ts
+1044	frontend/src/gaea/lib/mock/core.ts
+1037	frontend/src/wenxue/components/DocxPreview.tsx
+1023	frontend/src/wenxue/components/WenxueCharacterHub.tsx
+1020	frontend/src/gaea/components/DocxPreview.tsx
+1013	frontend/src/wenxue/lib/mock/core.ts
+986	frontend/src/gaea/components/memoryhub/MemoryAtlasStage.tsx
+949	frontend/src/pages/pantheon/PantheonComposer.tsx
+948	frontend/src/components/chat/VoiceConsoleV2.tsx
+942	frontend/src/components/characterlib/CharacterLibEditor.tsx
+923	frontend/src/voice/runtime/useVoiceChatV2.ts
+920	frontend/src/wenxue/wenxue-lingxi-skin.css
+915	frontend/src/components/characterlib/character-library.css
+915	frontend/src/gaea/office-sidebar.css
+904	frontend/src/v3/foundation.css
+899	frontend/src/wenxue/components/WenxueSettingsHub.tsx
+880	frontend/src/pages/ChatPage.tsx
+873	frontend/src/components/VoiceSettingsPanel.tsx
+859	frontend/src/gaea/lib/mock/office/methods_office.ts
+848	frontend/src/gaea/lib/mock/pantheon.ts
+848	frontend/src/wenxue/lib/mock/pantheon.ts
+829	frontend/src/gaea/components/XlsxPreview.tsx
+826	frontend/src/gaea/components/WorkspacePane.tsx
+825	frontend/src/schedule/gantt/GanttTable.tsx
+819	frontend/src/gaea/components/SubagentThread.tsx
+819	frontend/src/wenxue/components/SubagentThread.tsx
+818	frontend/src/components/memory/i18n.ts
+809	frontend/src/index.css
+808	frontend/src/layouts/MainLayout.tsx
+805	frontend/src/pages/cost-library/Edit.tsx

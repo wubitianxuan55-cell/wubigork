@@ -1,0 +1,46 @@
+单元 PN1 · 众神殿 internal/pantheon
+足迹：^internal\/pantheon\/
+非测试源文件 27 个，共 12147 行
+
+## 最大的 25 个文件（行数 路径）
+3548 internal/pantheon/manager.go
+1023 internal/pantheon/runner.go
+882 internal/pantheon/prompts.go
+734 internal/pantheon/eval.go
+671 internal/pantheon/gates.go
+667 internal/pantheon/agents.go
+666 internal/pantheon/types.go
+658 internal/pantheon/export.go
+339 internal/pantheon/seatguard.go
+333 internal/pantheon/attestation.go
+300 internal/pantheon/chair_envelope.go
+246 internal/pantheon/evidence.go
+233 internal/pantheon/store.go
+228 internal/pantheon/rolefile.go
+212 internal/pantheon/chair_receipt.go
+162 internal/pantheon/seat_history.go
+159 internal/pantheon/budget.go
+152 internal/pantheon/discussion_act.go
+152 internal/pantheon/trace.go
+151 internal/pantheon/observe.go
+130 internal/pantheon/transcript.go
+107 internal/pantheon/seat_question.go
+96 internal/pantheon/did.go
+92 internal/pantheon/seatstate.go
+88 internal/pantheon/seat_ring.go
+
+## ≥150 行的函数（5 个）
+561 行/分支 119 internal/pantheon/manager.go:1149 (*Manager).run
+201 行/分支 22 internal/pantheon/prompts.go:454 discussionPromptMode
+175 行/分支 35 internal/pantheon/manager.go:393 (*Manager).Start
+165 行/分支 31 internal/pantheon/eval.go:366 BuildEvaluationReport
+155 行/分支 24 internal/pantheon/export.go:9 ExportMarkdown
+
+## deadcode 报的不可达函数（0 条）
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，1 对）
+ 57%	共享   38 行	internal/pantheon/export.go:9 ExportMarkdown (155 行)	↔	internal/pantheon/export.go:222 RenderFinalDocument (125 行)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

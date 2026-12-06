@@ -1,0 +1,47 @@
+单元 GA2 · 工具内核与文件/命令类工具
+足迹：^internal\/gaea\/tool\/[^/]+\.go$  |  ^internal\/gaea\/tool\/builtin\/(bash|readonly_command|readfile|writefile|editfile|grep|movefile|bgjobs|shellstate|confine|filelock|completestep|ls|workspace|revision|readskill|readspill|hide_window|spacetags|errcode|encoding_helpers|quarantine_list|credential_fence|sessiondir_fence|compact|todo|remember|memory_search|retrieval_clients|sidebar_open|readspill|write_scope)
+非测试源文件 52 个，共 11090 行
+
+## 最大的 25 个文件（行数 路径）
+1163 internal/gaea/tool/builtin/bash.go
+843 internal/gaea/tool/builtin/readonly_command.go
+708 internal/gaea/tool/builtin/readfile.go
+618 internal/gaea/tool/publishguard.go
+573 internal/gaea/tool/builtin/bash_delete.go
+517 internal/gaea/tool/tool.go
+417 internal/gaea/tool/builtin/remember.go
+372 internal/gaea/tool/builtin/grep.go
+340 internal/gaea/tool/builtin/movefile.go
+311 internal/gaea/tool/builtin/editfile.go
+265 internal/gaea/tool/builtin/bgjobs.go
+263 internal/gaea/tool/publishguard_ledger.go
+260 internal/gaea/tool/builtin/todo.go
+239 internal/gaea/tool/registrymap.go
+228 internal/gaea/tool/builtin/completestep.go
+189 internal/gaea/tool/search_index.go
+188 internal/gaea/tool/builtin/filelock.go
+182 internal/gaea/tool/budget.go
+178 internal/gaea/tool/builtin/spacetags.go
+168 internal/gaea/tool/access.go
+162 internal/gaea/tool/builtin/compact.go
+160 internal/gaea/tool/builtin/shellstate.go
+157 internal/gaea/tool/builtin/hide_window_windows.go
+151 internal/gaea/tool/builtin/retrieval_clients.go
+144 internal/gaea/tool/builtin/sidebar_open.go
+
+## ≥150 行的函数（4 个）
+525 行/分支 88 internal/gaea/tool/builtin/bash.go:393 (bash).Execute
+322 行/分支 69 internal/gaea/tool/builtin/readfile.go:199 (readFile).Execute
+223 行/分支 64 internal/gaea/tool/builtin/grep.go:79 (grepTool).Execute
+158 行/分支 68 internal/gaea/tool/builtin/readonly_command.go:434 scanShell
+
+## deadcode 报的不可达函数（3 条）
+internal/gaea/tool/builtin/readskill.go:68	WireReadSkillResolver
+internal/gaea/tool/builtin/retrieval_clients.go:21	SetRerankerForTest
+internal/gaea/tool/builtin/retrieval_clients.go:24	SetEmbedderForTest
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

@@ -1,0 +1,46 @@
+单元 GA6 · 记忆与检索
+足迹：^internal\/gaea\/(mnemo|search|semantic|feedback|sessionquery|wssearch|db|retrieval|vecindex)\/
+非测试源文件 37 个，共 11538 行
+
+## 最大的 25 个文件（行数 路径）
+1134 internal/gaea/db/schema.go
+1025 internal/gaea/mnemo/store.go
+721 internal/gaea/sessionquery/sessionquery.go
+659 internal/gaea/mnemo/session.go
+551 internal/gaea/mnemo/search.go
+475 internal/gaea/mnemo/index.go
+441 internal/gaea/feedback/feedback.go
+419 internal/gaea/mnemo/mnemo.go
+418 internal/gaea/mnemo/legacy.go
+412 internal/gaea/vecindex/vecindex.go
+411 internal/gaea/wssearch/wssearch.go
+377 internal/gaea/sessionquery/handoff.go
+360 internal/gaea/mnemo/docs.go
+350 internal/gaea/semantic/semantic.go
+336 internal/gaea/vecindex/indexer.go
+285 internal/gaea/mnemo/frontmatter.go
+242 internal/gaea/vecindex/matrix.go
+229 internal/gaea/mnemo/manage.go
+218 internal/gaea/retrieval/rerank.go
+216 internal/gaea/retrieval/embed.go
+187 internal/gaea/semantic/fts.go
+182 internal/gaea/mnemo/write.go
+177 internal/gaea/search/search.go
+173 internal/gaea/feedback/batch.go
+167 internal/gaea/feedback/similar.go
+
+## ≥150 行的函数（0 个）
+
+## deadcode 报的不可达函数（3 条）
+internal/gaea/db/database.go:108	WithTransaction
+internal/gaea/feedback/batch.go:47	StatusLabel
+internal/gaea/sessionquery/sessionquery.go:561	FormatHits
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，3 对）
+ 78%	共享   18 行	internal/gaea/search/search.go:55 Tokenize (27 行)	↔	internal/whisper/vector_search.go:56 tokenizeForTFIDF (31 行)
+ 64%	共享   18 行	internal/gaea/search/search.go:119 (*TfidfIndex).Search (39 行)	↔	internal/whisper/vector_search.go:131 (*TfidfIndex).Search (36 行)
+ 59%	共享   16 行	internal/gaea/search/search.go:84 (*TfidfIndex).Build (33 行)	↔	internal/whisper/vector_search.go:89 (*TfidfIndex).Build (40 行)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

@@ -1,0 +1,47 @@
+单元 GA4 · 控制面·任务·工作台·技能·插件·钩子·权限·沙箱
+足迹：^internal\/gaea\/(control|tasks|workbench|skill|plugin|hook|permission|sandbox)\/
+非测试源文件 60 个，共 15127 行
+
+## 最大的 25 个文件（行数 路径）
+1299 internal/gaea/control/controller.go
+1258 internal/gaea/tasks/tasks.go
+1190 internal/gaea/control/controller_approval.go
+830 internal/gaea/plugin/plugin.go
+618 internal/gaea/workbench/fs.go
+550 internal/gaea/skill/skill.go
+509 internal/gaea/hook/hook.go
+508 internal/gaea/skill/tools.go
+480 internal/gaea/workbench/text.go
+460 internal/gaea/workbench/upload.go
+455 internal/gaea/control/refs.go
+442 internal/gaea/control/controller_session.go
+429 internal/gaea/permission/permission.go
+365 internal/gaea/hook/runner.go
+314 internal/gaea/permission/dangerous_windows.go
+299 internal/gaea/skill/builtins.go
+272 internal/gaea/plugin/transport_stdio.go
+256 internal/gaea/permission/argv_rule.go
+241 internal/gaea/skill/cost_estimate_body.go
+239 internal/gaea/control/refs_session.go
+229 internal/gaea/control/controller_submit.go
+211 internal/gaea/skill/parallel.go
+202 internal/gaea/permission/bash_readonly.go
+202 internal/gaea/plugin/transport_http.go
+196 internal/gaea/control/controller_rewind.go
+
+## ≥150 行的函数（4 个）
+281 行/分支 -1 internal/gaea/skill/builtins.go:18 builtinSkills
+190 行/分支 43 internal/gaea/control/controller_submit.go:37 (*Controller).dispatchSlash
+187 行/分支 53 internal/gaea/control/controller_approval.go:1001 costLibraryApprovalSubject
+154 行/分支 20 internal/gaea/control/controller_approval.go:562 (*Controller).promptApproval
+
+## deadcode 报的不可达函数（3 条）
+internal/gaea/control/controller_network.go:111	networkHeadlessLedger.Allowed
+internal/gaea/workbench/fs.go:84	ListDir
+internal/gaea/workbench/fs.go:89	ListDirFiltered
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

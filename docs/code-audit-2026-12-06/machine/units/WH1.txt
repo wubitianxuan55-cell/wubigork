@@ -1,0 +1,119 @@
+单元 WH1 · 轻语域 internal/whisper
+足迹：^internal\/whisper\/
+非测试源文件 91 个，共 13660 行
+
+## 最大的 25 个文件（行数 路径）
+1038 internal/whisper/orchestrator.go
+599 internal/whisper/interpreter.go
+577 internal/whisper/types.go
+485 internal/whisper/personality.go
+484 internal/whisper/emotion_fusion.go
+438 internal/whisper/desktop_router.go
+436 internal/whisper/desktop_executor.go
+425 internal/whisper/emotional_emergence.go
+374 internal/whisper/reunion.go
+334 internal/whisper/paced_stream.go
+308 internal/whisper/desire.go
+305 internal/whisper/params.go
+302 internal/whisper/agent_loop_runner.go
+295 internal/whisper/adult_mode.go
+295 internal/whisper/dispatch_router.go
+291 internal/whisper/emotion.go
+290 internal/whisper/desktop_capability_routing.go
+273 internal/whisper/task_plan_store.go
+270 internal/whisper/db/database.go
+239 internal/whisper/turn_plan_prompt.go
+222 internal/whisper/user_activity.go
+210 internal/whisper/memory_habit.go
+200 internal/whisper/psyche.go
+191 internal/whisper/relationship.go
+191 internal/whisper/vector_search.go
+
+## ≥150 行的函数（1 个）
+402 行/分支 62 internal/whisper/orchestrator.go:161 (*Orchestrator).PreLLMTurn
+
+## deadcode 报的不可达函数（74 条）
+internal/whisper/adult_mode.go:50	IsHardStop
+internal/whisper/adult_mode.go:61	IsAdultRejection
+internal/whisper/adult_mode.go:83	ResolveAdultMemoryPrivacyLevel
+internal/whisper/adult_mode.go:117	SafetyGate
+internal/whisper/adult_mode.go:134	ComputeProactiveScore
+internal/whisper/adult_mode.go:276	GetAftercareEmotion
+internal/whisper/adult_mode.go:283	ShouldTriggerNegativeLock
+internal/whisper/agent_job_manager.go:35	NewAgentJobManager
+internal/whisper/agent_job_manager.go:43	AgentJobManager.StartJob
+internal/whisper/agent_job_manager.go:68	AgentJobManager.CancelJob
+internal/whisper/agent_job_manager.go:81	AgentJobManager.CompleteJob
+internal/whisper/agent_job_manager.go:110	AgentJobManager.IsJobRunning
+internal/whisper/agent_job_manager.go:119	AgentJobManager.GetJobState
+internal/whisper/agent_job_manager.go:131	AgentJobManager.CleanupSession
+internal/whisper/context_time.go:20	FormatLocalTime
+internal/whisper/context_time.go:51	IsWeekend
+internal/whisper/context_time.go:63	FormatTimeContextBlockNow
+internal/whisper/context_time.go:68	TimeOfDayStringNow
+internal/whisper/context_time.go:73	UserAsksLocalClock
+internal/whisper/db/database.go:96	CloseAllDatabases
+internal/whisper/db/database.go:115	WithTransaction
+internal/whisper/db/database.go:198	ClearStructuredData
+internal/whisper/db/repos/chat_history.go:71	DeleteChatHistoryFromDB
+internal/whisper/db/repos/companion_state.go:103	DeleteCompanionStateFromDB
+internal/whisper/db/repos/habits.go:20	OpenHabitsRepo
+internal/whisper/db/repos/habits.go:29	NewHabitsRepo
+internal/whisper/db/repos/habits.go:36	HabitsRepo.List
+internal/whisper/db/repos/habits.go:73	HabitsRepo.Upsert
+internal/whisper/db/repos/habits.go:104	HabitsRepo.SaveAll
+internal/whisper/db/repos/habits.go:143	HabitsRepo.Clear
+internal/whisper/db/repos/habits.go:151	habitArgs
+internal/whisper/db/repos/turn_traces.go:38	LoadTurnTracesFromDB
+internal/whisper/db/repos/turn_traces.go:104	CountTracesInDB
+internal/whisper/delivery_coordinator.go:132	FormatTaskResultForChat
+internal/whisper/delivery_coordinator.go:143	FormatTaskResultBrief
+internal/whisper/desire.go:258	SettleDesiresForKnowledgeTopic
+internal/whisper/desktop_confirm_bypass.go:29	SetDesktopAgentSessionAutoApprove
+internal/whisper/desktop_confirm_bypass.go:43	ClearDesktopAgentSessionAutoApprove
+internal/whisper/desktop_confirm_bypass.go:65	SetTaskPlanDeleteAutoApprove
+internal/whisper/desktop_confirm_bypass.go:75	ClearTaskPlanDeleteAutoApprove
+internal/whisper/emotion.go:284	ApplyMemoryEcho
+internal/whisper/interpreter.go:550	DetectMemoryIntent
+internal/whisper/memory_taxonomy.go:67	IsValidSubcategory
+internal/whisper/paced_stream.go:167	PacedStreamEmitter.Close
+internal/whisper/personality.go:452	BuildPersonalitySection
+internal/whisper/product_identity.go:20	BuildProductIdentityGuard
+internal/whisper/profiling_user.go:70	InferArchetype
+internal/whisper/profiling_user.go:96	ArchetypeToResponseHint
+internal/whisper/reunion.go:96	ApplyReunionShock
+internal/whisper/runtime_hints.go:65	FormatUserPresenceHint
+internal/whisper/special_date_detector.go:30	DetectSpecialDatesV2
+internal/whisper/strategy_gate.go:30	GetAffHistory
+internal/whisper/strategy_gate.go:37	ResetAffHistory
+internal/whisper/task_plan_store.go:98	TaskPlanStore.SetDataRoot
+internal/whisper/task_plan_store.go:247	IsContinueTaskPlanIntent
+internal/whisper/task_plan_store.go:255	BuildContinueTaskPlanHint
+internal/whisper/temporal_date.go:104	DetectFastSpecialDateType
+internal/whisper/temporal_date.go:128	DetectSeason
+internal/whisper/temporal_date.go:143	IsSpecialSeason
+internal/whisper/tracer.go:20	TraceLatest
+internal/whisper/tracer.go:33	TraceRing
+internal/whisper/tracer.go:39	TraceCount
+internal/whisper/tracer.go:41	PatchLatestTurnL5
+internal/whisper/turn_plan_prompt.go:219	BuildFormatHintFromDelivery
+internal/whisper/turn_plan_prompt.go:226	IsDeliveryWeakSignal
+internal/whisper/turn_plan_prompt.go:231	DefaultTurnPlan
+internal/whisper/vector_search.go:16	CosineSimilarity
+internal/whisper/vector_search.go:51	NewTfidfIndex
+internal/whisper/vector_search.go:56	tokenizeForTFIDF
+internal/whisper/vector_search.go:89	TfidfIndex.Build
+internal/whisper/vector_search.go:131	TfidfIndex.Search
+internal/whisper/vector_search.go:168	tfidfCosine
+internal/whisper/vector_search.go:195	charJaccard
+internal/whisper/vector_search.go:219	keywordJaccard
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，4 对）
+ 61%	共享   20 行	internal/whisper/db/repos/habits.go:73 (*HabitsRepo).Upsert (29 行)	↔	internal/whisper/db/repos/habits.go:104 (*HabitsRepo).SaveAll (37 行)
+ 78%	共享   18 行	internal/gaea/search/search.go:55 Tokenize (27 行)	↔	internal/whisper/vector_search.go:56 tokenizeForTFIDF (31 行)
+ 64%	共享   18 行	internal/gaea/search/search.go:119 (*TfidfIndex).Search (39 行)	↔	internal/whisper/vector_search.go:131 (*TfidfIndex).Search (36 行)
+ 59%	共享   16 行	internal/gaea/search/search.go:84 (*TfidfIndex).Build (33 行)	↔	internal/whisper/vector_search.go:89 (*TfidfIndex).Build (40 行)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

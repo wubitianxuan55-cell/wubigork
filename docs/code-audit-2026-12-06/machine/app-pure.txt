@@ -1,0 +1,150 @@
+internal/app 函数体行：包级函数 19027 行，方法 34485 行
+包级函数 ≥150 行的文件 37 个，合计 11299 行
+1967	(54 个包级函数 / 10 个方法 78 行)	internal/app/wenxue_tools.go	wenxueListChaptersWithFallback(40) wenxueChapterListTool(29) wenxueChapterReadTool(58) wenxueChapterWriteTool(132) wenxueCandidateWriteTool(57) wenxueCandidatePromoteTool(105)
+465	(25 个包级函数 / 54 个方法 1363 行)	internal/app/wenxue_workspace.go	wenxueAllWorkspaces(30) wenxueValidateNovelName(30) wenxueEnsureJbContract(33) wenxueEnsureSafetyLine(48) wenxueExportDocxNotes(83) wenxueExportPptx(34)
+437	(14 个包级函数 / 13 个方法 343 行)	internal/app/office_longdoc_tools.go	longdocCheck(143) longdocAbsolutizeImages(25) measureTocEntries(59) longdocStripHeadingNumber(30) longdocQuotaSummary(62)
+423	(23 个包级函数 / 11 个方法 338 行)	internal/app/characterlib_gen_handler.go	refDataURL(35) parseDimsString(52) mergeRandom(34) normalizeGenValue(28) mergeFill(30) buildCharacterSheetPrompt(25)
+422	(27 个包级函数 / 26 个方法 1933 行)	internal/app/office_cost_library_tools.go	clActionSkeletons(30) clQuotaProbe(29) clScanKeyObjects(28) clDecodeStrings(28) clRoundingNote(65) clMergeResource(75)
+419	(13 个包级函数 / 13 个方法 390 行)	internal/app/gaea_ui_contextview.go	readEntriesForCached(26) resolveNodeImages(33) resolveNodeAttachments(28) attachmentMIME(25) buildSessionNetwork(163) sessionNodeFromRun(38)
+347	(22 个包级函数 / 14 个方法 720 行)	internal/app/office_longdoc_verify.go	ldvContinuity(36) ldvWordChecks(26) ldvDocxFacts(27) ldvReadStyles(35) ldvHeaderFooterSections(29) ldvPageInk(44)
+317	(13 个包级函数 / 2 个方法 100 行)	internal/app/gaea_export.go	exportDocxNotes(104) exportPptx(33) markdownToSlides(67) exportXlsx(53)
+311	(8 个包级函数 / 25 个方法 527 行)	internal/app/gaea_handler.go	gaeaLoadConfig(43) gaeaEventMap(158) extraToolsWithMediaRoot(66)
+301	(9 个包级函数 / 2 个方法 22 行)	internal/app/gaea_verify.go	runVisualDiff(47) verifyRecordAt(142) rollbackRecordAt(61)
+301	(16 个包级函数 / 46 个方法 972 行)	internal/app/office_com_tools.go	officeComWrapErr(33) officeComNormalizeOpenPath(32) normalizeOps(31) officeComRenderOverview(43)
+300	(32 个包级函数 / 6 个方法 354 行)	internal/app/programming_web.go	adoptProgrammingWebSession(29) redactProgrammingWebLogToken(25)
+285	(19 个包级函数 / 12 个方法 334 行)	internal/app/gaea_git.go	gitRunBudgeted(41) cleanFilterOverrides(35) parseGitStatusBranch(26) parseGitWorktrees(47)
+262	(11 个包级函数 / 37 个方法 1159 行)	internal/app/chat_service.go	streamOutputMetrics(36) summarizeChatSearchRuns(82) sanitizeChatFilename(27)
+254	(18 个包级函数 / 25 个方法 617 行)	internal/app/gaea_mnemo_bindings.go	memEntryView(31) memPage(28) memEnsureWorkspaceDir(30)
+254	(2 个包级函数 / 0 个方法 0 行)	internal/app/wenxue_book_build.go	wenxueBookBuildTool(240)
+251	(20 个包级函数 / 24 个方法 395 行)	internal/app/gaea_ui.go	appendHistoryMessage(26) mergeSubagentAnchors(33) injectInterruption(27) deleteSessionFile(36)
+245	(6 个包级函数 / 4 个方法 28 行)	internal/app/herdsman_digitallife.go	loadHerdsmanDigitalLife(218)
+227	(7 个包级函数 / 5 个方法 140 行)	internal/app/gaea_benchmark.go	renderBenchmarkReport(49) renderBenchmarkAnalysis(120)
+220	(8 个包级函数 / 10 个方法 272 行)	internal/app/image_comfyui_proc.go	findPython(38) getCPUUsage(42) getGPUInfo(66)
+217	(9 个包级函数 / 0 个方法 0 行)	internal/app/gaea_verify_channel_a.go	verifyXlsxChannelADeep(87) verifyOfficeGenerateChannelA(27)
+215	(10 个包级函数 / 6 个方法 72 行)	internal/app/xlsx_audit_tool.go	xlsxLayoutNotes(50) formatAuditWith(68) topCounts(28)
+214	(11 个包级函数 / 1 个方法 25 行)	internal/app/gaea_pptx.go	runPythonOut(26) parsePptxOutline(36) previewPptx(39) pptxPageThumbs(25) readPptxPageThumbs(39)
+213	(9 个包级函数 / 0 个方法 0 行)	internal/app/wenxue_funnel.go	wenxueFunnelAppend(25) splitJSONL(27) wenxueWritebackReceipt(59) wenxueFunnelCompute(50)
+211	(10 个包级函数 / 0 个方法 0 行)	internal/app/chat_search_adapter.go	runChatWebSearch(34) summarizeSearchAttempts(25) cleanChatSearchQuery(79)
+210	(11 个包级函数 / 5 个方法 78 行)	internal/app/image_domain.go	recordImageHubGeneratedAsset(46) recordImageHubDiagramAsset(45) imageHubAssetSummaries(37)
+195	(8 个包级函数 / 3 个方法 29 行)	internal/app/sidebar_probe.go	sidebarProbeSignalChecks(43) addSidebarHostProbe(106)
+195	(13 个包级函数 / 5 个方法 154 行)	internal/app/wx_agent.go	wxAgentBoardNavigateTool(26) runWxAgent(86)
+194	(12 个包级函数 / 0 个方法 0 行)	internal/app/office_runmode.go	officeRunModeSkillExtras(47) composeToolHide(28) composeModeLine(29)
+193	(6 个包级函数 / 0 个方法 0 行)	internal/app/debug_probes.go	addDocChartProbes(87) runEchartToolProbe(26) probeDocxImages(29)
+189	(7 个包级函数 / 5 个方法 59 行)	internal/app/herdsman_lifecycle.go	runHerdsmanCLI(63) parseHerdsmanLaunchPresets(46)
+184	(5 个包级函数 / 11 个方法 503 行)	internal/app/app.go	New(34) startDebugServer(72) CLILogin(27) copyPath(37)
+179	(10 个包级函数 / 1 个方法 106 行)	internal/app/gaea_subagent_promote.go	sanitizePromotedMessages(74)
+179	(17 个包级函数 / 5 个方法 89 行)	internal/app/voice_v2_service.go	voiceV2RealtimeStart(58)
+173	(10 个包级函数 / 0 个方法 0 行)	internal/app/sidebar_dsh_vocab.go	dshToolArgs(26) translateToolResult(45)
+171	(4 个包级函数 / 1 个方法 41 行)	internal/app/pantheon_grok_agent.go	runPantheonAgentWithPrompt(134)
+159	(6 个包级函数 / 17 个方法 272 行)	internal/app/weixin_reminder.go	cnNumToInt(43) parseReminderWhen(91)
+
+## 改动热度（近 60 天；列出 ≥900 行的 Go 文件与 ≥1000 行的前端文件）
+0	1139	internal/channels/weixin/clawbot.go
+1	3969	frontend/src/gaea/components/memoryhub/brainMeshData.ts
+1	2871	frontend/src/genui/vendor/client/guard.ts
+1	1418	frontend/src/genui/vendor/client/spec.ts
+1	1364	frontend/src/wenxue/components/FileTree.tsx
+1	1258	internal/gaea/tasks/tasks.go
+1	1095	frontend/src/genui/vendor/client/blocks/charts.tsx
+1	1039	internal/office/omml/latex.go
+1	1021	frontend/src/gaea/components/DocxPreview.tsx
+1	1001	frontend/src/gaea/contextui/vendor/src/client/components/browser.tsx
+1	991	internal/docmd/docx_rebuild.go
+2	1434	frontend/src/pages/WeixinPage.tsx
+2	1255	internal/app/gaea_mnemo_bindings.go
+2	1038	frontend/src/wenxue/components/DocxPreview.tsx
+2	1007	frontend/src/gaea/contextui/vendor/src/host/fold.ts
+2	1000	frontend/src/gaea/contextui/vendor/src/client/components/contextView.tsx
+3	1311	internal/office/xlsxedit/apply_one.go
+3	1078	internal/ai/image_comfyui.go
+3	1025	internal/gaea/mnemo/store.go
+3	1024	frontend/src/wenxue/components/WenxueCharacterHub.tsx
+4	1705	frontend/src/pages/ProposalLibraryPage.tsx
+4	1333	internal/gaea/sidebarhost/host.go
+4	1245	internal/app/office_longdoc_verify.go
+4	1100	frontend/src/schedule/GanttView.tsx
+4	975	internal/app/characterlib_gen_handler.go
+4	953	internal/app/office_longdoc_tools.go
+5	1038	internal/gaea/proposal/proposal.go
+5	979	internal/gaea/workcost/classify.go
+6	1118	internal/app/image_handler.go
+7	1649	frontend/src/pages/SchedulePage.tsx
+7	1246	frontend/src/wenxue/components/Transcript.tsx
+7	1076	frontend/src/schedule/store.ts
+7	1035	internal/gaea/tool/builtin/proposal_tools.go
+8	1204	internal/docmd/pdf.go
+9	1427	internal/gaea/tool/builtin/diagram_gen.go
+9	1219	frontend/src/wenxue/components/Sidebar.tsx
+9	1154	internal/gaea/workcost/projectimport_sheets.go
+9	1138	frontend/src/gaea/components/Sidebar.tsx
+9	1014	frontend/src/wenxue/lib/mock/core.ts
+10	1554	internal/gaea/workcost/importstage.go
+10	1253	internal/gaea/agent/subagent_store.go
+10	1038	internal/whisper/orchestrator.go
+10	1006	internal/gaea/agent/compact.go
+12	1023	internal/pantheon/runner.go
+14	2344	internal/app/wenxue_tools.go
+14	2072	frontend/src/pages/RuntimePage.tsx
+14	1324	frontend/src/pages/PantheonPage.tsx
+14	1298	internal/gaea/workcost/store.go
+14	1017	internal/app/gaea_ui_contextview.go
+15	1601	internal/app/gaea_ui_extra.go
+15	1540	internal/app/office_cost_tools.go
+15	1423	internal/gaea/contextview/fold.go
+15	1299	internal/gaea/control/controller.go
+16	1597	internal/app/office_com_tools.go
+16	1190	internal/gaea/control/controller_approval.go
+17	1464	internal/voice/realtime/pipeline.go
+18	1176	internal/gaea/agent/agent.go
+18	1045	frontend/src/gaea/lib/mock/core.ts
+19	1666	internal/app/chat_service.go
+19	1451	frontend/src/pages/CostLibraryPage.tsx
+19	1163	internal/gaea/tool/builtin/bash.go
+19	1134	internal/gaea/db/schema.go
+20	1383	internal/app/whisper_handler.go
+21	2175	internal/app/wenxue_workspace.go
+22	2709	internal/app/office_cost_library_tools.go
+22	1672	frontend/src/wenxue/locales/en.ts
+22	1671	frontend/src/wenxue/locales/zh-TW.ts
+22	1667	frontend/src/wenxue/locales/zh.ts
+23	3992	frontend/src/pages/pantheon/PantheonRecord.tsx
+23	1288	frontend/src/gaea/components/Transcript.tsx
+24	1408	internal/gaea/config/config.go
+26	1191	scripts/gen_bindings/main.go
+27	3548	internal/pantheon/manager.go
+27	1900	internal/gaea/agent/task.go
+29	1046	internal/app/gaea_handler.go
+30	1277	frontend/src/wenxue/App.tsx
+32	1029	internal/app/app.go
+44	1365	internal/gaea/boot/boot.go
+46	1302	frontend/src/gaea/App.tsx
+79	2159	frontend/src/gaea/locales/zh-TW.ts
+80	2158	frontend/src/gaea/locales/en.ts
+80	2155	frontend/src/gaea/locales/zh.ts
+
+## 近 60 天改动最多的 25 个文件
+92	frontend/src/gaea/lib/bindingNames.ts
+92	frontend/src/gaea/lib/mock/bindingSignatures.ts
+92	internal/app/app_info.go
+80	frontend/src/gaea/locales/en.ts
+80	frontend/src/gaea/locales/zh.ts
+79	frontend/src/gaea/locales/zh-TW.ts
+78	frontend/src/gaea/lib/spaceBindings.ts
+71	frontend/src/gaea/lib/legacyBindings.ts
+46	frontend/src/gaea/App.tsx
+44	internal/gaea/boot/boot.go
+42	frontend/src/gaea/lib/bridge/mappings.ts
+39	internal/gaea/tool/registrymap.go
+32	internal/app/app.go
+31	internal/app/bindings_office.go
+31	internal/gaea/tool/builtin/compact.go
+30	frontend/src/wenxue/App.tsx
+30	internal/app/office_runmode_skills.go
+29	internal/app/gaea_handler.go
+27	internal/gaea/agent/task.go
+27	internal/pantheon/manager.go
+26	scripts/gen_bindings/main.go
+25	frontend/src/wenxue/lib/bindingNames.ts
+24	internal/gaea/tool/builtin/spacetags.go
+24	internal/gaea/config/config.go
+24	frontend/src/pages/pantheon.css

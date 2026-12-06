@@ -1,0 +1,133 @@
+单元 FE7 · 前端·方案库·造价库·生图·角色库
+足迹：^frontend\/src\/pages\/((ProposalLibrary|CostLibrary|ImageGen)Page|proposal-library|cost-library|cost-database)  |  ^frontend\/src\/components\/(imagegen|characterlib)\/
+非测试源文件 66 个，共 24161 行
+
+## 最大的 25 个文件（行数 路径）
+2626 frontend/src/components/imagegen/imagegen.css
+2068 frontend/src/pages/cost-database.css
+1705 frontend/src/pages/ProposalLibraryPage.tsx
+1451 frontend/src/pages/CostLibraryPage.tsx
+1308 frontend/src/pages/proposal-library.css
+943 frontend/src/components/characterlib/CharacterLibEditor.tsx
+916 frontend/src/components/characterlib/character-library.css
+806 frontend/src/pages/cost-library/Edit.tsx
+736 frontend/src/pages/cost-library/logic.ts
+671 frontend/src/components/imagegen/ControlPanel.tsx
+645 frontend/src/components/characterlib/character-detail.css
+545 frontend/src/pages/cost-library/Details.tsx
+543 frontend/src/pages/ImageGenPage.tsx
+525 frontend/src/components/imagegen/TemplatePickerModal.tsx
+506 frontend/src/pages/cost-library/Tables.tsx
+416 frontend/src/components/imagegen/TaskCenter.tsx
+411 frontend/src/components/imagegen/VisionTrial.tsx
+408 frontend/src/components/imagegen/AssetStudio.tsx
+398 frontend/src/components/characterlib/character-card.css
+356 frontend/src/pages/proposal-library/logic.ts
+331 frontend/src/pages/cost-library/TierRail.tsx
+323 frontend/src/components/imagegen/ResultStage.tsx
+314 frontend/src/components/imagegen/AssetLibrary.tsx
+267 frontend/src/components/imagegen/image-viewport.css
+251 frontend/src/components/imagegen/DirectorModal.tsx
+
+## ≥150 行的函数（0 个）
+
+## deadcode 报的不可达函数（0 条）
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## 文学树 ↔ 办公树配对（本单元文件，相似度升序，前 60）
+
+## CSS 零引用（本单元）
+components/imagegen/imagegen.css	2626 行	类 129	零引用 5	疑动态 0	例: anticon ig-tpl-tabs ig-tpl-tab ig-tpl-grid ig-upload-zone
+components/characterlib/character-detail.css	645 行	类 71	零引用 2	疑动态 0	例: cd-refs-foot cd-refs-hint
+pages/cost-database.css	2068 行	类 183	零引用 2	疑动态 0	例: cl-truncate cl-price-card
+components/characterlib/character-library.css	916 行	类 83	零引用 1	疑动态 0	例: anticon
+pages/proposal-library.css	1308 行	类 118	零引用 1	疑动态 0	例: pl-btn-danger
+components/characterlib/character-card.css	398 行	类 33	零引用 0	疑动态 0	例: 
+第一方 CSS 文件 68 个；类名 4887 个：源码有字面量引用 4353，疑动态拼接 137，零引用 397（8.1%）
+
+## 绑定面普查摘要
+## 零引用（dead）
+BreezeDeleteVoice	测试文件 0
+CharacterAssociate	测试文件 0
+CharacterDrawRandom	测试文件 0
+CharacterImportPreview	测试文件 1
+CharacterSetInjectConfig	测试文件 0
+CharacterSetProgressions	测试文件 0
+CharacterSetProjectState	测试文件 0
+ChatAppendMessages	测试文件 3
+ChatGeneral	测试文件 1
+DeleteProject	测试文件 0
+EngineUpdateStatus	测试文件 0
+GaeaAddPermissionRule	测试文件 0
+GaeaBenchmarkDetail	测试文件 1
+GaeaContextDna	测试文件 0
+GaeaContextSurface	测试文件 0
+GaeaDagGet	测试文件 0
+GaeaDeleteProvider	测试文件 0
+GaeaFigureProbe	测试文件 0
+GaeaFileIndexRebuild	测试文件 0
+GaeaFileSemanticSearch	测试文件 0
+GaeaLoginProvider	测试文件 0
+GaeaLogoutProvider	测试文件 0
+GaeaModels	测试文件 0
+GaeaRemovePermissionRule	测试文件 0
+GaeaSaveProvider	测试文件 0
+GaeaSaveWindowState	测试文件 0
+GaeaSemanticSearch	测试文件 0
+GaeaSetDefaultModel	测试文件 0
+GaeaSetPermissionMode	测试文件 0
+GaeaSetProviderKey	测试文件 0
+GaeaSetSandbox	测试文件 0
+GaeaSetSubagentEffort	测试文件 0
+GaeaSetSubagentModelForSkill	测试文件 0
+GaeaSummarizeFile	测试文件 0
+GaeaTTSVoiceParams	测试文件 0
+GaeaTaskCancel	测试文件 0
+GaeaTaskKill	测试文件 0
+GaeaTaskRetry	测试文件 0
+GaeaVersion	测试文件 1
+GaeaWhisperProactiveConfig	测试文件 0
+GaeaWhisperProactiveNow	测试文件 0
+GaeaWhisperSetProactiveConfig	测试文件 0
+GaeaWorkcostResourceGet	测试文件 0
+GaeaWorkspaceSearch	测试文件 0
+GetNovelsDir	测试文件 0
+GetProjectInfo	测试文件 0
+OpenProject	测试文件 0
+StrataModelStart	测试文件 0
+StrataModelStop	测试文件 0
+UpdateProjectMeta	测试文件 0
+VoiceV2Stop	测试文件 1
+WenxueCommands	测试文件 0
+WenxueContextDna	测试文件 0
+WenxueContextNodeDetail	测试文件 0
+WenxueContextSurface	测试文件 0
+WenxueMaterials	测试文件 0
+WenxuePermLevel	测试文件 0
+WenxuePinMaterial	测试文件 0
+WenxuePinnedMaterials	测试文件 0
+WenxueSlashArgs	测试文件 0
+WenxueUnpinMaterial	测试文件 0
+## 只在注释里（comment-only）
+ChatMessagesList	测试文件 2
+ChatSend	测试文件 1
+GaeaCaptureSkill	测试文件 0
+GaeaContextNodeDetail	测试文件 0
+GaeaModelSwitchEstimate	测试文件 0
+GaeaSpaceActivate	测试文件 1
+GaeaSpaceList	测试文件 2
+GaeaTaskOutput	测试文件 0
+WhirlEngineStart	测试文件 0
+## 只有 1 个生产文件引用（逐名待看）
+BreezeSaveVoice	components/VoiceSettingsPanel.tsx
+CharacterAssociateTo	api/characterlib.ts
+CharacterDelete	api/characterlib.ts
+CharacterDissociate	api/characterlib.ts
+CharacterFillAll	api/characterlib.ts
+CharacterGenerateFill	api/characterlib.ts
+CharacterGeneratePortrait	api/characterlib.ts
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

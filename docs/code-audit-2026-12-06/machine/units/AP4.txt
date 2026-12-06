@@ -1,0 +1,104 @@
+单元 AP4 · 应用层·办公代理界面·会话·子代理·交付·检索
+足迹：^internal\/app\/(board\/|board_|gaea_benchmark|gaea_browser|gaea_dag|gaea_data_backup|gaea_database|gaea_deliverable|gaea_export|gaea_feedback|gaea_file_index|gaea_git|gaea_handler|gaea_journal|gaea_lint|gaea_listdir|gaea_office_batch|gaea_pinned|gaea_preview|gaea_proposal|gaea_resync|gaea_retrieval|gaea_routine_llm|gaea_search_clients|gaea_semantic_search|gaea_session_title|gaea_skill|gaea_spaces|gaea_specialist|gaea_stream_probe|gaea_subagent|gaea_summarize|gaea_task|gaea_templates|gaea_tools|gaea_ui|gaea_unified_search|gaea_usage_overview|gaea_verify|gaea_whisper_proactive|gaea_workbench|gaea_workspace|gaea_xlsx_chart|sidebar_)
+非测试源文件 65 个，共 19471 行
+
+## 最大的 25 个文件（行数 路径）
+1601 internal/app/gaea_ui_extra.go
+1046 internal/app/gaea_handler.go
+1017 internal/app/gaea_ui_contextview.go
+887 internal/app/sidebar_sidechat.go
+879 internal/app/gaea_dag.go
+879 internal/app/gaea_ui.go
+835 internal/app/gaea_git.go
+525 internal/app/gaea_export.go
+522 internal/app/gaea_benchmark.go
+513 internal/app/gaea_ui_meta.go
+451 internal/app/gaea_tasks.go
+413 internal/app/gaea_skill_distill.go
+412 internal/app/gaea_verify.go
+394 internal/app/gaea_subagents.go
+386 internal/app/gaea_preview.go
+385 internal/app/sidebar_sidechat_events.go
+368 internal/app/gaea_subagent_promote.go
+364 internal/app/gaea_proposal.go
+350 internal/app/gaea_whisper_proactive.go
+349 internal/app/sidebar_events.go
+328 internal/app/gaea_task_inbox.go
+317 internal/app/sidebar_probe.go
+309 internal/app/gaea_data_backup.go
+300 internal/app/gaea_resync.go
+296 internal/app/gaea_verify_channel_a.go
+
+## ≥150 行的函数（3 个）
+177 行/分支 24 internal/app/gaea_preview.go:139 (*App).GaeaPreview
+163 行/分支 45 internal/app/gaea_ui_contextview.go:565 buildSessionNetwork
+158 行/分支 36 internal/app/gaea_handler.go:778 gaeaEventMap
+
+## deadcode 报的不可达函数（10 条）
+internal/app/gaea_dag.go:39	dagPlanTool.Name
+internal/app/gaea_dag.go:40	dagPlanTool.ReadOnly
+internal/app/gaea_dag.go:41	dagPlanTool.SpaceTag
+internal/app/gaea_dag.go:42	dagPlanTool.PersistWrite
+internal/app/gaea_dag.go:44	dagPlanTool.Description
+internal/app/gaea_dag.go:48	dagPlanTool.Schema
+internal/app/gaea_feedback.go:36	SetFeedbackStoreForTest
+internal/app/gaea_feedback.go:44	ResetFeedbackStoreForTest
+internal/app/gaea_verify.go:346	rollbackRecord
+internal/app/gaea_whisper_proactive.go:68	whisperState.birthdayGreetedToday
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，38 对）
+ 97%	共享  120 行	internal/app/gaea_preview.go:139 (*App).GaeaPreview (177 行)	↔	internal/app/wenxue_workspace.go:1386 (*App).WenxuePreview (177 行)
+ 77%	共享   53 行	internal/app/gaea_export.go:83 (*App).gaeaExportDeliverable (96 行)	↔	internal/app/wenxue_workspace.go:755 (*App).wenxueExportDeliverable (95 行)
+ 86%	共享   50 行	internal/app/gaea_deliverable_zip.go:26 (*App).GaeaZipDeliverables (96 行)	↔	internal/app/wenxue_workspace.go:1739 (*App).WenxueZipDeliverables (96 行)
+ 75%	共享   47 行	internal/app/gaea_export.go:227 exportDocxNotes (104 行)	↔	internal/app/wenxue_workspace.go:1849 wenxueExportDocxNotes (83 行)
+ 91%	共享   42 行	internal/app/gaea_git.go:672 (*App).GaeaGitCommitDetail (71 行)	↔	internal/app/wenxue_workspace.go:927 (*App).WenxueGitCommitDetail (71 行)
+ 91%	共享   41 行	internal/app/gaea_git.go:602 (*App).GaeaGitGraph (66 行)	↔	internal/app/wenxue_workspace.go:1034 (*App).WenxueGitGraph (66 行)
+ 90%	共享   38 行	internal/app/gaea_git.go:280 (*App).GaeaGitStatus (70 行)	↔	internal/app/wenxue_workspace.go:1151 (*App).WenxueGitStatus (70 行)
+ 89%	共享   31 行	internal/app/gaea_ui_extra.go:845 (*App).GaeaMaterials (61 行)	↔	internal/app/wenxue_workspace.go:1265 (*App).WenxueMaterials (61 行)
+ 51%	共享   27 行	internal/app/gaea_subagent_steer.go:25 (*App).GaeaSubagentSteer (70 行)	↔	internal/app/wenxue_subagent.go:36 (*App).WenxueSubagentSteer (71 行)
+ 87%	共享   27 行	internal/app/gaea_ui_extra.go:782 (*App).GaeaFileSearch (53 行)	↔	internal/app/wenxue_workspace.go:853 (*App).WenxueFileSearch (53 行)
+ 84%	共享   21 行	internal/app/gaea_git.go:463 (*App).GaeaGitLog (36 行)	↔	internal/app/wenxue_workspace.go:1102 (*App).WenxueGitLog (36 行)
+ 78%	共享   21 行	internal/app/gaea_ui_extra.go:1309 (*App).GaeaAttachmentDataURL (31 行)	↔	internal/app/wenxue_workspace.go:698 (*App).WenxueAttachmentDataURL (31 行)
+ 75%	共享   18 行	internal/app/gaea_listdir.go:54 listDirEntries (43 行)	↔	internal/app/wenxue_workspace.go:2009 wenxueListDirEntries (40 行)
+ 81%	共享   17 行	internal/app/gaea_ui_meta.go:302 (*App).GaeaCommands (28 行)	↔	internal/app/wenxue_chat.go:356 (*App).WenxueCommands (28 行)
+ 80%	共享   16 行	internal/app/gaea_journal.go:14 (*App).GaeaJournalList (33 行)	↔	internal/app/wenxue_bridge_extra.go:146 (*App).WenxueJournalList (33 行)
+100%	共享   42 行	internal/app/gaea_export.go:83 (*App).gaeaExportDeliverable (96 行)	↔	internal/app/wenxue_workspace.go:755 (*App).wenxueExportDeliverable (95 行)
+ 98%	共享   41 行	internal/app/gaea_preview.go:139 (*App).GaeaPreview (177 行)	↔	internal/app/wenxue_workspace.go:1386 (*App).WenxuePreview (177 行)
+100%	共享   36 行	internal/app/gaea_deliverable_zip.go:26 (*App).GaeaZipDeliverables (96 行)	↔	internal/app/wenxue_workspace.go:1739 (*App).WenxueZipDeliverables (96 行)
+100%	共享   36 行	internal/app/gaea_git.go:280 (*App).GaeaGitStatus (70 行)	↔	internal/app/wenxue_workspace.go:1151 (*App).WenxueGitStatus (70 行)
+100%	共享   34 行	internal/app/gaea_git.go:672 (*App).GaeaGitCommitDetail (71 行)	↔	internal/app/wenxue_workspace.go:927 (*App).WenxueGitCommitDetail (71 行)
+100%	共享   29 行	internal/app/gaea_subagent_steer.go:25 (*App).GaeaSubagentSteer (70 行)	↔	internal/app/wenxue_subagent.go:36 (*App).WenxueSubagentSteer (71 行)
+ 74%	共享   28 行	internal/app/gaea_export.go:227 exportDocxNotes (104 行)	↔	internal/app/wenxue_workspace.go:1849 wenxueExportDocxNotes (83 行)
+100%	共享   26 行	internal/app/gaea_git.go:602 (*App).GaeaGitGraph (66 行)	↔	internal/app/wenxue_workspace.go:1034 (*App).WenxueGitGraph (66 行)
+ 60%	共享   21 行	internal/app/gaea_skill_distill.go:296 (*App).GaeaSkillDistillDraft (71 行)	↔	internal/app/wenxue_bridge_extra.go:81 (*App).WenxueSkillDraftFromSession (47 行)
+100%	共享   21 行	internal/app/gaea_ui_extra.go:845 (*App).GaeaMaterials (61 行)	↔	internal/app/wenxue_workspace.go:1265 (*App).WenxueMaterials (61 行)
+ 94%	共享   16 行	internal/app/gaea_subagent_followup.go:25 (*App).GaeaSubagentFollowUp (49 行)	↔	internal/app/wenxue_chat.go:527 (*App).WenxueSubagentFollowUp (39 行)
+100%	共享   16 行	internal/app/gaea_ui_extra.go:782 (*App).GaeaFileSearch (53 行)	↔	internal/app/wenxue_workspace.go:853 (*App).WenxueFileSearch (53 行)
+ 93%	共享   14 行	internal/app/gaea_listdir.go:54 listDirEntries (43 行)	↔	internal/app/wenxue_workspace.go:2009 wenxueListDirEntries (40 行)
+100%	共享   12 行	internal/app/gaea_ui_extra.go:911 (*App).GaeaReadFile (31 行)	↔	internal/app/wenxue_workspace.go:1568 (*App).WenxueReadFile (31 行)
+100%	共享   11 行	internal/app/gaea_export.go:343 exportPptx (33 行)	↔	internal/app/wenxue_workspace.go:1934 wenxueExportPptx (34 行)
+100%	共享   11 行	internal/app/gaea_git.go:463 (*App).GaeaGitLog (36 行)	↔	internal/app/wenxue_workspace.go:1102 (*App).WenxueGitLog (36 行)
+100%	共享   10 行	internal/app/gaea_ui_extra.go:1013 (*App).withinReadRoots (25 行)	↔	internal/app/wenxue_workspace.go:2133 (*App).wenxueWithinReadRoots (25 行)
+100%	共享   10 行	internal/app/gaea_ui_meta.go:332 (*App).GaeaSlashArgs (19 行)	↔	internal/app/wenxue_chat.go:386 (*App).WenxueSlashArgs (19 行)
+ 71%	共享   10 行	internal/app/gaea_ui_meta.go:490 (*App).GaeaCapabilities (20 行)	↔	internal/app/wenxue_chat.go:460 (*App).WenxueCapabilities (26 行)
+ 64%	共享    9 行	internal/app/gaea_handler.go:477 (*App).GaeaReload (31 行)	↔	internal/app/wenxue_engine.go:374 (*App).WenxueReload (36 行)
+100%	共享    9 行	internal/app/gaea_journal.go:14 (*App).GaeaJournalList (33 行)	↔	internal/app/wenxue_bridge_extra.go:146 (*App).WenxueJournalList (33 行)
+100%	共享    8 行	internal/app/gaea_git.go:394 (*App).GaeaGitDiff (19 行)	↔	internal/app/wenxue_workspace.go:1001 (*App).WenxueGitDiff (19 行)
+ 60%	共享   21 行	internal/app/gaea_skill_distill.go:296 (*App).GaeaSkillDistillDraft (71 行)	↔	internal/app/office_skill_record.go:152 (*App).GaeaSkillDraftFromSession (47 行)
+
+## internal/app 包级函数（纯逻辑下沉候选）
+419	(13 个包级函数 / 13 个方法 390 行)	internal/app/gaea_ui_contextview.go	readEntriesForCached(26) resolveNodeImages(33) resolveNodeAttachments(28) attachmentMIME(25) buildSessionNetwork(163) sessionNodeFromRun(38)
+317	(13 个包级函数 / 2 个方法 100 行)	internal/app/gaea_export.go	exportDocxNotes(104) exportPptx(33) markdownToSlides(67) exportXlsx(53)
+311	(8 个包级函数 / 25 个方法 527 行)	internal/app/gaea_handler.go	gaeaLoadConfig(43) gaeaEventMap(158) extraToolsWithMediaRoot(66)
+301	(9 个包级函数 / 2 个方法 22 行)	internal/app/gaea_verify.go	runVisualDiff(47) verifyRecordAt(142) rollbackRecordAt(61)
+285	(19 个包级函数 / 12 个方法 334 行)	internal/app/gaea_git.go	gitRunBudgeted(41) cleanFilterOverrides(35) parseGitStatusBranch(26) parseGitWorktrees(47)
+251	(20 个包级函数 / 24 个方法 395 行)	internal/app/gaea_ui.go	appendHistoryMessage(26) mergeSubagentAnchors(33) injectInterruption(27) deleteSessionFile(36)
+227	(7 个包级函数 / 5 个方法 140 行)	internal/app/gaea_benchmark.go	renderBenchmarkReport(49) renderBenchmarkAnalysis(120)
+217	(9 个包级函数 / 0 个方法 0 行)	internal/app/gaea_verify_channel_a.go	verifyXlsxChannelADeep(87) verifyOfficeGenerateChannelA(27)
+195	(8 个包级函数 / 3 个方法 29 行)	internal/app/sidebar_probe.go	sidebarProbeSignalChecks(43) addSidebarHostProbe(106)
+179	(10 个包级函数 / 1 个方法 106 行)	internal/app/gaea_subagent_promote.go	sanitizePromotedMessages(74)
+173	(10 个包级函数 / 0 个方法 0 行)	internal/app/sidebar_dsh_vocab.go	dshToolArgs(26) translateToolResult(45)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

@@ -1,0 +1,57 @@
+单元 AP2 · 应用层·对话·语音·引擎进程
+足迹：^internal\/app\/(chat_|whisper_|tts_|voice_|breeze_|strata_proc|whirl_proc|qwen35_proc|image_comfyui_proc|pantheon_|shelf)
+非测试源文件 32 个，共 11845 行
+
+## 最大的 25 个文件（行数 路径）
+1666 internal/app/chat_service.go
+1383 internal/app/whisper_handler.go
+609 internal/app/image_comfyui_proc.go
+587 internal/app/chat_tool_loop.go
+520 internal/app/voice_v2_go_legs.go
+459 internal/app/strata_proc.go
+456 internal/app/tts_handler.go
+452 internal/app/qwen35_proc.go
+423 internal/app/voice_v2_turn.go
+421 internal/app/pantheon_handler.go
+413 internal/app/voice_v2_service.go
+394 internal/app/whisper_memory.go
+368 internal/app/whirl_proc.go
+351 internal/app/shelf.go
+338 internal/app/voice_handler.go
+301 internal/app/chat_search_adapter.go
+274 internal/app/pantheon_grok_agent.go
+238 internal/app/tts_service.go
+233 internal/app/whisper_state.go
+220 internal/app/chat_history.go
+218 internal/app/voice_line_audio.go
+203 internal/app/voice_v2_action.go
+191 internal/app/breeze_stream_handler.go
+183 internal/app/chat_engine_preflight.go
+179 internal/app/pantheon_grok.go
+
+## ≥150 行的函数（6 个）
+472 行/分支 101 internal/app/whisper_handler.go:216 (*whisperState).whisperChatCore
+275 行/分支 48 internal/app/chat_service.go:716 (*App).runChatStreamPlain
+228 行/分支 23 internal/app/strata_proc.go:219 (*App).StrataEngineStart
+173 行/分支 36 internal/app/chat_tool_loop.go:115 (*App).runChatToolLoop
+156 行/分支 22 internal/app/whisper_state.go:65 (*whisperState).startAssistantWx
+154 行/分支 18 internal/app/qwen35_proc.go:255 (*App).llamaEnsure
+
+## deadcode 报的不可达函数（3 条）
+internal/app/voice_v2_go_legs.go:511	NewProbeResampler24k16k
+internal/app/voice_v2_go_legs.go:514	ProbeResampler24k16k.Push
+internal/app/voice_v2_go_legs.go:517	ProbeSeamRepair
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，1 对）
+ 86%	共享   49 行	internal/app/qwen35_proc.go:255 (*App).llamaEnsure (154 行)	↔	internal/app/whirl_proc.go:156 (*App).whirlEnsure (147 行)
+
+## internal/app 包级函数（纯逻辑下沉候选）
+262	(11 个包级函数 / 37 个方法 1159 行)	internal/app/chat_service.go	streamOutputMetrics(36) summarizeChatSearchRuns(82) sanitizeChatFilename(27)
+220	(8 个包级函数 / 10 个方法 272 行)	internal/app/image_comfyui_proc.go	findPython(38) getCPUUsage(42) getGPUInfo(66)
+211	(10 个包级函数 / 0 个方法 0 行)	internal/app/chat_search_adapter.go	runChatWebSearch(34) summarizeSearchAttempts(25) cleanChatSearchQuery(79)
+179	(17 个包级函数 / 5 个方法 89 行)	internal/app/voice_v2_service.go	voiceV2RealtimeStart(58)
+171	(4 个包级函数 / 1 个方法 41 行)	internal/app/pantheon_grok_agent.go	runPantheonAgentWithPrompt(134)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

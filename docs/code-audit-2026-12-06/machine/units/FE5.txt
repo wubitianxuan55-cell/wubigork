@@ -1,0 +1,140 @@
+单元 FE5 · 前端·办公应用层（App·hooks·store·lib 工具）与壳层样式
+足迹：^frontend\/src\/gaea\/(App\.tsx|app\/|hooks\/|locales\/|appearance\/|icons\.ts|events\.ts|[a-zA-Z-]+\.css)  |  ^frontend\/src\/gaea\/lib\/(排除…)  |  ^frontend\/src\/((hooks|stores|utils|lib|layouts|boards|theme|v3|data|types|test|components\/boot)\/|[^/]+\.(css|tsx?)$)
+非测试源文件 277 个，共 54935 行
+
+## 最大的 25 个文件（行数 路径）
+3702 frontend/src/chat-signal-redesign.css
+2774 frontend/src/chat-workspace.css
+2159 frontend/src/gaea/locales/zh-TW.ts
+2158 frontend/src/gaea/locales/en.ts
+2155 frontend/src/gaea/locales/zh.ts
+1717 frontend/src/gaea/office-conversation.css
+1549 frontend/src/gaea/appearance/components.css
+1344 frontend/src/chat-board.css
+1302 frontend/src/gaea/App.tsx
+1247 frontend/src/gaea/styles.css
+916 frontend/src/gaea/office-sidebar.css
+905 frontend/src/v3/foundation.css
+810 frontend/src/index.css
+809 frontend/src/layouts/MainLayout.tsx
+735 frontend/src/gaea/office-ui.css
+658 frontend/src/gaea/lib/paneTabs.ts
+637 frontend/src/gaea/lib/officeTurnProjection.ts
+620 frontend/src/gaea/office-lingxi-skin.css
+580 frontend/src/data/imageTemplates.ts
+550 frontend/src/gaea/lib/store/controller_state.ts
+536 frontend/src/stores/appStore.ts
+535 frontend/src/gaea/lib/tools.ts
+513 frontend/src/gaea/lib/types/context.ts
+467 frontend/src/gaea/lib/types/pantheon.ts
+427 frontend/src/hooks/useChatStream.ts
+
+## ≥150 行的函数（0 个）
+
+## deadcode 报的不可达函数（0 条）
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## 文学树 ↔ 办公树配对（本单元文件，相似度升序，前 60）
+
+## CSS 零引用（本单元）
+chat-workspace.css	2774 行	类 162	零引用 49	疑动态 7	例: anticon chat-welcome-frame chat-wel-orb chat-wel-orb-sm chat-wel-telemetry chat-welcome-voice-entry chat-voice-console chat-voice-console-state chat-voice-state-dot chat-voice-state-separator chat-voice-stage chat-voice-visual
+index.css	810 行	类 89	零引用 21	疑动态 0	例: md-surface md-surface-container md-surface-container-high md-surface-container-highest md-elevation-1 md-elevation-2 md-elevation-3 md-elevation-4 md-elevation-5 md-card md-ripple writing-textarea
+chat-board.css	1344 行	类 108	零引用 16	疑动态 1	例: chat-welcome-frame chat-wel-corner chat-wel-tl chat-wel-tr chat-wel-bl chat-wel-br chat-wel-orb chat-wel-orb-sm chat-wel-ring chat-wel-ring-1 chat-wel-ring-2 chat-wel-telemetry
+v3/foundation.css	905 行	类 76	零引用 9	疑动态 0	例: v3-strip-context v3-zone-row v3-split-h v3-grip v3-grip-h v3-rise v3-rise-1 v3-rise-2 v3-rise-3
+chat-signal-redesign.css	3702 行	类 180	零引用 7	疑动态 5	例: anticon chat-topic-title chat-welcome-frame vc2-interrupt-button vc2-command-hint chat-wel-ring chat-wel-dot
+gaea/styles.css	1247 行	类 76	零引用 6	疑动态 1	例: plan-approval-dock badge--muted empty-state mem-card context-menu__item fact-card-wrapper
+gaea/appearance/components.css	1549 行	类 130	零引用 3	疑动态 0	例: m3 atlas-ambience atlas-stream
+gaea/office-conversation.css	1717 行	类 123	零引用 1	疑动态 0	例: office-process-card__recent-dot
+gaea/office-lingxi-skin.css	620 行	类 51	零引用 1	疑动态 0	例: office-flow-root
+gaea/office-sidebar.css	916 行	类 62	零引用 1	疑动态 0	例: office-sidebar__fact-summary
+gaea/appearance/materials.css	410 行	类 2	零引用 0	疑动态 0	例: 
+gaea/office-ui.css	735 行	类 40	零引用 0	疑动态 0	例: 
+gaea/tailwind.css	326 行	类 6	零引用 0	疑动态 0	例: 
+第一方 CSS 文件 68 个；类名 4887 个：源码有字面量引用 4353，疑动态拼接 137，零引用 397（8.1%）
+
+## 绑定面普查摘要
+## 零引用（dead）
+BreezeDeleteVoice	测试文件 0
+CharacterAssociate	测试文件 0
+CharacterDrawRandom	测试文件 0
+CharacterImportPreview	测试文件 1
+CharacterSetInjectConfig	测试文件 0
+CharacterSetProgressions	测试文件 0
+CharacterSetProjectState	测试文件 0
+ChatAppendMessages	测试文件 3
+ChatGeneral	测试文件 1
+DeleteProject	测试文件 0
+EngineUpdateStatus	测试文件 0
+GaeaAddPermissionRule	测试文件 0
+GaeaBenchmarkDetail	测试文件 1
+GaeaContextDna	测试文件 0
+GaeaContextSurface	测试文件 0
+GaeaDagGet	测试文件 0
+GaeaDeleteProvider	测试文件 0
+GaeaFigureProbe	测试文件 0
+GaeaFileIndexRebuild	测试文件 0
+GaeaFileSemanticSearch	测试文件 0
+GaeaLoginProvider	测试文件 0
+GaeaLogoutProvider	测试文件 0
+GaeaModels	测试文件 0
+GaeaRemovePermissionRule	测试文件 0
+GaeaSaveProvider	测试文件 0
+GaeaSaveWindowState	测试文件 0
+GaeaSemanticSearch	测试文件 0
+GaeaSetDefaultModel	测试文件 0
+GaeaSetPermissionMode	测试文件 0
+GaeaSetProviderKey	测试文件 0
+GaeaSetSandbox	测试文件 0
+GaeaSetSubagentEffort	测试文件 0
+GaeaSetSubagentModelForSkill	测试文件 0
+GaeaSummarizeFile	测试文件 0
+GaeaTTSVoiceParams	测试文件 0
+GaeaTaskCancel	测试文件 0
+GaeaTaskKill	测试文件 0
+GaeaTaskRetry	测试文件 0
+GaeaVersion	测试文件 1
+GaeaWhisperProactiveConfig	测试文件 0
+GaeaWhisperProactiveNow	测试文件 0
+GaeaWhisperSetProactiveConfig	测试文件 0
+GaeaWorkcostResourceGet	测试文件 0
+GaeaWorkspaceSearch	测试文件 0
+GetNovelsDir	测试文件 0
+GetProjectInfo	测试文件 0
+OpenProject	测试文件 0
+StrataModelStart	测试文件 0
+StrataModelStop	测试文件 0
+UpdateProjectMeta	测试文件 0
+VoiceV2Stop	测试文件 1
+WenxueCommands	测试文件 0
+WenxueContextDna	测试文件 0
+WenxueContextNodeDetail	测试文件 0
+WenxueContextSurface	测试文件 0
+WenxueMaterials	测试文件 0
+WenxuePermLevel	测试文件 0
+WenxuePinMaterial	测试文件 0
+WenxuePinnedMaterials	测试文件 0
+WenxueSlashArgs	测试文件 0
+WenxueUnpinMaterial	测试文件 0
+## 只在注释里（comment-only）
+ChatMessagesList	测试文件 2
+ChatSend	测试文件 1
+GaeaCaptureSkill	测试文件 0
+GaeaContextNodeDetail	测试文件 0
+GaeaModelSwitchEstimate	测试文件 0
+GaeaSpaceActivate	测试文件 1
+GaeaSpaceList	测试文件 2
+GaeaTaskOutput	测试文件 0
+WhirlEngineStart	测试文件 0
+## 只有 1 个生产文件引用（逐名待看）
+BreezeSaveVoice	components/VoiceSettingsPanel.tsx
+CharacterAssociateTo	api/characterlib.ts
+CharacterDelete	api/characterlib.ts
+CharacterDissociate	api/characterlib.ts
+CharacterFillAll	api/characterlib.ts
+CharacterGenerateFill	api/characterlib.ts
+CharacterGeneratePortrait	api/characterlib.ts
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

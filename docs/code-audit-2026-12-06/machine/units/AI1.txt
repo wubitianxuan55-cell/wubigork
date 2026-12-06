@@ -1,0 +1,50 @@
+单元 AI1 · 模型客户端·引擎适配·语音运行时·网络·认证
+足迹：^internal\/(ai|modelengine|voice|tts|herdsman|channels|netclient|auth|httpbridge|util|screen|ocr|prompt|intent|routesuggest|skilldistill|skillstats)\/
+非测试源文件 89 个，共 22320 行
+
+## 最大的 25 个文件（行数 路径）
+1464 internal/voice/realtime/pipeline.go
+1139 internal/channels/weixin/clawbot.go
+1078 internal/ai/image_comfyui.go
+642 internal/ai/client_stream.go
+624 internal/ai/client.go
+593 internal/modelengine/stats.go
+564 internal/ai/client_chat.go
+546 internal/voice/realtime/turns.go
+497 internal/tts/herdsman.go
+497 internal/voice/realtime/vadhandler.go
+450 internal/channels/weixin/media_download.go
+440 internal/modelengine/glm_catalog.go
+428 internal/modelengine/health_probe.go
+404 internal/tts/edge.go
+400 internal/voice/native/engine_windows.go
+380 internal/httpbridge/bridge.go
+378 internal/ai/copilot.go
+373 internal/voice/realtime/server.go
+368 internal/auth/oauth.go
+364 internal/ai/image_comfyui_workflows.go
+350 internal/modelengine/engine.go
+348 internal/modelengine/engine_models.go
+342 internal/prompt/prompt.go
+334 internal/ai/image_openai.go
+334 internal/util/util.go
+
+## ≥150 行的函数（3 个）
+188 行/分支 49 internal/ai/image_comfyui.go:216 (*ComfyUIBackend).GenerateImage
+170 行/分支 34 internal/voice/realtime/pipeline.go:1171 (*Pipeline).finishResponse
+159 行/分支 34 internal/ai/client_stream.go:246 (*Client).parseStreamEvents
+
+## deadcode 报的不可达函数（4 条）
+internal/httpbridge/bridge.go:134	Serve
+internal/netclient/netclient.go:73	Validate
+internal/voice/voice_config.go:18	DefaultVoiceConfig
+internal/voice/voice_config.go:26	VoiceRuntimeConfig.Validate
+
+## 包依赖图里的条目
+internal/netclient/sysproxy	生产使用方 1	仅测试使用方 1	internal/netclient
+
+## Go 函数级孪生/克隆对（涉及本单元的，2 对）
+ 84%	共享   21 行	internal/ai/client_stream.go:505 (*Client).ChatSimpleStreamDetailed (37 行)	↔	internal/ai/client_stream.go:547 (*Client).ChatSimpleMessagesStreamDetailed (37 行)
+ 80%	共享   16 行	internal/channels/weixin/qrlogin.go:73 PollQRStatus (29 行)	↔	internal/channels/weixin/qrlogin.go:104 PollQRStatusWithCode (29 行)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

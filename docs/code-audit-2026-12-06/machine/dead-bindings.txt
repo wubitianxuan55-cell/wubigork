@@ -1,0 +1,521 @@
+绑定名 668 个；生产源文件 1373，测试文件 516；别名映射条目 551
+有代码引用 598；只在注释里 9；生产源码零引用 61（其中测试里有提及 6）
+有代码引用里：经别名引用 315；合计只有 1 个文件引用 442
+
+## 零引用（dead）
+BreezeDeleteVoice	测试文件 0
+CharacterAssociate	测试文件 0
+CharacterDrawRandom	测试文件 0
+CharacterImportPreview	测试文件 1
+CharacterSetInjectConfig	测试文件 0
+CharacterSetProgressions	测试文件 0
+CharacterSetProjectState	测试文件 0
+ChatAppendMessages	测试文件 3
+ChatGeneral	测试文件 1
+DeleteProject	测试文件 0
+EngineUpdateStatus	测试文件 0
+GaeaAddPermissionRule	测试文件 0
+GaeaBenchmarkDetail	测试文件 1
+GaeaContextDna	测试文件 0
+GaeaContextSurface	测试文件 0
+GaeaDagGet	测试文件 0
+GaeaDeleteProvider	测试文件 0
+GaeaFigureProbe	测试文件 0
+GaeaFileIndexRebuild	测试文件 0
+GaeaFileSemanticSearch	测试文件 0
+GaeaLoginProvider	测试文件 0
+GaeaLogoutProvider	测试文件 0
+GaeaModels	测试文件 0
+GaeaRemovePermissionRule	测试文件 0
+GaeaSaveProvider	测试文件 0
+GaeaSaveWindowState	测试文件 0
+GaeaSemanticSearch	测试文件 0
+GaeaSetDefaultModel	测试文件 0
+GaeaSetPermissionMode	测试文件 0
+GaeaSetProviderKey	测试文件 0
+GaeaSetSandbox	测试文件 0
+GaeaSetSubagentEffort	测试文件 0
+GaeaSetSubagentModelForSkill	测试文件 0
+GaeaSummarizeFile	测试文件 0
+GaeaTTSVoiceParams	测试文件 0
+GaeaTaskCancel	测试文件 0
+GaeaTaskKill	测试文件 0
+GaeaTaskRetry	测试文件 0
+GaeaVersion	测试文件 1
+GaeaWhisperProactiveConfig	测试文件 0
+GaeaWhisperProactiveNow	测试文件 0
+GaeaWhisperSetProactiveConfig	测试文件 0
+GaeaWorkcostResourceGet	测试文件 0
+GaeaWorkspaceSearch	测试文件 0
+GetNovelsDir	测试文件 0
+GetProjectInfo	测试文件 0
+OpenProject	测试文件 0
+StrataModelStart	测试文件 0
+StrataModelStop	测试文件 0
+UpdateProjectMeta	测试文件 0
+VoiceV2Stop	测试文件 1
+WenxueCommands	测试文件 0
+WenxueContextDna	测试文件 0
+WenxueContextNodeDetail	测试文件 0
+WenxueContextSurface	测试文件 0
+WenxueMaterials	测试文件 0
+WenxuePermLevel	测试文件 0
+WenxuePinMaterial	测试文件 0
+WenxuePinnedMaterials	测试文件 0
+WenxueSlashArgs	测试文件 0
+WenxueUnpinMaterial	测试文件 0
+
+## 只在注释里（comment-only）
+ChatMessagesList	测试文件 2
+ChatSend	测试文件 1
+GaeaCaptureSkill	测试文件 0
+GaeaContextNodeDetail	测试文件 0
+GaeaModelSwitchEstimate	测试文件 0
+GaeaSpaceActivate	测试文件 1
+GaeaSpaceList	测试文件 2
+GaeaTaskOutput	测试文件 0
+WhirlEngineStart	测试文件 0
+
+## 只有 1 个生产文件引用（逐名待看）
+AddCustomEngine	api/engines.ts
+AdvancedConfigGet	components/settings/AdvancedSection.tsx
+BreezeSaveVoice	components/VoiceSettingsPanel.tsx
+CancelImageGeneration	api/image.ts
+CharacterAssociateTo	api/characterlib.ts
+CharacterDelete	api/characterlib.ts
+CharacterDissociate	api/characterlib.ts
+CharacterFillAll	api/characterlib.ts
+CharacterGenerateFill	api/characterlib.ts
+CharacterGeneratePortrait	api/characterlib.ts
+CharacterGeneratePortraitWithRef	api/characterlib.ts
+CharacterGenerateRandom	api/characterlib.ts
+CharacterGenerateSheet	api/characterlib.ts
+CharacterImportProject	api/characterlib.ts
+CharacterListByProject	api/characterlib.ts
+CharacterScoreConsistency	api/characterlib.ts
+CharacterSyncProject	api/characterlib.ts
+ChatContinue	pages/ChatPage.tsx
+ChatExportHistory	components/settings/ChatPanel.tsx
+ChatImportHistory	components/settings/ChatPanel.tsx
+ChatImportTopic	pages/chat/utils.ts
+ChatMessagesPage	hooks/useChatTopics.ts
+ChatRegenerate	hooks/useChatStream.ts
+ChatSelectVersion	pages/ChatPage.tsx
+ChatStreamPersona	hooks/useChatStream.ts
+ChatStreamPlain	hooks/useChatStream.ts
+ChatStreamPlainAt	hooks/useChatStream.ts
+ChatTopicClear	pages/ChatPage.tsx
+ChatTopicCreate	hooks/useChatTopics.ts
+ChatTopicDelete	hooks/useChatTopics.ts
+ChatTopicExportMarkdown	pages/ChatPage.tsx
+ChatTopicRename	hooks/useChatTopics.ts
+ChatTopicSetMode	hooks/useChatTopics.ts
+CreateProject	gaea/App.tsx
+EngineUpdateCheck	api/engines.ts
+GaeaAIFeedbackBatch	gaea:components/memory/FeedbackPanel.tsx
+GaeaAIFeedbackDelete	gaea:components/memory/FeedbackPanel.tsx
+GaeaAIFeedbackMerge	gaea:components/memory/FeedbackPanel.tsx
+GaeaAIFeedbackSuggestions	gaea:components/memory/FeedbackPanel.tsx
+GaeaAIFeedbackUpdate	gaea:components/memory/FeedbackPanel.tsx
+GaeaAgentNetwork	gaea:gaea/lib/agentNetworkStore.ts
+GaeaAnswer	gaea:gaea/lib/store/controller_actions_turn.ts
+GaeaApprove	gaea:gaea/lib/store/controller_actions_turn.ts
+GaeaApproveDenied	gaea:gaea/components/DeniedActionsDock.tsx
+GaeaApproveWithReason	gaea:gaea/lib/store/controller_actions_turn.ts
+GaeaArchiveSession	gaea:gaea/lib/store/controller_actions_session.ts
+GaeaAttachmentChunkBegin	gaea:gaea/hooks/useComposerAttachments.ts
+GaeaBalance	gaea:gaea/lib/store/controller.ts
+GaeaBenchmarkExport	api/engines.ts
+GaeaBenchmarkList	api/engines.ts
+GaeaBenchmarkStart	api/engines.ts
+GaeaBenchmarkStreamProbe	api/engines.ts
+GaeaCadCount	gaea:gaea/components/cad/CadPanel.tsx
+GaeaCadOpen	gaea:gaea/components/cad/CadPanel.tsx
+GaeaCadRaster	gaea:gaea/components/cad/CadPanel.tsx
+GaeaCadTexts	gaea:gaea/components/cad/CadPanel.tsx
+GaeaCancel	gaea:gaea/lib/store/controller_actions_turn.ts
+GaeaCapabilities	gaea:gaea/hooks/useCapabilitiesData.ts
+GaeaContextCommands	gaea:gaea/components/contextSource.ts
+GaeaContextConversationPage	gaea:gaea/components/contextSource.ts
+GaeaContextInsights	gaea:gaea/components/contextSource.ts
+GaeaContextView	gaea:gaea/components/contextSource.ts
+GaeaConvertToPdf	gaea:gaea/components/FilePreviewModal.tsx
+GaeaCostHealthScan	gaea:pages/cost-library/HealthDrawer.tsx
+GaeaCostIndexBackfill	gaea:pages/CostLibraryPage.tsx
+GaeaCostIndexStatus	gaea:pages/CostLibraryPage.tsx
+GaeaCostLibraryExport	gaea:pages/CostLibraryPage.tsx
+GaeaCreateProject	gaea:gaea/App.tsx
+GaeaCreateWorkspaceFile	wenxue/components/FileTree.tsx
+GaeaCreateWorkspaceFolder	wenxue/components/FileTree.tsx
+GaeaCrossEmbed	gaea:gaea/components/XlsxPreview.tsx
+GaeaDagAcceptAll	gaea:gaea/components/DagPanel.tsx
+GaeaDagCancel	gaea:gaea/components/DagPanel.tsx
+GaeaDagList	gaea:gaea/components/DagPanel.tsx
+GaeaDagNodeAccept	gaea:gaea/components/DagPanel.tsx
+GaeaDagNodeApprove	gaea:gaea/components/DagPanel.tsx
+GaeaDagNodeRun	gaea:gaea/components/DagPanel.tsx
+GaeaDagNodeSteer	gaea:gaea/components/DagPanel.tsx
+GaeaDagRun	gaea:gaea/components/DagPanel.tsx
+GaeaDagTemplateDelete	gaea:gaea/components/DagPanel.tsx
+GaeaDagTemplateList	gaea:gaea/components/DagPanel.tsx
+GaeaDagTemplateNew	gaea:gaea/components/DagPanel.tsx
+GaeaDagTemplateSave	gaea:gaea/components/DagPanel.tsx
+GaeaDataBackupCancel	gaea:components/settings/DataPanel.tsx
+GaeaDataBackupCreate	gaea:components/settings/DataPanel.tsx
+GaeaDataBackupInfo	gaea:components/settings/DataPanel.tsx
+GaeaDataBackupRestore	gaea:components/settings/DataPanel.tsx
+GaeaDataBackupRestoreResult	gaea:components/settings/DataPanel.tsx
+GaeaDataBackupRollback	gaea:components/settings/DataPanel.tsx
+GaeaDatabaseOverview	gaea:gaea/components/memoryhub/DatabaseLibrary.tsx
+GaeaDeleteUpload	gaea:gaea/components/memoryhub/DatabaseLibrary.tsx
+GaeaDocumentLint	gaea:components/settings/OfficePanel.tsx
+GaeaExportDeliverable	gaea:gaea/App.tsx
+GaeaFamilyEvents	gaea:gaea/components/contextSource.ts
+GaeaFileSearch	gaea:gaea/hooks/useComposerMenus.ts
+GaeaFileTreeWatch	wenxue/components/FileTree.tsx
+GaeaFork	gaea:gaea/lib/store/controller_actions_rewind.ts
+GaeaGetUsdCnyRate	api/engines.ts
+GaeaGitCommit	wenxue/components/GitPanel.tsx
+GaeaGitCommitDetail	wenxue/components/CommitGraphView.tsx
+GaeaGitDiff	wenxue/components/GitPanel.tsx
+GaeaGitDiscard	wenxue/components/GitPanel.tsx
+GaeaGitGraph	wenxue/components/CommitGraphView.tsx
+GaeaGitLog	wenxue/components/GitPanel.tsx
+GaeaGitStage	wenxue/components/GitPanel.tsx
+GaeaGitStatus	wenxue/lib/gitStatusStore.ts
+GaeaGitUnstage	wenxue/components/GitPanel.tsx
+GaeaGitWorktrees	wenxue/components/GitPanel.tsx
+GaeaHistory	gaea:gaea/lib/store/controller_actions_load.ts
+GaeaImageDirector	components/imagegen/DirectorModal.tsx
+GaeaJobs	gaea:gaea/lib/store/controller.ts
+GaeaListWorkspaces	gaea:gaea/hooks/useComposerWorkspace.ts
+GaeaLocalServiceModels	api/engines.ts
+GaeaMaterials	gaea:gaea/components/memoryhub/MaterialsLibrary.tsx
+GaeaMemoryArchive	gaea:components/memory/actions.ts
+GaeaMemoryDocAppend	gaea:components/memory/DocsPanel.tsx
+GaeaMemoryDocWrite	gaea:components/memory/DocsPanel.tsx
+GaeaMemoryDocs	gaea:components/memory/DocsPanel.tsx
+GaeaMemoryEntry	gaea:components/memory/EntryExtras.tsx
+GaeaMemoryGraph	gaea:pages/MemoryHubPage.tsx
+GaeaMemoryInvalidate	gaea:components/memory/actions.ts
+GaeaMemoryMove	gaea:components/memory/UnclaimedPanel.tsx
+GaeaMemoryNeighbors	gaea:components/memory/EntryEditor.tsx
+GaeaMemoryOverview	gaea:pages/MemoryHubPage.tsx
+GaeaMemoryPurge	gaea:components/memory/actions.ts
+GaeaMemoryRecall	gaea:pages/MemoryHubPage.tsx
+GaeaMemoryRename	gaea:components/memory/EntryEditor.tsx
+GaeaMemoryRestore	gaea:components/memory/actions.ts
+GaeaMemorySave	gaea:components/memory/EntryEditor.tsx
+GaeaMemorySetPinned	gaea:components/memory/actions.ts
+GaeaMemorySources	gaea:components/memory/BoardMemoryPanel.tsx
+GaeaMemoryUnarchive	gaea:components/memory/actions.ts
+GaeaOfficeRunMode	gaea/App.tsx
+GaeaOpenLogsDir	gaea:components/settings/DataPanel.tsx
+GaeaPendingDeniedActions	gaea:gaea/components/DeniedActionsDock.tsx
+GaeaPickWorkspace	gaea:gaea/lib/store/controller_actions_workspace.ts
+GaeaPickWorkspaceUploadFiles	wenxue/components/FileTree.tsx
+GaeaPickWorkspaceUploadFolder	wenxue/components/FileTree.tsx
+GaeaPinMaterial	gaea:gaea/components/memoryhub/MaterialsLibrary.tsx
+GaeaPinSession	gaea:gaea/lib/store/controller_actions_session.ts
+GaeaPinnedMaterials	gaea:gaea/components/memoryhub/MaterialsLibrary.tsx
+GaeaPptxApplyEdit	gaea:gaea/components/PptxEditPanel.tsx
+GaeaPptxOutline	gaea:gaea/components/PptxOutline.tsx
+GaeaPptxSlideText	gaea:gaea/components/PptxEditPanel.tsx
+GaeaProposalAssetDataURL	components/MarkdownContent.tsx
+GaeaProposalDelete	pages/ProposalLibraryPage.tsx
+GaeaProposalExport	pages/ProposalLibraryPage.tsx
+GaeaProposalIndexStatus	pages/ProposalLibraryPage.tsx
+GaeaProposalList	pages/ProposalLibraryPage.tsx
+GaeaProposalOutline	pages/ProposalLibraryPage.tsx
+GaeaProposalRead	pages/ProposalLibraryPage.tsx
+GaeaProposalReindex	pages/ProposalLibraryPage.tsx
+GaeaProposalSearch	pages/ProposalLibraryPage.tsx
+GaeaProposalSectionOp	pages/ProposalLibraryPage.tsx
+GaeaProposalTwins	pages/ProposalLibraryPage.tsx
+GaeaProposalUpdateMeta	pages/ProposalLibraryPage.tsx
+GaeaProposalUpdateSection	pages/ProposalLibraryPage.tsx
+GaeaRemoveMCPServer	gaea:gaea/components/capabilities/CapabilitiesInline.tsx
+GaeaRemoveRecentWorkspace	gaea:gaea/App.tsx
+GaeaRenameSession	gaea:gaea/lib/store/controller_actions_session.ts
+GaeaRenameWorkspacePath	wenxue/components/FileTree.tsx
+GaeaResetToolGroups	gaea/components/capabilities/ToolsSection.tsx
+GaeaResumeSession	gaea:gaea/lib/store/controller_actions_session.ts
+GaeaRetrievalEvalRun	gaea:pages/modelcenter/RetrievalEvalSection.tsx
+GaeaRetryMCPServer	gaea:gaea/components/capabilities/CapabilitiesInline.tsx
+GaeaRewind	gaea:gaea/lib/store/controller_actions_rewind.ts
+GaeaRouteIntent	gaea:components/SearchModal.tsx
+GaeaRouteSuggestionApply	api/engines.ts
+GaeaRouteSuggestionIgnore	api/engines.ts
+GaeaSaveAttachmentFile	gaea:gaea/hooks/useComposerAttachments.ts
+GaeaSaveWorkspacePathAs	wenxue/components/FileTree.tsx
+GaeaSaveWorkspacePathsAs	wenxue/components/FileTree.tsx
+GaeaScheduleExportXlsx	gaea:schedule/api.ts
+GaeaScheduleImportMpp	gaea:schedule/api.ts
+GaeaScheduleImportXlsx	gaea:schedule/api.ts
+GaeaScheduleLoad	gaea:schedule/api.ts
+GaeaScheduleProjectArchive	gaea:schedule/api.ts
+GaeaScheduleProjectCopy	gaea:schedule/api.ts
+GaeaScheduleProjectCreate	gaea:schedule/api.ts
+GaeaScheduleProjectDelete	gaea:schedule/api.ts
+GaeaScheduleProjects	gaea:schedule/api.ts
+GaeaScheduleSave	gaea:schedule/api.ts
+GaeaSetComputerUseEnabled	gaea/components/capabilities/ToolsSection.tsx
+GaeaSetMCPServerEnabled	gaea:gaea/components/capabilities/CapabilitiesInline.tsx
+GaeaSetModel	gaea:gaea/lib/store/controller_actions_workspace.ts
+GaeaSetOfficeRunMode	gaea/App.tsx
+GaeaSetToolFace	gaea/components/capabilities/ToolsSection.tsx
+GaeaSetToolGroup	gaea/components/capabilities/ToolsSection.tsx
+GaeaSetUsdCnyRate	api/engines.ts
+GaeaSidebarPushOpen	gaea/betterSidebar/host.ts
+GaeaSidebarSetSessionRoot	gaea/betterSidebar/host.ts
+GaeaSidebarSetSessionSubagents	gaea/betterSidebar/host.ts
+GaeaSidebarSetSessionContext	gaea/betterSidebar/host.ts
+GaeaSidebarRemoveSession	gaea/betterSidebar/host.ts
+GaeaSkillDistillCandidates	gaea:pages/memory-hub/DocsView.tsx
+GaeaSkillDistillDecide	gaea:pages/memory-hub/DocsView.tsx
+GaeaSkillDistillDraft	gaea:pages/memory-hub/DocsView.tsx
+GaeaSkillDraftFromSession	gaea:gaea/components/SkillRecordModal.tsx
+GaeaSlashArgs	gaea:gaea/hooks/useComposerMenus.ts
+GaeaSpaceProfileSet	pages/modelcenter/StrategySection.tsx
+GaeaSpaceProfiles	pages/modelcenter/StrategySection.tsx
+GaeaSubagentFollowUp	gaea:gaea/components/SubagentThread.tsx
+GaeaSubagentSteer	gaea:gaea/components/SubagentThread.tsx
+GaeaSwitchWorkspace	gaea:gaea/lib/store/controller_actions_workspace.ts
+GaeaTaskInboxDelete	gaea/components/TaskInboxPanel.tsx
+GaeaTaskInboxList	gaea/components/TaskInboxPanel.tsx
+GaeaTaskInboxSetStatus	gaea/components/TaskInboxPanel.tsx
+GaeaTaskList	gaea:gaea/app/useFleetAutoOpen.ts
+GaeaTaskTemplates	gaea:gaea/lib/taskTemplates.ts
+GaeaToolFace	gaea/components/capabilities/ToolsSection.tsx
+GaeaToolSurface	gaea/components/capabilities/ToolsSection.tsx
+GaeaUnarchiveSession	gaea:gaea/lib/store/controller_actions_session.ts
+GaeaUnpinMaterial	gaea:gaea/components/memoryhub/MaterialsLibrary.tsx
+GaeaUploadsList	gaea:gaea/components/memoryhub/DatabaseLibrary.tsx
+GaeaUsageOverview	api/engines.ts
+GaeaVerifyRecord	gaea:gaea/components/DeliverablesPanel.tsx
+GaeaWorkcostBillItemDelete	gaea:pages/CostLibraryPage.tsx
+GaeaWorkcostBillItems	gaea:pages/CostLibraryPage.tsx
+GaeaWorkcostBillProjectDelete	gaea:pages/CostLibraryPage.tsx
+GaeaWorkcostBillProjectProfileSave	gaea:pages/cost-library/Edit.tsx
+GaeaWorkcostBillProjectRatesSave	gaea:pages/cost-library/Edit.tsx
+GaeaWorkcostBillProjects	gaea:pages/CostLibraryPage.tsx
+GaeaWorkcostBillQuotaAttach	gaea:pages/cost-library/Edit.tsx
+GaeaWorkcostBillQuotaDetach	gaea:pages/cost-library/Edit.tsx
+GaeaWorkcostBillQuotaLinks	gaea:pages/cost-library/Edit.tsx
+GaeaWorkcostBillSearch	gaea:pages/CostLibraryPage.tsx
+GaeaWorkcostDictList	gaea:pages/CostLibraryPage.tsx
+GaeaWorkcostQuotaCompose	gaea:pages/cost-library/Details.tsx
+GaeaWorkcostQuotaComposeMany	gaea:pages/CostLibraryPage.tsx
+GaeaWorkcostQuotaDelete	gaea:pages/CostLibraryPage.tsx
+GaeaWorkcostQuotaDetachEverywhere	gaea:pages/CostLibraryPage.tsx
+GaeaWorkcostResourceDelete	gaea:pages/CostLibraryPage.tsx
+GaeaWorkcostResourcePrices	gaea:pages/cost-library/Details.tsx
+GaeaWorkcostResourceSetPrice	gaea:pages/cost-library/Edit.tsx
+GaeaWorkcostResourceUsage	gaea:pages/cost-library/Details.tsx
+GaeaWorkspaceUploadAbort	wenxue/components/FileTree.tsx
+GaeaWorkspaceUploadAppend	wenxue/components/FileTree.tsx
+GaeaWorkspaceUploadBegin	wenxue/components/FileTree.tsx
+GaeaWorkspaceUploadFinish	wenxue/components/FileTree.tsx
+GaeaWriteFile	gaea:gaea/components/FilePreview.tsx
+GaeaXlsxApplyEdit	gaea:gaea/components/XlsxPreview.tsx
+GaeaXlsxChart	gaea:gaea/components/XlsxPreview.tsx
+GaeaXlsxColOps	gaea:gaea/components/XlsxPreview.tsx
+GaeaXlsxPlanEdit	gaea:gaea/components/XlsxPreview.tsx
+GaeaXlsxRecalc	gaea:gaea/components/XlsxPreview.tsx
+GaeaXlsxRowOps	gaea:gaea/components/XlsxPreview.tsx
+GaeaXlsxSetCell	gaea:gaea/components/XlsxPreview.tsx
+GaeaZipDeliverables	gaea:gaea/components/DeliverablesPanel.tsx
+GenerateDiagram	api/image.ts
+GenerateFreeImage	api/image.ts
+GenerateMedia	api/image.ts
+GenuiEchartRenderResult	genui/adapter/echartRenderBridge.ts
+GetActiveEngine	api/engines.ts
+GetActiveOCRModel	api/engines.ts
+GetAppInfo	components/settings/AboutPanel.tsx
+GetBoardManifests	boards/manifests.ts
+GetComfyUILoras	api/image.ts
+GetComfyUIStatus	api/image.ts
+GetComfyUITaskProgress	api/image.ts
+GetConfig	api/settings.ts
+GetDeepseekKeyStatus	api/engines.ts
+GetEngineFailover	api/engines.ts
+GetEngines	api/engines.ts
+GetGlmKeyStatus	api/engines.ts
+GetKeepWarm	gaea:pages/modelcenter/SchedulingSection.tsx
+GetLoginStatus	stores/appStore.ts
+GetModelCallStats	api/engines.ts
+GetModelMonitor	api/engines.ts
+GetModelRoute	pages/modelcenter/hooks/useBindState.ts
+GetOfficeLocal	components/settings/SecurityPanel.tsx
+GetOfflineMode	components/settings/SecurityPanel.tsx
+GetOpencodeGoKeyStatus	api/engines.ts
+GetPortraitConfig	api/image.ts
+GetPreloadPlan	gaea:pages/modelcenter/SchedulingSection.tsx
+GetProgrammingWebPreflight	pages/ProgrammingPage.tsx
+GetProgrammingWebStatus	pages/ProgrammingPage.tsx
+GetSensitiveLocal	components/settings/SecurityPanel.tsx
+GetSystemStats	api/image.ts
+HerdsmanDigitalLife	gaea/components/memoryhub/DigitalLifeLibrary.tsx
+HerdsmanLaunchPresets	api/engines.ts
+HerdsmanModelCatalog	api/engines.ts
+HerdsmanModelDownload	api/engines.ts
+HerdsmanModelStart	api/engines.ts
+HerdsmanModelStop	api/engines.ts
+HerdsmanModelUninstall	api/engines.ts
+HerdsmanOperations	gaea/components/memoryhub/DigitalLifeLibrary.tsx
+ImageCutout	api/image.ts
+ImageHubAssetDelete	api/image.ts
+ImageHubAssets	api/image.ts
+ImageHubMonthlyUsage	components/imagegen/StudioUsagePanel.tsx
+ListProjects	api/characterlib.ts
+Login	stores/appStore.ts
+OpenImageSaveDir	api/image.ts
+OpenProgrammingWebExternal	pages/ProgrammingPage.tsx
+PantheonAskSeat	pages/pantheon/types.ts
+PantheonOpenGate	pages/pantheon/types.ts
+QuantSuitability	api/engines.ts
+Qwen35EngineStart	api/engines.ts
+Qwen35EngineStatus	api/engines.ts
+Qwen35EngineStop	api/engines.ts
+RefreshEngineModels	api/engines.ts
+RemoveCustomEngine	api/engines.ts
+ResetModelCallStats	api/engines.ts
+RuntimeMonitor	api/engines.ts
+SaveConfig	api/settings.ts
+SaveEngine	api/engines.ts
+SetActiveEngine	api/engines.ts
+SetActiveOCRModel	api/engines.ts
+SetActiveTTSModel	pages/modelcenter/hooks/useVoiceState.ts
+SetDeepseekKey	api/engines.ts
+SetEngineDefaultModel	api/engines.ts
+SetEngineFailover	api/engines.ts
+SetFeatureModel	pages/modelcenter/hooks/useBindState.ts
+SetFeatureModelEnabled	pages/modelcenter/hooks/useBindState.ts
+SetGlmEndpoint	api/engines.ts
+SetGlmKey	api/engines.ts
+SetImageBackend	api/settings.ts
+SetKeepWarm	gaea:pages/modelcenter/SchedulingSection.tsx
+SetOfficeLocal	components/settings/SecurityPanel.tsx
+SetOfflineMode	components/settings/SecurityPanel.tsx
+SetOpencodeGoKey	api/engines.ts
+SetPortraitConfig	api/image.ts
+SetPreloadPlan	gaea:pages/modelcenter/SchedulingSection.tsx
+SetSensitiveLocal	components/settings/SecurityPanel.tsx
+StartComfyUI	api/image.ts
+StartProgrammingWeb	pages/ProgrammingPage.tsx
+StopComfyUI	api/image.ts
+StopProgrammingWeb	pages/ProgrammingPage.tsx
+StrataEngineStart	api/engines.ts
+StrataEngineStatus	api/engines.ts
+StrataEngineStop	api/engines.ts
+TTSLineAudioFor	components/characterlib/voicePreview.ts
+TTSSpeakBase64	pages/ChatPage.tsx
+TTSSpeakBase64WithParams	pages/ChatPage.tsx
+TTSSpeakStreaming	components/chat/VoiceConsoleV2.tsx
+TTSVoicePreviewBase64	components/characterlib/voicePreview.ts
+TestEngineConnection	api/engines.ts
+UpdateCustomEngine	api/engines.ts
+VisionRoute	pages/modelcenter/hooks/useBindState.ts
+VoiceHealth	components/VoiceSettingsPanel.tsx
+VoiceV2AbortTurn	voice/runtime/useVoiceChatV2.ts
+VoiceV2CommitTurn	components/chat/VoiceConsoleV2.tsx
+VoiceV2ExecuteAction	components/chat/VoiceConsoleV2.tsx
+VoiceV2PreviewIntent	components/chat/VoiceConsoleV2.tsx
+WarmComfyUI	api/image.ts
+WebSearchSettingsGet	api/settings.ts
+WebSearchSettingsSet	api/settings.ts
+WebSearchTestConnection	api/settings.ts
+WeixinReminderAdd	pages/WeixinPage.tsx
+WeixinReminderDelete	pages/WeixinPage.tsx
+WeixinReminderList	pages/WeixinPage.tsx
+WenxueAgentNetwork	wenxue:wenxue/lib/agentNetworkStore.ts
+WenxueAnswer	wenxue:wenxue/lib/store/controller_actions_turn.ts
+WenxueApprove	wenxue:wenxue/lib/store/controller_actions_turn.ts
+WenxueApproveDenied	wenxue:wenxue/components/DeniedActionsDock.tsx
+WenxueApproveWithReason	wenxue:wenxue/lib/store/controller_actions_turn.ts
+WenxueArchiveSession	wenxue:wenxue/lib/store/controller_actions_session.ts
+WenxueAttachmentChunkBegin	wenxue:wenxue/hooks/useComposerAttachments.ts
+WenxueBalance	wenxue:wenxue/lib/store/controller.ts
+WenxueCancel	wenxue:wenxue/lib/store/controller_actions_turn.ts
+WenxueCapabilities	wenxue:wenxue/hooks/useCapabilitiesData.ts
+WenxueContextCommands	wenxue:wenxue/components/contextSource.ts
+WenxueContextConversationPage	wenxue:wenxue/components/contextSource.ts
+WenxueContextHeaders	wenxue:wenxue/components/contextSource.ts
+WenxueContextInsights	wenxue:wenxue/components/contextSource.ts
+WenxueContextView	wenxue:wenxue/components/contextSource.ts
+WenxueCreateNovel	wenxue/App.tsx
+WenxueCreateWorkspaceFile	wenxue:wenxue/components/FileTree.tsx
+WenxueCreateWorkspaceFolder	wenxue:wenxue/components/FileTree.tsx
+WenxueDeleteNovel	wenxue/App.tsx
+WenxueDeleteSession	wenxue:wenxue/lib/store/controller_actions_session.ts
+WenxueEngineInit	wenxue:wenxue/App.tsx
+WenxueExportDeliverable	wenxue:wenxue/App.tsx
+WenxueFamilyEvents	wenxue:wenxue/components/contextSource.ts
+WenxueFileSearch	wenxue:wenxue/components/FileTree.tsx
+WenxueFileTreeWatch	wenxue:wenxue/components/FileTree.tsx
+WenxueFork	wenxue:wenxue/lib/store/controller_actions_rewind.ts
+WenxueGalleryList	wenxue:wenxue/components/WenxueGalleryHub.tsx
+WenxueGitCommit	wenxue:wenxue/components/GitPanel.tsx
+WenxueGitCommitDetail	wenxue:wenxue/components/CommitGraphView.tsx
+WenxueGitDiff	wenxue:wenxue/components/GitPanel.tsx
+WenxueGitDiscard	wenxue:wenxue/components/GitPanel.tsx
+WenxueGitGraph	wenxue:wenxue/components/CommitGraphView.tsx
+WenxueGitLog	wenxue:wenxue/components/GitPanel.tsx
+WenxueGitStage	wenxue:wenxue/components/GitPanel.tsx
+WenxueGitStatus	wenxue:wenxue/lib/gitStatusStore.ts
+WenxueGitUnstage	wenxue:wenxue/components/GitPanel.tsx
+WenxueGitWorktrees	wenxue:wenxue/components/GitPanel.tsx
+WenxueHistory	wenxue:wenxue/lib/store/controller_actions_load.ts
+WenxueJobs	wenxue:wenxue/lib/store/controller.ts
+WenxueListDirBatch	wenxue:wenxue/components/FileTree.tsx
+WenxueListProjectSessions	wenxue:wenxue/lib/store/controller_actions_session.ts
+WenxuePendingDeniedActions	wenxue:wenxue/components/DeniedActionsDock.tsx
+WenxuePickWorkspace	wenxue:wenxue/lib/store/controller_actions_workspace.ts
+WenxuePickWorkspaceUploadFiles	wenxue:wenxue/components/FileTree.tsx
+WenxuePickWorkspaceUploadFolder	wenxue:wenxue/components/FileTree.tsx
+WenxuePinSession	wenxue:wenxue/lib/store/controller_actions_session.ts
+WenxuePrivacyLock	wenxue/app/useWenxuePrivacy.ts
+WenxuePrivacyOverview	wenxue/app/useWenxuePrivacy.ts
+WenxuePrivacySetBookHidden	wenxue/app/useWenxuePrivacy.ts
+WenxuePrivacySetMaskOnBlur	wenxue/app/useWenxuePrivacy.ts
+WenxuePrivacySetPin	wenxue/app/useWenxuePrivacy.ts
+WenxuePrivacyUnlock	wenxue/app/useWenxuePrivacy.ts
+WenxuePromptGet	components/settings/WenxuePromptSection.tsx
+WenxuePromptSet	components/settings/WenxuePromptSection.tsx
+WenxueReadFile	wenxue:wenxue/lib/versionCompare.ts
+WenxueReadFilePage	wenxue:wenxue/components/FilePreview.tsx
+WenxueReload	wenxue:wenxue/hooks/useCapabilitiesData.ts
+WenxueRemoveMCPServer	wenxue:wenxue/components/capabilities/CapabilitiesInline.tsx
+WenxueRenameSession	wenxue:wenxue/lib/store/controller_actions_session.ts
+WenxueRenameWorkspacePath	wenxue:wenxue/components/FileTree.tsx
+WenxueResumeSession	wenxue:wenxue/lib/store/controller_actions_session.ts
+WenxueRetryMCPServer	wenxue:wenxue/components/capabilities/CapabilitiesInline.tsx
+WenxueRewind	wenxue:wenxue/lib/store/controller_actions_rewind.ts
+WenxueSaveAttachmentFile	wenxue:wenxue/hooks/useComposerAttachments.ts
+WenxueSavePastedImage	wenxue:wenxue/hooks/useComposerAttachments.ts
+WenxueSaveWorkspacePathAs	wenxue:wenxue/components/FileTree.tsx
+WenxueSaveWorkspacePathsAs	wenxue:wenxue/components/FileTree.tsx
+WenxueSetMCPServerEnabled	wenxue:wenxue/components/capabilities/CapabilitiesInline.tsx
+WenxueSetModel	wenxue:wenxue/lib/store/controller_actions_workspace.ts
+WenxueSkillDraftFromSession	wenxue:wenxue/components/SkillRecordModal.tsx
+WenxueSteer	wenxue:wenxue/lib/store/controller_actions_turn.ts
+WenxueSubagentFollowUp	wenxue:wenxue/components/SubagentThread.tsx
+WenxueSubagentSteer	wenxue:wenxue/components/SubagentThread.tsx
+WenxueSwitchWorkspace	wenxue:wenxue/lib/store/controller_actions_workspace.ts
+WenxueUnarchiveSession	wenxue:wenxue/lib/store/controller_actions_session.ts
+WenxueVerifyRecord	wenxue:wenxue/components/DeliverablesPanel.tsx
+WenxueWorkspaceUploadAbort	wenxue:wenxue/components/FileTree.tsx
+WenxueWorkspaceUploadAppend	wenxue:wenxue/components/FileTree.tsx
+WenxueWorkspaceUploadBegin	wenxue:wenxue/components/FileTree.tsx
+WenxueWorkspaceUploadFinish	wenxue:wenxue/components/FileTree.tsx
+WenxueZipDeliverables	wenxue:wenxue/components/DeliverablesPanel.tsx
+WhirlEngineStatus	api/engines.ts
+WhirlEngineStop	api/engines.ts
+WhisperAssistantDelete	pages/WeixinPage.tsx
+WhisperAssistantList	pages/WeixinPage.tsx
+WhisperGetState	components/characterlib/CharacterMemoryModal.tsx
+WhisperGetTraces	components/characterlib/CharacterMemoryModal.tsx
+WhisperWeixinGetQR	pages/WeixinPage.tsx
+WhisperWeixinQRStatus	pages/WeixinPage.tsx
+WhisperWeixinQRStatusWithCode	pages/WeixinPage.tsx
+WhisperWeixinStatus	pages/WeixinPage.tsx

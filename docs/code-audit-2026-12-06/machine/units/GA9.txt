@@ -1,0 +1,53 @@
+单元 GA9 · 右栏宿主·浏览器·电脑操控
+足迹：^internal\/gaea\/(sidebarhost|browser|computer)\/
+非测试源文件 44 个，共 11587 行
+
+## 最大的 25 个文件（行数 路径）
+1327 internal/gaea/sidebarhost/host.go
+623 internal/gaea/sidebarhost/ops.go
+591 internal/gaea/sidebarhost/git.go
+553 internal/gaea/sidebarhost/gitgraph.go
+476 internal/gaea/sidebarhost/textenc.go
+470 internal/gaea/sidebarhost/sidechat.go
+436 internal/gaea/sidebarhost/archive.go
+422 internal/gaea/sidebarhost/gitrepo.go
+421 internal/gaea/sidebarhost/gitparse.go
+402 internal/gaea/computer/input_windows.go
+386 internal/gaea/browser/manager_actions.go
+378 internal/gaea/browser/input.go
+373 internal/gaea/sidebarhost/fs.go
+335 internal/gaea/computer/session.go
+324 internal/gaea/browser/manager.go
+324 internal/gaea/browser/manager_evaluate.go
+323 internal/gaea/computer/tree_windows.go
+306 internal/gaea/sidebarhost/tree.go
+260 internal/gaea/sidebarhost/subagents.go
+244 internal/gaea/sidebarhost/models.go
+243 internal/gaea/browser/cdp.go
+200 internal/gaea/sidebarhost/exclude.go
+195 internal/gaea/browser/manager_tabs.go
+195 internal/gaea/sidebarhost/search.go
+194 internal/gaea/sidebarhost/wire.go
+
+## ≥150 行的函数（0 个）
+
+## deadcode 报的不可达函数（13 条）
+internal/gaea/computer/input_windows.go:192	TypeTextRaw
+internal/gaea/computer/input_windows.go:213	FocusWindow
+internal/gaea/computer/input_windows.go:221	ScrollAtScreen
+internal/gaea/computer/input_windows.go:329	PressKeyChord
+internal/gaea/computer/input.go:15	resolveWindow
+internal/gaea/computer/input.go:83	Session.TypeInto
+internal/gaea/computer/input.go:98	Session.PressKeyOn
+internal/gaea/computer/input.go:116	Session.ScrollWindow
+internal/gaea/computer/session.go:128	SetForTest
+internal/gaea/computer/session.go:246	Session.LastElementCount
+internal/gaea/computer/session.go:256	Session.ElementAt
+internal/gaea/computer/session.go:312	Session.Touch
+internal/gaea/sidebarhost/host.go:388	deferredFunc
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

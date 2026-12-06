@@ -1,0 +1,48 @@
+内部包 142 个
+
+## 没有任何使用方（13）
+internal/gaea/textsim	生产使用方 0	仅测试使用方 0	
+internal/office	生产使用方 0	仅测试使用方 0	
+internal/style	生产使用方 0	仅测试使用方 0	
+scripts/attention_report	生产使用方 0	仅测试使用方 0	
+scripts/gen_bindings	生产使用方 0	仅测试使用方 0	
+scripts/gen_bindings/shadow-diag	生产使用方 0	仅测试使用方 0	
+scripts/pantheon_eval	生产使用方 0	仅测试使用方 0	
+scripts/voice_backfill	生产使用方 0	仅测试使用方 0	
+scripts/voice_design	生产使用方 0	仅测试使用方 0	
+scripts/voice_v2/diagserver	生产使用方 0	仅测试使用方 0	
+scripts/voice_v2/vadcheck	生产使用方 0	仅测试使用方 0	
+scripts/voice_v2/ws_probe	生产使用方 0	仅测试使用方 0	
+tools/wpsdock	生产使用方 0	仅测试使用方 0	
+
+## 只有测试在用（6）
+internal/gaea/agent/testutil	生产使用方 0	仅测试使用方 4	
+internal/office/typography	生产使用方 0	仅测试使用方 1	
+internal/gaea/boot_test	生产使用方 0	仅测试使用方 1	
+internal/gaea/feedback_test	生产使用方 0	仅测试使用方 1	
+internal/gaea/provider_test	生产使用方 0	仅测试使用方 1	
+internal/gaea/tool_test	生产使用方 0	仅测试使用方 1	
+
+## 只有一个生产使用方、且不是 app 包（12）
+internal/gaea/agent/budget	生产使用方 1	仅测试使用方 1	internal/gaea/agent
+internal/gaea/agent/cache	生产使用方 1	仅测试使用方 1	internal/gaea/agent
+internal/gaea/agent/render	生产使用方 1	仅测试使用方 1	internal/gaea/agent
+internal/gaea/agent/toolguard	生产使用方 1	仅测试使用方 1	internal/gaea/agent
+internal/gaea/billing	生产使用方 1	仅测试使用方 2	internal/gaea/control
+internal/gaea/outputstyle	生产使用方 1	仅测试使用方 1	internal/gaea/boot
+internal/gaea/search	生产使用方 1	仅测试使用方 1	internal/gaea/wssearch
+internal/gaea/sessionquery	生产使用方 1	仅测试使用方 1	internal/gaea/boot
+internal/netclient/sysproxy	生产使用方 1	仅测试使用方 1	internal/netclient
+internal/office/anchor	生产使用方 1	仅测试使用方 1	internal/gaea/tool/builtin
+internal/scene	生产使用方 1	仅测试使用方 1	internal/project
+internal/snapshot	生产使用方 1	仅测试使用方 2	internal/project
+
+## 扇出最大的包
+95	internal/app
+31	internal/gaea/boot
+30	internal/gaea/tool/builtin
+25	internal/gaea/control
+23	internal/gaea/agent
+6	internal/ai
+6	internal/gaea/config
+5	internal/gaea/skill

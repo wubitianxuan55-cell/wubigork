@@ -1,0 +1,65 @@
+单元 AP3 · 应用层·办公·造价·长文档·编程·微信
+足迹：^internal\/app\/(office_|gaea_cost_|gaea_workcost|xlsx_|docx_script_caps|guides|gaea_schedule|gaea_cad|programming_web|wx_|weixin_)
+非测试源文件 52 个，共 18142 行
+
+## 最大的 25 个文件（行数 路径）
+2709 internal/app/office_cost_library_tools.go
+1597 internal/app/office_com_tools.go
+1540 internal/app/office_cost_tools.go
+1245 internal/app/office_longdoc_verify.go
+953 internal/app/office_longdoc_tools.go
+804 internal/app/programming_web.go
+567 internal/app/weixin_reminder.go
+562 internal/app/wx_agent.go
+502 internal/app/office_cost_import_tools.go
+448 internal/app/gaea_cost_library_export.go
+448 internal/app/gaea_schedule.go
+426 internal/app/gaea_schedule_file.go
+406 internal/app/office_tools.go
+381 internal/app/xlsx_audit_tool.go
+325 internal/app/gaea_cad.go
+325 internal/app/gaea_workcost.go
+317 internal/app/office_runmode.go
+313 internal/app/office_runmode_skills.go
+306 internal/app/wx_file_handler.go
+287 internal/app/office_cost_library_schema.go
+259 internal/app/office_cost_measure.go
+222 internal/app/office_cost_payload_files.go
+211 internal/app/office_skill_record.go
+208 internal/app/office_cost_quota_history.go
+199 internal/app/gaea_cost_search.go
+
+## ≥150 行的函数（11 个）
+368 行/分支 102 internal/app/office_cost_library_tools.go:878 (costLibraryTool).importProject
+336 行/分支 93 internal/app/office_cost_tools.go:1140 (costAuditTool).Execute
+270 行/分支 77 internal/app/office_cost_tools.go:849 (costProjectApplyTool).Execute
+264 行/分支 70 internal/app/office_cost_tools.go:72 (costProjectTool).Execute
+229 行/分支 67 internal/app/office_cost_library_tools.go:2404 (costLibraryTool).dict
+200 行/分支 41 internal/app/office_cost_tools.go:432 (costProjectTool).runSummary
+191 行/分支 54 internal/app/office_longdoc_verify.go:221 (longdocVerifyTool).runChapter
+168 行/分支 27 internal/app/office_longdoc_tools.go:539 (longdocBuildTool).Execute
+163 行/分支 25 internal/app/programming_web.go:506 (*App).StartProgrammingWeb
+162 行/分支 41 internal/app/office_longdoc_verify.go:578 (longdocVerifyTool).runCross
+153 行/分支 31 internal/app/office_com_tools.go:1039 (officeComRenderTool).Execute
+
+## deadcode 报的不可达函数（0 条）
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，3 对）
+ 70%	共享   28 行	internal/app/office_skill_record.go:152 (*App).GaeaSkillDraftFromSession (47 行)	↔	internal/app/wenxue_bridge_extra.go:81 (*App).WenxueSkillDraftFromSession (47 行)
+100%	共享   23 行	internal/app/office_skill_record.go:152 (*App).GaeaSkillDraftFromSession (47 行)	↔	internal/app/wenxue_bridge_extra.go:81 (*App).WenxueSkillDraftFromSession (47 行)
+ 60%	共享   21 行	internal/app/gaea_skill_distill.go:296 (*App).GaeaSkillDistillDraft (71 行)	↔	internal/app/office_skill_record.go:152 (*App).GaeaSkillDraftFromSession (47 行)
+
+## internal/app 包级函数（纯逻辑下沉候选）
+437	(14 个包级函数 / 13 个方法 343 行)	internal/app/office_longdoc_tools.go	longdocCheck(143) longdocAbsolutizeImages(25) measureTocEntries(59) longdocStripHeadingNumber(30) longdocQuotaSummary(62)
+422	(27 个包级函数 / 26 个方法 1933 行)	internal/app/office_cost_library_tools.go	clActionSkeletons(30) clQuotaProbe(29) clScanKeyObjects(28) clDecodeStrings(28) clRoundingNote(65) clMergeResource(75)
+347	(22 个包级函数 / 14 个方法 720 行)	internal/app/office_longdoc_verify.go	ldvContinuity(36) ldvWordChecks(26) ldvDocxFacts(27) ldvReadStyles(35) ldvHeaderFooterSections(29) ldvPageInk(44)
+301	(16 个包级函数 / 46 个方法 972 行)	internal/app/office_com_tools.go	officeComWrapErr(33) officeComNormalizeOpenPath(32) normalizeOps(31) officeComRenderOverview(43)
+300	(32 个包级函数 / 6 个方法 354 行)	internal/app/programming_web.go	adoptProgrammingWebSession(29) redactProgrammingWebLogToken(25)
+215	(10 个包级函数 / 6 个方法 72 行)	internal/app/xlsx_audit_tool.go	xlsxLayoutNotes(50) formatAuditWith(68) topCounts(28)
+195	(13 个包级函数 / 5 个方法 154 行)	internal/app/wx_agent.go	wxAgentBoardNavigateTool(26) runWxAgent(86)
+194	(12 个包级函数 / 0 个方法 0 行)	internal/app/office_runmode.go	officeRunModeSkillExtras(47) composeToolHide(28) composeModeLine(29)
+159	(6 个包级函数 / 17 个方法 272 行)	internal/app/weixin_reminder.go	cnNumToInt(43) parseReminderWhen(91)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

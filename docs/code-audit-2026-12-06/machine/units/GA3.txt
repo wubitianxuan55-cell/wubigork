@@ -1,0 +1,66 @@
+单元 GA3 · 生成类与领域类工具
+足迹：^internal\/gaea\/tool\/builtin\/(diagram_gen|proposal_|schedule_tools|md_validate|webfetch|websearch|browser_|computer_tools|chart_gen|site_plan|format_convert|echart_render|figure_layout|docrender|pyresolve|cad_ask|aifeedback|screenshot|vision|genui_validate|png_phys)
+非测试源文件 31 个，共 11035 行
+
+## 最大的 25 个文件（行数 路径）
+1429 internal/gaea/tool/builtin/diagram_gen.go
+1035 internal/gaea/tool/builtin/proposal_tools.go
+754 internal/gaea/tool/builtin/schedule_tools.go
+717 internal/gaea/tool/builtin/md_validate.go
+668 internal/gaea/tool/builtin/webfetch.go
+603 internal/gaea/tool/builtin/browser_tools.go
+568 internal/gaea/tool/builtin/format_convert.go
+547 internal/gaea/tool/builtin/site_plan.go
+510 internal/gaea/tool/builtin/websearch_core.go
+468 internal/gaea/tool/builtin/computer_tools.go
+457 internal/gaea/tool/builtin/websearch_engine.go
+385 internal/gaea/tool/builtin/chart_gen.go
+309 internal/gaea/tool/builtin/proposal_maintain_tools.go
+232 internal/gaea/tool/builtin/echart_render.go
+229 internal/gaea/tool/builtin/md_validate_content.go
+205 internal/gaea/tool/builtin/websearch.go
+203 internal/gaea/tool/builtin/figure_layout.go
+184 internal/gaea/tool/builtin/cad_ask.go
+183 internal/gaea/tool/builtin/aifeedback.go
+177 internal/gaea/tool/builtin/docrender.go
+176 internal/gaea/tool/builtin/webfetch_readability.go
+172 internal/gaea/tool/builtin/websearch_html.go
+123 internal/gaea/tool/builtin/pyresolve.go
+123 internal/gaea/tool/builtin/screenshot.go
+112 internal/gaea/tool/builtin/aifeedback_context.go
+
+## ≥150 行的函数（3 个）
+214 行/分支 53 internal/gaea/tool/builtin/md_validate.go:298 (mdValidate).Execute
+179 行/分支 52 internal/gaea/tool/builtin/format_convert.go:159 (formatConvert).Execute
+164 行/分支 28 internal/gaea/tool/builtin/websearch_core.go:196 (webSearch).runSearch
+
+## deadcode 报的不可达函数（22 条）
+internal/gaea/tool/builtin/computer_tools.go:251	computerActionGate
+internal/gaea/tool/builtin/computer_tools.go:284	computerFailAction
+internal/gaea/tool/builtin/computer_tools.go:306	computerActionEnvelope
+internal/gaea/tool/builtin/computer_tools.go:323	computerClickTool.Name
+internal/gaea/tool/builtin/computer_tools.go:325	computerClickTool.Description
+internal/gaea/tool/builtin/computer_tools.go:329	computerClickTool.Schema
+internal/gaea/tool/builtin/computer_tools.go:333	computerClickTool.ReadOnly
+internal/gaea/tool/builtin/computer_tools.go:334	computerClickTool.SpaceTag
+internal/gaea/tool/builtin/computer_tools.go:336	computerClickTool.Execute
+internal/gaea/tool/builtin/computer_tools.go:377	computerTypeTool.Name
+internal/gaea/tool/builtin/computer_tools.go:379	computerTypeTool.Description
+internal/gaea/tool/builtin/computer_tools.go:383	computerTypeTool.Schema
+internal/gaea/tool/builtin/computer_tools.go:387	computerTypeTool.ReadOnly
+internal/gaea/tool/builtin/computer_tools.go:388	computerTypeTool.SpaceTag
+internal/gaea/tool/builtin/computer_tools.go:390	computerTypeTool.Execute
+internal/gaea/tool/builtin/computer_tools.go:418	computerKeyTool.Name
+internal/gaea/tool/builtin/computer_tools.go:420	computerKeyTool.Description
+internal/gaea/tool/builtin/computer_tools.go:424	computerKeyTool.Schema
+internal/gaea/tool/builtin/computer_tools.go:428	computerKeyTool.ReadOnly
+internal/gaea/tool/builtin/computer_tools.go:429	computerKeyTool.SpaceTag
+internal/gaea/tool/builtin/computer_tools.go:431	computerKeyTool.Execute
+internal/gaea/tool/builtin/diagram_gen.go:1422	NewDiagramGenForProbe
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，1 对）
+ 70%	共享   31 行	internal/gaea/tool/builtin/format_convert.go:366 (formatConvert).toExcel (73 行)	↔	internal/gaea/tool/builtin/format_convert.go:483 (formatConvert).toDocx (63 行)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

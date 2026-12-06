@@ -1,0 +1,49 @@
+单元 OF1 · 办公文档编辑与转换 internal/office + docmd
+足迹：^internal\/(office|docmd)\/
+非测试源文件 52 个，共 16759 行
+
+## 最大的 25 个文件（行数 路径）
+1311 internal/office/xlsxedit/apply_one.go
+1204 internal/docmd/pdf.go
+1039 internal/office/omml/latex.go
+991 internal/docmd/docx_rebuild.go
+775 internal/docmd/wps.go
+650 internal/office/xlsxedit/xlsxedit.go
+625 internal/office/docxedit/docxedit.go
+605 internal/docmd/ocr.go
+466 internal/office/comhelper/format.go
+463 internal/docmd/office.go
+462 internal/office/pptxedit/pptxedit.go
+454 internal/docmd/xlsx_inspect.go
+442 internal/docmd/ocr_uocr2.go
+431 internal/office/xlsxedit/clone_rows.go
+401 internal/docmd/wps_excel.go
+399 internal/office/xlsxedit/audit.go
+376 internal/office/xlsxedit/profile.go
+350 internal/office/qa/qa.go
+339 internal/office/comhelper/client.go
+311 internal/docmd/images.go
+301 internal/office/xlsxpreview/xlsxpreview.go
+293 internal/office/xlsxpreview/condfmt.go
+287 internal/office/crosslink/crosslink.go
+282 internal/office/anchor/anchor.go
+273 internal/office/xlsxedit/recalc.go
+
+## ≥150 行的函数（3 个）
+263 行/分支 71 internal/office/xlsxedit/profile.go:48 Profile
+171 行/分支 49 internal/office/omml/latex.go:526 (*mathParser).parseCommand
+164 行/分支 45 internal/office/xlsxedit/xlsxedit.go:317 opCells
+
+## deadcode 报的不可达函数（0 条）
+
+## 包依赖图里的条目
+internal/office/typography	生产使用方 0	仅测试使用方 1	
+internal/office/anchor	生产使用方 1	仅测试使用方 1	internal/gaea/tool/builtin
+
+## Go 函数级孪生/克隆对（涉及本单元的，4 对）
+ 51%	共享   48 行	internal/office/docxedit/docxedit.go:398 parseParagraphs (107 行)	↔	internal/office/pptxedit/pptxedit.go:263 parseSlideParagraphs (110 行)
+ 54%	共享   43 行	internal/office/docxedit/docxedit.go:515 rebuildParagraph (93 行)	↔	internal/office/pptxedit/pptxedit.go:380 rebuildParagraph (82 行)
+ 75%	共享   38 行	internal/office/docxedit/docxedit.go:398 parseParagraphs (107 行)	↔	internal/office/pptxedit/pptxedit.go:263 parseSlideParagraphs (110 行)
+ 66%	共享   23 行	internal/docmd/wps_docx.go:138 wpsDocxPlan (59 行)	↔	internal/docmd/wps_excel.go:240 wpsExcelPlan (78 行)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

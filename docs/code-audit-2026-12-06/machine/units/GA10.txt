@@ -1,0 +1,48 @@
+单元 GA10 · gaea 基础设施小包
+足迹：^internal\/gaea\/(archive|attachment|backup|billing|cad|cache|command|context|dag|event|evidence|filefilter|fileindex|fileutil|filewatch|frontmatter|guardian|i18n|jobs|largefile|nilutil|outputstyle|pins|proc|secure|spaces|spill|strutil|telemetry|textsim|vision|wspath)\/
+非测试源文件 81 个，共 13641 行
+
+## 最大的 25 个文件（行数 路径）
+747 internal/gaea/backup/backup.go
+710 internal/gaea/evidence/evidence.go
+539 internal/gaea/jobs/jobs.go
+476 internal/gaea/cad/cad.go
+467 internal/gaea/evidence/journal.go
+455 internal/gaea/event/event.go
+422 internal/gaea/dag/dag.go
+384 internal/gaea/cache/runtime.go
+314 internal/gaea/largefile/summary.go
+303 internal/gaea/cad/count.go
+296 internal/gaea/telemetry/telemetry.go
+295 internal/gaea/attachment/store.go
+280 internal/gaea/vision/vision.go
+279 internal/gaea/filewatch/filewatch.go
+245 internal/gaea/fileutil/encoding/encoding.go
+243 internal/gaea/proc/session.go
+241 internal/gaea/archive/archive.go
+240 internal/gaea/i18n/i18n.go
+234 internal/gaea/strutil/output_policy.go
+229 internal/gaea/context/flow.go
+225 internal/gaea/cache/profile.go
+213 internal/gaea/context/metrics.go
+213 internal/gaea/pins/pins.go
+200 internal/gaea/billing/balance.go
+192 internal/gaea/attachment/chunked.go
+
+## ≥150 行的函数（0 个）
+
+## deadcode 报的不可达函数（8 条）
+internal/gaea/attachment/store.go:112	Store.SaveImageFile
+internal/gaea/cad/cad.go:383	OpenAndRender
+internal/gaea/strutil/output_policy.go:231	DefaultTransportPolicy
+internal/gaea/telemetry/telemetry.go:166	Recorder.Stats
+internal/gaea/telemetry/telemetry.go:289	Recorder.String
+internal/gaea/textsim/textsim.go:11	Similarity
+internal/gaea/textsim/textsim.go:30	tokens
+internal/gaea/textsim/textsim.go:69	unique
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

@@ -1,0 +1,44 @@
+单元 GA8 · 上下文视图·方案库·GenUI 校验
+足迹：^internal\/gaea\/(contextview|proposal|genui|echartbridge)\/
+非测试源文件 29 个，共 9647 行
+
+## 最大的 25 个文件（行数 路径）
+1423 internal/gaea/contextview/fold.go
+1038 internal/gaea/proposal/proposal.go
+796 internal/gaea/proposal/outline.go
+766 internal/gaea/proposal/semantic.go
+605 internal/gaea/proposal/assets.go
+575 internal/gaea/proposal/search.go
+541 internal/gaea/proposal/structure.go
+516 internal/gaea/contextview/types.go
+443 internal/gaea/contextview/insights.go
+405 internal/gaea/genui/validate.go
+285 internal/gaea/proposal/index.go
+284 internal/gaea/contextview/conversation.go
+258 internal/gaea/contextview/fold_timing.go
+256 internal/gaea/proposal/maintain.go
+215 internal/gaea/contextview/detail.go
+210 internal/gaea/genui/limits.go
+163 internal/gaea/echartbridge/bridge.go
+138 internal/gaea/contextview/imgrefs.go
+116 internal/gaea/contextview/dna.go
+99 internal/gaea/proposal/export.go
+82 internal/gaea/contextview/imgtoken.go
+79 internal/gaea/contextview/fold_events.go
+71 internal/gaea/contextview/headers.go
+64 internal/gaea/genui/fence.go
+60 internal/gaea/contextview/estimate.go
+
+## ≥150 行的函数（4 个）
+359 行/分支 107 internal/gaea/proposal/proposal.go:278 (*Store).Save
+273 行/分支 72 internal/gaea/proposal/structure.go:196 (*Store).Restructure
+203 行/分支 36 internal/gaea/contextview/insights.go:180 BuildInsights
+172 行/分支 44 internal/gaea/proposal/semantic.go:527 (*Store).HybridSearch
+
+## deadcode 报的不可达函数（0 条）
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，0 对）
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt

@@ -1,0 +1,51 @@
+单元 AP6 · 应用层·文档工具·图像·角色库·记忆绑定
+足迹：^internal\/app\/(gaea_pptx|gaea_xlsx_edit|gaea_docx_edit|gaea_crosslink|gaea_diagram|gaea_pdf|gaea_ocr|gaea_vision|gaea_translate|gaea_image_director|image_|characterlib_|character_|ocr_model|gaea_mnemo)
+非测试源文件 25 个，共 8714 行
+
+## 最大的 25 个文件（行数 路径）
+1255 internal/app/gaea_mnemo_bindings.go
+1118 internal/app/image_handler.go
+975 internal/app/characterlib_gen_handler.go
+609 internal/app/image_comfyui_proc.go
+589 internal/app/characterlib_handler.go
+475 internal/app/image_domain.go
+454 internal/app/gaea_xlsx_edit.go
+424 internal/app/gaea_pptx.go
+383 internal/app/gaea_image_director.go
+350 internal/app/gaea_translate.go
+253 internal/app/gaea_diagram.go
+242 internal/app/gaea_ocr.go
+214 internal/app/gaea_vision.go
+196 internal/app/gaea_docx_edit.go
+178 internal/app/gaea_mnemo.go
+170 internal/app/characterlib_score.go
+167 internal/app/gaea_crosslink.go
+154 internal/app/gaea_pdf.go
+121 internal/app/image_backend_resolve.go
+114 internal/app/ocr_model_handler.go
+97 internal/app/gaea_pptx_edit.go
+57 internal/app/gaea_mnemo_rate.go
+50 internal/app/character_portrait_register.go
+39 internal/app/gaea_ocr_progress.go
+30 internal/app/character_inject_fields.go
+
+## ≥150 行的函数（1 个）
+174 行/分支 42 internal/app/image_handler.go:542 (*mediaState).GenerateMedia
+
+## deadcode 报的不可达函数（0 条）
+
+## 包依赖图里的条目
+
+## Go 函数级孪生/克隆对（涉及本单元的，3 对）
+ 50%	共享   27 行	internal/app/gaea_xlsx_edit.go:299 (*App).GaeaXlsxRowOps (64 行)	↔	internal/app/gaea_xlsx_edit.go:367 (*App).GaeaXlsxColOps (70 行)
+ 71%	共享   27 行	internal/app/image_domain.go:119 recordImageHubGeneratedAsset (46 行)	↔	internal/app/image_domain.go:283 recordImageHubDiagramAsset (45 行)
+ 83%	共享   30 行	internal/app/gaea_xlsx_edit.go:299 (*App).GaeaXlsxRowOps (64 行)	↔	internal/app/gaea_xlsx_edit.go:367 (*App).GaeaXlsxColOps (70 行)
+
+## internal/app 包级函数（纯逻辑下沉候选）
+423	(23 个包级函数 / 11 个方法 338 行)	internal/app/characterlib_gen_handler.go	refDataURL(35) parseDimsString(52) mergeRandom(34) normalizeGenValue(28) mergeFill(30) buildCharacterSheetPrompt(25)
+254	(18 个包级函数 / 25 个方法 617 行)	internal/app/gaea_mnemo_bindings.go	memEntryView(31) memPage(28) memEnsureWorkspaceDir(30)
+220	(8 个包级函数 / 10 个方法 272 行)	internal/app/image_comfyui_proc.go	findPython(38) getCPUUsage(42) getGPUInfo(66)
+214	(11 个包级函数 / 1 个方法 25 行)	internal/app/gaea_pptx.go	runPythonOut(26) parsePptxOutline(36) previewPptx(39) pptxPageThumbs(25) readPptxPageThumbs(39)
+210	(11 个包级函数 / 5 个方法 78 行)	internal/app/image_domain.go	recordImageHubGeneratedAsset(46) recordImageHubDiagramAsset(45) imageHubAssetSummaries(37)
+
+## 全局：绑定面普查与改动热度见 machine/dead-bindings.txt、machine/app-pure.txt
