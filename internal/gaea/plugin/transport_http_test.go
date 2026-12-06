@@ -92,16 +92,16 @@ func runHTTPTransportTest(t *testing.T, sse bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	host, tools, err := StartAll(ctx, []Spec{{
+	host, tools := StartAvailable(ctx, []Spec{{
 		Name:    "h",
 		Type:    "http",
 		URL:     srv.URL,
 		Headers: map[string]string{"Authorization": "Bearer secret"},
 	}})
-	if err != nil {
-		t.Fatalf("StartAll: %v", err)
-	}
 	defer host.Close()
+	if f := host.Failures(); len(f) != 0 {
+		t.Fatalf("StartAvailable: %+v", f)
+	}
 
 	if len(tools) != 1 || tools[0].Name() != "mcp__h__greet" {
 		t.Fatalf("tools = %v, want [mcp__h__greet]", names(tools))
@@ -139,18 +139,20 @@ func TestHTTPTransportRPCError(t *testing.T) {
 	defer srv.Close()
 
 	ctx := context.Background()
-	_, _, err := StartAll(ctx, []Spec{{Name: "e", Type: "http", URL: srv.URL}})
-	if err == nil || !strings.Contains(err.Error(), "boom") {
-		t.Fatalf("want initialize to fail with rpc error, got %v", err)
+	host, _ := StartAvailable(ctx, []Spec{{Name: "e", Type: "http", URL: srv.URL}})
+	defer host.Close()
+	if f := host.Failures(); len(f) != 1 || !strings.Contains(f[0].Error, "boom") {
+		t.Fatalf("want initialize to fail with rpc error, got %+v", f)
 	}
 }
 
 // TestSSETransportUnsupported documents that the legacy sse transport is
 // recognised but deferred with a clear, actionable error.
 func TestSSETransportUnsupported(t *testing.T) {
-	_, _, err := StartAll(context.Background(), []Spec{{Name: "legacy", Type: "sse", URL: "http://x"}})
-	if err == nil || !strings.Contains(err.Error(), "http") {
-		t.Fatalf("sse should error pointing to http, got %v", err)
+	host, _ := StartAvailable(context.Background(), []Spec{{Name: "legacy", Type: "sse", URL: "http://x"}})
+	defer host.Close()
+	if f := host.Failures(); len(f) != 1 || !strings.Contains(f[0].Error, "http") {
+		t.Fatalf("sse should error pointing to http, got %+v", f)
 	}
 }
 

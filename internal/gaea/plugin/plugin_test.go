@@ -13,7 +13,7 @@ import (
 
 // TestStdioEndToEnd drives a real subprocess (this test binary re-invoked in
 // helper mode) through the full MCP handshake and a tool call, exercising
-// StartAll, tools/list, and tools/call over stdio JSON-RPC.
+// StartAvailable, tools/list, and tools/call over stdio JSON-RPC.
 func TestStdioEndToEnd(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -25,11 +25,11 @@ func TestStdioEndToEnd(t *testing.T) {
 		Env:     map[string]string{"GO_WANT_HELPER_PROCESS": "1"},
 	}
 
-	host, tools, err := StartAll(ctx, []Spec{spec})
-	if err != nil {
-		t.Fatalf("StartAll: %v", err)
-	}
+	host, tools := StartAvailable(ctx, []Spec{spec})
 	defer host.Close()
+	if f := host.Failures(); len(f) != 0 {
+		t.Fatalf("StartAvailable: %+v", f)
+	}
 
 	if len(tools) != 2 {
 		t.Fatalf("want 2 tools, got %d", len(tools))
@@ -47,6 +47,42 @@ func TestStdioEndToEnd(t *testing.T) {
 	}
 	if out != "echo: hi" {
 		t.Fatalf("result: want %q, got %q", "echo: hi", out)
+	}
+}
+
+// TestStartAvailableStdioSurvivesStartup 钉住一条回归：经生产启动路径连上的 stdio
+// 服务器，在启动函数返回之后必须还活着。2026-11-17 起 startWithDeadline 把子进程
+// 绑在启动超时上下文上，函数一返回子进程就被杀——工具列得出来、调用即
+// 「read: context canceled」。旧测试走的是死入口 StartAll（绑长命 ctx），没照到。
+func TestStartAvailableStdioSurvivesStartup(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	spec := Spec{
+		Name:    "mock",
+		Command: os.Args[0],
+		Args:    []string{"-test.run=TestHelperProcess", "--"},
+		Env:     map[string]string{"GO_WANT_HELPER_PROCESS": "1"},
+	}
+	host, tools := StartAvailable(ctx, []Spec{spec})
+	defer host.Close()
+	if f := host.Failures(); len(f) != 0 {
+		t.Fatalf("StartAvailable: %+v", f)
+	}
+	// 杀进程是异步的（exec 的看门狗协程），刚返回那一下未必已落地：持续调 2 秒，
+	// 中途任何一次失败都算没活过启动。
+	deadline := time.Now().Add(2 * time.Second)
+	for i := 0; ; i++ {
+		out, err := tools[0].Execute(ctx, json.RawMessage(`{"msg":"still-alive"}`))
+		if err != nil {
+			t.Fatalf("第 %d 次调用：stdio 插件没能活过启动：%v", i+1, err)
+		}
+		if out != "echo: still-alive" {
+			t.Fatalf("result = %q", out)
+		}
+		if time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 
@@ -74,46 +110,6 @@ func TestStartAvailableKeepsGoodServers(t *testing.T) {
 	failures := host.Failures()
 	if len(failures) != 1 || failures[0].Name != "bad" {
 		t.Fatalf("failures = %+v, want bad", failures)
-	}
-}
-
-// TestStartAllAllOrNothingOnFailure pins the strict StartAll contract the
-// parallel rewrite must preserve: any single plugin failing aborts the whole
-// set, returns no Host or tools, and tears down every server that did start —
-// including, under parallel start, a good server whose index sits after the
-// failing one ([bad, good]). On error the Host is nil, so callers never see a
-// half-built set; the started servers are closed before StartAll returns.
-func TestStartAllAllOrNothingOnFailure(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	good := Spec{
-		Name:    "good",
-		Command: os.Args[0],
-		Args:    []string{"-test.run=TestHelperProcess", "--"},
-		Env:     map[string]string{"GO_WANT_HELPER_PROCESS": "1"},
-	}
-	bad := Spec{Name: "bad", Command: "gaea-missing-mcp-binary"}
-
-	for _, tc := range []struct {
-		name  string
-		specs []Spec
-	}{
-		{"failure first", []Spec{bad, good}},
-		{"failure last", []Spec{good, bad}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			host, tools, err := StartAll(ctx, tc.specs)
-			if err == nil {
-				if host != nil {
-					host.Close()
-				}
-				t.Fatal("StartAll should fail when a plugin can't start")
-			}
-			if host != nil || tools != nil {
-				t.Fatalf("failed StartAll must return nil host/tools, got host=%v tools=%d", host, len(tools))
-			}
-		})
 	}
 }
 

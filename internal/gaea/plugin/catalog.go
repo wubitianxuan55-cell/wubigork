@@ -148,6 +148,12 @@ func (c *Client) toolsFromCatalog(raw []mcpTool) []tool.Tool {
 // startWithDeadline 是 start + 目录拉取的 deadline 包装（B8 启动解耦）：
 // 超时返回错误（该服务器失败，其余照常——fail-soft 语义由调用方既有路径保持）。
 // per-server startup_timeout_sec > 0 时覆盖包默认 15s（差距档案刀2）。
+//
+// 进程/连接的寿命绑父 ctx，只有握手与目录拉取用 dctx。stdio 子进程由
+// exec.CommandContext 绑 ctx：2026-11-17 起这里错把 dctx 传给 start，本函数返回时
+// defer cancel() 一跑子进程就被杀——经 StartAvailable / Host.Add 连上的 stdio 服务器
+// 「列得出工具、调用即 context canceled」。2026-12-06 审计 GA4-12 清死入口时由
+// 测试改走生产入口暴露，TestStartAvailableStdioSurvivesStartup 钉住。
 func startWithDeadline(ctx context.Context, s Spec) (*Client, []tool.Tool, error) {
 	timeout := MCPStartTimeout
 	if s.StartupTimeout > 0 {
@@ -155,7 +161,7 @@ func startWithDeadline(ctx context.Context, s Spec) (*Client, []tool.Tool, error
 	}
 	dctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	c, err := start(dctx, s)
+	c, err := start(ctx, dctx, s)
 	if err != nil {
 		return nil, nil, err
 	}

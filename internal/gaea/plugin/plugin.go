@@ -68,9 +68,10 @@ type transport interface {
 // aggregates the prompts and resources discovered across servers, which the
 // chat UI surfaces (prompts as slash commands, resources as @-references).
 type Host struct {
-	// mu guards the slices below: StartAll builds the Host single-threaded, but
-	// after that a /mcp hot-add or -remove (one goroutine) can run concurrently
-	// with reads from a running turn's @ref resolution or the status UI.
+	// mu guards the slices below: StartAvailable fills the Host from parallel
+	// connect goroutines, and after that a /mcp hot-add or -remove (one goroutine)
+	// can run concurrently with reads from a running turn's @ref resolution or the
+	// status UI.
 	mu        sync.RWMutex
 	clients   []*Client
 	prompts   []Prompt
@@ -122,109 +123,6 @@ func (h *Host) ReadResource(ctx context.Context, server, uri string) (string, er
 	return target.readResource(ctx, uri) // network call: outside the lock
 }
 
-// StartAll connects every plugin in parallel, performs the MCP handshake, and
-// returns the union of their tools (namespaced "mcp__<server>__<tool>"). On any
-// failure it tears down everything started so far. The caller must Close the Host.
-//
-// For stdio plugins, subprocess lifetime is bound to ctx (via
-// exec.CommandContext): cancelling ctx kills the children and unblocks reads.
-func StartAll(ctx context.Context, specs []Spec) (*Host, []tool.Tool, error) {
-	if len(specs) == 0 {
-		return &Host{}, nil, nil
-	}
-
-	type result struct {
-		idx    int
-		client *Client
-		tools  []tool.Tool
-		err    error
-	}
-
-	// Start all plugins in parallel — each is an independent subprocess or
-	// HTTP connection with no cross-dependencies.
-	ch := make(chan result, len(specs))
-	for i, s := range specs {
-		go func(idx int, spec Spec) {
-			defer func() {
-				if r := recover(); r != nil {
-					slog.Error("plugin: start goroutine panic recovered", "plugin", spec.Name, "panic", r)
-					ch <- result{idx: idx, err: fmt.Errorf("plugin %q panic: %v", spec.Name, r)}
-				}
-			}()
-			c, err := start(ctx, spec)
-			if err != nil {
-				ch <- result{idx: idx, err: fmt.Errorf("start plugin %q: %w", spec.Name, err)}
-				return
-			}
-
-			// B8（第四批 P9）：目录拉取带缓存与 deadline——慢/挂服务器只让
-			// 自己失败（默认 15s；per-server startup_timeout_sec 可覆盖），
-			// 命中目录缓存免一次 tools/list 往返。
-			startTimeout := MCPStartTimeout
-			if spec.StartupTimeout > 0 {
-				startTimeout = spec.StartupTimeout
-			}
-			dctx, cancel := context.WithTimeout(ctx, startTimeout)
-			ts, lerr := c.listToolsCached(dctx, SpecFingerprint(spec))
-			cancel()
-			if lerr != nil {
-				c.close()
-				ch <- result{idx: idx, err: fmt.Errorf("list tools from %q: %w", spec.Name, lerr)}
-				return
-			}
-			c.toolCount = len(ts)
-
-			// Prompts and resources are auxiliary: only fetched when the server
-			// advertised the capability, and a listing error is tolerated (skipped)
-			// rather than failing the whole session over a non-essential surface.
-			if c.hasPrompts {
-				if ps, perr := c.listPrompts(ctx); perr == nil {
-					c.prompts = ps
-				}
-			}
-			if c.hasResources {
-				if rs, rerr := c.listResources(ctx); rerr == nil {
-					c.resources = rs
-				}
-			}
-
-			ch <- result{idx: idx, client: c, tools: ts}
-		}(i, s)
-	}
-
-	// Collect results in index order so the Host.clients slice matches the
-	// original specs order (stable for /mcp status display).
-	results := make([]result, len(specs))
-	for range specs {
-		r := <-ch
-		results[r.idx] = r
-	}
-
-	// Collect every started client into the Host first, so that if any plugin
-	// failed, h.Close() tears down all of them — including ones whose index sits
-	// after the failure (parallel start means they're already running).
-	h := &Host{}
-	var tools []tool.Tool
-	var firstErr error
-	for _, r := range results {
-		if r.err != nil {
-			if firstErr == nil {
-				firstErr = r.err
-			}
-			continue
-		}
-		h.clients = append(h.clients, r.client)
-		tools = append(tools, r.tools...)
-		h.prompts = append(h.prompts, r.client.prompts...)
-		h.resources = append(h.resources, r.client.resources...)
-	}
-	if firstErr != nil {
-		h.Close()
-		return nil, nil, firstErr
-	}
-	return h, tools, nil
-}
-
 // StartAvailable connects every plugin it can and records failures on the host
 // instead of aborting the whole session. The returned tools are the union of the
 // successfully connected servers.
@@ -243,8 +141,7 @@ func StartAvailable(ctx context.Context, specs []Spec) (*Host, []tool.Tool) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			// 连接 goroutine 防线（对齐上方 StartAvailable 并行 start 的
-			// recover 先例）：外部 MCP server 是独立进程+外部协议数据，
+			// 连接 goroutine 防线：外部 MCP server 是独立进程+外部协议数据，
 			// 传输层解析 panic 转该 server 连接失败，不带崩会话装配。
 			defer func() {
 				if r := recover(); r != nil {
@@ -311,11 +208,7 @@ type Client struct {
 	toolCount int    // tools discovered, for /mcp status
 	transport string // declared transport type, for /mcp status ("stdio"/"http")
 
-	// Prompts and resources discovered during StartAll, stored here so the
-	// parallel startup can collect them per-client before merging into Host.
-	prompts   []Prompt
-	resources []Resource
-	tools     []ToolInfo
+	tools []ToolInfo
 	// lastRawTools 是最近一次 tools/list 的原始目录形状（B8 目录缓存，
 	// 第四批 P9）：仅启动路径读写，无并发面。
 	lastRawTools []mcpTool
@@ -516,8 +409,11 @@ func (h *Host) Remove(name string) (toolPrefix string, found bool) {
 	return "mcp__" + normalizeName(name) + "__", true
 }
 
-func start(ctx context.Context, s Spec) (*Client, error) {
-	t, err := newTransport(ctx, s)
+// start 建连接并握手。lifetime 是进程/连接的寿命上下文（stdio 子进程与读循环绑它，
+// 必须是会话级的长命 ctx，不能是某个启动函数里 defer cancel 的派生 ctx）；handshake
+// 只约束 initialize 这一次往返。
+func start(lifetime, handshake context.Context, s Spec) (*Client, error) {
+	t, err := newTransport(lifetime, s)
 	if err != nil {
 		return nil, err
 	}
@@ -526,7 +422,7 @@ func start(ctx context.Context, s Spec) (*Client, error) {
 		tt = "stdio"
 	}
 	c := &Client{name: s.Name, t: t, transport: tt, toolTimeout: s.ToolTimeout}
-	if err := c.initialize(ctx); err != nil {
+	if err := c.initialize(handshake); err != nil {
 		c.close()
 		return nil, err
 	}
