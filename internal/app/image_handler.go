@@ -220,15 +220,19 @@ func (a *mediaState) GetComfyUITaskProgress() map[string]interface{} {
 }
 
 // GenerateFreeImage 自由图片生成 — 供 AI 绘梦 Tab 使用
-// GenerateFreeImage 自由图片生成 — 供 AI 绘梦 Tab 使用
 // 参数: prompt, negative, size, style, model, seed (0=随机), n (1-4)
 func (a *mediaState) GenerateFreeImage(prompt string, negative string, size string, style string, model string, seed int, n int, lora string) (map[string]interface{}, error) {
-	return a.generateFreeImageProvenanced(prompt, negative, size, style, model, seed, n, lora, "imagegen", "")
+	return a.generateImageInternal(imageGenInternal{
+		prompt: prompt, negative: negative, size: size, style: style, model: model,
+		seed: seed, n: n, lora: lora,
+	})
 }
 
-// imageGenInternal 内部生成参数（绑定面不变：绘梦 / 原罪共用同一条生成链）。
-// v4.258：把「产物归属」（sourceBoard/saveDir）与「T2 角色参考槽」
-// （mode/refImages/refMethod/denoise/characterID）一并参数化，避免为参考图再抄一遍生成链。
+// imageGenInternal 内部生成参数。v4.258：把「T2 角色参考槽」
+// （mode/refImages/refMethod/denoise/characterID）一并参数化，避免为参考图再抄
+// 一遍生成链。两个生产调用方：绘梦 GenerateFreeImage 与导演 Agent；客户端与
+// 落盘目录恒取全局配置（原罪板块的独立绑定与自有落盘目录随板块 2026-11-15
+// 退役，2026-12-06 审计 AP6-02 清掉其残留参数）。
 type imageGenInternal struct {
 	prompt   string
 	negative string
@@ -238,9 +242,6 @@ type imageGenInternal struct {
 	lora     string
 	seed     int
 	n        int
-	// 产物归属（v4.257 硬隔离刀）
-	sourceBoard string
-	saveDir     string
 	// T2 角色参考槽（v4.258）：mode 空 = txt2img；refImages 为 data URL（本地路径
 	// 由调用方先转 data URL——comfyui uploadImage 与 herdsman img2img 都只认 data URL）
 	mode        string
@@ -248,27 +249,6 @@ type imageGenInternal struct {
 	refMethod   string
 	denoise     float64
 	characterID string
-	// 独立生图绑定（v4.388 原罪插图）：clientOverride 非空时本链走该客户端
-	// （buildImageClientFor 按绑定后端构建，不改变全局绘梦后端）；backendOverride
-	// 记录生效后端类型（进度回调/尺寸参数/自动拉起分支的判定依据），空=全局。
-	clientOverride  *ai.Client
-	backendOverride string
-}
-
-// generateFreeImageProvenanced 与 GenerateFreeImage 同一条生成链，把「产物
-// 归属」参数化（v4.257 硬隔离刀）：
-//   - sourceBoard：图像域台账的来源板块（绘梦=imagegen，原罪=sin）；
-//   - saveDir：产物落盘目录覆盖（空 = 现状：ImageSaveDir 优先、其次小说 images/）。
-//     原罪传自有目录（<用户配置目录>/gaea/sin/art），既不写办公工作区，也不依赖
-//     办公的 ImageSaveDir 配置——原罪板块与办公板块硬隔离的落点之一。
-//
-// 行为等价性：saveDir="" 且 sourceBoard="imagegen" 时与改造前逐字节一致。
-func (a *mediaState) generateFreeImageProvenanced(prompt string, negative string, size string, style string,
-	model string, seed int, n int, lora string, sourceBoard string, saveDir string) (map[string]interface{}, error) {
-	return a.generateImageInternal(imageGenInternal{
-		prompt: prompt, negative: negative, size: size, style: style, model: model,
-		seed: seed, n: n, lora: lora, sourceBoard: sourceBoard, saveDir: saveDir,
-	})
 }
 
 // imageGenLoopSpec 共享生成循环的链差异面（AP7-02 收敛：generateImageInternal
@@ -276,8 +256,8 @@ func (a *mediaState) generateFreeImageProvenanced(prompt string, negative string
 // 提交→落盘→登记——收拢为 runImageGenLoop 一份，差异全在此参数结构体；除注明
 // 「能力开关」的两位外均为两链既有语义，行为逐字段冻结）。
 type imageGenLoopSpec struct {
-	// 提交面：client/backend 是本链生效客户端与后端（internal 链=override 解析值；
-	// media 链恒全局 clientRef()+cfg.ImageBackend）。
+	// 提交面：client/backend 是本链生效客户端与后端（两链均取全局
+	// clientRef()+cfg.ImageBackend）。
 	client  *ai.Client
 	backend string
 	genCtx  context.Context
@@ -310,9 +290,8 @@ type imageGenLoopSpec struct {
 	// 能力开关：wantKind 仅 media 链开——提取 resp.Data[0].Kind（空→"image"）
 	// 写 item.Kind（json kind,omitempty，internal 不置即不出键，改前一致）。
 	wantKind bool
-	// save 落盘钩子（imageData 非空才调）：两链分支不同——internal 有 saveDir
-	// 覆盖三路（saveDir→ImageSaveDir→小说 images/）；media 两路（ImageSaveDir→
-	// 小说 images/，无覆盖通道）。返回 FilePath。
+	// save 落盘钩子（imageData 非空才调）：两链同口径——ImageSaveDir 配了就落
+	// 盘，未配置不落盘（小说 images/ 兜底随小说板块退役拆除）。返回 FilePath。
 	save func(imageData string) string
 	// register 登记钩子（两链登记口径不同：internal=recordImageHubGeneratedFor
 	// 带 sourceBoard/生效后端；media=recordImageHubGenerated+变体簇回填），返回
@@ -414,22 +393,17 @@ func (a *mediaState) runImageGenLoop(spec imageGenLoopSpec) ([]imageItem, string
 }
 
 // generateImageInternal 统一图片生成实现（含 T2 参考槽透传）。生成循环走
-// runImageGenLoop（AP7-02 收敛）；本链差异面=clientOverride/后台 comfyui 防线
-// （能力开关开）/saveDir 三路落盘/台账按来源板块登记。
+// runImageGenLoop（AP7-02 收敛）；本链差异面=后台 comfyui 防线（能力开关开）
+// /落盘走 ImageSaveDir/台账按 imagegen 来源登记。
 func (a *mediaState) generateImageInternal(o imageGenInternal) (map[string]interface{}, error) {
 	if a.clientRef() == nil {
 		return map[string]interface{}{"error": "AI 客户端未初始化，请先登录"}, nil
 	}
 	prompt, negative, size, style, model, seed, n, lora := o.prompt, o.negative, o.size, o.style, o.model, o.seed, o.n, o.lora
-	sourceBoard, saveDir := o.sourceBoard, o.saveDir
-	// 独立生图绑定（v4.388）：override 客户端非空走绑定后端，否则全局客户端；
-	// backendType 是本链生效后端（进度回调/尺寸参数/自动拉起分支的判定依据）。
+	// 本链恒走全局客户端；backendType 是生效后端类型（进度回调/尺寸参数/
+	// 自动拉起分支的判定依据）。
 	client := a.clientRef()
 	backendType := a.cfg.ImageBackend
-	if o.clientOverride != nil {
-		client = o.clientOverride
-		backendType = o.backendOverride
-	}
 	genCtx, cancel, genID := a.beginImageGen(a.ctx)
 	if genCtx == nil {
 		return map[string]interface{}{"error": "已有图片/视频任务正在生成，请等待完成或先取消当前任务"}, nil
@@ -479,10 +453,8 @@ func (a *mediaState) generateImageInternal(o imageGenInternal) (map[string]inter
 		logPrefix:     "图片生成失败",
 		comfyRetries:  true,
 		save: func(imageData string) string {
-			if saveDir != "" {
-				return a.saveMediaToDisk(imageData, fullPrompt, saveDir)
-			} else if a.cfg.ImageSaveDir != "" {
-				return a.saveImageToDisk(imageData, fullPrompt)
+			if a.cfg.ImageSaveDir != "" {
+				return a.saveMediaToDisk(imageData, fullPrompt, a.cfg.ImageSaveDir)
 			}
 			// 未配置专用目录时不落盘（小说 images/ 兜底随小说板块退役拆除，2026-11-15）
 			return ""
@@ -490,14 +462,14 @@ func (a *mediaState) generateImageInternal(o imageGenInternal) (map[string]inter
 		register: func(item imageItem) imageItem {
 			// T0 图像域试点：落盘后登记（失败只 warn）；模式与角色 ID 如实登记，
 			// 供画室按来源/角色回溯（参考槽生成标 img2img）。后端/模型传**生效值**
-			// （审计 AP7-05）：backendType 是 override 客户端通道的解析结果，imgModel
-			// 是本轮真正下发的模型名——此前登记固定取全局 ImageBackend，会把独立绑定
-			// 的产物记成全局后端，消耗报表按 {model,backend} 分组即失真。
+			// （审计 AP7-05）：backendType 是本链生效后端，imgModel 是本轮真正下发
+			// 的模型名——消耗报表按 {model,backend} 分组，记错即失真。来源板块恒
+			// imagegen：原罪板块 2026-11-15 退役后本链只有绘梦一个来源。
 			modeLabel := o.mode
 			if modeLabel == "" {
 				modeLabel = "txt2img"
 			}
-			a.recordImageHubGeneratedFor(item, modeLabel, o.characterID, sourceBoard, backendType, "")
+			a.recordImageHubGeneratedFor(item, modeLabel, o.characterID, "imagegen", backendType, "")
 			return item
 		},
 	})
@@ -781,11 +753,6 @@ func decodeDataURL(imageData string) ([]byte, bool) {
 		return nil, false
 	}
 	return data, true
-}
-
-// saveImageToDisk 将图片数据保存到 ImageSaveDir，返回保存路径
-func (a *mediaState) saveImageToDisk(imageData string, prompt string) string {
-	return a.saveMediaToDisk(imageData, prompt, a.cfg.ImageSaveDir)
 }
 
 // GetImageBackend 获取当前图片后端类型（供前端显示）

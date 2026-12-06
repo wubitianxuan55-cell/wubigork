@@ -247,10 +247,9 @@ func imageHubAssetIDByPath(cwd, space, path string) string {
 // 动机（v4.257 硬隔离刀）：一个产物只登记一条——生成链内部登记，调用方
 // 不得再补第二条（否则画室同一张图会以两个来源重复出现）。
 //
-// backend（审计 AP7-05）：此前固定取全局 m.cfg.ImageBackend，但生成侧存在
-// 独立绑定（原罪的 clientOverride/backendOverride）与其它后端消费方——记错后端
-// 会让 imagehub_usage 的 {model,backend} 分组把同一后端拆成多行 / 把绑定后端的
-// 产物记成全局后端。生效后端由调用方（生成链）传入，本函数不再自行猜测。
+// backend（审计 AP7-05）：本函数不自行取全局配置猜后端——台账里还有角色剧照、
+// 图表等其它后端消费方，记错后端会让 imagehub_usage 的 {model,backend} 分组
+// 把同一后端拆成多行。生效后端由调用方（生成链）传入。
 // 模型沿用 item.Model（生成链内 imgModel 的解析结果，即真正下发的模型名）。
 func (m *mediaState) recordImageHubGeneratedFor(item imageItem, mode, characterID, sourceBoard, backend, parentID string) {
 	if item.FilePath == "" {
@@ -463,8 +462,8 @@ func (m *mediaState) ImageCutout(initImage, maskData string) map[string]interfac
 	}
 }
 
-// defaultImageSaveDir ImageSaveDir 未配置时的兜底（与 saveToNovelImages 落点
-// 分区不同：抠图产物是绘梦工作台资产，走用户图片目录惯例）。
+// defaultImageSaveDir ImageSaveDir 未配置时的兜底（抠图产物是绘梦工作台资产，
+// 不进办公工作区，走用户图片目录惯例）。
 func defaultImageSaveDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {

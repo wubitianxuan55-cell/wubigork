@@ -287,13 +287,13 @@ func TestImageItem_FilePathJSON(t *testing.T) {
 	}
 }
 
-// TestSaveImageToDisk_ReturnsPath saveImageToDisk 返回真实可读路径。
-func TestSaveImageToDisk_ReturnsPath(t *testing.T) {
+// TestSaveMediaToDisk_ReturnsPath saveMediaToDisk 返回真实可读路径。
+func TestSaveMediaToDisk_ReturnsPath(t *testing.T) {
 	dir := t.TempDir()
-	ms := &mediaState{core: &core{cfg: &config.Config{ImageSaveDir: dir}}}
-	path := ms.saveImageToDisk(pngDataURLApp("fake-save"), "测试")
+	ms := &mediaState{}
+	path := ms.saveMediaToDisk(pngDataURLApp("fake-save"), "测试", dir)
 	if path == "" {
-		t.Fatal("saveImageToDisk 返回空路径")
+		t.Fatal("saveMediaToDisk 返回空路径")
 	}
 	if !strings.HasPrefix(path, dir) {
 		t.Fatalf("路径 %q 不在保存目录 %q 下", path, dir)

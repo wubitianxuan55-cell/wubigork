@@ -4,8 +4,7 @@ package app
 //
 // 原判据：解析需求→自动拼装 ComfyUI 工作流→自评→带参重试。四段全部踩在
 // 既有缝上：解析=routeModel LLM×util.RetryJSON（办公功能级路由同款）；拼装/
-// 提交=generateImageInternal 生成链（绘梦/原罪同一条链，产物归属/落盘/台账
-// /进度全继承）；自评=vision.RecognizeImage（视觉后端 config 驱动）；重试=
+// 提交=generateImageInternal 生成链（与绘梦同一条链，落盘/台账/进度全继承）；自评=vision.RecognizeImage（视觉后端 config 驱动）；重试=
 // 有界循环（默认 2 轮，钳 1..3），调整面=种子重掷+把自评 issues/fix 追加进
 // 提示词（诚实口径：不改模型不换后端，模型在解析轮一次选定）。
 //
@@ -203,7 +202,6 @@ func (a *mediaState) GaeaImageDirector(req ImageDirectorRequest) (ImageDirectorR
 			out, err := a.generateImageInternal(imageGenInternal{
 				prompt: prompt, negative: negative, size: size, style: style,
 				model: model, seed: seed, n: 1, lora: strings.Join(loras, ","),
-				sourceBoard: "imagegen",
 			})
 			if err != nil {
 				return nil, "生成链错误：" + err.Error()

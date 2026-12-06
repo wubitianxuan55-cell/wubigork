@@ -714,7 +714,7 @@ func (a *App) buildPortraitClient() (*ai.Client, error) {
 }
 
 // buildImageClientFor 按后端名构建独立图片客户端（不改变全局当前后端；
-// v4.388 从 buildPortraitClient 通用化，角色剧照与原罪插图共用）。
+// v4.388 从 buildPortraitClient 通用化，现由角色剧照使用）。
 // backend: comfyui / herdsman / glm 走对应后端，xai 或空走 xAI
 // 原生管线；featureLabel 仅用于未启用/缺 Key 的报错文案点名。
 // 构造统一走 resolveImageBackend（IN2-03 收敛），此处只保留本站点的报错文案。
