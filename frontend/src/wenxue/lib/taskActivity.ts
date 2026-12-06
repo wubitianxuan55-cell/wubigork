@@ -27,14 +27,6 @@
 //    卡片回退到默认渲染。
 //  - 卡片侧以 1s tick（useNow）轮询取值，provider 内部数据更新后最迟 1s 上屏。
 
-/** 委派家族候选工具名（家族判定以 isDelegationCall 调用级证据为准）。 */
-export const DELEGATION_TOOL_NAMES = new Set(["task", "run_skill"]);
-
-/** 是否委派家族候选工具（task/run_skill）。上浮/免折叠/委派卡渲染一律走
- *  isDelegationCall 调用级判定，不要直接用本函数分派形态。 */
-export function isDelegationTool(name: string): boolean {
-  return DELEGATION_TOOL_NAMES.has(name);
-}
 
 // ── 委派家族收窄（2026-11-20 实测）────────────────────────────────
 // 病根：run_skill 有三种后端形态（internal/gaea/skill/tools.go）——

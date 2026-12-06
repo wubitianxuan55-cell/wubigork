@@ -117,18 +117,18 @@ if (Test-Path $legacyPath) {
   )
 
   # 4b. 收集 frontend/src 源码文本（排除生成物/守卫/类型声明/mock/测试——引用不算调用路径）。
-  # 两棵树的名单副本都必须在册外：bindingNames / legacyBindings / bindingSignatures
-  # 以字面量含全部名字，读进来等于给每个名字都造一次命中。漏排文学树那三份的后果
-  # 见文件头 FE1-01。
+  # 两棵树的名单副本都必须在册外：bindingNames / legacyBindings / mock/bindingSignatures
+  # 以字面量含全部名字，读进来等于给每个名字都造一次命中。漏排文学树名单副本的后果
+  # 见文件头 FE1-01。（文学树那两份无人 import 的 bindingSignatures.ts 已于 2026-12-06
+  # 审计 FE1-07 删除；办公树的签名清单在 gaea/lib/mock/ 下。）
   $excludePatterns = @(
     'gaea/lib/bindingNames.ts',
     'gaea/lib/legacyBindings.ts',
-    'gaea/lib/bindingSignatures.ts',
+    'gaea/lib/mock/bindingSignatures.ts',
     'gaea/lib/bridge/drift.ts',
     'gaea/lib/spaceBindings.ts',
     'wenxue/lib/bindingNames.ts',
     'wenxue/lib/legacyBindings.ts',
-    'wenxue/lib/bindingSignatures.ts',
     'wenxue/lib/bridge/drift.ts',
     'wenxue/lib/spaceBindings.ts',
     'types/wails.d.ts',

@@ -22,8 +22,3 @@ export const DrawerHeader = memo(function DrawerHeader({
 export const DrawerTitle = memo(function DrawerTitle({ text }: { text: string }) {
   return <span className="text-[15px] font-semibold text-fg">{text}</span>;
 });
-
-/** DrawerSubtitle — supplementary metadata below or beside the title. */
-export const DrawerSubtitle = memo(function DrawerSubtitle({ text }: { text: string }) {
-  return <div className="mt-[3px] text-fg-faint text-[11px]">{text}</div>;
-});
