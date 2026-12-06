@@ -1011,7 +1011,8 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 		HardAskTools: hardAskSetFromList(perm.HardAsk),
 		// C4 persist_allow：审批「始终允许」回写 [permissions].allow 策略文件
 		// （编辑器 AtomicWrite + RenderTOML→Load 往返保证；AddPermissionRule
-		// 幂等去重）。加载失败/无配置文件时 Save() 落到 ./gaea.toml。
+		// 幂等去重）。落点见 (*Config).Save：CLI 写回来源文件（都不存在时
+		// 新建 ./gaea.toml），宿主接管加载时恒写用户配置。
 		// S1.5-A：按装配空间分段回写——该空间配置了 permissions 段写段内，
 		// 否则顶层 [permissions]（现状路径；space 为空恒顶层）。
 		PersistAllowRule: func(rule string) error {

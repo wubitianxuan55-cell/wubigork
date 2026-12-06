@@ -296,10 +296,24 @@ func (c *Config) SaveTo(path string) error {
 	return fileutil.AtomicWriteSync(path, []byte(RenderTOMLPreserving(c, existing)), 0o644)
 }
 
-// Save writes the configuration back to the file it was loaded from
-// (SourcePath), or to ./gaea.toml when none exists yet — the conventional
-// project-local target a fresh GUI session would create.
+// Save 把配置写回它的持久化文件，两种口径按谁在加载分：
+//
+//   - 缺省（CLI）：写回来源文件（SourcePath），都不存在时新建 ./gaea.toml
+//     ——项目级配置的常规落点；
+//   - 宿主接管了加载（SetLoader，桌面端 GaeaInit）：恒写用户配置文件。
+//     宿主只读 UserConfigPath，cwd 的 gaea.toml 与加载无关——按 CLI 口径
+//     回写，首装机第一次「始终允许」/「永久此主机」/添加 MCP 会在安装目录
+//     落一个再也不读的 gaea.toml：当前进程生效、重启即丢，之后的回写也
+//     再也到不了用户配置（2026-12-06 审计 GA7-01）。用户配置目录取不到时
+//     报错，不悄悄退回 ./gaea.toml。
 func (c *Config) Save() error {
+	if loaderOverride != nil {
+		path := userConfigPath()
+		if path == "" {
+			return fmt.Errorf("config: user config dir unavailable")
+		}
+		return c.SaveTo(path)
+	}
 	path := SourcePath()
 	if path == "" {
 		path = "gaea.toml"
