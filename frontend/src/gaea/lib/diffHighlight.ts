@@ -1,7 +1,8 @@
 // diffHighlight — diff 行内语法着色（2c 遗留项，CodeMirror 依赖 3a 已就位）。
 //
 // 按文件扩展名选 Lezer parser，对单行文本做 token 切分，输出 tok-* 类名
-// 片段（配色见 context-view.css 的 .tok-* 规则）。单行独立解析没有跨行
+// 片段（配色见 components/changesdiff-tok.css 的 .tok-* 规则；原先这里指向的
+// context-view.css 是从未被加载的遗留文件，已于 2026-12-06 审计删除）。单行独立解析没有跨行
 // 上下文（多行字符串/块注释会失真）——展示层可接受的近似，如实注明。
 // 解析器按扩展名模块级缓存（parser 实例复用，parse 结果不缓存）。
 import { parser as jsParser } from "@lezer/javascript";

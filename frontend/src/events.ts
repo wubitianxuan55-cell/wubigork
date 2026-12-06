@@ -17,7 +17,7 @@ export const BACKEND_EVENTS = {
   /** 聊天流动态频道前缀：实际事件名为 `chat-stream:${runID}`（useChatStream） */
   CHAT_STREAM: 'chat-stream',
   // 章节生成流/书源导入进度/幽灵补写/AI 控制台四通道随小说板块退役拆除（2026-11-15）
-  /** TTS 语音流（TTSPlayer） */
+  /** TTS 语音流（后端 Breeze 流播推流；2026-12-06 审计：监听方 TTSPlayer 已是零引用死件并删除，前端暂无监听方） */
   TTS_STREAM: 'tts-stream',
   /** 新角色发现（NewCharactersModal） */
   NEW_CHARACTERS_DISCOVERED: 'new-characters-discovered',

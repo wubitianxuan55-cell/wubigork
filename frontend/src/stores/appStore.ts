@@ -5,25 +5,17 @@ import { emitFrontendEvent, FRONTEND_EVENTS } from '../events'
 import {
   FEATURED_THEME_KEYS,
   FEATURED_THEME_PRESETS,
-  THEME_PRESET_COLORS,
-  THEME_PRESET_KEYS,
-  THEME_PRESET_LABELS,
   THEME_PRESETS,
   isThemePreset,
   type ThemePreset,
-  type ThemePresetMeta,
 } from '../theme/bloomPalette'
 import { getBloomThemeTokens, type ThemeTokens } from '../theme/tokens'
 
 export {
   FEATURED_THEME_KEYS,
   FEATURED_THEME_PRESETS,
-  THEME_PRESET_COLORS,
-  THEME_PRESET_KEYS,
-  THEME_PRESET_LABELS,
   THEME_PRESETS,
   type ThemePreset,
-  type ThemePresetMeta,
   type ThemeTokens,
 }
 

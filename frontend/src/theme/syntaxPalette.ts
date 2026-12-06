@@ -25,6 +25,3 @@ export const SYNTAX_PALETTE = {
     meta: '#4B5563',
   },
 } as const
-
-export type SyntaxScheme = keyof typeof SYNTAX_PALETTE
-export type SyntaxToken = keyof typeof SYNTAX_PALETTE.dark

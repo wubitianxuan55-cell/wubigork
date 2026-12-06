@@ -121,9 +121,6 @@ export const PAPER_MM: Record<PaperKind, Box> = {
   A2: { w: 420, h: 594 },
 }
 
-/** 可选纸张（UI 下拉顺序） */
-export const PAPER_KINDS: PaperKind[] = ['A4', 'A3', 'A2']
-
 /** 1 英寸 = 25.4mm */
 export const MM_PER_INCH = 25.4
 

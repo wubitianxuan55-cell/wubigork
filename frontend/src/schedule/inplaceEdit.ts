@@ -23,8 +23,6 @@ import type { CustomFieldType } from './customFields'
 /** 就地编辑四类值（=斑马 ZFDate/ZFDateRange/ZFNumberical/ZFText） */
 export type InplaceKind = 'date' | 'dateRange' | 'number' | 'text'
 
-export const INPLACE_KINDS: InplaceKind[] = ['date', 'dateRange', 'number', 'text']
-
 /** 校验失败机器码（UI 原位提示按此取文案，文案本身在 message 里给全） */
 export type InplaceReason =
   /** 非 `YYYY-MM-DD` 或日历上不存在 */

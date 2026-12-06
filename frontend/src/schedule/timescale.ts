@@ -102,29 +102,6 @@ export const FOV_INTERVALS: Record<Fov, readonly number[]> = {
 /** 单位 → 自动档位（RE §2 + §3.1：自然日历族落 fov=3，工作周/工程月/工作日各自成档）。 */
 export const UNIT_FOV: Record<Unit, Fov> = { 1: 3, 2: 3, 3: 4, 4: 5, 6: 6, 8: 3, 9: 3, 10: 3 }
 
-/** 单位显示名（`FUN_140698d60` 资源池 5 串按行裁剪，RE §3.1 表）。 */
-export const UNIT_LABELS: Record<Unit, string> = {
-  1: '年-月',
-  2: '月-天',
-  3: '工程周',
-  4: '工程月',
-  6: '工程月',
-  8: '10 日',
-  9: '15 日',
-  10: '月',
-}
-
-/** 四档粒度串池（RE §7.1 `0x14085de98..deb0`，`FUN_1402c56c0` 按 `doc+0x4c`/`doc+0x50` 取项）。 */
-export const RULER_GRAIN_LABELS = ['按日期', '按周', '按月', '按年'] as const
-
-/** 双标尺显示名（RE §7.1 中文分支：`doc+0x58` / `doc+0x59`）。 */
-export const RULER_NAMES = { project: '工程标尺', progress: '进度标尺' } as const
-
-/** 四档粒度标签（RE §8.5：按"日期/周/月/年"做资源键，不要按 6 档各写一套文案）。 */
-export function rulerGrainLabel(grain: 0 | 1 | 2 | 3): string {
-  return RULER_GRAIN_LABELS[grain]
-}
-
 /** 单位 → 间隔集（未知编码回落月-天集合：这是斑马唯一覆盖 1..15 的集合）。 */
 export function intervalsForUnit(unit: Unit): readonly number[] {
   return UNIT_INTERVALS[unit] ?? UNIT_INTERVALS[2]
@@ -382,7 +359,7 @@ export const MIN_WEEK_LABEL_PX = 12
 /** 日层"日号+星期"并列的最小日宽（更窄只留日号，星期退到 title）。 */
 export const WEEKDAY_LABEL_MIN_DAY_W = 22
 
-/** 星期标签（与 `gantt/ganttUtil.WEEKDAY_LABELS` 同源；本模块不反向依赖 gantt/ 子目录）。 */
+/** 星期标签（单源在此；gantt/ 不自带一份，也不需要反向依赖 gantt/ 子目录）。 */
 export const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'] as const
 
 /* ── 5. 刻度线疏密（RE §7.3 + `types.ts` tickLines 三档）──────────── */

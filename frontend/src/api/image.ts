@@ -230,14 +230,6 @@ export interface ImageHubAssetView {
   parent_id?: string
 }
 
-/** 章节插图清单条目（ChapterArtList 绑定，T1）。 */
-export interface ChapterArtEntry {
-  chapter?: number
-  asset_id?: string
-  path?: string
-  created_at?: string
-}
-
 /** 画室素材读取：按空间/来源筛选（失败 = 空列表，登记是辅助视图）。 */
 export async function imageHubAssets(space: string, sourceBoard: string, limit: number): Promise<ImageHubAssetView[]> {
   try {
@@ -259,16 +251,6 @@ export async function deleteImageHubAsset(
     return (res && typeof res === 'object' ? res : {}) as { ok?: boolean; file_removed?: boolean; removed_entries?: number; error?: string }
   } catch (err: unknown) {
     return { error: err instanceof Error ? err.message : String(err) }
-  }
-}
-
-/** 章节插图清单读取（失败 = 空列表，不阻断主流程）。 */
-export async function chapterArtList(chapterNum: number): Promise<ChapterArtEntry[]> {
-  try {
-    const res = await appFacade().ChapterArtList(chapterNum)
-    return Array.isArray(res) ? res as unknown as ChapterArtEntry[] : []
-  } catch (_) {
-    return []
   }
 }
 

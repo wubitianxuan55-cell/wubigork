@@ -255,5 +255,3 @@ export const ThemeMenuTrigger: React.FC = () => {
     </Popover>
   )
 }
-
-export default ThemeMenuTrigger

@@ -777,23 +777,6 @@ export function statusLabel(locale: MemLocale | undefined, status: string | unde
   }
 }
 
-export function typeLabel(locale: MemLocale | undefined, type: string | undefined): string {
-  switch (type) {
-    case "user": return t(locale, "tyUser");
-    case "feedback": return t(locale, "tyFeedback");
-    case "project": return t(locale, "tyProject");
-    case "reference": return t(locale, "tyReference");
-    default: return type ?? "";
-  }
-}
-
-export function levelLabel(locale: MemLocale | undefined, entry: { level?: string; workspaceUnknown?: boolean } | null | undefined): string {
-  if (!entry) return "";
-  if (entry.workspaceUnknown || entry.level === "unclaimed") return t(locale, "lvUnclaimed");
-  if (entry.level === "board") return t(locale, "lvBoard");
-  return t(locale, "lvWorkspace");
-}
-
 export function originLabel(locale: MemLocale | undefined, origin: string | undefined): string {
   switch (origin) {
     case "agent": return t(locale, "ogAgent");

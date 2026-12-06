@@ -1,16 +1,21 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
   "entry": [
     "src/gaea/lib/mock/*.ts",
     "src/gaea/lib/mock/office/*.ts",
     "scripts/**/*.mjs",
     "src/**/*.test.ts",
-    "src/**/*.test.tsx"
+    "src/**/*.test.tsx",
+    "src/preview-atlas-main.tsx",
+    "src/wenxue/**/*.{ts,tsx}"
   ],
   "ignore": [
     "src/genui/index.ts",
     "src/gaea/icons.ts",
-    "src/wenxue/**"
+    "src/gaea/contextui/vendor/**",
+    "src/genui/vendor/**",
+    "public/**",
+    "wailsjs/**"
   ]
 }

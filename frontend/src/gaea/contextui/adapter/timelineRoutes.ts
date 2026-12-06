@@ -23,8 +23,6 @@ export interface TimelineBundle {
   live: boolean
 }
 
-export type FactPart = 'head' | 'series' | 'requests' | 'nodes' | 'events' | 'files' | 'commands' | 'spans'
-
 export interface FactWindow {
   requestsTail?: number
   nodesTail?: number

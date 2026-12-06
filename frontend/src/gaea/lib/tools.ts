@@ -20,8 +20,6 @@ import type { DiffRow } from "./diff";
 export {
   TOOL_CARD_OUTPUT_PREVIEW_LINES,
   TOOL_OUTPUT_MAX_PREVIEW_LINES,
-  TOOL_OUTPUT_LINE_WIDTH,
-  TOOL_OUTPUT_PREVIEW_BYTES,
 } from "./outputBudget";
 
 /** Backward-compatible name; now measured in display columns, not UTF-16 units. */

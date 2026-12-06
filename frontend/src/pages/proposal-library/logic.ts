@@ -23,13 +23,6 @@ export interface TreeNode {
   level: number
 }
 
-/** 节点 id → 在 outline 里的下标。 */
-export function indexById<T extends TreeNode>(outline: T[]): Map<number, number> {
-  const m = new Map<number, number>()
-  outline.forEach((n, i) => m.set(n.id, i))
-  return m
-}
-
 /** 某节点是否有直接子节（紧随其后出现更深一级的标题）。 */
 export function hasChildren<T extends TreeNode>(outline: T[], id: number): boolean {
   const i = indexOf(outline, id)

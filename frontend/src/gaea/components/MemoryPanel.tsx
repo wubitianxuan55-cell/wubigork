@@ -25,5 +25,3 @@ export function MemoryPanel() {
     />
   );
 }
-
-export default MemoryPanel;

@@ -56,12 +56,6 @@ export function WorkspaceBadge({ entry, locale, hideCurrent }: LocaleProp & { en
   );
 }
 
-/** 固化标记：小图钉 + 文字（状态徽章已写「已固化」，列表里不重复）。 */
-export function PinMark({ entry, locale }: LocaleProp & { entry: MemEntry }) {
-  if (!entry.pinned) return null;
-  return <span className="mb-badge mb-badge--pin">{t(locale, "stPinned")}</span>;
-}
-
 export interface EntryBadgesProps extends LocaleProp {
   entry: MemEntry;
   /** 多来源列表：每行带来源徽章。 */

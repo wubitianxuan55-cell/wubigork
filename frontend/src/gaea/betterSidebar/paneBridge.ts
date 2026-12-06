@@ -42,8 +42,6 @@ import { allPaneTabs, focusedPaneActive } from '../lib/paneTabs'
 export const PLUGIN_VIEW_PREFIX = 'dsh-better-sidebar:'
 /** gaea 自己画文件预览的类型（host.ts 登记进插件类型注册表）：文件 tab 由 FilePreview 画。 */
 export const GAEA_PREVIEW_KIND = 'gaea-preview'
-/** gaea 的面板类文件类型：kind → 右栏视图 id（dwg / dxf → CAD 图纸，drawio → 图面）。 */
-export const GAEA_FILE_VIEW_KINDS: Readonly<Record<string, string>> = { cad: 'cad', drawio: 'drawio' }
 /** gaea 内置视图 id 与插件页类型的对应：上游 files 页被插件接管，git 是插件自己的页。 */
 const BUILTIN_PAGE_KINDS: Readonly<Record<string, string>> = { files: 'files', git: 'git' }
 

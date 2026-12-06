@@ -43,5 +43,3 @@ export const HuimengMemorySeat: React.FC<{ onClose: () => void }> = ({ onClose }
     </section>
   )
 }
-
-export default HuimengMemorySeat

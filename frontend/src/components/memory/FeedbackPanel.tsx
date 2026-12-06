@@ -570,5 +570,3 @@ export function FeedbackPanel(p: FeedbackPanelProps) {
     </div>
   );
 }
-
-export default FeedbackPanel;

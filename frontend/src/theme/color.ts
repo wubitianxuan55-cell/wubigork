@@ -100,14 +100,6 @@ export function rgba(hex: string, alpha: number): string {
   return `rgba(${r},${g},${b},${clamp01(alpha)})`
 }
 
-export function mixHex(a: string, b: string, weightB: number): string {
-  const pa = hexToRgbTuple(a)
-  const pb = hexToRgbTuple(b)
-  const w = clamp01(weightB)
-  const channels = pa.map((value, index) => Math.round(value * (1 - w) + pb[index] * w))
-  return `#${channels.map((value) => value.toString(16).padStart(2, '0')).join('')}`
-}
-
 function srgbChannel(value: number): number {
   const c = value / 255
   return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4

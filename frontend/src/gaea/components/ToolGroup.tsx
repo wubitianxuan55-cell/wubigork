@@ -81,7 +81,8 @@ export const ToolGroup = memo(function ToolGroup({ tools, onCollapse }: { tools:
 // 调用——运行中的调用保持独立卡（Claude Code 同款：执行中的动作不折叠，
 // 完成后的重复调用才聚合成 "Called X N times"）。
 // 2026-11-18 子代理实弹修复：**委派家族不折叠**（task/run_skill，判定走
-// taskActivity.isDelegationTool 单源）——每个 task 调用是独立的通用智能体
+// taskActivity.isDelegationCall 调用级单源；原先按工具名判定的 isDelegationTool
+// 已无调用方并删除）——每个 task 调用是独立的通用智能体
 //（独立会话/独立结果回投），折叠成「task × N」普通组行会吞掉委派卡渲染
 //（live 状态行/整卡可点开右栏会话）——实弹「对话窗口没有智能体卡」的直接
 // 根因；委派卡另经 Transcript.alternatingSegments 上浮对话流常驻可见。

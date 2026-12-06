@@ -2,8 +2,6 @@
 // 内容自 DeliverablesPanel.tsx 原文件整体迁出，逐字节照搬；行为零变化。
 import type { Translator } from "../../lib/i18n";
 
-export const SPREADSHEET_EXT_RE = /\.(xlsx?|csv|et|ods)$/i;
-
 export function extOf(path: string): string {
   const m = /\.[^.\\/]+$/.exec(path);
   return m ? m[0].toLowerCase() : "";

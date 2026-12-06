@@ -3,7 +3,6 @@
  */
 import { app } from '../gaea/lib/bridge'
 import type { characterlib } from '../../wailsjs/go/models'
-import type { CharacterProgressionData } from '../types'
 
 export type LibraryCharacter = characterlib.Character
 export type ProjectCharacter = characterlib.ProjectCharacter
@@ -65,29 +64,6 @@ export async function deleteCharacter(id: string): Promise<void> {
   return app.CharacterDelete(id)
 }
 
-/** 回写预览中的一条非空冲突：库内与副本都有内容且不同，覆盖与否由用户逐条勾选 */
-export interface ImportFieldConflict {
-  characterId: string
-  characterName: string
-  field: string
-  fieldLabel: string
-  libraryValue: string
-  projectValue: string
-}
-
-/** 回写预览（只读）：import/fill 按既有规则必然发生；conflicts 默认不覆盖 */
-export interface ImportPreview {
-  import: number
-  fill: number
-  conflicts: ImportFieldConflict[]
-}
-
-/** 回写预览：返回将新建/将补空缺的数量与「库内 vs 副本」非空冲突清单 */
-export async function previewProjectImport(): Promise<ImportPreview> {
-  const res = await app.CharacterImportPreview()
-  return res as unknown as ImportPreview
-}
-
 /** 把当前小说项目 characters.json 导入全局库并建立引用（已有角色补空字段）。
  *  overwrites 为用户在预览里逐字段勾选确认的覆盖清单（{角色ID: [字段键]}）；
  *  缺省不覆盖任何非空字段（单向约束）。overwritten=确认覆盖的字段数。 */
@@ -105,29 +81,9 @@ export async function listProjectCharacters(): Promise<ProjectCharacter[]> {
   return res as unknown as ProjectCharacter[]
 }
 
-/** 把库内角色加入当前项目 */
-export async function associateToProject(charID: string, role: string): Promise<void> {
-  return app.CharacterAssociate(charID, role)
-}
-
 /** 把库内角色加入指定小说项目（不改变当前打开的项目） */
 export async function associateToProjectDir(projectDir: string, charID: string, role: string): Promise<void> {
   return app.CharacterAssociateTo(projectDir, charID, role)
-}
-
-/** 更新角色在当前项目的状态（定位/弧线/状态，仅项目内覆盖，不影响全局角色） */
-export async function setProjectState(charID: string, role: string, arcState: string, status: string): Promise<void> {
-  return app.CharacterSetProjectState(charID, role, arcState, status)
-}
-
-/** 更新角色的注入配置（阶段八 8.1：模式/别名/排除词，只落本书 characters.json） */
-export async function setInjectConfig(charID: string, mode: string, aliases: string, excludeHits: string): Promise<void> {
-  return app.CharacterSetInjectConfig(charID, mode, aliases, excludeHits)
-}
-
-/** 状态演进的整表替换（阶段八 8.2：锚点=章节的状态版本，空数组=清空） */
-export async function setProgressions(charID: string, progressions: CharacterProgressionData[]): Promise<void> {
-  return app.CharacterSetProgressions(charID, JSON.stringify(progressions))
 }
 
 /** 把角色从当前项目移除（角色保留在全局库） */
@@ -138,12 +94,6 @@ export async function dissociateFromProject(charID: string): Promise<void> {
 /** 把项目引用物化回 characters.json（小说 Agent 消费） */
 export async function syncProjectCharacters(): Promise<void> {
   return app.CharacterSyncProject()
-}
-
-/** 从角色库随机抽卡（小说角色面板不再自行生成角色） */
-export async function drawRandom(count: number, gender: string, tags: string, chatOnly: boolean): Promise<LibraryCharacter[]> {
-  const res = await app.CharacterDrawRandom(count, gender, tags, chatOnly)
-  return res as unknown as LibraryCharacter[]
 }
 
 /** 一键随机补齐角色空缺内容：只填充空字段、保留已有内容，不依赖小说项目 */

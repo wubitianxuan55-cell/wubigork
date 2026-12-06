@@ -226,7 +226,7 @@ export interface AppAPI {
 
   // ── 伏笔登记（闭环：登记→埋设→回收）──
   // 全量写回 foreshadows.json，手工登记/状态流转/描述编辑/删除的统一入口。
-  // itemsJSON 为 ForeshadowItemData[] 的 JSON 字符串（对齐 Go types.Foreshadow）；
+  // itemsJSON 为伏笔条目数组的 JSON 字符串（对齐 Go types.Foreshadow）；
   // 后端校验 Status ∈ planted/hinted/revealed，空 ID 兜底 manual_ 前缀；
   // AI Analyze 侧按 ID 合并，manual_ 手工条目不会被冲掉。
   SaveForeshadows(itemsJSON: string): Promise<void>
@@ -249,7 +249,7 @@ export interface AppAPI {
   GetEntityRelations(): Promise<unknown>
 
   // ── 一致性深检 ──
-  /** AI 逐章提取状态卡 + 本地跨章比对，合并规则层结果（载荷见 ConsistencyDeepResult） */
+  /** AI 逐章提取状态卡 + 本地跨章比对，合并规则层结果（载荷为一致性深检结果） */
   CheckConsistencyDeep(maxChapters: number): Promise<unknown>
 
   // ── 可视化 ──

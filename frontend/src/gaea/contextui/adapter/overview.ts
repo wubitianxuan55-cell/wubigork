@@ -364,5 +364,3 @@ export function overviewPartValue(view: ContextInsightsView, body: OverviewReque
       return null
   }
 }
-
-export const OVERVIEW_UNGROUPED_KEY = UNGROUPED

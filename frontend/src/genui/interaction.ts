@@ -67,16 +67,6 @@ export function saveBlockState(stateKey: string, state: BlockInteractionState): 
   writeStore(store);
 }
 
-/** 删除单个块的交互值；清空面板时调用，避免下一张表单继承旧答案。 */
-export function clearBlockState(stateKey: string): void {
-  if (stateKey === "") return;
-  const store = readStore();
-  if (!(stateKey in store.blocks)) return;
-  delete store.blocks[stateKey];
-  store.order = store.order.filter((key) => key !== stateKey);
-  writeStore(store);
-}
-
 /** 删除某会话的所有面板交互代（schema key 后缀不同，均按前缀清掉）。 */
 export function clearPanelBlockStates(
   scope: "office" | "wenxue",

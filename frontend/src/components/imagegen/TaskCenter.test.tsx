@@ -8,7 +8,6 @@ import { imageHubAssets, readFileAsDataURL } from '../../api/image'
 vi.mock('../../api/image', () => ({
   imageHubAssets: vi.fn(),
   readFileAsDataURL: vi.fn(),
-  chapterArtList: vi.fn(),
 }))
 
 const imageHubAssetsMock = vi.mocked(imageHubAssets)

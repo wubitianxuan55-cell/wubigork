@@ -93,7 +93,3 @@ export function zoomAtPoint(
 export function rotateBy(view: NetworkView, delta: number): NetworkView {
   return { ...view, rotation: normalizeRotation(view.rotation + delta) };
 }
-
-export function panBy(view: NetworkView, dx: number, dy: number): NetworkView {
-  return { ...view, panX: view.panX + dx, panY: view.panY + dy };
-}

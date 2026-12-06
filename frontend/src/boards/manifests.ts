@@ -364,7 +364,6 @@ export function getActiveIndependentBoards(): BoardManifest[] {
 }
 export function getActiveNavigateWhitelist(): string[] { return deriveNavigateWhitelist(activeBoards) }
 export function getActiveShortcutMap(): Record<string, string> { return deriveShortcutMap(activeBoards) }
-export function getActiveProjectAnchorId(): string { return deriveProjectAnchorId(activeBoards) }
 export function getActiveBoard(id: string): BoardManifest | undefined { return deriveBoard(activeBoards, id) }
 export function activeBoardLabel(id: string): string { return deriveBoardLabel(activeBoards, id) }
 

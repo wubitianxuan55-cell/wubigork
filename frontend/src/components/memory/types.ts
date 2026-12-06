@@ -9,9 +9,6 @@
 /** 板块键（与后端 mnemo.Boards 一致）。 */
 export type MemSourceKey = "office" | "wenxue" | "huimeng" | "chat";
 
-/** 条目状态：active / pinned / invalid / archived；详情里的旧版本为 history。 */
-export type MemStatus = "active" | "pinned" | "invalid" | "archived" | "history";
-
 /** 与各板块 i18n 的 Locale 同值；挂载方把自己的 locale 传进来。 */
 export type MemLocale = "zh" | "en" | "zh-TW";
 

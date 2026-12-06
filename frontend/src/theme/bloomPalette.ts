@@ -243,14 +243,6 @@ export const FEATURED_THEME_PRESETS = THEME_PRESETS.filter((preset) => preset.fe
 export const FEATURED_THEME_KEYS = FEATURED_THEME_PRESETS.map((preset) => preset.key)
 export const THEME_PRESET_KEYS = THEME_PRESETS.map((preset) => preset.key)
 
-export const THEME_PRESET_COLORS = Object.fromEntries(
-  THEME_PRESETS.map((preset) => [preset.key, preset.color]),
-) as Record<ThemePreset, string>
-
-export const THEME_PRESET_LABELS = Object.fromEntries(
-  THEME_PRESETS.map((preset) => [preset.key, preset.label]),
-) as Record<ThemePreset, string>
-
 export function isThemePreset(value: unknown): value is ThemePreset {
   return typeof value === 'string' && THEME_PRESET_KEYS.includes(value as ThemePreset)
 }

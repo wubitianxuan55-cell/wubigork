@@ -203,15 +203,6 @@ export function straighten(
   return { project: { ...project, tasks, reviews: nextReviews }, changed, frozen: false }
 }
 
-/**
- * 前锋线所在的工作日：最新一期检视的 `at`（没有检视则 null）。
- * 横道图/网络图按此画竖线——线在哪，就说明"我们现在站在哪一天看计划"。
- */
-export function frontlineWorkday(project: SchedProject): number | null {
-  const r = latestReview(project)
-  return r ? r.at : null
-}
-
 /** 该期的计划应完成量 vs 实际完成量（斑马「当期/累计」两列的口径） */
 export interface ReviewProgress {
   at: number
