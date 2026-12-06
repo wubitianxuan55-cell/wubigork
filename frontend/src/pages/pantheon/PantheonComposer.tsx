@@ -829,6 +829,10 @@ export const PantheonComposer: React.FC<Props> = ({
           {agents.map((agent) => {
             const active = selected.includes(agent.id)
             const imageIncompatible = attachments.length > 0 && !supportsImageAttachment(agent)
+            // chip 不用 disabled 属性、改 aria-disabled + onClick 自判：离线席位 chip 里
+            // 挂着「设置路径」入口，disabled 的按钮不向自身和后代派发 click，那条入口在
+            // 真实窗口里点不动（2026-12-06 审计 FE8-01；jsdom 的 fireEvent 不模拟这条语义，
+            // 测试一直是绿的）。
             return (
               <button
                 key={agent.id}
@@ -836,8 +840,9 @@ export const PantheonComposer: React.FC<Props> = ({
                 data-testid={`pantheon-agent-${agent.id}`}
                 aria-pressed={active}
                 className={`pantheon-seat-chip${active ? ' is-selected' : ''}${agent.available ? '' : ' is-disabled'}`}
-                disabled={!agent.available || busy}
+                aria-disabled={!agent.available || busy}
                 onClick={() => {
+                  if (!agent.available || busy) return
                   if (imageIncompatible && !active) {
                     setAttachmentError(`${agent.name} 不支持当前图片附件`)
                     return

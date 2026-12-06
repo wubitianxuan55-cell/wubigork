@@ -1731,7 +1731,17 @@ describe('PantheonPage', () => {
     fireEvent.click(await screen.findByTestId('pantheon-agent-mini-codex'))
     expect(screen.queryByLabelText('Agent 可执行文件路径')).toBeNull()
     fireEvent.click(await screen.findByTestId('pantheon-welcome-start'))
-    fireEvent.click(await screen.findByTestId('pantheon-agent-config-codex'))
+    // 2026-12-06 审计 FE8-01：「设置路径」曾嵌在 disabled 的席位 chip 里——disabled 的
+    // 按钮不向自身和后代派发 click，真实窗口里点不动（jsdom 不模拟这条语义，所以
+    // 直接 fireEvent 的断言一直是绿的）。钉结构：入口的祖先里不得有 disabled 按钮；
+    // 离线席位本身用 aria-disabled 表达，点了也不切换。
+    const config = await screen.findByTestId('pantheon-agent-config-codex')
+    expect(config.closest('button[disabled]')).toBeNull()
+    const chip = screen.getByTestId('pantheon-agent-codex')
+    expect(chip.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(chip)
+    expect(chip.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(config)
     const input = await screen.findByLabelText('Agent 可执行文件路径')
     fireEvent.change(input, { target: { value: 'C:\\Tools\\codex.exe' } })
     fireEvent.click(screen.getByRole('button', { name: '保存路径' }))
