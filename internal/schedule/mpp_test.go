@@ -560,3 +560,83 @@ func TestMppRealSamples2013(t *testing.T) {
 		t.Skip("2013+ 真机样本不存在(C:\\AI\\re\\mpp2013 未就位)")
 	}
 }
+
+// TestMppPrimitivesBoundsChecked 字节原语越界返零不 panic(审计 SC1-06;
+// mppF64/mppTimestamp 原有此防御,I16/U16/I32/I24 补齐)。
+func TestMppPrimitivesBoundsChecked(t *testing.T) {
+	if mppI16([]byte{0x01}, 0) != 0 || mppI16(nil, 0) != 0 {
+		t.Fatal("mppI16 短行应返 0")
+	}
+	if mppU16([]byte{0x01}, 0) != 0 || mppU16(nil, 5) != 0 {
+		t.Fatal("mppU16 短行应返 0")
+	}
+	if mppI32([]byte{1, 2, 3}, 0) != 0 || mppI32(nil, 0) != 0 {
+		t.Fatal("mppI32 短行应返 0")
+	}
+	if mppI24([]byte{1, 2}, 0) != 0 || mppI24(nil, 0) != 0 {
+		t.Fatal("mppI24 短行应返 0")
+	}
+	// 边界内正常读取不受影响
+	b := []byte{0x34, 0x12, 0, 0}
+	if mppI32(b, 0) != 0x1234 {
+		t.Fatalf("边界内读取错误: %d", mppI32(b, 0))
+	}
+}
+
+// TestMppParseTasksShortRowsNoPanic 2013+ 布局(taskOutlineOff=172、
+// taskMinRow=206)下,155~173 字节的行过幻影行过滤后走到 outline 读取——
+// 原语无边界检查时这里 panic(审计 SC1-06 的可达路径②);删除标记行只带
+// 1 字节 uid 是可达路径①。现都应安静跳过/返零,完整行照常解析。
+func TestMppParseTasksShortRowsNoPanic(t *testing.T) {
+	lay := mppLayoutFor(mpp14, 15) // 2013+ 变体
+	if lay.taskOutlineOff != 172 || lay.taskMinRow != 206 {
+		t.Fatalf("布局表变动,用例前提失效: outline=%d minRow=%d", lay.taskOutlineOff, lay.taskMinRow)
+	}
+	short := make([]byte, 160) // 160*100 > 206*75:过幻影行过滤,outline 越界
+	pi32(short, 0, 9001)
+	pi32(short, 4, 9001)
+	deleted := []byte{0x2A} // 1 字节删除标记行:连 uid 都放不下
+	full := make([]byte, 256)
+	pi32(full, 0, 9002)
+	pi32(full, 4, 9002)
+	items := []struct {
+		byte8 byte
+		flags int32
+		row   []byte
+	}{
+		{0, 0, nil}, {0, 0, nil}, {0, 0, nil}, // 任务表前 3 条非任务
+		{0, 0x02, deleted}, // ①删除标记行,行长 1
+		{0, 0, short},      // ②过过滤但 outline 越界
+		{0, 0, full},
+	}
+	meta, data := mppFixedMetaOf(lay.taskMetaItem, items, 0)
+	streams := map[string][]byte{
+		"   114/TBkndTask/FixedMeta": meta,
+		"   114/TBkndTask/FixedData": data,
+	}
+	tasks, err := mppParseTasks(streams, "   114", mpp14, lay, 0)
+	if err != nil {
+		t.Fatalf("短行解析不应报错: %v", err)
+	}
+	var gotDeleted, gotShort, gotFull bool
+	for _, tk := range tasks {
+		if tk.deleted && tk.uid == 0x2A {
+			t.Fatal("1 字节删除行应被跳过,不该读出 uid")
+		}
+		if tk.deleted {
+			gotDeleted = true
+		}
+		if tk.uid == 9001 && !tk.deleted {
+			gotShort = true
+			if tk.outline != 0 {
+				t.Fatalf("短行 outline 越界应返 0,得到 %d", tk.outline)
+			}
+		}
+		if tk.uid == 9002 {
+			gotFull = true
+		}
+	}
+	if gotDeleted || !gotShort || !gotFull {
+		t.Fatalf("行集不符: deleted=%v short=%v full=%v (tasks=%d)", gotDeleted, gotShort, gotFull, len(tasks))
+	}
+}

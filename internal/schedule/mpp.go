@@ -33,7 +33,16 @@ import (
 // ── 入口 ───────────────────────────────────────────────────────────
 
 // ParseMpp 解析 .mpp 二进制(OLE2/CFB)为进度计划模型。
-func ParseMpp(data []byte) (Project, error) {
+func ParseMpp(data []byte) (project Project, err error) {
+	// 行长由文件内 FixedMeta 偏移决定,损坏/恶意文件可构造出越过字段表兜底
+	// 的形状;入口 defer 兜底转可读错误(与 ImportXlsx 的 GO-2026-6452 防线
+	// 同款,审计 SC1-06)。
+	defer func() {
+		if r := recover(); r != nil {
+			project = Project{}
+			err = fmt.Errorf("MPP 解析失败(文档结构异常): %v", r)
+		}
+	}()
 	streams, projDir, err := mppOpenStreams(data)
 	if err != nil {
 		return Project{}, err
@@ -255,7 +264,10 @@ func mppParseTasks(streams map[string][]byte, projDir string, v mppVersion, lay 
 			continue
 		}
 		if meta.flags&0x02 != 0 { // 已删除:uid 占位(子行父指针校验用)
-			tasks = append(tasks, &mppTask{uid: int64(mppI16(row, 0)), deleted: true})
+			if len(row) < 4 { // 连 uid 都放不下:与主路径同读 I32 前先跳(审计 SC1-06)
+				continue
+			}
+			tasks = append(tasks, &mppTask{uid: int64(mppI32(row, 0)), deleted: true})
 			continue
 		}
 		if len(row) == 8 { // null 占位任务
@@ -280,7 +292,7 @@ func mppParseTasks(streams map[string][]byte, projDir string, v mppVersion, lay 
 		if lay.taskParentOff >= 0 {
 			t.parentUID = int64(mppI32(row, lay.taskParentOff))
 		}
-		if lay.taskOutlineOff >= 0 {
+		if lay.taskOutlineOff >= 0 && lay.taskOutlineOff+2 <= len(row) {
 			t.outline = int(mppI16(row, lay.taskOutlineOff))
 		}
 		t.name = taskVar.unicode(t.uid, lay.taskNameKey)

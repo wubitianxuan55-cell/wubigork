@@ -246,12 +246,35 @@ func mppFixedRowsEvenly(metaRaw, dataRaw []byte, itemSize, rowSize int, mask byt
 
 // ── 字节原语(全小端;时间戳/百分比口径蒸馏自 MPPUtility) ────────────
 
-func mppI16(b []byte, off int) int16  { return int16(binary.LittleEndian.Uint16(b[off:])) }
-func mppU16(b []byte, off int) uint16 { return binary.LittleEndian.Uint16(b[off:]) }
-func mppI32(b []byte, off int) int32  { return int32(binary.LittleEndian.Uint32(b[off:])) }
+// 越界返零与 mppF64/mppTimestamp 同款：行长由文件内 FixedMeta 偏移决定，
+// 损坏/恶意文件可构造短行，越界读 panic 会以绑定错误原文抛给用户
+// （2026-12 审计 SC1-06；ParseMpp 入口另有 recover 兜底）。
+func mppI16(b []byte, off int) int16 {
+	if off+2 > len(b) {
+		return 0
+	}
+	return int16(binary.LittleEndian.Uint16(b[off:]))
+}
+
+func mppU16(b []byte, off int) uint16 {
+	if off+2 > len(b) {
+		return 0
+	}
+	return binary.LittleEndian.Uint16(b[off:])
+}
+
+func mppI32(b []byte, off int) int32 {
+	if off+4 > len(b) {
+		return 0
+	}
+	return int32(binary.LittleEndian.Uint32(b[off:]))
+}
 
 // mppI24 三字节小端整数(VarMeta9 的 uniqueID,高位补 0)。
 func mppI24(b []byte, off int) int32 {
+	if off+3 > len(b) {
+		return 0
+	}
 	return int32(uint32(b[off]) | uint32(b[off+1])<<8 | uint32(b[off+2])<<16)
 }
 
