@@ -14,7 +14,12 @@ func TestLoaderParsesTestdataSkill(t *testing.T) {
 	if len(list) == 0 {
 		t.Fatal("未能加载任何技能")
 	}
-	sk := l.Get("demo-skill")
+	var sk *Skill
+	for i := range list {
+		if list[i].Name == "demo-skill" {
+			sk = &list[i]
+		}
+	}
 	if sk == nil {
 		t.Fatal("demo-skill 未加载")
 	}

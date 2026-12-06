@@ -24,11 +24,10 @@ applies_to: [chapter, outline]
 `
 	os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(content), 0644)
 
-	// 加载
-	loader := NewLoader(dir)
-	skill := loader.Get("test-style")
-	if skill == nil {
-		t.Fatal("skill should be found")
+	// 解析
+	skill, err := parseSkillFile(filepath.Join(skillDir, "SKILL.md"))
+	if err != nil {
+		t.Fatalf("parseSkillFile: %v", err)
 	}
 	if skill.Name != "test-style" {
 		t.Errorf("Name = %q, want %q", skill.Name, "test-style")
@@ -54,7 +53,7 @@ func TestNoFrontmatter(t *testing.T) {
 	os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("没有 frontmatter，直接正文"), 0644)
 
 	loader := NewLoader(dir)
-	if skill := loader.Get("bad-skill"); skill != nil {
+	if len(loader.List()) != 0 {
 		t.Error("skill without frontmatter should not be loaded")
 	}
 }
@@ -68,53 +67,6 @@ func TestListAllSkills(t *testing.T) {
 	skills := loader.List()
 	if len(skills) != 2 {
 		t.Errorf("List() returned %d skills, want 2", len(skills))
-	}
-}
-
-func TestFilterByAppliesTo(t *testing.T) {
-	dir := t.TempDir()
-	makeSkill(t, dir, "chapter-only", "仅章节", "1.0", "chapter")
-	makeSkill(t, dir, "outline-only", "仅大纲", "1.0", "outline")
-	makeSkill(t, dir, "both", "两者", "1.0", "chapter", "outline")
-
-	loader := NewLoader(dir)
-
-	chapterSkills := loader.FilterByAppliesTo("chapter")
-	if len(chapterSkills) != 2 {
-		t.Errorf("chapter skills = %d, want 2", len(chapterSkills))
-	}
-
-	outlineSkills := loader.FilterByAppliesTo("outline")
-	if len(outlineSkills) != 2 {
-		t.Errorf("outline skills = %d, want 2", len(outlineSkills))
-	}
-}
-
-func TestInjectSkill(t *testing.T) {
-	dir := t.TempDir()
-	makeSkill(t, dir, "inject-test", "注入测试", "1.0", "chapter")
-
-	loader := NewLoader(dir)
-	base := "你是一位小说作家。"
-
-	result := loader.InjectSkill(base, "inject-test")
-	if !strings.Contains(result, base) {
-		t.Error("injected prompt should start with base prompt")
-	}
-	if !strings.Contains(result, "inject-test") {
-		t.Error("injected prompt should contain skill name")
-	}
-	if !strings.Contains(result, "写作指导") {
-		t.Error("injected prompt should contain 写作指导 header")
-	}
-}
-
-func TestInjectSkillMissing(t *testing.T) {
-	loader := NewLoader("")
-	base := "你是一位小说作家。"
-	result := loader.InjectSkill(base, "nonexistent")
-	if result != base {
-		t.Errorf("injecting nonexistent skill should return base unchanged, got %q", result)
 	}
 }
 

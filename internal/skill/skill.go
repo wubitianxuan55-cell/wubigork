@@ -17,7 +17,9 @@ type Skill struct {
 	Path        string   `json:"path"`
 }
 
-// Loader Skill 加载器
+// Loader 扫描技能目录（每个直接子目录一份 SKILL.md）并列表。现役消费方只有
+// ListSkills 绑定（上下文视图「技能」行、SkillModal）；按适用范围过滤与
+// 注入 prompt 两个方法随小说编制链退役已无调用方，2026-12-06 审计 SC1-09 清掉。
 type Loader struct {
 	skills map[string]*Skill // name → Skill
 }
@@ -49,11 +51,6 @@ func (l *Loader) scan(dir string) {
 	}
 }
 
-// Get 按名称获取 Skill
-func (l *Loader) Get(name string) *Skill {
-	return l.skills[name]
-}
-
 // List 列出所有 Skill 的名称和描述
 func (l *Loader) List() []Skill {
 	var result []Skill
@@ -66,43 +63,6 @@ func (l *Loader) List() []Skill {
 		})
 	}
 	return result
-}
-
-// FilterByAppliesTo 按适用范围过滤
-func (l *Loader) FilterByAppliesTo(target string) []*Skill {
-	var result []*Skill
-	for _, s := range l.skills {
-		for _, a := range s.AppliesTo {
-			if a == target {
-				result = append(result, s)
-				break
-			}
-		}
-	}
-	return result
-}
-
-// InjectSkill 将 Skill 内容追加到 system prompt 后
-func (l *Loader) InjectSkill(basePrompt string, skillNames ...string) string {
-	if len(skillNames) == 0 {
-		return basePrompt
-	}
-
-	var sb strings.Builder
-	sb.WriteString(basePrompt)
-
-	for _, name := range skillNames {
-		s := l.Get(name)
-		if s == nil {
-			continue
-		}
-		sb.WriteString("\n\n---\n## 写作指导: ")
-		sb.WriteString(s.Name)
-		sb.WriteString("\n")
-		sb.WriteString(s.Body)
-	}
-
-	return sb.String()
 }
 
 // ── 内部解析 ────────────────────────────────────────────────
@@ -120,8 +80,6 @@ func parseSkillFile(path string) (*Skill, error) {
 	if !strings.HasPrefix(content, "---\n") {
 		return nil, fmt.Errorf("SKILL.md 缺少 YAML frontmatter")
 	}
-
-	// 找到第二个 ---
 
 	// 找到第二个 ---
 	rest := content[4:] // 跳过第一个 "---\n"
