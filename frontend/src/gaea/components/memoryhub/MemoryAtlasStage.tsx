@@ -1,31 +1,24 @@
 /**
  * MemoryAtlasStage —— 3D「活体脑」场景（three.js / WebGL）。
  *
- * 2026-11-29 起只给语音板块的脑球当视觉底座（voice/components/
- * VoiceMemoryBrainLayer：相位 / 音频脉冲通道，不传记忆节点）。记忆中枢的
- * 「旧星图」已随记忆体系从零重建退役，中枢改用神经网络视图。
+ * 唯一的挂载方是语音板块的脑球（voice/components/VoiceMemoryBrainLayer：
+ * 相位 / 音频脉冲通道）。记忆中枢的「旧星图」2026-11-29 随记忆体系从零重建
+ * 退役，中枢改用神经网络视图；旧星图的记忆节点层（大光点 / 关系线 / 选中环 /
+ * 悬浮提示）、atlasTypes / atlasConfig 与近两千行页面样式已于 2026-12-06 审计
+ * FE3-01 清掉——本文件现在只有脑壳本身。
  *
  * 中间不是贴图、不是 2D 剪影，也不是 Canvas 伪 3D：它加载的是 NIH 3D
  * 「Detailed Human Brain Model」的 18,511 顶点真实脑网格（CC BY 4.0），
  * 用 GPU 渲染成「发光脑壳 + 脑回线框 + 顶点粒子」三层，任何角度旋转都是
- * 同一个 3D 脑。左右半球按 x<0 / x>0 分色；传入 GraphNode 时才有大光点，
- * 点击/悬浮用 three Raycaster，不伪造条目。
+ * 同一个 3D 脑，左右半球按 x<0 / x>0 分色。可拖拽旋转、滚轮缩放。
  *
  * 性能：26,265 三角面 + 43k 棱 + 18.5k 粒子全部走 GPU；DPR 上限 1.5，
  * 页面不可见时停画。3D 依赖只在挂载方懒加载。
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { DOMAIN_COLORS, DOMAIN_LABELS } from "../../lib/domainColors";
 import { resolveThemeColor } from "../../../utils/theme";
-import type { GraphLink, GraphNode } from "./atlasTypes";
-import { ATLAS_NODE_LIMIT } from "./atlasConfig";
 import { decodeBrainMesh } from "./brainMeshDecoder";
-
-interface RingGeometry {
-  left: THREE.Vector3[];
-  right: THREE.Vector3[];
-}
 
 interface VoiceVisuals {
   pointMat: THREE.PointsMaterial;
@@ -43,46 +36,22 @@ interface SceneState {
   scene: THREE.Scene | null;
   camera: THREE.PerspectiveCamera | null;
   brainGroup: THREE.Group | null;
-  nodeGroup: THREE.Group | null;
   platformGroup: THREE.Group | null;
   orbitGroup: THREE.Group | null;
   points: THREE.Points | null;
-  nodeSprites: THREE.Sprite[];
-  ringSprite: THREE.Sprite | null;
-  surfaces: RingGeometry | null;
   paused: boolean;
   autoRotate: boolean;
   showRings: boolean;
   showDust: boolean;
   visible: boolean;
   dragging: boolean;
-  dragMoved: boolean;
   lastX: number;
   lastY: number;
-  pointerX: number;
-  pointerY: number;
-  selectedId: string | null;
-  resetFrames: number;
   voiceVisuals: VoiceVisuals | null;
 }
 
-const FALLBACK_TYPE_COLOR = "var(--gaea-chart-muted)";
 const GOLD_HEX = "var(--gaea-chart-3)";
 const VIOLET_HEX = "var(--gaea-chart-5)";
-const WHITE_HEX = "var(--gaea-ink-primary)";
-
-function hashString(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-function isRightBrain(t: string): boolean {
-  return t === "profile" || t === "whisper" || t === "digitallife" || t === "database";
-}
 
 function makeGlowTexture(size = 64): THREE.CanvasTexture {
   const c = document.createElement("canvas");
@@ -98,29 +67,6 @@ function makeGlowTexture(size = 64): THREE.CanvasTexture {
   grad.addColorStop(1, "transparent");
   g.fillStyle = grad;
   g.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeRingTexture(size = 96): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = size;
-  c.height = size;
-  const g = c.getContext("2d")!;
-  const ink = resolveThemeColor("var(--gaea-ink-primary)");
-  g.strokeStyle = ink;
-  g.lineWidth = 3;
-  g.beginPath();
-  g.arc(size / 2, size / 2, size * 0.38, 0, Math.PI * 2);
-  g.stroke();
-  g.globalAlpha = 0.25;
-  g.strokeStyle = ink;
-  g.lineWidth = 1;
-  g.beginPath();
-  g.arc(size / 2, size / 2, size * 0.46, 0, Math.PI * 2);
-  g.stroke();
-  g.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -176,27 +122,11 @@ function makeBeamTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-let cachedNodeGlow: THREE.CanvasTexture | null = null;
-let cachedNodeRing: THREE.CanvasTexture | null = null;
-const nodeGlowTexture = () => (cachedNodeGlow ??= makeGlowTexture());
-const nodeRingTexture = () => (cachedNodeRing ??= makeRingTexture());
-
-function pickColor(node: GraphNode, right: boolean): THREE.Color {
-  const domain = new THREE.Color(resolveThemeColor(DOMAIN_COLORS[node.type] ?? FALLBACK_TYPE_COLOR));
-  const hemi = new THREE.Color(resolveThemeColor(right ? VIOLET_HEX : GOLD_HEX));
-  return domain.lerp(hemi, 0.32);
-}
-
 export interface MemoryAtlasStageProps {
-  nodes: GraphNode[];
-  links: GraphLink[];
-  selectedId?: string | null;
   paused?: boolean;
   autoRotate?: boolean;
-  resetSignal?: number;
   showRings?: boolean;
   showDust?: boolean;
-  onSelect?: (id: string | null) => void;
   voicePhase?: "idle" | "listening" | "thinking" | "speaking" | "interrupted" | "error";
   voiceConnected?: boolean;
   voiceLevelRef?: { current: number };
@@ -206,15 +136,10 @@ export interface MemoryAtlasStageProps {
 
 export function MemoryAtlasStage(p: MemoryAtlasStageProps) {
   const {
-    nodes,
-    links,
-    selectedId = null,
     paused = false,
     autoRotate = true,
-    resetSignal = 0,
     showRings = true,
     showDust = true,
-    onSelect,
     voicePhase,
     voiceConnected = false,
     voiceLevelRef,
@@ -223,13 +148,6 @@ export function MemoryAtlasStage(p: MemoryAtlasStageProps) {
   } = p;
 
   const wrapRef = useRef<HTMLDivElement>(null);
-  const tooltipRef = useRef<HTMLDivElement>(null);
-  const [hover, setHover] = useState<{ id: string; name: string; type: string } | null>(null);
-  const [ready, setReady] = useState(false);
-  const onSelectRef = useRef(onSelect);
-  onSelectRef.current = onSelect;
-  const nodesRef = useRef(nodes);
-  nodesRef.current = nodes;
   const voiceInputRef = useRef({
     phase: voicePhase,
     connected: voiceConnected,
@@ -250,26 +168,17 @@ export function MemoryAtlasStage(p: MemoryAtlasStageProps) {
     scene: null,
     camera: null,
     brainGroup: null,
-    nodeGroup: null,
     platformGroup: null,
     orbitGroup: null,
     points: null,
-    nodeSprites: [],
-    ringSprite: null,
-    surfaces: null,
     paused,
     autoRotate,
     showRings,
     showDust,
     visible: true,
     dragging: false,
-    dragMoved: false,
     lastX: 0,
     lastY: 0,
-    pointerX: 0,
-    pointerY: 0,
-    selectedId,
-    resetFrames: 0,
     voiceVisuals: null,
   });
 
@@ -282,17 +191,7 @@ export function MemoryAtlasStage(p: MemoryAtlasStageProps) {
     s.showDust = showDust;
     if (s.orbitGroup) s.orbitGroup.visible = showRings;
     if (s.points) s.points.visible = showDust;
-    if (paused) {
-      setHover(null);
-      s.selectedId = selectedId;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, autoRotate, showRings, showDust]);
-
-  useEffect(() => {
-    if (resetSignal <= 0) return;
-    stateRef.current.resetFrames = 34;
-  }, [resetSignal]);
 
   // 场景构建（只做一次）
   useEffect(() => {
@@ -485,21 +384,6 @@ export function MemoryAtlasStage(p: MemoryAtlasStageProps) {
     scene.add(brainGroup);
     s.brainGroup = brainGroup;
 
-    // 节点落点：正面（+z）且明暗足够的顶点
-    const left: THREE.Vector3[] = [];
-    const right: THREE.Vector3[] = [];
-    for (let i = 0; i < V; i++) {
-      if (mesh.shade[i] < 0.55 || mesh.pos[i * 3 + 2] < 0.05) continue;
-      const v = new THREE.Vector3(mesh.pos[i * 3], mesh.pos[i * 3 + 1], mesh.pos[i * 3 + 2]);
-      if (v.x < 0) left.push(v);
-      else right.push(v);
-    }
-    s.surfaces = {
-      left: left.length ? left : [...Array(Math.min(300, V))].map((_, i) => new THREE.Vector3(mesh.pos[i * 3], mesh.pos[i * 3 + 1], mesh.pos[i * 3 + 2])),
-      right: right.length ? right : [],
-    };
-    if (s.surfaces.right.length === 0) s.surfaces.right = s.surfaces.left;
-
     // 背景星点
     const starPos = new Float32Array(360 * 3);
     for (let i = 0; i < 360; i++) {
@@ -644,73 +528,35 @@ export function MemoryAtlasStage(p: MemoryAtlasStageProps) {
       disc.material.map,
       beam.material.map,
     ].filter((texture): texture is THREE.Texture => Boolean(texture));
-    setReady(true);
     onReadyRef.current?.();
 
-    // ── 交互 ──────────────────────────────────────────────
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
+    // ── 交互：拖拽旋转 / 滚轮缩放（光标形态由 .atlas-canvas / :active 两条规则给）──
     const canvas = renderer.domElement;
-
-    const hitNode = (clientX: number, clientY: number): THREE.Sprite | null => {
-      const rect = canvas.getBoundingClientRect();
-      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(s.nodeSprites, false);
-      return (hits[0]?.object as THREE.Sprite) ?? null;
-    };
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       s.dragging = true;
-      s.dragMoved = false;
       s.lastX = e.clientX;
       s.lastY = e.clientY;
       canvas.setPointerCapture?.(e.pointerId);
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      s.pointerX = e.clientX;
-      s.pointerY = e.clientY;
-      if (s.dragging) {
-        const dx = e.clientX - s.lastX;
-        const dy = e.clientY - s.lastY;
-        if (Math.abs(dx) + Math.abs(dy) > 2) s.dragMoved = true;
-        if (s.brainGroup) {
-          s.brainGroup.rotation.y += dx * 0.006;
-          s.brainGroup.rotation.x = Math.max(-0.55, Math.min(0.55, s.brainGroup.rotation.x + dy * 0.004));
-        }
-        s.lastX = e.clientX;
-        s.lastY = e.clientY;
-        return;
+      if (!s.dragging) return;
+      const dx = e.clientX - s.lastX;
+      const dy = e.clientY - s.lastY;
+      if (s.brainGroup) {
+        s.brainGroup.rotation.y += dx * 0.006;
+        s.brainGroup.rotation.x = Math.max(-0.55, Math.min(0.55, s.brainGroup.rotation.x + dy * 0.004));
       }
-      const sprite = hitNode(e.clientX, e.clientY);
-      const id = (sprite?.userData.id as string | undefined) ?? null;
-      setHover((prev) => {
-        if (!sprite) return prev === null ? prev : null;
-        if (prev && prev.id === id) return prev;
-        return {
-          id: id ?? "",
-          name: (sprite.userData.name as string) ?? "",
-          type: (sprite.userData.type as string) ?? "",
-        };
-      });
-      canvas.style.cursor = sprite ? "pointer" : "grab";
+      s.lastX = e.clientX;
+      s.lastY = e.clientY;
     };
 
     const onPointerUp = (e: PointerEvent) => {
       if (!s.dragging) return;
       s.dragging = false;
       try { canvas.releasePointerCapture?.(e.pointerId); } catch { /* ignore */ }
-      if (!s.dragMoved) {
-        const sprite = hitNode(e.clientX, e.clientY);
-        onSelectRef.current?.((sprite?.userData.id as string | undefined) ?? null);
-      }
-    };
-
-    const onPointerLeave = () => {
-      if (!s.dragging) setHover(null);
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -723,7 +569,6 @@ export function MemoryAtlasStage(p: MemoryAtlasStageProps) {
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
     canvas.addEventListener("pointercancel", onPointerUp);
-    canvas.addEventListener("pointerleave", onPointerLeave);
     canvas.addEventListener("wheel", onWheel, { passive: false });
 
     // ── 渲染循环 ──────────────────────────────────────────
@@ -741,13 +586,6 @@ export function MemoryAtlasStage(p: MemoryAtlasStageProps) {
         if (s.platformGroup) s.platformGroup.rotation.y += dt * 0.00003;
         if (s.orbitGroup) s.orbitGroup.rotation.y += dt * 0.00002;
       }
-      if (s.resetFrames > 0 && s.brainGroup) {
-        s.brainGroup.rotation.y += (0 - s.brainGroup.rotation.y) * 0.12;
-        s.brainGroup.rotation.x += (0 - s.brainGroup.rotation.x) * 0.12;
-        camera.position.z += (baseCameraZ - camera.position.z) * 0.12;
-        s.resetFrames -= 1;
-      }
-
       if (s.voiceVisuals) {
         const voice = voiceInputRef.current;
         const visuals = s.voiceVisuals;
@@ -816,7 +654,6 @@ export function MemoryAtlasStage(p: MemoryAtlasStageProps) {
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointercancel", onPointerUp);
-      canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("wheel", onWheel);
       scene.traverse((obj) => {
         const m = obj as THREE.Mesh;
@@ -834,153 +671,12 @@ export function MemoryAtlasStage(p: MemoryAtlasStageProps) {
       s.scene = null;
       s.camera = null;
       s.brainGroup = null;
-      s.nodeGroup = null;
       s.platformGroup = null;
       s.orbitGroup = null;
       s.points = null;
-      s.surfaces = null;
       s.voiceVisuals = null;
     };
   }, []);
 
-  // 真实记忆节点层（随 nodes/links 重建）
-  useEffect(() => {
-    const s = stateRef.current;
-    if (!ready || !s.brainGroup || !s.surfaces) return;
-    if (s.nodeGroup) {
-      s.brainGroup.remove(s.nodeGroup);
-      s.nodeGroup.traverse((obj) => {
-        const m = obj as THREE.Mesh;
-        m.geometry?.dispose?.();
-        const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-        if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-        else mat?.dispose?.();
-      });
-      s.nodeGroup = null;
-    }
-    const group = new THREE.Group();
-    s.nodeGroup = group;
-    s.brainGroup.add(group);
-    s.nodeSprites = [];
-
-    const glowTex = nodeGlowTexture();
-    const ringTex = nodeRingTexture();
-    const nodeColors = new Map<string, THREE.Color>();
-    const used = nodes.slice(0, ATLAS_NODE_LIMIT);
-    for (const node of used) {
-      const right = isRightBrain(node.type);
-      const pool = right ? s.surfaces.right : s.surfaces.left;
-      if (pool.length === 0) continue;
-      const base = pool[hashString(node.id || node.name || "") % pool.length];
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: glowTex,
-        color: pickColor(node, right),
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        depthTest: false,
-      }));
-      sprite.position.copy(base);
-      sprite.scale.setScalar(0.11 + Math.max(0, Math.min(1.4, node.val ?? 1)) * 0.025);
-      sprite.userData.id = node.id;
-      sprite.userData.name = node.name;
-      sprite.userData.type = node.type;
-      sprite.userData.val = Math.max(0, Math.min(1.4, node.val ?? 1));
-      sprite.renderOrder = 10;
-      group.add(sprite);
-      s.nodeSprites.push(sprite);
-      nodeColors.set(node.id, sprite.material.color.clone());
-    }
-
-    // 真实关系线
-    const positions: number[] = [];
-    const colors: number[] = [];
-    const byId = new Map(s.nodeSprites.map((sp) => [sp.userData.id as string, sp]));
-    for (const link of links) {
-      const a = byId.get(String(link.source));
-      const b = byId.get(String(link.target));
-      if (!a || !b) continue;
-      positions.push(a.position.x, a.position.y, a.position.z, b.position.x, b.position.y, b.position.z);
-      const ca = nodeColors.get(a.userData.id as string) ?? new THREE.Color(resolveThemeColor(WHITE_HEX));
-      const cb = nodeColors.get(b.userData.id as string) ?? new THREE.Color(resolveThemeColor(WHITE_HEX));
-      const c = ca.clone().lerp(cb, 0.5);
-      colors.push(c.r * 0.7, c.g * 0.7, c.b * 0.7, c.r * 0.7, c.g * 0.7, c.b * 0.7);
-    }
-    if (positions.length) {
-      const lg = new THREE.BufferGeometry();
-      lg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-      lg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colors), 3));
-      const lm = new THREE.LineBasicMaterial({
-        vertexColors: true, transparent: true, opacity: 0.36,
-        blending: THREE.AdditiveBlending, depthWrite: false,
-      });
-      group.add(new THREE.LineSegments(lg, lm));
-    }
-
-    // 选中环
-    const ring = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: ringTex,
-      color: 0x8df5ff,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      depthTest: false,
-    }));
-    ring.scale.setScalar(0.34);
-    ring.visible = false;
-    ring.renderOrder = 11;
-    group.add(ring);
-    s.ringSprite = ring;
-
-    // 应用当前选中
-    const sp = s.nodeSprites.find((x) => x.userData.id === s.selectedId);
-    if (sp) {
-      sp.scale.multiplyScalar(1.7);
-      ring.position.copy(sp.position);
-      ring.visible = true;
-    }
-  }, [ready, nodes, links]);
-
-  // 选中同步
-  useEffect(() => {
-    const s = stateRef.current;
-    s.selectedId = selectedId;
-    for (const sp of s.nodeSprites) {
-      const base = 0.11 + Math.max(0, Math.min(1.4, (sp.userData.val as number) ?? 1)) * 0.025;
-      sp.scale.setScalar(sp.userData.id === selectedId ? base * 1.8 : base);
-    }
-    if (s.ringSprite) {
-      const sp = s.nodeSprites.find((x) => x.userData.id === selectedId);
-      s.ringSprite.visible = !!sp;
-      if (sp) s.ringSprite.position.copy(sp.position);
-    }
-  }, [selectedId, ready, nodes]);
-
-  // 悬浮提示跟随
-  useEffect(() => {
-    if (!hover) return;
-    const el = tooltipRef.current;
-    if (!el) return;
-    const s = stateRef.current;
-    el.style.transform = `translate3d(${s.pointerX + 16}px, ${s.pointerY + 16}px, 0)`;
-    const move = (e: PointerEvent) => {
-      el.style.transform = `translate3d(${e.clientX + 16}px, ${e.clientY + 16}px, 0)`;
-    };
-    window.addEventListener("pointermove", move);
-    return () => window.removeEventListener("pointermove", move);
-  }, [hover]);
-
-  return (
-    <div className="atlas-stage" ref={wrapRef} aria-hidden="true">
-      {hover && (
-        <div className="atlas-tip" ref={tooltipRef} role="presentation">
-          <span className="atlas-tip-type" style={{ color: DOMAIN_COLORS[hover.type] ?? FALLBACK_TYPE_COLOR }}>
-            {DOMAIN_LABELS[hover.type] ?? hover.type}
-          </span>
-          <strong>{hover.name}</strong>
-          <small>点击查看详情</small>
-        </div>
-      )}
-    </div>
-  );
+  return <div className="atlas-stage" ref={wrapRef} aria-hidden="true" />;
 }
