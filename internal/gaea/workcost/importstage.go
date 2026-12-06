@@ -452,6 +452,43 @@ func (imp *ImportSession) resourceOf(s *Store, in ImportResource) (*Resource, er
 	return &r, nil
 }
 
+// inheritResourceFrom 把既有行里「这次导入没给」的字段继承到 r（调用方已确认同
+// 身份）。暂存行只带模型抄来的字段，SaveResource 对既有行是无条件 UPDATE——不
+// 继承的话，重提一次（只补分类或备注、源表价格格为空）就把现行价、期数连同
+// 供应商 / 有效期 / 损耗率 / 标签全清成零值（2026-12-06 审计 GA5-01）。
+// 价格口径同 ApplyProjectBundle：读成 0 不顶掉已有价；给了价则期数取项目计价期。
+func inheritResourceFrom(r, prev *Resource, period string) {
+	if r.CategoryPath == "" {
+		r.CategoryPath = prev.CategoryPath
+	}
+	if r.Note == "" {
+		r.Note = prev.Note
+	}
+	if r.PriceType == "" {
+		r.PriceType = prev.PriceType
+	}
+	if r.Supplier == "" {
+		r.Supplier = prev.Supplier
+	}
+	if r.ValidUntil == "" {
+		r.ValidUntil = prev.ValidUntil
+	}
+	if r.LossRate == 0 {
+		r.LossRate = prev.LossRate
+	}
+	if len(r.Tags) == 0 {
+		r.Tags = append([]string(nil), prev.Tags...)
+	}
+	if r.Status == "" {
+		r.Status = prev.Status
+	}
+	if r.EffectivePrice() <= 0 {
+		r.BasePrice, r.CurrentPrice, r.PriceDate = prev.BasePrice, prev.CurrentPrice, prev.PriceDate
+	} else if r.PriceDate == "" {
+		r.PriceDate = period
+	}
+}
+
 // AddResources 工料机分批入暂存。每行按库的规矩校验（类别四选一、地区/分类在字典里、
 // 期数 YYYY-MM、编码像编码、码不被别的身份占用）；合规的进暂存区，同码后者覆盖。
 func (imp *ImportSession) AddResources(s *Store, rows []ImportResource) (ImportAddResult, error) {
@@ -1481,6 +1518,12 @@ func (imp *ImportSession) Commit(s *Store) (*ImportWriteResult, error) {
 				r.Code = free
 				renamed = true
 			}
+		}
+		if prev != nil {
+			// 同身份既有行（含地区并入）：这次没给的字段保持原值，价格读成 0 不
+			// 顶掉已有价——口径同 ApplyProjectBundle。此前这里是无条件 UPDATE，
+			// 重提一次现行价与期数即被清零（2026-12-06 审计 GA5-01）。
+			inheritResourceFrom(r, prev, imp.Period)
 		}
 		saved, err := s.SaveResource(*r)
 		if err != nil {
