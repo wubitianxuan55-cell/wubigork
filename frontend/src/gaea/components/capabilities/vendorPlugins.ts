@@ -65,7 +65,7 @@ export const VENDOR_PLUGINS: VendorPluginInfo[] = [
     scheme: "tag",
     syncedAt: typeof __DSH_CTX_SYNCED_AT__ === "string" ? __DSH_CTX_SYNCED_AT__ : "",
     detail: "adapter / mount / shim 桥",
-    clonePath: "C:/AI/re/dsh-context",
+    clonePath: "C:/AI/wubigrok/plugins/dsh-context",
     fileCount: typeof __DSH_CTX_FILE_COUNT__ === "number" ? __DSH_CTX_FILE_COUNT__ : 0,
     syncCommand: "node scripts/sync-dsh-context.mjs --tag <上游版本>",
   },

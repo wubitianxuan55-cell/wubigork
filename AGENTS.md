@@ -29,7 +29,7 @@
 若 `build.bat` 触发 Wails runtime 的 `Access is denied`，按构建指南清理孤儿进程、
 恢复系统 `TMP/TEMP` 后执行上述裸 `wails build`，不要跳过 bindings。
 
-## 蒸馏与逆向数据落盘（强制默认，2026-11-20 用户拍板）
+## 蒸馏与逆向数据落盘（强制默认，2026-11-20 用户拍板；2026-12-06 补插件专夹）
 
 **所有蒸馏、逆向、上游取证的数据文件一律放 `C:\AI\re` 下，仓库只放文档与代码。**
 
@@ -46,6 +46,13 @@
    二进制副本）只记路径与 SHA256，不复制。
 5. 新增/迁移数据集：同步改 `C:\AI\re\README.md` 目录总览，并 `grep -rn` 改掉仓库内所有
    旧路径引用，最后跑 `node scripts/check-docs.mjs` 确认无悬空引用。
+
+**例外——gaea 直连的上游插件专夹（2026-12-06 用户令）**：gaea 直接连接/同步的上游插件克隆
+统一放仓内 **`plugins/`**（已入：`dsh-context`、`dsh-genui`、`dsh-plugin-better-sidebar-plugin-office`
+office fork，2026-12-06 自 `C:\AI\re` 迁回；audio/video 两个预览插件是 npm 原包、从 DSH profile
+原样拷贝，无克隆）。**后续新增的 gaea 插件克隆一律放这里**，不放 `C:\AI\re`；`/plugins/`
+不入库（.gitignore）。同步脚本默认路径与「上游插件」面板的 `clonePath` 都指向它；
+其余蒸馏/取证数据（含 `C:\AI\re\exceljs-4.4.0` 等依赖快照）仍在 `C:\AI\re` 不动。
 
 ## 项目长期记忆
 

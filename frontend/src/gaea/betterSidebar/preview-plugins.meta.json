@@ -26,7 +26,7 @@
       "gaePatch": {
         "name": "xlsx-style-fidelity",
         "sourceBaseline": "HuanLinOTO/dsh-plugin-better-sidebar-plugin-office@fbafdc6 (package 0.1.2; npm 0.2.0 publishes no source and differs only by rebuild noise)",
-        "sourceTree": "C:/AI/re/dsh-plugin-better-sidebar-plugin-office",
+        "sourceTree": "C:/AI/wubigrok/plugins/dsh-plugin-better-sidebar-plugin-office",
         "changes": "ExcelJS-based XLSX converter (styles, merges, dimensions, frozen panes, shared formulas) with a sanitized retry for chart-only drawings; the rest of the plugin is upstream."
       }
     },

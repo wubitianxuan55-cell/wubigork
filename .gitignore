@@ -17,6 +17,10 @@ xlsx.out
 # 灵犀逆向数据 2026-11-20 已整体迁出仓库（数据根 C:\AI\re\lingxi，见 AGENTS.md「蒸馏与逆向数据落盘」），
 # 原 re-lingxi/ 相关忽略规则一并作废——逆向数据不再进仓库，无需忽略规则。
 
+# gaea 直连的上游插件克隆（2026-12-06 用户令：建仓内 plugins/ 专夹统一存放，
+# 后续新插件同此；只放上游源码克隆不入库，见 AGENTS.md「蒸馏与逆向数据落盘」）
+/plugins/
+
 # 前端
 frontend/dist/
 frontend/node_modules/

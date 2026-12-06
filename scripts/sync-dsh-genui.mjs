@@ -16,7 +16,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const argClone = process.argv.includes('--clone')
   ? process.argv[process.argv.indexOf('--clone') + 1]
   : undefined
-const cloneRoot = path.resolve(argClone ?? 'C:/AI/re/dsh-genui')
+const cloneRoot = path.resolve(argClone ?? 'C:/AI/wubigrok/plugins/dsh-genui')
 const srcRoot = path.join(cloneRoot, 'src')
 const vendorRoot = path.join(repoRoot, 'frontend', 'src', 'genui', 'vendor')
 
@@ -156,7 +156,7 @@ fs.writeFileSync(
   JSON.stringify(
     {
       upstream: 'omdsh-dev/dsh-genui',
-      clone: 'C:/AI/re/dsh-genui',
+      clone: 'C:/AI/wubigrok/plugins/dsh-genui',
       commit,
       syncedAt: new Date().toISOString().slice(0, 10),
       files: files.length,
