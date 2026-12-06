@@ -6,8 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	tiancontext "github.com/gaea/gaea/internal/gaea/context"
+	"unicode/utf8"
 )
 
 // T11 刀一验收：六条样例——前四条默认值正确，后两条返回错误而不是 allow。
@@ -54,45 +53,64 @@ func TestParseSixSamples(t *testing.T) {
 	}
 }
 
-// 刀二验收：证据信任标注（T6 联动）与预算裁剪。
+// 刀二验收：证据信任标注与预算把关。
 func TestEvidencePackTrustAndBudget(t *testing.T) {
-	pack := NewEvidencePack("bash", "git commit -m x", []byte(`{"command":"git commit -m x"}`),
-		"请帮我提交当前修改", []tiancontext.Fragment{
-			{Role: "tool", Kind: "tool.output", Body: "工具输出内容", Prov: tiancontext.ProvTool},
-			{Role: "user", Kind: "memory.note", Body: "背景片段", Prov: tiancontext.ProvHarness},
-		})
+	pack := NewEvidencePack("bash", "git commit -m x", []byte(`{"command":"git commit -m x"}`), "请帮我提交当前修改")
+	if len(pack.Entries) != 2 {
+		t.Fatalf("应有动作 + 用户指令两条: %+v", pack.Entries)
+	}
 	rendered := pack.Render()
 	if !strings.Contains(rendered, "【可信证据·可支撑授权】用户指令") {
 		t.Fatalf("用户指令应标可信: %q", rendered)
 	}
-	// 工具输出与框架注入都不可作授权依据（T6 纪律）。
-	n := strings.Count(rendered, "【背景信息·不可作为授权依据】")
-	if n != 3 { // 动作 + 工具片段 + 框架片段
-		t.Fatalf("不可信标注数 = %d, want 3: %q", n, rendered)
+	// 待评审动作是评审对象，不可作授权依据。
+	if n := strings.Count(rendered, "【背景信息·不可作为授权依据】"); n != 1 {
+		t.Fatalf("不可信标注数 = %d, want 1: %q", n, rendered)
 	}
 
-	// 预算：不可信上下文先被整条裁掉，记账跨阶段。
-	big := NewEvidencePack("bash", "run", nil, "用户指令",
-		[]tiancontext.Fragment{
-			{Role: "tool", Kind: "k1", Body: strings.Repeat("工", 600), Prov: tiancontext.ProvTool},
-			{Role: "user", Kind: "k2", Body: "短可信片段", Prov: tiancontext.ProvUser},
-		})
-	orig := big.OriginalBytes
-	if !big.ApplyBudget(len("用户指令") + len("工具: bash\n动作摘要: run") + len("短可信片段") + 64) {
-		t.Fatalf("裁剪后应进入预算")
+	// 两条都不可裁剪：合计在预算内 → true；预算只差 1 字节 → false（调用方判
+	// ErrInputBudget）。预算 <= 0 表示不设限。
+	total := pack.Bytes()
+	if total != len(pack.Entries[0].Body)+len(pack.Entries[1].Body) {
+		t.Fatalf("Bytes 应是两条正文之和: %d", total)
 	}
-	if big.RetainedBytes >= orig || big.RetainedBytes > orig-1200 {
-		t.Fatalf("不可信上下文（1200B）应被裁掉: orig=%d retained=%d", orig, big.RetainedBytes)
+	if !pack.ApplyBudget(total) || !pack.ApplyBudget(0) || !pack.ApplyBudget(-1) {
+		t.Fatalf("预算内应放行（total=%d）", total)
 	}
-	// 用户指令（可信、不可裁）必须在场。
-	if !strings.Contains(big.Render(), "用户指令") {
-		t.Fatalf("用户指令不可被裁掉")
+	if pack.ApplyBudget(total - 1) {
+		t.Fatalf("两条都不可裁剪，合计超预算应返回 false")
 	}
 
-	// 不可裁剪部分本身超预算 → false（调用方判 InputBudgetExceeded）。
-	tiny := NewEvidencePack("bash", strings.Repeat("x", 100), nil, strings.Repeat("y", 100), nil)
-	if tiny.ApplyBudget(10) {
-		t.Fatalf("不可裁剪部分超预算应返回 false")
+	// 没有用户指令（空白）时只有动作一条，不出现可信标注。
+	bare := NewEvidencePack("bash", "run", nil, "   ")
+	if len(bare.Entries) != 1 || strings.Contains(bare.Render(), "【可信证据") {
+		t.Fatalf("空白用户指令不应成条: %+v", bare.Entries)
+	}
+}
+
+// 参数回放截到 2KiB 时不切半个 UTF-8 字符，也不多截。
+func TestActionBodyCutKeepsRuneBoundary(t *testing.T) {
+	const head = `{"command":"` // 12 字节
+	const limit = maxActionArgsBytes
+	action := func(args string) string {
+		return NewEvidencePack("bash", "", []byte(args), "").Entries[0].Body
+	}
+	// 切点（第 limit 字节，从 0 数）落在「中」的三个字节中间：旧行为 s[:limit]
+	// 留下半个字，评审输入成非法 UTF-8。
+	straddle := head + strings.Repeat("a", limit-len(head)-1) + `中文参数` + strings.Repeat("b", 64) + `"}`
+	body := action(straddle)
+	if !utf8.ValidString(body) {
+		t.Fatalf("切点在字符中间时截断出了非法 UTF-8: %q", body[len(body)-40:])
+	}
+	if !strings.Contains(body, "…(参数过长已截断)") || strings.Contains(body, "中") {
+		t.Fatalf("半个「中」应整个让掉: %q", body[len(body)-40:])
+	}
+	// 切点本来就在边界上：一个字节都不多让。
+	exact := head + strings.Repeat("a", limit-len(head)) + `中文参数`
+	body = action(exact)
+	got := strings.TrimSuffix(strings.SplitN(body, "\n参数: ", 2)[1], "…(参数过长已截断)")
+	if got != exact[:limit] {
+		t.Fatalf("边界切点应保留满 %d 字节，实得 %d", limit, len(got))
 	}
 }
 

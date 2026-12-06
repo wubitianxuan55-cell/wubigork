@@ -1042,8 +1042,8 @@ type GuardianConfig struct {
 	Enabled bool `toml:"enabled"`
 	// TimeoutMs 是单次评审超时；<=0 用 guardian 包默认 20s。超时回落用户卡。
 	TimeoutMs int `toml:"timeout_ms"`
-	// InputBudget 是证据包字节预算；<=0 用 guardian 包默认 24KiB。超限先裁
-	// 不可信上下文，仍超则评审失败回落用户卡。
+	// InputBudget 是评审输入（待评审动作 + 用户指令）的字节预算；<=0 用
+	// guardian 包默认 24KiB。超限即评审失败，回落用户卡。
 	InputBudget int `toml:"input_budget"`
 }
 

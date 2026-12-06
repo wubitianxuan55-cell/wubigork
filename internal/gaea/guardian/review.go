@@ -13,7 +13,7 @@ import (
 // 失败分类（asset-07 §四："Distinguishes completed assessments from failures
 // without assigning risk to errors."）：失败回落用户流程，不因失败拒绝动作。
 var (
-	// ErrInputBudget 是证据包超预算且不可再裁（评审入口即失败）。
+	// ErrInputBudget 是评审输入超出字节预算（评审入口即失败）。
 	ErrInputBudget = errors.New("guardian: 输入预算超限")
 	// ErrTimeout 是评审超时（截止时间从入口生效，取消始终有效）。
 	ErrTimeout = errors.New("guardian: 评审超时")
@@ -33,10 +33,10 @@ type Caller interface {
 // Runner 默认参数（上游 INPUT_TOKEN_MARGIN=256 的字节侧保守折算 + 20s 上限）。
 const (
 	DefaultTimeout     = 20 * time.Second
-	DefaultInputBudget = 24 << 10 // 24KiB：证据包字芘认购（含裁剪记账）
+	DefaultInputBudget = 24 << 10 // 24KiB：评审输入（待评审动作 + 用户指令）的字节上限
 )
 
-// Runner 是同步评审器：一次调用、超时可取消、预算先裁后判。
+// Runner 是同步评审器：一次调用、超时可取消、预算先于判定。
 type Runner struct {
 	Caller      Caller
 	Timeout     time.Duration // <=0 用 DefaultTimeout
@@ -53,12 +53,11 @@ type Request struct {
 // Review 是评审结果：Err==nil 时 Assessment 有效；Err 非 nil 时是失败分类
 // （四种 Err* 之一），调用方回落用户流程，不得当作 deny。
 type Review struct {
-	Assessment   Assessment
-	Err          error
-	TrimmedBytes int // 证据裁剪量（Original-Retained，透明上报）
+	Assessment Assessment
+	Err        error
 }
 
-// Review 执行一次评审：预算裁剪 → 独立调用 → 容错解析。
+// Review 执行一次评审：预算把关 → 独立调用 → 容错解析。
 // 超时从入口即生效（context 截止时间），父取消在每一阶段都被尊重。
 func (r *Runner) Review(ctx context.Context, req Request) Review {
 	timeout := r.Timeout
@@ -68,29 +67,27 @@ func (r *Runner) Review(ctx context.Context, req Request) Review {
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	pack := NewEvidencePack(req.Tool, req.Subject, req.Args, req.UserInstruction, nil)
+	pack := NewEvidencePack(req.Tool, req.Subject, req.Args, req.UserInstruction)
 	if !pack.ApplyBudget(r.InputBudget) {
 		return Review{Err: ErrInputBudget}
 	}
-	rev := Review{TrimmedBytes: pack.OriginalBytes - pack.RetainedBytes}
 
 	out, err := r.Caller.Chat(cctx, ReviewSystemPrompt, renderReviewUser(pack))
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || cctx.Err() == context.DeadlineExceeded {
-			return Review{Err: ErrTimeout, TrimmedBytes: rev.TrimmedBytes}
+			return Review{Err: ErrTimeout}
 		}
 		if errors.Is(err, context.Canceled) || cctx.Err() == context.Canceled {
 			// 父取消：与会话同命运，按调用失败分类（不是超时）。
-			return Review{Err: ErrSession, TrimmedBytes: rev.TrimmedBytes}
+			return Review{Err: ErrSession}
 		}
-		return Review{Err: fmt.Errorf("%w: %v", ErrSession, err), TrimmedBytes: rev.TrimmedBytes}
+		return Review{Err: fmt.Errorf("%w: %v", ErrSession, err)}
 	}
 	a, perr := Parse(out)
 	if perr != nil {
-		return Review{Err: fmt.Errorf("%w: %v", ErrParse, perr), TrimmedBytes: rev.TrimmedBytes}
+		return Review{Err: fmt.Errorf("%w: %v", ErrParse, perr)}
 	}
-	rev.Assessment = a
-	return rev
+	return Review{Assessment: a}
 }
 
 // Reviewer 是宿主侧依赖的最小接口（control/boot 按此注入；Runner 天然满足）。
