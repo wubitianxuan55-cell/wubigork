@@ -223,3 +223,33 @@ func TestCancelDoesNotRecordDenied(t *testing.T) {
 		t.Fatalf("取消不应挂账: %+v", c.PendingDeniedActions())
 	}
 }
+
+// 账本绑定面如实带出「逐条确认」位（2026-12-06 审计 GA4-03）：前端据此把按钮从
+// 「追认」换成「确认并移除」——hardAsk 追认不放行、只销账。
+func TestDeniedActionListCarriesAlwaysPrompt(t *testing.T) {
+	rec := newAttentionRecorder()
+	c := New(Options{Sink: rec})
+	// 两张卡先后被拒：普通闸门卡、hardAsk 卡。
+	go func() {
+		id := <-rec.approvals
+		c.Approve(id, DecisionDeny)
+		aid := <-rec.approvals
+		c.Approve(aid, DecisionDeny)
+	}()
+	if _, _, denial, _ := (gateApprover{c}).Approve(context.Background(), "bash", "go test ./...", nil); !strings.Contains(denial, "已拒绝") {
+		t.Fatalf("拒绝回喂缺失: %q", denial)
+	}
+	if _, _, denial, _ := (gateApprover{c}).Approve(context.Background(), "remember", "测试记忆条目", json.RawMessage(`{"name":"x"}`)); !strings.Contains(denial, "已拒绝") {
+		t.Fatalf("拒绝回喂缺失: %q", denial)
+	}
+	list := c.DeniedActionList()
+	if len(list) != 2 {
+		t.Fatalf("应挂账 2 条, got %d", len(list))
+	}
+	if list[0].Tool != "bash" || list[0].AlwaysPrompt {
+		t.Fatalf("普通闸门卡不应标逐条确认: %+v", list[0])
+	}
+	if list[1].Tool != "remember" || !list[1].AlwaysPrompt {
+		t.Fatalf("hardAsk 卡应标逐条确认: %+v", list[1])
+	}
+}

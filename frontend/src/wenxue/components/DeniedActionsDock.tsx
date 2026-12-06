@@ -49,12 +49,20 @@ export function DeniedActionsDock({ onReinstated }: { onReinstated?: () => void 
             </span>
             {a.subject && <span className="office-denied-dock__subject">{clip(a.subject, 80)}</span>}
             {a.reason && <span className="office-denied-dock__reason" title={a.reason}>{clip(a.reason, 60)}</span>}
+            {/* 逐条确认类（hardAsk）追认不放行、只销账（2026-12-06 审计
+                GA4-03）：按钮不能一律写「追认」——那是在承诺放行。 */}
             <button
               type="button"
               className="office-denied-dock__reinstate"
               onClick={() => reinstate(a.id)}
+              data-always-prompt={a.alwaysPrompt ? "1" : undefined}
+              title={
+                a.alwaysPrompt
+                  ? "逐条确认类动作：确认后只从未审账本移除，不放行；模型下次调用仍会弹卡"
+                  : "重放审批卡，由你裁决；批准后模型下次同参调用放行"
+              }
             >
-              追认
+              {a.alwaysPrompt ? "确认并移除" : "追认"}
             </button>
           </li>
         ))}

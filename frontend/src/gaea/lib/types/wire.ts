@@ -130,6 +130,9 @@ export interface WireDeniedAction {
   tool: string;
   subject: string;
   source: string;
+  // 逐条确认类（hardAsk）卡：追认不放行、只从未审账本移除（后端
+  // alwaysPrompt，缺省 false = 追认批准后模型下次同参调用放行）。
+  alwaysPrompt?: boolean;
   decision: string;
   reason: string;
   at: string;

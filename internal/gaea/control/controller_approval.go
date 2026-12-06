@@ -785,13 +785,16 @@ func (c *Controller) PendingDeniedActions() []deniedAction {
 // DeniedActionInfo 是待追认账本的绑定面视图（JSON 字段名与前端 WireDeniedAction
 // 对齐；decision=deny|timeout，timeout 与用户主动拒绝可区分）。
 type DeniedActionInfo struct {
-	ID       string `json:"id"`
-	Tool     string `json:"tool"`
-	Subject  string `json:"subject"`
-	Source   string `json:"source"`
-	Decision string `json:"decision"`
-	Reason   string `json:"reason"`
-	At       string `json:"at"`
+	ID      string `json:"id"`
+	Tool    string `json:"tool"`
+	Subject string `json:"subject"`
+	Source  string `json:"source"`
+	// AlwaysPrompt：逐条确认类（hardAsk）卡——追认也不写授权、只销账（2026-12-06
+	// 审计 GA4-03：前端据此区分按钮文案，不能一律写「追认」）。
+	AlwaysPrompt bool   `json:"alwaysPrompt,omitempty"`
+	Decision     string `json:"decision"`
+	Reason       string `json:"reason"`
+	At           string `json:"at"`
 }
 
 // DeniedActionList 返回待追认账本的绑定面快照（时间正序）。
@@ -802,7 +805,8 @@ func (c *Controller) DeniedActionList() []DeniedActionInfo {
 	for _, a := range c.deniedActions {
 		out = append(out, DeniedActionInfo{
 			ID: a.id, Tool: a.tool, Subject: a.subject, Source: a.source,
-			Decision: a.decision, Reason: a.reason, At: a.at.Format(time.RFC3339),
+			AlwaysPrompt: a.alwaysPrompt,
+			Decision:     a.decision, Reason: a.reason, At: a.at.Format(time.RFC3339),
 		})
 	}
 	return out
