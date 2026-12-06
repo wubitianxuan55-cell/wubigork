@@ -148,7 +148,12 @@ func (a *App) GaeaUnifiedSearch(query string, topN int, scope ...string) (Unifie
 	if strings.TrimSpace(query) == "" {
 		return view, nil
 	}
-	view.Keyword = a.wenxueDropTuwenKeywordHits(a.workspaceSearchHits(query, topN))
+	// keyword / files 两组的 Path 都是办公工作区的相对路径（wssearch 与 fileindex.Scan
+	// 的契约，TestWorkspaceSearchHits / TestScanAndExtract 钉住），所以这里不按路径
+	// 再过滤别的根。原「tuwen 命中摘除」过滤对相对路径恒返回 false，是空转，
+	// 2026-12-06 审计 AP5-17 删除。图文根（C:\AI\tuwen）与办公工作区不重叠，靠的
+	// 是两边各自选目录——办公工作区若把图文根整个包进来，书稿会以相对路径进索引。
+	view.Keyword = a.workspaceSearchHits(query, topN)
 	if topN <= 0 {
 		topN = 10
 	}
@@ -158,7 +163,7 @@ func (a *App) GaeaUnifiedSearch(query string, topN int, scope ...string) (Unifie
 		return view, err
 	}
 	if files != nil {
-		view.Files = wenxueDropTuwenFileHits(files)
+		view.Files = files
 	}
 	// 审计 P1 AP5-05：semantic 组与 file 组同用调用方 topN（此前固定 6/20）。
 	sem, err := a.semanticSearchHits(query, topN)

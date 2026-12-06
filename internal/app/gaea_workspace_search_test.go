@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -40,6 +41,12 @@ func TestWorkspaceSearchHits(t *testing.T) {
 	for _, h := range hits {
 		if strings.HasPrefix(h.Path, "node_modules") {
 			t.Fatalf("噪音目录泄漏: %s", h.Path)
+		}
+		// Path 必须是工作区相对路径且不越出根：统一检索不按路径过滤别的根
+		// （审计 AP5-17），靠的就是这条契约——检索面若改成绝对路径或越出根，
+		// 这里变红。
+		if filepath.IsAbs(h.Path) || h.Path == ".." || strings.HasPrefix(h.Path, "../") {
+			t.Fatalf("Path 应为工作区相对路径: %q", h.Path)
 		}
 	}
 

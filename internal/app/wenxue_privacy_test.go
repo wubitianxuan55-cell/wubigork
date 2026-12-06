@@ -294,31 +294,6 @@ func TestWenxuePrivacyRedactPath(t *testing.T) {
 	}
 }
 
-func TestWenxuePrivacyUnifiedSearchDrop(t *testing.T) {
-	a, _ := isolateWenxueRuntime(t)
-	tuwen := wenxueWorkspaceRoot()
-	// keyword 组：tuwen 内命中摘除、办公命中保留。
-	kw := a.wenxueDropTuwenKeywordHits([]WorkspaceSearchHit{
-		{Path: "docs/normal.md", Name: "normal.md"},
-		{Path: filepath.ToSlash(filepath.Join(tuwen, "无底线书", "章节", "001.md")), Name: "001.md"},
-	})
-	if len(kw) != 1 || kw[0].Name != "normal.md" {
-		t.Fatalf("keyword 组应摘 tuwen 命中: %+v", kw)
-	}
-	// files 组同口径。
-	fh := wenxueDropTuwenFileHits([]FileSemanticHit{
-		{Path: "docs/normal.md"},
-		{Path: filepath.ToSlash(filepath.Join(tuwen, "无底线书", "章节", "002.md"))},
-	})
-	if len(fh) != 1 || fh[0].Path != "docs/normal.md" {
-		t.Fatalf("files 组应摘 tuwen 命中: %+v", fh)
-	}
-	// 谓词边界：相对路径（办公工作区相对）不误伤。
-	if wenxuePathInTuwenRoot("docs/normal.md") {
-		t.Fatal("相对路径不应判为 tuwen 内")
-	}
-}
-
 func TestWenxuePrivacyAutoHideOnCreate(t *testing.T) {
 	a, root := isolateWenxueRuntime(t)
 	// 建无限制书：自动入隐藏清单 + 目录属性。

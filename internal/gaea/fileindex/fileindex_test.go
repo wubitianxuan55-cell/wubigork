@@ -29,6 +29,14 @@ func TestScanAndExtract(t *testing.T) {
 	if skipped < 1 { // 超大.txt（>2MB）应计入跳过；.gaea 目录整体跳过、png 不支持不计
 		t.Errorf("skipped = %d, want >=1", skipped)
 	}
+	// Path 必须是工作区相对路径且不越出根：统一检索不按路径过滤别的根
+	// （审计 AP5-17），靠的就是这条契约——索引面若改成绝对路径或越出根，
+	// 这里变红。
+	for _, d := range docs {
+		if filepath.IsAbs(d.Path) || d.Path == ".." || strings.HasPrefix(d.Path, "../") {
+			t.Errorf("Path 应为工作区相对路径: %q", d.Path)
+		}
+	}
 }
 
 func TestExtractCaps(t *testing.T) {
