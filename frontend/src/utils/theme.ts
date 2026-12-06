@@ -44,9 +44,3 @@ export function resolveThemeColorRGB(spec: string): { r: number; g: number; b: n
 export const ROLE_LABELS: Record<string, string> = {
   protagonist: '主角', antagonist: '反派', supporting: '配角', minor: '次要',
 }
-
-/** 关系类型标签 */
-export const RELATION_LABELS: Record<string, string> = {
-  friend: '朋友', enemy: '敌人', family: '家人', mentor: '导师',
-  rival: '对手', lover: '恋人', member: '成员', leader: '领袖',
-}

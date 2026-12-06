@@ -46,13 +46,11 @@ export default defineConfig([
       'local/no-raw-hex': ['error', {
         exemptFiles: [
           // 图表/图谱（审计「图表豁免」）：调色板是数据不是 UI chrome
-          'RelationGraph.tsx',
           'EmotionStarMap.tsx',
           'TisorRadar.tsx',
           'WhisperTracePanel.tsx',
           'WhisperEmotionPanel.tsx',
           'AgentNetworkCard.tsx',
-          'GraphView.tsx',
           'domainColors.ts',
           // 主题令牌源（12 套主题色板即 token 定义本身）+ 其测试夹具
           'appStore.ts',

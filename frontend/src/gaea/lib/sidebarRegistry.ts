@@ -346,10 +346,6 @@ export function getWorkspaceRegistrations(): readonly WorkspaceTabRegistration[]
   return registrationSnapshot;
 }
 
-export function getFileViewerRegistrations(): readonly WorkspaceFileViewerRegistration[] {
-  return fileViewerSnapshot;
-}
-
 /** React 消费入口：运行时注册/注销后右栏、命令面板同步刷新。 */
 export function useWorkspaceTabRegistrations(): readonly WorkspaceTabRegistration[] {
   return useSyncExternalStore(
