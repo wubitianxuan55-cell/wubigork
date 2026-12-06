@@ -68,18 +68,6 @@ func AsFailure(err error) (*Failure, bool) {
 	return nil, false
 }
 
-// DefaultRetryable 按信封码给出「原样重试是否可能成功」缺省值。修正参数
-// 类（validation_error/conflict）不算 retryable——重试前必须换输入；但
-// conflict 的换输入路径在 NextAction 里给了指引。
-func DefaultRetryable(code string) bool {
-	switch code {
-	case CodeTimeout, CodeExecError:
-		return true
-	default:
-		return false
-	}
-}
-
 // DefaultNextAction 按码+副作用状态给出下一步短句（token 纪律：一句以内）。
 // exec_error 的动作分叉取决于 effect_state，调用方须传入正确状态。
 func DefaultNextAction(code, effectState string) string {

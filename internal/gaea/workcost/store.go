@@ -47,7 +47,8 @@ func Open(gdb *sql.DB) *Store {
 // Available 报告存储是否可用。
 func (s *Store) Available() bool { return s != nil && s.db != nil }
 
-// DB 暴露底层句柄（app 层需要跨表事务时用；正常读写仍走本包方法）。经它写库
+// DB 暴露底层句柄。**只有测试在用**（internal/app 与本包的测试直接写库造数据；
+// 跨包测试要用，所以不能挪进 export_test.go）。生产读写一律走本包方法。经它写库
 // 不经打脏标记，索引要等索引器的定时兜底对账。
 func (s *Store) DB() *sql.DB {
 	if s == nil || s.db == nil {

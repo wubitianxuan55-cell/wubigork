@@ -115,7 +115,7 @@ func (ws webSearch) Execute(ctx context.Context, args json.RawMessage) (string, 
 	return formatResults(outcome.Results), nil
 }
 
-// buildEngines/buildEngineRunners/searchEngineOrder 见 websearch_core.go
+// buildEngineRunners/searchEngineOrder 见 websearch_core.go
 // （刀2 起编排与主源识别按 kind，统一在核文件）。
 
 // --- formatting ---

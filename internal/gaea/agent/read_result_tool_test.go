@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -54,11 +55,24 @@ func finishRun(t *testing.T, store *SubagentStore, run *SubagentRun, answer stri
 	}
 }
 
+// metaPathOf 把 ref 解析成 meta.json 落点。测试直接读写 meta 造场景（过期 running
+// 态、无 space 字段的旧 meta）；原包内 metaPath 只被测试调，2026-12-06 审计 GA1-12
+// 删除后挪到测试侧。
+func metaPathOf(t *testing.T, store *SubagentStore, ref string) string {
+	t.Helper()
+	dir, err := store.dirResolved()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, ref+".meta.json")
+}
+
 // ageMeta 把 ref 的 meta.UpdatedAt 改写到过去（生产里假 running 的形态=
 // 崩溃/强退后停更的侧车）。
 func ageMeta(t *testing.T, store *SubagentStore, ref string) {
 	t.Helper()
-	b, err := os.ReadFile(store.metaPath(ref))
+	metaPath := metaPathOf(t, store, ref)
+	b, err := os.ReadFile(metaPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +85,7 @@ func ageMeta(t *testing.T, store *SubagentStore, ref string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(store.metaPath(ref), nb, 0o644); err != nil {
+	if err := os.WriteFile(metaPath, nb, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

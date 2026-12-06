@@ -153,7 +153,7 @@ func TestBuildEngines_DefaultOrder(t *testing.T) {
 	searchEngineOrderCfg = nil
 
 	ws := webSearch{}
-	engines := ws.buildEngines()
+	engines := engineView(ws)
 	// 无任何凭据：local-searxng/tavily/brave 被 Available 过滤，只留 keyless 三件套。
 	if len(engines) != 3 {
 		t.Fatalf("无配置时引擎数 = %d, want 3（public-searxng/bing/duckduckgo-lite）: %v", len(engines), engineNames(engines))
@@ -179,7 +179,7 @@ func TestBuildEngines_ConfiguredOrder(t *testing.T) {
 	SetSearchEngineOrder([]string{SearchEngineKindBing, SearchEngineKindTavily, SearchEngineKindBrave, SearchEngineKindLocalSearXNG})
 
 	ws := webSearch{}
-	engines := ws.buildEngines()
+	engines := engineView(ws)
 	want := []string{SearchEngineKindBing, SearchEngineKindTavily, SearchEngineKindBrave, SearchEngineKindLocalSearXNG}
 	if len(engines) != len(want) {
 		t.Fatalf("引擎数 = %d, want %d: %v", len(engines), len(want), engineNames(engines))
@@ -200,10 +200,21 @@ func TestBuildEngines_CustomOrderSkipsMissing(t *testing.T) {
 	SetSearchEngineOrder([]string{SearchEngineKindTavily})
 
 	ws := webSearch{}
-	engines := ws.buildEngines()
+	engines := engineView(ws)
 	if len(engines) != 1 || engines[0].Name() != SearchEngineKindTavily {
 		t.Fatalf("只配置 tavily 时应只扇出 tavily: %v", engineNames(engines))
 	}
+}
+
+// engineView 测试用的引擎列表视图：生产编排走 buildEngineRunners，原先的
+// buildEngines 包装只被这几条注册表测试调（2026-12-06 审计 GA3-15 删除）。
+func engineView(ws webSearch) []SearchEngine {
+	runners := ws.buildEngineRunners()
+	out := make([]SearchEngine, 0, len(runners))
+	for _, r := range runners {
+		out = append(out, r.engine)
+	}
+	return out
 }
 
 func engineNames(engines []SearchEngine) []string {

@@ -227,7 +227,3 @@ func SharedOutputBudget() OutputBudget {
 	})
 	return outputBudget
 }
-
-func DefaultTransportPolicy() Policy {
-	return BytesPolicy(SharedOutputBudget().Transport.ByteLimit)
-}

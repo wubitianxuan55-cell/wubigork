@@ -101,15 +101,6 @@ func (diagramGen) drawioPathOf(output, drawioOutput string) string {
 func (diagramGen) CompactDescription() string     { return compactDesc["diagram_gen"] }
 func (diagramGen) CompactSchema() json.RawMessage { return compactSchema["diagram_gen"] }
 
-// computeFlowLevels 计算 flow 模式的拓扑分层（纯函数，便于单测）：
-// 入度 0 的节点 level=0，其余节点 level = 所有前驱 level 的最大值 + 1；
-// 引用未知节点的边忽略。回边（环里指回搜索栈上节点的边）不参与分层，见
-// computeFlowLayout。
-func computeFlowLevels(ids []string, edges [][2]string) (map[string]int, error) {
-	levels, _, err := computeFlowLayout(ids, edges)
-	return levels, err
-}
-
 // computeFlowLayout 拓扑分层并认出回边（2026-11-28 黄甲反馈：复检不合格→再次
 // 扩挖这类闭环流程图是施工方案的常态，此前报「循环依赖」直接拒画）。回边摘出
 // 后对剩下的无环图做最长路径分层；回边按边下标标出，交给脚本画成侧向绕行的
@@ -1418,10 +1409,6 @@ func (d diagramGen) Execute(ctx context.Context, args json.RawMessage) (string, 
 }
 
 var _ tool.Tool = diagramGen{}
-
-// NewDiagramGenForProbe 诊断探针（App 绑定 GaeaFigureProbe）用：构造零
-// workDir 实例——落点必须传绝对路径（confine 的 workDir=="" 口径）。
-func NewDiagramGenForProbe() tool.Tool { return diagramGen{} }
 
 // NewDiagramGenForProbeWithWorkDir 诊断探针用：绑定指定工作区（复刻 agent
 // 实例形态，含相对路径 resolveIn/MkdirAll 链）。

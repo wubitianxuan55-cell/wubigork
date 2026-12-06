@@ -2,7 +2,7 @@
 //
 // 机制同构 codex analytics 事实流的「环形缓冲 + 去重上限 + 落盘」，不引
 // otel（归档决策：本地事实流已能回答关键问题，otel 全套是净负债）：
-//   - 环形缓冲 256 条事实（内存查询面，Snapshot/失败率/p95 的数据源）；
+//   - 环形缓冲 256 条事实（内存面；当前没有生产读取方，只有测试经 Snapshot 读它，对外可读面是 ndjson 落盘）；
 //   - 去重计数表上限 4096 条目（同名同维度事实只累计计数，不重复进环）；
 //   - 落盘 whisperDataRoot/telemetry/telemetry-YYYYMMDD.ndjson，按日滚动，
 //     启动清扫 >14 天旧文件（拍板 2026-11-17：14 天保留期）；
@@ -16,7 +16,6 @@ package telemetry
 import (
 	"bufio"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,9 +54,7 @@ type Recorder struct {
 	f       *os.File
 	w       *bufio.Writer
 	ring    []Fact
-	dedup   map[string]int // fact key → ring 下标；超容量后仅计数丢弃
-	dropped int            // 去重表满后被丢弃的合并次数（自观测）
-	count   int64
+	dedup   map[string]int // fact key → ring 下标；超容量后丢弃
 }
 
 // defaultRecorder 是进程级单例（agent/control 低摩擦记账面；默认关闭）。
@@ -132,7 +129,6 @@ func (r *Recorder) Record(name string, dims map[string]string, val float64) {
 		}
 	}
 	if len(r.dedup) >= DedupCapacity {
-		r.dropped++
 		return
 	}
 	if len(r.ring) >= RingCapacity {
@@ -146,7 +142,6 @@ func (r *Recorder) Record(name string, dims map[string]string, val float64) {
 	}
 	r.ring = append(r.ring, f)
 	r.dedup[key] = len(r.ring) - 1
-	r.count++
 	r.writeLocked(f)
 }
 
@@ -160,16 +155,6 @@ func (r *Recorder) Snapshot() []Fact {
 	out := make([]Fact, len(r.ring))
 	copy(out, r.ring)
 	return out
-}
-
-// Stats 返回自观测计数（总记录/丢弃合并数/当前环长）。
-func (r *Recorder) Stats() (recorded int64, dropped int, ringLen int) {
-	if r == nil {
-		return 0, 0, 0
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.count, r.dropped, len(r.ring)
 }
 
 // Flush 把缓冲落盘收尾（进程退出路径用；关闭态 no-op）。
@@ -283,13 +268,4 @@ func fixupDedupIndexes(dedup map[string]int) {
 			delete(dedup, k)
 		}
 	}
-}
-
-// String 给诊断日志一行摘要。
-func (r *Recorder) String() string {
-	if r == nil {
-		return "telemetry(off)"
-	}
-	recorded, dropped, ringLen := r.Stats()
-	return fmt.Sprintf("telemetry(enabled=%v recorded=%d dropped=%d ring=%d)", r.Enabled(), recorded, dropped, ringLen)
 }

@@ -454,64 +454,6 @@ func (a *AgentRunner) CompactNow(ctx context.Context, instructions string) error
 	return a.compact(ctx, "manual", instructions, true)
 }
 
-// SummarizeFrom replaces messages from boundary onward with a single summary.
-func (a *AgentRunner) SummarizeFrom(ctx context.Context, boundary int) error {
-	msgs := a.session.Messages
-	if boundary < 0 || boundary >= len(msgs) {
-		return nil
-	}
-	fold := msgs[boundary:]
-	if len(fold) == 0 {
-		return nil
-	}
-	summary, err := a.summarizeWithRetry(ctx, fold, "")
-	if err != nil {
-		return err
-	}
-	replacement := make([]provider.Message, boundary+1)
-	copy(replacement, msgs[:boundary])
-	replacement = append(replacement, provider.Message{
-		Role: provider.RoleUser,
-		Content: summaryTagOpen + "\n" +
-			"Summary of previous conversation:\n" + summary + "\n" +
-			summaryTagClose,
-	})
-	a.session.Replace(replacement)
-	a.session.IncrementRewrite()
-	return nil
-}
-
-// SummarizeUpTo replaces messages up to boundary with a single summary.
-func (a *AgentRunner) SummarizeUpTo(ctx context.Context, boundary int) error {
-	msgs := a.session.Messages
-	if boundary <= 0 || boundary > len(msgs) {
-		return nil
-	}
-	head := 0
-	for head < boundary && msgs[head].Role == provider.RoleSystem {
-		head++
-	}
-	fold := msgs[head:boundary]
-	if len(fold) == 0 {
-		return nil
-	}
-	summary, err := a.summarizeWithRetry(ctx, fold, "")
-	if err != nil {
-		return err
-	}
-	compacted := append([]provider.Message(nil), msgs[:head]...)
-	compacted = append(compacted, provider.Message{
-		Role: provider.RoleUser,
-		Content: summaryTagOpen + "\n" +
-			"Summary of earlier conversation:\n" + summary + "\n" +
-			summaryTagClose,
-	})
-	compacted = append(compacted, msgs[boundary:]...)
-	a.session.Replace(compacted)
-	a.session.IncrementRewrite()
-	return nil
-}
-
 // ─── Helper: planCompaction locates the region to compact ───
 
 func (a *AgentRunner) planCompaction(msgs []provider.Message, min int) (head, start int, ok bool) {

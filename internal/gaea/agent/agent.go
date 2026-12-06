@@ -784,12 +784,6 @@ func (a *AgentRunner) SessionCache() (hit, miss int) {
 	return int(a.sessCacheHit.Load()), int(a.sessCacheMiss.Load())
 }
 
-// ContextWindow returns the configured context-window size in tokens. 0
-// means compaction is disabled for this agent.
-func (a *AgentRunner) CacheBreakCount() int {
-	return a.compaction.CompactCount
-}
-
 // systemPrompt returns the concatenated system messages (L1 + L2).
 func (a *AgentRunner) systemPrompt() string {
 	var b strings.Builder

@@ -39,9 +39,9 @@ func TestBuildSubRegFailsLoudOnUnknownNames(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "grep_typo") {
 		t.Fatalf("未知白名单名应报错且点名错名: %v", err)
 	}
-	// 元工具在清单内不炸（按设计静默剔除）——直接测 buildSubReg（Execute
+	// 元工具在清单内不炸（按设计静默剔除）——直接测 buildSubRegAt（Execute
 	// 会继续走 LLM 循环，mock 无 chunks 的报错与白名单无关）。
-	if _, err := task.buildSubReg([]string{"read_file", "task"}, false); err != nil {
+	if _, err := task.buildSubRegAt([]string{"read_file", "task"}, false, 1); err != nil {
 		t.Fatalf("元工具白名单不应报错: %v", err)
 	}
 }

@@ -282,9 +282,6 @@ func FormatUsageLine(u *provider.Usage, p *provider.Pricing) string {
 		u.TotalTokens, u.PromptTokens, cacheCol, u.CompletionTokens, reasoning, cost)
 }
 
-// DimText wraps s in the ANSI dim SGR sequence.
-func DimText(s string) string { return "\x1b[2m" + s + "\x1b[0m" }
-
 func writeDim(w io.Writer, s string) {
 	_, _ = w.Write(dimPrefix)
 	_, _ = w.Write([]byte(s))

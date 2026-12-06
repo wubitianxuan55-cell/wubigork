@@ -52,9 +52,9 @@ func containsName(names []string, want string) bool {
 
 func TestTaskReadOnlyRegistry(t *testing.T) {
 	task, _ := readonlyFixture()
-	reg, err := task.buildSubReg(nil, true)
+	reg, err := task.buildSubRegAt(nil, true, 1)
 	if err != nil {
-		t.Fatalf("buildSubReg: %v", err)
+		t.Fatalf("buildSubRegAt: %v", err)
 	}
 	for _, want := range []string{"read_file", "web_search"} {
 		if _, ok := reg.Get(want); !ok {
@@ -81,9 +81,9 @@ func TestTaskReadOnlyHardDenyListBeatsSelfReport(t *testing.T) {
 	parentReg := tool.NewRegistry()
 	parentReg.Add(fakeTool{name: "bash", readOnly: true}) // 误标
 	task := NewTaskTool(sub, nil, parentReg, 20, 0, 0.0, "", "sys", nil)
-	reg, err := task.buildSubReg(nil, true)
+	reg, err := task.buildSubRegAt(nil, true, 1)
 	if err != nil {
-		t.Fatalf("buildSubReg: %v", err)
+		t.Fatalf("buildSubRegAt: %v", err)
 	}
 	if _, ok := reg.Get("bash"); ok {
 		t.Error("误标 readOnly 的 bash 应被硬名单拒绝（名单优先于自报）")

@@ -108,7 +108,7 @@ func parseCompletionReport(raw string) (completionReport, error) {
 	return r, nil
 }
 
-// completeSubtaskTool 子代理自报完成（只进子代理注册表——buildSubReg 常驻挂载）。
+// completeSubtaskTool 子代理自报完成（只进子代理注册表——buildSubRegAt 常驻挂载）。
 // 提交永远成功；裁决发生在宿主侧（runSubSession 收尾对照回执），子代理只收到
 // 确认文案——「宿主可能把结论降到回执支撑的程度；没有什么能升它」（上游注释）。
 type completeSubtaskTool struct{}

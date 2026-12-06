@@ -394,7 +394,7 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 	addBuiltins(reg, cwd, cfg.Tools.Enabled, writeRoots, bashSpec, cfg.NetworkProxySpec(), stderr, space, opts.ToolFilter)
 	// 2026-11-15 刀2：read_skill 实例化注册（替换内置全局同名件——Registry.Add
 	// 同名覆盖语义）。resolver 走 sysprompt 产出的过滤闭包：双引擎（办公+图文）
-	// 各持各的技能面，不再经全局 WireReadSkillResolver 串仓。
+	// 各持各的技能面，不再经全局注入（原 WireReadSkillResolver，2026-12-06 删）串仓。
 	addGated(reg, opts.ToolFilter, builtin.NewReadSkillWithResolver(sp.readSkill))
 	// Always construct a host, even with no plugins configured, so the controller's
 	// host pointer is stable for the session and `/mcp add` can hot-add into it.

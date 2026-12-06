@@ -32,13 +32,6 @@ var deterministicVars = []string{
 // rawEnvRawKey 是转义阀门开关。
 const rawEnvRawKey = "GAEA_EXEC_ENV_RAW"
 
-// DeterministicEnv 返回固定注入变量副本（不含父环境）。
-func DeterministicEnv() []string {
-	out := make([]string, len(deterministicVars))
-	copy(out, deterministicVars)
-	return out
-}
-
 // CommandEnv 组装工具子进程环境：父环境打底 → 覆盖固定变量 → 叠加 extra。
 // extra（如 bash 状态锚定的探针变量）后到者优先，同名父变量一并让位避免重复项。
 // 这是唯一合并点：bash 前台/后台两条路都走这里，不许各写一份。

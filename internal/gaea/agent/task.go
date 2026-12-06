@@ -34,7 +34,7 @@ import (
 // lastText 直出用户面，输出语言须在此锚定）；②事实纪律——答复中数字/路径/
 // 完成状态必须出自工具真实返回，不编造、不把失败伪装成完成（办公 A 同款
 // 红线，最终答复是父代理唯一信息源，编造危害放大）；③不猜工具名+能力发现
-// 兜底（论证实锤 schema budget/deferred 削弱能力可见性——子代理经 buildSubReg
+// 兜底（论证实锤 schema budget/deferred 削弱能力可见性——子代理经 buildSubRegAt
 // 过滤同样命中，目标能力不可用改走 schema 内替代路径，没有就如实说明）。
 const DefaultTaskSystemPrompt = `你是被父代理委派任务的通用智能体：任务消息自包含，你看不到父会话上下文。你拥有与父会话同源的工具集——自主把任务从头做到尾，中途不向父代理提问；缺少关键信息无法继续时，把精确的问题作为结果返回，不靠猜。
 
@@ -298,19 +298,6 @@ func SubagentMetaTools() []string {
 	return out
 }
 
-// IsSubagentMetaTool reports whether the tool name spawns a sub-agent that makes
-// its own API calls. These calls can evict the parent's cache prefix on the
-// provider side (especially on smaller cache pools like flash 128K), so the
-// parent should re-warm after the sub-agent returns.
-func IsSubagentMetaTool(name string) bool {
-	for _, t := range subagentMetaTools {
-		if t == name {
-			return true
-		}
-	}
-	return false
-}
-
 // TaskCompiler is the subset of cache.Compiler that TaskTool needs for
 // fork-based cache sharing. Defined here so the agent package doesn't
 // import the cache package. The Fork return is interface-typed because
@@ -530,7 +517,7 @@ func (t *TaskTool) ExecuteWithContext(ctx context.Context, tc tool.ToolContext, 
 		return "", fmt.Errorf("prompt is required")
 	}
 	// 只读形态（2026-11-08 众神殿裁决刀3）：经 ctx 带到 runSubSession——
-	// buildSubReg 收窄注册表 + ActiveSchemas 与受限集同源。默认 false =
+	// buildSubRegAt 收窄注册表 + ActiveSchemas 与受限集同源。默认 false =
 	// 既有行为零变化。
 	if p.Readonly {
 		ctx = withSubagentReadOnly(ctx)
@@ -784,7 +771,7 @@ func (t *TaskTool) runForeground(ctx context.Context, run *SubagentRun, nested b
 	return fn(ctx)
 }
 
-// mustSubReg 是 buildSubReg 的 nil 白名单形态（names 空 ⇒ 恒无未知名，
+// mustSubReg 是 buildSubRegAt 的 nil 白名单形态（names 空 ⇒ 恒无未知名，
 // 不可能失败）：RunNew 等宿主路径用，省一处不可达的 err 分支。级别=1
 // （宿主派发的一代）；续跑（runFollowUp）按 run 的真实级别走 mustSubRegAt。
 func mustSubReg(t *TaskTool, names []string) *tool.Registry {
@@ -803,11 +790,6 @@ func mustSubRegAt(t *TaskTool, names []string, level int) *tool.Registry {
 		panic(fmt.Sprintf("task: nil whitelist must build cleanly: %v", err))
 	}
 	return reg
-}
-
-// buildSubReg 兼容形态：默认为一代（level 1）子代理建注册表。
-func (t *TaskTool) buildSubReg(names []string, readOnly bool) (*tool.Registry, error) {
-	return t.buildSubRegAt(names, readOnly, 1)
 }
 
 // buildSubRegAt 按子代理级别建注册表：级别达到深度上限时全量排除元工具
@@ -1235,7 +1217,7 @@ func (t *TaskTool) runSubSession(ctx context.Context, provOverride provider.LLMP
 
 	// V5.30 / V10.36: ActiveSchemas sends parent's full tool set to the API so
 	// tools JSON matches — DeepSeek prefix cache hits across parent→sub-agent.
-	// Execution gated by subReg (buildSubReg filtering), meta-tools blocked.
+	// Execution gated by subReg (buildSubRegAt filtering), meta-tools blocked.
 	// provOverride（2026-11 P2 按调用路由）优先于一切：模型显式给的
 	// engine/model 是本运行的路由事实，覆盖 boot 级 subagentProv。
 	subProv, subPrice, subCtxWin := t.prov, t.pricing, t.contextWindow

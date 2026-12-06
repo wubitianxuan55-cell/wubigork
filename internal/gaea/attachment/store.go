@@ -107,41 +107,6 @@ func (s *Store) SaveImageBytes(declaredMime string, raw []byte) (string, error) 
 	return s.writeOne("image", imageExt(mime), raw)
 }
 
-// SaveImageFile copies one explicit source file after symlink/identity and size
-// checks. The destination is written through the fixed root.
-func (s *Store) SaveImageFile(path string) (string, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return "", err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return "", fmt.Errorf("image source must not be a symlink")
-	}
-	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > MaxImageBytes {
-		return "", ErrImageTooLarge
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = f.Close() }()
-	opened, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-	if !os.SameFile(info, opened) {
-		return "", fmt.Errorf("image source changed while opening")
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, MaxImageBytes+1))
-	if err != nil {
-		return "", err
-	}
-	if int64(len(raw)) > MaxImageBytes {
-		return "", ErrImageTooLarge
-	}
-	return s.SaveImageBytes("", raw)
-}
-
 // SaveFileBase64 enforces the 25 MiB limit before base64 decoding.
 func (s *Store) SaveFileBase64(fileName, encoded string) (string, error) {
 	if err := RejectEncodedFileBeforeDecode(encoded); err != nil {

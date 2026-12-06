@@ -63,19 +63,6 @@ func TestWrapFailureDefaults(t *testing.T) {
 	}
 }
 
-func TestDefaultRetryableTable(t *testing.T) {
-	for _, c := range []string{CodeTimeout, CodeExecError} {
-		if !DefaultRetryable(c) {
-			t.Errorf("%s 应默认可重试", c)
-		}
-	}
-	for _, c := range []string{CodeValidationError, CodeDenied, CodeNotFound, CodeConflict, CodeUnknownTool, CodeBlocked} {
-		if DefaultRetryable(c) {
-			t.Errorf("%s 应默认不可原样重试", c)
-		}
-	}
-}
-
 // D3（dsh-ops 蒸馏 2026-11-10）：subcode 渲染+applied 默认动作。
 func TestWrapFailureSubcodeAndApplied(t *testing.T) {
 	raw := WrapFailure(&Failure{

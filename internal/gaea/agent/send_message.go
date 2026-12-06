@@ -15,7 +15,7 @@ import (
 // 归因：经 SteerFromSubagent 署名信封进父上下文（agent-message 与 user 强制
 // 分离，Z3/Z4 同款防洗白）。发消息不结束子代理回合；最终答复仍走任务结果。
 //
-// 挂载：buildSubReg 后按运行注入（prepareRun 拿到 sa_ ref 之后）——父注册表
+// 挂载：buildSubRegAt 后按运行注入（prepareRun 拿到 sa_ ref 之后）——父注册表
 // 永不持有本工具（它只属于子代理），兄弟运行各自实例互不可见。
 type sendMessageTool struct {
 	parent *AgentRunner // 宿主执行器（派发时 ctx 盖章取到；这里持引用投递）

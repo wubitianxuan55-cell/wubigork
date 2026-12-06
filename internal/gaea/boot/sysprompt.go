@@ -85,7 +85,7 @@ func openMemorySession(ctx context.Context, cfg *config.Config, opts Options, me
 // 索引/slash/run_skill/ctrl.Skills 面只留放行名单；extras 追加宿主内嵌技能
 // （appended before filter——extras 必须自证通过 filter）。read_skill 解析器
 // 同步收口（同 filter），经 syspromptOut.readSkill 交 boot 注册实例化工具
-// （替换全局 builtin 同名件——双引擎下全局 WireReadSkillResolver 后建者覆盖
+// （替换全局 builtin 同名件——双引擎下全局注入（原 WireReadSkillResolver，已删）后建者覆盖
 // 会跨引擎串仓，实例化是刀2 的结构性修复）。
 // modeLine（2026-11-21 办公运行模式，众神殿 pan_1795202763988 终案）：非空时
 // 在技能索引之后追加固定文本「当前模式 + 本档未载入能力组 + 切档指引」
@@ -166,7 +166,7 @@ func buildSystemPrompt(cfg *config.Config, cwd string, mem *mnemo.Session, stder
 	}
 
 	// read_skill 解析器（实例化，经 syspromptOut.readSkill 交 boot 注册；
-	// 2026-11-15 刀2 起不再走全局 WireReadSkillResolver——双引擎串仓缝）。
+	// 2026-11-15 刀2 起不再走全局注入（原 WireReadSkillResolver，已删）——双引擎串仓缝）。
 	readSkillResolve := func(name string) (string, error) {
 		if !toolAllowed(skillFilter, name) {
 			if onSkillUse != nil {

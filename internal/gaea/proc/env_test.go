@@ -96,9 +96,9 @@ func TestCommandEnvRawValve(t *testing.T) {
 	}
 }
 
-// DeterministicEnv 返回固定 10 项且顺序稳定（比对依赖顺序不变）。
+// 固定注入变量是 10 项且顺序稳定（CommandEnv 的输出依赖顺序不变）。
 func TestDeterministicEnvShape(t *testing.T) {
-	env := DeterministicEnv()
+	env := deterministicVars
 	if len(env) != 10 {
 		t.Fatalf("固定变量应为 10 项, got %d", len(env))
 	}

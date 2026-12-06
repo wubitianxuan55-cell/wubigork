@@ -23,7 +23,7 @@ import (
 // --- search engine seam（定义 / 提供者 / 消费者） ---
 // 3.0 Step 3d #1：websearch 6 引擎硬编码扇出收敛为注册表 + config 可配序。
 // 范式见 internal/gaea/provider/provider.go 与 internal/ai/image_backend.go
-// 的 Register/New/Kinds；消费者（webSearch.Execute → buildEngines）只依赖
+// 的 Register/New/Kinds；消费者（webSearch.Execute → buildEngineRunners）只依赖
 // SearchEngine 接口与 config 驱动的 kind 顺序，不硬编码引擎实现。
 
 // SearchEngineKind 各引擎注册 kind（稳定标识，config 按此排顺序）。
@@ -36,7 +36,7 @@ const (
 	SearchEngineKindDuckDuckGo    = "duckduckgo-lite"
 )
 
-// defaultSearchEngineOrder 与改造前 buildEngines 的硬编码优先级一致：
+// defaultSearchEngineOrder 与改造前引擎列表的硬编码优先级一致：
 // local SearXNG → Tavily → Brave → public SearXNG → Bing → DDG。
 // config（[search] engine_order）未配置时使用此默认序，行为零变化。
 var defaultSearchEngineOrder = []string{

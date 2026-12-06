@@ -318,7 +318,7 @@ func TestPrepareContinueSpaceMismatch(t *testing.T) {
 
 	// 旧 meta 无 space 字段 → 读端降级 work：work 请求放行、play 请求拒绝。
 	legacyRef := run.Ref
-	metaPath := store.metaPath(legacyRef)
+	metaPath := metaPathOf(t, store, legacyRef)
 	b, err := json.Marshal(map[string]any{"ref": legacyRef, "status": "completed"})
 	if err != nil {
 		t.Fatal(err)

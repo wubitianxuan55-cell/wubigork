@@ -104,7 +104,7 @@ type SubagentMeta struct {
 	// 也不做续跑闸——gaea 续跑面（PrepareContinue）的既有闸是 status/kind/
 	// space，模型/工具面差异属可解释的演化而非错误。
 	//
-	// ToolScope 口径=**执行面白名单**（buildSubReg 过滤后的注册表名清单，排
+	// ToolScope 口径=**执行面白名单**（buildSubRegAt 过滤后的注册表名清单，排
 	// 序），不是发送面 ActiveSchemas（V5.30 缓存共享面=父全集）——审计问题
 	// 是「子代理能调什么」，执行面才是答案。
 	// WorkspaceRoot 是 spawn 时刻进程 cwd；SystemPromptHash 是子代理系统
@@ -263,30 +263,6 @@ func NewLazySubagentStore(dirFn func() string) *SubagentStore {
 // 运行归属属血缘，发起方不改）。getter 为 nil（测试/直连目录 store）=
 // 不盖章、不过滤（既有行为）。
 func (s *SubagentStore) SetSessionPathFn(fn func() string) { s.sessionPathFn = fn }
-
-// ScopedToSession 过滤：sessionPath 非空时只留该会话的运行（严格等于——
-// 旧档无 sessionPath 字段=不可见，磁盘数据不动，promote/续读按 ref 仍可达）。
-func (s *SubagentStore) ScopedToSession(runs []SubagentRunInfo, sessionPath string) []SubagentRunInfo {
-	if sessionPath == "" {
-		return runs
-	}
-	out := runs[:0]
-	for _, r := range runs {
-		if r.SessionPath == sessionPath {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// EphemeralSubagentRun returns a run with no backing store — it cannot be
-// continued later. Use when store is nil or parent session is unknown.
-func EphemeralSubagentRun(sysPrompt string) *SubagentRun {
-	return &SubagentRun{
-		Ref:     "",
-		Session: session.New(sysPrompt),
-	}
-}
 
 // ref prefixes are the stable prefixes for persisted run references.
 const (
@@ -985,15 +961,6 @@ func (s *SubagentStore) transcriptPathUnlocked(ref string) string {
 		return "" // callers surface their own error
 	}
 	return filepath.Join(dir, ref+".jsonl")
-}
-
-// metaPath 保留给同包测试/续跑校验：按当前目录解析（无锁读取安全）。
-func (s *SubagentStore) metaPath(ref string) string {
-	dir, err := s.dirResolved()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, ref+".meta.json")
 }
 
 // ── Meta persistence ────────────────────────────────────────────────

@@ -101,7 +101,7 @@ func TestTaskToolFiltersTools(t *testing.T) {
 	}
 	// v4.380 修正后（V10.36 对齐复活）：子代理 API 请求发送**父注册表全量
 	// schema**（与父请求逐一同形=KV 缓存对齐的前提）；执行面过滤（白名单+
-	// 排除 meta-tools）由 buildSubReg 的注册表承担——模型调到未授权工具会
+	// 排除 meta-tools）由 buildSubRegAt 的注册表承担——模型调到未授权工具会
 	// 得 unknown tool 错误，一层委派红线不破。
 	got := map[string]bool{}
 	for _, s := range sub.lastReq.Tools {
@@ -111,9 +111,9 @@ func TestTaskToolFiltersTools(t *testing.T) {
 		t.Errorf("aligned request tools = %v, want the full parent registry", got)
 	}
 	exec := map[string]bool{}
-	subReg, err := task.buildSubReg([]string{"read_file", "task", "write_file", "run_skill", "research"}, false)
+	subReg, err := task.buildSubRegAt([]string{"read_file", "task", "write_file", "run_skill", "research"}, false, 1)
 	if err != nil {
-		t.Fatalf("buildSubReg: %v", err)
+		t.Fatalf("buildSubRegAt: %v", err)
 	}
 	for _, tl := range subReg.Names() {
 		exec[tl] = true
@@ -146,7 +146,7 @@ func TestTaskToolDefaultsToParentToolsWithoutMetaTools(t *testing.T) {
 	if _, err := task.Execute(context.Background(), []byte(`{"prompt":"x"}`)); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	// v4.380 修正后：请求目录=父注册表全量（缓存对齐）；执行面由 buildSubReg
+	// v4.380 修正后：请求目录=父注册表全量（缓存对齐）；执行面由 buildSubRegAt
 	// 过滤（meta-tools + 持久化写入工具不继承）。
 	// 父工具: [read_file, grep, task, run_skill, research, remember]
 	got := map[string]bool{}
@@ -157,9 +157,9 @@ func TestTaskToolDefaultsToParentToolsWithoutMetaTools(t *testing.T) {
 		t.Errorf("aligned request tools = %v, want the full parent registry", got)
 	}
 	exec := map[string]bool{}
-	subReg, err := task.buildSubReg(nil, false)
+	subReg, err := task.buildSubRegAt(nil, false, 1)
 	if err != nil {
-		t.Fatalf("buildSubReg: %v", err)
+		t.Fatalf("buildSubRegAt: %v", err)
 	}
 	for _, tl := range subReg.Names() {
 		exec[tl] = true

@@ -17,12 +17,6 @@ import (
 var rerankerOverride *retrieval.Reranker
 var embedderOverride *retrieval.Embedder
 
-// SetRerankerForTest 注入隔离的 rerank 客户端（测试用）。
-func SetRerankerForTest(r *retrieval.Reranker) { rerankerOverride = r }
-
-// SetEmbedderForTest 注入隔离的 embedding 客户端（测试用）。
-func SetEmbedderForTest(e *retrieval.Embedder) { embedderOverride = e }
-
 // LocalEmbedder / LocalReranker 工具侧本地检索客户端的对外入口：app 的造价库混合检索
 // 复用同一套客户端与配置路由（[retrieval] 注入；零值 = localhost:8080 + 默认模型）。
 // kind 未知时为 nil，调用方按「这一路不可用」回退。

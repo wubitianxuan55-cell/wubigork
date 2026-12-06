@@ -12,7 +12,7 @@ import (
 // runtime. This decouples the skill index (which lists available skills in the
 // system prompt) from the full skill content, saving prompt tokens while still
 // letting the agent load any skill on demand.
-// Skill resolution is injected via SetResolver to avoid circular imports.
+// Skill resolution is injected at construction (NewReadSkillWithResolver).
 type readSkill struct {
 	resolve func(name string) (string, error)
 }
@@ -58,20 +58,6 @@ func (readSkill) CompactSchema() json.RawMessage { return compactSchema["read_sk
 
 func init() {
 	tool.RegisterBuiltin(&readSkill{})
-}
-
-// WireReadSkillResolver injects the skill resolution callback. Call from boot.
-//
-// Deprecated（2026-11-15 刀2）：全局注入在双引擎（办公+图文）下后建者覆盖全局
-// 实例，跨引擎串仓。boot 已改为经 NewReadSkillWithResolver 注册实例化同名件
-// （Registry.Add 覆盖内置）；本函数保留给 CLI 旧调用面，boot 链路不再使用。
-func WireReadSkillResolver(resolve func(name string) (string, error)) {
-	// Update all registered readSkill instances.
-	for _, t := range tool.Builtins() {
-		if rs, ok := t.(*readSkill); ok {
-			rs.resolve = resolve
-		}
-	}
 }
 
 // NewReadSkillWithResolver 构造自持 resolver 的 read_skill 实例（刀2）：boot

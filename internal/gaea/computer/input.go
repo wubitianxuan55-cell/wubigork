@@ -8,9 +8,6 @@ package computer
 
 import "errors"
 
-// 动作 DPI 失败哨兵：工具层透出时提示坐标动作已整体禁用。
-var ErrDpiDisabledSentinel = errors.New("computer: dpi")
-
 // ClickWindow 窗口相对坐标点击：坐标闸门 → deny 表 → 注入。
 func (s *Session) ClickWindow(x, y int, button string, count int) error {
 	if s.CoordinatesDisabled() {

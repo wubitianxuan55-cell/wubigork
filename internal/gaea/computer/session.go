@@ -242,23 +242,6 @@ func (s *Session) CheckElementIndex(index int) error {
 	return nil
 }
 
-// LastElementIndex 取最近观察的元素缓存上界（-1=无可用缓存）。
-func (s *Session) LastElementCount() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.lastState == nil {
-		return -1
-	}
-	return len(s.lastState.cached)
-}
-
-// ElementAt 最近观察的第 i 个缓存元素（先过 CheckElementIndex 再取）。
-func (s *Session) ElementAt(index int) (unsafe.Pointer, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.lastState.ElementAt(index)
-}
-
 // CheckCoordinates 坐标闸门：坐标只属于最近一次带截图的观察——截图缺席
 // → ErrScreenshotIDRequired；此后任何新观察抬高版次 → ErrStaleObservation。
 // coordinatesDisabled（DPI 复原失败）直接拒。

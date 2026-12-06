@@ -191,14 +191,14 @@ func TestComputeFlowLevels(t *testing.T) {
 	}
 
 	// 链式：a→b→c
-	levels, err := computeFlowLevels([]string{"a", "b", "c"}, [][2]string{{"a", "b"}, {"b", "c"}})
+	levels, _, err := computeFlowLayout([]string{"a", "b", "c"}, [][2]string{{"a", "b"}, {"b", "c"}})
 	if err != nil {
 		t.Fatalf("chain: %v", err)
 	}
 	assertLevels(t, levels, map[string]int{"a": 0, "b": 1, "c": 2})
 
 	// 分支/汇合：a→b, a→c, b→d, c→d
-	levels, err = computeFlowLevels([]string{"a", "b", "c", "d"},
+	levels, _, err = computeFlowLayout([]string{"a", "b", "c", "d"},
 		[][2]string{{"a", "b"}, {"a", "c"}, {"b", "d"}, {"c", "d"}})
 	if err != nil {
 		t.Fatalf("diamond: %v", err)
@@ -206,7 +206,7 @@ func TestComputeFlowLevels(t *testing.T) {
 	assertLevels(t, levels, map[string]int{"a": 0, "b": 1, "c": 1, "d": 2})
 
 	// 多前驱取 max：a→b→c→e, a→d→e → e=3
-	levels, err = computeFlowLevels([]string{"a", "b", "c", "d", "e"},
+	levels, _, err = computeFlowLayout([]string{"a", "b", "c", "d", "e"},
 		[][2]string{{"a", "b"}, {"b", "c"}, {"c", "e"}, {"a", "d"}, {"d", "e"}})
 	if err != nil {
 		t.Fatalf("longest-path: %v", err)
@@ -214,41 +214,41 @@ func TestComputeFlowLevels(t *testing.T) {
 	assertLevels(t, levels, map[string]int{"a": 0, "b": 1, "c": 2, "d": 1, "e": 3})
 
 	// 空 edges：全部 level 0
-	levels, err = computeFlowLevels([]string{"a", "b", "c"}, nil)
+	levels, _, err = computeFlowLayout([]string{"a", "b", "c"}, nil)
 	if err != nil {
 		t.Fatalf("empty edges: %v", err)
 	}
 	assertLevels(t, levels, map[string]int{"a": 0, "b": 0, "c": 0})
 
 	// 单节点
-	levels, err = computeFlowLevels([]string{"solo"}, nil)
+	levels, _, err = computeFlowLayout([]string{"solo"}, nil)
 	if err != nil {
 		t.Fatalf("single node: %v", err)
 	}
 	assertLevels(t, levels, map[string]int{"solo": 0})
 
 	// 引用未知节点的边忽略
-	levels, err = computeFlowLevels([]string{"a"}, [][2]string{{"x", "y"}, {"a", "ghost"}})
+	levels, _, err = computeFlowLayout([]string{"a"}, [][2]string{{"x", "y"}, {"a", "ghost"}})
 	if err != nil {
 		t.Fatalf("unknown-node edges: %v", err)
 	}
 	assertLevels(t, levels, map[string]int{"a": 0})
 
 	// 环与自环不再报错：回边摘出后分层照常（详见 TestComputeFlowLayoutBackEdges）
-	levels, err = computeFlowLevels([]string{"a", "b", "c"},
+	levels, _, err = computeFlowLayout([]string{"a", "b", "c"},
 		[][2]string{{"a", "b"}, {"b", "c"}, {"c", "a"}})
 	if err != nil {
 		t.Fatalf("cycle: %v", err)
 	}
 	assertLevels(t, levels, map[string]int{"a": 0, "b": 1, "c": 2})
 
-	if levels, err = computeFlowLevels([]string{"a", "b"}, [][2]string{{"a", "a"}}); err != nil {
+	if levels, _, err = computeFlowLayout([]string{"a", "b"}, [][2]string{{"a", "a"}}); err != nil {
 		t.Fatalf("self-loop: %v", err)
 	}
 	assertLevels(t, levels, map[string]int{"a": 0, "b": 0})
 
 	// 多连通分量（各自独立成层）
-	levels, err = computeFlowLevels([]string{"a", "b", "x", "y"},
+	levels, _, err = computeFlowLayout([]string{"a", "b", "x", "y"},
 		[][2]string{{"a", "b"}, {"x", "y"}})
 	if err != nil {
 		t.Fatalf("multi-component: %v", err)

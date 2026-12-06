@@ -173,16 +173,6 @@ func (webSearch) buildEngineRunners() []searchEngineRunner {
 	return runners
 }
 
-// buildEngines 引擎列表视图（既有注册表测试消费；编排走 buildEngineRunners）。
-func (ws webSearch) buildEngines() []SearchEngine {
-	runners := ws.buildEngineRunners()
-	out := make([]SearchEngine, 0, len(runners))
-	for _, r := range runners {
-		out = append(out, r.engine)
-	}
-	return out
-}
-
 // searchEngineOrder 返回生效的引擎顺序：config 注入序优先，否则默认序。
 func searchEngineOrder() []string {
 	if len(searchEngineOrderCfg) > 0 {
@@ -264,7 +254,7 @@ func (ws webSearch) runSearch(ctx context.Context, query string, topK int) (*Sea
 			return allFailedOutcome(out, attemptCh, "")
 		}
 		extras = append(extras, *first)
-		extras = append(extras, collectMergeWindow(out, attemptCh, resultCh, ctx, nil)...)
+		extras = append(extras, collectMergeWindow(out, attemptCh, resultCh, ctx)...)
 	} else {
 		// 主源保留窗：等主源就绪（结果到达 / 失败尝试 / 超窗）。
 		timer := time.NewTimer(searchPrimaryWindow)
@@ -310,7 +300,7 @@ func (ws webSearch) runSearch(ctx context.Context, query string, topK int) (*Sea
 
 		if primaryResults != nil {
 			// 主源在保留窗内就绪：以其为主，短窗合并 keyless 独有结果。
-			extras = append(extras, collectMergeWindow(out, attemptCh, resultCh, ctx, nil)...)
+			extras = append(extras, collectMergeWindow(out, attemptCh, resultCh, ctx)...)
 		} else {
 			// 主源超窗/失败：keyless 首胜+短窗兜底。超窗时主源无尝试记录，
 			// 补一条合成诊断（保留窗超时），让「配了主源但没生效」可见。
@@ -327,7 +317,7 @@ func (ws webSearch) runSearch(ctx context.Context, query string, topK int) (*Sea
 				}
 				extras = append(extras, *first)
 			}
-			extras = append(extras, collectMergeWindow(out, attemptCh, resultCh, ctx, nil)...)
+			extras = append(extras, collectMergeWindow(out, attemptCh, resultCh, ctx)...)
 		}
 	}
 
@@ -374,8 +364,7 @@ func waitFirstResult(out *SearchOutcome, total int, attemptCh chan SearchAttempt
 }
 
 // collectMergeWindow 合并短窗：窗内或全部引擎落账前持续收结果与尝试。
-// stop 用于提前结束（当前无消费方，保留给刀3 动态窗）。
-func collectMergeWindow(out *SearchOutcome, attemptCh chan SearchAttempt, resultCh chan taggedResults, ctx context.Context, stop <-chan struct{}) []taggedResults {
+func collectMergeWindow(out *SearchOutcome, attemptCh chan SearchAttempt, resultCh chan taggedResults, ctx context.Context) []taggedResults {
 	timer := time.NewTimer(searchMergeWindow)
 	defer timer.Stop()
 	var extras []taggedResults
@@ -388,8 +377,6 @@ func collectMergeWindow(out *SearchOutcome, attemptCh chan SearchAttempt, result
 		case <-timer.C:
 			return extras
 		case <-ctx.Done():
-			return extras
-		case <-stop:
 			return extras
 		}
 	}
