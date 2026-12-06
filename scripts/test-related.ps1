@@ -50,8 +50,16 @@ if ($goFiles.Count -gt 0) {
     } else {
         Write-Host ("[test-related] Go 相关包 {0} 个：{1}" -f $pkgs.Count, ($pkgs -join ' '))
     }
+    # go test 的运行环境（APPDATA 一次性沙箱 + -exec DLL 包装器；经 ci.ps1 调用时
+    # 另把 TMP 还给系统临时目录）——来由见 scripts\go-test-env.ps1。
+    . (Join-Path $PSScriptRoot 'go-test-env.ps1')
+    Enter-GoTestEnv
     Write-Host '[test-related] go test（吃结果缓存，无 -count=1）'
-    & go test @pkgs
+    try {
+        & go test @pkgs @GoTestExec
+    } finally {
+        Exit-GoTestEnv
+    }
     if ($LASTEXITCODE -ne 0) { $failed = 1 }
 } else {
     Write-Host '[test-related] 无 Go 改动，跳过 go test'

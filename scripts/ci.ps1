@@ -14,11 +14,29 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-# 避免 Windows 应用控制策略拦截 Temp 目录（与 build.bat 一致）
+# 避免 Windows 应用控制策略拦截 Temp 目录（与 build.bat 一致）。这条后来风向
+# 反了——现在受限的是仓内 .tmp，所以 go test 步骤会把 TMP/TEMP 还给系统临时目录
+# （scripts\go-test-env.ps1）；其余步骤维持原样，.tmp 卫生守卫也仍按此口径。
 $tmp = Join-Path $root '.tmp'
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+# 原值留底给 go test（含子进程 test-related.ps1）还原用。调用方若已把 TMP 指进
+# 仓内（外层脚本 export 过之类），退回用户级临时目录——仓内目录正是要躲的。
+$sysTmp = $env:TMP
+if (-not $sysTmp -or $sysTmp.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+    $sysTmp = [System.Environment]::GetEnvironmentVariable('TMP', 'User')
+    if (-not $sysTmp) { $sysTmp = Join-Path $env:LOCALAPPDATA 'Temp' }
+}
+$env:GAEA_TEST_SYSTEM_TMP = $sysTmp
 $env:TMP = $tmp
 $env:TEMP = $tmp
+
+# cgo 工具链：CC 指到 ucrt64 的 gcc（绝对路径）。不把 ucrt64\bin 前置进 PATH——
+# 那会顶掉系统 python / bash，markitdown 一类用例假红。调用方已设 CC 则不动；
+# 机器上没有 ucrt64 时保持原样（cgo 静默降级成语音空壳的坑见构建指南）。
+if (-not $env:CC -and (Test-Path 'C:\msys64\ucrt64\bin\gcc.exe')) {
+    $env:CC = 'C:\msys64\ucrt64\bin\gcc.exe'
+}
+Write-Host ("[ci] cgo: CGO_ENABLED={0} CC={1}" -f (& go env CGO_ENABLED), (& go env CC))
 
 # 原生命令（go/npm）把进度、警告、Vite 构建汇总写到 stderr——那属于正常输出。
 # $ErrorActionPreference='Stop' 会把任何 stderr 当终止错误：实测 vite build 的
@@ -59,8 +77,14 @@ Invoke-Native 'golangci-lint (pinned v2.14.0)' $golangci @('run', '--timeout=8m'
 # 补接。放在测试之前：静态闸先红先停，不必等几分钟的 go test / vitest 跑完。
 Invoke-Native 'bindings drift check (bindingNames.ts vs Go surface)' 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'check-bindings-drift.ps1'))
 
+# go test 环境守卫自检（2026-12-06 审计补）：TMP 还原 / APPDATA 沙箱 / -exec 包装器
+# 里坏任何一面，后面的 go test 红绿都不可信（或碰真实用户数据）——先自检再跑。
+Invoke-Native 'go test env smoke' 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'go-test-env.smoke.ps1'))
+
 if ($Quick) {
-    # 迭代档：受影响面定向测试（Go 包映射吃结果缓存 + 前端 vitest related）
+    # 迭代档：受影响面定向测试（Go 包映射吃结果缓存 + 前端 vitest related）。
+    # go test 的环境（系统 TMP / APPDATA 沙箱 / -exec 包装器）由 test-related.ps1
+    # 经 scripts\go-test-env.ps1 自己切换，这里只把 TMP 原值用环境变量传下去。
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'test-related.ps1')
     if ($LASTEXITCODE -ne 0) { throw "test-related failed (exit $LASTEXITCODE)" }
 } else {
@@ -68,7 +92,16 @@ if ($Quick) {
     # 「整批重试」这一步；远端 .github/workflows/ci.yml 的 backend job 已改为
     # 「失败包集合 ⊆ scripts/go-known-flaky.txt 才隔离复跑」
     # （scripts/classify-go-failures.mjs）。此处刻意不引入重试——本地红即红。
-    Invoke-Native 'go test' 'go' @('test', './...', '-count=1')
+    # 运行环境见 scripts\go-test-env.ps1：系统 TMP、APPDATA 一次性沙箱、
+    # -exec DLL 包装器（2026-12-06 审计补——此前本机全量 go test 的红分不清
+    # 是真红还是环境假红）。
+    . (Join-Path $PSScriptRoot 'go-test-env.ps1')
+    Enter-GoTestEnv
+    try {
+        Invoke-Native 'go test' 'go' (@('test', './...', '-count=1') + $GoTestExec)
+    } finally {
+        Exit-GoTestEnv
+    }
 }
 
 Push-Location frontend
