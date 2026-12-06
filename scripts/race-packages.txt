@@ -1,0 +1,13 @@
+# go test -race 的包清单：本地 scripts\ci.ps1（全量档）与远端 .github\workflows\ci.yml
+# 的 race job 共用这一份。2026-12-06 审计 PN1-02：internal/pantheon 三处数据竞争
+# （并行轮无锁写 history、起协程后克隆会话、调用对象登记后改字段）一直没被报
+# 出来，就是因为清单只写在 ci.yml 里、本机也不跑。
+#
+# 一行一个包；# 开头是注释。进清单的条件：本机 -race 绿，且 GOOS=linux 能带测试
+# 编译（远端 race job 跑在 ubuntu）。internal/app 不进：race 下有 TempDir 清理
+# 竞争的 flaky 先例，它的竞态用例由 ci.yml backend job 的 windows race step 单跑。
+./internal/gaea/agent/
+./internal/gaea/tool/
+./internal/gaea/control/
+./internal/gaea/fileutil/
+./internal/pantheon/

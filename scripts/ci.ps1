@@ -2,9 +2,11 @@
 # 2026-09-10：补齐前端 lint/vitest（此前本脚本不跑——本地「CI OK」与 GitHub
 # Actions 门禁不等价），并把原生命令的 stderr 处理修正（见 Invoke-Native）。
 # 2026-09-27（审计 P0-1）：口径声明——本脚本=「本地快闸」，GitHub Actions
-# (.github/workflows/ci.yml) 三 job（backend/race/frontend）为远端门禁：race
-# 检测在 ubuntu job（本机无 gcc 跑不了 -race）+ internal/app race 子集在
-# windows runner；两侧不等价，对外表述须写明是哪一侧（禁无定语「CI 绿」）。
+# (.github/workflows/ci.yml) 三 job（backend/race/frontend）为远端门禁：两侧
+# 不等价，对外表述须写明是哪一侧（禁无定语「CI 绿」）。race 检测两侧都跑、
+# 包清单同一份（scripts\race-packages.txt）：远端在 ubuntu job 跑全清单 + windows
+# runner 单跑 internal/app 竞态子集；本机全量档在 go test 之后跑全清单（原先
+# 写「本机无 gcc 跑不了 -race」已过时——2026-12-06 审计 PN1-02 起接上）。
 # 2026-09-27 追加：-Quick 迭代档——构建/vet/门禁 lint/静态守卫全保留，测试改
 # 「受影响面定向」（scripts/test-related.ps1：Go 吃结果缓存 + vitest related），
 # 跳前端 build 与全量 vitest。全量档行为不变（-count=1 + build + 全量 vitest），
@@ -99,6 +101,27 @@ if ($Quick) {
     Enter-GoTestEnv
     try {
         Invoke-Native 'go test' 'go' (@('test', './...', '-count=1') + $GoTestExec)
+
+        # 并发门禁：-race 包清单与远端 race job 同一份（scripts\race-packages.txt）。
+        # 2026-12-06 审计 PN1-02 补：internal/pantheon 的三处数据竞争一直没被报
+        # 出来，就是因为本机不跑 -race、清单又只在 ci.yml 里。
+        #
+        # 这一步必须把 ucrt64\bin 放回 PATH（Enter-GoTestEnv 刚摘掉它），且只在
+        # 这一步放：cmd/link 靠一次试链接探测 --disable-dynamicbase 是否可用，
+        # 探测进程吃的是原样环境，gcc 的 cc1 找不到自己的 DLL 就失败，Go 便按
+        # 「老编译器」处理不加参数，产出的 -race 二进制带 ASLR，ThreadSanitizer
+        # 起不来（ThreadSanitizer failed to allocate，error code 87——本机实证）。
+        # 编译 cgo 文件不受影响：那一步 cmd/go 自己会把 CC 所在目录补进 PATH。
+        $racePkgs = @(Get-Content -Encoding UTF8 (Join-Path $PSScriptRoot 'race-packages.txt') | Where-Object { $_ -match '^\./' })
+        if ($racePkgs.Count -eq 0) { throw 'scripts\race-packages.txt 里没有包' }
+        if (-not $env:CC -or -not (Test-Path $env:CC)) { throw "race 检测需要 gcc：CC=$env:CC 不可用（ucrt64 构建见 docs\gaea-build-guide.md）" }
+        $pathBeforeRace = $env:PATH
+        $env:PATH = "$(Split-Path -Parent $env:CC);$env:PATH"
+        try {
+            Invoke-Native 'go test -race (scripts\race-packages.txt)' 'go' (@('test', '-race', '-count=1') + $racePkgs + $GoTestExec)
+        } finally {
+            $env:PATH = $pathBeforeRace
+        }
     } finally {
         Exit-GoTestEnv
     }

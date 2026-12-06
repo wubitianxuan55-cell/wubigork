@@ -109,6 +109,9 @@ jobs:
         run: pwsh -NoProfile -File scripts/check-bindings-drift.ps1
 
   # S0.5 并发门禁：办公引擎核心包 -race（审计 P0 竞态回归防线）。
+  # 包清单在 scripts/race-packages.txt——本地 scripts\ci.ps1 全量档跑的是同一份
+  #（2026-12-06 审计 PN1-02：清单只写在这里时，pantheon 的三处数据竞争本机
+  # 从来跑不到）。新增包两处同时生效，不再各记一份。
   # 2026-12-06 对齐：清单里的小说时代九包（novelstyle/novelcontext/narrative/chapter/
   # analysis/promptstore/novelgate/rewrite/characterstate）已随小说板块退役（2026-11-15）
   # 删除，此后本 job 恒红三周无人知。先只恢复到现存四包；本机 -race 已复绿
@@ -133,7 +136,9 @@ jobs:
         shell: bash
         run: |
           set +e
-          go test -race -count=1 ./internal/gaea/agent/ ./internal/gaea/tool/ ./internal/gaea/control/ ./internal/gaea/fileutil/ 2>&1 | tee race.log
+          mapfile -t race_pkgs < <(tr -d '\r' < scripts/race-packages.txt | grep -E '^\./')
+          if [ ${#race_pkgs[@]} -eq 0 ]; then echo "::error::scripts/race-packages.txt is empty"; exit 1; fi
+          go test -race -count=1 "${race_pkgs[@]}" 2>&1 | tee race.log
           code=${PIPESTATUS[0]}
           set -e
           if [ $code -ne 0 ]; then
