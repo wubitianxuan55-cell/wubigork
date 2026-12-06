@@ -1700,7 +1700,7 @@ func (m *Manager) run(
 	} else {
 		session.Warnings = append(session.Warnings, "最终结果文档生成失败："+err.Error())
 	}
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	events := cloneEvents(m.lastEventsLocked(session, 2))
 	m.mu.Unlock()
 	for _, event := range events {
@@ -2248,7 +2248,7 @@ func (m *Manager) updateRoundPhase(session *Session, phase string, round int, te
 	session.UpdatedAt = time.Now().UnixMilli()
 	event := Event{Phase: phase, Kind: EventPhase, Text: text, At: time.Now().UnixMilli()}
 	event = m.appendEventLocked(session, event)
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 }
@@ -2667,7 +2667,7 @@ func (m *Manager) appendContribution(session *Session, contribution Contribution
 	m.mu.Lock()
 	session.Contributions = append(session.Contributions, contribution)
 	session.UpdatedAt = time.Now().UnixMilli()
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 }
 
@@ -2726,7 +2726,7 @@ func (m *Manager) recordAgentStarted(
 		m.agentCalls[session.ID] = map[string]*activeAgentCall{}
 	}
 	m.agentCalls[session.ID][status.ID] = call
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 }
@@ -2830,7 +2830,7 @@ func (m *Manager) saveThrottledLocked(session *Session) {
 		return
 	}
 	m.toolSaveAt[session.ID] = now
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 }
 
 func (m *Manager) recordAgentOutput(
@@ -2867,7 +2867,7 @@ func (m *Manager) recordAgentOutput(
 		Text: text, At: now, DurationMs: duration.Milliseconds(),
 	}
 	event = m.appendEventLocked(session, event)
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 }
@@ -2905,7 +2905,7 @@ func (m *Manager) recordAgentError(
 		Text: status.Name + " 调用失败", Error: err.Error(), At: now,
 	}
 	event = m.appendEventLocked(session, event)
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 }
@@ -2940,7 +2940,7 @@ func (m *Manager) finishCancelled(session *Session) {
 	} else {
 		session.Warnings = append(session.Warnings, "终止草稿文档生成失败："+err.Error())
 	}
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 }
@@ -2953,7 +2953,7 @@ func (m *Manager) finishFailed(session *Session, reason string) {
 	session.UpdatedAt = time.Now().UnixMilli()
 	event := Event{Phase: PhaseFailed, Kind: EventError, Error: reason, Text: "议事失败", At: session.UpdatedAt}
 	event = m.appendEventLocked(session, event)
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 }
@@ -2968,7 +2968,7 @@ func (m *Manager) addWarning(session *Session, warning string) {
 	session.UpdatedAt = time.Now().UnixMilli()
 	event := Event{Phase: session.Phase, Kind: "warning", Text: warning, At: session.UpdatedAt}
 	event = m.appendEventLocked(session, event)
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 }
@@ -2984,7 +2984,7 @@ func (m *Manager) recordConsensus(session *Session, round int) {
 		At:    session.UpdatedAt,
 	}
 	event = m.appendEventLocked(session, event)
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 }
@@ -2995,7 +2995,7 @@ func (m *Manager) emitEvent(session *Session, event Event) {
 		event.At = time.Now().UnixMilli()
 	}
 	event = m.appendEventLocked(session, event)
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 }
@@ -3008,6 +3008,26 @@ func (m *Manager) appendEventLocked(session *Session, event Event) Event {
 	}
 	session.Events = append(session.Events, event)
 	return event
+}
+
+// persistLocked 会话落盘；失败不吞（2026-12-06 审计 PN1-01）。调用方持 m.mu。
+// 此前包内 17 处对 store.save 的返回错误直接丢弃：终态那一次失败后界面照常报
+// 「讨论小结已形成」，磁盘上的 session.json 却停在 running，下次启动被
+// RecoverInterrupted 改写成 interrupted——用户亲眼看到的小结从记录页消失。
+// 现在失败即记日志、给会话 Warnings 追加一条、往事件流追加一条 error 事件
+// （前端看得见），并把错误返回给还想做更多处理的调用方。
+func (m *Manager) persistLocked(session *Session) error {
+	if err := m.store.save(session); err != nil {
+		slog.Error("pantheon: 会话落盘失败", "session", session.ID, "error", err)
+		session.Warnings = append(session.Warnings, "会话落盘失败："+err.Error())
+		m.appendEventLocked(session, Event{
+			Phase: session.Phase, Kind: EventError, Error: err.Error(),
+			Text: "会话落盘失败——界面上的这次进展没能写入磁盘；先别关闭应用，导出结果文档留底",
+			At:   time.Now().UnixMilli(),
+		})
+		return err
+	}
+	return nil
 }
 
 func (m *Manager) lastEventsLocked(session *Session, count int) []Event {

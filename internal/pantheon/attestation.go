@@ -223,7 +223,7 @@ func (m *Manager) recordAttestationEvent(session *Session, attestation Attestati
 		Phase: PhaseAttestation, AgentID: attestation.AgentID,
 		Kind: EventAttestation, Text: text, At: time.Now().UnixMilli(),
 	})
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 }

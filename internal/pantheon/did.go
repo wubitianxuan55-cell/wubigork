@@ -64,7 +64,7 @@ func (m *Manager) didAllowsNextRound(session *Session, round int, seen map[strin
 		}
 	}
 	event = m.appendEventLocked(session, event)
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 	if len(keys) == 0 {

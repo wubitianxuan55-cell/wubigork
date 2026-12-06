@@ -304,7 +304,7 @@ func (m *Manager) recordSeatQuestion(session *Session, status AgentStatus, contr
 			Phase: contribution.Phase, Round: contribution.Round, AgentID: status.ID,
 			Kind: EventPhase, Text: "席位提问超过未答上限，仅保留在陈词原文中", At: time.Now().UnixMilli(),
 		})
-		_ = m.store.save(session)
+		_ = m.persistLocked(session)
 		m.mu.Unlock()
 		m.emitSafe(event)
 		return
@@ -323,7 +323,7 @@ func (m *Manager) recordSeatQuestion(session *Session, status AgentStatus, contr
 		Phase: contribution.Phase, Round: contribution.Round, AgentID: status.ID,
 		Kind: EventQuestion, Text: text, Question: payload, At: now,
 	})
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 }
@@ -394,7 +394,7 @@ func (m *Manager) pauseForSeatQuestions(session *Session) bool {
 		Text: fmt.Sprintf("本轮结束，%d 席提问等待回答", len(pending)),
 		At:   session.UpdatedAt,
 	})
-	_ = m.store.save(session)
+	_ = m.persistLocked(session)
 	m.mu.Unlock()
 	m.emitSafe(event)
 	return true
