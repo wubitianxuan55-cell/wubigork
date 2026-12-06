@@ -83,8 +83,7 @@ func (a *App) wenxuePreflight() error {
 		return nil
 	}
 	e, ok := a.engineMgr.GetEngine(eng)
-	if !ok || !e.Enabled || isTTSOnlyEngine(e.Type) ||
-		(a.cfg.GetOfflineMode() && !e.Type.IsLocal()) {
+	if !ok || !engineRoutable(e, a.cfg.GetOfflineMode()) {
 		// 与聊天预检同口径：守卫不过交回请求期既有行为（配置类问题换引擎
 		// 解决不了，也不该在这里拦）。
 		return nil

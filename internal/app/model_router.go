@@ -24,14 +24,14 @@ func (c *core) routeModel(feature string) (engine, model, source string) {
 	offline := c.cfg != nil && c.cfg.GetOfflineMode()
 	// 1. 功能绑定（功能启用 + 引擎必须存在且启用；FeatureModelBar 停用后回退全局）
 	if eng, m := c.cfg.GetFeatureModel(feature); c.cfg.GetFeatureModelEnabled(feature) && eng != "" && m != "" {
-		if e, ok := c.engineMgr.GetEngine(eng); ok && e.Enabled && !isTTSOnlyEngine(e.Type) && !(offline && !e.Type.IsLocal()) {
+		if e, ok := c.engineMgr.GetEngine(eng); ok && engineRoutable(e, offline) {
 			c.emitModelRoute(feature, eng, m, "feature")
 			return eng, m, "feature"
 		}
 	}
 	// 2. 全局活跃引擎（存在且启用）
 	if eng := c.GetActiveEngine(); eng != "" {
-		if e, ok := c.engineMgr.GetEngine(eng); ok && e.Enabled && !isTTSOnlyEngine(e.Type) && !(offline && !e.Type.IsLocal()) {
+		if e, ok := c.engineMgr.GetEngine(eng); ok && engineRoutable(e, offline) {
 			model = c.GetActiveModel()
 			if model == "" {
 				if dm, err := c.engineMgr.GetDefaultModel(eng); err == nil {
@@ -47,10 +47,7 @@ func (c *core) routeModel(feature string) (engine, model, source string) {
 	}
 	// 3. 首个启用引擎兜底
 	for _, e := range c.engineMgr.GetEngines() {
-		if !e.Enabled || isTTSOnlyEngine(e.Type) {
-			continue
-		}
-		if offline && !e.Type.IsLocal() {
+		if !engineRoutable(&e, offline) {
 			continue
 		}
 		m, _ := c.engineMgr.GetDefaultModel(e.ID)
@@ -59,6 +56,14 @@ func (c *core) routeModel(feature string) (engine, model, source string) {
 	}
 	c.emitModelRoute(feature, "", "", "")
 	return "", "", ""
+}
+
+// engineRoutable 引擎可否作为功能域的路由目标：已启用、非 TTS-only、
+// 离线模式下必须本地（EngineType.IsLocal，数据不出本机总闸）。routeModel
+// 三步与聊天 / 图文预检共用单源——2026-12 审计 AP1-03：这个四子句判断此前
+// 手抄四处（预检那处漏改即「离线模式下聊天主链路仍可走云端」的隐私回归）。
+func engineRoutable(e *modelengine.EngineConfig, offline bool) bool {
+	return e.Enabled && !isTTSOnlyEngine(e.Type) && !(offline && !e.Type.IsLocal())
 }
 
 // isTTSOnlyEngine TTS-only 引擎（只能合成语音，不能当 LLM/视觉等路由目标）。

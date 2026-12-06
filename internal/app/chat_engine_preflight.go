@@ -27,9 +27,7 @@ func (a *App) resolveChatModelRoute() (engine, model, source string, err error) 
 	if a.cfg.GetFeatureModelEnabled("chat") {
 		boundEngine, boundModel := a.cfg.GetFeatureModel("chat")
 		if boundEngine != "" && boundModel != "" {
-			if bound, ok := a.engineMgr.GetEngine(boundEngine); ok && bound.Enabled &&
-				!isTTSOnlyEngine(bound.Type) &&
-				!(a.cfg.GetOfflineMode() && !bound.Type.IsLocal()) {
+			if bound, ok := a.engineMgr.GetEngine(boundEngine); ok && engineRoutable(bound, a.cfg.GetOfflineMode()) {
 				boundModel = a.normalizeChatBoundModel(boundEngine, boundModel)
 				if ensureErr := ensureChatBindingEngineFn(a, boundEngine, boundModel); ensureErr != nil {
 					return "", "", "", fmt.Errorf(

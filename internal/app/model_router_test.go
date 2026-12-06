@@ -359,3 +359,29 @@ func TestRouteHerdsmanLocalInstalledDefaultKept(t *testing.T) {
 		t.Fatalf("route = (%q,%q,%q)，期望 (herdsman,qwen3-8b,office-local)", eng, model, source)
 	}
 }
+
+// engineRoutable 四子句契约（2026-12 审计 AP1-03 抽单源时钉住）：禁用 /
+// TTS-only / 离线下的云端都不可路由；离线下的本地、在线下的云端可路由。
+func TestEngineRoutableFourClauses(t *testing.T) {
+	mk := func(id string, typ modelengine.EngineType, enabled bool) *modelengine.EngineConfig {
+		return &modelengine.EngineConfig{ID: id, Type: typ, Enabled: enabled}
+	}
+	cases := []struct {
+		name    string
+		e       *modelengine.EngineConfig
+		offline bool
+		want    bool
+	}{
+		{"云端+在线", mk("xai", modelengine.EngineXAI, true), false, true},
+		{"云端+离线", mk("xai", modelengine.EngineXAI, true), true, false},
+		{"本地+离线", mk("herdsman", modelengine.EngineHerdsman, true), true, true},
+		{"禁用", mk("xai", modelengine.EngineXAI, false), false, false},
+		{"TTS-only", mk("breeze", modelengine.EngineBreeze, true), false, false},
+		{"TTS-only+离线", mk("breeze", modelengine.EngineBreeze, true), true, false},
+	}
+	for _, tc := range cases {
+		if got := engineRoutable(tc.e, tc.offline); got != tc.want {
+			t.Errorf("%s: engineRoutable(%+v, offline=%v) = %v, want %v", tc.name, tc.e, tc.offline, got, tc.want)
+		}
+	}
+}
