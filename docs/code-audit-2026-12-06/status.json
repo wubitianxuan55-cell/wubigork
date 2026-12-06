@@ -1,6 +1,6 @@
 {
   "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
-  "head": "41387243",
+  "head": "078d53ed",
   "fixed": {
     "GA1-01": { "commit": "10f952aa", "note": "预执行协程改取会话快照" },
     "GA3-01": { "commit": "b1a1aaf5", "note": "proposal_update / proposal_export 补绑工作区" },
@@ -22,11 +22,20 @@
     "FE9-01": { "commit": "084d8674", "note": "装载失败后只读，状态栏给「重新装载」" },
     "FE5-02": { "commit": "cd6e273e", "note": "隐藏态下办公 App 快捷键与 Esc 不再生效" },
     "FE5-01": { "commit": "1f9de4e5", "note": "权限条只读引擎实况（store meta.permLevel）" },
-    "FE11-01": { "commit": "41387243", "note": "开麦首档约束带所选 deviceId，设备不在落阶梯并提示；未真麦实弹" }
+    "FE11-01": { "commit": "41387243", "note": "开麦首档约束带所选 deviceId，设备不在落阶梯并提示；未真麦实弹" },
+    "FE4-01": { "commit": "a8b9ea2c", "note": "genui 适配层令牌桥补 8 个 --dsw-static-*（值照上游）；同步脚本加令牌审计。读这组令牌的还有 charts.tsx / basic.tsx，范围比报告的宽" },
+    "GA4-03": { "commit": "78fdf467", "note": "逐条确认类条目的按钮改标「确认并移除」并说明不放行；没按原方案置灰——重放审批卡是清掉这类条目的唯一通道，置灰等于销不掉" },
+    "AP6-02": { "commit": "be30433a", "note": "生图链删 clientOverride / backendOverride / saveDir 三个死参数与不可达分支；台账照旧登记全局后端" },
+    "FE11-04": { "commit": "93184345", "note": "播放诊断 tap 默认关，?voicediag=1 或显式 diagTap 才落盘；未真机听感复验" },
+    "AP1-01": { "commit": "887b21dc", "note": "删 12 个办公设置写通道死绑定（668→656）；SettingsView.Providers 有读取方保留" },
+    "AP4-05": { "commit": "887b21dc", "note": "与 AP1-01 同批；实数是 12 个不是 16 个——GaeaSetAgentParams 与三个更新兼容桩都有活调用方" },
+    "FE3-01": { "commit": "07473621", "note": "旧星图节点层 / 选中同步 / 悬浮提示 / atlasTypes / atlasConfig 与零引用样式清掉；文件仍在 memoryhub/ 未搬 voice/，归 W4" },
+    "SC1-02": { "commit": "21078ae2", "note": "project 只留建 / 开 / 关 / 写元信息与 characters、worldview 读写；scene / snapshot / style 整包删除；lifecycle_test 先写后删、零编辑复跑。Create 仍落 outline / foreshadows / chapters / .gaea-v4 空脚手架，待 D3" },
+    "SC1-03": { "commit": "21078ae2", "note": "types 十二个文件整删、三个文件只留落盘形状；在读改写的文件结构体字段原样保留（删字段 = 洗掉用户存量文件里的键）" },
+    "SC1-08": { "commit": "7cbcb1da", "note": "core/modes.go 与测试整删；types.go 删 TaskPlan / TaskStep / AgentTaskResult" },
+    "SC1-09": { "commit": "078d53ed", "note": "maturecraft 四个写作区段（7cbcb1da）与 skill 加载器三个仅测试在调的方法删除；ListSkills 绑定与 internal/skill 包保留" }
   },
-  "partial": {
-    "GA4-03": { "commit": "3cdea96c", "note": "提示语已改（不再说「下次同参调用将放行」）；追认按钮对 hardAsk 置灰排进 W1-04；是否引入一次性 grant 待拍板" }
-  },
+  "partial": {},
   "refuted": {
     "AP2-01": { "note": "文本对话不走 whisper 编排器：前端对 Whisper 聊天绑定零调用（人格话题走普通流式+人格注入），「清空后下一轮带着旧上下文」的文本场景不成立。whisper 编排器仍被语音 V2 回合、主动问候、微信 Agent 使用——清空对话不重置伴聊状态属轻语情绪系统的产品口径（09-25 拍板池），不在本轮。" }
   },
@@ -37,7 +46,7 @@
     "FE4-01": { "decision": "免拍板", "note": "8 个 --dsw-static-* 的值上游有定义（plugins/dsh-genui/src/client/artifact/standalone-theme.ts，vendor 内有同款拷贝），照上游值补进 genui 适配层令牌桥即可，不需要自拟色板。" },
     "SC1-10": { "decision": "需拍板", "note": "CharacterAssociateTo 是「加入小说」的活路径（CharacterLibraryPage.tsx:175），随办公版角色库「加入小说」去留一起拍板；其余五个桥接面随 FE6-06 / FE7-03。" },
     "AP1-01": { "note": "SettingsView.Providers 有读取方（components/settings/OfficePanel.tsx:124），字段与 GaeaSettings 的填充段保留；只删五个 provider 绑定与 ProviderView 里无赋值的五字段。" },
-    "SC1-09": { "note": "ListSkills 绑定有活调用方（gaea/contextSource.ts:43、wenxue/contextSource.ts:42、components/SkillModal.tsx:37），绑定与 internal/skill 包保留；只删 maturecraft 的四个写作区段与 skill 包里仅测试引用的两个函数。" },
+    "SC1-09": { "note": "ListSkills 绑定有活调用方（gaea/contextSource.ts:43、wenxue/contextSource.ts:42、components/SkillModal.tsx:37），绑定与 internal/skill 包保留；只删 maturecraft 的四个写作区段与 skill 包里仅测试引用的方法（实删三个：Get / FilterByAppliesTo / InjectSkill）。" },
     "FE11-05": { "status": "fixed", "commit": "cd6e273e", "note": "与 FE5-02 同一处，随 cd6e273e 修掉。" },
     "AP1-02": { "status": "fixed", "commit": "a2736a64", "note": "与 AI1-01 同一处，随 a2736a64 修掉。" }
   },
@@ -68,7 +77,7 @@
       "id": "D3",
       "title": "办公版角色库的「小说项目」分支",
       "members": ["AP6-05", "FE6-06", "FE7-03", "SC1-10"],
-      "fact": "appStore.projectPath 全前端无写入方，办公侧 hasProject 恒 false：角色库顶部常驻「当前未打开小说项目」横幅，「从当前小说导入」「同步到当前小说」两个按钮恒灰，移出项目分支永不出现。活路径只剩「加入小说」（选一本书，把角色写进它的 characters.json）。文学树自己的角色中枢测试里钉着「不调 ImportProject / SyncProject」红线。",
+      "fact": "appStore.projectPath 全前端无写入方，办公侧 hasProject 恒 false：角色库顶部常驻「当前未打开小说项目」横幅，「从当前小说导入」「同步到当前小说」两个按钮恒灰，移出项目分支永不出现。活路径只剩「加入小说」（选一本书，把角色写进它的 characters.json）。文学树自己的角色中枢测试里钉着「不调 ImportProject / SyncProject」红线。project 内核已清到只剩建项目与 characters / worldview 读写（21078ae2）；建项目仍落 outline.json / foreshadows.json / chapters/ 空脚手架，随本项一并定。",
       "advice": "保留「加入小说」，清掉「当前小说项目」死枝（横幅、两个恒灰按钮、三组处理函数、组件三个 props）与后端 8 个零调用绑定。",
       "default": "保留加入小说 + 清死枝"
     },
@@ -85,8 +94,8 @@
       "title": "追认 hardAsk 动作是否真放行",
       "members": ["GA4-03"],
       "fact": "提示语已改（3cdea96c）。剩下一个口径问题：hardAsk（造价库、记忆写入、proposal、装技能、电脑操控按键）的追认现在是「只销账不放行」。",
-      "advice": "维持逐条确认，不引入一次性 grant；追认按钮对 hardAsk 条目置灰（排进 W1-04，免拍板）。",
-      "default": "不放行，按钮置灰"
+      "advice": "维持逐条确认，不引入一次性 grant。界面已如实标注（78fdf467：逐条确认类条目的按钮改「确认并移除」并说明不放行）；原方案的置灰没做——重放审批卡是清掉这类条目的唯一通道。",
+      "default": "不放行（界面已如实标注；只剩要不要加一次性放行）"
     },
     {
       "id": "D6",
@@ -156,6 +165,7 @@
   "cuts": [
     {
       "id": "W1-01",
+      "commit": "a8b9ea2c",
       "refs": ["FE4-01"],
       "title": "plot 多序列调色板：genui 令牌桥补齐 8 个 --dsw-static-*",
       "files": "frontend/src/genui/adapter/dswTokens.css；scripts/sync-dsh-genui.mjs（加令牌审计）；新增 vitest",
@@ -164,6 +174,7 @@
     },
     {
       "id": "W1-02",
+      "commit": "be30433a",
       "refs": ["AP6-02"],
       "title": "生图链三个死参数与两条不可达分支",
       "files": "internal/app/image_handler.go（clientOverride / backendOverride / saveDir、generateFreeImageProvenanced 包装）；相关过期注释；imagehub_binding_ledger_test.go",
@@ -172,6 +183,7 @@
     },
     {
       "id": "W1-03",
+      "commit": "93184345",
       "refs": ["FE11-04"],
       "title": "播放诊断 tap 默认关",
       "files": "frontend/public/voice-worklets/sinkProcessor.js；voice/runtime/useVoiceChatV2.ts；voice/worklets.test.ts",
@@ -180,22 +192,25 @@
     },
     {
       "id": "W1-04",
+      "commit": "78fdf467",
       "refs": ["GA4-03"],
-      "title": "追认按钮对 hardAsk 条目置灰",
+      "title": "追认按钮对逐条确认类条目如实标注",
       "files": "frontend/src/gaea/components/DeniedActionsDock.tsx 及测试",
       "risk": "纯界面诚实化，不改后端口径",
-      "accept": "source=hard_ask / project_plan 的条目追认按钮 disabled 并说明原因；其余条目照旧"
+      "accept": "逐条确认类条目的按钮文案为「确认并移除」并带说明；不置灰——重放审批卡是清掉这类条目的唯一通道；其余条目照旧"
     },
     {
       "id": "W1-05",
+      "commit": "887b21dc",
       "refs": ["AP1-01", "AP4-05"],
-      "title": "删办公设置写通道的 16 个死绑定",
+      "title": "删办公设置写通道的 12 个死绑定",
       "files": "internal/app/gaea_ui_extra.go；scripts/gen_bindings 登记表；bindings_office.go（再生）；前端 bindingNames / mappings / legacyBindings / mock / bindingSignatures / spaceBindings；types/settings.ts、types/updater.ts、bridge/model.ts",
-      "risk": "绑定面 668→652，绑定漂移闸与 mock 签名锁须同批；SettingsView.Providers 有读取方（OfficePanel.tsx:124）保留",
+      "risk": "绑定面 668→656，绑定漂移闸与 mock 签名锁须同批；SettingsView.Providers 有读取方（OfficePanel.tsx:124）保留",
       "accept": "TestBindingsCompleteness、check-bindings-drift、knip、tsc、设置页 vitest 全绿"
     },
     {
       "id": "W1-06",
+      "commit": "07473621",
       "refs": ["FE3-01"],
       "title": "旧星图残留：节点层、atlasTypes / atlasConfig、atlas.css 死样式",
       "files": "frontend/src/gaea/components/memoryhub/MemoryAtlasStage.tsx、atlasTypes.ts、atlasConfig.ts、atlas.css；voice/components/VoiceMemoryBrainLayer.tsx",
@@ -204,14 +219,16 @@
     },
     {
       "id": "W1-07",
+      "commit": "21078ae2",
       "refs": ["SC1-02", "SC1-03"],
-      "title": "小说退役残留：project 包死面 + scene / snapshot 整包 + types 14 个文件",
-      "files": "internal/project/{project_stores,plan_store,finalize_store,story_spine_store}.go 等；internal/scene、internal/snapshot；internal/types 14 个文件",
+      "title": "小说退役残留：project 包死面 + scene / snapshot / style 整包 + types 死符号",
+      "files": "internal/project/{project_stores,plan_store,finalize_store,story_spine_store}.go 等；internal/scene、internal/snapshot、internal/style；internal/types（12 个文件整删，另 3 个只留落盘形状）",
       "risk": "编译器兜底；internal/style 整包零引用同批处理",
       "accept": "go build ./... / go vet / go test 绿；go-deppkgs 复扫无零使用方包"
     },
     {
       "id": "W1-08",
+      "commit": "7cbcb1da / 078d53ed",
       "refs": ["SC1-08", "SC1-09"],
       "title": "core/modes.go 与三个死类型；maturecraft 四个写作区段",
       "files": "internal/core/modes.go、types.go；internal/maturecraft/maturecraft.go",

@@ -2,7 +2,7 @@
 
 > 由 `machine/tools/cutlist.mjs` 从 `units/*.json` 与 `status.json` 渲染，**不手改**。
 > 改处置只改 `status.json`，然后 `node docs/code-audit-2026-12-06/machine/tools/cutlist.mjs .`。
-> 台账截至提交 `41387243`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
+> 台账截至提交 `078d53ed`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
 
 ## 一、P0 台账
 
@@ -15,7 +15,7 @@
 | AP3-03 | 导出清单与 summary 两条算价链，系数行对不上 | 已修 | `915d3c94` | 清单导出与 summary 并成一条算价链 |
 | AP4-01 | semantic_search 默认档声称查办公记忆，实际只查工作区文件 | 待拍板 D11 | — | — |
 | AP5-01 | 无限制档由代码摘除唯一恒守线并注入破甲契约 | 不属本轮 | — | 成人向无限制档的恒守线/破甲契约是产品内容口径（11-15 用户拍板的既定裁决，口径锚 ADULT_MODE.md），不是代码质量问题，不进刀单。 |
-| FE4-01 | plot 多序列调色板令牌三份桥均未声明 | 待动刀 | — | 8 个 --dsw-static-* 的值上游有定义（plugins/dsh-genui/src/client/artifact/standalone-theme.ts，vendor 内有同款拷贝），照上游值补进 genui 适配层令牌桥即可，不需要自拟色板。 |
+| FE4-01 | plot 多序列调色板令牌三份桥均未声明 | 已修 | `a8b9ea2c` | genui 适配层令牌桥补 8 个 --dsw-static-*（值照上游）；同步脚本加令牌审计。读这组令牌的还有 charts.tsx / basic.tsx，范围比报告的宽 |
 | FE5-01 | 审批级别 UI 先翻转后吞错，显示与引擎实况脱节 | 已修 | `1f9de4e5` | 权限条只读引擎实况（store meta.permLevel） |
 | FE5-02 | 隐藏态下办公 App 快捷键与 Esc 仍生效 | 已修 | `cd6e273e` | 隐藏态下办公 App 快捷键与 Esc 不再生效 |
 | FE6-01 | 设置页切人格不广播，常驻聊天页不跟随 | 已修 | `93e176f0` | 切人格经 persistPersonality 广播 |
@@ -28,7 +28,7 @@
 | GA3-02 | web_search 工具丢弃 DEGRADED 状态 | 待拍板 D7 | — | — |
 | GA4-01 | PermissionRequest 钩子事件永远装不进来 | 待拍板 D6 | — | — |
 | GA4-02 | MCP 目录缓存命中后 tool_timeout_sec 静默失效 | 已修 | `d301a796` | MCP 目录缓存命中后 tool_timeout_sec 仍生效 |
-| GA4-03 | 追认 hardAsk 动作：批了卡不放行，提示说会放行 | 部分修 | `3cdea96c` | 提示语已改（不再说「下次同参调用将放行」）；追认按钮对 hardAsk 置灰排进 W1-04；是否引入一次性 grant 待拍板 |
+| GA4-03 | 追认 hardAsk 动作：批了卡不放行，提示说会放行 | 已修 | `78fdf467` | 逐条确认类条目的按钮改标「确认并移除」并说明不放行；没按原方案置灰——重放审批卡是清掉这类条目的唯一通道，置灰等于销不掉 |
 | GA5-01 | 读表导入重提工料机不带价，现行价被清零 | 已修 | `7dc9a637` | 读表导入重提工料机没给的字段继承既有行 |
 | GA7-01 | 回写钩子的Save落到桌面端不读的./gaea.toml | 已修 | `a322714a` | 宿主接管加载时回写恒写用户配置 |
 | GA8-01 | 洞察页每会话只统计最后 1 个请求 | 已修 | `cbb0c00e` | 洞察页统计每个会话的全部请求 |
@@ -57,7 +57,7 @@
 ### D3 · 办公版角色库的「小说项目」分支
 
 - **条目**：`AP6-05` `FE6-06` `FE7-03` `SC1-10`
-- **事实**：appStore.projectPath 全前端无写入方，办公侧 hasProject 恒 false：角色库顶部常驻「当前未打开小说项目」横幅，「从当前小说导入」「同步到当前小说」两个按钮恒灰，移出项目分支永不出现。活路径只剩「加入小说」（选一本书，把角色写进它的 characters.json）。文学树自己的角色中枢测试里钉着「不调 ImportProject / SyncProject」红线。
+- **事实**：appStore.projectPath 全前端无写入方，办公侧 hasProject 恒 false：角色库顶部常驻「当前未打开小说项目」横幅，「从当前小说导入」「同步到当前小说」两个按钮恒灰，移出项目分支永不出现。活路径只剩「加入小说」（选一本书，把角色写进它的 characters.json）。文学树自己的角色中枢测试里钉着「不调 ImportProject / SyncProject」红线。project 内核已清到只剩建项目与 characters / worldview 读写（21078ae2）；建项目仍落 outline.json / foreshadows.json / chapters/ 空脚手架，随本项一并定。
 - **建议**：保留「加入小说」，清掉「当前小说项目」死枝（横幅、两个恒灰按钮、三组处理函数、组件三个 props）与后端 8 个零调用绑定。
 - **默认**：保留加入小说 + 清死枝
 
@@ -72,8 +72,8 @@
 
 - **条目**：`GA4-03`
 - **事实**：提示语已改（3cdea96c）。剩下一个口径问题：hardAsk（造价库、记忆写入、proposal、装技能、电脑操控按键）的追认现在是「只销账不放行」。
-- **建议**：维持逐条确认，不引入一次性 grant；追认按钮对 hardAsk 条目置灰（排进 W1-04，免拍板）。
-- **默认**：不放行，按钮置灰
+- **建议**：维持逐条确认，不引入一次性 grant。界面已如实标注（78fdf467：逐条确认类条目的按钮改「确认并移除」并说明不放行）；原方案的置灰没做——重放审批卡是清掉这类条目的唯一通道。
+- **默认**：不放行（界面已如实标注；只剩要不要加一次性放行）
 
 ### D6 · PermissionRequest 钩子事件
 
@@ -133,16 +133,16 @@
 
 ## 三、W1 刀单（已逐条对源码复核）
 
-| 刀 | 目标 | 文件 | 风险 | 验收 | 条目 |
-|---|---|---|---|---|---|
-| W1-01 | plot 多序列调色板：genui 令牌桥补齐 8 个 --dsw-static-* | frontend/src/genui/adapter/dswTokens.css；scripts/sync-dsh-genui.mjs（加令牌审计）；新增 vitest | 只动适配层与同步脚本，vendor 不改；值照上游 standalone-theme.ts | 桥声明覆盖 vendor 内全部不带回退值的 --dsw-* 读取；审计脚本对人为删除一处声明必须变红 | `FE4-01` |
-| W1-02 | 生图链三个死参数与两条不可达分支 | internal/app/image_handler.go（clientOverride / backendOverride / saveDir、generateFreeImageProvenanced 包装）；相关过期注释；imagehub_binding_ledger_test.go | 低；sourceBoard 恒为 imagegen 保留，台账登记行为不变 | 图像相关 go test 绿；生成回执字段金样不变 | `AP6-02` |
-| W1-03 | 播放诊断 tap 默认关 | frontend/public/voice-worklets/sinkProcessor.js；voice/runtime/useVoiceChatV2.ts；voice/worklets.test.ts | 语音发版门：装机前须真麦烟测；默认路径少一条/秒 postMessage 与每 500ms 一次磁盘写 | worklet 默认 tapOn=false；?voicediag=1 时才生成 tap 文件名；相关 vitest 绿 | `FE11-04` |
-| W1-04 | 追认按钮对 hardAsk 条目置灰 | frontend/src/gaea/components/DeniedActionsDock.tsx 及测试 | 纯界面诚实化，不改后端口径 | source=hard_ask / project_plan 的条目追认按钮 disabled 并说明原因；其余条目照旧 | `GA4-03` |
-| W1-05 | 删办公设置写通道的 16 个死绑定 | internal/app/gaea_ui_extra.go；scripts/gen_bindings 登记表；bindings_office.go（再生）；前端 bindingNames / mappings / legacyBindings / mock / bindingSignatures / spaceBindings；types/settings.ts、types/updater.ts、bridge/model.ts | 绑定面 668→652，绑定漂移闸与 mock 签名锁须同批；SettingsView.Providers 有读取方（OfficePanel.tsx:124）保留 | TestBindingsCompleteness、check-bindings-drift、knip、tsc、设置页 vitest 全绿 | `AP1-01` `AP4-05` |
-| W1-06 | 旧星图残留：节点层、atlasTypes / atlasConfig、atlas.css 死样式 | frontend/src/gaea/components/memoryhub/MemoryAtlasStage.tsx、atlasTypes.ts、atlasConfig.ts、atlas.css；voice/components/VoiceMemoryBrainLayer.tsx | 语音脑球的视觉回归——须在真实软件里看一眼 | css-dead 复扫 atlas.css 零引用类清零；指针事件不再对空数组做命中测试；tsc / vitest 绿 | `FE3-01` |
-| W1-07 | 小说退役残留：project 包死面 + scene / snapshot 整包 + types 14 个文件 | internal/project/{project_stores,plan_store,finalize_store,story_spine_store}.go 等；internal/scene、internal/snapshot；internal/types 14 个文件 | 编译器兜底；internal/style 整包零引用同批处理 | go build ./... / go vet / go test 绿；go-deppkgs 复扫无零使用方包 | `SC1-02` `SC1-03` |
-| W1-08 | core/modes.go 与三个死类型；maturecraft 四个写作区段 | internal/core/modes.go、types.go；internal/maturecraft/maturecraft.go | ListSkills 绑定有活调用方，internal/skill 包保留 | 两包 go test 绿；包头注释同步 | `SC1-08` `SC1-09` |
+| 刀 | 目标 | 文件 | 风险 | 验收 | 条目 | 提交 |
+|---|---|---|---|---|---|---|
+| W1-01 | plot 多序列调色板：genui 令牌桥补齐 8 个 --dsw-static-* | frontend/src/genui/adapter/dswTokens.css；scripts/sync-dsh-genui.mjs（加令牌审计）；新增 vitest | 只动适配层与同步脚本，vendor 不改；值照上游 standalone-theme.ts | 桥声明覆盖 vendor 内全部不带回退值的 --dsw-* 读取；审计脚本对人为删除一处声明必须变红 | `FE4-01` | `a8b9ea2c` |
+| W1-02 | 生图链三个死参数与两条不可达分支 | internal/app/image_handler.go（clientOverride / backendOverride / saveDir、generateFreeImageProvenanced 包装）；相关过期注释；imagehub_binding_ledger_test.go | 低；sourceBoard 恒为 imagegen 保留，台账登记行为不变 | 图像相关 go test 绿；生成回执字段金样不变 | `AP6-02` | `be30433a` |
+| W1-03 | 播放诊断 tap 默认关 | frontend/public/voice-worklets/sinkProcessor.js；voice/runtime/useVoiceChatV2.ts；voice/worklets.test.ts | 语音发版门：装机前须真麦烟测；默认路径少一条/秒 postMessage 与每 500ms 一次磁盘写 | worklet 默认 tapOn=false；?voicediag=1 时才生成 tap 文件名；相关 vitest 绿 | `FE11-04` | `93184345` |
+| W1-04 | 追认按钮对逐条确认类条目如实标注 | frontend/src/gaea/components/DeniedActionsDock.tsx 及测试 | 纯界面诚实化，不改后端口径 | 逐条确认类条目的按钮文案为「确认并移除」并带说明；不置灰——重放审批卡是清掉这类条目的唯一通道；其余条目照旧 | `GA4-03` | `78fdf467` |
+| W1-05 | 删办公设置写通道的 12 个死绑定 | internal/app/gaea_ui_extra.go；scripts/gen_bindings 登记表；bindings_office.go（再生）；前端 bindingNames / mappings / legacyBindings / mock / bindingSignatures / spaceBindings；types/settings.ts、types/updater.ts、bridge/model.ts | 绑定面 668→656，绑定漂移闸与 mock 签名锁须同批；SettingsView.Providers 有读取方（OfficePanel.tsx:124）保留 | TestBindingsCompleteness、check-bindings-drift、knip、tsc、设置页 vitest 全绿 | `AP1-01` `AP4-05` | `887b21dc` |
+| W1-06 | 旧星图残留：节点层、atlasTypes / atlasConfig、atlas.css 死样式 | frontend/src/gaea/components/memoryhub/MemoryAtlasStage.tsx、atlasTypes.ts、atlasConfig.ts、atlas.css；voice/components/VoiceMemoryBrainLayer.tsx | 语音脑球的视觉回归——须在真实软件里看一眼 | css-dead 复扫 atlas.css 零引用类清零；指针事件不再对空数组做命中测试；tsc / vitest 绿 | `FE3-01` | `07473621` |
+| W1-07 | 小说退役残留：project 包死面 + scene / snapshot / style 整包 + types 死符号 | internal/project/{project_stores,plan_store,finalize_store,story_spine_store}.go 等；internal/scene、internal/snapshot、internal/style；internal/types（12 个文件整删，另 3 个只留落盘形状） | 编译器兜底；internal/style 整包零引用同批处理 | go build ./... / go vet / go test 绿；go-deppkgs 复扫无零使用方包 | `SC1-02` `SC1-03` | `21078ae2` |
+| W1-08 | core/modes.go 与三个死类型；maturecraft 四个写作区段 | internal/core/modes.go、types.go；internal/maturecraft/maturecraft.go | ListSkills 绑定有活调用方，internal/skill 包保留 | 两包 go test 绿；包头注释同步 | `SC1-08` `SC1-09` | `7cbcb1da / 078d53ed` |
 
 ### W1 里等拍板的条目
 
@@ -402,11 +402,9 @@
 按处置：
 
 - P0 不属本轮：1
-- P0 已修：21
-- P0 待动刀：1
+- P0 已修：23
 - P0 待拍板：4
 - P0 证伪：1
-- P0 部分修：1
 - P1 免拍板：139
 - P1 需拍板：51
 - P2 免拍板：250

@@ -76,10 +76,10 @@ for (const g of decisions) {
 // ── 三、W1 刀单 ──
 out.push("## 三、W1 刀单（已逐条对源码复核）");
 out.push("");
-out.push("| 刀 | 目标 | 文件 | 风险 | 验收 | 条目 |");
-out.push("|---|---|---|---|---|---|");
+out.push("| 刀 | 目标 | 文件 | 风险 | 验收 | 条目 | 提交 |");
+out.push("|---|---|---|---|---|---|---|");
 for (const c of cuts) {
-  out.push(`| ${c.id} | ${cell(c.title)} | ${cell(c.files)} | ${cell(c.risk)} | ${cell(c.accept)} | ${c.refs.map((r) => `\`${r}\``).join(" ")} |`);
+  out.push(`| ${c.id} | ${cell(c.title)} | ${cell(c.files)} | ${cell(c.risk)} | ${cell(c.accept)} | ${c.refs.map((r) => `\`${r}\``).join(" ")} | ${c.commit ? `\`${c.commit}\`` : "—"} |`);
 }
 out.push("");
 
