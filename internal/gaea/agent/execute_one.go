@@ -237,11 +237,15 @@ func (a *AgentRunner) executeOne(ctx context.Context, call provider.ToolCall) to
 	var result string
 	var err error
 	if ct, ok := t.(tool.ContextualTool); ok {
+		// Messages 取快照（锁内拷贝头）：本函数也会跑在只读工具的预执行协程里
+		// （agent_stream.go），而主流在流结束后先 maybeCompact / session.Add、
+		// 后才 preWG.Wait()——裸读 a.session.Messages 的切片头与那两把写并发
+		// （2026-12-06 审计 GA1-01）。快照顺带坐实 ToolContext 的「只读」约定。
 		tc := tool.ToolContext{
 			SessionID:  a.sessionID,
 			AgentName:  "agent",
 			ToolCallID: call.ID,
-			Messages:   a.session.Messages,
+			Messages:   a.session.Snapshot(),
 		}
 		result, err = ct.ExecuteWithContext(cctx, tc, json.RawMessage(call.Arguments))
 	} else {
