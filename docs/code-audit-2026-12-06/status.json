@@ -1,6 +1,6 @@
 {
   "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
-  "head": "2c0bfbc7",
+  "head": "4a8ba1cb",
   "fixed": {
     "GA1-01": { "commit": "10f952aa", "note": "预执行协程改取会话快照" },
     "GA3-01": { "commit": "b1a1aaf5", "note": "proposal_update / proposal_export 补绑工作区" },
@@ -37,7 +37,9 @@
     "SC1-04": { "commit": "21078ae2", "note": "internal/style 整包零使用方，随 SC1-02 一并删除" },
     "AP6-04": { "commit": "60eced84", "note": "CharacterSave 的「旧角色」改在落库前取，保存后按新台词后台重生成语音现在真的会跑；接线用例钉住（把取旧角色的位置改回去即红）；未真机听感复验" },
     "AP4-08": { "commit": "ec3b29bd", "note": "5 个绑定壳删除（656→651）。更正：largefile.SummarizeFile / SummarizeFiles 仍被 summarize_file 工具在用，保留——审计说它「再无他人调用」不成立" },
-    "AP5-08": { "commit": "2c0bfbc7", "note": "实数 8 个不是 10 个（651→643）。WenxueCommands / WenxueSlashArgs 是活的：文学壳把文学自己的桥注入共享 Composer（ComposerBridge 要求这两项），审计按文本检索漏了跨树注入" }
+    "AP5-08": { "commit": "2c0bfbc7", "note": "实数 8 个不是 10 个（651→643）。WenxueCommands / WenxueSlashArgs 是活的：文学壳把文学自己的桥注入共享 Composer（ComposerBridge 要求这两项），审计按文本检索漏了跨树注入" },
+    "GA7-06": { "commit": "a2fabab2", "note": "缩到 provider 包内做：retry.go 整文件、SanitizeToolPairing 一族、AuthError 删除。未动：boot 组合根（已裁不重提）、boot.NewProvider（三个测试文件的装配入口）、ImageTokenEstimate（contextview/imgtoken.go 在用，随上下文视图后端残留那刀看）、config.Default() 里的内置 provider 声明（用户配置面）" },
+    "GA10-03": { "commit": "4a8ba1cb", "note": "范围比审计说的更深：不止内核半边，「工作区状态」整条链只写不读——boot 把 ctxMgr 交给 AgentRunner（只存不读）→ 派发器 NotifyEdit → OnFileEdited → TrackEdit → RecentEdits 环，全仓零读取方；boot 传给 FlowLayer 的 CompactPolicy 也是只写字段（真正的压缩策略走 agent.CompactionConfig）。L2 两种格式先补逐字节金样、旧代码上跑绿再删。遗留：FlowLayer（L4）生产恒空（Add 零生产调用，换会话时清的是空表），整层摘不摘属结构决定，转 W4 候选" }
   },
   "partial": {},
   "refuted": {
@@ -265,6 +267,24 @@
       "files": "internal/core/modes.go、types.go；internal/maturecraft/maturecraft.go",
       "risk": "ListSkills 绑定有活调用方，internal/skill 包保留",
       "accept": "两包 go test 绿；包头注释同步"
+    },
+    {
+      "id": "W2-04",
+      "commit": "a2fabab2",
+      "refs": ["GA7-06"],
+      "title": "provider 多后端时代的死件",
+      "files": "internal/gaea/provider/retry.go（整删）、provider.go",
+      "risk": "low；注册表里生产只剩 bridge 一个 kind",
+      "accept": "go build / vet / provider 包测试绿；6 文件 +6 / −918"
+    },
+    {
+      "id": "W2-05",
+      "commit": "4a8ba1cb",
+      "refs": ["GA10-03"],
+      "title": "TCCA 只写不读的整链：指标账本、Fork、明细环、会话状态与编辑观察者",
+      "files": "internal/gaea/context/{metrics,fork,store_file}.go（整删）、flow.go、manager.go；cache/runtime.go；agent/{agent,agent_config,tool_dispatch,execute_one}.go；boot/boot.go",
+      "risk": "中：动的是上下文内核与派发器；L2 两种格式逐字节金样先行，删前删后一致",
+      "accept": "internal/gaea/... 全树测试绿；三处反向变异均逮住；18 文件 +75 / −1653"
     }
   ]
 }
