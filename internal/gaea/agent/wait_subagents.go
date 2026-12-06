@@ -13,7 +13,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -23,14 +22,6 @@ type SubagentWaitResult struct {
 	Status string // completed/failed/aborted/running（超时仍在跑）/unknown
 	Output string // 模型面短句
 }
-
-// isAnyRunRef 报告 ref 是否子代理/模型工具运行引用（sa_/mt_ 前缀；包内已有
-// 细分的 IsSubagentRef/IsModelToolRef，此处是 wait 分流用的并集判定）。
-func isAnyRunRef(ref string) bool {
-	return agentHasPrefix(ref, "sa_") || agentHasPrefix(ref, "mt_")
-}
-
-func agentHasPrefix(s, p string) bool { return strings.HasPrefix(s, p) }
 
 // WaitSubagents 阻塞等一批子代理运行到终态（或超时）。store 缺席/引用未知→
 // 立即回 unknown（如实，不冒充等过）；终态=completed/failed/aborted；超时仍在

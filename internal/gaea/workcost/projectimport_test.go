@@ -13,30 +13,10 @@ import (
 // （2026-11-27 用户拍板：以后不再上传旧版式的表）。
 const fixtureYanjiang = "testdata/沿江包1成本测算表_三级树表.xlsx"
 
-// findResource 按编码取资源。
-func findResource(list []ProjectResource, code string) *ProjectResource {
-	for i := range list {
-		if list[i].Code == code {
-			return &list[i]
-		}
-	}
-	return nil
-}
-
 // findLine 取某清单项下第一条指定资源编码的消耗行。
 func findLine(list []ProjectConsumption, itemCode, resCode string) *ProjectConsumption {
 	for i := range list {
 		if list[i].ItemCode == itemCode && list[i].ResourceCode == resCode {
-			return &list[i]
-		}
-	}
-	return nil
-}
-
-// findItem 按编码取清单项。
-func findItem(list []ProjectItem, code string) *ProjectItem {
-	for i := range list {
-		if list[i].Code == code {
 			return &list[i]
 		}
 	}

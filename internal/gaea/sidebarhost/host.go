@@ -385,12 +385,6 @@ func notMountedFunc(code, message string, status int) methodFunc {
 	return func(context.Context, payload) (any, error) { return nil, newError(code, message, status) }
 }
 
-func deferredFunc(message string) methodFunc {
-	return func(context.Context, payload) (any, error) {
-		return nil, newError("unavailable", message, http.StatusNotImplemented)
-	}
-}
-
 // workflowsList：宿主从不跑 workflow 的部署回空表——缺席是常态，永远不是错误。
 func (h *Host) workflowsList(context.Context, payload) (any, error) {
 	return map[string]any{"runs": []any{}}, nil

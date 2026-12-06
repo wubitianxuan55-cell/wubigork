@@ -24,6 +24,13 @@ var (
 	computerRegisterOnce sync.Once
 	computerMu           sync.Mutex
 	computerApps         []string // app 白名单（process:<exe 全路径>；空=不限制）
+
+	// computerActionsEnabled 决定动作三件（computer_click / computer_type /
+	// computer_key）是否随只读三件一并注册。动作三件已实现（施工单 W5），但
+	// 记事本端到端与 125% 缩放落点的真机手验还没做，放行前停在回退矩阵 W5 行
+	// 的状态：只注册只读三件。手验通过后置 true 即放行（仍受 [computer_use]
+	// enabled 总闸约束）。2026-12-06 审计前这里是「代码在、没有任何引用」。
+	computerActionsEnabled = false
 )
 
 // RegisterComputerTools 注册三件只读工具并落白名单/会话 TTL（幂等：
@@ -34,6 +41,11 @@ func RegisterComputerTools(apps []string, idleTTL time.Duration) {
 		tool.RegisterBuiltin(computerWindowsTool{})
 		tool.RegisterBuiltin(computerStateTool{})
 		tool.RegisterBuiltin(computerLaunchTool{})
+		if computerActionsEnabled {
+			tool.RegisterBuiltin(computerClickTool{})
+			tool.RegisterBuiltin(computerTypeTool{})
+			tool.RegisterBuiltin(computerKeyTool{})
+		}
 	})
 	computerMu.Lock()
 	computerApps = apps

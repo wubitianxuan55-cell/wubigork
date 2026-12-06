@@ -11,20 +11,6 @@ import "errors"
 // 动作 DPI 失败哨兵：工具层透出时提示坐标动作已整体禁用。
 var ErrDpiDisabledSentinel = errors.New("computer: dpi")
 
-// resolveWindow 校验窗口活着并回完整 Window（枚举里找；授权/deny 表用）。
-func resolveWindow(windowID int) (Window, error) {
-	wins, err := ListWindows()
-	if err != nil {
-		return Window{}, err
-	}
-	for _, w := range wins {
-		if w.ID == windowID {
-			return w, nil
-		}
-	}
-	return Window{}, ErrWindowGone
-}
-
 // ClickWindow 窗口相对坐标点击：坐标闸门 → deny 表 → 注入。
 func (s *Session) ClickWindow(x, y int, button string, count int) error {
 	if s.CoordinatesDisabled() {

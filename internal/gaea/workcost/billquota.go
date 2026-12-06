@@ -172,17 +172,3 @@ WHERE bill_item_id IN (`+placeholders+`) ORDER BY bill_item_id, sort, id`, args.
 	}
 	return out
 }
-
-// quotaLinksByItems 批量取一组清单项的定额码（只要码的调用方用）。
-func (s *Store) quotaLinksByItems(itemIDs []int64, fallback map[int64]string) map[int64][]string {
-	rows := s.quotaLinkRowsByItems(itemIDs, fallback)
-	out := make(map[int64][]string, len(rows))
-	for id, links := range rows {
-		codes := make([]string, 0, len(links))
-		for _, l := range links {
-			codes = append(codes, l.Code)
-		}
-		out[id] = codes
-	}
-	return out
-}

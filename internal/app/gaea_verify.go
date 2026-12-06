@@ -341,12 +341,6 @@ func (a *App) GaeaRollbackRecord(id string) error {
 	return rollbackRecordAt(st, rec, gaeaCwd())
 }
 
-// rollbackRecord 办公回滚核心（签名/绑定面不变；2026-11-17 审查批7 参数化
-// 委托 rollbackRecordAt，cwd=gaeaCwd()）。
-func rollbackRecord(st *evidence.JournalStore, rec evidence.ChangeRecord) error {
-	return rollbackRecordAt(st, rec, gaeaCwd())
-}
-
 // rollbackRecordAt 回滚核心（2026-11-17 审查批7 自 rollbackRecord 参数化抽
 // 出：cwd 显式传入——resolveTargetAt 按根解析目标）。v4.32 收 v4.28 B1 欠
 // 账：恢复写盘前先把目标当前内容快照（落原基线同目录，命名/权限沿用

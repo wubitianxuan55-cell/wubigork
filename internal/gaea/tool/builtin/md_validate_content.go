@@ -79,9 +79,8 @@ type mdvContentIssue struct {
 func mdvCheckContent(file string, lines []string, gramSet map[string]bool) []mdvIssue {
 	// 切表格块（连续 | 行）。
 	type tblBlock struct {
-		line   int
-		rows   []string
-		header string
+		line int
+		rows []string
 	}
 	var blocks []tblBlock
 	var cur tblBlock

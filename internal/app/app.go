@@ -201,7 +201,7 @@ type whisperState struct {
 	voiceV2PreparedLedger map[string]*voiceV2PreparedTurn
 
 	// v4.3c：主动关心定时推送（频控 + 作息尊重 + 特殊日期，play 空间）。
-	// proactiveMu 保护配置与「当天已发生日祝福」标记；频控实例各自带锁。
+	// proactiveMu 保护配置；频控实例各自带锁。
 	proactiveMu       sync.Mutex
 	proactiveCfgInit  bool
 	proactiveCfg      proactivePushCfg
@@ -210,8 +210,6 @@ type whisperState struct {
 	proactiveStopOnce sync.Once
 	attentionMu       sync.Mutex
 	attentionManagers map[string]*whisper.AttentionManager // personalityID → 每会话独立频控
-	birthdayGreetedMu sync.Mutex
-	birthdayGreeted   map[string]string // personalityID → YYYY-MM-DD（当天已发生日祝福）
 
 	// v4.4：微信「离线代办」提醒（书房触点，weixin_reminder.go）。
 	remindersMu       sync.Mutex

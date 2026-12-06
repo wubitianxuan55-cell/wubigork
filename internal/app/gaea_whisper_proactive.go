@@ -64,24 +64,6 @@ func (a *whisperState) attentionFor(personalityID string) *whisper.AttentionMana
 	return am
 }
 
-// birthdayGreetedToday 该人格当天是否已发过生日祝福（生日祝福每天仅首条）。
-func (a *whisperState) birthdayGreetedToday(personalityID string, now time.Time) bool {
-	day := now.Format("2006-01-02")
-	a.birthdayGreetedMu.Lock()
-	defer a.birthdayGreetedMu.Unlock()
-	return a.birthdayGreeted[personalityID] == day
-}
-
-// markBirthdayGreeted 记录该人格当天已发生日祝福。
-func (a *whisperState) markBirthdayGreeted(personalityID string, now time.Time) {
-	a.birthdayGreetedMu.Lock()
-	defer a.birthdayGreetedMu.Unlock()
-	if a.birthdayGreeted == nil {
-		a.birthdayGreeted = map[string]string{}
-	}
-	a.birthdayGreeted[personalityID] = now.Format("2006-01-02")
-}
-
 // inQuietWindow 判断 now 是否落在免打扰时窗内（start<=end 同天内，否则跨天
 // 如 22-6）。任一值为 -1 视为未启用。
 func inQuietWindow(now time.Time, startHour, endHour int) bool {
@@ -146,7 +128,7 @@ func (a *whisperState) proactiveLoop(stop <-chan struct{}, interval func() time.
 }
 
 // tickProactive 一轮评估：快照全部轻语会话 → 逐个评估 → 合成成功即推事件并
-// 记录频控/生日标记。now 可注入（测试）。返回推送条数（测试断言用）。
+// 记录频控。now 可注入（测试）。返回推送条数（测试断言用）。
 func (a *whisperState) tickProactive(now time.Time) (pushed int) {
 	cfg := a.getProactiveCfg()
 	if !cfg.Enabled {
@@ -172,9 +154,6 @@ func (a *whisperState) tickProactive(now time.Time) (pushed int) {
 		personalityID := orch.Preset.ID
 		a.emit("gaea-whisper-proactive", proactiveEventPayload(personalityID, res, now))
 		a.attentionFor(personalityID).RecordProactive(now)
-		if res.MessageType == whisper.ProactiveBirthday {
-			a.markBirthdayGreeted(personalityID, now)
-		}
 		pushed++
 		slog.Info("proactive: 主动消息已推送", "personalityID", personalityID, "messageType", res.MessageType)
 	}

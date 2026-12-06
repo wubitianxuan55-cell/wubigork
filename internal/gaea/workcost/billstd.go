@@ -120,11 +120,6 @@ ON CONFLICT(prefix) DO UPDATE SET last=MAX(last, excluded.last)`, prefix, next);
 	return fmt.Sprintf("%s%03d", prefix, next), nil
 }
 
-// assignBillStd 保存清单行时定标准码：已有同身份的就沿用，没有就新发。
-func (s *Store) assignBillStd(ex executor, specialty, title, unit, division string) (string, error) {
-	return s.assignBillStdForMeasure(ex, specialty, title, unit, division, "", false)
-}
-
 // findBillStdByMeasure 同一非借用计量项目已有标准码时直接沿用。跨项目、跨项目
 // 原码的名称同义项靠这里归并，而不是再按模型写出的文字另发一个 B 码。
 func (s *Store) findBillStdByMeasure(ex executor, measureCode string) (string, error) {
