@@ -87,7 +87,8 @@ const App: React.FC = () => {
     mountSidebarHostProbe()
   }, [])
 
-  // 同步 M3 CSS 变量到 :root
+  // 同步 M3 CSS 变量到 :root。只写有读取方的变量：2026-12-06 审计 FE5-12 清掉了
+  // 21 个全仓零引用的写入（含 plugins/ 里的上游插件与 vendor 构建物都核过）。
   useEffect(() => {
     const root = document.documentElement
     const set = (k: string, v: string) => root.style.setProperty(k, v)
@@ -100,7 +101,6 @@ const App: React.FC = () => {
 
     // M3 Tertiary（v4.183：暖伴侣色，闲庭首页母题与书斋冷色区分）
     set('--md-sys-color-tertiary-container', effTokens.tertiaryContainer)
-    set('--md-sys-color-on-tertiary-container', effTokens.onTertiaryContainer)
 
     // M3 Surface
     set('--gaea-ambience-base', effTokens.bodyBackground)
@@ -138,11 +138,11 @@ const App: React.FC = () => {
     // tertiary 文本档由 ThemeTokens 统一下发，避免跨主题硬编码漂移。
     // 三个变量名保留（25 个消费点零改动），值统一由 colorTextTertiary 下发。
     set('--md-sys-color-text-tertiary', effTokens.colorTextTertiary)
-    // 幽灵令牌补定义（v4.350）：--v3-fg-soft/--v3-line-soft/--color-text-tertiary
+    // 幽灵令牌补定义（v4.350）：--v3-fg-soft/--color-text-tertiary
     // 此前全仓零定义，所有消费点恒走 fallback 亮色值——暗主题下 11~12px 次要
-    // 文字/边框对比不足（gray-500 暗底约 3.9:1 < AA）。
+    // 文字对比不足（gray-500 暗底约 3.9:1 < AA）。同批补的 --v3-line-soft 后来
+    // 连消费点也没了，2026-12-06 审计 FE5-12 起停写。
     set('--v3-fg-soft', effTokens.colorTextTertiary)
-    set('--v3-line-soft', effTokens.colorBorder)
     set('--color-text-tertiary', effTokens.colorTextTertiary)
     set('--md-sys-color-border', effTokens.colorBorder)
 
@@ -152,17 +152,10 @@ const App: React.FC = () => {
     set('--md-sys-color-destructive', effTokens.colorDestructive)
     set('--md-sys-color-info', effTokens.colorInfo)
     set('--gaea-accent-readable', effTokens.accentReadable)
-    set('--gaea-state-success-primary', effTokens.colorSuccess)
-    set('--gaea-state-success-secondary', effTokens.colorSuccess)
     set('--gaea-state-success-tertiary', effTokens.stateSuccessTertiary)
-    set('--gaea-state-warning-primary', effTokens.colorWarning)
-    set('--gaea-state-warning-secondary', effTokens.colorWarning)
     set('--gaea-state-warning-tertiary', effTokens.stateWarningTertiary)
     set('--gaea-state-warning-label', effTokens.stateWarningLabel)
-    set('--gaea-state-danger-primary', effTokens.colorDestructive)
-    set('--gaea-state-danger-secondary', effTokens.stateDangerSecondary)
     set('--gaea-state-danger-hover', effTokens.stateDangerHoverBg)
-    set('--gaea-business-tertiary', effTokens.businessTertiary)
     set('--gaea-label-secondary', effTokens.labelSecondary)
     set('--gaea-label-tertiary', effTokens.labelTertiary)
     set('--gaea-label-caption', effTokens.labelCaption)
@@ -171,13 +164,7 @@ const App: React.FC = () => {
     set('--gaea-border-2', effTokens.border2)
     set('--gaea-border-3', effTokens.border3)
     set('--gaea-border-4', effTokens.border4)
-    set('--gaea-bloom-hairline', effTokens.bloomHairline)
-    set('--gaea-bloom-hairline-strong', effTokens.bloomHairlineStrong)
     set('--gaea-bloom-glow', effTokens.bloomGlow)
-    set('--gaea-bloom-code-bg', effTokens.bloomCodeBg)
-    set('--gaea-sidebar-nav-active', effTokens.sidebarNavActive)
-    set('--gaea-sidebar-nav-active-accent', effTokens.sidebarNavActiveAccent)
-    set('--gaea-sidebar-nav-hover', effTokens.sidebarNavHover)
     // -error 语义别名（v4.350 补定义）：gaea 四组件 26 处消费 --md-sys-color-error
     // 但全仓从未定义（无 fallback 整条属性 invalid→失败态红点/红字/红框全消失），
     // 与 destructive 同值双名，12 主题自动正确。
@@ -199,7 +186,6 @@ const App: React.FC = () => {
     // Transition
     set('--md-sys-transition-fast', effTokens.transitionFast)
     set('--md-sys-transition-normal', effTokens.transitionNormal)
-    set('--md-sys-transition-slow', effTokens.transitionSlow)
 
     // ── 未来感扩展令牌 ──
     set('--gaea-glow', effTokens.glow)
@@ -230,15 +216,10 @@ const App: React.FC = () => {
     set('--color-surface-container', effTokens.surfaceContainer)
     set('--color-surface-container-high', effTokens.surfaceContainerHigh)
     set('--color-surface-container-highest', effTokens.surfaceContainerHighest)
-    set('--bg-glass', effTokens.surfaceVariant)
     set('--bg-elevated', effTokens.surfaceContainer)
-    set('--bg-deep', effTokens.surfaceDim)
-    set('--bg-base', effTokens.surface)
     set('--border-subtle', effTokens.outlineVariant)
     set('--shadow-sm', effTokens.elevation1)
     set('--shadow-md', effTokens.elevation2)
-    set('--shadow-lg', effTokens.elevation3)
-    set('--shadow-glow', effTokens.elevation5)
     set('--radius-sm', effTokens.radiusSm)
     set('--radius-md', effTokens.radiusMd)
     set('--radius-lg', effTokens.radiusLg)

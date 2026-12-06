@@ -224,7 +224,6 @@ describe('gaea 四层外观架构', () => {
     }
     expect(tokens).toContain('mixBackground(success, rawSurface, darkMode ? 78 : 88)')
     expect(tokens).toContain('mixBackground(warning, rawSurface, darkMode ? 78 : 88)')
-    expect(tokens).toContain('mixBackground(accent, rawSurface, darkMode ? 78 : 88)')
     expect(semantic).toContain('var(--gaea-label-secondary')
     expect(semantic).toContain('--gaea-border-4,')
     expect(semantic).toContain('--gaea-state-warning-tertiary,')

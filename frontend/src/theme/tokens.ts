@@ -52,19 +52,12 @@ export interface ThemeTokens {
   border2: string
   border3: string
   border4: string
-  bloomHairline: string
-  bloomHairlineStrong: string
   bloomGlow: string
-  bloomCodeBg: string
   stateSuccessTertiary: string
   stateWarningTertiary: string
   stateWarningLabel: string
   stateDangerSecondary: string
   stateDangerHoverBg: string
-  businessTertiary: string
-  sidebarNavActive: string
-  sidebarNavActiveAccent: string
-  sidebarNavHover: string
   elevation1: string
   elevation2: string
   elevation3: string
@@ -275,7 +268,6 @@ export function getBloomThemeTokens(base: ThemePreset, darkMode: boolean): Theme
   const stateWarningTertiary = mixBackground(warning, rawSurface, darkMode ? 78 : 88)
   const stateWarningLabel = darkMode ? WARNING_LABEL_DARK : WARNING_LABEL_LIGHT
   const stateDangerHoverBg = mixTransparent(destructive, darkMode ? 86 : 90)
-  const businessTertiary = mixBackground(accent, rawSurface, darkMode ? 78 : 88)
   const accentContainer = mixOklchHex(accent, rawSurface, darkMode ? 0.78 : 0.88)
   const tertiaryContainer = mixOklchHex(motion[1], surface, darkMode ? 0.80 : 0.86)
   const auroraBg = darkMode
@@ -331,19 +323,12 @@ export function getBloomThemeTokens(base: ThemePreset, darkMode: boolean): Theme
     border2,
     border3,
     border4,
-    bloomHairline: rgba(morandi, 0.30),
-    bloomHairlineStrong: rgba(morandi, darkMode ? 0.55 : 0.50),
     bloomGlow: rgba(morandi, darkMode ? 0.34 : 0.20),
-    bloomCodeBg: rgba(morandi, darkMode ? 0.16 : 0.13),
     stateSuccessTertiary,
     stateWarningTertiary,
     stateWarningLabel,
     stateDangerSecondary: destructive,
     stateDangerHoverBg,
-    businessTertiary,
-    sidebarNavActive: mixTransparent(accent, darkMode ? 88 : 93),
-    sidebarNavActiveAccent: mixTransparent(accent, darkMode ? 80 : 86),
-    sidebarNavHover: mixTransparent(text, 95),
     ...elevationTokens(darkMode, palette.morandi),
     // iOS-inspired compact web scale. Continuous curvature is applied by
     // appearance/corner-shape.css; these remain plain-radius fallbacks.
