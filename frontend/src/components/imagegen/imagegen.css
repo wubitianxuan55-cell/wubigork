@@ -555,53 +555,6 @@
   background: color-mix(in srgb, var(--gaea-glow) 7%, transparent);
 }
 
-/* ── 模板库面板（参考 herdsman 灵感示例：横向滚动分类页签 + 三列卡片） ── */
-.ig-tpl-tabs {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 2px 2px 8px;
-  margin-bottom: 10px;
-  scrollbar-width: thin;
-}
-
-.ig-tpl-tab {
-  flex-shrink: 0;
-  cursor: pointer;
-  border-radius: 8px;
-  padding: 5px 15px;
-  font-size: 12px;
-  font-family: inherit;
-  border: 1px solid var(--border-subtle);
-  background: var(--color-surface-container);
-  color: var(--color-text-secondary);
-  transition: all 0.15s ease;
-}
-
-.ig-tpl-tab:hover {
-  border-color: color-mix(in srgb, var(--gaea-glow) 35%, transparent);
-  color: var(--color-text);
-}
-
-.ig-tpl-tab.is-active {
-  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
-  border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-.ig-tpl-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  max-height: 430px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-right: 4px;
-  scrollbar-width: thin;
-}
-
 .ig-task-center .img-card {
   border-radius: 10px;
 }

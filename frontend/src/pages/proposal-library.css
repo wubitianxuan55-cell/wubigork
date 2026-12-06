@@ -220,13 +220,6 @@
   filter: brightness(1.06);
 }
 
-.pl-btn-danger {
-  border-color: color-mix(in srgb, var(--error) 46%, transparent);
-  background: var(--error);
-  color: var(--del-fg);
-  font-weight: 600;
-}
-
 .pl-btn-ghost {
   border-color: transparent;
   background: transparent;

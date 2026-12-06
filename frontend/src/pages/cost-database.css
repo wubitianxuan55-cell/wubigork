@@ -970,13 +970,6 @@
   font-weight: 600;
 }
 
-.cl-truncate {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* 表格 */
 .cl-table {
   width: 100%;
@@ -1495,14 +1488,6 @@
 }
 
 /* 工料机价格卡 */
-.cl-price-card {
-  margin-top: 14px;
-  padding: 12px;
-  border: 1px solid var(--cl-line);
-  border-radius: 10px;
-  background: var(--bg-elev);
-}
-
 .cl-price-main {
   display: flex;
   align-items: baseline;
