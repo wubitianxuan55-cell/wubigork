@@ -1,13 +1,13 @@
 // dsh-genui vendored 接入同步脚本（照 sync-dsh-context.mjs 先例）。
 //
-// 从上游克隆（C:\AI\re\dsh-genui，保留 .git）把 embed 闭包整体拷进
+// 从上游克隆（仓内 plugins/dsh-genui，保留 .git；2026-12-06 自 C:\AI\re 迁入）把 embed 闭包整体拷进
 // frontend/src/genui/vendor/，并做三项强制审计：
 //   1. 完整性：vendor 树内所有相对导入必须可在 vendor 内解析（缺文件=显式报错）；
 //   2. 边界：vendor 树禁止 @deepseek-ai/* 运行时导入（import type 豁免）；
 //   3. 令牌：vendor 运行面不带回退值读取的 --dsw-* 必须在 adapter/dswTokens.css 有声明。
 //
 // 用法：node scripts/sync-dsh-genui.mjs [--clone <路径>] [--json]
-// 规划：C:\AI\re\dsh-genui\docs\embed-mount-plan.md
+// 规划：plugins/dsh-genui/docs/embed-mount-plan.md
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -27,10 +27,10 @@ function fail(msg) {
 }
 
 if (!fs.existsSync(path.join(cloneRoot, '.git'))) {
-  fail(`上游克隆不存在：${cloneRoot}（先 git clone，见 C:\\AI\\re\\README.md）`)
+  fail(`上游克隆不存在：${cloneRoot}（先按 AGENTS.md「gaea 直连的上游插件专夹」把 omdsh-dev/dsh-genui 克隆到仓内 plugins/dsh-genui，保留 .git）`)
 }
 
-// ── 1. 解析 embed 闭包（与 C:\AI\re\dsh-genui\scripts\resolve-embed-graph.mjs 同逻辑）──
+// ── 1. 解析 embed 闭包（与上游 plugins/dsh-genui/scripts/resolve-embed-graph.mjs 同逻辑）──
 const seen = new Set()
 const order = []
 
@@ -131,8 +131,8 @@ if (missing.length > 0) {
 // 豁免两类：
 //   a) `import type` / `export type`（编译期擦除）；
 //   b) '@deepseek-ai/dsh-client-ui-primitives'——gaea 用 vite alias +
-//      tsconfig paths 解析到 adapter/dshPrimitives.tsx shim（primitive-adapter
-//      是运行时 re-export，不能靠 type 豁免）。其余一律报错。
+//      tsconfig paths 解析到 contextui/shim/primitives.tsx（vendor/client/
+//      primitive-adapter.ts 是运行时 re-export，不能靠 type 豁免）。其余一律报错。
 const DSH_RUNTIME_ALLOWLIST = new Set(['@deepseek-ai/dsh-client-ui-primitives'])
 const tainted = []
 for (const rel of vendorFiles) {
