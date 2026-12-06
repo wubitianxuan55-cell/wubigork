@@ -174,7 +174,8 @@ func (s *Store) DeleteTopic(id string) error {
 }
 
 // AppendMessage 追加消息（seq 自动递增；话题不存在时报错）。
-// 用 RETURNING 一次性拿回自增 id 与 seq，避免「先查 MAX(seq)+1 再插入」的竞态窗口。
+// seq 由 INSERT 内的子查询分配（同话题 MAX(seq)+1，没有则从 1 起），RETURNING 把
+// 自增 id 与算出的 seq 一次取回，省掉插入后再查一遍。
 func (s *Store) AppendMessage(topicID, role, content, extra string) (*Message, error) {
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("chat store 未初始化")
@@ -366,7 +367,6 @@ func (s *Store) ImportTopicTx(id, title, mode string, msgs []MessageInput) error
 	return tx.Commit()
 }
 
-// ListMessages 列出话题全部消息（按 seq）。
 // ListMessagesPage 分页读取话题消息（v4.370：游标式，limit+beforeSeq）。
 // beforeSeq<=0 表示从最新一条向前取 limit 条；否则取 seq<beforeSeq 的最新
 // limit 条。返回升序消息（旧→新）与 hasMore（是否还存在更早的历史）。
@@ -407,6 +407,7 @@ func (s *Store) ListMessagesPage(topicID string, limit int, beforeSeq int64) ([]
 	return out, hasMore, nil
 }
 
+// ListMessages 列出话题全部消息（按 seq）。
 func (s *Store) ListMessages(topicID string) ([]Message, error) {
 	if s == nil || s.db == nil {
 		return nil, fmt.Errorf("chat store 未初始化")

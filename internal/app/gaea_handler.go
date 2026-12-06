@@ -954,8 +954,6 @@ func gaeaKindName(k event.Kind) string {
 }
 
 // gaeaLevelName 通知级别名。
-
-// gaeaLevelName 通知级别名。
 func gaeaLevelName(l event.Level) string {
 	switch l {
 	case event.LevelWarn:
