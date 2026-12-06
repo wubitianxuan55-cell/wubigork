@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -181,5 +182,63 @@ func TestVoicePresetChanged(t *testing.T) {
 		if !voicePresetChanged(base, cur) {
 			t.Fatal("任一语音面字段变化应判变更")
 		}
+	}
+}
+
+// TestCharacterSave_RegeneratesVoiceLineOnPresetChange 保存钩子接线（2026-12-06
+// 审计 AP6-04）：改了台词 / 音色 / 描述 / 样本 / 性别，落库后按新键后台重生成
+// 一次并落盘；语音面没变（只改名）不重生成；新建角色没有「旧角色」不重生成。
+// 此前「旧角色」是落库之后才取的，拿到的是刚写的新值，比对恒等，重生成从不触发。
+func TestCharacterSave_RegeneratesVoiceLineOnPresetChange(t *testing.T) {
+	ms, s := newVoiceLineTestState(t)
+	// App 直接嵌 core（charLib 在其上）；assistantMgr 挂在 whisperState，给个空壳
+	// 让「未装配助手管理器」分支走得通。
+	app := &App{core: ms.core, mediaState: ms, whisperState: &whisperState{}}
+	synthesized := make(chan string, 8)
+	_ = stubVoiceLineAudioSeams(t, func(_ *mediaState, text, _, _ string) ([]byte, string, error) {
+		synthesized <- text
+		return []byte("WAV:" + text), "audio/wav", nil
+	}, true)
+
+	save := func(name, line string) {
+		t.Helper()
+		if _, err := app.CharacterSave(fmt.Sprintf(`{"id":"lib_1","name":%q,"ttsLine":%q,"gender":"female"}`, name, line)); err != nil {
+			t.Fatalf("CharacterSave: %v", err)
+		}
+	}
+	expectNoSynthesis := func(why string) {
+		t.Helper()
+		select {
+		case text := <-synthesized:
+			t.Fatalf("%s，却合成了 %q", why, text)
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+
+	save("苏念", "剑来。") // 新建
+	expectNoSynthesis("新建角色不应重生成")
+	save("苏念改", "剑来。") // 只改名
+	expectNoSynthesis("语音面没变不应重生成")
+
+	save("苏念改", "剑来。改")
+	select {
+	case text := <-synthesized:
+		if text != "剑来。改" {
+			t.Fatalf("应按新台词重生成，合成了 %q", text)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("改了台词应后台重生成，没等到合成")
+	}
+	// 重生成结果落盘：新键命中，旧键的文件没有被补
+	key := characterVoiceKey("剑来。改", "", "温柔清晰的青年女性声线")
+	deadline := time.Now().Add(3 * time.Second)
+	for s.VoiceLineAudioPath(key) == "" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if s.VoiceLineAudioPath(key) == "" {
+		t.Fatal("重生成的语音文件应落盘")
+	}
+	if s.VoiceLineAudioPath(characterVoiceKey("剑来。", "", "温柔清晰的青年女性声线")) != "" {
+		t.Fatal("旧台词的语音文件不应被补生成")
 	}
 }

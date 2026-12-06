@@ -118,13 +118,15 @@ func (a *App) CharacterSave(cJSON string) (characterlib.Character, error) {
 		}
 	}
 
+	// 「旧角色」必须在落库前取：落库之后再 Get 拿到的是刚写的新值，语音面比对
+	// 恒等，下面的重生成从不触发（2026-12-06 审计 AP6-04）。
+	old, _ := a.charLib.Get(c.ID)
 	if err := a.charLib.Upsert(&c); err != nil {
 		return c, err
 	}
 	// 台词/音色预设变更 → 旧语音文件键自然失效，后台按新键重生成（试听保持
 	// 「点开即播文件」）；新生成失败不回滚保存——下次试听缓存未命中会现场合成。
-	if old, err := a.charLib.Get(c.ID); err == nil && old != nil &&
-		voicePresetChanged(old, &c) {
+	if old != nil && voicePresetChanged(old, &c) {
 		go func(ms *mediaState, ch characterlib.Character) {
 			defer func() {
 				if r := recover(); r != nil {
