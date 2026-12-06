@@ -1,7 +1,8 @@
-// Package provider defines the model-backend abstraction and a registry mapping
-// a provider "kind" to a factory. Concrete implementations live in subpackages
-// (e.g. provider/openai) and self-register via init(). The core resolves
-// providers by kind from config and never hardcodes a specific model.
+// Package provider 定义模型后端抽象（请求 / 流式分片 / 用量计价 / 流中断与上下文
+// 超限判定）与按 kind 注册的工厂表。现役实现只有 bridge 一个 kind
+// （provider/bridge，经模型中心路由）；ChatFromStream / NewLLM 是非流式补全的
+// 通用 seam。多后端时代（openai / anthropic 各自子包、重试退避、工具调用配对
+// 修复、鉴权错误链路）的实现早已不在，仍在的配套件 2026-12-06 审计 GA7-06 清掉。
 package provider
 
 import (
@@ -73,153 +74,6 @@ type Request struct {
 	// ConvID 会话粘性路由键（Z0 蒸馏刀）：主采样/压缩摘要/goal 判定同一会话
 	// 共用一键，bridge 透传 ai.ChatRequest.ConvID（仅 xai 分支消费）。
 	ConvID string
-}
-
-// interruptedToolResult stands in for a tool result that never landed — an
-// assistant tool_calls turn whose execution was cut short (interrupt, crash) and
-// later resumed. Sending such a turn unanswered trips the OpenAI/DeepSeek 400
-// "An assistant message with 'tool_calls' must be followed by tool messages
-// responding to each 'tool_call_id'".
-const interruptedToolResult = "[no result: the previous turn was interrupted before this tool call completed]"
-
-// SanitizeToolPairing repairs a history so it satisfies the tool-call contract the
-// OpenAI-compatible and Anthropic APIs enforce: every assistant tool_calls entry
-// must be answered by a following tool message for its id, and a tool message must
-// follow such a call. It backfills a placeholder result for any unanswered call
-// (so the turn stays intact) and drops orphan tool messages. Well-formed histories
-// pass through unchanged (results stay in call order). Callers send the result;
-// the stored session keeps the original.
-//
-// V5.11: 升级自 Kun model-history-repair.ts，新增桥接消息处理。
-// tool_call 和 tool_result 之间的 assistant 文本/reasoning 等
-// 桥接消息不再阻断配对扫描。
-func SanitizeToolPairing(msgs []Message) []Message {
-	// V10.0 Fast Path: skip repair when no assistant tool_calls or orphan tools.
-	needsRepair := false
-	for i, m := range msgs {
-		if m.Role == RoleAssistant && len(m.ToolCalls) > 0 {
-			needsRepair = true
-			break
-		}
-		if m.Role == RoleTool {
-			prev := i > 0 && msgs[i-1].Role == RoleAssistant && len(msgs[i-1].ToolCalls) > 0
-			if !prev {
-				needsRepair = true
-				break
-			}
-		}
-	}
-	if !needsRepair {
-		return msgs
-	}
-
-	out := make([]Message, 0, len(msgs))
-	for i := 0; i < len(msgs); {
-		m := msgs[i]
-		if m.Role == RoleAssistant && len(m.ToolCalls) > 0 {
-			// 扫描 tool results，跳过桥接消息（assistant 文本等）
-			j := i + 1
-			var bridge []Message
-			for j < len(msgs) && isToolResultOrBridge(msgs[j]) {
-				if msgs[j].Role == RoleTool {
-					// 收集 tool result
-				} else {
-					// 桥接消息——保留但继续扫描
-					bridge = append(bridge, msgs[j])
-				}
-				j++
-			}
-			// 从扫描范围中提取 tool results
-			toolResults := extractToolResults(msgs[i+1 : j])
-			out = append(out, m)
-			out = append(out, pairToolResults(m.ToolCalls, toolResults)...)
-			out = append(out, bridge...) // 桥接消息放在 tool results 之后
-			i = j
-			continue
-		}
-		if m.Role == RoleTool {
-			i++ // orphan tool message (no preceding assistant tool_calls) — drop
-			continue
-		}
-		out = append(out, m)
-		i++
-	}
-	return out
-}
-
-// isToolResultOrBridge reports whether a message is either a tool result
-// (should be paired) or a bridge item (assistant text between tool_call
-// and tool_result that should not break scanning).
-func isToolResultOrBridge(m Message) bool {
-	if m.Role == RoleTool {
-		return true
-	}
-	// 桥接消息：assistant 文本（无 tool calls）、reasoning 等
-	if m.Role == RoleAssistant && len(m.ToolCalls) == 0 && m.Content != "" {
-		return true
-	}
-	return false
-}
-
-// extractToolResults filters only RoleTool messages from a slice.
-func extractToolResults(msgs []Message) []Message {
-	out := make([]Message, 0, len(msgs))
-	for _, m := range msgs {
-		if m.Role == RoleTool {
-			out = append(out, m)
-		}
-	}
-	return out
-}
-
-// pairToolResults answers each tool_call with its result, backfilling a
-// placeholder for any unanswered one. Distinct non-empty ids pair by id (so
-// reordered results re-sort to call order); empty or duplicate ids pair by
-// position instead — some gateways stream tool calls by index with no id, and a
-// map keyed on id would collapse those results into one (call order is preserved
-// because the loop appends results in call order).
-func pairToolResults(calls []ToolCall, avail []Message) []Message {
-	out := make([]Message, 0, len(calls))
-	if idDistinct(calls) {
-		byID := make(map[string]Message, len(avail))
-		for _, r := range avail {
-			byID[r.ToolCallID] = r
-		}
-		for _, tc := range calls {
-			if r, ok := byID[tc.ID]; ok {
-				out = append(out, r)
-			} else {
-				out = append(out, Message{Role: RoleTool, ToolCallID: tc.ID, Name: tc.Name, Content: interruptedToolResult})
-			}
-		}
-		return out
-	}
-	for k, tc := range calls {
-		if k < len(avail) {
-			r := avail[k]
-			r.ToolCallID = tc.ID
-			out = append(out, r)
-		} else {
-			out = append(out, Message{Role: RoleTool, ToolCallID: tc.ID, Name: tc.Name, Content: interruptedToolResult})
-		}
-	}
-	return out
-}
-
-// idDistinct reports whether every call carries a non-empty id unique within the
-// batch — the condition under which id-keyed pairing is safe.
-func idDistinct(calls []ToolCall) bool {
-	seen := make(map[string]struct{}, len(calls))
-	for _, tc := range calls {
-		if tc.ID == "" {
-			return false
-		}
-		if _, dup := seen[tc.ID]; dup {
-			return false
-		}
-		seen[tc.ID] = struct{}{}
-	}
-	return true
 }
 
 // ChunkType identifies the kind of a streamed increment.
@@ -311,34 +165,12 @@ type Config struct {
 	Extra   map[string]any // kind-specific options
 }
 
-// AuthError reports that a provider rejected the API key (HTTP 401/403). Its
-// message is already user-facing and actionable — it names the provider and,
-// when known, the environment variable the key comes from — so the CLI can
-// surface it verbatim instead of dumping a raw status body. Providers should
-// return this (rather than a generic status error) for auth failures.
-type AuthError struct {
-	Provider  string // the provider instance name, e.g. "deepseek"
-	KeyEnv    string // the api_key_env the key is read from, when known
-	KeySource string // human-readable description of where the key was configured
-	HasKey    bool   // whether a key value was actually present
-	Status    int    // the HTTP status (401 or 403)
-}
-
-func (e *AuthError) Error() string {
-	key := "the API key"
-	if e.KeyEnv != "" {
-		key = e.KeyEnv
-	}
-	return fmt.Sprintf("authentication failed for provider %q (HTTP %d): %s is invalid or expired — update it (in .env or your environment) and retry, or run `gaea setup`",
-		e.Provider, e.Status, key)
-}
-
 // Factory builds a Provider from a resolved Config.
 type Factory func(cfg Config) (Provider, error)
 
 var registry = map[string]Factory{}
 
-// Register adds a factory under a kind (e.g. "openai"). Intended for init().
+// Register adds a factory under a kind (生产只注册 bridge 一个 kind；测试自注册桩).
 // It panics on a duplicate kind, since that is a compile-time wiring mistake.
 func Register(kind string, f Factory) {
 	if _, dup := registry[kind]; dup {
