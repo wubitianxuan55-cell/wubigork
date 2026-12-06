@@ -204,6 +204,7 @@ type pendingInputTerminal struct {
 	speechStopped map[string]any
 	transcription map[string]any
 	inputClosed   bool
+	committedSent bool // committed + item.created 已下行一次（同一条终态分两次发齐时只发第一次）
 }
 
 const (
@@ -1048,6 +1049,12 @@ func (p *Pipeline) resolveInputTerminals(startedTurnID string) {
 }
 
 // publishTerminal 发布顺序：speech_stopped → committed → item.created → transcription。
+// 同一条终态可能分两次发齐（前三段先发、转写稍后到）：committed / item.created
+// 只发第一次。转写帧发出即三段到齐、无内容可再发——连同 inputClosed 一起出队。
+// 2026-12-06 实弹取证（多轮探针事件轨迹）：此前只有 inputClosed 才出队，已发布
+// 未关项的终态被发送循环每轮重新判成 publish，committed + item.created 空转重发
+// （实测响应收口后约 60 对/秒，直到下一轮开口才停）。出队走 muTerm——
+// pendingTerminals 与 STT goroutine 共享（此前 inputClosed 分支是裸 delete）。
 func (p *Pipeline) publishTerminal(term *pendingInputTerminal) {
 	if p.session == nil {
 		return
@@ -1056,27 +1063,36 @@ func (p *Pipeline) publishTerminal(term *pendingInputTerminal) {
 		p.session.Send(term.speechStopped)
 		term.speechStopped = nil
 	}
-	p.session.Send(map[string]any{
-		"type":             "input_audio_buffer.committed",
-		"item_id":          term.itemID,
-		"previous_item_id": p.lastItemID,
-	})
-	p.session.Send(evItemCreated(map[string]any{
-		"id":               term.itemID,
-		"object":           "realtime.item",
-		"type":             "message",
-		"role":             "user",
-		"status":           "completed",
-		"content":          []map[string]any{{"type": "input_audio"}},
-		"previous_item_id": p.lastItemID,
-	}))
-	p.lastItemID = term.itemID
+	if !term.committedSent {
+		p.session.Send(map[string]any{
+			"type":             "input_audio_buffer.committed",
+			"item_id":          term.itemID,
+			"previous_item_id": p.lastItemID,
+		})
+		p.session.Send(evItemCreated(map[string]any{
+			"id":               term.itemID,
+			"object":           "realtime.item",
+			"type":             "message",
+			"role":             "user",
+			"status":           "completed",
+			"content":          []map[string]any{{"type": "input_audio"}},
+			"previous_item_id": p.lastItemID,
+		}))
+		p.lastItemID = term.itemID
+		term.committedSent = true
+	}
+	transcriptSent := false
 	if term.transcription != nil {
 		p.session.Send(term.transcription)
 		term.transcription = nil
+		transcriptSent = true
 	}
-	if term.inputClosed {
-		delete(p.pendingTerminals, term.itemID)
+	if term.inputClosed || transcriptSent {
+		p.muTerm.Lock()
+		if p.pendingTerminals[term.itemID] == term {
+			delete(p.pendingTerminals, term.itemID)
+		}
+		p.muTerm.Unlock()
 	}
 }
 

@@ -490,3 +490,51 @@ func TestTerminalsPublishWhileResponseInFlight(t *testing.T) {
 		t.Fatalf("响应期 user terminal 未发布: %v", published)
 	}
 }
+
+// TestTerminalPublishedExactlyOnce — 2026-12-06 审计实弹取证（多轮探针的事件轨迹）：
+// 已发布、转写帧已发出的 user terminal 此前不出队（只有 inputClosed 才出队），
+// 发送循环每轮把它重新判成 publish，input_audio_buffer.committed +
+// conversation.item.created 每轮重发一遍——实测响应收口后空转约 60 对/秒，直到
+// 下一轮开口才停。终态三段发齐即出队：每类帧恰一次。
+func TestTerminalPublishedExactlyOnce(t *testing.T) {
+	p := newFakePipeline(t, failingLegs{})
+	p.turns.StartTurn()
+	p.turns.SegmentFinalized(1000, 800, 0)
+	p.sttCh <- &VADFinal{Audio: make([]float32, 4096), TurnID: "turn_1", Rev: 0}
+	counts := map[string]int{}
+	drain := func() {
+		for {
+			select {
+			case ev := <-p.session.out:
+				if typ, _ := ev["type"].(string); typ != "" {
+					counts[typ]++
+				}
+				continue
+			default:
+			}
+			return
+		}
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		drain()
+		if len(p.closedKeys) > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(p.closedKeys) == 0 {
+		t.Fatal("前置：响应未在 3s 内收口")
+	}
+	time.Sleep(300 * time.Millisecond) // 收口后让发送循环空转——重发就发生在这里
+	drain()
+	for _, typ := range []string{
+		"input_audio_buffer.committed",
+		"conversation.item.created",
+		"conversation.item.input_audio_transcription.completed",
+	} {
+		if counts[typ] != 1 {
+			t.Fatalf("%s 帧数 = %d, want 1（全量帧计数 %v）", typ, counts[typ], counts)
+		}
+	}
+}
