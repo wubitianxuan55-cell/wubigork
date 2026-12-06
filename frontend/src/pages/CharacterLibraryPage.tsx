@@ -25,14 +25,15 @@ import {
 } from '../api/characterlib'
 import '../components/characterlib/character-library.css'
 import { subscribeWailsEvent } from '../gaea/lib/wailsEvents'
+import { PERSONALITY_KEY } from './chat/constants'
+import { persistPersonality } from './chat/utils'
 
 const PAGE_SIZE = 24
-const PERSONALITY_KEY = 'gaea_whisper_personality'
 
-/** 设为当前聊天人格：本地持久化 + 广播（聊天板块联动） */
+/** 设为当前聊天人格：本地持久化 + 广播（聊天板块联动）——与设置页同走
+ *  persistPersonality（2026-12-06 审计 FE6-01：同一件事此前三份实现）。 */
 function setCurrentPersona(id: string) {
-  try { localStorage.setItem(PERSONALITY_KEY, id) } catch (_) {}
-  window.dispatchEvent(new CustomEvent('gaea-persona-changed', { detail: { id } }))
+  persistPersonality(id)
 }
 
 const CharacterLibraryPage: React.FC = () => {

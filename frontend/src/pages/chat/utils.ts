@@ -1,5 +1,6 @@
 // ChatPage 拆分产物：纯工具函数（行为零变化，T6-10.1）
 import { app } from '../../gaea/lib/bridge'
+import { emitFrontendEvent, FRONTEND_EVENTS } from '../../events'
 import {
   STORAGE_KEY, LEGACY_STORAGE_KEY, WHISPER_TOPICS_KEY, LEGACY_WHISPER_TOPICS_KEY,
   PERSONALITY_KEY, LEGACY_PERSONALITY_KEY, COMPANION_SETTINGS_KEY, LEGACY_COMPANION_SETTINGS_KEY,
@@ -34,6 +35,15 @@ export function loadPersonality(): string {
   try {
     return (localStorage.getItem(PERSONALITY_KEY) ?? localStorage.getItem(LEGACY_PERSONALITY_KEY)) || 'gaea'
   } catch (_) { return 'gaea' }
+}
+
+/** 聊天页之外切换人格（设置页、角色库）的持久化与广播：写存储 + 派发
+ *  GAEA_PERSONA_CHANGED。壳层对访问过的板块常驻 keepAlive，聊天页不重挂载，
+ *  只靠这个事件跟随（2026-12-06 审计 FE6-01：设置页此前只写存储不广播，
+ *  toast 报成功、聊天页仍是旧人格）。 */
+export function persistPersonality(id: string): void {
+  try { localStorage.setItem(PERSONALITY_KEY, id) } catch (_) { /* 忽略 */ }
+  emitFrontendEvent(FRONTEND_EVENTS.GAEA_PERSONA_CHANGED, { id })
 }
 
 export function loadCompanionName(personalityLabel: string): string {

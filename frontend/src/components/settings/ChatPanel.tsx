@@ -4,11 +4,8 @@ import { TeamOutlined, SmileOutlined, DatabaseOutlined } from '@ant-design/icons
 import { app } from '../../gaea/lib/bridge'
 import SettingsSection from './SettingsSection'
 import { useT } from '../../gaea/lib/i18n'
-
-const PERSONALITY_KEY = 'gaea_whisper_personality'
-const LEGACY_PERSONALITY_KEY = 'wubigrok_whisper_personality'
-const COMPANION_SETTINGS_KEY = 'gaea_whisper_companion_settings'
-const LEGACY_COMPANION_SETTINGS_KEY = 'wubigrok_whisper_companion_settings'
+import { COMPANION_SETTINGS_KEY, LEGACY_COMPANION_SETTINGS_KEY } from '../../pages/chat/constants'
+import { loadPersonality, persistPersonality } from '../../pages/chat/utils'
 
 interface Personality {
   id: string
@@ -48,9 +45,7 @@ const ChatPanel: React.FC = () => {
   const t = useT()
   const [settings, setSettings] = useState<CompanionSettings>(loadSettings)
   const [personalities, setPersonalities] = useState<Personality[]>([])
-  const [activePersonality, setActivePersonality] = useState<string>(() => {
-    try { return (localStorage.getItem(PERSONALITY_KEY) ?? localStorage.getItem(LEGACY_PERSONALITY_KEY)) || 'gaea' } catch { return 'gaea' }
-  })
+  const [activePersonality, setActivePersonality] = useState<string>(loadPersonality)
 
   useEffect(() => {
     try {
@@ -70,7 +65,9 @@ const ChatPanel: React.FC = () => {
   const handleSwitchPersonality = async (id: string) => {
     try { await app.WhisperClearSession(activePersonality) } catch (_) { /* 忽略 */ }
     setActivePersonality(id)
-    try { localStorage.setItem(PERSONALITY_KEY, id) } catch (_) { /* 忽略 */ }
+    // 写存储 + 广播：常驻的聊天页靠 gaea-persona-changed 跟随（同文件的数据段
+    // 导入后也是这样让聊天页刷新的）。
+    persistPersonality(id)
     message.success(t('settings.chat.personaSwitched', { name: personalities.find((p) => p.id === id)?.label || id }))
   }
 
