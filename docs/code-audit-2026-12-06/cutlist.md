@@ -2,7 +2,7 @@
 
 > 由 `machine/tools/cutlist.mjs` 从 `units/*.json` 与 `status.json` 渲染，**不手改**。
 > 改处置只改 `status.json`，然后 `node docs/code-audit-2026-12-06/machine/tools/cutlist.mjs .`。
-> 台账截至提交 `078d53ed`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
+> 台账截至提交 `2c0bfbc7`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
 
 ## 一、P0 台账
 
@@ -131,7 +131,9 @@
 - **建议**：按计划默认：本战役做漂移守卫 + 后端孪生收敛 + 补齐漏同步；前端整树收敛先出设计方案给你过目。
 - **默认**：守卫 + 后端收敛 + 补漏同步；前端出方案
 
-## 三、W1 刀单（已逐条对源码复核）
+## 三、已排刀单（已逐条对源码复核）
+
+### W1
 
 | 刀 | 目标 | 文件 | 风险 | 验收 | 条目 | 提交 |
 |---|---|---|---|---|---|---|
@@ -143,6 +145,14 @@
 | W1-06 | 旧星图残留：节点层、atlasTypes / atlasConfig、atlas.css 死样式 | frontend/src/gaea/components/memoryhub/MemoryAtlasStage.tsx、atlasTypes.ts、atlasConfig.ts、atlas.css；voice/components/VoiceMemoryBrainLayer.tsx | 语音脑球的视觉回归——须在真实软件里看一眼 | css-dead 复扫 atlas.css 零引用类清零；指针事件不再对空数组做命中测试；tsc / vitest 绿 | `FE3-01` | `07473621` |
 | W1-07 | 小说退役残留：project 包死面 + scene / snapshot / style 整包 + types 死符号 | internal/project/{project_stores,plan_store,finalize_store,story_spine_store}.go 等；internal/scene、internal/snapshot、internal/style；internal/types（12 个文件整删，另 3 个只留落盘形状） | 编译器兜底；internal/style 整包零引用同批处理 | go build ./... / go vet / go test 绿；go-deppkgs 复扫无零使用方包 | `SC1-02` `SC1-03` | `21078ae2` |
 | W1-08 | core/modes.go 与三个死类型；maturecraft 四个写作区段 | internal/core/modes.go、types.go；internal/maturecraft/maturecraft.go | ListSkills 绑定有活调用方，internal/skill 包保留 | 两包 go test 绿；包头注释同步 | `SC1-08` `SC1-09` | `7cbcb1da / 078d53ed` |
+
+### W2
+
+| 刀 | 目标 | 文件 | 风险 | 验收 | 条目 | 提交 |
+|---|---|---|---|---|---|---|
+| W2-01 | 角色保存后台台词语音重生成从不触发 | internal/app/characterlib_handler.go；voice_line_audio_test.go | 唤醒一条一直休眠的行为：改台词 / 音色 / 性别后后台合成一次（合成走桩的接线用例钉住） | 新建不重生成；只改名不重生成；改台词按新键重生成并落盘 | `AP6-04` | `60eced84` |
+| W2-02 | 检索入口 5 个零调用绑定壳 | internal/app/gaea_summarize.go（整删）、gaea_file_index.go、gaea_semantic_search.go、gaea_workspace_search.go；前端两树映射 / 接口 / mock | low；semantic_search 工具与测试直接走实现函数；索引自动维护不变 | 绑定面 656→651；漂移闸一致；mock UnifiedSearch 样例不变 | `AP4-08` | `ec3b29bd` |
+| W2-03a | 文学树 8 个零调用绑定退役 | internal/app/wenxue_chat.go、wenxue_workspace.go；文学树映射 / 接口 / 认领 / mock | low；WenxuePinMaterial 降为未导出（建书自动固定仍调）；Commands / SlashArgs 经共享 Composer 注入是活的，保留 | 绑定面 651→643；tsc / 漂移闸绿 | `AP5-08` | `2c0bfbc7` |
 
 ### W1 里等拍板的条目
 
@@ -206,15 +216,15 @@
 | 条目 | 决策 | 量 | 目标 | 文件:行 | 复核 |
 |---|---|---|---|---|---|
 | `AP1-02` | 免拍板 | S | 引擎模型目录清空分支从不生效 | internal/app/managed_engine_catalog.go:119-144 | ✓ 已修 `a2736a64` |
-| `AP4-08` | 免拍板 | S | 检索入口 5 个零引用绑定，GaeaSummarizeFile 整条链已死 | internal/app/gaea_summarize.go:25,48 | 进波前复核 |
-| `AP5-08` | 免拍板 | M | 10 个零引用文学绑定可退役（3 件与办公同死） | internal/app/wenxue_workspace.go:1265-1708 | 进波前复核 |
-| `AP6-04` | 免拍板 | S | CharacterSave 台词重生成分支恒不触发 | internal/app/characterlib_handler.go:121-136 | 进波前复核 |
+| `AP4-08` | 免拍板 | S | 检索入口 5 个零引用绑定，GaeaSummarizeFile 整条链已死 | internal/app/gaea_summarize.go:25,48 | ✓ 已修 `ec3b29bd` |
+| `AP5-08` | 免拍板 | M | 10 个零引用文学绑定可退役（3 件与办公同死） | internal/app/wenxue_workspace.go:1265-1708 | ✓ 已修 `2c0bfbc7` |
+| `AP6-04` | 免拍板 | S | CharacterSave 台词重生成分支恒不触发 | internal/app/characterlib_handler.go:121-136 | ✓ 已修 `60eced84` |
 | `FE1-01` | 免拍板 | S | 死绑定守卫被文学树名单喂饱，182 名零检出 | scripts/check-bindings-drift.ps1:103-105 | 进波前复核 |
 | `FE1-02` | 需拍板 | M | 认领面 49 个零调用绑定无守卫，按空间成族 | frontend/src/gaea/lib/bridge/model.ts:16-18 | 待拍板  |
 | `FE10-05` | 免拍板 | S | 文学树 33 个零引用文件共 3019 行 | frontend/src/wenxue/components/composer/ComposerToolbar.tsx:1-240 | 进波前复核 |
 | `GA7-06` | 免拍板 | S | provider包多后端时代死件约330行零调用 | internal/gaea/provider/retry.go:1-3 | 进波前复核 |
 | `GA10-03` | 免拍板 | M | TCCA 内核半数仅测试在养，注释称控制器在用 | internal/gaea/cache/runtime.go:282-283 | 进波前复核 |
-| `SC1-04` | 免拍板 | S | internal/style 整包零使用方（已核实） | internal/style/profile.go:49-65 | 进波前复核 |
+| `SC1-04` | 免拍板 | S | internal/style 整包零使用方（已核实） | internal/style/profile.go:49-65 | ✓ 已修 `21078ae2` |
 | `WH1-04` | 需拍板 | M | 桌面 Agent 子系统 13 文件整块未接线 | internal/whisper/agent_loop_runner.go:17, 57-60 | 待拍板  |
 
 ### W3（P1 46 条）

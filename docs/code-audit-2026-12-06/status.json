@@ -1,6 +1,6 @@
 {
   "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
-  "head": "078d53ed",
+  "head": "2c0bfbc7",
   "fixed": {
     "GA1-01": { "commit": "10f952aa", "note": "预执行协程改取会话快照" },
     "GA3-01": { "commit": "b1a1aaf5", "note": "proposal_update / proposal_export 补绑工作区" },
@@ -33,7 +33,11 @@
     "SC1-02": { "commit": "21078ae2", "note": "project 只留建 / 开 / 关 / 写元信息与 characters、worldview 读写；scene / snapshot / style 整包删除；lifecycle_test 先写后删、零编辑复跑。Create 仍落 outline / foreshadows / chapters / .gaea-v4 空脚手架，待 D3" },
     "SC1-03": { "commit": "21078ae2", "note": "types 十二个文件整删、三个文件只留落盘形状；在读改写的文件结构体字段原样保留（删字段 = 洗掉用户存量文件里的键）" },
     "SC1-08": { "commit": "7cbcb1da", "note": "core/modes.go 与测试整删；types.go 删 TaskPlan / TaskStep / AgentTaskResult" },
-    "SC1-09": { "commit": "078d53ed", "note": "maturecraft 四个写作区段（7cbcb1da）与 skill 加载器三个仅测试在调的方法删除；ListSkills 绑定与 internal/skill 包保留" }
+    "SC1-09": { "commit": "078d53ed", "note": "maturecraft 四个写作区段（7cbcb1da）与 skill 加载器三个仅测试在调的方法删除；ListSkills 绑定与 internal/skill 包保留" },
+    "SC1-04": { "commit": "21078ae2", "note": "internal/style 整包零使用方，随 SC1-02 一并删除" },
+    "AP6-04": { "commit": "60eced84", "note": "CharacterSave 的「旧角色」改在落库前取，保存后按新台词后台重生成语音现在真的会跑；接线用例钉住（把取旧角色的位置改回去即红）；未真机听感复验" },
+    "AP4-08": { "commit": "ec3b29bd", "note": "5 个绑定壳删除（656→651）。更正：largefile.SummarizeFile / SummarizeFiles 仍被 summarize_file 工具在用，保留——审计说它「再无他人调用」不成立" },
+    "AP5-08": { "commit": "2c0bfbc7", "note": "实数 8 个不是 10 个（651→643）。WenxueCommands / WenxueSlashArgs 是活的：文学壳把文学自己的桥注入共享 Composer（ComposerBridge 要求这两项），审计按文本检索漏了跨树注入" }
   },
   "partial": {},
   "refuted": {
@@ -225,6 +229,33 @@
       "files": "internal/project/{project_stores,plan_store,finalize_store,story_spine_store}.go 等；internal/scene、internal/snapshot、internal/style；internal/types（12 个文件整删，另 3 个只留落盘形状）",
       "risk": "编译器兜底；internal/style 整包零引用同批处理",
       "accept": "go build ./... / go vet / go test 绿；go-deppkgs 复扫无零使用方包"
+    },
+    {
+      "id": "W2-01",
+      "commit": "60eced84",
+      "refs": ["AP6-04"],
+      "title": "角色保存后台台词语音重生成从不触发",
+      "files": "internal/app/characterlib_handler.go；voice_line_audio_test.go",
+      "risk": "唤醒一条一直休眠的行为：改台词 / 音色 / 性别后后台合成一次（合成走桩的接线用例钉住）",
+      "accept": "新建不重生成；只改名不重生成；改台词按新键重生成并落盘"
+    },
+    {
+      "id": "W2-02",
+      "commit": "ec3b29bd",
+      "refs": ["AP4-08"],
+      "title": "检索入口 5 个零调用绑定壳",
+      "files": "internal/app/gaea_summarize.go（整删）、gaea_file_index.go、gaea_semantic_search.go、gaea_workspace_search.go；前端两树映射 / 接口 / mock",
+      "risk": "low；semantic_search 工具与测试直接走实现函数；索引自动维护不变",
+      "accept": "绑定面 656→651；漂移闸一致；mock UnifiedSearch 样例不变"
+    },
+    {
+      "id": "W2-03a",
+      "commit": "2c0bfbc7",
+      "refs": ["AP5-08"],
+      "title": "文学树 8 个零调用绑定退役",
+      "files": "internal/app/wenxue_chat.go、wenxue_workspace.go；文学树映射 / 接口 / 认领 / mock",
+      "risk": "low；WenxuePinMaterial 降为未导出（建书自动固定仍调）；Commands / SlashArgs 经共享 Composer 注入是活的，保留",
+      "accept": "绑定面 651→643；tsc / 漂移闸绿"
     },
     {
       "id": "W1-08",

@@ -74,14 +74,18 @@ for (const g of decisions) {
 }
 
 // ── 三、W1 刀单 ──
-out.push("## 三、W1 刀单（已逐条对源码复核）");
+out.push("## 三、已排刀单（已逐条对源码复核）");
 out.push("");
-out.push("| 刀 | 目标 | 文件 | 风险 | 验收 | 条目 | 提交 |");
-out.push("|---|---|---|---|---|---|---|");
-for (const c of cuts) {
-  out.push(`| ${c.id} | ${cell(c.title)} | ${cell(c.files)} | ${cell(c.risk)} | ${cell(c.accept)} | ${c.refs.map((r) => `\`${r}\``).join(" ")} | ${c.commit ? `\`${c.commit}\`` : "—"} |`);
+for (const wave of [...new Set(cuts.map((c) => c.id.split("-")[0]))]) {
+  out.push(`### ${wave}`);
+  out.push("");
+  out.push("| 刀 | 目标 | 文件 | 风险 | 验收 | 条目 | 提交 |");
+  out.push("|---|---|---|---|---|---|---|");
+  for (const c of cuts.filter((x) => x.id.split("-")[0] === wave)) {
+    out.push(`| ${c.id} | ${cell(c.title)} | ${cell(c.files)} | ${cell(c.risk)} | ${cell(c.accept)} | ${c.refs.map((r) => `\`${r}\``).join(" ")} | ${c.commit ? `\`${c.commit}\`` : "—"} |`);
+  }
+  out.push("");
 }
-out.push("");
 
 const w1 = all.filter((x) => x.cut === "W1" && x.severity !== "P0");
 const w1Wait = w1.filter((x) => disp(x).state === "待拍板");
