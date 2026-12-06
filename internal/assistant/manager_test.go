@@ -93,3 +93,44 @@ func TestLoad_LegacyPlaintextMigrates(t *testing.T) {
 		t.Fatalf("二次 Load 后 token 应仍可读, got %q", got.WxToken)
 	}
 }
+
+// TestLoad_CorruptFileBackedUpNotOverwritten 坏档 → Load 报错且错误带备份路径、
+// .corrupt-* 副本落地；随后 save 用原子写整量覆盖原路径，备份不被动
+// （2026-12 审计 SC1-05：此前裸 os.WriteFile，截断文件下次保存被覆盖成空表，
+// 全部助手与微信凭据无声丢失）。
+func TestLoad_CorruptFileBackedUpNotOverwritten(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "assistants.json")
+	if err := os.WriteFile(path, []byte("{ truncated"), 0644); err != nil {
+		t.Fatalf("写入坏档: %v", err)
+	}
+
+	_, err := Load(dir)
+	if err == nil {
+		t.Fatal("坏档应返回错误")
+	}
+	if !strings.Contains(err.Error(), ".corrupt-") {
+		t.Fatalf("错误应带备份路径，得到: %v", err)
+	}
+	matches, _ := filepath.Glob(path + ".corrupt-*")
+	if len(matches) != 1 {
+		t.Fatalf("应落一个 .corrupt-* 副本，得到 %d 个", len(matches))
+	}
+	backupData, err := os.ReadFile(matches[0])
+	if err != nil || string(backupData) != "{ truncated" {
+		t.Fatalf("备份内容不符: %v %q", err, backupData)
+	}
+
+	// 空管理器兜底（whisper_state 的降级路径）保存后：原路径是完整新表，备份原样。
+	m := NewEmpty(dir)
+	if err := m.Add(Assistant{ID: "a1", Name: "助手A", Enabled: true}); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if _, err := Load(dir); err != nil {
+		t.Fatalf("save 后应能正常加载: %v", err)
+	}
+	backupData, err = os.ReadFile(matches[0])
+	if err != nil || string(backupData) != "{ truncated" {
+		t.Fatalf("save 后备份不应被动: %v %q", err, backupData)
+	}
+}

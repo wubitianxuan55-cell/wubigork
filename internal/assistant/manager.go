@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/gaea/gaea/internal/gaea/fileutil"
 	"github.com/gaea/gaea/internal/gaea/secure"
 	"github.com/gaea/gaea/internal/whisper"
 )
@@ -70,6 +71,12 @@ func Load(dataDir string) (*Manager, error) {
 	}
 
 	if err := json.Unmarshal(data, &m.assistants); err != nil {
+		// 坏档先隔离备份（损坏自愈单源）再报错：这份文件存全部助手与加密
+		// wxToken，没有备份的话下一次 save 会把截断/损坏文件整量覆盖成新表，
+		// 旧内容无处可寻（2026-12 审计 SC1-05）。
+		if backup, berr := fileutil.BackupCorrupt(m.storePath, data); berr == nil {
+			return nil, fmt.Errorf("解析助手配置失败（坏档已备份到 %s）: %w", backup, err)
+		}
 		return nil, fmt.Errorf("解析助手配置失败: %w", err)
 	}
 
@@ -288,5 +295,7 @@ func (m *Manager) save() error {
 	if err := os.MkdirAll(filepath.Dir(m.storePath), 0755); err != nil {
 		return err
 	}
-	return os.WriteFile(m.storePath, data, 0644)
+	// 原子写（fileutil 单源）：裸 os.WriteFile 先截断再写，写中途进程被杀 /
+	// 断电会留下半个 assistants.json（2026-12 审计 SC1-05）。
+	return fileutil.AtomicWrite(m.storePath, data, 0644)
 }
