@@ -68,15 +68,6 @@
   flex-wrap: wrap;
 }
 /* 工程信息条：文档名 + 编制锚点 + 面板入口 | 视图档位 */
-.sched-infobar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.sched-infobar input.sched-name-input {
-  font-weight: 700;
-}
 .sched-dim {
   /* v4.127 刀E：outline→on-surface-variant，日期/数值类次级文字对比度过 WCAG 4.5:1 */
   color: var(--md-sys-color-on-surface-variant, #6b7280);
@@ -182,19 +173,6 @@
 .sched-command-deck .sched-menu-item {
   font-weight: 600;
   border-radius: var(--sched-radius-sm) var(--sched-radius-sm) 0 0;
-}
-.sched-ribbon-tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-  border-bottom: 1px solid var(--md-sys-color-border, #e5e7eb);
-  padding: 0 8px;
-  background: var(--md-sys-color-bg-container, #fff);
-}
-.sched-ribbon-tab-label {
-  padding: 4px 12px 5px;
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant, #6b7280);
 }
 .sched-command-deck .sched-toolbar {
   min-height: 96px;
@@ -451,33 +429,6 @@
 .sched-command-palette-foot .sched-dim {
   margin-left: auto;
 }
-.sched-ribbon-group {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 34px;
-  padding: 0 10px 0 0;
-  border-right: 1px solid var(--md-sys-color-border, #e5e7eb);
-  flex-wrap: wrap;
-}
-.sched-ribbon-group:last-of-type {
-  border-right: 0;
-}
-.sched-ribbon-group-title {
-  position: absolute;
-  left: 0;
-  top: -12px;
-  font-size: 10px;
-  line-height: 10px;
-  color: var(--md-sys-color-on-surface-variant, #6b7280);
-  white-space: nowrap;
-}
-.sched-command-deck .sched-infobar {
-  padding: 6px 10px;
-  border-top: 1px solid var(--md-sys-color-border, #e5e7eb);
-  background: var(--md-sys-color-surface-container, #f6f7f9);
-}
 .sched-docbar {
   display: flex;
   align-items: center;
@@ -534,14 +485,6 @@
   height: 6px;
   border-radius: 30%;
   background: var(--sched-normal);
-}
-.sched-doc-path {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--md-sys-color-on-surface-variant, #6b7280);
 }
 .sched-workspace {
   display: flex;
@@ -603,53 +546,9 @@
 .sched-dock-head > button {
   margin-left: auto;
 }
-.sched-dock-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-bottom: 1px solid var(--md-sys-color-border, #e5e7eb);
-}
-.sched-dock-tabs button {
-  position: relative;
-  height: 32px;
-  border: 0;
-  border-right: 1px solid var(--md-sys-color-border, #e5e7eb);
-  background: transparent;
-  color: var(--md-sys-color-on-surface-variant, #6b7280);
-  font-size: 11px;
-  cursor: pointer;
-}
-.sched-dock-tabs button:last-child {
-  border-right: 0;
-}
-.sched-dock-tabs button.is-active {
-  color: var(--md-sys-color-primary, #2563eb);
-  font-weight: 700;
-  box-shadow: inset 0 -2px 0 var(--md-sys-color-primary, #2563eb);
-}
-.sched-dock-tabs button:focus-visible,
 .sched-dock-item:focus-visible {
   outline: 2px solid var(--color-ring, var(--md-sys-color-primary, #2563eb));
   outline-offset: -2px;
-}
-.sched-dock-pill {
-  display: inline-flex;
-  min-width: 16px;
-  height: 16px;
-  margin-left: 4px;
-  padding: 0 4px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  background: var(--md-sys-color-surface-container-high, #e5e7eb);
-  font-size: 9px;
-}
-.sched-dock-pill.is-red {
-  background: var(--sched-critical);
-  color: var(--color-on-primary, #fff);
-}
-.sched-dock-toolbar {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--md-sys-color-border, #e5e7eb);
 }
 .sched-dock-list {
   flex: 1;
@@ -736,13 +635,6 @@
 .sched-dock-empty > span:first-child {
   font-size: 22px;
   color: var(--md-sys-color-success, #059669);
-}
-.sched-dock-foot {
-  padding: 5px 8px;
-  border-top: 1px solid var(--md-sys-color-border, #e5e7eb);
-  color: var(--md-sys-color-on-surface-variant, #6b7280);
-  font-size: 9px;
-  text-align: center;
 }
 
 @media (max-width: 1180px) {
@@ -1197,10 +1089,6 @@
 }
 /* 基线对比文案色（提前/退出关键=绿；拖后/新进关键沿用关键红） */
 .sched-drift-good {
-  color: var(--md-sys-color-success, #16a34a);
-  font-weight: 700;
-}
-.sched-statusbar .sched-sb-good {
   color: var(--md-sys-color-success, #16a34a);
   font-weight: 700;
 }
@@ -1664,14 +1552,6 @@
 .sched-marker-mile {
   color: var(--sched-critical);
   font-size: 11px;
-}
-
-/* 工具栏分组（ribbon 感：分组间竖分隔线） */
-.sched-toolbar .sched-tool-divider {
-  width: 1px;
-  height: 18px;
-  background: var(--md-sys-color-border, #e5e7eb);
-  margin: 0 4px;
 }
 
 /* 底部状态栏（斑马：缩放/刻度/统计提示；v4.127 刀E 次级文字提对比度） */

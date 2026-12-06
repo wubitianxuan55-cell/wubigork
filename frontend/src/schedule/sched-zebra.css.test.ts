@@ -399,8 +399,7 @@ describe('密度：功能区/文档条/右舷/状态栏都收紧到斑马档', (
     RULES.filter((r) => selectorParts(r.selector).some((p) => p === className))
       .flatMap((r) => declarations(r.body).filter(([n]) => n === prop).map(([, v]) => v))
 
-  it('功能区组内 gap 4px、命令按钮 padding 2px 6px、控件高 24px', () => {
-    expect(valueOf('.sched-ribbon-group', 'gap')).toContain('var(--sched-gap-tight)')
+  it('命令按钮 padding 2px 6px、控件高 24px', () => {
     expect(valueOf('.sched-ribbon-command', 'padding')).toContain('var(--sched-pad-ctl)')
     expect(valueOf('.sched-ribbon-command', 'min-height')).toContain('var(--sched-ctl-h)')
   })

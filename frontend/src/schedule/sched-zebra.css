@@ -116,17 +116,6 @@
   gap: 1px;
 }
 
-.sched-ribbon-group {
-  gap: var(--sched-gap-tight);
-  min-height: 30px;
-  padding: 0 8px 0 0;
-}
-
-.sched-ribbon-group-title {
-  top: -10px;
-  font-size: 10px;
-}
-
 .sched-ribbon-command {
   min-height: var(--sched-ctl-h);
   padding: var(--sched-pad-ctl);
@@ -161,11 +150,6 @@
   gap: var(--sched-gap-tight);
   border-radius: var(--sched-radius-sm);
   font-size: var(--sched-font-meta);
-}
-
-.sched-command-deck .sched-infobar {
-  padding: 4px 8px;
-  border-top: var(--sched-hairline);
 }
 
 /* ═══ 2. 密度：命令台 / 命令面板 ═════════════════════════════════════════════ */
@@ -257,26 +241,11 @@
   border-bottom: var(--sched-hairline);
 }
 
-.sched-dock-tabs button {
-  height: 26px;
-  font-size: var(--sched-font-meta);
-}
-
-.sched-dock-toolbar {
-  padding: 4px 6px;
-  border-bottom: var(--sched-hairline);
-}
-
 .sched-dock-item {
   padding: 4px 8px;
   gap: 2px;
   border-bottom: var(--sched-hairline);
   transition: background-color var(--sched-motion) var(--sched-motion-ease);
-}
-
-.sched-dock-foot {
-  padding: 4px 6px;
-  border-top: var(--sched-hairline);
 }
 
 /* ═══ 6. 密度：状态栏 ═══════════════════════════════════════════════════════ */
@@ -337,8 +306,7 @@
 .sched-doc-tab,
 .sched-doc-add,
 .sched-command-search-trigger,
-.sched-command-palette-item,
-.sched-dock-tabs button {
+.sched-command-palette-item {
   border-radius: var(--sched-radius-sm);
 }
 
@@ -486,17 +454,11 @@
 
 /* 9.9 其余高频小控件：hover 同步一档灰膜（密度一致，不引入第二套手感） */
 .sched-doc-add:hover:not(:disabled),
-.sched-dock-tabs button:hover:not(:disabled),
 .sched-command-search-trigger:hover:not(:disabled) {
   background: var(--sched-hover-bg);
 }
 
-.sched-dock-tabs button.is-active {
-  background: var(--sched-sel-bg);
-}
-
 .sched-doc-add:disabled,
-.sched-dock-tabs button:disabled,
 .sched-command-search-trigger:disabled,
 .sched-command-palette-item:disabled,
 .sched-doc-tab:disabled,
@@ -519,7 +481,6 @@
   .sched-hit-menu-layer,
   .sched-hit-menu .ant-menu-item,
   .sched-dock-item,
-  .sched-dock-tabs button,
   .sched-gantt-split {
     transition: none;
   }
@@ -537,7 +498,6 @@
 .ui-reduced-motion .sched-hit-menu-layer,
 .ui-reduced-motion .sched-hit-menu .ant-menu-item,
 .ui-reduced-motion .sched-dock-item,
-.ui-reduced-motion .sched-dock-tabs button,
 .ui-reduced-motion .sched-gantt-split {
   transition: none;
 }
