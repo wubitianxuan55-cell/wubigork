@@ -20,10 +20,8 @@ import type {
   FilePickResult,
   FilePreview,
   FileSearchHit,
-  FileSemanticHit,
   GaeaReloadResult,
   GaeaResyncResult,
-  GaeaSummaryResult,
   GitCommitInfoView,
   GitCommitDetailView,
   GitGraphPageView,
@@ -68,7 +66,6 @@ import type {
   UnifiedSearchView,
   UpdateInfo,
   VerdictView,
-  WorkspaceSearchHit,
   WorkspaceView,
   WorkbenchLevel,
   WorkspaceMutationResult,
@@ -238,14 +235,10 @@ export interface CoreBindings {
   FileSearch(query: string, limit: number, exclude: string[]): Promise<FileSearchHit[]>;
   // Materials 工作区资料概览：office/文本文件按修改时间倒序。
   Materials(limit?: number): Promise<FileSearchHit[]>;
-  // WorkspaceSearch 工作区全文搜索（轻量 RAG）：正文关键词 + 命中片段。
-  WorkspaceSearch(query: string, limit?: number): Promise<WorkspaceSearchHit[]>;
   // 常用资料固定（P1-②）：钉住的文件在新会话启动时自动带入上下文。
   PinnedMaterials(): Promise<FileSearchHit[]>;
   PinMaterial(rel: string): Promise<FileSearchHit[]>;
   UnpinMaterial(rel: string): Promise<FileSearchHit[]>;
-  // SummarizeFile 工作区资料分块摘要（map-reduce），供资料面板「摘要后引用」。
-  SummarizeFile(rel: string, focus?: string): Promise<GaeaSummaryResult>;
   // TaskTemplates 返回预置办公任务模板库（欢迎页 + slash 共用）。
   TaskTemplates(): Promise<TaskTemplate[]>;
   ReadFile(rel: string): Promise<FilePreview>;
@@ -326,11 +319,6 @@ export interface CoreBindings {
   // RetrievalEvalRun 运行检索质量测评：内置查询集统计平均 recall@10，
   // 达标门槛后端固定 0.8，返回指标 + 逐查询命中明细。
   RetrievalEvalRun(): Promise<RetrievalEvalReport>;
-  // ── 工作区文件语义索引 ──
-  // FileIndexRebuild 重建索引（异步任务，T5-1）：进度经 gaea-task 事件推送，
-  // 结果（total/skipped）在任务 result 里。
-  FileIndexRebuild(): Promise<TaskView>;
-  FileSemanticSearch(query: string, topN: number): Promise<FileSemanticHit[]>;
   // Cost database panel.
   // PickFiles opens a native file dialog and imports selected files.
   // filters 可选（审计刀D）：逗号分隔小写扩展名（如 "png,jpg"），空串=不过滤；

@@ -93,14 +93,14 @@ func countingEmbedEnv(t *testing.T) (a *App, recorded *[]string, mu *sync.Mutex)
 	return a, &record, &mu2
 }
 
-// TestGaeaSemanticSearchQueryPathEmbedsQueryOnly 检索路径不重嵌文档：首查与
+// TestSemanticSearchOnDemandQueryPathEmbedsQueryOnly 检索路径不重嵌文档：首查与
 // 二次查询都只嵌入 query 文本各一次。
-func TestGaeaSemanticSearchQueryPathEmbedsQueryOnly(t *testing.T) {
+func TestSemanticSearchOnDemandQueryPathEmbedsQueryOnly(t *testing.T) {
 	a, recorded, mu := countingEmbedEnv(t)
 
-	hits, err := a.GaeaSemanticSearch("振动锤")
+	hits, err := a.semanticSearchHitsOnDemand("振动锤", 20)
 	if err != nil {
-		t.Fatalf("GaeaSemanticSearch: %v", err)
+		t.Fatalf("semanticSearchHitsOnDemand: %v", err)
 	}
 	if len(hits) == 0 {
 		t.Fatal("应命中工作区资料")
@@ -120,27 +120,27 @@ func TestGaeaSemanticSearchQueryPathEmbedsQueryOnly(t *testing.T) {
 		*recorded = nil
 	}
 	check("首查")
-	if _, err := a.GaeaSemanticSearch("振动锤"); err != nil {
-		t.Fatalf("二次 GaeaSemanticSearch: %v", err)
+	if _, err := a.semanticSearchHitsOnDemand("振动锤", 20); err != nil {
+		t.Fatalf("二次 semanticSearchHitsOnDemand: %v", err)
 	}
 	check("二次查询")
 }
 
-// TestGaeaSemanticSearchEmbeddingUnavailable embedding 不可用：不报错（全文路
+// TestSemanticSearchOnDemandEmbeddingUnavailable embedding 不可用：不报错（全文路
 // 照常，没有命中就是空）。
-func TestGaeaSemanticSearchEmbeddingUnavailable(t *testing.T) {
+func TestSemanticSearchOnDemandEmbeddingUnavailable(t *testing.T) {
 	a, _, _ := countingEmbedEnv(t)
 	SetAppEmbedderForTest(nil)
 
-	if _, err := a.GaeaSemanticSearch("振动锤"); err != nil {
+	if _, err := a.semanticSearchHitsOnDemand("振动锤", 20); err != nil {
 		t.Fatalf("embedding 不可用不应报错: %v", err)
 	}
 }
 
-// TestGaeaSemanticSearchEmptyQuery 空查询直接返回空。
-func TestGaeaSemanticSearchEmptyQuery(t *testing.T) {
+// TestSemanticSearchOnDemandEmptyQuery 空查询直接返回空。
+func TestSemanticSearchOnDemandEmptyQuery(t *testing.T) {
 	a, _, _ := countingEmbedEnv(t)
-	hits, err := a.GaeaSemanticSearch("   ")
+	hits, err := a.semanticSearchHitsOnDemand("   ", 20)
 	if err != nil {
 		t.Fatalf("空查询不应报错: %v", err)
 	}

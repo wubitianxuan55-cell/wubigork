@@ -2,20 +2,16 @@
 // 从 office.ts 独立拆分（原 office 域超过 400 行预算）；方法体除
 // RetrievalEvalRun 契约对齐（T6-10.4）外零改动。
 import type { AppBindings } from "../bridge";
-import type { IntentResultView, RetrievalEvalReport, WorkspaceSearchHit } from "../types";
-import { taskView } from "./shared";
+import type {
+  FileSemanticHit,
+  IntentResultView,
+  RetrievalEvalReport,
+  SemanticHitView,
+  WorkspaceSearchHit,
+} from "../types";
 import type { MakeMockState } from "./state";
 
-type RetrievalMethods = Pick<
-  AppBindings,
-  | "SemanticSearch" | "UnifiedSearch" | "RouteIntent" | "RetrievalEvalRun"
-  | "FileIndexRebuild" | "FileSemanticSearch"
->;
-
-/** WorkspaceSearch 实现在 office 域，运行时经 mock 聚合后同对象可用；按方法形态收窄引用。 */
-type WithWorkspaceSearch = {
-  WorkspaceSearch(query: string, limit?: number): Promise<WorkspaceSearchHit[]>;
-};
+type RetrievalMethods = Pick<AppBindings, "UnifiedSearch" | "RouteIntent" | "RetrievalEvalRun">;
 
 // ── 检索质量测评（T6-10.4 契约对齐 Go GaeaRetrievalEvalRun）─────────────
 // 查询集与字段形状与 internal/app/gaea_retrieval_eval.go + docs/retrieval-eval-set.md
@@ -74,21 +70,62 @@ function evalRecall(expected: string[], topHits: string[]): number {
   return matched / expected.length;
 }
 
+// mock 的关键词 / 语义 / 文件语义三路样例，只给 UnifiedSearch 聚合用。Go 侧对应的
+// 绑定壳 GaeaWorkspaceSearch / GaeaSemanticSearch / GaeaFileSemanticSearch 前端零
+// 调用，2026-12-06 审计 AP4-08 删除；mock 不再暴露同名方法，样例数据原样保留。
+async function mockSemanticSearch(query: string): Promise<SemanticHitView[]> {
+  if (!query.trim()) return [];
+  return [
+    {
+      kind: "cost", name: "hp300", score: 0.86,
+      text: "HP300 高频液压振动锤（300kW） 单位台班 单价3200元 分类机械 来源市场询价",
+    },
+    {
+      kind: "office", name: "桩基-施工要点", score: 0.71,
+      text: "桩基施工要点 工程案例 振动锤选型需匹配地质条件…",
+    },
+  ];
+}
+
+async function mockFileSemanticSearch(query: string): Promise<FileSemanticHit[]> {
+  if (!query.trim()) return [];
+  return [
+    {
+      path: "docs/桩基施工方案.md", score: 0.82,
+      snippet: "振动锤选型需匹配地质条件，HP300 高频液压振动锤…",
+    },
+    {
+      path: "docs/成本测算.xlsx", score: 0.63,
+      snippet: "机械台班单价明细：挖掘机、振动锤…",
+    },
+  ];
+}
+
+async function mockWorkspaceSearch(query: string, limit = 20): Promise<WorkspaceSearchHit[]> {
+  const q = query.toLowerCase();
+  const corpus = [
+    { path: "docs/成本测算.xlsx", name: "成本测算.xlsx", size: 120, body: "成本测算总金额 100 万元，材料费 60 万、人工费 40 万。" },
+    { path: "docs/方案.docx", name: "方案.docx", size: 80, body: "市政道路改造方案：背景、目标、实施计划与预算。" },
+    { path: "docs/说明.md", name: "说明.md", size: 40, body: "这是固定的项目说明，包含本周进展与下周计划。" },
+    { path: "README.md", name: "README.md", size: 18, body: "gaea 办公助手使用说明。" },
+  ];
+  const now = Date.now();
+  return corpus
+    .filter((f) => f.name.toLowerCase().includes(q) || f.body.toLowerCase().includes(q))
+    .slice(0, limit)
+    .map((f, i) => ({
+      path: f.path,
+      name: f.name,
+      size: f.size,
+      modTime: now - i * 1000,
+      score: 0.9 - i * 0.1,
+      snippet: f.body.length > 40 ? `…${f.body.slice(0, 40)}…` : f.body,
+    }));
+}
+
+
 export function buildRetrieval(_s: MakeMockState): RetrievalMethods {
   return {
-    async SemanticSearch(query: string) {
-      if (!query.trim()) return [];
-      return [
-        {
-          kind: "cost", name: "hp300", score: 0.86,
-          text: "HP300 高频液压振动锤（300kW） 单位台班 单价3200元 分类机械 来源市场询价",
-        },
-        {
-          kind: "office", name: "桩基-施工要点", score: 0.71,
-          text: "桩基施工要点 工程案例 振动锤选型需匹配地质条件…",
-        },
-      ];
-    },
     // ── 跨库统一检索（mock：关键词 + 语义 + 三脑 + 文件语义各 1-2 条，
     // 与后端 GaeaUnifiedSearch 四组视图一致；S1.2-B 起带 scope 参数：
     // ""=全部/旧行为，"work"/"play"=只搜对应空间）──
@@ -100,9 +137,9 @@ export function buildRetrieval(_s: MakeMockState): RetrievalMethods {
     //   · keyword/files：工作区单根目录=共享面，不过滤。
     async UnifiedSearch(query: string, topN = 10, scope = "") {
       if (!query.trim()) return { keyword: [], semantic: [], memory: [], files: [] };
-      const kw = await (this as unknown as WithWorkspaceSearch).WorkspaceSearch(query, topN);
-      const sem = await this.SemanticSearch(query);
-      const files = await this.FileSemanticSearch(query, topN);
+      const kw = await mockWorkspaceSearch(query, topN);
+      const sem = await mockSemanticSearch(query);
+      const files = await mockFileSemanticSearch(query);
       // 记忆命中（2026-11-29 记忆体系从零重建：取代原 brain 三脑样例）；条目与
       // mock/memory.ts 里的样例是同一条，中枢点开能对回真实念卡。
       const workMemory = [
@@ -181,23 +218,6 @@ export function buildRetrieval(_s: MakeMockState): RetrievalMethods {
         perQuery,
         note: "匹配规则：expected 与 topHits 均为 kind:name；同 kind 且 name 精确相等或互为子串记命中",
       };
-    },
-    async FileIndexRebuild() {
-      return taskView("file_index", "工作区语义索引", { total: 3, skipped: 0 });
-    },
-    // topN 形参对齐 Go 门面签名（X1-11 契约测试）：mock 固定两条样例，只收不用。
-    async FileSemanticSearch(query: string, _topN: number) {
-      if (!query.trim()) return [];
-      return [
-        {
-          path: "docs/桩基施工方案.md", score: 0.82,
-          snippet: "振动锤选型需匹配地质条件，HP300 高频液压振动锤…",
-        },
-        {
-          path: "docs/成本测算.xlsx", score: 0.63,
-          snippet: "机械台班单价明细：挖掘机、振动锤…",
-        },
-      ];
     },
   };
 }

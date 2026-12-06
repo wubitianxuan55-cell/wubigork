@@ -1,6 +1,6 @@
 // mock/office/methods_office.ts — office 域杂项方法（P4 结构刀2 拆分自 mock/office.ts）：
-// 文件浏览/搜索/预览（ListDir/FileSearch/Materials/WorkspaceSearch/ReadFile/Preview）、
-// 收藏/摘要/模板、子代理会话、交付物、附件/截图/OCR、Herdsman、原生文件对话框、
+// 文件浏览/搜索/预览（ListDir/FileSearch/Materials/ReadFile/Preview）、
+// 收藏/模板、子代理会话、交付物、附件/截图/OCR、Herdsman、原生文件对话框、
 // Git、任务、证据链（GaeaJournal/Verify/Rollback）、WriteFile、数据备份（批次三a）。
 // 方法与返回形状零改动；PinnedMaterials/PinMaterial/UnpinMaterial 三件套同文件
 // 保证 `this.PinnedMaterials()` 的运行时绑定与拆分前逐字节一致。
@@ -188,27 +188,6 @@ export const officeMethods: Partial<Omit<OfficeMethods, "PinnedMaterials">> &
       { path: "docs/说明.md", name: "说明.md", isDir: false, size: 40, modTime: now - 2000 },
     ].slice(0, limit);
   },
-  async WorkspaceSearch(query: string, limit = 20) {
-    const q = query.toLowerCase();
-    const corpus = [
-      { path: "docs/成本测算.xlsx", name: "成本测算.xlsx", size: 120, body: "成本测算总金额 100 万元，材料费 60 万、人工费 40 万。" },
-      { path: "docs/方案.docx", name: "方案.docx", size: 80, body: "市政道路改造方案：背景、目标、实施计划与预算。" },
-      { path: "docs/说明.md", name: "说明.md", size: 40, body: "这是固定的项目说明，包含本周进展与下周计划。" },
-      { path: "README.md", name: "README.md", size: 18, body: "gaea 办公助手使用说明。" },
-    ];
-    const now = Date.now();
-    return corpus
-      .filter((f) => f.name.toLowerCase().includes(q) || f.body.toLowerCase().includes(q))
-      .slice(0, limit)
-      .map((f, i) => ({
-        path: f.path,
-        name: f.name,
-        size: f.size,
-        modTime: now - i * 1000,
-        score: 0.9 - i * 0.1,
-        snippet: f.body.length > 40 ? `…${f.body.slice(0, 40)}…` : f.body,
-      }));
-  },
   async PinnedMaterials() {
     return pinnedMock.map((path) => ({
       path,
@@ -225,16 +204,6 @@ export const officeMethods: Partial<Omit<OfficeMethods, "PinnedMaterials">> &
   async UnpinMaterial(rel: string) {
     setPinnedMock(pinnedMock.filter((p) => p !== rel));
     return this.PinnedMaterials();
-  },
-  async SummarizeFile(rel: string, focus?: string) {
-    const name = rel.split("/").pop() ?? rel;
-    return {
-      path: rel,
-      totalPages: 0,
-      chars: 120,
-      chunks: 1,
-      summary: `${name} 的分块摘要（mock）：主题、要点与关键数据概览${focus ? `，侧重「${focus}」` : ""}。`,
-    };
   },
   async TaskTemplates() {
     return [

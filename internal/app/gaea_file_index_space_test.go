@@ -11,7 +11,6 @@ package app
 // （把对方正在索引的文件判为删除）。本用例钉死「跨空间互不吞并 + 同空间必去重」。
 
 import (
-	"strings"
 	"testing"
 
 	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
@@ -68,22 +67,22 @@ func TestFileIndexDedupPerSpaceNotCrossSpace(t *testing.T) {
 	setFileIndexTestSpace(t, spaces.SpaceWork)
 	submitPlayIndexInFlight(t, a, "play 在途索引")
 
-	// ① 跨空间互不吞并：play 在途不得挡住 work 生效时的 manual 入队
-	tk, err := a.GaeaFileIndexRebuild()
-	if err != nil {
-		t.Fatalf("play 在途不得吞掉 work 入队（跨空间互不挡）: %v", err)
+	// ① 跨空间互不吞并：play 在途不得挡住 work 生效时的即时入队
+	tk, err := a.submitFileIndexTaskIn(fileIndexSpace(), "", "工作区语义索引", "manual")
+	if err != nil || tk == nil {
+		t.Fatalf("play 在途不得吞掉 work 入队（跨空间互不挡）: tk=%v err=%v", tk, err)
 	}
 	if tk.Space != spaces.SpaceWork {
 		t.Fatalf("work 生效时落库空间 = %q, want work", tk.Space)
 	}
-	// ② 同空间不重复并发：work 再来一次必须命中去重
-	if _, err := a.GaeaFileIndexRebuild(); err == nil || !strings.Contains(err.Error(), "已在队列中") {
-		t.Fatalf("work 同空间重复入队应被去重（不能并发扫同一工作区），实际 err=%v", err)
+	// ② 同空间不重复并发：work 再来一次必须命中去重（返回 nil 任务、不报错）
+	if tk, err := a.submitFileIndexTaskIn(fileIndexSpace(), "", "工作区语义索引", "manual"); err != nil || tk != nil {
+		t.Fatalf("work 同空间重复入队应被去重（不能并发扫同一工作区），实际 tk=%v err=%v", tk, err)
 	}
 	// ③ play 侧判据仍认得自己的在途任务（切生效空间 → play）：去重命中而不是吞掉
 	setFileIndexTestSpace(t, spaces.SpacePlay)
-	if _, err := a.GaeaFileIndexRebuild(); err == nil || !strings.Contains(err.Error(), "已在队列中") {
-		t.Fatalf("play 生效时 play 在途应挡 play 入队，实际 err=%v", err)
+	if tk, err := a.submitFileIndexTaskIn(fileIndexSpace(), "", "工作区语义索引", "manual"); err != nil || tk != nil {
+		t.Fatalf("play 生效时 play 在途应挡 play 入队，实际 tk=%v err=%v", tk, err)
 	}
 	// 空间分布：两个空间各一条在途（没有任何一方被吞并/重复）
 	if got := fileIndexTasksBySpace(t, a); got[spaces.SpacePlay] != 1 || got[spaces.SpaceWork] != 1 {
@@ -102,9 +101,9 @@ func TestFileIndexSubmitFollowsCallerSpace(t *testing.T) {
 		t.Fatalf("提交 work 在途索引任务失败: %v", err)
 	}
 
-	tk, err := a.GaeaFileIndexRebuild()
-	if err != nil {
-		t.Fatalf("work 在途不得吞掉 play 入队: %v", err)
+	tk, err := a.submitFileIndexTaskIn(fileIndexSpace(), "", "工作区语义索引", "manual")
+	if err != nil || tk == nil {
+		t.Fatalf("work 在途不得吞掉 play 入队: tk=%v err=%v", tk, err)
 	}
 	if tk.Space != spaces.SpacePlay {
 		t.Fatalf("play 生效时落库空间 = %q, want play（不是一律 work）", tk.Space)
@@ -125,9 +124,9 @@ func TestFileIndexSpaceModeOffFallsBackWork(t *testing.T) {
 	setFileIndexTestSpace(t, "")
 	submitPlayIndexInFlight(t, a, "play 在途索引")
 
-	tk, err := a.GaeaFileIndexRebuild()
-	if err != nil {
-		t.Fatalf("mode=off 回退 work，不应被 play 在途吞掉: %v", err)
+	tk, err := a.submitFileIndexTaskIn(fileIndexSpace(), "", "工作区语义索引", "manual")
+	if err != nil || tk == nil {
+		t.Fatalf("mode=off 回退 work，不应被 play 在途吞掉: tk=%v err=%v", tk, err)
 	}
 	if tk.Space != spaces.SpaceWork {
 		t.Fatalf("mode=off 落库空间 = %q, want work（整体回退）", tk.Space)

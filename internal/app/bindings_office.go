@@ -90,9 +90,7 @@ func (b *OfficeB) GaeaDocxAcceptChanges(rel string, accept bool) (PreviewResult,
 func (b *OfficeB) GaeaDocxApplyEdit(rel string, selectedText string, replacement string) (PreviewResult, error) { return b.a.GaeaDocxApplyEdit(rel, selectedText, replacement) }
 func (b *OfficeB) GaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, error) { return b.a.GaeaExportDeliverable(in) }
 func (b *OfficeB) GaeaFamilyEvents(sessionPath string) (trajectory.FamilyEventStream, error) { return b.a.GaeaFamilyEvents(sessionPath) }
-func (b *OfficeB) GaeaFileIndexRebuild() (*tasks.Task, error) { return b.a.GaeaFileIndexRebuild() }
 func (b *OfficeB) GaeaFileSearch(query string, limit int, exclude []string) []FileSearchHit { return b.a.GaeaFileSearch(query, limit, exclude) }
-func (b *OfficeB) GaeaFileSemanticSearch(query string, topN int) ([]FileSemanticHit, error) { return b.a.GaeaFileSemanticSearch(query, topN) }
 func (b *OfficeB) GaeaFileTreeWatch(paths []string, exclude []string) error { return b.a.GaeaFileTreeWatch(paths, exclude) }
 func (b *OfficeB) GaeaFork(turn int) error { return b.a.GaeaFork(turn) }
 func (b *OfficeB) GaeaGitCommit(message string) (string, error) { return b.a.GaeaGitCommit(message) }
@@ -207,7 +205,6 @@ func (b *OfficeB) GaeaSubagentRuns(sessionPath string) SubagentRunsView { return
 func (b *OfficeB) GaeaSubagentSteer(sessionPath string, ref string, prompt string) (string, error) { return b.a.GaeaSubagentSteer(sessionPath, ref, prompt) }
 func (b *OfficeB) GaeaSubagentStop(sessionPath string, ref string) error { return b.a.GaeaSubagentStop(sessionPath, ref) }
 func (b *OfficeB) GaeaSubagentTranscript(sessionPath string, ref string) (SubagentTranscriptView, error) { return b.a.GaeaSubagentTranscript(sessionPath, ref) }
-func (b *OfficeB) GaeaSummarizeFile(rel string, focus string) (GaeaSummaryResult, error) { return b.a.GaeaSummarizeFile(rel, focus) }
 func (b *OfficeB) GaeaSummarizeFrom(turn int) error { return b.a.GaeaSummarizeFrom(turn) }
 func (b *OfficeB) GaeaSummarizeUpTo(turn int) error { return b.a.GaeaSummarizeUpTo(turn) }
 func (b *OfficeB) GaeaSwitchWorkspace(path string) string { return b.a.GaeaSwitchWorkspace(path) }
@@ -230,7 +227,6 @@ func (b *OfficeB) GaeaUnpinMaterial(rel string) []FileSearchHit { return b.a.Gae
 func (b *OfficeB) GaeaUploadsList(root string) []UploadFileRow { return b.a.GaeaUploadsList(root) }
 func (b *OfficeB) GaeaVerifyRecord(id string) (evidence.Verdict, error) { return b.a.GaeaVerifyRecord(id) }
 func (b *OfficeB) GaeaVersion() string { return b.a.GaeaVersion() }
-func (b *OfficeB) GaeaWorkspaceSearch(query string, limit int) []WorkspaceSearchHit { return b.a.GaeaWorkspaceSearch(query, limit) }
 func (b *OfficeB) GaeaWorkspaceUploadAbort(token string) error { return b.a.GaeaWorkspaceUploadAbort(token) }
 func (b *OfficeB) GaeaWorkspaceUploadAppend(token string, base64Chunk string) error { return b.a.GaeaWorkspaceUploadAppend(token, base64Chunk) }
 func (b *OfficeB) GaeaWorkspaceUploadBegin(dir string, relativePath string) (string, error) { return b.a.GaeaWorkspaceUploadBegin(dir, relativePath) }

@@ -43,7 +43,6 @@ export interface CostBulkPriceResult {
 }
 
 import type {
-  SemanticHitView,
   SemanticIndexStatus,
   WorkcostApplyProjectResult,
   WorkcostBillItem,
@@ -82,10 +81,8 @@ export interface CostBindings {
   CostHealthScan(): Promise<Record<string, unknown>>;
   // CostDedupeResources 资源去重（keep 保留，merges 合并+引用重定向）。
   CostDedupeResources(keepId: number, mergeIds: number[]): Promise<Record<string, unknown>>;
-  // SemanticSearch 跨库统一语义检索（办公记忆/工作区文件，本地 bge-m3）。
   // SemanticIndexStatus 语义索引状态（各 kind 向量条数 / 模型可用性）。
   SemanticIndexStatus(): Promise<SemanticIndexStatus>;
-  SemanticSearch(query: string): Promise<SemanticHitView[]>;
   // ── 工料法成本数据库（工料机资源库 + 消耗定额库 + 综合单价核算）──
   // 口径：综合单价 = Σ(消耗量×资源价)，**只含人材机**；管理费/利润/税只在
   // 项目合计层跑一次（WorkcostProjectFees）。外委独立行类但并入材料桶。

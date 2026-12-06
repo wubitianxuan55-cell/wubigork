@@ -166,7 +166,7 @@ func (t semanticSearchTool) Execute(ctx context.Context, args json.RawMessage) (
 	if p.Scope == "file" {
 		return semanticSearchFileResult(t.a, p.Query)
 	}
-	hits, err := t.a.GaeaSemanticSearch(p.Query)
+	hits, err := t.a.semanticSearchHitsOnDemand(p.Query, 20)
 	if err != nil {
 		return "", fmt.Errorf("semantic_search: %w", err)
 	}
@@ -187,7 +187,7 @@ var _ tool.Tool = semanticSearchTool{}
 
 // semanticSearchFileResult 工作区已索引文件的语义检索结果。
 func semanticSearchFileResult(a *App, query string) (string, error) {
-	hits, err := a.GaeaFileSemanticSearch(query, 10)
+	hits, err := a.fileSemanticHits(query, 10)
 	if err != nil {
 		return "", fmt.Errorf("semantic_search: %w", err)
 	}

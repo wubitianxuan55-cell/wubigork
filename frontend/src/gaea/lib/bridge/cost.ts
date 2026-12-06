@@ -11,7 +11,6 @@
 // 合计层跑一次。外委独立行类但并入材料桶。
 import type {
   CostIndexStatusView,
-  SemanticHitView,
   WorkcostBillItem,
   WorkcostBillProject,
   WorkcostBillQuotaLink,
@@ -135,7 +134,4 @@ export interface CostBindings {
   // CostIndexBackfill 显式补齐索引（缺的补、正文变了的重嵌）；kind 空 = 全部；返回补齐后的
   // 状态。模型不可用时 reject，不静默假装补齐。
   CostIndexBackfill(kind: string): Promise<CostIndexStatusView>;
-
-  // ── 语义检索（Go 侧 GaeaSemanticSearch）：声明挂在造价分域，检索链统一消费 ──
-  SemanticSearch(query: string): Promise<SemanticHitView[]>;
 }

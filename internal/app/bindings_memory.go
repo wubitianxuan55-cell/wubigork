@@ -40,7 +40,6 @@ func (b *MemoryB) GaeaMemorySources() []MemSourceView { return b.a.GaeaMemorySou
 func (b *MemoryB) GaeaMemoryStatus() MemStatusView { return b.a.GaeaMemoryStatus() }
 func (b *MemoryB) GaeaMemoryUnarchive(source string, dir string, name string) error { return b.a.GaeaMemoryUnarchive(source, dir, name) }
 func (b *MemoryB) GaeaMemoryWorkspaces(board string) ([]MemWorkspaceView, error) { return b.a.GaeaMemoryWorkspaces(board) }
-func (b *MemoryB) GaeaSemanticSearch(query string) ([]SemanticHitView, error) { return b.a.GaeaSemanticSearch(query) }
 func (b *MemoryB) GaeaWhisperProactiveConfig() (map[string]interface{}, error) { return b.a.GaeaWhisperProactiveConfig() }
 func (b *MemoryB) GaeaWhisperProactiveNow(personalityID string) (map[string]interface{}, error) { return b.a.GaeaWhisperProactiveNow(personalityID) }
 func (b *MemoryB) GaeaWhisperSetProactiveConfig(cfgJSON string) error { return b.a.GaeaWhisperSetProactiveConfig(cfgJSON) }

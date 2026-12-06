@@ -33,8 +33,6 @@ export const gaeaToGaea = {
   Fork: "WenxueFork",
   SummarizeFrom: "GaeaSummarizeFrom",
   SummarizeUpTo: "GaeaSummarizeUpTo",
-  // Go 侧为 GaeaSummarizeFile（T6-10.3 对齐）。
-  SummarizeFile: "GaeaSummarizeFile",
   ListSessions: "WenxueListSessions",
   ListProjectSessions: "WenxueListProjectSessions",
   ResumeSession: "WenxueResumeSession",
@@ -88,7 +86,6 @@ export const gaeaToGaea = {
   GaeaSaveWorkspacePathsAs: "WenxueSaveWorkspacePathsAs",
   FileSearch: "WenxueFileSearch",
   Materials: "WenxueMaterials",
-  WorkspaceSearch: "GaeaWorkspaceSearch",
   PinnedMaterials: "WenxuePinnedMaterials",
   PinMaterial: "WenxuePinMaterial",
   UnpinMaterial: "WenxueUnpinMaterial",
@@ -235,7 +232,6 @@ export const gaeaToGaea = {
   VerifyRecord: "WenxueVerifyRecord",
   RollbackRecord: "WenxueRollbackRecord",
   SemanticIndexStatus: "GaeaSemanticIndexStatus",
-  SemanticSearch: "GaeaSemanticSearch",
   // ── 工料法成本数据库（工料机资源库 + 消耗定额库 + 综合单价核算）──
   WorkcostResourceSave: "GaeaWorkcostResourceSave",
   WorkcostResourceGet: "GaeaWorkcostResourceGet",
@@ -267,8 +263,6 @@ export const gaeaToGaea = {
   Qwen35EngineStop: "Qwen35EngineStop",
   Qwen35EngineStatus: "Qwen35EngineStatus",
   RetrievalEvalRun: "GaeaRetrievalEvalRun",
-  FileIndexRebuild: "GaeaFileIndexRebuild",
-  FileSemanticSearch: "GaeaFileSemanticSearch",
   PickFiles: "GaeaPickFiles",
   // Go 侧方法名为 GetKeepWarm/SetKeepWarm/GetPreloadPlan/SetPreloadPlan（T6-10.3 对齐）。
   KeepWarmGet: "GetKeepWarm",

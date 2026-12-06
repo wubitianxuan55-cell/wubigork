@@ -6,7 +6,9 @@ import (
 	"testing"
 )
 
-func TestGaeaWorkspaceSearch(t *testing.T) {
+// TestWorkspaceSearchHits 工作区关键词全文检索：命中正文、片段含关键词、
+// 噪音目录不泄漏、无命中返回空。
+func TestWorkspaceSearchHits(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.MkdirAll("docs", 0o755); err != nil {
 		t.Fatal(err)
@@ -25,7 +27,7 @@ func TestGaeaWorkspaceSearch(t *testing.T) {
 	}
 
 	a := &App{}
-	hits := a.GaeaWorkspaceSearch("成本", 10)
+	hits := a.workspaceSearchHits("成本", 10)
 	if len(hits) == 0 {
 		t.Fatal("应命中成本相关文件")
 	}
@@ -41,7 +43,7 @@ func TestGaeaWorkspaceSearch(t *testing.T) {
 		}
 	}
 
-	if hits := a.GaeaWorkspaceSearch("不存在xyz", 10); len(hits) != 0 {
+	if hits := a.workspaceSearchHits("不存在xyz", 10); len(hits) != 0 {
 		t.Fatalf("无命中应返回空: %+v", hits)
 	}
 }

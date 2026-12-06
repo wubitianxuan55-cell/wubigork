@@ -9,6 +9,6 @@
 //   methods_office.ts 其余办公方法（浏览/搜索/预览/收藏/任务/Git/证据链/备份等）
 //   build.ts         buildOffice 组装入口
 // 导出名与 mock.ts 需求逐一同（buildOffice）；状态/方法签名/返回形状零改动。
-// 检索/索引/测评（SemanticSearch/UnifiedSearch/RetrievalEvalRun/FileIndexRebuild/
-// FileSemanticSearch）因行数约束拆分至 retrieval.ts，见该文件头注释。
+// 检索/测评（UnifiedSearch/RouteIntent/RetrievalEvalRun）因行数约束拆分至
+// retrieval.ts，见该文件头注释。
 export { buildOffice } from "./office/build";

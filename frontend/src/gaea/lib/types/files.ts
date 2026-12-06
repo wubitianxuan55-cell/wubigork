@@ -94,9 +94,6 @@ export interface WorkspaceSearchHit {
   skipped?: string;
 }
 
-// GaeaSummaryResult 是资料「摘要」操作的结果（map-reduce 分块摘要）。
-export type GaeaSummaryResult = WireShape<AppModels.GaeaSummaryResult>;
-
 // TaskTemplate 是预置办公任务模板（欢迎页「任务模板」区 + slash 命令）。
 export type TaskTemplate = WireShape<AppModels.TaskTemplate>;
 

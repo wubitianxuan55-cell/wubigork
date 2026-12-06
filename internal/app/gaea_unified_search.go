@@ -26,8 +26,7 @@ type UnifiedSearchView struct {
 	Files []FileSemanticHit `json:"files"`
 }
 
-// workspaceSearchHits 工作区关键词全文检索的共用私有实现：逻辑与
-// GaeaWorkspaceSearch 完全一致（抽取自其方法体，统一入口不重复实现）。
+// workspaceSearchHits 工作区关键词全文检索：统一检索入口的关键词组。
 func (a *App) workspaceSearchHits(query string, topN int) []WorkspaceSearchHit {
 	hits := wssearch.Search(gaeaCwd(), query, topN)
 	if len(hits) == 0 {
@@ -51,7 +50,7 @@ func (a *App) workspaceSearchHits(query string, topN int) []WorkspaceSearchHit {
 
 // semanticSearchHits 跨库统一语义检索的共用私有实现（统一入口复用，T5-6）：
 // 实现收敛到 gaea_semantic_search.go 的按需/缓存版 semanticSearchHitsOnDemand
-// （T7-3：避免每查询先 Ensure 全量扫描；逻辑与 GaeaSemanticSearch 完全一致）。
+// （T7-3：避免每查询先 Ensure 全量扫描）。
 func (a *App) semanticSearchHits(query string, topN int) ([]SemanticHitView, error) {
 	return a.semanticSearchHitsOnDemand(query, topN)
 }

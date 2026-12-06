@@ -45,22 +45,15 @@ func (a *App) GaeaSemanticIndexStatus() SemanticIndexStatus {
 	return SemanticIndexStatus{Available: true, Counts: counts}
 }
 
-// GaeaSemanticSearch 跨库统一语义检索（知识/办公记忆/工作区资料），本地
-// bge-m3。向量索引持久化在 Hephaestus.db semantic_vectors；查询路径按需/缓存：
-// 索引就绪（向量条数与源文档数一致）时直接 SearchReady（只嵌 query），不再每
-// 查询先 Ensure 全量扫描比对；未就绪（首次/数据增删）才按需增量 Ensure。
-// 资料（file）依赖文件索引定时维护（每 10 分钟增量重建），检索时不再扫描。
-// embedding 不可用/未配置时返回空（不阻断关键词检索）。
-func (a *App) GaeaSemanticSearch(query string) ([]SemanticHitView, error) {
-	// 绑定面缺省 topN=20（与既有硬截上限一致，wire 契约零变更）。
-	return a.semanticSearchHitsOnDemand(query, 20)
-}
-
 // semanticSearchHitsOnDemand 跨库语义检索的按需/缓存实现（T7-3「名实相符」）：
 // 避免每查询先 Ensure 全量扫描（vectorDocs 全表比对 + 潜在重嵌）。判断依据为
 // kind 的向量条数与源文档数是否一致：
 //   - 一致 → 索引已就绪（缓存命中），直接 SearchReady（每 kind 只嵌 query）；
 //   - 不一致 → 数据有增删（或首次访问），按需增量 Ensure + Stale 清理后查询。
+//
+// 调用方：统一检索入口 GaeaUnifiedSearch（经 semanticSearchHits）与
+// semantic_search 工具（默认 topN=20）。原绑定 GaeaSemanticSearch 只是它的
+// 透传壳，前端零调用，2026-12-06 审计 AP4-08 删除。
 //
 // 内容快照比对（Ensure 的正文变化检测）仍保留——在数据增删时自动重嵌；查询
 // 热路径不再承担该扫描成本。file 向量由后台定时任务/文件监听维护，直接查库。

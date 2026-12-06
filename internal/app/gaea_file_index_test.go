@@ -74,9 +74,9 @@ func TestGaeaFileIndexRebuildAndSearch(t *testing.T) {
 	t.Cleanup(m.Close)
 	a.officeState.tasks = m
 
-	tk, err := a.GaeaFileIndexRebuild()
-	if err != nil {
-		t.Fatalf("rebuild submit failed: %v", err)
+	tk, err := a.submitFileIndexTaskIn(fileIndexSpace(), "", "工作区语义索引", "manual")
+	if err != nil || tk == nil {
+		t.Fatalf("rebuild submit failed: tk=%v err=%v", tk, err)
 	}
 	done, err := m.Wait(context.Background(), tk.ID, 30*time.Second)
 	if err != nil {
@@ -94,7 +94,7 @@ func TestGaeaFileIndexRebuildAndSearch(t *testing.T) {
 		t.Fatalf("indexed %d, want 2", res.Total)
 	}
 
-	hits, err := a.GaeaFileSemanticSearch("打桩锤", 5)
+	hits, err := a.fileSemanticHits("打桩锤", 5)
 	if err != nil {
 		t.Fatalf("semantic search failed: %v", err)
 	}

@@ -392,11 +392,9 @@ export const GAEA_METHOD_FACETS = {
   GaeaSaveWorkspacePathsAs: "work",
   FileSearch: "work",
   Materials: "work",
-  WorkspaceSearch: "work",
   PinnedMaterials: "work",
   PinMaterial: "work",
   UnpinMaterial: "work",
-  SummarizeFile: "work",
   TaskTemplates: "work",
   ReadFile: "work",
   Preview: "work",
@@ -513,7 +511,6 @@ export const GAEA_METHOD_FACETS = {
   GaeaProposalIndexStatus: "work",
   GaeaProposalReindex: "work",
   GaeaProposalExport: "work",
-  SemanticSearch: "work",
   // ── 造价数据库（2026-11-25 推倒重建为三级浏览面：清单 / 定额 / 工料机）：全归工位 ──
   // 体检只读扫描；此前挂在 play 段是旧板块的分段遗留，造价库是 work 板块。
   CostHealthScan: "work",
@@ -552,8 +549,6 @@ export const GAEA_METHOD_FACETS = {
   WorkcostQuotaDetachEverywhere: "work",
   WorkcostQuotaRegionBackfill: "work",
   RetrievalEvalRun: "work",
-  FileIndexRebuild: "work",
-  FileSemanticSearch: "work",
   PickFiles: "work",
   ReadFileB64: "work",
   SaveFileAs: "work",

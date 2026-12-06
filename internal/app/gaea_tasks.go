@@ -242,23 +242,23 @@ func (a *App) fileIndexTaskHandler(ctx context.Context, t *tasks.Task, p *tasks.
 	return nil
 }
 
-// errFileIndexTaskUnavailable 是调度器未启动时给 manual 入口的人话错误
-// （与收敛前 GaeaFileIndexRebuild 的文案逐字一致：绑定面错误文本零变化）。
+// errFileIndexTaskUnavailable 是调度器未启动时的提交错误（后台入口只记日志；
+// 原手动重建绑定 GaeaFileIndexRebuild 前端零调用，2026-12-06 审计 AP4-08 删除）。
 var errFileIndexTaskUnavailable = errors.New("任务调度器未启动")
 
 // submitFileIndexTaskIn 是工作区语义索引任务的**唯一**入队入口（审计 AP4-07
 // 单源）：去重判据（HasActiveInSpace）与落库空间（SubmitSpaceSession）取同一个
-// space，三个入口（manual 绑定 / cron 轮询兜底 / watch 兜底与自愈）不再各写一份。
+// space，各入口（cron 轮询兜底 / watch 兜底与自愈）不再各写一份。
 //
 // 收敛前是三套口径：gaea_file_index.go 两处 HasActive（全局、跨空间）+ Submit
 // （space 落缺省 work），gaea_tasks.go 一处 HasActiveInSpace(work) +
 // SubmitSpace(work)——同一件事的判据空间与落库空间可以不同值。
 //
 //   - space：调用方所在空间（空/非法回退 work，与 spaces.Normalize 同侧）；
-//   - session：调用方会话标识（manual 绑定签名不含会话、cron/watch 无会话
-//     上下文 → 诚实留空，不造数；会话内索引调用方传自己的 session）；
+//   - session：调用方会话标识（cron/watch 无会话上下文 → 诚实留空，不造数；
+//     会话内索引调用方传自己的 session）；
 //   - 返回 (nil, nil) = 去重命中：**同一空间**已有 queued/running 的索引任务
-//     （调用方按「已在处理」处理：manual 转人话错误，后台入口静默跳过）；
+//     （后台入口静默跳过）；
 //   - 跨空间互不吞并：play 在途不挡 work 入队，反之亦然（S1.4 按空间去重）。
 func (a *App) submitFileIndexTaskIn(space, session, label, reason string) (*tasks.Task, error) {
 	m := a.taskMgr()
@@ -276,7 +276,7 @@ func (a *App) submitFileIndexTaskIn(space, session, label, reason string) (*task
 // 生效空间（gaeaEffectiveSpace：play 会话 → play；space.mode=off 或引擎未初始化
 // 为 ""），空/非法经 spaces.SpaceOr 回退 work（与提交入口同一次归一）。
 //
-// 三个入口共用本函数，保证任意时刻「去重判据的空间」与「落库的空间」同值：
+// 各入口共用本函数，保证任意时刻「去重判据的空间」与「落库的空间」同值：
 // 收敛前 manual/cron 落 work 却按全局判重、watch 按 work 判重，play 空间的
 // 在途索引对 watch 不可见（并发扫同一工作区，Stale 互相覆盖 keep 集合）。
 func fileIndexSpace() string {
@@ -284,7 +284,7 @@ func fileIndexSpace() string {
 }
 
 // submitFileIndexTask 后台维护入口（cron 轮询兜底 / watch 兜底与自愈；无会话
-// 空间，空间取 fileIndexSpace 与 manual 同点）：去重命中静默跳过（正常路径），
+// 空间，空间取 fileIndexSpace）：去重命中静默跳过（正常路径），
 // 提交失败只留日志（后台入口无接收方，不外抛；调度器未启动启动路径已告警，
 // 保持收敛前的静默）。
 func (a *App) submitFileIndexTask(label, reason string) {

@@ -3,7 +3,7 @@ package app
 // 检索质量受控测评（阶段 5 T5-6）：Recall@10 回归门槛。
 // 受控测评（v2.18/2.19）只覆盖模型速度，检索质量（语义召回）此前无任何量化；
 // 本文件用 docs/retrieval-eval-set.md 查询集（真实业务查询 + 预期命中标注）驱动
-// 现有跨库统一语义检索（GaeaSemanticSearch：cost/knowledge/office/file 四库），
+// 现有跨库统一语义检索（semanticSearchHitsOnDemand，现只剩工作区资料一路），
 // 逐条算召回率、汇总 recall@10，与门槛 0.8（T5-6：Recall@10 ≥ 0.8）比较得出
 // passed，供前端「检索质量受控测评」面板展示（风格参照模型中心测评区）。
 

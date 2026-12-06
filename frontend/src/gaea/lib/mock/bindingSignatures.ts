@@ -16,7 +16,7 @@
 //（v4.285），argc 按收窄后的门面形参计；variadic=true 的名字契约测试按
 // 「至少 argc-1 个」放宽。
 //
-// 共 656 名（原生变参 22 名已收窄标注）。
+// 共 651 名（原生变参 22 名已收窄标注）。
 
 export const bindingSignatures = {
   AddCustomEngine: { argc: 3, variadic: false, params: "name string, baseURL string, apiKey string" },
@@ -158,9 +158,7 @@ export const bindingSignatures = {
   GaeaExportDeliverable: { argc: 1, variadic: false, params: "in ExportDeliverableInput" },
   GaeaFamilyEvents: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   GaeaFigureProbe: { argc: 1, variadic: false, params: "argsJson string" },
-  GaeaFileIndexRebuild: { argc: 0, variadic: false, params: "" },
   GaeaFileSearch: { argc: 3, variadic: false, params: "query string, limit int, exclude []string" },
-  GaeaFileSemanticSearch: { argc: 2, variadic: false, params: "query string, topN int" },
   GaeaFileTreeWatch: { argc: 2, variadic: false, params: "paths []string, exclude []string" },
   GaeaFork: { argc: 1, variadic: false, params: "turn int" },
   GaeaGetUsdCnyRate: { argc: 0, variadic: false, params: "" },
@@ -287,7 +285,6 @@ export const bindingSignatures = {
   GaeaScheduleProjectOpen: { argc: 1, variadic: false, params: "rel string" },
   GaeaScheduleProjects: { argc: 0, variadic: false, params: "" },
   GaeaScheduleSave: { argc: 2, variadic: false, params: "projectJSON string, rel string" },
-  GaeaSemanticSearch: { argc: 1, variadic: false, params: "query string" },
   GaeaSend: { argc: 1, variadic: false, params: "input string" },
   GaeaSessionStats: { argc: 1, variadic: false, params: "path string" },
   GaeaSetAgentParams: { argc: 3, variadic: false, params: "temperature float64, maxSteps int, systemPrompt string" },
@@ -327,7 +324,6 @@ export const bindingSignatures = {
   GaeaSubagentSteer: { argc: 3, variadic: false, params: "sessionPath string, ref string, prompt string" },
   GaeaSubagentStop: { argc: 2, variadic: false, params: "sessionPath string, ref string" },
   GaeaSubagentTranscript: { argc: 2, variadic: false, params: "sessionPath string, ref string" },
-  GaeaSummarizeFile: { argc: 2, variadic: false, params: "rel string, focus string" },
   GaeaSummarizeFrom: { argc: 1, variadic: false, params: "turn int" },
   GaeaSummarizeUpTo: { argc: 1, variadic: false, params: "turn int" },
   GaeaSwitchWorkspace: { argc: 1, variadic: false, params: "path string" },
@@ -383,7 +379,6 @@ export const bindingSignatures = {
   GaeaWorkcostResourceSave: { argc: 1, variadic: false, params: "r workcost.Resource" },
   GaeaWorkcostResourceSetPrice: { argc: 7, variadic: false, params: "id int64, price float64, period string, region string, priceType string, source string, note string" },
   GaeaWorkcostResourceUsage: { argc: 1, variadic: false, params: "code string" },
-  GaeaWorkspaceSearch: { argc: 2, variadic: false, params: "query string, limit int" },
   GaeaWorkspaceUploadAbort: { argc: 1, variadic: false, params: "token string" },
   GaeaWorkspaceUploadAppend: { argc: 2, variadic: false, params: "token string, base64Chunk string" },
   GaeaWorkspaceUploadBegin: { argc: 2, variadic: false, params: "dir string, relativePath string" },
@@ -677,5 +672,5 @@ export const bindingSignatures = {
   WhisperWeixinStatus: { argc: 0, variadic: false, params: "" },
 } as const;
 
-// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 656。
-export const bindingSignatureCount = 656;
+// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 651。
+export const bindingSignatureCount = 651;

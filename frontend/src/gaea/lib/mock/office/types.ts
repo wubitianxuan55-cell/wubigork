@@ -6,7 +6,7 @@ import type { AppBindings } from "../../bridge";
 
 export type OfficeMethods = Pick<
   AppBindings,
-  | "ListDir" | "FileSearch" | "Materials" | "WorkspaceSearch"
+  | "ListDir" | "FileSearch" | "Materials"
   | "GaeaListDirBatch" | "GaeaFileTreeWatch"
   | "GaeaRenameWorkspacePath" | "GaeaCreateWorkspaceFolder" | "GaeaCreateWorkspaceFile"
   | "GaeaDeleteWorkspacePaths"
@@ -15,7 +15,7 @@ export type OfficeMethods = Pick<
   | "GaeaPickWorkspaceUploadFiles" | "GaeaPickWorkspaceUploadFolder"
   | "GaeaReadTextFile" | "GaeaReadFilePage" | "GaeaWriteWorkspaceFile"
   | "GaeaSaveWorkspacePathAs" | "GaeaSaveWorkspacePathsAs"
-  | "PinnedMaterials" | "PinMaterial" | "UnpinMaterial" | "SummarizeFile"
+  | "PinnedMaterials" | "PinMaterial" | "UnpinMaterial"
   | "TaskTemplates"
   | "ReadFile" | "Preview" | "OpenWorkspacePath"
   | "PptxSlideText" | "PptxApplyEdit"

@@ -378,11 +378,9 @@ export const GAEA_METHOD_FACETS = {
   GaeaSaveWorkspacePathsAs: "work",
   FileSearch: "work",
   Materials: "work",
-  WorkspaceSearch: "work",
   PinnedMaterials: "work",
   PinMaterial: "work",
   UnpinMaterial: "work",
-  SummarizeFile: "work",
   TaskTemplates: "work",
   ReadFile: "work",
   Preview: "work",
@@ -466,7 +464,6 @@ export const GAEA_METHOD_FACETS = {
   PickDirectory: "work",
   // v4.386 分页检索（成本库列表/表格分页 + EntryPicker top8，载荷/DOM 双降）。
   SemanticIndexStatus: "work",
-  SemanticSearch: "work",
   // ── 工料法成本数据库（工料机资源库 + 消耗定额库 + 综合单价核算）：全归工位 ──
   WorkcostResourceSave: "work",
   WorkcostResourceGet: "work",
@@ -493,8 +490,6 @@ export const GAEA_METHOD_FACETS = {
   WorkcostBillQuotaDetach: "work",
   WorkcostBillQuotaLinks: "work",
   RetrievalEvalRun: "work",
-  FileIndexRebuild: "work",
-  FileSemanticSearch: "work",
   PickFiles: "work",
   ReadFileB64: "work",
   SaveFileAs: "work",

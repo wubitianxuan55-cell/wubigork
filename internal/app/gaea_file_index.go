@@ -2,12 +2,9 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"strings"
 	"time"
-
-	"github.com/gaea/gaea/internal/gaea/tasks"
 )
 
 // FileSemanticHit 是文件语义检索命中。
@@ -15,25 +12,6 @@ type FileSemanticHit struct {
 	Path    string  `json:"path"`
 	Score   float64 `json:"score"`
 	Snippet string  `json:"snippet"`
-}
-
-// GaeaFileIndexRebuild 扫描工作区并增量建立文件语义索引（异步任务，T5-1）：
-// 提交索引任务入队并立即返回任务视图，进度经 gaea-task 事件推送；结果
-// （total/skipped）在任务 result 里，失败原因在任务 error 里。
-//
-// AP4-07：入队去重判据与落库空间都走 submitFileIndexTaskIn 单一入口，空间取
-// fileIndexSpace()（调用方当前生效空间；space.mode=off 回退 work）——与后台
-// cron/watch 兜底同口径，不再出现「去重看全局、落库看缺省」的两套判据。
-func (a *App) GaeaFileIndexRebuild() (*tasks.Task, error) {
-	tk, err := a.submitFileIndexTaskIn(fileIndexSpace(), "", "工作区语义索引", "manual")
-	if err != nil {
-		return nil, err
-	}
-	if tk == nil {
-		// 去重命中：同一空间已有 queued/running 的索引任务（原错误文案不变）。
-		return nil, fmt.Errorf("索引任务已在队列中，请稍候")
-	}
-	return tk, nil
 }
 
 // startFileIndexCron 文件语义索引自动维护：启动即查 + 每 10 分钟增量重建
@@ -78,14 +56,11 @@ func (a *App) tickFileIndex() {
 	a.submitFileIndexTask("工作区语义索引（轮询兜底）", "cron")
 }
 
-// GaeaFileSemanticSearch 对已索引的工作区文件做语义检索（本地 bge-m3）。
-func (a *App) GaeaFileSemanticSearch(query string, topN int) ([]FileSemanticHit, error) {
-	return a.fileSemanticHits(query, topN)
-}
-
-// fileSemanticHits 文件语义检索的共用私有实现（统一检索聚合复用，T-记忆统一层）：
-// 逻辑与 GaeaFileSemanticSearch 完全一致——embedding/索引不可用时返回空数组
-// 而不报错（与跨库语义检索同降级语义），查询超时 60s。
+// fileSemanticHits 工作区文件语义检索（统一检索聚合与 semantic_search 工具的
+// scope=file 共用）：embedding/索引不可用时返回空数组而不报错（与跨库语义
+// 检索同降级语义），查询超时 60s。原绑定 GaeaFileIndexRebuild / 
+// GaeaFileSemanticSearch 是它的入队口与透传壳，前端零调用，2026-12-06 审计
+// AP4-08 删除；索引的自动维护走 startFileIndexCron 与文件监听。
 func (a *App) fileSemanticHits(query string, topN int) ([]FileSemanticHit, error) {
 	if strings.TrimSpace(query) == "" {
 		return nil, nil

@@ -82,9 +82,9 @@ func TestSemanticSearchTool_FileScope(t *testing.T) {
 	}
 	t.Cleanup(m.Close)
 	a.officeState.tasks = m
-	tk, err := a.GaeaFileIndexRebuild()
-	if err != nil {
-		t.Fatalf("索引重建提交失败: %v", err)
+	tk, err := a.submitFileIndexTaskIn(fileIndexSpace(), "", "工作区语义索引", "manual")
+	if err != nil || tk == nil {
+		t.Fatalf("索引重建提交失败: tk=%v err=%v", tk, err)
 	}
 	done, err := m.Wait(context.Background(), tk.ID, 30*time.Second)
 	if err != nil || done.Status != "succeeded" {
