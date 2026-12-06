@@ -100,7 +100,11 @@ if (
   typeof window === "undefined" ||
   !(window as unknown as { go?: { app?: unknown } }).go?.app
 ) {
-  void startMockChunk();
+  // 预取的失败不外溢成未处理拒绝：这里不消费结果，要用 mock 的一方各自经
+  // startMockChunk() 拿到同一个结果。vitest 里短用例先跑完、动态 import 后落地时，
+  // 模块加载器会以 EnvironmentTeardownError 拒绝，不接住就让整次 vitest 退出 1
+  //（2026-12-06 审计：related 批跑三跑两红，出自 ToolCard.test）。
+  startMockChunk().catch(() => {});
 }
 
 /** 事件订阅的 mock 回退面（chunk 未就绪时为 null；events.ts 冷路径等就绪后取用）。 */
