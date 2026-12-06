@@ -438,8 +438,10 @@ export default function App() {
     return () => window.removeEventListener(RESUME_SESSION_EVENT, onResume);
   }, []);
 
-  // 全局快捷键 → app/useAppKeyboard（deps 原样）
+  // 全局快捷键 → app/useAppKeyboard（deps 原样；boardId 标明本板块，keepAlive
+  // 隐藏态不响应——与办公树共用同一个 hook）
   useAppKeyboard({
+    boardId: "wenxue",
     state, closeTopmost, anyOpen, cancel, workspacePanelOpen, previewFile, toggleFocus,
     closeFilePreview, newSessionAndReset, openHistory,
     toggleSidebar, toggleWorkspacePanel, setPaletteOpen,

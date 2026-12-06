@@ -3,8 +3,17 @@
 import { useEffect } from "react";
 import type { ControllerState } from "../lib/store";
 import { escOwner } from "../lib/escLadder";
+import { isBoardActive } from "../../lib/boardActive";
+import type { BoardId } from "../../boards/manifests";
 
 interface UseAppKeyboardParams {
+  /**
+   * 本 App 所属板块（办公缺省 "gaea"；文学树传 "wenxue"）。壳层对访问过的板块
+   * keepAlive（display:none），document 级监听在别的板块里照样触发：Esc 取消
+   * 隐藏板块的回合、Ctrl+N 静默新建会话、Ctrl+B 改看不见的侧栏。非本板块可见
+   * 时整段不响应（2026-12-06 审计 FE5-02）。
+   */
+  boardId?: BoardId;
   state: Pick<ControllerState, "running" | "approval" | "ask">;
   closeTopmost: () => boolean;
   anyOpen: boolean;
@@ -27,10 +36,12 @@ export function useAppKeyboard(params: UseAppKeyboardParams) {
     closeFilePreview, newSessionAndReset, openHistory,
     toggleSidebar, toggleWorkspacePanel, setPaletteOpen, anyOpen, cancel,
   } = params;
+  const boardId = params.boardId ?? "gaea";
 
   // 全局快捷键
   useEffect(() => {
     const onKey = (e: Event) => {
+      if (!isBoardActive(boardId)) return;
       const ke = e as globalThis.KeyboardEvent;
       const mod = ke.ctrlKey || ke.metaKey, t = ke.target as HTMLElement;
       const inInput = t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable;
