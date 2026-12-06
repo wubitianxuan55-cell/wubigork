@@ -7,11 +7,8 @@ import type {
   CommandInfo,
   ContextCommandPage,
   ConversationPage,
-  ContextDnaSample,
   ContextHeaders,
   ContextInfo,
-  ContextNodeDetailView,
-  ContextSurfaceSnapshot,
   ContextTimeline,
   ContextInsightsView,
   FamilyEventStreamView,
@@ -148,8 +145,6 @@ export interface CoreBindings {
   // throughSeq 所在步骤的日志行按上游历史分页契约出记录。ref 非空 = 读该
   // 子代理的 transcript；sessionPath 语义同 ContextView。
   ContextConversationPage(throughSeq: number, ref: string, sessionPath: string): Promise<ConversationPage>;
-  // 批量历史请求读取序 DNA（最多 128 个 seq；日志单次折叠）。
-  ContextDna(seqs: number[], sessionPath: string): Promise<ContextDnaSample[]>;
   // 命令历史向前分页（400 条常规窗口之外）。
   ContextCommands(beforeSeq: number, limit: number, sessionPath: string): Promise<ContextCommandPage>;
   // ContextInsights 返回跨会话洞察快照（v4.542 刀2，对标 dsh-context
@@ -229,12 +224,6 @@ export interface CoreBindings {
   GaeaSaveWorkspacePathsAs(paths: string[]): Promise<string>;
   // FileSearch 工作区文件名搜索（@ 引用增强：跨目录定位资料）。
   FileSearch(query: string, limit: number, exclude: string[]): Promise<FileSearchHit[]>;
-  // Materials 工作区资料概览：office/文本文件按修改时间倒序。
-  Materials(limit?: number): Promise<FileSearchHit[]>;
-  // 常用资料固定（P1-②）：钉住的文件在新会话启动时自动带入上下文。
-  PinnedMaterials(): Promise<FileSearchHit[]>;
-  PinMaterial(rel: string): Promise<FileSearchHit[]>;
-  UnpinMaterial(rel: string): Promise<FileSearchHit[]>;
   // TaskTemplates 返回预置办公任务模板库（欢迎页 + slash 共用）。
   TaskTemplates(): Promise<TaskTemplate[]>;
   ReadFile(rel: string): Promise<FilePreview>;
@@ -348,13 +337,6 @@ export interface CoreBindings {
   GaeaTaskInboxSave(reqJSON: string): Promise<TaskInboxView>;
   GaeaTaskInboxSetStatus(id: string, status: string): Promise<TaskInboxView>;
   GaeaTaskInboxDelete(id: string): Promise<void>;
-  // v4.80 上下文浏览器：懒加载节点「完整调用」详情（按 seq 回读会话日志；
-  // tool_result 配对 dispatch 取参数，user/assistant 取全文）。sessionPath
-  // 语义同 ContextView。
-  ContextNodeDetail(seq: number, sessionPath: string): Promise<ContextNodeDetailView>;
-  // 历史步骤 surface：Go 按 request_header seq 重放日志前缀，悬停/钉住趋势
-  // 时浏览器切换到该请求实际组装的节点，不把 live surface 冒充历史。
-  ContextSurface(seq: number, sessionPath: string): Promise<ContextSurfaceSnapshot>;
   // v4.1 证据链：Journal 最近证据卡（跨会话聚合，时间倒序；前端「证据」入口）。
   GaeaJournalList(limit: number): Promise<JournalChangeRecord[]>;
   // 2b Git 面板最小集（D3：单仓库 status/diff/stage/unstage/discard/commit/log，无 push）。

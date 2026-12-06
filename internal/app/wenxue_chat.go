@@ -497,14 +497,6 @@ func (a *App) WenxueSetPermLevel(level string) error {
 	return nil
 }
 
-// WenxuePermLevel 返回图文会话权限级别。
-func (a *App) WenxuePermLevel() string {
-	if c := wenxueCtrl(); c != nil {
-		return c.PermLevel()
-	}
-	return "ask"
-}
-
 // WenxueResyncEvents 按前端最后收到的 wire seq 补拉图文当前会话对话视图
 // （体与办公 GaeaResyncEvents 同构；wire 换 wx.wire）。
 func (a *App) WenxueResyncEvents(afterSeq int) GaeaResyncResult {
@@ -583,22 +575,15 @@ func (a *App) wenxueSessionPathArg(args []string) []string {
 	return args
 }
 
-// WenxueContextView/WenxueContextNodeDetail/WenxueContextSurface/
-// WenxueContextCommands/WenxueContextDna/WenxueContextInsights/WenxueTrajectory/
+// WenxueContextView/WenxueContextCommands/WenxueContextInsights/WenxueTrajectory/
 // WenxueAgentNetwork/WenxueFamilyEvents/WenxueSubagentContextView/
 // WenxueContextHeaders/WenxueContextConversationPage 看板族：
 // 一行委托办公实现（显式路径语义），仅缺省解析换图文当前会话。
+// 同族原有的 NodeDetail / Surface / Dna 三个委托文学前端零调用，2026-12-06
+// 审计 AP5-08 删除。
 
 func (a *App) WenxueContextView(sessionPath ...string) (contextview.ContextTimeline, error) {
 	return a.GaeaContextView(a.wenxueSessionPathArg(sessionPath)...)
-}
-
-func (a *App) WenxueContextNodeDetail(seq int64, sessionPath ...string) (contextview.NodeDetail, error) {
-	return a.GaeaContextNodeDetail(seq, a.wenxueSessionPathArg(sessionPath)...)
-}
-
-func (a *App) WenxueContextSurface(seq int64, sessionPath ...string) (contextview.SurfaceSnapshot, error) {
-	return a.GaeaContextSurface(seq, a.wenxueSessionPathArg(sessionPath)...)
 }
 
 func (a *App) WenxueContextCommands(beforeSeq int64, limit int, sessionPath ...string) (contextview.CommandPage, error) {
@@ -614,10 +599,6 @@ func (a *App) WenxueContextHeaders(sessionPath ...string) (contextview.ContextHe
 
 func (a *App) WenxueContextConversationPage(throughSeq int64, ref string, sessionPath ...string) (contextview.ConversationPage, error) {
 	return a.GaeaContextConversationPage(throughSeq, ref, a.wenxueSessionPathArg(sessionPath)...)
-}
-
-func (a *App) WenxueContextDna(seqs []int64, sessionPath ...string) ([]contextview.DnaSample, error) {
-	return a.GaeaContextDna(seqs, a.wenxueSessionPathArg(sessionPath)...)
 }
 
 func (a *App) WenxueContextInsights(rangeKey string, includeArchived bool) (contextview.ContextInsights, error) {

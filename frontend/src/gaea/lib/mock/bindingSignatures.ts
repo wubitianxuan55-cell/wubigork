@@ -16,7 +16,7 @@
 //（v4.285），argc 按收窄后的门面形参计；variadic=true 的名字契约测试按
 // 「至少 argc-1 个」放宽。
 //
-// 共 651 名（原生变参 22 名已收窄标注）。
+// 共 643 名（原生变参 19 名已收窄标注）。
 
 export const bindingSignatures = {
   AddCustomEngine: { argc: 3, variadic: false, params: "name string, baseURL string, apiKey string" },
@@ -558,11 +558,8 @@ export const bindingSignatures = {
   WenxueContext: { argc: 0, variadic: false, params: "" },
   WenxueContextCommands: { argc: 3, variadic: true, params: "beforeSeq int64, limit int, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueContextConversationPage: { argc: 3, variadic: true, params: "throughSeq int64, ref string, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
-  WenxueContextDna: { argc: 2, variadic: true, params: "seqs []int64, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueContextHeaders: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueContextInsights: { argc: 2, variadic: false, params: "rangeKey string, includeArchived bool" },
-  WenxueContextNodeDetail: { argc: 2, variadic: true, params: "seq int64, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
-  WenxueContextSurface: { argc: 2, variadic: true, params: "seq int64, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueContextView: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueCreateNovel: { argc: 2, variadic: false, params: "name string, infoJSON string" },
   WenxueCreateWorkspaceFile: { argc: 2, variadic: false, params: "parent string, name string" },
@@ -595,18 +592,14 @@ export const bindingSignatures = {
   WenxueListProjectSessions: { argc: 0, variadic: false, params: "" },
   WenxueListSessions: { argc: 0, variadic: false, params: "" },
   WenxueListWorkspaces: { argc: 0, variadic: false, params: "" },
-  WenxueMaterials: { argc: 1, variadic: false, params: "limit int" },
   WenxueMeta: { argc: 0, variadic: false, params: "" },
   WenxueNewSession: { argc: 0, variadic: false, params: "" },
   WenxueOpenWorkspacePath: { argc: 1, variadic: false, params: "rel string" },
   WenxuePendingDeniedActions: { argc: 0, variadic: false, params: "" },
-  WenxuePermLevel: { argc: 0, variadic: false, params: "" },
   WenxuePickWorkspace: { argc: 0, variadic: false, params: "" },
   WenxuePickWorkspaceUploadFiles: { argc: 1, variadic: false, params: "dir string" },
   WenxuePickWorkspaceUploadFolder: { argc: 1, variadic: false, params: "dir string" },
-  WenxuePinMaterial: { argc: 1, variadic: false, params: "rel string" },
   WenxuePinSession: { argc: 2, variadic: false, params: "path string, pinned bool" },
-  WenxuePinnedMaterials: { argc: 0, variadic: false, params: "" },
   WenxuePreview: { argc: 1, variadic: false, params: "rel string" },
   WenxuePrivacyLock: { argc: 0, variadic: false, params: "" },
   WenxuePrivacyOverview: { argc: 0, variadic: false, params: "" },
@@ -648,7 +641,6 @@ export const bindingSignatures = {
   WenxueToolSurface: { argc: 0, variadic: false, params: "" },
   WenxueTrajectory: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueUnarchiveSession: { argc: 1, variadic: false, params: "path string" },
-  WenxueUnpinMaterial: { argc: 1, variadic: false, params: "rel string" },
   WenxueVerifyRecord: { argc: 1, variadic: false, params: "id string" },
   WenxueWorkspaceUploadAbort: { argc: 1, variadic: false, params: "token string" },
   WenxueWorkspaceUploadAppend: { argc: 2, variadic: false, params: "token string, base64Chunk string" },
@@ -672,5 +664,5 @@ export const bindingSignatures = {
   WhisperWeixinStatus: { argc: 0, variadic: false, params: "" },
 } as const;
 
-// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 651。
-export const bindingSignatureCount = 651;
+// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 643。
+export const bindingSignatureCount = 643;

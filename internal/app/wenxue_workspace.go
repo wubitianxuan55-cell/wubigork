@@ -361,7 +361,7 @@ func (a *App) wenxueWriteBookInfo(name string, info WenxueNovelInfo) error {
 	if err := os.WriteFile(abs, []byte(b.String()), 0o644); err != nil {
 		return err
 	}
-	a.WenxuePinMaterial(rel) // 自动固定：新会话自动注入（失败不阻断建书）
+	a.wenxuePinMaterial(rel) // 自动固定：新会话自动注入（失败不阻断建书）
 	return nil
 }
 
@@ -1260,70 +1260,6 @@ func (a *App) WenxueListDirBatch(paths, exclude []string) []workbench.Level {
 	return workbench.ListBatch(wenxueWorkspace(), paths, exclude)
 }
 
-// WenxueMaterials 工作区资料概览：office/文本类文件按修改时间倒序返回
-// （开工前「有哪些资料可用」视图，配合一键 @ 引用）。
-func (a *App) WenxueMaterials(limit int) []FileSearchHit {
-	if limit <= 0 || limit > 200 {
-		limit = 100
-	}
-	root := wenxueWorkspace()
-	matcher := filefilter.Compile(nil)
-	out := []FileSearchHit{}
-	var walk func(dir, rel string, depth int)
-	walk = func(dir, rel string, depth int) {
-		if len(out) >= limit || depth > 5 {
-			return
-		}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return
-		}
-		for _, e := range entries {
-			if len(out) >= limit {
-				return
-			}
-			name := e.Name()
-			relPath := name
-			if rel != "" {
-				relPath = rel + "/" + name
-			}
-			if matcher.Match(relPath, name) {
-				continue
-			}
-			if e.IsDir() {
-				dirRel := name
-				if rel != "" {
-					dirRel = rel + "/" + name
-				}
-				walk(filepath.Join(dir, name), dirRel, depth+1)
-				continue
-			}
-			if !materialExts[strings.ToLower(filepath.Ext(name))] {
-				continue
-			}
-			info, err := e.Info()
-			if err != nil {
-				continue
-			}
-			out = append(out, FileSearchHit{
-				Path:    relPath,
-				Name:    name,
-				IsDir:   false,
-				Size:    info.Size(),
-				ModTime: info.ModTime().UnixMilli(),
-			})
-		}
-	}
-	walk(root, "", 0)
-	// 修改时间倒序（最新在前）
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j].ModTime > out[j-1].ModTime; j-- {
-			out[j], out[j-1] = out[j-1], out[j]
-		}
-	}
-	return out
-}
-
 // WenxueOpenWorkspacePath/WenxueRevealWorkspacePath 在文件管理器中打开/定位。
 func (a *App) WenxueOpenWorkspacePath(rel string) error {
 	path, _ := a.wenxueResolvePreviewPath(rel)
@@ -1368,17 +1304,13 @@ func (a *App) WenxuePickWorkspaceUploadFolder(dir string) ([]workbench.UploadRes
 	return workbench.ImportFolder(wenxueWorkspace(), dir, source)
 }
 
-// WenxuePinMaterial 固定一个工作区相对路径文件，返回更新后的固定清单。
-func (a *App) WenxuePinMaterial(rel string) []FileSearchHit {
+// wenxuePinMaterial 固定一个工作区相对路径文件，返回更新后的固定清单。现役
+// 调用方只有建书时的自动固定；列出 / 取消固定两个绑定与它自己的绑定门面文学
+// 前端零调用（2026-12-06 审计 AP5-08 删除），固定清单仍由会话启动时的注入链读取。
+func (a *App) wenxuePinMaterial(rel string) []FileSearchHit {
 	if _, err := pins.Add(wenxueWorkspace(), rel); err != nil {
 		return []FileSearchHit{}
 	}
-	return pinnedView(wenxueWorkspace())
-}
-
-// WenxuePinnedMaterials 返回当前工作区的固定常用资料（P1-②）。
-// 固定后的文件在新会话启动时自动带入系统提示词（见 boot 系统提示词组装）。
-func (a *App) WenxuePinnedMaterials() []FileSearchHit {
 	return pinnedView(wenxueWorkspace())
 }
 
@@ -1697,14 +1629,6 @@ func (a *App) WenxueSaveWorkspacePathsAs(paths []string) (string, error) {
 		return "", err
 	}
 	return dest, nil
-}
-
-// WenxueUnpinMaterial 取消固定一个文件，返回更新后的固定清单。
-func (a *App) WenxueUnpinMaterial(rel string) []FileSearchHit {
-	if _, err := pins.Remove(wenxueWorkspace(), rel); err != nil {
-		return []FileSearchHit{}
-	}
-	return pinnedView(wenxueWorkspace())
 }
 
 // WenxueWorkspaceUploadAbort discards an incomplete upload.

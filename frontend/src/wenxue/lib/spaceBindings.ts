@@ -336,12 +336,10 @@ export const GAEA_METHOD_FACETS = {
   SwitchWorkspace: "work",
   ContextUsage: "work",
   ContextView: "work",
-  ContextDna: "work",
   ContextCommands: "work",
   // 上下文请求头档案与步详情正文的会话分页（WenxueB）：图文上下文页消费，归 work。
   ContextHeaders: "work",
   ContextConversationPage: "work",
-  ContextSurface: "work",
   ContextInsights: "work",
   FamilyEvents: "work",
   Trajectory: "work",
@@ -377,10 +375,6 @@ export const GAEA_METHOD_FACETS = {
   GaeaSaveWorkspacePathAs: "work",
   GaeaSaveWorkspacePathsAs: "work",
   FileSearch: "work",
-  Materials: "work",
-  PinnedMaterials: "work",
-  PinMaterial: "work",
-  UnpinMaterial: "work",
   TaskTemplates: "work",
   ReadFile: "work",
   Preview: "work",
@@ -499,7 +493,6 @@ export const GAEA_METHOD_FACETS = {
   TaskKill: "work",
   TaskRetry: "work",
   TaskOutput: "work",
-  ContextNodeDetail: "work",
   // v4.1 证据链：Journal 读取属工位（前端「证据」入口，DeliverablesPanel）。
   GaeaJournalList: "work",
   // 2b Git 面板最小集（工位工作台文件域；D3：单仓库无 push）。

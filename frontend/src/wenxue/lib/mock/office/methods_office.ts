@@ -1,9 +1,7 @@
 // mock/office/methods_office.ts — office 域杂项方法（P4 结构刀2 拆分自 mock/office.ts）：
-// 文件浏览/搜索/预览（ListDir/FileSearch/Materials/ReadFile/Preview）、
-// 收藏/模板、子代理会话、交付物、附件/截图/OCR、Herdsman、原生文件对话框、
+// 文件浏览/搜索/预览（ListDir/FileSearch/ReadFile/Preview）、
+// 模板、子代理会话、交付物、附件/截图/OCR、Herdsman、原生文件对话框、
 // Git、任务、证据链（GaeaJournal/Verify/Rollback）、WriteFile、数据备份（批次三a）。
-// 方法与返回形状零改动；PinnedMaterials/PinMaterial/UnpinMaterial 三件套同文件
-// 保证 `this.PinnedMaterials()` 的运行时绑定与拆分前逐字节一致。
 // 批 31 FE3-15 续刀：Git/任务/证据链+WriteFile/数据备份四块拆至 methods_ops.ts，
 // 以 `...opsMethods` 原位展开（键序不变）。
 import {
@@ -11,8 +9,6 @@ import {
   emitMock as emit,
   MOCK_DOCX_DATA_URL,
   mockScenario,
-  pinnedMock,
-  setPinnedMock,
 } from "../shared";
 import type { FilePickResult } from "../../types";
 import { mockFileBodies } from "./state";
@@ -23,8 +19,7 @@ import type { OfficeMethods } from "./types";
 
 const mockWorkspaceUploads = new Map<string, string>();
 
-export const officeMethods: Partial<Omit<OfficeMethods, "PinnedMaterials">> &
-  Pick<OfficeMethods, "PinnedMaterials"> = {
+export const officeMethods: Partial<OfficeMethods> = {
   async ListDir(rel: string) {
     // ?mock=wenxue 样例工作空间（审查批3 刀C 兑现 mock.ts 场景承诺）：
     // 雾港来信五目录样例，四个 Hub/文件树在浏览器走查下有真实内容。
@@ -179,31 +174,6 @@ export const officeMethods: Partial<Omit<OfficeMethods, "PinnedMaterials">> &
     ];
     const q = query.toLowerCase();
     return tree.filter((f) => f.name.toLowerCase().includes(q)).slice(0, limit);
-  },
-  async Materials(limit = 100) {
-    const now = Date.now();
-    return [
-      { path: "docs/成本测算.xlsx", name: "成本测算.xlsx", isDir: false, size: 120, modTime: now },
-      { path: "docs/方案.docx", name: "方案.docx", isDir: false, size: 80, modTime: now - 1000 },
-      { path: "docs/说明.md", name: "说明.md", isDir: false, size: 40, modTime: now - 2000 },
-    ].slice(0, limit);
-  },
-  async PinnedMaterials() {
-    return pinnedMock.map((path) => ({
-      path,
-      name: path.split("/").pop() ?? path,
-      isDir: false,
-      size: 40,
-      modTime: Date.now(),
-    }));
-  },
-  async PinMaterial(rel: string) {
-    if (!pinnedMock.includes(rel)) pinnedMock.push(rel);
-    return this.PinnedMaterials();
-  },
-  async UnpinMaterial(rel: string) {
-    setPinnedMock(pinnedMock.filter((p) => p !== rel));
-    return this.PinnedMaterials();
   },
   async TaskTemplates() {
     return [

@@ -31,11 +31,8 @@ func (b *WenxueB) WenxueCommands() []CommandInfo { return b.a.WenxueCommands() }
 func (b *WenxueB) WenxueContext() ContextInfo { return b.a.WenxueContext() }
 func (b *WenxueB) WenxueContextCommands(beforeSeq int64, limit int, sessionPath string) (contextview.CommandPage, error) { return b.a.WenxueContextCommands(beforeSeq, limit, sessionPath) }
 func (b *WenxueB) WenxueContextConversationPage(throughSeq int64, ref string, sessionPath string) (contextview.ConversationPage, error) { return b.a.WenxueContextConversationPage(throughSeq, ref, sessionPath) }
-func (b *WenxueB) WenxueContextDna(seqs []int64, sessionPath string) ([]contextview.DnaSample, error) { return b.a.WenxueContextDna(seqs, sessionPath) }
 func (b *WenxueB) WenxueContextHeaders(sessionPath string) (contextview.ContextHeaders, error) { return b.a.WenxueContextHeaders(sessionPath) }
 func (b *WenxueB) WenxueContextInsights(rangeKey string, includeArchived bool) (contextview.ContextInsights, error) { return b.a.WenxueContextInsights(rangeKey, includeArchived) }
-func (b *WenxueB) WenxueContextNodeDetail(seq int64, sessionPath string) (contextview.NodeDetail, error) { return b.a.WenxueContextNodeDetail(seq, sessionPath) }
-func (b *WenxueB) WenxueContextSurface(seq int64, sessionPath string) (contextview.SurfaceSnapshot, error) { return b.a.WenxueContextSurface(seq, sessionPath) }
 func (b *WenxueB) WenxueContextView(sessionPath string) (contextview.ContextTimeline, error) { return b.a.WenxueContextView(sessionPath) }
 func (b *WenxueB) WenxueCreateNovel(name string, infoJSON string) (WorkspaceView, error) { return b.a.WenxueCreateNovel(name, infoJSON) }
 func (b *WenxueB) WenxueCreateWorkspaceFile(parent string, name string) (workbench.MutationResult, error) { return b.a.WenxueCreateWorkspaceFile(parent, name) }
@@ -68,18 +65,14 @@ func (b *WenxueB) WenxueListDirBatch(paths []string, exclude []string) []workben
 func (b *WenxueB) WenxueListProjectSessions() []ProjectGroup { return b.a.WenxueListProjectSessions() }
 func (b *WenxueB) WenxueListSessions() []SessionMeta { return b.a.WenxueListSessions() }
 func (b *WenxueB) WenxueListWorkspaces() []WorkspaceView { return b.a.WenxueListWorkspaces() }
-func (b *WenxueB) WenxueMaterials(limit int) []FileSearchHit { return b.a.WenxueMaterials(limit) }
 func (b *WenxueB) WenxueMeta() Meta { return b.a.WenxueMeta() }
 func (b *WenxueB) WenxueNewSession() error { return b.a.WenxueNewSession() }
 func (b *WenxueB) WenxueOpenWorkspacePath(rel string) error { return b.a.WenxueOpenWorkspacePath(rel) }
 func (b *WenxueB) WenxuePendingDeniedActions() []control.DeniedActionInfo { return b.a.WenxuePendingDeniedActions() }
-func (b *WenxueB) WenxuePermLevel() string { return b.a.WenxuePermLevel() }
 func (b *WenxueB) WenxuePickWorkspace() string { return b.a.WenxuePickWorkspace() }
 func (b *WenxueB) WenxuePickWorkspaceUploadFiles(dir string) ([]workbench.UploadResult, error) { return b.a.WenxuePickWorkspaceUploadFiles(dir) }
 func (b *WenxueB) WenxuePickWorkspaceUploadFolder(dir string) ([]workbench.UploadResult, error) { return b.a.WenxuePickWorkspaceUploadFolder(dir) }
-func (b *WenxueB) WenxuePinMaterial(rel string) []FileSearchHit { return b.a.WenxuePinMaterial(rel) }
 func (b *WenxueB) WenxuePinSession(path string, pinned bool) error { return b.a.WenxuePinSession(path, pinned) }
-func (b *WenxueB) WenxuePinnedMaterials() []FileSearchHit { return b.a.WenxuePinnedMaterials() }
 func (b *WenxueB) WenxuePreview(rel string) PreviewResult { return b.a.WenxuePreview(rel) }
 func (b *WenxueB) WenxuePrivacyLock() { b.a.WenxuePrivacyLock() }
 func (b *WenxueB) WenxuePrivacyOverview() WenxuePrivacyOverview { return b.a.WenxuePrivacyOverview() }
@@ -121,7 +114,6 @@ func (b *WenxueB) WenxueSwitchWorkspace(path string) string { return b.a.WenxueS
 func (b *WenxueB) WenxueToolSurface() ToolSurfaceView { return b.a.WenxueToolSurface() }
 func (b *WenxueB) WenxueTrajectory(sessionPath string) (trajectory.Trajectory, error) { return b.a.WenxueTrajectory(sessionPath) }
 func (b *WenxueB) WenxueUnarchiveSession(path string) (string, error) { return b.a.WenxueUnarchiveSession(path) }
-func (b *WenxueB) WenxueUnpinMaterial(rel string) []FileSearchHit { return b.a.WenxueUnpinMaterial(rel) }
 func (b *WenxueB) WenxueVerifyRecord(id string) (evidence.Verdict, error) { return b.a.WenxueVerifyRecord(id) }
 func (b *WenxueB) WenxueWorkspaceUploadAbort(token string) error { return b.a.WenxueWorkspaceUploadAbort(token) }
 func (b *WenxueB) WenxueWorkspaceUploadAppend(token string, base64Chunk string) error { return b.a.WenxueWorkspaceUploadAppend(token, base64Chunk) }

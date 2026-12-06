@@ -524,10 +524,7 @@ export const bindingSignatures = {
   WenxueCommands: { argc: 0, variadic: false, params: "" },
   WenxueContext: { argc: 0, variadic: false, params: "" },
   WenxueContextCommands: { argc: 3, variadic: true, params: "beforeSeq int64, limit int, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
-  WenxueContextDna: { argc: 2, variadic: true, params: "seqs []int64, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueContextInsights: { argc: 2, variadic: false, params: "rangeKey string, includeArchived bool" },
-  WenxueContextNodeDetail: { argc: 2, variadic: true, params: "seq int64, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
-  WenxueContextSurface: { argc: 2, variadic: true, params: "seq int64, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueContextView: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueCreateNovel: { argc: 2, variadic: false, params: "name string, infoJSON string" },
   WenxueCreateWorkspaceFile: { argc: 2, variadic: false, params: "parent string, name string" },
@@ -560,7 +557,6 @@ export const bindingSignatures = {
   WenxueListProjectSessions: { argc: 0, variadic: false, params: "" },
   WenxueListSessions: { argc: 0, variadic: false, params: "" },
   WenxueListWorkspaces: { argc: 0, variadic: false, params: "" },
-  WenxueMaterials: { argc: 1, variadic: false, params: "limit int" },
   WenxueMemory: { argc: 0, variadic: false, params: "" },
   WenxueMemoryArchive: { argc: 1, variadic: false, params: "name string" },
   WenxueMemoryArchivedList: { argc: 0, variadic: false, params: "" },
@@ -573,13 +569,10 @@ export const bindingSignatures = {
   WenxueNewSession: { argc: 0, variadic: false, params: "" },
   WenxueOpenWorkspacePath: { argc: 1, variadic: false, params: "rel string" },
   WenxuePendingDeniedActions: { argc: 0, variadic: false, params: "" },
-  WenxuePermLevel: { argc: 0, variadic: false, params: "" },
   WenxuePickWorkspace: { argc: 0, variadic: false, params: "" },
   WenxuePickWorkspaceUploadFiles: { argc: 1, variadic: false, params: "dir string" },
   WenxuePickWorkspaceUploadFolder: { argc: 1, variadic: false, params: "dir string" },
-  WenxuePinMaterial: { argc: 1, variadic: false, params: "rel string" },
   WenxuePinSession: { argc: 2, variadic: false, params: "path string, pinned bool" },
-  WenxuePinnedMaterials: { argc: 0, variadic: false, params: "" },
   WenxuePreview: { argc: 1, variadic: false, params: "rel string" },
   WenxueReadFile: { argc: 1, variadic: false, params: "rel string" },
   WenxueReadFilePage: { argc: 2, variadic: false, params: "rel string, offset int64" },
@@ -615,7 +608,6 @@ export const bindingSignatures = {
   WenxueSwitchWorkspace: { argc: 1, variadic: false, params: "path string" },
   WenxueTrajectory: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   WenxueUnarchiveSession: { argc: 1, variadic: false, params: "path string" },
-  WenxueUnpinMaterial: { argc: 1, variadic: false, params: "rel string" },
   WenxueUpdateFact: { argc: 2, variadic: false, params: "name string, body string" },
   WenxueVerifyRecord: { argc: 1, variadic: false, params: "id string" },
   WenxueWorkspaceUploadAbort: { argc: 1, variadic: false, params: "token string" },
