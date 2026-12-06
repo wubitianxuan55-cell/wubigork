@@ -1490,27 +1490,40 @@ func (t officeComCloseTool) Execute(ctx context.Context, args json.RawMessage) (
 		return "", fmt.Errorf("该文档在 AI 接手前就已打开（或不是 AI 打开的）：关闭与否交给用户")
 	}
 	if in.Save == nil {
-		// 上游同语义：未保存修改不表态就拒绝，逼模型明确 save。
+		// 上游同语义：未保存修改不表态就拒绝，逼模型明确 save。守卫 fail-closed
+		// （2026-12-06 审计 AP3-01）：status 查不到、回执坏了、清单里没这个文档，
+		// 此前都掉到下面按 save=false 关闭——helper 超时或回执异常时，AI 自己打开
+		// （含新建从未落盘）的文档被无表态关掉。确认不了就不关，也不发 close。
 		raw, serr := officeCom.call(ctx, "status", nil, officeComTimeoutStatus)
-		if serr == nil {
-			var apps []comhelper.AppStatus
-			if json.Unmarshal(raw, &apps) == nil {
-				name := targetDoc
-				if i := strings.LastIndexAny(targetDoc, `/\`); i >= 0 {
-					name = targetDoc[i+1:]
+		if serr != nil {
+			return "", fmt.Errorf("无法确认该文档是否有未保存修改（%v），未关闭——显式传 save:true 保留或 save:false 丢弃", serr)
+		}
+		var apps []comhelper.AppStatus
+		if err := json.Unmarshal(raw, &apps); err != nil {
+			return "", fmt.Errorf("无法确认该文档是否有未保存修改（status 回执解析失败: %v），未关闭——显式传 save:true 保留或 save:false 丢弃", err)
+		}
+		name := targetDoc
+		if i := strings.LastIndexAny(targetDoc, `/\`); i >= 0 {
+			name = targetDoc[i+1:]
+		}
+		found, unsaved := false, false
+		for _, app := range apps {
+			for _, doc := range app.Documents {
+				docName := doc.Name
+				if doc.Path != nil {
+					docName = *doc.Path
 				}
-				for _, app := range apps {
-					for _, doc := range app.Documents {
-						docName := doc.Name
-						if doc.Path != nil {
-							docName = *doc.Path
-						}
-						if app.App == kind && strings.EqualFold(filepath.Base(docName), name) && !doc.Saved {
-							return "", fmt.Errorf("该文档有未保存修改：传 save:true 保留或 save:false 丢弃")
-						}
-					}
+				if app.App == kind && strings.EqualFold(filepath.Base(docName), name) {
+					found = true
+					unsaved = unsaved || !doc.Saved
 				}
 			}
+		}
+		if !found {
+			return "", fmt.Errorf("打开清单里没有 %s，无法确认是否有未保存修改，未关闭；确认还要关就显式传 save:true 或 save:false", name)
+		}
+		if unsaved {
+			return "", fmt.Errorf("该文档有未保存修改：传 save:true 保留或 save:false 丢弃")
 		}
 	}
 	closeArgs := map[string]any{"app": kind, "save": in.Save != nil && *in.Save}

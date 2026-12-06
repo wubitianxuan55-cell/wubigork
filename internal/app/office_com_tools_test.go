@@ -401,6 +401,56 @@ func TestOfficeComCloseOwnGuard(t *testing.T) {
 	}
 }
 
+// TestOfficeCloseFailsClosedWhenStatusUnavailable —— 没表态 save 时靠 status 查
+// 「未保存修改」再决定；status 失败、回执坏了、清单里没这个文档，此前都掉到
+// save=false 把文档关掉（2026-12-06 审计 AP3-01：helper 30s 超时或回执异常时，
+// AI 自己打开、含新建从未保存的文档被无表态关闭，未落盘修改丢弃）。
+// 守卫 fail-closed：确认不了就不关，也不发 close，回执让模型明确表态。
+func TestOfficeCloseFailsClosedWhenStatusUnavailable(t *testing.T) {
+	ws := isolateOfficeWorkspace(t)
+	cases := []struct {
+		name   string
+		status func() (json.RawMessage, error)
+	}{
+		{"status 调用失败", func() (json.RawMessage, error) { return nil, fmt.Errorf("helper timeout") }},
+		{"status 回执解析失败", func() (json.RawMessage, error) { return json.RawMessage(`{bad`), nil }},
+		{"清单里没有该文档", func() (json.RawMessage, error) {
+			return stubJSON([]comhelper.AppStatus{{App: "word", Installed: true, Running: true}}), nil
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &stubCaller{reply: func(cmd string, args map[string]any) (json.RawMessage, error) {
+				switch cmd {
+				case "open":
+					return stubJSON(docInfoStub("created", ws)), nil
+				case "status":
+					return tc.status()
+				case "close":
+					return stubJSON("ok"), nil
+				}
+				return nil, fmt.Errorf("unexpected cmd %s", cmd)
+			}}
+			resetOfficeComForTest(stub)
+			ctx := context.Background()
+			if _, err := (officeComOpenTool{}).ExecuteWithContext(ctx, tool.ToolContext{SessionID: "s-failclosed"}, json.RawMessage(`{"path":"报告.docx"}`)); err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			before := stub.count("close")
+			_, err := (officeComCloseTool{}).Execute(ctx, json.RawMessage(`{"doc":"报告.docx"}`))
+			if err == nil {
+				t.Fatal("确认不了是否有未保存修改时不应关闭")
+			}
+			if !strings.Contains(err.Error(), "save") {
+				t.Fatalf("回执应让模型明确表态 save: %v", err)
+			}
+			if got := stub.count("close"); got != before {
+				t.Fatalf("守卫失败仍发了 close（%d 次）", got-before)
+			}
+		})
+	}
+}
+
 func TestOfficeComEditOpsPassthroughAndGuard(t *testing.T) {
 	ws := isolateOfficeWorkspace(t)
 	var gotOps string
