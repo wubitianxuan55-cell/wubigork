@@ -264,7 +264,7 @@ func TestHasActiveInSpaceDedup(t *testing.T) {
 	if !m.HasActiveInSpace(KindFileIndex, "play") {
 		t.Fatal("play 空间的 file_index 应为 active")
 	}
-	if m.HasActiveInSpace(KindPriceFetch, defaultTaskSpace) {
+	if m.HasActiveInSpace(kindSample, defaultTaskSpace) {
 		t.Fatal("不同 kind 不应为 active")
 	}
 	// 兼容：空 space = 跨空间全量；全局 HasActive 语义不变

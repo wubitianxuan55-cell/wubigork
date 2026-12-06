@@ -47,9 +47,9 @@ func (a *App) startTaskScheduler() {
 			a.emitTaskEvent(t)
 		}, taskSchedulerOptions(config.Load()))
 		m.Register(tasks.KindFileIndex, a.fileIndexTaskHandler)
-		// tasks.KindOutlineReconstruct 处理器随小说板块退役拆除（2026-11-15）、
-		// tasks.KindPriceFetch / KindPriceFetchAll 处理器随旧成本库退役拆除（2026-11-26）：
-		// 存量排队任务恢复时按未知 kind 跳过。
+		// 小说大纲重建、价格抓取（单源 / 全部）三类处理器随板块退役拆除（2026-11-15 /
+		// 11-26），常量一并删除。存量库里残留的这几类任务恢复后仍会入队，执行时因
+		// 没有注册处理器落 failed（不是跳过）。
 		// P4 持久任务中心（2026-11-10 众神殿裁决 action-7）：办公批处理进调度器。
 		m.Register(tasks.KindOfficeBatch, a.officeBatchTaskHandler)
 		a.officeState.tasks = m
@@ -65,8 +65,8 @@ func (a *App) startTaskScheduler() {
 // S1.4 任务按空间分账内核生产启用）。配置加载失败/零值回退默认：
 //   - max_concurrent 缺省 1（对齐 herdsman local_concurrency=1）；
 //   - per_space 缺省 {work=1, play=1}（空间分账：各空间独立并发跑道，
-//     某空间额度占满不阻塞其他空间出队）；显式 `per_space = {}` 关闭分账
-//     回退全局 sem（旧行为）；
+//     某空间额度占满不阻塞其他空间出队）；显式 `per_space = {}` 关闭分账，
+//     只靠 worker 数（max_concurrent）限流，没有另一层全局信号量；
 //   - priority 缺省 {office_batch=15, file_index=10}
 //     （用户显式提交的办公批处理优先于后台文件索引维护）。
 func taskSchedulerOptions(cfg *config.Config, err error) tasks.Options {

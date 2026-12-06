@@ -49,14 +49,14 @@ func TestSubmitSessionEmptyHonest(t *testing.T) {
 	m := New(gdb, nil, Options{})
 
 	// 既有入口 Submit/SubmitSpace：会话归属诚实留空（cron/系统周期任务不造数）
-	legacy, err := m.Submit(KindPriceFetchAll, "定时抓取", map[string]any{"cron": true})
+	legacy, err := m.Submit(kindSample, "定时抓取", map[string]any{"cron": true})
 	if err != nil {
 		t.Fatalf("submit: %v", err)
 	}
 	if legacy.SessionID != "" {
 		t.Errorf("Submit SessionID = %q, want 空串", legacy.SessionID)
 	}
-	sp, err := m.SubmitSpace(KindPriceFetch, "手动抓取", nil, "work")
+	sp, err := m.SubmitSpace(kindSample, "手动抓取", nil, "work")
 	if err != nil {
 		t.Fatalf("submit space: %v", err)
 	}

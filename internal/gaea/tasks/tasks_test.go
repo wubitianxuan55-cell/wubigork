@@ -16,6 +16,10 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// kindSample 是用例里「任意一种已注册任务」的样例种类。原 KindPriceFetch 随旧成本库
+// 退役删除（2026-12-06 审计 GA4-14），这些用例只拿它当名字用，与价格抓取无关。
+const kindSample = Kind("price_fetch")
+
 // openTestDB 临时 SQLite（含 tasks 表结构）。
 func openTestDB(t *testing.T) *sql.DB {
 	t.Helper()
@@ -158,7 +162,7 @@ func TestCancelRunningTask(t *testing.T) {
 	db := openTestDB(t)
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond})
 	started := make(chan struct{})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		close(started)
 		<-ctx.Done()
 		return ctx.Err()
@@ -167,7 +171,7 @@ func TestCancelRunningTask(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	defer m.Close()
-	tk, _ := m.Submit(KindPriceFetch, "抓取价格", nil)
+	tk, _ := m.Submit(kindSample, "抓取价格", nil)
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
@@ -226,7 +230,7 @@ func TestCancelRunningSetsStoppingThenCancelled(t *testing.T) {
 	m := New(db, col.add, Options{BackoffBase: 10 * time.Millisecond})
 	started := make(chan struct{})
 	release := make(chan struct{})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		close(started)
 		select {
 		case <-ctx.Done():
@@ -239,7 +243,7 @@ func TestCancelRunningSetsStoppingThenCancelled(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	defer m.Close()
-	tk, _ := m.Submit(KindPriceFetch, "抓取价格", nil)
+	tk, _ := m.Submit(kindSample, "抓取价格", nil)
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
@@ -355,7 +359,7 @@ func TestAutoRetryWithBackoff(t *testing.T) {
 	m := New(db, nil, Options{MaxRetries: 2, BackoffBase: 20 * time.Millisecond})
 	var attempts int
 	var mu sync.Mutex
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		mu.Lock()
 		attempts++
 		mu.Unlock()
@@ -365,7 +369,7 @@ func TestAutoRetryWithBackoff(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	defer m.Close()
-	tk, _ := m.Submit(KindPriceFetch, "自动重试", nil)
+	tk, _ := m.Submit(kindSample, "自动重试", nil)
 	done := waitTerminal(t, m, tk.ID, 5*time.Second)
 	if done.Status != string(StatusFailed) {
 		t.Fatalf("最终应失败，实际 %s", done.Status)
@@ -389,7 +393,7 @@ func TestRestartResume(t *testing.T) {
 	}
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond})
 	ran := make(chan string, 1)
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		ran <- tk.ID
 		return nil
 	})
@@ -426,7 +430,7 @@ func TestCloseInterruptRequeues(t *testing.T) {
 	db := openTestDB(t)
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond})
 	started := make(chan struct{})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		close(started)
 		<-ctx.Done()
 		return ctx.Err()
@@ -434,7 +438,7 @@ func TestCloseInterruptRequeues(t *testing.T) {
 	if _, err := m.Start(); err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	tk, _ := m.Submit(KindPriceFetch, "中断任务", nil)
+	tk, _ := m.Submit(kindSample, "中断任务", nil)
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
@@ -508,7 +512,7 @@ func TestPayloadRoundTrip(t *testing.T) {
 	db := openTestDB(t)
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond})
 	var got map[string]any
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		_ = json.Unmarshal([]byte(tk.Payload), &got)
 		return nil
 	})
@@ -516,7 +520,7 @@ func TestPayloadRoundTrip(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	defer m.Close()
-	tk, _ := m.Submit(KindPriceFetch, "载荷", map[string]any{"sourceId": "src-1", "cron": true})
+	tk, _ := m.Submit(kindSample, "载荷", map[string]any{"sourceId": "src-1", "cron": true})
 	waitTerminal(t, m, tk.ID, 3*time.Second)
 	if got["sourceId"] != "src-1" || got["cron"] != true {
 		t.Fatalf("payload 往返失败: %v", got)
@@ -600,7 +604,7 @@ func TestMarkTerminalCancelledKeepsProgress(t *testing.T) {
 	db := openTestDB(t)
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond})
 	reported := make(chan struct{})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		p.Report(30, "进行中")
 		close(reported)
 		<-ctx.Done()
@@ -610,7 +614,7 @@ func TestMarkTerminalCancelledKeepsProgress(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	defer m.Close()
-	tk, _ := m.Submit(KindPriceFetch, "取消保留进度", nil)
+	tk, _ := m.Submit(kindSample, "取消保留进度", nil)
 	select {
 	case <-reported:
 	case <-time.After(2 * time.Second):
@@ -633,7 +637,7 @@ func TestCancelWinsOverNilHandler(t *testing.T) {
 	db := openTestDB(t)
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond})
 	started := make(chan struct{})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		close(started)
 		<-ctx.Done()
 		return nil // 注意：返回 nil 而非 ctx.Err()，验证取消不被 succeeded 吞掉
@@ -642,7 +646,7 @@ func TestCancelWinsOverNilHandler(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	defer m.Close()
-	tk, _ := m.Submit(KindPriceFetch, "取消优先", nil)
+	tk, _ := m.Submit(kindSample, "取消优先", nil)
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
@@ -708,7 +712,7 @@ func TestCancelRepeatedRunningTask(t *testing.T) {
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond})
 	started := make(chan struct{})
 	release := make(chan struct{})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		close(started)
 		<-release // 不响应 ctx.Done，模拟慢响应，保证两次 Cancel 都在 running 期命中
 		return ctx.Err()
@@ -717,7 +721,7 @@ func TestCancelRepeatedRunningTask(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	defer m.Close()
-	tk, _ := m.Submit(KindPriceFetch, "重复取消", nil)
+	tk, _ := m.Submit(kindSample, "重复取消", nil)
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
@@ -776,7 +780,7 @@ func TestCancelConcurrentStress(t *testing.T) {
 			terminal <- struct{}{}
 		}
 	}, Options{MaxConcurrent: 4, MaxRetries: 0, BackoffBase: 5 * time.Millisecond})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -798,7 +802,7 @@ func TestCancelConcurrentStress(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			tk, err := m.Submit(KindPriceFetch, "压力", nil)
+			tk, err := m.Submit(kindSample, "压力", nil)
 			if err != nil {
 				return
 			}
@@ -1094,7 +1098,7 @@ func TestExitCodeRecordedOnTerminal(t *testing.T) {
 	col := &eventCollector{}
 	// MaxRetries=0：失败直接终态，聚焦退出码本身
 	m := New(db, col.add, Options{BackoffBase: 10 * time.Millisecond, MaxRetries: 0})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		p.Output("子进程退出")
 		p.ExitCode(3)
 		return errors.New("进程退出非零")
@@ -1104,7 +1108,7 @@ func TestExitCodeRecordedOnTerminal(t *testing.T) {
 	}
 	defer m.Close()
 
-	tk, _ := m.Submit(KindPriceFetch, "跑进程", nil)
+	tk, _ := m.Submit(kindSample, "跑进程", nil)
 	done := waitTerminal(t, m, tk.ID, 3*time.Second)
 	if done.Status != string(StatusFailed) {
 		t.Fatalf("期望 failed，实际 %s", done.Status)
@@ -1129,7 +1133,7 @@ func TestExitCodeRecordedOnTerminal(t *testing.T) {
 func TestExitCodeZeroPreserved(t *testing.T) {
 	db := openTestDB(t)
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		p.ExitCode(0)
 		return nil
 	})
@@ -1138,7 +1142,7 @@ func TestExitCodeZeroPreserved(t *testing.T) {
 	}
 	defer m.Close()
 
-	tk, _ := m.Submit(KindPriceFetch, "跑进程", nil)
+	tk, _ := m.Submit(kindSample, "跑进程", nil)
 	done := waitTerminal(t, m, tk.ID, 3*time.Second)
 	if done.Status != string(StatusSucceeded) || done.ExitCode == nil || *done.ExitCode != 0 {
 		t.Fatalf("期望 succeeded + 退出码 0，实际 %s/%v", done.Status, done.ExitCode)
@@ -1154,7 +1158,7 @@ func TestExitCodeZeroPreserved(t *testing.T) {
 func TestExitCodeAbsentForPureFunc(t *testing.T) {
 	db := openTestDB(t)
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond, MaxRetries: 0})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		return errors.New("纯函数失败")
 	})
 	if _, err := m.Start(); err != nil {
@@ -1162,7 +1166,7 @@ func TestExitCodeAbsentForPureFunc(t *testing.T) {
 	}
 	defer m.Close()
 
-	tk, _ := m.Submit(KindPriceFetch, "纯函数任务", nil)
+	tk, _ := m.Submit(kindSample, "纯函数任务", nil)
 	done := waitTerminal(t, m, tk.ID, 3*time.Second)
 	if done.ExitCode != nil {
 		t.Fatalf("纯函数任务不应有退出码，实际 %v", *done.ExitCode)
@@ -1187,7 +1191,7 @@ func TestExitCodeClearedOnRetry(t *testing.T) {
 	db := openTestDB(t)
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond, MaxRetries: 0})
 	firstRun := true
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		if firstRun {
 			firstRun = false
 			p.ExitCode(2)
@@ -1200,7 +1204,7 @@ func TestExitCodeClearedOnRetry(t *testing.T) {
 	}
 	defer m.Close()
 
-	tk, _ := m.Submit(KindPriceFetch, "跑进程", nil)
+	tk, _ := m.Submit(kindSample, "跑进程", nil)
 	done := waitTerminal(t, m, tk.ID, 3*time.Second)
 	if done.ExitCode == nil || *done.ExitCode != 2 {
 		t.Fatalf("首次失败应携带退出码 2，实际 %v", done.ExitCode)

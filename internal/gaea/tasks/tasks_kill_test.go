@@ -37,7 +37,7 @@ func TestKillRunningKillsRegisteredProcess(t *testing.T) {
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond})
 	var procDead atomic.Bool
 	started := make(chan struct{})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		cmd := spawnIgnorantProcess(t)
 		p.OnForceKill(func() { proc.KillTree(cmd) })
 		waitCh := make(chan error, 1)
@@ -55,7 +55,7 @@ func TestKillRunningKillsRegisteredProcess(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	defer m.Close()
-	tk, _ := m.Submit(KindPriceFetch, "抓取价格", nil)
+	tk, _ := m.Submit(kindSample, "抓取价格", nil)
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
@@ -122,7 +122,7 @@ func TestKillWithoutHooksEqualsCancel(t *testing.T) {
 	db := openTestDB(t)
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond})
 	started := make(chan struct{})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		close(started)
 		<-ctx.Done()
 		return ctx.Err()
@@ -131,7 +131,7 @@ func TestKillWithoutHooksEqualsCancel(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	defer m.Close()
-	tk, _ := m.Submit(KindPriceFetch, "抓取价格", nil)
+	tk, _ := m.Submit(kindSample, "抓取价格", nil)
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
@@ -159,7 +159,7 @@ func TestKillHooksClearedAfterAttemptEnd(t *testing.T) {
 	m := New(db, nil, Options{BackoffBase: 10 * time.Millisecond})
 	var hookFired atomic.Bool
 	started := make(chan struct{})
-	m.Register(KindPriceFetch, func(ctx context.Context, tk *Task, p *Progress) error {
+	m.Register(kindSample, func(ctx context.Context, tk *Task, p *Progress) error {
 		p.OnForceKill(func() { hookFired.Store(true) })
 		close(started)
 		return nil
@@ -168,7 +168,7 @@ func TestKillHooksClearedAfterAttemptEnd(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	defer m.Close()
-	tk, _ := m.Submit(KindPriceFetch, "抓取价格", nil)
+	tk, _ := m.Submit(kindSample, "抓取价格", nil)
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):

@@ -24,12 +24,11 @@ import (
 // Kind 任务类型（注册 handler 的键）。
 type Kind string
 
-// 内置任务类型：价格抓取（单源/全部+定时）、工作区语义索引重建。
+// 内置任务类型：工作区语义索引重建、办公批处理。价格抓取（单源 / 全部+定时）与
+// 小说大纲重建三类随旧成本库、小说板块退役（2026-11-15 / 11-26），常量一并删除；
+// 存量库里残留的这几类任务恢复后仍会入队，执行时因没有注册处理器落 failed。
 const (
-	KindPriceFetch         Kind = "price_fetch"
-	KindPriceFetchAll      Kind = "price_fetch_all"
-	KindFileIndex          Kind = "file_index"
-	KindOutlineReconstruct Kind = "outline_reconstruct"
+	KindFileIndex Kind = "file_index"
 	// P4 持久任务中心（2026-11-10 众神殿 pan_1794234593182 裁决 action-7）：
 	// 办公批处理（批量文档转 PDF）接进任务调度器——断窗续跑/可取消/可重试/
 	// 进度上报全部继承本包持久机械。
@@ -219,7 +218,6 @@ type Manager struct {
 	outSeq int64
 
 	opts   Options
-	sem    chan struct{}
 	wake   chan struct{}
 	closed chan struct{}
 	wg     sync.WaitGroup
@@ -236,7 +234,6 @@ type taskOutput struct {
 	lines     []string
 	bytes     int
 	trunc     bool
-	lastSeq   int   //nolint:unused // 预留：将来可按 seq 增量拉取（当前整尾回放）
 	lastWrite int64 // 最近一次写入的全局序号（LRU 时钟：缓冲表超限时淘汰最旧者）
 }
 
@@ -416,7 +413,6 @@ func New(db *sql.DB, emit func(Task), opts Options) *Manager {
 		outputs:        map[string]*taskOutput{},
 		exitCodes:      map[string]int{},
 		opts:           opts,
-		sem:            make(chan struct{}, opts.MaxConcurrent),
 		spaceRunning:   map[string]int{},
 		wake:           make(chan struct{}, 1),
 		closed:         make(chan struct{}),
@@ -1248,10 +1244,3 @@ func newID() string {
 }
 
 func nowMillis() int64 { return time.Now().UnixMilli() }
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}

@@ -2,7 +2,7 @@ package app
 
 // 阶段 5 T5-1 任务调度器 App 层测试：绑定方法（List/Cancel/Retry/Kill）与调度选项；
 // 索引任务化在 gaea_file_index_test.go 覆盖。（价格抓取任务化的用例随旧成本库退役
-// 拆除，2026-11-26；KindPriceFetch 只作为任意任务种类的样例名留在通用用例里。）
+// 拆除，2026-11-26；用例里的 "price_fetch" 只是任意任务种类的样例名，常量已随退役删除。）
 
 import (
 	"context"
@@ -91,7 +91,7 @@ func TestGaeaTaskListCancelRetry(t *testing.T) {
 	a := newTestTaskApp(t)
 	startTasks(t, a)
 	// 快速失败的 handler：便于验证 Cancel/Retry 分支
-	a.officeState.tasks.Register(tasks.KindPriceFetch, func(context.Context, *tasks.Task, *tasks.Progress) error {
+	a.officeState.tasks.Register(tasks.Kind("price_fetch"), func(context.Context, *tasks.Task, *tasks.Progress) error {
 		return errors.New("任务参数缺失（sourceId）")
 	})
 
@@ -100,7 +100,7 @@ func TestGaeaTaskListCancelRetry(t *testing.T) {
 		t.Fatalf("期望空列表，实际 %d", len(l))
 	}
 	// 提交一个会失败的任务（先验证任务注册表）
-	tk, err := a.officeState.tasks.Submit(tasks.KindPriceFetch, "测试任务", map[string]any{"sourceId": "nope"})
+	tk, err := a.officeState.tasks.Submit(tasks.Kind("price_fetch"), "测试任务", map[string]any{"sourceId": "nope"})
 	if err != nil {
 		t.Fatalf("submit: %v", err)
 	}
@@ -136,11 +136,11 @@ func TestGaeaTaskListCancelRetry(t *testing.T) {
 func TestGaeaTaskExitCodeSurfacesThroughList(t *testing.T) {
 	a := newTestTaskApp(t)
 	startTasks(t, a)
-	a.officeState.tasks.Register(tasks.KindPriceFetch, func(ctx context.Context, tk *tasks.Task, p *tasks.Progress) error {
+	a.officeState.tasks.Register(tasks.Kind("price_fetch"), func(ctx context.Context, tk *tasks.Task, p *tasks.Progress) error {
 		p.ExitCode(7)
 		return errors.New("进程退出非零")
 	})
-	tk, err := a.officeState.tasks.Submit(tasks.KindPriceFetch, "进程任务", nil)
+	tk, err := a.officeState.tasks.Submit(tasks.Kind("price_fetch"), "进程任务", nil)
 	if err != nil {
 		t.Fatalf("submit: %v", err)
 	}
@@ -167,11 +167,11 @@ func TestGaeaTaskExitCodeSurfacesThroughList(t *testing.T) {
 func TestGaeaTaskListSpacePassthrough(t *testing.T) {
 	a := newTestTaskApp(t)
 	// 不 Start：任务停在 queued，列表可读
-	tkWork, err := a.officeState.tasks.Submit(tasks.KindPriceFetch, "work 任务", map[string]any{"sourceId": "nope"})
+	tkWork, err := a.officeState.tasks.Submit(tasks.Kind("price_fetch"), "work 任务", map[string]any{"sourceId": "nope"})
 	if err != nil {
 		t.Fatalf("submit work: %v", err)
 	}
-	tkPlay, err := a.officeState.tasks.SubmitSpace(tasks.KindPriceFetch, "play 任务", nil, "play")
+	tkPlay, err := a.officeState.tasks.SubmitSpace(tasks.Kind("price_fetch"), "play 任务", nil, "play")
 	if err != nil {
 		t.Fatalf("submit play: %v", err)
 	}
@@ -223,12 +223,12 @@ func TestGaeaTaskKillForceTerminates(t *testing.T) {
 	a := newTestTaskApp(t)
 	startTasks(t, a)
 	started := make(chan struct{})
-	a.officeState.tasks.Register(tasks.KindPriceFetch, func(ctx context.Context, tk *tasks.Task, p *tasks.Progress) error {
+	a.officeState.tasks.Register(tasks.Kind("price_fetch"), func(ctx context.Context, tk *tasks.Task, p *tasks.Progress) error {
 		close(started)
 		<-ctx.Done()
 		return ctx.Err()
 	})
-	tk, err := a.officeState.tasks.Submit(tasks.KindPriceFetch, "测试强杀", nil)
+	tk, err := a.officeState.tasks.Submit(tasks.Kind("price_fetch"), "测试强杀", nil)
 	if err != nil {
 		t.Fatalf("submit: %v", err)
 	}
