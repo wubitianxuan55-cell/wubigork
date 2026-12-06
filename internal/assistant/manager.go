@@ -98,6 +98,22 @@ func Load(dataDir string) (*Manager, error) {
 		}
 	}
 
+	m.reindex()
+
+	slog.Info("[assistant] 已加载助手", "count", len(m.assistants))
+	return m, nil
+}
+
+// reindex 重建两张索引表。调用方持写锁。
+//
+// byID / byWxUser 存的是切片元素指针，而切片与索引表是手工双记的两个真相源：
+// Add 触发扩容后旧指针留在旧底层数组（之后 Update 改的是孤儿副本，save 写的是
+// 新数组——改动静默丢失）；Delete 用 append 原地左移后，被删项之后的指针全部
+// 指到下一条（之后 Get 拿到的是别人的记录，Update 把新值写进别人那一行并落盘）。
+// 2026-12-06 审计 SC1-01：任何结构改动之后一律重建索引。
+func (m *Manager) reindex() {
+	m.byID = make(map[string]*Assistant, len(m.assistants))
+	m.byWxUser = make(map[string]*Assistant, len(m.assistants))
 	for i := range m.assistants {
 		a := &m.assistants[i]
 		m.byID[a.ID] = a
@@ -105,9 +121,6 @@ func Load(dataDir string) (*Manager, error) {
 			m.byWxUser[a.WxUserID] = a
 		}
 	}
-
-	slog.Info("[assistant] 已加载助手", "count", len(m.assistants))
-	return m, nil
 }
 
 // ─── 查询 ────────────────────────────────────────────────────
@@ -172,10 +185,7 @@ func (m *Manager) Add(a Assistant) error {
 	}
 
 	m.assistants = append(m.assistants, a)
-	m.byID[a.ID] = &m.assistants[len(m.assistants)-1]
-	if a.WxUserID != "" {
-		m.byWxUser[a.WxUserID] = &m.assistants[len(m.assistants)-1]
-	}
+	m.reindex()
 	return m.save()
 }
 
@@ -248,6 +258,7 @@ func (m *Manager) Delete(id string) error {
 			break
 		}
 	}
+	m.reindex()
 	return m.save()
 }
 
