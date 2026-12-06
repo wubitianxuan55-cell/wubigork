@@ -118,7 +118,11 @@ func TestReadFileRef_OfficeConvertFailureCarriesReason(t *testing.T) {
 // 消息发送路径不被分钟级 OCR 拖死。
 func TestReadFileRef_OfficeConvertBudgetTimeout(t *testing.T) {
 	path := buildTextPDF(t, 1)
+	// 转换 goroutine 按设计比用例活得久（超预算后自行结束）。它读桩变量必须先于
+	// Cleanup 恢复桩变量的写，否则是数据竞争：桩一进来就报到，用例等到这次报到。
+	entered := make(chan struct{})
 	stubOfficeConv(t, func(string, string, int) (string, int, bool, error) {
+		entered <- struct{}{}
 		time.Sleep(200 * time.Millisecond) // 远超收缩后的预算
 		return "迟到的正文，不应注入", 1, false, nil
 	})
@@ -127,6 +131,7 @@ func TestReadFileRef_OfficeConvertBudgetTimeout(t *testing.T) {
 	t.Cleanup(func() { officeConvBudget = origBudget })
 
 	content, _, err := readFileRef(path)
+	<-entered
 	if err != nil {
 		t.Fatalf("readFileRef: %v", err)
 	}
@@ -366,7 +371,11 @@ func TestResolveRefs_ImageOCRBudgetTimeout(t *testing.T) {
 		return "超时场景里的画面描述。", nil
 	}
 	defer func() { visionRecognize = origVision }()
+	// OCR 腿的 goroutine 按设计比用例活得久（放弃后继续拉起服务）。它读桩变量必须
+	// 先于 Cleanup 恢复桩变量的写，否则是数据竞争：桩一进来就报到，用例等到这次报到。
+	entered := make(chan struct{})
 	stubOCR(t, func(string) (string, error) {
+		entered <- struct{}{}
 		time.Sleep(300 * time.Millisecond) // 远超收缩后的预算，模拟引擎冷启动
 		return "这段全文来得太晚，不应注入。", nil
 	})
@@ -377,6 +386,7 @@ func TestResolveRefs_ImageOCRBudgetTimeout(t *testing.T) {
 
 	c := &Controller{}
 	block, errs := c.ResolveRefs(context.Background(), "看 @"+rel)
+	<-entered
 	if len(errs) != 0 {
 		t.Fatalf("errs = %v", errs)
 	}

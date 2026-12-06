@@ -10,13 +10,17 @@ package agent
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/gaea/gaea/internal/gaea/event"
 )
 
-// waitPhaseInterval 沉默多久报一次（变量只为测试能缩短）。
-var waitPhaseInterval = 15 * time.Second
+// waitPhaseEvery 沉默多久报一次（纳秒）。用 atomic 只为测试能缩短：看门狗 goroutine
+// 可以比启动它的用例活得久，下一个用例改写同一个包级变量就是数据竞争。
+var waitPhaseEvery atomic.Int64
+
+func init() { waitPhaseEvery.Store(int64(15 * time.Second)) }
 
 // waitPhasePrefix Phase 文案的前缀：前端按它认「思考中」一类状态（折叠与头部显示）。
 const waitPhasePrefix = "思考中"
@@ -25,10 +29,11 @@ const waitPhasePrefix = "思考中"
 // 数据时更新 a.lastChunkNano。
 func (a *AgentRunner) emitWaitPhases(ctx context.Context) (stop func()) {
 	started := time.Now()
+	every := time.Duration(waitPhaseEvery.Load())
 	a.lastChunkNano.Store(0)
 	done := make(chan struct{})
 	go func() {
-		t := time.NewTicker(waitPhaseInterval)
+		t := time.NewTicker(every)
 		defer t.Stop()
 		for {
 			select {
@@ -45,7 +50,7 @@ func (a *AgentRunner) emitWaitPhases(ctx context.Context) (stop func()) {
 					text = fmt.Sprintf("%s · 已等 %s，模型还没开始回（可能在排队等并发槽位，或服务端首包慢）", waitPhasePrefix, fmtWaitDur(total))
 				default:
 					gap := time.Since(time.Unix(0, last)).Truncate(time.Second)
-					if gap < waitPhaseInterval {
+					if gap < every {
 						continue // 还在出字，不报
 					}
 					text = fmt.Sprintf("%s · 已 %s，其中 %s 没有新输出（模型在写长内容：长推理或长工具参数不边写边传；长时间无数据会自动重试）",

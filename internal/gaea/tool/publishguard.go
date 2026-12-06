@@ -219,6 +219,12 @@ func (g *PublishGuard) pairRelocations(cur map[string]publishFileState, created 
 		s := sig{st.size, st.mtime}
 		gone[s] = append(gone[s], v)
 	}
+	// 源头也按路径排序：base 是 map，遍历序随机。大小与修改时间都相同的多件（同批
+	// 生成的等长文件很常见）不排序的话，哪个源头配哪个去向随遍历序漂移。
+	for s, srcs := range gone {
+		sort.Slice(srcs, func(i, j int) bool { return srcs[i].RelPath < srcs[j].RelPath })
+		gone[s] = srcs
+	}
 	sorted := append([]PublishViolation(nil), created...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
 	var rels []PublishRelocation

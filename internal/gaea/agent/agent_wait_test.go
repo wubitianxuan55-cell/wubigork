@@ -50,9 +50,10 @@ func (m *mutexSink) waitFor(t *testing.T, want string) []string {
 }
 
 func TestEmitWaitPhases(t *testing.T) {
-	old := waitPhaseInterval
-	waitPhaseInterval = 20 * time.Millisecond
-	t.Cleanup(func() { waitPhaseInterval = old })
+	old := waitPhaseEvery.Load()
+	waitPhaseEvery.Store(int64(20 * time.Millisecond))
+	t.Cleanup(func() { waitPhaseEvery.Store(old) })
+	iv := 20 * time.Millisecond
 
 	sink := &mutexSink{}
 	a := &AgentRunner{sink: sink}
@@ -68,12 +69,12 @@ func TestEmitWaitPhases(t *testing.T) {
 	// 正在出字：不该再报。
 	a.lastChunkNano.Store(time.Now().UnixNano())
 	before := len(sink.phases())
-	time.Sleep(3 * waitPhaseInterval)
+	time.Sleep(3 * iv)
 	if grew := len(sink.phases()) - before; grew > 1 {
 		t.Fatalf("还在出字时不该持续报沉默（多了 %d 条）：%v", grew, sink.phases()[before:])
 	}
 	// 中途沉默：改报「没有新输出」。
-	a.lastChunkNano.Store(time.Now().Add(-4 * waitPhaseInterval).UnixNano())
+	a.lastChunkNano.Store(time.Now().Add(-4 * iv).UnixNano())
 	ps = sink.waitFor(t, "没有新输出")
 	if !strings.Contains(ps[len(ps)-1], "不边写边传") {
 		t.Fatalf("中途沉默的文案应说明模型在写长内容：%v", ps)
@@ -81,7 +82,7 @@ func TestEmitWaitPhases(t *testing.T) {
 	// stop 之后不再发。
 	stop()
 	n := len(sink.phases())
-	time.Sleep(4 * waitPhaseInterval)
+	time.Sleep(4 * iv)
 	if len(sink.phases()) != n {
 		t.Fatalf("stop 之后不该再发 Phase：%v", sink.phases()[n:])
 	}
