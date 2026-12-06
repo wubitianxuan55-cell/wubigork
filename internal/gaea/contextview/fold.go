@@ -54,9 +54,10 @@ const (
 )
 
 // FoldTimeline 把会话日志条目序列折叠为逐请求上下文快照。纯函数：同输入
-// 必同输出，retention<=0 时使用 DefaultRetention。
+// 必同输出，retention 为 0 时使用 DefaultRetention，RetainAllRequests（负数）
+// 时请求记录全保留。
 func FoldTimeline(entries []session.LogEntry, window int64, retention int) ContextTimeline {
-	if retention <= 0 {
+	if retention == 0 {
 		retention = DefaultRetention
 	}
 	f := &folding{window: window}
@@ -96,7 +97,7 @@ func FoldTimeline(entries []session.LogEntry, window int64, retention int) Conte
 		tl.Commands = f.commands
 		tl.CommandStats = f.commandStats()
 	}
-	if n := len(f.requests); n > retention {
+	if n := len(f.requests); retention >= 0 && n > retention {
 		tl.Requests = append([]RequestRecord(nil), f.requests[n-retention:]...)
 	} else {
 		tl.Requests = append([]RequestRecord(nil), f.requests...)

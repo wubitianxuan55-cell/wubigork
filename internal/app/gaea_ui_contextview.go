@@ -911,7 +911,9 @@ func (a *App) GaeaContextInsights(rangeKey string, includeArchived bool) (contex
 					SpaceID:  s.Space,
 					Archived: strings.Contains(filepath.ToSlash(s.Path), "/archive/") || strings.Contains(filepath.ToSlash(s.Path), "\archive\\"),
 					ModTime:  s.ModTime.Unix(),
-					Timeline: contextview.FoldTimeline(entries, 0, 1),
+					// 洞察的 KPI / 逐日柱从 Requests 逐条累加：请求记录全保留，不走
+					// 出桥用的最近 N 条裁剪（此前误传 1，每会话只统计最后一次请求）。
+					Timeline: contextview.FoldTimeline(entries, 0, contextview.RetainAllRequests),
 				},
 			}
 			if t := titles[filepath.Base(s.Path)]; t != "" {

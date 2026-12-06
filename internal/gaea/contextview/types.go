@@ -7,6 +7,11 @@ package contextview
 // maxRequestSteps=1500；记录是细粒度数字+brief，1500 条约 1MB 桥载荷）。
 const DefaultRetention = 1500
 
+// RetainAllRequests 是 FoldTimeline 的 retention 取值：请求记录全保留。给不出桥
+// 的聚合类消费方（跨会话洞察）用——它们的 KPI 从 Requests 逐条累加，裁到最近
+// N 条就少算。
+const RetainAllRequests = -1
+
 // Category 是一次模型请求的七分类 token 构成（对齐 dsh-context 七分类：
 // skill 单列——run_skill 装载的技能内容不藏在 tool 里，隐蔽占用可见）。
 type Category struct {
