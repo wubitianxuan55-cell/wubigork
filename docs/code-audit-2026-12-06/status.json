@@ -1,6 +1,6 @@
 {
   "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
-  "head": "dbcda565",
+  "head": "4f307681",
   "fixed": {
     "GA1-01": { "commit": "10f952aa", "note": "预执行协程改取会话快照" },
     "GA3-01": { "commit": "b1a1aaf5", "note": "proposal_update / proposal_export 补绑工作区" },
@@ -59,10 +59,18 @@
     "SC1-20": { "commit": "3d062c3a", "note": "chat/store.go 两处：AppendMessage 的 RETURNING 注释改成与代码一致（seq 仍由 INSERT 子查询分配，RETURNING 只取回）；ListMessages 注释挪回自己的函数。审计点名的 internal/project 两处已随 W1-07 删除，不复存在" },
     "AP5-17": { "commit": "5207bbc5", "note": "wenxueDropTuwenKeywordHits / wenxueDropTuwenFileHits / wenxuePathInTuwenRoot 删除：keyword 与 files 两组的 Path 都是办公工作区相对路径，谓词的相对分支恒返回 false，生产上一条命中也没摘过。换成把「Path 恒为工作区相对路径、不越出根」钉在 wssearch 与 fileindex.Scan 的用例上（变异验证过）。遗留转 D14：办公工作区若把图文根整个包进来，书稿会以相对路径进索引——被删的过滤对这种情况本来也挡不住" },
     "AP2-12": { "commit": "908b0f45", "note": "轻语引擎选择器九个方法、旧子进程 TTS 桩六个、GetEngineList、injectChatSearchResult 删除；whisper.Orchestrator 三个只有死方法读写的字段删除，WhisperGetState 连带去掉恒为空串的 engineID 键；persistWhisperState 与 localEngineProc.set 挪进测试文件。与审计出入：localEngineProc.set 不是「无调用方」，有一个测试在用（伪造登记态）。审计漏报：gen_bindings 的 excludedBindings 116 个名字里 54 个早已连方法体一起删除，一并除名（名单 116 → 46），绑定面 643 不变" },
-    "AI1-11": { "commit": "dbcda565", "note": "EmotionTTSParamsMap 与 GetEmotionVoiceParams 原样下沉进 internal/tts，GaeaTTSVoiceParams 改调 tts 包（输出不变）；描述型参数映射、人格修饰、VoiceRuntimeConfig 一族、死的那份 WAV 封装删除，internal/voice 根包不复存在（目录下只剩 native / realtime 两个子包）。没有照审计说的把 breeze_stream_handler.go 改用 voice 导出的 WAV 封装——活的只有 app 那一份，删掉死的就不重复了" }
+    "AI1-11": { "commit": "dbcda565", "note": "EmotionTTSParamsMap 与 GetEmotionVoiceParams 原样下沉进 internal/tts，GaeaTTSVoiceParams 改调 tts 包（输出不变）；描述型参数映射、人格修饰、VoiceRuntimeConfig 一族、死的那份 WAV 封装删除，internal/voice 根包不复存在（目录下只剩 native / realtime 两个子包）。没有照审计说的把 breeze_stream_handler.go 改用 voice 导出的 WAV 封装——活的只有 app 那一份，删掉死的就不重复了" },
+    "FE1-06": { "commit": "12b4dc30", "note": "AppAPI 72 名砍到 5 个在用名（Login / GetLoginStatus / Logout / GetActiveModel 经 lib/wailsApp.ts，HerdsmanSecurityCheck 经 SecurityBanner）。审计列的五个里有 ListSkills、没有 HerdsmanSecurityCheck——以 tsc 为准。只为死成员服务的 7 个载荷类型删除；types/index.ts 唯一的导入方就是 wails.d.ts，随之成孤儿，一并删（knip 报出）。AppFacade 的索引签名没动——那是 FE1-04 的主题" },
+    "FE1-07": { "commit": "12b4dc30", "note": "wenxue/lib/bindingSignatures.ts 与 wenxue/lib/mock/bindingSignatures.ts（合计 1438 行）零导入，删除；check-bindings-drift.ps1 的排除项改成真实路径 gaea/lib/mock/bindingSignatures.ts，wenxue 入口随文件删除。没做审计的备选（给文学树 mock 补形参契约测试）——那是新增门禁，另议" },
+    "FE10-19": { "commit": "12b4dc30", "note": "文学树三个零引用导出删除：isDelegationTool（连带只有它在用的 DELEGATION_TOOL_NAMES）、SPREADSHEET_EXT_RE、DrawerSubtitle" },
+    "FE4-16": { "commit": "82821e29", "note": "sync-dsh-genui.mjs 五处陈旧指路改掉（shim 实为 contextui/shim/primitives.tsx、上游克隆在仓内 plugins/dsh-genui、规划文档与参考脚本路径、失败提示）。审计说规划文档路径按 re 目录的登记写——克隆已迁进仓内，按仓内路径写。提交信息里的行数写错了（+7 / −6），实为 +6 / −6" },
+    "FE2-20": { "commit": "03fa7cb2", "note": "五处零散死码与过期断言清除。审计只点了办公树；文学树三个同形文件里有同样五处，两棵树一起改。审计之外：Sidebar.tsx 的 isInterruptedSession 上标着「过渡期」的类型断言早已过期（SessionMeta 早声明了 interrupted），一并去掉" },
+    "FE5-12": { "commit": "3e37a23d", "note": "主题 effect 里 21 个全仓零引用的 CSS 变量停写，ThemeTokens 去掉因此再无读取方的 7 个字段。复核范围比审计宽：连仓内未入库的 plugins/ 上游插件克隆也扫了（它们运行时会读宿主的 --md-sys-* 令牌），审计没扫这一块。--shadow-lg 有 Tailwind 工具类在用，查过 4.3.3：工具类在构建期把主题值内联，不读运行期变量，所以那条写入是死的。--md-sys-transition-slow 死，但 ThemeTokens.transitionSlow 活着（还喂 --transition-slow），字段保留" },
+    "FE5-16": { "commit": "825ae9de", "note": "文件部分 92c64f18 已做（审计说 characterStatus.ts 零引用不成立，保留）。后半：两棵树 useSessionHandlers 的 recentSessions、useSidebar 返回值里三个只在内部用的 setter / ref、useBridgeWatch 的 alive 状态（改 ref）删除；办公 useSessionManager 的分页机制（PAGE_SIZE / loadMore / hasMore / allSessionsRef）退役。顺带修掉一个潜在缺陷：侧栏会话表被截到前 10 条，而 App 用它找当前会话路径。审计纠正两处：projectGroupsLoaded 不是死的——文学壳首页经两树共用的 hook 读它区分「加载中」与「空」，保留；manifests.ts 的 15 个导出没删——函数在文件内自用，测试是直接测它们，不是死代码。useBridgeWatch 没改名（职责没变）" },
+    "FE6-18": { "commit": "3602c9f6", "note": "统计抽屉死插销删除：openStatsDrawer 动作、useStatsState 的 statsOpen 参数（15s 分支不可达，轮询固定 30s）、events.ts 的 OPEN_STATS_DRAWER，外加审计没点到的 OPEN_STATS_FLAG（零消费方）。Category 9 值收成 3 个；useEngineState 的 category 参数删除，T6-6.5 的 refreshSeq 守卫随之拆除（三个分区读同一份数据，已无保护对象），行为差异只有「进入 5 秒内切分区，刷新不再推迟」。没照做：mc-drawer-body 类名不改（有样式，测评 / 检索测评 / 统计三块共用，不是死类）。审计漏报：setCategory 动作唯一的读取方是总览区引擎卡「管理」按钮，而总览区只挂在设置页、那里 setCategory 是空函数——转 D15" },
+    "FE6-11": { "commit": "4f307681", "note": "配对码输入框上没接 onClick 的「重新校验」按钮撤掉，Alert 描述写明「输入后自动校验」。两条修法里选了撤按钮：2s 轮询已经在跑，手动触发最多省 2 秒。没动：未识别状态一律映射成 scanned、轮询抛错被吞——给错误配对码加提示要先核实上游状态词表" }
   },
   "partial": {
-    "FE5-16": { "commit": "92c64f18", "note": "文件部分已做：workspaceExtension / bookSearchHistory / utils/text 三个文件与测试删除（连带删 sidebarRegistry.getFileViewerRegistrations、theme.RELATION_LABELS、eslint 两条过期豁免）。审计说 characterStatus.ts 也零引用不成立——CharacterLibEditor 在用。余下未做：manifests.ts 15 个只被测试引用的导出、五个无人消费的 hook 返回值（useBridgeWatch 的 alive 等）" },
     "GA10-18": { "commit": "75ff5819", "note": "command.splitFrontmatter、attachment.Store.SaveImageFile、strutil.DefaultTransportPolicy、telemetry.Recorder.Stats / String 与 count / dropped 字段删除。没做：telemetry.Recorder.Disable 保留（测试的收尾入口）；「Snapshot 全仓无生产读者」只把包注释改成如实说明，Record 点没有收敛" },
     "GA4-12": { "commit": "29e509a0", "note": "死入口 StartAll 删除（约 95 行，只有四个测试在用），测试改走生产入口 StartAvailable，连带删 Client.prompts / resources。改测试时暴露并修掉一个真缺陷：2026-11-17 起经生产路径连接的 stdio 类 MCP 服务器连上即死。没做的三点行为修复：StartAvailable 外层 30s AfterFunc 与内层 15s 预算重叠、超时路径 h.Remove 会撤下同名连接、热插拔拉 prompts / resources 用的 ctx 没有 deadline" },
     "GA4-14": { "commit": "3b0987a1", "note": "纯死码部分：三个退役 Kind 常量、只建不用的 Manager.sem、带 nolint 的 taskOutput.lastSeq、遮蔽内建的手写 min；「回退全局 sem」「按未知 kind 跳过」两处不符事实的注释已改。没做：Submit / List / HasActive / Wait 四个只剩测试调用的包装（app 包测试也在用）、kill 钩子机制（与 D2 相邻，等 D2 定）、resumeInterrupted 对无处理器的 kind 直接置 failed（行为改动）、SELECT 列清单五处手抄与 Cancel / Kill 前半段同构（转 W3）" }
@@ -88,7 +96,8 @@
     "FE11-05", "AP1-02", "FE5-16",
     "GA1-12", "GA3-15", "GA2-15", "GA9-19", "GA10-07", "GA10-08", "GA10-18", "GA5-16", "OF1-13",
     "GA6-06", "GA4-12", "GA4-14", "GA4-19", "GA10-13",
-    "AP4-16", "SC1-20", "AP5-17", "AP2-12", "AI1-11"
+    "AP4-16", "SC1-20", "AP5-17", "AP2-12", "AI1-11",
+    "FE1-06", "FE1-07", "FE10-19", "FE4-16", "FE2-20", "FE5-12", "FE5-16", "FE6-18", "FE6-11"
   ],
   "decisions": [
     {
@@ -202,6 +211,14 @@
       "fact": "办公文件索引与关键词检索只扫办公工作区，命中的是相对路径；图文根是固定目录 C:\\AI\\tuwen。两边不重叠时互不相干。但办公工作区是可以随便选的——选成 C:\\AI，或选成某本书的目录，书稿就会以相对路径进办公索引，统一搜索搜得到。原「tuwen 命中摘除」过滤对相对路径恒放行，从来没有挡过这种情况（5207bbc5 已删）。",
       "advice": "在索引入口按绝对路径排除图文根：fileIndexTaskHandler 拿到扫描结果后丢掉落在图文根内的文件，wssearch 同口径。十几行，加一条「工作区 = C:\\AI 时书稿不进索引」的用例。代价：若你确实想把一本书的目录当办公工作区搜，文件搜索会对它返回空——这与「跨板块搜索永远不吐 tuwen」的既定口径一致。",
       "default": "做（等令）；不做也行，现状只是把一直存在的口子说清楚了"
+    },
+    {
+      "id": "D15",
+      "title": "设置页总览里引擎卡的「管理」按钮点了没有反应",
+      "members": ["FE6-18"],
+      "fact": "「管理」按钮调的是动作通道里的 setCategory（切模型中心左 rail 分区）。但总览区（OverviewSection）只挂在设置页宿主里（设置 → 模型 → 概览），那里的 setCategory 是空函数——按钮在设置页里点了什么都不发生。代码层已证实，没在真实窗口里点过。同一组件底部「管理引擎与模型 / 配置功能绑定」两个按钮因 showActions 恒为 false，在生产里从不渲染。清 FE6-18 时顺着 setCategory 的消费方查出来的，审计原条目没抓到。",
+      "advice": "二选一。① 让「管理」跳到模型中心的「引擎管理」分区：沿用 OPEN_TOOL_FLAG 那套 sessionStorage 补开标记加 NAVIGATE 事件，约 20 行，按钮从此有用。② 撤掉这个按钮与 showActions 分支，setCategory 退出动作通道，分区状态完全归模型中心页，净减约 20 行。我倾向 ①：卡片上有「管理」是合理引导，引擎管理确实存在于模型中心。",
+      "default": "等令；不动也不影响别的"
     }
   ],
   "cuts": [
@@ -438,6 +455,60 @@
       "files": "internal/tts/emotion_params.go（新）；internal/voice 根包五个文件整删、一个测试搬进 tts；internal/app/tts_handler.go",
       "risk": "GaeaTTSVoiceParams 输出不变；语音管线未动",
       "accept": "tts、voice/native、voice/realtime 测试绿；app 与 tts 包 lint 0 issues；8 文件 +61 / −474"
+    },
+    {
+      "id": "W2-16a",
+      "commit": "12b4dc30",
+      "refs": ["FE1-06", "FE1-07", "FE10-19"],
+      "title": "window.go.app.App 手写类型面砍到 5 个在用名；文学树两份零导入签名清单与三个死导出删除",
+      "files": "frontend/src/types/wails.d.ts、types/index.ts（整删）；wenxue/lib/bindingSignatures.ts 与 wenxue/lib/mock/bindingSignatures.ts（整删）；wenxue 的 taskActivity / deliverables/shared / DrawerHeader；scripts/check-bindings-drift.ps1",
+      "risk": "low；类型与死文件，无运行时变化",
+      "accept": "tsc / eslint / knip 绿；vitest 142 例绿；check-bindings-drift、frontend-e-check、check-docs 绿；8 文件 +27 / −1779"
+    },
+    {
+      "id": "W2-16b",
+      "commit": "82821e29 / 03fa7cb2",
+      "refs": ["FE4-16", "FE2-20"],
+      "title": "sync-dsh-genui 五处陈旧指路；两棵树五处零散死码与过期断言",
+      "files": "scripts/sync-dsh-genui.mjs；两棵树的 Transcript.tsx / SubagentThread.tsx / Sidebar.tsx 与三个测试文件",
+      "risk": "low；行为不变",
+      "accept": "node --check / check-docs 绿；tsc / eslint 绿；vitest 10 文件 153 例绿；共 10 文件 +49 / −69"
+    },
+    {
+      "id": "W2-16c",
+      "commit": "3e37a23d",
+      "refs": ["FE5-12"],
+      "title": "主题 effect 里 21 个全仓零引用的 CSS 变量停写；ThemeTokens 去掉 7 个再无读取方的字段",
+      "files": "frontend/src/App.tsx、theme/tokens.ts、gaea/appearance/architecture.test.ts",
+      "risk": "low；每次切主题少 21 次 setProperty，界面不变",
+      "accept": "tsc / eslint / knip 绿；vitest theme / appearance / appStore 五个文件 123 例绿；3 文件 +5 / −40"
+    },
+    {
+      "id": "W2-16d",
+      "commit": "825ae9de",
+      "refs": ["FE5-16"],
+      "title": "hook 返回值里无人消费的部分清掉；办公侧栏会话表不再截到前 10 条",
+      "files": "gaea/hooks/useSessionManager.ts 与测试、useSidebar.ts、useBridgeWatch.ts、app/useSessionHandlers.ts；wenxue 的同名三个文件与 hooks/useSessionManager.ts",
+      "risk": "中低：含一处行为修复（侧栏会话表不再截断）；useBridgeWatch 断连不再触发根组件重渲染",
+      "accept": "tsc / eslint / knip 绿；vitest 11 文件 105 例绿；两处变异（恢复截断、去掉删除后的乐观更新）被逮住；9 文件 +53 / −97"
+    },
+    {
+      "id": "W2-16e",
+      "commit": "3602c9f6",
+      "refs": ["FE6-18"],
+      "title": "模型中心统计抽屉死插销与不可达分区值清掉；useEngineState 不再收 category",
+      "files": "pages/ModelCenterPage.tsx、modelcenter 的 context / useModelCenterBundle / utils / ModelSettingsProvider / StatsSection、hooks/useStatsState.ts、hooks/useEngineState.ts、events.ts、RuntimePage.tsx 与五个测试文件",
+      "risk": "low；调用统计轮询固定 30s，延迟刷新不再随切分区重排。遗留 D15",
+      "accept": "tsc / eslint / knip / frontend-e-check 绿；vitest 27 文件 200 例绿；延迟刷新三处变异被逮住；14 文件 +95 / −149"
+    },
+    {
+      "id": "W2-16f",
+      "commit": "4f307681",
+      "refs": ["FE6-11"],
+      "title": "配对码输入框上没接线的「重新校验」按钮撤掉，提示写明输入后自动校验",
+      "files": "pages/WeixinPage.tsx 与测试",
+      "risk": "low；可见变化 = 少一个从来没起过作用的按钮、提示多一句说明",
+      "accept": "新用例改前红改后绿；WeixinPage 19 例绿；tsc / eslint 绿；2 文件 +24 / −2"
     }
   ]
 }

@@ -2,7 +2,7 @@
 
 > 由 `machine/tools/cutlist.mjs` 从 `units/*.json` 与 `status.json` 渲染，**不手改**。
 > 改处置只改 `status.json`，然后 `node docs/code-audit-2026-12-06/machine/tools/cutlist.mjs .`。
-> 台账截至提交 `dbcda565`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
+> 台账截至提交 `4f307681`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
 
 ## 一、P0 台账
 
@@ -138,6 +138,13 @@
 - **建议**：在索引入口按绝对路径排除图文根：fileIndexTaskHandler 拿到扫描结果后丢掉落在图文根内的文件，wssearch 同口径。十几行，加一条「工作区 = C:\AI 时书稿不进索引」的用例。代价：若你确实想把一本书的目录当办公工作区搜，文件搜索会对它返回空——这与「跨板块搜索永远不吐 tuwen」的既定口径一致。
 - **默认**：做（等令）；不做也行，现状只是把一直存在的口子说清楚了
 
+### D15 · 设置页总览里引擎卡的「管理」按钮点了没有反应
+
+- **条目**：`FE6-18`
+- **事实**：「管理」按钮调的是动作通道里的 setCategory（切模型中心左 rail 分区）。但总览区（OverviewSection）只挂在设置页宿主里（设置 → 模型 → 概览），那里的 setCategory 是空函数——按钮在设置页里点了什么都不发生。代码层已证实，没在真实窗口里点过。同一组件底部「管理引擎与模型 / 配置功能绑定」两个按钮因 showActions 恒为 false，在生产里从不渲染。清 FE6-18 时顺着 setCategory 的消费方查出来的，审计原条目没抓到。
+- **建议**：二选一。① 让「管理」跳到模型中心的「引擎管理」分区：沿用 OPEN_TOOL_FLAG 那套 sessionStorage 补开标记加 NAVIGATE 事件，约 20 行，按钮从此有用。② 撤掉这个按钮与 showActions 分支，setCategory 退出动作通道，分区状态完全归模型中心页，净减约 20 行。我倾向 ①：卡片上有「管理」是合理引导，引擎管理确实存在于模型中心。
+- **默认**：等令；不动也不影响别的
+
 ## 三、已排刀单（已逐条对源码复核）
 
 ### W1
@@ -175,6 +182,12 @@
 | W2-15b | 统一搜索的 tuwen 过滤是空转——删除，改成把路径契约钉在用例上 | internal/app/wenxue_privacy.go、gaea_unified_search.go 与三个测试文件 | 统一检索输出逐字节不变；隐私相关，遗留转 D14 | app 包整包 golangci 0 issues；TestWorkspaceSearchHits / WenxuePrivacy* / UnifiedSearch* 绿；Scan 改绝对路径的变异被逮住；5 文件 +22 / −79 | `AP5-17` | `5207bbc5` |
 | W2-15c | 未绑定的死方法：轻语引擎选择器、旧 TTS 桩；摘除名单 54 个僵尸名 | internal/app/whisper_handler.go、tts_handler.go、chat_search_adapter.go、local_engine_proc.go 与测试；internal/whisper/orchestrator.go；scripts/gen_bindings/main.go 与重出的 bindings_completeness_test.go | WhisperGetState 返回少一个恒为空串的 engineID 键（前端无读取方）；绑定面 643 不变 | app / whisper / gen_bindings 三处 vet 与 lint 0 issues；whisper 全树测试绿；app 包六组用例绿；11 文件 +58 / −328 | `AP2-12` | `908b0f45` |
 | W2-15d | voice 根包只剩一个活函数——情绪参数预设表下沉 tts，根包删除 | internal/tts/emotion_params.go（新）；internal/voice 根包五个文件整删、一个测试搬进 tts；internal/app/tts_handler.go | GaeaTTSVoiceParams 输出不变；语音管线未动 | tts、voice/native、voice/realtime 测试绿；app 与 tts 包 lint 0 issues；8 文件 +61 / −474 | `AI1-11` | `dbcda565` |
+| W2-16a | window.go.app.App 手写类型面砍到 5 个在用名；文学树两份零导入签名清单与三个死导出删除 | frontend/src/types/wails.d.ts、types/index.ts（整删）；wenxue/lib/bindingSignatures.ts 与 wenxue/lib/mock/bindingSignatures.ts（整删）；wenxue 的 taskActivity / deliverables/shared / DrawerHeader；scripts/check-bindings-drift.ps1 | low；类型与死文件，无运行时变化 | tsc / eslint / knip 绿；vitest 142 例绿；check-bindings-drift、frontend-e-check、check-docs 绿；8 文件 +27 / −1779 | `FE1-06` `FE1-07` `FE10-19` | `12b4dc30` |
+| W2-16b | sync-dsh-genui 五处陈旧指路；两棵树五处零散死码与过期断言 | scripts/sync-dsh-genui.mjs；两棵树的 Transcript.tsx / SubagentThread.tsx / Sidebar.tsx 与三个测试文件 | low；行为不变 | node --check / check-docs 绿；tsc / eslint 绿；vitest 10 文件 153 例绿；共 10 文件 +49 / −69 | `FE4-16` `FE2-20` | `82821e29 / 03fa7cb2` |
+| W2-16c | 主题 effect 里 21 个全仓零引用的 CSS 变量停写；ThemeTokens 去掉 7 个再无读取方的字段 | frontend/src/App.tsx、theme/tokens.ts、gaea/appearance/architecture.test.ts | low；每次切主题少 21 次 setProperty，界面不变 | tsc / eslint / knip 绿；vitest theme / appearance / appStore 五个文件 123 例绿；3 文件 +5 / −40 | `FE5-12` | `3e37a23d` |
+| W2-16d | hook 返回值里无人消费的部分清掉；办公侧栏会话表不再截到前 10 条 | gaea/hooks/useSessionManager.ts 与测试、useSidebar.ts、useBridgeWatch.ts、app/useSessionHandlers.ts；wenxue 的同名三个文件与 hooks/useSessionManager.ts | 中低：含一处行为修复（侧栏会话表不再截断）；useBridgeWatch 断连不再触发根组件重渲染 | tsc / eslint / knip 绿；vitest 11 文件 105 例绿；两处变异（恢复截断、去掉删除后的乐观更新）被逮住；9 文件 +53 / −97 | `FE5-16` | `825ae9de` |
+| W2-16e | 模型中心统计抽屉死插销与不可达分区值清掉；useEngineState 不再收 category | pages/ModelCenterPage.tsx、modelcenter 的 context / useModelCenterBundle / utils / ModelSettingsProvider / StatsSection、hooks/useStatsState.ts、hooks/useEngineState.ts、events.ts、RuntimePage.tsx 与五个测试文件 | low；调用统计轮询固定 30s，延迟刷新不再随切分区重排。遗留 D15 | tsc / eslint / knip / frontend-e-check 绿；vitest 27 文件 200 例绿；延迟刷新三处变异被逮住；14 文件 +95 / −149 | `FE6-18` | `3602c9f6` |
+| W2-16f | 配对码输入框上没接线的「重新校验」按钮撤掉，提示写明输入后自动校验 | pages/WeixinPage.tsx 与测试 | low；可见变化 = 少一个从来没起过作用的按钮、提示多一句说明 | 新用例改前红改后绿；WeixinPage 19 例绿；tsc / eslint 绿；2 文件 +24 / −2 | `FE6-11` | `4f307681` |
 
 ### W1 里等拍板的条目
 
