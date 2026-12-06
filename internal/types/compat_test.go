@@ -10,8 +10,8 @@ import (
 
 // ── 向后兼容：旧 foreshadows.json 原样可解析 ──────────────────
 //
-// 权威要求（acceptance 第 2 条 / handoff §2-3）：旧的 v1 JSON 必须可继续读取，
-// 写入口径仍是 revealed；resolved 只作读取别名归一化为 revealed，写回不丢字段。
+// 旧的 v1 JSON 必须可继续读取、写回不丢字段；回收的写入口径是 revealed，resolved
+// 只作读取别名（归一化函数已随小说板块退役删除，这里只钉 wire 值原样读出）。
 
 const legacyForeshadowsJSON = `{
   "items": [
@@ -56,10 +56,6 @@ func TestForeshadowFile_LegacyJSONParses(t *testing.T) {
 	}
 	if !got.IsLongTerm {
 		t.Error("is_long_term 丢失")
-	}
-	// 归一化后仍应是写入口径 revealed（存量数据零改写）。
-	if n := NormalizeForeshadowStatus(got.Status); n != ForeshadowRevealed {
-		t.Errorf("归一化 = %q, want %q", n, ForeshadowRevealed)
 	}
 }
 
@@ -133,64 +129,20 @@ func TestForeshadow_V2FieldsRoundTrip(t *testing.T) {
 	}
 }
 
-func TestForeshadowStatus_UnionAndAlias(t *testing.T) {
-	if got := len(AllForeshadowStatuses()); got != 6 {
-		t.Fatalf("并集状态数 = %d, want 6", got)
+func TestForeshadowStatus_WireValues(t *testing.T) {
+	// 常量字面量必须保持与 v1 一致：存量 foreshadows.json 里存的就是这些字符串。
+	cases := map[ForeshadowStatus]string{
+		ForeshadowPending:   "pending",
+		ForeshadowPlanted:   "planted",
+		ForeshadowHinted:    "hinted",
+		ForeshadowRevealed:  "revealed",
+		ForeshadowResolved:  "resolved", // 读取别名
+		ForeshadowPartial:   "partially_resolved",
+		ForeshadowAbandoned: "abandoned",
 	}
-	for _, s := range AllForeshadowStatuses() {
-		if !IsForeshadowStatusValid(s) {
-			t.Errorf("%q 应属合法写入状态", s)
-		}
-		if IsForeshadowStatusAlias(s) {
-			t.Errorf("%q 不应被判为别名", s)
-		}
-	}
-	if !IsForeshadowStatusAlias(ForeshadowResolved) {
-		t.Error("resolved 必须被判为兼容别名")
-	}
-	if IsForeshadowStatusValid(ForeshadowResolved) {
-		t.Error("resolved 不得作为合法写入状态")
-	}
-	// 常量字面量必须保持与 v1 一致，否则既有比较语义静默漂移。
-	if string(ForeshadowRevealed) != "revealed" {
-		t.Fatalf("ForeshadowRevealed = %q, want \"revealed\"（v1 兼容）", ForeshadowRevealed)
-	}
-	if string(ForeshadowResolved) != "resolved" {
-		t.Fatalf("ForeshadowResolved = %q, want \"resolved\"", ForeshadowResolved)
-	}
-	if string(ForeshadowPartial) != "partially_resolved" {
-		t.Fatalf("ForeshadowPartial = %q", ForeshadowPartial)
-	}
-}
-
-func TestNormalizeForeshadowStatus(t *testing.T) {
-	cases := []struct {
-		in, want ForeshadowStatus
-	}{
-		{ForeshadowResolved, ForeshadowRevealed}, // 读取别名 → 写入口径
-		{ForeshadowRevealed, ForeshadowRevealed}, // 写入口径幂等
-		{ForeshadowPlanted, ForeshadowPlanted},
-		{ForeshadowPending, ForeshadowPending},
-		{"weird_unknown", "weird_unknown"}, // 未知值原样返回，不猜
-	}
-	for _, c := range cases {
-		if got := NormalizeForeshadowStatus(c.in); got != c.want {
-			t.Errorf("NormalizeForeshadowStatus(%q) = %q, want %q", c.in, got, c.want)
-		}
-	}
-}
-
-func TestIsResolvedStatus_CoversBothWireValues(t *testing.T) {
-	// 「是否已回收」必须两套 wire 值都判得对：gaea 存量 revealed + 外部导入 resolved。
-	for _, s := range []ForeshadowStatus{ForeshadowRevealed, ForeshadowResolved} {
-		if !IsResolvedStatus(s) {
-			t.Errorf("IsResolvedStatus(%q) = false, want true", s)
-		}
-	}
-	for _, s := range []ForeshadowStatus{ForeshadowPending, ForeshadowPlanted, ForeshadowHinted,
-		ForeshadowPartial, ForeshadowAbandoned, ""} {
-		if IsResolvedStatus(s) {
-			t.Errorf("IsResolvedStatus(%q) = true, want false", s)
+	for got, want := range cases {
+		if string(got) != want {
+			t.Errorf("伏笔状态常量 = %q, want %q", got, want)
 		}
 	}
 }
@@ -295,13 +247,13 @@ func TestWorldviewFile_LegacyJSONParsesAndCareersSectionIsOptional(t *testing.T)
 		t.Fatalf("旧 worldview.json 解析失败: %v", err)
 	}
 	for _, s := range wf.Sections {
-		if s.ID == CareersSectionID {
+		if s.ID == "careers" {
 			t.Error("旧数据不应凭空出现 careers section")
 		}
 	}
-	// 方案 C：职业tree 只是新增一个 section，无需新模型、无需迁移。
+	// 职业树只是 worldview.json 里可选的一个 section（id 固定为 careers）。
 	wf.Sections = append(wf.Sections, WorldviewSection{
-		ID: CareersSectionID, Title: "职业体系", Content: "3 主 2 副", Order: 9,
+		ID: "careers", Title: "职业体系", Content: "3 主 2 副", Order: 9,
 	})
 	raw, err := json.Marshal(&wf)
 	if err != nil {
@@ -309,310 +261,6 @@ func TestWorldviewFile_LegacyJSONParsesAndCareersSectionIsOptional(t *testing.T)
 	}
 	if !strings.Contains(string(raw), `"id":"careers"`) {
 		t.Errorf("careers section 未落盘: %s", raw)
-	}
-}
-
-func TestActiveMemberCount_Derived(t *testing.T) {
-	list := []OrgMember{
-		{CharacterID: "a", Status: "active"},
-		{CharacterID: "b", Status: ""},         // 缺省视为 active
-		{CharacterID: "c", Status: "retired"},  // 退休不计
-		{CharacterID: "d", Status: "expelled"}, // 逐出不计
-		{CharacterID: "e", Status: "deceased"}, // 身故不计
-	}
-	if got := ActiveMemberCount(list); got != 2 {
-		t.Fatalf("ActiveMemberCount = %d, want 2（派生值，不得累加）", got)
-	}
-	if got := ActiveMemberCount(nil); got != 0 {
-		t.Fatalf("空列表 = %d, want 0", got)
-	}
-	// 关键不变量：加入再离开不得虚高（MuMu 只增不减）。
-	list = append(list, OrgMember{CharacterID: "f", Status: "active"})
-	if got := ActiveMemberCount(list); got != 3 {
-		t.Fatalf("加入后 = %d, want 3", got)
-	}
-	list[len(list)-1].Status = "left"
-	if got := ActiveMemberCount(list); got != 2 {
-		t.Fatalf("离开后 = %d, want 2（不得虚高）", got)
-	}
-}
-
-func TestCareerStageAdvanceAllowed_Watermark(t *testing.T) {
-	ref := CharacterCareerRef{CareerID: "c", Stage: 3, UpdatedChapter: 20}
-	// 重跑低章节必须拒绝（MuMu 会重复升阶）。
-	if CareerStageAdvanceAllowed(ref, 15) {
-		t.Error("低章节重放必须被水位守卫拒绝")
-	}
-	// 同章幂等允许。
-	if !CareerStageAdvanceAllowed(ref, 20) {
-		t.Error("同章应允许幂等覆盖")
-	}
-	// 前进允许。
-	if !CareerStageAdvanceAllowed(ref, 21) {
-		t.Error("更高章节应允许推进")
-	}
-	// 无水位记录（0）视为最低水位。
-	fresh := CharacterCareerRef{CareerID: "c"}
-	if !CareerStageAdvanceAllowed(fresh, 1) {
-		t.Error("无水位记录时应允许首次推进")
-	}
-	// 非法章号一律拒绝。
-	if CareerStageAdvanceAllowed(fresh, 0) || CareerStageAdvanceAllowed(fresh, -3) {
-		t.Error("章号 <= 0 必须拒绝")
-	}
-}
-
-func TestCharacterStateWatermarks(t *testing.T) {
-	c := Character{Status: "Alive", StatusChangedChapter: 10, CurrentState: "平静", StateUpdatedChapter: 12}
-	if SurvivalStatusAdvanceAllowed(c, 9) {
-		t.Error("存活状态：低章节重放应拒绝")
-	}
-	if !SurvivalStatusAdvanceAllowed(c, 10) {
-		t.Error("存活状态：同章应允许")
-	}
-	if StateAdvanceAllowed(c, 11) {
-		t.Error("心理状态：低章节重放应拒绝")
-	}
-	if !StateAdvanceAllowed(c, 13) {
-		t.Error("心理状态：更高章节应允许")
-	}
-}
-
-func TestClampHelpers(t *testing.T) {
-	if ClampIntimacy(150) != 100 || ClampIntimacy(-150) != -100 || ClampIntimacy(7) != 7 {
-		t.Error("ClampIntimacy 边界错")
-	}
-	if ClampDeltaHint(99) != 30 || ClampDeltaHint(-99) != -30 || ClampDeltaHint(0) != 0 {
-		t.Error("ClampDeltaHint 边界错（±30）")
-	}
-}
-
-// ── 评分契约 ─────────────────────────────────────────────────
-
-func TestComputeOverallScore(t *testing.T) {
-	cases := []struct {
-		p, e, c, want float64
-	}{
-		{6, 6, 6, 6},
-		{5, 6, 7, 6},
-		{7.5, 8, 8.5, 8},
-		{1, 1, 1, 1},
-		{10, 9, 8, 9},
-		// 6.666… 必须收敛成一位小数。
-		{6, 7, 7, 6.7},
-	}
-	for _, c := range cases {
-		if got := ComputeOverallScore(c.p, c.e, c.c); got != c.want {
-			t.Errorf("ComputeOverallScore(%v,%v,%v) = %v, want %v", c.p, c.e, c.c, got, c.want)
-		}
-	}
-}
-
-func TestSuggestionCountForOverall_HardLinkage(t *testing.T) {
-	cases := []struct {
-		overall  float64
-		min, max int
-	}{
-		{1.0, 4, 5},
-		{3.9, 4, 5},
-		{4.0, 3, 4},
-		{5.9, 3, 4},
-		{6.0, 2, 3},
-		{7.9, 2, 3},
-		{8.0, 0, 1},
-		{10.0, 0, 1},
-	}
-	for _, c := range cases {
-		min, max := SuggestionCountForOverall(c.overall)
-		if min != c.min || max != c.max {
-			t.Errorf("SuggestionCountForOverall(%v) = (%d,%d), want (%d,%d)",
-				c.overall, min, max, c.min, c.max)
-		}
-	}
-}
-
-func TestValidKeywordRuneCount(t *testing.T) {
-	if ValidKeywordRuneCount(7) || ValidKeywordRuneCount(26) {
-		t.Error("区间外必须为非法")
-	}
-	if !ValidKeywordRuneCount(8) || !ValidKeywordRuneCount(25) || !ValidKeywordRuneCount(15) {
-		t.Error("区间内必须为合法（含端点）")
-	}
-}
-
-func TestAnalysisResultV2_JSONRoundTrip(t *testing.T) {
-	r := AnalysisResultV2{
-		Hooks: []Hook{{
-			Type: "悬念", Content: "开头抛出异常", Strength: 8, Position: "开头",
-			Keyword: Keyword{Text: "她鬓角有一缕颜色深得不自然的绿", Pos: 120, Length: 16},
-		}},
-		Foreshadows: []ForeshadowHit{{
-			Title: "绿发", Content: "血脉暗示", Type: "planted", Strength: 8, Subtlety: 7,
-			Category: "identity", IsLongTerm: true, RelatedChars: []string{"林雪"},
-			EstimateResolve: 30, ReferenceChapter: 15, ReferenceStableID: "planted_015_9c1d",
-			Keyword: Keyword{Text: "一缕颜色深得不自然的绿", Pos: 3, Length: 12},
-		}},
-		Conflict:        Conflict{Types: []string{"人与己"}, Level: 7, Description: "自我怀疑", ResolutionProgress: 0.3},
-		EmotionalArc:    EmotionalArc{PrimaryEmotion: "压抑", Intensity: 6, Curve: "先抑后扬", SecondaryEmotions: []string{"不甘"}},
-		CharacterStates: []CharacterStateChangeV2{{Name: "林雪", OldState: "平静", NewState: "戒备", SurvivalStatus: "active"}},
-		PlotPoints:      []PlotPoint{{Content: "识破血脉", Type: "revelation", Importance: 0.9, Impact: "主线推进"}},
-		Scenes:          []AnalysisScene{{Location: "破庙", Atmosphere: "阴冷", Duration: "半小时"}},
-		Pacing:          "moderate",
-		DialogueRatio:   0.4, DescriptionRatio: 0.6,
-		Scores:      AnalysisScores{6, 7, 7, 6.7, "节奏稳、悬念足"},
-		PlotStage:   "rise",
-		Suggestions: []string{"补一处感官细节"},
-		Summary:     "本章推进主线",
-	}
-	raw, err := json.Marshal(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var back AnalysisResultV2
-	if err := json.Unmarshal(raw, &back); err != nil {
-		t.Fatal(err)
-	}
-	if back.Scores.Overall != 6.7 || back.Hooks[0].Keyword.Pos != 120 {
-		t.Errorf("评分/keyword 往返失真: %+v", back.Scores)
-	}
-	if back.Foreshadows[0].ReferenceStableID != "planted_015_9c1d" {
-		t.Errorf("reference_stable_id 往返失真: %+v", back.Foreshadows[0])
-	}
-	if len(back.CharacterStates) != 1 || back.CharacterStates[0].NewState != "戒备" {
-		t.Errorf("角色状态往返失真: %+v", back.CharacterStates)
-	}
-}
-
-func TestChapterAnalysisResult_RoundTrip(t *testing.T) {
-	r := ChapterAnalysisResult{
-		ChapterNum: 15, ChapterFile: "015.md",
-		AnalyzedAt: "2026-01-19T10:05:40Z", Engine: "grok", Model: "grok-4",
-		AnalyzerSource: "llm",
-		Result:         AnalysisResultV2{Scores: AnalysisScores{Overall: 6.7}},
-	}
-	raw, err := json.Marshal(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var back ChapterAnalysisResult
-	if err := json.Unmarshal(raw, &back); err != nil {
-		t.Fatal(err)
-	}
-	if back.ChapterNum != 15 || back.Result.Scores.Overall != 6.7 {
-		t.Errorf("往返失真: %+v", back)
-	}
-}
-
-// ── ChapterPlan / RewriteVersion ─────────────────────────────
-
-func TestChapterPlan_RoundTrip(t *testing.T) {
-	p := ChapterPlan{
-		SubIndex: 3, Title: "破庙粥",
-		PlotSummary: "林雪在破庙分粥", KeyEvents: []string{"分粥", "识破绿发"},
-		CharacterFocus: []string{"林雪"}, EmotionalTone: "压抑",
-		NarrativeGoal: "引出绿发伏笔", ConflictType: "人与己",
-		EndingType: string(EndingSuspense), EstimatedWords: 3000,
-	}
-	raw, err := json.Marshal(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var back ChapterPlan
-	if err := json.Unmarshal(raw, &back); err != nil {
-		t.Fatal(err)
-	}
-	if back.SubIndex != 3 || len(back.KeyEvents) != 2 || back.EndingType != "悬念" {
-		t.Errorf("ChapterPlan 往返失真: %+v", back)
-	}
-	if back.ConflictType == "" || back.NarrativeGoal == "" {
-		t.Errorf("ChapterPlan 契约字段缺失: %+v", back)
-	}
-}
-
-func TestRewriteVersion_RoundTripCarriesSnapshot(t *testing.T) {
-	v := RewriteVersion{
-		ID: "v1", ChapterNum: 15, Mode: RewriteModePartial, Status: RewriteApplied,
-		Source: RewriteSourceMixed, SuggestionIdxs: []int{0, 2},
-		CustomInstr: "少用形容词", FocusAreas: []string{"对话"},
-		Preserve: &PreserveConfig{Structure: true, Dialogues: []string{"分粥"}},
-		StartPos: 100, EndPos: 400, LengthMode: LengthSimilar, TargetWords: 3000,
-		OriginalContent: "全文快照", OriginalWordCount: 3000,
-		NewContent: "改写后", NewWordCount: 3050, Similarity: 82.5,
-		BeforeAIScore: 40, AfterAIScore: 71,
-	}
-	raw, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// 空时间零值不应炸；restore 所需的核心字段必须齐全。
-	var back RewriteVersion
-	if err := json.Unmarshal(raw, &back); err != nil {
-		t.Fatal(err)
-	}
-	if back.OriginalContent != "全文快照" {
-		t.Fatalf("原稿快照丢失 → 无法恢复: %+v", back)
-	}
-	if back.Mode != RewriteModePartial || back.StartPos != 100 || back.EndPos != 400 {
-		t.Errorf("partial 区间丢失: %+v", back)
-	}
-	if back.Preserve == nil || !back.Preserve.Structure {
-		t.Errorf("保留元素丢失: %+v", back.Preserve)
-	}
-	if back.Status != RewriteApplied || back.BeforeAIScore != 40 || back.AfterAIScore != 71 {
-		t.Errorf("状态/评分丢失: %+v", back)
-	}
-}
-
-func TestRewriteVersionIndex_OmitsContent(t *testing.T) {
-	idx := RewriteVersionIndex{ID: "v1", ChapterNum: 15, Mode: RewriteModeWhole, Status: RewriteCompleted, Similarity: 60}
-	raw, err := json.Marshal(idx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), "original_content") || strings.Contains(string(raw), "new_content") {
-		t.Errorf("列表索引不得携带全文（MuMu 式 1.5MB 下发）: %s", raw)
-	}
-}
-
-func TestAnnotationRoundTrip(t *testing.T) {
-	af := AnnotationFile{ChapterNum: 15, Items: []Annotation{
-		{Type: "hook", Title: "开头钩子", Content: "绿发", Importance: 0.8, Pos: 12, Length: 2, Tags: []string{"悬念"}},
-		{Type: "suggestion", Content: "补细节", Pos: -1},
-	}}
-	raw, err := json.Marshal(af)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var back AnnotationFile
-	if err := json.Unmarshal(raw, &back); err != nil {
-		t.Fatal(err)
-	}
-	if back.Items[0].Pos != 12 || back.Items[1].Pos != -1 {
-		t.Errorf("标注偏移往返失真: %+v", back.Items)
-	}
-}
-
-// ── 接口契约：模板 / 上下文 / Lint ───────────────────────────
-// （v4.519：interfaces.go 设计期接口层整删——25 个导出类型全仓零引用，
-// 本段 stub/编译期断言/排序测试随之退役；ChapterNumOf 是其中唯一被
-// 消费的符号，已随迁 chapter_num.go 并保留测试。）
-
-func TestChapterNumOf(t *testing.T) {
-	cases := []struct {
-		in   string
-		want int
-	}{
-		{"001.md", 1},
-		{"015.md", 15},
-		{"001a.md", 1},
-		{"", 0},
-		{"abc.md", 0},
-		{".md", 0},
-	}
-	for _, c := range cases {
-		if got := ChapterNumOf(c.in); got != c.want {
-			t.Errorf("ChapterNumOf(%q) = %d, want %d", c.in, got, c.want)
-		}
 	}
 }
 

@@ -1,16 +1,16 @@
 package app
 
 // 2026-09-19 审计读侧收口回归：①GaeaReadFileB64 契约强制化（仅系统对话框
-// 选择过的文件可读）②GaeaReadFile 拒绝穿越/绝对路径③快照 sceneID 白名单。
+// 选择过的文件可读）②GaeaReadFile 拒绝穿越/绝对路径。
+// ③快照 sceneID 白名单随 snapshot 包删除（小说板块退役后无生产消费方）。
 
 import (
 	"os"
-
-	"github.com/gaea/gaea/internal/config"
-	"github.com/gaea/gaea/internal/snapshot"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gaea/gaea/internal/config"
 )
 
 func TestReadFileB64RequiresPick(t *testing.T) {
@@ -57,16 +57,6 @@ func TestGaeaReadFileTraversalGuard(t *testing.T) {
 	}
 	if got := a.GaeaReadFile("note.md"); !strings.Contains(got.Markdown, "# ok") {
 		t.Fatalf("工作区内文件应可读, got %+v", got)
-	}
-}
-
-func TestSnapshotSceneIDGuard(t *testing.T) {
-	s := snapshot.NewStore(t.TempDir())
-	if _, err := s.Capture(`..\evil`, "正文", "标签", "manual"); err == nil || !strings.Contains(err.Error(), "非法场景") {
-		t.Fatalf("穿越 sceneID 应拒绝, got %v", err)
-	}
-	if _, err := s.Capture("001-evil", "正文", "标签", "manual"); err != nil {
-		t.Fatalf("合法 sceneID 应通过: %v", err)
 	}
 }
 

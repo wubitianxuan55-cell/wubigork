@@ -53,46 +53,6 @@ func TestWorldviewFile_ToMarkdown_NilSections(t *testing.T) {
 	}
 }
 
-// ── E02：PromptView 剧照剥离 ──────────────────────────────
-
-func TestCharacterPromptView_StripsPortrait(t *testing.T) {
-	orig := Character{ID: "mc", Name: "林晚", PortraitURL: "data:image/png;base64,AAAA"}
-	view := orig.PromptView()
-	if view.PortraitURL != "" {
-		t.Errorf("PromptView.PortraitURL = %q, want 空", view.PortraitURL)
-	}
-	if view.Name != "林晚" {
-		t.Errorf("PromptView.Name = %q", view.Name)
-	}
-	if orig.PortraitURL != "data:image/png;base64,AAAA" {
-		t.Error("PromptView 不应修改原角色")
-	}
-}
-
-func TestCharacterFilePromptView_DeepCopy(t *testing.T) {
-	cf := &CharacterFile{
-		Characters: []Character{
-			{ID: "a", Name: "甲", PortraitURL: "data:image/png;base64,BBBB"},
-			{ID: "b", Name: "乙"},
-		},
-		Organizations: []Organization{{ID: "org1", Name: "青云宗"}},
-		Relationships: []Relationship{{FromID: "a", ToID: "b", RelationType: "friend"}},
-	}
-	view := cf.PromptView()
-	if view.Characters[0].PortraitURL != "" {
-		t.Error("PromptView 未剥离剧照")
-	}
-	if len(view.Organizations) != 1 || view.Organizations[0].Name != "青云宗" {
-		t.Errorf("组织未保留: %+v", view.Organizations)
-	}
-	if len(view.Relationships) != 1 {
-		t.Errorf("关系未保留: %+v", view.Relationships)
-	}
-	if cf.Characters[0].PortraitURL != "data:image/png;base64,BBBB" {
-		t.Error("PromptView 修改了原文件")
-	}
-}
-
 // ── 常量枚举 ──────────────────────────────────────────────
 
 func TestOutlineNodeStatus_Constants(t *testing.T) {
@@ -119,32 +79,5 @@ func TestForeshadowStatus_Constants(t *testing.T) {
 	}
 	if ForeshadowRevealed != "revealed" {
 		t.Fatalf("ForeshadowRevealed: got %q", ForeshadowRevealed)
-	}
-}
-
-func TestSceneStatus_Constants(t *testing.T) {
-	if SceneDraft != "draft" {
-		t.Fatalf("SceneDraft: got %q", SceneDraft)
-	}
-	if SceneRevising != "revising" {
-		t.Fatalf("SceneRevising: got %q", SceneRevising)
-	}
-	if SceneDone != "done" {
-		t.Fatalf("SceneDone: got %q", SceneDone)
-	}
-	if ScenePaused != "paused" {
-		t.Fatalf("ScenePaused: got %q", ScenePaused)
-	}
-}
-
-func TestContextPriority_Constants(t *testing.T) {
-	if PriorityP0 != "P0" {
-		t.Fatalf("PriorityP0: got %q", PriorityP0)
-	}
-	if PriorityP1 != "P1" {
-		t.Fatalf("PriorityP1: got %q", PriorityP1)
-	}
-	if PriorityP2 != "P2" {
-		t.Fatalf("PriorityP2: got %q", PriorityP2)
 	}
 }

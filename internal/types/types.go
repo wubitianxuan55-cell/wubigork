@@ -2,6 +2,13 @@ package types
 
 import "time"
 
+// 本文件是项目固定资产（project.json / worldview.json / characters.json /
+// outline.json）的落盘形状。小说板块 2026-11-15 退役后，这些文件只剩角色库
+// 「加入项目」链与建项目在读改写：字段一律不删——结构体少一个字段，读改写
+// 就会把用户存量文件里的对应键洗掉。章节摘要 / 场景 / 快照 / Lorebook /
+// ProjectContext 与 PromptView 等已无消费方的类型和方法，于 2026-12-06 审计
+// SC1-03 清掉。
+
 // ── 项目元信息 ──────────────────────────────────────────────
 
 // ProjectMeta 项目元信息，对应 project.json
@@ -108,27 +115,6 @@ type CharacterProgression struct {
 	Note    string `json:"note,omitempty"`  // 变更说明（可选，仅作者备注不进 prompt）
 }
 
-// PromptView 返回去除剧照等二进制字段的角色副本（E02：防 base64 剧照泄漏进 LLM prompt）。
-func (c Character) PromptView() Character {
-	c.PortraitURL = ""
-	return c
-}
-
-// PromptView 返回去除剧照字段的角色文件副本（组织/关系原样保留）。
-func (cf *CharacterFile) PromptView() *CharacterFile {
-	if cf == nil {
-		return nil
-	}
-	clone := *cf
-	clone.Characters = make([]Character, len(cf.Characters))
-	for i, c := range cf.Characters {
-		clone.Characters[i] = c.PromptView()
-	}
-	clone.Organizations = append([]Organization(nil), cf.Organizations...)
-	clone.Relationships = append([]Relationship(nil), cf.Relationships...)
-	return &clone
-}
-
 // Organization 组织/势力
 type Organization struct {
 	ID          string   `json:"id"`
@@ -203,147 +189,4 @@ type OutlineNode struct {
 type OutlineFile struct {
 	StoryThread string        `json:"story_thread,omitempty"` // 故事主线：核心冲突、叙事方向
 	Nodes       []OutlineNode `json:"nodes"`
-}
-
-// ── 章节与摘要 ──────────────────────────────────────────────
-
-// ChapterSummary 章节摘要，生成后自动写入 chapters/NNN-summary.json
-type ChapterSummary struct {
-	Title              string             `json:"title"`
-	Summary            string             `json:"summary"`             // 3-5 句摘要
-	KeyEvents          []string           `json:"key_events"`          // 关键情节点
-	CharactersAppeared []string           `json:"characters_appeared"` // 出场角色 ID
-	ForeshadowChanges  []ForeshadowChange `json:"foreshadow_changes,omitempty"`
-	EmotionTone        string             `json:"emotion_tone"`
-	QualityEstimate    int                `json:"quality_estimate"` // 1-10
-
-	// DeclChanges 过闸的章级变更声明（阶段八 8.5）：生成时模型声明→五类门禁
-	// 校验通过才随摘要落盘；定稿回写（8.4）草案优先读它（零 LLM 预填充），
-	// 缺失时才走 ExtractOnly 现提取。nil=无过闸声明（模型未声明或被拒收）。
-	DeclChanges *ChapterChangeDeclaration `json:"decl_changes,omitempty"`
-}
-
-// ── 伏笔 ────────────────────────────────────────────────────
-//
-// Foreshadow / ForeshadowStatus / ForeshadowFile 的 v2 定义已迁至
-// foreshadow_v2.go（并集 6 态 + 兼容别名 + 计划回收章）。本文件只保留
-// 每章伏笔变化记录。
-
-// ForeshadowChange 每章的伏笔变化
-type ForeshadowChange struct {
-	ForeshadowID string `json:"foreshadow_id"`
-	Action       string `json:"action"` // planted / hinted / revealed（写入口径见 foreshadow_v2.go）
-	Description  string `json:"description"`
-}
-
-// ── Lorebook 词条 ────────────────────────────────────────────
-
-// LorebookEntry 世界观词条（角色名/地名/道具/概念等）
-type LorebookEntry struct {
-	Key      string `json:"key"`      // 触发词（如「青云宗」「灵石」）
-	Content  string `json:"content"`  // 词条设定（50-300字）
-	Category string `json:"category"` // character / location / item / concept
-}
-
-// LorebookFile lorebook.json 完整文件结构
-type LorebookFile struct {
-	Entries []LorebookEntry `json:"entries"`
-}
-
-// ── 场景（v4 原子写作单元）────────────────────────────────
-
-// SceneStatus 场景写作状态
-type SceneStatus string
-
-const (
-	SceneDraft    SceneStatus = "draft"
-	SceneRevising SceneStatus = "revising"
-	SceneDone     SceneStatus = "done"
-	ScenePaused   SceneStatus = "paused"
-)
-
-// SceneMeta 场景元数据，存储为 scenes/MMM-slug.meta.json
-type SceneMeta struct {
-	ID        string   `json:"id"`                    // 唯一标识，如 "001-opening"
-	Slug      string   `json:"slug"`                  // URL 友好短名
-	Title     string   `json:"title"`                 // 场景名
-	Summary   string   `json:"summary"`               // 一句话概要
-	POVCharID string   `json:"pov_char_id,omitempty"` // POV 角色 ID
-	Location  string   `json:"location,omitempty"`    // 地点
-	TimeOfDay string   `json:"time_of_day,omitempty"` // 时间（黎明/早晨/下午/黄昏/夜晚/深夜）
-	Emotion   string   `json:"emotion,omitempty"`     // 情感基调
-	Tags      []string `json:"tags,omitempty"`        // 标签: climax/action/dialogue/...
-
-	// ── 场景卡创作学字段（长篇刀2，规格 §1.4「坐标齐、工艺缺」的正面解）──
-	// 全部 omitempty：旧场景档零迁移；空字段不参与生成（无卡场景 prompt 零变化）。
-	Goal     string `json:"goal,omitempty"`      // 这场戏要什么（POV 视角的欲望）
-	Conflict string `json:"conflict,omitempty"`  // 谁·什么在阻挡
-	Turn     string `json:"turn,omitempty"`      // 价值翻转/转折（价值从什么变成什么）
-	Outcome  string `json:"outcome,omitempty"`   // 结果（必须改变某个状态：谁得到/失去了什么）
-	Sequel   string `json:"sequel,omitempty"`    // 余波（reaction·dilemma·decision）
-	ExitHook string `json:"exit_hook,omitempty"` // 退出钩子（拉住读者进下一场）
-
-	Status    SceneStatus `json:"status"`
-	WordCount int         `json:"word_count"`
-	Order     int         `json:"order"` // 在章节内的排序
-}
-
-// Scene 场景完整数据（元数据 + 正文）
-type Scene struct {
-	Meta    SceneMeta `json:"meta"`
-	Content string    `json:"content"` // markdown 正文
-}
-
-// ── 快照（场景版本历史）───────────────────────────────────
-
-// Snapshot 单个快照 — 存储行级增量 diff
-type Snapshot struct {
-	ID        string     `json:"id"`                // 快照 ID（时间戳纳秒）
-	SceneID   string     `json:"scene_id"`          // 所属场景 ID
-	Timestamp time.Time  `json:"timestamp"`         // 快照时间
-	Label     string     `json:"label,omitempty"`   // 可选标签，如 "AI 改写前"
-	Trigger   string     `json:"trigger,omitempty"` // 触发原因: "manual" / "ai-rewrite" / "ai-generate"
-	DiffLines []DiffLine `json:"diff_lines"`        // 行级 diff（相对于上一快照或空内容）
-	WordCount int        `json:"word_count"`        // 快照时的字数
-}
-
-// DiffLine 行级差异条目 — 简单 unified diff 格式
-type DiffLine struct {
-	Type    string `json:"type"`    // "same" / "add" / "del"
-	Content string `json:"content"` // 该行文本
-	LineNum int    `json:"line_num"`
-}
-
-// SnapshotChain 一个场景的快照链（按时间排序）
-type SnapshotChain struct {
-	SceneID   string     `json:"scene_id"`
-	Snapshots []Snapshot `json:"snapshots"`
-}
-
-// ── 项目上下文（注入 AI prompt）─────────────────────────────
-
-// ContextPriority 上下文优先级
-type ContextPriority string
-
-const (
-	PriorityP0 ContextPriority = "P0" // 必须传（如当前大纲）
-	PriorityP1 ContextPriority = "P1" // 重要（如角色概要）
-	PriorityP2 ContextPriority = "P2" // 参考（如历史记忆）
-)
-
-// ProjectContext AI 生成时使用的完整项目上下文
-type ProjectContext struct {
-	Project        ProjectMeta      `json:"project"`
-	Worldview      string           `json:"worldview"`
-	Characters     []Character      `json:"characters"`
-	Organizations  []Organization   `json:"organizations"`
-	Relationships  []Relationship   `json:"relationships"`
-	Outlines       []OutlineNode    `json:"outlines"`
-	CurrentOutline *OutlineNode     `json:"current_outline,omitempty"`
-	PrevChapter    string           `json:"prev_chapter,omitempty"` // 上一章正文（截断）
-	PrevSummary    *ChapterSummary  `json:"prev_summary,omitempty"`
-	AllSummaries   []ChapterSummary `json:"all_summaries,omitempty"` // 所有章节摘要
-	Foreshadows    []Foreshadow     `json:"foreshadows"`
-	StoryThread    string           `json:"story_thread,omitempty"`   // 故事主线
-	VolumeContext  string           `json:"volume_context,omitempty"` // 当前章的父卷上下文
 }

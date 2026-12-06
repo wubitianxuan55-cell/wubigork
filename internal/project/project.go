@@ -1,12 +1,19 @@
 package project
 
+// project.go — 项目管理器（一部小说一个文件夹）的现役面：新建 / 打开 /
+// 关闭 / 写元信息。
+//
+// 小说板块 2026-11-15 退役后，本包还在役的消费方只有应用层的 CreateProject /
+// OpenProject / CloseProject / UpdateProjectMeta 与角色库读写链。原「上下文
+// 构建」（LoadContext）与逐章派生存储（章节 / 大纲 / 伏笔 / 计划 / 终稿 /
+// 故事脊柱 / 文风）随板块下线，2026-12-06 审计 SC1-02 清掉；只被它们引用的
+// scene / snapshot / style 三个包一并删除。现役契约见 lifecycle_test.go。
+
 import (
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/gaea/gaea/internal/types"
@@ -16,17 +23,11 @@ import (
 type Manager struct {
 	Dir  string // 项目根目录
 	Meta *types.ProjectMeta
-
-	// fileMu 串行化 Manager 内部的「整表读-改-写」复合操作（审计 P1 IN1-07）：
-	// UpsertAnalysisV2 / syncRewriteIndex 都是 读 JSON→改→writeJSON 整表覆盖，
-	// 并发时后写者用旧快照覆盖先写者丢更新（plans.json 同构问题在 app 层有
-	// chapterPlanMu 专锁先例）。读路径不持锁：写走原子替换，读到的要么旧要么
-	// 新，无半截文件。
-	fileMu sync.Mutex
 }
 
 // Create 新建小说项目目录
-// 生成: project.json, worldview.md, characters.json, outline.json, chapters/, foreshadows.json
+// 生成: project.json, worldview.json, characters.json, outline.json,
+// foreshadows.json, chapters/, .gaea/v4
 func Create(dir, title, genre, style, description string) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, fmt.Errorf("创建项目目录失败: %w", err)
@@ -129,89 +130,4 @@ func (m *Manager) WriteMeta() error {
 		return nil
 	}
 	return writeJSON(filepath.Join(m.Dir, "project.json"), m.Meta)
-}
-
-// ── 上下文构建 ──────────────────────────────────────────────
-
-// LoadContext 加载完整 ProjectContext（Phase 1 简化版，不含 Memory）
-func (m *Manager) LoadContext(currentOutlineID string) (*types.ProjectContext, error) {
-	worldview, err := m.ReadWorldview()
-	if err != nil {
-		slog.Warn("LoadContext: 读取世界观失败", "error", err)
-	}
-	chars, err := m.ReadCharacters()
-	if err != nil {
-		slog.Warn("LoadContext: 读取角色失败", "error", err)
-	}
-	outlines, err := m.ReadOutlines()
-	if err != nil {
-		slog.Warn("LoadContext: 读取大纲失败", "error", err)
-	}
-	foreshadows, err := m.ReadForeshadows()
-	if err != nil {
-		slog.Warn("LoadContext: 读取伏笔失败", "error", err)
-	}
-
-	ctx := &types.ProjectContext{
-		Project:   *m.Meta,
-		Worldview: worldview,
-	}
-
-	if chars != nil {
-		ctx.Characters = chars.Characters
-		ctx.Organizations = chars.Organizations
-		ctx.Relationships = chars.Relationships
-	}
-	if outlines != nil {
-		ctx.Outlines = outlines.Nodes
-		ctx.StoryThread = outlines.StoryThread
-		// 找到当前大纲节点
-		for i := range outlines.Nodes {
-			findNode(outlines.Nodes[i], currentOutlineID, &ctx.CurrentOutline)
-		}
-		// 找到当前节点的父卷上下文
-		for i := range outlines.Nodes {
-			if parent := findParentVolume(outlines.Nodes[i], currentOutlineID); parent != nil {
-				ctx.VolumeContext = fmt.Sprintf("卷: %s\n卷摘要: %s\n卷关键点: %s",
-					parent.Title,
-					parent.Summary,
-					strings.Join(parent.KeyPoints, " / "),
-				)
-				break
-			}
-		}
-	}
-	if foreshadows != nil {
-		ctx.Foreshadows = foreshadows.Items
-	}
-
-	return ctx, nil
-}
-
-func findNode(node types.OutlineNode, targetID string, result **types.OutlineNode) {
-	if *result != nil {
-		return
-	}
-	if node.ID == targetID {
-		*result = &node
-		return
-	}
-	for _, child := range node.Children {
-		findNode(child, targetID, result)
-	}
-}
-
-// findParentVolume 查找包含 targetID 子节点的卷节点
-func findParentVolume(node types.OutlineNode, targetID string) *types.OutlineNode {
-	for _, child := range node.Children {
-		if child.ID == targetID {
-			return &node
-		}
-		if len(child.Children) > 0 {
-			if result := findParentVolume(child, targetID); result != nil {
-				return result
-			}
-		}
-	}
-	return nil
 }

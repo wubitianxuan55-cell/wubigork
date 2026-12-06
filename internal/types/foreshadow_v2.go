@@ -1,21 +1,16 @@
 package types
 
-// ── 伏笔（v2 共享契约）────────────────────────────────────────
+// ── 伏笔（foreshadows.json 的落盘形状）────────────────────────
 //
-// 口径来源：docs/distill/01-foreshadow-spec.md §2.1。
-// 权威决策（docs/distill/09-impl-handoff.md §2-2/§2-3）：
-//   - 存储 A1：主存储仍是 foreshadows.json，不引 SQLite 主表；
-//     章号由 chapterNumOf() 从 PlantedIn 派生，本文件不存任何章号冗余字段。
-//   - 状态机 = 并集 6 态，**wire 值保持 gaea 原生口径**：写入口径 = "revealed"
-//     （前端回收率、后端统计、分析写回与既有测试全依赖该字符串）；MuMu 的
-//     "resolved" 只作**读取别名**，读取时归一化为 "revealed"。
-//     handoff §2-3/§4-7：把 revealed 改名或把读取归一化为 resolved 都是破坏性变更
-//     （会让回收率/lint 计数静默归零，并让状态校验拒收新值）。
-//   - description 字段名不改（不对齐 MuMu 的 content），避免存量 JSON/前端断裂。
+// 状态是并集 6 态 + 1 个读取别名（resolved = revealed，外部数据的写法）；wire
+// 值保持 gaea 原生口径，回收统一记 "revealed"。零破坏约束：既有字段名 / 类型
+// 不动，新增字段一律 omitempty；旧 foreshadows.json（只有 id / category /
+// description / planted_in / revealed_in / status / is_long_term 七键）必须
+// 原样解析成功——见 compat_test.go。
 //
-// 零破坏迁移约束：本文件所有新增字段一律 `omitempty`，既有字段名/类型不动。
-// 旧 foreshadows.json（只有 id/category/description/planted_in/revealed_in/
-// status/is_long_term）必须原样解析成功——见 foreshadow_v2_test.go。
+// 小说板块退役后本文件已无读写方：建项目仍落一份空的 foreshadows.json，类型
+// 保留只为落盘形状完整。状态归一化 / 校验 / 紧急度投影 / 歧义上报等行为函数
+// 于 2026-12-06 审计 SC1-03 清掉。
 
 // ForeshadowStatus 伏笔状态。
 //
@@ -28,9 +23,9 @@ package types
 //	partially_resolved 部分回收
 //	abandoned          已废弃
 //
-// 另有 1 个**兼容别名**（仅用于读取外部数据，不得用于新写入）：
+// 另有 1 个**兼容别名**（仅出现在读取的外部数据里）：
 //
-//	resolved           MuMu/外部数据的等价状态，读取时归一化为 revealed
+//	resolved           MuMu/外部数据对「已回收」的写法，与 revealed 同义
 type ForeshadowStatus string
 
 const (
@@ -42,12 +37,11 @@ const (
 	ForeshadowHinted ForeshadowStatus = "hinted"
 	// ForeshadowRevealed 已回收（★ 写入口径：gaea v1 起的 wire 值）。
 	//
-	// 注意：该常量字面量必须保持 "revealed"——前端 ForeshadowPanel 回收率、
-	// internal/stats 计数、internal/analysis 写回与既有测试都按该字符串比较，
-	// 改名会让这些消费方静默读空（handoff §4-7）。
+	// 注意：该常量字面量必须保持 "revealed"——存量 foreshadows.json 里存的就是
+	// 这个字符串，改名即静默读空。
 	ForeshadowRevealed ForeshadowStatus = "revealed"
-	// ForeshadowResolved 兼容别名：外部数据（MuMu）用 "resolved" 表达同一状态。
-	// 读取时用 NormalizeForeshadowStatus() 归一化；新写入不得再产出该值。
+	// ForeshadowResolved 兼容别名：外部数据（MuMu）用 "resolved" 表达同一状态，
+	// 读取时与 ForeshadowRevealed 同义。
 	ForeshadowResolved ForeshadowStatus = "resolved"
 	// ForeshadowPartial 部分回收。
 	ForeshadowPartial ForeshadowStatus = "partially_resolved"
@@ -55,61 +49,10 @@ const (
 	ForeshadowAbandoned ForeshadowStatus = "abandoned"
 )
 
-// AllForeshadowStatuses 并集 6 态（不含兼容别名 resolved），供 UI 排序/校验复用。
-func AllForeshadowStatuses() []ForeshadowStatus {
-	return []ForeshadowStatus{
-		ForeshadowPending,
-		ForeshadowPlanted,
-		ForeshadowHinted,
-		ForeshadowRevealed,
-		ForeshadowPartial,
-		ForeshadowAbandoned,
-	}
-}
-
-// IsForeshadowStatusAlias 报告 s 是否为兼容别名（目前仅 resolved）。
-func IsForeshadowStatusAlias(s ForeshadowStatus) bool {
-	return s == ForeshadowResolved
-}
-
-// NormalizeForeshadowStatus 把读取到的状态归一化为写入口径。
-//
-// 只做一件事：resolved → revealed。其余值（含未知值）原样返回，不猜、不丢——
-// 未知状态交由校验层报错，而不是在这里静默改写。
-func NormalizeForeshadowStatus(s ForeshadowStatus) ForeshadowStatus {
-	if s == ForeshadowResolved {
-		return ForeshadowRevealed
-	}
-	return s
-}
-
-// IsForeshadowStatusValid 报告 s 是否属于并集 6 态（兼容别名不算合法写入值）。
-func IsForeshadowStatusValid(s ForeshadowStatus) bool {
-	switch s {
-	case ForeshadowPending, ForeshadowPlanted, ForeshadowHinted,
-		ForeshadowRevealed, ForeshadowPartial, ForeshadowAbandoned:
-		return true
-	}
-	return false
-}
-
-// IsResolvedStatus 报告 s 是否表示「已回收」（兼容两套 wire 值）。
-//
-// 业务代码判断「是否已回收」一律走本助手，不要写字面量比较——
-// 这样 gaea 存量（revealed）与外部导入（resolved）两条数据都判得对。
-func IsResolvedStatus(s ForeshadowStatus) bool {
-	return s == ForeshadowRevealed || s == ForeshadowResolved
-}
-
-// ForeshadowCategory 伏笔分类（对齐 MuMu schemas/foreshadow.py:23-31，7 值）。
-//
-// ★ 零破坏决策：Foreshadow.Category 的**字段类型保持 `string`**（v1 原样），
-// 不改成命名类型 `ForeshadowCategory`。原因：改成命名类型会迫使
-// `internal/analysis` 等域外消费方改动（它们直接赋 `string`），
-// 与「零破坏存量、不改 out-of-scope 代码」冲突。
-// 因此这里用**无类型字符串常量**表达值域：既可赋给 string 字段，也可比较。
-//
-// 读取需同时接受 gaea 存量 4 值（character / plot / world / relationship）与 v2 7 值。
+// ForeshadowCategory 伏笔分类（7 值）。用无类型字符串常量表达值域：
+// Foreshadow.Category 的字段类型保持 `string`（v1 原样）不改成命名类型，常量
+// 既可赋给 string 字段也可比较。存量数据兼有 gaea 4 值（character / plot /
+// world / relationship）与 v2 7 值。
 const (
 	ForeshadowIdentity     = "identity"     // 身世
 	ForeshadowMystery      = "mystery"      // 悬念
@@ -128,16 +71,6 @@ const (
 	ForeshadowSourceAnalysis ForeshadowSourceType = "analysis"
 	// ForeshadowSourceManual 手动登记（作者资产，只重置不删）。
 	ForeshadowSourceManual ForeshadowSourceType = "manual"
-)
-
-// ResolveStatus 回收时机判定（四值枚举），由 UrgencyLevel 之前的分类逻辑产出。
-type ResolveStatus string
-
-const (
-	ResolveMustNow ResolveStatus = "must_resolve_now" // 本章必须回收
-	ResolveOverdue ResolveStatus = "overdue"          // 已超期
-	ResolveNotYet  ResolveStatus = "not_yet"          // 计划在未来章，禁止提前回收
-	ResolveNoPlan  ResolveStatus = "no_plan"          // 无明确回收计划
 )
 
 // Foreshadow 伏笔追踪条目 v2。
@@ -196,37 +129,6 @@ type Foreshadow struct {
 	UpdatedAt  string `json:"updated_at,omitempty"`
 	PlantedAt  string `json:"planted_at,omitempty"`
 	ResolvedAt string `json:"resolved_at,omitempty"`
-}
-
-// ForeshadowUrgency 超期紧急度的运行时投影。
-//
-// 权威决策（spec §A5）：urgency **不落库**，由后端按「计划 vs 实际」偏差实时计算；
-// 落库需在每次章节推进后全量重写，脆。前端只渲染后端结果，不再自算章号（修正 D7）。
-type ForeshadowUrgency struct {
-	// Level 0=不紧急 1=需关注 2=急需回收 3=已超期。
-	Level int `json:"level"`
-	// RemainingChapters = 计划回收章 − 当前章（可为负）。
-	RemainingChapters int `json:"remaining_chapters"`
-	// OverdueChapters 已超期章数（未超期为 0）。
-	OverdueChapters int `json:"overdue_chapters,omitempty"`
-	// ResolveStatus 回收时机判定（must_resolve_now / overdue / not_yet / no_plan）。
-	ResolveStatus ResolveStatus `json:"resolve_status"`
-	// MustResolve 本条目是否进入「本章必须回收」集合。
-	//
-	// ★ 显式字段，不得省略：MuMu 服务层返回该键但响应模型无此字段，被静默丢弃
-	// （handoff §3-8）。gaea 必须把结果显式带出。
-	MustResolve bool `json:"must_resolve"`
-}
-
-// ForeshadowAmbiguity 按描述内容匹配到多个候选时的歧义记录。
-//
-// 权威决策（handoff §3-9 相邻约束）：引用失效时**禁止回落内容匹配**
-// （宁可漏收不可错收），因此歧义只做上报，不自动选择。
-type ForeshadowAmbiguity struct {
-	RefID      string   `json:"ref_id"`
-	Title      string   `json:"title,omitempty"`
-	Candidates []string `json:"candidates"`
-	Message    string   `json:"message"`
 }
 
 // ForeshadowFile foreshadows.json 完整结构。

@@ -1,5 +1,8 @@
 package project
 
+// 本包现役面的落盘原子性回归（writeJSON / loadJSON / fileutil.AtomicWrite）。
+// 章节读写的原子性与字节级往返用例随章节面一并删除。
+
 import (
 	"os"
 	"path/filepath"
@@ -9,31 +12,6 @@ import (
 	"github.com/gaea/gaea/internal/gaea/fileutil"
 	"github.com/gaea/gaea/internal/types"
 )
-
-func TestChapterBranchSummaryRoundTrip(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "chapters"), 0755); err != nil {
-		t.Fatal(err)
-	}
-	pm := &Manager{Dir: dir, Meta: &types.ProjectMeta{Title: "测试"}}
-	summary := &types.ChapterSummary{Title: "第3a章", Summary: "分支剧情摘要"}
-
-	if err := pm.WriteChapterBranchSummary(3, "a", summary); err != nil {
-		t.Fatal(err)
-	}
-	got, err := pm.ReadChapterBranchSummary(3, "a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Title != "第3a章" || got.Summary != "分支剧情摘要" {
-		t.Fatalf("got %+v", got)
-	}
-	if want := filepath.Join(dir, "chapters", "003a-summary.json"); pm.ChapterBranchSummaryPath(3, "a") != want {
-		t.Fatalf("path = %s, want %s", pm.ChapterBranchSummaryPath(3, "a"), want)
-	}
-}
-
-// ── T6-7.3 落盘原子化 ──────────────────────────────────────
 
 // assertNoTempLeftovers 断言目录内没有原子写遗留的临时文件。
 // 兼容两代命名：fileutil.AtomicWrite 的 <base>.<rand>.tmp（收敛建制）
@@ -139,58 +117,4 @@ func TestWriteFileAtomicCreatesMissingParent(t *testing.T) {
 		t.Fatalf("写入结果不符: err=%v data=%q", err, got)
 	}
 	assertNoTempLeftovers(t, filepath.Join(dir, "no-such-dir"))
-}
-
-// TestWriteChapterAtomicReplaces 章节写入走原子路径：覆盖写生效、可回读、无残留
-func TestWriteChapterAtomicReplaces(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "chapters"), 0755); err != nil {
-		t.Fatal(err)
-	}
-	pm := &Manager{Dir: dir}
-	if err := pm.WriteChapter(2, "旧章节内容"); err != nil {
-		t.Fatal(err)
-	}
-	if err := pm.WriteChapter(2, "新章节内容"); err != nil {
-		t.Fatal(err)
-	}
-	got, err := pm.ReadChapter(2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "新章节内容" {
-		t.Fatalf("章节内容不符: %q", got)
-	}
-	assertNoTempLeftovers(t, filepath.Join(dir, "chapters"))
-}
-
-// TestWriteChapterByteRoundtrip 阶段八 8.3「正文永不压缩」口径：章节正文写入
-// 与读回必须字节级一致（含多字节中文/换行/零宽字符），任何截断或规范化都是
-// 违约——摘要/合账是视图，原文是唯一事实源。
-func TestWriteChapterByteRoundtrip(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "chapters"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	pm := &Manager{Dir: dir}
-	content := "第一行：他望着窗外的雨。\n\n　　第二行（全角空格缩进）。「引号」——破折号……\n\u200b零宽空格不删除\t制表符\n" +
-		strings.Repeat("长段落填充。", 500)
-	if err := pm.WriteChapter(7, content); err != nil {
-		t.Fatalf("写章节: %v", err)
-	}
-	got, err := pm.ReadChapter(7)
-	if err != nil {
-		t.Fatalf("读章节: %v", err)
-	}
-	if got != content {
-		t.Fatalf("章节正文应字节级往返一致: got %d runes, want %d runes", len([]rune(got)), len([]rune(content)))
-	}
-	// 分支变体同口径
-	if err := pm.WriteChapterBranch(7, "a", content); err != nil {
-		t.Fatalf("写分支章节: %v", err)
-	}
-	bg, err := pm.ReadChapterBranch(7, "a")
-	if err != nil || bg != content {
-		t.Fatalf("分支章节应字节级往返一致: %v", err)
-	}
 }
