@@ -251,3 +251,24 @@ func TestValidateSpec_ErrorCapIs30(t *testing.T) {
 		t.Fatalf("errors = %d, want 30", len(r.Errors))
 	}
 }
+
+// GA8-04（2026-12-06）：chart 是 oneOfRequired（data/series 至少其一，guard
+// 修复层口径）——旧手抄必填表把它写成必有 data，series-only 合法规格被误拒；
+// 同时新进必填表的类型缺 vendor 必填字段现在必须被拦（此前 Go 不查）。
+func TestValidateSpec_ChartOneOfRequiredAndVendorRequiredFields(t *testing.T) {
+	if r := ValidateSpec(`{"items":[{"type":"chart","series":[{"label":"s","data":[{"label":"1月","value":1}]}]}]}`); !r.OK {
+		t.Errorf("series-only chart 应通过: %v", r.Errors)
+	}
+	if r := ValidateSpec(`{"items":[{"type":"chart","data":[{"label":"1月","value":1}]}]}`); !r.OK {
+		t.Errorf("data-only chart 应通过: %v", r.Errors)
+	}
+	if r := ValidateSpec(`{"items":[{"type":"chart","kind":"bars"}]}`); r.OK {
+		t.Error("data 与 series 都缺应报错")
+	}
+	if r := ValidateSpec(`{"items":[{"type":"image","caption":"没给 src"}]}`); r.OK {
+		t.Error("image 缺 src 应报错（GA8-04 前 Go 不查）")
+	}
+	if r := ValidateSpec(`{"items":[{"type":"image","src":"/genui-media/a.png"}]}`); !r.OK {
+		t.Errorf("image 带 src 应通过: %v", r.Errors)
+	}
+}

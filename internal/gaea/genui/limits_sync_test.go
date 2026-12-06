@@ -82,8 +82,8 @@ func parseVendorTypes(t *testing.T) map[string]bool {
 	if rawStart < 0 || rawEnd < 0 {
 		t.Fatal("vendor schema.ts 结构变了：找不到 RAW_COMPONENT_SCHEMAS 边界")
 	}
-	keyRe := regexp.MustCompile(`(?m)^  ([a-z][a-z-]*): (?:\{|schema\()`)
-	caseRe := regexp.MustCompile(`case '([a-z][a-z-]*)': \{`)
+	keyRe := regexp.MustCompile(`(?m)^  ([a-z][a-z0-9-]*): (?:\{|schema\()`)
+	caseRe := regexp.MustCompile(`case '([a-z][a-z0-9-]*)': \{`)
 	for _, m := range keyRe.FindAllStringSubmatch(rawSrc[rawStart:rawStart+rawEnd], -1) {
 		out[m[1]] = true
 	}
@@ -224,5 +224,76 @@ func TestChartSeriesPointsAlsoLimited(t *testing.T) {
 	raw := `{"type":"chart","data":[{"label":"a","value":1}],"series":[{"label":"s","data":` + pts + `}]}`
 	if r := ValidateSpec(raw); r.OK {
 		t.Fatal("series[].data 超限应判非法")
+	}
+}
+
+// parseVendorRequired 从 vendor schema.ts 的 RAW_COMPONENT_SCHEMAS 块解析
+// 各条目 schema([...]) 首参（必填字段），与 scripts/sync-dsh-genui.mjs --go
+// 的解析同逻辑：条目名匹配「两空格缩进 + : schema(」，必填数组内只有字符串
+// 字面量，取 schema( 之后第一个 `]`；m.index 是块内偏移，`]` 也在块内找。
+func parseVendorRequired(t *testing.T) map[string][]string {
+	t.Helper()
+	rawBytes, err := os.ReadFile(vendorSchemaTSPath)
+	if err != nil {
+		t.Fatalf("读取 vendor schema.ts: %v", err)
+	}
+	rawSrc := string(rawBytes)
+	start := strings.Index(rawSrc, "const RAW_COMPONENT_SCHEMAS")
+	end := strings.Index(rawSrc[start:], "\n}")
+	if start < 0 || end < 0 {
+		t.Fatal("vendor schema.ts 结构变了：找不到 RAW_COMPONENT_SCHEMAS 边界")
+	}
+	block := rawSrc[start : start+end]
+	entryRe := regexp.MustCompile(`(?m)^  '?([a-zA-Z][a-zA-Z0-9-]*)'?: schema\(`)
+	fieldRe := regexp.MustCompile(`'([a-zA-Z0-9-]+)'`)
+	out := map[string][]string{}
+	for _, m := range entryRe.FindAllStringSubmatchIndex(block, -1) {
+		name := block[m[2]:m[3]]
+		from := m[1]
+		close := strings.Index(block[from:], "]")
+		if close < 0 {
+			t.Fatalf("vendor schema.ts 结构变了：%s 的必填数组找不到收口", name)
+		}
+		arr := block[from : from+close]
+		for _, f := range fieldRe.FindAllStringSubmatch(arr, -1) {
+			out[name] = append(out[name], f[1])
+		}
+	}
+	return out
+}
+
+// TestGenuiRequiredFieldsSync 必填表逐 type 对账（2026-12 审计 GA8-04）：
+// limits.go 的 requiredFields 必须与 vendor schema([...]) 首参完全一致；
+// vendor 有而表里没有的 type 只允许 oneOfRequired 手工段登记的（chart）。
+func TestGenuiRequiredFieldsSync(t *testing.T) {
+	vendor := parseVendorRequired(t)
+	nonEmpty := map[string][]string{}
+	for typ, req := range vendor {
+		if len(req) > 0 {
+			nonEmpty[typ] = req
+		}
+	}
+	if len(nonEmpty) < 50 {
+		t.Fatalf("vendor 必填条目解析过少（%d 条）——结构核对", len(nonEmpty))
+	}
+	for typ, req := range nonEmpty {
+		got, ok := requiredFields[typ]
+		if !ok {
+			t.Errorf("vendor 必填的 %s 不在 requiredFields", typ)
+			continue
+		}
+		if strings.Join(got, ",") != strings.Join(req, ",") {
+			t.Errorf("%s 必填不一致：go=%v vendor=%v", typ, got, req)
+		}
+	}
+	for typ := range requiredFields {
+		if _, ok := nonEmpty[typ]; !ok {
+			t.Errorf("requiredFields 的 %s 在 vendor 里必填为空或不存在", typ)
+		}
+	}
+	for typ := range oneOfRequired {
+		if len(vendor[typ]) != 0 {
+			t.Errorf("oneOfRequired 的 %s 在 vendor 里已有必填首参，手工段应删", typ)
+		}
 	}
 }

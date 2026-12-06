@@ -5,7 +5,9 @@ package genui
 // 两个消费方共用这张表：①校验器报「缺少必填字段」时附上对应示例，模型照着改即可
 // （2026-11-24 实弹：callout 缺 content 只能靠报错才知道必填）；②手册 handbook.md 的
 // 必填字段表——由 TestHandbookExamplesInSync 保证与这里逐字一致，改这里必须同步改手册。
-// 字段形态以 frontend/src/genui/spec.ts 为准；只列必填字段与一两个最常用的可选字段。
+// 必填清单的真相源是 limits.go 的 requiredFields（sync-dsh-genui.mjs --go 从
+// vendor schema.ts 生成）；这里只列必填字段与一两个最常用的可选字段，
+// TestHandbookExamplesInSync 保证表里每个类型都有示例且示例过校验。
 
 var minimalExample = map[string]string{
 	"text":      `{"type":"text","content":"一句话"}`,
@@ -42,6 +44,36 @@ var minimalExample = map[string]string{
 	"textarea":  `{"type":"textarea","label":"备注","rows":4,"action":"note","id":"note"}`,
 	"submit":    `{"type":"submit","label":"交卷","groups":["q1"],"resetAction":"redo"}`,
 	"quiz":      `{"type":"quiz","question":"首都是？","options":[{"label":"北京","correct":true,"feedback":"对"},{"label":"上海"}]}`,
+
+	// —— 2026-12 审计 GA8-04：必填表改由 vendor 生成后新进表的类型 ——
+	"audio":             `{"type":"audio","src":"/genui-media/alert.mp3"}`,
+	"breadcrumb":        `{"type":"breadcrumb","items":["首页","项目","详情"]}`,
+	"carousel":          `{"type":"carousel","items":[{"type":"text","content":"第一页"}]}`,
+	"image-group":       `{"type":"image-group","items":[{"src":"/genui-media/a.png","caption":"图一"}]}`,
+	"editor":            `{"type":"editor","id":"summary","value":"正文"}`,
+	"entity-card":       `{"type":"entity-card","name":"三号降水井","metadata":[{"label":"深度","value":"12m"}]}`,
+	"x-post":            `{"type":"x-post","author":{"name":"某用户"},"posts":[{"text":"第一条"}]}`,
+	"linkedin-post":     `{"type":"linkedin-post","author":{"name":"某用户"},"text":"正文"}`,
+	"popover":           `{"type":"popover","label":"点我","content":"浮层内容"}`,
+	"choices":           `{"type":"choices","prompt":"选一个方案","items":[{"label":"方案甲"},{"label":"方案乙"}]}`,
+	"compare":           `{"type":"compare","before":{"src":"/genui-media/before.png"},"after":{"src":"/genui-media/after.png"}}`,
+	"diagram":           `{"type":"diagram","nodes":[{"id":"a","label":"挖土"}]}`,
+	"file-tree":         `{"type":"file-tree","items":[{"name":"src","children":[{"name":"main.ts"}]}]}`,
+	"blocks":            `{"type":"blocks","rows":[{"label":"周一","cells":["早班","晚班"]}]}`,
+	"icon":              `{"type":"icon","name":"check"}`,
+	"image":             `{"type":"image","src":"/genui-media/site.png","caption":"现场照片"}`,
+	"link":              `{"type":"link","label":"打开文档","href":"/genui-media/doc.pdf"}`,
+	"map":               `{"type":"map","locations":[{"id":"l1","label":"仓库","coordinates":[116.4,39.9]}]}`,
+	"mermaid":           `{"type":"mermaid","code":"graph TD;A-->B"}`,
+	"svg":               `{"type":"svg","code":"<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'></svg>"}`,
+	"visual":            `{"type":"visual","html":"<p>一段自定义 HTML</p>"}`,
+	"plot":              `{"type":"plot","series":[{"expr":"sin(x)"}]}`,
+	"segmented-control": `{"type":"segmented-control","options":["日","周","月"]}`,
+	"hero":              `{"type":"hero","title":"大标题"}`,
+	"gantt":             `{"type":"gantt","rows":[{"label":"主体施工","start":"2026-12-07","end":"2026-12-20"}]}`,
+	"schedule":          `{"type":"schedule","axis":{"start":"2026-12-07","end":"2026-12-08"},"rows":[{"label":"全天","start":"09:00","end":"18:00"}]}`,
+	"scene3d":           `{"type":"scene3d","meshes":[{"shape":"box"}]}`,
+	"video":             `{"type":"video","src":"/genui-media/demo.mp4"}`,
 }
 
 // MinimalExample 某组件类型的最小可用示例；没有登记的返回空串。

@@ -225,18 +225,43 @@ if (process.argv.includes('--go')) {
   if (rawStart < 0 || rawEnd < 0) fail('vendor schema.ts 结构变了：找不到 RAW_COMPONENT_SCHEMAS 边界')
   const types = new Set()
   // RAW 条目有两种形态：多行 `name: {` 与单行 `name: schema(...)`（divider/spacer/schedule 等）
-  for (const m of schemaTs.slice(rawStart, rawEnd).matchAll(/^  ([a-z][a-z-]*): (?:\{|schema\()/gm)) types.add(m[1])
-  for (const m of guardTs.matchAll(/case '([a-z][a-z-]*)': \{/g)) types.add(m[1])
+  for (const m of schemaTs.slice(rawStart, rawEnd).matchAll(/^  ([a-z][a-z0-9-]*): (?:\{|schema\()/gm)) types.add(m[1])
+  for (const m of guardTs.matchAll(/case '([a-z][a-z0-9-]*)': \{/g)) types.add(m[1])
   const typeList = [...types].sort()
   if (typeList.length < 55) fail(`vendor types 解析过少（${typeList.length} 个）——结构核对`)
 
+  // 等号对齐由生成器做（列宽=最长常量名）：再生输出即 gofmt-clean，
+  // 不必每次再生后手跑 gofmt。
+  const nameWidth = Math.max(...limitEntries.map(([n]) => n.length))
   const goConstants = limitEntries
-    .map(([name, value]) => `\t${name} = ${value}`)
+    .map(([name, value]) => `\t${name.padEnd(nameWidth)} = ${value}`)
     .join('\n')
   const goLimitsRows = limitEntries
     .map(([name]) => `\t{"${name}", ${name}},`)
     .join('\n')
-  const goTypes = typeList.map(t => `\t"${t}": true,`).join('\n')
+  const typeWidth = Math.max(...typeList.map(t => t.length))
+  const goTypes = typeList.map(t => `\t"${t}":${' '.repeat(typeWidth - t.length + 1)}true,`).join('\n')
+
+  // RAW 条目 schema([...]) 首参 = 该组件的必填字段（机器可读；2026-12 审计
+  // GA8-04：此前 Go 侧 requiredFields 手抄 27 个 type，vendor 标了必填而 Go
+  // 不查的 30 个漏网，模型会把合法规格判缺字段、又把缺 src 的图判 OK）。
+  // 多行数组内只有字符串字面量，取 schema( 之后第一个 `]` 即数组收口。
+  // 注意 m.index 是 slice 内偏移，找 `]` 必须也在 slice 内找。
+  const rawBlock = schemaTs.slice(rawStart, rawEnd)
+  const requiredEntries = []
+  for (const m of rawBlock.matchAll(/^  '?([a-zA-Z][a-zA-Z0-9-]*)'?: schema\(/gm)) {
+    const from = m.index + m[0].length
+    const close = rawBlock.indexOf(']', from)
+    if (close < 0) fail(`vendor schema.ts 结构变了：${m[1]} 的必填数组找不到收口`)
+    const req = [...rawBlock.slice(from, close).matchAll(/'([a-zA-Z0-9-]+)'/g)].map(x => x[1])
+    if (req.length) requiredEntries.push([m[1], req])
+  }
+  requiredEntries.sort((a, b) => (a[0] < b[0] ? -1 : 1))
+  if (requiredEntries.length < 50) fail(`vendor 必填条目解析过少（${requiredEntries.length} 条）——结构核对`)
+  const reqWidth = Math.max(...requiredEntries.map(([t]) => t.length))
+  const goRequired = requiredEntries
+    .map(([t, req]) => `\t"${t}":${' '.repeat(reqWidth - t.length + 1)}{${req.map(f => `"${f}"`).join(', ')}},`)
+    .join('\n')
 
   const goSrc = `package genui
 
@@ -257,9 +282,17 @@ ${goConstants}
 )
 
 // nodeTypes 与 vendor GENUI_NATIVE_TYPES + guard 修复 case 同源
-//（未知 type 的最终裁决权在 vendored 渲染器，本表只做结构校验闸）。
+// （未知 type 的最终裁决权在 vendored 渲染器，本表只做结构校验闸）。
 var nodeTypes = map[string]bool{
 ${goTypes}
+}
+
+// requiredFields 与 vendor RAW_COMPONENT_SCHEMAS 各条目 schema([...]) 首参
+// 同源（必填字段机器可读）。首参为空的组件（chart/arrow/divider…）不进表：
+// chart 的 data/series「至少其一」在 validate.go 的 oneOfRequired 手工段
+// （guard 修复层口径，审计 GA8-04）。
+var requiredFields = map[string][]string{
+${goRequired}
 }
 
 // LimitEntry 是上限常量的机器可读条目。
@@ -287,7 +320,7 @@ func NodeTypeList() []string {
 `
   const goFile = path.join(repoRoot, 'internal', 'gaea', 'genui', 'limits.go')
   fs.writeFileSync(goFile, goSrc.replace('package genui\n', 'package genui\n\nimport "sort"\n'))
-  console.log(`sync-dsh-genui --go: OK · ${limitEntries.length} 上限 + ${typeList.length} type → internal/gaea/genui/limits.go`)
+  console.log(`sync-dsh-genui --go: OK · ${limitEntries.length} 上限 + ${typeList.length} type + ${requiredEntries.length} 必填 → internal/gaea/genui/limits.go`)
 }
 
 // ── 8. --skill：SKILL.md 裁切 → internal/gaea/genui/handbook.md ──

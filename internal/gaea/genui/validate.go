@@ -346,37 +346,13 @@ func utf16Len(s string) int {
 	return len(utf16.Encode([]rune(s)))
 }
 
-// requiredFields 每个组件的必填字段（以 frontend/src/genui/spec.ts 为准）。表里出现的
-// 每个类型都必须在 examples.go 登记最小可用示例（TestHandbookExamplesInSync 把关）。
-var requiredFields = map[string][]string{
-	"text":      {"content"},
-	"row":       {"items"},
-	"col":       {"items"},
-	"grid":      {"items"},
-	"card":      {"items"},
-	"accordion": {"items"},
-	// spec.ts/guard.ts：tabs 由 tabs:[{label,items}] 承载，顶层没有 items。
-	"tabs":     {"tabs"},
-	"stat":     {"label", "value"},
-	"badge":    {"label"},
-	"progress": {"value"},
-	"keyvalue": {"pairs"},
-	"table":    {"columns", "rows"},
-	"timeline": {"items"},
-	"callout":  {"content"},
-	"steps":    {"steps"},
-	"avatar":   {"name"},
-	"copy":     {"text"},
-	"chart":    {"data"},
-	"code":     {"code"},
-	"json":     {"value"},
-	"diff":     {"diffs"},
-	"button":   {"label"},
-	"checkbox": {"label"},
-	"switch":   {"label"},
-	"select":   {"options"},
-	"radio":    {"options"},
-	"quiz":     {"question", "options"},
+// oneOfRequired 条件必填：vendor schema 首参为空、由 guard 修复层按「至少
+// 其一」裁决的组件。chart 是唯一一例——schema.ts 首参空，guard.ts 明确
+// series-only 合法；旧手抄表把它写成必有 data，模型的 series-only 合法规格
+// 会被误拒、缺数据的图反被放行（2026-12 审计 GA8-04 实证）。vendor schema
+// 首参非空的必填表在 limits.go（sync-dsh-genui.mjs --go 生成）。
+var oneOfRequired = map[string][]string{
+	"chart": {"data", "series"},
 }
 
 func (v *validator) checkRequired(path, typ string, obj map[string]any) {
@@ -394,6 +370,21 @@ func (v *validator) checkRequired(path, typ string, obj map[string]any) {
 	if len(missing) > 0 {
 		if ex := MinimalExample(typ); ex != "" {
 			v.add(path, fmt.Sprintf("%s 最小可用示例：%s", typ, ex))
+		}
+	}
+	if fields, ok := oneOfRequired[typ]; ok {
+		present := false
+		for _, key := range fields {
+			if _, has := obj[key]; has {
+				present = true
+				break
+			}
+		}
+		if !present {
+			v.add(path, fmt.Sprintf("%s 缺少必填字段 %s 之一", typ, strings.Join(fields, " / ")))
+			if ex := MinimalExample(typ); ex != "" {
+				v.add(path, fmt.Sprintf("%s 最小可用示例：%s", typ, ex))
+			}
 		}
 	}
 	if cols, ok := obj["cols"]; ok && typ == "grid" {
