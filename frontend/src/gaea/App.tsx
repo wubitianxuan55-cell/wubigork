@@ -161,7 +161,7 @@ export default function App() {
   } = useController();
   const t = useT();
   const { locale } = useI18n();
-  const { permLevel, setPermLevel, thinkLevel, handleThinkLevelChange, switchingModel, switchModel } = useModeManager(ctrlSetPermLevel, setModel);
+  const { permLevel, setPermLevel, thinkLevel, handleThinkLevelChange, switchingModel, switchModel } = useModeManager(ctrlSetPermLevel, setModel, state.meta?.permLevel);
   // 办公运行模式（2026-11-21 众神殿 pan_1795202763988 终案）：视图快照
   // {configured, active, hide, extras}。切换=登记默认档（后端零重建）；
   // configured≠active 时参数面板提示「新会话生效」。新建会话/断线重连后

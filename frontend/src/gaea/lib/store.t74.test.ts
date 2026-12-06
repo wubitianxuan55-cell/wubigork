@@ -289,6 +289,76 @@ describe("useController 写路径失败可见化（T7-4）", () => {
     expect(noticeText()).toContain("切换权限级别失败");
   });
 
+  // 2026-12-06 审计 FE5-01：权限条的真相是引擎（meta.permLevel）。切换成功才重拉
+  // meta；新会话把级别复位为 ask、恢复存档按快照设级（controller_session.go），两处
+  // 之后都要重拉——此前界面本地翻转、从不回读，显示与引擎实况脱节。
+  it("setPermLevel 成功：重拉 meta，权限条读引擎实况", async () => {
+    const f = facade();
+    let engineLevel = "ask";
+    f.GaeaSetPermLevel = vi.fn(async (level: string) => { engineLevel = level; });
+    f.GaeaMeta = vi.fn(async () => ({ label: "Hephaestus", ready: true, eventChannel: "gaea-event", cwd: "C:/ws", permLevel: engineLevel }));
+    inject(f);
+    const { result } = renderHook(() => useController());
+    await flush();
+    await act(async () => { await result.current.refreshMeta(); });
+    await flush();
+    expect(useStore.getState().meta?.permLevel).toBe("ask");
+
+    act(() => { void result.current.setPermLevel("yolo"); });
+    await flush();
+    await flush();
+    expect(useStore.getState().meta?.permLevel).toBe("yolo");
+  });
+
+  it("setPermLevel 被引擎拒绝：不重拉 meta，级别不变", async () => {
+    const f = facade();
+    const engineLevel = "ask";
+    f.GaeaSetPermLevel = vi.fn(async () => { throw new Error("回合进行中不能切换权限级别"); });
+    f.GaeaMeta = vi.fn(async () => ({ label: "Hephaestus", ready: true, eventChannel: "gaea-event", cwd: "C:/ws", permLevel: engineLevel }));
+    inject(f);
+    const { result } = renderHook(() => useController());
+    await flush();
+    await act(async () => { await result.current.refreshMeta(); });
+    await flush();
+    const pullsBefore = (f.GaeaMeta as ReturnType<typeof vi.fn>).mock.calls.length;
+
+    act(() => { void result.current.setPermLevel("yolo"); });
+    await flush();
+    await flush();
+
+    expect(useStore.getState().meta?.permLevel).toBe("ask");
+    expect((f.GaeaMeta as ReturnType<typeof vi.fn>).mock.calls.length).toBe(pullsBefore);
+    expect(noticeText()).toContain("回合进行中不能切换权限级别");
+  });
+
+  it("newSession / resumeSession 之后重拉 meta：权限条跟随引擎复位与快照", async () => {
+    const f = facade();
+    let engineLevel = "yolo";
+    f.GaeaNewSession = vi.fn(async () => { engineLevel = "ask"; }); // 新会话复位为 ask
+    f.GaeaResumeSession = vi.fn(async () => { engineLevel = "auto"; }); // 恢复存档按快照设级
+    f.GaeaSessionStats = vi.fn(async () => undefined); // 恢复流程会回填会话统计
+    f.GaeaListSessions = vi.fn(async () => []);
+    f.GaeaListProjectSessions = vi.fn(async () => []);
+    f.GaeaMeta = vi.fn(async () => ({ label: "Hephaestus", ready: true, eventChannel: "gaea-event", cwd: "C:/ws", permLevel: engineLevel }));
+    inject(f);
+    const { result } = renderHook(() => useController());
+    await flush();
+    engineLevel = "yolo"; // 挂载时的自动新建会话已过；模拟用户此前把级别切到了 yolo
+    await act(async () => { await result.current.refreshMeta(); });
+    await flush();
+    expect(useStore.getState().meta?.permLevel).toBe("yolo");
+
+    await act(async () => { await result.current.newSession(); });
+    await flush();
+    await flush();
+    expect(useStore.getState().meta?.permLevel).toBe("ask"); // 修前：界面仍显示 yolo
+
+    await act(async () => { await result.current.resumeSession("C:/ws/.gaea/sessions/a.jsonl"); });
+    await flush();
+    await flush();
+    expect(useStore.getState().meta?.permLevel).toBe("auto"); // 修前：界面仍显示 ask
+  });
+
   it("newSession 失败：提示且不重置界面", async () => {
     const f = facade();
     f.GaeaNewSession = vi.fn(async () => { throw new Error("session boom"); });

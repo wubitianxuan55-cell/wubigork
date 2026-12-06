@@ -168,7 +168,7 @@ export default function App() {
   } = useController();
   const t = useT();
   const { locale } = useI18n();
-  const { permLevel, setPermLevel, thinkLevel, handleThinkLevelChange, switchingModel, switchModel } = useModeManager(ctrlSetPermLevel, setModel);
+  const { permLevel, setPermLevel, thinkLevel, handleThinkLevelChange, switchingModel, switchModel } = useModeManager(ctrlSetPermLevel, setModel, state.meta?.permLevel);
   const { histView, setHistView, capsOpen, setCapsOpen, anyOpen, closeTopmost } = useDrawers();
   // 记忆面板自取自存（2026-11-29 记忆体系从零重建）：视图快照不再进 App 层。
   const { sidebarSessions, sidebarQuery, setSidebarQuery, newSessionDone, refreshSessions, startNewSession, handleResumeSession, handleDeleteSession, handleRenameSession, projectGroups, projectGroupsLoaded, refreshProjectGroups } = useSessionManager(newSession, listSessions, listProjectSessions, resumeSession, deleteSession, renameSession, (msg) => toast.show(msg, "warn"));

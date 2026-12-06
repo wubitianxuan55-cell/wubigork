@@ -54,6 +54,12 @@ export function useTurnActions(dispatch: (a: Action) => void, store: { getState:
       .then(() => dispatch({ type: "clearAsk" }))
       .catch((err) => failWrite(dispatch, "回答提交", err));
   }, [dispatch]);
-  const setPermLevel = useCallback((level: string) => { app.SetPermLevel(level).catch((err) => failWrite(dispatch, "切换权限级别", err)); }, [dispatch]);
+  // 引擎接受后才重拉 meta（权限条读 meta.permLevel，单一真相是引擎）；回合进行中
+  // 被拒等失败只可见化、不翻（2026-12-06 审计 FE5-01：此前界面先翻转再吞错）。
+  const setPermLevel = useCallback((level: string): Promise<void> =>
+    app.SetPermLevel(level)
+      .then(() => app.Meta())
+      .then((meta) => dispatch({ type: "meta", meta }))
+      .catch((err) => failWrite(dispatch, "切换权限级别", err)), [dispatch]);
   return { send, steer, cancel, approve, answerQuestion, setPermLevel };
 }

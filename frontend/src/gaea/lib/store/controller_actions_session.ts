@@ -14,16 +14,24 @@ import type { HistoryMessage, ProjectGroup, SessionMeta } from "../types";
 import { failWrite, logBridgeError } from "./controller_actions_memory";
 
 export function useSessionActions(dispatch: (a: Action) => void, loadItemsFoldedFirst: () => Promise<void>) {
+  // 新会话把权限级别复位为 ask、恢复存档按快照设级（controller_session.go）：
+  // 两处之后都重拉 meta，权限条才跟得上引擎实况（2026-12-06 审计 FE5-01）。
+  const refreshMetaAfterSwitch = useCallback(() => {
+    app.Meta()
+      .then((meta) => dispatch({ type: "meta", meta }))
+      .catch((err) => logBridgeError("session switch Meta", err));
+  }, [dispatch]);
   const newSession = useCallback(async () => {
     try {
       await app.NewSession();
       dispatch({ type: "reset" });
       resetEventSync(); // v4.26：新会话事件 seq 从 1 重新单调递增，补拉防线基线归零
+      refreshMetaAfterSwitch();
     } catch (err) {
       // 新建失败不重置界面（后端会话未切换），给出可见提示。
       failWrite(dispatch, "新建会话", err);
     }
-  }, [dispatch]);
+  }, [dispatch, refreshMetaAfterSwitch]);
   const listSessions = useCallback((): Promise<SessionMeta[]> =>
     app.ListSessions().catch((err) => { logBridgeError("listSessions", err); return [] as SessionMeta[]; }), []);
   const listProjectSessions = useCallback((): Promise<ProjectGroup[]> =>
@@ -46,11 +54,12 @@ export function useSessionActions(dispatch: (a: Action) => void, loadItemsFolded
     });
     dispatch({ type: "reset" });
     resetEventSync(); // v4.26：恢复会话同样归零 seq 基线
+    refreshMetaAfterSwitch();
     await loadItemsFoldedFirst(); // §8-5：折叠快照优先（日志序 id），History 保底
     // 恢复后回填会话级派生统计（成本/用量历史，评审缺陷 11 根治）
     void fetchSessionStats(path);
     app.ContextUsage().then(c => dispatch({ type: "context", context: c })).catch((err) => logBridgeError("resumeSession ContextUsage", err));
-  }, [dispatch, loadItemsFoldedFirst, fetchSessionStats]);
+  }, [dispatch, loadItemsFoldedFirst, fetchSessionStats, refreshMetaAfterSwitch]);
   const archiveSession = useCallback((path: string) => app.ArchiveSession(path).catch((err) => failWrite(dispatch, "归档会话", err)), [dispatch]);
   const unarchiveSession = useCallback((path: string): Promise<string> => app.UnarchiveSession(path).catch((err) => { failWrite(dispatch, "取消归档", err); return ""; }), [dispatch]);
   const pinSession = useCallback((path: string, pinned: boolean) => app.PinSession(path, pinned).catch((err) => failWrite(dispatch, "更新固定状态", err)), [dispatch]);
