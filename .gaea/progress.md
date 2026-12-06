@@ -1,3 +1,11 @@
+## 2026-12-06 插件专夹：plugins/ 落地（86bf4d8f，未 push）
+
+- **用户令**：「gaea 直接连接的这 3 个插件放置在工作空间利于管理，不要放到外面」+「上下文，genui，右侧面板 3 个插件也放回工作空间」+「新建一个插件文件夹专门存放插件，后续增加的插件也统一放在这里」。gaea 直连的上游插件克隆自 `C:/AI/re` 迁回仓内专夹 `plugins/`。
+- **迁入三个**：`dsh-context`（上下文洞察，HEAD 5d8f87c）、`dsh-genui`（GenUI 渲染内核，HEAD dbc4d87，4 个既有脏文件随迁）、`dsh-plugin-better-sidebar-plugin-office`（Office 增强包源码树，分支 gae/xlsx-style-fidelity @ 751c37a）。git 树完好；fork 的 node_modules junction 指向 DSH profile 的**绝对路径**，搬移不受影响；`C:/AI/re` 三目录已清，迁移表登记在其 README §六第三批。
+- **audio / video 两个预览插件无克隆可搬**：它们是 npm 原包（`sync-dsh-preview-plugins.mjs` 从 DSH web profile 原样拷贝），成品 bundle 与 LICENSE 已在仓内 `frontend/public/vendor/dsh-preview-plugins/`。
+- **仓库侧同步（8 文件，`86bf4d8f`）**：三个 sync 脚本默认路径、`frontend/src/genui/vendor.meta.json`、`preview-plugins.meta.json` 的 sourceTree、「上游插件」面板 `vendorPlugins.ts` 的 clonePath 改指 `C:/AI/wubigrok/plugins/…`；`.gitignore` 加 `/plugins/`；`AGENTS.md` 数据落盘规则补专夹例外——**后续新增的 gaea 插件克隆一律放 `plugins/`，不放 `C:/AI/re`**。
+- **坑（迁移排障全程）**：两个目录搬不动，层层排查——先杀残留构建进程（前一会话遗留在 fork `work/build-baseline` 里的 vitest 44272/27100 与无路径的 `pnpm test` 47856）；PEB 读全量进程 CWD 无命中；Sysinternals handle64（live.sysinternals.com 直下）查句柄无命中；junction 对照实验排除目录含 junction 因素；最终 genui 是误读（原地改名探针其实已成功，目录成了 `dsh-genui-x`），fork 的锁在杀掉**另一会话的持久 bash 链**（11996→24956）后随时间释放。Git Bash 杀进程要 `taskkill //PID` 双斜杠。
+- **验证**：`sync-dsh-preview-plugins --check` 过（3 插件 office 0.2.0 / audio 0.1.0 / video 0.1.5）；新路径存在性 + .git 完好性逐个核过；docs 守卫 OK；`plugins/` 确认被 git 忽略。
 ## 2026-12-06 右栏梳理第二批：余项清账（已提交 bb5e7716 + 干净树打包，未装机 / 未 push）
 
 - **用户令**：「继续系统性梳理一遍右侧面板，优化完善细节，补充未完成的数据映射等」。承接同日凌晨落地批的「余项」清单，逐项回源上游 0.33.0 源码（`C:\AI\re\dsh-better-sidebar\work\npm-0.33.0\extracted\package`）核锚点后落地；全部在主树工作区，**未提交 / 未打包 / 未装机 / 未 push**（等用户令）。
