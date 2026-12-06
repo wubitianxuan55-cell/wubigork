@@ -40,7 +40,7 @@ func TestWorkspaceBindsEveryWorkDirTool(t *testing.T) {
 // workDirFieldOf 取工具实例（值或指针）上的字符串字段 workDir。
 func workDirFieldOf(x any) (string, bool) {
 	v := reflect.ValueOf(x)
-	if v.Kind() == reflect.Ptr {
+	if v.Kind() == reflect.Pointer {
 		if v.IsNil() {
 			return "", false
 		}
@@ -58,7 +58,7 @@ func workDirFieldOf(x any) (string, bool) {
 
 func baseTypeOf(x any) reflect.Type {
 	t := reflect.TypeOf(x)
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	return t

@@ -17,10 +17,12 @@ linters:
         - (io.Closer).Close
   exclusions:
     paths:
+      # frontend 排除的是 node_modules/flatted/golang 那个落在主模块 ./... 里的第三方
+      # 包；dist / build 是构建产物目录。novels（小说板块，2026-11-15 退役）的排除项
+      # 2026-12-06 审计摘掉——目录里没有 Go 文件。
       - frontend
       - dist
       - build
-      - novels
     rules:
       # 测试文件：清理路径的 Close/Remove/Setenv 不值得逐个断言（2026-09-27 口径落档）。
       - path: _test\.go$
