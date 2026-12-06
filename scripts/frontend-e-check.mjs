@@ -4,8 +4,9 @@
  *  - E16: QUICK_REPLIES 常量化必须在模块顶层（合并后指向 ChatPage，不得插进组件体内）
  *  - E22: 降级态必须禁用 AI 控制台自定义入场动画
  *  - E23: WebView2 rAF 帧率降级（main.tsx 检测 + index.css antd motion 禁用）
- *  - E24: 记忆中枢 3D 图谱必须用 3d-force-graph（误装底层库会白屏）
- *  - E25: 聊天×轻语合并不变量（单一入口 ChatSend / localStorage 迁移 / 菜单无独立轻语）
+ *  - E24: 记忆中枢网络视图挂载 + 3D 脑舞台的 three 依赖声明（缺依赖会白屏）
+ *  - E25: 聊天×轻语合并不变量（单一入口 ChatSend / localStorage 迁移 / 菜单无独立轻语 /
+ *         QUICK_REPLIES 单源）
  *  - E26: 壳层空间切换=纯导航（1B 拍板 2026-09-10：switchSpace 零桥接，不打断在跑的活）
  *  - E27: Go 绑定面变参禁令（v4.237 定论：Wails v2.13 变参绑定不可用——unmarshal/reflect 双口径矛盾，静默坏死）
  *
@@ -16,13 +17,23 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const read = (rel) => readFileSync(path.join(root, rel), "utf8");
-
 let failed = false;
 const ok = (msg) => console.log(`   PASS ${msg}`);
 const bad = (msg) => {
   failed = true;
   console.error(`   FAIL ${msg}`);
+};
+
+// 读不到文件记一条带路径的 FAIL 并返回空串，不让异常打断整份守卫。
+// 2026-11-29 记忆中枢重做删了 GraphView.tsx，E24 的 readFileSync 直接 ENOENT 崩溃，
+// E25–E27 跟着不跑，ci.ps1 的这一步自此失败；各批只跑定向门禁，没人撞上。
+const read = (rel) => {
+  try {
+    return readFileSync(path.join(root, rel), "utf8");
+  } catch (err) {
+    bad(`守卫读取失败：${rel} 不存在或不可读（${err.code ?? err.message}）——文件移动或删除时须同步更新本守卫`);
+    return "";
+  }
 };
 
 const section = (name) => console.log(`\n[${name}]`);
@@ -79,24 +90,26 @@ section("E23 rAF 帧率降级");
   else bad("index.css 缺少 antd 弹层 leave 降级规则");
 }
 
-// E24: 记忆中枢 3D 图谱依赖
-section("E24 记忆中枢 3D 图谱");
+// E24: 记忆中枢网络视图挂载 + 3D 脑舞台依赖
+// 沿革：GraphView 曾用 3d-force-graph（误装底层库会白屏），本节原守它的初始化写法。
+// 2026-11-29 记忆中枢按「脑舞台」重做后：中枢网络视图是 Canvas 2D 的 NeuralView
+// （pages/memory-hub）；3D 活体脑是 MemoryAtlasStage（three.js），供语音板块的
+// VoiceMemoryBrainLayer 使用。不变量不变：视图挂载不得丢，3D 依赖必须声明。
+section("E24 记忆中枢网络视图挂载 + 3D 脑舞台依赖");
 {
-  const gv = read("frontend/src/gaea/components/memoryhub/GraphView.tsx");
   const mhp = read("frontend/src/pages/MemoryHubPage.tsx");
+  const atlas = read("frontend/src/gaea/components/memoryhub/MemoryAtlasStage.tsx");
+  const brain = read("frontend/src/voice/components/VoiceMemoryBrainLayer.tsx");
   const pkg = read("frontend/package.json");
-  if (gv.includes('import ForceGraph3D from "3d-force-graph"')) ok("GraphView 使用 3d-force-graph");
-  else bad("GraphView 未使用 3d-force-graph（误装底层库会白屏）");
-  if (gv.includes("const createGraph = ForceGraph3D as unknown as") && gv.includes("createGraph()(containerRef.current)")) {
-    ok("ForceGraph3D 初始化写法正确");
+  if (mhp.includes('from "./memory-hub/NeuralView"')) ok("MemoryHubPage 已挂载 NeuralView（神经网络视图）");
+  else bad("MemoryHubPage 未引用 ./memory-hub/NeuralView（中枢网络视图丢失）");
+  if (atlas.includes('import * as THREE from "three"') && brain.includes("MemoryAtlasStage")) {
+    ok("MemoryAtlasStage 使用 three，VoiceMemoryBrainLayer 已挂载");
   } else {
-    bad("ForceGraph3D 初始化写法异常");
+    bad("3D 脑舞台接线异常（MemoryAtlasStage 应 import three，VoiceMemoryBrainLayer 应挂载它）");
   }
-  // v4.176 起 GraphView 为页内 React.lazy 挂载（动态 import，无 from 静态形态）。
-  if (mhp.includes('import("../gaea/components/memoryhub/GraphView")') || mhp.includes('from "../gaea/components/memoryhub/GraphView"')) ok("MemoryHubPage 已挂载 GraphView");
-  else bad("MemoryHubPage 未引用 GraphView");
-  if (pkg.includes('"3d-force-graph"')) ok("package.json 声明 3d-force-graph 依赖");
-  else bad("package.json 缺少 3d-force-graph 依赖");
+  if (pkg.includes('"three":')) ok("package.json 声明 three 依赖");
+  else bad("package.json 缺少 three 依赖（MemoryAtlasStage 会白屏）");
 }
 
 // E25: 聊天×轻语合并不变量
@@ -109,9 +122,25 @@ section("E25 聊天×轻语合并");
   const models = read("frontend/wailsjs/go/models.ts");
   const bindings = read("frontend/wailsjs/go/app/ChatB.d.ts");
 
-  // v4.174 bridge 双轨退役后生产代码走 bridge（app.ChatSend），直调 wailsjs 形态一并兼容。
-  if (stream.includes("app.ChatSend(") || stream.includes("App.ChatSend(")) ok("useChatStream 使用统一入口 ChatSend");
-  else bad("useChatStream 未使用 ChatSend（应走统一聊天入口）");
+  // 统一入口沿革：v4.174 聊天×轻语合并后为非流式 app.ChatSend；2026-11-01（3a9eac08
+  // 语音日全线合流）起发送改走流式入口 ChatStreamPlain / ChatStreamPersona（分支
+  // 重发走 ChatStreamPlainAt / ChatRegenerate），ChatSend 前端已无调用方。此后本节
+  // 一直按旧入口判红，没人跑全量 ci.ps1 所以五周没被发现。
+  // 不变量不变：聊天发送只经 bridge 的流式入口，不直调 wailsjs，也不回落非流式旧入口。
+  const streamEntries = [
+    "app.ChatStreamPlain(", "app.ChatStreamPersona(", "app.ChatStreamPlainAt(", "app.ChatRegenerate(",
+  ];
+  const legacyEntries = ["app.ChatSend(", "App.ChatSend(", "app.Chat(", "wailsApp("];
+  const missing = streamEntries.filter((k) => !stream.includes(k));
+  const legacy = legacyEntries.filter((k) => stream.includes(k));
+  if (missing.length === 0 && legacy.length === 0) {
+    ok("useChatStream 发送走统一流式入口（ChatStreamPlain / ChatStreamPersona 及分支重发两入口）");
+  } else {
+    bad(
+      `useChatStream 聊天入口异常（流式入口缺失：${missing.join(" ") || "无"}；` +
+        `旧入口或直调命中：${legacy.join(" ") || "无"}）`,
+    );
+  }
 
   if (
     (utils.includes("app.ChatImportTopic(") || utils.includes("App.ChatImportTopic(")) &&
@@ -122,8 +151,14 @@ section("E25 聊天×轻语合并");
     bad("chat/utils 缺少 localStorage → ChatImportTopic 迁移路径");
   }
 
-  if (chatPage.includes("const QUICK_REPLIES = [") && chatPage.includes("const ChatPage:")) {
-    ok("ChatPage 包含 QUICK_REPLIES 与组件声明");
+  // QUICK_REPLIES 单源在 ChatComposer（E16 守其声明位置）；ChatPage 只导入、不另声明。
+  if (
+    chatPage.includes("import { ChatComposer, QUICK_REPLIES } from '../components/chat/ChatComposer'") &&
+    !chatPage.includes("const QUICK_REPLIES")
+  ) {
+    ok("ChatPage 从 ChatComposer 导入 QUICK_REPLIES（单源）");
+  } else {
+    bad("ChatPage 应从 ChatComposer 导入 QUICK_REPLIES 且不另声明（单源不变量）");
   }
 
   if (layout.includes("'whisper'")) bad("MainLayout 仍残留独立 whisper 页面入口");
