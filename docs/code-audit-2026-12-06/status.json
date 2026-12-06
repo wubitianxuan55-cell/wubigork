@@ -1,6 +1,6 @@
 {
   "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
-  "head": "92c64f18",
+  "head": "34bc4142",
   "fixed": {
     "GA1-01": { "commit": "10f952aa", "note": "预执行协程改取会话快照" },
     "GA3-01": { "commit": "b1a1aaf5", "note": "proposal_update / proposal_export 补绑工作区" },
@@ -43,10 +43,24 @@
     "GA1-11": { "commit": "4a8ba1cb", "note": "随 W2-05 一并清：AgentRunner.ctxMgr 字段、SetCtxMgr、Options.CtxMgr 与派发器的编辑观察者（EditObserver / SetObserver / NotifyEdit）整链删除，注释与实现不符的问题不复存在" },
     "FE10-05": { "commit": "36a112cc", "note": "33 个零引用文件与专测死拷贝的 ComposerAttachmentBar.uploads.test.tsx 删除（34 文件 −3024 行）。行数按 HEAD 计是 2986 不是 3019。两份 wenxue bindingSignatures.ts 同样无人 import，是生成管线产物，随 FE1-07 处理" },
     "FE1-01": { "commit": "d8a88c8f", "note": "盲区修好：文学树三份名单副本补进排除项、测试文件不算调用路径、knownDead 登记齐 10 名。本刀不删绑定——10 名全在 FE1-02 / D3 / v4.507 拍板里。与审计出入：修好后实测零命中是 10 名不是 61（61 是含认领面的全口径数，且 W1-05 / W2 已清掉一批）；认领面仍无死检，属 FE1-02。注释仍算命中（偏保守，当前 legacy 面没有仅注释命中的名字）" },
-    "FE11-07": { "commit": "92c64f18", "note": "四个文件与四个测试删除，d3-force / @types/d3-force 直依赖摘除。锁文件只手改两处 importer 条目：pnpm 11 重解析会带来 200 多行无关的 peer 后缀，已回退不要；d3-force 包本体仍在锁里（d3 全家桶的传递依赖）" }
+    "FE11-07": { "commit": "92c64f18", "note": "四个文件与四个测试删除，d3-force / @types/d3-force 直依赖摘除。锁文件只手改两处 importer 条目：pnpm 11 重解析会带来 200 多行无关的 peer 后缀，已回退不要；d3-force 包本体仍在锁里（d3 全家桶的传递依赖）" },
+    "GA1-12": { "commit": "75ff5819", "note": "agent 的 SummarizeFrom / SummarizeUpTo / ScopedToSession / EphemeralSubagentRun / IsSubagentMetaTool / CacheBreakCount 与两个只供测试的助手删除。没照审计说的「连同测试一起删」——那些用例覆盖的是还在用的压缩逻辑，只是借了死助手；改成直接调实现（metaPathOf / buildSubRegAt 两个测试助手），用例一个没删" },
+    "GA3-15": { "commit": "75ff5819", "note": "diagram_gen 的 NewDiagramGenForProbe / computeFlowLevels / buildEngines 与 readskill 的 WireReadSkillResolver / SetRerankerForTest / SetEmbedderForTest 删除；collectMergeWindow 去掉恒不触发的 stop 参数" },
+    "GA2-15": { "commit": "75ff5819", "note": "readskill.go 点名的四个零调用函数删除（与 GA3-15 同批）" },
+    "GA9-19": { "commit": "75ff5819", "note": "computer.Session 的 LastElementCount / ElementAt 与 ErrDpiDisabledSentinel 删除" },
+    "GA10-07": { "commit": "75ff5819", "note": "proc 执行会话层整层删除：session.go / headtail.go / priority_windows.go 及测试，连带 DeterministicEnv。生产从未接线，只有自身的测试在用" },
+    "GA10-08": { "commit": "75ff5819", "note": "internal/gaea/textsim 整包删除" },
+    "GA5-16": { "commit": "75ff5819", "note": "workcost.Store.DB() 保留——internal/app 与本包的测试都要直接写库造数据，跨包测试用所以不能挪进 export_test.go；注释改成如实说明。审计点的是注释与现状不符" },
+    "OF1-13": { "commit": "75ff5819", "note": "internal/office 根包只剩 aliases.go 一层转发，整文件删除" },
+    "GA6-06": { "commit": "7a7fea2f", "note": "semantic.Store 的 Search / SearchMany / Coverage / VectorsOf、db.WithTransaction、feedback.StatusLabel、包级 sessionquery.FormatHits 删除；DocOf 被误删的注释补回" },
+    "GA4-19": { "commit": "1411dec4", "note": "点名的孤儿 / 错位注释逐处归位或删除（command.go 那处 10-02 一轮已改）；sandbox 包注释、SkillsConfig 的技能根目录说法、splitFrontmatter 的解析器路径三处与代码不符的已改。审计漏报一个：Controller.Submit 本身全仓零调用（连测试都没有），doc 里说的 HTTP/SSE 调用方早已不存在——方法删除，文件改名 controller_slash.go；slash.go 文件尾 managementNotice 的遗注释一并删。没加审计建议的 revive 规则（新增门禁，会牵出全仓存量，另议）" },
+    "GA10-13": { "commit": "34bc4142", "note": "ctxFrags 通路、三阶段裁剪、随之只写不读的裁剪记账（OriginalBytes / RetainedBytes / Review.TrimmedBytes）与 context/fragment.go 整套 T6 碎片契约删除；ApplyBudget 收成「两条不可裁剪条目合计超预算即拒」。顺带修 actionBody 用 s[:2048] 截断切出半个 UTF-8 字符的真缺陷。没动：ReviewSystemPrompt 第 1 条括号里的「工具输出、框架注入等」——这两类内容现在不可能出现在评审输入里，但改提示词属于行为调整" }
   },
   "partial": {
-    "FE5-16": { "commit": "92c64f18", "note": "文件部分已做：workspaceExtension / bookSearchHistory / utils/text 三个文件与测试删除（连带删 sidebarRegistry.getFileViewerRegistrations、theme.RELATION_LABELS、eslint 两条过期豁免）。审计说 characterStatus.ts 也零引用不成立——CharacterLibEditor 在用。余下未做：manifests.ts 15 个只被测试引用的导出、五个无人消费的 hook 返回值（useBridgeWatch 的 alive 等）" }
+    "FE5-16": { "commit": "92c64f18", "note": "文件部分已做：workspaceExtension / bookSearchHistory / utils/text 三个文件与测试删除（连带删 sidebarRegistry.getFileViewerRegistrations、theme.RELATION_LABELS、eslint 两条过期豁免）。审计说 characterStatus.ts 也零引用不成立——CharacterLibEditor 在用。余下未做：manifests.ts 15 个只被测试引用的导出、五个无人消费的 hook 返回值（useBridgeWatch 的 alive 等）" },
+    "GA10-18": { "commit": "75ff5819", "note": "command.splitFrontmatter、attachment.Store.SaveImageFile、strutil.DefaultTransportPolicy、telemetry.Recorder.Stats / String 与 count / dropped 字段删除。没做：telemetry.Recorder.Disable 保留（测试的收尾入口）；「Snapshot 全仓无生产读者」只把包注释改成如实说明，Record 点没有收敛" },
+    "GA4-12": { "commit": "29e509a0", "note": "死入口 StartAll 删除（约 95 行，只有四个测试在用），测试改走生产入口 StartAvailable，连带删 Client.prompts / resources。改测试时暴露并修掉一个真缺陷：2026-11-17 起经生产路径连接的 stdio 类 MCP 服务器连上即死。没做的三点行为修复：StartAvailable 外层 30s AfterFunc 与内层 15s 预算重叠、超时路径 h.Remove 会撤下同名连接、热插拔拉 prompts / resources 用的 ctx 没有 deadline" },
+    "GA4-14": { "commit": "3b0987a1", "note": "纯死码部分：三个退役 Kind 常量、只建不用的 Manager.sem、带 nolint 的 taskOutput.lastSeq、遮蔽内建的手写 min；「回退全局 sem」「按未知 kind 跳过」两处不符事实的注释已改。没做：Submit / List / HasActive / Wait 四个只剩测试调用的包装（app 包测试也在用）、kill 钩子机制（与 D2 相邻，等 D2 定）、resumeInterrupted 对无处理器的 kind 直接置 failed（行为改动）、SELECT 列清单五处手抄与 Cancel / Kill 前半段同构（转 W3）" }
   },
   "refuted": {
     "AP2-01": { "note": "文本对话不走 whisper 编排器：前端对 Whisper 聊天绑定零调用（人格话题走普通流式+人格注入），「清空后下一轮带着旧上下文」的文本场景不成立。whisper 编排器仍被语音 V2 回合、主动问候、微信 Agent 使用——清空对话不重置伴聊状态属轻语情绪系统的产品口径（09-25 拍板池），不在本轮。" }
@@ -66,7 +80,9 @@
     "AI1-03", "AP1-01", "AP4-02", "AP4-03", "AP4-05", "AP5-09", "AP6-02", "AP6-05",
     "FE11-04", "FE2-01", "FE2-02", "FE3-01", "FE6-06", "FE7-03", "GA1-09", "GA10-01", "GA6-03",
     "SC1-02", "SC1-03", "SC1-08", "SC1-09", "SC1-10",
-    "FE11-05", "AP1-02", "FE5-16"
+    "FE11-05", "AP1-02", "FE5-16",
+    "GA1-12", "GA3-15", "GA2-15", "GA9-19", "GA10-07", "GA10-08", "GA10-18", "GA5-16", "OF1-13",
+    "GA6-06", "GA4-12", "GA4-14", "GA4-19", "GA10-13"
   ],
   "decisions": [
     {
@@ -318,6 +334,60 @@
       "files": "components/{ChatPanel,RelationGraph,SkillModal}、gaea/lib/workspaceExtension.ts、utils/{bookSearchHistory,text}.ts 及测试；package.json、pnpm-lock.yaml、eslint.config.js、utils/theme.ts、gaea/lib/sidebarRegistry.ts、test/logicEnvFiles.ts",
       "risk": "low；components/ChatPanel.tsx 与在用的 settings/ChatPanel.tsx 同名，别误判",
       "accept": "tsc / eslint 全量 / knip / frontend-e-check / vitest（34 文件 239 例）/ vite 构建绿；pnpm install --frozen-lockfile 过；20 文件 −2254"
+    },
+    {
+      "id": "W2-09",
+      "commit": "75ff5819",
+      "refs": ["GA1-12", "GA3-15", "GA2-15", "GA9-19", "GA10-07", "GA10-08", "GA10-18", "GA5-16", "OF1-13"],
+      "title": "内核零调用符号批：九个单元点名的死函数、死导出与未接线层",
+      "files": "internal/gaea/proc/{session,headtail,priority_windows}.go、internal/gaea/textsim/（整包）、internal/office/aliases.go 整删；agent、tool/builtin、computer、command、attachment、strutil、telemetry、workcost 各删若干符号",
+      "risk": "low；逐个全仓查过消费方；测试改调实现，不删用例",
+      "accept": "go build / vet / golangci 绿；受影响包测试绿；41 文件 +84 / −999"
+    },
+    {
+      "id": "W2-10",
+      "commit": "7a7fea2f",
+      "refs": ["GA6-06"],
+      "title": "检索与记忆包的死导出：semantic 四个方法、db.WithTransaction、StatusLabel、包级 FormatHits",
+      "files": "internal/gaea/semantic、db、feedback、sessionquery",
+      "risk": "low",
+      "accept": "四包测试绿；5 文件 +3 / −144"
+    },
+    {
+      "id": "W2-11",
+      "commit": "29e509a0",
+      "refs": ["GA4-12"],
+      "title": "stdio MCP 服务器连上即死（审计条目之外的真缺陷）+ 死入口 StartAll 删除",
+      "files": "internal/gaea/plugin/{catalog,plugin}.go、plugin_test.go",
+      "risk": "中：动的是插件宿主的启动路径。进程 / 连接的寿命绑父 ctx，只有握手与目录拉取用启动超时",
+      "accept": "回归测试 TestStartAvailableStdioSurvivesStartup（启动返回后持续调工具 2 秒）；把寿命绑回超时 ctx 即红；TestStdioEndToEnd -count=12 绿；4 文件 +72 / −172"
+    },
+    {
+      "id": "W2-12",
+      "commit": "3b0987a1",
+      "refs": ["GA4-14"],
+      "title": "任务调度器纯死码：三个退役 Kind 常量、只建不用的全局信号量、预留字段、遮蔽内建的 min",
+      "files": "internal/gaea/tasks/tasks.go、internal/app/gaea_tasks.go 与五个测试文件",
+      "risk": "low；不改行为",
+      "accept": "tasks 包全量测试、app 包任务相关七个用例绿；7 文件 +58 / −65"
+    },
+    {
+      "id": "W2-13",
+      "commit": "1411dec4",
+      "refs": ["GA4-19"],
+      "title": "拆文件遗留的孤儿注释归位；Controller.Submit 零调用删除",
+      "files": "internal/gaea/control（六个文件，controller_submit.go 改名 controller_slash.go）、sandbox、config/config.go、skill/skill.go",
+      "risk": "low；纯注释 + 删一个无调用方的方法",
+      "accept": "control / sandbox / config / skill 四包测试绿；11 文件 +29 / −80"
+    },
+    {
+      "id": "W2-14",
+      "commit": "34bc4142",
+      "refs": ["GA10-13"],
+      "title": "guardian 评审证据包的上下文分源恒为空：删 ctxFrags 通路与 T6 碎片契约",
+      "files": "internal/gaea/guardian/{evidence,review}.go；internal/gaea/context/fragment.go 与测试（整删）；config/config.go 注释",
+      "risk": "中：授权评审器。生产路径逐字节不变；顺带修参数回放截断切出半个 UTF-8 字符",
+      "accept": "guardian / context / control / config 四包测试绿；新用例五个变异全逮住；6 文件 +110 / −394"
     }
   ]
 }

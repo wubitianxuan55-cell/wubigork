@@ -2,7 +2,7 @@
 
 > 由 `machine/tools/cutlist.mjs` 从 `units/*.json` 与 `status.json` 渲染，**不手改**。
 > 改处置只改 `status.json`，然后 `node docs/code-audit-2026-12-06/machine/tools/cutlist.mjs .`。
-> 台账截至提交 `92c64f18`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
+> 台账截至提交 `34bc4142`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
 
 ## 一、P0 台账
 
@@ -158,6 +158,12 @@
 | W2-06 | 文学树 33 个零引用文件（旧 Composer 整条依赖链） | frontend/src/wenxue/{components/composer,hooks,components,lib} 下 33 个文件 + ComposerAttachmentBar.uploads.test.tsx | low；29 个全仓零 import，其余 4 个只被这批死件自己引用 | 从两个真实入口重算可达性复核；tsc / knip / vitest（30 文件 216 例）绿；34 文件 −3024 | `FE10-05` | `36a112cc` |
 | W2-07 | 死绑定守卫的盲区（文学树三份名单副本喂出来的假命中） | scripts/check-bindings-drift.ps1 | low；只动守卫，不删绑定 | 修前报 StrataModelStop 假复活、在册死 0；修后在册死 10 名且无清册提示；反向两处（去一条登记→红；塞一个活名→请清册） | `FE1-01` | `d8a88c8f` |
 | W2-08 | 办公树 7 个零挂载孤儿文件 + d3-force 直依赖 | components/{ChatPanel,RelationGraph,SkillModal}、gaea/lib/workspaceExtension.ts、utils/{bookSearchHistory,text}.ts 及测试；package.json、pnpm-lock.yaml、eslint.config.js、utils/theme.ts、gaea/lib/sidebarRegistry.ts、test/logicEnvFiles.ts | low；components/ChatPanel.tsx 与在用的 settings/ChatPanel.tsx 同名，别误判 | tsc / eslint 全量 / knip / frontend-e-check / vitest（34 文件 239 例）/ vite 构建绿；pnpm install --frozen-lockfile 过；20 文件 −2254 | `FE11-07` `FE5-16` | `92c64f18` |
+| W2-09 | 内核零调用符号批：九个单元点名的死函数、死导出与未接线层 | internal/gaea/proc/{session,headtail,priority_windows}.go、internal/gaea/textsim/（整包）、internal/office/aliases.go 整删；agent、tool/builtin、computer、command、attachment、strutil、telemetry、workcost 各删若干符号 | low；逐个全仓查过消费方；测试改调实现，不删用例 | go build / vet / golangci 绿；受影响包测试绿；41 文件 +84 / −999 | `GA1-12` `GA3-15` `GA2-15` `GA9-19` `GA10-07` `GA10-08` `GA10-18` `GA5-16` `OF1-13` | `75ff5819` |
+| W2-10 | 检索与记忆包的死导出：semantic 四个方法、db.WithTransaction、StatusLabel、包级 FormatHits | internal/gaea/semantic、db、feedback、sessionquery | low | 四包测试绿；5 文件 +3 / −144 | `GA6-06` | `7a7fea2f` |
+| W2-11 | stdio MCP 服务器连上即死（审计条目之外的真缺陷）+ 死入口 StartAll 删除 | internal/gaea/plugin/{catalog,plugin}.go、plugin_test.go | 中：动的是插件宿主的启动路径。进程 / 连接的寿命绑父 ctx，只有握手与目录拉取用启动超时 | 回归测试 TestStartAvailableStdioSurvivesStartup（启动返回后持续调工具 2 秒）；把寿命绑回超时 ctx 即红；TestStdioEndToEnd -count=12 绿；4 文件 +72 / −172 | `GA4-12` | `29e509a0` |
+| W2-12 | 任务调度器纯死码：三个退役 Kind 常量、只建不用的全局信号量、预留字段、遮蔽内建的 min | internal/gaea/tasks/tasks.go、internal/app/gaea_tasks.go 与五个测试文件 | low；不改行为 | tasks 包全量测试、app 包任务相关七个用例绿；7 文件 +58 / −65 | `GA4-14` | `3b0987a1` |
+| W2-13 | 拆文件遗留的孤儿注释归位；Controller.Submit 零调用删除 | internal/gaea/control（六个文件，controller_submit.go 改名 controller_slash.go）、sandbox、config/config.go、skill/skill.go | low；纯注释 + 删一个无调用方的方法 | control / sandbox / config / skill 四包测试绿；11 文件 +29 / −80 | `GA4-19` | `1411dec4` |
+| W2-14 | guardian 评审证据包的上下文分源恒为空：删 ctxFrags 通路与 T6 碎片契约 | internal/gaea/guardian/{evidence,review}.go；internal/gaea/context/fragment.go 与测试（整删）；config/config.go 注释 | 中：授权评审器。生产路径逐字节不变；顺带修参数回放截断切出半个 UTF-8 字符 | guardian / context / control / config 四包测试绿；新用例五个变异全逮住；6 文件 +110 / −394 | `GA10-13` | `34bc4142` |
 
 ### W1 里等拍板的条目
 
