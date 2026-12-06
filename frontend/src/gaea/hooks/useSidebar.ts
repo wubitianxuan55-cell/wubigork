@@ -87,9 +87,7 @@ export function useSidebar() {
 
   return {
     sidebarCollapsed, sidebarWidth, sidebarResizing, effectiveSidebarWidth,
-    sidebarWidthRef,
     toggleSidebar, setExpandedSidebarWidth, startSidebarResize,
     resizeSidebarWithKeyboard, handleWorkspacePreviewModeChange,
-    setSidebarWidth, setSidebarCollapsed,
   };
 }

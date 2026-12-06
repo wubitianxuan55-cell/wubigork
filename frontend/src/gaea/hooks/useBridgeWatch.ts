@@ -1,6 +1,7 @@
 // useBridgeWatch — 监控 Wails 前后端桥接心跳
-// 每 5 秒调用 Meta() 检测桥接存活，断连时通知调用方。
-import { useState, useEffect, useRef, useCallback } from "react";
+// 每 5 秒调用 Meta() 检测桥接存活，从断连恢复时通知调用方刷新元信息。
+// 断连本身没有任何界面消费（要不要做断连横幅是另一个题目，未立项）。
+import { useEffect, useRef, useCallback } from "react";
 import { app } from "../lib/bridge";
 import { usePollingGate } from "../../hooks/usePollingGate";
 
@@ -8,7 +9,8 @@ const PING_INTERVAL_MS = 5000;
 const PING_TIMEOUT_MS = 3000;
 
 export function useBridgeWatch() {
-  const [alive, setAlive] = useState(true);
+  // 断连→恢复的沿检测只用 ref：没有界面消费断连状态，不必让根组件跟着重渲染。
+  const aliveRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const onReconnectRef = useRef<(() => void) | null>(null);
   // v4.5.2：桥接心跳轮询接入系统级后台轮询门控（页面不可见时暂停 ping；
@@ -18,22 +20,19 @@ export function useBridgeWatch() {
   const check = useCallback(async () => {
     try {
       // 超时竞速：3 秒内没响应视为断连
-      const result = await Promise.race([
+      await Promise.race([
         app.Meta(),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error("timeout")), PING_TIMEOUT_MS)
         ),
       ]);
-      // 响应成功 → 桥接存活
-      setAlive((prev) => {
-        if (!prev && onReconnectRef.current) {
-          onReconnectRef.current(); // 触发重连回调
-        }
-        return true;
-      });
-      void result; // 使用返回值避免 unused warning
+      // 响应成功 → 桥接存活；上一次是断连则触发重连回调
+      if (!aliveRef.current && onReconnectRef.current) {
+        onReconnectRef.current();
+      }
+      aliveRef.current = true;
     } catch {
-      setAlive(false);
+      aliveRef.current = false;
     }
   }, []);
 
@@ -51,5 +50,5 @@ export function useBridgeWatch() {
     onReconnectRef.current = fn;
   }, []);
 
-  return { alive, onReconnect } as const;
+  return { onReconnect } as const;
 }

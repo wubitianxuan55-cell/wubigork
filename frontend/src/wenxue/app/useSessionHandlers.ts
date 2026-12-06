@@ -1,10 +1,10 @@
 // useSessionHandlers — 会话/历史操作回调集（Kun/Codex 优点蒸馏）。
 // 从 App.tsx 按原声明顺序迁出：历史抽屉打开/恢复/删除/重命名、删除当前会话、
-// 工作区切换、跨项目恢复、置顶/归档/恢复。全部为 useCallback/useMemo，无 effect，
+// 工作区切换、跨项目恢复、置顶/归档/恢复。全部为 useCallback，无 effect，
 // deps 数组原样保留。
 // 记忆写操作、建议接受与流程蒸馏状态 2026-11-29 随记忆体系从零重建摘除：
 // 记忆由文学面板经 app.Memory*（本树桥的 GaeaMemory* 面）直取直存。
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import type { Translator } from "../lib/i18n";
 import type { ProjectGroup, SessionMeta } from "../lib/types";
 import { purgeDeletedSessionGenui } from "./sessionCleanup";
@@ -112,22 +112,6 @@ export function useSessionHandlers(params: UseSessionHandlersParams) {
     [currentProjectPath, switchFolder, handleResumeSession],
   );
 
-  // 欢迎页「最近会话」：从项目分组派生跨项目最近会话（去重、按最近排序），
-  // 不再沿用旧扁平列表（旧列表仅当前工作区且被分页截断）。
-  const recentSessions = useMemo(() => {
-    const out: SessionMeta[] = [];
-    const seen = new Set<string>();
-    for (const g of projectGroups) {
-      for (const s of g.sessions) {
-        if (s.current || seen.has(s.path)) continue;
-        seen.add(s.path);
-        out.push(s);
-      }
-    }
-    out.sort((a, b) => b.modTime - a.modTime);
-    return out.slice(0, 6);
-  }, [projectGroups]);
-
   const resumeRecentSession = useCallback(
     async (path: string) => {
       const group = projectGroups.find((g) => g.sessions.some((s) => s.path === path));
@@ -169,7 +153,7 @@ export function useSessionHandlers(params: UseSessionHandlersParams) {
 
   return {
     openHistory, closeHistory, onResumeSession, onDeleteSession, onRenameSession,
-    confirmDeleteCurrent, switchFolder, resumeSessionInProject, recentSessions,
+    confirmDeleteCurrent, switchFolder, resumeSessionInProject,
     resumeRecentSession, onArchiveSession, onPinSession, onRestoreSession,
   };
 }

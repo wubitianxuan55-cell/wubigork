@@ -33,7 +33,16 @@ describe("useSessionManager", () => {
     await act(async () => { await result.current.refreshSessions(); });
     expect(result.current.sidebarSessions.map((s) => s.path)).toEqual(["/cur", "/old"]);
     expect(result.current.projectGroups).toHaveLength(1);
-    expect(result.current.hasMore).toBe(false);
+  });
+
+  it("sidebarSessions 不截断：当前会话排在第 11 位之后也找得到", async () => {
+    const sessions = Array.from({ length: 12 }, (_, i) => meta(`/s${i}`));
+    sessions[11] = meta("/s11", { current: true });
+    const d = makeDeps({ sessions });
+    const { result } = renderHook(() => useSessionManager(d.newSession, d.listSessions, d.listProjectSessions, d.resumeSession, d.deleteSession, d.renameSession, d.onError));
+    await act(async () => { await result.current.refreshSessions(); });
+    expect(result.current.sidebarSessions).toHaveLength(12);
+    expect(result.current.sidebarSessions.find((s) => s.current)?.path).toBe("/s11");
   });
 
   it("refreshSessions 透传 interrupted 标记（中断会话数据流）", async () => {
