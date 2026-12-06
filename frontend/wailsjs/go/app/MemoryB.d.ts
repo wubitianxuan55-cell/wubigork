@@ -62,8 +62,6 @@ export function GaeaMemoryUnarchive(arg1:string,arg2:string,arg3:string):Promise
 
 export function GaeaMemoryWorkspaces(arg1:string):Promise<Array<app.MemWorkspaceView>>;
 
-export function GaeaSemanticSearch(arg1:string):Promise<Array<app.SemanticHitView>>;
-
 export function GaeaWhisperProactiveConfig():Promise<Record<string, any>>;
 
 export function GaeaWhisperProactiveNow(arg1:string):Promise<Record<string, any>>;

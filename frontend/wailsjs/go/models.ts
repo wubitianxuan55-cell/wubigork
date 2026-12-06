@@ -977,26 +977,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class GaeaSummaryResult {
-	    path: string;
-	    totalPages: number;
-	    chars: number;
-	    chunks: number;
-	    summary: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new GaeaSummaryResult(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.path = source["path"];
-	        this.totalPages = source["totalPages"];
-	        this.chars = source["chars"];
-	        this.chunks = source["chunks"];
-	        this.summary = source["summary"];
-	    }
-	}
 	export class GitCommitFile {
 	    path: string;
 	    add?: number;
@@ -3122,12 +3102,7 @@ export namespace app {
 	    baseUrl: string;
 	    models: string[];
 	    default: string;
-	    apiKeyEnv: string;
 	    keySet: boolean;
-	    balanceUrl: string;
-	    contextWindow: number;
-	    oauthKind: string;
-	    oauthReady: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProviderView(source);
@@ -3140,12 +3115,7 @@ export namespace app {
 	        this.baseUrl = source["baseUrl"];
 	        this.models = source["models"];
 	        this.default = source["default"];
-	        this.apiKeyEnv = source["apiKeyEnv"];
 	        this.keySet = source["keySet"];
-	        this.balanceUrl = source["balanceUrl"];
-	        this.contextWindow = source["contextWindow"];
-	        this.oauthKind = source["oauthKind"];
-	        this.oauthReady = source["oauthReady"];
 	    }
 	}
 	export class RetrievalEvalQuery {
@@ -3508,7 +3478,6 @@ export namespace app {
 	    sandbox: SandboxView;
 	    agent: AgentView;
 	    configPath: string;
-	    providerKinds: string[];
 	    bypass: boolean;
 	    promptPrefix: string;
 	    promptSuffix: string;
@@ -3529,7 +3498,6 @@ export namespace app {
 	        this.sandbox = this.convertValues(source["sandbox"], SandboxView);
 	        this.agent = this.convertValues(source["agent"], AgentView);
 	        this.configPath = source["configPath"];
-	        this.providerKinds = source["providerKinds"];
 	        this.bypass = source["bypass"];
 	        this.promptPrefix = source["promptPrefix"];
 	        this.promptSuffix = source["promptSuffix"];
@@ -6318,6 +6286,7 @@ export namespace control {
 	    tool: string;
 	    subject: string;
 	    source: string;
+	    alwaysPrompt?: boolean;
 	    decision: string;
 	    reason: string;
 	    at: string;
@@ -6332,6 +6301,7 @@ export namespace control {
 	        this.tool = source["tool"];
 	        this.subject = source["subject"];
 	        this.source = source["source"];
+	        this.alwaysPrompt = source["alwaysPrompt"];
 	        this.decision = source["decision"];
 	        this.reason = source["reason"];
 	        this.at = source["at"];

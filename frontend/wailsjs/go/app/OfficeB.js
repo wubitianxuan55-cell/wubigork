@@ -6,10 +6,6 @@ export function GaeaAddMCPServer(arg1) {
   return window['go']['app']['OfficeB']['GaeaAddMCPServer'](arg1);
 }
 
-export function GaeaAddPermissionRule(arg1, arg2) {
-  return window['go']['app']['OfficeB']['GaeaAddPermissionRule'](arg1, arg2);
-}
-
 export function GaeaAgentNetwork(arg1) {
   return window['go']['app']['OfficeB']['GaeaAgentNetwork'](arg1);
 }
@@ -246,10 +242,6 @@ export function GaeaDatabaseOverview() {
   return window['go']['app']['OfficeB']['GaeaDatabaseOverview']();
 }
 
-export function GaeaDeleteProvider(arg1) {
-  return window['go']['app']['OfficeB']['GaeaDeleteProvider'](arg1);
-}
-
 export function GaeaDeleteSession(arg1) {
   return window['go']['app']['OfficeB']['GaeaDeleteSession'](arg1);
 }
@@ -286,16 +278,8 @@ export function GaeaFamilyEvents(arg1) {
   return window['go']['app']['OfficeB']['GaeaFamilyEvents'](arg1);
 }
 
-export function GaeaFileIndexRebuild() {
-  return window['go']['app']['OfficeB']['GaeaFileIndexRebuild']();
-}
-
 export function GaeaFileSearch(arg1, arg2, arg3) {
   return window['go']['app']['OfficeB']['GaeaFileSearch'](arg1, arg2, arg3);
-}
-
-export function GaeaFileSemanticSearch(arg1, arg2) {
-  return window['go']['app']['OfficeB']['GaeaFileSemanticSearch'](arg1, arg2);
 }
 
 export function GaeaFileTreeWatch(arg1, arg2) {
@@ -384,14 +368,6 @@ export function GaeaLocalServiceModels() {
 
 export function GaeaLogFrontendError(arg1) {
   return window['go']['app']['OfficeB']['GaeaLogFrontendError'](arg1);
-}
-
-export function GaeaLoginProvider(arg1) {
-  return window['go']['app']['OfficeB']['GaeaLoginProvider'](arg1);
-}
-
-export function GaeaLogoutProvider(arg1) {
-  return window['go']['app']['OfficeB']['GaeaLogoutProvider'](arg1);
 }
 
 export function GaeaMaterials(arg1) {
@@ -514,10 +490,6 @@ export function GaeaRemoveMCPServer(arg1) {
   return window['go']['app']['OfficeB']['GaeaRemoveMCPServer'](arg1);
 }
 
-export function GaeaRemovePermissionRule(arg1, arg2) {
-  return window['go']['app']['OfficeB']['GaeaRemovePermissionRule'](arg1, arg2);
-}
-
 export function GaeaRemoveRecentWorkspace(arg1) {
   return window['go']['app']['OfficeB']['GaeaRemoveRecentWorkspace'](arg1);
 }
@@ -582,16 +554,8 @@ export function GaeaSavePastedImage(arg1) {
   return window['go']['app']['OfficeB']['GaeaSavePastedImage'](arg1);
 }
 
-export function GaeaSaveProvider(arg1) {
-  return window['go']['app']['OfficeB']['GaeaSaveProvider'](arg1);
-}
-
 export function GaeaSaveSettings(arg1) {
   return window['go']['app']['OfficeB']['GaeaSaveSettings'](arg1);
-}
-
-export function GaeaSaveWindowState(arg1) {
-  return window['go']['app']['OfficeB']['GaeaSaveWindowState'](arg1);
 }
 
 export function GaeaSaveWorkspacePathAs(arg1) {
@@ -680,26 +644,6 @@ export function GaeaSetOfficeRunMode(arg1) {
 
 export function GaeaSetPermLevel(arg1) {
   return window['go']['app']['OfficeB']['GaeaSetPermLevel'](arg1);
-}
-
-export function GaeaSetPermissionMode(arg1) {
-  return window['go']['app']['OfficeB']['GaeaSetPermissionMode'](arg1);
-}
-
-export function GaeaSetProviderKey(arg1, arg2) {
-  return window['go']['app']['OfficeB']['GaeaSetProviderKey'](arg1, arg2);
-}
-
-export function GaeaSetSandbox(arg1, arg2, arg3, arg4) {
-  return window['go']['app']['OfficeB']['GaeaSetSandbox'](arg1, arg2, arg3, arg4);
-}
-
-export function GaeaSetSubagentEffort(arg1) {
-  return window['go']['app']['OfficeB']['GaeaSetSubagentEffort'](arg1);
-}
-
-export function GaeaSetSubagentModelForSkill(arg1, arg2) {
-  return window['go']['app']['OfficeB']['GaeaSetSubagentModelForSkill'](arg1, arg2);
 }
 
 export function GaeaSetToolFace(arg1) {
@@ -794,10 +738,6 @@ export function GaeaSubagentTranscript(arg1, arg2) {
   return window['go']['app']['OfficeB']['GaeaSubagentTranscript'](arg1, arg2);
 }
 
-export function GaeaSummarizeFile(arg1, arg2) {
-  return window['go']['app']['OfficeB']['GaeaSummarizeFile'](arg1, arg2);
-}
-
 export function GaeaSummarizeFrom(arg1) {
   return window['go']['app']['OfficeB']['GaeaSummarizeFrom'](arg1);
 }
@@ -884,10 +824,6 @@ export function GaeaVerifyRecord(arg1) {
 
 export function GaeaVersion() {
   return window['go']['app']['OfficeB']['GaeaVersion']();
-}
-
-export function GaeaWorkspaceSearch(arg1, arg2) {
-  return window['go']['app']['OfficeB']['GaeaWorkspaceSearch'](arg1, arg2);
 }
 
 export function GaeaWorkspaceUploadAbort(arg1) {

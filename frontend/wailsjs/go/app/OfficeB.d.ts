@@ -8,15 +8,13 @@ import {contextview} from '../models';
 import {workbench} from '../models';
 import {dag} from '../models';
 import {standard} from '../models';
-import {tasks} from '../models';
 import {evidence} from '../models';
 import {control} from '../models';
 import {pptxedit} from '../models';
 import {skillstats} from '../models';
+import {tasks} from '../models';
 
 export function GaeaAddMCPServer(arg1:app.MCPServerInput):Promise<number>;
-
-export function GaeaAddPermissionRule(arg1:string,arg2:string):Promise<void>;
 
 export function GaeaAgentNetwork(arg1:string):Promise<trajectory.AgentNetwork>;
 
@@ -136,8 +134,6 @@ export function GaeaDataBackupRollback():Promise<boolean>;
 
 export function GaeaDatabaseOverview():Promise<app.DatabaseOverview>;
 
-export function GaeaDeleteProvider(arg1:string):Promise<void>;
-
 export function GaeaDeleteSession(arg1:string):Promise<void>;
 
 export function GaeaDeleteUpload(arg1:string):Promise<void>;
@@ -156,11 +152,7 @@ export function GaeaExportDeliverable(arg1:app.ExportDeliverableInput):Promise<a
 
 export function GaeaFamilyEvents(arg1:string):Promise<trajectory.FamilyEventStream>;
 
-export function GaeaFileIndexRebuild():Promise<tasks.Task>;
-
 export function GaeaFileSearch(arg1:string,arg2:number,arg3:Array<string>):Promise<Array<app.FileSearchHit>>;
-
-export function GaeaFileSemanticSearch(arg1:string,arg2:number):Promise<Array<app.FileSemanticHit>>;
 
 export function GaeaFileTreeWatch(arg1:Array<string>,arg2:Array<string>):Promise<void>;
 
@@ -205,10 +197,6 @@ export function GaeaListWorkspaces():Promise<Array<app.WorkspaceView>>;
 export function GaeaLocalServiceModels():Promise<Array<app.LocalServiceModel>>;
 
 export function GaeaLogFrontendError(arg1:string):Promise<void>;
-
-export function GaeaLoginProvider(arg1:string):Promise<void>;
-
-export function GaeaLogoutProvider(arg1:string):Promise<void>;
 
 export function GaeaMaterials(arg1:number):Promise<Array<app.FileSearchHit>>;
 
@@ -270,8 +258,6 @@ export function GaeaReload():Promise<app.GaeaReloadResult>;
 
 export function GaeaRemoveMCPServer(arg1:string):Promise<void>;
 
-export function GaeaRemovePermissionRule(arg1:string,arg2:string):Promise<void>;
-
 export function GaeaRemoveRecentWorkspace(arg1:string):Promise<void>;
 
 export function GaeaRenameSession(arg1:string,arg2:string):Promise<void>;
@@ -304,11 +290,7 @@ export function GaeaSaveFileAs(arg1:string,arg2:string):Promise<string>;
 
 export function GaeaSavePastedImage(arg1:string):Promise<string>;
 
-export function GaeaSaveProvider(arg1:app.ProviderView):Promise<void>;
-
 export function GaeaSaveSettings(arg1:app.SettingsView):Promise<void>;
-
-export function GaeaSaveWindowState(arg1:Record<string, any>):Promise<void>;
 
 export function GaeaSaveWorkspacePathAs(arg1:string):Promise<string>;
 
@@ -353,16 +335,6 @@ export function GaeaSetMemoryEnabled(arg1:boolean):Promise<void>;
 export function GaeaSetOfficeRunMode(arg1:string):Promise<void>;
 
 export function GaeaSetPermLevel(arg1:string):Promise<void>;
-
-export function GaeaSetPermissionMode(arg1:string):Promise<void>;
-
-export function GaeaSetProviderKey(arg1:string,arg2:string):Promise<void>;
-
-export function GaeaSetSandbox(arg1:string,arg2:boolean,arg3:string,arg4:Array<string>):Promise<void>;
-
-export function GaeaSetSubagentEffort(arg1:string):Promise<void>;
-
-export function GaeaSetSubagentModelForSkill(arg1:string,arg2:string):Promise<void>;
 
 export function GaeaSetToolFace(arg1:string):Promise<void>;
 
@@ -410,8 +382,6 @@ export function GaeaSubagentStop(arg1:string,arg2:string):Promise<void>;
 
 export function GaeaSubagentTranscript(arg1:string,arg2:string):Promise<app.SubagentTranscriptView>;
 
-export function GaeaSummarizeFile(arg1:string,arg2:string):Promise<app.GaeaSummaryResult>;
-
 export function GaeaSummarizeFrom(arg1:number):Promise<void>;
 
 export function GaeaSummarizeUpTo(arg1:number):Promise<void>;
@@ -455,8 +425,6 @@ export function GaeaUploadsList(arg1:string):Promise<Array<app.UploadFileRow>>;
 export function GaeaVerifyRecord(arg1:string):Promise<evidence.Verdict>;
 
 export function GaeaVersion():Promise<string>;
-
-export function GaeaWorkspaceSearch(arg1:string,arg2:number):Promise<Array<app.WorkspaceSearchHit>>;
 
 export function GaeaWorkspaceUploadAbort(arg1:string):Promise<void>;
 

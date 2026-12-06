@@ -66,24 +66,12 @@ export function WenxueContextConversationPage(arg1, arg2, arg3) {
   return window['go']['app']['WenxueB']['WenxueContextConversationPage'](arg1, arg2, arg3);
 }
 
-export function WenxueContextDna(arg1, arg2) {
-  return window['go']['app']['WenxueB']['WenxueContextDna'](arg1, arg2);
-}
-
 export function WenxueContextHeaders(arg1) {
   return window['go']['app']['WenxueB']['WenxueContextHeaders'](arg1);
 }
 
 export function WenxueContextInsights(arg1, arg2) {
   return window['go']['app']['WenxueB']['WenxueContextInsights'](arg1, arg2);
-}
-
-export function WenxueContextNodeDetail(arg1, arg2) {
-  return window['go']['app']['WenxueB']['WenxueContextNodeDetail'](arg1, arg2);
-}
-
-export function WenxueContextSurface(arg1, arg2) {
-  return window['go']['app']['WenxueB']['WenxueContextSurface'](arg1, arg2);
 }
 
 export function WenxueContextView(arg1) {
@@ -214,10 +202,6 @@ export function WenxueListWorkspaces() {
   return window['go']['app']['WenxueB']['WenxueListWorkspaces']();
 }
 
-export function WenxueMaterials(arg1) {
-  return window['go']['app']['WenxueB']['WenxueMaterials'](arg1);
-}
-
 export function WenxueMeta() {
   return window['go']['app']['WenxueB']['WenxueMeta']();
 }
@@ -234,10 +218,6 @@ export function WenxuePendingDeniedActions() {
   return window['go']['app']['WenxueB']['WenxuePendingDeniedActions']();
 }
 
-export function WenxuePermLevel() {
-  return window['go']['app']['WenxueB']['WenxuePermLevel']();
-}
-
 export function WenxuePickWorkspace() {
   return window['go']['app']['WenxueB']['WenxuePickWorkspace']();
 }
@@ -250,16 +230,8 @@ export function WenxuePickWorkspaceUploadFolder(arg1) {
   return window['go']['app']['WenxueB']['WenxuePickWorkspaceUploadFolder'](arg1);
 }
 
-export function WenxuePinMaterial(arg1) {
-  return window['go']['app']['WenxueB']['WenxuePinMaterial'](arg1);
-}
-
 export function WenxuePinSession(arg1, arg2) {
   return window['go']['app']['WenxueB']['WenxuePinSession'](arg1, arg2);
-}
-
-export function WenxuePinnedMaterials() {
-  return window['go']['app']['WenxueB']['WenxuePinnedMaterials']();
 }
 
 export function WenxuePreview(arg1) {
@@ -424,10 +396,6 @@ export function WenxueTrajectory(arg1) {
 
 export function WenxueUnarchiveSession(arg1) {
   return window['go']['app']['WenxueB']['WenxueUnarchiveSession'](arg1);
-}
-
-export function WenxueUnpinMaterial(arg1) {
-  return window['go']['app']['WenxueB']['WenxueUnpinMaterial'](arg1);
 }
 
 export function WenxueVerifyRecord(arg1) {

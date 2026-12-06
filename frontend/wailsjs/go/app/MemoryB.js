@@ -118,10 +118,6 @@ export function GaeaMemoryWorkspaces(arg1) {
   return window['go']['app']['MemoryB']['GaeaMemoryWorkspaces'](arg1);
 }
 
-export function GaeaSemanticSearch(arg1) {
-  return window['go']['app']['MemoryB']['GaeaSemanticSearch'](arg1);
-}
-
 export function GaeaWhisperProactiveConfig() {
   return window['go']['app']['MemoryB']['GaeaWhisperProactiveConfig']();
 }

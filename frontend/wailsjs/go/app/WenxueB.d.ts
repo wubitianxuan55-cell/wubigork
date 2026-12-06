@@ -40,15 +40,9 @@ export function WenxueContextCommands(arg1:number,arg2:number,arg3:string):Promi
 
 export function WenxueContextConversationPage(arg1:number,arg2:string,arg3:string):Promise<contextview.ConversationPage>;
 
-export function WenxueContextDna(arg1:Array<number>,arg2:string):Promise<Array<contextview.DnaSample>>;
-
 export function WenxueContextHeaders(arg1:string):Promise<contextview.ContextHeaders>;
 
 export function WenxueContextInsights(arg1:string,arg2:boolean):Promise<contextview.ContextInsights>;
-
-export function WenxueContextNodeDetail(arg1:number,arg2:string):Promise<contextview.NodeDetail>;
-
-export function WenxueContextSurface(arg1:number,arg2:string):Promise<contextview.SurfaceSnapshot>;
 
 export function WenxueContextView(arg1:string):Promise<contextview.ContextTimeline>;
 
@@ -114,8 +108,6 @@ export function WenxueListSessions():Promise<Array<app.SessionMeta>>;
 
 export function WenxueListWorkspaces():Promise<Array<app.WorkspaceView>>;
 
-export function WenxueMaterials(arg1:number):Promise<Array<app.FileSearchHit>>;
-
 export function WenxueMeta():Promise<app.Meta>;
 
 export function WenxueNewSession():Promise<void>;
@@ -124,19 +116,13 @@ export function WenxueOpenWorkspacePath(arg1:string):Promise<void>;
 
 export function WenxuePendingDeniedActions():Promise<Array<control.DeniedActionInfo>>;
 
-export function WenxuePermLevel():Promise<string>;
-
 export function WenxuePickWorkspace():Promise<string>;
 
 export function WenxuePickWorkspaceUploadFiles(arg1:string):Promise<Array<workbench.UploadResult>>;
 
 export function WenxuePickWorkspaceUploadFolder(arg1:string):Promise<Array<workbench.UploadResult>>;
 
-export function WenxuePinMaterial(arg1:string):Promise<Array<app.FileSearchHit>>;
-
 export function WenxuePinSession(arg1:string,arg2:boolean):Promise<void>;
-
-export function WenxuePinnedMaterials():Promise<Array<app.FileSearchHit>>;
 
 export function WenxuePreview(arg1:string):Promise<app.PreviewResult>;
 
@@ -219,8 +205,6 @@ export function WenxueToolSurface():Promise<app.ToolSurfaceView>;
 export function WenxueTrajectory(arg1:string):Promise<trajectory.Trajectory>;
 
 export function WenxueUnarchiveSession(arg1:string):Promise<string>;
-
-export function WenxueUnpinMaterial(arg1:string):Promise<Array<app.FileSearchHit>>;
 
 export function WenxueVerifyRecord(arg1:string):Promise<evidence.Verdict>;
 
