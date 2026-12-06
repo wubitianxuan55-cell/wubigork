@@ -69,9 +69,12 @@ describe('SchedulingSection · 故障转移开关卡（C 刀）', () => {
       mocks.getEngineFailover.mockResolvedValue(true)
     })
     render(<SchedulingSection />)
+    // 等「读取中=禁用」过去、开关可用再点：只等它出现的话，点击可能落在禁用态的
+    // 按钮上（React 对禁用按钮不派发 click），onChange 不触发，后面的 waitFor 必超时。
+    // 2026-12-06 实测：旧写法在并发负载下 60 跑 6 红。
     const sw = await waitFor(() => {
       const s = failoverCard().querySelector('button[role="switch"]')
-      expect(s).toBeTruthy()
+      expect(s?.hasAttribute('disabled')).toBe(false)
       return s as HTMLElement
     })
     fireEvent.click(sw)
@@ -98,13 +101,12 @@ describe('SchedulingSection · 故障转移开关卡（C 刀）', () => {
   it('mock 返回 false 时开关可用：「已关闭」芯片 + switch 未禁用未勾选', async () => {
     mocks.getEngineFailover.mockResolvedValue(false)
     render(<SchedulingSection />)
-    const sw = await waitFor(() => {
-      const s = failoverCard().querySelector('button[role="switch"]')
-      expect(s).toBeTruthy()
-      return s as HTMLElement
+    // 同上：先等读数落地（芯片=已关闭），再断言开关态。
+    await waitFor(() => {
+      expect(failoverCard().querySelector('.mc-chip')?.textContent).toContain('已关闭')
     })
-    expect(failoverCard().querySelector('.mc-chip')?.textContent).toContain('已关闭')
-    expect(sw.hasAttribute('disabled')).toBe(false)
-    expect(sw.getAttribute('aria-checked')).toBe('false')
+    const sw = failoverCard().querySelector('button[role="switch"]')
+    expect(sw?.hasAttribute('disabled')).toBe(false)
+    expect(sw?.getAttribute('aria-checked')).toBe('false')
   })
 })
