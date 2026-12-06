@@ -1,6 +1,6 @@
 {
   "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
-  "head": "4f307681",
+  "head": "c0f014e4",
   "fixed": {
     "GA1-01": { "commit": "10f952aa", "note": "预执行协程改取会话快照" },
     "GA3-01": { "commit": "b1a1aaf5", "note": "proposal_update / proposal_export 补绑工作区" },
@@ -68,12 +68,20 @@
     "FE5-12": { "commit": "3e37a23d", "note": "主题 effect 里 21 个全仓零引用的 CSS 变量停写，ThemeTokens 去掉因此再无读取方的 7 个字段。复核范围比审计宽：连仓内未入库的 plugins/ 上游插件克隆也扫了（它们运行时会读宿主的 --md-sys-* 令牌），审计没扫这一块。--shadow-lg 有 Tailwind 工具类在用，查过 4.3.3：工具类在构建期把主题值内联，不读运行期变量，所以那条写入是死的。--md-sys-transition-slow 死，但 ThemeTokens.transitionSlow 活着（还喂 --transition-slow），字段保留" },
     "FE5-16": { "commit": "825ae9de", "note": "文件部分 92c64f18 已做（审计说 characterStatus.ts 零引用不成立，保留）。后半：两棵树 useSessionHandlers 的 recentSessions、useSidebar 返回值里三个只在内部用的 setter / ref、useBridgeWatch 的 alive 状态（改 ref）删除；办公 useSessionManager 的分页机制（PAGE_SIZE / loadMore / hasMore / allSessionsRef）退役。顺带修掉一个潜在缺陷：侧栏会话表被截到前 10 条，而 App 用它找当前会话路径。审计纠正两处：projectGroupsLoaded 不是死的——文学壳首页经两树共用的 hook 读它区分「加载中」与「空」，保留；manifests.ts 的 15 个导出没删——函数在文件内自用，测试是直接测它们，不是死代码。useBridgeWatch 没改名（职责没变）" },
     "FE6-18": { "commit": "3602c9f6", "note": "统计抽屉死插销删除：openStatsDrawer 动作、useStatsState 的 statsOpen 参数（15s 分支不可达，轮询固定 30s）、events.ts 的 OPEN_STATS_DRAWER，外加审计没点到的 OPEN_STATS_FLAG（零消费方）。Category 9 值收成 3 个；useEngineState 的 category 参数删除，T6-6.5 的 refreshSeq 守卫随之拆除（三个分区读同一份数据，已无保护对象），行为差异只有「进入 5 秒内切分区，刷新不再推迟」。没照做：mc-drawer-body 类名不改（有样式，测评 / 检索测评 / 统计三块共用，不是死类）。审计漏报：setCategory 动作唯一的读取方是总览区引擎卡「管理」按钮，而总览区只挂在设置页、那里 setCategory 是空函数——转 D15" },
-    "FE6-11": { "commit": "4f307681", "note": "配对码输入框上没接 onClick 的「重新校验」按钮撤掉，Alert 描述写明「输入后自动校验」。两条修法里选了撤按钮：2s 轮询已经在跑，手动触发最多省 2 秒。没动：未识别状态一律映射成 scanned、轮询抛错被吞——给错误配对码加提示要先核实上游状态词表" }
+    "FE6-11": { "commit": "4f307681", "note": "配对码输入框上没接 onClick 的「重新校验」按钮撤掉，Alert 描述写明「输入后自动校验」。两条修法里选了撤按钮：2s 轮询已经在跑，手动触发最多省 2 秒。没动：未识别状态一律映射成 scanned、轮询抛错被吞——给错误配对码加提示要先核实上游状态词表" },
+    "FE10-15": { "commit": "07fae365", "note": "wenxue-sidebar.css 2202 → 1671 行：22 个零引用类、48 条规则删除；wenxue-ui.css 的 wx-privacy-sidebar-title、wenxue-lingxi-skin.css 的 office-flow-root、wenxue-conversation.css 的 office-process-card__recent-dot 一并删。办公树里三条同名规则也删了（审计只点了文学树）：office-flow-root 这个类名在两棵树的 TS/TSX 里都不存在。wenxue-hubs.css 那 3 个疑动态类查清都是活的（wx-hub--gallery / --reading 由 wx-hub--${tone} 拼出，is-uploads 由 is-${it.source} 拼出），没动。复核范围补了 plugins/、public、Go / HTML" },
+    "FE7-20": { "commit": "47328723", "note": "6 个类 7 条规则删除：imagegen 的 ig-tpl-* 三个、cost-database 的 cl-truncate 与 cl-price-card、proposal-library 的 pl-btn-danger。审计点的 ig-upload-zone 假阳性确认不动" },
+    "FE5-11": { "commit": "76f875d5", "note": "W1 漏做的一刀，与 FE6-08 同批文件一起做：chat-workspace.css 2773 → 1154 行（48 个类、209 条规则、删空的 5 个 @media、7 个 @keyframes），chat-board.css 1343 → 1201 行（14 个 chat-wel-*，加 chat-topic-title / chat-drawer 两个只作选择器的，2 个 @keyframes），chat-signal-redesign.css 里 4 处重写" },
+    "FE6-08": { "commit": "76f875d5", "note": "与 FE5-11 同批。chat-workspace.css 里上一版语音台的规则全部清掉；.chat-voice-mode 给页面骨架换底的规则保留（ChatPage.tsx 在用）" },
+    "FE9-10": { "commit": "dd7d9ccf", "note": "schedule.css 19 条规则、sched-zebra.css 7 条规则 5 处选择器删除；sched-zebra.css.test.ts 里把 .sched-ribbon-group gap 钉成契约的那行断言随被测对象删。底数的 sched-group-c0..c5 是动态拼接，没动" },
+    "FE4-09": { "commit": "746f349e", "note": "vendor 是只读区，改动全经同步脚本：样式表只有在闭包或 gaea 接缝层用到它的类时才拷，vendorStyles.ts 由脚本按清单生成（层叠顺序写死在脚本里），过期样式表脚本自己删。按规则退出 vendor 的三份：contextPanel.css（审计点名）加审计没点到的 jump.css、settings.css——它们一直在被导入，但类名只属于不在闭包里的 contextJump / settingsCard 两个组件。重跑一遍同步无新增变化" }
   },
   "partial": {
     "GA10-18": { "commit": "75ff5819", "note": "command.splitFrontmatter、attachment.Store.SaveImageFile、strutil.DefaultTransportPolicy、telemetry.Recorder.Stats / String 与 count / dropped 字段删除。没做：telemetry.Recorder.Disable 保留（测试的收尾入口）；「Snapshot 全仓无生产读者」只把包注释改成如实说明，Record 点没有收敛" },
     "GA4-12": { "commit": "29e509a0", "note": "死入口 StartAll 删除（约 95 行，只有四个测试在用），测试改走生产入口 StartAvailable，连带删 Client.prompts / resources。改测试时暴露并修掉一个真缺陷：2026-11-17 起经生产路径连接的 stdio 类 MCP 服务器连上即死。没做的三点行为修复：StartAvailable 外层 30s AfterFunc 与内层 15s 预算重叠、超时路径 h.Remove 会撤下同名连接、热插拔拉 prompts / resources 用的 ctx 没有 deadline" },
-    "GA4-14": { "commit": "3b0987a1", "note": "纯死码部分：三个退役 Kind 常量、只建不用的 Manager.sem、带 nolint 的 taskOutput.lastSeq、遮蔽内建的手写 min；「回退全局 sem」「按未知 kind 跳过」两处不符事实的注释已改。没做：Submit / List / HasActive / Wait 四个只剩测试调用的包装（app 包测试也在用）、kill 钩子机制（与 D2 相邻，等 D2 定）、resumeInterrupted 对无处理器的 kind 直接置 failed（行为改动）、SELECT 列清单五处手抄与 Cancel / Kill 前半段同构（转 W3）" }
+    "GA4-14": { "commit": "3b0987a1", "note": "纯死码部分：三个退役 Kind 常量、只建不用的 Manager.sem、带 nolint 的 taskOutput.lastSeq、遮蔽内建的手写 min；「回退全局 sem」「按未知 kind 跳过」两处不符事实的注释已改。没做：Submit / List / HasActive / Wait 四个只剩测试调用的包装（app 包测试也在用）、kill 钩子机制（与 D2 相邻，等 D2 定）、resumeInterrupted 对无处理器的 kind 直接置 failed（行为改动）、SELECT 列清单五处手抄与 Cancel / Kill 前半段同构（转 W3）" },
+    "FE11-15": { "commit": "7cb5ef49", "note": "三个死类（vc2-interrupt-button / vc2-command-hint / vc2-bar-dot）在 voiceV2.css 与 chat-signal-redesign.css 里各删一份，@keyframes vc2-bar-pulse 连带删。没做审计的后半句：把 chat-signal-redesign.css 里 417 行 .vc2-* 覆盖规则迁到 voiceV2.css 末尾——会改两份样式表的层叠先后，转 W3 / W4，与 FE6-07 是同一类活" },
+    "FE8-13": { "commit": "3224bff9", "note": "87 个死类、227 条规则整删加 5 条摘选择器（pantheon.css 14138 → 12480 行）。没做：283 个重复选择器逐个合并成最后生效的一份、拆成五个文件——转 W3 / W4（随 FE8-04）" }
   },
   "refuted": {
     "AP2-01": { "note": "文本对话不走 whisper 编排器：前端对 Whisper 聊天绑定零调用（人格话题走普通流式+人格注入），「清空后下一轮带着旧上下文」的文本场景不成立。whisper 编排器仍被语音 V2 回合、主动问候、微信 Agent 使用——清空对话不重置伴聊状态属轻语情绪系统的产品口径（09-25 拍板池），不在本轮。" }
@@ -97,7 +105,8 @@
     "GA1-12", "GA3-15", "GA2-15", "GA9-19", "GA10-07", "GA10-08", "GA10-18", "GA5-16", "OF1-13",
     "GA6-06", "GA4-12", "GA4-14", "GA4-19", "GA10-13",
     "AP4-16", "SC1-20", "AP5-17", "AP2-12", "AI1-11",
-    "FE1-06", "FE1-07", "FE10-19", "FE4-16", "FE2-20", "FE5-12", "FE5-16", "FE6-18", "FE6-11"
+    "FE1-06", "FE1-07", "FE10-19", "FE4-16", "FE2-20", "FE5-12", "FE5-16", "FE6-18", "FE6-11",
+    "FE10-15", "FE7-20", "FE5-11", "FE6-08", "FE9-10", "FE4-09"
   ],
   "decisions": [
     {
@@ -509,6 +518,78 @@
       "files": "pages/WeixinPage.tsx 与测试",
       "risk": "low；可见变化 = 少一个从来没起过作用的按钮、提示多一句说明",
       "accept": "新用例改前红改后绿；WeixinPage 19 例绿；tsc / eslint 绿；2 文件 +24 / −2"
+    },
+    {
+      "id": "W2-17a",
+      "commit": "07fae365",
+      "refs": ["FE10-15"],
+      "title": "文学侧栏样式表 22 个零引用类与三处同名死规则删除",
+      "files": "wenxue-sidebar / wenxue-ui / wenxue-lingxi-skin / wenxue-conversation.css；gaea 的 office-sidebar / office-lingxi-skin / office-conversation.css 各一条",
+      "risk": "low；删的全是零引用规则",
+      "accept": "规则级对账：只少了点到死类的选择器；vitest CSS 相关 131 例绿；npm run build 过；7 文件 +2 / −581"
+    },
+    {
+      "id": "W2-17b",
+      "commit": "47328723",
+      "refs": ["FE7-20"],
+      "title": "三个库页样式表里 6 个零引用类删除",
+      "files": "components/imagegen/imagegen.css、pages/cost-database.css、pages/proposal-library.css",
+      "risk": "low",
+      "accept": "规则级对账过；vitest CSS 相关 131 例绿；npm run build 过；3 文件 −69"
+    },
+    {
+      "id": "W2-17c",
+      "commit": "7cb5ef49",
+      "refs": ["FE11-15"],
+      "title": "语音台上一版界面的 3 个死类删除（两份样式表各一份）",
+      "files": "voice/voiceV2.css、chat-signal-redesign.css",
+      "risk": "low；@keyframes vc2-bar-pulse 连带删，全仓再无引用",
+      "accept": "规则级对账过；vitest CSS 相关 131 例绿；npm run build 过；2 文件 −95"
+    },
+    {
+      "id": "W2-17d",
+      "commit": "76f875d5",
+      "refs": ["FE5-11", "FE6-08"],
+      "title": "聊天页三代皮肤里的上一版语音台与欢迎框装饰规则删除",
+      "files": "chat-workspace.css、chat-board.css、chat-signal-redesign.css",
+      "risk": "low；删的 68 个类整词零引用，7 + 2 个 @keyframes 连带删",
+      "accept": "规则级对账过；vitest ChatPage / components/chat 14 文件 118 例绿；npm run build 过；3 文件 +10 / −1778"
+    },
+    {
+      "id": "W2-17e",
+      "commit": "dd7d9ccf",
+      "refs": ["FE9-10"],
+      "title": "进度计划样式表 13 个退役界面的死类删除（主表与斑马层各一份）",
+      "files": "schedule/schedule.css、schedule/sched-zebra.css、sched-zebra.css.test.ts",
+      "risk": "low；删了一条把死类钉成契约的断言",
+      "accept": "规则级对账过；vitest schedule 86 文件 1203 例绿；npm run build 过；3 文件 +2 / −163"
+    },
+    {
+      "id": "W2-17f",
+      "commit": "3224bff9",
+      "refs": ["FE8-13"],
+      "title": "众神殿样式表 87 个旧版界面的死类删除",
+      "files": "pages/pantheon.css",
+      "risk": "low；重复选择器合并与拆文件转 W3 / W4",
+      "accept": "规则级严格对账：1739 条原样保留 + 5 条摘选择器 + 227 条整删，无误删无新增；89 条注释没丢；vitest PantheonPage 86 例绿；npm run build 过；1 文件 +114 / −1772"
+    },
+    {
+      "id": "W2-17g",
+      "commit": "746f349e",
+      "refs": ["FE4-09"],
+      "title": "同步脚本只拷用得上的上游样式并生成 vendorStyles.ts；三份死样式出 vendor",
+      "files": "scripts/sync-dsh-context.mjs；contextui/vendor/UPSTREAM.json、vendorStyles.ts、README.md；vendor 下的 contextPanel / jump / settings.css 删除",
+      "risk": "low；vendor 是只读区，改动全经同步脚本，重跑无新增变化",
+      "accept": "tsc -p tsconfig.contextui.json、tsc -b、eslint 绿；vitest contextui 44 例绿；npm run build、frontend-e-check、check-docs 绿；7 文件 +123 / −399"
+    },
+    {
+      "id": "W2-17h",
+      "commit": "c0f014e4",
+      "refs": [],
+      "title": "11 份样式表里规则之间的连续空行折叠（纯空白）",
+      "files": "wenxue 五份、gaea 两份、chat-board、pantheon、character-detail、changesdiff-tok",
+      "risk": "无；只动节点间空白",
+      "accept": "规则级对账 11 份全过；vitest CSS 相关 196 例绿；npm run build 过；11 文件 −981"
     }
   ]
 }

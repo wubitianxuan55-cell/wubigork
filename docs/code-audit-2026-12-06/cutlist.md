@@ -2,7 +2,7 @@
 
 > 由 `machine/tools/cutlist.mjs` 从 `units/*.json` 与 `status.json` 渲染，**不手改**。
 > 改处置只改 `status.json`，然后 `node docs/code-audit-2026-12-06/machine/tools/cutlist.mjs .`。
-> 台账截至提交 `4f307681`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
+> 台账截至提交 `c0f014e4`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
 
 ## 一、P0 台账
 
@@ -188,6 +188,14 @@
 | W2-16d | hook 返回值里无人消费的部分清掉；办公侧栏会话表不再截到前 10 条 | gaea/hooks/useSessionManager.ts 与测试、useSidebar.ts、useBridgeWatch.ts、app/useSessionHandlers.ts；wenxue 的同名三个文件与 hooks/useSessionManager.ts | 中低：含一处行为修复（侧栏会话表不再截断）；useBridgeWatch 断连不再触发根组件重渲染 | tsc / eslint / knip 绿；vitest 11 文件 105 例绿；两处变异（恢复截断、去掉删除后的乐观更新）被逮住；9 文件 +53 / −97 | `FE5-16` | `825ae9de` |
 | W2-16e | 模型中心统计抽屉死插销与不可达分区值清掉；useEngineState 不再收 category | pages/ModelCenterPage.tsx、modelcenter 的 context / useModelCenterBundle / utils / ModelSettingsProvider / StatsSection、hooks/useStatsState.ts、hooks/useEngineState.ts、events.ts、RuntimePage.tsx 与五个测试文件 | low；调用统计轮询固定 30s，延迟刷新不再随切分区重排。遗留 D15 | tsc / eslint / knip / frontend-e-check 绿；vitest 27 文件 200 例绿；延迟刷新三处变异被逮住；14 文件 +95 / −149 | `FE6-18` | `3602c9f6` |
 | W2-16f | 配对码输入框上没接线的「重新校验」按钮撤掉，提示写明输入后自动校验 | pages/WeixinPage.tsx 与测试 | low；可见变化 = 少一个从来没起过作用的按钮、提示多一句说明 | 新用例改前红改后绿；WeixinPage 19 例绿；tsc / eslint 绿；2 文件 +24 / −2 | `FE6-11` | `4f307681` |
+| W2-17a | 文学侧栏样式表 22 个零引用类与三处同名死规则删除 | wenxue-sidebar / wenxue-ui / wenxue-lingxi-skin / wenxue-conversation.css；gaea 的 office-sidebar / office-lingxi-skin / office-conversation.css 各一条 | low；删的全是零引用规则 | 规则级对账：只少了点到死类的选择器；vitest CSS 相关 131 例绿；npm run build 过；7 文件 +2 / −581 | `FE10-15` | `07fae365` |
+| W2-17b | 三个库页样式表里 6 个零引用类删除 | components/imagegen/imagegen.css、pages/cost-database.css、pages/proposal-library.css | low | 规则级对账过；vitest CSS 相关 131 例绿；npm run build 过；3 文件 −69 | `FE7-20` | `47328723` |
+| W2-17c | 语音台上一版界面的 3 个死类删除（两份样式表各一份） | voice/voiceV2.css、chat-signal-redesign.css | low；@keyframes vc2-bar-pulse 连带删，全仓再无引用 | 规则级对账过；vitest CSS 相关 131 例绿；npm run build 过；2 文件 −95 | `FE11-15` | `7cb5ef49` |
+| W2-17d | 聊天页三代皮肤里的上一版语音台与欢迎框装饰规则删除 | chat-workspace.css、chat-board.css、chat-signal-redesign.css | low；删的 68 个类整词零引用，7 + 2 个 @keyframes 连带删 | 规则级对账过；vitest ChatPage / components/chat 14 文件 118 例绿；npm run build 过；3 文件 +10 / −1778 | `FE5-11` `FE6-08` | `76f875d5` |
+| W2-17e | 进度计划样式表 13 个退役界面的死类删除（主表与斑马层各一份） | schedule/schedule.css、schedule/sched-zebra.css、sched-zebra.css.test.ts | low；删了一条把死类钉成契约的断言 | 规则级对账过；vitest schedule 86 文件 1203 例绿；npm run build 过；3 文件 +2 / −163 | `FE9-10` | `dd7d9ccf` |
+| W2-17f | 众神殿样式表 87 个旧版界面的死类删除 | pages/pantheon.css | low；重复选择器合并与拆文件转 W3 / W4 | 规则级严格对账：1739 条原样保留 + 5 条摘选择器 + 227 条整删，无误删无新增；89 条注释没丢；vitest PantheonPage 86 例绿；npm run build 过；1 文件 +114 / −1772 | `FE8-13` | `3224bff9` |
+| W2-17g | 同步脚本只拷用得上的上游样式并生成 vendorStyles.ts；三份死样式出 vendor | scripts/sync-dsh-context.mjs；contextui/vendor/UPSTREAM.json、vendorStyles.ts、README.md；vendor 下的 contextPanel / jump / settings.css 删除 | low；vendor 是只读区，改动全经同步脚本，重跑无新增变化 | tsc -p tsconfig.contextui.json、tsc -b、eslint 绿；vitest contextui 44 例绿；npm run build、frontend-e-check、check-docs 绿；7 文件 +123 / −399 | `FE4-09` | `746f349e` |
+| W2-17h | 11 份样式表里规则之间的连续空行折叠（纯空白） | wenxue 五份、gaea 两份、chat-board、pantheon、character-detail、changesdiff-tok | 无；只动节点间空白 | 规则级对账 11 份全过；vitest CSS 相关 196 例绿；npm run build 过；11 文件 −981 |  | `c0f014e4` |
 
 ### W1 里等拍板的条目
 
@@ -230,7 +238,6 @@
 - `FE4-14` LF 钉子指向已删除的 genui/limits.ts
 - `FE5-09` AppAPI 82 法里 60 法的 Go 绑定已不存在
 - `FE5-10` index.css 约 180 行死样式含悬空选择器组
-- `FE5-11` 聊天页三代皮肤叠挂，约 1450 行旧皮肤零引用
 - `FE9-13` 状态栏右键菜单是僵尸界面：两项永久禁用
 - `FE9-18` api.ts 过渡强转接口残留，绕过 bridge 类型
 - `FE10-16` DocxPreview 只读门控后留下约 500 行死编辑链
