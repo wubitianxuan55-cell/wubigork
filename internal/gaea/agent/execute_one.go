@@ -284,13 +284,6 @@ func (a *AgentRunner) executeOne(ctx context.Context, call provider.ToolCall) to
 	// 签名缺 call_id/回合号/模型名，且第二参从落地起恒为空串。工具审计的
 	// 真账本=会话日志（ToolDispatch/ToolResult 带 ID+Turn+Model 盖戳）。
 
-	// V3.0: notify workspace observer of successful edits.
-	if err == nil && !t.ReadOnly() && a.dispatcher != nil {
-		if path := extractFilePath(call.Name, call.Arguments); path != "" {
-			a.dispatcher.NotifyEdit(path)
-		}
-	}
-
 	if a.evidence != nil {
 		if call.Name == "complete_step" {
 			if err == nil {

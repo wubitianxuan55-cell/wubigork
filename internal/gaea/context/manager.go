@@ -1,19 +1,15 @@
 package context
 
-import (
-	"github.com/gaea/gaea/internal/gaea/cache"
-	"github.com/gaea/gaea/internal/gaea/provider"
-)
+import "github.com/gaea/gaea/internal/gaea/provider"
 
 // ContextManager is the TCCA kernel — the unified entry point for all four
-// context layers. AgentRunner and Controller consume it; it never depends
-// on them. It knows nothing about Provider, planning, or tool execution.
+// context layers. Controller is its only consumer; it never depends on
+// Controller. It knows nothing about planning or tool execution.
 type ContextManager struct {
 	identity *IdentityLayer
 	runtime  *RuntimeLayer
 	skill    *SkillLayer
 	flow     *FlowLayer
-	metrics  *CacheMetrics
 }
 
 // NewContextManager creates the context kernel.
@@ -28,7 +24,6 @@ func NewContextManager(
 		runtime:  runtime,
 		skill:    skill,
 		flow:     flow,
-		metrics:  NewCacheMetrics(),
 	}
 }
 
@@ -37,21 +32,7 @@ func (cm *ContextManager) ProcessFirstTurn(input string) TurnContext {
 	profile := cm.skill.Route(input)
 	cm.runtime.SetPromptHint(profile.PromptHint)
 	cm.runtime.Lock()
-	cm.metrics.SetL3Version(cm.skill.CurrentVersion())
 
-	return TurnContext{
-		SystemPrompt: cm.AssemblePrompt(),
-		Tools:        cm.identity.FilteredSchemas(profile.Tools),
-		Temperature:  profile.Temperature,
-		MaxSteps:     profile.MaxSteps,
-		RetryLimit:   profile.RetryLimit,
-		Profile:      profile,
-	}
-}
-
-// ProcessTurn returns the current turn context (L2 already locked).
-func (cm *ContextManager) ProcessTurn() TurnContext {
-	profile := cm.skill.CurrentProfile()
 	return TurnContext{
 		SystemPrompt: cm.AssemblePrompt(),
 		Tools:        cm.identity.FilteredSchemas(profile.Tools),
@@ -78,56 +59,14 @@ func (cm *ContextManager) AssemblePrompt() []provider.Message {
 
 	msgs = append(msgs, cm.flow.Messages()...)
 
-	// Update metrics
-	cm.metrics.SetLayerSizes(len(l1), len(l2), cm.flow.Len())
-
 	return msgs
-}
-
-// Fork creates a child ContextManager for a sub-agent.
-// ForkIndependent: shares L1 + L2.project, isolated L2.session/L3/L4.
-// ForkCollaborative: also inherits L2.session (workspace state + execution memory).
-func (cm *ContextManager) Fork(mode ForkMode, taskPrompt string) *ContextManager {
-	childRuntime := NewRuntimeLayer()
-	cm.runtime.CopyProjectTo(childRuntime)
-
-	if mode == ForkCollaborative {
-		cm.runtime.CopySessionTo(childRuntime)
-	}
-
-	child := &ContextManager{
-		identity: cm.identity.Fork(),
-		runtime:  childRuntime,
-		skill:    cache.NewSkillLayer(),
-		flow:     NewFlowLayer(cm.flow.CompactPolicy()),
-		metrics:  cm.metrics.NewChild(),
-	}
-
-	return child
-}
-
-// OnFileEdited tracks a file edit in the RuntimeLayer's session state.
-func (cm *ContextManager) OnFileEdited(path string) {
-	cm.runtime.TrackEdit(path)
-}
-
-// RecordCompact records token savings from a compaction pass.
-func (cm *ContextManager) RecordCompact(savedTokens int64, pricePerToken float64) {
-	cm.metrics.RecordCompact(savedTokens, pricePerToken)
-}
-
-// RecordFork records token savings from fork cache inheritance.
-func (cm *ContextManager) RecordFork(savedTokens int64, pricePerToken float64) {
-	cm.metrics.RecordFork(savedTokens, pricePerToken)
 }
 
 // === Query methods ===
 
 func (cm *ContextManager) Identity() *IdentityLayer { return cm.identity }
 func (cm *ContextManager) Runtime() *RuntimeLayer   { return cm.runtime }
-func (cm *ContextManager) Skill() *SkillLayer       { return cm.skill }
 func (cm *ContextManager) Flow() *FlowLayer         { return cm.flow }
-func (cm *ContextManager) Metrics() CacheReport     { return cm.metrics.Report() }
 
 // TurnContext is the assembled context for one agent turn.
 type TurnContext struct {

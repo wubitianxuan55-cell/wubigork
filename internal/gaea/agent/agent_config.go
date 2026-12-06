@@ -3,7 +3,6 @@ package agent
 import (
 	"time"
 
-	"github.com/gaea/gaea/internal/gaea/context"
 	"github.com/gaea/gaea/internal/gaea/jobs"
 	"github.com/gaea/gaea/internal/gaea/provider"
 	"github.com/gaea/gaea/internal/gaea/tool"
@@ -39,9 +38,6 @@ type Options struct {
 	// Dispatcher is the centralized pre-execution check pipeline (V2.4).
 	// nil means the agent uses inline checks (backward compatible).
 	Dispatcher *ToolDispatcher
-	// CtxMgr is the TCCA context kernel (V3.0). When set, the agent uses it
-	// for prompt assembly and tool filtering instead of inline logic.
-	CtxMgr *context.ContextManager
 	// ModelName 是本 runner 的模型 id（B5 工具归因）：runner 把它盖戳到
 	// ToolDispatch/ToolResult/RequestHeader 事件，会话日志据此把工具调用
 	// 反查到具体模型。空=不盖戳（旧日志行为逐字节一致）。provider 实例

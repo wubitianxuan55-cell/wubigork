@@ -6,20 +6,11 @@ import (
 	"fmt"
 )
 
-// EditObserver is notified when a file-editing tool succeeds. Implementations
-
-// EditObserver is notified when a file-editing tool succeeds. Implementations
-// (e.g. ContextManager) use it to track session workspace state.
-type EditObserver interface {
-	OnFileEdited(path string)
-}
-
 // ToolDispatcher centralizes the pre-execution checks that every tool call must
 // pass through. It sits between the agent's run loop and individual tool execution.
 type ToolDispatcher struct {
-	gate     Gate
-	hooks    ToolHooks
-	observer EditObserver // V3.0: workspace state observer
+	gate  Gate
+	hooks ToolHooks
 }
 
 // NewToolDispatcher creates a dispatcher.
@@ -27,18 +18,6 @@ func NewToolDispatcher(gate Gate, hooks ToolHooks) *ToolDispatcher {
 	return &ToolDispatcher{
 		gate:  gate,
 		hooks: hooks,
-	}
-}
-
-// SetObserver installs a workspace state observer (V3.0).
-func (d *ToolDispatcher) SetObserver(o EditObserver) {
-	d.observer = o
-}
-
-// NotifyEdit informs the observer of a successful file edit.
-func (d *ToolDispatcher) NotifyEdit(path string) {
-	if d.observer != nil {
-		d.observer.OnFileEdited(path)
 	}
 }
 

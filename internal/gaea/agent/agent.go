@@ -11,7 +11,6 @@ import (
 
 	"github.com/gaea/gaea/internal/gaea/agent/cache"
 	"github.com/gaea/gaea/internal/gaea/archive"
-	tiancontext "github.com/gaea/gaea/internal/gaea/context"
 	"github.com/gaea/gaea/internal/gaea/event"
 	"github.com/gaea/gaea/internal/gaea/evidence"
 	"github.com/gaea/gaea/internal/gaea/jobs"
@@ -274,8 +273,7 @@ type AgentRunner struct {
 	sessMu  sync.Mutex // guards the session pointer for external Session()/SetSession
 
 	// === dispatcher ===
-	dispatcher  *ToolDispatcher             // centralized pre-execution checks
-	ctxMgr      *tiancontext.ContextManager // V3.0: TCCA kernel (nil = legacy mode)
+	dispatcher  *ToolDispatcher // centralized pre-execution checks
 	maxSteps    int
 	temperature float64
 	pricing     *provider.Pricing
@@ -886,7 +884,6 @@ func New(prov provider.LLMProvider, tools *tool.Registry, session *Session, opts
 		compaction:    comp,
 		keepPolicy:    comp.KeepPolicy,
 		dispatcher:    opts.Dispatcher,
-		ctxMgr:        opts.CtxMgr,
 		modelName:     opts.ModelName,
 		tc:            cache.New(-1), // V5.8: session 缓存，mtime 校验器
 		disableVerify: opts.DisableVerify,
@@ -1045,14 +1042,6 @@ func (a *AgentRunner) checkBgStartKillCycle() bool {
 
 // ProvName returns the provider model name for diagnostic display.
 func (a *AgentRunner) ProvName() string { return a.prov.Name() }
-
-// SetCtxMgr wires the TCCA context kernel.
-func (a *AgentRunner) SetCtxMgr(m *tiancontext.ContextManager) {
-	a.ctxMgr = m
-	if a.dispatcher != nil {
-		a.dispatcher.SetObserver(m)
-	}
-}
 
 // StormBreaker tracks repeated failures to detect death spirals (V3.0 Phase 4).
 // tokPerChar derives a tokens-per-character ratio from the last turn's real

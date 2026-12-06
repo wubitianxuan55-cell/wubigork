@@ -15,57 +15,23 @@ func TestRuntimeLayerEmptyByDefault(t *testing.T) {
 	}
 }
 
-func TestRuntimeLayerApplyRoute(t *testing.T) {
-	rc := NewRuntimeLayer()
-	cfg := DomainConfig{
-		Kind:         KindFixBug,
-		ContextFocus: []string{"internal/cache/", "cmd/main.go"},
-	}
-	rc.ApplyRoute(cfg)
-
-	sys := rc.SystemPrompt()
-	// V3.0: ApplyRoute stores kind in Execution.Goal and focus in ActiveModule
-	if !strings.Contains(sys, "Goal: fix_bug") {
-		t.Error("SystemPrompt missing Goal (was Task type)")
-	}
-	if !strings.Contains(sys, "Active module: internal/cache/, cmd/main.go") {
-		t.Error("SystemPrompt missing Active module (was Focus Areas)")
-	}
-}
-
 func TestRuntimeLayerLockPreventsMutation(t *testing.T) {
+	// 项目块只在 Language / RootPath 非空时才渲染，所以这里必须用它们来探。
 	rc := NewRuntimeLayer()
-	rc.ApplyRoute(DomainConfig{Kind: KindFixBug, ContextFocus: []string{"internal/"}})
+	rc.SetProject(ProjectState{Language: "go"})
+	rc.SetPromptHint("hint-one")
 	first := rc.SystemPrompt()
 	rc.Lock()
 
-	// Second ApplyRoute should be ignored
-	rc.ApplyRoute(DomainConfig{Kind: KindExplain, ContextFocus: []string{"cmd/"}})
+	// Setters after Lock must be ignored.
+	rc.SetProject(ProjectState{Language: "rust"})
+	rc.SetPromptHint("hint-two")
 	sys := rc.SystemPrompt()
 	if sys != first {
-		t.Errorf("locked RuntimeLayer should ignore ApplyRoute: got %q, want %q", sys, first)
+		t.Errorf("locked RuntimeLayer changed after SetProject/SetPromptHint: got %q, want %q", sys, first)
 	}
-	if strings.Contains(sys, "cmd/") {
-		t.Error("locked RuntimeLayer should not contain second ApplyRoute content")
-	}
-	if !strings.Contains(sys, "internal/") {
-		t.Error("locked RuntimeLayer should keep first ApplyRoute content")
-	}
-}
-
-func TestRuntimeLayerAppendHint(t *testing.T) {
-	rc := NewRuntimeLayer()
-	rc.AppendHint("避免使用 bash 读取文件")
-
-	// V5.25: hints 不再出现在 SystemPrompt() 中——通过 TurnTailHints() 获取
-	sys := rc.SystemPrompt()
-	if strings.Contains(sys, "避免使用 bash") {
-		t.Errorf("SystemPrompt must NOT contain hints (breaks cache), got: %q", sys)
-	}
-
-	hints := rc.TurnTailHints()
-	if len(hints) != 1 || hints[0] != "避免使用 bash 读取文件" {
-		t.Errorf("TurnTailHints() = %v, want [避免使用 bash 读取文件]", hints)
+	if strings.Contains(sys, "rust") || strings.Contains(sys, "hint-two") {
+		t.Error("locked RuntimeLayer must not contain post-lock content")
 	}
 }
 
@@ -85,41 +51,6 @@ func TestRuntimeLayerSystemPromptEmptyWhenNoContent(t *testing.T) {
 	rc.Lock() // locking empty context should still produce empty prompt
 	if rc.SystemPrompt() != "" {
 		t.Errorf("empty locked RuntimeLayer SystemPrompt = %q, want empty", rc.SystemPrompt())
-	}
-}
-
-// TestSystemPromptExcludesRecentEdits 验证 L2 SystemPrompt 不包含可变 RecentEdits。
-// V3.0 修复回归检查：RecentEdits 每轮变化会破坏 DeepSeek 前缀缓存，
-// 必须移到 turn-tail 注入，不能出现在缓存稳定的 L2 系统消息中。
-func TestSystemPromptExcludesRecentEdits(t *testing.T) {
-	rc := NewRuntimeLayer()
-	rc.TrackEdit("internal/cache/runtime.go")
-	rc.TrackEdit("cmd/main.go")
-
-	sys := rc.SystemPrompt()
-	if strings.Contains(sys, "Recent edits") {
-		t.Errorf("SystemPrompt must NOT contain 'Recent edits' (breaks DeepSeek prefix cache), got: %q", sys)
-	}
-	if strings.Contains(sys, "internal/cache/runtime.go") {
-		t.Errorf("SystemPrompt must NOT contain tracked file paths, got: %q", sys)
-	}
-}
-
-// TestSystemPromptExcludesActiveFiles 验证 L2 SystemPrompt 不包含可变 ActiveFiles。
-// ExecutionState.ActiveFiles 每轮可能变化，出现在 L2 中同样会破坏缓存。
-func TestSystemPromptExcludesActiveFiles(t *testing.T) {
-	rc := NewRuntimeLayer()
-	rc.UpdateExecution(ExecutionState{
-		Goal:        "fix cache bug",
-		ActiveFiles: []string{"runtime.go", "runtime_test.go"},
-	})
-
-	sys := rc.SystemPrompt()
-	if strings.Contains(sys, "Active files") {
-		t.Errorf("SystemPrompt must NOT contain 'Active files' (breaks cache), got: %q", sys)
-	}
-	if strings.Contains(sys, "runtime.go") {
-		t.Errorf("SystemPrompt must NOT contain active file paths, got: %q", sys)
 	}
 }
 
@@ -148,7 +79,6 @@ func TestSetPromptHint(t *testing.T) {
 func TestSetCompactL2(t *testing.T) {
 	rc := NewRuntimeLayer()
 	rc.SetProject(ProjectState{Language: "go", Module: "test"})
-	rc.ApplyRoute(DomainConfig{Kind: KindFixBug, ContextFocus: []string{"internal/cache/"}})
 
 	// 默认 verbose 格式
 	sysVerbose := rc.SystemPrompt()
@@ -183,10 +113,6 @@ func TestCompactL2Format(t *testing.T) {
 		Language:   "go",
 		TotalFiles: 120,
 	})
-	rc.ApplyRoute(DomainConfig{
-		Kind:         KindFixBug,
-		ContextFocus: []string{"internal/cache/"},
-	})
 	rc.SetCompactL2(true)
 
 	sys := rc.SystemPrompt()
@@ -198,29 +124,17 @@ func TestCompactL2Format(t *testing.T) {
 	if !strings.Contains(sys, "files=120") {
 		t.Errorf("compact @p line missing files count, got: %q", sys)
 	}
-
-	// 必须包含 @w 工作区行
-	if !strings.Contains(sys, "@w") || !strings.Contains(sys, "mod=internal/cache/") {
-		t.Errorf("compact @w line missing, got: %q", sys)
-	}
-
-	// 必须包含 @g 目标行
-	if !strings.Contains(sys, "@g") || !strings.Contains(sys, "fix_bug") {
-		t.Errorf("compact @g goal line missing, got: %q", sys)
-	}
 }
 
 // TestCompactL2Idempotent 验证紧凑格式同输入同输出（缓存稳定性）。
 func TestCompactL2Idempotent(t *testing.T) {
 	rc1 := NewRuntimeLayer()
 	rc1.SetProject(ProjectState{Module: "test", Language: "go", TotalFiles: 42})
-	rc1.ApplyRoute(DomainConfig{Kind: KindWriteFeature})
 	rc1.SetCompactL2(true)
 	rc1.Lock()
 
 	rc2 := NewRuntimeLayer()
 	rc2.SetProject(ProjectState{Module: "test", Language: "go", TotalFiles: 42})
-	rc2.ApplyRoute(DomainConfig{Kind: KindWriteFeature})
 	rc2.SetCompactL2(true)
 	rc2.Lock()
 
@@ -240,18 +154,39 @@ func TestCompactL2Empty(t *testing.T) {
 	}
 }
 
-// TestRecentEditsGetter 验证 RuntimeLayer 提供 RecentEdits 的公开读取方法，
-// 供 controller 通过 turn-tail 注入到用户消息末尾。
-func TestRecentEditsGetter(t *testing.T) {
+// TestL2PromptGolden 钉住 L2 两种格式的逐字节输出（项目态 + 提示）。L2 是前缀
+// 缓存里的固定段，格式一变命中率就塌——清死件前后必须逐字节一致。
+// 注意 Markdown 格式的项目块自带行尾换行，与提示段之间因此是三个换行。
+func TestL2PromptGolden(t *testing.T) {
 	rc := NewRuntimeLayer()
-	rc.TrackEdit("foo.go")
-	rc.TrackEdit("bar.go")
+	rc.SetProject(ProjectState{
+		RootPath:    "wubigrok",
+		Module:      "cache",
+		Language:    "go",
+		EntryPoints: []string{"main.go", "boot.go"},
+		TopDirs:     []string{"agent", "control"},
+		TotalFiles:  120,
+	})
+	rc.SetPromptHint("批量工具调用以节省轮次")
 
-	edits := rc.RecentEdits()
-	if len(edits) != 2 {
-		t.Fatalf("RecentEdits() len = %d, want 2", len(edits))
+	wantVerbose := "## Project\n" +
+		"- Root: wubigrok\n" +
+		"- Module: cache\n" +
+		"- Language: go\n" +
+		"- Entry points: main.go, boot.go\n" +
+		"- Top dirs: agent, control\n" +
+		"\n" +
+		"\n" +
+		"## Guidelines\n" +
+		"批量工具调用以节省轮次"
+	if got := rc.SystemPrompt(); got != wantVerbose {
+		t.Errorf("verbose L2 = %q, want %q", got, wantVerbose)
 	}
-	if edits[0].Path != "foo.go" || edits[1].Path != "bar.go" {
-		t.Errorf("RecentEdits() paths = %v, want [foo.go bar.go]", []string{edits[0].Path, edits[1].Path})
+
+	rc.SetCompactL2(true)
+	wantCompact := "@p root=wubigrok m=cache l=go ep=main.go,boot.go dir=agent,control files=120\n" +
+		"@h 批量工具调用以节省轮次"
+	if got := rc.SystemPrompt(); got != wantCompact {
+		t.Errorf("compact L2 = %q, want %q", got, wantCompact)
 	}
 }

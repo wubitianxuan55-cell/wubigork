@@ -950,14 +950,8 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 		compiler.IdentityLayer(),
 		runtimeCtx,
 		skillLayer,
-		tiancontext.NewFlowLayer(tiancontext.CompactPolicy{
-			Window:     entry.ContextWindow,
-			TailTokens: 16384,
-		}),
+		tiancontext.NewFlowLayer(),
 	)
-
-	// Wire ContextManager into AgentRunner and ToolDispatcher.
-	executor.SetCtxMgr(ctxMgr)
 
 	// V3.4: cache warmup — save L1 hash and check cross-session validity
 	cacheDir := filepath.Join(cwd, ".gaea", "cache")

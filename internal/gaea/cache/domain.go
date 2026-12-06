@@ -22,14 +22,6 @@ const (
 	KindSimple TaskKind = "simple"
 )
 
-// DomainConfig holds the routing result: classified kind and tool filter set.
-// V6.0: simplified from original router.go DomainConfig.
-type DomainConfig struct {
-	Kind         TaskKind
-	SkillFilter  []string
-	ContextFocus []string
-}
-
 // Tool lists for skill layer classification (originally in router.go).
 var readTools = []string{
 	"read_file", "grep", "ls",

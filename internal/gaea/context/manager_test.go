@@ -4,7 +4,6 @@ import (
 	stdctx "context"
 	"encoding/json"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/gaea/gaea/internal/gaea/cache"
@@ -30,7 +29,7 @@ func newTestManager() *ContextManager {
 	rt := NewRuntimeLayer()
 	rt.SetProject(ProjectState{Language: "Go", RootPath: "wubigrok"})
 	skill := cache.NewSkillLayer()
-	flow := NewFlowLayer(DefaultCompactPolicy())
+	flow := NewFlowLayer()
 	return NewContextManager(identity, rt, skill, flow)
 }
 
@@ -50,9 +49,6 @@ func TestContextManagerProcessFirstTurn(t *testing.T) {
 	if !cm.Runtime().IsLocked() {
 		t.Error("runtime must be locked after first turn")
 	}
-	if cm.Metrics().L3Version != 1 {
-		t.Errorf("L3Version = %d, want 1", cm.Metrics().L3Version)
-	}
 	// L1 + L2 system messages, empty flow
 	if len(tc.SystemPrompt) != 2 {
 		t.Fatalf("SystemPrompt = %d messages, want 2", len(tc.SystemPrompt))
@@ -62,18 +58,6 @@ func TestContextManagerProcessFirstTurn(t *testing.T) {
 	}
 	if tc.SystemPrompt[1].Role != provider.RoleSystem {
 		t.Errorf("second message role = %q, want system", tc.SystemPrompt[1].Role)
-	}
-}
-
-func TestContextManagerProcessTurn(t *testing.T) {
-	cm := newTestManager()
-	cm.ProcessFirstTurn("fix the bug in main.go")
-	tc := cm.ProcessTurn()
-	if tc.Profile.Kind != KindFixBug {
-		t.Errorf("ProcessTurn Profile.Kind = %q, want fix_bug", tc.Profile.Kind)
-	}
-	if len(tc.SystemPrompt) != 2 {
-		t.Errorf("ProcessTurn SystemPrompt = %d messages, want 2", len(tc.SystemPrompt))
 	}
 }
 
@@ -98,57 +82,10 @@ func TestContextManagerAssemblePrompt(t *testing.T) {
 	if msgs[3].Role != provider.RoleAssistant || msgs[3].Content != "hi" {
 		t.Errorf("msgs[3] = %+v, want flow assistant hi", msgs[3])
 	}
-
-	r := cm.Metrics()
-	if r.L1Size != len("TEST_IDENTITY") {
-		t.Errorf("L1Size = %d, want %d", r.L1Size, len("TEST_IDENTITY"))
-	}
-	if r.L4Messages != 2 {
-		t.Errorf("L4Messages = %d, want 2", r.L4Messages)
-	}
-	if r.L2Size <= 0 {
-		t.Errorf("L2Size = %d, want > 0 (project state)", r.L2Size)
-	}
-}
-
-func TestContextManagerForkIndependent(t *testing.T) {
-	cm := newTestManager()
-	cm.OnFileEdited("src/a.go")
-
-	child := cm.Fork(ForkIndependent, "research task")
-	if child.Identity().SystemPrompt() != "TEST_IDENTITY" {
-		t.Error("child identity must share L1 system prompt")
-	}
-	if got := child.Runtime().RecentEdits(); len(got) != 0 {
-		t.Errorf("ForkIndependent session edits = %v, want empty (session isolated)", got)
-	}
-	// project state is shared
-	if !strings.Contains(child.Runtime().SystemPrompt(), "wubigrok") {
-		t.Error("child runtime must contain project RootPath wubigrok")
-	}
-	if child.Flow().Len() != 0 {
-		t.Errorf("child flow Len = %d, want 0", child.Flow().Len())
-	}
-}
-
-func TestContextManagerForkCollaborative(t *testing.T) {
-	cm := newTestManager()
-	cm.OnFileEdited("src/a.go")
-
-	child := cm.Fork(ForkCollaborative, "review task")
-	edits := child.Runtime().RecentEdits()
-	if len(edits) != 1 || edits[0].Path != "src/a.go" {
-		t.Errorf("collaborative child edits = %v, want [src/a.go]", edits)
-	}
-}
-
-func TestContextManagerRecordMetrics(t *testing.T) {
-	cm := newTestManager()
-	cm.RecordCompact(100, 0.001)
-	cm.RecordFork(50, 0.002)
-	r := cm.Metrics()
-	if r.SavedByCompact != 100 || r.SavedByFork != 50 {
-		t.Errorf("metrics = %+v, want compact 100 fork 50", r)
+	// L2 逐字节：项目态经 ContextManager 原样进第二条系统消息（Markdown 格式，
+	// 项目块末尾自带换行）。
+	if want := "## Project\n- Root: wubigrok\n- Language: Go\n"; msgs[1].Content != want {
+		t.Errorf("msgs[1].Content = %q, want %q", msgs[1].Content, want)
 	}
 }
 

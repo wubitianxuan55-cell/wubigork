@@ -12,9 +12,6 @@ func NewIdentityLayer(systemPrompt string) *IdentityLayer {
 // === L2 Runtime Layer ===
 type RuntimeLayer = cache.RuntimeLayer
 type ProjectState = cache.ProjectState
-type SessionState = cache.SessionState
-type ExecutionState = cache.ExecutionState
-type TodoSnap = cache.TodoSnap
 
 func NewRuntimeLayer() *RuntimeLayer { return cache.NewRuntimeLayer() }
 
