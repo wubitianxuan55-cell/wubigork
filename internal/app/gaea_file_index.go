@@ -58,7 +58,7 @@ func (a *App) tickFileIndex() {
 
 // fileSemanticHits 工作区文件语义检索（统一检索聚合与 semantic_search 工具的
 // scope=file 共用）：embedding/索引不可用时返回空数组而不报错（与跨库语义
-// 检索同降级语义），查询超时 60s。原绑定 GaeaFileIndexRebuild / 
+// 检索同降级语义），查询超时 60s。原绑定 GaeaFileIndexRebuild /
 // GaeaFileSemanticSearch 是它的入队口与透传壳，前端零调用，2026-12-06 审计
 // AP4-08 删除；索引的自动维护走 startFileIndexCron 与文件监听。
 func (a *App) fileSemanticHits(query string, topN int) ([]FileSemanticHit, error) {
