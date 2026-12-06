@@ -1939,28 +1939,6 @@
 }
 
 
-.wx-root .office-process-card__recent-dot {
-
-  flex-shrink: 0;
-  width: 5px;
-  height: 5px;
-  border-radius: 30%;
-  background: var(--md-sys-color-outline-variant);
-}
-
-
-.wx-root .office-process-card__recent-row[data-kind="tool"] .office-process-card__recent-dot {
-
-  background: var(--md-sys-color-primary);
-}
-
-
-.wx-root .office-process-card__recent-row[data-kind="reasoning"] .office-process-card__recent-dot {
-
-  background: var(--md-sys-color-secondary);
-}
-
-
 /* ── delegation card（子代理委派卡 · 2026-11-18 简化重设计）──────────
    task/run_skill 的一次委派 = 两行任务摘要。点击整卡进入子代理会话查看详情，
    不在消息流里叠二级展开。状态色仅用于身份图标、左轨、状态词和实时脉冲。 */

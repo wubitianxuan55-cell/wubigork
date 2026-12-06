@@ -788,8 +788,7 @@
   .office-sidebar__search-input,
   .office-session-row,
   .office-session-branch-toggle,
-  .office-project-row,
-  .office-sidebar__fact-summary {
+  .office-project-row {
     transition: none !important;
   }
 }

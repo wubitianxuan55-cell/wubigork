@@ -37,7 +37,6 @@
 }
 
 /* ── 1. 过程卡：灵犀折叠条形态（透明 fit-content 头 + 16px 文本 + 无框） ── */
-.office-flow-root .office-process-card,
 .office-process-card {
   border: 0;
   border-radius: 8px;
