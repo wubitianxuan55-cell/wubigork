@@ -165,13 +165,16 @@ func Validate(p *Project) error {
 		default:
 			return fmt.Errorf("资源 %s 类型非法（work|material|cost）：%s", r.ID, r.Type)
 		}
-		for _, nv := range [3]struct {
+		for _, nv := range [2]struct {
 			name string
 			v    float64
-		}{{"标准费率", r.StandardRate}, {"每次使用成本", r.CostPerUse}, {"可用上限", r.MaxUnits}} {
+		}{{"标准费率", r.StandardRate}, {"每次使用成本", r.CostPerUse}} {
 			if nv.v < 0 || math.IsNaN(nv.v) || math.IsInf(nv.v, 0) {
 				return fmt.Errorf("资源 %s %s 非法（须为非负有限数）：%v", r.ID, nv.name, nv.v)
 			}
+		}
+		if r.MaxUnits != nil && (*r.MaxUnits < 0 || math.IsNaN(*r.MaxUnits) || math.IsInf(*r.MaxUnits, 0)) {
+			return fmt.Errorf("资源 %s 可用上限非法（须为非负有限数）：%v", r.ID, *r.MaxUnits)
 		}
 	}
 	pairSeen := make(map[string]bool, len(p.Assignments))

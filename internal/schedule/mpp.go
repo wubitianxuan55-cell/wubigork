@@ -435,7 +435,8 @@ func mppBuildProject(p Project, tasks []*mppTask, rawLinks []mppRawLink, resourc
 			res.Unit = r.label
 		}
 		if r.maxUnits > 0 {
-			res.MaxUnits = r.maxUnits
+			v := r.maxUnits
+			res.MaxUnits = &v
 		}
 		p.Resources = append(p.Resources, res)
 	}

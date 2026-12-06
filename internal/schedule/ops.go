@@ -518,8 +518,9 @@ func applyPatchResource(p *Project, op Op) (string, error) {
 			if badMoney(*pr.MaxUnits) {
 				return "", fmt.Errorf("可用上限非法（须为非负有限数）：%v", *pr.MaxUnits)
 			}
-			changes = append(changes, fmt.Sprintf("可用上限 %v→%v", r.MaxUnits, *pr.MaxUnits))
-			r.MaxUnits = *pr.MaxUnits
+			changes = append(changes, fmt.Sprintf("可用上限 %s→%v", maxUnitsDisp(r.MaxUnits), *pr.MaxUnits))
+			v := *pr.MaxUnits
+			r.MaxUnits = &v
 		}
 	}
 	if len(changes) == 0 {
@@ -633,15 +634,26 @@ func checkResource(r Resource) error {
 	if err := checkResourceType(r.Type); err != nil {
 		return fmt.Errorf("资源 %s：%w", r.ID, err)
 	}
-	for _, nv := range [3]struct {
+	for _, nv := range [2]struct {
 		name string
 		v    float64
-	}{{"标准费率", r.StandardRate}, {"每次使用成本", r.CostPerUse}, {"可用上限", r.MaxUnits}} {
+	}{{"标准费率", r.StandardRate}, {"每次使用成本", r.CostPerUse}} {
 		if badMoney(nv.v) {
 			return fmt.Errorf("资源 %s %s 非法（须为非负有限数）：%v", r.ID, nv.name, nv.v)
 		}
 	}
+	if r.MaxUnits != nil && badMoney(*r.MaxUnits) {
+		return fmt.Errorf("资源 %s 可用上限非法（须为非负有限数）：%v", r.ID, *r.MaxUnits)
+	}
 	return nil
+}
+
+// maxUnitsDisp 回执摘要里的旧值显示：nil=未设置（缺省 1）。
+func maxUnitsDisp(v *float64) string {
+	if v == nil {
+		return "1（缺省）"
+	}
+	return fmt.Sprintf("%v", *v)
 }
 
 // resourceTypeLabel 资源类型的中文标签（回执摘要用）。

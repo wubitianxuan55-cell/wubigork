@@ -81,7 +81,7 @@ func goldenBaseGrouped() Project {
 func goldenBaseResources() Project {
 	p := goldenBase()
 	p.Resources = []Resource{
-		{ID: "r1", Name: "挖机", Type: ResWork, StandardRate: 800, CostPerUse: 200, MaxUnits: 2},
+		{ID: "r1", Name: "挖机", Type: ResWork, StandardRate: 800, CostPerUse: 200, MaxUnits: floatPtr(2)},
 		{ID: "r2", Name: "混凝土", Type: ResMaterial, Unit: "m³", StandardRate: 450},
 	}
 	p.Assignments = []Assignment{

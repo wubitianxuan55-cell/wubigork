@@ -295,7 +295,8 @@ func TestValidateRejectsBadResourceTypeAndDupID(t *testing.T) {
 		t.Fatal("负费率应拒绝")
 	}
 	p4 := validResourceProject()
-	p4.Resources[0].MaxUnits = math.Inf(1)
+	inf := math.Inf(1)
+	p4.Resources[0].MaxUnits = &inf
 	if err := Validate(p4); err == nil {
 		t.Fatal("Inf 上限应拒绝")
 	}
@@ -531,5 +532,37 @@ func TestValidateStyleAndCategory(t *testing.T) {
 	}
 	if back.Tasks[0].Category != "主体" {
 		t.Fatalf("category 往返丢失: %q", back.Tasks[0].Category)
+	}
+}
+
+// TestResourceMaxUnitsExplicitZeroSurvivesRoundTrip 显式 maxUnits=0 经 JSON 往返
+// 仍是落键的 0（2026-12 审计 SC1-07：裸 float64+omitempty 把 0 抹成缺失，前端
+// `?? 1` 放大回 1）；缺键仍是 nil、显式 2 仍是 2。
+func TestResourceMaxUnitsExplicitZeroSurvivesRoundTrip(t *testing.T) {
+	zero, two := 0.0, 2.0
+	p := Project{Resources: []Resource{
+		{ID: "r0", Name: "停用资源", Type: ResWork, MaxUnits: &zero},
+		{ID: "r1", Name: "缺省资源", Type: ResWork},
+		{ID: "r2", Name: "双倍资源", Type: ResWork, MaxUnits: &two},
+	}}
+	data, err := json.Marshal(p)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	var back Project
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if back.Resources[0].MaxUnits == nil || *back.Resources[0].MaxUnits != 0 {
+		t.Fatalf("显式 0 应落键往返: %v", back.Resources[0].MaxUnits)
+	}
+	if !strings.Contains(string(data), `"maxUnits":0`) {
+		t.Fatalf("落盘 JSON 应含 maxUnits:0: %s", data)
+	}
+	if back.Resources[1].MaxUnits != nil {
+		t.Fatalf("缺键应保持 nil: %v", back.Resources[1].MaxUnits)
+	}
+	if back.Resources[2].MaxUnits == nil || *back.Resources[2].MaxUnits != 2 {
+		t.Fatalf("显式 2 应往返: %v", back.Resources[2].MaxUnits)
 	}
 }

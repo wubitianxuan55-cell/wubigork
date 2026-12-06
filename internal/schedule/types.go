@@ -118,7 +118,10 @@ type Resource struct {
 	// CostPerUse 每次使用成本（元，每条分配计一次；work/material 可用）。
 	CostPerUse float64 `json:"costPerUse,omitempty"`
 	// MaxUnits 工时资源可用上限（默认 1；v1 仅承载与 mspdi 往返，不做平衡）。
-	MaxUnits float64 `json:"maxUnits,omitempty"`
+	// 指针三态（2026-12 审计 SC1-07）：裸 float64 + omitempty 把显式 0 与未设置
+	// 合流——前端 usage.ts 走 `res.maxUnits ?? 1`，显式 maxUnits=0（资源完全
+	// 不可用）经一次 Go 往返被放大为 1。nil=不落键，非 nil 的 0=落 0。
+	MaxUnits *float64 `json:"maxUnits,omitempty"`
 	// Calendar 资源级日历（v4.137 #13 镜像前端 types.ts SchedResource.calendar：
 	// 个人周工作制+休假例外；缺省=跟随项目日历。影响使用视图可用性/超载口径，
 	// 不改 CPM 排程——Go 侧不消费，仅承载与前端落盘往返，防保存链路静默擦除）。
@@ -133,10 +136,10 @@ type Resource struct {
 // 而 0 在成本口径上与缺失分叉（units：显式 0=零成本，缺失=按缺省 1 计），
 // applyDiff.sameScalar(0, undefined) 亦判为不等。nil=不落键，非 nil 的 0=落 0。
 //
-// 同类残留（本轮按「只在确实需要处改」未动，登记在案不静默）：Resource 数值
-// 字段与 Task.ManualStart/FixedCost 仍是裸值+omitempty，0 会被抹成缺失；其中
-// 只有 MaxUnits 存在真实分叉——前端 usage.ts 走 `res.maxUnits ?? 1`，显式
-// maxUnits=0（=该资源完全不可用）经一次 Go 往返被放大为 1，超载判定随之偏移。
+// 同类残留（本轮按「只在确实需要处改」未动，登记在案不静默）：Resource 的
+// StandardRate/CostPerUse 与 Task.ManualStart/FixedCost 仍是裸值+omitempty，
+// 0 会被抹成缺失——这三个值 0 与缺省语义相同（费率 0=免费、成本 0=零成本），
+// 没有分叉，维持裸值；MaxUnits 已于 SC1-07 改指针。
 type Assignment struct {
 	// TaskID 叶任务 id（分组行禁止分配，fail-closed）。
 	TaskID string `json:"taskId"`

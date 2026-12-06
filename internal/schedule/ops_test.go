@@ -77,7 +77,7 @@ func TestOpsPatchResourceThreeState(t *testing.T) {
 		t.Fatalf("费率摘要缺单位标注：%q", sums[0])
 	}
 	r := p.Resources[0]
-	if r.Name != "塔吊" || r.StandardRate != 888.5 || r.Type != ResWork || r.CostPerUse != 0 || r.MaxUnits != 0 {
+	if r.Name != "塔吊" || r.StandardRate != 888.5 || r.Type != ResWork || r.CostPerUse != 0 || r.MaxUnits != nil {
 		t.Fatalf("三态 patch 失败（未给出字段应不动）：%+v", r)
 	}
 	// 类型切到材料后费率单位标注跟随（元/单位）；空串清除 Unit

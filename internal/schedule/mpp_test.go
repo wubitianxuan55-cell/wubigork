@@ -400,7 +400,7 @@ func TestMppSyntheticMPP9(t *testing.T) {
 	if len(p.Resources) != 2 {
 		t.Fatalf("资源数=%d want 2", len(p.Resources))
 	}
-	if p.Resources[0].Name != "塔吊" || p.Resources[0].MaxUnits != 2 {
+	if p.Resources[0].Name != "塔吊" || p.Resources[0].MaxUnits == nil || *p.Resources[0].MaxUnits != 2 {
 		t.Fatalf("资源0=%+v", p.Resources[0])
 	}
 	if p.Resources[1].Type != ResMaterial || p.Resources[1].Unit != "m³" {
