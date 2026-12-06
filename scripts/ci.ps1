@@ -54,6 +54,11 @@ if (-not (Test-Path $golangci)) {
 }
 Invoke-Native 'golangci-lint (pinned v2.14.0)' $golangci @('run', '--timeout=8m', './...')
 
+# 绑定面漂移闸（T6-10.3）：bindingNames.ts ↔ Go 绑定面逐项对照 + legacy 面死绑定检测。
+# 本脚本标题一直写着这一道闸，正文却从未调用——只有远端 ci.yml 在跑；2026-12-06 审计
+# 补接。放在测试之前：静态闸先红先停，不必等几分钟的 go test / vitest 跑完。
+Invoke-Native 'bindings drift check (bindingNames.ts vs Go surface)' 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'check-bindings-drift.ps1'))
+
 if ($Quick) {
     # 迭代档：受影响面定向测试（Go 包映射吃结果缓存 + 前端 vitest related）
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'test-related.ps1')
