@@ -162,7 +162,6 @@
   display: none;
 }
 
-.chat-signal-redesign .chat-topic-item.active .chat-topic-title,
 .chat-signal-redesign .chat-topic-item.active .chat-topic-preview,
 .chat-signal-redesign .chat-topic-item.active .chat-topic-time {
   color: var(--signal-ink);
@@ -381,10 +380,6 @@
   justify-content: stretch;
   gap: clamp(30px, 5vw, 68px);
   overflow: auto;
-}
-
-.chat-signal-redesign .chat-welcome-frame {
-  display: none;
 }
 
 .chat-signal-redesign .chat-welcome-intro,
@@ -1821,8 +1816,6 @@
   }
 
   .chat-signal-redesign .chat-row,
-  .chat-signal-redesign .chat-wel-ring,
-  .chat-signal-redesign .chat-wel-dot,
   .chat-signal-redesign .vc2-orb *,
   .chat-signal-redesign .vc2-wave-field i,
   .chat-signal-redesign .voice-console-v2--bar .vc2-bar-meter i {
