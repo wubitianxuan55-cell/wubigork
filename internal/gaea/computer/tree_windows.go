@@ -252,31 +252,39 @@ func variantOK(v oleVariant) bool { return v.VT == vtBool && v.asBool() }
 
 // walk 深度先序遍历（ControlViewWalker）；护栏：深度/节点数双帽。
 // 元素按 render 顺序收集进 u.elements（=element_index，供动作工具取用）。
+//
+// 所有权（2026-12-06 审计 GA9-01，真机复现：同一窗口第二次观察即 fatal fault）：
+// 交给 walk 的元素引用只有两种互斥的去向——入 u.elements、所有权移交快照缓存
+// （由 Session 换代/回收时经 platformReleaseElements 释放），或触到护栏没入缓存、
+// 由 walk 自己当场释放。调用方对「已交给 walk 的元素」不再 Release；取下一个
+// 兄弟要在交出当前节点之前做（walk 可能当场把它释放）。此前父层在递归返回后
+// 无条件 release(child)、根元素在 uiaTreeText 里 defer release：缓存里全是已
+// 销毁对象的悬垂指针，下一次观察对上一版缓存逐个 Release，堆损坏或整进程退出。
 func (u *uiaCtx) walk(elem unsafe.Pointer, depth int) *treeNode {
 	if depth > maxTreeDepth || u.nodes >= maxTreeNodes {
+		release(elem) // 没入缓存：引用在这里还掉
 		return nil
 	}
 	n := u.elementToNode(elem)
-	u.elements = append(u.elements, elem) // 不在此 Release：所有权移交给快照缓存
+	u.elements = append(u.elements, elem) // 所有权移交快照缓存；此后本函数不再 Release 它
 	u.nodes++
 	var child unsafe.Pointer
 	hr := vcall(u.walker, walkerFirstChild, uintptr(unsafe.Pointer(elem)), uintptr(unsafe.Pointer(&child)))
 	for hr == 0 && child != nil && u.nodes < maxTreeNodes {
+		var next unsafe.Pointer
+		hrNext := vcall(u.walker, walkerNextSibling, uintptr(unsafe.Pointer(child)), uintptr(unsafe.Pointer(&next)))
 		if c := u.walk(child, depth+1); c != nil {
 			n.Children = append(n.Children, c)
 		}
-		var next unsafe.Pointer
-		hrNext := vcall(u.walker, walkerNextSibling, uintptr(unsafe.Pointer(child)), uintptr(unsafe.Pointer(&next)))
-		release(child)
 		child, hr = next, hrNext
 	}
-	release(child)
+	release(child) // 取到但没遍历的兄弟（护栏截断 / 遍历提前结束时）
 	return n
 }
 
 // uiaTreeText 观察入口：HWND → UIA ControlView 树 → codex 文法文本。
-// 元素缓存在快照.cached（render 顺序）；u.close 释放 auto/walker，但不释放
-// 已移交快照的元素（归 Session 换代/回收时释放）。
+// 元素缓存在快照.cached（render 顺序），引用随缓存走；u.close 释放 auto/walker，
+// 不释放已移交快照的元素（归 Session 换代/回收时释放）。
 func uiaTreeText(hwnd uintptr, title, app string) (string, []unsafe.Pointer, int, error) {
 	u, err := uiaSession()
 	if err != nil {
@@ -287,8 +295,7 @@ func uiaTreeText(hwnd uintptr, title, app string) (string, []unsafe.Pointer, int
 	if err != nil {
 		return "", nil, 0, err
 	}
-	defer release(elem)
-	root := u.walk(elem, 0)
+	root := u.walk(elem, 0) // 根元素随 walk 移交缓存（elements[0]），这里不 Release
 	win := Window{ID: int(int32(hwnd)), Title: title, App: app}
 	return RenderTree(win, root), u.elements, len(u.elements), nil
 }
