@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"testing"
@@ -21,6 +22,15 @@ func newIdleReaperTestApp(t *testing.T, minutes int) *App {
 		engineMgr: modelengine.NewManager("", ""),
 	}}
 	return a
+}
+
+// set 只登记 cmd / cancel（测试专用：伪造登记态用。生产路径一律走 setWithJob，
+// 那个会真的去纳管 kill-on-close 作业对象，需要活进程）。
+func (p *localEngineProc) set(cmd *exec.Cmd, cancel context.CancelFunc) {
+	p.mu.Lock()
+	p.cmd = cmd
+	p.cancel = cancel
+	p.mu.Unlock()
 }
 
 // registeredProc 伪造「gaea 本会话拉起」的登记态（只造 cmd/Process 指针，

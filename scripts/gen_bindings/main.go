@@ -58,6 +58,11 @@ var facadeOrder = []string{"core", "office", "memory", "cost", "model", "voice",
 // 2026-11-26 旧成本库全量退役：原在册的旧库绑定（测算项目 / 复盘笔记 / 五算 / 归因 /
 // 成本库增删改查 / 导入 / 询价 / 组价 / 价格源 / 语义索引补齐 / 资源化与核算缓存化）
 // 已连方法体一起删除，不再是「零调用绑定」，从本清单除名（找回=从 git 史恢复方法体）。
+//
+// 2026-12-06 审计 AP2-12：清掉 54 个早已随方法体一起删除却还留在册的僵尸名
+// （小说时代的大纲 / 角色 / 设定 / 快照类、旧语音 V1 的四个 Voice*），以及本刀
+// 连方法体一起删掉的 16 个（轻语引擎选择器九个、旧子进程 TTS 桩六个、GetEngineList）。
+// 名单 116 → 46。在册的每一个现在都还有方法体。
 var excludedBindings = map[string]bool{
 	// 造价数据库推倒重建（2026-11-25）：板块只剩三级浏览面（清单 / 定额 / 工料机），
 	// 旧板块的编辑 / 对标 / 维护类界面下线。下列绑定方法体仍在（Go 测试与 agent 工具
@@ -73,41 +78,17 @@ var excludedBindings = map[string]bool{
 	"GaeaSemanticIndexStatus":  true,
 	"GaeaWorkcostProjectApply": true,
 	"GaeaWorkcostProjectFees":  true, "GaeaWorkcostProjectParse": true,
-	"AddOutlineNode": true, "AnalyzeStyle": true,
-	"BrainstormBranches": true, "BuildBacklinkIndex": true,
-	"BuildContextBudget": true, "BuildRichContext": true, "ChatCharacter": true,
-	"ChatCharacterDetail": true, "ChatOutline": true, "ChatOutlineNode": true,
-	"CheckModuleIntegrity": true, "CloseProject": true, "ContinueOutline": true,
-	"CreateSnapshot": true, "DeleteCharacter": true, "DeleteLorebookEntry": true,
-	"ExpandOutlineNode": true, "ExportHTML": true, "ExtractCharacterHeatmap": true,
-	"ExtractEmotionCurve": true, "ExtractTimeline": true, "FindLorebookTriggers": true,
-	"FindUnlinkedMentions": true, "GaeaDataBackupPending": true, "GaeaModel": true,
-	"GaeaSetEngine": true, "GenerateCharacters": true, "GenerateDefaultCanvas": true,
-	"GenerateOutlineWithDialogue": true, "GenerateSingleCharacter": true, "GetActiveASRModel": true,
-	"GetActiveTTSModel": true, "GetAllEntityNames": true, "GetBacklinks": true,
-	"GetBookData": true, "GetChatVoiceModel": true, "GetCompileTemplates": true,
-	"GetDashboard": true, "GetEngineList": true, "GetImageBackend": true,
-	"GetImageBackendConfig": true, "GetLorebookEntries": true, "GetStyleProfile": true,
-	"GetTTSConfig": true, "GetTTSStatus": true, "GetWorldMapImage": true,
-	"HerdsmanHealth": true, "HerdsmanProbe": true, "ImportStyleProfile": true,
-	"InjectMemories": true, "ListSnapshots": true, "LocalTranslate": true,
-	"MigrateProjectToV4": true, "OfficeCancelJob": true,
-	"OfficeExecute": true, "OfficeGetJobState": true, "OfficeGetMode": true,
+	"CheckModuleIntegrity": true, "CloseProject": true, "GaeaDataBackupPending": true, "GaeaModel": true,
+	"GaeaSetEngine": true, "GetActiveTTSModel": true, "GetChatVoiceModel": true, "GetImageBackend": true,
+	"GetImageBackendConfig": true, "HerdsmanHealth": true, "HerdsmanProbe": true, "LocalTranslate": true,
+	"OfficeCancelJob": true,
+	"OfficeExecute":   true, "OfficeGetJobState": true, "OfficeGetMode": true,
 	"OfficeIsTask": true, "OfficeListFolder": true, "OfficeReadFile": true,
-	"OfficeSetMode": true, "ParseLinks": true, "QueryEntities": true,
-	"RestoreSnapshot": true, "ReviewBook": true, "RunModule": true,
-	"SaveCharacter": true, "SaveCharacters": true, "SaveLorebookEntry": true,
-	"SaveOutlineNode": true, "SaveTTSConfig": true, "SaveToken": true,
-	"SaveWorldMapImage": true, "SaveWorldviewSection": true, "SearchMemories": true,
+	"OfficeSetMode": true, "RunModule": true,
+	"SaveToken": true,
 	"SetDistFS": true, "SetPromptFS": true, "Shutdown": true,
-	"StartTTSServer": true, "Startup": true, "StopTTSServer": true,
-	"SyncEntityDB": true, "TTSSpeak": true, "VoiceGetState": true,
-	"VoiceRestartService": true, "VoiceSetInputChannel": true, "VoiceSetMode": true,
-	"WhisperChat": true, "WhisperChatWithSearch": true, "WhisperGetConfig": true,
-	"WhisperGetEngine": true, "WhisperGetEngines": true, "WhisperGetImageModel": true,
-	"WhisperGetModel": true, "WhisperSetEngine": true, "WhisperSetImageModel": true,
-	"WhisperSetModel": true, "WhisperTaskPlanResume": true, "WhisperTaskPlanStatus": true,
-	"WhisperWebSearch": true, "GaeaCallTool": true, "GaeaEngines": true,
+	"Startup": true, "WhisperChat": true, "WhisperChatWithSearch": true, "WhisperTaskPlanResume": true, "WhisperTaskPlanStatus": true,
+	"GaeaCallTool": true, "GaeaEngines": true,
 	"GaeaInit": true, "GaeaPermLevel": true, "GaeaSkills": true,
 	"GaeaTools": true,
 }

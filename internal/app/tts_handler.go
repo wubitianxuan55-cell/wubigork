@@ -14,45 +14,6 @@ import (
 
 // ── TTS 语音朗读 ──────────────────────────────────────────────────────────────
 
-// GetTTSConfig 获取旧版子进程 TTS 配置（已废弃：TTS 改为模型中心引擎模式，返回空配置）
-func (a *mediaState) GetTTSConfig() map[string]interface{} {
-	return map[string]interface{}{
-		"modelPath":  "",
-		"serverPath": "",
-		"port":       0,
-		"backend":    "",
-		"speed":      1.0,
-	}
-}
-
-// SaveTTSConfig 保存旧版子进程 TTS 配置（已废弃：TTS 改为模型中心引擎模式，无操作）
-func (a *mediaState) SaveTTSConfig(modelPath string, serverPath string, port int, backend string, speed float64) error {
-	return nil
-}
-
-// GetTTSStatus 获取旧版子进程 TTS 状态（已废弃：TTS 改为模型中心引擎模式，始终返回未运行）
-func (a *mediaState) GetTTSStatus() map[string]interface{} {
-	return map[string]interface{}{
-		"running": false,
-		"port":    0,
-	}
-}
-
-// StartTTSServer 启动旧版子进程 TTS 服务（已废弃：TTS 改为模型中心引擎模式，无操作）
-func (a *mediaState) StartTTSServer(modelPath string, port int, backend string) error {
-	return nil
-}
-
-// StopTTSServer 停止旧版子进程 TTS 服务（已废弃：TTS 改为模型中心引擎模式，无操作）
-func (a *mediaState) StopTTSServer() error {
-	return nil
-}
-
-// TTSSpeak 合成语音并返回文件路径（旧版接口已废弃，返回错误）
-func (a *mediaState) TTSSpeak(text string) (string, error) {
-	return "", fmt.Errorf("请使用朗读按钮（Base64/流式模式）")
-}
-
 // TTSSpeakBase64 合成语音并返回 Base64 音频。
 // 引擎优先级（注册表驱动，见 ttsProviderPipeline）：用户选中的 TTS 模型 →
 // 扫描各引擎 TTS 模型 → Edge TTS → WinTTS (SAPI)。新增引擎只需注册，代码零改动。

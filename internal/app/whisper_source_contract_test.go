@@ -104,3 +104,9 @@ func TestSourceContract_UnknownSourceNotWarmed(t *testing.T) {
 		}
 	}
 }
+
+// persistWhisperState 按 orch.State 当前值落库（测试用；生产路径一律走带快照的
+// persistWhisperStateWithSnapshot，避免与主流程竞争）。
+func persistWhisperState(orch *whisper.Orchestrator) error {
+	return persistWhisperStateWithSnapshot(orch, orch.State)
+}

@@ -16,7 +16,6 @@ import (
 	"github.com/gaea/gaea/internal/ai"
 	"github.com/gaea/gaea/internal/assistant"
 	"github.com/gaea/gaea/internal/channels/weixin"
-	"github.com/gaea/gaea/internal/gaea/tool/builtin"
 	"github.com/gaea/gaea/internal/modelengine"
 	"github.com/gaea/gaea/internal/whisper"
 	"github.com/gaea/gaea/internal/whisper/db"
@@ -36,22 +35,6 @@ func (a *whisperState) Chat(systemPrompt, userPrompt string) (string, error) {
 	return a.clientRef().ChatSimpleStreamWithOptions(a.ctx, model, systemPrompt, userPrompt, ai.ChatSimpleOptions{
 		EngineID: eng, Feature: "chat", DisableFailover: source == "feature",
 	})
-}
-
-// GetEngineList 返回模型中心全部引擎 ID（轻语设置面板引擎选择器用）
-func (a *whisperState) GetEngineList() []string {
-	if a.engineMgr == nil {
-		return []string{"default"}
-	}
-	engs := a.engineMgr.GetEngines()
-	ids := make([]string, 0, len(engs))
-	for _, e := range engs {
-		ids = append(ids, e.ID)
-	}
-	if len(ids) == 0 {
-		return []string{"default"}
-	}
-	return ids
 }
 
 var (
@@ -737,87 +720,8 @@ func (a *whisperState) WhisperGetState(personalityID string) map[string]interfac
 			"I": state.Personality.I, "S": state.Personality.S,
 			"O": state.Personality.O, "R": state.Personality.R,
 		},
-		"engineID":  orch.EngineID,
 		"adultMode": orch.AdultMode,
 	}
-}
-
-func (a *whisperState) WhisperSetEngine(engineID string) error {
-	// 写改字段必须持写锁（审计 P1 AP6-06：RLock 下改写 orchestrator 字段，
-	// 并发回合读到撕裂值，race 必红）。
-	whisperSessionsMu.Lock()
-	defer whisperSessionsMu.Unlock()
-	for _, orch := range whisperSessions {
-		orch.EngineID = engineID
-	}
-	return nil
-}
-
-func (a *whisperState) WhisperGetEngine() string {
-	whisperSessionsMu.RLock()
-	defer whisperSessionsMu.RUnlock()
-	for _, orch := range whisperSessions {
-		if orch.EngineID != "" {
-			return orch.EngineID
-		}
-	}
-	return a.clientRef().ActiveEngineID()
-}
-
-func (a *whisperState) WhisperSetModel(engineID, modelName string) error {
-	whisperSessionsMu.Lock()
-	defer whisperSessionsMu.Unlock()
-	for _, orch := range whisperSessions {
-		orch.EngineID = engineID
-		orch.ModelName = modelName
-	}
-	return nil
-}
-
-func (a *whisperState) WhisperGetModel() string {
-	whisperSessionsMu.RLock()
-	defer whisperSessionsMu.RUnlock()
-	for _, orch := range whisperSessions {
-		if orch.ModelName != "" {
-			return orch.ModelName
-		}
-	}
-	return a.GetActiveModel()
-}
-
-func (a *whisperState) WhisperSetImageModel(modelName string) error {
-	whisperSessionsMu.Lock()
-	defer whisperSessionsMu.Unlock()
-	for _, orch := range whisperSessions {
-		orch.ImageModelName = modelName
-	}
-	return nil
-}
-
-func (a *whisperState) WhisperGetImageModel() string {
-	whisperSessionsMu.RLock()
-	defer whisperSessionsMu.RUnlock()
-	for _, orch := range whisperSessions {
-		if orch.ImageModelName != "" {
-			return orch.ImageModelName
-		}
-	}
-	return ""
-}
-
-func (a *whisperState) WhisperGetConfig() map[string]interface{} {
-	return map[string]interface{}{
-		"engine":       a.WhisperGetEngine(),
-		"model":        a.WhisperGetModel(),
-		"imageModel":   a.WhisperGetImageModel(),
-		"engines":      a.GetEngines(),
-		"activeEngine": a.GetActiveEngine(),
-		"activeModel":  a.GetActiveModel(),
-	}
-}
-
-func (a *whisperState) WhisperGetEngines() []modelengine.EngineConfig {
-	return a.GetEngines()
 }
 
 func (a *whisperState) WhisperClearSession(personalityID string) error {
@@ -830,34 +734,6 @@ func (a *whisperState) WhisperClearSession(personalityID string) error {
 }
 
 // ─── 上网查询 ──────────────────────────────────────────────────
-
-// WhisperWebSearch 执行上网查询（只读）。众神殿刀1 四入口收敛：委托统一检索
-// 核 adapter（与 plain/人格注入同一条链），按状态回执——旧实现直连
-// whisper.WebSearch 且 err 分支把 err.Error() 塞 map 却返回 nil error（结合旧栈
-// 「暂无结果」伪成功，error 字段恒死），现按状态如实回填。
-func (a *whisperState) WhisperWebSearch(query string) (map[string]interface{}, error) {
-	slog.Info("[whisper] web search", "query", query)
-	out, err := chatWebSearch(query)
-	if err != nil {
-		return map[string]interface{}{
-			"query":  query,
-			"state":  string(builtin.SearchStateAllFailed),
-			"result": "",
-			"error":  err.Error(),
-		}, nil
-	}
-	m := map[string]interface{}{
-		"query": query,
-		"state": string(out.State),
-	}
-	if out.State == builtin.SearchStateOK {
-		m["result"] = out.Text
-	} else {
-		m["result"] = ""
-		m["error"] = "联网搜索未获得可用结果：" + out.Engines
-	}
-	return m, nil
-}
 
 // WhisperChatWithSearch 带搜索增强的对话：自动检测是否需要上网查询
 func (a *whisperState) WhisperChatWithSearch(userMsg string, personalityID string, thinking, forceSearch bool) (map[string]interface{}, error) {
@@ -1337,17 +1213,11 @@ func (a *whisperState) drainAndPersistAll() {
 	}
 }
 
-// persistWhisperState 持久化会话状态（同伴状态 / 聊天历史）。
-// 任一落库失败返回合并错误（不中断后续写回），由调用方记录。
-// 测试直接调用本函数（以 orch.State 当前值落库）；异步路径请用
-// persistWhisperStateWithSnapshot 避免与主流程竞争。
-func persistWhisperState(orch *whisper.Orchestrator) error {
-	return persistWhisperStateWithSnapshot(orch, orch.State)
-}
-
-// persistWhisperStateWithSnapshot 与 persistWhisperState 同语义，
-// 但同伴状态取调用方传入的快照（T7-1.1：异步持久化在回合锁外执行，
-// orch.State 可能已被新回合改写，必须用回合锁内快照）。
+// persistWhisperStateWithSnapshot 持久化会话状态（同伴状态 / 聊天历史）：任一
+// 落库失败返回合并错误（不中断后续写回），由调用方记录。同伴状态取调用方
+// 传入的快照（T7-1.1：异步持久化在回合锁外执行，orch.State 可能已被新回合
+// 改写，必须用回合锁内快照）。测试要按 orch.State 当前值落库的，用 _test.go
+// 里的 persistWhisperState。
 func persistWhisperStateWithSnapshot(orch *whisper.Orchestrator, stateSnap whisper.FullState) error {
 	if orch.DataRoot == "" {
 		return nil

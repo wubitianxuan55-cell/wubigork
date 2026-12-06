@@ -1,15 +1,15 @@
 package app
 
 // chat_search_adapter.go — 聊天板块联网检索适配器（众神殿 2026-11-05 网络搜索
-// 刀1：统一检索核 + 三层失败契约 + 清洗边界）。聊天四入口（plain 注入 / 人格
-// 注入 / WhisperWebSearch 绑定 / whisper agent loop 委托缝）全部经统一检索核
+// 刀1：统一检索核 + 三层失败契约 + 清洗边界）。聊天三入口（plain 注入 / 人格
+// 注入 / whisper agent loop 委托缝）全部经统一检索核
 // （办公 builtin websearch），whisper 自研 Bing/DDG 解析已删除——
 // whisper.WebSearch 符号不存在，任何绕过 adapter 的旧直连都会编译红。
 //
 // 三层失败契约（会话终稿；刀2 扩 DEGRADED）：
 //  1. 返回值状态枚举（chatSearchOutcome.State=ok/degraded/empty/all_failed，
 //     策略过滤后空≠ALL_FAILED 的拆分在统一核 SearchAttempt）；
-//  2. 注入头按状态选文案（injectChatSearchResult，不再无条件「实时搜索结果」）；
+//  2. 注入头按状态选文案（chatSearchAppendix，不再无条件「实时搜索结果」）；
 //  3. plain 系统提示词删「不要说自己无法联网搜索」（chat_service.go，仅 plain，
 //     人格路径没有此句勿加）。
 //
@@ -103,15 +103,6 @@ func chatSearchReferences(results []builtin.SearchResult) []chatSearchReference 
 		})
 	}
 	return refs
-}
-
-// injectChatSearchResult 三层契约第二层：注入头按状态选文案。EMPTY 与
-// ALL_FAILED 分开表述，DEGRADED 的降级标注必须压过「优先依据搜索结果」
-// （会话裁决：免费引擎兜底结果不得冒充已核验事实）。
-// 众神殿刀3：增广文本与用户原文拆为双通道（chatSearchAppendix），本函数保留
-// 原口径供 plain 路径与既有测试使用。
-func injectChatSearchResult(message string, out chatSearchOutcome) string {
-	return message + chatSearchAppendix(out)
 }
 
 // chatSearchAppendix 只取搜索增广块（含四态注入头，不带用户原文）——双通道

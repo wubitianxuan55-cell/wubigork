@@ -116,7 +116,7 @@ func TestRunChatWebSearch_DegradedPassthrough(t *testing.T) {
 	if !strings.Contains(out.Engines, "primary-timeout") {
 		t.Errorf("诊断应含降级原因: %q", out.Engines)
 	}
-	got := injectChatSearchResult("问句", out)
+	got := "问句" + chatSearchAppendix(out)
 	if strings.Contains(got, "实时搜索结果，请参考") {
 		t.Errorf("DEGRADED 不得套成功头: %q", got)
 	}
@@ -183,7 +183,7 @@ func TestRunChatWebSearch_CoreFault(t *testing.T) {
 // TestInjectChatSearchResult 三层契约第二层：注入头按状态选文案（会话终稿：
 // 无条件「实时搜索结果」头废——EMPTY/失败不得再套成功头）。
 func TestInjectChatSearchResult(t *testing.T) {
-	ok := injectChatSearchResult("问句", chatSearchOutcome{State: builtin.SearchStateOK, Query: "q", Text: "1. 结果"})
+	ok := "问句" + chatSearchAppendix(chatSearchOutcome{State: builtin.SearchStateOK, Query: "q", Text: "1. 结果"})
 	if !strings.Contains(ok, "以下是关于此问题的实时搜索结果，请参考这些信息回答") || !strings.Contains(ok, "1. 结果") {
 		t.Errorf("OK 态应注入结果头+结果: %q", ok)
 	}
@@ -191,14 +191,14 @@ func TestInjectChatSearchResult(t *testing.T) {
 	if !strings.Contains(ok, "检索时间：") || !strings.Contains(ok, "不得据此回答「今天/明天/后天」") {
 		t.Errorf("OK 态缺检索时间锚: %q", ok)
 	}
-	empty := injectChatSearchResult("问句", chatSearchOutcome{State: builtin.SearchStateEmpty, Query: "测试汇率", Engines: "bing:无结果(200ms)"})
+	empty := "问句" + chatSearchAppendix(chatSearchOutcome{State: builtin.SearchStateEmpty, Query: "测试汇率", Engines: "bing:无结果(200ms)"})
 	if strings.Contains(empty, "实时搜索结果，请参考") {
 		t.Errorf("EMPTY 态不得套成功头: %q", empty)
 	}
 	if !strings.Contains(empty, "联网搜索已完成") || !strings.Contains(empty, "测试汇率") || !strings.Contains(empty, "未获取到实时信息") {
 		t.Errorf("EMPTY 态应如实说明: %q", empty)
 	}
-	failed := injectChatSearchResult("问句", chatSearchOutcome{State: builtin.SearchStateAllFailed, Engines: "bing:connection refused(120ms)"})
+	failed := "问句" + chatSearchAppendix(chatSearchOutcome{State: builtin.SearchStateAllFailed, Engines: "bing:connection refused(120ms)"})
 	if strings.Contains(failed, "实时搜索结果，请参考") {
 		t.Errorf("ALL_FAILED 态不得套成功头: %q", failed)
 	}
@@ -206,7 +206,7 @@ func TestInjectChatSearchResult(t *testing.T) {
 		t.Errorf("ALL_FAILED 态应如实说明: %q", failed)
 	}
 	// 刀2：DEGRADED 降级标注压过成功头（四态文案互异）
-	degraded := injectChatSearchResult("问句", chatSearchOutcome{State: builtin.SearchStateDegraded, DegradedReason: "primary-error", Text: "1. 兜底"})
+	degraded := "问句" + chatSearchAppendix(chatSearchOutcome{State: builtin.SearchStateDegraded, DegradedReason: "primary-error", Text: "1. 兜底"})
 	if strings.Contains(degraded, "实时搜索结果，请参考") {
 		t.Errorf("DEGRADED 态不得套成功头: %q", degraded)
 	}
@@ -239,28 +239,6 @@ func TestPrepareWhisperChatInput_States(t *testing.T) {
 	in = a.prepareWhisperChatInput("今天有什么新闻", "今天有什么新闻", true)
 	if in.Raw != "今天有什么新闻" || !strings.Contains(in.LLMAppendix, "联网搜索暂不可用") {
 		t.Errorf("人格路径失败不再静默，应注入如实占位且原文不动: %+v", in)
-	}
-}
-
-// TestWhisperWebSearch_States 绑定入口：state 字段按状态回执，error 字段不再恒死。
-func TestWhisperWebSearch_States(t *testing.T) {
-	a := &whisperState{}
-	stubChatWebSearch(t, func(string) (chatSearchOutcome, error) {
-		return chatSearchOutcome{State: builtin.SearchStateOK, Text: "1. 绑定结果"}, nil
-	})
-	m, err := a.WhisperWebSearch("测试")
-	if err != nil || m["state"] != "ok" || m["result"] != "1. 绑定结果" {
-		t.Errorf("OK 态回执异常: m=%v err=%v", m, err)
-	}
-	stubChatWebSearch(t, func(string) (chatSearchOutcome, error) {
-		return chatSearchOutcome{State: builtin.SearchStateEmpty, Engines: "bing:无结果(200ms)"}, nil
-	})
-	m, err = a.WhisperWebSearch("测试")
-	if err != nil || m["state"] != "empty" || m["result"] != "" {
-		t.Errorf("EMPTY 态回执异常: m=%v err=%v", m, err)
-	}
-	if !strings.Contains(m["error"].(string), "无结果") {
-		t.Errorf("EMPTY 态 error 字段应如实填诊断: %v", m["error"])
 	}
 }
 

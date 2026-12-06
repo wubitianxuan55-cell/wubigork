@@ -34,13 +34,6 @@ type localEngineProc struct {
 	job windows.Handle
 }
 
-func (p *localEngineProc) set(cmd *exec.Cmd, cancel context.CancelFunc) {
-	p.mu.Lock()
-	p.cmd = cmd
-	p.cancel = cancel
-	p.mu.Unlock()
-}
-
 // setWithJob 登记进程并纳管 kill-on-close 作业对象（gaea 退出/崩溃时内核
 // 收割整棵引擎进程树）。纳管失败只记日志不阻断启动——引擎照常可用，仅失去
 // 退出兜底（stop() 仍会 taskkill 收敛）。
