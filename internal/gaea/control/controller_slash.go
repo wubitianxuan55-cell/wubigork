@@ -9,31 +9,9 @@ import (
 	"github.com/gaea/gaea/internal/gaea/agent"
 )
 
-// Submit 是 HTTP/SSE 简单前端的单入口。桌面端 Send 与本方法共用 dispatchSlash
-// 的斜杠语义（v4.414.1 根修：桌面 Send 此前绕过全部斜杠动词——/compact /new
-// /goal /plan 等会被当普通文本开回合发给模型；真机走查实录发现）。
-func (c *Controller) Submit(input string) {
-	trimmed := strings.TrimSpace(input)
-	if c.dispatchSlash(trimmed) {
-		return
-	}
-	// 非 slash 输入：正常回合（@ 引用解析语义不变）。
-	c.runGuarded(func(ctx context.Context) error {
-		block, errs := c.ResolveRefs(ctx, input)
-		for _, e := range errs {
-			c.notice(e)
-		}
-		sent := input
-		if block != "" {
-			sent = "Referenced context:\n\n" + block + "\n\n" + input
-		}
-		return c.runTurnWithRaw(ctx, sent, input)
-	})
-}
-
 // dispatchSlash 处理全部预输入标记：内建斜杠动词（/plan /compact /memories
 // /goal /perm /new）、"#<note>" 快记、/mcp__ prompt、自定义命令、技能与 unknown
-// 告知。返回 false=非斜杠/井号输入，走正常回合。
+// 告知。返回 false=非斜杠/井号输入，走正常回合。唯一调用方是 Send（桌面端）。
 func (c *Controller) dispatchSlash(trimmed string) bool {
 	switch {
 	case trimmed == "/plan" || strings.HasPrefix(trimmed, "/plan "):
@@ -173,8 +151,7 @@ func (c *Controller) dispatchSlash(trimmed string) bool {
 		}()
 	case strings.HasPrefix(trimmed, "#"):
 		// "#<note>" quick-adds a memory line — same shortcut as the chat TUI, so
-		// the desktop and HTTP frontends (which route raw input through Submit)
-		// get it for free. It never starts a model turn.
+		// the desktop frontend gets it for free. It never starts a model turn.
 		note := strings.TrimSpace(trimmed[1:])
 		if note == "" {
 			c.notice("nothing to remember")
@@ -198,11 +175,8 @@ func (c *Controller) dispatchSlash(trimmed string) bool {
 			return c.runTurnWithRaw(ctx, sent, sent)
 		})
 	case strings.HasPrefix(trimmed, "/"):
-		// Read-only management verbs (/model /memory /skill /hooks /mcp) emit a
-		// listing Notice, so Submit-based frontends (desktop, HTTP) get them with
-		// no extra wiring. (The chat TUI handles these itself with richer output.)
-		// A custom command wins over a skill of the same name; both resolve to a
-		// turn. (Built-in slash verbs like /compact are handled above.)
+		// 其余斜杠输入：自定义命令优先于同名技能，两者都解析成一轮对话；都不是
+		// 则发 unknown 告知。（内建斜杠动词如 /compact 在上方各 case 已处理。）
 		if sent, ok := c.CustomCommand(trimmed); ok {
 			c.runGuarded(func(ctx context.Context) error {
 				return c.runTurnWithRaw(ctx, sent, sent)
@@ -224,5 +198,3 @@ func (c *Controller) dispatchSlash(trimmed string) bool {
 	// 形态）——已处理。
 	return strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "#")
 }
-
-// notice emits an informational Notice event.

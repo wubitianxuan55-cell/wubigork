@@ -23,7 +23,7 @@ func (s *verbCaptureSink) Emit(e event.Event) {
 
 // TestSendDispatchesSlashVerbs（v4.414.1 根修回归）：桌面 Send 路径此前绕过
 // 全部斜杠动词——/plan 会被当普通文本开回合发给模型（真机走查实录）。
-// Send 现与 Submit 共用 dispatchSlash：动词经 Notice 反馈且不开回合。
+// Send 经 dispatchSlash 分派：动词经 Notice 反馈且不开回合。
 func TestSendDispatchesSlashVerbs(t *testing.T) {
 	sink := &verbCaptureSink{}
 	c := &Controller{sink: sink, executor: agent.New(nil, nil, agent.NewSession(""), agent.Options{}, event.Discard)}

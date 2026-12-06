@@ -550,8 +550,8 @@ func (c *Controller) sendWithRaw(input, raw string, resetWake bool, trigger stri
 		c.wakeChain = 0 // 真人消息到：唤醒链重置（Z6 自激励预算的复位点）
 		c.mu.Unlock()
 	}
-	// v4.414.1 根修：桌面 Send 与 Submit 共用斜杠语义——内建动词/自定义命令/
-	// # 快记此前会被当普通文本发给模型（真机走查实录发现）。
+	// v4.414.1 根修：桌面 Send 的斜杠语义经 dispatchSlash 处理——内建动词/自定义
+	// 命令/# 快记此前会被当普通文本发给模型（真机走查实录发现）。
 	if c.dispatchSlash(strings.TrimSpace(input)) {
 		return
 	}
@@ -591,8 +591,8 @@ func (c *Controller) sendWithRaw(input, raw string, resetWake bool, trigger stri
 	})
 }
 
-// runSendTurn runs one Send turn: resolve @-references first (consistent with
-// the Submit path), then run the composed turn.
+// runSendTurn runs one Send turn: resolve @-references first, then run the
+// composed turn.
 func (c *Controller) runSendTurn(ctx context.Context, input, raw, trigger string) error {
 	// 发起者类型化：在进入回合之前标进 ctx，TurnStarted 发射点（agent 层）
 	// 原样取出——判别字段从入口一路贯到日志/轨迹，不靠输入文本反推。
@@ -602,8 +602,7 @@ func (c *Controller) runSendTurn(ctx context.Context, input, raw, trigger string
 	// 长时间静默是本版重点修复的体验缺陷；How：控制器持有 sink，在能拿到
 	// sink 的最近层发射，避免宿主包装注入。文案参照既有 notice 中文风格）。
 	c.emitPhase(phaseResolvingRefs)
-	// 与 Submit 路径保持一致：先解析 @ 引用（文件内容 / MCP 资源 /
-	// 图片识图结果），再进入回合，保证桌面端和 HTTP 端行为一致。
+	// 先解析 @ 引用（文件内容 / MCP 资源 / 图片识图结果），再进入回合。
 	block, errs := c.ResolveRefs(ctx, input)
 	for _, e := range errs {
 		c.notice(e)
@@ -763,15 +762,7 @@ func truncateSummary(s string) string {
 	return strutil.TruncateMiddleWithMarker(s, strutil.RunesPolicy(limit), "…").Text
 }
 
-// Submit is the one-call entry for a simple frontend: it takes raw user input
-// and does everything — slash-command dispatch, @-reference expansion —
-// emitting all output as events. The HTTP/SSE server uses this so
-// a browser client only POSTs the typed line.
-//
-// Slash commands route to the matching primitive: /compact and /new run their
-// session op and emit a Notice; /mcp__server__prompt and custom /commands
-// resolve to a turn; an unknown slash emits a Notice. Anything else is a normal
-// turn with its @-references resolved first.
+// notice emits an informational Notice event.
 func (c *Controller) notice(text string) {
 	c.sink.Emit(event.Event{Kind: event.Notice, Level: event.LevelInfo, Text: text})
 }
@@ -1028,7 +1019,6 @@ func (c *Controller) PermLevel() string {
 }
 
 // SetGoal sets the session goal (set via /goal) and propagates it to the
-// SetGoal sets the session goal (set via /goal) and propagates it to the
 // executor so the stop gate can enforce it.
 func (c *Controller) SetGoal(g string) {
 	c.mu.Lock()
@@ -1259,13 +1249,6 @@ func (c *Controller) ToolSurface() []ToolSurfaceEntry {
 	return out
 }
 
-// AddMCPServer connects an MCP server live and persists it to the config file. Its
-// tools are registered immediately and become available on the next turn (the
-// agent reads the registry per turn). The raw entry — ${VARS} intact — is what's
-// written to disk; the live connection uses the expanded form. Returns the number
-// of tools the server exposed. A save failure after a successful connect is
-// reported but non-fatal: the server still works this session.
-
 // Label returns the human-readable model label, e.g. "deepseek-flash".
 func (c *Controller) Label() string { return c.label }
 
@@ -1294,5 +1277,3 @@ func (c *Controller) Jobs() []jobs.View {
 	}
 	return c.jobs.Running()
 }
-
-// History returns the executor's current message log (for repopulating a

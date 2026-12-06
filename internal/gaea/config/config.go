@@ -662,9 +662,10 @@ type TelemetryConfig struct {
 
 // SkillsConfig configures skill discovery. Paths adds extra "custom"-scope skill
 // roots — each a directory of SKILL.md / <name>.md playbooks — scanned between
-// the project roots (.gaea/.agents/.claude under the workspace) and the
-// global roots (the same three under the home dir). ~ and relative paths and
-// ${VAR} expansion are supported.
+// the project roots (config.ConventionDirs under the workspace) and the global
+// root. Under the home dir only the canonical .gaea is scanned, so another
+// agent tool's global skill store does not leak in (see package skill). ~ and
+// relative paths and ${VAR} expansion are supported.
 type SkillsConfig struct {
 	Paths []string `toml:"paths"`
 }

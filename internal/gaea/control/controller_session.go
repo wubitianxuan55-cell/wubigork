@@ -87,7 +87,6 @@ func (c *Controller) resetSessionToolState() {
 	}
 }
 
-// RewindScope selects what a Rewind restores.
 // Resume seeds the session from a loaded transcript and pins the active file to
 // its path so auto-save keeps appending there.
 func (c *Controller) Resume(s *agent.Session, path string) {

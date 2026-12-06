@@ -15,6 +15,11 @@ import (
 // AddMCPServer connects the plugin described in e, registers its tools into the
 // live registry so they appear on the next turn, and persists the entry to the
 // config file. Returns the number of tools registered.
+//
+// The raw entry — ${VARS} intact — is what is written to disk; the live
+// connection uses the expanded form. A failure after a successful connect
+// (config reload / upsert / save) is reported but non-fatal: the server still
+// works this session.
 func (c *Controller) AddMCPServer(e config.PluginEntry) (int, error) {
 	n, err := c.connectMCPServer(e)
 	if err != nil {

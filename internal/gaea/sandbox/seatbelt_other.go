@@ -4,15 +4,12 @@ package sandbox
 
 import "os/exec"
 
-// Command runs the command unwrapped: no OS sandbox is implemented for this
-// platform yet (Linux bubblewrap/landlock is the next step). The permission
-// layer still gates the call.
-//
 // When spec.Mode is "enforce" and bubblewrap (bwrap) is available on PATH,
 // the command is wrapped in a bubblewrap sandbox with a profile analogous to
 // macOS Seatbelt: writes confined to WriteRoots, network denied unless
 // spec.Network is true. When bwrap is unavailable the command runs unconfined
-// (boot and acp warn about this once at startup).
+// (boot and acp warn about this once at startup). The permission layer still
+// gates the call either way.
 func Command(spec Spec, sh Shell, command string) ([]string, bool) {
 	if !spec.enforce() {
 		return sh.argv(command), false

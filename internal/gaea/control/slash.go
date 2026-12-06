@@ -165,9 +165,3 @@ func filterSlash(items []SlashItem, line string, from int, cur string) []SlashIt
 	}
 	return out
 }
-
-// managementNotice handles the read-only management slash commands on the Submit
-// path (used by the desktop and HTTP frontends, which route raw input through
-// Submit — the chat TUI has its own richer handlers). It emits a Notice listing
-// and reports whether it handled the verb. Skills and custom commands are NOT
-// here — those resolve to a turn in Submit.

@@ -543,7 +543,7 @@ func dedupePaths(paths []string) []string {
 }
 
 // splitFrontmatter is a thin wrapper kept for internal use; the real parser
-// lives in internal/frontmatter.
+// lives in internal/gaea/frontmatter.
 func splitFrontmatter(s string) (map[string]string, string) {
 	return frontmatter.Split(s)
 }

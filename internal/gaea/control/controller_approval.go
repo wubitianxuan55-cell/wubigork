@@ -1195,5 +1195,3 @@ func costLibraryApprovalSubject(args json.RawMessage) string {
 	}
 	return strings.Join(parts, " · ")
 }
-
-// knowledgeAddApprovalSubject 展示将要写入知识库的条目。
