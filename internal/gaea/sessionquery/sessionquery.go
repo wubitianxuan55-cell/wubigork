@@ -557,20 +557,6 @@ func (s *Store) FormatHits(query string, hits []Hit) string {
 	return b.String()
 }
 
-// FormatHits 渲染一份现成的命中列表（不含索引规模与跳过说明；保留给旧调用方）。
-func FormatHits(query string, hits []Hit) string {
-	if len(hits) == 0 {
-		return fmt.Sprintf("No past session matches %q.", query)
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "Found %d past-session matches for %q (newest first):\n", len(hits), query)
-	for i, h := range hits {
-		when := time.Unix(h.Ts, 0).Format("2006-01-02 15:04")
-		fmt.Fprintf(&b, "\n%d. [%s %s @ %s | seq %d]\n   %s", i+1, h.SessionID, h.Role, when, h.Seq, h.Snippet)
-	}
-	return b.String()
-}
-
 // ── 最近会话清单 ───────────────────────────────────────────────────────
 
 // SessionMeta 一场会话的概要（标题 / 起止 / 首条任务 / 收尾回复 / 消息条数）。

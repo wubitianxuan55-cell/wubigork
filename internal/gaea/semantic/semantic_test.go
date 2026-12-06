@@ -76,40 +76,12 @@ func TestEnsureIncrementalAndSearch(t *testing.T) {
 		t.Errorf("Ensure should be incremental, added %d", n)
 	}
 
-	hits, err := st.Search(ctx, e, "cost", docs, "打桩锤", 2)
+	hits, err := st.SearchReady(ctx, e, "cost", "打桩锤", 2)
 	if err != nil {
 		t.Fatalf("Search failed: %v", err)
 	}
 	if len(hits) != 1 || hits[0].ID != "hp300" {
 		t.Errorf("search = %+v, want hp300", hits)
-	}
-}
-
-func TestSearchManyMergesKinds(t *testing.T) {
-	srv := fakeEmbedServer(t)
-	defer srv.Close()
-	e := retrieval.NewEmbedder(srv.URL, "bge-m3")
-	ctx := context.Background()
-	st := newTestStore(t)
-
-	kindDocs := map[string][]Doc{
-		"cost":      {{ID: "hp300", Text: "HP300 高频液压振动锤 台班 3200"}},
-		"knowledge": {{ID: "桩基-要点", Text: "桩基施工要点 振动锤选型"}},
-		"office":    {{ID: "fact-1", Text: "甲方偏好保守报价"}},
-	}
-	hits, err := st.SearchMany(ctx, e, kindDocs, "打桩锤", 2, 5)
-	if err != nil {
-		t.Fatalf("SearchMany failed: %v", err)
-	}
-	if len(hits) != 2 {
-		t.Fatalf("expected 2 semantic hits, got %+v", hits)
-	}
-	kinds := map[string]bool{}
-	for _, h := range hits {
-		kinds[h.Kind] = true
-	}
-	if !kinds["cost"] || !kinds["knowledge"] {
-		t.Errorf("should merge cost+knowledge, got %+v", hits)
 	}
 }
 

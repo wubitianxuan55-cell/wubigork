@@ -1,7 +1,7 @@
 // Package semantic 本地语义向量索引：共享 semantic_vectors 表（Hephaestus.db
 // SchemaV5），按 (kind,id) 存 bge-m3 向量 JSON。Ensure 增量向量化（只处理缺失
-// 项），Search 只嵌 query + 余弦相似度，避免每查询全量批量 embedding；跨库
-// 统一语义检索用 SearchMany 合并多 kind。纯本地推理，不消耗云端 token。
+// 项），SearchReady 在向量就绪后只嵌 query + 余弦相似度，避免每查询全量批量
+// embedding。纯本地推理，不消耗云端 token。
 package semantic
 
 import (
@@ -68,29 +68,6 @@ func (s *Store) Counts() (map[string]int, error) {
 	return out, rows.Err()
 }
 
-// Coverage 索引覆盖统计（D3-1 显形的判定内核）：docs 中「已有向量且正文
-// 快照一致」的数量——与 Ensure 的缺失判定完全同口径（正文变了算未覆盖），
-// 保证状态数字与补齐行为不会各说各话。
-func (s *Store) Coverage(kind string, docs []Doc) (int, error) {
-	if s.db == nil {
-		return 0, nil
-	}
-	have, err := s.vectorDocs(kind)
-	if err != nil {
-		return 0, err
-	}
-	indexed := 0
-	for _, d := range docs {
-		if d.ID == "" || strings.TrimSpace(d.Text) == "" {
-			continue
-		}
-		if doc, ok := have[d.ID]; ok && doc == d.Text {
-			indexed++
-		}
-	}
-	return indexed, nil
-}
-
 // Ensure 增量向量化：缺失向量或正文快照变化的文档重新向量化（分批），
 // 返回新增/更新条数。正文快照比对保证「内容变更自动重嵌」，编辑过的
 // 条目不会被陈旧向量命中。
@@ -143,31 +120,6 @@ func (s *Store) Ensure(ctx context.Context, e *retrieval.Embedder, kind string, 
 		}
 	}
 	return added, nil
-}
-
-// Search 对指定 kind 做语义检索：确保向量就绪后只嵌 query，余弦 topN 降序。
-func (s *Store) Search(ctx context.Context, e *retrieval.Embedder, kind string, docs []Doc, query string, topN int) ([]Hit, error) {
-	if _, err := s.Ensure(ctx, e, kind, docs); err != nil {
-		return nil, err
-	}
-	return s.SearchReady(ctx, e, kind, query, topN)
-}
-
-// SearchMany 跨多 kind 统一语义检索：每 kind 取 topN 后合并按得分降序。
-func (s *Store) SearchMany(ctx context.Context, e *retrieval.Embedder, kindDocs map[string][]Doc, query string, perKind, topN int) ([]Hit, error) {
-	var all []Hit
-	for kind, docs := range kindDocs {
-		hits, err := s.Search(ctx, e, kind, docs, query, perKind)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, hits...)
-	}
-	sort.Slice(all, func(i, j int) bool { return all[i].Score > all[j].Score })
-	if len(all) > topN {
-		all = all[:topN]
-	}
-	return all, nil
 }
 
 // SearchReady 在向量已就绪的前提下查询（只嵌 query），供已 Ensure 的路径复用。
@@ -310,32 +262,6 @@ func (s *Store) Timestamps() (map[string]string, error) {
 }
 
 // DocOf 单条正文（融合视图 Text 取用；缓存由调用方掌管——命中集小，直查即可）。
-// VectorsOf 返回某 kind 全部向量的只读快照（键=id，vec 列 JSON 数组）。
-// 星云巩固聚类（Nebula Memory 蒸馏 P3）的取数口；无行/无库=空 map。
-func (s *Store) VectorsOf(kind string) (map[string][]float32, error) {
-	out := map[string][]float32{}
-	if s.db == nil {
-		return out, nil
-	}
-	rows, err := s.db.Query(`SELECT id, vec FROM semantic_vectors WHERE kind=?`, kind)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id, raw string
-		if err := rows.Scan(&id, &raw); err != nil {
-			return nil, err
-		}
-		var v []float32
-		if err := json.Unmarshal([]byte(raw), &v); err != nil {
-			return nil, err
-		}
-		out[id] = v
-	}
-	return out, rows.Err()
-}
-
 func (s *Store) DocOf(kind, id string) (string, error) {
 	if s.db == nil {
 		return "", nil

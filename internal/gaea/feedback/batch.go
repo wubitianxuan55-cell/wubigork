@@ -33,18 +33,10 @@ var categoryLabels = map[string]string{
 	"other":              "其他",
 }
 var severityLabels = map[string]string{"high": "高", "medium": "中", "low": "低"}
-var statusLabels = map[string]string{
-	StatusNew:       "待分诊",
-	StatusTriaging:  "处理中",
-	StatusFixed:     "已修复",
-	StatusWontfix:   "不做",
-	StatusDuplicate: "已并入",
-}
 
 // Labels 是面板与批次文档共用的中文标签（未登记的原样返回）。
 func CategoryLabel(s string) string { return label(categoryLabels, s) }
 func SeverityLabel(s string) string { return label(severityLabels, s) }
-func StatusLabel(s string) string   { return label(statusLabels, s) }
 
 func label(m map[string]string, s string) string {
 	if v, ok := m[s]; ok {

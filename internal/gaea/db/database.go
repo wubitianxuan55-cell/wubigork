@@ -104,23 +104,6 @@ func CloseDatabase(userDir string) error {
 	return nil
 }
 
-// WithTransaction 在事务中执行 fn，自动 commit/rollback。
-func WithTransaction(userDir string, fn func(tx *sql.Tx) error) error {
-	db := GetDatabase(userDir)
-	if db == nil {
-		return fmt.Errorf("数据库不可用: %s", userDir)
-	}
-	tx, err := db.Begin()
-	if err != nil {
-		return fmt.Errorf("开始事务失败: %w", err)
-	}
-	if err := fn(tx); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	return tx.Commit()
-}
-
 // ─── 迁移框架（对齐 whisper db）────────────────────────────────────
 
 var migrations = []string{SchemaV1, SchemaV2, SchemaV3, SchemaV4, SchemaV5, SchemaV6, SchemaV7, SchemaV8, SchemaV9, SchemaV10, SchemaV11, SchemaV12, SchemaV13, SchemaV14, SchemaV15, SchemaV16, SchemaV17, SchemaV18, SchemaV19, SchemaV20, SchemaV21, SchemaV22, SchemaV23, SchemaV24, SchemaV25, SchemaV26, SchemaV27, SchemaV28, SchemaV29, SchemaV30, SchemaV31, SchemaV32, SchemaV33, SchemaV34, SchemaV35, SchemaV36, SchemaV37, SchemaV38, SchemaV39, SchemaV40, SchemaV41, SchemaV42, SchemaV43, SchemaV44, SchemaV45, SchemaV46, SchemaV47}
