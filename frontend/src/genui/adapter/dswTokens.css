@@ -29,6 +29,21 @@
   --dsw-alias-state-warn-secondary: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 18%, transparent);
   --dsw-alias-state-business-primary: var(--gaea-glow, var(--color-primary, var(--md-sys-color-primary, #7d8cff)));
 
+  /* 静态分类色板（DSH design system v2）。vendor 的折线 / 图表序列 / 头像三张
+     色板直接读这 8 个令牌、不带回退值（client/PlotBlock.tsx、blocks/charts.tsx、
+     blocks/basic.tsx）——桥里缺声明，内联样式就在计算值阶段整条失效（2026-12-06
+     审计 FE4-01）。值照上游 client/artifact/standalone-theme.ts 逐字抄录：上游的
+     静态色板本就不随主题变，随主题变的只是上面的别名；两处不一致由
+     dswTokens.test.ts 逮。 */
+  --dsw-static-deepseek-300: rgb(183, 200, 254);
+  --dsw-static-deepseek-400: rgb(122, 170, 255);
+  --dsw-static-deepseek-450: rgb(86, 134, 254);
+  --dsw-static-blue-450: rgb(77, 147, 248);
+  --dsw-static-green-400: rgb(78, 209, 126);
+  --dsw-static-amber-400: rgb(247, 173, 49);
+  --dsw-static-red-400: rgb(242, 90, 90);
+  --dsw-static-neutral-bluish-400: rgb(173, 178, 184);
+
   /* markdown 面 */
   --dsw-alias-markdown-code-block: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
   --dsw-alias-markdown-hr: var(--dsw-alias-border-l1);

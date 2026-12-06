@@ -1,9 +1,10 @@
 // dsh-genui vendored 接入同步脚本（照 sync-dsh-context.mjs 先例）。
 //
 // 从上游克隆（C:\AI\re\dsh-genui，保留 .git）把 embed 闭包整体拷进
-// frontend/src/genui/vendor/，并做两项强制审计：
+// frontend/src/genui/vendor/，并做三项强制审计：
 //   1. 完整性：vendor 树内所有相对导入必须可在 vendor 内解析（缺文件=显式报错）；
-//   2. 边界：vendor 树禁止 @deepseek-ai/* 运行时导入（import type 豁免）。
+//   2. 边界：vendor 树禁止 @deepseek-ai/* 运行时导入（import type 豁免）；
+//   3. 令牌：vendor 运行面不带回退值读取的 --dsw-* 必须在 adapter/dswTokens.css 有声明。
 //
 // 用法：node scripts/sync-dsh-genui.mjs [--clone <路径>] [--json]
 // 规划：C:\AI\re\dsh-genui\docs\embed-mount-plan.md
@@ -148,6 +149,37 @@ for (const rel of vendorFiles) {
 }
 if (tainted.length > 0) {
   fail(`vendor 边界审计失败（@deepseek-ai 运行时依赖混入，上游改了闭包形态）：\n  ${tainted.join('\n  ')}`)
+}
+
+// ── 5b. 令牌审计：vendor 运行面不带回退值读取的 --dsw-* 必须在适配层令牌桥里有声明 ──
+// vendor 的折线 / 图表序列 / 头像三张分类色板直接读 --dsw-static-* 且不带回退值
+// （client/PlotBlock.tsx、blocks/charts.tsx、blocks/basic.tsx）；桥里缺声明时内联样式
+// 在计算值阶段整条失效（2026-12-06 审计 FE4-01）。client/artifact/standalone-theme.ts
+// 是独立产物页的自带主题，自己声明自己读的令牌，不在宿主里渲染，豁免。门禁侧的
+// 同一份审计在 frontend/src/genui/adapter/dswTokens.test.ts。
+const TOKEN_BRIDGE = path.join(repoRoot, 'frontend', 'src', 'genui', 'adapter', 'dswTokens.css')
+const SELF_THEMED = 'client/artifact/standalone-theme.ts'
+const tokenDeclared = new Set()
+for (const m of fs.readFileSync(TOKEN_BRIDGE, 'utf8').matchAll(/(--dsw-[a-z0-9-]+)\s*:/g)) {
+  tokenDeclared.add(m[1])
+}
+const tokenReads = new Map()
+for (const rel of files) {
+  if (rel === SELF_THEMED || !/\.(ts|tsx|css)$/.test(rel)) continue
+  const src = fs.readFileSync(path.join(vendorRoot, rel), 'utf8')
+  for (const m of src.matchAll(/(--dsw-[a-z0-9-]+)\s*:/g)) tokenDeclared.add(m[1])
+  for (const m of src.matchAll(/var\(\s*(--dsw-[a-z0-9-]+)\s*\)/g)) {
+    if (!tokenReads.has(m[1])) tokenReads.set(m[1], [])
+    tokenReads.get(m[1]).push(rel)
+  }
+}
+const missingTokens = [...tokenReads].filter(([token]) => !tokenDeclared.has(token))
+if (missingTokens.length > 0) {
+  fail(
+    `令牌审计失败：vendor 读取了 ${missingTokens.length} 个适配层令牌桥尚未声明的 --dsw-* 令牌` +
+      `（不带回退值），请补进 frontend/src/genui/adapter/dswTokens.css：\n  ` +
+      missingTokens.map(([token, where]) => `${token} ← ${[...new Set(where)].join(', ')}`).join('\n  '),
+  )
 }
 
 // ── 6. 清单（vendor 外，保持 vendor 目录纯上游）──
