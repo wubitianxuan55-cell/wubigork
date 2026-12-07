@@ -17776,3 +17776,22 @@ App.palette 锚测试改判（openToolTab 签名放宽，语义锚不变）；�
   exe `B16FF477…`）。
 - **遗留**：新建空会话的轨迹页是一张空表（无提示语）；文学板/暗色/实时追加/错误条
   仍未验；提交待令。
+
+## 2026-12-07 轨迹批提交打包（用户令：「git打包推送，做好文件记录和记忆更新」）
+
+- **提交**：`33ec72c5` feat(trajectory)——本批 157 文件（vendor 四根/adapter/mount/
+  两板 Switch/绑定面/线框/换会话锚点/progress.md），docx 用户文件不入库；
+  随批推送 pantheon 线四笔（46c243d2…6b1886c9），`9707fdd9..33ec72c5` 已推 origin/main。
+- **干净树打包**（纪律：该提交独立 `.worktrees/pkg-33ec72c5` 树，pnpm frozen 装依赖，
+  前端 52.2s + wails 62.6s；PATH 前置主树 build/bin + ucrt64）→ payload 四件落
+  `releases/gaea-trajectory-20261207-33ec72c5/payload/`，policy 拦截 `.worktrees` 启动
+  按指南走 payload 冒烟 200。
+- **SHA256（前 16 位）**：exe `3977BBC7A11A3EFF`、onnxruntime `68D0D5F502BE4509`、
+  sherpa-c `7E68A48E07AEC932`、sherpa-cxx `D4095D10DD1A1700`、ZIP `8736B605C8A9D2AA`
+  （44.87MB）、源码包 `C94F8F9A3E222A43`（71.84MB，git archive 该提交）。
+- **装机**：payload 装（显式 -SourceDir）INSTALL OK，新 PID 34932（23:37:18）> 构建
+  23:36:26；包版四件已回写主树 `build/bin`，payload/装机位/build-bin 三处哈希逐一
+  对账全 OK。干净树 exe 与主树 23:22 版（`70E6D356…`）哈希不同——主树那版构建时
+  提交未落、VCS 戳不同，已被包版覆盖，属预期。
+- **干净树收尾**：node_modules 先 `rmdir /s /q`（pnpm junction）再 `git worktree remove`，
+  树已摘。
