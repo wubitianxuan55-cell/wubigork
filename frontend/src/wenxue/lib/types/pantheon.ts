@@ -5,6 +5,8 @@ export interface PantheonAgentStatus {
   available: boolean
   executable?: string
   version?: string
+  /** 该席实际驱动的大模型名（探针期已知的席位直接给出；CLI 席留空）。 */
+  model?: string
   reason?: string
   capabilities?: string[]
 }
@@ -103,8 +105,10 @@ export interface PantheonParticipant extends PantheonCallRef {
   name: string
   role: string
   status: string
-  /** 开场探针时的 Harness 版本；Grok 席位记录模型名。 */
+  /** 开场探针时的 Harness 版本。 */
   version?: string
+  /** 该席实际使用的大模型名（gaea 席探针即知；CLI 席首轮调用后由流内 modelId 回填）。 */
+  model?: string
   startedAt?: number
   finishedAt?: number
   durationMs?: number
@@ -233,6 +237,8 @@ export interface PantheonContribution extends PantheonCallRef {
  */
 export interface PantheonSeatUsage {
   engineSessionId?: string
+  /** 该次调用实际使用的模型名（流内 modelId / 宿主盖章）。 */
+  modelId?: string
   steps?: number
   inputTokens?: number
   cacheReadTokens?: number

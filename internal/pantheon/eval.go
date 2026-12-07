@@ -141,8 +141,14 @@ func EvaluateSession(session *Session) EvaluationRun {
 
 	versions := map[string]string{}
 	for _, participant := range session.Participants {
-		if participant.AgentID != "" && strings.TrimSpace(participant.Version) != "" {
-			versions[participant.AgentID] = strings.TrimSpace(participant.Version)
+		// 模型名优先（2026-12-07 起 Model 是席位身份的主标识）；旧会话只有
+		// Version（其中 Gaea 席旧约定塞的是模型名），回退保历史可读。
+		identity := strings.TrimSpace(participant.Model)
+		if identity == "" {
+			identity = strings.TrimSpace(participant.Version)
+		}
+		if participant.AgentID != "" && identity != "" {
+			versions[participant.AgentID] = identity
 			run.VersionedParticipants++
 		}
 	}
@@ -521,7 +527,7 @@ func BuildEvaluationReport(runs []EvaluationRun, requiredCases int) EvaluationRe
 		))
 	}
 	report.Warnings = append(report.Warnings,
-		"版本快照只证明探针返回的 Harness 版本（Grok 席位为实际模型名）；CLI 席位的具体模型版本仍须在实验记录中另行固定。",
+		"版本快照只证明探针返回的 Harness 版本或流内上报的模型名（Gaea 席位为模型中心解析值）；CLI 席位的完整模型身份仍须在实验记录中另行固定。",
 		"Token 与费用未入档，本报告不输出成本结论。",
 		"事实错误、关键反例发现、未核验主张比例和再次使用意愿不能从会话自动推断，须另附人工评审。",
 		"固定投票不属于当前众神殿协议；如需该基线，应使用外部同题实验数据，不能伪装成会话。",

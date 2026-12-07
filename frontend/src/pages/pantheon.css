@@ -949,6 +949,12 @@
   white-space: nowrap;
 }
 
+/* 席位实际大模型行（2026-12-07 用户令）：探针已知即展示，accent 微强调 */
+.pantheon-seat-card-copy .pantheon-seat-model {
+  color: color-mix(in srgb, var(--agent-accent, var(--pantheon-accent)) 72%, var(--md-sys-color-text-tertiary, var(--color-text-secondary)));
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
 .pantheon-seat-state {
   color: var(--md-sys-color-text-tertiary, var(--color-text-secondary));
   font-size: 8px;
@@ -7795,8 +7801,8 @@ body:has(.pantheon-canvas.is-composing) {
   }
 }
 
-/* grok（主席）：铭牌外金环声呐扩散 */
-.pantheon-seat-anim-grok {
+/* gaea（主席，旧名 grok 2026-12-07 更名）：铭牌外金环声呐扩散 */
+.pantheon-seat-anim-gaea {
   animation:
     pantheon-toast-in 340ms cubic-bezier(.16, 1, .3, 1) both,
     pantheon-toast-grok-ring 1.15s ease-out infinite;
@@ -7886,7 +7892,7 @@ body:has(.pantheon-canvas.is-composing) {
 
 @media (prefers-reduced-motion: reduce) {
   .pantheon-seat-toast,
-  .pantheon-seat-anim-grok,
+  .pantheon-seat-anim-gaea,
   .pantheon-seat-anim-zcode,
   .pantheon-seat-toast .pantheon-seat-toast-bar,
   .pantheon-seat-anim-dsh::before {

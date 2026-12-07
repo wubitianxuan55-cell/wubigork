@@ -90,7 +90,7 @@ func (s *pantheonGrokSeat) officeToolRegistry(workspace string) *tool.Registry {
 func pantheonGrokSystemPrompt(toolNames []string) string {
 	names := append([]string(nil), toolNames...)
 	sort.Strings(names)
-	return `你是 Gaea 众神殿的 Grok 席位，由 Gaea 办公 AgentRunner 驱动，不是裸模型对话。
+	return `你是 Gaea 众神殿的 Gaea 席位（本机智能体），由 Gaea 办公 AgentRunner 驱动，不是裸模型对话。
 你可以使用当前注册表中的 Gaea 只读工具核验工作空间、项目文档、方案库、记忆与本地事实，需要领域规范或数据口径时用 read_skill 按需加载。只在与当前议题直接相关时调用工具，并说明证据来自哪个工具或结果。
 禁止写文件、改配置、安装软件、启动副作用服务或读取凭证；不要声称执行了实际未发生的工具调用。模型内部推理不属于工具轨迹。
 
@@ -108,11 +108,11 @@ func runPantheonGrokAgent(
 	onTool func(pantheon.ToolTrace),
 ) (string, *pantheon.SeatUsage, error) {
 	if prov == nil || reg == nil {
-		return "", nil, fmt.Errorf("Grok 办公 AgentRunner 未完成装配")
+		return "", nil, fmt.Errorf("Gaea 席位 AgentRunner 未完成装配")
 	}
 	// 会话装配：单发提示词形态（A5③ Seed 实弹证伪后回退——往轮记忆由宿主
-	// 全量窗口内联进 prompt，见 pantheon.historyFullWindow；引擎侧会话对 grok
-	// 的行为增益未证实、风险实测过）。
+	// 全量窗口内联进 prompt，见 pantheon.historyFullWindow；引擎侧会话对
+	// gaea 席的行为增益未证实、风险实测过）。
 	return runPantheonAgentWithPrompt(ctx, prov, reg, workspace,
 		pantheonGrokSystemPrompt(reg.Names()), prompt, readPaths, emitText, onTool,
 		pantheonAgentRunOptions{})
@@ -127,7 +127,7 @@ type pantheonAgentRunOptions struct {
 }
 
 // runPantheonAgentWithPrompt 是模型席位的通用执行核：system prompt 参数化
-// （T15 文件席位传角色 persona，grok 席传 pantheonGrokSystemPrompt）。
+// （T15 文件席位传角色 persona，gaea 席传 pantheonGrokSystemPrompt）。
 func runPantheonAgentWithPrompt(
 	ctx context.Context,
 	prov provider.LLMProvider,
@@ -141,7 +141,7 @@ func runPantheonAgentWithPrompt(
 	opts pantheonAgentRunOptions,
 ) (string, *pantheon.SeatUsage, error) {
 	if prov == nil || reg == nil {
-		return "", nil, fmt.Errorf("Grok 办公 AgentRunner 未完成装配")
+		return "", nil, fmt.Errorf("Gaea 席位 AgentRunner 未完成装配")
 	}
 	var streamed strings.Builder
 	var finalMessage string
@@ -252,7 +252,7 @@ func runPantheonAgentWithPrompt(
 	}
 	final = strings.TrimSpace(final)
 	if final == "" {
-		return "", nil, fmt.Errorf("Grok 办公席位返回空结果")
+		return "", nil, fmt.Errorf("Gaea 席位返回空结果")
 	}
 	if strings.TrimSpace(streamedText) == "" && emitText != nil {
 		emitText(final)

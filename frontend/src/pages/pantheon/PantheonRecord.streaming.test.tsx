@@ -19,15 +19,15 @@ const session: PantheonSession = {
     context: '',
     successCriteria: '',
     workspace: 'C:\\AI\\wubigrok',
-    agentIds: ['grok', 'codex'],
-    chairmanAgentId: 'grok',
+    agentIds: ['gaea', 'codex'],
+    chairmanAgentId: 'gaea',
     rounds: 2,
     readOnly: true,
   },
   participants: [
     {
-      agentId: 'grok',
-      name: 'Grok',
+      agentId: 'gaea',
+      name: 'Gaea',
       role: 'participant',
       status: 'running',
       startedAt: now - 12_000,
@@ -47,8 +47,8 @@ const session: PantheonSession = {
 }
 
 const liveStreams: PantheonLiveStream[] = [{
-  id: 'pan_stream:grok:opening:1',
-  agentId: 'grok',
+  id: 'pan_stream:gaea:opening:1',
+  agentId: 'gaea',
   phase: 'opening',
   round: 1,
   text: '我正在补充一个关键判断',
@@ -58,11 +58,11 @@ const liveStreams: PantheonLiveStream[] = [{
 }]
 
 const finalizedContributions: PantheonContribution[] = [{
-  id: 'contribution_grok_1',
+  id: 'contribution_gaea_1',
   phase: 'opening',
   round: 1,
-  agentId: 'grok',
-  agentName: 'Grok',
+  agentId: 'gaea',
+  agentName: 'Gaea',
   content: '终结发言：关键判断已经成型。',
   createdAt: now - 500,
 }]
@@ -121,29 +121,29 @@ describe('PantheonRecord streaming', () => {
     expect(stream.getAttribute('aria-live')).toBe('polite')
     expect(stream.textContent).toContain('我正在补充一个关键判断')
     expect(stream.textContent).toContain('正在协作')
-    expect(stream.textContent).toContain('Grok')
+    expect(stream.textContent).toContain('Gaea')
     expect(stream.textContent).toContain('推理与工具过程保留在独立 Agent 详情')
     expect(stream.querySelector('.pantheon-shared-entry.is-agent.is-streaming')?.textContent)
       .toContain('我正在补充一个关键判断')
     expect(document.querySelector('.pantheon-agent-windows')).toBeNull()
 
-    const node = screen.getByTestId('pantheon-topology-node-grok')
+    const node = screen.getByTestId('pantheon-topology-node-gaea')
     expect(node.className).toContain('is-running')
     expect(node.getAttribute('aria-current')).toBe('true')
     expect(node.textContent).toContain('观点 1')
-    expect(screen.getByTestId('pantheon-agent-elapsed-grok').textContent).toMatch(/工作 00:\d{2}/)
+    expect(screen.getByTestId('pantheon-agent-elapsed-gaea').textContent).toMatch(/工作 00:\d{2}/)
 
     const sharedCard = screen.getByTestId('pantheon-open-shared')
-    expect(sharedCard.textContent).toContain('Grok 正在开场陈述')
+    expect(sharedCard.textContent).toContain('Gaea 正在开场陈述')
     expect(sharedCard.textContent).toContain('0/2 已返回')
     expect(sharedCard.textContent).toContain('1 处理中')
     expect(sharedCard.textContent).toContain('1 观点')
     expect(screen.getByTestId('pantheon-shared-card-latest').textContent)
-      .toContain('Grok · 我正在补充一个关键判断')
+      .toContain('Gaea · 我正在补充一个关键判断')
 
     const sharedContext = screen.getByTestId('pantheon-shared-context')
     expect(sharedContext.textContent).toContain('当前 Agent')
-    expect(sharedContext.textContent).toContain('Grok 正在开场陈述')
+    expect(sharedContext.textContent).toContain('Gaea 正在开场陈述')
     expect(screen.getByTestId('pantheon-shared-seat-codex').textContent).toContain('候场')
     const firstRound = document.querySelector('.pantheon-shared-round')
     expect(firstRound?.textContent).toContain('第 1 轮')
@@ -151,11 +151,11 @@ describe('PantheonRecord streaming', () => {
     expect(firstRound?.querySelector('.pantheon-shared-round-marker')?.textContent).toBe('01')
 
     fireEvent.click(screen.getByTestId('pantheon-skip-current'))
-    expect(onSkipAgent).toHaveBeenCalledWith('grok')
+    expect(onSkipAgent).toHaveBeenCalledWith('gaea')
 
     fireEvent.click(node)
     const detail = screen.getByTestId('pantheon-agent-detail')
-    expect(detail.getAttribute('aria-label')).toBe('Grok 独立输出')
+    expect(detail.getAttribute('aria-label')).toBe('Gaea 独立输出')
     expect(detail.textContent).toContain('我正在补充一个关键判断')
     expect(detail.textContent).toContain('正在输出')
     expect(detail.querySelector('.pantheon-stream-caret')).toBeTruthy()
@@ -164,11 +164,11 @@ describe('PantheonRecord streaming', () => {
 
   it('拓扑节点补齐讨论动作、关联席位、版本与工具证据', () => {
     const topicContribution: PantheonContribution = {
-      id: 'contribution_grok_claim',
+      id: 'contribution_gaea_claim',
       phase: 'opening',
       round: 1,
-      agentId: 'grok',
-      agentName: 'Grok',
+      agentId: 'gaea',
+      agentName: 'Gaea',
       content: '先做可中止的只读验证。',
       discussionAct: 'claim',
       createdAt: now - 9000,
@@ -192,7 +192,7 @@ describe('PantheonRecord streaming', () => {
         participants: [
           {
             ...session.participants[0],
-            version: 'grok-4.1',
+            model: 'grok-4.1',
             status: 'finished',
             finishedAt: now - 8000,
           },
@@ -224,9 +224,15 @@ describe('PantheonRecord streaming', () => {
     const codex = screen.getByTestId('pantheon-topology-node-codex')
     expect(codex.textContent).toContain('第 2 轮')
     expect(codex.textContent).toContain('补强')
-    expect(codex.textContent).toContain('指向 Grok')
+    expect(codex.textContent).toContain('指向 Gaea')
     expect(codex.textContent).toContain('codex-cli-0.165')
     expect(codex.textContent).toContain('工具 1')
+
+    // 模型徽标（2026-12-07）：model 优先于 version——gaea 席亮流内上报的
+    // 模型名，codex 席无 model 时回落 harness 版本。
+    const gaeaNode = screen.getByTestId('pantheon-topology-node-gaea')
+    expect(gaeaNode.textContent).toContain('grok-4.1')
+    expect(gaeaNode.textContent).not.toContain('codex-cli-0.165')
 
     const sharedCard = screen.getByTestId('pantheon-open-shared')
     expect(sharedCard.textContent).toContain('2/2 已返回')
@@ -241,10 +247,10 @@ describe('PantheonRecord streaming', () => {
   it('无轮次的协作汇总仍有阶段标题，不出现多余的 0 轮', () => {
     renderRecord({
       contributions: [{
-        id: 'contribution_grok_synthesis',
+        id: 'contribution_gaea_synthesis',
         phase: 'synthesis',
-        agentId: 'grok',
-        agentName: 'Grok',
+        agentId: 'gaea',
+        agentName: 'Gaea',
         content: '各席已形成共同结论。',
         createdAt: now,
       }],
@@ -260,11 +266,11 @@ describe('PantheonRecord streaming', () => {
     renderRecord({
       contributions: [
         {
-          id: 'contribution_grok_round_1',
+          id: 'contribution_gaea_round_1',
           phase: 'opening',
           round: 1,
-          agentId: 'grok',
-          agentName: 'Grok',
+          agentId: 'gaea',
+          agentName: 'Gaea',
           content: '第一轮发言。',
           createdAt: now - 2000,
         },
@@ -309,7 +315,7 @@ describe('PantheonRecord streaming', () => {
             id: 'action-preview',
             action: '完成单席与多席对照',
           }],
-          chairman: 'grok',
+          chairman: 'gaea',
           partial: false,
           createdAt: now,
         },
@@ -353,9 +359,9 @@ describe('PantheonRecord streaming', () => {
     fireEvent.click(screen.getByTestId('pantheon-view-agents'))
     expect(shared.hidden).toBe(true)
     expect(agents.hidden).toBe(false)
-    expect(screen.getByTestId('pantheon-agent-window-grok').textContent)
+    expect(screen.getByTestId('pantheon-agent-window-gaea').textContent)
       .toContain('我正在补充一个关键判断')
-    fireEvent.click(screen.getByTestId('pantheon-agent-window-grok'))
+    fireEvent.click(screen.getByTestId('pantheon-agent-window-gaea'))
     expect(screen.getByTestId('pantheon-agent-detail')).toBeTruthy()
 
     fireEvent.click(screen.getByTestId('pantheon-view-ledger'))
@@ -365,11 +371,11 @@ describe('PantheonRecord streaming', () => {
 
   it('讨论动作、目标论证与回应结论在共享流和台账中都可定位', () => {
     const challenge: PantheonContribution = {
-      id: 'contribution_grok_2',
+      id: 'contribution_gaea_2',
       phase: 'discussion',
       round: 2,
-      agentId: 'grok',
-      agentName: 'Grok',
+      agentId: 'gaea',
+      agentName: 'Gaea',
       content: '成本边界仍缺少同任务实测。',
       discussionAct: 'challenge',
       targetContributionId: 'contribution_codex_1',
@@ -386,16 +392,16 @@ describe('PantheonRecord streaming', () => {
         issues: [{
           id: 'issue-challenge',
           round: 2,
-          agentId: 'grok',
-          agentName: 'Grok',
+          agentId: 'gaea',
+          agentName: 'Gaea',
           summary: '成本边界缺少同任务实测',
           origin: 'challenge',
           targetContributionId: 'contribution_codex_1',
           challengedClaim: '两轮讨论一定优于单席直答',
           claimAgentIds: ['codex'],
           claimAgentNames: ['Codex'],
-          dissentAgentIds: ['grok'],
-          dissentAgentNames: ['Grok'],
+          dissentAgentIds: ['gaea'],
+          dissentAgentNames: ['Gaea'],
           evidence: '当前只有单席估算【未核验】',
           responseVerdict: 'partial',
           responseEvidence: '两轮仅在反例发现率上领先',
@@ -408,8 +414,8 @@ describe('PantheonRecord streaming', () => {
       },
     })
 
-    const entry = screen.getByTestId('pantheon-shared-entry-shared-output-contribution_grok_2')
-    expect(within(entry).getByTestId('pantheon-discussion-act-shared-output-contribution_grok_2').textContent)
+    const entry = screen.getByTestId('pantheon-shared-entry-shared-output-contribution_gaea_2')
+    expect(within(entry).getByTestId('pantheon-discussion-act-shared-output-contribution_gaea_2').textContent)
       .toBe('质疑')
     expect(entry.textContent).toContain('被挑战命题：两轮讨论一定优于单席直答')
     expect(entry.textContent).toContain('目标贡献：contribution_codex_1')
@@ -464,7 +470,7 @@ describe('PantheonRecord streaming', () => {
             suggestedOwner: '用户',
             risk: '样本不足',
           }],
-          chairman: 'Grok',
+          chairman: 'Gaea',
           partial: false,
           createdAt: now,
         },
@@ -487,14 +493,14 @@ describe('PantheonRecord streaming', () => {
           recommendation: '先补成本证据',
           revisedFromSha256: 'original-hash',
           revisionReason: '吸收 Beta 的成本证据缺口',
-          chairman: 'Grok',
+          chairman: 'Gaea',
           partial: false,
           createdAt: now,
         },
         attestations: [
           {
-            agentId: 'grok',
-            agentName: 'Grok',
+            agentId: 'gaea',
+            agentName: 'Gaea',
             position: 'support',
             reason: '结论与证据一致',
             verdictSha256: 'original-hash',
@@ -528,14 +534,14 @@ describe('PantheonRecord streaming', () => {
         id: 'contribution_long',
         phase: 'opening',
         round: 1,
-        agentId: 'grok',
-        agentName: 'Grok',
+        agentId: 'gaea',
+        agentName: 'Gaea',
         content: longText,
         createdAt: now,
       }],
       sessionOverrides: {
         participants: [
-          { agentId: 'grok', name: 'Grok', role: 'participant', status: 'finished' },
+          { agentId: 'gaea', name: 'Gaea', role: 'participant', status: 'finished' },
         ],
       },
     })
@@ -567,14 +573,14 @@ describe('PantheonRecord streaming', () => {
     renderRecord({ liveStreams: [{ ...liveStreams[0], text: longText }] })
     const stream = screen.getByTestId('pantheon-stream')
     expect(stream.textContent).toContain(longText.slice(-40))
-    expect(screen.queryByTestId('pantheon-shared-fold-shared-output-pan_stream:grok:opening:1'))
+    expect(screen.queryByTestId('pantheon-shared-fold-shared-output-pan_stream:gaea:opening:1'))
       .toBeNull()
 
     renderRecord({
       contributions: finalizedContributions,
       sessionOverrides: {
         participants: [
-          { agentId: 'grok', name: 'Grok', role: 'participant', status: 'finished' },
+          { agentId: 'gaea', name: 'Gaea', role: 'participant', status: 'finished' },
         ],
       },
     })
@@ -595,8 +601,8 @@ describe('PantheonRecord streaming', () => {
         events: [{ ...session.events[0], at: staleAt }],
         participants: [
           {
-            agentId: 'grok',
-            name: 'Grok',
+            agentId: 'gaea',
+            name: 'Gaea',
             role: 'participant',
             status: 'running',
             startedAt: staleAt,
@@ -613,11 +619,11 @@ describe('PantheonRecord streaming', () => {
     })
 
     const notice = screen.getByTestId('pantheon-stall-notice')
-    expect(notice.textContent).toContain('Grok')
+    expect(notice.textContent).toContain('Gaea')
     expect(notice.textContent).toContain('超过 2 分钟没有新输出')
     expect(notice.textContent).toContain('02:1')
     fireEvent.click(screen.getByTestId('pantheon-retry-agent'))
-    expect(onRetryAgent).toHaveBeenCalledWith('grok')
+    expect(onRetryAgent).toHaveBeenCalledWith('gaea')
   })
 
   it('Agent 调用报错后立即显示原因和重试入口，不必等待超时', () => {
@@ -628,8 +634,8 @@ describe('PantheonRecord streaming', () => {
         updatedAt: now,
         participants: [
           {
-            agentId: 'grok',
-            name: 'Grok',
+            agentId: 'gaea',
+            name: 'Gaea',
             role: 'participant',
             status: 'failed',
             error: failure,
@@ -647,9 +653,9 @@ describe('PantheonRecord streaming', () => {
           sessionId: 'pan_stream',
           phase: 'opening',
           round: 1,
-          agentId: 'grok',
+          agentId: 'gaea',
           kind: 'agent_error',
-          text: 'Grok 调用失败',
+          text: 'Gaea 调用失败',
           error: failure,
           at: now,
         }],
@@ -658,7 +664,7 @@ describe('PantheonRecord streaming', () => {
     })
 
     const notice = screen.getByTestId('pantheon-failure-notice')
-    expect(notice.textContent).toContain('Grok 调用失败')
+    expect(notice.textContent).toContain('Gaea 调用失败')
     expect(notice.textContent).toContain('等待 API 槽位: context canceled')
     fireEvent.click(screen.getByTestId('pantheon-retry-current'))
     expect(onRetryAgent).toHaveBeenCalledWith('codex')
@@ -672,7 +678,7 @@ describe('PantheonRecord streaming', () => {
         phase: 'failed',
         error: '所有参与者均未返回有效发言',
         participants: [
-          { agentId: 'grok', name: 'Grok', role: 'participant', status: 'failed' },
+          { agentId: 'gaea', name: 'Gaea', role: 'participant', status: 'failed' },
         ],
       },
       onRestart,
@@ -691,8 +697,8 @@ describe('PantheonRecord streaming', () => {
         createdAt: startedAt,
         updatedAt: startedAt,
         participants: [{
-          agentId: 'grok',
-          name: 'Grok',
+          agentId: 'gaea',
+          name: 'Gaea',
           role: 'participant',
           status: 'running',
           startedAt,
@@ -700,11 +706,11 @@ describe('PantheonRecord streaming', () => {
       },
     })
 
-    expect(screen.getByTestId('pantheon-agent-elapsed-grok').textContent).toContain('00:05')
+    expect(screen.getByTestId('pantheon-agent-elapsed-gaea').textContent).toContain('00:05')
     act(() => {
       vi.advanceTimersByTime(1_000)
     })
-    expect(screen.getByTestId('pantheon-agent-elapsed-grok').textContent).toContain('00:06')
+    expect(screen.getByTestId('pantheon-agent-elapsed-gaea').textContent).toContain('00:06')
   })
 
   it('Agent 独立窗口与共享窗口都按 Markdown 渲染观点', () => {
@@ -713,19 +719,19 @@ describe('PantheonRecord streaming', () => {
         id: 'contribution_markdown',
         phase: 'opening',
         round: 1,
-        agentId: 'grok',
-        agentName: 'Grok',
+        agentId: 'gaea',
+        agentName: 'Gaea',
         content: '## 关键判断\n\n- **重点**：先验证\n- 次项：控制成本',
         createdAt: now,
       }],
       sessionOverrides: {
         participants: [
-          { agentId: 'grok', name: 'Grok', role: 'participant', status: 'finished' },
+          { agentId: 'gaea', name: 'Gaea', role: 'participant', status: 'finished' },
         ],
       },
     })
 
-    fireEvent.click(screen.getByTestId('pantheon-topology-node-grok'))
+    fireEvent.click(screen.getByTestId('pantheon-topology-node-gaea'))
     const detail = screen.getByTestId('pantheon-agent-detail')
     expect(within(detail).getByRole('heading', { level: 2, name: '关键判断' })).toBeTruthy()
     expect(detail.querySelectorAll('li').length).toBe(2)
@@ -744,15 +750,15 @@ describe('PantheonRecord streaming', () => {
     const stream = screen.getByTestId('pantheon-stream')
     expect(stream.textContent).toContain('终结发言：关键判断已经成型。')
     expect(stream.querySelectorAll('.pantheon-shared-entry.is-agent').length).toBe(1)
-    expect(stream.querySelector('.pantheon-shared-entry.is-agent')?.textContent).toContain('Grok')
+    expect(stream.querySelector('.pantheon-shared-entry.is-agent')?.textContent).toContain('Gaea')
 
-    fireEvent.click(screen.getByTestId('pantheon-topology-node-grok'))
-    const finalized = screen.getByTestId('pantheon-agent-output-contribution_grok_1')
+    fireEvent.click(screen.getByTestId('pantheon-topology-node-gaea'))
+    const finalized = screen.getByTestId('pantheon-agent-output-contribution_gaea_1')
     expect(finalized.className).not.toContain('is-streaming')
     expect(finalized.textContent).toContain('终结发言：关键判断已经成型。')
     expect(finalized.textContent).not.toContain('正在输出')
     expect(finalized.querySelector('.pantheon-stream-caret')).toBeNull()
-    expect(screen.queryByTestId('pantheon-agent-output-pan_stream:grok:opening:1')).toBeNull()
+    expect(screen.queryByTestId('pantheon-agent-output-pan_stream:gaea:opening:1')).toBeNull()
   })
 
   it('用户中途评论以独立卡片进入讨论流，标「你」不被折叠当 agent 发言', () => {
@@ -798,29 +804,29 @@ describe('PantheonRecord streaming', () => {
       sessionOverrides: { status: 'completed' },
       contributions: [
         {
-          id: 'contribution_grok_r1',
+          id: 'contribution_gaea_r1',
           phase: 'opening',
           round: 1,
-          agentId: 'grok',
-          agentName: 'Grok',
+          agentId: 'gaea',
+          agentName: 'Gaea',
           content: '第一轮开场观点。',
           createdAt: now - 6000,
         },
         {
-          id: 'contribution_grok_r2',
+          id: 'contribution_gaea_r2',
           phase: 'discussion',
           round: 2,
-          agentId: 'grok',
-          agentName: 'Grok',
+          agentId: 'gaea',
+          agentName: 'Gaea',
           content: '第二轮补充论证。',
           createdAt: now - 3000,
         },
       ],
     })
 
-    fireEvent.click(screen.getByTestId('pantheon-topology-node-grok'))
-    const first = screen.getByTestId('pantheon-agent-output-contribution_grok_r1')
-    const second = screen.getByTestId('pantheon-agent-output-contribution_grok_r2')
+    fireEvent.click(screen.getByTestId('pantheon-topology-node-gaea'))
+    const first = screen.getByTestId('pantheon-agent-output-contribution_gaea_r1')
+    const second = screen.getByTestId('pantheon-agent-output-contribution_gaea_r2')
     expect(first.querySelector('.pantheon-agent-output-fold')?.hasAttribute('open')).toBe(false)
     expect(second.querySelector('.pantheon-agent-output-fold')?.hasAttribute('open')).toBe(false)
     const toolbar = screen.getByTestId('pantheon-agent-output-toolbar')
@@ -846,15 +852,15 @@ describe('PantheonRecord streaming', () => {
         id: 'contribution_tabs',
         phase: 'opening',
         round: 1,
-        agentId: 'grok',
-        agentName: 'Grok',
+        agentId: 'gaea',
+        agentName: 'Gaea',
         content: '标签页键盘导航。',
         createdAt: now,
       }],
     })
 
-    fireEvent.click(screen.getByTestId('pantheon-topology-node-grok'))
-    const tablist = screen.getByRole('tablist', { name: 'Grok 详情分类' })
+    fireEvent.click(screen.getByTestId('pantheon-topology-node-gaea'))
+    const tablist = screen.getByRole('tablist', { name: 'Gaea 详情分类' })
     const outputTab = screen.getByRole('tab', { name: /观点/ })
     const trajectoryTab = screen.getByRole('tab', { name: /轨迹/ })
     const contextTab = screen.getByRole('tab', { name: /上下文/ })
@@ -887,9 +893,9 @@ describe('PantheonRecord streaming', () => {
     const onSkipAgent = vi.fn()
     renderRecord({ onSkipAgent, sessionOverrides: { status: 'running' } })
 
-    const button = screen.getByTestId('pantheon-skip-seat-grok')
+    const button = screen.getByTestId('pantheon-skip-seat-gaea')
     fireEvent.click(button)
-    expect(onSkipAgent).toHaveBeenCalledWith('grok')
+    expect(onSkipAgent).toHaveBeenCalledWith('gaea')
   })
 })
 
@@ -976,8 +982,8 @@ describe('PantheonRecord reconciliation badge', () => {
     id: 'contrib_m1',
     phase: 'discussion',
     round: 2,
-    agentId: 'grok',
-    agentName: 'Grok',
+    agentId: 'gaea',
+    agentName: 'Gaea',
     content: '【工具核验】已读 a.go：package a（出处：a.go 第 1 行）',
     createdAt: now,
     promptSha256: 'a1b2c3d4e5f60718',
@@ -997,7 +1003,7 @@ describe('PantheonRecord reconciliation badge', () => {
     const stream = screen.getByTestId('pantheon-stream')
     expect(stream.textContent).toContain('工具核验不可对证')
     // 席位拓扑卡：点开节点后工具证据/任务书快照/警示同面可见。
-    fireEvent.click(screen.getByTestId('pantheon-topology-node-grok'))
+    fireEvent.click(screen.getByTestId('pantheon-topology-node-gaea'))
     const card = screen.getByTestId('pantheon-agent-output-contrib_m1')
     expect(card.textContent).toContain('工具核验不可对证')
     expect(card.textContent).toContain('1 次工具')
@@ -1015,7 +1021,7 @@ describe('PantheonRecord reconciliation badge', () => {
     const stream = screen.getByTestId('pantheon-stream')
     expect(stream.textContent).not.toContain('工具核验不可对证')
     // 工具证据标签属拓扑卡面（agent 卡共享体不渲染 meta 标签）。
-    fireEvent.click(screen.getByTestId('pantheon-topology-node-grok'))
+    fireEvent.click(screen.getByTestId('pantheon-topology-node-gaea'))
     const card = screen.getByTestId('pantheon-agent-output-contrib_m1')
     expect(card.textContent).not.toContain('工具核验不可对证')
     expect(card.textContent).toContain('1 次工具')
@@ -1073,11 +1079,11 @@ describe('PantheonRecord seat context and trajectory', () => {
       },
     },
     {
-      id: 'ctx_grok_2',
+      id: 'ctx_gaea_2',
       phase: 'challenge',
       round: 2,
-      agentId: 'grok',
-      agentName: 'Grok',
+      agentId: 'gaea',
+      agentName: 'Gaea',
       content: '父子关系会破坏圆桌平权语义。',
       discussionAct: 'challenge',
       targetContributionId: 'ctx_codex_1',
@@ -1118,7 +1124,7 @@ describe('PantheonRecord seat context and trajectory', () => {
             sessionId: 'pan_stream',
             phase: 'challenge',
             round: 2,
-            agentId: 'grok',
+            agentId: 'gaea',
             kind: 'tool_started',
             toolId: 'tool_ctx_1',
             toolName: 'read_file',
@@ -1131,7 +1137,7 @@ describe('PantheonRecord seat context and trajectory', () => {
             sessionId: 'pan_stream',
             phase: 'challenge',
             round: 2,
-            agentId: 'grok',
+            agentId: 'gaea',
             kind: 'tool_result',
             toolId: 'tool_ctx_1',
             toolName: 'read_file',
@@ -1143,7 +1149,7 @@ describe('PantheonRecord seat context and trajectory', () => {
       },
     })
 
-    fireEvent.click(screen.getByTestId('pantheon-topology-node-grok'))
+    fireEvent.click(screen.getByTestId('pantheon-topology-node-gaea'))
     const detail = screen.getByTestId('pantheon-agent-detail')
     // 2026-11-18 上下文 tab 刀：账本+会话信息+逐轮账目都在「上下文」标签页。
     fireEvent.click(within(detail).getByTestId('pantheon-agent-tab-context'))
@@ -1166,8 +1172,8 @@ describe('PantheonRecord seat context and trajectory', () => {
         id: 'contribution_ctxround',
         phase: 'discussion',
         round: 2,
-        agentId: 'grok',
-        agentName: 'Grok',
+        agentId: 'gaea',
+        agentName: 'Gaea',
         content: '逐轮账目检验观点。',
         createdAt: now,
         usage: {
@@ -1181,18 +1187,18 @@ describe('PantheonRecord seat context and trajectory', () => {
       } as PantheonContribution],
       sessionOverrides: {
         participants: [
-          { agentId: 'grok', name: 'Grok', role: 'participant', status: 'finished' },
+          { agentId: 'gaea', name: 'Gaea', role: 'participant', status: 'finished' },
         ],
         events: [{
-          seq: 1, sessionId: 'pan_test', phase: 'discussion', round: 2, agentId: 'grok',
-          kind: 'tool_result', text: 'Grok 已完成 read_file', toolId: 'tool_round_1',
+          seq: 1, sessionId: 'pan_test', phase: 'discussion', round: 2, agentId: 'gaea',
+          kind: 'tool_result', text: 'Gaea 已完成 read_file', toolId: 'tool_round_1',
           toolName: 'read_file', toolStatus: 'completed', toolInput: '{"path":"docs/a.md"}',
           toolOutput: '文档全文在此', at: now - 1000,
         }],
       },
     })
 
-    fireEvent.click(screen.getByTestId('pantheon-topology-node-grok'))
+    fireEvent.click(screen.getByTestId('pantheon-topology-node-gaea'))
     const detail = screen.getByTestId('pantheon-agent-detail')
 
     // 轨迹 tab：工具并入时间线，折叠单行摘要+展开检查器（办公轨迹 tab 形态）。
@@ -1229,21 +1235,21 @@ describe('PantheonRecord seat context and trajectory', () => {
         id: 'contribution_tool_failed',
         phase: 'discussion',
         round: 2,
-        agentId: 'grok',
-        agentName: 'Grok',
+        agentId: 'gaea',
+        agentName: 'Gaea',
         content: '失败工具可读性检验。',
         createdAt: now,
       }],
       sessionOverrides: {
         participants: [
-          { agentId: 'grok', name: 'Grok', role: 'participant', status: 'finished' },
+          { agentId: 'gaea', name: 'Gaea', role: 'participant', status: 'finished' },
         ],
         events: [{
           seq: 1,
           sessionId: 'pan_test',
           phase: 'discussion',
           round: 2,
-          agentId: 'grok',
+          agentId: 'gaea',
           kind: 'tool_result',
           toolId: 'tool_failed_1',
           toolName: 'read_file',
@@ -1255,7 +1261,7 @@ describe('PantheonRecord seat context and trajectory', () => {
       },
     })
 
-    fireEvent.click(screen.getByTestId('pantheon-topology-node-grok'))
+    fireEvent.click(screen.getByTestId('pantheon-topology-node-gaea'))
     const detail = screen.getByTestId('pantheon-agent-detail')
     fireEvent.click(within(detail).getByTestId('pantheon-agent-tab-trajectory'))
     const toolRow = within(detail).getByTestId('pantheon-trajectory-tool-tool_failed_1')
@@ -1270,15 +1276,15 @@ describe('PantheonRecord seat context and trajectory', () => {
         id: 'ctx_none',
         phase: 'opening',
         round: 1,
-        agentId: 'grok',
-        agentName: 'Grok',
+        agentId: 'gaea',
+        agentName: 'Gaea',
         content: '本席未上报引擎用量。',
         createdAt: now,
       } as PantheonContribution],
     })
-    expect(screen.getByTestId('pantheon-topology-context-grok').textContent).toContain('上下文未上报')
+    expect(screen.getByTestId('pantheon-topology-context-gaea').textContent).toContain('上下文未上报')
 
-    fireEvent.click(screen.getByTestId('pantheon-topology-node-grok'))
+    fireEvent.click(screen.getByTestId('pantheon-topology-node-gaea'))
     const detail2 = screen.getByTestId('pantheon-agent-detail')
     fireEvent.click(within(detail2).getByTestId('pantheon-agent-tab-context'))
     const context = within(detail2).getByTestId('pantheon-agent-context')

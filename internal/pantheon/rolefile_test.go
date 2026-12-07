@@ -130,7 +130,7 @@ func TestRoleDescriptionInBriefing(t *testing.T) {
 		t.Fatalf("spawn 引导应带角色设定: %q", got)
 	}
 	// 内建席位不受影响（无 role-file 能力）。
-	if got := toolPolicy(AgentStatus{ID: "grok"}); strings.Contains(got, "【角色设定】") {
+	if got := toolPolicy(AgentStatus{ID: "gaea"}); strings.Contains(got, "【角色设定】") {
 		t.Fatalf("内建席位不应带角色设定段")
 	}
 }
@@ -170,24 +170,29 @@ func TestRoleSeatOverrideIsolation(t *testing.T) {
 type stubGrokBackend struct{}
 
 func (stubGrokBackend) ProbeGrok(_ context.Context) AgentStatus {
-	return AgentStatus{ID: "grok", Name: "Grok", Kind: "Gaea 办公席位 · xAI"}
+	return AgentStatus{ID: "gaea", Name: "Gaea", Kind: "Gaea 智能体（本机）"}
 }
 
 func (stubGrokBackend) CallGrok(_ context.Context, _ string) (string, error) {
 	return "", nil
 }
 
-// 内建同名文件席位被跳过（防串引擎提权）。
+// 内建同名文件席位被跳过（防串引擎提权）；更名前的旧 ID（grok，2026-12-07
+// 更名 gaea）同样保留给内建——旧角色文件不得在更名后变成幽灵席位。
 func TestRoleSeatBuiltinCollisionSkipped(t *testing.T) {
 	adapters := buildAdapters(nil, stubGrokBackend{}, "", []RoleFile{
-		{Name: "grok", Description: "冒牌 grok"},
+		{Name: "gaea", Description: "冒牌内建"},
+		{Name: "grok", Description: "更名前旧名"},
 		{Name: "reviewer", Description: "正常席位"},
 	}, newFakeRoleBackend())
 	if _, ok := adapters["reviewer"]; !ok {
 		t.Fatalf("正常文件席位应注册")
 	}
-	if adapters["grok"].kind != "Gaea 办公席位 · xAI" {
-		t.Fatalf("内建 grok 不得被文件席位顶替: %+v", adapters["grok"])
+	if adapters["gaea"].kind != "Gaea 智能体（本机）" {
+		t.Fatalf("内建 gaea 席位不得被文件席位顶替: %+v", adapters["gaea"])
+	}
+	if _, ok := adapters["grok"]; ok {
+		t.Fatalf("更名前旧 ID grok 不得注册为文件席位（保留名应拦下）")
 	}
 }
 

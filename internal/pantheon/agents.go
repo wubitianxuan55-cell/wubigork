@@ -126,8 +126,9 @@ func buildAdapters(overrides map[string]string, grok GrokBackend, deepseekKey st
 		newDSHAdapter(overrides["dsh"], deepseekKey),
 	}
 	if grok != nil {
-		// Grok 席位：Gaea 办公 AgentRunner、秒级探测。Agents() 的 priority
-		// 排序仍将其列展示首位；默认汇总人 2026-11-19 起改为 Codex 优先。
+		// Gaea 席位（旧名 grok，2026-12-07 用户令更名）：Gaea 办公
+		// AgentRunner、秒级探测。Agents() 的 priority 排序仍将其列展示首位；
+		// 默认汇总人 2026-11-19 起改为 Codex 优先。
 		adapters = append(adapters, newGrokAdapter(grok))
 	}
 	// T15 文件席位：角色文件定义的模型席位排在内建之后（Agents() 的 priority
@@ -136,7 +137,9 @@ func buildAdapters(overrides map[string]string, grok GrokBackend, deepseekKey st
 	// 不出现。
 	if roleBackend != nil {
 		for _, role := range roles {
-			if isBuiltinSeatID(role.Name) {
+			if isBuiltinSeatID(role.Name) || isLegacySeatID(role.Name) {
+				// 更名前的旧 ID 同样保留给内建（旧角色文件叫 "grok" 的不得
+				// 在更名后变成幽灵第四席）。
 				continue
 			}
 			adapters = append(adapters, newRoleAdapter(role, roleBackend))
@@ -149,9 +152,20 @@ func buildAdapters(overrides map[string]string, grok GrokBackend, deepseekKey st
 	return out
 }
 
-// builtinSeatIDs 是内建引擎席位（文件席位不得顶替）。
+// builtinSeatIDs 是内建引擎席位（文件席位不得顶替）。legacyGaeaSeatIDs
+// 是 2026-12-07 更名前的旧席位 ID：请求侧出现时归一成现名（见
+// normalizeLegacySeatIDs），存档记录不改写。
 var builtinSeatIDs = map[string]bool{
-	"grok": true, "codex": true, "zcode": true, "dsh": true,
+	"gaea": true, "codex": true, "zcode": true, "dsh": true,
+}
+
+var legacyGaeaSeatIDs = map[string]string{
+	"grok": "gaea",
+}
+
+func isLegacySeatID(id string) bool {
+	_, ok := legacyGaeaSeatIDs[strings.ToLower(strings.TrimSpace(id))]
+	return ok
 }
 
 func isBuiltinSeatID(id string) bool { return builtinSeatIDs[id] }
@@ -237,9 +251,11 @@ func annotateSeatError(agentID string, err error) error {
 func newGrokAdapter(backend GrokBackend) agentAdapter {
 	_, hasToolStreaming := backend.(GrokToolStreamingBackend)
 	adapter := agentAdapter{
-		id:   "grok",
-		name: "Grok",
-		kind: "Gaea 办公席位 · xAI",
+		// 席位 ID/名外显 gaea（2026-12-07 用户令）；函数名与后端接口沿
+		// grok=xAI 模型域不改。
+		id:   "gaea",
+		name: "Gaea",
+		kind: "Gaea 智能体（本机）",
 		// 无写工具注册；文件读取以 workspace 与附件 readPaths 为边界。
 		runMode: "Gaea 只读工具白名单（未注册写工具，读取限工作区与附件）",
 		probe: func(ctx context.Context) AgentStatus {

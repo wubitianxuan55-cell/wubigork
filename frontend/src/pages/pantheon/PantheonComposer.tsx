@@ -100,8 +100,14 @@ export const PantheonComposer: React.FC<Props> = ({
   const [attachments, setAttachments] = useState<PantheonAttachment[]>(seed?.attachments || [])
   const [attachmentError, setAttachmentError] = useState('')
   const [attachmentBusy, setAttachmentBusy] = useState(false)
-  const [selected, setSelected] = useState<string[]>(seed?.agentIds || [])
-  const [chairman, setChairman] = useState(seed?.chairmanAgentId || '')
+  // seed 别名归一（2026-12-07 grok→gaea 更名）：旧会话存档的 agentIds 带
+  // 旧 ID，不归一会被下方活注册表过滤静默缩席（后端 Start 同步归一兜底）。
+  const [selected, setSelected] = useState<string[]>(
+    (seed?.agentIds || []).map((id) => (id === 'grok' ? 'gaea' : id)),
+  )
+  const [chairman, setChairman] = useState(
+    seed?.chairmanAgentId === 'grok' ? 'gaea' : seed?.chairmanAgentId || '',
+  )
   const [rounds, setRounds] = useState(
     Math.max(1, Math.min(MANUAL_ROUNDS_MAX, seed?.rounds || 2)),
   )
@@ -142,7 +148,7 @@ export const PantheonComposer: React.FC<Props> = ({
     if (available.length === 0) return
     if (!initialized.current && available.length > 0) {
       initialized.current = true
-      // 2026-11-19 拍板：默认参会 4 席（列表序 grok/codex/zcode/dsh 全选）。
+      // 2026-11-19 拍板：默认参会 4 席（列表序 gaea/codex/zcode/dsh 全选）。
       setSelected(available.slice(0, 4).map((agent) => agent.id))
     }
     const allowed = new Set(available.map((agent) => agent.id))
@@ -851,7 +857,7 @@ export const PantheonComposer: React.FC<Props> = ({
                 }}
                 title={imageIncompatible
                   ? `${agent.name} 不支持当前图片附件`
-                  : `${agent.name} · ${agentCapabilityLabel(agent.id)}`}
+                  : `${agent.name} · ${agentCapabilityLabel(agent.id)}${agent.model ? ` · ${agent.model}` : ''}`}
                 style={{ '--agent-accent': AGENT_ACCENTS[agent.id] || 'var(--pantheon-accent)' } as React.CSSProperties}
               >
                 <PantheonAgentAvatar

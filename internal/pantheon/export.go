@@ -73,6 +73,10 @@ func ExportMarkdown(session *Session) string {
 	b.WriteString("## 参与者\n\n")
 	for _, p := range session.Participants {
 		fmt.Fprintf(&b, "- %s（`%s`）：%s", p.Name, p.AgentID, p.Status)
+		// 模型名在前（席位卡主标识），harness 版本随后；旧会话只有 Version。
+		if p.Model != "" {
+			fmt.Fprintf(&b, "，模型 %s", p.Model)
+		}
 		if p.Version != "" {
 			fmt.Fprintf(&b, "，%s", p.Version)
 		}

@@ -157,7 +157,7 @@ func TestPantheonGrokProbeAdvertisesOfficeTools(t *testing.T) {
 			t.Fatalf("Grok capabilities %v missing %q", status.Capabilities, capability)
 		}
 	}
-	if status.Kind != "Gaea 办公席位 · xAI" {
+	if status.Kind != "Gaea 智能体（本机）" {
 		t.Fatalf("Grok kind = %q", status.Kind)
 	}
 }

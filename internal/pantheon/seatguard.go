@@ -229,6 +229,12 @@ func (g *seatGuard) watch() {
 // DSH 逐步累加，ZCode 取 final result（同一调的 turn.completed 也有 usage，
 // 不能重复计）。codex 只报 thread.started 的会话 ID（A5② 续接链靠它），
 // token 账目暂无同形载体，保持零值。
+//
+// 模型名（2026-12-07 席位卡显示后端大模型）：zcode 的 session.updated 与
+// model_request_started/completed 事件带 payload.modelId（后见覆盖前见）；
+// codex 防御性认 session_meta/turn_context 的 payload.model（rollout 形态，
+// stdout 不吐则留空）。DSH 的 headless 投影器不吐任何模型事件（上游
+// json-stream.ts 词表实锤），ModelID 保持零值，席位卡不显示。
 func parseSeatRunStats(raw string) SeatUsage {
 	var usage SeatUsage
 	sawStepUsage := false
@@ -242,6 +248,21 @@ func parseSeatRunStats(raw string) SeatUsage {
 			continue
 		}
 		switch strings.ToLower(traceString(obj["type"])) {
+		case "session.updated", "model_request_started", "model_request_completed":
+			// zcode：状态迁移与每次模型请求事件都带 payload.providerId+modelId。
+			// 坑：这些行里嵌套着同名 type 子对象，只认顶层键（Unmarshal 进
+			// map 天然如此）。
+			if payload, _ := obj["payload"].(map[string]interface{}); payload != nil {
+				if id := traceString(payload["modelId"]); id != "" {
+					usage.ModelID = id
+				}
+			}
+		case "session_meta", "turn_context":
+			if payload, _ := obj["payload"].(map[string]interface{}); payload != nil {
+				if id := traceString(payload["model"]); id != "" {
+					usage.ModelID = id
+				}
+			}
 		case "session":
 			if id := traceString(obj["sessionId"]); id != "" {
 				usage.EngineSessionID = id

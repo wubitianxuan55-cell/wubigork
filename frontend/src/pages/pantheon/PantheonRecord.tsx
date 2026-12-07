@@ -3524,7 +3524,9 @@ export const PantheonRecord: React.FC<Props> = ({
                       seatContext.hasReportedUsage
                         ? `上下文输入 ${compactTokenCount(seatContext.inputTokens)} tokens，缓存读取 ${seatContext.cacheRate ?? '未知'}%，${seatContext.steps} 步`
                         : '本席上下文用量未上报',
-                      participant.version ? `版本 ${participant.version}` : '',
+                      participant.model
+                        ? `模型 ${participant.model}`
+                        : participant.version ? `版本 ${participant.version}` : '',
                       '点击查看独立输出',
                     ].filter(Boolean).join('，')}
                     title={`查看 ${participant.name} 的独立输出`}
@@ -3595,9 +3597,12 @@ export const PantheonRecord: React.FC<Props> = ({
                     <span className="pantheon-topology-metrics">
                       <span>观点 {outputs.length}</span>
                       <span>工具 {traces.length}</span>
-                      {participant.version && (
-                        <span className="pantheon-topology-version" title="Harness / 模型版本">
-                          {participant.version}
+                      {(participant.model || participant.version) && (
+                        <span
+                          className="pantheon-topology-version"
+                          title="模型 / Harness 版本"
+                        >
+                          {participant.model || participant.version}
                         </span>
                       )}
                       {active && startedAt > 0 && (

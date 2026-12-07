@@ -310,7 +310,7 @@ func (m *Manager) Agents(ctx context.Context) []AgentStatus {
 	sort.Slice(ids, func(i, j int) bool {
 		priority := func(id string) int {
 			switch id {
-			case "grok":
+			case "gaea":
 				return 0
 			case "codex":
 				return 1
@@ -395,6 +395,7 @@ func (m *Manager) Start(req StartRequest) (*Session, error) {
 	if req.Topic == "" {
 		return nil, errors.New("议题不能为空")
 	}
+	normalizeLegacySeatIDs(&req)
 	workspace, err := m.resolveWorkspace(req.Workspace)
 	if err != nil {
 		return nil, err
@@ -453,7 +454,7 @@ func (m *Manager) Start(req StartRequest) (*Session, error) {
 
 	selectedIDs := uniqueNonEmpty(req.AgentIDs)
 	if len(selectedIDs) == 0 {
-		for _, id := range []string{"grok", "codex", "zcode", "dsh"} {
+		for _, id := range []string{"gaea", "codex", "zcode", "dsh"} {
 			if status, ok := byID[id]; ok && status.Available {
 				selectedIDs = append(selectedIDs, id)
 			}
@@ -479,7 +480,7 @@ func (m *Manager) Start(req StartRequest) (*Session, error) {
 		status := byID[id]
 		p := Participant{
 			AgentID: id, Name: status.Name, Role: "participant", Status: "waiting",
-			Version: status.Version,
+			Version: status.Version, Model: status.Model,
 		}
 		// 续议会话承接（2026-11-16）：同席继承父场登记的引擎侧会话 ID——
 		// buildResume 席位（codex/DSH/zcode）首调即 resume 父场会话，引擎侧
@@ -1058,6 +1059,8 @@ func (m *Manager) Resume(id string) (*Session, error) {
 		return nil, errors.New("有一道决策门没被处理，请先放行或放弃")
 	}
 	request := session.Request
+	// 旧存档席位 ID 归一（2026-12-07 grok→gaea）：探针求交与主席回落先按现名。
+	normalizeLegacySeatIDs(&request)
 	resumeRound := session.CurrentRound + 1
 	history := contributionsForResume(session)
 	m.mu.Unlock()
@@ -1096,6 +1099,10 @@ func (m *Manager) Resume(id string) (*Session, error) {
 	if resumeRound < 1 {
 		resumeRound = 1
 	}
+	// 继续运行同一会话对象：request 与 participants 一起迁旧 ID（不迁则
+	// run 循环按旧 ID 找不到适配器、前端按双 ID 聚合出双席位）。
+	normalizeLegacySeatIDs(&session.Request)
+	migrateLegacyParticipants(session)
 	// 重开是新的 run，不是会话状态转移：终态会话允许被用户续跑，
 	// 所以这里不走 sessionTransitions，而按"新建 attempt"处理（M12 具名例外）。
 	session.Status = StatusRunning
@@ -1953,6 +1960,12 @@ func (m *Manager) runOne(ctx context.Context, session *Session, status AgentStat
 	if m.agentCallRetry(call) {
 		return seatResult{Duration: duration, CallRef: call.CallRef}, errAgentRetry
 	}
+	// 模型/会话账目先于成败判读：被看门狗杀掉的调用，流内 modelId 照样
+	// 出现（2026-12-07 zcode 三连超时的场子，模型显示不该陪着一起哑）。
+	usage := parseSeatRunStats(raw)
+	if usage.ModelID != "" {
+		m.setSeatModel(session, status.ID, usage.ModelID)
+	}
 	if err != nil {
 		err = annotateSeatError(status.ID, err)
 		// 引擎自己失败且一个字都没产出来：这个会话可能已经损坏/被占用，
@@ -1961,7 +1974,6 @@ func (m *Manager) runOne(ctx context.Context, session *Session, status AgentStat
 		m.recordAgentError(session, status, phase, round, call, err)
 		return seatResult{Duration: duration, CallRef: call.CallRef}, err
 	}
-	usage := parseSeatRunStats(raw)
 	if usage.EngineSessionID != "" && adapter.buildResume != nil {
 		m.setSeatEngineSession(session, status.ID, usage.EngineSessionID)
 	}
@@ -2019,6 +2031,24 @@ func (m *Manager) setSeatEngineSession(session *Session, agentID, engineSessionI
 	for i := range session.Participants {
 		if session.Participants[i].AgentID == agentID {
 			session.Participants[i].EngineSessionID = strings.TrimSpace(engineSessionID)
+			return
+		}
+	}
+}
+
+// setSeatModel 回填该席实际使用的大模型名（席位卡显示，2026-12-07 用户令）。
+// CLI 席由流内 modelId 驱动、模型席由宿主盖章，每次调用后见覆盖前见——
+// 模型随引擎配置可变，最后跑的模型才是卡片该说的。
+func (m *Manager) setSeatModel(session *Session, agentID, model string) {
+	model = strings.TrimSpace(model)
+	if model == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range session.Participants {
+		if session.Participants[i].AgentID == agentID {
+			session.Participants[i].Model = model
 			return
 		}
 	}
@@ -2132,6 +2162,10 @@ func (m *Manager) runModelSeat(
 		text, err = invoke(runCtx, clampPrompt(prompt))
 	}
 	duration := time.Since(start)
+	// 模型席的模型名由后端在 Usage 里盖章（streamGrokAgent），失败调用也回填。
+	if usage != nil && usage.ModelID != "" {
+		m.setSeatModel(session, status.ID, usage.ModelID)
+	}
 	if m.agentCallSkipped(call) {
 		return "", duration, nil, errAgentSkipped
 	}
@@ -3491,6 +3525,41 @@ func uniqueNonEmpty(in []string) []string {
 		out = append(out, id)
 	}
 	return out
+}
+
+// normalizeLegacySeatIDs 把更名前的席位 ID 归一成现名（2026-12-07 用户令
+// grok→gaea）。历史会话的「重开整场/恢复讨论/续议」请求带着存档旧 ID 进来，
+// 不归一会被活注册表拒之门外：Restart 硬失败「未知 Agent」，Resume/续议被
+// 活注册表过滤后静默缩席。存档本体不在查看/导出路径改写——旧会话仍按存档
+// 原样呈现。
+func normalizeLegacySeatIDs(req *StartRequest) {
+	for i, id := range req.AgentIDs {
+		if mapped, ok := legacyGaeaSeatIDs[strings.ToLower(strings.TrimSpace(id))]; ok {
+			req.AgentIDs[i] = mapped
+		}
+	}
+	if mapped, ok := legacyGaeaSeatIDs[strings.ToLower(strings.TrimSpace(req.ChairmanAgentID))]; ok {
+		req.ChairmanAgentID = mapped
+	}
+}
+
+// migrateLegacyParticipants 把存档参与者里的旧席位 ID 原地迁到现名。只在
+// 「继续运行同一会话对象」的入口（Resume）调用：run 循环按 participant.AgentID
+// 找适配器、前端按 agentId 聚合席位，request 与 participants 必须一起迁才
+// 不会跑出「双席位」。旧贡献的 AgentID/AgentName 存档值不动（历史真相）。
+func migrateLegacyParticipants(session *Session) {
+	if session == nil {
+		return
+	}
+	for i := range session.Participants {
+		p := &session.Participants[i]
+		if mapped, ok := legacyGaeaSeatIDs[strings.ToLower(strings.TrimSpace(p.AgentID))]; ok {
+			p.AgentID = mapped
+			if strings.EqualFold(p.Name, "grok") {
+				p.Name = "Gaea"
+			}
+		}
+	}
 }
 
 func orderedAgentIDs(requested []string, available map[string]AgentStatus) []string {

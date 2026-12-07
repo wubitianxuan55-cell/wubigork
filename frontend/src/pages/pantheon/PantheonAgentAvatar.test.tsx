@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import { PantheonAgentAvatar } from './PantheonAgentAvatar'
 
-const AGENT_IDS = ['grok', 'codex', 'zcode', 'dsh'] as const
+const AGENT_IDS = ['gaea', 'codex', 'zcode', 'dsh'] as const
 
 describe('PantheonAgentAvatar', () => {
   it('为四席加载各自对应的官方品牌 Logo', () => {

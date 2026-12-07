@@ -33,7 +33,7 @@ func TestBudgetDowngradeSwitchesModelSeatToGradient(t *testing.T) {
 			m.budgetElapsed = func(*Session) time.Duration { return elapsed }
 		}
 		session, err := m.Start(StartRequest{
-			Topic: "降档对照", AgentIDs: []string{"alpha", "grok"}, ChairmanAgentID: "alpha",
+			Topic: "降档对照", AgentIDs: []string{"alpha", "gaea"}, ChairmanAgentID: "alpha",
 			Rounds: 2, TimeBudgetMinutes: budgetMinutes,
 		})
 		if err != nil {

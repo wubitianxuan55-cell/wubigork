@@ -33,7 +33,7 @@ func TestLiveZCodeStreamDump(t *testing.T) {
 	req := StartRequest{
 		Topic:     "前端测试策略选型:Vitest 与 Jest 在 35 万行桌面应用仓库的取舍",
 		Workspace: workDir,
-		AgentIDs:  []string{"grok", "codex", "zcode", "dsh"},
+		AgentIDs:  []string{"gaea", "codex", "zcode", "dsh"},
 	}
 	prompt := openingPrompt(req, AgentStatus{ID: "zcode", Name: "ZCode"}, nil, 3, 4, nil)
 

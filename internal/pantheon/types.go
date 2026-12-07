@@ -136,12 +136,17 @@ type Observed struct {
 // AgentStatus is a capability probe for one locally installed agent harness.
 // Executable is a display/debug path, not a credential or protocol secret.
 type AgentStatus struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Kind         string   `json:"kind"`
-	Available    bool     `json:"available"`
-	Executable   string   `json:"executable,omitempty"`
-	Version      string   `json:"version,omitempty"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	Available  bool   `json:"available"`
+	Executable string `json:"executable,omitempty"`
+	Version    string `json:"version,omitempty"`
+	// Model 是该席实际驱动的大模型名（探针期已知的席位直接给出，如 Gaea 席
+	// 的 grok-4.20；CLI 席要在真实调用流里才见分晓，探针时留空）。Version
+	// 只承载 harness 版本，两者不再共用一个槽（2026-12-07 用户令：席位卡
+	// 显示后端大模型）。
+	Model        string   `json:"model,omitempty"`
 	Reason       string   `json:"reason,omitempty"`
 	Capabilities []string `json:"capabilities,omitempty"`
 	// Description 是席位说明（T15 文件席位：角色文件的 description——spawn
@@ -220,6 +225,10 @@ type StartRequest struct {
 // （CacheReadTokens/(InputTokens+CacheReadTokens)）。
 type SeatUsage struct {
 	EngineSessionID string `json:"engineSessionId,omitempty"`
+	// ModelID 是该次调用实际使用的模型名（zcode session.updated /
+	// model_request_* 事件的 payload.modelId；codex session_meta/turn_context
+	// 的 payload.model；模型席由宿主盖章）。后见覆盖前见，落库即成审计证据。
+	ModelID         string `json:"modelId,omitempty"`
 	Steps           int    `json:"steps,omitempty"`
 	InputTokens     int64  `json:"inputTokens,omitempty"`
 	CacheReadTokens int64  `json:"cacheReadTokens,omitempty"`
@@ -278,9 +287,13 @@ type Participant struct {
 	Name    string `json:"name"`
 	Role    string `json:"role"`
 	Status  string `json:"status"`
-	// Version 是开场探针当时看到的 Harness 版本；Grok 席位记录实际模型名。
-	// 对照实验必须在当时固定并留下证据，不能事后用“当前版本”回填历史。
-	Version    string `json:"version,omitempty"`
+	// Version 是开场探针当时看到的 Harness 版本。对照实验必须在当时固定并
+	// 留下证据，不能事后用“当前版本”回填历史。实际大模型名走 Model（开席时
+	// 取探针值，此后每次调用被流内上报后见覆盖——模型随引擎配置可变）。
+	Version string `json:"version,omitempty"`
+	// Model 是该席实际使用的大模型名（2026-12-07 用户令：席位卡显示后端
+	// 大模型）。Gaea 席探针期即知；CLI 席首次调用后由流内 modelId 回填。
+	Model      string `json:"model,omitempty"`
 	StartedAt  int64  `json:"startedAt,omitempty"`
 	FinishedAt int64  `json:"finishedAt,omitempty"`
 	DurationMs int64  `json:"durationMs,omitempty"`

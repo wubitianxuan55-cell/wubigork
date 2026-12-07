@@ -13,15 +13,15 @@ func TestBuildSeatHistoryChronologicalReplay(t *testing.T) {
 	// grok 主席小结 r1 → beta r2 → grok r2。
 	session.Contributions = []Contribution{
 		{Round: 1, Phase: PhaseOpening, AgentID: "alpha", AgentName: "Alpha", Content: "alpha 第一轮开场"},
-		{Round: 1, Phase: PhaseOpening, AgentID: "grok", AgentName: "Grok", Content: "grok 第一轮开场"},
+		{Round: 1, Phase: PhaseOpening, AgentID: "gaea", AgentName: "Gaea", Content: "grok 第一轮开场"},
 		{Round: 1, Phase: PhaseDiscussion, AgentID: "beta", AgentName: "Beta", Content: "beta 第一轮讨论"},
 		{Round: 1, Phase: PhaseUserNote, AgentID: "user", Content: "用户插话内容"},
-		{Round: 1, Phase: PhaseModeration, AgentID: "grok", AgentName: "Grok", Content: "grok 第一轮小结"},
+		{Round: 1, Phase: PhaseModeration, AgentID: "gaea", AgentName: "Gaea", Content: "grok 第一轮小结"},
 		{Round: 2, Phase: PhaseDiscussion, AgentID: "beta", AgentName: "Beta", Content: "beta 第二轮讨论"},
-		{Round: 2, Phase: PhaseDiscussion, AgentID: "grok", AgentName: "Grok", Content: "grok 第二轮讨论"},
-		{Round: 0, Phase: PhaseSynthesis, AgentID: "grok", AgentName: "Grok", Content: "汇总产物不进历史"},
+		{Round: 2, Phase: PhaseDiscussion, AgentID: "gaea", AgentName: "Gaea", Content: "grok 第二轮讨论"},
+		{Round: 0, Phase: PhaseSynthesis, AgentID: "gaea", AgentName: "Gaea", Content: "汇总产物不进历史"},
 	}
-	history := buildSeatHistory(session, "grok", "【议题】测试议题", 0)
+	history := buildSeatHistory(session, "gaea", "【议题】测试议题", 0)
 	if len(history) != 6 {
 		t.Fatalf("history len = %d, want 6 (三对 user/assistant)", len(history))
 	}
@@ -66,14 +66,14 @@ func TestBuildSeatHistoryRoundBound(t *testing.T) {
 		{Round: 2, Phase: PhaseDiscussion, AgentID: "alpha", AgentName: "Alpha", Content: "第二轮内容"},
 	}}
 	// 本席无任何发言：无配对，内容以纯 user 尾条保留（不丢记忆）。
-	history := buildSeatHistory(session, "grok", "", 2)
+	history := buildSeatHistory(session, "gaea", "", 2)
 	if len(history) != 1 || history[0].Role != "user" {
 		t.Fatalf("bound=2 且本席未发言应得 1 条 user 尾，got %+v", history)
 	}
 	if !strings.Contains(history[0].Content, "第一轮内容") || strings.Contains(history[0].Content, "第二轮内容") {
 		t.Fatalf("bound=2 尾条应只含第 1 轮（同轮可见性归提示词）：%q", history[0].Content)
 	}
-	full := buildSeatHistory(session, "grok", "", 0)
+	full := buildSeatHistory(session, "gaea", "", 0)
 	if len(full) != 1 || !strings.Contains(full[0].Content, "第二轮内容") {
 		t.Fatalf("bound=0（汇总）应含两轮全部他人内容：%q", full)
 	}
@@ -86,7 +86,7 @@ func TestDiscussionPromptSeededOmitsGradient(t *testing.T) {
 		{Round: 2, Phase: PhaseDiscussion, AgentID: "beta", AgentName: "Beta", Content: "当轮 beta 发言"},
 	}
 	req := StartRequest{Topic: "种子形态"}
-	agent := AgentStatus{ID: "grok", Name: "Grok"}
+	agent := AgentStatus{ID: "gaea", Name: "Gaea"}
 	plain := discussionPrompt(req, agent, history, 2, 1, 2, nil, nil)
 	if !strings.Contains(plain, "仅保留节选") {
 		t.Fatal("非 seeded 形态回归：应保留立场卡梯度")
@@ -112,7 +112,7 @@ func TestSynthesisPromptSeededOmitsRecord(t *testing.T) {
 		{Round: 2, Phase: PhaseDiscussion, AgentID: "alpha", AgentName: "Alpha", Content: strings.Repeat("乙。", 900)},
 	}
 	req := StartRequest{Topic: "汇总"}
-	fac := AgentStatus{ID: "grok", Name: "Grok"}
+	fac := AgentStatus{ID: "gaea", Name: "Gaea"}
 	plain := synthesisPrompt(req, fac, history, nil, nil)
 	if !strings.Contains(plain, "立场卡节选") {
 		t.Fatal("非 seeded 汇总回归：应保留分层说明")
@@ -159,7 +159,7 @@ func TestManagerModelSeatReceivesSeededHistory(t *testing.T) {
 	defer m.Close()
 	session, err := m.Start(StartRequest{
 		Topic:           "会话历史接线",
-		AgentIDs:        []string{"alpha", "grok"},
+		AgentIDs:        []string{"alpha", "gaea"},
 		ChairmanAgentID: "alpha",
 		Rounds:          2,
 	})
@@ -208,14 +208,14 @@ func TestGrokAdapterSessionWiring(t *testing.T) {
 
 func TestDiscussionPromptDeltaCarriesNewcomersFullText(t *testing.T) {
 	history := []Contribution{
-		{Round: 1, Phase: PhaseOpening, AgentID: "grok", AgentName: "Grok", Content: "grok 开场"},
+		{Round: 1, Phase: PhaseOpening, AgentID: "gaea", AgentName: "Gaea", Content: "grok 开场"},
 		{Round: 1, Phase: PhaseOpening, AgentID: "alpha", AgentName: "Alpha", Content: "alpha 开场全文"},
 		{Round: 1, Phase: PhaseUserNote, AgentID: "user", Content: "插话要求补核验"},
 		{Round: 1, Phase: PhaseModeration, AgentID: "alpha", AgentName: "Alpha", Content: "alpha 主席小结"},
 		{Round: 2, Phase: PhaseDiscussion, AgentID: "beta", AgentName: "Beta", Content: "beta 第二轮发言全文"},
 	}
 	req := StartRequest{Topic: "增量投递"}
-	agent := AgentStatus{ID: "grok", Name: "Grok"}
+	agent := AgentStatus{ID: "gaea", Name: "Gaea"}
 	delta := discussionPromptMode(req, agent, history, 2, 1, 2, nil, nil, historyDelta, "")
 	if strings.Contains(delta, "仅保留节选") || strings.Contains(delta, "归档发言") || strings.Contains(delta, "立场卡节选") {
 		t.Fatalf("delta 形态不得重复梯度：%q", delta)
@@ -235,7 +235,7 @@ func TestDiscussionPromptDeltaCarriesNewcomersFullText(t *testing.T) {
 	// 无新增（插话/小结均在 grok 上次发言之前）→ 空载荷文案。
 	older := []Contribution{
 		{Round: 1, Phase: PhaseDiscussion, AgentID: "alpha", AgentName: "Alpha", Content: "alpha 先发言"},
-		{Round: 1, Phase: PhaseDiscussion, AgentID: "grok", AgentName: "Grok", Content: "grok 后发言"},
+		{Round: 1, Phase: PhaseDiscussion, AgentID: "gaea", AgentName: "Gaea", Content: "grok 后发言"},
 	}
 	empty := discussionPromptMode(req, agent, older, 2, 1, 2, nil, nil, historyDelta, "")
 	if !strings.Contains(empty, "自你上次发言以来没有新增发言或插话") {
@@ -245,13 +245,13 @@ func TestDiscussionPromptDeltaCarriesNewcomersFullText(t *testing.T) {
 
 func TestDiscussionPromptFullWindowCarriesAllRoundsInline(t *testing.T) {
 	history := []Contribution{
-		{Round: 1, Phase: PhaseOpening, AgentID: "grok", AgentName: "Grok", Content: "grok 第一轮全文"},
+		{Round: 1, Phase: PhaseOpening, AgentID: "gaea", AgentName: "Gaea", Content: "grok 第一轮全文"},
 		{Round: 1, Phase: PhaseOpening, AgentID: "alpha", AgentName: "Alpha", Content: "alpha 第一轮全文"},
 		{Round: 1, Phase: PhaseUserNote, AgentID: "user", Content: "用户插话全文"},
 		{Round: 2, Phase: PhaseDiscussion, AgentID: "beta", AgentName: "Beta", Content: "beta 第二轮全文"},
 	}
 	req := StartRequest{Topic: "全量窗口"}
-	agent := AgentStatus{ID: "grok", Name: "Grok"}
+	agent := AgentStatus{ID: "gaea", Name: "Gaea"}
 	prompt := discussionPromptMode(req, agent, history, 2, 1, 2, nil, nil, historyFullWindow, "")
 	// 全部往轮全文在场（含本席自己与他人、插话），无立场卡/归档压缩。
 	for _, want := range []string{"grok 第一轮全文", "alpha 第一轮全文", "用户插话全文", "beta 第二轮全文", "（你此前的发言"} {
@@ -275,7 +275,7 @@ func TestFullRecordBlockBudgetDropsOldest(t *testing.T) {
 			Content: strings.Repeat("长", 100),
 		})
 	}
-	block := fullRecordBlock(items, "grok", 300) // 预算只够 ~3 条
+	block := fullRecordBlock(items, "gaea", 300) // 预算只够 ~3 条
 	if strings.Contains(block, "（更早的") {
 		// 有省略标注：最旧的被舍弃
 		if strings.Contains(block, "第 1 轮") {
@@ -295,7 +295,7 @@ func TestSynthesisPromptFullWindowInlinesRecord(t *testing.T) {
 		{Round: 1, Phase: PhaseDiscussion, AgentID: "alpha", AgentName: "Alpha", Content: strings.Repeat("甲。", 900)},
 		{Round: 2, Phase: PhaseDiscussion, AgentID: "beta", AgentName: "Beta", Content: "beta 第二轮全文"},
 	}
-	fac := AgentStatus{ID: "grok", Name: "Grok"}
+	fac := AgentStatus{ID: "gaea", Name: "Gaea"}
 	prompt := synthesisPromptMode(StartRequest{Topic: "汇总"}, fac, history, nil, nil, historyFullWindow, nil)
 	if !strings.Contains(prompt, "beta 第二轮全文") || !strings.Contains(prompt, "甲。") {
 		t.Fatalf("全量窗口汇总应内联全部发言全文：%q", prompt[:400])
@@ -324,7 +324,7 @@ func TestSeatDeltaCapableRequiresActiveEngineSession(t *testing.T) {
 	if m.seatDeltaCapable(session, "alpha") {
 		t.Fatal("无 buildResume 的 CLI 席不得判定 delta capable")
 	}
-	if !m.seatHistorySeeded("grok") {
+	if !m.seatHistorySeeded("gaea") {
 		t.Fatal("grok（GrokHistoryBackend）应判定 seeded")
 	}
 }

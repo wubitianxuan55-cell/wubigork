@@ -7154,6 +7154,7 @@ export namespace pantheon {
 	    available: boolean;
 	    executable?: string;
 	    version?: string;
+	    model?: string;
 	    reason?: string;
 	    capabilities?: string[];
 	    description?: string;
@@ -7170,6 +7171,7 @@ export namespace pantheon {
 	        this.available = source["available"];
 	        this.executable = source["executable"];
 	        this.version = source["version"];
+	        this.model = source["model"];
 	        this.reason = source["reason"];
 	        this.capabilities = source["capabilities"];
 	        this.description = source["description"];
@@ -7269,6 +7271,7 @@ export namespace pantheon {
 	}
 	export class SeatUsage {
 	    engineSessionId?: string;
+	    modelId?: string;
 	    steps?: number;
 	    inputTokens?: number;
 	    cacheReadTokens?: number;
@@ -7281,6 +7284,7 @@ export namespace pantheon {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.engineSessionId = source["engineSessionId"];
+	        this.modelId = source["modelId"];
 	        this.steps = source["steps"];
 	        this.inputTokens = source["inputTokens"];
 	        this.cacheReadTokens = source["cacheReadTokens"];
@@ -7914,6 +7918,7 @@ export namespace pantheon {
 	    role: string;
 	    status: string;
 	    version?: string;
+	    model?: string;
 	    startedAt?: number;
 	    finishedAt?: number;
 	    durationMs?: number;
@@ -7939,6 +7944,7 @@ export namespace pantheon {
 	        this.role = source["role"];
 	        this.status = source["status"];
 	        this.version = source["version"];
+	        this.model = source["model"];
 	        this.startedAt = source["startedAt"];
 	        this.finishedAt = source["finishedAt"];
 	        this.durationMs = source["durationMs"];

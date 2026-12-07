@@ -62,11 +62,11 @@ function exportSession(session: PantheonSession): string {
 export function buildPantheon(): PantheonBindings {
   let agents: PantheonAgentStatus[] = [
     {
-      id: 'grok',
-      name: 'Grok',
-      kind: 'Gaea 办公席位 · xAI',
+      id: 'gaea',
+      name: 'Gaea',
+      kind: 'Gaea 智能体（本机）',
       available: true,
-      version: 'grok-4 (mock)',
+      model: 'grok-4 (mock)',
       capabilities: [
         'chairman', 'gaea-model', 'gaea-office-tools', 'read-only-tools',
         'tool-trajectory', 'shared-image-summary', 'image-path-tools',
@@ -266,14 +266,14 @@ export function buildPantheon(): PantheonBindings {
       if (!participant) return
       {
         const toolID = `${session.id}-${agentID}-r${round}-tool`
-        const toolName = agentID === 'grok'
+        const toolName = agentID === 'gaea'
           ? 'semantic_search'
           : agentID === 'zcode'
             ? 'Glob'
             : agentID === 'dsh'
               ? 'pwsh'
               : '命令'
-        const toolInput = agentID === 'grok'
+        const toolInput = agentID === 'gaea'
           ? '检索与议题相关的办公资料与知识条目'
           : agentID === 'zcode'
             ? '寻找与议题相关的项目文件'
@@ -514,8 +514,8 @@ export function buildPantheon(): PantheonBindings {
         origin: 'challenge',
         targetContributionId: `${session.id}-${session.request.agentIds[0]}-round-1`,
         challengedClaim: '多席讨论一定带来稳定增益',
-        claimAgentIds: ['grok', 'codex'],
-        claimAgentNames: ['Grok', 'Codex'],
+        claimAgentIds: ['gaea', 'codex'],
+        claimAgentNames: ['Gaea', 'Codex'],
         dissentAgentIds: ['dsh'],
         dissentAgentNames: ['DeepSeek Harness'],
         counterpointIds: [`${session.id}-grok-round-2`, `${session.id}-codex-round-2`],
@@ -690,8 +690,8 @@ export function buildPantheon(): PantheonBindings {
       return structuredClone(session)
     },
     PantheonSetExecutable: async (id, path) => {
-      if (id === 'grok') {
-        throw new Error('Grok 由 Gaea 办公 AgentRunner 驱动，无需配置可执行路径')
+      if (id === 'gaea') {
+        throw new Error('Gaea 由本机 AgentRunner 驱动，无需配置可执行路径')
       }
       agents = agents.map((agent) => agent.id === id
         ? { ...agent, available: Boolean(path), executable: path, reason: path ? '' : '未配置路径' }

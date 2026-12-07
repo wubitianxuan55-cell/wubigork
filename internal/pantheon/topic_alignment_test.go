@@ -137,13 +137,13 @@ func TestChairPullBackNotice(t *testing.T) {
 }
 
 func TestSynthesisCoverageSection(t *testing.T) {
-	withCriteria := synthesisPrompt(StartRequest{Topic: "覆盖", SuccessCriteria: "成本可复核\n结论带证据强度"}, AgentStatus{Name: "Grok"}, nil, nil, nil)
+	withCriteria := synthesisPrompt(StartRequest{Topic: "覆盖", SuccessCriteria: "成本可复核\n结论带证据强度"}, AgentStatus{Name: "Gaea"}, nil, nil, nil)
 	for _, want := range []string{"【成功标准逐条核对】", "成本可复核", "结论带证据强度", `"coverage"`, "addressed", "unaddressed", "不得静默漏项"} {
 		if !strings.Contains(withCriteria, want) {
 			t.Fatalf("synthesis coverage misses %q:\n%s", want, withCriteria)
 		}
 	}
-	without := synthesisPrompt(StartRequest{Topic: "无标准"}, AgentStatus{Name: "Grok"}, nil, nil, nil)
+	without := synthesisPrompt(StartRequest{Topic: "无标准"}, AgentStatus{Name: "Gaea"}, nil, nil, nil)
 	if strings.Contains(without, "coverage") || strings.Contains(without, "成功标准逐条核对") {
 		t.Fatalf("no criteria must not fabricate coverage contract:\n%s", without)
 	}

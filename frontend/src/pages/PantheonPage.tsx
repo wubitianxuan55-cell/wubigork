@@ -129,7 +129,7 @@ function exportFilename(session: PantheonSession, extension: 'md' | 'json'): str
 }
 
 const FALLBACK_SEATS: PantheonAgentStatus[] = [
-  { id: 'grok', name: 'Grok', kind: 'Gaea 办公席位', available: false, reason: '等待检测' },
+  { id: 'gaea', name: 'Gaea', kind: 'Gaea 智能体（本机）', available: false, reason: '等待检测' },
   { id: 'codex', name: 'Codex', kind: 'Codex CLI', available: false, reason: '等待检测' },
   { id: 'zcode', name: 'ZCode', kind: 'ZCode CLI', available: false, reason: '等待检测' },
   { id: 'dsh', name: 'DeepSeek Harness', kind: 'DSH headless', available: false, reason: '等待检测' },
@@ -314,6 +314,9 @@ const WelcomeCanvas: React.FC<{
               <span className="pantheon-seat-card-copy">
                 <strong>{agent.name}</strong>
                 <small>{agent.kind}</small>
+                {/* 实际大模型（2026-12-07 用户令）：探针已知的席位直接展示，
+                    CLI 席首轮调用后由流内 modelId 回填再出现在记录页。 */}
+                {agent.model ? <small className="pantheon-seat-model">{agent.model}</small> : null}
               </span>
               <span className="pantheon-seat-state">
                 <i aria-hidden />
@@ -1175,7 +1178,7 @@ const PantheonPage: React.FC = () => {
           </div>
           <div className="pantheon-agent-mini">
             {agents.map((agent) => {
-              const fixed = agent.id === 'grok'
+              const fixed = agent.id === 'gaea'
               // 全部纯状态展示：点击永不弹窗（2026-10-31 实弹拍板「切换 agent
               // 还是弹窗」根除）；路径配置只走 Composer 离线席位的「设置路径」钮。
               return (
@@ -1185,7 +1188,7 @@ const PantheonPage: React.FC = () => {
                   data-testid={`pantheon-agent-mini-${agent.id}`}
                   className={`${agent.available ? 'is-ready' : 'is-missing'}${fixed ? ' is-fixed' : ''}`}
                   disabled
-                  title={agent.name}
+                  title={agent.model ? `${agent.name} · ${agent.model}` : agent.name}
                   style={{
                     '--agent-accent': AGENT_ACCENTS[agent.id] || 'var(--pantheon-accent)',
                   } as React.CSSProperties}

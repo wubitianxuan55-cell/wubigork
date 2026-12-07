@@ -75,7 +75,7 @@ func TestConsensusInstructionCarriesLedger(t *testing.T) {
 }
 
 func TestSynthesisDemandsDistillation(t *testing.T) {
-	prompt := synthesisPrompt(StartRequest{Topic: "提炼"}, AgentStatus{Name: "Grok"}, nil, nil, nil)
+	prompt := synthesisPrompt(StartRequest{Topic: "提炼"}, AgentStatus{Name: "Gaea"}, nil, nil, nil)
 	for _, want := range []string{"禁止流水账", "核心结论最多 3 条", "被淘汰的方案", "验证路径", "偏航"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("synthesis misses %q", want)
@@ -147,11 +147,11 @@ func TestOpeningPromptAsksForExpectedRebuttal(t *testing.T) {
 
 // M6 缺席纪律：有缺席时汇总提示词点名并给纪律；无缺席时该段不出现。
 func TestSynthesisCarriesAbsenteeDiscipline(t *testing.T) {
-	clean := synthesisPrompt(StartRequest{Topic: "无缺席"}, AgentStatus{Name: "Grok"}, nil, nil, nil)
+	clean := synthesisPrompt(StartRequest{Topic: "无缺席"}, AgentStatus{Name: "Gaea"}, nil, nil, nil)
 	if strings.Contains(clean, "缺席纪律") {
 		t.Fatal("absentee block must not appear without absentees")
 	}
-	prompt := synthesisPromptMode(StartRequest{Topic: "有缺席"}, AgentStatus{Name: "Grok"}, nil, nil, nil, historyGradient, []string{"DSH"})
+	prompt := synthesisPromptMode(StartRequest{Topic: "有缺席"}, AgentStatus{Name: "Gaea"}, nil, nil, nil, historyGradient, []string{"DSH"})
 	for _, want := range []string{"【缺席纪律】", "DSH", "不得替缺席者虚构立场", "缺席未发言"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("absentee discipline misses %q:\n%s", want, prompt)

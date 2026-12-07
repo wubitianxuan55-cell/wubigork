@@ -12,10 +12,12 @@ import (
 	"github.com/gaea/gaea/internal/pantheon"
 )
 
-// pantheon_grok.go：众神殿 Grok 模型席位后端（2026-10-29 用户拍板「Grok 当
-// 主持」+「主席从参与者中选，加入 Grok」）。Grok 不是裸 xAI 补全：它以 Gaea
-// 已配置的 xAI 模型驱动办公 AgentRunner，复用工作区只读文件、搜索、造价、
-// 知识与日程工具；鉴权仍走模型中心，pantheon 包只接收文本增量与工具轨迹。
+// pantheon_grok.go：众神殿 Gaea 模型席位后端（2026-10-29 用户拍板加入模型
+// 席；2026-12-07 用户令席位外显更名 gaea——该席的本体是 Gaea 本机
+// AgentRunner，后端模型随 xai 引擎配置，不再冒名 Grok；文件名与内部标识符
+// 沿用 grok=xAI 模型域，不做全量重命名）。它不是裸 xAI 补全：以 Gaea 已配
+// 置的 xAI 模型驱动办公 AgentRunner，复用工作区只读文件、搜索、知识与日程
+// 工具；鉴权仍走模型中心，pantheon 包只接收文本增量与工具轨迹。
 
 // pantheonGrokSeat 是独立小类型而非 pantheonState 方法：App 按指针嵌入子结构，
 // 挂在 pantheonState 上的导出方法会被提升进 App 方法集（绑定面守卫立红），
@@ -31,12 +33,13 @@ var _ pantheon.GrokToolStreamingBackend = (*pantheonGrokSeat)(nil)
 // （historyFullWindow）——往轮全文在提示词里，行为与单发提示词同构、可预期。
 // seam 留给未来实测健康的引擎 opt-in。
 
-// ProbeGrok 返回 Grok 席位可用性（只读内存：引擎表 + 离线开关，无网络 IO）。
+// ProbeGrok 返回 Gaea 席位可用性（只读内存：引擎表 + 离线开关，无网络 IO）。
 // 可用条件：xai 引擎存在、启用、非离线模式、有 Key，且能解析出一个 grok
-// 对话模型。Version 槽位放解析出的模型名，前端席位卡直接可见。
+// 对话模型。Model 字段放解析出的模型名（2026-12-07 起 Version 只承载
+// harness 版本，模型名单列），前端席位卡直接可见。
 func (s *pantheonGrokSeat) ProbeGrok(_ context.Context) pantheon.AgentStatus {
 	status := pantheon.AgentStatus{
-		ID: "grok", Name: "Grok", Kind: "Gaea 办公席位 · xAI",
+		ID: "gaea", Name: "Gaea", Kind: "Gaea 智能体（本机）",
 		Capabilities: []string{
 			"multi-round-discussion",
 			"collaborative-synthesis",
@@ -77,7 +80,7 @@ func (s *pantheonGrokSeat) ProbeGrok(_ context.Context) pantheon.AgentStatus {
 		return status
 	}
 	status.Available = true
-	status.Version = model
+	status.Model = model
 	return status
 }
 
@@ -146,9 +149,15 @@ func (s *pantheonGrokSeat) streamGrokAgent(
 	}
 	reg := s.officeToolRegistry(workspace)
 	if reg.Len() == 0 {
-		return "", nil, fmt.Errorf("Grok 办公工具注册表为空")
+		return "", nil, fmt.Errorf("Gaea 席位办公工具注册表为空")
 	}
-	return runPantheonGrokAgent(ctx, prov, reg, workspace, prompt, readPaths, emit, onTool)
+	text, usage, err := runPantheonGrokAgent(ctx, prov, reg, workspace, prompt, readPaths, emit, onTool)
+	if usage != nil && usage.ModelID == "" {
+		// 模型席不经 CLI 流解析管道，模型名由宿主在调用点盖章（与 CLI 席
+		// 流内 modelId 同字段，前端席位卡同一路显示）。
+		usage.ModelID = model
+	}
+	return text, usage, err
 }
 
 // grokChatModel 解析 xai 引擎上的对话模型：默认模型优先（用户在模型中心选

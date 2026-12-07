@@ -44,8 +44,8 @@ const OUTPUTS: SeatOutputLike[] = [
   },
   {
     id: 'out-3',
-    agentId: 'grok',
-    agentName: 'Grok',
+    agentId: 'gaea',
+    agentName: 'Gaea',
     phase: 'respond',
     round: 2,
     at: 300,
@@ -93,7 +93,7 @@ describe('seatInsights', () => {
       new Map([
         ['codex', 'Codex'],
         ['dsh', 'DeepSeek Harness'],
-        ['grok', 'Grok'],
+        ['gaea', 'Gaea'],
       ]),
       [{ id: 'issue-1', agentId: 'codex', agentName: 'Codex' }],
     )

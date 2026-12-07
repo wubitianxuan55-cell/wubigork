@@ -56,7 +56,7 @@ func TestParseChairEnvelopeAbsent(t *testing.T) {
 func TestChairInstructionForRoundLookup(t *testing.T) {
 	session := &Session{ID: "pan_t", Contributions: []Contribution{
 		{Round: 1, Phase: PhaseDiscussion, AgentID: "codex", Content: "讨论"},
-		{Round: 1, Phase: PhaseModeration, AgentID: "grok", ChairAssignments: []ChairAssignment{
+		{Round: 1, Phase: PhaseModeration, AgentID: "gaea", ChairAssignments: []ChairAssignment{
 			{AgentID: "codex", Instruction: "先复核 issue-1"},
 			{AgentID: "ghost", Instruction: "不存在的席位"},
 		}},
@@ -65,7 +65,7 @@ func TestChairInstructionForRoundLookup(t *testing.T) {
 	if got := chairInstructionFor(session, "codex", 2); got != "先复核 issue-1" {
 		t.Fatalf("定向派工查表 = %q", got)
 	}
-	if got := chairInstructionFor(session, "grok", 2); got != "" {
+	if got := chairInstructionFor(session, "gaea", 2); got != "" {
 		t.Fatalf("无派工席位应得空: %q", got)
 	}
 	if got := chairInstructionFor(session, "codex", 1); got != "" {
@@ -78,7 +78,7 @@ func TestDuplicatedAssignmentWarningTripAtThree(t *testing.T) {
 	same := ChairAssignment{AgentID: "codex", Instruction: " 继续复核   issue-1 "}
 	for _, round := range []int{1, 2} {
 		session.Contributions = append(session.Contributions, Contribution{
-			Round: round, Phase: PhaseModeration, AgentID: "grok",
+			Round: round, Phase: PhaseModeration, AgentID: "gaea",
 			ChairAssignments: []ChairAssignment{same},
 		})
 	}
@@ -86,7 +86,7 @@ func TestDuplicatedAssignmentWarningTripAtThree(t *testing.T) {
 		t.Fatalf("两次不应触发: %q", warning)
 	}
 	session.Contributions = append(session.Contributions, Contribution{
-		Round: 3, Phase: PhaseModeration, AgentID: "grok",
+		Round: 3, Phase: PhaseModeration, AgentID: "gaea",
 		ChairAssignments: []ChairAssignment{
 			{AgentID: "codex", Instruction: "继续复核 issue-1"}, // 空白差异归一化后同键
 		},
@@ -183,7 +183,7 @@ func TestModerationPromptCarriesReceipts(t *testing.T) {
 
 func TestModerationPromptCarriesLedgerRosterAndEnvelope(t *testing.T) {
 	req := StartRequest{Topic: "信封"}
-	fac := AgentStatus{ID: "grok", Name: "Grok"}
+	fac := AgentStatus{ID: "gaea", Name: "Gaea"}
 	roundContribs := []Contribution{
 		{Round: 1, Phase: PhaseDiscussion, AgentID: "codex", AgentName: "CODEX", Content: "codex 发言"},
 		{Round: 1, Phase: PhaseDiscussion, AgentID: "user", Content: "用户插话"},
@@ -237,7 +237,7 @@ func TestDetectInteractionRingVectors(t *testing.T) {
 	}
 	// V5 星形免疫：多席全部指向同一 hub（主席小结）→ 不是环。
 	star := []Contribution{
-		{ID: modID, AgentID: "grok", Phase: PhaseModeration, Content: "小结"},
+		{ID: modID, AgentID: "gaea", Phase: PhaseModeration, Content: "小结"},
 	}
 	star = append(star, contribs([2]string{"a1", "alpha"}, [2]string{"b1", "beta"}, [2]string{"c1", "codex"})...)
 	if ring, ok := DetectInteractionRing(star); ok {
@@ -297,8 +297,8 @@ func TestManagerChairEnvelopeFlowsToNextRound(t *testing.T) {
 	defer m.Close()
 	session, err := m.Start(StartRequest{
 		Topic:           "信封流转",
-		AgentIDs:        []string{"alpha", "beta", "grok"},
-		ChairmanAgentID: "grok",
+		AgentIDs:        []string{"alpha", "beta", "gaea"},
+		ChairmanAgentID: "gaea",
 		Rounds:          2,
 	})
 	if err != nil {
@@ -358,7 +358,7 @@ type envelopeGrokBackend struct {
 }
 
 func (b *envelopeGrokBackend) CallGrok(_ context.Context, prompt string) (string, error) {
-	out := fakeOutputFor("grok", prompt)
+	out := fakeOutputFor("gaea", prompt)
 	if strings.Contains(prompt, "轮间小结") {
 		return out + b.envelope, nil
 	}

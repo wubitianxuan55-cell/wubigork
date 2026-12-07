@@ -12,6 +12,9 @@ interface Props {
 }
 
 const AGENT_LOGOS: Record<string, { src: string; label: string }> = {
+  // gaea（旧名 grok，2026-12-07 更名）用本家品牌图标；grok 旧键保留 xAI
+  // 图标供历史会话渲染。
+  gaea: { src: '/gaea-brand-icon.png', label: 'Gaea' },
   grok: { src: xaiLogo, label: 'xAI' },
   codex: { src: openaiLogo, label: 'OpenAI' },
   zcode: { src: zaiLogo, label: 'Z.ai' },

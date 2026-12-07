@@ -71,7 +71,7 @@ vi.mock('../gaea/lib/saveFile', () => ({
 
 const AGENTS: PantheonAgentStatus[] = [
   {
-    id: 'grok', name: 'Grok', kind: 'Gaea 模型 · xAI', available: true, version: 'grok-4',
+    id: 'gaea', name: 'Gaea', kind: 'Gaea 智能体（本机）', available: true, model: 'grok-4',
     capabilities: ['shared-image-summary', 'image-path-tools'],
   },
   {
@@ -124,8 +124,8 @@ function evaluationFixture(overrides: Partial<PantheonEvaluationReport> = {}): P
       status: 'completed',
       protocol: 'independent',
       preset: 'roundtable',
-      agentIds: ['grok', 'codex'],
-      runtimeVersions: { grok: 'grok-4', codex: '1.0' },
+      agentIds: ['gaea', 'codex'],
+      runtimeVersions: { gaea: 'grok-4', codex: '1.0' },
       participantCount: 2,
       versionedParticipants: 2,
       expectedRounds: 2,
@@ -173,8 +173,8 @@ function sessionFixture(overrides: Partial<PantheonSession> = {}): PantheonSessi
       successCriteria: '给出风险与条件。',
       workspace: 'C:\\AI\\wubigrok',
       evidence: [{ name: '调研', content: '已有竞品验证。' }],
-      agentIds: ['grok', 'codex', 'zcode', 'dsh'],
-      chairmanAgentId: 'grok',
+      agentIds: ['gaea', 'codex', 'zcode', 'dsh'],
+      chairmanAgentId: 'gaea',
       rounds: 2,
       readOnly: true,
     },
@@ -232,18 +232,23 @@ describe('PantheonPage', () => {
     const { container } = render(<PantheonPage />)
     expect(await screen.findByRole('heading', { name: /在讨论中彼此补强/ })).toBeTruthy()
     expect(document.querySelectorAll('.pantheon-seat-card [data-avatar-agent] img').length).toBe(4)
+    // 席位卡显示实际大模型（2026-12-07）：探针已知的 gaea 席直接亮出模型名。
+    const seatModels = container.querySelectorAll('.pantheon-seat-card .pantheon-seat-model')
+    expect(seatModels.length).toBe(1)
+    expect(seatModels[0].textContent).toBe('grok-4')
     expect(screen.getByTestId('pantheon-agent-mini-dsh').textContent).toContain('DSH')
     expect(screen.getByTestId('pantheon-agent-mini-dsh').textContent).toContain('就绪')
+    expect(screen.getByTestId('pantheon-agent-mini-gaea').getAttribute('title')).toBe('Gaea · grok-4')
     fireEvent.click(screen.getByTestId('pantheon-welcome-start'))
     expect(await screen.findByTestId('pantheon-composer')).toBeTruthy()
     expect(container.querySelector('.pantheon-canvas')?.classList.contains('is-composing')).toBe(true)
     expect(screen.getByTestId('pantheon-setting-card-evidence')).toBeTruthy()
     expect(screen.getByTestId('pantheon-setting-card-method')).toBeTruthy()
     expect(screen.getByTestId('pantheon-setting-card-pace')).toBeTruthy()
-    expect(await screen.findByTestId('pantheon-agent-grok')).toBeTruthy()
-    expect(screen.getByTestId('pantheon-agent-grok').textContent).toContain('联网 · 识图')
+    expect(await screen.findByTestId('pantheon-agent-gaea')).toBeTruthy()
+    expect(screen.getByTestId('pantheon-agent-gaea').textContent).toContain('联网 · 识图')
     expect(
-      screen.getByTestId('pantheon-agent-grok').querySelector('[data-avatar-agent="grok"] img'),
+      screen.getByTestId('pantheon-agent-gaea').querySelector('[data-avatar-agent="gaea"] img'),
     ).toBeTruthy()
     expect(screen.getByTestId('pantheon-agent-codex')).toBeTruthy()
     expect(screen.getByTestId('pantheon-agent-zcode')).toBeTruthy()
@@ -345,7 +350,7 @@ describe('PantheonPage', () => {
       preset: 'roundtable',
     })
     // 2026-11-19 拍板：默认参会 4 席（可用席全选），Codex 前移后列首位。
-    expect(request.agentIds).toEqual(['codex', 'grok', 'zcode', 'dsh'])
+    expect(request.agentIds).toEqual(['codex', 'gaea', 'zcode', 'dsh'])
     expect(await screen.findByTestId('pantheon-record')).toBeTruthy()
   })
 
@@ -363,7 +368,7 @@ describe('PantheonPage', () => {
       selector: '.ant-select-item-option-content',
     })
     fireEvent.click(option.closest('.ant-select-item-option')!)
-    // 只留 grok 一席（独立开场允许单席；圆桌接力则要求两位）；
+    // 只留 gaea 一席（独立开场允许单席；圆桌接力则要求两位）；
     // 2026-11-19 起默认参会 4 席，三席都要点掉。
     fireEvent.click(screen.getByTestId('pantheon-agent-codex'))
     fireEvent.click(screen.getByTestId('pantheon-agent-zcode'))
@@ -381,7 +386,7 @@ describe('PantheonPage', () => {
     await waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(1))
     const request = mocks.start.mock.calls[0][0]
     expect(request.protocol).toBe('independent')
-    expect(request.agentIds).toEqual(['grok'])
+    expect(request.agentIds).toEqual(['gaea'])
     expect(request.rounds).toBe(1)
     // B4：未填预算 = 不限，请求里不带字段（后端零值=行为不变）。
     expect(request.timeBudgetMinutes).toBeUndefined()
@@ -601,11 +606,11 @@ describe('PantheonPage', () => {
           agentId: 'codex',
           agentName: 'Codex',
           summary: '验证周期先限定为两轮',
-          claimAgentIds: ['grok'],
-          claimAgentNames: ['Grok'],
+          claimAgentIds: ['gaea'],
+          claimAgentNames: ['Gaea'],
           dissentAgentIds: ['codex'],
           dissentAgentNames: ['Codex'],
-          counterpointIds: ['pan_test-grok-r1-90'],
+          counterpointIds: ['pan_test-gaea-r1-90'],
           evidence: 'pan_test-codex-r1-100 的两轮对照记录',
           flipCondition: '两轮无法区分收益时延长到四轮',
           verification: '由 Codex 记录单席与四席同题结果',
@@ -623,11 +628,11 @@ describe('PantheonPage', () => {
           agentId: 'dsh',
           agentName: 'DeepSeek Harness',
           summary: '多席增益仍需单 Agent 基线对照',
-          claimAgentIds: ['grok', 'codex'],
-          claimAgentNames: ['Grok', 'Codex'],
+          claimAgentIds: ['gaea', 'codex'],
+          claimAgentNames: ['Gaea', 'Codex'],
           dissentAgentIds: ['dsh'],
           dissentAgentNames: ['DeepSeek Harness'],
-          counterpointIds: ['pan_test-grok-r2-190', 'pan_test-codex-r2-200'],
+          counterpointIds: ['pan_test-gaea-r2-190', 'pan_test-codex-r2-200'],
           evidence: '缺少同任务基线【未核验】',
           flipCondition: '8 组对照中反例发现率显著更高',
           verification: '进行 10 组同题盲测并记录成本',
@@ -694,7 +699,7 @@ describe('PantheonPage', () => {
     expect(ledger.textContent).toContain('1 项异议已保留')
     expect(screen.getByTestId('pantheon-issue-issue-resolved').textContent).toContain('第 2 轮')
     expect(screen.getByTestId('pantheon-issue-issue-dissent').textContent).toContain('讨论结束仍保留')
-    expect(screen.getByTestId('pantheon-issue-issue-dissent').textContent).toContain('主张方：Grok、Codex')
+    expect(screen.getByTestId('pantheon-issue-issue-dissent').textContent).toContain('主张方：Gaea、Codex')
     expect(screen.getByText('主席审阅 · 先补核验')).toBeTruthy()
     expect(screen.getByText('先完成单席基线。')).toBeTruthy()
     expect(screen.getByText('由 Codex 记录单席与四席同题结果')).toBeTruthy()
@@ -807,7 +812,7 @@ describe('PantheonPage', () => {
       verdict: {
         summary: '全席完成综合。',
         recommendation: '形成最终交付文档。',
-        chairman: 'Grok',
+        chairman: 'Gaea',
         partial: false,
         createdAt: Date.now(),
       },
@@ -846,7 +851,7 @@ describe('PantheonPage', () => {
       verdict: {
         summary: '第 2 轮已全员一致。',
         recommendation: '按当前方案推进。',
-        chairman: 'Grok',
+        chairman: 'Gaea',
         partial: false,
         createdAt: Date.now(),
       },
@@ -886,8 +891,8 @@ describe('PantheonPage', () => {
         context: '当前只在本机验证。',
         successCriteria: '明确扩大条件和停止条件。',
         evidence: [{ name: '上一轮数据', content: '两轮讨论均完成。' }],
-        agentIds: ['codex', 'grok', 'zcode'],
-        chairmanAgentId: 'grok',
+        agentIds: ['codex', 'gaea', 'zcode'],
+        chairmanAgentId: 'gaea',
         rounds: 3,
       },
       verdict: {
@@ -895,7 +900,7 @@ describe('PantheonPage', () => {
         recommendation: '再扩大一个工作空间，并保留人工复核。',
         disagreements: ['是否增加第四位参与者'],
         risks: ['长议题的上下文可能漂移'],
-        chairman: 'Grok',
+        chairman: 'Gaea',
         partial: false,
         createdAt: Date.now(),
       },
@@ -924,7 +929,7 @@ describe('PantheonPage', () => {
     expect(screen.getByTestId('pantheon-evidence')).toBeTruthy()
     expect(screen.getByTestId('pantheon-workspace-wubigrok').getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByTestId('pantheon-order-codex')).toBeTruthy()
-    expect(screen.getByTestId('pantheon-order-grok')).toBeTruthy()
+    expect(screen.getByTestId('pantheon-order-gaea')).toBeTruthy()
     expect(screen.getByTestId('pantheon-order-zcode')).toBeTruthy()
     // 裁决第三刀：续议保留父会话谱系（承接以简报为准，不冒充继承全文）
     const start = screen.getByTestId('pantheon-start')
@@ -944,7 +949,7 @@ describe('PantheonPage', () => {
       verdict: {
         summary: '可以导出复核。',
         recommendation: '保留完整事件与原始发言。',
-        chairman: 'Grok',
+        chairman: 'Gaea',
         partial: false,
         createdAt: Date.now(),
       },
@@ -1070,8 +1075,8 @@ describe('PantheonPage', () => {
       updatedAt: staleAt,
       participants: [
         {
-          agentId: 'grok',
-          name: 'Grok',
+          agentId: 'gaea',
+          name: 'Gaea',
           role: 'participant',
           status: 'running',
           startedAt: staleAt,
@@ -1083,9 +1088,9 @@ describe('PantheonPage', () => {
         sessionId: 'pan_test',
         phase: 'opening',
         round: 1,
-        agentId: 'grok',
+        agentId: 'gaea',
         kind: 'agent_started',
-        text: 'Grok 开始第 1 轮发言',
+        text: 'Gaea 开始第 1 轮发言',
         at: staleAt,
       }],
     })
@@ -1104,7 +1109,7 @@ describe('PantheonPage', () => {
     expect(await screen.findByTestId('pantheon-stall-notice')).toBeTruthy()
     fireEvent.click(screen.getByTestId('pantheon-retry-agent'))
 
-    await waitFor(() => expect(mocks.retryAgent).toHaveBeenCalledWith('pan_test', 'grok'))
+    await waitFor(() => expect(mocks.retryAgent).toHaveBeenCalledWith('pan_test', 'gaea'))
     expect(await screen.findByText('已重试当前 Agent，将保留已有发言并继续本轮')).toBeTruthy()
     expect(mocks.restart).not.toHaveBeenCalled()
   })
@@ -1112,7 +1117,7 @@ describe('PantheonPage', () => {
   it('卡死时可直接跳过当前 Agent 并继续下一位', async () => {
     const running = sessionFixture({
       participants: [
-        { agentId: 'grok', name: 'Grok', role: 'participant', status: 'running' },
+        { agentId: 'gaea', name: 'Gaea', role: 'participant', status: 'running' },
         { agentId: 'codex', name: 'Codex', role: 'participant', status: 'waiting' },
       ],
     })
@@ -1131,7 +1136,7 @@ describe('PantheonPage', () => {
     fireEvent.click(await screen.findByTestId('pantheon-session-pan_test'))
     fireEvent.click(await screen.findByTestId('pantheon-skip-current'))
 
-    await waitFor(() => expect(mocks.skip).toHaveBeenCalledWith('pan_test', 'grok'))
+    await waitFor(() => expect(mocks.skip).toHaveBeenCalledWith('pan_test', 'gaea'))
     expect(await screen.findByText('已跳过当前 Agent，正在进入下一位')).toBeTruthy()
   })
 
@@ -1143,7 +1148,7 @@ describe('PantheonPage', () => {
     })
     const running = sessionFixture({
       participants: [
-        { agentId: 'grok', name: 'Grok', role: 'participant', status: 'running' },
+        { agentId: 'gaea', name: 'Gaea', role: 'participant', status: 'running' },
         { agentId: 'codex', name: 'Codex', role: 'participant', status: 'waiting' },
       ],
     })
@@ -1170,26 +1175,26 @@ describe('PantheonPage', () => {
     const streamText = () => screen.getByTestId('pantheon-stream').textContent ?? ''
 
     // 正常增量进入共享流
-    emit({ seq: -1, agentId: 'grok', kind: 'agent_delta', text: '增量一' })
+    emit({ seq: -1, agentId: 'gaea', kind: 'agent_delta', text: '增量一' })
     expect(streamText()).toContain('增量一')
 
     // 跳过：该席该轮直播清除并封口
-    emit({ seq: 2, agentId: 'grok', kind: 'agent_skipped', text: '已跳过' })
+    emit({ seq: 2, agentId: 'gaea', kind: 'agent_skipped', text: '已跳过' })
     expect(streamText()).not.toContain('增量一')
 
     // 管道残留 delta（跳过事件之后到达）不得按新流复活
-    emit({ seq: -2, agentId: 'grok', kind: 'agent_delta', text: '跳过后残留' })
+    emit({ seq: -2, agentId: 'gaea', kind: 'agent_delta', text: '跳过后残留' })
     expect(streamText()).not.toContain('跳过后残留')
 
     // 同席下一轮重新开讲：解封，增量照常直播
-    emit({ seq: 3, agentId: 'grok', kind: 'agent_started', round: 2 })
-    emit({ seq: -3, agentId: 'grok', kind: 'agent_delta', round: 2, text: '第二轮增量' })
+    emit({ seq: 3, agentId: 'gaea', kind: 'agent_started', round: 2 })
+    emit({ seq: -3, agentId: 'gaea', kind: 'agent_delta', round: 2, text: '第二轮增量' })
     expect(streamText()).toContain('第二轮增量')
 
     // 失败路径同样封口：agent_error 清流，其后的残留增量不再出现
-    emit({ seq: 4, agentId: 'grok', kind: 'agent_error', round: 2, text: '调用失败' })
+    emit({ seq: 4, agentId: 'gaea', kind: 'agent_error', round: 2, text: '调用失败' })
     expect(streamText()).not.toContain('第二轮增量')
-    emit({ seq: -4, agentId: 'grok', kind: 'agent_delta', round: 2, text: '失败后残留' })
+    emit({ seq: -4, agentId: 'gaea', kind: 'agent_delta', round: 2, text: '失败后残留' })
     expect(streamText()).not.toContain('失败后残留')
   })
 
@@ -1224,9 +1229,9 @@ describe('PantheonPage', () => {
 
     // 2026-11-03 拍板的席位启动提示（2s 自消）从加入起就没弹过：事件回调的依赖数组
     // 为空，里面读的 active 永远是挂载时的 null。判「是不是当前会议」须走同步 ref。
-    emit({ seq: 1, agentId: 'grok', kind: 'agent_started', text: 'Grok 开始第 1 轮发言' })
+    emit({ seq: 1, agentId: 'gaea', kind: 'agent_started', text: 'Gaea 开始第 1 轮发言' })
     expect(seatToasts()).toHaveLength(1)
-    expect(seatToasts()[0].textContent).toContain('Grok')
+    expect(seatToasts()[0].textContent).toContain('Gaea')
 
     // 后台另一场会议的席位启动：不打扰当前会场
     emit({ seq: 2, sessionId: 'pan_other', agentId: 'codex', kind: 'agent_started', round: 1 })
@@ -1241,7 +1246,7 @@ describe('PantheonPage', () => {
     })
     const running = sessionFixture({
       participants: [
-        { agentId: 'grok', name: 'Grok', role: 'participant', status: 'running' },
+        { agentId: 'gaea', name: 'Gaea', role: 'participant', status: 'running' },
         { agentId: 'codex', name: 'Codex', role: 'participant', status: 'waiting' },
       ],
     })
@@ -1265,7 +1270,7 @@ describe('PantheonPage', () => {
         sessionId: 'pan_test',
         phase: 'opening',
         round: 1,
-        agentId: 'grok',
+        agentId: 'gaea',
         at: Date.now(),
         ...event,
       } as PantheonEvent))
@@ -1310,7 +1315,7 @@ describe('PantheonPage', () => {
         },
         {
           seq: 2, sessionId: 'pan_test', phase: 'opening', round: 1, kind: 'agent_output',
-          agentId: 'grok', text: '结论：先做只读验证，成本可控。', at: now - 2000, durationMs: 18200,
+          agentId: 'gaea', text: '结论：先做只读验证，成本可控。', at: now - 2000, durationMs: 18200,
         },
         {
           seq: 3, sessionId: 'pan_test', phase: 'opening', round: 1, kind: 'agent_output',
@@ -1318,7 +1323,7 @@ describe('PantheonPage', () => {
         },
       ],
       participants: [
-        { agentId: 'grok', name: 'Grok', role: 'participant', status: 'finished' },
+        { agentId: 'gaea', name: 'Gaea', role: 'participant', status: 'finished' },
         { agentId: 'codex', name: 'Codex', role: 'participant', status: 'running' },
       ],
     })
@@ -1347,7 +1352,7 @@ describe('PantheonPage', () => {
     expect(screen.queryByTestId('pantheon-agent-detail')).toBeNull()
     expect(screen.queryByTestId('pantheon-meta')).toBeNull()
 
-    const grokNode = screen.getByTestId('pantheon-topology-node-grok')
+    const grokNode = screen.getByTestId('pantheon-topology-node-gaea')
     const codexNode = screen.getByTestId('pantheon-topology-node-codex')
     expect(grokNode.className).toContain('is-finished')
     expect(codexNode.className).toContain('is-running')
@@ -1395,7 +1400,7 @@ describe('PantheonPage', () => {
       verdict: {
         summary: '四种判断均已保留。',
         recommendation: '按席位颜色复核各自观点。',
-        chairman: 'Grok',
+        chairman: 'Gaea',
         partial: false,
         createdAt: now,
       },
@@ -1414,7 +1419,7 @@ describe('PantheonPage', () => {
 
     render(<PantheonPage />)
     fireEvent.click(await screen.findByTestId(`pantheon-session-${completed.id}`))
-    await screen.findByTestId('pantheon-topology-node-grok')
+    await screen.findByTestId('pantheon-topology-node-gaea')
 
     const accents = AGENTS.map((agent) => {
       const node = screen.getByTestId(`pantheon-topology-node-${agent.id}`) as HTMLElement
@@ -1429,12 +1434,12 @@ describe('PantheonPage', () => {
     })
 
     expect(new Set(accents).size).toBe(4)
-    fireEvent.click(screen.getByTestId('pantheon-topology-node-grok'))
+    fireEvent.click(screen.getByTestId('pantheon-topology-node-gaea'))
     const detail = await screen.findByTestId('pantheon-agent-detail')
     expect(detail.style.getPropertyValue('--agent-accent')).toBe(accents[0])
-    expect(detail.querySelector('[data-avatar-agent="grok"] img')).toBeTruthy()
+    expect(detail.querySelector('[data-avatar-agent="gaea"] img')).toBeTruthy()
     expect(detail.textContent).toContain('联网 · 识图')
-    expect(detail.textContent).toContain('Grok 的独立观点')
+    expect(detail.textContent).toContain('Gaea 的独立观点')
   })
 
   it('工具调用不进入共享线程，只在对应 Agent 详情的工具页展示', async () => {
@@ -1580,7 +1585,7 @@ describe('PantheonPage', () => {
     expect(codexNode.querySelector('.pantheon-live-dot')).toBeTruthy()
     expect(codexNode.textContent).toContain('正在发言')
 
-    const grokNode = screen.getByTestId('pantheon-topology-node-grok')
+    const grokNode = screen.getByTestId('pantheon-topology-node-gaea')
     expect(grokNode.className).toContain('is-waiting')
     expect(grokNode.className).not.toContain('is-running')
     expect(grokNode.getAttribute('aria-current')).toBeNull()
@@ -1604,7 +1609,7 @@ describe('PantheonPage', () => {
         },
       ],
       participants: [
-        { agentId: 'grok', name: 'Grok', role: 'participant', status: 'finished' },
+        { agentId: 'gaea', name: 'Gaea', role: 'participant', status: 'finished' },
         { agentId: 'codex', name: 'Codex', role: 'participant', status: 'running' },
       ],
     })
@@ -1667,7 +1672,7 @@ describe('PantheonPage', () => {
       verdict: {
         summary: '时间线随纪要归档。',
         recommendation: '先批准只读 MVP。',
-        chairman: 'Grok',
+        chairman: 'Gaea',
         partial: false,
         createdAt: Date.now(),
       },
@@ -1801,7 +1806,7 @@ describe('PantheonPage', () => {
     expect(await screen.findByText('暂无众神殿历史工作空间，请选择文件夹')).toBeTruthy()
   })
 
-  it('Grok 缺席时主持回落到首个可用席位', async () => {
+  it('Gaea 缺席时主持回落到首个可用席位', async () => {
     mocks.agents.mockResolvedValue([
       { ...AGENTS[0], available: false, reason: '离线模式下云端模型席位不可用' },
       AGENTS[1],

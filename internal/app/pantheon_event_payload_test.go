@@ -11,12 +11,12 @@ import (
 func TestPantheonEventPayloadCarriesRound(t *testing.T) {
 	payload := pantheonEventPayload(pantheon.Event{
 		Seq: -7, SessionID: "pan_x", Phase: "discussion", Round: 2,
-		AgentID: "grok", Kind: pantheon.EventAgentDelta, Text: "增量", At: 123,
+		AgentID: "gaea", Kind: pantheon.EventAgentDelta, Text: "增量", At: 123,
 	})
 	if payload["round"] != 2 {
 		t.Fatalf("SSE 事件面缺 round: %+v", payload)
 	}
-	if payload["sessionId"] != "pan_x" || payload["agentId"] != "grok" || payload["kind"] != pantheon.EventAgentDelta {
+	if payload["sessionId"] != "pan_x" || payload["agentId"] != "gaea" || payload["kind"] != pantheon.EventAgentDelta {
 		t.Fatalf("SSE 事件面基础字段缺失: %+v", payload)
 	}
 }

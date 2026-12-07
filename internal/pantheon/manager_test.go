@@ -148,13 +148,13 @@ type toolTraceGrokBackend struct {
 }
 
 func (b *fakeGrokBackend) ProbeGrok(_ context.Context) AgentStatus {
-	status := AgentStatus{ID: "grok", Name: "Grok", Kind: "Gaea 模型 · xAI"}
+	status := AgentStatus{ID: "gaea", Name: "Gaea", Kind: "Gaea 模型 · xAI"}
 	if b.fail {
 		status.Reason = "离线模式下云端模型席位不可用"
 		return status
 	}
 	status.Available = true
-	status.Version = "grok-test"
+	status.Model = "grok-test"
 	return status
 }
 
@@ -162,7 +162,7 @@ func (b *fakeGrokBackend) CallGrok(_ context.Context, prompt string) (string, er
 	b.mu.Lock()
 	b.prompts = append(b.prompts, prompt)
 	b.mu.Unlock()
-	return fakeOutputFor("grok", prompt), nil
+	return fakeOutputFor("gaea", prompt), nil
 }
 
 func (b *toolTraceGrokBackend) StreamGrokWithTools(
@@ -186,7 +186,7 @@ func (b *toolTraceGrokBackend) StreamGrokWithTools(
 		ID: "grok-tool-1", Name: "semantic_search", Status: "completed",
 		Output: "命中 2 条办公资料",
 	})
-	out := fakeOutputFor("grok", prompt)
+	out := fakeOutputFor("gaea", prompt)
 	if emit != nil {
 		emit(out)
 	}
@@ -1452,7 +1452,7 @@ func TestToolPolicyMatchesSeatCapabilities(t *testing.T) {
 		!strings.Contains(local, "每场专属 seatwork 目录") || !strings.Contains(local, "产物不是证据") {
 		t.Fatalf("local tool policy missing the scoped write-face guard:\n%s", local)
 	}
-	grok := toolPolicy(AgentStatus{ID: "grok", Name: "Grok"})
+	grok := toolPolicy(AgentStatus{ID: "gaea", Name: "Gaea"})
 	if !strings.Contains(grok, "Gaea 办公工具") || !strings.Contains(grok, "不得写盘") {
 		t.Fatalf("grok office tool policy is not truthful:\n%s", grok)
 	}
@@ -2000,18 +2000,18 @@ func TestStoreRejectsPathTraversal(t *testing.T) {
 // 最先发言——不依赖 requested 传入顺序；不可用时按原顺序回落。
 func TestOrderedAgentIDsPutsCodexFirst(t *testing.T) {
 	available := map[string]AgentStatus{
-		"grok":  {ID: "grok", Available: true},
+		"gaea":  {ID: "gaea", Available: true},
 		"codex": {ID: "codex", Available: true},
 		"alpha": {ID: "alpha", Available: true},
 	}
-	got := orderedAgentIDs([]string{"grok", "alpha", "codex"}, available)
-	want := []string{"codex", "grok", "alpha"}
+	got := orderedAgentIDs([]string{"gaea", "alpha", "codex"}, available)
+	want := []string{"codex", "gaea", "alpha"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("orderedAgentIDs = %v, want %v", got, want)
 	}
 	delete(available, "codex")
-	got = orderedAgentIDs([]string{"grok", "alpha", "codex"}, available)
-	want = []string{"grok", "alpha"}
+	got = orderedAgentIDs([]string{"gaea", "alpha", "codex"}, available)
+	want = []string{"gaea", "alpha"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("orderedAgentIDs without codex = %v, want %v", got, want)
 	}
@@ -2071,23 +2071,23 @@ func TestGrokSeatJoinsCouncilAndChairs(t *testing.T) {
 		Topic: "Grok 主持可行性",
 		// 2026-11-19 默认主席改为 Codex 优先后，本测试改为显式指定 Grok
 		// 主持，链路语义（开场/轮间小结/汇总调用计数）不变。
-		AgentIDs:        []string{"alpha", "beta", "grok"},
-		ChairmanAgentID: "grok",
+		AgentIDs:        []string{"alpha", "beta", "gaea"},
+		ChairmanAgentID: "gaea",
 		Rounds:          2, // 显式两轮：单轮现已放行，不再隐式抬高
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if session.Request.ChairmanAgentID != "grok" {
+	if session.Request.ChairmanAgentID != "gaea" {
 		t.Fatalf("default chairman = %q, want grok", session.Request.ChairmanAgentID)
 	}
 	done := waitForStatus(t, m, session.ID, StatusCompleted)
-	if done.Verdict == nil || done.Verdict.Chairman != "Grok" {
+	if done.Verdict == nil || done.Verdict.Chairman != "Gaea" {
 		t.Fatalf("verdict chairman = %+v", done.Verdict)
 	}
 	var grokOpening bool
 	for _, c := range done.Contributions {
-		if c.AgentID == "grok" && c.Phase == PhaseOpening {
+		if c.AgentID == "gaea" && c.Phase == PhaseOpening {
 			grokOpening = true
 		}
 	}
@@ -2116,7 +2116,7 @@ func TestGrokToolAwareBackendReceivesWorkspaceAndEmitsTrajectory(t *testing.T) {
 	session, err := m.Start(StartRequest{
 		Topic: "Grok 办公工具", Workspace: workspace,
 		Attachments: []Attachment{{Path: image, Name: "diagram.png"}},
-		AgentIDs:    []string{"grok", "alpha"}, ChairmanAgentID: "alpha", Rounds: 2,
+		AgentIDs:    []string{"gaea", "alpha"}, ChairmanAgentID: "alpha", Rounds: 2,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -2141,7 +2141,7 @@ func TestGrokToolAwareBackendReceivesWorkspaceAndEmitsTrajectory(t *testing.T) {
 	}
 	var lastGrokDiscourse string
 	for _, c := range done.Contributions {
-		if c.AgentID == "grok" && c.Phase != PhaseSynthesis {
+		if c.AgentID == "gaea" && c.Phase != PhaseSynthesis {
 			lastGrokDiscourse = c.ID
 		}
 	}
@@ -2163,7 +2163,7 @@ func TestGrokToolAwareBackendReceivesWorkspaceAndEmitsTrajectory(t *testing.T) {
 	}
 	var starts, results int
 	for _, event := range done.Events {
-		if event.AgentID != "grok" {
+		if event.AgentID != "gaea" {
 			continue
 		}
 		if event.Kind == EventToolStart && event.ToolName == "semantic_search" {
@@ -2185,17 +2185,17 @@ func TestGrokUnavailableFallsBackChairman(t *testing.T) {
 	defer m.Close()
 
 	session, err := m.Start(StartRequest{
-		Topic: "席位降级", AgentIDs: []string{"grok", "alpha", "beta"}, Rounds: 1,
+		Topic: "席位降级", AgentIDs: []string{"gaea", "alpha", "beta"}, Rounds: 1,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if session.Request.ChairmanAgentID == "grok" {
+	if session.Request.ChairmanAgentID == "gaea" {
 		t.Fatal("unavailable grok must not chair")
 	}
 	found := false
 	for _, p := range session.Participants {
-		if p.AgentID == "grok" && p.Status == "unavailable" && p.Error != "" {
+		if p.AgentID == "gaea" && p.Status == "unavailable" && p.Error != "" {
 			found = true
 		}
 	}
@@ -2210,7 +2210,7 @@ func TestGrokUnavailableFallsBackChairman(t *testing.T) {
 
 func TestSetExecutableRejectsModelSeat(t *testing.T) {
 	m := newTestManager(t, defaultFakeRunner(), fakeAdapter("alpha"), newGrokAdapter(&fakeGrokBackend{}))
-	if _, err := m.SetExecutable("grok", `C:\nonexistent\grok.exe`); err == nil {
+	if _, err := m.SetExecutable("gaea", `C:\nonexistent\grok.exe`); err == nil {
 		t.Fatal("grok seat must reject executable override")
 	}
 }
