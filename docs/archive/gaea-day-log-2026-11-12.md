@@ -92,7 +92,7 @@
 - **包** releases/gaea-contextup3-20261112-134e89d0(exe E5C7051CC540…，三 DLL
   同上包，双冒烟 200，装机 PID 35480>构建 14:40:33)。
 - **上游事实源**：本机 DSH 包+上游 0.83.1 lib/client.js 内嵌字典 734 键全提取
-  (docs/dsh-context-locale-zh-upstream.txt)；收官记录
+  (C:/AI/re/dsh-context/evidence/dsh-context-locale-zh-upstream.txt)；收官记录
   docs/archive/gaea-contextview-complete-parity-2026-11.md；拍板池清空(余项=入口可见性/
   deltaBase 产品结构差异非缺口)。
 - **合并收口 d20dec1d**：办公对话输出线休眠在制(最后改动 11-11 22:18)保全至

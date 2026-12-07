@@ -1,8 +1,11 @@
 # docs/ 文档索引
 
-> **2026-11-24 清理**（用户令「许多记载的文档已经过期可以清理」）：顶层只留现行文档。已收官 / 未立项的规划、已退役的功能与引擎、
-> 已闭环线的调研与过程档共 41 份移入 `docs/archive/`；此前只登记在本索引、实际早已归档的文件改在 `docs/archive/README.md` 登记。
-> 顶层现为 75 份文档（计数以 `node scripts/check-docs.mjs` 输出为准）。**当前没有长期规划**（用户 2026-11-24 明示）。
+> **2026-12-07 清理**（用户令「清理工作空间，整理文档，删除不要的、过时的文件文档」）：当日总账 18 份（写作惯例已由 `.gaea/progress.md` 接替）、
+> 已被从零重建取代的 `MEMORY_ARCHITECTURE.md`、配套包已删的 `memory-eval-set.md`、不落地的 `gaea-lingxi-memory-eval`、已收官的 CAD 调研+POC、
+> 小说板块遗存 `distill/`（9 份）移入 `docs/archive/`。顶层现为 61 份文档（计数以 `node scripts/check-docs.mjs` 输出为准）。
+>
+> **2026-11-24 清理**（用户令「许多记载的文档已经过期可以清理」）：已收官 / 未立项的规划、已退役的功能与引擎、
+> 已闭环线的调研与过程档共 41 份移入 `docs/archive/`。**当前没有长期规划**（用户 2026-11-24 明示）。
 >
 > **维护规则（防孤儿）**：新增 / 移动文档必须同步本索引；**未登记文档视同孤儿**。文档过期（功能退役、计划收官或作废、结论被取代）
 > 就移入 `docs/archive/` 并在那里登记一行，不要留在顶层只改标签。引用任文档前先读其头部状态行。
@@ -27,12 +30,10 @@
 
 | 文档 | 内容 |
 |---|---|
-| MEMORY_ARCHITECTURE.md | 记忆体系三脑架构（2026-08 落地；**2026-11-29 已决定整体删除、从零重建**，现行计划见 `进度计划/gaea-memory-rebuild-20261129.md`） |
 | ADULT_MODE.md | 成人模式决策记录（2026-08-14 成文，2026-11-16 仍在修订） |
 | DREAM_WRITE_POLICY.md | 记忆「自动做梦」写入审批决策（2026-09-21 建议制修订） |
 | evaluation-set.md | 生产化评估集（1.x 真实修复点样本，能力验收基线） |
 | retrieval-eval-set.md | 检索质量测评查询集；`GaeaRetrievalEvalRun` 运行时按本路径解析文内 JSON 块，**不可移动** |
-| memory-eval-set.md | 记忆质量测评题集；配套 `internal/memoryeval` 已删，四域基线为历史数据（见文首校正） |
 | ilink-non-text-protocol.md | 微信 iLink 非文本消息协议备忘（图片 / 文件真机定稿） |
 | gaea-cloud-model-limits-20261116.md | gaea 云端模型底线实测 |
 
@@ -64,10 +65,7 @@
 | gaea-usage-stats-implement-2026-12.md | 「调用统计」实现方案（2026-12-05：`events.jsonl` 26 字段口径 + 与 `/v1/model-stats/summary` 582 项对账 0 差异 + 18 处落点 + A/B 两套数合并规则 + 28 条验收判据） |
 | gaea-image-generation-implement-2026-12.md | 「生成图片」实现方案（2026-12-05：三端点逐字段契约（含错类型探针取证）+ 请求级 16 项 / 启动级 12 项参数矩阵 + 绘梦式 UI 版式与状态机 + gaea 三条静默失效与 edits multipart 修复点） |
 | gaea-cad-tool-master-plan-2026-10.md | CAD 图纸识别工具总体规划（2026-10，当前刀路准绳） |
-| gaea-cad-recognition-market-survey-2026-10.md | CAD 图纸识别市场与开源技术调研（2026-10） |
-| gaea-cad-poc-report-2026-10.md | CAD PoC 门禁报告（2026-10-23） |
 | gaea-lingxi-batch2-plan-2026-11.md | 灵犀蒸馏第二批计划（2026-11-13，待拍板排刀） |
-| gaea-lingxi-memory-eval-2026-11.md | 灵犀记忆三层×gaea 现状对照评估（2026-11-13，B4 产物，不落地） |
 | gaea-w1-bottom-workbench-decision-2026-11.md | W1 底部工作台/终端拍板决策备忘（2026-11-13，待拍板） |
 | gaea-agent-memory-nebula-distill-2026-11.md | Nebula Memory → gaea 记忆中枢对齐蒸馏报告（2026-11-22） |
 | gaea-memory-systems-survey-2026-11.md | 记忆体系从零重建·上游调研（2026-11-28/29）：13 个系统源码级核实、156 处锚点；计划与接续单在 `进度计划/gaea-memory-rebuild-20261129.md`（方案已批准，待开工） |
@@ -104,29 +102,6 @@
 | gaea-pantheon-agorai-aidebate-distill-round2-2026-11-07.md | 双源蒸馏第二轮增量+两本账五刀落地（2026-11-08） |
 | gaea-pantheon-seat-hang-cache-2026-11.md | 众神殿席位卡死根修与 DSH 前缀缓存（2026-11-06，证据档） |
 
-## 当日总账（流水记录，按日留存）
-
-| 文档 | 内容 |
-|---|---|
-| gaea-day-log-2026-11-22.md | 2026-11-22 当日总账（编程板块·DSH 隔离栈全量升级） |
-| gaea-day-log-2026-11-20.md | 2026-11-20 当日总账（设置中枢全线收官+闭环后增量五批） |
-| gaea-day-log-2026-11-19.md | 2026-11-19 当日总账（众神殿四笔+办公 R2 恢复契约包） |
-| gaea-day-log-2026-11-18.md | 2026-11-18 当日总账（codex 逆向二轮 C 级+版本对齐 0.170+差距档案四刀） |
-| gaea-day-log-2026-11-14.md | 2026-11-14 当日总账（CAD/进度计划回归右栏一级 Tab + 办公打开 CAD） |
-| gaea-day-log-2026-11-13.md | 2026-11-13 当日总账（better-sidebar G1.6/G1.7/G1.8/G2 全清+真机走查双实证） |
-| gaea-day-log-2026-11-12.md | 2026-11-12 当日总账（办公板块上下文界面升级换代 dsh-context 0.83.x 全量复刻，v4.542.0） |
-| gaea-day-log-2026-11-11.md | 2026-11-11 当日总账（knip 尾款清零+天璇退役漏网收口＋WHIRL 推理引擎接入 v4.536.0） |
-| gaea-day-log-2026-11-10.md | 2026-11-10 当日总账（办公板块工具治理：众神殿六阶段一天收官） |
-| gaea-day-log-2026-11-09.md | 2026-11-09 当日总账（识图诊断线收官五刀+成本导入兜底腿换正道） |
-| gaea-day-log-2026-11-08.md | 2026-11-08 当日总账（编程板块回流+记忆图谱真 3D 脑网格+语音星团随声互动，v4.535.0） |
-| gaea-day-log-2026-11-07.md | 2026-11-07 当日总账（语音管线翻车双根修+五路蒸馏审计+三批修刀收官） |
-| gaea-day-log-2026-11-06.md | 2026-11-06 当日总账（聊天板块核心优化第一批+实弹基线+臂B定案） |
-| gaea-day-log-2026-11-05.md | 2026-11-05 当日总账（语音 V2 唯一路径化大日） |
-| gaea-day-log-2026-11-04.md | 2026-11-04 当日总账（三引擎退役+Strata flash 档线） |
-| gaea-day-log-2026-10-30.md | 2026-10-30 当日总账（众神殿三连发） |
-| gaea-day-log-2026-10-29.md | 2026-10-29 当日总账（双版本日） |
-| gaea-day-log-2026-10-28.md | 2026-10-28 当日总账 |
-
 ## 子目录
 
 | 目录 | 内容 |
@@ -135,10 +110,11 @@
 | code-audit-2026-10-02/ | 2026-10-02 全仓代码审计（27 单元 + 6 分册 + 2 附录；入口 code-audit-2026-10-02/README.md）；`.gaea/AGENTS.md` 的 God 类型冻结约定引用其 decision-brief |
 | code-audit-2026-10-04/ | 2026-10-04 第三轮全仓审计收敛报告（入口 code-audit-2026-10-04/README.md） |
 | code-audit-2026-12-06/ | 2026-12-06 全仓代码审计第三轮（32 单元 593 条；入口 code-audit-2026-12-06/README.md；P0 台账 / 拍板清单 / 刀单在 cutlist.md，源头 `units/*.json` + `status.json`，`machine/tools/cutlist.mjs` 重出） |
-| distill/ | MuMuAINovel 蒸馏规格与实施交接书——**小说板块已于 2026-11-15 退役**，t2~t7 未实施，仅存档 |
 | research/ | agorai-distill / aidebate-distill / zcode-distill 原始调研稿目录 |
 | snapshots/ | 目检截图 12 张（2026-09-03，侧边栏 / 浏览器面板证据） |
 | archive/ | 归档目录；逐份登记见 `docs/archive/README.md` |
+
+> 当日总账（2026-10-28 ~ 2026-11-22，18 份）已于 2026-12-07 移入 `docs/archive/`——写作惯例已由 `.gaea/progress.md` 接替。
 
 ## 归档区（不在此处展开）
 

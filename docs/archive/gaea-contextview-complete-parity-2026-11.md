@@ -4,7 +4,7 @@
 > Wave1–4（ba4e97bf→fda7f7b3）之后，用户令「完整复刻 dsh-context、全面升级
 > 换代」——拍板池清池批。事实源：本机 DSH 安装的 dsh-context@0.82.2 包 +
 > 上游 dsh-context@0.83.1 tgz 的 `lib/client.js` 内嵌字典（734 键全提取，
-> `docs/dsh-context-locale-zh-upstream.txt`），非 README 截图。
+> `C:/AI/re/dsh-context/evidence/dsh-context-locale-zh-upstream.txt`），非 README 截图。
 
 ## 本批五刀
 

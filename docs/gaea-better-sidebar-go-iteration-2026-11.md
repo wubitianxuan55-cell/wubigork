@@ -14,7 +14,7 @@
 > 同日再追加：右栏已补 DSH 式双格分栏与全屏，并安装 Office 0.2.0 / Audio 0.1.0 / Video 0.1.5。**2026-12-05 晚间按用户令再翻案**：DOCX / XLSX / PPTX 只走上游 Office 插件，Gaea 手写 Office 浏览回退已退役；增强 XLSX 的 ExcelJS OOXML 样式映射，PDF 改用浏览器原生 Blob 查看器。新装机版已实际复开带格式 XLSX，PDF 也已验收 294 页矢量文档。
 > 同日收口包：整批提交 `a83f0f4b`，干净工作树前端 7058 modules / 38.56s、Wails 49.196s、payload 冒烟 200；包 `releases/gaea-sidebar-workbench-20261205-a83f0f4b/`，装机 PID 17416。payload/build/bin/装机位四件哈希一致，payload ZIP / source ZIP / `PACKAGE-INFO.md` / `SHA256SUMS` 已落盘。
 > 上一批次：路线图 F/F2/F3/G1/G2 全清并入 main + 真机双实证 + 全仓验证扫全绿 + 右栏运行时扩展注册（2026-12-03）；右栏不再是静态枚举：内置 Tab 与运行时扩展统一进动态注册快照，外部 Tab/viewer 必须使用命名空间 id，文件数据仍只经宿主 Preview/Wails 围栏。
-> W1 三选项（A/B/C）待拍板（决策备忘 `docs/gaea-w1-bottom-workbench-decision-2026-11.md`）；X1 维持产品门；发版门欠账（v4.530~543 十四版折段）考古表见 day-log 2026-11-13 §13。
+> W1 三选项（A/B/C）待拍板（决策备忘 `docs/gaea-w1-bottom-workbench-decision-2026-11.md`）；X1 维持产品门；发版门欠账（v4.530~543 十四版折段）考古表见 `docs/archive/gaea-day-log-2026-11-13.md` §13。
 
 本文替代旧的 2026-09 滚动规划，作为后续新会话的恢复入口。旧文档
 `docs/archive/gaea-dsh-better-sidebar-long-term-distill-plan-2026.md` 只保留历史调研和早期阶段台账，

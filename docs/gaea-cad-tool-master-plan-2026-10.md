@@ -1,6 +1,6 @@
 # gaea 办公板块 CAD 图纸识别工具·总体规划（2026-10）
 
-> 背景：市场调研已收官（`docs/gaea-cad-recognition-market-survey-2026-10.md`，含二轮 GitHub/社区盘点附录），用户拍板立项：办公板块增加 CAD 图纸识别工具（可选使用，dwg/PDF 等格式）。本文档是刀路准绳，逐期关账；后续刀路以本文为准。
+> 背景：市场调研已收官（`docs/archive/gaea-cad-recognition-market-survey-2026-10.md`，含二轮 GitHub/社区盘点附录），用户拍板立项：办公板块增加 CAD 图纸识别工具（可选使用，dwg/PDF 等格式）。本文档是刀路准绳，逐期关账；后续刀路以本文为准。
 >
 > 定位一句话（调研定案）：**桌面本地的图纸信息提取与问答工具**——导入 DWG/DXF/PDF，看得见（查看器）、提得走（图层/文本/图框结构化）、问得出（复用识图管线）。**明确不做**看图算量、构件计数直出工程量、全构件建模翻模。
 
@@ -79,7 +79,7 @@ Go 方法（`Gaea*` 前缀默认进 office 门面，勿撞 `excludedBindings`）
 
 ## 四、分期刀路
 
-### 第 0 期：PoC 门禁（**2026-10-23 已收官：合成样本范围 PASS，报告见 `docs/gaea-cad-poc-report-2026-10.md`；真实 DWG 验证不阻塞一期，挂用户样本**）
+### 第 0 期：PoC 门禁（**2026-10-23 已收官：合成样本范围 PASS，报告见 `docs/archive/gaea-cad-poc-report-2026-10.md`；真实 DWG 验证不阻塞一期，挂用户样本**）
 
 | # | 验证项 | 通过标准 |
 |---|---|---|
@@ -88,7 +88,7 @@ Go 方法（`Gaea*` 前缀默认进 office 门面，勿撞 `excludedBindings`）
 | 3 | mlightcad cad-simple-viewer 嵌 React（vite 沙箱） | 渲染上述图纸的 DXF；>5MB 图纸交互不卡（首帧 <3s） |
 | 4 | 本地 Qwen3.6-35B 图纸问答金标：5~10 张图纸 ×5 问（表格/图名/说明提取） | 表格/文字类目测可用即达标（调研基线 0.85+ 在云端旗舰；本地档预期略低，据实定默认路由：本地直连 vs 引导绑云端） |
 
-产出 `docs/gaea-cad-poc-report-2026-10.md`；**PoC 不过 → 一期降级为「DXF+PDF only，DWG 显示引导转换文案」**，其余刀路不变。
+产出 `docs/archive/gaea-cad-poc-report-2026-10.md`；**PoC 不过 → 一期降级为「DXF+PDF only，DWG 显示引导转换文案」**，其余刀路不变。
 
 ### 一期（P0）：图纸查看 + 信息提取 + 问图纸（**2026-10-23 代码落地并二批收口：internal/gaea/cad 包（cad/render/pdf/count）+ GaeaCadOpen/Raster/Texts/Count 四只读绑定 + CadPanel 右栏可选卡（defaultEnabled=false，启用开关经 paneEnabled store 接线三入口）+ 最近图纸（内存态）+ 文本全文复制 + cad-takeoff 内置技能；Go/前端全量测试/tsc/drift 全绿；待真机走查+发版**）
 

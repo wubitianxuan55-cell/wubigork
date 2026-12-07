@@ -205,4 +205,4 @@
 - 产品与官方文档：<https://help.openai.com/en/articles/8590148-memory-faq>、<https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool>、<https://code.claude.com/docs/en/memory>、<https://www.kimi.com/help/features/memory-space>、<https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus>
 - Hindsight：<https://hindsight.vectorize.io/developer/installation>、<https://hindsight.vectorize.io/developer/observations>
 - 行业综述（厂商视角，仅作线索）：<https://www.maximem.ai/blog/best-ai-agent-memory-platforms-2026>
-- 旧线对照：`docs/gaea-agent-memory-nebula-distill-2026-11.md`（Nebula 四臂蒸馏）；被取代的旧架构 `docs/MEMORY_ARCHITECTURE.md`
+- 旧线对照：`docs/gaea-agent-memory-nebula-distill-2026-11.md`（Nebula 四臂蒸馏）；被取代的旧架构 `docs/archive/MEMORY_ARCHITECTURE.md`

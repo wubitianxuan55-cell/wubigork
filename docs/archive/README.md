@@ -10,7 +10,7 @@
 - `docs/archive/gaea-nextgen-roadmap-2026.md` —— 全域路线图（2026-09 制定）。**2026-11-24：用户明示当前没有长期规划，本档不再是权威**，仅作历史参考。
 - `docs/archive/gaea-slim-masterplan-2026-09.md` + `docs/archive/gaea-convergence-plan-2026-09.md` —— 当时的两层规划（瘦身/收敛）。**2026-11-24：已过时**，不再称活跃。
 - `.gaea/AGENTS.md`（长期记忆：现行规则与决策；2026-11-24 清理后已在 32KB 注入预算内）与 `.gaea/progress.md`（各线进度与包记录）、`.gaea/todos.md`（开放任务）。
-- 政策与评测：`docs/ADULT_MODE.md` / `DREAM_WRITE_POLICY.md` / `MEMORY_ARCHITECTURE.md` / `evaluation-set.md` / `retrieval-eval-set.md`；环境与架构基准：`docs/archive/2026-08-14-sandbox-environment-notes.md` / `docs/archive/2026-08-15-gaea3-architecture-design.md`。
+- 政策与评测：`docs/ADULT_MODE.md` / `DREAM_WRITE_POLICY.md` / `evaluation-set.md` / `retrieval-eval-set.md`；环境与架构基准：`docs/archive/2026-08-14-sandbox-environment-notes.md` / `docs/archive/2026-08-15-gaea3-architecture-design.md`。
 
 ## 子目录
 
@@ -59,6 +59,20 @@
 
 `market-research-2026-08-31.md`（模块制复扫合成，v4.11.0 基线）· `market-research-2026-09-01.md` / `market-research-2026-09-01b.md` / `market-research-2026-09-02.md` / `market-research-2026-09-02b.md` / `market-research-2026-09-03c.md` / `market-research-2026-09-03d.md` / `market-research-2026-09-05.md` / `market-research-2026-09-06.md`（各线合成版）——结论均已进入 docs/ 权威文档并随版本落地。
 
+
+## 2026-12-07 清理移入（23 文件 + distill/ 9 份）
+
+用户令「清理工作空间，整理文档，删除不要的、过时的文件文档」。原在 `docs/` 顶层；移入原因与现状如下。状态为移入当时所述，**不作为现行依据**。
+
+| 文件 | 归档原因 |
+|---|---|
+| `gaea-day-log-2026-10-28 ~ 2026-11-22`（18 份） | 当日总账磁带；写作惯例已由 `.gaea/progress.md` 接替（2026-11-22 后不再产 day-log） |
+| `MEMORY_ARCHITECTURE.md` | 旧记忆体系设计权威；2026-11-29 已决定整体删除、从零重建（按文首「重建落地后移入 archive」指示执行；现行计划=`进度计划/gaea-memory-rebuild-20261129.md`） |
+| `memory-eval-set.md` | 配套评测包 `internal/memoryeval` 已删（68c56bc1），四域基线为历史数据 |
+| `gaea-lingxi-memory-eval-2026-11.md` | 灵犀记忆对照评估 B4 产物，结论「不落地」，线已收官 |
+| `gaea-cad-recognition-market-survey-2026-10.md` | CAD 识别市场调研；一期已落地收官，现行刀路=`docs/gaea-cad-tool-master-plan-2026-10.md` |
+| `gaea-cad-poc-report-2026-10.md` | CAD PoC 门禁报告；PoC 已消费完毕（一期代码全落） |
+| `distill/`（目录，9 份） | MuMuAINovel 蒸馏规格与实施交接书；小说板块 2026-11-15 退役，t2~t7 未实施，仅存档 |
 
 ## 2026-11-24 清理移入（41 份）
 
