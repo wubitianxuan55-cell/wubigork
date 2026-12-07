@@ -17659,3 +17659,7 @@ App.palette 锚测试改判（openToolTab 签名放宽，语义锚不变）；�
   .pnpm）非 junction；④ rm -rf 大批目录会有文件锁残留，二遍全清；⑤ git index.lock 竞态——
   138 个 checkout 并行 `&` 互相踩锁，串行即过。
 - **门禁**：`node scripts/check-docs.mjs` OK（61 份 doc / 校验和 551 / 说明 734 / exe 20 / 源码包 0）。
+- **追加·releases 第二遍**（用户令「已经推送远端的就先删除」）：剩余全部包目录（含 12 月包）
+  逐包 `git branch -r --contains` 对账均已推送 → 二进制与包内 zip 全删（24 个提交在册 zip/tar.gz
+  git rm 出册 + 根级 classify-file 两 zip），114 件记录壳保留；releases/ 18G→**187M**（3a04834f）。
+  archive/ 内 4 个旧 exe 为仅存本机二进制。
