@@ -237,7 +237,9 @@ describe('PantheonPage', () => {
     expect(seatModels.length).toBe(1)
     expect(seatModels[0].textContent).toBe('grok-4')
     expect(screen.getByTestId('pantheon-agent-mini-dsh').textContent).toContain('DSH')
-    expect(screen.getByTestId('pantheon-agent-mini-dsh').textContent).toContain('就绪')
+    expect(screen.getByTestId('pantheon-agent-mini-dsh').textContent).toContain('就绪 · 联网 · 文件')
+    // 模型直接上可见版面（2026-12-07 用户令）：mini 胶囊副行有模型亮模型。
+    expect(screen.getByTestId('pantheon-agent-mini-gaea').textContent).toContain('就绪 · grok-4')
     expect(screen.getByTestId('pantheon-agent-mini-gaea').getAttribute('title')).toBe('Gaea · grok-4')
     fireEvent.click(screen.getByTestId('pantheon-welcome-start'))
     expect(await screen.findByTestId('pantheon-composer')).toBeTruthy()
@@ -246,7 +248,8 @@ describe('PantheonPage', () => {
     expect(screen.getByTestId('pantheon-setting-card-method')).toBeTruthy()
     expect(screen.getByTestId('pantheon-setting-card-pace')).toBeTruthy()
     expect(await screen.findByTestId('pantheon-agent-gaea')).toBeTruthy()
-    expect(screen.getByTestId('pantheon-agent-gaea').textContent).toContain('联网 · 识图')
+    // 参与席位 chip 副行同样亮模型（模型在前，能力兜底在后）。
+    expect(screen.getByTestId('pantheon-agent-gaea').textContent).toContain('grok-4 · 联网 · 识图')
     expect(
       screen.getByTestId('pantheon-agent-gaea').querySelector('[data-avatar-agent="gaea"] img'),
     ).toBeTruthy()

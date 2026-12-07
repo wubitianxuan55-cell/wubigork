@@ -1201,7 +1201,7 @@ const PantheonPage: React.FC = () => {
                     <strong>{agentCompactName(agent.id, agent.name)}</strong>
                     <small>
                       {agent.available
-                        ? `就绪 · ${agentCapabilityLabel(agent.id)}`
+                        ? `就绪 · ${agent.model || agentCapabilityLabel(agent.id)}`
                         : fixed ? '内置' : '未就绪'}
                     </small>
                   </span>

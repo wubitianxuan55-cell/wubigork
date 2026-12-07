@@ -871,9 +871,9 @@ export const PantheonComposer: React.FC<Props> = ({
                     {imageIncompatible
                       ? '不支持当前图片附件'
                       : chairman === agent.id && active
-                      ? `负责汇总 · ${agentCapabilityLabel(agent.id)}`
+                      ? `负责汇总 · ${agent.model || agentCapabilityLabel(agent.id)}`
                       : agent.available
-                        ? agentCapabilityLabel(agent.id)
+                        ? [agent.model, agentCapabilityLabel(agent.id)].filter(Boolean).join(' · ')
                         : agent.reason || '未就绪'}
                   </small>
                   {!agent.available && onConfigureAgent && (
