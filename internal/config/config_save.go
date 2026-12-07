@@ -92,8 +92,24 @@ func saveConfigFile(path string, data []byte) error {
 	return nil
 }
 
+// setBoolPtr 「true/false/null → *bool」的保存闭包单源（GA7-05：18 份 7 行
+// 同构闭包收敛；field 传各自字段的地址）。
+func (cf *configFile) setBoolPtr(field **bool, v string) error {
+	b, err := parseBoolPtr(v)
+	if err != nil {
+		return err
+	}
+	*field = b
+	return nil
+}
+
 // saveSetters 配置项 → setter 函数注册表
 var saveSetters = map[string]func(cf *configFile, value string) error{
+	KeyActiveASREngine: func(cf *configFile, v string) error { cf.ActiveASREngine = v; return nil },
+	KeyActiveASRModel:  func(cf *configFile, v string) error { cf.ActiveASRModel = v; return nil },
+	// active_asr_* 曾只有常量与载入行、没有保存行（GA7-05 漂移坏键）：Save 报
+	// 「不支持的配置项」，语音识别激活引擎/模型无法持久化。
+
 	KeyNovelsDir:   func(cf *configFile, v string) error { cf.NovelsDir = v; return nil },
 	KeyXaiClientID: func(cf *configFile, v string) error { cf.XaiClientID = v; return nil },
 	KeyHTTPTimeoutSeconds: func(cf *configFile, v string) error {
@@ -148,19 +164,12 @@ var saveSetters = map[string]func(cf *configFile, value string) error{
 	KeyWenxueWorkspace:          func(cf *configFile, v string) error { cf.WenxueWorkspace = v; return nil },
 	KeyWenxuePrivacyPinHash:     func(cf *configFile, v string) error { cf.WenxuePrivacyPinHash = v; return nil },
 	KeyWenxuePrivacyHiddenBooks: func(cf *configFile, v string) error { cf.WenxuePrivacyHiddenBooks = v; return nil },
-	KeyWenxuePrivacyMaskOnBlur: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.WenxuePrivacyMaskOnBlur = b
-		return nil
-	},
-	KeyComfyUIPath:       func(cf *configFile, v string) error { cf.ComfyUIPath = v; return nil },
-	KeyComfyUIPythonPath: func(cf *configFile, v string) error { cf.ComfyUIPythonPath = v; return nil },
-	KeyTianxuanPath:      func(cf *configFile, v string) error { cf.TianxuanPath = v; return nil },
-	KeyStrataPath:        func(cf *configFile, v string) error { cf.StrataPath = v; return nil },
-	KeyWhirlPath:         func(cf *configFile, v string) error { cf.WhirlPath = v; return nil },
+	KeyWenxuePrivacyMaskOnBlur:  func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.WenxuePrivacyMaskOnBlur, v) },
+	KeyComfyUIPath:              func(cf *configFile, v string) error { cf.ComfyUIPath = v; return nil },
+	KeyComfyUIPythonPath:        func(cf *configFile, v string) error { cf.ComfyUIPythonPath = v; return nil },
+	KeyTianxuanPath:             func(cf *configFile, v string) error { cf.TianxuanPath = v; return nil },
+	KeyStrataPath:               func(cf *configFile, v string) error { cf.StrataPath = v; return nil },
+	KeyWhirlPath:                func(cf *configFile, v string) error { cf.WhirlPath = v; return nil },
 	KeyTTSPort: func(cf *configFile, v string) error {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -177,14 +186,7 @@ var saveSetters = map[string]func(cf *configFile, value string) error{
 		cf.BreezeVoiceDesc = v
 		return nil
 	},
-	KeyVoiceConfirmWord: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.VoiceConfirmWord = b
-		return nil
-	},
+	KeyVoiceConfirmWord: func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.VoiceConfirmWord, v) },
 	KeyVoicePersonaPresets: func(cf *configFile, v string) error {
 		// JSON 对象形状校验（{"<pid>":{"voiceId":"","desc":""}}），坏 JSON 整批拒绝
 		if strings.TrimSpace(v) == "" {
@@ -258,106 +260,22 @@ var saveSetters = map[string]func(cf *configFile, value string) error{
 	KeyFuncWenxueModel:     func(cf *configFile, v string) error { cf.FuncWenxueModel = v; return nil },
 	KeyFuncCharLibEngine:   func(cf *configFile, v string) error { cf.FuncCharLibEngine = v; return nil },
 	KeyFuncCharLibModel:    func(cf *configFile, v string) error { cf.FuncCharLibModel = v; return nil },
-	KeyFuncChatEnabled: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.FuncChatEnabled = b
-		return nil
-	},
-	KeyFuncOfficeEnabled: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.FuncOfficeEnabled = b
-		return nil
-	},
-	KeyFuncGaeaEnabled: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.FuncGaeaEnabled = b
-		return nil
-	},
-	KeyFuncWenxueEnabled: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.FuncWenxueEnabled = b
-		return nil
-	},
-	KeyFuncCharLibEnabled: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.FuncCharLibEnabled = b
-		return nil
-	},
-	KeyFuncRoutineEngine: func(cf *configFile, v string) error { cf.FuncRoutineEngine = v; return nil },
-	KeyFuncRoutineModel:  func(cf *configFile, v string) error { cf.FuncRoutineModel = v; return nil },
-	KeyFuncRoutineEnabled: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.FuncRoutineEnabled = b
-		return nil
-	},
-	KeyFuncVisionEngine: func(cf *configFile, v string) error { cf.FuncVisionEngine = v; return nil },
-	KeyFuncVisionModel:  func(cf *configFile, v string) error { cf.FuncVisionModel = v; return nil },
-	KeyFuncVisionEnabled: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.FuncVisionEnabled = b
-		return nil
-	},
-	KeySensitiveLocal: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.SensitiveLocal = b
-		return nil
-	},
-	KeyOfficeLocal: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.OfficeLocal = b
-		return nil
-	},
-	KeyReadScreenSummary: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.ReadScreenSummary = b
-		return nil
-	},
-	KeyReadScreenKeepLast: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.ReadScreenKeepLast = b
-		return nil
-	},
-	KeyIntentsLLMFallback: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.IntentsLLMFallback = b
-		return nil
-	},
+	KeyFuncChatEnabled:     func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.FuncChatEnabled, v) },
+	KeyFuncOfficeEnabled:   func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.FuncOfficeEnabled, v) },
+	KeyFuncGaeaEnabled:     func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.FuncGaeaEnabled, v) },
+	KeyFuncWenxueEnabled:   func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.FuncWenxueEnabled, v) },
+	KeyFuncCharLibEnabled:  func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.FuncCharLibEnabled, v) },
+	KeyFuncRoutineEngine:   func(cf *configFile, v string) error { cf.FuncRoutineEngine = v; return nil },
+	KeyFuncRoutineModel:    func(cf *configFile, v string) error { cf.FuncRoutineModel = v; return nil },
+	KeyFuncRoutineEnabled:  func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.FuncRoutineEnabled, v) },
+	KeyFuncVisionEngine:    func(cf *configFile, v string) error { cf.FuncVisionEngine = v; return nil },
+	KeyFuncVisionModel:     func(cf *configFile, v string) error { cf.FuncVisionModel = v; return nil },
+	KeyFuncVisionEnabled:   func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.FuncVisionEnabled, v) },
+	KeySensitiveLocal:      func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.SensitiveLocal, v) },
+	KeyOfficeLocal:         func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.OfficeLocal, v) },
+	KeyReadScreenSummary:   func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.ReadScreenSummary, v) },
+	KeyReadScreenKeepLast:  func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.ReadScreenKeepLast, v) },
+	KeyIntentsLLMFallback:  func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.IntentsLLMFallback, v) },
 	KeyIntentsLLMTimeoutMS: func(cf *configFile, v string) error {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -381,38 +299,10 @@ var saveSetters = map[string]func(cf *configFile, value string) error{
 		cf.ModelIdleExitMinutes = &n
 		return nil
 	},
-	KeyOfflineMode: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.OfflineMode = b
-		return nil
-	},
-	KeyEngineFailover: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.EngineFailoverEnabled = b
-		return nil
-	},
-	KeyKeepWarm: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.KeepWarmEnabled = b
-		return nil
-	},
-	KeyAutoPreload: func(cf *configFile, v string) error {
-		b, err := parseBoolPtr(v)
-		if err != nil {
-			return err
-		}
-		cf.AutoPreload = b
-		return nil
-	},
+	KeyOfflineMode:    func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.OfflineMode, v) },
+	KeyEngineFailover: func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.EngineFailoverEnabled, v) },
+	KeyKeepWarm:       func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.KeepWarmEnabled, v) },
+	KeyAutoPreload:    func(cf *configFile, v string) error { return cf.setBoolPtr(&cf.AutoPreload, v) },
 	KeyUsdCnyRate: func(cf *configFile, v string) error {
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil {
@@ -424,15 +314,7 @@ var saveSetters = map[string]func(cf *configFile, value string) error{
 		cf.UsdCnyRate = f
 		return nil
 	},
-	KeyVoiceBackend: func(cf *configFile, v string) error { cf.VoiceBackend = v; return nil },
-	KeyVoiceChatLLM: func(cf *configFile, v string) error {
-		// V2 对话 LLM 位：空/local-fast=专属快模型，chat=跟随聊天板块；未知值保存即拒绝
-		if v != "" && v != "local-fast" && v != "chat" && v != "qwen35" {
-			return fmt.Errorf("voice_chat_llm 仅支持空/local-fast/chat/qwen35（当前值: %s）", v)
-		}
-		cf.VoiceChatLLM = v
-		return nil
-	},
+	KeyVoiceBackend:   func(cf *configFile, v string) error { cf.VoiceBackend = v; return nil },
 	KeyGLMCatalogPath: func(cf *configFile, v string) error { cf.GLMCatalogPath = v; return nil },
 	KeyGLMCatalogURL:  func(cf *configFile, v string) error { cf.GLMCatalogURL = v; return nil },
 }

@@ -306,6 +306,11 @@ func applyConfigFile(cfg *Config, home string) {
 			if cf.TTSVoice != "" {
 				cfg.TTSVoice = cf.TTSVoice
 			}
+			// tts_backend 曾只有保存行没有载入行（2026-12 审计 GA7-05 漂移四组
+			// 坏键之一）：改完重启恒回 cpu。
+			if cf.TTSBackend != "" {
+				cfg.TTSBackend = cf.TTSBackend
+			}
 			if cf.ActiveOCREngine != "" {
 				cfg.ActiveOCREngine = cf.ActiveOCREngine
 			}
@@ -443,9 +448,6 @@ func applyConfigFile(cfg *Config, home string) {
 			}
 			if cf.VoiceBackend != "" {
 				cfg.VoiceBackend = cf.VoiceBackend
-			}
-			if cf.VoiceChatLLM != "" {
-				cfg.VoiceChatLLM = cf.VoiceChatLLM
 			}
 			if cf.VoiceConfirmWord != nil {
 				cfg.VoiceConfirmWord = cf.VoiceConfirmWord

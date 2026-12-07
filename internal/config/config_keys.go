@@ -144,21 +144,12 @@ const (
 	// 兼容）与档位配置。
 	KeyStrataPath = "strata_path"
 	// whirl 引擎安装目录：gaea 只引用该路径下的 whirl-server.exe（DLL 同驻）。
-	KeyWhirlPath = "whirl_path"
-	// 实时语音 Realtime 档（S1，internal/realtime seam）：provider/model/key
-	// 三项落盘。provider 空字符串 = 未配置（实时语音档关闭，走现拼接管线）；
-	// 非空只允许 "openai"。realtime_api_key 存储口径 = secure.EncryptString
-	// 的密文——config 层不做加解密、只存取字符串（明文↔密文转换由 app 层
-	// secure 负责，先例 model_engine_handler.go SetOpencodeGoKey）。
-	KeyRealtimeProvider = "realtime_provider"
-	KeyVoiceBackend     = "voice_backend"  // 语音对话后端（v1=whisper 链 | v2=实时 sidecar 实验档，M4 产品接入刀）
-	KeyVoiceChatLLM     = "voice_chat_llm" // V2 对话 LLM 位（空/local-fast=专属快模型 | chat=跟随聊天板块模型，P1 续刀）
+	KeyWhirlPath    = "whirl_path"
+	KeyVoiceBackend = "voice_backend" // 语音对话后端（v1=whisper 链 | v2=实时 sidecar 实验档，M4 产品接入刀）
 	// M5 刀三：语音确认词增强通道（默认关——设计稿 §7-2 拍板立项；仅 T1 动作，
 	// 说「确认执行」替代点按执行钮；STT 误识别/旁人可确认风险由「完整短语+
 	// 每预览一次+非播放期」收敛，见 M5 设计稿 §3）。
 	KeyVoiceConfirmWord = "voice_confirm_word"
-	KeyRealtimeModel    = "realtime_model"
-	KeyRealtimeAPIKey   = "realtime_api_key"
 	// 角色音色预设（人格→音色）：JSON 对象 {"<personalityId>":{"voiceId":"","desc":""}}。
 	// voiceId = breeze 克隆音色 id（空=design 模式）；desc = 该人格的音色描述
 	// （未填 voiceId 时消费）。breeze 合成按当前 personalityPresetID 解析。
