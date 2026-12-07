@@ -713,7 +713,7 @@
 - **SHA256**：exe `b0d94b10e1e198bd6bb9d987128e17b4236fc533c457bbc178bb28073b6ec9eb`；ORT `68d0d5f5…`；sherpa-c `408f9ab6…`；sherpa-cxx `dbac55ce…`；zip `30977c6a…`；src zip `cced62fc…`（全文在包内 SHA256SUMS）。
 - **回写**：包版四件已复制回主树 `build/bin`，payload = build/bin = 装机位三处哈希一致。
 - **坑**：`App.tsx` / `office-ui.css` / `wenxue-ui.css` 三处是「同尺寸等长替换」（12→14、10→16），`ops_edit_file` 保留 mtime 导致 git stat 缓存直接漏判——`git add` 也没纳入；`touch` 刷新 mtime 后才入暂存。以后同尺寸编辑完必须 `touch` 或 `git update-index --really-refresh` 复核。
-- **未做**：未 push。主树剩余未提交项均属记忆重建线（`.gaea/AGENTS.md`、`docs/MEMORY_ARCHITECTURE.md`、`docs/README.md`、调研/接续单、`scripts/memhub_realcheck.go`），本批未触碰。
+- **未做**：未 push。主树剩余未提交项均属记忆重建线（`.gaea/AGENTS.md`、`docs/archive/MEMORY_ARCHITECTURE.md`、`docs/README.md`、调研/接续单、`scripts/memhub_realcheck.go`），本批未触碰。
 
 ## 2026-11-29 外观第四轮：Markdown 表格对齐上游列线/表头/斑马（工作树内，未提交）
 
@@ -1510,7 +1510,7 @@
   归档说明里已注明「顶层找不到的多半在归档目录」）。
 - **没动（待用户点名）**：当日总账（流水记录，无归档先例）；众神殿 / 灵犀 / 语音 / CAD 等仍在迭代或
   有待拍板事项的线的调研文档（索引里单列成「在途与待拍板」「近期落地线的调研与台账」两组）；子目录
-  `docs/distill/`（MuMuAINovel 蒸馏规格，小说板块已退役）与 `docs/snapshots/`（9 月目检截图），
+  `docs/archive/distill/`（MuMuAINovel 蒸馏规格，小说板块已退役）与 `docs/snapshots/`（9 月目检截图），
   索引里已标注现状。
 - **验证**：`node scripts/check-docs.mjs` OK（孤儿 0 / 悬空 0）；41 份全部被 git 识别为重命名；
   40 个被改写文件逐词 diff 均为纯路径替换。
@@ -4867,7 +4867,7 @@ D1 之后按"继续"再推一程，把两件事从"推测"变成"实证"（报�
   context/fleet 族 + DatabaseLibrary 负载假红复跑绿）。装机=干净树 fd9caa06
   构建（exe sha256 3C0CDF4D…，build 11/14 00:57:28），smoke /api/health 200
   （PID 已回收）；坑=gaea_install.ps1 SourceDir 默认主树，工作树装机须显式
-  -SourceDir。详见 docs/gaea-day-log-2026-11-14.md。
+  -SourceDir。详见 docs/archive/gaea-day-log-2026-11-14.md。
 - 打包：`gaea-office-cadtab-20261114-c85a9815` 预览包（六刀全量；PACKAGE-INFO
   +SHA256SUMS 入库 4db1c355，exe/三 DLL/源码包/preview zip/uncommitted 快照
   留盘）；包产物=装机位同源 exe E65681B6…（c85a9815 干净树构建），冒烟 200。
@@ -5180,7 +5180,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **速度总榜**：WHIRL 88~92 ＞ llama b12110 80.1 ＞ strata 42.7；llama 与
   WHIRL 差距收窄到 1.1~1.15x。
 - **装机**：v4.538.0 PID 35608；回滚资产留盘。
-- **文件记录**：`docs/gaea-day-log-2026-11-11.md`（续批 3 节）。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-11.md`（续批 3 节）。
 
 ## 实弹反馈三连修+引擎官方版本检查（v4.537.0 装机）· 2026-11-11（夜）
 
@@ -5199,7 +5199,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
   全 app 套件绿+722 方法+drift OK+modelcenter 119/119。
 - **装机**：v4.537.0（三源 sync）PID 8996；版本检查真机三卡目检挂用户
   （llama/Strata 预期显示有新版本）。
-- **文件记录**：`docs/gaea-day-log-2026-11-11.md`（续批 2 节）。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-11.md`（续批 2 节）。
 
 ## WHIRL 推理引擎接入（第三受管本地引擎，v4.536.0 装机）· 2026-11-11（晚）
 
@@ -5222,7 +5222,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **现场**：WHIRL 安装位 `C:\AI\whirl`；Ornith 19.8GB 按用户令删除；
   whirlfix2 与原件并存（llama 8124 不动）；**真机四关挂用户目检**
   （WHIRL 卡/chat 绑定拉起 ~100 tok/s/@图 vision/idle 收割）。
-- **文件记录**：`docs/gaea-day-log-2026-11-11.md`（续批节）。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-11.md`（续批节）。
 
 ## 代码面卫生小批：knip 尾款清零+天璇退役漏网收口 · 2026-11-11
 
@@ -5242,7 +5242,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
   变化，不装机不发版。
 - **清障**：`.tmp/gaea-voice-588b5ad6` 遗留工作树移除（29 条改动全为
   wails 再生绑定物，核后强删+prune）。
-- **文件记录**：`docs/gaea-day-log-2026-11-11.md`。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-11.md`。
 
 ## 代码面自主批：空间契约漂移刀+REA preflight+版本三源 · 2026-11-10（晚）
 
@@ -5262,7 +5262,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
   同步 app_info.go/versioninfo.rc → 4.535.0。
 - **验证**：tool/builtin/boot 全量+agent space/session+app 定向全绿；
   app 测试须 ucrt64 gcc+三 DLL 进 PATH（0xc0000135 坑）。
-- **文件记录**：`docs/gaea-day-log-2026-11-10.md` 补段。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-10.md` 补段。
 
 ## 办公板块工具治理第一批 · 2026-11-10
 
@@ -5283,7 +5283,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **验证**：tool/builtin/agent/boot/evidence/app 全量绿（app 142.9s 零 FAIL）+
   全树编译+tsc 0+officeTurnProjection 43/43+wails build+冒烟。
 - **D3 止损门四条件全过**；P2–P4 待用户点名。
-- **文件记录**：`docs/gaea-day-log-2026-11-10.md`、`docs/gaea-tool-registry-map-2026-11.md`。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-10.md`、`docs/gaea-tool-registry-map-2026-11.md`。
 
 ## 语音交互窗口记忆中枢化 · 2026-11-09
 
@@ -7440,7 +7440,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.324.0（2026-09-16）「t6-C2 提示词工坊第二刀：模板包导入导出（content_hash 三态）」
 
-- **来源**：用户指令「继续优化迭代 gaea」。小刀单线主代理直做；规格书 进度计划/gaea-prompt-bundle-t6c2-20260916.md；蒸馏依据 docs/distill/06-prompt-workshop.md §6.4+§11.4。
+- **来源**：用户指令「继续优化迭代 gaea」。小刀单线主代理直做；规格书 进度计划/gaea-prompt-bundle-t6c2-20260916.md；蒸馏依据 docs/archive/distill/06-prompt-workshop.md §6.4+§11.4。
 - **论点**：覆盖表只有一份本地状态——换机/重装无搬运手段、内置升级无对账工具。补全量快照 JSON 包+三态导入（kept/converted/created_or_updated + gaea 三闸 invalid/unknown/duplicate）；对 MuMu 升级=导入真校验（error 跳行不阻断整包）+去重；裁剪=未知键不建行。
 - **落地**：internal/promptstore/bundle.go（ContentHash/SameTemplate canonical/BuildBundle/ImportBundle 零 IO 纯函数）；gaea_prompt_store.go +2 绑定（Export 回 JSON 字符串/Import 三态落盘）；面板顶栏导出（saveExportBlob 双门）/导入（pickFileAsFile 双门+结果 Modal）；mock/契约同步。绑定面 701→703（NovelB +2 显式覆盖表归域——v4.323 同款坑复现即修；play 锁 523→525）。
 - **验收**：Go +4 测试函数（三态矩阵 10 分支+round-trip 内核+回魂 e2e）+前端 +4；tsc -b 零错；vitest 全量 3143 例（1 例环境 flaky 复跑绿）；drift OK@703；产物=exe 50734592B SHA256=5c1b3916518cd268f84ec9dfc6b61a3b3746c7d12f778151c1076736380d0abc（releases+SUMS+桌面副本同哈希；冒烟 200 过）。
@@ -7450,7 +7450,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.323.0（2026-09-16）「t6 提示词工坊首刀：模板可编辑覆盖层（{{name}} 渲染+三级解析+工坊面板）」
 
-- **来源**：用户指令「继续优化迭代 gaea，记得使用子代理」。三线并行子代理（A 引擎纯函数/B handler/C 前端）→ 主代理收口；规格书 进度计划/gaea-prompt-workshop-t6-20260916.md；蒸馏依据 docs/distill/06-prompt-workshop.md。
+- **来源**：用户指令「继续优化迭代 gaea，记得使用子代理」。三线并行子代理（A 引擎纯函数/B handler/C 前端）→ 主代理收口；规格书 进度计划/gaea-prompt-workshop-t6-20260916.md；蒸馏依据 docs/archive/distill/06-prompt-workshop.md。
 - **论点**：20 个 prompts/*.json 只读两层用户改不了；占位符单点硬编码；保存零校验（MuMu §9.3 同型）。裁决={{name}} 统一（旧语法兼容）；V1 只全局覆盖；裁剪云端工坊三表；列表零正文。
 - **落地**：internal/prompt +四元数据字段+RenderPlaceholders+SetOverride 三级解析+Names；新包 promptstore 六规则校验+Upsert 自增；prompts ×20 元数据+2 文件占位符迁移；gaea_prompt_store.go 状态文件+五 App 方法+两装配点挂钩+substituteWordCount 双语法；PromptWorkshopPanel 三区+api/prompt.ts+CreatePage 入口+mock 五档。绑定面 696→701（NovelB +5 显式覆盖表归域；play 锁 518→523）。
 - **验收**：Go +22 测试函数+前端 +12（CreatePage 13/13 零破坏）；tsc -b 零错；ci.ps1 全绿 exit 0（go 130 包+vitest 367 文件 3138 例）；drift OK@701；产物=exe 50754048B SHA256=1a712949e53414c308ae8a14f85de914d95e021b47fc9711f3ae3e880fdcf4d6（releases+SUMS；桌面副本同哈希；冒烟 200 过）。
@@ -7573,7 +7573,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **来源**：阶段七规划（docs/archive/gaea-stage7-plan-2026-09.md，2026-09-15 拍板启动）首刀；闭合在册开放增量「记忆质量可评测」（对齐物升级为 BEAM/LongMemEval-V2）。三脑记忆域检索质量此前零量化——记忆不可信则 7.2 技能结晶复用成功率不可测。
 - **落地**：①新包 internal/memoryeval（纯函数+种子语料零外部依赖）：Evaluate（recall@10 门槛 0.8 沿 T5-6 口径+precision 均值）+ParseSet/ResolveSetPath；②三域 runner 全走生产路径：story=纯 Go BM25/work=gaea bm25 Ranker/persona=whisper SQLite FTS 含中文 2-gram LIKE 降级；③经验习得题集 22 题（≥20 达标，LongMemEval-V2「习得经验」方向，查询=未来任务口吻）——7.2 评测基建预置；④种子语料 needle-in-haystack（12+40/12+28/10+20/22），题集与种子 ID 漂移由测试硬断言兜住。
 - **测试**：memoryeval 4 例（解析/数学/结构硬断言/基线软告警——低于门槛只 WARN 不阻断）；既有零改动。
-- **基线**：四域 recall@10 全 1.000（precision 均值 0.433/0.478/0.661/0.727）落档 docs/memory-eval-set.md；评测产出真实发现=persona 泛主语查询淹没（「用户」二字组 LIKE 命中全部事实）——生产弱点记录在档不动引擎。
+- **基线**：四域 recall@10 全 1.000（precision 均值 0.433/0.478/0.661/0.727）落档 docs/archive/memory-eval-set.md；评测产出真实发现=persona 泛主语查询淹没（「用户」二字组 LIKE 命中全部事实）——生产弱点记录在档不动引擎。
 - **门禁**：ci.ps1 全绿（vitest 首跑 ContextView 类 flaky 28 例、全量复跑 356 文件/3064 全过）、零绑定面 drift OK@682、版本四处 4.312.0；产物见 `releases/SHA256SUMS-v4.312.0.txt`。
 - **未做（下刀）**：7.1-2 路由学习（任务级成本归因+建议制改绑）或 7.2-1 演示式录制（无依赖可先行）；闲庭在册清欠（t4-C3 余项/t6/t7/GenerationGate 收口）沿既有列车。
 
@@ -7695,7 +7695,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.297.0（2026-09-14）「伏笔分析驱动自动回收：三级匹配闭环 + 候选清单三层渲染（t1-P2）」
 
-- **来源**：MuMu 蒸馏线 t1 伏笔域第二刀（spec P2 闭环核心）。此前分析侧回收只做「描述精确相等」，候选清单是整包 JSON 直塞 prompt——模型记不住该回填哪个 ID。本刀按 `docs/distill/01-foreshadow-spec.md` §3.3~§3.5/§6.1 把分析侧接上 v2 契约，埋入→回收闭环咬合，零绑定面。
+- **来源**：MuMu 蒸馏线 t1 伏笔域第二刀（spec P2 闭环核心）。此前分析侧回收只做「描述精确相等」，候选清单是整包 JSON 直塞 prompt——模型记不住该回填哪个 ID。本刀按 `docs/archive/distill/01-foreshadow-spec.md` §3.3~§3.5/§6.1 把分析侧接上 v2 契约，埋入→回收闭环咬合，零绑定面。
 - **落地**：①纯函数层（新 `internal/types/foreshadow_match.go`）：WordOverlap（rune 级 2/3-gram Jaccard 加权）+ MatchForeshadowByContent 六策略加权（标题族取最大/关键词/内容相似/引用章/分类/角色 Jaccard 累加，采纳≥0.5 同分取先=最早埋入）；②同步层重写（新 `internal/analysis/foreshadow_sync.go`，消费 `types.ForeshadowHit` 替代旧 ForeshadowAction）：回收三级匹配=精确 ID（查不到禁止回落内容匹配）→内容兜底→跳过不新建；已回收不重置、pending 拒收、hinted/partial 可回收（D15）；埋入两道防重+每章新建≤5+Importance=min(Strength/10,1) 唯一派生+计划章缺失不猜值；SyncResult 完整含 SkippedReasons 六类 Kind（修 MuMu D3 静默跳过）；③候选清单三层渲染（新 `internal/analysis/foreshadow_prompt.go`）：L1 必须回收逐条带「⚠️ 回收时 reference_stable_id 填写」紧邻指令/L2 超期≤5/L3 其他≤10+溢出注记，分层走 ClassifyResolve 唯一入口（D9）；④`prompts/analysis-chapter.json`：foreshadows 换 v2 字段+候选槽位升 P1+伏笔追踪任务指令+三条强约束+ID 追踪自检（spec §6.1）；写入口径仍 revealed，前端零消费零破坏。
 - **测试**：types +4 / analysis 同步 15 例（4 迁移+11 新增，含无效引用不回落关键回归）/ 渲染 4 例（三层/排除口径/折叠上限/空态 D14 截断）。
 - **门禁**：ci.ps1 全绿、drift OK@667（零绑定面）、版本三处 4.297.0；产物见 `releases/SHA256SUMS-v4.297.0.txt`。
@@ -7703,7 +7703,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.293.0（2026-09-14）「伏笔分层注入：按计划回收章调度生成上下文（t1-P1）」
 
-- **来源**：MuMuAINovel 蒸馏线 t1 伏笔域消费方第一刀。契约（6 态并集+计划回收章+注入控制）v4.278.0 已落库但零生成侧消费方；本刀按 `docs/distill/01-foreshadow-spec.md` §4 落分层注入（spec P1），零绑定面。
+- **来源**：MuMuAINovel 蒸馏线 t1 伏笔域消费方第一刀。契约（6 态并集+计划回收章+注入控制）v4.278.0 已落库但零生成侧消费方；本刀按 `docs/archive/distill/01-foreshadow-spec.md` §4 落分层注入（spec P1），零绑定面。
 - **落地**：①纯函数层（新 `internal/types/foreshadow_urgency.go`）：UrgencyLevel（0-3 运行时不落库；D15 修正 partial/hinted 有回收压力；缺计划章不猜值不假超期）+ClassifyResolve 四值+ForeshadowLayerOf 分层唯一入口（L1 必须回收/L2 超期/L3 近期参考/L4 本章计划埋入/L5 无计划兜底〔gaea 扩展：存量无 target_resolve_in 条目保底注入防回归〕）+调度常量唯一声明；②include_in_context=false 全层排除、auto_remind=false 只抑制 L3（D8：L1/L2 硬约束不消隐）、远期不注入；③四层渲染（新 `internal/app/foreshadow_context.go`）替代旧「未回收伏笔（创作约束）」单层：模板对齐 spec §4.2（D14 省略号按长度判断）、L2≤3/L3≤5/总量≤15/整区含标题≤1600 rune、消耗顺序 L1→L2→L3→L4→L5、空层不输出标题、区段头带调度规则约束行；④`resolveTargetChapterNum`（显式/分支父节点/顺延，与 ensureChapterNode 同源复用）；⑤novelcontext 场景圣经分层优先采样（硬约束层带层标注先于参考层；分层逻辑全仓唯 types 一处=D9 消除）；⑥删 docs/mumu-distill 重复副本。
 - **测试**：types +4 / app +7 / novelcontext +1（抓出超期章数负号 bug）/ 既有 context 测试迁移分层口径。
 - **门禁**：ci.ps1 全绿、drift OK@660（零绑定面）、版本三处 4.293.0；产物见 `releases/SHA256SUMS-v4.293.0.txt`。
@@ -7751,7 +7751,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.280.0（2026-09-13）「拆书导入 P1 引擎：大纲反推编排 + Prompt 模板移植 + 输入节稳定序」
 
-- **来源**：续 v4.279.0（t2 P0），本刀落 t2 P1「AI 反推」**引擎层**（规格 `docs/distill/02-book-import.md` §8.2/§3.7/§3.8）；真模型调用编排与预览 UI 下刀接线（本刀零 LLM 依赖、全部可单测）。
+- **来源**：续 v4.279.0（t2 P0），本刀落 t2 P1「AI 反推」**引擎层**（规格 `docs/archive/distill/02-book-import.md` §8.2/§3.7/§3.8）；真模型调用编排与预览 UI 下刀接线（本刀零 LLM 依赖、全部可单测）。
 - **落地**：①反推编排引擎（`internal/bookimport/reconstruct.go`）——具名契约 + 逐字段归一化（rune 截断 / characters type 二元 / **title 与 chapter_number 强制用输入值**）+ **位置对齐**批量归一化（AI 少返/乱序不错章）+ 数量不符**整批回退规则结构**的断言式防线 + 规则兜底逐字对齐规格 + 视角 11 别名归一 + target_words <1000 回落/>3e6 夹取；②`CallJSON` 负反馈重试（期望类型显式 object|array、失败原文截 200 字注入、传输错误不重试、ctx 取消零调用）+ `ExtractJSON` 容忍 markdown 包裹；③新增两个 RTCO 模板 `prompts/book-import-project.json` / `book-import-outline.json`；④**补掉规格点名的引擎缺陷**：`BuildUserPrompt` 原按 Go map 遍历输入节（同模板两次渲染字节不同、长文本无法稳定置尾、前缀缓存无法命中）→ `InputDef` 增 `order`，按 Order 升序 → key 字典序稳定排序，长文本固定置尾。
 - **测试**：`internal/bookimport` +9 例（视角矩阵/字段回落与夹取/位置对齐/截断与 type 归一/兜底取首句/重试提示要素/类型不符报错/传输错误与 ctx 取消/JSON 容错与采样）+`internal/prompt` +2 例（**同模板 20 次渲染字节一致**/order 覆盖 key 序）。
 - **门禁**：ci.ps1 全绿（Go 全量 exit 0 / 前端 lint 0 error〔5 既有 warning〕/ vite build 成功 / vitest 345 文件 2994 例全绿 / E 系列守卫 OK / 仓库卫生守卫 OK）、drift OK@646（零新绑定）、版本三处 4.280.0；产物=exe 49,405,440B SHA256=0F9BF89A…8EF4B（releases/gaea-v4.280.0.exe + SHA256SUMS-v4.280.0.txt；桌面副本同哈希；冒烟 /api/health 200 过）。
@@ -7759,7 +7759,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.279.0（2026-09-13）「拆书导入 P0：三级分章 + 5 级编码链（MuMu 蒸馏 t2 首刀）」
 
-- **来源**：续 v4.278.0（t1 共享契约），本刀落 t2「拆书/导入反推」**P0 阶段**（规格 `docs/distill/02-book-import.md` §8.1，纯规则零 AI、可独立验收）。
+- **来源**：续 v4.278.0（t1 共享契约），本刀落 t2「拆书/导入反推」**P0 阶段**（规格 `docs/archive/distill/02-book-import.md` §8.1，纯规则零 AI、可独立验收）。
 - **改前短板**：导入只有强标题正则，识别不到即退化成单章「全文」；编码链缺 utf-8-sig 与 Big5，且 GB18030 解码几乎不报错 + `utf8.Valid` 二次校验**静默放过误判**。
 - **落地**：①新包 `internal/bookimport`（纯规则零 IO）——`Decode` 五级链 + UTF-16 BOM + **候选结果含替换符即判误判续探**（实测 GB18030/GBK 解 Big5 不报错只出乱码）；`Clean` 六步顺序敏感清洗；`Split` 三级切分（强标题存在不叠加弱标题、弱标题需 ≥2 候选、无标题 >5000 字走 3000~5000 窗口取最靠后句读边界）；`tail` 裁剪（5 倍数取整、>50 降 full）；四类告警。②app 接线（委托 + `NovelImportResult` 增 `encoding`/`split_strategy`/`warnings`）。③前端成功文案直显「编码 · 切分策略」+ 告警弹窗。
 - **有意偏离 MuMu**：首标题前 <200 字并入首章（不丢书名/作者）；阈值一律 rune 计数（MuMu 用字节）。
@@ -7769,11 +7769,11 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.278.0（2026-09-13）「小说域 v2 共享契约落库 + 伏笔一致性体检（含 wire 口径纠偏）」
 
-- **来源**：两条线汇合——①「优化完善gaea」并行池小说线续刀=伏笔一致性 Linter（文风指纹 v4.277.0 已落）；②MuMuAINovel 蒸馏实施线（规格 docs/distill/）由外部团队先落 t1 共享契约后停摆，用户确认后由 Codex 侧接管收口。
+- **来源**：两条线汇合——①「优化完善gaea」并行池小说线续刀=伏笔一致性 Linter（文风指纹 v4.277.0 已落）；②MuMuAINovel 蒸馏实施线（规格 docs/archive/distill/）由外部团队先落 t1 共享契约后停摆，用户确认后由 Codex 侧接管收口。
 - **①伏笔一致性体检**：新 `internal/app/novel_foreshadow_lint_handler.go`（纯函数 5 类确定性检查：ordering / status-mismatch〔partial 豁免〕/ dangling / stale≥10 章〔长线豁免〕/ duplicate）+ 报告 totalChapters/items/planted/hinted/revealed/longTerm/findings；前端 ForeshadowPanel「一致性体检」（概要行 + severity Tag 轻/中/重 + 说明 + 原文条目 + 章节引用，Go 侧 omitempty/null 全防御）；绑定 645→646。
 - **②t1 共享契约落库**（internal/types/）：伏笔并集 6 态 + 计划回收章 + 来源/评分/关联/注入控制 + urgency 显式 must_resolve（MuMu 静默丢弃字段的教训）+ 引用失效禁止回落内容匹配；角色三态章节水位守卫 + 方案 C 职业引用 + 派生 member_count + 亲密/delta_hint 钳制；9 维分析 + 三维分档评分 + 建议数硬联动；ChapterPlan / RewriteVersion+Index / Annotation；模板解析-覆盖-渲染-校验与上下文组装接口 + Lint 接口 + ChapterNumOf；Character/Organization/Relationship v2 可选字段（全 omitempty 零迁移）+ compat_test 兼容矩阵。
 - **③P0 wire 口径纠偏**：在制品曾把「已回收」**写入口径**定为 `resolved`（`revealed` 降读取别名）——与 handoff §2-3/§4-7 相反，会让统计回收率/lint 计数/章节注入/SaveForeshadows 白名单等 7 类消费方**静默读空**；纠回 `revealed` 写入口径 + 新增 `IsResolvedStatus` 覆盖两套 wire 值并接进 stats / 伏笔 lint（检查·标签·计数）/ create_chapter 注入闸 / analysis 聚合；SaveForeshadows 白名单 3 态→并集 6 态（别名先归一化）。
-- **④规格入库**：`docs/distill/`（01~07 六域 + 09-impl-handoff）入库并在 docs/README 登记；docs/mumu-distill/ 为重复副本未入库。
+- **④规格入库**：`docs/archive/distill/`（01~07 六域 + 09-impl-handoff）入库并在 docs/README 登记；docs/mumu-distill/ 为重复副本未入库。
 - **测试**：Go 全量绿（types 兼容矩阵 + 两套 wire 值新用例 / app 伏笔 Lint 5 类 / stats / analysis）+ vitest 体检 3 例 + spaceBindings 锁 467→468。
 - **门禁**：ci.ps1 全绿（Go 全量 exit 0 / 前端 lint 0 error〔5 既有 warning〕/ vite build 成功 / vitest 345 文件 2994 例全绿 / E 系列守卫 OK / 仓库卫生守卫 OK）、drift OK@646、版本三处 4.278.0；产物=exe 49,379,328B SHA256=E6E17B1B…C9FE1（releases/gaea-v4.278.0.exe + SHA256SUMS-v4.278.0.txt；桌面副本同哈希；冒烟 /api/health 200 过）。
 - **欠账**：六域实施 t2~t7 未开工（规格在库、契约就位）；t1 契约除伏笔体检外暂无消费方；**走查未覆盖创作面壳内真机**（mock 无工程夹具）；观察项=ChapterNumOf 双实现 / stats·narrative 无 owner / docs/mumu-distill 重复副本待删 / **novel api 直取 `window.go.app.App`（`components/novel/api/outlines.ts` 等，mock 模式 console 报 Wails runtime unavailable；生产壳不受影响）**。
@@ -8767,7 +8767,7 @@ App.palette 锚测试改判（openToolTab 签名放宽，语义锚不变）；�
 
 ## 2026-11-22 编程板块·DSH 隔离栈全量升级（core rc.5+9 插件+REA 6.10.1+dsh-wubi 两笔适配）
 
-- 详见 docs/gaea-day-log-2026-11-22.md。要点：DSH core 0.2.2-rc.1→rc.5；dshmarket 1.77.1
+- 详见 docs/archive/gaea-day-log-2026-11-22.md。要点：DSH core 0.2.2-rc.1→rc.5；dshmarket 1.77.1
   （本地 patch 退役）；dsh-wubi 289838c（needle 复验+#13/#18/#35 变体）+c5c76d2（#56/#77
   回退压缩态手术——真机实锤退役不成立，rc.5 原生只恢复输入框不清对话流）；junction 断链
   根修（link spec 与手动 junction 须同批改）；REA 技能 v63/263 同步。
@@ -9144,7 +9144,7 @@ App.palette 锚测试改判（openToolTab 签名放宽，语义锚不变）；�
 - **SHA256**：exe `b0d94b10e1e198bd6bb9d987128e17b4236fc533c457bbc178bb28073b6ec9eb`；ORT `68d0d5f5…`；sherpa-c `408f9ab6…`；sherpa-cxx `dbac55ce…`；zip `30977c6a…`；src zip `cced62fc…`（全文在包内 SHA256SUMS）。
 - **回写**：包版四件已复制回主树 `build/bin`，payload = build/bin = 装机位三处哈希一致。
 - **坑**：`App.tsx` / `office-ui.css` / `wenxue-ui.css` 三处是「同尺寸等长替换」（12→14、10→16），`ops_edit_file` 保留 mtime 导致 git stat 缓存直接漏判——`git add` 也没纳入；`touch` 刷新 mtime 后才入暂存。以后同尺寸编辑完必须 `touch` 或 `git update-index --really-refresh` 复核。
-- **未做**：未 push。主树剩余未提交项均属记忆重建线（`.gaea/AGENTS.md`、`docs/MEMORY_ARCHITECTURE.md`、`docs/README.md`、调研/接续单、`scripts/memhub_realcheck.go`），本批未触碰。
+- **未做**：未 push。主树剩余未提交项均属记忆重建线（`.gaea/AGENTS.md`、`docs/archive/MEMORY_ARCHITECTURE.md`、`docs/README.md`、调研/接续单、`scripts/memhub_realcheck.go`），本批未触碰。
 
 ## 2026-11-29 外观第四轮：Markdown 表格对齐上游列线/表头/斑马（工作树内，未提交）
 
@@ -9941,7 +9941,7 @@ App.palette 锚测试改判（openToolTab 签名放宽，语义锚不变）；�
   归档说明里已注明「顶层找不到的多半在归档目录」）。
 - **没动（待用户点名）**：当日总账（流水记录，无归档先例）；众神殿 / 灵犀 / 语音 / CAD 等仍在迭代或
   有待拍板事项的线的调研文档（索引里单列成「在途与待拍板」「近期落地线的调研与台账」两组）；子目录
-  `docs/distill/`（MuMuAINovel 蒸馏规格，小说板块已退役）与 `docs/snapshots/`（9 月目检截图），
+  `docs/archive/distill/`（MuMuAINovel 蒸馏规格，小说板块已退役）与 `docs/snapshots/`（9 月目检截图），
   索引里已标注现状。
 - **验证**：`node scripts/check-docs.mjs` OK（孤儿 0 / 悬空 0）；41 份全部被 git 识别为重命名；
   40 个被改写文件逐词 diff 均为纯路径替换。
@@ -13298,7 +13298,7 @@ D1 之后按"继续"再推一程，把两件事从"推测"变成"实证"（报�
   context/fleet 族 + DatabaseLibrary 负载假红复跑绿）。装机=干净树 fd9caa06
   构建（exe sha256 3C0CDF4D…，build 11/14 00:57:28），smoke /api/health 200
   （PID 已回收）；坑=gaea_install.ps1 SourceDir 默认主树，工作树装机须显式
-  -SourceDir。详见 docs/gaea-day-log-2026-11-14.md。
+  -SourceDir。详见 docs/archive/gaea-day-log-2026-11-14.md。
 - 打包：`gaea-office-cadtab-20261114-c85a9815` 预览包（六刀全量；PACKAGE-INFO
   +SHA256SUMS 入库 4db1c355，exe/三 DLL/源码包/preview zip/uncommitted 快照
   留盘）；包产物=装机位同源 exe E65681B6…（c85a9815 干净树构建），冒烟 200。
@@ -13611,7 +13611,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **速度总榜**：WHIRL 88~92 ＞ llama b12110 80.1 ＞ strata 42.7；llama 与
   WHIRL 差距收窄到 1.1~1.15x。
 - **装机**：v4.538.0 PID 35608；回滚资产留盘。
-- **文件记录**：`docs/gaea-day-log-2026-11-11.md`（续批 3 节）。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-11.md`（续批 3 节）。
 
 ## 实弹反馈三连修+引擎官方版本检查（v4.537.0 装机）· 2026-11-11（夜）
 
@@ -13630,7 +13630,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
   全 app 套件绿+722 方法+drift OK+modelcenter 119/119。
 - **装机**：v4.537.0（三源 sync）PID 8996；版本检查真机三卡目检挂用户
   （llama/Strata 预期显示有新版本）。
-- **文件记录**：`docs/gaea-day-log-2026-11-11.md`（续批 2 节）。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-11.md`（续批 2 节）。
 
 ## WHIRL 推理引擎接入（第三受管本地引擎，v4.536.0 装机）· 2026-11-11（晚）
 
@@ -13653,7 +13653,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **现场**：WHIRL 安装位 `C:\AI\whirl`；Ornith 19.8GB 按用户令删除；
   whirlfix2 与原件并存（llama 8124 不动）；**真机四关挂用户目检**
   （WHIRL 卡/chat 绑定拉起 ~100 tok/s/@图 vision/idle 收割）。
-- **文件记录**：`docs/gaea-day-log-2026-11-11.md`（续批节）。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-11.md`（续批节）。
 
 ## 代码面卫生小批：knip 尾款清零+天璇退役漏网收口 · 2026-11-11
 
@@ -13673,7 +13673,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
   变化，不装机不发版。
 - **清障**：`.tmp/gaea-voice-588b5ad6` 遗留工作树移除（29 条改动全为
   wails 再生绑定物，核后强删+prune）。
-- **文件记录**：`docs/gaea-day-log-2026-11-11.md`。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-11.md`。
 
 ## 代码面自主批：空间契约漂移刀+REA preflight+版本三源 · 2026-11-10（晚）
 
@@ -13693,7 +13693,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
   同步 app_info.go/versioninfo.rc → 4.535.0。
 - **验证**：tool/builtin/boot 全量+agent space/session+app 定向全绿；
   app 测试须 ucrt64 gcc+三 DLL 进 PATH（0xc0000135 坑）。
-- **文件记录**：`docs/gaea-day-log-2026-11-10.md` 补段。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-10.md` 补段。
 
 ## 办公板块工具治理第一批 · 2026-11-10
 
@@ -13714,7 +13714,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **验证**：tool/builtin/agent/boot/evidence/app 全量绿（app 142.9s 零 FAIL）+
   全树编译+tsc 0+officeTurnProjection 43/43+wails build+冒烟。
 - **D3 止损门四条件全过**；P2–P4 待用户点名。
-- **文件记录**：`docs/gaea-day-log-2026-11-10.md`、`docs/gaea-tool-registry-map-2026-11.md`。
+- **文件记录**：`docs/archive/gaea-day-log-2026-11-10.md`、`docs/gaea-tool-registry-map-2026-11.md`。
 
 ## 语音交互窗口记忆中枢化 · 2026-11-09
 
@@ -15871,7 +15871,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.324.0（2026-09-16）「t6-C2 提示词工坊第二刀：模板包导入导出（content_hash 三态）」
 
-- **来源**：用户指令「继续优化迭代 gaea」。小刀单线主代理直做；规格书 进度计划/gaea-prompt-bundle-t6c2-20260916.md；蒸馏依据 docs/distill/06-prompt-workshop.md §6.4+§11.4。
+- **来源**：用户指令「继续优化迭代 gaea」。小刀单线主代理直做；规格书 进度计划/gaea-prompt-bundle-t6c2-20260916.md；蒸馏依据 docs/archive/distill/06-prompt-workshop.md §6.4+§11.4。
 - **论点**：覆盖表只有一份本地状态——换机/重装无搬运手段、内置升级无对账工具。补全量快照 JSON 包+三态导入（kept/converted/created_or_updated + gaea 三闸 invalid/unknown/duplicate）；对 MuMu 升级=导入真校验（error 跳行不阻断整包）+去重；裁剪=未知键不建行。
 - **落地**：internal/promptstore/bundle.go（ContentHash/SameTemplate canonical/BuildBundle/ImportBundle 零 IO 纯函数）；gaea_prompt_store.go +2 绑定（Export 回 JSON 字符串/Import 三态落盘）；面板顶栏导出（saveExportBlob 双门）/导入（pickFileAsFile 双门+结果 Modal）；mock/契约同步。绑定面 701→703（NovelB +2 显式覆盖表归域——v4.323 同款坑复现即修；play 锁 523→525）。
 - **验收**：Go +4 测试函数（三态矩阵 10 分支+round-trip 内核+回魂 e2e）+前端 +4；tsc -b 零错；vitest 全量 3143 例（1 例环境 flaky 复跑绿）；drift OK@703；产物=exe 50734592B SHA256=5c1b3916518cd268f84ec9dfc6b61a3b3746c7d12f778151c1076736380d0abc（releases+SUMS+桌面副本同哈希；冒烟 200 过）。
@@ -15881,7 +15881,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.323.0（2026-09-16）「t6 提示词工坊首刀：模板可编辑覆盖层（{{name}} 渲染+三级解析+工坊面板）」
 
-- **来源**：用户指令「继续优化迭代 gaea，记得使用子代理」。三线并行子代理（A 引擎纯函数/B handler/C 前端）→ 主代理收口；规格书 进度计划/gaea-prompt-workshop-t6-20260916.md；蒸馏依据 docs/distill/06-prompt-workshop.md。
+- **来源**：用户指令「继续优化迭代 gaea，记得使用子代理」。三线并行子代理（A 引擎纯函数/B handler/C 前端）→ 主代理收口；规格书 进度计划/gaea-prompt-workshop-t6-20260916.md；蒸馏依据 docs/archive/distill/06-prompt-workshop.md。
 - **论点**：20 个 prompts/*.json 只读两层用户改不了；占位符单点硬编码；保存零校验（MuMu §9.3 同型）。裁决={{name}} 统一（旧语法兼容）；V1 只全局覆盖；裁剪云端工坊三表；列表零正文。
 - **落地**：internal/prompt +四元数据字段+RenderPlaceholders+SetOverride 三级解析+Names；新包 promptstore 六规则校验+Upsert 自增；prompts ×20 元数据+2 文件占位符迁移；gaea_prompt_store.go 状态文件+五 App 方法+两装配点挂钩+substituteWordCount 双语法；PromptWorkshopPanel 三区+api/prompt.ts+CreatePage 入口+mock 五档。绑定面 696→701（NovelB +5 显式覆盖表归域；play 锁 518→523）。
 - **验收**：Go +22 测试函数+前端 +12（CreatePage 13/13 零破坏）；tsc -b 零错；ci.ps1 全绿 exit 0（go 130 包+vitest 367 文件 3138 例）；drift OK@701；产物=exe 50754048B SHA256=1a712949e53414c308ae8a14f85de914d95e021b47fc9711f3ae3e880fdcf4d6（releases+SUMS；桌面副本同哈希；冒烟 200 过）。
@@ -16004,7 +16004,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 - **来源**：阶段七规划（docs/archive/gaea-stage7-plan-2026-09.md，2026-09-15 拍板启动）首刀；闭合在册开放增量「记忆质量可评测」（对齐物升级为 BEAM/LongMemEval-V2）。三脑记忆域检索质量此前零量化——记忆不可信则 7.2 技能结晶复用成功率不可测。
 - **落地**：①新包 internal/memoryeval（纯函数+种子语料零外部依赖）：Evaluate（recall@10 门槛 0.8 沿 T5-6 口径+precision 均值）+ParseSet/ResolveSetPath；②三域 runner 全走生产路径：story=纯 Go BM25/work=gaea bm25 Ranker/persona=whisper SQLite FTS 含中文 2-gram LIKE 降级；③经验习得题集 22 题（≥20 达标，LongMemEval-V2「习得经验」方向，查询=未来任务口吻）——7.2 评测基建预置；④种子语料 needle-in-haystack（12+40/12+28/10+20/22），题集与种子 ID 漂移由测试硬断言兜住。
 - **测试**：memoryeval 4 例（解析/数学/结构硬断言/基线软告警——低于门槛只 WARN 不阻断）；既有零改动。
-- **基线**：四域 recall@10 全 1.000（precision 均值 0.433/0.478/0.661/0.727）落档 docs/memory-eval-set.md；评测产出真实发现=persona 泛主语查询淹没（「用户」二字组 LIKE 命中全部事实）——生产弱点记录在档不动引擎。
+- **基线**：四域 recall@10 全 1.000（precision 均值 0.433/0.478/0.661/0.727）落档 docs/archive/memory-eval-set.md；评测产出真实发现=persona 泛主语查询淹没（「用户」二字组 LIKE 命中全部事实）——生产弱点记录在档不动引擎。
 - **门禁**：ci.ps1 全绿（vitest 首跑 ContextView 类 flaky 28 例、全量复跑 356 文件/3064 全过）、零绑定面 drift OK@682、版本四处 4.312.0；产物见 `releases/SHA256SUMS-v4.312.0.txt`。
 - **未做（下刀）**：7.1-2 路由学习（任务级成本归因+建议制改绑）或 7.2-1 演示式录制（无依赖可先行）；闲庭在册清欠（t4-C3 余项/t6/t7/GenerationGate 收口）沿既有列车。
 
@@ -16126,7 +16126,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.297.0（2026-09-14）「伏笔分析驱动自动回收：三级匹配闭环 + 候选清单三层渲染（t1-P2）」
 
-- **来源**：MuMu 蒸馏线 t1 伏笔域第二刀（spec P2 闭环核心）。此前分析侧回收只做「描述精确相等」，候选清单是整包 JSON 直塞 prompt——模型记不住该回填哪个 ID。本刀按 `docs/distill/01-foreshadow-spec.md` §3.3~§3.5/§6.1 把分析侧接上 v2 契约，埋入→回收闭环咬合，零绑定面。
+- **来源**：MuMu 蒸馏线 t1 伏笔域第二刀（spec P2 闭环核心）。此前分析侧回收只做「描述精确相等」，候选清单是整包 JSON 直塞 prompt——模型记不住该回填哪个 ID。本刀按 `docs/archive/distill/01-foreshadow-spec.md` §3.3~§3.5/§6.1 把分析侧接上 v2 契约，埋入→回收闭环咬合，零绑定面。
 - **落地**：①纯函数层（新 `internal/types/foreshadow_match.go`）：WordOverlap（rune 级 2/3-gram Jaccard 加权）+ MatchForeshadowByContent 六策略加权（标题族取最大/关键词/内容相似/引用章/分类/角色 Jaccard 累加，采纳≥0.5 同分取先=最早埋入）；②同步层重写（新 `internal/analysis/foreshadow_sync.go`，消费 `types.ForeshadowHit` 替代旧 ForeshadowAction）：回收三级匹配=精确 ID（查不到禁止回落内容匹配）→内容兜底→跳过不新建；已回收不重置、pending 拒收、hinted/partial 可回收（D15）；埋入两道防重+每章新建≤5+Importance=min(Strength/10,1) 唯一派生+计划章缺失不猜值；SyncResult 完整含 SkippedReasons 六类 Kind（修 MuMu D3 静默跳过）；③候选清单三层渲染（新 `internal/analysis/foreshadow_prompt.go`）：L1 必须回收逐条带「⚠️ 回收时 reference_stable_id 填写」紧邻指令/L2 超期≤5/L3 其他≤10+溢出注记，分层走 ClassifyResolve 唯一入口（D9）；④`prompts/analysis-chapter.json`：foreshadows 换 v2 字段+候选槽位升 P1+伏笔追踪任务指令+三条强约束+ID 追踪自检（spec §6.1）；写入口径仍 revealed，前端零消费零破坏。
 - **测试**：types +4 / analysis 同步 15 例（4 迁移+11 新增，含无效引用不回落关键回归）/ 渲染 4 例（三层/排除口径/折叠上限/空态 D14 截断）。
 - **门禁**：ci.ps1 全绿、drift OK@667（零绑定面）、版本三处 4.297.0；产物见 `releases/SHA256SUMS-v4.297.0.txt`。
@@ -16134,7 +16134,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.293.0（2026-09-14）「伏笔分层注入：按计划回收章调度生成上下文（t1-P1）」
 
-- **来源**：MuMuAINovel 蒸馏线 t1 伏笔域消费方第一刀。契约（6 态并集+计划回收章+注入控制）v4.278.0 已落库但零生成侧消费方；本刀按 `docs/distill/01-foreshadow-spec.md` §4 落分层注入（spec P1），零绑定面。
+- **来源**：MuMuAINovel 蒸馏线 t1 伏笔域消费方第一刀。契约（6 态并集+计划回收章+注入控制）v4.278.0 已落库但零生成侧消费方；本刀按 `docs/archive/distill/01-foreshadow-spec.md` §4 落分层注入（spec P1），零绑定面。
 - **落地**：①纯函数层（新 `internal/types/foreshadow_urgency.go`）：UrgencyLevel（0-3 运行时不落库；D15 修正 partial/hinted 有回收压力；缺计划章不猜值不假超期）+ClassifyResolve 四值+ForeshadowLayerOf 分层唯一入口（L1 必须回收/L2 超期/L3 近期参考/L4 本章计划埋入/L5 无计划兜底〔gaea 扩展：存量无 target_resolve_in 条目保底注入防回归〕）+调度常量唯一声明；②include_in_context=false 全层排除、auto_remind=false 只抑制 L3（D8：L1/L2 硬约束不消隐）、远期不注入；③四层渲染（新 `internal/app/foreshadow_context.go`）替代旧「未回收伏笔（创作约束）」单层：模板对齐 spec §4.2（D14 省略号按长度判断）、L2≤3/L3≤5/总量≤15/整区含标题≤1600 rune、消耗顺序 L1→L2→L3→L4→L5、空层不输出标题、区段头带调度规则约束行；④`resolveTargetChapterNum`（显式/分支父节点/顺延，与 ensureChapterNode 同源复用）；⑤novelcontext 场景圣经分层优先采样（硬约束层带层标注先于参考层；分层逻辑全仓唯 types 一处=D9 消除）；⑥删 docs/mumu-distill 重复副本。
 - **测试**：types +4 / app +7 / novelcontext +1（抓出超期章数负号 bug）/ 既有 context 测试迁移分层口径。
 - **门禁**：ci.ps1 全绿、drift OK@660（零绑定面）、版本三处 4.293.0；产物见 `releases/SHA256SUMS-v4.293.0.txt`。
@@ -16182,7 +16182,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.280.0（2026-09-13）「拆书导入 P1 引擎：大纲反推编排 + Prompt 模板移植 + 输入节稳定序」
 
-- **来源**：续 v4.279.0（t2 P0），本刀落 t2 P1「AI 反推」**引擎层**（规格 `docs/distill/02-book-import.md` §8.2/§3.7/§3.8）；真模型调用编排与预览 UI 下刀接线（本刀零 LLM 依赖、全部可单测）。
+- **来源**：续 v4.279.0（t2 P0），本刀落 t2 P1「AI 反推」**引擎层**（规格 `docs/archive/distill/02-book-import.md` §8.2/§3.7/§3.8）；真模型调用编排与预览 UI 下刀接线（本刀零 LLM 依赖、全部可单测）。
 - **落地**：①反推编排引擎（`internal/bookimport/reconstruct.go`）——具名契约 + 逐字段归一化（rune 截断 / characters type 二元 / **title 与 chapter_number 强制用输入值**）+ **位置对齐**批量归一化（AI 少返/乱序不错章）+ 数量不符**整批回退规则结构**的断言式防线 + 规则兜底逐字对齐规格 + 视角 11 别名归一 + target_words <1000 回落/>3e6 夹取；②`CallJSON` 负反馈重试（期望类型显式 object|array、失败原文截 200 字注入、传输错误不重试、ctx 取消零调用）+ `ExtractJSON` 容忍 markdown 包裹；③新增两个 RTCO 模板 `prompts/book-import-project.json` / `book-import-outline.json`；④**补掉规格点名的引擎缺陷**：`BuildUserPrompt` 原按 Go map 遍历输入节（同模板两次渲染字节不同、长文本无法稳定置尾、前缀缓存无法命中）→ `InputDef` 增 `order`，按 Order 升序 → key 字典序稳定排序，长文本固定置尾。
 - **测试**：`internal/bookimport` +9 例（视角矩阵/字段回落与夹取/位置对齐/截断与 type 归一/兜底取首句/重试提示要素/类型不符报错/传输错误与 ctx 取消/JSON 容错与采样）+`internal/prompt` +2 例（**同模板 20 次渲染字节一致**/order 覆盖 key 序）。
 - **门禁**：ci.ps1 全绿（Go 全量 exit 0 / 前端 lint 0 error〔5 既有 warning〕/ vite build 成功 / vitest 345 文件 2994 例全绿 / E 系列守卫 OK / 仓库卫生守卫 OK）、drift OK@646（零新绑定）、版本三处 4.280.0；产物=exe 49,405,440B SHA256=0F9BF89A…8EF4B（releases/gaea-v4.280.0.exe + SHA256SUMS-v4.280.0.txt；桌面副本同哈希；冒烟 /api/health 200 过）。
@@ -16190,7 +16190,7 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.279.0（2026-09-13）「拆书导入 P0：三级分章 + 5 级编码链（MuMu 蒸馏 t2 首刀）」
 
-- **来源**：续 v4.278.0（t1 共享契约），本刀落 t2「拆书/导入反推」**P0 阶段**（规格 `docs/distill/02-book-import.md` §8.1，纯规则零 AI、可独立验收）。
+- **来源**：续 v4.278.0（t1 共享契约），本刀落 t2「拆书/导入反推」**P0 阶段**（规格 `docs/archive/distill/02-book-import.md` §8.1，纯规则零 AI、可独立验收）。
 - **改前短板**：导入只有强标题正则，识别不到即退化成单章「全文」；编码链缺 utf-8-sig 与 Big5，且 GB18030 解码几乎不报错 + `utf8.Valid` 二次校验**静默放过误判**。
 - **落地**：①新包 `internal/bookimport`（纯规则零 IO）——`Decode` 五级链 + UTF-16 BOM + **候选结果含替换符即判误判续探**（实测 GB18030/GBK 解 Big5 不报错只出乱码）；`Clean` 六步顺序敏感清洗；`Split` 三级切分（强标题存在不叠加弱标题、弱标题需 ≥2 候选、无标题 >5000 字走 3000~5000 窗口取最靠后句读边界）；`tail` 裁剪（5 倍数取整、>50 降 full）；四类告警。②app 接线（委托 + `NovelImportResult` 增 `encoding`/`split_strategy`/`warnings`）。③前端成功文案直显「编码 · 切分策略」+ 告警弹窗。
 - **有意偏离 MuMu**：首标题前 <200 字并入首章（不丢书名/作者）；阈值一律 rune 计数（MuMu 用字节）。
@@ -16200,11 +16200,11 @@ misspell=Excel 函数名）+tsc/vitest 303 绿；exe dfd1db30 冒烟 200 装机 
 
 ## 最新发布：v4.278.0（2026-09-13）「小说域 v2 共享契约落库 + 伏笔一致性体检（含 wire 口径纠偏）」
 
-- **来源**：两条线汇合——①「优化完善gaea」并行池小说线续刀=伏笔一致性 Linter（文风指纹 v4.277.0 已落）；②MuMuAINovel 蒸馏实施线（规格 docs/distill/）由外部团队先落 t1 共享契约后停摆，用户确认后由 Codex 侧接管收口。
+- **来源**：两条线汇合——①「优化完善gaea」并行池小说线续刀=伏笔一致性 Linter（文风指纹 v4.277.0 已落）；②MuMuAINovel 蒸馏实施线（规格 docs/archive/distill/）由外部团队先落 t1 共享契约后停摆，用户确认后由 Codex 侧接管收口。
 - **①伏笔一致性体检**：新 `internal/app/novel_foreshadow_lint_handler.go`（纯函数 5 类确定性检查：ordering / status-mismatch〔partial 豁免〕/ dangling / stale≥10 章〔长线豁免〕/ duplicate）+ 报告 totalChapters/items/planted/hinted/revealed/longTerm/findings；前端 ForeshadowPanel「一致性体检」（概要行 + severity Tag 轻/中/重 + 说明 + 原文条目 + 章节引用，Go 侧 omitempty/null 全防御）；绑定 645→646。
 - **②t1 共享契约落库**（internal/types/）：伏笔并集 6 态 + 计划回收章 + 来源/评分/关联/注入控制 + urgency 显式 must_resolve（MuMu 静默丢弃字段的教训）+ 引用失效禁止回落内容匹配；角色三态章节水位守卫 + 方案 C 职业引用 + 派生 member_count + 亲密/delta_hint 钳制；9 维分析 + 三维分档评分 + 建议数硬联动；ChapterPlan / RewriteVersion+Index / Annotation；模板解析-覆盖-渲染-校验与上下文组装接口 + Lint 接口 + ChapterNumOf；Character/Organization/Relationship v2 可选字段（全 omitempty 零迁移）+ compat_test 兼容矩阵。
 - **③P0 wire 口径纠偏**：在制品曾把「已回收」**写入口径**定为 `resolved`（`revealed` 降读取别名）——与 handoff §2-3/§4-7 相反，会让统计回收率/lint 计数/章节注入/SaveForeshadows 白名单等 7 类消费方**静默读空**；纠回 `revealed` 写入口径 + 新增 `IsResolvedStatus` 覆盖两套 wire 值并接进 stats / 伏笔 lint（检查·标签·计数）/ create_chapter 注入闸 / analysis 聚合；SaveForeshadows 白名单 3 态→并集 6 态（别名先归一化）。
-- **④规格入库**：`docs/distill/`（01~07 六域 + 09-impl-handoff）入库并在 docs/README 登记；docs/mumu-distill/ 为重复副本未入库。
+- **④规格入库**：`docs/archive/distill/`（01~07 六域 + 09-impl-handoff）入库并在 docs/README 登记；docs/mumu-distill/ 为重复副本未入库。
 - **测试**：Go 全量绿（types 兼容矩阵 + 两套 wire 值新用例 / app 伏笔 Lint 5 类 / stats / analysis）+ vitest 体检 3 例 + spaceBindings 锁 467→468。
 - **门禁**：ci.ps1 全绿（Go 全量 exit 0 / 前端 lint 0 error〔5 既有 warning〕/ vite build 成功 / vitest 345 文件 2994 例全绿 / E 系列守卫 OK / 仓库卫生守卫 OK）、drift OK@646、版本三处 4.278.0；产物=exe 49,379,328B SHA256=E6E17B1B…C9FE1（releases/gaea-v4.278.0.exe + SHA256SUMS-v4.278.0.txt；桌面副本同哈希；冒烟 /api/health 200 过）。
 - **欠账**：六域实施 t2~t7 未开工（规格在库、契约就位）；t1 契约除伏笔体检外暂无消费方；**走查未覆盖创作面壳内真机**（mock 无工程夹具）；观察项=ChapterNumOf 双实现 / stats·narrative 无 owner / docs/mumu-distill 重复副本待删 / **novel api 直取 `window.go.app.App`（`components/novel/api/outlines.ts` 等，mock 模式 console 报 Wails runtime unavailable；生产壳不受影响）**。
@@ -17198,7 +17198,7 @@ App.palette 锚测试改判（openToolTab 签名放宽，语义锚不变）；�
 
 ## 2026-11-22 编程板块·DSH 隔离栈全量升级（core rc.5+9 插件+REA 6.10.1+dsh-wubi 两笔适配）
 
-- 详见 docs/gaea-day-log-2026-11-22.md。要点：DSH core 0.2.2-rc.1→rc.5；dshmarket 1.77.1
+- 详见 docs/archive/gaea-day-log-2026-11-22.md。要点：DSH core 0.2.2-rc.1→rc.5；dshmarket 1.77.1
   （本地 patch 退役）；dsh-wubi 289838c（needle 复验+#13/#18/#35 变体）+c5c76d2（#56/#77
   回退压缩态手术——真机实锤退役不成立，rc.5 原生只恢复输入框不清对话流）；junction 断链
   根修（link spec 与手动 junction 须同批改）；REA 技能 v63/263 同步。
@@ -17609,3 +17609,53 @@ App.palette 锚测试改判（openToolTab 签名放宽，语义锚不变）；�
   `scripts\{probe-runtime-center,probe-image-generation,probe-image-fields,analyze-usage-stats}.*`）；
   仓库只增四份 doc 并登记 `docs/README.md`。
 - 门禁：`node scripts/check-docs.mjs` OK（84 份 doc / 孤儿 0 / 悬空 0）。
+
+## 2026-12-06 审计清理批装机 + push 收口（用户令：构建桌面端、装机推送）
+
+- **内容**：全仓代码审计战役 W1+W2 免拍板全清（cutlist 40 刀，绑定面 668→643）+ 三处真缺陷
+  （stdio MCP 连上即死根修 `29e509a0` / guardian 回放 UTF-8 半字截断 `34bc4142` / 侧栏会话表
+  截 10 条 `825ae9de`）+ W2-17 死 CSS 八刀。exe 打自 `9515e03b`（台账）。
+- **构建**：frontend `npm run build` 28.7s → 仓根裸 `wails build -s -ldflags "-s -w" -trimpath`
+  1m07s（ucrt64 gcc + build/bin 前置，主树干净即同提交构建）。
+- **绑定再生成同步 `ac62f363`**：wails build 检出 wailsjs 生成件实质差异 −183/+3（WenxueContext
+  Dna/NodeDetail/Surface 等死方法、GaeaSummaryResult 死类、ProviderView 五死字段）——审计批此前
+  只再生 Go 侧 bindings_*.go，models.ts 与三 B 面按机制只在 wails build 时再生；再生面
+  `tsc -b` 全绿确认无人引用被删名。仅开发面，不入 exe。
+- **冒烟**：`scripts\smoke.ps1` 正式路径，/api/health 200 `{"status":"ok"}`。
+- **装机**：`gaea_install.ps1 -Launch` → `C:\AI\gaea-app` 四件 sha256 与 build/bin 逐一对账一致
+  （gaea.exe `EC59E29B…` / onnxruntime `68D0D5F5…` / sherpa-c-api `7E68A48E…` /
+  sherpa-cxx-api `D4095D10…`）；新 PID 19852（21:20:41）> 构建时刻 21:18:45，INSTALL OK，
+  桌面只余 gaea.lnk。主树构建，build/bin 恒等装机位（回写天然满足）。
+- **push**：`293c982f..ac62f363` 推净，领先清零，工作树干净。
+- **余 = 真机走查**：README「装机前须在真实软件里看」全清单（真麦烟测、配 stdio MCP 实调工具、
+  会话 >10 的工作区恢复排序靠后的会话验子代理/轨迹/编队、死 CSS 各页扫一眼掉样式等）；
+  W3~W5 与 D1–D15 等拍板不动。
+
+## 2026-12-07 工作空间清理批（用户令：清理工作空间、整理文档、删除过时文件）
+
+- **文档归档 28 件**（docs/ 顶层 84→61，守卫绿）：当日总账 18 份（惯例已由 progress.md 接替）、
+  MEMORY_ARCHITECTURE（重建落地后按文首指示移入）、memory-eval-set（配套包已删）、
+  gaea-lingxi-memory-eval（B4 不落地）、CAD 调研+POC（一期收官）、docs/distill/ 9 份（小说板块退役）
+  → `docs/archive/`；`docs/archive/README.md` 新增 2026-12-07 登记表。
+- **数据出仓**：`docs/dsh-context-locale-{,zh-}upstream.txt` → `C:\AI\re\dsh-context\evidence\`
+  （README 总览已登记），archive 两处引用改绝对路径。
+- **.gaea 杂物**：2026-09-27 时代的 verifier 基线四件（baseline-*-verifier.txt×3 + verifier-baseline.md，
+  全仓零引用已核）git rm。
+- **大件回收 ≈20G**（四组+releases 均经用户 AskUserQuestion 拍板）：
+  ① `temp/` 8.0G 全清（engine-upgrade-20261018 5.4G 退役引擎安装堆 Ollama 已 11-04 退役 /
+  pantheon 调研 669M / fleet-walk 563M / boot-impl 314M / edge CDP profile ~400M；用户文档
+  「项目成控管理协议.docx」移仓根保留）；② `.tmp/` 673M 瞬态沙箱全清；③ 废 worktree×22 ~3G
+  （12 pkg-* 已登记快照 + qwen4-llama + 9 孤儿目录 + context-vendor，分支已并回 main 已删；
+  **mnemo-p1 保留**——含状态机退役 §3.12-71~83 共 165 个未提交文件，main 上没有，待令提交/走查；
+  全部先摘 node_modules junction 再删树）；④ 根杂件 ~105M（旧 gaea.exe 92M / ws_probe.exe /
+  outputs / 空 novels / .acl-recovery / .agent-teams / .audit）。
+- **releases/ 18G→7.2G**：2026-11 及更早的根级 exe×5、109 个包目录/zip 的二进制本体、38 个
+  wubigork-*-source.tar.gz 全删；包内入库的 PACKAGE-INFO/SHA256SUMS 身份记录 138 件
+  git checkout 全数保留（「哈希可核对，二进制不再留存」惯例）；12 月包与 archive/ 不动。
+  `releases/README.md` 补 12-07 清理注记（校验和 551 / 说明 734 计数不变）。
+- **坑**：① `sed 's|…\|…|'` 用 `|` 做分隔符时 `\|` 交替失效（day-log 批第一遍全没替换）；
+  ② cmd rmdir 摘 junction 在 Git Bash 引号转换下报语法错，`[IO.Directory]::Delete(path,$false)`
+  可靠；③ pkg-cf422218 / pkg-d3f862a8 的 node_modules 是自含 pnpm 真目录（SYMLINKD 指自身
+  .pnpm）非 junction；④ rm -rf 大批目录会有文件锁残留，二遍全清；⑤ git index.lock 竞态——
+  138 个 checkout 并行 `&` 互相踩锁，串行即过。
+- **门禁**：`node scripts/check-docs.mjs` OK（61 份 doc / 校验和 551 / 说明 734 / exe 20 / 源码包 0）。
