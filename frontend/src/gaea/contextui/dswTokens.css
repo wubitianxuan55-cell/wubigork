@@ -64,6 +64,40 @@ body {
   --dsw-font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   --dsw-radius-md: 10px;
 
+  /* ── trajectoryui（2026-12-07）增量：轨迹视图消费的字体/圆角/状态档 ──
+     名单取自 vendor 8 个 .module.css 的 var() 全集（scripts/sync 报告口径）。 */
+  --dsw-font-family: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --ds-font-family-code: var(--dsw-font-family-mono);
+  --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --dsw-font-xxxs-11: 500 11px/1.4 var(--dsw-font-family);
+  --dsw-font-xxs-12: 400 12px/1.5 var(--dsw-font-family);
+  --dsw-font-xs-13: 400 13px/1.5 var(--dsw-font-family);
+  --dsw-font-xs-strong-13: 600 13px/1.5 var(--dsw-font-family);
+  --dsw-radius-xs: 4px;
+  --dsw-radius-sm: 6px;
+  --dsw-radius-lg: 14px;
+  --dsw-alias-label-caption: var(--gaea-ink-secondary, color-mix(in oklch, currentColor 62%, transparent));
+  --dsw-alias-state-business-secondary: color-mix(in oklch, var(--gaea-accent) 72%, transparent);
+  --dsw-alias-state-business-tertiary: color-mix(in oklch, var(--gaea-accent) 38%, transparent);
+  --dsw-alias-state-error-secondary: color-mix(in oklch, var(--gaea-state-danger) 72%, transparent);
+  --dsw-alias-state-success-secondary: color-mix(in oklch, var(--gaea-state-success) 72%, transparent);
+  --dsw-alias-state-success-tertiary: color-mix(in oklch, var(--gaea-state-success) 38%, transparent);
+  --dsw-alias-state-warn-label: var(--gaea-state-warning);
+  --dsw-alias-state-warn-tertiary: color-mix(in oklch, var(--gaea-state-warning) 38%, transparent);
+  --dsw-alias-button-ghost-active-fill: var(--gaea-surface-highest, color-mix(in oklch, currentColor 12%, transparent));
+  --dsw-alias-scrollbar-bg-l2: var(--gaea-line-soft, color-mix(in oklch, currentColor 14%, transparent));
+  --dsw-alias-scrollbar-hover-l2: var(--gaea-line-strong, color-mix(in oklch, currentColor 20%, transparent));
+  --dsw-alias-markdown-code-block: var(--gaea-surface-high, color-mix(in oklch, currentColor 6%, transparent));
+  --dsw-alias-markdown-citation: var(--gaea-ink-tertiary, color-mix(in oklch, currentColor 55%, transparent));
+  --dsw-alias-border-l2-darkmode-thin: var(--dsw-alias-border-l2);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--dsw-alias-brand-primary);
+  --dsw-elevation-panel: var(--dsw-shadow-lv2, 0 6px 18px color-mix(in oklch, black 10%, transparent));
+  /* 轮次强调色的基（上游 color-mix 蓝 22% 进卡片底）；不接 gaea 色板，保持上游
+     蓝相（十类数据色板同哲学：色相齐整优先）。 */
+  --dsw-static-blue-500: oklch(62% 0.19 260);
+  --dsw-specific-sidebar-fill: var(--gaea-surface-low, var(--gaea-surface-main, canvas));
+  --dsw-alias-trajectory-accent: var(--gaea-accent);
+
   /* ── 数据色（上游图表读 --color-*-500）──
      分类色（系统提示词 / 工具定义 / 用户消息 / 注入 / 技能 / 助手 / 工具结果，加上
      圆环里的思考 / 回复）是上游的十色分类色板：色相两两错开，亮度齐整。亮色下

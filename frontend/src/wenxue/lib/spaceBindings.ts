@@ -343,6 +343,7 @@ export const GAEA_METHOD_FACETS = {
   ContextInsights: "work",
   FamilyEvents: "work",
   Trajectory: "work",
+  TrajectoryEvents: "work",
   AgentNetwork: "work",
   Balance: "work",
   Jobs: "work",

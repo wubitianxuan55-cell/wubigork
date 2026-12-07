@@ -63,6 +63,8 @@ import type {
   TaskTemplate,
   TaskView,
   Trajectory,
+  TrajectoryEventsPage,
+  TrajectoryEventsQuery,
   UnifiedSearchView,
   UpdateInfo,
   VerdictView,
@@ -167,6 +169,11 @@ export interface CoreBindings {
   // 单元素数组可选（Go 变参 → JS 数组，与 TaskList 同形态）：[path]=按该
   // 会话读取（UI 会话切换语义）；缺省/[]=内核当前会话。
   Trajectory(sessionPath: string): Promise<Trajectory>;
+  // TrajectoryEvents 返回会话日志的条目分页（上游 dsh-client-ui-trajectory
+  // 适配数据源，2026-12-07）：不经折叠，trajectoryui/adapter 条目级直译。
+  // query 三模式：缺省=语义尾窗（按非增量条目计页宽）；beforeIndex 向更旧
+  // 翻页；afterIndex 增量追平。游标是日志下标；页带绝对轮/步号基数。
+  TrajectoryEvents(sessionPath: string, query: TrajectoryEventsQuery): Promise<TrajectoryEventsPage>;
   // AgentNetwork 返回会话的 Agent 网络（主 agent 根 + 子代理树）。sessionPath
   // 语义同 Trajectory。
   AgentNetwork(sessionPath: string): Promise<AgentNetwork>;

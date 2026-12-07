@@ -204,6 +204,8 @@ export function WenxueToolSurface():Promise<app.ToolSurfaceView>;
 
 export function WenxueTrajectory(arg1:string):Promise<trajectory.Trajectory>;
 
+export function WenxueTrajectoryEvents(arg1:string,arg2:trajectory.EventsQuery):Promise<trajectory.EventsPage>;
+
 export function WenxueUnarchiveSession(arg1:string):Promise<string>;
 
 export function WenxueVerifyRecord(arg1:string):Promise<evidence.Verdict>;

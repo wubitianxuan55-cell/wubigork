@@ -113,6 +113,7 @@ func (b *WenxueB) WenxueSubagentSteer(sessionPath string, ref string, prompt str
 func (b *WenxueB) WenxueSwitchWorkspace(path string) string { return b.a.WenxueSwitchWorkspace(path) }
 func (b *WenxueB) WenxueToolSurface() ToolSurfaceView { return b.a.WenxueToolSurface() }
 func (b *WenxueB) WenxueTrajectory(sessionPath string) (trajectory.Trajectory, error) { return b.a.WenxueTrajectory(sessionPath) }
+func (b *WenxueB) WenxueTrajectoryEvents(sessionPath string, query trajectory.EventsQuery) (trajectory.EventsPage, error) { return b.a.WenxueTrajectoryEvents(sessionPath, query) }
 func (b *WenxueB) WenxueUnarchiveSession(path string) (string, error) { return b.a.WenxueUnarchiveSession(path) }
 func (b *WenxueB) WenxueVerifyRecord(id string) (evidence.Verdict, error) { return b.a.WenxueVerifyRecord(id) }
 func (b *WenxueB) WenxueWorkspaceUploadAbort(token string) error { return b.a.WenxueWorkspaceUploadAbort(token) }

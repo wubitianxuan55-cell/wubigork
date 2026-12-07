@@ -610,6 +610,10 @@ func (a *App) WenxueTrajectory(sessionPath ...string) (trajectory.Trajectory, er
 	return a.GaeaTrajectory(a.wenxueSessionPathArg(sessionPath)...)
 }
 
+func (a *App) WenxueTrajectoryEvents(sessionPath string, query trajectory.EventsQuery) (trajectory.EventsPage, error) {
+	return a.GaeaTrajectoryEvents(sessionPath, query)
+}
+
 func (a *App) WenxueAgentNetwork(sessionPath ...string) (trajectory.AgentNetwork, error) {
 	return a.GaeaAgentNetwork(a.wenxueSessionPathArg(sessionPath)...)
 }

@@ -48,7 +48,7 @@ import { ContextViewSwitch } from "./components/ContextViewSwitch";
 import { InsightsSwitch } from "./components/InsightsSwitch";
 import { FleetSwitch } from "./components/FleetSwitch";
 import { ContextModal, ContextPill } from "./components/ContextModal";
-import { TrajectoryView } from "./components/TrajectoryView";
+import { TrajectorySwitch } from "./components/TrajectorySwitch";
 import { SubagentThread } from "./components/SubagentThread";
 import { SubagentCatalogButton } from "./components/SubagentCatalogButton";
 import { FilePreview } from "./components/FilePreview";
@@ -966,7 +966,7 @@ export default function App() {
                         </GenuiActionProvider>
                       </GenuiScopeProvider>
                     )}
-                    {chatTab === "trajectory" && <TrajectoryView running={state.running} sessionPath={currentSessionPath ?? undefined} />}
+                    {chatTab === "trajectory" && <TrajectorySwitch running={state.running} sessionPath={currentSessionPath ?? undefined} />}
                     {chatTab === "context" && (
                       <ContextViewSwitch
                         running={state.running}

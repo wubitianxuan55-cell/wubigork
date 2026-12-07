@@ -14,6 +14,7 @@
     "src/genui/index.ts",
     "src/gaea/icons.ts",
     "src/gaea/contextui/vendor/**",
+    "src/gaea/trajectoryui/vendor/**",
     "src/genui/vendor/**",
     "public/**",
     "wailsjs/**"

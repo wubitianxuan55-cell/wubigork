@@ -105,3 +105,40 @@ export interface TrajectoryUsage {
   cacheMissTokens?: number;
   reasoningTokens?: number;
 }
+
+// ─── 日志条目分页（上游 dsh-client-ui-trajectory 适配数据源，2026-12-07）──
+// 与 gaea 板同形（gaea/lib/types/trajectory.ts 是口径说明的正本）。
+
+export interface TrajectoryLogEntry {
+  seq: number;
+  /** Unix 秒（Go 写端口径；adapter 直译时 ×1000 转上游 ms）。 */
+  ts: number;
+  kind: string;
+  space?: string;
+  payload: unknown;
+}
+
+// 分页查询：缺省=尾窗；beforeIndex>0 向更旧翻页；afterIndex>0 增量追平。
+// 游标是日志下标不是 seq。limit 按「非增量条目」计。
+export interface TrajectoryEventsQuery {
+  beforeIndex?: number;
+  afterIndex?: number;
+  limit?: number;
+}
+
+export interface TrajectoryEventsPage {
+  entries: TrajectoryLogEntry[];
+  /** 尾窗/翻页=仍有更旧条目；增量=仍有更新条目未取。 */
+  hasMore: boolean;
+  /** 本页首/末条在日志中的下标（-1=空页）。增量下一游标=endIndex+1。 */
+  startIndex: number;
+  endIndex: number;
+  /** 日志末条下标（-1=空日志）；比上次小=日志被改写，应整窗重建。 */
+  logEndIndex: number;
+  /** 页首之前已出现的 turn_started 数（页内首个未闭合轮的绝对轮号）。 */
+  turnBase: number;
+  /** 该轮内页首之前已出现的 request_header 数。 */
+  stepBase: number;
+  /** 页首是否落在一个尚未 turn_done 的轮内。 */
+  turnOpen: boolean;
+}

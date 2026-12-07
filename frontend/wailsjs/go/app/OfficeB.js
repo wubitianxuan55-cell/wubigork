@@ -802,6 +802,10 @@ export function GaeaTrajectory(arg1) {
   return window['go']['app']['OfficeB']['GaeaTrajectory'](arg1);
 }
 
+export function GaeaTrajectoryEvents(arg1, arg2) {
+  return window['go']['app']['OfficeB']['GaeaTrajectoryEvents'](arg1, arg2);
+}
+
 export function GaeaUnarchiveSession(arg1) {
   return window['go']['app']['OfficeB']['GaeaUnarchiveSession'](arg1);
 }

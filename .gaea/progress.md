@@ -17672,3 +17672,107 @@ App.palette 锚测试改判（openToolTab 签名放宽，语义锚不变）；�
 - **装机**：`gaea_install.ps1 -Launch` → INSTALL OK，四件 sha256 打印；exe `AD43401755D8…` 装机位与 build/bin 独立复核一致；新 PID 47352（11:50:55）> 构建时刻 11:50:31，桌面只余 gaea.lnk。
 - **.git 9.8G**：用户令暂时保留（gc/filter-repo 均未跑；filter-repo 涉已推送远端历史，README P2-3 注明须单独拍板）。
 - **余**=真机走查；本地领先远端 15 笔未 push。
+
+## 2026-12-07 轨迹标签上游化批（用户令：上游轨迹插件挂载替换自研模仿版）
+
+- **上游**：`dsh-client-ui-trajectory`（用户指认最新线 `dsh-v0.2.3-alpha.4`，commit
+  da0d9842）+ ui-conversation 引擎闭包 + client store + util-values，四根整体 vendor
+  （77 文件/824KB）进 `frontend/src/gaea/trajectoryui/vendor/`；sync 脚本
+  `scripts/sync-dsh-trajectory.mjs` 用 `git archive` 从 `C:/AI/re/deepseek-harness`
+  对象库抽取（checkout 不动）。出处+sha256 在 `vendor/UPSTREAM.json`。
+- **数据源升级（用户令「降级能补尽补」）**：弃用 fold 投影，新增原始条目绑定
+  `GaeaTrajectoryEvents`/`WenxueTrajectoryEvents`（beforeSeq/limit 尾窗分页，
+  `trajectory.SliceEvents` 纯函数+单测）；adapter `events.ts` 条目级直译成上游
+  SessionEvent 流——TTFT/解码分段/run_code schema 高亮/重试/模型/流式 delta
+  全点亮，降级仅剩图片缩略（需 renderSlot 注册）与轮询刷新两条。
+- **结构**：shim 8 文件（含 cordis Service 基类升级、primitives 增量共享）+
+  adapter 三件套（events/feed/host）+ `TrajectoryMount` + 两板 `TrajectorySwitch`
+  换挂 App.tsx；旧 `TrajectoryView.tsx`×2+测试删除，六份 locale 各删 32 个
+  `trajectory.*` 键（共 192）；Go fold 包保留（BrowserPanel/agentnet 同族消费）。
+- **接线坑**：①vite 对象 alias 前缀匹配按插入序——`primitives` root 键排前吞掉
+  `/client` 键（dev 挂载 TypeError）；②上游 0.2.3 引擎要 `sessions.retainInfo`
+  与 ctx **属性访问**（`ctx.locale.register` 非 get）；③ immer/diff/react-virtual
+  是 pnpm 工程，npm i 装不进——须 pnpm install；④ appearance 架构门扫 module.css
+  颜色字面量，vendor 加 trajectoryui 豁免（architecture.test.ts:21）。
+- **门禁**：tsc 双门（trajectoryui 项目 + `tsc -b`）绿；drift/死绑定绿；
+  knip 绿（vendor 豁免入 knip.json）；vitest trajectoryui 12/12 + 全量
+  4847/4847（唯一红=上述架构门）；`npm run build` 41s 绿；`go build`/绑定
+  完备性/切片单测绿。
+- **余**=真机走查（两板轨迹 tab 对照装机 DSH：轮次/调用折叠、时间轴 Overview
+  TTFT 拖拽、run_code 高亮、检查器 token/时长）；提交待令。
+- **打包装机**（用户令「构建桌面端」）：孤儿进程零 → frontend build 27.4s →
+  裸 `wails build -s -ldflags "-s -w" -trimpath` 34.6s（PATH=build/bin+ucrt64
+  双前置 / CGO_ENABLED=1 / CC 绝对路径）→ smoke 200 `{"status":"ok"}` →
+  `gaea_install.ps1 -Launch` INSTALL OK：exe `6EEA5A97C6C8…` 装机位与 build/bin
+  独立复核一致；新 PID 39208（20:27:43）> 构建时刻 20:27:28，桌面只余 gaea.lnk。
+
+## 2026-12-07 轨迹标签上游化·返工批（用户令：「上个会话做出来的根本不能用」）
+
+- **上一批装机版（PID 39208）不可用的根因**：adapter 直译出的事件不合上游契约——
+  ① `assistant/message` 缺 `message.source`，`finalNode` 读 `provider` 即抛；
+  ② 用户消息 content 给了字符串而非块数组（`content.filter is not a function`）；
+  ③ 尾窗按原始行数取 500 条，97% 是流式增量的真实日志里取不到完整的轮与步；
+  另查出工具 schema 形状、子代理缺 `rootCallId`、`turn/end` reason 形状、工具行
+  必须挂在助手消息的 tool-call 块下等。上一批只过 jsdom 单测，未在真软件里看过。
+- **重做（数据面）**：Go `trajectory.PageEvents` 取代 `SliceEvents`——页宽按
+  「非增量条目」计（800/页，可放大到 12000）、页内合并连续同类增量、请求头
+  system/tools 逐字节去重（增量页以页首之前的请求头为基准）、轮/步号取日志绝对值
+  （`turnBase/stepBase/turnOpen`）、游标改日志下标（真实日志有重复 seq）、页首
+  向更旧对齐到轮起点。
+- **重做（前端）**：`events.ts` 改为有状态直译器 `TrajectoryTranslator`（工具调用
+  并入助手消息、在请求头/回合结束处合成 `step/end`、系统提示走上游
+  `system/message` 原生路径、重试留在同一步、用量拆成上游的互斥桶）；
+  `feed.ts` 改「尾窗 replace + 增量 append」（`tick(running)` 单一入口，运行边沿
+  整窗重建、静止态幂等收尾、取数失败记 `state.error` 并自动重试）；`host.ts`
+  视图 props 装配时绑定一次 hook；mount 加错误条与空会话态；两板 Switch 改
+  `fetchPage(path, query)`；浏览器 mock 数据源 `testing/mockLog.ts`。
+- **返工中逮到的第二个「空白」真凶**：选择器桥 `useSyncExternalStoreWithSelector`
+  移植版闭包了渲染期那次读数——数据在挂载之后到达时 React 判定「没变」放弃
+  重渲染，视图停在激活瞬间的空快照上。改为每次现读源快照。
+- **门禁**：tsc 双门（trajectoryui 项目 + `tsc -b`）绿；eslint（改动文件）、knip、
+  绑定 drift 绿；vitest 全量 515 文件 / 4876 例绿（trajectoryui 41 例含真 vendored
+  引擎快照断言与两板 Switch）；`go build ./...`、vet、trajectory 包测试、绑定
+  完备性测试绿。`gen_bindings` 三段模式互斥（缺省门面 / `-legacy-ts` /
+  `-signatures-ts` 须各跑一次）。
+- **打包装机**：孤儿进程零 → frontend `npm run build` 43.7s → 裸
+  `wails build -s -ldflags "-s -w" -trimpath` 26.7s（PATH=build/bin+ucrt64 双前置 /
+  CGO_ENABLED=1 / CC 绝对路径）→ smoke 200 `{"status":"ok"}` →
+  `gaea_install.ps1 -Launch` INSTALL OK：exe `FDA7E50D71F4…` 装机位与 build/bin
+  一致；新 PID 50340（22:43:45）> 构建时刻 22:42:10。
+- **真机实看（办公板，会话「按投标清单重新测算成本」）**：账本出行——请求行
+  （#158/#159…）、工具行（参数+结果，失败结果红色标出）、时间轴总览三泳道、
+  轮次分组（含「轮次之间」首条系统提示）、更早历史加载到会话开头；检查器对
+  请求行（请求计时：总时长/首 token 延迟/吞吐量/Token）与工具行（参数、结果）
+  都出内容。
+- **未在真机验**：文学板、暗色、运行中回合的实时追加（需真发消息，未做）、
+  损坏日志的错误条。已知存量问题：`D:/新工作/2631太化南厂/.gaea/sessions/work/
+  20261201-034803.317395800-gaea.gaea-log.jsonl` 自 12-01 20:35 起内容是某次探针
+  的文本输出（非 JSON，57 行），该会话日志已损坏，本批未动。
+- **记录偏差**：`approval_auto` 不再单独成行（见 trajectoryui/README.md）。
+- **余**=提交待令（整批未提交）。
+
+## 2026-12-07 轨迹标签·线框提亮 + 换会话锚点（用户令：「UI效果差一点，就是线框过于暗淡」）
+
+- **线框**：上游账本全是 0.5px 发丝线，`dswTokens.css` 桥到 gaea 线色是 8/12/18/24%，
+  浅色底上行分隔线几乎看不见。只在 `mount/trajectory-view-shim.css` 的 `.traj-up` 内把
+  `--dsw-alias-border-l1..l4` 上调到 20/28/34/40%（`l2-darkmode-thin` 跟 l2），vendor
+  未动、上下文页不受影响。真机实看（天青主题）：行分隔线、轮头线、「加载更早的历史」
+  分隔线、时间线下沿可见。暗色未看。
+- **换会话后账本落在第 1 轮**（线框装机后实看逮到）：轨迹页开着「(新会话)」时切到长
+  会话，账本停在会话开头并连触自动「加载更早」。**根因**：host 的会话快照没给上游
+  `openState`，上游表格于是在数据到达前就初始化了滚动位置，数据来了停在顶部。修：
+  `feed` 新建起报 `opening`，首开成功/失败后清除（整窗重建/加载更旧不报），host 映射
+  成 `openState='loading'`——表格先出「正在加载轨迹…」，数据到位才初始化滚动。连带
+  修 `mount` 的 `<Body>` 补 `key`（会话×语言）：上游视图的滚动锚点/最近 50 节点窗/
+  搜索词是实例态，换会话须重挂载（回归测试：去掉 key 则搜索词被带进新会话）。
+  **弯路**：先误判根因为缺 key 并装机（PID 36452），真机复验仍落第 1 轮；期间又把
+  loading 改动当「超范围」撤掉，复验证明它才是修法后放回。
+- **真机**：装机后在轨迹页切到「按投标清单重新测算成本」，a11y 读到加载态 → 账本
+  渲染行为第 11–12 轮 / 请求 #162–#176（最新）；上一版同一操作渲染的是第 1 轮。
+  未拿到该瞬间的截图（用户同时在操作，随即停止介入）。
+- **门禁**：tsc 双门、eslint、trajectoryui+两板 Switch 42 例绿（本批未新增测试）。
+- **装机**：PID 19784（23:22:59）> 构建 23:22:42，exe `70E6D356F37C0F6E…`，smoke 200。
+  中间两版已被替换：PID 26368（仅线框，exe `9EF1807A…`）、PID 36452（线框+key，
+  exe `B16FF477…`）。
+- **遗留**：新建空会话的轨迹页是一张空表（无提示语）；文学板/暗色/实时追加/错误条
+  仍未验；提交待令。

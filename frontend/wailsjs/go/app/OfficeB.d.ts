@@ -414,6 +414,8 @@ export function GaeaToolSurface():Promise<app.ToolSurfaceView>;
 
 export function GaeaTrajectory(arg1:string):Promise<trajectory.Trajectory>;
 
+export function GaeaTrajectoryEvents(arg1:string,arg2:trajectory.EventsQuery):Promise<trajectory.EventsPage>;
+
 export function GaeaUnarchiveSession(arg1:string):Promise<string>;
 
 export function GaeaUnifiedSearch(arg1:string,arg2:number,arg3:string):Promise<app.UnifiedSearchView>;

@@ -29,6 +29,41 @@ const CTX_DEFINES = {
 }
 
 const SHIM_ALIAS = {
+  // ── trajectoryui（dsh-client-ui-trajectory + 引擎，2026-12-07）──
+  // vite 对象 alias 是「前缀匹配 + 按插入序」，长键必须排在 root 键之前。
+  '@deepseek-ai/dsh-client-ui-primitives/client': fileURLToPath(new URL('./src/gaea/contextui/shim/primitives.tsx', import.meta.url)),
+  '@deepseek-ai/dsh-client-ui-conversation/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/conversationClient.ts', import.meta.url)),
+  '@deepseek-ai/dsh-api-session-controller/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/apiSessionController.ts', import.meta.url)),
+  '@deepseek-ai/dsh-client-ui-slots/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/uiSlots.ts', import.meta.url)),
+  '@deepseek-ai/dsh-client-locale/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/localeModule.ts', import.meta.url)),
+  '@deepseek-ai/dsh-client-ui-session/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/uiSessionModule.ts', import.meta.url)),
+  '@deepseek-ai/dsh-client-ui-renderer/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/uiRendererModule.ts', import.meta.url)),
+  '@deepseek-ai/dsh-session/types': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/sessionTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-session': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/sessionTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-attachment': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/attachment.ts', import.meta.url)),
+  '@deepseek-ai/dsh-llm/assistant-stream': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/llmAssistantStream.ts', import.meta.url)),
+  '@deepseek-ai/dsh-llm/message': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/llmMessage.ts', import.meta.url)),
+  '@deepseek-ai/dsh-llm/types': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/llmTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-llm': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/llmTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-util-crypto': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/utilCrypto.ts', import.meta.url)),
+  '@deepseek-ai/dsh-agent/types': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-api-gateway/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-api-workspace-controller/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-brand': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-client-file-upload/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-client-ui-layout/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-commands/types': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-compaction/types': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-llm-retry/types': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-tool-registry-ptc/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-tool-registry-ptc': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-tool-todo/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-tools': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  '@deepseek-ai/dsh-workspace/types': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/miscTypes.ts', import.meta.url)),
+  // 运行时真身（vendored 上游包，非桩）。
+  '@deepseek-ai/dsh-client-store': fileURLToPath(new URL('./src/gaea/trajectoryui/vendor/store/src/index.ts', import.meta.url)),
+  '@deepseek-ai/dsh-util-values': fileURLToPath(new URL('./src/gaea/trajectoryui/vendor/util-values/src/index.ts', import.meta.url)),
+  // ── contextui（dsh-context）既有面（root 键在其 /sub 键之后）──
   '@deepseek-ai/dsh-client-ui-primitives': fileURLToPath(new URL('./src/gaea/contextui/shim/primitives.tsx', import.meta.url)),
   '@deepseek-ai/dsh-util-workspace-path': fileURLToPath(new URL('./src/gaea/contextui/shim/workspacePath.ts', import.meta.url)),
   '@deepseek-ai/dsh-session-projection/types': fileURLToPath(new URL('./src/gaea/contextui/shim/sessionProjection.ts', import.meta.url)),

@@ -16,7 +16,7 @@
 //（v4.285），argc 按收窄后的门面形参计；variadic=true 的名字契约测试按
 // 「至少 argc-1 个」放宽。
 //
-// 共 643 名（原生变参 19 名已收窄标注）。
+// 共 645 名（原生变参 19 名已收窄标注）。
 
 export const bindingSignatures = {
   AddCustomEngine: { argc: 3, variadic: false, params: "name string, baseURL string, apiKey string" },
@@ -341,6 +341,7 @@ export const bindingSignatures = {
   GaeaToolFace: { argc: 0, variadic: false, params: "" },
   GaeaToolSurface: { argc: 0, variadic: false, params: "" },
   GaeaTrajectory: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
+  GaeaTrajectoryEvents: { argc: 2, variadic: false, params: "sessionPath string, query trajectory.EventsQuery" },
   GaeaUnarchiveSession: { argc: 1, variadic: false, params: "path string" },
   GaeaUnifiedSearch: { argc: 3, variadic: true, params: "query string, topN int, scope string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
   GaeaUnpinMaterial: { argc: 1, variadic: false, params: "rel string" },
@@ -640,6 +641,7 @@ export const bindingSignatures = {
   WenxueSwitchWorkspace: { argc: 1, variadic: false, params: "path string" },
   WenxueToolSurface: { argc: 0, variadic: false, params: "" },
   WenxueTrajectory: { argc: 1, variadic: true, params: "sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
+  WenxueTrajectoryEvents: { argc: 2, variadic: false, params: "sessionPath string, query trajectory.EventsQuery" },
   WenxueUnarchiveSession: { argc: 1, variadic: false, params: "path string" },
   WenxueVerifyRecord: { argc: 1, variadic: false, params: "id string" },
   WenxueWorkspaceUploadAbort: { argc: 1, variadic: false, params: "token string" },
@@ -664,5 +666,5 @@ export const bindingSignatures = {
   WhisperWeixinStatus: { argc: 0, variadic: false, params: "" },
 } as const;
 
-// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 643。
-export const bindingSignatureCount = 643;
+// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 645。
+export const bindingSignatureCount = 645;

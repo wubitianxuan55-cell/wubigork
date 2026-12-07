@@ -13,6 +13,8 @@ import { delay, emitUpdater } from "./shared";
 import { switchWorkspace } from "./state";
 import type { MakeMockState } from "./state";
 import type { ContextInsightsView } from "../types/context";
+import type { TrajectoryEventsQuery } from "../types";
+import { mockTrajectoryEvents } from "../../../gaea/trajectoryui/testing/mockLog";
 
 // mock 空间 profile（浏览器演示态）：模块级状态支撑 GaeaSpaceProfileSet 编辑
 // 闭环；真机的 ResolveModel 校验在 Go 侧，演示态非空即收。
@@ -30,7 +32,7 @@ type CoreMethods = Pick<
   | "WenxuePrivacyOverview" | "WenxuePrivacySetPin" | "WenxuePrivacyUnlock"
   | "WenxuePrivacyLock" | "WenxuePrivacySetMaskOnBlur" | "WenxuePrivacySetBookHidden"
   | "GaeaSpaceList" | "GaeaSpaceActive" | "GaeaSpaceActivate" | "GaeaSpaceProfiles" | "GaeaSpaceProfileSet"
-  | "ContextUsage" | "ContextHeaders" | "ContextView" | "ContextCommands" | "ContextConversationPage" | "Trajectory" | "AgentNetwork" | "Jobs" | "ContextInsights" | "FamilyEvents"
+  | "ContextUsage" | "ContextHeaders" | "ContextView" | "ContextCommands" | "ContextConversationPage" | "Trajectory" | "TrajectoryEvents" | "AgentNetwork" | "Jobs" | "ContextInsights" | "FamilyEvents"
   | "GaeaBrowserObserve" | "GaeaSubagentContextView"
   | "Meta" | "Commands" | "Capabilities"
   | "AddMCPServer" | "RemoveMCPServer" | "RetryMCPServer" | "SetMCPServerEnabled"
@@ -476,6 +478,11 @@ export function buildCore(s: MakeMockState): CoreMethods {
           { seq: 31, kind: "compact", ts: 1750000100, compact: { trigger: "manual", summary: "轮间压缩：旧内容已归档" } },
         ],
       };
+    },
+    async TrajectoryEvents(_sessionPath: string, query: TrajectoryEventsQuery) {
+      // 浏览器开发 mock：一份与真实日志同形的小会话（两板共用 trajectoryui
+      // 的 mockLog），分页语义同 Go PageEvents。
+      return mockTrajectoryEvents(query);
     },
     async AgentNetwork(_sessionPath?: string) {
       // 浏览器开发 mock：主 agent + 两个子代理（一完成一运行），运行中的

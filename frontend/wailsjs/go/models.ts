@@ -8595,6 +8595,26 @@ export namespace routesuggest {
 
 export namespace session {
 	
+	export class LogEntry {
+	    seq: number;
+	    ts: number;
+	    kind: string;
+	    space?: string;
+	    payload: number[];
+	
+	    static createFrom(source: any = {}) {
+	        return new LogEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.seq = source["seq"];
+	        this.ts = source["ts"];
+	        this.kind = source["kind"];
+	        this.space = source["space"];
+	        this.payload = source["payload"];
+	    }
+	}
 	export class TokenStats {
 	    promptTokens: number;
 	    completionTokens: number;
@@ -8992,6 +9012,66 @@ export namespace trajectory {
 	        this.turn = source["turn"];
 	        this.updatedAt = source["updatedAt"];
 	        this.touches = source["touches"];
+	    }
+	}
+	export class EventsPage {
+	    entries: session.LogEntry[];
+	    hasMore: boolean;
+	    startIndex: number;
+	    endIndex: number;
+	    logEndIndex: number;
+	    turnBase: number;
+	    stepBase: number;
+	    turnOpen: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new EventsPage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.entries = this.convertValues(source["entries"], session.LogEntry);
+	        this.hasMore = source["hasMore"];
+	        this.startIndex = source["startIndex"];
+	        this.endIndex = source["endIndex"];
+	        this.logEndIndex = source["logEndIndex"];
+	        this.turnBase = source["turnBase"];
+	        this.stepBase = source["stepBase"];
+	        this.turnOpen = source["turnOpen"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class EventsQuery {
+	    afterIndex: number;
+	    beforeIndex: number;
+	    limit: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new EventsQuery(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.afterIndex = source["afterIndex"];
+	        this.beforeIndex = source["beforeIndex"];
+	        this.limit = source["limit"];
 	    }
 	}
 	export class FamilyAgentRow {

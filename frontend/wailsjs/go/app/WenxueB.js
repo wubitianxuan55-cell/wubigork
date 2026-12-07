@@ -394,6 +394,10 @@ export function WenxueTrajectory(arg1) {
   return window['go']['app']['WenxueB']['WenxueTrajectory'](arg1);
 }
 
+export function WenxueTrajectoryEvents(arg1, arg2) {
+  return window['go']['app']['WenxueB']['WenxueTrajectoryEvents'](arg1, arg2);
+}
+
 export function WenxueUnarchiveSession(arg1) {
   return window['go']['app']['WenxueB']['WenxueUnarchiveSession'](arg1);
 }

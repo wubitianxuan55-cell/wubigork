@@ -221,6 +221,7 @@ func (b *OfficeB) GaeaTaskTemplates() []TaskTemplate { return b.a.GaeaTaskTempla
 func (b *OfficeB) GaeaToolFace() ToolFaceView { return b.a.GaeaToolFace() }
 func (b *OfficeB) GaeaToolSurface() ToolSurfaceView { return b.a.GaeaToolSurface() }
 func (b *OfficeB) GaeaTrajectory(sessionPath string) (trajectory.Trajectory, error) { return b.a.GaeaTrajectory(sessionPath) }
+func (b *OfficeB) GaeaTrajectoryEvents(sessionPath string, query trajectory.EventsQuery) (trajectory.EventsPage, error) { return b.a.GaeaTrajectoryEvents(sessionPath, query) }
 func (b *OfficeB) GaeaUnarchiveSession(path string) (string, error) { return b.a.GaeaUnarchiveSession(path) }
 func (b *OfficeB) GaeaUnifiedSearch(query string, topN int, scope string) (UnifiedSearchView, error) { return b.a.GaeaUnifiedSearch(query, topN, scope) }
 func (b *OfficeB) GaeaUnpinMaterial(rel string) []FileSearchHit { return b.a.GaeaUnpinMaterial(rel) }

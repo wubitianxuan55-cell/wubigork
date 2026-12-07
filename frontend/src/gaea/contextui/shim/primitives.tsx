@@ -15,6 +15,7 @@ import {
   CheckSquareOutlined,
   ClockCircleOutlined,
   CloseOutlined,
+  CodeOutlined,
   ColumnWidthOutlined,
   CopyOutlined,
   DashboardOutlined,
@@ -24,7 +25,9 @@ import {
   FileOutlined,
   FolderOpenOutlined,
   GlobalOutlined,
+  MenuUnfoldOutlined,
   PlusOutlined,
+  RightOutlined,
   RobotOutlined,
   SearchOutlined,
   SettingOutlined,
@@ -34,6 +37,7 @@ import {
   ThunderboltOutlined,
   UnorderedListOutlined,
   UpOutlined,
+  UserOutlined,
   VerticalRightOutlined,
 } from '@ant-design/icons'
 
@@ -81,6 +85,63 @@ export const IconRightUpOutlineRegular = makeIcon(ExportOutlined)
 export const IconChecklistOutlineRegular = makeIcon(CheckSquareOutlined)
 export const IconQueueOutlineRegular = makeIcon(BarsOutlined)
 export const IconUsersOutlineRegular = makeIcon(TeamOutlined)
+// trajectoryui 缺口（2026-12-07）：轨迹表格/工具栏消费的图标与工具函数。
+export const IconChevronRightOutlineRegular = makeIcon(RightOutlined)
+export const IconCodeOutlineRegular = makeIcon(CodeOutlined)
+export const IconWrapLinesOutlineRegular = makeIcon(MenuUnfoldOutlined)
+export const IconSettingsOutlineRegular = makeIcon(SettingOutlined)
+export const IconUserOutlineRegular = makeIcon(UserOutlined)
+
+/** 上游 FileTypeIcon.tsx:118 的 basename 口径（两种路径分隔符都认）。 */
+function shimBasename(p: string): string {
+  return p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1)
+}
+
+/** 上游 primitives fileExtension 原样拷贝（dsh-v0.2.3-alpha.4）：末段后缀，不含点。 */
+export function fileExtension(path: string): string {
+  const name = shimBasename(path)
+  const dot = name.lastIndexOf('.')
+  return dot < 0 ? '' : name.slice(dot + 1)
+}
+
+/** 上游 primitives fileSizeText 原样拷贝（dsh-v0.2.3-alpha.4）：紧凑字节计数文本。 */
+export function fileSizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes}B`
+  const kb = bytes / 1024
+  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)}KB`
+  const mb = kb / 1024
+  if (mb < 1024) return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)}MB`
+  const gb = mb / 1024
+  return `${gb < 10 ? gb.toFixed(1) : Math.round(gb)}GB`
+}
+
+export interface MarkdownLabels {
+  // 上游 labels 面（轨迹预览的文案注注入）：shim 全部可选透传，不渲染。
+  readonly [key: string]: ((...args: never[]) => string) | string | undefined
+}
+
+/**
+ * extractMarkdownPlainText shim：与上游 GFM 解析器口径不同（上游走完整
+ * parseGfm，这里用正则剥呈现层标记）。只服务轨迹搜索索引/预览的纯文本
+ * 提取——搜索是模糊匹配，可接受的已记录偏差（README 记档）。
+ */
+export function extractMarkdownPlainText(markdown: string, options?: { mode?: 'all' | 'first-line' | 'first-paragraph' }): string {
+  const text = markdown
+    .replace(/```[\s\S]*?```/g, (m) => m.replace(/```\w*\n?/g, '').trim())
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/^\s*([-*+]|\d+\.)\s+/gm, '')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/(\*|_)(.*?)\1/g, '$2')
+    .replace(/~~(.*?)~~/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  if (options?.mode === 'first-line') return text.split('\n').find((line) => line !== '') ?? ''
+  return text
+}
 
 // 上游给 StateDot 的状态值（agentGraph / missionPulse / commsEvent / commandPanel）：
 // ongoing 运行中、done 完成、failed / error 失败、warning 中止或被拒、loading 读取中、

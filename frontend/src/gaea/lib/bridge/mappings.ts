@@ -48,6 +48,7 @@ export const gaeaToGaea = {
   ContextDna: "GaeaContextDna",
   FamilyEvents: "GaeaFamilyEvents",
   Trajectory: "GaeaTrajectory",
+  TrajectoryEvents: "GaeaTrajectoryEvents",
   AgentNetwork: "GaeaAgentNetwork",
   Balance: "GaeaBalance",
   Jobs: "GaeaJobs",

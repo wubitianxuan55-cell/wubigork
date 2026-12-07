@@ -482,6 +482,29 @@ func (a *App) GaeaTrajectory(sessionPath ...string) (trajectory.Trajectory, erro
 	return trajectory.FoldTrajectory(entries), nil
 }
 
+// GaeaTrajectoryEvents 返回会话日志的条目分页（上游 dsh-client-ui-trajectory
+// 的 gaea 适配数据源，2026-12-07）：不经折叠，前端 adapter 条目级直译成上游
+// SessionEvent 流（折叠会丢工具 schema/重试/流式 delta/无损文本）。
+//
+// query 三模式（口径见 trajectory.PageEvents）：尾窗（缺省，按非增量条目计
+// 页宽并对齐轮起点）/ BeforeIndex 向更旧翻页 / AfterIndex 增量追平（只取
+// 新条目，去重基准接上一页）。页内压缩增量段与重复请求头，并带绝对轮/步号
+// 基数。解析走 readEntriesForCached 共享缓存，切片只读。
+func (a *App) GaeaTrajectoryEvents(sessionPath string, query trajectory.EventsQuery) (trajectory.EventsPage, error) {
+	path := resolveGaeaSessionPath([]string{sessionPath})
+	if path == "" {
+		return trajectory.EventsPage{}, nil
+	}
+	entries, err := readEntriesForCached(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return trajectory.EventsPage{}, nil
+		}
+		return trajectory.EventsPage{}, err
+	}
+	return trajectory.PageEvents(entries, query), nil
+}
+
 // GaeaAgentNetwork 返回会话的 Agent 网络（主 agent 根 + 子代理树）。骨架来源
 // 二选一（D1 编队拓扑会话化）：runs 携带派生血缘盖章时以**子代理会话**为节点
 // （id=sa_ ref，嵌套按 parentRef 挂载，状态/模型/活动行直达 run，工具调用树

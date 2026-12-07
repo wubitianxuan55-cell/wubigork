@@ -1,0 +1,65 @@
+/* 轨迹挂载壳加固（对照 contextui context-view-shim.css 的 .ctx-up 先例）。
+   .main 是 flex 列容器；挂载 div 不带高度时上游 .root 的 height:100% 塌缩成
+   内容高，虚拟表量到零行 → 轨迹空白（2026-12-07 装机实测）。 */
+.traj-up {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 视图槽：吃掉错误条之外的剩余高度；上游 .root 的 height:100% 以它为准。 */
+.traj-view {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* 上游为聊天壳的 composer 预留的底部净空（--dsh-composer-height 缺省 152px）：
+   gaea 轨迹页没有 composer，清零防账本底部虚留白。 */
+.traj-up {
+  --dsh-composer-height: 0px;
+}
+
+/* 线框提亮（2026-12-07 用户反馈「线框过于暗淡」）。上游账本全是 0.5px 发丝线，
+   配它自己的 4%~16% 墨色；dswTokens.css 桥接到 gaea 线色后是 8% / 12% / 24%——
+   行分隔线（l1）在 gaea 的浅色底上几乎看不见，结构线（l2：工具栏/时间线/轮头/
+   检查器分隔）和卡片框（l4）也偏淡。只在轨迹挂载内整体上调：0.5px 线要抵上
+   gaea 自家 1px 线的观感，墨色得给到两倍左右。暗色下 --gaea-ink-primary 是浅色，
+   同一套比例对称成立。darkmode-thin 在 body 上已对 l2 求值完毕，须一并覆盖。 */
+.traj-up {
+  --dsw-alias-border-l1: color-mix(in oklch, var(--gaea-ink-primary, currentColor) 20%, transparent);
+  --dsw-alias-border-l2: color-mix(in oklch, var(--gaea-ink-primary, currentColor) 28%, transparent);
+  --dsw-alias-border-l2-darkmode-thin: var(--dsw-alias-border-l2);
+  --dsw-alias-border-l3: color-mix(in oklch, var(--gaea-ink-primary, currentColor) 34%, transparent);
+  --dsw-alias-border-l4: color-mix(in oklch, var(--gaea-ink-primary, currentColor) 40%, transparent);
+}
+
+/* 无会话（尚未发过消息）：居中一行说明，不拉起引擎。 */
+.traj-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--gaea-ink-tertiary, var(--gaea-ink-secondary, inherit));
+}
+
+/* 取数失败条（日志损坏/读取被拒）：不吞错、不空白。颜色走 dsw 语义令牌，
+   明暗两态都由令牌桥给值。 */
+.traj-error {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-state-error-primary);
+  background: var(--dsw-alias-state-error-secondary);
+  border-bottom: 1px solid var(--dsw-alias-state-error-primary);
+  word-break: break-all;
+}

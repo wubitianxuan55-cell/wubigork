@@ -51,6 +51,7 @@ export const gaeaToGaea = {
   ContextInsights: "WenxueContextInsights",
   FamilyEvents: "WenxueFamilyEvents",
   Trajectory: "WenxueTrajectory",
+  TrajectoryEvents: "WenxueTrajectoryEvents",
   AgentNetwork: "WenxueAgentNetwork",
   Balance: "WenxueBalance",
   Jobs: "WenxueJobs",
