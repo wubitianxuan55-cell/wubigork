@@ -17663,3 +17663,12 @@ App.palette 锚测试改判（openToolTab 签名放宽，语义锚不变）；�
   逐包 `git branch -r --contains` 对账均已推送 → 二进制与包内 zip 全删（24 个提交在册 zip/tar.gz
   git rm 出册 + 根级 classify-file 两 zip），114 件记录壳保留；releases/ 18G→**187M**（3a04834f）。
   archive/ 内 4 个旧 exe 为仅存本机二进制。
+
+## 2026-12-07 构建装机批（用户令：构建桌面端）
+
+- **内容**：清理批（2a6a15f7 + releases 第二遍 3a04834f）后同提交构建；HEAD `555126f7`，主树干净即同提交构建，build/bin 回写天然满足。
+- **构建**：frontend `npm run build` 28.7s → 裸 `wails build -s -ldflags "-s -w" -trimpath` 21.3s（PATH=build/bin+ucrt64 双前置 / CGO_ENABLED=1 / CC 绝对路径）；绑定 `git diff --ignore-cr-at-eol` 空零漂移。
+- **冒烟**：build/bin 正式路径 `smoke.ps1`，/api/health 200 `{"status":"ok"}`。
+- **装机**：`gaea_install.ps1 -Launch` → INSTALL OK，四件 sha256 打印；exe `AD43401755D8…` 装机位与 build/bin 独立复核一致；新 PID 47352（11:50:55）> 构建时刻 11:50:31，桌面只余 gaea.lnk。
+- **.git 9.8G**：用户令暂时保留（gc/filter-repo 均未跑；filter-repo 涉已推送远端历史，README P2-3 注明须单独拍板）。
+- **余**=真机走查；本地领先远端 15 笔未 push。
