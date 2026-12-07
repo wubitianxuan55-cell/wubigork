@@ -4,55 +4,30 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"sync"
 
-	_ "modernc.org/sqlite"
+	gaedb "github.com/gaea/gaea/internal/gaea/db"
 )
 
-var (
-	pools   = make(map[string]*sql.DB)
-	poolsMu sync.Mutex
-)
-
-// GetDatabase 获取或创建指定 dataDir 的 characterlib.db 连接（单例，与 chat/office 同模式）。
+// GetDatabase 获取或创建指定 dataDir 的 characterlib.db 连接（单例）。池机制
+// 单源在 internal/gaea/db 的 OpenSingleton（2026-12 审计 SC1-11）；这里只留
+// 库名、建表与 V2/V3 迁移，失败语义不变（返回 nil，调用方按禁用处理）。
 func GetDatabase(dataDir string) *sql.DB {
 	if dataDir == "" {
 		return nil
 	}
-	poolsMu.Lock()
-	defer poolsMu.Unlock()
-	if db, ok := pools[dataDir]; ok {
-		return db
-	}
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
-		slog.Error("[characterlib-db] 创建 dataDir 失败", "error", err)
-		return nil
-	}
-	db, err := sql.Open("sqlite", filepath.Join(dataDir, "characterlib.db")+
-		"?_journal_mode=WAL&_synchronous=NORMAL&_foreign_keys=ON&_busy_timeout=5000")
+	db, err := gaedb.OpenSingleton(dataDir, "characterlib.db", func(d *sql.DB) error {
+		if _, err := d.Exec(SchemaV1); err != nil {
+			return err
+		}
+		if err := migrateSchemaV2(d); err != nil {
+			return fmt.Errorf("SchemaV2: %w", err)
+		}
+		return migrateSchemaV3(d)
+	})
 	if err != nil {
 		slog.Error("[characterlib-db] 打开数据库失败", "error", err)
 		return nil
 	}
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(SchemaV1); err != nil {
-		slog.Error("[characterlib-db] 建表失败", "error", err)
-		_ = db.Close()
-		return nil
-	}
-	if err := migrateSchemaV2(db); err != nil {
-		slog.Error("[characterlib-db] SchemaV2 迁移失败", "error", err)
-		_ = db.Close()
-		return nil
-	}
-	if err := migrateSchemaV3(db); err != nil {
-		slog.Error("[characterlib-db] SchemaV3 迁移失败", "error", err)
-		_ = db.Close()
-		return nil
-	}
-	pools[dataDir] = db
 	return db
 }
 
@@ -135,20 +110,9 @@ func hasColumn(db *sql.DB, table, column string) (bool, error) {
 
 // CloseDatabase 关闭连接并清理 WAL。
 func CloseDatabase(dataDir string) error {
-	poolsMu.Lock()
-	defer poolsMu.Unlock()
-	db, ok := pools[dataDir]
-	if !ok {
-		return nil
-	}
-	_, _ = db.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
-	if err := db.Close(); err != nil {
+	if err := gaedb.CloseSingleton(dataDir, "characterlib.db"); err != nil {
 		return fmt.Errorf("关闭 characterlib.db 失败: %w", err)
 	}
-	delete(pools, dataDir)
-	dbPath := filepath.Join(dataDir, "characterlib.db")
-	_ = os.Remove(dbPath + "-wal")
-	_ = os.Remove(dbPath + "-shm")
 	return nil
 }
 
