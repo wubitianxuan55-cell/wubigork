@@ -1,9 +1,9 @@
+import { app } from '../../gaea/lib/bridge'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { errText } from '../../utils/errText'
 import { Button, Input, InputNumber, message, Select, Space, Tag } from 'antd'
 import { ExperimentOutlined, ExportOutlined, PlayCircleOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import { EmptyState, KpiTile, SectionHead, StatusChip } from './ui'
-import type { AppFacade } from '../../types/wails'
 import { usePollingGate } from '../../hooks/usePollingGate'
 import {
   exportBenchmark, getBenchmarkList, getHerdsmanCatalog, startBenchmark, streamProbe,
@@ -151,9 +151,11 @@ export function BenchmarkSection() {
 
   const handleExport = async (id: string) => {
     try {
-      const go = window.go?.app?.App as AppFacade
       let dir = ''
-      if (typeof go?.PickDirectory === 'function') dir = (await go.PickDirectory() as string) || ''
+      // PickDirectory 是 bridge mappings 的别名键（PickDirectory →
+      // GaeaPickDirectory，已认领）——走 bridge invoke，不走兼容代理
+      // （审计 FE1-04）。
+      if (typeof app.PickDirectory === 'function') dir = (await app.PickDirectory() as string) || ''
       if (!dir) {
         message.info('已取消导出（未选择目录）')
         return

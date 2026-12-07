@@ -421,18 +421,18 @@ export type LlamaEngineStartResult = ManagedEngineStartResult
 export type LlamaEngineStopResult = ManagedEngineStopResult
 
 export async function getLlamaEngineStatus(): Promise<LlamaEngineStatusResult> {
-  const result = await App().Qwen35EngineStatus()
-  return result as LlamaEngineStatusResult
+  const result = await bridgeApp.Qwen35EngineStatus()
+  return result as unknown as LlamaEngineStatusResult
 }
 
 export async function startLlamaEngine(profile: string): Promise<LlamaEngineStartResult> {
-  const result = await App().Qwen35EngineStart(profile)
-  return result as LlamaEngineStartResult
+  const result = await bridgeApp.Qwen35EngineStart(profile)
+  return result as unknown as LlamaEngineStartResult
 }
 
 export async function stopLlamaEngine(): Promise<LlamaEngineStopResult> {
-  const result = await App().Qwen35EngineStop()
-  return result as LlamaEngineStopResult
+  const result = await bridgeApp.Qwen35EngineStop()
+  return result as unknown as LlamaEngineStopResult
 }
 
 /** Strata 引擎运行状态（8091 /v1/models 探活） */
@@ -576,7 +576,7 @@ export interface LocalServiceModel {
 
 /** 获取本机内嵌/直连服务的模型卡 */
 export async function getLocalServiceModels(): Promise<LocalServiceModel[]> {
-  return (await App().GaeaLocalServiceModels()) as LocalServiceModel[]
+  return (await bridgeApp.GaeaLocalServiceModels()) as LocalServiceModel[]
 }
 
 /** 获取当前 OCR 激活模型（空=自动选择） */
@@ -637,25 +637,25 @@ export async function getModelCallStats(): Promise<ModelStatsSummary> {
 
 /** 获取成本归因账本（阶段七 7.1-2：按功能绑定键聚合的用量/成本/成功率视图） */
 export async function getRouteLedger(): Promise<RouteLedgerView> {
-  const result = await App().GaeaRouteLedger()
+  const result = await bridgeApp.GaeaRouteLedger()
   return result as RouteLedgerView
 }
 
 /** 获取改绑建议（后端现算 + 合并忽略表；评分差超阈值才出现） */
 export async function getRouteSuggestions(): Promise<RouteSuggestionsView> {
-  const result = await App().GaeaRouteSuggestions()
+  const result = await bridgeApp.GaeaRouteSuggestions()
   return result as RouteSuggestionsView
 }
 
 /** 采纳一条改绑建议（后端内部经 SetFeatureModel 即时重建；绑定面靠既有
  *  feature-model-changed 事件自动刷新，前端无需手动刷绑定区） */
 export async function applyRouteSuggestion(id: string): Promise<void> {
-  await App().GaeaRouteSuggestionApply(id)
+  await bridgeApp.GaeaRouteSuggestionApply(id)
 }
 
 /** 忽略一条改绑建议（写忽略状态，被忽略建议不再出现） */
 export async function ignoreRouteSuggestion(id: string): Promise<void> {
-  await App().GaeaRouteSuggestionIgnore(id)
+  await bridgeApp.GaeaRouteSuggestionIgnore(id)
 }
 
 /** 获取美元→人民币汇率（费用估算折算用，默认 7.2；T6-6.2） */
@@ -749,7 +749,8 @@ export async function streamProbe(model: string): Promise<StreamProbeResult> {
 // ── C 刀：健康巡检 + 故障转移 v0 ─────────────────────────────
 // GetEngineFailover/SetEngineFailover 挂在后端 ModelB 门面（并行线实现中）；
 // 这里经 initBridge 的 window.go.app.App 兼容代理按方法名路由（bridge.ts）。
-// AppBindings 认领 + bindingNames 再生成待后端合入后收口，此前用 AppFacade
+// AppBindings 认领面已随 FE1-04 转正走 bridgeApp（invoke 留痕 / 门控 / mock），
+// 其余 legacy 名用 AppFacade
 // 的既有索引签名（unknown → 收窄）调用：未合入环境读取拒绝 → 按 null 降级，
 // UI 显示「未知」并禁用开关。
 
