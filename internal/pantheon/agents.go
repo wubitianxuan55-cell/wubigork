@@ -327,6 +327,12 @@ func newCodexAdapter(override string) agentAdapter {
 			status.Available = true
 			status.Executable = path
 			status.Version = probeVersion(ctx, commandSpec{Executable: path, Args: []string{"--version"}})
+			// 席位卡显示实际大模型（2026-12-07 用户令）：codex exec 不带
+			// --model 时用 ~/.codex/config.toml 顶层 model（stdout 不吐模型
+			// 字段，静态配置是唯一零成本来源）。
+			if home, homeErr := os.UserHomeDir(); homeErr == nil {
+				status.Model = codexConfiguredModel(home)
+			}
 			return status
 		},
 		build: func(prompt, cwd string, images []string) (commandSpec, error) {
@@ -431,6 +437,12 @@ func newZCodeAdapter(override string) agentAdapter {
 				args = []string{script, "--version"}
 			}
 			status.Version = probeVersion(ctx, commandSpec{Executable: node, Args: args})
+			// 席位卡显示实际大模型（2026-12-07 用户令）：静态解析 zcode 自身
+			// 的缺省模型链（个人 provider 配置→runtime 内置模板目录），零网络
+			// 零模型调用；解析不出留空，首轮调用后流内 modelId 兜底回填。
+			if home, homeErr := os.UserHomeDir(); homeErr == nil {
+				status.Model = zcodeDefaultModel(home)
+			}
 			return status
 		},
 		build: func(prompt, cwd string, images []string) (commandSpec, error) {
