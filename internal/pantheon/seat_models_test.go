@@ -1,6 +1,7 @@
 package pantheon
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -110,5 +111,79 @@ func TestZcodeDefaultModelFollowsResolutionChain(t *testing.T) {
 	// 全链缺失 → 留空。
 	if got := zcodeDefaultModel(t.TempDir()); got != "" {
 		t.Fatalf("missing chain must yield empty, got %q", got)
+	}
+}
+
+func TestDeriveZcodeBuiltinOverridePinsSeatModel(t *testing.T) {
+	home := t.TempDir()
+	v2 := filepath.Join(home, ".zcode", "v2")
+	if err := os.MkdirAll(v2, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	personal := `{"schemaVersion":1,"config":{"providerOrder":["zai-api"],
+	  "providerConfigRules":{"providerRules":[]}}}`
+	if err := os.WriteFile(filepath.Join(v2, "provider_config.json"), []byte(personal), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runtimeDir := filepath.Join(v2, "runtime", "provider", "windows-x86_64", "4.1.2", "endpoint-abc")
+	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// 真实形态 + 一个未建模字段：map 往返不得丢（目录里有账号模板/能力正则
+	// 等大量未建模键，类型化 Unmarshal 会静默清掉它们）。
+	builtin := `{"schemaVersion":1,"revision":7,"config":{"accountTemplates":["keep-me"],
+	  "providerConfigRules":{"templateRules":[
+	    {"templateId":"bigmodel-api","config":{"builtinModelIds":["OTHER-1"]}},
+	    {"templateId":"zai-api","config":{"api":{"type":"anthropic-messages","baseUrl":"https://api.z.ai/api/anthropic"},"builtinModelIds":["GLM-5.4","GLM-5.3-Flash","GLM-5.3"]}}]}}}`
+	if err := os.WriteFile(filepath.Join(runtimeDir, "zcode-builtin.json"), []byte(builtin), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	derived, ok := deriveZcodeBuiltinOverride(home)
+	if !ok {
+		t.Fatal("override must derive when catalog carries the seat model")
+	}
+	var doc map[string]interface{}
+	if err := json.Unmarshal(derived, &doc); err != nil {
+		t.Fatal(err)
+	}
+	cfg := doc["config"].(map[string]interface{})
+	if got := cfg["accountTemplates"].([]interface{})[0]; got != "keep-me" {
+		t.Fatalf("unmodeled field lost in round-trip: %v", got)
+	}
+	rules := cfg["providerConfigRules"].(map[string]interface{})
+	templateRules := rules["templateRules"].([]interface{})
+	var ids []interface{}
+	for _, item := range templateRules {
+		rule := item.(map[string]interface{})
+		if rule["templateId"] == "zai-api" {
+			ids = rule["config"].(map[string]interface{})["builtinModelIds"].([]interface{})
+		}
+	}
+	if len(ids) != 3 || ids[0] != zcodeSeatModelOverride || ids[1] != "GLM-5.4" {
+		t.Fatalf("seat model must move to front, got %v", ids)
+	}
+
+	// 目录里没有席位模型 → 不硬塞（塞了也被 CLI 无视）。
+	builtin2 := `{"config":{"providerConfigRules":{"templateRules":[
+	  {"templateId":"zai-api","config":{"builtinModelIds":["GLM-5.4","GLM-5.3"]}}]}}}`
+	if err := os.WriteFile(filepath.Join(runtimeDir, "zcode-builtin.json"), []byte(builtin2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := deriveZcodeBuiltinOverride(home); ok {
+		t.Fatal("catalog without the seat model must refuse to derive")
+	}
+
+	// 个人配置缺失 → 派生失败。
+	if _, ok := deriveZcodeBuiltinOverride(t.TempDir()); ok {
+		t.Fatal("missing personal config must fail derivation")
+	}
+}
+
+// dshSeatModel 锚上游部署缺省目录首项（llm-deepseek DEFAULT_MODELS[0]，
+// 2026-12-07 会话档实证）。投影器不吐模型事件，gaea 侧无法自动解析——上游
+// 改目录首项时此锁立红提示人工重锚。
+func TestDshSeatModelAnchorsUpstreamDefault(t *testing.T) {
+	if dshSeatModel != "deepseek-flash" {
+		t.Fatalf("dsh seat model = %q, want deepseek-flash (upstream DEFAULT_MODELS[0])", dshSeatModel)
 	}
 }

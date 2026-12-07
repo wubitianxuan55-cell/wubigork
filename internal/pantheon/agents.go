@@ -437,11 +437,15 @@ func newZCodeAdapter(override string) agentAdapter {
 				args = []string{script, "--version"}
 			}
 			status.Version = probeVersion(ctx, commandSpec{Executable: node, Args: args})
-			// 席位卡显示实际大模型（2026-12-07 用户令）：静态解析 zcode 自身
-			// 的缺省模型链（个人 provider 配置→runtime 内置模板目录），零网络
-			// 零模型调用；解析不出留空，首轮调用后流内 modelId 兜底回填。
+			// 席位卡显示实际大模型（2026-12-07 用户令）：席位缺省覆盖生效时
+			// 直接亮覆盖值（每次调用都注入同款内置层，所见即所用）；派生失败
+			// 回落原生链解析，首轮调用后流内 modelId 再兜底。
 			if home, homeErr := os.UserHomeDir(); homeErr == nil {
-				status.Model = zcodeDefaultModel(home)
+				if _, ok := deriveZcodeBuiltinOverride(home); ok {
+					status.Model = zcodeSeatModelOverride
+				} else {
+					status.Model = zcodeDefaultModel(home)
+				}
 			}
 			return status
 		},
@@ -483,7 +487,38 @@ func zcodeCommandSpec(
 	if home, err := os.UserHomeDir(); err == nil {
 		personal = filepath.Join(home, ".zcode", "v2", "provider_config.json")
 	}
-	if executableExists(builtin) {
+	// 席位缺省模型覆盖（2026-12-07 用户令 GLM-5.3-Flash）：gaea 自写内置目录
+	// 层（目标模板 builtinModelIds 首项=席位缺省），BUILTIN+BUNDLED 双口注入
+	// ——实弹探针确认 CLI 缺省随之上移。派生失败回退静态桌面副本原行为。
+	overrideInjected := false
+	if home, err := os.UserHomeDir(); err == nil {
+		if derived, ok := deriveZcodeBuiltinOverride(home); ok {
+			file, ferr := os.CreateTemp("", "gaea-zcode-builtin-*.json")
+			if ferr == nil {
+				if _, werr := file.Write(derived); werr == nil {
+					if cerr := file.Close(); cerr == nil {
+						path := file.Name()
+						prev := cleanup
+						cleanup = func() {
+							prev()
+							_ = os.Remove(path)
+						}
+						overrideInjected = true
+						env = append(env,
+							"ZCODE_BUILTIN_PROVIDER_CONFIG_FILE="+path,
+							"ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE="+path,
+						)
+					} else {
+						_ = os.Remove(file.Name())
+					}
+				} else {
+					_ = file.Close()
+					_ = os.Remove(file.Name())
+				}
+			}
+		}
+	}
+	if !overrideInjected && executableExists(builtin) {
 		env = append(env, "ZCODE_BUILTIN_PROVIDER_CONFIG_FILE="+builtin)
 	}
 	if executableExists(personal) {
@@ -639,6 +674,9 @@ func newDSHAdapter(override, deepseekKey string) agentAdapter {
 			status.Executable = paths.exe
 			args := append(dshBaseArgs(paths), "--version")
 			status.Version = probeVersion(ctx, dshBuildSpec(paths, args, deepseekKey))
+			// 席位卡显示实际大模型（2026-12-07 用户令）：上游部署缺省目录首项
+			// （源码实锤）+本机会话档实证，见 dshSeatModel 注释。
+			status.Model = dshSeatModel
 			return status
 		},
 		build: func(prompt, cwd string, _ []string) (commandSpec, error) {
