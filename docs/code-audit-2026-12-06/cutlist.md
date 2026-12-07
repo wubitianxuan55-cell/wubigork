@@ -2,7 +2,7 @@
 
 > 由 `machine/tools/cutlist.mjs` 从 `units/*.json` 与 `status.json` 渲染，**不手改**。
 > 改处置只改 `status.json`，然后 `node docs/code-audit-2026-12-06/machine/tools/cutlist.mjs .`。
-> 台账截至提交 `c0f014e4`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
+> 台账截至提交 `2650b153`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
 
 ## 一、P0 台账
 
@@ -197,6 +197,17 @@
 | W2-17g | 同步脚本只拷用得上的上游样式并生成 vendorStyles.ts；三份死样式出 vendor | scripts/sync-dsh-context.mjs；contextui/vendor/UPSTREAM.json、vendorStyles.ts、README.md；vendor 下的 contextPanel / jump / settings.css 删除 | low；vendor 是只读区，改动全经同步脚本，重跑无新增变化 | tsc -p tsconfig.contextui.json、tsc -b、eslint 绿；vitest contextui 44 例绿；npm run build、frontend-e-check、check-docs 绿；7 文件 +123 / −399 | `FE4-09` | `746f349e` |
 | W2-17h | 11 份样式表里规则之间的连续空行折叠（纯空白） | wenxue 五份、gaea 两份、chat-board、pantheon、character-detail、changesdiff-tok | 无；只动节点间空白 | 规则级对账 11 份全过；vitest CSS 相关 196 例绿；npm run build 过；11 文件 −981 |  | `c0f014e4` |
 
+### W3
+
+| 刀 | 目标 | 文件 | 风险 | 验收 | 条目 | 提交 |
+|---|---|---|---|---|---|---|
+| W3-01 | 引擎可路由谓词五处手抄抽单源 engineRoutable | internal/app/model_router.go、chat_engine_preflight.go、wenxue_engine_preflight.go、model_router_test.go | 低中：离线过滤藏在谓词里，改一处即全局生效（此前漏改预检那处 = 离线模式聊天仍走云端的隐私回归） | 契约测试六例 + 挖离线子句变异被逮；app 包相关测试组绿；golangci 0 issues；4 文件 +39 / −11 | `AP1-03` | `faf45675` |
+| W3-02 | assistants.json 改原子写；坏档先隔离备份再报错 | internal/assistant/manager.go、manager_test.go | 低；写中断电不再留半个文件，坏档不再被静默覆盖成空表 | 坏档用例（隔离 + save 后备份不被动）；assistant 包全量绿；golangci 0 issues；2 文件 +51 / −1 | `SC1-05` | `d7d0e891` |
+| W3-03 | MPP 字节原语越界返零；ParseMpp 入口 recover | internal/schedule/mpp.go、mpp_rows.go、mpp_test.go | 低；恶意/损坏 .mpp 不再以 Go panic 原文抛给用户 | 原语越界用例 + 2013+ 布局短行合成用例；拆 mppI16 边界的变异 panic 红；schedule 全包绿；golangci 0 issues；3 文件 +121 / −6 | `SC1-06` | `c0d72b08` |
+| W3-04 | Resource.MaxUnits 改指针三态——显式 0 不再被保存抹成缺省 1 | internal/schedule/types.go、ops.go、project.go、mpp.go 与四个测试文件 | 低；确定性丢用户输入修复；前端零改动（?? 1 读数不变） | 往返测试钉 maxUnits:0 落键；指针改回裸值编译期即红；schedule 全包绿；golangci 0 issues；8 文件 +68 / −16 | `SC1-07` | `e96dd337` |
+| W3-05 | sidebarhost 路径判定收口 wspath 单源——目录联接逃逸的围栏口子顺带堵上 | internal/gaea/sidebarhost/{paths,ops,fs,archive,git,host,subagents}.go、workspace_fence_test.go | 中低：动的是 fail-closed 围栏本体；审计推断的口子属实并有真实联接用例（mklink /J）钉住 | 联接逃逸用例改后拒；archive 缺失路径的 fs-error 契约用例绿；sidebarhost 全包绿；golangci 0 issues；8 文件 +58 / −70 | `GA9-03` | `7035c30e` |
+| W3-06 | GenUI 必填表改由 vendor schema 生成（27→56 型）；chart 改 data/series 至少其一；type 白名单正则补数字 | scripts/sync-dsh-genui.mjs；internal/gaea/genui/{limits,validate,examples,limits_sync_test,validate_test}.go；frontend/src/genui/vendor.meta.json | 中低：校验器行为变化（30 个类型的缺必填现在会被拦）——这是修复本意，模型会收到带示例的报错 | 逐 type 对账测试 + 行为钉子（series-only 过 / 全缺拦 / image 缺 src 拦）；双向变异被逮；生成物 gofmt-clean；genui 全包绿；golangci 0 issues；7 文件 +254 / −42 | `GA8-04` `GA8-08` | `2650b153` |
+
 ### W1 里等拍板的条目
 
 | 条目 | 级 | 量 | 目标 | 文件:行 | 拍板 |
@@ -273,7 +284,7 @@
 | 条目 | 决策 | 量 | 目标 | 文件:行 | 复核 |
 |---|---|---|---|---|---|
 | `AI1-02` | 免拍板 | M | 引擎思考缺省策略四散，流式漏斗漏 Qwen4 | internal/ai/client_stream.go:55-56 | 进波前复核 |
-| `AP1-03` | 免拍板 | S | 引擎可路由谓词手抄 4 份 | internal/app/model_router.go:27,34,50-55 | 进波前复核 |
+| `AP1-03` | 免拍板 | S | 引擎可路由谓词手抄 4 份 | internal/app/model_router.go:27,34,50-55 | ✓ 已修 `faf45675` |
 | `AP1-04` | 免拍板 | M | feature 键枚举手抄 7 份 | internal/app/feature_model_handler.go:19-68 | 进波前复核 |
 | `AP1-05` | 需拍板 | M | 模型条目 7 种形态、能力判定 4 套口径 | internal/app/gaea_herdsman_health.go:30-37 | 待拍板  |
 | `AP2-04` | 需拍板 | L | 五个引擎启停四套写法，抽托管进程骨架 | internal/app/qwen35_proc.go:255-408 | 待拍板  |
@@ -305,9 +316,9 @@
 | `GA7-05` | 免拍板 | L | internal/config一个键登记五处，已漂移出坏键 | internal/config/config_load.go:294-296 | 进波前复核 |
 | `GA8-02` | 免拍板 | M | 事件日志 payload 结构手抄五份，无共享契约 | internal/gaea/contextview/fold.go:1354-1356 | 进波前复核 |
 | `GA8-03` | 免拍板 | M | 方案库派生索引靠五个写入口手工同步 | internal/gaea/proposal/proposal.go:373-379 | 进波前复核 |
-| `GA8-04` | 免拍板 | S | GenUI 必填字段手抄 vendor，已漂移三处 | internal/gaea/genui/validate.go:349-370 | 进波前复核 |
+| `GA8-04` | 免拍板 | S | GenUI 必填字段手抄 vendor，已漂移三处 | internal/gaea/genui/validate.go:349-370 | ✓ 已修 `2650b153` |
 | `GA9-02` | 需拍板 | M | git 九个方法绕过会话工作区围栏 | internal/gaea/sidebarhost/git.go:68,168,209,483,556 | 待拍板  |
-| `GA9-03` | 免拍板 | S | 路径包含与 realpath 绕开 wspath 单源 | internal/gaea/sidebarhost/paths.go:50-88,128-146 | 进波前复核 |
+| `GA9-03` | 免拍板 | S | 路径包含与 realpath 绕开 wspath 单源 | internal/gaea/sidebarhost/paths.go:50-88,128-146 | ✓ 已修 `7035c30e` |
 | `GA9-04` | 免拍板 | M | 排除 glob 引擎与噪声目录表各写第二份 | internal/gaea/sidebarhost/exclude.go:51-190 | 进波前复核 |
 | `GA9-05` | 需拍板 | M | 文本编码探测与回写两套，同文件两种判定 | internal/gaea/sidebarhost/textenc.go:48-71,239-335 | 待拍板  |
 | `GA10-02` | 需拍板 | M | 后端 i18n 词典恒英文，83% 字段是 CLI 残留 | internal/gaea/i18n/i18n.go:186-188 | 待拍板  |
@@ -315,9 +326,9 @@
 | `OF1-05` | 免拍板 | M | opCells 与 opHandlers 平行维护写入范围 | internal/office/xlsxedit/xlsxedit.go:324-339 | 进波前复核 |
 | `OF1-06` | 需拍板 | M | docx→Markdown 三条路由各写一套回退阶梯 | internal/docmd/wps.go:578-580 | 待拍板  |
 | `PN1-06` | 免拍板 | M | CLI 席输出流三套识别器各认一遍事件形状 | internal/pantheon/runner.go:359-851 | 进波前复核 |
-| `SC1-05` | 免拍板 | S | 助手配置非原子写，坏档后回落空表再覆盖 | internal/assistant/manager.go:277-280 | 进波前复核 |
-| `SC1-06` | 免拍板 | S | MPP 解析越界读 panic，字节原语无边界检查 | internal/schedule/mpp.go:258-284 | 进波前复核 |
-| `SC1-07` | 免拍板 | S | MaxUnits=0 每次保存被抹成缺省 1 | internal/schedule/types.go:121 | 进波前复核 |
+| `SC1-05` | 免拍板 | S | 助手配置非原子写，坏档后回落空表再覆盖 | internal/assistant/manager.go:277-280 | ✓ 已修 `d7d0e891` |
+| `SC1-06` | 免拍板 | S | MPP 解析越界读 panic，字节原语无边界检查 | internal/schedule/mpp.go:258-284 | ✓ 已修 `c0d72b08` |
+| `SC1-07` | 免拍板 | S | MaxUnits=0 每次保存被抹成缺省 1 | internal/schedule/types.go:121 | ✓ 已修 `e96dd337` |
 
 ### W4（P1 96 条）
 

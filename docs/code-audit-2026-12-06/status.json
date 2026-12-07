@@ -1,6 +1,6 @@
 {
   "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
-  "head": "c0f014e4",
+  "head": "2650b153",
   "fixed": {
     "GA1-01": { "commit": "10f952aa", "note": "预执行协程改取会话快照" },
     "GA3-01": { "commit": "b1a1aaf5", "note": "proposal_update / proposal_export 补绑工作区" },
@@ -74,7 +74,14 @@
     "FE5-11": { "commit": "76f875d5", "note": "W1 漏做的一刀，与 FE6-08 同批文件一起做：chat-workspace.css 2773 → 1154 行（48 个类、209 条规则、删空的 5 个 @media、7 个 @keyframes），chat-board.css 1343 → 1201 行（14 个 chat-wel-*，加 chat-topic-title / chat-drawer 两个只作选择器的，2 个 @keyframes），chat-signal-redesign.css 里 4 处重写" },
     "FE6-08": { "commit": "76f875d5", "note": "与 FE5-11 同批。chat-workspace.css 里上一版语音台的规则全部清掉；.chat-voice-mode 给页面骨架换底的规则保留（ChatPage.tsx 在用）" },
     "FE9-10": { "commit": "dd7d9ccf", "note": "schedule.css 19 条规则、sched-zebra.css 7 条规则 5 处选择器删除；sched-zebra.css.test.ts 里把 .sched-ribbon-group gap 钉成契约的那行断言随被测对象删。底数的 sched-group-c0..c5 是动态拼接，没动" },
-    "FE4-09": { "commit": "746f349e", "note": "vendor 是只读区，改动全经同步脚本：样式表只有在闭包或 gaea 接缝层用到它的类时才拷，vendorStyles.ts 由脚本按清单生成（层叠顺序写死在脚本里），过期样式表脚本自己删。按规则退出 vendor 的三份：contextPanel.css（审计点名）加审计没点到的 jump.css、settings.css——它们一直在被导入，但类名只属于不在闭包里的 contextJump / settingsCard 两个组件。重跑一遍同步无新增变化" }
+    "FE4-09": { "commit": "746f349e", "note": "vendor 是只读区，改动全经同步脚本：样式表只有在闭包或 gaea 接缝层用到它的类时才拷，vendorStyles.ts 由脚本按清单生成（层叠顺序写死在脚本里），过期样式表脚本自己删。按规则退出 vendor 的三份：contextPanel.css（审计点名）加审计没点到的 jump.css、settings.css——它们一直在被导入，但类名只属于不在闭包里的 contextJump / settingsCard 两个组件。重跑一遍同步无新增变化" },
+    "AP1-03": { "commit": "faf45675", "note": "引擎可路由谓词抽单源 engineRoutable。审计说 4 处，实际 5 处——wenxue_engine_preflight.go 还有同形的第 5 处（否定式），一并收。没做审计修法后半句（routeModel 第一步抽成 routeFeatureBound 给聊天预检调）：聊天预检的绑定步多「模型名归一 + 按需拉起 + 失败返错不降级」，抽出来要把两种语义搅在一起，谓词单源已消除漂移风险。TestEngineRoutableFourClauses 六例钉契约，挖掉离线子句的变异被逮" },
+    "SC1-05": { "commit": "d7d0e891", "note": "assistants.json 改 fileutil.AtomicWrite；Load 解析失败先 BackupCorrupt 再报错（错误带备份路径）。whisper_state 的空管理器兜底日志本来就是 slog.Error，备份路径经 error 带出——审计修法的「日志升 Error」现状已满足，该文件零改动。TestLoad_CorruptFileBackedUpNotOverwritten：坏档隔离、save 后备份不被动" },
+    "SC1-06": { "commit": "c0d72b08", "note": "mppI16/U16/I32/I24 越界返零（与 mppF64/mppTimestamp 原有防御同款）；删除标记行读 uid 由 I16 改 I32（与主路径同字段）+ len<4 跳过；outline 读取加站点级防御；ParseMpp 入口 defer recover（与 ImportXlsx 同款）。两条可达路径（1 字节删除行、2013+ 布局 155~173 字节行过幻影行过滤后 outline 越界）各有合成用例；拆 mppI16 边界的变异 panic 红" },
+    "SC1-07": { "commit": "e96dd337", "note": "Resource.MaxUnits 改指针三态（nil=不落键，非 nil 的 0=落 0）——裸值+omitempty 把显式 0 抹成缺键、前端 usage.ts 的 ?? 1 放大回 1。applyPatch/applyUpsert/Validate 拆出单字段判空；回执旧值 maxUnitsDisp（nil=「1（缺省）」）；mpp 导入侧 >0 才赋值保持；前端零改动（?? 1 对显式 0 与缺键的读数都不变）。types.go 的「同类残留」注释同步改写。往返测试钉 maxUnits:0 落键；指针改回裸值编译期即红" },
+    "GA9-03": { "commit": "7035c30e", "note": "withinDir / resolveRealPath / sameSpelling / samePathIdentity 四个自写助手拆除，9 个调用文件转调 wspath.Within / RealPath；samePathIdentity 与 sameSpelling 合并（Clean + 去 \\\\?\\ 前缀 + 平台大小写）。审计推断的围栏口子属实：EvalSymlinks 不解析目录联接，工作区内指向外部的 mklink /J 联接 fs.read 放行——新用例 TestStrictWorkspaceRejectsJunctionEscape 改后拒（mklink 建不起来 t.Skip）。archive.build 需补 os.Stat 存在性前置：旧靠 EvalSymlinks 的 ENOENT 顺带报缺失，RealPath 对缺失按最近存在祖先设计为成功——fs-error 契约由既有用例钉住" },
+    "GA8-04": { "commit": "2650b153", "note": "requiredFields 从手抄 27 型改由 vendor schema([...]) 首参生成 56 型——30 个 vendor 必填而 Go 不查的类型漏网（缺 src 的图被判 OK 后被渲染器丢弃）；chart 唯一反例改 oneOfRequired 手工段（data/series 至少其一，series-only 合法曾被误拒）。sync-dsh-genui.mjs --go 增产必填（生成物 const 对齐与 map 值列对齐做进生成器，再生即 gofmt-clean）；limits_sync_test 增 TestGenuiRequiredFieldsSync 逐 type 对账；examples.go 补 28 个最小示例（手册契约：表里每个类型都要有示例且过校验）。首版解析在全文找数组收口（matchAll 的 index 是 slice 内偏移），生成过 51 条乱码表，当刀自踩自修" },
+    "GA8-08": { "commit": "2650b153", "note": "type 白名单正则 [a-z-]* 不含数字、scene3d 漏网——sync-dsh-genui.mjs 两处 + limits_sync_test 两处改 [a-z0-9-]*，白名单 64 → 65。是做 GA8-04 时被新示例用例照出来的（scene3d 的示例过不了 nodeTypes 闸）" }
   },
   "partial": {
     "GA10-18": { "commit": "75ff5819", "note": "command.splitFrontmatter、attachment.Store.SaveImageFile、strutil.DefaultTransportPolicy、telemetry.Recorder.Stats / String 与 count / dropped 字段删除。没做：telemetry.Recorder.Disable 保留（测试的收尾入口）；「Snapshot 全仓无生产读者」只把包注释改成如实说明，Record 点没有收敛" },
@@ -106,7 +113,8 @@
     "GA6-06", "GA4-12", "GA4-14", "GA4-19", "GA10-13",
     "AP4-16", "SC1-20", "AP5-17", "AP2-12", "AI1-11",
     "FE1-06", "FE1-07", "FE10-19", "FE4-16", "FE2-20", "FE5-12", "FE5-16", "FE6-18", "FE6-11",
-    "FE10-15", "FE7-20", "FE5-11", "FE6-08", "FE9-10", "FE4-09"
+    "FE10-15", "FE7-20", "FE5-11", "FE6-08", "FE9-10", "FE4-09",
+    "AP1-03", "SC1-05", "SC1-06", "SC1-07", "GA9-03", "GA8-04", "GA8-08"
   ],
   "decisions": [
     {
@@ -590,6 +598,60 @@
       "files": "wenxue 五份、gaea 两份、chat-board、pantheon、character-detail、changesdiff-tok",
       "risk": "无；只动节点间空白",
       "accept": "规则级对账 11 份全过；vitest CSS 相关 196 例绿；npm run build 过；11 文件 −981"
+    },
+    {
+      "id": "W3-01",
+      "commit": "faf45675",
+      "refs": ["AP1-03"],
+      "title": "引擎可路由谓词五处手抄抽单源 engineRoutable",
+      "files": "internal/app/model_router.go、chat_engine_preflight.go、wenxue_engine_preflight.go、model_router_test.go",
+      "risk": "低中：离线过滤藏在谓词里，改一处即全局生效（此前漏改预检那处 = 离线模式聊天仍走云端的隐私回归）",
+      "accept": "契约测试六例 + 挖离线子句变异被逮；app 包相关测试组绿；golangci 0 issues；4 文件 +39 / −11"
+    },
+    {
+      "id": "W3-02",
+      "commit": "d7d0e891",
+      "refs": ["SC1-05"],
+      "title": "assistants.json 改原子写；坏档先隔离备份再报错",
+      "files": "internal/assistant/manager.go、manager_test.go",
+      "risk": "低；写中断电不再留半个文件，坏档不再被静默覆盖成空表",
+      "accept": "坏档用例（隔离 + save 后备份不被动）；assistant 包全量绿；golangci 0 issues；2 文件 +51 / −1"
+    },
+    {
+      "id": "W3-03",
+      "commit": "c0d72b08",
+      "refs": ["SC1-06"],
+      "title": "MPP 字节原语越界返零；ParseMpp 入口 recover",
+      "files": "internal/schedule/mpp.go、mpp_rows.go、mpp_test.go",
+      "risk": "低；恶意/损坏 .mpp 不再以 Go panic 原文抛给用户",
+      "accept": "原语越界用例 + 2013+ 布局短行合成用例；拆 mppI16 边界的变异 panic 红；schedule 全包绿；golangci 0 issues；3 文件 +121 / −6"
+    },
+    {
+      "id": "W3-04",
+      "commit": "e96dd337",
+      "refs": ["SC1-07"],
+      "title": "Resource.MaxUnits 改指针三态——显式 0 不再被保存抹成缺省 1",
+      "files": "internal/schedule/types.go、ops.go、project.go、mpp.go 与四个测试文件",
+      "risk": "低；确定性丢用户输入修复；前端零改动（?? 1 读数不变）",
+      "accept": "往返测试钉 maxUnits:0 落键；指针改回裸值编译期即红；schedule 全包绿；golangci 0 issues；8 文件 +68 / −16"
+    },
+    {
+      "id": "W3-05",
+      "commit": "7035c30e",
+      "refs": ["GA9-03"],
+      "title": "sidebarhost 路径判定收口 wspath 单源——目录联接逃逸的围栏口子顺带堵上",
+      "files": "internal/gaea/sidebarhost/{paths,ops,fs,archive,git,host,subagents}.go、workspace_fence_test.go",
+      "risk": "中低：动的是 fail-closed 围栏本体；审计推断的口子属实并有真实联接用例（mklink /J）钉住",
+      "accept": "联接逃逸用例改后拒；archive 缺失路径的 fs-error 契约用例绿；sidebarhost 全包绿；golangci 0 issues；8 文件 +58 / −70"
+    },
+    {
+      "id": "W3-06",
+      "commit": "2650b153",
+      "refs": ["GA8-04", "GA8-08"],
+      "title": "GenUI 必填表改由 vendor schema 生成（27→56 型）；chart 改 data/series 至少其一；type 白名单正则补数字",
+      "files": "scripts/sync-dsh-genui.mjs；internal/gaea/genui/{limits,validate,examples,limits_sync_test,validate_test}.go；frontend/src/genui/vendor.meta.json",
+      "risk": "中低：校验器行为变化（30 个类型的缺必填现在会被拦）——这是修复本意，模型会收到带示例的报错",
+      "accept": "逐 type 对账测试 + 行为钉子（series-only 过 / 全缺拦 / image 缺 src 拦）；双向变异被逮；生成物 gofmt-clean；genui 全包绿；golangci 0 issues；7 文件 +254 / −42"
     }
   ]
 }
