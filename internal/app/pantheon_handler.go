@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -29,32 +30,29 @@ type pantheonState struct {
 	manager *pantheon.Manager
 }
 
-// pantheonEventPayload 构造 SSE 事件面。round 必须在场：前端直播残影与定稿
-// 按「席位:轮次」去重，SSE 丢 round 会让所有实时事件轮次归零，每个席位的
-// 定稿+残影各渲染一遍（2026-10-31 实弹「上面一条下面一条」根因）。
+// pantheonEventPayload 构造 SSE 事件面。曾手抄 17 键 map，漏掉 CallRef
+// （callId/attemptId/retryOfAttempt/attempt）与 didKeys——前端按 attemptId
+// 做尝试级直播封口的整套逻辑（closedStreams 台账 / 同尝试过滤 / 流 id 段）
+// 在生产里拿到恒是 undefined，封口退化成「席位:轮次」键，重试后旧 Attempt
+// 的残留 delta 会并进新流（FE8-02）。现在经结构体 json 往返出 map：键集合
+// 与 pantheon.Event/CallRef 的 json tag 单源，由契约测试钉住，两端不再各抄
+// 一份。round 非零必达（前端按「席位:轮次」去重直播残影与定稿，2026-10-31
+// 实弹「上面一条下面一条」根因）；零值键随 omitempty 缺省，前端 `|| 0` /
+// 存在性判断消费。
 func pantheonEventPayload(event pantheon.Event) map[string]interface{} {
-	return map[string]interface{}{
-		"seq":        event.Seq,
-		"sessionId":  event.SessionID,
-		"phase":      event.Phase,
-		"round":      event.Round,
-		"agentId":    event.AgentID,
-		"kind":       event.Kind,
-		"text":       event.Text,
-		"toolId":     event.ToolID,
-		"toolName":   event.ToolName,
-		"toolStatus": event.ToolStatus,
-		"toolInput":  event.ToolInput,
-		"toolOutput": event.ToolOutput,
-		"at":         event.At,
-		"durationMs": event.DurationMs,
-		"error":      event.Error,
-		// 决策门与提问（O-E）：前端要能凭事件渲染问题卡与门，而不只靠
-		// 重新拉一次快照——直播与定稿必须同源。
-		"question": event.Question,
-		"answer":   event.Answer,
-		"gate":     event.Gate,
+	raw, err := json.Marshal(event)
+	if err != nil {
+		// Event 全是可序列化字段，这里到不了；到不了就退回基础面，宁少勿错。
+		return map[string]interface{}{
+			"seq": event.Seq, "sessionId": event.SessionID, "phase": event.Phase,
+			"kind": event.Kind, "at": event.At,
+		}
 	}
+	var out map[string]interface{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil
+	}
+	return out
 }
 
 func (s *pantheonState) managerRef() (*pantheon.Manager, error) {
