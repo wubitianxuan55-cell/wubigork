@@ -1,3 +1,9 @@
+## 2026-12-08 深夜 上游插件面板补到七件（91f25d13，未 push）
+
+- **用户令**：「右侧面板的插件和轨迹插件你漏了」——五件仍漏两名：右栏宿主 dsh-better-sidebar（官方 npm 产物直跑，0.33.0，五 bundle，契约面 vendor.meta.json.contract 是 Go 宿主测试对账清单）与轨迹栈 dsh-trajectory（deepseek-ai/deepseek-harness tag dsh-v0.2.3-alpha.4，77 文件字节级 vendor，UPSTREAM.json 逐文件 sha256）。
+- **刀**：两名各从自家 vendor meta 单源取数；sidebar kind=bundle（pkg=dsh-better-sidebar，同步=sync-dsh-better-sidebar.mjs，来源位 C:/AI/re/dsh-better-sidebar）；trajectory **新增 kind=vendor-src**（源码字节级 vendor 编译期参与构建，tag 口径 currentRef=全 tag，卡面出「77 文件」，同步=sync-dsh-trajectory.mjs）；卡片 meta 行文件数分支扩 vendor-src。
+- **门禁**：tsc 0、eslint 0、面板测试 9/9（七名清单/形态断言/桩覆盖 trajectory/计数 7 与重检 7→14）。坑：测试文件里有两处 fetch 桩循环，第二刀只改了一处（beforeEach 的循环仍 bundle-only→trajectory 永未确认）——计数 6/7 对不上时先 grep 同形循环有几处。
+
 ## 2026-12-08 深夜 上游插件面板补齐五件（c4c8d5a4，未 push）
 
 - **用户令**：「上游面板更新补齐插件，现在只有两个」——面板此前只管 genui/context 两克隆；office 增强包与 audio/video 两预览件（sync-dsh-preview-plugins 拷入 public/vendor/dsh-preview-plugins/）不在管理面。
