@@ -32,8 +32,8 @@ describe("FE3-04 mock-only 机制：死成员摘除后态 / 普通绑定路由�
     await expect(app.Version()).resolves.toBe("v-fake");
   });
 
-  it("MOCK_ONLY_NAMES 暂空（B6① 摘除 Compact 后）；四名死成员在 facets 与 dev mock 均不得复现", () => {
-    expect([...MOCK_ONLY_NAMES]).toEqual([]);
+  it("MOCK_ONLY_NAMES=原罪绘 mock 面三名（FE1-03 登记，Go 侧从未导出）；死成员在 facets 与 dev mock 均不得复现", () => {
+    expect([...MOCK_ONLY_NAMES].sort()).toEqual(["ChapterArtList", "GetSinImageConfig", "SetSinImageConfig"]);
     const removed = [
       "SetSubagentTemperature", "SetEffort", "SetSubagentModel",
       "Compact", // B6①：mock-only 零调用者+自动压缩已在，绑定面整体摘除

@@ -3,7 +3,7 @@ import { Button, Space, Switch, Tag, Typography, message } from 'antd'
 import { ReloadOutlined, SafetyCertificateOutlined, LockOutlined, BugOutlined } from '@ant-design/icons'
 import SettingsSection from './SettingsSection'
 import { useT } from '../../gaea/lib/i18n'
-import type { AppFacade } from '../../types/wails'
+import { app } from '../../gaea/lib/bridge'
 
 /**
  * SecurityPanel — 安全设置（阶段 2 安全收敛 S2-1 / S2-2 / S2-4）
@@ -24,7 +24,6 @@ interface LanExposure {
 }
 
 const SecurityPanel: React.FC = () => {
-  const go = window.go?.app?.App as AppFacade
   const t = useT()
   const [sensitiveLocal, setSensitiveLocal] = useState<boolean>(true)
   const [sensitiveLoading, setSensitiveLoading] = useState(true)
@@ -38,14 +37,14 @@ const SecurityPanel: React.FC = () => {
   const load = useCallback(async () => {
     try {
       // S2-4：敏感域本地化开关（后端 GetSensitiveLocal/SetSensitiveLocal）
-      if (typeof go?.GetSensitiveLocal === 'function') {
-        setSensitiveLocal(!!(await go.GetSensitiveLocal()))
+      if (typeof app.GetSensitiveLocal === 'function') {
+        setSensitiveLocal(!!(await app.GetSensitiveLocal()))
       }
-      if (typeof go?.GetOfficeLocal === 'function') {
-        setOfficeLocal(!!(await go.GetOfficeLocal()))
+      if (typeof app.GetOfficeLocal === 'function') {
+        setOfficeLocal(!!(await app.GetOfficeLocal()))
       }
-      if (typeof go?.GetOfflineMode === 'function') {
-        setOfflineMode(!!(await go.GetOfflineMode()))
+      if (typeof app.GetOfflineMode === 'function') {
+        setOfflineMode(!!(await app.GetOfflineMode()))
       }
     } catch {
       /* 后端未就绪时保持默认 */
@@ -54,7 +53,7 @@ const SecurityPanel: React.FC = () => {
       setOfficeLoading(false)
       setOfflineLoading(false)
     }
-  }, [go])
+  }, [])
 
   useEffect(() => { void load() }, [load])
 
@@ -62,7 +61,7 @@ const SecurityPanel: React.FC = () => {
     const prev = sensitiveLocal
     setSensitiveLocal(v)
     try {
-      await go?.SetSensitiveLocal?.(v)
+      await app.SetSensitiveLocal(v)
       message.success(v ? t('settings.security.sensitiveOn') : t('settings.security.sensitiveOff'))
     } catch (err: unknown) {
       setSensitiveLocal(prev)
@@ -74,7 +73,7 @@ const SecurityPanel: React.FC = () => {
     const prev = officeLocal
     setOfficeLocal(v)
     try {
-      await go?.SetOfficeLocal?.(v)
+      await app.SetOfficeLocal(v)
       message.success(v ? t('settings.security.officeOn') : t('settings.security.officeOff'))
     } catch (err: unknown) {
       setOfficeLocal(prev)
@@ -86,7 +85,7 @@ const SecurityPanel: React.FC = () => {
     const prev = offlineMode
     setOfflineMode(v)
     try {
-      await go?.SetOfflineMode?.(v)
+      await app.SetOfflineMode(v)
       message.success(v ? t('settings.security.offlineOnToast') : t('settings.security.offlineOffToast'))
     } catch (err: unknown) {
       setOfflineMode(prev)
@@ -97,14 +96,14 @@ const SecurityPanel: React.FC = () => {
   const check = useCallback(async () => {
     setChecking(true)
     try {
-      const res: LanExposure | undefined = await go?.HerdsmanSecurityCheck?.()
+      const res: LanExposure | undefined = await app.HerdsmanSecurityCheck()
       if (res) setExposure(res)
     } catch {
       setExposure(null)
     } finally {
       setChecking(false)
     }
-  }, [go])
+  }, [])
 
   useEffect(() => { void check() }, [check])
 

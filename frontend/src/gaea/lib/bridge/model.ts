@@ -5,6 +5,25 @@ import type {
   ModelSwitchEstimate,
   SettingsView,
 } from "../types";
+// W3 FE1-03 legacy 转正：引擎管理族的 FE 类型单源在 api/engines（type-only，
+// 随编译擦除；与 http.ts → api/httpToken 同向依赖）。
+import type {
+  BenchmarkRequest,
+  BenchmarkRunSummary,
+  EngineConfig,
+  EngineStatus,
+  EngineUpdateCheckResult,
+  HerdsmanCatalog,
+  HerdsmanLaunchPreset,
+  HerdsmanModelStats,
+  HerdsmanOpResult,
+  ManagedEngineStartResult,
+  ManagedEngineStatusResult,
+  ManagedEngineStopResult,
+  ModelStatsSummary,
+  StreamProbeResult,
+  UsageOverview,
+} from "../../../api/engines";
 
 export interface ModelBindings {
   Models(): Promise<ModelInfo[]>;
@@ -75,6 +94,87 @@ export interface ModelBindings {
   // 212b34a0；api/engines.ts App() 兼容通道消费，此处认领过 drift 方向二——
   // 视图形状局部重述同 RouteLedger 先例，字段漂移由消费方测试兜底）。
   GaeaLocalServiceModels(): Promise<LocalServiceModelB[]>;
+  // ── W3 FE1-03 legacy 转正（2026-12-08）：模型中心引擎管理族 46 名 ──
+  // 曾只走 window.go.app.App 兼容代理（不进 invoke：无 BridgeError 归一、
+  // 无 gaea.log 留痕、绕过空间门控、无 mock 回退），api/engines 的 App()
+  // 帮手现在统一走 bridge app。签名与 wailsjs 生成件逐名对齐，FE 类型
+  // 单源 api/engines（SetDeepseekKey 等密钥面在 model.ts 的去处是本文件
+  // 既有注释早已预告的）。
+  StrataEngineStatus(): Promise<ManagedEngineStatusResult>;
+  StrataEngineStart(profile: string): Promise<ManagedEngineStartResult>;
+  StrataEngineStop(): Promise<ManagedEngineStopResult>;
+  WhirlEngineStatus(): Promise<ManagedEngineStatusResult>;
+  WhirlEngineStop(): Promise<ManagedEngineStopResult>;
+  GetEngines(): Promise<EngineConfig[]>;
+  SaveEngine(cfg: EngineConfig): Promise<void>;
+  AddCustomEngine(name: string, baseURL: string, apiKey: string): Promise<string>;
+  UpdateCustomEngine(engineID: string, name: string, baseURL: string, apiKey: string): Promise<void>;
+  RemoveCustomEngine(engineID: string): Promise<void>;
+  TestEngineConnection(engineID: string): Promise<EngineStatus>;
+  // Go 返回 modelengine.EngineModelRow（ref/provider/model/current…），
+  // 与前端目录 ModelInfo（id/owned_by）不同形——消费方按需收窄。
+  RefreshEngineModels(engineID: string): Promise<Array<{ ref: string; provider: string; model: string; current: boolean; local?: boolean; status?: string; label?: string }>>;
+  SetActiveEngine(engineID: string): Promise<void>;
+  GetActiveEngine(): Promise<string>;
+  SetEngineDefaultModel(engineID: string, modelName: string): Promise<void>;
+  GetEngineFailover(): Promise<boolean>;
+  SetEngineFailover(enabled: boolean): Promise<void>;
+  EngineUpdateCheck(engineID: string): Promise<EngineUpdateCheckResult>;
+  QuantSuitability(model: string): Promise<string>;
+  GetModelMonitor(): Promise<unknown>;
+  RuntimeMonitor(): Promise<unknown>;
+  GetModelCallStats(): Promise<ModelStatsSummary>;
+  ResetModelCallStats(): Promise<void>;
+  GetActiveOCRModel(): Promise<{ engine: string; model: string }>;
+  SetActiveOCRModel(engineID: string, modelID: string): Promise<void>;
+  SetDeepseekKey(apiKey: string): Promise<void>;
+  GetDeepseekKeyStatus(): Promise<{ configured: boolean; masked: string }>;
+  SetGlmKey(apiKey: string): Promise<void>;
+  SetGlmEndpoint(family: string): Promise<void>;
+  GetGlmKeyStatus(): Promise<{ configured: boolean; masked: string }>;
+  SetOpencodeGoKey(apiKey: string): Promise<void>;
+  GetOpencodeGoKeyStatus(): Promise<{ configured: boolean; masked: string }>;
+  GaeaGetUsdCnyRate(): Promise<number>;
+  GaeaSetUsdCnyRate(rate: number): Promise<void>;
+  HerdsmanModelCatalog(): Promise<HerdsmanCatalog>;
+  HerdsmanLaunchPresets(): Promise<HerdsmanLaunchPreset[]>;
+  HerdsmanModelStats(): Promise<HerdsmanModelStats>;
+  HerdsmanModelStart(model: string): Promise<HerdsmanOpResult>;
+  HerdsmanModelStop(model: string): Promise<HerdsmanOpResult>;
+  HerdsmanModelDownload(model: string): Promise<HerdsmanOpResult>;
+  HerdsmanModelUninstall(model: string): Promise<HerdsmanOpResult>;
+  GaeaUsageOverview(): Promise<UsageOverview>;
+  GaeaBenchmarkList(): Promise<BenchmarkRunSummary[]>;
+  GaeaBenchmarkStart(req: BenchmarkRequest): Promise<string>;
+  GaeaBenchmarkExport(id: string, dir: string): Promise<string>;
+  GaeaBenchmarkStreamProbe(model: string): Promise<StreamProbeResult>;
+  // 安全开关三对（SecurityPanel 消费；审计 FE1-03 的 7 名安全面之六，
+  // 第 seven 名 GetLanExposure 走的是探针接口不在此列）。
+  GetSensitiveLocal(): Promise<boolean>;
+  SetSensitiveLocal(v: boolean): Promise<void>;
+  GetOfficeLocal(): Promise<boolean>;
+  SetOfficeLocal(v: boolean): Promise<void>;
+  GetOfflineMode(): Promise<boolean>;
+  SetOfflineMode(v: boolean): Promise<void>;
+  // 模型路由面（useBindState 消费）：GetModelRoute 按功能键回 JSON 串
+  // （chat/office/gaea/wenxue/vision/characterlib/routine），VisionRoute 回
+  // 识图实际生效路由（跟随聊天模型压过 func_vision 绑定）。
+  GetModelRoute(feature: string): Promise<string>;
+  VisionRoute(): Promise<string>;
+  // Herdsman LAN 暴露检测（H0-4；SecurityBanner / SecurityPanel 消费，
+  // mock/HTTP 环境缺席——调用方可选链降级）。
+  HerdsmanSecurityCheck(): Promise<{
+    config_path: string;
+    exposed: boolean;
+    port: number;
+    config_missing: boolean;
+    parse_error?: string;
+    guidance?: string;
+  }>;
+  // xAI 登录三件（appStore 消费；与 GetActiveModel 同族归模型域）。
+  Login(): Promise<void>;
+  GetLoginStatus(): Promise<boolean>;
+  Logout(): Promise<void>;
 }
 
 // LocalServiceModelB 与 api/engines.ts LocalServiceModel 同形（环规避先例）。

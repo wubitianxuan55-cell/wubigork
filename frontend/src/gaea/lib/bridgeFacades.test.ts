@@ -72,7 +72,9 @@ describe("bridge 空间门面（workApp / playApp / sharedApp）", () => {
     // 负控：未登记名（含 Go 侧真实存在的 legacy 直调绑定）三门面一律拒绝，
     // 且一次真实绑定属性读取都不发生（fail-closed 在 resolveBinding 之前短路）。
     goProbeReads = [];
-    for (const name of ["AddCustomEngine", "ApplyBranch", "GaeaBenchmarkList", "NoSuchMethodAtAll"]) {
+    // AddCustomEngine / GaeaBenchmarkList 已随 FE1-03 转正（shared），不再是负控样本；
+    // 换成仍在 legacy 清单里的 GaeaBenchmarkDetail / ApplyBranch。
+    for (const name of ["ApplyBranch", "GaeaBenchmarkDetail", "NoSuchMethodAtAll"]) {
       expect(asAny(workApp)[name]).toBeUndefined();
       expect(asAny(playApp)[name]).toBeUndefined();
       expect(asAny(sharedApp)[name]).toBeUndefined();

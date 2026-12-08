@@ -67,8 +67,7 @@ export interface ImageBindings {
   // 归 shared。
   BreezeListVoices(): Promise<Record<string, unknown>>;
   BreezeSaveVoice(name: string, description: string, refText: string, refAudioB64: string): Promise<Record<string, unknown>>;
-  BreezeDeleteVoice(id: string): Promise<Record<string, unknown>>;
-}
+  BreezeDeleteVoice(id: string): Promise<Record<string, unknown>>;}
 
 // ── 画室消耗视图（刀 E；Go ImageHubMonthlyUsageReport 直连）──
 export interface StudioUsageModelRow {

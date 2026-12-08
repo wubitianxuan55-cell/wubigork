@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { app } from '../gaea/lib/bridge'
 import { Alert, Button, Space, Typography } from 'antd'
 import { ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 
@@ -41,7 +42,7 @@ const SecurityBanner: React.FC = () => {
     setChecking(true)
     try {
       // wails.d.ts 已声明 HerdsmanSecurityCheck；mock/HTTP 环境无此方法
-      const res: LanExposure | undefined = await window.go?.app?.App?.HerdsmanSecurityCheck?.()
+      const res: LanExposure | undefined = await app.HerdsmanSecurityCheck()
       if (!res) return
       setExposure(res)
     } catch {

@@ -8,42 +8,11 @@ import { app as bridgeApp } from '../gaea/lib/bridge'
 
 // 三态回退（v4.58 wailsjsCompat 消费族模式）：?mock=1 下 window.go 刻意为空，
 // wailsjsCompat 直调绕过 bridge mock——登记/清单读取统一经此 helper 走
-// window.go.app.App 兼容代理 + bridgeApp mock 兜底（ImageHubAssets/
+// 绑定统一走 bridge app（invoke 留痕/门控/mock 兜底，FE1-03）；（ImageHubAssets/
 // ChapterArtList 已转正 AppBindings，mock 样例见 gaea/lib/mock/imagehub.ts）。
 // T1 识图试用/创作资产追加：落盘 GaeaSavePastedImage、识图 GaeaRecognizeImage、
 // OCR GaeaOCRText（mock 见 gaea/lib/mock/office.ts）、角色 CharacterList
 // （mock 见 gaea/lib/mock/weixin.ts）——全部既有绑定，零新绑定。
-type ImageHubFacade = {
-  ImageHubAssets(space: string, sourceBoard: string, limit: number): Promise<Array<Record<string, unknown>>>
-  ImageHubAssetDelete(space: string, path: string): Promise<Record<string, unknown>>
-  ChapterArtList(chapterNum: number): Promise<Array<Record<string, unknown>>>
-  AttachmentDataURL(path: string): Promise<string>
-  SavePastedImage(dataUrl: string): Promise<string>
-  ImageCutout(initImage: string, maskData: string): Promise<{ path?: string; asset_id?: string; error?: string }>
-  RecognizeImage(imagePath: string, prompt: string): Promise<unknown>
-  OCRText(imagePath: string): Promise<unknown>
-  CharacterList(query: string, kind: string, chatOnly: boolean, page: number, pageSize: number):
-    Promise<{ items?: Array<Record<string, unknown>>; total?: number }>
-  // ── 图像域 legacy 直调族（v4.102 转正 AppBindings，此处统一走三态回退）──
-  GenerateFreeImage(prompt: string, negative: string, size: string, initImage: string, model: string, seed: number, count: number, lora: string): Promise<{ error?: string; images?: Array<GenImageLike> }>
-  CancelImageGeneration(): Promise<boolean>
-  GenerateMedia(params: string): Promise<{ error?: string; results?: Array<GenImageLike>; mode?: string }>
-  GenerateDiagram(prompt: string): Promise<{ error?: string; code?: string }>
-  GetImageBackendInfo(): Promise<Partial<BackendInfo>>
-  GetPortraitConfig(): Promise<{ backend?: string; model?: string }>
-  SetPortraitConfig(backend: string, model: string): Promise<void>
-  GetSinImageConfig(): Promise<{ backend?: string; model?: string }>
-  SetSinImageConfig(backend: string, model: string): Promise<void>
-  GetComfyUIStatus(): Promise<Record<string, unknown>>
-  GetComfyUILoras(): Promise<Array<string>>
-  GetComfyUITaskProgress(): Promise<Partial<ComfyTaskProgress>>
-  StartComfyUI(): Promise<void>
-  StopComfyUI(): Promise<void>
-  WarmComfyUI(): Promise<{ started: boolean; reason?: string; model?: string }>
-  GetSystemStats(): Promise<Partial<SystemStats>>
-  OpenImageSaveDir(): Promise<void>
-}
-const appFacade = (): ImageHubFacade => (window.go?.app?.App ?? bridgeApp) as unknown as ImageHubFacade
 
 export interface BackendInfo {
   backend: string
@@ -87,13 +56,13 @@ interface GenImageLike {
 
 /** 获取后端信息 */
 export async function getImageBackendInfo(): Promise<BackendInfo> {
-  const info = await appFacade().GetImageBackendInfo()
+  const info = await bridgeApp.GetImageBackendInfo()
   return info as unknown as BackendInfo
 }
 
 /** 获取 ComfyUI 状态 */
 export async function getComfyUIStatus(): Promise<ComfyUIStatus> {
-  const s = await appFacade().GetComfyUIStatus()
+  const s = await bridgeApp.GetComfyUIStatus()
   return s as unknown as ComfyUIStatus
 }
 
@@ -105,7 +74,7 @@ export interface ComfyLorasResult {
 
 export async function getComfyUILoras(): Promise<ComfyLorasResult> {
   try {
-    const list = await appFacade().GetComfyUILoras()
+    const list = await bridgeApp.GetComfyUILoras()
     return { list: Array.isArray(list) ? list : [] }
   } catch (e: unknown) {
     return { list: [], error: e instanceof Error ? e.message : 'LoRA 列表加载失败' }
@@ -122,7 +91,7 @@ function statNum(v: unknown): number {
  *  memUsed.toFixed 等在字段缺失时抛 TypeError 整页崩进 ErrorBoundary（走查实证）。 */
 export async function getSystemStats(): Promise<SystemStats | null> {
   try {
-    const s = await appFacade().GetSystemStats()
+    const s = await bridgeApp.GetSystemStats()
     if (!s || typeof s !== 'object') return null
     const r = s as Partial<SystemStats>
     return {
@@ -142,7 +111,7 @@ export async function getSystemStats(): Promise<SystemStats | null> {
 /** 获取角色库剧照独立后端/模型（空 = 跟随绘梦） */
 export async function getPortraitConfig(): Promise<{ backend: string; model: string }> {
   try {
-    const r = await appFacade().GetPortraitConfig()
+    const r = await bridgeApp.GetPortraitConfig()
     return (r || { backend: '', model: '' }) as { backend: string; model: string }
   } catch (_) {
     return { backend: '', model: '' }
@@ -151,13 +120,15 @@ export async function getPortraitConfig(): Promise<{ backend: string; model: str
 
 /** 设置角色库剧照独立后端/模型（空 = 跟随绘梦） */
 export async function setPortraitConfig(backend: string, model: string): Promise<void> {
-  await appFacade().SetPortraitConfig(backend, model)
+  await bridgeApp.SetPortraitConfig(backend, model)
 }
 
 /** 获取原罪插图独立生图后端/模型（空 = 跟随全局生图设置） */
 export async function getSinImageConfig(): Promise<{ backend: string; model: string }> {
   try {
-    const r = await appFacade().GetSinImageConfig()
+    // mock-only 绑定（Go 无此绑定，原罪绘 dev mock 面；真机 BridgeError 拒绝，
+    // 调用方 catch 降级——FE1-03/FE3-04 约定）。
+    const r = await (bridgeApp as unknown as { GetSinImageConfig(): Promise<{ backend?: string; model?: string }> }).GetSinImageConfig()
     return (r || { backend: '', model: '' }) as { backend: string; model: string }
   } catch (_) {
     return { backend: '', model: '' }
@@ -166,7 +137,7 @@ export async function getSinImageConfig(): Promise<{ backend: string; model: str
 
 /** 设置原罪插图独立生图后端/模型（空 = 跟随全局生图设置） */
 export async function setSinImageConfig(backend: string, model: string): Promise<void> {
-  await appFacade().SetSinImageConfig(backend, model)
+  await (bridgeApp as unknown as { SetSinImageConfig(backend: string, model: string): Promise<void> }).SetSinImageConfig(backend, model)
 }
 
 /** 生成图片 */
@@ -175,7 +146,7 @@ export async function generateImage(
   model: string, seed: number, count: number,
   lora?: string,
 ): Promise<{ error?: string; images?: GenResult[] }> {
-  const res = await appFacade().GenerateFreeImage(prompt.trim(), negative.trim(), size, '', model, seed, count, lora || '')
+  const res = (await bridgeApp.GenerateFreeImage(prompt.trim(), negative.trim(), size, '', model, seed, count, lora || '')) as { error?: string; images?: Array<GenImageLike> }
   if (res?.error) return { error: res.error }
   if (res?.images?.length) {
     const images: GenResult[] = res.images.map((img: GenImageLike) => ({
@@ -191,14 +162,14 @@ export async function generateImage(
 
 /** 取消当前正在执行的图片/视频生成任务 */
 export async function cancelImageGeneration(): Promise<boolean> {
-  return appFacade().CancelImageGeneration()
+  return bridgeApp.CancelImageGeneration()
 }
 
 /**
  * 通过后端文件读取绑定把本地路径转为 data URL（历史图片恢复 / 下载 / 剧照）。
  * 复用现有 GaeaAttachmentDataURL（OfficeB 门面），不新增绑定。
  *
- * v4.257.1 修复：历史实现直连 `window.go.app.App.AttachmentDataURL`（S2-3 兼容
+ * v4.257.1 修复：历史实现直连旧形态兼容代理的 `AttachmentDataURL`（S2-3 兼容
  * 代理）——该代理只认字面名，真机下 Go 方法名是 GaeaAttachmentDataURL，
  * 于是必抛「e(...).AttachmentDataURL is not a function」（原罪插图、章节配图
  * 历史缩略图都会中招）。规范路径改走 bridge 代理（按 gaeaToGaea 映射 + mock
@@ -208,7 +179,7 @@ export async function readFileAsDataURL(path: string): Promise<string> {
   const viaBridge = bridgeApp.AttachmentDataURL
   if (typeof viaBridge === 'function') return viaBridge.call(bridgeApp, path)
   // bridge 未认领（极端环境）：退回旧直连形态（兼容代理已补映射，见 bridge/http.ts）
-  return appFacade().AttachmentDataURL(path)
+  return bridgeApp.AttachmentDataURL(path)
 }
 
 /** 图像域登记视图（ImageHubAssets 绑定，T1 画室素材库）。 */
@@ -233,7 +204,7 @@ export interface ImageHubAssetView {
 /** 画室素材读取：按空间/来源筛选（失败 = 空列表，登记是辅助视图）。 */
 export async function imageHubAssets(space: string, sourceBoard: string, limit: number): Promise<ImageHubAssetView[]> {
   try {
-    const res = await appFacade().ImageHubAssets(space, sourceBoard, limit)
+    const res = await bridgeApp.ImageHubAssets(space, sourceBoard, limit)
     return Array.isArray(res) ? res as unknown as ImageHubAssetView[] : []
   } catch (_) {
     return []
@@ -247,7 +218,7 @@ export async function deleteImageHubAsset(
   path: string,
 ): Promise<{ ok?: boolean; file_removed?: boolean; removed_entries?: number; error?: string }> {
   try {
-    const res = await appFacade().ImageHubAssetDelete(space, path)
+    const res = await bridgeApp.ImageHubAssetDelete(space, path)
     return (res && typeof res === 'object' ? res : {}) as { ok?: boolean; file_removed?: boolean; removed_entries?: number; error?: string }
   } catch (err: unknown) {
     return { error: err instanceof Error ? err.message : String(err) }
@@ -261,7 +232,7 @@ export async function deleteImageHubAsset(
  * 失败向上抛，由调用方诚实呈现错误原文。
  */
 export async function savePastedImage(dataUrl: string): Promise<string> {
-  return appFacade().SavePastedImage(dataUrl)
+  return bridgeApp.SavePastedImage(dataUrl)
 }
 
 /** 识图调用结果规范视图：文本必给，模型名仅当返回里确实携带时才有。 */
@@ -285,12 +256,12 @@ function normalizeVisionResult(raw: unknown): VisionCallResult {
 
 /** 识图-懂（GaeaRecognizeImage）：内容理解/描述，prompt 由调用方自填。 */
 export async function visionUnderstand(imagePath: string, prompt: string): Promise<VisionCallResult> {
-  return normalizeVisionResult(await appFacade().RecognizeImage(imagePath, prompt))
+  return normalizeVisionResult(await bridgeApp.RecognizeImage(imagePath, prompt))
 }
 
 /** 识图-读（GaeaOCRText）：提取图内文字。 */
 export async function visionRead(imagePath: string): Promise<VisionCallResult> {
-  return normalizeVisionResult(await appFacade().OCRText(imagePath))
+  return normalizeVisionResult(await bridgeApp.OCRText(imagePath))
 }
 
 // ── T1 创作资产 · 角色槽（CharacterList 只读分页，零新绑定）──
@@ -314,7 +285,7 @@ export interface ChatCharacterView {
 export async function chatCharacters(page: number, pageSize: number):
   Promise<{ items: ChatCharacterView[]; total: number }> {
   try {
-    const res = await appFacade().CharacterList('', '', true, page, pageSize)
+    const res = await bridgeApp.CharacterList('', '', true, page, pageSize)
     const items = Array.isArray(res?.items)
       ? res.items as unknown as ChatCharacterView[]
       : []
@@ -338,15 +309,15 @@ export interface ComfyTaskProgress {
 
 /** 获取当前 ComfyUI 任务状态（前端轮询显示） */
 export async function getComfyUITaskProgress(): Promise<ComfyTaskProgress> {
-  const p = await appFacade().GetComfyUITaskProgress()
-  return (p || { status: '', elapsed: 0 }) as ComfyTaskProgress
+  const p = await bridgeApp.GetComfyUITaskProgress()
+  return (p || { status: '', elapsed: 0 }) as unknown as ComfyTaskProgress
 }
 
 /** 生成流程图/框架图：LLM 返回 Mermaid 代码，前端渲染为 PNG */
 export async function generateDiagram(
   prompt: string,
 ): Promise<{ error?: string; code?: string }> {
-  const res = await appFacade().GenerateDiagram(prompt.trim())
+  const res = await bridgeApp.GenerateDiagram(prompt.trim())
   return (res || {}) as { error?: string; code?: string }
 }
 
@@ -380,7 +351,7 @@ export interface MediaParams {
 export async function generateMedia(
   params: MediaParams,
 ): Promise<{ error?: string; results?: GenResult[]; mode?: string }> {
-  const res = await appFacade().GenerateMedia(JSON.stringify(params))
+  const res = (await bridgeApp.GenerateMedia(JSON.stringify(params))) as { error?: string; results?: Array<GenImageLike>; mode?: string }
   if (res?.error) return { error: res.error }
   if (res?.results?.length) {
     const results: GenResult[] = res.results.map((img: GenImageLike) => ({
@@ -404,7 +375,7 @@ export async function generateMedia(
 /** 启动 ComfyUI */
 /** 启动 ComfyUI */
 export async function startComfyUI(): Promise<void> {
-  await appFacade().StartComfyUI()
+  await bridgeApp.StartComfyUI()
 }
 
 /**
@@ -413,7 +384,7 @@ export async function startComfyUI(): Promise<void> {
  */
 export async function warmComfyUI(): Promise<{ started: boolean; reason?: string; model?: string }> {
   try {
-    return await appFacade().WarmComfyUI()
+    return await bridgeApp.WarmComfyUI()
   } catch {
     return { started: false, reason: 'unavailable' }
   }
@@ -421,17 +392,17 @@ export async function warmComfyUI(): Promise<{ started: boolean; reason?: string
 
 /** 停止 ComfyUI */
 export async function stopComfyUI(): Promise<void> {
-  await appFacade().StopComfyUI()
+  await bridgeApp.StopComfyUI()
 }
 
 /** 打开图片保存目录 */
 export async function openImageSaveDir(): Promise<void> {
-  await appFacade().OpenImageSaveDir()
+  await bridgeApp.OpenImageSaveDir()
 }
 
 /** 抠图/透明底导出（阶段二刀 E，T3 收官）：涂选保留主体（蒙版白=保留）→
  * 透明 PNG 落盘 ImageSaveDir+台账登记，返回路径与资产 id。零模型调用。 */
 export async function imageCutout(initImage: string, maskData: string): Promise<{ path?: string; asset_id?: string; error?: string }> {
-  const r = await appFacade().ImageCutout(initImage, maskData)
+  const r = await bridgeApp.ImageCutout(initImage, maskData)
   return r ?? {}
 }

@@ -154,12 +154,13 @@ describe("spaceBindings 分类表（S2.3 bridge 分面）", () => {
     expect(bindingSpaceOf("NoSuchMethod")).toBe(UNKNOWN_BINDING_SPACE);
     expect(bindingSpaceOf("NoSuchMethod")).not.toBe("work");
     // Go 侧真实存在的 184 个未登记绑定之一（audit 名单样本）：同样必须判 unknown
-    expect(bindingSpaceOf("AddCustomEngine")).toBe(UNKNOWN_BINDING_SPACE);
+    // AddCustomEngine 已随 FE1-03 转正（shared），样本换 GaeaBenchmarkDetail（仍在 legacy 清单）。
+    expect(bindingSpaceOf("GaeaBenchmarkDetail")).toBe(UNKNOWN_BINDING_SPACE);
     expect(bindingSpaceOf("ApplyBranch")).toBe(UNKNOWN_BINDING_SPACE);
   });
 
   it("isBindingAllowedInSpace：未登记名在 work/play 两空间都被拒（未知≠白名单）", () => {
-    for (const name of ["NoSuchMethod", "AddCustomEngine", "BrainSearch", "ChatGeneral", "notEvenCamelCase"]) {
+    for (const name of ["NoSuchMethod", "GaeaBenchmarkDetail", "BrainSearch", "ChatGeneral", "notEvenCamelCase"]) {
       expect(isBindingAllowedInSpace(name, "work")).toBe(false);
       expect(isBindingAllowedInSpace(name, "play")).toBe(false);
     }
@@ -169,7 +170,7 @@ describe("spaceBindings 分类表（S2.3 bridge 分面）", () => {
     expect(isSharedBinding("GaeaSpaceList")).toBe(true);
     expect(isSharedBinding("XlsxPlanEdit")).toBe(false);
     expect(isSharedBinding("NoSuchMethod")).toBe(false);
-    expect(isSharedBinding("AddCustomEngine")).toBe(false);
+    expect(isSharedBinding("GaeaBenchmarkDetail")).toBe(false);
   });
 
   it("未登记名留痕：console.warn 一次（同名字只告警一次）", () => {

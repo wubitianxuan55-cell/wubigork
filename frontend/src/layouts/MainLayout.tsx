@@ -1,4 +1,4 @@
-import { wailsApp } from '../lib/wailsApp';
+import { app } from '../gaea/lib/bridge';
 import React, { useState, useEffect, useRef, Suspense, useReducer, useCallback } from 'react'
 import { Layout, Button, Typography, Tooltip, Spin, notification } from 'antd'
 import {
@@ -566,7 +566,7 @@ const MainLayout: React.FC = () => {
 
   const loadActiveModel = async () => {
     try {
-      const model = await wailsApp().GetActiveModel()
+      const model = await app.GetActiveModel()
       setActiveModel(model || '')
     } catch { /* 忽略 */ }
   }

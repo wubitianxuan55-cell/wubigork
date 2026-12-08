@@ -9,11 +9,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { errText } from '../../../utils/errText'
 import type { Dispatch, SetStateAction } from 'react'
 import { message } from 'antd'
-import { app } from '../../../gaea/lib/bridge'
 import { getPortraitConfig, setPortraitConfig, getSinImageConfig, setSinImageConfig } from '../../../api/image'
 import { FEATURES, imageModelOptionsFor } from '../utils'
 import type { EngineConfig } from '../../../api/engines'
-import type { AppFacade } from '../../../types/wails'
+import { app } from '../../../gaea/lib/bridge'
 
 export interface BindState {
   featureCfg: Record<string, { engine: string; model: string }>
@@ -60,18 +59,16 @@ export function useBindState(engines: EngineConfig[]): BindState {
   // 压过 func_vision 绑定，routeModel('vision') 只反映绑定层——识图卡「当前生效」
   // 须读真实链。绑定在 legacy 面且浏览器 dev mock 不路由，缺席时保持 null 不渲染。
   const refreshRoutes = useCallback(async () => {
-    const bind = window.go?.app?.App as AppFacade
-    if (!bind?.GetModelRoute) return
     const next: Record<string, { engine: string; model: string; source: string }> = {}
     for (const key of ['chat', 'office', 'gaea', 'wenxue', 'vision', 'characterlib', 'routine']) {
       try {
-        next[key] = JSON.parse(await bind.GetModelRoute(key) as string)
+        next[key] = JSON.parse(await app.GetModelRoute(key))
       } catch { /* 单功能失败忽略 */ }
     }
     setModelRoutes(next)
-    if (bind.VisionRoute) {
+    if (app.VisionRoute) {
       try {
-        setVisionRoute(JSON.parse(await bind.VisionRoute() as string))
+        setVisionRoute(JSON.parse(await app.VisionRoute()))
       } catch { /* 识图路由失败保持原值 */ }
     }
   }, [])

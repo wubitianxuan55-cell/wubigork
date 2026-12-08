@@ -1,4 +1,4 @@
-import { wailsApp } from '../lib/wailsApp'
+import { app as bridgeApp } from '../gaea/lib/bridge'
 import { create } from 'zustand'
 import { isShellSpace, type ShellSpace } from '../boards/space'
 import { emitFrontendEvent, FRONTEND_EVENTS } from '../events'
@@ -480,11 +480,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   login: async () => {
     try {
-      await wailsApp().Login()
+      await bridgeApp.Login()
       for (let attempt = 0; attempt < 75; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, 4000))
         try {
-          if (await wailsApp().GetLoginStatus()) {
+          if (await bridgeApp.GetLoginStatus()) {
             set({ loggedIn: true })
             return
           }
@@ -499,13 +499,13 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   checkLogin: async () => {
     try {
-      set({ loggedIn: await wailsApp().GetLoginStatus() })
+      set({ loggedIn: await bridgeApp.GetLoginStatus() })
     } catch {}
   },
 
   logout: async () => {
     try {
-      await wailsApp().Logout()
+      await bridgeApp.Logout()
     } catch {}
     set({ loggedIn: false })
   },

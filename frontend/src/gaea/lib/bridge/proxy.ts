@@ -32,7 +32,12 @@ const MOCK_ONLY_SET = new Set<string>(MOCK_ONLY_NAMES);
 // 逐名理由（写进错误文案，用户可读；新名入清单时必须配理由）。
 // Compact 已随批 52 摘除（零调用者+自动压缩已在，B6① 裁决）；清单暂空，
 // 机制保留供未来 mock-only 名登记。
-const MOCK_ONLY_REASONS: Record<string, string> = {};
+const MOCK_ONLY_REASONS: Record<string, string> = {
+  // 「Go 侧从未导出，原罪绘退役时代 dev mock 面」三名同因（W3 FE1-03）。
+  ChapterArtList: "Go 侧无此绑定（原罪绘 mock 面）",
+  GetSinImageConfig: "Go 侧无此绑定（原罪绘 mock 面）",
+  SetSinImageConfig: "Go 侧无此绑定（原罪绘 mock 面）",
+};
 
 function mockOnlyBindingRejection(method: string): () => Promise<never> {
   const why = MOCK_ONLY_REASONS[method];

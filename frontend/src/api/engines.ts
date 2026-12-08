@@ -356,15 +356,12 @@ export interface RouteSuggestionsView {
 
 // ── API 函数 ─────────────────────────────────────────────────
 
-import type { AppFacade } from '../types/wails'
-// 纯浏览器 dev mock（?mock=1）下 window.go 刻意为空（mock-scenarios 锁定断言，
-// 不得往 window.go 挂对象，否则 realApp 劫持 app 代理使 mock 兜底失效）；
-// 此处回退 bridge 的 app 代理（realApp 优先、shell 外落 mock），让 mock 绑定面
-// 已实现的调度方法（Get/SetEngineFailover）在浏览器走查可用；mock 未实现的方法
-// 与原先一样抛 TypeError，走各调用方既有的 catch 降级路径，行为不变。
+// 绑定调用统一走 bridge app（W3 FE1-03）：invoke 错误归一成 BridgeError 并写
+// gaea.log、按 GAEA_METHOD_FACETS 做空间门控、壳外回退 mock——不再经
+// window.go.app.App 兼容代理的裸绑定（无留痕、绕门控）。纯浏览器 dev mock
+// （?mock=1）下 window.go 刻意为空（mock-scenarios 锁定断言），app 代理落 mock，
+// 未实现的绑定照旧抛 TypeError 走各调用方 catch 降级，行为不变。
 import { app as bridgeApp } from '../gaea/lib/bridge'
-
-const App = (): AppFacade => (window.go?.app?.App ?? bridgeApp) as unknown as AppFacade
 
 // ── 外部本地引擎进程生命周期（strata_proc.go / qwen35_proc.go） ──
 
@@ -437,19 +434,19 @@ export async function stopLlamaEngine(): Promise<LlamaEngineStopResult> {
 
 /** Strata 引擎运行状态（8091 /v1/models 探活） */
 export async function getStrataEngineStatus(): Promise<ManagedEngineStatusResult> {
-  const result = await App().StrataEngineStatus()
+  const result = await bridgeApp.StrataEngineStatus()
   return result as ManagedEngineStatusResult
 }
 
 /** 显式启动 Strata Qwen3.8 档位（幂等；冷启动约 3 分钟） */
 export async function startStrataEngine(profile: string): Promise<ManagedEngineStartResult> {
-  const result = await App().StrataEngineStart(profile)
+  const result = await bridgeApp.StrataEngineStart(profile)
   return result as ManagedEngineStartResult
 }
 
 /** 停止 Strata 引擎（不管谁启动的都能停；空闲时调用） */
 export async function stopStrataEngine(): Promise<ManagedEngineStopResult> {
-  const result = await App().StrataEngineStop()
+  const result = await bridgeApp.StrataEngineStop()
   return result as ManagedEngineStopResult
 }
 
@@ -461,13 +458,13 @@ export type WhirlEngineStopResult = ManagedEngineStopResult
 
 /** WHIRL 引擎运行状态（8126 /v1/models 探活 + gguf/bin 在位诊断） */
 export async function getWhirlEngineStatus(): Promise<WhirlEngineStatusResult> {
-  const result = await App().WhirlEngineStatus()
+  const result = await bridgeApp.WhirlEngineStatus()
   return result as WhirlEngineStatusResult
 }
 
 /** 停止 WHIRL 引擎（不管谁启动的都能停） */
 export async function stopWhirlEngine(): Promise<WhirlEngineStopResult> {
-  const result = await App().WhirlEngineStop()
+  const result = await bridgeApp.WhirlEngineStop()
   return result as WhirlEngineStopResult
 }
 
@@ -485,83 +482,83 @@ export interface EngineUpdateCheckResult {
 
 /** 检查单个引擎的官方最新版本（后端 30 分钟缓存；只告知不自动升级） */
 export async function checkEngineUpdate(engineID: string): Promise<EngineUpdateCheckResult> {
-  const result = await App().EngineUpdateCheck(engineID)
+  const result = await bridgeApp.EngineUpdateCheck(engineID)
   return result as EngineUpdateCheckResult
 }
 
 /** 获取所有引擎配置 */
 export async function getEngines(): Promise<EngineConfig[]> {
-  const result = await App().GetEngines()
+  const result = await bridgeApp.GetEngines()
   return result as EngineConfig[]
 }
 
 /** 模型量化档位适用面标注（阶段十 10.2；无标记返回空串） */
 export async function getQuantSuitability(model: string): Promise<string> {
-  const result = await App().QuantSuitability(model)
+  const result = await bridgeApp.QuantSuitability(model)
   return typeof result === 'string' ? result : ''
 }
 
 /** 本地资源占用遥测（模型中心资源条 / 右舷内核状态 / 首页矩阵共用）。
- *  必须经 App()（window.go.app.App 兼容代理 + bridgeApp mock 兜底）——
+ *  必须经 bridge app 代理（invoke 留痕 + mock 兜底）——
  *  wailsjsCompat 直调 window.go.app.ModelB 会绕过 bridge mock，
  *  ?mock=1 浏览器走查报「资源加载失败」（v4.55 同族教训）。 */
 export async function getModelMonitor(): Promise<unknown> {
-  const result = await App().GetModelMonitor()
+  const result = await bridgeApp.GetModelMonitor()
   return result
 }
 
 /** 运行监测聚合快照（「运行监测」板块；同上必须经 App() 兼容代理）。 */
 export async function getRuntimeMonitor(): Promise<unknown> {
-  const result = await App().RuntimeMonitor()
+  const result = await bridgeApp.RuntimeMonitor()
   return result
 }
 
 /** 保存引擎配置 */
 export async function saveEngine(cfg: EngineConfig): Promise<void> {
-  await App().SaveEngine(cfg)
+  await bridgeApp.SaveEngine(cfg)
 }
 
 /** 添加自定义引擎（OpenAI 兼容，type=custom），返回引擎 ID（custom-*） */
 export async function addCustomEngine(name: string, baseURL: string, apiKey: string): Promise<string> {
-  const result = await App().AddCustomEngine(name, baseURL, apiKey)
+  const result = await bridgeApp.AddCustomEngine(name, baseURL, apiKey)
   return result as string
 }
 
 /** 更新自定义引擎（apiKey 空串 = 不修改 Key） */
 export async function updateCustomEngine(engineID: string, name: string, baseURL: string, apiKey: string): Promise<void> {
-  await App().UpdateCustomEngine(engineID, name, baseURL, apiKey)
+  await bridgeApp.UpdateCustomEngine(engineID, name, baseURL, apiKey)
 }
 
 /** 删除自定义引擎（连同其功能绑定能力） */
 export async function removeCustomEngine(engineID: string): Promise<void> {
-  await App().RemoveCustomEngine(engineID)
+  await bridgeApp.RemoveCustomEngine(engineID)
 }
 
 /** 测试引擎连接 */
 export async function testEngineConnection(engineID: string): Promise<EngineStatus> {
-  const result = await App().TestEngineConnection(engineID)
+  const result = await bridgeApp.TestEngineConnection(engineID)
   return result as EngineStatus
 }
 
 /** 刷新引擎模型列表 */
 export async function refreshEngineModels(engineID: string): Promise<ModelInfo[]> {
-  const result = await App().RefreshEngineModels(engineID)
-  return result as ModelInfo[]
+  const result = await bridgeApp.RefreshEngineModels(engineID)
+  return result as unknown as ModelInfo[]
 }
 
 /** 设置引擎默认模型 */
 export async function setEngineDefaultModel(engineID: string, modelName: string): Promise<void> {
-  await App().SetEngineDefaultModel(engineID, modelName)
+  await bridgeApp.SetEngineDefaultModel(engineID, modelName)
 }
 
 /** 切换活跃引擎 */
 export async function setActiveEngine(engineID: string): Promise<void> {
-  await App().SetActiveEngine(engineID)
+  await bridgeApp.SetActiveEngine(engineID)
 }
 
 /** 设置办公「提取文字」使用的 OCR 引擎与模型 */
 export async function setActiveOCRModel(engineID: string, modelID: string): Promise<void> {
-  await App().SetActiveOCRModel(engineID, modelID)
+  await bridgeApp.SetActiveOCRModel(engineID, modelID)
 }
 
 /** 本地服务模型卡（本地 OCR / 本地识图 / 本地 STT，被动探活） */
@@ -581,57 +578,57 @@ export async function getLocalServiceModels(): Promise<LocalServiceModel[]> {
 
 /** 获取当前 OCR 激活模型（空=自动选择） */
 export async function getActiveOCRModel(): Promise<{ engine: string; model: string }> {
-  const result = await App().GetActiveOCRModel()
+  const result = await bridgeApp.GetActiveOCRModel()
   return result as { engine: string; model: string }
 }
 
 /** 获取当前活跃引擎 */
 export async function getActiveEngine(): Promise<string> {
-  const result = await App().GetActiveEngine()
+  const result = await bridgeApp.GetActiveEngine()
   return result as string
 }
 
 /** 设置 DeepSeek API Key */
 export async function setDeepseekKey(apiKey: string): Promise<void> {
-  await App().SetDeepseekKey(apiKey)
+  await bridgeApp.SetDeepseekKey(apiKey)
 }
 
 /** 获取 DeepSeek Key 状态（脱敏显示） */
 export async function getDeepseekKeyStatus(): Promise<{ configured: boolean; masked: string }> {
-  const result = await App().GetDeepseekKeyStatus()
+  const result = await bridgeApp.GetDeepseekKeyStatus()
   return result as { configured: boolean; masked: string }
 }
 
 /** 设置 GLM (智谱) API Key */
 export async function setGlmKey(apiKey: string): Promise<void> {
-  await App().SetGlmKey(apiKey)
+  await bridgeApp.SetGlmKey(apiKey)
 }
 
 /** 设置 GLM 端点家族（std=标准按量付费 / coding=编码套餐额度；官方双端点） */
 export async function setGlmEndpoint(family: 'std' | 'coding'): Promise<void> {
-  await App().SetGlmEndpoint(family)
+  await bridgeApp.SetGlmEndpoint(family)
 }
 
 /** 获取 GLM Key 状态（脱敏显示） */
 export async function getGlmKeyStatus(): Promise<{ configured: boolean; masked: string }> {
-  const result = await App().GetGlmKeyStatus()
+  const result = await bridgeApp.GetGlmKeyStatus()
   return result as { configured: boolean; masked: string }
 }
 
 /** 设置 OpenCode Go API Key */
 export async function setOpencodeGoKey(apiKey: string): Promise<void> {
-  await App().SetOpencodeGoKey(apiKey)
+  await bridgeApp.SetOpencodeGoKey(apiKey)
 }
 
 /** 获取 OpenCode Go Key 状态（脱敏显示） */
 export async function getOpencodeGoKeyStatus(): Promise<{ configured: boolean; masked: string }> {
-  const result = await App().GetOpencodeGoKeyStatus()
+  const result = await bridgeApp.GetOpencodeGoKeyStatus()
   return result as { configured: boolean; masked: string }
 }
 
 /** 获取模型调用统计汇总 */
 export async function getModelCallStats(): Promise<ModelStatsSummary> {
-  const result = await App().GetModelCallStats()
+  const result = await bridgeApp.GetModelCallStats()
   return result as ModelStatsSummary
 }
 
@@ -660,104 +657,104 @@ export async function ignoreRouteSuggestion(id: string): Promise<void> {
 
 /** 获取美元→人民币汇率（费用估算折算用，默认 7.2；T6-6.2） */
 export async function getUsdCnyRate(): Promise<number> {
-  const result = await App().GaeaGetUsdCnyRate()
+  const result = await bridgeApp.GaeaGetUsdCnyRate()
   return result as number
 }
 
 /** 设置美元→人民币汇率（持久化到 usd_cny_rate 并即时生效；T6-6.2） */
 export async function setUsdCnyRate(rate: number): Promise<void> {
-  await App().GaeaSetUsdCnyRate(rate)
+  await bridgeApp.GaeaSetUsdCnyRate(rate)
 }
 
 /** 获取 Herdsman 完整模型目录（模型中心「模型库」） */
 export async function getHerdsmanCatalog(): Promise<HerdsmanCatalog> {
-  const result = await App().HerdsmanModelCatalog()
+  const result = await bridgeApp.HerdsmanModelCatalog()
   return result as HerdsmanCatalog
 }
 
 /** 获取 Herdsman 完整模型目录（模型中心「模型库」） */
 export async function getHerdsmanLaunchPresets(): Promise<HerdsmanLaunchPreset[]> {
-  const result = await App().HerdsmanLaunchPresets()
+  const result = await bridgeApp.HerdsmanLaunchPresets()
   return result as HerdsmanLaunchPreset[]
 }
 
 /** 获取 Herdsman 本地调用统计（model_stats/events.jsonl 聚合） */
 export async function getHerdsmanModelStats(): Promise<HerdsmanModelStats> {
-  const result = await App().HerdsmanModelStats()
+  const result = await bridgeApp.HerdsmanModelStats()
   return result as HerdsmanModelStats
 }
 
 /** 启动 Herdsman 模型（等冷启动完成） */
 export async function startHerdsmanModel(model: string): Promise<HerdsmanOpResult> {
-  const result = await App().HerdsmanModelStart(model)
+  const result = await bridgeApp.HerdsmanModelStart(model)
   return result as HerdsmanOpResult
 }
 
 /** 停止 Herdsman 模型 */
 export async function stopHerdsmanModel(model: string): Promise<HerdsmanOpResult> {
-  const result = await App().HerdsmanModelStop(model)
+  const result = await bridgeApp.HerdsmanModelStop(model)
   return result as HerdsmanOpResult
 }
 
 /** 下载 Herdsman 模型（等安装完成） */
 export async function downloadHerdsmanModel(model: string): Promise<HerdsmanOpResult> {
-  const result = await App().HerdsmanModelDownload(model)
+  const result = await bridgeApp.HerdsmanModelDownload(model)
   return result as HerdsmanOpResult
 }
 
 /** 卸载 Herdsman 模型 */
 export async function uninstallHerdsmanModel(model: string): Promise<HerdsmanOpResult> {
-  const result = await App().HerdsmanModelUninstall(model)
+  const result = await bridgeApp.HerdsmanModelUninstall(model)
   return result as HerdsmanOpResult
 }
 
 /** 重置模型调用统计 */
 export async function resetModelCallStats(): Promise<void> {
-  await App().ResetModelCallStats()
+  await bridgeApp.ResetModelCallStats()
 }
 
 /** 分流统计总览（本地 vs 云端 + 节省对比，D3-2） */
 export async function getUsageOverview(): Promise<UsageOverview> {
-  const result = await App().GaeaUsageOverview()
+  const result = await bridgeApp.GaeaUsageOverview()
   return result as UsageOverview
 }
 
 /** Herdsman 受控测评运行列表（D3-3） */
 export async function getBenchmarkList(): Promise<BenchmarkRunSummary[]> {
-  const result = await App().GaeaBenchmarkList()
+  const result = await bridgeApp.GaeaBenchmarkList()
   return result as BenchmarkRunSummary[]
 }
 
 /** 发起一次受控测评（返回运行 ID） */
 export async function startBenchmark(req: BenchmarkRequest): Promise<string> {
-  const result = await App().GaeaBenchmarkStart(req)
+  const result = await bridgeApp.GaeaBenchmarkStart(req)
   return result as string
 }
 
 /** 导出测评报告（Markdown），返回文件路径 */
 export async function exportBenchmark(id: string, dir: string): Promise<string> {
-  const result = await App().GaeaBenchmarkExport(id, dir)
+  const result = await bridgeApp.GaeaBenchmarkExport(id, dir)
   return result as string
 }
 
 /** 流式探针：对模型发起一次 SSE 流式请求，观察 TTFT/分块间隔/断流（D3-4） */
 export async function streamProbe(model: string): Promise<StreamProbeResult> {
-  const result = await App().GaeaBenchmarkStreamProbe(model)
+  const result = await bridgeApp.GaeaBenchmarkStreamProbe(model)
   return result as StreamProbeResult
 }
 
 // ── C 刀：健康巡检 + 故障转移 v0 ─────────────────────────────
 // GetEngineFailover/SetEngineFailover 挂在后端 ModelB 门面（并行线实现中）；
-// 这里经 initBridge 的 window.go.app.App 兼容代理按方法名路由（bridge.ts）。
+// 绑定统一走 bridge app（invoke 留痕/门控/mock，W3 FE1-03）。
 // AppBindings 认领面已随 FE1-04 转正走 bridgeApp（invoke 留痕 / 门控 / mock），
-// 其余 legacy 名用 AppFacade
-// 的既有索引签名（unknown → 收窄）调用：未合入环境读取拒绝 → 按 null 降级，
+// 其余 legacy 名已随 FE1-03 转正进 AppBindings（bridge/model.ts）：未合入环境
+// 读取拒绝 → 按 null 降级，
 // UI 显示「未知」并禁用开关。
 
 /** 读取故障转移开关；读取失败/后端未合入返回 null（UI 显示「未知」并禁用） */
 export async function getEngineFailover(): Promise<boolean | null> {
   try {
-    const v = await App().GetEngineFailover()
+    const v = await bridgeApp.GetEngineFailover()
     return typeof v === 'boolean' ? v : null
   } catch {
     return null
@@ -766,5 +763,5 @@ export async function getEngineFailover(): Promise<boolean | null> {
 
 /** 设置故障转移开关（调用失败自动换其他已连接引擎重试一次，默认关） */
 export async function setEngineFailover(enabled: boolean): Promise<void> {
-  await App().SetEngineFailover(enabled)
+  await bridgeApp.SetEngineFailover(enabled)
 }

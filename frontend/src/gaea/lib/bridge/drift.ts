@@ -52,6 +52,12 @@ export const MOCK_ONLY_NAMES = [
   // GaeaSetSubagentEffort）、SetSubagentModel（实际走 GaeaSetSubagentModelForSkill）。
   // 注：这两个 Go 单点写口本身也已于 2026-12-06 随审计 AP4-05 退役，设置的写口
   // 只剩 SaveSettings 整体写回与 SetDefaultModel / SetAgentParams / SetPermLevel。
+  // W3 FE1-03（2026-12-08）：api/image.ts 的 appFacade 余量三名——Go 侧从未
+  // 导出（原罪板块 11-15 退役时代的 dev mock 面）。真机显式拒绝
+  // （BridgeError MockOnlyBinding），调用方 catch 降级与旧 TypeError 同语义。
+  "ChapterArtList",
+  "GetSinImageConfig",
+  "SetSinImageConfig",
 ] as const;
 
 /** AppBindings mock-only：Go 侧无对应绑定方法（仅 dev mock 提供）。 */
