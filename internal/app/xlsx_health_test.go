@@ -139,6 +139,54 @@ func TestGaeaXlsxApplyEditReportsMissingCache(t *testing.T) {
 	}
 }
 
+// TestGaeaXlsxHelperPathsShareRecalcNote W3 AP6-01：SetCell/RowOps/ColOps 走的
+// renderXlsxAfterChange 与 Apply 路径曾各一套口径——helper 侧重算真失败静默、
+// 缺缓存值守卫与预览失败降级都没接。重算显式关掉后写一个公式格，回执必须与
+// Apply 路径同款（跳过备注 + ⚠ 缺缓存值）。
+func TestGaeaXlsxHelperPathsShareRecalcNote(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GAEA_RECALC_DISABLE", "1")
+	a := &App{core: &core{}}
+	dir := filepath.Join(".gaea", "uploads")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rel := filepath.ToSlash(filepath.Join(dir, "helper.xlsx"))
+	f := excelize.NewFile()
+	_ = f.SetCellValue("Sheet1", "A1", 1)
+	_ = f.SetCellValue("Sheet1", "A2", 2)
+	if err := f.SaveAs(rel); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+
+	r, err := a.GaeaXlsxSetCell(rel, "Sheet1", "A3", "=SUM(A1:A2)")
+	if err != nil {
+		t.Fatalf("SetCell 失败：%v", err)
+	}
+	for _, want := range []string{"公式重算跳过", "⚠ 1 个公式格没有缓存值"} {
+		if !strings.Contains(r.Summary, want) {
+			t.Errorf("SetCell 回执缺 %q（helper 口径未收敛）：%s", want, r.Summary)
+		}
+	}
+
+	// 纯值写入（无公式工作簿）不触发公式守卫，但跳过备注仍在。
+	plain := filepath.ToSlash(filepath.Join(dir, "helper-plain.xlsx"))
+	f2 := excelize.NewFile()
+	_ = f2.SetCellValue("Sheet1", "A1", 1)
+	if err := f2.SaveAs(plain); err != nil {
+		t.Fatal(err)
+	}
+	_ = f2.Close()
+	r2, err := a.GaeaXlsxSetCell(plain, "Sheet1", "A2", "7")
+	if err != nil {
+		t.Fatalf("SetCell(纯值) 失败：%v", err)
+	}
+	if !strings.Contains(r2.Summary, "公式重算跳过") || strings.Contains(r2.Summary, "没有缓存值") {
+		t.Errorf("纯值写入回执口径不对：%s", r2.Summary)
+	}
+}
+
 // healthLineOf 取回执里的体检行：办公工具回执是 tool.WrapText 的 JSON 信封，正文
 // 在 message 字段（第一段是文件指纹，体检行紧随其后）。
 func healthLineOf(t *testing.T, out string) string {

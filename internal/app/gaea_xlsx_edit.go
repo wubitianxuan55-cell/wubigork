@@ -146,22 +146,7 @@ func (a *App) GaeaXlsxApplyEdit(rel, opsJSON string) (XlsxEditResult, error) {
 	// v4.1 证据链：xlsx 应用后记录证据卡（Target=工作区相对路径；Before 为操作
 	// 载荷摘要，After 为应用摘要；单元格级 old/new 由 Verifier 对基线快照复核）。
 	appendXlsxEvidence(rel, ops, summary, baseline)
-	recalcNote := ""
-	if rep, rerr := xlsxedit.Recalc(path); rerr == nil {
-		if rep.TotalErrors > 0 {
-			recalcNote = fmt.Sprintf("；重算发现 %d 处公式错误（%s）", rep.TotalErrors, rep.Status)
-		}
-	} else if errors.Is(rerr, xlsxedit.ErrRecalcUnavailable) {
-		recalcNote = "；公式重算跳过（本机缺 LibreOffice 或 Python 环境）"
-	} else {
-		recalcNote = fmt.Sprintf("；公式重算失败（%v）——缓存值没刷新", rerr)
-	}
-	// 缓存值完整性守卫（2026-11-27 AI 反馈 #7）：excelize 写盘会丢公式缓存值，
-	// 重算没做成时公式格就是空的——此前只有「环境缺失」一种失败会出备注，其余
-	// 失败静默，回执照常报成功，用户打开是满表空值。
-	if h, herr := xlsxedit.Inspect(path); herr == nil && h.NoCachedValue > 0 {
-		recalcNote += fmt.Sprintf("；⚠ %d 个公式格没有缓存值——交付前必须 xlsx_recalc（否则 Excel/WPS 打开是空值）", h.NoCachedValue)
-	}
+	recalcNote := xlsxAfterEditNotes(path)
 	// D3 失败即值（dsh-ops 蒸馏 2026-11-10）：预览失败不得让已落盘的编辑报错
 	// ——ApplyOps 已成功、证据卡已记，此处报错=「副作用已发生却报失败」的
 	// 自伤路径（agent 工具本就不消费 Preview）。降级为摘要备注如实透传。
@@ -435,19 +420,36 @@ func (a *App) GaeaXlsxColOps(rel, sheet, action, ref string) (res XlsxEditResult
 	return a.renderXlsxAfterChange(path, summary, 1)
 }
 
-// renderXlsxAfterChange 通用收尾：LibreOffice 重算（best-effort）→ 渲染预览。
-func (a *App) renderXlsxAfterChange(path, summary string, applied int) (XlsxEditResult, error) {
-	recalcNote := ""
+// xlsxAfterEditNotes 编辑落盘后的如实备注（单一口径，W3 AP6-01 收敛）：重算三
+// 分支（成功报公式错误 / 环境缺失报跳过 / 其余失败报「缓存值没刷新」——此前只有
+// 前两种，真失败静默，回执照常报成功，用户打开是满表空值，2026-11-27 AI 反馈
+// #7 在 Apply 路径修过、其余路径漏网）+ 缓存值完整性守卫（excelize 写盘丢缓存值，
+// 重算没做成时公式格就是空的）。
+func xlsxAfterEditNotes(path string) string {
+	note := ""
 	if rep, rerr := xlsxedit.Recalc(path); rerr == nil {
 		if rep.TotalErrors > 0 {
-			recalcNote = fmt.Sprintf("；重算发现 %d 处公式错误（%s）", rep.TotalErrors, rep.Status)
+			note = fmt.Sprintf("；重算发现 %d 处公式错误（%s）", rep.TotalErrors, rep.Status)
 		}
 	} else if errors.Is(rerr, xlsxedit.ErrRecalcUnavailable) {
-		recalcNote = "；公式重算跳过（本机缺 LibreOffice 或 Python 环境）"
+		note = "；公式重算跳过（本机缺 LibreOffice 或 Python 环境）"
+	} else {
+		note = fmt.Sprintf("；公式重算失败（%v）——缓存值没刷新", rerr)
 	}
-	preview, err := xlsxpreview.Render(path)
-	if err != nil {
-		return XlsxEditResult{}, err
+	if h, herr := xlsxedit.Inspect(path); herr == nil && h.NoCachedValue > 0 {
+		note += fmt.Sprintf("；⚠ %d 个公式格没有缓存值——交付前必须 xlsx_recalc（否则 Excel/WPS 打开是空值）", h.NoCachedValue)
+	}
+	return note
+}
+
+// renderXlsxAfterChange 通用收尾：LibreOffice 重算（best-effort）→ 渲染预览。
+// 预览失败与 Apply 路径同口径降级为备注（D3 失败即值：编辑已落盘，此处报错=
+// 「副作用已发生却报失败」的自伤路径）。
+func (a *App) renderXlsxAfterChange(path, summary string, applied int) (XlsxEditResult, error) {
+	recalcNote := xlsxAfterEditNotes(path)
+	preview, perr := xlsxpreview.Render(path)
+	if perr != nil {
+		recalcNote += fmt.Sprintf("；预览生成失败（%v）——编辑已落盘，用 read_file/format_convert 核实", perr)
 	}
 	return XlsxEditResult{Preview: preview, Summary: summary + recalcNote, Applied: applied}, nil
 }
