@@ -1,4 +1,15 @@
-## 2026-12-08 审计战役 W3 第二批：五刀（免拍板，未 push）
+## 2026-12-08 深夜 审计战役 W3 第三批：FE1-03 legacy 代理退役（9e15a8da，未 push）
+
+- **用户令**：「继续」→ 接 W3 最大一笔 FE1-03（免拍板，L）。
+- **刀**：legacy 兼容代理（window.go.app.App 按名路由裸绑定，不过 invoke 无留痕/绕门控/无 mock）退役——**58 名转正** AppBindings 分域（model.ts 46 引擎族+登录三件+安全三对+GetModelRoute/VisionRoute+HerdsmanSecurityCheck；bridge/image.ts 3），facets 全 shared，legacyBindings 再生 175→117（认领 470→528）；九调用面改走 bridge（engines App()/image appFacade()/SecurityPanel 探针语义保留/SecurityBanner/useBindState/appStore/MainLayout，`wailsApp.ts`、`AppFacade`、`ImageHubFacade` 删）；**兼容代理双树删除**（文学树无消费方纯死管道），window.go.app.App 只剩 HTTP 模式 RPC 代理，wails.d.ts 收口（−108 行）。
+- **复核新钉三名 mock-only**：ChapterArtList/GetSinImageConfig/SetSinImageConfig——Go 侧从未导出（原罪绘退役时代 dev mock 面），按 FE3-04 约定登记 MOCK_ONLY_NAMES+逐名理由（真机 BridgeError 显式拒绝，调用点显式形装）；差点误认领（认领会同时红 drift 方向一与 legacy 重叠锁——锁线逮住）。
+- **门禁**：tsc 0、eslint 0、bridge/api/modelcenter/settings/stores **53+274 例全绿**（首跑单红=SchedulingSection 已知偶发）、knip 0、check-bindings-drift OK（645 一致/legacy 117）、gen_bindings 默认模式零漂移。`9e15a8da` 21 文件 +298/−482。
+- **坑**：commit.sh 不收已删路径（git rm 先行、现存文件随提交带入）；`json.dump` 重排台账（文本级锚插入）；drift 锁四把全有效——本次靠它们逮住 mock-only 误认领与两处测试锚过期。
+- **W3 余量**：免拍板 P1 剩 FE2-05/FE3-02/FE4-02/FE5-06/FE6-05/FE6-07/FE10-12/GA1-07/GA2-05/GA3-04/GA5-02/GA8-02/GA8-03/GA9-04/OF1-02/OF1-05/PN1-06/AP1-02/AP1-04/AP2-05 等；D1–D16 等拍板。
+
+
+
+## 2026-12-08 审计战役 W3 第二批：五刀（免拍板，已提交 b9f513fe…f932a196）
 
 - **用户令**：「继续其它」→ 接审计战役（W3 免拍板余量）。台账 `docs/code-audit-2026-12-06/`（cutlist 由 `machine/tools/cutlist.mjs` 生成，改 `status.json` 后重跑）。
 - **五刀全提交**：① **AP6-01 `b9f513fe`** xlsx 重算收尾两份口径收敛——`xlsxAfterEditNotes` 单源（三分支备注+缺缓存守卫），helper 侧补真失败备注/守卫/预览降级（旧 helper 静默失败+预览硬报错自伤路径）；回归例变异红→还原绿。② **FE8-02 `6adbce88`** pantheon SSE 事件面手抄 17 键漏 CallRef/didKeys（前端 attemptId 封口在生产恒死值，幽灵直播无尝试级防线）→ 结构体 json 往返出 map 单源+契约测试；FE 零改动即复活。③ **FE9-07 `4c64a3df`** CPM 取数口径单源 `projectCpmOpts`（deadline.ts），10 处换用；**复核纠正审计一处**：opsSim set_baseline 有意排除 planFinish 锚是故意口径非漂移，注释写明勿并入（monte planned 同理）；回归例 cd+deadline 夹具自检两口径关键集合分叉，变异红→还原绿。④ **GA3-06 `6137f7dd`** SSRF 拨号段四份漂移收敛 `netclient.DialVerifiedIPs`——**plugin 副本漏修 IN2-04 仍固定拨 ips[0]** 顺带补上；防线单元表随实现迁 netclient，变异红→还原绿。⑤ **GA4-06 `22cdd925`（拆半）** 读侧 `sessionGrantedLocked` 三写归一；**写侧统一会放宽授权面（追认逐字串→argv 族），挂拍板池 D16**，hardAsk 名单接口化随 D16。

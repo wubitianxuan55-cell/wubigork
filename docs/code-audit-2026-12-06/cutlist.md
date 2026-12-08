@@ -2,7 +2,7 @@
 
 > 由 `machine/tools/cutlist.mjs` 从 `units/*.json` 与 `status.json` 渲染，**不手改**。
 > 改处置只改 `status.json`，然后 `node docs/code-audit-2026-12-06/machine/tools/cutlist.mjs .`。
-> 台账截至提交 `f932a196`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
+> 台账截至提交 `9e15a8da`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
 
 ## 一、P0 台账
 
@@ -298,7 +298,7 @@
 | `AP2-05` | 免拍板 | M | 流式直通循环与 answeredBy 在两文件各一份 | internal/app/whisper_handler.go:477-550 | 进波前复核 |
 | `AP4-07` | 需拍板 | L | 同一进程两套 git 命令封装：gaea_git.go 与 sidebarhost | internal/app/gaea_git.go:766,773 | 待拍板  |
 | `AP6-01` | 免拍板 | S | xlsx 重算收尾两份口径，两类重算失败被静默 | internal/app/gaea_xlsx_edit.go:439-453 | ✓ 已修 `b9f513fe` |
-| `FE1-03` | 免拍板 | L | 兼容代理与 bridge 代理双入口并存 | frontend/src/gaea/lib/bridge/http.ts:53-54 | 进波前复核 |
+| `FE1-03` | 免拍板 | L | 兼容代理与 bridge 代理双入口并存 | frontend/src/gaea/lib/bridge/http.ts:53-54 | ✓ 已修 `9e15a8da` |
 | `FE2-05` | 免拍板 | M | 预览弹窗是 FilePreview 的漂移副本 | frontend/src/gaea/components/FilePreviewModal.tsx:27-31 | 进波前复核 |
 | `FE3-02` | 免拍板 | M | 工具面板五份手写分类表并存且已漂移 | frontend/src/gaea/components/capabilities/ToolsSection.tsx:27-223 | 进波前复核 |
 | `FE4-02` | 免拍板 | M | primitives 替身两套实现，空实现仍在服役 | frontend/src/gaea/contextui/shim/primitives.tsx:353-355 | 进波前复核 |

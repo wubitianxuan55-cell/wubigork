@@ -1,7 +1,8 @@
 {
   "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
-  "head": "f932a196",
+  "head": "9e15a8da",
   "fixed": {
+    "FE1-03": { "commit": "9e15a8da", "note": "58 名转正 AppBindings（model.ts 46 引擎族+登录三件+安全三对+路由两件+HerdsmanSecurityCheck；bridge/image.ts 3）+facets shared；九调用面全走 bridge（wailsApp.ts/AppFacade/ImageHubFacade 删）；兼容代理双树退役，App 名下只剩 HTTP 模式 RPC 代理；legacyBindings 175→117（认领 528）。复核新钉三名 mock-only（ChapterArtList/GetSinImageConfig/SetSinImageConfig，Go 从未导出的原罪绘 mock 面）按 FE3-04 登记 MOCK_ONLY+逐名理由。锚测试三处样本换名" },
     "AP6-01": { "commit": "b9f513fe", "note": "抽 xlsxAfterEditNotes 单源：三分支重算备注+缺缓存值守卫两条路径共用；helper 预览失败对齐 Apply 路径降级为备注（D3 失败即值）。回归例 helper 路径回执必须带跳过+⚠缺缓存值（旧 helper 必红），变异摘守卫红→还原绿" },
     "FE8-02": { "commit": "6adbce88", "note": "pantheonEventPayload 改结构体 json 往返出 map：键集合=Event/CallRef json tag 单源，CallRef 四件+didKeys+round 由契约测试钉住；FE 的 attemptId 封口逻辑零改动即复活，PantheonPage.test 既有用例从此与生产同形。与 PN1-17 同源后端面" },
     "FE9-07": { "commit": "4c64a3df", "note": "deadline.ts 增 projectCpmOpts 单源，SchedulePage/applyDiff/store/gschedSummary/whatif×2/AoaView/dev mock 共 10 处换用。复核纠正审计一处：opsSim set_baseline 有意排除 planFinish 锚（基线=计算工期，Go ComputeCpm 同款）不是漂移，注释写明勿并入；monte planned 同理。回归例 cd+deadline 夹具自检裸调与页面口径关键集合分叉" },
