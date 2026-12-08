@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/gaea/gaea/internal/netclient"
 )
 
 // ssrfGuardedHTTPClient returns an http.Client whose dialer refuses connections
@@ -13,6 +15,8 @@ import (
 // prompt-injected MCP server URL would aim at (cloud metadata, internal services).
 // Loopback is allowed (the agent can already reach localhost via bash).
 // The check runs at dial time on the resolved IP, so DNS rebinding is caught.
+// 拨号段走 netclient.DialVerifiedIPs 单源（W3 GA3-06 收敛）：本副本此前漏修
+// IN2-04，固定拨 ips[0]，单一目标连接失败即整体失败（无回退）。
 func ssrfGuardedHTTPClient() *http.Client {
 	dialer := &net.Dialer{Timeout: 30 * time.Second}
 	return &http.Client{
@@ -32,7 +36,7 @@ func ssrfGuardedHTTPClient() *http.Client {
 						return nil, fmt.Errorf("plugin: refusing to connect to internal address %s (resolves to %s)", host, ip.IP)
 					}
 				}
-				return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+				return netclient.DialVerifiedIPs(ctx, dialer, network, ips, port)
 			},
 		},
 	}

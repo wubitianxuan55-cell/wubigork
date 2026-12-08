@@ -45,6 +45,31 @@ func BlockedInternalIP(ip net.IP) bool {
 	return ip.IsLoopback() || BlockedSensitiveIP(ip)
 }
 
+// DialContexter 抽出拨号面，测试注入假 dialer（生产传 *net.Dialer）。
+type DialContexter interface {
+	DialContext(ctx context.Context, network, addr string) (net.Conn, error)
+}
+
+// DialVerifiedIPs 逐个已验 IP 尝试建连，首个成功即返回；全败返回最后一个
+// 错误。调用方必须已对 ips 全量过 IP 守卫（本函数不复检——拨号目标严格取自
+// 已校验集合，DNS rebinding 拨时复检由调用方的守卫承担）。审计 P1 IN2-04
+// 单源（W3 GA3-06 收敛）：此前 netclient/webfetch/weixin 三份内联副本、
+// plugin 副本漏修仍固定拨 ips[0]——单一目标连接失败即整体失败，无回退。
+func DialVerifiedIPs(ctx context.Context, dialer DialContexter, network string, ips []net.IPAddr, port string) (net.Conn, error) {
+	var lastErr error
+	for _, ip := range ips {
+		conn, derr := dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+		if derr == nil {
+			return conn, nil
+		}
+		lastErr = derr
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, fmt.Errorf("no usable address to dial for port %s", port)
+}
+
 // GuardedClient builds an HTTP client whose dialer refuses to connect to any
 // internal address (BlockedInternalIP). The check runs at dial time on every
 // resolved IP, so a public host that redirects or DNS-rebinds to an internal
@@ -70,20 +95,9 @@ func GuardedClient(timeout time.Duration) *http.Client {
 						return nil, fmt.Errorf("refusing to fetch internal address %s (resolves to %s)", host, ip.IP)
 					}
 				}
-				// 审计 P1 IN2-04：拨号目标必须取自已校验集合，逐个尝试——
-				// 此前固定拨 ips[0]，单一目标连接失败即整体失败（无回退）。
-				var lastErr error
-				for _, ip := range ips {
-					conn, derr := dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
-					if derr == nil {
-						return conn, nil
-					}
-					lastErr = derr
-				}
-				if lastErr != nil {
-					return nil, lastErr
-				}
-				return nil, fmt.Errorf("no usable address to dial for %s", host)
+				// 审计 P1 IN2-04：拨号目标必须取自已校验集合，逐个尝试
+				// （单源 DialVerifiedIPs，W3 GA3-06 收敛）。
+				return DialVerifiedIPs(ctx, dialer, network, ips, port)
 			},
 		},
 	}
