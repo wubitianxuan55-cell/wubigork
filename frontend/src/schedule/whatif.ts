@@ -5,6 +5,7 @@
 // 不写盘不改原计划：推演结果是只读对比快照。
 import type { SchedProject } from './types'
 import { computeCpm } from './cpm'
+import { projectCpmOpts } from './deadline'
 import type { CpmResult, TaskCpm } from './types'
 
 export interface WhatIfResult {
@@ -38,7 +39,7 @@ const criticalNames = (p: SchedProject, r: CpmResult): string[] => {
  * 后重算 CPM，与基线对比总工期与关键线路。原计划不被修改。
  */
 export function whatIfDuration(p: SchedProject, taskId: string, delta: number): WhatIfResult {
-  const base = computeCpm(p.tasks, p.links)
+  const base = computeCpm(p.tasks, p.links, projectCpmOpts(p))
   const task = p.tasks.find((t) => t.id === taskId)
   if (!task) {
     return {
@@ -64,7 +65,7 @@ export function whatIfDuration(p: SchedProject, taskId: string, delta: number): 
 
   const clamped = task.duration + delta < 0 ? -task.duration : delta
   const modified = p.tasks.map((t) => (t.id === taskId ? { ...t, duration: t.duration + clamped } : t))
-  const sim = computeCpm(modified, p.links)
+  const sim = computeCpm(modified, p.links, projectCpmOpts(p))
 
   const baseCrit = criticalNames(p, base)
   const simCrit = criticalNames(p, sim)

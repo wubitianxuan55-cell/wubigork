@@ -9,7 +9,7 @@
 // 进度计划状态/辅助函数与 Schedule* 方法必须聚合在本文件；调试钩子
 // window.__mockScheduleFile 亦在此（仅 mock 存在，真机无此全局）。
 import { computeCpm } from "../../../../schedule/cpm";
-import { planFinishOf } from "../../../../schedule/deadline";
+import { planFinishOf, projectCpmOpts } from "../../../../schedule/deadline";
 import { SCHEDULE_DEFAULT_REL } from "../../../../schedule/paths";
 import { makeEmptyProject } from "../../../../schedule/sample";
 import type { OfficeMethods } from "./types";
@@ -84,7 +84,7 @@ function mockScheduleSummaries(): {
             tasks: Parameters<typeof computeCpm>[0];
             links: Parameters<typeof computeCpm>[1];
           };
-          const r = computeCpm(p.tasks, p.links, { planFinish: planFinishOf(p), calendar: p.calendar, startDate: p.startDate });
+          const r = computeCpm(p.tasks, p.links, projectCpmOpts(p));
           duration = r.duration;
           ok = r.ok;
         } catch { /* 占位 0/false */ }
@@ -162,7 +162,7 @@ export const scheduleMethods = {
         tasks: Parameters<typeof computeCpm>[0];
         links: Parameters<typeof computeCpm>[1];
       };
-      const r = computeCpm(p.tasks, p.links, { planFinish: planFinishOf(p), calendar: p.calendar, startDate: p.startDate });
+      const r = computeCpm(p.tasks, p.links, projectCpmOpts(p));
       duration = r.duration;
       critical = Object.values(r.rows).filter((x) => x.critical).length;
     } catch { /* 坏 JSON 由真实 Go 侧拒绝，mock 宽松回 0 */ }

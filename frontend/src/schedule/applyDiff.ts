@@ -14,7 +14,7 @@
 import { computeCpm } from './cpm'
 import { computeCosts } from './cost'
 import { computeBaselineDrift } from './baseline'
-import { checkDeadline, planFinishOf } from './deadline'
+import { checkDeadline, projectCpmOpts } from './deadline'
 import { normalizeProject } from './store'
 import type { CpmResult, SchedAssignment, SchedLink, SchedProject, SchedResource, SchedTask } from './types'
 
@@ -253,7 +253,7 @@ export function diffProjects(beforeRaw: SchedProject, afterRaw: SchedProject): S
 
   // ── 汇总（预览层复刻引擎 fail-closed：after CPM 不过如实标注）────
   const cpmOf = (p: SchedProject): CpmResult =>
-    computeCpm(p.tasks, p.links, { planFinish: planFinishOf(p), calendar: p.calendar, startDate: p.startDate })
+    computeCpm(p.tasks, p.links, projectCpmOpts(p))
   const cpmB = cpmOf(before)
   const cpmA = cpmOf(after)
   const costB = computeCosts(before, cpmB)

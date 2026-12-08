@@ -284,7 +284,9 @@ function applyOne(p: SchedProject, op: SimOp): string {
 
     case 'set_baseline': {
       // 基线快照：固化此刻排程（ops 序列中的当前位置）。savedAt 必须由调用方
-      // 标注；CPM 无 planFinish 口径（Go ComputeCpm 同款）；无叶任务/环拒绝。
+      // 标注；CPM 有意排除 planFinish 锚（与 Go ComputeCpm 同款；基线=计算工期，
+      // 不吃目标竣工逆推——FE9-07 复核定性为故意口径，勿并进 projectCpmOpts）；
+      // 无叶任务/环拒绝。
       if (!op.savedAt?.trim()) throw new Error('set_baseline 缺少 savedAt（YYYY-MM-DD HH:mm，由工具层标注）')
       const cpm = computeCpm(p.tasks, p.links, { calendar: p.calendar, startDate: p.startDate })
       const r = snapshotBaseline(p, cpm, op.savedAt, op.baselineName)

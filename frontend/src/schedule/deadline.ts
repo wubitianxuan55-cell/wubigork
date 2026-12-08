@@ -7,6 +7,7 @@
  * 与 Go 侧 internal/schedule/deadline.go 互为镜像（测试对齐）。
  */
 import type { CpmResult, SchedProject } from './types'
+import type { CpmOptions } from './cpm'
 import { deadlineWorkdays } from './calendar'
 
 /** 倒排校核结果 */
@@ -49,4 +50,17 @@ export function checkDeadline(project: SchedProject, cpm: CpmResult): DeadlineCh
 export function planFinishOf(project: Pick<SchedProject, 'startDate' | 'deadline' | 'calendar'>): number | null {
   if (!project.deadline) return null
   return deadlineWorkdays(project.startDate, project.deadline, project.calendar)
+}
+
+/**
+ * 项目级 CPM 取数口径单源（W3 FE9-07）：曾五种写法各抄一份 opts，漂移出两类真
+ * 偏差——what-if 基线不带日历/锚点（与页面展示的 CPM 两个口径，cd 任务或设了
+ * 目标竣工时连基线关键集合都对不上）、AOA/运营推演丢 planFinish（规程负时差
+ * 口径下关键工作集合不同）。页面/推演/AOA/运营统一走这里；monte 的 planned
+ * 基线有意排除锚点（采样对比的是计算工期），不在此列。
+ */
+export function projectCpmOpts(
+  project: Pick<SchedProject, 'calendar' | 'startDate' | 'deadline'>,
+): CpmOptions {
+  return { planFinish: planFinishOf(project), calendar: project.calendar, startDate: project.startDate }
 }

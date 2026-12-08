@@ -29,7 +29,7 @@ import { checkProject } from '../schedule/checker'
 import { makeCustomView } from '../schedule/views'
 import { PredEditor } from '../schedule/gantt/PredEditor'
 import { GANTT_GROUP_OPTIONS, MAX_GANTT_GROUP_DEPTH } from '../schedule/ganttGroup'
-import { planFinishOf } from '../schedule/deadline'
+import { planFinishOf, projectCpmOpts } from '../schedule/deadline'
 import { latestReview } from '../schedule/reviews'
 import {
   SCHEDULE_COMMANDS,
@@ -365,7 +365,7 @@ const SchedulePage: React.FC = () => {
   // 文件同步：水合（文件为准，localStorage 迁移）+ 自动保存 + agent 写入回读
   useEffect(() => { void initScheduleSync() }, [])
 
-  const cpm = useMemo(() => computeCpm(project.tasks, project.links, { planFinish: planFinishOf(project), calendar: project.calendar, startDate: project.startDate }), [project])
+  const cpm = useMemo(() => computeCpm(project.tasks, project.links, projectCpmOpts(project)), [project])
   // 网络显示模式（斑马 display_mode 随文档持久化；netMode 从 networkStyle 派生为单一事实源）
   const persistedMode = project.networkStyle?.mode
   const netMode: SchedRenderMode = persistedMode === 'logic' || persistedMode === 'timescaledLogic' || persistedMode === 'ganttNetwork'

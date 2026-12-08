@@ -26,6 +26,7 @@ import { AOA_MARGIN, AOA_ROW_H, aoaGraphFromBuild } from './aoa'
 import { applyPins, assignChannels, edgeSegs, findBridgeArcs, pinsToPersist, segsToPathSplit, snapPt, summarySegs } from './aoaLayout'
 import { buildAoaRuler } from './aoaRuler'
 import { computeCpm } from './cpm'
+import { projectCpmOpts } from './deadline'
 import { fmtDate } from './gantt/ganttUtil'
 import { beginWindowDrag } from './gantt/useDragGesture'
 import { useAutoFitZoom, useFitView } from './gantt/useFitView'
@@ -77,6 +78,7 @@ export const AoaView: React.FC<{ graph: AoaGraph; tasks: SchedTask[]; renderMode
   const setAoa = useScheduleStore((s) => s.setAoa)
   const startDate = useScheduleStore((s) => s.project.startDate)
   const calendar = useScheduleStore((s) => s.project.calendar)
+  const deadline = useScheduleStore((s) => s.project.deadline)
   /**
    * 图面样式参数与图上内容四开关（W4）：只认 networkDisplay.ts 的解析结果，
    * 视图层不再写 `style?.showX ?? true` 这类第二份缺省——四开关全缺省时
@@ -164,9 +166,9 @@ export const AoaView: React.FC<{ graph: AoaGraph; tasks: SchedTask[]; renderMode
    */
   const cpmRows = useMemo(() => {
     if (!flags.showSixPara && !flags.showStartStopTime) return null
-    const r = computeCpm(projectTasks, projectLinks, { calendar, startDate })
+    const r = computeCpm(projectTasks, projectLinks, projectCpmOpts({ startDate, calendar, deadline }))
     return r.ok ? r.rows : null
-  }, [flags.showSixPara, flags.showStartStopTime, projectTasks, projectLinks, calendar, startDate])
+  }, [flags.showSixPara, flags.showStartStopTime, projectTasks, projectLinks, calendar, startDate, deadline])
   /**
    * 节点旁六参数（W4）：AOA 的节点是事件、六参数属于工作，故取该事件**第一条出向
    * 实工作**（无出向则退入向）的 cpm 行，顺序固定走 sixParaLines（ES/EF/LS/LF/TF/FF），

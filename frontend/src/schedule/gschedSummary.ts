@@ -9,7 +9,7 @@ import { computeCpm } from './cpm'
 import { normalizeProject } from './store'
 import { isoOf, wdToDate } from './calendar'
 import { computeBaselineDrift } from './baseline'
-import { checkDeadline, planFinishOf } from './deadline'
+import { checkDeadline, projectCpmOpts } from './deadline'
 import { latestReview } from './reviews'
 import { warnSummary } from './warn'
 import { SCHEDULE_DEFAULT_REL } from './paths'
@@ -78,7 +78,7 @@ export function parseSchedSummaryDetail(raw: string): { summary: GschedSummary |
 
 function buildSchedSummary(data: SchedProject): GschedSummary {
   const project = normalizeProject(data)
-  const cpm = computeCpm(project.tasks, project.links, { planFinish: planFinishOf(project), calendar: project.calendar, startDate: project.startDate })
+  const cpm = computeCpm(project.tasks, project.links, projectCpmOpts(project))
   const leaf = project.tasks.filter((t) => t.level > 0)
   const hasSchedule = cpm.ok && leaf.length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(project.startDate)
   const drift = cpm.ok ? computeBaselineDrift(project, cpm) : null

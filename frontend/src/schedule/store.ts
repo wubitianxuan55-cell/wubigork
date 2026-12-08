@@ -17,7 +17,7 @@ import { makeEmptyProject, makeSampleProject } from './sample'
 import { normalizeCalendar } from './calendar'
 import { computeCpm } from './cpm'
 import { planRowMove, type DropZone } from './moveRow'
-import { planFinishOf } from './deadline'
+import { projectCpmOpts } from './deadline'
 import {
   archiveScheduleProject,
   copyScheduleProject,
@@ -400,7 +400,7 @@ export const useScheduleStore = create<ScheduleState>()(
       setBaseline: (name) => {
         pushHistory('baseline')
         const { project } = useScheduleStore.getState()
-        const cpm = computeCpm(project.tasks, project.links, { planFinish: planFinishOf(project), calendar: project.calendar, startDate: project.startDate })
+        const cpm = computeCpm(project.tasks, project.links, projectCpmOpts(project))
         const r = snapshotBaseline(project, cpm, formatNow(), name)
         if (!r.ok) return r.error
         // v4.137 #11 多基线：存快照进槽位列表（同名原位替换，FIFO 上限 3），并设为活跃
