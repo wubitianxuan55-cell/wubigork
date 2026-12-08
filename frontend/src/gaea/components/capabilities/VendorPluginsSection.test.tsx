@@ -15,16 +15,33 @@ const response = (body: unknown, status = 200) => ({
 const latest = (ref: string) => ({ ref, url: "https://github.com/example/repo/tree/" + ref });
 
 describe("vendorPlugins 清单", () => {
-  it("登记 genui 与 context 两个 vendored 插件，带同步命令、克隆位和文件数", () => {
-    expect(VENDOR_PLUGINS.map((p) => p.id)).toEqual(["genui", "context"]);
+  it("登记五个 vendored 插件（两克隆 + 三预览 bundle），带同步命令与来源位", () => {
+    expect(VENDOR_PLUGINS.map((p) => p.id)).toEqual(["genui", "context", "office", "audio", "video"]);
     for (const p of VENDOR_PLUGINS) {
       expect(p.syncCommand).toContain("sync-dsh-");
       expect(p.repoUrl).toMatch(/^https:\/\/github\.com\//);
       expect(p.current).not.toBe("");
       expect(p.clonePath).not.toBe("");
+    }
+    for (const p of VENDOR_PLUGINS.filter((x) => x.kind === "clone")) {
       expect(p.fileCount).toBeGreaterThan(0);
       expect(p.commit).not.toBe("");
     }
+    const previews = VENDOR_PLUGINS.filter((x) => x.kind === "bundle");
+    expect(previews.map((x) => x.id)).toEqual(["office", "audio", "video"]);
+    for (const p of previews) {
+      expect(p.pkg).not.toBe("");
+      expect(p.license).not.toBe("");
+      expect(p.syncCommand).toBe("node scripts/sync-dsh-preview-plugins.mjs");
+      expect(p.current).toMatch(/^\d+\.\d+\.\d+$/);
+    }
+    // office 是 gae 增强包（gaePatch 如实声明）；audio/video 是 npm 原包。
+    const office = previews[0]!;
+    expect(office.patched).toBe("xlsx-style-fidelity");
+    expect(office.license).toBe("AGPL-3.0");
+    expect(office.clonePath).toContain("plugins/dsh-plugin-better-sidebar-plugin-office");
+    expect(previews[1]!.patched).toBeUndefined();
+    expect(previews[2]!.pkg).toBe("dsh-video-preview");
     expect(VENDOR_PLUGINS[0]?.scheme).toBe("commit");
     expect(VENDOR_PLUGINS[1]?.scheme).toBe("tag");
     expect(VENDOR_PLUGINS[1]).toMatchObject({
@@ -118,6 +135,16 @@ describe("VendorPluginsSection 重设计面板", () => {
             published_at: context.syncedAt + "T00:00:00Z",
           });
         }
+        // 预览三件（office/audio/video）：按包名对齐各自当前版本。
+        for (const p of VENDOR_PLUGINS.filter((x) => x.kind === "bundle")) {
+          if (url.includes(p.repo + "/releases/latest")) {
+            return response({
+              tag_name: p.currentRef,
+              html_url: p.repoUrl + "/releases/tag/" + p.currentRef,
+              published_at: "2026-12-06T00:00:00Z",
+            });
+          }
+        }
         return response({}, 500);
       }),
     );
@@ -134,10 +161,10 @@ describe("VendorPluginsSection 重设计面板", () => {
     expect(screen.getByRole("region", { name: "上游插件" })).toBeTruthy();
     expect(screen.getByText("随包内嵌的第三方 UI 与能力，按官方仓库核对版本。")).toBeTruthy();
     await waitFor(() => {
-      expect(screen.getAllByText("已对齐")).toHaveLength(2);
+      expect(screen.getAllByText("已对齐")).toHaveLength(5);
     });
-    expect(screen.getAllByText("当前内嵌")).toHaveLength(2);
-    expect(screen.getAllByText("官方最新")).toHaveLength(2);
+    expect(screen.getAllByText("当前内嵌")).toHaveLength(5);
+    expect(screen.getAllByText("官方最新")).toHaveLength(5);
     expect(screen.getByText(/检测于 /)).toBeTruthy();
   });
 
@@ -175,7 +202,7 @@ describe("VendorPluginsSection 重设计面板", () => {
   it("复制同步命令会给出成功反馈", async () => {
     render(<VendorPluginsSection />);
     await waitFor(() => {
-      expect(screen.getAllByText("已对齐")).toHaveLength(2);
+      expect(screen.getAllByText("已对齐")).toHaveLength(5);
     });
     fireEvent.click(screen.getByRole("button", { name: "复制 dsh-genui 同步命令" }));
     await waitFor(() => {
@@ -190,20 +217,20 @@ describe("VendorPluginsSection 重设计面板", () => {
     });
   });
 
-  it("全局重新检测会再次请求两个官方版本", async () => {
+  it("全局重新检测会再次请求五个官方版本", async () => {
     render(<VendorPluginsSection />);
-    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(5));
     fireEvent.click(screen.getByRole("button", { name: "重新检测全部上游插件" }));
-    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(10));
   });
 
   it("限流时显示「未确认」和具体原因，不假装最新", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => response({}, 403)));
     render(<VendorPluginsSection />);
     await waitFor(() => {
-      expect(screen.getAllByText("未确认", { selector: ".vp-badge" })).toHaveLength(2);
+      expect(screen.getAllByText("未确认", { selector: ".vp-badge" })).toHaveLength(5);
     });
-    expect(screen.getAllByText("GitHub API 已限流，请稍后重试")).toHaveLength(2);
+    expect(screen.getAllByText("GitHub API 已限流，请稍后重试")).toHaveLength(5);
     expect(screen.queryByText("可更新")).toBeNull();
     expect(screen.queryByText("已对齐")).toBeNull();
   });

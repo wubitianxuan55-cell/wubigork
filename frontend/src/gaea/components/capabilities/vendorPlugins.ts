@@ -2,6 +2,7 @@
 // 当前版本只取随包元数据；官方版本只读 GitHub API。网络失败、限流、仓库异常
 // 都保留为可解释的失败结果，面板不会把“查不到”冒充成“已对齐”。
 import meta from "../../../genui/vendor.meta.json";
+import previewMeta from "../../betterSidebar/preview-plugins.meta.json";
 
 declare const __DSH_CTX_VERSION__: string | undefined;
 declare const __DSH_CTX_COMMIT__: string | undefined;
@@ -9,7 +10,7 @@ declare const __DSH_CTX_SYNCED_AT__: string | undefined;
 declare const __DSH_CTX_FILE_COUNT__: number | undefined;
 
 export interface VendorPluginInfo {
-  id: "genui" | "context";
+  id: "genui" | "context" | "office" | "audio" | "video";
   name: string;
   role: string;
   description: string;
@@ -30,6 +31,15 @@ export interface VendorPluginInfo {
   fileCount: number;
   /** 本机同步命令（克隆位 + 同步脚本，升级唯一入口）。 */
   syncCommand: string;
+  /** 来源形态：clone=仓内克隆树（升级在克隆树改后同步）；bundle=随包 bundle
+   *  （office/audio/video，来自 DSH web profile 的 npm 包，经同步脚本拷入）。 */
+  kind: "clone" | "bundle";
+  /** bundle 形态的 npm 包名（clone 形态缺省）。 */
+  pkg?: string;
+  /** 许可证（bundle 形态必带，office=AGPL-3.0）。 */
+  license?: string;
+  /** gaea 改动名（office 增强包 gaePatch，如实声明非 npm 原包）。 */
+  patched?: string;
 }
 
 const contextCurrent = typeof __DSH_CTX_VERSION__ === "string" ? __DSH_CTX_VERSION__ : "0.0.0-dev";
@@ -68,8 +78,96 @@ export const VENDOR_PLUGINS: VendorPluginInfo[] = [
     clonePath: "C:/AI/wubigrok/plugins/dsh-context",
     fileCount: typeof __DSH_CTX_FILE_COUNT__ === "number" ? __DSH_CTX_FILE_COUNT__ : 0,
     syncCommand: "node scripts/sync-dsh-context.mjs --tag <上游版本>",
+    kind: "clone",
   },
+] as VendorPluginInfo[];
+
+// ── 预览插件三名（W3 补齐，2026-12-08）：office 增强包 + audio/video npm 原包 ──
+// 元数据单源 preview-plugins.meta.json（sync-dsh-preview-plugins.mjs 写）；当前
+// 版本=npm 包版本，官方检测走各自 GitHub 仓库的 Release/tag（tag 口径）。office
+// 是 gae/xlsx-style-fidelity 增强包（非 npm 原包，gaePatch 如实声明）。
+const preview = (previewMeta.plugins ?? []) as Array<{
+  family: string;
+  package: string;
+  version: string;
+  upstream: string;
+  license: string;
+  file: string;
+  clientUrl: string;
+  gaePatch?: { name: string; sourceTree: string; changes: string };
+}>;
+const previewByName: Record<string, (typeof preview)[number]> = Object.fromEntries(
+  preview.map((p) => [p.family, p]),
+);
+const DSH_PROFILE_ORIGIN = "C:/AI/dsh/home/profiles/web/node_modules";
+
+function previewEntry(
+  family: string,
+  id: "office" | "audio" | "video",
+  name: string,
+  role: string,
+  description: string,
+  detail: string,
+): VendorPluginInfo {
+  const meta = previewByName[family];
+  if (meta === undefined) {
+    // meta 缺失不静默：面板少一张卡比一张假卡诚实——测试钉五名齐全，缺了会红。
+    throw new Error(`preview-plugins.meta.json 缺 ${family}（同步脚本未跑？）`);
+  }
+  return {
+    id,
+    name,
+    role,
+    description,
+    repo: meta.upstream,
+    repoUrl: `https://github.com/${meta.upstream}`,
+    current: meta.version,
+    currentRef: meta.version.startsWith("v") ? meta.version : "v" + meta.version,
+    commit: "",
+    scheme: "tag",
+    syncedAt: "",
+    detail,
+    clonePath:
+      id === "office"
+        ? meta.gaePatch?.sourceTree ?? `${DSH_PROFILE_ORIGIN}/${meta.package}`
+        : `${DSH_PROFILE_ORIGIN}/${meta.package}`,
+    fileCount: 0,
+    syncCommand: "node scripts/sync-dsh-preview-plugins.mjs",
+    kind: "bundle",
+    pkg: meta.package,
+    license: meta.license,
+    patched: meta.gaePatch?.name,
+  };
+}
+
+const PREVIEW_PLUGINS: VendorPluginInfo[] = [
+  previewEntry(
+    "office",
+    "office",
+    "office 增强包",
+    "Office 预览（增强）",
+    "docx/xlsx/pptx 预览；XLSX 带样式保真转换",
+    "gae/xlsx-style-fidelity（ExcelJS 样式转换器；非 npm 原包）",
+  ),
+  previewEntry(
+    "audio",
+    "audio",
+    "dsh-plugin-audio",
+    "音频预览",
+    "波形/频谱与 A-B 循环播放",
+    "npm 原包原样拷贝",
+  ),
+  previewEntry(
+    "video",
+    "video",
+    "dsh-video-preview",
+    "视频预览",
+    "HTTP Range 流式播放与拖动",
+    "npm 原包原样拷贝",
+  ),
 ];
+
+VENDOR_PLUGINS.push(...PREVIEW_PLUGINS);
 
 export interface UpstreamLatest {
   /** 上游最新 commit 短 sha 或最新 tag。 */

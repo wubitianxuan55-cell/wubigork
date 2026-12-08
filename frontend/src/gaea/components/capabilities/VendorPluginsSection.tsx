@@ -151,7 +151,9 @@ function PluginCard({
 
       <div className="vp-card__meta">
         <span title={plugin.clonePath}><FolderGit2 size={11} aria-hidden="true" />{plugin.clonePath}</span>
-        <span><GitBranch size={11} aria-hidden="true" />{plugin.fileCount} 文件</span>
+        {plugin.kind === "clone" && <span><GitBranch size={11} aria-hidden="true" />{plugin.fileCount} 文件</span>}
+        {plugin.kind === "bundle" && plugin.pkg !== undefined && <span>{plugin.pkg}</span>}
+        {plugin.kind === "bundle" && plugin.license !== undefined && <span>{plugin.license}</span>}
         {plugin.scheme === "tag" && plugin.commit !== "" && <span>commit {plugin.commit.slice(0, 7)}</span>}
         <span>{plugin.detail}</span>
       </div>
