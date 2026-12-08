@@ -1,9 +1,4 @@
-import {
-  NEUTRAL_PALETTE,
-  PALETTE_SPECS,
-  STATE_PALETTE,
-  type ThemePreset,
-} from './bloomPalette'
+import { PALETTE } from '../gaea/bloomTheme/vendor/vendorPalette'
 import {
   contrastRatio,
   hexToRgbTuple,
@@ -11,6 +6,35 @@ import {
   oklchToHex,
   rgba,
 } from './color'
+
+/** 上游变体名即主题预设名（数据跟随 vendorPalette 生成件）。 */
+type ThemePreset = keyof typeof PALETTE
+
+/** 共享对比端点与语义状态色（主题无关的 gaea 常量，原 bloomPalette 层随移）。 */
+const NEUTRAL_PALETTE = {
+  black: 'oklch(0% 0 0)',
+  white: 'oklch(100% 0 0)',
+  darkInk: 'oklch(22% 0.006 250)',
+} as const
+
+const STATE_PALETTE = {
+  success: {
+    light: 'oklch(45% 0.14 150)',
+    dark: 'oklch(72% 0.12 150)',
+  },
+  warning: {
+    light: 'oklch(45% 0.11 75)',
+    dark: 'oklch(80% 0.12 75)',
+  },
+  warningLabel: {
+    light: 'oklch(40% 0.09 75)',
+    dark: 'oklch(88% 0.1 75)',
+  },
+  danger: {
+    light: 'oklch(45% 0.16 25)',
+    dark: 'oklch(72% 0.16 25)',
+  },
+} as const
 
 export interface ThemeTokens {
   colorPrimary: string
@@ -169,7 +193,7 @@ function elevationTokens(dark: boolean, morandi: string): Pick<ThemeTokens,
 }
 
 export function getBloomThemeTokens(base: ThemePreset, darkMode: boolean): ThemeTokens {
-  const palette = PALETTE_SPECS[base]
+  const palette = PALETTE[base]
   const accentSpec = darkMode ? palette.accentD : palette.accentL
   const surfaceSpec = darkMode ? palette.bgD : palette.bgL
   const containerSpec = darkMode ? palette.sfD : palette.sfL

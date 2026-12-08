@@ -17,8 +17,8 @@ function collectFiles(root: string, out: string[] = []): string[] {
     const info = statSync(absolute)
     if (info.isDirectory()) {
       if (entry === 'mock' || entry === 'node_modules') continue
-      // 上游 vendor 的样式/组件不归 gaea 四层外观架构管（dsh-context 与轨迹栈同批豁免）。
-      if (entry === 'vendor' && (absolute.includes('contextui') || absolute.includes('trajectoryui'))) continue
+      // 上游 vendor 的样式/组件不归 gaea 四层外观架构管（dsh-context/轨迹栈/bloom 生成件同批豁免）。
+      if (entry === 'vendor' && (absolute.includes('contextui') || absolute.includes('trajectoryui') || absolute.includes('bloomTheme'))) continue
       collectFiles(absolute, out)
     } else if (['.css', '.ts', '.tsx'].includes(extname(entry)) && !entry.includes('.test.')) {
       out.push(absolute)
@@ -48,6 +48,9 @@ describe('gaea 四层外观架构', () => {
     files.push(join(frontendRoot, 'App.tsx'))
     const literal = /#(?:[0-9a-f]{3,8})\b|rgba?\(\s*\d|hsla?\(\s*\d/i
     const violations = files.flatMap((file) => {
+      // 轨迹 shim 的令牌桥整张都是上游静态值镜像（--dsw-static-* 阶梯），与
+      // contextui vendor 同性质：文件级豁免，不逐行打标。
+      if (file.replaceAll('\\', '/').endsWith('trajectoryui/mount/trajectory-view-shim.css')) return []
       // S2.2 约定：行内 `// hex-exempt` 标记豁免整行（品牌识别色/主题无关
       // 对比常量等，如 xlsxpreview/readablePair.ts）。先按行摘除再注释剥离。
       const source = stripComments(
@@ -61,51 +64,15 @@ describe('gaea 四层外观架构', () => {
     expect(violations).toEqual([])
   })
 
-  it('亮暗背景分别保存，并各自映射到上游三种氛围', () => {
-    const materials = readFileSync(join(frontendRoot, 'gaea/appearance/materials.css'), 'utf8')
+  it('氛围装饰归上游 bloom 插件（shell.overlay 槽），gaea 不再自绘氛围层', () => {
     const app = readFileSync(join(frontendRoot, 'App.tsx'), 'utf8')
-    expect(app).toContain('root.dataset.gaeaAmbienceLight')
-    expect(app).toContain('root.dataset.gaeaAmbienceDark')
-    for (const preset of ['stream', 'wash', 'clear']) {
-      expect(materials).toContain(`[data-gaea-ambience-light="${preset}"]`)
-      expect(materials).toContain(`url("#gaea-fog-${preset}")`)
-    }
-    for (const preset of ['corner', 'diagonal', 'galaxy']) {
-      expect(materials).toContain(`[data-gaea-ambience-dark="${preset}"]`)
-    }
-    expect(materials).not.toContain('--gaea-chat-grid-line')
-  })
-
-  it('深色星尘使用上游确定性粒子序列与模式开关', () => {
-    const stardust = readFileSync(join(frontendRoot, 'components/BloomStardust.tsx'), 'utf8')
-    const app = readFileSync(join(frontendRoot, 'App.tsx'), 'utf8')
-    const components = readFileSync(join(frontendRoot, 'gaea/appearance/components.css'), 'utf8')
-    for (const token of ['index < 64', 'index < 26', 'index < 28', 'index < 36', 'index < 44', 'index < 72', 'index < 60']) {
-      expect(stardust).toContain(token)
-    }
-    expect(stardust).toContain("tag: 'b'")
-    expect(components).toContain(':not([data-gaea-ambience-dark="off"])')
-    expect(components).toContain('[data-gaea-ambience-dark="diagonal"]')
-    expect(components).toContain('[data-gaea-ambience-dark="galaxy"]')
-    expect(components).toContain('@keyframes gaea-meteor')
-    expect(components).toContain('isolation: isolate')
-    expect(components).toContain('.gaea-app-shell {')
-    expect(components).toContain('.gaea-shell-content {')
-    expect(components).toContain('[data-gaea-meteor-density="sparse"]')
-    expect(components).toContain('[data-gaea-meteor-speed="fast"]')
-    expect(components).toContain('[data-gaea-meteor-color="solid"]')
-    expect(components).toContain(
-      ':root[data-gaea-mode="dark"][data-gaea-ambience-dark="galaxy"] .gaea-stardust > b.s-met.m2',
-    )
-    expect(components).toContain(
-      ':root[data-gaea-mode="dark"][data-gaea-ambience-dark="galaxy"] .gaea-stardust > b.s-met.m3',
-    )
-    expect(components).toContain('.ui-reduced-motion .gaea-stardust > i')
-    expect(components).toContain('.ui-reduced-motion .gaea-stardust > b.s-met')
-    expect(stardust).toContain('var(--gaea-meteor-pace, 1)')
-    expect(app).toContain('root.dataset.gaeaMeteorColor')
-    expect(app).toContain('root.dataset.gaeaMeteorDensity')
-    expect(app).toContain('root.dataset.gaeaMeteorSpeed')
+    const boot = readFileSync(join(frontendRoot, 'gaea/bloomTheme/boot.ts'), 'utf8')
+    // 氛围/流星/星尘的 gaea 手写层已退役：App 不再下发氛围与流星 dataset
+    expect(app).not.toContain('gaeaAmbienceLight')
+    expect(app).not.toContain('gaeaMeteor')
+    // 官方 Decorations 经宿主出口挂 shell.overlay 槽
+    expect(app).toContain('<BloomThemeRoot />')
+    expect(boot).toContain("'shell.overlay'")
   })
 
   it('所有一级板块根表面继承同一套玻璃材质契约', () => {
@@ -237,14 +204,10 @@ describe('gaea 四层外观架构', () => {
     expect(materials).toContain('--gaea-shell-popover-filter: none')
   })
 
-  it('顶栏配色使用六列色块网格与独立字幕，细节控制留在设置页', () => {
-    const components = readFileSync(join(frontendRoot, 'gaea/appearance/components.css'), 'utf8')
-    const menu = readFileSync(join(frontendRoot, 'components/AppearanceMenu.tsx'), 'utf8')
-    expect(components).toContain('grid-template-columns: repeat(6, minmax(0, 1fr))')
-    expect(components).toContain('.gaea-theme-menu__swatch')
-    expect(components).toContain('.gaea-theme-menu__caption')
-    expect(menu).toContain('THEME_GLYPHS')
-    expect(menu).not.toContain('setAmbienceStyle')
-    expect(menu).not.toContain('setSurfaceStyle')
+  it('顶栏配色入口归上游 Switcher（conversation.session.header.utilities 槽）', () => {
+    const layout = readFileSync(join(frontendRoot, 'layouts/MainLayout.tsx'), 'utf8')
+    expect(layout).toContain('<BloomTopBarSwitcher />')
+    expect(layout).not.toContain('ThemeMenuTrigger')
+    expect(layout).not.toContain('BloomStardust')
   })
 })

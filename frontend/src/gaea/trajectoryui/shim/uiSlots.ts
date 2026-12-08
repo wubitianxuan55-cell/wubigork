@@ -31,7 +31,7 @@ export type SlotProps = Record<string, any>
  *  SessionStandardProps 不在此声明——vendored contract/slots.ts 与
  *  trajectory-contract.ts 已向本模块增补（interface 合并），再声明同名成员
  *  会 TS2300。 */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 export interface SlotMap {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   [key: string]: any
@@ -46,7 +46,7 @@ export type SnapshotSelectorHook<S = any> = (selector: (snapshot: S) => any) => 
 export type InjectFace = any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type PropsLocale = any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 export type PropsRenderSlots = (name: string, props?: SlotProps) => ComponentType<SlotProps> | null
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type TranslateNS = any

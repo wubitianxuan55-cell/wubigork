@@ -8,7 +8,7 @@
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AgentEventRef = any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 export type ClientRemote = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   $stream: any
@@ -19,7 +19,7 @@ export type ClientRemote = {
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type WorkspaceAddress = any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 export type Brand = string
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type UploadSession = any

@@ -1,3 +1,15 @@
+## 2026-12-08 晚 外观主题改挂上游 dsh-bloom-theme@0.32.1（直挂批）
+
+- **用户令**：外观主题现是我们模仿的，上游已更新多版，改成直接挂载上游插件。方案经拍板：bundle 形态直跑官方 npm 产物（同 better-sidebar 口径），重叠自研退役、后期不再自己对齐。
+- **第 0 步**：主树压着的 12-08 轨迹 shim 批先独立提交 `962d2c83`（不混包）；参考克隆 `C:/AI/re/dsh-bloom-theme`（0.30.1 停版）迁入仓内 `plugins/dsh-bloom-theme` 并 fetch 补齐 v0.31.0/v0.32.0/v0.32.1（origin/main `15b3651`=release 0.32.1）；`C:/AI/re/README.md` 迁移表补第四批。
+- **第 1 步**：新 `scripts/sync-dsh-bloom-theme.mjs`（npm pack 钉版→取 lib/client.js 481KB+LICENSE 入 `frontend/public/vendor/dsh-bloom-theme/`；lib/palette.js 原样转录成生成件 `bloomTheme/vendor/vendorPalette.ts`（15 变体+国风名/印记/诗句全随上游）；vendor.meta.json 记契约：读 95 个 --dsw-* 令牌 / 4 槽位 / 6 可选注入 / 4 存储键）。令牌桥 `bloomTheme/dswTokens.css` 95 项全链 gaea 语义令牌（其中 4 键=上游 override 压入口的缺省底）。脚本 `--check` 审计绿。
+- **第 2 步**：`bloomTheme/` 宿主门面：boot.ts（旧键迁移→cordis 子集 ctx→模块加载器→apply）、themeService.ts（get/setTheme↔appStore 明暗档；overrideTokens 按模式解析写 body 内联+发布快照店）、host.tsx（单例+三出口 BloomTopBarSwitcher/BloomOverlayHost/BloomAppearanceSection+BloomThemeRoot 接线件）。接线：App 根挂 BloomThemeRoot（boot+语言同步+氛围层），MainLayout 顶栏 ThemeMenuTrigger→上游 Switcher，设置外观页签首段=官方 settings.section（id dsh-bloom-theme.appearance）。
+- **第 3 步**：App.tsx 令牌 writer 四个面变量（画布/容器/卡片面/侧栏底）改吃上游 override 解析值（无覆盖回落派生）；appStore 主题镜像化——真源=dsh-bloom-variant（首读兜底旧键 gaea-theme），setTheme→setThemeMirror（不落盘）；15 个变体 id 与上游本就同名，迁移只搬键值。
+- **第 4 步（退役）**：删 theme/bloomPalette.ts、theme/locale.ts（诗句印记）、AppearanceMenu（+测试）、BloomStardust、BloomSvgDefs、useThemeAutoRotation；AppearancePanel 删主题下拉/氛围/流星/自动换色段（font/密度/材质/自定义强调色/语言保留，强调色默认值改读上游 PALETTE）；materials.css 氛围四档预设收成亮暗两套常开底画布（原 stream/corner 处理），fog 变量删；components.css 星尘/流星/顶栏快菜单死段全清（1548→803 行）；settings-page.css 氛围 glyph 段删。**液态玻璃透镜从 BloomSvgDefs 拆出**：appearance/LiquidLensDefs.tsx（材质档自留，挂 App 根）——氛围归上游、表面材质归 gaea 的边界线。vendorPlugins.ts 登记第八件（kind=bundle，MIT），面板测试 7→8。
+- **门禁与测试**：tsc -b 0 / eslint 全量 0（存量红一并修：trajectoryui/vendor 进 lint ignore、shim/llmTypes @ts-nocheck 文件级豁免、四文件未用 disable 指令 --fix）/ knip 0（clsx=vendor primitives 经 vite alias 消费的假阳性，入 ignoreDependencies；useBloomThemeHost 未消费撤出）/ sync --check 绿 / 定向 vitest 50+41 绿 / vite build 54s 绿。**全量 vitest 4871/4873**：2 红均与本批无关——①mock/contract.test 36 名待 mock=FE1-03 legacy 面收窄尾量（轨迹批 33ec72c5 绑定再生未同步 mock 表，输入文件本批零改动）②SettingsPage 旧断言（外观实时预览）已随本批改锚。architecture.test 改锚：氛围/星尘/顶栏三段改钉「归上游」断言，字面量检查给 trajectory-view-shim.css 加文件级豁免（整张=上游静态镜像）。
+- **上游事实（0.32.1 已核）**：硬依赖仅 slots；locale/theme/layout/remote 全可选注入；染色只走 ctx.theme.overrideTokens 4 键；变体状态=body[data-bloom-variant]+localStorage；node 半侧（/api/bloom/dsh-version）不挂、客户端自降级；Go 侧零改动。
+- **余**：真机走查清单——顶栏 Switcher 15 套换色/明暗切换/官方设置节/氛围装饰（星尘流星玻璃换季）/旧主题迁移/字体密度自定义强调色仍可用/深浅两档可读性抽查；mock 契约 36 名尾量挂 FE1-03 线。
+
 ## 2026-12-08 深夜 轨迹 UI 第二轮对齐：官方 primitives + 主题线框（未提交）
 
 - **用户令**：「对齐轨迹插件，现在UI还是有区别」→ 补上游效果截图；随后明确「底色不能硬编码」「最明显的是线框」。

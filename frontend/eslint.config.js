@@ -22,6 +22,10 @@ export default defineConfig([
     'src/gaea/contextui/vendor',
     // 上游 dsh-genui 的原样副本（genui/vendor，sync-dsh-genui.mjs 管理）：同上
     'src/genui/vendor',
+    // 上游轨迹栈原样副本（trajectoryui/vendor，sync-dsh-trajectory.mjs 按 tag 抽取）：同上
+    'src/gaea/trajectoryui/vendor',
+    // 上游 dsh-bloom-theme 的生成件（bloomTheme/vendor，sync-dsh-bloom-theme.mjs 转录）：同上
+    'src/gaea/bloomTheme/vendor',
     // 上游预览插件与 drawio 的整包产物（官方 npm 包原样入库，随 sync-dsh-preview-plugins.mjs 替换）：
     // 第三方压缩产物不进 gaea 的 lint——office.js 40 万行，解析一次只为报 4 条它自己的指令冗余。
     'public/vendor',

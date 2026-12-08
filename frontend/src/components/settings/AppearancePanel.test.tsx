@@ -1,15 +1,18 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import AppearancePanel, {
-  AmbiencePanel,
+import {
+  BloomAppearanceSection,
   DarkModePanel,
   DensityPanel,
-  MeteorPanel,
   MotionPanel,
   SurfacePanel,
 } from './AppearancePanel'
-import { THEME_PRESETS, useAppStore } from '../../stores/appStore'
+import { useAppStore } from '../../stores/appStore'
+import { createSidebarContext } from '../../gaea/betterSidebar/context'
+import { createSlotsService } from '../../gaea/betterSidebar/slots'
+import { createSidebarLocale } from '../../gaea/betterSidebar/locale'
+import { __setBloomActivationForTests } from '../../gaea/bloomTheme/host'
 import { LocaleProvider } from '../../gaea/lib/i18n'
 
 const wrap = (node: React.ReactNode) => <LocaleProvider>{node}</LocaleProvider>
@@ -27,12 +30,6 @@ const byDirectText = (text: string) => (_content: string, element: Element | nul
   return value.length > 0 && (value === text || value.endsWith(text))
 }
 
-const openSelect = (container: HTMLElement) => {
-  const selector = container.querySelector('.ant-select-selector')
-  expect(selector).toBeTruthy()
-  fireEvent.mouseDown(selector as HTMLElement)
-}
-
 beforeEach(() => {
   localStorage.clear()
   useAppStore.setState({
@@ -40,42 +37,12 @@ beforeEach(() => {
     mode: 'dark',
     density: 'standard',
     motion: 'full',
-    meteorColorMode: 'colorful',
-    meteorDensity: 'standard',
-    meteorSpeed: 'standard',
   })
   Object.defineProperty(navigator, 'language', { value: 'zh-CN', configurable: true })
+  __setBloomActivationForTests(undefined)
 })
 
-describe('Bloom 主题选择器', () => {
-  it('设置页显示全部 15 套，默认天青', async () => {
-    const { container } = render(wrap(<AppearancePanel />))
-    const selector = container.querySelector('.ant-select-selector')
-    expect(within(selector as HTMLElement).getByText(byDirectText('天青'))).toBeTruthy()
-    openSelect(container)
-    expect(await screen.findByText(byDirectText('赭石'))).toBeTruthy()
-    expect(await screen.findByText(byDirectText('琥珀'))).toBeTruthy()
-    expect(await screen.findByText(byDirectText('竹青'))).toBeTruthy()
-    expect(THEME_PRESETS).toHaveLength(15)
-  })
-
-  it('选择非精选色也写入 store 与持久化', async () => {
-    const { container } = render(wrap(<AppearancePanel />))
-    openSelect(container)
-    const amber = await screen.findByText(byDirectText('琥珀'))
-    fireEvent.click(amber)
-    expect(useAppStore.getState().baseTheme).toBe('amber')
-    expect(localStorage.getItem('gaea-theme')).toBe('amber')
-  })
-
-  it('悬停主题出现实时预览', async () => {
-    const { container } = render(wrap(<AppearancePanel />))
-    openSelect(container)
-    const lavender = await screen.findByText(byDirectText('青莲'))
-    fireEvent.mouseEnter(lavender)
-    expect(await screen.findByText(byDirectText('预览中'))).toBeTruthy()
-  })
-
+describe('外观设置页签（上游插件接管后）', () => {
   it('显示模式切换', () => {
     render(wrap(<DarkModePanel />))
     fireEvent.click(screen.getByText(byDirectText('亮色模式')))
@@ -90,7 +57,7 @@ describe('Bloom 主题选择器', () => {
     expect(localStorage.getItem('gaea-density')).toBe('compact')
   })
 
-  it('动效切换', () => {
+  it('动效切换（自动换色已归官方插件设置节）', () => {
     render(wrap(<MotionPanel />))
     fireEvent.click(screen.getByText(byDirectText('减弱动态')))
     expect(useAppStore.getState().motion).toBe('reduced')
@@ -107,42 +74,39 @@ describe('Bloom 主题选择器', () => {
     expect(useAppStore.getState().surfaceStyle).toBe('soft')
     expect(localStorage.getItem('gaea-surface-style')).toBe('soft')
   })
+})
 
-  it('亮暗背景氛围分别切换并持久化', async () => {
-    useAppStore.setState({ darkMode: true, lightAmbienceStyle: 'stream', darkAmbienceStyle: 'corner' })
-    render(wrap(<AmbiencePanel />))
-    expect(screen.queryByRole('radio', { name: '水彩晕染' })).toBeNull()
-    fireEvent.click(screen.getByRole('radio', { name: '对角漫染' }))
-    expect(useAppStore.getState().darkAmbienceStyle).toBe('diagonal')
-    expect(localStorage.getItem('gaea-ambience-dark')).toBe('diagonal')
-    await act(async () => {
-      useAppStore.setState({ darkMode: false })
+describe('BloomAppearanceSection（官方设置节出口）', () => {
+  it('插件未激活时出口渲染 null（壳不空崩）', () => {
+    const { container } = render(wrap(<BloomAppearanceSection />))
+    expect(container.querySelector('.bloom-settings-section')).toBeNull()
+  })
+
+  it('官方 settings.section 登记（dsh-bloom-theme.appearance）渲染进出口', async () => {
+    const ctx = createSidebarContext({})
+    const slots = createSlotsService(ctx)
+    ctx.provide('slots', slots)
+    slots.declare('settings.section')
+    slots.register(
+      { name: 'settings.section', id: 'dsh-bloom-theme.appearance' },
+      () => <div data-testid="bloom-official-section">官方偏好面板</div>,
+    )
+    __setBloomActivationForTests({
+      ctx,
+      slots,
+      locale: createSidebarLocale('zh-CN'),
+      themeService: {
+        getTheme: () => 'dark',
+        setTheme: () => {},
+        overrideTokens: () => () => {},
+      },
+      watchVariant: () => () => {},
+      dispose: () => {},
     })
-    fireEvent.click(screen.getByRole('radio', { name: '水彩晕染' }))
-    expect(useAppStore.getState().lightAmbienceStyle).toBe('wash')
-    expect(localStorage.getItem('gaea-ambience-light')).toBe('wash')
-  })
-
-  it('流星细节仅在暗色漫天星辰下出现', () => {
-    useAppStore.setState({ darkMode: true, darkAmbienceStyle: 'corner' })
-    const { rerender } = render(wrap(<MeteorPanel />))
-    expect(screen.queryByText(byDirectText('流星'))).toBeNull()
-    useAppStore.setState({ darkAmbienceStyle: 'galaxy' })
-    rerender(wrap(<MeteorPanel />))
-    expect(screen.getByText(byDirectText('流星'))).toBeTruthy()
-  })
-
-  it('流星颜色、密度与速度切换并持久化', () => {
-    useAppStore.setState({ darkMode: true, darkAmbienceStyle: 'galaxy' })
-    render(wrap(<MeteorPanel />))
-    fireEvent.click(screen.getByText(byDirectText('纯色')))
-    expect(useAppStore.getState().meteorColorMode).toBe('solid')
-    expect(localStorage.getItem('gaea-meteor-color')).toBe('solid')
-    fireEvent.click(screen.getByText(byDirectText('密集')))
-    expect(useAppStore.getState().meteorDensity).toBe('dense')
-    expect(localStorage.getItem('gaea-meteor-density')).toBe('dense')
-    fireEvent.click(screen.getByText(byDirectText('快')))
-    expect(useAppStore.getState().meteorSpeed).toBe('fast')
-    expect(localStorage.getItem('gaea-meteor-speed')).toBe('fast')
+    render(wrap(<BloomAppearanceSection />))
+    expect(await screen.findByTestId('bloom-official-section')).toBeTruthy()
+    await act(async () => {
+      __setBloomActivationForTests(undefined)
+    })
   })
 })

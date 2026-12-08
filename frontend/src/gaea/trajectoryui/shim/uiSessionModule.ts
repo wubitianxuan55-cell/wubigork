@@ -32,7 +32,7 @@ declare module '@deepseek-ai/cordis' {
 }
 
 /** SessionStandardProps：视图组件的会话 props 行（插件增补 useTrajectory）。 */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 export interface SessionStandardProps {
   useSession?: SnapshotSelectorHook<SessionSnapshot>
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

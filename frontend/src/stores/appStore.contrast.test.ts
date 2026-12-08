@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { THEME_PRESETS, getThemeTokens, type ThemePreset } from './appStore'
-import { NEUTRAL_PALETTE, PALETTE_SPECS } from '../theme/bloomPalette'
+import { getThemeTokens, type ThemePreset } from './appStore'
+import { PALETTE, VARIANTS } from '../gaea/bloomTheme/vendor/vendorPalette'
 import { mixOklchHex, oklchToHex } from '../theme/color'
 
-const PRESETS: ThemePreset[] = THEME_PRESETS.map((preset) => preset.key)
-const BLACK = oklchToHex(NEUTRAL_PALETTE.black)
+const PRESETS: ThemePreset[] = VARIANTS as ThemePreset[]
+const BLACK = oklchToHex('oklch(0% 0 0)')
 const BODY_TOKENS = [
   'colorText',
   'colorTextSecondary',
@@ -36,7 +36,7 @@ function contrast(a: string, b: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
-describe('Bloom 15 套主题对比度契约', () => {
+describe('上游配色 × gaea 派生令牌对比度契约', () => {
   for (const preset of PRESETS) {
     for (const dark of [true, false]) {
       it(`${preset}${dark ? 'D' : 'L'} 正文语义令牌达到 WCAG AA`, () => {
@@ -71,7 +71,7 @@ describe('Bloom 15 套主题对比度契约', () => {
   }
 })
 
-describe('Bloom 壳层与按钮前景契约', () => {
+describe('上游配色 × gaea 壳层与按钮前景契约', () => {
   for (const preset of PRESETS) {
     for (const dark of [true, false]) {
       it(`${preset}${dark ? 'D' : 'L'} 侧栏正文与主按钮前景可读`, () => {
@@ -88,12 +88,12 @@ describe('Bloom 壳层与按钮前景契约', () => {
   }
 })
 
-describe('Bloom 0.30.1 可读强调轨契约', () => {
+describe('上游可读强调轨契约', () => {
   for (const preset of PRESETS) {
     for (const dark of [true, false]) {
       it(`${preset}${dark ? 'D' : 'L'} 使用上游 readableAccent 与背景前景`, () => {
         const tokens = getThemeTokens(preset, dark)
-        const palette = PALETTE_SPECS[preset]
+        const palette = PALETTE[preset]
         const rawAccent = oklchToHex(dark ? palette.accentD : palette.accentL)
         const expected = dark ? rawAccent : mixOklchHex(rawAccent, BLACK, 0.12)
         expect(tokens.colorPrimary).toBe(expected)
@@ -104,15 +104,10 @@ describe('Bloom 0.30.1 可读强调轨契约', () => {
   }
 })
 
-describe('旧 7 套主题彻底退役', () => {
-  it('主题注册表源码不再保留旧键', () => {
-    const root = resolve(__dirname, '..')
-    const sources = [
-      readFileSync(resolve(root, 'stores/appStore.ts'), 'utf8'),
-      readFileSync(resolve(root, 'theme/bloomPalette.ts'), 'utf8'),
-    ].join('\n')
-    for (const legacy of ['nightJade', 'nightViolet', 'nightRose', 'nightAmber', 'nightMoss', 'nightSlate', 'tianXuan']) {
-      expect(sources).not.toContain(legacy)
-    }
+describe('配色数据是上游生成件', () => {
+  it('vendorPalette.ts 带 @ts-nocheck 与同步脚本生成头（禁止手改）', () => {
+    const source = readFileSync(resolve(__dirname, '../gaea/bloomTheme/vendor/vendorPalette.ts'), 'utf8')
+    expect(source).toContain('// @ts-nocheck')
+    expect(source).toContain('scripts/sync-dsh-bloom-theme.mjs')
   })
 })

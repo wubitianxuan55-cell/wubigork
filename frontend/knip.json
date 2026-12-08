@@ -16,7 +16,11 @@
     "src/gaea/contextui/vendor/**",
     "src/gaea/trajectoryui/vendor/**",
     "src/genui/vendor/**",
+    "src/gaea/bloomTheme/vendor/**",
     "public/**",
     "wailsjs/**"
+  ],
+  "ignoreDependencies": [
+    "clsx"
   ]
 }

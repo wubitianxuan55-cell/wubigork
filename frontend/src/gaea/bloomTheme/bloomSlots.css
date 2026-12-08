@@ -1,0 +1,13 @@
+/* bloom 插件槽位出口的宿主样式。
+ * 出口容器用 display: contents：上游组件自带定位（Switcher 内联进顶栏条、
+ * Decorations 自挂 fixed 全屏氛围层），宿主不再包一层盒子，避免打断
+ * 上游 CSS 对其根元素的选择器与 z-index 设计。 */
+.bloom-topbar-switcher,
+.bloom-overlay-host {
+  display: contents;
+}
+
+/* 官方设置节出口：正常文档流，块级（挂在设置中枢外观页签里） */
+.bloom-settings-section {
+  display: block;
+}

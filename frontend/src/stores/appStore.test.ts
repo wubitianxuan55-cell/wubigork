@@ -1,26 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import {
-  FEATURED_THEME_PRESETS,
-  THEME_PRESETS,
   getThemeTokens,
   useAppStore,
   type ThemePreset,
 } from './appStore'
+import { VARIANTS, VARIANT_LABELS } from '../gaea/bloomTheme/vendor/vendorPalette'
 import { relativeLuminance } from '../theme/color'
 
-const PRESETS: ThemePreset[] = THEME_PRESETS.map((preset) => preset.key)
+const PRESETS: ThemePreset[] = VARIANTS as ThemePreset[]
 const HEX = /^#[0-9a-fA-F]{6}$/
 
-describe('Bloom 15 套主题注册表与令牌完整性', () => {
-  it('全量 15 套均进入上游配色与自动换色序列', () => {
-    expect(THEME_PRESETS).toHaveLength(15)
-    expect(FEATURED_THEME_PRESETS).toHaveLength(15)
+describe('上游配色注册表与 gaea 派生令牌完整性', () => {
+  it('上游 15 套变体齐全，国风标签随生成件走', () => {
+    expect(VARIANTS).toHaveLength(15)
     expect(new Set(PRESETS).size).toBe(15)
     expect(PRESETS).toEqual(expect.arrayContaining(['stone', 'amber', 'sage']))
-    expect(FEATURED_THEME_PRESETS.map((preset) => preset.key)).toEqual(PRESETS)
+    for (const preset of PRESETS) {
+      expect(VARIANT_LABELS[preset]?.zh, `${preset} 中文标签`).toBeTruthy()
+    }
   })
 
-  it('15 × 明暗全部产出完整令牌集', () => {
+  it('15 × 明暗全部产出完整派生令牌集', () => {
     for (const preset of PRESETS) {
       for (const dark of [true, false]) {
         const tokens = getThemeTokens(preset, dark)
@@ -89,12 +89,18 @@ describe('Bloom 15 套主题注册表与令牌完整性', () => {
   })
 })
 
-describe('主题选择持久化', () => {
-  it('setTheme 写 store 和 localStorage', () => {
+describe('主题镜像与表面持久化', () => {
+  it('setThemeMirror 只写内存镜像，持久化归上游插件键', () => {
     localStorage.clear()
-    useAppStore.getState().setTheme('lapis')
+    useAppStore.getState().setThemeMirror('lapis')
     expect(useAppStore.getState().baseTheme).toBe('lapis')
-    expect(localStorage.getItem('gaea-theme')).toBe('lapis')
+    // gaea 不再写主题键：真源是 dsh-bloom-variant（由上游插件维护）
+    expect(localStorage.getItem('gaea-theme')).toBeNull()
+  })
+
+  it('setThemeMirror 拒绝非上游变体名', () => {
+    useAppStore.getState().setThemeMirror('not-a-variant')
+    expect(useAppStore.getState().baseTheme).not.toBe('not-a-variant')
   })
 
   it('一键玻璃态保存并恢复此前的非玻璃表面', () => {
@@ -109,30 +115,6 @@ describe('主题选择持久化', () => {
     useAppStore.getState().toggleGlassMode()
     expect(useAppStore.getState().surfaceStyle).toBe('solid')
     expect(localStorage.getItem('gaea-surface-style')).toBe('solid')
-  })
-
-  it('自动换色间隔持久化并拒绝非法值', () => {
-    localStorage.clear()
-    useAppStore.getState().setThemeRotationMinutes(15)
-    expect(useAppStore.getState().themeRotationMinutes).toBe(15)
-    expect(localStorage.getItem('gaea-theme-rotation-minutes')).toBe('15')
-    useAppStore.getState().setThemeRotationMinutes(7 as never)
-    expect(useAppStore.getState().themeRotationMinutes).toBe(15)
-  })
-
-  it('流星颜色、密度与速度持久化并拒绝非法值', () => {
-    localStorage.clear()
-    useAppStore.getState().setMeteorColorMode('solid')
-    useAppStore.getState().setMeteorDensity('dense')
-    useAppStore.getState().setMeteorSpeed('fast')
-    expect(useAppStore.getState().meteorColorMode).toBe('solid')
-    expect(useAppStore.getState().meteorDensity).toBe('dense')
-    expect(useAppStore.getState().meteorSpeed).toBe('fast')
-    expect(localStorage.getItem('gaea-meteor-color')).toBe('solid')
-    expect(localStorage.getItem('gaea-meteor-density')).toBe('dense')
-    expect(localStorage.getItem('gaea-meteor-speed')).toBe('fast')
-    useAppStore.getState().setMeteorDensity('invalid' as never)
-    expect(useAppStore.getState().meteorDensity).toBe('dense')
   })
 })
 

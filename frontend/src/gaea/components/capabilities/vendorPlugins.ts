@@ -1,6 +1,7 @@
 // 上游插件（vendored）状态清单与官方版本检测。
 // 当前版本只取随包元数据；官方版本只读 GitHub API。网络失败、限流、仓库异常
 // 都保留为可解释的失败结果，面板不会把“查不到”冒充成“已对齐”。
+import bloomMeta from "../../bloomTheme/vendor.meta.json";
 import meta from "../../../genui/vendor.meta.json";
 import previewMeta from "../../betterSidebar/preview-plugins.meta.json";
 import sidebarMeta from "../../betterSidebar/vendor.meta.json";
@@ -12,7 +13,7 @@ declare const __DSH_CTX_SYNCED_AT__: string | undefined;
 declare const __DSH_CTX_FILE_COUNT__: number | undefined;
 
 export interface VendorPluginInfo {
-  id: "genui" | "context" | "office" | "audio" | "video" | "sidebar" | "trajectory";
+  id: "genui" | "context" | "office" | "audio" | "video" | "sidebar" | "trajectory" | "bloom";
   name: string;
   role: string;
   description: string;
@@ -217,6 +218,31 @@ VENDOR_PLUGINS.push(
     kind: "vendor-src",
   },
 );
+
+// ── 外观主题（2026-12-08 直挂批）：官方 dsh-bloom-theme 产物直跑 ──
+// gaea v4 手写移植版已退役；配色数据经 vendorPalette 生成件跟上游走，
+// 染色走 ctx.theme.overrideTokens 官方口（4 个 --dsw-* 面 token），顶栏
+// Switcher / 氛围 Decorations / 设置节经 bloomTheme 宿主槽位出口渲染。
+VENDOR_PLUGINS.push({
+  id: "bloom",
+  name: "dsh-bloom-theme",
+  role: "外观主题",
+  description: "15 套配色、明暗、氛围装饰与顶栏 Switcher",
+  repo: bloomMeta.upstream,
+  repoUrl: `https://github.com/${bloomMeta.upstream}`,
+  current: bloomMeta.version,
+  currentRef: bloomMeta.version.startsWith("v") ? bloomMeta.version : "v" + bloomMeta.version,
+  commit: bloomMeta.commit,
+  scheme: "tag",
+  syncedAt: bloomMeta.syncedAt,
+  detail: `npm 构建产物直跑（${bloomMeta.files.length} bundle + palette 生成件）`,
+  clonePath: "C:/AI/wubigrok/plugins/dsh-bloom-theme",
+  fileCount: bloomMeta.files.length,
+  syncCommand: "node scripts/sync-dsh-bloom-theme.mjs",
+  kind: "bundle",
+  pkg: bloomMeta.package,
+  license: "MIT",
+});
 
 export interface UpstreamLatest {
   /** 上游最新 commit 短 sha 或最新 tag。 */

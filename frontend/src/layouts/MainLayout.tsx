@@ -9,8 +9,7 @@ import SecurityBanner from '../components/SecurityBanner'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { useAppStore } from '../stores/appStore'
 import { TaskInboxHost } from '../components/TaskInboxHost'
-import { ThemeMenuTrigger } from '../components/AppearanceMenu'
-import BloomStardust from '../components/BloomStardust'
+import { BloomTopBarSwitcher } from '../gaea/bloomTheme/host'
 import { getModelMonitor } from '../api/engines'
 // 3.0「星枢 Constellation OS」壳层革命：顶栏横向菜单 → 左侧指挥轨道 + 顶部轨道条 + 底部遥测轨道。
 // 板块数据源依旧 manifest 驱动（后端 GetBoardManifests，失败回退静态 canonicalBoards）。
@@ -665,8 +664,6 @@ const MainLayout: React.FC = () => {
       className="gaea-app-shell"
       style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: 'transparent' }}
     >
-      <BloomStardust />
-
       <div
         className="gaea-shell-content"
         style={{
@@ -706,7 +703,7 @@ const MainLayout: React.FC = () => {
                 <span className="v3-pill-label">{pillModel || '选择模型'}</span>
               </button>
             </Tooltip>
-            <ThemeMenuTrigger />
+            <BloomTopBarSwitcher />
             <Tooltip title={glassMode ? t('shell.strip.glassOff') : t('shell.strip.glassOn')}>
               <Button
                 type="text"

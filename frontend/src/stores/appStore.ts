@@ -2,20 +2,14 @@ import { app as bridgeApp } from '../gaea/lib/bridge'
 import { create } from 'zustand'
 import { isShellSpace, type ShellSpace } from '../boards/space'
 import { emitFrontendEvent, FRONTEND_EVENTS } from '../events'
-import {
-  FEATURED_THEME_KEYS,
-  FEATURED_THEME_PRESETS,
-  THEME_PRESETS,
-  isThemePreset,
-  type ThemePreset,
-} from '../theme/bloomPalette'
+import { PALETTE } from '../gaea/bloomTheme/vendor/vendorPalette'
+import { isBloomVariant } from '../gaea/bloomTheme/themeService'
 import { getBloomThemeTokens, type ThemeTokens } from '../theme/tokens'
 
+/** 上游变体名即主题预设名（15 个键跟随 vendorPalette 生成件，禁止手维护清单）。 */
+export type ThemePreset = keyof typeof PALETTE
+
 export {
-  FEATURED_THEME_KEYS,
-  FEATURED_THEME_PRESETS,
-  THEME_PRESETS,
-  type ThemePreset,
   type ThemeTokens,
 }
 
@@ -23,7 +17,10 @@ export function getThemeTokens(base: ThemePreset, darkMode: boolean): ThemeToken
   return getBloomThemeTokens(base, darkMode)
 }
 
-const THEME_KEY = 'gaea-theme'
+/** 上游变体持久化键（bloom 插件的官方存储；主题真源，appStore 只读镜像）。 */
+const THEME_KEY = 'dsh-bloom-variant'
+/** v4 仿制版旧键（值域与上游相同）：读作迁移兜底，不再写。 */
+const LEGACY_THEME_KEY = 'gaea-theme'
 const DARK_KEY = 'gaea-dark'
 const MODE_KEY = 'gaea-display-mode'
 const DENSITY_KEY = 'gaea-density'
@@ -33,13 +30,6 @@ const FONT_KEY = 'gaea-font-family'
 const FONT_SIZE_KEY = 'gaea-font-size'
 const SURFACE_KEY = 'gaea-surface-style'
 const SURFACE_RESTORE_KEY = 'gaea-surface-style-restore'
-const AMBIENCE_KEY = 'gaea-ambience-style'
-const LIGHT_AMBIENCE_KEY = 'gaea-ambience-light'
-const DARK_AMBIENCE_KEY = 'gaea-ambience-dark'
-const METEOR_COLOR_KEY = 'gaea-meteor-color'
-const METEOR_DENSITY_KEY = 'gaea-meteor-density'
-const METEOR_SPEED_KEY = 'gaea-meteor-speed'
-const THEME_ROTATION_KEY = 'gaea-theme-rotation-minutes'
 const SHELL_SPACE_KEY = 'gaea.shell.space'
 
 /** Preset UI font families. */
@@ -71,19 +61,6 @@ export type Density = 'standard' | 'compact'
 export type MotionPref = 'full' | 'reduced'
 export type SurfaceStyle = 'veil' | 'matte' | 'soft' | 'solid'
 export type SurfaceBaseStyle = Exclude<SurfaceStyle, 'soft'>
-export type AmbienceStyle = 'bloom' | 'wash' | 'grid' | 'off'
-export type LightAmbienceStyle = 'stream' | 'wash' | 'clear' | 'off'
-export type DarkAmbienceStyle = 'corner' | 'diagonal' | 'galaxy' | 'off'
-export type MeteorColorMode = 'colorful' | 'solid'
-export type MeteorDensity = 'sparse' | 'standard' | 'dense'
-export type MeteorSpeed = 'slow' | 'standard' | 'fast'
-export const LIGHT_AMBIENCE_STYLES = ['stream', 'wash', 'clear', 'off'] as const
-export const DARK_AMBIENCE_STYLES = ['corner', 'diagonal', 'galaxy', 'off'] as const
-export const METEOR_COLOR_MODES = ['colorful', 'solid'] as const
-export const METEOR_DENSITIES = ['sparse', 'standard', 'dense'] as const
-export const METEOR_SPEEDS = ['slow', 'standard', 'fast'] as const
-export const THEME_ROTATION_MINUTES = [0, 5, 15, 30, 60] as const
-export type ThemeRotationMinutes = typeof THEME_ROTATION_MINUTES[number]
 
 function loadDensity(): Density {
   try {
@@ -115,83 +92,6 @@ function loadSurfaceStyleBeforeGlass(): SurfaceBaseStyle {
     if (value === 'veil' || value === 'matte' || value === 'solid') return value
   } catch {}
   return 'veil'
-}
-
-function loadAmbienceStyle(): AmbienceStyle {
-  try {
-    const value = localStorage.getItem(AMBIENCE_KEY)
-    if (value === 'bloom' || value === 'wash' || value === 'grid' || value === 'off') return value
-  } catch {}
-  return 'bloom'
-}
-
-function legacyLightAmbience(value: string | null): LightAmbienceStyle {
-  if (value === 'wash') return 'wash'
-  if (value === 'off') return 'off'
-  return 'stream'
-}
-
-function legacyDarkAmbience(value: string | null): DarkAmbienceStyle {
-  if (value === 'wash') return 'diagonal'
-  if (value === 'grid') return 'galaxy'
-  if (value === 'off') return 'off'
-  return 'corner'
-}
-
-function loadLightAmbienceStyle(): LightAmbienceStyle {
-  try {
-    const value = localStorage.getItem(LIGHT_AMBIENCE_KEY)
-    if (LIGHT_AMBIENCE_STYLES.includes(value as LightAmbienceStyle)) {
-      return value as LightAmbienceStyle
-    }
-    return legacyLightAmbience(localStorage.getItem(AMBIENCE_KEY))
-  } catch {}
-  return 'stream'
-}
-
-function loadDarkAmbienceStyle(): DarkAmbienceStyle {
-  try {
-    const value = localStorage.getItem(DARK_AMBIENCE_KEY)
-    if (DARK_AMBIENCE_STYLES.includes(value as DarkAmbienceStyle)) {
-      return value as DarkAmbienceStyle
-    }
-    return legacyDarkAmbience(localStorage.getItem(AMBIENCE_KEY))
-  } catch {}
-  return 'corner'
-}
-
-function loadMeteorColorMode(): MeteorColorMode {
-  try {
-    const value = localStorage.getItem(METEOR_COLOR_KEY)
-    if (METEOR_COLOR_MODES.includes(value as MeteorColorMode)) return value as MeteorColorMode
-  } catch {}
-  return 'colorful'
-}
-
-function loadMeteorDensity(): MeteorDensity {
-  try {
-    const value = localStorage.getItem(METEOR_DENSITY_KEY)
-    if (METEOR_DENSITIES.includes(value as MeteorDensity)) return value as MeteorDensity
-  } catch {}
-  return 'standard'
-}
-
-function loadMeteorSpeed(): MeteorSpeed {
-  try {
-    const value = localStorage.getItem(METEOR_SPEED_KEY)
-    if (METEOR_SPEEDS.includes(value as MeteorSpeed)) return value as MeteorSpeed
-  } catch {}
-  return 'standard'
-}
-
-function loadThemeRotationMinutes(): ThemeRotationMinutes {
-  try {
-    const value = Number(localStorage.getItem(THEME_ROTATION_KEY))
-    if (THEME_ROTATION_MINUTES.includes(value as ThemeRotationMinutes)) {
-      return value as ThemeRotationMinutes
-    }
-  } catch {}
-  return 0
 }
 
 function loadAccent(): string {
@@ -234,11 +134,14 @@ function loadMode(): DisplayMode {
   return 'dark'
 }
 
+/** 主题真源是上游插件的 dsh-bloom-variant；这里只读镜像作首帧派生。
+ * 迁移兜底：旧键 gaea-theme 的值域与上游相同（v4 仿制版本就抄的上游 id）。 */
 function loadBaseTheme(): ThemePreset {
   try {
     const value = localStorage.getItem(THEME_KEY)
-    if (isThemePreset(value)) return value
-    if (value) localStorage.removeItem(THEME_KEY)
+    if (isBloomVariant(value)) return value as ThemePreset
+    const legacy = localStorage.getItem(LEGACY_THEME_KEY)
+    if (isBloomVariant(legacy)) return legacy as ThemePreset
   } catch {}
   return 'mist'
 }
@@ -254,13 +157,6 @@ interface AppState {
   motion: MotionPref
   surfaceStyle: SurfaceStyle
   surfaceStyleBeforeGlass: SurfaceBaseStyle
-  ambienceStyle: AmbienceStyle
-  lightAmbienceStyle: LightAmbienceStyle
-  darkAmbienceStyle: DarkAmbienceStyle
-  meteorColorMode: MeteorColorMode
-  meteorDensity: MeteorDensity
-  meteorSpeed: MeteorSpeed
-  themeRotationMinutes: ThemeRotationMinutes
   accentColor: string
   fontFamily: string
   fontSize: number
@@ -269,20 +165,14 @@ interface AppState {
   logout: () => Promise<void>
   checkLogin: () => Promise<void>
   setLoggedIn: (value: boolean) => void
-  setTheme: (base: ThemePreset) => void
+  /** 上游插件切配色后的镜像写入（bloomTheme 宿主 watchVariant 接线），不落盘。 */
+  setThemeMirror: (base: string) => void
   setMode: (mode: DisplayMode) => void
   toggleDarkMode: () => void
   setDensity: (density: Density) => void
   setMotion: (motion: MotionPref) => void
   setSurfaceStyle: (style: SurfaceStyle) => void
   toggleGlassMode: () => void
-  setAmbienceStyle: (style: AmbienceStyle) => void
-  setLightAmbienceStyle: (style: LightAmbienceStyle) => void
-  setDarkAmbienceStyle: (style: DarkAmbienceStyle) => void
-  setMeteorColorMode: (mode: MeteorColorMode) => void
-  setMeteorDensity: (density: MeteorDensity) => void
-  setMeteorSpeed: (speed: MeteorSpeed) => void
-  setThemeRotationMinutes: (minutes: ThemeRotationMinutes) => void
   setAccentColor: (color: string) => void
   setFontFamily: (font: string) => void
   setFontSize: (size: number) => void
@@ -304,31 +194,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   motion: loadMotion(),
   surfaceStyle: loadSurfaceStyle(),
   surfaceStyleBeforeGlass: loadSurfaceStyleBeforeGlass(),
-  ambienceStyle: loadAmbienceStyle(),
-  lightAmbienceStyle: loadLightAmbienceStyle(),
-  darkAmbienceStyle: loadDarkAmbienceStyle(),
-  meteorColorMode: loadMeteorColorMode(),
-  meteorDensity: loadMeteorDensity(),
-  meteorSpeed: loadMeteorSpeed(),
-  themeRotationMinutes: loadThemeRotationMinutes(),
   accentColor: loadAccent(),
   fontFamily: loadFontFamily(),
   fontSize: loadFontSize(),
   space: loadShellSpace(),
 
-  setTheme: (base) => {
-    if (!isThemePreset(base)) return
-    const apply = () => {
-      set({ baseTheme: base })
-      try {
-        localStorage.setItem(THEME_KEY, base)
-      } catch {}
-    }
-    if (typeof document !== 'undefined' && typeof document.startViewTransition === 'function') {
-      document.startViewTransition(apply)
-    } else {
-      apply()
-    }
+  setThemeMirror: (base) => {
+    // 镜像写入：真源与持久化都在上游插件（dsh-bloom-variant + body dataset），
+    // 这里只同步内存态让 gaea 派生令牌重算；不写盘、不加过渡（上游自己带动画）。
+    if (!isBloomVariant(base)) return
+    set({ baseTheme: base as ThemePreset })
   },
 
   toggleDarkMode: () => {
@@ -387,65 +262,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       localStorage.setItem(SURFACE_KEY, 'soft')
       localStorage.setItem(SURFACE_RESTORE_KEY, current.surfaceStyle)
-    } catch {}
-  },
-
-  setAmbienceStyle: (ambienceStyle) => {
-    const lightAmbienceStyle = legacyLightAmbience(ambienceStyle)
-    const darkAmbienceStyle = legacyDarkAmbience(ambienceStyle)
-    set({ ambienceStyle, lightAmbienceStyle, darkAmbienceStyle })
-    try {
-      localStorage.setItem(AMBIENCE_KEY, ambienceStyle)
-      localStorage.setItem(LIGHT_AMBIENCE_KEY, lightAmbienceStyle)
-      localStorage.setItem(DARK_AMBIENCE_KEY, darkAmbienceStyle)
-    } catch {}
-  },
-
-  setLightAmbienceStyle: (lightAmbienceStyle) => {
-    if (!LIGHT_AMBIENCE_STYLES.includes(lightAmbienceStyle)) return
-    set({ lightAmbienceStyle })
-    try {
-      localStorage.setItem(LIGHT_AMBIENCE_KEY, lightAmbienceStyle)
-    } catch {}
-  },
-
-  setDarkAmbienceStyle: (darkAmbienceStyle) => {
-    if (!DARK_AMBIENCE_STYLES.includes(darkAmbienceStyle)) return
-    set({ darkAmbienceStyle })
-    try {
-      localStorage.setItem(DARK_AMBIENCE_KEY, darkAmbienceStyle)
-    } catch {}
-  },
-
-  setMeteorColorMode: (meteorColorMode) => {
-    if (!METEOR_COLOR_MODES.includes(meteorColorMode)) return
-    set({ meteorColorMode })
-    try {
-      localStorage.setItem(METEOR_COLOR_KEY, meteorColorMode)
-    } catch {}
-  },
-
-  setMeteorDensity: (meteorDensity) => {
-    if (!METEOR_DENSITIES.includes(meteorDensity)) return
-    set({ meteorDensity })
-    try {
-      localStorage.setItem(METEOR_DENSITY_KEY, meteorDensity)
-    } catch {}
-  },
-
-  setMeteorSpeed: (meteorSpeed) => {
-    if (!METEOR_SPEEDS.includes(meteorSpeed)) return
-    set({ meteorSpeed })
-    try {
-      localStorage.setItem(METEOR_SPEED_KEY, meteorSpeed)
-    } catch {}
-  },
-
-  setThemeRotationMinutes: (themeRotationMinutes) => {
-    if (!THEME_ROTATION_MINUTES.includes(themeRotationMinutes)) return
-    set({ themeRotationMinutes })
-    try {
-      localStorage.setItem(THEME_ROTATION_KEY, String(themeRotationMinutes))
     } catch {}
   },
 

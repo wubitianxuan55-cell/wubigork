@@ -15,8 +15,8 @@ const response = (body: unknown, status = 200) => ({
 const latest = (ref: string) => ({ ref, url: "https://github.com/example/repo/tree/" + ref });
 
 describe("vendorPlugins 清单", () => {
-  it("登记七个 vendored 插件（两克隆 + 三预览 bundle + sidebar 宿主 + trajectory 栈），带同步命令与来源位", () => {
-    expect(VENDOR_PLUGINS.map((p) => p.id)).toEqual(["genui", "context", "office", "audio", "video", "sidebar", "trajectory"]);
+  it("登记八个 vendored 插件（两克隆 + 三预览 bundle + sidebar 宿主 + trajectory 栈 + bloom 主题），带同步命令与来源位", () => {
+    expect(VENDOR_PLUGINS.map((p) => p.id)).toEqual(["genui", "context", "office", "audio", "video", "sidebar", "trajectory", "bloom"]);
     for (const p of VENDOR_PLUGINS) {
       expect(p.syncCommand).toContain("sync-dsh-");
       expect(p.repoUrl).toMatch(/^https:\/\/github\.com\//);
@@ -27,7 +27,7 @@ describe("vendorPlugins 清单", () => {
       expect(p.fileCount).toBeGreaterThan(0);
       expect(p.commit).not.toBe("");
     }
-    const previews = VENDOR_PLUGINS.filter((x) => x.kind === "bundle" && x.id !== "sidebar");
+    const previews = VENDOR_PLUGINS.filter((x) => x.kind === "bundle" && x.id !== "sidebar" && x.id !== "bloom");
     expect(previews.map((x) => x.id)).toEqual(["office", "audio", "video"]);
     for (const p of previews) {
       expect(p.pkg).not.toBe("");
@@ -53,6 +53,14 @@ describe("vendorPlugins 清单", () => {
     expect(trajectory.current).toBe("dsh-v0.2.3-alpha.4");
     expect(trajectory.fileCount).toBeGreaterThan(0);
     expect(trajectory.syncCommand).toBe("node scripts/sync-dsh-trajectory.mjs");
+    // bloom=官方主题插件产物直跑（外观主题直挂批），克隆在仓内 plugins/ 专夹。
+    const bloom = VENDOR_PLUGINS.find((x) => x.id === "bloom")!;
+    expect(bloom.kind).toBe("bundle");
+    expect(bloom.pkg).toBe("dsh-bloom-theme");
+    expect(bloom.license).toBe("MIT");
+    expect(bloom.clonePath).toContain("plugins/dsh-bloom-theme");
+    expect(bloom.syncCommand).toBe("node scripts/sync-dsh-bloom-theme.mjs");
+    expect(bloom.current).toMatch(/^\d+\.\d+\.\d+$/);
     expect(VENDOR_PLUGINS[0]?.scheme).toBe("commit");
     expect(VENDOR_PLUGINS[1]?.scheme).toBe("tag");
     expect(VENDOR_PLUGINS[1]).toMatchObject({
@@ -172,10 +180,10 @@ describe("VendorPluginsSection 重设计面板", () => {
     expect(screen.getByRole("region", { name: "上游插件" })).toBeTruthy();
     expect(screen.getByText("随包内嵌的第三方 UI 与能力，按官方仓库核对版本。")).toBeTruthy();
     await waitFor(() => {
-      expect(screen.getAllByText("已对齐")).toHaveLength(7);
+      expect(screen.getAllByText("已对齐")).toHaveLength(8);
     });
-    expect(screen.getAllByText("当前内嵌")).toHaveLength(7);
-    expect(screen.getAllByText("官方最新")).toHaveLength(7);
+    expect(screen.getAllByText("当前内嵌")).toHaveLength(8);
+    expect(screen.getAllByText("官方最新")).toHaveLength(8);
     expect(screen.getByText(/检测于 /)).toBeTruthy();
   });
 
@@ -213,7 +221,7 @@ describe("VendorPluginsSection 重设计面板", () => {
   it("复制同步命令会给出成功反馈", async () => {
     render(<VendorPluginsSection />);
     await waitFor(() => {
-      expect(screen.getAllByText("已对齐")).toHaveLength(7);
+      expect(screen.getAllByText("已对齐")).toHaveLength(8);
     });
     fireEvent.click(screen.getByRole("button", { name: "复制 dsh-genui 同步命令" }));
     await waitFor(() => {
@@ -228,20 +236,20 @@ describe("VendorPluginsSection 重设计面板", () => {
     });
   });
 
-  it("全局重新检测会再次请求七个官方版本", async () => {
+  it("全局重新检测会再次请求八个官方版本", async () => {
     render(<VendorPluginsSection />);
-    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(7));
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(8));
     fireEvent.click(screen.getByRole("button", { name: "重新检测全部上游插件" }));
-    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(14));
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(16));
   });
 
   it("限流时显示「未确认」和具体原因，不假装最新", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => response({}, 403)));
     render(<VendorPluginsSection />);
     await waitFor(() => {
-      expect(screen.getAllByText("未确认", { selector: ".vp-badge" })).toHaveLength(7);
+      expect(screen.getAllByText("未确认", { selector: ".vp-badge" })).toHaveLength(8);
     });
-    expect(screen.getAllByText("GitHub API 已限流，请稍后重试")).toHaveLength(7);
+    expect(screen.getAllByText("GitHub API 已限流，请稍后重试")).toHaveLength(8);
     expect(screen.queryByText("可更新")).toBeNull();
     expect(screen.queryByText("已对齐")).toBeNull();
   });

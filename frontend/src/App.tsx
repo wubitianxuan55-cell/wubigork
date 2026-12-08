@@ -1,8 +1,7 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { ConfigProvider, theme } from 'antd'
 import MainLayout from './layouts/MainLayout'
 import BootSplash from './components/BootSplash'
-import BloomSvgDefs from './components/BloomSvgDefs'
 import { useAppStore, getThemeTokens, FONT_OPTIONS } from './stores/appStore'
 import { initBridge } from './gaea/lib/bridge'
 import { initRuntimePolyfill } from './api/runtimePolyfill'
@@ -19,7 +18,13 @@ import { handleImageGenPressureEvent } from './utils/imagegenPressure'
 import { mountEchartRenderBridge } from './genui/adapter/echartRenderBridge'
 import { mountSidebarHostProbe } from './gaea/betterSidebar/hostProbe'
 import { SYNTAX_PALETTE } from './theme/syntaxPalette'
-import { useThemeAutoRotation } from './hooks/useThemeAutoRotation'
+import { BloomThemeRoot } from './gaea/bloomTheme/host'
+import LiquidLensDefs from './gaea/appearance/LiquidLensDefs'
+import {
+  BLOOM_GAEA_SURFACE_MAP,
+  getBloomOverrideSnapshot,
+  subscribeBloomOverrides,
+} from './gaea/bloomTheme/themeService'
 
 /** hex 颜色 → 'r,g,b' 字符串（用于 --accent-rgb 覆盖） */
 function hexToRgb(hex: string): string {
@@ -30,17 +35,11 @@ function hexToRgb(hex: string): string {
 }
 
 const App: React.FC = () => {
-  useThemeAutoRotation()
   const baseTheme = useAppStore((s) => s.baseTheme)
   const darkMode = useAppStore((s) => s.darkMode)
   const density = useAppStore((s) => s.density)
   const motion = useAppStore((s) => s.motion)
   const surfaceStyle = useAppStore((s) => s.surfaceStyle)
-  const lightAmbienceStyle = useAppStore((s) => s.lightAmbienceStyle)
-  const darkAmbienceStyle = useAppStore((s) => s.darkAmbienceStyle)
-  const meteorColorMode = useAppStore((s) => s.meteorColorMode)
-  const meteorDensity = useAppStore((s) => s.meteorDensity)
-  const meteorSpeed = useAppStore((s) => s.meteorSpeed)
   const accentColor = useAppStore((s) => s.accentColor)
   const fontFamily = useAppStore((s) => s.fontFamily)
   const fontSize = useAppStore((s) => s.fontSize)
@@ -48,6 +47,14 @@ const App: React.FC = () => {
   // 下面的 effTokens useMemo 与主题 effect 会因依赖恒变而每次渲染都重跑
   // （≈45 个 CSS 变量重复 setProperty，v4.349 前实测如此）。
   const tokens = useMemo(() => getThemeTokens(baseTheme, darkMode), [baseTheme, darkMode])
+
+  // 上游 bloom 插件的染色覆盖（overrideTokens 压入的 4 个面底色）：订阅快照版本，
+  // 有覆盖时四个对应 gaea 面变量改吃上游解析值——gaea 画布与插件面板同一调子。
+  const bloomOverridesVersion = useSyncExternalStore(
+    subscribeBloomOverrides,
+    () => getBloomOverrideSnapshot().version,
+    () => getBloomOverrideSnapshot().version,
+  )
 
   // 字体设置：预设 key → 完整 font-family 值（默认系统）
   const effFontFamily = FONT_OPTIONS.find((o) => o.key === fontFamily)?.value ?? FONT_OPTIONS[0].value
@@ -92,6 +99,14 @@ const App: React.FC = () => {
   useEffect(() => {
     const root = document.documentElement
     const set = (k: string, v: string) => root.style.setProperty(k, v)
+    // 上游染色覆盖：4 个 --dsw-* 面底色按当前模式解析后替换 gaea 对应面变量
+    // （BLOOM_GAEA_SURFACE_MAP 的键=上游压入名；无覆盖时回落 gaea 派生值）。
+    const bloomBy = getBloomOverrideSnapshot().byToken
+    const bloomPick = (token: keyof typeof BLOOM_GAEA_SURFACE_MAP, fallback: string): string => {
+      const override = bloomBy[token]
+      if (override === undefined) return fallback
+      return darkMode ? override.dark : override.light
+    }
 
     // M3 Primary
     set('--md-sys-color-primary', effTokens.colorPrimary)
@@ -103,7 +118,7 @@ const App: React.FC = () => {
     set('--md-sys-color-tertiary-container', effTokens.tertiaryContainer)
 
     // M3 Surface
-    set('--gaea-ambience-base', effTokens.bodyBackground)
+    set('--gaea-ambience-base', bloomPick('--dsw-alias-bg-base', effTokens.bodyBackground))
     set('--md-sys-color-surface', effTokens.surface)
     set('--md-sys-color-on-surface', effTokens.onSurface)
     set('--md-sys-color-surface-variant', effTokens.surfaceVariant)
@@ -112,7 +127,7 @@ const App: React.FC = () => {
     // 补档——此前全仓零定义，SubagentThread 输入区/VersionTimeline 对比底等
     // 消费点整条属性 invalid）。不逐主题加值，注入处对既有两档插值。
     set('--md-sys-color-surface-container-low', effTokens.surfaceContainerLow)
-    set('--md-sys-color-surface-container', effTokens.surfaceContainer)
+    set('--md-sys-color-surface-container', bloomPick('--dsw-alias-bg-layer-2', effTokens.surfaceContainer))
     set('--md-sys-color-surface-container-high', effTokens.surfaceContainerHigh)
     set('--md-sys-color-surface-container-highest', effTokens.surfaceContainerHighest)
     set('--gaea-surface-tint-1', effTokens.surfaceTint1)
@@ -126,11 +141,11 @@ const App: React.FC = () => {
     set('--md-sys-color-outline-variant', effTokens.outlineVariant)
 
     // Background (Ant Design 兼容)
-    set('--md-sys-color-bg-container', effTokens.colorBgContainer)
-    set('--md-sys-color-bg-layout', effTokens.colorBgLayout)
+    set('--md-sys-color-bg-container', bloomPick('--dsw-alias-bg-layer-1', effTokens.colorBgContainer))
+    set('--md-sys-color-bg-layout', bloomPick('--dsw-alias-bg-base', effTokens.colorBgLayout))
     // 壳层侧栏底（§7.6 shellSidebar 派生）：侧栏比画布暗一档后退（暗态）/暖灰
     // 压灰（亮态）；Sidebar aside 与 redesign.css rail 消费。
-    set('--md-sys-color-shell-sidebar', effTokens.shellSidebar)
+    set('--md-sys-color-shell-sidebar', bloomPick('--dsw-specific-sidebar-fill', effTokens.shellSidebar))
 
     // Text
     set('--md-sys-color-text', effTokens.colorText)
@@ -236,11 +251,6 @@ const App: React.FC = () => {
     root.dataset.theme = baseTheme
     root.dataset.gaeaMode = darkMode ? 'dark' : 'light'
     root.dataset.gaeaSurface = surfaceStyle
-    root.dataset.gaeaAmbienceLight = lightAmbienceStyle
-    root.dataset.gaeaAmbienceDark = darkAmbienceStyle
-    root.dataset.gaeaMeteorColor = meteorColorMode
-    root.dataset.gaeaMeteorDensity = meteorDensity
-    root.dataset.gaeaMeteorSpeed = meteorSpeed
     // 原生控件明暗（v4.351）：滚动条轨道角/表单控件随主题（此前全仓无声明，
     // 暗主题下原生控件残留亮色渲染）
     root.style.colorScheme = darkMode ? 'dark' : 'light'
@@ -260,11 +270,7 @@ const App: React.FC = () => {
     darkMode,
     baseTheme,
     surfaceStyle,
-    lightAmbienceStyle,
-    darkAmbienceStyle,
-    meteorColorMode,
-    meteorDensity,
-    meteorSpeed,
+    bloomOverridesVersion,
   ])
 
   // antd 主题对象同样 memo：ConfigProvider 收到新对象就会重跑主题算法
@@ -300,12 +306,15 @@ const App: React.FC = () => {
       motion === 'reduced' ? 'ui-reduced-motion' : '',
     ].filter(Boolean).join(' ')}>
       <ConfigProvider theme={antdTheme}>
-        <BloomSvgDefs />
+        {/* 液态玻璃表面档的 SVG 透镜滤镜（--gaea-material-filter 消费，须常驻 DOM） */}
+        <LiquidLensDefs />
         {/* S2.2 i18n 全铺：LocaleProvider 提到根级，壳层/页面共用 gaea 字典 */}
         <LocaleProvider>
           {/* 启动动画：覆盖首帧，播完自卸（reduced-motion 降级） */}
           <BootSplash />
           <MainLayout />
+          {/* 官方 bloom 主题插件：boot + 语言同步 + 全局氛围层（shell.overlay 槽） */}
+          <BloomThemeRoot />
         </LocaleProvider>
       </ConfigProvider>
     </div>

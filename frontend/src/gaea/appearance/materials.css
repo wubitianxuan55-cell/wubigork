@@ -21,8 +21,6 @@
   --gaea-content-sheen:
     linear-gradient(145deg, color-mix(in srgb, var(--gaea-surface-bright) 12%, transparent), transparent 48%);
   --gaea-ambience-image: none;
-  --gaea-fog-glaze: none;
-  --gaea-fog-mask: none;
   --gaea-shell-canvas-image: var(--gaea-ambience-image);
   --gaea-shell-rail-fill: var(--gaea-material-fill);
   --gaea-shell-sidebar-fill: color-mix(in srgb, var(--md-sys-color-shell-sidebar) 58%, transparent);
@@ -218,25 +216,8 @@
   --gaea-ambience-tint-1: color-mix(in oklch, var(--gaea-motion-1) 22%, var(--gaea-absolute-white));
   --gaea-ambience-tint-2: color-mix(in oklch, var(--gaea-motion-2) 18%, var(--gaea-absolute-white));
   --gaea-ambience-tint-3: color-mix(in oklch, var(--gaea-motion-3) 18%, var(--gaea-absolute-white));
-}
-
-@supports (color: oklch(from red l c h)) {
-  :root[data-gaea-mode="light"] {
-    --gaea-ambience-tint-3: color-mix(
-      in oklch,
-      color-mix(
-        in oklch,
-        var(--gaea-motion-3) 50%,
-        oklch(from var(--gaea-motion-1) l c calc(h + 150))
-      ) 18%,
-      var(--gaea-absolute-white)
-    );
-  }
-}
-
-:root[data-gaea-mode="light"][data-gaea-ambience-light="stream"] {
-  --gaea-fog-glaze: color-mix(in srgb, var(--gaea-absolute-white) 92%, transparent);
-  --gaea-fog-mask: url("#gaea-fog-stream");
+  /* 氛围预设已退役（归上游 bloom 插件 shell.overlay Decorations）：底画布只保留
+     原亮色「stream」档的常开渐变，色相随 --gaea-motion-*（上游 palette motion 轨）走。 */
   --gaea-ambience-image:
     linear-gradient(
       to bottom,
@@ -254,62 +235,22 @@
     );
 }
 
-:root[data-gaea-mode="light"][data-gaea-ambience-light="wash"] {
-  --gaea-fog-glaze: color-mix(in srgb, var(--gaea-absolute-white) 92%, transparent);
-  --gaea-fog-mask: url("#gaea-fog-wash");
-  --gaea-ambience-image:
-    linear-gradient(
-      to bottom,
-      transparent 0%,
-      color-mix(in srgb, var(--gaea-absolute-white) 6%, transparent) 30%,
-      color-mix(in srgb, var(--gaea-absolute-white) 34%, transparent) 60%,
-      color-mix(in srgb, var(--gaea-absolute-white) 76%, transparent) 86%,
-      var(--gaea-absolute-white) 100%
-    ),
-    radial-gradient(
-      96% 78% at 50% 6%,
-      var(--gaea-ambience-tint-1),
-      transparent 68%
-    ),
-    radial-gradient(
-      86% 70% at 6% 22%,
-      var(--gaea-ambience-tint-2),
-      transparent 70%
-    ),
-    radial-gradient(
-      86% 70% at 94% 26%,
-      var(--gaea-ambience-tint-3),
-      transparent 70%
+@supports (color: oklch(from red l c h)) {
+  :root[data-gaea-mode="light"] {
+    --gaea-ambience-tint-3: color-mix(
+      in oklch,
+      color-mix(
+        in oklch,
+        var(--gaea-motion-3) 50%,
+        oklch(from var(--gaea-motion-1) l c calc(h + 150))
+      ) 18%,
+      var(--gaea-absolute-white)
     );
+  }
 }
 
-:root[data-gaea-mode="light"][data-gaea-ambience-light="clear"] {
-  --gaea-fog-glaze: color-mix(in srgb, var(--gaea-absolute-white) 92%, transparent);
-  --gaea-fog-mask: url("#gaea-fog-clear");
-  --gaea-ambience-image:
-    linear-gradient(
-      to bottom,
-      transparent 0%,
-      color-mix(in srgb, var(--gaea-absolute-white) 10%, transparent) 34%,
-      color-mix(in srgb, var(--gaea-absolute-white) 46%, transparent) 66%,
-      var(--gaea-absolute-white) 100%
-    ),
-    linear-gradient(
-      180deg,
-      var(--gaea-ambience-tint-1) 0%,
-      var(--gaea-ambience-tint-2) 16%,
-      var(--gaea-ambience-tint-3) 32%,
-      transparent 62%
-    );
-}
-
-:root[data-gaea-mode="dark"]:is(
-  [data-gaea-ambience-dark="corner"],
-  [data-gaea-ambience-dark="diagonal"],
-  [data-gaea-ambience-dark="galaxy"]
-) {
-  --gaea-fog-glaze: none;
-  --gaea-fog-mask: none;
+:root[data-gaea-mode="dark"] {
+  /* 暗色底画布 = 原「corner」档四角冷光常开；星尘/流星粒子层退役归上游 Decorations。 */
   --gaea-ambience-image:
     radial-gradient(
       1400px circle at 6% -4%,
@@ -331,15 +272,6 @@
       color-mix(in oklch, var(--gaea-motion-1) 22.5%, transparent),
       transparent 60%
     );
-}
-
-:root:is(
-  [data-gaea-mode="light"][data-gaea-ambience-light="off"],
-  [data-gaea-mode="dark"][data-gaea-ambience-dark="off"]
-) {
-  --gaea-ambience-image: none;
-  --gaea-fog-glaze: none;
-  --gaea-fog-mask: none;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -384,8 +316,6 @@
     --gaea-content-sheen: none;
     --gaea-material-shadow: none;
     --gaea-ambience-image: none;
-    --gaea-fog-glaze: none;
-    --gaea-fog-mask: none;
     --gaea-shell-canvas-image: none;
     --gaea-shell-sheen: none;
     --gaea-shell-rail-fill: Canvas;

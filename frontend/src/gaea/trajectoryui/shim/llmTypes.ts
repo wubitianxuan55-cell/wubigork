@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment -- 上游类型原样拷贝（vendored 轨迹/引擎消费的类型面），@ts-nocheck 是拷贝完整性的一部分 */
 // shim for @deepseek-ai/dsh-llm（root + /types + /brand）。
 // vendored trajectory/引擎消费的类型面：ContentBlock/Message/StreamChunk/
 // AssistantProviderMetadata/LlmRetryData 等。宽松结构面（vendored 侧
@@ -55,5 +56,5 @@ export interface LlmRetryData {
 }
 
 /** brand 面（上游 brandString 的品牌键类型，宽松直通）。 */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 export type Brand<Out, In = string> = In & { readonly __brand: Out }

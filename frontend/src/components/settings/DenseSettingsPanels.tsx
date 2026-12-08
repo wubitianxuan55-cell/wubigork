@@ -37,14 +37,13 @@ import DataPanel from './DataPanel'
 import SecurityPanel from './SecurityPanel'
 import SearchPanel from './SearchPanel'
 import WenxuePromptSection from './WenxuePromptSection'
-import AppearancePanel, {
+import {
   AccentPanel,
-  AmbiencePanel,
+  BloomAppearanceSection,
   DarkModePanel,
   DensityPanel,
   FontPanel,
   LanguagePanel,
-  MeteorPanel,
   MotionPanel,
   SurfacePanel,
 } from './AppearancePanel'
@@ -62,14 +61,12 @@ const GENERAL_TABS: SettingsPanelTab[] = [
     label: '外观',
     description: '选择主题色系与明暗模式，并实时预览最终效果。',
     icon: <BgColorsOutlined />,
-    keywords: ['外观', '主题', '色系', '暗色', '亮色', '明暗', '模式', '预览', '氛围', '流星', '星尘', '星辰', '密度', '速度', '纯色', '彩色'],
+    keywords: ['外观', '主题', '色系', '配色', 'bloom', '暗色', '亮色', '明暗', '模式', '氛围', '换季', '玻璃', '密度', '速度', '纯色', '彩色'],
     content: (
       <>
-        <AppearancePanel />
+        <BloomAppearanceSection />
         <DarkModePanel />
         <SurfacePanel />
-        <AmbiencePanel />
-        <MeteorPanel />
       </>
     ),
   },

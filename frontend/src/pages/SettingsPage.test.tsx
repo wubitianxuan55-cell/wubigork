@@ -33,9 +33,13 @@ describe('SettingsPage 按功能板块组织', () => {
     }
   })
 
-  it('默认展示通用（外观）分组', () => {
+  it('默认展示通用（外观）分组（官方主题插件设置节 + 明暗/材质）', () => {
     render(wrap(<SettingsPage />))
-    expect(screen.getByText('外观实时预览')).toBeTruthy()
+    // 外观页签首段=官方 bloom 设置节出口容器（插件未激活时出口渲染 null），
+    // 其次是 gaea 自留的显示模式与表面材质段——钉后两段的锚文案。
+    expect(screen.getByText('显示模式')).toBeTruthy()
+    expect(screen.getByText('表面材质')).toBeTruthy()
+    expect(screen.queryByText('外观实时预览')).toBeNull()
   })
 
   it('通用分组含界面语言切换', () => {
