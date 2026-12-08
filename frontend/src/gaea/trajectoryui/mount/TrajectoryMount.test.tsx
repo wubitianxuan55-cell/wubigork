@@ -4,6 +4,7 @@
 // jsdom 无布局：账本行/虚拟表量不到高度，这一层只证「挂得上、字典对、
 // 取数口径对、失败不空白」；折叠结果见 snapshot.test，真实布局见真机走查。
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TrajectoryMount } from './TrajectoryMount'
 import { PAGE_STEP, type TrajectoryPageFetcher } from '../adapter/feed'
@@ -121,5 +122,30 @@ describe('TrajectoryMount（vendored 上游视图实挂）', () => {
     })
     expect(screen.getByRole('alert').textContent).toBe('读取失败：invalid character')
     expect(screen.getByRole('toolbar')).toBeTruthy()
+  })
+
+  // 2026-12-08 mock 走查定罪：main.tsx 套 StrictMode，开发态
+  // mount→dispose→remount 时 feed.dispose 曾 listeners.clear()，把引擎
+  // （BoundConversation.follow）只在装配时订一次的订阅一并清掉且不会补订，
+  // 轨迹从此恒空表（生产构建 StrictMode 不生效，故装机版未暴露）。
+  it('StrictMode 双挂载后轨迹仍出账本行（引擎订阅必须在 dispose 后存活）', async () => {
+    const fetchPage = vi.fn<TrajectoryPageFetcher>(async (_path, query) => mockTrajectoryEvents(query))
+    render(
+      <StrictMode>
+        <TrajectoryMount
+          sessionPath="ws/s1/s1.session"
+          running={false}
+          reloadKey={0}
+          locale="zh"
+          dark={false}
+          fetchPage={fetchPage}
+          errorText={errorText}
+        />
+      </StrictMode>,
+    )
+    await waitFor(() => {
+      expect(document.querySelector('table')?.getAttribute('aria-rowcount')).not.toBe('0')
+    })
+    expect(screen.getByText('看看工作区里有哪些材料，挑一份最新的读给我听')).toBeTruthy()
   })
 })

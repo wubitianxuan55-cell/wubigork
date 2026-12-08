@@ -104,8 +104,13 @@ export class TrajectoryFeed implements SessionEventSource {
   }
 
   dispose(): void {
+    // 只标记不清订阅者：listeners 里除了视图的 useSyncExternalStore，还有
+    // ui-conversation 引擎自己的 follow 订阅（BoundConversation.start）——它
+    // 只在装配时订一次、被 clear 后不会补订，整窗从此永远空表（2026-12-08
+    // mock 走查定罪：StrictMode mount→dispose→remount 后轨迹恒空）。引擎图
+    // 随宿主一起可回收，这里不需要强断引用；publish/dispose 闸已挡住死宿主
+    // 的通知，tick 复活语义（见 tick 注释）也依赖订阅仍在。
     this.disposed = true
-    this.listeners.clear()
   }
 
   /** notify=false 只换态不发通知：调用方随后自己通知（见 openInner 的窗口发布）。 */
@@ -265,6 +270,9 @@ export class TrajectoryFeed implements SessionEventSource {
   }
 
   private notify(): void {
+    // dispose 期间不通知（含 open 收尾的 setState 通知）：旧监听方已随宿主
+    // 卸载，不该再收到已废弃窗口的推送；tick 复活时先清 disposed，通知恢复。
+    if (this.disposed) return
     for (const listener of [...this.listeners]) {
       try {
         listener()
