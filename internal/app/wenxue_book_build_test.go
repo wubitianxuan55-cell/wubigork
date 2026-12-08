@@ -45,7 +45,7 @@ func TestWenxueBookBuildGateRejectsHards(t *testing.T) {
 		"001-开端.md": "# 第一章 开端\n\n正文。",
 		"001-撞号.md": "# 又一章\n\n正文。",
 		"003-占位.md": "# 第三章\n\n【待补充】内容。",
-		"楔子.md":    "# 楔子\n\n序。",
+		"楔子.md":     "# 楔子\n\n序。",
 	})
 	for _, want := range []string{"重号", "占位残留", "未编号", "拒绝组装"} {
 		_, err := wbbRun(t, map[string]any{"format": "md", "output_path": "整本.md"})
