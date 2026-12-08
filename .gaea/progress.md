@@ -1,3 +1,10 @@
+## 2026-12-08 深夜 上游插件面板补齐五件（c4c8d5a4，未 push）
+
+- **用户令**：「上游面板更新补齐插件，现在只有两个」——面板此前只管 genui/context 两克隆；office 增强包与 audio/video 两预览件（sync-dsh-preview-plugins 拷入 public/vendor/dsh-preview-plugins/）不在管理面。
+- **刀**：VendorPluginInfo 扩 kind(clone|bundle)+pkg/license/patched；VENDOR_PLUGINS 五名单源——预览三名从 `preview-plugins.meta.json` 取数（版本/上游仓库/包名/许可/gaePatch 不二手抄，meta 缺失抛错不静默少卡）；office 卡如实呈现增强包（0.2.0+源树 plugins/…office+AGPL-3.0+gae/xlsx-style-fidelity），audio/video 标 npm 原包+DSH profile 来源位；官方检测沿用 tag 口径（各上游仓库 Release/tag）；卡片 meta 行按形态分支（bundle 显包名+许可，不再出「0 文件」）。
+- **门禁**：面板测试 9/9（清单五名/形态分支/office gaePatch/AGPL/预览桩对齐/计数 2→5）、tsc 0、eslint 0；mock 走查五卡齐（上游页签徽标「上游5」），office 卡字段 DOM 实证；截图撞右栏分栏残留双份渲染（走查环境态，非本刀问题）。
+- **改动**：capabilities/{vendorPlugins,VendorPluginsSection,VendorPluginsSection.test}.tsx/ts 三文件。
+
 ## 2026-12-08 深夜 审计战役 W3 第三批：FE1-03 legacy 代理退役（9e15a8da，未 push）
 
 - **用户令**：「继续」→ 接 W3 最大一笔 FE1-03（免拍板，L）。
