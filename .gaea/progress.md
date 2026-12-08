@@ -1,3 +1,11 @@
+## 2026-12-08 深夜 轨迹 UI 第二轮对齐：官方 primitives + 主题线框（未提交）
+
+- **用户令**：「对齐轨迹插件，现在UI还是有区别」→ 补上游效果截图；随后明确「底色不能硬编码」「最明显的是线框」。
+- **定罪**：轨迹视图本体已是 dsh-v0.2.3-alpha.4 vendor，但 Tooltip / JSON 树 / Toolbar 图标 / FileTypeIcon 仍走 gaea 通用替身，Markdown 被压成 `<pre>`；线框又用自定义 4/10/12/16% 直接套在 gaea 底色上，和上游/应用主题都不一致。
+- **刀**：`@deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.4` 作为精确依赖接入轨迹专用 shim；Tooltip、JSON 树、文件图标、剪贴板、九个产品图标及 sprite 走官方源码；Markdown/代码块补回语义块、标题/表格/紧凑排版和 DSH banner 结构。面层全部回落 `--gaea-surface-*`，不硬编码白/黑底色；0.5px 线宽保留，颜色改走主题 `--gaea-border-1..4 → --gaea-line-hairline/soft/strong/max`（8/12/18/24% 兜底），确保线色与表面底色不同色相。事件列与正文列之间补回贯穿全表的 0.5px `l2` 分栏线。
+- **同步守卫**：`sync-dsh-trajectory.mjs` 从 tag 内读取 primitives 版本并与 `frontend/package.json` 精确对账；临时输出目录跑 dsh-v0.2.3-alpha.4 通过（77 文件 / 824077 bytes / package 0.2.3-alpha.4）。
+- **验证**：轨迹相关 **45/45**、`tsc --noEmit` 0、改动文件 ESLint 0；前端生产构建 7184 modules / 34.83s；dev 与 production preview 均实走办公轨迹，亮/暗色横竖线框、列分隔线和主题底色正确，JSON 展开树/标签色生效。未提交、未打包、未装机、未 push。
+
 ## 2026-12-08 深夜 上游插件面板补到七件（91f25d13，未 push）
 
 - **用户令**：「右侧面板的插件和轨迹插件你漏了」——五件仍漏两名：右栏宿主 dsh-better-sidebar（官方 npm 产物直跑，0.33.0，五 bundle，契约面 vendor.meta.json.contract 是 Go 宿主测试对账清单）与轨迹栈 dsh-trajectory（deepseek-ai/deepseek-harness tag dsh-v0.2.3-alpha.4，77 文件字节级 vendor，UPSTREAM.json 逐文件 sha256）。

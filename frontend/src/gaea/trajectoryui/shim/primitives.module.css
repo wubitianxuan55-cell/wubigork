@@ -1,0 +1,310 @@
+/* DSH trajectory primitive visuals used by the gaea adapter. Token values and
+   geometry follow dsh-client-ui-trajectory 0.2.3-alpha.4. */
+
+.markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-markdown-base);
+}
+
+.markdown > :first-child,
+.markdown > :first-child > :first-child {
+  margin-top: 0 !important;
+}
+
+.markdown > :last-child,
+.markdown > :last-child > :last-child {
+  margin-bottom: 0 !important;
+}
+
+.markdown :where(h1, h2, h3, h4, h5, h6) {
+  color: inherit;
+}
+
+.markdown :where(h1, h2, h3) {
+  margin: 32px 0 16px;
+}
+
+.markdown :where(h4, h5, h6) {
+  margin: 16px 0;
+}
+
+.markdown h1 { font: var(--dsw-font-markdown-h1); }
+.markdown h2 { font: var(--dsw-font-markdown-h2); }
+.markdown h3 { font: var(--dsw-font-markdown-h3); }
+.markdown h4,
+.markdown h5,
+.markdown h6 { font: var(--dsw-font-markdown-base-strong); }
+
+.markdown p {
+  margin: 16px 0;
+}
+
+.markdown strong {
+  font-weight: 600;
+}
+
+.markdown :where(ul, ol) {
+  margin: 16px 0;
+  padding-left: 18px;
+}
+
+.markdown li:not(:first-child) {
+  margin-top: 6px;
+}
+
+.markdown li::marker {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.markdown blockquote {
+  margin: 16px 0 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--dsw-alias-label-caption);
+}
+
+.markdown hr {
+  height: 0.5px;
+  margin: 32px 0;
+  border: 0;
+  background: var(--dsw-alias-border-l2);
+}
+
+.markdown a {
+  color: var(--dsw-alias-link);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.markdown a:hover,
+.markdown a:focus {
+  text-decoration: underline dotted var(--dsw-alias-link);
+  text-underline-offset: 3px;
+}
+
+.markdown :not(pre) > code {
+  display: inline;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
+  padding: 0 5px;
+  color: inherit;
+  background: var(--dsw-alias-markdown-inline-code);
+  font: var(--dsw-font-markdown-code);
+  font-size: 0.875em !important;
+}
+
+.markdown input[type='checkbox'] {
+  margin: 0 8px 0 0;
+  accent-color: var(--dsw-alias-label-secondary);
+}
+
+.markdown :global(.katex-display) {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.tableScroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.tableScroll table {
+  width: max-content;
+  max-width: max-content;
+  border-collapse: collapse;
+}
+
+.tableScroll th,
+.tableScroll td {
+  min-width: 100px;
+  max-width: min(30vw, 320px);
+  padding: 10px 16px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  text-align: start;
+}
+
+.tableScroll th {
+  border-top: 0;
+  border-bottom-color: var(--dsw-alias-border-l3);
+  font: var(--dsw-font-markdown-table-head);
+}
+
+.tableScroll td {
+  font: var(--dsw-font-markdown-table);
+}
+
+.tableScroll :where(th, td):first-child {
+  padding-left: 0;
+}
+
+.tableScroll :where(th, td):last-child {
+  padding-right: 0;
+}
+
+.markdownCompact {
+  max-width: 100%;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+}
+
+.markdownCompact :is(h1, h2, h3, h4, h5, h6) {
+  margin: 8px 0 4px;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.markdownCompact :is(p, ul, ol, blockquote) {
+  margin: 4px 0;
+}
+
+.markdownCompact li:not(:first-child) {
+  margin-top: 2px;
+}
+
+.markdownCompact blockquote {
+  padding-left: 8px;
+}
+
+.markdownCompact hr {
+  margin: 8px 0;
+}
+
+.markdownCompact :not(pre) > code {
+  display: inline;
+  border-radius: var(--dsw-radius-xs);
+  padding: 0 3px;
+  font: inherit;
+  font-family: var(--ds-font-family-code);
+  font-size: 1em !important;
+  box-decoration-break: clone;
+}
+
+.codeBlock {
+  --traj-code-banner-background: var(--dsw-alias-markdown-code-block-banner);
+  --traj-code-background: var(--dsw-alias-markdown-code-block);
+  position: relative;
+  margin: 16px 0;
+  color: var(--dsw-alias-label-primary);
+  background: var(--traj-code-background);
+  border-radius: var(--dsw-radius-lg);
+}
+
+.codeBlock:not(:last-child) {
+  margin-bottom: 11px;
+}
+
+.codeBannerWrap {
+  position: sticky;
+  z-index: 6;
+  top: 0;
+  border-radius: var(--dsw-radius-lg) var(--dsw-radius-lg) 0 0;
+  background: var(--dsw-alias-bg-base);
+}
+
+.codeBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border-radius: inherit;
+  background: var(--traj-code-banner-background);
+  font: 11px/18px var(--dsw-font-family);
+}
+
+.codeLanguage {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font: 11px/18px var(--ds-font-family-code);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codeActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.codeAction {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.codeAction:hover,
+.codeAction:focus-visible {
+  color: var(--dsw-alias-label-primary);
+}
+
+.codeAction:focus-visible {
+  outline: 1px solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.codeContent {
+  display: contents;
+}
+
+.codePre {
+  margin: 0 !important;
+  padding: 16px;
+  overflow-x: auto;
+  border-radius: 0 0 var(--dsw-radius-lg) var(--dsw-radius-lg);
+  color: var(--dsw-alias-label-primary);
+  background: var(--traj-code-background);
+  font: var(--dsw-font-markdown-code-block);
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.codePre code {
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+
+.codeBlock[data-code-wrap='true'] .codePre {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.numbered .codePre code {
+  display: block;
+  counter-reset: source-line;
+  white-space: normal;
+}
+
+.numbered .codeLine {
+  position: relative;
+  display: block;
+  min-height: 1lh;
+  padding-inline-start: calc(var(--traj-code-line-number-width) + 12px);
+  counter-increment: source-line;
+  white-space: pre-wrap;
+}
+
+.numbered .codeLine::before {
+  position: absolute;
+  inset-inline-start: 0;
+  width: var(--traj-code-line-number-width);
+  color: var(--dsw-alias-label-tertiary);
+  text-align: end;
+  content: counter(source-line);
+  user-select: none;
+}

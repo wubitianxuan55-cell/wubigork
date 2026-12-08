@@ -65,6 +65,21 @@ try {
 }
 console.log(`[sync-dsh-trajectory] upstream=${upstream} tag=${tag} commit=${commit.slice(0, 12)}`);
 
+// 轨迹视图的工具栏 / Tooltip / JSON 树 / 文件图标直接使用官方 primitives
+// 源码，不能再由 gaea 手搓替身。tag 换版时同步脚本先挡住版本漂移。
+const primitivesVersion = JSON.parse(
+  git(upstream, ["show", `${tag}:packages/client/ui-primitives/package.json`]).toString("utf8"),
+).version;
+const frontendPkg = JSON.parse(fs.readFileSync(path.join(repo, "frontend/package.json"), "utf8"));
+const declaredPrimitives = frontendPkg.dependencies?.["@deepseek-ai/dsh-client-ui-primitives"];
+if (declaredPrimitives !== primitivesVersion) {
+  console.error(
+    `[sync-dsh-trajectory] primitives 版本漂移：tag=${primitivesVersion}，frontend/package.json=${declaredPrimitives ?? "(missing)"}`,
+  );
+  process.exit(1);
+}
+console.log(`[sync-dsh-trajectory] primitives=${primitivesVersion}`);
+
 // ── 2. git archive 抽取到临时目录（checkout 不动）───────────────
 const tmp = fs.mkdtempSync(path.join(process.env.TEMP || process.env.TMP || repo, "dsh-traj-"));
 try {

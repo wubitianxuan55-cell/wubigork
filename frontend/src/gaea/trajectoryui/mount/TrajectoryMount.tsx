@@ -9,6 +9,7 @@ import '../../contextui/dswTokens.css'
 import './trajectory-view-shim.css'
 import { createTrajectoryHost } from '../adapter/host'
 import type { TrajectoryPageFetcher, TrajectoryFeedState } from '../adapter/feed'
+import { DshIconSprite } from '../shim/primitives'
 
 export interface TrajectoryMountProps {
   sessionPath: string
@@ -66,6 +67,7 @@ export function TrajectoryMount(props: TrajectoryMountProps): ReactElement {
   const viewKey = `${host.sessionId}\u0000${upstreamLocale}`
   return (
     <div className="traj-up">
+      <DshIconSprite />
       {state.error !== undefined && (
         <div className="traj-error" role="alert">
           {props.errorText(state.error)}

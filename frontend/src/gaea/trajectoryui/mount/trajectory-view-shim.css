@@ -25,18 +25,167 @@
   --dsh-composer-height: 0px;
 }
 
-/* 线框提亮（2026-12-07 用户反馈「线框过于暗淡」）。上游账本全是 0.5px 发丝线，
-   配它自己的 4%~16% 墨色；dswTokens.css 桥接到 gaea 线色后是 8% / 12% / 24%——
-   行分隔线（l1）在 gaea 的浅色底上几乎看不见，结构线（l2：工具栏/时间线/轮头/
-   检查器分隔）和卡片框（l4）也偏淡。只在轨迹挂载内整体上调：0.5px 线要抵上
-   gaea 自家 1px 线的观感，墨色得给到两倍左右。暗色下 --gaea-ink-primary 是浅色，
-   同一套比例对称成立。darkmode-thin 在 body 上已对 l2 求值完毕，须一并覆盖。 */
+/* 轨迹账本继续使用上游 0.5px 线宽，但颜色走 gaea 的四级语义线令牌：
+   hairline / soft / strong / max。这样亮暗主题和各外观材质都能保持同一套
+   线框层次，也不会像直接套 DSH 4/10/12/16% 那样在 gaea 底色上过淡。 */
 .traj-up {
-  --dsw-alias-border-l1: color-mix(in oklch, var(--gaea-ink-primary, currentColor) 20%, transparent);
-  --dsw-alias-border-l2: color-mix(in oklch, var(--gaea-ink-primary, currentColor) 28%, transparent);
-  --dsw-alias-border-l2-darkmode-thin: var(--dsw-alias-border-l2);
-  --dsw-alias-border-l3: color-mix(in oklch, var(--gaea-ink-primary, currentColor) 34%, transparent);
-  --dsw-alias-border-l4: color-mix(in oklch, var(--gaea-ink-primary, currentColor) 40%, transparent);
+  --dsw-alias-border-l1: var(--gaea-line-hairline, color-mix(in srgb, var(--gaea-ink-primary, currentColor) 8%, transparent));
+  --dsw-alias-border-l2: var(--gaea-line-soft, color-mix(in srgb, var(--gaea-ink-primary, currentColor) 12%, transparent));
+  --dsw-alias-border-l2-darkmode-thin: var(--dsw-alias-border-l1);
+  --dsw-alias-border-l3: var(--gaea-line-strong, color-mix(in srgb, var(--gaea-ink-primary, currentColor) 18%, transparent));
+  --dsw-alias-border-l4: var(--gaea-line-max, color-mix(in srgb, var(--gaea-ink-primary, currentColor) 24%, transparent));
+}
+
+/* 上游看板的事件列与正文列之间有一条贯穿所有行的 0.5px 分栏线。
+   vendored 结构只声明了 colgroup 宽度，没有把这条线写进组件 CSS，需由
+   宿主补回；使用 l2 与工具栏底边保持同一级结构线。 */
+.traj-up table tbody tr:not([data-virtual-spacer]) > td:first-child {
+  border-right: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+/* primitives 的 JSON 检查器、Markdown 代码块、Tooltip 与文件图标读取 DSH
+   的静态色板。只在本挂载点补齐，避免把 DSH 的默认白/黑面层带到 gaea 其它页面。 */
+.traj-up {
+  /* 轨迹页只对齐 DSH 的结构、字号、间距与交互；所有面层继续由 gaea
+     surface 令牌供色，禁止把上游白/黑底色硬编码进应用。 */
+  --dsw-alias-bg-base: var(--gaea-surface-main, var(--gaea-surface-base, Canvas));
+  --dsw-alias-bg-layer-1: var(--gaea-surface-raised, var(--gaea-surface-main, Canvas));
+  --dsw-alias-bg-layer-2: var(--gaea-surface-high, var(--gaea-surface-raised, Canvas));
+  --dsw-alias-bg-layer-3: var(--gaea-surface-overlay, var(--gaea-surface-highest, Canvas));
+  --dsw-alias-bg-module-platform: var(--gaea-surface-sunken, var(--gaea-surface-low, Canvas));
+  --dsw-alias-bg-overlay: var(--gaea-surface-overlay, var(--gaea-surface-high, Canvas));
+  --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-1000);
+  --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-700);
+  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-200);
+  --dsw-alias-interactive-bg-hover: rgb(38 49 72 / 6%);
+  --dsw-alias-interactive-bg-active: rgb(38 49 72 / 10%);
+  --dsw-alias-state-business-primary: var(--dsw-static-deepseek-500);
+  --dsw-alias-state-success-primary: var(--dsw-static-green-500);
+  --dsw-alias-state-warn-label: var(--dsw-static-amber-600);
+  --dsw-alias-state-warn-primary: var(--dsw-static-amber-500);
+  --dsw-alias-state-error-primary: var(--dsw-static-red-600);
+  --dsw-alias-trajectory-accent: var(--dsw-static-blue-500);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--dsw-static-deepseek-500);
+  --dsw-alias-brand-primary: var(--dsw-static-neutral-bluish-1000);
+  --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
+  --dsw-alias-button-info-fill: var(--dsw-static-deepseek-500);
+  --dsw-specific-sidebar-fill: var(--gaea-surface-low, var(--gaea-surface-main, Canvas));
+  --dsw-focus-ring-color: var(--dsw-static-deepseek-500);
+  --dsw-focus-ring-width: 2px;
+
+  --dsw-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --ds-font-family-code: 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas,
+    'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei';
+  --dsw-font-xxxs-11: 400 11px/14px var(--dsw-font-family);
+  --dsw-font-xxs-12: 400 12px/18px var(--dsw-font-family);
+  --dsw-font-xs-13: 400 13px/20px var(--dsw-font-family);
+  --dsw-font-xs-strong-13: 500 13px/20px var(--dsw-font-family);
+  --dsw-font-markdown-h1: 700 21px/30px var(--dsw-font-family);
+  --dsw-font-markdown-h2: 700 19px/28px var(--dsw-font-family);
+  --dsw-font-markdown-h3: 700 18px/26px var(--dsw-font-family);
+  --dsw-font-markdown-base: 400 14px/24px var(--dsw-font-family);
+  --dsw-font-markdown-base-strong: 600 14px/24px var(--dsw-font-family);
+  --dsw-font-markdown-table: 400 13px/22px var(--dsw-font-family);
+  --dsw-font-markdown-table-head: 500 13px/22px var(--dsw-font-family);
+  --dsw-font-markdown-code: 400 12px/19px var(--ds-font-family-code);
+  --dsw-font-markdown-code-block: 400 11px/19px var(--ds-font-family-code);
+  --dsh-content-font-size-secondary: 13px;
+  --dsh-content-font-delta-secondary: 0px;
+
+  --dsw-static-neutral-00: rgb(255 255 255);
+  --dsw-static-neutral-50: rgb(250 250 250);
+  --dsw-static-neutral-300: rgb(212 212 212);
+  --dsw-static-neutral-400: rgb(162 164 166);
+  --dsw-static-neutral-600: rgb(84 85 87);
+  --dsw-static-neutral-800: rgb(41 41 41);
+  --dsw-static-neutral-900: rgb(15 15 15);
+  --dsw-static-neutral-bluish-00: rgb(255 255 255);
+  --dsw-static-neutral-bluish-50: rgb(249 250 251);
+  --dsw-static-neutral-bluish-60: rgb(245 246 247);
+  --dsw-static-neutral-bluish-100: rgb(235 238 242);
+  --dsw-static-neutral-bluish-150: rgb(233 236 242);
+  --dsw-static-neutral-bluish-200: rgb(225 229 238);
+  --dsw-static-neutral-bluish-300: rgb(207 211 214);
+  --dsw-static-neutral-bluish-400: rgb(173 178 184);
+  --dsw-static-neutral-bluish-600: rgb(129 133 140);
+  --dsw-static-neutral-bluish-700: rgb(97 102 107);
+  --dsw-static-neutral-bluish-750: rgb(67 69 74);
+  --dsw-static-neutral-bluish-800: rgb(53 54 56);
+  --dsw-static-neutral-bluish-850: rgb(44 44 46);
+  --dsw-static-neutral-bluish-875: rgb(35 35 36);
+  --dsw-static-neutral-bluish-900: rgb(27 27 28);
+  --dsw-static-neutral-bluish-950: rgb(21 21 23);
+  --dsw-static-neutral-bluish-1000: rgb(15 17 21);
+  --dsw-static-deepseek-400: rgb(122 170 255);
+  --dsw-static-deepseek-450: rgb(86 134 254);
+  --dsw-static-deepseek-500: rgb(65 118 230);
+  --dsw-static-blue-500: rgb(59 130 246);
+  --dsw-static-green-500: rgb(34 197 94);
+  --dsw-static-amber-400: rgb(247 173 49);
+  --dsw-static-amber-500: rgb(245 158 11);
+  --dsw-static-amber-600: rgb(221 134 41);
+  --dsw-static-red-400: rgb(242 90 90);
+  --dsw-static-red-500: rgb(239 68 68);
+  --dsw-static-red-600: rgb(236 19 19);
+
+  --dsw-alias-link: var(--dsw-static-deepseek-500);
+  --dsw-alias-markdown-code-block-banner: var(--gaea-surface-high, var(--gaea-surface-raised, Canvas));
+  --dsw-alias-markdown-code-block: var(--gaea-surface-high, var(--gaea-surface-raised, Canvas));
+  --dsw-alias-markdown-inline-code: var(--gaea-surface-low, var(--gaea-surface-raised, Canvas));
+  --dsw-alias-tooltip-bg: var(--gaea-surface-highest, var(--gaea-surface-overlay, Canvas));
+  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg) 82%, transparent);
+  --dsw-alias-tooltip-label: var(--gaea-ink-primary, currentColor);
+  --dsw-alias-menu-icon: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-state-idle-primary: var(--dsw-static-neutral-300);
+  --dsw-menu-surface-fill: color-mix(in srgb, var(--gaea-surface-raised, Canvas) 78%, transparent);
+  --dsw-specific-menu: var(--dsw-menu-surface-fill);
+  --dsw-menu-backdrop-filter: blur(16px);
+  --dsw-elevation-prominent: var(--gaea-shadow-ambient, 0 12px 32px color-mix(in srgb, black 18%, transparent));
+
+  --dsw-alias-json-tree-property: #881391;
+  --dsw-alias-json-tree-string: #c41a16;
+  --dsw-alias-json-tree-number: #1c00cf;
+  --dsw-alias-json-tree-keyword: #1c00cf;
+  --dsw-alias-json-tree-punctuation: #202124;
+  --dsw-alias-json-tree-icon: #5f6368;
+  --dsw-alias-json-tree-hover: rgb(60 64 67 / 4%);
+}
+
+body[data-ds-dark-theme] .traj-up {
+  --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-1000);
+  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-300);
+  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-750);
+  --dsw-alias-interactive-bg-hover: rgb(255 255 255 / 8%);
+  --dsw-alias-interactive-bg-active: rgb(255 255 255 / 14%);
+  --dsw-alias-state-business-primary: var(--dsw-static-deepseek-400);
+  --dsw-alias-state-success-primary: var(--dsw-static-green-500);
+  --dsw-alias-state-warn-label: var(--dsw-static-amber-600);
+  --dsw-alias-state-warn-primary: var(--dsw-static-amber-500);
+  --dsw-alias-state-error-primary: var(--dsw-static-red-400);
+  --dsw-alias-trajectory-accent: var(--dsw-static-blue-500);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--dsw-static-deepseek-450);
+  --dsw-alias-brand-primary: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
+  --dsw-alias-button-info-fill: var(--dsw-static-deepseek-400);
+  --dsw-focus-ring-color: var(--dsw-static-deepseek-400);
+
+  --dsw-alias-link: var(--dsw-static-deepseek-400);
+  --dsw-alias-menu-icon: var(--dsw-alias-label-primary-dimmed, var(--gaea-ink-primary));
+  --dsw-alias-state-idle-primary: var(--dsw-static-neutral-600);
+  --dsw-alias-json-tree-property: #5db0d7;
+  --dsw-alias-json-tree-string: #f28b82;
+  --dsw-alias-json-tree-number: #99c8ff;
+  --dsw-alias-json-tree-keyword: #99c8ff;
+  --dsw-alias-json-tree-punctuation: #e8eaed;
+  --dsw-alias-json-tree-icon: #9aa0a6;
+  --dsw-alias-json-tree-hover: rgb(232 234 237 / 5%);
 }
 
 /* 无会话（尚未发过消息）：居中一行说明，不拉起引擎。 */

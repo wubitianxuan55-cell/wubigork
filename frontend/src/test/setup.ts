@@ -1,5 +1,13 @@
 import { afterAll, afterEach } from 'vitest'
 import { act, cleanup, configure } from '@testing-library/react'
+import * as ReactRuntime from 'react'
+
+// 官方 DSH primitives 源码按宿主约定使用 classic JSX。浏览器中由 DSH 壳注入
+// React 全局；jsdom 测试没有这一层，补同一个全局即可，不影响生产包。
+;(globalThis as typeof globalThis & { React?: typeof ReactRuntime }).React = ReactRuntime
+if (typeof window !== 'undefined') {
+  ;(window as unknown as Record<string, unknown>).React = ReactRuntime
+}
 
 // 门禁可信化（2026-09-10）：@testing-library/dom 的等待预算默认 1000ms，
 // 满负载下查询会被饿死而假红。放宽到 5s（仍有上界，真回归照样红）；

@@ -19,14 +19,20 @@
 - `shim/` — `@deepseek-ai/*` 模块替换面（类型桩 + 上游运行时函数忠实拷贝）。
   `uiRendererModule.ts` 带 `useSyncExternalStoreWithSelector` 移植（上游
   `ui-renderer/bind.ts` 的选择器桥；gaea 未装 use-sync-external-store 包）。
+  `primitives.tsx` 对轨迹视图单独接官方
+  `@deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.4`：工具栏图标、Tooltip、
+  JSON 树、文件图标与剪贴板都走上游源码；`DshIconSprite` 补齐 DSH 壳原本注入的
+  产品图标 sprite。Markdown 与代码块保留 gaea 的 GFM/KaTeX 依赖，但结构与字号
+  按同一版 DSH primitives 对齐。
 - `adapter/` — 手写接缝：
   - `events.ts` — **唯一形状翻译点**：有状态直译器 `TrajectoryTranslator`
     （LogEntry[] → SessionEvent[]，小数 seq 合成事件）。
   - `feed.ts` — `SessionEventSource` 契约的 gaea 实现（`TrajectoryFeed`）。
   - `host.ts` — shim ctx 装配 + vendored `apply()` 真身执行 + 视图 props 合成。
 - `mount/` — `TrajectoryMount`（板无关；板 Switch 注入取数器）。视图按会话×语言重挂载；
-  `trajectory-view-shim.css` 内把 dsw 边线令牌上调到 20/28/34/40%（上游 0.5px 线在
-  gaea 底色上过淡，2026-12-07 用户反馈）。
+  `trajectory-view-shim.css` 保持上游 0.5px 线宽，颜色映射到 gaea 的
+  hairline/soft/strong/max 四级语义线令牌；所有面层继续读 gaea surface 令牌，
+  不硬编码白/黑底色。
 - `testing/mockLog.ts` — 浏览器开发 mock（`?mock=1`）的两板共用数据源。
 
 ## 数据流
@@ -105,7 +111,8 @@ cd frontend && ./node_modules/.bin/tsc -p tsconfig.trajectoryui.json
 1. `vite.config.ts` SHIM_ALIAS（对象 alias 是前缀匹配，**长键必须在 root 键之前**）
 2. `tsconfig.app.json` paths（主程序）
 3. `tsconfig.trajectoryui.json` paths + include（vendor 边界检查）
-4. `frontend/package.json` deps（@tanstack/react-virtual、diff、immer、zustand）
+4. `frontend/package.json` deps（@deepseek-ai/dsh-client-ui-primitives、clsx、
+   @tanstack/react-virtual、diff、immer、zustand）
 5. 两板 `App.tsx` 挂 `TrajectorySwitch`（tab id `trajectory` 不变）
 6. 桥面四件套（Go 绑定 + mappings + core + spaceBindings + mock）——
    `GaeaTrajectoryEvents`/`WenxueTrajectoryEvents`，签名

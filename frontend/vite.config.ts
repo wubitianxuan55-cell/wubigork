@@ -28,10 +28,24 @@ const CTX_DEFINES = {
   __DSH_CTX_REPO__: JSON.stringify('https://github.com/bowenliang123/dsh-context'),
 }
 
+// 轨迹视图使用与 dsh-v0.2.3-alpha.4 同版本的官方 primitives 源码。
+// 这些别名只由 trajectoryui/shim/primitives.tsx 消费；contextui / GenUI
+// 仍走既有兼容替身，避免扩大改动面。深层模块不经过
+// @deepseek-ai/dsh-client-ui-primitives 根别名，保持上游内部相对导入。
+const DSH_PRIMITIVES_SRC = './node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client'
+
 const SHIM_ALIAS = {
+  '@gaea-trajectory-upstream/tooltip': fileURLToPath(new URL(`${DSH_PRIMITIVES_SRC}/Tooltip.tsx`, import.meta.url)),
+  '@gaea-trajectory-upstream/json-tree': fileURLToPath(new URL(`${DSH_PRIMITIVES_SRC}/JsonTree.tsx`, import.meta.url)),
+  '@gaea-trajectory-upstream/file-type-icon': fileURLToPath(new URL(`${DSH_PRIMITIVES_SRC}/FileTypeIcon.tsx`, import.meta.url)),
+  '@gaea-trajectory-upstream/file-size': fileURLToPath(new URL(`${DSH_PRIMITIVES_SRC}/file-size.ts`, import.meta.url)),
+  '@gaea-trajectory-upstream/icons': fileURLToPath(new URL(`${DSH_PRIMITIVES_SRC}/icons/index.tsx`, import.meta.url)),
+  '@gaea-trajectory-upstream/icon-artwork': fileURLToPath(new URL(`${DSH_PRIMITIVES_SRC}/icons/artwork.ts`, import.meta.url)),
+  '@gaea-trajectory-upstream/state-dot': fileURLToPath(new URL(`${DSH_PRIMITIVES_SRC}/StateDot.tsx`, import.meta.url)),
+  '@gaea-trajectory-upstream/clipboard': fileURLToPath(new URL(`${DSH_PRIMITIVES_SRC}/clipboard.ts`, import.meta.url)),
   // ── trajectoryui（dsh-client-ui-trajectory + 引擎，2026-12-07）──
   // vite 对象 alias 是「前缀匹配 + 按插入序」，长键必须排在 root 键之前。
-  '@deepseek-ai/dsh-client-ui-primitives/client': fileURLToPath(new URL('./src/gaea/contextui/shim/primitives.tsx', import.meta.url)),
+  '@deepseek-ai/dsh-client-ui-primitives/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/primitives.tsx', import.meta.url)),
   '@deepseek-ai/dsh-client-ui-conversation/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/conversationClient.ts', import.meta.url)),
   '@deepseek-ai/dsh-api-session-controller/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/apiSessionController.ts', import.meta.url)),
   '@deepseek-ai/dsh-client-ui-slots/client': fileURLToPath(new URL('./src/gaea/trajectoryui/shim/uiSlots.ts', import.meta.url)),
@@ -79,6 +93,9 @@ const TEST_COMMON = {
   maxWorkers: TEST_MAX_WORKERS,
   testTimeout: 30000,
   hookTimeout: 20000,
+  // primitives 以官方 TSX 源码参与渲染；测试默认会把 node_modules 外部化给
+  // Node，必须 inlined 后才能走 Vite 的 TSX transform。
+  server: { deps: { inline: [/@deepseek-ai\/dsh-client-ui-primitives/] } },
 }
 
 // Wails 内嵌资产服务器不支持 CORS 头，浏览器会拒绝加载带 crossorigin 的 module script。
@@ -115,6 +132,9 @@ function wailsCompatPlugin() {
 export default defineConfig({
   plugins: [react(), tailwindcss(), wailsCompatPlugin()],
   resolve: { alias: SHIM_ALIAS },
+  // node_modules 里的官方 primitives 源码是 TSX，统一走 automatic runtime。
+  // Vitest 的少数 externalized 路径仍由 test/setup.ts 补 React 全局兜底。
+  esbuild: { jsx: 'automatic', jsxImportSource: 'react' },
   define: { ...CTX_DEFINES },
   test: {
     // 双项目拆环境（2026-11-12 成本刀）：全量 4301 用例的实际执行只占 CPU
