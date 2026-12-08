@@ -3,6 +3,8 @@
 // 都保留为可解释的失败结果，面板不会把“查不到”冒充成“已对齐”。
 import meta from "../../../genui/vendor.meta.json";
 import previewMeta from "../../betterSidebar/preview-plugins.meta.json";
+import sidebarMeta from "../../betterSidebar/vendor.meta.json";
+import trajectoryMeta from "../../trajectoryui/vendor/UPSTREAM.json";
 
 declare const __DSH_CTX_VERSION__: string | undefined;
 declare const __DSH_CTX_COMMIT__: string | undefined;
@@ -10,7 +12,7 @@ declare const __DSH_CTX_SYNCED_AT__: string | undefined;
 declare const __DSH_CTX_FILE_COUNT__: number | undefined;
 
 export interface VendorPluginInfo {
-  id: "genui" | "context" | "office" | "audio" | "video";
+  id: "genui" | "context" | "office" | "audio" | "video" | "sidebar" | "trajectory";
   name: string;
   role: string;
   description: string;
@@ -32,8 +34,10 @@ export interface VendorPluginInfo {
   /** 本机同步命令（克隆位 + 同步脚本，升级唯一入口）。 */
   syncCommand: string;
   /** 来源形态：clone=仓内克隆树（升级在克隆树改后同步）；bundle=随包 bundle
-   *  （office/audio/video，来自 DSH web profile 的 npm 包，经同步脚本拷入）。 */
-  kind: "clone" | "bundle";
+   *  （office/audio/video 来自 DSH web profile 的 npm 包、sidebar 右栏直跑官方
+   *  npm 构建产物，均经同步脚本拷入）；vendor-src=上游源码字节级 vendor
+   *  （trajectory，编译期参与构建，出处=UPSTREAM.json 按 tag 抽取）。 */
+  kind: "clone" | "bundle" | "vendor-src";
   /** bundle 形态的 npm 包名（clone 形态缺省）。 */
   pkg?: string;
   /** 许可证（bundle 形态必带，office=AGPL-3.0）。 */
@@ -168,6 +172,51 @@ const PREVIEW_PLUGINS: VendorPluginInfo[] = [
 ];
 
 VENDOR_PLUGINS.push(...PREVIEW_PLUGINS);
+
+// ── 右栏宿主与轨迹栈两名（W3 补齐二，2026-12-08）─────────────────────
+// sidebar：右栏直接运行官方 npm 构建产物（五 bundle 入 public/vendor/dsh-
+// better-sidebar/lib/，契约面 vendor.meta.json.contract 是 Go 宿主测试的对账
+// 清单）；trajectory：上游 DSH 轨迹栈字节级 vendor（UPSTREAM.json 按 tag 抽取，
+// 逐文件 sha256）。元数据各取自自家 vendor meta，不二手抄。
+VENDOR_PLUGINS.push(
+  {
+    id: "sidebar",
+    name: "dsh-better-sidebar",
+    role: "右侧面板宿主",
+    description: "右栏页签/产物/Git/侧聊的官方 UI 面板",
+    repo: sidebarMeta.upstream,
+    repoUrl: `https://github.com/${sidebarMeta.upstream}`,
+    current: sidebarMeta.version,
+    currentRef: sidebarMeta.version.startsWith("v") ? sidebarMeta.version : "v" + sidebarMeta.version,
+    commit: sidebarMeta.commit,
+    scheme: "tag",
+    syncedAt: sidebarMeta.syncedAt,
+    detail: `npm 构建产物直跑（${sidebarMeta.files.length} bundle）`,
+    clonePath: "C:/AI/re/dsh-better-sidebar",
+    fileCount: sidebarMeta.files.length,
+    syncCommand: "node scripts/sync-dsh-better-sidebar.mjs",
+    kind: "bundle",
+    pkg: sidebarMeta.package,
+  },
+  {
+    id: "trajectory",
+    name: "dsh-trajectory",
+    role: "轨迹视图栈",
+    description: "会话轨迹时间线（对话/轨迹页）",
+    repo: trajectoryMeta.repo.replace(/^https:\/\/github\.com\//, ""),
+    repoUrl: trajectoryMeta.repo,
+    current: trajectoryMeta.tag,
+    currentRef: trajectoryMeta.tag,
+    commit: trajectoryMeta.commit.slice(0, 7),
+    scheme: "tag",
+    syncedAt: trajectoryMeta.syncedAt,
+    detail: `源码 vendor（${trajectoryMeta.fileCount} 文件，字节级拷贝）`,
+    clonePath: trajectoryMeta.clone,
+    fileCount: trajectoryMeta.fileCount,
+    syncCommand: "node scripts/sync-dsh-trajectory.mjs",
+    kind: "vendor-src",
+  },
+);
 
 export interface UpstreamLatest {
   /** 上游最新 commit 短 sha 或最新 tag。 */
