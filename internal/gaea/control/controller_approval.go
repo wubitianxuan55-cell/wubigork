@@ -197,6 +197,15 @@ func (c *Controller) isHardAsk(tool string) bool {
 	return c.hardAskSet()[tool]
 }
 
+// sessionGrantedLocked 会话内已授权判定单源（W3 GA4-06 读侧收敛）：规则放行
+// 或 argv 规则放行任一成立即视为已授权。调用方须持 c.mu。三个读点
+// （gateApprover.Approve / promptApproval 进门 / 拿锁后复查）共用；写侧的
+// 口径差异（追认放行只授逐字串 vs 卡片放行授 argv 前缀族）属授权面语义，
+// 统一会放宽授权面，挂拍板池，不在读侧收敛里顺手改。
+func (c *Controller) sessionGrantedLocked(tool, subject string, p approvalPrompt) bool {
+	return c.ruleGrantedLocked(tool, subject) || c.argvAllowedLocked(p)
+}
+
 // approvalSubjectFor 生成硬性审批的确认摘要。工具自带摘要的（tool.ApprovalSubjecter，
 // 实例化、读得到本引擎的会话状态——如 remember 点名「更新哪条 / 与哪条相似」）
 // 优先；没有或给了空串，回落到按工具名的包级纯函数，最后是通用摘要。
@@ -267,7 +276,7 @@ func (g gateApprover) Approve(ctx context.Context, tool, subject string, args js
 	// 会话内已授权（granted / argv 规则 / 追认落账）：授权已由人给出，直接
 	// 放行——不进机器评审也不弹卡（guardian 在授权之后，不在授权之前）。
 	g.c.mu.Lock()
-	alreadyGranted := g.c.ruleGrantedLocked(tool, subject) || g.c.argvAllowedLocked(approvalPrompt{tool: tool, subject: subject})
+	alreadyGranted := g.c.sessionGrantedLocked(tool, subject, approvalPrompt{tool: tool, subject: subject})
 	g.c.mu.Unlock()
 	if !alreadyGranted {
 		// T11 Guardian：常规 Ask 通道的用户卡之前先自动评审——allow 放行、
@@ -564,7 +573,7 @@ func (c *Controller) promptApproval(ctx context.Context, p approvalPrompt) appro
 
 	if !p.alwaysPrompt {
 		c.mu.Lock()
-		grantedAlready := c.ruleGrantedLocked(p.tool, p.subject) || c.argvAllowedLocked(p)
+		grantedAlready := c.sessionGrantedLocked(p.tool, p.subject, p)
 		c.mu.Unlock()
 		if grantedAlready {
 			// 会话内已有规则覆盖：不弹卡、不产生注意力事务，但账本要记下
@@ -582,7 +591,7 @@ func (c *Controller) promptApproval(ctx context.Context, p approvalPrompt) appro
 	// another prompt for the same subject.
 	c.mu.Lock()
 	if !p.alwaysPrompt {
-		if c.ruleGrantedLocked(p.tool, p.subject) || c.argvAllowedLocked(p) {
+		if c.sessionGrantedLocked(p.tool, p.subject, p) {
 			c.mu.Unlock()
 			c.emitAutoApproval(p.tool, p.subject, autoSource(p), event.AutoDecidedSessionGrant)
 			return approvalResult{allow: true, remember: true, decision: DecisionAllowSession} // session grant stored while waiting
