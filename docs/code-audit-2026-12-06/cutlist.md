@@ -2,7 +2,7 @@
 
 > 由 `machine/tools/cutlist.mjs` 从 `units/*.json` 与 `status.json` 渲染，**不手改**。
 > 改处置只改 `status.json`，然后 `node docs/code-audit-2026-12-06/machine/tools/cutlist.mjs .`。
-> 台账截至提交 `2650b153`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
+> 台账截至提交 `f932a196`。条目明细：`node docs/code-audit-2026-12-06/machine/tools/audit-show.mjs . <单元ID> <序号>`。
 
 ## 一、P0 台账
 
@@ -144,6 +144,13 @@
 - **事实**：「管理」按钮调的是动作通道里的 setCategory（切模型中心左 rail 分区）。但总览区（OverviewSection）只挂在设置页宿主里（设置 → 模型 → 概览），那里的 setCategory 是空函数——按钮在设置页里点了什么都不发生。代码层已证实，没在真实窗口里点过。同一组件底部「管理引擎与模型 / 配置功能绑定」两个按钮因 showActions 恒为 false，在生产里从不渲染。清 FE6-18 时顺着 setCategory 的消费方查出来的，审计原条目没抓到。
 - **建议**：二选一。① 让「管理」跳到模型中心的「引擎管理」分区：沿用 OPEN_TOOL_FLAG 那套 sessionStorage 补开标记加 NAVIGATE 事件，约 20 行，按钮从此有用。② 撤掉这个按钮与 showActions 分支，setCategory 退出动作通道，分区状态完全归模型中心页，净减约 20 行。我倾向 ①：卡片上有「管理」是合理引导，引擎管理确实存在于模型中心。
 - **默认**：等令；不动也不影响别的
+
+### D16 · 审批写侧口径统一（GA4-06 后半）：追认放行并回 argv 族是否成立
+
+- **条目**：`GA4-06`
+- **事实**：放行写入分散三处且口径不一：卡片放行授 argv 前缀族、追认放行一条 bash 只授逐字串、ApproveDenied 裸写。读侧已单源（22cdd925）；写侧统一意味着追认过的命令此后按 argv 前缀族放行——授权面变宽，属授权语义变更不属重复清理。hardAsk 名单四处（hardAskTools/alwaysHardAsk/Options.HardAskTools/Gate.AlwaysAsk）收敛为 tool 接口方法也在这半。
+- **建议**：倾向统一到 argv 族（追认本意就是「这类命令以后别再问我」），但授权面变宽须用户点头；不想放宽就保留逐字串并写明两口径差异。
+- **默认**：等你一句话；同意后写侧收进 Grant 单源 + hardAsk 接口化分两刀提交
 
 ## 三、已排刀单（已逐条对源码复核）
 
@@ -290,7 +297,7 @@
 | `AP2-04` | 需拍板 | L | 五个引擎启停四套写法，抽托管进程骨架 | internal/app/qwen35_proc.go:255-408 | 待拍板  |
 | `AP2-05` | 免拍板 | M | 流式直通循环与 answeredBy 在两文件各一份 | internal/app/whisper_handler.go:477-550 | 进波前复核 |
 | `AP4-07` | 需拍板 | L | 同一进程两套 git 命令封装：gaea_git.go 与 sidebarhost | internal/app/gaea_git.go:766,773 | 待拍板  |
-| `AP6-01` | 免拍板 | S | xlsx 重算收尾两份口径，两类重算失败被静默 | internal/app/gaea_xlsx_edit.go:439-453 | 进波前复核 |
+| `AP6-01` | 免拍板 | S | xlsx 重算收尾两份口径，两类重算失败被静默 | internal/app/gaea_xlsx_edit.go:439-453 | ✓ 已修 `b9f513fe` |
 | `FE1-03` | 免拍板 | L | 兼容代理与 bridge 代理双入口并存 | frontend/src/gaea/lib/bridge/http.ts:53-54 | 进波前复核 |
 | `FE2-05` | 免拍板 | M | 预览弹窗是 FilePreview 的漂移副本 | frontend/src/gaea/components/FilePreviewModal.tsx:27-31 | 进波前复核 |
 | `FE3-02` | 免拍板 | M | 工具面板五份手写分类表并存且已漂移 | frontend/src/gaea/components/capabilities/ToolsSection.tsx:27-223 | 进波前复核 |
@@ -299,14 +306,14 @@
 | `FE6-05` | 免拍板 | M | 同一份趋势数据两套 SVG 图表实现 | frontend/src/pages/RuntimePage.tsx:255-257 | 进波前复核 |
 | `FE6-07` | 免拍板 | L | 对话页 CSS 三层叠写，40 个选择器写三遍 | frontend/src/chat-workspace.css:667-669 | 进波前复核 |
 | `FE7-04` | 需拍板 | M | 「重新生成」入口绕过门禁并丢角色参考 | frontend/src/hooks/useImageGenQueue.ts:256-275 | 待拍板  |
-| `FE8-02` | 免拍板 | S | 直播事件缺 CallRef，Attempt 封口失效 | frontend/src/pages/PantheonPage.tsx:437-540 | 进波前复核 |
-| `FE9-07` | 免拍板 | S | CPM 入参五种写法，AOA 与 what-if 口径漂移 | frontend/src/schedule/whatif.ts:41-67 | 进波前复核 |
+| `FE8-02` | 免拍板 | S | 直播事件缺 CallRef，Attempt 封口失效 | frontend/src/pages/PantheonPage.tsx:437-540 | ✓ 已修 `6adbce88` |
+| `FE9-07` | 免拍板 | S | CPM 入参五种写法，AOA 与 what-if 口径漂移 | frontend/src/schedule/whatif.ts:41-67 | ✓ 已修 `4c64a3df` |
 | `FE10-12` | 免拍板 | M | 角色与设定两中枢复制粘贴同一套文档中枢骨架 | frontend/src/wenxue/components/WenxueCharacterHub.tsx:234-1023 | 进波前复核 |
 | `GA1-07` | 免拍板 | M | 子代理运行三套类型定义，meta 写模板手抄 6 处 | internal/gaea/agent/subagent_store.go:478-530 | 进波前复核 |
 | `GA2-03` | 需拍板 | M | 写路径闸四层并行口径，空根 fail 方向相反 | internal/gaea/tool/builtin/confine.go:62-91 | 待拍板  |
 | `GA2-05` | 免拍板 | M | 失败两套出口：40 处失败信封走 result | internal/gaea/tool/envelope.go:66-77 | 进波前复核 |
 | `GA3-04` | 免拍板 | M | Python 出图样板三份+crosslink 退化副本 | internal/gaea/tool/builtin/site_plan.go:488-543 | 进波前复核 |
-| `GA3-06` | 免拍板 | M | SSRF 守卫拨号段四份且已漂移 | internal/gaea/tool/builtin/webfetch.go:113-146 | 进波前复核 |
+| `GA3-06` | 免拍板 | M | SSRF 守卫拨号段四份且已漂移 | internal/gaea/tool/builtin/webfetch.go:113-146 | ✓ 已修 `6137f7dd` |
 | `GA4-06` | 免拍板 | M | 会话放行判定写三遍，hardAsk 名单四处维护 | internal/gaea/control/controller_approval.go:270,567,585 | 进波前复核 |
 | `GA4-08` | 需拍板 | M | bash 命令分类三张表：闸门用最粗的，两张是死码 | internal/gaea/permission/bash_readonly.go:40-48 | 待拍板  |
 | `GA4-10` | 需拍板 | M | 技能发现四套根目录规则，frontmatter 解析三份 | internal/skill/skill.go:33-50,121 | 待拍板  |

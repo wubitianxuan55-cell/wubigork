@@ -1,3 +1,24 @@
+## 2026-12-08 审计战役 W3 第二批：五刀（免拍板，未 push）
+
+- **用户令**：「继续其它」→ 接审计战役（W3 免拍板余量）。台账 `docs/code-audit-2026-12-06/`（cutlist 由 `machine/tools/cutlist.mjs` 生成，改 `status.json` 后重跑）。
+- **五刀全提交**：① **AP6-01 `b9f513fe`** xlsx 重算收尾两份口径收敛——`xlsxAfterEditNotes` 单源（三分支备注+缺缓存守卫），helper 侧补真失败备注/守卫/预览降级（旧 helper 静默失败+预览硬报错自伤路径）；回归例变异红→还原绿。② **FE8-02 `6adbce88`** pantheon SSE 事件面手抄 17 键漏 CallRef/didKeys（前端 attemptId 封口在生产恒死值，幽灵直播无尝试级防线）→ 结构体 json 往返出 map 单源+契约测试；FE 零改动即复活。③ **FE9-07 `4c64a3df`** CPM 取数口径单源 `projectCpmOpts`（deadline.ts），10 处换用；**复核纠正审计一处**：opsSim set_baseline 有意排除 planFinish 锚是故意口径非漂移，注释写明勿并入（monte planned 同理）；回归例 cd+deadline 夹具自检两口径关键集合分叉，变异红→还原绿。④ **GA3-06 `6137f7dd`** SSRF 拨号段四份漂移收敛 `netclient.DialVerifiedIPs`——**plugin 副本漏修 IN2-04 仍固定拨 ips[0]** 顺带补上；防线单元表随实现迁 netclient，变异红→还原绿。⑤ **GA4-06 `22cdd925`（拆半）** 读侧 `sessionGrantedLocked` 三写归一；**写侧统一会放宽授权面（追认逐字串→argv 族），挂拍板池 D16**，hardAsk 名单接口化随 D16。
+- **杂 `f932a196`**：补 wenxue_book_build_test 一处存量 gofmt 对齐。
+- **台账**：status.json +5 fixed +1 partial +D16 决策项，head 对齐 `f932a196`，cutlist 重生成（16 拍板主题）。
+- **坑（本轮）**：status.json 是紧凑单行风格，`json.dump` 会整文件重排（1167 行 churn）——插入一律文本级+精确锚（`"fixed": {\n` / D15 default 行+`\n    }\n  ],`），插完 `json.loads` 验证；锚带 `\n  ]` 时小心 `  ],` 前缀误配。
+- **门禁**：全树 `go build ./...` 绿；netclient/weixin/control/pantheon 包测试绿；app 整包 golangci 0；前端 tsc -b 0、schedule 相关 13 文件 185 例绿。
+- **W3 余量**：免拍板 P1 还剩 FE1-03（legacy 代理退役，大，FE1-04 类型面已收口）、FE2-05/FE3-02/FE4-02/FE5-06/FE6-05/FE6-07/FE10-12/GA1-07/GA2-05/GA3-04/GA5-02/GA7-05 尾量/GA8-02/GA8-03/GA9-04/OF1-02/OF1-05/PN1-06/AP1-02/AP1-04/AP2-05 等；拍板池 D1–D16。
+
+
+
+## 2026-12-08 走查批：轨迹上游化走查 + StrictMode 空表修复（已提交 0989db03）
+
+- **用户令**：「继续优化完善gaea」。拍板池选项未答，按推荐项走「真机走查清欠账」。装机壳 PID 34932 在跑未动（CDP 默认关、GAEA_WEBVIEW_DEBUG=1 才开，S2-2 后 9333 非恒开）；走查走 vite mock（`?mock=1`，127.0.0.1:5173）+ 数据层验证，未动用户壳。
+- **定罪并修复一处 dev-only bug**：`TrajectoryFeed.dispose()` 曾 `listeners.clear()`，把引擎（BoundConversation.follow 只在装配时订一次、不补订）的 feed 订阅一并清掉；`main.tsx` 套 StrictMode，开发态 mount→dispose→remount 后轨迹恒空表（aria-rowcount=0、无报错）。生产构建 StrictMode 不生效 → **12-07 装机版不受影响**；mock 走查与一切 dev 调试必踩。修复=dispose 只标记不清订阅（publish/notify 均有 disposed 闸，tick 复活语义本依赖订阅仍在）+ notify 在 disposed 期静音（守既有 dispose 合同）；补 StrictMode 回归例。验证：trajectoryui+TrajectorySwitch **41/41 绿**、`tsc -b` 0、改动文件 eslint 0；mock 实证办公轨迹 **rowcount=11**（时间线泳道/轮次/工具行/结果信封全渲染，截图过）。
+- **走查结果**：轨迹批=办公轨迹✓（修复后）＋暗色✓＋文学✓（无会话空态✓；建书《走查测试之书》后会话 rowcount=11✓）；实时追加=适配器层（afterIndex 增量/运行边沿整窗重建）测试绿证✓，真机实弹待模型（mock 无语言模型，发送被「未设置模型」闸住）；众神殿四席全亮✓（mock 4/4 就绪，grok-4/Codex/ZCode/DSH 四卡模型 chip 齐）；右栏=深色✓、双格✓、产物页✓、任务树结构✓（11 子代理·6 运行中、排队/运行/完成/中止、子/孙任务嵌套、树状图折叠）；Menu 替身 submenu=暂无 live 消费方（infra+单测覆盖）。
+- **mock 保真度限制（非产品 bug，列真机项）**：任务树 Duration（mock 成员无 firstTs/lastTs）、根节点实时行（mock 根恒已完成）、排队成员「运行中·准备中」徽标（Go `subagentLiveView` 有 summary.preparing，mock 走 sessionsFace 不带）、后台任务页不顶替/未读点、侧聊 reasoning、树中定位、变更透镜、.doc/.xls/.pdf 无编辑钮、带样式 xlsx（12-06 已真机验收 41 工作簿）。
+- **坑**：①vite 首次加载的开发树会楔死（点击全无响应、aria-selected 不动、直调 props.onClick 也不生效，reload 恢复）——纯 dev 现象；②页面 400ms 级重渲染令 Playwright 点击 actionability 超时，改 CUA 坐标点击或 props 直调；③导航 menuitem 文案在 aria-label 不在 textContent（textContent 全空）；④文学建书弹窗 mock 下首次「创建并进入」不关弹窗但 composer 已出，重点一次才关——mock 态怪象，真机留意。
+- **改动文件**：`trajectoryui/adapter/feed.ts`（dispose 修复）、`trajectoryui/mount/TrajectoryMount.test.tsx`（StrictMode 回归例）。**未提交**，等令。
+
 ## 2026-12-06 插件专夹：plugins/ 落地（86bf4d8f，未 push）
 
 - **用户令**：「gaea 直接连接的这 3 个插件放置在工作空间利于管理，不要放到外面」+「上下文，genui，右侧面板 3 个插件也放回工作空间」+「新建一个插件文件夹专门存放插件，后续增加的插件也统一放在这里」。gaea 直连的上游插件克隆自 `C:/AI/re` 迁回仓内专夹 `plugins/`。

@@ -1,7 +1,11 @@
 {
   "_comment": "审计台账（人工维护）：fid → 处置。machine/tools/cutlist.mjs 把它叠加到 units/*.json 上渲染 cutlist.md。改处置只改这里，然后重新生成。",
-  "head": "2650b153",
+  "head": "f932a196",
   "fixed": {
+    "AP6-01": { "commit": "b9f513fe", "note": "抽 xlsxAfterEditNotes 单源：三分支重算备注+缺缓存值守卫两条路径共用；helper 预览失败对齐 Apply 路径降级为备注（D3 失败即值）。回归例 helper 路径回执必须带跳过+⚠缺缓存值（旧 helper 必红），变异摘守卫红→还原绿" },
+    "FE8-02": { "commit": "6adbce88", "note": "pantheonEventPayload 改结构体 json 往返出 map：键集合=Event/CallRef json tag 单源，CallRef 四件+didKeys+round 由契约测试钉住；FE 的 attemptId 封口逻辑零改动即复活，PantheonPage.test 既有用例从此与生产同形。与 PN1-17 同源后端面" },
+    "FE9-07": { "commit": "4c64a3df", "note": "deadline.ts 增 projectCpmOpts 单源，SchedulePage/applyDiff/store/gschedSummary/whatif×2/AoaView/dev mock 共 10 处换用。复核纠正审计一处：opsSim set_baseline 有意排除 planFinish 锚（基线=计算工期，Go ComputeCpm 同款）不是漂移，注释写明勿并入；monte planned 同理。回归例 cd+deadline 夹具自检裸调与页面口径关键集合分叉" },
+    "GA3-06": { "commit": "6137f7dd", "note": "netclient 增 DialContexter+DialVerifiedIPs 单源，GuardedClient/webfetch/plugin/weixin 四处全换；plugin 副本漏修 IN2-04（固定拨 ips[0] 无回退）顺带补上。防线单元表随实现迁 netclient，变异（打回 ips[0]）红→还原绿" },
     "GA1-01": { "commit": "10f952aa", "note": "预执行协程改取会话快照" },
     "GA3-01": { "commit": "b1a1aaf5", "note": "proposal_update / proposal_export 补绑工作区" },
     "GA4-02": { "commit": "d301a796", "note": "MCP 目录缓存命中后 tool_timeout_sec 仍生效" },
@@ -84,6 +88,7 @@
     "GA8-08": { "commit": "2650b153", "note": "type 白名单正则 [a-z-]* 不含数字、scene3d 漏网——sync-dsh-genui.mjs 两处 + limits_sync_test 两处改 [a-z0-9-]*，白名单 64 → 65。是做 GA8-04 时被新示例用例照出来的（scene3d 的示例过不了 nodeTypes 闸）" }
   },
   "partial": {
+    "GA4-06": { "commit": "22cdd925", "note": "读侧收敛：sessionGrantedLocked 单源，三读点（gateApprover.Approve/promptApproval 进门/拿锁后复查）换用。没做（挂 D16）：写侧统一（追认放行的 bash 逐字串口径并回 argv 前缀族=授权面放宽，属行为变更）；hardAsk 名单四处收敛为 tool 接口方法" },
     "GA10-18": { "commit": "75ff5819", "note": "command.splitFrontmatter、attachment.Store.SaveImageFile、strutil.DefaultTransportPolicy、telemetry.Recorder.Stats / String 与 count / dropped 字段删除。没做：telemetry.Recorder.Disable 保留（测试的收尾入口）；「Snapshot 全仓无生产读者」只把包注释改成如实说明，Record 点没有收敛" },
     "GA4-12": { "commit": "29e509a0", "note": "死入口 StartAll 删除（约 95 行，只有四个测试在用），测试改走生产入口 StartAvailable，连带删 Client.prompts / resources。改测试时暴露并修掉一个真缺陷：2026-11-17 起经生产路径连接的 stdio 类 MCP 服务器连上即死。没做的三点行为修复：StartAvailable 外层 30s AfterFunc 与内层 15s 预算重叠、超时路径 h.Remove 会撤下同名连接、热插拔拉 prompts / resources 用的 ctx 没有 deadline" },
     "GA4-14": { "commit": "3b0987a1", "note": "纯死码部分：三个退役 Kind 常量、只建不用的 Manager.sem、带 nolint 的 taskOutput.lastSeq、遮蔽内建的手写 min；「回退全局 sem」「按未知 kind 跳过」两处不符事实的注释已改。没做：Submit / List / HasActive / Wait 四个只剩测试调用的包装（app 包测试也在用）、kill 钩子机制（与 D2 相邻，等 D2 定）、resumeInterrupted 对无处理器的 kind 直接置 failed（行为改动）、SELECT 列清单五处手抄与 Cancel / Kill 前半段同构（转 W3）" },
@@ -236,6 +241,14 @@
       "fact": "「管理」按钮调的是动作通道里的 setCategory（切模型中心左 rail 分区）。但总览区（OverviewSection）只挂在设置页宿主里（设置 → 模型 → 概览），那里的 setCategory 是空函数——按钮在设置页里点了什么都不发生。代码层已证实，没在真实窗口里点过。同一组件底部「管理引擎与模型 / 配置功能绑定」两个按钮因 showActions 恒为 false，在生产里从不渲染。清 FE6-18 时顺着 setCategory 的消费方查出来的，审计原条目没抓到。",
       "advice": "二选一。① 让「管理」跳到模型中心的「引擎管理」分区：沿用 OPEN_TOOL_FLAG 那套 sessionStorage 补开标记加 NAVIGATE 事件，约 20 行，按钮从此有用。② 撤掉这个按钮与 showActions 分支，setCategory 退出动作通道，分区状态完全归模型中心页，净减约 20 行。我倾向 ①：卡片上有「管理」是合理引导，引擎管理确实存在于模型中心。",
       "default": "等令；不动也不影响别的"
+    },
+    {
+      "id": "D16",
+      "title": "审批写侧口径统一（GA4-06 后半）：追认放行并回 argv 族是否成立",
+      "members": ["GA4-06"],
+      "fact": "放行写入分散三处且口径不一：卡片放行授 argv 前缀族、追认放行一条 bash 只授逐字串、ApproveDenied 裸写。读侧已单源（22cdd925）；写侧统一意味着追认过的命令此后按 argv 前缀族放行——授权面变宽，属授权语义变更不属重复清理。hardAsk 名单四处（hardAskTools/alwaysHardAsk/Options.HardAskTools/Gate.AlwaysAsk）收敛为 tool 接口方法也在这半。",
+      "advice": "倾向统一到 argv 族（追认本意就是「这类命令以后别再问我」），但授权面变宽须用户点头；不想放宽就保留逐字串并写明两口径差异。",
+      "default": "等你一句话；同意后写侧收进 Grant 单源 + hardAsk 接口化分两刀提交"
     }
   ],
   "cuts": [
