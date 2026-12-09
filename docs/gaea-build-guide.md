@@ -60,6 +60,7 @@ PATH 前置引用源，（b）`gaea_install.ps1` 缺省 `-SourceDir`（主树构
 | 挂死 wails.exe/go.exe 孤儿连环锁（2026-11-07） | 构建 Cancel/失败会遗留 wails.exe+go.exe 孤儿持句柄，后续绑定生成子进程重抽 `frontend/wailsjs/runtime/` 报「package.json: Access is denied」连环假象（文件 ACL 实为全 Allow，`cat`/改名/重建全通）；处置=CIM 找 wails.exe/go.exe/gaea.exe 孤儿 taskkill /T /F 后按本指南 `wails build` 流程走即通 |
 | 干净树打包后 `build/bin` 停在旧版（2026-11-25：装机已 0f600f5f、build/bin 还 7ccdc1cc） | 交付包收尾把包版四件回写主树 `build/bin` 并与装机位哈希对账；主树有未提交改动时禁止用主树重建代替回写（见「交付包收尾」节） |
 | 干净树 `wails build` 后 `frontend/wailsjs/*`、`go.mod` 一片 M（2026-11-28 实证） | 多半是 autocrlf 行尾幻影（检出 CRLF、生成器写 LF），不是绑定漂移。判法：`git diff --ignore-cr-at-eol --stat`——为空或只剩「同一行文本的 +/-」即无漂移，不必补绑定同步提交；有实质差异才按 `b4a1e508` 先例补「绑定再生成同步」 |
+| **干净树包版 exe 与主树同提交构建哈希不同（2026-12-09 实证）**：提交 `7fa27177` 干净树出 `23616A4D…`，主树同源码出 `BFC1D7DC…`——字节数相同却约 80% 字节不同。根因=仓库 `core.autocrlf=false`，blob 多为 LF，主树里两千多个文本文件是历史遗留的 CRLF 工作副本，干净检出还原成 LF；`//go:embed` 的 `prompts/*.json`、`glm_catalog.json` 内嵌后主树版多 340 字节（连同对齐填充 = `.rdata` +352 / `.data` +64，被节对齐掩盖故总字节数不变），数据地址整体后移，每条引用数据的指令位移随之改变 | 属正常，别当构建异常去追，也别拿「同哈希」当包版=提交的判据。判等三件：`go version -m` 两版设置与依赖逐行一致；前端 `dist` 两树 `diff -rq` 逐字节相同；主树与干净检出按 `git ls-files` 逐文件读字节对比，归一 `\r\n` 后相等即只差行尾。历史上干净树包一直是 LF 版、主树构建一直是 CRLF 版 |
 
 ## 编程板块与 Windows 子进程
 

@@ -1,3 +1,119 @@
+## 2026-12-09 午后 提交 + 干净树打包 + 装机 + 推送（开机动画线 / 外观主题线，包 `gaea-boot-bloom-20261209-7fa27177`）
+
+- **提交（分两线）**：`2c2fafde` feat(boot) 开机动画重设计（54 文件，含 `internal/gaea/bootpack` 默认包资产、设置分类、本土插件卡，旧 WebGL 渲染器与 public 散件删除）；`7fa27177` fix(appearance) 外观主题宿主接缝根修 + 数据桥去 canvas 解色 + 真壳探针（28 文件，含构建指南两条坑行）。此前各节标「未提交」的开机动画 / 外观主题改动至此全部入库。根目录 5 个散件（4 个 mp4、1 个 docx）按约定不入库。
+- **提交前门禁**：Go 全仓 build / vet 0；受影响四包测试全绿（app 253s / config / bootpack / sidebarhost）；变更前端文件 eslint 0。
+- **干净树打包**：`.worktrees/pkg-7fa27177`（junction node_modules、预拷三 DLL）；前端 83s、wails 71s；构建后工作树 `git status` 为空（无绑定漂移）。产物 `gaea.exe` **`23616A4D429710F5`**（112,781,312 B），三 DLL 同 12-07 / 12-08；payload.zip `4CAF89F5C4B190E3`、source-7fa27177.zip `6ACB61BB0BCBEAC9`；payload 正式路径冒烟 `/api/health` 200。
+- **装机**：`gaea_install.ps1 -SourceDir <payload>` → INSTALL OK，新壳 PID 17028（15:33:47 > 构建 15:22:09）；包版四件回写主树 `build/bin`，payload / 装机位 / build-bin 三方哈希对账全 OK。
+- **真机**：装机版亮色雾蓝探针读数与此前验收快照逐项一致（墨 `#19232a` / 主色 `#2a5775` / 底 `#eff2f4` / 侧栏 `#eaecee`）。**暗色未在包版 exe 上直接实看**（用户当时设置是亮色，没有替用户切）；暗色在 `D028DD33` 验过，前端与本包同源（见下条）。另：本机系统动画效果此时已开（`SPI_GETCLIENTAANIMATION=1`、探针 `reducedMotion: false`），暗色 + 星河氛围下流星与过渡动效会生效。
+- **包版与主树版为何不同哈希（已入构建指南坑表）**：`23616A4D` 对 `BFC1D7DC` 字节数相同却约 80% 字节不同——仓库 `core.autocrlf=false`，主树里两千多个文本文件是历史 CRLF 工作副本而 blob 是 LF，干净检出还原 LF；`//go:embed` 的 `prompts/*.json`（287 字节）与 `glm_catalog.json`（53 字节）内嵌后主树版多 `.rdata` 352 / `.data` 64 字节（含对齐填充，被节对齐掩盖），数据地址整体后移、指令位移随之改变。判等：`.text` 等大、`go version -m` 逐行一致、`dist` 288 文件逐字节相同、7086 个跟踪文件除行尾外零差异。历史上干净树包一直是 LF 版，属常态。
+- **坑**：①**关壳前的空闲核查会过期**——15:18 查旧壳 PID 8500 空闲，15:33 才关，中间隔了 15 分钟没复查；且新壳拉起后约半分钟用户已在里面跑任务。拉起给用户用的壳，从拉起那一刻起就当用户在用；关任何壳之前紧贴动作复查空闲。②Git Bash 下 `cmd //c mklink /J` 的 `/J` 被转成路径报「无效开关」，建 junction 用 PowerShell `New-Item -ItemType Junction`。③GNU `tar -tf` 读不了 zip，列 zip 条目用 `[System.IO.Compression.ZipFile]::OpenRead`。
+- **推送**：本记录提交后连同此前 17 笔存量一并 `git push origin main`。
+- **余**：「CSS 别名化」重构待拍板（见下节）；全量 vitest 4 红为存量（`mock/contract` 2 + `SettingsPage.test` 2）。
+
+## 2026-12-09 午后 装机版暗色「深字压深底」根修：令牌桥解色去 canvas（装机 bfc1d7dc，未提交）
+
+- **现象**：装机版暗色下标题/页签/模型胶囊/快捷按钮/左轨/状态条全是深字压深底，亮色正常；mock / 无头里不复现。此前一轮未定位，用户让另一执行体尝试（13:30 `43BA7B46`）未修好、令其回退；回退后的树重建得 `34987E52` = 12:02 坏版（确定性构建同哈希）。
+- **取证**：生产壳没有 CDP（`GAEA_WEBVIEW_DEBUG=1` 名不副实——Wails v2.13 的 Go WebView2Loader 创建环境时清空 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`，端口带不进去）。新增**真壳只读探针**：诊断口 `GET /theme-probe`（Go `internal/app/theme_probe.go` + 前端 `bloomTheme/themeProbe.ts`）发事件、页面读计算样式回执。真机读数：上游 body 令牌正确（`--dsw-alias-label-primary: oklch(96% 0.01 195)`、底 `oklch(18% 0.006 195)`），**桥接快照整套 `#000000`**。
+- **根因**：tokenBridge 靠「1×1 canvas 画一笔 `getImageData` 读回」把上游令牌解成数值，本机真 WebView2 读回全零，`asHex` 把透明黑写成 `#000000`。无头 Edge 里同一段代码正常；jsdom 没有 canvas，这条路径在单测里是哑的（一直绿）。
+- **修（按上游思路：颜色走级联，JS 不碰像素）**：新 `theme/cssColor.ts` 纯 JS 解析上游令牌的四种写法（`oklch` / `rgb` / `rgba` / `color-mix(in oklch, …)`，按 CSS Color 4：单侧百分比补足、透明混色、短弧色相、色域外降彩度）；桥的默认解色器换成它，canvas 解色器整个删除；骨架色解出来是半透明就不出半套主题。
+- **回归测试**：`theme/cssColor.test.ts`（对账浏览器取样真值：正文墨色、错误色、透明混色的 alpha）+ tokenBridge.test「真机事故回归」（拿真机探针快照里的上游原始令牌串走默认解色器，暗色天青全链断言 + WCAG AA）。Go `TestThemeProbeReport`。
+- **真机**：暗色在 `D028DD33`（14:37）验——天青 / 鼠尾草：桥接墨色 `#f1f3eb`、主色 `#a2ad4f`、面底 `#11120f`，截图标题 / 页签 / 胶囊 / 快捷按钮 / 左轨 / 状态条全部可读（`.tmp/bloomfix/fix-dark-settled.png`）；亮色雾蓝在终版 `BFC1D7DC`（14:48）验——墨色 `#19232a`、主色 `#2a5775`、底 `#eff2f4`（`.tmp/bloomfix/final-dark-settled.png`）。终版与 `D028DD33` 只差 Go 侧探针回执校验、`main.go` 注释与测试文件。
+- **门禁**：主题套件 13 文件 98 例绿；`tsc -b` 0、eslint 0、knip 0；Go gofmt / vet 0、golangci 无告。全量 vitest 520/522 文件、4912/4916 例，4 红 = 存量（`mock/contract` 2 + `SettingsPage.test` 2，与此前记录的 FE1-03 尾量 / 开机动画线同文件同例数）。
+- **装机**：vite 33.7s → wails（bindings 已生成）→ 冒烟 200 → INSTALL OK；装机位 = build/bin = `BFC1D7DC7448AE77`。
+- **坑（入构建指南）**：Git Bash 的 `tasklist //FI` 列不出 gaea.exe（查残留一律 CIM）；有实例在跑时冒烟报「启动即退出 ExitCode=1」+ 日志 `8007139f` = 双实例（WebView2 用户目录按 exe 名共享），不是构建坏。
+- **流星为什么没有（2026-12-09 午后用户问，未动代码）**：上游只在「暗色 + 氛围=星河（galaxy）」且 `prefers-reduced-motion: no-preference` 时显示流星（`css/background.ts:180-186`，默认 `.s-met{display:none}`；亮色预设本就没有流星）。本机 Windows「动画效果」是关的（实测 `SPI_GETCLIENTAANIMATION=False`）→ WebView2 上报 `reduce`（探针 `reducedMotion: true`）→ 流星隐藏、星星静态（`background.ts:271-275`），`isMotionAllowed()` 为 false（`dom.ts:37-44`：打字光晕 / 环境涟漪 / 换色与明暗过渡全停）。DSH 宿主不绕过这个系统设置，同一台机器上 DSH 里的 bloom 也一样。待用户定：开系统动画效果（零代码）或宿主覆盖（要在接缝层复制上游的媒体查询规则，JS 层门还要伪造 matchMedia，不建议）。
+- **余**：①「CSS 别名化」重构待用户拍板——gaea 语义令牌在 body 上声明成 `--dsw-*` 的别名、派生走 `color-mix()`、JS 退出颜色链路，令牌桥整套退役；②上游的材质 / 玻璃 / 按钮 CSS 按 DSH 自己的 DOM 类名写，对 gaea 界面不生效（颜色 / 氛围 / 切换器 / 设置可对齐，材质只能由 gaea 自己的 CSS 消费令牌）；③提交待令。
+
+## 2026-12-09 晨 开机成片无条件播放（reduced 路整个退役，真机连帧验证，未提交）
+
+- **用户怒斥**：「你的开机动画是做不了了吗」。复盘两连错：①reduced 语义错——把系统「关闭动画」辅助选项当成吞掉整个开机仪式（1.6s 静态帧替播），在本机（动画关）等于永不播片；②修 reduced 时的「已修复装机」又是 dist 未重建的误报。用户看到的始终是静态帧/无动画。
+- **修（终态）**：**去掉 prefers-reduced-motion 整条路径，无条件播成片**——开机成片是用户选定的品牌仪式，系统辅助选项不吞它；跳过=ESC/跳过按钮，静音=声音开关（组件头注释写明此决定，勿再翻案回 reduced 门）。
+- **真机连帧验证（PrintWindow 穿锁屏）**：启动后 ~5s 截到**穿云白化帧+ESC 跳过启动+AUDIO（配乐 live）**，~9s 截到成片播完交接主界面（同帧顶栏「天青 ^」中文 Bloom ✓）。成片在本机真实播放闭环。
+- **门禁与装机**：BootSplash 11/11（reduced 用例反转：reduce 下照常起播不吞）、tsc 0、eslint 0；vite 34.4s + wails 76.1s（**这次 vite 先行**）→ exe **`8A5083FC…FA78`** → INSTALL OK → 装机位一致 → 新壳拉起即播。
+
+## 2026-12-09 晨 Bloom 修复真机截图确认（dd7d75bb，未提交）
+
+- **用户质询**：「你真机截图确定了吗？」——上轮我声称已修复装机**是误报**：Bloom 修复（context.ts/host.tsx）之后没跑 vite build 就 `wails build -s`，exe 里嵌的还是旧 dist；「前后同哈希」实际是 dist 未重建的证据，我误读成确定性构建。违反 AGENTS.md 第 2 条（前端改动必须先 npm run build 再 wails build -s）。
+- **补救**：补 vite build → wails build → exe **`DD7D75BB…D0B7`**（哈希终于变了）→ INSTALL OK → 装机位一致 → 新壳。
+- **真机验证（锁屏穿透）**：用户机器已锁屏，CopyFromScreen 只能截到锁屏、点击到不了应用——改用 **PrintWindow(PW_RENDERFULLCONTENT)** 抓窗口后台缓冲成功：顶栏 Bloom Switcher 显示中文变体名「**天青 ^」**（修复前同位置截图为「Ripple ^」英文）。菜单/设置节展开态需解锁后点击，但语言源同一（getLang()='zh'，bindLocale 已生效）。
+- **教训入坑册**：①`wails build -s` 不重建 dist——改前端必先 vite build，**同哈希≠确定性构建，先查 dist 是否真的重建**；②锁屏态取证用 PrintWindow(PW_RENDERFULLCONTENT)，CopyFromScreen/mouse_event 全失效。
+
+## 2026-12-09 晨 Bloom 面板全英文根修：注入面属性直读（未提交）
+
+- **用户报**：「Bloom插件现在显示的英文，需要改成中文」。
+- **根因**：上游 dsh-bloom-theme 的 attach 全走 `ctx.inject(['locale'], scope => scope.locale)` **属性点读**，而 gaea `createSidebarContext` 的 InjectedFace 只有 `{ get }`——`scope.locale`/`scope.theme` 恒 undefined，attachLocale/attachTheme/overrideTokens **全部静默跳过**（cordis 契约注释自己写过「没接上 locale 回落英文」）。12-08 走查全绿是因为 gaea 侧镜像（watchVariant→setThemeMirror）把明暗/换色兜住了，语言面没有镜像兜底故暴露。
+- **修（宿主接缝，vendor 不动）**：①context.ts runInject 的 injected 改 **Proxy 属性转发**到服务表（cordis 正语义；sidebar bundle 只用 injected.get/数据属性，兼容已验）；②bloom host 归一语言码——上游词典只有 zh/en 两张（键=中文原文），zh* 统一按 zh、其余 en（zh-TW 落简体原文表，好过混英文）。
+- **测试**：bloomTheme/betterSidebar 全套 102/102（新增注入面属性直读回归：inject 回调点读 scope.locale/scope.theme 得实例；官方右栏接线全回归无损）；tsc 0、eslint 0、knip 0。
+- **装机**：exe `D8187E8E…91AB`（确定性构建，含修复；前后两Build同哈希因仅测试文件微调）→ INSTALL OK → 新壳 PID 39748（07:38:26）。
+- **注意**：语言跟随 gaea（设置切英文 Bloom 跟英文）；zh-TW 的 Bloom 译文等上游补齐。
+
+## 2026-12-09 晨 【遗留未解】Bloom 菜单模式行选中态不同步（用户叫停）
+
+- **现象**：应用暗色时，bloom 弹出菜单模式行高亮仍在「太阳」；探针读 `.dsh-bloom-appearance__btn` 无任何 data-active=true（选中态标写丢失）。其余联动（盘面深浅、主题/双语/氛围）已修复。
+- **已知线索（下轮接手起点）**：上游 syncAppearanceRow（switcher.ts:425-437）按 readStoredMode() 写 data-active，由 onAppearanceChange 监听触发；主题/.change 订阅已接（隐藏菜单计算色会实时翻转），但模式行的 data-active 重排未发生——怀疑行更新函数未被触发或 readStoredMode 时序差；另注意菜单外点即关闭，自动化验证要先开菜单再触发切换。
+
+## 2026-12-09 晨 Bloom 深浅联动根修（用户假设命中）+ mock 自查回路首战（装机 9c142301，未提交）
+
+- **用户假设**：「是不是 bloom 的模式切换按钮与一级菜单的切换按钮没有联动导致的」——**正中靶心**。实测双向联动在新代码下全部工作：菜单模式行→应用 ✓、底栏切换→菜单实时跟随 ✓；原代码断点=getTheme 返回裸字符串（preference 解析 undefined→落 system 跟随浏览器）、无 ctx.on('theme/change') 订阅、无 dsThemeSource 宿主标记——bloom 插件深浅态与 gaea 脱钩，呈「暗盘菜单浮在亮色应用上」的硬编码观感。
+- **修复（宿主接缝四处）**：①themeService.getTheme 改快照形状 `{preference, active:{colorScheme}}`；②createSidebarContext 加通用事件总线（on/emit）；③boot.ts 激活时写 `documentElement.dataset.dsThemeSource='gaea'`（宿主持有深浅的官方标记，断 legacy 抢写）+ BloomActivation.emitThemeChange；④host.tsx darkMode 订阅里广播 theme/change。上游 appearance.ts 契约逐条对齐（preference/active.colorScheme/currentIsDark/syncHostScheme）。
+- **真机自查（IAB+PrintWindow 双路）**：亮态菜单标题 oklch(0.25) 深字 ✓、切暗实时翻 oklch(0.96) 白字 ✓（隐藏菜单计算色实时翻转=theme/change 订阅生效）、dsDark/dsSource 同步 ✓；菜单模式行点太阳→应用转亮 ✓。
+- **门禁**：bloomTheme+betterSidebar+AppearancePanel 108/108、tsc 0、eslint 0；exe **`9C142301`** → INSTALL OK → build/bin=装机位一致。
+- **备注**：主界面（办公壳）明暗 40 面采样模式盲=0，本就没问题；用户如再报「硬编码」可按板块 CSS 字面量排行定位（schedule 238/voice 60/wenxue 44…未纳入架构测试覆盖，属各板块技术债，挂池）。
+
+## 2026-12-09 晨 HUD 三连根修+英文清场+真机连帧闭环（装机 b5a5a46e，未提交）
+
+- **用户连环质询**（截图抓出层层问题，每层都只有真机截图能暴露）：①「logo/进度条呢」→ 成片里 HUD 全隐；②「先 logo 后动画」→ 兜底可见态抢跑；③「GAEA 下方不要英文」「右上角不要英文」→ tagline×2 + motto 清场。
+- **根因链（三层叠加）**：①锁屏/遮挡节流下 Chromium 不推进（甚至不创建）CSS Animation——负 animation-delay 与 WAAPI currentTime 两种标准刮扫都**实测无效**（探针读 lockOp 恒 0）；②`applyHudFrame` 曲线表是 0-100 百分刻度却喂了 0-1 进度 → 恒落第一段=全隐（JS 刮扫版「修好」后仍隐形的真凶）；③JS 未起播时元素回落 fail-visible 可见态 → 抢跑出「先 logo 后动画」的错序。
+- **终态**：HUD 不再用任何 CSS 动画——`bootHud.ts` 纯函数按成片进度直算帧写内联样式（曲线逐条移植自原 @keyframes，百分刻度换算已修），BootSplash 以 rAF+timeupdate 驱动；挂载即刮 0% 帧（抢跑序消失）；CSS 剥净 HUD 动画行/关键帧/`--bs-run`，元素基础态 fail-visible；英文清场（tagline 两行+motto「SMARTER · FASTER · TOGETHER」删，含 CSS 与媒体查询引用）。
+- **真机闭环（PrintWindow 穿锁屏）**：t=1.6s 帧=logo+徽标+GAEA 大字+进度条 48%（正对曲线）+状态文字+成片日出背景，`inline=1 comp=1`；终版 t=2.2s 帧=暗场星野+全部 HUD 在位且无英文。探针/debug 芯片已移除出最终版。
+- **门禁**：BootSplash 11/11（tagline 断言删）、tsc 0、eslint 0；vite+wails 全链重建 → exe **`B5A5A46E`** → INSTALL OK → build/bin=装机位一致 → 新壳拉起即验。
+- **本轮坑（入册）**：①`wails build -s` 前必 vite（犯了两次）；②管道 `| tail/grep` 掩 vite 退出码，失败后被 `&&` 链当成功——长链改分步跑；③cwd 在 repo 根跑 pnpm/vite 会静默用错目录（NO_IMPORTER_MANIFEST_FOUND 后链继续）；④锁屏取证三件套=PrintWindow(PW_RENDERFULLCONTENT)+探针画进窗口+数值读帧。
+
+## 2026-12-09 晨 mock 自查回路补全：vite dev /boot 中间件（未提交）
+
+- **用户质询**：「你为什么不使用 mock 在你自己的右侧查看？」——成立。插件化后 `/boot/*` 迁 go:embed，vite dev 无 Go 路由 → mock 走查成片 404 → BootSplash 直接跳过，自查回路断了。
+- **刀**：vite.config.ts 新增 `bootPackDevPlugin()`（`apply: 'serve'` 永不进产物）——中间件按 store.go 同口径槽位映射直读 `internal/gaea/bootpack/assets`，`/boot/manifest.json`+四槽全通。
+- **自查闭环（IAB 右侧实看）**：自动播放被 IAB 策略卡时补一次手势点击即可；四帧连拍=暗场+全 HUD（AUDIO 在响）→ 白化段 HUD 全在 → 播完自动交接主界面（bloom 氛围+中文顶栏）。之后 HUD/成片类改动都用这条回路自查，不再反复装机。
+- 门禁不涉（vite.config 仅 serve 面）；当前装机仍是 b5a5a46e。
+
+## 2026-12-09 晨 开机动画「直接跳过」根修：reduced-motion 硬跳→静态品牌帧（未提交）
+
+- **用户报**：「为什么开机时直接跳过开机动画」。
+- **取证**：bootpack 拒闸/打开失败日志 Debug→Info + BootSplash 三处诊断落日志（video onError/play 拒绝/manifest 失败经 LogFrontendError）→ 重建装机后日志**零异常**=路由与信任闸无恙；追加 reduced 路径诊断后实锤：`[boot] reduced-motion: static brand hold`。**根因=这台 Windows 的客户端区动画是关的（SPI_GETCLIENTAREAANIMATION=False 实测）→ WebView2 上报 prefers-reduced-motion: reduce → 重写版 BootSplash 把 reduced 硬编码成 180ms 立即 finish**。旧版（HEAD）同场景是 BOOT_MOTION_REDUCED 降级精简仪式，我改 MP4 版时把「动效减免」错成「整个跳过」——开机动画在这台机器上从未播过且静默。
+- **修**：reduced 分支重写——不起播成片/配乐（beginSequence 加 reduced 守卫），海报帧+HUD 静态短展示 **1.6s**（REDUCED_HOLD_MS）后退场（reduced 硬跳语义退役；LogFrontendError 落 ERROR 级为既有通道行为，[boot] 前缀可过滤）。
+- **门禁**：BootSplash 11/11（reduced 用例改新语义：canplay 不起播/交接/1599ms 不退场/1600ms 退场）、tsc 0、eslint 0。
+- **构建装机**：exe `D8187E8E…91AB`（07:30:37）→ INSTALL OK → 装机位一致 → 新壳 PID 47840，启动日志落 reduced 诊断=修复生效。前置副产品：bootpack 观测日志永久 Info 化。
+- **给用户的路**：想看完整成片+配乐=开 Windows 设置→辅助功能→视觉效果→「动画效果」（开完重启 gaea 即走全片路径）；保持关闭则走 1.6s 静态品牌帧降级仪式。
+
+## 2026-12-09 晨 开机插件入上游插件面板 + 重构建装机（未提交）
+
+- **用户令**：「插件面板增加开机插件」。
+- **刀**：vendorPlugins.ts 新增 kind=`native` 形态与 boot 卡（id boot，clonePath=internal/gaea/bootpack，manageCategory='boot'，syncCommand 留空——本土插件随 gaea 本体发版无独立同步脚本）；checkUpstream 对 native 返回可解释失败且不发起 GitHub 请求；VendorPluginsSection refresh 滤掉 native（不占配额）+ 新 NativeCard：徽章「本土插件」、包统计直连 BootPackList（N 个动画包+激活包名）、「管理动画包」按钮经 `useAppStore.getState().openSettings('boot')` 直达设置分类。
+- **测试**：面板 11/11（清单 8→9 名/native 形态断言单列/检测计数仍 8+16=native 不占/native 卡包统计+入口+openSettings 落 pending 钉值/native 无 fetch）；CapabilitiesInline 12/12（mock 面板无计数钉）。
+- **门禁**：tsc 0、eslint 0、knip 0、vite build 43.4s。
+- **构建装机**：wails 07:17:44 → exe `AD5E5142…B92A`，冒烟 200 → INSTALL OK → 装机位哈希一致 → 新壳 PID 34300（07:18:00 > 构建时刻）。push/提交待令。
+
+## 2026-12-09 开机动画插件化：可换装视频/音轨资产包（未提交）
+
+- **用户令**：「把开机动画做成一个插件，可以自由更换底层视频，音轨这些」。拍板：管理面=设置中枢新分类；包存 `%APPDATA%\gaea\boot-packs\` + UI 导入；内置星谷成片为默认包。
+- **关键架构约束**：Wails 资产服务 Handler 只收「嵌入资产未命中的 GET」（main.go:107-112）——默认包资产必须从 `frontend/public/boot/` 迁入 go:embed（`internal/gaea/bootpack/assets/`：video.mp4/poster.jpg/mark.png/score.wav），`/boot/*` 才能被动态路由接管。index.html 静态首屏海报 URL 改 `/boot/poster`（裸槽名，激活包海报跟随换包，预 React 生效）。
+- **批1 Go**：新包 `internal/gaea/bootpack`（store：包目录管理/导入校验〔槽位扩展名白名单+体积上限+video 嗅探防伪装〕/Delete 守卫/SetActive 自愈〔激活包目录丢失回落内置并清键〕；http：`/boot/<槽>` 激活包优先逐槽回落内置、`/boot/pack/<id>/<槽>` 管理面缩略图预览、`/boot/manifest.json`；信任闸复用 `sidebarhost.Trusted`（fence.go 导出）；媒体服务=ServeContent+嗅探 Content-Type，Range 206 通）。配置键 `boot_pack_active` 五件套；App 绑定 `BootPackList/Import/SetActive/Delete`（gaea_bootpack.go，picked-file 契约校验）挂 CoreB；SidebarHandler 改薄 mux（/boot/*→bootpack，其余→sidebarhost）。
+- **批2 前端**：bridge/core.ts 四签名 + types.ts `BootPackMetaView/BootPackManifestView` + spaceBindings 四名归 independent（编译期双向断言逮缺，钉值名单测试同步）；BootSplash manifest 化——fetch `/boot/manifest.json`（失败回落内置），`onLoadedMetadata` 把 `--bs-run` 对齐片长（HUD 全部动画吃该变量，任意片长自动同步），guard=max(7000, 片长+1200)，blocked 恢复回卷按 manifest.voiceAt（null=不回卷）；设置中枢新分类 `boot`（categories.tsx）+ `BootAnimationPanel`（包卡片栅格/使用/预览弹层 per-pack URL 实播/删除 Popconfirm〔okText=common.confirm〕/四槽导入表单走 PickFiles）+ settings-page.css `.ba-*`（语义令牌）+ i18n 三语 bootPack.*。
+- **批3 清理**：删死代码 `frontend/src/components/boot/`（WebGL 渲染器，全仓零消费）、`public/boot/mark.webp`+`plate-*.avif`、`public/boot-gaea-voice*.wav` 遗留试音四件；`voice-selected.wav` 迁 `design/boot-sonic/`，generate_launch_6s.py 路径同步。public 根不再发任何 boot 资产。
+- **坑**：①jsdom 的 `video.duration` 只读 getter，测动态时长须 `Object.defineProperty`；②`/boot/pack/.../video` 裸槽名探测不能用 OpenFile（探完丢句柄在 Windows 锁死文件→TempDir RemoveAll 失败），加 `Store.HasFile` 轻量探测；③voiceAt 是节拍锚点不是媒体槽，Manifest 不逐文件回落内置（用户包无锚点=nil）；④`-names` 输出含告警行，bindingNames.ts 是手工按格式落盘（gen_bindings 只打印），按字典序插四名+drift 复核；⑤单跑 vitest 文件时 npx 会拉全局缓存版（版本不同行为异），用 `pnpm vitest`；⑥antd message 双渲染，toast 断言走 `.ant-message` 容器；⑦两字按钮 antd 插空格，正则 `\s*`；⑧spaceBindings 编译期双向断言+钉值名单测试两处都要同步新绑定。
+- **门禁**：Go——bootpack 9/9、config/sidebarhost 绿、internal/app 全套 210s 绿、bindings completeness 649、drift 双 OK（649/legacy 117）、go build 全仓绿、gofmt 自有文件净。FE——BootSplash 11/11、BootAnimationPanel 6/6、spaceBindings 10/10、architecture 10/10、vendorPlugins/mockonly 绿、`tsc -b` 0、改动文件 eslint 0、knip 0、vite build 53.8s（dist 零 boot 残留）。
+- **余**：真机走查清单——设置「开机动画」导入一个用户包→启用→重启看动画+听音轨、静态首屏海报跟随、预览弹层、删除守卫、内置包回归；wails dev（vite 链）下 /boot/* 不在请求链（dev 走 vite 无 Go 路由）→ 开机动画在 dev 模式退化为快速跳过，属已知限制（真壳不受影响）；提交/打包装机待令。
+
+## 2026-12-08 深夜 开机动画配乐重生成+接线批（未提交）
+
+- **用户令**：「继续完善开机动画，重新生成新的音轨匹配」。工作树在途的视频成片批里配乐 WAV 已生成但零引用（组件仍单独播 voice，接入即双语音），且旧脚本白化音效在 4.70s、与实拍白化峰值 4.29s 错位约 0.9s。
+- **定节拍**：逐帧亮度曲线（145 帧@24fps）实测 scene.mp4——首光 0.63s、黎明爬升至 3.4s、白化峰值 4.29s、山谷揭示 5.04s（luma<120）、片长 6.041667s；HUD `--bs-run: 6041.667ms` 与片长本就恒等。
+- **刀① 配乐重生成**：`design/boot-sonic/generate_launch_6s.py` 重写——G 调铺底；黎明和弦随亮度逐层加入（G2@0.55→D3@1.5→G3@2.4→B3@3.2 补全三和弦进白化）；riser（噪声 350–9000 + 扫频 150→1180）3.38s 起精确落在 4.29 白化峰；白 plateau 高频气声+玻璃花；山谷 4.95 低频脉冲（G1 49Hz）+settle 和弦；语音行 2.0s 烤入不变（4.0s 长，铺到片尾）。重生成 `boot-gaea-launch-6s.wav`：peak −1.41dB / RMS −16.44dB；十区能量核验节拍落点全对，全曲峰值 2.308s 落语音行区（语音为主导载体）。
+- **刀② 接线 BootSplash**：独立 voice 元素退役（防双语音），单 score 元素随视频同步起播、时钟跟视频；autoplay 被拒后点声音入口回卷 `min(video.t, 1.85)`（SCORE_VOICE_LEAD_S，保语音行不半句起）；finish 配乐归零；`VOICE_DELAY_MS`/voiceTimer 删；`.bs-voice`→`.bs-score`。
+- **门禁**：BootSplash 9/9（新增 blocked 回卷/ended 归零断言）、`tsc -b` 0、改动文件 eslint 0、vite build 52.9s 绿。
+- **坑**：①jsdom 里 beginSequence 回卷视频 currentTime=0，测 blocked 恢复须在 canPlay 后再推视频时间；②scene.mp4 与仓根三个候选 mp4 帧哈希互不相同，比对须 `ffmpeg -f md5` 逐个核。
+- **余**：真机听感走查；提交/打包装机待令；仓根 4 个候选 mp4 与 design/boot-sonic 生成件未入库未清理。
+
 ## 2026-12-08 晚 外观主题改挂上游 dsh-bloom-theme@0.32.1（直挂批）
 
 - **用户令**：外观主题现是我们模仿的，上游已更新多版，改成直接挂载上游插件。方案经拍板：bundle 形态直跑官方 npm 产物（同 better-sidebar 口径），重叠自研退役、后期不再自己对齐。
