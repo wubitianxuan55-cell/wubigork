@@ -1,3 +1,15 @@
+## 2026-12-09 晚 AI 反馈批 fb-batch-20261209-01 分诊落码（37 条→18 刀，`bbcc8f70`+`4307fe70`，构建完成未冒烟未装机）
+
+- **分诊**：三路并行对码（造价库工具/办公文档工具/xlsx-OCR-文件链）+ 技能正文与 audit/intake 自查，37 条全办公板块（大头造价库）。三档：落码 18 刀；核实即已修 7 条不再动（#3-option/#4主部/#37=`fad5c284` 12-03 随 12-09 装机已到用户机；#33/#36 吐字节流=`1bcdd312` 11-30 随 12-01 装机；#29 口径十问、#31 列位已在技能正文=执行纪律）；挂池 6 条（#30 整簿生成器〔反馈称造价档最值得做的工具化项〕、#28 投标清单基准〔compare_bills 已有对账半边〕、#22 B 码 merge/别名、#26 门禁增量、#34 recalc cache-only、#32 OCR 一键安装）。根因归类 A~F 与全部锚点记进记忆 `gaea-ai-feedback-20261209-batch`。
+- **主刀面**：①参数通道 A 三刀——classify `{}` 空壳占位对象让位 classify_file、空四组错误带载荷来源、measure 对象进常驻 schema（压缩写法）+quota 内单/双层嵌错位救回、classify_file 嵌错位救回；②import 家族 B/C/D 三刀——dry_run 跑与正式同段 `PrepareBillMeasure` 预检按原因聚合点名将被拒行、正式导入部分落库+聚合拒绝（不再首条失败整批拒）、重导挂接 delete-后-attach 整体替换（定额改名双挂双算 17.8 万根修，与 save_items 同口径）+落库行写明来源+空壳置顶警示+cost_audit `empty_project` 硬检；③save_items 行字段指针化（未传保持原值，division 不再清空；更新不必重发 title/unit）；④audit 数据指纹补挂接条数+码串哈希+定额含量摘要（改挂接后指纹必变，防 agent 层同参去重把复检折叠成 cached），两处提示词与硬检枚举同步；⑤体检误报两处豁免（YJV-4x35 电缆规格=型号段+标准截面档；个/台+安装动词）+`IntakeTiny` 含量<0.001 点名；⑥专业字典码冒占国标段（`natSpecialtySegments` 九段表）dict_add/dict_update 拒收+code_gap 存量防御；⑦longdoc_verify layout 收 `path` 别名+schema 说清；⑧docx/pptx 导出超时 120→300+阶段名；⑨doc_render 回执加 `page_index`（`PDFPageTexts` 每页 48 字，扫描件/pdftotext 缺省省略）；⑩office_generate 回执带内嵌图片数（脚本 stdout images，新原语 `RunProcessOut`）；⑪echart 超时 60→120+首渲/壳未就绪归因；⑫xlsx_apply `ops` 别名（数组/字符串都收）+空集报错点名 ops_json 契约；⑬move_file legacy 面（core/fs.go）占用提示对齐 agent 面+双面加「另存新名」出路；⑭cost-estimate 技能补运维成本必查清单+清单工序特征写作模板。
+- **预算守卫随抬（注释记账）**：常驻 schema 9700→10500（measure 进常驻实测 10040）；cost 工具面 30000→30500（实测 30038）。
+- **门禁**：vet/gofmt 0；workcost/builtin/core 绿；docmd 两红=存量（`TestConvertDocxTableRoundTrip`/`TestConvertDocxFallbackToBuiltin`，stash 往返 HEAD 同红）；app 全量 182.9s 绿（后台跑，首轮抓出两处预算红已修后复跑过）。
+- **提交**：`bbcc8f70` fix(office) 28 文件（+655/−117）+ `4307fe70` 绑定同步（models.ts 增 ExportDeliverableResult.images/imagesKnown——预期漂移，wails build 再生非手改）。
+- **构建**：frontend npm build 69s + 裸 wails build 51.9s（ucrt64+build/bin PATH 前置、系统 TMP/TEMP）；exe `0231BF0D733585CF`（112,818,688 B），三 DLL 与 12-07/12-08 包同（`68D0D5F5`/`7E68A48E`/`D4095D10`）；主树构建=build/bin 即最新，无需回写。
+- **坑**：Git Bash 给 `.cmd` wrapper（cgo_test_dll_prep）传含 `|` 的 `-run` 正则会被 cmd 当管道（报「不是内部或外部命令」）——预算/行为用例分开单跑。
+- **未收尾**：冒烟+装机**待用户关壳**（壳 PID 42600 在跑；装机脚本自带杀壳，纪律=用户壳在跑勿复 smoke）。装机命令：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\gaea_install.ps1 -Launch`（SourceDir 默认=主树 build/bin，四件哈希见上）；装机后照例验 PID 启动时刻>构建时刻。
+- **余**：挂池六条待拍板；真机实弹走查（重点：import 部分落库+演练聚合点名、重导挂接解除、measure_add 进计量项目、classify 走文件、xlsx_apply ops 直传）。
+
 ## 2026-12-09 午后 提交 + 干净树打包 + 装机 + 推送（开机动画线 / 外观主题线，包 `gaea-boot-bloom-20261209-7fa27177`）
 
 - **提交（分两线）**：`2c2fafde` feat(boot) 开机动画重设计（54 文件，含 `internal/gaea/bootpack` 默认包资产、设置分类、本土插件卡，旧 WebGL 渲染器与 public 散件删除）；`7fa27177` fix(appearance) 外观主题宿主接缝根修 + 数据桥去 canvas 解色 + 真壳探针（28 文件，含构建指南两条坑行）。此前各节标「未提交」的开机动画 / 外观主题改动至此全部入库。根目录 5 个散件（4 个 mp4、1 个 docx）按约定不入库。
