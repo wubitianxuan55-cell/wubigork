@@ -257,7 +257,7 @@ func latestVersionSnapshot(workDir, relPath string) string {
 // occupiedHint 是 Windows 共享/锁冲突（文件正被别的进程打开）时附在错误后的
 // 处置提示。2026-11-26 造价反馈（旺平 #5）：用户开着交付表时 move_file 落盘
 // 失败只透传 OS 原话，模型摸不着头脑转去试别的；提前点名占用并给两条出路。
-const occupiedHint = "——文件正被占用（多半是你在 WPS/Excel 里开着它）：关掉后重试；要在开着的情况下改内容，走 office_edit 实时编辑"
+const occupiedHint = "——文件正被占用（多半是你在 WPS/Excel 里开着它）：关掉后重试；要在开着的情况下改内容，走 office_edit 实时编辑；关不掉就另存新名交付，并在交付说明里点明哪份是最新"
 
 // isFileOccupied 报告 err 是否为共享冲突 / 锁冲突（ERROR_SHARING_VIOLATION=32、
 // ERROR_LOCK_VIOLATION=33）。按错误码字面比较而不引用 syscall 常量：那两个

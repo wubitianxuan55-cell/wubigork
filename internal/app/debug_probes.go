@@ -90,7 +90,7 @@ func addDocChartProbes(mux *http.ServeMux) {
 		out["docxBaseDirSupported"] = docxScriptSupports(script, "--base-dir")
 		out["workspace"] = gaeaCwd()
 		docx := filepath.Join(dir, "probe.docx")
-		note, err := exportDocxNotes(ExportDeliverableInput{
+		note, _, err := exportDocxNotes(ExportDeliverableInput{
 			Markdown: "# 图表探针\n\n正文。\n\n![](probe.png)\n\n图 1-1 探针图\n",
 			Template: "通用",
 		}, "探针", docx)

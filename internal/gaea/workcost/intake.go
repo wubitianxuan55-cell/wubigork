@@ -40,6 +40,7 @@ const (
 	IntakeWhole   = "whole"
 	IntakeBundle  = "bundle"
 	IntakeEmpty   = "empty"
+	IntakeTiny    = "tiny" // 明细含量 <0.001——单位没取扩大基数（2026-12-09 反馈 fb1796284340327070900-4）
 	IntakeNoQuota = "noquota"
 
 	IntakeNearMax = 3 // 疑似同工序每条最多列几个候选
@@ -139,6 +140,12 @@ func (r *IntakeReport) CountBy(kind string) int {
 // 项目专属包价——只有一两行含量时多半是后者，所以整件类只在这种情况下报。
 var intakeWholeUnits = map[string]bool{"项": true, "座": true, "套": true, "台": true, "个": true}
 
+// intakeInstallUnits 按个 / 按台计量的安装类工序豁免整件判定的单位档。
+var intakeInstallUnits = map[string]bool{"个": true, "台": true}
+
+// intakeInstallVerbRe 安装/敷设类工序动词：名字带它的个/台定额是工序不是整件包干。
+var intakeInstallVerbRe = regexp.MustCompile(`安装|敷设|埋设|拆除|调试|焊接|接线|组装|油漆|刷油|保温|防腐|检测|试验|校验`)
+
 // intakeParamRe 定额名称里的项目参数：尺寸相乘（5x8）、带计量单位的数（30km / 90天 /
 // 0.6t；mm 之类规格、1.0m³斗 这类容量规格不算）、配比（3:1:6）、「（重庆版）」这类
 // 项目后缀。
@@ -149,6 +156,43 @@ var intakeParamRe = regexp.MustCompile(`\d\s*[xX×*]\s*\d` +
 	`|\d+(?:\.\d+)?\s*(?:天|个月|月|日)` +
 	`|\d+\s*:\s*\d+\s*:\s*\d+` +
 	`|[（(][^）)]*版[）)]`)
+
+// intakeCableSections 电缆/电线的标准截面档（mm²）：NxM 里 M 落在这些档上时，
+// NxM 是芯数×截面（YJV-4x35、3x120+1x70）——材料规格留在名称里是规矩，不是
+// 项目参数（2026-12-09 反馈 fb1796212782779380500-6：YJV-4x35 被子串 4x3 误报）。
+var intakeCableSections = map[string]bool{
+	"1.5": true, "2.5": true, "4": true, "6": true, "10": true, "16": true, "25": true,
+	"35": true, "50": true, "70": true, "95": true, "120": true, "150": true, "185": true,
+	"240": true, "300": true, "400": true, "500": true, "630": true,
+}
+
+// isASCIILetter 规格型号段（YJV-…）的字母面。
+func isASCIILetter(c byte) bool {
+	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+}
+
+// intakeParamHit 项目参数命中（带规格豁免）：NxM 的 M 是标准截面、或命中段前面
+// 贴着字母/「字母-」（型号-规格连写）时不算——那是材料规格，留在名称里。
+func intakeParamHit(title string) string {
+	for _, loc := range intakeParamRe.FindAllStringIndex(title, -1) {
+		start := loc[0]
+		if start > 0 {
+			prev := title[start-1]
+			if isASCIILetter(prev) || (prev == '-' && start > 1 && isASCIILetter(title[start-2])) {
+				continue // 型号-规格连写：YJV-4x35
+			}
+		}
+		if m := intakeParamRe.FindString(title[loc[0]:loc[1]]); strings.Contains(m, "x") || strings.Contains(m, "X") || strings.Contains(m, "×") || strings.Contains(m, "*") {
+			// NxM：M 是标准截面档 → 芯数×截面，豁免。
+			parts := regexp.MustCompile(`[xX×*]`).Split(m, 2)
+			if len(parts) == 2 && intakeCableSections[strings.TrimSpace(parts[1])] {
+				continue
+			}
+		}
+		return title[loc[0]:loc[1]]
+	}
+	return ""
+}
 
 // intakeNorm 归一：上标转普通数字、全角括号与标点转 ASCII、去空白、转小写——
 // 「m³」与「m3」、全角括号与半角括号是同一个写法。
@@ -391,10 +435,13 @@ func shapeFindings(q IntakeQuota) []IntakeFinding {
 	var out []IntakeFinding
 	unit := normBillUnit(q.Unit)
 	declared := intakeDeclaredSingle(q)
-	if m := intakeParamRe.FindString(q.Title); m != "" {
+	if m := intakeParamHit(q.Title); m != "" {
 		out = append(out, IntakeFinding{Kind: IntakeParam, Code: q.Code, Title: q.Title, Unit: q.Unit, Detail: "命中「" + m + "」"})
 	}
-	if !declared && intakeWholeUnits[unit] && len(q.Items) <= 2 {
+	// 按个 / 按台的安装工序（球阀安装 DN15：主材+人工两行）是国标正常计量，与
+	// 「一座包干」不同类——带安装/敷设类工序动词的豁免（2026-12-09 反馈
+	// fb1796212782779380500-6）；项 / 座 / 套 的整件判定不变。
+	if !declared && intakeWholeUnits[unit] && len(q.Items) <= 2 && !(intakeInstallUnits[unit] && intakeInstallVerbRe.MatchString(q.Title)) {
 		out = append(out, IntakeFinding{Kind: IntakeWhole, Code: q.Code, Title: q.Title, Unit: q.Unit})
 	}
 	var rows []string
@@ -409,6 +456,19 @@ func shapeFindings(q IntakeQuota) []IntakeFinding {
 	}
 	if len(q.Items) == 0 {
 		out = append(out, IntakeFinding{Kind: IntakeEmpty, Code: q.Code, Title: q.Title, Unit: q.Unit})
+	}
+	// 含量读不出（2026-12-09 反馈 fb1796284340327070900-4）：明细含量 <0.001 多半是
+	// 单位没取扩大基数（1m³ 计量算出 0.005 工日/m³）——「含量落在 0.1~100」是技能
+	// 纪律，程序面兜一道，逐行点名给模型改单位重算的机会。
+	var tiny []string
+	for _, it := range q.Items {
+		if it.Quantity > 0 && it.Quantity < 0.001 {
+			tiny = append(tiny, fmt.Sprintf("「%s」%.6f", strings.TrimSpace(it.Title), it.Quantity))
+		}
+	}
+	if len(tiny) > 0 {
+		out = append(out, IntakeFinding{Kind: IntakeTiny, Code: q.Code, Title: q.Title, Unit: q.Unit,
+			Detail: strings.Join(tiny, "；") + "——含量读不出来，多半是单位没取扩大基数（100/1000 计量），换扩大单位并把系数重算"})
 	}
 	return out
 }

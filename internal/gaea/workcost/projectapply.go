@@ -19,6 +19,7 @@ package workcost
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -535,18 +536,40 @@ func (s *Store) applyBillItems(b *ProjectBundle, items []ProjectItem, resolved m
 			qtyByCode[q.Code] = q.Value
 		}
 	}
-	for _, it := range items {
+	// 预检跑正式同款契约，但不再一条不合格就整批拒收（2026-12-09 反馈
+	// fb1796212782773660900-4 / fb1796220944974395900-11 / fb1796212687681409900-2）：
+	// 此前首条失败即 return，只点名第一条编码、其余 55 条静默，项目已落成清单 0 行的
+	// 空壳而资源/定额段已入库。现改聚合：能落的落、拒的按原因归类点名（每类给样例
+	// 编码），回执置顶可见。
+	rejected := make([]int, 0, len(items))
+	rejByReason := map[string][]string{}
+	for i, it := range items {
 		probe := BillItem{
 			ProjectID: projID, Code: strings.TrimSpace(it.Code),
 			MeasureCode: it.MeasureCode, MeasureBorrowed: it.MeasureBorrowed,
 			Title: firstNonEmpty(it.Title, "（未命名清单项）"), Unit: it.Unit,
 		}
 		if err := s.PrepareBillMeasure(&probe); err != nil {
-			res.Errors = append(res.Errors, fmt.Sprintf("清单项 %s（%s）编码契约不合规，本批清单未落库: %v", it.Code, it.Title, err))
-			return
+			rejected = append(rejected, i)
+			rejByReason[err.Error()] = append(rejByReason[err.Error()], strings.TrimSpace(it.Code))
+		}
+	}
+	if len(rejected) > 0 {
+		for _, reason := range rejReasonOrder(rejByReason) {
+			codes := rejByReason[reason]
+			shown := codes
+			if len(shown) > 5 {
+				shown = shown[:5]
+			}
+			res.Errors = append(res.Errors, fmt.Sprintf("清单 %d 条未落库（编码契约不合规）：%s——编码：%s%s",
+				len(codes), reason, strings.Join(shown, "、"),
+				map[bool]string{true: fmt.Sprintf(" …共 %d 条", len(codes)), false: ""}[len(codes) > 5]))
 		}
 	}
 	for i, it := range items {
+		if rejSkip(rejected, i) {
+			continue // 契约不合格的行不落库；其余照常（部分落库优于整批拒绝：空壳最难察觉）
+		}
 		qty := it.Quantity
 		if qty == 0 {
 			qty = qtyByCode[it.Code]
@@ -574,6 +597,13 @@ func (s *Store) applyBillItems(b *ProjectBundle, items []ProjectItem, resolved m
 			res.Errors = append(res.Errors, fmt.Sprintf("清单项 %s（%s）落库失败: %v", it.Code, it.Title, err))
 			continue
 		}
+		// 计价路径整体替换（2026-12-09 反馈 fb1796220944972324000-10）：挂接表此前
+		// 只增不删——定额改名后重导，新码挂接加上了、旧码 link 原样留着，清单双挂、
+		// 单价相加（配管 27.77→48.75，按量差 17.8 万）。与 save_items 的
+		// SaveBillItemLinks 同口径：工作簿是唯一事实源，簿里没有的挂接就是解除了。
+		if _, err := s.db.Exec(`DELETE FROM gf_bill_quota_links WHERE bill_item_id=?`, saved.ID); err != nil {
+			res.Errors = append(res.Errors, fmt.Sprintf("清单项 %s 旧挂接清理失败: %v", it.Code, err))
+		}
 		// 1:N 引用表双写（SchemaV30）：单值 quota_code 仍是主定额锚点，link 表
 		// 是引用事实全量——挂接编辑/多定额组合以此为准。quantity=清单工程量×
 		// 块系数（三级行组；系数 0=跟随清单工程量，与挂接面语义一致）。
@@ -587,6 +617,26 @@ func (s *Store) applyBillItems(b *ProjectBundle, items []ProjectItem, resolved m
 			}
 		}
 	}
+}
+
+// rejReasonOrder 聚合拒绝原因的稳定顺序（按原因文本排序，同因相邻成段）。
+func rejReasonOrder(byReason map[string][]string) []string {
+	order := make([]string, 0, len(byReason))
+	for r := range byReason {
+		order = append(order, r)
+	}
+	sort.Strings(order)
+	return order
+}
+
+// rejSkip i 是否在被拒清单里（rejected 是升序追加的，线性扫足够）。
+func rejSkip(rejected []int, i int) bool {
+	for _, r := range rejected {
+		if r == i {
+			return true
+		}
+	}
+	return false
 }
 
 // ImportScope 导入口径过规矩：专业在字典里（空=待整理，放行），地区只到省

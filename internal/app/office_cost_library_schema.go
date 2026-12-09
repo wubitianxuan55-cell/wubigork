@@ -161,6 +161,9 @@ const clClassifySchema = `  "classify":{"type":"object","description":"批量整
 const clSchemaCoreB = `  "from_code":{"type":"string","description":"源定额编码：borrow_quota=外专业那条；merge_quota=保留的那条"},
   "new_code":{"type":"string","description":"借鉴生成的新定额编码（borrow_quota 可选，缺省 原码-N）"},
   "new_title":{"type":"string","description":"借鉴生成的新定额名称（borrow_quota 可选，缺省沿用源定额）"},
+  "measure":{"type":"object","description":"measure_add 的新建计量项目对象（顶层参数，别嵌进 quota/classify）：name 名称（必填）、unit 单位（必填，不能是「项」）、features 特征、rule 计算规则、work 工作内容、parent 拆自的国标措施码。先 action=measure 查表，确认确实没有再新建","properties":{
+    "name":{"type":"string"},"unit":{"type":"string"},"features":{"type":"string"},"rule":{"type":"string"},"work":{"type":"string"},"parent":{"type":"string"}
+  }},
   "template":{"type":"object","description":"样表出口参数（action=template）：name 文件名（缺省 成本测算模版）、path 落盘路径（工作区相对，缺省 .gaea/exports）。版式、口径、工料机预填都由你在样表上完成","properties":{
     "name":{"type":"string"},"path":{"type":"string"}
   }},

@@ -393,6 +393,41 @@ func (t costLibraryTool) rescueMisnamedNested(p *costLibraryArgs, args json.RawM
 			moved = "dict"
 		}
 	}
+	// measure_add 的 measure 发进 quota（单层或 quota.measure 双层）——此前静默变
+	// nil、恒报「measure_add 需要 measure{...}」，补充清单建不了计量项目
+	// （2026-12-09 反馈 fb1796210493138138600-1 / fb1796212782776772300-5）。
+	if p.Action == "measure_add" && p.Measure == nil {
+		for _, src := range []map[string]json.RawMessage{top, probe} {
+			raw, ok := src["measure"]
+			if !ok || len(raw) == 0 || string(raw) == "null" {
+				continue
+			}
+			var m costLibraryMeasure
+			if err := json.Unmarshal(raw, &m); err == nil && (strings.TrimSpace(m.Name) != "" || strings.TrimSpace(m.Unit) != "") {
+				p.Measure = &m
+				moved = "measure"
+				p.Quota = nil
+				break
+			}
+		}
+	}
+	// classify_file 发进 classify 对象里（嵌了一层）：结构体绑定把它静默丢掉、
+	// 只剩内联对象挨上限——顶层才是真位置（2026-12-09 反馈 fb1796120982591201400-1）。
+	if moved == "" && p.Action == "classify" && strings.TrimSpace(p.ClassifyFile) == "" {
+		for _, src := range []map[string]json.RawMessage{top, probe} {
+			raw, ok := src["classify_file"]
+			if !ok || len(raw) == 0 || string(raw) == "null" {
+				continue
+			}
+			var sf string
+			if json.Unmarshal(raw, &sf) == nil && strings.TrimSpace(sf) != "" {
+				p.ClassifyFile = sf
+				moved = "classify_file"
+				p.Quota = nil
+				break
+			}
+		}
+	}
 	// 顶层标量/列表（#16/#17）：目标字段为空才搬，不覆盖调用方正着给的值。
 	scoped := map[string]func(json.RawMessage) bool{
 		"codes":      func(raw json.RawMessage) bool { return p.codesEmpty() && clDecodeStrings(raw, &p.Codes) },
@@ -1103,6 +1138,19 @@ func (t costLibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (st
 	}
 	recon := workcost.WorkbookRecon(b)
 	if p.DryRun {
+		// 将被拒收的清单行（2026-12-09 反馈 fb1796212687681409900-2 / fb1796220944974395900-11）：
+		// 演练此前不跑计量标准契约，正式导入才拒收——演练绿、正式红。现在演练跑与
+		// applyBillItems 同一段预检（既有项目按名解析，老行豁免口径一致），按原因
+		// 聚合点名；正式导入不再整批拒绝，能落的落、拒的按此口径出现在「未落成」。
+		if billRej := clPreviewBillMeasureRejections(s, b); len(billRej) > 0 {
+			fmt.Fprintf(&out, "**将被拒收的清单行 %d 条**（缺计量标准 / 编码契约不合规——正式导入这些行不落库，其余行照常；列前 %d 条）——先补 measure_code（action=measure 查表；确无标准项再 measure_add）或改码:\n", len(billRej), clCap(len(billRej)))
+			for i, line := range billRej {
+				if i >= clCap(len(billRej)) {
+					break
+				}
+				fmt.Fprintf(&out, "- %s\n", line)
+			}
+		}
 		// 疑似明细行溢出（2026-11-27 AI 反馈 #16）：定额头的位置上坐着一个工料机编码——
 		// 上一块的明细行超过 4 条顺着往下写，把这一块的定额头盖掉了。这几块整块跳过，
 		// 工作簿里公式同样没算对——会静默丢钱的结构错误，单列一段，不混在跳过行里。
@@ -1170,8 +1218,14 @@ func (t costLibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (st
 			}
 		}
 	}
-	fmt.Fprintf(&out, "**落库**: 工料机 新建 %d/更新 %d｜定额 新建 %d/更新 %d｜消耗行 %d｜清单 %d 行\n",
-		res.ResourceNew, res.ResourceUpd, res.QuotaNew, res.QuotaUpd, res.Lines, itemCount)
+	fmt.Fprintf(&out, "**落库**: 工料机 新建 %d/更新 %d｜定额 新建 %d/更新 %d｜消耗行 %d｜清单 %d 行｜来源 %s\n",
+		res.ResourceNew, res.ResourceUpd, res.QuotaNew, res.QuotaUpd, res.Lines, itemCount,
+		clDim(b.Path, b.FileName))
+	if itemCount == 0 && len(b.Items)+len(b.QuotaBlocks) > 0 {
+		// 空壳置顶警示（2026-12-09 反馈 fb1796284335378005200-1）：项目落了、清单 0 行，
+		// 此前 HardCount=0 看着像导入成功。
+		fmt.Fprintf(&out, "⚠ **清单 0 行**——项目壳落了但清单一条没进（多半是被上面的未落成拦下）。先解决未落成项再重导（同编码走更新），不要在空壳上继续组价。\n")
+	}
 	if res.QuotaRevised > 0 {
 		// 修订留痕（2026-12-01 025B 反馈 A7）：重导会改写既有定额的含量、连带所有引用
 		// 它的项目——哪几条、改了什么必须点名，旧版有快照可查。
@@ -1242,6 +1296,55 @@ func (t costLibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (st
 		out.WriteString("\n本次导入口径没标全：确认项目专业与地区后用 cost_library classify 补上（项目 + 它的清单行与新定额）。")
 	}
 	return out.String(), nil
+}
+
+// clPreviewBillMeasureRejections 演练面跑与正式落库同一段计量契约预检
+// （PrepareBillMeasure），按原因聚合、每类给编码样例。既有项目按名解析拿到
+// projID——老行原样重导的豁免口径与正式一致（2026-12-09 反馈
+// fb1796212687681409900-2 / fb1796220944974395900-11：演练绿、正式红）。
+func clPreviewBillMeasureRejections(s *workcost.Store, b *workcost.ProjectBundle) []string {
+	projectName := strings.TrimSpace(b.Project)
+	if projectName == "" {
+		projectName = strings.TrimSuffix(b.FileName, ".xlsx")
+	}
+	projID := int64(0)
+	if projects, err := s.BillProjects(); err == nil {
+		for i := range projects {
+			if projects[i].Name == projectName {
+				projID = projects[i].ID
+			}
+		}
+	}
+	byReason := map[string][]string{}
+	var order []string
+	for _, it := range b.Items {
+		code := strings.TrimSpace(it.Code)
+		if code == "" {
+			continue // 缺码行走「缺清单编码」跳过段，不在这里重复点名
+		}
+		probe := workcost.BillItem{
+			ProjectID: projID, Code: code,
+			MeasureCode: it.MeasureCode, MeasureBorrowed: it.MeasureBorrowed,
+			Title: it.Title, Unit: it.Unit,
+		}
+		if err := s.PrepareBillMeasure(&probe); err != nil {
+			if _, ok := byReason[err.Error()]; !ok {
+				order = append(order, err.Error())
+			}
+			byReason[err.Error()] = append(byReason[err.Error()], code)
+		}
+	}
+	var out []string
+	for _, reason := range order {
+		codes := byReason[reason]
+		shown := codes
+		if len(shown) > 5 {
+			shown = shown[:5]
+		}
+		out = append(out, fmt.Sprintf("%d 条：%s（如 %s%s）", len(codes), reason, strings.Join(shown, "、"),
+			map[bool]string{true: fmt.Sprintf(" …共 %d", len(codes)), false: ""}[len(codes) > 5]))
+	}
+	return out
 }
 
 // ── template：测算样表（版式真源）────────────────────────────────────
@@ -2277,6 +2380,9 @@ func (t costLibraryTool) classify(s *workcost.Store, p costLibraryArgs) (string,
 	if len(plan.Projects)+len(plan.Bills)+len(plan.Quotas)+len(plan.Resources) == 0 {
 		if ruleNotes != nil {
 			return "", fmt.Errorf("rules 一条都没选中（%s）：核对编码前缀 code_prefix / 编码清单 codes，或去掉 only_empty（它只选目标字段还是空的行）", strings.Join(ruleNotes, "；"))
+		}
+		if note := strings.TrimSpace(p.FileNote); note != "" {
+			return "", fmt.Errorf("classify 四组都是空的（载荷来源：%s）：至少给一组要归类的条目——%s", note, clClassifyGuidance)
 		}
 		return "", fmt.Errorf("classify 四组都是空的：至少给一组要归类的条目——%s", clClassifyGuidance)
 	}

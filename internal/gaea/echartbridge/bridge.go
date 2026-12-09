@@ -151,8 +151,15 @@ func Render(ctx context.Context, job Job) (string, error) {
 		state.JobsTimedOut++
 		snap := state
 		mu.Unlock()
-		return "", fmt.Errorf("渲染等待超时/取消: %w（监听者已挂载 %d 次、本进程回执 %d 次、发单 %d 次；前端侧异常见 gaea.log）",
-			ctx.Err(), snap.MountPings, snap.JobsResolved+snap.JobsErrored, snap.JobsEmitted)
+		// 归因（2026-12-09 反馈 fb1796304263888033600-1：笼统 deadline exceeded
+		// 分不清「壳未就绪/首渲慢」与「前端卡死」）：本进程尚无任何回执 → 首渲
+		// 或壳未就绪，重试大概率可过；已有回执仍超时 → 前端侧异常。
+		attrib := "前端侧异常见 gaea.log"
+		if snap.JobsResolved+snap.JobsErrored == 0 {
+			attrib = "本进程尚无成功回执——多半是壳未就绪或 echarts 首次加载慢（首渲含 ~1MB 资源装载），稍候重试通常可过"
+		}
+		return "", fmt.Errorf("渲染等待超时/取消: %w（监听者已挂载 %d 次、本进程回执 %d 次、发单 %d 次；%s）",
+			ctx.Err(), snap.MountPings, snap.JobsResolved+snap.JobsErrored, snap.JobsEmitted, attrib)
 	case res := <-ch:
 		if res.err != nil {
 			return "", res.err

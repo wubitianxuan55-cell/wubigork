@@ -629,19 +629,19 @@ func (t costProjectApplyTool) Schema() json.RawMessage {
   "project_id":{"type":"integer","description":"项目 id（update_rates/save_items 必填）"},
   "items":{"type":"array","description":"清单行数组（save_items 必填，单批 ≤100 行）","items":{"type":"object","properties":{
     "code":{"type":"string","description":"项目/标书原码（空=自动 P 序号；同批内不得重复）。B 开头是本库标准清单项码，不能填这里"},
-    "measure_code":{"type":"string","description":"计量标准码：GB/T 50854 九位码或计量库 M 码（新行必填；12 位国标项目码可由前九位自动关联）"},
-    "measure_borrowed":{"type":"boolean","description":"明确借用另一个计量项目的口径；仅名称/单位与 measure_code 不一致时使用"},
-    "title":{"type":"string","description":"清单项名称（必填）"},
-    "unit":{"type":"string","description":"单位（必填）"},
-    "division":{"type":"string","description":"分部（可选）"},
+    "measure_code":{"type":"string","description":"计量标准码：GB/T 50854 九位码或计量库 M 码（新行必填；12 位国标项目码可由前九位自动关联；已有行不给=保持原值）"},
+    "measure_borrowed":{"type":"boolean","description":"明确借用另一个计量项目的口径；仅名称/单位与 measure_code 不一致时使用；不给=保持原值"},
+    "title":{"type":"string","description":"清单项名称（新行必填；已有行不给=保持原值——只改挂接的更新不必重发）"},
+    "unit":{"type":"string","description":"单位（新行必填；已有行不给=保持原值）"},
+    "division":{"type":"string","description":"分部（不给=已有行保持原值，不会被清成「未分部」）"},
     "specialty":{"type":"string","description":"清单专业（字典值，可选；不给=已有行保持原值，新行跟随项目默认专业）"},
-    "quantity":{"type":"number","description":"工程量（必须>0）"},
-    "quantity_expr":{"type":"string","description":"工程量计算式（留痕，可选）"},
+    "quantity":{"type":"number","description":"工程量（必须>0；已有行不给=保持原值）"},
+    "quantity_expr":{"type":"string","description":"工程量计算式（留痕，不给=保持原值）"},
     "quota_code":{"type":"string","description":"主定额编码（与 quota_codes 合起来=该行全部挂接，整体替换；每行必须挂定额）"},
     "quota_codes":{"type":"array","items":{"type":"string"},"description":"其余定额编码（1:N 挂接；与 quota_code 同一批落库）"},
     "quota_factors":{"type":"object","description":"定额换算系数 {定额编码: 系数}（每一个清单单位含几个定额单位；须与 quota_code/quota_codes 同批给）。挂接量=清单工程量×系数；没列的定额沿用该行原有挂接的比例"},
-    "feature":{"type":"string","description":"工序特征（可选）"},
-    "price_override":{"type":"number","description":"手填单价（套定额行留 0=按定额现算）"},
+    "feature":{"type":"string","description":"工序特征（不给=已有行保持原值）"},
+    "price_override":{"type":"number","description":"手填单价（套定额行留 0=按定额现算；不给=已有行保持原值）"},
     "list_price":{"type":"number","description":"原表综合单价快照（可选；不传=已有行保持原值，新行为 0）"}
   }}}
 }
@@ -674,24 +674,66 @@ type costProjectApplyArgs struct {
 }
 
 type costProjectApplyItem struct {
-	Code            string   `json:"code"`
-	MeasureCode     string   `json:"measure_code"`
-	MeasureBorrowed bool     `json:"measure_borrowed"`
-	Title           string   `json:"title"`
-	Unit            string   `json:"unit"`
-	Division        string   `json:"division"`
+	Code string `json:"code"`
+	// 除 code / quota_* 外全部指针化（2026-12-09 反馈 fb1796220944969191700-9）：
+	// 更新行未传的字段保持原值——此前 division / feature / quantity_expr 等是非指针，
+	// 只改定额挂接的更新会把未带的字段写成零值（6 条清单分部被清成「未分部」），
+	// 且不重发 title/unit 会整批被拒。
+	MeasureCode     *string  `json:"measure_code"`
+	MeasureBorrowed *bool    `json:"measure_borrowed"`
+	Title           *string  `json:"title"`
+	Unit            *string  `json:"unit"`
+	Division        *string  `json:"division"`
 	Specialty       *string  `json:"specialty"` // 不给=已有行保持原值，新行跟随项目默认专业
-	Quantity        float64  `json:"quantity"`
-	QuantityExpr    string   `json:"quantity_expr"`
+	Quantity        *float64 `json:"quantity"`
+	QuantityExpr    *string  `json:"quantity_expr"`
 	QuotaCode       *string  `json:"quota_code"`
 	QuotaCodes      []string `json:"quota_codes"`
 	// QuotaFactors 定额换算系数（定额编码 → 每一个清单单位包含几个定额单位），须与
 	// quota_code / quota_codes 同批提交：挂接量 = 清单工程量 × 系数。没列的定额沿用
 	// 该行原有挂接的比例，没有原挂接 = 跟随清单工程量。
 	QuotaFactors  map[string]float64 `json:"quota_factors"`
-	Feature       string             `json:"feature"`
-	PriceOverride float64            `json:"price_override"`
+	Feature       *string            `json:"feature"`
+	PriceOverride *float64           `json:"price_override"`
 	ListPrice     *float64           `json:"list_price"`
+}
+
+// strPtrOr 指针字段取值：未传=cur（既有行现值）；传了=去空白。
+func strPtrOr(p *string, cur string) string {
+	if p != nil {
+		return strings.TrimSpace(*p)
+	}
+	return cur
+}
+
+// strPtrOrRaw 同 strPtrOr 但不Trim——留痕原文（计算式/特征）不该被改写。
+func strPtrOrRaw(p *string, cur string) string {
+	if p != nil {
+		return *p
+	}
+	return cur
+}
+
+func boolPtrOr(p *bool, cur bool) bool {
+	if p != nil {
+		return *p
+	}
+	return cur
+}
+
+func floatPtrOr(p *float64, cur float64) float64 {
+	if p != nil {
+		return *p
+	}
+	return cur
+}
+
+// saveItemExisting save_items 行的既有行查询（code 空=新行）。
+func saveItemExisting(s *workcost.Store, projectID int64, code string) (*workcost.BillItem, error) {
+	if strings.TrimSpace(code) == "" {
+		return nil, nil
+	}
+	return s.FindBillItem(projectID, strings.TrimSpace(code))
 }
 
 // anyRate 是否至少传了一个费率（partial 传参合法：没传的按 0=不计取）。
@@ -726,6 +768,42 @@ func (it costProjectApplyItem) linksGiven() bool {
 	return it.QuotaCode != nil || it.QuotaCodes != nil || it.QuotaFactors != nil
 }
 
+// qtyOf 该行生效的清单工程量：未传=既有行现值（2026-12-09 反馈 fb1796220944969191700-9
+// 的保持原值语义）；新行未传=0，由写前校验拦下。
+func (it costProjectApplyItem) qtyOf(existing *workcost.BillItem) float64 {
+	if it.Quantity != nil {
+		return *it.Quantity
+	}
+	if existing != nil {
+		return existing.Quantity
+	}
+	return 0
+}
+
+// titleOf / unitOf / measureOf 生效名称 / 单位 / 计量码：未传=既有行现值。
+func (it costProjectApplyItem) titleOf(existing *workcost.BillItem) string {
+	return strPtrOr(it.Title, existingStr(existing, func(b *workcost.BillItem) string { return b.Title }))
+}
+func (it costProjectApplyItem) unitOf(existing *workcost.BillItem) string {
+	return strPtrOr(it.Unit, existingStr(existing, func(b *workcost.BillItem) string { return b.Unit }))
+}
+func (it costProjectApplyItem) measureOf(existing *workcost.BillItem) string {
+	return strPtrOr(it.MeasureCode, existingStr(existing, func(b *workcost.BillItem) string { return b.MeasureCode }))
+}
+func (it costProjectApplyItem) borrowedOf(existing *workcost.BillItem) bool {
+	if it.MeasureBorrowed != nil {
+		return *it.MeasureBorrowed
+	}
+	return existing != nil && existing.MeasureBorrowed
+}
+
+func existingStr(existing *workcost.BillItem, get func(*workcost.BillItem) string) string {
+	if existing != nil {
+		return get(existing)
+	}
+	return ""
+}
+
 // linkInputs 挂接集合（主定额在前，其余保序；空码与重复码剔除）。
 //
 // 挂接量 = 清单工程量 × 换算系数：系数取 quota_factors；没列的定额沿用该行原有挂接
@@ -750,8 +828,8 @@ func (it costProjectApplyItem) linkInputs(existing *workcost.BillItem, old []wor
 			f = oldQty[c] / existing.Quantity
 		}
 		var q float64
-		if it.Quantity > 0 && f > 0 && f != 1 {
-			q = it.Quantity * f
+		if qty := it.qtyOf(existing); qty > 0 && f > 0 && f != 1 {
+			q = qty * f
 		}
 		out = append(out, workcost.BillQuotaLinkInput{QuotaCode: c, Quantity: q})
 	}
@@ -916,22 +994,30 @@ func (t costProjectApplyTool) Execute(_ context.Context, args json.RawMessage) (
 			return "", fmt.Errorf("项目 #%d 不存在（cost_project action=projects 可查）", p.ProjectID)
 		}
 		for i, it := range p.Items {
-			if code := strings.TrimSpace(it.Code); code != "" {
+			code := strings.TrimSpace(it.Code)
+			if code != "" {
 				if prev, ok := seen[code]; ok {
 					return "", fmt.Errorf("同批编码重复：%s（第 %d 行与第 %d 行）。整批未写入——去重或改码后重新提交", code, prev+1, i+1)
 				}
 				seen[code] = i
 			}
-			if strings.TrimSpace(it.Title) == "" || strings.TrimSpace(it.Unit) == "" {
-				return "", fmt.Errorf("第 %d 行缺 title/unit。整批未写入", i+1)
+			// 更新行未传字段按既有行现值参与校验（2026-12-09 反馈
+			// fb1796220944969191700-9：只改定额挂接的更新不必重填 title/unit）。
+			existing, gerr := saveItemExisting(s, p.ProjectID, code)
+			if gerr != nil {
+				return "", fmt.Errorf("第 %d 行查重失败: %w（整批未写入）", i+1, gerr)
 			}
-			if it.Quantity <= 0 {
-				return "", fmt.Errorf("第 %d 行工程量必须>0。整批未写入", i+1)
+			title, unit := it.titleOf(existing), it.unitOf(existing)
+			if title == "" || unit == "" {
+				return "", fmt.Errorf("第 %d 行缺 title/unit（新行必填；已有行可不重填，未传保持原值）。整批未写入", i+1)
+			}
+			if it.qtyOf(existing) <= 0 {
+				return "", fmt.Errorf("第 %d 行工程量必须>0（未传时沿用既有行工程量）。整批未写入", i+1)
 			}
 			probe := workcost.BillItem{
-				ProjectID: p.ProjectID, Code: strings.TrimSpace(it.Code),
-				MeasureCode: it.MeasureCode, MeasureBorrowed: it.MeasureBorrowed,
-				Title: strings.TrimSpace(it.Title), Unit: strings.TrimSpace(it.Unit),
+				ProjectID: p.ProjectID, Code: code,
+				MeasureCode: it.measureOf(existing), MeasureBorrowed: it.borrowedOf(existing),
+				Title: title, Unit: unit,
 			}
 			if err := s.PrepareBillMeasure(&probe); err != nil {
 				return "", fmt.Errorf("第 %d 行编码契约不合规：%w（整批未写入）", i+1, err)
@@ -939,12 +1025,9 @@ func (t costProjectApplyTool) Execute(_ context.Context, args json.RawMessage) (
 			if msg := it.badFactor(i + 1); msg != "" {
 				return "", fmt.Errorf("%s", msg)
 			}
-			if it.QuotaFactors != nil && it.QuotaCode == nil && it.QuotaCodes == nil {
+			if it.QuotaFactors != nil && it.QuotaCode == nil && it.QuotaCodes == nil && existing == nil {
 				// 只给系数 = 套在该行原有挂接上：新行没有原挂接可套。
-				got, err := s.FindBillItem(p.ProjectID, strings.TrimSpace(it.Code))
-				if err != nil || got == nil {
-					return "", fmt.Errorf("第 %d 行只给了 quota_factors、没给 quota_code / quota_codes，而它不是已有行——换算系数须与挂接集合同批提交。整批未写入", i+1)
-				}
+				return "", fmt.Errorf("第 %d 行只给了 quota_factors、没给 quota_code / quota_codes，而它不是已有行——换算系数须与挂接集合同批提交。整批未写入", i+1)
 			}
 			for _, in := range it.linkInputs(nil, nil) {
 				c := in.QuotaCode
@@ -973,23 +1056,13 @@ func (t costProjectApplyTool) Execute(_ context.Context, args json.RawMessage) (
 				}
 			}
 			if !ok {
-				return "", fmt.Errorf("第 %d 行「%s」写后不挂定额——清单只能挂定额：给 quota_code / quota_codes（单资源的活先用 cost_library save_quota 建一条单资源定额再挂）；没有纯手填行。整批未写入", i+1, strings.TrimSpace(it.Title))
+				return "", fmt.Errorf("第 %d 行（%s）写后不挂定额——清单只能挂定额：给 quota_code / quota_codes（单资源的活先用 cost_library save_quota 建一条单资源定额再挂）；没有纯手填行。整批未写入", i+1, strings.TrimSpace(it.Code))
 			}
 		}
 		saved, droppedLinks, crossSpecialty := 0, 0, 0
 		factorRows := 0 // 挂接量带换算系数的行数（回执点名，免得模型以为都是跟随清单工程量）
 		for i, it := range p.Items {
 			code := strings.TrimSpace(it.Code)
-			item := workcost.BillItem{
-				ProjectID: p.ProjectID, Code: code,
-				MeasureCode: it.MeasureCode, MeasureBorrowed: it.MeasureBorrowed,
-				Title: strings.TrimSpace(it.Title), Unit: strings.TrimSpace(it.Unit),
-				Division: it.Division, Quantity: it.Quantity, QuantityExpr: it.QuantityExpr,
-				Feature:       it.Feature,
-				PriceOverride: it.PriceOverride,
-			}
-			// 已有行：没传的字段保持原值——原表单价快照（2026-11-25 修：此前整行
-			// 重写会把 list_price 清零）、没提交挂接字段时的主定额、已归类的专业。
 			var existing *workcost.BillItem
 			var oldLinks []workcost.BillQuotaLink // 该行原有挂接：没给系数的定额沿用它的比例
 			if code != "" {
@@ -1004,17 +1077,28 @@ func (t costProjectApplyTool) Execute(_ context.Context, args json.RawMessage) (
 					}
 				}
 			}
+			// 未传字段保持原值（2026-12-09 反馈 fb1796220944969191700-9）：已有行从
+			// 现值起步，新行全零——再按本次提交逐字段覆盖。原表单价快照 / 主定额 /
+			// 已归类专业此前就按这个语义（2026-11-25 修），现在推广到全部字段。
+			item := workcost.BillItem{ProjectID: p.ProjectID, Code: code}
 			if existing != nil {
-				item.ListPrice = existing.ListPrice
-				item.QuotaCode = existing.QuotaCode
-				item.Specialty = existing.Specialty
+				item.MeasureCode, item.MeasureBorrowed = existing.MeasureCode, existing.MeasureBorrowed
+				item.Title, item.Unit = existing.Title, existing.Unit
+				item.Division, item.Quantity, item.QuantityExpr = existing.Division, existing.Quantity, existing.QuantityExpr
+				item.Feature, item.PriceOverride = existing.Feature, existing.PriceOverride
+				item.ListPrice, item.QuotaCode, item.Specialty = existing.ListPrice, existing.QuotaCode, existing.Specialty
 			}
-			if it.ListPrice != nil {
-				item.ListPrice = *it.ListPrice
-			}
-			if it.Specialty != nil {
-				item.Specialty = strings.TrimSpace(*it.Specialty)
-			}
+			item.MeasureCode = strPtrOr(it.MeasureCode, item.MeasureCode)
+			item.MeasureBorrowed = boolPtrOr(it.MeasureBorrowed, item.MeasureBorrowed)
+			item.Title = strPtrOr(it.Title, item.Title)
+			item.Unit = strPtrOr(it.Unit, item.Unit)
+			item.Division = strPtrOr(it.Division, item.Division)
+			item.Quantity = floatPtrOr(it.Quantity, item.Quantity)
+			item.QuantityExpr = strPtrOrRaw(it.QuantityExpr, item.QuantityExpr)
+			item.Feature = strPtrOrRaw(it.Feature, item.Feature)
+			item.PriceOverride = floatPtrOr(it.PriceOverride, item.PriceOverride)
+			item.ListPrice = floatPtrOr(it.ListPrice, item.ListPrice)
+			item.Specialty = strPtrOr(it.Specialty, item.Specialty)
 			links := it.linkInputs(existing, oldLinks)
 			if it.linksGiven() {
 				// 提交了挂接字段=整体替换；主定额列先写集合首项，落库后同步引用表。
@@ -1144,6 +1228,11 @@ func (t costAuditTool) Execute(_ context.Context, args json.RawMessage) (string,
 	findings := []auditFinding{}
 	add := func(code, detail string, hard bool) {
 		findings = append(findings, auditFinding{code: code, detail: detail, hard: hard})
+	}
+	// 硬检〇：项目清单 0 行（2026-12-09 反馈 fb1796284335378005200-1）——导入整批
+	// 被拒后项目落成空壳，此前 HardCount=0 看着像健康项目。
+	if len(items) == 0 {
+		add("empty_project", "项目清单 0 行——空壳项目（多半是导入被拒后只剩壳；新建尚未编制清单的项目可暂忽略本项，交付/入库前必须把清单落进来）", true)
 	}
 
 	// 硬检一/二：行级字段（终案 Grok-r3 workcost 断言表）。
@@ -1369,7 +1458,36 @@ func (t costAuditTool) Execute(_ context.Context, args json.RawMessage) (string,
 	// 数据指纹（2026-11-21 造价门实测 5.1：同轮改数据后复检，审计结果可能逐字节
 	// 相同而被上层「结果同一性去重」折叠成 cached 提示——指纹让新旧结果可分辨；
 	// 改费率/改行数必变指纹）。
-	fmt.Fprintf(&b, "数据指纹：清单 %d 行｜费率 管=%g 规=%g 利=%g 税=%g\n", len(items),
+	// 2026-12-09 补维（反馈 fb1796220944976511800-12）：此前只含行数+四费率，改完
+	// 定额挂接复检结果逐字节不变 → 折叠成 cached，提示词又规定「指纹没变不得当
+	// 复检通过」，复检通道被自己焊死。挂接条数+码串哈希、定额含量摘要（码|资源|含量
+	// 的 FNV-1a 截断）进指纹——挂接/含量一变指纹必变。
+	mountN, mountHash := 0, uint64(1469598103934665603)
+	for _, it := range items {
+		for _, c := range append([]string{it.QuotaCode}, it.QuotaCodes...) {
+			if c = strings.TrimSpace(c); c == "" {
+				continue
+			}
+			mountN++
+			for _, ch := range []byte(fmt.Sprintf("%d:%s;", it.ID, c)) {
+				mountHash = (mountHash ^ uint64(ch)) * 1099511628211
+			}
+		}
+	}
+	contentHash := uint64(1469598103934665603)
+	for _, c := range quotaOrder {
+		q := quotaCache[c]
+		if q == nil {
+			continue
+		}
+		for _, qi := range q.Items {
+			for _, ch := range []byte(fmt.Sprintf("%s|%s|%.6f;", c, strings.TrimSpace(qi.ResourceCode), qi.Quantity)) {
+				contentHash = (contentHash ^ uint64(ch)) * 1099511628211
+			}
+		}
+	}
+	fmt.Fprintf(&b, "数据指纹：清单 %d 行｜挂接 %d 条(%04x)｜定额含量摘要(%04x)｜费率 管=%g 规=%g 利=%g 税=%g\n", len(items),
+		mountN, uint16(mountHash), uint16(contentHash),
 		proj.ManagementRate, proj.RegulatoryRate, proj.ProfitRate, proj.TaxRate)
 	fmt.Fprintf(&b, "项目 #%d %s 机检回执：\n硬检 HardCount=%d（必须修复后再交付）\n", proj.ID, proj.Name, hardCount)
 	for _, f := range findings {

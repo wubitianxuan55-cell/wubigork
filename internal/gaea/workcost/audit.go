@@ -357,6 +357,12 @@ func (s *Store) AuditSpecialtyGaps(projectID int64) ([]AuditFinding, error) {
 	}
 	for _, d := range dicts {
 		if c := strings.ToUpper(strings.TrimSpace(d.Code)); c != "" {
+			// 存量脏码防御（2026-12-09 反馈 fb1796212687685090300-3）：冒占国标段位
+			// 的字典项（01=土壤修复）不参与 code_gap——add/update 已拒新增，库里
+			// 已有的不再制造错报。
+			if canon, nat := natSpecialtySegments[c]; nat && !strings.Contains(d.Name, canon) {
+				continue
+			}
 			coded[c] = d.Name
 		}
 	}

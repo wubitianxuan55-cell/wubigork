@@ -106,13 +106,20 @@ func MoveOrCopyFile(src, dst string) error {
 
 // RunProcess 带超时地运行外部命令（stderr 合并进错误信息）。
 func RunProcess(exe string, args []string, timeoutSec int) error {
+	_, err := RunProcessOut(exe, args, timeoutSec)
+	return err
+}
+
+// RunProcessOut RunProcess 且捕获 stdout（脚本回执 JSON 等）；超时/失败行为一致。
+func RunProcessOut(exe string, args []string, timeoutSec int) (string, error) {
 	cmd := exec.Command(exe, args...)
 	proc.HideWindow(cmd) // Windows: 防止弹出 cmd 黑框
-	var stderr bytes.Buffer
+	var stderr, stdout bytes.Buffer
 	cmd.Stderr = &stderr
+	cmd.Stdout = &stdout
 	done := make(chan error, 1)
 	if err := cmd.Start(); err != nil {
-		return err
+		return "", err
 	}
 	go func() { done <- cmd.Wait() }()
 	select {
@@ -122,15 +129,15 @@ func RunProcess(exe string, args []string, timeoutSec int) error {
 				// stderr 压成单行（2026-11-21 复盘 A2：多行 traceback 会被下游
 				// 按首行截断，错误只剩「Traceback (most recent call last):」冒号后
 				// 无下文——单行化让真正的失败原因留在首行内）。
-				return fmt.Errorf("%v（%s）", err, truncateFor(oneline(stderr.String()), 1500))
+				return "", fmt.Errorf("%v（%s）", err, truncateFor(oneline(stderr.String()), 1500))
 			}
-			return err
+			return "", err
 		}
-		return nil
+		return stdout.String(), nil
 	case <-time.After(time.Duration(timeoutSec) * time.Second):
 		_ = cmd.Process.Kill()
 		<-done
-		return fmt.Errorf("超时（%d 秒）", timeoutSec)
+		return "", fmt.Errorf("超时（%d 秒）", timeoutSec)
 	}
 }
 

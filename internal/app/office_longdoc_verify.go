@@ -97,9 +97,9 @@ func (longdocVerifyTool) Schema() json.RawMessage {
 "type":"object","required":["action"],
 "properties":{
   "action":{"type":"string","enum":["chapter","cross","book","ink","layout"],"description":"chapter=单章验收；cross=跨章核查；book=整册终验；ink=像素判色；layout=版面机检（空白页/墨覆盖两口径/图片有效dpi/文本越界——docx 或 pdf 输入）"},
-  "path":{"type":"string","description":"chapter：章节 md 路径"},
+  "path":{"type":"string","description":"chapter：章节 md 路径；layout：也可用它指 docx 文件（与 docx 二选一）"},
   "paths":{"type":"array","items":{"type":"string"},"description":"cross/book：md 清单（book=各章源文件，用于章标题在册与源文件完整）"},
-  "docx":{"type":"string","description":"chapter/book：对照 docx（chapter=单章导出件，book=整册）"},
+  "docx":{"type":"string","description":"chapter/book/layout：docx 输入（chapter=单章导出件，book=整册，layout=版面机检对象）"},
   "png":{"type":"string","description":"ink：doc_render 渲染出的页 PNG 路径"},
   "bands":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"top":{"type":"number"},"bottom":{"type":"number"}}},"description":"ink：水平采样条带（y 比例 0-1）；缺省 页眉/标题行/正文两段/页脚"},
   "forbidden":{"type":"array","items":{"type":"string"},"description":"禁用词（真命中计 fail；前 30 字含否定语境——不以/避免/禁止/不得等——不计）"},
@@ -132,6 +132,9 @@ func (longdocVerifyTool) ReadTarget(args json.RawMessage) (string, bool) {
 		primary = p.PNG
 	case "layout":
 		primary = p.Docx
+		if strings.TrimSpace(primary) == "" {
+			primary = p.Path // 模型按直觉给 layout 传 path：收作 docx 别名（2026-12-09 反馈 fb1796307448098503700-1，此前被报成 path access denied）
+		}
 	}
 	if strings.TrimSpace(primary) == "" {
 		return "", false
@@ -171,7 +174,10 @@ func (t longdocVerifyTool) Execute(ctx context.Context, args json.RawMessage) (s
 		return t.runInk(&p)
 	case "layout":
 		if strings.TrimSpace(p.Docx) == "" {
-			return "", fmt.Errorf("layout 门需要 docx 或 pdf（整册文件路径）")
+			p.Docx = p.Path // path 别名与 ReadTarget 同口径
+		}
+		if strings.TrimSpace(p.Docx) == "" {
+			return "", fmt.Errorf("layout 门需要 docx=<docx 文件路径>（工作区内相对/绝对路径均可；path= 也收）")
 		}
 		return t.runLayout(ctx, &p)
 	default:

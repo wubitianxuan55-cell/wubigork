@@ -257,6 +257,34 @@ FROM gf_dicts WHERE 1=1`
 	return out, rows.Err()
 }
 
+// natSpecialtySegments 国标清单编码前两位的专业段（GB 50500/50854）。专业字典项
+// 的 code 只在名字与国标专名相符时才能占用段位——「土壤修复 code=01」冒占了
+// 01=房屋建筑与装饰，code_gap 会把 01xxxx 的房屋建筑清单错报成专业不符
+// （2026-12-09 反馈 fb1796212687685090300-3）。
+var natSpecialtySegments = map[string]string{
+	"01": "房屋建筑与装饰", "02": "仿古建筑", "03": "通用安装", "04": "市政",
+	"05": "园林绿化", "06": "矿山", "07": "构筑物", "08": "城市轨道交通", "09": "爆破",
+}
+
+// checkSpecialtyCode 专业字典标准代码校验：撞国标段位的 code 只能配该段的国标专名
+// （04=市政 合法；01=土壤修复 拒收）。非两位数字码（字母码等）不在此约束内。
+func checkSpecialtyCode(name, code string) error {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	if len(code) != 2 {
+		return nil
+	}
+	for i := 0; i < len(code); i++ {
+		if code[i] < '0' || code[i] > '9' {
+			return nil
+		}
+	}
+	if canon, nat := natSpecialtySegments[code]; nat && !strings.Contains(name, canon) {
+		return fmt.Errorf("专业「%s」不能用标准代码 %s——那是国标专业段「%s」的段位，占用了它 cost_audit 的 code_gap 会把 %sxxxx 的清单错报成本专业。换个不冲突的代码，或留空（专业字典的 code 只在要与国标编码段核对时才填）",
+			name, code, canon, code)
+	}
+	return nil
+}
+
 // DictAdd 新增一条字典项（已存在=幂等返回）。name 必须非空，kind 必须受支持。
 // 地区只收省级行政区（不能下分）：门口归一成省级全称再入库。
 func (s *Store) DictAdd(item DictItem) error {
@@ -285,6 +313,11 @@ func (s *Store) DictAdd(item DictItem) error {
 		}
 		if item.Parent == item.Name {
 			return fmt.Errorf("检索别名「%s」和它对应的标准说法不能是同一个词", item.Name)
+		}
+	}
+	if item.Kind == DictSpecialty {
+		if err := checkSpecialtyCode(item.Name, item.Code); err != nil {
+			return err
 		}
 	}
 	if item.Level <= 0 {
@@ -331,6 +364,15 @@ func (s *Store) DictUpdate(kind, name, rename, parent, code string, sort int, no
 			return nil, err
 		} else if ok {
 			return nil, fmt.Errorf("%s字典里已有「%s」，不能重名", DictKindLabel[kind], rename)
+		}
+	}
+	if kind == DictSpecialty {
+		finalName := name
+		if rename != "" && rename != name {
+			finalName = rename
+		}
+		if err := checkSpecialtyCode(finalName, code); err != nil {
+			return nil, err
 		}
 	}
 	tx, err := s.db.Begin()

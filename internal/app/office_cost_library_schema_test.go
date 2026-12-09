@@ -150,7 +150,10 @@ func TestCostLibraryContractRidesReceipts(t *testing.T) {
 // 8541，预算留一成余量。超了=有人把行级字段又写回了常驻面。
 // 2026-11-27 载荷走文件（AI 反馈 #9）：resources_file / quotas_file / bills_file /
 // export 四个常驻参数实测 9426，预算抬到 9700——行级字段仍只在回执契约里。
-const clResidentBudget = 9700
+// 2026-12-09 AI 反馈（fb1796210493138138600-1 / fb1796212782776772300-5）：measure
+// 对象此前不在任何 schema 面，模型发不进来、measure_add 恒失败——顶层参数进常驻
+// 面（压缩写法），实测 10040，预算抬到 10500。行级字段仍不许回流。
+const clResidentBudget = 10500
 
 func TestCostLibraryResidentSchemaBudget(t *testing.T) {
 	n := utf8.RuneCountInString(string(costLibraryResidentSchema()))

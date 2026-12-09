@@ -122,11 +122,15 @@ func (a *App) GaeaXlsxApplyEdit(rel, opsJSON string) (XlsxEditResult, error) {
 		return XlsxEditResult{}, fmt.Errorf("文件不存在：%s", rel)
 	}
 	if strings.TrimSpace(opsJSON) == "" {
-		return XlsxEditResult{}, fmt.Errorf("操作集为空，请重新规划")
+		return XlsxEditResult{}, fmt.Errorf("操作集为空，请重新规划（顶层参数 ops_json：JSON 数组的字符串形态；传 ops 也可以）")
 	}
 	var ops []xlsxedit.Op
-	if err := json.Unmarshal([]byte(opsJSON), &ops); err != nil || len(ops) == 0 {
-		return XlsxEditResult{}, fmt.Errorf("操作集无效，请重新规划")
+	if uerr := json.Unmarshal([]byte(opsJSON), &ops); uerr != nil || len(ops) == 0 {
+		detail := "0 条操作"
+		if uerr != nil {
+			detail = uerr.Error()
+		}
+		return XlsxEditResult{}, fmt.Errorf("操作集无效，请重新规划（每个 op 需要 type+sheet 等，契约见工具描述；解析=%s）", detail)
 	}
 
 	// v4.1b：应用前整文件基线快照（Verifier 通道 B / 回滚原料）。

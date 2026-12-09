@@ -2,6 +2,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gaea/gaea/internal/gaea/fileutil"
@@ -165,9 +167,24 @@ func execMoveFile(src, dst string) ExecResult {
 		return ExecResult{Success: false, Action: "move_file", Error: err.Error()}
 	}
 	if err := os.Rename(src, dst); err != nil {
-		return ExecResult{Success: false, Action: "move_file", Error: err.Error()}
+		return ExecResult{Success: false, Action: "move_file", Error: err.Error() + occupiedHint(err)}
 	}
 	return ExecResult{Success: true, Action: "move_file", Path: dst, Summary: fmt.Sprintf("moved %s → %s", filepath.Base(src), dst)}
+}
+
+// occupiedHint Windows 共享/锁冲突（ERROR_SHARING_VIOLATION=32、ERROR_LOCK_VIOLATION=33，
+// 字面量比较：syscall 常量只在 windows 构建有）时附的处置提示——与 agent 面
+// move_file（internal/gaea/tool/builtin/movefile.go）同口径。2026-12-09 反馈
+// fb1796030419783510000-4：本面此前裸透传 OS 原话（「process cannot access」），
+// 模型只能另起新名；提示给三条出路（关闭重试 / office_edit 协同 / 另存新名）。
+func occupiedHint(err error) string {
+	if runtime.GOOS != "windows" || err == nil {
+		return ""
+	}
+	if errors.Is(err, syscall.Errno(32)) || errors.Is(err, syscall.Errno(33)) {
+		return "——文件正被占用（多半是你在 WPS/Excel 里开着它）：关掉后重试；要在开着的情况下改内容，走 office_edit 实时编辑；关不掉就另存新名交付，并在交付说明里点明哪份是最新"
+	}
+	return ""
 }
 
 func execCreateDir(path string) ExecResult {

@@ -112,7 +112,7 @@ func TestExportDocxNotesSkipsUnsupportedFlags(t *testing.T) {
 	defer func() { ga.cfg = oldCfg }() // 全局态必须归还（隔离并行用例）
 
 	out := filepath.Join(ws, "报告.docx")
-	note, err := exportDocxNotes(ExportDeliverableInput{
+	note, _, err := exportDocxNotes(ExportDeliverableInput{
 		Markdown:         "# 第一章 概述\n\n正文。\n",
 		Template:         "标书",
 		Cover:            true,
@@ -156,7 +156,7 @@ func TestExportDocxNotesSkipsUnsupportedFlags(t *testing.T) {
 	writeFakeDocxScript(t, ws2, fakeCurrentCreateDocx())
 	ga.cfg = &gaeaConfig.Config{Workspace: ws2}
 	out2 := filepath.Join(ws2, "报告.docx")
-	note, err = exportDocxNotes(ExportDeliverableInput{
+	note, _, err = exportDocxNotes(ExportDeliverableInput{
 		Markdown: "# t\n\nx\n", Template: "标书", Subtitle: "副标题", TocEntries: []ExportTocEntry{{Text: "t", Level: 1, Page: "1"}},
 	}, "标题", out2)
 	if err != nil {

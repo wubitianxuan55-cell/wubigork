@@ -158,7 +158,10 @@ var officeFaceBudget = map[string]officeFaceBudgetEntry{
 	// cost 29500→30000（2026-12-04 补账）：11-30 太化南厂反馈批（1b628dc7 xlsx
 	// 健康体检 + 5f51e7ab clone_rows 按块克隆）给通用 xlsx 件加了审计与克隆描述，
 	// cost 档实测 29667，当批打包未跑 app 全量漏抬；按口径取整进 29750 再留一档。
-	OfficeRunModeCost: {Tools: 66, Chars: 30000},
+	// cost 30000→30500（2026-12-09 AI 反馈批）：cost_library 常驻面增 measure
+	// 对象（此前不在任何 schema 面，measure_add 恒失败；fb1796210493138138600-1），
+	// 压缩写法后实测 30038，按口径上取整。
+	OfficeRunModeCost: {Tools: 66, Chars: 30500},
 	// proposal 21000→21250（2026-11-27 沿江包1 复盘批）：md_validate 增硬伤/提示
 	// 分级与 baseline 基线差集，compact 描述净增 15 字符，实测 21265 后按口径上取整。
 	// proposal 21500→21750（2026-11-27 晚 AI 反馈批）：read_file 字节窗口、

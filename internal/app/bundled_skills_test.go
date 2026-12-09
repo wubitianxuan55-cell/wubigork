@@ -172,7 +172,7 @@ func TestExportDocxBundledScriptEmbedsRelativeImages(t *testing.T) {
 	writeTestPNG(t, filepath.Join(imgDir, "图一.png"), 605, 340)
 	out := filepath.Join(imgDir, "成册.docx")
 	md := "# 一、测试\n\n正文。\n\n![](测试输出/图一.png)\n\n图 1-1 测试图\n"
-	note, err := exportDocxNotes(ExportDeliverableInput{Markdown: md, Template: "通用"}, "测试", out)
+	note, _, err := exportDocxNotes(ExportDeliverableInput{Markdown: md, Template: "通用"}, "测试", out)
 	if err != nil {
 		if msg := err.Error(); strings.Contains(msg, "executable file not found") || strings.Contains(msg, "python-docx") || strings.Contains(msg, "No module named") {
 			t.Skipf("python 链不可用：%v", err)
@@ -187,7 +187,7 @@ func TestExportDocxBundledScriptEmbedsRelativeImages(t *testing.T) {
 	}
 	// 不存在的图：整单拒绝导出（A3 硬失败闸），不留「图片加载失败」字面量
 	bad := filepath.Join(imgDir, "缺图.docx")
-	_, err = exportDocxNotes(ExportDeliverableInput{Markdown: "# t\n\n![](测试输出/不存在.png)\n", Template: "通用"}, "t", bad)
+	_, _, err = exportDocxNotes(ExportDeliverableInput{Markdown: "# t\n\n![](测试输出/不存在.png)\n", Template: "通用"}, "t", bad)
 	if err == nil || !strings.Contains(err.Error(), "图片加载失败") {
 		t.Errorf("缺图应拒绝导出并点名原因，got %v", err)
 	}

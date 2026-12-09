@@ -31,7 +31,7 @@ type docRender struct{ workDir string }
 func (docRender) Name() string { return "doc_render" }
 
 func (docRender) Description() string {
-	return "把文档渲染成页 PNG（只读，不修改原文件）：docx/pptx/xlsx/pdf 经 LibreOffice+poppler 渲染，返回 PNG 路径列表供 vision 工具/视觉验收使用，并返回 total_pages（文档总页数——核对页数直接用它，勿另写脚本）。pages 支持 \"3\" 或 \"2-5\"（1-based 连续区间）。需要本机已装 LibreOffice 与 poppler，未装会如实报错。"
+	return "把文档渲染成页 PNG（只读，不修改原文件）：docx/pptx/xlsx/pdf 经 LibreOffice+poppler 渲染，返回 PNG 路径列表供 vision 工具/视觉验收使用，并返回 total_pages（文档总页数——核对页数直接用它，勿另写脚本）。回执带 page_index（每页开头文字摘要——按内容选页直接查索引，不必逐页 vision 猜；扫描件无文字层时无此项）。pages 支持 \"3\" 或 \"2-5\"（1-based 连续区间）。需要本机已装 LibreOffice 与 poppler，未装会如实报错。"
 }
 
 func (docRender) Schema() json.RawMessage {
@@ -171,6 +171,42 @@ func (d docRender) Execute(ctx context.Context, args json.RawMessage) (string, e
 	} else {
 		resp["note"] = "total_pages 未知（本机无 pdfinfo 且指定了页区间）；不传 pages 全档渲染即可得总页数"
 	}
+	// 每页内容索引（2026-12-09 反馈 fb1796284340323875500-3：vision 核对页码
+	// 靠猜，一次任务多烧 2~3 次调用）。pdftotext 可用且文档有文字层时给每页
+	// 开头摘要；扫描件无文字层则省略，不阻断渲染交付。
+	if idx := docRenderPageIndex(pdfPath); idx != nil {
+		resp["page_index"] = idx
+	}
 	out, _ := json.Marshal(resp)
 	return string(out), nil
+}
+
+// docRenderPageIndex doc_render 回执的 page_index：pdftotext 逐页文本取每页
+// 开头 48 字（空白归一）。扫描件（无文字层）或 pdftotext 不可用时返回 nil；
+// 页码恒为 1-based 全档页号，与 PNG 命名 page-N.png 对齐。
+func docRenderPageIndex(pdfPath string) []map[string]any {
+	pages, err := docmd.PDFPageTexts(pdfPath)
+	if err != nil || len(pages) == 0 || len(pages) > 400 {
+		return nil
+	}
+	idx := make([]map[string]any, 0, len(pages))
+	hasText := false
+	for i, pg := range pages {
+		fields := strings.Fields(pg)
+		if len(fields) == 0 {
+			idx = append(idx, map[string]any{"page": i + 1, "head": ""}) // 空白页保号
+			continue
+		}
+		hasText = true
+		head := strings.Join(fields, " ")
+		runes := []rune(head)
+		if len(runes) > 48 {
+			head = string(runes[:48]) + "…"
+		}
+		idx = append(idx, map[string]any{"page": i + 1, "head": head})
+	}
+	if !hasText {
+		return nil
+	}
+	return idx
 }

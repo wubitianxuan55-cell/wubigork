@@ -62,12 +62,17 @@ func (costLibraryTool) loadPayloadFiles(p *costLibraryArgs) error {
 		if strings.TrimSpace(p.ClassifyFile) == "" {
 			return nil
 		}
-		if p.Classify != nil {
-			// 两者都给：以 classify 对象为准（契约如此），但要在回执里说清文件没读——
-			// 否则模型以为自己传的是文件，把对象里的错当成文件没生效（2026-12-01 025B）。
+		if p.Classify != nil && !clClassifyPlanEmpty(p.Classify) {
+			// 两者都给且对象非空：以 classify 对象为准（契约如此），但要在回执里说清
+			// 文件没读——否则模型以为自己传的是文件，把对象里的错当成文件没生效
+			// （2026-12-01 025B）。
 			p.FileNote = fmt.Sprintf("classify 对象（classify_file=%s 也给了，未读取——两者只给一个；都给以对象为准）", strings.TrimSpace(p.ClassifyFile))
 			return nil
 		}
+		// 对象是 {} 空壳（模型常拿它当「参数占位」好让顶层 classify_file 过闸）：
+		// 视同没给，文件才是真载荷——此前空壳把文件顶掉、报「classify 四组都是空的」，
+		// FileNote 又不进错误文本，模型看不到解释（2026-12-09 反馈 fb1796120982591201400-1）。
+		p.Classify = nil
 		rows, shown, err := clReadPayloadObject(p.ClassifyFile)
 		if err != nil {
 			return err
@@ -105,6 +110,11 @@ func (costLibraryTool) loadPayloadFiles(p *costLibraryArgs) error {
 		p.FileNote = fmt.Sprintf("classify 读自 %s；", shown)
 	}
 	return nil
+}
+
+// clClassifyPlanEmpty classify 四组全空（{} 占位对象）。
+func clClassifyPlanEmpty(plan *workcost.ClassifyPlan) bool {
+	return len(plan.Projects) == 0 && len(plan.Bills) == 0 && len(plan.Quotas) == 0 && len(plan.Resources) == 0
 }
 
 // clMarkFromFile 记下哪一组是文件读来的（单批上限放宽到 clFileMaxRows）。

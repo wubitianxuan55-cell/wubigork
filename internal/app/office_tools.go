@@ -165,6 +165,9 @@ func (t officeGenerateTool) Execute(_ context.Context, args json.RawMessage) (st
 		fmt.Sprintf("format=%s size=%d bytes；落点=%s", res.Format, res.Size, res.Path),
 		"", "")
 	receipt := fmt.Sprintf("已生成 %s：%s（%d bytes）。声明路径与实际落点一致；可用 doc_render 预览，交付面板可复核。", res.Format, res.Path, res.Size)
+	if res.ImagesKnown {
+		receipt += fmt.Sprintf("\n内嵌图片 %d 张（重开核验；原文图引有几处就应对上几处——图没进去会整单拒绝，不会有占位文本）。", res.Images)
+	}
 	if degrade != "" {
 		receipt += "\n⚠ " + degrade
 	}
@@ -369,7 +372,8 @@ func (t officeXlsxApplyTool) Schema() json.RawMessage {
     "path":{"type":"string","description":"目标 .xlsx 工作区相对路径"},
     "ops_json":{"type":"string","description":"操作集 JSON 数组，如 [{\"sheet\":\"Sheet1\",\"target\":\"B2\",\"type\":\"set_value\",\"value\":42}]；" +
       "支持 set_value/set_formula/fill_range/transform/replace/split_column/clean（remove/noSpaces/map/to）/set_style/merge_cells/unmerge_cells/set_col_width/" +
-      "fill_blanks/remove_duplicates/delete_rows/insert_rows/insert_columns/delete_columns/sort/add_column/copy_range/clear_where/clone_rows（row/blockRows/count/parentRow；详见工具描述）"}
+      "fill_blanks/remove_duplicates/delete_rows/insert_rows/insert_columns/delete_columns/sort/add_column/copy_range/clear_where/clone_rows（row/blockRows/count/parentRow；详见工具描述）。" +
+      "别名 ops：直接传 JSON 数组或字符串都收（2026-12-09 反馈 fb1796284335379570100-2：只传 ops 曾被静默忽略报「操作集为空」）"}
   }
 }`)
 }
@@ -380,13 +384,25 @@ func (t officeXlsxApplyTool) WritePaths(args json.RawMessage) ([]string, error) 
 
 func (t officeXlsxApplyTool) Execute(_ context.Context, args json.RawMessage) (string, error) {
 	var in struct {
-		Path    string `json:"path"`
-		OpsJSON string `json:"ops_json"`
+		Path    string          `json:"path"`
+		OpsJSON string          `json:"ops_json"`
+		Ops     json.RawMessage `json:"ops"`
 	}
 	if err := json.Unmarshal(args, &in); err != nil {
 		return "", fmt.Errorf("xlsx_apply 参数解析失败: %w", err)
 	}
-	res, err := t.a.GaeaXlsxApplyEdit(in.Path, in.OpsJSON)
+	opsJSON := in.OpsJSON
+	if strings.TrimSpace(opsJSON) == "" && len(in.Ops) > 0 {
+		// ops 别名（2026-12-09 反馈 fb1796284335379570100-2 / fb1796124251929778900-2）：
+		// 模型按直觉传 ops，此前是未知键被静默忽略、ops_json 空串误报「操作集为空」。
+		var s string
+		if json.Unmarshal(in.Ops, &s) == nil {
+			opsJSON = s // ops 传成了 JSON 字符串
+		} else {
+			opsJSON = string(in.Ops) // ops 直接是 JSON 数组
+		}
+	}
+	res, err := t.a.GaeaXlsxApplyEdit(in.Path, opsJSON)
 	if err != nil {
 		return "", err
 	}

@@ -55,6 +55,11 @@ type ExportDeliverableResult struct {
 	Name   string `json:"name"`
 	Format string `json:"format"`
 	Size   int64  `json:"size"`
+	// Images docx：重开核验的内嵌图片数（create_docx.py 收尾回执）。ImagesKnown
+	// =脚本回执解析成功——office_generate 回执拿它做图引对账（2026-12-09 反馈
+	// fb1796301578841368900-1：回执此前只有 bytes，图片丢没丢看不出来）。
+	Images      int  `json:"images,omitempty"`
+	ImagesKnown bool `json:"imagesKnown,omitempty"`
 }
 
 // ExportTocEntry 静态目录条目（P0-2：页码由渲染实测回填，占位「—」）。
@@ -138,17 +143,19 @@ func (a *App) gaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverabl
 	}
 
 	degrade := ""
+	var docxImages, docxImagesKnown = -1, false
 	switch format {
 	case "md":
 		if err := os.WriteFile(outPath, []byte(in.Markdown), 0o644); err != nil {
 			return ExportDeliverableResult{}, "", err
 		}
 	case "docx":
-		note, err := exportDocxNotes(in, title, outPath)
+		note, images, err := exportDocxNotes(in, title, outPath)
 		if err != nil {
 			return ExportDeliverableResult{}, "", err
 		}
 		degrade = note
+		docxImages, docxImagesKnown = images, images >= 0
 	case "pptx":
 		if err := exportPptx(in, title, outPath); err != nil {
 			return ExportDeliverableResult{}, "", err
@@ -170,10 +177,12 @@ func (a *App) gaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverabl
 	}
 	rel, _ := filepath.Rel(gaeaCwd(), outPath)
 	return ExportDeliverableResult{
-		Path:   filepath.ToSlash(rel),
-		Name:   filepath.Base(outPath),
-		Format: format,
-		Size:   info.Size(),
+		Path:        filepath.ToSlash(rel),
+		Name:        filepath.Base(outPath),
+		Format:      format,
+		Size:        info.Size(),
+		Images:      docxImages,
+		ImagesKnown: docxImagesKnown,
 	}, degrade, nil
 }
 
@@ -214,7 +223,7 @@ func docxTemplateAllowed(name string) bool {
 
 // exportDocx 经 create_docx.py（python-docx）从 Markdown 排版 Word。
 func exportDocx(in ExportDeliverableInput, title, outPath string) error {
-	_, err := exportDocxNotes(in, title, outPath)
+	_, _, err := exportDocxNotes(in, title, outPath)
 	return err
 }
 
@@ -224,10 +233,10 @@ func officeCreateDocxScript() string { return findSkillScript("docx", "scripts",
 // exportDocxNotes 同 exportDocx，并返回降级备注（空串=没降级）：本机脚本不支持的
 // 扩展参数不发——发了就是 argparse 报错整单失败（2026-11-28 黄甲反馈：封面参数
 // 让 longdoc_build 硬失败，目录两遍法 pass-1 报错后回落成空 TOC 域）。
-func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, error) {
+func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, int, error) {
 	script := officeCreateDocxScript()
 	if script == "" {
-		return "", fmt.Errorf("未找到 create_docx.py（.gaea/skills/docx/scripts）")
+		return "", -1, fmt.Errorf("未找到 create_docx.py（.gaea/skills/docx/scripts）")
 	}
 	// 中间 md 用随机临时名（2026-11-21 复盘 A1/A2：旧实现落 <输出stem>.md 再删，
 	// 输出名与章节源 md 同 stem 时先覆写后删除，源文件 11 次丢失——中间文件只许
@@ -237,17 +246,17 @@ func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, 
 	// 并不成立）。
 	tmp, err := os.CreateTemp(filepath.Dir(outPath), ".gaea-tmp-md-*.md")
 	if err != nil {
-		return "", err
+		return "", -1, err
 	}
 	mdPath := tmp.Name()
 	if _, err := tmp.Write([]byte(in.Markdown)); err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(mdPath)
-		return "", err
+		return "", -1, err
 	}
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(mdPath)
-		return "", err
+		return "", -1, err
 	}
 	defer func() { _ = os.Remove(mdPath) }()
 
@@ -288,21 +297,21 @@ func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, 
 	if len(in.TocEntries) > 0 && want("--toc-spec") {
 		spec, serr := json.Marshal(in.TocEntries)
 		if serr != nil {
-			return "", serr
+			return "", -1, serr
 		}
 		tocTmp, terr := os.CreateTemp(filepath.Dir(outPath), ".gaea-tmp-toc-*.json")
 		if terr != nil {
-			return "", terr
+			return "", -1, terr
 		}
 		tocPath := tocTmp.Name()
 		if _, werr := tocTmp.Write(spec); werr != nil {
 			_ = tocTmp.Close()
 			_ = os.Remove(tocPath)
-			return "", werr
+			return "", -1, werr
 		}
 		if cerr := tocTmp.Close(); cerr != nil {
 			_ = os.Remove(tocPath)
-			return "", cerr
+			return "", -1, cerr
 		}
 		defer func() { _ = os.Remove(tocPath) }()
 		args = append(args, "--toc-spec", tocPath)
@@ -323,10 +332,36 @@ func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, 
 	if docxScriptSupports(script, "--base-dir") && gaeaCwd() != "" {
 		args = append(args, "--base-dir", gaeaCwd())
 	}
-	if err := runPython(args, 120); err != nil {
-		return "", fmt.Errorf("Word 导出失败: %w", err)
+	// 300s：整册（>6 万字 + 几十图几十表）python-docx 生成曾实测贴着 120s 超时
+	// 四连败（2026-12-09 反馈 fb1795953297340458800-1，同一 manifest 前日成功）；
+	// 本链是 python 子进程不是 Word COM，不存在「冷启动」一说，纯粹是大文档慢。
+	out, err := runPythonOut(args, 300)
+	if err != nil {
+		return "", -1, fmt.Errorf("Word 导出失败（python-docx 生成阶段）: %w", err)
 	}
-	return docxScriptDegradeNote(script, skipped), nil
+	// 脚本收尾回执 JSON 里的 images = 重开文件核验的内嵌图片数——office_generate
+	// 回执拿它做「原文图引 ↔ 内嵌」对账（2026-12-09 反馈 fb1796301578841368900-1：
+	// 此前回执只有 bytes，图片丢没丢看不出来）。
+	return docxScriptDegradeNote(script, skipped), docxScriptImages(out), nil
+}
+
+// docxScriptImages 从 create_docx.py 的 stdout 末行 JSON 里取 images（重开核验的
+// inline_shapes 数）；解析不出 = -1（不阻塞交付）。
+func docxScriptImages(stdout string) int {
+	for _, line := range strings.Split(strings.TrimSpace(stdout), "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "{") {
+			continue
+		}
+		var receipt struct {
+			OK     bool `json:"ok"`
+			Images int  `json:"images"`
+		}
+		if json.Unmarshal([]byte(line), &receipt) == nil && receipt.OK {
+			return receipt.Images
+		}
+	}
+	return -1
 }
 
 // builtinDocxTemplateName 给只认内置模板名的旧脚本用的模板名：登记的格式模板名
@@ -368,8 +403,8 @@ func exportPptx(in ExportDeliverableInput, title, outPath string) error {
 		return err
 	}
 	defer func() { _ = os.Remove(specPath) }()
-	if err := runPython([]string{script, specPath, outPath}, 120); err != nil {
-		return fmt.Errorf("PPT 导出失败: %w", err)
+	if err := runPython([]string{script, specPath, outPath}, 300); err != nil {
+		return fmt.Errorf("PPT 导出失败（python-pptx 生成阶段）: %w", err)
 	}
 	return nil
 }

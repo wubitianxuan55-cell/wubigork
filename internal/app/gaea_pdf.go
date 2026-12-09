@@ -149,5 +149,11 @@ func convertToPdfFile(src, outPath string) error { return docmd.ConvertToPdfFile
 func findSoffice() string { return docmd.FindSoffice() }
 
 func runProcess(exe string, args []string, timeoutSec int) error {
-	return docmd.RunProcess(exe, args, timeoutSec)
+	_, err := runProcessOut(exe, args, timeoutSec)
+	return err
+}
+
+// runProcessOut 带 stdout 捕获的外部命令（docx 脚本回执 JSON 用）。
+func runProcessOut(exe string, args []string, timeoutSec int) (string, error) {
+	return docmd.RunProcessOut(exe, args, timeoutSec)
 }

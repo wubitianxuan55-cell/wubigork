@@ -92,7 +92,7 @@ const (
 	echartOptionMaxBytes = 128 << 10 // option 字节上限：守卫预算外的宿主闸（上游渲染器为最终权威）
 	echartMinSize        = 200
 	echartMaxSize        = 4096
-	echartRenderTimeout  = 60 * time.Second // 前端装载 echarts（首次 ~1MB fetch）+ 渲染的宽裕窗口
+	echartRenderTimeout  = 120 * time.Second // 前端装载 echarts（首次 ~1MB fetch）+ 渲染的宽裕窗口；60s 曾被壳冷启动+首渲吃满四连败（2026-12-09 反馈 fb1796304263888033600-1）
 	echartsAssetPath     = "/genui-assets/echarts-full.js"
 
 	// 文档契约缺省：画布按 96dpi 一比一落纸，605px≈A4 版心宽 16cm，ECharts
