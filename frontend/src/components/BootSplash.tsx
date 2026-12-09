@@ -1,251 +1,145 @@
 /**
- * BootSplash — gaea startup sequence.
+ * BootSplash — clean launch film plus a resolution-independent HUD.
  *
- * Two generated plates (orbit sunrise → alpine valley) carry the cinematic look. A WebGL2
- * layer gives them life — camera push, a dive through the sunrise, breathing bloom, twinkles,
- * lake ripples, city lights, mist, an orbital comet — and draws the glass mark. The wordmark,
- * taglines, status, progress and the startup controls are DOM on top, so they stay crisp at
- * any resolution. Without WebGL2 the same plates simply cross-fade; the voice timeline, ESC
- * skip and the sound control behave identically either way.
+ * The MP4 contains scene motion only. Logo, brand copy, status and progress are DOM/CSS,
+ * so they stay crisp at the window's native resolution instead of being compressed into
+ * the video and rescaled. Assets resolve through the boot-pack plugin (/boot/* route):
+ * the manifest names the active pack's files and the HUD clock (--bs-run) follows the
+ * film's own duration, so any pack plays correctly.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { app } from '../gaea/lib/bridge'
 import { useT } from '../gaea/lib/i18n'
-import {
-  BOOT_FINISH_S,
-  BOOT_MOTION_FULL,
-  BOOT_MOTION_REDUCED,
-  BOOT_SCENE_AT_S,
-  EXIT_MS,
-  REDUCED_EXIT_MS,
-  SKIP_EXIT_MS,
-  bootHudAt,
-  bootPose,
-  bootProgressAt,
-} from './boot/bootScene'
-import { createBootRenderer } from './boot/bootRenderer'
-import type { BootHud, BootPose } from './boot/bootScene'
-import type { BootPlateSource, BootRenderer } from './boot/bootRenderer'
+import type { BootPackManifestView } from '../gaea/lib/types'
+import { applyHudFrame } from './bootHud'
 import './boot-splash.css'
 
-const BOOT_STEPS = [{ key: 'boot.stepCore' }, { key: 'boot.stepReady' }] as const
-const FINISH_GUARD_MS = BOOT_FINISH_S * 1000 + 300
-/** Grace after the voice's own length before the guard closes the sequence. */
-const VOICE_GUARD_MS = 300
-/** If autoplay is unavailable the same timeline starts after this load grace period. */
-const TIMELINE_FALLBACK_MS = 450
-
-/** index.html paints a blurred thumbnail before the bundle loads; it leaves once the plate is sharp. */
 const STATIC_SPLASH_ID = 'boot-splash'
 const STATIC_HANDOFF_MS = 300
-const STATIC_HANDOFF_GUARD_MS = 3000
+// Rewind lead before the baked voice line (manifest voiceAt) when autoplay was
+// blocked, so the ritual always plays whole instead of starting mid-word.
+const VOICE_LEAD_S = 0.15
+const VIDEO_GUARD_MS = 7000
+const EXIT_MS = 440
+const SKIP_EXIT_MS = 240
+// 注：不读 prefers-reduced-motion——开机成片是用户选定的品牌仪式，系统「关闭
+// 动画」的辅助选项吞不掉它（本机实测关着动画，曾因此永远只出静态帧）。
+// 想跳过的用户有 ESC / 跳过按钮；想静音的有声音开关。
 
-const MARK_SRC = '/boot/mark.webp'
-const PLATES = ['/boot/plate-orbit.avif', '/boot/plate-valley.avif'] as const
-const VOICE_SRC = '/boot-gaea-voice-selected.wav'
-/** Brand copy of the approved key art. */
-const MOTTO = 'SMARTER · FASTER · TOGETHER'
-const TAGLINES = ['YOUR INTELLIGENT WORK ASSISTANT', 'EMPOWER YOUR INTELLIGENCE'] as const
+// Builtin pack defaults; /boot/manifest.json refines these for the active pack.
+const DEFAULT_ASSETS: BootPackManifestView = {
+  video: '/boot/video.mp4',
+  poster: '/boot/poster.jpg',
+  mark: '/boot/mark.png',
+  score: '/boot/score.wav',
+  voiceAt: 2.0,
+}
 
 type AudioState = 'starting' | 'live' | 'blocked' | 'muted' | 'unavailable'
 
-const detectReducedMotion = (): boolean =>
-  typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false
-
-/** Device pixels to draw at: native resolution, capped at 4K on the long edge. */
-function targetSize(el: HTMLElement): [number, number] {
-  const ratio = Math.min(window.devicePixelRatio || 1, 2)
-  const w = el.clientWidth * ratio
-  const h = el.clientHeight * ratio
-  const cap = Math.min(1, 3840 / Math.max(w, h, 1))
-  return [Math.max(2, Math.round(w * cap)), Math.max(2, Math.round(h * cap))]
-}
-
-/** Reads an `r, g, b` custom property (0–255) so no colour lives in this file. */
-function readRgb(el: HTMLElement, name: string, fallback: string): [number, number, number] {
-  const parts = (getComputedStyle(el).getPropertyValue(name).trim() || fallback)
-    .split(',')
-    .map((part) => Number.parseFloat(part))
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return [0.2, 0.9, 0.86]
-  return [parts[0] / 255, parts[1] / 255, parts[2] / 255]
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error(`boot asset failed to load: ${src}`))
-    img.src = src
-  })
-}
-
-/** Plates ship at 4K. */
-const PLATE_WIDTH = 3840
-const PLATE_HEIGHT = 2160
-/** Never decode below 720p, whatever a broken measurement says. */
-const MIN_PLATE_EDGE = 1280
-
-/**
- * Decodes a plate off the main thread and scales it to what the window can show: a 1080p window
- * never pays for 4K pixels (and samples mip level 0, so it stays sharp), a 4K window gets all of them.
- */
-async function loadPlate(src: string, maxEdge: number): Promise<BootPlateSource> {
-  if (typeof createImageBitmap === 'function' && typeof fetch === 'function') {
-    try {
-      const blob = await (await fetch(src)).blob()
-      const ratio = Math.min(1, Math.max(MIN_PLATE_EDGE, maxEdge) / PLATE_WIDTH)
-      return await createImageBitmap(blob, {
-        resizeWidth: Math.round(PLATE_WIDTH * ratio),
-        resizeHeight: Math.round(PLATE_HEIGHT * ratio),
-        resizeQuality: 'high',
-      })
-    } catch {
-      /* fall through to the plain image path */
-    }
+// 成片失败对用户表现为「开机动画被跳过」，必须可在 gaea.log 里取证
+// （video onError / play 拒绝 / manifest 失败都落一条；非壳环境静默）。
+const logBootDiag = (message: string): void => {
+  try {
+    void app.LogFrontendError(message).catch(() => {})
+  } catch {
+    /* 非壳环境（浏览器 dev/测试）无绑定 */
   }
-  return loadImage(src)
-}
-
-/** Frees a decoded plate once its pixels live on the GPU. */
-function releaseSource(source: BootPlateSource): void {
-  const bitmap = source as ImageBitmap
-  if (typeof bitmap.close === 'function') bitmap.close()
-}
-
-/** rAF when the platform has it, a 16ms timer otherwise. */
-function scheduleFrame(fn: () => void): number {
-  return typeof window.requestAnimationFrame === 'function'
-    ? window.requestAnimationFrame(fn)
-    : window.setTimeout(fn, 16)
-}
-function cancelFrame(id: number): void {
-  if (!id) return
-  if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(id)
-  else window.clearTimeout(id)
-}
-
-/** True while the voice element is actually playing (a rejected autoplay or a test DOM never is). */
-function isVoiceClock(voice: HTMLAudioElement): boolean {
-  return !voice.paused && !voice.ended && voice.readyState >= 2 && voice.duration > 0
 }
 
 const BootSplashSequence: React.FC<{ onGone: () => void }> = ({ onGone }) => {
   const t = useT()
-  const [scene, setScene] = useState(0)
   const [leaving, setLeaving] = useState(false)
-  const [live, setLive] = useState(false)
-  const [muted, setMuted] = useState(false)
+  const [running, setRunning] = useState(false)
+  const [runId, setRunId] = useState(0)
   const [audioState, setAudioState] = useState<AudioState>('starting')
-  const [reduced] = useState(detectReducedMotion)
+  const [assets, setAssets] = useState<BootPackManifestView>(DEFAULT_ASSETS)
 
-  const rootRef = useRef<HTMLDivElement>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const pctRef = useRef<HTMLElement>(null)
-  const progressRef = useRef<HTMLDivElement>(null)
-  const voiceRef = useRef<HTMLAudioElement>(null)
+  const splashRef = useRef<HTMLDivElement>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const scoreRef = useRef<HTMLAudioElement>(null)
   const soundRef = useRef<HTMLButtonElement>(null)
   const skipRef = useRef<HTMLButtonElement>(null)
-  const rendererRef = useRef<BootRenderer | null>(null)
-  const releaseStatic = useRef<(() => void) | null>(null)
-  const timers = useRef<number[]>([])
-  const timelineStarted = useRef(false)
+  const started = useRef(false)
   const ending = useRef(false)
-  const mutedRef = useRef(false)
-  /** startAt / finishAt are Date.now() stamps; negative means "not yet". `frozen` is the last timeline time shown. */
-  const clock = useRef({ startAt: -1, finishAt: -1, exitMs: EXIT_MS, frozen: 0 })
-  const sceneShown = useRef(0)
-  const voiceGuard = useRef(false)
-  const size = useRef<[number, number]>([2, 2])
+  const staticReleased = useRef(false)
+  const exitTimer = useRef<number | null>(null)
+  const guardTimer = useRef<number | null>(null)
+  const staticTimer = useRef<number | null>(null)
 
-  const pushTimer = useCallback((fn: () => void, ms: number) => {
-    timers.current.push(window.setTimeout(fn, ms))
+  // Resolve the active boot pack before the film loads; failure keeps builtin.
+  useEffect(() => {
+    let alive = true
+    fetch('/boot/manifest.json')
+      .then((res) => {
+        if (!res.ok) return Promise.reject(new Error(String(res.status)))
+        return res.json() as Promise<BootPackManifestView>
+      })
+      .then((data) => {
+        if (alive && data && typeof data.video === 'string') setAssets(data)
+      })
+      .catch((err: unknown) => {
+        if (alive) logBootDiag(`[boot] manifest fetch failed: ${err instanceof Error ? err.message : String(err)}`)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // 起播前先刮一帧 0% 态（logo/进度条按曲线应隐形），避免 JS 兜底可见态抢在
+  // 成片之前出现——「先 logo 后动画」的抢跑序就是这里没刮干净。
+  useEffect(() => {
+    const splash = splashRef.current
+    if (splash) applyHudFrame(splash, 0)
+  }, [])
+
+  // HUD 时长口径：成片自身的 duration（任意包长都用同一套曲线按比例刮扫）。
+  const handleLoadedMetadata = useCallback(() => {
+    const video = videoRef.current
+    if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return
+    splashRef.current?.style.setProperty('--bs-run', `${Math.round(video.duration * 1000)}ms`)
+  }, [])
+
+  // HUD 与成片构造上同源：rAF 逐帧 + timeupdate 兜底，把成片时间喂给
+  // bootHud.applyHudFrame 直写内联样式。媒体钟与合成器钟在锁屏/遮挡节流下会
+  // 分叉（CSS 动画曾整体冻在 0% 隐形），同源刮扫后任何环境都不再可能错拍。
+  useEffect(() => {
+    if (!running) return
+    const video = videoRef.current
+    const splash = splashRef.current
+    if (!video || !splash) return
+    const scrub = (): void => {
+      const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 6.041667
+      applyHudFrame(splash, video.currentTime / duration)
+    }
+    scrub()
+    let raf = 0
+    const loop = (): void => {
+      scrub()
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    video.addEventListener('timeupdate', scrub)
+    return () => {
+      cancelAnimationFrame(raf)
+      video.removeEventListener('timeupdate', scrub)
+    }
+  }, [running])
+
+  const releaseStatic = useCallback(() => {
+    if (staticReleased.current) return
+    staticReleased.current = true
+    const staticSplash = document.getElementById(STATIC_SPLASH_ID)
+    if (!staticSplash) return
+    staticSplash.classList.add('is-handing-off')
+    staticTimer.current = window.setTimeout(() => staticSplash.remove(), STATIC_HANDOFF_MS)
   }, [])
 
   const clearTimers = useCallback(() => {
-    timers.current.forEach((id) => window.clearTimeout(id))
-    timers.current = []
-  }, [])
-
-  const applyHud = useCallback((hud: BootHud, percent: number, pose: BootPose) => {
-    const el = rootRef.current
-    if (!el) return
-    const style = el.style
-    // The static plates ride the same camera push, so the WebGL layer takes over without a jump.
-    style.setProperty('--bs-push', pose.cam1[0].toFixed(4))
-    style.setProperty('--bs-push2', pose.cam2[0].toFixed(4))
-    style.setProperty('--bs-chrome', hud.chrome.toFixed(3))
-    style.setProperty('--bs-wm', hud.wordmark.toFixed(3))
-    style.setProperty('--bs-trk', hud.track.toFixed(3))
-    style.setProperty('--bs-tag1', hud.tagline1.toFixed(3))
-    style.setProperty('--bs-tag2', hud.tagline2.toFixed(3))
-    style.setProperty('--bs-prog', hud.progress.toFixed(4))
-    const text = `${percent}%`
-    if (pctRef.current && pctRef.current.textContent !== text) pctRef.current.textContent = text
-    progressRef.current?.setAttribute('aria-valuenow', String(percent))
-  }, [])
-
-
-  // WebGL layer: attaches whenever the textures are in, even mid-sequence.
-  useEffect(() => {
-    const canvas = canvasRef.current
-    const root = rootRef.current
-    if (!canvas || !root) return
-    let disposed = false
-    const onLost = () => setLive(false)
-    canvas.addEventListener('webglcontextlost', onLost)
-    // Measure here rather than trusting another effect's order: the size ref still holds its
-    // 2×2 placeholder at this point. The window's own resolution is the target — 4K on a 4K display.
-    const maxEdge = Math.max(...targetSize(root))
-    void Promise.all([loadImage(MARK_SRC), loadPlate(PLATES[0], maxEdge), loadPlate(PLATES[1], maxEdge)])
-      .then(([mark, orbit, valley]) => {
-        if (disposed) {
-          releaseSource(orbit)
-          releaseSource(valley)
-          return
-        }
-        rendererRef.current = createBootRenderer(
-          canvas,
-          { mark, orbit, valley },
-          {
-            accent: readRgb(root, '--bs-accent-rgb', '50, 228, 219'),
-            gold: readRgb(root, '--bs-gold-rgb', '240, 194, 122'),
-          },
-        )
-        releaseSource(orbit)
-        releaseSource(valley)
-        if (rendererRef.current) setLive(true)
-      })
-      .catch(() => {
-        /* WebGL layer unavailable — the plates keep cross-fading underneath. */
-      })
-    return () => {
-      disposed = true
-      canvas.removeEventListener('webglcontextlost', onLost)
-      rendererRef.current?.dispose()
-      rendererRef.current = null
-    }
-  }, [])
-
-  // While index.html's blurred thumbnail is still on top, this layer stays see-through so
-  // startup never flashes an empty frame. It leaves once the orbit plate is sharp (never later
-  // than the guard) and cross-fades into the sharp plate.
-  const [overStatic, setOverStatic] = useState(() => Boolean(document.getElementById(STATIC_SPLASH_ID)))
-  useEffect(() => {
-    const staticSplash = document.getElementById(STATIC_SPLASH_ID)
-    if (!staticSplash) return
-    let released = false
-    const release = () => {
-      if (released) return
-      released = true
-      setOverStatic(false)
-      staticSplash.classList.add('is-handing-off')
-      window.setTimeout(() => staticSplash.remove(), STATIC_HANDOFF_MS)
-    }
-    releaseStatic.current = release
-    const guard = window.setTimeout(release, STATIC_HANDOFF_GUARD_MS)
-    return () => {
-      window.clearTimeout(guard)
-      releaseStatic.current = null
-    }
+    if (exitTimer.current !== null) window.clearTimeout(exitTimer.current)
+    if (guardTimer.current !== null) window.clearTimeout(guardTimer.current)
+    exitTimer.current = null
+    guardTimer.current = null
   }, [])
 
   const finish = useCallback(
@@ -253,170 +147,124 @@ const BootSplashSequence: React.FC<{ onGone: () => void }> = ({ onGone }) => {
       if (ending.current) return
       ending.current = true
       clearTimers()
-      const state = clock.current
-      if (state.startAt < 0) state.startAt = Date.now()
-      state.finishAt = Date.now()
-      state.exitMs = reduced ? REDUCED_EXIT_MS : skipped ? SKIP_EXIT_MS : EXIT_MS
-      setLeaving(true)
-      const voice = voiceRef.current
-      if (voice) {
-        voice.pause()
-        voice.currentTime = 0
+      videoRef.current?.pause()
+      const score = scoreRef.current
+      if (score) {
+        score.pause()
+        score.currentTime = 0
       }
-      pushTimer(() => {
-        rendererRef.current?.dispose()
-        rendererRef.current = null
-        onGone()
-      }, state.exitMs)
+      releaseStatic()
+      setLeaving(true)
+      const delay = skipped ? SKIP_EXIT_MS : EXIT_MS
+      exitTimer.current = window.setTimeout(onGone, delay)
     },
-    [clearTimers, onGone, pushTimer, reduced],
+    [clearTimers, onGone, releaseStatic],
   )
 
-  const skip = useCallback(() => finish(true), [finish])
-
-  const startTimeline = useCallback(() => {
-    if (timelineStarted.current || ending.current) return
-    timelineStarted.current = true
-    clock.current.startAt = Date.now()
-    // The voice's ended event is the normal close. This guard only covers a platform where
-    // playback starts but the ended event never arrives.
-    pushTimer(() => finish(false), FINISH_GUARD_MS)
-  }, [finish, pushTimer])
-
-  // One loop drives both layers from the same clock, so the picture and the HUD never drift.
-  useEffect(() => {
-    let handle = 0
-    const frame = () => {
-      handle = 0
-      const now = Date.now()
-      const state = clock.current
-      const voice = voiceRef.current
-      let time = 0
-      let exit = 0
-      if (state.finishAt >= 0) {
-        // Leaving: the picture holds where it was handed over while it fades out.
-        time = state.frozen
-        exit = Math.min(1, (now - state.finishAt) / state.exitMs)
-      } else if (voice && isVoiceClock(voice)) {
-        // While the voice plays it is the clock. The audio thread keeps perfect time even when
-        // the main thread is too busy to deliver `playing` promptly, so the scene change stays
-        // on the second phrase and the close stays on the last syllable.
-        time = state.frozen = Math.min(BOOT_FINISH_S, voice.currentTime)
-      } else if (state.startAt >= 0) {
-        time = state.frozen = Math.min(BOOT_FINISH_S, (now - state.startAt) / 1000)
-      }
-      if (time >= BOOT_SCENE_AT_S[1] && sceneShown.current === 0) {
-        sceneShown.current = 1
-        setScene(1)
-      }
-      if (voice && state.finishAt < 0 && isVoiceClock(voice) && !voiceGuard.current) {
-        // The voice is in charge now: re-arm the close guard on its remaining length, so the
-        // fallback's wall-clock guard can never cut the last phrase.
-        voiceGuard.current = true
-        clearTimers()
-        pushTimer(() => finish(false), Math.max(0, (voice.duration - voice.currentTime) * 1000) + VOICE_GUARD_MS)
-      }
-      const pose = bootPose(time, exit, reduced ? BOOT_MOTION_REDUCED : BOOT_MOTION_FULL)
-      rendererRef.current?.render(size.current[0], size.current[1], pose)
-      applyHud(bootHudAt(time, exit), Math.round(bootProgressAt(time, exit)), pose)
-      handle = scheduleFrame(frame)
-    }
-    const measure = () => {
-      if (rootRef.current) size.current = targetSize(rootRef.current)
-    }
-    measure()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    if (observer && rootRef.current) observer.observe(rootRef.current)
-    handle = scheduleFrame(frame)
-    return () => {
-      cancelFrame(handle)
-      observer?.disconnect()
-    }
-  }, [applyHud, clearTimers, finish, pushTimer, reduced])
-
-  const tryPlayVoice = useCallback(() => {
-    const voice = voiceRef.current
-    if (!voice) return
-    voice.muted = mutedRef.current
-    voice.volume = 0.92
-    if (ending.current || !voice.paused || voice.readyState < 2) return
+  // The score is cut against the picture, so it always follows the video clock.
+  // Resuming after an autoplay block rewinds to just before the pack's voice
+  // anchor (if it declares one) instead of landing mid-word.
+  const playScore = useCallback(async () => {
+    const score = scoreRef.current
+    const video = videoRef.current
+    if (!score || ending.current) return
+    const videoTime = video?.currentTime ?? 0
+    const voiceAt = assets.voiceAt
+    const resumeAt = voiceAt != null ? Math.max(0, voiceAt - VOICE_LEAD_S) : videoTime
+    score.currentTime = Math.min(videoTime, resumeAt)
+    score.muted = false
+    score.volume = 1
+    setAudioState('starting')
     try {
-      const playing = voice.play()
-      if (playing && typeof playing.then === 'function') {
-        void playing
-          .then(() => setAudioState(mutedRef.current ? 'muted' : 'live'))
-          .catch(() => setAudioState('blocked'))
-      } else {
-        setAudioState(mutedRef.current ? 'muted' : 'live')
-      }
+      await score.play()
+      setAudioState('live')
     } catch {
+      logBootDiag('[boot] score.play() rejected (autoplay blocked)')
       setAudioState('blocked')
     }
-  }, [])
+  }, [assets.voiceAt])
+
+  const beginSequence = useCallback(() => {
+    const video = videoRef.current
+    if (!video || started.current || ending.current) return
+    started.current = true
+    setAudioState('starting')
+    setRunId((id) => id + 1)
+    setRunning(false)
+    // Guard = the film's own length plus slack; metadata is already available
+    // at canplay, unknown durations keep the fixed fallback.
+    const durationMs = Number.isFinite(video.duration) ? video.duration * 1000 : 0
+    const guardMs = Math.max(VIDEO_GUARD_MS, Math.round(durationMs) + 1200)
+    guardTimer.current = window.setTimeout(() => finish(false), guardMs)
+    video.currentTime = 0
+    video.muted = true
+    void video
+      .play()
+      .then(() => {
+        if (ending.current) return
+        setRunning(true)
+        void playScore()
+      })
+      .catch((err: unknown) => {
+        logBootDiag(`[boot] video.play() rejected: ${err instanceof Error ? err.message : String(err)}`)
+        setAudioState('unavailable')
+        finish(true)
+      })
+  }, [finish, playScore])
+
+  const handleCanPlay = useCallback(() => {
+    releaseStatic()
+    beginSequence()
+  }, [beginSequence, releaseStatic])
 
   const toggleSound = useCallback(() => {
-    const voice = voiceRef.current
-    const playing = Boolean(voice && !voice.paused && !voice.ended)
+    const score = scoreRef.current
+    if (!score || ending.current || audioState === 'unavailable') return
 
-    if (mutedRef.current || !playing) {
-      mutedRef.current = false
-      setMuted(false)
-      if (voice) voice.muted = false
-      if (playing && voice && voice.readyState >= 2) {
-        setAudioState('live')
-        return
-      }
-      setAudioState('starting')
-      tryPlayVoice()
+    if (audioState === 'blocked' || audioState === 'starting') {
+      void playScore()
       return
     }
 
-    mutedRef.current = true
-    setMuted(true)
-    if (voice) voice.muted = true
-    setAudioState('muted')
-  }, [tryPlayVoice])
+    if (score.muted) {
+      score.muted = false
+      setAudioState('live')
+      return
+    }
 
-  const handlePlaying = useCallback(() => {
-    setAudioState(mutedRef.current ? 'muted' : 'live')
-    startTimeline()
-  }, [startTimeline])
+    score.muted = true
+    setAudioState('muted')
+  }, [audioState, playScore])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        skip()
+        finish(true)
         return
       }
-      if (event.key === 'Tab') {
-        const controls = [soundRef.current, skipRef.current].filter(
-          (node): node is HTMLButtonElement => Boolean(node),
-        )
-        if (controls.length === 0) return
-        event.preventDefault()
-        event.stopPropagation()
-        const current = controls.indexOf(document.activeElement as HTMLButtonElement)
-        const direction = event.shiftKey ? -1 : 1
-        const next =
-          current < 0 ? controls[0] : controls[(current + direction + controls.length) % controls.length]
-        next.focus({ preventScroll: true })
-      }
+      if (event.key !== 'Tab') return
+
+      const controls = [soundRef.current, skipRef.current].filter(
+        (node): node is HTMLButtonElement => Boolean(node),
+      )
+      if (controls.length === 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      const current = controls.indexOf(document.activeElement as HTMLButtonElement)
+      const direction = event.shiftKey ? -1 : 1
+      const next =
+        current < 0 ? controls[0] : controls[(current + direction + controls.length) % controls.length]
+      next.focus({ preventScroll: true })
     }
 
     window.addEventListener('keydown', onKeyDown, true)
-    // Start from the actual first audio frame so the stages do not run ahead while the local
-    // WAV is still loading. If autoplay is unavailable, the fallback starts the same timeline.
-    const fallback = window.setTimeout(startTimeline, TIMELINE_FALLBACK_MS)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown, true)
-      window.clearTimeout(fallback)
-      clearTimers()
-    }
-  }, [clearTimers, skip, startTimeline])
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [finish])
 
-  const label = t(BOOT_STEPS[Math.min(scene, BOOT_STEPS.length - 1)].key)
+  useEffect(() => () => clearTimers(), [clearTimers])
+
   const audioText =
     audioState === 'live'
       ? 'AUDIO'
@@ -424,17 +272,13 @@ const BootSplashSequence: React.FC<{ onGone: () => void }> = ({ onGone }) => {
         ? 'MUTED'
         : audioState === 'blocked' || audioState === 'starting'
           ? 'PLAY'
-          : audioState === 'unavailable'
-            ? 'SILENT'
-            : 'AUDIO'
-  const soundLabel = muted || audioState !== 'live' ? t('boot.soundOff') : t('boot.soundOn')
+          : 'SILENT'
+  const soundLabel = audioState === 'live' ? t('boot.soundOn') : t('boot.soundOff')
 
   return (
     <div
-      ref={rootRef}
-      className={`bs-splash${leaving ? ' is-leaving' : ''}${live ? ' is-live' : ''}${reduced ? ' is-reduced' : ''}${overStatic ? ' is-over-static' : ''}`}
-      data-stage={scene}
-      data-scene={scene === 0 ? 'earth' : 'gaia'}
+      ref={splashRef}
+      className={`bs-splash${leaving ? ' is-leaving' : ''}`}
       data-audio-state={audioState}
       role="dialog"
       aria-modal="true"
@@ -443,117 +287,105 @@ const BootSplashSequence: React.FC<{ onGone: () => void }> = ({ onGone }) => {
       aria-label={t('boot.loading')}
       data-testid="boot-splash"
     >
-      <audio
-        ref={voiceRef}
-        className="bs-voice-audio"
-        src={VOICE_SRC}
+      <video
+        ref={videoRef}
+        className="bs-film"
+        src={assets.video}
+        poster={assets.poster}
         preload="auto"
-        autoPlay
+        muted
+        playsInline
         aria-hidden="true"
         tabIndex={-1}
-        onCanPlay={tryPlayVoice}
-        onPlaying={handlePlaying}
+        data-testid="boot-video"
+        onCanPlay={handleCanPlay}
+        onLoadedMetadata={handleLoadedMetadata}
+        onPlaying={releaseStatic}
         onEnded={() => finish(false)}
-        onError={() => setAudioState('blocked')}
+        onError={() => {
+          const el = videoRef.current
+          logBootDiag(
+            `[boot] video error: readyState=${el?.readyState} networkState=${el?.networkState} src=${el?.src}`,
+          )
+          setAudioState('unavailable')
+          finish(true)
+        }}
+      />
+      <audio
+        ref={scoreRef}
+        className="bs-score"
+        src={assets.score}
+        preload="auto"
+        aria-hidden="true"
+        tabIndex={-1}
+        data-testid="boot-score"
       />
 
-      <div className="bs-stage">
-        {/* Static plates: the base under the canvas and the whole show without WebGL2. */}
-        <img
-          className="bs-poster bs-poster--earth"
-          src={PLATES[0]}
-          alt=""
-          draggable={false}
-          data-testid="boot-poster-earth"
-          onLoad={() => releaseStatic.current?.()}
-          onError={() => releaseStatic.current?.()}
-        />
-        <img
-          className="bs-poster bs-poster--gaia"
-          src={PLATES[1]}
-          alt=""
-          draggable={false}
-          data-testid="boot-poster-gaia"
-        />
-        <canvas ref={canvasRef} className="bs-canvas" />
+      <div
+        key={runId}
+        className={`bs-overlay${running ? ' is-running' : ''}`}
+        aria-hidden="true"
+        data-testid="boot-overlay"
+      >
+        <div className="bs-shade bs-shade--top" />
+        <div className="bs-shade bs-shade--bottom" />
+        <div className="bs-brand-glow" />
 
-        <div className="bs-deco" aria-hidden="true">
-          <div className="bs-lock">
-            <img src={MARK_SRC} alt="" draggable={false} />
+        <div className="bs-lock">
+          <img src={assets.mark} alt="" draggable={false} />
+          <i />
+          <span>GAEA</span>
+        </div>
+
+        <div className="bs-emblem">
+          <span className="bs-orbit" />
+          <img src={assets.mark} alt="" draggable={false} data-testid="boot-mark" />
+        </div>
+        <div className="bs-word">GAEA</div>
+
+        <div className="bs-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100}>
+          <div className="bs-progress-track">
+            <div className="bs-progress-fill" />
+            <span className="bs-progress-head" />
+          </div>
+        </div>
+        <div className="bs-status">{t('boot.stepCore')}</div>
+      </div>
+
+      <h1 id="bs-brand" className="bs-sr-only">
+        GAEA
+      </h1>
+      <div id="bs-status" className="bs-sr-only" role="status" aria-live="polite">
+        {t('boot.stepCore')}
+      </div>
+
+      <div className="bs-utility">
+        <button
+          ref={soundRef}
+          type="button"
+          className={`bs-audio is-${audioState}`}
+          onClick={toggleSound}
+          aria-pressed={audioState === 'live'}
+          aria-label={soundLabel}
+          disabled={audioState === 'unavailable'}
+        >
+          <span className="bs-audio-bars" aria-hidden="true">
             <i />
-            <span>GAEA</span>
-          </div>
-          <div className="bs-motto">{MOTTO}</div>
-          <div className="bs-brand">
-            <div className="bs-word">GAEA</div>
-            <div className="bs-tags">
-              <div className="bs-tag" data-k="1">
-                <i />
-                <span>{TAGLINES[0]}</span>
-                <i />
-              </div>
-              <div className="bs-tag" data-k="2">
-                <i />
-                <span>{TAGLINES[1]}</span>
-                <i />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* A real control, so it sits outside the decorative layer. */}
-        <div className="bs-prog">
-          <div
-            ref={progressRef}
-            className="bs-track"
-            role="progressbar"
-            aria-label={t('boot.loading')}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={0}
-          >
-            <div className="bs-fill" />
-            <div className="bs-head" />
-          </div>
-          <b className="bs-pct" ref={pctRef}>
-            0%
-          </b>
-        </div>
-
-        <h1 id="bs-brand" className="bs-sr-only">
-          GAEA
-        </h1>
-        <div id="bs-status" className="bs-status" role="status" aria-live="polite" aria-atomic="true">
-          {label}
-        </div>
-
-        <div className="bs-utility">
-          <button
-            ref={soundRef}
-            type="button"
-            className={`bs-audio is-${audioState}`}
-            onClick={toggleSound}
-            aria-pressed={!muted && audioState === 'live'}
-            aria-label={soundLabel}
-          >
-            <span className="bs-audio-bars" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-            <span>{audioText}</span>
-          </button>
-          <button
-            ref={skipRef}
-            type="button"
-            className="bs-skip"
-            onClick={skip}
-            aria-label={`${t('boot.skip')} (ESC)`}
-          >
-            <kbd>ESC</kbd>
-            <span>{t('boot.skip')}</span>
-          </button>
-        </div>
+            <i />
+            <i />
+          </span>
+          <span>{audioText}</span>
+        </button>
+        <button
+          ref={skipRef}
+          type="button"
+          className="bs-skip"
+          onClick={() => finish(true)}
+          aria-label={`${t('boot.skip')} (ESC)`}
+        >
+          <kbd>ESC</kbd>
+          <span>{t('boot.skip')}</span>
+        </button>
       </div>
     </div>
   )

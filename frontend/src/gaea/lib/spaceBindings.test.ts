@@ -106,6 +106,11 @@ describe("spaceBindings 分类表（S2.3 bridge 分面）", () => {
     );
     expect(independent.sort()).toEqual([
       "AdvancedConfigGet",
+      // 开机动画插件四绑定（设置中枢「开机动画」消费，不挂双空间会话）。
+      "BootPackDelete",
+      "BootPackImport",
+      "BootPackList",
+      "BootPackSetActive",
       "GetProgrammingWebPreflight",
       "GetProgrammingWebStatus",
       "OpenProgrammingWebExternal",

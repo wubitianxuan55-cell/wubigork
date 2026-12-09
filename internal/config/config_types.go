@@ -18,6 +18,7 @@ type configFile struct {
 	ImageBackend             string            `json:"image_backend,omitempty"` // "xai" (默认) | "comfyui" | "herdsman" | "glm"
 	ComfyUIURL               string            `json:"comfyui_url,omitempty"`
 	ImageSaveDir             string            `json:"image_save_dir,omitempty"`              // 图片生成存放目录
+	BootPackActive           string            `json:"boot_pack_active,omitempty"`            // 开机动画插件：激活的用户包 id（空=内置包）
 	ImageModel               string            `json:"image_model,omitempty"`                 // 图片模型
 	PortraitBackend          string            `json:"portrait_backend,omitempty"`            // 角色库剧照后端（空=跟随绘梦）
 	PortraitModel            string            `json:"portrait_model,omitempty"`              // 角色库剧照模型（空=跟随绘梦）
@@ -164,6 +165,7 @@ type Config struct {
 	ImageBackend    string // "xai" (默认) | "comfyui" | "herdsman" | "glm"
 	ComfyUIURL      string // ComfyUI 服务地址，默认 http://127.0.0.1:8188
 	ImageSaveDir    string // 生成图片存放目录，空字符串=不存盘
+	BootPackActive  string // 开机动画插件：激活的用户包 id，空=内置包
 	ImageModel      string // 图片模型: "grok-imagine-image-quality" (xAI默认) | "krea2" | "z-image-turbo" | "qwen-image-2.1-turbo" | "qwen-image-2.1-edit" | "flux"
 	PortraitBackend string // 角色库剧照后端（空=跟随绘梦）
 	PortraitModel   string // 角色库剧照模型（空=跟随绘梦）

@@ -3,6 +3,7 @@
 import type {
   AgentNetwork,
   BalanceInfo,
+  BootPackMetaView,
   CapabilitiesView,
   CommandInfo,
   ContextCommandPage,
@@ -396,6 +397,13 @@ export interface CoreBindings {
   GaeaSidebarSetSessionSubagents(sessionId: string, payload: string): Promise<void>;
   GaeaSidebarSetSessionContext(sessionId: string, board: string, sessionPath: string, title: string): Promise<void>;
   GaeaSidebarRemoveSession(sessionId: string): Promise<void>;
+  // ── 开机动画插件（/boot/* 资产路由 + 设置中枢管理面；存储见 internal/gaea/bootpack）──
+  BootPackList(): Promise<BootPackMetaView[]>;
+  // BootPackImport 导入新包：视频必需，音轨/海报/标可选；路径必须来自 PickFiles
+  // 系统对话框（picked-file 契约，防注入读任意路径）。
+  BootPackImport(name: string, videoPath: string, audioPath: string, posterPath: string, markPath: string): Promise<BootPackMetaView>;
+  BootPackSetActive(id: string): Promise<void>;
+  BootPackDelete(id: string): Promise<void>;
   // 2.5e 后半：指定子代理会话的上下文构成快照（Agent 网络节点跳转）。
   GaeaSubagentContextView(sessionPath: string, ref: string): Promise<ContextTimeline>;
   // v4.1b：双通道复核一张证据卡（A 结构/引用完整性 + B 视觉健全性）。

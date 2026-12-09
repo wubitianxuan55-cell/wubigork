@@ -158,6 +158,7 @@ var saveSetters = map[string]func(cf *configFile, value string) error{
 	KeyImageBackend:             func(cf *configFile, v string) error { cf.ImageBackend = v; return nil },
 	KeyComfyUIURL:               func(cf *configFile, v string) error { cf.ComfyUIURL = v; return nil },
 	KeyImageSaveDir:             func(cf *configFile, v string) error { cf.ImageSaveDir = v; return nil },
+	KeyBootPackActive:           func(cf *configFile, v string) error { cf.BootPackActive = v; return nil },
 	KeyImageModel:               func(cf *configFile, v string) error { cf.ImageModel = v; return nil },
 	KeyPortraitBackend:          func(cf *configFile, v string) error { cf.PortraitBackend = v; return nil },
 	KeyPortraitModel:            func(cf *configFile, v string) error { cf.PortraitModel = v; return nil },

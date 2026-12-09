@@ -4,6 +4,7 @@ import {
   SettingOutlined, ApiOutlined, InfoCircleOutlined,
   SafetyCertificateOutlined, DatabaseOutlined, ClusterOutlined,
   ReadOutlined, WechatOutlined, ThunderboltOutlined, CodeOutlined,
+  PlaySquareOutlined,
 } from '@ant-design/icons'
 import type { DictKey } from '../../gaea/locales/en'
 import WeixinServiceSection from './WeixinServiceSection'
@@ -27,6 +28,7 @@ import {
   SecuritySettingsPanel,
   WenxueSettingsPanel,
 } from './DenseSettingsPanels'
+import BootAnimationPanel from './BootAnimationPanel'
 
 /**
  * 设置中枢注册表（设置板块重规划批 1）：分组定义单源，SettingsPage 只负责
@@ -93,6 +95,17 @@ export const SETTINGS_CATEGORIES: Category[] = [
     panel: (query, tab, onTabChange) => (
       <ChatSettingsPanel query={query} initialTab={tab} onTabChange={onTabChange} />
     ),
+  },
+  {
+    key: 'boot',
+    zone: 'global',
+    icon: <PlaySquareOutlined />,
+    label: '开机动画',
+    labelKey: 'settings.cat.boot',
+    desc: '成片 · 音轨',
+    descKey: 'settings.cat.bootDesc',
+    keywords: ['开机动画', '启动动画', '开机', '成片', '视频', '音轨', '配乐', '海报', '启动音效', 'boot', 'startup', 'film', 'video'],
+    panel: <BootAnimationPanel />,
   },
   {
     key: 'rightpanel',

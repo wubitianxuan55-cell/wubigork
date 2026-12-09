@@ -4,6 +4,7 @@ package app
 
 import (
 	"github.com/gaea/gaea/internal/app/board"
+	"github.com/gaea/gaea/internal/gaea/bootpack"
 	"github.com/gaea/gaea/internal/modelengine"
 )
 
@@ -13,6 +14,10 @@ type CoreB struct{ a *App }
 
 func (b *CoreB) AddCustomEngine(name string, baseURL string, apiKey string) (string, error) { return b.a.AddCustomEngine(name, baseURL, apiKey) }
 func (b *CoreB) AdvancedConfigGet() map[string]string { return b.a.AdvancedConfigGet() }
+func (b *CoreB) BootPackDelete(id string) error { return b.a.BootPackDelete(id) }
+func (b *CoreB) BootPackImport(name string, videoPath string, audioPath string, posterPath string, markPath string) (bootpack.Meta, error) { return b.a.BootPackImport(name, videoPath, audioPath, posterPath, markPath) }
+func (b *CoreB) BootPackList() []bootpack.Meta { return b.a.BootPackList() }
+func (b *CoreB) BootPackSetActive(id string) error { return b.a.BootPackSetActive(id) }
 func (b *CoreB) CreateProject(dir string, title string, genre string, style string) (map[string]interface{}, error) { return b.a.CreateProject(dir, title, genre, style) }
 func (b *CoreB) DeleteProject(dir string) error { return b.a.DeleteProject(dir) }
 func (b *CoreB) GaeaFigureProbe(argsJson string) map[string]interface{} { return b.a.GaeaFigureProbe(argsJson) }

@@ -23,6 +23,7 @@ const (
 	KeyImageBackend        = "image_backend"
 	KeyComfyUIURL          = "comfyui_url"
 	KeyImageSaveDir        = "image_save_dir"
+	KeyBootPackActive      = "boot_pack_active" // 开机动画插件：激活的用户包 id（空=内置包）
 	KeyImageModel          = "image_model"
 	KeyPortraitBackend     = "portrait_backend" // 角色库剧照独立后端（空=跟随绘梦）
 	KeyPortraitModel       = "portrait_model"   // 角色库剧照独立模型（空=跟随绘梦）

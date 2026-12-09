@@ -642,6 +642,12 @@ export const GAEA_METHOD_FACETS = {
   GaeaSidebarSetSessionSubagents: "work",
   GaeaSidebarSetSessionContext: "work",
   GaeaSidebarRemoveSession: "work",
+  // 开机动画插件（Go CoreB.BootPack*）：设置中枢「开机动画」分类消费，资产路由
+  // /boot/* 由壳层直出；不挂双空间会话 → independent。
+  BootPackDelete: "independent",
+  BootPackImport: "independent",
+  BootPackList: "independent",
+  BootPackSetActive: "independent",
   GaeaSubagentContextView: "work",
   VerifyRecord: "work",
   RollbackRecord: "work",

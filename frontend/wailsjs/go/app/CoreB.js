@@ -10,6 +10,22 @@ export function AdvancedConfigGet() {
   return window['go']['app']['CoreB']['AdvancedConfigGet']();
 }
 
+export function BootPackDelete(arg1) {
+  return window['go']['app']['CoreB']['BootPackDelete'](arg1);
+}
+
+export function BootPackImport(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['CoreB']['BootPackImport'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function BootPackList() {
+  return window['go']['app']['CoreB']['BootPackList']();
+}
+
+export function BootPackSetActive(arg1) {
+  return window['go']['app']['CoreB']['BootPackSetActive'](arg1);
+}
+
 export function CreateProject(arg1, arg2, arg3, arg4) {
   return window['go']['app']['CoreB']['CreateProject'](arg1, arg2, arg3, arg4);
 }

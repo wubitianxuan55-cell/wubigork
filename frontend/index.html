@@ -30,6 +30,13 @@
         animation: bs-ignite 550ms ease-out 80ms forwards;
       }
 
+      /* The static first paint must match the approved launch film; BootSplash hands this
+         layer off as soon as the MP4 can play. /boot/poster resolves through the boot-pack
+         plugin (active pack first, builtin fallback) — extension-less on purpose. */
+      #boot-splash {
+        background: #010409 url('/boot/poster') center / cover no-repeat;
+      }
+
       #boot-splash.is-handing-off {
         animation: bs-release 300ms ease forwards;
       }

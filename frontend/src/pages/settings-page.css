@@ -1691,3 +1691,80 @@
 html.gaea-raf-degraded .settings-panel-enter {
   animation: none !important;
 }
+
+/* ── 开机动画插件（BootAnimationPanel）：包卡片栅格 + 导入表单 ── */
+.ba-pack-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ba-pack-card {
+  display: flex;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--gaea-border-1);
+  border-radius: 10px;
+  background: var(--settings-tone-b);
+  min-width: 320px;
+  flex: 1 1 380px;
+  max-width: 560px;
+}
+
+.ba-pack-thumb {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 168px;
+  height: 96px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--settings-tone-a);
+  color: var(--gaea-text-2, var(--gaea-text-secondary, inherit));
+  font-size: 12px;
+}
+
+.ba-pack-thumb-empty {
+  padding: 0 10px;
+  text-align: center;
+}
+
+.ba-pack-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ba-pack-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ba-pack-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ba-pack-actions {
+  margin-top: auto;
+}
+
+.ba-import-form {
+  max-width: 520px;
+}
+
+.ba-import-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ba-import-label {
+  flex: 0 0 110px;
+  font-size: 12px;
+  opacity: 0.85;
+}

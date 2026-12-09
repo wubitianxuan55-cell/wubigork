@@ -2,7 +2,8 @@ import { defineConfig, defaultExclude } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import os from 'node:os'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync, createReadStream, statSync } from 'node:fs'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { LOGIC_ENV_TEST_FILES } from './src/test/logicEnvFiles'
 
@@ -98,6 +99,66 @@ const TEST_COMMON = {
   server: { deps: { inline: [/@deepseek-ai\/dsh-client-ui-primitives/] } },
 }
 
+// 开机动画插件的 dev 链路（仅 vite serve 生效，永不进构建产物）：资产已随插件化
+// 迁入 go:embed（internal/gaea/bootpack/assets），真机走 /boot/* 动态路由，而
+// dev 服务器没有 Go 路由——不补这个中间件，mock 走查里成片 404 → BootSplash
+// 直接跳过。槽位/扩展名映射与 internal/gaea/bootpack/store.go 的 slotSpecs 同口径。
+function bootPackDevPlugin() {
+  const ASSETS = fileURLToPath(new URL('../internal/gaea/bootpack/assets', import.meta.url))
+  const SLOT_EXTS: Record<string, string[]> = {
+    video: ['.mp4', '.webm'],
+    score: ['.wav', '.mp3'],
+    poster: ['.jpg', '.jpeg', '.png', '.webp'],
+    mark: ['.png'],
+  }
+  const MIME: Record<string, string> = {
+    '.mp4': 'video/mp4', '.webm': 'video/webm', '.wav': 'audio/wav', '.mp3': 'audio/mpeg',
+    '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
+  }
+  const resolveSlot = (name: string): string | undefined => {
+    const slot = Object.keys(SLOT_EXTS).find((s) => name === s || name.startsWith(`${s}.`))
+    if (!slot) return undefined
+    return SLOT_EXTS[slot].map((ext) => slot + ext).find((f) => existsSync(path.join(ASSETS, f)))
+  }
+  const sendFile = (res: import('node:http').ServerResponse, file: string): void => {
+    const full = path.join(ASSETS, file)
+    res.setHeader('Content-Type', MIME[path.extname(file)] ?? 'application/octet-stream')
+    res.setHeader('Cache-Control', 'no-cache')
+    res.setHeader('Content-Length', statSync(full).size)
+    createReadStream(full).pipe(res)
+  }
+  return {
+    name: 'boot-pack-dev-assets',
+    apply: 'serve' as const,
+    configureServer(server: import('vite').ViteDevServer) {
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '').split('?')[0]
+        if (!url.startsWith('/boot/')) return next()
+        const rest = url.slice('/boot/'.length)
+        if (rest === 'manifest.json') {
+          const pick = (slot: string): string => resolveSlot(slot) ?? `${slot}${SLOT_EXTS[slot][0]}`
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.end(JSON.stringify({
+            video: `/boot/${pick('video')}`,
+            poster: `/boot/${pick('poster')}`,
+            mark: `/boot/${pick('mark')}`,
+            score: `/boot/${pick('score')}`,
+            voiceAt: 2.0,
+          }))
+          return
+        }
+        const slot = resolveSlot(rest)
+        if (!slot) {
+          res.statusCode = 404
+          res.end('boot asset not found')
+          return
+        }
+        sendFile(res, slot)
+      })
+    },
+  }
+}
+
 // Wails 内嵌资产服务器不支持 CORS 头，浏览器会拒绝加载带 crossorigin 的 module script。
 // 同源的 ESM 脚本无需 CORS，去掉 crossorigin 即可正常加载。
 // 同时注入错误捕获脚本（延迟到 DOMContentLoaded 再渲染错误 UI）。
@@ -130,7 +191,7 @@ function wailsCompatPlugin() {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), wailsCompatPlugin()],
+  plugins: [react(), tailwindcss(), wailsCompatPlugin(), bootPackDevPlugin()],
   resolve: { alias: SHIM_ALIAS },
   // node_modules 里的官方 primitives 源码是 TSX，统一走 automatic runtime。
   // Vitest 的少数 externalized 路径仍由 test/setup.ts 补 React 全局兜底。

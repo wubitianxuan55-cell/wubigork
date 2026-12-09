@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gaea/gaea/internal/config"
+	"github.com/gaea/gaea/internal/gaea/bootpack"
 	"github.com/gaea/gaea/internal/gaea/sidebarhost"
 )
 
@@ -53,15 +54,69 @@ func sidebarGitRunner(cwd string, kind sidebarhost.GitKind, args []string) (stri
 	return out, nil
 }
 
-// SidebarHandler 是挂到 assetserver.Options.Handler 的 /sidebar/* 路由面。包级函数
+// SidebarHandler 是挂到 assetserver.Options.Handler 的路由面。包级函数
 // 而不是 *App 的导出方法：*App 的导出方法都会被绑定生成器算进绑定面。
+// 当前两段：/boot/* 开机动画资产包（internal/gaea/bootpack），其余 /sidebar/*
+// 官方侧栏宿主。资产服务只把「嵌入资产未命中」的请求送到这里，/boot/* 已随
+// 默认资产迁入 go:embed（bootpack/assets），所以换包请求必达。
 func SidebarHandler(a *App) http.Handler {
-	host, err := a.sidebarHost()
-	if err != nil {
-		return http.NotFoundHandler()
-	}
-	return host.Handler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/boot/") {
+			a.bootPackHandler().ServeHTTP(w, r)
+			return
+		}
+		host, err := a.sidebarHost()
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		host.Handler().ServeHTTP(w, r)
+	})
 }
+
+var (
+	bootPackOnce sync.Once
+	bootPackInst *bootpack.Handler
+)
+
+// bootPackHandler 懒建开机动画包路由面；store 的激活态读写回调接主配置键。
+func (a *App) bootPackHandler() http.Handler {
+	bootPackOnce.Do(func() {
+		bootPackInst = bootpack.NewHandler(a.bootPackStore(), slog.Default())
+	})
+	return bootPackInst
+}
+
+// bootPackStore 懒建包存储；激活包 id 的读写挂 boot_pack_active 配置键。
+func (a *App) bootPackStore() *bootpack.Store {
+	storeOnce.Do(func() {
+		bootPackStoreInst = bootpack.NewStore(
+			filepath.Join(config.DataRoot(), "boot-packs"),
+			slog.Default(),
+			func() string {
+				if a.cfg != nil {
+					return a.cfg.BootPackActive
+				}
+				return ""
+			},
+			func(id string) error {
+				if err := config.Save(config.KeyBootPackActive, id); err != nil {
+					return err
+				}
+				if a.cfg != nil {
+					a.cfg.BootPackActive = id
+				}
+				return nil
+			},
+		)
+	})
+	return bootPackStoreInst
+}
+
+var (
+	storeOnce         sync.Once
+	bootPackStoreInst *bootpack.Store
+)
 
 // sidebarHost 懒建宿主并启动回环监听；失败只发生一次，之后恒返回同一个错误。
 func (a *App) sidebarHost() (*sidebarhost.Host, error) {

@@ -1,8 +1,19 @@
 // 上游插件面板单测：清单、官方版本检测、错误解释、全局刷新和命令复制。
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// boot 本土插件卡的包统计直连绑定；mock 掉 bridge 的 app（面板只用 BootPackList）。
+const bridgeMocks = vi.hoisted(() => ({
+  BootPackList: vi.fn(),
+}));
+vi.mock("../../lib/bridge", async (importOriginal) => ({
+  ...(await importOriginal()),
+  app: bridgeMocks,
+}));
+
 import { VENDOR_PLUGINS, checkUpstream, compareUrlOf, isBehind } from "./vendorPlugins";
 import { VendorPluginsSection } from "./VendorPluginsSection";
+import { useAppStore } from "../../../stores/appStore";
 import upstreamContext from "../../contextui/vendor/UPSTREAM.json";
 
 afterEach(cleanup);
@@ -15,9 +26,10 @@ const response = (body: unknown, status = 200) => ({
 const latest = (ref: string) => ({ ref, url: "https://github.com/example/repo/tree/" + ref });
 
 describe("vendorPlugins 清单", () => {
-  it("登记八个 vendored 插件（两克隆 + 三预览 bundle + sidebar 宿主 + trajectory 栈 + bloom 主题），带同步命令与来源位", () => {
-    expect(VENDOR_PLUGINS.map((p) => p.id)).toEqual(["genui", "context", "office", "audio", "video", "sidebar", "trajectory", "bloom"]);
+  it("登记九件（两克隆 + 三预览 bundle + sidebar 宿主 + trajectory 栈 + bloom 主题 + boot 本土插件），带同步命令与来源位", () => {
+    expect(VENDOR_PLUGINS.map((p) => p.id)).toEqual(["genui", "context", "office", "audio", "video", "sidebar", "trajectory", "bloom", "boot"]);
     for (const p of VENDOR_PLUGINS) {
+      if (p.kind === "native") continue; // native 无上游/无同步脚本，形态断言单列
       expect(p.syncCommand).toContain("sync-dsh-");
       expect(p.repoUrl).toMatch(/^https:\/\/github\.com\//);
       expect(p.current).not.toBe("");
@@ -61,6 +73,13 @@ describe("vendorPlugins 清单", () => {
     expect(bloom.clonePath).toContain("plugins/dsh-bloom-theme");
     expect(bloom.syncCommand).toBe("node scripts/sync-dsh-bloom-theme.mjs");
     expect(bloom.current).toMatch(/^\d+\.\d+\.\d+$/);
+    // boot=gaea 本土插件（插件化批）：无上游仓库、无同步脚本，管理入口直达设置分类。
+    const boot = VENDOR_PLUGINS.find((x) => x.id === "boot")!;
+    expect(boot.kind).toBe("native");
+    expect(boot.syncCommand).toBe("");
+    expect(boot.repoUrl).toBe("");
+    expect(boot.manageCategory).toBe("boot");
+    expect(boot.clonePath).toBe("internal/gaea/bootpack");
     expect(VENDOR_PLUGINS[0]?.scheme).toBe("commit");
     expect(VENDOR_PLUGINS[1]?.scheme).toBe("tag");
     expect(VENDOR_PLUGINS[1]).toMatchObject({
@@ -128,12 +147,27 @@ describe("checkUpstream 官方检测", () => {
       failure: { kind: "rate-limit", message: "GitHub API 已限流，请稍后重试" },
     });
   });
+
+  it("native 形态不发起 GitHub 请求，返回可解释失败", async () => {
+    const boot = VENDOR_PLUGINS.find((x) => x.id === "boot")!;
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(checkUpstream(boot)).resolves.toMatchObject({
+      ok: false,
+      failure: { kind: "invalid" },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("VendorPluginsSection 重设计面板", () => {
   let writeText: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    bridgeMocks.BootPackList.mockResolvedValue([
+      { id: "builtin", name: "内置 · 星谷", builtin: true, active: true, slots: {}, voiceAt: 2.0 },
+      { id: "pack-aa", name: "自定义银河", builtin: false, active: false, slots: {}, voiceAt: null },
+    ]);
     const genui = VENDOR_PLUGINS[0]!;
     const context = VENDOR_PLUGINS[1]!;
     vi.stubGlobal(
@@ -241,6 +275,24 @@ describe("VendorPluginsSection 重设计面板", () => {
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(8));
     fireEvent.click(screen.getByRole("button", { name: "重新检测全部上游插件" }));
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(16));
+  });
+
+  it("boot 本土插件卡：包统计与管理入口直达设置分类，不占上游检测", async () => {
+    render(<VendorPluginsSection />);
+    const card = await waitFor(() => {
+      const el = document.querySelector('[data-vp-plugin="boot"]');
+      if (el === null) throw new Error("boot card not rendered yet");
+      return el as HTMLElement;
+    });
+    expect(within(card).getByText("本土插件")).toBeTruthy();
+    expect(within(card).getByText("2 个动画包")).toBeTruthy();
+    expect(within(card).getByText("激活：内置 · 星谷")).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: /重新检测/ })).toBeNull();
+
+    useAppStore.setState({ pendingSettingsCategory: null, pendingSettingsTab: null });
+    fireEvent.click(within(card).getByRole("button", { name: "管理动画包" }));
+    expect(useAppStore.getState().pendingSettingsCategory).toBe("boot");
+    useAppStore.setState({ pendingSettingsCategory: null, pendingSettingsTab: null });
   });
 
   it("限流时显示「未确认」和具体原因，不假装最新", async () => {

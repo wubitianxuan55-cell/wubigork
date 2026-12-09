@@ -28,7 +28,9 @@ import (
 //
 // Fetch Metadata 分支在今天的生产壳里用不上，留着是因为语义与回退分支一致，且
 // 宿主一旦挪到会透传的传输（回环 HTTP）它才是主判据——真壳自检两条路都验。
-func trusted(r *http.Request) bool {
+// Trusted 是同源信任闸的导出面：同宿主的兄弟路由（如 bootpack 的 /boot/*）复用
+// 同一条判定，避免各路由自拼闸门漂移。
+func Trusted(r *http.Request) bool {
 	switch r.Header.Get("Sec-Fetch-Site") {
 	case "same-origin":
 		return true

@@ -53,3 +53,22 @@ export interface TaskInboxView {
 export interface SidebarHostInfoView {
   wsBaseUrl: string; // 回环 WebSocket 基地址（ws://127.0.0.1:端口）；空 = 监听没起来
 }
+
+// ── 开机动画插件（Go internal/gaea/bootpack；字段名与 json 标签一致）──
+export interface BootPackMetaView {
+  id: string; // "builtin" = 内置包；用户包为 pack-xxxx 安全 slug
+  name: string;
+  builtin: boolean;
+  active: boolean;
+  slots: Record<string, boolean>; // video/score/poster/mark → 在场
+  voiceAt: number | null; // 配乐语音行锚点（秒）；null = 无锚点（恢复不回卷）
+  createdAt?: string; // RFC3339；builtin 无
+}
+
+export interface BootPackManifestView {
+  video: string;
+  poster: string;
+  mark: string;
+  score: string;
+  voiceAt: number | null;
+}

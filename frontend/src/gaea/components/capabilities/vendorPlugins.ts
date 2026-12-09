@@ -13,7 +13,7 @@ declare const __DSH_CTX_SYNCED_AT__: string | undefined;
 declare const __DSH_CTX_FILE_COUNT__: number | undefined;
 
 export interface VendorPluginInfo {
-  id: "genui" | "context" | "office" | "audio" | "video" | "sidebar" | "trajectory" | "bloom";
+  id: "genui" | "context" | "office" | "audio" | "video" | "sidebar" | "trajectory" | "bloom" | "boot";
   name: string;
   role: string;
   description: string;
@@ -37,14 +37,17 @@ export interface VendorPluginInfo {
   /** 来源形态：clone=仓内克隆树（升级在克隆树改后同步）；bundle=随包 bundle
    *  （office/audio/video 来自 DSH web profile 的 npm 包、sidebar 右栏直跑官方
    *  npm 构建产物，均经同步脚本拷入）；vendor-src=上游源码字节级 vendor
-   *  （trajectory，编译期参与构建，出处=UPSTREAM.json 按 tag 抽取）。 */
-  kind: "clone" | "bundle" | "vendor-src";
+   *  （trajectory，编译期参与构建，出处=UPSTREAM.json 按 tag 抽取）；
+   *  native=gaea 本土插件（无上游仓库，不经版本检测，管理入口走 manageCategory）。 */
+  kind: "clone" | "bundle" | "vendor-src" | "native";
   /** bundle 形态的 npm 包名（clone 形态缺省）。 */
   pkg?: string;
   /** 许可证（bundle 形态必带，office=AGPL-3.0）。 */
   license?: string;
   /** gaea 改动名（office 增强包 gaePatch，如实声明非 npm 原包）。 */
   patched?: string;
+  /** native 形态的管理入口：openSettings( manageCategory ) 直达设置分类。 */
+  manageCategory?: string;
 }
 
 const contextCurrent = typeof __DSH_CTX_VERSION__ === "string" ? __DSH_CTX_VERSION__ : "0.0.0-dev";
@@ -244,6 +247,31 @@ VENDOR_PLUGINS.push({
   license: "MIT",
 });
 
+// ── 开机动画（2026-12-09 插件化批）：gaea 本土插件 ──
+// 存储与 /boot/* 动态路由在 internal/gaea/bootpack（go:embed 内置星谷包 +
+// %APPDATA%\gaea\boot-packs 用户包）；管理面=设置中枢「开机动画」分类。
+// 无上游仓库：不做版本检测（面板 refresh 会滤掉 native），卡片展示包统计与
+// 管理入口，syncCommand 留空（升级随 gaea 本体发版，无独立同步脚本）。
+VENDOR_PLUGINS.push({
+  id: "boot",
+  name: "开机动画",
+  role: "启动成片插件",
+  description: "开机视频/音轨/海报/标可换装资产包，下次启动生效",
+  repo: "",
+  repoUrl: "",
+  current: "内置 · 星谷",
+  currentRef: "",
+  commit: "",
+  scheme: "tag",
+  syncedAt: "",
+  detail: "gaea 本土插件（go:embed 默认包 + /boot/* 动态路由）",
+  clonePath: "internal/gaea/bootpack",
+  fileCount: 0,
+  syncCommand: "",
+  kind: "native",
+  manageCategory: "boot",
+});
+
 export interface UpstreamLatest {
   /** 上游最新 commit 短 sha 或最新 tag。 */
   ref: string;
@@ -365,8 +393,16 @@ async function checkTag(plugin: VendorPluginInfo, signal: AbortSignal): Promise<
   };
 }
 
-/** 官方版本检测：commit 口径走 main 最新提交，tag 口径走 Release / tag 兜底。 */
+/** 官方版本检测：commit 口径走 main 最新提交，tag 口径走 Release / tag 兜底。
+ *  native 形态没有上游仓库——面板不应对它调用本函数；兜底给可解释失败。 */
 export async function checkUpstream(plugin: VendorPluginInfo): Promise<UpstreamCheckResult> {
+  if (plugin.kind === "native") {
+    return {
+      ok: false,
+      failure: { kind: "invalid", message: "本土插件随 gaea 本体发版，无上游版本可检测" },
+      checkedAt: Date.now(),
+    };
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
   try {

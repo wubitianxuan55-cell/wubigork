@@ -2,6 +2,10 @@
 export const bindingNames = [
 	"AddCustomEngine",
 	"AdvancedConfigGet",
+	"BootPackDelete",
+	"BootPackImport",
+	"BootPackList",
+	"BootPackSetActive",
 	"BreezeDeleteVoice",
 	"BreezeListVoices",
 	"BreezeSaveVoice",

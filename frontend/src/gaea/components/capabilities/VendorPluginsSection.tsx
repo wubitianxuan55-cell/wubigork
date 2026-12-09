@@ -13,9 +13,13 @@ import {
   GitBranch,
   RefreshCw,
   Scan,
+  Settings,
   Sparkles,
 } from "../../icons";
 import { copyToClipboard } from "../../lib/clipboard";
+import { app } from "../../lib/bridge";
+import { useAppStore } from "../../../stores/appStore";
+import type { BootPackMetaView } from "../../lib/types";
 import {
   VENDOR_PLUGINS,
   checkUpstream,
@@ -69,7 +73,74 @@ function statusOf(row: RowState, behind: boolean): { tone: StatusTone; label: st
 }
 
 function PluginIcon({ id }: { id: VendorPluginInfo["id"] }) {
-  return id === "genui" ? <Sparkles size={16} aria-hidden="true" /> : <Scan size={16} aria-hidden="true" />;
+  return id === "genui" || id === "boot"
+    ? <Sparkles size={16} aria-hidden="true" />
+    : <Scan size={16} aria-hidden="true" />;
+}
+
+// ── native 形态卡片（gaea 本土插件）：无上游版本可检测，展示运行面统计与
+// 管理入口。boot 卡的包统计直连 BootPackList 绑定（激活包名随设置面切换）。
+function NativeCard({ plugin }: { plugin: VendorPluginInfo }) {
+  const titleId = useId();
+  const [packs, setPacks] = useState<BootPackMetaView[] | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    app.BootPackList()
+      .then((list) => {
+        if (alive && Array.isArray(list)) setPacks(list);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const active = packs?.find((p) => p.active);
+  return (
+    <article className="vp-card" data-vp-plugin={plugin.id} data-state="fresh" aria-labelledby={titleId}>
+      <div className="vp-card__head">
+        <span className="vp-card__mark" aria-hidden="true"><PluginIcon id={plugin.id} /></span>
+        <div className="vp-card__identity">
+          <div className="vp-card__titleline">
+            <h4 id={titleId}>{plugin.name}</h4>
+            <span className="vp-card__role">{plugin.role}</span>
+          </div>
+          <p>{plugin.description}</p>
+        </div>
+        <span className="vp-badge" data-tone="fresh">
+          <CheckCircle size={11} aria-hidden="true" />
+          本土插件
+        </span>
+      </div>
+
+      <div className="vp-card__meta">
+        <span title={plugin.clonePath}><FolderGit2 size={11} aria-hidden="true" />{plugin.clonePath}</span>
+        <span>
+          {packs === null ? "统计中…" : `${packs.length} 个动画包`}
+        </span>
+        {active !== undefined && (
+          <span>激活：{active.id === "builtin" ? "内置 · 星谷" : active.name}</span>
+        )}
+        <span>{plugin.detail}</span>
+      </div>
+
+      <div className="vp-card__actions">
+        <button
+          type="button"
+          className="vp-action"
+          onClick={() => {
+            if (plugin.manageCategory !== undefined) {
+              useAppStore.getState().openSettings(plugin.manageCategory);
+            }
+          }}
+        >
+          <Settings size={12} aria-hidden="true" />
+          管理动画包
+        </button>
+      </div>
+    </article>
+  );
 }
 
 function PluginCard({
@@ -238,13 +309,15 @@ export function VendorPluginsSection() {
   }, []);
 
   const refresh = useCallback(async (plugins: VendorPluginInfo[]) => {
-    const ids = new Set(plugins.map((plugin) => plugin.id));
+    // native 形态没有上游仓库，不进版本检测（也不占 GitHub API 配额）。
+    const checkable = plugins.filter((plugin) => plugin.kind !== "native");
+    const ids = new Set(checkable.map((plugin) => plugin.id));
     setRows((prev) => {
       const next = { ...prev };
       for (const id of ids) next[id] = { ...next[id], checking: true };
       return next;
     });
-    await Promise.all(plugins.map(async (plugin) => {
+    await Promise.all(checkable.map(async (plugin) => {
       const result = await checkUpstream(plugin);
       if (!alive.current) return;
       setRows((prev) => ({ ...prev, [plugin.id]: { checking: false, result } }));
@@ -330,6 +403,9 @@ export function VendorPluginsSection() {
 
       <div className="vp-grid">
         {VENDOR_PLUGINS.map((plugin) => {
+          if (plugin.kind === "native") {
+            return <NativeCard key={plugin.id} plugin={plugin} />;
+          }
           const row = rows[plugin.id] ?? { checking: false };
           return (
             <PluginCard

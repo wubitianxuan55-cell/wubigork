@@ -274,7 +274,7 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !trusted(r) && !h.previewTokenTrusted(r) {
+	if !Trusted(r) && !h.previewTokenTrusted(r) {
 		h.recordSignal(false, r)
 		h.log.Debug("sidebarhost: refused untrusted request",
 			"method", r.Method, "path", r.URL.Path, "host", r.Host,

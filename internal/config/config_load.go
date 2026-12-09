@@ -231,6 +231,9 @@ func applyConfigFile(cfg *Config, home string) {
 			if cf.ImageSaveDir != "" {
 				cfg.ImageSaveDir = cf.ImageSaveDir
 			}
+			if cf.BootPackActive != "" {
+				cfg.BootPackActive = cf.BootPackActive
+			}
 			if cf.ImageModel != "" {
 				cfg.ImageModel = cf.ImageModel
 			}
