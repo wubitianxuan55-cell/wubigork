@@ -1,3 +1,12 @@
+## 2026-12-09 晚 AI 反馈批收尾：干净树打包 + 装机（包 `gaea-fbbatch-20261209-faaf5676`，PID 36308）
+
+- **打包**：用户令「装机，git打包」。干净树 `.worktrees/pkg-faaf5676`（node_modules junction → 主树，预拷三 DLL）：frontend npm build 40.7s + 裸 wails build（首跑 `$WT` 空展开致 gen_bindings 0xc0000135，绝对路径重跑过）；树 `git status` 零漂移（4307fe70 已把 models.ts 再生提交）。payload 四件：exe **`9E9DE6973D28047A`**（112,818,176 B）、三 DLL 同批（`68D0D5F5`/`7E68A48E`/`D4095D10`）；payload.zip `DC952CD30C4A3226`（50.0MB）、source-faaf5676.zip `428714CC2D0E2023`（77.7MB）。干净树 LF 版与主树 CRLF 版（`0231BF0D`）哈希异属已知正常。
+- **冒烟+装机**：`gaea_install.ps1 -SourceDir payload`（无 -Launch）INSTALL OK（杀旧壳 42600）→ `smoke.ps1` payload 路径 `/api/health` **200**（`{"status":"ok"}`，进程回收）→ 手动拉起 `C:\AI\gaea-app\gaea.exe`，新壳 **PID 36308**（21:40:13 > 构建 21:39:28）✓。
+- **回写对账**：包版四件回写主树 `build/bin`；payload / `C:\AI\gaea-app` / build-bin 三方哈希对账 **ALL OK**（scripts/three_way_check.ps1，新helper；scripts/pkg_hash_list.ps1 同批）。
+- **坑**：①`$WT` 变量在同条命令链里先 cd 后展开，取到空值——PATH 拼接务必用绝对路径；②Git Bash 下 PowerShell `-File` 的反斜杠路径被吃、`$_` 被 bash 展开——脚本一律正斜杠路径 + 落 .ps1 文件执行；③worktree remove 后残留空壳目录被某条持久 bash 链占锁删不掉（12-06 同坑），无害留置。
+- **包**：`releases/gaea-fbbatch-20261209-faaf5676/`（payload/ + payload.zip + source zip + SHA256SUMS.txt + PACKAGE-INFO.md）。**未 push**（本地领先 4 笔：bbcc8f70/4307fe70/faaf5676 + 本记录）。
+- **余**：真机实弹走查（import 部分落库/演练聚合点名/重导挂接解除/measure_add/classify 走文件/xlsx_apply ops 直传）；挂池六条待拍板。
+
 ## 2026-12-09 晚 AI 反馈批 fb-batch-20261209-01 分诊落码（37 条→18 刀，`bbcc8f70`+`4307fe70`，构建完成未冒烟未装机）
 
 - **分诊**：三路并行对码（造价库工具/办公文档工具/xlsx-OCR-文件链）+ 技能正文与 audit/intake 自查，37 条全办公板块（大头造价库）。三档：落码 18 刀；核实即已修 7 条不再动（#3-option/#4主部/#37=`fad5c284` 12-03 随 12-09 装机已到用户机；#33/#36 吐字节流=`1bcdd312` 11-30 随 12-01 装机；#29 口径十问、#31 列位已在技能正文=执行纪律）；挂池 6 条（#30 整簿生成器〔反馈称造价档最值得做的工具化项〕、#28 投标清单基准〔compare_bills 已有对账半边〕、#22 B 码 merge/别名、#26 门禁增量、#34 recalc cache-only、#32 OCR 一键安装）。根因归类 A~F 与全部锚点记进记忆 `gaea-ai-feedback-20261209-batch`。
