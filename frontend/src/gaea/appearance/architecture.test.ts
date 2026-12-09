@@ -170,17 +170,27 @@ describe('gaea 四层外观架构', () => {
     expect(settings).toContain('background-color: color-mix(in srgb, var(--gaea-surface-raised) 72%, transparent)')
   })
 
-  it('颜色令牌对齐 Bloom 0.30.1 的可读轨、文案阶梯与状态 tertiary', () => {
+  it('颜色令牌：上游解析值是真源（令牌桥直取边线/标签/状态色），兜底派生镜像上游可读轨', () => {
     const tokens = readFileSync(join(frontendRoot, 'theme/tokens.ts'), 'utf8')
     const app = readFileSync(join(frontendRoot, 'App.tsx'), 'utf8')
     const semantic = readFileSync(join(frontendRoot, 'gaea/appearance/semantic.css'), 'utf8')
+    const bridge = readFileSync(join(frontendRoot, 'gaea/bloomTheme/tokenBridge.ts'), 'utf8')
+    const host = readFileSync(join(frontendRoot, 'gaea/bloomTheme/host.tsx'), 'utf8')
 
-    expect(tokens).toContain('mixOklchHex(accentRaw, black, 0.12)')
+    // 上游 → gaea：有精确对应物的直接取值（桥接时盖掉派生层的同项）
+    for (const name of ['--dsw-alias-border-l1', '--dsw-alias-border-l4', '--dsw-alias-label-secondary', '--dsw-alias-label-dimmed', '--dsw-alias-state-warn-primary', '--bloom-motion-1']) {
+      expect(bridge).toContain(`'${name}'`)
+    }
+    // 两座桥由应用级单例挂上（上游激活/换配色/换明暗/改设置都跟着走）
+    expect(host).toContain('mountThemeBridge()')
+    expect(host).toContain('mountSettingsBridge()')
+    // 兜底（上游没接上时的色板派生）镜像上游 readableAccent：亮色先把强调色压深 12%
+    expect(tokens).toContain('mixOklchHex(accentRaw, BLACK, 0.12)')
     for (const [field, transparentPercent] of [
-      ['labelSecondary', 'darkMode ? 30 : 28'],
-      ['labelTertiary', 'darkMode ? 35 : 32'],
-      ['labelCaption', 'darkMode ? 40 : 35'],
-      ['labelDimmed', 'darkMode ? 43 : 37'],
+      ['labelSecondary', 'dark ? 30 : 28'],
+      ['labelTertiary', 'dark ? 35 : 32'],
+      ['labelCaption', 'dark ? 40 : 35'],
+      ['labelDimmed', 'dark ? 43 : 37'],
     ] as const) {
       expect(tokens).toContain(`const ${field} = mixTransparent(text, ${transparentPercent})`)
       expect(app).toContain(`'--gaea-${field.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`)}'`)
@@ -189,8 +199,8 @@ describe('gaea 四层外观架构', () => {
       expect(tokens).toContain(`const ${field} =`)
       expect(app).toContain(`'--gaea-${field.replace('border', 'border-')}'`)
     }
-    expect(tokens).toContain('mixBackground(success, rawSurface, darkMode ? 78 : 88)')
-    expect(tokens).toContain('mixBackground(warning, rawSurface, darkMode ? 78 : 88)')
+    expect(tokens).toContain('mixBackground(success, bodyBackground, dark ? 78 : 88)')
+    expect(tokens).toContain('mixBackground(warning, bodyBackground, dark ? 78 : 88)')
     expect(semantic).toContain('var(--gaea-label-secondary')
     expect(semantic).toContain('--gaea-border-4,')
     expect(semantic).toContain('--gaea-state-warning-tertiary,')

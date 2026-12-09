@@ -723,6 +723,8 @@ func startDebugServer(a *App) {
 	addDocChartProbes(mux)
 	// GET /sidebar-host-probe → dsh-better-sidebar 宿主路由真壳自检（sidebar_probe.go）。
 	addSidebarHostProbe(mux, a)
+	// GET /theme-probe → 外观主题的真壳只读快照（theme_probe.go；生产壳无 CDP 调试口）。
+	addThemeProbe(mux, a)
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {

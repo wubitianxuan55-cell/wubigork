@@ -10,7 +10,7 @@ vi.mock('../betterSidebar/moduleLoader', () => ({
 }))
 
 import { activateBloomTheme, HOST_DECLARED_SLOTS, migrateLegacyThemeStorage } from './boot'
-import { getBloomOverrideSnapshot, subscribeBloomOverrides } from './themeService'
+import { createBloomThemeService, getBloomOverrideSnapshot, subscribeBloomOverrides } from './themeService'
 import { importRegistered } from '../betterSidebar/moduleLoader'
 
 const storeStub = {
@@ -99,6 +99,29 @@ describe('变体观察', () => {
   })
 })
 
+// 上游产物在 inject 回调里**点读服务**（attachLocale 读 scope.locale、theme/token
+// 面读 scope.theme）——宿主 InjectedFace 必须支持属性直读，否则这些 attach 全部
+// 静默跳过（面板全英文的根因，2026-12-09）。
+describe('注入面属性直读（cordis scope 语义）', () => {
+  it('inject 回调可点读 locale/theme 服务实例', async () => {
+    vi.mocked(importRegistered).mockImplementation(() => ({
+      inject: ['slots'],
+      apply: () => {},
+    }))
+    const activation = await activateBloomTheme({ locale: 'zh-CN', store: storeStub })
+    let localeSeen: unknown
+    let themeSeen: unknown
+    activation.ctx.inject(['locale', 'theme'], (scope) => {
+      const face = scope as unknown as Record<string, unknown>
+      localeSeen = face.locale
+      themeSeen = face.theme
+    })
+    expect(localeSeen).toBe(activation.locale)
+    expect(themeSeen).toBe(activation.themeService)
+    activation.dispose()
+  })
+})
+
 describe('theme 服务', () => {
   it('overrideTokens 按当前模式写 body 内联，快照店发布，disposer 摘除', async () => {
     let themeService: unknown
@@ -130,5 +153,52 @@ describe('theme 服务', () => {
     expect(getBloomOverrideSnapshot().byToken['--dsw-alias-bg-base']).toBeUndefined()
     unsubscribe()
     activation.dispose()
+  })
+
+  // 宿主的状态翻转可以带整页过渡（延后一两帧），而上游在 setTheme 返回后立刻回读
+  // 快照（appearance.ts setMode → notifyAppearanceChange、菜单模式行重读 preference）。
+  it('宿主未落定期间 getTheme 按请求值应答；落定后摘掉请求值', async () => {
+    vi.mocked(importRegistered).mockImplementation(() => ({
+      inject: ['slots'],
+      apply: () => {},
+    }))
+    // 过渡期间 store 还停在旧档
+    const deferred = { mode: 'light' as 'light' | 'dark' | 'system', dark: false, setMode: vi.fn() }
+    const local = await activateBloomTheme({
+      locale: 'zh-CN',
+      store: {
+        getMode: () => deferred.mode,
+        isDark: () => deferred.dark,
+        setMode: deferred.setMode,
+        resolveDark: (mode) => mode === 'dark',
+      },
+    })
+    const service = local.themeService as unknown as {
+      setTheme(mode: 'light' | 'dark' | 'system'): void
+      getTheme(): { preference: string; active: { colorScheme: string } }
+      __settleMode(): void
+    }
+    service.setTheme('dark')
+    expect(deferred.setMode).toHaveBeenCalledWith('dark')
+    expect(service.getTheme()).toEqual({ preference: 'dark', active: { colorScheme: 'dark' } })
+
+    // 宿主落定 → 摘掉请求值，此后读的是宿主的真实状态
+    deferred.mode = 'dark'
+    deferred.dark = true
+    service.__settleMode()
+    expect(service.getTheme()).toEqual({ preference: 'dark', active: { colorScheme: 'dark' } })
+
+    // system 档的实际明暗由宿主解析（跟系统走）
+    service.setTheme('system')
+    expect(service.getTheme().preference).toBe('system')
+    local.dispose()
+  })
+
+  it('宿主一直没落定时请求值保留（上游读到的始终是用户刚选的档）', () => {
+    const service = createBloomThemeService(storeStub)
+    service.setTheme('light')
+    // storeStub 的 getMode 恒回 'dark'（桩不落定）→ 请求值留到宿主对齐为止
+    expect(service.getTheme().preference).toBe('light')
+    expect(service.getTheme().active.colorScheme).toBe('light')
   })
 })

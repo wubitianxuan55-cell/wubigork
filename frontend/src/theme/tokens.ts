@@ -136,34 +136,6 @@ function mixBackground(color: string, background: string, backgroundPercent: num
   return `color-mix(in oklch, ${color}, ${background} ${backgroundPercent}%)`
 }
 
-function parseOklch(value: string): { l: number; c: number; h: number } | null {
-  const match = /^oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)\s*\)$/i.exec(value.trim())
-  if (!match) return null
-  return { l: Number(match[1]), c: Number(match[2]), h: Number(match[3]) }
-}
-
-/**
- * Follow Bloom's chroma-normalized tint rule: low-chroma palettes receive a
- * larger accent mix, high-chroma palettes a smaller one, so every theme has a
- * comparable perceived amount of colour in large surfaces.
- */
-function mixPercentForTargetChroma(
-  accent: string,
-  base: string,
-  targetChroma: number,
-  fallback: number,
-  min: number,
-  max: number,
-): number {
-  const accentColor = parseOklch(accent)
-  const baseColor = parseOklch(base)
-  if (!accentColor || !baseColor) return fallback
-  const denominator = accentColor.c - baseColor.c
-  if (denominator <= 0.005) return fallback
-  const percent = ((targetChroma - baseColor.c) / denominator) * 100
-  return Math.min(max, Math.max(min, percent))
-}
-
 function ensureTextContrast(
   text: string,
   surfaces: string[],
@@ -180,7 +152,7 @@ function ensureTextContrast(
 }
 
 function elevationTokens(dark: boolean, morandi: string): Pick<ThemeTokens,
-  'elevation1' | 'elevation2' | 'elevation3' | 'elevation4' | 'elevation5'> {
+'elevation1' | 'elevation2' | 'elevation3' | 'elevation4' | 'elevation5'> {
   const tint = `rgba(${morandi},${dark ? 0.18 : 0.08})`
   const shade = dark ? 'rgba(0,0,0,0.24)' : 'rgba(35,42,44,0.055)'
   return {
@@ -192,109 +164,98 @@ function elevationTokens(dark: boolean, morandi: string): Pick<ThemeTokens,
   }
 }
 
-export function getBloomThemeTokens(base: ThemePreset, darkMode: boolean): ThemeTokens {
-  const palette = PALETTE[base]
-  const accentSpec = darkMode ? palette.accentD : palette.accentL
-  const surfaceSpec = darkMode ? palette.bgD : palette.bgL
-  const containerSpec = darkMode ? palette.sfD : palette.sfL
-  const containerHighSpec = darkMode ? palette.sf2D : palette.sf2L
-  const accentRaw = oklchToHex(accentSpec)
-  const rawSurface = oklchToHex(surfaceSpec)
-  const rawContainer = oklchToHex(darkMode ? palette.sfD : palette.sfL)
-  const rawContainerHigh = oklchToHex(darkMode ? palette.sf2D : palette.sf2L)
-  const text = oklchToHex(darkMode ? palette.txD : palette.txL)
-  const motion = (darkMode ? palette.motionD : palette.motionL).map(oklchToHex)
-  const morandi = rgbTupleToHex(palette.morandi)
+/**
+ * 一张主题的骨架色——派生层的全部输入（不透明 hex / 'r,g,b' 三元组）。
+ *
+ * 两个来源给出同一形状：
+ *   · 上游皮肤解析值（bloomTheme/tokenBridge 读 body 上已按配色×明暗算好的令牌）；
+ *   · 色板推导（sourceFromPalette，只在上游还没接上/加载失败时兜底）。
+ * 派生规则只写一份，两个来源换进去得到同一套 gaea 语义令牌。
+ */
+export interface ThemeSource {
+  dark: boolean
+  /** 可读强调轨：主色、主按钮填充（上游 readableAccent）。 */
+  accent: string
+  /** 正文墨色（上游 label-primary）。 */
+  text: string
+  /** 页面底（上游 bg-base）。 */
+  base: string
+  /** 阅读面 / 容器（上游 bg-layer-1）。 */
+  layer1: string
+  /** 次级面（上游 bg-layer-2）。 */
+  layer2: string
+  /** 三级面（上游 bg-layer-3）。 */
+  layer3: string
+  /** 壳层侧栏底（上游 specific-sidebar-fill）。 */
+  sidebar: string
+  /** 气质轨（上游 morandi）：hex 供 rgba() 取三元组，morandiRgb 是 'r,g,b' 原样下发。 */
+  morandi: string
+  morandiRgb: string
+  /** 动效三色（上游 motion 谱）。 */
+  motion: readonly [string, string, string]
+}
+
+/** a 与 b 是同一个颜色时，让 a 从 b 往 step 方向再走一小步（保证相邻台阶可区分）。 */
+function stepIfSame(a: string, b: string, step: string): string {
+  return a.toLowerCase() === b.toLowerCase() ? mixOklchHex(b, step, 0.03) : a
+}
+
+/** gaea 语义令牌派生：M3 台阶、对比度保障、阴影、圆角、过渡——上游没有对应物的都在这里算。 */
+export function deriveThemeTokens(s: ThemeSource): ThemeTokens {
+  const { dark, accent, text, morandi, morandiRgb, motion } = s
   const black = BLACK
   const white = WHITE
-  // Match the latest Bloom token layer: tint every neutral surface with the
-  // palette accent, but normalize the mix by target chroma rather than using
-  // one fixed percentage. This keeps low-chroma themes visible and prevents
-  // saturated themes from turning whole panels into flat colour blocks.
-  const baseMix = mixPercentForTargetChroma(
-    accentSpec,
-    surfaceSpec,
-    darkMode ? 0.018 : 0.012,
-    darkMode ? 8 : 6,
-    5,
-    darkMode ? 22 : 18,
-  )
-  const layerMix = mixPercentForTargetChroma(
-    accentSpec,
-    containerSpec,
-    darkMode ? 0.018 : 0.012,
-    darkMode ? 8 : 6,
-    5,
-    darkMode ? 22 : 18,
-  )
-  const layerHighMix = mixPercentForTargetChroma(
-    accentSpec,
-    containerHighSpec,
-    darkMode ? 0.018 : 0.012,
-    darkMode ? 8 : 6,
-    5,
-    darkMode ? 22 : 18,
-  )
-  const sidebarMix = mixPercentForTargetChroma(
-    accentSpec,
-    surfaceSpec,
-    darkMode ? 0.030 : 0.022,
-    12,
-    5,
-    darkMode ? 34 : 30,
-  )
-  const surface = mixOklchHex(rawSurface, accentRaw, baseMix / 100)
-  // Bloom paints the page canvas with the raw palette bg, then reintroduces
-  // accent through the larger panel token layers and ambience gradients.
-  const bodyBackground = rawSurface
-  const container = mixOklchHex(rawContainer, accentRaw, layerMix / 100)
-  const containerHigh = mixOklchHex(rawContainerHigh, accentRaw, layerHighMix / 100)
+  // 阅读面取上游的第一层面：底色干净、强调色只留在主色与氛围上。
+  const surface = s.layer1
+  const bodyBackground = s.base
+  const container = s.layer2
+  // 上游的第 3 层默认与第 2 层同值（tokens.ts 的 bg-layer-3 = sf2）；gaea 的表面台阶
+  // 要求 surface / low / container / high / highest 层层可分，第 3 层同值时按第 2 层
+  // 往「更深」的方向（亮色压暗、暗色提亮）再走一小步。
+  const containerHigh = stepIfSame(s.layer3, container, dark ? white : black)
   const containerHighest = mixOklchHex(
-    mixOklchHex(containerHigh, darkMode ? white : black, darkMode ? 0.075 : 0.045),
+    mixOklchHex(containerHigh, dark ? white : black, dark ? 0.075 : 0.045),
     morandi,
-    darkMode ? 0.045 : 0.022,
+    dark ? 0.045 : 0.022,
   )
-  const surfaceContainerLow = mixOklchHex(surface, container, darkMode ? 0.52 : 0.46)
+  const surfaceContainerLow = mixOklchHex(surface, container, dark ? 0.52 : 0.46)
   const surfaceTint1 = container
   const surfaceTint2 = containerHigh
   const surfaceTint3 = containerHighest
-  const shellSidebar = mixOklchHex(rawSurface, accentRaw, sidebarMix / 100)
-  // Upstream keeps a separate readable accent track: dark uses accentD as-is,
-  // light mixes accentL with 12% black before it is used as UI ink.
-  const accent = darkMode ? accentRaw : mixOklchHex(accentRaw, black, 0.12)
-  const textSurfaces = [surface, container, containerHigh, containerHighest, shellSidebar]
+  const textSurfaces = [surface, container, containerHigh, containerHighest, s.sidebar]
   const secondary = ensureTextContrast(
-    mixOklchHex(text, rawSurface, darkMode ? 0.30 : 0.28),
+    mixOklchHex(text, bodyBackground, dark ? 0.30 : 0.28),
     textSurfaces,
-    darkMode,
+    dark,
     white,
     DARK_INK,
   )
   const tertiary = ensureTextContrast(
-    mixOklchHex(text, rawSurface, darkMode ? 0.35 : 0.32),
+    mixOklchHex(text, bodyBackground, dark ? 0.35 : 0.32),
     textSurfaces,
-    darkMode,
+    dark,
     white,
     DARK_INK,
   )
-  const labelSecondary = mixTransparent(text, darkMode ? 30 : 28)
-  const labelTertiary = mixTransparent(text, darkMode ? 35 : 32)
-  const labelCaption = mixTransparent(text, darkMode ? 40 : 35)
-  const labelDimmed = mixTransparent(text, darkMode ? 43 : 37)
-  const border1 = darkMode ? rgba(morandi, 0.10) : mixTransparent(text, 90)
-  const border2 = darkMode ? rgba(morandi, 0.18) : mixTransparent(text, 80)
-  const border3 = darkMode ? rgba(morandi, 0.28) : mixTransparent(text, 70)
-  const border4 = darkMode ? rgba(morandi, 0.40) : mixTransparent(text, 60)
-  const success = darkMode ? SUCCESS_DARK : SUCCESS_LIGHT
-  const warning = darkMode ? WARNING_DARK : WARNING_LIGHT
-  const destructive = darkMode ? ERROR_DARK : ERROR_LIGHT
-  const stateSuccessTertiary = mixBackground(success, rawSurface, darkMode ? 78 : 88)
-  const stateWarningTertiary = mixBackground(warning, rawSurface, darkMode ? 78 : 88)
-  const stateWarningLabel = darkMode ? WARNING_LABEL_DARK : WARNING_LABEL_LIGHT
-  const stateDangerHoverBg = mixTransparent(destructive, darkMode ? 86 : 90)
-  const accentContainer = mixOklchHex(accent, rawSurface, darkMode ? 0.78 : 0.88)
-  const tertiaryContainer = mixOklchHex(motion[1], surface, darkMode ? 0.80 : 0.86)
-  const auroraBg = darkMode
+  const labelSecondary = mixTransparent(text, dark ? 30 : 28)
+  const labelTertiary = mixTransparent(text, dark ? 35 : 32)
+  const labelCaption = mixTransparent(text, dark ? 40 : 35)
+  const labelDimmed = mixTransparent(text, dark ? 43 : 37)
+  // 暗色边线走气质轨（前景色混透明在暗底上是一圈白雾），亮色仍用墨色混。
+  const border1 = dark ? rgba(morandi, 0.10) : mixTransparent(text, 90)
+  const border2 = dark ? rgba(morandi, 0.18) : mixTransparent(text, 80)
+  const border3 = dark ? rgba(morandi, 0.28) : mixTransparent(text, 70)
+  const border4 = dark ? rgba(morandi, 0.40) : mixTransparent(text, 60)
+  const success = dark ? SUCCESS_DARK : SUCCESS_LIGHT
+  const warning = dark ? WARNING_DARK : WARNING_LIGHT
+  const destructive = dark ? ERROR_DARK : ERROR_LIGHT
+  const stateSuccessTertiary = mixBackground(success, bodyBackground, dark ? 78 : 88)
+  const stateWarningTertiary = mixBackground(warning, bodyBackground, dark ? 78 : 88)
+  const stateWarningLabel = dark ? WARNING_LABEL_DARK : WARNING_LABEL_LIGHT
+  const stateDangerHoverBg = mixTransparent(destructive, dark ? 86 : 90)
+  const accentContainer = mixOklchHex(accent, bodyBackground, dark ? 0.78 : 0.88)
+  const tertiaryContainer = mixOklchHex(motion[1], surface, dark ? 0.80 : 0.86)
+  const auroraBg = dark
     ? [
         `radial-gradient(1200px circle at 8% -6%, ${rgba(morandi, 0.12)}, transparent 58%)`,
         `radial-gradient(1000px circle at 95% 0%, ${rgba(morandi, 0.085)}, transparent 60%)`,
@@ -324,12 +285,12 @@ export function getBloomThemeTokens(base: ThemePreset, darkMode: boolean): Theme
     surfaceTint1,
     surfaceTint2,
     surfaceTint3,
-    surfaceDim: mixOklchHex(surface, black, darkMode ? 0.14 : 0.04),
-    surfaceBright: mixOklchHex(surface, white, darkMode ? 0.14 : 0.28),
+    surfaceDim: mixOklchHex(surface, black, dark ? 0.14 : 0.04),
+    surfaceBright: mixOklchHex(surface, white, dark ? 0.14 : 0.28),
     outline: border2,
     outlineVariant: border1,
     colorBgContainer: surface,
-    colorBgLayout: surface,
+    colorBgLayout: bodyBackground,
     colorText: text,
     colorTextSecondary: secondary,
     colorTextTertiary: tertiary,
@@ -347,13 +308,13 @@ export function getBloomThemeTokens(base: ThemePreset, darkMode: boolean): Theme
     border2,
     border3,
     border4,
-    bloomGlow: rgba(morandi, darkMode ? 0.34 : 0.20),
+    bloomGlow: rgba(morandi, dark ? 0.34 : 0.20),
     stateSuccessTertiary,
     stateWarningTertiary,
     stateWarningLabel,
     stateDangerSecondary: destructive,
     stateDangerHoverBg,
-    ...elevationTokens(darkMode, palette.morandi),
+    ...elevationTokens(dark, morandiRgb),
     // iOS-inspired compact web scale. Continuous curvature is applied by
     // appearance/corner-shape.css; these remain plain-radius fallbacks.
     radiusSm: '6px',
@@ -366,15 +327,61 @@ export function getBloomThemeTokens(base: ThemePreset, darkMode: boolean): Theme
     transitionNormal: '160ms cubic-bezier(0.22, 1, 0.36, 1)',
     transitionSlow: '220ms cubic-bezier(0.22, 1, 0.36, 1)',
     accentRgb: rgbTuple(accent),
-    ambienceRgb: palette.morandi.replace(/\s+/g, ''),
+    ambienceRgb: morandiRgb,
     motion1: motion[0],
     motion2: motion[1],
     motion3: motion[2],
     glow: accent,
-    glassBg: rgba(container, darkMode ? 0.74 : 0.68),
+    glassBg: rgba(container, dark ? 0.74 : 0.68),
     auroraBg,
     tertiaryContainer,
     onTertiaryContainer: text,
-    shellSidebar,
+    shellSidebar: s.sidebar,
   }
+}
+
+/**
+ * 上游 surfacePalette（dsh-bloom-theme src/theme-tokens.ts）的兜底镜像：面底色取色板
+ * 的色相、彩度归一（亮 0.004 / 暗 0.006），底色比 bg 再压暗一档——"颜色集中在强调与
+ * 氛围上，阅读/导航/输入各占独立平面"。上游在线时不用这条（tokenBridge 直接读它的
+ * 解析值），只让首帧与插件失败时的兜底和上游同一观感。
+ */
+function flatPlanes(spec: string, dark: boolean): { base: string; layer1: string; layer2: string; sidebar: string } {
+  const match = /^oklch\(([\d.]+)%\s+([\d.]+)\s+([\d.]+)\)$/.exec(spec)
+  const lightness = match ? Number(match[1]) : dark ? 24 : 97
+  const hue = match ? Number(match[3]) : 240
+  const base = dark ? Math.max(18, Math.min(23, lightness - 5)) : lightness
+  const colour = (l: number): string => oklchToHex(`oklch(${l.toFixed(2)}% ${dark ? 0.006 : 0.004} ${hue})`)
+  return {
+    base: colour(base),
+    layer1: colour(Math.min(99.2, base + (dark ? 5 : 1.5))),
+    layer2: colour(base + (dark ? 9 : -2.2)),
+    sidebar: colour(base - (dark ? 1 : 1.7)),
+  }
+}
+
+/** 色板 → 骨架色（兜底来源）：强调轨/墨色取色板可读轨，面底色走 flatPlanes。 */
+export function sourceFromPalette(base: ThemePreset, darkMode: boolean): ThemeSource {
+  const palette = PALETTE[base]
+  const planes = flatPlanes(darkMode ? palette.bgD : palette.bgL, darkMode)
+  const accentRaw = oklchToHex(darkMode ? palette.accentD : palette.accentL)
+  const [motion1, motion2, motion3] = darkMode ? palette.motionD : palette.motionL
+  return {
+    dark: darkMode,
+    // 上游 readableAccent：暗色用 accentD 原值，亮色先把 accentL 压深 12% 再当界面墨色。
+    accent: darkMode ? accentRaw : mixOklchHex(accentRaw, BLACK, 0.12),
+    text: oklchToHex(darkMode ? palette.txD : palette.txL),
+    base: planes.base,
+    layer1: planes.layer1,
+    layer2: planes.layer2,
+    layer3: planes.layer2,
+    sidebar: planes.sidebar,
+    morandi: rgbTupleToHex(palette.morandi),
+    morandiRgb: palette.morandi.replace(/\s+/g, ''),
+    motion: [oklchToHex(motion1), oklchToHex(motion2), oklchToHex(motion3)],
+  }
+}
+
+export function getBloomThemeTokens(base: ThemePreset, darkMode: boolean): ThemeTokens {
+  return deriveThemeTokens(sourceFromPalette(base, darkMode))
 }

@@ -23,7 +23,8 @@ export interface BloomThemeTokenOverride {
 }
 
 export interface BloomThemeServiceFace {
-  getTheme(): BloomDisplayMode
+  /** 上游 appearance.ts 的快照契约：preference=用户档位，active.colorScheme=解析后明暗。 */
+  getTheme(): { preference: BloomDisplayMode; active: { colorScheme: 'light' | 'dark' } }
   setTheme(mode: BloomDisplayMode): void
   overrideTokens(source: string, tokens: Record<string, BloomThemeTokenOverride>): () => void
 }
@@ -32,6 +33,8 @@ export interface BloomThemeStoreFace {
   getMode(): BloomDisplayMode
   isDark(): boolean
   setMode(mode: BloomDisplayMode): void
+  /** 按宿主的系统明暗解析某档位的实际明暗（system 档跟系统走）；缺省按字面档位解析。 */
+  resolveDark?(mode: BloomDisplayMode): boolean
 }
 
 /** 上游变体名是否有效（读生成件的 VARIANTS，不手维护清单）。
@@ -40,7 +43,7 @@ export function isBloomVariant(value: string | null | undefined): boolean {
   return typeof value === 'string' && (VARIANTS as readonly string[]).includes(value)
 }
 
-// ── override 快照店（模块级：boot 一次，App writer 与本服务共享）──
+// ── override 快照店（模块级：boot 一次，令牌桥与本服务共享）──
 export interface BloomOverrideSnapshot {
   /** 每次变更自增，供 useSyncExternalStore 作快照原语。 */
   version: number
@@ -72,14 +75,6 @@ function publishOverrides(byToken: Record<string, BloomThemeTokenOverride>): voi
   }
 }
 
-/** gaea 画布跟随上游染色的四个对应面（App.tsx 令牌 writer 消费）。 */
-export const BLOOM_GAEA_SURFACE_MAP: Record<string, string> = {
-  '--dsw-alias-bg-base': '--gaea-ambience-base',
-  '--dsw-alias-bg-layer-1': '--md-sys-color-bg-container',
-  '--dsw-alias-bg-layer-2': '--md-sys-color-surface-container',
-  '--dsw-specific-sidebar-fill': '--md-sys-color-shell-sidebar',
-}
-
 export function createBloomThemeService(store: BloomThemeStoreFace): BloomThemeServiceFace {
   /** source → tokens；同名再调整体替换该层（上游契约），dispose 摘掉。 */
   const layers = new Map<string, Record<string, BloomThemeTokenOverride>>()
@@ -100,11 +95,37 @@ export function createBloomThemeService(store: BloomThemeStoreFace): BloomThemeS
     }
   }
 
+  /**
+   * 已请求、宿主尚未落定的档位。宿主的状态翻转可以带整页过渡（延后一两帧），而上游
+   * 在 setTheme 返回后**立刻**回读快照（appearance.ts setMode → notifyAppearanceChange、
+   * 菜单模式行重读 preference）——这期间按请求值应答，宿主落定后由 __settleMode 摘掉。
+   */
+  let pending: { preference: BloomDisplayMode; dark: boolean } | undefined
+  const settle = (): void => {
+    if (pending && store.getMode() === pending.preference) pending = undefined
+  }
+  const snapshotOf = (): { preference: BloomDisplayMode; active: { colorScheme: 'light' | 'dark' } } => {
+    const dark = pending ? pending.dark : store.isDark()
+    return {
+      preference: pending ? pending.preference : store.getMode(),
+      active: { colorScheme: dark ? ('dark' as const) : ('light' as const) },
+    }
+  }
+
   return {
-    getTheme: () => store.getMode(),
+    // 上游 appearance.ts 读 `getTheme()?.preference` 与 `?.active?.colorScheme`
+    // （裸字符串会让 preference 解析成 undefined → 落 system 跟随浏览器偏好，
+    // 插件面板深浅与宿主脱钩——2026-12-09 实测）。必须回快照形状。
+    getTheme: snapshotOf,
     setTheme: (mode) => {
       if (mode !== 'light' && mode !== 'dark' && mode !== 'system') return
+      pending = {
+        preference: mode,
+        dark: store.resolveDark?.(mode) ?? mode === 'dark',
+      }
       store.setMode(mode)
+      // 没走过渡时宿主已同步落定，别让 pending 多留一拍。
+      settle()
     },
     overrideTokens: (source, tokens) => {
       layers.set(source, { ...tokens })
@@ -127,6 +148,10 @@ export function createBloomThemeService(store: BloomThemeStoreFace): BloomThemeS
     __notifyModeChange: (): void => {
       applyInline()
     },
+    /** 宿主档位落定后摘掉请求值（host.tsx 在 store 的 mode/darkMode 变化时调）。 */
+    __settleMode: (): void => {
+      settle()
+    },
     __subscribeModeChange: (listener: () => void): (() => void) => {
       modeListeners.add(listener)
       return () => {
@@ -135,6 +160,7 @@ export function createBloomThemeService(store: BloomThemeStoreFace): BloomThemeS
     },
   } as BloomThemeServiceFace & {
     __notifyModeChange(): void
+    __settleMode(): void
     __subscribeModeChange(listener: () => void): () => void
   }
 }

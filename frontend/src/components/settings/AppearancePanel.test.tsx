@@ -96,11 +96,12 @@ describe('BloomAppearanceSection（官方设置节出口）', () => {
       slots,
       locale: createSidebarLocale('zh-CN'),
       themeService: {
-        getTheme: () => 'dark',
+        getTheme: () => ({ preference: 'dark', active: { colorScheme: 'dark' } }),
         setTheme: () => {},
         overrideTokens: () => () => {},
       },
       watchVariant: () => () => {},
+      emitThemeChange: () => {},
       dispose: () => {},
     })
     render(wrap(<BloomAppearanceSection />))

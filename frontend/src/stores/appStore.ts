@@ -5,6 +5,7 @@ import { emitFrontendEvent, FRONTEND_EVENTS } from '../events'
 import { PALETTE } from '../gaea/bloomTheme/vendor/vendorPalette'
 import { isBloomVariant } from '../gaea/bloomTheme/themeService'
 import { getBloomThemeTokens, type ThemeTokens } from '../theme/tokens'
+import { runWithThemeTransition } from '../theme/viewTransition'
 
 /** 上游变体名即主题预设名（15 个键跟随 vendorPalette 生成件，禁止手维护清单）。 */
 export type ThemePreset = keyof typeof PALETTE
@@ -208,18 +209,23 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   toggleDarkMode: () => {
     const next = !get().darkMode
-    set({ mode: next ? 'dark' : 'light', darkMode: next })
-    try {
-      localStorage.setItem(MODE_KEY, next ? 'dark' : 'light')
-      localStorage.setItem(DARK_KEY, next ? '1' : '0')
-    } catch {}
+    // 明暗翻转带整页过渡（与上游换配色同一条 View Transition）；不支持/动效停用时同步执行。
+    runWithThemeTransition(() => {
+      set({ mode: next ? 'dark' : 'light', darkMode: next })
+      try {
+        localStorage.setItem(MODE_KEY, next ? 'dark' : 'light')
+        localStorage.setItem(DARK_KEY, next ? '1' : '0')
+      } catch {}
+    })
   },
 
   setMode: (mode) => {
-    set({ mode, darkMode: resolveDark(mode, get().systemDark) })
-    try {
-      localStorage.setItem(MODE_KEY, mode)
-    } catch {}
+    runWithThemeTransition(() => {
+      set({ mode, darkMode: resolveDark(mode, get().systemDark) })
+      try {
+        localStorage.setItem(MODE_KEY, mode)
+      } catch {}
+    })
   },
 
   setDensity: (density) => {

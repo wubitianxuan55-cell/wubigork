@@ -48,6 +48,8 @@ export interface BloomActivation {
   themeService: BloomThemeServiceFace
   /** 变体切换观察（body[data-bloom-variant]，上游 applyVariant 的官方状态落点）。 */
   watchVariant(listener: (variant: string) => void): () => void
+  /** 宿主明暗切换广播（上游契约：'theme/change' → 插件全层跟随）。 */
+  emitThemeChange(): void
   dispose(): void
 }
 
@@ -126,6 +128,9 @@ export async function activateBloomTheme(options: BloomHostOptions): Promise<Blo
   const locale = createSidebarLocale(options.locale)
   const themeService = createBloomThemeService(options.store)
   const ctx = createSidebarContext({ locale, theme: themeService })
+  // 宿主持有深浅的官方标记：上游 hostBootOwnsScheme() 读它决定不走 legacy 路径
+  // （legacy 会按浏览器 prefers-color-scheme 抢写 body 属性，与 gaea 明暗脱钩）。
+  document.documentElement.dataset.dsThemeSource = 'gaea'
   const slots = createSlotsService(ctx)
   ctx.provide('slots', slots)
   const moduleTable = createModuleTable(slots, { Context: class Context {} })
@@ -146,6 +151,7 @@ export async function activateBloomTheme(options: BloomHostOptions): Promise<Blo
     locale,
     themeService,
     watchVariant: createVariantWatcher(),
+    emitThemeChange: () => ctx.emit('theme/change'),
     dispose: () => ctx.dispose(),
   }
 }

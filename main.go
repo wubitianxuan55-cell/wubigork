@@ -52,12 +52,14 @@ func main() {
 		}()
 	}
 
-	// S2-2：WebView2 远程调试默认关闭（Wails 在 disable-features 存在时会
-	// 连带开启 127.0.0.1:9333 远程调试端口）。需要调试时设 GAEA_WEBVIEW_DEBUG=1
-	// 再启动：开启远程调试 + 渲染器代码完整性禁用（调试用，勿在生产常开）。
+	// S2-2：WebView2 远程调试默认关闭。GAEA_WEBVIEW_DEBUG=1 只做「渲染器代码完整性
+	// 禁用」，**不带** 127.0.0.1:9333 调试口：Wails v2.13 换成 Go WebView2Loader 后，
+	// 创建环境时清空 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS，windows.Options 也没有
+	// AdditionalBrowserArgs，端口带不进去（2026-12-09 实测）。真壳取证走诊断口
+	// 127.0.0.1:18123（/theme-probe、/sidebar-host-probe，见 internal/app）。
 	debugWebView := os.Getenv("GAEA_WEBVIEW_DEBUG") == "1"
 	if debugWebView {
-		slog.Warn("GAEA_WEBVIEW_DEBUG=1：WebView2 远程调试端口 127.0.0.1:9333 已开启（仅调试用）")
+		slog.Warn("GAEA_WEBVIEW_DEBUG=1：WebView2 渲染器代码完整性已禁用（仅调试用；本开关不带远程调试端口）")
 	}
 
 	// 语音对话麦克风放行（FE6-02 后续根因修）：壳内 WebView2 无

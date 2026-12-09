@@ -55,6 +55,8 @@ PATH 前置引用源，（b）`gaea_install.ps1` 缺省 `-SourceDir`（主树构
 | 测试/运行 exe 找不到 DLL | exe 与三 DLL 必须同目录 |
 | 桌面散件旧 exe（2026-10-31 事故） | 用户跑的一直是桌面旧壳；装机脚本默认清桌面散件 |
 | 拉起验证 | 壳起来后验 PID 启动时间 > 构建时刻（CIM `CreationDate`），防旧壳假象 |
+| **孤儿检查别用 Git Bash 的 `tasklist //FI`（2026-12-09）**：它列不出正在跑的 gaea.exe（CIM `Get-CimInstance Win32_Process -Filter "Name='gaea.exe'"` 才看得到），据此判「没有残留壳」会错。连带症状：冒烟报「进程启动后即退出，ExitCode=1」、直接跑 exe 的日志里有 `error creating controller with 8007139f` = 另一个 gaea 实例在跑（WebView2 用户目录按 exe 名共享，第二实例即退），不是构建坏了 | 孤儿/残留检查一律走 CIM；先关残留实例再冒烟/装机 |
+| **真壳没有 CDP（2026-12-09 复核）**：`GAEA_WEBVIEW_DEBUG=1` 只关渲染器代码完整性，不带 9333 调试口；`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port` 也无效——Wails v2.13 的 Go WebView2Loader 创建环境时清空该变量，`windows.Options` 没有 `AdditionalBrowserArgs` | 装机版的显示问题走诊断口 `127.0.0.1:18123` 的只读探针：`curl http://127.0.0.1:18123/theme-probe`（主题令牌链，见 `frontend/src/gaea/bloomTheme/README.md`）、`/sidebar-host-probe`；mock / 无头全绿不等于真机可用 |
 | 挂死 wails.exe/go.exe 孤儿连环锁（2026-11-07） | 构建 Cancel/失败会遗留 wails.exe+go.exe 孤儿持句柄，后续绑定生成子进程重抽 `frontend/wailsjs/runtime/` 报「package.json: Access is denied」连环假象（文件 ACL 实为全 Allow，`cat`/改名/重建全通）；处置=CIM 找 wails.exe/go.exe/gaea.exe 孤儿 taskkill /T /F 后按本指南 `wails build` 流程走即通 |
 | 干净树打包后 `build/bin` 停在旧版（2026-11-25：装机已 0f600f5f、build/bin 还 7ccdc1cc） | 交付包收尾把包版四件回写主树 `build/bin` 并与装机位哈希对账；主树有未提交改动时禁止用主树重建代替回写（见「交付包收尾」节） |
 | 干净树 `wails build` 后 `frontend/wailsjs/*`、`go.mod` 一片 M（2026-11-28 实证） | 多半是 autocrlf 行尾幻影（检出 CRLF、生成器写 LF），不是绑定漂移。判法：`git diff --ignore-cr-at-eol --stat`——为空或只剩「同一行文本的 +/-」即无漂移，不必补绑定同步提交；有实质差异才按 `b4a1e508` 先例补「绑定再生成同步」 |

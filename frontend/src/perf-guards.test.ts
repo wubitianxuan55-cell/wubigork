@@ -32,9 +32,13 @@ describe('主线程心跳：不再自带走 500ms 空转轮询（v4.349）', () 
 describe('主题令牌与 antd 主题对象 memo 化（v4.349）', () => {
   const src = read('App.tsx')
 
-  it('getThemeTokens 包在 useMemo 里（否则每次渲染都换新令牌对象 → 主题 effect 重跑）', () => {
-    expect(src).toMatch(/const tokens = useMemo\(\(\) => getThemeTokens\(/)
+  it('令牌对象在 useMemo 里产出（桥接令牌或色板兜底；否则每次渲染都换新对象 → 主题 effect 重跑）', () => {
+    expect(src).toMatch(
+      /const tokens = useMemo\(\(\) => \{[\s\S]{0,400}?bridged\.tokens : getThemeTokens\(baseTheme, darkMode\)[\s\S]{0,160}?\}, \[baseTheme, darkMode, bridged\]\)/,
+    )
     expect(src).not.toMatch(/^\s*const tokens = getThemeTokens\(/m)
+    // 桥接快照走 useSyncExternalStore：没重发就是同一引用，不多渲染
+    expect(src).toMatch(/useSyncExternalStore\(subscribeBridgedTheme, getBridgedTheme, getBridgedTheme\)/)
   })
 
   it('ConfigProvider theme 走 memo 对象，不再是内联字面量', () => {

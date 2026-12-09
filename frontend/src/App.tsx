@@ -17,14 +17,14 @@ import { subscribeWailsEvent } from './gaea/lib/wailsEvents'
 import { handleImageGenPressureEvent } from './utils/imagegenPressure'
 import { mountEchartRenderBridge } from './genui/adapter/echartRenderBridge'
 import { mountSidebarHostProbe } from './gaea/betterSidebar/hostProbe'
+import { mountThemeProbe } from './gaea/bloomTheme/themeProbe'
 import { SYNTAX_PALETTE } from './theme/syntaxPalette'
 import { BloomThemeRoot } from './gaea/bloomTheme/host'
 import LiquidLensDefs from './gaea/appearance/LiquidLensDefs'
 import {
-  BLOOM_GAEA_SURFACE_MAP,
-  getBloomOverrideSnapshot,
-  subscribeBloomOverrides,
-} from './gaea/bloomTheme/themeService'
+  getBridgedTheme,
+  subscribeBridgedTheme,
+} from './gaea/bloomTheme/tokenBridge'
 
 /** hex 颜色 → 'r,g,b' 字符串（用于 --accent-rgb 覆盖） */
 function hexToRgb(hex: string): string {
@@ -43,18 +43,18 @@ const App: React.FC = () => {
   const accentColor = useAppStore((s) => s.accentColor)
   const fontFamily = useAppStore((s) => s.fontFamily)
   const fontSize = useAppStore((s) => s.fontSize)
-  // 令牌对象必须 memo：getThemeTokens 每次调用返回**新对象**，若留在渲染体内，
-  // 下面的 effTokens useMemo 与主题 effect 会因依赖恒变而每次渲染都重跑
-  // （≈45 个 CSS 变量重复 setProperty，v4.349 前实测如此）。
-  const tokens = useMemo(() => getThemeTokens(baseTheme, darkMode), [baseTheme, darkMode])
+  // 主题色真源是上游皮肤：令牌桥把 body 上按配色×明暗解析好的 --dsw-* 映射成 gaea
+  // 语义令牌（直接订阅桥的快照，没重发就是同一引用，不多渲染）；上游没接上（首帧/
+  // 插件加载失败）时退回色板派生。
+  const bridged = useSyncExternalStore(subscribeBridgedTheme, getBridgedTheme, getBridgedTheme)
 
-  // 上游 bloom 插件的染色覆盖（overrideTokens 压入的 4 个面底色）：订阅快照版本，
-  // 有覆盖时四个对应 gaea 面变量改吃上游解析值——gaea 画布与插件面板同一调子。
-  const bloomOverridesVersion = useSyncExternalStore(
-    subscribeBloomOverrides,
-    () => getBloomOverrideSnapshot().version,
-    () => getBloomOverrideSnapshot().version,
-  )
+  // 令牌对象必须 memo：每次都新建对象的话，下面的 effTokens useMemo 与主题 effect 会
+  // 因依赖恒变而每次渲染都重跑（≈45 个 CSS 变量重复 setProperty，v4.349 前实测如此）。
+  const tokens = useMemo(() => {
+    // 桥接令牌是按 body 当前明暗解析的；明暗切换的中间一拍（store 已翻、body 标记
+    // 还没翻）仍走色板兜底，不拿旧模式的色值去配新模式的算法。
+    return bridged && bridged.dark === darkMode ? bridged.tokens : getThemeTokens(baseTheme, darkMode)
+  }, [baseTheme, darkMode, bridged])
 
   // 字体设置：预设 key → 完整 font-family 值（默认系统）
   const effFontFamily = FONT_OPTIONS.find((o) => o.key === fontFamily)?.value ?? FONT_OPTIONS[0].value
@@ -94,19 +94,16 @@ const App: React.FC = () => {
     mountSidebarHostProbe()
   }, [])
 
+  // 外观主题的真壳只读快照监听者（诊断口 GET /theme-probe 触发；生产壳无 CDP 调试口）
+  useEffect(() => {
+    mountThemeProbe()
+  }, [])
+
   // 同步 M3 CSS 变量到 :root。只写有读取方的变量：2026-12-06 审计 FE5-12 清掉了
   // 21 个全仓零引用的写入（含 plugins/ 里的上游插件与 vendor 构建物都核过）。
   useEffect(() => {
     const root = document.documentElement
     const set = (k: string, v: string) => root.style.setProperty(k, v)
-    // 上游染色覆盖：4 个 --dsw-* 面底色按当前模式解析后替换 gaea 对应面变量
-    // （BLOOM_GAEA_SURFACE_MAP 的键=上游压入名；无覆盖时回落 gaea 派生值）。
-    const bloomBy = getBloomOverrideSnapshot().byToken
-    const bloomPick = (token: keyof typeof BLOOM_GAEA_SURFACE_MAP, fallback: string): string => {
-      const override = bloomBy[token]
-      if (override === undefined) return fallback
-      return darkMode ? override.dark : override.light
-    }
 
     // M3 Primary
     set('--md-sys-color-primary', effTokens.colorPrimary)
@@ -118,7 +115,7 @@ const App: React.FC = () => {
     set('--md-sys-color-tertiary-container', effTokens.tertiaryContainer)
 
     // M3 Surface
-    set('--gaea-ambience-base', bloomPick('--dsw-alias-bg-base', effTokens.bodyBackground))
+    set('--gaea-ambience-base', effTokens.bodyBackground)
     set('--md-sys-color-surface', effTokens.surface)
     set('--md-sys-color-on-surface', effTokens.onSurface)
     set('--md-sys-color-surface-variant', effTokens.surfaceVariant)
@@ -127,7 +124,7 @@ const App: React.FC = () => {
     // 补档——此前全仓零定义，SubagentThread 输入区/VersionTimeline 对比底等
     // 消费点整条属性 invalid）。不逐主题加值，注入处对既有两档插值。
     set('--md-sys-color-surface-container-low', effTokens.surfaceContainerLow)
-    set('--md-sys-color-surface-container', bloomPick('--dsw-alias-bg-layer-2', effTokens.surfaceContainer))
+    set('--md-sys-color-surface-container', effTokens.surfaceContainer)
     set('--md-sys-color-surface-container-high', effTokens.surfaceContainerHigh)
     set('--md-sys-color-surface-container-highest', effTokens.surfaceContainerHighest)
     set('--gaea-surface-tint-1', effTokens.surfaceTint1)
@@ -141,11 +138,11 @@ const App: React.FC = () => {
     set('--md-sys-color-outline-variant', effTokens.outlineVariant)
 
     // Background (Ant Design 兼容)
-    set('--md-sys-color-bg-container', bloomPick('--dsw-alias-bg-layer-1', effTokens.colorBgContainer))
-    set('--md-sys-color-bg-layout', bloomPick('--dsw-alias-bg-base', effTokens.colorBgLayout))
+    set('--md-sys-color-bg-container', effTokens.colorBgContainer)
+    set('--md-sys-color-bg-layout', effTokens.colorBgLayout)
     // 壳层侧栏底（§7.6 shellSidebar 派生）：侧栏比画布暗一档后退（暗态）/暖灰
     // 压灰（亮态）；Sidebar aside 与 redesign.css rail 消费。
-    set('--md-sys-color-shell-sidebar', bloomPick('--dsw-specific-sidebar-fill', effTokens.shellSidebar))
+    set('--md-sys-color-shell-sidebar', effTokens.shellSidebar)
 
     // Text
     set('--md-sys-color-text', effTokens.colorText)
@@ -270,7 +267,6 @@ const App: React.FC = () => {
     darkMode,
     baseTheme,
     surfaceStyle,
-    bloomOverridesVersion,
   ])
 
   // antd 主题对象同样 memo：ConfigProvider 收到新对象就会重跑主题算法

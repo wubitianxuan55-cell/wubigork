@@ -22,7 +22,9 @@ import {
   type BloomActivation,
 } from './boot'
 import type { SlotRegistration } from '../betterSidebar/slots'
+import { mountSettingsBridge } from './settingsBridge'
 import type { BloomDisplayMode } from './themeService'
+import { mountThemeBridge } from './tokenBridge'
 import './dswTokens.css'
 import './bloomSlots.css'
 
@@ -33,6 +35,11 @@ let booting: Promise<void> | undefined
 /** gaea 应用语言（BloomThemeRoot 随 useI18n 同步；boot 取当下值作插件 active locale）。 */
 let activeLocale = 'zh'
 const listeners = new Set<Listener>()
+
+/** 上游词典只有 zh/en 两张：zh*（含 zh-TW）统一按 zh 走简体原文表，其余按 en——
+ *  混着英文的变体名/诗句好过全英文；TW 译文等上游补齐后这里无需再动。 */
+const normalizeBloomLocale = (locale: string): string =>
+  locale.toLowerCase().startsWith('zh') ? 'zh' : 'en'
 
 const publish = (): void => {
   for (const listener of [...listeners]) listener()
@@ -45,14 +52,21 @@ function subscribeHost(listener: Listener): () => void {
   }
 }
 
-/** 明暗档存取面：boot 对 appStore 的窄接口（themeService 只见这三个方法）。 */
+/** 明暗档存取面：boot 对 appStore 的窄接口（themeService 只见这几个方法）。 */
 const storeFace = {
   getMode: (): BloomDisplayMode => useAppStore.getState().mode,
   isDark: (): boolean => useAppStore.getState().darkMode,
   setMode: (mode: BloomDisplayMode): void => {
     useAppStore.getState().setMode(mode)
   },
+  resolveDark: (mode: BloomDisplayMode): boolean => {
+    const state = useAppStore.getState()
+    return mode === 'system' ? state.systemDark : mode === 'dark'
+  },
 }
+
+/** 数据桥的卸载函数（令牌桥 + 设置桥；应用级常驻，随宿主单例存续）。 */
+let bridgeDisposers: Array<() => void> = []
 
 /** 激活宿主（幂等）：boot 失败不抛给调用方——主题退回 gaea 派生层，状态条记原因。 */
 export function ensureBloomThemeHost(): Promise<void> {
@@ -60,18 +74,27 @@ export function ensureBloomThemeHost(): Promise<void> {
   publish()
   booting = (async () => {
     try {
-      const next = await activateBloomTheme({ locale: activeLocale, store: storeFace })
+      const next = await activateBloomTheme({ locale: normalizeBloomLocale(activeLocale), store: storeFace })
       activation = next
-      // 宿主明暗切换 → 上游 override 的内联值按新模式重解析。
+      // 宿主明暗切换 → 上游 override 的内联值按新模式重解析 + 广播 'theme/change'
+      // （上游契约：插件菜单/氛围层的深浅分支全靠这条事件跟随宿主）。
+      // 档位一变就先摘掉 theme 服务的请求值；明暗真变了才重解析与广播
+      // （light ↔ system 同明暗时只有偏好变，不必重压）。
       useAppStore.subscribe((state, prev) => {
+        if (state.mode !== prev.mode) (next.themeService as unknown as { __settleMode(): void }).__settleMode()
         if (state.darkMode !== prev.darkMode) {
           ;(next.themeService as unknown as { __notifyModeChange(): void }).__notifyModeChange()
+          next.emitThemeChange()
         }
       })
       // 上游切配色（Switcher/换季/轮换）→ appStore.theme 镜像，gaea 派生令牌跟着走。
       next.watchVariant((variant) => {
         useAppStore.getState().setThemeMirror(variant)
       })
+      // 数据桥：上游皮肤令牌 → gaea 语义令牌（主题色唯一真源）；上游设置节的
+      // 材质/动效 ↔ gaea 外观面板的两个开关。
+      for (const dispose of bridgeDisposers) dispose()
+      bridgeDisposers = [mountThemeBridge(), mountSettingsBridge()]
       publish()
     } catch (error) {
       console.error('[bloomTheme] 官方主题插件激活失败（退回 gaea 派生主题）：', error)
@@ -86,7 +109,7 @@ export function ensureBloomThemeHost(): Promise<void> {
 /** 宿主应用语言变化 → 插件 locale（对齐 setSidebarLocale 的同步口）。 */
 export function setBloomThemeLocale(next: string): void {
   activeLocale = next
-  activation?.locale.setLocale(next)
+  activation?.locale.setLocale(normalizeBloomLocale(next))
 }
 
 /** 宿主测试注入口（boot.test 用）：真实壳里不要调。 */
