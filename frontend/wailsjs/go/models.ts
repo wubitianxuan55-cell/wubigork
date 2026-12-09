@@ -787,6 +787,8 @@ export namespace app {
 	    name: string;
 	    format: string;
 	    size: number;
+	    images?: number;
+	    imagesKnown?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ExportDeliverableResult(source);
@@ -798,6 +800,8 @@ export namespace app {
 	        this.name = source["name"];
 	        this.format = source["format"];
 	        this.size = source["size"];
+	        this.images = source["images"];
+	        this.imagesKnown = source["imagesKnown"];
 	    }
 	}
 	
