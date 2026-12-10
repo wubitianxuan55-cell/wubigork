@@ -12,9 +12,12 @@ import (
 func TestWaitSplitsSubagentRefs(t *testing.T) {
 	old := subagentWaiter
 	defer func() { subagentWaiter = old }()
-	subagentWaiter = func(ctx context.Context, refs []string, timeoutSec int) []SubagentWaitRow {
+	subagentWaiter = func(ctx context.Context, refs []string, timeoutSec int, anyMode bool) []SubagentWaitRow {
 		if len(refs) != 2 || refs[0] != "sa_x1" || refs[1] != "mt_y2" {
 			t.Fatalf("子代理引用应分流到注入缝，实得 %v", refs)
+		}
+		if anyMode {
+			t.Fatalf("未传 any 时不得以 any 模式等待")
 		}
 		return []SubagentWaitRow{{Ref: refs[0], Status: "completed", Output: "完成——read_subagent_result"}}
 	}
@@ -27,6 +30,23 @@ func TestWaitSplitsSubagentRefs(t *testing.T) {
 	}
 	if contains(out, "No background jobs") {
 		t.Fatalf("有子代理引用时不得报空: %s", out)
+	}
+}
+
+// TestWaitAnyPassesMode fb 批 P2-9：any=true 透传注入缝（任一终态即返的信号）。
+func TestWaitAnyPassesMode(t *testing.T) {
+	old := subagentWaiter
+	defer func() { subagentWaiter = old }()
+	sawAny := false
+	subagentWaiter = func(ctx context.Context, refs []string, timeoutSec int, anyMode bool) []SubagentWaitRow {
+		sawAny = anyMode
+		return []SubagentWaitRow{{Ref: refs[0], Status: "completed", Output: "完成"}}
+	}
+	if _, err := (waitJob{}).Execute(context.Background(), json.RawMessage(`{"job_ids":["sa_x1"],"any":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	if !sawAny {
+		t.Fatalf("any=true 未透传到注入缝")
 	}
 }
 

@@ -48,7 +48,7 @@ func TestWaitSubagentsTerminalAndUnknown(t *testing.T) {
 	defer func() { subWaitStore = old }()
 	store.MarkRunning(&SubagentRun{Ref: "sa_w1", Title: "任务一"})
 	store.SaveCompleted(&SubagentRun{Ref: "sa_w1", Title: "任务一"})
-	res := WaitSubagents(context.Background(), []string{"sa_w1", "sa_gone"}, time.Second)
+	res := WaitSubagents(context.Background(), []string{"sa_w1", "sa_gone"}, time.Second, false)
 	if len(res) != 2 {
 		t.Fatalf("应返回 2 条: %+v", res)
 	}

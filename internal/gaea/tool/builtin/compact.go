@@ -15,7 +15,7 @@ var compactDesc = map[string]string{
 	"read_spill":         "取回泄洪全文(工具结果过大时按locator分页读回,offset字节偏移)",
 	"bash_output":        "读取后台任务增量输出",
 	"kill_shell":         "终止后台任务",
-	"wait":               "阻塞等待后台任务结束",
+	"wait":               "阻塞等待后台任务结束（any=任一完成即返）",
 	"web_fetch":          "抓取URL文本(mode=auto正文主提取nav/footer降噪,full整页;SSRF安全,重试退避)",
 	"web_search":         "搜索公开网页，返回结构化JSON(title/url/snippet/source)，支持引用追踪；传url直接抓取该页整页文本",
 	"todo_write":         "更新任务清单(全量替换,最多一个进行中)",
@@ -83,7 +83,7 @@ var compactSchema = map[string]json.RawMessage{
 	"kill_shell": json.RawMessage(
 		`{"type":"object","properties":{"job_id":{"type":"string"}},"required":["job_id"]}`),
 	"wait": json.RawMessage(
-		`{"type":"object","properties":{"job_ids":{"type":"array","items":{"type":"string"}},"timeout_seconds":{"type":"integer"}}}`),
+		`{"type":"object","properties":{"job_ids":{"type":"array","items":{"type":"string"}},"timeout_seconds":{"type":"integer"},"any":{"type":"boolean"}}}`),
 	"web_fetch": json.RawMessage(
 		`{"type":"object","properties":{"url":{"type":"string"},"mode":{"type":"string","enum":["auto","full"]},"retries":{"type":"integer"}},"required":["url"]}`),
 	"web_search": json.RawMessage(

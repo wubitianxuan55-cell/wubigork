@@ -166,8 +166,8 @@ func (killShell) Execute(ctx context.Context, args json.RawMessage) (string, err
 // subagentWaiter wait 收 sa_/mt_ 引用的注入缝（P1-7，2026-11-21 沿江反馈：wait
 // 传 sa_ 报 No background jobs to wait for，主控只能 sleep 轮询撞 5 分钟硬超时）。
 // builtin 不能反向 import agent（环）——boot 装配点注入 agent.WaitSubagents；
-// 未接线保持旧行为（只认 bash job ids）。
-var subagentWaiter func(ctx context.Context, refs []string, timeoutSec int) []SubagentWaitRow
+// 未接线保持旧行为（只认 bash job ids）。anyMode（fb 批 P2-9）任一终态即返。
+var subagentWaiter func(ctx context.Context, refs []string, timeoutSec int, anyMode bool) []SubagentWaitRow
 
 // SubagentWaitRow 注入缝的行契约（agent.SubagentWaitResult 的镜像，避免环）。
 type SubagentWaitRow struct {
@@ -177,7 +177,7 @@ type SubagentWaitRow struct {
 }
 
 // SetSubagentWaiter boot 装配点接线（agent 包提供实现）。
-func SetSubagentWaiter(f func(ctx context.Context, refs []string, timeoutSec int) []SubagentWaitRow) {
+func SetSubagentWaiter(f func(ctx context.Context, refs []string, timeoutSec int, anyMode bool) []SubagentWaitRow) {
 	subagentWaiter = f
 }
 
@@ -186,11 +186,11 @@ type waitJob struct{}
 func (waitJob) Name() string { return "wait" }
 
 func (waitJob) Description() string {
-	return "Block until background jobs finish, then return each job's status and final output/answer. Use to collect the result of a task(run_in_background) or bash(run_in_background) before continuing. Omit job_ids to wait for every running job. job_ids 也接受子代理引用（sa_…/mt_…）——阻塞等它们到终态（completed/failed/aborted），完成后用 read_subagent_result 取结果；进度可先看 subagent_list 的 last: 动作行。"
+	return "Block until background jobs finish, then return each job's status and final output/answer. Use to collect the result of a task(run_in_background) or bash(run_in_background) before continuing. Omit job_ids to wait for every running job. job_ids 也接受子代理引用（sa_…/mt_…）——阻塞等它们到终态（completed/failed/aborted），完成后用 read_subagent_result 取结果；进度可先看 subagent_list 的 last: 动作行。any=true 时任一 job/子代理到终态即返回（已完成子集给结论、其余标 running 并注明仍在跑）——并行多路时先处理完成者，不必反复全量轮询。"
 }
 
 func (waitJob) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"job_ids":{"type":"array","items":{"type":"string"},"description":"Background job ids 或子代理引用（sa_…/mt_…）to wait for. Omit to wait for every currently-running job."},"timeout_seconds":{"type":"integer","description":"Optional maximum seconds to block before returning current progress. Omit to wait until the jobs finish.","minimum":1}}}`)
+	return json.RawMessage(`{"type":"object","properties":{"job_ids":{"type":"array","items":{"type":"string"},"description":"Background job ids 或子代理引用（sa_…/mt_…）to wait for. Omit to wait for every currently-running job."},"timeout_seconds":{"type":"integer","description":"Optional maximum seconds to block before returning current progress. Omit to wait until the jobs finish.","minimum":1},"any":{"type":"boolean","description":"true=任一目标到终态即返回（推荐并行多路用）；缺省 false=全部到齐或超时"}}}`)
 }
 
 func (waitJob) ReadOnly() bool { return true }
@@ -208,6 +208,7 @@ func (waitJob) Execute(ctx context.Context, args json.RawMessage) (string, error
 	var p struct {
 		JobIDs         []string `json:"job_ids"`
 		TimeoutSeconds int      `json:"timeout_seconds"`
+		Any            bool     `json:"any"`
 	}
 	if len(args) > 0 {
 		if err := json.Unmarshal(args, &p); err != nil {
@@ -234,7 +235,12 @@ func (waitJob) Execute(ctx context.Context, args json.RawMessage) (string, error
 			return "", fmt.Errorf("background jobs are not available in this context")
 		}
 		if ok {
-			results := jm.Wait(ctx, jobIDs, timeout)
+			var results []jobs.Result
+			if p.Any {
+				results = jm.WaitAny(ctx, jobIDs, timeout)
+			} else {
+				results = jm.Wait(ctx, jobIDs, timeout)
+			}
 			for _, r := range results {
 				label := r.ID
 				if r.Label != "" {
@@ -249,7 +255,7 @@ func (waitJob) Execute(ctx context.Context, args json.RawMessage) (string, error
 		}
 	}
 	if len(saRefs) > 0 && subagentWaiter != nil {
-		for _, r := range subagentWaiter(ctx, saRefs, timeout) {
+		for _, r := range subagentWaiter(ctx, saRefs, timeout, p.Any) {
 			line := fmt.Sprintf("[%s] %s", r.Ref, r.Status)
 			if strings.TrimSpace(r.Output) != "" {
 				line += "\n" + r.Output

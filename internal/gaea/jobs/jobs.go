@@ -404,6 +404,35 @@ func (m *Manager) Wait(ctx context.Context, ids []string, timeoutSec int) []Resu
 	return m.results(targets)
 }
 
+// WaitAny 阻塞到任一目标 job 到终态（或超时/取消）即返回全量快照——fb 批
+// P2-9：并行多路时「任一完成即可先处理」，替代全量阻塞后的反复轮询。
+// 结果仍含未完成 job 的当前进度（status=running），由调用方按状态分流。
+// done 通知经缓冲扇出（容量=目标数）：先返回后剩余 goroutine 各自投递一次
+// 即结束，不泄漏。
+func (m *Manager) WaitAny(ctx context.Context, ids []string, timeoutSec int) []Result {
+	targets := m.resolve(ids)
+	if len(targets) == 0 {
+		return nil
+	}
+	var timeout <-chan time.Time
+	if timeoutSec > 0 {
+		t := time.NewTimer(time.Duration(timeoutSec) * time.Second)
+		defer t.Stop()
+		timeout = t.C
+	}
+	first := make(chan struct{}, len(targets))
+	for _, j := range targets {
+		jj := j
+		go func() { <-jj.done; first <- struct{}{} }()
+	}
+	select {
+	case <-first:
+	case <-ctx.Done():
+	case <-timeout:
+	}
+	return m.results(targets)
+}
+
 // resolve maps requested ids to jobs; an empty list selects all running jobs.
 func (m *Manager) resolve(ids []string) []*Job {
 	m.mu.Lock()

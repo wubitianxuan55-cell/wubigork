@@ -588,9 +588,10 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 	taskTool.WithTranscripts(subagentStore)
 	// P1-7（2026-11-21 沿江反馈）：wait 收 sa_/mt_ 引用——agent.WaitSubagents
 	// 经注入缝进 builtin wait（builtin 不能反向 import agent，环约束）。
-	builtin.SetSubagentWaiter(func(ctx context.Context, refs []string, timeoutSec int) []builtin.SubagentWaitRow {
+	// anyMode（fb 批 P2-9）：任一终态即返。
+	builtin.SetSubagentWaiter(func(ctx context.Context, refs []string, timeoutSec int, anyMode bool) []builtin.SubagentWaitRow {
 		var out []builtin.SubagentWaitRow
-		for _, r := range agent.WaitSubagents(ctx, refs, time.Duration(timeoutSec)*time.Second) {
+		for _, r := range agent.WaitSubagents(ctx, refs, time.Duration(timeoutSec)*time.Second, anyMode) {
 			out = append(out, builtin.SubagentWaitRow{Ref: r.Ref, Status: r.Status, Output: r.Output})
 		}
 		return out

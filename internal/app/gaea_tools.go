@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
@@ -181,6 +182,7 @@ func (t imageGenTool) Execute(ctx context.Context, args json.RawMessage) (string
 
 	var out []string
 	var files []string
+	sizeMismatch := false
 	for i, d := range resp.Data {
 		dataURL := d.URL
 		if dataURL == "" {
@@ -200,10 +202,50 @@ func (t imageGenTool) Execute(ctx context.Context, args json.RawMessage) (string
 		if d.RevisedPrompt != "" {
 			extra = "（模型润色提示词）"
 		}
+		// fb 批 P2-6：逐张补实际像素尺寸——xAI 等后端会把请求档位归并
+		//（实测请求 1344x768 实得 1248x832），此前回执不说明差异。解码
+		// 失败（冷门格式）如实省略，不伪造。
+		if w, h, ok := imageDims(t.root(), rel); ok {
+			extra += fmt.Sprintf(" 实际 %dx%d", w, h)
+			if p.Size != "" && fmt.Sprintf("%dx%d", w, h) != p.Size {
+				sizeMismatch = true
+			}
+		}
 		out = append(out, fmt.Sprintf("[%d] [%s](%s)%s", i+1, filepath.Base(rel), rel, extra))
 	}
+	// fb 批 P2-6：头部交代后端/模型，尺寸与请求不符时显式归因档位归并。
+	head := fmt.Sprintf("生图完成（后端=%s · 模型=%s · %d 张）", backendLabel(t.a.cfg.ImageBackend), model, len(files))
+	if p.Size != "" {
+		if sizeMismatch {
+			head += fmt.Sprintf("，请求尺寸 %s 与实际不符（后端档位归并，以上方逐张实际尺寸为准）", p.Size)
+		} else {
+			head += fmt.Sprintf("，请求尺寸 %s", p.Size)
+		}
+	}
 	emitGen("done", files, "")
-	return "生图完成，文件：\n" + strings.Join(out, "\n"), nil
+	return head + "，文件：\n" + strings.Join(out, "\n"), nil
+}
+
+// backendLabel 生图后端显示名（空=xAI 缺省，其余原样）。
+func backendLabel(backend string) string {
+	if strings.TrimSpace(backend) == "" {
+		return "xAI(缺省)"
+	}
+	return backend
+}
+
+// imageDims 读图片实际像素尺寸；打不开/不认识的格式返回 false（回执省略）。
+func imageDims(baseDir, rel string) (int, int, bool) {
+	f, err := os.Open(filepath.Join(baseDir, filepath.FromSlash(rel)))
+	if err != nil {
+		return 0, 0, false
+	}
+	defer func() { _ = f.Close() }()
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return 0, 0, false
+	}
+	return cfg.Width, cfg.Height, true
 }
 
 // imageRefDataURL 参考图统一换装成 data URL（后端管线只吃 data URL）：

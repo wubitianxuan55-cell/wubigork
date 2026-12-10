@@ -284,7 +284,15 @@ func doFetch(ctx context.Context, rawURL string, client *http.Client, mode strin
 	}
 	out = strings.TrimSpace(out)
 	if out == "" {
-		return fmt.Sprintf("(empty body — status %s)", resp.Status), nil
+		// 沿江/图文实弹反馈（fb 批）：202/204/403/429 这类"无正文"状态码
+		// 常见于反爬/挑战页——盲重试同一 URL 通常无效，回执当场指路搜索兜底。
+		switch {
+		case strings.HasPrefix(resp.Status, "202"), strings.HasPrefix(resp.Status, "204"),
+			strings.HasPrefix(resp.Status, "403"), strings.HasPrefix(resp.Status, "429"):
+			return fmt.Sprintf("(empty body — status %s) 疑似反爬或挑战页：重试同一 URL 大概率无效，建议改用 web_search 多源兜底。", resp.Status), nil
+		default:
+			return fmt.Sprintf("(empty body — status %s) 若仍需该内容，建议改用 web_search 多源兜底。", resp.Status), nil
+		}
 	}
 	header := fmt.Sprintf("status %s · %s · %d bytes\n\n", resp.Status, contentTypeShort(ct), len(body))
 	return header + out, nil

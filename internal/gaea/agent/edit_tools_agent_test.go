@@ -238,17 +238,22 @@ func TestStaleGuardWriteFileOverwriteEscape(t *testing.T) {
 			session:           NewSession("sys"),
 		}
 	}
-	// 未声明 overwrite：同回合重写仍被拦，提示必须给出分支出路。
-	blocked := newRunner().executeOne(context.Background(), provider.ToolCall{
+	// fb 批 P2-5（2026-12-10 图文 50 章实弹）：未声明 overwrite 的同回合二次
+	// write_file 也放行——map 是每 Agent 一份（written=自己本回合写的），先
+	// 初始化后整篇替换是合法工作流；外部改动由跨轮 checkFileStale 独立把守。
+	// overwrite:true 保留兼容（直通路径不变）。
+	passed := newRunner().executeOne(context.Background(), provider.ToolCall{
 		ID: "c1", Name: "write_file",
 		Arguments: args1,
 	})
-	if !blocked.blocked || !strings.Contains(blocked.output, `"overwrite": true`) ||
-		!strings.Contains(blocked.output, "edit_file") {
-		t.Fatalf("stale guard should block and name both exits: %+v", blocked)
+	if passed.blocked || passed.errMsg != "" {
+		t.Fatalf("同回合自写后 write_file 应放行（P2-5），got blocked=%v err=%q out=%q", passed.blocked, passed.errMsg, passed.output)
+	}
+	if content, _ := os.ReadFile(path); string(content) != "two\n" {
+		t.Fatalf("同回合重写内容 = %q", content)
 	}
 
-	// 显式整篇重写：跳过同回合闸，不要求无意义的旧内容重读。
+	// 显式整篇重写：兼容形态照常直通。
 	out := newRunner().executeOne(context.Background(), provider.ToolCall{
 		ID: "c2", Name: "write_file",
 		Arguments: `{"path":` + strconv.Quote(path) + `,"content":"two\n","overwrite":true}`,

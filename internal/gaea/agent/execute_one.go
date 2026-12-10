@@ -169,12 +169,16 @@ func (a *AgentRunner) executeOne(ctx context.Context, call provider.ToolCall) to
 				// 磁盘内容上时同样放行——文件是本回合自己写的（内容是新鲜的，不是
 				// stale），改一行却要重读 370KB 整篇是纯惩罚（实测被拒 6 次）。锚点
 				// 失配时仍拦（那才是闸的本意）。
+				// fb 批 P2-5（2026-12-10 图文 50 章实弹）：write_file 同回合二次写入
+				// 一律放行——本闸 map 是每 Agent 一份，written 必为「自己本回合写的」，
+				// 先初始化后整篇替换（如 时间线.md）是合法工作流；外部改动由跨轮
+				// checkFileStale 独立把守，overwrite 参数退役为兼容形参。同批次并行
+				// 双写同路径=后到者胜（与 overwrite 直通同暴露面，工具纪律约束）。
 				if written && !read &&
-					!(call.Name == "write_file" && argsDeclareOverwrite(call.Arguments)) &&
+					call.Name != "write_file" &&
 					!sameTurnEditAnchorFresh(call.Name, call.Arguments, path) {
 					msg := fmt.Sprintf("blocked: [stale content] %q was already modified this turn. "+
-						"要整篇替换：write_file 传 \"overwrite\": true 跳过本闸（无需旧内容）；"+
-						"要局部修改：先 read_file（可用 offset+limit 只读目标段，行号用 grep 定位）再 edit_file（old_string 仍匹配当前内容时会自动放行）。原提示：Re-read it with read_file first so your edit anchors (old_string/anchors) match the current file content.", path)
+						"要局部修改：先 read_file（可用 offset+limit 只读目标段，行号用 grep 定位）再 edit_file（old_string 仍匹配当前内容时会自动放行）；整篇替换走 write_file（同回合自写已放行，跨轮外部修改另有闸）。原提示：Re-read it with read_file first so your edit anchors (old_string/anchors) match the current file content.", path)
 					return toolOutcome{output: msg, blocked: true, errMsg: msg}
 				}
 			}

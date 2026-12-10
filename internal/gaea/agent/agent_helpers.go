@@ -39,15 +39,6 @@ func truncateStr(s string, maxLen int) string {
 
 // extractFilePath extracts a file path from tool call arguments for edit tools.
 // Returns "" if no path can be extracted.
-// argsDeclareOverwrite 报告 write_file 参数是否显式声明 overwrite:true
-// （D2：同回合迭代闸的豁免信号——整篇重写无锚点需求，模型自证意图即放行）。
-func argsDeclareOverwrite(args string) bool {
-	var p struct {
-		Overwrite bool `json:"overwrite"`
-	}
-	return json.Unmarshal([]byte(args), &p) == nil && p.Overwrite
-}
-
 // sameTurnEditAnchorFresh 同回合迭代闸的 edit_file 锚点豁免（P2-10，
 // 2026-11-21 沿江反馈）：edit_file 的 old_string 仍出现在当前磁盘内容上时，
 // 说明模型锚的是新鲜内容（文件是本回合自己写的），不是 stale——放行；

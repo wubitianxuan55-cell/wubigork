@@ -27,7 +27,11 @@ type SubagentWaitResult struct {
 // 立即回 unknown（如实，不冒充等过）；终态=completed/failed/aborted；超时仍在
 // 跑→running 如实报。轮询 2s（meta 侧车落盘节奏匹配，TouchAction 每次工具
 // 调用都在刷）。
-func WaitSubagents(ctx context.Context, refs []string, timeout time.Duration) []SubagentWaitResult {
+//
+// anyMode（fb 批 P2-9）：true=任一引用到终态即返回——已完成子集给结论行，
+// 仍在跑的补 running 行（「任一完成即返：以下仍在运行」），替代全量阻塞后
+// 的反复轮询；false=全部到齐或超时的原语义。
+func WaitSubagents(ctx context.Context, refs []string, timeout time.Duration, anyMode bool) []SubagentWaitResult {
 	out := make([]SubagentWaitResult, 0, len(refs))
 	if subWaitStore == nil || len(refs) == 0 {
 		for _, r := range refs {
@@ -57,33 +61,23 @@ func WaitSubagents(ctx context.Context, refs []string, timeout time.Duration) []
 		}
 		return SubagentWaitResult{}, false
 	}
-	// 首轮先查一遍（多数已终态的立即返回）。
+	// 首轮先查一遍（多数已终态的立即返回；any 模式有任一终态即收）。
 	for ref := range pending {
 		if res, done := terminal(ref); done {
 			out = append(out, res)
 			delete(pending, ref)
 		}
 	}
+	if anyMode && len(out) > 0 {
+		return append(out, runningRows(pending, "任一完成即返：以下仍在运行——用 subagent_list 看进度（last: 动作行）后再 wait 或直接收结果")...)
+	}
 	for len(pending) > 0 {
 		if time.Now().After(deadline) {
-			refs := make([]string, 0, len(pending))
-			for ref := range pending {
-				refs = append(refs, ref)
-			}
-			sort.Strings(refs)
-			for _, ref := range refs {
-				out = append(out, SubagentWaitResult{Ref: ref, Status: "running",
-					Output: "等待超时仍在运行——用 subagent_list 看进度（last: 动作行）后再 wait 或直接收结果"})
-			}
-			return out
+			return append(out, runningRows(pending, "等待超时仍在运行——用 subagent_list 看进度（last: 动作行）后再 wait 或直接收结果")...)
 		}
 		select {
 		case <-ctx.Done():
-			for ref := range pending {
-				out = append(out, SubagentWaitResult{Ref: ref, Status: "running",
-					Output: "等待被取消，仍在运行"})
-			}
-			return out
+			return append(out, runningRows(pending, "等待被取消，仍在运行")...)
 		case <-time.After(2 * time.Second):
 		}
 		for ref := range pending {
@@ -92,6 +86,23 @@ func WaitSubagents(ctx context.Context, refs []string, timeout time.Duration) []
 				delete(pending, ref)
 			}
 		}
+		if anyMode && len(out) > 0 {
+			return append(out, runningRows(pending, "任一完成即返：以下仍在运行——用 subagent_list 看进度（last: 动作行）后再 wait 或直接收结果")...)
+		}
+	}
+	return out
+}
+
+// runningRows 仍在运行的引用补 running 行（any 提前返/超时/取消共用，排序稳定）。
+func runningRows(pending map[string]bool, note string) []SubagentWaitResult {
+	refs := make([]string, 0, len(pending))
+	for ref := range pending {
+		refs = append(refs, ref)
+	}
+	sort.Strings(refs)
+	out := make([]SubagentWaitResult, 0, len(refs))
+	for _, ref := range refs {
+		out = append(out, SubagentWaitResult{Ref: ref, Status: "running", Output: note})
 	}
 	return out
 }
