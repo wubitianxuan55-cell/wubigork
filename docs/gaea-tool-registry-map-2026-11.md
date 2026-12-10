@@ -40,8 +40,8 @@
 | `discover_tools` | build-internal | shared | meta | none | A2 动态目录：词法匹配激活≤5、下一模型步生效；可见性≠授权（仅目录开启时注册） |
 | `doc_render` | builtin-workspace | work | read | none | 只读渲染 PNG；覆盖率字段 P2 |
 | `docx_apply` | extra-app | work | write | office-journal | 修订制写入（accept:true=接受全部修订，Journal 记录名仍为 docx_accept）；基线快照+证据卡；通道 A=文本流含替换+修订在册引用级（P2） |
-| `edit_file` | builtin-workspace | work | write | agent-write | 通道 A 摘要比对（新在旧亡）；expected_revision CAS 可选 |
 | `echart_render` | builtin-workspace | work | produce | agent-produce | 图片落点存在且 PNG 带物理分辨率（事件桥回填单测；真机探针 /genui-echart-probe） |
+| `edit_file` | builtin-workspace | work | write | agent-write | 通道 A 摘要比对（新在旧亡）；expected_revision CAS 可选 |
 | `exit_plan_mode` | build-internal | shared | interactive | none | 计划呈现与批准流转 |
 | `format_convert` | builtin-workspace | work | produce | agent-produce | output 落点存在且格式正确 |
 | `genui_validate` | builtin-domain | shared | read | none | 校验结论与产物一致 |
@@ -92,8 +92,8 @@
 | `semantic_search` | extra-app | work | read | none | 召回与向量库一致 |
 | `send_message` | build-internal | shared | meta | none | 传话按目标态路由：steer/排队/续聊 |
 | `session_search` | build-internal | shared | read | none | 检索命中与会话存档一致 |
-| `site_plan` | builtin-workspace | work | produce | agent-produce | 图片落点存在（底图叠绘渲染冒烟+坐标 0~1 硬拒） |
 | `sidebar_open` | builtin-workspace | work | interactive | none | 侧栏打开对应文件（自声明 work） |
+| `site_plan` | builtin-workspace | work | produce | agent-produce | 图片落点存在（底图叠绘渲染冒烟+坐标 0~1 硬拒） |
 | `subagent_list` | build-internal | shared | read | none | 子代理清单与存档一致 |
 | `summarize_file` | build-internal | shared | read | none | 摘要覆盖大文件截断语义 |
 | `task` | build-internal | shared | meta | none | 子代理白名单/作用域闸（六闸刀口径） |
@@ -104,6 +104,7 @@
 | `web_fetch` | builtin-workspace | work | read | none | 抓取内容与源一致（mode=auto 正文主提取判据不足回退整页/full 整页；注明 URL+时间） |
 | `web_search` | builtin-domain | work | read | none | 结果注明来源 URL+检索时间 |
 | `wenxue_book_build` | extra-app | work | write | none | 声明路径=实际落点；final 机检 0 硬伤才组装（未编号/重号/空章/占位/插值不闭合）；sha256 可复算；配额/跳号=warn 不拦 |
+| `wenxue_briefing` | extra-app | work | read | none | 快照与工作区实况一致（章节统计/时间线尾 N/角色卡当前状态摘要/设定清单；fb-wenxue-1210 #10 开场装配一次调用） |
 | `wenxue_candidate_promote` | extra-app | work | write | none | 候选提升前自动归档当前正文；只写章节目录，不写定稿 |
 | `wenxue_candidate_write` | extra-app | work | write | none | 候选落章节/候选/<章名>/；不改正文/定稿；同名默认拒 |
 | `wenxue_chapter_deliver` | extra-app | work | write | none | 交付件=源章当前字节复制；缺省落 .gaea/exports/单章/；禁写定稿域；已存在即拒；回执给绝对路径+hanzi |

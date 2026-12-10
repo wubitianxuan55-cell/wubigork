@@ -105,16 +105,27 @@ func TestWenxueExecBoardAssembly(t *testing.T) {
 	if strings.Contains(got, "Office 实时协同") || strings.Contains(got, "office_open") {
 		t.Error("图文 executor 串含 officeLive 段（应跳过）")
 	}
+
+	// GenUI 指针裁剪（fb-wenxue-1210 #13）：写作板不吃 OfficePointer——两个
+	// 指针独有锚（echart_render / "panel":true）都不在场；genui 技能同步从
+	// 放行名单摘除（app.wenxueAllowedSkills，五面同源），故技能索引也不含。
+	for _, dead := range []string{"echart_render", `"panel":true`} {
+		if strings.Contains(got, dead) {
+			t.Errorf("图文 executor 串含 GenUI 指针锚 %q（写作板应裁剪）", dead)
+		}
+	}
 }
 
 // TestExecBoardEmptyKeepsOfficeDiscipline 空板块=现状逐字节：办公/CLI/TUI
-// 链路仍吃 SingleModelPromptFor（含 v1.0 增量：能力发现两行）。
+// 链路仍吃 SingleModelPromptFor（含 v1.0 增量：能力发现两行）。GenUI 指针
+// 同样保持在场（fb-wenxue-1210 #13 只裁文学板，防裁过头）。
 func TestExecBoardEmptyKeepsOfficeDiscipline(t *testing.T) {
 	got := buildWithExecBoard(t, "", "")
 	for _, sub := range []string{
 		"事实底座（一稿多用）",
 		"办公领域质量检查点",
 		"**能力发现**",
+		"echart_render", // GenUI OfficePointer 锚（办公/通用不变）
 	} {
 		if !strings.Contains(got, sub) {
 			t.Errorf("办公 executor 串缺执行常量锚 %q（空调应保持现状）", sub)

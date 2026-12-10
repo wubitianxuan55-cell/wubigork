@@ -115,7 +115,11 @@ func measureWenxueFace(t *testing.T) toolFaceView {
 // 2026-12-04 抬 49→50：12-03「图表进 docx」批（fad5c284 echart_render 事件桥）
 // 给图文面新增图表渲染件，当批打包未跑 app 全量漏抬预算；独立工具不并入已有
 // 件（图表渲染有独立参数面），实测 13202 字符仍在字符预算内。
-var wenxueFaceBudget = officeFaceBudgetEntry{Tools: 50, Chars: 13750}
+//
+// 2026-12-10 抬 50→51：fb-wenxue-1210 反馈批 #10 新增 wenxue_briefing 开场
+// 快照（实测批量生产开场 13+ 次零散小读，一次调用省一半装配调用）；只读面
+// 独立参数（timelineTail/statusMax），实测 13614 字符仍在字符预算内。
+var wenxueFaceBudget = officeFaceBudgetEntry{Tools: 51, Chars: 13750}
 
 // TestWenxueToolFaceBudget 防回胖守卫：模型实见的工具面不得超预算；deny 名单
 // 里的名字（含 boot 直注册面）不得出现在模型实见面。

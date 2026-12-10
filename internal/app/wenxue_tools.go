@@ -75,6 +75,7 @@ func wenxueExtraTools(a *App) []tool.Tool {
 	return []tool.Tool{
 		wenxueChapterListTool(),
 		wenxueChapterReadTool(),
+		wenxueBriefingTool(),
 		wenxueChapterWriteTool(),
 		wenxueCandidateWriteTool(),
 		wenxueCandidatePromoteTool(),
@@ -550,7 +551,8 @@ func wenxueChapterWriteTool() *wenxueTool {
 					}
 					title = "未命名"
 				}
-				// 同章号已有文件→沿用其文件名（保住原命名）；否则生成 序号-标题.md
+				// 同章号已有文件→沿用其文件名（保住原命名）；否则按全书既有
+				// 风格生成新名（fb-wenxue-1210 #3：带中文序号段的书沿用同款）。
 				if num > 0 {
 					for _, c := range wenxueListChapters(root) {
 						if c.Number == num {
@@ -560,7 +562,11 @@ func wenxueChapterWriteTool() *wenxueTool {
 					}
 				}
 				if rel == "" {
-					rel = fmt.Sprintf("%s/%03d-%s.md", dir, num, sanitizeFileName(title))
+					var existing []string
+					for _, c := range wenxueListChapters(root) {
+						existing = append(existing, c.Path)
+					}
+					rel = fmt.Sprintf("%s/%s.md", dir, wenxueNewChapterFilename(existing, num, title))
 				}
 			}
 			abs, err := wspath.ResolveRelWithin(root, rel)
@@ -642,8 +648,136 @@ func wenxueChapterWriteTool() *wenxueTool {
 				"revision":     wenxueRevision(in.Content),
 				"contentChars": utf8.RuneCountInString(in.Content), "wordCountRule": wenxueWordCountRule,
 			}
-			if wb != nil {
-				out["writeback"] = wb
+			if v := wb.receiptView(); v != nil {
+				out["writeback"] = v
+			}
+			// 质检时机提示（fb-wenxue-1210 #12）：整十章点名跑一次全书体检
+			//（零 LLM），早发现编号/漂移/时间线口径问题，不等收口才算账。
+			if meta.Number > 0 && meta.Number%10 == 0 {
+				out["hint"] = fmt.Sprintf("已写到第 %d 章：建议跑一次 wenxue_quality_check 全书体检（零 LLM，仅提示非阻断）", meta.Number)
+			}
+			return wenxueJSON(out)
+		},
+	}
+}
+
+// ── 开场快照（fb-wenxue-1210 #10 窄版）─────────────────────────
+// 一次调用装配写作上下文底数：章节统计 + 时间线尾 N + 角色卡清单（含当前
+// 状态节摘要）+ 设定文档清单。替代批量生产开场 13+ 次零散小文件读取；
+// 细读仍按需（角色全卡 wenxue_character_read、正文 wenxue_chapter_read）。
+
+// wenxueCardStatusSection 提取角色卡「当前状态」节正文：从「## 当前状态」
+// 标题到下一个「## 」或文末，空白行丢弃，整段钳 maxRunes。
+func wenxueCardStatusSection(body string, maxRunes int) string {
+	inSec := false
+	var sec []string
+	for _, ln := range strings.Split(body, "\n") {
+		t := strings.TrimSpace(ln)
+		if strings.HasPrefix(t, "## ") {
+			if inSec {
+				break
+			}
+			inSec = strings.TrimSpace(strings.TrimPrefix(t, "## ")) == "当前状态"
+			continue
+		}
+		if inSec && t != "" {
+			sec = append(sec, t)
+		}
+	}
+	out := strings.Join(sec, " ")
+	r := []rune(out)
+	if maxRunes > 0 && len(r) > maxRunes {
+		out = string(r[:maxRunes]) + "…"
+	}
+	return out
+}
+
+func wenxueBriefingTool() *wenxueTool {
+	return &wenxueTool{
+		name:     "wenxue_briefing",
+		desc:     "开场快照：一次调用返回写作上下文底数——章节统计（总数/总字数/最新3章/序号风格）+ 时间线最近 N 条（缺省 20）+ 角色卡清单（name 显示名 / path 真实磁盘路径 / words / 当前状态节摘要）+ 设定文档清单。长篇批量生产开场用它替代逐件零散读取；细读再按需（角色全卡 wenxue_character_read、正文 wenxue_chapter_read）。",
+		schema:   `{"type":"object","properties":{"timelineTail":{"type":"integer","description":"时间线尾部条数（缺省 20）"},"statusMax":{"type":"integer","description":"单角色「当前状态」摘要字符上限（缺省 200）"}},"additionalProperties":false}`,
+		readOnly: true,
+		run: func(args json.RawMessage) (string, error) {
+			var in struct {
+				TimelineTail int `json:"timelineTail"`
+				StatusMax    int `json:"statusMax"`
+			}
+			_ = json.Unmarshal(args, &in)
+			if in.TimelineTail <= 0 {
+				in.TimelineTail = 20
+			}
+			if in.StatusMax <= 0 {
+				in.StatusMax = 200
+			}
+			root := wenxueWorkspace()
+			chapters := wenxueListChapters(root)
+			totalWords := 0
+			styleCnt := map[string]int{}
+			for _, c := range chapters {
+				totalWords += c.Words
+				if s := wenxueChapterStyleOf(c.Name); s != "" {
+					styleCnt[s]++
+				}
+			}
+			majStyle, majN := "", 0
+			for s, n := range styleCnt {
+				if n > majN {
+					majStyle, majN = s, n
+				}
+			}
+			latest := make([]map[string]any, 0, 3)
+			for i := len(chapters) - 1; i >= 0 && len(latest) < 3; i-- {
+				latest = append(latest, map[string]any{"number": chapters[i].Number, "title": chapters[i].Title, "path": chapters[i].Path})
+			}
+			entries := wenxueTimelineEntries(root)
+			tail := entries
+			if len(tail) > in.TimelineTail {
+				tail = tail[len(tail)-in.TimelineTail:]
+			}
+			tl := make([]map[string]any, 0, len(tail))
+			for _, e := range tail {
+				tl = append(tl, map[string]any{"chapter": e.Chapter, "text": e.Text})
+			}
+			cards := make([]map[string]any, 0, 8)
+			for _, m := range wenxueListCharacters(root) {
+				p, _ := m["path"].(string)
+				item := map[string]any{"name": m["name"], "path": p, "words": m["words"]}
+				if body, _, err := wenxueReadBody(root, p); err == nil {
+					if st := wenxueCardStatusSection(body, in.StatusMax); st != "" {
+						item["status"] = st
+					}
+				}
+				cards = append(cards, item)
+			}
+			settings := make([]map[string]any, 0, 8)
+			for _, dir := range wenxueDirCandidates(root, "settings") {
+				abs, err := wspath.ResolveRelWithin(root, dir)
+				if err != nil {
+					continue
+				}
+				ents, _ := os.ReadDir(abs)
+				for _, e := range ents {
+					if e.IsDir() {
+						continue
+					}
+					if ext := strings.ToLower(filepath.Ext(e.Name())); ext != ".md" && ext != ".markdown" && ext != ".txt" {
+						continue
+					}
+					rel := filepath.ToSlash(filepath.Join(dir, e.Name()))
+					words := 0
+					if body, _, err := wenxueReadBody(root, rel); err == nil {
+						words = wenxueCountWords(body)
+					}
+					settings = append(settings, map[string]any{"path": rel, "words": words})
+				}
+			}
+			out := map[string]any{
+				"chapters": map[string]any{
+					"count": len(chapters), "words": totalWords,
+					"numberStyle": wenxueStyleName(majStyle), "latest": latest,
+				},
+				"timelineTail": tl, "characters": cards, "settings": settings,
 			}
 			return wenxueJSON(out)
 		},
@@ -818,8 +952,8 @@ func wenxueCandidatePromoteTool() *wenxueTool {
 				"previousRevision": wenxueRevision(currentBody), "revision": wenxueRevision(candidateBody),
 				"wordCountRule": wenxueWordCountRule,
 			}
-			if wb != nil {
-				out["writeback"] = wb
+			if v := wb.receiptView(); v != nil {
+				out["writeback"] = v
 			}
 			return wenxueJSON(out)
 		},
@@ -1453,7 +1587,12 @@ func wenxueTimelineAppendTool() *wenxueTool {
 			}
 			line := "- "
 			if in.Chapter > 0 {
-				line += fmt.Sprintf("第%d章 · ", in.Chapter)
+				// 幂等去重（fb-wenxue-1210 #5）：调用方 text 自带同章前缀时
+				// 不再叠加，防「第51章 · 第51章 ·」重复行落时间线。
+				pfx := fmt.Sprintf("第%d章 · ", in.Chapter)
+				if !strings.HasPrefix(strings.TrimSpace(text), pfx) {
+					line += pfx
+				}
 			}
 			line += text + "\n"
 			f, err := os.OpenFile(abs, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
@@ -1692,7 +1831,11 @@ func wenxueFinalWriteTool() *wenxueTool {
 					}
 				}
 				if rel == "" {
-					rel = fmt.Sprintf("%s/%03d-%s.md", dir, num, sanitizeFileName(title))
+					var existing []string
+					for _, c := range wenxueListFinalChapters(root) {
+						existing = append(existing, c.Path)
+					}
+					rel = fmt.Sprintf("%s/%s.md", dir, wenxueNewChapterFilename(existing, num, title))
 				}
 			}
 			if !wenxueIsUnderFinalDir(root, rel) {
@@ -1892,6 +2035,44 @@ func sanitizeFileName(name string) string {
 		out = "未命名"
 	}
 	return out
+}
+
+// wenxueCnOrdinalNameRe 既有章节文件名带中文序号段的风格（051-第五十一章 哑钟.md）。
+var wenxueCnOrdinalNameRe = regexp.MustCompile(`^\d+-第[零一二三四五六七八九十百千两]+章`)
+
+// wenxueNewChapterFilename 新章自动命名（fb-wenxue-1210 #3）：既有书文件名
+// 带「第X章」中文序号段时沿用同款（051-第五十一章 哑钟.md），避免自动命名
+// 与全书既有风格断裂、每章被迫手工 mv 改名。章号非法/无既有样本 → 回落
+// %03d-标题。paths 传既有章节（或定稿）清单的 Path 面。
+func wenxueNewChapterFilename(paths []string, num int, title string) string {
+	base := fmt.Sprintf("%03d-%s", num, sanitizeFileName(title))
+	if num <= 0 {
+		return base
+	}
+	for _, p := range paths {
+		if wenxueCnOrdinalNameRe.MatchString(filepath.Base(p)) {
+			return fmt.Sprintf("%03d-第%s章 %s", num, wenxueCnOrdinal(num), sanitizeFileName(title))
+		}
+	}
+	return base
+}
+
+// wenxueYearTokenRe 年份 token：数字串紧跟「年」（阿拉伯 1–4 位或中文 1–7 字）。
+// 「三个月」类月距不命中（月≠年）；「去年/同年/多年」类非数字前置不命中。
+var wenxueYearTokenRe = regexp.MustCompile(`([0-9]{1,4}|[零一二三四五六七八九十百千两]{1,7})年`)
+
+// wenxueYearList 年份集合的稳定展示串（升序、顿号分隔）——质检项回执用。
+func wenxueYearList(m map[int]bool) string {
+	vals := make([]int, 0, len(m))
+	for y := range m {
+		vals = append(vals, y)
+	}
+	sort.Ints(vals)
+	parts := make([]string, 0, len(vals))
+	for _, v := range vals {
+		parts = append(parts, strconv.Itoa(v))
+	}
+	return strings.Join(parts, "、")
 }
 
 // ── 质检族（2026-11-17 审查批8 开工，原挂池项）────────────────────────
@@ -2172,6 +2353,71 @@ func wenxueQualityCheckTool() *wenxueTool {
 					}
 				}
 				add("定稿漂移", "warn", items)
+			}
+
+			// 8) 时间口径对账（fb-wenxue-1210 #11 窄版，零 LLM）：逐章从正文与
+			// 时间线行提取年份 token（数字+年，阿拉伯/中文数字），两个确定性
+			// 检查：①同章正文↔时间线年份集合完全无交集=口径疑似漂移（《稚龙》
+			// 批量生产实测「十四年应为四年」类时距算术错全靠子代理人工发现）；
+			// ②相邻章最小年份倒退（倒叙需人工确认）。仅 warn 不拒写——语义
+			// 判断仍归模型，机检只给线索。
+			{
+				var items []wenxueQualityItem
+				yearTokens := func(s string) map[int]bool {
+					out := map[int]bool{}
+					for _, m := range wenxueYearTokenRe.FindAllStringSubmatch(s, -1) {
+						if v, ok := wenxueParseYearToken(m[1]); ok {
+							out[v] = true
+						}
+					}
+					return out
+				}
+				minYear := func(m map[int]bool) int {
+					mn := 0
+					for y := range m {
+						if mn == 0 || y < mn {
+							mn = y
+						}
+					}
+					return mn
+				}
+				tlByChapter := map[int]string{}
+				for _, e := range wenxueTimelineEntries(root) {
+					tlByChapter[e.Chapter] += " " + e.Text
+				}
+				prevMin, prevNum := 0, 0
+				for _, c := range chapters {
+					if c.Number <= 0 {
+						continue
+					}
+					body, _, err := wenxueReadBody(root, c.Path)
+					if err != nil {
+						continue
+					}
+					bYears := yearTokens(body)
+					tYears := yearTokens(tlByChapter[c.Number])
+					if len(bYears) > 0 && len(tYears) > 0 {
+						overlap := false
+						for y := range bYears {
+							if tYears[y] {
+								overlap = true
+								break
+							}
+						}
+						if !overlap {
+							items = append(items, wenxueQualityItem{Path: c.Path,
+								Message: fmt.Sprintf("第%d章 年份口径：正文与时间线年份集合无交集（正文 %s / 时间线 %s），时距/年号算术需人工核对", c.Number, wenxueYearList(bYears), wenxueYearList(tYears))})
+						}
+					}
+					if mn := minYear(bYears); mn > 0 {
+						if prevMin > 0 && mn < prevMin {
+							items = append(items, wenxueQualityItem{Path: c.Path,
+								Message: fmt.Sprintf("第%d章 最小年份 %d 小于第%d章 %d（时间倒退，倒叙需人工确认）", c.Number, mn, prevNum, prevMin)})
+						}
+						prevMin, prevNum = mn, c.Number
+					}
+				}
+				add("时间口径", "warn", items)
 			}
 
 			checked := map[string]int{

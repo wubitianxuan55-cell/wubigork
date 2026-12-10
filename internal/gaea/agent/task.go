@@ -1633,9 +1633,30 @@ func InterruptSubagent(ref string) error {
 	if !ok {
 		return fmt.Errorf("子代理 %s 不在运行（未知或已收跑；已收跑请用 continue_from 续跑）", ref)
 	}
-	v.(*subRunHandle).cancel()
+	// 宽限落盘（fb-wenxue-1210 #6 最小版）：在跑目标先收一条「收尾指引」
+	//（steer 队列，子代理下一采样点消费——立即把半成品落盘并提交 partial
+	// 完成报告），窗口到期才硬取消；正文写大半被打断时有一次落盘草稿的
+	// 机会，而非整段丢弃。堵在长工具内不消费 steer 时窗口到期照旧硬取消，
+	// 行为与旧版一致。排队中目标无可落盘，保持立即取消。已收跑后 timer
+	// 触发的 cancel 落在已取消 ctx 上=幂等无操作，不与
+	// runSubAgentInternal 的 defer cancel 竞争。
+	h := v.(*subRunHandle)
+	if h.runner != nil {
+		h.runner.SteerParent(subGraceFlushNote)
+		time.AfterFunc(subGraceFlushWindow, h.cancel)
+	} else {
+		h.cancel()
+	}
 	return nil
 }
+
+// subGraceFlushWindow 中断宽限窗：给在跑子代理从消费收尾指引到落盘提交的
+// 时间（约 1–2 个采样周期）。窗口内 task 结果不返回（父在 wait 侧车处等待），
+// 窗口后 runErr=ctx.Err 照旧走中断结算。
+const subGraceFlushWindow = 30 * time.Second
+
+// subGraceFlushNote 中断前注入的收尾指引。
+const subGraceFlushNote = "收到停止信号：请立即收尾——把当前进度落盘（正文写了一半就先写文件），用 complete_subtask 提交 status=partial 的完成报告（artifacts 填已落盘路径），然后停止；不要再开新的长动作，也不要重写已完成内容。"
 
 // runSubAgentInternal is the shared sub-agent execution path: wire up an
 // AgentRunner, run the prompt, and extract the final assistant message.
@@ -1701,10 +1722,14 @@ func runSubAgentInternal(ctx context.Context, prov provider.LLMProvider, reg *to
 			// （finalizeRun/runFollowUp/persisted_run 的 abortedErr），meta 落
 			// aborted 而非 failed——用户主动停不再冒充「出错」（编队卡整批
 			// 红脸的根因）。文案不变（P1-C 断言依赖）。
+			// 中断结算扩充（fb-wenxue-1210 #6）：正文写大半被打断时，最有对账
+			// 价值的是中断前已提交的结构化完成报告与 [findings]/[risks] 行——
+			// 有则照常带出，无则不加噪。
+			extras := subagentInterruptExtras(sess)
 			if lastMsg != "" {
-				return lastMsg, fmt.Errorf("sub-agent interrupted before finishing (via interrupt_agent or turn stop); partial result kept below\n%s%s: %w", lastMsg, filesNote, context.Canceled)
+				return lastMsg, fmt.Errorf("sub-agent interrupted before finishing (via interrupt_agent or turn stop); partial result kept below\n%s%s%s: %w", lastMsg, filesNote, extras, context.Canceled)
 			}
-			return "", fmt.Errorf("sub-agent interrupted before finishing (via interrupt_agent or turn stop)%s: %w", filesNote, context.Canceled)
+			return "", fmt.Errorf("sub-agent interrupted before finishing (via interrupt_agent or turn stop)%s%s: %w", filesNote, extras, context.Canceled)
 		}
 		diag := sanitizeSubagentDiagnostic(runErr.Error())
 		if lastMsg != "" {
@@ -1755,6 +1780,52 @@ func subagentFilesNote(res *TurnResult) string {
 	list("改写/移动/删除", touched)
 	return "\n[已动过的文件] 中断前经工具动过以下文件（半成品可能在内，续派或重派前先核对）：\n" +
 		strings.Join(lines, "\n")
+}
+
+// subagentInterruptExtras 中断结算附加面（fb-wenxue-1210 #6）：①中断前已提交
+// 的结构化完成报告（childCompletionBlock 展开面，与正常完成同款只降不升裁决）
+// ——最后一轮里它是最有对账价值的部分；②最终答复里约定的 [findings]/[risks]
+// 自由文本行（《稚龙》实弹三次靠它逮住主会话大纲的时距算术错）。都没有返回
+// 空串，不给中断回执加噪。unreported 标记不在中断面重复（中断本身已说明未
+// 完成，再标一次是噪音）。
+func subagentInterruptExtras(sess *Session) string {
+	if sess == nil {
+		return ""
+	}
+	var b strings.Builder
+	if blk := childCompletionBlock(sess); blk != "" && !strings.Contains(blk, "unreported") {
+		b.WriteString(blk)
+	}
+	if lines := subagentFindingsLines(sess); len(lines) > 0 {
+		b.WriteString("\n[findings/risks]（最终答复中带出）\n" + strings.Join(lines, "\n"))
+	}
+	return b.String()
+}
+
+// subagentFindingsLines 取最后一条含 [findings] 标记的 assistant 消息里的
+// [findings]/[risks] 行（每类 cap 3 行防超预算）。没有返回 nil。
+func subagentFindingsLines(sess *Session) []string {
+	if sess == nil {
+		return nil
+	}
+	for i := len(sess.Messages) - 1; i >= 0 && i >= len(sess.Messages)-20; i-- {
+		m := sess.Messages[i]
+		if m.Role != provider.RoleAssistant || !strings.Contains(m.Content, "[findings]") {
+			continue
+		}
+		var out []string
+		for _, ln := range strings.Split(m.Content, "\n") {
+			t := strings.TrimSpace(ln)
+			if strings.HasPrefix(t, "[findings]") || strings.HasPrefix(t, "[risks]") {
+				out = append(out, t)
+			}
+			if len(out) >= 6 {
+				break
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 // ── 结算语义（P1-C，dsh SubagentStopReason 蒸馏）────────────────────

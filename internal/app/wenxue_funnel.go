@@ -41,6 +41,26 @@ type wenxueWriteback struct {
 	Hint       string `json:"hint,omitempty"` // 仅 stale/dirty 时出现（警告型，不硬拒）
 }
 
+// receiptView 回执呈现面（fb-wenxue-1210 #1）：键与账本事件行保持同构
+// （M3/M6 指标与漏斗测试按原键解析，不得改名），追加 meaning 说明——实测
+// 并行子代理把 "updated":"回写已发生" 误读成「本工具已回写文件」，差点破坏
+// 「回写归主会话」分工。本结构自始至终是只读观测，不执行任何写盘。
+func (wb *wenxueWriteback) receiptView() map[string]any {
+	if wb == nil {
+		return nil
+	}
+	out := map[string]any{
+		"characters": wb.Characters,
+		"timeline":   wb.Timeline,
+		"unobserved": wb.Unobserved,
+		"meaning":    "只读观测：报告「上一章相关文件是否比上一章落盘时刻新」（updated=观测到更新/stale=未见更新/none=无相关锚），不代表本工具执行了回写；时间线与角色卡回写由主会话显式调用 wenxue_timeline_append/wenxue_character_write 完成",
+	}
+	if wb.Hint != "" {
+		out["hint"] = wb.Hint
+	}
+	return out
+}
+
 // wenxueFunnelEvent 事件行（一行一事件，仅元数据，无正文——裁决红线）。
 type wenxueFunnelEvent struct {
 	Type      string           `json:"type"`              // body_write | candidate_write | quality_check | final

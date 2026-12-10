@@ -91,7 +91,7 @@ func openMemorySession(ctx context.Context, cfg *config.Config, opts Options, me
 // 在技能索引之后追加固定文本「当前模式 + 本档未载入能力组 + 切档指引」
 // （DSH-r5 裁决：ToolHide 与模式提示必须同批上线，防能力无声消失）。空 =
 // 零注入、现状逐字节。
-func buildSystemPrompt(cfg *config.Config, cwd string, mem *mnemo.Session, stderrPath io.Writer, onSkillUse func(name string, ok bool), skillFilter func(name string) bool, skillExtras []skill.Skill, systemPromptOverride string, modeLine string) (*syspromptOut, error) {
+func buildSystemPrompt(cfg *config.Config, cwd string, mem *mnemo.Session, stderrPath io.Writer, onSkillUse func(name string, ok bool), skillFilter func(name string) bool, skillExtras []skill.Skill, systemPromptOverride string, modeLine string, execBoard string) (*syspromptOut, error) {
 	// 板块身份覆写（2026-11-16 图文身份分板）：非空顶替全局配置解析——图文
 	// 引擎传自己的身份，不再吃办公 system_prompt。空 = 现状逐字节。
 	var sysPrompt string
@@ -116,7 +116,13 @@ func buildSystemPrompt(cfg *config.Config, cwd string, mem *mnemo.Session, stder
 		sysPrompt = outputstyle.Apply(sysPrompt, st)
 	}
 	sysPrompt += "\n\n" + config.LanguagePolicy
-	sysPrompt += "\n\n" + genui.OfficePointer
+	// GenUI 指针板块缝（fb-wenxue-1210 #13）：文学板纯写作会话 genui 实测零
+	// 使用，指针+词汇手册指引是死重（词汇手册在 run_skill genui 内，指针在让
+	// 模型自取）——ExecBoard=="wenxue" 不拼，genui 同时从文学技能放行名单摘除
+	//（app.wenxueAllowedSkills），五面同源收口。办公/通用（空板）不变。
+	if execBoard != "wenxue" {
+		sysPrompt += "\n\n" + genui.OfficePointer
+	}
 
 	// 记忆前缀（2026-11-29 记忆体系重建）：规则文档 + 固化条目正文 + 索引行，
 	// 由会话视图在开会话时装配并冻结。没有记忆也没有规则文档时是空串、零注入。

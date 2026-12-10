@@ -362,7 +362,7 @@ func Build(ctx context.Context, opts Options) (*control.Controller, error) {
 	// 记忆块 = mnemo 会话视图冻结的前缀（规则文档 + 固化正文 + 索引行）；sp, err :=
 	// buildSystemPrompt(...) 参数链见该函数注释；ModeLine 是办公运行模式行
 	// （2026-11-21 众神殿终案，非空时技能索引后追加；空=零注入）。
-	sp, err := buildSystemPrompt(cfg, cwd, mem, opts.Stderr, opts.OnSkillUse, opts.SkillFilter, opts.SkillExtras, opts.SystemPrompt, opts.ModeLine)
+	sp, err := buildSystemPrompt(cfg, cwd, mem, opts.Stderr, opts.OnSkillUse, opts.SkillFilter, opts.SkillExtras, opts.SystemPrompt, opts.ModeLine, opts.ExecBoard)
 	if err != nil {
 		return nil, err
 	}

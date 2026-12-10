@@ -326,7 +326,12 @@ func (a *AgentRunner) executeOne(ctx context.Context, call provider.ToolCall) to
 		// V10.13: 参数非法 JSON 时附带工具 schema，帮助模型一次修正。
 		// 移植自 Reasonix malformed-args schema echo。
 		if !json.Valid([]byte(call.Arguments)) {
-			detail = strings.TrimRight(detail, "\n") + "\nThe arguments were not valid JSON. Re-emit them exactly per this schema:\n" + string(t.Schema())
+			// 截断可见化（fb-wenxue-1210 #2）：残缺 JSON 最常见根因是输出
+			// token 上限把长参数截断（流式拼接半截照常下发）——点名根因与
+			// 改法，模型一次修正；原样重发大概率再次截断。
+			detail = strings.TrimRight(detail, "\n") +
+				"\n参数不是合法 JSON——最常见根因：输出 token 上限把长参数截断。改小单次载荷后重发：长文分段写（先 write_file 前半、再用 edit_file 补后半）或精简内容；不要原样重发。" +
+				"\nThe arguments were not valid JSON. Re-emit them exactly per this schema:\n" + string(t.Schema())
 		}
 		// B2 失败即值（dsh-ops 蒸馏 2026-11-10）：结构化 Failure 按字段渲染
 		// 信封；未结构化错误按副作用账本默认分类（D3 精确化：原子 rename

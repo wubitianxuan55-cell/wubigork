@@ -26,11 +26,16 @@ func TestWenxueSkillFilterDeniesOfficeSkills(t *testing.T) {
 func TestWenxueSkillFilterAllowsWorkbenchAndMeta(t *testing.T) {
 	for _, n := range []string{
 		"wenxue-workbench",
-		"genui", "skill-creator",
+		"skill-creator",
 	} {
 		if !wenxueSkillFilter(n) {
 			t.Fatalf("内嵌/元技能 %s 应对图文引擎可见", n)
 		}
+	}
+	// genui 随 fb-wenxue-1210 #13 摘除放行名单（写作会话 GenUI 零使用，
+	// 系统提示指针同批按 ExecBoard 缝裁剪；echart_render 工具面保留）。
+	if wenxueSkillFilter("genui") {
+		t.Fatal("genui 应对图文引擎隐藏（fb-wenxue-1210 #13）")
 	}
 }
 

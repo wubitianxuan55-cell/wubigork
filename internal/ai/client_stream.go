@@ -386,7 +386,16 @@ func (c *Client) parseStreamEvents(ctx context.Context, resp *http.Response, chu
 				return
 			}
 			if delta.FinishReason != "" {
-				if !send(SSEChunk{Done: true, Usage: streamUsage}) {
+				// 截断可见化（fb-wenxue-1210 #2）：length/stop 等非 tool_calls
+				// 收尾也可能带着累积中的工具调用——此前在此静默丢弃，模型看不到
+				// 任何失败信号（write_file 长文「unexpected end of JSON input」
+				// 的另一半根因）。照常 flush，残缺 args 由执行面的残缺 JSON 闸
+				// 点名截断根因，模型可改小载荷重试。
+				if len(toolOrder) > 0 {
+					if !send(SSEChunk{Done: true, ToolCalls: flushToolCalls(toolPending, toolOrder), Usage: streamUsage}) {
+						return
+					}
+				} else if !send(SSEChunk{Done: true, Usage: streamUsage}) {
 					return
 				}
 				streamOK = true

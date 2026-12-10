@@ -143,6 +143,7 @@ var RegistryMap = map[string]RegistryEntry{
 	// 引擎 wenxueExtraTools；办公引擎 ExtraTools 不含 → 办公会话零出现）──
 	"wenxue_chapter_list":      {"extra-app", "work", "read", "none", "清单与约定章节目录实况一致（章号/标题/字数）"},
 	"wenxue_chapter_read":      {"extra-app", "work", "read", "none", "内容与目标章一致；附上一章结尾衔接段"},
+	"wenxue_briefing":          {"extra-app", "work", "read", "none", "快照与工作区实况一致（章节统计/时间线尾 N/角色卡当前状态摘要/设定清单；fb-wenxue-1210 #10 开场装配一次调用）"},
 	"wenxue_chapter_write":     {"extra-app", "work", "write", "none", "落盘内容与回执一致；overwrite=false 已存在即拒（宁拒不误改）；仅 md/markdown/txt；min_hanzi 显式门禁（不过线不落盘）"},
 	"wenxue_candidate_write":   {"extra-app", "work", "write", "none", "候选落章节/候选/<章名>/；不改正文/定稿；同名默认拒"},
 	"wenxue_candidate_promote": {"extra-app", "work", "write", "none", "候选提升前自动归档当前正文；只写章节目录，不写定稿"},
