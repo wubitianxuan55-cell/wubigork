@@ -50,6 +50,10 @@ export function WenxueCapabilities() {
   return window['go']['app']['WenxueB']['WenxueCapabilities']();
 }
 
+export function WenxueChapterImages(arg1) {
+  return window['go']['app']['WenxueB']['WenxueChapterImages'](arg1);
+}
+
 export function WenxueCommands() {
   return window['go']['app']['WenxueB']['WenxueCommands']();
 }

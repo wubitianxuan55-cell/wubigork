@@ -11,6 +11,7 @@ import { WenxueHubEmpty, WenxueHubFrame } from "./WenxueHubFrame";
 import {
   countWords, markdownHeadings, readingMinutes, withoutLeadingH1,
 } from "./wenxueHubUtils";
+import type { ChapterImage } from "../lib/types/files";
 
 // WenxueReadingHub — 文学板块「阅读」标签页。
 // 数据面仍是工作空间「定稿」目录，不新增持久化格式。UI 从原来的双栏文件
@@ -92,6 +93,9 @@ export function WenxueReadingHub() {
   const [chapters, setChapters] = useState<ReadingChapter[]>([]);
   const [selected, setSelected] = useState<string>("");
   const [body, setBody] = useState("");
+  // fb 批 P1-2：章节插图关联（front-matter 声明 + 同章号自动配对），正文下方渲染。
+  const [chapterImages, setChapterImages] = useState<ChapterImage[]>([]);
+  const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
@@ -158,9 +162,27 @@ export function WenxueReadingHub() {
     try {
       const tf = await app.GaeaReadTextFile(path);
       if (token === readToken.current) setBody(tf.text);
+      // fb 批 P1-2：插图关联随正文装载（失败=无图如实，不挡正文）。
+      let imgs: ChapterImage[] = [];
+      try {
+        const view = await app.ChapterImages(path);
+        imgs = (view?.images ?? []).filter((im) => typeof im?.rel === "string" && im.rel !== "");
+      } catch { /* 关联面不可用：无图呈现 */ }
+      if (token !== readToken.current) return;
+      setChapterImages(imgs);
+      const urls: Record<string, string> = {};
+      await Promise.all(imgs.map(async (im) => {
+        try {
+          const pr = await app.Preview(im.rel);
+          if (pr?.kind === "image" && pr.dataUrl) urls[im.rel] = pr.dataUrl;
+        } catch { /* 单图失败占位呈现 */ }
+      }));
+      if (token !== readToken.current) return;
+      setImageUrls(urls);
     } catch (err) {
       if (token === readToken.current) {
         setBody("");
+        setChapterImages([]);
         setError(err instanceof Error ? err.message : "章节读取失败");
       }
     } finally {
@@ -482,6 +504,36 @@ export function WenxueReadingHub() {
                         <div className="py-12 text-center text-[11px] text-fg-faint">正在铺开书页…</div>
                       ) : (
                         <Markdown text={displayBody} imageBasePath={current.path} />
+                      )}
+                      {chapterImages.length > 0 && (
+                        <div className="mt-8 border-t border-border-soft pt-5" data-testid="reading-illustrations">
+                          <div className="mb-3 text-[12px] text-fg-faint">
+                            本章插图 · {chapterImages.length} 张
+                            {chapterImages.some((im) => im.source === "auto") ? "（含同章号自动配对）" : "（front-matter 声明）"}
+                          </div>
+                          <div className="flex flex-col gap-5">
+                            {chapterImages.map((im) => (
+                              <figure key={im.rel} className="mx-auto max-w-full">
+                                {imageUrls[im.rel] ? (
+                                  <img
+                                    src={imageUrls[im.rel]}
+                                    alt={im.name}
+                                    className="max-h-[70vh] max-w-full rounded-md border border-border-soft object-contain"
+                                    loading="lazy"
+                                  />
+                                ) : (
+                                  <div className="flex h-40 items-center justify-center rounded-md border border-border-soft text-[11px] text-fg-faint">
+                                    插图加载失败：{im.name}
+                                  </div>
+                                )}
+                                <figcaption className="mt-1.5 text-center text-[11px] text-fg-faint">
+                                  {im.name}
+                                  {im.source === "auto" ? " · 同章号配对" : ""}
+                                </figcaption>
+                              </figure>
+                            ))}
+                          </div>
+                        </div>
                       )}
                     </div>
                   </article>

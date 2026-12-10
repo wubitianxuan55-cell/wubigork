@@ -7,6 +7,8 @@ package app
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -135,5 +137,48 @@ func TestWenxueRunning_IncludesSendPreflight(t *testing.T) {
 	done() // 幂等：defer/错误路径重复调用不得把在途计数减穿
 	if got := wx.sends; got != 0 {
 		t.Fatalf("sends = %d, want 0", got)
+	}
+}
+
+// TestWenxueContextInsightsAnchorsWenxueSessions 洞察锚回归（2026-12-10
+// 「洞察标签页是假的」根修）：文学洞察聚合的必须是**图文**会话目录族，
+// 不是办公 cwd 的会话（此前直接委托 GaeaContextInsights，文学页展示
+// 办公数据）。种子：书目录下一条最小会话（session 行 + gaea-log 行），
+// 断言 folds 恰含该会话。
+func TestWenxueContextInsightsAnchorsWenxueSessions(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("GAEA_TUWEN_ROOT", root)
+	book := filepath.Join(root, "雾港来信")
+	sessDir := filepath.Join(book, ".gaea", "sessions")
+	if err := os.MkdirAll(sessDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id := "20261210-000000-test"
+	if err := os.WriteFile(filepath.Join(sessDir, id+".jsonl"),
+		[]byte("{\"role\":\"user\",\"content\":\"文学会话种子\"}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	logRows := "{\"seq\":1,\"ts\":1796830139,\"kind\":\"turn_started\",\"space\":\"work\",\"payload\":{\"trigger\":\"user\"}}\n" +
+		"{\"seq\":2,\"ts\":1796830139,\"kind\":\"request_header\",\"space\":\"work\",\"payload\":{\"model\":\"test-model\"}}\n" +
+		"{\"seq\":3,\"ts\":1796830140,\"kind\":\"user_message\",\"space\":\"work\",\"payload\":{\"content\":\"文学会话种子\"}}\n" +
+		"{\"seq\":4,\"ts\":1796830150,\"kind\":\"turn_done\",\"space\":\"work\",\"payload\":{}}\n"
+	if err := os.WriteFile(filepath.Join(sessDir, id+".gaea-log.jsonl"), []byte(logRows), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wenxueWorkspaceOverride = book
+	t.Cleanup(func() { wenxueWorkspaceOverride = "" })
+
+	a := &App{}
+	ins, err := a.WenxueContextInsights("all", false)
+	if err != nil {
+		t.Fatalf("WenxueContextInsights: %v", err)
+	}
+	if len(ins.Sessions) != 1 {
+		t.Fatalf("文学洞察应恰含 1 个书内会话，got %d: %+v", len(ins.Sessions), ins.Sessions)
+	}
+	got := ins.Sessions[0].Path
+	want := filepath.Join(sessDir, id+".jsonl")
+	if got != want {
+		t.Fatalf("洞察应锚书内会话 %s，got %s", want, got)
 	}
 }

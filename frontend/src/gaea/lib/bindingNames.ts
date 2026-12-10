@@ -540,6 +540,7 @@ export const bindingNames = [
 	"WenxueBalance",
 	"WenxueCancel",
 	"WenxueCapabilities",
+	"WenxueChapterImages",
 	"WenxueCommands",
 	"WenxueContext",
 	"WenxueContextCommands",

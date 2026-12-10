@@ -106,6 +106,7 @@ export const gaeaToGaea = {
   OpenWorkspacePath: "WenxueOpenWorkspacePath",
   RevealWorkspacePath: "WenxueRevealWorkspacePath",
   GalleryList: "WenxueGalleryList",
+  ChapterImages: "WenxueChapterImages",
   SavePastedImage: "WenxueSavePastedImage",
   SaveAttachmentFile: "WenxueSaveAttachmentFile",
   AttachmentChunkBegin: "WenxueAttachmentChunkBegin",

@@ -15,6 +15,7 @@ import type {
   DeliverableRegistryView,
   DirEntry,
   WenxueImageItem,
+  ChapterImagesView,
   FilePickResult,
   FilePreview,
   FileSearchHit,
@@ -263,6 +264,9 @@ export interface CoreBindings {
   // 插图标签（2026-11-18）：图册清单（uploads 生成图 + 工作空间其他图片），
   // 取图经 Preview(image→dataUrl)。
   GalleryList(): Promise<WenxueImageItem[]>;
+  // 章节插图关联（fb 批 P1-2，两者都要）：front-matter 声明 + 同章号自动配对
+  // （声明优先、自动兜底、去重保序），阅读页正文下方渲染。
+  ChapterImages(chapterRel: string): Promise<ChapterImagesView>;
   SavePastedImage(dataUrl: string): Promise<string>;
   SaveAttachmentFile(fileName: string, base64Data: string): Promise<string>;
   // 分块上传（超大附件）：单次过桥 25MiB 上限只约束整包；超过的走 Begin/

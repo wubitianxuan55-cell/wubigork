@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -1737,11 +1738,12 @@ func wenxueFinalWriteTool() *wenxueTool {
 				"prevWords":    prevWords,
 				"delta":        meta.Words - prevWords,
 				"contentChars": utf8.RuneCountInString(in.Content), "wordCountRule": wenxueWordCountRule,
-				"hint": "定稿已入库：阅读标签页刷新即见；阅读 tab 与 wenxue_final_list/read 共享此目录",
+				"hint": "定稿已入库：阅读标签页刷新即见；阅读 tab 与 wenxue_final_list/read 共享此目录；" + wenxueChapterImageHint(rel),
 			}
+			out["chapterImages"] = wenxueChapterImagesFor(root, rel)
 			if len(quality) > 0 {
 				out["quality"] = quality
-				out["hint"] = "定稿已入库，但体检有提示（见 quality）；阅读标签页刷新即见"
+				out["hint"] = "定稿已入库，但体检有提示（见 quality）；阅读标签页刷新即见；" + wenxueChapterImageHint(rel)
 			}
 			return wenxueJSON(out)
 		},
@@ -1922,7 +1924,7 @@ func wenxueQualityCheckTool() *wenxueTool {
 	const name = "wenxue_quality_check"
 	return &wenxueTool{
 		name:     name,
-		desc:     "全书确定性体检（零 LLM）：章节编号连续性（跳号/重号/未编号）、角色卡六节完整性、时间线未锚与中文序号行、设定空文档/无标题、孤儿候选目录；分组回执仅非空携带，items 封顶 8。",
+		desc:     "全书确定性体检（零 LLM）：章节编号连续性（跳号/重号/未编号）、角色卡六节完整性、时间线未锚与中文序号行、设定空文档/无标题、孤儿候选目录、序号风格一致性（文件名/正文标题 章·序号 阿拉伯vs中文 混排）、定稿↔章节漂移（章节较定稿新/定稿孤儿）；分组回执仅非空携带，items 封顶 8。",
 		schema:   `{"type":"object","properties":{},"additionalProperties":false}`,
 		readOnly: true,
 		run: func(args json.RawMessage) (string, error) {
@@ -2070,6 +2072,106 @@ func wenxueQualityCheckTool() *wenxueTool {
 					}
 				}
 				add("孤儿候选", "warn", items)
+			}
+
+			// 6) 序号风格一致性（fb 批 P2-7①）：文件名标题段与正文首个章标题的
+			// 「第N章」数字风格（阿拉伯/中文）全书主流外= Minority 告警——
+			// 032-第32章 vs 033-第三十三章 混排时 chapter_list 可解析但呈现混乱。
+			{
+				fileStyle := map[string]string{}
+				bodyStyle := map[string]string{}
+				for _, c := range chapters {
+					if c.Number == 0 {
+						continue
+					}
+					fileStyle[c.Path] = wenxueChapterStyleOf(c.Name)
+					body, _, err := wenxueReadBody(root, c.Path)
+					if err != nil {
+						continue
+					}
+					bodyStyle[c.Path] = wenxueChapterStyleOf(body)
+				}
+				majority := func(m map[string]string) string {
+					cnt := map[string]int{}
+					for _, s := range m {
+						if s != "" {
+							cnt[s]++
+						}
+					}
+					best, bestN := "", 0
+					for s, n := range cnt {
+						if n > bestN {
+							best, bestN = s, n
+						}
+					}
+					return best
+				}
+				majFile, majBody := majority(fileStyle), majority(bodyStyle)
+				var items []wenxueQualityItem
+				for _, c := range chapters {
+					if s := fileStyle[c.Path]; s != "" && majFile != "" && s != majFile {
+						items = append(items, wenxueQualityItem{Path: c.Path, Message: "文件名章序风格与全书主流不一致（" + wenxueStyleName(s) + "，主流 " + wenxueStyleName(majFile) + "）"})
+					}
+					if s := bodyStyle[c.Path]; s != "" && majBody != "" && s != majBody {
+						items = append(items, wenxueQualityItem{Path: c.Path, Message: "正文标题章序风格与全书主流不一致（" + wenxueStyleName(s) + "，主流 " + wenxueStyleName(majBody) + "）"})
+					}
+				}
+				add("序号风格", "warn", items)
+			}
+
+			// 7) 定稿↔章节漂移（fb 批 P2-7②/P0-1 可见性钩子）：同名号定稿与章节
+			// 内容不一致——章节较定稿新=修订后提升未跟上（P0 实弹「旧快照」形态）；
+			// 定稿孤儿=章节清单无对应章（来历不明定稿文件的机器可见入口）。
+			{
+				var items []wenxueQualityItem
+				finalDir := wenxueFindDir(root, "final")
+				if finalDir != "" {
+					if abs, err := wspath.ResolveRelWithin(root, finalDir); err == nil {
+						entries, _ := os.ReadDir(abs)
+						finalNum := map[int]string{}
+						for _, e := range entries {
+							if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".md") {
+								continue
+							}
+							num, _, ok := wenxueStemNumber(strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())))
+							if !ok || num <= 0 {
+								continue
+							}
+							finalNum[num] = filepath.ToSlash(filepath.Join(finalDir, e.Name()))
+						}
+						byNum := map[int]wenxueChapterMeta{}
+						for _, c := range chapters {
+							if c.Number > 0 {
+								byNum[c.Number] = c
+							}
+						}
+						for num, ch := range byNum {
+							fRel, ok := finalNum[num]
+							if !ok {
+								continue
+							}
+							chBody, chInfo, err1 := wenxueReadBody(root, ch.Path)
+							fBody, fInfo, err2 := wenxueReadBody(root, fRel)
+							if err1 != nil || err2 != nil {
+								continue
+							}
+							if strings.TrimSpace(chBody) == strings.TrimSpace(fBody) {
+								continue
+							}
+							if chInfo.ModTime().After(fInfo.ModTime()) {
+								items = append(items, wenxueQualityItem{Path: fRel, Message: fmt.Sprintf("第%d章：章节较定稿新且内容漂移（修订后提升未跟上，重走 wenxue_final_write）", num)})
+							} else {
+								items = append(items, wenxueQualityItem{Path: ch.Path, Message: fmt.Sprintf("第%d章：定稿较章节新且内容漂移（定稿修订未回写章节）", num)})
+							}
+						}
+						for num, fRel := range finalNum {
+							if _, ok := byNum[num]; !ok {
+								items = append(items, wenxueQualityItem{Path: fRel, Message: fmt.Sprintf("定稿孤儿：第%d章在章节清单无对应章（定稿文件来历需核对）", num)})
+							}
+						}
+					}
+				}
+				add("定稿漂移", "warn", items)
 			}
 
 			checked := map[string]int{
@@ -2340,4 +2442,30 @@ func wenxueStyleReportTool() *wenxueTool {
 			return wenxueJSON(resp)
 		},
 	}
+}
+
+// wenxueChapterStyleReArabic / ReCN 「第N章」段风格判定（fb 批 P2-7①）。
+var (
+	wenxueChapterStyleReArabic = regexp.MustCompile(`第[0-9]+章`)
+	wenxueChapterStyleReCN     = regexp.MustCompile(`第[零一二三四五六七八九十百两]+章`)
+)
+
+// wenxueChapterStyleOf 归类文本中首个「第…章」段风格：arabic/cn/""（无段）。
+// 中文序号段优先判定——「第三十二章」不含阿拉伯数字段，两正交不歧义。
+func wenxueChapterStyleOf(s string) string {
+	switch {
+	case wenxueChapterStyleReCN.MatchString(s):
+		return "cn"
+	case wenxueChapterStyleReArabic.MatchString(s):
+		return "arabic"
+	}
+	return ""
+}
+
+// wenxueStyleName 风格显示名。
+func wenxueStyleName(style string) string {
+	if style == "cn" {
+		return "中文序号"
+	}
+	return "阿拉伯数字"
 }

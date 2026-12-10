@@ -896,8 +896,15 @@ func insightsCacheKey(path string) string {
 // GaeaContextInsights 返回跨会话洞察快照。rangeKey: today|7d|30d|all
 // （未知按 30d 兜底）；includeArchived 时纳入 archive/ 会话。
 // 文件读取失败的单会话跳过（不拖垮整页；错误面在日志，诚实少一卡）。
+// 锚=办公工作区会话目录；图文板走 WenxueContextInsights（同体换锚，
+// 2026-12-10 根修：此前文学洞察页直接委托到这里，聚合的是办公 cwd 的
+// 会话——文学页展示办公数据）。
 func (a *App) GaeaContextInsights(rangeKey string, includeArchived bool) (contextview.ContextInsights, error) {
-	base := gaeaConfig.WorkspaceSessionDir(gaeaCwd(), "")
+	return a.contextInsightsForBase(gaeaConfig.WorkspaceSessionDir(gaeaCwd(), ""), rangeKey, includeArchived)
+}
+
+// contextInsightsForBase 洞察聚合体（按会话目录族扫描，flat+work/play 分区）。
+func (a *App) contextInsightsForBase(base, rangeKey string, includeArchived bool) (contextview.ContextInsights, error) {
 	infos, err := gaeaAgent.ListSessions(base)
 	if err != nil {
 		infos = nil

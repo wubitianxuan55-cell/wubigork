@@ -176,3 +176,17 @@ export interface WenxueImageItem {
   size: number;
   modTime: number;
 }
+
+// ChapterImagesView 章节插图关联（fb 批 P1-2，Go WenxueChapterImages 直出形状）：
+// 声明优先 + 同章号配对兜底，source 区分来源（声明锚图片加载失败可如实标记）。
+export interface ChapterImage {
+  rel: string;
+  name: string;
+  source: "front-matter" | "auto";
+}
+export interface ChapterImagesView {
+  chapter: string;
+  images: ChapterImage[];
+  declare: number;
+  auto: number;
+}

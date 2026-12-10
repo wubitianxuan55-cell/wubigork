@@ -394,6 +394,7 @@ export const GAEA_METHOD_FACETS = {
   OpenWorkspacePath: "work",
   RevealWorkspacePath: "work",
   GalleryList: "work",
+  ChapterImages: "work",
   SavePastedImage: "work",
   SaveAttachmentFile: "work",
   AttachmentChunkBegin: "work",

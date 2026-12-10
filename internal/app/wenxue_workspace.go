@@ -55,9 +55,16 @@ func wenxueSamePath(a, b string) bool {
 	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
 
+// wenxueWorkspaceOverride 测试缝（非空=顶替 wenxueWorkspace 的持久化解析，
+// 供图册/预览等按「选书态」写回归测试，防误写真实图文工作空间）。生产恒空。
+var wenxueWorkspaceOverride string
+
 // wenxueWorkspace 当前图文工作空间：持久化的小说目录（wenxue_workspace 键），
 // 无效/未选时回退图文根本身（确保存在）。
 func wenxueWorkspace() string {
+	if wenxueWorkspaceOverride != "" {
+		return filepath.Clean(wenxueWorkspaceOverride)
+	}
 	root := wenxueWorkspaceRoot()
 	_ = os.MkdirAll(root, 0o755)
 	if cfg := config.Load(); cfg != nil && cfg.WenxueWorkspace != "" {

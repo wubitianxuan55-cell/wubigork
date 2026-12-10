@@ -66,3 +66,45 @@ func TestWenxueGalleryList(t *testing.T) {
 		}
 	}
 }
+
+// TestWenxueGalleryListBookSelectedRelAndPreview 选书态回归（2026-12-10
+// 「右侧面板插图看不了」根修）：工作空间=书目录时，Rel 必须书相对
+// （不含书名段），且 WenxuePreview 用同一 rel 能取回图片——此前 Rel 回
+// 图文根相对路径（书名段翻倍），选书后全部「预览不可用」。
+func TestWenxueGalleryListBookSelectedRelAndPreview(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("GAEA_TUWEN_ROOT", root)
+	book := filepath.Join(root, "雾港来信")
+	uploads := filepath.Join(book, ".gaea", "uploads")
+	if err := os.MkdirAll(uploads, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(uploads, "gen-cover.png"), []byte("png-cover"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wenxueWorkspaceOverride = book
+	t.Cleanup(func() { wenxueWorkspaceOverride = "" })
+
+	a := &App{}
+	items, err := a.WenxueGalleryList()
+	if err != nil {
+		t.Fatalf("WenxueGalleryList: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("应收集 1 张图，got %d: %+v", len(items), items)
+	}
+	it := items[0]
+	if strings.HasPrefix(it.Rel, "雾港来信/") || strings.Contains(it.Rel, "雾港来信") {
+		t.Fatalf("选书态 Rel 不应含书名段（根相对旧病）: %q", it.Rel)
+	}
+	if it.Rel != ".gaea/uploads/gen-cover.png" {
+		t.Fatalf("Rel 应为书相对路径 .gaea/uploads/gen-cover.png，got %q", it.Rel)
+	}
+	res := a.WenxuePreview(it.Rel)
+	if res.Kind != "image" {
+		t.Fatalf("WenxuePreview(%q) 应回 image，got kind=%s err=%q", it.Rel, res.Kind, res.Error)
+	}
+	if res.DataURL == "" {
+		t.Fatalf("WenxuePreview 应带 DataURL")
+	}
+}

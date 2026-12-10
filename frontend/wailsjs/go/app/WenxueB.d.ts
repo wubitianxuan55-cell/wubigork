@@ -32,6 +32,8 @@ export function WenxueCancel():Promise<void>;
 
 export function WenxueCapabilities():Promise<app.CapabilitiesView>;
 
+export function WenxueChapterImages(arg1:string):Promise<app.WenxueChapterImagesView>;
+
 export function WenxueCommands():Promise<Array<app.CommandInfo>>;
 
 export function WenxueContext():Promise<app.ContextInfo>;

@@ -416,6 +416,20 @@ export default function App() {
 
   useEffect(() => { void refreshSessions(); }, [cwd, refreshSessions]);
 
+  // 回合启动沿刷新会话列表（2026-12-10 文学编队/轨迹/子代理目录树全空根修，
+  // 镜像办公 2026-11-20 DeepSeek 切换面板全空根修同刀）：文学壳冷启动固定
+  // NewSession 建新会话，发送还会隐式轮转出新会话——侧栏缓存的 current 停在
+  // 旧空壳会话，编队/轨迹/上下文/子代理目录树/任务卡显式传旧路径拿到空快照
+  // （对话流走事件流不受影响，症状=「聊天正常、看板全家没反应」）。后端
+  // listSessions 已有内核 current 合成项，这里在每个回合 false→true 沿补一次
+  // 刷新，current 对齐内核后陈旧项自然退场（刷新幂等，代价=每回合一次轻量列表调用）。
+  const prevRunningRef = useRef(false);
+  useEffect(() => {
+    const started = state.running && !prevRunningRef.current;
+    prevRunningRef.current = state.running;
+    if (started) void refreshSessions();
+  }, [state.running, refreshSessions]);
+
   // 图文引擎板挂即初始化（幂等）：角色/阅读/设定/记忆四 tab 与 Meta.ready 不
   // 依赖会话——未发消息时 ctrl 未建，Meta.ready=false 会把主区挡在 Skeleton
   // 后面（用户实测：选书不开会话四 tab 全空）。Send/NewSession 入口的自动

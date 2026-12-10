@@ -601,9 +601,22 @@ func (a *App) WenxueContextConversationPage(throughSeq int64, ref string, sessio
 	return a.GaeaContextConversationPage(throughSeq, ref, a.wenxueSessionPathArg(sessionPath)...)
 }
 
+// wenxueInsightsBase 洞察聚合的会话目录族：图文引擎当前会话目录优先
+// （与 WenxueNewSession 的 SetSessionDir 同源），引擎未建回退当前小说目录。
+func wenxueInsightsBase() string {
+	if c := wenxueCtrl(); c != nil {
+		if dir := c.SessionDir(); dir != "" {
+			return dir
+		}
+	}
+	return gaeaConfig.WorkspaceSessionDir(wenxueWorkspace(), "")
+}
+
 func (a *App) WenxueContextInsights(rangeKey string, includeArchived bool) (contextview.ContextInsights, error) {
-	// Insight 面聚合全会话区间（无会话路径参数），与引擎锚无关，直接委托。
-	return a.GaeaContextInsights(rangeKey, includeArchived)
+	// Insight 面聚合全会话区间（无会话路径参数）——锚必须是**图文**会话目录族。
+	// 2026-12-10 根修：此前直接委托 GaeaContextInsights（聚合办公 cwd 的会话），
+	// 文学洞察页展示的是办公会话的 KPI/逐日柱（跨板块错数据）。
+	return a.contextInsightsForBase(wenxueInsightsBase(), rangeKey, includeArchived)
 }
 
 func (a *App) WenxueTrajectory(sessionPath ...string) (trajectory.Trajectory, error) {

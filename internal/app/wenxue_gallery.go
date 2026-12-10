@@ -42,6 +42,13 @@ type WenxueImageItem struct {
 // 越界条目跳过）。.git/node_modules 跳过；.gaea 只下钻 uploads（其余缓存目录
 // 与图册无关）。
 func (a *App) WenxueGalleryList() ([]WenxueImageItem, error) {
+	return wenxueGalleryItems()
+}
+
+// wenxueGalleryItems 图册清单的包级体（无 App 依赖； WenxueGalleryList 委托 +
+// 章节插图同章号配对共用，P1-2）。未选书（工作空间=根）时同样收集（各书
+// .gaea/uploads 均在内）。
+func wenxueGalleryItems() ([]WenxueImageItem, error) {
 	ws := wenxueWorkspace()
 	out := make([]WenxueImageItem, 0, 32)
 	err := filepath.WalkDir(ws, func(p string, d os.DirEntry, werr error) error {
@@ -88,9 +95,14 @@ func (a *App) WenxueGalleryList() ([]WenxueImageItem, error) {
 		if ierr != nil {
 			return nil
 		}
-		rel := wenxueWorkspaceRelToRoot(p)
-		if rel == "" {
-			return nil // 越界（软链逃逸等）：跳过，不外泄
+		// Rel 基准=工作空间（WenxuePreview 同一解析根）。2026-12-10 根修：
+		// 此前走 wenxueWorkspaceRelToRoot 回**图文根**相对路径，选书后
+		// Preview 按书解析 → 路径书名段翻倍 → 全部「预览不可用」；未选书
+		// （工作空间=根）时两基准重合才碰巧可用。结构体注释本就承诺
+		// 「工作空间相对路径」，现对齐（回归见 wenxue_gallery_test 选书态）。
+		rel := relToWs
+		if rel == "" || rel == "." {
+			return nil // 越界/软链逃逸等异常条目：跳过，不外泄
 		}
 		out = append(out, WenxueImageItem{
 			Rel:     filepath.ToSlash(rel),

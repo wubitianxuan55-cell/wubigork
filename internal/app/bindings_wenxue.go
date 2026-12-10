@@ -27,6 +27,7 @@ func (b *WenxueB) WenxueAttachmentDataURL(path string) (string, error) { return 
 func (b *WenxueB) WenxueBalance() BalanceInfo { return b.a.WenxueBalance() }
 func (b *WenxueB) WenxueCancel() { b.a.WenxueCancel() }
 func (b *WenxueB) WenxueCapabilities() CapabilitiesView { return b.a.WenxueCapabilities() }
+func (b *WenxueB) WenxueChapterImages(chapterRel string) WenxueChapterImagesView { return b.a.WenxueChapterImages(chapterRel) }
 func (b *WenxueB) WenxueCommands() []CommandInfo { return b.a.WenxueCommands() }
 func (b *WenxueB) WenxueContext() ContextInfo { return b.a.WenxueContext() }
 func (b *WenxueB) WenxueContextCommands(beforeSeq int64, limit int, sessionPath string) (contextview.CommandPage, error) { return b.a.WenxueContextCommands(beforeSeq, limit, sessionPath) }
