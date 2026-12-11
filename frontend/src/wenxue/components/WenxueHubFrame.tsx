@@ -29,6 +29,7 @@ export function WenxueHubFrame({
   description,
   metrics,
   actions,
+  hideMasthead = false,
   children,
 }: {
   tone: "characters" | "reading" | "settings" | "memory" | "gallery";
@@ -37,48 +38,55 @@ export function WenxueHubFrame({
   description: string;
   metrics: WenxueHubMetric[];
   actions?: WenxueHubAction[];
+  hideMasthead?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className={`wx-hub wx-hub--${tone}`} aria-labelledby={`wx-hub-title-${tone}`}>
-      <header className="wx-hub__masthead">
-        <div className="wx-hub__heading">
-          <div className="wx-hub__eyebrow">{eyebrow}</div>
-          <h1 id={`wx-hub-title-${tone}`} className="wx-hub__title">{title}</h1>
-          <p className="wx-hub__description">{description}</p>
-        </div>
-
-        {metrics.length > 0 && (
-          <dl className="wx-hub__metrics" aria-label={`${title}概览`}>
-            {metrics.map((metric) => (
-              <div key={metric.label} className="wx-hub__metric">
-                <dt>{metric.label}</dt>
-                <dd>{metric.value}</dd>
-                {metric.hint && <span>{metric.hint}</span>}
-              </div>
-            ))}
-          </dl>
-        )}
-
-        {actions && actions.length > 0 && (
-          <div className="wx-hub__actions">
-            {actions.map(({ key, label, icon: Icon, onClick, primary, disabled, title, testId }) => (
-              <button
-                key={key}
-                type="button"
-                className={`wx-hub-action${primary ? " is-primary" : ""}`}
-                onClick={onClick}
-                disabled={disabled}
-                title={title}
-                data-testid={testId}
-              >
-                <Icon size={13} aria-hidden />
-                <span>{label}</span>
-              </button>
-            ))}
+    <section
+      className={`wx-hub wx-hub--${tone}`}
+      aria-labelledby={hideMasthead ? undefined : `wx-hub-title-${tone}`}
+      aria-label={hideMasthead ? title : undefined}
+    >
+      {!hideMasthead && (
+        <header className="wx-hub__masthead">
+          <div className="wx-hub__heading">
+            <div className="wx-hub__eyebrow">{eyebrow}</div>
+            <h1 id={`wx-hub-title-${tone}`} className="wx-hub__title">{title}</h1>
+            <p className="wx-hub__description">{description}</p>
           </div>
-        )}
-      </header>
+
+          {metrics.length > 0 && (
+            <dl className="wx-hub__metrics" aria-label={`${title}概览`}>
+              {metrics.map((metric) => (
+                <div key={metric.label} className="wx-hub__metric">
+                  <dt>{metric.label}</dt>
+                  <dd>{metric.value}</dd>
+                  {metric.hint && <span>{metric.hint}</span>}
+                </div>
+              ))}
+            </dl>
+          )}
+
+          {actions && actions.length > 0 && (
+            <div className="wx-hub__actions">
+              {actions.map(({ key, label, icon: Icon, onClick, primary, disabled, title, testId }) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`wx-hub-action${primary ? " is-primary" : ""}`}
+                  onClick={onClick}
+                  disabled={disabled}
+                  title={title}
+                  data-testid={testId}
+                >
+                  <Icon size={13} aria-hidden />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </header>
+      )}
       <div className="wx-hub__body">{children}</div>
     </section>
   );

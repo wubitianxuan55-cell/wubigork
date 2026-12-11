@@ -8,6 +8,11 @@ import App from './App.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ToastProvider } from './gaea/components/Toast'
 import { app } from './gaea/lib/bridge'
+import {
+  allowsNativeWindowZoom,
+  resetWindowZoom,
+  stepWindowZoom,
+} from './lib/windowZoom'
 import { lazy } from 'react'
 import { registerPage } from './boards/pageRegistry'
 
@@ -180,23 +185,44 @@ let mainThreadBeatAt = Date.now()
   } catch { /* 不支持时忽略 */ }
 })()
 
-// ═══ 固定窗口缩放 ═══════════════════════════════════════════════════
-// WebView2 默认允许 Ctrl+滚轮 / 触控板捏合（映射为 Ctrl+滚轮）/ Ctrl+±
-// 缩放整个页面。这里在 JS 层拦截，让滚轮只滚动、窗口缩放保持固定 100%。
+// ═══ 窗口缩放策略 ═══════════════════════════════════════════════════
+// 多数板块继续锁定 WebView 缩放，避免误触改变整个工作台。文学阅读面例外：
+// Ctrl+滚轮 / Ctrl+± 显式设置应用根节点缩放；宿主原生缩放不可靠，不能只放行事件。
 ;(function lockWindowZoom() {
-  const prevent = (e: Event) => e.preventDefault()
+  let wheelAccumulator = 0
+  let wheelResetTimer = 0
   window.addEventListener(
     'wheel',
     (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) e.preventDefault()
+      if (!e.ctrlKey && !e.metaKey) {
+        wheelAccumulator = 0
+        return
+      }
+      e.preventDefault()
+      if (!allowsNativeWindowZoom()) return
+      wheelAccumulator += e.deltaY
+      window.clearTimeout(wheelResetTimer)
+      wheelResetTimer = window.setTimeout(() => { wheelAccumulator = 0 }, 180)
+      if (Math.abs(wheelAccumulator) < 20) return
+      stepWindowZoom(wheelAccumulator < 0 ? 1 : -1)
+      wheelAccumulator = 0
     },
     { passive: false },
   )
-  document.addEventListener('gesturestart', prevent, { passive: false })
-  document.addEventListener('gesturechange', prevent, { passive: false })
+  // 触控板捏合在 Chromium 中也会派发 Ctrl+wheel；这里统一阻止宿主重复缩放。
+  const preventGesture = (e: Event) => e.preventDefault()
+  document.addEventListener('gesturestart', preventGesture, { passive: false })
+  document.addEventListener('gesturechange', preventGesture, { passive: false })
   window.addEventListener('keydown', (e: KeyboardEvent) => {
     if (!e.ctrlKey && !e.metaKey) return
-    if (['+', '-', '=', '_', '0'].includes(e.key)) e.preventDefault()
+    const resetKey = e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0'
+    const zoomInKey = ['+', '='].includes(e.key) || e.code === 'Equal' || e.code === 'NumpadAdd'
+    const zoomOutKey = ['-', '_'].includes(e.key) || e.code === 'Minus' || e.code === 'NumpadSubtract'
+    if (!resetKey && !zoomInKey && !zoomOutKey) return
+    e.preventDefault()
+    if (!allowsNativeWindowZoom()) return
+    if (resetKey) resetWindowZoom()
+    else stepWindowZoom(zoomInKey ? 1 : -1)
   })
 })()
 
