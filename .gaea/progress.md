@@ -1,8 +1,15 @@
+## 2026-12-11 深夜 LAN 手机阅读实弹失败两根修 `622b2d54`（已装机 PID 17512）
+
+- **实弹失败诊断（用户报手机测试失败，实测取证）**：壳（gaea-app 新包）Start 成功监听 0.0.0.0:18130，但 ①开发机 9 个 IPv4、lanIPv4Addrs 字符串排序让 172.19.0.1（WSL 虚拟交换机）排第一进二维码——手机永远到不了（真局域网 192.168.2.24/2.14 被挤后面）；②防火墙对 gaea.exe **零放行规则**（三 profile 默认入站全拦，Get-NetFirewallApplicationFilter 计数=0）——本机回环自测一切正常、手机超时正是它。**不用做网页版**：手机打开的本来就是网页，坏的是选网卡+防火墙两个环节。
+- **两根修**：lanIPv4Addrs 重写（net.Interfaces 名字黑名单剔虚拟网卡 vEthernet/WSL/Hyper-V/蓝牙/Tailscale/Heysocks…+段优先排序 192.168>10.>172.）；Status 增 firewallOpen（netsh 查 gaea.exe/18130 入站规则免管理员）→面板无规则时红字示警「手机会连不上」+一键复制管理员放行命令（netsh add rule localport=18130）。
+- **装机**：包 `releases/gaea-lan-fwfix-20261211-622b2d54/`（exe `B61E8B41…D916`，DLL 同批）冒烟 200 → gaea_install.ps1 INSTALL OK 新壳 PID 17512>构建时刻；build/bin 回写一致；`de95d923..622b2d54` 推净。
+- **手机重测口径**：文学→阅读→手机阅读→开启分享；面板红字提示防火墙未放行时允许弹窗或管理员跑复制来的命令；二维码现在是 192.168.2.x。仍不通=路由器 AP 隔离（手机与电脑须同网段且路由器不开隔离）。
+
 ## 2026-12-11 晚 终检反馈批六刀 `ade9d9cb` + 打包推送 `gaea-wenxue-lanreader-20261211-ade9d9cb`
 
 - **分诊**：第三份反馈（批次 28-35+终检，9 条）对码：#1 title 不落盘坐实（content 原样落盘 title 只进文件名）；#2 对话段直引号记 0=gaea 内置同病（wenxueStyleCompute 只认「“）；#5 证据降级根因=合取毒化（manual/review 永不自证条目毒死已支撑判据 complete_subtask.go:346-411）+裸子串命令匹配失配（:361 无归一）+机制 B 压缩回执蒸发（挂池）；#7 绝对路径文案误导坐实；#8/#9 已修未装机确认。
 - **六刀 `ade9d9cb`**：①title 自动补 H1+回执 titleInjected（chapter/final_write 双面）②对话段判定扩「『“\"（' 不进防缩写误判）③回执补 wordsBody/hanziBody 正文口径双值④证据裁决：合取改「任一可核验条目有真实回执支撑即 backed」+命令匹配归一（剥引号/统一斜杠/折叠空白/忽略大小写）+receiptPathMatch 双向前缀+basename 兜底（仍只降不升；机制 B 挂池）⑤工作区内绝对路径收编+文案改「仅接受工作区相对路径…收到绝对路径」⑥overwrite+stale hint 尾带 task_kind 指路。
-- **坑两条**：既有三用例按新契约更新期望（1800→1802 等，含注入标题行口径）；编辑吞函数收尾花括号致编译红（gofmt 救回）。**并行执行体合流**：另一会话同期在主树改 programming 线（internal/app/programming_web.go+ProgrammingPage+docs/AGENTS.md），本批提交严格逐文件暂存未混入；push 10 笔连同其已提交件一并推净。
+- **坑两条**：既有三用例按新契约更新期望（1800→1802 等，含注入标题行口径）；编辑吞函数收尾花括号致编译红（gofmt 救回）。**并行执行体合流**：另一会话同期在主树改 programming 线（`internal/app/programming_web.go` + `frontend/src/pages/ProgrammingPage.tsx` + `.gaea/AGENTS.md`），本批提交严格逐文件暂存未混入；push 10 笔连同其已提交件一并推净。
 - **门禁**：agent 51.9s+app 217.9s 全绿（终跑修正语法后）；定向六刀用例全 PASS。
 - **打包**（用户令「构建桌面端，git打包推送」）：干净树 `.worktrees/pkg-ade9d9cb`（junction+预拷三 DLL）→ 前端 43.75s → wails 16.4s（坑复现：gen_bindings 0xc0000135 → PATH 必须前置 build/bin 三件套，光 ucrt64 不够）；包 `releases/gaea-wenxue-lanreader-20261211-ade9d9cb/`：payload 四件 exe `B971C532…259D97`（DLL 三件与上批一致 68d0d5f5/7e68a48e/d4095d10）、payload.zip 50.1MB、source zip 77.8MB、SHA256SUMS+PACKAGE-INFO.md；**冒烟 /api/health 200**（壳恰已闭，无第二实例冲突）；包版四件回写主树 build/bin 回写后哈希对账一致。
 - **推送**：`8b0f348b..ade9d9cb` 10 笔推净 origin/main（含 1bdbd3c8/8a3db8cc 存量+d77272c1/4231e425/1883c7d5/aa914e7e/ade9d9cb 五批）。
@@ -18,15 +25,15 @@
 - 门禁：Go 生命周期/令牌/导航/空稿拒（:0 缝）+hub 前端 6/6+vet+app 全量 241.5s（含绑定完整性）+tsc/eslint+check-bindings-drift OK。坑：面板标题与按钮同名撞 getByText（改「分享到手机」）；eslint no-useless-escape 抓 mock 正则 `[\\/]`。
 - 余=真机走查（手机实际扫码/防火墙首用/切书钉住语义）；装机仍待令（本地领先 6 笔未 push）。
 
-## 2026-12-11 晚 编程板块切到 DSH 0.2.3-alpha.4 + 首页重做（未构建 Gaea 壳）
+## 2026-12-11 晚 编程板块切到 DSH 0.2.3-alpha.4 + 首页重做（最新 main + 干净树构建装机 PID 33688）
 
 - **口径**：用户先问“官方 DSH 本体仍是 0.2.2-rc.5？”，核清 npm `latest=0.2.2-rc.5`、`alpha=0.2.3-alpha.4` 后，用户明确令“安装 0.2.3-alpha.4”。本次按 alpha 通道落地，不把 npm latest 规约静默改成 alpha，文档与首页均显式标注 alpha。
 - **运行时**：隔离安装官方 Node `v24.24.0`（SHA256 `97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc`），因为 DSH engine=`^24.22.3 || >=26.13.1`，本机系统 Node 25.2.1 被排除。DSH 核心、Cordis、base/web-app 均为 `0.2.3-alpha.4`；启动与手动脚本统一优先 `C:\AI\dsh\runtime\node-v24.24.0-win-x64\node.exe`。
 - **插件**：`dsh-better-sidebar 0.33.0 → 0.34.0-alpha.4`，修复 alpha.4 `dsh-session/surface` 导出变更导致的 activation 失败；Memory Nebula `2.8.1 → 2.11.5` 通过官方事务安装器升级并保留 `8930`；其余为 dsh-context 0.93.0 / dsh-unlag 1.17.18 / dshmarket 1.88.0 / GenUI 0.18.0 / skills-manager 1.5.9 / Bloom 0.33.0。`dsh-ops 0.5.7` 官方声明只到 alpha.2，按 DSH 的 exact-version exemption 只放行 `0.5.7 + 0.2.3-alpha.4`，profile 记录在 `compatibility.json`。
 - **dsh-wubi 2.2.0**：`dshTarget`、兼容检查与 README/release notes 同批抬到 alpha.4；备份后应用补丁，审计 **82 目标 = 58 applied / 0 pending / 1 optional missing_file**，其余 skipped / desktop-only / na。REA 6.10.1 与 Memory Nebula MCP 子进程统一改用 Node 24.24.0。
 - **代码**：preflight 新增隔离 Node 版本闸、官方插件栈逐版本闸与可读 plugin 状态；启动改用隔离 Node；前端首页重做为 alpha 状态页（DSH/Node/dsh-wubi/REA 状态、组件指标、9 项官方插件版本与同步状态、alpha 豁免说明）。Go 定向 `TestProgrammingWeb*` 绿；ProgrammingPage 4/4、tsc、changed-files eslint、前端生产 build（7192 modules / 56.59s）绿。
-- **真机/实弹**：alpha.4 冷启动 HTTP 200，DeepSeek Harness 首页、插件市场、上下文洞察、记忆星云、增强侧栏、dsh-wubi 均加载，无 activation error；Memory Nebula `/healthz` = `2.11.5` / local / 2 nodes / 1 edge。证据：`C:\AI\re\dsh-0.2.3-alpha.4\evidence\dsh-alpha4-home.png`、`gaea-programming-home.png`、`gaea-programming-plugins.png`。
-- **边界**：Gaea 工作树仍有用户未提交的文学/其他业务改动且装机壳在跑，本轮**未做 Wails 构建/装机**，避免把非本批改动混进壳；DSH 隔离运行时与首页源码已完成。
+- **真机/实弹**：alpha.4 冷启动 HTTP 200，DeepSeek Harness 首页、插件市场、上下文洞察、记忆星云、增强侧栏、dsh-wubi 均加载，无 activation error；Memory Nebula `/healthz` = `2.11.5` / local / 2 nodes / 1 edge。证据：`C:\AI\re\dsh-0.2.3-alpha.4\evidence\dsh-alpha4-home.png`、`gaea-programming-home.png`、`gaea-programming-plugins.png`。桌面壳最终点击走查被 Windows 锁屏挡住（Computer Use 按纪律停止），但新壳 PID 33688 已验 `/healthz=ok`。
+- **最新 main + 干净树构建装机**：并行文学线把 main 推进到 `de95d923` 后，弃用旧基线首包，改从 `pkg-dsh-alpha4-de95` 干净树重套同一 7 文件编程补丁；保留当天 LAN 阅读与终检六刀。WenxueB 绑定漂移经“绑定 → 前端生产构建 → 裸 Wails”两轮收口。payload `C:\AI\re\dsh-0.2.3-alpha.4\work\payload-current`；exe `300FF708B8619D4A4B4519547B85975A88BF81B0A11807A14F7D1BB691F8EBE4`（113,042,944 B），三 DLL `68D0D5F5`/`7E68A48E`/`D4095D10`；正式路径冒烟 `/api/health` 200，INSTALL OK，PID 33688（20:38:37 > 构建 20:38:20）；payload / 装机位 / 主树 `build/bin` 三方哈希 ALL OK。
 - **备份**：核心清单 `C:\AI\dsh\backup-20261211-alpha4\`；Memory Nebula 官方升级备份 `C:\AI\dsh\home\backups\memory-nebula\upgrade-20261211-200332-50924\`；dsh-wubi 宿主补丁备份为各目标旁 `.dshwubi.bak`。
 
 ## 2026-12-11 午后《稚龙》文风大修反馈批：分诊→拍板→九刀 `1883c7d5`（**未构建未装机**，打包仍待令）
