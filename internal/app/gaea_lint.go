@@ -57,7 +57,7 @@ func (a *App) GaeaDocumentLint(rel string) (standard.LintReport, error) {
 		}
 		text = md
 	default:
-		return standard.LintReport{}, fmt.Errorf("暂支持 md/txt/docx（当前 %s）", ext)
+		return standard.LintReport{}, fmt.Errorf("暂支持 md/markdown/txt/docx（收到扩展名 %q，入参 %s）", ext, rel)
 	}
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	head := ""

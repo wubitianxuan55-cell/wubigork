@@ -288,6 +288,13 @@ var subagentMetaTools = []string{
 	// 退役——结果自动回投，所有级别排除；内部 API（ReadSubagentResultTool
 	// 结构与 store 读路径）保留给 UI 侧。
 	"read_subagent_result",
+	// complete_step（fb-稚龙-1211 fb…7：《稚龙》83 章子代理误持这件主会话
+	// 计划步骤工具「承载结构化报告」）：计划步骤属宿主面，子代理没有计划
+	// 上下文；结构化报告走 complete_subtask（发送面由 withSubtaskCompletion
+	// 保证可见）。只摘执行注册表——非作用域发送面保持与父逐字节对齐
+	//（V10.36 缓存契约），误调即「工具不在注册表」被拒，一次纠偏回到
+	// complete_subtask。
+	"complete_step",
 }
 
 // SubagentMetaTools returns the tool names that spawned agents should not inherit
@@ -1761,7 +1768,7 @@ func runSubAgentInternal(ctx context.Context, prov provider.LLMProvider, reg *to
 			// 中断结算扩充（fb-wenxue-1210 #6）：正文写大半被打断时，最有对账
 			// 价值的是中断前已提交的结构化完成报告与 [findings]/[risks] 行——
 			// 有则照常带出，无则不加噪。
-			extras := subagentInterruptExtras(sess)
+			extras := subagentSettlementExtras(sess)
 			if lastMsg != "" {
 				return lastMsg, fmt.Errorf("sub-agent interrupted before finishing (via interrupt_agent or turn stop); partial result kept below\n%s%s%s: %w", lastMsg, filesNote, extras, context.Canceled)
 			}
@@ -1776,7 +1783,13 @@ func runSubAgentInternal(ctx context.Context, prov provider.LLMProvider, reg *to
 	if lastMsg != "" {
 		return lastMsg, nil
 	}
-	return "", fmt.Errorf("sub-agent finished without producing a final answer")
+	// 无终答结算（fb-稚龙-1211 fb…7：91 章实弹该错裸奔不带任何线索，重派与
+	// 否无从判断；且已提交的结构化完成块此前只走成功路径，这条会整段丢）。
+	// 结算面走 result 字符串——工具错误信封只取错误**首行**（execute_one
+	// WrapFailure firstLine），多行内容放 error 会被整段截掉；中断路径的
+	// partial result 同理走 result 通道。
+	settlement := subagentNoFinalAnswerHints(sess, runRes) + subagentSettlementExtras(sess) + subagentFilesNote(runRes)
+	return settlement, fmt.Errorf("sub-agent finished without producing a final answer")
 }
 
 // subagentFilesNote 子代理没跑完时，把它这一轮经工具动过的文件列成一段，接在
@@ -1818,13 +1831,46 @@ func subagentFilesNote(res *TurnResult) string {
 		strings.Join(lines, "\n")
 }
 
-// subagentInterruptExtras 中断结算附加面（fb-wenxue-1210 #6）：①中断前已提交
-// 的结构化完成报告（childCompletionBlock 展开面，与正常完成同款只降不升裁决）
-// ——最后一轮里它是最有对账价值的部分；②最终答复里约定的 [findings]/[risks]
-// 自由文本行（《稚龙》实弹三次靠它逮住主会话大纲的时距算术错）。都没有返回
-// 空串，不给中断回执加噪。unreported 标记不在中断面重复（中断本身已说明未
-// 完成，再标一次是噪音）。
-func subagentInterruptExtras(sess *Session) string {
+// subagentNoFinalAnswerHints 「无终答」结算的事实线索（fb-稚龙-1211 fb…7）：
+// 只报事实不猜原因——子会话为空 / 末条消息形态 / 工具报错前 3 条，主控据此
+// 判断重派还是收编。全无线索返回空串。
+func subagentNoFinalAnswerHints(sess *Session, res *TurnResult) string {
+	if sess == nil || len(sess.Messages) == 0 {
+		return "\n[线索] 子会话没有任何消息（模型首响应即空）。"
+	}
+	var b strings.Builder
+	last := sess.Messages[len(sess.Messages)-1]
+	switch {
+	case last.Role == provider.RoleAssistant && len(last.ToolCalls) > 0 && strings.TrimSpace(last.Content) == "":
+		b.WriteString("末条 assistant 只有工具调用没有文本（以工具调用收尾，未见总结）\n")
+	case last.Role == provider.RoleTool:
+		b.WriteString("末条消息是工具回执，模型拿到回执后未再产出文本\n")
+	case last.Role == provider.RoleAssistant && strings.TrimSpace(last.Content) == "" && strings.TrimSpace(last.ReasoningContent) != "":
+		b.WriteString("末条 assistant 只有思考（reasoning）没有正文——reasoning-only 收束是引擎认可的干净结束，但父侧拿不到可见总结\n")
+	case last.Role == provider.RoleAssistant && strings.TrimSpace(last.Content) == "":
+		b.WriteString("末条 assistant 文本为空\n")
+	}
+	if res != nil && len(res.Errors) > 0 {
+		n := min(3, len(res.Errors))
+		fmt.Fprintf(&b, "工具报错 %d 条，前 %d 条：\n", len(res.Errors), n)
+		for _, e := range res.Errors[:n] {
+			fmt.Fprintf(&b, "  - %s\n", e)
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "\n[线索]\n" + b.String()
+}
+
+// subagentSettlementExtras 异常结算附加面（fb-wenxue-1210 #6 立于中断路径；
+// fb-稚龙-1211 fb…7 起「无终答」路径共用）：①结算前已提交的结构化完成报告
+// （childCompletionBlock 展开面，与正常完成同款只降不升裁决）——最后一轮里
+// 它是最有对账价值的部分；②最终答复里约定的 [findings]/[risks] 自由文本行
+// （《稚龙》实弹三次靠它逮住主会话大纲的时距算术错）。都没有返回空串，不给
+// 异常回执加噪。unreported 标记不在异常面重复（异常本身已说明未完成，再标
+// 一次是噪音）。
+func subagentSettlementExtras(sess *Session) string {
 	if sess == nil {
 		return ""
 	}

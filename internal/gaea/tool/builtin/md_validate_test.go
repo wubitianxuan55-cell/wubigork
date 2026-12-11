@@ -334,3 +334,63 @@ func TestMDValidate_ContentCheck(t *testing.T) {
 		t.Fatalf("应恰 1 条（干净段落不报），得到 %d：%+v", got, issues)
 	}
 }
+
+// ── 目录展开与报错分型（fb-稚龙-1211 fb…3）────────────────────────────
+
+// path/paths 传目录：自动展开其中受支持文件（不递归子目录），100 章机检
+// 不再手写 100 项 paths；展开后按多文件并集口径对账（跨章引用可闭合）。
+func TestMDValidate_DirectoryExpansion(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "章节")
+	if err := os.MkdirAll(filepath.Join(sub, "候选"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"01-开篇.md":    "图1-1 流程\n\n图1-1 重复题注\n",
+		"02-接续.md":    "正文无题注\n",
+		"候选/01-开篇.md": "图1-9 候选稿题注（不应被卷入）\n",
+		"notes.csv":   "a,b\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(sub, filepath.FromSlash(name)), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := mdValidate{workDir: dir}.Execute(context.Background(), json.RawMessage(`{"path":"章节/"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "2 文件并集") {
+		t.Fatalf("目录未按 2 文件并集展开: %s", out)
+	}
+	if !strings.Contains(out, "图1-1 撞号") {
+		t.Fatalf("展开文件未参与对账: %s", out)
+	}
+	if strings.Contains(out, "图1-9") {
+		t.Fatalf("候选/ 子目录不应被递归卷入: %s", out)
+	}
+}
+
+// 路径不存在与类型不支持分型，且类型位回显实际入参——此前目录经 filepath.Ext
+// 得空串，报「暂支持 md/txt/docx（当前 ）」无从自诊断。
+func TestMDValidate_ErrorTyping(t *testing.T) {
+	dir := t.TempDir()
+	_, err := mdValidate{workDir: dir}.Execute(context.Background(), json.RawMessage(`{"path":"缺失.md"}`))
+	if err == nil || !strings.Contains(err.Error(), "路径不存在") || !strings.Contains(err.Error(), "缺失.md") {
+		t.Fatalf("缺失路径应报「路径不存在」且回显入参: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "data.csv"), []byte("a,b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = mdValidate{workDir: dir}.Execute(context.Background(), json.RawMessage(`{"path":"data.csv"}`))
+	if err == nil || !strings.Contains(err.Error(), `".csv"`) || !strings.Contains(err.Error(), "data.csv") {
+		t.Fatalf("类型不支持应回显扩展名与入参: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "空"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err = mdValidate{workDir: dir}.Execute(context.Background(), json.RawMessage(`{"path":"空"}`))
+	if err == nil || !strings.Contains(err.Error(), "没有 md/markdown/txt/docx") {
+		t.Fatalf("空目录应报无支持文件: %v", err)
+	}
+}

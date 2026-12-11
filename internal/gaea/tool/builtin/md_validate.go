@@ -237,7 +237,7 @@ func mdvLoadText(src string) (string, error) {
 		}
 		return text, nil
 	default:
-		return "", fmt.Errorf("暂支持 md/txt/docx（当前 %s）", ext)
+		return "", fmt.Errorf("暂支持 md/markdown/txt/docx/pdf（收到扩展名 %q，路径 %s）", ext, src)
 	}
 }
 
@@ -324,10 +324,52 @@ func (v mdValidate) Execute(ctx context.Context, args json.RawMessage) (string, 
 		seen[f] = true
 		uniq = append(uniq, f)
 	}
-	multi := len(uniq) > 1
+	// 目录自动展开（fb-稚龙-1211 fb…3）：path/paths 传目录时展开其中受支持的
+	// 文件（.md/.markdown/.txt/.docx，按目录序，不递归——章节/候选/ 这类子
+	// 目录不整本卷入）。路径不存在与类型不支持分开报，类型位回显实际入参——
+	// 此前目录经 filepath.Ext 得空串，报「暂支持 md/txt/docx（当前 ）」无从
+	// 自诊断，100 章机检被迫手写 100 项 paths（约 3KB 参数）。
+	var files2 []string
+	for _, f := range uniq {
+		src := resolveIn(v.workDir, f)
+		info, err := os.Stat(src)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return "", fmt.Errorf("路径不存在: %s（入参 %s）%s", src, f, posixStylePathHint(f))
+			}
+			return "", fmt.Errorf("读取 %s 失败: %w%s", src, err, posixStylePathHint(f))
+		}
+		if !info.IsDir() {
+			files2 = append(files2, f)
+			continue
+		}
+		ents, rerr := os.ReadDir(src)
+		if rerr != nil {
+			return "", fmt.Errorf("读取目录 %s 失败: %w", src, rerr)
+		}
+		prefix := strings.Trim(strings.TrimRight(filepath.ToSlash(strings.TrimSpace(f)), "/"), "/")
+		n := 0
+		for _, e := range ents {
+			if e.IsDir() {
+				continue
+			}
+			switch strings.ToLower(filepath.Ext(e.Name())) {
+			case ".md", ".markdown", ".txt", ".docx":
+				files2 = append(files2, prefix+"/"+e.Name())
+				n++
+			}
+		}
+		if n == 0 {
+			return "", fmt.Errorf("目录 %s 内没有 md/markdown/txt/docx 文件", src)
+		}
+	}
+	if len(files2) > 500 {
+		return "", fmt.Errorf("目录展开后共 %d 个文件，超过单次上限 500——分批跑或收窄目录", len(files2))
+	}
+	multi := len(files2) > 1
 
 	var loaded []mdvLoaded
-	for _, f := range uniq {
+	for _, f := range files2 {
 		src := resolveIn(v.workDir, f)
 		ext := strings.ToLower(filepath.Ext(src))
 		var text string
@@ -345,7 +387,7 @@ func (v mdValidate) Execute(ctx context.Context, args json.RawMessage) (string, 
 			}
 			text = md
 		default:
-			return "", fmt.Errorf("暂支持 md/txt/docx（当前 %s）", ext)
+			return "", fmt.Errorf("暂支持 md/markdown/txt/docx（收到扩展名 %q，入参 %s）", ext, f)
 		}
 		loaded = append(loaded, mdvLoaded{name: filepath.Base(src), lines: strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")})
 	}

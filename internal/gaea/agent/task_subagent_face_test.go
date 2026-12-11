@@ -149,3 +149,91 @@ func TestWithSubtaskCompletionIdempotentAndHonest(t *testing.T) {
 		t.Fatalf("input face must not be mutated in place: %+v", bare)
 	}
 }
+
+// ─── complete_step 执行面排除 + 无终答结算（fb-稚龙-1211 fb…7）──────────────
+
+// complete_step 是主会话计划步骤工具：子代理执行注册表必须摘除（此前不在
+// 排除清单，《稚龙》83 章子代理误持它「承载结构化报告」）。发送面不动
+// （V10.36 父前缀缓存契约），误调由「工具不在注册表」拒绝。
+func TestSubagentRegistryExcludesCompleteStep(t *testing.T) {
+	rp := newRecordingScripted(nil)
+	reg := tool.NewRegistry()
+	reg.Add(fakeTool{name: "complete_step", readOnly: true})
+	reg.Add(fakeTool{name: "grep", readOnly: true})
+	tt := taskToolForTest(rp, reg)
+	subReg, err := tt.buildSubRegAt([]string{"grep"}, false, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := subReg.Get("complete_step"); ok {
+		t.Fatal("complete_step must be excluded from the subagent execution registry")
+	}
+	if _, ok := subReg.Get("grep"); !ok {
+		t.Fatal("whitelisted grep must survive")
+	}
+	if _, ok := subReg.Get("complete_subtask"); !ok {
+		t.Fatal("complete_subtask is a permanent resident of the subagent registry")
+	}
+}
+
+// 无终答结算：子代理没给最终答复时，错误必须带事实线索（此前裸错，91 章实
+// 弹无从判断重派与否）。真实可达形态=reasoning-only 干净收束（agent_run 刀5：
+// 有思考无正文即正常结束，runErr=nil 但父侧拿不到可见文本）。完成块的携带
+// 逻辑由 task_interrupt_extras_test 覆盖（无终答与中断共用
+// subagentSettlementExtras）；「已提交报告+无终答」组合端到端不可达——
+// complete_subtask 提交后有终答守卫强制续写终答。
+func TestSubagentNoFinalAnswerCarriesHints(t *testing.T) {
+	turns := [][]provider.Chunk{
+		{toolCallChunk("c1", "task", `{"prompt":"sub do X"}`), {Type: provider.ChunkDone}},
+		{toolCallChunk("s2", "grep", `{"query":"x"}`), {Type: provider.ChunkDone}},
+		{{Type: provider.ChunkReasoning, Text: "想完了但没有正文"}, {Type: provider.ChunkDone}},
+		{{Type: provider.ChunkText, Text: "done"}, {Type: provider.ChunkDone}},
+	}
+	rp := newRecordingScripted(turns)
+	reg := tool.NewRegistry()
+	reg.Add(fakeTool{name: "grep", readOnly: true})
+	tt := taskToolForTest(rp, reg)
+	reg.Add(tt)
+
+	parent := NewSession("PARENT-SYSTEM")
+	a := New(rp, reg, parent, Options{DisableVerify: true}, event.Discard)
+	if _, err := a.Run(context.Background(), "delegate please"); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := toolResult(a.session, "task")
+	if !strings.Contains(got, "without producing a final answer") {
+		t.Fatalf("expected the no-final-answer error in the task receipt, got %q", got)
+	}
+	if !strings.Contains(got, "[线索]") || !strings.Contains(got, "reasoning-only") {
+		t.Fatalf("reasoning-only clue must be carried on the no-final-answer path, got %q", got)
+	}
+}
+
+// hints 纯函数：只报事实不猜原因，全无线索返回空串。
+func TestSubagentNoFinalAnswerHintsShapes(t *testing.T) {
+	if got := subagentNoFinalAnswerHints(nil, nil); got == "" {
+		t.Fatal("nil session must still report the empty-session clue")
+	}
+	sess := NewSession("S")
+	sess.Add(provider.Message{Role: provider.RoleUser, Content: "go"})
+	if got := subagentNoFinalAnswerHints(sess, &TurnResult{Errors: []string{"boom A", "boom B"}}); !strings.Contains(got, "boom A") {
+		t.Fatalf("tool errors must surface as clues, got %q", got)
+	}
+	sess.Add(provider.Message{Role: provider.RoleAssistant, Content: "", ReasoningContent: "只有思考"})
+	if got := subagentNoFinalAnswerHints(sess, nil); !strings.Contains(got, "reasoning-only") {
+		t.Fatalf("reasoning-only tail must be reported, got %q", got)
+	}
+	sess.Add(provider.Message{Role: provider.RoleAssistant, Content: ""})
+	if got := subagentNoFinalAnswerHints(sess, nil); !strings.Contains(got, "文本为空") {
+		t.Fatalf("empty-text assistant tail must be reported, got %q", got)
+	}
+	sess.Add(provider.Message{Role: provider.RoleAssistant, ToolCalls: []provider.ToolCall{{ID: "t1", Name: "grep"}}, Content: ""})
+	if got := subagentNoFinalAnswerHints(sess, nil); !strings.Contains(got, "工具调用收尾") {
+		t.Fatalf("tool-call-only tail must be reported, got %q", got)
+	}
+	done := NewSession("S")
+	done.Add(provider.Message{Role: provider.RoleAssistant, Content: "结论"})
+	if got := subagentNoFinalAnswerHints(done, nil); got != "" {
+		t.Fatalf("no signal → no hints, got %q", got)
+	}
+}

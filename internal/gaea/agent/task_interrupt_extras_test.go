@@ -16,7 +16,7 @@ func TestSubagentInterruptExtrasCarriesFindings(t *testing.T) {
 		{Role: provider.RoleUser, Content: "写第80章正文，min_hanzi=3000"},
 		{Role: provider.RoleAssistant, Content: "正文已完成大半并落盘。\n[findings] 大纲时距「十四年」应为四年；拒立储时距「三年」应为五年\n[risks] 与第79章衔接未核"},
 	}}
-	extras := subagentInterruptExtras(sess)
+	extras := subagentSettlementExtras(sess)
 	if !strings.Contains(extras, "[findings]") || !strings.Contains(extras, "应为四年") {
 		t.Fatalf("中断附加面应带 findings 行: %q", extras)
 	}
@@ -30,13 +30,13 @@ func TestSubagentInterruptExtrasCarriesFindings(t *testing.T) {
 }
 
 func TestSubagentInterruptExtrasEmptyWhenNothingToCarry(t *testing.T) {
-	if got := subagentInterruptExtras(nil); got != "" {
+	if got := subagentSettlementExtras(nil); got != "" {
 		t.Fatalf("nil 会话应为空串，got %q", got)
 	}
 	sess := &Session{Messages: []provider.Message{
 		{Role: provider.RoleAssistant, Content: "无标记的普通答复。"},
 	}}
-	if got := subagentInterruptExtras(sess); got != "" {
+	if got := subagentSettlementExtras(sess); got != "" {
 		t.Fatalf("无报告无 findings 应为空串（不加噪），got %q", got)
 	}
 }
