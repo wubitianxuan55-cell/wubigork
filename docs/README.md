@@ -24,7 +24,7 @@
 | gaea-tool-registry-map-2026-11.md | P0 工具面注册表地图（2026-11-10） |
 | gaea-code-atlas-2026-11.md | 项目代码图谱（2026-11-10 建图） |
 | third-party-notices.md | 第三方代码与设计来源许可记录 |
-| gaea-programming-rea-plugin-integration-20261108.md | 编程板块 DSH Web + REA + 插件迁移（环境记录；当前版本已更新到 2026-11-28） |
+| gaea-programming-rea-plugin-integration-20261108.md | 编程板块 DSH Web + REA + 插件迁移（环境记录；当前版本已更新到 2026-12-11 的 DSH alpha.4） |
 
 ## 政策 / 约定 / 数据集
 

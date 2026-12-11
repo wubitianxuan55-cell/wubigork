@@ -3,10 +3,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import ProgrammingPage, {
   DSH_INSTALL_COMMAND,
   DSH_LOCAL_URL,
+  DSH_NODE_VERSION,
   DSH_REPO_URL,
   DSH_VERSION,
   DSH_WUBI_VERSION,
+  PROGRAMMING_OFFICIAL_PLUGINS,
   REA_REPO_URL,
+  REA_TOOL_COUNT,
+  REA_VERSION,
 } from './ProgrammingPage'
 import type {
   ProgrammingWebPreflight,
@@ -63,13 +67,26 @@ const idle: ProgrammingWebStatus = {
 
 const ready: ProgrammingWebPreflight = {
   node_found: true,
-  node_path: 'node',
+  node_path: String.raw`C:\AI\dsh\runtime\node-v24.24.0-win-x64\node.exe`,
+  node_version: `v${DSH_NODE_VERSION}`,
+  node_version_ok: true,
+  node_engine: '^24.22.3 || >=26.13.1',
+  node_recommended: DSH_NODE_VERSION,
   install_ready: true,
   profile_ready: true,
   plugin_ready: true,
   plugin_version: DSH_WUBI_VERSION,
   plugin_expected: DSH_WUBI_VERSION,
   plugin_version_ok: true,
+  plugin_stack_ok: true,
+  plugins: PROGRAMMING_OFFICIAL_PLUGINS.map((plugin) => ({
+    name: plugin.name,
+    label: plugin.label,
+    version: plugin.version,
+    expected: plugin.version,
+    ok: true,
+    exempt: plugin.exempt,
+  })),
   rea_ready: true,
   isolated: true,
   version_ok: true,
@@ -131,17 +148,25 @@ describe('ProgrammingPage', () => {
 
     render(<ProgrammingPage />)
 
-    expect(await screen.findByText(/适配目标为 0\.2\.2-rc\.5/)).toBeTruthy()
+    expect(await screen.findByText(/适配目标为 0\.2\.3-alpha\.4/)).toBeTruthy()
+    expect(screen.getByText(`官方 alpha ${DSH_VERSION}`)).toBeTruthy()
+    expect(screen.getByText(`Node v${DSH_NODE_VERSION} · 隔离运行时`)).toBeTruthy()
+    expect(screen.getByText(`dsh-wubi ${DSH_WUBI_VERSION} · 已适配`)).toBeTruthy()
+    expect(screen.getByText('官方插件栈')).toBeTruthy()
+    for (const plugin of PROGRAMMING_OFFICIAL_PLUGINS) {
+      expect(screen.getByText(plugin.label)).toBeTruthy()
+      expect(screen.getByText(plugin.name)).toBeTruthy()
+    }
+    expect(screen.getByText('alpha.4 精确豁免')).toBeTruthy()
     expect(screen.getByRole('button', { name: /外部浏览器打开/ })).toBeTruthy()
-    const install = screen.getByRole('link', { name: /打开官方网页版安装说明/ })
+    const install = screen.getByRole('link', { name: /打开 .* 官方发布说明/ })
     expect(install.getAttribute('href')).toBe(DSH_REPO_URL)
     fireEvent.click(install)
     expect(mocks.openExternal).toHaveBeenCalledWith(DSH_REPO_URL)
     expect(screen.getByText(DSH_INSTALL_COMMAND)).toBeTruthy()
     const rea = screen.getByRole('link', { name: /REA 逆向工程工具/ })
     expect(rea.getAttribute('href')).toBe(REA_REPO_URL)
-    expect(screen.getByText(/REA MCP 6\.10\.1 · 263 tools/)).toBeTruthy()
-    expect(screen.getByText(`dsh-wubi ${DSH_WUBI_VERSION} · 已适配`)).toBeTruthy()
+    expect(screen.getByText(new RegExp(`REA MCP ${REA_VERSION.replace(/\./g, '\\.')} · ${REA_TOOL_COUNT} tools`))).toBeTruthy()
     expect(screen.getByText(String.raw`C:\AI\dsh\home\agents`)).toBeTruthy()
   })
 

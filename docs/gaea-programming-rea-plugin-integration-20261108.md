@@ -1,14 +1,15 @@
 # gaea 编程板块：DSH Web、REA 与桌面插件迁移记录（2026-11-08）
 
-> 状态：✅ 已落地并装机。初版为产品版本 `4.534.0`；2026-11-28 已把隔离栈
-> 更新到 DSH `0.2.2-rc.5`、dsh-wubi `2.1.0`、REA `6.10.1`，并再次装机。
+> 状态：✅ 已落地。初版为产品版本 `4.534.0`；2026-12-11 已把隔离栈切到
+> DSH `0.2.3-alpha.4`、dsh-wubi `2.2.0`、Node `24.24.0`，REA 升 `7.1.0`。
 > 本记录覆盖隔离 DSH Web、REA MCP、插件、同源认证以及 cmd 黑窗问题。
 
 ## 结果摘要
 
-- gaea「编程」板块直接内嵌 npm `latest` DSH Web `0.2.2-rc.5`。
-- REA `6.10.1` 已作为隔离 MCP 接入，当前技能模板暴露 `263` 个工具。
-- Web profile 当前加载 11 个依赖，包含 dsh-wubi 2.1.0、Bloom 0.30.1 与 Memory Nebula 2.0.4。
+- gaea「编程」板块直接内嵌 npm `alpha` DSH Web `0.2.3-alpha.4`。
+- REA `7.1.0` 已作为隔离 MCP 接入，当前技能模板暴露 `285` 个工具。
+- Web profile 当前加载 10 个插件依赖，包含 dsh-wubi 2.2.0、增强侧栏
+  `0.34.0-alpha.4` 与 Memory Nebula 2.11.5。
 - DSH 与官方桌面版在安装、home、agents、profile、插件和补丁层面完全分离。
 - 已修复编程板块运行时周期出现的 PowerShell/cmd 黑窗。
 - 最终 gaea 冒烟通过并安装到 `C:\AI\gaea-app`。
@@ -18,14 +19,15 @@
 | 项目 | 路径或值 |
 |---|---|
 | 安装根 | `C:\AI\dsh` |
-| DSH 版本 | `0.2.2-rc.5`（npm `latest`） |
+| DSH 版本 | `0.2.3-alpha.4`（npm `alpha`） |
+| Node 运行时 | `C:\AI\dsh\runtime\node-v24.24.0-win-x64\node.exe` |
 | `DSH_HOME` | `C:\AI\dsh\home` |
 | `DSH_AGENTS_HOME` | `C:\AI\dsh\home\agents` |
 | `DSH_BASE` | `C:\AI\dsh\node_modules\@deepseek-ai` |
 | Web profile | `C:\AI\dsh\home\profiles\web` |
 | 监听 | `127.0.0.1:3091` |
 | iframe authority | `http://dsh.wails.localhost:3091` |
-| dsh-wubi 源码 | `C:\AI\wubigrok\dsh-wubi`（2.1.0） |
+| dsh-wubi 源码 | `C:\AI\wubigrok\dsh-wubi`（2.2.0） |
 
 DSH 绑定仍是回环地址。浏览器侧使用 `dsh.wails.localhost:3091`，与 gaea
 WebView 的 `wails.localhost` 保持同站点，避免 `SameSite=Strict` 登录 Cookie
@@ -36,13 +38,13 @@ WebView 的 `wails.localhost` 保持同站点，避免 `SameSite=Strict` 登录 
 | 项目 | 路径或值 |
 |---|---|
 | npm 包 | `C:\AI\dsh\rea\node_modules\rea-agents` |
-| 版本 | `6.10.1` |
+| 版本 | `7.1.0` |
 | 源码克隆 | `C:\AI\re\rea` |
-| Node | `C:\Program Files\nodejs\node.exe`（≥24.9） |
+| Node | `C:\AI\dsh\runtime\node-v24.24.0-win-x64\node.exe` |
 | MCP 注册 | `C:\AI\dsh\home\.agent-presets\redteam\agent.cordis.yml` 的 `rea-mcp` 行 |
 | 技能 | `C:\AI\dsh\home\agents\skills\reverse-engineer-anything` |
 | MCP 命名空间 | `mcp__rea__*` |
-| 实测工具数 | `263` |
+| 实测工具数 | `285` |
 
 REA 的静态 JavaScript/Electron、桌面包、PE/ELF、模型文件、.NET、APK
 签名分析可直接使用。Ghidra、IDA、JADX、Kuna 等可选原生分析引擎未安装，
@@ -52,31 +54,30 @@ REA 的静态 JavaScript/Electron、桌面包、PE/ELF、模型文件、.NET、A
 
 桌面 profile 原位置：`C:\Users\wubi\.dsh\profiles\desktop`。只读取其
 `package.json`、`cordis.patch.yml` 和已安装包元数据，没有写入桌面 profile。
-2026-11-28 的 `dsh plugin` 升级显式设置了 `DSH_HOME=C:\AI\dsh\home`，并复核
+2026-12-11 的 `dsh plugin` 升级显式设置了 `DSH_HOME=C:\AI\dsh\home`，并复核
 个人 profile 路径未被写入。
 
 | 包 | 当前 Web 版本 | 状态 |
 |---|---:|---|
-| `dshmarket` | `1.85.0` | npm latest |
-| `@changfenhuang/dsh-genui` | `0.17.0` | npm latest |
-| `dsh-ops` | `0.5.7` | npm latest |
-| `@michengai/dsh-skills-manager` | `1.5.5` | npm latest |
-| `dsh-better-sidebar` | `0.33.0` | npm latest |
-| `dsh-context` | `0.88.0` | npm latest |
-| `dsh-unlag` | `1.17.12` | npm latest |
-| `dsh-bloom-theme` | `0.30.1` | npm latest |
-| `dsh-nebula-memory` | `2.0.4` | 本地隔离安装；包名由旧 `dsh-memory-nebula` 迁移 |
-| `@linxin666/dsh-client-ui-skill-explorer` | `0.4.21` | 保持兼容版；0.4.22 要求 DSH 0.2.3 alpha |
-| `dsh-wubi` | `2.1.0` | 本地 link，rc.5 适配 |
+| `dshmarket` | `1.88.0` | npm latest |
+| `@changfenhuang/dsh-genui` | `0.18.0` | npm latest |
+| `dsh-ops` | `0.5.7` | npm latest；仅对 alpha.4 授予精确版本豁免 |
+| `@michengai/dsh-skills-manager` | `1.5.9` | npm latest |
+| `dsh-better-sidebar` | `0.34.0-alpha.4` | alpha.4 兼容线 |
+| `dsh-context` | `0.93.0` | npm latest |
+| `dsh-unlag` | `1.17.18` | npm latest |
+| `dsh-bloom-theme` | `0.33.0` | npm latest |
+| `dsh-nebula-memory` | `2.11.5` | 本地隔离安装；端口固定 8930 |
+| `dsh-wubi` | `2.2.0` | 本地 link，alpha.4 适配 |
 
-Memory Nebula 2.0.4 的默认端口范围与官方桌面版旧插件重叠；官方桌面当前占用
+Memory Nebula 的默认端口范围与官方桌面版旧插件重叠；官方桌面当前占用
 `127.0.0.1:8898`。隔离 Web profile 的 host/client/server 已固定使用
 `8930` 起，避免面板误连桌面版。重装步骤与补丁清单见
-`C:\AI\re\agent-memory\work\gaea-isolated-port-8930.md`。升级该插件后必须重新核对：
+`C:\AI\dsh\home\plugins\dsh-nebula-memory\work\gaea-isolated-port-8930.md`。升级该插件后必须重新核对：
 
 ```text
 http://127.0.0.1:8898/healthz  # 桌面版，可为旧版
-http://127.0.0.1:8930/healthz  # gaea 隔离 Web，应为 dsh-nebula-memory 2.0.4
+http://127.0.0.1:8930/healthz  # gaea 隔离 Web，应为 dsh-nebula-memory 2.11.5
 ```
 
 Web bundle 顺序：
@@ -96,7 +97,7 @@ dsh-bloom-theme
 dsh-nebula-memory
 ```
 
-`dsh-wubi` 保持最后，以维持其覆盖优先级。`pnpm peers check` 会报告缺少
+`dsh-wubi` 位于主题与记忆插件之前，以维持其宿主覆盖优先级。`pnpm peers check` 会报告缺少
 DSH 宿主 peers，这是 `autoInstallPeers: false` 的预期形态：这些包由 DSH
 运行时提供，不应在 profile 内重复安装。
 

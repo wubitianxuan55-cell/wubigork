@@ -66,6 +66,10 @@ PATH 前置引用源，（b）`gaea_install.ps1` 缺省 `-SourceDir`（主树构
 
 - 编程板块使用隔离 DSH：`C:\AI\dsh`、`DSH_HOME=C:\AI\dsh\home`、
   `DSH_AGENTS_HOME=C:\AI\dsh\home\agents`。
+- DSH `0.2.3-alpha.4` 的 Node 发动机范围是 `^24.22.3 || >=26.13.1`；
+  固定运行时为 `C:\AI\dsh\runtime\node-v24.24.0-win-x64\node.exe`。
+  系统 Node 25.x 不满足该范围，启动与手动插件管理都必须把隔离 Node 放到
+  `PATH` 首位。
 - 浏览器侧 authority 固定为 `dsh.wails.localhost:3091`，否则 DSH 的
   `SameSite=Strict` Cookie 会被跨站 iframe 拒绝。
 - 外部浏览器模式是持久会话：点击入口后由 `OpenProgrammingWebExternal` 保存
@@ -78,8 +82,8 @@ PATH 前置引用源，（b）`gaea_install.ps1` 缺省 `-SourceDir`（主树构
   会先显示再隐藏，表现为周期性 cmd 黑窗。
 - 当前 GPU 遥测的 PowerShell、`nvidia-smi`、`netstat`、ComfyUI Python
   启动点均已走该封装；新增路径照此执行。
-- Web profile 的 `dshmarket` 使用本地 pnpm patch 修复 detached helper
-  未设置 `windowsHide` 的问题。升级插件后检查 patch 是否仍在。
+- 旧 `dshmarket` detached helper 的 `windowsHide` 本地 patch 已退役；
+  当前 `1.88.0` 原生包含该修复，升级时不要恢复旧 patch。
 - 完整环境、REA 与插件版本记录见
   `docs/gaea-programming-rea-plugin-integration-20261108.md`。
 

@@ -40,11 +40,33 @@ const (
 	programmingWebTrustedHost = "dsh.wails.localhost:3091"
 	// 升级 DSH 运行时或 dsh-wubi 时必须同批抬这两个常量：preflight 把运行时与
 	// 插件版本都当作启动闸，避免「文件还在但补丁目标已变」的半升级状态。
-	programmingWebExpected       = "0.2.2-rc.5"
-	programmingWebPluginExpected = "2.1.0"
+	programmingWebExpected       = "0.2.3-alpha.4"
+	programmingWebPluginExpected = "2.2.0"
+	programmingWebNodeVersion    = "24.24.0"
+	programmingWebNodeEngine     = "^24.22.3 || >=26.13.1"
+	programmingWebNodeRuntimeDir = "node-v24.24.0-win-x64"
 	programmingWebReadyTimeout   = 30 * time.Second
 	programmingWebMaxLogTailLine = 200
 )
+
+type programmingWebPluginSpec struct {
+	Name    string
+	Label   string
+	Version string
+	Exempt  bool
+}
+
+var programmingWebPluginStack = []programmingWebPluginSpec{
+	{Name: "dshmarket", Label: "插件市场", Version: "1.88.0"},
+	{Name: "@changfenhuang/dsh-genui", Label: "GenUI", Version: "0.18.0"},
+	{Name: "dsh-context", Label: "上下文洞察", Version: "0.93.0"},
+	{Name: "dsh-unlag", Label: "UnLag", Version: "1.17.18"},
+	{Name: "@michengai/dsh-skills-manager", Label: "技能管理", Version: "1.5.9"},
+	{Name: "dsh-better-sidebar", Label: "增强侧栏", Version: "0.34.0-alpha.4"},
+	{Name: "dsh-bloom-theme", Label: "Bloom 主题", Version: "0.33.0"},
+	{Name: "dsh-nebula-memory", Label: "记忆星云", Version: "2.11.5"},
+	{Name: "dsh-ops", Label: "Ops 工作流", Version: "0.5.7", Exempt: true},
+}
 
 var (
 	programmingWebMu           sync.Mutex
@@ -67,6 +89,7 @@ var (
 	programmingWebPortOwnerFn = programmingWebPortOwner
 	programmingWebIsOurPIDFn  = programmingWebIsOurWebPID
 	programmingWebKillTreeFn  = func(pid int) error { return killProcessTree(pid) }
+	programmingWebNodeProbeFn = programmingWebNodeProbe
 )
 
 type programmingWebSession struct {
@@ -103,6 +126,95 @@ func programmingWebBase(root string) string {
 
 func programmingWebEntry(root string) string {
 	return filepath.Join(programmingWebBase(root), "dsh", "lib", "bin.js")
+}
+
+func programmingWebNodePath(root string) string {
+	if v := strings.TrimSpace(os.Getenv("GAEA_DSH_NODE")); v != "" {
+		return filepath.Clean(v)
+	}
+	return filepath.Join(root, "runtime", programmingWebNodeRuntimeDir, "node.exe")
+}
+
+func programmingWebNodeCandidates(root string) []string {
+	candidates := []string{programmingWebNodePath(root)}
+	if path, err := exec.LookPath("node"); err == nil {
+		candidates = append(candidates, path)
+	}
+	seen := make(map[string]bool, len(candidates))
+	out := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "" {
+			continue
+		}
+		candidate = filepath.Clean(candidate)
+		key := strings.ToLower(candidate)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, candidate)
+	}
+	return out
+}
+
+func programmingWebReadNodeVersion(path string) string {
+	cmd := exec.Command(path, "--version")
+	proc.HideWindow(cmd)
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// programmingWebNodeVersionSupported mirrors DSH 0.2.3-alpha.4's engine range:
+// Node 24.22.3+ on the 24 line, or Node 26.13.1+. Node 25 is intentionally not
+// accepted by the upstream package.
+func programmingWebNodeVersionSupported(version string) bool {
+	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
+	parts := strings.Split(version, ".")
+	if len(parts) < 3 {
+		return false
+	}
+	major, errMajor := strconv.Atoi(parts[0])
+	minor, errMinor := strconv.Atoi(parts[1])
+	patchText := parts[2]
+	if cut := strings.IndexAny(patchText, "-+"); cut >= 0 {
+		patchText = patchText[:cut]
+	}
+	patch, errPatch := strconv.Atoi(patchText)
+	if errMajor != nil || errMinor != nil || errPatch != nil {
+		return false
+	}
+	switch {
+	case major == 24:
+		return minor > 22 || (minor == 22 && patch >= 3)
+	case major >= 26:
+		return major > 26 || minor > 13 || (minor == 13 && patch >= 1)
+	default:
+		return false
+	}
+}
+
+func programmingWebNodeProbe(root string) (string, string, bool) {
+	var fallbackPath, fallbackVersion string
+	for _, candidate := range programmingWebNodeCandidates(root) {
+		if !fileExists(candidate) {
+			continue
+		}
+		version := programmingWebReadNodeVersion(candidate)
+		if version == "" {
+			continue
+		}
+		if fallbackPath == "" {
+			fallbackPath, fallbackVersion = candidate, version
+		}
+		if programmingWebNodeVersionSupported(version) {
+			return candidate, version, true
+		}
+	}
+	return fallbackPath, fallbackVersion, false
 }
 
 func programmingWebLogPath(root string) string {
@@ -304,6 +416,30 @@ func programmingWebPluginVersion(root string) string {
 	))
 }
 
+func programmingWebPluginStackStatus(home string) ([]map[string]interface{}, bool) {
+	profileModules := filepath.Join(home, "profiles", "web", "node_modules")
+	plugins := make([]map[string]interface{}, 0, len(programmingWebPluginStack))
+	ready := true
+	for _, spec := range programmingWebPluginStack {
+		version := programmingWebPackageVersion(filepath.Join(
+			profileModules, filepath.FromSlash(spec.Name), "package.json",
+		))
+		ok := version == spec.Version
+		if !ok {
+			ready = false
+		}
+		plugins = append(plugins, map[string]interface{}{
+			"name":     spec.Name,
+			"label":    spec.Label,
+			"version":  version,
+			"expected": spec.Version,
+			"ok":       ok,
+			"exempt":   spec.Exempt,
+		})
+	}
+	return plugins, ready
+}
+
 // programmingWebREAReady 判定隔离 REA 就绪。2026-11-08 起 REA MCP（229 个
 // mcp__rea__* 工具 ≈60K+ tokens）只挂红队预设（.agent-presets/redteam/
 // agent.cordis.yml 的 rea-mcp 行），不再进 home 级 cordis.patch.yml——标准/
@@ -380,7 +516,8 @@ func (a *App) GetProgrammingWebPreflight() map[string]interface{} {
 	home := programmingWebHome(root)
 	agentsHome := programmingWebAgentsHome(root)
 	base := programmingWebBase(root)
-	nodePath, nodeErr := exec.LookPath("node")
+	nodePath, nodeVersion, nodeVersionOK := programmingWebNodeProbeFn(root)
+	nodeFound := nodePath != "" && fileExists(nodePath)
 	version := programmingWebDshVersion(root)
 	pluginVersion := programmingWebPluginVersion(root)
 	installReady := fileExists(programmingWebEntry(root))
@@ -388,23 +525,30 @@ func (a *App) GetProgrammingWebPreflight() map[string]interface{} {
 	pluginFound := fileExists(filepath.Join(home, "profiles", "web", "node_modules", "dsh-wubi", "package.json"))
 	pluginVersionOK := pluginVersion == programmingWebPluginExpected
 	pluginReady := pluginFound && pluginVersionOK
+	pluginStack, pluginStackOK := programmingWebPluginStackStatus(home)
 	reaReady := programmingWebREAReady(root, home, agentsHome)
 	isolated := programmingWebWithin(home, root) &&
 		programmingWebWithin(agentsHome, root) &&
 		programmingWebWithin(base, root)
 	portFree := !programmingWebPortOpenFn()
 	versionOK := version == programmingWebExpected
-	allReady := nodeErr == nil && installReady && profileReady && pluginReady && reaReady &&
-		isolated && versionOK && portFree
+	allReady := nodeFound && nodeVersionOK && installReady && profileReady && pluginReady &&
+		pluginStackOK && reaReady && isolated && versionOK && portFree
 	return map[string]interface{}{
-		"node_found":        nodeErr == nil,
+		"node_found":        nodeFound,
 		"node_path":         nodePath,
+		"node_version":      nodeVersion,
+		"node_version_ok":   nodeVersionOK,
+		"node_engine":       programmingWebNodeEngine,
+		"node_recommended":  programmingWebNodeVersion,
 		"install_ready":     installReady,
 		"profile_ready":     profileReady,
 		"plugin_ready":      pluginReady,
 		"plugin_version":    pluginVersion,
 		"plugin_expected":   programmingWebPluginExpected,
 		"plugin_version_ok": pluginVersionOK,
+		"plugin_stack_ok":   pluginStackOK,
+		"plugins":           pluginStack,
 		"rea_ready":         reaReady,
 		"isolated":          isolated,
 		"version_ok":        versionOK,
@@ -543,16 +687,17 @@ func (a *App) StartProgrammingWeb() error {
 	pre := a.GetProgrammingWebPreflight()
 	if ready, _ := pre["all_ready"].(bool); !ready {
 		return fmt.Errorf(
-			"DeepSeek Harness 隔离环境未就绪：install=%v profile=%v plugin=%v rea=%v isolated=%v version=%v port_free=%v",
-			pre["install_ready"], pre["profile_ready"], pre["plugin_ready"], pre["rea_ready"], pre["isolated"],
-			pre["version_ok"], pre["port_free"],
+			"DeepSeek Harness 隔离环境未就绪：node=%v install=%v profile=%v plugin=%v plugin_stack=%v rea=%v isolated=%v version=%v port_free=%v",
+			pre["node_version_ok"],
+			pre["install_ready"], pre["profile_ready"], pre["plugin_ready"], pre["plugin_stack_ok"],
+			pre["rea_ready"], pre["isolated"], pre["version_ok"], pre["port_free"],
 		)
 	}
-	nodePath, err := exec.LookPath("node")
-	if err != nil {
-		return fmt.Errorf("未找到 Node.js：%w", err)
-	}
 	root := programmingWebRoot()
+	nodePath, nodeVersion, nodeVersionOK := programmingWebNodeProbeFn(root)
+	if !nodeVersionOK {
+		return fmt.Errorf("Node.js 不满足 DSH %s 要求：需要 %s，当前 %s", programmingWebExpected, programmingWebNodeEngine, nodeVersion)
+	}
 	logPath := programmingWebLogPath(root)
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 		return fmt.Errorf("创建 DSH Web 日志目录失败: %w", err)

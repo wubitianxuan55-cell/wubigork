@@ -6,7 +6,6 @@ import {
   CheckOutlined,
   CodeOutlined,
   CopyOutlined,
-  DesktopOutlined,
   FolderOpenOutlined,
   GithubOutlined,
   GlobalOutlined,
@@ -24,18 +23,31 @@ import type {
 } from '../gaea/lib/types'
 import './programming-page.css'
 
-export const DSH_VERSION = '0.2.2-rc.5'
-export const DSH_WUBI_VERSION = '2.1.0'
-export const DSH_REPO_URL = 'https://github.com/deepseek-ai/deepseek-harness#run'
+export const DSH_VERSION = '0.2.3-alpha.4'
+export const DSH_WUBI_VERSION = '2.2.0'
+export const DSH_NODE_VERSION = '24.24.0'
+export const DSH_NODE_ENGINE = '^24.22.3 || >=26.13.1'
+export const DSH_REPO_URL = `https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v${DSH_VERSION}`
 export const DSH_NPM_VERSION_URL = `https://www.npmjs.com/package/@deepseek-ai/dsh/v/${DSH_VERSION}`
 export const DSH_WUBI_UPSTREAM_URL = 'https://github.com/mmparko/dsh-purge'
 export const DSH_WUBI_CHECKOUT = String.raw`C:\AI\wubigrok\dsh-wubi`
-export const REA_VERSION = '6.10.1'
-export const REA_TOOL_COUNT = 263
+export const REA_VERSION = '7.1.0'
+export const REA_TOOL_COUNT = 285
 export const REA_REPO_URL = 'https://github.com/morluto/rea'
 export const DSH_LOCAL_URL = 'http://dsh.wails.localhost:3091'
 export const DSH_INSTALL_COMMAND = `npm install --prefix C:\\AI\\dsh @deepseek-ai/dsh@${DSH_VERSION}`
 export const DSH_START_COMMAND = 'C:\\AI\\dsh\\start-web.cmd'
+export const PROGRAMMING_OFFICIAL_PLUGINS = [
+  { name: 'dshmarket', label: '插件市场', version: '1.88.0', role: '发现与安装社区插件', exempt: false },
+  { name: '@changfenhuang/dsh-genui', label: 'GenUI', version: '0.18.0', role: '交互卡片与生成式界面', exempt: false },
+  { name: 'dsh-context', label: '上下文洞察', version: '0.93.0', role: '上下文构成与演化', exempt: false },
+  { name: 'dsh-unlag', label: 'UnLag', version: '1.17.18', role: '交互性能修正', exempt: false },
+  { name: '@michengai/dsh-skills-manager', label: '技能管理', version: '1.5.9', role: '技能安装与治理', exempt: false },
+  { name: 'dsh-better-sidebar', label: '增强侧栏', version: '0.34.0-alpha.4', role: '文件、终端、变更与侧聊', exempt: false },
+  { name: 'dsh-bloom-theme', label: 'Bloom 主题', version: '0.33.0', role: '视觉主题与材质', exempt: false },
+  { name: 'dsh-nebula-memory', label: '记忆星云', version: '2.11.5', role: '本机记忆与检索', exempt: false },
+  { name: 'dsh-ops', label: 'Ops 工作流', version: '0.5.7', role: '标准、PTC 与运维预设', exempt: true },
+] as const
 
 function errText(error: unknown): string {
   if (error instanceof Error) return error.message
@@ -47,12 +59,22 @@ function errText(error: unknown): string {
 }
 
 function preflightIssue(pre: ProgrammingWebPreflight): string {
-  if (!pre.node_found) return '未找到 Node.js；DeepSeek Harness 0.2.2 需要 Node.js 24.9 或更高。'
+  if (!pre.node_found) return `未找到隔离 Node.js；DSH ${DSH_VERSION} 需要 ${pre.node_engine || DSH_NODE_ENGINE}。`
+  if (!pre.node_version_ok) {
+    return `当前 Node.js ${pre.node_version || '未知'} 不满足 ${pre.node_engine || DSH_NODE_ENGINE}，推荐 ${pre.node_recommended || DSH_NODE_VERSION}。`
+  }
   if (!pre.install_ready) return `未找到隔离安装：${pre.root}`
   if (!pre.profile_ready) return '独立 Web profile 尚未初始化。'
   if (!pre.plugin_ready) {
     if (!pre.plugin_version) return 'Web profile 尚未链接本地 dsh-wubi 插件。'
     return `当前 dsh-wubi ${pre.plugin_version}，适配目标为 ${pre.plugin_expected}。`
+  }
+  if (!pre.plugin_stack_ok) {
+    const drift = (pre.plugins || [])
+      .filter((plugin) => !plugin.ok)
+      .map((plugin) => `${plugin.name} ${plugin.version || '缺失'}→${plugin.expected}`)
+      .join('，')
+    return `官方插件栈版本未同步${drift ? `：${drift}` : ''}。`
   }
   if (!pre.rea_ready) return 'REA MCP 注册或 reverse-engineer-anything 技能尚未就绪。'
   if (!pre.isolated) return '安装根、DSH_HOME 或 DSH_BASE 超出了隔离目录。'
@@ -176,25 +198,51 @@ function SetupContent({
 }) {
   const pluginVersion = preflight?.plugin_version || DSH_WUBI_VERSION
   const pluginVersionOK = preflight?.plugin_version_ok ?? true
+  const nodeVersion = preflight?.node_version || `v${DSH_NODE_VERSION}`
+  const pluginItems = PROGRAMMING_OFFICIAL_PLUGINS.map((spec) => {
+    const actual = preflight?.plugins?.find((plugin) => plugin.name === spec.name)
+    return {
+      ...spec,
+      version: actual?.version || spec.version,
+      ok: actual?.ok ?? true,
+      checked: Boolean(actual),
+      exempt: actual?.exempt ?? spec.exempt,
+    }
+  })
+  const checkedPlugins = pluginItems.filter((plugin) => plugin.checked)
+  const okPlugins = pluginItems.filter((plugin) => plugin.ok)
+  const stackVerified = checkedPlugins.length === pluginItems.length && okPlugins.length === pluginItems.length
+  const stackWarning = checkedPlugins.length > 0 && okPlugins.length !== pluginItems.length
+  const stackLabel = checkedPlugins.length
+    ? `${okPlugins.length}/${pluginItems.length} 已同步`
+    : `${pluginItems.length} 个兼容版本`
   return (
     <div className="programming-scroll">
       <div className="programming-shell">
         <section className="programming-hero" aria-labelledby="programming-entry-title">
           <div className="programming-eyebrow">
             <CodeOutlined aria-hidden="true" />
-            DeepSeek Harness · Web
+            DeepSeek Harness · Alpha Channel
           </div>
-          <h2 id="programming-entry-title">独立编程工作台</h2>
+          <h2 id="programming-entry-title">Alpha 编程工作台</h2>
           <p className="programming-lede">
-            工作台会直接启动并内嵌 {DSH_VERSION} 网页版。安装、会话和插件补丁全部留在
-            <code>C:\AI\dsh</code>，与本机官方桌面版完全分开。
+            官方 alpha 内核、隔离 Node 运行时与完整插件栈已经打包成一条启动链。安装、会话和插件补丁
+            全部留在 <code>C:\AI\dsh</code>，不改动本机官方桌面版。
           </p>
           <div className="programming-badges" aria-label="编程入口状态">
             <span className="programming-badge is-ok">
               <CheckCircleOutlined aria-hidden="true" />
-              最新版 {DSH_VERSION}
+              官方 alpha {DSH_VERSION}
             </span>
-            <span className="programming-badge">
+            <span className={`programming-badge${preflight?.node_version_ok === false ? ' is-warn' : ' is-ok'}`}>
+              {preflight?.node_version_ok === false ? (
+                <WarningOutlined aria-hidden="true" />
+              ) : (
+                <CheckCircleOutlined aria-hidden="true" />
+              )}
+              Node {nodeVersion} · 隔离运行时
+            </span>
+            <span className={`programming-badge${pluginVersionOK ? '' : ' is-warn'}`}>
               <SafetyCertificateOutlined aria-hidden="true" />
               dsh-wubi {pluginVersion} · {pluginVersionOK ? '已适配' : '需更新'}
             </span>
@@ -202,10 +250,20 @@ function SetupContent({
               <CheckCircleOutlined aria-hidden="true" />
               REA MCP {REA_VERSION} · {REA_TOOL_COUNT} tools
             </span>
-            <span className="programming-badge">
-              <DesktopOutlined aria-hidden="true" />
-              桌面版零改动
-            </span>
+          </div>
+          <div className="programming-hero-metrics" aria-label="编程工作台摘要">
+            <div>
+              <strong>{PROGRAMMING_OFFICIAL_PLUGINS.length + 1}</strong>
+              <span>Web profile 组件</span>
+            </div>
+            <div>
+              <strong>{REA_TOOL_COUNT}</strong>
+              <span>REA MCP 工具</span>
+            </div>
+            <div>
+              <strong>0</strong>
+              <span>官方桌面版改动</span>
+            </div>
           </div>
           {error && (
             <div className="programming-alert" role="alert">
@@ -226,15 +284,15 @@ function SetupContent({
               <span className="programming-version">v{DSH_VERSION}</span>
             </div>
             <p className="programming-copy-text">
-              当前 npm latest 为 {DSH_VERSION}，Node.js 要求 24.9 或更高。命令只安装到 gaea
-              专用目录，不覆盖桌面版。
+              当前官方 alpha 为 {DSH_VERSION}，Node.js 要求 <code>{DSH_NODE_ENGINE}</code>。
+              此隔离栈已固定使用 Node {DSH_NODE_VERSION}，命令只安装到 gaea 专用目录。
             </p>
             <CommandBlock eyebrow="安装到独立目录" command={DSH_INSTALL_COMMAND} label="安装命令" />
             <CommandBlock eyebrow="手动启动（可选）" command={DSH_START_COMMAND} label="启动命令" />
             <div className="programming-links">
               <ExternalLink href={DSH_REPO_URL} className="is-primary">
                 <GithubOutlined aria-hidden="true" />
-                打开官方网页版安装说明
+                打开 {DSH_VERSION} 官方发布说明
               </ExternalLink>
               <ExternalLink href={DSH_NPM_VERSION_URL}>
                 <GlobalOutlined aria-hidden="true" />
@@ -287,6 +345,46 @@ function SetupContent({
           </aside>
         </div>
 
+        <section className="programming-card programming-plugins" aria-labelledby="programming-plugins-title">
+          <div className="programming-card__head">
+            <div>
+              <span className="programming-kicker">Alpha 兼容线</span>
+              <h3 id="programming-plugins-title">官方插件栈</h3>
+            </div>
+            <span className={`programming-stack-state${stackWarning ? ' is-warn' : ''}`}>
+              {stackVerified ? <CheckCircleOutlined aria-hidden="true" /> : <WarningOutlined aria-hidden="true" />}
+              {stackLabel}
+            </span>
+          </div>
+          <div className="programming-plugin-grid" role="list">
+            {pluginItems.map((plugin) => (
+              <article
+                key={plugin.name}
+                className={`programming-plugin${plugin.ok ? '' : ' is-warn'}`}
+                role="listitem"
+              >
+                <div className="programming-plugin__head">
+                  <strong>{plugin.label}</strong>
+                  <span className={`programming-plugin__state${!plugin.checked ? '' : plugin.ok ? ' is-ok' : ' is-warn'}`}>
+                    {plugin.ok ? <CheckCircleOutlined aria-hidden="true" /> : <WarningOutlined aria-hidden="true" />}
+                    {!plugin.checked ? '待核验' : plugin.ok ? '已同步' : '需更新'}
+                  </span>
+                </div>
+                <code>{plugin.name}</code>
+                <p>{plugin.role}</p>
+                <div className="programming-plugin__foot">
+                  <span>v{plugin.version}</span>
+                  {plugin.exempt && <em>alpha.4 精确豁免</em>}
+                </div>
+              </article>
+            ))}
+          </div>
+          <p className="programming-footnote">
+            dsh-ops 0.5.7 是当前 npm latest，官方宿主声明尚未覆盖 alpha.4；隔离 profile 仅对
+            <code>dsh-ops@0.5.7 + DSH {DSH_VERSION}</code> 这一对精确版本放行。
+          </p>
+        </section>
+
         <section className="programming-card programming-steps" aria-labelledby="programming-steps-title">
           <div className="programming-card__head">
             <div>
@@ -299,14 +397,14 @@ function SetupContent({
               <span>01</span>
               <div>
                 <strong>运行时</strong>
-                <p>Node.js、{DSH_VERSION} 安装文件与独立 profile。</p>
+                <p>Node {nodeVersion}、{DSH_VERSION} 安装文件与独立 profile。</p>
               </div>
             </li>
             <li>
               <span>02</span>
               <div>
                 <strong>插件</strong>
-                <p>本地 dsh-wubi {pluginVersion} 已链接，REA MCP 与技能已注册。</p>
+                <p>{pluginItems.length} 个 Web 插件逐版本核验，dsh-wubi {pluginVersion} 与 REA MCP 已链接。</p>
               </div>
             </li>
             <li>
@@ -505,7 +603,7 @@ export default function ProgrammingPage() {
         <div className="programming-loading" role="status" aria-live="polite">
           <Spin size="large" />
           <strong>正在启动隔离的 DeepSeek Harness Web</strong>
-          <span>正在校验 {DSH_VERSION}、dsh-wubi 与独立数据目录，并为当前进程取得访问令牌。</span>
+          <span>正在校验 {DSH_VERSION}、Node {DSH_NODE_VERSION}、官方插件栈与独立数据目录，并为当前进程取得访问令牌。</span>
         </div>
       ) : (
         <SetupContent error={error} preflight={preflight} busy={busy} onRetry={() => void start()} />

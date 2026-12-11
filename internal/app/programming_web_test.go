@@ -156,12 +156,27 @@ func TestProgrammingWebPreflightIsolatedInstall(t *testing.T) {
 	home := filepath.Join(root, "home")
 	agentsHome := filepath.Join(root, "home", "agents")
 	base := filepath.Join(root, "node_modules", "@deepseek-ai")
+	nodePath := filepath.Join(root, "runtime", programmingWebNodeRuntimeDir, "node.exe")
+	oldNodeProbe := programmingWebNodeProbeFn
+	programmingWebNodeProbeFn = func(gotRoot string) (string, string, bool) {
+		if gotRoot != root {
+			t.Fatalf("node probe root = %q, want %q", gotRoot, root)
+		}
+		return nodePath, "v" + programmingWebNodeVersion, true
+	}
+	t.Cleanup(func() { programmingWebNodeProbeFn = oldNodeProbe })
 	// 版本用期望常量拼接（不是钉字面量）——DSH 升级只抬 programmingWebExpected 一处。
+	writeTestFile(t, nodePath, "// node")
 	writeTestFile(t, filepath.Join(base, "dsh", "package.json"), `{"version":"`+programmingWebExpected+`"}`)
 	writeTestFile(t, filepath.Join(base, "dsh", "lib", "bin.js"), "// cli")
 	writeTestFile(t, filepath.Join(home, "profiles", "web", "package.json"), `{"name":"dsh-profile-web"}`)
 	pluginPackage := filepath.Join(home, "profiles", "web", "node_modules", "dsh-wubi", "package.json")
 	writeTestFile(t, pluginPackage, `{"name":"dsh-wubi","version":"`+programmingWebPluginExpected+`"}`)
+	for _, plugin := range programmingWebPluginStack {
+		writeTestFile(t, filepath.Join(
+			home, "profiles", "web", "node_modules", filepath.FromSlash(plugin.Name), "package.json",
+		), `{"name":"`+plugin.Name+`","version":"`+plugin.Version+`"}`)
+	}
 	// REA 就绪判定挂红队预设的 rea-mcp 行（2026-11-10 前查 cordis.patch.yml 标记行）。
 	writeTestFile(t, filepath.Join(home, ".agent-presets", "redteam", "agent.cordis.yml"),
 		"- id: rea-mcp\n  command: node\n  serverName: rea\n")
@@ -182,6 +197,16 @@ func TestProgrammingWebPreflightIsolatedInstall(t *testing.T) {
 	if pre["isolated"] != true || pre["version_ok"] != true || pre["plugin_version_ok"] != true {
 		t.Fatalf("isolation/version checks failed: %+v", pre)
 	}
+	if pre["node_version_ok"] != true || pre["node_version"] != "v"+programmingWebNodeVersion {
+		t.Fatalf("node runtime check failed: %+v", pre)
+	}
+	if pre["plugin_stack_ok"] != true {
+		t.Fatalf("plugin stack check failed: %+v", pre)
+	}
+	plugins, ok := pre["plugins"].([]map[string]interface{})
+	if !ok || len(plugins) != len(programmingWebPluginStack) {
+		t.Fatalf("plugin stack response = %#v", pre["plugins"])
+	}
 	if pre["plugin_version"] != programmingWebPluginExpected || pre["plugin_expected"] != programmingWebPluginExpected {
 		t.Fatalf("plugin version check failed: %+v", pre)
 	}
@@ -193,6 +218,35 @@ func TestProgrammingWebPreflightIsolatedInstall(t *testing.T) {
 	pre = (&App{}).GetProgrammingWebPreflight()
 	if pre["plugin_ready"] != false || pre["plugin_version_ok"] != false || pre["all_ready"] != false {
 		t.Fatalf("plugin version drift must fail closed: %+v", pre)
+	}
+
+	writeTestFile(t, pluginPackage, `{"name":"dsh-wubi","version":"`+programmingWebPluginExpected+`"}`)
+	writeTestFile(t, filepath.Join(home, "profiles", "web", "node_modules", "dsh-context", "package.json"),
+		`{"name":"dsh-context","version":"0.0.0"}`)
+	pre = (&App{}).GetProgrammingWebPreflight()
+	if pre["plugin_stack_ok"] != false || pre["all_ready"] != false {
+		t.Fatalf("official plugin stack drift must fail closed: %+v", pre)
+	}
+}
+
+func TestProgrammingWebNodeVersionSupported(t *testing.T) {
+	tests := []struct {
+		version string
+		want    bool
+	}{
+		{"v24.22.2", false},
+		{"v24.22.3", true},
+		{"v24.24.0", true},
+		{"v25.2.1", false},
+		{"v26.13.0", false},
+		{"v26.13.1", true},
+		{"v27.0.0", true},
+		{"", false},
+	}
+	for _, test := range tests {
+		if got := programmingWebNodeVersionSupported(test.version); got != test.want {
+			t.Errorf("programmingWebNodeVersionSupported(%q) = %v, want %v", test.version, got, test.want)
+		}
 	}
 }
 
