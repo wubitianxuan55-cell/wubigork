@@ -1,3 +1,59 @@
+## 2026-12-11 晚 终检反馈批六刀 `ade9d9cb` + 打包推送 `gaea-wenxue-lanreader-20261211-ade9d9cb`
+
+- **分诊**：第三份反馈（批次 28-35+终检，9 条）对码：#1 title 不落盘坐实（content 原样落盘 title 只进文件名）；#2 对话段直引号记 0=gaea 内置同病（wenxueStyleCompute 只认「“）；#5 证据降级根因=合取毒化（manual/review 永不自证条目毒死已支撑判据 complete_subtask.go:346-411）+裸子串命令匹配失配（:361 无归一）+机制 B 压缩回执蒸发（挂池）；#7 绝对路径文案误导坐实；#8/#9 已修未装机确认。
+- **六刀 `ade9d9cb`**：①title 自动补 H1+回执 titleInjected（chapter/final_write 双面）②对话段判定扩「『“\"（' 不进防缩写误判）③回执补 wordsBody/hanziBody 正文口径双值④证据裁决：合取改「任一可核验条目有真实回执支撑即 backed」+命令匹配归一（剥引号/统一斜杠/折叠空白/忽略大小写）+receiptPathMatch 双向前缀+basename 兜底（仍只降不升；机制 B 挂池）⑤工作区内绝对路径收编+文案改「仅接受工作区相对路径…收到绝对路径」⑥overwrite+stale hint 尾带 task_kind 指路。
+- **坑两条**：既有三用例按新契约更新期望（1800→1802 等，含注入标题行口径）；编辑吞函数收尾花括号致编译红（gofmt 救回）。**并行执行体合流**：另一会话同期在主树改 programming 线（internal/app/programming_web.go+ProgrammingPage+docs/AGENTS.md），本批提交严格逐文件暂存未混入；push 10 笔连同其已提交件一并推净。
+- **门禁**：agent 51.9s+app 217.9s 全绿（终跑修正语法后）；定向六刀用例全 PASS。
+- **打包**（用户令「构建桌面端，git打包推送」）：干净树 `.worktrees/pkg-ade9d9cb`（junction+预拷三 DLL）→ 前端 43.75s → wails 16.4s（坑复现：gen_bindings 0xc0000135 → PATH 必须前置 build/bin 三件套，光 ucrt64 不够）；包 `releases/gaea-wenxue-lanreader-20261211-ade9d9cb/`：payload 四件 exe `B971C532…259D97`（DLL 三件与上批一致 68d0d5f5/7e68a48e/d4095d10）、payload.zip 50.1MB、source zip 77.8MB、SHA256SUMS+PACKAGE-INFO.md；**冒烟 /api/health 200**（壳恰已闭，无第二实例冲突）；包版四件回写主树 build/bin 回写后哈希对账一致。
+- **推送**：`8b0f348b..ade9d9cb` 10 笔推净 origin/main（含 1bdbd3c8/8a3db8cc 存量+d77272c1/4231e425/1883c7d5/aa914e7e/ade9d9cb 五批）。
+- **装机**：未装（用户令未含；壳已闭随时可装，gaea_install.ps1 缺省 SourceDir=build/bin 已是包版）。
+- **余**：真机走查（LAN 扫码/标题注入/证据降级改善/receipt_mode 等）；挂池沿旧（受控批量编辑组合工具/压缩期回执韧性/首末句对账/禁用词组/进度事件/草稿归档/回收站/并发设置面）+SOP 十条归 wenxue-workbench 技能。
+
+## 2026-12-11 晚 文学阅读 LAN 手机阅读 `aa914e7e`（**未构建未装机**）
+
+- 用户令：阅读标签页扫码后同一局域网手机阅读。形态=只读+路径令牌+随开随关：`WenxueLanReaderStart/Stop/Status` 三绑定（WenxueB 门面），stdlib mux+HostGuard，绑 0.0.0.0:18130；`/r/<16hex>/` 清单页+`/c/<n>` 章节页（手机排版+系统深色）；Start 钉当前书根（本机切书不串流），定稿请求时现读盘；错令牌恒 404；定稿空拒开。**私密书不设限**（用户拍板：分享面不做隐藏过滤，令牌即门禁；本机恒滤不动）。
+- 复用：wenxueListFinalChapters/wenxueReadBody（root 参数化）、skip2/go-qrcode→dataURL（微信扫码先例 whisper_handler:942）、HostGuard（httpbridge）；lanIPv4Addrs 新写（仓库原无网卡枚举）。
+- 前端：阅读 hub 动作区「手机阅读」钮+面板（QR/地址/停止/防火墙提示），wenxue.ts 契约+spaceBindings work 锚+mock 三方法+state.lanReader；绑定存在性守卫照 WenxueMeta typeof 先例。
+- 登记面同批再生五件：gaea/wenxue bindingNames、双 legacyBindings、bindingSignatures（-names/-legacy-ts/-signatures-ts+sync 脚本；认领 405/legacy 258）。
+- 门禁：Go 生命周期/令牌/导航/空稿拒（:0 缝）+hub 前端 6/6+vet+app 全量 241.5s（含绑定完整性）+tsc/eslint+check-bindings-drift OK。坑：面板标题与按钮同名撞 getByText（改「分享到手机」）；eslint no-useless-escape 抓 mock 正则 `[\\/]`。
+- 余=真机走查（手机实际扫码/防火墙首用/切书钉住语义）；装机仍待令（本地领先 6 笔未 push）。
+
+## 2026-12-11 晚 编程板块切到 DSH 0.2.3-alpha.4 + 首页重做（未构建 Gaea 壳）
+
+- **口径**：用户先问“官方 DSH 本体仍是 0.2.2-rc.5？”，核清 npm `latest=0.2.2-rc.5`、`alpha=0.2.3-alpha.4` 后，用户明确令“安装 0.2.3-alpha.4”。本次按 alpha 通道落地，不把 npm latest 规约静默改成 alpha，文档与首页均显式标注 alpha。
+- **运行时**：隔离安装官方 Node `v24.24.0`（SHA256 `97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc`），因为 DSH engine=`^24.22.3 || >=26.13.1`，本机系统 Node 25.2.1 被排除。DSH 核心、Cordis、base/web-app 均为 `0.2.3-alpha.4`；启动与手动脚本统一优先 `C:\AI\dsh\runtime\node-v24.24.0-win-x64\node.exe`。
+- **插件**：`dsh-better-sidebar 0.33.0 → 0.34.0-alpha.4`，修复 alpha.4 `dsh-session/surface` 导出变更导致的 activation 失败；Memory Nebula `2.8.1 → 2.11.5` 通过官方事务安装器升级并保留 `8930`；其余为 dsh-context 0.93.0 / dsh-unlag 1.17.18 / dshmarket 1.88.0 / GenUI 0.18.0 / skills-manager 1.5.9 / Bloom 0.33.0。`dsh-ops 0.5.7` 官方声明只到 alpha.2，按 DSH 的 exact-version exemption 只放行 `0.5.7 + 0.2.3-alpha.4`，profile 记录在 `compatibility.json`。
+- **dsh-wubi 2.2.0**：`dshTarget`、兼容检查与 README/release notes 同批抬到 alpha.4；备份后应用补丁，审计 **82 目标 = 58 applied / 0 pending / 1 optional missing_file**，其余 skipped / desktop-only / na。REA 6.10.1 与 Memory Nebula MCP 子进程统一改用 Node 24.24.0。
+- **代码**：preflight 新增隔离 Node 版本闸、官方插件栈逐版本闸与可读 plugin 状态；启动改用隔离 Node；前端首页重做为 alpha 状态页（DSH/Node/dsh-wubi/REA 状态、组件指标、9 项官方插件版本与同步状态、alpha 豁免说明）。Go 定向 `TestProgrammingWeb*` 绿；ProgrammingPage 4/4、tsc、changed-files eslint、前端生产 build（7192 modules / 56.59s）绿。
+- **真机/实弹**：alpha.4 冷启动 HTTP 200，DeepSeek Harness 首页、插件市场、上下文洞察、记忆星云、增强侧栏、dsh-wubi 均加载，无 activation error；Memory Nebula `/healthz` = `2.11.5` / local / 2 nodes / 1 edge。证据：`C:\AI\re\dsh-0.2.3-alpha.4\evidence\dsh-alpha4-home.png`、`gaea-programming-home.png`、`gaea-programming-plugins.png`。
+- **边界**：Gaea 工作树仍有用户未提交的文学/其他业务改动且装机壳在跑，本轮**未做 Wails 构建/装机**，避免把非本批改动混进壳；DSH 隔离运行时与首页源码已完成。
+- **备份**：核心清单 `C:\AI\dsh\backup-20261211-alpha4\`；Memory Nebula 官方升级备份 `C:\AI\dsh\home\backups\memory-nebula\upgrade-20261211-200332-50924\`；dsh-wubi 宿主补丁备份为各目标旁 `.dshwubi.bak`。
+
+## 2026-12-11 午后《稚龙》文风大修反馈批：分诊→拍板→九刀 `1883c7d5`（**未构建未装机**，打包仍待令）
+
+- **分诊**：第二份反馈（`C:\AI\tuwen\孺子帝\.gaea\work\review\软件使用反馈与优化建议.md`，1—81 章文风大修 27 批×3 路），三路 Explore 对码 20 条：P0 三条全坐实/半坐实（#1 /tmp 静默 join；#2 rm 无护栏+「定稿删除保护」实为 wenxue_skills.go:137 提示词；#3 续聊状态其实可查 subagent_list，缺无写盘专项+文案乐观）；#4 句长三失真对 gaea 内置=推翻（按段切/浮点/纯标点残段不计，是自建 check_style.py 的）；#15 推翻（chapter_list 字段已齐）；#7/#17/#18 坐实。
+- **九刀 `1883c7d5`**：P0#1 write_file POSIX 根锚定拒绝+requested→wrote 回执对比；P0#2 **工作区内递归 rm 一律拦**（拍板 A，rejectInsideWorkspace，非递归/工作区外放行不变；诚实边界=cd 链不跟踪）；P0#3 关联 task receipt_mode=summary（拍板 B，ctx 通道，完成块恒一行计数；childCompletionBlock 抽 completionTallyOf）；#7 字数规则补「含章标题行」；#18 write 回执补 bytes；#4 顺刀 SentLenSum 汇总重算；#5/#6 punct lexicon 上下文样例；#12 chapter_read nextHead；#17 质检增「标题体例」组（标题一致+零引号章）。
+- **门禁**：vet + app 233.4s / agent 50.9s / builtin 84.3s 全绿；工具面预算 52 件/≤14250 达线（task CompactDescription 压缩抵新参数）。坑：task.go receipt_mode 枚举被幽灵名守卫点名→进白名单；bash 删除守卫既有放行用例按新政策翻面（含 PS/包装/--/缩写形态）；**执行面 exec 测试（bash_delete_exec_test）与静态 guard 是两层面都要翻**。
+- **红线事故（已清，防复发已注释进用例）**：fengxiu 测试漏调 wenxueToolsTestRoot → 写进真实图文根 `C:\AI\tuwen\章节\001-开局.md`（用户壳正跑项目）。核对内容后删除+清空目录复原；wenxue 工具测试落笔必先落 TestRoot。
+- **并发上限（#9）用户侧即效解法**：config.toml `[agent] subagent_max_parallel`（缺省 3，可调 3–8，boot.go:521 装配）——改完重启壳生效；设置中枢暴露挂池。
+- **余**：①打包装机（两批四笔：d77272c1/4231e425/1883c7d5 + 此记录，等令）②真机走查（POSIX 拒绝/工作区 rm 拦截/receipt_mode/nextHead/标题体例组实弹）③挂池（首末句对账/禁用词组/阶段进度事件/草稿归档/回收站/并发设置面）④SOP 六条归 wenxue-workbench 技能下次改（统一诊断脚本/口径豁免/交接卡/chapter_list 派发模板/subagent_list 查续聊/并列派发）。
+
+## 2026-12-11 《稚龙》全书审校反馈批：分诊→拍板「全做」→九刀两笔落码（`d77272c1`+`4231e425`；**未构建未装机**——用户令「有项目在跑，不要构建装机」，打包待令）
+
+- **分诊**：反馈文档 `C:\AI\tuwen\孺子帝\.gaea\work\ai-tune-scan\软件使用不足与优化建议.md`（《稚龙》100 章审校工程，17 批子代理），三路 Explore 对码 6 条 fb 全坐实/半坐实；fb…7 一半病根（发送面无 complete_subtask→完成报告率 0%）本就在 12-11 在途三刀里。
+- **先行提交 `d77272c1`（三刀，27 文件）**：成员时间线数据源根修（contextview/subagent.go 新件——transcript 是 Message 序列不是事件日志，此前按事件读→成员 head 恒 0 节点）+ complete_subtask 发送面可见（withSubtaskCompletion，父块保逐字节前缀）+ 用量成员标识盖章（parentId/ref/provider/model/window）。门禁：类型检查/gofmt/五包（app 252s/agent 52s）/vitest related 73 文件全绿（首轮 PowerShell 管道跑出 5 红=负载假红，干净重跑 73/73）。
+- **续提交 `4231e425`（六刀，8 文件 +732/−28）**：
+  - 刀① task：complete_step 进元工具排除清单（**只摘执行注册表**——非作用域发送面与父逐字节对齐是 V10.36 缓存契约，不动）；无终答结算带事实线索+结算附加面+已动文件清单。**两个硬坑**：①「无终答」真实可达形态=reasoning-only 干净收束（agent_run.go:344 有思考无正文 runErr=nil，91 章实弹即此），端到端测试必须用 ChunkReasoning 回合；②工具错误信封只取错误**首行**（execute_one.go:346 firstLine）——多行结算面必须走 result 通道，塞 error 会被整段截掉（中断路径 partial result 同理走 result）。subagentInterruptExtras→subagentSettlementExtras（中断/无终答共用）。
+  - 刀② read/final_read 补 words+hanzi 双口径基线；write/final_write 达标回执显式 `hanziGate=hanzi=X/门禁Y 达标`。
+  - 刀③ md_validate 目录自动展开（不递归 cap 500）+「路径不存在/类型不支持」分型+类型位 %q 回显（此前目录 ext=""→「（当前 ）」）；gaea_lint 同款文案同批修。
+  - 刀④ briefing 回执补 workspace 绝对路径 + 角色卡 desc「真实磁盘路径」纠偏 + final_sync desc「覆盖≠删除审批」。
+  - 刀⑤ style_report 增 mode=punct：半角标点残留（千分位/小数不算、连续同类串记 1、带行号样例）/ASCII 直引号 U+0022（本次工程最大盲区）/直角/弯引号计数（配对差值只给数）+ lexicon=工作区词表文件（一行一词「词<TAB>级别」）全书词频——领域词表不进内核。
+  - 刀⑥ chapter_write task_kind=revision：纯文字修订 stale 提示降级为 note（100 章逐条「角色卡未更新」噪音），账本观测面不动。
+  - **工具面预算守卫**（wenxueFaceBudget 52 件/14250 字符）连削三轮 desc 正好 14250 达线——新增 desc 必须量面。
+- **门禁**：go vet + app（247.7s）/agent（51.9s）/builtin（88.6s）三包全量绿；前端零改动未跑 vitest。
+- **测试**：wenxue_fbzhilong_test.go 七用例（门禁显式声明/read 基线/briefing 绝对路径/revision 降级/punct 扫描/半角单元/mode 守卫）+ md_validate 三用例（目录展开/报错分型）+ agent 三用例（执行面排除/无终答带线索/hints 形态）。
+- **余**：①打包装机+包版回写 build/bin（等用户令——壳在跑项目勿动）②真机走查（briefing workspace 实弹/punct 全书扫描/task_kind 降级手感/无终答线索实弹）③挂池沿旧（bash 锚定当前书/md_validate 通配符/批量修订 SOP 固化进技能/书籍信息.md 文字口径节=用户侧）。
+
 ## 2026-12-09 晚 AI 反馈批收尾：干净树打包 + 装机（包 `gaea-fbbatch-20261209-faaf5676`，PID 36308）
 
 - **打包**：用户令「装机，git打包」。干净树 `.worktrees/pkg-faaf5676`（node_modules junction → 主树，预拷三 DLL）：frontend npm build 40.7s + 裸 wails build（首跑 `$WT` 空展开致 gen_bindings 0xc0000135，绝对路径重跑过）；树 `git status` 零漂移（4307fe70 已把 models.ts 再生提交）。payload 四件：exe **`9E9DE6973D28047A`**（112,818,176 B）、三 DLL 同批（`68D0D5F5`/`7E68A48E`/`D4095D10`）；payload.zip `DC952CD30C4A3226`（50.0MB）、source-faaf5676.zip `428714CC2D0E2023`（77.7MB）。干净树 LF 版与主树 CRLF 版（`0231BF0D`）哈希异属已知正常。
