@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/gaea/gaea/internal/gaea/tool"
@@ -66,7 +68,20 @@ func (w writeFile) Execute(ctx context.Context, args json.RawMessage) (string, e
 	if p.Path == "" {
 		return "", fmt.Errorf("path is required")
 	}
+	// fb-稚龙-1211 文风大修 P0#1：Windows 宿主上 /tmp/... 这类 POSIX 根锚定
+	// 路径此前被 resolveIn 静默 join 进工作区（孺子帝/tmp/...），回执无对比
+	// 语义——并行批量生产里两个代理各自「清自己的 /tmp」时互删草稿。治理：
+	// ①根锚定 POSIX 路径直接拒绝（Windows 没有这个根，fail loud）；
+	// ②路径被归一/改写时回执显式 requested→wrote。
+	if runtime.GOOS == "windows" && strings.HasPrefix(p.Path, "/") && msysDrivePath(p.Path) == "" {
+		return "", fmt.Errorf("%s 是 POSIX 根锚定路径，Windows 宿主没有这个根（此前会被静默写进工作区，已出过并发互删事故）；传盘符绝对路径（D:/... 或 D:\\...）或工作区相对路径", p.Path)
+	}
+	requested := p.Path
 	p.Path = resolveIn(w.workDir, p.Path)
+	rewriteNote := ""
+	if filepath.ToSlash(filepath.Clean(requested)) != filepath.ToSlash(filepath.Clean(p.Path)) {
+		rewriteNote = fmt.Sprintf("\nrequested %s → wrote（路径被归一/改写，落点以 wrote 为准）", requested)
+	}
 	if err := confine(w.roots, p.Path); err != nil {
 		return "", err
 	}
@@ -133,8 +148,8 @@ func (w writeFile) Execute(ctx context.Context, args json.RawMessage) (string, e
 	//（StageBaseline 上面 :104），但回执只报 wrote N bytes，用户以为「文件
 	// 没有快照」。回执显式报快照路径，需要回看/恢复时可直接取。
 	if baseline != "" {
-		return fmt.Sprintf("wrote %d bytes to %s\nbaseline: %s（写前快照；rollback 目录内同前缀保留最近 %d 份）%s",
-			len(p.Content), p.Path, baseline, evidence.BaselineKeepPerTarget, health.receiptLine()), nil
+		return fmt.Sprintf("wrote %d bytes to %s\nbaseline: %s（写前快照；rollback 目录内同前缀保留最近 %d 份）%s%s",
+			len(p.Content), p.Path, baseline, evidence.BaselineKeepPerTarget, rewriteNote, health.receiptLine()), nil
 	}
-	return fmt.Sprintf("wrote %d bytes to %s%s", len(p.Content), p.Path, health.receiptLine()), nil
+	return fmt.Sprintf("wrote %d bytes to %s%s%s", len(p.Content), p.Path, rewriteNote, health.receiptLine()), nil
 }

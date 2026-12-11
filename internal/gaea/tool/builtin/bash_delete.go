@@ -16,8 +16,10 @@ import (
 //
 // 取道不取器的刻意偏差（记录在案）：上游对「工作区外」的递归删除也一律拒
 // （boundedDeleteTarget 只认工作区+授权写根），因为它有审批阶梯可把这类操
-// 作路由给人；gaea bash 无审批 UX，一刀切会断掉合法的 temp 清理（书架隔离、
-// clean-tmp 都是既有实弹流），故本 guard 只拦灾难面。语法引擎形态对齐上游：
+// 作路由给人；gaea bash 无审批 UX，对工作区外一刀切会断掉合法的 temp 清理
+// （书架隔离、clean-tmp 都是既有实弹流），故工作区外维持放行。**工作区内**
+// 的递归删除 2026-12-11 起一律拦（rejectInsideWorkspace：《稚龙》文风大修
+// 27 批并行生产 `rm -rf tmp` 互删草稿事故，用户拍板 A）。语法引擎形态对齐上游：
 // 包装解包（sudo/env/nohup…）/未知基座递归参数扫描/find -exec 嵌套/未知旗标
 // fail-closed/字面性字符集——管线输入（find|xargs）按上游精神以 find 起点为
 // 删除树根分类（上游直接拒，此处略宽、灾难保护不减）。
@@ -465,10 +467,17 @@ func classifyDeleteTarget(raw, workDir string) deleteVerdict {
 	}
 	// ③ Windows 宿主的 POSIX 绝对路径（/home/... 等落在 Git 安装根下）：留在
 	// POSIX 命名空间分类——与 workDir 同形态（测试/MSYS 环境）才比较；真实
-	// 灾难面只剩 "/" 本身（①已拦）。
+	// 灾难面只剩 "/" 本身（①已拦）。工作区内目标同样拦（见 ④）。
 	if runtime.GOOS == "windows" && strings.HasPrefix(p, "/") {
-		if workDir != "" && posixSameOrAncestor(strings.ToLower(p), strings.ToLower(filepath.ToSlash(filepath.Clean(workDir)))) {
-			return rejectDelete(raw, p, "the working directory (workspace) or one of its ancestors")
+		if workDir != "" {
+			wdSlash := strings.ToLower(filepath.ToSlash(filepath.Clean(workDir)))
+			lo := strings.ToLower(p)
+			if posixSameOrAncestor(lo, wdSlash) {
+				return rejectDelete(raw, p, "the working directory (workspace) or one of its ancestors")
+			}
+			if posixSameOrAncestor(wdSlash, lo) {
+				return rejectInsideWorkspace(raw, p)
+			}
 		}
 		return deleteVerdict{}
 	}
@@ -494,8 +503,23 @@ func classifyDeleteTarget(raw, workDir string) deleteVerdict {
 		if sameOrAncestor(p, wd) {
 			return rejectDelete(raw, p, "the working directory (workspace) or one of its ancestors")
 		}
+		if sameOrAncestor(wd, p) {
+			return rejectInsideWorkspace(raw, p)
+		}
 	}
 	return deleteVerdict{}
+}
+
+// rejectInsideWorkspace 工作区内递归删除一律拦（fb-稚龙-1211 文风大修 P0#2，
+// 2026-12-11 用户拍板 A）：27 批并行生产里 `rm -rf tmp` 删掉过两路并发代理
+// 的草稿（其中一份无快照不可恢复）——递归删除的爆炸半径是整个子树，工作区
+// 内一律改逐文件（非递归 rm 不拦）或 move_file 移出工作区后再清。工作区外
+// 维持放行（合法 temp 清理，见头注刻意偏差）。
+func rejectInsideWorkspace(raw, resolved string) deleteVerdict {
+	return deleteVerdict{reject: true, reason: fmt.Sprintf(
+		"recursive delete inside the workspace (%s) is blocked: parallel agents may hold drafts in that subtree "+
+			"and snapshots cannot cover everything; delete files individually (non-recursive rm) "+
+			"or move the directory out of the workspace first (move_file) if it must go", resolved)}
 }
 
 // posixSameOrAncestor POSIX 命名空间的同目录/祖先判定（纯字符串，不经

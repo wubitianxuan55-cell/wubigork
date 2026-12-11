@@ -169,6 +169,23 @@ func withSubagentReadOnly(ctx context.Context) context.Context {
 	return WithSubagentScope(ctx, SubagentScope{ReadOnly: true})
 }
 
+// receipt_mode=summary 通道（fb-稚龙-1211 文风大修 #10 拍板 B）：完成块恒一行
+// 计数，不展开降级/阻塞/产物细目——并行批量生产的父上下文税；细目落子会话
+// 转录与 subagent_list 面。走 ctx 而非 runSubSession 参数=八处调用点不动签名
+// （与 readonly 同通道先例）。
+type receiptModeKey struct{}
+
+func withReceiptMode(ctx context.Context, mode string) context.Context {
+	return context.WithValue(ctx, receiptModeKey{}, mode)
+}
+
+func receiptModeFromContext(ctx context.Context) string {
+	if v, ok := ctx.Value(receiptModeKey{}).(string); ok {
+		return v
+	}
+	return ""
+}
+
 // SubagentScopeFromContext 读回作用域（无盖=零值+false）。
 func SubagentScopeFromContext(ctx context.Context) (SubagentScope, bool) {
 	if ctx == nil {
@@ -465,6 +482,7 @@ func (t *TaskTool) Schema() json.RawMessage {
   "prompt":{"type":"string","description":"The complete, self-contained task for the subagent. It does not share this conversation's context, so include everything it needs."},
   "description":{"type":"string","description":"A short (3-7 word) description of the delegated task, for display."},
   "run_in_background":{"type":"boolean","description":"Run the subagent asynchronously: returns a reference immediately and keeps working across turns; you'll be notified when it finishes. Use for long, independent sub-tasks you don't need to block on right now."},
+  "receipt_mode":{"type":"string","enum":["full","summary"],"description":"Receipt detail: full (default) carries the completion breakdown; summary keeps the final answer plus a one-line completion tally only — use for parallel batch production to protect the parent's context budget."},
   "engine":{"type":"string","description":"Provider id for per-call model routing (e.g. 'xai'). Supply together with model, or omit both for the default route; must match an authorized route verbatim or the call is rejected with the routes listed."},
   "model":{"type":"string","description":"Model id for per-call model routing. Supply together with engine (or omit both); unauthorized routes are rejected fail-loud (no silent fallback to the parent route)."}
 },
@@ -483,7 +501,7 @@ func (t *TaskTool) ReadOnly() bool { return false }
 // + §7.3 并发委派与「只剩等待就结束回合」（完成注记自动开新回合）；专业收窄面
 // （write_paths/readonly/continue_from）措辞退役。
 func (t *TaskTool) CompactDescription() string {
-	s := fmt.Sprintf("派发自包含子任务给子智能体(独立上下文的通用智能体,工具集与本会话同源,只回最终结果不回过程)。同一消息里并发派发多个独立task,派发后继续自己的活;只剩等待结果时直接结束回合,每个结果完成会自动开新回合送达(并发上限%d路,超限自动排队)。跨轮的长任务加run_in_background立即返回引用稍后收结果", SubagentMaxParallel())
+	s := fmt.Sprintf("派发自包含子任务给子智能体(独立上下文,只回结果)。同消息并发派发多个task,派发后继续干活;只剩等待就结束回合,结果完成自动开新回合送达(并发上限%d路,超限排队)。跨轮长任务加run_in_background返回引用稍后收;receipt_mode=summary完成块只回一行计数(批量生产省父上下文)", SubagentMaxParallel())
 	// 按调用路由的「发现」面（dsh model-selection 蒸馏 P2：授权路由动态
 	// 列给模型，零新增发现工具）。清单空=路由关闭，参数给了一律拒绝。
 	if routes := SubagentRoutes(); len(routes) > 0 {
@@ -492,7 +510,7 @@ func (t *TaskTool) CompactDescription() string {
 	return s
 }
 func (t *TaskTool) CompactSchema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string"},"description":{"type":"string"},"run_in_background":{"type":"boolean"},"engine":{"type":"string"},"model":{"type":"string"}},"required":["prompt"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string"},"description":{"type":"string"},"run_in_background":{"type":"boolean"},"receipt_mode":{"type":"string","enum":["full","summary"]},"engine":{"type":"string"},"model":{"type":"string"}},"required":["prompt"]}`)
 }
 
 // Execute 满足 tool.Tool 接口（无父上下文的直接调用方——技能/测试路径）。
@@ -518,12 +536,24 @@ func (t *TaskTool) ExecuteWithContext(ctx context.Context, tc tool.ToolContext, 
 		Readonly        bool              `json:"readonly,omitempty"`
 		Engine          string            `json:"engine,omitempty"`
 		Model           string            `json:"model,omitempty"`
+		ReceiptMode     string            `json:"receipt_mode,omitempty"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("invalid args: %w", err)
 	}
 	if p.Prompt == "" {
 		return "", fmt.Errorf("prompt is required")
+	}
+	// receipt_mode=summary（fb-稚龙-1211 文风大修 #10 拍板 B）：完成块恒一行
+	// 计数，不展开降级/阻塞/产物细目——并行批量生产的父上下文税；细目落子
+	// 会话转录。经 ctx 带（与 readonly 同通道），八处 runSubSession 调用点
+	// 不动签名。
+	switch p.ReceiptMode {
+	case "", "full":
+	case "summary":
+		ctx = withReceiptMode(ctx, p.ReceiptMode)
+	default:
+		return "", fmt.Errorf("receipt_mode 只支持 full/summary（收到 %q）", p.ReceiptMode)
 	}
 	// 只读形态（2026-11-08 众神殿裁决刀3）：经 ctx 带到 runSubSession——
 	// buildSubRegAt 收窄注册表 + ActiveSchemas 与受限集同源。默认 false =
@@ -1428,8 +1458,12 @@ func (t *TaskTool) runSubSession(ctx context.Context, provOverride provider.LLMP
 		// A11 完成裁决（Reasonix 2.x 蒸馏）+ 首刀 A（pan_1795306273871）：
 		// 完成块**恒附**——有报告对照子会话回执只降不升（compact 一行，非干净
 		// 面展开 full）；无报告不再静默，标 unreported 让父知道「结论未经结构化
-		// 报告背书」。
-		result += childCompletionBlock(sess)
+		// 报告背书」。receipt_mode=summary 恒一行计数（fb-稚龙-1211 #10 拍板 B）。
+		if receiptModeFromContext(ctx) == "summary" {
+			result += childCompletionLine(sess)
+		} else {
+			result += childCompletionBlock(sess)
+		}
 		// V10.12: wrap successful sub-agent results in structured XML tags
 		// so the parent can reliably identify the result. Borrowed from opencode.
 		return wrapTaskResult(result), sess, nil

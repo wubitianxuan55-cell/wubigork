@@ -237,3 +237,46 @@ func TestSubagentNoFinalAnswerHintsShapes(t *testing.T) {
 		t.Fatalf("no signal → no hints, got %q", got)
 	}
 }
+
+// receipt_mode=summary（fb-稚龙-1211 文风大修 #10 拍板 B）：完成块恒一行计数，
+// 降级/阻塞细目不进父上下文；缺省 full 保持展开。
+func TestTaskReceiptModeSummary(t *testing.T) {
+	subReport := `{"status":"blocked","summary":"差一块","blockers":[{"reason":"缺素材"}],"findings":["F1"]}`
+	turns := func(mode string) [][]provider.Chunk {
+		args := `{"prompt":"sub do X"`
+		if mode != "" {
+			args += `,"receipt_mode":"` + mode + `"`
+		}
+		args += `}`
+		return [][]provider.Chunk{
+			{toolCallChunk("c1", "task", args), {Type: provider.ChunkDone}},
+			{toolCallChunk("s1", "complete_subtask", subReport), {Type: provider.ChunkDone}},
+			{{Type: provider.ChunkText, Text: "sub answer"}, {Type: provider.ChunkDone}},
+			{{Type: provider.ChunkText, Text: "done"}, {Type: provider.ChunkDone}},
+		}
+	}
+	newRun := func(mode string) string {
+		rp := newRecordingScripted(turns(mode))
+		reg := tool.NewRegistry()
+		reg.Add(fakeTool{name: "grep", readOnly: true})
+		tt := taskToolForTest(rp, reg)
+		reg.Add(tt)
+		parent := NewSession("PARENT-SYSTEM")
+		a := New(rp, reg, parent, Options{DisableVerify: true}, event.Discard)
+		if _, err := a.Run(context.Background(), "delegate please"); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		return toolResult(a.session, "task")
+	}
+	got := newRun("summary")
+	if !strings.Contains(got, "（summary：细目见子会话转录）") {
+		t.Fatalf("summary 形态完成块必须一行计数，got %q", got)
+	}
+	if strings.Contains(got, "blockers（需父/用户动作解除）") || strings.Contains(got, "降级（宿主只降不升）") {
+		t.Fatalf("summary 不得展开细目，got %q", got)
+	}
+	full := newRun("")
+	if !strings.Contains(full, "blockers（需父/用户动作解除）") {
+		t.Fatalf("缺省 full 必须展开细目，got %q", full)
+	}
+}

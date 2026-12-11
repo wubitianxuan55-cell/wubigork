@@ -450,13 +450,23 @@ func adjudicateCompletion(r completionReport, receipts []receiptPair) (completio
 // 附 compact 完成块，非 complete 时展开」——无报告不再静默，恒标 unreported）。
 // compact 恒一行（并行多子代理的上下文税可控）；full 只在非干净面展开
 // （status≠complete/降级/阻塞/unverified/unresolved），每类 cap 5 条截断。
-func childCompletionBlock(sess *Session) string {
+// completionTallyOf 完成块的公共计数面：compact 一行 + 裁决中间值（block 展
+// 开与 summary 一行两形态共用，fb-稚龙-1211 #10 拍板 B）。ok=false=无报告。
+type completionTally struct {
+	line      string
+	final     completionReport
+	reasons   []string
+	artStates []string
+	ok        bool
+}
+
+func completionTallyOf(sess *Session) completionTally {
 	if sess == nil {
-		return ""
+		return completionTally{}
 	}
 	report, ok := lastCompletionReport(sess.Messages)
 	if !ok {
-		return "\n[completion] unreported — 子代理未提交结构化完成报告；以上为自由文本结论，采信前按需追问核实（产物/风险以报告为准的口径不适用）。"
+		return completionTally{}
 	}
 	receipts := collectReceipts(sess.Messages)
 	final, reasons := adjudicateCompletion(report, receipts)
@@ -473,8 +483,37 @@ func childCompletionBlock(sess *Session) string {
 			satisfied++
 		}
 	}
-	compact := fmt.Sprintf("\n[completion] status=%s criteria=%d/%d backed artifacts=%d（unverified %d）blockers=%d unresolved=%d findings=%d",
+	line := fmt.Sprintf("\n[completion] status=%s criteria=%d/%d backed artifacts=%d（unverified %d）blockers=%d unresolved=%d findings=%d",
 		final.Status, satisfied, len(final.Criteria), len(artStates), unverified, len(final.Blockers), len(final.Unresolved), len(final.Findings))
+	return completionTally{line: line, final: final, reasons: reasons, artStates: artStates, ok: true}
+}
+
+// childCompletionLine 完成块的 summary 形态（receipt_mode=summary）：恒一行
+// 计数，unreported/降级都不展开——并行批量生产的父上下文税可控；细目落子
+// 会话转录。
+func childCompletionLine(sess *Session) string {
+	t := completionTallyOf(sess)
+	if !t.ok {
+		return "\n[completion] unreported（summary：子代理未提交结构化完成报告）"
+	}
+	return t.line + "（summary：细目见子会话转录）"
+}
+
+func childCompletionBlock(sess *Session) string {
+	if sess == nil {
+		return ""
+	}
+	t := completionTallyOf(sess)
+	if !t.ok {
+		return "\n[completion] unreported — 子代理未提交结构化完成报告；以上为自由文本结论，采信前按需追问核实（产物/风险以报告为准的口径不适用）。"
+	}
+	final, reasons, artStates, compact := t.final, t.reasons, t.artStates, t.line
+	unverified := 0
+	for _, s := range artStates {
+		if strings.HasSuffix(s, "[unverified]") {
+			unverified++
+		}
+	}
 	// clean 捷径例外（fb2 fb-1）：有 findings 不算干净——发现是父代理横向对账
 	// 的核心输入，compact 一行只有计数，内容必须展开。
 	clean := final.Status == "complete" && len(reasons) == 0 && len(final.Blockers) == 0 &&

@@ -43,6 +43,8 @@ func TestToolNameMentionsSubsetOfRegistry(t *testing.T) {
 		"complete", "partial", "blocked", "failed",
 		"satisfied", "unsatisfied",
 		"verification", "diff", "files", "review", "manual",
+		// receipt_mode 枚举（task.go：task 回执精简档，fb-稚龙-1211 #10）
+		"summary", "full",
 	} {
 		known[n] = true
 	}

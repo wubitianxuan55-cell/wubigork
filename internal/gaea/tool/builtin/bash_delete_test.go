@@ -65,8 +65,6 @@ func TestGuardRecursiveDeleteAllowsLegit(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	wd := filepath.Join(home, "proj", "ws")
 	allow := []string{
-		"rm -rf ./build",                      // 工作区内子目录
-		"rm -rf " + filepath.Join(wd, "dist"), // 工作区内绝对路径
 		"rm -rf /tmp/gaea-walkthrough",        // temp 清理（工作区外普通递归删除=刻意偏差，放行）
 		"rm file.txt",                         // 非递归
 		"rm -f file.txt",                      // -f 不含 r
@@ -80,6 +78,33 @@ func TestGuardRecursiveDeleteAllowsLegit(t *testing.T) {
 	for _, cmd := range allow {
 		if v := testGuard(t, cmd, wd, false); v.reject {
 			t.Fatalf("应放行 %q，被拒: %s", cmd, v.reason)
+		}
+	}
+}
+
+// 工作区内递归删除一律拦（fb-稚龙-1211 文风大修 P0#2 拍板 A：并行生产里
+// rm -rf tmp 互删过两路代理的草稿）——相对/绝对/find -delete 形态都拒，
+// 非递归与工作区外维持放行。
+func TestGuardRecursiveDeleteInsideWorkspace(t *testing.T) {
+	home, _ := os.UserHomeDir()
+	wd := filepath.Join(home, "proj", "ws")
+	block := []string{
+		"rm -rf tmp",                                    // 相对路径（文风大修事故形态）
+		"rm -rf ./build",                                // 工作区内子目录
+		"rm -rf " + filepath.Join(wd, "dist"),           // 工作区内绝对路径
+		"rm -rf tmp1 tmp2",                              // 多目标
+		"find " + filepath.Join(wd, "tmp") + " -delete", // find -delete 起点在工作区内
+	}
+	// 诚实边界：`cd scripts && rm -rf ../tmp` 这类链式 cd 后的相对目标，静态
+	// 分类仍按原始 cmd.Dir 解析（../tmp → /home/u/tmp = 工作区外）——cd 跟踪
+	// 不在 guard 面内（头注「静态分类非 OS 沙箱」同源）。
+	for _, cmd := range block {
+		v := testGuard(t, cmd, wd, false)
+		if !v.reject {
+			t.Fatalf("工作区内递归删除应拦: %s", cmd)
+		}
+		if !strings.Contains(v.reason, "parallel agents") {
+			t.Fatalf("拒绝理由必须带出路与事故背景: %s", v.reason)
 		}
 	}
 }
@@ -114,10 +139,17 @@ func TestGuardRecursiveDeletePowerShell(t *testing.T) {
 			t.Fatalf("PS 应拒绝: %s", cmd)
 		}
 	}
+	// 工作区内递归删除（拍板 A）：PS 形态同样拦。
+	for _, cmd := range []string{
+		"Remove-Item -Recurse -Force .\\build",        // 工作区内相对
+		"Remove-Item -Recurse C:\\Users\\u\\ws\\dist", // 工作区内绝对
+	} {
+		if v := testGuard(t, cmd, wd, true); !v.reject || !strings.Contains(v.reason, "parallel agents") {
+			t.Fatalf("PS 工作区内递归删除应拦: %s（%+v）", cmd, v)
+		}
+	}
 	allow := []string{
-		"Remove-Item -Recurse -Force .\\build",        // 工作区内
-		"Remove-Item -Recurse C:\\Users\\u\\ws\\dist", // 工作区内
-		"Get-ChildItem -Recurse",                      // 非删除
+		"Get-ChildItem -Recurse", // 非删除
 	}
 	for _, cmd := range allow {
 		if v := testGuard(t, cmd, wd, true); v.reject {
@@ -174,10 +206,18 @@ func TestGuardRecursiveDeleteWrappers(t *testing.T) {
 			t.Fatalf("应拒: %s", cmd)
 		}
 	}
+	// 工作区内递归删除（拍板 A）：包装解包照常工作，解出来仍拦。
+	reject2 := []string{
+		"sudo rm -rf ./build",          // sudo 但目标在工作区内
+		"env TMPDIR=/x rm -rf ./build", // env 带赋值，目标在工作区内
+	}
+	for _, cmd := range reject2 {
+		if v := testGuard(t, cmd, wd, false); !v.reject || !strings.Contains(v.reason, "parallel agents") {
+			t.Fatalf("工作区内递归删除应拦: %s（%+v）", cmd, v)
+		}
+	}
 	allow := []string{
-		"echo rm -rf file",    // 无关基座不放删除语义（上游 default 分支）
-		"sudo rm -rf ./build", // sudo 但目标合法
-		"env TMPDIR=/x rm -rf ./build",
+		"echo rm -rf file", // 无关基座不放删除语义（上游 default 分支）
 	}
 	for _, cmd := range allow {
 		if v := testGuard(t, cmd, wd, false); v.reject {
@@ -200,11 +240,19 @@ func TestGuardRecursiveDeleteFindExecAndOptions(t *testing.T) {
 			t.Fatalf("应拒: %s", cmd)
 		}
 	}
+	// 工作区内递归删除（拍板 A）：-- 后目标/组合短旗标/长旗标缩写形态照常分类，
+	// 分类完仍拦。
+	for _, cmd := range []string{
+		"rm -rf -- /home/u/ws/build", // -- 后目标照常分类
+		"rm -rfv ./build",            // 组合短旗标含已知字符
+		"rm --rec ./build",           // 长旗标前缀缩写（上游 HasPrefix 口径）
+	} {
+		if v := testGuard(t, cmd, wd, false); !v.reject || !strings.Contains(v.reason, "parallel agents") {
+			t.Fatalf("工作区内递归删除应拦: %s（%+v）", cmd, v)
+		}
+	}
 	allow := []string{
 		"find /home/u/ws/logs -exec rm {} ;", // -exec 非递归 rm
-		"rm -rf -- /home/u/ws/build",         // -- 后目标照常分类
-		"rm -rfv ./build",                    // 组合短旗标含已知字符
-		"rm --rec ./build",                   // 长旗标前缀缩写（上游 HasPrefix 口径）
 	}
 	for _, cmd := range allow {
 		if v := testGuard(t, cmd, wd, false); v.reject {
@@ -228,13 +276,16 @@ func TestGuardRecursiveDeletePowerShellV11(t *testing.T) {
 		}
 	}
 	allow := []string{
-		"Remove-Item -Recurse:$false -Path C:\\Users",             // 显式关递归（v1 会误伤）
-		"Remove-Item -Confirm:SilentlyContinue -Recurse .\\build", // 内联取值+合法目标
+		"Remove-Item -Recurse:$false -Path C:\\Users", // 显式关递归（v1 会误伤）
 	}
 	for _, cmd := range allow {
 		if v := testGuard(t, cmd, wd, true); v.reject {
 			t.Fatalf("PS 应放行 %q: %s", cmd, v.reason)
 		}
+	}
+	// 工作区内递归删除（拍板 A）：内联取值+合法目标形态同样拦（.\\build 在 ws 内）。
+	if v := testGuard(t, "Remove-Item -Confirm:SilentlyContinue -Recurse .\\build", wd, true); !v.reject || !strings.Contains(v.reason, "parallel agents") {
+		t.Fatalf("PS 工作区内递归删除应拦，got %+v", v)
 	}
 }
 
