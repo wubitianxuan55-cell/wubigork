@@ -119,7 +119,11 @@ func measureWenxueFace(t *testing.T) toolFaceView {
 // 2026-12-10 抬 50→51：fb-wenxue-1210 反馈批 #10 新增 wenxue_briefing 开场
 // 快照（实测批量生产开场 13+ 次零散小读，一次调用省一半装配调用）；只读面
 // 独立参数（timelineTail/statusMax），实测 13614 字符仍在字符预算内。
-var wenxueFaceBudget = officeFaceBudgetEntry{Tools: 51, Chars: 13750}
+//
+// 2026-12-11 抬 51→52 / 13750→14250：fb2 批 fb-2 新增 wenxue_final_sync 批量
+// 定稿对齐（100 章全量定稿被迫 bash 脚本绕过工具层=绕过域闸/门禁/体检面）；
+// preview/confirm 双面+numbers 限章，独立参数面不并进 final_write。
+var wenxueFaceBudget = officeFaceBudgetEntry{Tools: 52, Chars: 14250}
 
 // TestWenxueToolFaceBudget 防回胖守卫：模型实见的工具面不得超预算；deny 名单
 // 里的名字（含 boot 直注册面）不得出现在模型实见面。

@@ -45,7 +45,7 @@ func (grepTool) Schema() json.RawMessage {
 "properties":{
   "pattern":{"type":"string","description":"Regular expression to search for"},
   "path":{"type":"string","description":"File or directory to search (default \".\" — the working directory)"},
-  "include":{"type":"string","description":"Glob to filter files by name, e.g. \"*.go\""},
+  "include":{"type":"string","description":"Filter: filename glob without separator (\"*.go\"); with separator = slash path relative to search root — end with / for a whole directory (\"章节/\" matches all files under it), otherwise exact relative glob"},
   "max_results":{"type":"integer","description":"Maximum number of matching lines to return (default 200, cap 1000)","minimum":1},
   "offset":{"type":"integer","description":"Skip the first N matches (unvalidated continuation; prefer the cursor token)","minimum":0},
   "cursor":{"type":"string","description":"Self-validating continuation token from the head line (re-run with cursor=...). Fails with a conflict if the tree changed since the previous page — then re-run from the start without cursor"}
@@ -159,6 +159,8 @@ func (g grepTool) Execute(ctx context.Context, args json.RawMessage) (string, er
 	gaps := 0       // D5 跳过缺口（没看到：不可读文件/目录、超长行截断）——
 	// 「没看到」与「选择不看」（噪声/围栏/include/二进制）分开记账：缺口在
 	// 则本页覆盖是下界，续读指引不发（dsh-ops 蒸馏 D5，2026-11-10）。
+	scanned := 0         // 实际进入 pattern 扫描的文件数（fb2 fb-6：区分「零扫描」与「扫了无命中」）
+	includeFiltered := 0 // 被 include 滤掉的文件数（此前静默——滤空时回执与真无命中不可区分）
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			gaps++ // unreadable dir/file — 如实记缺口，不再静默
@@ -195,8 +197,10 @@ func (g grepTool) Execute(ctx context.Context, args json.RawMessage) (string, er
 			return nil
 		}
 		if p.Include != "" && !grepIncludeMatch(p.Include, root, path) {
+			includeFiltered++
 			return nil
 		}
+		scanned++
 		// A1'：skip 在文件中间耗尽时同文件剩余命中接着发射（单遍 skip+emit，
 		// 页边界不错切）。D2：候选文件喂双快照（边界前 prefix+walk，边后仅
 		// walk）——越界身份（Info 失败）跳过不中断。
@@ -245,7 +249,13 @@ func (g grepTool) Execute(ctx context.Context, args json.RawMessage) (string, er
 	// D5 取消诚实：被取消的部分扫描不得伪装成完整「无命中」——旧实现预取消
 	// ctx 走到 ``(no matches ...)`` 是假完备。
 	if total == 0 && fenced == 0 && sessionFed == 0 && gaps == 0 && !cancelled {
-		return fmt.Sprintf("(no matches for %q under %s)", p.Pattern, filepath.ToSlash(root)), nil
+		// 零结果诚实分型（fb2 fb-6）：include 滤空（0 文件被扫描，模式根本没跑）
+		// 与扫完无命中必须可区分——《孺子帝》实弹 include="章节/" 滤空被当成
+		// 「正文无此词」，误导大纲规划。
+		if includeFiltered > 0 && scanned == 0 {
+			return fmt.Sprintf("(no matches for %q under %s) — include=%q filtered out ALL %d files, pattern never ran; 目录过滤请以 / 结尾（如 \"章节/\"），文件名用 glob（如 \"*.go\"），或去掉 include 全局搜", p.Pattern, filepath.ToSlash(root), p.Include, includeFiltered), nil
+		}
+		return fmt.Sprintf("(no matches for %q under %s; %d files scanned)", p.Pattern, filepath.ToSlash(root), scanned), nil
 	}
 	// 头部行：游标续页指引与围栏/缺口记账共用一行，前置。matchedTotal 语义
 	// 如实：扫描在预算帽提前止步时 total 是「至少」，不给伪造总数。
@@ -354,9 +364,12 @@ func grepFile(ctx context.Context, re *regexp.Regexp, path string, skip *int, bu
 	return n, nil
 }
 
-// grepIncludeMatch reports whether path passes the include glob. A glob
+// grepIncludeMatch reports whether path passes the include filter. A glob
 // without a separator matches the file's base name ("*.go"); one with a
-// separator matches the slash path relative to the search root ("cmd/**").
+// separator matches the slash path relative to the search root — ending
+// with "/" means "everything under this directory" by prefix (fb2 fb-6：
+// "章节/" 此前按整路径 glob，尾空段永不命中 → 静默零扫描），否则为整
+// 相对路径 glob。
 func grepIncludeMatch(include, root, path string) bool {
 	if !strings.ContainsAny(include, "/\\") {
 		ok, err := filepath.Match(include, filepath.Base(path))
@@ -366,6 +379,11 @@ func grepIncludeMatch(include, root, path string) bool {
 	if err != nil {
 		return false
 	}
-	ok, err := filepath.Match(filepath.ToSlash(include), filepath.ToSlash(rel))
+	relS := filepath.ToSlash(rel)
+	pat := filepath.ToSlash(include)
+	if strings.HasSuffix(pat, "/") {
+		return strings.HasPrefix(relS, pat)
+	}
+	ok, err := filepath.Match(pat, relS)
 	return err == nil && ok
 }

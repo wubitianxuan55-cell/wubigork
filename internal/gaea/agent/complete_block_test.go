@@ -107,3 +107,16 @@ func TestDualSendMessageDirection(t *testing.T) {
 		t.Fatalf("带 agent_id 不得落回向上版：%v", downErr)
 	}
 }
+
+func TestCompletionBlockFindingsStructured(t *testing.T) {
+	// fb2 fb-1：findings 结构化字段（原 [findings] 自由文本行固化）——计数进
+	// compact 行、内容在展开面（有 findings 不走干净面捷径，父代理要看到内容）。
+	report := `{"status":"complete","summary":"写了第80章","findings":["大纲时距「十四年」应为四年","工钱「原封未花」与49章原文冲突"]}`
+	sess := sessWithMessages(asstToolCall("complete_subtask", report), cbToolResult("ccomplete_subtask", "accepted"))
+	out := childCompletionBlock(sess)
+	for _, want := range []string{"findings=2", "findings（关键发现）", "应为四年", "原文冲突"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("findings 展开缺 %q：%s", want, out)
+		}
+	}
+}

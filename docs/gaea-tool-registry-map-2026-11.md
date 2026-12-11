@@ -117,11 +117,12 @@
 | `wenxue_character_write` | extra-app | work | write | none | 落盘内容与回执一致；已存在即拒（overwrite 显式）；自动补首行一级标题 |
 | `wenxue_final_list` | extra-app | work | read | none | 清单与定稿目录实况一致（发布稿域，非草稿） |
 | `wenxue_final_read` | extra-app | work | read | none | 内容与目标定稿一致 |
+| `wenxue_final_sync` | extra-app | work | write | none | 同步以预览清单为准：confirm=false 只出 added/synced/same/extraFinal 四类清单不写盘，confirm=true 才按清单覆盖漂移定稿/补缺章（以章节版为准）；孤儿只列不删 |
 | `wenxue_final_write` | extra-app | work | write | none | 落盘内容与回执一致；仅定稿目录内（域隔离）；overwrite 显式闸；min_hanzi 显式门禁；回执附内联体检（quality 仅提示非阻断） |
 | `wenxue_quality_check` | extra-app | work | read | none | 体检分组与文件实况一致（章节编号/角色卡缺节/时间线锚/设定空文档/孤儿候选；仅非空携带） |
 | `wenxue_stats` | extra-app | work | read | none | 统计快照与工作区实况一致（字数/文件计数/最近修改） |
 | `wenxue_style_report` | extra-app | work | read | none | 指标与文本实况一致（确定性口径）；基线差值=当前汇总−基线 |
-| `wenxue_timeline_append` | extra-app | work | write | none | 追加行落盘（O_APPEND）；缺文件自动建；回执含落点 |
+| `wenxue_timeline_append` | extra-app | work | write | none | 落盘行按章号锚稳定排序（fb2：并行追加不再按完成序；结构行原位、历史无前缀行兼容）；缺文件自动建；回执含落点 |
 | `wenxue_timeline_read` | extra-app | work | read | none | 事件清单与时间线文件实况一致（章节序） |
 | `write_file` | builtin-workspace | work | write | agent-write | 落盘后文件含 AfterSummary；快照可回滚；expected_revision CAS 可选（dsh-ops 蒸馏） |
 | `xlsx_apply` | extra-app | work | write | office-journal | 公式重算零错误+引用级声明比对；落盘前整文件基线快照+证据卡（P1a 升 agent 工具） |

@@ -64,6 +64,7 @@ type completionReport struct {
 	Summary    string                `json:"summary"`
 	Criteria   []completionCriterion `json:"acceptance_criteria,omitempty"`
 	Artifacts  []completionArtifact  `json:"artifacts,omitempty"`
+	Findings   []string              `json:"findings,omitempty"` // fb2 fb-1：关键发现结构化（原 [findings] 自由文本行固化，供父代理横向对账多份回执）
 	Blockers   []completionBlocker   `json:"blockers,omitempty"`
 	Unresolved []string              `json:"unresolved,omitempty"`
 }
@@ -116,11 +117,11 @@ type completeSubtaskTool struct{}
 func (completeSubtaskTool) Name() string { return completeSubtaskName }
 
 func (completeSubtaskTool) Description() string {
-	return "Submit the structured completion report for this sub-task: status (complete/partial/blocked/failed), a summary, acceptance_criteria — each with a status and evidence the host can verify from this session's own receipts (verification=cited command actually ran successfully here; diff=cited paths actually written; files=cited paths read or written; review/manual are never self-certifying) — plus artifacts (deliverables produced this run; the host marks each verified only when a successful write/produce receipt covers it) and blockers (structured: what blocks you and what you need from the parent to unblock; do NOT rename unresolved entries as blockers). The host lowers any claim its receipts do not back; nothing is raised. Submitting always succeeds."
+	return "Submit the structured completion report for this sub-task: status (complete/partial/blocked/failed), a summary, acceptance_criteria — each with a status and evidence the host can verify from this session's own receipts (verification=cited command actually ran successfully here; diff=cited paths actually written; files=cited paths read or written; review/manual are never self-certifying) — plus artifacts (deliverables produced this run; the host marks each verified only when a successful write/produce receipt covers it), findings (key discoveries worth surfacing to the parent: fact conflicts, numeric inconsistencies, unexpected risks) and blockers (structured: what blocks you and what you need from the parent to unblock; do NOT rename unresolved entries as blockers). The host lowers any claim its receipts do not back; nothing is raised. Submitting always succeeds."
 }
 
 func (completeSubtaskTool) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"status":{"type":"string","enum":["complete","partial","blocked","failed"],"description":"Your claim about the run."},"summary":{"type":"string","description":"What was done, in a few sentences."},"acceptance_criteria":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["satisfied","unsatisfied"]},"evidence":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string","enum":["verification","diff","files","review","manual"]},"summary":{"type":"string"},"command":{"type":"string","description":"For verification: the command that proves it (must have run successfully in this session)."},"paths":{"type":"array","items":{"type":"string"},"description":"For diff/files: the paths that prove it."}}}}}},"artifacts":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string","description":"交付物路径（文件优先绝对/工作区相对原样）"},"note":{"type":"string","description":"一句话说明该产物是什么"}},"required":["path"]},"description":"本次产出的交付物清单（独立于 acceptance_criteria.evidence——evidence 证判据，artifacts 列产物）。宿主按会话回执核验：有成功落盘记录=verified，无=unverified。"},"blockers":{"type":"array","items":{"type":"object","properties":{"reason":{"type":"string","description":"被什么阻塞（一句话）"},"needed_from_parent":{"type":"string","description":"解除需要父代理/用户提供的动作或输入"}},"required":["reason"]},"description":"结构化阻塞：需要父代理或用户动作才能解除的卡点（与 unresolved 分立——后者是已知缺口/后续跟进，勿混用）。"},"unresolved":{"type":"array","items":{"type":"string"},"description":"Known gaps or follow-ups."}},"required":["status","summary"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"status":{"type":"string","enum":["complete","partial","blocked","failed"],"description":"Your claim about the run."},"summary":{"type":"string","description":"What was done, in a few sentences."},"acceptance_criteria":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["satisfied","unsatisfied"]},"evidence":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string","enum":["verification","diff","files","review","manual"]},"summary":{"type":"string"},"command":{"type":"string","description":"For verification: the command that proves it (must have run successfully in this session)."},"paths":{"type":"array","items":{"type":"string"},"description":"For diff/files: the paths that prove it."}}}}}},"artifacts":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string","description":"交付物路径（文件优先绝对/工作区相对原样）"},"note":{"type":"string","description":"一句话说明该产物是什么"}},"required":["path"]},"description":"本次产出的交付物清单（独立于 acceptance_criteria.evidence——evidence 证判据，artifacts 列产物）。宿主按会话回执核验：有成功落盘记录=verified，无=unverified。"},"blockers":{"type":"array","items":{"type":"object","properties":{"reason":{"type":"string","description":"被什么阻塞（一句话）"},"needed_from_parent":{"type":"string","description":"解除需要父代理/用户提供的动作或输入"}},"required":["reason"]},"description":"结构化阻塞：需要父代理或用户动作才能解除的卡点（与 unresolved 分立——后者是已知缺口/后续跟进，勿混用）。"},"unresolved":{"type":"array","items":{"type":"string"},"description":"Known gaps or follow-ups."},"findings":{"type":"array","items":{"type":"string"},"description":"关键发现（每条一句话：大纲/前文的事实冲突、数字口径错、意外风险——供父代理横向对账多份回执；无则省略）。"}},"required":["status","summary"]}`)
 }
 
 func (completeSubtaskTool) ReadOnly() bool { return true }
@@ -411,10 +412,12 @@ func childCompletionBlock(sess *Session) string {
 			satisfied++
 		}
 	}
-	compact := fmt.Sprintf("\n[completion] status=%s criteria=%d/%d backed artifacts=%d（unverified %d）blockers=%d unresolved=%d",
-		final.Status, satisfied, len(final.Criteria), len(artStates), unverified, len(final.Blockers), len(final.Unresolved))
+	compact := fmt.Sprintf("\n[completion] status=%s criteria=%d/%d backed artifacts=%d（unverified %d）blockers=%d unresolved=%d findings=%d",
+		final.Status, satisfied, len(final.Criteria), len(artStates), unverified, len(final.Blockers), len(final.Unresolved), len(final.Findings))
+	// clean 捷径例外（fb2 fb-1）：有 findings 不算干净——发现是父代理横向对账
+	// 的核心输入，compact 一行只有计数，内容必须展开。
 	clean := final.Status == "complete" && len(reasons) == 0 && len(final.Blockers) == 0 &&
-		unverified == 0 && len(final.Unresolved) == 0
+		unverified == 0 && len(final.Unresolved) == 0 && len(final.Findings) == 0
 	if clean {
 		return compact + " — 全部判据有回执支撑。"
 	}
@@ -462,6 +465,18 @@ func childCompletionBlock(sess *Session) string {
 				break
 			}
 			fmt.Fprintf(&b, "\n    - %s", u)
+		}
+	}
+	if len(final.Findings) > 0 {
+		// findings 结构化展开（fb2 fb-1）：原 [findings] 自由文本行固化进报告体
+		// 后，父侧完成块照常带出（《稚龙》实弹靠它逮住大纲时距算术错）。
+		b.WriteString("\n  findings（关键发现）：")
+		for i, f := range final.Findings {
+			if i >= 5 {
+				fmt.Fprintf(&b, "\n    …等 %d 条", len(final.Findings)-i)
+				break
+			}
+			fmt.Fprintf(&b, "\n    - %s", f)
 		}
 	}
 	return b.String()

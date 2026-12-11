@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -91,6 +92,7 @@ func wenxueExtraTools(a *App) []tool.Tool {
 		wenxueFinalListTool(),
 		wenxueFinalReadTool(),
 		wenxueFinalWriteTool(),
+		wenxueFinalSyncTool(),
 		wenxueChapterDeliverTool(),
 		wenxueBookBuildTool(a),
 	}
@@ -1595,16 +1597,18 @@ func wenxueTimelineAppendTool() *wenxueTool {
 				}
 			}
 			line += text + "\n"
-			f, err := os.OpenFile(abs, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-			if err != nil {
-				return "", err
-			}
-			_, werr := f.WriteString(line)
-			_ = f.Close()
+			// 排序插入（fb2 fb-3：多代理并行追加按完成序落盘，每批被迫脚本重排）：
+			// 锁内「读-按章号稳定排序-重写」，新行归位到章序位置；结构行（标题/
+			// 空行）原位保留，历史无前缀行按锚参与排序（读侧 wenxueTimelineEntries
+			// 本就按 Chapter 升序——文件物理序自此与读侧语义一致）。
+			wenxueTimelineWriteMu.Lock()
+			existing, _ := os.ReadFile(abs)
+			werr := os.WriteFile(abs, []byte(wenxueTimelineSortedInsert(string(existing), line)), 0o644)
+			wenxueTimelineWriteMu.Unlock()
 			if werr != nil {
 				return "", werr
 			}
-			out := map[string]any{"appended": strings.TrimRight(line, "\n"), "file": rel}
+			out := map[string]any{"appended": strings.TrimRight(line, "\n"), "file": rel, "sorted": true}
 			if in.Chapter == 0 {
 				// 非章节事件（如全书纲要注意）合法保留弹性，但章节事件缺锚会
 				// 在按章排序时失位——回执提示而非强制必填（众神殿首刀裁决）。
@@ -1613,6 +1617,44 @@ func wenxueTimelineAppendTool() *wenxueTool {
 			return wenxueJSON(out)
 		},
 	}
+}
+
+// wenxueTimelineWriteMu 时间线写串行化（fb2 fb-3）：并行子代理各自 append 时
+// 「读-排序-重写」必须互斥防丢行。单进程内全部工具调用共享本锁（写侧唯一入口
+// 是本工具）。
+var wenxueTimelineWriteMu sync.Mutex
+
+// wenxueTimelineSortedInsert 新行按章号锚稳定排序插入既有时间线内容：
+// 结构行（空行/# 标题）保持原位；条目行按 wenxueAnchorNumber 升序稳定排序
+// （无锚行 Chapter=0 沉首、同键保持原序——与读侧排序键一致）。历史无前缀行
+// 兼容（解析器 TrimLeft 前缀，锚照提）。existing 为空 = 新文件单行。
+func wenxueTimelineSortedInsert(existing, newLine string) string {
+	raw := strings.Split(strings.TrimRight(existing, "\n"), "\n")
+	isEntry := func(l string) bool {
+		t := strings.TrimSpace(l)
+		return t != "" && !strings.HasPrefix(t, "#")
+	}
+	first, last := -1, -1
+	for i, l := range raw {
+		if isEntry(l) {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first < 0 {
+		// 纯结构文件（只有标题/空行）：条目追加在末尾。
+		return strings.TrimRight(existing, "\n") + "\n" + newLine
+	}
+	out := append([]string{}, raw[:first]...)
+	entries := append(append([]string{}, raw[first:last+1]...), strings.TrimRight(newLine, "\n"))
+	sort.SliceStable(entries, func(i, j int) bool {
+		return wenxueAnchorNumber(entries[i]) < wenxueAnchorNumber(entries[j])
+	})
+	out = append(out, entries...)
+	out = append(out, raw[last+1:]...)
+	return strings.TrimRight(strings.Join(out, "\n"), "\n") + "\n"
 }
 
 // ── 统计族 ──────────────────────────────────────────────────────
@@ -1893,6 +1935,144 @@ func wenxueFinalWriteTool() *wenxueTool {
 	}
 }
 
+// wenxueFinalSyncTool 批量定稿对齐（fb2 fb-2：100 章全量定稿被迫 bash 脚本绕过
+// 工具层 = 绕过域闸/门禁/体检面）。预览先行：缺省 confirm=false 只出清单不写盘，
+// confirm=true 才按清单覆盖漂移定稿/补缺章。以章节版为准；孤儿定稿只列不删。
+func wenxueFinalSyncTool() *wenxueTool {
+	return &wenxueTool{
+		name:     "wenxue_final_sync",
+		desc:     "批量对齐 章节/→定稿/（全书定稿或批量修订后的同步专用；单章定稿仍走 wenxue_final_write）。按章号配对出四类清单：added=定稿缺章、synced=内容漂移（以章节版为准）、same=已一致、extraFinal=定稿孤儿（只列不删）。缺省只预览（confirm=false 不写盘）；confirm=true 才实际写。同步后建议跑 wenxue_quality_check 终检。",
+		schema:   `{"type":"object","properties":{"confirm":{"type":"boolean","description":"传 true 才实际写盘；缺省 false=只预览清单"},"numbers":{"type":"array","items":{"type":"integer"},"description":"限定章号列表（缺省=全部章节）"}},"additionalProperties":false}`,
+		readOnly: false,
+		run: func(args json.RawMessage) (string, error) {
+			var in struct {
+				Confirm bool  `json:"confirm"`
+				Numbers []int `json:"numbers"`
+			}
+			if err := json.Unmarshal(args, &in); err != nil {
+				return "", err
+			}
+			filter := map[int]bool{}
+			for _, n := range in.Numbers {
+				if n > 0 {
+					filter[n] = true
+				}
+			}
+			want := func(n int) bool { return len(filter) == 0 || filter[n] }
+			root := wenxueWorkspace()
+			finalDir := wenxueFindDir(root, "final")
+			if finalDir == "" {
+				return "", fmt.Errorf("定稿目录不存在（约定名 %s）——先建目录或用 wenxue_final_write 落首章", strings.Join(wenxueDirCandidates(root, "final"), "/"))
+			}
+			chapters := wenxueListChapters(root)
+			finalNum := wenxueFinalByNum(root)
+			type planItem struct {
+				num     int
+				chPath  string
+				fRel    string
+				chWords int
+			}
+			var added, synced []planItem
+			var sameNums []int
+			var fails []map[string]any
+			var extraFinal []string
+			isChapter := map[int]wenxueChapterMeta{}
+			for _, c := range chapters {
+				if c.Number > 0 {
+					isChapter[c.Number] = c
+				}
+			}
+			for _, c := range chapters {
+				if c.Number <= 0 || !want(c.Number) {
+					continue
+				}
+				fRel, ok := finalNum[c.Number]
+				if !ok {
+					// 补缺目标名按定稿域既有风格生成（中文序号段书沿用同款）；
+					// 章节清单的 Title 已含「第X章」段，命名前剥掉防重复拼接。
+					var finals []string
+					for _, p := range finalNum {
+						finals = append(finals, p)
+					}
+					bare := strings.TrimSpace(wenxueChapterTitleTrimRe.ReplaceAllString(c.Title, ""))
+					fRel = finalDir + "/" + wenxueNewChapterFilename(finals, c.Number, bare) + ".md"
+					added = append(added, planItem{num: c.Number, chPath: c.Path, fRel: fRel})
+					continue
+				}
+				chBody, _, e1 := wenxueReadBody(root, c.Path)
+				fBody, _, e2 := wenxueReadBody(root, fRel)
+				if e1 != nil || e2 != nil {
+					fails = append(fails, map[string]any{"number": c.Number, "chapter": c.Path, "final": fRel,
+						"error": "读取失败（章节或定稿任一侧）"})
+					continue
+				}
+				if strings.TrimSpace(chBody) == strings.TrimSpace(fBody) {
+					sameNums = append(sameNums, c.Number)
+					continue
+				}
+				synced = append(synced, planItem{num: c.Number, chPath: c.Path, fRel: fRel})
+			}
+			for num, fRel := range finalNum {
+				if _, ok := isChapter[num]; !ok && want(num) {
+					extraFinal = append(extraFinal, fRel)
+				}
+			}
+			capList := func(items []planItem) []map[string]any {
+				out := make([]map[string]any, 0, len(items))
+				for i, p := range items {
+					if i >= 40 {
+						out = append(out, map[string]any{"note": fmt.Sprintf("…等共 %d 项", len(items))})
+						break
+					}
+					out = append(out, map[string]any{"number": p.num, "chapter": p.chPath, "final": p.fRel})
+				}
+				return out
+			}
+			out := map[string]any{
+				"confirm":    in.Confirm,
+				"added":      capList(added),
+				"synced":     capList(synced),
+				"same":       sameNums,
+				"extraFinal": extraFinal,
+				"fails":      fails,
+				"counts":     map[string]int{"added": len(added), "synced": len(synced), "same": len(sameNums), "extraFinal": len(extraFinal), "fail": len(fails)},
+			}
+			if in.Confirm {
+				written, writeFails := 0, 0
+				for _, group := range [][]planItem{added, synced} {
+					for _, p := range group {
+						body, _, err := wenxueReadBody(root, p.chPath)
+						if err != nil {
+							writeFails++
+							continue
+						}
+						abs, err := wspath.ResolveRelWithin(root, p.fRel)
+						if err != nil {
+							writeFails++
+							continue
+						}
+						if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+							writeFails++
+							continue
+						}
+						if err := os.WriteFile(abs, []byte(body), 0o644); err != nil {
+							writeFails++
+							continue
+						}
+						written++
+					}
+				}
+				out["written"] = written
+				out["writeFails"] = writeFails
+				out["hint"] = "同步完成：建议跑一次 wenxue_quality_check 终检（定稿漂移组应清零；定稿域体检仍以质检为准）"
+			} else {
+				out["hint"] = "预览清单（未写盘）：核对无误后传 confirm=true 执行；漂移章以章节版为准覆盖定稿"
+			}
+			return wenxueJSON(out)
+		},
+	}
+}
+
 func wenxueChapterDeliverTool() *wenxueTool {
 	return &wenxueTool{
 		name:     "wenxue_chapter_deliver",
@@ -2040,6 +2220,10 @@ func sanitizeFileName(name string) string {
 // wenxueCnOrdinalNameRe 既有章节文件名带中文序号段的风格（051-第五十一章 哑钟.md）。
 var wenxueCnOrdinalNameRe = regexp.MustCompile(`^\d+-第[零一二三四五六七八九十百千两]+章`)
 
+// wenxueChapterTitleTrimRe 剥标题里已有的「第X章」段（final_sync 补缺命名防
+// 重复拼接：章节清单 Title="第三章 备嫁" → 命名用 "备嫁"）。
+var wenxueChapterTitleTrimRe = regexp.MustCompile(`^第[零一二三四五六七八九十百千两0-9]+章[\s·:：_-]*`)
+
 // wenxueNewChapterFilename 新章自动命名（fb-wenxue-1210 #3）：既有书文件名
 // 带「第X章」中文序号段时沿用同款（051-第五十一章 哑钟.md），避免自动命名
 // 与全书既有风格断裂、每章被迫手工 mv 改名。章号非法/无既有样本 → 回落
@@ -2075,6 +2259,32 @@ func wenxueYearList(m map[int]bool) string {
 	return strings.Join(parts, "、")
 }
 
+// wenxueFinalByNum 定稿目录章号→相对路径映射（质检第⑦组与 wenxue_final_sync
+// 共用配对面）：只认 .md 且 stem 前导数字可解析的定稿文件。
+func wenxueFinalByNum(root string) map[int]string {
+	m := map[int]string{}
+	finalDir := wenxueFindDir(root, "final")
+	if finalDir == "" {
+		return m
+	}
+	abs, err := wspath.ResolveRelWithin(root, finalDir)
+	if err != nil {
+		return m
+	}
+	entries, _ := os.ReadDir(abs)
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".md") {
+			continue
+		}
+		num, _, ok := wenxueStemNumber(strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())))
+		if !ok || num <= 0 {
+			continue
+		}
+		m[num] = filepath.ToSlash(filepath.Join(finalDir, e.Name()))
+	}
+	return m
+}
+
 // ── 质检族（2026-11-17 审查批8 开工，原挂池项）────────────────────────
 // 全书确定性体检（零 LLM）：按图文 md 工作区约定全新自建——不背 novelgate
 // 的 JSON 项目数据模型（随小说板退役删除）。分组回执仅非空携带（窄告警
@@ -2105,13 +2315,18 @@ func wenxueQualityCheckTool() *wenxueTool {
 	const name = "wenxue_quality_check"
 	return &wenxueTool{
 		name:     name,
-		desc:     "全书确定性体检（零 LLM）：章节编号连续性（跳号/重号/未编号）、角色卡六节完整性、时间线未锚与中文序号行、设定空文档/无标题、孤儿候选目录、序号风格一致性（文件名/正文标题 章·序号 阿拉伯vs中文 混排）、定稿↔章节漂移（章节较定稿新/定稿孤儿）；分组回执仅非空携带，items 封顶 8。",
+		desc:     "全书确定性体检（零 LLM）：章节编号连续性（跳号/重号/未编号）、角色卡六节完整性、时间线未锚/中文序号/前缀混用、设定空文档/无标题、孤儿候选目录、序号风格一致性、定稿↔章节漂移、时间口径（正文↔时间线年份对账/相邻章倒退）；回执 groupsChecked 恒列全部已检组、groups 仅非空携带，items 封顶 8。",
 		schema:   `{"type":"object","properties":{},"additionalProperties":false}`,
 		readOnly: true,
 		run: func(args json.RawMessage) (string, error) {
 			root := wenxueWorkspace()
 			var groups []wenxueQualityGroup
+			var groupsChecked []string
 			add := func(gName, severity string, items []wenxueQualityItem) {
+				// 组可见性（fb2 fb-5）：回执恒带全部已检组名（groupsChecked）——
+				// groups 仅非空携带的设计让「组缺失」（如定稿目录不在位整组跳过）
+				// 与「全绿」不可区分，质检绿灯制造虚假安全感。
+				groupsChecked = append(groupsChecked, gName)
 				if len(items) == 0 {
 					return
 				}
@@ -2188,12 +2403,44 @@ func wenxueQualityCheckTool() *wenxueTool {
 			// 3) 时间线：未锚/中文序号行（机器不可排序；回写纪律=阿拉伯数字）。
 			{
 				var items []wenxueQualityItem
-				for _, e := range wenxueTimelineEntries(root) {
+				entries := wenxueTimelineEntries(root)
+				for _, e := range entries {
 					if e.Chapter == 0 {
 						items = append(items, wenxueQualityItem{
 							Path:    fmt.Sprintf("%s:%d", e.File, e.Line),
 							Message: "未锚/中文序号事件行（第N章锚缺失或中文数字不可解析）",
 						})
+					}
+				}
+				// 前缀格式混用（fb2 fb-4）：历史行无 `- ` 前缀、新行恒带——外部
+				// 窄校验（行首 `- 第N章`）会误判缺行。解析两侧都兼容，warn 提示
+				// 归一即可，不强制改历史。
+				{
+					linesByFile := map[string][]string{}
+					withPrefix, without := 0, 0
+					for _, e := range entries {
+						if e.Chapter <= 0 {
+							continue
+						}
+						if _, ok := linesByFile[e.File]; !ok {
+							linesByFile[e.File] = nil
+							if b, _, err := wenxueReadBody(root, e.File); err == nil {
+								linesByFile[e.File] = strings.Split(b, "\n")
+							}
+						}
+						ls := linesByFile[e.File]
+						if e.Line-1 < 0 || e.Line-1 >= len(ls) {
+							continue
+						}
+						if strings.HasPrefix(strings.TrimSpace(ls[e.Line-1]), "-") {
+							withPrefix++
+						} else {
+							without++
+						}
+					}
+					if withPrefix > 0 && without > 0 {
+						items = append(items, wenxueQualityItem{Path: "时间线",
+							Message: fmt.Sprintf("前缀格式混用：%d 行带 `- ` 前缀、%d 行裸「第N章」开头（外部窄校验会误判缺行，建议归一为带前缀）", withPrefix, without)})
 					}
 				}
 				add("时间线", "warn", items)
@@ -2303,52 +2550,40 @@ func wenxueQualityCheckTool() *wenxueTool {
 			// 7) 定稿↔章节漂移（fb 批 P2-7②/P0-1 可见性钩子）：同名号定稿与章节
 			// 内容不一致——章节较定稿新=修订后提升未跟上（P0 实弹「旧快照」形态）；
 			// 定稿孤儿=章节清单无对应章（来历不明定稿文件的机器可见入口）。
+			// （比对以内容 TrimSpace 相等为准，mtime 只定方向；配对面与
+			// wenxue_final_sync 共用 wenxueFinalByNum。）
 			{
 				var items []wenxueQualityItem
-				finalDir := wenxueFindDir(root, "final")
-				if finalDir != "" {
-					if abs, err := wspath.ResolveRelWithin(root, finalDir); err == nil {
-						entries, _ := os.ReadDir(abs)
-						finalNum := map[int]string{}
-						for _, e := range entries {
-							if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".md") {
-								continue
-							}
-							num, _, ok := wenxueStemNumber(strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())))
-							if !ok || num <= 0 {
-								continue
-							}
-							finalNum[num] = filepath.ToSlash(filepath.Join(finalDir, e.Name()))
+				if finalDir := wenxueFindDir(root, "final"); finalDir != "" {
+					finalNum := wenxueFinalByNum(root)
+					byNum := map[int]wenxueChapterMeta{}
+					for _, c := range chapters {
+						if c.Number > 0 {
+							byNum[c.Number] = c
 						}
-						byNum := map[int]wenxueChapterMeta{}
-						for _, c := range chapters {
-							if c.Number > 0 {
-								byNum[c.Number] = c
-							}
+					}
+					for num, ch := range byNum {
+						fRel, ok := finalNum[num]
+						if !ok {
+							continue
 						}
-						for num, ch := range byNum {
-							fRel, ok := finalNum[num]
-							if !ok {
-								continue
-							}
-							chBody, chInfo, err1 := wenxueReadBody(root, ch.Path)
-							fBody, fInfo, err2 := wenxueReadBody(root, fRel)
-							if err1 != nil || err2 != nil {
-								continue
-							}
-							if strings.TrimSpace(chBody) == strings.TrimSpace(fBody) {
-								continue
-							}
-							if chInfo.ModTime().After(fInfo.ModTime()) {
-								items = append(items, wenxueQualityItem{Path: fRel, Message: fmt.Sprintf("第%d章：章节较定稿新且内容漂移（修订后提升未跟上，重走 wenxue_final_write）", num)})
-							} else {
-								items = append(items, wenxueQualityItem{Path: ch.Path, Message: fmt.Sprintf("第%d章：定稿较章节新且内容漂移（定稿修订未回写章节）", num)})
-							}
+						chBody, chInfo, err1 := wenxueReadBody(root, ch.Path)
+						fBody, fInfo, err2 := wenxueReadBody(root, fRel)
+						if err1 != nil || err2 != nil {
+							continue
 						}
-						for num, fRel := range finalNum {
-							if _, ok := byNum[num]; !ok {
-								items = append(items, wenxueQualityItem{Path: fRel, Message: fmt.Sprintf("定稿孤儿：第%d章在章节清单无对应章（定稿文件来历需核对）", num)})
-							}
+						if strings.TrimSpace(chBody) == strings.TrimSpace(fBody) {
+							continue
+						}
+						if chInfo.ModTime().After(fInfo.ModTime()) {
+							items = append(items, wenxueQualityItem{Path: fRel, Message: fmt.Sprintf("第%d章：章节较定稿新且内容漂移（修订后提升未跟上，重走 wenxue_final_write 或 wenxue_final_sync）", num)})
+						} else {
+							items = append(items, wenxueQualityItem{Path: ch.Path, Message: fmt.Sprintf("第%d章：定稿较章节新且内容漂移（定稿修订未回写章节）", num)})
+						}
+					}
+					for num, fRel := range finalNum {
+						if _, ok := byNum[num]; !ok {
+							items = append(items, wenxueQualityItem{Path: fRel, Message: fmt.Sprintf("定稿孤儿：第%d章在章节清单无对应章（定稿文件来历需核对）", num)})
 						}
 					}
 				}
@@ -2433,7 +2668,7 @@ func wenxueQualityCheckTool() *wenxueTool {
 				Type: "quality_check", Scope: "book",
 				Chapters: len(chapters), Groups: groupNames,
 			})
-			return wenxueJSON(map[string]any{"ok": true, "checked": checked, "groups": groups})
+			return wenxueJSON(map[string]any{"ok": true, "checked": checked, "groupsChecked": groupsChecked, "groups": groups})
 		},
 	}
 }

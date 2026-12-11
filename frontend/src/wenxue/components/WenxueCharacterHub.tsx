@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { message, Modal, Tabs } from "antd";
 import {
-  Check, Download, Pencil, Plus, RefreshCw, Search, Sparkles,
+  Blocks, Check, Download, Pencil, Plus, RefreshCw, Search, Sparkles,
   Trash2, Users,
 } from "../icons";
 import { app } from "../lib/bridge";
 import { subscribe } from "../../events";
 import { useComposerInsertStore } from "../lib/store";
 import { WenxueHubEmpty, WenxueHubFrame } from "./WenxueHubFrame";
+import { CharacterGraphView } from "./CharacterGraphView";
 import {
   countWords, firstParagraph, inferKeywordValue, initialsOf,
 } from "./wenxueHubUtils";
@@ -239,6 +240,7 @@ export function WenxueCharacterHub() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "ready" | "todo">("all");
   const [selected, setSelected] = useState<string>("");
+  const [viewMode, setViewMode] = useState<"dossier" | "graph">("dossier");
   const [draft, setDraft] = useState("");
   const [baseline, setBaseline] = useState(0);
   const [dirty, setDirty] = useState(false);
@@ -395,6 +397,13 @@ export function WenxueCharacterHub() {
     setLibTab("blank");
     setCreating(true);
   };
+
+  // 关系图节点点击 → 回档案选中该卡（fb2 T7 视图联动；引用恒稳，防图重挂）。
+  const openCardFromGraph = useCallback((path: string) => {
+    setSelected(path);
+    setDirty(false);
+    setViewMode("dossier");
+  }, []);
 
   const searchLibrary = useCallback(async (keyword: string, page: number) => {
     setLibLoading(true);
@@ -570,8 +579,22 @@ export function WenxueCharacterHub() {
           primary: true,
           testId: "wenxue-char-new",
         },
+        {
+          key: "char-graph",
+          label: viewMode === "graph" ? "返回档案" : "关系图",
+          icon: Blocks,
+          onClick: () => setViewMode((mode) => (mode === "graph" ? "dossier" : "graph")),
+          primary: false,
+          testId: "wenxue-char-graph",
+        },
       ]}
     >
+      {viewMode === "graph" ? (
+        <CharacterGraphView
+          cards={cards.map((c) => ({ path: c.path, name: c.name, text: c.text }))}
+          onOpenCard={openCardFromGraph}
+        />
+      ) : (
       <div className="wx-characters__workspace" data-testid="wenxue-character-hub">
         <aside className="wx-hub-sidebar" aria-label="角色索引">
           <div className="wx-hub-sidebar__head">
@@ -882,6 +905,7 @@ export function WenxueCharacterHub() {
           )}
         </main>
       </div>
+      )}
 
       <Modal
         title="新建角色"

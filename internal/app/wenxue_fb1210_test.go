@@ -250,3 +250,172 @@ func TestWenxueQualityTimeLedgerGroup(t *testing.T) {
 		t.Fatalf("第3章最小年份 1 小于第2章 14 应报倒退: %+v", grp.Items)
 	}
 }
+
+// TestWenxueTimelineAppendSortedInsert（fb2 T1/fb-3）：乱序文件 + 新行 → 按
+// 章号归位；结构行原位；历史无前缀行保留文本参与排序。
+func TestWenxueTimelineAppendSortedInsert(t *testing.T) {
+	root := wenxueToolsTestRoot(t)
+	writeBookFile(t, root, "时间线/时间线.md",
+		"# 时间线\n\n- 第89章 · 丙事\n第88章 · 乙事\n- 第87章 · 甲事\n\n")
+
+	mustRun(t, wenxueTimelineAppendTool(), `{"chapter":86,"text":"六事"}`)
+
+	raw, err := os.ReadFile(filepath.Join(root, "时间线", "时间线.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(raw)
+	want := "# 时间线\n\n- 第86章 · 六事\n- 第87章 · 甲事\n第88章 · 乙事\n- 第89章 · 丙事\n"
+	if got != want {
+		t.Fatalf("乱序文件应按章号归位且保留历史行文本：\ngot  %q\nwant %q", got, want)
+	}
+}
+
+// TestWenxueQualityGroupsCheckedAndFinalDrift（fb2 T2/fb-5）：回执恒列全部
+// 已检组；第⑦组对真漂移章出项、干净书不出项（回归钉——此前零守卫）。
+func TestWenxueQualityGroupsCheckedAndFinalDrift(t *testing.T) {
+	// ① 漂移书：章节 055 新、定稿 055 旧。
+	root := wenxueToolsTestRoot(t)
+	writeBookFile(t, root, "章节/055-第五十五章 桔园.md", "章节版正文，修订后的新内容。")
+	writeBookFile(t, root, "定稿/055-第五十五章 桔园.md", "定稿版正文，停留在旧快照。")
+	out := mustRun(t, wenxueQualityCheckTool(), `{}`)
+	var rec struct {
+		GroupsChecked []string `json:"groupsChecked"`
+		Groups        []struct {
+			Name  string              `json:"name"`
+			Items []wenxueQualityItem `json:"items"`
+		} `json:"groups"`
+	}
+	if err := json.Unmarshal([]byte(out), &rec); err != nil {
+		t.Fatal(err)
+	}
+	checked := map[string]bool{}
+	for _, n := range rec.GroupsChecked {
+		checked[n] = true
+	}
+	if !checked["定稿漂移"] || !checked["时间口径"] {
+		t.Fatalf("groupsChecked 应恒列全部已检组（含空组）: %v", rec.GroupsChecked)
+	}
+	var drift *struct {
+		Name  string              `json:"name"`
+		Items []wenxueQualityItem `json:"items"`
+	}
+	for i := range rec.Groups {
+		if rec.Groups[i].Name == "定稿漂移" {
+			drift = &rec.Groups[i]
+			break
+		}
+	}
+	if drift == nil {
+		t.Fatalf("真漂移应报定稿漂移组: %s", out)
+	}
+	found := false
+	for _, it := range drift.Items {
+		// 方向不断言（测试夹具两文件毫秒间隔，定稿侧可能更新）——漂移检出本身是钉的点。
+		if strings.Contains(it.Message, "第55章") && strings.Contains(it.Message, "内容漂移") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("第55章漂移项缺失: %+v", drift.Items)
+	}
+
+	// ② 干净书：组名仍在 groupsChecked，groups 无定稿漂移。
+	root2 := wenxueToolsTestRoot(t)
+	writeBookFile(t, root2, "章节/001-第一章 桔园.md", "同一份正文。")
+	writeBookFile(t, root2, "定稿/001-第一章 桔园.md", "同一份正文。")
+	out2 := mustRun(t, wenxueQualityCheckTool(), `{}`)
+	var rec2 struct {
+		GroupsChecked []string `json:"groupsChecked"`
+		Groups        []struct {
+			Name string `json:"name"`
+		} `json:"groups"`
+	}
+	if err := json.Unmarshal([]byte(out2), &rec2); err != nil {
+		t.Fatal(err)
+	}
+	ok2 := false
+	for _, n := range rec2.GroupsChecked {
+		if n == "定稿漂移" {
+			ok2 = true
+		}
+	}
+	if !ok2 {
+		t.Fatalf("干净书 groupsChecked 也应含定稿漂移: %v", rec2.GroupsChecked)
+	}
+	for _, g := range rec2.Groups {
+		if g.Name == "定稿漂移" {
+			t.Fatal("干净书不应出定稿漂移组")
+		}
+	}
+}
+
+// TestWenxueQualityTimelinePrefixMix（fb2 T5/fb-4）：带前缀与裸「第N章」混用
+// 出 warn。
+func TestWenxueQualityTimelinePrefixMix(t *testing.T) {
+	root := wenxueToolsTestRoot(t)
+	writeBookFile(t, root, "时间线/时间线.md",
+		"# 时间线\n\n- 第2章 · 新格式行\n第1章 · 旧格式行\n")
+	out := mustRun(t, wenxueQualityCheckTool(), `{}`)
+	if !strings.Contains(out, "前缀格式混用") {
+		t.Fatalf("前缀混用应出 warn: %s", out)
+	}
+}
+
+// TestWenxueFinalSyncPreviewAndConfirm（fb2 T4/fb-2）：preview 只出清单不写盘；
+// confirm 覆盖漂移/补缺、孤儿不动。
+func TestWenxueFinalSyncPreviewAndConfirm(t *testing.T) {
+	root := wenxueToolsTestRoot(t)
+	writeBookFile(t, root, "章节/001-第一章 桔园.md", "第一章正文。")
+	writeBookFile(t, root, "章节/002-第二章 发落.md", "第二章正文，修订后。")
+	writeBookFile(t, root, "章节/003-第三章 备嫁.md", "第三章正文，尚未定稿。")
+	writeBookFile(t, root, "定稿/001-第一章 桔园.md", "第一章正文。")
+	writeBookFile(t, root, "定稿/002-第二章 发落.md", "第二章正文，旧快照。")
+	writeBookFile(t, root, "定稿/099-第九十九章 孤儿.md", "来历不明定稿。")
+
+	// ① 预览：清单齐、不写盘。
+	prev := mustRun(t, wenxueFinalSyncTool(), `{}`)
+	var rec struct {
+		Counts struct {
+			Added      int `json:"added"`
+			Synced     int `json:"synced"`
+			Same       int `json:"same"`
+			ExtraFinal int `json:"extraFinal"`
+		} `json:"counts"`
+		Written any `json:"written"`
+	}
+	if err := json.Unmarshal([]byte(prev), &rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Counts.Added != 1 || rec.Counts.Synced != 1 || rec.Counts.Same != 1 || rec.Counts.ExtraFinal != 1 {
+		t.Fatalf("预览四类计数不符: %+v", rec.Counts)
+	}
+	if rec.Written != nil {
+		t.Fatalf("预览不应有 written 字段: %s", prev)
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "定稿", "002-第二章 发落.md")); err != nil || string(b) != "第二章正文，旧快照。" {
+		t.Fatalf("预览不得写盘: %v %q", err, b)
+	}
+
+	// ② 确认：覆盖漂移 + 补缺；孤儿不动。
+	conf := mustRun(t, wenxueFinalSyncTool(), `{"confirm":true}`)
+	var rec2 struct {
+		Written    int `json:"written"`
+		WriteFails int `json:"writeFails"`
+	}
+	if err := json.Unmarshal([]byte(conf), &rec2); err != nil {
+		t.Fatal(err)
+	}
+	if rec2.Written != 2 || rec2.WriteFails != 0 {
+		t.Fatalf("confirm 应写 2 章 0 败: %+v", rec2)
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "定稿", "002-第二章 发落.md")); err != nil || string(b) != "第二章正文，修订后。" {
+		t.Fatalf("漂移定稿应以章节版覆盖: %v %q", err, b)
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "定稿", "003-第三章 备嫁.md")); err != nil || string(b) != "第三章正文，尚未定稿。" {
+		t.Fatalf("缺章定稿应补齐: %v %q", err, b)
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "定稿", "099-第九十九章 孤儿.md")); err != nil || string(b) != "来历不明定稿。" {
+		t.Fatalf("孤儿定稿不得动: %v %q", err, b)
+	}
+}
