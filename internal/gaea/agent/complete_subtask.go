@@ -327,7 +327,9 @@ func verifyArtifacts(arts []completionArtifact, receipts []receiptPair) []string
 	return out
 }
 
-// receiptPathMatch 路径匹配：相等或引用是目录（写/读发生在其下）。
+// receiptPathMatch 路径匹配：相等、任一方是另一方的目录前缀（写/读发生在
+// 其下——双向，对齐 verifyArtifacts 的引用/回执互换），或 basename 相等
+// （引用只给文件名的兜底；fb-稚龙-1211 第三批 #5）。
 func receiptPathMatch(receipt, cited string) bool {
 	norm := func(p string) string {
 		p = filepath.Clean(strings.Trim(p, `"`))
@@ -337,12 +339,22 @@ func receiptPathMatch(receipt, cited string) bool {
 		return p
 	}
 	x, y := norm(receipt), norm(cited)
-	return x == y || strings.HasPrefix(x, y+string(filepath.Separator))
+	if x == y || strings.HasPrefix(x, y+string(filepath.Separator)) || strings.HasPrefix(y, x+string(filepath.Separator)) {
+		return true
+	}
+	xb, yb := filepath.Base(x), filepath.Base(y)
+	return xb == yb && xb != "." && yb != "."
 }
 
 // criterionBacked 判据是否被回执支撑（上游 criterionIsBacked 同构）：
 // verification→同名命令成功跑过；diff→路径有成功写；files→路径有成功读或写；
-// review/manual 永不自证。返回 (是否支撑, 缺失理由)。
+// review/manual/未知类型永不自证。返回 (是否支撑, 缺失理由)。
+//
+// 判定口径（fb-稚龙-1211 第三批 #5 用户拍板）：合取改「任一**可核验**条目有
+// 真实回执支撑即 backed」——manual/review 条目不再毒死同判据下已被支撑的
+// verification/diff/files（《稚龙》批次 28-35 实弹 20+ 写作子代理全降 partial，
+// 降级理由恰是「真实跑过却命令串写法失配」+「manual 条目毒化」）。仍只降
+// 不升：没有任何无回执升级通道，全部条目都无支撑才报 missing。
 func criterionBacked(c completionCriterion, receipts []receiptPair) (bool, string) {
 	if len(c.Evidence) == 0 {
 		return false, "claimed satisfied with no evidence"
@@ -354,19 +366,22 @@ func criterionBacked(c completionCriterion, receipts []receiptPair) (bool, strin
 			cmd := strings.TrimSpace(e.Command)
 			backed := false
 			if cmd != "" {
+				ncmd := normalizeEvidenceCommand(cmd)
 				for _, p := range receipts {
 					if p.Name != "bash" || p.Failed || p.Command == "" {
 						continue
 					}
-					if strings.Contains(p.Command, cmd) || strings.Contains(cmd, p.Command) {
+					np := normalizeEvidenceCommand(p.Command)
+					if strings.Contains(np, ncmd) || strings.Contains(ncmd, np) {
 						backed = true
 						break
 					}
 				}
 			}
-			if !backed {
-				missing = append(missing, fmt.Sprintf("no successful run of %q in this session", cmd))
+			if backed {
+				return true, ""
 			}
+			missing = append(missing, fmt.Sprintf("no successful run of %q in this session", cmd))
 		case "diff":
 			backed := false
 			for _, p := range receipts {
@@ -374,14 +389,15 @@ func criterionBacked(c completionCriterion, receipts []receiptPair) (bool, strin
 					continue
 				}
 				for _, cited := range e.Paths {
-					if p.Path != "" && receiptPathMatch(p.Path, cited) {
+					if p.Path != "" && (receiptPathMatch(p.Path, cited) || receiptPathMatch(cited, p.Path)) {
 						backed = true
 					}
 				}
 			}
-			if !backed {
-				missing = append(missing, fmt.Sprintf("no successful write recorded for %v", e.Paths))
+			if backed {
+				return true, ""
 			}
+			missing = append(missing, fmt.Sprintf("no successful write recorded for %v", e.Paths))
 		case "files":
 			backed := false
 			for _, p := range receipts {
@@ -389,26 +405,36 @@ func criterionBacked(c completionCriterion, receipts []receiptPair) (bool, strin
 					continue
 				}
 				for _, cited := range e.Paths {
-					if p.Path != "" && receiptPathMatch(p.Path, cited) {
+					if p.Path != "" && (receiptPathMatch(p.Path, cited) || receiptPathMatch(cited, p.Path)) {
 						backed = true
 					}
 				}
 			}
-			if !backed {
-				missing = append(missing, fmt.Sprintf("no successful read or write recorded for %v", e.Paths))
+			if backed {
+				return true, ""
 			}
+			missing = append(missing, fmt.Sprintf("no successful read or write recorded for %v", e.Paths))
 		case "review", "manual":
-			// gaea 子会话无 review 回执面；manual 按上游口径永不自证。
+			// gaea 子会话无 review 回执面；manual 按上游口径永不自证——
+			// 不再毒死同判据下可核验条目（见函数头口径），只进 missing。
 			missing = append(missing, fmt.Sprintf("%s evidence is never self-certifying", e.Kind))
 		default:
 			// 枚举外的证据类型同样不自证：此前落空分支，一条 {"kind":"test"} 就算支撑。
 			missing = append(missing, fmt.Sprintf("unknown evidence kind %q is not self-certifying", e.Kind))
 		}
 	}
-	if len(missing) == 0 {
-		return true, ""
-	}
 	return false, strings.Join(missing, "; ")
+}
+
+// normalizeEvidenceCommand 证据命令匹配归一（fb-稚龙-1211 第三批 #5）：剥全部
+// 引号字符（引用常给裸命令、回执常带内嵌引号）、统一斜杠、折叠空白、忽略
+// 大小写——写法差异不再造成假失配；匹配仍要求真实回执存在，无升级通道。
+func normalizeEvidenceCommand(s string) string {
+	s = strings.ReplaceAll(s, `"`, "")
+	s = strings.ReplaceAll(s, `'`, "")
+	s = strings.ReplaceAll(s, "\\", "/")
+	s = strings.Join(strings.Fields(s), " ")
+	return strings.ToLower(s)
 }
 
 // isWriteReceipt 写族工具（与 batch_executor 冲突键同名单）。

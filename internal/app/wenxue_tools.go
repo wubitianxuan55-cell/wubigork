@@ -558,6 +558,31 @@ func wenxueChapterWriteTool() *wenxueTool {
 			if strings.TrimSpace(in.Content) == "" {
 				return "", fmt.Errorf("content 为空（清稿请明确 overwrite=true 且 content 给出占位说明）")
 			}
+			// 标题行自动补齐（fb-稚龙-1211 第三批 #1，high）：传 title 而正文
+			// 首行无标题行时自动补「# title」——批次 33 实弹 title 与 content
+			// 脱节丢标题行，回执无异常，靠父代理复核文件头才发现。
+			titleInjected := false
+			if strings.TrimSpace(in.Title) != "" {
+				first := ""
+				for _, ln := range strings.Split(in.Content, "\n") {
+					if t := strings.TrimSpace(ln); t != "" {
+						first = t
+						break
+					}
+				}
+				if !strings.HasPrefix(first, "#") {
+					in.Content = "# " + strings.TrimSpace(in.Title) + "\n\n" + strings.TrimLeft(in.Content, "\n")
+					titleInjected = true
+				}
+			}
+			// 正文口径（第三批 #3）：不含标题行的 words/hanzi——外部脚本对账
+			// 用（check_style 口径不含标题行，全文口径恒差 7-10 字）。
+			bodyOnly := in.Content
+			if strings.HasPrefix(strings.TrimSpace(bodyOnly), "#") {
+				if i := strings.IndexByte(bodyOnly, '\n'); i >= 0 {
+					bodyOnly = bodyOnly[i+1:]
+				}
+			}
 			root := wenxueWorkspace()
 			rel := filepath.ToSlash(strings.TrimSpace(in.Path))
 			if rel == "" {
@@ -588,9 +613,19 @@ func wenxueChapterWriteTool() *wenxueTool {
 					rel = fmt.Sprintf("%s/%s.md", dir, wenxueNewChapterFilename(existing, num, title))
 				}
 			}
+			// 绝对路径收编（fb-稚龙-1211 第三批 #7）：工作区内绝对路径直接转
+			// 相对——原报「非法工作区相对路径」文案误导（收到的恰是绝对路径）；
+			// 工作区外如实点名。
+			if filepath.IsAbs(rel) {
+				if r, rerr := filepath.Rel(root, filepath.Clean(rel)); rerr == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+					rel = filepath.ToSlash(r)
+				} else {
+					return "", fmt.Errorf("仅接受工作区相对路径（如 章节/xxx.md），收到工作区外绝对路径: %s", rel)
+				}
+			}
 			abs, err := wspath.ResolveRelWithin(root, rel)
 			if err != nil {
-				return "", fmt.Errorf("非法工作区相对路径: %s", rel)
+				return "", fmt.Errorf("仅接受工作区相对路径（如 章节/xxx.md），无法解析入参: %s", rel)
 			}
 			if ferr := wenxueWriteFence("wenxue_chapter_write", abs); ferr != nil {
 				return "", ferr
@@ -668,6 +703,11 @@ func wenxueChapterWriteTool() *wenxueTool {
 				"revision":     wenxueRevision(in.Content),
 				"contentChars": utf8.RuneCountInString(in.Content), "wordCountRule": wenxueWordCountRule,
 				"bytes": len(in.Content), // fb-稚龙-1211 #18：磁盘验收口径（mtime 在 saved）
+				// 正文口径双值（第三批 #3）：不含标题行，外部脚本对账用。
+				"wordsBody": wenxueCountWords(bodyOnly), "hanziBody": wenxueCountHanzi(bodyOnly),
+			}
+			if titleInjected {
+				out["titleInjected"] = true
 			}
 			// 门禁判定显式声明（fb-稚龙-1211 fb…2）：达标侧此前无声，子代理只
 			// 能从不报错反推「过了」；不达标侧本来就有 error 文案。
@@ -683,6 +723,10 @@ func wenxueChapterWriteTool() *wenxueTool {
 				if in.TaskKind == "revision" {
 					delete(v, "hint")
 					v["note"] = "task_kind=revision：纯文字修订，stale 提示已降级——如确有状态变化请改传 task_kind=plot 或显式补回写"
+				} else if existed && wb.Hint != "" {
+					// 改写旧章指路（第三批 #8）：overwrite 的文风改写通常无需回写，
+					// 提示尾带静默出口，子代理不再专门写段解释。
+					v["hint"] = wb.Hint + "（改写旧章通常无需回写；纯文字修订可传 task_kind=revision 静默本提示）"
 				}
 				out["writeback"] = v
 			}
@@ -1889,6 +1933,28 @@ func wenxueFinalWriteTool() *wenxueTool {
 			if strings.TrimSpace(in.Content) == "" {
 				return "", fmt.Errorf("content 为空")
 			}
+			// 标题行自动补齐（fb-稚龙-1211 第三批 #1）：同 chapter_write。
+			titleInjected := false
+			if strings.TrimSpace(in.Title) != "" {
+				first := ""
+				for _, ln := range strings.Split(in.Content, "\n") {
+					if t := strings.TrimSpace(ln); t != "" {
+						first = t
+						break
+					}
+				}
+				if !strings.HasPrefix(first, "#") {
+					in.Content = "# " + strings.TrimSpace(in.Title) + "\n\n" + strings.TrimLeft(in.Content, "\n")
+					titleInjected = true
+				}
+			}
+			// 正文口径双值（第三批 #3）：同 chapter_write。
+			bodyOnly := in.Content
+			if strings.HasPrefix(strings.TrimSpace(bodyOnly), "#") {
+				if i := strings.IndexByte(bodyOnly, '\n'); i >= 0 {
+					bodyOnly = bodyOnly[i+1:]
+				}
+			}
 			root := wenxueWorkspace()
 			rel := filepath.ToSlash(strings.TrimSpace(in.Path))
 			if rel == "" {
@@ -1921,9 +1987,17 @@ func wenxueFinalWriteTool() *wenxueTool {
 			if !wenxueIsUnderFinalDir(root, rel) {
 				return "", fmt.Errorf("wenxue_final_write 只允许写定稿目录内（%s）；草稿请用 wenxue_chapter_write", strings.Join(wenxueDirCandidates(root, "final"), "/"))
 			}
+			// 绝对路径收编（fb-稚龙-1211 第三批 #7）：同 chapter_write。
+			if filepath.IsAbs(rel) {
+				if r, rerr := filepath.Rel(root, filepath.Clean(rel)); rerr == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+					rel = filepath.ToSlash(r)
+				} else {
+					return "", fmt.Errorf("仅接受工作区相对路径（如 定稿/xxx.md），收到工作区外绝对路径: %s", rel)
+				}
+			}
 			abs, err := wspath.ResolveRelWithin(root, rel)
 			if err != nil {
-				return "", fmt.Errorf("非法工作区相对路径: %s", rel)
+				return "", fmt.Errorf("仅接受工作区相对路径（如 定稿/xxx.md），无法解析入参: %s", rel)
 			}
 			if info, err := os.Stat(abs); err == nil && !in.Overwrite {
 				return "", fmt.Errorf("定稿已存在（%d 字节，%s）；确认覆盖请传 overwrite=true", info.Size(), info.ModTime().Format("15:04:05"))
@@ -1963,7 +2037,12 @@ func wenxueFinalWriteTool() *wenxueTool {
 				"delta":        meta.Words - prevWords,
 				"contentChars": utf8.RuneCountInString(in.Content), "wordCountRule": wenxueWordCountRule,
 				"bytes": len(in.Content),
-				"hint":  "定稿已入库：阅读标签页刷新即见；阅读 tab 与 wenxue_final_list/read 共享此目录；" + wenxueChapterImageHint(rel),
+				// 正文口径双值（第三批 #3）：同 chapter_write。
+				"wordsBody": wenxueCountWords(bodyOnly), "hanziBody": wenxueCountHanzi(bodyOnly),
+				"hint": "定稿已入库：阅读标签页刷新即见；阅读 tab 与 wenxue_final_list/read 共享此目录；" + wenxueChapterImageHint(rel),
+			}
+			if titleInjected {
+				out["titleInjected"] = true
 			}
 			// 门禁判定显式声明（fb-稚龙-1211 fb…2）：同 chapter_write。
 			if in.MinHanzi > 0 {
@@ -2828,7 +2907,10 @@ func wenxueStyleCompute(body string) (row wenxueStyleRow, starts map[string]int)
 			continue
 		}
 		rowParas++
-		if strings.ContainsAny(t, "「“") {
+		// 对话段判定引号族（fb-稚龙-1211 第三批 #2）：「『“" 全族——直引号章
+		// 此前对话占比恒 0（《稚龙》100 章实弹误判超标整轮返工）；' 不进
+		//（英文缩写 don't 会误判）。弯/直角闭引号不需判——有开必有闭段。
+		if strings.ContainsAny(t, "「『“\"") {
 			dialParas++
 		}
 		runes := []rune(t)

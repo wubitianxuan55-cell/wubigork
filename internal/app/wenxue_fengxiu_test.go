@@ -6,6 +6,8 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -117,6 +119,108 @@ func TestWenxueNormalizeTitleUnits(t *testing.T) {
 			t.Fatalf("normalize(%q) vs normalize(%q) same=%v, want %v", c.a, c.b, got, c.same)
 		}
 	}
+}
+
+// ── 批次 28-35+终检反馈批（第三批，2026-12-11）──────────────────────────
+
+// TestWenxueChapterWriteTitleInjection（第三批 #1）：传 title 且正文首行无
+// 标题行 → 自动补「# title」且回执声明；正文已带标题行不重复注入。
+func TestWenxueChapterWriteTitleInjection(t *testing.T) {
+	root := wenxueToolsTestRoot(t)
+	out := mustRun(t, wenxueChapterWriteTool(), `{"number":1,"title":"开局","content":"薛昶握紧了刀。"}`)
+	if !strings.Contains(out, `"titleInjected":true`) {
+		t.Fatalf("自动补标题必须回执声明，got %s", out)
+	}
+	body, _, err := wenxueReadBody(root, "章节/001-开局.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(body), "# 开局") {
+		t.Fatalf("文件首行应为注入的标题行，got %q", firstLineOf(body))
+	}
+	// 正文已带标题行：不注入。
+	out = mustRun(t, wenxueChapterWriteTool(), `{"number":2,"title":"落潮","content":"# 第二章 落潮\n\n正文。","overwrite":false}`)
+	if strings.Contains(out, `"titleInjected"`) {
+		t.Fatalf("自带标题行不应注入，got %s", out)
+	}
+}
+
+// TestWenxueChapterWriteBodyCounts（第三批 #3）：wordsBody/hanziBody 不含标题行。
+func TestWenxueChapterWriteBodyCounts(t *testing.T) {
+	_ = wenxueToolsTestRoot(t)
+	out := mustRun(t, wenxueChapterWriteTool(), `{"number":1,"title":"开局","content":"薛昶握紧了刀。"}`)
+	var rec struct {
+		Words     int `json:"words"`
+		Hanzi     int `json:"hanzi"`
+		WordsBody int `json:"wordsBody"`
+		HanziBody int `json:"hanziBody"`
+	}
+	if err := json.Unmarshal([]byte(out), &rec); err != nil {
+		t.Fatal(err)
+	}
+	// 注入的标题行「# 开局」= 2 汉字；正文口径应恰好少 2。
+	if rec.Hanzi-rec.HanziBody != 2 || rec.Words <= rec.WordsBody {
+		t.Fatalf("正文口径应扣除标题行，got %+v", rec)
+	}
+}
+
+// TestWenxueChapterWriteAbsPathInsideWorkspace（第三批 #7）：工作区内绝对路径
+// 直接收编；工作区外报错点名「绝对路径」而非「相对路径非法」。
+func TestWenxueChapterWriteAbsPathInsideWorkspace(t *testing.T) {
+	root := wenxueToolsTestRoot(t)
+	abs := filepath.Join(root, "章节", "005-绝对.md")
+	out := mustRun(t, wenxueChapterWriteTool(), fmt.Sprintf(`{"path":%q,"content":"绝对路径正文。"}`, abs))
+	if !strings.Contains(out, `"saved"`) {
+		t.Fatalf("工作区内绝对路径应收编成功，got %s", out)
+	}
+	outside := filepath.Join(t.TempDir(), "外.md")
+	_, err := wenxueChapterWriteTool().Execute(t.Context(), json.RawMessage(fmt.Sprintf(`{"path":%q,"content":"x"}`, outside)))
+	if err == nil || !strings.Contains(err.Error(), "仅接受工作区相对路径") || !strings.Contains(err.Error(), "绝对路径") {
+		t.Fatalf("工作区外绝对路径报错应点名绝对路径，got %v", err)
+	}
+}
+
+// TestWenxueStyleDialogueQuoteFamily（第三批 #2）：直引号章对话占比不再恒 0。
+func TestWenxueStyleDialogueQuoteFamily(t *testing.T) {
+	root := wenxueToolsTestRoot(t)
+	writeBookFile(t, root, "章节/001-直引号.md", "# 直引号章\n\n他说: \"来吧。\"\n她答: \"好。\"\n叙述段收尾。\n")
+	out := mustRun(t, wenxueStyleReportTool(), `{"number":1}`)
+	var rec struct {
+		Chapters []struct {
+			DialogueRatio float64 `json:"dialogueRatio"`
+		} `json:"chapters"`
+	}
+	if err := json.Unmarshal([]byte(out), &rec); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.Chapters) != 1 || rec.Chapters[0].DialogueRatio <= 0 {
+		t.Fatalf("直引号对话段应计入占比，got %+v", rec.Chapters)
+	}
+}
+
+// TestWenxueFinalWriteTitleInjection：定稿面同款标题注入。
+func TestWenxueFinalWriteTitleInjection(t *testing.T) {
+	root := wenxueToolsTestRoot(t)
+	out := mustRun(t, wenxueFinalWriteTool(), `{"number":1,"title":"开局","content":"定稿正文。"}`)
+	if !strings.Contains(out, `"titleInjected":true`) || !strings.Contains(out, `"hanziBody":`) {
+		t.Fatalf("final_write 应同款注入+正文口径，got %s", out)
+	}
+	body, _, err := wenxueReadBody(root, "定稿/001-开局.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(body), "# 开局") {
+		t.Fatalf("定稿文件首行应为注入标题，got %q", firstLineOf(body))
+	}
+}
+
+func firstLineOf(s string) string {
+	for _, ln := range strings.Split(s, "\n") {
+		if strings.TrimSpace(ln) != "" {
+			return strings.TrimSpace(ln)
+		}
+	}
+	return ""
 }
 
 // TestWenxueLexiconSamples（#5/#6）：词频带上下文样例，判断的原料由人消化。

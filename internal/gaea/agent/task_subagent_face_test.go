@@ -209,6 +209,45 @@ func TestSubagentNoFinalAnswerCarriesHints(t *testing.T) {
 	}
 }
 
+// 刀④（fb-稚龙-1211 第三批 #5）：合取毒化根除——manual 条目不再毒死已被真实
+// 回执支撑的 verification；命令串归一后引号/斜杠/空白差异不致假失配；纯
+// manual 判据仍降（永不自证）；diff 路径 basename 兜底。
+func TestCriterionBackedAnyVerifiableWins(t *testing.T) {
+	receipts := []receiptPair{
+		{Name: "bash", Command: `python ".gaea/work/check_style.py" 032.md`, Failed: false},
+	}
+	// manual 条目 + verification 真实跑过 → backed（此前合取毒化必降 partial）。
+	c := completionCriterion{ID: "style", Status: "satisfied", Evidence: []completionEvidence{
+		{Kind: "verification", Command: `python .gaea/work/check_style.py 032.md`},
+		{Kind: "manual", Summary: "人工读过"},
+	}}
+	if backed, reasons := criterionBacked(c, receipts); !backed {
+		t.Fatalf("可核验条目有支撑即应 backed，reasons=%v", reasons)
+	}
+	// 命令写法差异（引号+反斜杠+多余空白）归一后仍匹配。
+	c2 := completionCriterion{ID: "style", Status: "satisfied", Evidence: []completionEvidence{
+		{Kind: "verification", Command: `Python  ".gaea\work\check_style.py"  032.md`},
+	}}
+	if backed, _ := criterionBacked(c2, receipts); !backed {
+		t.Fatal("归一后写法差异不应假失配")
+	}
+	// 纯 manual 判据仍降（永不自证语义不变）。
+	c3 := completionCriterion{ID: "m", Status: "satisfied", Evidence: []completionEvidence{{Kind: "manual", Summary: "看过"}}}
+	if backed, reasons := criterionBacked(c3, nil); backed || reasons == "" {
+		t.Fatalf("纯 manual 仍须降级: backed=%v reasons=%v", backed, reasons)
+	}
+	// 路径 basename 兜底：引用只给文件名，回执是全路径。
+	wr := []receiptPair{{Name: "write_file", Path: "章节/001-开局.md", Failed: false}}
+	d := completionCriterion{ID: "w", Status: "satisfied", Evidence: []completionEvidence{{Kind: "diff", Paths: []string{"001-开局.md"}}}}
+	if backed, _ := criterionBacked(d, wr); !backed {
+		t.Fatal("basename 兜底应匹配")
+	}
+	// 零证据仍降。
+	if backed, _ := criterionBacked(completionCriterion{ID: "e", Status: "satisfied"}, receipts); backed {
+		t.Fatal("零证据须降级")
+	}
+}
+
 // hints 纯函数：只报事实不猜原因，全无线索返回空串。
 func TestSubagentNoFinalAnswerHintsShapes(t *testing.T) {
 	if got := subagentNoFinalAnswerHints(nil, nil); got == "" {

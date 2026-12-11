@@ -32,7 +32,8 @@ func TestWenxueHanziGateRejectsShortChapter(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "章节", "001-开局.md")); !os.IsNotExist(err) {
 		t.Fatalf("门禁拒绝后不应落盘: %v", err)
 	}
-	// 达线：写盘且回执带 hanzi。
+	// 达线：写盘且回执带 hanzi。title 自动补标题行（2026-12-11 第三批 #1）：
+	// 「# 开局」计入全文口径 1800+2=1802；正文口径 wordsBody 恒 1800。
 	content := strings.Repeat("雨夜的路灯忽明忽暗。", 200) // 200*9=1800 汉字
 	out := mustRun(t, wenxueChapterWriteTool(),
 		`{"number":1,"title":"开局","min_hanzi":1000,"content":"`+content+`"}`)
@@ -40,8 +41,11 @@ func TestWenxueHanziGateRejectsShortChapter(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &receipt); err != nil {
 		t.Fatal(err)
 	}
-	if hanzi, _ := receipt["hanzi"].(float64); int(hanzi) != 1800 {
-		t.Fatalf("回执 hanzi = %v, want 1800", receipt["hanzi"])
+	if hanzi, _ := receipt["hanzi"].(float64); int(hanzi) != 1802 {
+		t.Fatalf("回执 hanzi = %v, want 1802（含注入标题行）", receipt["hanzi"])
+	}
+	if body, _ := receipt["hanziBody"].(float64); int(body) != 1800 {
+		t.Fatalf("回执 hanziBody = %v, want 1800（不含标题行）", receipt["hanziBody"])
 	}
 }
 
@@ -133,8 +137,9 @@ func TestWenxueChapterDeliverTool(t *testing.T) {
 	if _, err := os.Stat(rel); err != nil {
 		t.Fatalf("交付件未落盘: %v", err)
 	}
-	if h, _ := receipt["hanzi"].(float64); int(h) != 250 {
-		t.Fatalf("交付回执 hanzi = %v, want 250", receipt["hanzi"])
+	if h, _ := receipt["hanzi"].(float64); int(h) != 252 {
+		// 252 = 250 正文 + 注入标题行「# 夜访」2 汉字（2026-12-11 第三批 #1）。
+		t.Fatalf("交付回执 hanzi = %v, want 252（含标题行）", receipt["hanzi"])
 	}
 	if hint, _ := receipt["hint"].(string); !strings.Contains(hint, "不会收录") {
 		t.Fatal("交付回执应声明阅读页不收录交付件")

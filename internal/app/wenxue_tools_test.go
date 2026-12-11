@@ -70,13 +70,19 @@ func TestWenxueChapterWriteReportsCountRuleAndWorkspaceInvalidation(t *testing.T
 	var receipt struct {
 		Words         int    `json:"words"`
 		ContentChars  int    `json:"contentChars"`
+		WordsBody     int    `json:"wordsBody"`
 		WordCountRule string `json:"wordCountRule"`
 	}
 	if err := json.Unmarshal([]byte(out), &receipt); err != nil {
 		t.Fatalf("章节回执不是 JSON: %v\n%s", err, out)
 	}
-	if receipt.Words != 7 || receipt.ContentChars != 8 {
-		t.Fatalf("字数口径不符: words=%d contentChars=%d, want 7/8", receipt.Words, receipt.ContentChars)
+	// title 自动补标题行（2026-12-11 第三批 #1）：全文口径含「# 口径」行
+	// （words 10=3+7、chars 14=6+8）；正文口径 wordsBody 恒 7。
+	if receipt.Words != 10 || receipt.ContentChars != 14 {
+		t.Fatalf("字数口径不符: words=%d contentChars=%d, want 10/14（含注入标题行）", receipt.Words, receipt.ContentChars)
+	}
+	if receipt.WordsBody != 7 {
+		t.Fatalf("正文口径 wordsBody = %d, want 7（不含标题行）", receipt.WordsBody)
 	}
 	if !wenxueContains(receipt.WordCountRule, "非空白") || !wenxueContains(receipt.WordCountRule, "contentChars") {
 		t.Fatalf("回执必须说明计数规则: %q", receipt.WordCountRule)
