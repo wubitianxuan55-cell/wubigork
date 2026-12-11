@@ -29,6 +29,11 @@ interface ReadingChapter {
 
 const DIR_CANDIDATES = ["定稿", "final", "finalized"];
 
+// LAN 防火墙放行命令（2026-12-11 实弹：无放行规则时手机必超时，本机回环自
+// 测一切正常；管理员一次运行永久生效，面板检测到未放行时展示+复制）。
+const LAN_FW_COMMAND =
+  'netsh advfirewall firewall add rule name="gaea-lan-reader" dir=in action=allow protocol=TCP localport=18130';
+
 // 阅读排版偏好（2026-11-23 用户拍板：字体可选/字号滑动改/首字不放大）。
 // 字体全部走系统自带栈（Windows 优先），默认档沿用书宋 --wx-serif；
 // 偏好存 localStorage（键名空间化，读写失败静默回默认）。
@@ -241,7 +246,7 @@ export function WenxueReadingHub() {
   //（分享跨标签页常驻，回页可见）；错误落 lanError 面板内展示。绑定存在性
   // 守卫照 WenxueMeta 先例（旧 mock/宿主面可能没有这三方法）。
   const [lanReader, setLanReader] = useState<WenxueLanReaderStatus>(
-    { running: false, book: "", port: "", token: "", urls: [], qr: "" },
+    { running: false, book: "", port: "", token: "", urls: [], qr: "", firewallOpen: true },
   );
   const [lanPanel, setLanPanel] = useState(false);
   const [lanBusy, setLanBusy] = useState(false);
@@ -263,7 +268,7 @@ export function WenxueReadingHub() {
     try {
       if (lanReader.running) {
         await stop.call(app);
-        setLanReader({ running: false, book: "", port: "", token: "", urls: [], qr: "" });
+        setLanReader({ running: false, book: "", port: "", token: "", urls: [], qr: "", firewallOpen: true });
       } else {
         setLanReader(await start.call(app));
       }
@@ -403,6 +408,26 @@ export function WenxueReadingHub() {
               {lanReader.urls.map((url) => (
                 <p key={url} className="select-all break-all text-[11px]">{url}</p>
               ))}
+              {!lanReader.firewallOpen && (
+                <div
+                  className="mt-2 rounded border p-2 text-[11px] leading-relaxed"
+                  style={{ borderColor: "var(--err)", color: "var(--err)" }}
+                  data-testid="wenxue-lan-firewall-warn"
+                >
+                  防火墙未放行——手机会连不上（本机能开不代表手机可达）。允许防火墙弹窗，
+                  或以管理员运行下方命令后重试：
+                  <code className="mt-1 block break-all text-fg-dim" style={{ color: "inherit" }}>
+                    {LAN_FW_COMMAND}
+                  </code>
+                  <button
+                    type="button"
+                    className="mt-1 rounded border border-border-soft px-2 py-0.5 text-[11px] hover:bg-bg-soft"
+                    onClick={() => void navigator.clipboard?.writeText(LAN_FW_COMMAND).catch(() => {})}
+                  >
+                    复制命令
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 className="mt-2 w-full rounded border border-border-soft px-2 py-1 text-[12px] hover:bg-bg-soft"

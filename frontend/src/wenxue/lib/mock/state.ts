@@ -243,7 +243,7 @@ export function createMockState(): MakeMockState {
     engineFailover: false,
     // 私密面缺省：未设 PIN 不锁（Go 缺省一致）；遮罩默认开。
     privacy: { pin: "", unlocked: false, maskOnBlur: true, hidden: new Set<string>(), fails: 0, lockUntil: 0 },
-    lanReader: { running: false, book: "", port: "", token: "", urls: [], qr: "" },
+    lanReader: { running: false, book: "", port: "", token: "", urls: [], qr: "", firewallOpen: true },
     setPrivacy(v) {
       s.privacy = v;
     },

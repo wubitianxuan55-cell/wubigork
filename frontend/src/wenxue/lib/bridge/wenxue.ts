@@ -70,8 +70,9 @@ export interface WenxueExtraBindings {
   WenxueLanReaderStatus(): Promise<WenxueLanReaderStatus>;
 }
 
-// WenxueLanReaderStatus LAN 手机阅读分享态（urls=本机非回环 IPv4 候选地址；
-// qr=主地址二维码 dataURL）。
+// WenxueLanReaderStatus LAN 手机阅读分享态（urls=本机非回环 IPv4 候选地址，
+// 真实局域网段优先；qr=主地址二维码 dataURL；firewallOpen=false 时手机必超
+// 时，面板示警——2026-12-11 实弹：本机回环自测一切正常、手机超时正是它）。
 export interface WenxueLanReaderStatus {
   running: boolean;
   book: string;
@@ -79,6 +80,7 @@ export interface WenxueLanReaderStatus {
   token: string;
   urls: string[];
   qr: string;
+  firewallOpen: boolean;
 }
 
 // WenxuePrivacyBook 单书隐私条目（锁定态隐藏书 Name/Path 为空串）。

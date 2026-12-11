@@ -21,6 +21,8 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -153,6 +155,9 @@ func wenxueLanReaderStatusLocked(s *wenxueLanReaderState) map[string]any {
 		"port":    port,
 		"urls":    urls,
 		"token":   s.token,
+		// 防火墙门（2026-12-11 实弹）：无放行规则时手机必超时（本机回环自测
+		// 一切正常）——面板据此显式示警，不再让用户盲猜。
+		"firewallOpen": wenxueLanFirewallOpen(),
 	}
 	if len(urls) > 0 {
 		if png, err := qrcode.Encode(urls[0], qrcode.Medium, 256); err == nil {
@@ -281,24 +286,96 @@ func wenxueLanRandomToken() (string, error) {
 		uint64(buf[4])<<24|uint64(buf[5])<<16|uint64(buf[6])<<8|uint64(buf[7]), 16), nil
 }
 
-// lanIPv4Addrs 本机非回环 IPv4（LAN 阅读候选地址；仓库内无现成实现）。
+// lanIPv4Addrs 本机非回环 IPv4，按「最可能是手机所在真实局域网」排序：
+// 192.168 > 10. > 172. 私有段；虚拟/链路本地网卡剔除。《稚龙》实弹教训
+// （2026-12-11 手机阅读测试失败）：开发机 9 个 IPv4，字符串排序让
+// 172.19.0.1（WSL/虚拟交换机）排第一进了二维码——手机永远到不了；
+// 真局域网 192.168.2.x 被挤在后面。
 func lanIPv4Addrs() []string {
-	addrs, err := net.InterfaceAddrs()
+	type cand struct {
+		ip    string
+		score int
+	}
+	var out []cand
+	ifaces, err := net.Interfaces()
 	if err != nil {
 		return nil
 	}
-	var out []string
-	for _, a := range addrs {
-		ipnet, ok := a.(*net.IPNet)
-		if !ok {
+	for _, ifc := range ifaces {
+		if lanIfaceVirtual(ifc.Name) {
 			continue
 		}
-		ip := ipnet.IP
-		if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.To4() == nil {
+		addrs, err := ifc.Addrs()
+		if err != nil {
 			continue
 		}
-		out = append(out, ip.String())
+		for _, a := range addrs {
+			ipnet, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip := ipnet.IP
+			if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.To4() == nil {
+				continue
+			}
+			out = append(out, cand{ip: ip.String(), score: lanIPScore(ip.String())})
+		}
 	}
-	sort.Strings(out)
-	return out
+	sort.Slice(out, func(i, j int) bool { return out[i].score < out[j].score })
+	res := make([]string, 0, len(out))
+	for _, c := range out {
+		res = append(res, c.ip)
+	}
+	return res
+}
+
+// lanIfaceVirtual 虚拟/非局域网网卡名黑名单（小写包含判定）。
+func lanIfaceVirtual(name string) bool {
+	n := strings.ToLower(name)
+	for _, kw := range []string{
+		"vethernet", "wsl", "hyper-v", "default switch", "vmware", "virtualbox",
+		"loopback", "bluetooth", "tailscale", "heysocks", "virtual",
+	} {
+		if strings.Contains(n, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+// lanIPScore 真实局域网段优先级：192.168（家用路由最常见的手机同网段）>
+// 10. > 172. 私有段 > 其余。
+func lanIPScore(ip string) int {
+	switch {
+	case strings.HasPrefix(ip, "192.168."):
+		return 0
+	case strings.HasPrefix(ip, "10."):
+		return 1
+	case strings.HasPrefix(ip, "172."):
+		return 2
+	}
+	return 3
+}
+
+// wenxueLanFirewallOpen gaea.exe 是否已有入站放行规则（查询不需管理员；
+// 放行需要）。无规则=Windows 默认入站全拦——本机回环自测一切正常、手机
+// 超时，正是这个形态（《稚龙》实弹 2026-12-11）。
+func wenxueLanFirewallOpen() bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return true // 查不到就不吓人
+	}
+	out, err := exec.Command("netsh", "advfirewall", "firewall", "show", "rule", "name=all", "dir=in").Output()
+	if err != nil {
+		return true
+	}
+	needle := strings.ToLower(filepath.Base(exe))
+	port := strings.ToLower("18130")
+	for _, ln := range strings.Split(string(out), "\n") {
+		ln = strings.ToLower(ln)
+		if strings.Contains(ln, needle) || strings.Contains(ln, port) {
+			return true
+		}
+	}
+	return false
 }

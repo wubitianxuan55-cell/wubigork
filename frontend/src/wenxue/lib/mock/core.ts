@@ -207,14 +207,14 @@ export function buildCore(s: MakeMockState): CoreMethods {
     },
     // LAN 手机阅读 mock：内存态开/关 + 假地址与空 QR（浏览器 dev 无真实监听）。
     async WenxueLanReaderStart() {
-      s.lanReader = { running: true, book: s.cwd.split(/[\\/]/).pop() ?? "", port: "18130", token: "mocktoken", urls: ["http://127.0.0.1:18130/r/mocktoken/"], qr: "" };
+      s.lanReader = { running: true, book: s.cwd.split(/[\\/]/).pop() ?? "", port: "18130", token: "mocktoken", urls: ["http://192.168.1.5:18130/r/mocktoken/"], qr: "", firewallOpen: true };
       return { ...s.lanReader };
     },
     async WenxueLanReaderStop() {
-      s.lanReader = { running: false, book: "", port: "", token: "", urls: [], qr: "" };
+      s.lanReader = { running: false, book: "", port: "", token: "", urls: [], qr: "", firewallOpen: true };
     },
     async WenxueLanReaderStatus() {
-      return s.lanReader ?? { running: false, book: "", port: "", token: "", urls: [], qr: "" };
+      return s.lanReader ?? { running: false, book: "", port: "", token: "", urls: [], qr: "", firewallOpen: true };
     },
     async PickWorkspace() {
       // Browser dev has no native dialog; simulate picking a folder and re-root so
