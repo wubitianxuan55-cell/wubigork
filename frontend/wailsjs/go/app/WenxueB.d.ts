@@ -100,6 +100,12 @@ export function WenxueJobs():Promise<Array<app.JobView>>;
 
 export function WenxueJournalList(arg1:number):Promise<Array<evidence.ChangeRecord>>;
 
+export function WenxueLanReaderStart():Promise<Record<string, any>>;
+
+export function WenxueLanReaderStatus():Promise<Record<string, any>>;
+
+export function WenxueLanReaderStop():Promise<void>;
+
 export function WenxueListDir(arg1:string):Promise<Array<app.DirEntry>>;
 
 export function WenxueListDirBatch(arg1:Array<string>,arg2:Array<string>):Promise<Array<workbench.Level>>;

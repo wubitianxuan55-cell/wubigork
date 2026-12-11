@@ -186,6 +186,18 @@ export function WenxueJournalList(arg1) {
   return window['go']['app']['WenxueB']['WenxueJournalList'](arg1);
 }
 
+export function WenxueLanReaderStart() {
+  return window['go']['app']['WenxueB']['WenxueLanReaderStart']();
+}
+
+export function WenxueLanReaderStatus() {
+  return window['go']['app']['WenxueB']['WenxueLanReaderStatus']();
+}
+
+export function WenxueLanReaderStop() {
+  return window['go']['app']['WenxueB']['WenxueLanReaderStop']();
+}
+
 export function WenxueListDir(arg1) {
   return window['go']['app']['WenxueB']['WenxueListDir'](arg1);
 }
