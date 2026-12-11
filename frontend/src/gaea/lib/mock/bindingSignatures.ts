@@ -16,11 +16,15 @@
 //（v4.285），argc 按收窄后的门面形参计；variadic=true 的名字契约测试按
 // 「至少 argc-1 个」放宽。
 //
-// 共 645 名（原生变参 19 名已收窄标注）。
+// 共 653 名（原生变参 19 名已收窄标注）。
 
 export const bindingSignatures = {
   AddCustomEngine: { argc: 3, variadic: false, params: "name string, baseURL string, apiKey string" },
   AdvancedConfigGet: { argc: 0, variadic: false, params: "" },
+  BootPackDelete: { argc: 1, variadic: false, params: "id string" },
+  BootPackImport: { argc: 5, variadic: false, params: "name string, videoPath string, audioPath string, posterPath string, markPath string" },
+  BootPackList: { argc: 0, variadic: false, params: "" },
+  BootPackSetActive: { argc: 1, variadic: false, params: "id string" },
   BreezeDeleteVoice: { argc: 1, variadic: false, params: "id string" },
   BreezeListVoices: { argc: 0, variadic: false, params: "" },
   BreezeSaveVoice: { argc: 4, variadic: false, params: "name string, description string, refText string, refAudioB64 string" },
@@ -555,6 +559,7 @@ export const bindingSignatures = {
   WenxueBalance: { argc: 0, variadic: false, params: "" },
   WenxueCancel: { argc: 0, variadic: false, params: "" },
   WenxueCapabilities: { argc: 0, variadic: false, params: "" },
+  WenxueChapterImages: { argc: 1, variadic: false, params: "chapterRel string" },
   WenxueCommands: { argc: 0, variadic: false, params: "" },
   WenxueContext: { argc: 0, variadic: false, params: "" },
   WenxueContextCommands: { argc: 3, variadic: true, params: "beforeSeq int64, limit int, sessionPath string" }, // 原生变参已收窄：门面单值透传（原始 ...T）
@@ -588,6 +593,9 @@ export const bindingSignatures = {
   WenxueHistory: { argc: 0, variadic: false, params: "" },
   WenxueJobs: { argc: 0, variadic: false, params: "" },
   WenxueJournalList: { argc: 1, variadic: false, params: "limit int" },
+  WenxueLanReaderStart: { argc: 0, variadic: false, params: "" },
+  WenxueLanReaderStatus: { argc: 0, variadic: false, params: "" },
+  WenxueLanReaderStop: { argc: 0, variadic: false, params: "" },
   WenxueListDir: { argc: 1, variadic: false, params: "rel string" },
   WenxueListDirBatch: { argc: 2, variadic: false, params: "paths []string, exclude []string" },
   WenxueListProjectSessions: { argc: 0, variadic: false, params: "" },
@@ -666,5 +674,5 @@ export const bindingSignatures = {
   WhisperWeixinStatus: { argc: 0, variadic: false, params: "" },
 } as const;
 
-// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 645。
-export const bindingSignatureCount = 645;
+// 防御自洽计数：契约测试校验它与键数一致（防手改漏改）。当前 653。
+export const bindingSignatureCount = 653;

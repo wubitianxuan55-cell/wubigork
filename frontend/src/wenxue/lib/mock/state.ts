@@ -41,6 +41,8 @@ export interface MakeMockState {
   // 默认未设 PIN（=不锁）对齐后端缺省；vitest 场景经 setPrivacy 注入。
   privacy: MockPrivacyState;
   setPrivacy(v: MockPrivacyState): void;
+  // LAN 手机阅读（2026-12-11）：mock 内存态（浏览器 dev 无真实监听）。
+  lanReader: import("../bridge/wenxue").WenxueLanReaderStatus;
 }
 
 // MockPrivacyState — mock 私密面内存态（books 键=书名）。
@@ -241,6 +243,7 @@ export function createMockState(): MakeMockState {
     engineFailover: false,
     // 私密面缺省：未设 PIN 不锁（Go 缺省一致）；遮罩默认开。
     privacy: { pin: "", unlocked: false, maskOnBlur: true, hidden: new Set<string>(), fails: 0, lockUntil: 0 },
+    lanReader: { running: false, book: "", port: "", token: "", urls: [], qr: "" },
     setPrivacy(v) {
       s.privacy = v;
     },

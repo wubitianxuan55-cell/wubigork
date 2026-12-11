@@ -60,6 +60,25 @@ export interface WenxueExtraBindings {
   WenxuePrivacySetMaskOnBlur(on: boolean): Promise<void>;
   /** 单书隐藏开关（同步目录系统隐藏属性）。 */
   WenxuePrivacySetBookHidden(name: string, hidden: boolean): Promise<void>;
+  // ── LAN 手机阅读（2026-12-11：阅读标签页扫码同网读定稿；只读+路径令牌+
+  // 随开随关，钉当前书；私密书不设限=分享面不做隐藏过滤，用户拍板）──
+  /** 开启 LAN 阅读分享（0.0.0.0:18130；已分享时报错）。 */
+  WenxueLanReaderStart(): Promise<WenxueLanReaderStatus>;
+  /** 关闭 LAN 阅读分享（未运行时幂等成功）。 */
+  WenxueLanReaderStop(): Promise<void>;
+  /** 分享状态：未运行 running=false 且 qr/urls 为空。 */
+  WenxueLanReaderStatus(): Promise<WenxueLanReaderStatus>;
+}
+
+// WenxueLanReaderStatus LAN 手机阅读分享态（urls=本机非回环 IPv4 候选地址；
+// qr=主地址二维码 dataURL）。
+export interface WenxueLanReaderStatus {
+  running: boolean;
+  book: string;
+  port: string;
+  token: string;
+  urls: string[];
+  qr: string;
 }
 
 // WenxuePrivacyBook 单书隐私条目（锁定态隐藏书 Name/Path 为空串）。

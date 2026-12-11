@@ -6,6 +6,7 @@ import {
   DislikeFilled,
   DislikeOutlined,
   LikeFilled,
+  MobileOutlined,
   LikeOutlined,
   AimOutlined,
   ApartmentOutlined,
@@ -177,6 +178,7 @@ export const Save: Icon = wrap(SaveOutlined);
 export const ScrollText: Icon = wrap(FileTextOutlined);
 export const Scan: Icon = wrap(ScanOutlined);
 export const Search: Icon = wrap(SearchOutlined);
+export const Smartphone: Icon = wrap(MobileOutlined);
 export const Shield: Icon = wrap(SafetyCertificateOutlined);
 export const Square: Icon = wrap(AppstoreOutlined);
 export const Trash2: Icon = wrap(DeleteOutlined);

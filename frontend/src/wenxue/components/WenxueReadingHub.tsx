@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, UIEvent } from "react";
 import {
   BookOpen, ChevronRight, Clock, FileText, ListTree, Maximize2,
-  Minimize2, RefreshCw, Search,
+  Minimize2, RefreshCw, Search, Smartphone,
 } from "../icons";
 import { app } from "../lib/bridge";
 import { subscribe } from "../../events";
 import { Markdown } from "./Markdown";
 import { WenxueHubEmpty, WenxueHubFrame } from "./WenxueHubFrame";
+import type { WenxueLanReaderStatus } from "../lib/bridge/wenxue";
 import {
   countWords, markdownHeadings, readingMinutes, withoutLeadingH1,
 } from "./wenxueHubUtils";
@@ -236,6 +237,43 @@ export function WenxueReadingHub() {
     return () => { live = false; };
   }, []);
 
+  // LAN 手机阅读（2026-12-11）：扫码同网读当前书定稿。挂载即取一次状态
+  //（分享跨标签页常驻，回页可见）；错误落 lanError 面板内展示。绑定存在性
+  // 守卫照 WenxueMeta 先例（旧 mock/宿主面可能没有这三方法）。
+  const [lanReader, setLanReader] = useState<WenxueLanReaderStatus>(
+    { running: false, book: "", port: "", token: "", urls: [], qr: "" },
+  );
+  const [lanPanel, setLanPanel] = useState(false);
+  const [lanBusy, setLanBusy] = useState(false);
+  const [lanError, setLanError] = useState("");
+  useEffect(() => {
+    const status = (app as Partial<typeof app>).WenxueLanReaderStatus;
+    if (typeof status !== "function") return;
+    void status.call(app).then(setLanReader).catch(() => {});
+  }, []);
+  const toggleLanReader = useCallback(async () => {
+    const start = (app as Partial<typeof app>).WenxueLanReaderStart;
+    const stop = (app as Partial<typeof app>).WenxueLanReaderStop;
+    if (typeof start !== "function" || typeof stop !== "function") {
+      setLanError("当前宿主不支持 LAN 阅读（绑定面缺失）");
+      return;
+    }
+    setLanBusy(true);
+    setLanError("");
+    try {
+      if (lanReader.running) {
+        await stop.call(app);
+        setLanReader({ running: false, book: "", port: "", token: "", urls: [], qr: "" });
+      } else {
+        setLanReader(await start.call(app));
+      }
+    } catch (err) {
+      setLanError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLanBusy(false);
+    }
+  }, [lanReader.running]);
+
   const idx = chapters.findIndex((c) => c.path === selected);
   const current = idx >= 0 ? chapters[idx] : undefined;
   const fontSize = prefs.fontSize;
@@ -328,8 +366,73 @@ export function WenxueReadingHub() {
           primary: focusMode,
           title: "隐藏目录与侧栏，只保留书页正文",
         },
+        {
+          key: "lan",
+          label: lanReader.running ? "手机阅读中" : "手机阅读",
+          icon: Smartphone,
+          onClick: () => setLanPanel((open) => !open),
+          primary: lanReader.running,
+          title: "扫码后同一局域网内手机阅读当前书定稿",
+        },
       ]}
     >
+      {lanPanel && (
+        <div
+          data-testid="wenxue-lan-reader-panel"
+          className="absolute right-5 top-14 z-50 w-72 block rounded-md border border-border-soft bg-bg-elev-2 shadow-lg p-3 text-left"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-[12px] font-medium">分享到手机</p>
+            <button
+              type="button"
+              className="text-[12px] text-fg-faint hover:text-fg"
+              onClick={() => setLanPanel(false)}
+              aria-label="收起手机阅读面板"
+            >
+              ✕
+            </button>
+          </div>
+          {lanReader.running ? (
+            <>
+              {lanReader.qr && (
+                <img src={lanReader.qr} alt="手机扫码阅读" className="mx-auto my-2 w-40 rounded" />
+              )}
+              <p className="text-[11px] leading-relaxed text-fg-faint">
+                同一 Wi-Fi 下扫码，或访问：
+              </p>
+              {lanReader.urls.map((url) => (
+                <p key={url} className="select-all break-all text-[11px]">{url}</p>
+              ))}
+              <button
+                type="button"
+                className="mt-2 w-full rounded border border-border-soft px-2 py-1 text-[12px] hover:bg-bg-soft"
+                onClick={() => void toggleLanReader()}
+                disabled={lanBusy}
+                data-testid="wenxue-lan-reader-stop"
+              >
+                {lanBusy ? "停止中…" : "停止分享"}
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-[11px] leading-relaxed text-fg-faint">
+                在手机浏览器读当前书定稿（同一局域网）。开启后本机 18130 端口带
+                随机令牌对外只读；首次使用如弹 Windows 防火墙请选「允许」。
+              </p>
+              <button
+                type="button"
+                className="mt-2 w-full rounded border border-border-soft px-2 py-1 text-[12px] hover:bg-bg-soft"
+                onClick={() => void toggleLanReader()}
+                disabled={lanBusy}
+                data-testid="wenxue-lan-reader-start"
+              >
+                {lanBusy ? "开启中…" : "开启分享（扫码阅读）"}
+              </button>
+            </>
+          )}
+          {lanError && <p className="mt-2 text-[11px]" style={{ color: "var(--err)" }}>{lanError}</p>}
+        </div>
+      )}
       <div className={`wx-reading${focusMode ? " is-focus" : ""}`} data-testid="wenxue-reading-hub">
         <div className="wx-reading__workspace">
           <aside className="wx-reading__toc" aria-label="定稿目录">

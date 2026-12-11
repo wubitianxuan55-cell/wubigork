@@ -44,6 +44,10 @@ export const GAEA_METHOD_FACETS = {
   WenxuePrivacyLock: "work",
   WenxuePrivacySetMaskOnBlur: "work",
   WenxuePrivacySetBookHidden: "work",
+  // ── LAN 手机阅读（2026-12-11）：文学阅读 tab 自有 UI，work 锚。 ──
+  WenxueLanReaderStart: "work",
+  WenxueLanReaderStatus: "work",
+  WenxueLanReaderStop: "work",
   // 编程板块：隔离 DSH Web 进程管理仅由 independent 入口消费。
   GetProgrammingWebPreflight: "independent",
   GetProgrammingWebStatus: "independent",

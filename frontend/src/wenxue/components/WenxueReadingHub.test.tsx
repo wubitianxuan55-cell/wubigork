@@ -19,6 +19,16 @@ vi.mock("../lib/bridge", () => ({
       path: rel, text: finals[rel], size: finals[rel].length,
       mtimeMs: 1000, encoding: "utf-8", eol: "LF",
     })),
+    // LAN 手机阅读（2026-12-11）：静态应答即可——组件启停吃 Start/Stop 返回
+    // 值，不复查 Status。
+    WenxueLanReaderStatus: vi.fn(async () => ({
+      running: false, book: "", port: "", token: "", urls: [], qr: "",
+    })),
+    WenxueLanReaderStart: vi.fn(async () => ({
+      running: true, book: "测试书", port: "18130", token: "tok",
+      urls: ["http://192.168.1.5:18130/r/tok/"], qr: "data:image/png;base64,QQ==",
+    })),
+    WenxueLanReaderStop: vi.fn(async () => {}),
   },
 }));
 
@@ -90,5 +100,19 @@ describe("WenxueReadingHub", () => {
     // 普通滚轮（无 Ctrl）保持原生滚动语义，不改变字号。
     fireEvent.wheel(scroll, { deltaY: 120 });
     expect(screen.getByTitle("当前 18px")).toBeTruthy();
+  });
+
+  it("手机阅读面板：开启显示二维码与地址，停止后回到待开启", async () => {
+    render(<WenxueReadingHub />);
+    await waitFor(() => screen.getByTestId("wenxue-reading-item-1"));
+    fireEvent.click(screen.getByText("手机阅读"));
+    expect(screen.getByTestId("wenxue-lan-reader-panel")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("wenxue-lan-reader-start"));
+    await waitFor(() => expect(screen.getByAltText("手机扫码阅读")).toBeTruthy());
+    expect(screen.getByText("http://192.168.1.5:18130/r/tok/")).toBeTruthy();
+    expect(screen.getByText("手机阅读中")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("wenxue-lan-reader-stop"));
+    await waitFor(() => expect(screen.getByTestId("wenxue-lan-reader-start")).toBeTruthy());
+    expect(screen.getByText("手机阅读")).toBeTruthy();
   });
 });

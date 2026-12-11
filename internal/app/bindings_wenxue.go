@@ -61,6 +61,9 @@ func (b *WenxueB) WenxueGitWorktrees() ([]GitWorktree, error) { return b.a.Wenxu
 func (b *WenxueB) WenxueHistory() []HistoryMessage { return b.a.WenxueHistory() }
 func (b *WenxueB) WenxueJobs() []JobView { return b.a.WenxueJobs() }
 func (b *WenxueB) WenxueJournalList(limit int) []evidence.ChangeRecord { return b.a.WenxueJournalList(limit) }
+func (b *WenxueB) WenxueLanReaderStart() (map[string]any, error) { return b.a.WenxueLanReaderStart() }
+func (b *WenxueB) WenxueLanReaderStatus() (map[string]any, error) { return b.a.WenxueLanReaderStatus() }
+func (b *WenxueB) WenxueLanReaderStop() error { return b.a.WenxueLanReaderStop() }
 func (b *WenxueB) WenxueListDir(rel string) ([]DirEntry, error) { return b.a.WenxueListDir(rel) }
 func (b *WenxueB) WenxueListDirBatch(paths []string, exclude []string) []workbench.Level { return b.a.WenxueListDirBatch(paths, exclude) }
 func (b *WenxueB) WenxueListProjectSessions() []ProjectGroup { return b.a.WenxueListProjectSessions() }
