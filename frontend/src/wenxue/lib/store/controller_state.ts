@@ -409,7 +409,10 @@ export function applyEvent(s: ControllerState, e: WireEvent): ControllerState {
       return { ...s, items: next };
     }
     case "usage": {
-      const used = e.usage && s.context.window ? e.usage.promptTokens : s.context.used;
+      // 窗口占用只认主代理自己的请求（source≠subagent）：子代理各有各的会话，
+      // 它的 prompt 不是这份上下文的大小——此前子代理用量行照改 used，占用在
+      // 父的 5 万与各子代理的几千之间来回跳（2026-12-11 根修）。
+      const used = e.usage && s.context.window && e.usage.source !== "subagent" ? e.usage.promptTokens : s.context.used;
       const u = e.usage;
       // combined accumulator (backwards compat)
       const acc = s.perTurnUsage && u ? {

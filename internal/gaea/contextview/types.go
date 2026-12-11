@@ -47,6 +47,18 @@ type Stats struct {
 	AssistantReasoning    int64 `json:"assistantReasoning,omitempty"`
 	AssistantAnswerTokens int64 `json:"assistantAnswerTokens,omitempty"`
 	AssistantCallTokens   int64 `json:"assistantCallTokens,omitempty"`
+
+	// 父子分流（2026-12-11）：Steps/Injects/Compacts/Prunes/Skills/
+	// CacheHitPercent/CostEstimate 与 Assistant 三拆只算主代理自己的请求；
+	// ToolCalls/Images 是会话级活动面，含子代理行。
+	//
+	// Subagent* 是子代理用量（单列，不混进上面的主代理口径）：子代理 token
+	// 是本会话的派生开销，从这里读。无子代理用量时整体省略。
+	SubagentRequests       int64   `json:"subagentRequests,omitempty"`
+	SubagentPromptTokens   int64   `json:"subagentPromptTokens,omitempty"`
+	SubagentOutputTokens   int64   `json:"subagentOutputTokens,omitempty"`
+	SubagentCacheHitTokens int64   `json:"subagentCacheHitTokens,omitempty"`
+	SubagentCostEstimate   float64 `json:"subagentCostEstimate,omitempty"`
 }
 
 // RequestRecord 是日志中的一次模型请求（一根趋势柱）。
@@ -401,10 +413,19 @@ type ContextTimeline struct {
 	Current  Category        `json:"current"`
 	Stats    Stats           `json:"stats"`
 	Requests []RequestRecord `json:"requests"`
-	Events   []ContextEvent  `json:"events"`
-	Nodes    []SurfaceNode   `json:"nodes"`
-	Archive  []SurfaceNode   `json:"archive"`
-	Files    []FileActivity  `json:"files"`
+	// SubRequests 是子代理用量行折成的请求记录（日志序；仅 FoldSessionTimeline
+	// 填充，视图侧省略不出桥）。Requests 恒为主代理自己的请求。
+	SubRequests []RequestRecord `json:"subRequests,omitempty"`
+	// SubNodes 是子代理的工具/技能活动点（仅带 Seq/Ts/分类/工具名/技能名，
+	// 不是模型可见 surface；仅 FoldSessionTimeline 填充）——洞察按事件日
+	// 归因与排 Top 用，与 Nodes 同一口径合计=会话全部工具活动。
+	SubNodes []SurfaceNode  `json:"subNodes,omitempty"`
+	Events   []ContextEvent `json:"events"`
+	// Nodes/Archive 是主代理模型可见的 surface 节点与其归档（不含子代理
+	// 的工具结果——那是子代理自己的上下文，见 GaeaSubagentContextView）。
+	Nodes   []SurfaceNode  `json:"nodes"`
+	Archive []SurfaceNode  `json:"archive"`
+	Files   []FileActivity `json:"files"`
 	// Commands 是 shell 命令执行时间线（bash 工具推导；上限 400 条）。
 	Commands []CommandRecord `json:"commands"`
 	// CommandStats 是命令执行摘要（无命令时 nil 整体省略）。

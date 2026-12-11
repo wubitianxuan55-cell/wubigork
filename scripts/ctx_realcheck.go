@@ -41,7 +41,8 @@ func main() {
 			fmt.Printf("跳过 %s: %v\n", filepath.Base(s.Path), err)
 			continue
 		}
-		tl := contextview.FoldTimeline(entries, 0, 0)
+		// 聚合专用形态：洞察口径含子代理用量（SubRequests），视图面仍是主代理。
+		tl := contextview.FoldSessionTimeline(entries, 0)
 		// 家族事件流（刀10）：subagents 目录枚举+折叠
 		subs := map[string][]session.LogEntry{}
 		if matches, _ := filepath.Glob(filepath.Join(filepath.Dir(s.Path), "subagents", "*.jsonl")); len(matches) > 0 {
@@ -66,8 +67,8 @@ func main() {
 			cats[n.Cat]++
 		}
 		catsJSON, _ := json.Marshal(cats)
-		fmt.Printf("== %s（%d 条日志）\n   stats=%s\n   节点=%s 命令=%d 请求=%d 事件=%d\n   家族流=%v transcripts=%d\n",
-			filepath.Base(s.Path)+" · "+s.Preview, len(entries), b, catsJSON, len(tl.Commands), len(tl.Requests), len(tl.Events), famKinds, len(subs))
+		fmt.Printf("== %s（%d 条日志）\n   stats=%s\n   节点=%s 命令=%d 请求=%d（子代理用量 %d）事件=%d\n   家族流=%v transcripts=%d\n",
+			filepath.Base(s.Path)+" · "+s.Preview, len(entries), b, catsJSON, len(tl.Commands), len(tl.Requests), len(tl.SubRequests), len(tl.Events), famKinds, len(subs))
 		if len(tl.Requests) > 0 {
 			q := tl.Requests[len(tl.Requests)-1]
 			cj, _ := json.Marshal(q.Category)
@@ -99,4 +100,3 @@ func names(ts []contextview.InsightsTally) string {
 	}
 	return strings.Join(parts, ",")
 }
-

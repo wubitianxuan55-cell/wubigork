@@ -38,7 +38,7 @@ import {
   type SessionMemberInput,
   type SessionsInput,
 } from './sessionsFace'
-import { timelineRevOf } from './snapshot'
+import { USD_PER_CNY, timelineRevOf, toUpstreamTimeline } from './snapshot'
 
 const ts = 1750000000 // unix 秒
 const SESSION = 'D:/proj/.gaea/sessions/work/s1.jsonl'
@@ -190,6 +190,74 @@ describe('sessionsFace：常驻会话面', () => {
     expect(sessionsKeyOf({ ...base, members: [member] })).toContain('sa_a|a|completed|')
     void face.refreshSubagents(SESSION)
     expect(refresher).toHaveBeenCalledWith(SESSION)
+  })
+
+  it('成员 head 的用量进上游费用分列：有单价的给费用，没单价的只给 token，嵌套成员整棵子树都算', async () => {
+    const { subagentCostFoldOf } = await import('../vendor/src/client/agentTree')
+    // 成员 head 的线形（GaeaSubagentContextView）：成员自己的用量行逐请求落回——请求带
+    // provider/model（用量行盖戳）与真实 token；带单价的提供方再有逐请求费用、rate 与累计费用。
+    const member = (rows: Array<[prompt: number, hit: number, output: number]>, priced: boolean): ContextTimeline => {
+      const tl = timelineOf(10, 3)
+      tl.provider = 'glm'
+      tl.model = 'glm-5.3-flash'
+      tl.requests = rows.map(([prompt, hit, output], i) => ({
+        ...tl.requests[0], seq: 3 + i * 4, responseSeq: 4 + i * 4, provider: 'glm', model: 'glm-5.3-flash',
+        promptTokens: prompt, cacheHitTokens: hit, cacheMissTokens: prompt - hit, outputTokens: output,
+      }))
+      tl.stats = { ...tl.stats, steps: rows.length }
+      if (priced) {
+        tl.stats = { ...tl.stats, costEstimate: 0.11575 }
+        tl.rate = { inputPer1M: 2, outputPer1M: 8, cacheHitPer1M: 0.5, currency: 'CNY' }
+      }
+      return tl
+    }
+    const priced = member([[5000, 0, 300], [5600, 3000, 11000], [6000, 3300, 200]], true)
+    // 没配单价的提供方：用量行只有 token（没有价格键）——费用与单价缺席，不伪造。
+    const unpriced = member([[7695, 7040, 126]], false)
+    // 旧日志（2026-12-11 前的子代理用量行没有成员标识）：认领不到任何行，成员 head 是空的。
+    const legacy: ContextTimeline = {
+      ok: true, window: 0,
+      current: { system: 0, tools: 0, user: 0, inject: 0, skill: 0, assistant: 0, tool: 0 },
+      stats: { turns: 0, steps: 0, injects: 0, compacts: 0, prunes: 0, toolCalls: 0, images: 0 },
+      requests: [], events: [], nodes: [], archive: [], files: [], commands: [],
+    }
+    const snap = buildSessionsSnapshot({
+      rootId: SESSION, title: 'main', running: false, rootTimeline: timelineOf(10, 7),
+      members: [
+        { id: 'sa_a', name: 'a', status: 'completed', timeline: priced },
+        { id: 'sa_b', name: 'b', status: 'completed', timeline: unpriced },
+        { id: 'sa_c', name: 'c', status: 'completed', timeline: legacy },
+        // 嵌套委派：直接父是另一个成员。
+        { id: 'sa_d', name: 'd', status: 'completed', parentId: 'sa_b', timeline: priced },
+      ],
+    }, 1000)
+    const fold = subagentCostFoldOf(snap, SESSION)
+    expect(fold.count).toBe(4)
+    expect(fold.cold).toEqual([])
+    // token：有用量行的成员都计入（按厂商 / 模型归桶）；旧日志成员没有用量行，不贡献。
+    expect(fold.usage).toEqual({
+      glm: { 'glm-5.3-flash': { off: { uncached: 10300 * 2 + 655, cacheRead: 6300 * 2 + 7040, cacheWrite: 0, output: 11500 * 2 + 126 } } },
+    })
+    // 费用 = 带单价成员的合计（人民币按上游同汇率换成美元）；没单价的成员不拖成「不可用」。
+    expect(fold.costRead?.ready).toBe(true)
+    expect(fold.costRead?.usd).toBeCloseTo(2 * 0.11575 * USD_PER_CNY, 12)
+    expect(fold.costRead?.faces).toHaveLength(2)
+    // 以嵌套成员为根：只折它自己的子树（不含兄弟，也不含根会话）。
+    const nested = subagentCostFoldOf(snap, 'sa_b')
+    expect(nested.count).toBe(1)
+    expect(nested.costRead?.usd).toBeCloseTo(0.11575 * USD_PER_CNY, 12)
+    // 成员行还没带上时间线（上游还在取）：算冷成员，等它落地再折，不当作 0。落地的头是
+    // /heads 路由给的已换算上游线形（routeHub 对成员时间线走 toUpstreamTimeline）。
+    const coldSnap = buildSessionsSnapshot({
+      rootId: SESSION, title: 'main', running: false,
+      members: [{ id: 'sa_a', name: 'a', status: 'completed' }],
+    }, 1000)
+    const cold = subagentCostFoldOf(coldSnap, SESSION)
+    expect(cold.cold).toEqual(['sa_a'])
+    expect(cold.costRead).toBeNull()
+    const landed = subagentCostFoldOf(coldSnap, SESSION, new Map([['sa_a', toUpstreamTimeline(priced)!]]))
+    expect(landed.cold).toEqual([])
+    expect(landed.costRead?.usd).toBeCloseTo(0.11575 * USD_PER_CNY, 12)
   })
 })
 

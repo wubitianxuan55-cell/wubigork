@@ -388,8 +388,17 @@ type Event struct {
 	// SubagentMessage events): Ref is the sub-agent transcript reference
 	// ("sa_...", empty for ephemeral sub-agents); ParentToolID is the parent
 	// task tool-call ID the sub-agent runs under (stamped by subSinkFor).
-	SubagentRef  string // SubagentMessage: 子代理 transcript 引用
-	ParentToolID string // SubagentMessage: 父 task 调用 ID
+	// Usage events carry the same two stamps (2026-12-11) so a sub-agent's usage
+	// row in the parent log names the run it belongs to.
+	SubagentRef  string // SubagentMessage / Usage: 子代理 transcript 引用
+	ParentToolID string // SubagentMessage / Usage: 父 task 调用 ID
+	// UsageProvider / UsageModel / UsageWindow 是 Usage 事件的归因盖戳，与请求头
+	// 的 Provider/Model/Window 同义：子代理的用量行折进成员时间线时据此按
+	// 「厂商 / 模型」归桶、定窗口（子代理没有自己的 request_header 行）。
+	// 空/0=未盖戳。
+	UsageProvider string // Usage: 供应商实例名
+	UsageModel    string // Usage: 模型 id
+	UsageWindow   int    // Usage: 上下文窗口（token；0=未知）
 }
 
 // RequestHeaderInfo is the assembled header of one model request.

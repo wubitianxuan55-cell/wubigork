@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gaea/gaea/internal/gaea/agent/session"
+	"github.com/gaea/gaea/internal/gaea/event"
 )
 
 // 常量：上下文分类标签（浏览器/归档重建用）。
@@ -56,11 +57,33 @@ const (
 // FoldTimeline 把会话日志条目序列折叠为逐请求上下文快照。纯函数：同输入
 // 必同输出，retention 为 0 时使用 DefaultRetention，RetainAllRequests（负数）
 // 时请求记录全保留。
+//
+// 口径是**主代理自己的上下文**：子代理的工具调用/结果/用量行（派发带
+// parentId、用量 source=subagent，与主代理混写在同一份日志里）不是主代理
+// 模型看到的东西——不进请求面、七分类构成、模型可见节点、请求 brief、
+// 缓存命中率与首字/生成耗时（2026-12-11 根修：此前混记，66 个子代理的
+// 会话「当前上下文」显示 72 万 token 而主代理真实 prompt 只有 17 万；
+// Token 卡的命中率随保留窗口里父子请求的配比上下跳）。子代理自己的
+// 上下文看 GaeaSubagentContextView（transcript 折叠）。文件活动/命令时间线/
+// 工具调用计数是会话级活动面，仍含子代理行。要子代理记录的聚合面（跨会话
+// 洞察：token 与工具活动属本会话的派生开销）走 FoldSessionTimeline。
 func FoldTimeline(entries []session.LogEntry, window int64, retention int) ContextTimeline {
+	return fold(entries, window, retention, false)
+}
+
+// FoldSessionTimeline 是 FoldTimeline 的聚合专用形态：主代理口径不变，另把
+// 子代理用量行折成的请求记录（SubRequests，日志序）与工具/技能活动点
+// （SubNodes）留在结果里。给不出桥的聚合消费方（跨会话洞察）用——会话
+// token/费用/请求数与工具统计要含子代理。
+func FoldSessionTimeline(entries []session.LogEntry, retention int) ContextTimeline {
+	return fold(entries, 0, retention, true)
+}
+
+func fold(entries []session.LogEntry, window int64, retention int, sessionScope bool) ContextTimeline {
 	if retention == 0 {
 		retention = DefaultRetention
 	}
-	f := &folding{window: window}
+	f := &folding{window: window, sessionScope: sessionScope}
 	for _, e := range entries {
 		f.apply(e)
 	}
@@ -101,6 +124,16 @@ func FoldTimeline(entries []session.LogEntry, window int64, retention int) Conte
 		tl.Requests = append([]RequestRecord(nil), f.requests[n-retention:]...)
 	} else {
 		tl.Requests = append([]RequestRecord(nil), f.requests...)
+	}
+	if n := len(f.subRequests); n > 0 {
+		if retention >= 0 && n > retention {
+			tl.SubRequests = append([]RequestRecord(nil), f.subRequests[n-retention:]...)
+		} else {
+			tl.SubRequests = append([]RequestRecord(nil), f.subRequests...)
+		}
+	}
+	if len(f.subNodes) > 0 {
+		tl.SubNodes = append([]SurfaceNode(nil), f.subNodes...)
 	}
 	f.timingClose()
 	if f.timing.nonZero() {
@@ -223,6 +256,16 @@ type folding struct {
 	lastUserText   string
 	spans          []TimingSpan
 
+	// ─── 子代理分流状态 ───
+	// subCalls 是子代理工具调用的派发 id 集：tool_result 行不带 parentId，
+	// 靠它与派发行配对（结果到达即出集）。subRequests/subNodes 是子代理的
+	// 用量记录与工具/技能活动点，只在 sessionScope（聚合形态）时保留——
+	// 视图形态不出桥。
+	subCalls     map[string]bool
+	subRequests  []RequestRecord
+	subNodes     []SurfaceNode
+	sessionScope bool
+
 	// ─── 命令执行折叠（bash 工具推导）状态 ───
 	openCmds map[string]*CommandRecord // dispatch id → 待收结果的命令记录
 	commands []CommandRecord
@@ -291,6 +334,11 @@ func (f *folding) apply(e session.LogEntry) {
 		f.applyToolResult(e)
 		f.timingToolResult(e)
 	case "usage":
+		// 子代理用量不是主代理的请求：先分流（不关主代理在途请求、不重置
+		// 步起点、不把子代理输出记进主代理的解码量）。
+		if f.applySubagentUsage(e) {
+			break
+		}
 		f.applyUsage(e)
 		f.timingUsage(e)
 		f.timingOutput(usagePayloadOf(e.Payload))
@@ -629,6 +677,10 @@ func (f *folding) applyToolDispatch(e session.LogEntry) {
 	if p.Name == "task" {
 		f.applyAgentSpawn(e, p.Args)
 	}
+	if p.ParentID != "" {
+		f.applySubagentDispatch(e, p)
+		return
+	}
 	// 运行期参数重放账：工具名+参数会随助手消息进入后续请求的上下文
 	// （迁移日志无派发事件、由 applyAssistant 的内嵌 tool_calls 记账）。
 	// 挂到最后一条 assistant 节点上（参数紧跟该消息入上下文）：节点携带
@@ -641,6 +693,98 @@ func (f *folding) applyToolDispatch(e session.LogEntry) {
 	f.openCommand(e, p.ID, p.Name, p.Args)
 	f.pendingSkillName(e.Seq, p.ID, p.Name, p.Args)
 	f.recordFile(e.Seq, e.Ts, p.Name, p.Args, "", false, p.ID)
+}
+
+// applySubagentDispatch 折子代理的工具派发（payload.parentId=父 task 调用
+// ID）。它不是主代理的上下文：调用参数不记 assistant 重放账、不改请求
+// brief；记下派发 id 供结果行配对（tool_result 行不带 parentId）。文件
+// 活动、命令时间线、图片引用数是会话级活动面，照常记。
+func (f *folding) applySubagentDispatch(e session.LogEntry, p toolDispatchPayload) {
+	if p.ID != "" {
+		if f.subCalls == nil {
+			f.subCalls = map[string]bool{}
+		}
+		f.subCalls[p.ID] = true
+	}
+	f.stats.Images += countImageRefs(p.Args)
+	f.openCommand(e, p.ID, p.Name, p.Args)
+	f.pendingSkillName(e.Seq, p.ID, p.Name, p.Args)
+	f.recordFile(e.Seq, e.Ts, p.Name, p.Args, "", false, p.ID)
+}
+
+// isSubagentResult 判定一条工具结果是否出于子代理：payload 自带 parentId
+// （新写入端）或 id 配对到子代理派发（配对即出集）。
+func (f *folding) isSubagentResult(p toolResultPayload) bool {
+	if p.ParentID != "" {
+		return true
+	}
+	if f.subCalls[p.ID] {
+		delete(f.subCalls, p.ID)
+		return true
+	}
+	return false
+}
+
+// applySubagentResult 折子代理的工具结果：不入主代理的 tool/skill 分类与
+// 模型可见节点、不改 brief 锚点、不计剪枝与技能装载（那是主代理上下文的
+// 注入事件）——子代理自己的上下文看 GaeaSubagentContextView。工具调用
+// 计数、命令收尾与文件活动是会话级活动面，照常记；聚合形态另把工具/技能
+// 活动点留在 subNodes，供洞察按事件日归因、排 Top。
+func (f *folding) applySubagentResult(e session.LogEntry, p toolResultPayload) {
+	if p.Name == "run_skill" {
+		if f.sessionScope {
+			f.subNodes = append(f.subNodes, SurfaceNode{Seq: e.Seq, Ts: e.Ts, Cat: catSkill, Tool: p.Name, Name: f.takeSkillName(p.ID)})
+		}
+	} else {
+		f.stats.ToolCalls++
+		if p.Name != "" {
+			if f.toolTally == nil {
+				f.toolTally = map[string]int{}
+			}
+			f.toolTally[p.Name]++
+		}
+		if f.sessionScope {
+			f.subNodes = append(f.subNodes, SurfaceNode{Seq: e.Seq, Ts: e.Ts, Cat: catTool, Tool: p.Name})
+		}
+	}
+	f.closeCommand(p.ID, e, p)
+	f.recordFile(e.Seq, e.Ts, p.Name, "", p.Output, true, p.ID)
+}
+
+// applySubagentUsage 折子代理的用量行（payload.source=subagent），返回 true=
+// 已按子代理处理、主代理请求面不动。此前它走主代理同一条路径：关掉主代理
+// 在途的 pending 请求并把 prompt 记成子代理的数、白计一步、把会话级缓存
+// 命中率改写成该子代理自己的累计值。子代理 token 是本会话的派生开销：
+// 单列进 Stats.Subagent*（会话费用估算只含主代理，洞察按请求记录合计）；
+// 请求记录只在聚合形态（sessionScope）时保留。
+func (f *folding) applySubagentUsage(e session.LogEntry) bool {
+	var p usagePayload
+	if err := json.Unmarshal(e.Payload, &p); err != nil || p.Source != event.UsageSourceSubagent {
+		return false
+	}
+	f.stats.SubagentRequests++
+	f.stats.SubagentPromptTokens += p.PromptTokens
+	f.stats.SubagentOutputTokens += p.CompletionTokens
+	f.stats.SubagentCacheHitTokens += p.CacheHitTokens
+	rec := RequestRecord{
+		Seq: e.Seq, Ts: e.Ts, Turn: f.turn, Step: f.step,
+		PromptTokens:    p.PromptTokens,
+		OutputTokens:    p.CompletionTokens,
+		CacheHitTokens:  p.CacheHitTokens,
+		CacheMissTokens: p.CacheMissTokens,
+		Provider:        p.Provider,
+		Model:           p.Model,
+	}
+	if p.CacheHitPrice > 0 || p.Input > 0 || p.Output > 0 {
+		rec.Cost = (float64(p.CacheHitTokens)*p.CacheHitPrice +
+			float64(p.CacheMissTokens)*p.Input +
+			float64(p.CompletionTokens)*p.Output) / 1e6
+		f.stats.SubagentCostEstimate += rec.Cost
+	}
+	if f.sessionScope {
+		f.subRequests = append(f.subRequests, rec)
+	}
+	return true
 }
 
 // openCommand 把 bash 派发折进命令执行时间线（挂起态，结果到达时关闭）。
@@ -780,6 +924,10 @@ func (f *folding) commandStats() *CommandStats {
 func (f *folding) applyToolResult(e session.LogEntry) {
 	var p toolResultPayload
 	if err := json.Unmarshal(e.Payload, &p); err != nil {
+		return
+	}
+	if f.isSubagentResult(p) {
+		f.applySubagentResult(e, p)
 		return
 	}
 	text := p.Output
@@ -1375,10 +1523,13 @@ type toolDispatchPayload struct {
 	Name    string `json:"name"`
 	Args    string `json:"args"`
 	Partial bool   `json:"partial,omitempty"`
+	// ParentID 非空=子代理的工具调用（父 task 调用 ID）：不进主代理上下文。
+	ParentID string `json:"parentId,omitempty"`
 }
 
 type toolResultPayload struct {
 	ID        string `json:"id"`
+	ParentID  string `json:"parentId,omitempty"` // 子代理结果（写入端目前不落该键，配对靠派发 id；留位兼容）
 	Name      string `json:"name,omitempty"`
 	Output    string `json:"output,omitempty"`
 	Err       string `json:"err,omitempty"`
@@ -1398,6 +1549,12 @@ type usagePayload struct {
 	Currency               string  `json:"currency,omitempty"`
 	Source                 string  `json:"source,omitempty"`
 	Turn                   int     `json:"turn,omitempty"`
+	// 成员标识与归因盖戳（2026-12-11 起子代理用量行带；旧日志无这些键）。
+	ParentID string `json:"parentId,omitempty"`
+	Ref      string `json:"ref,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Window   int    `json:"window,omitempty"`
 }
 
 type requestHeaderPayload struct {

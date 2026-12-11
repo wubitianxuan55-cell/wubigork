@@ -193,6 +193,16 @@ type usageLogPayload struct {
 	Currency               string  `json:"currency,omitempty"`
 	Source                 string  `json:"source,omitempty"`
 	Turn                   int     `json:"turn,omitempty"`
+	// 成员标识（2026-12-11）：子代理的用量行混写在父会话日志里（source=subagent），
+	// 靠这两个键认领——Ref 是本次运行的 transcript 引用，ParentID 是直接父的 task
+	// 调用 ID。成员时间线（GaeaSubagentContextView）据此把用量折回各成员 head。
+	ParentID string `json:"parentId,omitempty"`
+	Ref      string `json:"ref,omitempty"`
+	// Provider / Model / Window 是归因盖戳（与 request_header 同义）：子代理没有
+	// 自己的请求头行，成员时间线按「厂商 / 模型」归桶、定窗口只能从这里取。
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Window   int    `json:"window,omitempty"`
 }
 
 // ─── 日志路径 ───────────────────────────────────────────────────
@@ -656,6 +666,11 @@ func usagePayloadFromEvent(e event.Event) usageLogPayload {
 		SessionCacheMissTokens: sessMiss,
 		Source:                 e.UsageSource,
 		Turn:                   e.Turn,
+		ParentID:               e.ParentToolID,
+		Ref:                    e.SubagentRef,
+		Provider:               e.UsageProvider,
+		Model:                  e.UsageModel,
+		Window:                 e.UsageWindow,
 	}
 	if e.Pricing != nil {
 		p.Input = e.Pricing.Input

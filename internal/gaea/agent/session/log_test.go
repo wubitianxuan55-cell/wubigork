@@ -280,6 +280,41 @@ func TestEntryFromEventAllKinds(t *testing.T) {
 	}
 }
 
+// TestUsagePayloadMemberStamps 锁定用量行的成员标识与归因盖戳（2026-12-11）：
+// 子代理用量行靠 parentId/ref 被成员时间线认领，provider/model/window 供成员
+// head 归桶、定窗口。未盖戳的事件不落新键——旧日志逐字节一致。
+func TestUsagePayloadMemberStamps(t *testing.T) {
+	usage := &provider.Usage{PromptTokens: 100, CompletionTokens: 50, TotalTokens: 150}
+	stamped, err := EntryFromEvent(event.Event{Kind: event.Usage, Usage: usage, UsageSource: event.UsageSourceSubagent,
+		ParentToolID: "call_p1", SubagentRef: "sa_1",
+		UsageProvider: "glm", UsageModel: "glm-5.3-flash", UsageWindow: 200000}, 1700000000)
+	if err != nil {
+		t.Fatalf("stamped: %v", err)
+	}
+	var p map[string]any
+	if err := json.Unmarshal(stamped.Payload, &p); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	for key, want := range map[string]any{
+		"source": "subagent", "parentId": "call_p1", "ref": "sa_1",
+		"provider": "glm", "model": "glm-5.3-flash", "window": float64(200000),
+	} {
+		if p[key] != want {
+			t.Errorf("stamped payload %s = %v, want %v", key, p[key], want)
+		}
+	}
+
+	plain, err := EntryFromEvent(event.Event{Kind: event.Usage, Usage: usage, UsageSource: "main", Turn: 3}, 1700000000)
+	if err != nil {
+		t.Fatalf("plain: %v", err)
+	}
+	for _, key := range []string{"parentId", "ref", "provider", "model", "window"} {
+		if strings.Contains(string(plain.Payload), `"`+key+`":`) {
+			t.Errorf("unstamped usage payload must not carry %q: %s", key, plain.Payload)
+		}
+	}
+}
+
 // TestEntryFromEventAttentionPayloads 锁定「注意力事务」判别字段的持久化：
 // 实时事件里早就有的 source/reason/request 不再被日志层丢掉，结果侧事件
 // 以同一 id 成对落盘（旧日志只有请求，这是阶段 1 补的洞）。

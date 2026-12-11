@@ -121,7 +121,65 @@ func (completeSubtaskTool) Description() string {
 }
 
 func (completeSubtaskTool) Schema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"status":{"type":"string","enum":["complete","partial","blocked","failed"],"description":"Your claim about the run."},"summary":{"type":"string","description":"What was done, in a few sentences."},"acceptance_criteria":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["satisfied","unsatisfied"]},"evidence":{"type":"array","items":{"type":"object","properties":{"kind":{"type":"string","enum":["verification","diff","files","review","manual"]},"summary":{"type":"string"},"command":{"type":"string","description":"For verification: the command that proves it (must have run successfully in this session)."},"paths":{"type":"array","items":{"type":"string"},"description":"For diff/files: the paths that prove it."}}}}}},"artifacts":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string","description":"交付物路径（文件优先绝对/工作区相对原样）"},"note":{"type":"string","description":"一句话说明该产物是什么"}},"required":["path"]},"description":"本次产出的交付物清单（独立于 acceptance_criteria.evidence——evidence 证判据，artifacts 列产物）。宿主按会话回执核验：有成功落盘记录=verified，无=unverified。"},"blockers":{"type":"array","items":{"type":"object","properties":{"reason":{"type":"string","description":"被什么阻塞（一句话）"},"needed_from_parent":{"type":"string","description":"解除需要父代理/用户提供的动作或输入"}},"required":["reason"]},"description":"结构化阻塞：需要父代理或用户动作才能解除的卡点（与 unresolved 分立——后者是已知缺口/后续跟进，勿混用）。"},"unresolved":{"type":"array","items":{"type":"string"},"description":"Known gaps or follow-ups."},"findings":{"type":"array","items":{"type":"string"},"description":"关键发现（每条一句话：大纲/前文的事实冲突、数字口径错、意外风险——供父代理横向对账多份回执；无则省略）。"}},"required":["status","summary"]}`)
+	// 这段字面量必须是合法 JSON：注册表在 Add() 时规范化，非法输入**静默**兜底成
+	// 无参数对象 {"type":"object"}（provider.CanonicalizeSchema）——此前括号错位，
+	// 模型看到的 complete_subtask 没有任何参数定义（TestCompleteSubtaskSchema 钉住）。
+	return json.RawMessage(`{
+		"type": "object",
+		"properties": {
+			"status": {"type": "string", "enum": ["complete", "partial", "blocked", "failed"], "description": "Your claim about the run."},
+			"summary": {"type": "string", "description": "What was done, in a few sentences."},
+			"acceptance_criteria": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": {
+						"id": {"type": "string"},
+						"status": {"type": "string", "enum": ["satisfied", "unsatisfied"]},
+						"evidence": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"kind": {"type": "string", "enum": ["verification", "diff", "files", "review", "manual"]},
+									"summary": {"type": "string"},
+									"command": {"type": "string", "description": "For verification: the command that proves it (must have run successfully in this session)."},
+									"paths": {"type": "array", "items": {"type": "string"}, "description": "For diff/files: the paths that prove it."}
+								}
+							}
+						}
+					}
+				}
+			},
+			"artifacts": {
+				"type": "array",
+				"description": "本次产出的交付物清单（独立于 acceptance_criteria.evidence——evidence 证判据，artifacts 列产物）。宿主按会话回执核验：有成功落盘记录=verified，无=unverified。",
+				"items": {
+					"type": "object",
+					"properties": {
+						"path": {"type": "string", "description": "交付物路径（文件优先绝对/工作区相对原样）"},
+						"note": {"type": "string", "description": "一句话说明该产物是什么"}
+					},
+					"required": ["path"]
+				}
+			},
+			"blockers": {
+				"type": "array",
+				"description": "结构化阻塞：需要父代理或用户动作才能解除的卡点（与 unresolved 分立——后者是已知缺口/后续跟进，勿混用）。",
+				"items": {
+					"type": "object",
+					"properties": {
+						"reason": {"type": "string", "description": "被什么阻塞（一句话）"},
+						"needed_from_parent": {"type": "string", "description": "解除需要父代理/用户提供的动作或输入"}
+					},
+					"required": ["reason"]
+				}
+			},
+			"unresolved": {"type": "array", "items": {"type": "string"}, "description": "Known gaps or follow-ups."},
+			"findings": {"type": "array", "items": {"type": "string"}, "description": "关键发现（每条一句话：大纲/前文的事实冲突、数字口径错、意外风险——供父代理横向对账多份回执；无则省略）。"}
+		},
+		"required": ["status", "summary"]
+	}`)
 }
 
 func (completeSubtaskTool) ReadOnly() bool { return true }
@@ -342,6 +400,9 @@ func criterionBacked(c completionCriterion, receipts []receiptPair) (bool, strin
 		case "review", "manual":
 			// gaea 子会话无 review 回执面；manual 按上游口径永不自证。
 			missing = append(missing, fmt.Sprintf("%s evidence is never self-certifying", e.Kind))
+		default:
+			// 枚举外的证据类型同样不自证：此前落空分支，一条 {"kind":"test"} 就算支撑。
+			missing = append(missing, fmt.Sprintf("unknown evidence kind %q is not self-certifying", e.Kind))
 		}
 	}
 	if len(missing) == 0 {

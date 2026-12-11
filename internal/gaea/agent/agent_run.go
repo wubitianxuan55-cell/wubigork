@@ -246,7 +246,8 @@ func (a *AgentRunner) runDirect(ctx context.Context, input string) (*TurnResult,
 		if usage != nil && usage.TotalTokens > 0 {
 			a.sink.Emit(event.Event{Kind: event.Usage, Usage: usage, Pricing: a.pricing,
 				SessionHit: int(a.sessCacheHit.Load()), SessionMiss: int(a.sessCacheMiss.Load()),
-				UsageSource: event.UsageSourceExecutor, Turn: a.turnNow()})
+				UsageSource: event.UsageSourceExecutor, Turn: a.turnNow(),
+				UsageProvider: a.prov.Name(), UsageModel: a.modelNow(), UsageWindow: a.ContextWindow()})
 			// budget gate — cumulative fee check
 			if a.budgetGate != nil {
 				status := a.budgetGate.Check(a.pricing, usage)

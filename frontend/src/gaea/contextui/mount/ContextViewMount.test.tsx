@@ -94,6 +94,48 @@ function makeSource(): ContextSource {
   }
 }
 
+// 成员 head 的线形（GaeaSubagentContextView 返回值的键，照 Go 端 SubagentEntries →
+// FoldTimeline 的落盘抄）：成员自己的用量行逐请求落回，请求带 provider/model 盖戳；
+// 工具块取自父请求头（transcript 里没有 schema）。带单价的提供方：逐请求费用 +
+// 累计费用 + 单价快照。
+const MEMBER_PRICED: ContextTimeline = {
+  ok: true, window: 200_000, provider: 'glm', model: 'glm-5.3-flash',
+  current: { system: 2250, tools: 87, user: 513, inject: 0, skill: 0, assistant: 36, tool: 1515 },
+  stats: {
+    turns: 1, steps: 3, injects: 0, compacts: 0, prunes: 0, toolCalls: 2, images: 0, cacheHitPercent: 55,
+    costEstimate: 0.11575, assistantReasoning: 3, assistantAnswerTokens: 6, assistantCallTokens: 27,
+  },
+  requests: [
+    { seq: 3, responseSeq: 4, ts: ts - 140, turn: 1, step: 1, provider: 'glm', model: 'glm-5.3-flash', category: { system: 4071, tools: 152, user: 928, inject: 0, skill: 0, assistant: 0, tool: 0 }, promptTokens: 5000, outputTokens: 300, cacheMissTokens: 5000, cost: 0.0124 },
+    { seq: 7, responseSeq: 8, ts: ts - 80, turn: 1, step: 2, provider: 'glm', model: 'glm-5.3-flash', category: { system: 2935, tools: 111, user: 669, inject: 0, skill: 0, assistant: 18, tool: 1976 }, promptTokens: 5600, outputTokens: 11000, cacheHitTokens: 3000, cacheMissTokens: 2600, cost: 0.0947 },
+    { seq: 11, responseSeq: 12, ts, turn: 1, step: 3, provider: 'glm', model: 'glm-5.3-flash', category: { system: 3133, tools: 118, user: 714, inject: 0, skill: 0, assistant: 41, tool: 2110 }, promptTokens: 6000, outputTokens: 200, cacheHitTokens: 3300, cacheMissTokens: 2700, cost: 0.00865 },
+  ],
+  events: [], archive: [], files: [], commands: [],
+  nodes: [{ seq: 3, ts: ts - 140, cat: 'tools', tokens: 87, text: 'wenxue_chapter_read · wenxue_chapter_write' }],
+  rate: { inputPer1M: 2, outputPer1M: 8, cacheHitPer1M: 0.5, currency: 'CNY' },
+}
+
+// 没配单价的提供方（用量行没有价格键）：token 是真的，费用与单价缺席。
+const { rate: _pricedRate, ...MEMBER_WITHOUT_RATE } = MEMBER_PRICED
+const MEMBER_UNPRICED: ContextTimeline = {
+  ...MEMBER_WITHOUT_RATE,
+  current: { system: 534, tools: 0, user: 654, inject: 0, skill: 0, assistant: 0, tool: 0 },
+  stats: { turns: 1, steps: 1, injects: 0, compacts: 0, prunes: 0, toolCalls: 0, images: 0, cacheHitPercent: 91.5 },
+  requests: [{
+    seq: 3, responseSeq: 4, ts: ts - 20, turn: 1, step: 1, provider: 'glm', model: 'glm-5.3-flash',
+    category: { system: 534, tools: 0, user: 654, inject: 0, skill: 0, assistant: 0, tool: 0 },
+    promptTokens: 7695, outputTokens: 126, cacheHitTokens: 7040, cacheMissTokens: 655,
+  }],
+}
+
+// 旧日志（2026-12-11 前的子代理用量行没有成员标识）：成员 head 只有节点，没有用量。
+const MEMBER_EMPTY: ContextTimeline = {
+  ok: true, window: 0,
+  current: { system: 0, tools: 0, user: 0, inject: 0, skill: 0, assistant: 0, tool: 0 },
+  stats: { turns: 0, steps: 0, injects: 0, compacts: 0, prunes: 0, toolCalls: 0, images: 0 },
+  requests: [], events: [], nodes: [], archive: [], files: [], commands: [],
+}
+
 async function renderContext(ui: React.ReactElement) {
   const utils = render(ui)
   // 数据到位后上游视图才出统计卡（骨架屏退场）。
@@ -117,6 +159,40 @@ describe('ContextViewMount（上游视图吃 gaea 数据）', () => {
     expect(headersMock).toHaveBeenCalledWith('/tmp/session.jsonl')
     const text = utils.container.textContent ?? ''
     expect(text).toContain('279')
+  })
+
+  it('统计卡的费用分列吃成员 head：当前 Agent / 子 Agent ×N / 编队', async () => {
+    const { ContextViewMount } = await import('./ContextViewMount')
+    // 主时间线只含主代理自己的请求（3 元）；成员 head 按 ref 分发：sa_a 带单价，sa_b 没配单价。
+    contextViewMock.mockResolvedValue({ ...TIMELINE, stats: { ...TIMELINE.stats, costEstimate: 3 } })
+    const fetchSubagentTimeline = vi.fn(async (_path: string, ref: string) => (ref === 'sa_a' ? MEMBER_PRICED : MEMBER_UNPRICED))
+    const utils = await renderContext(
+      <ContextViewMount sessionPath="/tmp/session.jsonl" source={{ ...makeSource(), fetchSubagentTimeline }} network={NETWORK} />,
+    )
+    const costRows = (container: HTMLElement) => ({
+      team: container.querySelector('.lc-ledger-team-head .lc-strip-pair')?.textContent ?? '',
+      rows: [...container.querySelectorAll('.lc-ledger-out-body2 .lc-ledger-cost-row')].map((row) => ({
+        label: row.querySelector('i')?.textContent ?? '',
+        pair: row.querySelector('.lc-strip-pair')?.textContent ?? '',
+      })),
+    })
+    // 编队 = 当前 Agent + 子 Agent：token 350693 + 35921，费用 3 + 0.11575 元。
+    await waitFor(() => expect(costRows(utils.container).team).toBe('386.6k/¥3.12'))
+    expect(fetchSubagentTimeline).toHaveBeenCalledWith('/tmp/session.jsonl', 'sa_a')
+    expect(costRows(utils.container).rows).toEqual([
+      { label: '当前 Agent?', pair: '350.7k/¥3.00' },
+      // 子 Agent 的 token 含没单价的成员；费用只有带单价成员的合计。
+      { label: '子 Agent × 2?', pair: '35.9k/¥0.12' },
+    ])
+    utils.unmount()
+
+    // 旧日志（成员用量行没有标识）：成员 head 没有用量——子 Agent 只有计数，token 记 0、
+    // 费用缺；当前 Agent 的账不受影响（主时间线只含主代理自己的请求）。
+    const legacy = await renderContext(
+      <ContextViewMount sessionPath="/tmp/session.jsonl" source={{ ...makeSource(), fetchSubagentTimeline: vi.fn(async () => MEMBER_EMPTY) }} network={NETWORK} />,
+    )
+    await waitFor(() => expect(costRows(legacy.container).team).toBe('350.7k/¥3.00'))
+    expect(costRows(legacy.container).rows[1]).toEqual({ label: '子 Agent × 2?', pair: '0/—' })
   })
 
   it('右栏侧车走上游 sidebar 形态：去掉页面总览，直接进入 Token 与时间线', async () => {

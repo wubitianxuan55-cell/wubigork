@@ -921,9 +921,35 @@ func FilterRegistry(parent *tool.Registry, names []string, exclude ...string) *t
 	return sub
 }
 
-func (t *TaskTool) SetCompiler(c TaskCompiler)                     { t.compiler = c }
-func (t *TaskTool) SetRuntimePrompt(p string)                      { t.runtimePrompt = p }
-func (t *TaskTool) SetTemplatePrefix(prefix string)                { t.templatePrefix = prefix }
+func (t *TaskTool) SetCompiler(c TaskCompiler)      { t.compiler = c }
+func (t *TaskTool) SetRuntimePrompt(p string)       { t.runtimePrompt = p }
+func (t *TaskTool) SetTemplatePrefix(prefix string) { t.templatePrefix = prefix }
+
+// withSubtaskCompletion 把 complete_subtask 的 schema 追加到子代理发送面末尾；
+// 面内已有（作用域形态=subReg.Schemas()）或注册表没有时原样返回。不就地
+// 扩容入参切片（父注册表 Schemas 的返回值可能被调用方复用）。
+func withSubtaskCompletion(face []provider.ToolSchema, subReg *tool.Registry) []provider.ToolSchema {
+	for i := range face {
+		if face[i].Name == completeSubtaskName {
+			return face
+		}
+	}
+	schemas := subReg.Schemas()
+	idx := -1
+	for i := range schemas {
+		if schemas[i].Name == completeSubtaskName {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return face
+	}
+	out := make([]provider.ToolSchema, 0, len(face)+1)
+	out = append(out, face...)
+	return append(out, schemas[idx])
+}
+
 func (t *TaskTool) SetActiveSchemas(schemas []provider.ToolSchema) { t.activeSchemas = schemas }
 func (t *TaskTool) SubUsage() *provider.Usage                      { return t.accumulatedUsage }
 
@@ -1287,6 +1313,16 @@ func (t *TaskTool) runSubSession(ctx context.Context, provOverride provider.LLMP
 	}
 	if _, scoped := SubagentScopeFromContext(ctx); scoped {
 		activeSchemas = subReg.Schemas()
+	}
+	// 完成裁决工具必须让模型看得见（2026-12-11）：complete_subtask 常驻子代理
+	// 执行注册表（buildSubRegAt A11）、子代理系统提示也要求「最终答复前用
+	// complete_subtask 提交报告」，但非作用域形态的发送面一直是父注册表全量
+	// ——父没有这个工具，子代理看不到却被要求调用，完成报告率 0%（宿主只能
+	// 标 unreported）。追加在父工具块**之后**：父块仍是逐字节前缀，支持真前缀
+	// 缓存的提供方父→子命中不受影响。fork 种子不动——它的面必须与父请求
+	// 逐字节一致（KV 继承），且不带子代理模板提示。
+	if len(seed) == 0 {
+		activeSchemas = withSubtaskCompletion(activeSchemas, subReg)
 	}
 	// 执行面包含校验（刀4）：scope 声明了写路径的子代理，AccessPolicy 包裹
 	// WriteScopePolicy——resolver 写工具逐调用验声明根包含（父工作区边界仍
@@ -1932,6 +1968,16 @@ func subSinkFor(parentID string, parent event.Sink, refSrc func() string) event.
 		case event.Usage:
 			// Override source so StatsPanel can split main vs subagent.
 			e.UsageSource = event.UsageSourceSubagent
+			// 成员标识（2026-12-11）：ref=本次运行、parentId=直接父的 task 调用 ID。
+			// 嵌套委派时事件先过内层 sink——以最内层为准、不被外层覆写（与
+			// meta.SpawnCallID 同值）。成员时间线据此从父日志认领自己的用量行，
+			// 上游统计卡「当前 Agent / 子 Agent」费用分列才有数据源。
+			if e.ParentToolID == "" {
+				e.ParentToolID = parentID
+			}
+			if e.SubagentRef == "" && refSrc != nil {
+				e.SubagentRef = refSrc()
+			}
 			parent.Emit(e)
 		case event.SubagentMessage:
 			// v4.26：子代理完成回投透传父 sink，打点父 task 调用 ID——前端

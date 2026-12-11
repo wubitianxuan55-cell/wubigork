@@ -31,6 +31,14 @@ export interface ContextStats {
   assistantReasoning?: number;
   assistantAnswerTokens?: number;
   assistantCallTokens?: number;
+  // 父子分流（2026-12-11）：steps/cacheHitPercent/costEstimate 与 assistant 三拆
+  // 只算主代理自己的请求；toolCalls/images 是会话级活动面。subagent* 是子代理
+  // 用量单列（无子代理用量时省略）——上下文视图恒为主代理口径。
+  subagentRequests?: number;
+  subagentPromptTokens?: number;
+  subagentOutputTokens?: number;
+  subagentCacheHitTokens?: number;
+  subagentCostEstimate?: number;
 }
 
 // ContextCatDelta 是「对比上一步」中单个分类的净变化（有变化才出现在 byCat）。

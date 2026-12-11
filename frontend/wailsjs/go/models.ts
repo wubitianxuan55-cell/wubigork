@@ -5973,6 +5973,11 @@ export namespace contextview {
 	    assistantReasoning?: number;
 	    assistantAnswerTokens?: number;
 	    assistantCallTokens?: number;
+	    subagentRequests?: number;
+	    subagentPromptTokens?: number;
+	    subagentOutputTokens?: number;
+	    subagentCacheHitTokens?: number;
+	    subagentCostEstimate?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Stats(source);
@@ -5993,6 +5998,11 @@ export namespace contextview {
 	        this.assistantReasoning = source["assistantReasoning"];
 	        this.assistantAnswerTokens = source["assistantAnswerTokens"];
 	        this.assistantCallTokens = source["assistantCallTokens"];
+	        this.subagentRequests = source["subagentRequests"];
+	        this.subagentPromptTokens = source["subagentPromptTokens"];
+	        this.subagentOutputTokens = source["subagentOutputTokens"];
+	        this.subagentCacheHitTokens = source["subagentCacheHitTokens"];
+	        this.subagentCostEstimate = source["subagentCostEstimate"];
 	    }
 	}
 	export class ContextTimeline {
@@ -6001,6 +6011,8 @@ export namespace contextview {
 	    current: Category;
 	    stats: Stats;
 	    requests: RequestRecord[];
+	    subRequests?: RequestRecord[];
+	    subNodes?: SurfaceNode[];
 	    events: ContextEvent[];
 	    nodes: SurfaceNode[];
 	    archive: SurfaceNode[];
@@ -6033,6 +6045,8 @@ export namespace contextview {
 	        this.current = this.convertValues(source["current"], Category);
 	        this.stats = this.convertValues(source["stats"], Stats);
 	        this.requests = this.convertValues(source["requests"], RequestRecord);
+	        this.subRequests = this.convertValues(source["subRequests"], RequestRecord);
+	        this.subNodes = this.convertValues(source["subNodes"], SurfaceNode);
 	        this.events = this.convertValues(source["events"], ContextEvent);
 	        this.nodes = this.convertValues(source["nodes"], SurfaceNode);
 	        this.archive = this.convertValues(source["archive"], SurfaceNode);

@@ -9,9 +9,12 @@ import (
 
 // 跨会话洞察（对标 dsh-context Context Insights 页）：KPI 栏、逐日用量、
 // 活动热力图、技能/工具/命令三统计、会话卡片。BuildInsights 是纯函数——
-// 输入单会话折叠结果（FoldTimeline 产物）+元数据，输出聚合快照；逐日归因
-// 按「请求发起日」（dsh 同口径：不是会话最后活跃日）。I/O 与缓存在对称的
-// App 绑定层（GaeaContextInsights）。
+// 输入单会话折叠结果（FoldSessionTimeline 产物：主代理请求 + SubRequests/
+// SubNodes 子代理记录）+元数据，输出聚合快照；逐日归因按「请求发起日」
+// （dsh 同口径：不是会话最后活跃日）。I/O 与缓存在对称的 App 绑定层
+// （GaeaContextInsights）。洞察口径=会话全部开销：子代理 token 与工具活动
+// 属本会话的派生行为，照常计入（视图用的 FoldTimeline 自 2026-12-11 父子
+// 分流起只出主代理请求，误喂给这里会少算）。
 
 const (
 	InsightsToday = "today"
@@ -42,10 +45,11 @@ type ContextInsights struct {
 	Truncated int `json:"truncated,omitempty"`
 }
 
-// InsightsKpi 是 KPI 栏。Tokens/Cost/Requests/缓存命中率按范围内请求归因；
-// Turns 按范围内请求的轮次去重；ToolCalls/Skills 按节点事件日归因；
-// ToolsMs/WallMs 是会话生命周期合计（日志不支持按日切分，dsh 同口径：
-// 「统计这些会话及其子 Agent 的全部生命周期」）。
+// InsightsKpi 是 KPI 栏。Tokens/Cost/Requests/缓存命中率按范围内请求归因
+// （主代理请求 + 子代理用量记录）；Turns 按范围内请求的轮次去重；
+// ToolCalls/Skills 按节点事件日归因；ToolsMs/WallMs 是会话生命周期合计
+// （日志不支持按日切分，dsh 同口径：「统计这些会话及其子 Agent 的全部
+// 生命周期」）。Calls/TTFTMs/GenMs 来自主代理自己的请求（Timing）。
 type InsightsKpi struct {
 	Sessions        int     `json:"sessions"`
 	Tokens          int64   `json:"tokens"`
@@ -238,50 +242,57 @@ func BuildInsights(rangeKey string, now time.Time, folds []InsightsSessionFold) 
 		sessTurns := map[int]bool{}
 		inRange := false
 		estOnly := true
-		for i := range tl.Requests {
-			r := tl.Requests[i]
-			if r.Ts < cutoff || r.Ts >= until {
-				continue
+		sessHit, sessHitMiss := int64(0), int64(0)
+		// 请求面 = 主代理请求 + 子代理用量记录（FoldSessionTimeline 才带后者）：
+		// 洞察口径=会话全部开销，子代理 token 属本会话的派生行为。
+		for _, reqs := range [2][]RequestRecord{tl.Requests, tl.SubRequests} {
+			for i := range reqs {
+				r := reqs[i]
+				if r.Ts < cutoff || r.Ts >= until {
+					continue
+				}
+				inRange = true
+				sessTurns[r.Turn] = true
+				sess.Requests++
+				sess.Composition = addCategory(sess.Composition, r.Category)
+				// 计费口径：有真实 usage 用 prompt+output；否则退估算构成
+				// （诚实分列，Kpi.EstimatedTokens 不混入计费 Tokens）。
+				if r.PromptTokens > 0 {
+					sess.Tokens += r.PromptTokens + r.OutputTokens
+					estOnly = false
+				} else {
+					sess.Tokens += r.Category.Total()
+				}
+				sess.Cost += r.Cost
+				if r.Ts > sess.LastActive {
+					sess.LastActive = r.Ts
+				}
+				if r.BriefUser != "" {
+					sess.LastMessage = r.BriefUser
+				}
+				d := addDay(r.Ts)
+				if r.PromptTokens > 0 {
+					d.day.Tokens += r.PromptTokens + r.OutputTokens
+				} else {
+					d.day.Tokens += r.Category.Total()
+				}
+				d.day.Requests++
+				d.day.Cost += r.Cost
+				d.turns[r.Turn] = true
+				d.sesses[f.Path] = true
+				out.Kpi.OutputTokens += r.OutputTokens
+				out.Kpi.Requests++
+				if r.PromptTokens > 0 {
+					out.Kpi.Tokens += r.PromptTokens + r.OutputTokens
+				} else {
+					out.Kpi.EstimatedTokens += r.Category.Total()
+				}
+				out.Kpi.Cost += r.Cost
+				hit += r.CacheHitTokens
+				hitMiss += r.CacheHitTokens + r.CacheMissTokens
+				sessHit += r.CacheHitTokens
+				sessHitMiss += r.CacheHitTokens + r.CacheMissTokens
 			}
-			inRange = true
-			sessTurns[r.Turn] = true
-			sess.Requests++
-			sess.Composition = addCategory(sess.Composition, r.Category)
-			// 计费口径：有真实 usage 用 prompt+output；否则退估算构成
-			// （诚实分列，Kpi.EstimatedTokens 不混入计费 Tokens）。
-			if r.PromptTokens > 0 {
-				sess.Tokens += r.PromptTokens + r.OutputTokens
-				estOnly = false
-			} else {
-				sess.Tokens += r.Category.Total()
-			}
-			sess.Cost += r.Cost
-			if r.Ts > sess.LastActive {
-				sess.LastActive = r.Ts
-			}
-			if r.BriefUser != "" {
-				sess.LastMessage = r.BriefUser
-			}
-			d := addDay(r.Ts)
-			if r.PromptTokens > 0 {
-				d.day.Tokens += r.PromptTokens + r.OutputTokens
-			} else {
-				d.day.Tokens += r.Category.Total()
-			}
-			d.day.Requests++
-			d.day.Cost += r.Cost
-			d.turns[r.Turn] = true
-			d.sesses[f.Path] = true
-			out.Kpi.OutputTokens += r.OutputTokens
-			out.Kpi.Requests++
-			if r.PromptTokens > 0 {
-				out.Kpi.Tokens += r.PromptTokens + r.OutputTokens
-			} else {
-				out.Kpi.EstimatedTokens += r.Category.Total()
-			}
-			out.Kpi.Cost += r.Cost
-			hit += r.CacheHitTokens
-			hitMiss += r.CacheHitTokens + r.CacheMissTokens
 		}
 		if !inRange {
 			continue
@@ -301,38 +312,50 @@ func BuildInsights(rangeKey string, now time.Time, folds []InsightsSessionFold) 
 			out.Kpi.GenMs += tl.Timing.GenMs
 		}
 		out.Kpi.Steps += sess.Requests
-		if tl.Stats.CacheHitPercent > 0 {
-			sess.CacheHitPercent = tl.Stats.CacheHitPercent
+		// 会话命中率=范围内请求（主+子）的命中/（命中+未命中）加权和；Stats.CacheHitPercent
+		// 自 fold 父子分流起只代表主代理，且是全生命周期值，不再充当范围口径。
+		if sessHitMiss > 0 {
+			sess.CacheHitPercent = float64(sessHit) * 100 / float64(sessHitMiss)
 		}
 		// 工具/技能统计：KPI 用 stats 全生命周期计数（dsh 口径：「工具执行
 		// 与活跃时长统计会话全部生命周期」）；逐日与 Top 统计行按事件日
 		// 归因。旧日志节点无时间戳（Ts=0）：不进逐日，也不进范围过滤的
 		// 统计行（无法归因，诚实缺失），range=all 时才计入统计行。
+		// 活动点 = 主代理节点 + 子代理活动点（SubNodes，FoldSessionTimeline 才
+		// 带）：Stats.ToolCalls 本就含子代理行；Stats.Skills 只算主代理的
+		// 技能装载，子代理的从 SubNodes 补齐，保持洞察=会话全部工具活动。
 		out.Kpi.ToolCalls += tl.Stats.ToolCalls
 		out.Kpi.Skills += tl.Stats.Skills
+		for i := range tl.SubNodes {
+			if tl.SubNodes[i].Cat == catSkill {
+				out.Kpi.Skills++
+			}
+		}
 		inAll := rangeKey == InsightsAll
 		sessSkillSet := map[string]bool{}
 		sessToolSet := map[string]bool{}
 		sessProgSet := map[string]bool{}
-		for i := range tl.Nodes {
-			n := tl.Nodes[i]
-			inRange := n.Ts >= cutoff && n.Ts < until
-			switch n.Cat {
-			case catTool:
-				if inRange && n.Ts > 0 {
-					addDay(n.Ts).day.ToolCalls++
-				}
-				if inRange || inAll {
-					addTally(toolTally, n.Tool, n.Ts)
-					sessToolSet[n.Tool] = true
-				}
-			case catSkill:
-				if inRange && n.Ts > 0 {
-					addDay(n.Ts).day.Skills++
-				}
-				if inRange || inAll {
-					addTally(skillTally, n.Name, n.Ts)
-					sessSkillSet[n.Name] = true
+		for _, nodes := range [2][]SurfaceNode{tl.Nodes, tl.SubNodes} {
+			for i := range nodes {
+				n := nodes[i]
+				inRange := n.Ts >= cutoff && n.Ts < until
+				switch n.Cat {
+				case catTool:
+					if inRange && n.Ts > 0 {
+						addDay(n.Ts).day.ToolCalls++
+					}
+					if inRange || inAll {
+						addTally(toolTally, n.Tool, n.Ts)
+						sessToolSet[n.Tool] = true
+					}
+				case catSkill:
+					if inRange && n.Ts > 0 {
+						addDay(n.Ts).day.Skills++
+					}
+					if inRange || inAll {
+						addTally(skillTally, n.Name, n.Ts)
+						sessSkillSet[n.Name] = true
+					}
 				}
 			}
 		}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -20,6 +21,7 @@ import (
 	"github.com/gaea/gaea/internal/gaea/agent/session"
 	gaeaConfig "github.com/gaea/gaea/internal/gaea/config"
 	"github.com/gaea/gaea/internal/gaea/contextview"
+	"github.com/gaea/gaea/internal/gaea/provider"
 	"github.com/gaea/gaea/internal/gaea/trajectory"
 	"github.com/gaea/gaea/internal/gaea/wspath"
 
@@ -42,6 +44,21 @@ type cachedEntries struct {
 var (
 	entriesCacheMu sync.Mutex
 	entriesCache   = map[string]cachedEntries{}
+)
+
+// memberIndex 是一份会话日志的家族索引，随日志版本失效——键与 entriesCache
+// 同源（size+mtime）：
+//   - byRef：成员用量索引（ref → 该成员认领的用量行）；
+//   - headers：主代理的 request_header 行（成员发送面的工具清单取自这里）。
+type memberIndex struct {
+	key     string
+	byRef   map[string][]session.LogEntry
+	headers []session.LogEntry
+}
+
+var (
+	memberIndexCacheMu sync.Mutex
+	memberIndexCache   = map[string]memberIndex{}
 )
 
 var (
@@ -97,6 +114,122 @@ func entriesCacheKey(sessionPath string) (string, error) {
 	return stat(logPath) + "|" + stat(sessionPath), nil
 }
 
+// familyIndexFor 返回父会话日志的家族索引（成员用量行 + 主代理请求头）。索引随
+// 日志版本缓存：前端每次智能体网络变化都会拉全部成员的 head，逐个成员重扫主
+// 日志不划算。日志读不了（legacy 会话无事件日志）返回零值。
+func familyIndexFor(sessionPath string) memberIndex {
+	entries, err := readEntriesForCached(sessionPath)
+	if err != nil {
+		return memberIndex{}
+	}
+	key, keyErr := entriesCacheKey(sessionPath)
+	if keyErr == nil {
+		memberIndexCacheMu.Lock()
+		if c, ok := memberIndexCache[sessionPath]; ok && c.key == key {
+			memberIndexCacheMu.Unlock()
+			return c
+		}
+		memberIndexCacheMu.Unlock()
+	}
+	family := memberIndex{key: key, byRef: contextview.SubagentUsageByRef(entries)}
+	for _, e := range entries {
+		if e.Kind == session.KindRequestHeader {
+			family.headers = append(family.headers, e)
+		}
+	}
+	if keyErr == nil {
+		memberIndexCacheMu.Lock()
+		if len(memberIndexCache) > 8 {
+			memberIndexCache = map[string]memberIndex{}
+		}
+		memberIndexCache[sessionPath] = family
+		memberIndexCacheMu.Unlock()
+	}
+	return family
+}
+
+// subagentUsageFor 返回某成员在父会话日志里认领的用量行（日志序）。
+func subagentUsageFor(sessionPath, ref string) []session.LogEntry {
+	return familyIndexFor(sessionPath).byRef[ref]
+}
+
+// memberToolScope 读成员元数据里的执行面白名单（meta.toolScope）。没有元数据、
+// 或旧元数据无此字段返回 nil（= 不过滤）。
+func memberToolScope(dir, ref string) []string {
+	b, err := os.ReadFile(filepath.Join(dir, "subagents", ref+".meta.json"))
+	if err != nil {
+		return nil
+	}
+	var meta struct {
+		ToolScope []string `json:"toolScope"`
+	}
+	_ = json.Unmarshal(b, &meta)
+	return meta.ToolScope
+}
+
+// memberTools 取成员发送面的工具清单：父会话日志里该成员最后一次用量之前（含）
+// 的最近一条请求头的 tools，按执行面白名单过滤——作用域子代理的发送面=受限
+// 注册表（白名单的子集），非作用域=父全集（过滤后不变）。complete_subtask
+// 只在子代理的发送面、不在父请求头里，这里取不到：成员的工具块会少它一项。
+func memberTools(headers []session.LogEntry, scope []string, throughSeq int64) []contextview.MemberTool {
+	pick := len(headers) - 1
+	for pick >= 0 && throughSeq > 0 && headers[pick].Seq > throughSeq {
+		pick--
+	}
+	if pick < 0 {
+		return nil
+	}
+	var h struct {
+		Tools []struct {
+			Name   string `json:"name"`
+			Schema string `json:"schema"`
+		} `json:"tools"`
+	}
+	if json.Unmarshal(headers[pick].Payload, &h) != nil {
+		return nil
+	}
+	allow := make(map[string]bool, len(scope))
+	for _, name := range scope {
+		allow[name] = true
+	}
+	var out []contextview.MemberTool
+	for _, t := range h.Tools {
+		if len(allow) > 0 && !allow[t.Name] {
+			continue
+		}
+		out = append(out, contextview.MemberTool{Name: t.Name, Schema: t.Schema})
+	}
+	return out
+}
+
+// subagentEntries 读子代理 transcript（每行一条 provider.Message；整文件原子
+// 写盘，无断尾）并投影成日志条目，把它在父日志里的用量行与发送面工具清单
+// 一并折回去。成员 head（GaeaSubagentContextView）与成员会话分页
+// （GaeaContextConversationPage 的 ref 分支）必须同源：两边按同一套行序号对齐。
+// sessionPath 须是落在会话目录内的显式路径。
+func subagentEntries(sessionPath, ref string) ([]session.LogEntry, error) {
+	dir := sessionDirForPath(sessionPath)
+	if dir == "" {
+		return nil, fmt.Errorf("会话路径无法定位目录")
+	}
+	sess, err := session.Load(filepath.Join(dir, "subagents", ref+".jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	var msgs []provider.Message
+	if sess != nil {
+		msgs = sess.Messages
+	}
+	family := familyIndexFor(sessionPath)
+	rows := family.byRef[ref]
+	through := int64(0)
+	if len(rows) > 0 {
+		through = rows[len(rows)-1].Seq
+	}
+	tools := memberTools(family.headers, memberToolScope(dir, ref), through)
+	return contextview.SubagentEntries(msgs, rows, tools), nil
+}
+
 // GaeaContextView 返回会话的上下文构成快照（dsh-context Go 移植 Phase A）：
 // 六分类当前组成、逐请求趋势、上下文事件、模型可见节点与归档。
 // sessionPath 可选：显式传入=按该会话读取（UI 会话切换语义）；缺省=内核
@@ -150,11 +283,9 @@ func (a *App) GaeaContextConversationPage(throughSeq int64, ref string, sessionP
 		if !gaeaAgent.ValidRunRef(ref) {
 			return contextview.ConversationPage{}, fmt.Errorf("非法的子代理引用 %q", ref)
 		}
-		dir := sessionDirForPath(path)
-		if dir == "" {
-			return contextview.ConversationPage{}, fmt.Errorf("会话路径无法定位目录")
-		}
-		entries, err := session.ReadLogRepaired(filepath.Join(dir, "subagents", ref+".jsonl"))
+		// 与成员 head 同源的投影（消息格式的 transcript + 该成员的用量行）：
+		// throughSeq 是 head 里请求记录的序号，两边的行序号必须一致。
+		entries, err := subagentEntries(path, ref)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				return empty, nil
@@ -839,29 +970,23 @@ func enrichAgentNetwork(net *trajectory.AgentNetwork, runs SubagentRunsView) {
 	}
 }
 
-// GaeaSubagentContextView 返回指定子代理（sa_ ref）会话的上下文构成快照
-// （2.5e 后半：Agent 网络节点 → 子代理上下文跳转）。与 GaeaContextView
-// 同一折叠管线，仅数据源换成子代理 transcript；ref 非法/transcript 缺失
-// 诚实报错。
+// GaeaSubagentContextView 返回指定子代理（sa_ ref）的上下文构成快照
+// （2.5e 后半：Agent 网络节点 → 子代理上下文跳转；也是上游统计卡分列
+// 「当前 Agent / 子 Agent / 编队」费用的成员 head）。与 GaeaContextView 同一
+// 折叠管线，数据源=子代理 transcript（消息序列，经 subagentEntries 投影）+ 它
+// 在父日志里的用量行；ref 非法/transcript 缺失诚实报错/空快照。
 func (a *App) GaeaSubagentContextView(sessionPath, ref string) (contextview.ContextTimeline, error) {
 	if !gaeaAgent.ValidRunRef(ref) {
 		return contextview.ContextTimeline{}, fmt.Errorf("非法的子代理引用 %q", ref)
 	}
-	dir := sessionDirForPath(sessionPath)
-	if dir == "" {
-		return contextview.ContextTimeline{}, fmt.Errorf("会话路径无法定位目录")
-	}
-	transcript := filepath.Join(dir, "subagents", ref+".jsonl")
-	// 子代理 transcript 是独立 jsonl（无 legacy 投影语义），直接读修复管道。
-	entries, err := session.ReadLogRepaired(transcript)
+	entries, err := subagentEntries(sessionPath, ref)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return contextview.EmptyTimeline(), nil
 		}
 		return contextview.ContextTimeline{}, err
 	}
-	tl := contextview.FoldTimeline(entries, 0, 0)
-	return tl, nil
+	return contextview.FoldTimeline(entries, 0, 0), nil
 }
 
 // ── 跨会话洞察（刀2 v4.542，对标 dsh-context Context Insights）──────
@@ -943,7 +1068,8 @@ func (a *App) contextInsightsForBase(base, rangeKey string, includeArchived bool
 					ModTime:  s.ModTime.Unix(),
 					// 洞察的 KPI / 逐日柱从 Requests 逐条累加：请求记录全保留，不走
 					// 出桥用的最近 N 条裁剪（此前误传 1，每会话只统计最后一次请求）。
-					Timeline: contextview.FoldTimeline(entries, 0, contextview.RetainAllRequests),
+					// （出桥视图仍只认主代理请求，2026-12-11 父子分流）。
+					Timeline: contextview.FoldSessionTimeline(entries, contextview.RetainAllRequests),
 				},
 			}
 			if t := titles[filepath.Base(s.Path)]; t != "" {
