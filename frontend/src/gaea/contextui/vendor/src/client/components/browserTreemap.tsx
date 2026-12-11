@@ -121,7 +121,7 @@ export function makeBrowserTreemap(kit: ViewKit): (props: BrowserTreemapProps) =
 
     let tip: MapTip | null = null
     if (tipKey !== null) {
-      const catHit = tree.find(lc => 'cat:' + lc.c.cat === tipKey)
+      const catHit = tree.find(lc => `cat:${lc.c.cat}` === tipKey)
       let blockHit: LaidBlock | null = null
       if (catHit === undefined) {
         for (const lc of tree) {
@@ -162,7 +162,7 @@ export function makeBrowserTreemap(kit: ViewKit): (props: BrowserTreemapProps) =
       : {
         left: `${Math.round(tip.cx)}px`,
         top: flip ? `${Math.round(tip.bottom + 4)}px` : `${Math.round(tip.top - 4)}px`,
-        transform: flip ? shiftX : shiftX + ' translateY(-100%)',
+        transform: flip ? shiftX : `${shiftX} translateY(-100%)`,
       }
 
     const enter = (key: string, cat: string) => (): void => {
@@ -179,12 +179,12 @@ export function makeBrowserTreemap(kit: ViewKit): (props: BrowserTreemapProps) =
     }
 
     return (
-      <div className={'lc-map' + (tip !== null ? ' lc-map-dim' : '')} ref={wrapRef} onMouseLeave={leave}>
+      <div className={`lc-map${tip !== null ? ' lc-map-dim' : ''}`} ref={wrapRef} onMouseLeave={leave}>
         {tree.map((lc) => {
           const c = lc.c
-          const frameCls = 'lc-map-cat'
-            + (props.openCat === c.cat ? ' lc-map-cat-open' : '')
-            + (props.hoverKey === c.cat ? ' lc-map-cat-on' : '')
+          const frameCls = `lc-map-cat${
+            props.openCat === c.cat ? ' lc-map-cat-open' : ''
+          }${props.hoverKey === c.cat ? ' lc-map-cat-on' : ''}`
           return (
             <div
               key={c.cat}
@@ -196,13 +196,13 @@ export function makeBrowserTreemap(kit: ViewKit): (props: BrowserTreemapProps) =
                   <button
                     type="button"
                     className="lc-map-cat-head"
-                    onMouseEnter={enter('cat:' + c.cat, c.cat)}
-                    onFocus={enter('cat:' + c.cat, c.cat)}
+                    onMouseEnter={enter(`cat:${c.cat}`, c.cat)}
+                    onFocus={enter(`cat:${c.cat}`, c.cat)}
                     onBlur={leave}
                     onClick={() => { props.onPickCat(c.cat) }}
                   >
                     <span className="lc-map-cat-label">{catLabel(c.cat)}</span>
-                    <b>{'≈' + fmt(c.tokens)}</b>
+                    <b>{`≈${fmt(c.tokens)}`}</b>
                   </button>
                 )
                 : null}
@@ -214,14 +214,8 @@ export function makeBrowserTreemap(kit: ViewKit): (props: BrowserTreemapProps) =
                   <button
                     key={b.key}
                     type="button"
-                    className={'lc-map-block' + (on ? ' lc-map-block-on' : '')}
-                    style={{
-                      left: lb.sx,
-                      top: lb.sy,
-                      width: lb.sw,
-                      height: lb.sh,
-                      '--lc-map-a': `${alpha}%`,
-                    } as CSSProperties}
+                    className={`lc-map-block${on ? ' lc-map-block-on' : ''}`}
+                    style={{ left: lb.sx, top: lb.sy, width: lb.sw, height: lb.sh, '--lc-map-a': `${alpha}%` } as CSSProperties}
                     onMouseEnter={enter(b.key, c.cat)}
                     onFocus={enter(b.key, c.cat)}
                     onBlur={leave}
@@ -231,11 +225,11 @@ export function makeBrowserTreemap(kit: ViewKit): (props: BrowserTreemapProps) =
                       ? (
                         <span className="lc-map-label">
                           {b.label}
-                          {b.count > 1 ? <em>{'×' + String(b.count)}</em> : null}
+                          {b.count > 1 ? <em>{`×${String(b.count)}`}</em> : null}
                         </span>
                       )
                       : null}
-                    {lb.sw >= LABEL_MIN_W && lb.sh >= NUM_MIN_H ? <span className="lc-map-num">{'≈' + fmt(b.tokens)}</span> : null}
+                    {lb.sw >= LABEL_MIN_W && lb.sh >= NUM_MIN_H ? <span className="lc-map-num">{`≈${fmt(b.tokens)}`}</span> : null}
                   </button>
                 )
               })}
@@ -243,14 +237,12 @@ export function makeBrowserTreemap(kit: ViewKit): (props: BrowserTreemapProps) =
           )
         })}
         <TipBubble
+          content={{ head: tip?.head, figure: tip?.fig, note: tip?.note }}
           tipRef={tipRef}
           className="lc-tip lc-map-tip"
           onClass="lc-map-tip-on"
           shown={tip !== null}
           style={tipStyle}
-          head={tip?.head}
-          figure={tip?.fig}
-          note={tip?.note}
         />
       </div>
     )

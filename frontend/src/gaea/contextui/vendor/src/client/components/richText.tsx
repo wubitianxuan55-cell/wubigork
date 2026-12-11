@@ -1,7 +1,6 @@
 // @ts-nocheck (vendored dsh-context; see UPSTREAM.json)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type RefObject } from 'react'
-import { JsonTree, MarkdownText, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { JsonTreeLabels } from '@deepseek-ai/dsh-client-ui-primitives'
+import { JsonTree, MarkdownText, writeClipboard, type JsonTreeLabels } from '@deepseek-ai/dsh-client-ui-primitives'
 import { IconCheck, IconChevronDown, IconChevronUp, IconClose, IconCopy, IconSearch } from '../primitives'
 import type { ViewKit } from '../viewkit'
 import { ClearableInput, isBareEscape } from './clearableInput'
@@ -18,7 +17,7 @@ const Markdown = MarkdownText as (props: { text: string; labels?: MarkdownChrome
 
 export function jsonOf(text: string): object | unknown[] | null {
   const s = text.trim()
-  if (s[0] !== '{' && s[0] !== '[') return null
+  if (!s.startsWith('{') && !s.startsWith('[')) return null
   try {
     return JSON.parse(s) as object
   } catch {
@@ -58,16 +57,20 @@ interface FindMarks {
   restore: () => void
 }
 
-function textNodesOf(root: HTMLElement): Text[] {
+function textNodesOf(root: HTMLElement, skip?: string): Text[] {
   const nodes: Text[] = []
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) nodes.push(node as Text)
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = node as Text
+    if (skip !== undefined && text.parentElement?.closest(skip) !== null) continue
+    nodes.push(text)
+  }
   return nodes
 }
 
-function markMatches(root: HTMLElement, query: string, active: number): FindMarks {
+export function markMatches(root: HTMLElement, query: string, active: number, skip?: string): FindMarks {
   const needle = query.toLowerCase()
-  const nodes = textNodesOf(root)
+  const nodes = textNodesOf(root, skip)
   const starts: number[] = []
   const ends: number[] = []
   let text = ''
@@ -135,7 +138,7 @@ export function makeRichText(kit: ViewKit): RichKit {
     const seg = (m: RichMode, label: string, tip: string) => (
       <button
         type="button"
-        className={'lc-gran-btn' + (props.mode === m ? ' lc-gran-on' : '')}
+        className={`lc-gran-btn${props.mode === m ? ' lc-gran-on' : ''}`}
         aria-pressed={props.mode === m}
         title={tip}
         onClick={() => { props.onPick(m) }}
@@ -179,7 +182,7 @@ export function makeRichText(kit: ViewKit): RichKit {
     return (
       <button
         type="button"
-        className={'lc-rich-copy' + (copied ? ' lc-rich-copy-on' : '')}
+        className={`lc-rich-copy${copied ? ' lc-rich-copy-on' : ''}`}
         title={label}
         aria-label={label}
         onClick={onCopy}
@@ -296,7 +299,7 @@ export function makeRichText(kit: ViewKit): RichKit {
     const button = (
       <button
         type="button"
-        className={'lc-find-btn' + (open ? ' lc-find-btn-on' : '')}
+        className={`lc-find-btn${open ? ' lc-find-btn-on' : ''}`}
         title={findLabel}
         aria-label={findLabel}
         onClick={() => { setOpen(o => !o) }}
@@ -314,7 +317,7 @@ export function makeRichText(kit: ViewKit): RichKit {
           onKeyDown={onKey}
         />
         {needle !== '' ? (
-          <span className="lc-find-count">{String(count > 0 ? active + 1 : 0) + '/' + String(count) + (capped ? '+' : '')}</span>
+          <span className="lc-find-count">{`${String(count > 0 ? active + 1 : 0)}/${String(count)}${capped ? '+' : ''}`}</span>
         ) : null}
         {iconBtn(t('rich.findPrev'), <IconChevronUp size={13} />, () => { step(-1) }, count === 0)}
         {iconBtn(t('rich.findNext'), <IconChevronDown size={13} />, () => { step(1) }, count === 0)}

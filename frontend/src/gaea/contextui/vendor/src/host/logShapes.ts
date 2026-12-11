@@ -75,7 +75,7 @@ export function streamTimingOf(stream: unknown, endTime: number): StreamTiming {
       const chunk = r.chunk !== null && typeof r.chunk === 'object' ? r.chunk as { type?: unknown; blockType?: unknown } : null
       const time = r.time
       if (!Number.isFinite(time)) continue
-      if (markersReadable && chunk !== null && chunk.type === 'block-start') {
+      if (markersReadable && chunk?.type === 'block-start') {
         close(time as number)
         kind = decodeKindOfBlock(chunk.blockType)
         since = time as number
@@ -85,7 +85,7 @@ export function streamTimingOf(stream: unknown, endTime: number): StreamTiming {
       if (!markersReadable && firstToken !== undefined) break
       continue
     }
-    if (firstToken === undefined) firstToken = runFirstTokenTime(r)
+    firstToken ??= runFirstTokenTime(r)
     if (!markersReadable && firstToken !== undefined) break
   }
   if (markersReadable) close(endTime)

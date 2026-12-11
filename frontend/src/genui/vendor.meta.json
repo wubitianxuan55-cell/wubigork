@@ -1,7 +1,7 @@
 {
   "upstream": "omdsh-dev/dsh-genui",
   "clone": "C:/AI/wubigrok/plugins/dsh-genui",
-  "commit": "dbc4d87",
-  "syncedAt": "2026-12-06",
+  "commit": "e494552",
+  "syncedAt": "2026-12-11",
   "files": 118
 }

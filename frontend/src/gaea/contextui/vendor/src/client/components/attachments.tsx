@@ -1,7 +1,6 @@
 // @ts-nocheck (vendored dsh-context; see UPSTREAM.json)
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { attachmentExtension } from '../../shared/attachment'
-import type { AttachmentRef } from '../../shared/attachment'
+import { attachmentExtension, type AttachmentRef } from '../../shared/attachment'
 import { estimateFileTokens } from '../../shared/fileTokens'
 import { MAX_IMAGE_TOKENS, estimateImageTokens } from '../../shared/imageTokens'
 import { fmtBytes } from '../format'
@@ -58,7 +57,7 @@ function useImageSrc(attachment: AttachmentRef, load: ImageLoader | undefined): 
   useEffect(() => {
     if (load === undefined) {
       setState({ src: null, failed: false })
-      return undefined
+      return
     }
     let live = true
     setState({ src: null, failed: false })
@@ -90,10 +89,7 @@ function factsOf(ref: AttachmentRef, t: ViewKit['t'], fmt: ViewKit['fmt']): Fact
   if (rawDims !== null) rows.push({ label: t('attach.raw'), value: rawDims })
   const sent = dimsOf(ref.width, ref.height)
   if (sent !== null) {
-    rows.push({
-      label: t('attach.sent'),
-      value: ref.bytes !== undefined ? `${sent} · ${fmtBytes(ref.bytes)}` : sent,
-    })
+    rows.push({ label: t('attach.sent'), value: ref.bytes !== undefined ? `${sent} · ${fmtBytes(ref.bytes)}` : sent })
   }
   const tokens = ref.width !== undefined && ref.height !== undefined
     ? estimateImageTokens(ref.width, ref.height)
@@ -120,14 +116,14 @@ function AttachmentCard(props: {
   return (
     <button
       type="button"
-      className={'lc-att-item hover:border-(--dsw-alias-label-dimmed) hover:bg-[var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2))]'
-        + (state === 'failed' ? ' lc-att-item-failed' : '')}
-      title={name + ' · ' + hint}
+      className={`lc-att-item hover:border-(--dsw-alias-label-dimmed) hover:bg-[var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2))]${
+        state === 'failed' ? ' lc-att-item-failed' : ''}`}
+      title={`${name} · ${hint}`}
       data-state={state}
       aria-busy={state === 'opening'}
       onClick={props.onOpen}
     >
-      <span className={'lc-att-thumb' + (image ? '' : ' lc-att-thumb-file')}>
+      <span className={`lc-att-thumb${image ? '' : ' lc-att-thumb-file'}`}>
         {image
           ? thumb.src !== null
             ? <img src={thumb.src} alt={name} />
@@ -142,7 +138,7 @@ function AttachmentCard(props: {
               <span className="lc-att-ext">{typeOf(attachment, t)}</span>
             </>
           )}
-        <span className={'lc-att-hint' + (state === 'opening' ? ' lc-att-hint-on' : '')}>
+        <span className={`lc-att-hint${state === 'opening' ? ' lc-att-hint-on' : ''}`}>
           <span className="lc-att-hint-label">{state === 'opening' ? t('attach.loading') : hint}</span>
         </span>
       </span>
@@ -195,7 +191,7 @@ export function makeAttachmentSection(kit: ViewKit): AttachmentKit['Section'] {
         <div className="lc-att-grid">
           {attachments.map((a, i) => (
             <AttachmentCard
-              key={a.attachmentId + ':' + String(i)}
+              key={`${a.attachmentId}:${String(i)}`}
               attachment={a}
               load={load}
               t={t}

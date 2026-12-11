@@ -8,8 +8,8 @@ interface MetricCurveProps {
   dots: [number, number][]
 }
 
-export const MetricCurve = memo(function MetricCurve(props: MetricCurveProps): ReactElement {
-  return (
+export const MetricCurve = memo((props: MetricCurveProps): ReactElement =>
+  (
     <svg className="lc-duration" width={props.width} height={props.height} aria-hidden="true">
       {props.runs.map((pts, i) => (
         <Fragment key={i}>
@@ -24,5 +24,5 @@ export const MetricCurve = memo(function MetricCurve(props: MetricCurveProps): R
         </Fragment>
       ))}
     </svg>
-  )
-})
+  ),
+)

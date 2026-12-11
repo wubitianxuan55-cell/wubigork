@@ -35,5 +35,5 @@ export function anchoredScrollLeft(anchor: ZoomAnchor, contentWidth: number, pan
 }
 
 export function zoomLabelOf(zoom: number): string {
-  return '×' + String(Math.round(zoom * 10) / 10)
+  return `×${String(Math.round(zoom * 10) / 10)}`
 }

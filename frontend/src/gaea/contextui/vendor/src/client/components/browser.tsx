@@ -1,38 +1,38 @@
 // @ts-nocheck (vendored dsh-context; see UPSTREAM.json)
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import { assembleCached } from './derivedCache'
 import { UNKNOWN_TOOL_SOURCE, type Category, type HeaderRecord, type HeaderTool, type RequestRecord, type SurfaceNode, type SystemPromptNode } from '../../shared/types'
 import { CATS, CAT_COLOR, partsOf } from '../categories'
-import { dnaBaseLabel, dnaOf } from '../dna'
-import type { DnaItem } from '../dna'
-import type { ConversationNodeLike } from '../services'
+import { dnaBaseLabel, dnaOf, type DnaItem } from '../dna'
+import { conversationBySeqOf } from '../services'
 import type { ContextSettings, DefaultDeltaBase, DefaultToolSort } from '../settings'
 import type { ViewKit } from '../viewkit'
 import { IconBrowse } from '../primitives'
 import { makeDetailNote } from './detailNote'
 import { makeNodeText } from './nodes'
 import { turnStepsOf } from './timelineModel'
-import { useSurfaceWindow } from './useRowWindow'
-import type { SurfaceWindow } from './useRowWindow'
+import { useSurfaceWindow, type SurfaceWindow } from './useRowWindow'
 import { fetchMissNote, useFetchOnMiss } from './fetchOnMiss'
-import { catNodesModelOf, catToolsModelOf, flatNodesModelOf, makeNodeRowOf } from './browserRows'
-import type { NodeRow } from './browserRows'
+import { useFetchManyOnMiss } from './useFetchManyOnMiss'
+import { catNodesModelOf, catToolsModelOf, flatNodesModelOf, makeNodeRowOf, type NodeRow } from './browserRows'
 import { makeAttachmentSection } from './attachments'
 import { makeRichText } from './richText'
 import type { StackedBarProps } from './stackedBar'
-import { TextSection, schemaTextOf, RowToolbar, ToolSchema } from './browserToolCard'
+import { schemaTextOf, RowToolbar, ToolSchema } from './browserToolCard'
+import { makeSystemText, systemRowsElement } from './browserSystem'
+import { rowsBlock } from './browserRowsBlock'
 import { revealRowInCard } from '../revealScroll'
-import { NodeContent, byCatOf, msgKindsOf } from './browserNodes'
-import type { RowKind } from './browserNodes'
-import { DNA_MIN_BAND, baseRequestOf, countOf, findRowByKey, nodeEstimateSize, safeIdPart, stepPickMatchesOf, stepPickOptionsOf, stepStampOf } from './browserHelpers'
+import { NodeContent, byCatOf, msgKindsOf, type RowKind } from './browserNodes'
+import {
+  DNA_MIN_BAND, baseRequestOf, countOf, findRowByKey, nodeEstimateSize, safeIdPart,
+  stepPickMatchesOf, stepPickOptionsOf, stepStampOf, systemOrdinalOf, systemRowsOf, type StepPickOption,
+} from './browserHelpers'
 export type { CatFocus } from './browserHelpers'
 export { stepStampOf } from './browserHelpers'
 import { useLinkedToggle } from './useLinkedToggle'
-import { incrementHas, incrementOf } from '../../shared/increment'
-import type { IncrementCat } from '../../shared/increment'
+import { incrementHas, incrementOf, type IncrementCat } from '../../shared/increment'
 import { MapIcon, makeBrowserTreemap } from './browserTreemap'
 import { StepPick } from './browserPick'
-import type { StepPickOption } from './browserHelpers'
 import type { MapBlock } from '../treemap'
 import type { ContextBrowserProps } from './browserProps'
 import { useBrowserDelta } from './useBrowserDelta'
@@ -50,6 +50,7 @@ export function makeContextBrowser(
   const rich = makeRichText(kit)
   const AttachmentSection = makeAttachmentSection(kit)
   const lineLabel = (n: number): string => t(n === 1 ? 'block.line' : 'block.lines', { n })
+  const systemText = makeSystemText({ t, catLabel, rich, lines: lineLabel })
 
   return function ContextBrowser(props: ContextBrowserProps): ReactElement {
     const { data, headers } = props
@@ -72,13 +73,9 @@ export function makeContextBrowser(
     }
 
     const convNodes = props.convNodes
-    const convBySeq = useMemo(() => {
-      const m = new Map<number, ConversationNodeLike>()
-      for (const n of convNodes ?? []) m.set(n.seq, n)
-      return m
-    }, [convNodes])
+    const convBySeq = useMemo(() => conversationBySeqOf(convNodes ?? []), [convNodes])
 
-    const openSeq = openElem !== null && openElem.startsWith('n')
+    const openSeq = openElem?.startsWith('n')
       ? Number(openElem.slice(1))
       : null
     const fetchContent = props.fetchContent
@@ -97,7 +94,7 @@ export function makeContextBrowser(
     }, [convBySeq, miss.values])
     const pinSeq = props.pinSeq
     useEffect(() => {
-      setSel(pinSeq === null || pinSeq === undefined ? 'live' : pinSeq)
+      setSel(pinSeq ?? 'live')
       setCat(null)
       setOpenElem(null)
     }, [pinSeq, onOpenCat])
@@ -139,7 +136,7 @@ export function makeContextBrowser(
       if (props.onCatFocusHandled !== undefined) props.onCatFocusHandled()
     }, [catFocus, props.onCatFocusHandled, onOpenCat, dna, delta])
     useEffect(() => {
-      if (focusRowKey === null) return undefined
+      if (focusRowKey === null) return
       let frame = 0
       let attempts = 8
       const tick = (): void => {
@@ -236,26 +233,33 @@ export function makeContextBrowser(
     const badges = hasBase ? diff : null
     const approximate = deltaRead.approximate
     const deltaPending = deltaRead.pending
-    const shownView = inc !== null ? { ...view, system: inc.system, header: inc.header, nodes: inc.nodes } : view
+    const shownView = inc !== null
+      ? { ...view, system: inc.system, systems: inc.systems, header: inc.header, nodes: inc.nodes }
+      : view
     const shownByCat = inc !== null ? inc.byCat : byCat
 
-    const toolsElemOpen = (): boolean => openElem === 'tools' || (openElem !== null && openElem.startsWith('tool:'))
+    const toolsElemOpen = (): boolean => openElem === 'tools' || (openElem?.startsWith('tool:') ?? false)
     const fetchHeader = props.fetchHeader
     const headerSeq = shownView.header !== null ? shownView.header.seq : null
-    const systemSeq = shownView.system !== null ? shownView.system.seq : null
-    const sysOpen = shownView.system !== null && (openCat === 'system' || openElem === 'sys')
+    const systemRows = systemRowsOf(shownView.systems, shownView.system)
+    const systemKeyOf = (sys: SystemPromptNode): string =>
+      sys.seq === systemRows[systemRows.length - 1]?.seq ? 'sys' : `sys:${String(sys.seq)}`
+    const currentSystemSeq = view.system !== null ? view.system.seq : null
+    const openSysSeq = openElem?.startsWith('sys:') ? Number(openElem.slice(4)) : null
+    const sysOpen = (systemRows.length > 0 || (inc?.removedSystems.length ?? 0) > 0)
+      && (openCat === 'system' || openElem === 'sys' || openSysSeq !== null)
     const toolsOpen = shownView.header !== null && (openCat === 'tools' || toolsElemOpen())
-    const contentSeq = sysOpen ? systemSeq : toolsOpen ? headerSeq : null
-    const epoch = useFetchOnMiss(
-      contentSeq,
-      fetchHeader,
-      'dsh-context: header content fetch failed',
-      sessionScope,
-    )
+    const contentKeys = [...new Set([
+      ...(sysOpen ? systemRows.map(sys => sys.seq) : []),
+      ...(sysOpen && inc !== null ? view.systems.map(sys => sys.seq) : []),
+      ...(sysOpen && inc !== null ? inc.removedSystems.map(sys => sys.seq) : []),
+      ...(toolsOpen && headerSeq !== null ? [headerSeq] : []),
+    ])]
+    const epoch = useFetchManyOnMiss(contentKeys, fetchHeader, 'dsh-context: header content fetch failed', sessionScope)
     const headerContent = epoch.values
     const headerNote = fetchMissNote(t, fetchHeader, epoch.state, epoch.retry, 'browser.headerMetaOnly')
 
-    const breakdown = req !== null ? req : data.current
+    const breakdown = req ?? data.current
     const parts = partsOf(breakdown)
     const total = breakdown.total
     const catTokensOf = (c: IncrementCat): number => inc !== null ? inc.tokens[c] : breakdown[c] || 0
@@ -280,7 +284,7 @@ export function makeContextBrowser(
       () => (dna ? flatNodesModelOf(view.nodes, rowQuery, inc !== null ? inc.seqs : null, nodeRowOf) : { entries: [], tokens: 0 }),
       [dna, inc, nodeRowOf, rowQuery, view],
     )
-    const flatKeyOf = useCallback((index: number): string => 'n' + String(flatModel.entries[index].r.n.seq), [flatModel])
+    const flatKeyOf = useCallback((index: number): string => `n${String(flatModel.entries[index].r.n.seq)}`, [flatModel])
     const flatScope = useSurfaceWindow(scrollRef, {
       count: flatModel.entries.length,
       getKey: flatKeyOf,
@@ -322,16 +326,13 @@ export function makeContextBrowser(
       const c = openCat as Category
       const nodes = shownByCat[c] ?? []
       const tokens = inc !== null ? inc.tokens[c] : breakdown[c] || 0
-      return {
-        kind: 'nodes' as const,
-        nodes: catNodesModelOf(nodes, c, rowQuery, rowKind, nodeRowOf, tokens),
-      }
+      return { kind: 'nodes' as const, nodes: catNodesModelOf(nodes, c, rowQuery, rowKind, nodeRowOf, tokens) }
     }, [breakdown, byCat, dna, headerContent, inc, nodeRowOf, openCat, rowKind, rowQuery, toolSort, view])
     const catKeyOf = useCallback((index: number): string => {
       /* v8 ignore next 1 */
       if (catModel === null) return ''
-      if (catModel.kind === 'tools') return 'tool:' + catModel.tools.shown[index].name
-      return 'n' + String(catModel.nodes.shown[index].n.seq)
+      if (catModel.kind === 'tools') return `tool:${catModel.tools.shown[index].name}`
+      return `n${String(catModel.nodes.shown[index].n.seq)}`
     }, [catModel])
     const catCount = catModel === null
       ? 0
@@ -353,7 +354,7 @@ export function makeContextBrowser(
 
     const dnaLabel = (it: DnaItem): string => {
       const base = dnaBaseLabel(it, t, catLabel)
-      return it.time !== undefined ? base + ' · ' + fmtTime(it.time) : base
+      return it.time !== undefined ? `${base} · ${fmtTime(it.time)}` : base
     }
     const dnaItems = dna ? dnaOf(view).filter(it => inc === null || incrementHas(inc, it.key)) : null
     const dnaByKey = new Map(dnaItems?.map(it => [it.key, it] as const) ?? [])
@@ -391,20 +392,20 @@ export function makeContextBrowser(
     }
 
     const toolCount = (c: string): number => inc !== null
-      ? inc.counts[c as IncrementCat]
+      ? inc.counts[c as IncrementCat] + (c === 'system' ? inc.removedSystems.length : 0)
       : countOf(view, byCat, c)
 
     const headerlessOpenable = (c: string): boolean => inc === null && (c === 'system' || c === 'tools') && view.header === null
 
     const singleKeyOf = (c: string): string | null => {
-      if (c === 'system') return shownView.system !== null ? 'sys' : null
+      if (c === 'system') return systemRows.length === 1 ? systemKeyOf(systemRows[0]) : null
       if (c === 'tools') {
         const tools = shownView.header?.tools
-        return tools !== undefined && tools.length === 1 ? 'tool:' + tools[0].name : null
+        return tools?.length === 1 ? `tool:${tools[0].name}` : null
       }
       /* v8 ignore next 1 */
       const nodes = shownByCat[c as Category] ?? []
-      return nodes.length === 1 ? 'n' + String(nodes[0].seq) : null
+      return nodes.length === 1 ? `n${String(nodes[0].seq)}` : null
     }
 
     const toggleCat = (c: string) => {
@@ -460,7 +461,7 @@ export function makeContextBrowser(
       const echo = dna && liveDnaKey !== null
         && (liveDnaKey === key || (key === 'tools' && liveDnaKey.startsWith('tool:')))
       return (
-        <div key={key} data-lc-key={key} ref={opts?.rowRef} className={'lc-br-elem' + (open ? ' lc-br-elem-on' : '') + (echo ? ' lc-br-elem-echo' : '')}>
+        <div key={key} data-lc-key={key} ref={opts?.rowRef} className={`lc-br-elem${open ? ' lc-br-elem-on' : ''}${echo ? ' lc-br-elem-echo' : ''}`}>
           <button
             type="button"
             className="lc-br-elem-row hover:bg-(--dsw-alias-interactive-bg-hover)"
@@ -471,14 +472,14 @@ export function makeContextBrowser(
             onMouseLeave={hover !== undefined ? () => { hover(false) } : undefined}
             onClick={() => { toggleElem(key) }}
           >
-            <span className={'lc-br-chev' + (open ? ' lc-br-chev-on' : '')} />
+            <span className={`lc-br-chev${open ? ' lc-br-chev-on' : ''}`} />
             {err ? <span className="lc-br-err-dot" title={t('node.failed')} /> : null}
             {tag !== null ? <span className="lc-br-tags">{tag}</span> : null}
             <span className="lc-br-preview">{preview}</span>
-            {trailing !== null ? trailing : null}
+            {trailing ?? null}
             {stamp !== null || time !== undefined
               ? <span
-                className={'lc-br-time' + (stamp !== null && stamp.pending ? ' lc-br-time-pending' : '')}
+                className={`lc-br-time${stamp !== null && stamp.pending ? ' lc-br-time-pending' : ''}`}
                 title={stamp !== null
                   ? t(stamp.pending ? 'browser.stepPendingTip' : 'browser.stepAtTip', { t: stamp.turn, s: stamp.step })
                   : undefined}
@@ -488,7 +489,7 @@ export function makeContextBrowser(
                 {time !== undefined ? fmtTime(time) : ''}
               </span>
               : null}
-            <span className="lc-br-tokens">{'≈' + fmt(tokens)}</span>
+            <span className="lc-br-tokens">{`≈${fmt(tokens)}`}</span>
           </button>
           {open ? <div className="lc-br-content" id={bodyId}>{body}</div> : null}
         </div>
@@ -508,7 +509,7 @@ export function makeContextBrowser(
       const counts = new Map<string, number>()
       for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1)
       return [...counts.entries()].map(([name, count]) => (
-        <span key={name} className="lc-br-tag">{count > 1 ? name + ' ×' + String(count) : name}</span>
+        <span key={name} className="lc-br-tag">{count > 1 ? `${name} ×${String(count)}` : name}</span>
       ))
     }
 
@@ -518,68 +519,56 @@ export function makeContextBrowser(
       onHover?: (over: boolean) => void,
       opts?: { tabIndex?: number; rowRef?: (el: HTMLElement | null) => void },
     ): ReactElement =>
-      elemRow(`n${r.n.seq}`, tag, r.preview, r.n.tokens, r.n.time,
-        <NodeContent
-          node={r.n}
-          conv={r.conv}
-          rich={rich}
-          att={{ Section: AttachmentSection, load: props.loadImage, open: props.openAttachment }}
-          labels={{
-            thinking: t('block.thinking'),
-            answer: t('block.answer'),
-            content: t('block.content'),
-            result: t('block.result'),
-            summary: t('block.summary'),
-            other: t('attach.other'),
-            lines: lineLabel,
-            callState: (err: boolean, exit: number | null) => (
-              <span className={'lc-ts-call-state ' + (err ? 'lc-ts-call-err' : 'lc-ts-call-ok')}>
-                <i />
-                {err
-                  ? t('call.fail') + (exit !== null ? ' · ' + t('call.exit', { n: exit }) : '')
-                  : t('call.ok')}
-              </span>
-            ),
-          }}
-          hint={r.conv === undefined ? missNote : t('browser.noContent')}
-        />,
-        r.rowErr, null, stampFor(r.n.seq),
-        { onHover, tabIndex: opts?.tabIndex, rowRef: opts?.rowRef })
-
-    const systemPreviewOf = (sys: SystemPromptNode): string =>
-      headerContent.get(sys.seq)?.system?.replace(/\s+/g, ' ').trim().slice(0, 80) ?? ''
-    const systemBodyOf = (sys: SystemPromptNode): ReactNode => {
-      const content = headerContent.get(sys.seq)
-      if (content === undefined) return <div className="lc-br-note">{headerNote}</div>
-      if (content.system === undefined) return <div className="lc-br-note">{t('browser.noSystem')}</div>
-      return <TextSection label={catLabel('system')} text={content.system} rich={rich} lines={lineLabel} />
-    }
-
-    const rowsBlock = (
-      keys: readonly string[],
-      onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void,
-      rowsEl: (el: HTMLDivElement | null) => void,
-      scope: SurfaceWindow,
-      renderRow: (key: string, index: number) => ReactElement,
-    ): ReactElement => (
-      <div className="lc-br-rows" ref={rowsEl} onKeyDown={onKeyDown}>
-        {scope.topPad > 0 ? <div className="lc-row-pad" style={{ height: scope.topPad }} aria-hidden="true" /> : null}
-        {keys.slice(scope.from, scope.to + 1).map((key, offset) => renderRow(key, scope.from + offset))}
-        {scope.bottomPad > 0 ? <div className="lc-row-pad" style={{ height: scope.bottomPad }} aria-hidden="true" /> : null}
-      </div>
-    )
+      elemRow(`n${r.n.seq}`, tag, r.preview, r.n.tokens, r.n.time, <NodeContent
+        node={r.n}
+        conv={r.conv}
+        rich={rich}
+        att={{ Section: AttachmentSection, load: props.loadImage, open: props.openAttachment }}
+        labels={{
+          thinking: t('block.thinking'),
+          answer: t('block.answer'),
+          content: t('block.content'),
+          result: t('block.result'),
+          summary: t('block.summary'),
+          other: t('attach.other'),
+          lines: lineLabel,
+          callState: (err: boolean, exit: number | null) => (
+            <span className={`lc-ts-call-state ${err ? 'lc-ts-call-err' : 'lc-ts-call-ok'}`}>
+              <i />
+              {err
+                ? t('call.fail') + (exit !== null ? ` · ${t('call.exit', { n: exit })}` : '')
+                : t('call.ok')}
+            </span>
+          ),
+        }}
+        hint={r.conv === undefined ? missNote : t('browser.noContent')}
+      />, r.rowErr, null, stampFor(r.n.seq), { onHover, tabIndex: opts?.tabIndex, rowRef: opts?.rowRef })
 
     const catBody = (c: string): ReactNode => {
       if (c === 'system') {
-        const sys = shownView.system
-        if (sys === null) {
+        if (systemRows.length === 0 && (inc?.removedSystems.length ?? 0) === 0) {
           return <div className="lc-br-note">{t(headers === null ? 'browser.noHeader' : 'browser.noEpoch')}</div>
         }
-        const content = headerContent.get(sys.seq)
-        if (content === undefined) return <div className="lc-br-note">{headerNote}</div>
-        if (content.system === undefined) return <div className="lc-br-note">{t('browser.noSystem')}</div>
-        return elemRow('sys', null, systemPreviewOf(sys), catTokensOf('system'), undefined,
-          systemBodyOf(sys), false, null, stampFor(sys.seq))
+        return systemRowsElement({
+          rows: systemRows,
+          promptRows: inc === null ? systemRows : view.systems,
+          currentSeq: currentSystemSeq,
+          removedSystems: inc?.removedSystems ?? [],
+          delta: inc !== null,
+          contents: headerContent,
+          note: systemRows.length === 0 && inc !== null
+            ? headerNote
+            : inc === null && systemRows.length > 1
+              ? <div className="lc-br-note">{t('browser.systemVersionsNote', { n: systemRows.length })}</div>
+              : null,
+          chip: catChip('system'),
+          elemRow,
+          keyOf: systemKeyOf,
+          stampOf: stampFor,
+          previewOf: sys => systemText.previewOf(headerContent, sys, systemOrdinalOf(view.systems, sys)),
+          bodyOf: sys => systemText.bodyOf(headerContent, headerNote, sys),
+          t,
+        })
       }
       if (c === 'tools') {
         const header = shownView.header
@@ -593,7 +582,7 @@ export function makeContextBrowser(
         }
         const content = headerContent.get(header.seq)
         const epochStamp = stampFor(header.seq)
-        const model = catModel !== null && catModel.kind === 'tools' ? catModel.tools : null
+        const model = catModel?.kind === 'tools' ? catModel.tools : null
         const toolctl = (
           <RowToolbar
             value={rowQuery}
@@ -608,11 +597,11 @@ export function makeContextBrowser(
               <button
                 key={k}
                 type="button"
-                className={'lc-gran-btn' + (toolSort === k ? ' lc-gran-on' : '')}
+                className={`lc-gran-btn${toolSort === k ? ' lc-gran-on' : ''}`}
                 aria-pressed={toolSort === k}
                 onClick={() => { setToolSort(k) }}
               >
-                {t('tool.sort.' + k)}
+                {t(`tool.sort.${k}`)}
               </button>
             ))}
           </RowToolbar>
@@ -633,7 +622,7 @@ export function makeContextBrowser(
             ? <div className="lc-br-note">{t('browser.notInLog')}</div>
             : <ToolSchema description={row.description} schema={row.schema} rich={rich} lines={lineLabel} labels={labels} />
         }
-        const keys = model.shown.map(tool => 'tool:' + tool.name)
+        const keys = model.shown.map(tool => `tool:${tool.name}`)
         return (
           <div>
             {toolctl}
@@ -646,25 +635,34 @@ export function makeContextBrowser(
                       {tool.plugin === UNKNOWN_TOOL_SOURCE ? t('tool.unknown') : tool.plugin}
                     </span>
                     : null}
-                  <span className="lc-br-hits" title={t('tool.hitsTip')}>{'×' + fmt(toolHitsOf(tool))}</span>
+                  <span className="lc-br-hits" title={t('tool.hitsTip')}>{`×${fmt(toolHitsOf(tool))}`}</span>
                 </>
               )
-              return elemRow(key, null, tool.name, tool.tokens, undefined,
+              return elemRow(
+                key,
+                null,
+                tool.name,
+                tool.tokens,
+                undefined,
                 toolBody(tool),
-                false, trailing, epochStamp, { tabIndex: catScope.tabIndexFor(key), rowRef: catScope.measure(key) })
+                false,
+                trailing,
+                epochStamp,
+                { tabIndex: catScope.tabIndexFor(key), rowRef: catScope.measure(key) },
+              )
             })}
           </div>
         )
       }
       /* v8 ignore next 1 */
-      if (catModel === null || catModel.kind !== 'nodes') return <div className="lc-br-note">{t('browser.rowNoMatch')}</div>
+      if (catModel?.kind !== 'nodes') return <div className="lc-br-note">{t('browser.rowNoMatch')}</div>
       const model = catModel.nodes
       const shown = model.shown
       const rowctl = model.kindCounts === null
         ? (
           <RowToolbar
             value={rowQuery}
-            placeholder={t('browser.search.' + c)}
+            placeholder={t(`browser.search.${c}`)}
             clearLabel={t('field.clear')}
             count={shown.length}
             tokens={model.shownTokens}
@@ -674,7 +672,7 @@ export function makeContextBrowser(
         : (
           <RowToolbar
             value={rowQuery}
-            placeholder={t('browser.search.' + c)}
+            placeholder={t(`browser.search.${c}`)}
             clearLabel={t('field.clear')}
             count={shown.length}
             tokens={model.shownTokens}
@@ -685,11 +683,11 @@ export function makeContextBrowser(
               <button
                 key={k}
                 type="button"
-                className={'lc-gran-btn' + (rowKind === k ? ' lc-gran-on' : '')}
+                className={`lc-gran-btn${rowKind === k ? ' lc-gran-on' : ''}`}
                 aria-pressed={rowKind === k}
                 onClick={() => { setRowKind(rowKind === k ? null : k) }}
               >
-                {t('browser.kind.' + k)}
+                {t(`browser.kind.${k}`)}
                 <span className="lc-kind-n">{fmt(n)}</span>
               </button>
             ))}
@@ -698,7 +696,7 @@ export function makeContextBrowser(
       if (shown.length === 0) {
         return <div>{rowctl}<div className="lc-br-note">{t('browser.rowNoMatch')}</div></div>
       }
-      const keys = shown.map(row => 'n' + String(row.n.seq))
+      const keys = shown.map(row => `n${String(row.n.seq)}`)
       return (
         <div>
           {rowctl}
@@ -732,32 +730,34 @@ export function makeContextBrowser(
         catTokensOf('tools'),
         undefined,
         catBody('tools'),
-        false, null,
+        false,
+        null,
         stampFor(header.seq),
         { open, onHover: (over) => { setRowDnaKey(over ? 'tools' : null) } },
       )
     }
 
-    const systemRow = (sys: SystemPromptNode): ReactElement =>
-      elemRow('sys', catChip('system'), systemPreviewOf(sys),
-        catTokensOf('system'), undefined, systemBodyOf(sys), false, null, stampFor(sys.seq),
-        { onHover: (over) => { setRowDnaKey(over ? 'system' : null) } })
+    const systemRow = (sys: SystemPromptNode, index: number): ReactElement =>
+      elemRow(systemKeyOf(sys), catChip('system'), systemText.previewOf(headerContent, sys, index), sys.tokens, undefined, systemText.bodyOf(headerContent, headerNote, sys), false, null, stampFor(sys.seq), { onHover: (over) => { setRowDnaKey(over ? 'system' : null) } })
 
     const flatQ = rowQuery.trim().toLowerCase()
     const flatHeader = shownView.header
-    const flatSys = shownView.system
-    const flatSysText = flatSys !== null ? headerContent.get(flatSys.seq)?.system ?? '' : ''
     const flatTail: ReactElement[] = []
     let flatTailTokens = 0
-    if (dna && flatHeader !== null && flatHeader.tools.some(tool =>
+    if (dna && flatHeader?.tools.some(tool =>
       tool.name.toLowerCase().includes(flatQ) || (tool.plugin ?? '').toLowerCase().includes(flatQ))) {
       flatTail.push(toolsGroupRow(flatHeader))
       flatTailTokens += catTokensOf('tools')
     }
-    if (dna && flatSys !== null
-      && (systemPreviewOf(flatSys).toLowerCase().includes(flatQ) || flatSysText.toLowerCase().includes(flatQ))) {
-      flatTail.push(systemRow(flatSys))
-      flatTailTokens += catTokensOf('system')
+    if (dna) {
+      for (let index = systemRows.length - 1; index >= 0; index--) {
+        const sys = systemRows[index]
+        const preview = systemText.previewOf(headerContent, sys, systemOrdinalOf(view.systems, sys))
+        const text = headerContent.get(sys.seq)?.system ?? ''
+        if (!preview.toLowerCase().includes(flatQ) && !text.toLowerCase().includes(flatQ)) continue
+        flatTail.push(systemRow(sys, systemOrdinalOf(view.systems, sys)))
+        flatTailTokens += sys.tokens
+      }
     }
     const flatCount = flatModel.entries.length + flatTail.length
     const flatTokens = flatModel.tokens + flatTailTokens
@@ -772,6 +772,9 @@ export function makeContextBrowser(
       />
     )
     const pctBase = inc !== null ? inc.total : total
+    const pickSearchConfig = {
+      filter: pickSearch, placeholder: t('browser.pick.search'), emptyLabel: t('browser.pick.empty'), clearLabel: t('field.clear'),
+    }
 
     return (
       <div className="lc-card lc-br" ref={rootRef}>
@@ -784,7 +787,7 @@ export function makeContextBrowser(
             <span className="lc-gran lc-br-dna-ctl" role="group" title={t('browser.dnaTip')}>
               <button
                 type="button"
-                className={'lc-gran-btn' + (dna ? ' lc-gran-on' : '')}
+                className={`lc-gran-btn${dna ? ' lc-gran-on' : ''}`}
                 aria-pressed={dna}
                 onClick={() => { setDna(!dna) }}
               >
@@ -795,17 +798,14 @@ export function makeContextBrowser(
               <StepPick
                 value={seq === null ? 'live' : String(seq)}
                 options={pickOptions}
-                search={pickSearch}
-                searchPlaceholder={t('browser.pick.search')}
-                emptyLabel={t('browser.pick.empty')}
-                clearLabel={t('field.clear')}
+                search={pickSearchConfig}
                 ariaLabel={t('browser.pick.aria')}
                 onChange={pick}
               />
               <span className="lc-gran lc-br-base-ctl" role="group" title={t('browser.base.tip')}>
                 <button
                   type="button"
-                  className={'lc-gran-btn' + (deltaBase === 'step' ? ' lc-gran-on' : '')}
+                  className={`lc-gran-btn${deltaBase === 'step' ? ' lc-gran-on' : ''}`}
                   aria-pressed={deltaBase === 'step'}
                   onClick={() => { setDeltaBase('step') }}
                 >
@@ -813,7 +813,7 @@ export function makeContextBrowser(
                 </button>
                 <button
                   type="button"
-                  className={'lc-gran-btn' + (deltaBase === 'turn' ? ' lc-gran-on' : '')}
+                  className={`lc-gran-btn${deltaBase === 'turn' ? ' lc-gran-on' : ''}`}
                   aria-pressed={deltaBase === 'turn'}
                   onClick={() => { setDeltaBase('turn') }}
                 >
@@ -823,7 +823,7 @@ export function makeContextBrowser(
               <span className="lc-gran lc-br-mode-ctl" role="group" title={t('browser.deltaTip')}>
                 <button
                   type="button"
-                  className={'lc-gran-btn' + (delta ? '' : ' lc-gran-on')}
+                  className={`lc-gran-btn${delta ? '' : ' lc-gran-on'}`}
                   aria-pressed={!delta}
                   onClick={() => { if (delta) setDelta(false) }}
                 >
@@ -831,7 +831,7 @@ export function makeContextBrowser(
                 </button>
                 <button
                   type="button"
-                  className={'lc-gran-btn' + (delta ? ' lc-gran-on' : '')}
+                  className={`lc-gran-btn${delta ? ' lc-gran-on' : ''}`}
                   aria-pressed={delta}
                   onClick={() => { if (!delta) setDelta(true) }}
                 >
@@ -841,7 +841,7 @@ export function makeContextBrowser(
             </span>
           </div>
 
-          <div className={'lc-br-bar' + (dna ? ' lc-br-bar-dna' : '')}>
+          <div className={`lc-br-bar${dna ? ' lc-br-bar-dna' : ''}`}>
             <div className="lc-br-bar-main">
               <div className="lc-br-meta">
                 <b>{req !== null
@@ -869,7 +869,7 @@ export function makeContextBrowser(
             </div>
             <button
               type="button"
-              className={'lc-br-map-btn' + (mapOn ? ' lc-br-map-btn-on' : '')}
+              className={`lc-br-map-btn${mapOn ? ' lc-br-map-btn-on' : ''}`}
               title={t('browser.mapTip')}
               aria-label={t('browser.mapAria')}
               aria-pressed={mapOn}
@@ -916,17 +916,15 @@ export function makeContextBrowser(
               <div className="lc-br-flat" onKeyDown={flatScope.onKeyDown}>
                 {flatScope.topPad > 0 ? <div className="lc-row-pad" style={{ height: flatScope.topPad }} aria-hidden="true" /> : null}
                 {flatModel.entries.slice(flatScope.from, flatScope.to + 1).map(({ r, pos }) => {
-                  const key = 'n' + String(r.n.seq)
+                  const key = `n${String(r.n.seq)}`
                   return messageRow(r, (
                     <>
                       {catChip(r.n.cat)}
                       <span className="lc-br-pos">#{fmt(pos)}</span>
                       {rowTagNode(r.tag, r.tagNames)}
                     </>
-                  ), (over) => { setRowDnaKey(over ? 'n' + String(r.n.seq) : null) }, {
-                    tabIndex: flatScope.tabIndexFor(key),
-                    rowRef: flatScope.measure(key),
-                  })
+                  ), (over) => { setRowDnaKey(over ? `n${String(r.n.seq)}` : null) },
+                  { tabIndex: flatScope.tabIndexFor(key), rowRef: flatScope.measure(key) })
                 })}
                 {flatScope.bottomPad > 0
                   ? <div className="lc-row-pad" style={{ height: flatScope.bottomPad }} aria-hidden="true" />
@@ -949,13 +947,13 @@ export function makeContextBrowser(
                   const openable = count > 0 || headerlessOpenable(c.key)
                   const open = openCat === c.key && openable
                   return (
-                    <div key={c.key} className={'lc-br-cat' + (openable ? '' : ' lc-br-cat-empty')} style={{ '--lc-cat-hue': c.color } as CSSProperties}>
+                    <div key={c.key} className={`lc-br-cat${openable ? '' : ' lc-br-cat-empty'}`} style={{ '--lc-cat-hue': c.color } as CSSProperties}>
                       <button
                         type="button"
-                        className={'lc-br-cat-row hover:bg-(--dsw-alias-interactive-bg-hover)'
-                          + (open ? ' lc-br-cat-open' : '')
-                          + (countUp + countDown + tokenUp + tokenDown > 0 ? ' lc-br-cat-diff' : '')
-                          + (linked && props.hoverKey === c.key ? ' lc-br-cat-on' : '')}
+                        className={`lc-br-cat-row hover:bg-(--dsw-alias-interactive-bg-hover)${
+                          open ? ' lc-br-cat-open' : ''
+                        }${countUp + countDown + tokenUp + tokenDown > 0 ? ' lc-br-cat-diff' : ''
+                        }${linked && props.hoverKey === c.key ? ' lc-br-cat-on' : ''}`}
                         /* v8 ignore start */
                         onMouseEnter={linked ? () => { if (props.onHoverKey !== undefined) props.onHoverKey(c.key) } : undefined}
                         onMouseLeave={linked ? () => { if (props.onHoverKey !== undefined) props.onHoverKey(null) } : undefined}
@@ -964,7 +962,7 @@ export function makeContextBrowser(
                         {...(open ? { 'aria-controls': catBodyIdOf(c.key) } : {})}
                         onClick={() => { toggleCat(c.key) }}
                       >
-                        <span className={'lc-br-chev' + (open ? ' lc-br-chev-on' : '')} />
+                        <span className={`lc-br-chev${open ? ' lc-br-chev-on' : ''}`} />
                         <i style={{ background: c.color }} />
                         <span className="lc-br-cat-label">{catLabel(c.key)}</span>
                         <span className="lc-br-count-grp">
@@ -978,12 +976,12 @@ export function makeContextBrowser(
                         </span>
                         <span className="lc-br-tokens-grp">
                           {tokenUp > 0 ? (
-                            <span className="lc-br-tdelta lc-br-tdelta-up">{'+' + fmt(tokenUp)}</span>
+                            <span className="lc-br-tdelta lc-br-tdelta-up">{`+${fmt(tokenUp)}`}</span>
                           ) : null}
                           {tokenDown > 0 ? (
-                            <span className="lc-br-tdelta lc-br-tdelta-down">{'-' + fmt(tokenDown)}</span>
+                            <span className="lc-br-tdelta lc-br-tdelta-down">{`-${fmt(tokenDown)}`}</span>
                           ) : null}
-                          <span className="lc-br-tokens">{'≈' + fmt(v)}</span>
+                          <span className="lc-br-tokens">{`≈${fmt(v)}`}</span>
                         </span>
                         <span className="lc-br-pct">{pctBase > 0 ? `${Math.round(v / pctBase * 100)}%` : ''}</span>
                       </button>

@@ -3,7 +3,7 @@ import { useRef, useState, type CSSProperties, type ReactElement } from 'react'
 import type { PartsPart } from '../categories'
 import type { ContextReserve } from '../reserve'
 import type { ViewKit } from '../viewkit'
-import { TipBubble, tipShiftStyle, useTipShift } from './tip'
+import { PanelTip, TipBubble, tipShiftStyle, useTipShift, type TipContent } from './tip'
 
 const STAGGER_CAP = 8
 
@@ -17,10 +17,7 @@ interface ReserveMask {
   width: number
 }
 
-interface BarTip {
-  head: string
-  figure: string
-  note?: string
+interface BarTip extends TipContent {
   leftPct: number
 }
 
@@ -33,6 +30,7 @@ export interface StackedBarProps {
   onPickKey?: (key: string) => void
   minBand?: number
   tip?: boolean
+  floatTip?: boolean
   shareLabel?: string
   reserve?: ContextReserve
 }
@@ -108,8 +106,9 @@ export function makeStackedBar(kit: ViewKit): (props: StackedBarProps) => ReactE
     } else if (hoveredMask !== undefined) {
       tip = {
         head: hoveredMask.label,
-        figure: fmt(hoveredMask.tokens),
-        note: hoveredMask.key === 'headroom'
+        layout: 'stat',
+        metric: fmt(hoveredMask.tokens),
+        meta: hoveredMask.key === 'headroom'
           ? (triggerDetached ? t('overview.reserveHeadroomBuffer') : t('overview.reserveHeadroomTip', { p: triggerPct }))
           : t('overview.reserveOutputTip'),
         leftPct: hoveredMask.left + hoveredMask.width / 2,
@@ -119,7 +118,9 @@ export function makeStackedBar(kit: ViewKit): (props: StackedBarProps) => ReactE
         const pct = scale > 0 ? free / scale * 100 : 0
         tip = {
           head: t('overview.free'),
-          figure: `${fmt(free)} · ${Math.round(pct)}% ${t('overview.ofWindow')}`,
+          layout: 'stat',
+          metric: fmt(free),
+          meta: `${Math.round(pct)}% ${t('overview.ofWindow')}`,
           leftPct: (total / scale * 100) + pct / 2,
         }
       } else {
@@ -132,7 +133,10 @@ export function makeStackedBar(kit: ViewKit): (props: StackedBarProps) => ReactE
             const count = p.raw ?? p.value
             tip = {
               head: p.label ?? catLabel(p.key),
-              figure: `≈${fmt(count)} · ${rawTotal > 0 ? Math.round(count / rawTotal * 100) : 0}% ${props.shareLabel ?? t('overview.ofUsed')}`,
+              layout: 'stat',
+              metric: `≈${fmt(count)}`,
+              meta: `${rawTotal > 0 ? Math.round(count / rawTotal * 100) : 0}% ${props.shareLabel ?? t('overview.ofUsed')}`,
+              headColor: p.color,
               leftPct: acc + widths[i] / 2,
             }
             break
@@ -142,13 +146,18 @@ export function makeStackedBar(kit: ViewKit): (props: StackedBarProps) => ReactE
       }
     }
 
-    const tipShift = useTipShift(wrapRef, tipRef, tip === null ? null : { unit: 'pct', value: tip.leftPct })
+    const tipShift = useTipShift(
+      wrapRef,
+      tipRef,
+      props.floatTip === true || tip === null ? null : { unit: 'pct', value: tip.leftPct },
+    )
     const tipStyle = tip === null ? { left: '50%' } : { left: `${tip.leftPct}%`, ...tipShiftStyle(tipShift) }
+    const content: TipContent = tip ?? {}
 
     return (
       <div className="lc-stacked-wrap" ref={wrapRef}>
         <div
-          className={'lc-stacked' + (hovering ? ' lc-stacked-dim' : '')}
+          className={`lc-stacked${hovering ? ' lc-stacked-dim' : ''}`}
           style={{ height: `${props.height || 14}px` }}
           onMouseLeave={() => {
             if (props.onHoverKey !== undefined) props.onHoverKey(null)
@@ -161,7 +170,7 @@ export function makeStackedBar(kit: ViewKit): (props: StackedBarProps) => ReactE
             return (
               <div
                 key={p.key}
-                className={'lc-stacked-seg' + (animate ? ' animate-lc-stacked-in motion-reduce:animate-none' : '') + (on ? ' lc-stacked-seg-on' : '') + (pickKey !== undefined ? ' lc-stacked-seg-pick' : '')}
+                className={`lc-stacked-seg${animate ? ' animate-lc-stacked-in motion-reduce:animate-none' : ''}${on ? ' lc-stacked-seg-on' : ''}${pickKey !== undefined ? ' lc-stacked-seg-pick' : ''}`}
                 style={{ width: `${widths[i]}%`, backgroundColor: p.color, ...(animate ? { '--lc-i': Math.min(i, STAGGER_CAP) } : {}) }}
                 {...(pickKey !== undefined
                   ? {
@@ -183,7 +192,7 @@ export function makeStackedBar(kit: ViewKit): (props: StackedBarProps) => ReactE
           {free > 0 ? (
             <div
               key="free"
-              className={'lc-stacked-free animate-lc-stacked-in motion-reduce:animate-none' + (props.hoverKey === 'free' ? ' lc-stacked-free-on' : '')}
+              className={`lc-stacked-free animate-lc-stacked-in motion-reduce:animate-none${props.hoverKey === 'free' ? ' lc-stacked-free-on' : ''}`}
               style={{ width: `${free / scale * 100}%`, '--lc-i': Math.min(visible.length, STAGGER_CAP + 1) } as CSSProperties}
               onMouseEnter={() => { if (props.onHoverKey !== undefined) props.onHoverKey('free') }}
             />
@@ -206,24 +215,33 @@ export function makeStackedBar(kit: ViewKit): (props: StackedBarProps) => ReactE
             />
           ) : null}
           <div
-            className={'lc-occupied-box' + (showBox ? ' lc-occupied-box-on' : '')}
+            className={`lc-occupied-box${showBox ? ' lc-occupied-box-on' : ''}`}
             style={{ width: `${usedPct}%` }}
           />
         </div>
-        {props.tip !== false
-          ? (
-            <TipBubble
-              tipRef={tipRef}
-              className="lc-tip lc-bar-tip"
-              onClass="lc-bar-tip-on"
-              shown={tip !== null}
-              style={tipStyle}
-              head={tip?.head}
-              figure={tip?.figure}
-              note={tip?.note}
-            />
-          )
-          : null}
+        {props.tip === false
+          ? null
+          : props.floatTip === true
+            ? (
+              <PanelTip
+                content={content}
+                wrapRef={wrapRef}
+                tipRef={tipRef}
+                className="lc-tip lc-bar-tip"
+                shown={tip !== null}
+                leftPct={tip?.leftPct ?? 0}
+              />
+            )
+            : (
+              <TipBubble
+                content={content}
+                tipRef={tipRef}
+                className="lc-tip lc-bar-tip"
+                onClass="lc-bar-tip-on"
+                shown={tip !== null}
+                style={tipStyle}
+              />
+            )}
       </div>
     )
   }
@@ -246,11 +264,11 @@ export function makeLegend(kit: ViewKit): (props: LegendProps) => ReactElement {
         {props.parts.map((p) => {
           const count = p.raw ?? p.value
           const on = props.hoverKey !== undefined && props.hoverKey === p.key
-          const sign = props.delta === true && count !== 0 ? ' lc-chip-nums-' + (count > 0 ? 'up' : 'down') : ''
+          const sign = props.delta === true && count !== 0 ? ` lc-chip-nums-${count > 0 ? 'up' : 'down'}` : ''
           return (
             <span
               key={p.key}
-              className={'lc-chip' + (on ? ' lc-chip-on' : '')}
+              className={`lc-chip${on ? ' lc-chip-on' : ''}`}
               title={props.delta === true ? undefined : t('overview.ofUsed')}
               {...(props.onHoverKey !== undefined
                 ? {
@@ -265,8 +283,8 @@ export function makeLegend(kit: ViewKit): (props: LegendProps) => ReactElement {
             >
               <i style={{ background: p.color }} />
               <span className="lc-chip-label">{catLabel(p.key)}</span>
-              <span className={'lc-chip-nums' + sign}>
-                {props.delta === true ? (count > 0 ? '+' : '') + fmt(count) : '≈' + fmt(count)}
+              <span className={`lc-chip-nums${sign}`}>
+                {props.delta === true ? (count > 0 ? '+' : '') + fmt(count) : `≈${fmt(count)}`}
                 {props.delta !== true && total > 0 ? <em>{`${Math.round(count / total * 100)}%`}</em> : null}
               </span>
             </span>

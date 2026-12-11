@@ -1,8 +1,7 @@
 // @ts-nocheck (vendored dsh-context; see UPSTREAM.json)
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { readHeads, useSessionsSnapshot, type AgentHeads } from './agentHeads'
-import type { AgentForest, AgentSelfStats } from './agentTree'
-import { agentForestOf, sessionTitlesOf, sessionsFaceOf } from './agentTree'
+import { agentForestOf, sessionTitlesOf, sessionsFaceOf, type AgentForest, type AgentSelfStats } from './agentTree'
 import { detailBytes, FleetDetailCache, type FleetBatch } from './fleetDetail'
 import { lruTrim } from './boundedCache'
 import { teamOf, type FleetTeam } from './fleetTeam'
@@ -264,12 +263,7 @@ function trimPayloads(
 }
 
 function slimFact(fact: FleetFact): FleetFact {
-  return {
-    updatedAt: fact.updatedAt,
-    messagesTotal: fact.messagesTotal,
-    needsHistory: fact.needsHistory,
-    delegations: fact.delegations,
-  }
+  return { updatedAt: fact.updatedAt, messagesTotal: fact.messagesTotal, needsHistory: fact.needsHistory, delegations: fact.delegations }
 }
 
 function trimFacts(map: Map<string, FleetFact>): void {
@@ -560,11 +554,7 @@ export function useFleetDetails(cache?: FleetDetailCache, options: { scopeKey?: 
         landedMap.set(id, entry)
       }
       trimPayloads(landedMap, LANDED_MAX, LANDED_BYTES_MAX, priority.current)
-      return {
-        landed: landedMap,
-        facts: new Map(factsRef.current),
-        pending: withoutIds(prev.pending, task.ids),
-      }
+      return { landed: landedMap, facts: new Map(factsRef.current), pending: withoutIds(prev.pending, task.ids) }
     })
   }
 
@@ -794,10 +784,7 @@ export function useFleetDetails(cache?: FleetDetailCache, options: { scopeKey?: 
         fullLanded.set(id, detail)
         lruTrim(fullLanded, FULL_STATE_MAX)
         fullKnown.current = new Set([...fullLanded.keys()].filter(key => fullLanded.get(key) !== null))
-        return {
-          fullLanded,
-          fullPending: withoutIds(prev.fullPending, [id]),
-        }
+        return { fullLanded, fullPending: withoutIds(prev.fullPending, [id]) }
       })
     })
   }
@@ -869,15 +856,7 @@ export function useFleetDetails(cache?: FleetDetailCache, options: { scopeKey?: 
     setStore(INITIAL_STORE)
   }, [scopeKey])
 
-  return {
-    ...store,
-    landed: store.landed,
-    historyLanded: store.historyLanded,
-    requestFamily,
-    requestFull,
-    prioritize,
-    retryFamily,
-  }
+  return { ...store, landed: store.landed, historyLanded: store.historyLanded, requestFamily, requestFull, prioritize, retryFamily }
 }
 
 function withoutIds(set: ReadonlySet<string>, ids: readonly string[]): Set<string> {

@@ -20,10 +20,24 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
 
 export type Category = 'user' | 'inject' | 'skill' | 'assistant' | 'tool'
 
+export interface SystemPromptSection {
+  name: string
+  order?: number
+  state: 'active' | 'retired'
+  contentIndex?: number
+  noticeIndex?: number[]
+}
+
 export interface SystemPromptNode {
   seq: number
   time: number
   tokens: number
+  position?: number
+  gone?: number
+  sections?: SystemPromptSection[]
+  reset?: boolean
+  complete?: boolean
+  rebuilt?: boolean
 }
 
 export interface TimelineCounts {
@@ -163,6 +177,8 @@ export type DefaultGranularity = 'step' | 'turn'
 
 export type DefaultTimelineMode = 'total' | 'delta'
 
+export type DefaultTimelineMetric = 'duration' | 'tps' | 'cache' | 'none'
+
 export type DefaultDeltaBase = 'step' | 'turn'
 
 export type DefaultFileSort = 'count' | 'lines' | 'latest' | 'path' | 'name'
@@ -187,6 +203,7 @@ export interface PluginSettings {
   defaultPlacement: DefaultPlacement
   defaultGranularity: DefaultGranularity
   defaultTimelineMode: DefaultTimelineMode
+  defaultTimelineMetric: DefaultTimelineMetric
   defaultDeltaBase: DefaultDeltaBase
   defaultToolSort: DefaultToolSort
   defaultFileSort: DefaultFileSort
@@ -241,6 +258,7 @@ export interface Snapshot extends SurfaceNodeWindow {
   toolCalls?: number
   toolTally?: Record<string, number>
   programTally?: Record<string, number>
+  skillNames?: string[]
   humanInputs?: number
   answers?: number
   lastUser?: string
@@ -252,6 +270,7 @@ export interface Snapshot extends SurfaceNodeWindow {
   cost?: SessionCostUsage
   timing?: TimingTotals
   systems?: SystemPromptNode[]
+  systemArchive?: SystemPromptNode[]
   fileOps?: FileOpRecord[]
   fileOpsFloor?: number
   commands?: CommandRecord[]
@@ -535,6 +554,7 @@ export interface ContextHeaders {
 
 export interface HeaderEpochContent {
   system?: string
+  systemBlocks?: Array<{ text: string }>
   tools: Array<{
     name: string
     description?: string

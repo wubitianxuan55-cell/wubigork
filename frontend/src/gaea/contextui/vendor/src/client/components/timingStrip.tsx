@@ -51,12 +51,12 @@ export function timingGradientOf(
     const start = band.leftPct
     const end = band.leftPct + band.widthPct
     const last = runs.length > 0 ? runs[runs.length - 1] : null
-    if (last !== null && last.color === color) last.end = end
+    if (last?.color === color) last.end = end
     else runs.push({ color, start, end })
   }
-  return 'linear-gradient(to right, ' + runs
+  return `linear-gradient(to right, ${runs
     .map(r => `${r.color} ${r.start.toFixed(4)}% ${r.end.toFixed(4)}%`)
-    .join(', ') + ')'
+    .join(', ')})`
 }
 
 interface StripBand {
@@ -141,7 +141,7 @@ export function makeTimingStrip(kit: ViewKit): (props: {
         <div className="lc-tstrip-wrap">
           <div
             ref={barRef}
-            className={'lc-tstrip-bar' + (hovering ? ' lc-tstrip-dim' : '')}
+            className={`lc-tstrip-bar${hovering ? ' lc-tstrip-dim' : ''}`}
             onMouseMove={dense ? onDenseMove : undefined}
             onMouseLeave={() => {
               setTipKey(null)
@@ -159,7 +159,7 @@ export function makeTimingStrip(kit: ViewKit): (props: {
               ) : bands.map(b => (
                 <div
                   key={b.key}
-                  className={'lc-tstrip-seg' + (hoverKey === b.kind ? ' lc-tstrip-seg-on' : '')}
+                  className={`lc-tstrip-seg${hoverKey === b.kind ? ' lc-tstrip-seg-on' : ''}`}
                   style={{ left: `${b.leftPct}%`, width: `${b.widthPct}%`, background: TIMING_COLOR[b.kind] }}
                   onMouseEnter={() => {
                     setTipKey(b.key)
@@ -170,7 +170,7 @@ export function makeTimingStrip(kit: ViewKit): (props: {
             </div>
           </div>
           <div
-            className={'lc-tip lc-bar-tip' + (tip !== null ? ' lc-bar-tip-on' : '')}
+            className={`lc-tip lc-bar-tip${tip !== null ? ' lc-bar-tip-on' : ''}`}
             style={{ left: `${tip !== null ? tip.leftPct : 50}%` }}
           >{tip !== null ? tip.text : ''}</div>
         </div>
@@ -180,7 +180,7 @@ export function makeTimingStrip(kit: ViewKit): (props: {
             return (
               <span
                 key={frac}
-                className={'lc-tstrip-tick' + (i === 0 ? ' lc-tstrip-tick-first' : i === TICK_FRACS.length - 1 ? ' lc-tstrip-tick-last' : '')}
+                className={`lc-tstrip-tick${i === 0 ? ' lc-tstrip-tick-first' : i === TICK_FRACS.length - 1 ? ' lc-tstrip-tick-last' : ''}`}
                 style={{ left: `${frac * 100}%` }}
               >{ms === 0 ? '0' : fmtDuration(ms)}</span>
             )

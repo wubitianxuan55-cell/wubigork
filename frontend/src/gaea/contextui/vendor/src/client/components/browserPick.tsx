@@ -1,76 +1,66 @@
 // @ts-nocheck (vendored dsh-context; see UPSTREAM.json)
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
-import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
+import { createPortal } from 'react-dom'
 import { IconCheck, IconChevronDown } from '../primitives'
 import type { StepPickOption } from './browserHelpers'
+import { HIDDEN_PANEL, useAnchoredPanel } from './anchoredPanel'
 import { ClearableInput } from './clearableInput'
 import { useEscapeClose } from './escapeClose'
-import { clampPopoverLeft } from './tip'
 
 export interface StepPickProps {
   value: string
   options: readonly StepPickOption[]
-  search: (query: string) => readonly StepPickOption[]
-  searchPlaceholder: string
-  emptyLabel: string
-  clearLabel: string
+  search?: StepPickSearch
   ariaLabel: string
   onChange: (value: string) => void
 }
 
-const VIEWPORT_MARGIN = 8
+export interface StepPickSearch {
+  filter: (query: string) => readonly StepPickOption[]
+  placeholder: string
+  emptyLabel: string
+  clearLabel: string
+}
 
 export function StepPick(props: StepPickProps): ReactElement {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const [panelLeft, setPanelLeft] = useState<number | null>(null)
-  const rootRef = useRef<HTMLSpanElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLSpanElement | null>(null)
   const listRef = useRef<HTMLSpanElement | null>(null)
   const idBase = useId()
-  const listId = idBase + '-list'
-  const optionId = (index: number): string => idBase + '-opt-' + String(index)
+  const listId = `${idBase}-list`
+  const optionId = (index: number): string => `${idBase}-opt-${String(index)}`
 
+  const searchable = props.search !== undefined
   const q = query.trim().toLowerCase()
-  const rows = q === '' ? props.options : props.search(q)
+  const rows = q !== '' && props.search !== undefined ? props.search.filter(q) : props.options
   const selected = props.options.find(o => o.value === props.value)
   const selectedLabel = selected?.label ?? props.value
+  const selectedAria = selected?.ariaLabel ?? selectedLabel
   const activeOf = rows.length === 0 ? -1 : Math.min(active, rows.length - 1)
 
   const close = useCallback((focusTrigger: boolean): void => {
     setOpen(false)
     setQuery('')
-    setPanelLeft(null)
     if (focusTrigger) triggerRef.current?.focus()
   }, [])
 
   const dismiss = useCallback((): void => { close(false) }, [close])
 
-  useDismissOnOutsidePointer(rootRef, open, dismiss)
+  const spot = useAnchoredPanel(open, triggerRef, panelRef, dismiss)
   useEscapeClose(open, () => { close(true) }, false)
 
   useEffect(() => {
-    if (!open) return undefined
-    const onResize = (): void => { close(false) }
-    window.addEventListener('resize', onResize)
-    return () => { window.removeEventListener('resize', onResize) }
-  }, [open, close])
-
-  useLayoutEffect(() => {
     if (!open) return
-    const wrapEl = rootRef.current as HTMLSpanElement
-    const panelEl = panelRef.current as HTMLSpanElement
-    const rect = wrapEl.getBoundingClientRect()
-    setPanelLeft(clampPopoverLeft(rect.right, panelEl.offsetWidth, window.innerWidth, VIEWPORT_MARGIN) - rect.left)
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
+    if (!searchable) {
+      listRef.current?.focus({ preventScroll: true })
+      return
+    }
     searchRef.current?.focus({ preventScroll: true })
-  }, [open])
+  }, [open, searchable])
 
   useEffect(() => {
     if (!open) return
@@ -89,7 +79,7 @@ export function StepPick(props: StepPickProps): ReactElement {
     setActive(Math.max(0, props.options.findIndex(o => o.value === props.value)))
   }
 
-  const onSearchKeyDown = (ev: KeyboardEvent<HTMLInputElement>): void => {
+  const onListKeyDown = (ev: KeyboardEvent<HTMLInputElement | HTMLSpanElement>): void => {
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
       ev.preventDefault()
       if (rows.length === 0) return
@@ -112,40 +102,53 @@ export function StepPick(props: StepPickProps): ReactElement {
   }
 
   return (
-    <span className="lc-br-pick-wrap" ref={rootRef}>
+    <span className="lc-br-pick-wrap">
       <button
         ref={triggerRef}
         type="button"
-        className={'lc-br-pick' + (open ? ' lc-br-pick-on' : '')}
+        className={`lc-br-pick${open ? ' lc-br-pick-on' : ''}`}
         data-value={props.value}
+        title={selected?.title}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={props.ariaLabel + ': ' + selectedLabel}
+        aria-controls={open ? listId : undefined}
+        aria-label={`${props.ariaLabel}: ${selectedAria}`}
         onClick={() => { if (open) close(true); else show() }}
         onKeyDown={onTriggerKeyDown}
       >
         <span className="lc-br-pick-label">{selectedLabel}</span>
         <IconChevronDown size={12} />
       </button>
-      {open ? (
+      {open ? createPortal(
         <span
           ref={panelRef}
           className="lc-br-pick-pop"
-          style={panelLeft === null ? { right: 0, visibility: 'hidden' } : { left: panelLeft, right: 'auto' }}
+          style={spot ?? HIDDEN_PANEL}
         >
-          <ClearableInput
-            className="lc-br-pick-search"
-            value={query}
-            placeholder={props.searchPlaceholder}
-            clearLabel={props.clearLabel}
-            onChange={(value) => { setQuery(value); setActive(0) }}
-            onKeyDown={onSearchKeyDown}
-            inputRef={searchRef}
-            combobox={{ controls: listId, active: activeOf >= 0 ? optionId(activeOf) : undefined }}
-          />
-          <span ref={listRef} id={listId} className="lc-br-pick-list" role="listbox" aria-label={props.ariaLabel}>
-            {rows.length === 0
-              ? <span className="lc-br-pick-empty">{props.emptyLabel}</span>
+          {props.search !== undefined ? (
+            <ClearableInput
+              className="lc-br-pick-search"
+              value={query}
+              placeholder={props.search.placeholder}
+              clearLabel={props.search.clearLabel}
+              onChange={(value) => { setQuery(value); setActive(0) }}
+              onKeyDown={onListKeyDown}
+              inputRef={searchRef}
+              combobox={{ controls: listId, active: activeOf >= 0 ? optionId(activeOf) : undefined }}
+            />
+          ) : null}
+          <span
+            ref={listRef}
+            id={listId}
+            className="lc-br-pick-list"
+            role="listbox"
+            aria-label={props.ariaLabel}
+            aria-activedescendant={!searchable && activeOf >= 0 ? optionId(activeOf) : undefined}
+            tabIndex={searchable ? undefined : -1}
+            onKeyDown={searchable ? undefined : onListKeyDown}
+          >
+            {rows.length === 0 && props.search !== undefined
+              ? <span className="lc-br-pick-empty">{props.search.emptyLabel}</span>
               : rows.map((o, i) => (
                 <button
                   key={o.value}
@@ -154,8 +157,10 @@ export function StepPick(props: StepPickProps): ReactElement {
                   role="option"
                   tabIndex={-1}
                   aria-selected={o.value === props.value}
-                  className={'lc-br-pick-opt' + (i === activeOf ? ' lc-br-pick-opt-on' : '')}
+                  className={`lc-br-pick-opt${i === activeOf ? ' lc-br-pick-opt-on' : ''}`}
                   data-value={o.value}
+                  aria-label={o.ariaLabel}
+                  title={o.title}
                   onMouseEnter={() => { setActive(i) }}
                   onClick={() => { pick(o.value) }}
                 >
@@ -164,7 +169,8 @@ export function StepPick(props: StepPickProps): ReactElement {
                 </button>
               ))}
           </span>
-        </span>
+        </span>,
+        document.body,
       ) : null}
     </span>
   )

@@ -18,7 +18,7 @@ export function seatOf<T>(value: unknown, fallback: T): T {
   return typeof value === 'function' ? value as T : fallback
 }
 
-const NO_CHAT = (() => undefined) as UseChatLike
+const NO_CHAT = (() => {}) as UseChatLike
 
 const SEAT_PROP = /^use[A-Z]/
 
@@ -43,6 +43,12 @@ export function conversationNodesOf(props: {
     return Array.isArray(nodes) ? nodes as readonly ConversationNodeLike[] : undefined
   } catch {}
   return undefined
+}
+
+export function conversationBySeqOf(nodes: readonly ConversationNodeLike[]): Map<number, ConversationNodeLike> {
+  const map = new Map<number, ConversationNodeLike>()
+  for (const node of nodes) map.set(node.seq, node)
+  return map
 }
 
 export interface SessionStandardProps {

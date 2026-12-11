@@ -2,9 +2,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type UIEvent } from 'react'
 import type { Category, ContextEventRecord, RequestRecord } from '../../shared/types'
 import { CATS } from '../categories'
-import { bandsMaximaOf, deltaBandsOf, deltaTotalsOf, dnaBaseLabel } from '../dna'
+import { bandsMaximaOf, deltaBandsOf, deltaTotalsOf, dnaBaseLabel, type DeltaMaxima, type DnaDelta, type TimelineBand } from '../dna'
 import { lruTouch, lruTrim } from '../boundedCache'
-import type { DeltaMaxima, DnaDelta, TimelineBand } from '../dna'
 import { clampSpacerScroll, containHorizontalOverscroll, wheelScrollHorizontally } from '../overscroll'
 import { scrollToPos } from '../revealScroll'
 import type { ViewKit } from '../viewkit'
@@ -15,8 +14,10 @@ import { metricCeilingOf, metricMaxOf, metricValueOf, type TimelineMetric } from
 import { TimelineMilestoneBand } from './timelineMilestoneBand'
 import { bandItemsOf, milestonesOf, type MilestoneBandItem } from './timelineMilestones'
 import { milestoneLabel, milestoneTipRows } from './timelineMilestoneText'
-import { BAR_GAP, BAR_W, TIMELINE_WINDOW_MIN, WINDOW_HYSTERESIS_BARS, WINDOW_OVERSCAN_BARS, initialBarWindow, nextBarWindow, windowPads, windowRangeFor } from './timelineWindow'
-import type { BarWindow } from './timelineWindow'
+import {
+  BAR_GAP, BAR_W, TIMELINE_WINDOW_MIN, WINDOW_HYSTERESIS_BARS, WINDOW_OVERSCAN_BARS,
+  initialBarWindow, nextBarWindow, windowPads, windowRangeFor, type BarWindow,
+} from './timelineWindow'
 import { preprocessTimeline, riseKeyOf, TURN_FILLS, timelineMaxima, timelineTipRows, turnStepsOf } from './timelineModel'
 import { placeTip } from './tip'
 import { useElementSize } from './useElementMetrics'
@@ -41,7 +42,7 @@ export interface TimelineChartProps {
   hoverCat: string | null
   focusCat?: string | null
   adaptive?: boolean
-  metric: TimelineMetric
+  metric: TimelineMetric | null
   dna?: TimelineBand[][] | null
   dnaAt?: ((seq: number) => TimelineBand[]) | null
   deltaMaxima?: DeltaMaxima | null
@@ -96,7 +97,7 @@ export function makeTimelineChart(kit: ViewKit): (props: TimelineChartProps) => 
     onHover: (seq: number | null) => void
   }
 
-  const ChartBar = memo(function ChartBar(props: ChartBarProps): ReactElement {
+  const ChartBar = memo((props: ChartBarProps): ReactElement => {
     kit.useLocaleTick()
     const { req } = props
     const deltaBar = props.deltaScale !== undefined
@@ -107,15 +108,15 @@ export function makeTimelineChart(kit: ViewKit): (props: TimelineChartProps) => 
       : t('browser.stepAt', { t: req.turn ?? 0, s: req.step ?? 0 })
     return (
       <div
-        className={'lc-bar hover:bg-(--dsw-alias-interactive-bg-hover)'
-          + (props.selected ? ' lc-bar-selected' : '')
-          + (props.hovered ? ' lc-bar-hovered' : '')
-          + (props.inTurn ? ' lc-bar-in-turn' : '')}
+        className={`lc-bar hover:bg-(--dsw-alias-interactive-bg-hover)${
+          props.selected ? ' lc-bar-selected' : ''
+        }${props.hovered ? ' lc-bar-hovered' : ''
+        }${props.inTurn ? ' lc-bar-in-turn' : ''}`}
         data-seq={req.seq}
         style={{ width: `${BAR_W}px` }}
         role="button"
         tabIndex={0}
-        aria-label={label + ' · ' + t('tip.total', { n: fmt(req.total) })}
+        aria-label={`${label} · ${t('tip.total', { n: fmt(req.total) })}`}
         aria-pressed={props.selected}
         onClick={() => { props.onSelect(props.selected ? null : req.seq) }}
         onKeyDown={(ev) => {
@@ -153,7 +154,7 @@ export function makeTimelineChart(kit: ViewKit): (props: TimelineChartProps) => 
             />
           )
         ) : deltaBar ? (
-          <div className={'lc-bar-up' + riseCls} style={{ bottom: 0, ...enterStyle }}>
+          <div className={`lc-bar-up${riseCls}`} style={{ bottom: 0, ...enterStyle }}>
             {CATS.map((c) => {
               const d = req[c.key] || 0
               if (d <= 0) return null
@@ -161,7 +162,7 @@ export function makeTimelineChart(kit: ViewKit): (props: TimelineChartProps) => 
             })}
           </div>
         ) : (
-          <div className={'lc-bar-stack' + riseCls} style={enterStyle}>
+          <div className={`lc-bar-stack${riseCls}`} style={enterStyle}>
             {CATS.map((c) => {
               const v = req[c.key] || 0
               if (!v) return null
@@ -215,10 +216,7 @@ export function makeTimelineChart(kit: ViewKit): (props: TimelineChartProps) => 
       () => (delta ? preprocessTimeline(props.requests, false, dnaOn ? null : props.focusCat).requests : requests),
       [props.requests, delta, props.focusCat, dnaOn, requests],
     )
-    const bandStore = useMemo(() => ({
-      bands: new Map<number, TimelineBand[]>(),
-      deltas: new Map<number, DnaDelta>(),
-    }), [dnaAt, dnaArray])
+    const bandStore = useMemo(() => ({ bands: new Map<number, TimelineBand[]>(), deltas: new Map<number, DnaDelta>() }), [dnaAt, dnaArray])
     const bandAt = useCallback((idx: number): TimelineBand[] => {
       const seq = requests[idx].seq
       const hit = bandStore.bands.get(seq)
@@ -278,7 +276,7 @@ export function makeTimelineChart(kit: ViewKit): (props: TimelineChartProps) => 
         }
       }
       const metricMax = metricCeilingOf(metricValues, metric)
-      setVisMax(prev => prev !== null && prev.total === total && prev.up === up && prev.metricMax === metricMax
+      setVisMax(prev => prev?.total === total && prev.up === up && prev.metricMax === metricMax
         ? prev
         : { total, up, metricMax })
     }
@@ -298,7 +296,7 @@ export function makeTimelineChart(kit: ViewKit): (props: TimelineChartProps) => 
       return up
     }, [requests, dnaDeltaOn, dnaAt, dnaArray, adaptive, visMax, props.deltaMaxima])
     let maxTotal = 1
-    let maxUp = 0
+    let maxUp: number
     if (dnaDeltaOn) {
       maxUp = dnaMaxUp
     } else {
@@ -425,10 +423,7 @@ export function makeTimelineChart(kit: ViewKit): (props: TimelineChartProps) => 
       const overscan = dnaOn ? DNA_WINDOW_OVERSCAN : WINDOW_OVERSCAN_BARS
       const hysteresis = dnaOn ? DNA_WINDOW_HYSTERESIS : WINDOW_HYSTERESIS_BARS
       const desired = windowRangeFor(el.scrollLeft, el.clientWidth, requests.length, overscan)
-      const next = {
-        from: Math.max(0, desired.from - hysteresis),
-        to: Math.min(requests.length - 1, desired.to + hysteresis),
-      }
+      const next = { from: Math.max(0, desired.from - hysteresis), to: Math.min(requests.length - 1, desired.to + hysteresis) }
       if (next.from !== barWindowRef.current.from || next.to !== barWindowRef.current.to) {
         barWindowRef.current = next
         setBarWindow(next)
@@ -569,10 +564,7 @@ export function makeTimelineChart(kit: ViewKit): (props: TimelineChartProps) => 
         if (dnaDeltaOn) {
           const d = deltaAt(i)
           for (const b of d.up) {
-            byKey.set(b.key, {
-              bottom: Math.round(b.off * deltaScale),
-              height: Math.max(1, Math.round(b.tokens * deltaScale)),
-            })
+            byKey.set(b.key, { bottom: Math.round(b.off * deltaScale), height: Math.max(1, Math.round(b.tokens * deltaScale)) })
           }
         } else {
           for (const b of bandAt(i)) {
@@ -657,7 +649,7 @@ export function makeTimelineChart(kit: ViewKit): (props: TimelineChartProps) => 
         </div>
         <div className="lc-chart-wrap">
           <div
-            className={'lc-chart-scroll' + (props.activeTurn !== null ? ' lc-chart-dim' : '')}
+            className={`lc-chart-scroll${props.activeTurn !== null ? ' lc-chart-dim' : ''}`}
             ref={scrollRef}
             onScroll={(e: UIEvent<HTMLDivElement>) => {
               clampSpacerScroll(e.currentTarget)
@@ -733,11 +725,8 @@ export function makeTimelineChart(kit: ViewKit): (props: TimelineChartProps) => 
                 return (
                   <span
                     key={`turn-${gi}`}
-                    className={'lc-turn' + (on ? ' lc-turn-on' : '')}
-                    style={{
-                      width: `${turnWidths[gi]}px`,
-                      background: TURN_FILLS[gi % TURN_FILLS.length],
-                    }}
+                    className={`lc-turn${on ? ' lc-turn-on' : ''}`}
+                    style={{ width: `${turnWidths[gi]}px`, background: TURN_FILLS[gi % TURN_FILLS.length] }}
                     title={`T${grp.turn}`}
                     role="button"
                     tabIndex={0}

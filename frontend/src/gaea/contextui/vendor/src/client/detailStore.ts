@@ -39,15 +39,7 @@ type CollectionPart = 'nodes' | 'archive' | 'files' | 'spans'
 type CollectionState = 'loading' | 'ready' | 'failed'
 
 function emptyDetail(rev: number, head?: ContextTimeline, requests?: RequestRecord[]): ContextTimelineDetail {
-  return {
-    rev,
-    ...(head === undefined ? {} : { head }),
-    requests: requests ?? [],
-    events: [],
-    nodes: [],
-    droppedNodes: 0,
-    archive: [],
-  }
+  return { rev, ...(head === undefined ? {} : { head }), requests: requests ?? [], events: [], nodes: [], droppedNodes: 0, archive: [] }
 }
 
 function seriesHasBreakdown(series: readonly RequestRecord[]): boolean {
@@ -60,12 +52,7 @@ function sameWindow(a: FactWindow, b: FactWindow): boolean {
 }
 
 function carriedDetail(prev: ContextTimelineDetail, facts: FactsRead): ContextTimelineDetail {
-  return {
-    ...prev,
-    rev: facts.rev,
-    head: facts.parts.head ?? prev.head,
-    requests: facts.parts.series ?? prev.requests,
-  }
+  return { ...prev, rev: facts.rev, head: facts.parts.head ?? prev.head, requests: facts.parts.series ?? prev.requests }
 }
 
 function detailFromFacts(facts: FactsRead, prev: ContextTimelineDetail | null): ContextTimelineDetail {
@@ -122,17 +109,10 @@ function mergeFactsInto(detail: ContextTimelineDetail, facts: FactsRead): Contex
       }),
     ...(parts.files === undefined
       ? {}
-      : {
-        fileOps: parts.files.fileOps,
-        fileOpsFloor: parts.files.fileOpsFloor,
-      }),
+      : { fileOps: parts.files.fileOps, fileOpsFloor: parts.files.fileOpsFloor }),
     ...(parts.commands === undefined
       ? {}
-      : {
-        commands: parts.commands.commands,
-        commandsFloor: parts.commands.commandsFloor,
-        commandStats: parts.commands.commandStats,
-      }),
+      : { commands: parts.commands.commands, commandsFloor: parts.commands.commandsFloor, commandStats: parts.commands.commandStats }),
     ...(parts.spans === undefined ? {} : { spans: parts.spans }),
   }
   return next
@@ -355,7 +335,7 @@ export class DetailStore {
     this.collectionStates.set(part, 'loading')
     const generation = this.generation
     const options = { rev, cancelled: () => this.parked || generation !== this.generation }
-    let rows: HistoryRows<HistoryRow> = null
+    let rows: HistoryRows<HistoryRow>
     try {
       if (old !== null && state === 'ready') {
         const tail = await this.refreshCollection(history, part, old, options)

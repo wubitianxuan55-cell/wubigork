@@ -6,8 +6,8 @@ import type { ViewKit } from '../viewkit'
 import type { ConversationNodeLike } from '../services'
 import { attachmentsIn } from '../../shared/attachment'
 import { blockSummaryOf, callNamesOf, callSummaryOf } from '../callSummary'
-import { ROW_KINDS, msgKindsOf, nodeNameOf, reasoningTextOf } from './browserNodes'
-import type { RowKind } from './browserNodes'
+import { ROW_KINDS, msgKindsOf, nodeNameOf, type RowKind } from './browserNodes'
+import { reasoningTextOf } from '../conversationText'
 import { toolErrOf } from './browserToolCard'
 
 export interface NodeRow {
@@ -58,7 +58,7 @@ export function makeNodeRowOf(
     } else if (n.cat === 'user') {
       const attCount = attachmentsIn(conv?.content).length
       if (attCount > 0 && openElem !== `n${n.seq}`) {
-        tag = t('attach.title') + (attCount > 1 ? ' ×' + String(attCount) : '')
+        tag = t('attach.title') + (attCount > 1 ? ` ×${String(attCount)}` : '')
       }
     } else {
       tag = formLabelOf(t, n.form)
@@ -67,7 +67,7 @@ export function makeNodeRowOf(
       } else if (n.text !== undefined && n.text !== '') {
         preview = n.form === 'snapshot' ? t('node.snapshot') + n.text : n.text
       }
-      if (n.agent !== undefined) preview = preview + ' · ' + n.agent
+      if (n.agent !== undefined) preview = `${preview} · ${n.agent}`
     }
     return {
       n,

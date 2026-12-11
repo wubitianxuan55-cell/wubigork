@@ -3,8 +3,7 @@ import type { CommandRecord, ContextTimelineDetail, RequestRecord, SlimRequestRe
 import { attachTurnSpans } from '../shared/turnSpans'
 import { copyCostUsage } from './foldMetering'
 import type { FoldBounds } from './config'
-import type { CommandStateRecord, TimelineState } from './foldState'
-import { surfaceWindowOf } from './foldState'
+import { surfaceWindowOf, type CommandStateRecord, type TimelineState } from './foldState'
 
 export function serveCommand(rec: CommandStateRecord): CommandRecord {
   const copy: CommandStateRecord = { ...rec }
@@ -12,7 +11,7 @@ export function serveCommand(rec: CommandStateRecord): CommandRecord {
   return copy
 }
 
-function headFieldsOf(state: TimelineState): Snapshot {
+function headFieldsOf(state: TimelineState, skillNames: string[]): Snapshot {
   const surfaceTotal = state.sums.user + state.sums.inject + state.sums.skill + state.sums.assistant + state.sums.tool
   let images = 0
   let toolCalls = 0
@@ -44,6 +43,7 @@ function headFieldsOf(state: TimelineState): Snapshot {
     toolCalls,
     ...(state.toolTally === undefined ? {} : { toolTally: { ...state.toolTally } }),
     ...(state.programTally === undefined ? {} : { programTally: { ...state.programTally } }),
+    ...(skillNames.length > 0 ? { skillNames } : {}),
     ...(state.commandStats === undefined ? {} : { commandStats: { ...state.commandStats } }),
     humanInputs: state.humanInputs ?? 0,
     answers: state.answers ?? 0,
@@ -109,6 +109,9 @@ function detailCollectionsOf(
     fileOps: state.fileOps.map(o => ({ ...o })),
     ...(state.fileOpsFloor !== undefined ? { fileOpsFloor: state.fileOpsFloor } : {}),
     commands: state.commands.map(serveCommand),
+    ...(state.systemArchive !== undefined && state.systemArchive.length > 0
+      ? { systemArchive: state.systemArchive.map(node => ({ ...node })) }
+      : {}),
     ...(state.commandsFloor !== undefined ? { commandsFloor: state.commandsFloor } : {}),
     ...(state.commandStats !== undefined ? { commandStats: { ...state.commandStats } } : {}),
     spans: state.spans.map(s => ({ ...s })),
@@ -118,17 +121,17 @@ function detailCollectionsOf(
   return result
 }
 
-function skillNamesCountOf(state: TimelineState): number {
+function skillNamesOf(state: TimelineState): string[] {
   const names = state.totals?.skills
-  if (names !== undefined) return Object.keys(names).length
+  if (names !== undefined) return Object.keys(names)
   const skills = new Set<string>()
   for (const e of state.events) {
     if (e.sub === 'skill' && typeof e.name === 'string' && e.name !== '') skills.add(e.name)
   }
-  return skills.size
+  return [...skills]
 }
 
-function retainedCountsOf(state: TimelineState): NonNullable<Snapshot['counts']> {
+function retainedCountsOf(state: TimelineState, skillCount: number): NonNullable<Snapshot['counts']> {
   const turns = new Set<number>()
   for (const r of state.requests) turns.add(r.turn ?? 0)
   let injects = 0
@@ -149,11 +152,11 @@ function retainedCountsOf(state: TimelineState): NonNullable<Snapshot['counts']>
     compactions,
     prunes,
     modelSwitches,
-    skills: skillNamesCountOf(state),
+    skills: skillCount,
   }
 }
 
-function countsOf(state: TimelineState): NonNullable<Snapshot['counts']> {
+function countsOf(state: TimelineState, skillCount: number): NonNullable<Snapshot['counts']> {
   const totals = state.totals
   return totals !== undefined
     ? {
@@ -164,14 +167,15 @@ function countsOf(state: TimelineState): NonNullable<Snapshot['counts']> {
       compactions: totals.compactions,
       prunes: totals.prunes,
       modelSwitches: totals.modelSwitches,
-      skills: skillNamesCountOf(state),
+      skills: skillCount,
     }
-    : retainedCountsOf(state)
+    : retainedCountsOf(state, skillCount)
 }
 
 export function buildTimelineHead(state: TimelineState): Snapshot {
-  const result = headFieldsOf(state)
-  result.counts = countsOf(state)
+  const skillNames = skillNamesOf(state)
+  const result = headFieldsOf(state, skillNames)
+  result.counts = countsOf(state, skillNames.length)
   const last = state.requests.at(-1)
   if (last !== undefined) {
     result.last = { seq: last.seq, total: last.total, ...(typeof last.prompt === 'number' ? { prompt: last.prompt } : {}) }
@@ -189,7 +193,8 @@ export function buildTimelineDetail(state: TimelineState, bounds: FoldBounds): C
 }
 
 export function buildTimelineView(state: TimelineState, bounds: FoldBounds): Snapshot {
-  const result: Snapshot = { ...headFieldsOf(state), ...detailCollectionsOf(state, bounds) }
-  result.counts = countsOf(state)
+  const skillNames = skillNamesOf(state)
+  const result: Snapshot = { ...headFieldsOf(state, skillNames), ...detailCollectionsOf(state, bounds) }
+  result.counts = countsOf(state, skillNames.length)
   return result
 }

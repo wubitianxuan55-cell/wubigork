@@ -123,7 +123,7 @@ export function timelineTipRows(
     stepsOf: (turn: number | undefined) => number
     delta: boolean
     focus: string | null
-    curve: TimelineMetric
+    curve: TimelineMetric | null
     curveValue: number | null
     mainRow?: string
   },
@@ -138,7 +138,7 @@ export function timelineTipRows(
   if (metric === undefined) {
     if (opts.delta) {
       /* v8 ignore next 1 */
-      metric = t('tip.delta', { n: (req.net ?? 0) > 0 ? '+' + fmt(req.net ?? 0) : fmt(req.net ?? 0) })
+      metric = t('tip.delta', { n: (req.net ?? 0) > 0 ? `+${fmt(req.net ?? 0)}` : fmt(req.net ?? 0) })
     } else {
       metric = opts.focus !== null
         ? t('tip.cat', { cat: catLabel(opts.focus), n: fmt(req.total) })

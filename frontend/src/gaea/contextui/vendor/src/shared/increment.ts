@@ -1,8 +1,7 @@
 // @ts-nocheck (vendored dsh-context; see UPSTREAM.json)
 import type { Category, HeaderRecord, HeaderTool, SurfaceNode, SystemPromptNode } from './types'
-import type { Assembled } from './assemble'
-import { CATS } from './categories'
-import type { PartsPart } from './categories'
+import { pricedSystemsOf, systemOf, type Assembled } from './assemble'
+import { CATS, type PartsPart } from './categories'
 
 export type IncrementCat = Category | 'system' | 'tools'
 
@@ -11,6 +10,8 @@ export interface Increment {
   byCat: Partial<Record<Category, SurfaceNode[]>>
   seqs: ReadonlySet<number>
   system: SystemPromptNode | null
+  systems: SystemPromptNode[]
+  removedSystems: SystemPromptNode[]
   tools: HeaderTool[]
   toolNames: ReadonlySet<string>
   header: HeaderRecord | null
@@ -76,18 +77,23 @@ export function incrementOf(view: Assembled, base: Assembled | null): Increment 
     baseAt += 1
     remove(gone.cat, gone.tokens)
   }
-  const baseSystem = base?.system ?? null
-  const system = view.system
-  if (system !== null) {
-    if (baseSystem === null) {
-      counts.system = 1
-      add('system', system.tokens)
-    } else {
-      change('system', system.tokens - baseSystem.tokens)
+  const baseSystems = pricedSystemsOf(base?.systems ?? [])
+  const baseSystemBySeq = new Map(baseSystems.map(node => [node.seq, node] as const))
+  const systems: SystemPromptNode[] = []
+  for (const node of pricedSystemsOf(view.systems)) {
+    const before = baseSystemBySeq.get(node.seq)
+    if (before !== undefined) {
+      baseSystemBySeq.delete(node.seq)
+      change('system', node.tokens - before.tokens)
+      continue
     }
-  } else if (baseSystem !== null) {
-    remove('system', baseSystem.tokens)
+    systems.push(node)
+    add('system', node.tokens)
   }
+  const removedSystems = [...baseSystemBySeq.values()]
+  for (const before of removedSystems) remove('system', before.tokens)
+  counts.system = systems.length
+  const system = systemOf(systems)
   const baseTools = new Map<string, number>()
   for (const tool of base?.header?.tools ?? []) baseTools.set(tool.name, tool.tokens)
   const tools: HeaderTool[] = []
@@ -109,12 +115,13 @@ export function incrementOf(view: Assembled, base: Assembled | null): Increment 
   const parts = CATS.map(c => ({ key: c.key, color: c.color, value: tokens[c.key] }))
   let total = 0
   for (const c of CATS) total += tokens[c.key]
-  const addedSystem = system !== null && baseSystem === null
   return {
     nodes,
     byCat,
     seqs,
-    system: addedSystem ? system : null,
+    system,
+    systems,
+    removedSystems,
     tools,
     toolNames,
     header,
@@ -124,13 +131,14 @@ export function incrementOf(view: Assembled, base: Assembled | null): Increment 
     tokenUp,
     tokenDown,
     parts,
-    items: nodes.length + tools.length + (addedSystem ? 1 : 0),
+    items: nodes.length + tools.length + systems.length,
     total,
   }
 }
 
 export function incrementHas(inc: Increment, key: string): boolean {
-  if (key === 'sys') return inc.system !== null
+  if (key === 'sys') return inc.systems.length > 0
+  if (key.startsWith('sys:')) return inc.systems.some(node => `sys:${String(node.seq)}` === key)
   if (key === 'tools') return inc.tools.length > 0
   if (key.startsWith('tool:')) return inc.toolNames.has(key.slice(5))
   return key.startsWith('n') && inc.seqs.has(Number(key.slice(1)))

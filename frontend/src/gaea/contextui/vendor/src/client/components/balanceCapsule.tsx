@@ -7,7 +7,7 @@ import type { BalanceSource, PlatformBalanceEntry, PlatformBalances } from '../.
 import type { ContextSettings } from '../settings'
 import type { ClientCtx } from '../services'
 import type { ViewKit } from '../viewkit'
-import { useAnchoredPanel } from './anchoredPanel'
+import { HIDDEN_PANEL, useAnchoredPanel } from './anchoredPanel'
 import { useEscapeClose } from './escapeClose'
 
 const USAGE_URL = 'https://platform.deepseek.com/usage'
@@ -16,10 +16,7 @@ const PANEL_ID = 'lc-bal-panel'
 
 const SOURCES: readonly BalanceSource[] = ['account', 'api']
 
-const LABELS: Record<BalanceSource, string> = {
-  account: 'balance.account',
-  api: 'balance.api',
-}
+const LABELS: Record<BalanceSource, string> = { account: 'balance.account', api: 'balance.api' }
 
 const ROWS = [
   ['balance.total', 'total'],
@@ -30,7 +27,7 @@ const ROWS = [
 function symbolOf(currency: string): string {
   if (currency === 'CNY') return '¥'
   if (currency === 'USD') return '$'
-  return currency + ' '
+  return `${currency} `
 }
 
 function money(amount: number, currency: string): string {
@@ -102,7 +99,7 @@ export function makeBalanceCapsule(ctx: ClientCtx, kit: ViewKit, settings: Conte
           onClick={toggle}
         >
           {rows.length > 1
-            ? <IconChevronDown className={'lc-ov-balance-caret' + (open ? ' lc-ov-balance-caret-open' : '')} size={12} />
+            ? <IconChevronDown className={`lc-ov-balance-caret${open ? ' lc-ov-balance-caret-open' : ''}`} size={12} />
             : null}
           <span className="lc-ov-balance-label">{t(LABELS[current.source])}</span>
           <span className="lc-ov-balance-value">{money(current.entry.total, current.entry.currency)}</span>
@@ -115,13 +112,13 @@ export function makeBalanceCapsule(ctx: ClientCtx, kit: ViewKit, settings: Conte
             className="lc-tip lc-bal-panel"
             role="dialog"
             aria-label={t('balance.title')}
-            style={spot === null ? { left: 0, top: 0, visibility: 'hidden' } : { left: spot.left, top: spot.top }}
+            style={spot ?? HIDDEN_PANEL}
           >
             {rows.map(({ source, entry }) => (
               <button
                 key={source}
                 type="button"
-                className={'lc-bal-option' + (source === current.source ? ' lc-bal-option-on' : '')}
+                className={`lc-bal-option${source === current.source ? ' lc-bal-option-on' : ''}`}
                 aria-pressed={source === current.source}
                 onClick={() => { select(source) }}
               >

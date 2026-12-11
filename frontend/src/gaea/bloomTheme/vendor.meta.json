@@ -1,15 +1,15 @@
 {
   "upstream": "webkubor/dsh-bloom-theme",
   "package": "dsh-bloom-theme",
-  "version": "0.32.1",
-  "commit": "15b36513bed96f3f5977d3a129a50cddce3b0871",
-  "syncedAt": "2026-12-08",
-  "tarballSha256": "6cfc597d9ec434b4cd11a0f7cb532ed8b1f10dea490d3e8bae3d8e961352c4f3",
+  "version": "0.33.0",
+  "commit": "ba19ed13162753031fc13f921b4e8f8ad566db40",
+  "syncedAt": "2026-12-11",
+  "tarballSha256": "8f3d7de8089dc48f29c6e97b5e88a2e42e1771c494c59b21c612a6224d4dda80",
   "files": [
     {
       "name": "client.js",
-      "bytes": 492946,
-      "sha256": "97cd721a89e2be04de5ef22bafde371b3eb85985417b5792c9fe6dbfd09800c2"
+      "bytes": 498137,
+      "sha256": "6a43264d71d9c10f4d628aafd7772756d6a4d972a7ef10c83f790077051a53ad"
     }
   ],
   "palette": {

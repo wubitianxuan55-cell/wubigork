@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { MONTH_KEY_RE, monthGridOf, shiftDayKey, shiftMonthKey } from '../../shared/days'
 import { orderedDayRange, type DayRange } from '../overview'
 import type { ViewKit } from '../viewkit'
-import { useAnchoredPanel } from './anchoredPanel'
+import { HIDDEN_PANEL, useAnchoredPanel } from './anchoredPanel'
 import { useEscapeClose } from './escapeClose'
 import { IconChevronDown } from '../primitives'
 
@@ -92,22 +92,21 @@ export function makeDateRange(kit: ViewKit): (props: DateRangeProps) => ReactEle
       if (next !== null && next <= props.today && next.slice(0, 7) === month) setCursor(next)
     }
 
-    const shown = spot
     const from = draft?.from
     const to = anchor !== null && hover === null ? undefined : draft?.to
     return (
       <div className="lc-dp" ref={rootRef}>
         <button
           type="button"
-          className={'lc-dp-trigger' + (props.picked ? ' lc-dp-trigger-on' : '')}
+          className={`lc-dp-trigger${props.picked ? ' lc-dp-trigger-on' : ''}`}
           aria-haspopup="dialog"
           aria-expanded={grid !== null}
           aria-label={t('ov.date.open')}
           onClick={() => { if (open) { close() } else { show() } }}
         >
-          <span className={'lc-dp-half' + (from === undefined ? ' lc-dp-half-empty' : '')}>{from ?? t('ov.date.from')}</span>
+          <span className={`lc-dp-half${from === undefined ? ' lc-dp-half-empty' : ''}`}>{from ?? t('ov.date.from')}</span>
           <span className="lc-dp-sep">→</span>
-          <span className={'lc-dp-half' + (to === undefined ? ' lc-dp-half-empty' : '')}>{to ?? t('ov.date.to')}</span>
+          <span className={`lc-dp-half${to === undefined ? ' lc-dp-half-empty' : ''}`}>{to ?? t('ov.date.to')}</span>
           <IconChevronDown size={12} />
         </button>
         {grid === null ? null : createPortal(
@@ -116,9 +115,7 @@ export function makeDateRange(kit: ViewKit): (props: DateRangeProps) => ReactEle
             className="lc-tip lc-dp-panel"
             role="dialog"
             aria-label={t('ov.date.label')}
-            style={shown === null
-              ? { left: 0, top: 0, visibility: 'hidden' }
-              : { left: shown.left, top: shown.top }}
+            style={spot ?? HIDDEN_PANEL}
           >
             <div className="lc-dp-nav">
               <button type="button" className="lc-dp-navbtn" aria-label={t('ov.date.prev')} onClick={() => { stepMonth(-1) }}>‹</button>
@@ -149,12 +146,12 @@ export function makeDateRange(kit: ViewKit): (props: DateRangeProps) => ReactEle
                     const future = key > props.today
                     const edge = draft !== null && (key === draft.from || key === draft.to)
                     const inRange = draft !== null && key >= draft.from && key <= draft.to
-                    const className = 'lc-dp-cell'
-                      + (inRange ? ' lc-dp-in' : '')
-                      + (edge ? ' lc-dp-edge' : '')
-                      + (key === cursor ? ' lc-dp-cursor' : '')
-                      + (key === props.today ? ' lc-dp-today' : '')
-                      + (future ? ' lc-dp-future' : '')
+                    const className = `lc-dp-cell${
+                      inRange ? ' lc-dp-in' : ''
+                    }${edge ? ' lc-dp-edge' : ''
+                    }${key === cursor ? ' lc-dp-cursor' : ''
+                    }${key === props.today ? ' lc-dp-today' : ''
+                    }${future ? ' lc-dp-future' : ''}`
                     const day = String(Number(key.slice(8, 10)))
                     if (future) {
                       return (

@@ -1,5 +1,5 @@
 // @ts-nocheck
-// 生成件：由 scripts/sync-dsh-bloom-theme.mjs 从 dsh-bloom-theme@0.32.1 的 lib/palette.js 原样转录。
+// 生成件：由 scripts/sync-dsh-bloom-theme.mjs 从 dsh-bloom-theme@0.33.0 的 lib/palette.js 原样转录。
 // 配色/国风名/印记/诗句全部跟上游走，禁止手改；升级只跑同步脚本。──────── 以下为上游原文 ──
 /**
  * 莫兰迪配色的色板与标签 —— 纯数据 + 一个色彩工具函数，不 import 任何东西。

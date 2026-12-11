@@ -1,7 +1,6 @@
 // @ts-nocheck (vendored dsh-context; see UPSTREAM.json)
 import { type ReactElement, type ReactNode } from 'react'
-import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
-import { IconPanelLeftOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { StateDot, IconPanelLeftOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { fromPartyOf, previewOf, settledToneOf, type CommsAgent } from '../commsModel'
 import { settledVariantOf, type CommsRow, type FleetDelegationRow } from '../fleetDetail'
 import { fmtDateTime, fmtTime } from '../format'
@@ -22,7 +21,7 @@ export interface CommsEventProps {
 }
 
 function detailIdOf(key: string): string {
-  return 'lc-comms-detail-' + key.replace(/[^a-zA-Z0-9_-]+/g, '-')
+  return `lc-comms-detail-${key.replace(/[^a-zA-Z0-9_-]+/g, '-')}`
 }
 
 interface CommsEventFrameProps {
@@ -47,7 +46,7 @@ function CommsEventFrame(props: CommsEventFrameProps): ReactElement {
   const toRole = roleTextOf(to, t)
   return (
     <li
-      className={'lc-comms-event ' + props.kindClass + (props.open ? ' lc-comms-event-open' : '')}
+      className={`lc-comms-event ${props.kindClass}${props.open ? ' lc-comms-event-open' : ''}`}
       style={channelStyle(from.hue, to.hue)}
       data-comms-key={props.detailKey}
       data-kind={props.dataKind}
@@ -97,7 +96,7 @@ export function CommsEvent(props: CommsEventProps): ReactElement {
   const preview = row.kind === 'settled'
     ? row.report !== undefined ? previewOf(row.report) : ''
     : previewOf(props.full?.text ?? row.text)
-  const kindClass = `lc-comms-kind-${row.kind}` + (variant !== null ? ` lc-comms-tone-${tone}` : '')
+  const kindClass = `lc-comms-kind-${row.kind}${variant !== null ? ` lc-comms-tone-${tone}` : ''}`
   return (
     <CommsEventFrame
       from={from}
@@ -191,13 +190,13 @@ export function CommsEventDetail(props: CommsEventDetailProps): ReactElement {
   const diagnostic = props.full?.diagnostic ?? row.diagnostic
   const copyText = body !== '' ? body : (resolvedSummary ?? row.text)
   const view = props.rich.useRichView(body, false)
-  const stillClipped = props.full !== null && props.full.clipped === true
+  const stillClipped = props.full?.clipped === true
   const excerptOnly = row.clipped === true && !props.fullPending && (props.full === null || stillClipped)
   const loadingNote = props.fullPending
     ? t('fleet.comms.detail.loading')
     : excerptOnly ? t('fleet.comms.detail.excerptOnly') : null
   const people = from.id === to.id ? [from] : [from, to]
-  const kindClass = `lc-comms-kind-${row.kind}` + (resolvedVariant !== null ? ` lc-comms-tone-${resolvedTone}` : '')
+  const kindClass = `lc-comms-kind-${row.kind}${resolvedVariant !== null ? ` lc-comms-tone-${resolvedTone}` : ''}`
 
   return (
     <div
@@ -228,7 +227,7 @@ export function CommsEventDetail(props: CommsEventDetailProps): ReactElement {
 
       <section className="lc-comms-detail-section lc-comms-participants">
         <div className="lc-comms-detail-caption">{t('fleet.comms.detail.participants')}</div>
-        <div className={'lc-comms-people' + (from.id === to.id ? ' lc-comms-people-self' : '')}>
+        <div className={`lc-comms-people${from.id === to.id ? ' lc-comms-people-self' : ''}`}>
           {people.map((person, index) => {
             const role = roleTextOf(person, t)
             const party = index === 0 ? 'from' : 'to'
@@ -250,7 +249,7 @@ export function CommsEventDetail(props: CommsEventDetailProps): ReactElement {
                   {!person.self && person.role !== 'other' ? (
                     <button
                       type="button"
-                      className={'lc-inspector-btn' + (props.pinnedId === person.id ? ' lc-comms-person-pin-on' : '')}
+                      className={`lc-inspector-btn${props.pinnedId === person.id ? ' lc-comms-person-pin-on' : ''}`}
                       title={t(props.pinnedId === person.id ? 'fleet.comms.detail.unfilter' : 'fleet.comms.detail.filter')}
                       onClick={() => { props.onSelect(person.id) }}
                     >

@@ -6,9 +6,8 @@ import type {
 } from '../../shared/types'
 import { billedTokensOf, formatCost, formatPriceRate, mergeCostUsage, toCurrency, type CostCurrency } from '../cost'
 import { sessionsFaceOf, subagentCostFoldOf } from '../agentTree'
-import { readHeads, useSessionsSnapshot } from '../agentHeads'
+import { readHeads, useSessionsSnapshot, type AgentHeads } from '../agentHeads'
 import { subscribeInvalidations } from '../invalidation'
-import type { AgentHeads } from '../agentHeads'
 import type { Translate } from '../i18n'
 import { nameColorOf } from '../nameColor'
 import { type ClientCtx } from '../services'
@@ -33,11 +32,11 @@ function facesStateOf(reads: readonly (SessionCostRead | null | undefined)[]): {
   for (const read of reads) {
     if (read === null || read === undefined) continue
     for (const face of read.faces ?? []) {
-      const key = face.provider + '/' + face.model
+      const key = `${face.provider}/${face.model}`
       if (!rows.has(key)) rows.set(key, { key, face })
     }
     for (const miss of read.misses ?? []) {
-      const key = miss.provider + '/' + miss.model
+      const key = `${miss.provider}/${miss.model}`
       if (!misses.has(key)) misses.set(key, { key, provider: miss.provider, model: miss.model, miss })
     }
   }
@@ -213,7 +212,7 @@ function useFittedChips(tally: readonly unknown[]) {
       return
     }
     let cached = widthsRef.current
-    if (cached !== null && cached.tally === tally) {
+    if (cached?.tally === tally) {
       const first = gauge.children[0] as HTMLElement | undefined
       if (first === undefined || first.getBoundingClientRect().width !== cached.widths[0]) cached = null
     } else {
@@ -273,7 +272,7 @@ function ChipLane(props: ChipLaneProps): ReactElement {
     return (
       <span
         key={name}
-        className={'lc-ledger-chip' + (wire !== undefined ? ' lc-ledger-chip-btn' : '')}
+        className={`lc-ledger-chip${wire !== undefined ? ' lc-ledger-chip-btn' : ''}`}
         {...(wire ?? { title: name })}
       >
         <i style={{ background: color(name, rank) }} />
@@ -287,7 +286,7 @@ function ChipLane(props: ChipLaneProps): ReactElement {
     return (
       <span
         key={key}
-        className={'lc-ledger-chip lc-ledger-chip-more' + (wire !== undefined ? ' lc-ledger-chip-btn' : '')}
+        className={`lc-ledger-chip lc-ledger-chip-more${wire !== undefined ? ' lc-ledger-chip-btn' : ''}`}
         {...(wire ?? {})}
       >
         <i style={{ background: TOOL_REST }} />
@@ -303,7 +302,7 @@ function ChipLane(props: ChipLaneProps): ReactElement {
   const empty = items.length === 0
   const folds = items.length - shown
   return (
-    <div className={'lc-ledger-chips ' + rowClass} ref={rowRef}>
+    <div className={`lc-ledger-chips ${rowClass}`} ref={rowRef}>
       {items.slice(0, shown).map(([name, n], i) => chip(name, n, i, onPick !== undefined))}
       {empty && zeroWhenEmpty !== true ? none() : null}
       {folds > 0 || (empty && zeroWhenEmpty === true) ? more(folds, undefined, true) : null}
@@ -414,10 +413,10 @@ export function makeStatsContext(
       return (
         <span
           key={key}
-          className={'lc-ledger-chip'
-            + (wire !== undefined ? ' lc-ledger-chip-btn' : '')
-            + (value === 0 ? ' lc-ledger-chip-dim' : '')
-            + (opts.tip !== undefined ? ' lc-stat-tipped group/tip' : '')}
+          className={`lc-ledger-chip${
+            wire !== undefined ? ' lc-ledger-chip-btn' : ''
+          }${value === 0 ? ' lc-ledger-chip-dim' : ''
+          }${opts.tip !== undefined ? ' lc-stat-tipped group/tip' : ''}`}
           {...(wire ?? {})}
           title={opts.title}
         >
@@ -434,14 +433,14 @@ export function makeStatsContext(
     const figure = (key: FigureJump, value: number, label: string): ReactElement => {
       const wire = jumpWire(key)
       return (
-        <span key={key} className={'lc-core-kv lc-core-kv-' + key + (wire === undefined ? '' : ' lc-core-kv-btn')} {...(wire ?? {})}>
+        <span key={key} className={`lc-core-kv lc-core-kv-${key}${wire === undefined ? '' : ' lc-core-kv-btn'}`} {...(wire ?? {})}>
           <b>{fmt(value)}</b>
           <i>{label}</i>
         </span>
       )
     }
     const costPids = new Set(rows.map(r => r.face.provider).filter(p => p !== ''))
-    const costHref = costPids.size === 1 ? 'https://models.dev/providers/' + [...costPids][0] + '/' : undefined
+    const costHref = costPids.size === 1 ? `https://models.dev/providers/${[...costPids][0]}/` : undefined
     const ownCost = ownUsd === null ? null : toCurrency(ownUsd, currency)
     const familyTokens = billedTokensOf(usage)
     const ownTokens = billedTokensOf(props.cost)
@@ -466,13 +465,17 @@ export function makeStatsContext(
     const eventsJump = openEvents === undefined ? undefined : (): void => { openEvents(null) }
     const onEventsTile = eventsJump === undefined ? undefined : rowJump(eventsJump)
     const fleetLabel = <><IconAgentPreset size={12} className="lc-pi-labelicon" />{t('stats.fleet')}</>
+    const commandsWire = props.onCommandMore === undefined
+      ? undefined
+      : pickWire(t('stats.commandsMoreTip'), props.onCommandMore)
     return (
       <div className="lc-card flex-[3] min-w-[min(360px,100%)]">
-        <div className="lc-card-title">
+        <div className="lc-card-title lc-stats-title">
           <span className="lc-card-title-text">
             <IconData size={14} />
             {t('stats.title')}
           </span>
+          <span className="lc-card-sub lc-stats-slogan">{t('stats.slogan')}</span>
         </div>
         <div className="lc-stats">
           <div className="lc-ledger">
@@ -490,7 +493,7 @@ export function makeStatsContext(
                 {figure('answers', props.answers ?? 0, t('stats.answers'))}
               </span>
               <span
-                className={'lc-core-kv lc-core-kv-events' + (eventsJump === undefined ? '' : ' lc-core-kv-events-btn')}
+                className={`lc-core-kv lc-core-kv-events${eventsJump === undefined ? '' : ' lc-core-kv-events-btn'}`}
                 onClick={onEventsTile}
               >
                 {eventsJump === undefined
@@ -501,18 +504,18 @@ export function makeStatsContext(
                     const n = props.counts[p.tally]
                     const wire = props.onEventsClick === undefined
                       ? undefined
-                      : pickWire(t('stats.eventsKindJump', { kind: t('kind.' + p.kind) }), () => { props.onEventsClick?.(p.kind) })
+                      : pickWire(t('stats.eventsKindJump', { kind: t(`kind.${p.kind}`) }), () => { props.onEventsClick?.(p.kind) })
                     return (
                       <Fragment key={p.kind}>
                         {index > 0 ? <span className="lc-core-kv-sep" aria-hidden="true">/</span> : null}
                         <span
-                          className={'lc-kind ' + p.cls + ' lc-core-kv-event'
-                            + (wire === undefined ? '' : ' lc-core-kv-event-btn')
-                            + (n === 0 ? ' lc-ledger-chip-dim' : '')}
+                          className={`lc-kind ${p.cls} lc-core-kv-event${
+                            wire === undefined ? '' : ' lc-core-kv-event-btn'
+                          }${n === 0 ? ' lc-ledger-chip-dim' : ''}`}
                           data-kind={p.kind}
                           {...(wire ?? {})}
                         >
-                          {t('kind.' + p.kind)}
+                          {t(`kind.${p.kind}`)}
                           <b>{fmt(n)}</b>
                         </span>
                       </Fragment>
@@ -537,13 +540,16 @@ export function makeStatsContext(
               t={t}
               fmt={fmt}
             />
-            <div className="lc-ledger-head lc-ledger-in-head2">
+            <div
+              className={`lc-ledger-head lc-ledger-in-head2${commandsWire === undefined ? '' : ' lc-ledger-cost-row lc-ledger-cost-row-btn'}`}
+              {...(commandsWire ?? {})}
+            >
               <span className="lc-ledger-label"><IconApi size={12} className="lc-pi-labelicon" />{t('stats.commands')}</span>
               <b className="lc-ledger-total">{fmt(props.commands?.runs ?? 0)}</b>
             </div>
             <div className="lc-ledger-team">
               <div
-                className={'lc-ledger-head lc-ledger-out-head2 lc-ledger-team-head lc-ledger-cost-row' + (onTeamClick === undefined ? '' : ' lc-ledger-cost-row-btn')}
+                className={`lc-ledger-head lc-ledger-out-head2 lc-ledger-team-head lc-ledger-cost-row${onTeamClick === undefined ? '' : ' lc-ledger-cost-row-btn'}`}
                 onClick={onTeamClick}
               >
                 <span className="lc-strip-cell lc-ledger-team-pair lc-stat-tipped group/tip">

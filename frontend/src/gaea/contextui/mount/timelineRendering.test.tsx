@@ -138,21 +138,29 @@ describe('上下文时间线（上游图表吃多步 gaea 数据）', () => {
     expect(barsOf(container)).toBe(12)
   })
 
-  it('0.90 时间线指标可切换：耗时 / 吞吐率 / 缓存', async () => {
+  it('0.93 时间线指标选择器：耗时 / 输出速度 / 缓存命中率', async () => {
     const { ContextViewMount } = await import('./ContextViewMount')
     const { container } = render(<ContextViewMount sessionPath="/tmp/s.jsonl" source={source} />)
     await waitFor(() => expect(barsOf(container)).toBe(12))
-    const duration = pressedToggle(container, '耗时')
-    const throughput = pressedToggle(container, '吞吐率')
-    const cache = pressedToggle(container, '缓存')
-    expect(duration.getAttribute('aria-pressed')).toBe('true')
-    expect(throughput.getAttribute('aria-pressed')).toBe('false')
-    expect(cache.getAttribute('aria-pressed')).toBe('false')
-    await act(async () => {
-      throughput.click()
-    })
-    expect(throughput.getAttribute('aria-pressed')).toBe('true')
-    expect(duration.getAttribute('aria-pressed')).toBe('false')
+    // 0.93 起指标从 aria-pressed 按钮组改为 StepPick（触发钮 + portal listbox）。
+    const metricTrigger = () =>
+      container.querySelector<HTMLElement>('.lc-timeline-metric button[aria-haspopup="listbox"]')
+    expect(metricTrigger()).toBeTruthy()
+    expect(metricTrigger()!.getAttribute('data-value')).toBe('duration')
+    const pickOption = async (value: string) => {
+      await act(async () => {
+        metricTrigger()!.click()
+      })
+      const option = document.body.querySelector<HTMLElement>(`button[role="option"][data-value="${value}"]`)
+      expect(option).toBeTruthy()
+      await act(async () => {
+        option!.click()
+      })
+    }
+    await pickOption('tps')
+    expect(metricTrigger()!.getAttribute('data-value')).toBe('tps')
+    await pickOption('cache')
+    expect(metricTrigger()!.getAttribute('data-value')).toBe('cache')
   })
 
   it('DNA 模式：关着时没有 DNA 柱，打开后每根柱变成分类色阶（系统 / 工具 / 消息各类一色）', async () => {
