@@ -17998,3 +17998,26 @@ App.palette 锚测试改判（openToolTab 签名放宽，语义锚不变）；�
   提交未落、VCS 戳不同，已被包版覆盖，属预期。
 - **干净树收尾**：node_modules 先 `rmdir /s /q`（pnpm junction）再 `git worktree remove`，
   树已摘。
+
+## 2026-12-10 fb-wenxue-1210《稚龙》后50章反馈批：分诊→12刀→提交→构建装机
+
+- **分诊**：三路后台对码（文学工具五项 / task 子代理中断与可见性 / write_file+提示词层），关键锚点主会话抽查复核。定性=**4 推翻**（#4 角色卡 path 字段已有真实磁盘路径、#7 并发不可见=固有竞态非 bug、#6 checkpoint 即 continue_from 已有、#8 findings 保持）/ **9 坐实** / **4 拍板池**（P4 task 文件门建议不做）。
+- **在途收口两笔先行提交**：`b98a6410` 文学板身份四刀+章节插图面+质检⑦（12-10 晨已装机 D3C100F2）、`f6feb9a6` fb 引擎线（wait anyMode/webfetch 反爬指路/同回合二次写放行 D2/task 完成报告引导段/生图尺寸 P2-6）。
+- **本批 12 刀 `208d9cdd`**：W1 finish=length flush 工具调用（client_stream，截断可见化①）/W2 残缺 JSON 点名截断根因+分段写指路（execute_one，②）/W3 writeback receiptView 观测语义说明（账本事件键不动，M3/M6 指标不破）/W4 章节命名风格沿用（`051-第五十一章 哑钟.md` 中文序号段镜像，chapter/final 双口）/W5 timeline 前缀幂等/W6 GenUI 文学板裁剪（sysprompt ExecBoard 缝 + genui 摘放行名单 + 装配断言；echart_render 工具保留，指引补 workbench 一行）/W7 整十章质检 hint/W8 中断结算带出已提交完成报告 + [findings]/[risks] 行/W9 workbench「多代理批量生产 SOP」节 + wenxue_prompt「单模型」句改口为「单引擎+可 task 并行 ≤3 路」/P1 wenxue_briefing 开场快照工具/P2 质检第⑧组时间口径（正文↔时间线年份集合无交集告警 + 相邻章倒退；wenxue_numeral.go 中文序数互转新件）/P3 interrupt_agent 宽限落盘（steer 收尾指引 + 30s 窗硬取消；排队中立即取消；**回合停止路径未覆盖**）。
+- **门禁**：go build 全仓 + ai/agent/boot/tool/app 五包测试绿（app 181.5s）+ gofmt 净。守卫三红全修：toolface 预算 50→51 件（写明理由，实测 13614 字符仍在 13750 内）、技能名单测试随 W6b 更新（genui 转隐藏断言）、RegistryMap 契约行 + 注册表地图文档再生成（**坑：`scripts/registry_map_doc.go` 是打印型，须 `> docs/...` 重定向落盘**）。我的测试两处自修：ai 流测试引擎须用目录内已有 id（herdsman）、「元嘉元年」的「元」不是数字字符抓不到年份（改二年）。
+- **构建装机**：前端 npm 43.1s → 裸 wails 43.1s（**Git Bash TMP/TEMP=/tmp 须重置系统 Temp 再构建**——坑册在案，本次主动规避）；冒烟 200 `{"status":"ok"}`；INSTALL OK exe `CD8259CAC110…`，PID 66824（22:58:37）> 构建时刻 22:58:20。主树构建即装机位，build/bin 恒等，无需回写。
+- **未 push**。余=真机走查（清单见 todos 置顶）。
+
+## 2026-12-11 fb2 批七刀：角色关系拓扑图 + 《孺子帝》87-100 章反馈五项修复（提交 1bdbd3c8、构建装机 3108D7B0）
+
+- **来源**：用户点名「角色面板增加人物关系拓扑图」+《孺子帝》工作区 fb-1~fb-6 反馈稿（87-100 章批产会话，跑在 12-10 晚装机版上）。两路后台对码 + 真实角色卡（孺子帝 16 卡）关系节采样定数据面。
+- **T7 拓扑图（用户点名件）**：数据面零 Go 改动——hub 已有每卡全文（`analyses`/cards.text），新增纯函数 `frontend/src/wenxue/lib/characterGraph.ts`：别名集=文件名 stem+H1 主名+括号备注（闻太后.md↔闻氏↔太皇太后三态接住），关系节逐行匹配已知角色名→边，**双向视角并边**（宁冲卡与裴照卡各写各的关系句都保留）；无卡对象（薛家/已故未立卡）不建虚节点防误边。渲染=vendored echarts force graph（`createChart` 懒加载器+full 引擎，资产已在 public/genui-assets/，零新依赖、不走 window.echarts）；节点大小=度数，hover 高亮邻居+亮双向标签，**点节点回档案选中该卡**（运行时实例 .on，消费侧放宽类型 vendored 零动）。入口=hub actions「关系图/返回档案」切换（不开新顶层 tab）。
+- **T1 时间线排序（fb-3 高）**：append 从纯 O_APPEND 改锁内「读→按章号稳定排序→重写」（`wenxueTimelineWriteMu` 进程内互斥）；结构行原位、历史无前缀行按锚参与排序（与读侧 wenxueTimelineEntries 升序一致）；契约行同步改；实测孺子帝乱序形态（86→89→87→88+新行）回归钉。
+- **T2 质检组可见性（fb-5 高）**：对码结论=第⑦组代码无静默漏报路径，漏报场景是会话横跨装机点/质检先于漂移；真缺口=「组非空才携带」让组缺失与全绿不可分。刀=回执恒列 `groupsChecked`；补第⑦组漂移回归钉（此前零守卫）。**教训入坑册：质检跑在旧 exe 上=静默旧逻辑，反馈定性先核装机版次。**
+- **T3 grep include（fb-6 中）**：坐实但非中文问题——`filepath.Match("章节/", rel)` 尾空段永不命中→零扫描静默。刀=尾斜杠→目录前缀特判+`scanned/includeFiltered` 计数+零结果分型文案（滤空与无命中可分）+schema 描述写明目录语义。
+- **T4 wenxue_final_sync（fb-2 中）**：批量对齐 章节/→定稿/，preview/confirm 双面（confirm=false 只出 added/synced/same/extraFinal 四类清单），孤儿只列不删；配对面与第⑦组共用新抽的 `wenxueFinalByNum`。**坑两枚**：①补缺命名把文件名里已带的「第X章」段再拼一遍（`003-第三章 第三章 备嫁`）→加 `wenxueChapterTitleTrimRe` 剥前缀；②helper 返回无扩展名 stem，final_sync 漏拼 `.md`（实证=定稿目录多出无扩展名文件）——临时实证测试（造卡→confirm→列目录）两分钟定位，比盲猜快。
+- **T5 前缀混用 warn（fb-4 低）**：质检第③组增「带 `- ` 前缀 vs 裸第N章」混用告警（历史书前 50 行无前缀，外部窄校验会误判缺行）。
+- **T6 findings[]（fb-1 低）**：complete_subtask 报告体加 findings[] 结构化字段（原 [findings] 自由文本行固化）；**有 findings 不走干净面捷径**（compact 只给计数会把内容吞掉）；task 系统提示【完成报告】段同步。
+- **门禁**：go build+app/tool/agent/builtin 四包测试绿；前端 tsc/eslint/vitest（拓扑纯函数 5 例+hub 既有 6 例）绿。修红三处：漂移方向断言改方向无关（夹具两文件毫秒间隔）、补缺命名剥「第X章」、`.md` 扩展名。
+- **构建装机**：前端 62s→wails（系统 Temp 重置）→冒烟 200→INSTALL OK exe `3108D7B048F7`，PID 8888>构建 08:25:39（旧壳 66824 脚本收掉重启）。
+- **未 push**。余=真机走查：拓扑图实弹（孺子帝 16 卡出图/暗色可读性/echarts 资产装载）、时间线排序实弹、final_sync 实弹（先 preview 后 confirm）、grep include 中文目录复测。
