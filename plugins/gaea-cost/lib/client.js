@@ -383,6 +383,36 @@ function ResourceTab() {
     err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
   ] });
 }
+function LogTab() {
+  const [entries, setEntries] = (0, import_react.useState)([]);
+  const [tool, setTool] = (0, import_react.useState)("");
+  const [err, setErr] = (0, import_react.useState)("");
+  const load = (t) => api("/logs?limit=150&tool=" + encodeURIComponent(t ?? tool ?? "")).then((j) => {
+    setEntries(j.entries || []);
+    setErr("");
+  }).catch((e) => setErr(String(e)));
+  (0, import_react.useEffect)(() => {
+    load("");
+  }, []);
+  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+    (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
+      (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u6309\u5DE5\u5177\u8FC7\u6EE4\uFF08\u5982 cost_project / GET /api/projects\uFF0C\u7A7A=\u5168\u90E8\uFF09", value: tool, onChange: (e) => setTool(e.target.value), onKeyDown: (e) => {
+        if (e.key === "Enter") load();
+      } }),
+      (0, import_jsx_runtime.jsx)(Btn, { onClick: () => load(), children: "\u67E5" }),
+      (0, import_jsx_runtime.jsx)(Btn, { onClick: () => load(""), children: "\u5168\u90E8" })
+    ] }),
+    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 2, maxHeight: 420, overflowY: "auto", fontSize: 11, fontFamily: "monospace" }, children: entries.map((e, i) => (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, borderTop: "1px solid var(--dsw-alias-border-l2)", paddingTop: 2 }, children: [
+      (0, import_jsx_runtime.jsx)("span", { style: { flex: "none", color: "var(--dsw-alias-label-tertiary)" }, children: e.ts.slice(5, 22) }),
+      (0, import_jsx_runtime.jsx)("span", { style: { flex: "none", width: 34, color: e.ok ? "var(--dsw-alias-label-tertiary)" : "var(--dsw-state-danger)" }, children: e.ok ? "\u2713" : "\u2717" }),
+      (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `${e.transport} ${e.tool}${e.action ? " \xB7 " + e.action : ""}` }),
+      (0, import_jsx_runtime.jsx)("span", { style: { flex: "none", width: 56, textAlign: "right", color: "var(--dsw-alias-label-tertiary)" }, children: e.durMs + "ms" }),
+      (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--dsw-state-danger)" }, children: e.err || "" })
+    ] }, i)) }),
+    entries.length === 0 && (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u6682\u65E0\u8BB0\u5F55\u2014\u2014\u8C03\u51E0\u4E2A\u5DE5\u5177\u540E\u518D\u6765\u3002" }),
+    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 } }, err)
+  ] });
+}
 function CostPanel() {
   const [tab, setTab] = (0, import_react.useState)("projects");
   const [pid, setPid] = (0, import_react.useState)(null);
@@ -412,7 +442,8 @@ function CostPanel() {
           (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 18, fontWeight: 650, flex: 1 }, children: "\u9020\u4EF7\u5E93" }),
           tabBtn("projects", "\u9879\u76EE"),
           tabBtn("quotas", "\u5B9A\u989D"),
-          tabBtn("resources", "\u5DE5\u6599\u673A")
+          tabBtn("resources", "\u5DE5\u6599\u673A"),
+          tabBtn("logs", "\u65E5\u5FD7")
         ] }),
         tab === "projects" && pid !== null && (0, import_jsx_runtime.jsx)(ProjectDetail, { id: pid, onBack: () => setPid(null) }),
         tab === "projects" && pid === null && (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
@@ -425,6 +456,7 @@ function CostPanel() {
         ] }),
         tab === "quotas" && (0, import_jsx_runtime.jsx)(QuotaTab, {}),
         tab === "resources" && (0, import_jsx_runtime.jsx)(ResourceTab, {}),
+        tab === "logs" && (0, import_jsx_runtime.jsx)(LogTab, {}),
         err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err }),
         (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "\u7F16\u8F91\u4E0E\u5220\u9664\u5728\u6B64\u786E\u8BA4\u5373\u751F\u6548\uFF08\u6BCF\u7B14\u843D\u8BC1\u636E\u5361\uFF0C\u9020\u4EF7\u677F\u5757\u4F1A\u8BDD\u53EF\u7528 rollback \u56DE\u6EDA\uFF09\uFF1B\u6279\u91CF\u5BFC\u5165/\u89E3\u6790/\u7B97\u91CF\u8D70\u4F1A\u8BDD\u5DE5\u5177\u3002" })
       ] })

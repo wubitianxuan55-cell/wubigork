@@ -235,3 +235,10 @@
 - **P3-②**：template.path 目录入参报错改为明示「需 .xlsx 文件全路径（收到目录/无扩展名）」；compare_bills 解析 0 条清单时明确指向旧版单层表/版式问题（不再静默对账）。
 - 自检报告同时确认 28 项链路可用（读库/样表/预演/机检/导入演练/回读核对/工作簿对账逐条点名）——M2 交付面在真实工作区成立。剩余：视觉问答（M5）、xlsx_recalc（办公栈）、语义检索。
 
+
+## 2026-12-12 运维日志模块（M2.5 补全：优化查询用）
+
+- **`sidecar/internal/xlog`**：运维口径 JSONL（按天 `home/logs/gaea-cost/calls-YYYYMMDD.jsonl`），字段 ts/transport(mcp|http)/tool/action/durMs/ok/err/args(截断 2000)。与证据卡分工：证据卡=审计（写了什么、可回滚，落会话工作区）；运维日志=性能与查询（谁何时调了什么、多久，落数据家）。
+- **全口埋点**：MCP 五工具注册包装（计时+action 提取）；HTTP 面中间件（方法+路径/耗时/状态码，/api/logs 自身不落避免自激）。
+- **查询**：`GET /api/logs?tool=&transport=&limit=`（新→旧，limit≤1000）；面板「日志」页签（过滤框+列表：时间/成败/来源·工具·动作/耗时/错误）。
+- 实证：HTTP 请求落卡 + /api/logs 返回 + 面板页签渲染记录。浏览器实测通过。

@@ -23,17 +23,24 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	_ "modernc.org/sqlite"
-
-	"strings"
 
 	"gaea-sidecar/internal/costlib"
 	"gaea-sidecar/internal/costtools"
 	"gaea-sidecar/internal/db"
 	"gaea-sidecar/internal/workcost"
+	"gaea-sidecar/internal/xlog"
 )
+
+// logsDirFor 运维日志目录：与库同家（<数据家>/logs/gaea-cost）。
+func logsDirFor(dbPath string) string {
+	return filepath.Clean(filepath.Join(filepath.Dir(dbPath), "..", "..", "logs", "gaea-cost"))
+}
 
 func main() {
 	// stdout 是 MCP 通道：全部日志走 stderr。
@@ -127,10 +134,17 @@ func main() {
 	cadTool := costtools.NewCadAskTool(workRoot)
 
 	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.4.0"}, nil)
+	callLog := xlog.New(logsDirFor(path), "mcp")
 	reg := func(name, desc string, schema json.RawMessage, ro bool, run func(ctx context.Context, args json.RawMessage) (string, error)) {
 		srv.AddTool(&mcp.Tool{Name: name, Description: desc, InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: ro}},
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				start := time.Now()
+				var probe struct {
+					Action string `json:"action"`
+				}
+				_ = json.Unmarshal(req.Params.Arguments, &probe)
 				out, err := run(ctx, req.Params.Arguments)
+				callLog.Log(xlog.Entry{Tool: name, Action: probe.Action, DurationMS: time.Since(start).Milliseconds(), OK: err == nil, Args: string(req.Params.Arguments)})
 				if err != nil {
 					return nil, err
 				}

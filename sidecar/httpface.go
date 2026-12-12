@@ -16,11 +16,13 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"gaea-sidecar/internal/costlib"
 	"gaea-sidecar/internal/costtools"
 	"gaea-sidecar/internal/db"
 	"gaea-sidecar/internal/evidence"
+	"gaea-sidecar/internal/xlog"
 	"gaea-sidecar/internal/workcost"
 )
 
@@ -52,6 +54,8 @@ func runHTTP(addr, workRoot string) error {
 	rec := evidence.NewRecorder(workRoot, "panel")
 	lib := costlib.NewLibraryTool(store, workRoot)
 	_ = lib
+	httpLog := xlog.New(logsDirFor(path), "http")
+	queryLog := xlog.New(logsDirFor(path), "")
 
 	writeJSON := func(w http.ResponseWriter, v any) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -135,6 +139,16 @@ func runHTTP(addr, workRoot string) error {
 			}
 		}
 		writeJSON(w, map[string]any{"ok": true, "dicts": out})
+	})
+	// 运维日志查询（面板「日志」页签）：GET /api/logs?tool=&transport=&limit=
+	mux.HandleFunc("GET /api/logs", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		entries, err := queryLog.Query(q.Get("tool"), q.Get("transport"), atoiDefault(q.Get("limit"), 100))
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "entries": entries})
 	})
 
 	// ── 编辑（面板即确认） ──────────────────────────────────────────
@@ -295,7 +309,29 @@ func runHTTP(addr, workRoot string) error {
 		return err
 	}
 	log.Printf("gaea-cost http face ready addr=%s db=%s schema=%d", addr, path, version)
-	return http.Serve(ln, mux)
+	// 运维日志：每个请求落一条（方法+路径/耗时/状态码）；查询端点不落（避免自激）。
+	logged := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/logs") {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: 200}
+		mux.ServeHTTP(sw, r)
+		httpLog.Log(xlog.Entry{Tool: r.Method + " " + r.URL.Path, DurationMS: time.Since(start).Milliseconds(), OK: sw.status < 400})
+	})
+	return http.Serve(ln, logged)
+}
+
+// statusWriter 记录响应状态码供日志用。
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
 }
 
 func panelFindProject(store *workcost.Store, id int64) *workcost.BillProject {
@@ -345,4 +381,11 @@ func panelPage[T any](list []T, offsetStr string) map[string]any {
 		end = len(list)
 	}
 	return map[string]any{"items": list[off:end], "total": len(list), "offset": off, "hasMore": hasMore}
+}
+
+func atoiDefault(s string, def int) int {
+	if v, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
+		return v
+	}
+	return def
 }

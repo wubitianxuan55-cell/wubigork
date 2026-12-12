@@ -294,6 +294,32 @@ function ResourceTab() {
   ] })
 }
 
+// ── 运维日志 ─────────────────────────────────────────────────────────
+
+function LogTab() {
+  const [entries, setEntries] = useState([])
+  const [tool, setTool] = useState('')
+  const [err, setErr] = useState('')
+  const load = (t) => api('/logs?limit=150&tool=' + encodeURIComponent(t ?? tool ?? '')).then((j) => { setEntries(j.entries || []); setErr('') }).catch((e) => setErr(String(e)))
+  useEffect(() => { load('') }, [])
+  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
+    jsxs('div', { style: rowLine, children: [
+      jsx('input', { style: input, placeholder: '按工具过滤（如 cost_project / GET /api/projects，空=全部）', value: tool, onChange: (e) => setTool(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') load() } }),
+      jsx(Btn, { onClick: () => load(), children: '查' }),
+      jsx(Btn, { onClick: () => load(''), children: '全部' }),
+    ] }),
+    jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 420, overflowY: 'auto', fontSize: 11, fontFamily: 'monospace' }, children: entries.map((e, i) => jsxs('div', { style: { ...rowLine, borderTop: '1px solid var(--dsw-alias-border-l2)', paddingTop: 2 }, children: [
+      jsx('span', { style: { flex: 'none', color: 'var(--dsw-alias-label-tertiary)' }, children: e.ts.slice(5, 22) }),
+      jsx('span', { style: { flex: 'none', width: 34, color: e.ok ? 'var(--dsw-alias-label-tertiary)' : 'var(--dsw-state-danger)' }, children: e.ok ? '✓' : '✗' }),
+      jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: `${e.transport} ${e.tool}${e.action ? ' · ' + e.action : ''}` }),
+      jsx('span', { style: { flex: 'none', width: 56, textAlign: 'right', color: 'var(--dsw-alias-label-tertiary)' }, children: e.durMs + 'ms' }),
+      jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--dsw-state-danger)' }, children: e.err || '' }),
+    ] }, i)) }),
+    entries.length === 0 && jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '暂无记录——调几个工具后再来。' }),
+    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 } }, err),
+  ] })
+}
+
 // ── 主面板 ───────────────────────────────────────────────────────────
 
 function CostPanel() {
@@ -320,6 +346,7 @@ function CostPanel() {
           tabBtn('projects', '项目'),
           tabBtn('quotas', '定额'),
           tabBtn('resources', '工料机'),
+          tabBtn('logs', '日志'),
         ] }),
         tab === 'projects' && pid !== null && jsx(ProjectDetail, { id: pid, onBack: () => setPid(null) }),
         tab === 'projects' && pid === null && jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 }, children: [
@@ -332,6 +359,7 @@ function CostPanel() {
         ] }),
         tab === 'quotas' && jsx(QuotaTab, {}),
         tab === 'resources' && jsx(ResourceTab, {}),
+        tab === 'logs' && jsx(LogTab, {}),
         err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
         jsx('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' }, children: '编辑与删除在此确认即生效（每笔落证据卡，造价板块会话可用 rollback 回滚）；批量导入/解析/算量走会话工具。' }),
       ] }),
