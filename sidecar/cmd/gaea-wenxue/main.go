@@ -62,6 +62,7 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 
 	migrateCharlib := flag.String("migrate-charlib-from", "", "把该 V4 角色库（characterlib.db）整库快照迁进目标路径后退出")
+	httpAddr := flag.String("http", "", "面板 HTTP 面监听地址（如 127.0.0.1:30968；常驻进程，与 stdio 互斥）")
 	flag.Parse()
 
 	// workRoot（书库根）：GAEA_WENXUE_WORKDIR → C:\AI\tuwen（M4.2 用户拍板：
@@ -78,6 +79,13 @@ func main() {
 		} else {
 			workRoot, _ = os.Getwd()
 		}
+	}
+
+	if *httpAddr != "" {
+		if err := runHTTPWenxue(*httpAddr, workRoot, resolveCharlibPath()); err != nil {
+			log.Fatalf("HTTP 面退出: %v", err)
+		}
+		return
 	}
 
 	if *migrateCharlib != "" {
