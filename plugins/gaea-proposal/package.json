@@ -1,7 +1,7 @@
 {
   "name": "gaea-proposal",
   "version": "0.1.0",
-  "description": "Gaea 自建：方案板块面板壳（真面板随 M3）。",
+  "description": "Gaea 自建：方案板块（方案库六工具旁车+预设技能；真面板 M3.5）。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

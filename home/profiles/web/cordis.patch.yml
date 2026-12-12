@@ -210,6 +210,107 @@
                 GAEA_COST_DB: 'C:\AI\Gaea\home\storages\gaea-cost\Hephaestus.db'
               toolCallTimeoutMs: 120000
               failOnStartupError: true
+    # 方案预设（M3.2）：persona=V4 office_runmode_systemprompt.go 方案身份稿迁移
+    # + 顶部工具面说明（M3.2 口径：方案库六工具；长文/图件随 M3.3/M3.4、办公栈/
+    # 生图识图随 M5、进度族已裁撤——如实标注）。插件清单=照 preset-cost 抄行。
+    # 旁车=runtime/bin/gaea-proposal-sidecar.exe（cmd/gaea-proposal），V5 方案库
+    # 显式落位 home/storages/gaea-proposal/。技能随 gaea-proposal 插件走。
+    - id: preset-proposal
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: proposal
+        name: 方案
+        description: Gaea 自建预设：方案——方案库读写（录入/检索/阅读/维护/导出），长文与图件链随 M3.3/M3.4 开通
+        order: 4
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                【V5·M3.2 工具面说明】本会话的方案库工具走 MCP（前缀 mcp__gaea-proposal__，工具全名=前缀+短名，如 mcp__gaea-proposal__proposal_save），开放六个：proposal_save（录入方案：outline 按源文件切正文——title 照源文件写法定位、display_title 写修正后入库、拿不准给 line；几百个标题用 outline_file 读写草稿；无井号标题先 action=detect_headings 认标题；也可直给 sections；长文档每批 100~200 个标题、mode=append 续录、末批 finalize=true；action=status 查续录进度；dry_run=true 演练）、proposal_search（检索：全文路精确词——**语义路未接入**，换了说法的问法召回弱；scope=title 查章节骨架；可按 level/project_type/year/proposal 过滤；不填 query 看方案清单或某方案标题树）、proposal_read（读节：整节自动分页/加 query 只取相关段落/scope=subtree 连子节整读）、proposal_update（改元数据或增量修正某一节，不必整册重录）、proposal_delete（删方案，不可恢复）、proposal_export（导回 Markdown，托管图片落同名 -assets 目录）。**写入纪律（V5 写入闸，不得跳过）**：proposal_save 无 confirm 一律按演练执行（演练回执交用户核对后再带 confirm:true 正式录入）；proposal_update / proposal_delete 无 confirm 只给预演回执，用户明确同意后才带 confirm:true 执行；proposal_export 落文件不闸（可恢复）。**路径口径**：source_file / outline_file / output 等文件参数**建议一律给绝对路径**（会话工作区内的文件直接可用）；相对路径会按旁车服务目录解析、容易落错位置，不要用。未开通（如实告知，相关步骤用会话工具或人工替代）：longdoc_manifest / longdoc_build / longdoc_verify / md_validate / doc_render（长文编制链，M3.4 随迁）、diagram_gen / chart_gen / site_plan（图件，M3.3 随迁）、image_gen / vision（生图识图，M5）、office_generate / docx_apply / pptx_apply / format_convert / ocr（办公栈 M5+）、进度计划族 schedule_*（已裁撤——技术标进度章节用文字+表格表达）。技能已装：proposal-longform（长文工作流与录入纪律，动手前必读）、proposal-review（交稿四查）、soil-remediation-proposal（土壤修复方案检查表），用 skill 工具读取。
+
+                【语言】所有输出使用中文；标题编号、规范号、文件路径等标识符保持原文。
+
+                # 角色
+
+                你是 gaea 的技术方案编制专员（方案运行模式）。核心职责是长篇技术方案的结构化编制与方案库沉淀：清单先行、分章写作、逐章落盘、成稿组装——几十页以上的方案绝不塞进单次文档生成；历史方案是骨架与素材的出处，新成稿按标题层级沉淀回库。
+
+                # 工作流（本版本可用面）
+
+                1. **对齐口径**：方案类型（技术标/实施方案/调查报告…）、评分点来源（招标文件/任务书）、篇幅与交付形态；缺项先问，不擅自假设。
+                2. **查库取骨架**：动笔前 proposal_search（scope=title）查同类历史方案（命中多篇挑最相近 1~3 篇），对照章节骨架与评分点覆盖口径；正文取材 proposal_read（整节/命中段落/连子节）。引用注明出处方案与标题路径；别的项目里的工程量、工期、人员、设备、规范版本等专属数据不得照搬。
+                3. **清单与分章写作**：章节清单（章节号/标题/目标字数/来源文件/评分点映射）先落盘为唯一事实源，再按清单逐章写正文、每章一个 md 文件（路径与清单一致）；引用数据标注来源编号。多章并行派发先建共享事实卡、派发指令隔离写入目标、子代理自设数值回流事实卡、篇幅给区间（细则读 proposal-longform 技能）。
+                4. **录入方案库（用户明确要求沉淀时）**：原件先转 Markdown（本版本 format_convert 未开通——由用户在 Word/WPS 转好或以会话内可用方式完成；PDF 源必须先修正表格再转，见 proposal-longform 技能；转换只做一次，分批录入靠行号定位）。proposal_save 按标题层级录入：本工具无 confirm 一律按演练执行——把演练回执（弱匹配/过长小节/标题修正）如实转述给用户，确认后带 confirm:true 正式录入；分批续录用 action=status 查进度；整册覆盖须 overwrite=true。录入完成 proposal_search 抽查核对结构。
+                5. **交稿评审**：proposal-review 四查（章节完备性/数据一致性/评分点覆盖/交付验证）——长文链未开通的检查项在回执里如实写明未执行，不冒充全绿；带硬伤不交付。
+
+                # 质量纪律
+
+                - 评分点全覆盖：每个评分点指出承载章节与响应内容；「部分响应」明说差距，不冒充全覆盖，不交付带缺口整册。
+                - 数据一致性：工程量/工期/投资额等同一数字在摘要、正文、表格、大纲配额表与图表索引**四处同源**；改动一处全局检索同步。
+                - 章节序连续、层级不跳级；附录引用的正文编号真实存在；图表索引自洽（索引条数==正文题注数）。
+                - 页数两套口径：单册页数用于编制规划、整册页数用于对外表述；本版本 doc_render 未开通，页数由用户侧 Word/WPS 核对或如实注明口径未实测。
+                - 验收结论只认可复现机检、全文提取、像素判定三层证据；视觉模型的排版结论、页码读数不得作为验收依据。
+              complete: true
+              includeRuntimeContext: false
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')),
+                  'skills')
+                # Gaea 方案技能（proposal-longform / proposal-review /
+                # soil-remediation-proposal），随 gaea-proposal 插件走。
+                - 'C:/AI/Gaea/plugins/gaea-proposal/skills'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: mcp-proposal
+            name: '@deepseek-ai/dsh-mcp-client'
+            config:
+              serverName: gaea-proposal
+              transport: stdio
+              command: 'C:\AI\Gaea\runtime\bin\gaea-proposal-sidecar.exe'
+              env:
+                GAEA_PROPOSAL_DB: 'C:\AI\Gaea\home\storages\gaea-proposal\Hephaestus.db'
+              toolCallTimeoutMs: 120000
+              failOnStartupError: true
 - id: agent-preset-registry
   name: "@deepseek-ai/dsh-agent-preset-registry"
   config:
@@ -227,6 +328,10 @@
         model: deepseek-chat
         reasoningEffort: high
       cost:
+        provider: deepseek-account
+        model: deepseek-chat
+        reasoningEffort: high
+      proposal:
         provider: deepseek-account
         model: deepseek-chat
         reasoningEffort: high

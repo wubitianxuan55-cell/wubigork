@@ -118,7 +118,7 @@ if (!js.includes('createBoardSession:')) {
 //     运行时包装为 createNamed({workspaceId, agentPreset})。
 // 带显式 workspaceId 的调用同样套预设（目标就在本板块内）。老会话自带预设不
 // 改（DSH 会话语义：切档=开新会话；composer 可手动切换）。板块带 preset：
-// 聊天=chat、造价=cost；方案/文学随 M3/M4 追加。
+// 聊天=chat、造价=cost、方案=proposal（M3.2）；文学随 M4 追加。
 if (!js.includes('__gaeaPresetStart')) {
   const b5 = 'startSession:workspaceId=>{workspaceNavigation.startSession(workspaceId)}'
   if (!js.includes(b5)) throw new Error('injectProps startSession anchor not found')
@@ -150,7 +150,7 @@ if (!js.includes('function GaeaRailWrap(')) {
   if (!js.includes(d1)) throw new Error('module tail anchor not found')
   const rail = `
 let __gaeaBoard="聊天";const __gaeaBoardLs=new Set();function __gaeaSetBoardState(label,suffix,wsId){__gaeaBoard=label;(window).__GAEA_BOARD__=label;(window).__GAEA_BOARD_WS__=wsId;__gaeaBoardLs.forEach(l=>l())}
-const __GAEA_BOARD_META={"聊天":{label:"聊天",mode:"workspace",workspace:"default-workspace",fixedWorkspace:true,preset:"chat",icon:"M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 4V6Z M8 9h8 M8 12h5"},"编程":{label:"编程",mode:"workspace",workspace:"编程",icon:"M8.25 8 4.5 12l3.75 4 M15.75 8l3.75 4-3.75 4 M13.5 6.5l-3 11"},"造价":{label:"造价",mode:"workspace",workspace:"造价",preset:"cost",icon:"M6 3h12l1 4H5l1-4Z M5 7h14v3a7 7 0 0 1-14 0V7Z M12 17v4"},"方案":{label:"方案",mode:"workspace",workspace:"方案",icon:"M7 3h8l4 4v14H7V3Z M15 3v4h4 M10 12h6 M10 16h6"},"文学":{label:"文学",mode:"workspace",workspace:"文学",icon:"M4 5a2 2 0 0 1 2-2h6v18H6a2 2 0 0 1-2-2V5Z M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6 M7 7h2 M7 11h2"},"绘梦":{label:"绘梦",mode:"panel",icon:"M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a5 5 0 1 1 5-5v1.5a1.5 1.5 0 0 0 3 0V12a9 9 0 0 0-9-9Z"},"模型中心":{label:"模型中心",mode:"panel",icon:"M4 17a8 8 0 0 1 16 0 M12 17l3.5-4.5 M5.5 20h13"},"Gaea 首页":{label:"Gaea 首页",mode:"panel",icon:"M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9Z"}};
+const __GAEA_BOARD_META={"聊天":{label:"聊天",mode:"workspace",workspace:"default-workspace",fixedWorkspace:true,preset:"chat",icon:"M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 4V6Z M8 9h8 M8 12h5"},"编程":{label:"编程",mode:"workspace",workspace:"编程",icon:"M8.25 8 4.5 12l3.75 4 M15.75 8l3.75 4-3.75 4 M13.5 6.5l-3 11"},"造价":{label:"造价",mode:"workspace",workspace:"造价",preset:"cost",icon:"M6 3h12l1 4H5l1-4Z M5 7h14v3a7 7 0 0 1-14 0V7Z M12 17v4"},"方案":{label:"方案",mode:"workspace",workspace:"方案",preset:"proposal",icon:"M7 3h8l4 4v14H7V3Z M15 3v4h4 M10 12h6 M10 16h6"},"文学":{label:"文学",mode:"workspace",workspace:"文学",icon:"M4 5a2 2 0 0 1 2-2h6v18H6a2 2 0 0 1-2-2V5Z M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6 M7 7h2 M7 11h2"},"绘梦":{label:"绘梦",mode:"panel",icon:"M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a5 5 0 1 1 5-5v1.5a1.5 1.5 0 0 0 3 0V12a9 9 0 0 0-9-9Z"},"模型中心":{label:"模型中心",mode:"panel",icon:"M4 17a8 8 0 0 1 16 0 M12 17l3.5-4.5 M5.5 20h13"},"Gaea 首页":{label:"Gaea 首页",mode:"panel",icon:"M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9Z"}};
 const __GAEA_ASSIGNMENTS_KEY="gaea.board-workspaces.v1";
 const __GAEA_WORKSPACE_TITLE_MAP={"default-workspace":"聊天","编程":"编程","造价":"造价","方案":"方案","文学":"文学"};
 function __gaeaLoadAssignments(){try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");const src=raw&&raw.assignments&&typeof raw.assignments==="object"?raw.assignments:{};const out={};for(const id of Object.keys(src)){const v=src[id];const list=Array.isArray(v)?v.filter(x=>typeof x==="string"):typeof v==="string"?[v]:[];if(list.length)out[id]=list}return out}catch{return{}}}
@@ -166,6 +166,35 @@ function GaeaRailWrap(props){
   const startSession=props.startSession||(()=>{});
   const chatStart=props.chatStart||startSession;
   const toggleSidebar=props.toggleSidebar||(()=>{});
+  const collapsedRef=react.useRef(collapsed);
+  const toggleSidebarRef=react.useRef(toggleSidebar);
+  collapsedRef.current=collapsed;
+  toggleSidebarRef.current=toggleSidebar;
+  // Full-canvas conversation views fold the workspace column once on entry;
+  // a manual reopen under the same view remains user-controlled.
+  react.useEffect(()=>{
+    let lastViewKey="";
+    let frame=0;
+    const check=()=>{
+      if(frame)return;
+      frame=requestAnimationFrame(()=>{
+        frame=0;
+        const selected=Array.from(document.querySelectorAll('[role="tab"][aria-selected="true"]'))
+          .map(el=>String(el.textContent||"").replace(/\\s+/g,""))
+          .find(label=>["上下文","编队","造价数据库"].some(name=>label.startsWith(name)))||"";
+        if(!selected){lastViewKey="";return}
+        const session=document.querySelector("[data-conversation-session]")?.getAttribute("data-conversation-session")||"";
+        const key=session+"::"+selected;
+        if(key===lastViewKey)return;
+        lastViewKey=key;
+        if(!collapsedRef.current)toggleSidebarRef.current();
+      });
+    };
+    check();
+    const observer=new MutationObserver(check);
+    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["aria-selected"]});
+    return()=>{observer.disconnect();if(frame)cancelAnimationFrame(frame)};
+  },[]);
   const openWorkspace=props.openBoardWorkspace||(()=>{});
   const createBoardSession=props.createBoardSession||(()=>{});
   const createPresetIn=props.createPresetIn||(()=>{});

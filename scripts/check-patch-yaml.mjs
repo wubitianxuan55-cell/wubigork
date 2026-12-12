@@ -46,6 +46,45 @@ if (
 }
 console.log('mcp-cost:', mcpCost.config.command, 'db:', mcpCost.config.env.GAEA_COST_DB)
 
+// 方案预设（M3.2）：persona complete 整份替换 + mcp-proposal 方案旁车行
+const propPreset = ins.insert.find((p) => p.config && p.config.id === 'proposal')
+if (!propPreset) {
+  console.error('FAIL: preset-proposal missing')
+  process.exit(1)
+}
+console.log('proposal rows:', propPreset.config.plugins.map((p) => p.id ?? p.name).join(', '))
+const propPersona = propPreset.config.plugins.find((p) => p.id === 'persona')
+if (!propPersona?.config?.complete) {
+  console.error('FAIL: proposal persona must be complete:true (整份替换)')
+  process.exit(1)
+}
+// M3.2 工具面说明：六工具 + 写入闸 + 路径口径 + 未开通清单（长文 M3.4/图件 M3.3/
+// 办公栈 M5/生图 M5/进度族已裁撤）+ 技能引用
+for (const needle of ['mcp__gaea-proposal__proposal_save', '开放六个', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '建议一律给绝对路径', 'longdoc_manifest / longdoc_build / longdoc_verify', 'diagram_gen / chart_gen / site_plan', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal']) {
+  if (!propPersona?.config?.prefix?.includes(needle)) {
+    console.error('FAIL: proposal persona missing M3.2 tool-face note: ' + needle)
+    process.exit(1)
+  }
+}
+const mcpProp = propPreset.config.plugins.find((p) => p.id === 'mcp-proposal')
+if (
+  !mcpProp ||
+  mcpProp.config?.serverName !== 'gaea-proposal' ||
+  mcpProp.config?.transport !== 'stdio' ||
+  mcpProp.config?.failOnStartupError !== true ||
+  !mcpProp.config?.env?.GAEA_PROPOSAL_DB ||
+  !String(mcpProp.config?.command).endsWith('gaea-proposal-sidecar.exe')
+) {
+  console.error('FAIL: mcp-proposal row malformed (旁车 exe / env / failOnStartupError)')
+  process.exit(1)
+}
+const propSkills = propPreset.config.plugins.find((p) => p.id === 'skill-filesystem')
+if (!JSON.stringify(propSkills?.config?.customSkillDirs || []).includes('gaea-proposal/skills')) {
+  console.error('FAIL: proposal preset must mount plugins/gaea-proposal/skills')
+  process.exit(1)
+}
+console.log('mcp-proposal:', mcpProp.config.command, 'db:', mcpProp.config.env.GAEA_PROPOSAL_DB)
+
 // preset-model 是宿主级条目（v0.3）：bindings 按预设 id 配绑定
 const pm = doc.find((e) => e.id === 'preset-model' && !e.insert)
 console.log('preset-model bindings:', JSON.stringify(pm?.config?.bindings))
@@ -55,6 +94,10 @@ if (!pm?.config?.bindings?.['gaea-test'] || pm.config.bindings['gaea-test'].mode
 }
 if (!pm?.config?.bindings?.cost || pm.config.bindings.cost.model !== 'deepseek-chat') {
   console.error('FAIL: preset-model bindings.cost missing')
+  process.exit(1)
+}
+if (!pm?.config?.bindings?.proposal || pm.config.bindings.proposal.model !== 'deepseek-chat') {
+  console.error('FAIL: preset-model bindings.proposal missing (M3.2)')
   process.exit(1)
 }
 
