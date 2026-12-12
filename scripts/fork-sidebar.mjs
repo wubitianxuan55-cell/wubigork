@@ -120,8 +120,8 @@ let __gaeaBoard="聊天";const __gaeaBoardLs=new Set();function __gaeaSetBoardSt
 const __GAEA_BOARD_META={"聊天":{label:"聊天",mode:"workspace",workspace:"default-workspace",fixedWorkspace:true,preset:"chat",icon:"M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 4V6Z M8 9h8 M8 12h5"},"编程":{label:"编程",mode:"workspace",workspace:"编程",icon:"M8.25 8 4.5 12l3.75 4 M15.75 8l3.75 4-3.75 4 M13.5 6.5l-3 11"},"造价":{label:"造价",mode:"workspace",workspace:"造价",icon:"M6 3h12l1 4H5l1-4Z M5 7h14v3a7 7 0 0 1-14 0V7Z M12 17v4"},"方案":{label:"方案",mode:"workspace",workspace:"方案",icon:"M7 3h8l4 4v14H7V3Z M15 3v4h4 M10 12h6 M10 16h6"},"文学":{label:"文学",mode:"workspace",workspace:"文学",icon:"M4 5a2 2 0 0 1 2-2h6v18H6a2 2 0 0 1-2-2V5Z M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6 M7 7h2 M7 11h2"},"绘梦":{label:"绘梦",mode:"panel",icon:"M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a5 5 0 1 1 5-5v1.5a1.5 1.5 0 0 0 3 0V12a9 9 0 0 0-9-9Z"},"模型中心":{label:"模型中心",mode:"panel",icon:"M4 17a8 8 0 0 1 16 0 M12 17l3.5-4.5 M5.5 20h13"},"Gaea 首页":{label:"Gaea 首页",mode:"panel",icon:"M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9Z"}};
 const __GAEA_ASSIGNMENTS_KEY="gaea.board-workspaces.v1";
 const __GAEA_WORKSPACE_TITLE_MAP={"default-workspace":"聊天","编程":"编程","造价":"造价","方案":"方案","文学":"文学"};
-function __gaeaLoadAssignments(){try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");return raw&&raw.version===1&&raw.assignments&&typeof raw.assignments==="object"?raw.assignments:{}}catch{return{}}}
-function __gaeaSaveAssignments(assignments){try{localStorage.setItem(__GAEA_ASSIGNMENTS_KEY,JSON.stringify({version:1,assignments}))}catch{}}
+function __gaeaLoadAssignments(){try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");const src=raw&&raw.assignments&&typeof raw.assignments==="object"?raw.assignments:{};const out={};for(const id of Object.keys(src)){const v=src[id];const list=Array.isArray(v)?v.filter(x=>typeof x==="string"):typeof v==="string"?[v]:[];if(list.length)out[id]=list}return out}catch{return{}}}
+function __gaeaSaveAssignments(assignments){try{localStorage.setItem(__GAEA_ASSIGNMENTS_KEY,JSON.stringify({version:2,assignments}))}catch{}}
 function GaeaRailWrap(props){
   const collapsed=!!props.collapsed;
   const width=typeof props.width==="number"?props.width:336;
@@ -138,6 +138,11 @@ function GaeaRailWrap(props){
   const [assignments,setAssignments]=react.useState(__gaeaLoadAssignments);
   const knownWorkspaceIds=react.useRef(null);
   const assignmentsSeeded=react.useRef(false);
+  const [assignOpen,setAssignOpen]=react.useState(false);
+  const [rowOpenId,setRowOpenId]=react.useState(null);
+  const assignPanelRef=react.useRef(null);
+  const rowMenuRef=react.useRef(null);
+  react.useEffect(()=>{const onDown=e=>{if(assignPanelRef.current&&!assignPanelRef.current.contains(e.target)){setAssignOpen(false);setRowOpenId(null);return}if(rowOpenId!==null&&rowMenuRef.current&&!rowMenuRef.current.contains(e.target))setRowOpenId(null)};document.addEventListener("pointerdown",onDown,true);return()=>document.removeEventListener("pointerdown",onDown,true)},[assignOpen,rowOpenId]);
   const activePanelId=typeof usePanelInfo==="function"?usePanelInfo(info=>(info&&info.activePanelId)||""):"";
   const board=react.useSyncExternalStore(cb=>{__gaeaBoardLs.add(cb);return()=>__gaeaBoardLs.delete(cb)},()=>__gaeaBoard,()=>__gaeaBoard);
   const boardMeta=__GAEA_BOARD_META[board]||{label:board,mode:"panel",icon:"M3.5 7.5h6l1.5 2h9.5v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7.5Z M3.5 9.5V6a2 2 0 0 1 2-2h4l1.5 2h4"};
@@ -146,37 +151,43 @@ function GaeaRailWrap(props){
   const boardWorkspace=boardMeta.workspace||board;
   const workspaceSnapshot=typeof props.useWorkspaces==="function"?props.useWorkspaces(state=>state):{items:[]};
   const sessionSnapshot=typeof props.useSessions==="function"?props.useSessions(state=>state):{ids:[],byId:{}};
-  const allowedWorkspaces=(workspaceSnapshot.items||[]).filter(w=>assignments[w.workspaceId]===board);
+  const allowedWorkspaces=(workspaceSnapshot.items||[]).filter(w=>(assignments[w.workspaceId]||[]).includes(board));
   const allowedWorkspaceIds=new Set(allowedWorkspaces.map(w=>"workspace:"+w.workspaceId));
   const allowedSessionIds=new Set(allowedWorkspaces.flatMap(w=>w.sessionIds||[]).map(id=>"session:"+id));
   const normalizePath=value=>{let p=String(value||"").replace(/\\\\/g,"/").toLowerCase();while(p.endsWith("/"))p=p.slice(0,-1);return p};
   const currentSession=(sessionSnapshot.ids||[]).map(id=>sessionSnapshot.byId?.[id]).find(s=>s&&s.retainedBy?.mainView);
   const currentWorkspace=currentSession?.cwd?(workspaceSnapshot.items||[]).find(w=>{const root=normalizePath(w.path);const cwd=normalizePath(currentSession.cwd);return cwd===root||cwd.startsWith(root+"/")}):undefined;
-  const mergeAssignments=additions=>{if(!Object.keys(additions).length)return;setAssignments(prev=>{const next=Object.assign({},prev,additions);__gaeaSaveAssignments(next);return next})};
+  const mergeAssignments=additions=>{if(!Object.keys(additions).length)return;setAssignments(prev=>{const next=Object.assign({},prev);for(const id of Object.keys(additions))next[id]=additions[id];__gaeaSaveAssignments(next);return next})};
+  const toggleAssignment=(id,board)=>{setAssignments(prev=>{const cur=prev[id]||[];const next=cur.includes(board)?cur.filter(b=>b!==board):cur.concat([board]);const out=Object.assign({},prev);if(next.length)out[id]=next;else delete out[id];__gaeaSaveAssignments(out);return out})};
+  const clearAssignment=id=>{setAssignments(prev=>{if(!prev[id])return prev;const next=Object.assign({},prev);delete next[id];__gaeaSaveAssignments(next);return next})};
+  const ASSIGN_BOARDS=["编程","造价","方案","文学"];
+  const boardsOf=id=>assignments[id]||[];
+  const managedWorkspaces=(workspaceSnapshot.items||[]).filter(w=>!boardsOf(w.workspaceId).includes("聊天"));
+  const unassignedCount=managedWorkspaces.filter(w=>!boardsOf(w.workspaceId).length).length;
   react.useLayoutEffect(()=>{
     if(assignmentsSeeded.current)return;
     assignmentsSeeded.current=true;
     const additions={};
-    for(const w of workspaceSnapshot.items||[]){const owner=__GAEA_WORKSPACE_TITLE_MAP[w.title];if(owner&&!assignments[w.workspaceId])additions[w.workspaceId]=owner}
+    for(const w of workspaceSnapshot.items||[]){const owner=__GAEA_WORKSPACE_TITLE_MAP[w.title];if(owner&&!(assignments[w.workspaceId]||[]).length)additions[w.workspaceId]=[owner]}
     mergeAssignments(additions);
   },[workspaceSnapshot.items]);
   react.useLayoutEffect(()=>{
     const ids=new Set((workspaceSnapshot.items||[]).map(w=>w.workspaceId));
     if(knownWorkspaceIds.current===null){knownWorkspaceIds.current=ids;return}
     const additions={};
-    for(const id of ids){if(!knownWorkspaceIds.current.has(id)&&boardMode==="workspace"&&!boardMeta.fixedWorkspace&&!assignments[id])additions[id]=board}
+    for(const id of ids){if(!knownWorkspaceIds.current.has(id)&&boardMode==="workspace"&&!boardMeta.fixedWorkspace&&!(assignments[id]||[]).length)additions[id]=[board]}
     knownWorkspaceIds.current=ids;
     mergeAssignments(additions);
   },[workspaceSnapshot.items,board,boardMode]);
   react.useLayoutEffect(()=>{
-    if(boardMode!=="workspace"||boardMeta.fixedWorkspace||!currentWorkspace||assignments[currentWorkspace.workspaceId])return;
-    mergeAssignments({[currentWorkspace.workspaceId]:board});
+    if(boardMode!=="workspace"||boardMeta.fixedWorkspace||!currentWorkspace||(assignments[currentWorkspace.workspaceId]||[]).length)return;
+    mergeAssignments({[currentWorkspace.workspaceId]:[board]});
   },[board,boardMode,currentWorkspace?.workspaceId]);
   const icon=(d,size=18)=>(0,react_jsx_runtime.jsx)("svg",{width:size,height:size,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.7,strokeLinecap:"round",strokeLinejoin:"round","aria-hidden":"true",children:(0,react_jsx_runtime.jsx)("path",{d})});
   const railButton=(key,label,child,active,onClick)=>(0,react_jsx_runtime.jsxs)("button",{type:"button",title:label,"aria-label":label,"aria-current":active?"page":void 0,"data-gaea-rail-item":key,"data-gaea-rail-active":active?"true":"false",onClick,style:{width:40,height:38,margin:"1px auto",display:"flex",alignItems:"center",justifyContent:"center",borderRadius:10,border:"none",background:active?"var(--dsw-alias-bg-layer-2)":"transparent",color:active?"var(--dsw-alias-label-primary)":"var(--dsw-alias-label-secondary)",cursor:"pointer",flexShrink:0,position:"relative",transition:"background-color 140ms ease,color 140ms ease,transform 140ms ease",boxShadow:active?"inset 0 0 0 .5px var(--dsw-alias-border-l2)":"none"},children:[child,active&&(0,react_jsx_runtime.jsx)("span",{"aria-hidden":"true",style:{position:"absolute",left:1,top:11,bottom:11,width:2,borderRadius:2,background:"var(--dsw-alias-state-business-primary)"}})]},key);
   const RAIL=[{id:"chat",label:"聊天",board:"聊天",workspace:true,icon:__GAEA_BOARD_META["聊天"].icon},{id:"code",label:"编程",board:"编程",workspace:true,icon:__GAEA_BOARD_META["编程"].icon},{id:"gaea-cost",label:"造价",board:"造价",workspace:true,icon:__GAEA_BOARD_META["造价"].icon},{id:"gaea-proposal",label:"方案",board:"方案",workspace:true,icon:__GAEA_BOARD_META["方案"].icon},{id:"gaea-wenxue",label:"文学",board:"文学",workspace:true,icon:__GAEA_BOARD_META["文学"].icon},{id:"gaea-dream",label:"绘梦",board:"绘梦",workspace:true,icon:__GAEA_BOARD_META["绘梦"].icon},{id:"gaea-modelcenter",label:"模型中心",board:"模型中心",workspace:true,icon:__GAEA_BOARD_META["模型中心"].icon},{id:"gaea-home",label:"Gaea 首页",board:"Gaea 首页",workspace:false,icon:__GAEA_BOARD_META["Gaea 首页"].icon}];
   const DSH=[{id:"plugins",label:"插件",group:"tools",icon:"M5 5h6v6H5Z M13 5h6v6h-6Z M5 13h6v6H5Z M13 13h6v6h-6Z"},{id:"dsh-market",label:"插件市场",group:"tools",icon:"M6 7h12l1 3H5l1-3Z M5 10h14v10H5V10Z M9 10V7a3 3 0 0 1 6 0v3"},{id:"schedules",label:"自动化任务",group:"tools",icon:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M12 7v5l3 3"},{id:"dsh-context",label:"上下文洞察",group:"tools",icon:"M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z M15 15l5 5"}];
-  const openBoard=async b=>{try{const mode=(__GAEA_BOARD_META[b.label]||{}).mode||"panel";__gaeaSetBoardState(b.label,null,null);if(mode==="workspace"){if(collapsed)toggleSidebar();if(b.id==="chat"){await openDefaultBoard();return}const next=(workspaceSnapshot.items||[]).find(w=>assignments[w.workspaceId]===b.label);if(next){await openWorkspace(next.workspaceId)}else{await switchBoard(b);const createdId=(window).__GAEA_BOARD_WS__;if(createdId)mergeAssignments({[createdId]:b.label})}if(b.id!=="code")selectPanel(b.id);return}if(!collapsed)toggleSidebar();selectPanel(b.id)}catch(e){console.warn("gaea-sidebar open board failed",e)}};
+  const openBoard=async b=>{try{const mode=(__GAEA_BOARD_META[b.label]||{}).mode||"panel";__gaeaSetBoardState(b.label,null,null);if(mode==="workspace"){if(collapsed)toggleSidebar();if(b.id==="chat"){await openDefaultBoard();return}const next=(workspaceSnapshot.items||[]).find(w=>(assignments[w.workspaceId]||[]).includes(b.label));if(next){await openWorkspace(next.workspaceId)}else{await switchBoard(b);const createdId=(window).__GAEA_BOARD_WS__;if(createdId)mergeAssignments({[createdId]:[b.label]})}if(b.id!=="code")selectPanel(b.id);return}if(!collapsed)toggleSidebar();selectPanel(b.id)}catch(e){console.warn("gaea-sidebar open board failed",e)}};
   const allowedWorkspaceKey=Array.from(allowedWorkspaceIds).sort().join("|");
   const allowedSessionKey=Array.from(allowedSessionIds).sort().join("|");
   react.useLayoutEffect(()=>{
@@ -197,7 +208,7 @@ function GaeaRailWrap(props){
     observer.observe(root,{childList:true,subtree:true});
     return()=>observer.disconnect();
   },[board,boardMode,allowedWorkspaceKey,allowedSessionKey]);
-  const styles=(0,react_jsx_runtime.jsx)("style",{children:"[data-gaea-rail]{background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 78%,transparent),color-mix(in srgb,var(--dsw-alias-bg-base) 82%,transparent));}[data-gaea-rail-item]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item]:active{transform:scale(.96);}[data-gaea-rail-item]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px;}[data-gaea-rail-divider]{height:1px;width:28px;background:var(--dsw-alias-border-l2);margin:5px 0;flex:none;}[data-gaea-board-header]{border-bottom:1px solid var(--dsw-alias-border-l2);background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 38%,transparent),transparent);}[data-gaea-board-header-button]:hover,[data-gaea-new-session]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-new-session]{transition:background-color 140ms ease,transform 140ms ease;}[data-gaea-new-session]:active{transform:scale(.985);}[data-gaea-official-workspace] [class*=_panelList]{display:none!important;}@media (prefers-reduced-motion:reduce){[data-gaea-rail-item],[data-gaea-new-session]{transition:none!important;}}"});
+  const styles=(0,react_jsx_runtime.jsx)("style",{children:"[data-gaea-rail]{background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 78%,transparent),color-mix(in srgb,var(--dsw-alias-bg-base) 82%,transparent));}[data-gaea-rail-item]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item]:active{transform:scale(.96);}[data-gaea-rail-item]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px;}[data-gaea-rail-divider]{height:1px;width:28px;background:var(--dsw-alias-border-l2);margin:5px 0;flex:none;}[data-gaea-board-header]{border-bottom:1px solid var(--dsw-alias-border-l2);background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 38%,transparent),transparent);}[data-gaea-board-header-button]:hover,[data-gaea-new-session]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-new-session]{transition:background-color 140ms ease,transform 140ms ease;}[data-gaea-new-session]:active{transform:scale(.985);}[data-gaea-official-workspace] [class*=_panelList]{display:none!important;}@media (prefers-reduced-motion:reduce){[data-gaea-rail-item],[data-gaea-new-session]{transition:none!important;}}[data-gaea-assign-toggle]:hover,[data-gaea-assign-option]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-assign-option]:hover{color:var(--dsw-alias-label-primary)!important;}[data-gaea-assign-select][aria-expanded=true]{background:var(--dsw-alias-bg-layer-2)!important;box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2);}[data-gaea-assign-toggle][aria-expanded=true]{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);}[data-gaea-assign-panel]::-webkit-scrollbar{width:6px}[data-gaea-assign-panel]::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2);border-radius:3px}"});
   const brand=renderSlot("sidebar.brand.mark",{size:24},{fallback:(0,react_jsx_runtime.jsx)("span",{style:{fontSize:17,fontWeight:700},children:"G"})});
   const rail=(0,react_jsx_runtime.jsxs)("div",{"data-gaea-rail":true,style:{width:56,flexShrink:0,display:"flex",flexDirection:"column",alignItems:"center",padding:"8px 0 10px",gap:1,overflowY:"auto",borderRight:"1px solid var(--dsw-alias-border-l2)",height:"100%",boxSizing:"border-box"},children:[
     (0,react_jsx_runtime.jsx)("button",{type:"button",title:collapsed?"打开侧边栏":"Gaea 首页","aria-label":collapsed?"打开侧边栏":"Gaea 首页",onClick:()=>collapsed?toggleSidebar():selectPanel("gaea-home"),style:{width:40,height:40,margin:"0 auto 5px",display:"flex",alignItems:"center",justifyContent:"center",border:"none",borderRadius:12,background:"transparent",cursor:"pointer",color:"var(--dsw-alias-label-primary)",flexShrink:0},children:brand}),
@@ -229,9 +240,38 @@ function GaeaRailWrap(props){
     renderSlot("sidebar.settings",{wide:true})
   ]});
   if(boardMode==="workspace"){
+    const assignToggle=(0,react_jsx_runtime.jsxs)("button",{type:"button","data-gaea-assign-toggle":true,title:"工作区归属","aria-label":"工作区归属","aria-haspopup":"dialog","aria-expanded":assignOpen?"true":"false",onClick:()=>setAssignOpen(v=>!v),style:{height:26,border:"none",borderRadius:8,display:"flex",alignItems:"center",gap:5,padding:"0 8px",background:assignOpen?"var(--dsw-alias-bg-layer-2)":"transparent",color:"var(--dsw-alias-label-secondary)",fontSize:11.5,fontWeight:600,cursor:"pointer",flex:"none"},children:["归属",unassignedCount>0&&(0,react_jsx_runtime.jsx)("span",{style:{minWidth:15,height:15,padding:"0 4px",borderRadius:999,background:"var(--dsw-alias-state-business-primary)",color:"var(--dsw-alias-label-primary-inverted)",fontSize:10,fontWeight:600,display:"inline-flex",alignItems:"center",justifyContent:"center"},children:unassignedCount})]});
+    const assignPanel=!assignOpen?null:(0,react_jsx_runtime.jsxs)("div",{"data-gaea-assign-panel":true,role:"dialog","aria-label":"工作区归属",style:{position:"absolute",top:"calc(100% + 6px)",right:0,zIndex:80,width:264,maxWidth:"calc(100vw - 96px)",boxSizing:"border-box",background:"var(--dsw-alias-bg-layer-1)",borderRadius:10,boxShadow:"0 10px 30px rgba(0,0,0,.28),inset 0 0 0 .5px var(--dsw-alias-border-l2)",padding:8,display:"flex",flexDirection:"column",gap:6,maxHeight:340,overflowY:"auto"},children:[
+      (0,react_jsx_runtime.jsx)("div",{style:{fontSize:11,fontWeight:650,color:"var(--dsw-alias-label-tertiary)",padding:"0 2px"},children:"把工作空间归入板块（可多板块共用）"}),
+      managedWorkspaces.length===0?(0,react_jsx_runtime.jsx)("div",{style:{fontSize:12,color:"var(--dsw-alias-label-tertiary)",padding:"6px 2px"},children:"暂无可管理的工作区"}):null,
+      managedWorkspaces.map(w=>{
+        const owner=boardsOf(w.workspaceId);
+        return (0,react_jsx_runtime.jsxs)("div",{style:{borderRadius:8,padding:"7px 8px",background:"color-mix(in srgb,var(--dsw-alias-bg-layer-2) 60%,transparent)",display:"flex",flexDirection:"column",gap:6},children:[
+          (0,react_jsx_runtime.jsxs)("div",{style:{display:"flex",alignItems:"center",gap:6,minWidth:0},children:[
+            (0,react_jsx_runtime.jsx)("span",{style:{flex:"1 1 auto",minWidth:0,fontSize:12,fontWeight:600,color:"var(--dsw-alias-label-primary)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"},children:w.title||w.workspaceId}),
+            (0,react_jsx_runtime.jsx)("span",{style:{flex:"none",fontSize:10,padding:"1px 6px",borderRadius:999,color:owner.length?"var(--dsw-alias-label-secondary)":"var(--dsw-alias-label-tertiary)",background:"var(--dsw-alias-bg-layer-2)"},children:owner.length?owner.join("、"):"未归属"})
+          ]}),
+          (0,react_jsx_runtime.jsxs)("div",{ref:rowOpenId===w.workspaceId?rowMenuRef:null,style:{position:"relative",display:"flex"},children:[
+            (0,react_jsx_runtime.jsxs)("button",{type:"button","data-gaea-assign-toggle":true,"data-gaea-assign-select":true,"aria-haspopup":"listbox","aria-expanded":rowOpenId===w.workspaceId?"true":"false",onClick:()=>setRowOpenId(rowOpenId===w.workspaceId?null:w.workspaceId),style:{width:"100%",height:24,border:"none",borderRadius:6,padding:"0 8px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:6,background:"var(--dsw-alias-bg-layer-2)",color:owner.length?"var(--dsw-alias-label-primary)":"var(--dsw-alias-label-tertiary)",fontSize:11,cursor:"pointer"},children:[
+              (0,react_jsx_runtime.jsx)("span",{style:{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"},children:owner.length?owner.join("、"):"选择板块"}),
+              (0,react_jsx_runtime.jsx)("span",{"aria-hidden":"true",style:{display:"inline-flex",flex:"none",transition:"transform 140ms ease",transform:rowOpenId===w.workspaceId?"rotate(180deg)":"none"},children:icon("M6 9l6 6 6-6",12)})
+            ]},"trigger"),
+            rowOpenId===w.workspaceId&&(0,react_jsx_runtime.jsxs)("div",{"data-gaea-assign-menu":true,role:"listbox","aria-multiselectable":"true",style:{position:"absolute",top:"calc(100% + 4px)",left:0,right:0,zIndex:90,background:"var(--dsw-alias-bg-layer-1)",borderRadius:8,boxShadow:"0 8px 24px rgba(0,0,0,.26),inset 0 0 0 .5px var(--dsw-alias-border-l2)",padding:4,display:"flex",flexDirection:"column",gap:2},children:[
+              ASSIGN_BOARDS.map(b=>{const on=owner.includes(b);return (0,react_jsx_runtime.jsxs)("button",{type:"button","data-gaea-assign-option":true,role:"option","aria-selected":on?"true":"false",onClick:()=>{toggleAssignment(w.workspaceId,b)},style:{height:26,border:"none",borderRadius:6,padding:"0 7px",display:"flex",alignItems:"center",gap:7,background:"transparent",color:"var(--dsw-alias-label-primary)",fontSize:11.5,cursor:"pointer",textAlign:"left"},children:[
+                (0,react_jsx_runtime.jsx)("span",{"aria-hidden":"true",style:{width:14,height:14,flex:"none",borderRadius:4,display:"inline-flex",alignItems:"center",justifyContent:"center",background:on?"var(--dsw-alias-state-business-primary)":"transparent",boxShadow:on?"none":"inset 0 0 0 .5px var(--dsw-alias-border-l2)",color:on?"var(--dsw-alias-label-primary-inverted)":"transparent"},children:on?icon("M5 10.5l3 3 6.5-7",11):null}),
+                (0,react_jsx_runtime.jsx)("span",{style:{flex:1},children:b}),
+                on?(0,react_jsx_runtime.jsx)("span",{style:{fontSize:10,color:"var(--dsw-alias-label-tertiary)"},children:"已归属"}):null
+              ]},b)}),
+              owner.length>0?(0,react_jsx_runtime.jsx)("button",{type:"button","data-gaea-assign-option":true,onClick:()=>{clearAssignment(w.workspaceId)},style:{height:24,border:"none",borderRadius:6,padding:"0 7px",display:"flex",alignItems:"center",gap:7,background:"transparent",color:"var(--dsw-alias-label-tertiary)",fontSize:11,cursor:"pointer",textAlign:"left"},children:"全部移除"},"clear"):null
+            ]},"menu")
+          ]},w.workspaceId+":assign")
+        ]},w.workspaceId);
+      })
+    ]});
     const workspaceHeader=(0,react_jsx_runtime.jsxs)("header",{"data-gaea-workspace-board-name":true,style:{height:42,flex:"none",display:"flex",alignItems:"center",gap:8,padding:"0 12px",boxSizing:"border-box",borderBottom:"1px solid var(--dsw-alias-border-l2)",background:"linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 36%,transparent),transparent)"},children:[
       (0,react_jsx_runtime.jsx)("span",{"aria-hidden":"true",style:{display:"inline-flex",color:"var(--dsw-alias-label-primary)"},children:icon(boardMeta.icon,16)}),
-      (0,react_jsx_runtime.jsx)("strong",{style:{fontSize:13.5,fontWeight:650,letterSpacing:"-.01em",color:"var(--dsw-alias-label-primary)"},children:board})
+      (0,react_jsx_runtime.jsx)("strong",{style:{fontSize:13.5,fontWeight:650,letterSpacing:"-.01em",color:"var(--dsw-alias-label-primary)"},children:board}),
+      !boardMeta.fixedWorkspace&&(0,react_jsx_runtime.jsxs)("div",{ref:assignPanelRef,style:{position:"relative",marginLeft:"auto",flex:"none",display:"flex"},children:[assignToggle,assignPanel]})
     ]});
     const baseRenderSlot=props.renderSlot||(()=>null);
     const officialRenderSlot=(key,owner,opts)=>key==="sidebar.settings"?null:baseRenderSlot(key,owner,opts);

@@ -1,5 +1,27 @@
 # Gaea V5 进度记录
 
+## 2026-12-12 V5.0.1：工作区归属面板（多板块共用）
+
+### 已落地
+
+- 板块工作区表头新增“归属”控件（聊天固定板块不显示），弹出面板集中管理所有工作空间的板块归属。
+- 归属模型从 `workspaceId -> 板块`（单选）升级为 `workspaceId -> 板块数组`（多选）：方案与造价等工作空间可同时归入多个板块。
+- 存储键仍为 `localStorage['gaea.board-workspaces.v1']`，格式 `{version:2, assignments:{id:[板块,...]}}`；读取兼容 v1 单板块字符串并自动升级。
+- 面板交互（按用户要求从平铺 pill 改为下拉多选）：每行一个下拉触发按钮，显示当前归属板块（顿号联排，未归属显示“选择板块”）；点开为 listbox 多选菜单（勾选框 + “已归属”标记），勾选后菜单保持打开可连续勾选，菜单尾有“全部移除”；表头按钮带未归属计数徽标。
+- 自动归属规则同步收紧：仅在目标工作空间尚无任何板块归属时才自动写入（标题种子、新建工作空间、活动会话三处），不再覆盖手工多选归属。
+- 工作空间树过滤改为 `.includes(board)`，多板块归属的工作空间在所有归属板块的工作区列均可见。
+
+### 构建与验证
+
+- `node --check scripts/fork-sidebar.mjs`、`node plugins/gaea-sidebar/build.mjs`、`node --check plugins/gaea-sidebar/lib/client.js`、`node scripts/check-patch-yaml.mjs` 通过。
+- v1→v2 迁移逻辑单测通过：字符串→数组、数组直通、非法值丢弃、空数据返回 `{}`。
+- 实机证据（V5 web 3094，内置浏览器）：编程板块表头「归属」打开面板；每行下拉触发按钮正常（造价行显示“造价、方案”）；listbox 勾选「编程」后触发按钮实时变为“编程、造价、方案”，菜单保持打开；localStorage 落盘 `{version:2, assignments:{...["造价","方案","编程"]}}`；编程板块工作区树即时出现「造价」行；点击面板外部整个面板与下拉一并关闭。v1 数据升级后已有归属（编程/方案/文学/聊天）无损。
+
+### 关键文件
+
+- `scripts\fork-sidebar.mjs`（`GaeaRailWrap` 模板：`__gaeaLoadAssignments` / `__gaeaSaveAssignments` / `toggleAssignment` / `boardsOf` / 归属面板）
+- `plugins\gaea-sidebar\lib\client.js`（构建产物）
+
 ## 2026-12-12 V5.0.1：左侧导航与工作空间
 
 ### 主工作区迁移
