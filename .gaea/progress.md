@@ -205,3 +205,21 @@
 - **插件描述统一**：自建 9 插件 package.json 描述统一「Gaea 自建：…」前缀（原中英混排+过期里程碑注记分不清）；造价预设描述更新至 M2.3 口径；生成器模板同步。
 - 插曲：批量正则修正 children 时把文件打坏（children: 双写+残尾）——整文件重写收敛，教训：jsx 调用不做正则手术。
 
+
+## 2026-12-12 M2 收官：板块=预设树行入口 + 会话中心标签 + 描述统一（05708f8 / e575f00）
+
+- **树行入口修复**：工作区树行「在<板块>中新建会话」此前走 uw.createInWorkspace（全局默认预设）——首次尝试运行时包装 uw 方法，误伤框架 openWorkspace 内部的空白会话准备（网关 boundary 报错），撤掉；改为 GaeaRailWrap 捕获阶段拦截该按钮的用户点击（仅带 preset 板块生效），调 createPresetIn(wid, preset) 按板块预设建档。实机验证：造价树行新建 → composer 显示造价。老会话自带预设不追溯改写（DSH 会话语义）。
+- **会话中心「造价数据库」标签**：官方会话视图扩展点 = `conversation.view` 插槽（id/order/label/组件；轨迹插件同款挂法，编队亦此）——gaea-cost 注册 id=cost-db/order=35，组件复用 CostPanel。实机：造价板块开会话 → 标签条 对话/轨迹/上下文/编队/造价数据库 → 点击激活，面板渲染 9 真实项目。
+- **面板 jsx 修复**：面板代码 26 处 `jsx(type, props, children)` 把 children 传进 key 位（自动运行时第三参=key），项目列表渲染成空节点——整文件重写为 children 入 props。教训入册：**手写 jsx() 一律 children 放 props；禁止对代码文件做正则批量手术**（本次正则修正两次打坏文件）。
+- **插件描述统一**：自建 9 插件 package.json 描述统一「Gaea 自建：…」前缀；造价预设描述更新至 M2.3 口径；生成器模板同步（注意：gen-board-shells.mjs 重跑会覆盖 gaea-cost 真面板——已过时勿再跑）。
+- 提交链：5884691 → eb69bcb → 4efc46d → 8d30a32 → e322303 → 6b48bda → 05708f8 → e575f00（+阶段边界 f768ddc）。
+
+## M3 方案板块打法蓝本（下会话参照，照 M2 已验证模式执行）
+
+1. **板块=预设**：Fork-7 已覆盖表头按钮+树行入口——只需 BOARD_META 方案加 `preset:"proposal"`；proposal 预设本体（persona=V4 `officeProposalSystemPromptDefault` 迁移 + 工具面说明）仿 preset-cost。
+2. **旁车工具**：方案族工具（longdoc_manifest/build/verify、proposal_search/read/save、schedule_get/apply/analyze、diagram_gen/chart_gen/site_plan/image_gen）从 V4 对应文件照 costlib 模式拷入 sidecar 新子包（拷贝+重接线+confirm 闸双组）。
+3. **绑模型**：preset-model bindings 加 proposal 行；check-patch-yaml 断言同步。
+4. **会话中心标签**：conversation.view 注册「方案库」标签（面板组件经 gaea-proposal 暴露）。
+5. **真面板**：三层模式（旁车 -http 面 + 宿主路由代理 + 面板 UI），仿 gaea-cost。
+6. **V4 资产**：方案库数据与 proposal_* 引擎在 C:\AI\wubigrok（探索记录见 progress 2026-12-12 M2.1 探索条目与系统性规划 §3.12）。
+7. **纪律**：persona 描述 stale 即更新；描述统一「Gaea 自建」前缀；jsx children 放 props；不做正则手术。
