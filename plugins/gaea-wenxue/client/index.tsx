@@ -40,6 +40,36 @@ function Btn({ onClick, children }) {
 
 function orDash(v) { return v ? v : '—' }
 
+// useCurrentBook 绑定当前小说工作区：优先当前会话（sessionId / 主视图保留会话）
+// 的 cwd 末段（书=工作区目录名），回退 fork 全局当前工作区名（__GAEA_BOARD_WS_NAME__）。
+function useCurrentBook(sessionId, useSessions) {
+  const [book, setBook] = useState(() => (typeof window !== 'undefined' && window.__GAEA_BOARD_WS_NAME__) || '')
+  const cwd = typeof useSessions === 'function'
+    ? useSessions((state) => {
+        let row
+        if (sessionId !== undefined && state.byId && state.byId[sessionId]) row = state.byId[sessionId]
+        if (!row && state.ids) {
+          for (const id of state.ids) {
+            const cand = state.byId[id]
+            if (cand && cand.retainedBy && cand.retainedBy.mainView) { row = cand; break }
+          }
+        }
+        return row ? String(row.cwd || '') : ''
+      })
+    : ''
+  useEffect(() => {
+    let name = ''
+    if (cwd) {
+      const segs = cwd.replace(/[\\/]+$/, '').split(/[\\/]/)
+      name = segs[segs.length - 1] || ''
+    } else if (typeof window !== 'undefined' && window.__GAEA_BOARD_WS_NAME__) {
+      name = window.__GAEA_BOARD_WS_NAME__
+    }
+    setBook(name)
+  }, [cwd])
+  return book
+}
+
 // ── 书架 ─────────────────────────────────────────────────────────────
 
 function ShelfTab({ onPickBook }) {
@@ -151,9 +181,8 @@ function BookCardsSection({ book }) {
   ] })
 }
 
-function CharactersTab() {
+function CharactersTab({ book }) {
   const [section, setSection] = useState('gaea')
-  const [book, setBook] = useState('')
   const [detailId, setDetailId] = useState(null)
   const subBtn = (k, label) => jsx('button', {
     style: { ...btn, background: section === k ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-bg-layer-2)', color: section === k ? 'var(--dsw-alias-label-primary-inverted)' : 'var(--dsw-alias-label-primary)', border: 'none' },
@@ -165,10 +194,7 @@ function CharactersTab() {
     jsxs('div', { style: { ...rowLine, flexWrap: 'wrap' }, children: [
       subBtn('gaea', 'Gaea 库（共用）'),
       subBtn('book', '本书角色卡（单向）'),
-      section === 'book' ? jsxs('div', { style: { ...rowLine, flex: 1, minWidth: 200 }, children: [
-        jsx('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)', flex: 'none' }, children: '书' }),
-        jsx('input', { style: input, placeholder: '书名（书库根子目录）', value: book, onChange: (e) => setBook(e.target.value.trim()) }),
-      ] }) : null,
+      section === 'book' ? jsx('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-tertiary)', flex: 'none' }, children: `书：${book || '（未绑定——顶部下拉选择）'}` }) : null,
     ] }),
     section === 'gaea' && jsx(GaeaLibSection, { onOpen: setDetailId }),
     section === 'book' && jsx(BookCardsSection, { book }),
@@ -262,9 +288,23 @@ function LogTab() {
 
 // ── 主面板 ───────────────────────────────────────────────────────────
 
-function WenxuePanel() {
-  const [tab, setTab] = useState('shelf')
-  const [book, setBook] = useState('')
+function WenxuePanel(props) {
+  const [tab, setTab] = useState('read')
+  const [bookOverride, setBookOverride] = useState(null)
+  const [books, setBooks] = useState([])
+  const autoBook = useCurrentBook(props && props.sessionId, props && props.useSessions)
+  const book = bookOverride !== null ? bookOverride : autoBook
+  useEffect(() => { api('/shelf').then((j) => setBooks(j.books || [])).catch(() => {}) }, [])
+  const selectBook = jsx('select', {
+    style: { ...btn, maxWidth: 160, fontSize: 12 },
+    value: book,
+    onChange: (e) => setBookOverride(e.target.value),
+    children: [
+      jsx('option', { value: '', disabled: !autoBook, children: autoBook ? '跟随当前工作区' : '（无绑定——打开书工作区后自动跟随）' }),
+      books.map((bk) => jsx('option', { value: bk.name, children: bk.name }, bk.name)),
+      autoBook && !books.some((bk) => bk.name === autoBook) ? jsx('option', { value: autoBook, children: autoBook + '（当前工作区）' }) : null,
+    ],
+  })
   const tabBtn = (k, label) => jsx('button', {
     style: { ...btn, background: tab === k ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-bg-layer-2)', color: tab === k ? 'var(--dsw-alias-label-primary-inverted)' : 'var(--dsw-alias-label-primary)', border: 'none' },
     onClick: () => setTab(k),
@@ -282,11 +322,12 @@ function WenxuePanel() {
           tabBtn('read', '阅读'),
           tabBtn('logs', '日志'),
         ] }),
-        (tab === 'settings' || tab === 'read') && jsxs('div', { style: rowLine, children: [
+        jsxs('div', { style: { ...rowLine, flexWrap: 'wrap' }, children: [
           jsx('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)', flex: 'none' }, children: '当前书' }),
-          jsx('input', { style: input, placeholder: '书名（书库根子目录，如 孺子帝）；也可在书架点选', value: book, onChange: (e) => setBook(e.target.value.trim()) }),
+          selectBook,
+          jsx('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' }, children: book ? '' : '打开书工作区后自动跟随' }),
         ] }),
-        tab === 'shelf' && jsx(ShelfTab, { onPickBook: (name) => { setBook(name); setTab('read') } }),
+        tab === 'shelf' && jsx(ShelfTab, { onPickBook: (name) => { setBookOverride(name); setTab('read') } }),
         tab === 'characters' && jsx(CharactersTab, {}),
         tab === 'settings' && jsx(SettingsTab, { book }),
         tab === 'read' && jsx(ReadTab, { book }),

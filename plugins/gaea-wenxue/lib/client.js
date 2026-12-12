@@ -74,6 +74,34 @@ function Btn({ onClick, children }) {
 function orDash(v) {
   return v ? v : "\u2014";
 }
+function useCurrentBook(sessionId, useSessions) {
+  const [book, setBook] = (0, import_react.useState)(() => typeof window !== "undefined" && window.__GAEA_BOARD_WS_NAME__ || "");
+  const cwd = typeof useSessions === "function" ? useSessions((state) => {
+    let row;
+    if (sessionId !== void 0 && state.byId && state.byId[sessionId]) row = state.byId[sessionId];
+    if (!row && state.ids) {
+      for (const id of state.ids) {
+        const cand = state.byId[id];
+        if (cand && cand.retainedBy && cand.retainedBy.mainView) {
+          row = cand;
+          break;
+        }
+      }
+    }
+    return row ? String(row.cwd || "") : "";
+  }) : "";
+  (0, import_react.useEffect)(() => {
+    let name = "";
+    if (cwd) {
+      const segs = cwd.replace(/[\\/]+$/, "").split(/[\\/]/);
+      name = segs[segs.length - 1] || "";
+    } else if (typeof window !== "undefined" && window.__GAEA_BOARD_WS_NAME__) {
+      name = window.__GAEA_BOARD_WS_NAME__;
+    }
+    setBook(name);
+  }, [cwd]);
+  return book;
+}
 function ShelfTab({ onPickBook }) {
   const [books, setBooks] = (0, import_react.useState)(null);
   const [root, setRoot] = (0, import_react.useState)("");
@@ -205,9 +233,8 @@ function BookCardsSection({ book }) {
     ] })
   ] });
 }
-function CharactersTab() {
+function CharactersTab({ book }) {
   const [section, setSection] = (0, import_react.useState)("gaea");
-  const [book, setBook] = (0, import_react.useState)("");
   const [detailId, setDetailId] = (0, import_react.useState)(null);
   const subBtn = (k, label) => (0, import_jsx_runtime.jsx)("button", {
     style: { ...btn, background: section === k ? "var(--dsw-alias-state-business-primary)" : "var(--dsw-alias-bg-layer-2)", color: section === k ? "var(--dsw-alias-label-primary-inverted)" : "var(--dsw-alias-label-primary)", border: "none" },
@@ -222,10 +249,7 @@ function CharactersTab() {
     (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, flexWrap: "wrap" }, children: [
       subBtn("gaea", "Gaea \u5E93\uFF08\u5171\u7528\uFF09"),
       subBtn("book", "\u672C\u4E66\u89D2\u8272\u5361\uFF08\u5355\u5411\uFF09"),
-      section === "book" ? (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, flex: 1, minWidth: 200 }, children: [
-        (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)", flex: "none" }, children: "\u4E66" }),
-        (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u4E66\u540D\uFF08\u4E66\u5E93\u6839\u5B50\u76EE\u5F55\uFF09", value: book, onChange: (e) => setBook(e.target.value.trim()) })
-      ] }) : null
+      section === "book" ? (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11.5, color: "var(--dsw-alias-label-tertiary)", flex: "none" }, children: `\u4E66\uFF1A${book || "\uFF08\u672A\u7ED1\u5B9A\u2014\u2014\u9876\u90E8\u4E0B\u62C9\u9009\u62E9\uFF09"}` }) : null
     ] }),
     section === "gaea" && (0, import_jsx_runtime.jsx)(GaeaLibSection, { onOpen: setDetailId }),
     section === "book" && (0, import_jsx_runtime.jsx)(BookCardsSection, { book })
@@ -339,9 +363,26 @@ function LogTab() {
     err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
   ] });
 }
-function WenxuePanel() {
-  const [tab, setTab] = (0, import_react.useState)("shelf");
-  const [book, setBook] = (0, import_react.useState)("");
+function WenxuePanel(props) {
+  const [tab, setTab] = (0, import_react.useState)("read");
+  const [bookOverride, setBookOverride] = (0, import_react.useState)(null);
+  const [books, setBooks] = (0, import_react.useState)([]);
+  const autoBook = useCurrentBook(props && props.sessionId, props && props.useSessions);
+  const book = bookOverride !== null ? bookOverride : autoBook;
+  (0, import_react.useEffect)(() => {
+    api("/shelf").then((j) => setBooks(j.books || [])).catch(() => {
+    });
+  }, []);
+  const selectBook = (0, import_jsx_runtime.jsx)("select", {
+    style: { ...btn, maxWidth: 160, fontSize: 12 },
+    value: book,
+    onChange: (e) => setBookOverride(e.target.value),
+    children: [
+      (0, import_jsx_runtime.jsx)("option", { value: "", disabled: !autoBook, children: autoBook ? "\u8DDF\u968F\u5F53\u524D\u5DE5\u4F5C\u533A" : "\uFF08\u65E0\u7ED1\u5B9A\u2014\u2014\u6253\u5F00\u4E66\u5DE5\u4F5C\u533A\u540E\u81EA\u52A8\u8DDF\u968F\uFF09" }),
+      books.map((bk) => (0, import_jsx_runtime.jsx)("option", { value: bk.name, children: bk.name }, bk.name)),
+      autoBook && !books.some((bk) => bk.name === autoBook) ? (0, import_jsx_runtime.jsx)("option", { value: autoBook, children: autoBook + "\uFF08\u5F53\u524D\u5DE5\u4F5C\u533A\uFF09" }) : null
+    ]
+  });
   const tabBtn = (k, label) => (0, import_jsx_runtime.jsx)("button", {
     style: { ...btn, background: tab === k ? "var(--dsw-alias-state-business-primary)" : "var(--dsw-alias-bg-layer-2)", color: tab === k ? "var(--dsw-alias-label-primary-inverted)" : "var(--dsw-alias-label-primary)", border: "none" },
     onClick: () => setTab(k),
@@ -359,12 +400,13 @@ function WenxuePanel() {
           tabBtn("read", "\u9605\u8BFB"),
           tabBtn("logs", "\u65E5\u5FD7")
         ] }),
-        (tab === "settings" || tab === "read") && (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
+        (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, flexWrap: "wrap" }, children: [
           (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)", flex: "none" }, children: "\u5F53\u524D\u4E66" }),
-          (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u4E66\u540D\uFF08\u4E66\u5E93\u6839\u5B50\u76EE\u5F55\uFF0C\u5982 \u5B7A\u5B50\u5E1D\uFF09\uFF1B\u4E5F\u53EF\u5728\u4E66\u67B6\u70B9\u9009", value: book, onChange: (e) => setBook(e.target.value.trim()) })
+          selectBook,
+          (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: book ? "" : "\u6253\u5F00\u4E66\u5DE5\u4F5C\u533A\u540E\u81EA\u52A8\u8DDF\u968F" })
         ] }),
         tab === "shelf" && (0, import_jsx_runtime.jsx)(ShelfTab, { onPickBook: (name) => {
-          setBook(name);
+          setBookOverride(name);
           setTab("read");
         } }),
         tab === "characters" && (0, import_jsx_runtime.jsx)(CharactersTab, {}),
