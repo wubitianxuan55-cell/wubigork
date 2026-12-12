@@ -72,6 +72,13 @@ func Hash(v any) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// SummaryLimit 单条摘要/载荷上限（V4 evidence.SummaryLimit 同口径 8KB）：
+// 超限的载荷不随卡落盘（宁漏勿误，避免截断 JSON 被误读）。
+const SummaryLimit = 8 * 1024
+
+// Actor 返回记录器的写入来源标识。
+func (r *Recorder) Actor() string { return r.actor }
+
 // Baseline 把 before 快照落盘（.gaea/work/rollback/），返回文件路径。
 func (r *Recorder) Baseline(target string, before any) (string, error) {
 	dir := filepath.Join(r.workRoot, ".gaea", "work", "rollback")

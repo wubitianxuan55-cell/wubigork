@@ -226,7 +226,7 @@ func (t LibraryTool) importStatus(p costLibraryArgs) (string, error) {
 		// 比对，程序化确认「提交的都进了暂存区」，不必靠回执里的抽样清单。
 		abs, rerr := clResolveWithin(t.workRoot, want)
 		if rerr != nil {
-			return "", fmt.Errorf("export 必须是工作区相对路径（拒 .. 穿越）：%s", want)
+			return "", fmt.Errorf("export 解析失败（建议给绝对路径）：%s", want)
 		}
 		data, merr := json.MarshalIndent(map[string]any{"resources": rs, "quotas": qs, "bills": bs}, "", " ")
 		if merr != nil {

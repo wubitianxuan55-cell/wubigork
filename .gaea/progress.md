@@ -1,8 +1,29 @@
 # Gaea V5 进度记录
 
-## 2026-12-12 M2.4/M2.6/M2.5：读图轻形态 + 证据卡回滚 + 造价库真面板（M2 冲刺，三项拍板）
+## 2026-12-12 M2.7：xlsx 三件套移植（第 1 道门恢复原样）
 
-> 用户拍板：cad_ask 用轻形态；M2.5 面板**含编辑**；M2.6 证据卡旁车内置精简版。
+### 已落地
+
+- **vendored `internal/xlsxedit`**（8 文件+内嵌 recalc.py，V4 办公编辑引擎：LibreOffice 重算链/公式审计/操作集应用/结构体检）+ `internal/proc`（727 行，Windows 子进程隐藏/环境/终止）。
+- **`internal/officetools` 三工具**：xlsx_apply（二十余类操作集：set_value/set_formula/clone_rows 块克隆/clear_where 等——样表填表主口，基线快照+证据卡先于落盘）、xlsx_recalc（LibreOffice 无头重算+交付门审计+结构对账）、xlsx_audit（错误值/自引用/未重算/版面确定性检查+文件指纹）。逐字移植；路径解析统一 P1-① 口径（绝对直通/相对锚 workRoot）；无 confirm 拒写（V4 同语义：文件操作可恢复——基线+证据卡在先）。
+- **persona 升 M2.7**：八工具（xlsx_apply 样表填表主口/xlsx_recalc 第 1 道门恢复原样/xlsx_audit）；工作流步骤 3/4 改写（xlsx_apply 填表、两道门恢复 xlsx_recalc→import_project）；技能 V5 注记更新（xlsx 三件套移入已开通，office_edit/format_convert/move_file 保持未开通）；check 断言同步。
+
+### 验证（真实测算簿）
+
+- **第 1 道门**：exports 版葫芦岛测算簿 xlsx_recalc → **1293 公式 0 错误，达到交付门**；结构对账一致；20 个空结果槽位公式如实归类不阻塞。
+- **xlsx_apply**：真实工作簿副本 set_value 1 操作成功落盘+证据卡。
+- **xlsx_audit**：全簿审计（版面无告警）。
+- **第 2 道门**：import_project dry_run 演练通过（落库口径/入库红线回执完整）——副本已删，生产库零写入。
+- 工具面 8 个：cost_project/apply/audit/cost_library/cad_ask/xlsx_apply/xlsx_recalc/xlsx_audit。
+
+### 已知边界
+
+- recalc 依赖本机 python + LibreOffice（本机均在）；部署机缺则 ErrRecalcUnavailable 如实报错（提示词已含指引）。
+- xlsxpreview 预览不迁（MCP 口不消费）；xlsx_profile/PlanEdit（AI 规划）不迁——模型自己规划操作集。
+- office_edit/format_convert/move_file 仍未开通（办公栈 M5+）。
+- 教训：V4 工具 schema 的 `+` 拼接写法在 raw string 里是非法 JSON——移植时合并为连续字符串（xlsx_apply 首次注册 panic 即此因）。
+
+## 2026-12-12 M2.4/M2.6/M2.5：读图轻形态 + 证据卡回滚 + 造价库真面板（M2 冲刺，三项拍板）
 
 ### M2.4 cad_ask 轻形态（8d30a32）
 
@@ -242,3 +263,41 @@
 - **全口埋点**：MCP 五工具注册包装（计时+action 提取）；HTTP 面中间件（方法+路径/耗时/状态码，/api/logs 自身不落避免自激）。
 - **查询**：`GET /api/logs?tool=&transport=&limit=`（新→旧，limit≤1000）；面板「日志」页签（过滤框+列表：时间/成败/来源·工具·动作/耗时/错误）。
 - 实证：HTTP 请求落卡 + /api/logs 返回 + 面板页签渲染记录。浏览器实测通过。
+
+## 2026-12-12 复检报告修复（第二轮）：4 修确认 + 残项收尾
+
+> 用户在真实工作区跑了第二轮复检：P1-②/P3-①/P3-②①/P3-②② 四项确认已修；P1-① 绝对路径已通（阻断解除）；P2-② cad_ask 可用（DXF 解析/图层线长/PDF 拒绝均实测）。本轮收掉剩余根因与措辞陷阱。
+
+- **相对路径措辞统一（P1-① 收尾）**：schema 八处参数契约 + import_status export 报错 + persona 路径口径，统一改为「**建议一律给绝对路径**（会话工作区直接可用）；相对路径按旁车服务目录解析、容易落错位置，不要用」。实证：WORKDIR 指向会话工作区时相对路径正确落位；绝对路径直写 ✓。
+- **cad_ask 渲染防覆盖**：渲染目录改为每次调用独立子目录 `.gaea/work/cad/<图名>-<时间戳>/`（复检 §三-2：此前多图共用 sheet-1.png 相互覆盖）。
+- **技能 V5 注记**：四个 SKILL.md 头部加运行环境映射（read_file→read、xlsx_recalc/xlsx_apply/xlsx_audit/office_edit/format_convert/move_file 未开通、第 1 道门降级口径、落盘用绝对路径）——技能正文按桌面端撰写导致的工具面错配（复检 §四）就此标清。
+- **样表说明书资产同注记**：`成本测算表-使用说明书.md`（go:embed 资产）头部加 V5 注记；template 回执「交付两道门」措辞改 V5 会话版（重算降级+对账兜底）；「下一步」不再引用 read_file。
+- **误落盘清理**：C:\AI\Gaea\测试输出\（首轮+复检误落 5 文件）与 C:\AI\Gaea\.gaea\work\cad\sheet-1.png 已删。
+- 教训补记：check 脚本 stderr 曾被吞，断言静默失效——已修（校验输出不吞 stderr，记忆在册）。
+
+## 2026-12-12 M2.7：xlsx 三件套移植（第 1 道门恢复原样）
+
+### 已落地
+
+- **vendored `internal/xlsxedit`**（8 文件+内嵌 recalc.py，V4 办公编辑引擎：LibreOffice 重算链/公式审计/操作集应用/结构体检）+ `internal/proc`（727 行，Windows 子进程隐藏/环境/终止）。
+- **`internal/officetools` 三工具**：xlsx_apply（二十余类操作集：set_value/set_formula/clone_rows 块克隆/clear_where 等——样表填表主口，基线快照+证据卡先于落盘）、xlsx_recalc（LibreOffice 无头重算+交付门审计+结构对账）、xlsx_audit（错误值/自引用/未重算/版面确定性检查+文件指纹）。逐字移植；路径解析统一 P1-① 口径（绝对直通/相对锚 workRoot）；无 confirm 拒写（V4 同语义：文件操作可恢复——基线+证据卡在先）。
+- **persona 升 M2.7**：八工具（xlsx_apply 样表填表主口/xlsx_recalc 第 1 道门恢复原样/xlsx_audit）；工作流步骤 3/4 改写（xlsx_apply 填表、两道门恢复 xlsx_recalc→import_project）；技能 V5 注记更新（xlsx 三件套移入已开通，office_edit/format_convert/move_file 保持未开通）；check 断言同步。
+
+### 验证
+
+- **第 1 道门**：真实 exports 测算簿（葫芦岛设备获取成本测算）xlsx_recalc → **1293 公式 0 错误，达到交付门**；结构对账一致；20 个空结果槽位公式如实归类不阻塞。
+- **xlsx_apply**：真实工作簿副本 set_value 1 操作成功落盘+证据卡。
+- **xlsx_audit**：全簿审计（版面无告警）。
+- **第 2 道门**：import_project dry_run 演练通过（落库口径/入库红线回执完整）——副本已删，生产库零写入。
+- 工具面 8 个：cost_project/apply/audit/cost_library/cad_ask/xlsx_apply/xlsx_recalc/xlsx_audit。
+
+### 已知边界
+
+- recalc 依赖本机 python + LibreOffice（本机均在）；部署机缺则 ErrRecalcUnavailable 如实报错（提示词已含指引）。
+- xlsxpreview 预览不迁（MCP 口不消费）；xlsx_profile/PlanEdit（AI 规划）不迁——模型自己规划操作集。
+- office_edit/format_convert/move_file 仍未开通（办公栈 M5+）。
+
+## 2026-12-12 会话中心「造价数据库」标签 + 插件描述统一（用户需求）
+__zcode_status=$?
+if [ "$__zcode_status" -eq 0 ]; then pwd -P > '/c/Users/wubi/AppData/Local/Temp/zcode-c18ea321-f2a0-4839-9bf3-deddffa7ddc8-cwd'; fi
+exit "$__zcode_status"

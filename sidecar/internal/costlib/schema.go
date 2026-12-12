@@ -26,8 +26,8 @@ const clSchemaCoreA = `{
 "properties":{
   "action":{"type":"string","enum":["import_open","import_add","import_status","import_check","import_commit","import_discard","import_project","compare_bills","save_quota","delete_quota","save_resource","delete_resource","set_price","bulk_price","delete_items","delete_project","flywheel","dedupe","merge_quota","health","measure","measure_add","classify","borrow_quota","dims","dict","dict_add","dict_update","dict_delete","template","bill_template","quota_history","help"],"description":"动作名。录入资料 import_open → import_add → import_check → import_commit（import_status 回读暂存区）；三级树表测算簿走 import_project。import_add 的行字段契约随 import_open 回执发放，classify 的随 dims 回执。template 复制测算样表到工作区；health/dims/measure 只读；字典查看 dict，增改删 dict_add/dict_update/dict_delete"},
   "dry_run":{"type":"boolean","description":"演练：校验、匹配、统计照做，但不写库、不弹确认"},
-  "path":{"type":"string","description":"工作簿路径（import_project / compare_bills 必填，.xlsx，综合单价表须是三级树表、其余表参考；template 可选=模版落盘路径，工作区相对，缺省 .gaea/exports）"},
-  "baseline":{"type":"string","description":"compare_bills：基准清单表路径（.xlsx / .csv，工作区相对）。一行一条清单，表头含 编码 / 名称 / 单位 / 工程量，可带 综合单价 / 合价 / 项目特征"},
+  "path":{"type":"string","description":"工作簿路径（import_project / compare_bills 必填，.xlsx，综合单价表须是三级树表、其余表参考；template 可选=模版落盘路径（**建议给绝对路径**；相对路径按旁车服务目录解析），缺省 .gaea/exports）"},
+  "baseline":{"type":"string","description":"compare_bills：基准清单表路径（.xlsx / .csv，**建议绝对路径**）。一行一条清单，表头含 编码 / 名称 / 单位 / 工程量，可带 综合单价 / 合价 / 项目特征"},
   "kind":{"type":"string","enum":["specialty","region","category","alias"],"description":"字典类别（dict_add/dict_update/dict_delete 用）：specialty=专业 / region=地区 / category=工料机分类 / alias=检索别名"},
   "name":{"type":"string","description":"字典项名称（dict_* 用；分类=完整路径，如 材料/土建材料/钢材）；bill_template 用它给清单名称"},
   "rename":{"type":"string","description":"dict_update：改成什么名字"},
@@ -154,7 +154,7 @@ const clClassifySchema = `  "classify":{"type":"object","description":"批量整
       "period":{"type":"string","description":"现行价的期数 YYYY-MM（只能给还没有期的）"}
     }}}
   }},
-  "classify_file":{"type":"string","description":"classify 的 JSON 文件（工作区相对，如 .gaea/work/plan.json）——顶层参数，与 rules / classify 并列、不在 classify 对象里，三者只给一个（都给以 classify 对象为准）。文件是对象，顶层键 projects / bills / quotas / resources 各给条目数组，字段同 classify，由脚本生成、不经你转录；单组 ≤2000 条。不要把成百条条目内联进 classify"},
+  "classify_file":{"type":"string","description":"classify 的 JSON 文件（**建议绝对路径**，如 .gaea/work/plan.json）——顶层参数，与 rules / classify 并列、不在 classify 对象里，三者只给一个（都给以 classify 对象为准）。文件是对象，顶层键 projects / bills / quotas / resources 各给条目数组，字段同 classify，由脚本生成、不经你转录；单组 ≤2000 条。不要把成百条条目内联进 classify"},
 `
 
 // clSchemaCoreB 常驻参数后段（借鉴生成、样表出口）。
@@ -164,7 +164,7 @@ const clSchemaCoreB = `  "from_code":{"type":"string","description":"源定额�
   "measure":{"type":"object","description":"measure_add 的新建计量项目对象（顶层参数，别嵌进 quota/classify）：name 名称（必填）、unit 单位（必填，不能是「项」）、features 特征、rule 计算规则、work 工作内容、parent 拆自的国标措施码。先 action=measure 查表，确认确实没有再新建","properties":{
     "name":{"type":"string"},"unit":{"type":"string"},"features":{"type":"string"},"rule":{"type":"string"},"work":{"type":"string"},"parent":{"type":"string"}
   }},
-  "template":{"type":"object","description":"样表出口参数（action=template）：name 文件名（缺省 成本测算模版）、path 落盘路径（工作区相对，缺省 .gaea/exports）。版式、口径、工料机预填都由你在样表上完成","properties":{
+  "template":{"type":"object","description":"样表出口参数（action=template）：name 文件名（缺省 成本测算模版）、path 落盘路径（**建议绝对路径**；相对按服务目录解析），缺省 .gaea/exports。版式、口径、工料机预填都由你在样表上完成","properties":{
     "name":{"type":"string"},"path":{"type":"string"}
   }},
 `
@@ -177,12 +177,12 @@ const clClassifyStub = `  "classify":{"type":"object","description":"批量整�
 // clImportHeadSchema 导入会话与口径（import_open / import_commit 等的常驻参数）。
 const clImportHeadSchema = `
   "import_id":{"type":"string","description":"导入会话 id（import_open 返回；import_add / import_status / import_check / import_commit / import_discard 必填）"},
-  "resources_file":{"type":"string","description":"import_add：工料机行的 JSON 文件（工作区相对；字段同 resources，[{…}] 或 {\"resources\":[…]}，≤2000 行）——由脚本从资料生成，不经你转录"},
+  "resources_file":{"type":"string","description":"import_add：工料机行的 JSON 文件（**建议绝对路径**；字段同 resources，[{…}] 或 {\"resources\":[…]}，≤2000 行）——由脚本从资料生成，不经你转录"},
   "quotas_file":{"type":"string","description":"import_add：定额行的 JSON 文件（同 resources_file）"},
   "bills_file":{"type":"string","description":"import_add：清单行的 JSON 文件（同 resources_file）"},
-  "export":{"type":"string","description":"import_status：把暂存区导出成 JSON 的工作区路径（与载荷文件比对自校验）"},
+  "export":{"type":"string","description":"import_status：把暂存区导出成 JSON 的路径（**建议绝对路径**；与载荷文件比对自校验）"},
   "summary":{"type":"boolean","description":"dims：true=只给字典/分布/待整理计数，不带明细抽样（大库盘点先看总量，要明细再不带 summary 拉一次）"},
-  "source":{"type":"string","description":"import_open：资料路径（工作区内）。只用来回读核对提交的数与文字，不解析它的结构；xlsx / csv 支持，其他格式无法回读"},
+  "source":{"type":"string","description":"import_open：资料路径（**建议绝对路径**；相对按服务目录解析）。只用来回读核对提交的数与文字，不解析它的结构；xlsx / csv 支持，其他格式无法回读"},
   "project":{"type":"object","description":"import_open：项目口径与封面（只导工料机 / 定额可以不给）。专业、地区是字典值，计价期 YYYY-MM","properties":{
     "name":{"type":"string","description":"项目名（要提交清单行就必须给）"},
     "file_name":{"type":"string","description":"资料文件名"},

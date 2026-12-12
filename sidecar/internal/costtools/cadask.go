@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"gaea-sidecar/internal/cad"
 	"gaea-sidecar/internal/workcost"
@@ -150,12 +151,14 @@ func (t *CadAskTool) Execute(_ context.Context, args json.RawMessage) (string, e
 		}
 	}
 
-	// 渲染：全部或指定图框 → .gaea/work/cad/。
+	// 渲染：全部或指定图框 → .gaea/work/cad/<图名>-<时间戳>/（每次调用独立子目录，
+	// 防多图/多次调用同名覆盖——复检报告 §三-2）。
 	width := p.Width
 	if width <= 0 {
 		width = 3000
 	}
-	outDir := filepath.Join(t.workRoot, ".gaea", "work", "cad")
+	outDir := filepath.Join(t.workRoot, ".gaea", "work", "cad",
+		fmt.Sprintf("%s-%d", strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs)), time.Now().UnixNano()))
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", fmt.Errorf("创建渲染目录失败: %w", err)
 	}

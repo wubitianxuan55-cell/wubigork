@@ -1456,7 +1456,7 @@ func (t LibraryTool) template(_ *workcost.Store, p costLibraryArgs) (string, err
 	var buf strings.Builder
 	fmt.Fprintf(&buf, "**测算样表**: %s（来源：%s）\n", written, source)
 	if manual != "" {
-		fmt.Fprintf(&buf, "**使用说明书**: %s——动表前先 read_file 读它（六张表怎么填、槽位不够怎么加行、两道门、入库红线都在里面）。\n", manual)
+		fmt.Fprintf(&buf, "**使用说明书**: %s——动表前先用 read 工具读它（六张表怎么填、槽位不够怎么加行、两道门、入库红线都在里面）。\n", manual)
 	}
 	buf.WriteString("**样表里的内容全是示例**：每组 2 个定额块、每块 4 行工料机明细只是占位，不是数量限制——定额块数与明细行数按清单的真实工序与消耗定，1 块合法、十几行也合法；槽位不够按说明书第三节加行，不要迁就槽位删工序或硬拆定额，也不要只写 4 行就停。程序不渲染、不预填：工料机价格表是空白骨架，由你检索库价后逐行填（cost_project action=resources / cost_library dims 查库，明细行按「编码」列引用、价格经公式带出；填了编码与名称的行单价不能空，空价按 0 计）；费用汇总费率按项目填。\n")
 	buf.WriteString("导入契约——只有综合单价表是硬约束，其余表是参考、可自由改版式（清单表按单项工程划分、加列、调列序都行）：\n")
@@ -1464,9 +1464,9 @@ func (t LibraryTool) template(_ *workcost.Store, p costLibraryArgs) (string, err
 	buf.WriteString("- 手填的列：层级 B、编码 C（清单编码 / 定额编码 / 工料机编码共用），清单行与定额行的名称 D、单位 E，明细行的含量 F（定额行的 F 是换算系数，样表预置 1）；明细行的名称 D、单位 E、单价 G 与各行的金额 / 合价 / 三费是公式，不要手填。清单条数定了先把末尾未用的组删掉再填（配方见说明书），交付时没有空骨架。\n")
 	buf.WriteString("- 公式链照样表复制（VLOOKUP 取价、ROUND 金额链、SUMIF 三费、系数乘定额金额），不许用手算数值覆盖公式；三层 ROUND 都要在——明细行 H=ROUND(F×G,2)、定额行 H=ROUND(SUM(明细 H),2)、清单行 H=ROUND(Σ(定额 H×系数),2)、清单表综合单价=ROUND(综合单价!H<组清单行>,2)。\n")
 	buf.WriteString("- 其余表（参考）：清单表给清单项补工程量 / 分部，列名保留 编码 / 名称 / 单位 / 工程量 即可（「单项工程」列可顶替「分部」），没有这一行时工程量取综合单价「清单工程量」列（先 xlsx_recalc 才有值）；工料机价格表按 编码 / 类别 / 名称 / 单位 / 不含税单价 逐行填；封面 B2 写真实项目名（导回库即项目名）；费用汇总费率在 D17–D21（0 = 该段不计取）。\n")
-	buf.WriteString("交付两道门（全过才算完成）：xlsx_recalc（回执自带审计，写「零错误，达到交付门」才算过，不必再调 xlsx_audit；回执单列的「空结果」公式不算问题，未用槽位的公式可用 xlsx_apply clear_where 清）→ cost_library import_project dry_run=true（回执核对规模与口径；有「疑似明细行溢出」或「工作簿内对账不平」就回表修）。\n")
+	buf.WriteString("交付两道门（V5 会话版）：公式重算（xlsx_recalc 未开通）降级为「在 Excel/WPS 里重算保存（刷新缓存值）+ import_project 工作簿内对账」——不要手填金额覆盖公式，对账不平就回表修。\n")
 	buf.WriteString("**入库红线**：测算表必须经用户检查同意后才能导入造价库——两道门过了，先把工作簿交用户（可点击路径 + 直接费 / 含税合计 + 过门结论 + 已知遗留），用户明确同意后才去掉 dry_run 正式导入；半成品草稿不入库。\n")
-	fmt.Fprintf(&buf, "**下一步**: read_file %s → 按项目改内容（封面概况、清单、综合单价、费用汇总费率、工程量）；填完 import_project（path=%s，先 dry_run=true，specialty/region 给本项目口径）→ 交用户检查。口径细则见 cost-estimate 技能。", clDim(manual, "cost-estimate 技能"), written)
+	fmt.Fprintf(&buf, "**下一步**: 在 Excel/WPS 里打开样表重算保存 → 按项目改内容（封面概况、清单、综合单价、费用汇总费率、工程量）；填完 import_project（path=%s，先 dry_run=true，specialty/region 给本项目口径）→ 交用户检查。口径细则见 cost-estimate 技能。", written)
 	return buf.String(), nil
 }
 

@@ -31,6 +31,8 @@ import (
 	_ "modernc.org/sqlite"
 
 	"gaea-sidecar/internal/costlib"
+	"gaea-sidecar/internal/evidence"
+	"gaea-sidecar/internal/officetools"
 	"gaea-sidecar/internal/costtools"
 	"gaea-sidecar/internal/db"
 	"gaea-sidecar/internal/workcost"
@@ -132,8 +134,12 @@ func main() {
 	applyTool := costtools.NewApplyTool(store, workRoot)
 	auditTool := costtools.NewAuditTool(store)
 	cadTool := costtools.NewCadAskTool(workRoot)
+	sessionRec := evidence.NewRecorder(workRoot, "session")
+	xlsxApplyTool := officetools.NewXlsxApplyTool(workRoot, sessionRec)
+	xlsxRecalcTool := officetools.NewXlsxRecalcTool(workRoot)
+	xlsxAuditTool := officetools.NewXlsxAuditTool(workRoot)
 
-	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.4.0"}, nil)
+	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.5.0"}, nil)
 	callLog := xlog.New(logsDirFor(path), "mcp")
 	reg := func(name, desc string, schema json.RawMessage, ro bool, run func(ctx context.Context, args json.RawMessage) (string, error)) {
 		srv.AddTool(&mcp.Tool{Name: name, Description: desc, InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: ro}},
@@ -156,6 +162,9 @@ func main() {
 	reg(auditTool.Name(), auditTool.Description(), json.RawMessage(auditTool.Schema()), true, auditTool.Execute)
 	reg(libTool.Name(), libTool.Description(), json.RawMessage(libTool.Schema()), false, libTool.Execute)
 	reg(cadTool.Name(), cadTool.Description(), json.RawMessage(cadTool.Schema()), true, cadTool.Execute)
+	reg(xlsxApplyTool.Name(), xlsxApplyTool.Description(), json.RawMessage(xlsxApplyTool.Schema()), false, xlsxApplyTool.Execute)
+	reg(xlsxRecalcTool.Name(), xlsxRecalcTool.Description(), json.RawMessage(xlsxRecalcTool.Schema()), true, xlsxRecalcTool.Execute)
+	reg(xlsxAuditTool.Name(), xlsxAuditTool.Description(), json.RawMessage(xlsxAuditTool.Schema()), true, xlsxAuditTool.Execute)
 
 	slog.Info("gaea-cost-sidecar ready", "db", path, "schema", version)
 	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
