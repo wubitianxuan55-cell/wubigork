@@ -223,3 +223,15 @@
 5. **真面板**：三层模式（旁车 -http 面 + 宿主路由代理 + 面板 UI），仿 gaea-cost。
 6. **V4 资产**：方案库数据与 proposal_* 引擎在 C:\AI\wubigrok（探索记录见 progress 2026-12-12 M2.1 探索条目与系统性规划 §3.12）。
 7. **纪律**：persona 描述 stale 即更新；描述统一「Gaea 自建」前缀；jsx children 放 props；不做正则手术。
+
+## 2026-12-12 自检报告修复：P1-① 路径基准 + P1-② 技能回归 + P2/P3 订正
+
+> 用户在真实会话工作区（D:\新工作\2632葫芦岛项目）跑了一轮造价模式自检（28 项通过），报告四处问题——全部修复。
+
+- **P1-①（阻断）路径基准错位**：cost_library/cad_ask 把相对路径解析在旁车进程 cwd（C:\AI\Gaea）而非会话工作区，写落盘进错目录、读资料找不到。根因：旁车进程 cwd ≠ 会话工作区（会话随项目任意），静态根防不住。修复：`clResolveWithin`/`cadResolveWithin` 改为绝对路径直通（显式意图）、相对路径锚 workRoot 兜底——与 V4 resolvePreviewPath 同口径。实证：template 绝对路径直写 D:\新工作\2632葫芦岛项目\测试输出\ ✓（样表+说明书双落盘）。
+- **P1-② 技能回归**：V4 四技能转 DSH 技能格式（目录 <name>/SKILL.md + frontmatter）落 `home/skills/`（user-dsh 扫描根自动发现，无需配置）：cost-estimate（17.5K，口径与填法）、cost-estimation-playbook（10.4K，五步工作流总纲）、soil-remediation-costing（2.1K，土壤修复检查表）、cad-takeoff（1K，CAD 算量纪律）。提示词悬空引用变有效引用。
+- **P2-①/P2-② 提示词订正**：工具面说明升 M2.4 口径——五工具（cad_ask 轻形态入列：数量来自确定性解析、视觉问答未启用、PDF 暂不支持）；xlsx_recalc 未开通 + **第 1 道门降级说明**（样表预置公式链 + import_project 工作簿内对账兜底，填表不手填金额、交付前 Excel/WPS 重算保存刷新缓存值）。check-patch-yaml 断言同步 M2.4（教训：此前 2>/dev/null 把 FAIL 吞了，断言自 M2.3 起静默失效——校验输出不再吞 stderr）。
+- **P3-① dry_run 语义统一**：save_quota/save_resource/set_price 有原生演练分支——闸改归强制演练组（未 confirm 一律出演练回执+V5 指引），不再拒写；无演练形态的 dict_*/measure_add/import_commit 保持拒到 confirm。实证：save_quota dry_run=true → 演练回执 ✓。
+- **P3-②**：template.path 目录入参报错改为明示「需 .xlsx 文件全路径（收到目录/无扩展名）」；compare_bills 解析 0 条清单时明确指向旧版单层表/版式问题（不再静默对账）。
+- 自检报告同时确认 28 项链路可用（读库/样表/预演/机检/导入演练/回读核对/工作簿对账逐条点名）——M2 交付面在真实工作区成立。剩余：视觉问答（M5）、xlsx_recalc（办公栈）、语义检索。
+

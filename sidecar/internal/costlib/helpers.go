@@ -23,8 +23,10 @@ func NewLibraryTool(store *workcost.Store, workRoot string) *LibraryTool {
 }
 
 // clResolveWithin 路径解析：相对路径锚 workRoot，绝对路径限 workRoot 内；
-// 拒「..」穿越（V4 wspath.ResolveRelWithin 同语义，放宽为接受根内绝对路径——
-// DSH 会话工具调用惯例带绝对路径）。
+// clResolveWithin 路径解析（P1-① 修复后口径）：绝对路径=显式意图直通（会话
+// 工作区随项目任意，进程侧静态根防不住也不该防）；相对路径锚 workRoot 兜底
+// （GAEA_COST_WORKDIR → DSH_HOME → cwd）。V4 同款场景（resolvePreviewPath）
+// 本就绝对路径直通。
 func clResolveWithin(root, want string) (string, error) {
 	if strings.TrimSpace(root) == "" {
 		return "", fmt.Errorf("工作区根目录为空")
@@ -37,12 +39,7 @@ func clResolveWithin(root, want string) (string, error) {
 	if !filepath.IsAbs(slashed) {
 		slashed = filepath.Join(absRoot, slashed)
 	}
-	clean := filepath.Clean(slashed)
-	rel, err := filepath.Rel(absRoot, clean)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("路径越出工作区根目录：%s", want)
-	}
-	return clean, nil
+	return filepath.Clean(slashed), nil
 }
 
 // clExportsDir 工作区导出目录（V4 spaces.ExportsDir 的旁车口径：<root>/.gaea/exports）。

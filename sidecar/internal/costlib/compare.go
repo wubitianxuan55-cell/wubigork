@@ -42,6 +42,10 @@ func (t LibraryTool) compareBills(p costLibraryArgs) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// P3-②-2（自检报告）：旧版单层表解析出 0 条清单时不再静默对账——给明确指向。
+	if len(b.Items) == 0 {
+		return "", fmt.Errorf("测算簿 %s 未解析到清单行——多半是旧版单层表或版式不含三级树「综合单价表」（层级/编码/名称/工程量列表头）。确认工作簿版式，或换 exports 版测算簿再对", abs)
+	}
 	rows, source, err := workcost.ParseBillBaseline(babs)
 	if err != nil {
 		return "", err

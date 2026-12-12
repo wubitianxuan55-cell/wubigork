@@ -25,10 +25,10 @@ if (!costPersona?.config?.prefix?.includes('mcp__gaea-cost__cost_project') || co
     process.exit(1)
   }
 }
-// M2.3：工具面说明必须随开通状态走（四工具 + confirm 纪律 + 未开通如实告知）
-for (const needle of ['mcp__gaea-cost__cost_project_apply', 'mcp__gaea-cost__），开放四个', 'cost_library', 'confirm:true', 'xlsx_recalc / cad_ask 在本版本尚未开通']) {
+// M2.4：工具面说明必须随开通状态走（五工具含 cad_ask 轻形态 + confirm 纪律 + xlsx_recalc 降级说明）
+for (const needle of ['mcp__gaea-cost__cost_project_apply', '，开放五个：cost_project', 'cad_ask（读图轻形态', 'cost_library', 'confirm:true', 'xlsx_recalc 仍未开通——第 1 道门（公式重算）降级为「样表预置公式链 + import_project 工作簿内对账」兜底', 'cost-estimation-playbook']) {
   if (!costPersona?.config?.prefix?.includes(needle)) {
-    console.error('FAIL: cost persona missing M2.3 tool-face note: ' + needle)
+    console.error('FAIL: cost persona missing M2.4 tool-face note: ' + needle)
     process.exit(1)
   }
 }

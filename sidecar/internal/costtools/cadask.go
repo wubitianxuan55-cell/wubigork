@@ -224,8 +224,7 @@ func uniqStrs(in []string) []string {
 	return out
 }
 
-// cadResolveWithin 路径解析（costlib.clResolveWithin 的本包同款，避免跨包依赖）：
-// 相对路径锚 workRoot；绝对路径限根内，根外走调用方的绝对路径直通分支。
+// cadResolveWithin 路径解析（P1-① 同款口径）：绝对路径直通，相对路径锚 workRoot。
 func cadResolveWithin(root, want string) (string, error) {
 	if strings.TrimSpace(root) == "" {
 		return "", fmt.Errorf("工作区根目录为空")
@@ -238,12 +237,7 @@ func cadResolveWithin(root, want string) (string, error) {
 	if !filepath.IsAbs(slashed) {
 		slashed = filepath.Join(absRoot, slashed)
 	}
-	clean := filepath.Clean(slashed)
-	rel, err := filepath.Rel(absRoot, clean)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("路径越出工作区根目录：%s", want)
-	}
-	return clean, nil
+	return filepath.Clean(slashed), nil
 }
 
 // SummarizeProject 现算汇总的导出面（面板 HTTP 调用）。

@@ -307,13 +307,15 @@ func (t LibraryTool) Execute(_ context.Context, args json.RawMessage) (string, e
 		switch p.Action {
 		case "delete_quota", "delete_resource", "delete_items", "delete_project",
 			"dedupe", "merge_quota", "bulk_price", "classify", "borrow_quota",
-			"flywheel", "import_project":
+			"flywheel", "import_project", "save_quota", "save_resource", "set_price":
+			// P3-①（自检报告）：这批有原生 dry_run 演练形态（save_quota/save_resource/
+			// set_price 也各有演练分支）——未 confirm 时一律强制演练，不再拒写。
 			if !p.DryRun {
 				p.DryRun = true
 				forcedDryRun = true
 			}
-		case "save_quota", "save_resource", "set_price",
-			"dict_add", "dict_update", "dict_delete", "measure_add", "import_commit":
+		case "dict_add", "dict_update", "dict_delete", "measure_add", "import_commit":
+			// 无原生演练形态的单写：拒到 confirm（模型先把内容给用户核对）。
 			return "", fmt.Errorf("「%s」是正式写入（每次正式写入都需要用户确认）：先把本次提交的内容给用户核对，用户同意后原样重发并带 \"confirm\":true。参数契约见 action=help", p.Action)
 		}
 	}
@@ -1425,12 +1427,16 @@ func (t LibraryTool) template(_ *workcost.Store, p costLibraryArgs) (string, err
 	}
 	var out string
 	if want := strings.TrimSpace(in.Path); want != "" {
-		if !strings.EqualFold(filepath.Ext(want), ".xlsx") {
-			return "", fmt.Errorf("template.path 只收 .xlsx（收到 %s）", filepath.Ext(want))
+		if ext := filepath.Ext(want); !strings.EqualFold(ext, ".xlsx") {
+			// P3-②-1（自检报告）：目录入参时 Ext 为空，原报错「收到 」让人摸不着头脑。
+			if ext == "" {
+				return "", fmt.Errorf("template.path 需为 .xlsx 文件全路径（含扩展名；收到的是目录或无扩展名路径：%s）", want)
+			}
+			return "", fmt.Errorf("template.path 只收 .xlsx（收到扩展名 %s）", ext)
 		}
 		abs, err := clResolveWithin(t.workRoot, want)
 		if err != nil {
-			return "", fmt.Errorf("template.path 必须是工作区相对路径（拒 .. 穿越）：%s", want)
+			return "", fmt.Errorf("template.path 解析失败：%s", want)
 		}
 		out = abs
 	} else {
