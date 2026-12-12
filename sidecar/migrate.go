@@ -8,6 +8,7 @@
 //
 // 口径：源库一律 mode=ro 只读；V4 旧面 cost_*、其余域（mem_/proposal_/semantic_ 等）
 // 不迁；迁移完成后 V5 库与 V4 库各自独立演化（分叉点=迁移时刻）。
+// 逐表拷贝/序列水位/对数/外键自检的低层实现在 internal/dbcopy（M3.1 起与方案域共用）。
 package main
 
 import (
@@ -18,6 +19,7 @@ import (
 	"strings"
 
 	"gaea-sidecar/internal/db"
+	"gaea-sidecar/internal/dbcopy"
 )
 
 // gfTablePrefix 造价域表名边界：迁移只搬这个前缀下的表。
@@ -57,160 +59,23 @@ func provisionTarget(dbPath string) (*sql.DB, error) {
 	return tgt, nil
 }
 
-// openSourceRO 只读打开源库。
-func openSourceRO(sourcePath string) (*sql.DB, error) {
-	if _, err := os.Stat(sourcePath); err != nil {
-		return nil, fmt.Errorf("源库不存在: %s", sourcePath)
-	}
-	src, err := sql.Open("sqlite", sourcePath+"?mode=ro&_busy_timeout=5000")
-	if err != nil {
-		return nil, err
-	}
-	src.SetMaxOpenConns(2)
-	return src, nil
-}
-
-// sourceGFTables 枚举源库 sqlite_master 里全部 gf_% 表。
-func sourceGFTables(src *sql.DB) ([]string, error) {
-	rows, err := src.Query(`SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '` + gfTablePrefix + `%' ORDER BY name`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return nil, err
-		}
-		out = append(out, name)
-	}
-	return out, rows.Err()
-}
-
-// copyTable 逐列整表拷贝（列序一致=同迁移链产物）。单表一个事务。
-func copyTable(src, tgt *sql.DB, table string) (int64, error) {
-	rows, err := src.Query("SELECT * FROM " + table)
-	if err != nil {
-		return 0, fmt.Errorf("%s: 读取失败: %w", table, err)
-	}
-	cols, err := rows.Columns()
-	if err != nil {
-		rows.Close()
-		return 0, fmt.Errorf("%s: 取列失败: %w", table, err)
-	}
-	ph := strings.TrimRight(strings.Repeat("?,", len(cols)), ",")
-	tx, err := tgt.Begin()
-	if err != nil {
-		rows.Close()
-		return 0, err
-	}
-	stmt, err := tx.Prepare("INSERT OR REPLACE INTO " + table + " (" + strings.Join(cols, ",") + ") VALUES (" + ph + ")")
-	if err != nil {
-		rows.Close()
-		_ = tx.Rollback()
-		return 0, fmt.Errorf("%s: INSERT 预备失败: %w", table, err)
-	}
-	var n int64
-	vals := make([]any, len(cols))
-	ptrs := make([]any, len(cols))
-	for i := range ptrs {
-		ptrs[i] = &vals[i]
-	}
-	for rows.Next() {
-		if err := rows.Scan(ptrs...); err != nil {
-			stmt.Close()
-			_ = tx.Rollback()
-			rows.Close()
-			return 0, fmt.Errorf("%s: 行读取失败: %w", table, err)
-		}
-		if _, err := stmt.Exec(vals...); err != nil {
-			stmt.Close()
-			_ = tx.Rollback()
-			rows.Close()
-			return 0, fmt.Errorf("%s: 行写入失败: %w", table, err)
-		}
-		n++
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		stmt.Close()
-		_ = tx.Rollback()
-		return 0, fmt.Errorf("%s: 遍历失败: %w", table, err)
-	}
-	if err := stmt.Close(); err != nil {
-		_ = tx.Rollback()
-		return 0, err
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("%s: 提交失败: %w", table, err)
-	}
-	return n, nil
-}
-
-// syncSequences 把源库 sqlite_sequence 里这些表的水位带过来（AUTOINCREMENT 续号，
-// 防止迁移后新插入撞已占用的 id）。
-func syncSequences(src, tgt *sql.DB, tables []string) error {
-	for _, t := range tables {
-		var seq int64
-		err := src.QueryRow("SELECT seq FROM sqlite_sequence WHERE name=?", t).Scan(&seq)
-		if err == sql.ErrNoRows {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("读 %s 序列水位失败: %w", t, err)
-		}
-		// sqlite_sequence 无可命中的唯一约束，用 UPDATE→INSERT 提升：已有且更大则不动。
-		res, err := tgt.Exec("UPDATE sqlite_sequence SET seq=? WHERE name=? AND seq<?", seq, t, seq)
-		if err != nil {
-			return fmt.Errorf("升 %s 序列水位失败: %w", t, err)
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			var exists int
-			if err := tgt.QueryRow("SELECT COUNT(*) FROM sqlite_sequence WHERE name=?", t).Scan(&exists); err != nil {
-				return fmt.Errorf("查 %s 序列失败: %w", t, err)
-			}
-			if exists == 0 {
-				if _, err := tgt.Exec("INSERT INTO sqlite_sequence(name, seq) VALUES(?, ?)", t, seq); err != nil {
-					return fmt.Errorf("写 %s 序列水位失败: %w", t, err)
-				}
-			}
-		}
-	}
-	return nil
-}
-
-// verifyCounts 逐表对数；任一表源/目标不一致即返回错误（fail-closed）。
-func verifyCounts(src, tgt *sql.DB, tables []string) error {
-	for _, t := range tables {
-		var sn, tn int64
-		if err := src.QueryRow("SELECT COUNT(*) FROM " + t).Scan(&sn); err != nil {
-			return fmt.Errorf("%s: 源计数失败: %w", t, err)
-		}
-		if err := tgt.QueryRow("SELECT COUNT(*) FROM " + t).Scan(&tn); err != nil {
-			return fmt.Errorf("%s: 目标计数失败: %w", t, err)
-		}
-		if sn != tn {
-			return fmt.Errorf("%s: 行数不一致 源=%d 目标=%d", t, sn, tn)
-		}
-		fmt.Printf("%-22s %d 行\n", t, tn)
-	}
-	return nil
-}
-
 // runMigrate 迁移主流程：provision → 拷表 → 序列 → 对数 → 外键自检。
 func runMigrate(sourcePath, dbPath string) error {
 	tgt, err := provisionTarget(dbPath)
 	if err != nil {
 		return err
 	}
-	src, err := openSourceRO(sourcePath)
+	defer tgt.Close()
+	if _, err := os.Stat(sourcePath); err != nil {
+		return fmt.Errorf("源库不存在: %s", sourcePath)
+	}
+	src, err := dbcopy.OpenSourceRO(sourcePath)
 	if err != nil {
 		return err
 	}
 	defer src.Close()
 
-	tables, err := sourceGFTables(src)
+	tables, err := dbcopy.SourceTables(src, gfTablePrefix)
 	if err != nil {
 		return err
 	}
@@ -221,25 +86,20 @@ func runMigrate(sourcePath, dbPath string) error {
 
 	total := int64(0)
 	for _, t := range tables {
-		n, err := copyTable(src, tgt, t)
+		n, err := dbcopy.CopyTable(src, tgt, t)
 		if err != nil {
 			return err
 		}
 		total += n
 	}
-	if err := syncSequences(src, tgt, tables); err != nil {
+	if err := dbcopy.SyncSequences(src, tgt, tables); err != nil {
 		return err
 	}
-	if err := verifyCounts(src, tgt, tables); err != nil {
+	if err := dbcopy.VerifyCounts(src, tgt, tables); err != nil {
 		return err
 	}
-	if rows, err := tgt.Query("PRAGMA foreign_key_check"); err != nil {
-		return fmt.Errorf("foreign_key_check 执行失败: %w", err)
-	} else if rows.Next() {
-		rows.Close()
-		return fmt.Errorf("foreign_key_check 发现违例行")
-	} else {
-		rows.Close()
+	if err := dbcopy.ForeignKeyCheck(tgt); err != nil {
+		return err
 	}
 	fmt.Printf("迁移完成：gf_* 表 %d 张、共 %d 行 → %s\n", len(tables), total, dbPath)
 	return nil

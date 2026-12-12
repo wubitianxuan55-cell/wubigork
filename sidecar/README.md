@@ -47,11 +47,13 @@ V4 旧面 `cost_*` 与其余域不迁），逐列 `INSERT OR REPLACE`、单表�
 
 ## 来源与同步规矩
 
-`internal/` 下除 `costtools/` 与 `db/schema_version.go` 外，全部逐字节拷贝自
+`internal/` 下除 `costtools/`、`costlib/`、`officetools/`、`cad/`、`evidence/`、
+`proc/`、`xlog/`、`dbcopy/`、`db/schema_version.go` 外，全部逐字节拷贝自
 V4 仓库 `C:\AI\wubigrok`（2026-12-12），仅做机械改动：
 
 1. 导入路径重写 `github.com/gaea/gaea/internal/gaea/X` → `gaea-sidecar/internal/X`
-2. 只拷非 `_test.go` 文件；`workcost/testdata`、`retrieval` 包（仅测试引用）未拷
+2. 只拷非 `_test.go` 文件；`workcost/testdata` 未拷（`retrieval` 包 M3.1 起已拷，
+   供方案语义缝后续接线；当时仅测试引用故未拷）
 
 | sidecar 目录 | V4 来源 |
 |---|---|
@@ -60,9 +62,31 @@ V4 仓库 `C:\AI\wubigrok`（2026-12-12），仅做机械改动：
 | `internal/vecindex/` | `internal/gaea/vecindex/`（当前未接线，语义检索时启用） |
 | `internal/workcost/` | `internal/gaea/workcost/`（领域内核，只依赖 db 句柄） |
 | `internal/costtools/` | 移植层：V4 `internal/app/office_cost_tools.go` 的 cost_project + 帮手函数，重接线 `hubWorkcostStore/costSearcher` → 注入的 `store/searcher` |
+| `internal/wspath/` | `internal/gaea/wspath/`（M3.1，方案资产 Within 用） |
+| `internal/fileutil/encoding/` | `internal/gaea/fileutil/encoding/`（M3.1 前随办公编辑链已拷） |
+| `internal/retrieval/` | `internal/gaea/retrieval/`（M3.1：embed/rerank 本地客户端；方案语义缝后续接线） |
+| `internal/proposal/` | `internal/gaea/proposal/`（M3.1，方案库引擎；仅两处导入路径改写：wspath、retrieval） |
+| `internal/proposaltools/` | 移植层（M3.1）：V4 `builtin/proposal_tools.go` + `proposal_maintain_tools.go` 六工具，重接线见包头注释（store 注入/语义缝 nil/路径 P1-① 口径/confirm 闸双组/未开通工具指引改写） |
 
-V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改动 + `costtools/`
-逻辑比对。V4 仓库保持只读，V5 不反向改它。
+V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改动 + `costtools/`、
+`proposaltools/` 逻辑比对。V4 仓库保持只读，V5 不反向改它。
+
+## 方案域（M3.1，第二个 exe）
+
+`gaea-proposal-sidecar.exe`（`cmd/gaea-proposal/`，同模块双 main）：MCP stdio
+`serverName=gaea-proposal`，六工具 proposal_save / proposal_search /
+proposal_read / proposal_update / proposal_delete / proposal_export。
+
+- V5 方案库：`$DSH_HOME/storages/gaea-proposal/Hephaestus.db`（同一条 V1..V47
+  迁移链建库，方案域边界=表名前缀 `proposal%` 六基表；FTS5 影子表不拷，虚拟表
+  带 rowid 专拷——检索 JOIN f.rowid=小节 id）；托管图片 `<库目录>/proposal-assets/`。
+- 迁移：`-migrate-proposal-from <V4 库>`（表对数 + 图片逐文件对账 +
+  foreign_key_check）。2026-12-12 实迁 6 表 7687 行 + 图片 497 个 118.4 MB。
+- confirm 闸（V5 唯一行为偏离，同造价）：proposal_save 强制演练组（未 confirm
+  一律出演练回执）、proposal_update/delete 拒到 confirm（update 给改动面预演）、
+  proposal_export 文件发放不闸；读口不闸。
+- 语义缝未接（SemanticSource=nil）：纯关键词路；段落切块/向量表随迁移带过，
+  M5 接 retrieval 客户端后自动补齐。
 
 ## 配置
 
@@ -71,6 +95,8 @@ V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改�
 | `-db` 启动参数 | V5 造价库路径（最高优先） | — |
 | `GAEA_COST_DB` | 同上 | — |
 | `DSH_HOME` | 库缺省落位 `$DSH_HOME/storages/gaea-cost/` | — |
+| `GAEA_PROPOSAL_DB` | V5 方案库路径（方案 exe） | `$DSH_HOME/storages/gaea-proposal/` |
+| `GAEA_PROPOSAL_WORKDIR` | 方案工具文件参数相对路径兜底根 | `DSH_HOME` → cwd |
 
 ## 构建与冒烟
 
