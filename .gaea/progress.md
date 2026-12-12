@@ -1,4 +1,11 @@
 
+## 2026-12-13 修：一级导轨「账号菜单 × 手机插件」重叠
+
+- **现象**（用户报）：装 dsh-mobile-plugin 后其手机/电脑图标组（64px 宽、按展开侧栏头像行设计）插进导轨底部账号行（36px flex-row），56px 窄轨溢出，整组压在账号按钮上。
+- **根因**：插件按官方侧栏 `[data-slot="settings.launcher"]` 头像行锚定插入（同款机制在我们 fork 的导轨里也在），行布局是展开态假设。
+- **修**：fork 样式串补窄轨竖排规则（:has(>[data-slot]) 锚定避开哈希类名，仅 [data-gaea-rail] 作用域）——账号行 flex-direction:column + 插件组 [data-dshm-footer-group] 竖排居中。
+- **实测几何**：账号 y575 → 手机 y621 → 电脑 y657 竖排，overlap=false、全部在轨内；截图留证。
+
 ## 2026-12-13 M5 增补：xAI 订阅接入（社区现成插件 dsh-xai-oauth）
 
 - 用户指路两轮：①「要考虑 V4 版 XAI 的接入方式」→ 挖透 V4 全链（OAuth PKCE loopback：127.0.0.1:56121 回环、plan=generic/referrer=wubigork 两命门、token 步也验 challenge、提前 1h 刷新、403=SuperGrok 档位提示、grok-tts 伪模型常驻）；②「社区 oauth 接入有现成的」「有插件」→ 找到 dsh-xai-oauth（tonylee2022，MIT）。
