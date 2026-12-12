@@ -221,18 +221,23 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 		return absDir, nil
 	}
 	// inBook 校验目标文件路径落在书目录内（防穿越），返回绝对路径。
+	// target 相对书目录解析（书=锚；面板传的都是清单回执里的书相对路径）。
 	inBook := func(bookDir, target string) (string, error) {
-		abs, err := wenxues.ExportResolveBookPath(target)
-		if err != nil {
-			return "", err
+		target = strings.TrimSpace(target)
+		if target == "" {
+			return "", fmt.Errorf("path 为必填")
 		}
+		abs := target
+		if !filepath.IsAbs(abs) {
+			abs = filepath.Join(bookDir, filepath.FromSlash(target))
+		}
+		abs = filepath.Clean(abs)
 		absDir, _ := filepath.Abs(bookDir)
-		absFile, _ := filepath.Abs(abs)
-		rel, rerr := filepath.Rel(absDir, absFile)
+		rel, rerr := filepath.Rel(absDir, abs)
 		if rerr != nil || strings.HasPrefix(rel, "..") {
 			return "", fmt.Errorf("路径越出书目录")
 		}
-		return absFile, nil
+		return abs, nil
 	}
 
 	// 设定清单：设定/（或 worldview/、设定集/）下的 md/txt 文档。
