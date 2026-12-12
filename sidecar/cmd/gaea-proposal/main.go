@@ -32,6 +32,8 @@ import (
 
 	"gaea-sidecar/internal/db"
 	"gaea-sidecar/internal/diagtools"
+	"gaea-sidecar/internal/evidence"
+	"gaea-sidecar/internal/longdocs"
 	"gaea-sidecar/internal/proposal"
 	"gaea-sidecar/internal/proposaltools"
 	"gaea-sidecar/internal/xlog"
@@ -150,6 +152,16 @@ func main() {
 	reg(chartTool.Name(), chartTool.Description(), json.RawMessage(chartTool.Schema()), false, chartTool.Execute)
 	siteTool := diagtools.NewSitePlan(workRoot)
 	reg(siteTool.Name(), siteTool.Description(), json.RawMessage(siteTool.Schema()), false, siteTool.Execute)
+	// 长文三件（M3.4）：清单/组装走 confirm 闸（工具层拒到 confirm），verify 只读；
+	// build 的证据卡落会话工作区 journal（actor=session）。
+	longdocs.SetWorkRoot(workRoot)
+	longdocs.Evidence = evidence.NewRecorder(workRoot, "session")
+	manifestTool := longdocs.NewLongdocManifestTool(workRoot)
+	reg(manifestTool.Name(), manifestTool.Description(), json.RawMessage(manifestTool.Schema()), false, manifestTool.Execute)
+	buildTool := longdocs.NewLongdocBuildTool(workRoot)
+	reg(buildTool.Name(), buildTool.Description(), json.RawMessage(buildTool.Schema()), false, buildTool.Execute)
+	verifyTool := longdocs.NewLongdocVerifyTool()
+	reg(verifyTool.Name(), verifyTool.Description(), json.RawMessage(verifyTool.Schema()), true, verifyTool.Execute)
 
 	slog.Info("gaea-proposal-sidecar ready", "db", path, "schema", version)
 	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {

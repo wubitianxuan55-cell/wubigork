@@ -1,0 +1,241 @@
+package longdocs
+
+// seams.go — 长文三件的宿主缝（V5 旁车新增，非 V4 原文件）。
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"time"
+
+	"gaea-sidecar/internal/docmd"
+	"gaea-sidecar/internal/evidence"
+	"gaea-sidecar/internal/proc"
+)
+
+// workRoot 包级工作区根（main 启动注入；路径口径 P1-①：绝对直通、相对锚此）。
+var workRootValue string
+
+func workRoot() string { return workRootValue }
+
+// SetWorkRoot 注入工作区根（main 在解析完 GAEA_PROPOSAL_WORKDIR 后调用）。
+func SetWorkRoot(root string) { workRootValue = root }
+
+// NewLongdocManifestTool / NewLongdocBuildTool / NewLongdocVerifyTool 构造器（MCP 注册口）。
+func NewLongdocManifestTool(workRoot string) longdocManifestTool {
+	return longdocManifestTool{workRoot: workRoot}
+}
+func NewLongdocBuildTool(workRoot string) longdocBuildTool {
+	return longdocBuildTool{workRoot: workRoot}
+}
+func NewLongdocVerifyTool() longdocVerifyTool { return longdocVerifyTool{} }
+
+// ── 内置 create_docx.py 的物化（V4 bundled_skills.go 最小面：只带 docx 脚本）──
+
+//go:embed bundled
+var bundledFS embed.FS
+
+var bundledSkillScripts = map[string]string{
+	"docx/scripts/create_docx.py": "bundled/docx/create_docx.py",
+}
+
+// bundledSkillCacheRoot 物化根目录：%LOCALAPPDATA%\gaea\builtin-skills（缺失回退临时目录）。
+func bundledSkillCacheRoot() string {
+	if base := os.Getenv("LOCALAPPDATA"); base != "" {
+		return filepath.Join(base, "gaea", "builtin-skills")
+	}
+	return filepath.Join(os.TempDir(), "gaea", "builtin-skills")
+}
+
+func fileExists(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.Mode().IsRegular()
+}
+
+func bundledFileSize(p string) int64 {
+	info, err := os.Stat(p)
+	if err != nil {
+		return -1
+	}
+	return info.Size()
+}
+
+// materializeBundledScript 物化内嵌脚本到缓存（sha256 前 6 字节寻址，同字节跳过）。
+func materializeBundledScript(rel string) (string, error) {
+	src, ok := bundledSkillScripts[rel]
+	if !ok {
+		return "", os.ErrNotExist
+	}
+	b, err := bundledFS.ReadFile(src)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	dir := filepath.Join(bundledSkillCacheRoot(), hex.EncodeToString(sum[:6]), filepath.FromSlash(path.Dir(rel)))
+	dst := filepath.Join(dir, path.Base(rel))
+	if fileExists(dst) && bundledFileSize(dst) == int64(len(b)) {
+		return dst, nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp(dir, ".gaea-tmp-skill-*")
+	if err != nil {
+		return "", err
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(b); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return "", err
+	}
+	if err := os.Rename(tmpName, dst); err != nil {
+		_ = os.Remove(tmpName)
+		if fileExists(dst) && bundledFileSize(dst) == int64(len(b)) {
+			return dst, nil
+		}
+		return "", err
+	}
+	return dst, nil
+}
+
+// ── 导出链的进程与脚本帮手（V4 gaea_pdf.go / bundled_skills.go 最小面）──
+
+// markdownToPdf 经 docx 中转的 PDF 导出（V4 gaea_pdf.go 同款）。
+func markdownToPdf(in ExportDeliverableInput, title, outPath string) error {
+	tmpDir, err := os.MkdirTemp("", "gaea-pdf-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(tmpDir) }()
+	docxPath := filepath.Join(tmpDir, safeDeliverableName(title)+".docx")
+	if err := exportDocx(in, title, docxPath); err != nil {
+		return err
+	}
+	return convertToPdfFile(docxPath, outPath)
+}
+
+func convertToPdfFile(src, outPath string) error { return docmd.ConvertToPdfFile(src, outPath) }
+
+func findSoffice() string { return docmd.FindSoffice() }
+
+func runProcess(exe string, args []string, timeoutSec int) error {
+	_, err := runProcessOut(exe, args, timeoutSec)
+	return err
+}
+
+func runProcessOut(exe string, args []string, timeoutSec int) (string, error) {
+	return docmd.RunProcessOut(exe, args, timeoutSec)
+}
+
+// findSkillScript 找技能脚本：工作区播种副本优先 → 内嵌物化 → 用户级技能目录。
+func findSkillScript(skill, sub, name string) string {
+	candidates := []string{
+		filepath.Join(workRoot(), ".gaea", "skills", skill, sub, name),
+		filepath.Join(workRoot(), "skills", skill, sub, name),
+	}
+	for _, c := range candidates {
+		if fileExists(c) {
+			return c
+		}
+	}
+	rel := path.Join(skill, sub, name)
+	if isBundledSkillScript(skill, sub, name) {
+		p, err := materializeBundledScript(rel)
+		if err != nil {
+			slog.Warn("内置技能脚本物化失败，回落用户级技能目录", "script", rel, "error", err)
+		} else {
+			return p
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		c := filepath.Join(home, ".gaea", "skills", skill, sub, name)
+		if fileExists(c) {
+			return c
+		}
+	}
+	return ""
+}
+
+func isBundledSkillScript(skill, sub, name string) bool {
+	_, ok := bundledSkillScripts[path.Join(skill, sub, name)]
+	return ok
+}
+
+// Evidence 长文证据卡写入器（main 注入，nil=如实跳过落卡）。
+var Evidence *evidence.Recorder
+
+// appendOfficeEvidence 证据卡（V4 gaea_docx_edit.go 单点记账的 V5 形态：
+// 旁车侧统一 Recorder.Write；before/after 摘要与 baseline 并入 Note）。
+func appendOfficeEvidence(tool, target, beforeSummary, afterSummary, baseline, opsJSON string) {
+	if Evidence == nil {
+		return
+	}
+	note := beforeSummary
+	if afterSummary != "" {
+		note += "｜" + afterSummary
+	}
+	if baseline != "" {
+		note += "｜baseline=" + baseline
+	}
+	if opsJSON != "" {
+		note += "｜" + opsJSON
+	}
+	_, _ = Evidence.Write(evidence.Record{Tool: tool, Action: "build", Target: target, Note: note})
+}
+
+// containsString（V4 gaea_image_director.go 同款）。
+func containsString(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// runPythonOut 直跑 python（V4 gaea_pptx.go 同款；超时杀进程）。
+func runPythonOut(args []string, timeoutSec int) (string, error) {
+	cmd := exec.Command("python", args...)
+	proc.HideWindow(cmd) // Windows: 防止弹出 cmd 黑框
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	done := make(chan error, 1)
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			if _, ok := err.(*exec.ExitError); ok {
+				return "", fmt.Errorf("%v（%s）", err, truncateStr(stderr.String(), 1500))
+			}
+			return "", err
+		}
+		return stdout.String(), nil
+	case <-time.After(time.Duration(timeoutSec) * time.Second):
+		_ = cmd.Process.Kill()
+		<-done
+		return "", fmt.Errorf("超时（%d 秒）", timeoutSec)
+	}
+}
+
+func truncateStr(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}

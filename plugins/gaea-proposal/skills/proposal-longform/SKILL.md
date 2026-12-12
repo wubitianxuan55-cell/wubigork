@@ -5,7 +5,7 @@ description: "长篇技术方案编制工作流（方案运行模式）：先清
 
 > 【V5 会话运行环境注记】本技能正文按 gaea 桌面端工具面撰写。DSH 会话侧工具映射：
 > - **方案库六工具已接入**（全名 mcp__gaea-proposal__proposal_save / proposal_search / proposal_read / proposal_update / proposal_delete / proposal_export）——「方案库：取材与录入」「维护」两节照常执行；写入纪律按 V5 闸：save 无 confirm 一律先出演练回执，update/delete 无 confirm 给预演，用户确认后带 confirm:true。
-> - **longdoc_manifest / longdoc_build / longdoc_verify / md_validate / doc_render 未开通**（长文编制链，M3.4 随迁）——「四阶段」「插图三律」「导出安全与交付边界」中涉及这些工具的步骤暂以会话文件工具 + 人工核对替代，正文章节写作纪律照守；链路开通后本注记相应段移除。
+> - **longdoc_manifest / longdoc_build / longdoc_verify 已接入**（全名 mcp__gaea-proposal__longdoc_manifest 等）——「四阶段」「插图三律」「导出安全与交付边界」「质量纪律」照常执行。V5 写入闸：manifest 的 init/set 与 longdoc_build 需 confirm=true（先机检全绿、用户同意再正式执行）。**doc_render / md_validate 未迁**：页数由用户侧 Word/WPS 核对或如实注明未实测；ink 门已支持 docx 直入（内部渲染页图），无需 doc_render。
 > - **format_convert / ocr / office_generate / office_edit 未开通**（办公栈 M5+）——源文件转换由用户在 Word/WPS 完成或会话内可用方式完成：PDF 源先转 docx 交用户修正表格后再转 .md 的流程改为「用户直接提供修好的 .md/.txt」；转换只做一次的纪律不变。
 > - **diagram_gen / chart_gen / site_plan 已接入**（全名 mcp__gaea-proposal__diagram_gen 等）——「图件分类与工具路由」「图件工艺」照常执行。image_gen / vision / diagram（Mermaid）/ echart_render 未开通（生图识图 M5）：效果图类暂缺、底图坐标人工核对、Mermaid 轻量图用会话工具或文字表达替代，并如实告知。
 > - **schedule 族未迁入 V5**（用户拍板裁撤进度计划板块）——进度章节用文字+表格表达，CPM 交叉验证不适用。
