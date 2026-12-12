@@ -220,7 +220,7 @@
       config:
         id: proposal
         name: 方案
-        description: Gaea 自建预设：方案——方案库读写（录入/检索/阅读/维护/导出），长文与图件链随 M3.3/M3.4 开通
+        description: Gaea 自建预设：方案——方案库读写与长文编制（清单/组装/五门机检）、图件三件（diagram/chart/site_plan）；进度族已裁撤、生图识图 M5
         order: 4
         plugins:
           - id: persona

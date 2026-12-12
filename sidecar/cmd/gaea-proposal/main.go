@@ -53,6 +53,7 @@ func main() {
 	dbPath := flag.String("db", "", "V5 方案库 Hephaestus.db 路径（缺省读 GAEA_PROPOSAL_DB，再缺省 $DSH_HOME/storages/gaea-proposal/）")
 	provision := flag.Bool("provision", false, "建库（按迁移链建出全新 schema 后退出）")
 	migrateFrom := flag.String("migrate-proposal-from", "", "把该源库（V4 Hephaestus.db）的 proposal_* 数据与托管图片迁进目标库后退出")
+	httpAddr := flag.String("http", "", "面板 HTTP 面监听地址（如 127.0.0.1:30967；常驻进程，与 stdio 互斥）")
 	flag.Parse()
 
 	// workRoot（文件类参数的相对路径兜底根）：GAEA_PROPOSAL_WORKDIR → DSH_HOME → cwd。
@@ -68,6 +69,13 @@ func main() {
 	path, err := resolveProposalDBPath(*dbPath)
 	if err != nil {
 		log.Fatalf("%v", err)
+	}
+
+	if *httpAddr != "" {
+		if err := runHTTPProposal(*httpAddr, workRoot); err != nil {
+			log.Fatalf("HTTP 面退出: %v", err)
+		}
+		return
 	}
 
 	if *migrateFrom != "" {

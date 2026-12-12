@@ -1,5 +1,31 @@
 # Gaea V5 进度记录
 
+## 2026-12-12 M3 方案板块全部落地（M3.1..M3.5 五个增量，f5f1730..本次提交）
+
+### 拍板（会话开工两问）
+
+- **进度族不纳入**（维持系统规划 §3.7 丢弃口径）：schedule_get/apply/analyze 不迁，方案档进度章节退回文字+表格，persona 已改写。
+- **image_gen 推迟 M5**（绘梦生图后端域）；echart_render 需 Wails 桌面壳不迁（chart_gen 即 V4 的兜底位升主口）。
+
+### 已落地（工具面十二个：方案库六 + 长文三 + 图件三）
+
+- **M3.1 旁车双 exe 与方案库落位**：`cmd/gaea-proposal` 第二 exe（同模块双 main，build.mjs 双目标）；vendored `internal/proposal`（9 文件，仅 wspath/retrieval 两处导入改写）+ wspath + retrieval（语义缝后续接线）；`internal/dbcopy` 自根 migrate.go 机械上移双域共用；`-migrate-proposal-from`（六基表父表先行 + FTS5 影子表不拷 + 虚拟表带 rowid 专拷 + 托管图片整树拷逐文件对账）——实迁 6 表 7687 行 + 图片 497 个 118.4MB 对数平；`internal/proposaltools` 六工具（save 强制演练组/update·delete 拒到 confirm（update 给改动面预演）/export 文件发放不闸；语义缝 SemanticSource=nil 纯关键词路；路径 P1-① 口径；.gaea/sessions 围栏保留）。冒烟：真数据清单/FTS 命中段落标记/读节 gaea-asset 引用/confirm 副本库写入续号接 V4 水位/导出 204 节+57 图；生产库零测试写入。
+- **M3.2 方案预设上线**：preset-proposal（persona=V4 officeProposalSystemPromptDefault 迁移+工具面说明，进度章节退文字表格；插件清单照造价精简面；mcp-proposal 行指 V5 库）；BOARD_META 方案加 `preset:"proposal"`（Fork-7 双入口自动生效）；bindings.proposal=deepseek-chat/high；三技能 DSH 格式落 `plugins/gaea-proposal/skills`（proposal-longform/proposal-review/soil-remediation-proposal，V4 原文+V5 运行环境注记头）。实机：sidecar ready 日志、方案板块新会话出预设标签、[preset-model] proposal 绑定行、会话真调 proposal_search 回 4 份真实技术标。
+- **M3.3 图件三件**：vendored `internal/diagtools`（diagram_gen/chart_gen/site_plan+figure_layout+pyresolve，proc.HideWindow/裸串回执/resolveIn P1-①）；真渲染冒烟三件全过（柱图 19KB/流程图 10KB/底图叠绘 60KB，排版自检回执齐；site_plan 无底图正确拒绝）。
+- **M3.4 长文三件**：vendored `internal/docmd`（20 文件，仅 proc 导入改写）+ `internal/longdocs`（office_longdoc_tools/verify+gaea_export+docx_script_caps，App 接收器剥离/gaeaCwd→包级 workRoot/spaces.ExportsDir→workRoot/.gaea/exports/tool.WrapText 括号感知剥除；create_docx.py go:embed 物化）；confirm 闸：manifest init/set 拒到 confirm（get/check 直通）、build 拒到 confirm、verify 只读、build 证据卡 Recorder seam；**ink 门 V5 偏离：docx 直入**（内部 docmd 渲染页图，doc_render 工具未迁、判色不再依赖它）。冒烟五门全过：机检八类+配额 warn 回执、md/docx 组装（TOC 域+实测页码 4 条回填——soffice→PDF→pdftotext 全链）、chapter/cross（口径词矩阵）/book（样式表字面量全表）/ink（渲染 910×1287 判色）/layout。
+- **M3.5 真面板三层**：方案旁车 `-http` 面（127.0.0.1:30967：清单/元数据/标题树/读节/检索/托管图片/索引状态 + 元数据更新/删除（面板即确认落证据卡 actor=panel）+ 运维日志）；宿主代理走 **`/gaea/papi` 独立命名空间**（/gaea/api 已被造价面板占用）；面板 UI（方案清单→标题树→读节续读 + 检索 + 日志）；conversation.view「方案库」标签按会话预设动态挂/摘（同造价门卫款）。浏览器实机：方案会话出方案库标签且渲染 4 方案/204 节标题树/正文阅读窗；造价会话只有造价数据库标签（两门卫互不越界）。
+
+### 用户会话中报修（已修）
+
+- 「方案板块看得见造价数据库」→ 会话中心标签改按会话预设动态挂/摘：门卫挂 conversation.session.header.actions（list 槽每会话必挂载，官方 AgentPresetLabel 同款取数 useSessions→projectionValues.agentPreset），仅对应预设注册标签其余 dispose（ViewTab 投影只认注册表，无按会话过滤口子，只能动态注册）。浏览器双向验证过。注意：该修复坐在并行会话未提交的 gaea-cost 面板重写之上，与那批工作一起进提交，未单独拆。
+
+### 已知边界
+
+- 方案检索语义路未接（SemanticSource=nil 纯关键词路；段落切块/向量已随迁，M5 接 retrieval 客户端后自动补齐）；进度族已裁撤；image_gen/vision/md_validate/doc_render 未迁（ink 门 docx 直入已补判色）；面板正文修订走会话工具 proposal_update（面板只做元数据+删除）。
+- 并行会话同窗施工 gaea-cost 面板重写（primitives 版）未提交，其工作区状态原样保留。
+- DSH web 有覆盖层时段 locator 点击会超时（截图确认点击实际生效或改 cua 坐标路径）——实测经验非缺陷。
+
+
 ## 2026-12-12 M2.7：xlsx 三件套移植（第 1 道门恢复原样）
 
 ### 已落地

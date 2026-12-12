@@ -2,11 +2,11 @@
 //
 //   - provision：按 V4 同款迁移链（SchemaV1..V47，含 proposal_* 六表）建出全新库；
 //   - migrate-proposal-from <源库>：拷源库 proposal% 全部表 + 托管图片目录
-//    （proposal-assets/objects 按 sha256 落盘的图片二进制），逐表对数 + 图片逐文件
+//     （proposal-assets/objects 按 sha256 落盘的图片二进制），逐表对数 + 图片逐文件
 //     对账 + foreign_key_check，任一不过即非零退出。
 //
 // 口径：源库一律 mode=ro 只读；V4 原库不动。方案域表名边界=前缀 proposal%
-//（proposals + proposal_sections/fts/chunks/embed_meta/assets）。
+// （proposals + proposal_sections/fts/chunks/embed_meta/assets）。
 package main
 
 import (
@@ -184,7 +184,7 @@ func copyAssets(srcRoot, dstRoot string) (int64, int64, error) {
 }
 
 // verifyAssets 图片逐文件对账：源 objects 树下每个文件在目标必须存在且等长
-//（sha256 同名即同内容，长度相等即内容一致）。任一缺失/不等长即 fail-closed。
+// （sha256 同名即同内容，长度相等即内容一致）。任一缺失/不等长即 fail-closed。
 func verifyAssets(srcRoot, dstRoot string) (int, error) {
 	srcObj := filepath.Join(srcRoot, "objects")
 	if _, err := os.Stat(srcObj); err != nil {
