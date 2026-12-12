@@ -438,6 +438,7 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
   const [customForm, setCustomForm] = (0, import_react.useState)({ name: "", baseUrl: "", apiKey: "" });
   const [localRows, setLocalRows] = (0, import_react.useState)([]);
   const [xaiAuth, setXaiAuth] = (0, import_react.useState)(null);
+  const [whirl, setWhirl] = (0, import_react.useState)(null);
   const probe = (0, import_react.useCallback)(async () => {
     try {
       const v = await rpc("probeLocal");
@@ -445,11 +446,19 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
     } catch {
     }
   }, []);
+  const pullWhirl = (0, import_react.useCallback)(async () => {
+    try {
+      const v = await rpc("whirlStatus");
+      setWhirl(v);
+    } catch {
+    }
+  }, []);
   (0, import_react.useEffect)(() => {
     void probe();
+    void pullWhirl();
     rpc("xaiAuthStatus").then((v) => setXaiAuth(v)).catch(() => {
     });
-  }, [probe]);
+  }, [probe, pullWhirl]);
   const act = async (id, endpoint, extra = {}, note) => {
     setBusyId(id + endpoint);
     setMsg("");
@@ -587,6 +596,52 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600 }, children: "\u672C\u5730\u5F15\u64CE\u8FDB\u7A0B\u6258\u7BA1\uFF08WHIRL\uFF09" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6) }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", disabled: busyId !== "", onClick: () => {
+            setBusyId("whirl-start");
+            rpc("whirlStart", { profile: "qwen35_whirl" }).then((v) => setMsg(v.ok ? `WHIRL \u5DF2\u5C31\u7EEA\uFF08${v.waitedMs ? `${Math.round(v.waitedMs / 1e3)}s` : "\u5DF2\u5728\u8DD1"}\uFF09\xB7 \u670D\u52A1 qwen35_whirl` : `\u542F\u52A8\u5931\u8D25\uFF1A${v.error || v.reason}`)).catch((e) => setMsg(`\u542F\u52A8\u5931\u8D25\uFF1A${e?.message || e}`)).finally(() => {
+              setBusyId("");
+              void pullWhirl();
+              void probe();
+            });
+          }, children: busyId === "whirl-start" ? "\u542F\u52A8\u4E2D\uFF08\u52A0\u8F7D 35B\uFF0C\u81F3\u591A 5 \u5206\u949F\uFF09\u2026" : "\u542F\u52A8" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            import_dsh_client_ui_primitives.Button,
+            {
+              size: "sm",
+              variant: "outline",
+              disabled: busyId !== "" || !(whirl && whirl.running),
+              onClick: () => {
+                setBusyId("whirl-stop");
+                rpc("whirlStop").then((v) => setMsg(v.ok ? "WHIRL \u5DF2\u505C\u6B62" : `\u505C\u6B62\u5931\u8D25\uFF1A${v.error || ""}`)).catch((e) => setMsg(`\u505C\u6B62\u5931\u8D25\uFF1A${e?.message || e}`)).finally(() => {
+                  setBusyId("");
+                  void pullWhirl();
+                  void probe();
+                });
+              },
+              children: busyId === "whirl-stop" ? "\u505C\u6B62\u4E2D\u2026" : "\u505C\u6B62"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => void pullWhirl(), children: "\u5237\u65B0" })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: whirl ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "center" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: whirl.ready ? "done" : whirl.running ? "ongoing" : "idle", size: 6 }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            "qwen35_whirl \xB7 8126 \xB7 ",
+            whirl.ready ? `\u5DF2\u5C31\u7EEA\uFF08${(whirl.served || []).join(", ")}\uFF09` : whirl.running ? "\u76D1\u542C\u4E2D\uFF0C\u6A21\u578B\u52A0\u8F7D\u4E2D" : "\u672A\u8FD0\u884C"
+          ] }),
+          whirl.owned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u5BBF\u4E3B\u6258\u7BA1" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-dim", children: [
+          "\u542F\u52A8\u5373\u5360\u7528\u663E\u5B58\u8DD1 35B\uFF088060S \u5B9E\u6D4B 102 tok/s\uFF0Cllama \u7684 1.91 \u500D\uFF09\uFF1B\u6A21\u578B id qwen35_whirl \u8FDB\u5BF9\u8BDD\u8DEF\u7531\uFF08\u5F15\u64CE\u8FD0\u884C\u65F6\u7ED1\u5B9A\u4E0B\u62C9\u51FA\u73B0 WHIRL\uFF09\u3002",
+          whirl.paths && !whirl.paths.binExists ? ` whirl-server.exe \u7F3A\u5931\uFF08${whirl.paths.bin}\uFF09` : "",
+          whirl.paths && !whirl.paths.modelExists ? ` \u6863\u4F4D GGUF \u7F3A\u5931\uFF08${whirl.paths.model}\uFF09` : ""
+        ] })
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u4E2D\u2026" }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between", marginTop: h(10) }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600 }, children: "\u672C\u5730\u5F15\u64CE\u63A2\u6D3B" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => void probe(), children: "\u63A2\u6D3B" })
       ] }),
@@ -599,7 +654,7 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
         ] }, r.id)),
         !localRows.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u63A2\u6D3B\u4E2D\u2026" })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", style: { marginTop: h(6) }, children: "\u672C\u5730\u63A8\u7406\u5F15\u64CE\u7684\u8FDB\u7A0B\u542F\u505C\u6258\u7BA1\u6682\u672A\u8FC1\u5165\uFF08V4 proc \u5C42\u4E0D\u8FC1\uFF0C\u89C1 progress M5 \u8FB9\u754C\uFF09\uFF1B\u6B64\u5904\u53EA\u62A5\u5728\u7EBF\u72B6\u6001\u3002" })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", style: { marginTop: h(6) }, children: "strata/llama \u8FDB\u7A0B\u6258\u7BA1\u5F85\u540E\u7EED\u540C\u6784\u8FC1\u5165\uFF1B\u65E0\u7A7A\u95F2\u81EA\u52A8\u505C\uFF08\u5BF9\u8BDD\u6D41\u91CF\u5728 DSH \u4FA7\uFF0C\u5BBF\u4E3B\u770B\u4E0D\u5230\u7528\u91CF\uFF09\uFF0C\u505C\u6B62\u8BF7\u7528\u4E0A\u65B9\u6309\u94AE\u3002" })
     ] })
   ] });
 }

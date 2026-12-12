@@ -515,6 +515,16 @@
         provider: xiaomi-token-plan-cn
         displayName: MiMo（小米 Token Plan）
         apiKeyEnv: GAEA_MC_KEY_MIMO
+    - id: llm-pi-ai-whirl
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: whirl
+        displayName: WHIRL 本地
+        api: openai-completions
+        baseURL: 'http://127.0.0.1:8126/v1'
+        models:
+          - id: qwen35_whirl
+            name: Qwen3.6-35B（WHIRL 本地）
 
 # ── Managed MCP servers (dsh-skill-mcp-manager, disabled shadow entries) ──
 # ── End managed MCP servers (dsh-skill-mcp-manager) ──

@@ -113,3 +113,24 @@ opencode-go / strata / llama / whirl（本地推理，本机未装如实 down）
 
 语义：引擎页签贴 Key = 引擎测试/连通 与 绑定下拉出现该供应商 同时点亮
 （apiKeyEnv 指向同一凭据引用）。glm 目录静态模型（无 /models 端点，V4 同口径）。
+
+## 本地引擎进程托管首迁：WHIRL（2026-12-13，用户拍板「先迁 whirl 单引擎」）
+
+- **纠错**：此前「strata/llama/whirl 本机未装」判断有误——三引擎实盘在位
+  （`C:\AI\gaea-ENGINES\strata`、`...\whirl\whirl-server.exe` 已构建、
+  `C:\AI\models\qwen35-uncensored\` whirlfix2 35B+mmproj），端口关闭只是
+  V4 应用没在跑（引擎是 V4 按需拉起的进程）。
+- **V4 调用方式**（internal/app 三件 proc）：聊天预检发现端口没起 → 按需拉起
+  → 至多 300s 就绪 → OpenAI /v1 免鉴权；空闲 5min 自动停；停止=进程树→端口
+  PID 两级（外部实例也能停）。whirl 同卡 102.57 tok/s = llama MTP 1.91x。
+- **V5 移植**（lib/whirl-proc.js）：whirlStart（幂等，spawn detached + 日志落
+  %TEMP%\gaea-voice-v2\ + 1s 轮询就绪 + 超时自动停）/whirlStop（taskkill /T
+  → 8126 端口 PID 兜底）/whirlStatus（探活+档位+路径诊断）；面板 whirl 卡
+  启动/停止/状态行。偏离声明：空闲自动停不做（对话流量在 DSH 侧宿主看不到
+  用量，TouchEngine 记不了账），停止=面板显式操作。
+- **对话路由**：pi-ai whirl 路由（8126，模型 id=qwen35_whirl 即 --alias）——
+  引擎运行时绑定下拉出现 WHIRL，停机自动隐藏（listModels 失败被聚合过滤）。
+- **实测**：启动 40s 内就绪（served=qwen35_whirl，宿主 owned）；直打
+  completions 出话（带 reasoning_content 思维链）；绑定下拉出现 whirl；
+  引擎测试连接连通 1 模型 14ms。
+- llama（llama-server 8124）/strata（python server.py 8091）同构后续迁入。

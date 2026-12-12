@@ -26,6 +26,7 @@ import { createEngineStore, testEngine, probeLocal } from './engines.js'
 import { createCapabilityStore, CAPABILITY_NAMES } from './caps.js'
 import * as keys from './keys.js'
 import * as xai from './xai-oauth.js'
+import * as whirl from './whirl-proc.js'
 
 export const name = 'gaea-modelcenter'
 
@@ -333,6 +334,17 @@ async function dispatch(ctx, body) {
   // -- 本地探活 --
   if (endpoint === 'probeLocal') {
     return { local: await probeLocal(store) }
+  }
+
+  // -- 本地引擎进程托管（首迁 whirl；llama/strata 同构后续） --
+  if (endpoint === 'whirlStatus') {
+    return await whirl.whirlStatus()
+  }
+  if (endpoint === 'whirlStart') {
+    return await whirl.whirlStart(payload.profile)
+  }
+  if (endpoint === 'whirlStop') {
+    return await whirl.whirlStop()
   }
 
   throw new Error(`未知端点: ${endpoint}`)

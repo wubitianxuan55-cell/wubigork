@@ -442,6 +442,7 @@ function EnginesTab({ engines, keyFlags, onChanged }: {
   const [customForm, setCustomForm] = useState({ name: '', baseUrl: '', apiKey: '' })
   const [localRows, setLocalRows] = useState<Array<any>>([])
   const [xaiAuth, setXaiAuth] = useState<any>(null)
+  const [whirl, setWhirl] = useState<any>(null)
 
   const probe = useCallback(async () => {
     try {
@@ -450,10 +451,18 @@ function EnginesTab({ engines, keyFlags, onChanged }: {
     } catch { /* 静默 */ }
   }, [])
 
+  const pullWhirl = useCallback(async () => {
+    try {
+      const v = await rpc('whirlStatus')
+      setWhirl(v)
+    } catch { /* 静默 */ }
+  }, [])
+
   useEffect(() => {
     void probe()
+    void pullWhirl()
     rpc('xaiAuthStatus').then((v) => setXaiAuth(v)).catch(() => { /* 静默 */ })
-  }, [probe])
+  }, [probe, pullWhirl])
 
   const act = async (id: string, endpoint: string, extra: Record<string, unknown> = {}, note?: string) => {
     setBusyId(id + endpoint)
@@ -583,6 +592,49 @@ function EnginesTab({ engines, keyFlags, onChanged }: {
 
       <div style={cardStyle()}>
         <div className="gmc-row" style={{ justifyContent: 'space-between' }}>
+          <div style={{ fontWeight: 600 }}>本地引擎进程托管（WHIRL）</div>
+          <div className="gmc-row" style={{ gap: h(6) }}>
+            <Button size="sm" disabled={busyId !== ''} onClick={() => {
+              setBusyId('whirl-start')
+              rpc('whirlStart', { profile: 'qwen35_whirl' })
+                .then((v) => setMsg(v.ok ? `WHIRL 已就绪（${v.waitedMs ? `${Math.round(v.waitedMs / 1000)}s` : '已在跑'}）· 服务 qwen35_whirl` : `启动失败：${v.error || v.reason}`))
+                .catch((e) => setMsg(`启动失败：${e?.message || e}`))
+                .finally(() => { setBusyId(''); void pullWhirl(); void probe() })
+            }}>
+              {busyId === 'whirl-start' ? '启动中（加载 35B，至多 5 分钟）…' : '启动'}
+            </Button>
+            <Button size="sm" variant="outline" disabled={busyId !== '' || !(whirl && whirl.running)}
+              onClick={() => {
+                setBusyId('whirl-stop')
+                rpc('whirlStop')
+                  .then((v) => setMsg(v.ok ? 'WHIRL 已停止' : `停止失败：${v.error || ''}`))
+                  .catch((e) => setMsg(`停止失败：${e?.message || e}`))
+                  .finally(() => { setBusyId(''); void pullWhirl(); void probe() })
+            }}>
+              {busyId === 'whirl-stop' ? '停止中…' : '停止'}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void pullWhirl()}>刷新</Button>
+          </div>
+        </div>
+        <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
+          {whirl ? (
+            <>
+              <div className="gmc-row" style={{ gap: h(8), alignItems: 'center' }}>
+                <StateDot state={whirl.ready ? 'done' : whirl.running ? 'ongoing' : 'idle'} size={6} />
+                <span>qwen35_whirl · 8126 · {whirl.ready ? `已就绪（${(whirl.served || []).join(', ')}）` : whirl.running ? '监听中，模型加载中' : '未运行'}</span>
+                {whirl.owned && <Tag>宿主托管</Tag>}
+              </div>
+              <div className="gmc-dim">
+                启动即占用显存跑 35B（8060S 实测 102 tok/s，llama 的 1.91 倍）；模型 id qwen35_whirl 进对话路由（引擎运行时绑定下拉出现 WHIRL）。
+                {whirl.paths && !whirl.paths.binExists ? ` whirl-server.exe 缺失（${whirl.paths.bin}）` : ''}
+                {whirl.paths && !whirl.paths.modelExists ? ` 档位 GGUF 缺失（${whirl.paths.model}）` : ''}
+              </div>
+            </>
+          ) : (
+            <div className="gmc-dim">状态读取中…</div>
+          )}
+        </div>
+        <div className="gmc-row" style={{ justifyContent: 'space-between', marginTop: h(10) }}>
           <div style={{ fontWeight: 600 }}>本地引擎探活</div>
           <Button size="sm" variant="outline" onClick={() => void probe()}>探活</Button>
         </div>
@@ -597,7 +649,7 @@ function EnginesTab({ engines, keyFlags, onChanged }: {
           ))}
           {!localRows.length && <div className="gmc-dim">探活中…</div>}
         </div>
-        <div className="gmc-dim" style={{ marginTop: h(6) }}>本地推理引擎的进程启停托管暂未迁入（V4 proc 层不迁，见 progress M5 边界）；此处只报在线状态。</div>
+        <div className="gmc-dim" style={{ marginTop: h(6) }}>strata/llama 进程托管待后续同构迁入；无空闲自动停（对话流量在 DSH 侧，宿主看不到用量），停止请用上方按钮。</div>
       </div>
     </div>
   )
