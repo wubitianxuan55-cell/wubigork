@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"github.com/xuri/excelize/v2"
-
-	"gaea-sidecar/internal/wspath"
 )
 
 // deliverableNameRe 是交付物文件名非法字符正则（刀E v4.249 普查#20：包级）。
@@ -114,11 +112,11 @@ func gaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, 
 	// （S4 产物路径分区：work 恒 .gaea/exports 现状不动，play 落 .gaea/play/exports）。
 	var outPath string
 	if strings.TrimSpace(in.OutputPath) != "" {
-		// 声明写路径宽容解析（P2-11）：工作区内绝对路径自动转相对（工作区外
-		// 仍拒）；相对口径逐字节不变。
-		p, perr := wspath.RelIfWithin(workRoot(), in.OutputPath)
-		if perr != nil {
-			return ExportDeliverableResult{}, "", fmt.Errorf("非法 output_path（工作区相对或工作区内绝对路径）: %s", in.OutputPath)
+		// 声明写路径解析（V5 P1-① 口径，M4.3 南岸实测 P1 修复）：绝对路径=显式
+		// 意图直通（会话工作区随项目任意，常在其它盘符）；相对路径锚 workRoot。
+		p := filepath.Clean(in.OutputPath)
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(workRoot(), p)
 		}
 		if ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(p), ".")); ext != format {
 			return ExportDeliverableResult{}, "", fmt.Errorf("output_path 扩展名 %q 与 format %q 不一致", ext, format)
@@ -171,9 +169,15 @@ func gaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, 
 	if err != nil {
 		return ExportDeliverableResult{}, "", err
 	}
-	rel, _ := filepath.Rel(workRoot(), outPath)
+	rel, rerr := filepath.Rel(workRoot(), outPath)
+	display := outPath
+	if rerr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		display = filepath.ToSlash(rel)
+	} else {
+		display = filepath.ToSlash(outPath)
+	}
 	return ExportDeliverableResult{
-		Path:        filepath.ToSlash(rel),
+		Path:        display,
 		Name:        filepath.Base(outPath),
 		Format:      format,
 		Size:        info.Size(),

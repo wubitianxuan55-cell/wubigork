@@ -20,8 +20,6 @@ import (
 	"strings"
 
 	_ "golang.org/x/image/webp"
-
-	"gaea-sidecar/internal/wspath"
 )
 
 const (
@@ -476,9 +474,9 @@ func resolveImageSource(target, baseDir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("解析图片路径失败")
 	}
-	if baseDir == "" || !wspath.Within(baseDir, abs) {
-		return "", fmt.Errorf("图片不在来源目录内")
-	}
+	// V5 P1-① 读口径（M4.3 南岸实测 P5 修复）：图片是只读托管素材——相对路径
+	// 经 Clean 允许 ../ 指向来源目录之外的兄弟目录（章节/ 与 图/ 分置是常见
+	// 组织），绝对路径直通；不再要求必须落在来源目录内。
 	return abs, nil
 }
 

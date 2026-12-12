@@ -64,15 +64,15 @@ func (t *SaveTool) Schema() json.RawMessage {
 
 func (t *SaveTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var p struct {
-		Title       string             `json:"title"`
-		ProjectType string             `json:"project_type"`
-		Year        metaStr            `json:"year"`
-		Summary     string             `json:"summary"`
-		Mode        string             `json:"mode"`
-		Overwrite   bool               `json:"overwrite"`
-		SourceFile  string             `json:"source_file"`
-		OutlineFile string             `json:"outline_file"`
-		Outline     []outlineArg       `json:"outline"`
+		Title       string       `json:"title"`
+		ProjectType string       `json:"project_type"`
+		Year        metaStr      `json:"year"`
+		Summary     string       `json:"summary"`
+		Mode        string       `json:"mode"`
+		Overwrite   bool         `json:"overwrite"`
+		SourceFile  string       `json:"source_file"`
+		OutlineFile string       `json:"outline_file"`
+		Outline     []outlineArg `json:"outline"`
 		Sections    []struct {
 			Level int    `json:"level"`
 			Title string `json:"title"`
@@ -158,7 +158,11 @@ func (t *SaveTool) Execute(ctx context.Context, args json.RawMessage) (string, e
 	}
 	// V5 confirm 闸（强制演练组）：正式录入必须 confirm=true；否则一律降为演练，
 	// 回执尾部给 V5 指引。dry_run=true 显式演练不在此列（同为演练口径）。
-	gated := !p.DryRun && !p.Confirm
+	// P2 修复（M4.3 南岸实测）：p.DryRun 必须传入 SaveInput——此前只在闸分支
+	// 置 true，显式 dry_run=true（未 confirm）时 gated=false 且 in.DryRun 零值
+	// → 演练变真写库。闸语义不变：未 confirm 一律演练。
+	in.DryRun = p.DryRun
+	gated := !p.Confirm
 	if gated {
 		in.DryRun = true
 	}
@@ -214,7 +218,7 @@ func outlineFromFile(workRoot, path string) ([]outlineArg, error) {
 
 // detectHeadings 认标题（proposal_save action=detect_headings）：按编号形态
 // 列出标题样行与建议层级。给了 outlineFile 就把拿得准的那些写成 outline 草稿
-//（每行一条 JSON），拿不准的只在回执里列出来。
+// （每行一条 JSON），拿不准的只在回执里列出来。
 func (t *SaveTool) detectHeadings(sourceFile, outlineFile string) (string, error) {
 	_, lines, err := t.sourceLines(sourceFile)
 	if err != nil {
@@ -338,7 +342,7 @@ func listCandidates(b *strings.Builder, label string, cs []proposal.HeadingCandi
 // sourceLines 读源文件为行数组（行号一致才可续录）。只收 Markdown/文本——
 // Word/PDF 先转 Markdown（V5：format_convert 未开通，转换由用户或会话内可用
 // 方式完成），转换只做一次，分批续录时行号才稳定。编码按 V4 同一套检测
-//（UTF-8/UTF-16/GBK，fileenc 机械拷贝）。
+// （UTF-8/UTF-16/GBK，fileenc 机械拷贝）。
 func (t *SaveTool) sourceLines(path string) (abs string, lines []string, err error) {
 	path = strings.TrimSpace(path)
 	if path == "" {

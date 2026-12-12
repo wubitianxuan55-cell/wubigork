@@ -47,7 +47,6 @@ import (
 	"unicode/utf8"
 
 	"gaea-sidecar/internal/docmd"
-	"gaea-sidecar/internal/wspath"
 )
 
 // longdocManifestFile 是清单的磁盘形态（唯一事实源；正文漂移由 check 闸）。
@@ -99,11 +98,15 @@ func longdocResolvePath(raw string) (string, error) {
 	if filepath.IsAbs(raw) {
 		return filepath.Clean(raw), nil
 	}
-	p, err := wspath.ResolveRelWithin(workRoot(), raw)
-	if err != nil {
-		return "", fmt.Errorf("非法工作区相对路径: %s", raw)
+	// V5 P1-① 口径（M4.3 南岸实测同源修复）：绝对路径直通，相对锚 workRoot。
+	abs := filepath.Clean(raw)
+	if !filepath.IsAbs(abs) {
+		if strings.TrimSpace(workRoot()) == "" {
+			return "", fmt.Errorf("非法工作区相对路径（根目录为空）: %s", raw)
+		}
+		abs = filepath.Join(workRoot(), abs)
 	}
-	return p, nil
+	return abs, nil
 }
 
 // loadLongdocManifest 读清单文件（不存在=可读错误，set/init 场景可建）。
