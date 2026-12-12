@@ -37,6 +37,13 @@
 
 - 「方案板块看得见造价数据库」→ 会话中心标签改按会话预设动态挂/摘：门卫挂 conversation.session.header.actions（list 槽每会话必挂载，官方 AgentPresetLabel 同款取数 useSessions→projectionValues.agentPreset），仅对应预设注册标签其余 dispose（ViewTab 投影只认注册表，无按会话过滤口子，只能动态注册）。浏览器双向验证过。注意：该修复坐在并行会话未提交的 gaea-cost 面板重写之上，与那批工作一起进提交，未单独拆。
 
+### M4.3 增补（同日二轮，451c0e3+5ce6c74）：设定/阅读页签 + 新建书链修复
+
+- **用户报缺口**：对比 V4 版还缺设定、阅读两个标签 → 旁车 -http 面新增 4 端点（设定清单/内容、定稿清单/内容，inBook 校验书目录内+512KB 上限）；面板补 设定/阅读 两页签 + 书选择器（手填或书架点选）。
+- **新建书链修复**（用户报「文学库无法新建工作空间」）：三根因连环——① rail 闭包无 ctx（ctx.get ReferenceError 静默）→ 创建下沉 Fork-4 injectProps.createBookWorkspace（持 ctx），rail 经 props 消费；② DSH registry.create 要求目录先存在（workspace/invalid-path）→ 旁车加 POST /api/book/create（宿主侧 mkdir 五目录标准骨架：章节/角色/时间线/设定/定稿），fork 两步创建=先 fetch 建骨架再注册工作区；③ window.prompt 被 webview 静默吞 → 弃用，改内嵌输入浮层（DOM overlay，Esc/点击外部关闭）。
+- 实机：测试书甲全链（浮层→创建→树出现→盘上五目录骨架）后清理（目录删+归属清；DSH 注册表行残留需 UI 删一次）；孺子帝设定七份文档渲染；阅读窗真书正文全渲染（第一章 桔园 3851 字全文，上下章按钮）。
+- 修 JSON 键大小写（d.Path→d.path/c.ID→c.id，Go json tag 小写）与 inBook 锚（书目录而非书库根）。
+
 ### 已知边界
 
 - 方案检索语义路未接（SemanticSource=nil 纯关键词路；段落切块/向量已随迁，M5 接 retrieval 客户端后自动补齐）；进度族已裁撤；image_gen/vision/md_validate/doc_render 未迁（ink 门 docx 直入已补判色）；面板正文修订走会话工具 proposal_update（面板只做元数据+删除）。
