@@ -1,4 +1,36 @@
 
+## 2026-12-13 M5 会话收官（模型中心全量：绑定/路由/订阅/本地引擎托管）
+
+### 提交链（本会话）
+
+180af5a（文学批次收并）→ 8a38514（模型中心真面板：纯宿主三页签+引擎注册表+绑定写链）
+→ 2cd94ce（xAI 订阅接入：装 dsh-xai-oauth 社区插件+模型中心消费端）
+→ fa5e5d9（切页签即重拉）→ c179060（绑定交互显性化：未保存态/行级应用/生效值标签）
+→ a5aa27a（应用按钮常驻可见）→ 018a924（云端引擎路由补全：glm/opencode-go/mimo）
+→ 19041f1（WHIRL 本地引擎进程托管首迁）→ fa1e5cd（导轨「账号×手机插件」重叠修复）
+→ 本记录+发布说明后打源码包。
+
+### 运行状态（3094）
+
+- 模型中心三页签全量可用；绑定六行（chat/standard/cost/proposal/wenxue/gaea-test）
+  home 层持久化跨重启。
+- xai 订阅已登录（用户经原生设置设备码流完成）：绑定下拉出 xai（grok-4.3/4.5/4.6/4.7）。
+- 本地：herdsman 路由常驻（三对话模型，35B 实测出话）；WHIRL 已启动（8126，
+  qwen35_whirl，40s 就绪，出话带思维链）；glm/opencode-go/mimo 贴 Key 即点亮。
+- 旁车三 exe（cost/proposal/wenxue）现行；模型中心无旁车（纯宿主形态拍板）。
+
+### 遗留（todos 在案）
+
+- llama/strata 进程托管同构迁入；空闲自动停不做（DSH 侧流量宿主不可见）。
+- 能力消费方接线：识图/OCR、方案检索 embedding/rerank；GLM 标准付费端点行。
+- 绘梦面板（M5 收尾项）；文学隐私保护；P4 docx 近空白页。
+- 并行会话未提交批次（wenxue 面板调整+sidecar build.mjs 文学行+wenxue 文档）原样保留。
+
+### 发布
+
+- 发布说明 docs/gaea-v5.0.2-release-notes-2026-12-13.md；源码包
+  releases/Gaea-V5.0.2-fa1e5cd-source-20261213.zip（git archive 自 fa1e5cd）+SHA256SUMS。
+
 ## 2026-12-13 修：一级导轨「账号菜单 × 手机插件」重叠
 
 - **现象**（用户报）：装 dsh-mobile-plugin 后其手机/电脑图标组（64px 宽、按展开侧栏头像行设计）插进导轨底部账号行（36px flex-row），56px 窄轨溢出，整组压在账号按钮上。
