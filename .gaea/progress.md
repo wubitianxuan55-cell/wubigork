@@ -301,3 +301,21 @@
 __zcode_status=$?
 if [ "$__zcode_status" -eq 0 ]; then pwd -P > '/c/Users/wubi/AppData/Local/Temp/zcode-c18ea321-f2a0-4839-9bf3-deddffa7ddc8-cwd'; fi
 exit "$__zcode_status"
+
+## 2026-12-12 会话收官（M2 全部增量完成）
+
+### 当前运行状态
+
+- 服务器运行中（3094，token 随重启轮换）；旁车 exe `runtime/bin/gaea-cost-sidecar.exe` v0.5.0，**8 工具**：cost_project / cost_project_apply / cost_audit / cost_library / cad_ask / xlsx_apply / xlsx_recalc / xlsx_audit。
+- 用户会话工作区 `D:\新工作\2632葫芦岛项目`（真实案卷）：首轮自检 28 项可用、复检 4 修确认；路径口径已修（**建议一律绝对路径**）；V5 注记已入四技能与样表说明书。
+- 两道门实测：xlsx_recalc 1293 公式 0 错误达交付门；import_project dry_run 演练通过。生产 V5 库零测试写入。
+
+### 下会话 M3 方案板块开工指引（蓝本见上方「M3 方案板块打法蓝本」）
+
+1. 先读本文件「M3 打法蓝本」7 步 + `sidecar/README.md` 同步规矩；V4 方案资产探查（longdoc/proposal/schedule/diagram 族工具位置与体量）。
+2. 按造价模式顺序执行：proposal 预设+persona → 工具旁车移植（拷贝+重接线+confirm 闸）→ 绑模型 → 板块=预设（BOARD_META 方案加 `preset:"proposal"`，Fork-7 自动生效）→ conversation.view 标签 → 真面板三层。
+3. M2 遗留顺带项：xlsx_recalc 已通所以方案文案不需要降级口径；语义检索/视觉问答仍在 M5。
+
+### 插交备注
+
+- dshmarket 回写 profile package.json（用户装 dsh-skill-mcp-center）已照实提交；重启后扫 patch 尾部防回写的纪律不变。
