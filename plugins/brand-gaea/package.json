@@ -1,0 +1,27 @@
+{
+  "name": "brand-gaea",
+  "version": "0.3.0",
+  "description": "Gaea V5 brand occupant (four slots) + first nav panel. M0 minimal plugin.",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "immediately": true,
+      "inject": [],
+      "platform": "web"
+    }
+  }
+}

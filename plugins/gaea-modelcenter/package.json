@@ -1,0 +1,27 @@
+{
+  "name": "gaea-modelcenter",
+  "version": "0.1.0",
+  "description": "Gaea V5 model center nav panel: three cards (preset models / capability-pack models / local engines). M1 shell; real cards land in M5 (local-engine card will trial dsh-laci-engine first).",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "immediately": true,
+      "inject": [],
+      "platform": "web"
+    }
+  }
+}

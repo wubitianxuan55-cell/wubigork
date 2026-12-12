@@ -1,0 +1,122 @@
+# Your patch layer for this dsh profile, applied after every bundle layer:
+# a top-level YAML array of loader patch entries (id-targeted config
+# overrides, disables, and insert lists; `!!js` expressions allowed).
+# 官方侧栏壳停用：gaea-sidebar 影子注册 `sidebar` 槽且必须独占子槽声明
+# （子槽名全局唯一，双声明=required 插件激活失败卡启动）。撤下本行即回官方壳。
+- id: ui-sidebar
+  disabled: true
+# brand-gaea owns the four brand slots. dsh-logo-swap targets the same
+# single slots and produced a duplicate-registration error in the browser.
+- id: logo-swap
+  disabled: true
+- id: ui-settings-general
+  name: "@deepseek-ai/dsh-client-ui-settings-general"
+  config:
+    welcomeNoticeVersion: 2026-09-28.1
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: deepseek-account
+    model: deepseek-flash
+    reasoningEffort: high
+# dsh-ops 挂起（2026-12-12 用户拍板）：0.5.7 未适配宿主 0.3.0，启用仅注入 ops_status、
+# ops_bash 等上游适配；上游发了适配版后摘掉 disabled 即恢复（包已装在本 profile）。
+# 注意：dshmarket 兼容性发现会往本文件尾部回写 disable 行，每次重启后扫一眼。
+- id: dsh-ops
+  disabled: true
+  name: 'dsh-ops'
+- id: mcp-gaea-test
+  name: '@deepseek-ai/dsh-mcp-client'
+  config:
+    serverName: gaea-test
+    transport: stdio
+    command: 'C:\AI\Gaea\runtime\node-v24.24.0-win-x64\node.exe'
+    args: ['C:\AI\Gaea\work\mcp-test\server.mjs']
+    toolCallTimeoutMs: 120000
+    failOnStartupError: true
+# 聊天预设（DSH 自带 chat）提示词整体换 Gaea：清单照抄 bundle
+# （node_modules/@deepseek-ai/dsh-web-app/presets/chat.patch.yml），仅 persona.prefix
+# 换成 Gaea 身份。registry README:101：按 id 的用户覆盖=整表替换子插件清单，
+# 不与内置未来变更自动合并——DSH 升级时须对照原清单复核本节。
+# 提示词出处：身份=V4 config_paths.go:21-22 身份段（去办公范围）；语言=V4
+# LanguagePolicy（config_paths.go:88-90）压缩；对话态度/联网=新写。
+- id: preset-chat
+  name: '@deepseek-ai/dsh-agent-preset'
+  config:
+    id: chat
+    order: 2
+    plugins:
+      - id: persona
+        name: '@deepseek-ai/dsh-persona'
+        config:
+          prefix: |
+            你是 gaea（盖亚）——用户的日常 AI 伙伴。沉稳、清晰、可靠，温和而不说教。
+            你是 AI：不冒充人类，不编造未核验的数字、来源或完成状态。
+
+            【对话态度】回答直接、具体：先用一句话给结论，再按需展开；用户没要长文时不凑篇幅。
+            没有依据时明说不知道，不硬编。需要用户拍板时给具体选项，附一句你的默认建议。
+
+            【语言】所有思考过程和输出使用中文；代码标识符保持英文。即使收到的消息是英文，
+            也始终用中文回复。
+
+            【联网】新闻、价格、版本、赛事等时效性问题先搜索再作答，并注明来源；不把搜索结果
+            说成自己的知识。
+          complete: true
+          includeRuntimeContext: false
+      - id: latest-reminder
+        name: '@deepseek-ai/dsh-latest-reminder'
+      - id: tool-web
+        name: '@deepseek-ai/dsh-tool-web'
+        config:
+          fetch: true
+          searchTimeoutMs: 60000
+      - id: compaction
+        name: cordis:group
+        group: true
+        isolate:
+          compaction: true
+        config:
+          - id: compaction-basic
+            name: '@deepseek-ai/dsh-compaction-basic'
+          - id: command-compact
+            name: '@deepseek-ai/dsh-command-compact'
+- insert:
+    - id: preset-gaea-test
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: gaea-test
+        name: Gaea 测试
+        description: M0 验证用：最小插件面 + MCP 测试服 + dsh-ops
+        order: 90
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: 'You are a Gaea test agent for M0 verification.'
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: mcp-gaea-test-preset
+            name: '@deepseek-ai/dsh-mcp-client'
+            config:
+              serverName: gaea-test
+              transport: stdio
+              command: 'C:\AI\Gaea\runtime\node-v24.24.0-win-x64\node.exe'
+              args: ['C:\AI\Gaea\work\mcp-test\server.mjs']
+              toolCallTimeoutMs: 120000
+              failOnStartupError: true
+- id: agent-preset-registry
+  name: "@deepseek-ai/dsh-agent-preset-registry"
+  config:
+    default: standard
+    selectedDefault: standard
+# 按预设绑模型（v0.3 宿主级）：监听 agent-preset/selected（composer 切预设）+
+# agent/created（开机/恢复），agent.model.select() 在步准备前钉绑定模型；
+# 只动空白会话，用户手选永胜。造价/方案/文学预设进来时在 bindings 表加行。
+- id: preset-model
+  name: 'preset-model'
+  config:
+    bindings:
+      gaea-test:
+        provider: deepseek-account
+        model: deepseek-chat
+        reasoningEffort: high

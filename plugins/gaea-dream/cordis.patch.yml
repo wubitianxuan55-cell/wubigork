@@ -1,0 +1,5 @@
+# Bundle patch layer: load lib/index.js as the host half; the dsh.client
+# declaration makes the web app load ./lib/client.js as the browser half.
+- insert:
+    - id: gaea-dream
+      name: gaea-dream

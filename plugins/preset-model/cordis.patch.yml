@@ -1,0 +1,4 @@
+# Host-half only plugin: no dsh.client section, so nothing is served to the web app.
+- insert:
+    - id: preset-model
+      name: preset-model

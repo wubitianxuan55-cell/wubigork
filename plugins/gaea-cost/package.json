@@ -1,0 +1,33 @@
+{
+  "name": "gaea-cost",
+  "version": "0.2.0",
+  "description": "Gaea V5 造价 board content panel. Board session navigation lives in gaea-sidebar.",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "remote",
+        "remote.workspace"
+      ],
+      "platform": "web"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+packages:
+  - .
+
+nodeLinker: hoisted
+autoInstallPeers: false
+minimumReleaseAgeExclude:
+  - dsh-context@0.93.0
+  - dshmarket@1.88.0
+allowBuilds:
+  protobufjs: false

@@ -1,0 +1,44 @@
+# V5 upstream clone, installed dependencies and runtimes stay outside git.
+/deepseek-harness/
+/node_modules/
+/runtime/
+/dist/
+/build/
+/releases/
+/work/
+/.tmp/
+/.worktrees/
+
+# DSH_HOME is user data: sessions, credentials, caches and logs never enter git.
+/home/*
+!/home/README-THIS-IS-V5-DSH-HOME.md
+!/home/profiles/
+/home/profiles/*
+!/home/profiles/web/
+/home/profiles/web/*
+!/home/profiles/web/package.json
+!/home/profiles/web/cordis.yml
+!/home/profiles/web/cordis.patch.yml
+!/home/profiles/web/pnpm-workspace.yaml
+!/home/profiles/web/pnpm-lock.yaml
+
+# Local/plugin build debris.
+/plugins/*/node_modules/
+/plugins/dsh-logo-swap/
+*.log
+*.bak
+*.tmp
+
+# Secrets and local environment overrides.
+.env
+*.pem
+*.key
+
+# OS/editor noise and captured media.
+.DS_Store
+Thumbs.db
+desktop.ini
+/*.mp4
+/*.wav
+/*.mp3
+/$null

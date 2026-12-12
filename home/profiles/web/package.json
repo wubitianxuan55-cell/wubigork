@@ -1,0 +1,52 @@
+{
+  "name": "dsh-profile-web",
+  "private": true,
+  "dependencies": {
+    "@changfenhuang/dsh-genui": "0.18.0",
+    "@huanlin/dsh-plugin-better-sidebar-plugin-audio": "0.1.0",
+    "@huanlin/dsh-plugin-better-sidebar-plugin-office": "0.2.0",
+    "brand-gaea": "file:C:/AI/Gaea/work/brand-gaea-0.3.0.tgz",
+    "dsh-better-sidebar": "0.34.0-alpha.4",
+    "dsh-bloom-theme": "^0.33.0",
+    "dsh-boot-video": "^1.0.2",
+    "dsh-context": "0.93.0",
+    "dsh-ops": "^0.5.7",
+    "dsh-video-preview": "0.1.5",
+    "dshmarket": "1.88.0",
+    "gaea-cost": "link:C:/AI/Gaea/plugins/gaea-cost",
+    "gaea-dream": "link:C:/AI/Gaea/plugins/gaea-dream",
+    "gaea-modelcenter": "link:C:/AI/Gaea/plugins/gaea-modelcenter",
+    "gaea-proposal": "link:C:/AI/Gaea/plugins/gaea-proposal",
+    "gaea-sidebar": "link:C:/AI/Gaea/plugins/gaea-sidebar",
+    "gaea-wenxue": "link:C:/AI/Gaea/plugins/gaea-wenxue",
+    "preset-model": "link:C:/AI/Gaea/plugins/preset-model"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "dsh-bloom-theme",
+        "dsh-context",
+        "dsh-better-sidebar",
+        "@huanlin/dsh-plugin-better-sidebar-plugin-audio",
+        "dsh-video-preview",
+        "dshmarket",
+        "brand-gaea",
+        "gaea-sidebar",
+        "gaea-cost",
+        "gaea-proposal",
+        "gaea-wenxue",
+        "gaea-dream",
+        "gaea-modelcenter",
+        "dsh-boot-video",
+        "preset-model"
+      ]
+    }
+  },
+  "pnpm": {
+    "ignoredBuiltDependencies": [
+      "protobufjs"
+    ]
+  }
+}
