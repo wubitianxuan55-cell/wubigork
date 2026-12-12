@@ -238,3 +238,6 @@ func ExportReadBookFile(path string) (string, error) {
 	}
 	return string(raw), nil
 }
+
+// ExportListBookCharacters 面板跨包口：书内角色卡清单（角色/*.md）。
+func ExportListBookCharacters(root string) []map[string]any { return wenxueListCharacters(root) }

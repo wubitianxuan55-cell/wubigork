@@ -361,6 +361,34 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 		writeJSON(w, map[string]any{"ok": true, "path": dir, "name": name})
 	})
 
+	// ── 书内角色卡（单向：导入/自写落卡，不回写共用库） ──
+	mux.HandleFunc("GET /api/book-characters", func(w http.ResponseWriter, r *http.Request) {
+		dir, err := bookDir(r.URL.Query().Get("book"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "cards": wenxues.ExportListBookCharacters(dir)})
+	})
+	mux.HandleFunc("GET /api/book-character", func(w http.ResponseWriter, r *http.Request) {
+		dir, err := bookDir(r.URL.Query().Get("book"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		abs, err := inBook(dir, r.URL.Query().Get("path"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		content, err := wenxues.ExportReadBookFile(abs)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "content": content})
+	})
+
 	// ── 运维日志 ──
 	mux.HandleFunc("GET /api/logs", func(w http.ResponseWriter, r *http.Request) {
 		entries, err := httpLog.Query("", "", 200)

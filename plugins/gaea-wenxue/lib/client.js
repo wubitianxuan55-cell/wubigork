@@ -141,14 +141,13 @@ function CharacterDetail({ id, onBack }) {
       (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12.5, fontWeight: 600 }, children: "\u53F0\u8BCD\u6837\u4F8B" }),
       (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: data.DialogueSamples.map((t, i) => (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-secondary)" }, children: "- " + t }, i)) })
     ] }) : null,
-    (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "\u89D2\u8272\u5E93\u53EA\u8BFB\uFF08V4 \u540C\u7EA2\u7EBF\uFF09\uFF1A\u5199\u5165\u4ECD\u7531 V4 \u89D2\u8272\u9762\u677F\u7EF4\u62A4\uFF1B\u5C0F\u8BF4\u5185\u7528\u5361\u8D70\u6587\u5B66\u4F1A\u8BDD wenxue_character_import\uFF08\u540C\u540D\u547D\u4E2D\u5373\u5BFC\u5165\u518D\u672C\u5730\u5316\uFF09\u3002" })
+    (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "Gaea \u89D2\u8272\u5E93\u53EA\u8BFB\uFF08V4 \u540C\u7EA2\u7EBF\uFF09\uFF1A\u5199\u5165\u4ECD\u7531 V4 \u89D2\u8272\u9762\u677F\u7EF4\u62A4\uFF1B\u5C0F\u8BF4\u5185\u7528\u5361\u8D70\u6587\u5B66\u4F1A\u8BDD wenxue_character_import\uFF08\u540C\u540D\u547D\u4E2D\u5373\u5BFC\u5165\u518D\u672C\u5730\u5316\uFF09\u3002" })
   ] });
 }
-function CharactersTab() {
+function GaeaLibSection({ onOpen }) {
   const [kw, setKw] = (0, import_react.useState)("");
   const [items, setItems] = (0, import_react.useState)([]);
   const [err, setErr] = (0, import_react.useState)("");
-  const [cur, setCur] = (0, import_react.useState)(null);
   const search = (q) => api("/characters?query=" + encodeURIComponent(q ?? kw ?? "")).then((j) => {
     setItems(j.characters || []);
     setErr("");
@@ -156,20 +155,80 @@ function CharactersTab() {
   (0, import_react.useEffect)(() => {
     search("");
   }, []);
-  if (cur !== null) return (0, import_jsx_runtime.jsx)(CharacterDetail, { id: cur, onBack: () => {
-    setCur(null);
-    search();
-  } });
   return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
     (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-      (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u641C\u89D2\u8272\u5E93\uFF08\u540D\u79F0/\u6807\u7B7E/\u6027\u683C\uFF09", value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => {
+      (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u641C Gaea \u89D2\u8272\u5E93\uFF08\u540D\u79F0/\u6807\u7B7E/\u6027\u683C\uFF09", value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => {
         if (e.key === "Enter") search();
       } }),
       (0, import_jsx_runtime.jsx)(Btn, { onClick: () => search(), children: "\u641C" })
     ] }),
-    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 440, overflowY: "auto" }, children: items.map((c) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px" }, onClick: () => setCur(c.id), children: (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `${c.name}\uFF08${kindLabel(c.kind)}${c.gender ? "\xB7" + c.gender : ""}${c.age ? "\xB7" + c.age : ""}\uFF09${c.roleType ? "\uFF5C" + c.roleType : ""}` }) }, c.id)) }),
-    items.length === 0 && (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u89D2\u8272\u5E93\u4E3A\u7A7A\u2014\u2014V4 \u89D2\u8272\u9762\u677F\u5EFA\u5361\u540E\u7ECF -migrate-charlib-from \u540C\u6B65\u5230 V5\uFF1B\u6216\u6587\u5B66\u4F1A\u8BDD wenxue_character_write \u5199\u4E66\u5185\u5361\u3002" }),
+    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 440, overflowY: "auto" }, children: items.map((c) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px" }, onClick: () => onOpen(c.id), children: (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `${c.name}\uFF08${kindLabel(c.kind)}${c.gender ? "\xB7" + c.gender : ""}${c.age ? "\xB7" + c.age : ""}\uFF09${c.roleType ? "\uFF5C" + c.roleType : ""}` }) }, c.id)) }),
+    items.length === 0 && (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "Gaea \u89D2\u8272\u5E93\u4E3A\u7A7A\u2014\u2014V4 \u89D2\u8272\u9762\u677F\u5EFA\u5361\u540E\u7ECF -migrate-charlib-from \u540C\u6B65\u5230 V5\u3002" }),
     err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
+  ] });
+}
+function BookCardsSection({ book }) {
+  const [cards, setCards] = (0, import_react.useState)(null);
+  const [err, setErr] = (0, import_react.useState)("");
+  const [cur, setCur] = (0, import_react.useState)(null);
+  const [content, setContent] = (0, import_react.useState)("");
+  const load = () => {
+    if (!book) {
+      setCards([]);
+      return;
+    }
+    api("/book-characters?book=" + encodeURIComponent(book)).then((j) => {
+      setCards(j.cards || []);
+      setErr("");
+      setCur(null);
+      setContent("");
+    }).catch((e) => setErr(String(e)));
+  };
+  (0, import_react.useEffect)(() => {
+    load();
+  }, [book]);
+  const open = (path) => {
+    setCur(path);
+    api("/book-character?book=" + encodeURIComponent(book) + "&path=" + encodeURIComponent(path)).then((j) => {
+      setContent(j.content || "");
+      setErr("");
+    }).catch((e) => setErr(String(e)));
+  };
+  if (!book) return (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5148\u5728\u4E0A\u65B9\u586B\u4E66\u540D\uFF08\u6216\u4E66\u67B6\u70B9\u9009\uFF09\u2014\u2014\u672C\u4E66\u89D2\u8272\u5361\u5728 \u4E66\u76EE\u5F55/\u89D2\u8272/ \u4E0B\u3002" });
+  if (err) return (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err });
+  if (!cards) return (0, import_jsx_runtime.jsx)("div", { children: "\u52A0\u8F7D\u4E2D\u2026" });
+  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+    (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11.5, color: "var(--dsw-alias-label-tertiary)" }, children: `\u300A${book}\u300B\u89D2\u8272\u5361\uFF08\u5355\u5411\uFF1A\u4ECE Gaea \u5E93\u5BFC\u5165\u6216\u81EA\u5199\u843D\u5361\uFF0C\u4E0D\u56DE\u5199\u5171\u7528\u5E93\uFF1B\u7F16\u8F91\u8D70\u6587\u5B66\u4F1A\u8BDD wenxue_character_write\uFF09\u3002` }),
+    (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 10 }, children: [
+      (0, import_jsx_runtime.jsx)("div", { style: { width: 240, flex: "none", display: "flex", flexDirection: "column", gap: 2, maxHeight: 420, overflowY: "auto" }, children: cards.length === 0 ? (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u672C\u4E66\u8FD8\u6CA1\u6709\u89D2\u8272\u5361\u2014\u2014\u6587\u5B66\u4F1A\u8BDD wenxue_character_write \u5199\u5361\uFF0C\u6216 wenxue_character_import \u4ECE Gaea \u5E93\u5BFC\u5165\u3002" }) : cards.map((c) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "4px 6px", background: cur === c.path ? "var(--dsw-alias-state-business-primary)" : "transparent", color: cur === c.path ? "var(--dsw-alias-label-primary-inverted)" : "inherit" }, onClick: () => open(c.path), children: (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12 }, children: `${c.name}\uFF08${c.words}\uFF09` }) }, c.path)) }),
+      content ? (0, import_jsx_runtime.jsx)("pre", { style: { flex: 1, minWidth: 0, margin: 0, fontSize: 12.5, whiteSpace: "pre-wrap", lineHeight: 1.6, maxHeight: 440, overflowY: "auto", fontFamily: "inherit", border: "1px solid var(--dsw-alias-border-l2)", borderRadius: 8, padding: "10px 12px", background: "var(--dsw-alias-bg-layer-1)" }, children: content }) : (0, import_jsx_runtime.jsx)("div", { style: { flex: 1, fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5DE6\u4FA7\u9009\u4E00\u5F20\u5361\u67E5\u770B\u5168\u6587\u3002" })
+    ] })
+  ] });
+}
+function CharactersTab() {
+  const [section, setSection] = (0, import_react.useState)("gaea");
+  const [book, setBook] = (0, import_react.useState)("");
+  const [detailId, setDetailId] = (0, import_react.useState)(null);
+  const subBtn = (k, label) => (0, import_jsx_runtime.jsx)("button", {
+    style: { ...btn, background: section === k ? "var(--dsw-alias-state-business-primary)" : "var(--dsw-alias-bg-layer-2)", color: section === k ? "var(--dsw-alias-label-primary-inverted)" : "var(--dsw-alias-label-primary)", border: "none" },
+    onClick: () => {
+      setSection(k);
+      setDetailId(null);
+    },
+    children: label
+  });
+  if (section === "gaea" && detailId !== null) return (0, import_jsx_runtime.jsx)(CharacterDetail, { id: detailId, onBack: () => setDetailId(null) });
+  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+    (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, flexWrap: "wrap" }, children: [
+      subBtn("gaea", "Gaea \u5E93\uFF08\u5171\u7528\uFF09"),
+      subBtn("book", "\u672C\u4E66\u89D2\u8272\u5361\uFF08\u5355\u5411\uFF09"),
+      section === "book" ? (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, flex: 1, minWidth: 200 }, children: [
+        (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)", flex: "none" }, children: "\u4E66" }),
+        (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u4E66\u540D\uFF08\u4E66\u5E93\u6839\u5B50\u76EE\u5F55\uFF09", value: book, onChange: (e) => setBook(e.target.value.trim()) })
+      ] }) : null
+    ] }),
+    section === "gaea" && (0, import_jsx_runtime.jsx)(GaeaLibSection, { onOpen: setDetailId }),
+    section === "book" && (0, import_jsx_runtime.jsx)(BookCardsSection, { book })
   ] });
 }
 function SettingsTab({ book }) {

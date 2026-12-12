@@ -64,7 +64,7 @@ function ShelfTab({ onPickBook }) {
   ] })
 }
 
-// ── 角色库（只读红线） ───────────────────────────────────────────────
+// ── 角色库（双层：Gaea 共用库 + 本书角色卡·单向） ────────────────────
 
 function kindLabel(k) {
   return k === 'builtin' ? '内置' : k === 'assistant' ? '助手' : '自建'
@@ -104,26 +104,74 @@ function CharacterDetail({ id, onBack }) {
       jsx('div', { style: { fontSize: 12.5, fontWeight: 600 }, children: '台词样例' }),
       jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3 }, children: data.DialogueSamples.map((t, i) => jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' }, children: '- ' + t }, i)) }),
     ] }) : null,
-    jsx('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' }, children: '角色库只读（V4 同红线）：写入仍由 V4 角色面板维护；小说内用卡走文学会话 wenxue_character_import（同名命中即导入再本地化）。' }),
+    jsx('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' }, children: 'Gaea 角色库只读（V4 同红线）：写入仍由 V4 角色面板维护；小说内用卡走文学会话 wenxue_character_import（同名命中即导入再本地化）。' }),
+  ] })
+}
+
+function GaeaLibSection({ onOpen }) {
+  const [kw, setKw] = useState('')
+  const [items, setItems] = useState([])
+  const [err, setErr] = useState('')
+  const search = (q) => api('/characters?query=' + encodeURIComponent(q ?? kw ?? '')).then((j) => { setItems(j.characters || []); setErr('') }).catch((e) => setErr(String(e)))
+  useEffect(() => { search('') }, [])
+  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
+    jsxs('div', { style: rowLine, children: [
+      jsx('input', { style: input, placeholder: '搜 Gaea 角色库（名称/标签/性格）', value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') search() } }),
+      jsx(Btn, { onClick: () => search(), children: '搜' }),
+    ] }),
+    jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 440, overflowY: 'auto' }, children: items.map((c) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '3px 6px' }, onClick: () => onOpen(c.id), children: jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: `${c.name}（${kindLabel(c.kind)}${c.gender ? '·' + c.gender : ''}${c.age ? '·' + c.age : ''}）${c.roleType ? '｜' + c.roleType : ''}` }) }, c.id)) }),
+    items.length === 0 && jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: 'Gaea 角色库为空——V4 角色面板建卡后经 -migrate-charlib-from 同步到 V5。' }),
+    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
+  ] })
+}
+
+function BookCardsSection({ book }) {
+  const [cards, setCards] = useState(null)
+  const [err, setErr] = useState('')
+  const [cur, setCur] = useState(null)
+  const [content, setContent] = useState('')
+  const load = () => {
+    if (!book) { setCards([]); return }
+    api('/book-characters?book=' + encodeURIComponent(book)).then((j) => { setCards(j.cards || []); setErr(''); setCur(null); setContent('') }).catch((e) => setErr(String(e)))
+  }
+  useEffect(() => { load() }, [book])
+  const open = (path) => {
+    setCur(path)
+    api('/book-character?book=' + encodeURIComponent(book) + '&path=' + encodeURIComponent(path)).then((j) => { setContent(j.content || ''); setErr('') }).catch((e) => setErr(String(e)))
+  }
+  if (!book) return jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '先在上方填书名（或书架点选）——本书角色卡在 书目录/角色/ 下。' })
+  if (err) return jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err })
+  if (!cards) return jsx('div', { children: '加载中…' })
+  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
+    jsx('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-tertiary)' }, children: `《${book}》角色卡（单向：从 Gaea 库导入或自写落卡，不回写共用库；编辑走文学会话 wenxue_character_write）。` }),
+    jsxs('div', { style: { display: 'flex', gap: 10 }, children: [
+      jsx('div', { style: { width: 240, flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 420, overflowY: 'auto' }, children: cards.length === 0 ? jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '本书还没有角色卡——文学会话 wenxue_character_write 写卡，或 wenxue_character_import 从 Gaea 库导入。' }) : cards.map((c) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '4px 6px', background: cur === c.path ? 'var(--dsw-alias-state-business-primary)' : 'transparent', color: cur === c.path ? 'var(--dsw-alias-label-primary-inverted)' : 'inherit' }, onClick: () => open(c.path), children: jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }, children: `${c.name}（${c.words}）` }) }, c.path)) }),
+      content ? jsx('pre', { style: { flex: 1, minWidth: 0, margin: 0, fontSize: 12.5, whiteSpace: 'pre-wrap', lineHeight: 1.6, maxHeight: 440, overflowY: 'auto', fontFamily: 'inherit', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: '10px 12px', background: 'var(--dsw-alias-bg-layer-1)' }, children: content }) : jsx('div', { style: { flex: 1, fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '左侧选一张卡查看全文。' }),
+    ] }),
   ] })
 }
 
 function CharactersTab() {
-  const [kw, setKw] = useState('')
-  const [items, setItems] = useState([])
-  const [err, setErr] = useState('')
-  const [cur, setCur] = useState(null)
-  const search = (q) => api('/characters?query=' + encodeURIComponent(q ?? kw ?? '')).then((j) => { setItems(j.characters || []); setErr('') }).catch((e) => setErr(String(e)))
-  useEffect(() => { search('') }, [])
-  if (cur !== null) return jsx(CharacterDetail, { id: cur, onBack: () => { setCur(null); search() } })
+  const [section, setSection] = useState('gaea')
+  const [book, setBook] = useState('')
+  const [detailId, setDetailId] = useState(null)
+  const subBtn = (k, label) => jsx('button', {
+    style: { ...btn, background: section === k ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-bg-layer-2)', color: section === k ? 'var(--dsw-alias-label-primary-inverted)' : 'var(--dsw-alias-label-primary)', border: 'none' },
+    onClick: () => { setSection(k); setDetailId(null) },
+    children: label,
+  })
+  if (section === 'gaea' && detailId !== null) return jsx(CharacterDetail, { id: detailId, onBack: () => setDetailId(null) })
   return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
-    jsxs('div', { style: rowLine, children: [
-      jsx('input', { style: input, placeholder: '搜角色库（名称/标签/性格）', value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') search() } }),
-      jsx(Btn, { onClick: () => search(), children: '搜' }),
+    jsxs('div', { style: { ...rowLine, flexWrap: 'wrap' }, children: [
+      subBtn('gaea', 'Gaea 库（共用）'),
+      subBtn('book', '本书角色卡（单向）'),
+      section === 'book' ? jsxs('div', { style: { ...rowLine, flex: 1, minWidth: 200 }, children: [
+        jsx('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)', flex: 'none' }, children: '书' }),
+        jsx('input', { style: input, placeholder: '书名（书库根子目录）', value: book, onChange: (e) => setBook(e.target.value.trim()) }),
+      ] }) : null,
     ] }),
-    jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 440, overflowY: 'auto' }, children: items.map((c) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '3px 6px' }, onClick: () => setCur(c.id), children: jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: `${c.name}（${kindLabel(c.kind)}${c.gender ? '·' + c.gender : ''}${c.age ? '·' + c.age : ''}）${c.roleType ? '｜' + c.roleType : ''}` }) }, c.id)) }),
-    items.length === 0 && jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '角色库为空——V4 角色面板建卡后经 -migrate-charlib-from 同步到 V5；或文学会话 wenxue_character_write 写书内卡。' }),
-    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
+    section === 'gaea' && jsx(GaeaLibSection, { onOpen: setDetailId }),
+    section === 'book' && jsx(BookCardsSection, { book }),
   ] })
 }
 
