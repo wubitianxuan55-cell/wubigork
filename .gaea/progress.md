@@ -44,7 +44,23 @@
 - 实机：测试书甲全链（浮层→创建→树出现→盘上五目录骨架）后清理（目录删+归属清；DSH 注册表行残留需 UI 删一次）；孺子帝设定七份文档渲染；阅读窗真书正文全渲染（第一章 桔园 3851 字全文，上下章按钮）。
 - 修 JSON 键大小写（d.Path→d.path/c.ID→c.id，Go json tag 小写）与 inBook 锚（书目录而非书库根）。
 
-### M4.3 二轮补全（52488f5 + b3a5c66）：角色库双层化 + 标签更名
+### M4.3 三轮补全（1d2a656 + 040fc45 前后）：书绑定当前工作区（默认）+下拉可选
+
+- **用户拍板**：设定/阅读/本书角色卡与当前小说及工作空间绑定；默认跟随，可选择，方便阅读。
+- fork 全局维护 __GAEA_BOARD_WS_NAME__（setBoardState 存工作区名末段；openBoard 已有工作区分支补设名；openBoard 整行重写修此前双补丁叠出的双 else 坏点）。
+- 面板 useCurrentBook 钩子：useSessions 读当前会话（mainView 保留会话）cwd 末段 → 回退 fork 全局名；书选择下拉（/api/shelf 驱动，「跟随当前工作区」默认项）+ 书架点卡直达阅读；CharactersTab 书分区去手填。
+- 会话中心标签「角色库」→「文学库」（用户指认整库视图名不副实；esbuild 中文转 \u 转义，解码验证）。
+- 实机：跟随默认（板=天下第一→阅读自动出 3 章）、下拉切孺子帝（100 章清单+第一章正文）、天下第一章正文全渲染、本书角色卡同链吃绑定。
+- 并行会话增量（未并入本会话提交，留工作区/其自行提交）：/api/characters 分页 limit/offset、造价面板 primitives 重写收敛（80bfb4f）。
+
+### M4 会话收官状态（2026-12-12 晚）
+
+- 服务器运行中（3094，token 随重启轮换）；旁车三 exe：gaea-cost-sidecar v0.5.0（8 工具）/ gaea-proposal-sidecar v0.1.0（12 工具）/ gaea-wenxue-sidecar v0.1.0（21 工具），workRoot 锚定分别=造价/方案（会话工作区）与文学=C:\\AI\\tuwen 书库根。
+- 文学 E2E：预设会话真调 briefing/chapter_list；面板书架三真书、设定七文档、阅读窗正文、角色库双层 30+17 卡、新建书全链（浮层→骨架→注册→打开）。
+- 提交链（本会话 M4 段）：422bf14→7f358d0→de9c7b4→451c0e3→fb99bbf 之前段与 f5f1730/f17188a 同日，收官时 HEAD=040fc45 前后。
+- 遗留：文学会话调工具带 book 参数（进程锚问题，persona 已写明）；隐私保护（PIN/遮罩/手机阅读）未迁；语义检索/image_gen/vision/md_validate 随 M5；并行会话 httpface 分页等增量留其提交。
+
+### 已知边界
 
 - **用户拍板**：角色库分两类——Gaea 角色库（共用）+ 小说自己的角色卡（单向：导入/自写落卡，不回写共用库）；会话中心标签「角色库」更名「文学库」（整库视图=书架+角色+设定+阅读+日志；面板内页签名保持「角色库」）。
 - 面板 CharactersTab 双分区：「Gaea 库（共用）」原只读面 +「本书角色卡（单向）」（书选择器→角色/*.md 清单→全文视图）；旁车补 /api/book-characters 与 /api/book-character（inBook 校验）+ ExportListBookCharacters 跨包口。
