@@ -307,11 +307,19 @@ export async function fetchModels(engine, apiKey) {
     return []
   }
   const rows = Array.isArray(doc && doc.data) ? doc.data : []
-  return rows.filter((d) => d && typeof d.id === 'string').map((d) => ({
+  const models = rows.filter((d) => d && typeof d.id === 'string').map((d) => ({
     id: d.id,
     kind: classifyModelKind(engine.type, d.id),
     ...(d.owned_by ? { ownedBy: d.owned_by } : {}),
   }))
+  if (engine.type === 'xai') {
+    // V4 app.go EnsureModel("xai","grok-tts") 口径：xAI 内置语音模型不返回在
+    // /v1/models 列表（/v1/tts 专用），始终补进目录。
+    if (!models.some((m) => m.id === 'grok-tts')) {
+      models.push({ id: 'grok-tts', kind: 'tts', name: 'grok-tts', ownedBy: 'xai' })
+    }
+  }
+  return models
 }
 
 // glmPing 智谱探活：最小 chat 校验 Key（无 /models；V4 同载荷）。

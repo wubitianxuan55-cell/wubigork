@@ -401,6 +401,7 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
   const [keyOpen, setKeyOpen] = (0, import_react.useState)({});
   const [customForm, setCustomForm] = (0, import_react.useState)({ name: "", baseUrl: "", apiKey: "" });
   const [localRows, setLocalRows] = (0, import_react.useState)([]);
+  const [xaiAuth, setXaiAuth] = (0, import_react.useState)(null);
   const probe = (0, import_react.useCallback)(async () => {
     try {
       const v = await rpc("probeLocal");
@@ -410,6 +411,8 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
   }, []);
   (0, import_react.useEffect)(() => {
     void probe();
+    rpc("xaiAuthStatus").then((v) => setXaiAuth(v)).catch(() => {
+    });
   }, [probe]);
   const act = async (id, endpoint, extra = {}, note) => {
     setBusyId(id + endpoint);
@@ -502,6 +505,11 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
             keyFlags[e.id] ? "\u5DF2\u8BBE \u2713" : "\u672A\u8BBE"
           ] })
         ] }),
+        e.id === "xai" && xaiAuth && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", style: { marginTop: h(4) }, children: xaiAuth.mode === "subscription-oauth" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: "done", size: 6 }),
+          " \u8BA2\u9605 OAuth \u5DF2\u5C31\u7EEA\uFF08dsh-xai-oauth \u63D2\u4EF6\u6258\u7BA1\uFF0C\u81EA\u52A8\u7EED\u671F\uFF09",
+          xaiAuth.expiresAt ? ` \xB7 \u4EE4\u724C\u6709\u6548\u671F\u81F3 ${new Date(xaiAuth.expiresAt).toLocaleString()}` : ""
+        ] }) : xaiAuth.mode === "api-key" ? "API Key \u6A21\u5F0F\uFF08\u9762\u677F\u624B\u8D34\uFF09" : xaiAuth.mode === "env" ? "XAI_API_KEY \u73AF\u5883\u53D8\u91CF\u6A21\u5F0F" : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: "\u672A\u63A5\u5165 \u2014\u2014 \u7528 SuperGrok / X Premium \u8BA2\u9605\u767B\u5F55\uFF1A\u8BBE\u7F6E \u2192 \u6A21\u578B\u63D0\u4F9B\u65B9 \u2192 xAI\uFF08Grok/X\uFF09\uFF1B\u6216\u5728\u4E0B\u65B9\u624B\u8D34 API Key" }) }),
         keyOpen[e.id] && needsKey(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6), marginTop: h(6) }, children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             import_dsh_client_ui_primitives.Input,

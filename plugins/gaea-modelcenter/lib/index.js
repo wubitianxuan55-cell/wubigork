@@ -25,6 +25,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { createEngineStore, testEngine, probeLocal } from './engines.js'
 import { createCapabilityStore, CAPABILITY_NAMES } from './caps.js'
 import * as keys from './keys.js'
+import * as xai from './xai-oauth.js'
 
 export const name = 'gaea-modelcenter'
 
@@ -215,6 +216,17 @@ async function catalogGroups(ctx) {
 
 // ── ②③ 引擎与能力端点 ───────────────────────────────────────────
 
+// engineCredential 引擎取 Key 的统一口：xAI 走订阅 OAuth（dsh-xai-oauth 插件
+// 注入 XAI_OAUTH_TOKEN）/手贴 Key/env 兜底链（lib/xai-oauth.js），其余引擎走
+// keys.js 单引用。
+async function engineCredential(ctx, engineId) {
+  if (engineId === 'xai') {
+    const resolved = await xai.resolveXaiCredential(ctx)
+    return resolved.key
+  }
+  return keys.getKey(ctx, engineId)
+}
+
 async function dispatch(ctx, body) {
   const endpoint = body && body.endpoint
   const payload = (body && body.payload) || {}
@@ -254,7 +266,7 @@ async function dispatch(ctx, body) {
   }
   if (endpoint === 'testEngine') {
     const id = String(payload.id || '')
-    const apiKeyFor = (eid) => keys.getKey(ctx, eid)
+    const apiKeyFor = (eid) => engineCredential(ctx, eid)
     // testEngine 抛错时带 .status（失败态已落卡）——原样上抛让面板显示错误。
     const status = await testEngine(store, id, apiKeyFor)
     return { status }
@@ -264,7 +276,7 @@ async function dispatch(ctx, body) {
     const e = store.get(id)
     if (!e) throw new Error(`引擎 ${id} 不存在`)
     const { fetchModels } = await import('./engines.js')
-    const apiKey = await keys.getKey(ctx, id)
+    const apiKey = await engineCredential(ctx, id)
     const models = await fetchModels(e, apiKey)
     await store.setModels(id, models)
     return { count: models.length, models }
@@ -295,6 +307,9 @@ async function dispatch(ctx, body) {
   }
 
   // -- Key --
+  if (endpoint === 'xaiAuthStatus') {
+    return await xai.xaiAuthStatus(ctx, storeDir())
+  }
   if (endpoint === 'listKeys') {
     const { engineStore: s } = await ensureStores(ctx)
     const ids = [...BUILTIN_KEY_ENGINES, ...s.list().filter((e) => e.type === 'custom').map((e) => e.id)]

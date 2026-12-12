@@ -71,3 +71,26 @@ opencode-go / strata / llama / whirl（本地推理，本机未装如实 down）
 - 本地推理引擎进程托管不迁（V4 proc 层与 Wails 耦合+本机未装）；只探活+目录。
 - V4 测评/成本归因/运行策略/用户价目不迁。
 - profile 层 preset-model bindings 四行保留为种子；home 层覆盖块出现时覆盖之。
+
+## xAI 订阅接入（2026-12-13 增补，用户指路：社区现成插件）
+
+- **登录本体不自制**：装社区插件 **dsh-xai-oauth**（MIT，tonylee2022，v0.1.5，
+  npm 安装；0.3.0-alpha.1 宿主按 CLI 指引 `plugin allow-version --accept-risk`
+  显式豁免——其三个 peer API（credentialRef/withFileLock+writeFileAtomic/
+  resolveDshHome）在宿主 0.3.0-alpha.1 签名原样存在，逐一核对后放行）。
+- **插件职责**：xAI 设备码授权（RFC 8628，与 xAI CLI 同公共 client_id
+  b1a00492…，scope 含 grok-cli:access/api:access）→ token 落
+  $DSH_HOME/xai-oauth.json（0600 原子写）→ ctx.credentials 注入
+  `XAI_OAUTH_TOKEN` → 60s 巡检、提前 5 分钟 refresh 续期。登录入口在
+  DSH 原生设置页：**设置 → 模型提供方 → xAI（Grok/X）**。
+- **bundle patch 随插件生效**：llm-pi-ai 的 `xai` 路由配
+  `apiKeyEnv: XAI_OAUTH_TOKEN`——订阅登录后 DSH 对话路由原生可出 grok 模型，
+  模型中心绑定行供应商下拉即出现 xai（未登录时零模型不显示，聚合口径）。
+- **模型中心消费端**（lib/xai-oauth.js 收编为纯消费）：xAI 引擎取 Key 兜底链
+  XAI_OAUTH_TOKEN（订阅）→ GAEA_MC_KEY_XAI（手贴）→ XAI_API_KEY env；
+  xaiAuthStatus 面板状态（订阅 OAuth 已就绪+有效期 / API Key / env / 未接入
+  + 登录引导）；grok-tts 伪模型随 xAI 目录刷新自动补（/v1/tts 专用，V4 口径）。
+- **V4 原型的取舍**：V4 是 OAuth PKCE loopback（127.0.0.1:56121 回环 +
+  plan=generic/referrer=wubigork 命门参数 + 提前 1h 刷新）——设备码流是
+  hermes-agent 社区的新主流程（无端口冲突/无浏览器拉起/无命门参数），且
+  dsh-xai-oauth 已把它做成免维护插件，V5 直接采用；loopback 自写实现已删。

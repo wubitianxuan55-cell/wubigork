@@ -1,4 +1,11 @@
 
+## 2026-12-13 M5 增补：xAI 订阅接入（社区现成插件 dsh-xai-oauth）
+
+- 用户指路两轮：①「要考虑 V4 版 XAI 的接入方式」→ 挖透 V4 全链（OAuth PKCE loopback：127.0.0.1:56121 回环、plan=generic/referrer=wubigork 两命门、token 步也验 challenge、提前 1h 刷新、403=SuperGrok 档位提示、grok-tts 伪模型常驻）；②「社区 oauth 接入有现成的」「有插件」→ 找到 dsh-xai-oauth（tonylee2022，MIT）。
+- **装插件替代自写**：设备码流（RFC 8628，同 xAI CLI 公共 client_id）+ token 落 $DSH_HOME/xai-oauth.json（0600 原子写）+ ctx.credentials 注入 XAI_OAUTH_TOKEN + 60s 巡检提前 5min 续期；bundle patch 给 llm-pi-ai `xai` 路由配 apiKeyEnv——登录后对话路由原生出 grok 模型。0.3.0-alpha.1 宿主按 CLI 指引显式豁免版本门槛（三 peer API 签名逐一核对原样存在）。
+- **模型中心收编为消费端**：自写 loopback 实现删除；xAI 引擎 Key 兜底链=XAI_OAUTH_TOKEN→GAEA_MC_KEY_XAI→XAI_API_KEY env；xaiAuthStatus 面板状态+登录引导（设置→模型提供方→xAI（Grok/X））；grok-tts 随目录刷新自动补。
+- 实机：插件 patch 生效（llm-pi-ai providers.xai 配置在案）、xai-oauth 条目挂载、面板 xAI 卡引导行渲染、standard 绑定热生效（新会话得 flash）、重启持久化。用户登录后：绑定下拉出 xai 供应商、xAI 引擎测试连接出 grok 模型+grok-tts、能力绑定的识图/生图可选 grok-imagine 系。
+
 ## 2026-12-13 M5：模型中心真面板（纯宿主形态，引擎域全量接入）
 
 ### 拍板

@@ -406,6 +406,7 @@ function EnginesTab({ engines, keyFlags, onChanged }: {
   const [keyOpen, setKeyOpen] = useState<Record<string, boolean>>({})
   const [customForm, setCustomForm] = useState({ name: '', baseUrl: '', apiKey: '' })
   const [localRows, setLocalRows] = useState<Array<any>>([])
+  const [xaiAuth, setXaiAuth] = useState<any>(null)
 
   const probe = useCallback(async () => {
     try {
@@ -416,6 +417,7 @@ function EnginesTab({ engines, keyFlags, onChanged }: {
 
   useEffect(() => {
     void probe()
+    rpc('xaiAuthStatus').then((v) => setXaiAuth(v)).catch(() => { /* 静默 */ })
   }, [probe])
 
   const act = async (id: string, endpoint: string, extra: Record<string, unknown> = {}, note?: string) => {
@@ -491,6 +493,17 @@ function EnginesTab({ engines, keyFlags, onChanged }: {
                 </Button>
               )}
             </div>
+            {e.id === 'xai' && xaiAuth && (
+              <div className="gmc-dim" style={{ marginTop: h(4) }}>
+                {xaiAuth.mode === 'subscription-oauth' ? (
+                  <>
+                    <StateDot state="done" size={6} /> 订阅 OAuth 已就绪（dsh-xai-oauth 插件托管，自动续期）
+                    {xaiAuth.expiresAt ? ` · 令牌有效期至 ${new Date(xaiAuth.expiresAt).toLocaleString()}` : ''}
+                  </>
+                ) : xaiAuth.mode === 'api-key' ? 'API Key 模式（面板手贴）' : xaiAuth.mode === 'env' ? 'XAI_API_KEY 环境变量模式' :
+                  <>未接入 —— 用 SuperGrok / X Premium 订阅登录：设置 → 模型提供方 → xAI（Grok/X）；或在下方手贴 API Key</>}
+              </div>
+            )}
             {keyOpen[e.id] && needsKey(e) && (
               <div className="gmc-row" style={{ gap: h(6), marginTop: h(6) }}>
                 <Input type="password" value={keyDrafts[e.id] ?? ''} onChange={(ev: any) => setKeyDrafts((p) => ({ ...p, [e.id]: ev.target.value }))}
