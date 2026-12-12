@@ -1,6 +1,6 @@
 # Gaea V5 项目规则
 
-> 当前发布线：`V5.0.1`
+> 当前发布线：`V5.0.2`（V5.0.1 为上一发布线，含 M2 造价与 M3 方案/M4 文学前段）
 > 工作根：`C:\AI\Gaea`
 > DSH 基座：`C:\AI\Gaea\deepseek-harness`，tag `dsh-v0.3.0-alpha.1`，commit `741a7ae1a5`
 
