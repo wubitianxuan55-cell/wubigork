@@ -51,6 +51,13 @@
 - 实机：Gaea 库 30 卡可搜、孺子帝 17 张书内卡全文渲染（宁冲设定/外貌/性格/变化链）。
 - 同批修：会话中心标签「角色库」→「文学库」（esbuild 中文转 \u 转义，解码验证）。
 
+### M4.3 三轮补全（1d2a656）：书绑定当前工作区（默认）+下拉可选
+
+- **用户拍板**：设定/阅读/本书角色卡与当前小说及工作空间绑定；默认跟随，可选择，方便阅读。
+- fork 全局维护 __GAEA_BOARD_WS_NAME__（setBoardState 存工作区名末段；openBoard 已有工作区分支补设名；openBoard 整行重写修此前双补丁叠出的双 else 坏点）。
+- 面板 useCurrentBook 钩子：useSessions 读当前会话（mainView 保留会话）cwd 末段 → 回退 fork 全局名；书选择下拉（/api/shelf 驱动，「跟随当前工作区」默认项）+ 书架点卡直达阅读；CharactersTab 书分区去手填。
+- 实机：跟随默认（板=天下第一→阅读自动出 3 章）、下拉切孺子帝（100 章清单+第一章正文）、天下第一章正文全渲染。
+
 ### 已知边界
 
 - 方案检索语义路未接（SemanticSource=nil 纯关键词路；段落切块/向量已随迁，M5 接 retrieval 客户端后自动补齐）；进度族已裁撤；image_gen/vision/md_validate/doc_render 未迁（ink 门 docx 直入已补判色）；面板正文修订走会话工具 proposal_update（面板只做元数据+删除）。
