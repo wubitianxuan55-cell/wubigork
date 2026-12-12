@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -208,3 +209,32 @@ func workRoot() string {
 // ExportListChapters / ExportListFinalChapters 面板书架跨包口（逐书轻统计）。
 func ExportListChapters(root string) []wenxueChapterMeta      { return wenxueListChapters(root) }
 func ExportListFinalChapters(root string) []wenxueChapterMeta { return wenxueListFinalChapters(root) }
+
+// ExportFindDir / ExportResolveBookPath / ExportReadBookFile 面板设定/阅读跨包口。
+func ExportFindDir(root, kind string) string { return wenxueFindDir(root, kind) }
+
+func ExportResolveBookPath(raw string) (string, error) { return wenxueResolveBookPath(raw) }
+
+// ExportReadBookFile 读书内文本文件（设定/定稿页签）：绝对=直通（限书库根内
+// 由调用方以 book 目录校验），相对锚 workRoot；上限 512KB 防巨文件。
+func ExportReadBookFile(path string) (string, error) {
+	abs, err := wenxueResolveBookPath(path)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return "", err
+	}
+	if info.IsDir() {
+		return "", fmt.Errorf("是目录不是文件: %s", path)
+	}
+	if info.Size() > 512<<10 {
+		return "", fmt.Errorf("文件 %s 超过 512KB 上限（阅读面不收巨档）", path)
+	}
+	raw, err := os.ReadFile(abs)
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
+}

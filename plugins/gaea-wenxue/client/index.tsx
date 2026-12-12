@@ -42,7 +42,7 @@ function orDash(v) { return v ? v : '—' }
 
 // ── 书架 ─────────────────────────────────────────────────────────────
 
-function ShelfTab() {
+function ShelfTab({ onPickBook }) {
   const [books, setBooks] = useState(null)
   const [root, setRoot] = useState('')
   const [err, setErr] = useState('')
@@ -51,8 +51,8 @@ function ShelfTab() {
   if (err) return jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err })
   if (!books) return jsx('div', { children: '加载中…' })
   return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 }, children: [
-    jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: `书库根 ${root}（新书=文学板块「添加工作区」，强制建在此根下）。写作/录入走文学板块会话。` }),
-    books.map((bk) => jsxs('div', { style: card, children: [
+    jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: `书库根 ${root}（新书=文学板块「添加工作区」，强制建在此根下）。写作/录入走文学板块会话；设定/阅读页签先在下方选书。` }),
+    books.map((bk) => jsxs('div', { style: { ...card, cursor: 'pointer' }, onClick: () => onPickBook(bk.name), children: [
       jsxs('div', { style: rowLine, children: [
         jsx('strong', { style: { fontSize: 13.5, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: bk.name }),
         bk.adultLevel ? jsx('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', flex: 'none', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 4, padding: '1px 6px' }, children: bk.adultLevel }) : null,
@@ -121,9 +121,70 @@ function CharactersTab() {
       jsx('input', { style: input, placeholder: '搜角色库（名称/标签/性格）', value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') search() } }),
       jsx(Btn, { onClick: () => search(), children: '搜' }),
     ] }),
-    jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 440, overflowY: 'auto' }, children: items.map((c) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '3px 6px' }, onClick: () => setCur(c.ID), children: jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: `${c.name}（${kindLabel(c.kind)}${c.gender ? '·' + c.gender : ''}${c.age ? '·' + c.age : ''}）${c.roleType ? '｜' + c.roleType : ''}` }) }, c.ID)) }),
+    jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 440, overflowY: 'auto' }, children: items.map((c) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '3px 6px' }, onClick: () => setCur(c.id), children: jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: `${c.name}（${kindLabel(c.kind)}${c.gender ? '·' + c.gender : ''}${c.age ? '·' + c.age : ''}）${c.roleType ? '｜' + c.roleType : ''}` }) }, c.id)) }),
     items.length === 0 && jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '角色库为空——V4 角色面板建卡后经 -migrate-charlib-from 同步到 V5；或文学会话 wenxue_character_write 写书内卡。' }),
     err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
+  ] })
+}
+
+// ── 设定（书内设定/ 文档浏览） ───────────────────────────────────────
+
+function SettingsTab({ book }) {
+  const [docs, setDocs] = useState(null)
+  const [dir, setDir] = useState('')
+  const [err, setErr] = useState('')
+  const [cur, setCur] = useState(null)
+  const [content, setContent] = useState('')
+  const load = () => {
+    if (!book) { setDocs([]); return }
+    api('/settings?book=' + encodeURIComponent(book)).then((j) => { setDocs(j.settings || []); setDir(j.dir || ''); setErr(''); setCur(null); setContent('') }).catch((e) => setErr(String(e)))
+  }
+  useEffect(() => { load() }, [book])
+  const open = (path) => {
+    setCur(path)
+    api('/setting?book=' + encodeURIComponent(book) + '&path=' + encodeURIComponent(path)).then((j) => { setContent(j.content || ''); setErr('') }).catch((e) => setErr(String(e)))
+  }
+  if (!book) return jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '先在上方填书名，或到书架点选一本书。' })
+  if (err) return jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err })
+  if (!docs) return jsx('div', { children: '加载中…' })
+  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
+    jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: `《${book}》设定目录：${dir || '未找到（设定/、worldview/、设定集/）'}` }),
+    docs.length === 0 ? jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '设定目录为空——世界观/体系/势力/地理文档放 书目录/设定/ 下即可被识别。' }) : jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 200, overflowY: 'auto' }, children: docs.map((d) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '3px 6px', background: cur === d.path ? 'var(--dsw-alias-state-business-primary)' : 'transparent', color: cur === d.path ? 'var(--dsw-alias-label-primary-inverted)' : 'inherit' }, onClick: () => open(d.path), children: `${d.name}（${d.words} 字）` }, d.path)) }),
+    content ? jsx('pre', { style: { ...card, margin: 0, fontSize: 12.5, whiteSpace: 'pre-wrap', lineHeight: 1.6, maxHeight: 420, overflowY: 'auto', fontFamily: 'inherit' }, children: content }) : null,
+  ] })
+}
+
+// ── 阅读（按定稿目录生成阅读窗，V4 WenxueReadingHub 同款） ──────────
+
+function ReadTab({ book }) {
+  const [chapters, setChapters] = useState(null)
+  const [err, setErr] = useState('')
+  const [cur, setCur] = useState(null)
+  const [content, setContent] = useState('')
+  const load = () => {
+    if (!book) { setChapters([]); return }
+    api('/finals?book=' + encodeURIComponent(book)).then((j) => { setChapters(j.chapters || []); setErr(''); setCur(null); setContent('') }).catch((e) => setErr(String(e)))
+  }
+  useEffect(() => { load() }, [book])
+  const open = (idx) => {
+    if (idx < 0 || idx >= (chapters || []).length) return
+    const c = chapters[idx]
+    setCur(idx)
+    api('/final?book=' + encodeURIComponent(book) + '&path=' + encodeURIComponent(c.path)).then((j) => { setContent(j.content || ''); setErr('') }).catch((e) => setErr(String(e)))
+  }
+  if (!book) return jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '先在上方填书名，或到书架点选一本书（阅读窗按 定稿/ 目录生成）。' })
+  if (err) return jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err })
+  if (!chapters) return jsx('div', { children: '加载中…' })
+  return jsxs('div', { style: { display: 'flex', gap: 10 }, children: [
+    jsx('div', { style: { width: 220, flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 520, overflowY: 'auto' }, children: chapters.length === 0 ? jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '定稿目录为空——阅读窗按 定稿/ 目录生成，先在文学会话里 wenxue_final_write 入库。' }) : chapters.map((c, idx) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '4px 6px', background: cur === idx ? 'var(--dsw-alias-state-business-primary)' : 'transparent', color: cur === idx ? 'var(--dsw-alias-label-primary-inverted)' : 'inherit' }, onClick: () => open(idx), children: jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }, children: `${c.number > 0 ? c.number + '. ' : ''}${c.title}（${c.words}）` }) }, c.path)) }),
+    jsxs('div', { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }, children: [
+      cur !== null && chapters[cur] ? jsx('div', { style: { fontSize: 15, fontWeight: 650 }, children: chapters[cur].title }) : null,
+      content ? jsx('pre', { style: { margin: 0, fontSize: 13.5, whiteSpace: 'pre-wrap', lineHeight: 1.8, fontFamily: 'inherit', maxHeight: 480, overflowY: 'auto' }, children: content }) : jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '左侧选一章开始阅读。' }),
+      cur !== null && jsxs('div', { style: { display: 'flex', gap: 6 }, children: [
+        jsx(Btn, { onClick: () => open(cur - 1), children: '上一章' }),
+        jsx(Btn, { onClick: () => open(cur + 1), children: '下一章' }),
+      ] }),
+    ] }),
   ] })
 }
 
@@ -155,6 +216,7 @@ function LogTab() {
 
 function WenxuePanel() {
   const [tab, setTab] = useState('shelf')
+  const [book, setBook] = useState('')
   const tabBtn = (k, label) => jsx('button', {
     style: { ...btn, background: tab === k ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-bg-layer-2)', color: tab === k ? 'var(--dsw-alias-label-primary-inverted)' : 'var(--dsw-alias-label-primary)', border: 'none' },
     onClick: () => setTab(k),
@@ -164,14 +226,22 @@ function WenxuePanel() {
     style: { height: '100%', width: '100%', padding: '18px 16px', overflowY: 'auto', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', boxSizing: 'border-box' },
     children: [
       jsxs('div', { style: { maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 10 }, children: [
-        jsxs('div', { style: { display: 'flex', alignItems: 'center', gap: 8 }, children: [
+        jsxs('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }, children: [
           jsx('div', { style: { fontSize: 18, fontWeight: 650, flex: 1 }, children: '文学' }),
           tabBtn('shelf', '书架'),
           tabBtn('characters', '角色库'),
+          tabBtn('settings', '设定'),
+          tabBtn('read', '阅读'),
           tabBtn('logs', '日志'),
         ] }),
-        tab === 'shelf' && jsx(ShelfTab, {}),
+        (tab === 'settings' || tab === 'read') && jsxs('div', { style: rowLine, children: [
+          jsx('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)', flex: 'none' }, children: '当前书' }),
+          jsx('input', { style: input, placeholder: '书名（书库根子目录，如 孺子帝）；也可在书架点选', value: book, onChange: (e) => setBook(e.target.value.trim()) }),
+        ] }),
+        tab === 'shelf' && jsx(ShelfTab, { onPickBook: (name) => { setBook(name); setTab('read') } }),
         tab === 'characters' && jsx(CharactersTab, {}),
+        tab === 'settings' && jsx(SettingsTab, { book }),
+        tab === 'read' && jsx(ReadTab, { book }),
         tab === 'logs' && jsx(LogTab, {}),
         jsx('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' }, children: '角色库只读（写入仍由 V4 角色面板维护）；写作/录入/成册走文学板块会话（wenxue_* 工具，书库根 C:/AI/tuwen）。' }),
       ] }),

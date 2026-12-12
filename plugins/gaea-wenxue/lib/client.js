@@ -74,7 +74,7 @@ function Btn({ onClick, children }) {
 function orDash(v) {
   return v ? v : "\u2014";
 }
-function ShelfTab() {
+function ShelfTab({ onPickBook }) {
   const [books, setBooks] = (0, import_react.useState)(null);
   const [root, setRoot] = (0, import_react.useState)("");
   const [err, setErr] = (0, import_react.useState)("");
@@ -89,8 +89,8 @@ function ShelfTab() {
   if (err) return (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err });
   if (!books) return (0, import_jsx_runtime.jsx)("div", { children: "\u52A0\u8F7D\u4E2D\u2026" });
   return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
-    (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: `\u4E66\u5E93\u6839 ${root}\uFF08\u65B0\u4E66=\u6587\u5B66\u677F\u5757\u300C\u6DFB\u52A0\u5DE5\u4F5C\u533A\u300D\uFF0C\u5F3A\u5236\u5EFA\u5728\u6B64\u6839\u4E0B\uFF09\u3002\u5199\u4F5C/\u5F55\u5165\u8D70\u6587\u5B66\u677F\u5757\u4F1A\u8BDD\u3002` }),
-    books.map((bk) => (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
+    (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: `\u4E66\u5E93\u6839 ${root}\uFF08\u65B0\u4E66=\u6587\u5B66\u677F\u5757\u300C\u6DFB\u52A0\u5DE5\u4F5C\u533A\u300D\uFF0C\u5F3A\u5236\u5EFA\u5728\u6B64\u6839\u4E0B\uFF09\u3002\u5199\u4F5C/\u5F55\u5165\u8D70\u6587\u5B66\u677F\u5757\u4F1A\u8BDD\uFF1B\u8BBE\u5B9A/\u9605\u8BFB\u9875\u7B7E\u5148\u5728\u4E0B\u65B9\u9009\u4E66\u3002` }),
+    books.map((bk) => (0, import_jsx_runtime.jsxs)("div", { style: { ...card, cursor: "pointer" }, onClick: () => onPickBook(bk.name), children: [
       (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
         (0, import_jsx_runtime.jsx)("strong", { style: { fontSize: 13.5, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: bk.name }),
         bk.adultLevel ? (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)", flex: "none", border: "1px solid var(--dsw-alias-border-l2)", borderRadius: 4, padding: "1px 6px" }, children: bk.adultLevel }) : null
@@ -167,9 +167,91 @@ function CharactersTab() {
       } }),
       (0, import_jsx_runtime.jsx)(Btn, { onClick: () => search(), children: "\u641C" })
     ] }),
-    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 440, overflowY: "auto" }, children: items.map((c) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px" }, onClick: () => setCur(c.ID), children: (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `${c.name}\uFF08${kindLabel(c.kind)}${c.gender ? "\xB7" + c.gender : ""}${c.age ? "\xB7" + c.age : ""}\uFF09${c.roleType ? "\uFF5C" + c.roleType : ""}` }) }, c.ID)) }),
+    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 440, overflowY: "auto" }, children: items.map((c) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px" }, onClick: () => setCur(c.id), children: (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `${c.name}\uFF08${kindLabel(c.kind)}${c.gender ? "\xB7" + c.gender : ""}${c.age ? "\xB7" + c.age : ""}\uFF09${c.roleType ? "\uFF5C" + c.roleType : ""}` }) }, c.id)) }),
     items.length === 0 && (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u89D2\u8272\u5E93\u4E3A\u7A7A\u2014\u2014V4 \u89D2\u8272\u9762\u677F\u5EFA\u5361\u540E\u7ECF -migrate-charlib-from \u540C\u6B65\u5230 V5\uFF1B\u6216\u6587\u5B66\u4F1A\u8BDD wenxue_character_write \u5199\u4E66\u5185\u5361\u3002" }),
     err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
+  ] });
+}
+function SettingsTab({ book }) {
+  const [docs, setDocs] = (0, import_react.useState)(null);
+  const [dir, setDir] = (0, import_react.useState)("");
+  const [err, setErr] = (0, import_react.useState)("");
+  const [cur, setCur] = (0, import_react.useState)(null);
+  const [content, setContent] = (0, import_react.useState)("");
+  const load = () => {
+    if (!book) {
+      setDocs([]);
+      return;
+    }
+    api("/settings?book=" + encodeURIComponent(book)).then((j) => {
+      setDocs(j.settings || []);
+      setDir(j.dir || "");
+      setErr("");
+      setCur(null);
+      setContent("");
+    }).catch((e) => setErr(String(e)));
+  };
+  (0, import_react.useEffect)(() => {
+    load();
+  }, [book]);
+  const open = (path) => {
+    setCur(path);
+    api("/setting?book=" + encodeURIComponent(book) + "&path=" + encodeURIComponent(path)).then((j) => {
+      setContent(j.content || "");
+      setErr("");
+    }).catch((e) => setErr(String(e)));
+  };
+  if (!book) return (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5148\u5728\u4E0A\u65B9\u586B\u4E66\u540D\uFF0C\u6216\u5230\u4E66\u67B6\u70B9\u9009\u4E00\u672C\u4E66\u3002" });
+  if (err) return (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err });
+  if (!docs) return (0, import_jsx_runtime.jsx)("div", { children: "\u52A0\u8F7D\u4E2D\u2026" });
+  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+    (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: `\u300A${book}\u300B\u8BBE\u5B9A\u76EE\u5F55\uFF1A${dir || "\u672A\u627E\u5230\uFF08\u8BBE\u5B9A/\u3001worldview/\u3001\u8BBE\u5B9A\u96C6/\uFF09"}` }),
+    docs.length === 0 ? (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u8BBE\u5B9A\u76EE\u5F55\u4E3A\u7A7A\u2014\u2014\u4E16\u754C\u89C2/\u4F53\u7CFB/\u52BF\u529B/\u5730\u7406\u6587\u6863\u653E \u4E66\u76EE\u5F55/\u8BBE\u5B9A/ \u4E0B\u5373\u53EF\u88AB\u8BC6\u522B\u3002" }) : (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 200, overflowY: "auto" }, children: docs.map((d) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px", background: cur === d.path ? "var(--dsw-alias-state-business-primary)" : "transparent", color: cur === d.path ? "var(--dsw-alias-label-primary-inverted)" : "inherit" }, onClick: () => open(d.path), children: `${d.name}\uFF08${d.words} \u5B57\uFF09` }, d.path)) }),
+    content ? (0, import_jsx_runtime.jsx)("pre", { style: { ...card, margin: 0, fontSize: 12.5, whiteSpace: "pre-wrap", lineHeight: 1.6, maxHeight: 420, overflowY: "auto", fontFamily: "inherit" }, children: content }) : null
+  ] });
+}
+function ReadTab({ book }) {
+  const [chapters, setChapters] = (0, import_react.useState)(null);
+  const [err, setErr] = (0, import_react.useState)("");
+  const [cur, setCur] = (0, import_react.useState)(null);
+  const [content, setContent] = (0, import_react.useState)("");
+  const load = () => {
+    if (!book) {
+      setChapters([]);
+      return;
+    }
+    api("/finals?book=" + encodeURIComponent(book)).then((j) => {
+      setChapters(j.chapters || []);
+      setErr("");
+      setCur(null);
+      setContent("");
+    }).catch((e) => setErr(String(e)));
+  };
+  (0, import_react.useEffect)(() => {
+    load();
+  }, [book]);
+  const open = (idx) => {
+    if (idx < 0 || idx >= (chapters || []).length) return;
+    const c = chapters[idx];
+    setCur(idx);
+    api("/final?book=" + encodeURIComponent(book) + "&path=" + encodeURIComponent(c.path)).then((j) => {
+      setContent(j.content || "");
+      setErr("");
+    }).catch((e) => setErr(String(e)));
+  };
+  if (!book) return (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5148\u5728\u4E0A\u65B9\u586B\u4E66\u540D\uFF0C\u6216\u5230\u4E66\u67B6\u70B9\u9009\u4E00\u672C\u4E66\uFF08\u9605\u8BFB\u7A97\u6309 \u5B9A\u7A3F/ \u76EE\u5F55\u751F\u6210\uFF09\u3002" });
+  if (err) return (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err });
+  if (!chapters) return (0, import_jsx_runtime.jsx)("div", { children: "\u52A0\u8F7D\u4E2D\u2026" });
+  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 10 }, children: [
+    (0, import_jsx_runtime.jsx)("div", { style: { width: 220, flex: "none", display: "flex", flexDirection: "column", gap: 2, maxHeight: 520, overflowY: "auto" }, children: chapters.length === 0 ? (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5B9A\u7A3F\u76EE\u5F55\u4E3A\u7A7A\u2014\u2014\u9605\u8BFB\u7A97\u6309 \u5B9A\u7A3F/ \u76EE\u5F55\u751F\u6210\uFF0C\u5148\u5728\u6587\u5B66\u4F1A\u8BDD\u91CC wenxue_final_write \u5165\u5E93\u3002" }) : chapters.map((c, idx) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "4px 6px", background: cur === idx ? "var(--dsw-alias-state-business-primary)" : "transparent", color: cur === idx ? "var(--dsw-alias-label-primary-inverted)" : "inherit" }, onClick: () => open(idx), children: (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12 }, children: `${c.number > 0 ? c.number + ". " : ""}${c.title}\uFF08${c.words}\uFF09` }) }, c.path)) }),
+    (0, import_jsx_runtime.jsxs)("div", { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }, children: [
+      cur !== null && chapters[cur] ? (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 15, fontWeight: 650 }, children: chapters[cur].title }) : null,
+      content ? (0, import_jsx_runtime.jsx)("pre", { style: { margin: 0, fontSize: 13.5, whiteSpace: "pre-wrap", lineHeight: 1.8, fontFamily: "inherit", maxHeight: 480, overflowY: "auto" }, children: content }) : (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5DE6\u4FA7\u9009\u4E00\u7AE0\u5F00\u59CB\u9605\u8BFB\u3002" }),
+      cur !== null && (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
+        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => open(cur - 1), children: "\u4E0A\u4E00\u7AE0" }),
+        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => open(cur + 1), children: "\u4E0B\u4E00\u7AE0" })
+      ] })
+    ] })
   ] });
 }
 function LogTab() {
@@ -200,6 +282,7 @@ function LogTab() {
 }
 function WenxuePanel() {
   const [tab, setTab] = (0, import_react.useState)("shelf");
+  const [book, setBook] = (0, import_react.useState)("");
   const tabBtn = (k, label) => (0, import_jsx_runtime.jsx)("button", {
     style: { ...btn, background: tab === k ? "var(--dsw-alias-state-business-primary)" : "var(--dsw-alias-bg-layer-2)", color: tab === k ? "var(--dsw-alias-label-primary-inverted)" : "var(--dsw-alias-label-primary)", border: "none" },
     onClick: () => setTab(k),
@@ -209,14 +292,25 @@ function WenxuePanel() {
     style: { height: "100%", width: "100%", padding: "18px 16px", overflowY: "auto", background: "var(--dsw-alias-bg-base)", color: "var(--dsw-alias-label-primary)", boxSizing: "border-box" },
     children: [
       (0, import_jsx_runtime.jsxs)("div", { style: { maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: 10 }, children: [
-        (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+        (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
           (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 18, fontWeight: 650, flex: 1 }, children: "\u6587\u5B66" }),
           tabBtn("shelf", "\u4E66\u67B6"),
           tabBtn("characters", "\u89D2\u8272\u5E93"),
+          tabBtn("settings", "\u8BBE\u5B9A"),
+          tabBtn("read", "\u9605\u8BFB"),
           tabBtn("logs", "\u65E5\u5FD7")
         ] }),
-        tab === "shelf" && (0, import_jsx_runtime.jsx)(ShelfTab, {}),
+        (tab === "settings" || tab === "read") && (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
+          (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)", flex: "none" }, children: "\u5F53\u524D\u4E66" }),
+          (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u4E66\u540D\uFF08\u4E66\u5E93\u6839\u5B50\u76EE\u5F55\uFF0C\u5982 \u5B7A\u5B50\u5E1D\uFF09\uFF1B\u4E5F\u53EF\u5728\u4E66\u67B6\u70B9\u9009", value: book, onChange: (e) => setBook(e.target.value.trim()) })
+        ] }),
+        tab === "shelf" && (0, import_jsx_runtime.jsx)(ShelfTab, { onPickBook: (name) => {
+          setBook(name);
+          setTab("read");
+        } }),
         tab === "characters" && (0, import_jsx_runtime.jsx)(CharactersTab, {}),
+        tab === "settings" && (0, import_jsx_runtime.jsx)(SettingsTab, { book }),
+        tab === "read" && (0, import_jsx_runtime.jsx)(ReadTab, { book }),
         tab === "logs" && (0, import_jsx_runtime.jsx)(LogTab, {}),
         (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "\u89D2\u8272\u5E93\u53EA\u8BFB\uFF08\u5199\u5165\u4ECD\u7531 V4 \u89D2\u8272\u9762\u677F\u7EF4\u62A4\uFF09\uFF1B\u5199\u4F5C/\u5F55\u5165/\u6210\u518C\u8D70\u6587\u5B66\u677F\u5757\u4F1A\u8BDD\uFF08wenxue_* \u5DE5\u5177\uFF0C\u4E66\u5E93\u6839 C:/AI/tuwen\uFF09\u3002" })
       ] })

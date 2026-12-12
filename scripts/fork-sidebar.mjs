@@ -137,7 +137,7 @@ if (!js.includes('createPresetIn:')) {
   if (!js.includes(b7)) throw new Error('injectProps anchor 5 not found')
   js = js.replace(
     b7,
-    'createPresetIn:async(workspaceId,preset)=>{try{const uw=workspaceNavigation;const sid=await uw.createNamed({workspaceId:workspaceId,agentPreset:preset});await uw.openSession(sid)}catch(e){console.warn(`gaea-sidebar createPresetIn failed`,e);ctx.notify?.({kind:`error`,title:`新建会话失败`,description:String(e&&e.message||e)})}},setPinned:panelPins.setPinned',
+    'createPresetIn:async(workspaceId,preset)=>{try{const uw=workspaceNavigation;const sid=await uw.createNamed({workspaceId:workspaceId,agentPreset:preset});await uw.openSession(sid)}catch(e){console.warn(`gaea-sidebar createPresetIn failed`,e);ctx.notify?.({kind:`error`,title:`新建会话失败`,description:String(e&&e.message||e)})}},createBookWorkspace:async(name)=>{try{const rm=ctx.get(`remote.workspace`);if(!rm||!rm.create)throw new Error(`workspace remote unavailable`);const dir="C:\\\\AI\\\\tuwen\\\\"+name;const dp=ctx.get(`remote.directoryPicker`);if(dp&&dp.createDirectory){try{await dp.createDirectory("C:\\\\AI\\\\tuwen",name)}catch(e2){/* 预建失败交 create 报 */}}const made=await rm.create({path:dir});if(!made||made.ok===false)throw new Error(`workspace create failed: `+JSON.stringify(made&&made.error||made).slice(0,220));return made.value.workspace}catch(e){console.warn(`gaea-sidebar createBookWorkspace failed`,e);ctx.notify&&ctx.notify({kind:`error`,title:`新建书失败`,description:String(e&&e.message||e)});throw e}},setPinned:panelPins.setPinned',
   )
   patchCount.push('board=preset createPresetIn')
 }
@@ -202,6 +202,7 @@ function GaeaRailWrap(props){
     return()=>{observer.disconnect();if(frame)cancelAnimationFrame(frame);document.documentElement.removeAttribute("data-gaea-cost-view");document.documentElement.removeAttribute("data-gaea-proposal-view")};
   },[]);
   const openWorkspace=props.openBoardWorkspace||(()=>{});
+  const createBookWorkspace=props.createBookWorkspace||(()=>Promise.reject(new Error("createBookWorkspace unavailable")));
   const createBoardSession=props.createBoardSession||(()=>{});
   const createPresetIn=props.createPresetIn||(()=>{});
   const usePanelInfo=props.usePanelInfo;
@@ -299,22 +300,45 @@ function GaeaRailWrap(props){
       const tgt=e.target;const b=tgt&&tgt.closest?tgt.closest('button[aria-label="添加工作区"]'):null;
       if(!b)return;
       e.preventDefault();e.stopPropagation();
-      const name=window.prompt("新书名（将在 C:\\\\AI\\\\tuwen 下创建）","");
-      if(!name)return;
-      const clean=name.replace(/[\\\\/:*?"<>|]/g,"_").trim();
-      if(!clean)return;
-      (async()=>{
-        const rm=ctx.get('remote.workspace');
-        if(!rm||!rm.create)throw new Error('workspace remote unavailable');
-        const dir="C:\\\\AI\\\\tuwen\\\\"+clean;
-        const dp=ctx.get('remote.directoryPicker');
-        if(dp&&dp.createDirectory){try{await dp.createDirectory("C:\\\\AI\\\\tuwen",clean)}catch(e2){/* 预建失败交 create 报 */}}
-        const made=await rm.create({path:dir});
-        if(!made||made.ok===false)throw new Error('workspace create failed: '+JSON.stringify(made&&made.error||made).slice(0,220));
-        await new Promise(r=>setTimeout(r,300));
-        mergeAssignments({[made.value.workspaceId]:["文学"]});
-        await openWorkspace(made.value.workspaceId);
-      })().catch(err=>{console.warn("gaea wenxue add workspace failed",err);ctx.notify&&ctx.notify({kind:"error",title:"新建书失败",description:String(err&&err.message||err)})});
+      if(document.getElementById("gaea-wx-newbook"))return;
+      const ov=document.createElement("div");
+      ov.id="gaea-wx-newbook";
+      ov.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center";
+      ov.innerHTML='<div style="background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l2,#ccc);border-radius:10px;padding:16px;width:320px;font-size:13px;color:var(--dsw-alias-label-primary,#222)">'
+        +'<div style="margin-bottom:8px;font-weight:600">新书名（将建在 C:\\AI\\tuwen 下）</div>'
+        +'<input id="gaea-wx-newbook-name" placeholder="如 孺子帝" style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2,#ccc);border-radius:6px;font-size:13px;color:inherit;background:transparent"/>'
+        +'<div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">'
+        +'<button id="gaea-wx-newbook-cancel" style="padding:4px 12px;border-radius:6px">取消</button>'
+        +'<button id="gaea-wx-newbook-ok" style="padding:4px 12px;border-radius:6px">创建</button></div></div>';
+      document.body.appendChild(ov);
+      const inp=document.getElementById("gaea-wx-newbook-name");
+      inp.focus();
+      const close=()=>{const n=document.getElementById("gaea-wx-newbook");if(n)n.remove();document.removeEventListener("keydown",wxNewbookKey,true);};
+      const wxNewbookKey=(ev)=>{if(ev.key==="Escape"){ev.stopPropagation();close();}};
+      document.addEventListener("keydown",wxNewbookKey,true);
+      document.getElementById("gaea-wx-newbook-cancel").onclick=close;
+      ov.addEventListener("click",(ev)=>{if(ev.target===ov)close();});
+      const create=(clean)=>{
+        // 两步：①旁车建书骨架（宿主侧 mkdir——web 端无原生建目录能力）；
+        // ②injectProps.createBookWorkspace（Fork-4 闭包持 ctx）注册工作区并打开。
+        Promise.resolve(fetch('/gaea/wapi/book/create',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:clean})})).then(async(r)=>{
+          const j=await r.json().catch(()=>({ok:false,error:'HTTP '+r.status}));
+          if(!j.ok)throw new Error(j.error||('HTTP '+r.status));
+          return createBookWorkspace(clean);
+        }).then(async(wid)=>{
+          await new Promise(r=>setTimeout(r,300));
+          mergeAssignments({[wid]:["文学"]});
+          await openWorkspace(wid);
+        }).catch(err=>{console.warn("gaea wenxue add workspace failed",err);ctx.notify&&ctx.notify({kind:"error",title:"新建书失败",description:String(err&&err.message||err)})});
+      };
+      document.getElementById("gaea-wx-newbook-ok").onclick=()=>{
+        const name=inp.value;
+        const clean=name.replace(/[\\\/:*?"<>|]/g,"_").trim();
+        if(!clean){inp.focus();return;}
+        close();
+        create(clean);
+      };
+      inp.addEventListener("keydown",(ev)=>{if(ev.key==="Enter"){document.getElementById("gaea-wx-newbook-ok").onclick();}});
     };
     root.addEventListener("click",onNewSessionClick,true);
       root.addEventListener("click",onAddWorkspaceClick,true);

@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"gaea-sidecar/internal/characterlib"
 	"gaea-sidecar/internal/wenxues"
@@ -193,6 +194,168 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 		writeJSON(w, map[string]any{"ok": true, "url": "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(raw)})
 	})
 
+	// ── 设定 / 阅读（书内只读；路径必须落在书目录内） ──
+
+	// bookDir 解析 book 参数 → 书目录绝对路径（wxResolve 同口径：绝对直通/
+	// 相对锚书库根），并做书库根内校验。
+	bookDir := func(book string) (string, error) {
+		book = strings.TrimSpace(book)
+		if book == "" {
+			return "", fmt.Errorf("book（书目录或书名）为必填")
+		}
+		var dir string
+		if filepath.IsAbs(book) {
+			dir = filepath.Clean(book)
+		} else {
+			dir = filepath.Clean(filepath.Join(workRoot, book))
+		}
+		absRoot, _ := filepath.Abs(workRoot)
+		absDir, _ := filepath.Abs(dir)
+		rel, rerr := filepath.Rel(absRoot, absDir)
+		if rerr != nil || rel == "." || strings.HasPrefix(rel, "..") {
+			return "", fmt.Errorf("书目录不在书库根 %s 内", workRoot)
+		}
+		if info, err := os.Stat(absDir); err != nil || !info.IsDir() {
+			return "", fmt.Errorf("书目录不存在: %s", absDir)
+		}
+		return absDir, nil
+	}
+	// inBook 校验目标文件路径落在书目录内（防穿越），返回绝对路径。
+	inBook := func(bookDir, target string) (string, error) {
+		abs, err := wenxues.ExportResolveBookPath(target)
+		if err != nil {
+			return "", err
+		}
+		absDir, _ := filepath.Abs(bookDir)
+		absFile, _ := filepath.Abs(abs)
+		rel, rerr := filepath.Rel(absDir, absFile)
+		if rerr != nil || strings.HasPrefix(rel, "..") {
+			return "", fmt.Errorf("路径越出书目录")
+		}
+		return absFile, nil
+	}
+
+	// 设定清单：设定/（或 worldview/、设定集/）下的 md/txt 文档。
+	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
+		book := r.URL.Query().Get("book")
+		dir, err := bookDir(book)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		relDir := wenxues.ExportFindDir(dir, "settings")
+		type doc struct {
+			Path  string `json:"path"`
+			Name  string `json:"name"`
+			Words int    `json:"words"`
+		}
+		out := []doc{}
+		if relDir != "" {
+			absDir := filepath.Join(dir, filepath.FromSlash(relDir))
+			if files, ferr := os.ReadDir(absDir); ferr == nil {
+				for _, f := range files {
+					if f.IsDir() {
+						continue
+					}
+					ext := strings.ToLower(filepath.Ext(f.Name()))
+					if ext != ".md" && ext != ".txt" && ext != ".markdown" {
+						continue
+					}
+					raw, rerr := os.ReadFile(filepath.Join(absDir, f.Name()))
+					if rerr != nil {
+						continue
+					}
+					words := 0
+					for _, rr := range string(raw) {
+						if !unicode.IsSpace(rr) {
+							words++
+						}
+					}
+					out = append(out, doc{Path: relDir + "/" + f.Name(), Name: strings.TrimSuffix(f.Name(), filepath.Ext(f.Name())), Words: words})
+				}
+			}
+		}
+		writeJSON(w, map[string]any{"ok": true, "dir": relDir, "settings": out})
+	})
+	// 设定文档内容。
+	mux.HandleFunc("GET /api/setting", func(w http.ResponseWriter, r *http.Request) {
+		dir, err := bookDir(r.URL.Query().Get("book"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		abs, err := inBook(dir, r.URL.Query().Get("path"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		content, err := wenxues.ExportReadBookFile(abs)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "content": content})
+	})
+	// 定稿清单（阅读窗目录）。
+	mux.HandleFunc("GET /api/finals", func(w http.ResponseWriter, r *http.Request) {
+		dir, err := bookDir(r.URL.Query().Get("book"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		chapters := wenxues.ExportListFinalChapters(dir)
+		writeJSON(w, map[string]any{"ok": true, "chapters": chapters})
+	})
+	// 定稿章节内容（阅读窗正文）。
+	mux.HandleFunc("GET /api/final", func(w http.ResponseWriter, r *http.Request) {
+		dir, err := bookDir(r.URL.Query().Get("book"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		abs, err := inBook(dir, r.URL.Query().Get("path"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		content, err := wenxues.ExportReadBookFile(abs)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "content": content})
+	})
+
+	// ── 新建书（宿主侧 mkdir；web 端无原生建目录能力） ──
+	// 书骨架=五个标准目录（章节/角色/时间线/设定/定稿，V4 同约定）；书籍信息.md
+	// 留给会话按用户口述补写（workbench 纪律）。
+	mux.HandleFunc("POST /api/book/create", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(w, 400, err)
+			return
+		}
+		name := sanitizeBookName(in.Name)
+		if name == "" {
+			fail(w, 400, fmt.Errorf("书名无效（清洗后为空）"))
+			return
+		}
+		dir := filepath.Join(workRoot, name)
+		if _, err := os.Stat(dir); err == nil {
+			fail(w, 409, fmt.Errorf("书目录已存在: %s", dir))
+			return
+		}
+		for _, sub := range []string{"章节", "角色", "时间线", "设定", "定稿"} {
+			if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+				fail(w, 500, fmt.Errorf("建 %s 失败: %w", sub, err))
+				return
+			}
+		}
+		writeJSON(w, map[string]any{"ok": true, "path": dir, "name": name})
+	})
+
 	// ── 运维日志 ──
 	mux.HandleFunc("GET /api/logs", func(w http.ResponseWriter, r *http.Request) {
 		entries, err := httpLog.Query("", "", 200)
@@ -246,4 +409,18 @@ type statusWriter struct {
 func (w *statusWriter) WriteHeader(code int) {
 	w.code = code
 	w.ResponseWriter.WriteHeader(code)
+}
+
+// sanitizeBookName 书名清洗（非法字符→下划线，首尾空白剥离）。
+func sanitizeBookName(name string) string {
+	name = strings.TrimSpace(name)
+	var b strings.Builder
+	for _, r := range name {
+		if strings.ContainsRune(`\/:*?"<>|`, r) || r < 32 {
+			b.WriteRune('_')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return strings.TrimSpace(b.String())
 }
