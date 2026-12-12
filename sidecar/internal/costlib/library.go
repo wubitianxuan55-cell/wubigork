@@ -29,10 +29,15 @@ import (
 	"strings"
 	"time"
 
+	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/workcost"
 )
 
-type LibraryTool struct{ store *workcost.Store; workRoot string }
+type LibraryTool struct {
+	store    *workcost.Store
+	workRoot string
+	rec      *evidence.Recorder
+}
 
 func (LibraryTool) Name() string       { return "cost_library" }
 func (LibraryTool) ReadOnly() bool     { return false }
@@ -153,6 +158,8 @@ type costLibraryArgs struct {
 	ItemIDs   []int64 `json:"item_ids"`
 
 	Stems    []string `json:"stems"`
+	// RecordID rollback 的目标证据卡（空=列出可回滚记录）。
+	RecordID string `json:"record_id"`
 	KeepID   int64    `json:"keep_id"`
 	MergeIDs []int64  `json:"merge_ids"`
 
@@ -269,7 +276,7 @@ var costLibraryActionLabel = map[string]string{
 	"bulk_price": "批量调价", "delete_items": "删除清单行", "delete_project": "删除项目",
 	"flywheel": "自生成企业定额", "dedupe": "工料机去重", "merge_quota": "定额合并", "health": "库级健康扫描",
 	"classify": "整理归类", "borrow_quota": "借鉴生成定额", "dims": "维度盘点", "dict": "字典",
-	"import_open": "开导入", "import_add": "暂存导入行", "import_status": "暂存区回读", "import_check": "导入勾稽", "import_commit": "提交导入", "import_discard": "丢弃导入",
+	"import_open": "开导入", "import_add": "暂存导入行", "import_status": "暂存区回读", "import_check": "导入勾稽", "import_commit": "提交导入", "import_discard": "丢弃导入", "rollback": "回滚写入",
 	"dict_add": "新增字典项", "dict_update": "修改字典项", "dict_delete": "删除字典项",
 	"help": "参数契约",
 }
@@ -293,6 +300,9 @@ func (t LibraryTool) Execute(_ context.Context, args json.RawMessage) (string, e
 	//   - requireConfirm 动作（无原生演练形态的单写）：未 confirm 直接拒，请
 	//     模型把本次提交内容给用户核对后原样重发并带 confirm:true。
 	forcedDryRun := false
+	if p.Action == "rollback" && strings.TrimSpace(p.RecordID) != "" && !p.confirmed() {
+		return "", fmt.Errorf("回滚是正式写入：不带 record_id 的 rollback 列出可回滚记录；确认后带 record_id + \"confirm\":true 执行")
+	}
 	if !p.confirmed() {
 		switch p.Action {
 		case "delete_quota", "delete_resource", "delete_items", "delete_project",
@@ -385,6 +395,11 @@ func (t LibraryTool) dispatch(s *workcost.Store, p costLibraryArgs) (string, err
 		return t.importCommit(s, p)
 	case "import_discard":
 		return t.importDiscard(s, p)
+	case "rollback":
+		if strings.TrimSpace(p.RecordID) == "" {
+			return t.rollbackList()
+		}
+		return t.rollbackExecute(s, p)
 	default: // health
 		return t.health(s)
 	}
@@ -1592,6 +1607,9 @@ func (t LibraryTool) saveQuota(s *workcost.Store, p costLibraryArgs) (string, er
 		}
 		out.WriteString("\n")
 	}
+	if cur, gerr := s.GetQuota(code); gerr == nil {
+		_, _ = t.rec.RecordWrite("cost_library", "save_quota", "quota:"+code, existing, cur, "")
+	}
 	out.WriteString("\n引用它的清单项下次读取即按新含量重算；用 cost_audit 复核相关项目。")
 	return out.String(), nil
 }
@@ -1606,6 +1624,7 @@ func (t LibraryTool) deleteQuota(s *workcost.Store, p costLibraryArgs) (string, 
 		title string
 		items int
 		refs  []workcost.UsageRef
+		quota *workcost.Quota
 	}
 	victims := make([]victim, 0, len(codes))
 	var blocked []string
@@ -1621,7 +1640,7 @@ func (t LibraryTool) deleteQuota(s *workcost.Store, p costLibraryArgs) (string, 
 		if err != nil {
 			return "", err
 		}
-		victims = append(victims, victim{code: q.Code, title: q.Title, items: len(q.Items), refs: refs})
+		victims = append(victims, victim{code: q.Code, title: q.Title, items: len(q.Items), refs: refs, quota: q})
 		if len(refs) > 0 && !p.Force {
 			blocked = append(blocked, fmt.Sprintf("%s（被 %d 条清单项引用）", code, len(refs)))
 		}
@@ -1659,6 +1678,7 @@ func (t LibraryTool) deleteQuota(s *workcost.Store, p costLibraryArgs) (string, 
 		if err := s.DeleteQuota(v.code); err != nil {
 			return "", fmt.Errorf("定额 %s 删除失败（它之前的 %d 条已删除，其余未处理）: %w", v.code, i, err)
 		}
+		_, _ = t.rec.RecordWrite("cost_library", "delete_quota", "quota:"+v.code, v.quota, nil, "")
 	}
 	return out.String(), nil
 }
@@ -1790,6 +1810,7 @@ func (t LibraryTool) saveResource(s *workcost.Store, p costLibraryArgs) (string,
 			fmt.Fprintf(&out, "**基准价**: 按现行价补齐为 %s\n", clMoney(saved.CurrentPrice))
 		}
 	}
+	_, _ = t.rec.RecordWrite("cost_library", "save_resource", "resource:"+saved.Code, target, saved, "")
 	fmt.Fprintf(&out, "**编码**: %s\n\n定额含量行用这个编码引用它；批量改价用 cost_library bulk_price。", saved.Code)
 	return out.String(), nil
 }
@@ -1884,6 +1905,7 @@ func (t LibraryTool) deleteResource(s *workcost.Store, p costLibraryArgs) (strin
 		if err := s.DeleteResource(v.r.ID, p.Force); err != nil {
 			return "", fmt.Errorf("工料机 %s 删除失败（它之前的 %d 条已删除，其余未处理）: %w", v.r.Code, i, err)
 		}
+		_, _ = t.rec.RecordWrite("cost_library", "delete_resource", "resource:"+v.r.Code, v.r, nil, "")
 	}
 	return out.String(), nil
 }
@@ -1930,6 +1952,7 @@ func (t LibraryTool) setPrice(s *workcost.Store, p costLibraryArgs) (string, err
 	if err != nil {
 		return "", err
 	}
+	_, _ = t.rec.RecordWrite("cost_library", "set_price", "resource:"+r.Code, r, saved, "")
 	fmt.Fprintf(&out, "现行价已更新为 %s，调价历史已留痕。", clMoney(saved.CurrentPrice))
 	return out.String(), nil
 }

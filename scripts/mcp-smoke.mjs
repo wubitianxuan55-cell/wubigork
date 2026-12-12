@@ -61,16 +61,17 @@ console.log(text.length > 4000 ? text.slice(0, 4000) + `\n…[共 ${text.length}
 if (process.argv[5]) {
   const steps = JSON.parse(process.argv[5])
   let lastImportId = ''
+  const sub = (v) => (typeof v === 'string' ? v.replaceAll('@import_id', lastImportId).replaceAll('@ev_id', lastImportId) : v)
+  const deepSub = (o) => (Array.isArray(o) ? o.map(deepSub) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, deepSub(v)])) : sub(o))
   for (let i = 0; i < steps.length; i++) {
     const st = steps[i]
     let args = st.args
     if (args && lastImportId) {
-      const j = JSON.stringify(args).replaceAll('@import_id', lastImportId)
-      args = JSON.parse(j)
+      args = deepSub(JSON.parse(JSON.stringify(args)))
     }
     const r = await rpc(10 + i, 'tools/call', { name: st.name, arguments: args })
     const t = r.result?.content?.map((c) => c.text).join('\n') || JSON.stringify(r)
-    const m = t.match(/import_id[:：\s`]*([A-Za-z0-9_-]{8,})/) || t.match(/\b(imp-[A-Za-z0-9-]+)\b/)
+    const m = t.match(/import_id[:：\s`]*([A-Za-z0-9_-]{8,})/) || t.match(/\b((?:imp|ev)-[A-Za-z0-9-]+)\b/)
     if (m) lastImportId = m[1]
     console.log(`\n=== [${i + 1}] ${st.label || st.name} ===`)
     console.log(t.length > 1500 ? t.slice(0, 1500) + `\n…[共 ${t.length} 字符]` : t)

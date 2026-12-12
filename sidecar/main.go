@@ -101,8 +101,6 @@ func main() {
 	// 检索时再接入 vecindex 与 embedding 客户端。
 	searcher := workcost.NewSearcher(store, nil, nil, nil)
 	readTool := costtools.NewTool(store, searcher)
-	applyTool := costtools.NewApplyTool(store)
-	auditTool := costtools.NewAuditTool(store)
 	// cost_library 文件参数（import_project 的 path、*_file、template.path）的
 	// 解析根：GAEA_COST_WORKDIR → DSH_HOME → 进程 cwd。越界防护圈定在该根内。
 	workRoot := strings.TrimSpace(os.Getenv("GAEA_COST_WORKDIR"))
@@ -112,6 +110,8 @@ func main() {
 	if workRoot == "" {
 		workRoot, _ = os.Getwd()
 	}
+	applyTool := costtools.NewApplyTool(store, workRoot)
+	auditTool := costtools.NewAuditTool(store)
 	libTool := costlib.NewLibraryTool(store, workRoot)
 	cadTool := costtools.NewCadAskTool(workRoot)
 

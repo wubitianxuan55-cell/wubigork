@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"strings"
 
+	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/workcost"
 )
 
@@ -24,11 +25,12 @@ import (
 // ApplyTool cost_project_apply（V4 costProjectApplyTool 的旁车形态）。
 type ApplyTool struct {
 	store *workcost.Store
+	rec   *evidence.Recorder
 }
 
-// NewApplyTool 构造（store 必须以读写连接打开）。
-func NewApplyTool(store *workcost.Store) *ApplyTool {
-	return &ApplyTool{store: store}
+// NewApplyTool 构造（store 必须以读写连接打开；workRoot=证据卡落位根）。
+func NewApplyTool(store *workcost.Store, workRoot string) *ApplyTool {
+	return &ApplyTool{store: store, rec: evidence.NewRecorder(workRoot, "session")}
 }
 
 // Name 工具名（MCP 全名 mcp__gaea-cost__cost_project_apply）。
@@ -363,12 +365,24 @@ func (t *ApplyTool) Execute(_ context.Context, args json.RawMessage) (string, er
 			return fmt.Sprintf("预演（未写入）：将建档「%s」%s%s。核对口径后带 confirm:true 正式建档。",
 				strings.TrimSpace(p.Name), rateNote, clProjectScope(specialty, province, period)), nil
 		}
+		var beforeProj *workcost.BillProject
+		if projects, err := s.BillProjects(); err == nil {
+			for i := range projects {
+				if projects[i].Name == strings.TrimSpace(p.Name) {
+					beforeProj = &projects[i]
+					break
+				}
+			}
+		}
 		id, err := s.UpsertBillProject(p.Name, p.FileName, p.Source, p.Location, p.Duration, p.Pricing, rates, p.boolOr(p.ProfitIncludesRegulatory, false), p.floatOr(p.ControlPrice, 0))
 		if err != nil {
 			return "", err
 		}
 		if err := s.UpdateBillProjectProfile(id, specialty, province, period); err != nil {
 			return "", fmt.Errorf("项目封面已建（#%d），但专业/地区/计价期未写入：%w", id, err)
+		}
+		if after := findBillProject(s, id); after != nil {
+			_, _ = t.rec.RecordWrite("cost_project_apply", "create_project", fmt.Sprintf("project:#%d", id), beforeProj, after, "同名=封面更新；新建无 before")
 		}
 		return fmt.Sprintf("项目已建档：#%d %s（费率按提交值落库，0=该段显式不计取）%s。下一步 action=save_items 编制清单。",
 			id, p.Name, clProjectScope(specialty, province, period)), nil
@@ -410,6 +424,9 @@ func (t *ApplyTool) Execute(_ context.Context, args json.RawMessage) (string, er
 			p.floatOr(p.ControlPrice, proj.ControlPrice)); err != nil {
 			return "", err
 		}
+		_, _ = t.rec.RecordWrite("cost_project_apply", "update_rates", fmt.Sprintf("project:#%d", p.ProjectID),
+			map[string]any{"project_id": p.ProjectID, "rates": workcost.RateSet{ManagementRate: proj.ManagementRate, RegulatoryRate: proj.RegulatoryRate, ProfitRate: proj.ProfitRate, TaxRate: proj.TaxRate}, "profit_includes_regulatory": proj.ProfitIncludesRegulatory, "control_price": proj.ControlPrice},
+			map[string]any{"project_id": p.ProjectID, "rates": rates, "profit_includes_regulatory": p.boolOr(p.ProfitIncludesRegulatory, proj.ProfitIncludesRegulatory), "control_price": p.floatOr(p.ControlPrice, proj.ControlPrice)}, "")
 		return fmt.Sprintf("项目 #%d 费率已更新：管=%g 规=%g 利=%g 税=%g（0=显式不计取；未传的字段保持原值）。",
 			p.ProjectID, rates.ManagementRate, rates.RegulatoryRate, rates.ProfitRate, rates.TaxRate), nil
 	case "save_items":
@@ -513,6 +530,14 @@ func (t *ApplyTool) Execute(_ context.Context, args json.RawMessage) (string, er
 		}
 		saved, droppedLinks, crossSpecialty := 0, 0, 0
 		factorRows := 0 // 挂接量带换算系数的行数（回执点名，免得模型以为都是跟随清单工程量）
+		// 证据卡：整批一张卡，before=各行写前状态（新行 item=nil），after=写入行。
+		type evRow struct {
+			Code  string                   `json:"code"`
+			Item  *workcost.BillItem       `json:"item,omitempty"`
+			Links []workcost.BillQuotaLink `json:"links,omitempty"`
+		}
+		evBefore := []evRow{}
+		evAfter := []workcost.BillItem{}
 		for i, it := range p.Items {
 			code := strings.TrimSpace(it.Code)
 			var existing *workcost.BillItem
@@ -528,6 +553,11 @@ func (t *ApplyTool) Execute(_ context.Context, args json.RawMessage) (string, er
 						oldLinks = old
 					}
 				}
+			}
+			if existing != nil {
+				evBefore = append(evBefore, evRow{Code: code, Item: existing, Links: oldLinks})
+			} else {
+				evBefore = append(evBefore, evRow{Code: code})
 			}
 			// 未传字段保持原值（2026-12-09 反馈 fb1796220944969191700-9）：已有行从
 			// 现值起步，新行全零——再按本次提交逐字段覆盖。原表单价快照 / 主定额 /
@@ -601,6 +631,12 @@ func (t *ApplyTool) Execute(_ context.Context, args json.RawMessage) (string, er
 				}
 			}
 			saved++
+			evAfter = append(evAfter, savedItem)
+		}
+		if len(evAfter) > 0 {
+			_, _ = t.rec.RecordWrite("cost_project_apply", "save_items", fmt.Sprintf("project:#%d", p.ProjectID),
+				map[string]any{"project_id": p.ProjectID, "rows": evBefore},
+				map[string]any{"project_id": p.ProjectID, "rows": evAfter}, "")
 		}
 		receipt := fmt.Sprintf("项目 #%d 清单已写入 %d/%d 行（写前校验：项目原码唯一/计量标准/工程量>0/定额存在）。用 cost_audit 跑机检后再交付。", p.ProjectID, saved, len(p.Items))
 		if droppedLinks > 0 {

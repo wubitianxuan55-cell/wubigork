@@ -11,14 +11,15 @@ import (
 	"path/filepath"
 	"strings"
 
+	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/workcost"
 )
 
 // NewLibraryTool 构造 cost_library（store 须读写连接；workRoot=会话工作区绝对
 // 路径，文件类参数（import_project 的 path、*_file、template.path）相对它解析，
-// 拒越界）。
+// 拒越界；证据卡落 workRoot/.gaea/work/journal/）。
 func NewLibraryTool(store *workcost.Store, workRoot string) *LibraryTool {
-	return &LibraryTool{store: store, workRoot: workRoot}
+	return &LibraryTool{store: store, workRoot: workRoot, rec: evidence.NewRecorder(workRoot, "session")}
 }
 
 // clResolveWithin 路径解析：相对路径锚 workRoot，绝对路径限 workRoot 内；
