@@ -27,8 +27,11 @@ node plugins\gaea-sidebar\build.mjs
 node --check plugins\gaea-sidebar\lib\client.js
 node plugins\gaea-cost\build.mjs
 node --check plugins\gaea-cost\lib\client.js
+node sidecar\build.mjs
 node scripts\check-patch-yaml.mjs
 ```
+
+- `sidecar\`（Go 旁车）改动后必须 `node sidecar\build.mjs`（go vet + go build → `runtime\bin\gaea-cost-sidecar.exe`）。旁车对库**绝对只读**（mode=ro、不迁移）；`internal\` 下代码逐字节拷自 V4 `C:\AI\wubigrok`，只做导入路径机械改写，同步规矩见 `sidecar\README.md`。
 
 - `gaea-sidebar\build.mjs` 必须委托 `scripts\fork-sidebar.mjs`，不得用旧 spike `client\index.tsx` 覆盖正式 bundle。
 - `home\profiles\web\cordis.patch.yml` 中 `ui-sidebar` 与 `logo-swap` 必须禁用；`dshmarket` 可能回写该文件，发布前重跑补丁校验。
