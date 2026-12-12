@@ -1,7 +1,7 @@
 {
   "name": "gaea-cost",
   "version": "0.2.0",
-  "description": "Gaea V5 造价 board content panel. Board session navigation lives in gaea-sidebar.",
+  "description": "Gaea 自建：造价库真面板——项目/定额/工料机浏览与编辑（/gaea/api 代理旁车 HTTP 面）；会话编排在 gaea-sidebar。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

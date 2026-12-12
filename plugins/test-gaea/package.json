@@ -18,5 +18,6 @@
       "immediately": true,
       "inject": []
     }
-  }
+  },
+  "description": "Gaea 自建：M0 试验插件（保留作回归参照）。"
 }

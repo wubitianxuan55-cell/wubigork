@@ -235,7 +235,7 @@ export function apply(ctx) {}
       {
         name: b.id,
         version: '0.1.0',
-        description: `Gaea V5 ${b.label} board nav panel (M1 shell; real panel ${b.milestone}).`,
+        description: `Gaea 自建：${b.label}板块面板（${b.milestone} 起为真面板）。`,
         private: true,
         type: 'module',
         main: 'lib/index.js',

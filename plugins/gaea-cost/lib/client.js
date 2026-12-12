@@ -75,6 +75,9 @@ function Field({ label, value, onChange, type }) {
     (0, import_jsx_runtime.jsx)("input", { style: input, value: value ?? "", type: type || "text", onChange: (e) => onChange(e.target.value) })
   ] });
 }
+function Btn({ onClick, children }) {
+  return (0, import_jsx_runtime.jsx)("button", { style: btn, onClick, children });
+}
 function ProjectDetail({ id, onBack }) {
   const [data, setData] = (0, import_react.useState)(null);
   const [err, setErr] = (0, import_react.useState)("");
@@ -101,8 +104,11 @@ function ProjectDetail({ id, onBack }) {
     if (data) api("/summary?id=" + id).then((j) => setSummary(j.text)).catch(() => {
     });
   }, [data]);
-  if (err) return (0, import_jsx_runtime.jsxs)("div", { children: [(0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)" } }, err), (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: onBack }, "\u8FD4\u56DE")] });
-  if (!data) return (0, import_jsx_runtime.jsx)("div", {}, "\u52A0\u8F7D\u4E2D\u2026");
+  if (err) return (0, import_jsx_runtime.jsxs)("div", { children: [
+    (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)" }, children: err }),
+    (0, import_jsx_runtime.jsx)(Btn, { onClick: onBack, children: "\u8FD4\u56DE" })
+  ] });
+  if (!data) return (0, import_jsx_runtime.jsx)("div", { children: "\u52A0\u8F7D\u4E2D\u2026" });
   const p = data.project;
   const saveRates = async () => {
     try {
@@ -135,17 +141,17 @@ function ProjectDetail({ id, onBack }) {
   };
   return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
     (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-      (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: onBack }, "\u2190 \u9879\u76EE\u5217\u8868"),
-      (0, import_jsx_runtime.jsx)("strong", { style: { fontSize: 14 } }, "#" + p.id + " " + p.name)
+      (0, import_jsx_runtime.jsx)(Btn, { onClick: onBack, children: "\u2190 \u9879\u76EE\u5217\u8868" }),
+      (0, import_jsx_runtime.jsx)("strong", { style: { fontSize: 14 }, children: "#" + p.id + " " + p.name })
     ] }),
     (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
       (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-        (0, import_jsx_runtime.jsx)("strong", {}, "\u5C01\u9762\u4E0E\u8D39\u7387"),
+        (0, import_jsx_runtime.jsx)("strong", { style: { fontSize: 13 }, children: "\u5C01\u9762\u4E0E\u8D39\u7387" }),
         (0, import_jsx_runtime.jsx)("div", { style: { flex: 1 } }),
         editing ? (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-          (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: saveRates }, "\u4FDD\u5B58"),
-          (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setEditing(false) }, "\u53D6\u6D88")
-        ] }) : (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setEditing(true) }, "\u7F16\u8F91\u8D39\u7387")
+          (0, import_jsx_runtime.jsx)(Btn, { onClick: saveRates, children: "\u4FDD\u5B58" }),
+          (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setEditing(false), children: "\u53D6\u6D88" })
+        ] }) : (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setEditing(true), children: "\u7F16\u8F91\u8D39\u7387" })
       ] }),
       editing ? (0, import_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }, children: [
         (0, import_jsx_runtime.jsx)(Field, { label: "\u7BA1\u7406\u8D39\u7387", value: rates.management_rate, onChange: (v) => setRates({ ...rates, management_rate: Number(v) }), type: "number" }),
@@ -164,11 +170,11 @@ function ProjectDetail({ id, onBack }) {
       ] })
     ] }),
     (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
-      (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, fontWeight: 600 } }, `\u6E05\u5355\u884C ${data.items.length}`),
+      (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, fontWeight: 600 }, children: `\u6E05\u5355\u884C ${data.items.length}` }),
       (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 300, overflowY: "auto" }, children: data.items.map((it) => (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, borderTop: "1px solid var(--dsw-alias-border-l2)", paddingTop: 3 }, children: [
         (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `[${it.code}] ${it.title}\uFF08${it.unit}\uFF09\u91CF=${it.quantity}` }),
-        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setEditRow({ ...it }) }, "\u7F16\u8F91"),
-        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => delRow(it.id) }, "\u5220")
+        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setEditRow({ ...it }), children: "\u7F16\u8F91" }),
+        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => delRow(it.id), children: "\u5220" })
       ] }, it.id)) }),
       editRow && (0, import_jsx_runtime.jsxs)("div", { style: { ...card, background: "var(--dsw-alias-bg-layer-2)" }, children: [
         (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 12, fontWeight: 600 }, children: ["\u7F16\u8F91\u884C ", editRow.code || "(\u81EA\u52A8\u7801)", " \u2014 ", editRow.title] }),
@@ -179,16 +185,16 @@ function ProjectDetail({ id, onBack }) {
           (0, import_jsx_runtime.jsx)(Field, { label: "\u5DE5\u5E8F\u7279\u5F81", value: editRow.feature, onChange: (v) => setEditRow({ ...editRow, feature: v }) })
         ] }),
         (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-          (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: saveRow }, "\u4FDD\u5B58\u884C"),
-          (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setEditRow(null) }, "\u53D6\u6D88")
+          (0, import_jsx_runtime.jsx)(Btn, { onClick: saveRow, children: "\u4FDD\u5B58\u884C" }),
+          (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setEditRow(null), children: "\u53D6\u6D88" })
         ] })
       ] })
     ] }),
     summary && (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
-      (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, fontWeight: 600 } }, "\u73B0\u7B97\u6C47\u603B"),
-      (0, import_jsx_runtime.jsx)("pre", { style: { margin: 0, fontSize: 11, whiteSpace: "pre-wrap", color: "var(--dsw-alias-label-secondary)", maxHeight: 260, overflowY: "auto" } }, summary)
+      (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, fontWeight: 600 }, children: "\u73B0\u7B97\u6C47\u603B" }),
+      (0, import_jsx_runtime.jsx)("pre", { style: { margin: 0, fontSize: 11, whiteSpace: "pre-wrap", color: "var(--dsw-alias-label-secondary)", maxHeight: 260, overflowY: "auto" }, children: summary })
     ] }),
-    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 } }, err)
+    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
   ] });
 }
 function cl0(v) {
@@ -252,11 +258,9 @@ function QuotaTab() {
       (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u641C\u5B9A\u989D\uFF08\u540D\u79F0/\u7F16\u7801\uFF09", value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => {
         if (e.key === "Enter") search();
       } }),
-      (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => search() }, "\u641C")
+      (0, import_jsx_runtime.jsx)(Btn, { onClick: () => search(), children: "\u641C" })
     ] }),
-    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 260, overflowY: "auto" }, children: list.map((q) => (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px", background: cur?.code === q.code ? "var(--dsw-alias-bg-layer-2)" : "transparent" }, onClick: () => open(q.code), children: [
-      (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `[${q.code}] ${q.title}\uFF08${q.unit}\uFF0C${cl0(q.specialty)}\uFF09` })
-    ] }, q.code)) }),
+    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 260, overflowY: "auto" }, children: list.map((q) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px", background: cur?.code === q.code ? "var(--dsw-alias-bg-layer-2)" : "transparent" }, onClick: () => open(q.code), children: `${q.code} ${q.title}\uFF08${q.unit}\uFF0C${cl0(q.specialty)}\uFF09` }, q.code)) }),
     form && (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
       (0, import_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }, children: [
         (0, import_jsx_runtime.jsx)(Field, { label: "\u7F16\u7801\uFF08\u53EA\u8BFB\uFF09", value: form.code, onChange: () => {
@@ -272,12 +276,12 @@ function QuotaTab() {
         (0, import_jsx_runtime.jsx)("textarea", { style: { ...input, minHeight: 90, fontFamily: "monospace" }, value: form.items_json, onChange: (e) => setForm({ ...form, items_json: e.target.value }) })
       ] }),
       (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: save }, "\u4FDD\u5B58"),
-        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: del }, "\u5220\u9664"),
-        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setForm(null) }, "\u5173\u95ED")
+        (0, import_jsx_runtime.jsx)(Btn, { onClick: save, children: "\u4FDD\u5B58" }),
+        (0, import_jsx_runtime.jsx)(Btn, { onClick: del, children: "\u5220\u9664" }),
+        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setForm(null), children: "\u5173\u95ED" })
       ] })
     ] }),
-    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 } }, err)
+    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
   ] });
 }
 function ResourceTab() {
@@ -347,9 +351,9 @@ function ResourceTab() {
       (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u641C\u5DE5\u6599\u673A\uFF08\u540D\u79F0/\u7F16\u7801\uFF09", value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => {
         if (e.key === "Enter") search();
       } }),
-      (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => search() }, "\u641C")
+      (0, import_jsx_runtime.jsx)(Btn, { onClick: () => search(), children: "\u641C" })
     ] }),
-    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 260, overflowY: "auto" }, children: list.map((r) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px", background: cur?.id === r.id ? "var(--dsw-alias-bg-layer-2)" : "transparent" }, onClick: () => open(r.id), children: (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `[${r.code}] ${r.kind} ${r.title}\uFF08${r.unit}\uFF0C\u73B0\u4EF7 ${r.currentPrice}\uFF0C${cl0(r.region)}\uFF09` }) }, r.id)) }),
+    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 260, overflowY: "auto" }, children: list.map((r) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px", background: cur?.id === r.id ? "var(--dsw-alias-bg-layer-2)" : "transparent" }, onClick: () => open(r.id), children: `[${r.code}] ${r.kind} ${r.title}\uFF08${r.unit}\uFF0C\u73B0\u4EF7 ${r.currentPrice}\uFF0C${cl0(r.region)}\uFF09` }, r.id)) }),
     form && (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
       (0, import_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }, children: [
         (0, import_jsx_runtime.jsx)(Field, { label: "\u7F16\u7801\uFF08\u53EA\u8BFB\uFF09", value: form.code, onChange: () => {
@@ -365,18 +369,18 @@ function ResourceTab() {
         (0, import_jsx_runtime.jsx)(Field, { label: "\u5907\u6CE8", value: form.note, onChange: (v) => setForm({ ...form, note: v }) })
       ] }),
       (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: save }, "\u4FDD\u5B58"),
-        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: del }, "\u5220\u9664"),
-        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setForm(null) }, "\u5173\u95ED")
+        (0, import_jsx_runtime.jsx)(Btn, { onClick: save, children: "\u4FDD\u5B58" }),
+        (0, import_jsx_runtime.jsx)(Btn, { onClick: del, children: "\u5220\u9664" }),
+        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setForm(null), children: "\u5173\u95ED" })
       ] }),
       (0, import_jsx_runtime.jsxs)("div", { style: { borderTop: "1px solid var(--dsw-alias-border-l2)", paddingTop: 6, display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: 8, alignItems: "end" }, children: [
         (0, import_jsx_runtime.jsx)(Field, { label: "\u8C03\u4EF7\u65B0\u4EF7\uFF08\u5143\uFF09", value: price.price, onChange: (v) => setPrice({ ...price, price: v }), type: "number" }),
         (0, import_jsx_runtime.jsx)(Field, { label: "\u671F\uFF08YYYY-MM\uFF09", value: price.period, onChange: (v) => setPrice({ ...price, period: v }) }),
         (0, import_jsx_runtime.jsx)(Field, { label: "\u5730\u533A", value: price.region, onChange: (v) => setPrice({ ...price, region: v }) }),
-        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: doPrice }, "\u8C03\u4EF7\uFF08\u5199\u5386\u53F2\uFF09")
+        (0, import_jsx_runtime.jsx)(Btn, { onClick: doPrice, children: "\u8C03\u4EF7\uFF08\u5199\u5386\u53F2\uFF09" })
       ] })
     ] }),
-    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 } }, err)
+    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
   ] });
 }
 function CostPanel() {
@@ -397,31 +401,32 @@ function CostPanel() {
     onClick: () => {
       setTab(k);
       setPid(null);
-    }
-  }, label);
+    },
+    children: label
+  });
   return (0, import_jsx_runtime.jsxs)("div", {
     style: { height: "100%", width: "100%", padding: `${h(18)} ${h(16)}`, overflowY: "auto", background: "var(--dsw-alias-bg-base)", color: "var(--dsw-alias-label-primary)", boxSizing: "border-box" },
     children: [
       (0, import_jsx_runtime.jsxs)("div", { style: { maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: h(10) }, children: [
         (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: h(8) }, children: [
-          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 18, fontWeight: 650, flex: 1 } }, "\u9020\u4EF7\u5E93"),
+          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 18, fontWeight: 650, flex: 1 }, children: "\u9020\u4EF7\u5E93" }),
           tabBtn("projects", "\u9879\u76EE"),
           tabBtn("quotas", "\u5B9A\u989D"),
           tabBtn("resources", "\u5DE5\u6599\u673A")
         ] }),
         tab === "projects" && pid !== null && (0, import_jsx_runtime.jsx)(ProjectDetail, { id: pid, onBack: () => setPid(null) }),
-        tab === "projects" && pid === null && (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
-          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" } }, "\u70B9\u5F00\u9879\u76EE\u770B\u6E05\u5355\u4E0E\u73B0\u7B97\u6C47\u603B\uFF1B\u6279\u91CF\u5BFC\u5165\u4E0E\u89E3\u6790\u5F52\u7C7B\u8D70\u4F1A\u8BDD\u5DE5\u5177\uFF08cost_library\uFF09\u3002"),
-          projects.map((p) => (0, import_jsx_runtime.jsx)("div", { style: { ...card, cursor: "pointer" }, onClick: () => setPid(p.id), children: (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-            (0, import_jsx_runtime.jsx)("strong", {}, "#" + p.id),
-            (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, p.name),
-            (0, import_jsx_runtime.jsx)("span", { style: { color: "var(--dsw-alias-label-tertiary)", fontSize: 11, flex: "none" } }, `\u6E05\u5355 ${p.itemCount} \u884C`)
-          ] }) }, p.id))
+        tab === "projects" && pid === null && (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u70B9\u5F00\u9879\u76EE\u770B\u6E05\u5355\u4E0E\u73B0\u7B97\u6C47\u603B\uFF1B\u6279\u91CF\u5BFC\u5165\u4E0E\u89E3\u6790\u5F52\u7C7B\u8D70\u4F1A\u8BDD\u5DE5\u5177\uFF08cost_library\uFF09\u3002" }),
+          projects.map((p) => (0, import_jsx_runtime.jsxs)("div", { style: { ...card, cursor: "pointer" }, onClick: () => setPid(p.id), children: [
+            (0, import_jsx_runtime.jsx)("strong", { children: "#" + p.id }),
+            (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: p.name }),
+            (0, import_jsx_runtime.jsx)("span", { style: { color: "var(--dsw-alias-label-tertiary)", fontSize: 11, flex: "none" }, children: `\u6E05\u5355 ${p.itemCount} \u884C` })
+          ] }, p.id))
         ] }),
         tab === "quotas" && (0, import_jsx_runtime.jsx)(QuotaTab, {}),
         tab === "resources" && (0, import_jsx_runtime.jsx)(ResourceTab, {}),
-        err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 } }, err),
-        (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" } }, "\u7F16\u8F91\u4E0E\u5220\u9664\u5728\u6B64\u786E\u8BA4\u5373\u751F\u6548\uFF08\u6BCF\u7B14\u843D\u8BC1\u636E\u5361\uFF0C\u9020\u4EF7\u677F\u5757\u4F1A\u8BDD\u53EF\u7528 rollback \u56DE\u6EDA\uFF09\uFF1B\u6279\u91CF\u5BFC\u5165/\u89E3\u6790/\u7B97\u91CF\u8D70\u4F1A\u8BDD\u5DE5\u5177\u3002")
+        err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err }),
+        (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "\u7F16\u8F91\u4E0E\u5220\u9664\u5728\u6B64\u786E\u8BA4\u5373\u751F\u6548\uFF08\u6BCF\u7B14\u843D\u8BC1\u636E\u5361\uFF0C\u9020\u4EF7\u677F\u5757\u4F1A\u8BDD\u53EF\u7528 rollback \u56DE\u6EDA\uFF09\uFF1B\u6279\u91CF\u5BFC\u5165/\u89E3\u6790/\u7B97\u91CF\u8D70\u4F1A\u8BDD\u5DE5\u5177\u3002" })
       ] })
     ]
   });
@@ -448,6 +453,10 @@ function apply(ctx) {
   ctx.slots.inject(
     "sidebar.panellist",
     () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 40, label: "\u9020\u4EF7" }, RailIcon)
+  );
+  ctx.slots.inject(
+    "conversation.view",
+    () => ctx.slots.register({ name: "conversation.view", id: "cost-db", order: 35, label: () => "\u9020\u4EF7\u6570\u636E\u5E93" }, CostPanel)
   );
 }
 var inject = ["slots"];

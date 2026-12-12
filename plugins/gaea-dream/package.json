@@ -1,7 +1,7 @@
 {
   "name": "gaea-dream",
   "version": "0.1.0",
-  "description": "Gaea V5 绘梦 board nav panel (M1 shell; real panel M5).",
+  "description": "Gaea 自建：绘梦板块面板壳（真面板随 M5）。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

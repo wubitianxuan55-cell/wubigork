@@ -2,6 +2,8 @@
 // 即确认：用户在界面上点的就是确认；写动作落证据卡 actor=panel）。批量导入、
 // 解析归类、算量与案卷工作流仍走会话工具（cost_project/cost_library/cad_ask）。
 // 数据经同源 /gaea/api/*（宿主路由代理旁车 -http 面，见 lib/index.js）。
+// 同时注册 conversation.view（会话中心「造价数据库」标签，与 对话/轨迹/上下文/
+// 编队 同排）。注意：jsx 自动运行时第三参是 key——children 一律放 props。
 import { jsx, jsxs } from 'react/jsx-runtime'
 import { useEffect, useState } from 'react'
 
@@ -39,6 +41,10 @@ function Field({ label, value, onChange, type }) {
   ] })
 }
 
+function Btn({ onClick, children }) {
+  return jsx('button', { style: btn, onClick, children })
+}
+
 // ── 项目 ─────────────────────────────────────────────────────────────
 
 function ProjectDetail({ id, onBack }) {
@@ -61,8 +67,11 @@ function ProjectDetail({ id, onBack }) {
   useEffect(() => { load() }, [id])
   useEffect(() => { if (data) api('/summary?id=' + id).then((j) => setSummary(j.text)).catch(() => {}) }, [data])
 
-  if (err) return jsxs('div', { children: [jsx('div', { style: { color: 'var(--dsw-state-danger)' } }, err), jsx('button', { style: btn, onClick: onBack }, '返回')] })
-  if (!data) return jsx('div', {}, '加载中…')
+  if (err) return jsxs('div', { children: [
+    jsx('div', { style: { color: 'var(--dsw-state-danger)' }, children: err }),
+    jsx(Btn, { onClick: onBack, children: '返回' }),
+  ] })
+  if (!data) return jsx('div', { children: '加载中…' })
   const p = data.project
   const saveRates = async () => {
     try {
@@ -85,19 +94,19 @@ function ProjectDetail({ id, onBack }) {
   }
   return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 }, children: [
     jsxs('div', { style: rowLine, children: [
-      jsx('button', { style: btn, onClick: onBack }, '← 项目列表'),
-      jsx('strong', { style: { fontSize: 14 } }, '#' + p.id + ' ' + p.name),
+      jsx(Btn, { onClick: onBack, children: '← 项目列表' }),
+      jsx('strong', { style: { fontSize: 14 }, children: '#' + p.id + ' ' + p.name }),
     ] }),
     jsxs('div', { style: card, children: [
       jsxs('div', { style: rowLine, children: [
-        jsx('strong', {}, '封面与费率'),
+        jsx('strong', { style: { fontSize: 13 }, children: '封面与费率' }),
         jsx('div', { style: { flex: 1 } }),
         editing
           ? jsxs('div', { style: { display: 'flex', gap: 6 }, children: [
-            jsx('button', { style: btn, onClick: saveRates }, '保存'),
-            jsx('button', { style: btn, onClick: () => setEditing(false) }, '取消'),
+            jsx(Btn, { onClick: saveRates, children: '保存' }),
+            jsx(Btn, { onClick: () => setEditing(false), children: '取消' }),
           ] })
-          : jsx('button', { style: btn, onClick: () => setEditing(true) }, '编辑费率'),
+          : jsx(Btn, { onClick: () => setEditing(true), children: '编辑费率' }),
       ] }),
       editing
         ? jsxs('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }, children: [
@@ -118,11 +127,11 @@ function ProjectDetail({ id, onBack }) {
         ] }),
     ] }),
     jsxs('div', { style: card, children: [
-      jsx('div', { style: { fontSize: 13, fontWeight: 600 } }, `清单行 ${data.items.length}`),
+      jsx('div', { style: { fontSize: 13, fontWeight: 600 }, children: `清单行 ${data.items.length}` }),
       jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 300, overflowY: 'auto' }, children: data.items.map((it) => jsxs('div', { style: { ...rowLine, borderTop: '1px solid var(--dsw-alias-border-l2)', paddingTop: 3 }, children: [
         jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: `[${it.code}] ${it.title}（${it.unit}）量=${it.quantity}` }),
-        jsx('button', { style: btn, onClick: () => setEditRow({ ...it }) }, '编辑'),
-        jsx('button', { style: btn, onClick: () => delRow(it.id) }, '删'),
+        jsx(Btn, { onClick: () => setEditRow({ ...it }), children: '编辑' }),
+        jsx(Btn, { onClick: () => delRow(it.id), children: '删' }),
       ] }, it.id)) }),
       editRow && jsxs('div', { style: { ...card, background: 'var(--dsw-alias-bg-layer-2)' }, children: [
         jsxs('div', { style: { fontSize: 12, fontWeight: 600 }, children: ['编辑行 ', editRow.code || '(自动码)', ' — ', editRow.title] }),
@@ -133,16 +142,16 @@ function ProjectDetail({ id, onBack }) {
           jsx(Field, { label: '工序特征', value: editRow.feature, onChange: (v) => setEditRow({ ...editRow, feature: v }) }),
         ] }),
         jsxs('div', { style: { display: 'flex', gap: 6 }, children: [
-          jsx('button', { style: btn, onClick: saveRow }, '保存行'),
-          jsx('button', { style: btn, onClick: () => setEditRow(null) }, '取消'),
+          jsx(Btn, { onClick: saveRow, children: '保存行' }),
+          jsx(Btn, { onClick: () => setEditRow(null), children: '取消' }),
         ] }),
       ] }),
     ] }),
     summary && jsxs('div', { style: card, children: [
-      jsx('div', { style: { fontSize: 13, fontWeight: 600 } }, '现算汇总'),
-      jsx('pre', { style: { margin: 0, fontSize: 11, whiteSpace: 'pre-wrap', color: 'var(--dsw-alias-label-secondary)', maxHeight: 260, overflowY: 'auto' } }, summary),
+      jsx('div', { style: { fontSize: 13, fontWeight: 600 }, children: '现算汇总' }),
+      jsx('pre', { style: { margin: 0, fontSize: 11, whiteSpace: 'pre-wrap', color: 'var(--dsw-alias-label-secondary)', maxHeight: 260, overflowY: 'auto' }, children: summary }),
     ] }),
-    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 } }, err),
+    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
   ] })
 }
 
@@ -184,11 +193,9 @@ function QuotaTab() {
   return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
     jsxs('div', { style: rowLine, children: [
       jsx('input', { style: input, placeholder: '搜定额（名称/编码）', value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') search() } }),
-      jsx('button', { style: btn, onClick: () => search() }, '搜'),
+      jsx(Btn, { onClick: () => search(), children: '搜' }),
     ] }),
-    jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 260, overflowY: 'auto' }, children: list.map((q) => jsxs('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '3px 6px', background: cur?.code === q.code ? 'var(--dsw-alias-bg-layer-2)' : 'transparent' }, onClick: () => open(q.code), children: [
-      jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: `[${q.code}] ${q.title}（${q.unit}，${cl0(q.specialty)}）` }),
-    ] }, q.code)) }),
+    jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 260, overflowY: 'auto' }, children: list.map((q) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '3px 6px', background: cur?.code === q.code ? 'var(--dsw-alias-bg-layer-2)' : 'transparent' }, onClick: () => open(q.code), children: `${q.code} ${q.title}（${q.unit}，${cl0(q.specialty)}）` }, q.code)) }),
     form && jsxs('div', { style: card, children: [
       jsxs('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }, children: [
         jsx(Field, { label: '编码（只读）', value: form.code, onChange: () => {} }),
@@ -203,12 +210,12 @@ function QuotaTab() {
         jsx('textarea', { style: { ...input, minHeight: 90, fontFamily: 'monospace' }, value: form.items_json, onChange: (e) => setForm({ ...form, items_json: e.target.value }) }),
       ] }),
       jsxs('div', { style: { display: 'flex', gap: 6 }, children: [
-        jsx('button', { style: btn, onClick: save }, '保存'),
-        jsx('button', { style: btn, onClick: del }, '删除'),
-        jsx('button', { style: btn, onClick: () => setForm(null) }, '关闭'),
+        jsx(Btn, { onClick: save, children: '保存' }),
+        jsx(Btn, { onClick: del, children: '删除' }),
+        jsx(Btn, { onClick: () => setForm(null), children: '关闭' }),
       ] }),
     ] }),
-    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 } }, err),
+    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
   ] })
 }
 
@@ -255,9 +262,9 @@ function ResourceTab() {
   return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
     jsxs('div', { style: rowLine, children: [
       jsx('input', { style: input, placeholder: '搜工料机（名称/编码）', value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') search() } }),
-      jsx('button', { style: btn, onClick: () => search() }, '搜'),
+      jsx(Btn, { onClick: () => search(), children: '搜' }),
     ] }),
-    jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 260, overflowY: 'auto' }, children: list.map((r) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '3px 6px', background: cur?.id === r.id ? 'var(--dsw-alias-bg-layer-2)' : 'transparent' }, onClick: () => open(r.id), children: jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: `[${r.code}] ${r.kind} ${r.title}（${r.unit}，现价 ${r.currentPrice}，${cl0(r.region)}）` }) }, r.id)) }),
+    jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 260, overflowY: 'auto' }, children: list.map((r) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '3px 6px', background: cur?.id === r.id ? 'var(--dsw-alias-bg-layer-2)' : 'transparent' }, onClick: () => open(r.id), children: `[${r.code}] ${r.kind} ${r.title}（${r.unit}，现价 ${r.currentPrice}，${cl0(r.region)}）` }, r.id)) }),
     form && jsxs('div', { style: card, children: [
       jsxs('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }, children: [
         jsx(Field, { label: '编码（只读）', value: form.code, onChange: () => {} }),
@@ -272,18 +279,18 @@ function ResourceTab() {
         jsx(Field, { label: '备注', value: form.note, onChange: (v) => setForm({ ...form, note: v }) }),
       ] }),
       jsxs('div', { style: { display: 'flex', gap: 6 }, children: [
-        jsx('button', { style: btn, onClick: save }, '保存'),
-        jsx('button', { style: btn, onClick: del }, '删除'),
-        jsx('button', { style: btn, onClick: () => setForm(null) }, '关闭'),
+        jsx(Btn, { onClick: save, children: '保存' }),
+        jsx(Btn, { onClick: del, children: '删除' }),
+        jsx(Btn, { onClick: () => setForm(null), children: '关闭' }),
       ] }),
       jsxs('div', { style: { borderTop: '1px solid var(--dsw-alias-border-l2)', paddingTop: 6, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 8, alignItems: 'end' }, children: [
         jsx(Field, { label: '调价新价（元）', value: price.price, onChange: (v) => setPrice({ ...price, price: v }), type: 'number' }),
         jsx(Field, { label: '期（YYYY-MM）', value: price.period, onChange: (v) => setPrice({ ...price, period: v }) }),
         jsx(Field, { label: '地区', value: price.region, onChange: (v) => setPrice({ ...price, region: v }) }),
-        jsx('button', { style: btn, onClick: doPrice }, '调价（写历史）'),
+        jsx(Btn, { onClick: doPrice, children: '调价（写历史）' }),
       ] }),
     ] }),
-    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 } }, err),
+    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
   ] })
 }
 
@@ -302,28 +309,31 @@ function CostPanel() {
   const tabBtn = (k, label) => jsx('button', {
     style: { ...btn, background: tab === k ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-bg-layer-2)', color: tab === k ? 'var(--dsw-alias-label-primary-inverted)' : 'var(--dsw-alias-label-primary)', border: 'none' },
     onClick: () => { setTab(k); setPid(null) },
-  }, label)
+    children: label,
+  })
   return jsxs('div', {
     style: { height: '100%', width: '100%', padding: `${h(18)} ${h(16)}`, overflowY: 'auto', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', boxSizing: 'border-box' },
     children: [
       jsxs('div', { style: { maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: h(10) }, children: [
         jsxs('div', { style: { display: 'flex', alignItems: 'center', gap: h(8) }, children: [
-          jsx('div', { style: { fontSize: 18, fontWeight: 650, flex: 1 } }, '造价库'),
-          tabBtn('projects', '项目'), tabBtn('quotas', '定额'), tabBtn('resources', '工料机'),
+          jsx('div', { style: { fontSize: 18, fontWeight: 650, flex: 1 }, children: '造价库' }),
+          tabBtn('projects', '项目'),
+          tabBtn('quotas', '定额'),
+          tabBtn('resources', '工料机'),
         ] }),
         tab === 'projects' && pid !== null && jsx(ProjectDetail, { id: pid, onBack: () => setPid(null) }),
-        tab === 'projects' && pid === null && jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 }, children: [
-          jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' } }, '点开项目看清单与现算汇总；批量导入与解析归类走会话工具（cost_library）。'),
-          projects.map((p) => jsx('div', { style: { ...card, cursor: 'pointer' }, onClick: () => setPid(p.id), children: jsxs('div', { style: rowLine, children: [
-            jsx('strong', {}, '#' + p.id),
-            jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, p.name),
-            jsx('span', { style: { color: 'var(--dsw-alias-label-tertiary)', fontSize: 11, flex: 'none' } }, `清单 ${p.itemCount} 行`),
-          ] }) }, p.id)),
+        tab === 'projects' && pid === null && jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 }, children: [
+          jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '点开项目看清单与现算汇总；批量导入与解析归类走会话工具（cost_library）。' }),
+          projects.map((p) => jsxs('div', { style: { ...card, cursor: 'pointer' }, onClick: () => setPid(p.id), children: [
+            jsx('strong', { children: '#' + p.id }),
+            jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: p.name }),
+            jsx('span', { style: { color: 'var(--dsw-alias-label-tertiary)', fontSize: 11, flex: 'none' }, children: `清单 ${p.itemCount} 行` }),
+          ] }, p.id)),
         ] }),
         tab === 'quotas' && jsx(QuotaTab, {}),
         tab === 'resources' && jsx(ResourceTab, {}),
-        err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 } }, err),
-        jsx('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' } }, '编辑与删除在此确认即生效（每笔落证据卡，造价板块会话可用 rollback 回滚）；批量导入/解析/算量走会话工具。'),
+        err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
+        jsx('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' }, children: '编辑与删除在此确认即生效（每笔落证据卡，造价板块会话可用 rollback 回滚）；批量导入/解析/算量走会话工具。' }),
       ] }),
     ],
   })
@@ -345,6 +355,11 @@ function apply(ctx) {
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, CostPanel))
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 40, label: '造价' }, RailIcon),
+  )
+  // 会话中心「造价数据库」标签（与 对话/轨迹/上下文/编队 同排；conversation.view
+  // 是官方会话视图扩展点，轨迹插件即此挂法）。
+  ctx.slots.inject('conversation.view', () =>
+    ctx.slots.register({ name: 'conversation.view', id: 'cost-db', order: 35, label: () => '造价数据库' }, CostPanel),
   )
 }
 

@@ -1,7 +1,7 @@
 {
   "name": "gaea-proposal",
   "version": "0.1.0",
-  "description": "Gaea V5 方案 board nav panel (M1 shell; real panel M3).",
+  "description": "Gaea 自建：方案板块面板壳（真面板随 M3）。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

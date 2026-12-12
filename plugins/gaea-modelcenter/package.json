@@ -1,7 +1,7 @@
 {
   "name": "gaea-modelcenter",
   "version": "0.1.0",
-  "description": "Gaea V5 model center nav panel: three cards (preset models / capability-pack models / local engines). M1 shell; real cards land in M5 (local-engine card will trial dsh-laci-engine first).",
+  "description": "Gaea 自建：模型中心面板壳——预设模型/能力包/本地引擎三卡（随 M5）。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

@@ -1,7 +1,7 @@
 {
   "name": "preset-model",
   "version": "0.3.0",
-  "description": "Gaea per-preset model binding (host plugin). Triggers: host event agent-preset/selected (composer preset switch; deferred one tick to avoid session append reentry) + agent/created (startup/resume restore). Action: agent.model.select() before step preparation - the only sanctioned path on 0.3.0 (agent/request waterfall rewrites are rejected). Blank sessions only; user picks always win.",
+  "description": "Gaea 自建：按预设绑模型——agent-preset/selected + agent/created 触发 agent.model.select（空白会话生效，用户手选优先）。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

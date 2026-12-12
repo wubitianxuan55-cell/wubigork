@@ -1,7 +1,7 @@
 {
   "name": "brand-gaea",
   "version": "0.3.0",
-  "description": "Gaea V5 brand occupant (four slots) + first nav panel. M0 minimal plugin.",
+  "description": "Gaea 自建：品牌占位——四品牌插槽（侧栏标/品牌名/对话页/开机框）与首页导航壳（M0 验证件）。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

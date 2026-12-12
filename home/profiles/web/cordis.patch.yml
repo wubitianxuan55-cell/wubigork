@@ -85,7 +85,7 @@
       config:
         id: gaea-test
         name: Gaea 测试
-        description: M0 验证用：最小插件面 + MCP 测试服 + dsh-ops
+        description: Gaea 自建预设：M0 验证（最小插件面 + MCP 测试服 + dsh-ops）
         order: 90
         plugins:
           - id: persona
@@ -113,7 +113,7 @@
       config:
         id: cost
         name: 造价
-        description: 工程造价成本测算（M2.1 读链：工料机造价库只读）
+        description: Gaea 自建预设：造价——造价库读写、机检、样表与导入链、cad_ask 轻形态（xlsx_recalc 未开通）
         order: 3
         plugins:
           - id: persona
