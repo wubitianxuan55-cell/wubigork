@@ -204,7 +204,7 @@
               transport: stdio
               command: 'C:\AI\Gaea\runtime\bin\gaea-cost-sidecar.exe'
               env:
-                GAEA_COST_DB: 'C:\Users\wubi\AppData\Roaming\gaea\Hephaestus.db'
+                GAEA_COST_DB: 'C:\AI\Gaea\home\storages\gaea-cost\Hephaestus.db'
               toolCallTimeoutMs: 120000
               failOnStartupError: true
 - id: agent-preset-registry

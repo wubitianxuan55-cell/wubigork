@@ -7,9 +7,29 @@ V4 造价域引擎的 V5 旁车形态：一个 exe，经 MCP stdio 按 `serverNa
 ## M2.1 范围
 
 - `cost_project` 只读统一读口（projects/items/summary/quotas/quota/resources/bills）
-- 库**绝对只读**（SQLite `mode=ro`），不跑迁移；schema 版本不对即退出，
-  迁移由 V4 应用负责
+- 服务模式对库**绝对只读**（SQLite `mode=ro`），不跑迁移；schema 版本不对即退出
 - 检索：关键词路（向量依赖传 nil，`workcost.NewSearcher` 天然退化）
+
+## V5 造价库（2026-12-12 用户拍板：V5 重新复刻打造、数据迁移）
+
+V5 自建造价库落在 **`home/storages/gaea-cost/Hephaestus.db`**（DSH 数据家内，
+不入库），schema 复刻 V4 迁移链（V1..V47）。服务不再读 V4 AppData 库——
+两库自迁移时刻起各自独立演化，V4 原库不动、只读可查。
+
+```bash
+# 建库（全新 schema）
+runtime/bin/gaea-cost-sidecar.exe -provision
+# 从 V4 迁移 gf_* 数据（拷贝后逐表对数 + foreign_key_check，任一不过即失败）
+runtime/bin/gaea-cost-sidecar.exe -migrate-from "C:\Users\wubi\AppData\Roaming\gaea\Hephaestus.db"
+```
+
+迁移口径：只搬源库 `sqlite_master` 里全部 `gf_*` 表（造价域边界=表名前缀；
+V4 旧面 `cost_*` 与其余域不迁），逐列 `INSERT OR REPLACE`、单表事务，同步
+`sqlite_sequence` 水位保 AUTOINCREMENT 续号。2026-12-12 实迁 12 表 8079 行，
+#22 现算汇总与 V4 库读数逐位一致（人材机直接费 2,684,838.64 / 管理费 134,241.93）。
+
+路径解析链：`-db` → `GAEA_COST_DB` → `$DSH_HOME/storages/gaea-cost/Hephaestus.db`；
+都不设即报错退出（不回退 V4 路径）。
 
 ## 来源与同步规矩
 
@@ -32,22 +52,25 @@ V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改�
 
 ## 配置
 
-| 环境变量 | 含义 | 缺省 |
+| 项 | 含义 | 缺省 |
 |---|---|---|
-| `GAEA_COST_DB` | Hephaestus.db 路径 | `os.UserConfigDir()/gaea/Hephaestus.db`（同 V4） |
-| `-db` 启动参数 | 同上（优先级更高） | — |
+| `-db` 启动参数 | V5 造价库路径（最高优先） | — |
+| `GAEA_COST_DB` | 同上 | — |
+| `DSH_HOME` | 库缺省落位 `$DSH_HOME/storages/gaea-cost/` | — |
 
 ## 构建与冒烟
 
 ```bash
-node sidecar/build.mjs          # go vet + go build → runtime/bin/gaea-cost-sidecar.exe
-node scripts/mcp-smoke.mjs         # initialize → tools/list → tools/call projects
+node sidecar/build.mjs                          # go vet + go build → runtime/bin/gaea-cost-sidecar.exe
+node scripts/mcp-smoke.mjs                      # initialize → tools/list → tools/call projects
 node scripts/mcp-smoke.mjs "" '{"action":"summary","project_id":22}'   # 现算汇总
 ```
 
+冒烟与迁移都用 `GAEA_COST_DB` 或 `-db` 指库；不设时要求 `DSH_HOME`。
+
 ## 后续增量
 
-- M2.2：`cost_project_apply` + `cost_audit`（写路径；dry_run 保留；确认卡→MCP 审批）
+- M2.2：`cost_project_apply` + `cost_audit`（写路径落在 V5 库；dry_run 保留；确认卡→MCP 审批）
 - M2.3：`cost_library`（~30 actions）与导入链
 - M2.4：CAD 解析渲染（cad_ask 拆分形态）
 - 语义检索：接入 `vecindex` + embedding 客户端（依赖本地 bge-m3 服务）

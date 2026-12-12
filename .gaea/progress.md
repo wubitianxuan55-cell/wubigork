@@ -1,5 +1,25 @@
 # Gaea V5 进度记录
 
+## 2026-12-12 V5 造价库落位与数据迁移（用户拍板：V5 重新复刻打造、数据迁过来）
+
+### 已落地
+
+- **V5 自建造价库**：`home/storages/gaea-cost/Hephaestus.db`（DSH 数据家内，不入库），schema 复刻 V4 迁移链 V1..V47；旁车服务模式不再读 V4 AppData 库，两库自迁移时刻起各自独立演化，V4 原库不动只读可查。
+- **sidecar 工具模式**：`-provision`（按迁移链建新库）；`-migrate-from <源库>`（枚举源库 `sqlite_master` 全部 `gf_*` 表逐列 `INSERT OR REPLACE`、单表事务、同步 `sqlite_sequence` 水位保 AUTOINCREMENT 续号，随后逐表对数 + `foreign_key_check`，任一不过非零退出）。造价域边界=表名前缀 `gf_`；V4 旧面 `cost_*` 与其余域（mem_/proposal_/semantic_ 等）不迁。
+- **路径解析链**：`-db` → `GAEA_COST_DB` → `$DSH_HOME/storages/gaea-cost/Hephaestus.db`，都不设报错退出（不回退 V4 路径）；patch `mcp-cost` 行 env 已指向 V5 库。
+
+### 验证（真机）
+
+- 实迁 **12 张 gf_* 表、8079 行**：gf_bill_items 928、gf_bill_quota_links 1872、gf_dicts 52、gf_gcode_seq 465、gf_measure_items 532、gf_measure_meta 2、gf_projects 9、gf_quota_items 1135、gf_quota_revisions 174、gf_quotas 600、gf_resource_prices 1639、gf_resources 671；逐表计数源=目标，foreign_key_check 无违例。
+- **对数**：V5 库 #22 summary 现算与迁移前 V4 库读数逐位一致（人材机直接费 2,684,838.64／管理费 134,241.93／税前 2,819,080.57／增值税 84,572.42）。
+- 宿主激活：重启后日志 `gaea-cost-sidecar ready db=C:\AI\Gaea\home\storages\gaea-cost\Hephaestus.db schema=47`，preset-model 对恢复会话再绑 cost→deepseek-chat/high。
+
+### 边界
+
+- 两库分叉点=2026-12-12 迁移时刻；此后 V4 的造价库改动不会自动进 V5（如需再同步，重跑 -migrate-from 会整表覆盖 V5 库，慎用）。
+- 修复记录：resolveDBPath 初版漏读 GAEA_COST_DB（报错文案提及但未实现），已修并补冒烟。
+- M2.2 写库策略问题随本次落位消解：写路径直接写 V5 库，V4 生产数据无共写风险。
+
 ## 2026-12-12 M2.1：造价读链（Go 旁车 + 造价预设 + 板块=预设）
 
 ### 已落地

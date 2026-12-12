@@ -19,10 +19,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"log"
 	"log/slog"
 	"os"
-	"path/filepath"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	_ "modernc.org/sqlite"
@@ -38,21 +38,34 @@ func main() {
 	log.SetOutput(os.Stderr)
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 
-	dbPath := flag.String("db", "", "Hephaestus.db 路径（缺省读 GAEA_COST_DB，再缺省用 V4 数据家）")
+	dbPath := flag.String("db", "", "V5 造价库 Hephaestus.db 路径（缺省读 GAEA_COST_DB，再缺省 $DSH_HOME/storages/gaea-cost/）")
+	provision := flag.Bool("provision", false, "建库（按迁移链建出全新 schema 后退出）")
+	migrateFrom := flag.String("migrate-from", "", "把该源库（V4 Hephaestus.db）的 gf_* 数据迁移进目标库后退出")
 	flag.Parse()
-	if *dbPath != "" {
-		os.Setenv("GAEA_COST_DB", *dbPath)
+
+	path, err := resolveDBPath(*dbPath)
+	if err != nil {
+		log.Fatalf("%v", err)
 	}
-	path := os.Getenv("GAEA_COST_DB")
-	if path == "" {
-		cfg, err := os.UserConfigDir()
-		if err != nil {
-			log.Fatalf("无法定位用户配置目录: %v", err)
+
+	if *migrateFrom != "" {
+		if err := runMigrate(*migrateFrom, path); err != nil {
+			log.Fatalf("迁移失败: %v", err)
 		}
-		path = filepath.Join(cfg, "gaea", "Hephaestus.db")
+		return
 	}
+	if *provision {
+		tgt, err := provisionTarget(path)
+		if err != nil {
+			log.Fatalf("建库失败: %v", err)
+		}
+		_ = tgt.Close()
+		fmt.Printf("V5 造价库已就位: %s\n", path)
+		return
+	}
+
 	if _, err := os.Stat(path); err != nil {
-		log.Fatalf("造价库不存在: %s（用 GAEA_COST_DB 指定路径）", path)
+		log.Fatalf("造价库不存在: %s（先 -provision / -migrate-from 建库，或用 GAEA_COST_DB 指定路径）", path)
 	}
 
 	// 只读打开（M2.1 红线：旁车对库绝对只读）。DSN 参数对池内每条连接生效；
