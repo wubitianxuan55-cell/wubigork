@@ -603,6 +603,11 @@ function ModelCenterPanel() {
     void pullBindings()
     void pullEngines()
   }, [pullBindings, pullEngines])
+  // 切页签即重拉（登录 xAI / 外部改动后，数据面可能已变；不做轮询）
+  useEffect(() => {
+    if (tab === 'bindings') void pullBindings()
+    else void pullEngines()
+  }, [tab, pullBindings, pullEngines])
 
   return (
     <div className="gmc-root">

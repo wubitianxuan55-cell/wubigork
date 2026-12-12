@@ -598,6 +598,10 @@ function ModelCenterPanel() {
     void pullBindings();
     void pullEngines();
   }, [pullBindings, pullEngines]);
+  (0, import_react.useEffect)(() => {
+    if (tab === "bindings") void pullBindings();
+    else void pullEngines();
+  }, [tab, pullBindings, pullEngines]);
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-root", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: CSS_TEXT }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-wrap", children: [
