@@ -6,6 +6,8 @@ DSH 安装完全隔离，互不影响。**
 
 当前版本：**V5.0.1**。根目录 `C:\AI\Gaea` 是 V5 自己的 Git 仓库；上游
 `deepseek-harness\` 克隆由 `.gitignore` 排除，保持上游 `origin` 与 checkout 原样。
+**2026-12-12 起，`C:\AI\Gaea` 是后续开发主工作区；V4 固定保留在
+`C:\AI\wubigrok`，不迁移、不覆盖。**
 
 ## 目录
 

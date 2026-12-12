@@ -1,0 +1,19 @@
+# Gaea V5 工作区
+
+此目录是 Gaea V5 后续开发的**主工作区**：
+
+- V5 根仓库：`C:\AI\Gaea`
+- 当前分支：`V5.0.1`
+- V5 远端：`v4-origin`
+- DSH 基座：`C:\AI\Gaea\deepseek-harness`，上游 tag `dsh-v0.3.0-alpha.1`
+
+V4 不在本目录，固定保留在：
+
+- V4 源码仓库：`C:\AI\wubigrok`
+- V4 装机位：`C:\AI\gaea-app`
+- V4 编程隔离栈：`C:\AI\dsh`
+
+详细长期规则见 `.gaea/AGENTS.md`，进度与待办见 `.gaea/progress.md` 和 `.gaea/todos.md`。
+迁移记录见 `docs/workspace-migration-2026-12-12.md`。
+
+新 V5 功能默认在 `C:\AI\Gaea` 开发；`C:\AI\wubigrok` 只做 V4 维护、回溯和发布。
