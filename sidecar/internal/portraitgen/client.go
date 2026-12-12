@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -54,13 +55,103 @@ type Config struct {
 //   - GAEA_PORTRAIT_BASE_URL (default local Herdsman /v1)
 //   - GAEA_PORTRAIT_MODEL (default zimage-turbo)
 //   - GAEA_PORTRAIT_API_KEY (optional)
+//
+// M5 起：环境变量全缺时先读模型中心能力绑定（image 能力 → engine+model，
+// 地址取 engines.json 同名引擎条目），文件缺失/解析失败回落本机 Herdsman
+// 默认——行为与 V4 剧照链一致。Key 仍走环境变量（凭据体系在宿主侧，旁车
+// 进程读不到；herdsman 本地免鉴权，云端生图引擎设 GAEA_MC_KEY_<引擎> 或
+// GAEA_PORTRAIT_API_KEY）。
 func ConfigFromEnv() Config {
-	backend := strings.ToLower(strings.TrimSpace(os.Getenv("GAEA_PORTRAIT_BACKEND")))
+	envBackend := strings.ToLower(strings.TrimSpace(os.Getenv("GAEA_PORTRAIT_BACKEND")))
+	envBaseURL := strings.TrimSpace(os.Getenv("GAEA_PORTRAIT_BASE_URL"))
+	envModel := strings.TrimSpace(os.Getenv("GAEA_PORTRAIT_MODEL"))
+	if envBackend != "" || envBaseURL != "" || envModel != "" {
+		return configFromParts(envBackend, envBaseURL, envModel, os.Getenv("GAEA_PORTRAIT_API_KEY"))
+	}
+	if cfg, ok := ConfigFromStore(storeDirFromHome()); ok {
+		return cfg
+	}
+	return configFromParts("", "", "", "")
+}
+
+// ConfigFromStore 读模型中心绑定（config.json 的 image 能力 + engines.json 的
+// 引擎地址）。ok=false 表示无绑定或文件不可读，调用方回落默认。
+func ConfigFromStore(dir string) (Config, bool) {
+	if dir == "" {
+		return Config{}, false
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "config.json"))
+	if err != nil {
+		return Config{}, false
+	}
+	var doc struct {
+		Capabilities struct {
+			Image struct {
+				Engine string `json:"engine"`
+				Model  string `json:"model"`
+			} `json:"image"`
+		} `json:"capabilities"`
+	}
+	if json.Unmarshal(raw, &doc) != nil || doc.Capabilities.Image.Engine == "" {
+		return Config{}, false
+	}
+	engineID := strings.ToLower(strings.TrimSpace(doc.Capabilities.Image.Engine))
+	baseURL, backend := engineBaseURL(dir, engineID)
+	if baseURL == "" {
+		return Config{}, false
+	}
+	return Config{
+		Backend: backend,
+		BaseURL: baseURL,
+		Model:   strings.TrimSpace(doc.Capabilities.Image.Model),
+		APIKey:  strings.TrimSpace(os.Getenv("GAEA_MC_KEY_" + strings.ToUpper(strings.ReplaceAll(engineID, "-", "_")))),
+	}, true
+}
+
+// engineBaseURL 从 engines.json 取引擎地址与后端别名；本地 herdsman 常在但
+// 地址可能被面板改过——以 engines.json 为准。
+func engineBaseURL(dir, engineID string) (string, string) {
+	raw, err := os.ReadFile(filepath.Join(dir, "engines.json"))
+	if err != nil {
+		if engineID == BackendHerdsman {
+			return "http://127.0.0.1:8080/v1", BackendHerdsman
+		}
+		return "", ""
+	}
+	var doc struct {
+		Engines map[string]struct {
+			BaseURL string `json:"baseUrl"`
+		} `json:"engines"`
+	}
+	if json.Unmarshal(raw, &doc) != nil {
+		return "", ""
+	}
+	if e, ok := doc.Engines[engineID]; ok && strings.TrimSpace(e.BaseURL) != "" {
+		backend := engineID
+		if backend != BackendXAI {
+			backend = BackendHerdsman // OpenAI 兼容 images 协议同路
+		}
+		return strings.TrimSpace(e.BaseURL), backend
+	}
+	return "", ""
+}
+
+func storeDirFromHome() string {
+	if p := strings.TrimSpace(os.Getenv("GAEA_MODEL_HOME")); p != "" {
+		return p
+	}
+	home := strings.TrimSpace(os.Getenv("DSH_HOME"))
+	if home == "" {
+		return ""
+	}
+	return filepath.Join(home, "storages", "gaea-modelcenter")
+}
+
+func configFromParts(backend, baseURL, model, apiKey string) Config {
+	backend = strings.ToLower(strings.TrimSpace(backend))
 	if backend == "" {
 		backend = BackendHerdsman
 	}
-	baseURL := strings.TrimSpace(os.Getenv("GAEA_PORTRAIT_BASE_URL"))
-	model := strings.TrimSpace(os.Getenv("GAEA_PORTRAIT_MODEL"))
 	switch backend {
 	case BackendXAI:
 		if baseURL == "" {
@@ -81,7 +172,7 @@ func ConfigFromEnv() Config {
 		Backend: backend,
 		BaseURL: strings.TrimRight(baseURL, "/"),
 		Model:   model,
-		APIKey:  strings.TrimSpace(os.Getenv("GAEA_PORTRAIT_API_KEY")),
+		APIKey:  strings.TrimSpace(apiKey),
 	}
 }
 

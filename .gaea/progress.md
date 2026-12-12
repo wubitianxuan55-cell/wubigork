@@ -1,3 +1,30 @@
+
+## 2026-12-13 M5：模型中心真面板（纯宿主形态，引擎域全量接入）
+
+### 拍板
+
+- 用户两轮拍板：引擎服务不走旁车（撤掉已建的第四 exe+vendor 三包），改**纯宿主插件**（社区插件形态）；「这类社区插件特别多，选择几个参考」——对标 dsh-skill-mcp-center（RPC/home 层覆盖块）、dsh-sider-task-reviewer（模型枚举面）、dsh-context（存储与信封）、dsh-octopus（任务类目路由）。
+- 引擎清单=V4 全量预置（xai/herdsman/deepseek/glm/breeze/opencode-go/strata/llama/whirl + custom）；GLM 静态目录 47 模型随包迁入 assets。
+
+### 已落地
+
+- **宿主四模块**：lib/engines.js（种子/engines.json 原子写/ClassifyModelKind 关键词表逐条迁移/glmPing+智谱错误分诊/breeze /health 探活/TCP probeLocal）、lib/keys.js（ctx.credentials 引用半边：GAEA_MC_KEY_<引擎> set/unset/describe，永不回明文）、lib/caps.js（七路能力绑定 config.json）、lib/index.js（/api/gaea-modelcenter RPC：绑定+引擎+Key+能力四域 15 端点）。
+- **板块绑定写链**：setBindings=ctx.loader.update 热生效（config 整对象替换触发 dispose→重挂载）+ home 层 cordis.patch.yml 顶格覆盖块持久化（完整 bindings 表；profile 层四行降为种子）。五板块：聊天 chat / 编程 standard / 造价 cost / 方案 proposal / 文学 wenxue；模型候选=ctx.llm.listProviders/listModels（与原生模型设置页同源）。
+- **面板三页签**（client/index.tsx 重写，primitives 组件按类型声明修正 prop 形态）：板块绑定（五板块行+全局默认模型卡+恢复默认）/模型一览（七能力卡+目录按 kind 折叠）/引擎管理（九引擎卡：启停/地址/测试/刷新/默认模型/Key/GLM 双端点+自定义引擎增删+本地探活）。
+- **portraitgen 消费接线**：env 全缺时读模型中心 config.json image 绑定+engines.json 引擎地址（ConfigFromStore），env 显式仍最高优先；store_test.go 四例锁格式。实测消费闭环：面板设 image=herdsman/zimage-turbo → /gaea/wapi/portrait/config 返回同值。
+
+### 实机验证（3094 三轮重启）
+
+- 读口全通：getBindings（四绑定+默认模型）/getModels（账号目录动态枚举）/listEngines/listKeys/listCapabilities。
+- 写口全链：setBindings（热生效+home 层落盘+重启仍在）/setCapability/setKey（布尔闭环）。
+- 引擎：herdsman 连通 12 模型 13ms；probeLocal herdsman/breeze up、strata/llama/whirl down 如实。
+- 浏览器三页签全渲染（截图在案）；会话恢复绑定正常（wenxue/cost → deepseek-chat/high）。
+- 过程修两根因：①宿主服务属性访问必须声明 export const inject=['loader']（cordis "cannot get property without inject"，mcp-center 同款）；②运行时树条目配置在 entry.options.config（Entry 类字段），entry.config 是 undefined。
+
+### 边界
+
+- 巡检不自动跑（周期真实请求耗配额）；本地引擎进程托管不迁（proc 层+本机未装）；统计/测评/成本归因不迁；云端引擎 Key 服务能力包与连通测试，对话路由仍在 DSH 原生模型设置页。
+- 详细设计 docs/gaea-v5-modelcenter-2026-12-13.md。
 # Gaea V5 进度记录
 
 ## 2026-12-12 V5.0.1 文学库五面板重设计
@@ -453,3 +480,14 @@ exit "$__zcode_status"
 - **修复**：设定页改用官方 `MarkdownText` GFM 渲染器，支持表格、引用、代码块、分隔线、嵌套列表、行内格式与复制按钮；渲染前剥离首个一级标题，避免与页面标题重复。
 - **视觉**：补齐设定阅读面的表格、引用、代码、链接和分隔线样式；宽表由官方滚动容器承载，两列内容表会铺满阅读宽度。
 - **实测**：《天下第一·00-世界观总纲》内容表正确显示为语义表格；《孺子帝·写作口径》的引用、多层列表、长表格和代码块均渲染，代码块保留复制按钮。Bundle 构建、语法检查与 `git diff --check` 通过。
+
+### 阅读便利对齐 V4
+
+- **系统配色**：阅读背景的默认项改为“跟随系统”；纸白、雾灰基于当前 DSH 主题令牌动态混色，夜墨使用 CSS `color-scheme` 与 `Canvas/CanvasText` 系统颜色，不再写死与系统外壳脱节的固定色值。
+- **排版偏好**：字体、字号、行距、页宽、背景和目录状态持久化到 V5 独立 localStorage；默认 18px、行距 1.90、页宽 1180px，范围 680–1600px。
+- **宽页优先**：右侧阅读信息默认收起，正文区域优先获得宽度；页宽滑块直接控制外层书页，不再只改正文 em 行宽。
+- **续读**：按书保存最后章节和章内滚动位置；阅读页真正激活后再恢复位置，避免隐藏标签页尺寸为 0 时丢失进度。
+- **阅读工具**：新增本章进度条、目录收放、阅读信息收放、专注阅读、章内标题导航；支持 `Alt + ←/→` 翻章、`[` 收放目录、`]` 收放阅读信息。
+- **正文**：阅读页改用完整 GFM Markdown，剥离重复一级标题，表格、引用和代码块与设定页使用同一语义渲染。
+- **布局**：文学面板高度绑定 `--dsh-conversation-viewport-height`，目录和正文各自滚动；修复专注模式隐藏网格项后正文落到 0 宽列的问题。
+- **实测**：系统浅色主题下阅读背景与 `.wxl-root` 背景一致；排版调节、纸白/夜墨对比度、目录/信息收放、专注模式、快捷键翻章、章内进度和刷新后续读均通过浏览器实机。

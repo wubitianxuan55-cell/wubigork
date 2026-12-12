@@ -1,0 +1,430 @@
+// engines.js — 模型中心引擎注册表（宿主内，node 重写自 V4 internal/modelengine
+// 的面板所需子集；V4 源：engine.go 种子 / engine_models.go 分类与 glmPing /
+// engine_connect.go 测试口径 / engine_state.json 存储布局思想）。
+//
+// 口径：
+//   - 十类引擎种子与 V4 预置一致（xai/herdsman/deepseek/glm/breeze/opencode-go/
+//     strata/llama/whirl + custom-*）；engines.json 只存可变面（地址/启停/默认
+//     模型/目录/状态），种子在代码里。
+//   - Key 恒不进 engines.json（V4 红线）；宿主内存取用经 keys.js
+//     （ctx.credentials 引用半边），此处只收 apiKeyFor(id) 回调。
+//   - GLM 无 /models：探活走 glmPing 最小 chat，目录用 assets/glm_catalog.json
+//     静态清单（V4 内嵌目录随包迁入）。
+//   - 分类关键词表逐条自 V4 ClassifyModelKind 迁移（llm/tts/stt/ocr/rerank/
+//     embedding/image）。
+//   - 本地引擎进程托管不做（V4 proc 层不迁，见 progress M5）：本地引擎只做
+//     TCP 探活与目录刷新；未装时如实显示 down。
+import { readFile, writeFile, rename, mkdir } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import net from 'node:net'
+
+export const GLM_BASE_STD = 'https://open.bigmodel.cn/api/paas/v4'
+export const GLM_BASE_CODING = 'https://open.bigmodel.cn/api/coding/paas/v4'
+
+const HTTP_TIMEOUT_MS = 15000
+
+// ── 种子（V4 NewManager 预置） ─────────────────────────────────────
+
+export const SEED_ORDER = ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'strata', 'llama', 'whirl']
+
+function seeds() {
+  const list = [
+    { id: 'xai', name: 'xAI (Grok)', type: 'xai', label: 'xAI 云端', color: '#60a5fa', icon: 'cloud', baseUrl: 'https://api.x.ai/v1', enabled: true, defaultModel: 'grok-4.20' },
+    { id: 'herdsman', name: 'Herdsman', type: 'herdsman', label: 'Herdsman 本地', color: '#84cc16', icon: 'rocket', isLocal: true, baseUrl: 'http://localhost:8080/v1', enabled: true, defaultModel: '' },
+    { id: 'deepseek', name: 'DeepSeek', type: 'deepseek', label: 'DeepSeek 云端', color: '#8b5cf6', icon: 'key', baseUrl: 'https://api.deepseek.com', enabled: true, defaultModel: 'deepseek-v4-pro' },
+    { id: 'glm', name: 'GLM (智谱)', type: 'glm', label: 'GLM 云端', color: '#38bdf8', icon: 'key', baseUrl: GLM_BASE_STD, enabled: true, defaultModel: 'glm-5.3' },
+    {
+      id: 'breeze', name: 'Breeze-TTS-2 (本地)', type: 'breeze', label: 'Breeze-TTS 本地', color: '#2dd4bf', icon: 'rocket', isLocal: true,
+      // OpenAI 兼容 /v1/audio/speech 但无 /v1/models，探活走 /health；模型名
+      // 服务端忽略，恒 breeze-tts-2（V4 breeze 引擎注释口径）。
+      baseUrl: 'http://127.0.0.1:8012/v1', enabled: true, defaultModel: 'breeze-tts-2',
+      models: [{ id: 'breeze-tts-2', kind: 'tts', name: 'Breeze-TTS-2' }],
+    },
+    { id: 'opencode-go', name: 'OpenCode Go (云端)', type: 'opencode-go', label: 'OpenCode Go 云端', color: '#22d3ee', icon: 'global', baseUrl: 'https://opencode.ai/zen/go/v1', enabled: true, defaultModel: 'deepseek-v4-pro' },
+    // strata/llama/whirl：本地推理引擎（本机未装如实 down）；默认模型随刷新
+    // /models 后取首个（V4 TestConnection 同口径）。
+    { id: 'strata', name: 'Strata', type: 'strata', label: 'Strata 本地', color: '#34d399', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8091/v1', enabled: true, defaultModel: '' },
+    { id: 'llama', name: 'Llama', type: 'llama', label: 'Llama 本地', color: '#22d3ee', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8124/v1', enabled: true, defaultModel: 'qwen35' },
+    { id: 'whirl', name: 'WHIRL', type: 'whirl', label: 'WHIRL 本地', color: '#f59e0b', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8126/v1', enabled: true, defaultModel: '' },
+  ]
+  return list
+}
+
+// ── 分类（V4 ClassifyModelKind 关键词表逐条迁移） ─────────────────
+
+export function classifyModelKind(engineType, modelID) {
+  const l = String(modelID).toLowerCase()
+  if (engineType === 'breeze' ||
+    l.includes('tts') || l.includes('voice') ||
+    l.includes('edge') || l.includes('speech') ||
+    l.includes('voxcpm')) return 'tts'
+  if (l.includes('sherpa') || l.includes('whisper') ||
+    l.includes('zipformer') || l.includes('asr') ||
+    l.includes('funasr')) return 'stt'
+  if (l.includes('paddleocr') || l.includes('ocr') || l.includes('mineru')) return 'ocr'
+  if (l.includes('rerank')) return 'rerank'
+  if (l.includes('embedding') || l.includes('bge-m3') || l.includes('bge')) return 'embedding'
+  // GLM 官方静态目录优先判型：glm-image 系为生图，其余 glm-* 为对话/视觉
+  //（通用 turbo 关键词曾把 glm-5-turbo 误判生图，V4 v4.10.0 回归口径）。
+  if (engineType === 'glm' && l.startsWith('glm-')) {
+    if (l.startsWith('glm-image')) return 'image'
+    return 'llm'
+  }
+  if (l.includes('image') || l.includes('zimage') ||
+    l.includes('flux') || l.includes('cogview') ||
+    l.includes('turbo') ||
+    l.includes('sd') || l.includes('dalle') || l.includes('krea')) return 'image'
+  return 'llm'
+}
+
+// ── GLM 静态目录（assets/glm_catalog.json，V4 内嵌目录随包迁入） ───
+
+let glmCatalogCache = null
+function glmCatalogModels() {
+  if (glmCatalogCache) return glmCatalogCache
+  try {
+    const url = fileURLToPath(new URL('../assets/glm_catalog.json', import.meta.url))
+    const doc = JSON.parse(readFileSync(url, 'utf8'))
+    glmCatalogCache = (doc.models || []).map((m) => {
+      const id = String(m.id || '')
+      const kind = id.startsWith('glm-image') ? 'image' : 'llm'
+      return {
+        id, kind, name: id,
+        ...(m.context_length ? { contextLength: m.context_length } : {}),
+        ...(m.max_output ? { maxOutput: m.max_output } : {}),
+        ...(Array.isArray(m.caps) ? { caps: m.caps } : {}),
+        ...(m.points_in !== undefined ? { pointsIn: m.points_in } : {}),
+        ...(m.points_out !== undefined ? { pointsOut: m.points_out } : {}),
+      }
+    })
+  } catch {
+    glmCatalogCache = []
+  }
+  return glmCatalogCache
+}
+
+// ── 引擎存储 ─────────────────────────────────────────────────────
+
+function nowStamp() {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
+function validBaseUrl(u) {
+  return /^https?:\/\//.test(String(u || '').trim())
+}
+
+export function createEngineStore(dir) {
+  const state = new Map()
+  const order = [...SEED_ORDER]
+  for (const s of seeds()) state.set(s.id, { ...s, models: s.models ? [...s.models] : [], status: { connected: false, modelCount: 0 } })
+  let loaded = false
+
+  const save = async () => {
+    const engines = {}
+    for (const id of order) {
+      const e = state.get(id)
+      if (!e) continue
+      engines[id] = {
+        ...(e.baseUrl !== undefined ? { baseUrl: e.baseUrl } : {}),
+        enabled: e.enabled,
+        ...(e.defaultModel ? { defaultModel: e.defaultModel } : {}),
+        ...(e.models && e.models.length ? { models: e.models } : {}),
+        ...(e.status && (e.status.lastChecked || e.status.connected) ? { status: e.status } : {}),
+        ...(e.userPriceIn !== undefined ? { userPriceIn: e.userPriceIn } : {}),
+        ...(e.userPriceOut !== undefined ? { userPriceOut: e.userPriceOut } : {}),
+      }
+    }
+    await mkdir(dir, { recursive: true })
+    const payload = JSON.stringify({ version: 1, order, engines }, null, 1)
+    const tmp = join(dir, 'engines.json.tmp')
+    await writeFile(tmp, payload, 'utf8')
+    await rename(tmp, join(dir, 'engines.json'))
+  }
+
+  const load = async () => {
+    if (loaded) return
+    loaded = true
+    let raw
+    try {
+      raw = await readFile(join(dir, 'engines.json'), 'utf8')
+    } catch {
+      return // 首次启动：沿用种子
+    }
+    let doc
+    try {
+      doc = JSON.parse(raw)
+    } catch {
+      return
+    }
+    if (Array.isArray(doc.order)) {
+      for (const id of doc.order) {
+        if (!order.includes(id) && id.startsWith('custom-')) order.push(id)
+      }
+    }
+    for (const [id, st] of Object.entries(doc.engines || {})) {
+      const e = state.get(id)
+      if (!e) {
+        // custom- 前缀条目重启重建（与 V4 同防线：类型必须 custom、地址合法或空）
+        if (id.startsWith('custom-') && st.type === 'custom' && (st.baseUrl === '' || validBaseUrl(st.baseUrl))) {
+          state.set(id, {
+            id, name: 'custom', type: 'custom', label: st.label || '自定义',
+            baseUrl: st.baseUrl || '', enabled: !!st.enabled, defaultModel: '',
+            models: Array.isArray(st.models) ? st.models : [], status: { connected: false, modelCount: 0 },
+          })
+        } else {
+          continue
+        }
+      }
+      const cur = state.get(id)
+      if (st.baseUrl !== undefined && st.baseUrl !== '' && validBaseUrl(st.baseUrl)) cur.baseUrl = st.baseUrl
+      if (typeof st.enabled === 'boolean') cur.enabled = st.enabled
+      if (st.defaultModel) cur.defaultModel = st.defaultModel
+      if (Array.isArray(st.models)) cur.models = st.models
+      if (st.status && st.status.lastChecked) cur.status = st.status
+      if (st.userPriceIn !== undefined) cur.userPriceIn = st.userPriceIn
+      if (st.userPriceOut !== undefined) cur.userPriceOut = st.userPriceOut
+    }
+  }
+
+  const publicList = () => order.map((id) => {
+    const e = state.get(id)
+    return e && {
+      id: e.id, name: e.name, type: e.type, label: e.label, color: e.color, icon: e.icon,
+      isLocal: !!e.isLocal, baseUrl: e.baseUrl, enabled: e.enabled,
+      defaultModel: e.defaultModel, models: e.models || [], status: e.status || { connected: false, modelCount: 0 },
+      userPriceIn: e.userPriceIn, userPriceOut: e.userPriceOut,
+    }
+  }).filter(Boolean)
+
+  const get = (id) => state.get(id)
+
+  return {
+    load,
+    list: publicList,
+    get,
+    async savePatch(patch) {
+      const e = state.get(patch.id)
+      if (!e) throw new Error(`引擎 ${patch.id} 不存在`)
+      if (patch.baseUrl !== undefined && patch.baseUrl !== '') {
+        const u = String(patch.baseUrl).trim()
+        if (!validBaseUrl(u)) throw new Error('引擎地址无效：必须以 http:// 或 https:// 开头')
+        e.baseUrl = u
+      }
+      if (typeof patch.enabled === 'boolean') e.enabled = patch.enabled
+      if (patch.defaultModel !== undefined && patch.defaultModel !== '') e.defaultModel = patch.defaultModel
+      if (patch.label !== undefined && patch.label !== '') e.label = patch.label
+      await save()
+    },
+    async setModels(id, models) {
+      const e = state.get(id)
+      if (!e) throw new Error(`引擎 ${id} 不存在`)
+      e.models = Array.isArray(models) ? models : []
+      // 目录整体替换后修复悬空默认（V4 repairDanglingDefaultLocked 口径）
+      if (e.defaultModel && !e.models.some((m) => m.id === e.defaultModel)) {
+        e.defaultModel = e.models.length ? e.models[0].id : ''
+      }
+      await save()
+    },
+    async setStatus(id, status) {
+      const e = state.get(id)
+      if (!e) return
+      e.status = status
+      await save()
+    },
+    async addCustom({ name, baseUrl, label }) {
+      const n = String(name || '').trim()
+      if (!n) throw new Error('引擎名称不能为空')
+      const u = String(baseUrl || '').trim()
+      if (!validBaseUrl(u)) throw new Error('引擎地址无效：必须以 http:// 或 https:// 开头')
+      const slug = n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'engine'
+      let id = `custom-${slug}`
+      let i = 2
+      while (state.has(id)) id = `custom-${slug}-${i++}`
+      state.set(id, { id, name: 'custom', type: 'custom', label: n, baseUrl: u, enabled: true, defaultModel: '', models: [], status: { connected: false, modelCount: 0 } })
+      order.push(id)
+      await save()
+      return id
+    },
+    async updateCustom(id, { name, baseUrl }) {
+      const e = state.get(id)
+      if (!e || e.type !== 'custom') throw new Error(`自定义引擎 ${id} 不存在`)
+      if (name !== undefined && name !== '') e.label = String(name).trim()
+      if (baseUrl !== undefined && baseUrl !== '') {
+        const u = String(baseUrl).trim()
+        if (!validBaseUrl(u)) throw new Error('引擎地址无效：必须以 http:// 或 https:// 开头')
+        e.baseUrl = u
+      }
+      await save()
+    },
+    async removeCustom(id) {
+      const e = state.get(id)
+      if (!e || e.type !== 'custom') throw new Error(`自定义引擎 ${id} 不存在`)
+      state.delete(id)
+      const i = order.indexOf(id)
+      if (i >= 0) order.splice(i, 1)
+      await save()
+    },
+  }
+}
+
+// ── 探测（fetchModels / test / glmPing / localProbe） ──────────────
+
+async function fetchJSON(url, { method = 'GET', key = '', body = null, timeoutMs = HTTP_TIMEOUT_MS } = {}) {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), timeoutMs)
+  try {
+    const headers = { 'content-type': 'application/json' }
+    if (key) headers.authorization = `Bearer ${key}`
+    const resp = await fetch(url, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}), signal: ctl.signal })
+    const text = await resp.text()
+    return { status: resp.status, text: text.slice(0, 8192) }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// fetchModels 拉 /models 并分类（OpenAI 兼容形态 {data:[{id,owned_by}]}）。
+export async function fetchModels(engine, apiKey) {
+  const base = String(engine.baseUrl || '').replace(/\/+$/, '')
+  let resp
+  try {
+    resp = await fetchJSON(base + '/models', { key: apiKey || '' })
+  } catch (e) {
+    throw new Error(`请求失败: ${String((e && e.message) || e)}`)
+  }
+  if (resp.status !== 200) {
+    throw new Error(`HTTP ${resp.status}`)
+  }
+  let doc
+  try {
+    doc = JSON.parse(resp.text)
+  } catch {
+    // 某些服务 /models 返回非 JSON（breeze 等）——按无目录处理
+    return []
+  }
+  const rows = Array.isArray(doc && doc.data) ? doc.data : []
+  return rows.filter((d) => d && typeof d.id === 'string').map((d) => ({
+    id: d.id,
+    kind: classifyModelKind(engine.type, d.id),
+    ...(d.owned_by ? { ownedBy: d.owned_by } : {}),
+  }))
+}
+
+// glmPing 智谱探活：最小 chat 校验 Key（无 /models；V4 同载荷）。
+async function glmPing(engine, apiKey) {
+  if (!apiKey) throw new Error('GLM API Key 未配置，请在模型中心 GLM 卡片保存 Key（open.bigmodel.cn 获取）')
+  const base = String(engine.baseUrl || '').replace(/\/+$/, '')
+  let resp
+  try {
+    resp = await fetchJSON(base + '/chat/completions', {
+      method: 'POST',
+      key: apiKey,
+      body: { model: engine.defaultModel || 'glm-5.3', messages: [{ role: 'user', content: 'ping' }], max_tokens: 1 },
+    })
+  } catch (e) {
+    throw new Error(`请求失败: ${String((e && e.message) || e)}`)
+  }
+  if (resp.status === 200) return
+  let msg = ''
+  try {
+    const e = JSON.parse(resp.text)
+    msg = (e && e.error && e.error.message) || ''
+  } catch { /* 保持空 */ }
+  if (msg) {
+    // Coding Plan 分诊（V4 口径）：订阅挂 coding 端点计费域，标准端点查不到
+    // 即 429「无可用资源包」——不是 Key 坏，是端点没切。
+    if (resp.status === 429 && engine.baseUrl !== GLM_BASE_CODING) {
+      msg += '（提示：若您订阅的是 GLM Coding Plan 编码套餐，请把端点切换为「编码套餐」后重连）'
+    }
+    throw new Error(`GLM Key 校验失败（HTTP ${resp.status}）：${msg}`)
+  }
+  throw new Error(`GLM Key 校验失败：HTTP ${resp.status}`)
+}
+
+// testEngine 连接测试：GLM→glmPing+静态目录；breeze→/health+预置单模型；
+// 其余→/models 全量。成功回填目录与状态（V4 TestConnection 口径）。
+export async function testEngine(store, id, apiKeyFor) {
+  const e = store.get(id)
+  if (!e) throw new Error(`引擎 ${id} 不存在`)
+  const started = Date.now()
+  const fail = (error) => {
+    const status = { id, connected: false, modelCount: 0, error: String(error.message || error), lastChecked: nowStamp(), latencyMs: Date.now() - started }
+    store.setStatus(id, status)
+    return status
+  }
+  try {
+    let models = []
+    if (e.type === 'glm') {
+      await glmPing(e, apiKeyFor(id))
+      models = glmCatalogModels()
+    } else if (e.type === 'breeze') {
+      const base = e.baseUrl.replace(/\/+$/, '')
+      const root = base.replace(/\/v1$/, '')
+      const resp = await fetchJSON(root + '/health', { timeoutMs: 5000 })
+      if (resp.status !== 200) throw new Error(`HTTP ${resp.status}`)
+      models = [{ id: 'breeze-tts-2', kind: 'tts', name: 'Breeze-TTS-2' }]
+    } else {
+      models = await fetchModels(e, apiKeyFor(id))
+    }
+    const status = { id, connected: true, modelCount: models.length, lastChecked: nowStamp(), latencyMs: Date.now() - started }
+    await store.setModels(id, models)
+    if (!e.defaultModel && models.length) await store.savePatch({ id, defaultModel: models[0].id })
+    await store.setStatus(id, status)
+    return status
+  } catch (err) {
+    throw Object.assign(new Error(String((err && err.message) || err)), { status: fail(err) })
+  }
+}
+
+// probeLocal 本地引擎 TCP 探活（1s 预算；不替代完整测试连接）。
+export async function probeLocal(store) {
+  const out = []
+  for (const e of store.list()) {
+    if (!e.isLocal) continue
+    const row = { id: e.id, label: e.label, baseUrl: e.baseUrl, enabled: e.enabled, up: false, latencyMs: 0 }
+    const addr = hostPortOf(e.baseUrl)
+    if (addr) {
+      const started = Date.now()
+      try {
+        await dial(addr.hostname, addr.port, 1000)
+        row.up = true
+      } catch (err) {
+        row.error = String((err && err.message) || err)
+      }
+      row.latencyMs = Date.now() - started
+    } else {
+      row.error = '地址无效'
+    }
+    out.push(row)
+  }
+  return out
+}
+
+function hostPortOf(baseURL) {
+  try {
+    const u = new URL(String(baseURL || '').trim())
+    if (!u.hostname) return null
+    const port = u.port ? Number(u.port) : (u.protocol === 'https:' ? 443 : 80)
+    return { hostname: u.hostname, port }
+  } catch {
+    return null
+  }
+}
+
+function dial(hostname, port, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const s = net.connect({ hostname, port })
+    const done = (fn, arg) => {
+      s.removeAllListeners()
+      s.destroy()
+      fn(arg)
+    }
+    s.once('connect', () => done(resolve, true))
+    s.once('error', (e) => done(reject, e))
+    s.setTimeout(timeoutMs, () => done(reject, new Error(`连接超时（${timeoutMs}ms）`)))
+  })
+}

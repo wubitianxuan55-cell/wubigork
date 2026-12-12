@@ -1,5 +1,371 @@
-// gaea-modelcenter node half: empty loader seat. All UI lives in the client
-// half (lib/client.js); nothing here enters model requests.
+// gaea-modelcenter host half (M5, 纯宿主——社区插件形态，无旁车)。
+//
+// 唯一通道：connection.fetch.register('/api/gaea-modelcenter')，浏览器同源
+// POST {endpoint, payload}（dsh-skill-mcp-center / dsh-sider-task-reviewer
+// 同款）。三域：
+//
+// ① 板块绑定：preset-model 生效 bindings 读写。写= ctx.loader.update 热生效
+//    （config 整对象替换——cordis-plugin-include applyEntryPatches 的
+//    target[key]=value 语义）+ home 层 $DSH_HOME/cordis.patch.yml 顶格覆盖块
+//    持久化（重启仍生效；该层在所有 bundle/profile 层之后应用）。模型候选=
+//    ctx.llm.listProviders()/listModels()/resolveModelInfo()——与原生「模型」
+//    设置页同源（系统规划 §3.11）。
+// ② 引擎注册表：十类引擎（V4 modelengine 预置子集，lib/engines.js），存储
+//    $DSH_HOME/storages/gaea-modelcenter/engines.json；Key 走 ctx.credentials
+//    （lib/keys.js），面板只回 configured 布尔。
+// ③ 能力包绑定：七路能力 engine+model（lib/caps.js，config.json），消费方
+//    （portraitgen 等）直接读文件。
+//
+// 与 V4 的偏离（声明）：健康巡检不自动跑（周期真实请求耗云端配额），面板
+// 测试按钮按需探；本地引擎进程托管不做（只探活）；统计/测评/成本归因不迁。
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { readFile, writeFile } from 'node:fs/promises'
+
+import { createEngineStore, testEngine, probeLocal } from './engines.js'
+import { createCapabilityStore, CAPABILITY_NAMES } from './caps.js'
+import * as keys from './keys.js'
+
 export const name = 'gaea-modelcenter'
 
-export function apply(ctx) {}
+const ROUTE = '/api/gaea-modelcenter'
+const EFFORTS = ['off', 'low', 'high', 'max']
+const BUILTIN_KEY_ENGINES = ['xai', 'deepseek', 'glm', 'opencode-go']
+
+let engineStore = null
+let capStore = null
+let storeReady = null
+
+function storeDir() {
+  const home = (process.env.DSH_HOME || '').trim()
+  if (!home) return null
+  return join(home, 'storages', 'gaea-modelcenter')
+}
+
+function ensureStores(ctx) {
+  if (!storeReady) {
+    storeReady = (async () => {
+      const dir = storeDir()
+      if (!dir) throw new Error('DSH_HOME 未设置，模型中心无存储根')
+      engineStore = createEngineStore(dir)
+      capStore = createCapabilityStore(dir)
+      await engineStore.load()
+      await capStore.load()
+      return { engineStore, capStore }
+    })()
+    storeReady.catch(() => {
+      storeReady = null
+    })
+  }
+  return storeReady
+}
+
+// ── ① 板块绑定 ──────────────────────────────────────────────────
+
+function findEntryId(ctx, id) {
+  const loader = ctx.loader
+  if (!loader || typeof loader.entries !== 'function') return null
+  let bare = null
+  for (const entry of loader.entries()) {
+    if (entry.id === id) return entry.id
+    if (typeof entry.id === 'string' && entry.id.endsWith(':' + id)) bare = entry.id
+  }
+  return bare
+}
+
+// entryConfigOf 取条目生效配置：运行时树（loader.entries()）上配置在
+// entry.options.config（cordis-plugin-loader Entry 类口径），fiber 上的
+// .config 是兜底。
+function entryConfigOf(entry) {
+  return (entry && entry.options && entry.options.config) || entry.config || {}
+}
+
+function readBindings(ctx) {
+  const id = findEntryId(ctx, 'preset-model')
+  if (!id) return {}
+  for (const entry of ctx.loader.entries()) {
+    if (entry.id === id) {
+      const cfg = entryConfigOf(entry)
+      return cfg.bindings && typeof cfg.bindings === 'object' ? cfg.bindings : {}
+    }
+  }
+  return {}
+}
+
+function readDefaultModel(ctx) {
+  const id = findEntryId(ctx, 'agent-default-model')
+  if (!id) return null
+  for (const entry of ctx.loader.entries()) {
+    if (entry.id === id) {
+      const cfg = entryConfigOf(entry)
+      return { provider: cfg.provider || '', model: cfg.model || '' }
+    }
+  }
+  return null
+}
+
+function validateBindings(bindings) {
+  if (!bindings || typeof bindings !== 'object' || Array.isArray(bindings)) {
+    throw new Error('bindings 必须是对象')
+  }
+  const out = {}
+  for (const [preset, row] of Object.entries(bindings)) {
+    if (!/^[A-Za-z0-9_-]+$/.test(preset)) throw new Error(`非法预设 id: ${preset}`)
+    if (row === null || row === undefined) continue // 删除行=直接省略
+    const provider = String(row.provider || '').trim()
+    const model = String(row.model || '').trim()
+    if (!provider || !model) throw new Error(`预设 ${preset} 缺 provider/model`)
+    const entry = { provider, model }
+    if (row.reasoningEffort !== undefined && row.reasoningEffort !== null && row.reasoningEffort !== '') {
+      const effort = String(row.reasoningEffort)
+      if (!EFFORTS.includes(effort)) throw new Error(`预设 ${preset} 推理档非法: ${effort}（可选 ${EFFORTS.join('/')}）`)
+      entry.reasoningEffort = effort
+    }
+    out[preset] = entry
+  }
+  return out
+}
+
+function yamlValue(v) {
+  return /^[A-Za-z0-9_.-]+$/.test(v) ? v : JSON.stringify(v)
+}
+
+function serializeBindingsBlock(bindings) {
+  const lines = ['- id: preset-model', '  # gaea-modelcenter 面板写入：按预设绑模型（config 整对象覆盖 profile 层）', '  config:', '    bindings:']
+  const presets = Object.keys(bindings).sort()
+  if (presets.length === 0) lines.push('      {}')
+  for (const preset of presets) {
+    const row = bindings[preset]
+    lines.push(`      ${preset}:`)
+    lines.push(`        provider: ${yamlValue(row.provider)}`)
+    lines.push(`        model: ${yamlValue(row.model)}`)
+    if (row.reasoningEffort) lines.push(`        reasoningEffort: ${yamlValue(row.reasoningEffort)}`)
+  }
+  return lines
+}
+
+function removeTopLevelBlock(lines, id) {
+  const head = new RegExp(`^- id: ?['"]?${id}['"]?\\s*(?:#.*)?$`)
+  for (let i = 0; i < lines.length; i++) {
+    if (!head.test(lines[i] || '')) continue
+    let end = i + 1
+    while (end < lines.length) {
+      const text = lines[end] || ''
+      if (text.trim() !== '') {
+        const own = text.length - text.trimStart().length
+        if (own === 0) break // 顶格 = 下一块
+      }
+      end++
+    }
+    while (end > i + 1 && (lines[end - 1] || '').trim() === '') end--
+    lines.splice(i, end - i)
+    return true
+  }
+  return false
+}
+
+async function writeHomeOverride(bindings) {
+  const home = (process.env.DSH_HOME || '').trim()
+  if (!home) throw new Error('DSH_HOME 未设置，无法持久化绑定')
+  const file = join(home, 'cordis.patch.yml')
+  const emptyBindings = Object.keys(bindings).length === 0
+  let text = null
+  try {
+    text = await readFile(file, 'utf8')
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e
+  }
+  const eol = text !== null && text.includes('\r\n') ? '\r\n' : '\n'
+  const lines = text === null ? [] : text.split(/\r?\n/)
+  removeTopLevelBlock(lines, 'preset-model')
+  if (!emptyBindings) {
+    const block = serializeBindingsBlock(bindings)
+    while (lines.length > 0 && (lines[lines.length - 1] || '').trim() === '') lines.pop()
+    if (lines.length > 0) lines.push('')
+    lines.push(...block, '')
+  }
+  await writeFile(file, lines.join(eol), 'utf8')
+  return file
+}
+
+async function catalogGroups(ctx) {
+  const llm = ctx.get('llm')
+  const providers = llm && typeof llm.listProviders === 'function' ? llm.listProviders() : []
+  const canList = llm && typeof llm.listModels === 'function'
+  const groups = await Promise.all(providers.map(async (provider) => {
+    const id = typeof provider === 'string' ? provider : provider.id
+    const name = typeof provider === 'string' ? provider : (provider.displayName || provider.name || provider.id)
+    if (!id) return null
+    let models = []
+    try {
+      if (canList) {
+        const listed = await llm.listModels(id)
+        models = (listed || []).map((m) => {
+          const mid = typeof m === 'string' ? m : m.id
+          return { id: mid, label: (typeof m === 'object' && (m.displayName || m.label || m.name)) || mid }
+        }).filter((m) => m.id)
+      }
+    } catch (e) {
+      return { id, name, models: [], error: String((e && e.message) || e) }
+    }
+    return { id, name, models }
+  }))
+  return groups.filter((g) => g && (g.models.length > 0 || g.error))
+}
+
+// ── ②③ 引擎与能力端点 ───────────────────────────────────────────
+
+async function dispatch(ctx, body) {
+  const endpoint = body && body.endpoint
+  const payload = (body && body.payload) || {}
+
+  // -- 绑定 --
+  if (endpoint === 'getBindings') {
+    return {
+      bindings: readBindings(ctx),
+      defaultModel: readDefaultModel(ctx),
+      boards: [
+        { board: '聊天', preset: 'chat' },
+        { board: '编程', preset: 'standard' },
+        { board: '造价', preset: 'cost' },
+        { board: '方案', preset: 'proposal' },
+        { board: '文学', preset: 'wenxue' },
+      ],
+    }
+  }
+  if (endpoint === 'setBindings') {
+    const bindings = validateBindings(payload.bindings)
+    const id = findEntryId(ctx, 'preset-model')
+    if (!id) throw new Error('preset-model 条目不在运行树中（插件未挂载？）')
+    // 热生效：config 整对象替换触发 ordinary update（dispose→重挂载，
+    // ctx.on 监听器由 cordis 自动回收重建）。
+    await ctx.loader.update(id, { config: { bindings } })
+    const file = await writeHomeOverride(bindings)
+    return { bindings, homePatch: file }
+  }
+  if (endpoint === 'getModels') {
+    return { providers: await catalogGroups(ctx) }
+  }
+
+  // -- 引擎 --
+  const { engineStore: store } = await ensureStores(ctx)
+  if (endpoint === 'listEngines') {
+    return { engines: store.list() }
+  }
+  if (endpoint === 'testEngine') {
+    const id = String(payload.id || '')
+    const apiKeyFor = (eid) => keys.getKey(ctx, eid)
+    // testEngine 抛错时带 .status（失败态已落卡）——原样上抛让面板显示错误。
+    const status = await testEngine(store, id, apiKeyFor)
+    return { status }
+  }
+  if (endpoint === 'refreshEngine') {
+    const id = String(payload.id || '')
+    const e = store.get(id)
+    if (!e) throw new Error(`引擎 ${id} 不存在`)
+    const { fetchModels } = await import('./engines.js')
+    const apiKey = await keys.getKey(ctx, id)
+    const models = await fetchModels(e, apiKey)
+    await store.setModels(id, models)
+    return { count: models.length, models }
+  }
+  if (endpoint === 'saveEngine') {
+    await store.savePatch(payload)
+    return { ok: true }
+  }
+  if (endpoint === 'addCustomEngine') {
+    const id = await store.addCustom(payload)
+    if (payload.apiKey) await keys.setKey(ctx, id, String(payload.apiKey))
+    return { id }
+  }
+  if (endpoint === 'updateCustomEngine') {
+    await store.updateCustom(String(payload.id || ''), payload)
+    if (payload.apiKey) await keys.setKey(ctx, String(payload.id), String(payload.apiKey))
+    return { ok: true }
+  }
+  if (endpoint === 'removeCustomEngine') {
+    const id = String(payload.id || '')
+    await store.removeCustom(id)
+    await keys.clearKey(ctx, id)
+    return { ok: true }
+  }
+  if (endpoint === 'setDefaultModel') {
+    await store.savePatch({ id: String(payload.id || ''), defaultModel: String(payload.model || '') })
+    return { ok: true }
+  }
+
+  // -- Key --
+  if (endpoint === 'listKeys') {
+    const { engineStore: s } = await ensureStores(ctx)
+    const ids = [...BUILTIN_KEY_ENGINES, ...s.list().filter((e) => e.type === 'custom').map((e) => e.id)]
+    return { keys: await keys.keyStatuses(ctx, ids) }
+  }
+  if (endpoint === 'setKey') {
+    await keys.setKey(ctx, String(payload.engine || ''), String(payload.key || ''))
+    return { ok: true }
+  }
+
+  // -- 能力包 --
+  const { capStore: caps } = await ensureStores(ctx)
+  if (endpoint === 'listCapabilities') {
+    return { capabilities: caps.list(), names: CAPABILITY_NAMES }
+  }
+  if (endpoint === 'setCapability') {
+    await caps.set(String(payload.capability || ''), payload.engine, payload.model)
+    return { capabilities: caps.list() }
+  }
+
+  // -- 本地探活 --
+  if (endpoint === 'probeLocal') {
+    return { local: await probeLocal(store) }
+  }
+
+  throw new Error(`未知端点: ${endpoint}`)
+}
+
+function registerRpc(ctx) {
+  const wire = (connection) => {
+    if (connection && typeof connection.fetch?.register === 'function') {
+      connection.fetch.register({
+        path: ROUTE,
+        methods: ['POST'],
+        requestBody: 'buffered',
+        fetch: async (request) => {
+          let body
+          try {
+            body = await request.json()
+          } catch {
+            return new Response(JSON.stringify({ ok: false, error: { code: 'internal', message: 'request body must be JSON' } }), { headers: { 'content-type': 'application/json' } })
+          }
+          try {
+            const value = await dispatch(ctx, body)
+            return new Response(JSON.stringify({ ok: true, value }), { headers: { 'content-type': 'application/json' } })
+          } catch (e) {
+            return new Response(JSON.stringify({ ok: false, error: { code: 'internal', message: String((e && e.message) || e) } }), { headers: { 'content-type': 'application/json' } })
+          }
+        },
+      })
+      return
+    }
+    if (connection && typeof connection.rpc?.handle === 'function') {
+      connection.rpc.handle('/gaea-modelcenter', (endpoint, payload) => dispatch(ctx, { endpoint, payload }))
+    }
+  }
+  // connection 晚于本插件激活：ctx.inject 挂（skill-mcp-center 同款）。
+  ctx.inject(['connection'], (cctx) => {
+    const connection = cctx.connection ?? cctx.get?.('connection')
+    if (connection) wire(connection)
+  })
+}
+
+export const inject = ['loader']
+
+export function apply(ctx) {
+  ctx.effect(() => registerRpc(ctx), 'gaea-modelcenter: bindings rpc')
+  void ensureStores(ctx).catch((e) => {
+    console.warn('[gaea-modelcenter] store init failed:', e?.message || e)
+  })
+}
+
+// homedir 目前未用（存储根一律 DSH_HOME）；保留导入会引 lint 噪音——显式标注。
+void homedir

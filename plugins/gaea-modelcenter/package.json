@@ -1,7 +1,7 @@
 {
   "name": "gaea-modelcenter",
-  "version": "0.1.0",
-  "description": "Gaea 自建：模型中心面板壳——预设模型/能力包/本地引擎三卡（随 M5）。",
+  "version": "0.2.0",
+  "description": "Gaea 自建：模型中心真面板——板块绑定（预设模型热生效）/能力包绑定/引擎注册表（纯宿主，社区插件形态）。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
