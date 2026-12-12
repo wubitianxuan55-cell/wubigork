@@ -2,6 +2,12 @@
 
 ## 2026-12-12 V5.0.1：左侧导航与工作空间
 
+### 后续修正与远端
+
+- `c923092`：官方工作区列顶部显示当前板块名称；工作区列内重复的用户/设置入口移除，只保留左侧导轨底部入口。
+- V5 根仓库新增远端 `v4-origin=https://github.com/wubitianxuan55-cell/wubigork`。
+- 从 `V5.0.1` 新建并推送同名独立分支，不覆盖 V4 `main`；HTTPS 推送使用 HTTP/1.1 以避开本机当前 HTTP/2 连接重置。
+
 ### 已落地
 
 - `gaea-sidebar` 正式壳改为 56px Gaea 板块轨加官方 `SidebarRoot`。
