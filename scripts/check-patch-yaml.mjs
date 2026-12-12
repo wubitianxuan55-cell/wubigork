@@ -85,6 +85,47 @@ if (!JSON.stringify(propSkills?.config?.customSkillDirs || []).includes('gaea-pr
 }
 console.log('mcp-proposal:', mcpProp.config.command, 'db:', mcpProp.config.env.GAEA_PROPOSAL_DB)
 
+// 文学预设（M4.2）：persona complete + mcp-wenxue 行 + 技能目录；**无命令行**（文学不挂 bash/pwsh）
+const wxPreset = ins.insert.find((p) => p.config && p.config.id === 'wenxue')
+if (!wxPreset) {
+  console.error('FAIL: preset-wenxue missing')
+  process.exit(1)
+}
+console.log('wenxue rows:', wxPreset.config.plugins.map((p) => p.id ?? p.name).join(', '))
+const wxPersona = wxPreset.config.plugins.find((p) => p.id === 'persona')
+if (!wxPersona?.config?.complete) {
+  console.error('FAIL: wenxue persona must be complete:true')
+  process.exit(1)
+}
+for (const needle of ['mcp__wenxue__wenxue_chapter_write', '开放二十一个', 'wenxue_final_write', 'wenxue_candidate_promote', 'wenxue_character_import', 'wenxue_timeline_append', 'wenxue_book_build', 'confirm=true', 'wenxue_quality_check', 'wenxue-workbench', 'novel-chapter-branches', '唯一恒守线：涉未成年角色的性内容一律禁止', '深度成人（无限制）', '建议一律给绝对路径']) {
+  if (!wxPersona?.config?.prefix?.includes(needle)) {
+    console.error('FAIL: wenxue persona missing M4.2 note: ' + needle)
+    process.exit(1)
+  }
+}
+if (JSON.stringify(wxPreset.config.plugins).includes('tool-pwsh')) {
+  console.error('FAIL: wenxue preset must NOT mount command line (tool-pwsh)')
+  process.exit(1)
+}
+const mcpWx = wxPreset.config.plugins.find((p) => p.id === 'mcp-wenxue')
+if (
+  !mcpWx ||
+  mcpWx.config?.serverName !== 'wenxue' ||
+  mcpWx.config?.transport !== 'stdio' ||
+  mcpWx.config?.failOnStartupError !== true ||
+  !mcpWx.config?.env?.GAEA_WENXUE_CHARLIB_DB ||
+  !String(mcpWx.config?.command).endsWith('gaea-wenxue-sidecar.exe')
+) {
+  console.error('FAIL: mcp-wenxue row malformed')
+  process.exit(1)
+}
+const wxSkills = wxPreset.config.plugins.find((p) => p.id === 'skill-filesystem')
+if (!JSON.stringify(wxSkills?.config?.customSkillDirs || []).includes('gaea-wenxue/skills')) {
+  console.error('FAIL: wenxue preset must mount plugins/gaea-wenxue/skills')
+  process.exit(1)
+}
+console.log('mcp-wenxue:', mcpWx.config.command, 'charlib:', mcpWx.config.env.GAEA_WENXUE_CHARLIB_DB)
+
 // preset-model 是宿主级条目（v0.3）：bindings 按预设 id 配绑定
 const pm = doc.find((e) => e.id === 'preset-model' && !e.insert)
 console.log('preset-model bindings:', JSON.stringify(pm?.config?.bindings))
@@ -98,6 +139,10 @@ if (!pm?.config?.bindings?.cost || pm.config.bindings.cost.model !== 'deepseek-c
 }
 if (!pm?.config?.bindings?.proposal || pm.config.bindings.proposal.model !== 'deepseek-chat') {
   console.error('FAIL: preset-model bindings.proposal missing (M3.2)')
+  process.exit(1)
+}
+if (!pm?.config?.bindings?.wenxue || pm.config.bindings.wenxue.model !== 'deepseek-chat') {
+  console.error('FAIL: preset-model bindings.wenxue missing (M4.2)')
   process.exit(1)
 }
 

@@ -64,13 +64,20 @@ func main() {
 	migrateCharlib := flag.String("migrate-charlib-from", "", "把该 V4 角色库（characterlib.db）整库快照迁进目标路径后退出")
 	flag.Parse()
 
-	// workRoot（书目录）：GAEA_WENXUE_WORKDIR → DSH_HOME → cwd。
+	// workRoot（书库根）：GAEA_WENXUE_WORKDIR → C:\AI\tuwen（M4.2 用户拍板：
+	// 文学新建工作区强制在此根下，方便管理）→ DSH_HOME → cwd。命中 tuwen 时
+	// 尽力建目录（多书并存：书=tuwen 的子目录，书内操作给绝对路径）。
 	workRoot := strings.TrimSpace(os.Getenv("GAEA_WENXUE_WORKDIR"))
 	if workRoot == "" {
-		workRoot = strings.TrimSpace(os.Getenv("DSH_HOME"))
+		workRoot = `C:\AI\tuwen`
 	}
-	if workRoot == "" {
-		workRoot, _ = os.Getwd()
+	if err := os.MkdirAll(workRoot, 0o755); err != nil {
+		slog.Warn("书库根创建失败，回落 DSH_HOME", "root", workRoot, "error", err)
+		if home := strings.TrimSpace(os.Getenv("DSH_HOME")); home != "" {
+			workRoot = home
+		} else {
+			workRoot, _ = os.Getwd()
+		}
 	}
 
 	if *migrateCharlib != "" {

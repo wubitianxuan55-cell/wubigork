@@ -23,15 +23,13 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-
-	"gaea-sidecar/internal/wspath"
 )
 
 func wenxueBookBuildTool() *wenxueTool {
 	return &wenxueTool{
 		name: "wenxue_book_build",
 		desc: "把定稿目录（定稿/final）按章号序组装成整本交付物（docx/pdf/md）——发布/导出整本用一个动作，不逐章手拼。组装前强制机检：未编号/重号/空章/占位残留/插值不闭合=硬伤拒绝组装；跳号/无一级标题/文件名与正文标题漂移=warn 提示不拦。target_words_total 传全书目标字数即出配额偏差（超容差=warn）；每章字数恒附 JSON。docx+toc 自动静态目录两遍法（渲染实测页码，不留 F9 域；LibreOffice 缺席如实回落域目录并标注）。output_path 为必填声明写路径。",
-		schema: `{"type":"object","required":["format","output_path"],"properties":{
+		schema: `{"type":"object","book":{"type":"string","description":"书目录（可选）：绝对路径，或书库根 C:/AI/tuwen 下的子目录名；缺省=书库根本身"},"required":["format","output_path"],"properties":{
 "format":{"type":"string","enum":["docx","pdf","md"],"description":"交付格式"},
 "output_path":{"type":"string","description":"声明写路径（工作区相对路径）；扩展名须与 format 一致。建议一律给绝对路径"},
 "confirm":{"type":"boolean","description":"V5 写入闸：组装整本写交付文件，机检通过且用户同意后带 confirm=true；不带时被拒绝"},
@@ -290,7 +288,7 @@ func wenxueResolveBookPath(raw string) (string, error) {
 	if filepath.IsAbs(raw) {
 		return filepath.Clean(raw), nil
 	}
-	p, err := wspath.ResolveRelWithin(workRoot(), raw)
+	p, err := wxResolve(workRoot(), raw)
 	if err != nil {
 		return "", fmt.Errorf("非法工作区相对路径: %s", raw)
 	}

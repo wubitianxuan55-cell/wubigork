@@ -24,11 +24,9 @@ type Tool interface {
 	Execute(ctx context.Context, args json.RawMessage) (string, error)
 }
 
-// workRootValue 包级工作区根=当前小说目录（main 启动注入；V4 的「当前书」概念
-// 由 V5 工作区承载：文学会话 cwd 即书目录）。
+// workRootValue 包级工作区根（main 启动注入；M4.2 拍板=C:/AI/tuwen 书库根，
+// 书=其子目录）。workRoot() 本体在文件尾「书库根多书锚」段（book 覆写版）。
 var workRootValue string
-
-func workRoot() string { return workRootValue }
 
 // SetWorkRoot 注入书目录（main 解析 GAEA_WENXUE_WORKDIR 后调用）。
 func SetWorkRoot(root string) { workRootValue = root }
@@ -151,4 +149,58 @@ func randomSuffix(n int) string {
 		b[i] = chars[rng.Intn(len(chars))]
 	}
 	return string(b)
+}
+
+// wxResolve 书工作区路径解析（V5 P1-① 口径，costlib clResolveWithin 同语义，
+// 对 V4 wspath.ResolveRelWithin 严格式的声明偏离）：
+//   - 绝对路径=显式意图直通（书目录=文学会话工作区，随项目任意；旁车进程 cwd
+//     防不住也不该防——M4.2 实机：DSH 起旁车 cwd=宿主根，严格式会把书外路径
+//     全拒）；
+//   - 相对路径锚 workRoot 兜底（.. 穿越仍由 filepath.Join+Clean 后调用方
+//     Within 判定兜住——与 V4 相对路径语义一致）。
+func wxResolve(root, want string) (string, error) {
+	slashed := filepath.FromSlash(strings.TrimSpace(want))
+	if filepath.IsAbs(slashed) {
+		return filepath.Clean(slashed), nil
+	}
+	if strings.TrimSpace(root) == "" {
+		return "", fmt.Errorf("工作区根目录为空")
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return "", fmt.Errorf("根目录解析失败 %q: %w", root, err)
+	}
+	return filepath.Clean(filepath.Join(absRoot, slashed)), nil
+}
+
+// ── 书库根多书锚（V5 偏离：书库根=tuwen，书=子目录；取代 V4「当前书」选择）──
+
+// bookOverride 本次调用的书锚（Execute 层从可选 book 参数解析）。
+var bookOverride string
+
+// applyBookOverride 解析可选 book 参数：绝对路径直存；相对名锚书库根。
+func applyBookOverride(args json.RawMessage) {
+	bookOverride = ""
+	if len(args) == 0 {
+		return
+	}
+	var p struct {
+		Book string `json:"book"`
+	}
+	if err := json.Unmarshal(args, &p); err != nil {
+		return
+	}
+	bookOverride = strings.TrimSpace(p.Book)
+}
+
+// workRoot 书工作区根：有 book 覆写时=书目录（绝对直通/相对锚书库根，不存在
+// 也原样返回——调用方按「目录探测失败」如实报错，不给静默回根）；否则=书库根。
+func workRoot() string {
+	if bookOverride != "" {
+		if filepath.IsAbs(bookOverride) {
+			return filepath.Clean(bookOverride)
+		}
+		return filepath.Clean(filepath.Join(workRootValue, bookOverride))
+	}
+	return workRootValue
 }
