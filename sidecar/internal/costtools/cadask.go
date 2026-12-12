@@ -59,11 +59,11 @@ func (t *CadAskTool) Schema() json.RawMessage {
 // Execute 轻形态读图：解析 → 清单 → 渲染 → 回执。
 func (t *CadAskTool) Execute(_ context.Context, args json.RawMessage) (string, error) {
 	var p struct {
-		Path     string  `json:"path"`
-		Question string  `json:"question"`
-		Sheet    int     `json:"sheet"`
-		Width    int     `json:"width"`
-		Confirm  *bool   `json:"confirm"`
+		Path     string `json:"path"`
+		Question string `json:"question"`
+		Sheet    int    `json:"sheet"`
+		Width    int    `json:"width"`
+		Confirm  *bool  `json:"confirm"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("cad_ask 参数解析失败: %w", err)

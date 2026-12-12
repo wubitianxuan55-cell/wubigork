@@ -6,6 +6,7 @@
 //   - t.a.costSearcher()     → t.searcher（向量依赖传 nil，自然退化关键词检索）
 //   - clDim / clProjectScope 从 office_cost_library_tools.go / office_cost_tools.go
 //     一并带入（V4 里是 app 包私有帮手）。
+//
 // 同步规矩见 sidecar/README.md。
 package costtools
 

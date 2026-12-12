@@ -1,5 +1,5 @@
 // Package dbcopy 逐表拷贝的共享迁移帮助（V5 旁车新增，自根 migrate.go 机械上移）：
-//造价与方案两个域的 -migrate-* 流程共用同一份「逐列拷贝 / 序列水位 / 对数」实现。
+// 造价与方案两个域的 -migrate-* 流程共用同一份「逐列拷贝 / 序列水位 / 对数」实现。
 // 口径不变：源库只读（调用方负责打开）、单表事务、INSERT OR REPLACE、任一表
 // 对数不平即 fail-closed。
 package dbcopy
@@ -45,7 +45,7 @@ func CopyTable(src, tgt *sql.DB, table string) (int64, error) {
 
 // CopyTableColumns 指定列拷贝（selectCols 为 SELECT 列表，insertCols 为 INSERT
 // 列清单；nil 时两者都取「SELECT *」的列序）。FTS5 虚拟表必须带 rowid 拷
-//（检索 JOIN f.rowid = 小节 id，丢 rowid 全索引错位），故暴露列清单口。
+// （检索 JOIN f.rowid = 小节 id，丢 rowid 全索引错位），故暴露列清单口。
 func CopyTableColumns(src, tgt *sql.DB, table string, selectCols, insertCols []string) (int64, error) {
 	selectSQL := "SELECT * FROM " + table
 	if len(selectCols) > 0 {

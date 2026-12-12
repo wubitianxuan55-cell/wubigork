@@ -120,7 +120,7 @@ type costLibraryArgs struct {
 	Action string `json:"action"`
 	DryRun bool   `json:"dry_run"`
 	// Confirm 为 V5 新增（confirm 写入闸）：缺省 false=预演/拒写，true=正式执行。
-	Confirm *bool `json:"confirm"`
+	Confirm *bool  `json:"confirm"`
 	Path    string `json:"path"`
 	// Baseline compare_bills 的基准清单表路径（归一化的一行一条清单，xlsx / csv）。
 	Baseline string `json:"baseline"`
@@ -157,11 +157,11 @@ type costLibraryArgs struct {
 	ProjectID int64   `json:"project_id"`
 	ItemIDs   []int64 `json:"item_ids"`
 
-	Stems    []string `json:"stems"`
+	Stems []string `json:"stems"`
 	// RecordID rollback 的目标证据卡（空=列出可回滚记录）。
-	RecordID string `json:"record_id"`
-	KeepID   int64    `json:"keep_id"`
-	MergeIDs []int64  `json:"merge_ids"`
+	RecordID string  `json:"record_id"`
+	KeepID   int64   `json:"keep_id"`
+	MergeIDs []int64 `json:"merge_ids"`
 
 	// 导入口径 / 飞轮专业筛选 / 借鉴生成的目标专业（规范值，字典校验在存储层）。
 	Specialty string `json:"specialty"`

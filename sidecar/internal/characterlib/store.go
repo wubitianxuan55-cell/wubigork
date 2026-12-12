@@ -29,16 +29,16 @@ const (
 // Character 统一角色（只读面：小说侧字段 + 元数据；聊天侧 whisper 维度列照读
 // 不解析，存 DimsJSON/HiddenPersonaJSON 原始串）。
 type Character struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Kind        string   `json:"kind"`
-	Gender      string   `json:"gender,omitempty"`
-	Age         string   `json:"age,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	PortraitURL string   `json:"portraitUrl,omitempty"`
-	ReferenceImages  []string `json:"referenceImages,omitempty"`
-	GalleryImages    []string `json:"galleryImages,omitempty"`
-	ReferenceScores  []int    `json:"referenceScores,omitempty"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Kind            string   `json:"kind"`
+	Gender          string   `json:"gender,omitempty"`
+	Age             string   `json:"age,omitempty"`
+	Tags            []string `json:"tags,omitempty"`
+	PortraitURL     string   `json:"portraitUrl,omitempty"`
+	ReferenceImages []string `json:"referenceImages,omitempty"`
+	GalleryImages   []string `json:"galleryImages,omitempty"`
+	ReferenceScores []int    `json:"referenceScores,omitempty"`
 	// ── 小说侧 ──
 	RoleType        string   `json:"roleType,omitempty"`
 	Personality     string   `json:"personality,omitempty"`
@@ -51,19 +51,19 @@ type Character struct {
 	Notes           string   `json:"notes,omitempty"`
 	DialogueSamples []string `json:"dialogueSamples,omitempty"`
 	// ── 聊天侧（照读不解析）──
-	DimsJSON           string `json:"-"`
-	HiddenPersonaJSON  string `json:"-"`
-	VoiceGuide         string `json:"voiceGuide,omitempty"`
-	BehaviorRules      string `json:"behaviorRules,omitempty"`
-	EmotionLogic       string `json:"emotionLogic,omitempty"`
-	TTSVoiceID         string `json:"ttsVoiceId,omitempty"`
-	TTSDesc            string `json:"ttsDesc,omitempty"`
-	TTSLine            string `json:"ttsLine,omitempty"`
-	AssistantID        string `json:"assistantId,omitempty"`
-	ChatEnabled        bool   `json:"chatEnabled"`
-	Hidden             bool   `json:"hidden"`
-	CreatedAt          string `json:"createdAt,omitempty"`
-	UpdatedAt          string `json:"updatedAt,omitempty"`
+	DimsJSON          string `json:"-"`
+	HiddenPersonaJSON string `json:"-"`
+	VoiceGuide        string `json:"voiceGuide,omitempty"`
+	BehaviorRules     string `json:"behaviorRules,omitempty"`
+	EmotionLogic      string `json:"emotionLogic,omitempty"`
+	TTSVoiceID        string `json:"ttsVoiceId,omitempty"`
+	TTSDesc           string `json:"ttsDesc,omitempty"`
+	TTSLine           string `json:"ttsLine,omitempty"`
+	AssistantID       string `json:"assistantId,omitempty"`
+	ChatEnabled       bool   `json:"chatEnabled"`
+	Hidden            bool   `json:"hidden"`
+	CreatedAt         string `json:"createdAt,omitempty"`
+	UpdatedAt         string `json:"updatedAt,omitempty"`
 }
 
 // Store 角色库只读客户端。
@@ -109,7 +109,7 @@ func (s *Store) Get(id string) (*Character, error) {
 	if err := s.available(); err != nil {
 		return nil, err
 	}
-	row := s.db.QueryRow(`SELECT ` + characterCols + ` FROM characters WHERE id = ?`, id)
+	row := s.db.QueryRow(`SELECT `+characterCols+` FROM characters WHERE id = ?`, id)
 	return scanCharacter(row)
 }
 
@@ -121,7 +121,7 @@ func (s *Store) FindByName(name string) (*Character, error) {
 	if name == "" {
 		return nil, nil
 	}
-	row := s.db.QueryRow(`SELECT ` + characterCols + ` FROM characters WHERE name = ? AND hidden = 0 ORDER BY updated_at DESC LIMIT 1`, name)
+	row := s.db.QueryRow(`SELECT `+characterCols+` FROM characters WHERE name = ? AND hidden = 0 ORDER BY updated_at DESC LIMIT 1`, name)
 	return scanCharacter(row)
 }
 
@@ -156,7 +156,7 @@ func (s *Store) List(query, kind string, chatOnly bool, limit, offset int) ([]Ch
 	if err := s.db.QueryRow("SELECT COUNT(*) FROM characters WHERE "+cond, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.Query(`SELECT ` + characterCols + ` FROM characters WHERE `+cond+` ORDER BY updated_at DESC LIMIT ? OFFSET ?`,
+	rows, err := s.db.Query(`SELECT `+characterCols+` FROM characters WHERE `+cond+` ORDER BY updated_at DESC LIMIT ? OFFSET ?`,
 		append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, err

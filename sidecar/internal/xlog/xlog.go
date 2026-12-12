@@ -19,14 +19,14 @@ import (
 
 // Entry 一条工具调用记录。
 type Entry struct {
-	TS        string `json:"ts"`                 // RFC3339
-	Transport string `json:"transport"`          // mcp | http
-	Tool      string `json:"tool"`               // cost_project / GET /api/projects
-	Action    string `json:"action,omitempty"`   // 入参里的 action（有时才填）
-	DurationMS int64 `json:"durMs"`              // 耗时毫秒
-	OK        bool   `json:"ok"`
-	Err       string `json:"err,omitempty"`
-	Args      string `json:"args,omitempty"`     // 入参摘要（截断）
+	TS         string `json:"ts"`               // RFC3339
+	Transport  string `json:"transport"`        // mcp | http
+	Tool       string `json:"tool"`             // cost_project / GET /api/projects
+	Action     string `json:"action,omitempty"` // 入参里的 action（有时才填）
+	DurationMS int64  `json:"durMs"`            // 耗时毫秒
+	OK         bool   `json:"ok"`
+	Err        string `json:"err,omitempty"`
+	Args       string `json:"args,omitempty"` // 入参摘要（截断）
 }
 
 // Logger 按天分文件的 JSONL 追加器（进程内单例使用；写互斥）。

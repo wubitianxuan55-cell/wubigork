@@ -151,10 +151,10 @@ func (t LibraryTool) rollbackExecute(s *workcost.Store, p costLibraryArgs) (stri
 		return t.rollbackReceipt(rec, fmt.Sprintf("项目 #%d 封面口径与费率已回放（清单行不在本卡范围，用 save_items 记录逐批回滚）", pid))
 	case "update_rates":
 		var before struct {
-			ProjectID                int64          `json:"project_id"`
+			ProjectID                int64            `json:"project_id"`
 			Rates                    workcost.RateSet `json:"rates"`
-			ProfitIncludesRegulatory bool           `json:"profit_includes_regulatory"`
-			ControlPrice             float64        `json:"control_price"`
+			ProfitIncludesRegulatory bool             `json:"profit_includes_regulatory"`
+			ControlPrice             float64          `json:"control_price"`
 		}
 		if err := json.Unmarshal(rec.Before, &before); err != nil {
 			return "", err

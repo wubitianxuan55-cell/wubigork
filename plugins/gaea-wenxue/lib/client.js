@@ -29,50 +29,1028 @@ __export(index_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(index_exports);
-var import_jsx_runtime = require("react/jsx-runtime");
 var import_react = require("react");
+var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_jsx_runtime = require("react/jsx-runtime");
 var PANEL_ID = "gaea-wenxue";
 var API = "/gaea/wapi";
-async function api(path, opts) {
-  const r = await fetch(API + path, opts);
-  const j = await r.json().catch(() => ({ ok: false, error: "HTTP " + r.status }));
-  if (!j.ok) throw new Error(j.error || "\u8BF7\u6C42\u5931\u8D25");
-  return j;
+var WENXUE_MARKDOWN_LABELS = {
+  code: { copyLabel: "\u590D\u5236", copiedLabel: "\u5DF2\u590D\u5236" },
+  footnotes: "\u811A\u6CE8"
+};
+var TAB_META = [
+  { key: "shelf", label: "\u4E66\u67B6", hint: "\u5168\u90E8\u5C0F\u8BF4\u4E0E\u5F53\u524D\u4F5C\u54C1", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconFolderOpenOutlineRegular, { size: 16 }) },
+  { key: "read", label: "\u9605\u8BFB", hint: "\u5B9A\u7A3F\u7AE0\u8282\u9605\u8BFB\u5BA4", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconListPenOutlineRegular, { size: 16 }) },
+  { key: "characters", label: "\u89D2\u8272", hint: "\u5171\u7528\u89D2\u8272\u5E93\u4E0E\u672C\u4E66\u89D2\u8272\u5361", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconDataOutlineRegular, { size: 16 }) },
+  { key: "settings", label: "\u8BBE\u5B9A", hint: "\u4E16\u754C\u89C2\u4E0E\u6545\u4E8B\u6863\u6848", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconLayersOutlineRegular, { size: 16 }) },
+  { key: "logs", label: "\u65E5\u5FD7", hint: "\u65C1\u8F66\u8C03\u7528\u4E0E\u9519\u8BEF\u8FFD\u8E2A", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconClockOutlineRegular, { size: 16 }) }
+];
+var ROOT_CSS = `
+.wxl-root {
+  --wxl-accent: var(--dsw-alias-state-business-primary);
+  --wxl-accent-soft: color-mix(in srgb, var(--wxl-accent) 10%, transparent);
+  --wxl-accent-mid: color-mix(in srgb, var(--wxl-accent) 18%, transparent);
+  --wxl-line: var(--dsw-alias-border-l2);
+  --wxl-line-strong: var(--dsw-alias-border-l4);
+  --wxl-panel: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 86%, var(--dsw-alias-bg-base));
+  --wxl-panel-2: var(--dsw-alias-bg-layer-2);
+  --wxl-text: var(--dsw-alias-label-primary);
+  --wxl-secondary: var(--dsw-alias-label-secondary);
+  --wxl-muted: var(--dsw-alias-label-tertiary);
+  --wxl-ok: var(--dsw-alias-state-success-primary);
+  --wxl-warn: var(--dsw-alias-state-warning-primary, #b26413);
+  --wxl-danger: var(--dsw-alias-state-danger-primary, #d44b42);
+  --wxl-cool: color-mix(in srgb, var(--wxl-accent) 7%, var(--dsw-alias-bg-base));
+  --wxl-mint: color-mix(in srgb, var(--wxl-ok) 6%, var(--dsw-alias-bg-base));
+  --wxl-warm: color-mix(in srgb, var(--wxl-warn) 6%, var(--dsw-alias-bg-base));
+  --wxl-card: color-mix(in srgb, var(--wxl-panel-2) 44%, var(--dsw-alias-bg-base));
+  --wxl-mono: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Consolas, monospace);
+  --wxl-serif: "Iowan Old Style", "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+  height: var(--dsh-conversation-viewport-height, 100%);
+  max-height: var(--dsh-conversation-viewport-height, 100%);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--wxl-text);
+  background: var(--dsw-alias-bg-base);
+  font-size: 12.5px;
+  container-type: inline-size;
+  container-name: gaea-wenxue-library;
 }
-var btn = {
-  border: "1px solid var(--dsw-alias-border-l2)",
-  borderRadius: 6,
-  padding: "3px 10px",
-  background: "var(--dsw-alias-bg-layer-2)",
-  color: "var(--dsw-alias-label-primary)",
-  fontSize: 12,
-  cursor: "pointer"
-};
-var input = {
-  border: "1px solid var(--dsw-alias-border-l2)",
-  borderRadius: 6,
-  padding: "3px 8px",
-  background: "var(--dsw-alias-bg-base)",
-  color: "var(--dsw-alias-label-primary)",
-  fontSize: 12,
-  width: "100%",
-  boxSizing: "border-box"
-};
-var card = {
-  border: "1px solid var(--dsw-alias-border-l2)",
-  borderRadius: 8,
-  padding: "10px 12px",
-  background: "var(--dsw-alias-bg-layer-1)",
-  display: "flex",
-  flexDirection: "column",
-  gap: 6
-};
-var rowLine = { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, minWidth: 0 };
-function Btn({ onClick, children }) {
-  return (0, import_jsx_runtime.jsx)("button", { style: btn, onClick, children });
+.wxl-launch { width: 100%; height: 100%; background: var(--dsw-alias-bg-base); }
+.wxl-root *, .wxl-root *::before, .wxl-root *::after { box-sizing: border-box; }
+.wxl-root button, .wxl-root input, .wxl-root select, .wxl-root textarea { font: inherit; }
+.wxl-root button, .wxl-root [tabindex] { touch-action: manipulation; }
+.wxl-root :is(button, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--wxl-accent));
+  outline-offset: 2px;
 }
-function orDash(v) {
-  return v ? v : "\u2014";
+.wxl-sr {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+.wxl-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  min-height: 50px;
+  padding: 7px 14px;
+  border-bottom: .5px solid var(--wxl-line);
+  background:
+    radial-gradient(circle at 14% -90%, color-mix(in srgb, var(--wxl-accent) 14%, transparent), transparent 46%),
+    linear-gradient(180deg, color-mix(in srgb, var(--wxl-panel-2) 46%, transparent), transparent);
+}
+.wxl-brand { display: flex; min-width: 0; align-items: center; gap: 9px; }
+.wxl-brand-mark {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: .5px solid color-mix(in srgb, var(--wxl-accent) 38%, var(--wxl-line));
+  border-radius: 8px;
+  background: var(--wxl-accent-soft);
+  color: var(--wxl-accent);
+}
+.wxl-brand-copy { min-width: 0; display: flex; align-items: center; gap: 9px; }
+.wxl-title { font-size: 15px; font-weight: 680; letter-spacing: -.015em; white-space: nowrap; }
+.wxl-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 9px;
+  border-left: .5px solid var(--wxl-line);
+  color: var(--wxl-muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+.wxl-tabs { display: flex; min-width: 0; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.wxl-tabs::-webkit-scrollbar { display: none; }
+.wxl-tab {
+  position: relative;
+  height: 30px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--wxl-secondary);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.wxl-tab:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--wxl-text); }
+.wxl-tab[aria-selected="true"] { background: var(--wxl-accent-soft); color: var(--wxl-text); font-weight: 600; }
+.wxl-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  right: 9px;
+  bottom: 0;
+  left: 9px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--wxl-accent);
+}
+.wxl-tab-count {
+  min-width: 18px;
+  height: 17px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--wxl-text) 6%, transparent);
+  color: var(--wxl-muted);
+  font-family: var(--wxl-mono);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.wxl-header-actions { display: flex; align-items: center; gap: 7px; }
+.wxl-book-select {
+  height: 30px;
+  max-width: 170px;
+  min-width: 100px;
+  padding: 0 24px 0 8px;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--wxl-text);
+  font-size: 10.5px;
+}
+.wxl-header-error { max-width: 150px; overflow: hidden; color: var(--wxl-warn); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-content { min-height: 0; flex: 1 1 auto; position: relative; }
+.wxl-shelf-page, .wxl-logs-page { height: 100%; min-height: 0; overflow-y: auto; padding: 14px; background: var(--dsw-alias-bg-base); }
+.wxl-feature {
+  min-height: 230px;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 260px;
+  gap: 22px;
+  align-items: center;
+  padding: 22px 24px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 13px;
+  background:
+    radial-gradient(circle at 85% 12%, color-mix(in srgb, var(--wxl-accent) 10%, transparent), transparent 34%),
+    linear-gradient(135deg, var(--wxl-cool), var(--wxl-card));
+}
+.wxl-cover {
+  --wxl-cover-h: 208;
+  position: relative;
+  width: 138px;
+  height: 196px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  flex: none;
+  overflow: hidden;
+  padding: 15px 13px 13px 17px;
+  border: 1px solid hsl(var(--wxl-cover-h) 25% 72% / .55);
+  border-radius: 5px 9px 9px 5px;
+  background:
+    linear-gradient(90deg, hsl(var(--wxl-cover-h) 28% 27% / .36) 0 8px, transparent 8px),
+    linear-gradient(150deg, hsl(var(--wxl-cover-h) 30% 89%), hsl(var(--wxl-cover-h) 25% 76%));
+  box-shadow: 0 12px 30px hsl(var(--wxl-cover-h) 30% 18% / .16), inset 3px 0 0 hsl(var(--wxl-cover-h) 35% 36% / .18);
+  color: hsl(var(--wxl-cover-h) 34% 20%);
+}
+.wxl-cover::before { content: ""; position: absolute; inset: 9px; border: .5px solid hsl(var(--wxl-cover-h) 30% 34% / .22); border-radius: 4px 7px 7px 4px; pointer-events: none; }
+.wxl-cover::after { content: ""; position: absolute; right: -32px; bottom: -24px; width: 120px; height: 120px; border: 1px solid hsl(var(--wxl-cover-h) 35% 32% / .13); border-radius: 50%; }
+.wxl-cover.is-small { width: 66px; height: 92px; padding: 9px 7px 7px 10px; border-radius: 4px 6px 6px 4px; }
+.wxl-cover.is-small::before { inset: 5px; }
+.wxl-cover-index { color: hsl(var(--wxl-cover-h) 28% 36% / .72); font-family: var(--wxl-mono); font-size: 8px; letter-spacing: .14em; }
+.wxl-cover-title { position: relative; z-index: 1; color: inherit; font-family: var(--wxl-serif); font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -.04em; text-wrap: balance; }
+.wxl-cover.is-small .wxl-cover-title { font-size: 11px; line-height: 1.35; }
+.wxl-cover-foot { position: relative; z-index: 1; color: hsl(var(--wxl-cover-h) 25% 33% / .72); font-family: var(--wxl-mono); font-size: 8px; }
+.wxl-feature-copy { min-width: 0; }
+.wxl-feature-kicker { color: var(--wxl-accent); font-size: 9.5px; font-weight: 650; letter-spacing: .08em; }
+.wxl-feature-copy h1 { margin: 10px 0 8px; color: var(--wxl-text); font-family: var(--wxl-serif); font-size: clamp(24px, 3vw, 38px); font-weight: 700; line-height: 1.2; letter-spacing: -.045em; text-wrap: balance; }
+.wxl-feature-meta { display: flex; flex-wrap: wrap; gap: 5px 12px; color: var(--wxl-muted); font-size: 10px; }
+.wxl-feature-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 18px; }
+.wxl-feature-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.wxl-stat {
+  min-width: 0;
+  padding: 10px 11px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--wxl-panel) 72%, transparent);
+}
+.wxl-stat:nth-child(2) { background: color-mix(in srgb, var(--wxl-mint) 58%, var(--wxl-card)); }
+.wxl-stat:nth-child(3) { background: color-mix(in srgb, var(--wxl-warm) 52%, var(--wxl-card)); }
+.wxl-stat:nth-child(4) { background: color-mix(in srgb, var(--wxl-accent-soft) 58%, var(--wxl-card)); }
+.wxl-stat span { display: block; color: var(--wxl-muted); font-size: 9px; }
+.wxl-stat strong { display: block; margin-top: 6px; color: var(--wxl-text); font-family: var(--wxl-mono); font-size: 18px; font-weight: 620; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.wxl-library-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; padding-top: 14px; border-top: .5px solid var(--wxl-line); }
+.wxl-library-head h2 { margin: 0; font-size: 12px; font-weight: 660; }
+.wxl-library-head .wxl-count { color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 9px; }
+.wxl-shelf-tools { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+.wxl-search { width: min(280px, 38vw); min-width: 170px; }
+.wxl-select {
+  height: 30px;
+  min-width: 0;
+  padding: 0 24px 0 8px;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--wxl-text);
+  font-size: 10.5px;
+}
+.wxl-book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; margin-top: 10px; }
+.wxl-book-card {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 11px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--wxl-card) 82%, transparent);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+.wxl-book-card:nth-child(4n+1) { background: color-mix(in srgb, var(--wxl-cool) 52%, var(--wxl-card)); }
+.wxl-book-card:nth-child(4n+2) { background: color-mix(in srgb, var(--wxl-mint) 50%, var(--wxl-card)); }
+.wxl-book-card:nth-child(4n+3) { background: color-mix(in srgb, var(--wxl-warm) 46%, var(--wxl-card)); }
+.wxl-book-card:nth-child(4n+4) { background: color-mix(in srgb, var(--wxl-accent-soft) 50%, var(--wxl-card)); }
+.wxl-book-card:hover { border-color: color-mix(in srgb, var(--wxl-accent) 34%, var(--wxl-line)); transform: translateY(-1px); }
+.wxl-book-card.is-active { border-color: color-mix(in srgb, var(--wxl-accent) 40%, var(--wxl-line)); box-shadow: inset 2px 0 0 var(--wxl-accent); }
+.wxl-book-copy { min-width: 0; }
+.wxl-book-title { overflow: hidden; color: var(--wxl-text); font-family: var(--wxl-serif); font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-book-meta { display: flex; flex-wrap: wrap; gap: 3px 8px; margin-top: 5px; color: var(--wxl-muted); font-size: 9px; }
+.wxl-book-note { display: -webkit-box; margin-top: 6px; overflow: hidden; color: var(--wxl-secondary); font-size: 10px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.wxl-empty {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 34px 20px;
+  color: var(--wxl-secondary);
+  text-align: center;
+}
+.wxl-empty-icon { width: 38px; height: 38px; display: grid; place-items: center; border: .5px solid var(--wxl-line); border-radius: 10px; background: var(--wxl-accent-soft); color: var(--wxl-accent); }
+.wxl-empty strong { color: var(--wxl-text); font-size: 13px; }
+.wxl-empty p { max-width: 420px; margin: 0; font-size: 11px; line-height: 1.7; }
+.wxl-skeleton { padding: 10px; }
+.wxl-skeleton-row {
+  height: 34px;
+  margin-bottom: 5px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--wxl-text) 5%, transparent), color-mix(in srgb, var(--wxl-text) 10%, transparent), color-mix(in srgb, var(--wxl-text) 5%, transparent));
+  background-size: 220% 100%;
+  animation: wxl-shimmer 1.25s ease-in-out infinite;
+}
+.wxl-spin { animation: wxl-spin .9s linear infinite; }
+@keyframes wxl-shimmer { to { background-position: -120% 0; } }
+@keyframes wxl-spin { to { transform: rotate(360deg); } }
+.wxl-read-workspace {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 276px minmax(0, 1fr) 226px;
+  overflow: hidden;
+  background: var(--wxl-read-bg, var(--dsw-alias-bg-base));
+}
+.wxl-read-workspace.is-toc-collapsed { grid-template-columns: 0 minmax(0, 1fr) 226px; }
+.wxl-read-workspace.is-info-collapsed { grid-template-columns: 276px minmax(0, 1fr) 0; }
+.wxl-read-workspace.is-toc-collapsed.is-info-collapsed,
+.wxl-read-workspace.is-focus { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.wxl-read-workspace.is-toc-collapsed > .wxl-chapter-rail { visibility: hidden; pointer-events: none; }
+.wxl-read-workspace.is-info-collapsed > .wxl-read-aside,
+.wxl-read-workspace.is-focus > .wxl-chapter-rail,
+.wxl-read-workspace.is-focus > .wxl-read-aside { display: none; }
+.wxl-read-workspace[data-reading-surface="paper"] {
+  --wxl-read-bg: #ece8df;
+  --wxl-paper-bg: #fffdf8;
+  --wxl-read-text: #28251f;
+  --wxl-read-rail: #e4e0d6;
+}
+.wxl-read-workspace[data-reading-surface="mist"] {
+  --wxl-read-bg: #dfe3e7;
+  --wxl-paper-bg: #f3f5f7;
+  --wxl-read-text: #24282d;
+  --wxl-read-rail: #d8dde2;
+}
+.wxl-read-workspace[data-reading-surface="night"] {
+  --wxl-read-bg: #171a20;
+  --wxl-paper-bg: #22262e;
+  --wxl-read-text: #dde2ea;
+  --wxl-read-rail: #1c2027;
+  --wxl-text: #dde2ea;
+  --wxl-secondary: #b5bcc8;
+  --wxl-muted: #858e9d;
+  --wxl-line: #343a45;
+  --wxl-line-strong: #48505e;
+  --wxl-panel: #242932;
+  --wxl-panel-2: #2b313c;
+  --wxl-card: #272c35;
+  --wxl-cool: #222a34;
+  --wxl-warm: #302a28;
+  --wxl-accent-soft: color-mix(in srgb, var(--wxl-accent) 18%, transparent);
+}
+.wxl-chapter-rail, .wxl-reader, .wxl-read-aside, .wxl-list-pane, .wxl-detail-pane, .wxl-doc-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wxl-chapter-rail, .wxl-list-pane {
+  border-right: .5px solid var(--wxl-line);
+  background: linear-gradient(180deg, var(--wxl-cool), color-mix(in srgb, var(--wxl-panel) 72%, var(--dsw-alias-bg-base)));
+}
+.wxl-read-workspace > .wxl-chapter-rail { background: var(--wxl-read-rail, var(--wxl-cool)); }
+.wxl-reader { background: var(--wxl-read-bg, var(--dsw-alias-bg-base)); }
+.wxl-read-aside { border-left: .5px solid var(--wxl-line); background: linear-gradient(180deg, var(--wxl-warm), color-mix(in srgb, var(--wxl-panel) 76%, var(--dsw-alias-bg-base))); }
+.wxl-read-workspace > .wxl-read-aside { background: var(--wxl-read-rail, var(--wxl-warm)); }
+.wxl-pane-head {
+  min-height: 42px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-bottom: .5px solid var(--wxl-line);
+  background: color-mix(in srgb, var(--wxl-cool) 58%, var(--wxl-panel));
+}
+.wxl-pane-title { min-width: 0; flex: 1 1 auto; overflow: hidden; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-count { color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 9.5px; font-variant-numeric: tabular-nums; }
+.wxl-tools { padding: 7px 8px; border-bottom: .5px solid var(--wxl-line); }
+.wxl-scroll { min-height: 0; flex: 1 1 auto; overflow-y: auto; scrollbar-gutter: stable; }
+.wxl-chapter-list, .wxl-doc-list, .wxl-character-list { padding: 5px 6px 14px; }
+.wxl-list-button {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: .5px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.wxl-list-button + .wxl-list-button { margin-top: 2px; }
+.wxl-list-button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.wxl-list-button.is-active { border-color: color-mix(in srgb, var(--wxl-accent) 28%, var(--wxl-line)); background: var(--wxl-accent-soft); box-shadow: inset 2px 0 0 var(--wxl-accent); }
+.wxl-list-index { width: 22px; flex: none; color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 9px; }
+.wxl-list-copy { min-width: 0; flex: 1 1 auto; }
+.wxl-list-title { overflow: hidden; color: var(--wxl-text); font-size: 11.5px; font-weight: 600; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-list-meta { display: flex; flex-wrap: wrap; gap: 3px 7px; margin-top: 3px; color: var(--wxl-muted); font-size: 9px; }
+.wxl-list-excerpt { display: -webkit-box; margin-top: 4px; overflow: hidden; color: var(--wxl-secondary); font-size: 9.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.wxl-reader-head {
+  min-height: 42px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-bottom: .5px solid var(--wxl-line);
+  background: color-mix(in srgb, var(--wxl-warm) 58%, var(--wxl-panel));
+}
+.wxl-read-workspace > .wxl-reader > .wxl-reader-head { background: color-mix(in srgb, var(--wxl-read-rail, var(--wxl-warm)) 72%, var(--wxl-panel)); }
+.wxl-reader-head-copy { min-width: 0; flex: 1 1 auto; }
+.wxl-reader-head-copy strong { display: block; overflow: hidden; font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-reader-head-copy span { display: block; margin-top: 1px; color: var(--wxl-muted); font-size: 9px; }
+.wxl-reader-tool {
+  min-width: 28px;
+  height: 27px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: .5px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--wxl-secondary);
+  font-family: var(--wxl-mono);
+  font-size: 8.5px;
+  cursor: pointer;
+}
+.wxl-reader-tool:hover { border-color: var(--wxl-line); background: var(--dsw-alias-interactive-bg-hover); color: var(--wxl-text); }
+.wxl-reader-tool.is-active { border-color: color-mix(in srgb, var(--wxl-accent) 28%, var(--wxl-line)); background: var(--wxl-accent-soft); color: var(--wxl-accent); }
+.wxl-reader-tool:disabled { opacity: .38; cursor: default; }
+.wxl-reader-aa { font-family: var(--wxl-serif); font-size: 11px; }
+.wxl-read-settings { position: relative; flex: none; }
+.wxl-read-settings-panel {
+  position: absolute;
+  z-index: 35;
+  top: calc(100% + 7px);
+  right: 0;
+  width: min(292px, calc(100vw - 24px));
+  padding: 11px;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 11px;
+  background: var(--wxl-paper-bg, var(--dsw-alias-bg-layer-2));
+  color: var(--wxl-read-text, var(--wxl-text));
+  box-shadow: 0 16px 44px color-mix(in srgb, var(--wxl-text) 18%, transparent);
+}
+.wxl-read-settings-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.wxl-read-settings-title strong { font-size: 11.5px; }
+.wxl-read-settings-title span { color: var(--wxl-muted); font-size: 8.5px; }
+.wxl-read-setting-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 7px; margin-top: 8px; color: var(--wxl-secondary); font-size: 9.5px; }
+.wxl-read-setting-row > select { grid-column: 2 / -1; }
+.wxl-read-settings-panel .wxl-select { background: color-mix(in srgb, var(--wxl-paper-bg, var(--dsw-alias-bg-base)) 82%, var(--wxl-panel)); color: var(--wxl-read-text, var(--wxl-text)); }
+.wxl-read-setting-row > input[type="range"] { grid-column: 2 / -1; width: 100%; accent-color: var(--wxl-accent); }
+.wxl-read-setting-row output { color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 8.5px; }
+.wxl-read-surfaces { grid-column: 2 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.wxl-read-surface {
+  min-width: 0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--wxl-paper-bg, var(--dsw-alias-bg-base)) 82%, var(--wxl-panel));
+  color: var(--wxl-secondary);
+  font-size: 8.5px;
+  cursor: pointer;
+}
+.wxl-read-surface > span { width: 12px; height: 12px; flex: none; border: .5px solid var(--wxl-line-strong); border-radius: 3px; background: var(--wxl-card); }
+.wxl-read-surface.is-paper > span { background: #fffdf8; }
+.wxl-read-surface.is-mist > span { background: #e7ebef; }
+.wxl-read-surface.is-night > span { background: #22262e; }
+.wxl-read-surface[aria-checked="true"] { border-color: color-mix(in srgb, var(--wxl-accent) 45%, var(--wxl-line)); background: var(--wxl-accent-soft); color: var(--wxl-accent); }
+.wxl-read-settings-hint { margin: 10px 0 0; color: var(--wxl-muted); font-size: 8.5px; line-height: 1.55; }
+.wxl-read-progress { height: 2px; flex: none; overflow: hidden; background: var(--wxl-line); }
+.wxl-read-progress > span { display: block; height: 100%; background: var(--wxl-accent); transition: width 120ms linear; }
+.wxl-font-button { min-width: 28px; height: 27px; padding: 0 7px; border: .5px solid var(--wxl-line-strong); border-radius: 7px; background: var(--dsw-alias-bg-base); color: var(--wxl-secondary); font-size: 10px; cursor: pointer; }
+.wxl-font-button:hover { color: var(--wxl-text); background: var(--dsw-alias-interactive-bg-hover); }
+.wxl-reader-scroll { min-height: 0; flex: 1 1 auto; overflow-y: auto; }
+.wxl-paper {
+  width: min(calc(100% - 40px), calc(var(--wxl-reading-measure, 40em) + 132px));
+  min-height: calc(100% - 34px);
+  margin: 17px auto 28px;
+  padding: clamp(28px, 4vw, 54px) clamp(24px, 5vw, 66px) 48px;
+  border: .5px solid color-mix(in srgb, var(--wxl-line) 72%, transparent);
+  border-radius: 6px;
+  background: var(--wxl-paper-bg, color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, var(--dsw-alias-bg-base)));
+  color: var(--wxl-read-text, var(--wxl-text));
+  box-shadow: 0 10px 36px color-mix(in srgb, var(--wxl-text) 5%, transparent);
+}
+.wxl-reader .wxl-paper > :not(.wxl-prose) { width: min(100%, var(--wxl-reading-measure, 40em)); margin-right: auto; margin-left: auto; }
+.wxl-paper-kicker { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--wxl-muted); font-size: 9.5px; }
+.wxl-paper h1 {
+  margin: 12px 0 18px;
+  color: var(--wxl-text);
+  font-family: var(--wxl-serif);
+  font-size: clamp(25px, 3vw, 36px);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.wxl-prose {
+  width: min(100%, var(--wxl-reading-measure, 40em));
+  margin-right: auto;
+  margin-left: auto;
+  color: var(--wxl-read-text, var(--wxl-text));
+  font-family: var(--wxl-reading-font, var(--wxl-serif));
+  font-size: var(--wxl-reader-size, 17px);
+  line-height: var(--wxl-reader-leading, 1.95);
+  letter-spacing: .01em;
+}
+.wxl-prose p { margin: 0 0 1.1em; white-space: pre-wrap; }
+.wxl-prose h2, .wxl-prose h3, .wxl-prose h4 { margin: 1.7em 0 .7em; font-weight: 700; line-height: 1.4; }
+.wxl-prose h2 { font-size: 1.2em; }
+.wxl-prose h3 { font-size: 1.1em; }
+.wxl-prose h4 { font-size: 1em; }
+.wxl-prose ul, .wxl-prose ol { margin: 0 0 1.1em; padding-left: 1.7em; }
+.wxl-prose strong { font-weight: 700; }
+.wxl-prose > :first-child { margin-top: 0; }
+.wxl-prose > :last-child { margin-bottom: 0; }
+.wxl-prose > [class*="_markdown"] { color: inherit; font-family: inherit; font-size: inherit; line-height: inherit; }
+.wxl-prose table {
+  width: 100%;
+  display: table !important;
+  table-layout: auto;
+  margin: 0 0 1.2em;
+  border: .5px solid var(--wxl-line-strong);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: .88em;
+  line-height: 1.55;
+  white-space: normal;
+}
+.wxl-document-reader .wxl-prose > div > table { width: 100% !important; display: table !important; }
+.wxl-prose thead { background: color-mix(in srgb, var(--wxl-cool) 64%, var(--wxl-panel-2)); }
+.wxl-prose th, .wxl-prose td { min-width: 92px; padding: 7px 9px; border-right: .5px solid var(--wxl-line); border-bottom: .5px solid var(--wxl-line); text-align: left; vertical-align: top; }
+.wxl-prose th { color: var(--wxl-text); font-weight: 650; }
+.wxl-prose tr:last-child td { border-bottom: 0; }
+.wxl-prose th:last-child, .wxl-prose td:last-child { border-right: 0; }
+.wxl-prose tbody tr:nth-child(even) { background: color-mix(in srgb, var(--wxl-accent) 2.5%, transparent); }
+.wxl-prose blockquote {
+  margin: 0 0 1.1em;
+  padding: 8px 12px;
+  border-left: 2px solid color-mix(in srgb, var(--wxl-accent) 54%, var(--wxl-line));
+  border-radius: 0 7px 7px 0;
+  background: var(--wxl-accent-soft);
+  color: var(--wxl-secondary);
+}
+.wxl-prose blockquote > :last-child { margin-bottom: 0; }
+.wxl-prose code {
+  padding: 1px 4px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--wxl-text) 5%, transparent);
+  font-family: var(--wxl-mono);
+  font-size: .88em;
+}
+.wxl-prose pre { margin: 0 0 1.1em; padding: 10px 12px; overflow-x: auto; border: .5px solid var(--wxl-line); border-radius: 8px; background: color-mix(in srgb, var(--wxl-text) 5%, var(--dsw-alias-bg-base)); }
+.wxl-prose pre code { padding: 0; border: 0; background: transparent; font-size: .86em; }
+.wxl-prose a { color: var(--wxl-accent); text-decoration: underline; text-underline-offset: 2px; }
+.wxl-prose hr { margin: 1.5em 0; border: 0; border-top: .5px solid var(--wxl-line-strong); }
+.wxl-reader-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 30px; padding-top: 14px; border-top: .5px solid var(--wxl-line); }
+.wxl-read-nav { max-width: 48%; overflow: hidden; padding: 0; border: 0; background: transparent; color: var(--wxl-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.wxl-read-nav:last-child { text-align: right; }
+.wxl-read-nav:hover { color: var(--wxl-accent); }
+.wxl-read-nav:disabled { opacity: .5; cursor: default; }
+.wxl-aside-body { min-height: 0; overflow-y: auto; padding: 10px; }
+.wxl-aside-card { padding: 11px; border: .5px solid var(--wxl-line); border-radius: 9px; background: var(--wxl-card); }
+.wxl-aside-card + .wxl-aside-card { margin-top: 8px; }
+.wxl-aside-card h3 { margin: 0 0 8px; font-size: 10.5px; font-weight: 650; }
+.wxl-aside-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: .5px solid var(--wxl-line); color: var(--wxl-muted); font-size: 9.5px; }
+.wxl-aside-row:last-child { border-bottom: 0; }
+.wxl-aside-row strong { color: var(--wxl-text); font-family: var(--wxl-mono); font-size: 10px; font-weight: 600; }
+.wxl-aside-note { margin: 0; color: var(--wxl-muted); font-size: 9.5px; line-height: 1.6; }
+.wxl-read-outline { display: flex; flex-direction: column; gap: 3px; }
+.wxl-read-outline button {
+  min-width: 0;
+  overflow: hidden;
+  padding: 5px 7px 5px calc(7px + var(--wxl-outline-level, 0) * 8px);
+  border: .5px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wxl-secondary);
+  font-size: 9.5px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wxl-read-outline button:hover { border-color: var(--wxl-line); background: var(--wxl-accent-soft); color: var(--wxl-text); }
+.wxl-character-workspace { height: 100%; min-height: 0; display: grid; grid-template-columns: 308px minmax(0, 1fr); overflow: hidden; }
+.wxl-detail-pane { position: relative; background: linear-gradient(180deg, var(--wxl-warm), var(--dsw-alias-bg-base) 230px); }
+.wxl-character-detail, .wxl-document-reader { min-height: 0; overflow-y: auto; padding: 18px clamp(18px, 3vw, 38px) 32px; }
+.wxl-character-hero { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 22px; align-items: start; }
+.wxl-portrait-stack { width: 180px; min-width: 0; }
+.wxl-portrait {
+  width: 180px;
+  height: 230px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 30% 20%, var(--wxl-accent-soft), transparent 45%),
+    linear-gradient(145deg, var(--wxl-card), var(--wxl-panel));
+  color: var(--wxl-accent);
+  font-family: var(--wxl-serif);
+  font-size: 45px;
+}
+.wxl-portrait img { width: 100%; height: 100%; object-fit: cover; }
+.wxl-portrait.is-generating img { opacity: .42; filter: saturate(.7); }
+.wxl-portrait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: .5px solid color-mix(in srgb, var(--wxl-text) 7%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.wxl-portrait-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background:
+    linear-gradient(110deg, transparent 26%, color-mix(in srgb, var(--wxl-accent) 12%, transparent) 45%, transparent 64%),
+    color-mix(in srgb, var(--dsw-alias-bg-base) 44%, transparent);
+  background-size: 240% 100%, auto;
+  color: var(--wxl-accent);
+  font-family: var(--wxl-mono);
+  font-size: 9px;
+  animation: wxl-shimmer 1.6s ease-in-out infinite;
+}
+.wxl-portrait-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.wxl-portrait-button {
+  min-width: 0;
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--wxl-secondary);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.wxl-portrait-button.is-primary {
+  border-color: color-mix(in srgb, var(--wxl-accent) 32%, var(--wxl-line));
+  background: var(--wxl-accent-soft);
+  color: var(--wxl-accent);
+  font-weight: 600;
+}
+.wxl-portrait-button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--wxl-accent) 45%, var(--wxl-line)); color: var(--wxl-text); }
+.wxl-portrait-button:active:not(:disabled) { transform: translateY(1px); }
+.wxl-portrait-button:disabled { opacity: .52; cursor: default; }
+.wxl-portrait-note, .wxl-portrait-error {
+  margin-top: 5px;
+  color: var(--wxl-muted);
+  font-size: 8.5px;
+  line-height: 1.45;
+}
+.wxl-portrait-error { color: var(--wxl-danger); }
+.wxl-relationship-trigger {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 11px;
+  padding: 0 9px;
+  border: .5px solid color-mix(in srgb, var(--wxl-accent) 30%, var(--wxl-line));
+  border-radius: 7px;
+  background: var(--wxl-accent-soft);
+  color: var(--wxl-accent);
+  font-size: 9.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wxl-relationship-trigger:hover { border-color: color-mix(in srgb, var(--wxl-accent) 48%, var(--wxl-line)); background: color-mix(in srgb, var(--wxl-accent) 14%, var(--dsw-alias-bg-base)); }
+.wxl-relationship-trigger:active { transform: translateY(1px); }
+.wxl-relationship-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 3vh, 34px) clamp(18px, 3vw, 42px);
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 64%, transparent);
+  backdrop-filter: blur(3px);
+}
+.wxl-relationship-sheet {
+  width: min(980px, 100%);
+  height: min(680px, calc(100dvh - 36px));
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 13px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 22px 70px color-mix(in srgb, var(--wxl-text) 18%, transparent);
+}
+.wxl-relationship-head {
+  min-height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  border-bottom: .5px solid var(--wxl-line);
+  background:
+    radial-gradient(circle at 10% -70%, color-mix(in srgb, var(--wxl-accent) 16%, transparent), transparent 42%),
+    color-mix(in srgb, var(--wxl-cool) 58%, var(--wxl-panel));
+}
+.wxl-relationship-head-copy { min-width: 0; flex: 1 1 auto; }
+.wxl-relationship-head-copy strong { display: block; font-size: 12px; }
+.wxl-relationship-head-copy span { display: block; margin-top: 2px; color: var(--wxl-muted); font-size: 9px; }
+.wxl-relationship-close {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: .5px solid var(--wxl-line);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--wxl-secondary);
+  cursor: pointer;
+}
+.wxl-relationship-close:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--wxl-text); }
+.wxl-relationship-body { min-height: 0; flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) 262px; }
+.wxl-relationship-canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--wxl-accent) 7%, transparent), transparent 44%),
+    radial-gradient(circle, color-mix(in srgb, var(--wxl-text) 8%, transparent) .7px, transparent .8px);
+  background-size: auto, 17px 17px;
+}
+.wxl-relationship-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wxl-relationship-edge { stroke: color-mix(in srgb, var(--wxl-accent) 46%, var(--wxl-line)); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.wxl-relationship-edge.is-secondary { stroke: color-mix(in srgb, var(--wxl-text) 20%, transparent); stroke-dasharray: 4 5; stroke-width: 1; }
+.wxl-relationship-node {
+  position: absolute;
+  width: 124px;
+  min-height: 45px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 7px 8px;
+  transform: translate(-50%, -50%);
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--wxl-card) 92%, var(--dsw-alias-bg-base));
+  color: var(--wxl-text);
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--wxl-text) 7%, transparent);
+}
+.wxl-relationship-node:hover { border-color: color-mix(in srgb, var(--wxl-accent) 52%, var(--wxl-line)); transform: translate(-50%, calc(-50% - 1px)); }
+.wxl-relationship-node.is-center {
+  width: 148px;
+  min-height: 58px;
+  border-color: color-mix(in srgb, var(--wxl-accent) 48%, var(--wxl-line));
+  background: linear-gradient(145deg, var(--wxl-accent-soft), color-mix(in srgb, var(--wxl-accent) 4%, var(--dsw-alias-bg-base)));
+  box-shadow: 0 9px 26px color-mix(in srgb, var(--wxl-accent) 14%, transparent);
+}
+.wxl-relationship-node.is-dense { width: 96px; min-height: 40px; padding: 5px 6px; }
+.wxl-relationship-node-name { max-width: 100%; overflow: hidden; font-size: 10.5px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-relationship-node.is-dense .wxl-relationship-node-name { font-size: 9px; }
+.wxl-relationship-node.is-center .wxl-relationship-node-name { font-family: var(--wxl-serif); font-size: 15px; }
+.wxl-relationship-node-meta { max-width: 100%; overflow: hidden; color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-relationship-node.is-dense .wxl-relationship-node-meta { font-size: 7.5px; }
+.wxl-relationship-inspector { min-width: 0; min-height: 0; overflow-y: auto; padding: 10px; border-left: .5px solid var(--wxl-line); background: color-mix(in srgb, var(--wxl-panel) 72%, var(--dsw-alias-bg-base)); }
+.wxl-relationship-inspector h3 { margin: 0 0 7px; color: var(--wxl-muted); font-size: 9px; font-weight: 600; letter-spacing: .05em; }
+.wxl-relationship-inspector h3:not(:first-child) { margin-top: 13px; }
+.wxl-relationship-list { display: flex; flex-direction: column; gap: 5px; }
+.wxl-relationship-item {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 8px;
+  background: var(--wxl-card);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wxl-relationship-item:hover { border-color: color-mix(in srgb, var(--wxl-accent) 34%, var(--wxl-line)); background: var(--wxl-accent-soft); }
+.wxl-relationship-item strong { display: block; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-relationship-item span { display: -webkit-box; margin-top: 4px; overflow: hidden; color: var(--wxl-muted); font-size: 8.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.wxl-relationship-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 24px;
+  color: var(--wxl-secondary);
+  text-align: center;
+}
+.wxl-relationship-empty strong { color: var(--wxl-text); font-size: 12px; }
+.wxl-relationship-empty p { max-width: 330px; margin: 0; font-size: 10px; line-height: 1.6; }
+.wxl-relationship-caption {
+  position: absolute;
+  top: 9px;
+  left: 10px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 78%, transparent);
+  color: var(--wxl-muted);
+  font-family: var(--wxl-mono);
+  font-size: 8px;
+}
+.wxl-character-main h1 { margin: 3px 0 8px; font-family: var(--wxl-serif); font-size: clamp(25px, 3vw, 38px); line-height: 1.2; letter-spacing: -.035em; }
+.wxl-tag-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.wxl-tag { display: inline-flex; min-height: 19px; align-items: center; padding: 0 6px; border-radius: 5px; background: var(--wxl-accent-soft); color: var(--wxl-accent); font-size: 9px; }
+.wxl-tag.neutral { background: color-mix(in srgb, var(--wxl-text) 6%, transparent); color: var(--wxl-secondary); }
+.wxl-summary { margin: 14px 0 0; color: var(--wxl-secondary); font-size: 11px; line-height: 1.7; }
+.wxl-character-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
+.wxl-character-section { min-width: 0; padding: 12px; border: .5px solid var(--wxl-line); border-radius: 9px; background: var(--wxl-card); }
+.wxl-character-section:nth-child(3n+1) { background: color-mix(in srgb, var(--wxl-cool) 52%, var(--wxl-card)); }
+.wxl-character-section:nth-child(3n+2) { background: color-mix(in srgb, var(--wxl-mint) 48%, var(--wxl-card)); }
+.wxl-character-section:nth-child(3n+3) { background: color-mix(in srgb, var(--wxl-warm) 46%, var(--wxl-card)); }
+.wxl-character-section h2 { margin: 0 0 7px; font-size: 10.5px; font-weight: 650; }
+.wxl-character-section p { margin: 0; color: var(--wxl-secondary); font-size: 10px; line-height: 1.65; white-space: pre-wrap; }
+.wxl-character-section-copy { position: relative; max-height: 8.4em; overflow: hidden; }
+.wxl-character-section-copy.is-expanded { max-height: none; }
+.wxl-character-section-copy p + p { margin-top: 4px; }
+.wxl-character-section-toggle { margin-top: 7px; padding: 0; border: 0; background: transparent; color: var(--wxl-accent); font-size: 9.5px; cursor: pointer; }
+.wxl-character-section-toggle:hover { text-decoration: underline; text-underline-offset: 2px; }
+.wxl-readonly {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 15px;
+  padding: 9px 10px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 8px;
+  background: var(--wxl-accent-soft);
+  color: var(--wxl-secondary);
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+.wxl-mode-tabs { display: flex; gap: 3px; padding: 7px 8px; border-bottom: .5px solid var(--wxl-line); }
+.wxl-mode-tab { height: 28px; padding: 0 9px; border: .5px solid transparent; border-radius: 7px; background: transparent; color: var(--wxl-muted); font-size: 10px; cursor: pointer; }
+.wxl-mode-tab[aria-selected="true"] { border-color: color-mix(in srgb, var(--wxl-accent) 30%, var(--wxl-line)); background: var(--wxl-accent-soft); color: var(--wxl-accent); font-weight: 600; }
+.wxl-settings-workspace, .wxl-bookchar-workspace { height: 100%; min-height: 0; display: grid; grid-template-columns: 286px minmax(0, 1fr); overflow: hidden; }
+.wxl-document-reader .wxl-paper { width: 100%; min-height: 0; margin: 0; padding: 4px 0 24px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.wxl-document-reader .wxl-paper h1 { font-size: clamp(24px, 3vw, 34px); }
+.wxl-document-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--wxl-muted); font-size: 9.5px; }
+.wxl-logs-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.wxl-log-metric { padding: 12px; border: .5px solid var(--wxl-line); border-radius: 10px; background: var(--wxl-card); }
+.wxl-log-metric:nth-child(2) { background: color-mix(in srgb, var(--wxl-mint) 52%, var(--wxl-card)); }
+.wxl-log-metric:nth-child(3) { background: color-mix(in srgb, var(--wxl-warm) 48%, var(--wxl-card)); }
+.wxl-log-metric span { color: var(--wxl-muted); font-size: 9px; }
+.wxl-log-metric strong { display: block; margin-top: 6px; font-family: var(--wxl-mono); font-size: 22px; font-weight: 620; letter-spacing: -.04em; }
+.wxl-log-panel { margin-top: 10px; padding: 12px; border: .5px solid var(--wxl-line); border-radius: 10px; background: var(--wxl-card); }
+.wxl-log-tools { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 9px; }
+.wxl-log-table-wrap { overflow-x: auto; border: .5px solid var(--wxl-line); border-radius: 8px; background: var(--dsw-alias-bg-base); }
+.wxl-log-table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; font-size: 10px; }
+.wxl-log-table th { height: 31px; padding: 5px 8px; border-bottom: .5px solid var(--wxl-line-strong); background: color-mix(in srgb, var(--wxl-cool) 66%, var(--wxl-panel-2)); color: var(--wxl-muted); font-size: 9px; font-weight: 550; text-align: left; white-space: nowrap; }
+.wxl-log-table td { height: 34px; padding: 6px 8px; border-bottom: .5px solid var(--wxl-line); color: var(--wxl-secondary); }
+.wxl-log-table tr:nth-child(odd) { background: color-mix(in srgb, var(--wxl-accent) 2.2%, transparent); }
+.wxl-log-table tr:nth-child(even) { background: color-mix(in srgb, var(--wxl-ok) 2.2%, transparent); }
+.wxl-log-table tr:hover { background: var(--wxl-accent-soft); }
+.wxl-code { color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 9px; }
+.wxl-error { margin-top: 10px; color: var(--wxl-danger); font-size: 10.5px; line-height: 1.55; }
+.wxl-notice { position: absolute; z-index: 30; right: 16px; bottom: 16px; max-width: 360px; padding: 8px 11px; border: .5px solid var(--wxl-line-strong); border-radius: 8px; background: var(--dsw-alias-bg-layer-2); box-shadow: var(--dsw-elevation-panel); color: var(--wxl-text); font-size: 11px; }
+.wxl-root :is(.wxl-book-card, .wxl-list-button, .wxl-tab, .wxl-mode-tab, .wxl-read-nav):active { transform: translateY(1px); }
+@container gaea-wenxue-library (max-width: 1080px) {
+  .wxl-live { display: none; }
+  .wxl-feature { grid-template-columns: 132px minmax(0, 1fr) 230px; gap: 18px; }
+  .wxl-feature .wxl-cover { width: 122px; height: 174px; }
+  .wxl-read-workspace { grid-template-columns: 250px minmax(0, 1fr); }
+  .wxl-read-workspace.is-toc-collapsed,
+  .wxl-read-workspace.is-focus { grid-template-columns: 0 minmax(0, 1fr); }
+  .wxl-read-aside { display: none; }
+}
+@container gaea-wenxue-library (max-width: 860px) {
+  .wxl-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand actions" "tabs tabs"; gap: 7px 10px; padding: 7px 10px; }
+  .wxl-brand { grid-area: brand; }
+  .wxl-tabs { grid-area: tabs; width: 100%; }
+  .wxl-header-actions { grid-area: actions; }
+  .wxl-feature { grid-template-columns: 112px minmax(0, 1fr); align-items: start; }
+  .wxl-feature .wxl-cover { width: 104px; height: 150px; }
+  .wxl-feature-stats { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wxl-book-select { max-width: 130px; }
+  .wxl-read-workspace { grid-template-columns: 220px minmax(0, 1fr); }
+  .wxl-read-workspace.is-toc-collapsed,
+  .wxl-read-workspace.is-focus { grid-template-columns: 0 minmax(0, 1fr); }
+  .wxl-character-workspace, .wxl-settings-workspace, .wxl-bookchar-workspace { grid-template-columns: 250px minmax(0, 1fr); }
+  .wxl-character-hero { grid-template-columns: 140px minmax(0, 1fr); }
+  .wxl-portrait-stack { width: 140px; }
+  .wxl-portrait { width: 140px; height: 190px; font-size: 36px; }
+  .wxl-relationship-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 176px; }
+  .wxl-relationship-inspector { border-top: .5px solid var(--wxl-line); border-left: 0; }
+}
+@container gaea-wenxue-library (max-width: 650px) {
+  .wxl-title { font-size: 14px; }
+  .wxl-tab { padding: 0 8px; font-size: 10.5px; }
+  .wxl-tab svg { display: none; }
+  .wxl-book-select { max-width: 108px; }
+  .wxl-shelf-page, .wxl-logs-page { padding: 10px; }
+  .wxl-feature { grid-template-columns: 92px minmax(0, 1fr); padding: 16px; }
+  .wxl-feature .wxl-cover { width: 86px; height: 124px; }
+  .wxl-feature-stats { grid-template-columns: 1fr 1fr; }
+  .wxl-shelf-tools { width: 100%; margin-left: 0; }
+  .wxl-search { width: 100%; flex: 1 1 100%; }
+  .wxl-book-grid { grid-template-columns: 1fr; }
+  .wxl-read-workspace, .wxl-character-workspace, .wxl-settings-workspace, .wxl-bookchar-workspace { grid-template-columns: 1fr; grid-template-rows: minmax(160px, 32%) minmax(0, 1fr); }
+  .wxl-read-workspace.is-toc-collapsed,
+  .wxl-read-workspace.is-focus { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
+  .wxl-chapter-rail, .wxl-list-pane { border-right: 0; border-bottom: .5px solid var(--wxl-line); }
+  .wxl-paper { width: calc(100% - 20px); padding: 28px 20px 36px; }
+  .wxl-character-hero { grid-template-columns: 1fr; }
+  .wxl-character-sections { grid-template-columns: 1fr; }
+  .wxl-relationship-overlay { padding: 6px; }
+  .wxl-relationship-sheet { height: calc(100% - 2px); min-height: 320px; }
+  .wxl-relationship-node { width: 100px; font-size: 9px; }
+  .wxl-relationship-node.is-center { width: 124px; }
+  .wxl-logs-summary { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wxl-root *, .wxl-root *::before, .wxl-root *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+`;
+async function api(path, options) {
+  const response = await fetch(API + path, options);
+  const payload = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }));
+  if (!response.ok || !payload.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+  return payload;
+}
+function messageOf(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function finite(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+function formatNumber(value) {
+  return finite(value).toLocaleString("zh-CN");
+}
+function formatWords(value) {
+  const n = finite(value);
+  if (n < 1e4) return `${formatNumber(n)} \u5B57`;
+  return `${(n / 1e4).toFixed(1)} \u4E07\u5B57`;
+}
+function readingMinutes(words) {
+  return Math.max(1, Math.round(finite(words) / 420));
+}
+function formatDate(value) {
+  if (!value) return "\u672A\u8BB0\u5F55";
+  const millis = value > 1e10 ? value : value * 1e3;
+  const date = new Date(millis);
+  if (Number.isNaN(date.getTime())) return "\u672A\u8BB0\u5F55";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+function kindLabel(kind) {
+  if (kind === "builtin") return "\u5185\u7F6E";
+  if (kind === "assistant") return "\u52A9\u624B";
+  return "\u81EA\u5EFA";
+}
+function roleLabel(value) {
+  if (value === "protagonist") return "\u4E3B\u89D2";
+  if (value === "antagonist") return "\u53CD\u6D3E";
+  if (value === "supporting") return "\u914D\u89D2";
+  if (value === "minor") return "\u9F99\u5957";
+  return value || "\u89D2\u8272";
+}
+function statusLabel(value) {
+  if (value === "Alive") return "\u5B58\u6D3B";
+  if (value === "Dead") return "\u6B7B\u4EA1";
+  if (value === "Missing") return "\u5931\u8E2A";
+  if (value === "Transformed") return "\u8F6C\u53D8";
+  return value || "\u72B6\u6001\u672A\u8BB0";
+}
+function initials(name) {
+  const chars = Array.from(name.trim());
+  return chars.slice(0, 2).join("") || "\u4E66";
+}
+function cleanExcerpt(text) {
+  return text.replace(/^#{1,6}\s+/gm, "").replace(/^\s*[-*+]\s+/gm, "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+}
+function coverStyle(name) {
+  let hash = 0;
+  for (const char of name) hash = hash * 31 + char.charCodeAt(0) >>> 0;
+  const hues = [207, 183, 29, 264];
+  return { "--wxl-cover-h": hues[hash % hues.length] };
+}
+function BookCover({ book, small = false }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: `wxl-cover${small ? " is-small" : ""}`, style: coverStyle(book.name), "aria-hidden": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-cover-index", children: "GAEA \xB7 BOOK" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-cover-title", children: book.name }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-cover-foot", children: formatWords(book.words) })
+  ] });
+}
+function Skeleton({ rows = 8 }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-skeleton", role: "status", "aria-label": "\u6B63\u5728\u8BFB\u53D6\u6587\u5B66\u5E93", children: Array.from({ length: rows }, (_, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-skeleton-row" }, index)) });
+}
+function EmptyState({ title, copy, action }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-empty", role: "status", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-empty-icon", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconFolderOpenOutlineRegular, { size: 18 }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: title }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: copy }),
+    action
+  ] });
+}
+function ErrorState({ title, copy, onRetry }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-empty", role: "alert", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-empty-icon", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconWarningTriangleOutlineRegular, { size: 18 }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: title }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: copy }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: onRetry, children: "\u91CD\u8BD5" })
+  ] });
 }
 function useCurrentBook(sessionId, useSessions) {
   const [book, setBook] = (0, import_react.useState)(() => typeof window !== "undefined" && window.__GAEA_BOARD_WS_NAME__ || "");
@@ -81,9 +1059,9 @@ function useCurrentBook(sessionId, useSessions) {
     if (sessionId !== void 0 && state.byId && state.byId[sessionId]) row = state.byId[sessionId];
     if (!row && state.ids) {
       for (const id of state.ids) {
-        const cand = state.byId[id];
-        if (cand && cand.retainedBy && cand.retainedBy.mainView) {
-          row = cand;
+        const candidate = state.byId[id];
+        if (candidate && candidate.retainedBy && candidate.retainedBy.mainView) {
+          row = candidate;
           break;
         }
       }
@@ -93,8 +1071,8 @@ function useCurrentBook(sessionId, useSessions) {
   (0, import_react.useEffect)(() => {
     let name = "";
     if (cwd) {
-      const segs = cwd.replace(/[\\/]+$/, "").split(/[\\/]/);
-      name = segs[segs.length - 1] || "";
+      const segments = cwd.replace(/[\\/]+$/, "").split(/[\\/]/);
+      name = segments[segments.length - 1] || "";
     } else if (typeof window !== "undefined" && window.__GAEA_BOARD_WS_NAME__) {
       name = window.__GAEA_BOARD_WS_NAME__;
     }
@@ -102,341 +1080,1878 @@ function useCurrentBook(sessionId, useSessions) {
   }, [cwd]);
   return book;
 }
-function ShelfTab({ onPickBook }) {
-  const [books, setBooks] = (0, import_react.useState)(null);
-  const [root, setRoot] = (0, import_react.useState)("");
-  const [err, setErr] = (0, import_react.useState)("");
-  const load = () => api("/shelf").then((j) => {
-    setBooks(j.books || []);
-    setRoot(j.root || "");
-    setErr("");
-  }).catch((e) => setErr(String(e)));
-  (0, import_react.useEffect)(() => {
-    load();
-  }, []);
-  if (err) return (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err });
-  if (!books) return (0, import_jsx_runtime.jsx)("div", { children: "\u52A0\u8F7D\u4E2D\u2026" });
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
-    (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: `\u4E66\u5E93\u6839 ${root}\uFF08\u65B0\u4E66=\u6587\u5B66\u677F\u5757\u300C\u6DFB\u52A0\u5DE5\u4F5C\u533A\u300D\uFF0C\u5F3A\u5236\u5EFA\u5728\u6B64\u6839\u4E0B\uFF09\u3002\u5199\u4F5C/\u5F55\u5165\u8D70\u6587\u5B66\u677F\u5757\u4F1A\u8BDD\uFF1B\u8BBE\u5B9A/\u9605\u8BFB\u9875\u7B7E\u5148\u5728\u4E0B\u65B9\u9009\u4E66\u3002` }),
-    books.map((bk) => (0, import_jsx_runtime.jsxs)("div", { style: { ...card, cursor: "pointer" }, onClick: () => onPickBook(bk.name), children: [
-      (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-        (0, import_jsx_runtime.jsx)("strong", { style: { fontSize: 13.5, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: bk.name }),
-        bk.adultLevel ? (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)", flex: "none", border: "1px solid var(--dsw-alias-border-l2)", borderRadius: 4, padding: "1px 6px" }, children: bk.adultLevel }) : null
+function NarrativeInline({ text }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: text.split(/(\*\*[^*]+\*\*)/g).map((part, index) => part.startsWith("**") && part.endsWith("**") ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: part.slice(2, -2) }, index) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: part }, index)) });
+}
+function stripLeadingMarkdownTitle(content) {
+  const lines = content.replace(/\r/g, "").split("\n");
+  let index = 0;
+  while (index < lines.length && !lines[index].trim()) index += 1;
+  if (index < lines.length && /^#\s+/.test(lines[index].trim())) index += 1;
+  return lines.slice(index).join("\n").replace(/^\s+/, "");
+}
+function parseBookCharacter(text, fallbackName) {
+  let name = fallbackName;
+  let intro = "";
+  const sections = [];
+  let current = null;
+  for (const raw of text.replace(/\r/g, "").split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const h1 = line.match(/^#\s+(.+)$/);
+    if (h1) {
+      if (!intro && !sections.length) name = h1[1].trim() || fallbackName;
+      continue;
+    }
+    const h2 = line.match(/^##\s+(.+)$/);
+    if (h2) {
+      current = { title: h2[1].trim(), lines: [] };
+      sections.push(current);
+      continue;
+    }
+    const clean = line.replace(/^[-*+]\s+/, "").replace(/^\d+[.)]\s+/, "");
+    if (current) current.lines.push(clean);
+    else intro += `${intro ? "\n" : ""}${clean}`;
+  }
+  return { name, intro: intro.trim(), sections };
+}
+function bookCharacterPortraitProfile(parsed) {
+  const find = (...names) => {
+    const section = parsed.sections.find((row) => names.some((name) => row.title.includes(name)));
+    return section?.lines.join("\uFF1B") || "";
+  };
+  const findLine = (...names) => {
+    const pattern = new RegExp(`^(?:${names.join("|")})\\s*[\uFF1A:]\\s*(.+)$`);
+    for (const section of parsed.sections) {
+      for (const line of section.lines) {
+        const match = line.trim().match(pattern);
+        if (match?.[1]) return match[1].trim();
+      }
+    }
+    return "";
+  };
+  const tagText = find("\u6807\u7B7E", "\u7279\u5F81");
+  const tags = tagText ? tagText.split(/[,，、;；\n]+/).map((tag) => tag.trim()).filter(Boolean) : [];
+  return {
+    name: parsed.name,
+    gender: findLine("\u6027\u522B") || find("\u6027\u522B"),
+    age: findLine("\u5E74\u9F84") || find("\u5E74\u9F84"),
+    appearance: find("\u5916\u8C8C", "\u5916\u5F62", "\u957F\u76F8", "\u5BB9\u8C8C"),
+    figure: findLine("\u8EAB\u6750", "\u4F53\u578B") || find("\u8EAB\u6750", "\u4F53\u578B"),
+    personality: find("\u6027\u683C", "\u6C14\u8D28"),
+    tags
+  };
+}
+function ShelfWorkspace({
+  books,
+  currentBook,
+  phase,
+  error,
+  root,
+  onReload,
+  onPickBook,
+  onNavigate
+}) {
+  const [query, setQuery] = (0, import_react.useState)("");
+  const [sort, setSort] = (0, import_react.useState)("recent");
+  const library = (0, import_react.useMemo)(() => {
+    const needle = query.trim().toLowerCase();
+    const filtered = needle ? books.filter((book) => `${book.name} ${book.adultLevel || ""}`.toLowerCase().includes(needle)) : books;
+    return [...filtered].sort((a, b) => {
+      if (sort === "title") return a.name.localeCompare(b.name, "zh-Hans-CN");
+      if (sort === "chapters") return b.chapters - a.chapters;
+      if (sort === "words") return b.words - a.words;
+      return b.modTime - a.modTime;
+    });
+  }, [books, query, sort]);
+  if (phase === "loading") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 12 });
+  if (phase === "failed") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorState, { title: "\u4E66\u67B6\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry: onReload });
+  if (books.length === 0) {
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u4E66\u5E93\u8FD8\u662F\u7A7A\u7684", copy: "\u5728\u6587\u5B66\u677F\u5757\u5DE6\u4FA7\u4F7F\u7528\u201C\u6DFB\u52A0\u5DE5\u4F5C\u533A\u201D\u5EFA\u7ACB\u7B2C\u4E00\u90E8\u4F5C\u54C1\uFF1B\u7AE0\u8282\u3001\u89D2\u8272\u3001\u8BBE\u5B9A\u548C\u5B9A\u7A3F\u4F1A\u81EA\u52A8\u51FA\u73B0\u5728\u8FD9\u91CC\u3002" });
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-shelf-page", children: [
+    currentBook && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-feature", "aria-labelledby": "wxl-current-book-title", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BookCover, { book: currentBook }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-feature-copy", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-feature-kicker", children: "CURRENT MANUSCRIPT" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { id: "wxl-current-book-title", children: currentBook.name }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-feature-meta", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: currentBook.adultLevel || "\u5168\u5E74\u9F84" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            "\u6700\u8FD1\u66F4\u65B0 ",
+            formatDate(currentBook.modTime)
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: currentBook.hasInfo ? "\u4E66\u7C4D\u4FE1\u606F\u5B8C\u6574" : "\u7F3A\u4E66\u7C4D\u4FE1\u606F.md" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: root })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-feature-actions", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "primary", onClick: () => onNavigate("read"), children: "\u5F00\u59CB\u9605\u8BFB" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => onNavigate("characters"), children: "\u89D2\u8272\u6863\u6848" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => onNavigate("settings"), children: "\u6545\u4E8B\u8BBE\u5B9A" })
+        ] })
       ] }),
-      (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11.5, color: "var(--dsw-alias-label-secondary)" }, children: `\u7AE0\u8282 ${bk.chapters}\uFF08${bk.words} \u5B57\uFF09\uFF5C\u5B9A\u7A3F ${bk.finals}\uFF5C\u4E66\u5185\u89D2\u8272\u5361 ${bk.characters}${bk.hasInfo ? "\uFF5C\u4E66\u7C4D\u4FE1\u606F.md \u2713" : "\uFF5C\u7F3A \u4E66\u7C4D\u4FE1\u606F.md"}` })
-    ] }, bk.name)),
-    books.length === 0 && (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u4E66\u5E93\u4E3A\u7A7A\u2014\u2014\u6587\u5B66\u677F\u5757\u300C\u6DFB\u52A0\u5DE5\u4F5C\u533A\u300D\u65B0\u5EFA\u7B2C\u4E00\u672C\u4E66\u3002" }),
-    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
-  ] });
-}
-function kindLabel(k) {
-  return k === "builtin" ? "\u5185\u7F6E" : k === "assistant" ? "\u52A9\u624B" : "\u81EA\u5EFA";
-}
-function CharacterDetail({ id, onBack }) {
-  const [data, setData] = (0, import_react.useState)(null);
-  const [err, setErr] = (0, import_react.useState)("");
-  const [portrait, setPortrait] = (0, import_react.useState)("");
-  (0, import_react.useEffect)(() => {
-    api("/character?id=" + encodeURIComponent(id)).then((j) => {
-      setData(j.character);
-      setErr("");
-    }).catch((e) => setErr(String(e)));
-    api("/portrait?id=" + encodeURIComponent(id)).then((j) => setPortrait(j.url || "")).catch(() => setPortrait(""));
-  }, [id]);
-  if (err) return (0, import_jsx_runtime.jsxs)("div", { children: [
-    (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err }),
-    (0, import_jsx_runtime.jsx)(Btn, { onClick: onBack, children: "\u8FD4\u56DE" })
-  ] });
-  if (!data) return (0, import_jsx_runtime.jsx)("div", { children: "\u52A0\u8F7D\u4E2D\u2026" });
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-    (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-      (0, import_jsx_runtime.jsx)(Btn, { onClick: onBack, children: "\u2190 \u89D2\u8272\u5E93" }),
-      (0, import_jsx_runtime.jsx)("strong", { style: { fontSize: 14, flex: 1 }, children: data.name }),
-      (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: kindLabel(data.kind) })
-    ] }),
-    (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 10 }, children: [
-      portrait ? (0, import_jsx_runtime.jsx)("img", { src: portrait, style: { width: 120, height: 120, objectFit: "cover", borderRadius: 8, border: "1px solid var(--dsw-alias-border-l2)", flex: "none" } }) : null,
-      (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 3, fontSize: 12, minWidth: 0 }, children: [
-        (0, import_jsx_runtime.jsx)("div", { children: `\u5B9A\u4F4D\uFF1A${orDash(data.roleType)}\uFF5C\u6027\u522B\uFF1A${orDash(data.gender)}\uFF5C\u5E74\u9F84\uFF1A${orDash(data.age)}` }),
-        data.Tags && data.Tags.length > 0 ? (0, import_jsx_runtime.jsx)("div", { children: `\u6807\u7B7E\uFF1A${data.Tags.join("\u3001")}` }) : null,
-        data.Background ? (0, import_jsx_runtime.jsxs)("div", { style: { color: "var(--dsw-alias-label-secondary)" }, children: ["\u80CC\u666F\uFF1A", data.Background] }) : null,
-        data.Personality ? (0, import_jsx_runtime.jsxs)("div", { style: { color: "var(--dsw-alias-label-secondary)" }, children: ["\u6027\u683C\uFF1A", data.Personality] }) : null,
-        data.Arc ? (0, import_jsx_runtime.jsxs)("div", { style: { color: "var(--dsw-alias-label-secondary)" }, children: ["\u5F27\u7EBF\uFF1A", data.Arc] }) : null,
-        data.Notes ? (0, import_jsx_runtime.jsxs)("div", { style: { color: "var(--dsw-alias-label-secondary)" }, children: ["\u5907\u6CE8\uFF1A", data.Notes] }) : null
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-feature-stats", "aria-label": "\u5F53\u524D\u4F5C\u54C1\u7EDF\u8BA1", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-stat", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7AE0\u8282" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: formatNumber(currentBook.chapters) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-stat", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5B9A\u7A3F" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: formatNumber(currentBook.finals) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-stat", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6B63\u6587" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: formatWords(currentBook.words) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-stat", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u89D2\u8272" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: formatNumber(currentBook.characters) })
+        ] })
       ] })
     ] }),
-    data.DialogueSamples && data.DialogueSamples.length > 0 ? (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
-      (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12.5, fontWeight: 600 }, children: "\u53F0\u8BCD\u6837\u4F8B" }),
-      (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: data.DialogueSamples.map((t, i) => (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-secondary)" }, children: "- " + t }, i)) })
-    ] }) : null,
-    (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "Gaea \u89D2\u8272\u5E93\u53EA\u8BFB\uFF08V4 \u540C\u7EA2\u7EBF\uFF09\uFF1A\u5199\u5165\u4ECD\u7531 V4 \u89D2\u8272\u9762\u677F\u7EF4\u62A4\uFF1B\u5C0F\u8BF4\u5185\u7528\u5361\u8D70\u6587\u5B66\u4F1A\u8BDD wenxue_character_import\uFF08\u540C\u540D\u547D\u4E2D\u5373\u5BFC\u5165\u518D\u672C\u5730\u5316\uFF09\u3002" })
-  ] });
-}
-function GaeaLibSection({ onOpen }) {
-  const [kw, setKw] = (0, import_react.useState)("");
-  const [items, setItems] = (0, import_react.useState)([]);
-  const [err, setErr] = (0, import_react.useState)("");
-  const search = (q) => api("/characters?query=" + encodeURIComponent(q ?? kw ?? "")).then((j) => {
-    setItems(j.characters || []);
-    setErr("");
-  }).catch((e) => setErr(String(e)));
-  (0, import_react.useEffect)(() => {
-    search("");
-  }, []);
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-    (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-      (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u641C Gaea \u89D2\u8272\u5E93\uFF08\u540D\u79F0/\u6807\u7B7E/\u6027\u683C\uFF09", value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => {
-        if (e.key === "Enter") search();
-      } }),
-      (0, import_jsx_runtime.jsx)(Btn, { onClick: () => search(), children: "\u641C" })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-library-head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u5168\u90E8\u85CF\u4E66" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-count", children: [
+        library.length,
+        " / ",
+        books.length
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-shelf-tools", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          import_dsh_client_ui_primitives.Input,
+          {
+            className: "wxl-search",
+            value: query,
+            onChange: (event) => setQuery(event.target.value),
+            placeholder: "\u6309\u4E66\u540D\u6216\u5206\u7EA7\u7B5B\u9009",
+            "aria-label": "\u7B5B\u9009\u4E66\u67B6",
+            icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 13 })
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: "wxl-select", value: sort, onChange: (event) => setSort(event.target.value), "aria-label": "\u4E66\u67B6\u6392\u5E8F", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "recent", children: "\u6700\u8FD1\u66F4\u65B0" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "title", children: "\u4E66\u540D\u987A\u5E8F" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "chapters", children: "\u7AE0\u8282\u6700\u591A" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "words", children: "\u5B57\u6570\u6700\u591A" })
+        ] })
+      ] })
     ] }),
-    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 440, overflowY: "auto" }, children: items.map((c) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px" }, onClick: () => onOpen(c.id), children: (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `${c.name}\uFF08${kindLabel(c.kind)}${c.gender ? "\xB7" + c.gender : ""}${c.age ? "\xB7" + c.age : ""}\uFF09${c.roleType ? "\uFF5C" + c.roleType : ""}` }) }, c.id)) }),
-    items.length === 0 && (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "Gaea \u89D2\u8272\u5E93\u4E3A\u7A7A\u2014\u2014V4 \u89D2\u8272\u9762\u677F\u5EFA\u5361\u540E\u7ECF -migrate-charlib-from \u540C\u6B65\u5230 V5\u3002" }),
-    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-book-grid", children: library.map((book) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+      "button",
+      {
+        type: "button",
+        className: `wxl-book-card${book.name === currentBook?.name ? " is-active" : ""}`,
+        onClick: () => onPickBook(book),
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BookCover, { book, small: true }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-book-copy", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-book-title", children: book.name }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-book-meta", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: book.adultLevel || "\u5168\u5E74\u9F84" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                book.chapters,
+                " \u7AE0"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                "\u5B9A\u7A3F ",
+                book.finals
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatWords(book.words) })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-book-note", children: [
+              book.characters,
+              " \u5F20\u89D2\u8272\u5361 \xB7 ",
+              book.hasInfo ? "\u4E66\u7C4D\u4FE1\u606F\u5DF2\u5EFA\u7ACB" : "\u5F85\u8865\u4E66\u7C4D\u4FE1\u606F.md",
+              " \xB7 \u6700\u8FD1\u66F4\u65B0 ",
+              formatDate(book.modTime)
+            ] })
+          ] })
+        ]
+      },
+      book.name
+    )) }),
+    library.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u6CA1\u6709\u5339\u914D\u7684\u4E66", copy: "\u6362\u4E2A\u5173\u952E\u8BCD\uFF0C\u6216\u6E05\u7A7A\u4E66\u67B6\u7B5B\u9009\u3002" })
   ] });
 }
-function BookCardsSection({ book }) {
-  const [cards, setCards] = (0, import_react.useState)(null);
-  const [err, setErr] = (0, import_react.useState)("");
-  const [cur, setCur] = (0, import_react.useState)(null);
-  const [content, setContent] = (0, import_react.useState)("");
-  const load = () => {
-    if (!book) {
-      setCards([]);
-      return;
+var READING_FONTS = [
+  { key: "default", label: "\u4E66\u5B8B", stack: "var(--wxl-serif)" },
+  { key: "song", label: "\u5B8B\u4F53", stack: '"SimSun", "Songti SC", "Noto Serif CJK SC", serif' },
+  { key: "yahei", label: "\u96C5\u9ED1", stack: '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif' },
+  { key: "kai", label: "\u6977\u4F53", stack: '"KaiTi", "Kaiti SC", "STKaiti", serif' },
+  { key: "fangsong", label: "\u4EFF\u5B8B", stack: '"FangSong", "Fangsong SC", "STFangsong", serif' }
+];
+var READING_BACKGROUNDS = [
+  { key: "auto", label: "\u8DDF\u968F\u4E3B\u9898" },
+  { key: "paper", label: "\u7EB8\u767D" },
+  { key: "mist", label: "\u96FE\u7070" },
+  { key: "night", label: "\u591C\u58A8" }
+];
+var READING_PREFS_KEY = "gaea.v5.wenxue.reading.prefs.v1";
+var READING_PROGRESS_KEY = "gaea.v5.wenxue.reading.progress.v1";
+var READING_SIZE_MIN = 14;
+var READING_SIZE_MAX = 24;
+var READING_LEADING_MIN = 1.62;
+var READING_LEADING_MAX = 2.2;
+var READING_MEASURE_MIN = 30;
+var READING_MEASURE_MAX = 48;
+function clampNumber(value, min, max, fallback, step = 1) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  const clamped = Math.min(max, Math.max(min, number));
+  return step >= 1 ? Math.round(clamped) : Math.round(clamped / step) * step;
+}
+function loadReadingPrefs() {
+  const fallback = {
+    fontSize: 18,
+    fontKey: "default",
+    lineHeight: 1.9,
+    lineWidth: 40,
+    hideToc: false,
+    background: "auto"
+  };
+  try {
+    const parsed = JSON.parse(localStorage.getItem(READING_PREFS_KEY) || "{}");
+    return {
+      fontSize: clampNumber(parsed.fontSize, READING_SIZE_MIN, READING_SIZE_MAX, fallback.fontSize),
+      fontKey: READING_FONTS.some((font) => font.key === parsed.fontKey) ? parsed.fontKey : fallback.fontKey,
+      lineHeight: clampNumber(parsed.lineHeight, READING_LEADING_MIN, READING_LEADING_MAX, fallback.lineHeight, 0.02),
+      lineWidth: clampNumber(parsed.lineWidth, READING_MEASURE_MIN, READING_MEASURE_MAX, fallback.lineWidth),
+      hideToc: parsed.hideToc === true,
+      background: READING_BACKGROUNDS.some((item) => item.key === parsed.background) ? parsed.background : fallback.background
+    };
+  } catch {
+    return fallback;
+  }
+}
+function readingFontStack(key) {
+  return READING_FONTS.find((font) => font.key === key)?.stack || READING_FONTS[0].stack;
+}
+function readReadingProgressStore() {
+  try {
+    const value = JSON.parse(localStorage.getItem(READING_PROGRESS_KEY) || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+function loadBookReadingProgress(bookName) {
+  if (!bookName) return null;
+  const value = readReadingProgressStore()[bookName];
+  if (!value || typeof value !== "object") return null;
+  const positions = {};
+  if (value.positions && typeof value.positions === "object") {
+    for (const [path, position] of Object.entries(value.positions)) {
+      if (!position || typeof position !== "object") continue;
+      positions[path] = {
+        top: Math.max(0, finite(position.top)),
+        ratio: Math.min(1, Math.max(0, finite(position.ratio))),
+        updatedAt: Math.max(0, finite(position.updatedAt))
+      };
     }
-    api("/book-characters?book=" + encodeURIComponent(book)).then((j) => {
-      setCards(j.cards || []);
-      setErr("");
-      setCur(null);
-      setContent("");
-    }).catch((e) => setErr(String(e)));
+  }
+  return {
+    lastPath: typeof value.lastPath === "string" ? value.lastPath : "",
+    positions,
+    updatedAt: Math.max(0, finite(value.updatedAt))
   };
-  (0, import_react.useEffect)(() => {
-    load();
-  }, [book]);
-  const open = (path) => {
-    setCur(path);
-    api("/book-character?book=" + encodeURIComponent(book) + "&path=" + encodeURIComponent(path)).then((j) => {
-      setContent(j.content || "");
-      setErr("");
-    }).catch((e) => setErr(String(e)));
-  };
-  if (!book) return (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5148\u5728\u4E0A\u65B9\u586B\u4E66\u540D\uFF08\u6216\u4E66\u67B6\u70B9\u9009\uFF09\u2014\u2014\u672C\u4E66\u89D2\u8272\u5361\u5728 \u4E66\u76EE\u5F55/\u89D2\u8272/ \u4E0B\u3002" });
-  if (err) return (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err });
-  if (!cards) return (0, import_jsx_runtime.jsx)("div", { children: "\u52A0\u8F7D\u4E2D\u2026" });
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-    (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11.5, color: "var(--dsw-alias-label-tertiary)" }, children: `\u300A${book}\u300B\u89D2\u8272\u5361\uFF08\u5355\u5411\uFF1A\u4ECE Gaea \u5E93\u5BFC\u5165\u6216\u81EA\u5199\u843D\u5361\uFF0C\u4E0D\u56DE\u5199\u5171\u7528\u5E93\uFF1B\u7F16\u8F91\u8D70\u6587\u5B66\u4F1A\u8BDD wenxue_character_write\uFF09\u3002` }),
-    (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 10 }, children: [
-      (0, import_jsx_runtime.jsx)("div", { style: { width: 240, flex: "none", display: "flex", flexDirection: "column", gap: 2, maxHeight: 420, overflowY: "auto" }, children: cards.length === 0 ? (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u672C\u4E66\u8FD8\u6CA1\u6709\u89D2\u8272\u5361\u2014\u2014\u6587\u5B66\u4F1A\u8BDD wenxue_character_write \u5199\u5361\uFF0C\u6216 wenxue_character_import \u4ECE Gaea \u5E93\u5BFC\u5165\u3002" }) : cards.map((c) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "4px 6px", background: cur === c.path ? "var(--dsw-alias-state-business-primary)" : "transparent", color: cur === c.path ? "var(--dsw-alias-label-primary-inverted)" : "inherit" }, onClick: () => open(c.path), children: (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12 }, children: `${c.name}\uFF08${c.words}\uFF09` }) }, c.path)) }),
-      content ? (0, import_jsx_runtime.jsx)("pre", { style: { flex: 1, minWidth: 0, margin: 0, fontSize: 12.5, whiteSpace: "pre-wrap", lineHeight: 1.6, maxHeight: 440, overflowY: "auto", fontFamily: "inherit", border: "1px solid var(--dsw-alias-border-l2)", borderRadius: 8, padding: "10px 12px", background: "var(--dsw-alias-bg-layer-1)" }, children: content }) : (0, import_jsx_runtime.jsx)("div", { style: { flex: 1, fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5DE6\u4FA7\u9009\u4E00\u5F20\u5361\u67E5\u770B\u5168\u6587\u3002" })
-    ] })
-  ] });
 }
-function CharactersTab({ book }) {
-  const [section, setSection] = (0, import_react.useState)("gaea");
-  const [detailId, setDetailId] = (0, import_react.useState)(null);
-  const subBtn = (k, label) => (0, import_jsx_runtime.jsx)("button", {
-    style: { ...btn, background: section === k ? "var(--dsw-alias-state-business-primary)" : "var(--dsw-alias-bg-layer-2)", color: section === k ? "var(--dsw-alias-label-primary-inverted)" : "var(--dsw-alias-label-primary)", border: "none" },
-    onClick: () => {
-      setSection(k);
-      setDetailId(null);
-    },
-    children: label
+function saveBookReadingProgress(bookName, chapterPath, top, ratio) {
+  if (!bookName || !chapterPath) return;
+  try {
+    const store = readReadingProgressStore();
+    const previous = store[bookName] || { lastPath: "", positions: {}, updatedAt: 0 };
+    const positions = Object.fromEntries(
+      Object.entries({
+        ...previous.positions,
+        [chapterPath]: {
+          top: Math.max(0, top),
+          ratio: Math.min(1, Math.max(0, ratio)),
+          updatedAt: Date.now()
+        }
+      }).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 600)
+    );
+    store[bookName] = { lastPath: chapterPath, positions, updatedAt: Date.now() };
+    const recent = Object.fromEntries(
+      Object.entries(store).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 16)
+    );
+    localStorage.setItem(READING_PROGRESS_KEY, JSON.stringify(recent));
+  } catch {
+  }
+}
+function markdownHeadingList(content) {
+  return content.split("\n").flatMap((line) => {
+    const match = line.trim().match(/^(#{2,4})\s+(.+?)\s*$/);
+    return match?.[2] ? [{ level: match[1].length, title: match[2] }] : [];
   });
-  if (section === "gaea" && detailId !== null) return (0, import_jsx_runtime.jsx)(CharacterDetail, { id: detailId, onBack: () => setDetailId(null) });
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-    (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, flexWrap: "wrap" }, children: [
-      subBtn("gaea", "Gaea \u5E93\uFF08\u5171\u7528\uFF09"),
-      subBtn("book", "\u672C\u4E66\u89D2\u8272\u5361\uFF08\u5355\u5411\uFF09"),
-      section === "book" ? (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11.5, color: "var(--dsw-alias-label-tertiary)", flex: "none" }, children: `\u4E66\uFF1A${book || "\uFF08\u672A\u7ED1\u5B9A\u2014\u2014\u9876\u90E8\u4E0B\u62C9\u9009\u62E9\uFF09"}` }) : null
-    ] }),
-    section === "gaea" && (0, import_jsx_runtime.jsx)(GaeaLibSection, { onOpen: setDetailId }),
-    section === "book" && (0, import_jsx_runtime.jsx)(BookCardsSection, { book })
-  ] });
 }
-function SettingsTab({ book }) {
-  const [docs, setDocs] = (0, import_react.useState)(null);
-  const [dir, setDir] = (0, import_react.useState)("");
-  const [err, setErr] = (0, import_react.useState)("");
-  const [cur, setCur] = (0, import_react.useState)(null);
+function ReadWorkspace({ book, refreshKey }) {
+  const [chapters, setChapters] = (0, import_react.useState)([]);
+  const [phase, setPhase] = (0, import_react.useState)("idle");
+  const [error, setError] = (0, import_react.useState)("");
+  const [query, setQuery] = (0, import_react.useState)("");
+  const [current, setCurrent] = (0, import_react.useState)(-1);
   const [content, setContent] = (0, import_react.useState)("");
-  const load = () => {
-    if (!book) {
-      setDocs([]);
-      return;
-    }
-    api("/settings?book=" + encodeURIComponent(book)).then((j) => {
-      setDocs(j.settings || []);
-      setDir(j.dir || "");
-      setErr("");
-      setCur(null);
-      setContent("");
-    }).catch((e) => setErr(String(e)));
-  };
-  (0, import_react.useEffect)(() => {
-    load();
-  }, [book]);
-  const open = (path) => {
-    setCur(path);
-    api("/setting?book=" + encodeURIComponent(book) + "&path=" + encodeURIComponent(path)).then((j) => {
-      setContent(j.content || "");
-      setErr("");
-    }).catch((e) => setErr(String(e)));
-  };
-  if (!book) return (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5148\u5728\u4E0A\u65B9\u586B\u4E66\u540D\uFF0C\u6216\u5230\u4E66\u67B6\u70B9\u9009\u4E00\u672C\u4E66\u3002" });
-  if (err) return (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err });
-  if (!docs) return (0, import_jsx_runtime.jsx)("div", { children: "\u52A0\u8F7D\u4E2D\u2026" });
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-    (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: `\u300A${book}\u300B\u8BBE\u5B9A\u76EE\u5F55\uFF1A${dir || "\u672A\u627E\u5230\uFF08\u8BBE\u5B9A/\u3001worldview/\u3001\u8BBE\u5B9A\u96C6/\uFF09"}` }),
-    docs.length === 0 ? (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u8BBE\u5B9A\u76EE\u5F55\u4E3A\u7A7A\u2014\u2014\u4E16\u754C\u89C2/\u4F53\u7CFB/\u52BF\u529B/\u5730\u7406\u6587\u6863\u653E \u4E66\u76EE\u5F55/\u8BBE\u5B9A/ \u4E0B\u5373\u53EF\u88AB\u8BC6\u522B\u3002" }) : (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 200, overflowY: "auto" }, children: docs.map((d) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px", background: cur === d.path ? "var(--dsw-alias-state-business-primary)" : "transparent", color: cur === d.path ? "var(--dsw-alias-label-primary-inverted)" : "inherit" }, onClick: () => open(d.path), children: `${d.name}\uFF08${d.words} \u5B57\uFF09` }, d.path)) }),
-    content ? (0, import_jsx_runtime.jsx)("pre", { style: { ...card, margin: 0, fontSize: 12.5, whiteSpace: "pre-wrap", lineHeight: 1.6, maxHeight: 420, overflowY: "auto", fontFamily: "inherit" }, children: content }) : null
-  ] });
-}
-function ReadTab({ book }) {
-  const [chapters, setChapters] = (0, import_react.useState)(null);
-  const [err, setErr] = (0, import_react.useState)("");
-  const [cur, setCur] = (0, import_react.useState)(null);
-  const [content, setContent] = (0, import_react.useState)("");
-  const load = () => {
+  const [contentPhase, setContentPhase] = (0, import_react.useState)("idle");
+  const [prefs, setPrefs] = (0, import_react.useState)(loadReadingPrefs);
+  const [focusMode, setFocusMode] = (0, import_react.useState)(false);
+  const [tocCollapsed, setTocCollapsed] = (0, import_react.useState)(prefs.hideToc);
+  const [infoOpen, setInfoOpen] = (0, import_react.useState)(true);
+  const [settingsOpen, setSettingsOpen] = (0, import_react.useState)(false);
+  const [scrollPct, setScrollPct] = (0, import_react.useState)(0);
+  const readSeq = (0, import_react.useRef)(0);
+  const readerScrollRef = (0, import_react.useRef)(null);
+  const paperRef = (0, import_react.useRef)(null);
+  const settingsRef = (0, import_react.useRef)(null);
+  const pendingRestoreRef = (0, import_react.useRef)(null);
+  const latestPositionRef = (0, import_react.useRef)({ path: "", top: 0, ratio: 0 });
+  const saveTimerRef = (0, import_react.useRef)(0);
+  const load = (0, import_react.useCallback)(async () => {
     if (!book) {
       setChapters([]);
+      setCurrent(-1);
+      setContent("");
+      setPhase("idle");
       return;
     }
-    api("/finals?book=" + encodeURIComponent(book)).then((j) => {
-      setChapters(j.chapters || []);
-      setErr("");
-      setCur(null);
-      setContent("");
-    }).catch((e) => setErr(String(e)));
+    setPhase("loading");
+    setContent("");
+    setContentPhase("idle");
+    setError("");
+    try {
+      const payload = await api(`/finals?book=${encodeURIComponent(book.name)}`);
+      const rows = payload.chapters || [];
+      setChapters(rows);
+      const saved = loadBookReadingProgress(book.name);
+      const savedIndex = saved?.lastPath ? rows.findIndex((row) => row.path === saved.lastPath) : -1;
+      setCurrent(savedIndex >= 0 ? savedIndex : rows.length ? 0 : -1);
+      setPhase("ready");
+    } catch (reason) {
+      setError(messageOf(reason));
+      setPhase("failed");
+    }
+  }, [book?.name]);
+  (0, import_react.useEffect)(() => {
+    void load();
+  }, [load, refreshKey]);
+  const openChapter = async (index) => {
+    if (!book || index < 0 || index >= chapters.length) return;
+    const seq = ++readSeq.current;
+    const target = chapters[index];
+    const savedPosition = loadBookReadingProgress(book.name)?.positions[target.path];
+    pendingRestoreRef.current = {
+      path: target.path,
+      top: savedPosition?.top || 0,
+      ratio: savedPosition?.ratio || 0
+    };
+    saveBookReadingProgress(book.name, target.path, savedPosition?.top || 0, savedPosition?.ratio || 0);
+    setScrollPct(Math.round((savedPosition?.ratio || 0) * 100));
+    setCurrent(index);
+    setContent("");
+    setContentPhase("loading");
+    setSettingsOpen(false);
+    setError("");
+    try {
+      const payload = await api(`/final?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(chapters[index].path)}`);
+      if (seq !== readSeq.current) return;
+      setContent(payload.content || "");
+      setContentPhase("ready");
+    } catch (reason) {
+      if (seq !== readSeq.current) return;
+      setError(messageOf(reason));
+      setContentPhase("failed");
+    }
   };
   (0, import_react.useEffect)(() => {
-    load();
-  }, [book]);
-  const open = (idx) => {
-    if (idx < 0 || idx >= (chapters || []).length) return;
-    const c = chapters[idx];
-    setCur(idx);
-    api("/final?book=" + encodeURIComponent(book) + "&path=" + encodeURIComponent(c.path)).then((j) => {
-      setContent(j.content || "");
-      setErr("");
-    }).catch((e) => setErr(String(e)));
+    if (chapters.length && current >= 0) void openChapter(current);
+  }, [book?.name, chapters]);
+  (0, import_react.useEffect)(() => {
+    try {
+      localStorage.setItem(READING_PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+    }
+  }, [prefs]);
+  const jump = (0, import_react.useCallback)((delta) => {
+    const next = current + delta;
+    if (next >= 0 && next < chapters.length) void openChapter(next);
+  }, [chapters, current]);
+  const toggleToc = (0, import_react.useCallback)(() => {
+    setTocCollapsed((value) => {
+      const next = !value;
+      setPrefs((currentPrefs) => ({ ...currentPrefs, hideToc: next }));
+      return next;
+    });
+  }, []);
+  (0, import_react.useEffect)(() => {
+    const onKeyDown = (event) => {
+      const target = event.target;
+      if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        jump(event.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "[") {
+        event.preventDefault();
+        toggleToc();
+      } else if (event.key === "]") {
+        event.preventDefault();
+        setInfoOpen((value) => !value);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [jump, toggleToc]);
+  (0, import_react.useEffect)(() => {
+    if (!settingsOpen) return;
+    const onPointerDown = (event) => {
+      if (!settingsRef.current?.contains(event.target)) setSettingsOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setSettingsOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [settingsOpen]);
+  (0, import_react.useEffect)(() => {
+    if (contentPhase !== "ready" || current < 0 || !chapters[current]) return;
+    const pending = pendingRestoreRef.current;
+    if (!pending || pending.path !== chapters[current].path) return;
+    let secondFrame = 0;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => {
+        const el = readerScrollRef.current;
+        if (!el || pendingRestoreRef.current !== pending) return;
+        const max = Math.max(0, el.scrollHeight - el.clientHeight);
+        const top = max > 0 ? Math.min(max, Math.max(0, pending.ratio * max)) : Math.max(0, pending.top);
+        el.scrollTop = top;
+        latestPositionRef.current = { path: pending.path, top, ratio: max > 0 ? top / max : 0 };
+        setScrollPct(Math.round(latestPositionRef.current.ratio * 100));
+        pendingRestoreRef.current = null;
+      });
+    });
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      if (secondFrame) cancelAnimationFrame(secondFrame);
+    };
+  }, [chapters, content, contentPhase, current]);
+  (0, import_react.useEffect)(() => () => {
+    window.clearTimeout(saveTimerRef.current);
+    const latest = latestPositionRef.current;
+    if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio);
+  }, [book?.name]);
+  const handleReaderScroll = (event) => {
+    const el = event.currentTarget;
+    const max = Math.max(0, el.scrollHeight - el.clientHeight);
+    const ratio = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0;
+    const next = Math.round(ratio * 100);
+    setScrollPct((previous) => previous === next ? previous : next);
+    const chapter2 = chapters[current];
+    if (!book || !chapter2) return;
+    const top = el.scrollTop;
+    latestPositionRef.current = { path: chapter2.path, top, ratio };
+    window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      saveBookReadingProgress(book.name, chapter2.path, top, ratio);
+    }, 180);
   };
-  if (!book) return (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5148\u5728\u4E0A\u65B9\u586B\u4E66\u540D\uFF0C\u6216\u5230\u4E66\u67B6\u70B9\u9009\u4E00\u672C\u4E66\uFF08\u9605\u8BFB\u7A97\u6309 \u5B9A\u7A3F/ \u76EE\u5F55\u751F\u6210\uFF09\u3002" });
-  if (err) return (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err });
-  if (!chapters) return (0, import_jsx_runtime.jsx)("div", { children: "\u52A0\u8F7D\u4E2D\u2026" });
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 10 }, children: [
-    (0, import_jsx_runtime.jsx)("div", { style: { width: 220, flex: "none", display: "flex", flexDirection: "column", gap: 2, maxHeight: 520, overflowY: "auto" }, children: chapters.length === 0 ? (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5B9A\u7A3F\u76EE\u5F55\u4E3A\u7A7A\u2014\u2014\u9605\u8BFB\u7A97\u6309 \u5B9A\u7A3F/ \u76EE\u5F55\u751F\u6210\uFF0C\u5148\u5728\u6587\u5B66\u4F1A\u8BDD\u91CC wenxue_final_write \u5165\u5E93\u3002" }) : chapters.map((c, idx) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "4px 6px", background: cur === idx ? "var(--dsw-alias-state-business-primary)" : "transparent", color: cur === idx ? "var(--dsw-alias-label-primary-inverted)" : "inherit" }, onClick: () => open(idx), children: (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12 }, children: `${c.number > 0 ? c.number + ". " : ""}${c.title}\uFF08${c.words}\uFF09` }) }, c.path)) }),
-    (0, import_jsx_runtime.jsxs)("div", { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }, children: [
-      cur !== null && chapters[cur] ? (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 15, fontWeight: 650 }, children: chapters[cur].title }) : null,
-      content ? (0, import_jsx_runtime.jsx)("pre", { style: { margin: 0, fontSize: 13.5, whiteSpace: "pre-wrap", lineHeight: 1.8, fontFamily: "inherit", maxHeight: 480, overflowY: "auto" }, children: content }) : (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u5DE6\u4FA7\u9009\u4E00\u7AE0\u5F00\u59CB\u9605\u8BFB\u3002" }),
-      cur !== null && (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => open(cur - 1), children: "\u4E0A\u4E00\u7AE0" }),
-        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => open(cur + 1), children: "\u4E0B\u4E00\u7AE0" })
+  const jumpToHeading = (index) => {
+    const headings2 = paperRef.current?.querySelectorAll(".wxl-prose h2, .wxl-prose h3, .wxl-prose h4");
+    headings2?.[index]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  if (!book) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u5148\u9009\u62E9\u4E00\u90E8\u4F5C\u54C1", copy: "\u4ECE\u4E66\u67B6\u6253\u5F00\u4E00\u672C\u4E66\uFF0C\u6216\u5728\u9876\u90E8\u9009\u62E9\u4F5C\u54C1\u540E\u8FDB\u5165\u9605\u8BFB\u5BA4\u3002" });
+  const filtered = chapters.filter((chapter2) => {
+    const needle = query.trim().toLowerCase();
+    return !needle || `${chapter2.number} ${chapter2.title} ${chapter2.name}`.toLowerCase().includes(needle);
+  });
+  const chapter = current >= 0 ? chapters[current] : null;
+  const headings = markdownHeadingList(stripLeadingMarkdownTitle(content));
+  const bookProgress = chapters.length === 0 ? 0 : Math.round((Math.max(0, current) + (chapter ? 1 : 0)) / chapters.length * 100);
+  const fontLabel = READING_FONTS.find((font) => font.key === prefs.fontKey)?.label || READING_FONTS[0].label;
+  const workspaceClass = `wxl-read-workspace${tocCollapsed ? " is-toc-collapsed" : ""}${!infoOpen ? " is-info-collapsed" : ""}${focusMode ? " is-focus" : ""}`;
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: workspaceClass, "data-reading-surface": prefs.background, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "wxl-chapter-rail", "aria-label": "\u5B9A\u7A3F\u7AE0\u8282\u76EE\u5F55", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-pane-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-pane-title", children: "\u5B9A\u7A3F\u76EE\u5F55" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-count", children: [
+          filtered.length,
+          " / ",
+          chapters.length
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-tools", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        import_dsh_client_ui_primitives.Input,
+        {
+          className: "wxl-search",
+          value: query,
+          onChange: (event) => setQuery(event.target.value),
+          placeholder: "\u7B5B\u9009\u7AE0\u8282",
+          "aria-label": "\u7B5B\u9009\u7AE0\u8282",
+          icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 13 })
+        }
+      ) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-scroll", children: [
+        phase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 10 }),
+        phase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorState, { title: "\u7AE0\u8282\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry: () => void load() }),
+        phase === "ready" && chapters.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u8FD8\u6CA1\u6709\u5B9A\u7A3F", copy: "\u628A\u53D1\u5E03\u7A3F\u653E\u8FDB\u201C\u5B9A\u7A3F\u201D\u76EE\u5F55\uFF0C\u6216\u8BA9\u6587\u5B66\u4F1A\u8BDD\u7528 wenxue_final_write \u5165\u5E93\u3002" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-chapter-list", children: filtered.map((row) => {
+          const index = chapters.indexOf(row);
+          return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: `wxl-list-button${index === current ? " is-active" : ""}`,
+              onClick: () => void openChapter(index),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-list-index", children: row.number > 0 ? String(row.number).padStart(2, "0") : "\u2014" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-list-copy", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-list-title", children: row.title || row.name }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-list-meta", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatWords(row.words) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                      "\u7EA6 ",
+                      readingMinutes(row.words),
+                      " \u5206\u949F"
+                    ] })
+                  ] })
+                ] })
+              ]
+            },
+            row.path
+          );
+        }) })
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-reader", "aria-label": "\u9605\u8BFB\u6B63\u6587", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-reader-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            className: `wxl-reader-tool${tocCollapsed ? "" : " is-active"}`,
+            type: "button",
+            onClick: toggleToc,
+            "aria-label": tocCollapsed ? "\u663E\u793A\u76EE\u5F55" : "\u9690\u85CF\u76EE\u5F55",
+            "aria-pressed": !tocCollapsed,
+            title: tocCollapsed ? "\u663E\u793A\u76EE\u5F55\uFF08\u5FEB\u6377\u952E [\uFF09" : "\u9690\u85CF\u76EE\u5F55\uFF08\u5FEB\u6377\u952E [\uFF09",
+            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconFolderOpenOutlineRegular, { size: 13 })
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "wxl-reader-tool", type: "button", onClick: () => jump(-1), disabled: current <= 0, "aria-label": "\u4E0A\u4E00\u7AE0", title: "\u4E0A\u4E00\u7AE0 Alt+\u2190", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronRightOutlineRegular, { size: 13, style: { transform: "rotate(180deg)" } }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-reader-head-copy", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: book.name }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: chapter ? `${chapter.title || chapter.name} \xB7 ${current + 1} / ${chapters.length}` : "\u9009\u62E9\u7AE0\u8282\u5F00\u59CB\u9605\u8BFB" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-read-settings", ref: settingsRef, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "button",
+            {
+              className: `wxl-reader-tool${settingsOpen ? " is-active" : ""}`,
+              type: "button",
+              onClick: () => setSettingsOpen((value) => !value),
+              "aria-label": "\u9605\u8BFB\u8BBE\u7F6E",
+              "aria-expanded": settingsOpen,
+              title: "\u5B57\u4F53\u3001\u5B57\u53F7\u3001\u884C\u8DDD\u3001\u7248\u5FC3\u548C\u80CC\u666F",
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-reader-aa", children: "Aa" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: prefs.fontSize })
+              ]
+            }
+          ),
+          settingsOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-read-settings-panel", role: "dialog", "aria-label": "\u9605\u8BFB\u8BBE\u7F6E", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-read-settings-title", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u9605\u8BFB\u8BBE\u7F6E" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u81EA\u52A8\u4FDD\u5B58" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "wxl-read-setting-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5B57\u4F53" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                "select",
+                {
+                  className: "wxl-select",
+                  value: prefs.fontKey,
+                  onChange: (event) => setPrefs((value) => ({ ...value, fontKey: event.target.value })),
+                  "aria-label": "\u6B63\u6587\u5B57\u4F53",
+                  children: READING_FONTS.map((font) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: font.key, children: font.label }, font.key))
+                }
+              )
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-read-setting-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u80CC\u666F" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-read-surfaces", role: "radiogroup", "aria-label": "\u9605\u8BFB\u80CC\u666F", children: READING_BACKGROUNDS.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  role: "radio",
+                  "aria-checked": prefs.background === item.key,
+                  className: `wxl-read-surface is-${item.key}`,
+                  onClick: () => setPrefs((value) => ({ ...value, background: item.key })),
+                  title: item.label,
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" }),
+                    item.label
+                  ]
+                },
+                item.key
+              )) })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "wxl-read-setting-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5B57\u53F7" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("output", { children: [
+                prefs.fontSize,
+                "px"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                "input",
+                {
+                  type: "range",
+                  min: READING_SIZE_MIN,
+                  max: READING_SIZE_MAX,
+                  step: "1",
+                  value: prefs.fontSize,
+                  onChange: (event) => setPrefs((value) => ({ ...value, fontSize: clampNumber(event.target.value, READING_SIZE_MIN, READING_SIZE_MAX, value.fontSize) })),
+                  "aria-label": "\u6B63\u6587\u5B57\u53F7"
+                }
+              )
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "wxl-read-setting-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u884C\u8DDD" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("output", { children: prefs.lineHeight.toFixed(2) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                "input",
+                {
+                  type: "range",
+                  min: READING_LEADING_MIN,
+                  max: READING_LEADING_MAX,
+                  step: "0.02",
+                  value: prefs.lineHeight,
+                  onChange: (event) => setPrefs((value) => ({ ...value, lineHeight: clampNumber(event.target.value, READING_LEADING_MIN, READING_LEADING_MAX, value.lineHeight, 0.02) })),
+                  "aria-label": "\u6B63\u6587\u884C\u8DDD"
+                }
+              )
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "wxl-read-setting-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7248\u5FC3" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("output", { children: [
+                prefs.lineWidth,
+                "em"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                "input",
+                {
+                  type: "range",
+                  min: READING_MEASURE_MIN,
+                  max: READING_MEASURE_MAX,
+                  step: "1",
+                  value: prefs.lineWidth,
+                  onChange: (event) => setPrefs((value) => ({ ...value, lineWidth: clampNumber(event.target.value, READING_MEASURE_MIN, READING_MEASURE_MAX, value.lineWidth) })),
+                  "aria-label": "\u6B63\u6587\u7248\u5FC3\u5BBD\u5EA6"
+                }
+              )
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "wxl-read-settings-hint", children: "Alt + \u2190/\u2192 \u7FFB\u7AE0\uFF0C[ \u6536\u653E\u76EE\u5F55\uFF0C] \u6536\u653E\u9605\u8BFB\u4FE1\u606F\u3002" })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            className: `wxl-reader-tool${infoOpen ? " is-active" : ""}`,
+            type: "button",
+            onClick: () => setInfoOpen((value) => !value),
+            "aria-label": infoOpen ? "\u9690\u85CF\u9605\u8BFB\u4FE1\u606F" : "\u663E\u793A\u9605\u8BFB\u4FE1\u606F",
+            "aria-pressed": infoOpen,
+            title: "\u7AE0\u5185\u5BFC\u822A\u4E0E\u9605\u8BFB\u4FE1\u606F ]",
+            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconEyeOutlineRegular, { size: 13 })
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            className: `wxl-reader-tool${focusMode ? " is-active" : ""}`,
+            type: "button",
+            onClick: () => setFocusMode((value) => !value),
+            "aria-label": focusMode ? "\u9000\u51FA\u4E13\u6CE8\u9605\u8BFB" : "\u4E13\u6CE8\u9605\u8BFB",
+            "aria-pressed": focusMode,
+            title: focusMode ? "\u9000\u51FA\u4E13\u6CE8\u9605\u8BFB" : "\u4E13\u6CE8\u9605\u8BFB",
+            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconFullscreenOutlineRegular, { size: 13 })
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "wxl-reader-tool", type: "button", onClick: () => jump(1), disabled: current < 0 || current >= chapters.length - 1, "aria-label": "\u4E0B\u4E00\u7AE0", title: "\u4E0B\u4E00\u7AE0 Alt+\u2192", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronRightOutlineRegular, { size: 13 }) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        "div",
+        {
+          className: "wxl-read-progress",
+          role: "progressbar",
+          "aria-label": "\u672C\u7AE0\u9605\u8BFB\u8FDB\u5EA6",
+          "aria-valuemin": 0,
+          "aria-valuemax": 100,
+          "aria-valuenow": scrollPct,
+          children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: `${scrollPct}%` } })
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-reader-scroll", ref: readerScrollRef, onScroll: handleReaderScroll, children: [
+        contentPhase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 14 }),
+        contentPhase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorState, { title: "\u6B63\u6587\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry: () => void openChapter(current) }),
+        !chapter && contentPhase === "idle" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u9009\u62E9\u4E00\u7AE0\u5F00\u59CB\u9605\u8BFB", copy: "\u9605\u8BFB\u5BA4\u53EA\u663E\u793A\u201C\u5B9A\u7A3F\u201D\u76EE\u5F55\u4E2D\u7684\u53D1\u5E03\u7248\u672C\uFF0C\u4E0D\u6DF7\u5165\u8349\u7A3F\u3002" }),
+        chapter && contentPhase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "article",
+          {
+            className: "wxl-paper",
+            ref: paperRef,
+            style: {
+              "--wxl-reading-measure": `${prefs.lineWidth}em`,
+              "--wxl-reading-font": readingFontStack(prefs.fontKey)
+            },
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-paper-kicker", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: chapter.number > 0 ? `\u7B2C ${chapter.number} \u7AE0` : "\u7AE0\u8282" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatWords(chapter.words) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  "\u7EA6 ",
+                  readingMinutes(chapter.words),
+                  " \u5206\u949F"
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: chapter.title || chapter.name }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-prose", style: { "--wxl-reader-size": `${prefs.fontSize}px`, "--wxl-reader-leading": prefs.lineHeight }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.MarkdownText, { text: stripLeadingMarkdownTitle(content), labels: WENXUE_MARKDOWN_LABELS }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-reader-foot", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "wxl-read-nav", disabled: current <= 0, onClick: () => void openChapter(current - 1), children: current > 0 ? `\u4E0A\u4E00\u7AE0\uFF1A${chapters[current - 1].title}` : "\u5DF2\u662F\u7B2C\u4E00\u7AE0" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "wxl-read-nav", disabled: current < 0 || current >= chapters.length - 1, onClick: () => void openChapter(current + 1), children: current < chapters.length - 1 ? `\u4E0B\u4E00\u7AE0\uFF1A${chapters[current + 1].title}` : "\u5DF2\u662F\u6700\u540E\u4E00\u7AE0" })
+              ] })
+            ]
+          }
+        )
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "wxl-read-aside", "aria-label": "\u9605\u8BFB\u4FE1\u606F", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-pane-head", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-pane-title", children: "\u9605\u8BFB\u4FE1\u606F" }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-aside-body", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-aside-card", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u4F5C\u54C1\u8FDB\u5EA6" }),
+          [
+            ["\u7AE0\u8282", formatNumber(book.chapters)],
+            ["\u5B9A\u7A3F", formatNumber(book.finals)],
+            ["\u6B63\u6587", formatWords(book.words)],
+            ["\u89D2\u8272\u5361", formatNumber(book.characters)]
+          ].map(([label, value]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-aside-row", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: label }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: value })
+          ] }, label))
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-aside-card", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u5F53\u524D\u7AE0\u8282" }),
+          chapter ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-aside-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7AE0\u5E8F" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+                current + 1,
+                "/",
+                chapters.length
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-aside-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5B57\u6570" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: formatNumber(chapter.words) })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-aside-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u9884\u8BA1" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+                readingMinutes(chapter.words),
+                " \u5206"
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-aside-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7AE0\u5185" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+                scrollPct,
+                "%"
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-aside-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5168\u4E66" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+                bookProgress,
+                "%"
+              ] })
+            ] })
+          ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "wxl-aside-note", children: "\u4ECE\u76EE\u5F55\u9009\u62E9\u4E00\u7AE0\u3002" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-aside-card", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u7AE0\u5185\u5BFC\u822A" }),
+          headings.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-read-outline", children: headings.map((heading, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "button",
+            {
+              type: "button",
+              style: { "--wxl-outline-level": heading.level - 1 },
+              onClick: () => jumpToHeading(index),
+              title: heading.title,
+              children: heading.title
+            },
+            `${heading.title}:${index}`
+          )) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "wxl-aside-note", children: "\u672C\u7AE0\u6CA1\u6709\u5C0F\u6807\u9898\uFF0C\u6B63\u6587\u8FDE\u7EED\u9605\u8BFB\u3002" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-aside-card", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u5F53\u524D\u6392\u7248" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "wxl-aside-note", children: [
+            fontLabel,
+            " \xB7 ",
+            prefs.fontSize,
+            "px \xB7 \u884C\u8DDD ",
+            prefs.lineHeight.toFixed(2),
+            " \xB7 \u7248\u5FC3 ",
+            prefs.lineWidth,
+            "em"
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-aside-card", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u8BF4\u660E" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "wxl-aside-note", children: "\u9605\u8BFB\u5BA4\u53EA\u6536\u201C\u5B9A\u7A3F\u201D\u76EE\u5F55\u3002\u8349\u7A3F\u3001\u89D2\u8272\u548C\u8BBE\u5B9A\u4ECD\u5728\u5404\u81EA\u5DE5\u4F5C\u9762\u4E2D\u7EF4\u62A4\u3002" })
+        ] })
       ] })
     ] })
   ] });
 }
-function LogTab() {
-  const [entries, setEntries] = (0, import_react.useState)([]);
-  const [err, setErr] = (0, import_react.useState)("");
-  const load = () => api("/logs?limit=150").then((j) => {
-    setEntries(j.entries || []);
-    setErr("");
-  }).catch((e) => setErr(String(e)));
+function CharacterPortrait({
+  mode,
+  id,
+  name,
+  book,
+  characterPath,
+  profile,
+  canSave
+}) {
+  const [src, setSrc] = (0, import_react.useState)("");
+  const [generated, setGenerated] = (0, import_react.useState)(false);
+  const [generating, setGenerating] = (0, import_react.useState)(false);
+  const [saving, setSaving] = (0, import_react.useState)(false);
+  const [savedPath, setSavedPath] = (0, import_react.useState)("");
+  const [error, setError] = (0, import_react.useState)("");
+  const abortRef = (0, import_react.useRef)(null);
   (0, import_react.useEffect)(() => {
-    load();
-  }, []);
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-    (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-      (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)", flex: 1 }, children: "\u65C1\u8F66\u8C03\u7528\u65E5\u5FD7\uFF08MCP + HTTP \u9762\uFF0C\u65B0\u2192\u65E7\uFF09" }),
-      (0, import_jsx_runtime.jsx)(Btn, { onClick: () => load(), children: "\u5237\u65B0" })
+    let alive = true;
+    abortRef.current?.abort();
+    setGenerating(false);
+    setSrc("");
+    setGenerated(false);
+    setSavedPath("");
+    setError("");
+    if (!name) return () => {
+      alive = false;
+    };
+    if (mode === "library" && id) {
+      api(`/portrait?id=${encodeURIComponent(id)}`).then((payload) => {
+        if (alive) setSrc(payload.url || "");
+      }).catch(() => {
+        if (alive) setSrc("");
+      });
+    } else if (mode === "book" && book && characterPath) {
+      const params = new URLSearchParams({ book, character: characterPath });
+      api(`/book-portrait?${params.toString()}`).then((payload) => {
+        if (!alive) return;
+        setSrc(payload.url || "");
+        setSavedPath(payload.path || "");
+      }).catch(() => {
+        if (alive) setSrc("");
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [mode, id, book, characterPath, name]);
+  (0, import_react.useEffect)(() => () => abortRef.current?.abort(), []);
+  const generate = async () => {
+    const controller = new AbortController();
+    abortRef.current?.abort();
+    abortRef.current = controller;
+    setGenerating(true);
+    setError("");
+    try {
+      const payload = await api("/portrait/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          source: mode,
+          id: id || "",
+          book: book || "",
+          characterPath: characterPath || "",
+          profile
+        }),
+        signal: controller.signal
+      });
+      setSrc(payload.url || "");
+      setGenerated(true);
+      setSavedPath("");
+    } catch (reason) {
+      if (reason?.name !== "AbortError") setError(messageOf(reason));
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setGenerating(false);
+      }
+    }
+  };
+  const save = async () => {
+    if (!src || !book || !characterPath) return;
+    setSaving(true);
+    setError("");
+    try {
+      const payload = await api("/book-portrait/save", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ book, characterPath, dataUrl: src })
+      });
+      setSavedPath(payload.path || "");
+      setGenerated(false);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-portrait-stack", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `wxl-portrait${generating ? " is-generating" : ""}`, children: [
+      src ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", { src, alt: `${name}\u7684\u7ACB\u7ED8` }) : initials(name),
+      generating && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-portrait-loading", role: "status", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSparkleRegular, { size: 17 }),
+        "\u751F\u6210\u4E2D"
+      ] })
     ] }),
-    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 2, maxHeight: 420, overflowY: "auto", fontSize: 11, fontFamily: "monospace" }, children: entries.map((e, i) => (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, borderTop: "1px solid var(--dsw-alias-border-l2)", paddingTop: 2 }, children: [
-      (0, import_jsx_runtime.jsx)("span", { style: { flex: "none", color: "var(--dsw-alias-label-tertiary)" }, children: (e.ts || "").slice(5, 22) }),
-      (0, import_jsx_runtime.jsx)("span", { style: { flex: "none", width: 34, color: e.ok ? "var(--dsw-alias-label-tertiary)" : "var(--dsw-state-danger)" }, children: e.ok ? "\u2713" : "\u2717" }),
-      (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `${e.transport} ${e.tool}${e.action ? " \xB7 " + e.action : ""}` }),
-      (0, import_jsx_runtime.jsx)("span", { style: { flex: "none", width: 56, textAlign: "right", color: "var(--dsw-alias-label-tertiary)" }, children: e.durMs + "ms" }),
-      (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--dsw-state-danger)" }, children: e.err || "" })
-    ] }, i)) }),
-    entries.length === 0 && (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u6682\u65E0\u8BB0\u5F55\u3002" }),
-    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-portrait-tools", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+        "button",
+        {
+          type: "button",
+          className: "wxl-portrait-button is-primary",
+          disabled: generating || saving,
+          onClick: () => void generate(),
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSparkleRegular, { size: 11 }),
+            generating ? "\u751F\u6210\u4E2D" : "AI \u751F\u6210\u5267\u7167"
+          ]
+        }
+      ),
+      generating && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "wxl-portrait-button", onClick: () => abortRef.current?.abort(), children: "\u53D6\u6D88" }),
+      !generating && generated && canSave && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "wxl-portrait-button", disabled: saving, onClick: () => void save(), children: saving ? "\u4FDD\u5B58\u4E2D" : "\u4FDD\u5B58\u5230\u672C\u4E66" })
+    ] }),
+    generating && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-portrait-note", children: "\u672C\u5730\u6A21\u578B\u901A\u5E38\u9700\u8981 15\u201340 \u79D2" }),
+    !generating && generated && !canSave && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-portrait-note", children: "\u53EA\u8BFB\u9884\u89C8\uFF0C\u4E0D\u5199\u56DE\u5171\u7528\u89D2\u8272\u5E93" }),
+    !generating && savedPath && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-portrait-note", title: savedPath, children: [
+      "\u5DF2\u4FDD\u5B58 \xB7 ",
+      savedPath.split("/").pop()
+    ] }),
+    error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-portrait-error", role: "alert", children: error })
+  ] });
+}
+function SharedCharacterDetail({ item, phase, error, onRetry }) {
+  if (phase === "loading") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 12 });
+  if (phase === "failed") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorState, { title: "\u89D2\u8272\u8BE6\u60C5\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry });
+  if (!item) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u9009\u62E9\u4E00\u4E2A\u89D2\u8272", copy: "\u4ECE\u5DE6\u4FA7\u89D2\u8272\u7D22\u5F15\u9009\u62E9\u89D2\u8272\uFF0C\u67E5\u770B\u6863\u6848\u3001\u5173\u7CFB\u4E0E\u53F0\u8BCD\u6837\u4F8B\u3002" });
+  const sections = [
+    ["\u80CC\u666F", item.background],
+    ["\u6027\u683C", item.personality],
+    ["\u5916\u8C8C", item.appearance],
+    ["\u4F53\u578B", item.figure],
+    ["\u52A8\u673A", item.motivation],
+    ["\u4EBA\u7269\u5F27\u7EBF", item.arc],
+    ["\u5F53\u524D\u72B6\u6001", statusLabel(item.status)],
+    ["\u5907\u6CE8", item.notes]
+  ].filter(([, value]) => String(value || "").trim());
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-character-detail", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-character-hero", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        CharacterPortrait,
+        {
+          mode: "library",
+          id: item.id,
+          name: item.name,
+          profile: {
+            name: item.name,
+            gender: item.gender,
+            age: item.age,
+            appearance: item.appearance,
+            figure: item.figure,
+            personality: item.personality,
+            tags: item.tags
+          },
+          canSave: false
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-character-main", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-feature-kicker", children: [
+          "CHARACTER DOSSIER \xB7 ",
+          kindLabel(item.kind)
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: item.name }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-document-meta", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: roleLabel(item.roleType) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: item.gender || "\u6027\u522B\u672A\u8BB0" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: item.age || "\u5E74\u9F84\u672A\u8BB0" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: statusLabel(item.status) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-tag-row", children: (item.tags || []).map((tag) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-tag", children: tag }, tag)) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "wxl-summary", children: item.background || item.personality || "\u8FD9\u4EFD\u89D2\u8272\u6863\u6848\u8FD8\u6CA1\u6709\u6458\u8981\u3002" })
+      ] })
+    ] }),
+    sections.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-character-sections", children: sections.map(([label, value]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-character-section", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: label }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: value })
+    ] }, label)) }),
+    item.dialogueSamples && item.dialogueSamples.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-character-section", style: { marginTop: 8 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u53F0\u8BCD\u6837\u4F8B" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: item.dialogueSamples.map((line) => `\u201C${line}\u201D`).join("\n") })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-readonly", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconCheckCircleOutlineRegular, { size: 13 }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Gaea \u89D2\u8272\u5E93\u5728 V5 \u53EA\u8BFB\u3002\u5199\u5165\u4ECD\u7531 V4 \u89D2\u8272\u9762\u677F\u7EF4\u62A4\uFF1B\u672C\u4E66\u89D2\u8272\u5361\u8D70\u6587\u5B66\u4F1A\u8BDD\u7684 wenxue_character_* \u5DE5\u5177\u3002" })
+    ] })
+  ] });
+}
+function RelationshipGraphOverlay({
+  bookName,
+  character,
+  onClose,
+  onOpenCharacter
+}) {
+  const [nodes, setNodes] = (0, import_react.useState)([]);
+  const [edges, setEdges] = (0, import_react.useState)([]);
+  const [phase, setPhase] = (0, import_react.useState)("loading");
+  const [error, setError] = (0, import_react.useState)("");
+  const load = (0, import_react.useCallback)(async () => {
+    setPhase("loading");
+    setError("");
+    try {
+      const params = new URLSearchParams({ book: bookName, path: character.path });
+      const payload = await api(`/book-relationship-graph?${params.toString()}`);
+      setNodes(payload.nodes || []);
+      setEdges(payload.edges || []);
+      setPhase("ready");
+    } catch (reason) {
+      setError(messageOf(reason));
+      setPhase("failed");
+    }
+  }, [bookName, character.path]);
+  (0, import_react.useEffect)(() => {
+    void load();
+  }, [load]);
+  (0, import_react.useEffect)(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+  const layout = (0, import_react.useMemo)(() => {
+    const center = nodes.find((node) => node.center) || nodes[0];
+    const related = nodes.filter((node) => node.path !== center?.path);
+    const positions = /* @__PURE__ */ new Map();
+    if (center) positions.set(center.path, { x: 450, y: 280 });
+    if (related.length > 0) {
+      if (related.length === 2) {
+        const angles = [-Math.PI * 2 / 3, Math.PI / 6];
+        angles.forEach((angle, index) => {
+          positions.set(related[index].path, {
+            x: 450 + Math.cos(angle) * 205,
+            y: 280 + Math.sin(angle) * (205 * 0.82)
+          });
+        });
+      } else {
+        const rings = related.length <= 8 ? [{ count: related.length, radius: 205, offset: -Math.PI / 2 }] : [
+          { count: Math.min(5, related.length), radius: 132, offset: -Math.PI / 2 },
+          { count: related.length - Math.min(5, related.length), radius: 228, offset: -Math.PI / 2 + Math.PI / 12 }
+        ];
+        let index = 0;
+        for (const ring of rings) {
+          for (let i = 0; i < ring.count; i += 1) {
+            const angle = ring.offset + Math.PI * 2 * i / Math.max(1, ring.count);
+            positions.set(related[index].path, {
+              x: 450 + Math.cos(angle) * ring.radius,
+              y: 280 + Math.sin(angle) * (ring.radius * 0.82)
+            });
+            index += 1;
+          }
+        }
+      }
+    }
+    return { center, related, positions };
+  }, [nodes]);
+  const edgeLines = edges.flatMap((edge, index) => {
+    const source = layout.positions.get(edge.source);
+    const target = layout.positions.get(edge.target);
+    if (!source || !target) return [];
+    const direct = layout.center && (edge.source === layout.center.path || edge.target === layout.center.path);
+    return [{ ...edge, source, target, direct, key: `${edge.source}:${edge.target}:${index}` }];
+  });
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-relationship-overlay", role: "dialog", "aria-modal": "true", "aria-label": `${character.name}\u7684\u5173\u7CFB\u8C31`, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-relationship-sheet", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "wxl-relationship-head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconShareOutlineRegular, { size: 17 }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-relationship-head-copy", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+          "\u5173\u7CFB\u8C31 \xB7 ",
+          character.name
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: phase === "ready" ? `${layout.related.length} \u4E2A\u76F4\u63A5\u5173\u8054\u89D2\u8272` : "\u672C\u4E66\u89D2\u8272\u5173\u7CFB\u62D3\u6251" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "wxl-relationship-close", onClick: onClose, "aria-label": "\u5173\u95ED\u5173\u7CFB\u8C31", children: "\xD7" })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-relationship-body", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-relationship-canvas", children: [
+        phase === "ready" && nodes.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { className: "wxl-relationship-svg", viewBox: "0 0 900 560", preserveAspectRatio: "none", "aria-hidden": "true", children: edgeLines.map((edge) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "line",
+            {
+              className: `wxl-relationship-edge${edge.direct ? "" : " is-secondary"}`,
+              x1: edge.source.x,
+              y1: edge.source.y,
+              x2: edge.target.x,
+              y2: edge.target.y
+            },
+            edge.key
+          )) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-relationship-caption", children: "\u672C\u4E66\u89D2\u8272 \xB7 \u4E00\u8DF3\u5173\u7CFB" }),
+          nodes.map((node) => {
+            const point = layout.positions.get(node.path);
+            if (!point) return null;
+            return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: `wxl-relationship-node${node.center ? " is-center" : ""}${!node.center && layout.related.length > 8 ? " is-dense" : ""}`,
+                style: { left: `${point.x / 900 * 100}%`, top: `${point.y / 560 * 100}%` },
+                onClick: () => {
+                  if (!node.center) onOpenCharacter(node.path);
+                },
+                title: node.center ? `${node.name}\uFF0C\u5F53\u524D\u89D2\u8272` : `${node.name}${node.relation ? `\uFF1A${node.relation}` : ""}`,
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-relationship-node-name", children: node.name }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-relationship-node-meta", children: node.center ? "\u5F53\u524D\u89D2\u8272" : `\u5173\u7CFB ${node.degree}` })
+                ]
+              },
+              node.path
+            );
+          })
+        ] }),
+        phase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 7 }),
+        phase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorState, { title: "\u5173\u7CFB\u8C31\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry: () => void load() }),
+        phase === "ready" && nodes.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-relationship-empty", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconShareOutlineRegular, { size: 22 }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u8FD8\u6CA1\u6709\u53EF\u8FDE\u7EBF\u7684\u89D2\u8272" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u5728\u8FD9\u5F20\u89D2\u8272\u5361\u7684\u201C\u5173\u7CFB\u201D\u5C0F\u8282\u5199\u4E0B\u300C\u89D2\u8272\u540D\uFF1A\u5173\u7CFB\u8BF4\u660E\u300D\uFF0C\u5373\u53EF\u751F\u6210\u62D3\u6251\u56FE\u3002" })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "wxl-relationship-inspector", "aria-label": "\u5173\u7CFB\u8C31\u56FE\u4F8B", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u5173\u8054\u89D2\u8272" }),
+        phase === "ready" && layout.related.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-relationship-list", children: layout.related.map((node) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: "wxl-relationship-item",
+            onClick: () => onOpenCharacter(node.path),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+                node.name,
+                " \xB7 ",
+                node.degree,
+                " \u6761\u5173\u7CFB"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: node.relation || node.excerpt || "\u89D2\u8272\u5361\u4E4B\u95F4\u5DF2\u5EFA\u7ACB\u5173\u8054" })
+            ]
+          },
+          node.path
+        )) }),
+        phase === "ready" && layout.related.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "wxl-aside-note", children: "\u5F53\u524D\u89D2\u8272\u5361\u5C1A\u672A\u8BB0\u5F55\u6709\u540D\u79F0\u7684\u5173\u8054\u89D2\u8272\u3002" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u8FDE\u7EBF\u8BF4\u660E" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "wxl-aside-note", children: "\u5B9E\u7EBF\u4E3A\u5F53\u524D\u89D2\u8272\u7684\u76F4\u63A5\u5173\u8054\uFF0C\u865A\u7EBF\u4E3A\u5173\u8054\u89D2\u8272\u4E4B\u95F4\u7684\u8865\u5145\u5173\u7CFB\u3002\u70B9\u51FB\u4EFB\u4E00\u89D2\u8272\u53EF\u5207\u6362\u6863\u6848\u3002" })
+      ] })
+    ] })
+  ] }) });
+}
+function BookCharacterDetail({ book, item, content, phase, error, onRetry, onOpenRelationships }) {
+  const parsed = (0, import_react.useMemo)(
+    () => parseBookCharacter(content, item?.name || "\u89D2\u8272\u5361"),
+    [content, item?.path, item?.name]
+  );
+  const portraitProfile = (0, import_react.useMemo)(() => bookCharacterPortraitProfile(parsed), [parsed]);
+  const [expanded, setExpanded] = (0, import_react.useState)(/* @__PURE__ */ new Set());
+  (0, import_react.useEffect)(() => {
+    setExpanded(/* @__PURE__ */ new Set());
+  }, [item?.path, content]);
+  if (!item) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u9009\u62E9\u4E00\u4E2A\u672C\u4E66\u89D2\u8272", copy: "\u672C\u4E66\u89D2\u8272\u5361\u4F4D\u4E8E\u4E66\u76EE\u5F55\u7684\u201C\u89D2\u8272\u201D\u6587\u4EF6\u5939\u3002" });
+  if (phase === "loading") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 12 });
+  if (phase === "failed") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorState, { title: "\u89D2\u8272\u5361\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry });
+  const setting = parsed.sections.find((section) => section.title === "\u8BBE\u5B9A")?.lines[0];
+  const summary = parsed.intro || setting || "\u8FD9\u4EFD\u89D2\u8272\u6863\u6848\u8FD8\u6CA1\u6709\u6458\u8981\u3002";
+  const flip = (title) => {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(title)) next.delete(title);
+      else next.add(title);
+      return next;
+    });
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-character-detail", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-character-hero", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        CharacterPortrait,
+        {
+          mode: "book",
+          name: parsed.name || item.name,
+          book: book?.name,
+          characterPath: item.path,
+          profile: portraitProfile,
+          canSave: Boolean(book)
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-character-main", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-feature-kicker", children: "BOOK CHARACTER \xB7 \u672C\u4E66\u89D2\u8272" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: parsed.name || item.name }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-document-meta", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatWords(item.words) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatDate(item.modTime) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            parsed.sections.length,
+            " \u4E2A\u6863\u6848\u5C0F\u8282"
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "wxl-relationship-trigger", onClick: onOpenRelationships, "aria-haspopup": "dialog", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconShareOutlineRegular, { size: 12 }),
+          "\u5173\u7CFB\u8C31"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-tag-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-tag", children: "\u672C\u4E66\u89D2\u8272" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-tag neutral", children: "\u672C\u5730\u89D2\u8272\u5361" }),
+          parsed.sections.slice(0, 4).map((section) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-tag neutral", children: section.title }, section.title))
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "wxl-summary", children: cleanExcerpt(summary) })
+      ] })
+    ] }),
+    parsed.sections.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-character-sections", children: parsed.sections.map((section) => {
+      const open = expanded.has(section.title);
+      const textLength = section.lines.join("").length;
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-character-section", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: section.title }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: `wxl-character-section-copy${open ? " is-expanded" : ""}`, children: section.lines.length > 0 ? section.lines.map((line, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NarrativeInline, { text: line }) }, index)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u8FD9\u4E00\u8282\u5C1A\u672A\u586B\u5199\u3002" }) }),
+        textLength > 120 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "wxl-character-section-toggle", onClick: () => flip(section.title), children: open ? "\u6536\u8D77\u672C\u8282" : "\u5C55\u5F00\u672C\u8282" })
+      ] }, section.title);
+    }) })
+  ] });
+}
+function CharactersWorkspace({ book, refreshKey }) {
+  const [mode, setMode] = (0, import_react.useState)("library");
+  const [query, setQuery] = (0, import_react.useState)("");
+  const [kind, setKind] = (0, import_react.useState)("");
+  const [items, setItems] = (0, import_react.useState)([]);
+  const [total, setTotal] = (0, import_react.useState)(0);
+  const [phase, setPhase] = (0, import_react.useState)("loading");
+  const [error, setError] = (0, import_react.useState)("");
+  const [selectedId, setSelectedId] = (0, import_react.useState)("");
+  const [detail, setDetail] = (0, import_react.useState)(null);
+  const [detailPhase, setDetailPhase] = (0, import_react.useState)("idle");
+  const [detailNonce, setDetailNonce] = (0, import_react.useState)(0);
+  const [bookCards, setBookCards] = (0, import_react.useState)([]);
+  const [selectedPath, setSelectedPath] = (0, import_react.useState)("");
+  const [bookContent, setBookContent] = (0, import_react.useState)("");
+  const [bookPhase, setBookPhase] = (0, import_react.useState)("idle");
+  const [relationshipOpen, setRelationshipOpen] = (0, import_react.useState)(false);
+  const loadLibrary = (0, import_react.useCallback)(async () => {
+    setPhase("loading");
+    setError("");
+    try {
+      const params = new URLSearchParams({ query, kind, limit: "50", offset: "0" });
+      const payload = await api(`/characters?${params.toString()}`);
+      const rows = payload.characters || [];
+      setItems(rows);
+      setTotal(payload.total || rows.length);
+      setSelectedId((current) => rows.some((row) => row.id === current) ? current : rows[0]?.id || "");
+      setPhase("ready");
+    } catch (reason) {
+      setError(messageOf(reason));
+      setPhase("failed");
+    }
+  }, [query, kind]);
+  const loadBookCards = (0, import_react.useCallback)(async () => {
+    if (!book) {
+      setBookCards([]);
+      setPhase("idle");
+      return;
+    }
+    setPhase("loading");
+    setError("");
+    try {
+      const payload = await api(`/book-characters?book=${encodeURIComponent(book.name)}`);
+      const rows = payload.cards || [];
+      setBookCards(rows);
+      setSelectedPath((current) => rows.some((row) => row.path === current) ? current : rows[0]?.path || "");
+      setPhase("ready");
+    } catch (reason) {
+      setError(messageOf(reason));
+      setPhase("failed");
+    }
+  }, [book?.name]);
+  (0, import_react.useEffect)(() => {
+    if (mode === "library") {
+      const timer = window.setTimeout(() => void loadLibrary(), query.trim() ? 220 : 0);
+      return () => window.clearTimeout(timer);
+    }
+    void loadBookCards();
+  }, [mode, loadLibrary, loadBookCards, refreshKey]);
+  (0, import_react.useEffect)(() => {
+    if (mode !== "library" || !selectedId) {
+      setDetail(null);
+      setDetailPhase("idle");
+      return;
+    }
+    let alive = true;
+    setDetailPhase("loading");
+    api(`/character?id=${encodeURIComponent(selectedId)}`).then((payload) => {
+      if (!alive) return;
+      setDetail(payload.character);
+      setDetailPhase("ready");
+    }).catch((reason) => {
+      if (!alive) return;
+      setError(messageOf(reason));
+      setDetailPhase("failed");
+    });
+    return () => {
+      alive = false;
+    };
+  }, [mode, selectedId, detailNonce]);
+  const openBookCard = async (row) => {
+    if (!book) return;
+    setSelectedPath(row.path);
+    setBookPhase("loading");
+    setError("");
+    try {
+      const payload = await api(`/book-character?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(row.path)}`);
+      setBookContent(payload.content || "");
+      setBookPhase("ready");
+    } catch (reason) {
+      setError(messageOf(reason));
+      setBookPhase("failed");
+    }
+  };
+  (0, import_react.useEffect)(() => {
+    if (mode === "book" && selectedPath) {
+      const row = bookCards.find((item) => item.path === selectedPath);
+      if (row) void openBookCard(row);
+    }
+  }, [mode, selectedPath, bookCards.length]);
+  (0, import_react.useEffect)(() => {
+    setRelationshipOpen(false);
+  }, [mode, selectedPath]);
+  const activeBookCard = bookCards.find((item) => item.path === selectedPath) || null;
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-character-workspace", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "wxl-list-pane", "aria-label": mode === "library" ? "Gaea \u89D2\u8272\u5E93\u7D22\u5F15" : "\u672C\u4E66\u89D2\u8272\u5361\u7D22\u5F15", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-pane-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-pane-title", children: mode === "library" ? "Gaea \u89D2\u8272\u5E93" : "\u672C\u4E66\u89D2\u8272\u5361" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-count", children: mode === "library" ? total : bookCards.length })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-mode-tabs", role: "tablist", "aria-label": "\u89D2\u8272\u6765\u6E90", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", role: "tab", className: "wxl-mode-tab", "aria-selected": mode === "library", onClick: () => setMode("library"), children: "\u5171\u7528\u89D2\u8272\u5E93" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", role: "tab", className: "wxl-mode-tab", "aria-selected": mode === "book", onClick: () => setMode("book"), children: "\u672C\u4E66\u89D2\u8272" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-tools", children: mode === "library" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          import_dsh_client_ui_primitives.Input,
+          {
+            className: "wxl-search",
+            value: query,
+            onChange: (event) => setQuery(event.target.value),
+            placeholder: "\u641C\u7D22\u540D\u79F0\u3001\u6807\u7B7E\u3001\u6027\u683C",
+            "aria-label": "\u641C\u7D22\u89D2\u8272\u5E93",
+            icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 13 })
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { marginTop: 6 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: "wxl-select", value: kind, onChange: (event) => setKind(event.target.value), "aria-label": "\u89D2\u8272\u7C7B\u578B", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u5168\u90E8\u7C7B\u578B" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "assistant", children: "\u52A9\u624B" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "custom", children: "\u81EA\u5EFA" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "builtin", children: "\u5185\u7F6E" })
+        ] }) })
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-count", children: book ? `\u300A${book.name}\u300B` : "\u5148\u9009\u62E9\u4F5C\u54C1" }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-scroll", children: [
+        phase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 10 }),
+        phase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorState, { title: "\u89D2\u8272\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry: () => mode === "library" ? void loadLibrary() : void loadBookCards() }),
+        mode === "library" && phase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-character-list", children: items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: `wxl-list-button${selectedId === item.id ? " is-active" : ""}`,
+            onClick: () => setSelectedId(item.id),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-list-index", children: initials(item.name) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-list-copy", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-list-title", children: item.name }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-list-meta", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: kindLabel(item.kind) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: roleLabel(item.roleType) }),
+                  item.gender && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: item.gender })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-list-excerpt", children: item.personality || item.background || "\u5C1A\u672A\u586B\u5199\u89D2\u8272\u6458\u8981" })
+              ] })
+            ]
+          },
+          item.id
+        )) }),
+        mode === "book" && !book && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u5148\u9009\u62E9\u4F5C\u54C1", copy: "\u4ECE\u4E66\u67B6\u9009\u62E9\u4E00\u672C\u4E66\u540E\uFF0C\u8FD9\u91CC\u4F1A\u663E\u793A\u4E66\u76EE\u5F55\u201C\u89D2\u8272\u201D\u4E2D\u7684\u89D2\u8272\u5361\u3002" }),
+        mode === "book" && book && phase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-character-list", children: bookCards.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: `wxl-list-button${selectedPath === item.path ? " is-active" : ""}`,
+            onClick: () => void openBookCard(item),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-list-index", children: initials(item.name) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-list-copy", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-list-title", children: item.name }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-list-meta", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatWords(item.words) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatDate(item.modTime) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-list-excerpt", children: cleanExcerpt(item.excerpt) || "\u6682\u65E0\u6458\u8981" })
+              ] })
+            ]
+          },
+          item.path
+        )) }),
+        mode === "book" && book && phase === "ready" && bookCards.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u672C\u4E66\u8FD8\u6CA1\u6709\u89D2\u8272\u5361", copy: "\u8BA9\u6587\u5B66\u4F1A\u8BDD\u7528 wenxue_character_write \u5199\u5361\uFF0C\u6216\u7528 wenxue_character_import \u4ECE\u5171\u7528\u5E93\u5BFC\u5165\u3002" })
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-detail-pane", "aria-label": "\u89D2\u8272\u8BE6\u60C5", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-pane-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-pane-title", children: mode === "library" ? "\u89D2\u8272\u6863\u6848" : activeBookCard?.name || "\u89D2\u8272\u5361" }),
+        mode === "library" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-count", children: "\u53EA\u8BFB" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-scroll", children: mode === "library" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SharedCharacterDetail, { item: detail, phase: detailPhase, error, onRetry: () => setDetailNonce((value) => value + 1) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        BookCharacterDetail,
+        {
+          book,
+          item: activeBookCard,
+          content: bookContent,
+          phase: bookPhase,
+          error,
+          onRetry: () => activeBookCard && void openBookCard(activeBookCard),
+          onOpenRelationships: () => setRelationshipOpen(true)
+        }
+      ) }),
+      mode === "book" && relationshipOpen && book && activeBookCard && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        RelationshipGraphOverlay,
+        {
+          bookName: book.name,
+          character: activeBookCard,
+          onClose: () => setRelationshipOpen(false),
+          onOpenCharacter: (path) => {
+            const row = bookCards.find((card) => card.path === path);
+            setRelationshipOpen(false);
+            if (row) void openBookCard(row);
+          }
+        }
+      )
+    ] })
+  ] });
+}
+function SettingsWorkspace({ book, refreshKey }) {
+  const [docs, setDocs] = (0, import_react.useState)([]);
+  const [dir, setDir] = (0, import_react.useState)("");
+  const [phase, setPhase] = (0, import_react.useState)("idle");
+  const [error, setError] = (0, import_react.useState)("");
+  const [query, setQuery] = (0, import_react.useState)("");
+  const [selected, setSelected] = (0, import_react.useState)("");
+  const [content, setContent] = (0, import_react.useState)("");
+  const [contentPhase, setContentPhase] = (0, import_react.useState)("idle");
+  const renderedMarkdown = (0, import_react.useMemo)(() => stripLeadingMarkdownTitle(content), [content]);
+  const load = (0, import_react.useCallback)(async () => {
+    if (!book) {
+      setDocs([]);
+      setPhase("idle");
+      return;
+    }
+    setPhase("loading");
+    setError("");
+    try {
+      const payload = await api(`/settings?book=${encodeURIComponent(book.name)}`);
+      const rows = payload.settings || [];
+      setDocs(rows);
+      setDir(payload.dir || "");
+      setSelected((current2) => rows.some((row) => row.path === current2) ? current2 : rows[0]?.path || "");
+      setPhase("ready");
+    } catch (reason) {
+      setError(messageOf(reason));
+      setPhase("failed");
+    }
+  }, [book?.name]);
+  (0, import_react.useEffect)(() => {
+    void load();
+  }, [load, refreshKey]);
+  const openDoc = async (doc) => {
+    if (!book) return;
+    setSelected(doc.path);
+    setContentPhase("loading");
+    setError("");
+    try {
+      const payload = await api(`/setting?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(doc.path)}`);
+      setContent(payload.content || "");
+      setContentPhase("ready");
+    } catch (reason) {
+      setError(messageOf(reason));
+      setContentPhase("failed");
+    }
+  };
+  (0, import_react.useEffect)(() => {
+    const doc = docs.find((row) => row.path === selected);
+    if (doc) void openDoc(doc);
+  }, [book?.name, selected, docs]);
+  if (!book) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u5148\u9009\u62E9\u4E00\u90E8\u4F5C\u54C1", copy: "\u4ECE\u4E66\u67B6\u9009\u62E9\u4F5C\u54C1\u540E\uFF0C\u53EF\u6D4F\u89C8\u201C\u8BBE\u5B9A\u201D\u201Cworldview\u201D\u6216\u201C\u8BBE\u5B9A\u96C6\u201D\u76EE\u5F55\u4E2D\u7684\u6545\u4E8B\u6863\u6848\u3002" });
+  const filtered = docs.filter((doc) => !query.trim() || doc.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const current = docs.find((doc) => doc.path === selected) || null;
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-settings-workspace", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "wxl-list-pane", "aria-label": "\u8BBE\u5B9A\u6587\u6863\u76EE\u5F55", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-pane-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-pane-title", children: "\u6545\u4E8B\u8BBE\u5B9A" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-count", children: [
+          filtered.length,
+          " / ",
+          docs.length
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-tools", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        import_dsh_client_ui_primitives.Input,
+        {
+          className: "wxl-search",
+          value: query,
+          onChange: (event) => setQuery(event.target.value),
+          placeholder: "\u7B5B\u9009\u8BBE\u5B9A\u6587\u6863",
+          "aria-label": "\u7B5B\u9009\u8BBE\u5B9A\u6587\u6863",
+          icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 13 })
+        }
+      ) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-scroll", children: [
+        phase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 8 }),
+        phase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorState, { title: "\u8BBE\u5B9A\u76EE\u5F55\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry: () => void load() }),
+        phase === "ready" && docs.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u8FD8\u6CA1\u6709\u6545\u4E8B\u8BBE\u5B9A", copy: "\u5728\u4E66\u76EE\u5F55\u7684\u201C\u8BBE\u5B9A\u201D\u6587\u4EF6\u5939\u653E\u5165 Markdown \u6216 TXT \u6587\u6863\uFF0C\u8FD9\u91CC\u4F1A\u81EA\u52A8\u51FA\u73B0\u3002" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-doc-list", children: filtered.map((doc) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: `wxl-list-button${selected === doc.path ? " is-active" : ""}`,
+            onClick: () => void openDoc(doc),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-list-index", children: "\u6863" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-list-copy", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-list-title", children: doc.name }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-list-meta", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatWords(doc.words) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: doc.path })
+                ] })
+              ] })
+            ]
+          },
+          doc.path
+        )) })
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-doc-pane", "aria-label": "\u8BBE\u5B9A\u6587\u6863\u6B63\u6587", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-pane-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-pane-title", children: current?.name || "\u8BBE\u5B9A\u6863\u6848" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-count", children: dir || "\u8BBE\u5B9A" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-document-reader", children: [
+        contentPhase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 12 }),
+        contentPhase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorState, { title: "\u8BBE\u5B9A\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry: () => current && void openDoc(current) }),
+        !current && contentPhase === "idle" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u9009\u62E9\u4E00\u4EFD\u8BBE\u5B9A", copy: "\u4E16\u754C\u89C2\u3001\u52BF\u529B\u3001\u5730\u7406\u3001\u4F53\u7CFB\u4E0E\u65F6\u95F4\u7EBF\u90FD\u653E\u5728\u4E66\u5185\u8BBE\u5B9A\u6863\u6848\u91CC\u3002" }),
+        current && contentPhase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { className: "wxl-paper", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-document-meta", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "STORY BIBLE" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatWords(current.words) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: current.path })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: current.name }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-prose", style: { "--wxl-reader-size": "15px", "--wxl-reader-leading": 1.85 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.MarkdownText, { text: renderedMarkdown, labels: WENXUE_MARKDOWN_LABELS }) })
+        ] })
+      ] })
+    ] })
+  ] });
+}
+function LogsWorkspace({ refreshKey }) {
+  const [entries, setEntries] = (0, import_react.useState)([]);
+  const [phase, setPhase] = (0, import_react.useState)("loading");
+  const [error, setError] = (0, import_react.useState)("");
+  const [tool, setTool] = (0, import_react.useState)("");
+  const [transport, setTransport] = (0, import_react.useState)("");
+  const load = (0, import_react.useCallback)(async () => {
+    setPhase("loading");
+    setError("");
+    try {
+      const params = new URLSearchParams({ limit: "300", tool, transport });
+      const payload = await api(`/logs?${params.toString()}`);
+      setEntries(payload.entries || []);
+      setPhase("ready");
+    } catch (reason) {
+      setError(messageOf(reason));
+      setPhase("failed");
+    }
+  }, [tool, transport]);
+  (0, import_react.useEffect)(() => {
+    const timer = window.setTimeout(() => void load(), tool.trim() ? 220 : 0);
+    return () => window.clearTimeout(timer);
+  }, [load, refreshKey]);
+  const failures = entries.filter((entry) => !entry.ok).length;
+  const average = entries.length ? Math.round(entries.reduce((sum, entry) => sum + finite(entry.durMs), 0) / entries.length) : 0;
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-logs-page", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-logs-summary", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-log-metric", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8C03\u7528" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: entries.length })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-log-metric", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5931\u8D25" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: failures })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-log-metric", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5E73\u5747\u8017\u65F6" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+          average,
+          " ms"
+        ] })
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-log-panel", "aria-label": "\u6587\u5B66\u5E93\u8C03\u7528\u65E5\u5FD7", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-library-head", style: { marginTop: 0, paddingTop: 0, borderTop: 0 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u8C03\u7528\u65E5\u5FD7" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-log-tools", style: { marginLeft: "auto", marginBottom: 0 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            import_dsh_client_ui_primitives.Input,
+            {
+              className: "wxl-search",
+              value: tool,
+              onChange: (event) => setTool(event.target.value),
+              placeholder: "\u6309\u63A5\u53E3\u8FC7\u6EE4\uFF0C\u5982 GET /api/shelf",
+              "aria-label": "\u6309\u63A5\u53E3\u8FC7\u6EE4\u65E5\u5FD7",
+              icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 13 })
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: "wxl-select", value: transport, onChange: (event) => setTransport(event.target.value), "aria-label": "\u6309\u6765\u6E90\u8FC7\u6EE4\u65E5\u5FD7", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u5168\u90E8\u6765\u6E90" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "http", children: "HTTP" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "mcp", children: "MCP" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 12 }), onClick: () => void load(), children: "\u5237\u65B0" })
+        ] })
+      ] }),
+      phase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 10 }),
+      phase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorState, { title: "\u65E5\u5FD7\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry: () => void load() }),
+      phase === "ready" && entries.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyState, { title: "\u6682\u65E0\u8C03\u7528\u8BB0\u5F55", copy: "\u6267\u884C\u4E66\u67B6\u3001\u9605\u8BFB\u3001\u89D2\u8272\u6216\u8BBE\u5B9A\u8BFB\u53D6\u540E\uFF0C\u8FD9\u91CC\u4F1A\u51FA\u73B0\u65C1\u8F66\u8C03\u7528\u65E5\u5FD7\u3002" }),
+      phase === "ready" && entries.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-log-table-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "wxl-log-table", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("caption", { className: "wxl-sr", children: "\u6587\u5B66\u5E93\u8C03\u7528\u65E5\u5FD7" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 62 }, children: "\u72B6\u6001" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 142 }, children: "\u65F6\u95F4" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 70 }, children: "\u6765\u6E90" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u63A5\u53E3 / \u52A8\u4F5C" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 78 }, children: "\u8017\u65F6" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 210 }, children: "\u9519\u8BEF" })
+        ] }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: entries.map((entry, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `wxl-tag${entry.ok ? "" : " neutral"}`, style: { color: entry.ok ? "var(--wxl-ok)" : "var(--wxl-danger)" }, children: entry.ok ? "\u6210\u529F" : "\u5931\u8D25" }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "wxl-code", children: entry.ts.slice(0, 19).replace("T", " ") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: entry.transport?.toUpperCase() || "\u2014" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: entry.tool }),
+            entry.action && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-code", children: entry.action })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { className: "wxl-code", children: [
+            entry.durMs,
+            " ms"
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { title: entry.err, children: entry.err || "\u2014" })
+        ] }, `${entry.ts}:${entry.tool}:${index}`)) })
+      ] }) })
+    ] })
   ] });
 }
 function WenxuePanel(props) {
-  const [tab, setTab] = (0, import_react.useState)("read");
-  const [bookOverride, setBookOverride] = (0, import_react.useState)(null);
+  const [tab, setTab] = (0, import_react.useState)("shelf");
+  const [refreshKey, setRefreshKey] = (0, import_react.useState)(0);
   const [books, setBooks] = (0, import_react.useState)([]);
-  const autoBook = useCurrentBook(props && props.sessionId, props && props.useSessions);
-  const book = bookOverride !== null ? bookOverride : autoBook;
-  (0, import_react.useEffect)(() => {
-    api("/shelf").then((j) => setBooks(j.books || [])).catch(() => {
-    });
+  const [phase, setPhase] = (0, import_react.useState)("loading");
+  const [error, setError] = (0, import_react.useState)("");
+  const [root, setRoot] = (0, import_react.useState)("");
+  const [bookOverride, setBookOverride] = (0, import_react.useState)(null);
+  const autoBook = useCurrentBook(props?.sessionId, props?.useSessions);
+  const loadBooks = (0, import_react.useCallback)(async () => {
+    setPhase("loading");
+    setError("");
+    try {
+      const payload = await api("/shelf");
+      setBooks(payload.books || []);
+      setRoot(payload.root || "");
+      setPhase("ready");
+    } catch (reason) {
+      setError(messageOf(reason));
+      setPhase("failed");
+    }
   }, []);
-  const selectBook = (0, import_jsx_runtime.jsx)("select", {
-    style: { ...btn, maxWidth: 160, fontSize: 12 },
-    value: book,
-    onChange: (e) => setBookOverride(e.target.value),
-    children: [
-      (0, import_jsx_runtime.jsx)("option", { value: "", disabled: !autoBook, children: autoBook ? "\u8DDF\u968F\u5F53\u524D\u5DE5\u4F5C\u533A" : "\uFF08\u65E0\u7ED1\u5B9A\u2014\u2014\u6253\u5F00\u4E66\u5DE5\u4F5C\u533A\u540E\u81EA\u52A8\u8DDF\u968F\uFF09" }),
-      books.map((bk) => (0, import_jsx_runtime.jsx)("option", { value: bk.name, children: bk.name }, bk.name)),
-      autoBook && !books.some((bk) => bk.name === autoBook) ? (0, import_jsx_runtime.jsx)("option", { value: autoBook, children: autoBook + "\uFF08\u5F53\u524D\u5DE5\u4F5C\u533A\uFF09" }) : null
-    ]
-  });
-  const tabBtn = (k, label) => (0, import_jsx_runtime.jsx)("button", {
-    style: { ...btn, background: tab === k ? "var(--dsw-alias-state-business-primary)" : "var(--dsw-alias-bg-layer-2)", color: tab === k ? "var(--dsw-alias-label-primary-inverted)" : "var(--dsw-alias-label-primary)", border: "none" },
-    onClick: () => setTab(k),
-    children: label
-  });
-  return (0, import_jsx_runtime.jsxs)("div", {
-    style: { height: "100%", width: "100%", padding: "18px 16px", overflowY: "auto", background: "var(--dsw-alias-bg-base)", color: "var(--dsw-alias-label-primary)", boxSizing: "border-box" },
-    children: [
-      (0, import_jsx_runtime.jsxs)("div", { style: { maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: 10 }, children: [
-        (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 18, fontWeight: 650, flex: 1 }, children: "\u6587\u5B66" }),
-          tabBtn("shelf", "\u4E66\u67B6"),
-          tabBtn("characters", "\u89D2\u8272\u5E93"),
-          tabBtn("settings", "\u8BBE\u5B9A"),
-          tabBtn("read", "\u9605\u8BFB"),
-          tabBtn("logs", "\u65E5\u5FD7")
-        ] }),
-        (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, flexWrap: "wrap" }, children: [
-          (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)", flex: "none" }, children: "\u5F53\u524D\u4E66" }),
-          selectBook,
-          (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: book ? "" : "\u6253\u5F00\u4E66\u5DE5\u4F5C\u533A\u540E\u81EA\u52A8\u8DDF\u968F" })
-        ] }),
-        tab === "shelf" && (0, import_jsx_runtime.jsx)(ShelfTab, { onPickBook: (name) => {
-          setBookOverride(name);
-          setTab("read");
-        } }),
-        tab === "characters" && (0, import_jsx_runtime.jsx)(CharactersTab, {}),
-        tab === "settings" && (0, import_jsx_runtime.jsx)(SettingsTab, { book }),
-        tab === "read" && (0, import_jsx_runtime.jsx)(ReadTab, { book }),
-        tab === "logs" && (0, import_jsx_runtime.jsx)(LogTab, {}),
-        (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "\u89D2\u8272\u5E93\u53EA\u8BFB\uFF08\u5199\u5165\u4ECD\u7531 V4 \u89D2\u8272\u9762\u677F\u7EF4\u62A4\uFF09\uFF1B\u5199\u4F5C/\u5F55\u5165/\u6210\u518C\u8D70\u6587\u5B66\u677F\u5757\u4F1A\u8BDD\uFF08wenxue_* \u5DE5\u5177\uFF0C\u4E66\u5E93\u6839 C:/AI/tuwen\uFF09\u3002" })
+  (0, import_react.useEffect)(() => {
+    void loadBooks();
+  }, [loadBooks]);
+  const selectedName = bookOverride !== null ? bookOverride : books.some((book) => book.name === autoBook) ? autoBook : books[0]?.name || autoBook || "";
+  const currentBook = books.find((book) => book.name === selectedName) || null;
+  const totalChapters = books.reduce((sum, book) => sum + book.chapters, 0);
+  const totalWords = books.reduce((sum, book) => sum + book.words, 0);
+  const refresh = () => {
+    setRefreshKey((value) => value + 1);
+    void loadBooks();
+  };
+  const pickBook = (book, nextTab = "read") => {
+    setBookOverride(book.name);
+    setTab(nextTab);
+  };
+  const onTabKeyDown = (event, index) => {
+    let next = index;
+    if (event.key === "ArrowRight") next = (index + 1) % TAB_META.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + TAB_META.length) % TAB_META.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = TAB_META.length - 1;
+    else return;
+    event.preventDefault();
+    const meta = TAB_META[next];
+    setTab(meta.key);
+    requestAnimationFrame(() => document.querySelector(`[data-wxl-tab="${meta.key}"]`)?.focus());
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-root", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "wxl-header", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-brand", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-brand-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconFolderOpenOutlineRegular, { size: 19 }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-brand-copy", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-title", children: "\u6587\u5B66\u5E93" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "wxl-live", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconCheckCircleOutlineRegular, { size: 12 }),
+            formatNumber(books.length),
+            " \u90E8\u4F5C\u54C1 \xB7 ",
+            formatNumber(totalChapters),
+            " \u7AE0 \xB7 ",
+            formatWords(totalWords)
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", { className: "wxl-tabs", role: "tablist", "aria-label": "\u6587\u5B66\u5E93\u529F\u80FD", children: TAB_META.map((meta, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          className: "wxl-tab",
+          "data-wxl-tab": meta.key,
+          tabIndex: tab === meta.key ? 0 : -1,
+          "aria-selected": tab === meta.key,
+          title: meta.hint,
+          onClick: () => setTab(meta.key),
+          onKeyDown: (event) => onTabKeyDown(event, index),
+          children: [
+            meta.icon,
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: meta.label }),
+            meta.key === "shelf" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-tab-count", children: books.length })
+          ]
+        },
+        meta.key
+      )) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "wxl-header-actions", children: [
+        error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-header-error", role: "alert", title: error, children: error }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "select",
+          {
+            className: "wxl-book-select",
+            value: selectedName,
+            onChange: (event) => setBookOverride(event.target.value || null),
+            "aria-label": "\u5F53\u524D\u4F5C\u54C1",
+            children: [
+              !selectedName && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u9009\u62E9\u4F5C\u54C1" }),
+              autoBook && books.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: autoBook, children: [
+                autoBook,
+                "\uFF08\u5F53\u524D\u5DE5\u4F5C\u533A\uFF09"
+              ] }),
+              books.map((book) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: book.name, children: book.name }, book.name))
+            ]
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          import_dsh_client_ui_primitives.Button,
+          {
+            size: "sm",
+            variant: "outline",
+            icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 13, className: phase === "loading" ? "wxl-spin" : void 0 }),
+            disabled: phase === "loading",
+            onClick: refresh,
+            children: "\u5237\u65B0"
+          }
+        )
       ] })
-    ]
-  });
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", { className: "wxl-content", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { hidden: tab !== "shelf", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        ShelfWorkspace,
+        {
+          books,
+          currentBook,
+          phase,
+          error,
+          root,
+          onReload: () => void loadBooks(),
+          onPickBook: (book) => pickBook(book, "read"),
+          onNavigate: setTab
+        }
+      ) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { hidden: tab !== "read", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadWorkspace, { book: currentBook, refreshKey }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { hidden: tab !== "characters", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CharactersWorkspace, { book: currentBook, refreshKey }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { hidden: tab !== "settings", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsWorkspace, { book: currentBook, refreshKey }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { hidden: tab !== "logs", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogsWorkspace, { refreshKey }) })
+    ] })
+  ] });
+}
+function WenxueLaunch() {
+  const launched = (0, import_react.useRef)(false);
+  (0, import_react.useEffect)(() => {
+    if (launched.current) return;
+    launched.current = true;
+    startWenxueConversation();
+  }, []);
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "wxl-launch", "aria-label": "\u6B63\u5728\u6253\u5F00\u6587\u5B66\u65B0\u4F1A\u8BDD" })
+  ] });
 }
 function PanelIcon() {
-  return (0, import_jsx_runtime.jsx)("svg", {
-    width: 18,
-    height: 18,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 2,
-    strokeLinecap: "round",
-    strokeLinejoin: "round",
-    children: [
-      (0, import_jsx_runtime.jsx)("path", { d: "M4 5a2 2 0 0 1 2-2h6v18H6a2 2 0 0 1-2-2V5Z" }),
-      (0, import_jsx_runtime.jsx)("path", { d: "M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" }),
-      (0, import_jsx_runtime.jsx)("path", { d: "M7 7h2 M7 11h2" })
-    ]
-  });
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M4 5.5c2.7-.8 5.3-.2 8 1.5v12c-2.7-1.7-5.3-2.3-8-1.5v-12Z" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M20 5.5c-2.7-.8-5.3-.2-8 1.5v12c2.7-1.7 5.3-2.3 8-1.5v-12Z" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M16.5 8.5h1.2 M16.5 11h1.2" })
+  ] });
 }
 var gateCtx = null;
 var disposeDbTab = null;
+function startWenxueConversation() {
+  const workspace = gateCtx?.get?.("uiWorkspace");
+  if (typeof workspace?.startSession !== "function") return false;
+  try {
+    const items = workspace.workspaces?.list?.getSnapshot?.()?.items || [];
+    let assignments = {};
+    try {
+      const raw = JSON.parse(localStorage.getItem("gaea.board-workspaces.v1") || "{}");
+      assignments = raw?.assignments && typeof raw.assignments === "object" ? raw.assignments : {};
+    } catch {
+      assignments = {};
+    }
+    const preferred = items.find((row) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes("\u6587\u5B66")) || items.find((row) => /文学|小说|tuwen/i.test(`${row.title || ""} ${row.path || ""}`)) || items[0];
+    workspace.startSession(preferred?.workspaceId, { agentPreset: "wenxue" });
+    return true;
+  } catch (error) {
+    console.warn("[gaea-wenxue] start wenxue conversation failed:", error);
+    return false;
+  }
+}
 function syncWenxueDbTab(visible) {
   if (gateCtx === null) return;
   if (visible && disposeDbTab === null) {
@@ -457,11 +2972,11 @@ function WenxueTabGate({ sessionId, useSessions }) {
   });
   (0, import_react.useEffect)(() => {
     syncWenxueDbTab(preset === "wenxue");
-  }, [preset]);
+  }, [preset, sessionId]);
   return null;
 }
 function apply(ctx) {
-  ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, WenxuePanel));
+  ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, WenxueLaunch));
   ctx.slots.inject(
     "sidebar.panellist",
     () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 42, label: "\u6587\u5B66" }, PanelIcon)
@@ -472,7 +2987,7 @@ function apply(ctx) {
     () => ctx.slots.register({ name: "conversation.session.header.actions", id: "wenxue-db-gate", order: 902 }, WenxueTabGate)
   );
 }
-var inject = ["slots"];
+var inject = ["slots", "uiWorkspace"];
 
   })(require, module, module.exports);
   } catch (e) { (window).__GAEA_WENXUE_ERROR__ = 'factory: ' + String(e && (e.stack || e.message || e)); }

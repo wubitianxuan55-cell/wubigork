@@ -1,57 +1,1182 @@
-// gaea-wenxue — 文学真面板（M4.3）。书架（tuwen 书库根扫描，逐书轻统计）+
-// 角色库（只读红线：清单/详情/立绘，与 V4 同口径——库的写入仍由 V4 维护）+
-// 运维日志。数据经同源 /gaea/wapi/*（宿主路由代理旁车 -http 面，见
-// lib/index.js；命名空间独立——/gaea/api 造价、/gaea/papi 方案已占）。
-// 同时注册 conversation.view「文学库」标签——按会话预设动态挂/摘（与造价/
-// 方案数据库标签同款门卫；只在文学预设会话出现）。注意：jsx 自动运行时第三
-// 参是 key——children 一律放 props。
-import { jsx, jsxs } from 'react/jsx-runtime'
-import { useEffect, useState } from 'react'
+// gaea-wenxue — 文学库工作台（书架 / 阅读 / 角色 / 设定 / 日志）。
+// 书库来自 C:\AI\tuwen 下的小说工作区；角色库保持 V4 只读红线，立绘按需加载。
+// 数据经同源 /gaea/wapi/*（宿主路由代理旁车 -http 面）。
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type UIEvent } from 'react'
+import {
+  Button,
+  IconCheckCircleOutlineRegular,
+  IconChevronRightOutlineRegular,
+  IconClockOutlineRegular,
+  IconDataOutlineRegular,
+  IconEyeOutlineRegular,
+  IconFolderOpenOutlineRegular,
+  IconFullscreenOutlineRegular,
+  IconLayersOutlineRegular,
+  IconListPenOutlineRegular,
+  IconRefreshOutlineRegular,
+  IconSearchOutlineRegular,
+  IconSettingsOutlineRegular,
+  IconShareOutlineRegular,
+  IconSparkleRegular,
+  IconWarningTriangleOutlineRegular,
+  Input,
+  MarkdownText,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 
 const PANEL_ID = 'gaea-wenxue'
 const API = '/gaea/wapi'
-
-async function api(path, opts) {
-  const r = await fetch(API + path, opts)
-  const j = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }))
-  if (!j.ok) throw new Error(j.error || '请求失败')
-  return j
+const WENXUE_MARKDOWN_LABELS = {
+  code: { copyLabel: '复制', copiedLabel: '已复制' },
+  footnotes: '脚注',
 }
 
-const btn = {
-  border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 6, padding: '3px 10px',
-  background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)',
-  fontSize: 12, cursor: 'pointer',
-}
-const input = {
-  border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 6, padding: '3px 8px',
-  background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)',
-  fontSize: 12, width: '100%', boxSizing: 'border-box',
-}
-const card = {
-  border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: '10px 12px',
-  background: 'var(--dsw-alias-bg-layer-1)', display: 'flex', flexDirection: 'column', gap: 6,
-}
-const rowLine = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, minWidth: 0 }
+type TabKey = 'shelf' | 'read' | 'characters' | 'settings' | 'logs'
+type LoadPhase = 'idle' | 'loading' | 'ready' | 'failed'
+type ShelfSort = 'recent' | 'title' | 'chapters' | 'words'
+type CharacterMode = 'library' | 'book'
 
-function Btn({ onClick, children }) {
-  return jsx('button', { style: btn, onClick, children })
+interface Book {
+  name: string
+  path: string
+  hasInfo: boolean
+  chapters: number
+  words: number
+  finals: number
+  characters: number
+  modTime: number
+  adultLevel?: string
 }
 
-function orDash(v) { return v ? v : '—' }
+interface CharacterItem {
+  id: string
+  name: string
+  kind: string
+  gender?: string
+  age?: string
+  tags?: string[]
+  portraitUrl?: string
+  roleType?: string
+  personality?: string
+  background?: string
+  appearance?: string
+  figure?: string
+  motivation?: string
+  arc?: string
+  status?: string
+  notes?: string
+  dialogueSamples?: string[]
+  updatedAt?: string
+}
 
-// useCurrentBook 绑定当前小说工作区：优先当前会话（sessionId / 主视图保留会话）
-// 的 cwd 末段（书=工作区目录名），回退 fork 全局当前工作区名（__GAEA_BOARD_WS_NAME__）。
-function useCurrentBook(sessionId, useSessions) {
+interface BookCharacter {
+  path: string
+  name: string
+  words: number
+  excerpt: string
+  modTime: number
+}
+
+interface RelationshipNode {
+  path: string
+  name: string
+  relation?: string
+  excerpt?: string
+  center: boolean
+  degree: number
+}
+
+interface RelationshipEdge {
+  source: string
+  target: string
+  label?: string
+}
+
+interface Chapter {
+  path: string
+  name: string
+  number: number
+  title: string
+  words: number
+  modTime: number
+}
+
+interface SettingDoc {
+  path: string
+  name: string
+  words: number
+}
+
+interface LogEntry {
+  ts: string
+  transport: string
+  tool: string
+  action?: string
+  durMs: number
+  ok: boolean
+  err?: string
+}
+
+const TAB_META: Array<{ key: TabKey; label: string; hint: string; icon: ReactNode }> = [
+  { key: 'shelf', label: '书架', hint: '全部小说与当前作品', icon: <IconFolderOpenOutlineRegular size={16} /> },
+  { key: 'read', label: '阅读', hint: '定稿章节阅读室', icon: <IconListPenOutlineRegular size={16} /> },
+  { key: 'characters', label: '角色', hint: '共用角色库与本书角色卡', icon: <IconDataOutlineRegular size={16} /> },
+  { key: 'settings', label: '设定', hint: '世界观与故事档案', icon: <IconLayersOutlineRegular size={16} /> },
+  { key: 'logs', label: '日志', hint: '旁车调用与错误追踪', icon: <IconClockOutlineRegular size={16} /> },
+]
+
+const ROOT_CSS = `
+.wxl-root {
+  --wxl-accent: var(--dsw-alias-state-business-primary);
+  --wxl-accent-soft: color-mix(in srgb, var(--wxl-accent) 10%, transparent);
+  --wxl-accent-mid: color-mix(in srgb, var(--wxl-accent) 18%, transparent);
+  --wxl-line: var(--dsw-alias-border-l2);
+  --wxl-line-strong: var(--dsw-alias-border-l4);
+  --wxl-panel: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 86%, var(--dsw-alias-bg-base));
+  --wxl-panel-2: var(--dsw-alias-bg-layer-2);
+  --wxl-text: var(--dsw-alias-label-primary);
+  --wxl-secondary: var(--dsw-alias-label-secondary);
+  --wxl-muted: var(--dsw-alias-label-tertiary);
+  --wxl-ok: var(--dsw-alias-state-success-primary);
+  --wxl-warn: var(--dsw-alias-state-warning-primary, #b26413);
+  --wxl-danger: var(--dsw-alias-state-danger-primary, #d44b42);
+  --wxl-cool: color-mix(in srgb, var(--wxl-accent) 7%, var(--dsw-alias-bg-base));
+  --wxl-mint: color-mix(in srgb, var(--wxl-ok) 6%, var(--dsw-alias-bg-base));
+  --wxl-warm: color-mix(in srgb, var(--wxl-warn) 6%, var(--dsw-alias-bg-base));
+  --wxl-card: color-mix(in srgb, var(--wxl-panel-2) 44%, var(--dsw-alias-bg-base));
+  --wxl-mono: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Consolas, monospace);
+  --wxl-serif: "Iowan Old Style", "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+  height: var(--dsh-conversation-viewport-height, 100%);
+  max-height: var(--dsh-conversation-viewport-height, 100%);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--wxl-text);
+  background: var(--dsw-alias-bg-base);
+  font-size: 12.5px;
+  container-type: inline-size;
+  container-name: gaea-wenxue-library;
+}
+.wxl-launch { width: 100%; height: 100%; background: var(--dsw-alias-bg-base); }
+.wxl-root *, .wxl-root *::before, .wxl-root *::after { box-sizing: border-box; }
+.wxl-root button, .wxl-root input, .wxl-root select, .wxl-root textarea { font: inherit; }
+.wxl-root button, .wxl-root [tabindex] { touch-action: manipulation; }
+.wxl-root :is(button, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--wxl-accent));
+  outline-offset: 2px;
+}
+.wxl-sr {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+.wxl-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  min-height: 50px;
+  padding: 7px 14px;
+  border-bottom: .5px solid var(--wxl-line);
+  background:
+    radial-gradient(circle at 14% -90%, color-mix(in srgb, var(--wxl-accent) 14%, transparent), transparent 46%),
+    linear-gradient(180deg, color-mix(in srgb, var(--wxl-panel-2) 46%, transparent), transparent);
+}
+.wxl-brand { display: flex; min-width: 0; align-items: center; gap: 9px; }
+.wxl-brand-mark {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: .5px solid color-mix(in srgb, var(--wxl-accent) 38%, var(--wxl-line));
+  border-radius: 8px;
+  background: var(--wxl-accent-soft);
+  color: var(--wxl-accent);
+}
+.wxl-brand-copy { min-width: 0; display: flex; align-items: center; gap: 9px; }
+.wxl-title { font-size: 15px; font-weight: 680; letter-spacing: -.015em; white-space: nowrap; }
+.wxl-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 9px;
+  border-left: .5px solid var(--wxl-line);
+  color: var(--wxl-muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+.wxl-tabs { display: flex; min-width: 0; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.wxl-tabs::-webkit-scrollbar { display: none; }
+.wxl-tab {
+  position: relative;
+  height: 30px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--wxl-secondary);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.wxl-tab:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--wxl-text); }
+.wxl-tab[aria-selected="true"] { background: var(--wxl-accent-soft); color: var(--wxl-text); font-weight: 600; }
+.wxl-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  right: 9px;
+  bottom: 0;
+  left: 9px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--wxl-accent);
+}
+.wxl-tab-count {
+  min-width: 18px;
+  height: 17px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--wxl-text) 6%, transparent);
+  color: var(--wxl-muted);
+  font-family: var(--wxl-mono);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.wxl-header-actions { display: flex; align-items: center; gap: 7px; }
+.wxl-book-select {
+  height: 30px;
+  max-width: 170px;
+  min-width: 100px;
+  padding: 0 24px 0 8px;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--wxl-text);
+  font-size: 10.5px;
+}
+.wxl-header-error { max-width: 150px; overflow: hidden; color: var(--wxl-warn); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-content { min-height: 0; flex: 1 1 auto; position: relative; }
+.wxl-shelf-page, .wxl-logs-page { height: 100%; min-height: 0; overflow-y: auto; padding: 14px; background: var(--dsw-alias-bg-base); }
+.wxl-feature {
+  min-height: 230px;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 260px;
+  gap: 22px;
+  align-items: center;
+  padding: 22px 24px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 13px;
+  background:
+    radial-gradient(circle at 85% 12%, color-mix(in srgb, var(--wxl-accent) 10%, transparent), transparent 34%),
+    linear-gradient(135deg, var(--wxl-cool), var(--wxl-card));
+}
+.wxl-cover {
+  --wxl-cover-h: 208;
+  position: relative;
+  width: 138px;
+  height: 196px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  flex: none;
+  overflow: hidden;
+  padding: 15px 13px 13px 17px;
+  border: 1px solid hsl(var(--wxl-cover-h) 25% 72% / .55);
+  border-radius: 5px 9px 9px 5px;
+  background:
+    linear-gradient(90deg, hsl(var(--wxl-cover-h) 28% 27% / .36) 0 8px, transparent 8px),
+    linear-gradient(150deg, hsl(var(--wxl-cover-h) 30% 89%), hsl(var(--wxl-cover-h) 25% 76%));
+  box-shadow: 0 12px 30px hsl(var(--wxl-cover-h) 30% 18% / .16), inset 3px 0 0 hsl(var(--wxl-cover-h) 35% 36% / .18);
+  color: hsl(var(--wxl-cover-h) 34% 20%);
+}
+.wxl-cover::before { content: ""; position: absolute; inset: 9px; border: .5px solid hsl(var(--wxl-cover-h) 30% 34% / .22); border-radius: 4px 7px 7px 4px; pointer-events: none; }
+.wxl-cover::after { content: ""; position: absolute; right: -32px; bottom: -24px; width: 120px; height: 120px; border: 1px solid hsl(var(--wxl-cover-h) 35% 32% / .13); border-radius: 50%; }
+.wxl-cover.is-small { width: 66px; height: 92px; padding: 9px 7px 7px 10px; border-radius: 4px 6px 6px 4px; }
+.wxl-cover.is-small::before { inset: 5px; }
+.wxl-cover-index { color: hsl(var(--wxl-cover-h) 28% 36% / .72); font-family: var(--wxl-mono); font-size: 8px; letter-spacing: .14em; }
+.wxl-cover-title { position: relative; z-index: 1; color: inherit; font-family: var(--wxl-serif); font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -.04em; text-wrap: balance; }
+.wxl-cover.is-small .wxl-cover-title { font-size: 11px; line-height: 1.35; }
+.wxl-cover-foot { position: relative; z-index: 1; color: hsl(var(--wxl-cover-h) 25% 33% / .72); font-family: var(--wxl-mono); font-size: 8px; }
+.wxl-feature-copy { min-width: 0; }
+.wxl-feature-kicker { color: var(--wxl-accent); font-size: 9.5px; font-weight: 650; letter-spacing: .08em; }
+.wxl-feature-copy h1 { margin: 10px 0 8px; color: var(--wxl-text); font-family: var(--wxl-serif); font-size: clamp(24px, 3vw, 38px); font-weight: 700; line-height: 1.2; letter-spacing: -.045em; text-wrap: balance; }
+.wxl-feature-meta { display: flex; flex-wrap: wrap; gap: 5px 12px; color: var(--wxl-muted); font-size: 10px; }
+.wxl-feature-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 18px; }
+.wxl-feature-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.wxl-stat {
+  min-width: 0;
+  padding: 10px 11px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--wxl-panel) 72%, transparent);
+}
+.wxl-stat:nth-child(2) { background: color-mix(in srgb, var(--wxl-mint) 58%, var(--wxl-card)); }
+.wxl-stat:nth-child(3) { background: color-mix(in srgb, var(--wxl-warm) 52%, var(--wxl-card)); }
+.wxl-stat:nth-child(4) { background: color-mix(in srgb, var(--wxl-accent-soft) 58%, var(--wxl-card)); }
+.wxl-stat span { display: block; color: var(--wxl-muted); font-size: 9px; }
+.wxl-stat strong { display: block; margin-top: 6px; color: var(--wxl-text); font-family: var(--wxl-mono); font-size: 18px; font-weight: 620; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.wxl-library-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; padding-top: 14px; border-top: .5px solid var(--wxl-line); }
+.wxl-library-head h2 { margin: 0; font-size: 12px; font-weight: 660; }
+.wxl-library-head .wxl-count { color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 9px; }
+.wxl-shelf-tools { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+.wxl-search { width: min(280px, 38vw); min-width: 170px; }
+.wxl-select {
+  height: 30px;
+  min-width: 0;
+  padding: 0 24px 0 8px;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--wxl-text);
+  font-size: 10.5px;
+}
+.wxl-book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; margin-top: 10px; }
+.wxl-book-card {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 11px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--wxl-card) 82%, transparent);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+.wxl-book-card:nth-child(4n+1) { background: color-mix(in srgb, var(--wxl-cool) 52%, var(--wxl-card)); }
+.wxl-book-card:nth-child(4n+2) { background: color-mix(in srgb, var(--wxl-mint) 50%, var(--wxl-card)); }
+.wxl-book-card:nth-child(4n+3) { background: color-mix(in srgb, var(--wxl-warm) 46%, var(--wxl-card)); }
+.wxl-book-card:nth-child(4n+4) { background: color-mix(in srgb, var(--wxl-accent-soft) 50%, var(--wxl-card)); }
+.wxl-book-card:hover { border-color: color-mix(in srgb, var(--wxl-accent) 34%, var(--wxl-line)); transform: translateY(-1px); }
+.wxl-book-card.is-active { border-color: color-mix(in srgb, var(--wxl-accent) 40%, var(--wxl-line)); box-shadow: inset 2px 0 0 var(--wxl-accent); }
+.wxl-book-copy { min-width: 0; }
+.wxl-book-title { overflow: hidden; color: var(--wxl-text); font-family: var(--wxl-serif); font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-book-meta { display: flex; flex-wrap: wrap; gap: 3px 8px; margin-top: 5px; color: var(--wxl-muted); font-size: 9px; }
+.wxl-book-note { display: -webkit-box; margin-top: 6px; overflow: hidden; color: var(--wxl-secondary); font-size: 10px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.wxl-empty {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 34px 20px;
+  color: var(--wxl-secondary);
+  text-align: center;
+}
+.wxl-empty-icon { width: 38px; height: 38px; display: grid; place-items: center; border: .5px solid var(--wxl-line); border-radius: 10px; background: var(--wxl-accent-soft); color: var(--wxl-accent); }
+.wxl-empty strong { color: var(--wxl-text); font-size: 13px; }
+.wxl-empty p { max-width: 420px; margin: 0; font-size: 11px; line-height: 1.7; }
+.wxl-skeleton { padding: 10px; }
+.wxl-skeleton-row {
+  height: 34px;
+  margin-bottom: 5px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--wxl-text) 5%, transparent), color-mix(in srgb, var(--wxl-text) 10%, transparent), color-mix(in srgb, var(--wxl-text) 5%, transparent));
+  background-size: 220% 100%;
+  animation: wxl-shimmer 1.25s ease-in-out infinite;
+}
+.wxl-spin { animation: wxl-spin .9s linear infinite; }
+@keyframes wxl-shimmer { to { background-position: -120% 0; } }
+@keyframes wxl-spin { to { transform: rotate(360deg); } }
+.wxl-read-workspace {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 276px minmax(0, 1fr) 226px;
+  overflow: hidden;
+  background: var(--wxl-read-bg, var(--dsw-alias-bg-base));
+}
+.wxl-read-workspace.is-toc-collapsed { grid-template-columns: 0 minmax(0, 1fr) 226px; }
+.wxl-read-workspace.is-info-collapsed { grid-template-columns: 276px minmax(0, 1fr) 0; }
+.wxl-read-workspace.is-toc-collapsed.is-info-collapsed,
+.wxl-read-workspace.is-focus { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.wxl-read-workspace.is-toc-collapsed > .wxl-chapter-rail { visibility: hidden; pointer-events: none; }
+.wxl-read-workspace.is-info-collapsed > .wxl-read-aside,
+.wxl-read-workspace.is-focus > .wxl-chapter-rail,
+.wxl-read-workspace.is-focus > .wxl-read-aside { display: none; }
+.wxl-read-workspace[data-reading-surface="paper"] {
+  --wxl-read-bg: #ece8df;
+  --wxl-paper-bg: #fffdf8;
+  --wxl-read-text: #28251f;
+  --wxl-read-rail: #e4e0d6;
+}
+.wxl-read-workspace[data-reading-surface="mist"] {
+  --wxl-read-bg: #dfe3e7;
+  --wxl-paper-bg: #f3f5f7;
+  --wxl-read-text: #24282d;
+  --wxl-read-rail: #d8dde2;
+}
+.wxl-read-workspace[data-reading-surface="night"] {
+  --wxl-read-bg: #171a20;
+  --wxl-paper-bg: #22262e;
+  --wxl-read-text: #dde2ea;
+  --wxl-read-rail: #1c2027;
+  --wxl-text: #dde2ea;
+  --wxl-secondary: #b5bcc8;
+  --wxl-muted: #858e9d;
+  --wxl-line: #343a45;
+  --wxl-line-strong: #48505e;
+  --wxl-panel: #242932;
+  --wxl-panel-2: #2b313c;
+  --wxl-card: #272c35;
+  --wxl-cool: #222a34;
+  --wxl-warm: #302a28;
+  --wxl-accent-soft: color-mix(in srgb, var(--wxl-accent) 18%, transparent);
+}
+.wxl-chapter-rail, .wxl-reader, .wxl-read-aside, .wxl-list-pane, .wxl-detail-pane, .wxl-doc-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wxl-chapter-rail, .wxl-list-pane {
+  border-right: .5px solid var(--wxl-line);
+  background: linear-gradient(180deg, var(--wxl-cool), color-mix(in srgb, var(--wxl-panel) 72%, var(--dsw-alias-bg-base)));
+}
+.wxl-read-workspace > .wxl-chapter-rail { background: var(--wxl-read-rail, var(--wxl-cool)); }
+.wxl-reader { background: var(--wxl-read-bg, var(--dsw-alias-bg-base)); }
+.wxl-read-aside { border-left: .5px solid var(--wxl-line); background: linear-gradient(180deg, var(--wxl-warm), color-mix(in srgb, var(--wxl-panel) 76%, var(--dsw-alias-bg-base))); }
+.wxl-read-workspace > .wxl-read-aside { background: var(--wxl-read-rail, var(--wxl-warm)); }
+.wxl-pane-head {
+  min-height: 42px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-bottom: .5px solid var(--wxl-line);
+  background: color-mix(in srgb, var(--wxl-cool) 58%, var(--wxl-panel));
+}
+.wxl-pane-title { min-width: 0; flex: 1 1 auto; overflow: hidden; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-count { color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 9.5px; font-variant-numeric: tabular-nums; }
+.wxl-tools { padding: 7px 8px; border-bottom: .5px solid var(--wxl-line); }
+.wxl-scroll { min-height: 0; flex: 1 1 auto; overflow-y: auto; scrollbar-gutter: stable; }
+.wxl-chapter-list, .wxl-doc-list, .wxl-character-list { padding: 5px 6px 14px; }
+.wxl-list-button {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: .5px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.wxl-list-button + .wxl-list-button { margin-top: 2px; }
+.wxl-list-button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.wxl-list-button.is-active { border-color: color-mix(in srgb, var(--wxl-accent) 28%, var(--wxl-line)); background: var(--wxl-accent-soft); box-shadow: inset 2px 0 0 var(--wxl-accent); }
+.wxl-list-index { width: 22px; flex: none; color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 9px; }
+.wxl-list-copy { min-width: 0; flex: 1 1 auto; }
+.wxl-list-title { overflow: hidden; color: var(--wxl-text); font-size: 11.5px; font-weight: 600; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-list-meta { display: flex; flex-wrap: wrap; gap: 3px 7px; margin-top: 3px; color: var(--wxl-muted); font-size: 9px; }
+.wxl-list-excerpt { display: -webkit-box; margin-top: 4px; overflow: hidden; color: var(--wxl-secondary); font-size: 9.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.wxl-reader-head {
+  min-height: 42px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-bottom: .5px solid var(--wxl-line);
+  background: color-mix(in srgb, var(--wxl-warm) 58%, var(--wxl-panel));
+}
+.wxl-read-workspace > .wxl-reader > .wxl-reader-head { background: color-mix(in srgb, var(--wxl-read-rail, var(--wxl-warm)) 72%, var(--wxl-panel)); }
+.wxl-reader-head-copy { min-width: 0; flex: 1 1 auto; }
+.wxl-reader-head-copy strong { display: block; overflow: hidden; font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-reader-head-copy span { display: block; margin-top: 1px; color: var(--wxl-muted); font-size: 9px; }
+.wxl-reader-tool {
+  min-width: 28px;
+  height: 27px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: .5px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--wxl-secondary);
+  font-family: var(--wxl-mono);
+  font-size: 8.5px;
+  cursor: pointer;
+}
+.wxl-reader-tool:hover { border-color: var(--wxl-line); background: var(--dsw-alias-interactive-bg-hover); color: var(--wxl-text); }
+.wxl-reader-tool.is-active { border-color: color-mix(in srgb, var(--wxl-accent) 28%, var(--wxl-line)); background: var(--wxl-accent-soft); color: var(--wxl-accent); }
+.wxl-reader-tool:disabled { opacity: .38; cursor: default; }
+.wxl-reader-aa { font-family: var(--wxl-serif); font-size: 11px; }
+.wxl-read-settings { position: relative; flex: none; }
+.wxl-read-settings-panel {
+  position: absolute;
+  z-index: 35;
+  top: calc(100% + 7px);
+  right: 0;
+  width: min(292px, calc(100vw - 24px));
+  padding: 11px;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 11px;
+  background: var(--wxl-paper-bg, var(--dsw-alias-bg-layer-2));
+  color: var(--wxl-read-text, var(--wxl-text));
+  box-shadow: 0 16px 44px color-mix(in srgb, var(--wxl-text) 18%, transparent);
+}
+.wxl-read-settings-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.wxl-read-settings-title strong { font-size: 11.5px; }
+.wxl-read-settings-title span { color: var(--wxl-muted); font-size: 8.5px; }
+.wxl-read-setting-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 7px; margin-top: 8px; color: var(--wxl-secondary); font-size: 9.5px; }
+.wxl-read-setting-row > select { grid-column: 2 / -1; }
+.wxl-read-settings-panel .wxl-select { background: color-mix(in srgb, var(--wxl-paper-bg, var(--dsw-alias-bg-base)) 82%, var(--wxl-panel)); color: var(--wxl-read-text, var(--wxl-text)); }
+.wxl-read-setting-row > input[type="range"] { grid-column: 2 / -1; width: 100%; accent-color: var(--wxl-accent); }
+.wxl-read-setting-row output { color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 8.5px; }
+.wxl-read-surfaces { grid-column: 2 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.wxl-read-surface {
+  min-width: 0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--wxl-paper-bg, var(--dsw-alias-bg-base)) 82%, var(--wxl-panel));
+  color: var(--wxl-secondary);
+  font-size: 8.5px;
+  cursor: pointer;
+}
+.wxl-read-surface > span { width: 12px; height: 12px; flex: none; border: .5px solid var(--wxl-line-strong); border-radius: 3px; background: var(--wxl-card); }
+.wxl-read-surface.is-paper > span { background: #fffdf8; }
+.wxl-read-surface.is-mist > span { background: #e7ebef; }
+.wxl-read-surface.is-night > span { background: #22262e; }
+.wxl-read-surface[aria-checked="true"] { border-color: color-mix(in srgb, var(--wxl-accent) 45%, var(--wxl-line)); background: var(--wxl-accent-soft); color: var(--wxl-accent); }
+.wxl-read-settings-hint { margin: 10px 0 0; color: var(--wxl-muted); font-size: 8.5px; line-height: 1.55; }
+.wxl-read-progress { height: 2px; flex: none; overflow: hidden; background: var(--wxl-line); }
+.wxl-read-progress > span { display: block; height: 100%; background: var(--wxl-accent); transition: width 120ms linear; }
+.wxl-font-button { min-width: 28px; height: 27px; padding: 0 7px; border: .5px solid var(--wxl-line-strong); border-radius: 7px; background: var(--dsw-alias-bg-base); color: var(--wxl-secondary); font-size: 10px; cursor: pointer; }
+.wxl-font-button:hover { color: var(--wxl-text); background: var(--dsw-alias-interactive-bg-hover); }
+.wxl-reader-scroll { min-height: 0; flex: 1 1 auto; overflow-y: auto; }
+.wxl-paper {
+  width: min(calc(100% - 40px), calc(var(--wxl-reading-measure, 40em) + 132px));
+  min-height: calc(100% - 34px);
+  margin: 17px auto 28px;
+  padding: clamp(28px, 4vw, 54px) clamp(24px, 5vw, 66px) 48px;
+  border: .5px solid color-mix(in srgb, var(--wxl-line) 72%, transparent);
+  border-radius: 6px;
+  background: var(--wxl-paper-bg, color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, var(--dsw-alias-bg-base)));
+  color: var(--wxl-read-text, var(--wxl-text));
+  box-shadow: 0 10px 36px color-mix(in srgb, var(--wxl-text) 5%, transparent);
+}
+.wxl-reader .wxl-paper > :not(.wxl-prose) { width: min(100%, var(--wxl-reading-measure, 40em)); margin-right: auto; margin-left: auto; }
+.wxl-paper-kicker { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--wxl-muted); font-size: 9.5px; }
+.wxl-paper h1 {
+  margin: 12px 0 18px;
+  color: var(--wxl-text);
+  font-family: var(--wxl-serif);
+  font-size: clamp(25px, 3vw, 36px);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.wxl-prose {
+  width: min(100%, var(--wxl-reading-measure, 40em));
+  margin-right: auto;
+  margin-left: auto;
+  color: var(--wxl-read-text, var(--wxl-text));
+  font-family: var(--wxl-reading-font, var(--wxl-serif));
+  font-size: var(--wxl-reader-size, 17px);
+  line-height: var(--wxl-reader-leading, 1.95);
+  letter-spacing: .01em;
+}
+.wxl-prose p { margin: 0 0 1.1em; white-space: pre-wrap; }
+.wxl-prose h2, .wxl-prose h3, .wxl-prose h4 { margin: 1.7em 0 .7em; font-weight: 700; line-height: 1.4; }
+.wxl-prose h2 { font-size: 1.2em; }
+.wxl-prose h3 { font-size: 1.1em; }
+.wxl-prose h4 { font-size: 1em; }
+.wxl-prose ul, .wxl-prose ol { margin: 0 0 1.1em; padding-left: 1.7em; }
+.wxl-prose strong { font-weight: 700; }
+.wxl-prose > :first-child { margin-top: 0; }
+.wxl-prose > :last-child { margin-bottom: 0; }
+.wxl-prose > [class*="_markdown"] { color: inherit; font-family: inherit; font-size: inherit; line-height: inherit; }
+.wxl-prose table {
+  width: 100%;
+  display: table !important;
+  table-layout: auto;
+  margin: 0 0 1.2em;
+  border: .5px solid var(--wxl-line-strong);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: .88em;
+  line-height: 1.55;
+  white-space: normal;
+}
+.wxl-document-reader .wxl-prose > div > table { width: 100% !important; display: table !important; }
+.wxl-prose thead { background: color-mix(in srgb, var(--wxl-cool) 64%, var(--wxl-panel-2)); }
+.wxl-prose th, .wxl-prose td { min-width: 92px; padding: 7px 9px; border-right: .5px solid var(--wxl-line); border-bottom: .5px solid var(--wxl-line); text-align: left; vertical-align: top; }
+.wxl-prose th { color: var(--wxl-text); font-weight: 650; }
+.wxl-prose tr:last-child td { border-bottom: 0; }
+.wxl-prose th:last-child, .wxl-prose td:last-child { border-right: 0; }
+.wxl-prose tbody tr:nth-child(even) { background: color-mix(in srgb, var(--wxl-accent) 2.5%, transparent); }
+.wxl-prose blockquote {
+  margin: 0 0 1.1em;
+  padding: 8px 12px;
+  border-left: 2px solid color-mix(in srgb, var(--wxl-accent) 54%, var(--wxl-line));
+  border-radius: 0 7px 7px 0;
+  background: var(--wxl-accent-soft);
+  color: var(--wxl-secondary);
+}
+.wxl-prose blockquote > :last-child { margin-bottom: 0; }
+.wxl-prose code {
+  padding: 1px 4px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--wxl-text) 5%, transparent);
+  font-family: var(--wxl-mono);
+  font-size: .88em;
+}
+.wxl-prose pre { margin: 0 0 1.1em; padding: 10px 12px; overflow-x: auto; border: .5px solid var(--wxl-line); border-radius: 8px; background: color-mix(in srgb, var(--wxl-text) 5%, var(--dsw-alias-bg-base)); }
+.wxl-prose pre code { padding: 0; border: 0; background: transparent; font-size: .86em; }
+.wxl-prose a { color: var(--wxl-accent); text-decoration: underline; text-underline-offset: 2px; }
+.wxl-prose hr { margin: 1.5em 0; border: 0; border-top: .5px solid var(--wxl-line-strong); }
+.wxl-reader-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 30px; padding-top: 14px; border-top: .5px solid var(--wxl-line); }
+.wxl-read-nav { max-width: 48%; overflow: hidden; padding: 0; border: 0; background: transparent; color: var(--wxl-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.wxl-read-nav:last-child { text-align: right; }
+.wxl-read-nav:hover { color: var(--wxl-accent); }
+.wxl-read-nav:disabled { opacity: .5; cursor: default; }
+.wxl-aside-body { min-height: 0; overflow-y: auto; padding: 10px; }
+.wxl-aside-card { padding: 11px; border: .5px solid var(--wxl-line); border-radius: 9px; background: var(--wxl-card); }
+.wxl-aside-card + .wxl-aside-card { margin-top: 8px; }
+.wxl-aside-card h3 { margin: 0 0 8px; font-size: 10.5px; font-weight: 650; }
+.wxl-aside-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: .5px solid var(--wxl-line); color: var(--wxl-muted); font-size: 9.5px; }
+.wxl-aside-row:last-child { border-bottom: 0; }
+.wxl-aside-row strong { color: var(--wxl-text); font-family: var(--wxl-mono); font-size: 10px; font-weight: 600; }
+.wxl-aside-note { margin: 0; color: var(--wxl-muted); font-size: 9.5px; line-height: 1.6; }
+.wxl-read-outline { display: flex; flex-direction: column; gap: 3px; }
+.wxl-read-outline button {
+  min-width: 0;
+  overflow: hidden;
+  padding: 5px 7px 5px calc(7px + var(--wxl-outline-level, 0) * 8px);
+  border: .5px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wxl-secondary);
+  font-size: 9.5px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wxl-read-outline button:hover { border-color: var(--wxl-line); background: var(--wxl-accent-soft); color: var(--wxl-text); }
+.wxl-character-workspace { height: 100%; min-height: 0; display: grid; grid-template-columns: 308px minmax(0, 1fr); overflow: hidden; }
+.wxl-detail-pane { position: relative; background: linear-gradient(180deg, var(--wxl-warm), var(--dsw-alias-bg-base) 230px); }
+.wxl-character-detail, .wxl-document-reader { min-height: 0; overflow-y: auto; padding: 18px clamp(18px, 3vw, 38px) 32px; }
+.wxl-character-hero { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 22px; align-items: start; }
+.wxl-portrait-stack { width: 180px; min-width: 0; }
+.wxl-portrait {
+  width: 180px;
+  height: 230px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 30% 20%, var(--wxl-accent-soft), transparent 45%),
+    linear-gradient(145deg, var(--wxl-card), var(--wxl-panel));
+  color: var(--wxl-accent);
+  font-family: var(--wxl-serif);
+  font-size: 45px;
+}
+.wxl-portrait img { width: 100%; height: 100%; object-fit: cover; }
+.wxl-portrait.is-generating img { opacity: .42; filter: saturate(.7); }
+.wxl-portrait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: .5px solid color-mix(in srgb, var(--wxl-text) 7%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.wxl-portrait-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background:
+    linear-gradient(110deg, transparent 26%, color-mix(in srgb, var(--wxl-accent) 12%, transparent) 45%, transparent 64%),
+    color-mix(in srgb, var(--dsw-alias-bg-base) 44%, transparent);
+  background-size: 240% 100%, auto;
+  color: var(--wxl-accent);
+  font-family: var(--wxl-mono);
+  font-size: 9px;
+  animation: wxl-shimmer 1.6s ease-in-out infinite;
+}
+.wxl-portrait-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.wxl-portrait-button {
+  min-width: 0;
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--wxl-secondary);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.wxl-portrait-button.is-primary {
+  border-color: color-mix(in srgb, var(--wxl-accent) 32%, var(--wxl-line));
+  background: var(--wxl-accent-soft);
+  color: var(--wxl-accent);
+  font-weight: 600;
+}
+.wxl-portrait-button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--wxl-accent) 45%, var(--wxl-line)); color: var(--wxl-text); }
+.wxl-portrait-button:active:not(:disabled) { transform: translateY(1px); }
+.wxl-portrait-button:disabled { opacity: .52; cursor: default; }
+.wxl-portrait-note, .wxl-portrait-error {
+  margin-top: 5px;
+  color: var(--wxl-muted);
+  font-size: 8.5px;
+  line-height: 1.45;
+}
+.wxl-portrait-error { color: var(--wxl-danger); }
+.wxl-relationship-trigger {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 11px;
+  padding: 0 9px;
+  border: .5px solid color-mix(in srgb, var(--wxl-accent) 30%, var(--wxl-line));
+  border-radius: 7px;
+  background: var(--wxl-accent-soft);
+  color: var(--wxl-accent);
+  font-size: 9.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wxl-relationship-trigger:hover { border-color: color-mix(in srgb, var(--wxl-accent) 48%, var(--wxl-line)); background: color-mix(in srgb, var(--wxl-accent) 14%, var(--dsw-alias-bg-base)); }
+.wxl-relationship-trigger:active { transform: translateY(1px); }
+.wxl-relationship-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 3vh, 34px) clamp(18px, 3vw, 42px);
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 64%, transparent);
+  backdrop-filter: blur(3px);
+}
+.wxl-relationship-sheet {
+  width: min(980px, 100%);
+  height: min(680px, calc(100dvh - 36px));
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 13px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 22px 70px color-mix(in srgb, var(--wxl-text) 18%, transparent);
+}
+.wxl-relationship-head {
+  min-height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  border-bottom: .5px solid var(--wxl-line);
+  background:
+    radial-gradient(circle at 10% -70%, color-mix(in srgb, var(--wxl-accent) 16%, transparent), transparent 42%),
+    color-mix(in srgb, var(--wxl-cool) 58%, var(--wxl-panel));
+}
+.wxl-relationship-head-copy { min-width: 0; flex: 1 1 auto; }
+.wxl-relationship-head-copy strong { display: block; font-size: 12px; }
+.wxl-relationship-head-copy span { display: block; margin-top: 2px; color: var(--wxl-muted); font-size: 9px; }
+.wxl-relationship-close {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: .5px solid var(--wxl-line);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--wxl-secondary);
+  cursor: pointer;
+}
+.wxl-relationship-close:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--wxl-text); }
+.wxl-relationship-body { min-height: 0; flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) 262px; }
+.wxl-relationship-canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--wxl-accent) 7%, transparent), transparent 44%),
+    radial-gradient(circle, color-mix(in srgb, var(--wxl-text) 8%, transparent) .7px, transparent .8px);
+  background-size: auto, 17px 17px;
+}
+.wxl-relationship-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wxl-relationship-edge { stroke: color-mix(in srgb, var(--wxl-accent) 46%, var(--wxl-line)); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.wxl-relationship-edge.is-secondary { stroke: color-mix(in srgb, var(--wxl-text) 20%, transparent); stroke-dasharray: 4 5; stroke-width: 1; }
+.wxl-relationship-node {
+  position: absolute;
+  width: 124px;
+  min-height: 45px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 7px 8px;
+  transform: translate(-50%, -50%);
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--wxl-card) 92%, var(--dsw-alias-bg-base));
+  color: var(--wxl-text);
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--wxl-text) 7%, transparent);
+}
+.wxl-relationship-node:hover { border-color: color-mix(in srgb, var(--wxl-accent) 52%, var(--wxl-line)); transform: translate(-50%, calc(-50% - 1px)); }
+.wxl-relationship-node.is-center {
+  width: 148px;
+  min-height: 58px;
+  border-color: color-mix(in srgb, var(--wxl-accent) 48%, var(--wxl-line));
+  background: linear-gradient(145deg, var(--wxl-accent-soft), color-mix(in srgb, var(--wxl-accent) 4%, var(--dsw-alias-bg-base)));
+  box-shadow: 0 9px 26px color-mix(in srgb, var(--wxl-accent) 14%, transparent);
+}
+.wxl-relationship-node.is-dense { width: 96px; min-height: 40px; padding: 5px 6px; }
+.wxl-relationship-node-name { max-width: 100%; overflow: hidden; font-size: 10.5px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-relationship-node.is-dense .wxl-relationship-node-name { font-size: 9px; }
+.wxl-relationship-node.is-center .wxl-relationship-node-name { font-family: var(--wxl-serif); font-size: 15px; }
+.wxl-relationship-node-meta { max-width: 100%; overflow: hidden; color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-relationship-node.is-dense .wxl-relationship-node-meta { font-size: 7.5px; }
+.wxl-relationship-inspector { min-width: 0; min-height: 0; overflow-y: auto; padding: 10px; border-left: .5px solid var(--wxl-line); background: color-mix(in srgb, var(--wxl-panel) 72%, var(--dsw-alias-bg-base)); }
+.wxl-relationship-inspector h3 { margin: 0 0 7px; color: var(--wxl-muted); font-size: 9px; font-weight: 600; letter-spacing: .05em; }
+.wxl-relationship-inspector h3:not(:first-child) { margin-top: 13px; }
+.wxl-relationship-list { display: flex; flex-direction: column; gap: 5px; }
+.wxl-relationship-item {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 8px;
+  background: var(--wxl-card);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wxl-relationship-item:hover { border-color: color-mix(in srgb, var(--wxl-accent) 34%, var(--wxl-line)); background: var(--wxl-accent-soft); }
+.wxl-relationship-item strong { display: block; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-relationship-item span { display: -webkit-box; margin-top: 4px; overflow: hidden; color: var(--wxl-muted); font-size: 8.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.wxl-relationship-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 24px;
+  color: var(--wxl-secondary);
+  text-align: center;
+}
+.wxl-relationship-empty strong { color: var(--wxl-text); font-size: 12px; }
+.wxl-relationship-empty p { max-width: 330px; margin: 0; font-size: 10px; line-height: 1.6; }
+.wxl-relationship-caption {
+  position: absolute;
+  top: 9px;
+  left: 10px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 78%, transparent);
+  color: var(--wxl-muted);
+  font-family: var(--wxl-mono);
+  font-size: 8px;
+}
+.wxl-character-main h1 { margin: 3px 0 8px; font-family: var(--wxl-serif); font-size: clamp(25px, 3vw, 38px); line-height: 1.2; letter-spacing: -.035em; }
+.wxl-tag-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.wxl-tag { display: inline-flex; min-height: 19px; align-items: center; padding: 0 6px; border-radius: 5px; background: var(--wxl-accent-soft); color: var(--wxl-accent); font-size: 9px; }
+.wxl-tag.neutral { background: color-mix(in srgb, var(--wxl-text) 6%, transparent); color: var(--wxl-secondary); }
+.wxl-summary { margin: 14px 0 0; color: var(--wxl-secondary); font-size: 11px; line-height: 1.7; }
+.wxl-character-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
+.wxl-character-section { min-width: 0; padding: 12px; border: .5px solid var(--wxl-line); border-radius: 9px; background: var(--wxl-card); }
+.wxl-character-section:nth-child(3n+1) { background: color-mix(in srgb, var(--wxl-cool) 52%, var(--wxl-card)); }
+.wxl-character-section:nth-child(3n+2) { background: color-mix(in srgb, var(--wxl-mint) 48%, var(--wxl-card)); }
+.wxl-character-section:nth-child(3n+3) { background: color-mix(in srgb, var(--wxl-warm) 46%, var(--wxl-card)); }
+.wxl-character-section h2 { margin: 0 0 7px; font-size: 10.5px; font-weight: 650; }
+.wxl-character-section p { margin: 0; color: var(--wxl-secondary); font-size: 10px; line-height: 1.65; white-space: pre-wrap; }
+.wxl-character-section-copy { position: relative; max-height: 8.4em; overflow: hidden; }
+.wxl-character-section-copy.is-expanded { max-height: none; }
+.wxl-character-section-copy p + p { margin-top: 4px; }
+.wxl-character-section-toggle { margin-top: 7px; padding: 0; border: 0; background: transparent; color: var(--wxl-accent); font-size: 9.5px; cursor: pointer; }
+.wxl-character-section-toggle:hover { text-decoration: underline; text-underline-offset: 2px; }
+.wxl-readonly {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 15px;
+  padding: 9px 10px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 8px;
+  background: var(--wxl-accent-soft);
+  color: var(--wxl-secondary);
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+.wxl-mode-tabs { display: flex; gap: 3px; padding: 7px 8px; border-bottom: .5px solid var(--wxl-line); }
+.wxl-mode-tab { height: 28px; padding: 0 9px; border: .5px solid transparent; border-radius: 7px; background: transparent; color: var(--wxl-muted); font-size: 10px; cursor: pointer; }
+.wxl-mode-tab[aria-selected="true"] { border-color: color-mix(in srgb, var(--wxl-accent) 30%, var(--wxl-line)); background: var(--wxl-accent-soft); color: var(--wxl-accent); font-weight: 600; }
+.wxl-settings-workspace, .wxl-bookchar-workspace { height: 100%; min-height: 0; display: grid; grid-template-columns: 286px minmax(0, 1fr); overflow: hidden; }
+.wxl-document-reader .wxl-paper { width: 100%; min-height: 0; margin: 0; padding: 4px 0 24px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.wxl-document-reader .wxl-paper h1 { font-size: clamp(24px, 3vw, 34px); }
+.wxl-document-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--wxl-muted); font-size: 9.5px; }
+.wxl-logs-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.wxl-log-metric { padding: 12px; border: .5px solid var(--wxl-line); border-radius: 10px; background: var(--wxl-card); }
+.wxl-log-metric:nth-child(2) { background: color-mix(in srgb, var(--wxl-mint) 52%, var(--wxl-card)); }
+.wxl-log-metric:nth-child(3) { background: color-mix(in srgb, var(--wxl-warm) 48%, var(--wxl-card)); }
+.wxl-log-metric span { color: var(--wxl-muted); font-size: 9px; }
+.wxl-log-metric strong { display: block; margin-top: 6px; font-family: var(--wxl-mono); font-size: 22px; font-weight: 620; letter-spacing: -.04em; }
+.wxl-log-panel { margin-top: 10px; padding: 12px; border: .5px solid var(--wxl-line); border-radius: 10px; background: var(--wxl-card); }
+.wxl-log-tools { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 9px; }
+.wxl-log-table-wrap { overflow-x: auto; border: .5px solid var(--wxl-line); border-radius: 8px; background: var(--dsw-alias-bg-base); }
+.wxl-log-table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; font-size: 10px; }
+.wxl-log-table th { height: 31px; padding: 5px 8px; border-bottom: .5px solid var(--wxl-line-strong); background: color-mix(in srgb, var(--wxl-cool) 66%, var(--wxl-panel-2)); color: var(--wxl-muted); font-size: 9px; font-weight: 550; text-align: left; white-space: nowrap; }
+.wxl-log-table td { height: 34px; padding: 6px 8px; border-bottom: .5px solid var(--wxl-line); color: var(--wxl-secondary); }
+.wxl-log-table tr:nth-child(odd) { background: color-mix(in srgb, var(--wxl-accent) 2.2%, transparent); }
+.wxl-log-table tr:nth-child(even) { background: color-mix(in srgb, var(--wxl-ok) 2.2%, transparent); }
+.wxl-log-table tr:hover { background: var(--wxl-accent-soft); }
+.wxl-code { color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 9px; }
+.wxl-error { margin-top: 10px; color: var(--wxl-danger); font-size: 10.5px; line-height: 1.55; }
+.wxl-notice { position: absolute; z-index: 30; right: 16px; bottom: 16px; max-width: 360px; padding: 8px 11px; border: .5px solid var(--wxl-line-strong); border-radius: 8px; background: var(--dsw-alias-bg-layer-2); box-shadow: var(--dsw-elevation-panel); color: var(--wxl-text); font-size: 11px; }
+.wxl-root :is(.wxl-book-card, .wxl-list-button, .wxl-tab, .wxl-mode-tab, .wxl-read-nav):active { transform: translateY(1px); }
+@container gaea-wenxue-library (max-width: 1080px) {
+  .wxl-live { display: none; }
+  .wxl-feature { grid-template-columns: 132px minmax(0, 1fr) 230px; gap: 18px; }
+  .wxl-feature .wxl-cover { width: 122px; height: 174px; }
+  .wxl-read-workspace { grid-template-columns: 250px minmax(0, 1fr); }
+  .wxl-read-workspace.is-toc-collapsed,
+  .wxl-read-workspace.is-focus { grid-template-columns: 0 minmax(0, 1fr); }
+  .wxl-read-aside { display: none; }
+}
+@container gaea-wenxue-library (max-width: 860px) {
+  .wxl-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand actions" "tabs tabs"; gap: 7px 10px; padding: 7px 10px; }
+  .wxl-brand { grid-area: brand; }
+  .wxl-tabs { grid-area: tabs; width: 100%; }
+  .wxl-header-actions { grid-area: actions; }
+  .wxl-feature { grid-template-columns: 112px minmax(0, 1fr); align-items: start; }
+  .wxl-feature .wxl-cover { width: 104px; height: 150px; }
+  .wxl-feature-stats { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wxl-book-select { max-width: 130px; }
+  .wxl-read-workspace { grid-template-columns: 220px minmax(0, 1fr); }
+  .wxl-read-workspace.is-toc-collapsed,
+  .wxl-read-workspace.is-focus { grid-template-columns: 0 minmax(0, 1fr); }
+  .wxl-character-workspace, .wxl-settings-workspace, .wxl-bookchar-workspace { grid-template-columns: 250px minmax(0, 1fr); }
+  .wxl-character-hero { grid-template-columns: 140px minmax(0, 1fr); }
+  .wxl-portrait-stack { width: 140px; }
+  .wxl-portrait { width: 140px; height: 190px; font-size: 36px; }
+  .wxl-relationship-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 176px; }
+  .wxl-relationship-inspector { border-top: .5px solid var(--wxl-line); border-left: 0; }
+}
+@container gaea-wenxue-library (max-width: 650px) {
+  .wxl-title { font-size: 14px; }
+  .wxl-tab { padding: 0 8px; font-size: 10.5px; }
+  .wxl-tab svg { display: none; }
+  .wxl-book-select { max-width: 108px; }
+  .wxl-shelf-page, .wxl-logs-page { padding: 10px; }
+  .wxl-feature { grid-template-columns: 92px minmax(0, 1fr); padding: 16px; }
+  .wxl-feature .wxl-cover { width: 86px; height: 124px; }
+  .wxl-feature-stats { grid-template-columns: 1fr 1fr; }
+  .wxl-shelf-tools { width: 100%; margin-left: 0; }
+  .wxl-search { width: 100%; flex: 1 1 100%; }
+  .wxl-book-grid { grid-template-columns: 1fr; }
+  .wxl-read-workspace, .wxl-character-workspace, .wxl-settings-workspace, .wxl-bookchar-workspace { grid-template-columns: 1fr; grid-template-rows: minmax(160px, 32%) minmax(0, 1fr); }
+  .wxl-read-workspace.is-toc-collapsed,
+  .wxl-read-workspace.is-focus { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
+  .wxl-chapter-rail, .wxl-list-pane { border-right: 0; border-bottom: .5px solid var(--wxl-line); }
+  .wxl-paper { width: calc(100% - 20px); padding: 28px 20px 36px; }
+  .wxl-character-hero { grid-template-columns: 1fr; }
+  .wxl-character-sections { grid-template-columns: 1fr; }
+  .wxl-relationship-overlay { padding: 6px; }
+  .wxl-relationship-sheet { height: calc(100% - 2px); min-height: 320px; }
+  .wxl-relationship-node { width: 100px; font-size: 9px; }
+  .wxl-relationship-node.is-center { width: 124px; }
+  .wxl-logs-summary { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wxl-root *, .wxl-root *::before, .wxl-root *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+`
+
+async function api<T = any>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(API + path, options)
+  const payload = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }))
+  if (!response.ok || !payload.ok) throw new Error(payload.error || `HTTP ${response.status}`)
+  return payload as T
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function finite(value: unknown): number {
+  const n = Number(value)
+  return Number.isFinite(n) ? n : 0
+}
+
+function formatNumber(value: unknown): string {
+  return finite(value).toLocaleString('zh-CN')
+}
+
+function formatWords(value: unknown): string {
+  const n = finite(value)
+  if (n < 10000) return `${formatNumber(n)} 字`
+  return `${(n / 10000).toFixed(1)} 万字`
+}
+
+function readingMinutes(words: unknown): number {
+  return Math.max(1, Math.round(finite(words) / 420))
+}
+
+function formatDate(value?: number): string {
+  if (!value) return '未记录'
+  const millis = value > 10_000_000_000 ? value : value * 1000
+  const date = new Date(millis)
+  if (Number.isNaN(date.getTime())) return '未记录'
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function kindLabel(kind?: string): string {
+  if (kind === 'builtin') return '内置'
+  if (kind === 'assistant') return '助手'
+  return '自建'
+}
+
+function roleLabel(value?: string): string {
+  if (value === 'protagonist') return '主角'
+  if (value === 'antagonist') return '反派'
+  if (value === 'supporting') return '配角'
+  if (value === 'minor') return '龙套'
+  return value || '角色'
+}
+
+function statusLabel(value?: string): string {
+  if (value === 'Alive') return '存活'
+  if (value === 'Dead') return '死亡'
+  if (value === 'Missing') return '失踪'
+  if (value === 'Transformed') return '转变'
+  return value || '状态未记'
+}
+
+function initials(name: string): string {
+  const chars = Array.from(name.trim())
+  return chars.slice(0, 2).join('') || '书'
+}
+
+function cleanExcerpt(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/\*\*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function coverStyle(name: string): CSSProperties {
+  let hash = 0
+  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  const hues = [207, 183, 29, 264]
+  return { '--wxl-cover-h': hues[hash % hues.length] } as CSSProperties
+}
+
+function BookCover({ book, small = false }: { book: Book; small?: boolean }) {
+  return (
+    <span className={`wxl-cover${small ? ' is-small' : ''}`} style={coverStyle(book.name)} aria-hidden="true">
+      <span className="wxl-cover-index">GAEA · BOOK</span>
+      <span className="wxl-cover-title">{book.name}</span>
+      <span className="wxl-cover-foot">{formatWords(book.words)}</span>
+    </span>
+  )
+}
+
+function Skeleton({ rows = 8 }: { rows?: number }) {
+  return (
+    <div className="wxl-skeleton" role="status" aria-label="正在读取文学库">
+      {Array.from({ length: rows }, (_, index) => <div className="wxl-skeleton-row" key={index} />)}
+    </div>
+  )
+}
+
+function EmptyState({ title, copy, action }: { title: string; copy: string; action?: ReactNode }) {
+  return (
+    <div className="wxl-empty" role="status">
+      <span className="wxl-empty-icon"><IconFolderOpenOutlineRegular size={18} /></span>
+      <strong>{title}</strong>
+      <p>{copy}</p>
+      {action}
+    </div>
+  )
+}
+
+function ErrorState({ title, copy, onRetry }: { title: string; copy: string; onRetry: () => void }) {
+  return (
+    <div className="wxl-empty" role="alert">
+      <span className="wxl-empty-icon"><IconWarningTriangleOutlineRegular size={18} /></span>
+      <strong>{title}</strong>
+      <p>{copy}</p>
+      <Button size="sm" variant="outline" onClick={onRetry}>重试</Button>
+    </div>
+  )
+}
+
+function useCurrentBook(sessionId?: string, useSessions?: (selector: (state: any) => any) => any): string {
   const [book, setBook] = useState(() => (typeof window !== 'undefined' && window.__GAEA_BOARD_WS_NAME__) || '')
   const cwd = typeof useSessions === 'function'
-    ? useSessions((state) => {
+    ? useSessions((state: any) => {
         let row
         if (sessionId !== undefined && state.byId && state.byId[sessionId]) row = state.byId[sessionId]
         if (!row && state.ids) {
           for (const id of state.ids) {
-            const cand = state.byId[id]
-            if (cand && cand.retainedBy && cand.retainedBy.mainView) { row = cand; break }
+            const candidate = state.byId[id]
+            if (candidate && candidate.retainedBy && candidate.retainedBy.mainView) {
+              row = candidate
+              break
+            }
           }
         }
         return row ? String(row.cwd || '') : ''
@@ -60,8 +1185,8 @@ function useCurrentBook(sessionId, useSessions) {
   useEffect(() => {
     let name = ''
     if (cwd) {
-      const segs = cwd.replace(/[\\/]+$/, '').split(/[\\/]/)
-      name = segs[segs.length - 1] || ''
+      const segments = cwd.replace(/[\\/]+$/, '').split(/[\\/]/)
+      name = segments[segments.length - 1] || ''
     } else if (typeof window !== 'undefined' && window.__GAEA_BOARD_WS_NAME__) {
       name = window.__GAEA_BOARD_WS_NAME__
     }
@@ -70,292 +1195,1988 @@ function useCurrentBook(sessionId, useSessions) {
   return book
 }
 
-// ── 书架 ─────────────────────────────────────────────────────────────
-
-function ShelfTab({ onPickBook }) {
-  const [books, setBooks] = useState(null)
-  const [root, setRoot] = useState('')
-  const [err, setErr] = useState('')
-  const load = () => api('/shelf').then((j) => { setBooks(j.books || []); setRoot(j.root || ''); setErr('') }).catch((e) => setErr(String(e)))
-  useEffect(() => { load() }, [])
-  if (err) return jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err })
-  if (!books) return jsx('div', { children: '加载中…' })
-  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 }, children: [
-    jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: `书库根 ${root}（新书=文学板块「添加工作区」，强制建在此根下）。写作/录入走文学板块会话；设定/阅读页签先在下方选书。` }),
-    books.map((bk) => jsxs('div', { style: { ...card, cursor: 'pointer' }, onClick: () => onPickBook(bk.name), children: [
-      jsxs('div', { style: rowLine, children: [
-        jsx('strong', { style: { fontSize: 13.5, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: bk.name }),
-        bk.adultLevel ? jsx('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', flex: 'none', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 4, padding: '1px 6px' }, children: bk.adultLevel }) : null,
-      ] }),
-      jsx('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' }, children: `章节 ${bk.chapters}（${bk.words} 字）｜定稿 ${bk.finals}｜书内角色卡 ${bk.characters}${bk.hasInfo ? '｜书籍信息.md ✓' : '｜缺 书籍信息.md'}` }),
-    ] }, bk.name)),
-    books.length === 0 && jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '书库为空——文学板块「添加工作区」新建第一本书。' }),
-    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
-  ] })
+function NarrativeInline({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\*\*[^*]+\*\*)/g).map((part, index) => (
+        part.startsWith('**') && part.endsWith('**')
+          ? <strong key={index}>{part.slice(2, -2)}</strong>
+          : <span key={index}>{part}</span>
+      ))}
+    </>
+  )
 }
 
-// ── 角色库（双层：Gaea 共用库 + 本书角色卡·单向） ────────────────────
-
-function kindLabel(k) {
-  return k === 'builtin' ? '内置' : k === 'assistant' ? '助手' : '自建'
+function stripLeadingMarkdownTitle(content: string): string {
+  const lines = content.replace(/\r/g, '').split('\n')
+  let index = 0
+  while (index < lines.length && !lines[index].trim()) index += 1
+  if (index < lines.length && /^#\s+/.test(lines[index].trim())) index += 1
+  return lines.slice(index).join('\n').replace(/^\s+/, '')
 }
 
-function CharacterDetail({ id, onBack }) {
-  const [data, setData] = useState(null)
-  const [err, setErr] = useState('')
-  const [portrait, setPortrait] = useState('')
+function NarrativeBody({ content }: { content: string }) {
+  const lines = content.replace(/\r/g, '').split('\n')
+  const blocks: ReactNode[] = []
+  let i = 0
+  while (i < lines.length && !lines[i].trim()) i += 1
+  if (i < lines.length && /^#\s+/.test(lines[i].trim())) i += 1
+  while (i < lines.length) {
+    const raw = lines[i]
+    const trimmed = raw.trim()
+    if (!trimmed) { i += 1; continue }
+    const heading = trimmed.match(/^(#{1,4})\s+(.+)$/)
+    if (heading) {
+      const Tag = `h${Math.min(4, Math.max(2, heading[1].length))}` as 'h2' | 'h3' | 'h4'
+      blocks.push(<Tag key={`h-${i}`}><NarrativeInline text={heading[2]} /></Tag>)
+      i += 1
+      continue
+    }
+    if (/^([-*+]|\d+[.)])\s+/.test(trimmed)) {
+      const ordered = /^\d+[.)]\s+/.test(trimmed)
+      const items: string[] = []
+      while (i < lines.length && /^([-*+]|\d+[.)])\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^([-*+]|\d+[.)])\s+/, ''))
+        i += 1
+      }
+      const ListTag = ordered ? 'ol' : 'ul'
+      blocks.push(<ListTag key={`list-${i}`}>{items.map((item, index) => <li key={index}><NarrativeInline text={item} /></li>)}</ListTag>)
+      continue
+    }
+    const paragraph: string[] = [raw]
+    i += 1
+    while (i < lines.length) {
+      const next = lines[i].trim()
+      if (!next || /^#{1,4}\s+/.test(next) || /^([-*+]|\d+[.)])\s+/.test(next)) break
+      paragraph.push(lines[i])
+      i += 1
+    }
+    blocks.push(<p key={`p-${i}`}><NarrativeInline text={paragraph.join('\n')} /></p>)
+  }
+  return <>{blocks.length ? blocks : <p>（本文件暂无正文）</p>}</>
+}
+
+interface ParsedBookCharacter {
+  name: string
+  intro: string
+  sections: Array<{ title: string; lines: string[] }>
+}
+
+function parseBookCharacter(text: string, fallbackName: string): ParsedBookCharacter {
+  let name = fallbackName
+  let intro = ''
+  const sections: Array<{ title: string; lines: string[] }> = []
+  let current: { title: string; lines: string[] } | null = null
+  for (const raw of text.replace(/\r/g, '').split('\n')) {
+    const line = raw.trim()
+    if (!line) continue
+    const h1 = line.match(/^#\s+(.+)$/)
+    if (h1) {
+      if (!intro && !sections.length) name = h1[1].trim() || fallbackName
+      continue
+    }
+    const h2 = line.match(/^##\s+(.+)$/)
+    if (h2) {
+      current = { title: h2[1].trim(), lines: [] }
+      sections.push(current)
+      continue
+    }
+    const clean = line.replace(/^[-*+]\s+/, '').replace(/^\d+[.)]\s+/, '')
+    if (current) current.lines.push(clean)
+    else intro += `${intro ? '\n' : ''}${clean}`
+  }
+  return { name, intro: intro.trim(), sections }
+}
+
+function bookCharacterPortraitProfile(parsed: ParsedBookCharacter): PortraitProfile {
+  const find = (...names: string[]) => {
+    const section = parsed.sections.find((row) => names.some((name) => row.title.includes(name)))
+    return section?.lines.join('；') || ''
+  }
+  const findLine = (...names: string[]) => {
+    const pattern = new RegExp(`^(?:${names.join('|')})\\s*[：:]\\s*(.+)$`)
+    for (const section of parsed.sections) {
+      for (const line of section.lines) {
+        const match = line.trim().match(pattern)
+        if (match?.[1]) return match[1].trim()
+      }
+    }
+    return ''
+  }
+  const tagText = find('标签', '特征')
+  const tags = tagText
+    ? tagText.split(/[,，、;；\n]+/).map((tag) => tag.trim()).filter(Boolean)
+    : []
+  return {
+    name: parsed.name,
+    gender: findLine('性别') || find('性别'),
+    age: findLine('年龄') || find('年龄'),
+    appearance: find('外貌', '外形', '长相', '容貌'),
+    figure: findLine('身材', '体型') || find('身材', '体型'),
+    personality: find('性格', '气质'),
+    tags,
+  }
+}
+
+function ShelfWorkspace({
+  books,
+  currentBook,
+  phase,
+  error,
+  root,
+  onReload,
+  onPickBook,
+  onNavigate,
+}: {
+  books: Book[]
+  currentBook: Book | null
+  phase: LoadPhase
+  error: string
+  root: string
+  onReload: () => void
+  onPickBook: (book: Book) => void
+  onNavigate: (tab: TabKey) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<ShelfSort>('recent')
+  const library = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    const filtered = needle
+      ? books.filter((book) => `${book.name} ${book.adultLevel || ''}`.toLowerCase().includes(needle))
+      : books
+    return [...filtered].sort((a, b) => {
+      if (sort === 'title') return a.name.localeCompare(b.name, 'zh-Hans-CN')
+      if (sort === 'chapters') return b.chapters - a.chapters
+      if (sort === 'words') return b.words - a.words
+      return b.modTime - a.modTime
+    })
+  }, [books, query, sort])
+
+  if (phase === 'loading') return <Skeleton rows={12} />
+  if (phase === 'failed') return <ErrorState title="书架读取失败" copy={error} onRetry={onReload} />
+  if (books.length === 0) {
+    return <EmptyState title="书库还是空的" copy="在文学板块左侧使用“添加工作区”建立第一部作品；章节、角色、设定和定稿会自动出现在这里。" />
+  }
+
+  return (
+    <div className="wxl-shelf-page">
+      {currentBook && (
+        <section className="wxl-feature" aria-labelledby="wxl-current-book-title">
+          <BookCover book={currentBook} />
+          <div className="wxl-feature-copy">
+            <div className="wxl-feature-kicker">CURRENT MANUSCRIPT</div>
+            <h1 id="wxl-current-book-title">{currentBook.name}</h1>
+            <div className="wxl-feature-meta">
+              <span>{currentBook.adultLevel || '全年龄'}</span>
+              <span>最近更新 {formatDate(currentBook.modTime)}</span>
+              <span>{currentBook.hasInfo ? '书籍信息完整' : '缺书籍信息.md'}</span>
+              <span>{root}</span>
+            </div>
+            <div className="wxl-feature-actions">
+              <Button size="sm" variant="primary" onClick={() => onNavigate('read')}>开始阅读</Button>
+              <Button size="sm" variant="outline" onClick={() => onNavigate('characters')}>角色档案</Button>
+              <Button size="sm" variant="outline" onClick={() => onNavigate('settings')}>故事设定</Button>
+            </div>
+          </div>
+          <div className="wxl-feature-stats" aria-label="当前作品统计">
+            <div className="wxl-stat"><span>章节</span><strong>{formatNumber(currentBook.chapters)}</strong></div>
+            <div className="wxl-stat"><span>定稿</span><strong>{formatNumber(currentBook.finals)}</strong></div>
+            <div className="wxl-stat"><span>正文</span><strong>{formatWords(currentBook.words)}</strong></div>
+            <div className="wxl-stat"><span>角色</span><strong>{formatNumber(currentBook.characters)}</strong></div>
+          </div>
+        </section>
+      )}
+      <div className="wxl-library-head">
+        <h2>全部藏书</h2>
+        <span className="wxl-count">{library.length} / {books.length}</span>
+        <div className="wxl-shelf-tools">
+          <Input
+            className="wxl-search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="按书名或分级筛选"
+            aria-label="筛选书架"
+            icon={<IconSearchOutlineRegular size={13} />}
+          />
+          <select className="wxl-select" value={sort} onChange={(event) => setSort(event.target.value as ShelfSort)} aria-label="书架排序">
+            <option value="recent">最近更新</option>
+            <option value="title">书名顺序</option>
+            <option value="chapters">章节最多</option>
+            <option value="words">字数最多</option>
+          </select>
+        </div>
+      </div>
+      <div className="wxl-book-grid">
+        {library.map((book) => (
+          <button
+            type="button"
+            className={`wxl-book-card${book.name === currentBook?.name ? ' is-active' : ''}`}
+            key={book.name}
+            onClick={() => onPickBook(book)}
+          >
+            <BookCover book={book} small />
+            <span className="wxl-book-copy">
+              <span className="wxl-book-title">{book.name}</span>
+              <span className="wxl-book-meta">
+                <span>{book.adultLevel || '全年龄'}</span>
+                <span>{book.chapters} 章</span>
+                <span>定稿 {book.finals}</span>
+                <span>{formatWords(book.words)}</span>
+              </span>
+              <span className="wxl-book-note">
+                {book.characters} 张角色卡 · {book.hasInfo ? '书籍信息已建立' : '待补书籍信息.md'} · 最近更新 {formatDate(book.modTime)}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {library.length === 0 && <EmptyState title="没有匹配的书" copy="换个关键词，或清空书架筛选。" />}
+    </div>
+  )
+}
+
+const READING_FONTS = [
+  { key: 'default', label: '书宋', stack: 'var(--wxl-serif)' },
+  { key: 'song', label: '宋体', stack: '"SimSun", "Songti SC", "Noto Serif CJK SC", serif' },
+  { key: 'yahei', label: '雅黑', stack: '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif' },
+  { key: 'kai', label: '楷体', stack: '"KaiTi", "Kaiti SC", "STKaiti", serif' },
+  { key: 'fangsong', label: '仿宋', stack: '"FangSong", "Fangsong SC", "STFangsong", serif' },
+] as const
+
+const READING_BACKGROUNDS = [
+  { key: 'auto', label: '跟随主题' },
+  { key: 'paper', label: '纸白' },
+  { key: 'mist', label: '雾灰' },
+  { key: 'night', label: '夜墨' },
+] as const
+
+type ReadingFontKey = typeof READING_FONTS[number]['key']
+type ReadingBackgroundKey = typeof READING_BACKGROUNDS[number]['key']
+
+interface ReadingPrefs {
+  fontSize: number
+  fontKey: ReadingFontKey
+  lineHeight: number
+  lineWidth: number
+  hideToc: boolean
+  background: ReadingBackgroundKey
+}
+
+interface ReadingPosition {
+  top: number
+  ratio: number
+  updatedAt: number
+}
+
+interface BookReadingProgress {
+  lastPath: string
+  positions: Record<string, ReadingPosition>
+  updatedAt: number
+}
+
+const READING_PREFS_KEY = 'gaea.v5.wenxue.reading.prefs.v1'
+const READING_PROGRESS_KEY = 'gaea.v5.wenxue.reading.progress.v1'
+const READING_SIZE_MIN = 14
+const READING_SIZE_MAX = 24
+const READING_LEADING_MIN = 1.62
+const READING_LEADING_MAX = 2.2
+const READING_MEASURE_MIN = 30
+const READING_MEASURE_MAX = 48
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number, step = 1): number {
+  const number = Number(value)
+  if (!Number.isFinite(number)) return fallback
+  const clamped = Math.min(max, Math.max(min, number))
+  return step >= 1 ? Math.round(clamped) : Math.round(clamped / step) * step
+}
+
+function loadReadingPrefs(): ReadingPrefs {
+  const fallback: ReadingPrefs = {
+    fontSize: 18,
+    fontKey: 'default',
+    lineHeight: 1.9,
+    lineWidth: 40,
+    hideToc: false,
+    background: 'auto',
+  }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(READING_PREFS_KEY) || '{}') as Partial<ReadingPrefs>
+    return {
+      fontSize: clampNumber(parsed.fontSize, READING_SIZE_MIN, READING_SIZE_MAX, fallback.fontSize),
+      fontKey: READING_FONTS.some((font) => font.key === parsed.fontKey) ? parsed.fontKey as ReadingFontKey : fallback.fontKey,
+      lineHeight: clampNumber(parsed.lineHeight, READING_LEADING_MIN, READING_LEADING_MAX, fallback.lineHeight, 0.02),
+      lineWidth: clampNumber(parsed.lineWidth, READING_MEASURE_MIN, READING_MEASURE_MAX, fallback.lineWidth),
+      hideToc: parsed.hideToc === true,
+      background: READING_BACKGROUNDS.some((item) => item.key === parsed.background)
+        ? parsed.background as ReadingBackgroundKey
+        : fallback.background,
+    }
+  } catch {
+    return fallback
+  }
+}
+
+function readingFontStack(key: ReadingFontKey): string {
+  return READING_FONTS.find((font) => font.key === key)?.stack || READING_FONTS[0].stack
+}
+
+function readReadingProgressStore(): Record<string, BookReadingProgress> {
+  try {
+    const value = JSON.parse(localStorage.getItem(READING_PROGRESS_KEY) || '{}')
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  } catch {
+    return {}
+  }
+}
+
+function loadBookReadingProgress(bookName: string): BookReadingProgress | null {
+  if (!bookName) return null
+  const value = readReadingProgressStore()[bookName]
+  if (!value || typeof value !== 'object') return null
+  const positions: Record<string, ReadingPosition> = {}
+  if (value.positions && typeof value.positions === 'object') {
+    for (const [path, position] of Object.entries(value.positions)) {
+      if (!position || typeof position !== 'object') continue
+      positions[path] = {
+        top: Math.max(0, finite((position as ReadingPosition).top)),
+        ratio: Math.min(1, Math.max(0, finite((position as ReadingPosition).ratio))),
+        updatedAt: Math.max(0, finite((position as ReadingPosition).updatedAt)),
+      }
+    }
+  }
+  return {
+    lastPath: typeof value.lastPath === 'string' ? value.lastPath : '',
+    positions,
+    updatedAt: Math.max(0, finite(value.updatedAt)),
+  }
+}
+
+function saveBookReadingProgress(bookName: string, chapterPath: string, top: number, ratio: number): void {
+  if (!bookName || !chapterPath) return
+  try {
+    const store = readReadingProgressStore()
+    const previous = store[bookName] || { lastPath: '', positions: {}, updatedAt: 0 }
+    const positions = Object.fromEntries(
+      Object.entries({
+        ...previous.positions,
+        [chapterPath]: {
+          top: Math.max(0, top),
+          ratio: Math.min(1, Math.max(0, ratio)),
+          updatedAt: Date.now(),
+        },
+      }).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 600),
+    )
+    store[bookName] = { lastPath: chapterPath, positions, updatedAt: Date.now() }
+    const recent = Object.fromEntries(
+      Object.entries(store).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 16),
+    )
+    localStorage.setItem(READING_PROGRESS_KEY, JSON.stringify(recent))
+  } catch {
+    // Local storage failures must never block reading.
+  }
+}
+
+function markdownHeadingList(content: string): Array<{ level: number; title: string }> {
+  return content.split('\n').flatMap((line) => {
+    const match = line.trim().match(/^(#{2,4})\s+(.+?)\s*$/)
+    return match?.[2] ? [{ level: match[1].length, title: match[2] }] : []
+  })
+}
+
+function ReadWorkspace({ book, refreshKey }: { book: Book | null; refreshKey: number }) {
+  const [chapters, setChapters] = useState<Chapter[]>([])
+  const [phase, setPhase] = useState<LoadPhase>('idle')
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [current, setCurrent] = useState(-1)
+  const [content, setContent] = useState('')
+  const [contentPhase, setContentPhase] = useState<LoadPhase>('idle')
+  const [prefs, setPrefs] = useState<ReadingPrefs>(loadReadingPrefs)
+  const [focusMode, setFocusMode] = useState(false)
+  const [tocCollapsed, setTocCollapsed] = useState(prefs.hideToc)
+  const [infoOpen, setInfoOpen] = useState(true)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [scrollPct, setScrollPct] = useState(0)
+  const readSeq = useRef(0)
+  const readerScrollRef = useRef<HTMLDivElement>(null)
+  const paperRef = useRef<HTMLElement>(null)
+  const settingsRef = useRef<HTMLDivElement>(null)
+  const pendingRestoreRef = useRef<{ path: string; top: number; ratio: number } | null>(null)
+  const latestPositionRef = useRef({ path: '', top: 0, ratio: 0 })
+  const saveTimerRef = useRef(0)
+
+  const load = useCallback(async () => {
+    if (!book) { setChapters([]); setCurrent(-1); setContent(''); setPhase('idle'); return }
+    setPhase('loading')
+    setContent('')
+    setContentPhase('idle')
+    setError('')
+    try {
+      const payload = await api<{ chapters: Chapter[] | null }>(`/finals?book=${encodeURIComponent(book.name)}`)
+      const rows = payload.chapters || []
+      setChapters(rows)
+      const saved = loadBookReadingProgress(book.name)
+      const savedIndex = saved?.lastPath ? rows.findIndex((row) => row.path === saved.lastPath) : -1
+      setCurrent(savedIndex >= 0 ? savedIndex : (rows.length ? 0 : -1))
+      setPhase('ready')
+    } catch (reason) {
+      setError(messageOf(reason))
+      setPhase('failed')
+    }
+  }, [book?.name])
+
+  useEffect(() => { void load() }, [load, refreshKey])
+
+  const openChapter = async (index: number) => {
+    if (!book || index < 0 || index >= chapters.length) return
+    const seq = ++readSeq.current
+    const target = chapters[index]
+    const savedPosition = loadBookReadingProgress(book.name)?.positions[target.path]
+    pendingRestoreRef.current = {
+      path: target.path,
+      top: savedPosition?.top || 0,
+      ratio: savedPosition?.ratio || 0,
+    }
+    saveBookReadingProgress(book.name, target.path, savedPosition?.top || 0, savedPosition?.ratio || 0)
+    setScrollPct(Math.round((savedPosition?.ratio || 0) * 100))
+    setCurrent(index)
+    setContent('')
+    setContentPhase('loading')
+    setSettingsOpen(false)
+    setError('')
+    try {
+      const payload = await api<{ content: string }>(`/final?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(chapters[index].path)}`)
+      if (seq !== readSeq.current) return
+      setContent(payload.content || '')
+      setContentPhase('ready')
+    } catch (reason) {
+      if (seq !== readSeq.current) return
+      setError(messageOf(reason))
+      setContentPhase('failed')
+    }
+  }
+
   useEffect(() => {
-    api('/character?id=' + encodeURIComponent(id)).then((j) => { setData(j.character); setErr('') }).catch((e) => setErr(String(e)))
-    api('/portrait?id=' + encodeURIComponent(id)).then((j) => setPortrait(j.url || '')).catch(() => setPortrait(''))
-  }, [id])
-  if (err) return jsxs('div', { children: [
-    jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
-    jsx(Btn, { onClick: onBack, children: '返回' }),
-  ] })
-  if (!data) return jsx('div', { children: '加载中…' })
-  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
-    jsxs('div', { style: rowLine, children: [
-      jsx(Btn, { onClick: onBack, children: '← 角色库' }),
-      jsx('strong', { style: { fontSize: 14, flex: 1 }, children: data.name }),
-      jsx('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' }, children: kindLabel(data.kind) }),
-    ] }),
-    jsxs('div', { style: { display: 'flex', gap: 10 }, children: [
-      portrait ? jsx('img', { src: portrait, style: { width: 120, height: 120, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)', flex: 'none' } }) : null,
-      jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12, minWidth: 0 }, children: [
-        jsx('div', { children: `定位：${orDash(data.roleType)}｜性别：${orDash(data.gender)}｜年龄：${orDash(data.age)}` }),
-        data.Tags && data.Tags.length > 0 ? jsx('div', { children: `标签：${data.Tags.join('、')}` }) : null,
-        data.Background ? jsxs('div', { style: { color: 'var(--dsw-alias-label-secondary)' }, children: ['背景：', data.Background] }) : null,
-        data.Personality ? jsxs('div', { style: { color: 'var(--dsw-alias-label-secondary)' }, children: ['性格：', data.Personality] }) : null,
-        data.Arc ? jsxs('div', { style: { color: 'var(--dsw-alias-label-secondary)' }, children: ['弧线：', data.Arc] }) : null,
-        data.Notes ? jsxs('div', { style: { color: 'var(--dsw-alias-label-secondary)' }, children: ['备注：', data.Notes] }) : null,
-      ] }),
-    ] }),
-    data.DialogueSamples && data.DialogueSamples.length > 0 ? jsxs('div', { style: card, children: [
-      jsx('div', { style: { fontSize: 12.5, fontWeight: 600 }, children: '台词样例' }),
-      jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3 }, children: data.DialogueSamples.map((t, i) => jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' }, children: '- ' + t }, i)) }),
-    ] }) : null,
-    jsx('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' }, children: 'Gaea 角色库只读（V4 同红线）：写入仍由 V4 角色面板维护；小说内用卡走文学会话 wenxue_character_import（同名命中即导入再本地化）。' }),
-  ] })
-}
+    if (chapters.length && current >= 0) void openChapter(current)
+  }, [book?.name, chapters])
 
-function GaeaLibSection({ onOpen }) {
-  const [kw, setKw] = useState('')
-  const [items, setItems] = useState([])
-  const [err, setErr] = useState('')
-  const search = (q) => api('/characters?query=' + encodeURIComponent(q ?? kw ?? '')).then((j) => { setItems(j.characters || []); setErr('') }).catch((e) => setErr(String(e)))
-  useEffect(() => { search('') }, [])
-  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
-    jsxs('div', { style: rowLine, children: [
-      jsx('input', { style: input, placeholder: '搜 Gaea 角色库（名称/标签/性格）', value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') search() } }),
-      jsx(Btn, { onClick: () => search(), children: '搜' }),
-    ] }),
-    jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 440, overflowY: 'auto' }, children: items.map((c) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '3px 6px' }, onClick: () => onOpen(c.id), children: jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: `${c.name}（${kindLabel(c.kind)}${c.gender ? '·' + c.gender : ''}${c.age ? '·' + c.age : ''}）${c.roleType ? '｜' + c.roleType : ''}` }) }, c.id)) }),
-    items.length === 0 && jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: 'Gaea 角色库为空——V4 角色面板建卡后经 -migrate-charlib-from 同步到 V5。' }),
-    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
-  ] })
-}
+  useEffect(() => {
+    try {
+      localStorage.setItem(READING_PREFS_KEY, JSON.stringify(prefs))
+    } catch {
+      // Preference persistence is optional.
+    }
+  }, [prefs])
 
-function BookCardsSection({ book }) {
-  const [cards, setCards] = useState(null)
-  const [err, setErr] = useState('')
-  const [cur, setCur] = useState(null)
-  const [content, setContent] = useState('')
-  const load = () => {
-    if (!book) { setCards([]); return }
-    api('/book-characters?book=' + encodeURIComponent(book)).then((j) => { setCards(j.cards || []); setErr(''); setCur(null); setContent('') }).catch((e) => setErr(String(e)))
+  const jump = useCallback((delta: number) => {
+    const next = current + delta
+    if (next >= 0 && next < chapters.length) void openChapter(next)
+  }, [chapters, current])
+
+  const toggleToc = useCallback(() => {
+    setTocCollapsed((value) => {
+      const next = !value
+      setPrefs((currentPrefs) => ({ ...currentPrefs, hideToc: next }))
+      return next
+    })
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
+      if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault()
+        jump(event.key === 'ArrowLeft' ? -1 : 1)
+        return
+      }
+      if (event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.key === '[') {
+        event.preventDefault()
+        toggleToc()
+      } else if (event.key === ']') {
+        event.preventDefault()
+        setInfoOpen((value) => !value)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [jump, toggleToc])
+
+  useEffect(() => {
+    if (!settingsOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!settingsRef.current?.contains(event.target as Node)) setSettingsOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSettingsOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [settingsOpen])
+
+  useEffect(() => {
+    if (contentPhase !== 'ready' || current < 0 || !chapters[current]) return
+    const pending = pendingRestoreRef.current
+    if (!pending || pending.path !== chapters[current].path) return
+    let secondFrame = 0
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => {
+        const el = readerScrollRef.current
+        if (!el || pendingRestoreRef.current !== pending) return
+        const max = Math.max(0, el.scrollHeight - el.clientHeight)
+        const top = max > 0 ? Math.min(max, Math.max(0, pending.ratio * max)) : Math.max(0, pending.top)
+        el.scrollTop = top
+        latestPositionRef.current = { path: pending.path, top, ratio: max > 0 ? top / max : 0 }
+        setScrollPct(Math.round(latestPositionRef.current.ratio * 100))
+        pendingRestoreRef.current = null
+      })
+    })
+    return () => {
+      cancelAnimationFrame(firstFrame)
+      if (secondFrame) cancelAnimationFrame(secondFrame)
+    }
+  }, [chapters, content, contentPhase, current])
+
+  useEffect(() => () => {
+    window.clearTimeout(saveTimerRef.current)
+    const latest = latestPositionRef.current
+    if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio)
+  }, [book?.name])
+
+  const handleReaderScroll = (event: UIEvent<HTMLDivElement>) => {
+    const el = event.currentTarget
+    const max = Math.max(0, el.scrollHeight - el.clientHeight)
+    const ratio = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0
+    const next = Math.round(ratio * 100)
+    setScrollPct((previous) => previous === next ? previous : next)
+    const chapter = chapters[current]
+    if (!book || !chapter) return
+    const top = el.scrollTop
+    latestPositionRef.current = { path: chapter.path, top, ratio }
+    window.clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = window.setTimeout(() => {
+      saveBookReadingProgress(book.name, chapter.path, top, ratio)
+    }, 180)
   }
-  useEffect(() => { load() }, [book])
-  const open = (path) => {
-    setCur(path)
-    api('/book-character?book=' + encodeURIComponent(book) + '&path=' + encodeURIComponent(path)).then((j) => { setContent(j.content || ''); setErr('') }).catch((e) => setErr(String(e)))
-  }
-  if (!book) return jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '先在上方填书名（或书架点选）——本书角色卡在 书目录/角色/ 下。' })
-  if (err) return jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err })
-  if (!cards) return jsx('div', { children: '加载中…' })
-  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
-    jsx('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-tertiary)' }, children: `《${book}》角色卡（单向：从 Gaea 库导入或自写落卡，不回写共用库；编辑走文学会话 wenxue_character_write）。` }),
-    jsxs('div', { style: { display: 'flex', gap: 10 }, children: [
-      jsx('div', { style: { width: 240, flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 420, overflowY: 'auto' }, children: cards.length === 0 ? jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '本书还没有角色卡——文学会话 wenxue_character_write 写卡，或 wenxue_character_import 从 Gaea 库导入。' }) : cards.map((c) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '4px 6px', background: cur === c.path ? 'var(--dsw-alias-state-business-primary)' : 'transparent', color: cur === c.path ? 'var(--dsw-alias-label-primary-inverted)' : 'inherit' }, onClick: () => open(c.path), children: jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }, children: `${c.name}（${c.words}）` }) }, c.path)) }),
-      content ? jsx('pre', { style: { flex: 1, minWidth: 0, margin: 0, fontSize: 12.5, whiteSpace: 'pre-wrap', lineHeight: 1.6, maxHeight: 440, overflowY: 'auto', fontFamily: 'inherit', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, padding: '10px 12px', background: 'var(--dsw-alias-bg-layer-1)' }, children: content }) : jsx('div', { style: { flex: 1, fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '左侧选一张卡查看全文。' }),
-    ] }),
-  ] })
-}
 
-function CharactersTab({ book }) {
-  const [section, setSection] = useState('gaea')
-  const [detailId, setDetailId] = useState(null)
-  const subBtn = (k, label) => jsx('button', {
-    style: { ...btn, background: section === k ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-bg-layer-2)', color: section === k ? 'var(--dsw-alias-label-primary-inverted)' : 'var(--dsw-alias-label-primary)', border: 'none' },
-    onClick: () => { setSection(k); setDetailId(null) },
-    children: label,
+  const jumpToHeading = (index: number) => {
+    const headings = paperRef.current?.querySelectorAll<HTMLElement>('.wxl-prose h2, .wxl-prose h3, .wxl-prose h4')
+    headings?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  if (!book) return <EmptyState title="先选择一部作品" copy="从书架打开一本书，或在顶部选择作品后进入阅读室。" />
+
+  const filtered = chapters.filter((chapter) => {
+    const needle = query.trim().toLowerCase()
+    return !needle || `${chapter.number} ${chapter.title} ${chapter.name}`.toLowerCase().includes(needle)
   })
-  if (section === 'gaea' && detailId !== null) return jsx(CharacterDetail, { id: detailId, onBack: () => setDetailId(null) })
-  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
-    jsxs('div', { style: { ...rowLine, flexWrap: 'wrap' }, children: [
-      subBtn('gaea', 'Gaea 库（共用）'),
-      subBtn('book', '本书角色卡（单向）'),
-      section === 'book' ? jsx('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-tertiary)', flex: 'none' }, children: `书：${book || '（未绑定——顶部下拉选择）'}` }) : null,
-    ] }),
-    section === 'gaea' && jsx(GaeaLibSection, { onOpen: setDetailId }),
-    section === 'book' && jsx(BookCardsSection, { book }),
-  ] })
+  const chapter = current >= 0 ? chapters[current] : null
+  const headings = markdownHeadingList(stripLeadingMarkdownTitle(content))
+  const bookProgress = chapters.length === 0 ? 0 : Math.round(((Math.max(0, current) + (chapter ? 1 : 0)) / chapters.length) * 100)
+  const fontLabel = READING_FONTS.find((font) => font.key === prefs.fontKey)?.label || READING_FONTS[0].label
+  const workspaceClass = `wxl-read-workspace${tocCollapsed ? ' is-toc-collapsed' : ''}${!infoOpen ? ' is-info-collapsed' : ''}${focusMode ? ' is-focus' : ''}`
+
+  return (
+    <div className={workspaceClass} data-reading-surface={prefs.background}>
+      <aside className="wxl-chapter-rail" aria-label="定稿章节目录">
+        <div className="wxl-pane-head">
+          <span className="wxl-pane-title">定稿目录</span>
+          <span className="wxl-count">{filtered.length} / {chapters.length}</span>
+        </div>
+        <div className="wxl-tools">
+          <Input
+            className="wxl-search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="筛选章节"
+            aria-label="筛选章节"
+            icon={<IconSearchOutlineRegular size={13} />}
+          />
+        </div>
+        <div className="wxl-scroll">
+          {phase === 'loading' && <Skeleton rows={10} />}
+          {phase === 'failed' && <ErrorState title="章节读取失败" copy={error} onRetry={() => void load()} />}
+          {phase === 'ready' && chapters.length === 0 && <EmptyState title="还没有定稿" copy="把发布稿放进“定稿”目录，或让文学会话用 wenxue_final_write 入库。" />}
+          <div className="wxl-chapter-list">
+            {filtered.map((row) => {
+              const index = chapters.indexOf(row)
+              return (
+                <button
+                  type="button"
+                  className={`wxl-list-button${index === current ? ' is-active' : ''}`}
+                  key={row.path}
+                  onClick={() => void openChapter(index)}
+                >
+                  <span className="wxl-list-index">{row.number > 0 ? String(row.number).padStart(2, '0') : '—'}</span>
+                  <span className="wxl-list-copy">
+                    <span className="wxl-list-title">{row.title || row.name}</span>
+                    <span className="wxl-list-meta"><span>{formatWords(row.words)}</span><span>约 {readingMinutes(row.words)} 分钟</span></span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </aside>
+      <section className="wxl-reader" aria-label="阅读正文">
+        <div className="wxl-reader-head">
+          <button
+            className={`wxl-reader-tool${tocCollapsed ? '' : ' is-active'}`}
+            type="button"
+            onClick={toggleToc}
+            aria-label={tocCollapsed ? '显示目录' : '隐藏目录'}
+            aria-pressed={!tocCollapsed}
+            title={tocCollapsed ? '显示目录（快捷键 [）' : '隐藏目录（快捷键 [）'}
+          >
+            <IconFolderOpenOutlineRegular size={13} />
+          </button>
+          <button className="wxl-reader-tool" type="button" onClick={() => jump(-1)} disabled={current <= 0} aria-label="上一章" title="上一章 Alt+←">
+            <IconChevronRightOutlineRegular size={13} style={{ transform: 'rotate(180deg)' }} />
+          </button>
+          <div className="wxl-reader-head-copy">
+            <strong>{book.name}</strong>
+            <span>{chapter ? `${chapter.title || chapter.name} · ${current + 1} / ${chapters.length}` : '选择章节开始阅读'}</span>
+          </div>
+          <div className="wxl-read-settings" ref={settingsRef}>
+            <button
+              className={`wxl-reader-tool${settingsOpen ? ' is-active' : ''}`}
+              type="button"
+              onClick={() => setSettingsOpen((value) => !value)}
+              aria-label="阅读设置"
+              aria-expanded={settingsOpen}
+              title="字体、字号、行距、版心和背景"
+            >
+              <span className="wxl-reader-aa">Aa</span>
+              <span>{prefs.fontSize}</span>
+            </button>
+            {settingsOpen && (
+              <div className="wxl-read-settings-panel" role="dialog" aria-label="阅读设置">
+                <div className="wxl-read-settings-title">
+                  <strong>阅读设置</strong>
+                  <span>自动保存</span>
+                </div>
+                <label className="wxl-read-setting-row">
+                  <span>字体</span>
+                  <select
+                    className="wxl-select"
+                    value={prefs.fontKey}
+                    onChange={(event) => setPrefs((value) => ({ ...value, fontKey: event.target.value as ReadingFontKey }))}
+                    aria-label="正文字体"
+                  >
+                    {READING_FONTS.map((font) => <option key={font.key} value={font.key}>{font.label}</option>)}
+                  </select>
+                </label>
+                <div className="wxl-read-setting-row">
+                  <span>背景</span>
+                  <div className="wxl-read-surfaces" role="radiogroup" aria-label="阅读背景">
+                    {READING_BACKGROUNDS.map((item) => (
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={prefs.background === item.key}
+                        className={`wxl-read-surface is-${item.key}`}
+                        key={item.key}
+                        onClick={() => setPrefs((value) => ({ ...value, background: item.key }))}
+                        title={item.label}
+                      >
+                        <span aria-hidden="true" />
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="wxl-read-setting-row">
+                  <span>字号</span>
+                  <output>{prefs.fontSize}px</output>
+                  <input
+                    type="range"
+                    min={READING_SIZE_MIN}
+                    max={READING_SIZE_MAX}
+                    step="1"
+                    value={prefs.fontSize}
+                    onChange={(event) => setPrefs((value) => ({ ...value, fontSize: clampNumber(event.target.value, READING_SIZE_MIN, READING_SIZE_MAX, value.fontSize) }))}
+                    aria-label="正文字号"
+                  />
+                </label>
+                <label className="wxl-read-setting-row">
+                  <span>行距</span>
+                  <output>{prefs.lineHeight.toFixed(2)}</output>
+                  <input
+                    type="range"
+                    min={READING_LEADING_MIN}
+                    max={READING_LEADING_MAX}
+                    step="0.02"
+                    value={prefs.lineHeight}
+                    onChange={(event) => setPrefs((value) => ({ ...value, lineHeight: clampNumber(event.target.value, READING_LEADING_MIN, READING_LEADING_MAX, value.lineHeight, 0.02) }))}
+                    aria-label="正文行距"
+                  />
+                </label>
+                <label className="wxl-read-setting-row">
+                  <span>版心</span>
+                  <output>{prefs.lineWidth}em</output>
+                  <input
+                    type="range"
+                    min={READING_MEASURE_MIN}
+                    max={READING_MEASURE_MAX}
+                    step="1"
+                    value={prefs.lineWidth}
+                    onChange={(event) => setPrefs((value) => ({ ...value, lineWidth: clampNumber(event.target.value, READING_MEASURE_MIN, READING_MEASURE_MAX, value.lineWidth) }))}
+                    aria-label="正文版心宽度"
+                  />
+                </label>
+                <p className="wxl-read-settings-hint">Alt + ←/→ 翻章，[ 收放目录，] 收放阅读信息。</p>
+              </div>
+            )}
+          </div>
+          <button
+            className={`wxl-reader-tool${infoOpen ? ' is-active' : ''}`}
+            type="button"
+            onClick={() => setInfoOpen((value) => !value)}
+            aria-label={infoOpen ? '隐藏阅读信息' : '显示阅读信息'}
+            aria-pressed={infoOpen}
+            title="章内导航与阅读信息 ]"
+          >
+            <IconEyeOutlineRegular size={13} />
+          </button>
+          <button
+            className={`wxl-reader-tool${focusMode ? ' is-active' : ''}`}
+            type="button"
+            onClick={() => setFocusMode((value) => !value)}
+            aria-label={focusMode ? '退出专注阅读' : '专注阅读'}
+            aria-pressed={focusMode}
+            title={focusMode ? '退出专注阅读' : '专注阅读'}
+          >
+            <IconFullscreenOutlineRegular size={13} />
+          </button>
+          <button className="wxl-reader-tool" type="button" onClick={() => jump(1)} disabled={current < 0 || current >= chapters.length - 1} aria-label="下一章" title="下一章 Alt+→">
+            <IconChevronRightOutlineRegular size={13} />
+          </button>
+        </div>
+        <div
+          className="wxl-read-progress"
+          role="progressbar"
+          aria-label="本章阅读进度"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={scrollPct}
+        >
+          <span style={{ width: `${scrollPct}%` }} />
+        </div>
+        <div className="wxl-reader-scroll" ref={readerScrollRef} onScroll={handleReaderScroll}>
+          {contentPhase === 'loading' && <Skeleton rows={14} />}
+          {contentPhase === 'failed' && <ErrorState title="正文读取失败" copy={error} onRetry={() => void openChapter(current)} />}
+          {!chapter && contentPhase === 'idle' && <EmptyState title="选择一章开始阅读" copy="阅读室只显示“定稿”目录中的发布版本，不混入草稿。" />}
+          {chapter && contentPhase === 'ready' && (
+            <article
+              className="wxl-paper"
+              ref={paperRef}
+              style={{
+                '--wxl-reading-measure': `${prefs.lineWidth}em`,
+                '--wxl-reading-font': readingFontStack(prefs.fontKey),
+              } as CSSProperties}
+            >
+              <div className="wxl-paper-kicker">
+                <span>{chapter.number > 0 ? `第 ${chapter.number} 章` : '章节'}</span>
+                <span>{formatWords(chapter.words)}</span>
+                <span>约 {readingMinutes(chapter.words)} 分钟</span>
+              </div>
+              <h1>{chapter.title || chapter.name}</h1>
+              <div className="wxl-prose" style={{ '--wxl-reader-size': `${prefs.fontSize}px`, '--wxl-reader-leading': prefs.lineHeight } as CSSProperties}>
+                <MarkdownText text={stripLeadingMarkdownTitle(content)} labels={WENXUE_MARKDOWN_LABELS} />
+              </div>
+              <div className="wxl-reader-foot">
+                <button type="button" className="wxl-read-nav" disabled={current <= 0} onClick={() => void openChapter(current - 1)}>
+                  {current > 0 ? `上一章：${chapters[current - 1].title}` : '已是第一章'}
+                </button>
+                <button type="button" className="wxl-read-nav" disabled={current < 0 || current >= chapters.length - 1} onClick={() => void openChapter(current + 1)}>
+                  {current < chapters.length - 1 ? `下一章：${chapters[current + 1].title}` : '已是最后一章'}
+                </button>
+              </div>
+            </article>
+          )}
+        </div>
+      </section>
+      <aside className="wxl-read-aside" aria-label="阅读信息">
+        <div className="wxl-pane-head"><span className="wxl-pane-title">阅读信息</span></div>
+        <div className="wxl-aside-body">
+          <section className="wxl-aside-card">
+            <h3>作品进度</h3>
+            {[
+              ['章节', formatNumber(book.chapters)],
+              ['定稿', formatNumber(book.finals)],
+              ['正文', formatWords(book.words)],
+              ['角色卡', formatNumber(book.characters)],
+            ].map(([label, value]) => <div className="wxl-aside-row" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+          </section>
+          <section className="wxl-aside-card">
+            <h3>当前章节</h3>
+            {chapter ? (
+              <>
+                <div className="wxl-aside-row"><span>章序</span><strong>{current + 1}/{chapters.length}</strong></div>
+                <div className="wxl-aside-row"><span>字数</span><strong>{formatNumber(chapter.words)}</strong></div>
+                <div className="wxl-aside-row"><span>预计</span><strong>{readingMinutes(chapter.words)} 分</strong></div>
+                <div className="wxl-aside-row"><span>章内</span><strong>{scrollPct}%</strong></div>
+                <div className="wxl-aside-row"><span>全书</span><strong>{bookProgress}%</strong></div>
+              </>
+            ) : <p className="wxl-aside-note">从目录选择一章。</p>}
+          </section>
+          <section className="wxl-aside-card">
+            <h3>章内导航</h3>
+            {headings.length > 0 ? (
+              <div className="wxl-read-outline">
+                {headings.map((heading, index) => (
+                  <button
+                    type="button"
+                    key={`${heading.title}:${index}`}
+                    style={{ '--wxl-outline-level': heading.level - 1 } as CSSProperties}
+                    onClick={() => jumpToHeading(index)}
+                    title={heading.title}
+                  >
+                    {heading.title}
+                  </button>
+                ))}
+              </div>
+            ) : <p className="wxl-aside-note">本章没有小标题，正文连续阅读。</p>}
+          </section>
+          <section className="wxl-aside-card">
+            <h3>当前排版</h3>
+            <p className="wxl-aside-note">{fontLabel} · {prefs.fontSize}px · 行距 {prefs.lineHeight.toFixed(2)} · 版心 {prefs.lineWidth}em</p>
+          </section>
+          <section className="wxl-aside-card">
+            <h3>说明</h3>
+            <p className="wxl-aside-note">阅读室只收“定稿”目录。草稿、角色和设定仍在各自工作面中维护。</p>
+          </section>
+        </div>
+      </aside>
+    </div>
+  )
 }
 
-// ── 设定（书内设定/ 文档浏览） ───────────────────────────────────────
+interface PortraitProfile {
+  name: string
+  gender?: string
+  age?: string
+  appearance?: string
+  figure?: string
+  personality?: string
+  tags?: string[]
+}
 
-function SettingsTab({ book }) {
-  const [docs, setDocs] = useState(null)
+function CharacterPortrait({
+  mode,
+  id,
+  name,
+  book,
+  characterPath,
+  profile,
+  canSave,
+}: {
+  mode: CharacterMode
+  id?: string
+  name: string
+  book?: string
+  characterPath?: string
+  profile: PortraitProfile
+  canSave: boolean
+}) {
+  const [src, setSrc] = useState('')
+  const [generated, setGenerated] = useState(false)
+  const [generating, setGenerating] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [savedPath, setSavedPath] = useState('')
+  const [error, setError] = useState('')
+  const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    abortRef.current?.abort()
+    setGenerating(false)
+    setSrc('')
+    setGenerated(false)
+    setSavedPath('')
+    setError('')
+    if (!name) return () => { alive = false }
+    if (mode === 'library' && id) {
+      api<{ url: string }>(`/portrait?id=${encodeURIComponent(id)}`)
+        .then((payload) => { if (alive) setSrc(payload.url || '') })
+        .catch(() => { if (alive) setSrc('') })
+    } else if (mode === 'book' && book && characterPath) {
+      const params = new URLSearchParams({ book, character: characterPath })
+      api<{ url: string; path: string }>(`/book-portrait?${params.toString()}`)
+        .then((payload) => {
+          if (!alive) return
+          setSrc(payload.url || '')
+          setSavedPath(payload.path || '')
+        })
+        .catch(() => { if (alive) setSrc('') })
+    }
+    return () => { alive = false }
+  }, [mode, id, book, characterPath, name])
+
+  useEffect(() => () => abortRef.current?.abort(), [])
+
+  const generate = async () => {
+    const controller = new AbortController()
+    abortRef.current?.abort()
+    abortRef.current = controller
+    setGenerating(true)
+    setError('')
+    try {
+      const payload = await api<{ url: string }>('/portrait/generate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          source: mode,
+          id: id || '',
+          book: book || '',
+          characterPath: characterPath || '',
+          profile,
+        }),
+        signal: controller.signal,
+      })
+      setSrc(payload.url || '')
+      setGenerated(true)
+      setSavedPath('')
+    } catch (reason) {
+      if ((reason as any)?.name !== 'AbortError') setError(messageOf(reason))
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null
+        setGenerating(false)
+      }
+    }
+  }
+
+  const save = async () => {
+    if (!src || !book || !characterPath) return
+    setSaving(true)
+    setError('')
+    try {
+      const payload = await api<{ path: string }>('/book-portrait/save', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ book, characterPath, dataUrl: src }),
+      })
+      setSavedPath(payload.path || '')
+      setGenerated(false)
+    } catch (reason) {
+      setError(messageOf(reason))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="wxl-portrait-stack">
+      <div className={`wxl-portrait${generating ? ' is-generating' : ''}`}>
+        {src ? <img src={src} alt={`${name}的立绘`} /> : initials(name)}
+        {generating && (
+          <span className="wxl-portrait-loading" role="status">
+            <IconSparkleRegular size={17} />
+            生成中
+          </span>
+        )}
+      </div>
+      <div className="wxl-portrait-tools">
+        <button
+          type="button"
+          className="wxl-portrait-button is-primary"
+          disabled={generating || saving}
+          onClick={() => void generate()}
+        >
+          <IconSparkleRegular size={11} />
+          {generating ? '生成中' : 'AI 生成剧照'}
+        </button>
+        {generating && (
+          <button type="button" className="wxl-portrait-button" onClick={() => abortRef.current?.abort()}>
+            取消
+          </button>
+        )}
+        {!generating && generated && canSave && (
+          <button type="button" className="wxl-portrait-button" disabled={saving} onClick={() => void save()}>
+            {saving ? '保存中' : '保存到本书'}
+          </button>
+        )}
+      </div>
+      {generating && <div className="wxl-portrait-note">本地模型通常需要 15–40 秒</div>}
+      {!generating && generated && !canSave && <div className="wxl-portrait-note">只读预览，不写回共用角色库</div>}
+      {!generating && savedPath && <div className="wxl-portrait-note" title={savedPath}>已保存 · {savedPath.split('/').pop()}</div>}
+      {error && <div className="wxl-portrait-error" role="alert">{error}</div>}
+    </div>
+  )
+}
+
+function SharedCharacterDetail({ item, phase, error, onRetry }: {
+  item: CharacterItem | null
+  phase: LoadPhase
+  error: string
+  onRetry: () => void
+}) {
+  if (phase === 'loading') return <Skeleton rows={12} />
+  if (phase === 'failed') return <ErrorState title="角色详情读取失败" copy={error} onRetry={onRetry} />
+  if (!item) return <EmptyState title="选择一个角色" copy="从左侧角色索引选择角色，查看档案、关系与台词样例。" />
+  const sections = [
+    ['背景', item.background],
+    ['性格', item.personality],
+    ['外貌', item.appearance],
+    ['体型', item.figure],
+    ['动机', item.motivation],
+    ['人物弧线', item.arc],
+    ['当前状态', statusLabel(item.status)],
+    ['备注', item.notes],
+  ].filter(([, value]) => String(value || '').trim())
+  return (
+    <div className="wxl-character-detail">
+      <div className="wxl-character-hero">
+        <CharacterPortrait
+          mode="library"
+          id={item.id}
+          name={item.name}
+          profile={{
+            name: item.name,
+            gender: item.gender,
+            age: item.age,
+            appearance: item.appearance,
+            figure: item.figure,
+            personality: item.personality,
+            tags: item.tags,
+          }}
+          canSave={false}
+        />
+        <div className="wxl-character-main">
+          <div className="wxl-feature-kicker">CHARACTER DOSSIER · {kindLabel(item.kind)}</div>
+          <h1>{item.name}</h1>
+          <div className="wxl-document-meta">
+            <span>{roleLabel(item.roleType)}</span>
+            <span>{item.gender || '性别未记'}</span>
+            <span>{item.age || '年龄未记'}</span>
+            <span>{statusLabel(item.status)}</span>
+          </div>
+          <div className="wxl-tag-row">
+            {(item.tags || []).map((tag) => <span className="wxl-tag" key={tag}>{tag}</span>)}
+          </div>
+          <p className="wxl-summary">{item.background || item.personality || '这份角色档案还没有摘要。'}</p>
+        </div>
+      </div>
+      {sections.length > 0 && (
+        <div className="wxl-character-sections">
+          {sections.map(([label, value]) => (
+            <section className="wxl-character-section" key={label}>
+              <h2>{label}</h2>
+              <p>{value}</p>
+            </section>
+          ))}
+        </div>
+      )}
+      {item.dialogueSamples && item.dialogueSamples.length > 0 && (
+        <section className="wxl-character-section" style={{ marginTop: 8 }}>
+          <h2>台词样例</h2>
+          <p>{item.dialogueSamples.map((line) => `“${line}”`).join('\n')}</p>
+        </section>
+      )}
+      <div className="wxl-readonly">
+        <IconCheckCircleOutlineRegular size={13} />
+        <span>Gaea 角色库在 V5 只读。写入仍由 V4 角色面板维护；本书角色卡走文学会话的 wenxue_character_* 工具。</span>
+      </div>
+    </div>
+  )
+}
+
+function RelationshipGraphOverlay({
+  bookName,
+  character,
+  onClose,
+  onOpenCharacter,
+}: {
+  bookName: string
+  character: BookCharacter
+  onClose: () => void
+  onOpenCharacter: (path: string) => void
+}) {
+  const [nodes, setNodes] = useState<RelationshipNode[]>([])
+  const [edges, setEdges] = useState<RelationshipEdge[]>([])
+  const [phase, setPhase] = useState<LoadPhase>('loading')
+  const [error, setError] = useState('')
+
+  const load = useCallback(async () => {
+    setPhase('loading')
+    setError('')
+    try {
+      const params = new URLSearchParams({ book: bookName, path: character.path })
+      const payload = await api<{ nodes: RelationshipNode[] | null; edges: RelationshipEdge[] | null }>(`/book-relationship-graph?${params.toString()}`)
+      setNodes(payload.nodes || [])
+      setEdges(payload.edges || [])
+      setPhase('ready')
+    } catch (reason) {
+      setError(messageOf(reason))
+      setPhase('failed')
+    }
+  }, [bookName, character.path])
+
+  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  const layout = useMemo(() => {
+    const center = nodes.find((node) => node.center) || nodes[0]
+    const related = nodes.filter((node) => node.path !== center?.path)
+    const positions = new Map<string, { x: number; y: number }>()
+    if (center) positions.set(center.path, { x: 450, y: 280 })
+    if (related.length > 0) {
+      if (related.length === 2) {
+        const angles = [(-Math.PI * 2) / 3, Math.PI / 6]
+        angles.forEach((angle, index) => {
+          positions.set(related[index].path, {
+            x: 450 + Math.cos(angle) * 205,
+            y: 280 + Math.sin(angle) * (205 * 0.82),
+          })
+        })
+      } else {
+        const rings = related.length <= 8
+          ? [{ count: related.length, radius: 205, offset: -Math.PI / 2 }]
+          : [
+              { count: Math.min(5, related.length), radius: 132, offset: -Math.PI / 2 },
+              { count: related.length - Math.min(5, related.length), radius: 228, offset: -Math.PI / 2 + Math.PI / 12 },
+            ]
+        let index = 0
+        for (const ring of rings) {
+          for (let i = 0; i < ring.count; i += 1) {
+            const angle = ring.offset + (Math.PI * 2 * i) / Math.max(1, ring.count)
+            positions.set(related[index].path, {
+              x: 450 + Math.cos(angle) * ring.radius,
+              y: 280 + Math.sin(angle) * (ring.radius * 0.82),
+            })
+            index += 1
+          }
+        }
+      }
+    }
+    return { center, related, positions }
+  }, [nodes])
+
+  const edgeLines = edges.flatMap((edge, index) => {
+    const source = layout.positions.get(edge.source)
+    const target = layout.positions.get(edge.target)
+    if (!source || !target) return []
+    const direct = layout.center && (edge.source === layout.center.path || edge.target === layout.center.path)
+    return [{ ...edge, source, target, direct, key: `${edge.source}:${edge.target}:${index}` }]
+  })
+
+  return (
+    <div className="wxl-relationship-overlay" role="dialog" aria-modal="true" aria-label={`${character.name}的关系谱`}>
+      <div className="wxl-relationship-sheet">
+        <header className="wxl-relationship-head">
+          <IconShareOutlineRegular size={17} />
+          <div className="wxl-relationship-head-copy">
+            <strong>关系谱 · {character.name}</strong>
+            <span>{phase === 'ready' ? `${layout.related.length} 个直接关联角色` : '本书角色关系拓扑'}</span>
+          </div>
+          <button type="button" className="wxl-relationship-close" onClick={onClose} aria-label="关闭关系谱">×</button>
+        </header>
+        <div className="wxl-relationship-body">
+          <div className="wxl-relationship-canvas">
+            {phase === 'ready' && nodes.length > 0 && (
+              <>
+                <svg className="wxl-relationship-svg" viewBox="0 0 900 560" preserveAspectRatio="none" aria-hidden="true">
+                  {edgeLines.map((edge) => (
+                    <line
+                      key={edge.key}
+                      className={`wxl-relationship-edge${edge.direct ? '' : ' is-secondary'}`}
+                      x1={edge.source.x}
+                      y1={edge.source.y}
+                      x2={edge.target.x}
+                      y2={edge.target.y}
+                    />
+                  ))}
+                </svg>
+                <span className="wxl-relationship-caption">本书角色 · 一跳关系</span>
+                {nodes.map((node) => {
+                  const point = layout.positions.get(node.path)
+                  if (!point) return null
+                  return (
+                    <button
+                      type="button"
+                      className={`wxl-relationship-node${node.center ? ' is-center' : ''}${!node.center && layout.related.length > 8 ? ' is-dense' : ''}`}
+                      key={node.path}
+                      style={{ left: `${(point.x / 900) * 100}%`, top: `${(point.y / 560) * 100}%` }}
+                      onClick={() => { if (!node.center) onOpenCharacter(node.path) }}
+                      title={node.center ? `${node.name}，当前角色` : `${node.name}${node.relation ? `：${node.relation}` : ''}`}
+                    >
+                      <span className="wxl-relationship-node-name">{node.name}</span>
+                      <span className="wxl-relationship-node-meta">{node.center ? '当前角色' : `关系 ${node.degree}`}</span>
+                    </button>
+                  )
+                })}
+              </>
+            )}
+            {phase === 'loading' && <Skeleton rows={7} />}
+            {phase === 'failed' && <ErrorState title="关系谱读取失败" copy={error} onRetry={() => void load()} />}
+            {phase === 'ready' && nodes.length === 0 && (
+              <div className="wxl-relationship-empty">
+                <IconShareOutlineRegular size={22} />
+                <strong>还没有可连线的角色</strong>
+                <p>在这张角色卡的“关系”小节写下「角色名：关系说明」，即可生成拓扑图。</p>
+              </div>
+            )}
+          </div>
+          <aside className="wxl-relationship-inspector" aria-label="关系谱图例">
+            <h3>关联角色</h3>
+            {phase === 'ready' && layout.related.length > 0 && (
+              <div className="wxl-relationship-list">
+                {layout.related.map((node) => (
+                  <button
+                    type="button"
+                    className="wxl-relationship-item"
+                    key={node.path}
+                    onClick={() => onOpenCharacter(node.path)}
+                  >
+                    <strong>{node.name} · {node.degree} 条关系</strong>
+                    <span>{node.relation || node.excerpt || '角色卡之间已建立关联'}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {phase === 'ready' && layout.related.length === 0 && (
+              <p className="wxl-aside-note">当前角色卡尚未记录有名称的关联角色。</p>
+            )}
+            <h3>连线说明</h3>
+            <p className="wxl-aside-note">实线为当前角色的直接关联，虚线为关联角色之间的补充关系。点击任一角色可切换档案。</p>
+          </aside>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function BookCharacterDetail({ book, item, content, phase, error, onRetry, onOpenRelationships }: {
+  book: Book | null
+  item: BookCharacter | null
+  content: string
+  phase: LoadPhase
+  error: string
+  onRetry: () => void
+  onOpenRelationships: () => void
+}) {
+  const parsed = useMemo(
+    () => parseBookCharacter(content, item?.name || '角色卡'),
+    [content, item?.path, item?.name],
+  )
+  const portraitProfile = useMemo(() => bookCharacterPortraitProfile(parsed), [parsed])
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  useEffect(() => { setExpanded(new Set()) }, [item?.path, content])
+  if (!item) return <EmptyState title="选择一个本书角色" copy="本书角色卡位于书目录的“角色”文件夹。" />
+  if (phase === 'loading') return <Skeleton rows={12} />
+  if (phase === 'failed') return <ErrorState title="角色卡读取失败" copy={error} onRetry={onRetry} />
+  const setting = parsed.sections.find((section) => section.title === '设定')?.lines[0]
+  const summary = parsed.intro || setting || '这份角色档案还没有摘要。'
+  const flip = (title: string) => {
+    setExpanded((current) => {
+      const next = new Set(current)
+      if (next.has(title)) next.delete(title)
+      else next.add(title)
+      return next
+    })
+  }
+  return (
+    <div className="wxl-character-detail">
+      <div className="wxl-character-hero">
+        <CharacterPortrait
+          mode="book"
+          name={parsed.name || item.name}
+          book={book?.name}
+          characterPath={item.path}
+          profile={portraitProfile}
+          canSave={Boolean(book)}
+        />
+        <div className="wxl-character-main">
+          <div className="wxl-feature-kicker">BOOK CHARACTER · 本书角色</div>
+          <h1>{parsed.name || item.name}</h1>
+          <div className="wxl-document-meta">
+            <span>{formatWords(item.words)}</span>
+            <span>{formatDate(item.modTime)}</span>
+            <span>{parsed.sections.length} 个档案小节</span>
+          </div>
+          <button type="button" className="wxl-relationship-trigger" onClick={onOpenRelationships} aria-haspopup="dialog">
+            <IconShareOutlineRegular size={12} />
+            关系谱
+          </button>
+          <div className="wxl-tag-row">
+            <span className="wxl-tag">本书角色</span>
+            <span className="wxl-tag neutral">本地角色卡</span>
+            {parsed.sections.slice(0, 4).map((section) => <span className="wxl-tag neutral" key={section.title}>{section.title}</span>)}
+          </div>
+          <p className="wxl-summary">{cleanExcerpt(summary)}</p>
+        </div>
+      </div>
+      {parsed.sections.length > 0 && (
+        <div className="wxl-character-sections">
+          {parsed.sections.map((section) => {
+            const open = expanded.has(section.title)
+            const textLength = section.lines.join('').length
+            return (
+              <section className="wxl-character-section" key={section.title}>
+                <h2>{section.title}</h2>
+                <div className={`wxl-character-section-copy${open ? ' is-expanded' : ''}`}>
+                  {section.lines.length > 0
+                    ? section.lines.map((line, index) => <p key={index}><NarrativeInline text={line} /></p>)
+                    : <p>这一节尚未填写。</p>}
+                </div>
+                {textLength > 120 && (
+                  <button type="button" className="wxl-character-section-toggle" onClick={() => flip(section.title)}>
+                    {open ? '收起本节' : '展开本节'}
+                  </button>
+                )}
+              </section>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CharactersWorkspace({ book, refreshKey }: { book: Book | null; refreshKey: number }) {
+  const [mode, setMode] = useState<CharacterMode>('library')
+  const [query, setQuery] = useState('')
+  const [kind, setKind] = useState('')
+  const [items, setItems] = useState<CharacterItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [phase, setPhase] = useState<LoadPhase>('loading')
+  const [error, setError] = useState('')
+  const [selectedId, setSelectedId] = useState('')
+  const [detail, setDetail] = useState<CharacterItem | null>(null)
+  const [detailPhase, setDetailPhase] = useState<LoadPhase>('idle')
+  const [detailNonce, setDetailNonce] = useState(0)
+  const [bookCards, setBookCards] = useState<BookCharacter[]>([])
+  const [selectedPath, setSelectedPath] = useState('')
+  const [bookContent, setBookContent] = useState('')
+  const [bookPhase, setBookPhase] = useState<LoadPhase>('idle')
+  const [relationshipOpen, setRelationshipOpen] = useState(false)
+
+  const loadLibrary = useCallback(async () => {
+    setPhase('loading')
+    setError('')
+    try {
+      const params = new URLSearchParams({ query, kind, limit: '50', offset: '0' })
+      const payload = await api<{ characters: CharacterItem[] | null; total: number }>(`/characters?${params.toString()}`)
+      const rows = payload.characters || []
+      setItems(rows)
+      setTotal(payload.total || rows.length)
+      setSelectedId((current) => rows.some((row) => row.id === current) ? current : (rows[0]?.id || ''))
+      setPhase('ready')
+    } catch (reason) {
+      setError(messageOf(reason))
+      setPhase('failed')
+    }
+  }, [query, kind])
+
+  const loadBookCards = useCallback(async () => {
+    if (!book) { setBookCards([]); setPhase('idle'); return }
+    setPhase('loading')
+    setError('')
+    try {
+      const payload = await api<{ cards: BookCharacter[] | null }>(`/book-characters?book=${encodeURIComponent(book.name)}`)
+      const rows = payload.cards || []
+      setBookCards(rows)
+      setSelectedPath((current) => rows.some((row) => row.path === current) ? current : (rows[0]?.path || ''))
+      setPhase('ready')
+    } catch (reason) {
+      setError(messageOf(reason))
+      setPhase('failed')
+    }
+  }, [book?.name])
+
+  useEffect(() => {
+    if (mode === 'library') {
+      const timer = window.setTimeout(() => void loadLibrary(), query.trim() ? 220 : 0)
+      return () => window.clearTimeout(timer)
+    }
+    void loadBookCards()
+  }, [mode, loadLibrary, loadBookCards, refreshKey])
+
+  useEffect(() => {
+    if (mode !== 'library' || !selectedId) { setDetail(null); setDetailPhase('idle'); return }
+    let alive = true
+    setDetailPhase('loading')
+    api<{ character: CharacterItem }>(`/character?id=${encodeURIComponent(selectedId)}`)
+      .then((payload) => {
+        if (!alive) return
+        setDetail(payload.character)
+        setDetailPhase('ready')
+      })
+      .catch((reason) => {
+        if (!alive) return
+        setError(messageOf(reason))
+        setDetailPhase('failed')
+      })
+    return () => { alive = false }
+  }, [mode, selectedId, detailNonce])
+
+  const openBookCard = async (row: BookCharacter) => {
+    if (!book) return
+    setSelectedPath(row.path)
+    setBookPhase('loading')
+    setError('')
+    try {
+      const payload = await api<{ content: string }>(`/book-character?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(row.path)}`)
+      setBookContent(payload.content || '')
+      setBookPhase('ready')
+    } catch (reason) {
+      setError(messageOf(reason))
+      setBookPhase('failed')
+    }
+  }
+
+  useEffect(() => {
+    if (mode === 'book' && selectedPath) {
+      const row = bookCards.find((item) => item.path === selectedPath)
+      if (row) void openBookCard(row)
+    }
+  }, [mode, selectedPath, bookCards.length])
+
+  useEffect(() => {
+    setRelationshipOpen(false)
+  }, [mode, selectedPath])
+
+  const activeBookCard = bookCards.find((item) => item.path === selectedPath) || null
+
+  return (
+    <div className="wxl-character-workspace">
+      <aside className="wxl-list-pane" aria-label={mode === 'library' ? 'Gaea 角色库索引' : '本书角色卡索引'}>
+        <div className="wxl-pane-head">
+          <span className="wxl-pane-title">{mode === 'library' ? 'Gaea 角色库' : '本书角色卡'}</span>
+          <span className="wxl-count">{mode === 'library' ? total : bookCards.length}</span>
+        </div>
+        <div className="wxl-mode-tabs" role="tablist" aria-label="角色来源">
+          <button type="button" role="tab" className="wxl-mode-tab" aria-selected={mode === 'library'} onClick={() => setMode('library')}>共用角色库</button>
+          <button type="button" role="tab" className="wxl-mode-tab" aria-selected={mode === 'book'} onClick={() => setMode('book')}>本书角色</button>
+        </div>
+        <div className="wxl-tools">
+          {mode === 'library' ? (
+            <>
+              <Input
+                className="wxl-search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="搜索名称、标签、性格"
+                aria-label="搜索角色库"
+                icon={<IconSearchOutlineRegular size={13} />}
+              />
+              <div style={{ marginTop: 6 }}>
+                <select className="wxl-select" value={kind} onChange={(event) => setKind(event.target.value)} aria-label="角色类型">
+                  <option value="">全部类型</option>
+                  <option value="assistant">助手</option>
+                  <option value="custom">自建</option>
+                  <option value="builtin">内置</option>
+                </select>
+              </div>
+            </>
+          ) : (
+            <span className="wxl-count">{book ? `《${book.name}》` : '先选择作品'}</span>
+          )}
+        </div>
+        <div className="wxl-scroll">
+          {phase === 'loading' && <Skeleton rows={10} />}
+          {phase === 'failed' && <ErrorState title="角色读取失败" copy={error} onRetry={() => mode === 'library' ? void loadLibrary() : void loadBookCards()} />}
+          {mode === 'library' && phase === 'ready' && (
+            <div className="wxl-character-list">
+              {items.map((item) => (
+                <button
+                  type="button"
+                  className={`wxl-list-button${selectedId === item.id ? ' is-active' : ''}`}
+                  key={item.id}
+                  onClick={() => setSelectedId(item.id)}
+                >
+                  <span className="wxl-list-index">{initials(item.name)}</span>
+                  <span className="wxl-list-copy">
+                    <span className="wxl-list-title">{item.name}</span>
+                    <span className="wxl-list-meta">
+                      <span>{kindLabel(item.kind)}</span>
+                      <span>{roleLabel(item.roleType)}</span>
+                      {item.gender && <span>{item.gender}</span>}
+                    </span>
+                    <span className="wxl-list-excerpt">{item.personality || item.background || '尚未填写角色摘要'}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {mode === 'book' && !book && <EmptyState title="先选择作品" copy="从书架选择一本书后，这里会显示书目录“角色”中的角色卡。" />}
+          {mode === 'book' && book && phase === 'ready' && (
+            <div className="wxl-character-list">
+              {bookCards.map((item) => (
+                <button
+                  type="button"
+                  className={`wxl-list-button${selectedPath === item.path ? ' is-active' : ''}`}
+                  key={item.path}
+                  onClick={() => void openBookCard(item)}
+                >
+                  <span className="wxl-list-index">{initials(item.name)}</span>
+                  <span className="wxl-list-copy">
+                    <span className="wxl-list-title">{item.name}</span>
+                    <span className="wxl-list-meta"><span>{formatWords(item.words)}</span><span>{formatDate(item.modTime)}</span></span>
+                    <span className="wxl-list-excerpt">{cleanExcerpt(item.excerpt) || '暂无摘要'}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {mode === 'book' && book && phase === 'ready' && bookCards.length === 0 && (
+            <EmptyState title="本书还没有角色卡" copy="让文学会话用 wenxue_character_write 写卡，或用 wenxue_character_import 从共用库导入。" />
+          )}
+        </div>
+      </aside>
+      <section className="wxl-detail-pane" aria-label="角色详情">
+        <div className="wxl-pane-head">
+          <span className="wxl-pane-title">{mode === 'library' ? '角色档案' : activeBookCard?.name || '角色卡'}</span>
+          {mode === 'library' && <span className="wxl-count">只读</span>}
+        </div>
+        <div className="wxl-scroll">
+          {mode === 'library'
+            ? <SharedCharacterDetail item={detail} phase={detailPhase} error={error} onRetry={() => setDetailNonce((value) => value + 1)} />
+            : <BookCharacterDetail
+                book={book}
+                item={activeBookCard}
+                content={bookContent}
+                phase={bookPhase}
+                error={error}
+                onRetry={() => activeBookCard && void openBookCard(activeBookCard)}
+                onOpenRelationships={() => setRelationshipOpen(true)}
+              />}
+        </div>
+        {mode === 'book' && relationshipOpen && book && activeBookCard && (
+          <RelationshipGraphOverlay
+            bookName={book.name}
+            character={activeBookCard}
+            onClose={() => setRelationshipOpen(false)}
+            onOpenCharacter={(path) => {
+              const row = bookCards.find((card) => card.path === path)
+              setRelationshipOpen(false)
+              if (row) void openBookCard(row)
+            }}
+          />
+        )}
+      </section>
+    </div>
+  )
+}
+
+function SettingsWorkspace({ book, refreshKey }: { book: Book | null; refreshKey: number }) {
+  const [docs, setDocs] = useState<SettingDoc[]>([])
   const [dir, setDir] = useState('')
-  const [err, setErr] = useState('')
-  const [cur, setCur] = useState(null)
+  const [phase, setPhase] = useState<LoadPhase>('idle')
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState('')
   const [content, setContent] = useState('')
-  const load = () => {
-    if (!book) { setDocs([]); return }
-    api('/settings?book=' + encodeURIComponent(book)).then((j) => { setDocs(j.settings || []); setDir(j.dir || ''); setErr(''); setCur(null); setContent('') }).catch((e) => setErr(String(e)))
+  const [contentPhase, setContentPhase] = useState<LoadPhase>('idle')
+  const renderedMarkdown = useMemo(() => stripLeadingMarkdownTitle(content), [content])
+
+  const load = useCallback(async () => {
+    if (!book) { setDocs([]); setPhase('idle'); return }
+    setPhase('loading')
+    setError('')
+    try {
+      const payload = await api<{ settings: SettingDoc[] | null; dir: string }>(`/settings?book=${encodeURIComponent(book.name)}`)
+      const rows = payload.settings || []
+      setDocs(rows)
+      setDir(payload.dir || '')
+      setSelected((current) => rows.some((row) => row.path === current) ? current : (rows[0]?.path || ''))
+      setPhase('ready')
+    } catch (reason) {
+      setError(messageOf(reason))
+      setPhase('failed')
+    }
+  }, [book?.name])
+
+  useEffect(() => { void load() }, [load, refreshKey])
+
+  const openDoc = async (doc: SettingDoc) => {
+    if (!book) return
+    setSelected(doc.path)
+    setContentPhase('loading')
+    setError('')
+    try {
+      const payload = await api<{ content: string }>(`/setting?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(doc.path)}`)
+      setContent(payload.content || '')
+      setContentPhase('ready')
+    } catch (reason) {
+      setError(messageOf(reason))
+      setContentPhase('failed')
+    }
   }
-  useEffect(() => { load() }, [book])
-  const open = (path) => {
-    setCur(path)
-    api('/setting?book=' + encodeURIComponent(book) + '&path=' + encodeURIComponent(path)).then((j) => { setContent(j.content || ''); setErr('') }).catch((e) => setErr(String(e)))
-  }
-  if (!book) return jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '先在上方填书名，或到书架点选一本书。' })
-  if (err) return jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err })
-  if (!docs) return jsx('div', { children: '加载中…' })
-  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
-    jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: `《${book}》设定目录：${dir || '未找到（设定/、worldview/、设定集/）'}` }),
-    docs.length === 0 ? jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '设定目录为空——世界观/体系/势力/地理文档放 书目录/设定/ 下即可被识别。' }) : jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 200, overflowY: 'auto' }, children: docs.map((d) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '3px 6px', background: cur === d.path ? 'var(--dsw-alias-state-business-primary)' : 'transparent', color: cur === d.path ? 'var(--dsw-alias-label-primary-inverted)' : 'inherit' }, onClick: () => open(d.path), children: `${d.name}（${d.words} 字）` }, d.path)) }),
-    content ? jsx('pre', { style: { ...card, margin: 0, fontSize: 12.5, whiteSpace: 'pre-wrap', lineHeight: 1.6, maxHeight: 420, overflowY: 'auto', fontFamily: 'inherit' }, children: content }) : null,
-  ] })
+
+  useEffect(() => {
+    const doc = docs.find((row) => row.path === selected)
+    if (doc) void openDoc(doc)
+  }, [book?.name, selected, docs])
+
+  if (!book) return <EmptyState title="先选择一部作品" copy="从书架选择作品后，可浏览“设定”“worldview”或“设定集”目录中的故事档案。" />
+  const filtered = docs.filter((doc) => !query.trim() || doc.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const current = docs.find((doc) => doc.path === selected) || null
+
+  return (
+    <div className="wxl-settings-workspace">
+      <aside className="wxl-list-pane" aria-label="设定文档目录">
+        <div className="wxl-pane-head">
+          <span className="wxl-pane-title">故事设定</span>
+          <span className="wxl-count">{filtered.length} / {docs.length}</span>
+        </div>
+        <div className="wxl-tools">
+          <Input
+            className="wxl-search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="筛选设定文档"
+            aria-label="筛选设定文档"
+            icon={<IconSearchOutlineRegular size={13} />}
+          />
+        </div>
+        <div className="wxl-scroll">
+          {phase === 'loading' && <Skeleton rows={8} />}
+          {phase === 'failed' && <ErrorState title="设定目录读取失败" copy={error} onRetry={() => void load()} />}
+          {phase === 'ready' && docs.length === 0 && <EmptyState title="还没有故事设定" copy="在书目录的“设定”文件夹放入 Markdown 或 TXT 文档，这里会自动出现。" />}
+          <div className="wxl-doc-list">
+            {filtered.map((doc) => (
+              <button
+                type="button"
+                className={`wxl-list-button${selected === doc.path ? ' is-active' : ''}`}
+                key={doc.path}
+                onClick={() => void openDoc(doc)}
+              >
+                <span className="wxl-list-index">档</span>
+                <span className="wxl-list-copy">
+                  <span className="wxl-list-title">{doc.name}</span>
+                  <span className="wxl-list-meta"><span>{formatWords(doc.words)}</span><span>{doc.path}</span></span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </aside>
+      <section className="wxl-doc-pane" aria-label="设定文档正文">
+        <div className="wxl-pane-head">
+          <span className="wxl-pane-title">{current?.name || '设定档案'}</span>
+          <span className="wxl-count">{dir || '设定'}</span>
+        </div>
+        <div className="wxl-document-reader">
+          {contentPhase === 'loading' && <Skeleton rows={12} />}
+          {contentPhase === 'failed' && <ErrorState title="设定读取失败" copy={error} onRetry={() => current && void openDoc(current)} />}
+          {!current && contentPhase === 'idle' && <EmptyState title="选择一份设定" copy="世界观、势力、地理、体系与时间线都放在书内设定档案里。" />}
+          {current && contentPhase === 'ready' && (
+            <article className="wxl-paper">
+              <div className="wxl-document-meta">
+                <span>STORY BIBLE</span>
+                <span>{formatWords(current.words)}</span>
+                <span>{current.path}</span>
+              </div>
+              <h1>{current.name}</h1>
+              <div className="wxl-prose" style={{ '--wxl-reader-size': '15px', '--wxl-reader-leading': 1.85 } as CSSProperties}>
+                <MarkdownText text={renderedMarkdown} labels={WENXUE_MARKDOWN_LABELS} />
+              </div>
+            </article>
+          )}
+        </div>
+      </section>
+    </div>
+  )
 }
 
-// ── 阅读（按定稿目录生成阅读窗，V4 WenxueReadingHub 同款） ──────────
+function LogsWorkspace({ refreshKey }: { refreshKey: number }) {
+  const [entries, setEntries] = useState<LogEntry[]>([])
+  const [phase, setPhase] = useState<LoadPhase>('loading')
+  const [error, setError] = useState('')
+  const [tool, setTool] = useState('')
+  const [transport, setTransport] = useState('')
 
-function ReadTab({ book }) {
-  const [chapters, setChapters] = useState(null)
-  const [err, setErr] = useState('')
-  const [cur, setCur] = useState(null)
-  const [content, setContent] = useState('')
-  const load = () => {
-    if (!book) { setChapters([]); return }
-    api('/finals?book=' + encodeURIComponent(book)).then((j) => { setChapters(j.chapters || []); setErr(''); setCur(null); setContent('') }).catch((e) => setErr(String(e)))
-  }
-  useEffect(() => { load() }, [book])
-  const open = (idx) => {
-    if (idx < 0 || idx >= (chapters || []).length) return
-    const c = chapters[idx]
-    setCur(idx)
-    api('/final?book=' + encodeURIComponent(book) + '&path=' + encodeURIComponent(c.path)).then((j) => { setContent(j.content || ''); setErr('') }).catch((e) => setErr(String(e)))
-  }
-  if (!book) return jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '先在上方填书名，或到书架点选一本书（阅读窗按 定稿/ 目录生成）。' })
-  if (err) return jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err })
-  if (!chapters) return jsx('div', { children: '加载中…' })
-  return jsxs('div', { style: { display: 'flex', gap: 10 }, children: [
-    jsx('div', { style: { width: 220, flex: 'none', display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 520, overflowY: 'auto' }, children: chapters.length === 0 ? jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '定稿目录为空——阅读窗按 定稿/ 目录生成，先在文学会话里 wenxue_final_write 入库。' }) : chapters.map((c, idx) => jsx('div', { style: { ...rowLine, cursor: 'pointer', borderRadius: 6, padding: '4px 6px', background: cur === idx ? 'var(--dsw-alias-state-business-primary)' : 'transparent', color: cur === idx ? 'var(--dsw-alias-label-primary-inverted)' : 'inherit' }, onClick: () => open(idx), children: jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }, children: `${c.number > 0 ? c.number + '. ' : ''}${c.title}（${c.words}）` }) }, c.path)) }),
-    jsxs('div', { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }, children: [
-      cur !== null && chapters[cur] ? jsx('div', { style: { fontSize: 15, fontWeight: 650 }, children: chapters[cur].title }) : null,
-      content ? jsx('pre', { style: { margin: 0, fontSize: 13.5, whiteSpace: 'pre-wrap', lineHeight: 1.8, fontFamily: 'inherit', maxHeight: 480, overflowY: 'auto' }, children: content }) : jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '左侧选一章开始阅读。' }),
-      cur !== null && jsxs('div', { style: { display: 'flex', gap: 6 }, children: [
-        jsx(Btn, { onClick: () => open(cur - 1), children: '上一章' }),
-        jsx(Btn, { onClick: () => open(cur + 1), children: '下一章' }),
-      ] }),
-    ] }),
-  ] })
+  const load = useCallback(async () => {
+    setPhase('loading')
+    setError('')
+    try {
+      const params = new URLSearchParams({ limit: '300', tool, transport })
+      const payload = await api<{ entries: LogEntry[] | null }>(`/logs?${params.toString()}`)
+      setEntries(payload.entries || [])
+      setPhase('ready')
+    } catch (reason) {
+      setError(messageOf(reason))
+      setPhase('failed')
+    }
+  }, [tool, transport])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(), tool.trim() ? 220 : 0)
+    return () => window.clearTimeout(timer)
+  }, [load, refreshKey])
+
+  const failures = entries.filter((entry) => !entry.ok).length
+  const average = entries.length ? Math.round(entries.reduce((sum, entry) => sum + finite(entry.durMs), 0) / entries.length) : 0
+
+  return (
+    <div className="wxl-logs-page">
+      <div className="wxl-logs-summary">
+        <div className="wxl-log-metric"><span>调用</span><strong>{entries.length}</strong></div>
+        <div className="wxl-log-metric"><span>失败</span><strong>{failures}</strong></div>
+        <div className="wxl-log-metric"><span>平均耗时</span><strong>{average} ms</strong></div>
+      </div>
+      <section className="wxl-log-panel" aria-label="文学库调用日志">
+        <div className="wxl-library-head" style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>
+          <h2>调用日志</h2>
+          <div className="wxl-log-tools" style={{ marginLeft: 'auto', marginBottom: 0 }}>
+            <Input
+              className="wxl-search"
+              value={tool}
+              onChange={(event) => setTool(event.target.value)}
+              placeholder="按接口过滤，如 GET /api/shelf"
+              aria-label="按接口过滤日志"
+              icon={<IconSearchOutlineRegular size={13} />}
+            />
+            <select className="wxl-select" value={transport} onChange={(event) => setTransport(event.target.value)} aria-label="按来源过滤日志">
+              <option value="">全部来源</option>
+              <option value="http">HTTP</option>
+              <option value="mcp">MCP</option>
+            </select>
+            <Button size="sm" variant="outline" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => void load()}>刷新</Button>
+          </div>
+        </div>
+        {phase === 'loading' && <Skeleton rows={10} />}
+        {phase === 'failed' && <ErrorState title="日志读取失败" copy={error} onRetry={() => void load()} />}
+        {phase === 'ready' && entries.length === 0 && <EmptyState title="暂无调用记录" copy="执行书架、阅读、角色或设定读取后，这里会出现旁车调用日志。" />}
+        {phase === 'ready' && entries.length > 0 && (
+          <div className="wxl-log-table-wrap">
+            <table className="wxl-log-table">
+              <caption className="wxl-sr">文学库调用日志</caption>
+              <thead>
+                <tr>
+                  <th style={{ width: 62 }}>状态</th>
+                  <th style={{ width: 142 }}>时间</th>
+                  <th style={{ width: 70 }}>来源</th>
+                  <th>接口 / 动作</th>
+                  <th style={{ width: 78 }}>耗时</th>
+                  <th style={{ width: 210 }}>错误</th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((entry, index) => (
+                  <tr key={`${entry.ts}:${entry.tool}:${index}`}>
+                    <td><span className={`wxl-tag${entry.ok ? '' : ' neutral'}`} style={{ color: entry.ok ? 'var(--wxl-ok)' : 'var(--wxl-danger)' }}>{entry.ok ? '成功' : '失败'}</span></td>
+                    <td className="wxl-code">{entry.ts.slice(0, 19).replace('T', ' ')}</td>
+                    <td>{entry.transport?.toUpperCase() || '—'}</td>
+                    <td><div>{entry.tool}</div>{entry.action && <div className="wxl-code">{entry.action}</div>}</td>
+                    <td className="wxl-code">{entry.durMs} ms</td>
+                    <td title={entry.err}>{entry.err || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  )
 }
 
-// ── 运维日志 ─────────────────────────────────────────────────────────
+function WenxuePanel(props: any) {
+  const [tab, setTab] = useState<TabKey>('shelf')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [books, setBooks] = useState<Book[]>([])
+  const [phase, setPhase] = useState<LoadPhase>('loading')
+  const [error, setError] = useState('')
+  const [root, setRoot] = useState('')
+  const [bookOverride, setBookOverride] = useState<string | null>(null)
+  const autoBook = useCurrentBook(props?.sessionId, props?.useSessions)
 
-function LogTab() {
-  const [entries, setEntries] = useState([])
-  const [err, setErr] = useState('')
-  const load = () => api('/logs?limit=150').then((j) => { setEntries(j.entries || []); setErr('') }).catch((e) => setErr(String(e)))
-  useEffect(() => { load() }, [])
-  return jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 }, children: [
-    jsxs('div', { style: rowLine, children: [
-      jsx('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)', flex: 1 }, children: '旁车调用日志（MCP + HTTP 面，新→旧）' }),
-      jsx(Btn, { onClick: () => load(), children: '刷新' }),
-    ] }),
-    jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 420, overflowY: 'auto', fontSize: 11, fontFamily: 'monospace' }, children: entries.map((e, i) => jsxs('div', { style: { ...rowLine, borderTop: '1px solid var(--dsw-alias-border-l2)', paddingTop: 2 }, children: [
-      jsx('span', { style: { flex: 'none', color: 'var(--dsw-alias-label-tertiary)' }, children: (e.ts || '').slice(5, 22) }),
-      jsx('span', { style: { flex: 'none', width: 34, color: e.ok ? 'var(--dsw-alias-label-tertiary)' : 'var(--dsw-state-danger)' }, children: e.ok ? '✓' : '✗' }),
-      jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, children: `${e.transport} ${e.tool}${e.action ? ' · ' + e.action : ''}` }),
-      jsx('span', { style: { flex: 'none', width: 56, textAlign: 'right', color: 'var(--dsw-alias-label-tertiary)' }, children: e.durMs + 'ms' }),
-      jsx('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--dsw-state-danger)' }, children: e.err || '' }),
-    ] }, i)) }),
-    entries.length === 0 && jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: '暂无记录。' }),
-    err && jsx('div', { style: { color: 'var(--dsw-state-danger)', fontSize: 12 }, children: err }),
-  ] })
+  const loadBooks = useCallback(async () => {
+    setPhase('loading')
+    setError('')
+    try {
+      const payload = await api<{ books: Book[] | null; root: string }>('/shelf')
+      setBooks(payload.books || [])
+      setRoot(payload.root || '')
+      setPhase('ready')
+    } catch (reason) {
+      setError(messageOf(reason))
+      setPhase('failed')
+    }
+  }, [])
+
+  useEffect(() => { void loadBooks() }, [loadBooks])
+
+  const selectedName = bookOverride !== null
+    ? bookOverride
+    : (books.some((book) => book.name === autoBook) ? autoBook : (books[0]?.name || autoBook || ''))
+  const currentBook = books.find((book) => book.name === selectedName) || null
+  const totalChapters = books.reduce((sum, book) => sum + book.chapters, 0)
+  const totalWords = books.reduce((sum, book) => sum + book.words, 0)
+
+  const refresh = () => {
+    setRefreshKey((value) => value + 1)
+    void loadBooks()
+  }
+
+  const pickBook = (book: Book, nextTab: TabKey = 'read') => {
+    setBookOverride(book.name)
+    setTab(nextTab)
+  }
+
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let next = index
+    if (event.key === 'ArrowRight') next = (index + 1) % TAB_META.length
+    else if (event.key === 'ArrowLeft') next = (index - 1 + TAB_META.length) % TAB_META.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = TAB_META.length - 1
+    else return
+    event.preventDefault()
+    const meta = TAB_META[next]
+    setTab(meta.key)
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-wxl-tab="${meta.key}"]`)?.focus())
+  }
+
+  return (
+    <div className="wxl-root">
+      <style>{ROOT_CSS}</style>
+      <header className="wxl-header">
+        <div className="wxl-brand">
+          <span className="wxl-brand-mark"><IconFolderOpenOutlineRegular size={19} /></span>
+          <div className="wxl-brand-copy">
+            <div className="wxl-title">文学库</div>
+            <span className="wxl-live"><IconCheckCircleOutlineRegular size={12} />{formatNumber(books.length)} 部作品 · {formatNumber(totalChapters)} 章 · {formatWords(totalWords)}</span>
+          </div>
+        </div>
+        <nav className="wxl-tabs" role="tablist" aria-label="文学库功能">
+          {TAB_META.map((meta, index) => (
+            <button
+              type="button"
+              role="tab"
+              className="wxl-tab"
+              data-wxl-tab={meta.key}
+              tabIndex={tab === meta.key ? 0 : -1}
+              aria-selected={tab === meta.key}
+              title={meta.hint}
+              key={meta.key}
+              onClick={() => setTab(meta.key)}
+              onKeyDown={(event) => onTabKeyDown(event, index)}
+            >
+              {meta.icon}
+              <span>{meta.label}</span>
+              {meta.key === 'shelf' && <span className="wxl-tab-count">{books.length}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="wxl-header-actions">
+          {error && <span className="wxl-header-error" role="alert" title={error}>{error}</span>}
+          <select
+            className="wxl-book-select"
+            value={selectedName}
+            onChange={(event) => setBookOverride(event.target.value || null)}
+            aria-label="当前作品"
+          >
+            {!selectedName && <option value="">选择作品</option>}
+            {autoBook && books.length === 0 && <option value={autoBook}>{autoBook}（当前工作区）</option>}
+            {books.map((book) => <option value={book.name} key={book.name}>{book.name}</option>)}
+          </select>
+          <Button
+            size="sm"
+            variant="outline"
+            icon={<IconRefreshOutlineRegular size={13} className={phase === 'loading' ? 'wxl-spin' : undefined} />}
+            disabled={phase === 'loading'}
+            onClick={refresh}
+          >
+            刷新
+          </Button>
+        </div>
+      </header>
+      <main className="wxl-content">
+        <div hidden={tab !== 'shelf'} style={{ height: '100%' }}>
+          <ShelfWorkspace
+            books={books}
+            currentBook={currentBook}
+            phase={phase}
+            error={error}
+            root={root}
+            onReload={() => void loadBooks()}
+            onPickBook={(book) => pickBook(book, 'read')}
+            onNavigate={setTab}
+          />
+        </div>
+        <div hidden={tab !== 'read'} style={{ height: '100%' }}>
+          <ReadWorkspace book={currentBook} refreshKey={refreshKey} />
+        </div>
+        <div hidden={tab !== 'characters'} style={{ height: '100%' }}>
+          <CharactersWorkspace book={currentBook} refreshKey={refreshKey} />
+        </div>
+        <div hidden={tab !== 'settings'} style={{ height: '100%' }}>
+          <SettingsWorkspace book={currentBook} refreshKey={refreshKey} />
+        </div>
+        <div hidden={tab !== 'logs'} style={{ height: '100%' }}>
+          <LogsWorkspace refreshKey={refreshKey} />
+        </div>
+      </main>
+    </div>
+  )
 }
 
-// ── 主面板 ───────────────────────────────────────────────────────────
-
-function WenxuePanel(props) {
-  const [tab, setTab] = useState('read')
-  const [bookOverride, setBookOverride] = useState(null)
-  const [books, setBooks] = useState([])
-  const autoBook = useCurrentBook(props && props.sessionId, props && props.useSessions)
-  const book = bookOverride !== null ? bookOverride : autoBook
-  useEffect(() => { api('/shelf').then((j) => setBooks(j.books || [])).catch(() => {}) }, [])
-  const selectBook = jsx('select', {
-    style: { ...btn, maxWidth: 160, fontSize: 12 },
-    value: book,
-    onChange: (e) => setBookOverride(e.target.value),
-    children: [
-      jsx('option', { value: '', disabled: !autoBook, children: autoBook ? '跟随当前工作区' : '（无绑定——打开书工作区后自动跟随）' }),
-      books.map((bk) => jsx('option', { value: bk.name, children: bk.name }, bk.name)),
-      autoBook && !books.some((bk) => bk.name === autoBook) ? jsx('option', { value: autoBook, children: autoBook + '（当前工作区）' }) : null,
-    ],
-  })
-  const tabBtn = (k, label) => jsx('button', {
-    style: { ...btn, background: tab === k ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-bg-layer-2)', color: tab === k ? 'var(--dsw-alias-label-primary-inverted)' : 'var(--dsw-alias-label-primary)', border: 'none' },
-    onClick: () => setTab(k),
-    children: label,
-  })
-  return jsxs('div', {
-    style: { height: '100%', width: '100%', padding: '18px 16px', overflowY: 'auto', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', boxSizing: 'border-box' },
-    children: [
-      jsxs('div', { style: { maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 10 }, children: [
-        jsxs('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }, children: [
-          jsx('div', { style: { fontSize: 18, fontWeight: 650, flex: 1 }, children: '文学' }),
-          tabBtn('shelf', '书架'),
-          tabBtn('characters', '角色库'),
-          tabBtn('settings', '设定'),
-          tabBtn('read', '阅读'),
-          tabBtn('logs', '日志'),
-        ] }),
-        jsxs('div', { style: { ...rowLine, flexWrap: 'wrap' }, children: [
-          jsx('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)', flex: 'none' }, children: '当前书' }),
-          selectBook,
-          jsx('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' }, children: book ? '' : '打开书工作区后自动跟随' }),
-        ] }),
-        tab === 'shelf' && jsx(ShelfTab, { onPickBook: (name) => { setBookOverride(name); setTab('read') } }),
-        tab === 'characters' && jsx(CharactersTab, {}),
-        tab === 'settings' && jsx(SettingsTab, { book }),
-        tab === 'read' && jsx(ReadTab, { book }),
-        tab === 'logs' && jsx(LogTab, {}),
-        jsx('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' }, children: '角色库只读（写入仍由 V4 角色面板维护）；写作/录入/成册走文学板块会话（wenxue_* 工具，书库根 C:/AI/tuwen）。' }),
-      ] }),
-    ],
-  })
+function WenxueLaunch() {
+  const launched = useRef(false)
+  useEffect(() => {
+    if (launched.current) return
+    launched.current = true
+    startWenxueConversation()
+  }, [])
+  return (
+    <>
+      <style>{ROOT_CSS}</style>
+      <div className="wxl-launch" aria-label="正在打开文学新会话" />
+    </>
+  )
 }
 
 function PanelIcon() {
-  return jsx('svg', {
-    width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
-    strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round',
-    children: [
-      jsx('path', { d: 'M4 5a2 2 0 0 1 2-2h6v18H6a2 2 0 0 1-2-2V5Z' }),
-      jsx('path', { d: 'M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6' }),
-      jsx('path', { d: 'M7 7h2 M7 11h2' }),
-    ],
-  })
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 5.5c2.7-.8 5.3-.2 8 1.5v12c-2.7-1.7-5.3-2.3-8-1.5v-12Z" />
+      <path d="M20 5.5c-2.7-.8-5.3-.2-8 1.5v12c2.7-1.7 5.3-2.3 8-1.5v-12Z" />
+      <path d="M16.5 8.5h1.2 M16.5 11h1.2" />
+    </svg>
+  )
 }
 
-// ── 会话中心「角色库」标签门卫（按会话预设显隐，同造价/方案款）────────
+let gateCtx: any = null
+let disposeDbTab: (() => void) | null = null
 
-let gateCtx = null
-let disposeDbTab = null
+function startWenxueConversation(): boolean {
+  const workspace = gateCtx?.get?.('uiWorkspace')
+  if (typeof workspace?.startSession !== 'function') return false
+  try {
+    const items = workspace.workspaces?.list?.getSnapshot?.()?.items || []
+    let assignments: Record<string, string[]> = {}
+    try {
+      const raw = JSON.parse(localStorage.getItem('gaea.board-workspaces.v1') || '{}')
+      assignments = raw?.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
+    } catch {
+      assignments = {}
+    }
+    const preferred = items.find((row: any) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes('文学'))
+      || items.find((row: any) => /文学|小说|tuwen/i.test(`${row.title || ''} ${row.path || ''}`))
+      || items[0]
+    workspace.startSession(preferred?.workspaceId, { agentPreset: 'wenxue' })
+    return true
+  } catch (error) {
+    console.warn('[gaea-wenxue] start wenxue conversation failed:', error)
+    return false
+  }
+}
 
-function syncWenxueDbTab(visible) {
+function syncWenxueDbTab(visible: boolean) {
   if (gateCtx === null) return
   if (visible && disposeDbTab === null) {
     disposeDbTab = gateCtx.slots.register(
@@ -368,20 +3189,20 @@ function syncWenxueDbTab(visible) {
   }
 }
 
-function WenxueTabGate({ sessionId, useSessions }) {
-  const preset = useSessions?.((state) => {
+function WenxueTabGate({ sessionId, useSessions }: { sessionId?: string; useSessions?: (selector: (state: any) => any) => any }) {
+  const preset = useSessions?.((state: any) => {
     const row = sessionId !== undefined ? state.byId[sessionId] : undefined
     const values = row && row.projectionValues
     return values && typeof values.agentPreset === 'string' ? values.agentPreset : undefined
   })
   useEffect(() => {
     syncWenxueDbTab(preset === 'wenxue')
-  }, [preset])
+  }, [preset, sessionId])
   return null
 }
 
-function apply(ctx) {
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, WenxuePanel))
+function apply(ctx: any) {
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, WenxueLaunch))
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 42, label: '文学' }, PanelIcon),
   )
@@ -391,5 +3212,5 @@ function apply(ctx) {
   )
 }
 
-export const inject = ['slots']
+export const inject = ['slots', 'uiWorkspace']
 export { apply }
