@@ -239,7 +239,19 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
             ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u9ED8\u8BA4" })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6) }, children: [
-            rowDirty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", disabled: busy, onClick: () => void submitBindings(`${row.board} \u5DF2\u7ED1\u5B9A${draft.provider ? `\uFF1A${draft.provider}/${draft.model || "\uFF08\u672A\u9009\u6A21\u578B\uFF09"}` : "\u56DE\u9ED8\u8BA4"} \xB7 \u65B0\u4F1A\u8BDD\u751F\u6548`), children: "\u5E94\u7528" }),
+            rowDirty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              import_dsh_client_ui_primitives.Button,
+              {
+                size: "sm",
+                variant: "outline",
+                disabled: busy,
+                onClick: () => {
+                  const cur = bindingsSnap.bindings[row.preset];
+                  setDrafts((prev) => ({ ...prev, [row.preset]: { provider: cur?.provider || "", model: cur?.model || "", reasoningEffort: cur?.reasoningEffort || "" } }));
+                },
+                children: "\u64A4\u9500"
+              }
+            ),
             bound && !rowDirty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
               import_dsh_client_ui_primitives.Button,
               {
@@ -250,6 +262,15 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
                   setDraft({ provider: "", model: "", reasoningEffort: "" });
                 },
                 children: "\u6062\u590D\u9ED8\u8BA4"
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              import_dsh_client_ui_primitives.Button,
+              {
+                size: "sm",
+                disabled: busy || !rowDirty,
+                onClick: () => void submitBindings(`${row.board} \u5DF2\u7ED1\u5B9A${draft.provider ? `\uFF1A${draft.provider}/${draft.model || "\uFF08\u672A\u9009\u6A21\u578B\uFF09"}` : "\u56DE\u9ED8\u8BA4"} \xB7 \u65B0\u4F1A\u8BDD\u751F\u6548`),
+                children: "\u5E94\u7528"
               }
             )
           ] })

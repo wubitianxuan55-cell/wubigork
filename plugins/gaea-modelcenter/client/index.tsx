@@ -263,8 +263,12 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
               </div>
               <div className="gmc-row" style={{ gap: h(6) }}>
                 {rowDirty && (
-                  <Button size="sm" disabled={busy} onClick={() => void submitBindings(`${row.board} 已绑定${draft.provider ? `：${draft.provider}/${draft.model || '（未选模型）'}` : '回默认'} · 新会话生效`)}>
-                    应用
+                  <Button size="sm" variant="outline" disabled={busy}
+                    onClick={() => {
+                      const cur = bindingsSnap.bindings[row.preset]
+                      setDrafts((prev) => ({ ...prev, [row.preset]: { provider: cur?.provider || '', model: cur?.model || '', reasoningEffort: cur?.reasoningEffort || '' } }))
+                    }}>
+                    撤销
                   </Button>
                 )}
                 {bound && !rowDirty && (
@@ -273,6 +277,10 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
                     恢复默认
                   </Button>
                 )}
+                <Button size="sm" disabled={busy || !rowDirty}
+                  onClick={() => void submitBindings(`${row.board} 已绑定${draft.provider ? `：${draft.provider}/${draft.model || '（未选模型）'}` : '回默认'} · 新会话生效`)}>
+                  应用
+                </Button>
               </div>
             </div>
             <div className="gmc-grid3">
