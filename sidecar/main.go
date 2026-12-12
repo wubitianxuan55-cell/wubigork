@@ -113,8 +113,9 @@ func main() {
 		workRoot, _ = os.Getwd()
 	}
 	libTool := costlib.NewLibraryTool(store, workRoot)
+	cadTool := costtools.NewCadAskTool(workRoot)
 
-	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.3.0"}, nil)
+	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.4.0"}, nil)
 	reg := func(name, desc string, schema json.RawMessage, ro bool, run func(ctx context.Context, args json.RawMessage) (string, error)) {
 		srv.AddTool(&mcp.Tool{Name: name, Description: desc, InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: ro}},
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -129,6 +130,7 @@ func main() {
 	reg(applyTool.Name(), applyTool.Description(), json.RawMessage(applyTool.Schema()), false, applyTool.Execute)
 	reg(auditTool.Name(), auditTool.Description(), json.RawMessage(auditTool.Schema()), true, auditTool.Execute)
 	reg(libTool.Name(), libTool.Description(), json.RawMessage(libTool.Schema()), false, libTool.Execute)
+	reg(cadTool.Name(), cadTool.Description(), json.RawMessage(cadTool.Schema()), true, cadTool.Execute)
 
 	slog.Info("gaea-cost-sidecar ready", "db", path, "schema", version)
 	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
