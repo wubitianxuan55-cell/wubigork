@@ -17,6 +17,9 @@ importers:
       '@huanlin/dsh-plugin-better-sidebar-plugin-office':
         specifier: 0.2.0
         version: 0.2.0(dsh-better-sidebar@0.34.0-alpha.4(react@18.3.1))(react@18.3.1)
+      '@max-null/dsh-skill-mcp-center':
+        specifier: 0.8.3
+        version: 0.8.3
       brand-gaea:
         specifier: file:C:/AI/Gaea/work/brand-gaea-0.3.0.tgz
         version: file:../../../work/brand-gaea-0.3.0.tgz
@@ -196,6 +199,16 @@ packages:
 
   '@js-sdsl/ordered-map@4.4.2':
     resolution: {integrity: sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw==}
+
+  '@max-null/dsh-skill-mcp-center@0.8.3':
+    resolution: {integrity: sha512-m6D5TH1F9RUE1nBvYv7xT/I+ws+B1mADIREUCaJKNK+626J50qDwCMnocOoA/GukmGpTIGRcln+Ix0aqIEMP9g==}
+    peerDependencies:
+      '@deepseek-ai/cordis': ^4.0.1
+      '@deepseek-ai/cordis-plugin-loader': ^1.0.2
+      '@deepseek-ai/dsh-client-connection': '>=0.1.1-rc.1 <0.3.0'
+      '@deepseek-ai/dsh-host-apiproxy': '>=0.1.1-rc.1 <0.3.0'
+      '@deepseek-ai/dsh-skill': '>=0.1.1-rc.1 <0.3.0'
+      '@deepseek-ai/dsh-tools': '>=0.1.1-rc.1 <0.3.0'
 
   '@noble/ciphers@2.5.0':
     resolution: {integrity: sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww==}
@@ -1784,6 +1797,10 @@ snapshots:
       - react-dom
 
   '@js-sdsl/ordered-map@4.4.2': {}
+
+  '@max-null/dsh-skill-mcp-center@0.8.3':
+    dependencies:
+      js-yaml: 4.3.3
 
   '@noble/ciphers@2.5.0': {}
 

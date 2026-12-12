@@ -5,6 +5,7 @@
     "@changfenhuang/dsh-genui": "0.18.0",
     "@huanlin/dsh-plugin-better-sidebar-plugin-audio": "0.1.0",
     "@huanlin/dsh-plugin-better-sidebar-plugin-office": "0.2.0",
+    "@max-null/dsh-skill-mcp-center": "0.8.3",
     "brand-gaea": "file:C:/AI/Gaea/work/brand-gaea-0.3.0.tgz",
     "dsh-better-sidebar": "0.34.0-alpha.4",
     "dsh-bloom-theme": "^0.33.0",
@@ -40,7 +41,8 @@
         "gaea-dream",
         "gaea-modelcenter",
         "dsh-boot-video",
-        "preset-model"
+        "preset-model",
+        "@max-null/dsh-skill-mcp-center"
       ]
     }
   },
