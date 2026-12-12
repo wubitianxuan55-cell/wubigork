@@ -189,27 +189,33 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
     ...providers.map((p) => ({ value: p.id, label: p.name !== p.id ? `${p.name} · ${p.id}` : p.id })),
   ]
 
-  const save = async () => {
+  // 归一化比较：草稿与生效绑定是否一致（决定行级「未保存」态）
+  const normRow = (d?: BindingDraft) => {
+    if (!d || !d.provider || !d.model) return null
+    return { provider: d.provider, model: d.model, ...(d.reasoningEffort ? { reasoningEffort: d.reasoningEffort } : {}) }
+  }
+  const dirtyPresets = (bindingsSnap.boards || [])
+    .map((b) => b.preset)
+    .filter((preset) => {
+      const eff = normRow(bindingsSnap.bindings[preset]
+        ? { provider: bindingsSnap.bindings[preset].provider, model: bindingsSnap.bindings[preset].model, reasoningEffort: bindingsSnap.bindings[preset].reasoningEffort || '' } as BindingDraft : undefined)
+      const draft = normRow(drafts[preset])
+      return JSON.stringify(eff || null) !== JSON.stringify(draft || null)
+    })
+
+  // submitBindings 全量提交（面板五行 + 快照里其余行原样保留）
+  const submitBindings = async (note: string) => {
     setBusy(true)
     setMsg('')
     try {
-      // 完整表：面板管理五行 + 保留快照里的其他行（gaea-test 等回归绑定）。
       const merged: Record<string, any> = { ...(bindingsSnap?.bindings || {}) }
-      const managed = new Set((bindingsSnap?.boards || []).map((b) => b.preset))
       for (const [preset, draft] of Object.entries(drafts)) {
-        if (!draft.provider || !draft.model) {
-          delete merged[preset]
-          continue
-        }
-        merged[preset] = {
-          provider: draft.provider,
-          model: draft.model,
-          ...(draft.reasoningEffort ? { reasoningEffort: draft.reasoningEffort } : {}),
-        }
+        const row = normRow(draft)
+        if (!row) delete merged[preset]
+        else merged[preset] = row
       }
-      void managed
       await rpc('setBindings', { bindings: merged })
-      setMsg('已保存：新会话即生效（用户手选仍优先）')
+      setMsg(note)
       onChanged()
     } catch (e: any) {
       setMsg(`保存失败：${e?.message || e}`)
@@ -217,6 +223,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
       setBusy(false)
     }
   }
+  const save = () => void submitBindings('已保存：新会话即生效（用户手选仍优先）')
 
   return (
     <div className="gmc-stack">
@@ -232,23 +239,41 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
       {bindingsSnap.boards.map((row) => {
         const draft = drafts[row.preset] || { provider: '', model: '', reasoningEffort: '' }
         const provider = providers.find((p) => p.id === draft.provider)
-        const bound = !!(bindingsSnap.bindings[row.preset])
+        const eff = bindingsSnap.bindings[row.preset]
+        const bound = !!eff
+        const rowDirty = (() => {
+          const effRow = bound ? { provider: eff.provider, model: eff.model, reasoningEffort: eff.reasoningEffort || '' } : null
+          return JSON.stringify(effRow ? normRow(effRow as BindingDraft) : null) !== JSON.stringify(normRow(draft))
+        })()
         const setDraft = (patch: Partial<BindingDraft>) =>
           setDrafts((prev) => ({ ...prev, [row.preset]: { ...draft, ...patch } }))
         return (
-          <div key={row.preset} style={cardStyle()}>
+          <div key={row.preset} style={{ ...cardStyle(), ...(rowDirty ? { borderColor: 'var(--dsw-alias-state-warning, #f59e0b)' } : {}) }}>
             <div className="gmc-row" style={{ justifyContent: 'space-between', marginBottom: h(8) }}>
-              <div className="gmc-row" style={{ gap: h(8), alignItems: 'baseline' }}>
+              <div className="gmc-row" style={{ gap: h(8), alignItems: 'baseline', flexWrap: 'wrap' }}>
                 <span style={{ fontWeight: 600 }}>{row.board}</span>
                 <span className="gmc-dim">预设 {row.preset}</span>
-                {bound ? <Tag>已绑定</Tag> : <Tag>默认</Tag>}
+                {rowDirty ? (
+                  <Tag tone="warning">未保存</Tag>
+                ) : bound ? (
+                  <Tag tone="info">{eff.provider} / {eff.model}{eff.reasoningEffort ? ` · ${eff.reasoningEffort}` : ''}</Tag>
+                ) : (
+                  <Tag>默认</Tag>
+                )}
               </div>
-              {bound && (
-                <Button size="sm" variant="outline" disabled={busy}
-                  onClick={() => { setDraft({ provider: '', model: '', reasoningEffort: '' }) }}>
-                  恢复默认
-                </Button>
-              )}
+              <div className="gmc-row" style={{ gap: h(6) }}>
+                {rowDirty && (
+                  <Button size="sm" disabled={busy} onClick={() => void submitBindings(`${row.board} 已绑定${draft.provider ? `：${draft.provider}/${draft.model || '（未选模型）'}` : '回默认'} · 新会话生效`)}>
+                    应用
+                  </Button>
+                )}
+                {bound && !rowDirty && (
+                  <Button size="sm" variant="outline" disabled={busy}
+                    onClick={() => { setDraft({ provider: '', model: '', reasoningEffort: '' }) }}>
+                    恢复默认
+                  </Button>
+                )}
+              </div>
             </div>
             <div className="gmc-grid3">
               <label className="gmc-field">
@@ -272,10 +297,12 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
         )
       })}
       <div className="gmc-row" style={{ gap: h(10), alignItems: 'center' }}>
-        <Button size="sm" onClick={() => void save()} disabled={busy}>{busy ? '保存中…' : '保存绑定'}</Button>
+        <Button size="sm" onClick={save} disabled={busy}>
+          {busy ? '保存中…' : dirtyPresets.length ? `保存绑定（${dirtyPresets.length} 处未保存）` : '保存绑定'}
+        </Button>
         {msg && <span className="gmc-dim">{msg}</span>}
       </div>
-      <div className="gmc-dim">候选与原生「模型」设置页同源。手动在会话里换过模型的会话以用户为准，绑定只钉新会话。</div>
+      <div className="gmc-dim">下拉只是草稿——逐行「应用」或此处「保存绑定」后才生效；生效值见行首标签。手动在会话里换过模型的会话以用户为准，绑定只钉新会话。候选与原生「模型」设置页同源。</div>
     </div>
   )
 }

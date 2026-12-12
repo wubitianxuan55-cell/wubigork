@@ -172,26 +172,27 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
     { value: "", label: "\uFF08\u8DDF\u968F\u5168\u5C40\u9ED8\u8BA4\uFF09" },
     ...providers.map((p) => ({ value: p.id, label: p.name !== p.id ? `${p.name} \xB7 ${p.id}` : p.id }))
   ];
-  const save = async () => {
+  const normRow = (d) => {
+    if (!d || !d.provider || !d.model) return null;
+    return { provider: d.provider, model: d.model, ...d.reasoningEffort ? { reasoningEffort: d.reasoningEffort } : {} };
+  };
+  const dirtyPresets = (bindingsSnap.boards || []).map((b) => b.preset).filter((preset) => {
+    const eff = normRow(bindingsSnap.bindings[preset] ? { provider: bindingsSnap.bindings[preset].provider, model: bindingsSnap.bindings[preset].model, reasoningEffort: bindingsSnap.bindings[preset].reasoningEffort || "" } : void 0);
+    const draft = normRow(drafts[preset]);
+    return JSON.stringify(eff || null) !== JSON.stringify(draft || null);
+  });
+  const submitBindings = async (note) => {
     setBusy(true);
     setMsg("");
     try {
       const merged = { ...bindingsSnap?.bindings || {} };
-      const managed = new Set((bindingsSnap?.boards || []).map((b) => b.preset));
       for (const [preset, draft] of Object.entries(drafts)) {
-        if (!draft.provider || !draft.model) {
-          delete merged[preset];
-          continue;
-        }
-        merged[preset] = {
-          provider: draft.provider,
-          model: draft.model,
-          ...draft.reasoningEffort ? { reasoningEffort: draft.reasoningEffort } : {}
-        };
+        const row = normRow(draft);
+        if (!row) delete merged[preset];
+        else merged[preset] = row;
       }
-      void managed;
       await rpc("setBindings", { bindings: merged });
-      setMsg("\u5DF2\u4FDD\u5B58\uFF1A\u65B0\u4F1A\u8BDD\u5373\u751F\u6548\uFF08\u7528\u6237\u624B\u9009\u4ECD\u4F18\u5148\uFF09");
+      setMsg(note);
       onChanged();
     } catch (e) {
       setMsg(`\u4FDD\u5B58\u5931\u8D25\uFF1A${e?.message || e}`);
@@ -199,6 +200,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
       setBusy(false);
     }
   };
+  const save = () => void submitBindings("\u5DF2\u4FDD\u5B58\uFF1A\u65B0\u4F1A\u8BDD\u5373\u751F\u6548\uFF08\u7528\u6237\u624B\u9009\u4ECD\u4F18\u5148\uFF09");
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-stack", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: cardStyle(), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between" }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
@@ -214,30 +216,43 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
     bindingsSnap.boards.map((row) => {
       const draft = drafts[row.preset] || { provider: "", model: "", reasoningEffort: "" };
       const provider = providers.find((p) => p.id === draft.provider);
-      const bound = !!bindingsSnap.bindings[row.preset];
+      const eff = bindingsSnap.bindings[row.preset];
+      const bound = !!eff;
+      const rowDirty = (() => {
+        const effRow = bound ? { provider: eff.provider, model: eff.model, reasoningEffort: eff.reasoningEffort || "" } : null;
+        return JSON.stringify(effRow ? normRow(effRow) : null) !== JSON.stringify(normRow(draft));
+      })();
       const setDraft = (patch) => setDrafts((prev) => ({ ...prev, [row.preset]: { ...draft, ...patch } }));
-      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { ...cardStyle(), ...rowDirty ? { borderColor: "var(--dsw-alias-state-warning, #f59e0b)" } : {} }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between", marginBottom: h(8) }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "baseline" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "baseline", flexWrap: "wrap" }, children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontWeight: 600 }, children: row.board }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gmc-dim", children: [
               "\u9884\u8BBE ",
               row.preset
             ] }),
-            bound ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u5DF2\u7ED1\u5B9A" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u9ED8\u8BA4" })
+            rowDirty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { tone: "warning", children: "\u672A\u4FDD\u5B58" }) : bound ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { tone: "info", children: [
+              eff.provider,
+              " / ",
+              eff.model,
+              eff.reasoningEffort ? ` \xB7 ${eff.reasoningEffort}` : ""
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u9ED8\u8BA4" })
           ] }),
-          bound && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            import_dsh_client_ui_primitives.Button,
-            {
-              size: "sm",
-              variant: "outline",
-              disabled: busy,
-              onClick: () => {
-                setDraft({ provider: "", model: "", reasoningEffort: "" });
-              },
-              children: "\u6062\u590D\u9ED8\u8BA4"
-            }
-          )
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6) }, children: [
+            rowDirty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", disabled: busy, onClick: () => void submitBindings(`${row.board} \u5DF2\u7ED1\u5B9A${draft.provider ? `\uFF1A${draft.provider}/${draft.model || "\uFF08\u672A\u9009\u6A21\u578B\uFF09"}` : "\u56DE\u9ED8\u8BA4"} \xB7 \u65B0\u4F1A\u8BDD\u751F\u6548`), children: "\u5E94\u7528" }),
+            bound && !rowDirty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              import_dsh_client_ui_primitives.Button,
+              {
+                size: "sm",
+                variant: "outline",
+                disabled: busy,
+                onClick: () => {
+                  setDraft({ provider: "", model: "", reasoningEffort: "" });
+                },
+                children: "\u6062\u590D\u9ED8\u8BA4"
+              }
+            )
+          ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-grid3", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gmc-field", children: [
@@ -282,10 +297,10 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
       ] }, row.preset);
     }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(10), alignItems: "center" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", onClick: () => void save(), disabled: busy, children: busy ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58\u7ED1\u5B9A" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", onClick: save, disabled: busy, children: busy ? "\u4FDD\u5B58\u4E2D\u2026" : dirtyPresets.length ? `\u4FDD\u5B58\u7ED1\u5B9A\uFF08${dirtyPresets.length} \u5904\u672A\u4FDD\u5B58\uFF09` : "\u4FDD\u5B58\u7ED1\u5B9A" }),
       msg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: msg })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u5019\u9009\u4E0E\u539F\u751F\u300C\u6A21\u578B\u300D\u8BBE\u7F6E\u9875\u540C\u6E90\u3002\u624B\u52A8\u5728\u4F1A\u8BDD\u91CC\u6362\u8FC7\u6A21\u578B\u7684\u4F1A\u8BDD\u4EE5\u7528\u6237\u4E3A\u51C6\uFF0C\u7ED1\u5B9A\u53EA\u9489\u65B0\u4F1A\u8BDD\u3002" })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u4E0B\u62C9\u53EA\u662F\u8349\u7A3F\u2014\u2014\u9010\u884C\u300C\u5E94\u7528\u300D\u6216\u6B64\u5904\u300C\u4FDD\u5B58\u7ED1\u5B9A\u300D\u540E\u624D\u751F\u6548\uFF1B\u751F\u6548\u503C\u89C1\u884C\u9996\u6807\u7B7E\u3002\u624B\u52A8\u5728\u4F1A\u8BDD\u91CC\u6362\u8FC7\u6A21\u578B\u7684\u4F1A\u8BDD\u4EE5\u7528\u6237\u4E3A\u51C6\uFF0C\u7ED1\u5B9A\u53EA\u9489\u65B0\u4F1A\u8BDD\u3002\u5019\u9009\u4E0E\u539F\u751F\u300C\u6A21\u578B\u300D\u8BBE\u7F6E\u9875\u540C\u6E90\u3002" })
   ] });
 }
 function CapabilitiesTab({ engines, caps, onChanged }) {
