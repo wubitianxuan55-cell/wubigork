@@ -229,8 +229,14 @@ function GaeaRailWrap(props){
     renderSlot("sidebar.settings",{wide:true})
   ]});
   if(boardMode==="workspace"){
-    const officialProps=Object.assign({},props,{width:Math.max(width-56,0)});
-    return (0,react_jsx_runtime.jsxs)("div",{style:{height:"100%",width,display:"flex",boxSizing:"border-box",overflow:"hidden"},children:[styles,rail,(0,react_jsx_runtime.jsx)("div",{"data-gaea-official-workspace":true,style:{flex:"1",minWidth:0,height:"100%",display:"flex",flexDirection:"column",overflow:"hidden"},children:(0,react_jsx_runtime.jsx)(SidebarRoot,officialProps)})]});
+    const workspaceHeader=(0,react_jsx_runtime.jsxs)("header",{"data-gaea-workspace-board-name":true,style:{height:42,flex:"none",display:"flex",alignItems:"center",gap:8,padding:"0 12px",boxSizing:"border-box",borderBottom:"1px solid var(--dsw-alias-border-l2)",background:"linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 36%,transparent),transparent)"},children:[
+      (0,react_jsx_runtime.jsx)("span",{"aria-hidden":"true",style:{display:"inline-flex",color:"var(--dsw-alias-label-primary)"},children:icon(boardMeta.icon,16)}),
+      (0,react_jsx_runtime.jsx)("strong",{style:{fontSize:13.5,fontWeight:650,letterSpacing:"-.01em",color:"var(--dsw-alias-label-primary)"},children:board})
+    ]});
+    const baseRenderSlot=props.renderSlot||(()=>null);
+    const officialRenderSlot=(key,owner,opts)=>key==="sidebar.settings"?null:baseRenderSlot(key,owner,opts);
+    const officialProps=Object.assign({},props,{width:Math.max(width-56,0),renderSlot:officialRenderSlot});
+    return (0,react_jsx_runtime.jsxs)("div",{style:{height:"100%",width,display:"flex",boxSizing:"border-box",overflow:"hidden"},children:[styles,rail,(0,react_jsx_runtime.jsxs)("div",{"data-gaea-official-workspace":true,style:{flex:"1",minWidth:0,height:"100%",display:"flex",flexDirection:"column",overflow:"hidden"},children:[workspaceHeader,(0,react_jsx_runtime.jsx)("div",{style:{flex:"1",minHeight:0,overflow:"hidden"},children:(0,react_jsx_runtime.jsx)(SidebarRoot,officialProps)})]})]});
   }
   return (0,react_jsx_runtime.jsxs)("div",{style:{height:"100%",width,display:"flex",boxSizing:"border-box",overflow:"hidden"},children:[styles,rail,(0,react_jsx_runtime.jsxs)("div",{"data-gaea-board-column":true,style:{flex:"1",minWidth:0,height:"100%",display:"flex",flexDirection:"column",background:"var(--dsw-specific-sidebar-fill)",overflow:"hidden"},children:[boardHeader,panelSection,sidebarFoot]})]});
 }
