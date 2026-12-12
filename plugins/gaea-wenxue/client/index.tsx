@@ -2,7 +2,7 @@
 // 角色库（只读红线：清单/详情/立绘，与 V4 同口径——库的写入仍由 V4 维护）+
 // 运维日志。数据经同源 /gaea/wapi/*（宿主路由代理旁车 -http 面，见
 // lib/index.js；命名空间独立——/gaea/api 造价、/gaea/papi 方案已占）。
-// 同时注册 conversation.view「角色库」标签——按会话预设动态挂/摘（与造价/
+// 同时注册 conversation.view「文学库」标签——按会话预设动态挂/摘（与造价/
 // 方案数据库标签同款门卫；只在文学预设会话出现）。注意：jsx 自动运行时第三
 // 参是 key——children 一律放 props。
 import { jsx, jsxs } from 'react/jsx-runtime'
@@ -270,7 +270,7 @@ function syncWenxueDbTab(visible) {
   if (gateCtx === null) return
   if (visible && disposeDbTab === null) {
     disposeDbTab = gateCtx.slots.register(
-      { name: 'conversation.view', id: 'wenxue-charlib', order: 37, label: () => '角色库' },
+      { name: 'conversation.view', id: 'wenxue-charlib', order: 37, label: () => '文学库' },
       WenxuePanel,
     )
   } else if (!visible && disposeDbTab !== null) {

@@ -340,7 +340,7 @@ function syncWenxueDbTab(visible) {
   if (gateCtx === null) return;
   if (visible && disposeDbTab === null) {
     disposeDbTab = gateCtx.slots.register(
-      { name: "conversation.view", id: "wenxue-charlib", order: 37, label: () => "\u89D2\u8272\u5E93" },
+      { name: "conversation.view", id: "wenxue-charlib", order: 37, label: () => "\u6587\u5B66\u5E93" },
       WenxuePanel
     );
   } else if (!visible && disposeDbTab !== null) {
