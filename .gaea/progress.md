@@ -1,5 +1,29 @@
 # Gaea V5 进度记录
 
+## 2026-12-12 M2.3：cost_library 全量移植（造价库维护 + 导入链 + 样表）
+
+### 已落地
+
+- **`sidecar/internal/costlib/`（新子包，约 5500 行）**：V4 `office_cost_library_tools.go`（2814 行，~30 action）+ import 工具面 + payload 载荷文件 + classify 规则 + 契约/收据 + 计量同步 + 定额修订快照/合并/飞轮/批量调价/单表模板/对比 + `skill` 包两个自包含资产文件（内嵌样表 xlsx、国标/补充计量 TSV、使用说明书 md）逐字节拷入；仅机械改写（包名、`LibraryTool{store,workRoot}`、`t.a.hubWorkcostStore()→t.store`、`gaeaCwd()→workRoot`）。
+- **宿主缝本地化**：`clResolveWithin`（V4 wspath.ResolveRelWithin 同语义，放宽接受根内绝对路径——DSH 会话惯例）、`clExportsDir`（.gaea/exports）、`t.resolvePreviewPath`、`sanitizeFileName`；V4 确认卡取数钩子（control.SetCostImportSummaryHook）删除，由 confirm 闸替代。板块 UI 绑定面（flywheel/bulkprice 的 App 方法）不属工具面，未拷。
+- **confirm 写入闸（LibraryTool.Execute 层）**：forceDryRun 组（delete_* / dedupe / merge_quota / bulk_price / classify / borrow_quota / flywheel / import_project——原生 dry_run 强制演练+尾部指引）；requireConfirm 组（save_quota / save_resource / set_price / dict_* / measure_add / import_commit——拒到 confirm）；读口与文件发放（template/bill_template/compare_bills/dims/dict/quota_history/measure/import_open/add/status/check/discard）不闸。
+- **路径解析根**：`GAEA_COST_WORKDIR` → `DSH_HOME` → 进程 cwd；越界防护圈定在该根内（会话文件参数用绝对路径即落 V5 数据家圈）。
+- persona 工具面升级 M2.3（四工具 + 写入纪律 + 两道门措辞更新——import_project 已通、xlsx_recalc 仍未开通）；`check-patch-yaml.mjs` 断言同步。
+
+### 验证（一次性副本库 + 单进程多调用冒烟）
+
+- 编译收敛后全模块 vet/build 通过；四工具注册（cost_audit / cost_library / cost_project / cost_project_apply）。
+- confirm 闸全行为矩阵：dict 读直通；dict_add/save_quota 无 confirm 拒（V4 字典规矩「地区只到省」在 confirm 后仍正常拦）；confirm 后 dict_add「贵州省」/save_quota（引用真实资源 SB-ZL-03）落库。
+- 强制演练：borrow_quota 无 confirm → dry_run 演练+V5 指引；import_project 无 confirm → 对真实测试工作簿（沿江包1三级树表）完整解析（内容识别/含量告警/落库口径）。
+- **导入链单进程全通**：import_open（资料存在性校验+路径解析）→ import_add（暂存 1 行未写库）→ import_check（勾稽+控制数对比）→ import_commit 无 confirm 拒 → confirm 落库（项目 #31 续号建档 + 资源新建 + 价格事实）→ cost_project 读回 P023。
+- 生产 V5 库复查 9 项目无测试痕迹；副本已删；patch check OK；重启后四工具激活（ready 日志 schema=47）。
+
+### 已知边界
+
+- `UsageHint` loop-guard 是 V4 宿主能力，MCP 无对应钩子——失败参数骨架改由 action=help 提供（契约常量已随包迁入）。
+- 语义检索、xlsx_recalc、cad_ask 仍未开通（M2.4/M2.5）。
+- smoke 脚本新增多调用模式（同进程顺序执行 + @import_id 提取替换），import_* 链路验证依赖它。
+
 ## 2026-12-12 M2.2：造价写路径（cost_project_apply + cost_audit）
 
 ### 已落地

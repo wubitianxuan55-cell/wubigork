@@ -27,6 +27,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	_ "modernc.org/sqlite"
 
+	"strings"
+
+	"gaea-sidecar/internal/costlib"
 	"gaea-sidecar/internal/costtools"
 	"gaea-sidecar/internal/db"
 	"gaea-sidecar/internal/workcost"
@@ -100,8 +103,18 @@ func main() {
 	readTool := costtools.NewTool(store, searcher)
 	applyTool := costtools.NewApplyTool(store)
 	auditTool := costtools.NewAuditTool(store)
+	// cost_library 文件参数（import_project 的 path、*_file、template.path）的
+	// 解析根：GAEA_COST_WORKDIR → DSH_HOME → 进程 cwd。越界防护圈定在该根内。
+	workRoot := strings.TrimSpace(os.Getenv("GAEA_COST_WORKDIR"))
+	if workRoot == "" {
+		workRoot = strings.TrimSpace(os.Getenv("DSH_HOME"))
+	}
+	if workRoot == "" {
+		workRoot, _ = os.Getwd()
+	}
+	libTool := costlib.NewLibraryTool(store, workRoot)
 
-	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.2.0"}, nil)
+	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.3.0"}, nil)
 	reg := func(name, desc string, schema json.RawMessage, ro bool, run func(ctx context.Context, args json.RawMessage) (string, error)) {
 		srv.AddTool(&mcp.Tool{Name: name, Description: desc, InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: ro}},
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -115,6 +128,7 @@ func main() {
 	reg(readTool.Name(), readTool.Description(), json.RawMessage(readTool.Schema()), true, readTool.Execute)
 	reg(applyTool.Name(), applyTool.Description(), json.RawMessage(applyTool.Schema()), false, applyTool.Execute)
 	reg(auditTool.Name(), auditTool.Description(), json.RawMessage(auditTool.Schema()), true, auditTool.Execute)
+	reg(libTool.Name(), libTool.Description(), json.RawMessage(libTool.Schema()), false, libTool.Execute)
 
 	slog.Info("gaea-cost-sidecar ready", "db", path, "schema", version)
 	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {

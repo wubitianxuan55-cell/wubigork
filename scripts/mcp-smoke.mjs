@@ -55,5 +55,27 @@ const text = call.result?.content?.map((c) => c.text).join('\n') || JSON.stringi
 console.log('--- tools/call result ---')
 console.log(text.length > 4000 ? text.slice(0, 4000) + `\n…[共 ${text.length} 字符]` : text)
 
+// 多调用模式：argv[5] 给 JSON 数组 [{name,args,label?},…] 时在同一进程内顺序执行
+// （import_* 等有进程内存态的链路必须单进程验证）。参数值里的 "@import_id" 会被
+// 替换成前序回执里出现的 import_id（形如 imp-… 或 uuid）。
+if (process.argv[5]) {
+  const steps = JSON.parse(process.argv[5])
+  let lastImportId = ''
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i]
+    let args = st.args
+    if (args && lastImportId) {
+      const j = JSON.stringify(args).replaceAll('@import_id', lastImportId)
+      args = JSON.parse(j)
+    }
+    const r = await rpc(10 + i, 'tools/call', { name: st.name, arguments: args })
+    const t = r.result?.content?.map((c) => c.text).join('\n') || JSON.stringify(r)
+    const m = t.match(/import_id[:：\s`]*([A-Za-z0-9_-]{8,})/) || t.match(/\b(imp-[A-Za-z0-9-]+)\b/)
+    if (m) lastImportId = m[1]
+    console.log(`\n=== [${i + 1}] ${st.label || st.name} ===`)
+    console.log(t.length > 1500 ? t.slice(0, 1500) + `\n…[共 ${t.length} 字符]` : t)
+  }
+}
+
 child.kill()
 process.exit(0)

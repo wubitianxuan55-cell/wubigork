@@ -25,10 +25,10 @@ if (!costPersona?.config?.prefix?.includes('mcp__gaea-cost__cost_project') || co
     process.exit(1)
   }
 }
-// M2.2：工具面说明必须随开通状态走（三工具 + confirm 纪律 + 未开通如实告知）
-for (const needle of ['mcp__gaea-cost__cost_project_apply', 'confirm:true', 'cost_library / xlsx_recalc / cad_ask 在本版本尚未开通']) {
+// M2.3：工具面说明必须随开通状态走（四工具 + confirm 纪律 + 未开通如实告知）
+for (const needle of ['mcp__gaea-cost__cost_project_apply', 'mcp__gaea-cost__），开放四个', 'cost_library', 'confirm:true', 'xlsx_recalc / cad_ask 在本版本尚未开通']) {
   if (!costPersona?.config?.prefix?.includes(needle)) {
-    console.error('FAIL: cost persona missing M2.2 tool-face note: ' + needle)
+    console.error('FAIL: cost persona missing M2.3 tool-face note: ' + needle)
     process.exit(1)
   }
 }

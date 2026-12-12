@@ -84,7 +84,6 @@ node scripts/mcp-smoke.mjs "" '{"action":"summary","project_id":22}'   # 现算�
 
 ## 后续增量
 
-- M2.2：`cost_project_apply` + `cost_audit`（写路径落在 V5 库；dry_run 保留；确认卡→MCP 审批）
-- M2.3：`cost_library`（~30 actions）与导入链
 - M2.4：CAD 解析渲染（cad_ask 拆分形态）
 - 语义检索：接入 `vecindex` + embedding 客户端（依赖本地 bge-m3 服务）
+- UsageHint loop-guard（MCP 无对应钩子，现由 action=help 兜底）按需再评估
