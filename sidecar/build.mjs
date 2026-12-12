@@ -16,4 +16,5 @@ const go = (args, cwd) => {
 go(['vet', './...'], join(root, 'sidecar'))
 go(['build', '-trimpath', '-o', join(out, 'gaea-cost-sidecar.exe'), '.'], join(root, 'sidecar'))
 go(['build', '-trimpath', '-o', join(out, 'gaea-proposal-sidecar.exe'), './cmd/gaea-proposal'], join(root, 'sidecar'))
-console.log('gaea-cost-sidecar + gaea-proposal-sidecar built:', out)
+go(['build', '-trimpath', '-o', join(out, 'gaea-wenxue-sidecar.exe'), './cmd/gaea-wenxue'], join(root, 'sidecar'))
+console.log('gaea-cost-sidecar + gaea-proposal-sidecar + gaea-wenxue-sidecar built:', out)

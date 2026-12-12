@@ -69,6 +69,8 @@ V4 仓库 `C:\AI\wubigrok`（2026-12-12），仅做机械改动：
 | `internal/diagtools/` | 移植层（M3.3）：V4 `builtin/{diagram_gen,chart_gen,site_plan,figure_layout,pyresolve}.go` 图件三件，机械改写=包名/导入/tool.WrapText→裸串/hideBashWindow→proc.HideWindow/resolveIn→P1-① 口径；echart_render 未迁（Wails 壳依赖），描述内 echart_render/vision 指引改 V5 口径 |
 | `internal/docmd/` | `internal/docmd/`（M3.4，20 文件：md/docx/pdf 解析渲染、soffice/wps 链、OCR；仅 proc 导入改写） |
 | `internal/longdocs/` | 移植层（M3.4）：V4 `internal/app/{office_longdoc_tools,office_longdoc_verify,gaea_export,docx_script_caps,bundled_skills,gaea_pdf,gaea_pptx}` 长文三件+交付导出链，App 接收器剥离/gaeaCwd→包级 workRoot/spaces.ExportsDir→workRoot/.gaea/exports；ink 门加 docx 直入（内部渲染，doc_render 工具未迁）；manifest init/set 与 build 落 confirm 闸 |
+| `internal/wenxues/` | 移植层（M4.1）：V4 `internal/app/{wenxue_tools,wenxue_book_build,wenxue_funnel,wenxue_gallery,wenxue_chapter_images,wenxue_numeral}.go` 文学 21 工具（含图件/数字/漏斗帮手），wenxueWorkspace→包级 workRoot（书=文学会话工作区）、builtin 会话围栏本地复刻、charlib 缝、book_build 走 longdocs 交付链（confirm 闸）；image_gen/ocr 装配面（wenxueBaseTools）不迁 |
+| `internal/characterlib/` | **只读瘦客户端**（M4.1，声明偏离）：V4 本体 1568 行不整体搬（依赖 types/whisper/assistant 拉链过宽），按同名列序/同签名复刻 Get/FindByName/List；库只读不回写（V4 同红线），写入仍由 V4 维护、V5 经 -migrate-charlib-from 整库快照同步 |
 | `internal/proposaltools/` | 移植层（M3.1）：V4 `builtin/proposal_tools.go` + `proposal_maintain_tools.go` 六工具，重接线见包头注释（store 注入/语义缝 nil/路径 P1-① 口径/confirm 闸双组/未开通工具指引改写） |
 
 V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改动 + `costtools/`、
@@ -90,6 +92,12 @@ proposal_read / proposal_update / proposal_delete / proposal_export。
   proposal_export 文件发放不闸；读口不闸。
 - 语义缝未接（SemanticSource=nil）：纯关键词路；段落切块/向量表随迁移带过，
   M5 接 retrieval 客户端后自动补齐。
+- 文学域（M4.1）：第三个 exe `gaea-wenxue-sidecar.exe`（cmd/gaea-wenxue，21 工具，
+  serverName=wenxue）；书=文学会话工作区（GAEA_WENXUE_WORKDIR → DSH_HOME → cwd），
+  书籍内容零 DB；角色库 `GAEA_WENXUE_CHARLIB_DB` →
+  `$DSH_HOME/storages/gaea-wenxue/characterlib.db`，迁移 `-migrate-charlib-from`
+  （VACUUM INTO 快照 + portraits 整树 + V4 V2/V3 幂等列补齐 + 逐表/逐文件对账）；
+  book_build 的 OutputPath 校验与 longdocs 共锚书根。
 - 长文三件（M3.4）：longdoc_manifest / longdoc_build / longdoc_verify；交付链
   create_docx.py 随 exe 内嵌物化（%LOCALAPPDATA%\gaeauiltin-skills），TOC 两遍法
   需本机 LibreOffice+poppler（缺则如实报错）；证据卡落会话工作区 journal。
