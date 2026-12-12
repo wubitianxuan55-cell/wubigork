@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"gaea-sidecar/internal/cad"
+	"gaea-sidecar/internal/workcost"
 )
 
 // CadAskTool cad_ask 轻形态。
@@ -243,4 +244,10 @@ func cadResolveWithin(root, want string) (string, error) {
 		return "", fmt.Errorf("路径越出工作区根目录：%s", want)
 	}
 	return clean, nil
+}
+
+// SummarizeProject 现算汇总的导出面（面板 HTTP 调用）。
+func SummarizeProject(store *workcost.Store, projectID int64) (string, error) {
+	t := &Tool{store: store, searcher: workcost.NewSearcher(store, nil, nil, nil)}
+	return t.runSummary(projectID)
 }

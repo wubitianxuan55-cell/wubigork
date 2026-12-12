@@ -30,36 +30,398 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 var import_jsx_runtime = require("react/jsx-runtime");
+var import_react = require("react");
 var PANEL_ID = "gaea-cost";
 var h = (n) => `${Math.round(n * 10) / 10}px`;
-function cardStyle() {
-  return {
-    background: "var(--dsw-alias-bg-layer-1)",
-    border: "1px solid var(--dsw-alias-border-l2)",
-    borderRadius: 10,
-    padding: `${h(14)} ${h(18)}`,
-    display: "flex",
-    flexDirection: "column",
-    gap: h(6)
+var API = "/gaea/api";
+async function api(path, opts) {
+  const r = await fetch(API + path, opts);
+  const j = await r.json().catch(() => ({ ok: false, error: "HTTP " + r.status }));
+  if (!j.ok) throw new Error(j.error || "\u8BF7\u6C42\u5931\u8D25");
+  return j;
+}
+var btn = {
+  border: "1px solid var(--dsw-alias-border-l2)",
+  borderRadius: 6,
+  padding: "3px 10px",
+  background: "var(--dsw-alias-bg-layer-2)",
+  color: "var(--dsw-alias-label-primary)",
+  fontSize: 12,
+  cursor: "pointer"
+};
+var input = {
+  border: "1px solid var(--dsw-alias-border-l2)",
+  borderRadius: 6,
+  padding: "3px 8px",
+  background: "var(--dsw-alias-bg-base)",
+  color: "var(--dsw-alias-label-primary)",
+  fontSize: 12,
+  width: "100%",
+  boxSizing: "border-box"
+};
+var card = {
+  border: "1px solid var(--dsw-alias-border-l2)",
+  borderRadius: 8,
+  padding: "10px 12px",
+  background: "var(--dsw-alias-bg-layer-1)",
+  display: "flex",
+  flexDirection: "column",
+  gap: 6
+};
+var rowLine = { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, minWidth: 0 };
+function Field({ label, value, onChange, type }) {
+  return (0, import_jsx_runtime.jsxs)("label", { style: { display: "flex", flexDirection: "column", gap: 2, fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: [
+    label,
+    (0, import_jsx_runtime.jsx)("input", { style: input, value: value ?? "", type: type || "text", onChange: (e) => onChange(e.target.value) })
+  ] });
+}
+function ProjectDetail({ id, onBack }) {
+  const [data, setData] = (0, import_react.useState)(null);
+  const [err, setErr] = (0, import_react.useState)("");
+  const [editing, setEditing] = (0, import_react.useState)(false);
+  const [rates, setRates] = (0, import_react.useState)(null);
+  const [summary, setSummary] = (0, import_react.useState)("");
+  const [editRow, setEditRow] = (0, import_react.useState)(null);
+  const load = () => api("/project?id=" + id).then((j) => {
+    setData(j);
+    const p2 = j.project;
+    setRates({
+      management_rate: p2.managementRate,
+      regulatory_rate: p2.regulatoryRate,
+      profit_rate: p2.profitRate,
+      tax_rate: p2.taxRate,
+      profit_includes_regulatory: p2.profitIncludesRegulatory,
+      control_price: p2.controlPrice
+    });
+  }).catch((e) => setErr(String(e)));
+  (0, import_react.useEffect)(() => {
+    load();
+  }, [id]);
+  (0, import_react.useEffect)(() => {
+    if (data) api("/summary?id=" + id).then((j) => setSummary(j.text)).catch(() => {
+    });
+  }, [data]);
+  if (err) return (0, import_jsx_runtime.jsxs)("div", { children: [(0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)" } }, err), (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: onBack }, "\u8FD4\u56DE")] });
+  if (!data) return (0, import_jsx_runtime.jsx)("div", {}, "\u52A0\u8F7D\u4E2D\u2026");
+  const p = data.project;
+  const saveRates = async () => {
+    try {
+      await api("/rates/save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project_id: id, ...rates }) });
+      setEditing(false);
+      setErr("");
+      load();
+    } catch (e) {
+      setErr(String(e));
+    }
   };
+  const saveRow = async () => {
+    try {
+      await api("/bill/save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ item: editRow }) });
+      setEditRow(null);
+      setErr("");
+      load();
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+  const delRow = async (rowId) => {
+    if (!confirm("\u5220\u9664\u8FD9\u6761\u6E05\u5355\u884C\uFF1F\uFF08\u53EF\u56DE\u6EDA\uFF1A\u9020\u4EF7\u677F\u5757\u4F1A\u8BDD\u91CC rollback\uFF09")) return;
+    try {
+      await api("/bill/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project_id: id, id: rowId }) });
+      load();
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+    (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
+      (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: onBack }, "\u2190 \u9879\u76EE\u5217\u8868"),
+      (0, import_jsx_runtime.jsx)("strong", { style: { fontSize: 14 } }, "#" + p.id + " " + p.name)
+    ] }),
+    (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
+      (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
+        (0, import_jsx_runtime.jsx)("strong", {}, "\u5C01\u9762\u4E0E\u8D39\u7387"),
+        (0, import_jsx_runtime.jsx)("div", { style: { flex: 1 } }),
+        editing ? (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
+          (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: saveRates }, "\u4FDD\u5B58"),
+          (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setEditing(false) }, "\u53D6\u6D88")
+        ] }) : (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setEditing(true) }, "\u7F16\u8F91\u8D39\u7387")
+      ] }),
+      editing ? (0, import_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }, children: [
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u7BA1\u7406\u8D39\u7387", value: rates.management_rate, onChange: (v) => setRates({ ...rates, management_rate: Number(v) }), type: "number" }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u89C4\u8D39\u8D39\u7387", value: rates.regulatory_rate, onChange: (v) => setRates({ ...rates, regulatory_rate: Number(v) }), type: "number" }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u5229\u6DA6\u8D39\u7387", value: rates.profit_rate, onChange: (v) => setRates({ ...rates, profit_rate: Number(v) }), type: "number" }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u7A0E\u7387", value: rates.tax_rate, onChange: (v) => setRates({ ...rates, tax_rate: Number(v) }), type: "number" }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u63A7\u5236\u4EF7\uFF08\u5143\uFF09", value: rates.control_price, onChange: (v) => setRates({ ...rates, control_price: Number(v) }), type: "number" }),
+        (0, import_jsx_runtime.jsx)("label", { style: { display: "flex", alignItems: "end", gap: 4, fontSize: 11 }, children: [
+          (0, import_jsx_runtime.jsx)("input", { type: "checkbox", checked: !!rates.profit_includes_regulatory, onChange: (e) => setRates({ ...rates, profit_includes_regulatory: e.target.checked }) }),
+          "\u5229\u6DA6\u57FA\u6570\u542B\u89C4\u8D39"
+        ] })
+      ] }) : (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-secondary)" }, children: [
+        `\u8D39\u7387 \u7BA1=${p.managementRate} \u89C4=${p.regulatoryRate} \u5229=${p.profitRate} \u7A0E=${p.taxRate}\uFF080=\u663E\u5F0F\u4E0D\u8BA1\u53D6\uFF09`,
+        (0, import_jsx_runtime.jsx)("br", {}),
+        `\u8BA1\u4EF7=${cl0(p.pricing)}\uFF5C\u5730\u70B9=${cl0(p.location)}\uFF5C\u4E13\u4E1A ${cl0(p.specialty)}\uFF5C\u5730\u533A ${cl0(p.region)}\uFF5C\u8BA1\u4EF7\u671F ${cl0(p.pricePeriod)}\uFF5C\u63A7\u5236\u4EF7 ${p.controlPrice > 0 ? p.controlPrice.toFixed(2) : "\u672A\u7ED9"}`
+      ] })
+    ] }),
+    (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
+      (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, fontWeight: 600 } }, `\u6E05\u5355\u884C ${data.items.length}`),
+      (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 300, overflowY: "auto" }, children: data.items.map((it) => (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, borderTop: "1px solid var(--dsw-alias-border-l2)", paddingTop: 3 }, children: [
+        (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `[${it.code}] ${it.title}\uFF08${it.unit}\uFF09\u91CF=${it.quantity}` }),
+        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setEditRow({ ...it }) }, "\u7F16\u8F91"),
+        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => delRow(it.id) }, "\u5220")
+      ] }, it.id)) }),
+      editRow && (0, import_jsx_runtime.jsxs)("div", { style: { ...card, background: "var(--dsw-alias-bg-layer-2)" }, children: [
+        (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 12, fontWeight: 600 }, children: ["\u7F16\u8F91\u884C ", editRow.code || "(\u81EA\u52A8\u7801)", " \u2014 ", editRow.title] }),
+        (0, import_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }, children: [
+          (0, import_jsx_runtime.jsx)(Field, { label: "\u5DE5\u7A0B\u91CF", value: editRow.quantity, onChange: (v) => setEditRow({ ...editRow, quantity: Number(v) }), type: "number" }),
+          (0, import_jsx_runtime.jsx)(Field, { label: "\u5206\u90E8", value: editRow.division, onChange: (v) => setEditRow({ ...editRow, division: v }) }),
+          (0, import_jsx_runtime.jsx)(Field, { label: "\u624B\u586B\u5355\u4EF7\uFF080=\u73B0\u7B97\uFF09", value: editRow.priceOverride, onChange: (v) => setEditRow({ ...editRow, priceOverride: Number(v) }), type: "number" }),
+          (0, import_jsx_runtime.jsx)(Field, { label: "\u5DE5\u5E8F\u7279\u5F81", value: editRow.feature, onChange: (v) => setEditRow({ ...editRow, feature: v }) })
+        ] }),
+        (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
+          (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: saveRow }, "\u4FDD\u5B58\u884C"),
+          (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setEditRow(null) }, "\u53D6\u6D88")
+        ] })
+      ] })
+    ] }),
+    summary && (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
+      (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, fontWeight: 600 } }, "\u73B0\u7B97\u6C47\u603B"),
+      (0, import_jsx_runtime.jsx)("pre", { style: { margin: 0, fontSize: 11, whiteSpace: "pre-wrap", color: "var(--dsw-alias-label-secondary)", maxHeight: 260, overflowY: "auto" } }, summary)
+    ] }),
+    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 } }, err)
+  ] });
+}
+function cl0(v) {
+  return v ? v : "\u672A\u6807\u6CE8";
+}
+function QuotaTab() {
+  const [list, setList] = (0, import_react.useState)([]);
+  const [kw, setKw] = (0, import_react.useState)("");
+  const [cur, setCur] = (0, import_react.useState)(null);
+  const [form, setForm] = (0, import_react.useState)(null);
+  const [err, setErr] = (0, import_react.useState)("");
+  const search = (k) => api("/quotas?keyword=" + encodeURIComponent(k ?? kw ?? "")).then((j) => {
+    setList(j.quotas.items);
+    setErr("");
+  }).catch((e) => setErr(String(e)));
+  (0, import_react.useEffect)(() => {
+    search("");
+  }, []);
+  const open = (code) => api("/quota?code=" + encodeURIComponent(code)).then((j) => {
+    setCur(j.quota);
+    setForm({
+      code: j.quota.code,
+      title: j.quota.title,
+      unit: j.quota.unit,
+      specialty: j.quota.specialty,
+      chapter: j.quota.chapter,
+      category_path: j.quota.categoryPath,
+      note: j.quota.note,
+      items_json: JSON.stringify((j.quota.items || []).map((i) => ({ resource_code: i.resourceCode, quantity: i.quantity, loss_rate: i.lossRate })), null, 1)
+    });
+  }).catch((e) => setErr(String(e)));
+  const save = async () => {
+    let items;
+    try {
+      items = JSON.parse(form.items_json || "[]");
+    } catch {
+      setErr("\u542B\u91CF\u884C JSON \u89E3\u6790\u5931\u8D25");
+      return;
+    }
+    try {
+      await api("/quota/save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ quota: { code: form.code, title: form.title, unit: form.unit, specialty: form.specialty, chapter: form.chapter, category_path: form.category_path, note: form.note, items } }) });
+      setErr("");
+      open(form.code);
+      search(kw);
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+  const del = async () => {
+    if (!confirm("\u5220\u9664\u5B9A\u989D " + cur.code + "\uFF1F\uFF08\u88AB\u5F15\u7528\u9ED8\u8BA4\u62D2\u7EDD\uFF1B\u53EF\u56DE\u6EDA\uFF09")) return;
+    try {
+      await api("/quota/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: cur.code }) });
+      setCur(null);
+      search(kw);
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+    (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
+      (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u641C\u5B9A\u989D\uFF08\u540D\u79F0/\u7F16\u7801\uFF09", value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => {
+        if (e.key === "Enter") search();
+      } }),
+      (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => search() }, "\u641C")
+    ] }),
+    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 260, overflowY: "auto" }, children: list.map((q) => (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px", background: cur?.code === q.code ? "var(--dsw-alias-bg-layer-2)" : "transparent" }, onClick: () => open(q.code), children: [
+      (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `[${q.code}] ${q.title}\uFF08${q.unit}\uFF0C${cl0(q.specialty)}\uFF09` })
+    ] }, q.code)) }),
+    form && (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
+      (0, import_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }, children: [
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u7F16\u7801\uFF08\u53EA\u8BFB\uFF09", value: form.code, onChange: () => {
+        } }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u540D\u79F0", value: form.title, onChange: (v) => setForm({ ...form, title: v }) }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u5355\u4F4D", value: form.unit, onChange: (v) => setForm({ ...form, unit: v }) }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u5206\u90E8", value: form.chapter, onChange: (v) => setForm({ ...form, chapter: v }) }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u5206\u7C7B", value: form.category_path, onChange: (v) => setForm({ ...form, category_path: v }) }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u5907\u6CE8", value: form.note, onChange: (v) => setForm({ ...form, note: v }) })
+      ] }),
+      (0, import_jsx_runtime.jsx)("label", { style: { display: "flex", flexDirection: "column", gap: 2, fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: [
+        "\u542B\u91CF\u884C JSON\uFF08\u6574\u7EC4\u66FF\u6362\uFF1Bresource_code \u5FC5\u987B\u5728\u5E93\uFF09",
+        (0, import_jsx_runtime.jsx)("textarea", { style: { ...input, minHeight: 90, fontFamily: "monospace" }, value: form.items_json, onChange: (e) => setForm({ ...form, items_json: e.target.value }) })
+      ] }),
+      (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
+        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: save }, "\u4FDD\u5B58"),
+        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: del }, "\u5220\u9664"),
+        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setForm(null) }, "\u5173\u95ED")
+      ] })
+    ] }),
+    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 } }, err)
+  ] });
+}
+function ResourceTab() {
+  const [list, setList] = (0, import_react.useState)([]);
+  const [kw, setKw] = (0, import_react.useState)("");
+  const [cur, setCur] = (0, import_react.useState)(null);
+  const [form, setForm] = (0, import_react.useState)(null);
+  const [price, setPrice] = (0, import_react.useState)({ price: "", period: "", region: "" });
+  const [err, setErr] = (0, import_react.useState)("");
+  const search = (k) => api("/resources?keyword=" + encodeURIComponent(k ?? kw ?? "")).then((j) => {
+    setList(j.resources.items);
+    setErr("");
+  }).catch((e) => setErr(String(e)));
+  (0, import_react.useEffect)(() => {
+    search("");
+  }, []);
+  const open = (id) => api("/resource?id=" + id).then((j) => {
+    setCur(j.resource);
+    setForm({
+      id: j.resource.id,
+      code: j.resource.code,
+      kind: j.resource.kind,
+      title: j.resource.title,
+      spec: j.resource.spec,
+      unit: j.resource.unit,
+      base_price: j.resource.basePrice,
+      current_price: j.resource.currentPrice,
+      price_date: j.resource.priceDate,
+      region: j.resource.region,
+      category_path: j.resource.categoryPath,
+      note: j.resource.note
+    });
+    setPrice({ price: "", period: "", region: j.resource.region || "" });
+  }).catch((e) => setErr(String(e)));
+  const save = async () => {
+    try {
+      await api("/resource/save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ resource: form }) });
+      setErr("");
+      open(form.id);
+      search(kw);
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+  const doPrice = async () => {
+    try {
+      await api("/resource/price", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ resource_id: form.id, price: Number(price.price), period: price.period, region: price.region, note: "\u9762\u677F\u8C03\u4EF7" }) });
+      setErr("");
+      open(form.id);
+      search(kw);
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+  const del = async () => {
+    if (!confirm("\u5220\u9664\u5DE5\u6599\u673A " + cur.code + "\u300C" + cur.title + "\u300D\uFF1F\uFF08\u88AB\u5B9A\u989D\u5F15\u7528\u9ED8\u8BA4\u62D2\u7EDD\uFF09")) return;
+    try {
+      await api("/resource/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: cur.id }) });
+      setCur(null);
+      search(kw);
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+    (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
+      (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u641C\u5DE5\u6599\u673A\uFF08\u540D\u79F0/\u7F16\u7801\uFF09", value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => {
+        if (e.key === "Enter") search();
+      } }),
+      (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => search() }, "\u641C")
+    ] }),
+    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 260, overflowY: "auto" }, children: list.map((r) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px", background: cur?.id === r.id ? "var(--dsw-alias-bg-layer-2)" : "transparent" }, onClick: () => open(r.id), children: (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `[${r.code}] ${r.kind} ${r.title}\uFF08${r.unit}\uFF0C\u73B0\u4EF7 ${r.currentPrice}\uFF0C${cl0(r.region)}\uFF09` }) }, r.id)) }),
+    form && (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
+      (0, import_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }, children: [
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u7F16\u7801\uFF08\u53EA\u8BFB\uFF09", value: form.code, onChange: () => {
+        } }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u540D\u79F0", value: form.title, onChange: (v) => setForm({ ...form, title: v }) }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u89C4\u683C", value: form.spec, onChange: (v) => setForm({ ...form, spec: v }) }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u5355\u4F4D", value: form.unit, onChange: (v) => setForm({ ...form, unit: v }) }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u57FA\u51C6\u4EF7", value: form.base_price, onChange: (v) => setForm({ ...form, base_price: Number(v) }), type: "number" }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u73B0\u884C\u4EF7", value: form.current_price, onChange: (v) => setForm({ ...form, current_price: Number(v) }), type: "number" }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u4EF7\u683C\u671F\uFF08YYYY-MM\uFF09", value: form.price_date, onChange: (v) => setForm({ ...form, price_date: v }) }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u5730\u533A", value: form.region, onChange: (v) => setForm({ ...form, region: v }) }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u5206\u7C7B", value: form.category_path, onChange: (v) => setForm({ ...form, category_path: v }) }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u5907\u6CE8", value: form.note, onChange: (v) => setForm({ ...form, note: v }) })
+      ] }),
+      (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
+        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: save }, "\u4FDD\u5B58"),
+        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: del }, "\u5220\u9664"),
+        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: () => setForm(null) }, "\u5173\u95ED")
+      ] }),
+      (0, import_jsx_runtime.jsxs)("div", { style: { borderTop: "1px solid var(--dsw-alias-border-l2)", paddingTop: 6, display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: 8, alignItems: "end" }, children: [
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u8C03\u4EF7\u65B0\u4EF7\uFF08\u5143\uFF09", value: price.price, onChange: (v) => setPrice({ ...price, price: v }), type: "number" }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u671F\uFF08YYYY-MM\uFF09", value: price.period, onChange: (v) => setPrice({ ...price, period: v }) }),
+        (0, import_jsx_runtime.jsx)(Field, { label: "\u5730\u533A", value: price.region, onChange: (v) => setPrice({ ...price, region: v }) }),
+        (0, import_jsx_runtime.jsx)("button", { style: btn, onClick: doPrice }, "\u8C03\u4EF7\uFF08\u5199\u5386\u53F2\uFF09")
+      ] })
+    ] }),
+    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 } }, err)
+  ] });
 }
 function CostPanel() {
+  const [tab, setTab] = (0, import_react.useState)("projects");
+  const [pid, setPid] = (0, import_react.useState)(null);
+  const [projects, setProjects] = (0, import_react.useState)([]);
+  const [err, setErr] = (0, import_react.useState)("");
+  (0, import_react.useEffect)(() => {
+    if (tab === "projects" && pid === null) {
+      api("/projects").then((j) => {
+        setProjects(j.projects);
+        setErr("");
+      }).catch((e) => setErr(String(e)));
+    }
+  }, [tab, pid]);
+  const tabBtn = (k, label) => (0, import_jsx_runtime.jsx)("button", {
+    style: { ...btn, background: tab === k ? "var(--dsw-alias-state-business-primary)" : "var(--dsw-alias-bg-layer-2)", color: tab === k ? "var(--dsw-alias-label-primary-inverted)" : "var(--dsw-alias-label-primary)", border: "none" },
+    onClick: () => {
+      setTab(k);
+      setPid(null);
+    }
+  }, label);
   return (0, import_jsx_runtime.jsxs)("div", {
-    style: { height: "100%", width: "100%", padding: `${h(40)} ${h(24)}`, overflowY: "auto", background: "var(--dsw-alias-bg-base)", color: "var(--dsw-alias-label-primary)", boxSizing: "border-box" },
+    style: { height: "100%", width: "100%", padding: `${h(18)} ${h(16)}`, overflowY: "auto", background: "var(--dsw-alias-bg-base)", color: "var(--dsw-alias-label-primary)", boxSizing: "border-box" },
     children: [
-      (0, import_jsx_runtime.jsxs)("div", { style: { maxWidth: 720, margin: "0 auto", display: "flex", flexDirection: "column", gap: h(12) }, children: [
-        (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "baseline", gap: h(10) }, children: [
-          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 20, fontWeight: 650 }, children: "\u9020\u4EF7\u5E93" }),
-          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "M2 \u65BD\u5DE5" })
+      (0, import_jsx_runtime.jsxs)("div", { style: { maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: h(10) }, children: [
+        (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: h(8) }, children: [
+          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 18, fontWeight: 650, flex: 1 } }, "\u9020\u4EF7\u5E93"),
+          tabBtn("projects", "\u9879\u76EE"),
+          tabBtn("quotas", "\u5B9A\u989D"),
+          tabBtn("resources", "\u5DE5\u6599\u673A")
         ] }),
-        (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
-          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 14, fontWeight: 600 }, children: "\u9020\u4EF7\u6570\u636E\u5E93" }),
-          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, lineHeight: 1.6, color: "var(--dsw-alias-label-secondary)" }, children: "\u6E05\u5355 / \u5B9A\u989D / \u5DE5\u6599\u673A\u4E09\u7EA7\u6811\uFF0C\u5BFC\u5165\u4E0E\u7F16\u8F91\uFF08\u8D70 Go \u65C1\u8F66\uFF09\u3002" })
+        tab === "projects" && pid !== null && (0, import_jsx_runtime.jsx)(ProjectDetail, { id: pid, onBack: () => setPid(null) }),
+        tab === "projects" && pid === null && (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" } }, "\u70B9\u5F00\u9879\u76EE\u770B\u6E05\u5355\u4E0E\u73B0\u7B97\u6C47\u603B\uFF1B\u6279\u91CF\u5BFC\u5165\u4E0E\u89E3\u6790\u5F52\u7C7B\u8D70\u4F1A\u8BDD\u5DE5\u5177\uFF08cost_library\uFF09\u3002"),
+          projects.map((p) => (0, import_jsx_runtime.jsx)("div", { style: { ...card, cursor: "pointer" }, onClick: () => setPid(p.id), children: (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
+            (0, import_jsx_runtime.jsx)("strong", {}, "#" + p.id),
+            (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, p.name),
+            (0, import_jsx_runtime.jsx)("span", { style: { color: "var(--dsw-alias-label-tertiary)", fontSize: 11, flex: "none" } }, `\u6E05\u5355 ${p.itemCount} \u884C`)
+          ] }) }, p.id))
         ] }),
-        (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
-          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 14, fontWeight: 600 }, children: "\u4E13\u5C5E\u5DE5\u5177" }),
-          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, lineHeight: 1.6, color: "var(--dsw-alias-label-secondary)" }, children: "\u9020\u4EF7\u65CF 4 \u5DE5\u5177 + cad_ask \u8BFB\u56FE + \u8868\u683C\u4E3A\u4E3B\u6587\u6863\u5DE5\u5177\uFF0C\u8D70 Go \u65C1\u8F66 MCP\u3002" })
-        ] })
+        tab === "quotas" && (0, import_jsx_runtime.jsx)(QuotaTab, {}),
+        tab === "resources" && (0, import_jsx_runtime.jsx)(ResourceTab, {}),
+        err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 } }, err),
+        (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" } }, "\u7F16\u8F91\u4E0E\u5220\u9664\u5728\u6B64\u786E\u8BA4\u5373\u751F\u6548\uFF08\u6BCF\u7B14\u843D\u8BC1\u636E\u5361\uFF0C\u9020\u4EF7\u677F\u5757\u4F1A\u8BDD\u53EF\u7528 rollback \u56DE\u6EDA\uFF09\uFF1B\u6279\u91CF\u5BFC\u5165/\u89E3\u6790/\u7B97\u91CF\u8D70\u4F1A\u8BDD\u5DE5\u5177\u3002")
       ] })
     ]
   });

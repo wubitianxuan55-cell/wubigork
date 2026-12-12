@@ -44,7 +44,24 @@ func main() {
 	dbPath := flag.String("db", "", "V5 造价库 Hephaestus.db 路径（缺省读 GAEA_COST_DB，再缺省 $DSH_HOME/storages/gaea-cost/）")
 	provision := flag.Bool("provision", false, "建库（按迁移链建出全新 schema 后退出）")
 	migrateFrom := flag.String("migrate-from", "", "把该源库（V4 Hephaestus.db）的 gf_* 数据迁移进目标库后退出")
+	httpAddr := flag.String("http", "", "面板 HTTP 面监听地址（如 127.0.0.1:30966；常驻进程，与 stdio 互斥）")
 	flag.Parse()
+
+	// workRoot 提前算（HTTP 面与证据卡共用）：GAEA_COST_WORKDIR → DSH_HOME → cwd。
+	workRoot := strings.TrimSpace(os.Getenv("GAEA_COST_WORKDIR"))
+	if workRoot == "" {
+		workRoot = strings.TrimSpace(os.Getenv("DSH_HOME"))
+	}
+	if workRoot == "" {
+		workRoot, _ = os.Getwd()
+	}
+
+	if *httpAddr != "" {
+		if err := runHTTP(*httpAddr, workRoot); err != nil {
+			log.Fatalf("HTTP 面退出: %v", err)
+		}
+		return
+	}
 
 	path, err := resolveDBPath(*dbPath)
 	if err != nil {
@@ -102,17 +119,11 @@ func main() {
 	searcher := workcost.NewSearcher(store, nil, nil, nil)
 	readTool := costtools.NewTool(store, searcher)
 	// cost_library 文件参数（import_project 的 path、*_file、template.path）的
-	// 解析根：GAEA_COST_WORKDIR → DSH_HOME → 进程 cwd。越界防护圈定在该根内。
-	workRoot := strings.TrimSpace(os.Getenv("GAEA_COST_WORKDIR"))
-	if workRoot == "" {
-		workRoot = strings.TrimSpace(os.Getenv("DSH_HOME"))
-	}
-	if workRoot == "" {
-		workRoot, _ = os.Getwd()
-	}
+	// 解析根：GAEA_COST_WORKDIR → DSH_HOME → 进程 cwd。越界防护圈定在该根内
+	// （workRoot 已在 main 顶部解析）。
+	libTool := costlib.NewLibraryTool(store, workRoot)
 	applyTool := costtools.NewApplyTool(store, workRoot)
 	auditTool := costtools.NewAuditTool(store)
-	libTool := costlib.NewLibraryTool(store, workRoot)
 	cadTool := costtools.NewCadAskTool(workRoot)
 
 	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.4.0"}, nil)

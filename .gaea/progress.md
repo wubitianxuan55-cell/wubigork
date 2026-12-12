@@ -1,5 +1,32 @@
 # Gaea V5 进度记录
 
+## 2026-12-12 M2.4/M2.6/M2.5：读图轻形态 + 证据卡回滚 + 造价库真面板（M2 冲刺，三项拍板）
+
+> 用户拍板：cad_ask 用轻形态；M2.5 面板**含编辑**；M2.6 证据卡旁车内置精简版。
+
+### M2.4 cad_ask 轻形态（8d30a32）
+
+- vendored `internal/cad`（cad/count，go-cad 钉 V4 版本）+ `internal/fileutil`；`cad_ask` 工具：解析 DWG/DXF → 图框清单/文字清单/通用符号统计（块计数+邻近标注众数命名）/图层线长 + 图框 PNG 渲染（3000px 默认，上限 6000）落 `.gaea/work/cad/`；question 关键词定向过滤。视觉问答不启用（留 M5），PDF 暂不支持（挂 docmd，随办公栈）。最小 DXF 实证（4 实体解析/块计数/线长 5000/定向命中/PNG 落盘）。
+
+### M2.6 证据卡精简版（e322303）
+
+- `internal/evidence`：JSONL 追加（workRoot/.gaea/work/journal/cost-<戳>.jsonl）+ SHA-256 before/after（P0-3 修复口径）+ 基线快照（rollback/*.before.json）+ 回滚守卫（当前 hash ≠ 记录 after → 拒）。
+- 插桩：apply 三 action（create_project/update_rates/save_items 整批 before/after）+ costlib 五写点（save_quota/delete_quota/save_resource/delete_resource/set_price）+ 面板全部编辑端点（actor=panel）。
+- `cost_library action=rollback`：列表（新→旧）+ record_id+confirm 执行；restore 按 action 分派（配额整组回放/资源回存/费率回放/清单行恢复+新行删除/新档删除）。副本库实证：落卡、回滚含量 6→4、同卡重滚拒、hash 不符拒。LoadRecords 修为文件内倒序（真·新→旧）。
+
+### M2.5 造价库真面板（5a0787a，拍板含编辑）
+
+- 旁车 `-http` 模式（`httpface.go`）：常驻守护，回环监听（默认 30966），浏览 8 端点 + 编辑 7 端点（费率/清单行增删改/定额增删改/工料机增删改调价），全部落证据卡 actor=panel；schema 校验 fail-closed。
+- 宿主路由：gaea-cost 宿主半边（lib/index.js）`inject:['webServer']` + `ctx.effect` 注册 `prefix:/gaea/api` 代理到守护（首次请求惰性拉起 detached 常驻）；默认 required 鉴权继承应用会话凭证。代理剥 `/gaea` 前缀转 `/api/*`（首版误剥到 /api 前已修）。
+- 面板 UI（client/index.tsx 重写）：三页签——项目（列表→封面费率编辑→清单行编辑/删→现算汇总）、定额（检索→头字段+含量行 JSON 整组编辑→删）、工料机（检索→字段编辑→调价写历史）；面板即确认，删除带 confirm()。
+- 浏览器内实证：同源 fetch /gaea/api/projects → 200 + 9 项目（链路：面板 fetch → 宿主路由 → 代理 → 守护 → V5 库）。
+
+### 已知边界（M2 收尾清单见 todos）
+
+- 面板入口可达性：造价板块有打开会话时中心是对话（DSH 会话优先），面板需关闭会话视图才见——收尾项加「库面板」切换钮。
+- cad_ask 视觉问答与 PDF 待 M5/办公栈；语义检索未接；UsageHint 由 action=help 兜底。
+- 真实案卷端到端过关需用户拿真实案卷走全流程并与 V4 对数（机器已全部就位）。
+
 ## 2026-12-12 M2.3：cost_library 全量移植（造价库维护 + 导入链 + 样表）
 
 ### 已落地

@@ -18,7 +18,6 @@
   config:
     provider: deepseek-account
     model: deepseek-flash
-    reasoningEffort: high
 # dsh-ops 挂起（2026-12-12 用户拍板）：0.5.7 未适配宿主 0.3.0，启用仅注入 ops_status、
 # ops_bash 等上游适配；上游发了适配版后摘掉 disabled 即恢复（包已装在本 profile）。
 # 注意：dshmarket 兼容性发现会往本文件尾部回写 disable 行，每次重启后扫一眼。
@@ -31,7 +30,7 @@
     serverName: gaea-test
     transport: stdio
     command: 'C:\AI\Gaea\runtime\node-v24.24.0-win-x64\node.exe'
-    args: ['C:\AI\Gaea\work\mcp-test\server.mjs']
+    args: [ 'C:\AI\Gaea\work\mcp-test\server.mjs' ]
     toolCallTimeoutMs: 120000
     failOnStartupError: true
 # 聊天预设（DSH 自带 chat）提示词整体换 Gaea：清单照抄 bundle
@@ -101,7 +100,7 @@
               serverName: gaea-test
               transport: stdio
               command: 'C:\AI\Gaea\runtime\node-v24.24.0-win-x64\node.exe'
-              args: ['C:\AI\Gaea\work\mcp-test\server.mjs']
+              args: [ 'C:\AI\Gaea\work\mcp-test\server.mjs' ]
               toolCallTimeoutMs: 120000
               failOnStartupError: true
     # 造价预设（M2.1）：persona=V4 office_runmode_systemprompt.go 造价身份稿逐字
@@ -171,7 +170,8 @@
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
               customSkillDirs:
-                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')),
+                  'skills')
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
           - id: compaction
