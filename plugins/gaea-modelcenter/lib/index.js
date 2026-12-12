@@ -31,7 +31,7 @@ export const name = 'gaea-modelcenter'
 
 const ROUTE = '/api/gaea-modelcenter'
 const EFFORTS = ['off', 'low', 'high', 'max']
-const BUILTIN_KEY_ENGINES = ['xai', 'deepseek', 'glm', 'opencode-go']
+const BUILTIN_KEY_ENGINES = ['xai', 'deepseek', 'glm', 'opencode-go', 'mimo']
 
 let engineStore = null
 let capStore = null

@@ -27,7 +27,7 @@ const HTTP_TIMEOUT_MS = 15000
 
 // ── 种子（V4 NewManager 预置） ─────────────────────────────────────
 
-export const SEED_ORDER = ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'strata', 'llama', 'whirl']
+export const SEED_ORDER = ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'mimo', 'strata', 'llama', 'whirl']
 
 function seeds() {
   const list = [
@@ -43,6 +43,8 @@ function seeds() {
       models: [{ id: 'breeze-tts-2', kind: 'tts', name: 'Breeze-TTS-2' }],
     },
     { id: 'opencode-go', name: 'OpenCode Go (云端)', type: 'opencode-go', label: 'OpenCode Go 云端', color: '#22d3ee', icon: 'global', baseUrl: 'https://opencode.ai/zen/go/v1', enabled: true, defaultModel: 'deepseek-v4-pro' },
+    // V4 agent 侧 provider（config.go Providers）收编：小米 MiMo Token Plan CN
+    { id: 'mimo', name: 'Xiaomi MiMo', type: 'mimo', label: 'MiMo 云端', color: '#ff6d00', icon: 'key', baseUrl: 'https://token-plan-cn.xiaomimimo.com/v1', enabled: true, defaultModel: 'mimo-v2.5-pro' },
     // strata/llama/whirl：本地推理引擎（本机未装如实 down）；默认模型随刷新
     // /models 后取首个（V4 TestConnection 同口径）。
     { id: 'strata', name: 'Strata', type: 'strata', label: 'Strata 本地', color: '#34d399', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8091/v1', enabled: true, defaultModel: '' },

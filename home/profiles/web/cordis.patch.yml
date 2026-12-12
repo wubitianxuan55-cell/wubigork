@@ -469,5 +469,52 @@
   config:
     preference: light
 
+# 本地/云端引擎进对话路由（pi-ai 自托管/目录路由，README「Add a route from
+# another composition layer」款）。insert 行按路由键合并、不覆盖 dsh-xai-oauth
+# 的 providers 字典。云端三路由的 apiKeyEnv 指向模型中心面板的 Key 引用——
+# 引擎页签贴 Key（引擎测试与绑定下拉）与对话路由同一把钥匙：
+#   zai-coding-cn         GLM 编码套餐（open.bigmodel.cn/api/coding/paas/v4，
+#                         出厂目录路由，glm 系模型继承目录）
+#   opencode-go           OpenCode Go（出厂目录路由）
+#   xiaomi-token-plan-cn  小米 MiMo（token-plan-cn.xiaomimimo.com，即 V4 mimo，
+#                         mimo-v2.5-pro/flash）
+# herdsman 为自托管路由（本地 OpenAI 兼容）：模型精选对话三款，目录随本机
+# herdsman 加载变化，改这里或经原生设置页调。strata/llama/whirl 未装机、
+# breeze 为 TTS 专用（无对话路由），装机/接消费方时再加行。
+- insert:
+    - id: llm-pi-ai-herdsman
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: herdsman
+        displayName: Herdsman 本地
+        api: openai-completions
+        baseURL: 'http://127.0.0.1:8080/v1'
+        models:
+          - id: 'Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-Q4_K_P-MTP-r2-whirlfix2'
+            name: Qwen3.6-35B（本地）
+            contextWindow: 262144
+          - id: herdsman-hybrid
+            name: Herdsman Hybrid（本地）
+          - id: minimax-h3
+            name: MiniMax H3（本地）
+    - id: llm-pi-ai-glm
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: zai-coding-cn
+        displayName: GLM 编码套餐
+        apiKeyEnv: GAEA_MC_KEY_GLM
+    - id: llm-pi-ai-opencode-go
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: opencode-go
+        displayName: OpenCode Go
+        apiKeyEnv: GAEA_MC_KEY_OPENCODE_GO
+    - id: llm-pi-ai-mimo
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: xiaomi-token-plan-cn
+        displayName: MiMo（小米 Token Plan）
+        apiKeyEnv: GAEA_MC_KEY_MIMO
+
 # ── Managed MCP servers (dsh-skill-mcp-manager, disabled shadow entries) ──
 # ── End managed MCP servers (dsh-skill-mcp-manager) ──

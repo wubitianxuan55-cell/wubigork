@@ -94,3 +94,22 @@ opencode-go / strata / llama / whirl（本地推理，本机未装如实 down）
   plan=generic/referrer=wubigork 命门参数 + 提前 1h 刷新）——设备码流是
   hermes-agent 社区的新主流程（无端口冲突/无浏览器拉起/无命门参数），且
   dsh-xai-oauth 已把它做成免维护插件，V5 直接采用；loopback 自写实现已删。
+
+## 引擎 → 对话路由全景（2026-12-13 补全，用户反馈「还有好几个引擎没有看到」）
+
+绑定下拉的供应商 = pi-ai 路由；路由经 profile patch insert 行（provider 插件
+款，按路由键合并不覆盖 dsh-xai-oauth 的 providers 字典）：
+
+| 引擎 | 对话路由 | Key | 状态 |
+|---|---|---|---|
+| deepseek-account | 官方账户路由 | OAuth（原生） | ✅ |
+| xai | 出厂目录路由（dsh-xai-oauth patch） | XAI_OAUTH_TOKEN（订阅） | ✅ 登录即出 grok 系 |
+| herdsman | 自托管路由 127.0.0.1:8080/v1（精选三对话模型） | 免 | ✅ 本地 35B 实测出话 |
+| glm | 出厂 zai-coding-cn 路由（编码套餐端点） | GAEA_MC_KEY_GLM（面板贴） | ✅ 贴 Key 即出 glm 系 |
+| opencode-go | 出厂目录路由 | GAEA_MC_KEY_OPENCODE_GO（面板贴） | ✅ 贴 Key 即出 |
+| mimo | 出厂 xiaomi-token-plan-cn 路由（=V4 mimo 同端点） | GAEA_MC_KEY_MIMO（面板贴） | ✅ 贴 Key 即出（引擎卡新增） |
+| strata / llama / whirl | 无路由 | — | 未装机；装机后加行 |
+| breeze | 无路由（TTS 专用） | — | 能力域（语音绑定） |
+
+语义：引擎页签贴 Key = 引擎测试/连通 与 绑定下拉出现该供应商 同时点亮
+（apiKeyEnv 指向同一凭据引用）。glm 目录静态模型（无 /models 端点，V4 同口径）。
