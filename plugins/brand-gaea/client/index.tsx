@@ -15,9 +15,47 @@
 
 export const inject = ['slots']
 
+import { useEffect, useRef } from 'react'
 import { MARK_DATA_URL } from './mark.ts'
 
 const PANEL_ID = 'gaea-home'
+const DSH_HERO_HEADLINE = '探索未至之境'
+const GAEA_HERO_HEADLINE = 'GAEA与你同行'
+const V4_WELCOME = '欢迎回来，GAEA 已准备好陪你完成今天的工作'
+
+const HERO_COPY_CSS = `
+.gaea-conversation-frame { display: contents; }
+.gaea-v4-welcome {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+.gaea-v4-welcome::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--dsw-alias-label-tertiary);
+  border-radius: 50%;
+}
+[data-gaea-v4-hero-headline] {
+  font-size: 40px !important;
+  font-weight: 760 !important;
+  letter-spacing: -.055em !important;
+  line-height: 48px !important;
+}
+[data-gaea-v4-preview] { display: none !important; }
+@media (max-width: 640px) {
+  [data-gaea-v4-hero-headline] {
+    font-size: 32px !important;
+    line-height: 39px !important;
+  }
+}
+`
 
 function GaeaMark(props: { size?: number }) {
   const size = props.size ?? 22
@@ -51,26 +89,54 @@ function GaeaName() {
 
 function GaeaHeroMark(props: any) {
   const size = props?.size ?? 40
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-      <GaeaMark size={size} />
-      <span
-        style={{
-          fontWeight: 650,
-          fontSize: Math.round(size * 0.65),
-          letterSpacing: 1,
-          color: 'var(--dsw-alias-label-primary)',
-          userSelect: 'none',
-        }}
-      >
-        Gaea
-      </span>
-    </span>
-  )
+  return <GaeaMark size={size} />
 }
 
 function GaeaFrame(props: any) {
-  return props.children ?? null
+  const frameRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const root = frameRef.current
+    if (root === null) return
+
+    const applyCopy = () => {
+      for (const node of root.querySelectorAll('span')) {
+        if (node.textContent?.trim() === DSH_HERO_HEADLINE) {
+          node.textContent = GAEA_HERO_HEADLINE
+          const titleGroup = node.parentElement
+          const headline = titleGroup?.parentElement
+          if (headline !== null && headline !== undefined) {
+            headline.setAttribute('data-gaea-v4-hero-headline', '')
+            const stack = headline.parentElement
+            if (stack !== null && !stack.querySelector('.gaea-v4-welcome')) {
+              const welcome = document.createElement('div')
+              welcome.className = 'gaea-v4-welcome'
+              welcome.textContent = V4_WELCOME
+              stack.insertBefore(welcome, headline)
+            }
+          }
+        }
+        if (node.textContent?.trim() === '预览版') node.setAttribute('data-gaea-v4-preview', '')
+      }
+    }
+
+    const observer = new MutationObserver(applyCopy)
+    observer.observe(root, { childList: true, subtree: true, characterData: true })
+    applyCopy()
+    return () => {
+      observer.disconnect()
+      root.querySelectorAll('.gaea-v4-welcome').forEach((node) => node.remove())
+      root.querySelectorAll('[data-gaea-v4-preview]').forEach((node) => node.removeAttribute('data-gaea-v4-preview'))
+      root.querySelectorAll('[data-gaea-v4-hero-headline]').forEach((node) => node.removeAttribute('data-gaea-v4-hero-headline'))
+    }
+  }, [])
+
+  return (
+    <div ref={frameRef} className="gaea-conversation-frame">
+      <style>{HERO_COPY_CSS}</style>
+      {props.children ?? null}
+    </div>
+  )
 }
 
 function GaeaHomePanel(props: any) {

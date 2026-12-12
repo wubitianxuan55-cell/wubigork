@@ -8,6 +8,10 @@
 /work/
 /.tmp/
 /.worktrees/
+/.zcode/
+/.gaea/work/
+/_smoke_test/
+/logs/
 
 # DSH_HOME is user data: sessions, credentials, caches and logs never enter git.
 /home/*

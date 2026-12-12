@@ -1152,7 +1152,7 @@ packages:
     resolution: {integrity: sha512-JgULma1mWaHlyJ67lvicyel5Cq+k55bXafE0gyvJBdHkH0vdE/IGGDF1glNyRInisNS6pZL2oho96S6Hw68kfQ==}
 
   brand-gaea@file:../../../work/brand-gaea-0.3.0.tgz:
-    resolution: {integrity: sha512-QitJPX2fRDtEodl0tjIC7SWdFusI5oC7GOPtAUMAR/tsnXJgAdNpB1y8dis80SQKOhF5juEFcQ9tWLCnlIsA2Q==, tarball: file:../../../work/brand-gaea-0.3.0.tgz}
+    resolution: {integrity: sha512-/ZJ2ZjaNVrM4365Kbo9zPyRCKshntzdc715HUKHc5CeJzpch2n5eDghPPp0V1HQMfZ+H4M3Ai+klKx+Qc5Ir3g==, tarball: file:../../../work/brand-gaea-0.3.0.tgz}
     version: 0.3.0
 
   cfb@1.2.2:

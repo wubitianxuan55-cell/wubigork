@@ -22,8 +22,8 @@ import (
 	"gaea-sidecar/internal/costtools"
 	"gaea-sidecar/internal/db"
 	"gaea-sidecar/internal/evidence"
-	"gaea-sidecar/internal/xlog"
 	"gaea-sidecar/internal/workcost"
+	"gaea-sidecar/internal/xlog"
 )
 
 func runHTTP(addr, workRoot string) error {
@@ -106,12 +106,25 @@ func runHTTP(addr, workRoot string) error {
 		writeJSON(w, map[string]any{"ok": true, "quotas": panelPage(list, q.Get("offset"))})
 	})
 	mux.HandleFunc("GET /api/quota", func(w http.ResponseWriter, r *http.Request) {
-		q, err := store.GetQuota(strings.TrimSpace(r.URL.Query().Get("code")))
+		code := strings.TrimSpace(r.URL.Query().Get("code"))
+		q, err := store.GetQuota(code)
 		if err != nil {
 			fail(w, 404, err)
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "quota": q})
+		compose, _, composeErr := store.ComposeQuota(code, nil)
+		if composeErr != nil {
+			compose = nil
+		}
+		writeJSON(w, map[string]any{"ok": true, "quota": q, "compose": compose})
+	})
+	mux.HandleFunc("GET /api/quota/usage", func(w http.ResponseWriter, r *http.Request) {
+		usage, err := store.QuotaUsage(strings.TrimSpace(r.URL.Query().Get("code")))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "usage": usage})
 	})
 	mux.HandleFunc("GET /api/resources", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -130,6 +143,23 @@ func runHTTP(addr, workRoot string) error {
 			return
 		}
 		writeJSON(w, map[string]any{"ok": true, "resource": res})
+	})
+	mux.HandleFunc("GET /api/resource/prices", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		prices, err := store.ResourcePrices(id)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "prices": prices})
+	})
+	mux.HandleFunc("GET /api/resource/usage", func(w http.ResponseWriter, r *http.Request) {
+		usage, err := store.ResourceUsage(strings.TrimSpace(r.URL.Query().Get("code")))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "usage": usage})
 	})
 	mux.HandleFunc("GET /api/dicts", func(w http.ResponseWriter, r *http.Request) {
 		out := map[string]any{}

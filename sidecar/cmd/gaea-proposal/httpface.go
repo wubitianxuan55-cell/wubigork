@@ -141,15 +141,29 @@ func runHTTPProposal(addr, workRoot string) error {
 			Year:        strings.TrimSpace(r.URL.Query().Get("year")),
 			Proposal:    strings.TrimSpace(r.URL.Query().Get("proposal")),
 		}
+		if v := strings.TrimSpace(r.URL.Query().Get("offset")); v != "" {
+			if n, err := strconv.Atoi(v); err == nil {
+				in.Offset = n
+			}
+		}
 		if v := strings.TrimSpace(r.URL.Query().Get("level")); v != "" {
 			if n, err := strconv.Atoi(v); err == nil {
 				in.Level = n
+			}
+		}
+		if v := strings.TrimSpace(r.URL.Query().Get("under")); v != "" {
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+				in.Under = n
 			}
 		}
 		if v := strings.TrimSpace(r.URL.Query().Get("limit")); v != "" {
 			if n, err := strconv.Atoi(v); err == nil {
 				in.TopN = n
 			}
+		}
+		in.Facets = strings.TrimSpace(r.URL.Query().Get("facets")) == "1"
+		if strings.TrimSpace(r.URL.Query().Get("sort")) == proposal.SortDoc {
+			in.Sort = proposal.SortDoc
 		}
 		if strings.TrimSpace(r.URL.Query().Get("scope")) == "title" {
 			in.Scope = proposal.ScopeTitle
@@ -178,6 +192,19 @@ func runHTTPProposal(addr, workRoot string) error {
 			return
 		}
 		writeJSON(w, map[string]any{"ok": true, "status": st})
+	})
+	mux.HandleFunc("GET /api/twins", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		if id <= 0 {
+			fail(w, 400, fmt.Errorf("id 为必填"))
+			return
+		}
+		twins, err := store.Twins(id)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "twins": twins})
 	})
 
 	// ── 编辑（面板即确认；落证据卡 actor=panel） ────────────────────
@@ -247,7 +274,11 @@ func runHTTPProposal(addr, workRoot string) error {
 		if limit <= 0 || limit > 1000 {
 			limit = 200
 		}
-		entries, qerr := httpLog.Query("", "", limit)
+		entries, qerr := httpLog.Query(
+			strings.TrimSpace(r.URL.Query().Get("tool")),
+			strings.TrimSpace(r.URL.Query().Get("transport")),
+			limit,
+		)
 		if qerr != nil {
 			fail(w, 500, qerr)
 			return

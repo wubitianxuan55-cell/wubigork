@@ -204,3 +204,7 @@ func workRoot() string {
 	}
 	return workRootValue
 }
+
+// ExportListChapters / ExportListFinalChapters 面板书架跨包口（逐书轻统计）。
+func ExportListChapters(root string) []wenxueChapterMeta      { return wenxueListChapters(root) }
+func ExportListFinalChapters(root string) []wenxueChapterMeta { return wenxueListFinalChapters(root) }

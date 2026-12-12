@@ -29,469 +29,4077 @@ __export(index_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(index_exports);
-var import_jsx_runtime = require("react/jsx-runtime");
 var import_react = require("react");
+var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_jsx_runtime = require("react/jsx-runtime");
 var PANEL_ID = "gaea-cost";
-var h = (n) => `${Math.round(n * 10) / 10}px`;
 var API = "/gaea/api";
-async function api(path, opts) {
-  const r = await fetch(API + path, opts);
-  const j = await r.json().catch(() => ({ ok: false, error: "HTTP " + r.status }));
-  if (!j.ok) throw new Error(j.error || "\u8BF7\u6C42\u5931\u8D25");
-  return j;
-}
-var btn = {
-  border: "1px solid var(--dsw-alias-border-l2)",
-  borderRadius: 6,
-  padding: "3px 10px",
-  background: "var(--dsw-alias-bg-layer-2)",
-  color: "var(--dsw-alias-label-primary)",
-  fontSize: 12,
-  cursor: "pointer"
+var EMPTY_TOTALS = {
+  direct: 0,
+  labor: 0,
+  material: 0,
+  machine: 0,
+  management: 0,
+  profit: 0,
+  regulatory: 0,
+  beforeTax: 0,
+  tax: 0,
+  total: 0
 };
-var input = {
-  border: "1px solid var(--dsw-alias-border-l2)",
-  borderRadius: 6,
-  padding: "3px 8px",
-  background: "var(--dsw-alias-bg-base)",
-  color: "var(--dsw-alias-label-primary)",
-  fontSize: 12,
-  width: "100%",
-  boxSizing: "border-box"
+var TAB_META = [
+  { key: "projects", label: "\u9879\u76EE\u6E05\u5355", hint: "\u9879\u76EE\u3001\u6E05\u5355\u4E0E\u53D6\u8D39" },
+  { key: "quotas", label: "\u4F01\u4E1A\u5B9A\u989D", hint: "\u5B9A\u989D\u4E0E\u542B\u91CF\u5206\u6790" },
+  { key: "resources", label: "\u5DE5\u6599\u673A", hint: "\u8D44\u6E90\u4EF7\u683C\u4E0E\u8C03\u4EF7\u5386\u53F2" },
+  { key: "logs", label: "\u8FD0\u7EF4\u65E5\u5FD7", hint: "\u8C03\u7528\u4E0E\u9519\u8BEF\u8FFD\u8E2A" }
+];
+var TAB_ICONS = {
+  projects: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconListPenOutlineRegular, { size: 16 }),
+  quotas: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconLayersOutlineRegular, { size: 16 }),
+  resources: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconDataOutlineRegular, { size: 16 }),
+  logs: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconClockOutlineRegular, { size: 16 })
 };
-var card = {
-  border: "1px solid var(--dsw-alias-border-l2)",
-  borderRadius: 8,
-  padding: "10px 12px",
-  background: "var(--dsw-alias-bg-layer-1)",
-  display: "flex",
-  flexDirection: "column",
-  gap: 6
-};
-var rowLine = { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, minWidth: 0 };
-function Field({ label, value, onChange, type }) {
-  return (0, import_jsx_runtime.jsxs)("label", { style: { display: "flex", flexDirection: "column", gap: 2, fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: [
-    label,
-    (0, import_jsx_runtime.jsx)("input", { style: input, value: value ?? "", type: type || "text", onChange: (e) => onChange(e.target.value) })
-  ] });
+var ROOT_CSS = `
+.gcl-root {
+  --gcl-accent: var(--dsw-alias-state-business-primary);
+  --gcl-accent-soft: color-mix(in srgb, var(--gcl-accent) 10%, transparent);
+  --gcl-accent-mid: color-mix(in srgb, var(--gcl-accent) 18%, transparent);
+  --gcl-line: var(--dsw-alias-border-l2);
+  --gcl-line-strong: var(--dsw-alias-border-l4);
+  --gcl-panel: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 86%, var(--dsw-alias-bg-base));
+  --gcl-panel-2: var(--dsw-alias-bg-layer-2);
+  --gcl-muted: var(--dsw-alias-label-tertiary);
+  --gcl-secondary: var(--dsw-alias-label-secondary);
+  --gcl-text: var(--dsw-alias-label-primary);
+  --gcl-danger: var(--dsw-alias-state-danger-primary, #d44b42);
+  --gcl-warn: var(--dsw-alias-state-warning-primary, #b26413);
+  --gcl-info: var(--dsw-alias-state-business-primary);
+  --gcl-ok: var(--dsw-alias-state-success-primary);
+  --gcl-tint-cool: color-mix(in srgb, var(--gcl-info) 7%, var(--dsw-alias-bg-base));
+  --gcl-tint-mint: color-mix(in srgb, var(--gcl-ok) 6%, var(--dsw-alias-bg-base));
+  --gcl-tint-warm: color-mix(in srgb, var(--gcl-warn) 6%, var(--dsw-alias-bg-base));
+  --gcl-tint-accent: color-mix(in srgb, var(--gcl-accent) 6%, var(--dsw-alias-bg-base));
+  --gcl-surface-card: color-mix(in srgb, var(--gcl-panel-2) 42%, var(--dsw-alias-bg-base));
+  --gcl-mono: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Consolas, monospace);
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+  color: var(--gcl-text);
+  font-size: 12.5px;
+  container-type: inline-size;
+  container-name: gaea-cost;
 }
-function Btn({ onClick, children }) {
-  return (0, import_jsx_runtime.jsx)("button", { style: btn, onClick, children });
+.gcl-launch { width: 100%; height: 100%; background: var(--dsw-alias-bg-base); }
+.gcl-root *, .gcl-root *::before, .gcl-root *::after { box-sizing: border-box; }
+.gcl-root button, .gcl-root input, .gcl-root select, .gcl-root textarea { font: inherit; }
+.gcl-root button, .gcl-root a, .gcl-root [tabindex] { touch-action: manipulation; }
+.gcl-root :is(button, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--gcl-accent));
+  outline-offset: 2px;
 }
-function ProjectDetail({ id, onBack }) {
-  const [data, setData] = (0, import_react.useState)(null);
-  const [err, setErr] = (0, import_react.useState)("");
-  const [editing, setEditing] = (0, import_react.useState)(false);
-  const [rates, setRates] = (0, import_react.useState)(null);
-  const [summary, setSummary] = (0, import_react.useState)("");
-  const [editRow, setEditRow] = (0, import_react.useState)(null);
-  const load = () => api("/project?id=" + id).then((j) => {
-    setData(j);
-    const p2 = j.project;
-    setRates({
-      management_rate: p2.managementRate,
-      regulatory_rate: p2.regulatoryRate,
-      profit_rate: p2.profitRate,
-      tax_rate: p2.taxRate,
-      profit_includes_regulatory: p2.profitIncludesRegulatory,
-      control_price: p2.controlPrice
+.gcl-root ::selection { background: color-mix(in srgb, var(--gcl-accent) 28%, transparent); }
+.gcl-home {
+  position: relative;
+  display: block;
+  overflow: auto;
+  background:
+    radial-gradient(circle at 82% 12%, color-mix(in srgb, var(--gcl-accent) 10%, transparent), transparent 34%),
+    radial-gradient(circle at 8% 100%, color-mix(in srgb, var(--gcl-ok) 5%, transparent), transparent 30%),
+    var(--dsw-alias-bg-base);
+}
+.gcl-home-ambient {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.gcl-home-ambient::after {
+  content: "COST";
+  position: absolute;
+  right: -1.5vw;
+  bottom: 1vh;
+  color: color-mix(in srgb, var(--gcl-text) 3.2%, transparent);
+  font-family: var(--gcl-mono);
+  font-size: clamp(150px, 23vw, 340px);
+  font-weight: 750;
+  letter-spacing: -.09em;
+  line-height: .75;
+}
+.gcl-home-shell {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 1180px);
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 36px 52px 28px;
+  display: flex;
+  flex-direction: column;
+}
+.gcl-home-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.gcl-home-brand { display: flex; align-items: center; gap: 11px; }
+.gcl-home-mark {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: .5px solid color-mix(in srgb, var(--gcl-accent) 28%, var(--gcl-line));
+  border-radius: 8px;
+  background: var(--gcl-accent-soft);
+  color: var(--gcl-accent);
+}
+.gcl-home-brand-copy { display: grid; gap: 2px; }
+.gcl-home-brand-copy strong { color: var(--gcl-text); font-size: 15px; font-weight: 660; letter-spacing: -.02em; }
+.gcl-home-brand-copy span { color: var(--gcl-muted); font-family: var(--gcl-mono); font-size: 8.5px; letter-spacing: .12em; }
+.gcl-home-local { display: inline-flex; align-items: center; gap: 7px; color: var(--gcl-muted); font-size: 10px; }
+.gcl-home-local i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gcl-ok);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gcl-ok) 10%, transparent);
+}
+.gcl-home-hero {
+  min-height: 490px;
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(240px, .65fr);
+  align-items: center;
+  gap: clamp(44px, 7vw, 92px);
+  padding: 46px 0 48px;
+}
+.gcl-home-copy { max-width: 780px; animation: gcl-home-rise 420ms ease both; }
+.gcl-home-kicker { margin: 0; color: var(--gcl-accent); font-size: 10px; font-weight: 650; letter-spacing: .12em; }
+.gcl-home-copy h1 {
+  margin: 16px 0 20px;
+  color: var(--gcl-text);
+  font-size: clamp(42px, 5.3vw, 72px);
+  font-weight: 680;
+  letter-spacing: -.06em;
+  line-height: 1.03;
+  text-wrap: balance;
+}
+.gcl-home-copy h1 span { color: var(--gcl-secondary); font-weight: 470; }
+.gcl-home-lead {
+  max-width: 530px;
+  margin: 0;
+  color: var(--gcl-secondary);
+  font-size: 13.5px;
+  line-height: 1.8;
+}
+.gcl-home-actions { display: flex; align-items: center; margin-top: 32px; }
+.gcl-home-primary {
+  min-width: 148px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 0 16px 0 18px;
+  border: .5px solid var(--gcl-text);
+  border-radius: 9px;
+  background: var(--gcl-text);
+  color: var(--dsw-alias-bg-base);
+  font-size: 12px;
+  font-weight: 620;
+  cursor: pointer;
+  transition: transform 180ms ease, opacity 180ms ease, box-shadow 180ms ease;
+}
+.gcl-home-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 28px color-mix(in srgb, var(--gcl-text) 14%, transparent); }
+.gcl-home-primary:active { transform: translateY(1px); }
+.gcl-home-overview {
+  align-self: end;
+  padding: 4px 0 6px 28px;
+  border-left: .5px solid var(--gcl-line);
+  animation: gcl-home-rise 420ms 80ms ease both;
+}
+.gcl-home-overview-label { margin: 0 0 18px; color: var(--gcl-muted); font-size: 9.5px; font-weight: 600; letter-spacing: .08em; }
+.gcl-home-metric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 0;
+  border-bottom: .5px solid var(--gcl-line);
+}
+.gcl-home-metric:last-child { border-bottom: 0; }
+.gcl-home-metric strong {
+  color: var(--gcl-text);
+  font-family: var(--gcl-mono);
+  font-size: 27px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.045em;
+}
+.gcl-home-metric span { color: var(--gcl-muted); font-size: 10px; white-space: nowrap; }
+.gcl-home-route {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 19px 0;
+  border-top: .5px solid var(--gcl-line);
+  color: var(--gcl-muted);
+  font-size: 9.5px;
+  animation: gcl-home-rise 420ms 140ms ease both;
+}
+.gcl-home-route > div { display: flex; align-items: center; gap: 10px; }
+.gcl-home-route strong { color: var(--gcl-secondary); font-size: 10.5px; font-weight: 560; }
+.gcl-home-route i { width: 28px; height: 1px; background: linear-gradient(90deg, var(--gcl-line-strong), var(--gcl-accent)); }
+.gcl-home-foot { display: flex; justify-content: space-between; gap: 16px; padding-top: 6px; color: var(--gcl-muted); font-size: 9px; }
+@keyframes gcl-home-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.gcl-sr {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+.gcl-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 50px;
+  padding: 7px 14px;
+  border-bottom: .5px solid var(--gcl-line);
+  background:
+    radial-gradient(circle at 18% -80%, color-mix(in srgb, var(--gcl-accent) 15%, transparent), transparent 48%),
+    linear-gradient(180deg, color-mix(in srgb, var(--gcl-panel-2) 48%, transparent), transparent);
+}
+.gcl-brand { display: flex; min-width: 0; align-items: center; gap: 9px; }
+.gcl-mark {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: .5px solid color-mix(in srgb, var(--gcl-accent) 38%, var(--gcl-line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gcl-accent-soft) 72%, var(--gcl-panel));
+  color: var(--gcl-accent);
+}
+.gcl-brand-copy { min-width: 0; display: flex; align-items: center; gap: 9px; }
+.gcl-title { font-size: 15px; font-weight: 680; line-height: 1.2; letter-spacing: -.015em; white-space: nowrap; }
+.gcl-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 9px;
+  border-left: .5px solid var(--gcl-line);
+  color: var(--gcl-muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+.gcl-live svg { color: var(--gcl-ok); }
+.gcl-nav {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.gcl-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.gcl-header-error {
+  max-width: 170px;
+  overflow: hidden;
+  color: var(--gcl-warn);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gcl-tabs {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.gcl-tabs::-webkit-scrollbar { display: none; }
+.gcl-tab {
+  position: relative;
+  height: 30px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gcl-secondary);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.gcl-tab:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--gcl-text); }
+.gcl-tab[aria-selected="true"] {
+  background: var(--gcl-accent-soft);
+  color: var(--gcl-text);
+  font-weight: 600;
+}
+.gcl-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  right: 9px;
+  bottom: 0;
+  left: 9px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--gcl-accent);
+}
+.gcl-tab-count {
+  min-width: 18px;
+  height: 17px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--gcl-text) 6%, transparent);
+  color: var(--gcl-muted);
+  font-family: var(--gcl-mono);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+.gcl-content { min-height: 0; flex: 1 1 auto; position: relative; }
+.gcl-workspace {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr) 348px;
+  overflow: hidden;
+}
+.gcl-workspace.is-narrow { grid-template-columns: 216px minmax(0, 1fr); }
+.gcl-workspace.is-narrow[data-detail="open"] {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 38%);
+}
+.gcl-workspace[data-detail="open"][data-detail-kind="bill"] {
+  grid-template-columns: 236px minmax(300px, 1fr) clamp(580px, 44%, 640px);
+}
+.gcl-workspace.is-narrow[data-detail="open"][data-detail-kind="bill"] {
+  grid-template-columns: minmax(0, 1fr) minmax(560px, 54%);
+}
+.gcl-workspace[data-detail="open"][data-detail-kind="quota"] {
+  grid-template-columns: 236px minmax(320px, 1fr) clamp(460px, 38%, 520px);
+}
+.gcl-workspace.is-narrow[data-detail="open"][data-detail-kind="quota"] {
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 48%);
+}
+.gcl-workspace.is-narrow[data-detail="open"] .gcl-rail { display: none; }
+.gcl-workspace[data-detail="closed"] { grid-template-columns: 236px minmax(0, 1fr); }
+.gcl-workspace.is-narrow[data-detail="closed"] { grid-template-columns: 216px minmax(0, 1fr); }
+.gcl-workspace[data-detail="closed"] .gcl-detail { display: none; }
+.gcl-rail, .gcl-center, .gcl-detail { min-width: 0; min-height: 0; }
+.gcl-rail {
+  display: flex;
+  flex-direction: column;
+  border-right: .5px solid var(--gcl-line);
+  background: linear-gradient(180deg, var(--gcl-tint-cool), color-mix(in srgb, var(--gcl-panel) 74%, var(--dsw-alias-bg-base)));
+}
+.gcl-center {
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gcl-tint-cool) 42%, var(--dsw-alias-bg-base)), var(--dsw-alias-bg-base) 180px);
+}
+.gcl-detail {
+  display: flex;
+  flex-direction: column;
+  border-left: .5px solid var(--gcl-line);
+  background: linear-gradient(180deg, var(--gcl-tint-warm), color-mix(in srgb, var(--gcl-panel) 70%, var(--dsw-alias-bg-base)) 220px);
+}
+.gcl-workspace.is-narrow .gcl-detail {
+  position: static;
+  width: auto;
+  border-left: .5px solid var(--gcl-line);
+  box-shadow: none;
+}
+.gcl-rail-head, .gcl-detail-head {
+  min-height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-bottom: .5px solid var(--gcl-line);
+}
+.gcl-rail-head { background: color-mix(in srgb, var(--gcl-tint-mint) 74%, var(--gcl-panel-2)); }
+.gcl-section-title { min-width: 0; overflow: hidden; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.gcl-count { color: var(--gcl-muted); font-family: var(--gcl-mono); font-size: 10px; font-variant-numeric: tabular-nums; }
+.gcl-spacer { flex: 1 1 auto; }
+.gcl-rail-tools { flex: none; padding: 8px; border-bottom: .5px solid var(--gcl-line); }
+.gcl-searchbox { width: 100%; }
+.gcl-searchbox input {
+  width: 100%;
+  height: 30px;
+  border: .5px solid var(--gcl-line-strong);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--gcl-text);
+  font-size: 11.5px;
+}
+.gcl-searchbox input::placeholder { color: var(--gcl-muted); }
+.gcl-rail-scroll { min-height: 0; flex: 1 1 auto; overflow-y: auto; scrollbar-gutter: stable; padding: 5px 6px 14px; }
+.gcl-rail-group + .gcl-rail-group { margin-top: 9px; }
+.gcl-rail-caption {
+  margin: 0;
+  padding: 5px 7px 4px;
+  color: var(--gcl-muted);
+  font-size: 10px;
+  font-weight: 550;
+}
+.gcl-rail-hint {
+  margin: 7px 7px 2px;
+  color: var(--gcl-muted);
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+.gcl-subcategory-group {
+  padding-top: 7px;
+  border-top: .5px solid var(--gcl-line);
+}
+.gcl-subcategory-item {
+  min-height: 30px;
+  align-items: center;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+}
+.gcl-subcategory-item + .gcl-subcategory-item { margin-top: 1px; }
+.gcl-subcategory-item:hover { border-color: var(--gcl-line); }
+.gcl-subcategory-item.is-active {
+  border-color: color-mix(in srgb, var(--gcl-accent) 28%, transparent);
+  background: var(--gcl-accent-soft);
+  box-shadow: inset 2px 0 0 var(--gcl-accent);
+}
+.gcl-subcategory-item .gcl-rail-index { width: 18px; }
+.gcl-subcategory-item .gcl-rail-title { font-size: 10.5px; }
+.gcl-rail-item {
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 8px;
+  border: .5px solid color-mix(in srgb, var(--gcl-line) 72%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gcl-surface-card) 76%, transparent);
+  color: var(--gcl-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.gcl-rail-item + .gcl-rail-item { margin-top: 3px; }
+.gcl-rail-item:nth-child(odd) { background: color-mix(in srgb, var(--gcl-tint-cool) 44%, transparent); }
+.gcl-rail-item:nth-child(even) { background: color-mix(in srgb, var(--gcl-tint-mint) 42%, transparent); }
+.gcl-rail-item:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.gcl-rail-item.is-active {
+  background: var(--gcl-accent-soft);
+  box-shadow: inset 2px 0 0 var(--gcl-accent);
+}
+.gcl-rail-index {
+  width: 22px;
+  flex: none;
+  padding-top: 1px;
+  color: var(--gcl-muted);
+  font-family: var(--gcl-mono);
+  font-size: 9.5px;
+}
+.gcl-rail-item.is-active .gcl-rail-index { color: var(--gcl-accent); }
+.gcl-rail-copy { min-width: 0; flex: 1 1 auto; }
+.gcl-rail-title {
+  display: block;
+  overflow: hidden;
+  color: var(--gcl-text);
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gcl-rail-meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--gcl-muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+.gcl-rail-meta span { overflow: hidden; text-overflow: ellipsis; }
+.gcl-context-item {
+  min-height: 32px;
+  align-items: center;
+  padding: 5px 8px;
+}
+.gcl-context-item .gcl-rail-index { width: 18px; }
+.gcl-context-count {
+  flex: none;
+  color: var(--gcl-muted);
+  font-family: var(--gcl-mono);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+.gcl-center-head {
+  min-height: 44px;
+  flex: none;
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 7px;
+  padding: 6px 10px;
+  border-bottom: .5px solid var(--gcl-line);
+  background: color-mix(in srgb, var(--gcl-tint-cool) 66%, var(--gcl-panel));
+}
+.gcl-center-head .gcl-crumbs { flex: 0 1 230px; }
+.gcl-center-head .gcl-toolbar-search { width: min(240px, 28%); min-width: 160px; flex: 0 1 240px; }
+.gcl-center-head .gcl-chip-row { flex: 1 1 220px; }
+.gcl-center-head :is(.gcl-count, .gcl-select, button) { flex: none; }
+.gcl-detail-head { background: color-mix(in srgb, var(--gcl-tint-warm) 70%, var(--gcl-panel)); }
+.gcl-crumbs { min-width: 0; display: flex; align-items: center; gap: 5px; overflow: hidden; color: var(--gcl-muted); font-size: 10.5px; white-space: nowrap; }
+.gcl-crumbs > span { overflow: hidden; text-overflow: ellipsis; }
+.gcl-crumbs > span:last-child { color: var(--gcl-text); }
+.gcl-toolbar-search { width: min(280px, 42%); min-width: 170px; flex: 1 1 190px; }
+.gcl-select {
+  height: 30px;
+  max-width: 180px;
+  padding: 0 27px 0 9px;
+  border: .5px solid var(--gcl-line-strong);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--gcl-text);
+  font-size: 11.5px;
+}
+.gcl-chip-row { display: flex; min-width: 0; flex: 1 1 240px; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.gcl-chip-row::-webkit-scrollbar { display: none; }
+.gcl-chip {
+  height: 26px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border: .5px solid var(--gcl-line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gcl-secondary);
+  font-size: 10.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gcl-chip:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--gcl-text); }
+.gcl-chip.is-active { border-color: color-mix(in srgb, var(--gcl-accent) 35%, transparent); background: var(--gcl-accent-soft); color: var(--gcl-accent); }
+.gcl-mobile-context { display: none; }
+.gcl-subcategory-select { max-width: 190px; }
+.gcl-filter-wrap { position: relative; flex: none; }
+.gcl-filter-trigger {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: .5px solid var(--gcl-line-strong);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--gcl-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.gcl-filter-trigger:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--gcl-text); }
+.gcl-filter-trigger.is-open,
+.gcl-filter-trigger.has-active {
+  border-color: color-mix(in srgb, var(--gcl-accent) 42%, var(--gcl-line));
+  background: var(--gcl-accent-soft);
+  color: var(--gcl-text);
+}
+.gcl-filter-trigger svg { transition: transform 150ms ease; }
+.gcl-filter-trigger.is-open svg { transform: rotate(180deg); }
+.gcl-filter-count {
+  min-width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--gcl-accent);
+  color: var(--dsw-alias-bg-base);
+  font-family: var(--gcl-mono);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.gcl-filter-popover {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(410px, calc(100vw - 32px));
+  padding: 11px;
+  border: .5px solid var(--gcl-line-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--gcl-panel-2) 88%, var(--dsw-alias-bg-base));
+  box-shadow: 0 16px 40px color-mix(in srgb, #000 18%, transparent);
+}
+.gcl-filter-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; color: var(--gcl-text); font-size: 11.5px; font-weight: 650; }
+.gcl-filter-head .gcl-icon-button { margin-left: auto; }
+.gcl-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.gcl-filter-field { min-width: 0; display: grid; gap: 4px; }
+.gcl-filter-field > span { color: var(--gcl-muted); font-size: 9.5px; font-weight: 550; }
+.gcl-filter-field select {
+  width: 100%;
+  height: 30px;
+  min-width: 0;
+  padding: 0 7px;
+  border: .5px solid var(--gcl-line);
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--gcl-text);
+  font-size: 10.5px;
+}
+.gcl-filter-field select:disabled { color: var(--gcl-muted); opacity: .7; }
+.gcl-filter-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--gcl-secondary);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.gcl-filter-check input { width: 14px; height: 14px; accent-color: var(--gcl-accent); }
+.gcl-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 11px;
+  padding-top: 9px;
+  border-top: .5px solid var(--gcl-line);
+  color: var(--gcl-muted);
+  font-size: 9.5px;
+}
+.gcl-filter-reset,
+.gcl-filter-done {
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.gcl-filter-reset { border: .5px solid var(--gcl-line); background: transparent; color: var(--gcl-secondary); }
+.gcl-filter-reset:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--gcl-text); }
+.gcl-filter-reset:disabled { opacity: .45; cursor: default; }
+.gcl-filter-done { border: .5px solid color-mix(in srgb, var(--gcl-accent) 38%, var(--gcl-line)); background: var(--gcl-accent-soft); color: var(--gcl-accent); font-weight: 600; }
+.gcl-filter-done:hover { background: var(--gcl-accent-mid); }
+.gcl-table-wrap {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  background: var(--dsw-alias-bg-base);
+}
+.gcl-table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; font-size: 11.5px; }
+.gcl-table.bill-table { min-width: 1160px; }
+.gcl-table.quota-table { min-width: 580px; table-layout: fixed; }
+.gcl-table.resource-table { min-width: 1120px; table-layout: fixed; }
+.gcl-table.log-table { min-width: 760px; }
+.gcl-table th {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  height: 32px;
+  padding: 5px 8px;
+  border-bottom: .5px solid var(--gcl-line-strong);
+  background: color-mix(in srgb, var(--gcl-tint-cool) 72%, var(--gcl-panel-2));
+  color: var(--gcl-muted);
+  font-size: 9.5px;
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+}
+.bill-table th:nth-child(1),
+.bill-table th:nth-child(2),
+.bill-table th:nth-child(3) { background: color-mix(in srgb, var(--gcl-info) 10%, var(--gcl-panel-2)); }
+.bill-table th:nth-child(4),
+.bill-table th:nth-child(5),
+.bill-table th:nth-child(8) { background: color-mix(in srgb, var(--gcl-ok) 9%, var(--gcl-panel-2)); }
+.bill-table th:nth-child(6),
+.bill-table th:nth-child(7) { background: color-mix(in srgb, var(--gcl-text) 4%, var(--gcl-panel-2)); }
+.bill-table th:nth-child(n+9) { background: color-mix(in srgb, var(--gcl-warn) 9%, var(--gcl-panel-2)); }
+.quota-table th { background: color-mix(in srgb, var(--gcl-info) 8%, var(--gcl-panel-2)); }
+.resource-table th { background: color-mix(in srgb, var(--gcl-ok) 7%, var(--gcl-panel-2)); }
+.gcl-table td {
+  max-width: 280px;
+  height: 38px;
+  padding: 6px 8px;
+  border-bottom: .5px solid var(--gcl-line);
+  color: var(--gcl-secondary);
+  vertical-align: middle;
+}
+.gcl-table tbody tr { transition: background-color 120ms ease; }
+.gcl-table tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--gcl-info) 2.5%, transparent); }
+.gcl-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--gcl-ok) 2.5%, transparent); }
+.gcl-table tbody tr.is-clickable { cursor: pointer; }
+.gcl-table tbody tr.is-clickable:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--gcl-accent));
+  outline-offset: -2px;
+}
+.gcl-table tbody tr:hover { background: color-mix(in srgb, var(--gcl-accent) 8%, transparent); }
+.gcl-table tbody tr.is-active { background: color-mix(in srgb, var(--gcl-accent) 10%, transparent); box-shadow: inset 2px 0 0 var(--gcl-accent); }
+.gcl-table tfoot td {
+  height: 36px;
+  border-top: .5px solid var(--gcl-line-strong);
+  border-bottom: 0;
+  background: color-mix(in srgb, var(--gcl-tint-warm) 64%, var(--gcl-panel-2));
+  color: var(--gcl-text);
+  font-weight: 600;
+}
+.gcl-sort {
+  width: 100%;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.gcl-sort:hover { background: color-mix(in srgb, var(--gcl-accent) 8%, transparent); color: var(--gcl-text); }
+.gcl-sort.is-num { justify-content: flex-end; }
+.gcl-sort.is-active { color: var(--gcl-text); }
+.gcl-sort svg { color: var(--gcl-accent); }
+.gcl-sort-pair {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  margin-left: 1px;
+  color: var(--gcl-muted);
+  opacity: .56;
+}
+.gcl-sort-pair svg { color: currentColor; }
+.gcl-sort:hover .gcl-sort-pair { color: var(--gcl-accent); opacity: 1; }
+.gcl-num { text-align: right !important; font-family: var(--gcl-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gcl-code { color: var(--gcl-muted); font-family: var(--gcl-mono); font-size: 9.5px; }
+.gcl-title-cell { color: var(--gcl-text); }
+.gcl-quota-work {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--gcl-secondary);
+  line-height: 1.45;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.gcl-cell-button {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gcl-cell-button:hover { color: var(--gcl-accent); text-decoration: underline; text-underline-offset: 2px; }
+.gcl-cell-sub { margin-top: 2px; overflow: hidden; color: var(--gcl-muted); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
+.gcl-bill-feature {
+  display: -webkit-box;
+  max-width: 270px;
+  overflow: hidden;
+  color: var(--gcl-secondary);
+  line-height: 1.45;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.gcl-tag {
+  display: inline-flex;
+  max-width: 100%;
+  height: 18px;
+  align-items: center;
+  margin: 1px 3px 1px 0;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--gcl-accent-soft);
+  color: var(--gcl-accent);
+  font-family: var(--gcl-mono);
+  font-size: 9px;
+  white-space: nowrap;
+}
+.gcl-tag.neutral { background: color-mix(in srgb, var(--gcl-text) 6%, transparent); color: var(--gcl-secondary); }
+.gcl-tag.warn { background: color-mix(in srgb, var(--gcl-warn) 12%, transparent); color: var(--gcl-warn); }
+.gcl-tag.ok { background: color-mix(in srgb, var(--gcl-ok) 12%, transparent); color: var(--gcl-ok); }
+.gcl-empty-inline { padding: 34px 18px; color: var(--gcl-muted); text-align: center; }
+.gcl-load-more { display: flex; justify-content: center; padding: 12px; border-top: .5px solid var(--gcl-line); }
+.gcl-detail-scroll { min-height: 0; flex: 1 1 auto; overflow-y: auto; scrollbar-gutter: stable; }
+.gcl-detail-title {
+  margin: 3px 0 6px;
+  color: var(--gcl-text);
+  font-size: 15px;
+  font-weight: 680;
+  line-height: 1.38;
+  letter-spacing: -.01em;
+  text-wrap: balance;
+}
+.gcl-detail-body { padding: 12px 13px 28px; }
+.gcl-detail-kicker { color: var(--gcl-muted); font-family: var(--gcl-mono); font-size: 9.5px; }
+.gcl-meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; color: var(--gcl-muted); font-size: 10px; }
+.gcl-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.gcl-icon-button {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gcl-muted);
+  cursor: pointer;
+}
+.gcl-icon-button:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--gcl-text); }
+.gcl-block {
+  margin-top: 9px;
+  padding: 10px;
+  border: .5px solid var(--gcl-line);
+  border-radius: 9px;
+  background: var(--gcl-surface-card);
+}
+.gcl-block:first-child { margin-top: 0; }
+.gcl-detail-body > .gcl-block:nth-of-type(4n+1) { background: color-mix(in srgb, var(--gcl-tint-cool) 70%, var(--gcl-surface-card)); }
+.gcl-detail-body > .gcl-block:nth-of-type(4n+2) { background: color-mix(in srgb, var(--gcl-tint-mint) 68%, var(--gcl-surface-card)); }
+.gcl-detail-body > .gcl-block:nth-of-type(4n+3) { background: color-mix(in srgb, var(--gcl-tint-warm) 66%, var(--gcl-surface-card)); }
+.gcl-detail-body > .gcl-block:nth-of-type(4n+4) { background: color-mix(in srgb, var(--gcl-tint-accent) 64%, var(--gcl-surface-card)); }
+.gcl-block-head { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+.gcl-block-title { color: var(--gcl-text); font-size: 11.5px; font-weight: 650; }
+.gcl-block-note { color: var(--gcl-muted); font-size: 10px; }
+.gcl-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.gcl-kpi {
+  min-width: 0;
+  min-height: 60px;
+  padding: 9px 10px;
+  border: .5px solid var(--gcl-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gcl-tint-cool) 54%, var(--gcl-surface-card));
+}
+.gcl-kpi:nth-child(2) { background: color-mix(in srgb, var(--gcl-tint-mint) 52%, var(--gcl-surface-card)); }
+.gcl-kpi:nth-child(3) { background: color-mix(in srgb, var(--gcl-tint-warm) 50%, var(--gcl-surface-card)); }
+.gcl-kpi.is-wide { grid-column: 1 / -1; min-height: 66px; }
+.gcl-kpi-label { color: var(--gcl-muted); font-size: 9.5px; }
+.gcl-kpi-value {
+  margin-top: 5px;
+  overflow: hidden;
+  color: var(--gcl-text);
+  font-family: var(--gcl-mono);
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.035em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gcl-kpi.is-wide .gcl-kpi-value { color: var(--gcl-accent); font-size: 20px; }
+.gcl-kpi-sub { margin-top: 3px; color: var(--gcl-muted); font-size: 9.5px; }
+.gcl-facts { display: grid; gap: 7px; margin: 0; }
+.gcl-fact { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 9px; align-items: baseline; }
+.gcl-fact dt { color: var(--gcl-muted); font-size: 10px; }
+.gcl-fact dd { min-width: 0; margin: 0; overflow: hidden; color: var(--gcl-secondary); font-size: 10.5px; line-height: 1.5; text-overflow: ellipsis; }
+.gcl-rate-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.gcl-rate {
+  padding: 8px 9px;
+  border: .5px solid var(--gcl-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gcl-tint-cool) 48%, var(--gcl-surface-card));
+}
+.gcl-rate:nth-child(even) { background: color-mix(in srgb, var(--gcl-tint-mint) 46%, var(--gcl-surface-card)); }
+.gcl-rate span { display: block; color: var(--gcl-muted); font-size: 9.5px; }
+.gcl-rate strong { display: block; margin-top: 4px; color: var(--gcl-text); font-family: var(--gcl-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.gcl-fee-bar { display: flex; height: 7px; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--gcl-text) 6%, transparent); }
+.gcl-fee-bar > span { min-width: 0; height: 100%; transition: width 180ms ease; }
+.gcl-fee-bar .labor { background: var(--gcl-info); }
+.gcl-fee-bar .material { background: var(--gcl-ok); }
+.gcl-fee-bar .machine { background: var(--gcl-accent); }
+.gcl-fee-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.gcl-fee-legend div { min-width: 0; }
+.gcl-fee-legend span { display: block; color: var(--gcl-muted); font-size: 9.5px; }
+.gcl-fee-legend strong { display: block; margin-top: 2px; overflow: hidden; color: var(--gcl-text); font-family: var(--gcl-mono); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.gcl-mini-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+.gcl-mini-table th { padding: 5px 4px; border-bottom: .5px solid var(--gcl-line-strong); color: var(--gcl-muted); font-size: 9px; font-weight: 550; text-align: left; }
+.gcl-mini-table td { padding: 6px 4px; border-bottom: .5px solid var(--gcl-line); color: var(--gcl-secondary); }
+.gcl-mini-table td:last-child, .gcl-mini-table th:last-child { text-align: right; }
+.gcl-mini-table td.gcl-num { color: var(--gcl-text); }
+.gcl-detail-table-wrap {
+  overflow-x: auto;
+  border: .5px solid var(--gcl-line);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+}
+.gcl-detail-table {
+  width: 100%;
+  min-width: 430px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 9.5px;
+}
+.gcl-detail-table th {
+  height: 28px;
+  padding: 5px 6px;
+  border-bottom: .5px solid var(--gcl-line-strong);
+  background: color-mix(in srgb, var(--gcl-tint-cool) 62%, var(--gcl-panel-2));
+  color: var(--gcl-muted);
+  font-size: 9px;
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+}
+.gcl-detail-table td {
+  height: 32px;
+  padding: 6px;
+  overflow: hidden;
+  border-bottom: .5px solid var(--gcl-line);
+  color: var(--gcl-secondary);
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.gcl-detail-table tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--gcl-info) 2.2%, transparent); }
+.gcl-detail-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--gcl-ok) 2.2%, transparent); }
+.gcl-detail-table tbody tr:last-child td,
+.gcl-detail-table tbody tr:last-child th { border-bottom: 0; }
+.gcl-detail-table td.gcl-num { color: var(--gcl-text); font-family: var(--gcl-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.gcl-detail-table tfoot td {
+  border-bottom: 0;
+  border-top: .5px solid var(--gcl-line-strong);
+  background: color-mix(in srgb, var(--gcl-tint-accent) 66%, var(--gcl-panel-2));
+  color: var(--gcl-text);
+  font-weight: 600;
+}
+.gcl-detail-total { color: var(--gcl-accent) !important; font-weight: 650; }
+.gcl-quota-info-table { min-width: 0; }
+.gcl-quota-info-table tbody tr { background: transparent; }
+.gcl-quota-info-table th[scope="row"] {
+  width: 68px;
+  padding: 9px 10px;
+  background: color-mix(in srgb, var(--gcl-tint-cool) 34%, transparent);
+  color: var(--gcl-muted);
+  font-size: 9px;
+  letter-spacing: .02em;
+  vertical-align: top;
+}
+.gcl-quota-info-table td {
+  height: auto;
+  padding: 9px 11px;
+  background: color-mix(in srgb, var(--gcl-surface-card) 76%, transparent);
+  color: var(--gcl-secondary);
+  font-size: 10px;
+  white-space: normal;
+  line-height: 1.6;
+}
+.gcl-quota-info-table .gcl-quota-work { display: block; overflow: visible; color: var(--gcl-text); -webkit-line-clamp: unset; white-space: normal; }
+.gcl-quota-info-table tbody tr:last-child th,
+.gcl-quota-info-table tbody tr:last-child td { border-bottom: 0; }
+.gcl-compose-summary-table { min-width: 410px; }
+.gcl-compose-summary-table th,
+.gcl-compose-summary-table td { text-align: right; }
+.gcl-detail-table-wrap + .gcl-fee-bar { margin-top: 8px; }
+.gcl-quota-items-table { min-width: 450px; }
+.gcl-quota-items-table th:nth-child(1) { width: 44px; }
+.gcl-quota-items-table th:nth-child(3) { width: 38px; }
+.gcl-quota-items-table th:nth-child(4) { width: 52px; }
+.gcl-quota-items-table th:nth-child(5) { width: 50px; }
+.gcl-quota-items-table th:nth-child(6) { width: 62px; }
+.gcl-quota-items-table th:nth-child(7) { width: 68px; }
+.gcl-quota-usage-table { min-width: 450px; }
+.gcl-quota-usage-table th:nth-child(1) { width: 72px; }
+.gcl-quota-usage-table th:nth-child(3) { width: 100px; }
+.gcl-quota-usage-table th:nth-child(4) { width: 38px; }
+.gcl-quota-usage-table th:nth-child(5) { width: 62px; }
+.gcl-bill-prices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.gcl-bill-price {
+  min-width: 0;
+  padding: 8px 9px;
+  border: .5px solid var(--gcl-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gcl-tint-cool) 54%, var(--gcl-surface-card));
+}
+.gcl-bill-price:nth-child(2) { background: color-mix(in srgb, var(--gcl-tint-mint) 52%, var(--gcl-surface-card)); }
+.gcl-bill-price:nth-child(3) { background: color-mix(in srgb, var(--gcl-tint-warm) 50%, var(--gcl-surface-card)); }
+.gcl-bill-price span { display: block; color: var(--gcl-muted); font-size: 9px; }
+.gcl-bill-price strong {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--gcl-text);
+  font-family: var(--gcl-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gcl-bill-price.is-total strong { color: var(--gcl-accent); }
+.gcl-quota-table-wrap {
+  overflow-x: auto;
+  border: .5px solid var(--gcl-line);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+}
+.gcl-quota-table {
+  width: 100%;
+  min-width: 530px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 9.4px;
+}
+.gcl-quota-table th {
+  height: 30px;
+  padding: 5px 6px;
+  border-bottom: .5px solid var(--gcl-line-strong);
+  background: color-mix(in srgb, var(--gcl-tint-cool) 62%, var(--gcl-panel-2));
+  color: var(--gcl-muted);
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+}
+.gcl-quota-table th:nth-child(5) { background: color-mix(in srgb, var(--gcl-info) 10%, var(--gcl-panel-2)); }
+.gcl-quota-table th:nth-child(6) { background: color-mix(in srgb, var(--gcl-ok) 9%, var(--gcl-panel-2)); }
+.gcl-quota-table th:nth-child(7) { background: color-mix(in srgb, var(--gcl-warn) 9%, var(--gcl-panel-2)); }
+.gcl-quota-table th:nth-child(8) { background: color-mix(in srgb, var(--gcl-accent) 10%, var(--gcl-panel-2)); }
+.gcl-quota-table th:nth-child(1) { width: 68px; }
+.gcl-quota-table th:nth-child(3) { width: 42px; }
+.gcl-quota-table th:nth-child(4) { width: 52px; }
+.gcl-quota-table th:nth-child(5),
+.gcl-quota-table th:nth-child(6),
+.gcl-quota-table th:nth-child(7) { width: 66px; }
+.gcl-quota-table th:nth-child(8) { width: 76px; }
+.gcl-quota-table td {
+  height: 38px;
+  padding: 6px 6px;
+  overflow: hidden;
+  border-bottom: .5px solid var(--gcl-line);
+  color: var(--gcl-secondary);
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.gcl-quota-table tbody tr { transition: background-color 150ms ease; }
+.gcl-quota-table tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--gcl-info) 2.2%, transparent); }
+.gcl-quota-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--gcl-ok) 2.2%, transparent); }
+.gcl-quota-table tbody tr.is-clickable { cursor: pointer; }
+.gcl-quota-table tbody tr.is-clickable:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.gcl-quota-table tbody tr.is-active {
+  background: var(--gcl-accent-soft);
+  box-shadow: inset 2px 0 0 var(--gcl-accent);
+}
+.gcl-quota-table tbody tr.is-clickable:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--gcl-accent));
+  outline-offset: -2px;
+}
+.gcl-quota-table .gcl-num { color: var(--gcl-text); }
+.gcl-quota-table .gcl-cell-sub { display: block; }
+.gcl-quota-code { color: var(--gcl-accent); font-family: var(--gcl-mono); }
+.gcl-quota-composite { color: var(--gcl-accent) !important; font-weight: 650; }
+.gcl-quota-table tfoot td {
+  padding: 7px;
+  border-top: .5px solid var(--gcl-line-strong);
+  border-bottom: 0;
+  background: color-mix(in srgb, var(--gcl-tint-accent) 72%, var(--gcl-panel-2));
+  color: var(--gcl-text);
+  font-weight: 600;
+}
+.gcl-selected-quota-analysis {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: .5px solid var(--gcl-line);
+}
+.gcl-quota-analysis + .gcl-quota-analysis { margin-top: 12px; padding-top: 12px; border-top: .5px solid var(--gcl-line); }
+.gcl-quota-analysis-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; margin-bottom: 7px; }
+.gcl-quota-analysis-code {
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--gcl-accent-soft);
+  color: var(--gcl-accent);
+  font-family: var(--gcl-mono);
+  font-size: 9.5px;
+}
+.gcl-quota-analysis-title { min-width: 0; flex: 1 1 auto; overflow: hidden; color: var(--gcl-text); font-size: 10.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.gcl-analysis { overflow-x: auto; border: .5px solid var(--gcl-line); border-radius: 8px; background: var(--dsw-alias-bg-base); }
+.gcl-analysis-table {
+  width: 100%;
+  min-width: 530px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 9.5px;
+}
+.gcl-analysis-table th {
+  padding: 5px;
+  border-bottom: .5px solid var(--gcl-line-strong);
+  background: color-mix(in srgb, var(--gcl-tint-cool) 60%, var(--gcl-panel-2));
+  color: var(--gcl-muted);
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+}
+.gcl-analysis-table th:nth-child(1) { background: color-mix(in srgb, var(--gcl-info) 9%, var(--gcl-panel-2)); }
+.gcl-analysis-table th:nth-child(2),
+.gcl-analysis-table th:nth-child(3) { background: color-mix(in srgb, var(--gcl-ok) 8%, var(--gcl-panel-2)); }
+.gcl-analysis-table th:nth-child(n+4) { background: color-mix(in srgb, var(--gcl-warn) 8%, var(--gcl-panel-2)); }
+.gcl-analysis-table th:nth-child(1) { width: 52px; }
+.gcl-analysis-table th:nth-child(3) { width: 50px; }
+.gcl-analysis-table th:nth-child(4) { width: 58px; }
+.gcl-analysis-table th:nth-child(5) { width: 86px; }
+.gcl-analysis-table th:nth-child(6) { width: 66px; }
+.gcl-analysis-table th:nth-child(7) { width: 70px; }
+.gcl-analysis-table th:nth-child(8) { width: 52px; }
+.gcl-analysis-table td {
+  overflow: hidden;
+  padding: 5px;
+  border-bottom: .5px solid var(--gcl-line);
+  color: var(--gcl-secondary);
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.gcl-analysis-table td.gcl-num { color: var(--gcl-text); }
+.gcl-analysis-table tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--gcl-info) 2.2%, transparent); }
+.gcl-analysis-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--gcl-ok) 2.2%, transparent); }
+.gcl-analysis-table tbody tr:last-child td { border-bottom: .5px solid var(--gcl-line-strong); }
+.gcl-analysis-table tfoot td { padding: 7px 6px; border-bottom: 0; background: color-mix(in srgb, var(--gcl-tint-accent) 64%, var(--gcl-panel-2)); color: var(--gcl-text); }
+.gcl-analysis-table tfoot tr + tr td { border-top: .5px solid var(--gcl-line); }
+.gcl-analysis-fees { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; white-space: nowrap; }
+.gcl-analysis-fees > strong { font-size: 10px; }
+.gcl-analysis-fees span { color: var(--gcl-secondary); }
+.gcl-analysis-fees b { margin-left: 3px; color: var(--gcl-text); font-family: var(--gcl-mono); font-variant-numeric: tabular-nums; }
+.gcl-analysis-total-label { color: var(--gcl-text); font-weight: 600; }
+.gcl-analysis-total-value { color: var(--gcl-accent) !important; font-family: var(--gcl-mono); font-size: 11px; font-weight: 650; text-align: right; white-space: nowrap; }
+.gcl-analysis-note { margin: 6px 0 0; color: var(--gcl-warn); font-size: 9.5px; line-height: 1.5; }
+.gcl-usage { margin: 0; padding: 0; list-style: none; }
+.gcl-usage li + li { border-top: .5px solid var(--gcl-line); }
+.gcl-usage button {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gcl-text);
+  text-align: left;
+  cursor: pointer;
+}
+.gcl-usage button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.gcl-usage-copy { min-width: 0; flex: 1 1 auto; }
+.gcl-usage-title { overflow: hidden; font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.gcl-usage-meta { margin-top: 2px; color: var(--gcl-muted); font-family: var(--gcl-mono); font-size: 9px; }
+.gcl-form { display: grid; gap: 10px; }
+.gcl-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.gcl-field { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.gcl-field.is-full { grid-column: 1 / -1; }
+.gcl-field-label { color: var(--gcl-muted); font-size: 9.5px; }
+.gcl-field-hint { color: var(--gcl-muted); font-size: 9px; line-height: 1.4; }
+.gcl-input, .gcl-textarea, .gcl-select.is-full {
+  width: 100%;
+  min-width: 0;
+  border: .5px solid var(--gcl-line-strong);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--gcl-text);
+  font-size: 11px;
+}
+.gcl-input, .gcl-select.is-full { height: 30px; padding: 0 8px; }
+.gcl-textarea { min-height: 74px; padding: 7px 8px; resize: vertical; line-height: 1.55; }
+.gcl-check { display: flex; align-items: center; gap: 6px; color: var(--gcl-secondary); font-size: 10.5px; }
+.gcl-check input { accent-color: var(--gcl-accent); }
+.gcl-form-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.gcl-form-error, .gcl-alert {
+  padding: 8px 9px;
+  border: 1px solid color-mix(in srgb, var(--gcl-danger) 30%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gcl-danger) 8%, transparent);
+  color: var(--gcl-danger);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.gcl-alert.is-warn {
+  border-color: color-mix(in srgb, var(--gcl-warn) 30%, transparent);
+  background: color-mix(in srgb, var(--gcl-warn) 8%, transparent);
+  color: var(--gcl-warn);
+}
+.gcl-notice {
+  position: absolute;
+  z-index: 30;
+  right: 16px;
+  bottom: 16px;
+  max-width: min(360px, calc(100% - 32px));
+  padding: 8px 11px;
+  border: .5px solid var(--gcl-line-strong);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-elevation-panel);
+  color: var(--gcl-text);
+  font-size: 11px;
+}
+.gcl-state {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 34px 20px;
+  color: var(--gcl-secondary);
+  text-align: center;
+}
+.gcl-state-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: .5px solid var(--gcl-line);
+  border-radius: 10px;
+  background: var(--gcl-accent-soft);
+  color: var(--gcl-accent);
+}
+.gcl-state-title { color: var(--gcl-text); font-size: 13px; font-weight: 650; }
+.gcl-state-copy { max-width: 420px; font-size: 11px; line-height: 1.65; }
+.gcl-skeleton { padding: 10px; }
+.gcl-skeleton-row {
+  height: 34px;
+  margin-bottom: 5px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gcl-text) 5%, transparent), color-mix(in srgb, var(--gcl-text) 10%, transparent), color-mix(in srgb, var(--gcl-text) 5%, transparent));
+  background-size: 220% 100%;
+  animation: gcl-shimmer 1.25s ease-in-out infinite;
+}
+.gcl-spin { animation: gcl-spin .9s linear infinite; }
+@keyframes gcl-shimmer { to { background-position: -120% 0; } }
+@keyframes gcl-spin { to { transform: rotate(360deg); } }
+.gcl-dialog { display: grid; gap: 12px; margin: 0; color: var(--gcl-secondary); font-size: 12px; line-height: 1.65; }
+.gcl-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.gcl-danger-button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--gcl-danger) 48%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gcl-danger) 10%, transparent);
+  color: var(--gcl-danger);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gcl-danger-button:hover { background: color-mix(in srgb, var(--gcl-danger) 16%, transparent); }
+.gcl-danger-button:active { transform: scale(.985); }
+.gcl-chip:active, .gcl-rail-item:active, .gcl-tab:active, .gcl-icon-button:active { transform: translateY(1px); }
+@container gaea-cost (max-width: 1180px) {
+  .gcl-live { display: none; }
+}
+@container gaea-cost (max-width: 900px) {
+  .gcl-home-shell { padding: 30px 28px 24px; }
+  .gcl-home-hero {
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 38px;
+    padding-block: 58px 42px;
+  }
+  .gcl-home-overview {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-self: auto;
+    padding: 20px 0 0;
+    border-top: .5px solid var(--gcl-line);
+    border-left: 0;
+  }
+  .gcl-home-overview-label { grid-column: 1 / -1; margin-bottom: 4px; }
+  .gcl-home-metric {
+    min-width: 0;
+    display: grid;
+    justify-content: start;
+    gap: 4px;
+    padding: 10px 14px 10px 0;
+    border-right: .5px solid var(--gcl-line);
+    border-bottom: 0;
+  }
+  .gcl-home-metric:nth-child(4) { border-right: 0; padding-left: 14px; }
+  .gcl-home-route { flex-wrap: wrap; }
+  .gcl-workspace { grid-template-columns: minmax(0, 1fr); }
+  .gcl-workspace.is-narrow[data-detail="open"] {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 42%);
+  }
+  .gcl-workspace.is-narrow[data-detail="open"][data-detail-kind="bill"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 55%);
+  }
+  .gcl-workspace.is-narrow[data-detail="open"][data-detail-kind="quota"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 55%);
+  }
+  .gcl-workspace[data-detail="closed"],
+  .gcl-workspace.is-narrow[data-detail="closed"] { grid-template-columns: minmax(0, 1fr); }
+  .gcl-rail { display: none; }
+  .gcl-mobile-context { display: inline-flex; }
+  .gcl-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px 10px;
+    padding: 7px 10px;
+  }
+  .gcl-brand { grid-column: 1; grid-row: 1; }
+  .gcl-header-actions { grid-column: 2; grid-row: 1; }
+  .gcl-nav { grid-column: 1 / -1; grid-row: 2; }
+  .gcl-tabs { width: 100%; }
+  .gcl-center-head { flex-wrap: wrap; }
+  .gcl-center-head .gcl-crumbs { flex: 1 1 180px; }
+  .gcl-center-head .gcl-toolbar-search { flex: 1 1 220px; }
+  .gcl-center-head .gcl-chip-row { flex-basis: 100%; order: 3; }
+  .gcl-detail { border-left: 0; }
+  .gcl-workspace.is-narrow[data-detail="open"] .gcl-detail { border-left: .5px solid var(--gcl-line); }
+  .gcl-workspace.is-narrow[data-detail="open"][data-detail-kind="bill"] .gcl-detail {
+    border-top: .5px solid var(--gcl-line);
+    border-left: 0;
+  }
+  .gcl-workspace.is-narrow[data-detail="open"][data-detail-kind="quota"] .gcl-detail {
+    border-top: .5px solid var(--gcl-line);
+    border-left: 0;
+  }
+}
+@container gaea-cost (max-width: 620px) {
+  .gcl-home-shell { padding: 22px 18px 20px; }
+  .gcl-home-brand-copy span { display: none; }
+  .gcl-home-local { font-size: 9px; }
+  .gcl-home-hero { padding-block: 46px 34px; }
+  .gcl-home-copy h1 { margin-block: 14px 17px; font-size: clamp(35px, 10vw, 46px); }
+  .gcl-home-lead { font-size: 12.5px; }
+  .gcl-home-actions { flex-wrap: wrap; gap: 10px 18px; margin-top: 26px; }
+  .gcl-home-overview { grid-template-columns: 1fr; }
+  .gcl-home-metric {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 11px 0;
+    border-right: 0;
+    border-bottom: .5px solid var(--gcl-line);
+  }
+  .gcl-home-metric:nth-child(4) { padding-left: 0; border-bottom: 0; }
+  .gcl-home-metric strong { font-size: 24px; }
+  .gcl-home-route { display: grid; gap: 13px; }
+  .gcl-home-route > div { flex-wrap: wrap; gap: 7px; }
+  .gcl-home-route i { width: 12px; }
+  .gcl-home-ambient::after { font-size: 100px; }
+  .gcl-title { font-size: 15px; }
+  .gcl-mark { width: 31px; height: 31px; }
+  .gcl-tab { padding: 0 8px; font-size: 11px; }
+  .gcl-tab svg { display: none; }
+  .gcl-center-head .gcl-toolbar-search { width: 100%; flex-basis: 100%; order: 1; }
+  .gcl-filter-wrap { position: static; order: 2; }
+  .gcl-filter-trigger { width: 100%; justify-content: center; }
+  .gcl-filter-popover {
+    top: calc(100% + 4px);
+    right: 10px;
+    left: 10px;
+    width: auto;
+  }
+  .gcl-filter-grid { grid-template-columns: 1fr; }
+  .gcl-center-head .gcl-chip-row { order: 3; flex-basis: 100%; }
+  .gcl-table { min-width: 700px; }
+  .gcl-detail-body { padding-inline: 12px; }
+  .gcl-form-grid { grid-template-columns: 1fr; }
+  .gcl-field.is-full { grid-column: auto; }
+  .gcl-kpi-grid { grid-template-columns: 1fr 1fr; }
+  .gcl-workspace.is-narrow[data-detail="open"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 44%);
+  }
+  .gcl-workspace.is-narrow[data-detail="open"] .gcl-detail {
+    border-top: .5px solid var(--gcl-line);
+    border-left: 0;
+  }
+  .gcl-workspace.is-narrow[data-detail="open"][data-detail-kind="bill"] {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 58%);
+  }
+  .gcl-workspace.is-narrow[data-detail="open"][data-detail-kind="quota"] {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 58%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gcl-root *, .gcl-root *::before, .gcl-root *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+`;
+async function api(path, options) {
+  const response = await fetch(API + path, options);
+  const payload = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }));
+  if (!response.ok || !payload.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+  return payload;
+}
+function messageOf(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function finite(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+function money(value, blank = "-") {
+  const n = finite(value);
+  if (n <= 0) return blank;
+  return n.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function currency(value) {
+  const text = money(value, "0.00");
+  return text === "-" ? "-" : `\xA5${text}`;
+}
+function quantity(value) {
+  const n = finite(value);
+  if (!n) return "0";
+  return n.toLocaleString("zh-CN", { maximumFractionDigits: 3 });
+}
+function percent(value, digits = 2) {
+  return `${(finite(value) * 100).toFixed(digits)}%`;
+}
+function period(value) {
+  if (!value) return "\u672A\u6807\u6CE8";
+  const m = value.match(/^(\d{4})-(\d{2})$/);
+  return m ? `${m[1]} \u5E74 ${Number(m[2])} \u6708` : value;
+}
+function fileBase(value) {
+  if (!value) return "\u672A\u8BB0\u5F55\u6765\u6E90\u6587\u4EF6";
+  const parts = value.split(/[\\/]/);
+  return parts[parts.length - 1] || value;
+}
+function effectivePrice(resource) {
+  return finite(resource.currentPrice) > 0 ? finite(resource.currentPrice) : finite(resource.basePrice);
+}
+var EMPTY_RESOURCE_CATEGORY = "__uncategorized__";
+function resourceCategoryKey(path) {
+  const value = String(path || "").trim();
+  return value || EMPTY_RESOURCE_CATEGORY;
+}
+function resourceCategoryLabel(key) {
+  if (!key || key === EMPTY_RESOURCE_CATEGORY) return "\u672A\u5206\u7C7B";
+  const parts = key.split("/").map((part) => part.trim()).filter(Boolean);
+  return parts.slice(1).join(" / ") || parts[0] || "\u672A\u5206\u7C7B";
+}
+function resourceCategoryLeaf(path) {
+  const parts = String(path || "").split("/").map((part) => part.trim()).filter(Boolean);
+  return parts[parts.length - 1] || "\u672A\u5206\u7C7B";
+}
+function matchesResourceQuery(resource, query) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return [resource.code, resource.title, resource.spec, resource.region, resource.categoryPath, resource.source].some((value) => String(value || "").toLowerCase().includes(needle));
+}
+function parseSummary(text) {
+  const lines = /* @__PURE__ */ new Map();
+  for (const raw of text.split(/\r?\n/)) {
+    const match = raw.match(/^- \[(.+?)\] (.*?)（(.*?)）量=([-\d.]+) 综合单价=([-\d.]+) 合价=([-\d.]+)（人=([-\d.]+) 材=([-\d.]+) 机=([-\d.]+) 分部=(.*?)(?: 导入快照=.*)?$/);
+    if (!match) continue;
+    lines.set(match[1], {
+      code: match[1],
+      title: match[2],
+      unit: match[3],
+      quantity: finite(match[4]),
+      unitPrice: finite(match[5]),
+      amount: finite(match[6]),
+      labor: finite(match[7]),
+      material: finite(match[8]),
+      machine: finite(match[9]),
+      division: match[10].trim()
     });
-  }).catch((e) => setErr(String(e)));
-  (0, import_react.useEffect)(() => {
-    load();
-  }, [id]);
-  (0, import_react.useEffect)(() => {
-    if (data) api("/summary?id=" + id).then((j) => setSummary(j.text)).catch(() => {
-    });
-  }, [data]);
-  if (err) return (0, import_jsx_runtime.jsxs)("div", { children: [
-    (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)" }, children: err }),
-    (0, import_jsx_runtime.jsx)(Btn, { onClick: onBack, children: "\u8FD4\u56DE" })
-  ] });
-  if (!data) return (0, import_jsx_runtime.jsx)("div", { children: "\u52A0\u8F7D\u4E2D\u2026" });
-  const p = data.project;
-  const saveRates = async () => {
-    try {
-      await api("/rates/save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project_id: id, ...rates }) });
-      setEditing(false);
-      setErr("");
-      load();
-    } catch (e) {
-      setErr(String(e));
-    }
+  }
+  const direct = text.match(/人材机直接费=([-\d.]+)（人=([-\d.]+) 材=([-\d.]+) 机=([-\d.]+)）/);
+  const fees = text.match(/管理费=([-\d.]+)｜利润=([-\d.]+)｜规费=([-\d.]+)｜税前=([-\d.]+)｜增值税=([-\d.]+)/);
+  const total = text.match(/含税合计=([-\d.]+)/);
+  return {
+    lines,
+    totals: direct || fees || total ? {
+      direct: finite(direct?.[1]),
+      labor: finite(direct?.[2]),
+      material: finite(direct?.[3]),
+      machine: finite(direct?.[4]),
+      management: finite(fees?.[1]),
+      profit: finite(fees?.[2]),
+      regulatory: finite(fees?.[3]),
+      beforeTax: finite(fees?.[4]),
+      tax: finite(fees?.[5]),
+      total: finite(total?.[1])
+    } : null
   };
-  const saveRow = async () => {
-    try {
-      await api("/bill/save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ item: editRow }) });
-      setEditRow(null);
-      setErr("");
-      load();
-    } catch (e) {
-      setErr(String(e));
-    }
-  };
-  const delRow = async (rowId) => {
-    if (!confirm("\u5220\u9664\u8FD9\u6761\u6E05\u5355\u884C\uFF1F\uFF08\u53EF\u56DE\u6EDA\uFF1A\u9020\u4EF7\u677F\u5757\u4F1A\u8BDD\u91CC rollback\uFF09")) return;
-    try {
-      await api("/bill/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project_id: id, id: rowId }) });
-      load();
-    } catch (e) {
-      setErr(String(e));
-    }
-  };
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-    (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-      (0, import_jsx_runtime.jsx)(Btn, { onClick: onBack, children: "\u2190 \u9879\u76EE\u5217\u8868" }),
-      (0, import_jsx_runtime.jsx)("strong", { style: { fontSize: 14 }, children: "#" + p.id + " " + p.name })
-    ] }),
-    (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
-      (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-        (0, import_jsx_runtime.jsx)("strong", { style: { fontSize: 13 }, children: "\u5C01\u9762\u4E0E\u8D39\u7387" }),
-        (0, import_jsx_runtime.jsx)("div", { style: { flex: 1 } }),
-        editing ? (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-          (0, import_jsx_runtime.jsx)(Btn, { onClick: saveRates, children: "\u4FDD\u5B58" }),
-          (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setEditing(false), children: "\u53D6\u6D88" })
-        ] }) : (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setEditing(true), children: "\u7F16\u8F91\u8D39\u7387" })
-      ] }),
-      editing ? (0, import_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }, children: [
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u7BA1\u7406\u8D39\u7387", value: rates.management_rate, onChange: (v) => setRates({ ...rates, management_rate: Number(v) }), type: "number" }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u89C4\u8D39\u8D39\u7387", value: rates.regulatory_rate, onChange: (v) => setRates({ ...rates, regulatory_rate: Number(v) }), type: "number" }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u5229\u6DA6\u8D39\u7387", value: rates.profit_rate, onChange: (v) => setRates({ ...rates, profit_rate: Number(v) }), type: "number" }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u7A0E\u7387", value: rates.tax_rate, onChange: (v) => setRates({ ...rates, tax_rate: Number(v) }), type: "number" }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u63A7\u5236\u4EF7\uFF08\u5143\uFF09", value: rates.control_price, onChange: (v) => setRates({ ...rates, control_price: Number(v) }), type: "number" }),
-        (0, import_jsx_runtime.jsx)("label", { style: { display: "flex", alignItems: "end", gap: 4, fontSize: 11 }, children: [
-          (0, import_jsx_runtime.jsx)("input", { type: "checkbox", checked: !!rates.profit_includes_regulatory, onChange: (e) => setRates({ ...rates, profit_includes_regulatory: e.target.checked }) }),
-          "\u5229\u6DA6\u57FA\u6570\u542B\u89C4\u8D39"
-        ] })
-      ] }) : (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-secondary)" }, children: [
-        `\u8D39\u7387 \u7BA1=${p.managementRate} \u89C4=${p.regulatoryRate} \u5229=${p.profitRate} \u7A0E=${p.taxRate}\uFF080=\u663E\u5F0F\u4E0D\u8BA1\u53D6\uFF09`,
-        (0, import_jsx_runtime.jsx)("br", {}),
-        `\u8BA1\u4EF7=${cl0(p.pricing)}\uFF5C\u5730\u70B9=${cl0(p.location)}\uFF5C\u4E13\u4E1A ${cl0(p.specialty)}\uFF5C\u5730\u533A ${cl0(p.region)}\uFF5C\u8BA1\u4EF7\u671F ${cl0(p.pricePeriod)}\uFF5C\u63A7\u5236\u4EF7 ${p.controlPrice > 0 ? p.controlPrice.toFixed(2) : "\u672A\u7ED9"}`
-      ] })
-    ] }),
-    (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
-      (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, fontWeight: 600 }, children: `\u6E05\u5355\u884C ${data.items.length}` }),
-      (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 300, overflowY: "auto" }, children: data.items.map((it) => (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, borderTop: "1px solid var(--dsw-alias-border-l2)", paddingTop: 3 }, children: [
-        (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `[${it.code}] ${it.title}\uFF08${it.unit}\uFF09\u91CF=${it.quantity}` }),
-        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setEditRow({ ...it }), children: "\u7F16\u8F91" }),
-        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => delRow(it.id), children: "\u5220" })
-      ] }, it.id)) }),
-      editRow && (0, import_jsx_runtime.jsxs)("div", { style: { ...card, background: "var(--dsw-alias-bg-layer-2)" }, children: [
-        (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 12, fontWeight: 600 }, children: ["\u7F16\u8F91\u884C ", editRow.code || "(\u81EA\u52A8\u7801)", " \u2014 ", editRow.title] }),
-        (0, import_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }, children: [
-          (0, import_jsx_runtime.jsx)(Field, { label: "\u5DE5\u7A0B\u91CF", value: editRow.quantity, onChange: (v) => setEditRow({ ...editRow, quantity: Number(v) }), type: "number" }),
-          (0, import_jsx_runtime.jsx)(Field, { label: "\u5206\u90E8", value: editRow.division, onChange: (v) => setEditRow({ ...editRow, division: v }) }),
-          (0, import_jsx_runtime.jsx)(Field, { label: "\u624B\u586B\u5355\u4EF7\uFF080=\u73B0\u7B97\uFF09", value: editRow.priceOverride, onChange: (v) => setEditRow({ ...editRow, priceOverride: Number(v) }), type: "number" }),
-          (0, import_jsx_runtime.jsx)(Field, { label: "\u5DE5\u5E8F\u7279\u5F81", value: editRow.feature, onChange: (v) => setEditRow({ ...editRow, feature: v }) })
-        ] }),
-        (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-          (0, import_jsx_runtime.jsx)(Btn, { onClick: saveRow, children: "\u4FDD\u5B58\u884C" }),
-          (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setEditRow(null), children: "\u53D6\u6D88" })
-        ] })
-      ] })
-    ] }),
-    summary && (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
-      (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, fontWeight: 600 }, children: "\u73B0\u7B97\u6C47\u603B" }),
-      (0, import_jsx_runtime.jsx)("pre", { style: { margin: 0, fontSize: 11, whiteSpace: "pre-wrap", color: "var(--dsw-alias-label-secondary)", maxHeight: 260, overflowY: "auto" }, children: summary })
-    ] }),
-    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
-  ] });
 }
-function cl0(v) {
-  return v ? v : "\u672A\u6807\u6CE8";
-}
-function QuotaTab() {
-  const [list, setList] = (0, import_react.useState)([]);
-  const [kw, setKw] = (0, import_react.useState)("");
-  const [cur, setCur] = (0, import_react.useState)(null);
-  const [form, setForm] = (0, import_react.useState)(null);
-  const [err, setErr] = (0, import_react.useState)("");
-  const search = (k) => api("/quotas?keyword=" + encodeURIComponent(k ?? kw ?? "")).then((j) => {
-    setList(j.quotas.items);
-    setErr("");
-  }).catch((e) => setErr(String(e)));
+function useNarrowWorkspace() {
+  const ref = (0, import_react.useRef)(null);
+  const [narrow, setNarrow] = (0, import_react.useState)(false);
   (0, import_react.useEffect)(() => {
-    search("");
+    const node = ref.current;
+    if (!node) return;
+    const apply2 = () => setNarrow(node.getBoundingClientRect().width <= 1180);
+    apply2();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(apply2);
+    observer.observe(node);
+    return () => observer.disconnect();
   }, []);
-  const open = (code) => api("/quota?code=" + encodeURIComponent(code)).then((j) => {
-    setCur(j.quota);
-    setForm({
-      code: j.quota.code,
-      title: j.quota.title,
-      unit: j.quota.unit,
-      specialty: j.quota.specialty,
-      chapter: j.quota.chapter,
-      category_path: j.quota.categoryPath,
-      note: j.quota.note,
-      items_json: JSON.stringify((j.quota.items || []).map((i) => ({ resource_code: i.resourceCode, quantity: i.quantity, loss_rate: i.lossRate })), null, 1)
-    });
-  }).catch((e) => setErr(String(e)));
-  const save = async () => {
-    let items;
+  return { ref, narrow };
+}
+function activateRow(event, action) {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  action();
+}
+function Skeleton({ rows = 8 }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-skeleton", role: "status", "aria-label": "\u6B63\u5728\u8BFB\u53D6\u9020\u4EF7\u5E93", children: Array.from({ length: rows }).map((_, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-skeleton-row" }, index)) });
+}
+function StatePanel({ title, copy, tone = "neutral", action }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-state", role: tone === "error" ? "alert" : "status", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-state-icon", children: tone === "error" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconWarningTriangleOutlineRegular, { size: 18 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconFolderOpenOutlineRegular, { size: 18 }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-state-title", children: title }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-state-copy", children: copy }),
+    action
+  ] });
+}
+var SORT_COLLATOR = new Intl.Collator("zh-Hans-CN", { numeric: true, sensitivity: "base" });
+function compareSortValues(a, b, dir) {
+  const aMissing = a === null || a === "";
+  const bMissing = b === null || b === "";
+  if (aMissing || bMissing) return aMissing === bMissing ? 0 : aMissing ? 1 : -1;
+  const result = typeof a === "number" && typeof b === "number" ? a - b : SORT_COLLATOR.compare(String(a), String(b));
+  return result * (dir === "asc" ? 1 : -1);
+}
+function SortHead({ label, active, dir, numeric, onSort }) {
+  const title = active ? `\u5F53\u524D${dir === "asc" ? "\u5347\u5E8F" : "\u964D\u5E8F"}\uFF0C\u518D\u6B21\u70B9\u51FB${dir === "asc" ? "\u5207\u6362\u4E3A\u964D\u5E8F" : "\u6062\u590D\u539F\u59CB\u987A\u5E8F"}` : "\u70B9\u51FB\u6309\u5347\u5E8F\u6392\u5E8F";
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    "button",
+    {
+      className: `gcl-sort${numeric ? " is-num" : ""}${active ? " is-active" : ""}`,
+      type: "button",
+      "aria-label": `\u6309${label}\u6392\u5E8F`,
+      title,
+      onClick: onSort,
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: label }),
+        active ? dir === "asc" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronUpOutlineRegular, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronDownOutlineRegular, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-sort-pair", "aria-hidden": "true", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronUpOutlineRegular, { size: 7 }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronDownOutlineRegular, { size: 7 })
+        ] })
+      ]
+    }
+  );
+}
+function ConfirmDialog({ request, onClose }) {
+  const [busy, setBusy] = (0, import_react.useState)(false);
+  const [error, setError] = (0, import_react.useState)("");
+  const run = async () => {
+    setBusy(true);
+    setError("");
     try {
-      items = JSON.parse(form.items_json || "[]");
-    } catch {
-      setErr("\u542B\u91CF\u884C JSON \u89E3\u6790\u5931\u8D25");
+      await request.run();
+      onClose();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    import_dsh_client_ui_primitives.Modal,
+    {
+      open: true,
+      onClose,
+      title: request.title,
+      closeLabel: "\u5173\u95ED\u786E\u8BA4\u6846",
+      description: request.description,
+      footer: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-dialog-actions", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: onClose, disabled: busy, children: "\u53D6\u6D88" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "gcl-danger-button", type: "button", onClick: () => void run(), disabled: busy, children: busy ? "\u5904\u7406\u4E2D" : request.confirmLabel })
+      ] }),
+      children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-dialog", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u6B64\u64CD\u4F5C\u4F1A\u843D\u4E00\u7B14\u9762\u677F\u8BC1\u636E\u5361\uFF0C\u53EF\u5728\u9020\u4EF7\u677F\u5757\u4F1A\u8BDD\u91CC\u6309\u8BB0\u5F55\u56DE\u6EDA\u3002" }),
+        error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-form-error", role: "alert", children: error })
+      ] })
+    }
+  );
+}
+function UsageList({ rows, onOpen }) {
+  if (!rows.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-block-note", children: "\u6682\u65E0\u5F15\u7528\u8BB0\u5F55\u3002" });
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "gcl-usage", children: rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", onClick: () => onOpen?.(row), disabled: !onOpen, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-usage-copy", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-usage-title", children: row.title }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-usage-meta", children: [
+      row.code,
+      row.owner ? ` / ${row.owner}` : "",
+      row.quantity ? ` / \u91CF ${quantity(row.quantity)}` : "",
+      row.unit ? ` ${row.unit}` : ""
+    ] })
+  ] }) }) }, `${row.code}:${row.id}`)) });
+}
+function alignComposeItems(lines, items) {
+  const used = /* @__PURE__ */ new Set();
+  return lines.map((line, index) => {
+    let matched = items.findIndex(
+      (item, rowIndex) => !used.has(rowIndex) && (item.kind || "") === (line.kind || "") && (item.title || "") === (line.title || "")
+    );
+    if (matched < 0 && !used.has(index)) matched = index;
+    if (matched < 0) return void 0;
+    used.add(matched);
+    return items[matched];
+  });
+}
+function BillQuotaAnalysisTable({ block, factor, itemSpecialty }) {
+  const quota = block.quota;
+  const compose = block.compose;
+  const lines = compose?.lines || [];
+  const aligned = alignComposeItems(lines, quota?.items || []);
+  const crossSpecialty = quota?.specialty && itemSpecialty && quota.specialty !== itemSpecialty ? quota.specialty : "";
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-quota-analysis", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-quota-analysis-head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-quota-analysis-code", children: block.code }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-quota-analysis-title", children: quota?.title || "\u5B9A\u989D\u8BE6\u60C5\u8BFB\u53D6\u5931\u8D25" }),
+      quota?.origCode && quota.origCode !== quota.code && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-tag neutral", children: [
+        "\u539F\u7801 ",
+        quota.origCode
+      ] }),
+      quota?.derivedFrom && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tag neutral", title: quota.derivedFrom, children: "\u501F\u9274" }),
+      crossSpecialty && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-tag warn", title: "\u6E05\u5355\u5957\u5B9A\u989D\u540C\u4E13\u4E1A\u4F18\u5148", children: [
+        "\u5916\u4E13\u4E1A ",
+        crossSpecialty
+      ] })
+    ] }),
+    !compose ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "gcl-analysis-note", children: [
+      "\u73B0\u7B97\u5931\u8D25\uFF1A",
+      block.error || "\u6CA1\u6709\u8FD4\u56DE\u7EFC\u5408\u5355\u4EF7\u5206\u6790"
+    ] }) : lines.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-analysis-note", children: "\u8BE5\u5B9A\u989D\u6CA1\u6709\u5DE5\u6599\u673A\u6D88\u8017\u884C\uFF0C\u7EFC\u5408\u5355\u4EF7\u4E3A 0\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-analysis", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "gcl-analysis-table", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("caption", { className: "gcl-sr", children: [
+        block.code,
+        " \u7EFC\u5408\u5355\u4EF7\u5206\u6790"
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u4EBA\u6750\u673A" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u8D44\u6E90" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u5355\u4F4D" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", children: "\u542B\u91CF" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", children: "\u6D88\u8017\u91CF" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", children: "\u5355\u4EF7" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", children: "\u91D1\u989D" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", children: "\u5360\u6BD4" })
+      ] }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: lines.map((line, index) => {
+        const source = aligned[index];
+        const consumption = factor > 0 && line.quantity > 0 ? factor * line.quantity : null;
+        return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tag neutral", children: line.kind || "\u5176\u4ED6" }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { title: source?.resourceCode || line.title, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-title-cell", children: line.title || source?.resourceCode || "-" }),
+            source?.resourceCode && source.resourceCode !== line.title && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-cell-sub", children: source.resourceCode })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: line.unit || "-" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: quantity(line.quantity) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", title: "\u6D88\u8017\u91CF = \u8BE5\u5B9A\u989D\u5728\u8FD9\u6761\u6E05\u5355\u4E0A\u7684\u5DE5\u7A0B\u91CF \xD7 \u5B9A\u989D\u542B\u91CF", children: consumption === null ? "-" : `${quantity(consumption)}${line.unit ? ` ${line.unit}` : ""}` }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: line.price > 0 ? money(line.price) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-analysis-note", children: "\u7F3A\u4EF7" }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(line.amount) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: line.sharePct > 0 ? `${line.sharePct.toFixed(1)}%` : "-" })
+        ] }, `${line.kind}:${line.title}:${index}`);
+      }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tfoot", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { colSpan: 8, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-analysis-fees", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u4E09\u8D39" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            "\u4EBA\u5DE5 ",
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: money(compose.laborFee) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            "\u6750\u6599 ",
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: money(compose.materialFee) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            "\u673A\u68B0 ",
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: money(compose.machineFee) })
+          ] }),
+          compose.outsourcedFee > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            "\u5176\u4E2D\u5916\u59D4 ",
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: money(compose.outsourcedFee) })
+          ] })
+        ] }) }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { colSpan: 6, className: "gcl-analysis-total-label", children: "\u7EFC\u5408\u5355\u4EF7\uFF08\u4EBA\u6750\u673A\uFF0C\u4E0D\u542B\u7BA1\u7406\u8D39 / \u5229\u6DA6 / \u7A0E\u91D1\uFF09" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { colSpan: 2, className: "gcl-num gcl-analysis-total-value", children: money(compose.compositePrice) })
+        ] })
+      ] })
+    ] }) }),
+    (compose?.warnings || []).map((warning, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-analysis-note", children: warning }, index)),
+    compose && compose.zeroLines > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "gcl-block-note", children: [
+      "\u53E6\u6709 ",
+      compose.zeroLines,
+      " \u6761\u96F6\u542B\u91CF\u6216\u96F6\u5355\u4EF7\u884C\uFF0C\u4E0D\u8BA1\u5165\u5408\u8BA1\u3002"
+    ] })
+  ] });
+}
+function ProjectsWorkspace({ refreshKey, onChanged }) {
+  const { ref, narrow } = useNarrowWorkspace();
+  const [projects, setProjects] = (0, import_react.useState)([]);
+  const [selectedId, setSelectedId] = (0, import_react.useState)(null);
+  const [project, setProject] = (0, import_react.useState)(null);
+  const [items, setItems] = (0, import_react.useState)([]);
+  const [summary, setSummary] = (0, import_react.useState)({ lines: /* @__PURE__ */ new Map(), totals: null });
+  const [phase, setPhase] = (0, import_react.useState)("loading");
+  const [detailPhase, setDetailPhase] = (0, import_react.useState)("idle");
+  const [error, setError] = (0, import_react.useState)("");
+  const [projectQuery, setProjectQuery] = (0, import_react.useState)("");
+  const [itemQuery, setItemQuery] = (0, import_react.useState)("");
+  const [division, setDivision] = (0, import_react.useState)("");
+  const [activeItemId, setActiveItemId] = (0, import_react.useState)(null);
+  const [billQuotaBlocks, setBillQuotaBlocks] = (0, import_react.useState)([]);
+  const [billQuotaPhase, setBillQuotaPhase] = (0, import_react.useState)("idle");
+  const [selectedBillQuotaCode, setSelectedBillQuotaCode] = (0, import_react.useState)(null);
+  const [billDraft, setBillDraft] = (0, import_react.useState)(null);
+  const [billEditing, setBillEditing] = (0, import_react.useState)(false);
+  const [ratesEditing, setRatesEditing] = (0, import_react.useState)(false);
+  const [detailOpen, setDetailOpen] = (0, import_react.useState)(false);
+  const [sortKey, setSortKey] = (0, import_react.useState)(null);
+  const [sortDir, setSortDir] = (0, import_react.useState)("asc");
+  const [confirm, setConfirm] = (0, import_react.useState)(null);
+  const [notice, setNotice] = (0, import_react.useState)("");
+  const [saveBusy, setSaveBusy] = (0, import_react.useState)(false);
+  const [rateDraft, setRateDraft] = (0, import_react.useState)({
+    management: "0",
+    regulatory: "0",
+    profit: "0",
+    tax: "0",
+    profitIncludesRegulatory: false,
+    controlPrice: "0"
+  });
+  const flash = (text) => {
+    setNotice(text);
+    window.setTimeout(() => setNotice(""), 3200);
+  };
+  (0, import_react.useEffect)(() => {
+    let alive = true;
+    setPhase("loading");
+    setError("");
+    api("/projects").then((payload) => {
+      if (!alive) return;
+      setProjects(payload.projects || []);
+      setPhase("ready");
+      setSelectedId((current) => {
+        if (current && payload.projects.some((p) => p.id === current)) return current;
+        return payload.projects[0]?.id ?? null;
+      });
+    }).catch((reason) => {
+      if (!alive) return;
+      setError(messageOf(reason));
+      setPhase("failed");
+    });
+    return () => {
+      alive = false;
+    };
+  }, [refreshKey]);
+  (0, import_react.useEffect)(() => {
+    if (selectedId === null) {
+      setProject(null);
+      setItems([]);
+      setSummary({ lines: /* @__PURE__ */ new Map(), totals: null });
+      setDetailPhase("idle");
       return;
     }
-    try {
-      await api("/quota/save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ quota: { code: form.code, title: form.title, unit: form.unit, specialty: form.specialty, chapter: form.chapter, category_path: form.category_path, note: form.note, items } }) });
-      setErr("");
-      open(form.code);
-      search(kw);
-    } catch (e) {
-      setErr(String(e));
-    }
-  };
-  const del = async () => {
-    if (!confirm("\u5220\u9664\u5B9A\u989D " + cur.code + "\uFF1F\uFF08\u88AB\u5F15\u7528\u9ED8\u8BA4\u62D2\u7EDD\uFF1B\u53EF\u56DE\u6EDA\uFF09")) return;
-    try {
-      await api("/quota/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: cur.code }) });
-      setCur(null);
-      search(kw);
-    } catch (e) {
-      setErr(String(e));
-    }
-  };
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-    (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-      (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u641C\u5B9A\u989D\uFF08\u540D\u79F0/\u7F16\u7801\uFF09", value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => {
-        if (e.key === "Enter") search();
-      } }),
-      (0, import_jsx_runtime.jsx)(Btn, { onClick: () => search(), children: "\u641C" })
-    ] }),
-    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 260, overflowY: "auto" }, children: list.map((q) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px", background: cur?.code === q.code ? "var(--dsw-alias-bg-layer-2)" : "transparent" }, onClick: () => open(q.code), children: `${q.code} ${q.title}\uFF08${q.unit}\uFF0C${cl0(q.specialty)}\uFF09` }, q.code)) }),
-    form && (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
-      (0, import_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }, children: [
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u7F16\u7801\uFF08\u53EA\u8BFB\uFF09", value: form.code, onChange: () => {
-        } }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u540D\u79F0", value: form.title, onChange: (v) => setForm({ ...form, title: v }) }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u5355\u4F4D", value: form.unit, onChange: (v) => setForm({ ...form, unit: v }) }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u5206\u90E8", value: form.chapter, onChange: (v) => setForm({ ...form, chapter: v }) }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u5206\u7C7B", value: form.category_path, onChange: (v) => setForm({ ...form, category_path: v }) }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u5907\u6CE8", value: form.note, onChange: (v) => setForm({ ...form, note: v }) })
-      ] }),
-      (0, import_jsx_runtime.jsx)("label", { style: { display: "flex", flexDirection: "column", gap: 2, fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: [
-        "\u542B\u91CF\u884C JSON\uFF08\u6574\u7EC4\u66FF\u6362\uFF1Bresource_code \u5FC5\u987B\u5728\u5E93\uFF09",
-        (0, import_jsx_runtime.jsx)("textarea", { style: { ...input, minHeight: 90, fontFamily: "monospace" }, value: form.items_json, onChange: (e) => setForm({ ...form, items_json: e.target.value }) })
-      ] }),
-      (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-        (0, import_jsx_runtime.jsx)(Btn, { onClick: save, children: "\u4FDD\u5B58" }),
-        (0, import_jsx_runtime.jsx)(Btn, { onClick: del, children: "\u5220\u9664" }),
-        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setForm(null), children: "\u5173\u95ED" })
-      ] })
-    ] }),
-    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
-  ] });
-}
-function ResourceTab() {
-  const [list, setList] = (0, import_react.useState)([]);
-  const [kw, setKw] = (0, import_react.useState)("");
-  const [cur, setCur] = (0, import_react.useState)(null);
-  const [form, setForm] = (0, import_react.useState)(null);
-  const [price, setPrice] = (0, import_react.useState)({ price: "", period: "", region: "" });
-  const [err, setErr] = (0, import_react.useState)("");
-  const search = (k) => api("/resources?keyword=" + encodeURIComponent(k ?? kw ?? "")).then((j) => {
-    setList(j.resources.items);
-    setErr("");
-  }).catch((e) => setErr(String(e)));
-  (0, import_react.useEffect)(() => {
-    search("");
-  }, []);
-  const open = (id) => api("/resource?id=" + id).then((j) => {
-    setCur(j.resource);
-    setForm({
-      id: j.resource.id,
-      code: j.resource.code,
-      kind: j.resource.kind,
-      title: j.resource.title,
-      spec: j.resource.spec,
-      unit: j.resource.unit,
-      base_price: j.resource.basePrice,
-      current_price: j.resource.currentPrice,
-      price_date: j.resource.priceDate,
-      region: j.resource.region,
-      category_path: j.resource.categoryPath,
-      note: j.resource.note
+    let alive = true;
+    setDetailPhase("loading");
+    setBillEditing(false);
+    setActiveItemId(null);
+    setDetailOpen(false);
+    const detail = api(`/project?id=${selectedId}`);
+    const calculated = api(`/summary?id=${selectedId}`);
+    Promise.allSettled([detail, calculated]).then(([projectResult, summaryResult]) => {
+      if (!alive) return;
+      if (projectResult.status === "fulfilled") {
+        setProject(projectResult.value.project);
+        setItems(projectResult.value.items || []);
+        setRateDraft({
+          management: (finite(projectResult.value.project.managementRate) * 100).toFixed(2),
+          regulatory: (finite(projectResult.value.project.regulatoryRate) * 100).toFixed(2),
+          profit: (finite(projectResult.value.project.profitRate) * 100).toFixed(2),
+          tax: (finite(projectResult.value.project.taxRate) * 100).toFixed(2),
+          profitIncludesRegulatory: !!projectResult.value.project.profitIncludesRegulatory,
+          controlPrice: String(finite(projectResult.value.project.controlPrice))
+        });
+        setDetailPhase("ready");
+      } else {
+        setDetailPhase("failed");
+      }
+      if (summaryResult.status === "fulfilled") {
+        setSummary(parseSummary(summaryResult.value.text || ""));
+      } else {
+        setSummary({ lines: /* @__PURE__ */ new Map(), totals: null });
+      }
+      if (projectResult.status === "rejected") setError(messageOf(projectResult.reason));
     });
-    setPrice({ price: "", period: "", region: j.resource.region || "" });
-  }).catch((e) => setErr(String(e)));
-  const save = async () => {
-    try {
-      await api("/resource/save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ resource: form }) });
-      setErr("");
-      open(form.id);
-      search(kw);
-    } catch (e) {
-      setErr(String(e));
+    return () => {
+      alive = false;
+    };
+  }, [selectedId, refreshKey]);
+  (0, import_react.useEffect)(() => {
+    if (!detailOpen) return;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setDetailOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [detailOpen]);
+  const loadProject = (0, import_react.useCallback)(async () => {
+    if (selectedId === null) return;
+    const [detail, calculated] = await Promise.allSettled([
+      api(`/project?id=${selectedId}`),
+      api(`/summary?id=${selectedId}`)
+    ]);
+    if (detail.status === "fulfilled") {
+      setProject(detail.value.project);
+      setItems(detail.value.items || []);
+    }
+    if (calculated.status === "fulfilled") setSummary(parseSummary(calculated.value.text || ""));
+    if (detail.status === "rejected") setError(messageOf(detail.reason));
+  }, [selectedId]);
+  const filteredProjects = (0, import_react.useMemo)(() => {
+    const query = projectQuery.trim().toLowerCase();
+    if (!query) return projects;
+    return projects.filter((row) => [row.name, row.location, row.region, row.specialty, row.fileName].some((value) => String(value || "").toLowerCase().includes(query)));
+  }, [projects, projectQuery]);
+  const divisions = (0, import_react.useMemo)(() => Array.from(new Set(items.map((item) => item.division).filter(Boolean))), [items]);
+  const visibleItems = (0, import_react.useMemo)(() => {
+    const query = itemQuery.trim().toLowerCase();
+    const rows = items.filter((item) => {
+      if (division && item.division !== division) return false;
+      if (!query) return true;
+      return [item.code, item.stdCode, item.title, item.feature, item.division, ...item.quotaCodes || []].some((value) => String(value || "").toLowerCase().includes(query));
+    });
+    if (!sortKey) return rows;
+    const valueOf = (item) => {
+      const line = summary.lines.get(item.code);
+      if (sortKey === "quantity") return item.quantity;
+      if (sortKey === "listPrice") return item.listPrice > 0 ? item.listPrice : null;
+      if (sortKey === "price") {
+        const livePrice = finite(line?.unitPrice);
+        if (livePrice > 0) return livePrice;
+        if (item.priceOverride > 0) return item.priceOverride;
+        return item.listPrice > 0 ? item.listPrice : null;
+      }
+      if (sortKey === "amount") return line ? finite(line.amount) : null;
+      if (sortKey === "quotas") {
+        const codes = item.quotaCodes?.length ? item.quotaCodes : [item.quotaCode].filter(Boolean);
+        return codes.length ? codes.join(" ") : null;
+      }
+      if (sortKey === "stdCode") return item.stdCode || null;
+      if (sortKey === "code") return item.code || null;
+      if (sortKey === "title") return item.title || null;
+      if (sortKey === "feature") return item.feature || null;
+      if (sortKey === "unit") return item.unit || null;
+      return item.specialty || null;
+    };
+    return [...rows].sort((a, b) => {
+      const compared = compareSortValues(valueOf(a), valueOf(b), sortDir);
+      return compared || a.sort - b.sort;
+    });
+  }, [items, itemQuery, division, sortKey, sortDir, summary.lines]);
+  const activeItem = items.find((item) => item.id === activeItemId) || null;
+  (0, import_react.useEffect)(() => {
+    if (!activeItem) {
+      setBillQuotaBlocks([]);
+      setSelectedBillQuotaCode(null);
+      setBillQuotaPhase("idle");
+      return;
+    }
+    const codes = Array.from(new Set([
+      ...activeItem.quotaCodes || [],
+      ...activeItem.quotaCode ? [activeItem.quotaCode] : []
+    ].filter(Boolean)));
+    if (codes.length === 0) {
+      setBillQuotaBlocks([]);
+      setSelectedBillQuotaCode(null);
+      setBillQuotaPhase("ready");
+      return;
+    }
+    let alive = true;
+    setSelectedBillQuotaCode(null);
+    setBillQuotaPhase("loading");
+    Promise.all(codes.map(async (code) => {
+      try {
+        const payload = await api(`/quota?code=${encodeURIComponent(code)}`);
+        return { code, quota: payload.quota, compose: payload.compose, error: "" };
+      } catch (reason) {
+        return { code, quota: null, compose: null, error: messageOf(reason) };
+      }
+    })).then((blocks) => {
+      if (!alive) return;
+      setBillQuotaBlocks(blocks);
+      setSelectedBillQuotaCode(
+        (current) => current && blocks.some((block) => block.code === current) ? current : blocks[0]?.code ?? null
+      );
+      setBillQuotaPhase(blocks.some((block) => block.compose) ? "ready" : "failed");
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeItem]);
+  const totals = summary.totals || {
+    ...EMPTY_TOTALS,
+    direct: Array.from(summary.lines.values()).reduce((sum, line) => sum + line.amount, 0)
+  };
+  const feeTotal = Math.max(totals.labor + totals.material + totals.machine, 1);
+  const directTotal = visibleItems.reduce((sum, item) => sum + (summary.lines.get(item.code)?.amount || 0), 0);
+  const billQuotaTotals = (0, import_react.useMemo)(() => billQuotaBlocks.reduce((sum, block) => ({
+    labor: sum.labor + finite(block.compose?.laborFee),
+    material: sum.material + finite(block.compose?.materialFee),
+    machine: sum.machine + finite(block.compose?.machineFee),
+    composite: sum.composite + finite(block.compose?.compositePrice)
+  }), { labor: 0, material: 0, machine: 0, composite: 0 }), [billQuotaBlocks]);
+  const sortBy = (key) => {
+    if (sortKey !== key) {
+      setSortKey(key);
+      setSortDir("asc");
+    } else if (sortDir === "asc") {
+      setSortDir("desc");
+    } else {
+      setSortKey(null);
     }
   };
-  const doPrice = async () => {
+  const sortAria = (key) => sortKey === key ? sortDir === "asc" ? "ascending" : "descending" : "none";
+  const openBill = (item) => {
+    setActiveItemId(item.id);
+    setBillDraft({ ...item });
+    setBillEditing(false);
+    setDetailOpen(true);
+  };
+  const openProjectSummary = () => {
+    setActiveItemId(null);
+    setBillEditing(false);
+    setDetailOpen(true);
+  };
+  const saveRates = async () => {
+    if (!project) return;
+    setSaveBusy(true);
+    setError("");
     try {
-      await api("/resource/price", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ resource_id: form.id, price: Number(price.price), period: price.period, region: price.region, note: "\u9762\u677F\u8C03\u4EF7" }) });
-      setErr("");
-      open(form.id);
-      search(kw);
-    } catch (e) {
-      setErr(String(e));
+      await api("/rates/save", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          project_id: project.id,
+          management_rate: finite(rateDraft.management) / 100,
+          regulatory_rate: finite(rateDraft.regulatory) / 100,
+          profit_rate: finite(rateDraft.profit) / 100,
+          tax_rate: finite(rateDraft.tax) / 100,
+          profit_includes_regulatory: rateDraft.profitIncludesRegulatory,
+          control_price: finite(rateDraft.controlPrice)
+        })
+      });
+      setRatesEditing(false);
+      flash("\u9879\u76EE\u53D6\u8D39\u5DF2\u4FDD\u5B58");
+      await loadProject();
+      onChanged();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setSaveBusy(false);
     }
   };
-  const del = async () => {
-    if (!confirm("\u5220\u9664\u5DE5\u6599\u673A " + cur.code + "\u300C" + cur.title + "\u300D\uFF1F\uFF08\u88AB\u5B9A\u989D\u5F15\u7528\u9ED8\u8BA4\u62D2\u7EDD\uFF09")) return;
+  const saveBill = async () => {
+    if (!billDraft) return;
+    setSaveBusy(true);
+    setError("");
     try {
-      await api("/resource/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: cur.id }) });
-      setCur(null);
-      search(kw);
-    } catch (e) {
-      setErr(String(e));
+      await api("/bill/save", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ item: billDraft })
+      });
+      setBillEditing(false);
+      flash(`\u6E05\u5355\u9879 ${billDraft.code} \u5DF2\u4FDD\u5B58`);
+      await loadProject();
+      onChanged();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setSaveBusy(false);
     }
   };
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-    (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-      (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u641C\u5DE5\u6599\u673A\uFF08\u540D\u79F0/\u7F16\u7801\uFF09", value: kw, onChange: (e) => setKw(e.target.value), onKeyDown: (e) => {
-        if (e.key === "Enter") search();
-      } }),
-      (0, import_jsx_runtime.jsx)(Btn, { onClick: () => search(), children: "\u641C" })
-    ] }),
-    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 3, maxHeight: 260, overflowY: "auto" }, children: list.map((r) => (0, import_jsx_runtime.jsx)("div", { style: { ...rowLine, cursor: "pointer", borderRadius: 6, padding: "3px 6px", background: cur?.id === r.id ? "var(--dsw-alias-bg-layer-2)" : "transparent" }, onClick: () => open(r.id), children: `[${r.code}] ${r.kind} ${r.title}\uFF08${r.unit}\uFF0C\u73B0\u4EF7 ${r.currentPrice}\uFF0C${cl0(r.region)}\uFF09` }, r.id)) }),
-    form && (0, import_jsx_runtime.jsxs)("div", { style: card, children: [
-      (0, import_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }, children: [
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u7F16\u7801\uFF08\u53EA\u8BFB\uFF09", value: form.code, onChange: () => {
-        } }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u540D\u79F0", value: form.title, onChange: (v) => setForm({ ...form, title: v }) }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u89C4\u683C", value: form.spec, onChange: (v) => setForm({ ...form, spec: v }) }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u5355\u4F4D", value: form.unit, onChange: (v) => setForm({ ...form, unit: v }) }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u57FA\u51C6\u4EF7", value: form.base_price, onChange: (v) => setForm({ ...form, base_price: Number(v) }), type: "number" }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u73B0\u884C\u4EF7", value: form.current_price, onChange: (v) => setForm({ ...form, current_price: Number(v) }), type: "number" }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u4EF7\u683C\u671F\uFF08YYYY-MM\uFF09", value: form.price_date, onChange: (v) => setForm({ ...form, price_date: v }) }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u5730\u533A", value: form.region, onChange: (v) => setForm({ ...form, region: v }) }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u5206\u7C7B", value: form.category_path, onChange: (v) => setForm({ ...form, category_path: v }) }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u5907\u6CE8", value: form.note, onChange: (v) => setForm({ ...form, note: v }) })
+  const askDeleteBill = () => {
+    if (!activeItem || !project) return;
+    setConfirm({
+      title: "\u5220\u9664\u6E05\u5355\u9879",
+      description: `\u5C06\u5220\u9664 ${activeItem.code} ${activeItem.title}\uFF0C\u5BF9\u5E94\u5B9A\u989D\u6302\u63A5\u4E00\u540C\u6E05\u7406\u3002`,
+      confirmLabel: "\u5220\u9664\u6E05\u5355\u9879",
+      run: async () => {
+        await api("/bill/delete", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ project_id: project.id, id: activeItem.id })
+        });
+        setActiveItemId(null);
+        setBillEditing(false);
+        await loadProject();
+        onChanged();
+        flash("\u6E05\u5355\u9879\u5DF2\u5220\u9664");
+      }
+    });
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    "div",
+    {
+      ref,
+      className: `gcl-workspace${narrow ? " is-narrow" : ""}${detailOpen ? " is-detail-open" : ""}`,
+      "data-detail": detailOpen ? "open" : "closed",
+      "data-detail-kind": activeItem ? "bill" : "project",
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gcl-rail", "aria-label": "\u9879\u76EE\u5BFC\u822A", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-section-title", children: "\u9879\u76EE\u6848\u4F8B" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-count", children: [
+              filteredProjects.length,
+              "/",
+              projects.length
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-rail-tools", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            import_dsh_client_ui_primitives.Input,
+            {
+              className: "gcl-searchbox",
+              "aria-label": "\u641C\u7D22\u9879\u76EE",
+              placeholder: "\u641C\u7D22\u9879\u76EE\u3001\u5730\u533A\u3001\u4E13\u4E1A",
+              value: projectQuery,
+              onChange: (event) => setProjectQuery(event.target.value),
+              icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 14 })
+            }
+          ) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-scroll", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-rail-caption", children: "\u6309\u6700\u8FD1\u66F4\u65B0\u8BFB\u53D6" }),
+            filteredProjects.map((row, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: `gcl-rail-item${selectedId === row.id ? " is-active" : ""}`,
+                onClick: () => setSelectedId(row.id),
+                title: row.name,
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-index", children: String(index + 1).padStart(2, "0") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-rail-copy", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-title", children: row.name }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-rail-meta", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: row.region || "\u5730\u533A\u672A\u6807\u6CE8" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "/" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: row.pricePeriod || "\u671F\u6570\u5F85\u8865" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "/" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                        row.itemCount,
+                        " \u884C"
+                      ] })
+                    ] })
+                  ] })
+                ]
+              },
+              row.id
+            )),
+            phase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-alert", children: error })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-center", "aria-label": "\u9879\u76EE\u6E05\u5355\u5DE5\u4F5C\u533A", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-center-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-crumbs", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u9879\u76EE\u6E05\u5355" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronRightOutlineRegular, { size: 11 }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: project?.name || "\u8BF7\u9009\u62E9\u9879\u76EE" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", { className: "gcl-select gcl-mobile-context", "aria-label": "\u5207\u6362\u9879\u76EE", value: selectedId ?? "", onChange: (event) => setSelectedId(Number(event.target.value) || null), children: projects.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: row.id, children: row.name }, row.id)) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              import_dsh_client_ui_primitives.Input,
+              {
+                className: "gcl-searchbox gcl-toolbar-search",
+                "aria-label": "\u641C\u7D22\u6E05\u5355\u9879",
+                placeholder: "\u641C\u7D22\u7F16\u7801\u3001\u540D\u79F0\u3001\u7279\u5F81\u3001\u5B9A\u989D",
+                value: itemQuery,
+                onChange: (event) => setItemQuery(event.target.value),
+                icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 14 })
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-chip-row", role: "group", "aria-label": "\u5206\u90E8\u7B5B\u9009", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: `gcl-chip${division === "" ? " is-active" : ""}`, type: "button", "aria-pressed": division === "", onClick: () => setDivision(""), children: "\u5168\u90E8\u5206\u90E8" }),
+              divisions.map((name) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: `gcl-chip${division === name ? " is-active" : ""}`, type: "button", "aria-pressed": division === name, onClick: () => setDivision(name), children: name }, name))
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-count", children: [
+              visibleItems.length,
+              "/",
+              items.length,
+              " \u884C"
+            ] }),
+            project && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconInfoOutlineRegular, { size: 13 }), onClick: openProjectSummary, children: "\u9879\u76EE\u6458\u8981" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-table-wrap", children: [
+            detailPhase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 9 }),
+            detailPhase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u9879\u76EE\u8BFB\u53D6\u5931\u8D25", copy: error || "\u6570\u636E\u5E93\u6682\u65F6\u65E0\u6CD5\u8FD4\u56DE\u8BE5\u9879\u76EE\u3002", tone: "error" }),
+            detailPhase === "ready" && visibleItems.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-empty-inline", children: "\u6CA1\u6709\u5339\u914D\u7684\u6E05\u5355\u9879\uFF0C\u6E05\u9664\u7B5B\u9009\u6216\u6362\u4E00\u4E2A\u5173\u952E\u8BCD\u3002" }),
+            detailPhase === "ready" && visibleItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "gcl-table bill-table", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("caption", { className: "gcl-sr", children: [
+                project?.name,
+                " \u5DE5\u7A0B\u91CF\u6E05\u5355\uFF0C\u5171 ",
+                visibleItems.length,
+                " \u884C"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-sort": sortAria("specialty"), style: { width: 88 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u4E13\u4E1A", active: sortKey === "specialty", dir: sortDir, onSort: () => sortBy("specialty") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-sort": sortAria("stdCode"), style: { width: 86 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u6807\u51C6\u7F16\u7801", active: sortKey === "stdCode", dir: sortDir, onSort: () => sortBy("stdCode") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-sort": sortAria("code"), style: { width: 74 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u9879\u76EE\u539F\u7801", active: sortKey === "code", dir: sortDir, onSort: () => sortBy("code") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-sort": sortAria("title"), style: { width: 160 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u6E05\u5355\u540D\u79F0", active: sortKey === "title", dir: sortDir, onSort: () => sortBy("title") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-sort": sortAria("feature"), style: { width: 260 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u9879\u76EE\u7279\u5F81", active: sortKey === "feature", dir: sortDir, onSort: () => sortBy("feature") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-sort": sortAria("unit"), style: { width: 48 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u5355\u4F4D", active: sortKey === "unit", dir: sortDir, onSort: () => sortBy("unit") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-sort": sortAria("quantity"), className: "gcl-num", style: { width: 82 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u5DE5\u7A0B\u91CF", active: sortKey === "quantity", dir: sortDir, numeric: true, onSort: () => sortBy("quantity") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-sort": sortAria("quotas"), style: { width: 142 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u5B9A\u989D\u6302\u63A5", active: sortKey === "quotas", dir: sortDir, onSort: () => sortBy("quotas") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-sort": sortAria("listPrice"), className: "gcl-num", style: { width: 80 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u539F\u8868\u5355\u4EF7", active: sortKey === "listPrice", dir: sortDir, numeric: true, onSort: () => sortBy("listPrice") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-sort": sortAria("price"), className: "gcl-num", style: { width: 80 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u73B0\u7B97\u5355\u4EF7", active: sortKey === "price", dir: sortDir, numeric: true, onSort: () => sortBy("price") }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { "aria-sort": sortAria("amount"), className: "gcl-num", style: { width: 100 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u5408\u4EF7", active: sortKey === "amount", dir: sortDir, numeric: true, onSort: () => sortBy("amount") }) })
+              ] }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: visibleItems.map((item) => {
+                const line = summary.lines.get(item.code);
+                const unitPrice = line?.unitPrice || (item.priceOverride > 0 ? item.priceOverride : item.listPrice);
+                return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                  "tr",
+                  {
+                    className: `is-clickable${activeItemId === item.id ? " is-active" : ""}`,
+                    tabIndex: 0,
+                    "aria-label": `\u67E5\u770B\u6E05\u5355\u9879 ${item.code} ${item.title}`,
+                    onClick: () => openBill(item),
+                    onKeyDown: (event) => activateRow(event, () => openBill(item)),
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: item.specialty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tag neutral", children: item.specialty }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tag warn", children: "\u672A\u6807\u6CE8" }) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-code", children: item.stdCode || "\u672A\u5F52" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-code", title: "\u9879\u76EE/\u6807\u4E66\u539F\u7801", children: item.code }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-title-cell", title: item.title, children: item.title }) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-bill-feature", title: item.feature, children: item.feature || "\u672A\u586B\u5199\u9879\u76EE\u7279\u5F81" }) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: item.unit || "-" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: quantity(item.quantity) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [
+                        (item.quotaCodes?.length ? item.quotaCodes : [item.quotaCode].filter(Boolean)).map((code) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tag", children: code }, code)),
+                        !item.quotaCodes?.length && !item.quotaCode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tag neutral", children: "\u624B\u586B" })
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(item.listPrice) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(unitPrice) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: money(line?.amount) }) })
+                    ]
+                  },
+                  item.id
+                );
+              }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tfoot", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { colSpan: 10, children: "\u5F53\u524D\u7B5B\u9009\u5408\u4EF7" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(directTotal) })
+              ] }) })
+            ] })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gcl-detail", "aria-label": "\u9879\u76EE\u8BE6\u60C5", hidden: !detailOpen, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "gcl-icon-button", type: "button", "aria-label": "\u5173\u95ED\u8BE6\u60C5", onClick: () => setDetailOpen(false), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconCloseOutlineRegular, { size: 15 }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-section-title", children: activeItem ? "\u6E05\u5355\u9879\u5206\u6790" : "\u9879\u76EE\u6458\u8981" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-spacer" }),
+            activeItem ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconChevronLeftOutlineRegular, { size: 13 }), onClick: openProjectSummary, children: "\u9879\u76EE" }) : project ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSettingsOutlineRegular, { size: 13 }), onClick: () => setRatesEditing((value) => !value), children: ratesEditing ? "\u6536\u8D77\u7F16\u8F91" : "\u7F16\u8F91\u53D6\u8D39" }) : null
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-scroll", children: [
+            detailPhase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 7 }),
+            detailPhase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u8BE6\u60C5\u8BFB\u53D6\u5931\u8D25", copy: error, tone: "error" }),
+            detailPhase === "ready" && !project && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u8BF7\u9009\u62E9\u9879\u76EE", copy: "\u4ECE\u5DE6\u4FA7\u9879\u76EE\u5217\u8868\u8FDB\u5165\u4E00\u4E2A\u6D4B\u7B97\u9879\u76EE\u3002" }),
+            detailPhase === "ready" && project && !activeItem && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-body", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-kicker", children: [
+                "PROJECT / #",
+                project.id
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { className: "gcl-detail-title", children: project.name }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-meta-line", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tag neutral", children: project.specialty || "\u4E13\u4E1A\u672A\u6807\u6CE8" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: project.region || "\u5730\u533A\u672A\u6807\u6CE8" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: period(project.pricePeriod) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  project.itemCount,
+                  " \u884C\u6E05\u5355"
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-block-head", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u9879\u76EE\u73B0\u7B97" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-note", children: "\u7EFC\u5408\u5355\u4EF7\u53EA\u542B\u4EBA\u6750\u673A" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi-grid", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi is-wide", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-label", children: "\u542B\u7A0E\u5408\u8BA1" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-value", children: currency(totals.total) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi-sub", children: [
+                      "\u4EBA\u6750\u673A\u76F4\u63A5\u8D39 ",
+                      currency(totals.direct)
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-label", children: "\u4F01\u4E1A\u7BA1\u7406\u8D39" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-value", children: currency(totals.management) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-label", children: "\u589E\u503C\u7A0E" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-value", children: currency(totals.tax) })
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fee-bar", "aria-label": "\u4EBA\u6750\u673A\u6784\u6210", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "labor", style: { width: `${totals.labor / feeTotal * 100}%` } }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "material", style: { width: `${totals.material / feeTotal * 100}%` } }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "machine", style: { width: `${totals.machine / feeTotal * 100}%` } })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fee-legend", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u4EBA\u5DE5" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: money(totals.labor) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6750\u6599" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: money(totals.material) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u673A\u68B0" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: money(totals.machine) })
+                  ] })
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-block-head", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u53D6\u8D39\u53E3\u5F84" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-note", children: "0 \u8868\u793A\u663E\u5F0F\u4E0D\u8BA1\u53D6" })
+                ] }),
+                ratesEditing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form-grid", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u7BA1\u7406\u8D39\u7387 (%)" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: rateDraft.management, onChange: (event) => setRateDraft({ ...rateDraft, management: event.target.value }) })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u89C4\u8D39\u8D39\u7387 (%)" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: rateDraft.regulatory, onChange: (event) => setRateDraft({ ...rateDraft, regulatory: event.target.value }) })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5229\u6DA6\u7387 (%)" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: rateDraft.profit, onChange: (event) => setRateDraft({ ...rateDraft, profit: event.target.value }) })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u7A0E\u7387 (%)" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: rateDraft.tax, onChange: (event) => setRateDraft({ ...rateDraft, tax: event.target.value }) })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field is-full", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u63A7\u5236\u4EF7\uFF08\u5143\uFF09" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: rateDraft.controlPrice, onChange: (event) => setRateDraft({ ...rateDraft, controlPrice: event.target.value }) })
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-check", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", checked: rateDraft.profitIncludesRegulatory, onChange: (event) => setRateDraft({ ...rateDraft, profitIncludesRegulatory: event.target.checked }) }),
+                    "\u5229\u6DA6\u57FA\u6570\u542B\u89C4\u8D39"
+                  ] }),
+                  error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-form-error", role: "alert", children: error }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form-actions", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "primary", onClick: () => void saveRates(), disabled: saveBusy, children: saveBusy ? "\u4FDD\u5B58\u4E2D" : "\u4FDD\u5B58\u53D6\u8D39" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => setRatesEditing(false), disabled: saveBusy, children: "\u53D6\u6D88" })
+                  ] })
+                ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rate-grid", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rate", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u4F01\u4E1A\u7BA1\u7406\u8D39" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: percent(project.managementRate) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rate", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u89C4\u8D39" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: percent(project.regulatoryRate) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rate", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5229\u6DA6" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: percent(project.profitRate) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rate", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u589E\u503C\u7A0E" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: percent(project.taxRate) })
+                  ] })
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-block-head", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u9879\u76EE\u8D44\u6599" }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", { className: "gcl-facts", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u5C01\u9762\u5730\u5740" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { title: project.location, children: project.location || "\u672A\u6807\u6CE8" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u5DE5\u671F" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { title: project.duration, children: project.duration || "\u672A\u6807\u6CE8" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u8BA1\u4EF7\u53E3\u5F84" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { title: project.pricing, children: project.pricing || "\u672A\u6807\u6CE8" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u6765\u6E90\u6587\u4EF6" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { title: project.fileName, children: fileBase(project.fileName) })
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-block-note", style: { marginTop: 9 }, children: "\u91D1\u989D\u4EE5\u5E93\u5185\u73B0\u7B97\u94FE\u4E3A\u51C6\uFF0C\u5BFC\u5165\u5FEB\u7167\u5DEE\u5F02\u4FDD\u7559\u5728\u4F1A\u8BDD\u56DE\u6267\u4E2D\u3002" })
+              ] })
+            ] }),
+            detailPhase === "ready" && activeItem && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-body", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-kicker", children: [
+                "BILL / ",
+                activeItem.stdCode || activeItem.code
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { className: "gcl-detail-title", children: activeItem.title }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-meta-line", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tag neutral", children: activeItem.code }),
+                activeItem.measureCode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  "\u8BA1\u91CF ",
+                  activeItem.measureCode
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeItem.unit }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  "\u91CF ",
+                  quantity(activeItem.quantity)
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeItem.division || "\u5206\u90E8\u672A\u6807\u6CE8" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-actions", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconEditOutlineRegular, { size: 13 }), onClick: () => setBillEditing((value) => !value), children: billEditing ? "\u6536\u8D77\u7F16\u8F91" : "\u7F16\u8F91\u6E05\u5355\u9879" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconTrashOutlineRegular, { size: 13 }), onClick: askDeleteBill, children: "\u5220\u9664" })
+              ] }),
+              (() => {
+                const line = summary.lines.get(activeItem.code);
+                const unitPrice = line?.unitPrice || (activeItem.priceOverride > 0 ? activeItem.priceOverride : activeItem.listPrice);
+                const amount = line?.amount || unitPrice * activeItem.quantity;
+                return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", { className: "gcl-block", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-bill-prices", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-bill-price", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u539F\u8868\u5355\u4EF7" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: money(activeItem.listPrice) })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-bill-price", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeItem.priceOverride > 0 ? "\u624B\u586B\u5355\u4EF7" : "\u73B0\u7B97\u5355\u4EF7" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: money(unitPrice) })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-bill-price is-total", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5408\u4EF7" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: money(amount) })
+                    ] })
+                  ] }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-block-head", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u5B9A\u989D\u7EFC\u5408\u5355\u4EF7\u5206\u6790" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-block-note", children: [
+                        billQuotaBlocks.length,
+                        " \u6761\u6302\u63A5\u5B9A\u989D"
+                      ] })
+                    ] }),
+                    billQuotaPhase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 4 }),
+                    billQuotaPhase === "failed" && billQuotaBlocks.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-analysis-note", children: "\u5B9A\u989D\u73B0\u7B97\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002" }),
+                    billQuotaBlocks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-quota-table-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "gcl-quota-table", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("caption", { className: "gcl-sr", children: [
+                        activeItem.title,
+                        " \u6302\u63A5\u5B9A\u989D\u7EFC\u5408\u5355\u4EF7\u5206\u6790"
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "col", children: "\u5B9A\u989D\u7F16\u7801" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "col", children: "\u5B9A\u989D\u540D\u79F0" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "col", children: "\u5355\u4F4D" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "col", children: "\u4E13\u4E1A" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "col", className: "gcl-num", children: "\u4EBA\u5DE5" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "col", className: "gcl-num", children: "\u6750\u6599" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "col", className: "gcl-num", children: "\u673A\u68B0" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "col", className: "gcl-num", children: "\u7EFC\u5408\u5355\u4EF7" })
+                      ] }) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: billQuotaBlocks.map((block) => {
+                        const selected = selectedBillQuotaCode === block.code;
+                        return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                          "tr",
+                          {
+                            className: `is-clickable${selected ? " is-active" : ""}`,
+                            tabIndex: 0,
+                            "aria-current": selected ? "true" : void 0,
+                            "aria-label": `\u67E5\u770B\u5B9A\u989D ${block.code} ${block.quota?.title || "\u5B9A\u989D\u8BFB\u53D6\u5931\u8D25"}`,
+                            onClick: () => setSelectedBillQuotaCode(block.code),
+                            onKeyDown: (event) => activateRow(event, () => setSelectedBillQuotaCode(block.code)),
+                            children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-quota-code", children: block.code }),
+                              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { title: block.quota?.title || "\u5B9A\u989D\u8BFB\u53D6\u5931\u8D25", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-title-cell", children: block.quota?.title || "\u5B9A\u989D\u8BFB\u53D6\u5931\u8D25" }),
+                                block.quota?.derivedFrom && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-cell-sub", children: block.quota.derivedFrom })
+                              ] }),
+                              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: block.quota?.unit || "-" }),
+                              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: block.quota?.specialty || "\u672A\u6807\u6CE8" }),
+                              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(block.compose?.laborFee, "0.00") }),
+                              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(block.compose?.materialFee, "0.00") }),
+                              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(block.compose?.machineFee, "0.00") }),
+                              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num gcl-quota-composite", children: money(block.compose?.compositePrice, "0.00") })
+                            ]
+                          },
+                          block.code
+                        );
+                      }) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tfoot", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { colSpan: 4, children: [
+                          "\u6302\u63A5\u5B9A\u989D\u6C47\u603B \xB7 ",
+                          billQuotaBlocks.length,
+                          " \u6761\uFF0C\u6309\u5404\u9879\u5C55\u793A\u5355\u4EF7\u6C47\u603B"
+                        ] }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(billQuotaTotals.labor, "0.00") }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(billQuotaTotals.material, "0.00") }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(billQuotaTotals.machine, "0.00") }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num gcl-quota-composite", children: money(billQuotaTotals.composite, "0.00") })
+                      ] }) })
+                    ] }) }),
+                    (() => {
+                      const selected = billQuotaBlocks.find((block) => block.code === selectedBillQuotaCode);
+                      if (!selected) return null;
+                      const linked = finite(activeItem.linkQuantities?.[selected.code]);
+                      const factor = linked > 0 ? linked : activeItem.quantity;
+                      return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-selected-quota-analysis", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BillQuotaAnalysisTable, { block: selected, factor, itemSpecialty: activeItem.specialty }) });
+                    })(),
+                    billQuotaPhase === "ready" && billQuotaBlocks.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-block-note", children: "\u8FD9\u6761\u6E05\u5355\u9879\u6CA1\u6709\u6302\u63A5\u5B9A\u989D\uFF0C\u5C5E\u4E8E\u624B\u586B\u9879\u3002" })
+                  ] })
+                ] });
+              })(),
+              billEditing && billDraft && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", { className: "gcl-block", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form-grid", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5DE5\u7A0B\u91CF" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: billDraft.quantity, onChange: (event) => setBillDraft({ ...billDraft, quantity: finite(event.target.value) }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5206\u90E8" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: billDraft.division, onChange: (event) => setBillDraft({ ...billDraft, division: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u624B\u586B\u5355\u4EF7" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: billDraft.priceOverride, onChange: (event) => setBillDraft({ ...billDraft, priceOverride: finite(event.target.value) }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-hint", children: "0 \u8868\u793A\u6309\u6302\u63A5\u5B9A\u989D\u73B0\u7B97" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u4E13\u4E1A" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: billDraft.specialty, onChange: (event) => setBillDraft({ ...billDraft, specialty: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field is-full", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5DE5\u5E8F\u7279\u5F81" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", { className: "gcl-textarea", value: billDraft.feature, onChange: (event) => setBillDraft({ ...billDraft, feature: event.target.value }) })
+                  ] })
+                ] }),
+                error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-form-error", role: "alert", children: error }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form-actions", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "primary", onClick: () => void saveBill(), disabled: saveBusy, children: saveBusy ? "\u4FDD\u5B58\u4E2D" : "\u4FDD\u5B58\u6E05\u5355\u9879" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
+                    setBillDraft({ ...activeItem });
+                    setBillEditing(false);
+                  }, disabled: saveBusy, children: "\u53D6\u6D88" })
+                ] })
+              ] }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", { className: "gcl-block", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-block-note", children: "\u6E05\u5355\u9879\u53EA\u8BA1\u7B97\u5DE5\u7A0B\u91CF\u4E0E\u7EFC\u5408\u5355\u4EF7\u3002\u7BA1\u7406\u8D39\u3001\u5229\u6DA6\u3001\u89C4\u8D39\u548C\u7A0E\u91D1\u5728\u9879\u76EE\u5408\u8BA1\u5C42\u7EDF\u4E00\u53D6\u8D39\u3002" }) })
+            ] })
+          ] })
+        ] }),
+        notice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-notice", role: "status", children: notice }),
+        confirm && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConfirmDialog, { request: confirm, onClose: () => setConfirm(null) })
+      ]
+    }
+  );
+}
+function QuotasWorkspace({ refreshKey, onChanged }) {
+  const { ref, narrow } = useNarrowWorkspace();
+  const [page, setPage] = (0, import_react.useState)({ items: [], total: 0, offset: 0, hasMore: false });
+  const [phase, setPhase] = (0, import_react.useState)("loading");
+  const [detailPhase, setDetailPhase] = (0, import_react.useState)("idle");
+  const [query, setQuery] = (0, import_react.useState)("");
+  const [specialty, setSpecialty] = (0, import_react.useState)("");
+  const [specialties, setSpecialties] = (0, import_react.useState)([]);
+  const [selectedCode, setSelectedCode] = (0, import_react.useState)(null);
+  const [quota, setQuota] = (0, import_react.useState)(null);
+  const [composeData, setComposeData] = (0, import_react.useState)(null);
+  const [usage, setUsage] = (0, import_react.useState)([]);
+  const [draft, setDraft] = (0, import_react.useState)(null);
+  const [editing, setEditing] = (0, import_react.useState)(false);
+  const [detailOpen, setDetailOpen] = (0, import_react.useState)(false);
+  const [error, setError] = (0, import_react.useState)("");
+  const [notice, setNotice] = (0, import_react.useState)("");
+  const [saveBusy, setSaveBusy] = (0, import_react.useState)(false);
+  const [confirm, setConfirm] = (0, import_react.useState)(null);
+  const [sortKey, setSortKey] = (0, import_react.useState)("code");
+  const [sortDir, setSortDir] = (0, import_react.useState)("asc");
+  const flash = (text) => {
+    setNotice(text);
+    window.setTimeout(() => setNotice(""), 3200);
+  };
+  (0, import_react.useEffect)(() => {
+    api("/dicts").then((payload) => {
+      const names = (payload.dicts?.specialty || []).map((item) => item.name).filter(Boolean);
+      setSpecialties(Array.from(new Set(names)));
+    }).catch(() => {
+    });
+  }, [refreshKey]);
+  (0, import_react.useEffect)(() => {
+    let alive = true;
+    setPhase("loading");
+    setError("");
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ keyword: query, specialty, offset: "0" });
+      api(`/quotas?${params}`).then((payload) => {
+        if (!alive) return;
+        setPage(payload.quotas);
+        setPhase("ready");
+        setSelectedCode((current) => payload.quotas.items.some((row) => row.code === current) ? current : payload.quotas.items[0]?.code ?? null);
+      }).catch((reason) => {
+        if (!alive) return;
+        setError(messageOf(reason));
+        setPhase("failed");
+      });
+    }, query.trim() ? 240 : 0);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [query, specialty, refreshKey]);
+  (0, import_react.useEffect)(() => {
+    if (!selectedCode) {
+      setQuota(null);
+      setComposeData(null);
+      setUsage([]);
+      setDraft(null);
+      setDetailPhase("idle");
+      return;
+    }
+    let alive = true;
+    setDetailPhase("loading");
+    setEditing(false);
+    Promise.all([
+      api(`/quota?code=${encodeURIComponent(selectedCode)}`),
+      api(`/quota/usage?code=${encodeURIComponent(selectedCode)}`)
+    ]).then(([quotaPayload, usagePayload]) => {
+      if (!alive) return;
+      setQuota(quotaPayload.quota);
+      setComposeData(quotaPayload.compose);
+      setUsage(usagePayload.usage || []);
+      setDraft(structuredClone(quotaPayload.quota));
+      setDetailPhase("ready");
+    }).catch((reason) => {
+      if (!alive) return;
+      setError(messageOf(reason));
+      setDetailPhase("failed");
+    });
+    return () => {
+      alive = false;
+    };
+  }, [selectedCode, refreshKey]);
+  (0, import_react.useEffect)(() => {
+    if (!detailOpen) return;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setDetailOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [detailOpen]);
+  const reload = (0, import_react.useCallback)(async () => {
+    const params = new URLSearchParams({ keyword: query, specialty, offset: "0" });
+    const payload = await api(`/quotas?${params}`);
+    setPage(payload.quotas);
+    if (selectedCode && payload.quotas.items.some((row) => row.code === selectedCode)) {
+      const [quotaPayload, usagePayload] = await Promise.all([
+        api(`/quota?code=${encodeURIComponent(selectedCode)}`),
+        api(`/quota/usage?code=${encodeURIComponent(selectedCode)}`)
+      ]);
+      setQuota(quotaPayload.quota);
+      setComposeData(quotaPayload.compose);
+      setUsage(usagePayload.usage || []);
+      setDraft(structuredClone(quotaPayload.quota));
+    }
+  }, [query, specialty, selectedCode]);
+  const loadMore = async () => {
+    const params = new URLSearchParams({ keyword: query, specialty, offset: String(page.offset + page.items.length) });
+    try {
+      const payload = await api(`/quotas?${params}`);
+      setPage({ ...payload.quotas, items: [...page.items, ...payload.quotas.items] });
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  };
+  const rows = (0, import_react.useMemo)(() => {
+    const sign = sortDir === "asc" ? 1 : -1;
+    return [...page.items].sort((a, b) => {
+      if (sortKey === "usage") return (finite(a.usageCount) - finite(b.usageCount)) * sign;
+      if (sortKey === "title") return a.title.localeCompare(b.title, "zh-CN") * sign;
+      return a.code.localeCompare(b.code, "zh-CN") * sign;
+    });
+  }, [page.items, sortKey, sortDir]);
+  const activeQuota = quota?.code === selectedCode ? quota : null;
+  const composition = (0, import_react.useMemo)(() => {
+    if (!composeData) return { labor: 0, material: 0, machine: 0, total: 0 };
+    return {
+      labor: finite(composeData.laborFee),
+      material: finite(composeData.materialFee),
+      machine: finite(composeData.machineFee),
+      total: finite(composeData.compositePrice || composeData.subtotal)
+    };
+  }, [composeData]);
+  const openQuota = (row) => {
+    setSelectedCode(row.code);
+    setDetailOpen(true);
+  };
+  const saveQuota = async () => {
+    if (!draft) return;
+    setSaveBusy(true);
+    setError("");
+    try {
+      await api("/quota/save", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          quota: {
+            ...draft,
+            items: (draft.items || []).map((item, index) => ({
+              ...item,
+              quotaCode: draft.code,
+              quantity: finite(item.quantity),
+              lossRate: finite(item.lossRate),
+              sort: index
+            }))
+          }
+        })
+      });
+      setEditing(false);
+      await reload();
+      onChanged();
+      flash(`\u5B9A\u989D ${draft.code} \u5DF2\u4FDD\u5B58`);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setSaveBusy(false);
+    }
+  };
+  const askDelete = () => {
+    if (!activeQuota) return;
+    setConfirm({
+      title: "\u5220\u9664\u4F01\u4E1A\u5B9A\u989D",
+      description: `\u5C06\u5220\u9664 ${activeQuota.code} ${activeQuota.title} \u4EE5\u53CA\u5168\u90E8\u542B\u91CF\u884C\u3002\u4ECD\u88AB\u6E05\u5355\u5F15\u7528\u65F6\u6570\u636E\u5E93\u4F1A\u62D2\u7EDD\u3002`,
+      confirmLabel: "\u5220\u9664\u5B9A\u989D",
+      run: async () => {
+        await api("/quota/delete", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code: activeQuota.code })
+        });
+        await reload();
+        onChanged();
+        flash("\u5B9A\u989D\u5DF2\u5220\u9664");
+      }
+    });
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    "div",
+    {
+      ref,
+      className: `gcl-workspace${narrow ? " is-narrow" : ""}${detailOpen ? " is-detail-open" : ""}`,
+      "data-detail": detailOpen ? "open" : "closed",
+      "data-detail-kind": "quota",
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gcl-rail", "aria-label": "\u5B9A\u989D\u4E13\u4E1A\u5BFC\u822A", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-section-title", children: "\u4E13\u4E1A\u76EE\u5F55" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-count", children: specialties.length })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-scroll", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-group", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-rail-caption", children: "\u4E13\u4E1A" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { className: `gcl-rail-item gcl-context-item${specialty === "" ? " is-active" : ""}`, type: "button", onClick: () => setSpecialty(""), children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-index", children: "00" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-copy", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-title", children: "\u5168\u90E8\u4E13\u4E1A" }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-context-count", children: specialty ? "" : page.total })
+              ] }),
+              specialties.map((name, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { className: `gcl-rail-item gcl-context-item${specialty === name ? " is-active" : ""}`, type: "button", onClick: () => setSpecialty(name), children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-index", children: String(index + 1).padStart(2, "0") }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-copy", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-title", children: name }) }),
+                specialty === name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-context-count", children: page.total })
+              ] }, name))
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-group", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-rail-caption", children: "\u5F53\u524D\u8BFB\u53D6" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-label", children: "\u5F53\u524D\u8303\u56F4" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-value", style: { fontSize: 16 }, children: page.total }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi-sub", children: [
+                  "\u5DF2\u8F7D\u5165 ",
+                  page.items.length,
+                  " \u6761"
+                ] })
+              ] })
+            ] })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-center", "aria-label": "\u5B9A\u989D\u5217\u8868", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-center-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-crumbs", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u4F01\u4E1A\u5B9A\u989D" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronRightOutlineRegular, { size: 11 }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: specialty || "\u5168\u90E8\u4E13\u4E1A" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: "gcl-select gcl-mobile-context", "aria-label": "\u7B5B\u9009\u4E13\u4E1A", value: specialty, onChange: (event) => setSpecialty(event.target.value), children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u5168\u90E8\u4E13\u4E1A" }),
+              specialties.map((name) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: name, children: name }, name))
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              import_dsh_client_ui_primitives.Input,
+              {
+                className: "gcl-searchbox gcl-toolbar-search",
+                "aria-label": "\u641C\u7D22\u5B9A\u989D",
+                placeholder: "\u641C\u7D22\u5B9A\u989D\u7F16\u7801\u3001\u540D\u79F0\u6216\u5DE5\u4F5C\u5185\u5BB9",
+                value: query,
+                onChange: (event) => setQuery(event.target.value),
+                icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 14 })
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-spacer" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-count", children: [
+              "\u663E\u793A ",
+              rows.length,
+              " / ",
+              page.total
+            ] }),
+            activeQuota && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconInfoOutlineRegular, { size: 13 }), onClick: () => setDetailOpen(true), children: "\u67E5\u770B\u8BE6\u60C5" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-table-wrap", children: [
+            phase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 10 }),
+            phase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u5B9A\u989D\u8BFB\u53D6\u5931\u8D25", copy: error, tone: "error", action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => setQuery((value) => `${value} `), children: "\u91CD\u8BD5" }) }),
+            phase === "ready" && rows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u6CA1\u6709\u5339\u914D\u7684\u5B9A\u989D", copy: "\u6362\u4E00\u4E2A\u5173\u952E\u8BCD\uFF0C\u6216\u5207\u56DE\u5168\u90E8\u4E13\u4E1A\u3002" }),
+            phase === "ready" && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "gcl-table quota-table", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("caption", { className: "gcl-sr", children: [
+                "\u4F01\u4E1A\u5B9A\u989D\uFF0C\u5171 ",
+                page.total,
+                " \u6761"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 66 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u7F16\u7801", active: sortKey === "code", dir: sortDir, onSort: () => {
+                  setSortKey("code");
+                  setSortDir(sortKey === "code" && sortDir === "asc" ? "desc" : "asc");
+                } }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 116 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u5B9A\u989D\u540D\u79F0", active: sortKey === "title", dir: sortDir, onSort: () => {
+                  setSortKey("title");
+                  setSortDir(sortKey === "title" && sortDir === "asc" ? "desc" : "asc");
+                } }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 145 }, children: "\u5DE5\u4F5C\u5185\u5BB9" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 54 }, children: "\u4E13\u4E1A" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 62 }, children: "\u5206\u90E8" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 54 }, children: "\u5730\u533A" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 36 }, children: "\u5355\u4F4D" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", style: { width: 38 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u5F15\u7528", active: sortKey === "usage", dir: sortDir, numeric: true, onSort: () => {
+                  setSortKey("usage");
+                  setSortDir(sortKey === "usage" && sortDir === "asc" ? "desc" : "asc");
+                } }) })
+              ] }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                "tr",
+                {
+                  className: `is-clickable${selectedCode === row.code ? " is-active" : ""}`,
+                  tabIndex: 0,
+                  "aria-label": `\u67E5\u770B\u5B9A\u989D ${row.code} ${row.title}`,
+                  onClick: () => openQuota(row),
+                  onKeyDown: (event) => activateRow(event, () => openQuota(row)),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-code", children: row.code }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { title: row.title, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-title-cell", children: row.title }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { title: row.note || row.derivedFrom || "", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-quota-work", children: row.note || row.derivedFrom || "\u672A\u586B\u5199\u5DE5\u4F5C\u5185\u5BB9" }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row.specialty || "-" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row.chapter || "\u672A\u5F52\u5206\u90E8" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row.region || "\u672A\u6807\u6CE8" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row.unit || "-" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: row.usageCount ?? 0 })
+                  ]
+                },
+                row.code
+              )) })
+            ] }),
+            phase === "ready" && page.hasMore && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-load-more", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => void loadMore(), children: "\u52A0\u8F7D\u66F4\u591A\u5B9A\u989D" }) })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gcl-detail", "aria-label": "\u5B9A\u989D\u8BE6\u60C5", hidden: !detailOpen, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "gcl-icon-button", type: "button", "aria-label": "\u5173\u95ED\u8BE6\u60C5", onClick: () => setDetailOpen(false), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconCloseOutlineRegular, { size: 15 }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-section-title", children: "\u5B9A\u989D\u5206\u6790" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-spacer" }),
+            activeQuota && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconEditOutlineRegular, { size: 13 }), onClick: () => setEditing((value) => !value), children: editing ? "\u6536\u8D77\u7F16\u8F91" : "\u7F16\u8F91\u5B9A\u989D" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-scroll", children: [
+            detailPhase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 8 }),
+            detailPhase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u5B9A\u989D\u8BE6\u60C5\u8BFB\u53D6\u5931\u8D25", copy: error, tone: "error" }),
+            detailPhase === "idle" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u9009\u62E9\u4E00\u6761\u5B9A\u989D", copy: "\u67E5\u770B\u542B\u91CF\u884C\u3001\u7EFC\u5408\u5355\u4EF7\u548C\u5F15\u7528\u5B83\u7684\u6E05\u5355\u9879\u3002" }),
+            detailPhase === "ready" && activeQuota && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-body", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-kicker", children: [
+                "QUOTA / ",
+                activeQuota.gcode || activeQuota.code
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { className: "gcl-detail-title", children: activeQuota.title }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-meta-line", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tag", children: activeQuota.code }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeQuota.specialty || "\u4E13\u4E1A\u672A\u6807\u6CE8" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeQuota.chapter || "\u5206\u90E8\u672A\u5F52" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeQuota.region || "\u5730\u533A\u672A\u6807" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeQuota.unit || "\u5355\u4F4D\u672A\u586B" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-actions", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconEditOutlineRegular, { size: 13 }), onClick: () => setEditing((value) => !value), children: editing ? "\u6536\u8D77\u7F16\u8F91" : "\u7F16\u8F91\u5B9A\u989D" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconTrashOutlineRegular, { size: 13 }), onClick: askDelete, children: "\u5220\u9664" })
+              ] }),
+              !editing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-block-head", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u5B9A\u989D\u8BF4\u660E" }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-detail-table-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "gcl-detail-table gcl-quota-info-table", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("caption", { className: "gcl-sr", children: [
+                      activeQuota.code,
+                      " \u5B9A\u989D\u8BF4\u660E"
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("colgroup", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("col", { style: { width: 68 } }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("col", {})
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tbody", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "row", children: "\u5DE5\u4F5C\u5185\u5BB9" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-quota-work", children: activeQuota.note || "\u672A\u586B\u5199\u5DE5\u4F5C\u5185\u5BB9" }) })
+                      ] }),
+                      activeQuota.categoryPath && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "row", children: "\u5206\u7C7B" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: activeQuota.categoryPath })
+                      ] }),
+                      activeQuota.derivedFrom && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { scope: "row", children: "\u501F\u9274\u6765\u6E90" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: activeQuota.derivedFrom })
+                      ] })
+                    ] })
+                  ] }) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-block-head", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u4EBA\u6750\u673A\u6C47\u603B" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-note", children: "\u542B\u91CF \xD7 \u8D44\u6E90\u4EF7" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-detail-table-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "gcl-detail-table gcl-compose-summary-table", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u4EBA\u5DE5\u8D39" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u6750\u6599\u8D39" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u673A\u68B0\u8D39" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u7EFC\u5408\u5355\u4EF7" })
+                    ] }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: currency(composition.labor) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: currency(composition.material) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: currency(composition.machine) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num gcl-detail-total", children: currency(composition.total) })
+                    ] }) })
+                  ] }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fee-bar", "aria-label": "\u5B9A\u989D\u4EBA\u6750\u673A\u6784\u6210", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "labor", style: { width: `${composition.labor / Math.max(composition.total, 1) * 100}%` } }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "material", style: { width: `${composition.material / Math.max(composition.total, 1) * 100}%` } }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "machine", style: { width: `${composition.machine / Math.max(composition.total, 1) * 100}%` } })
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-block-head", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u542B\u91CF\u660E\u7EC6" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-block-note", children: [
+                      activeQuota.items?.length || 0,
+                      " \u884C"
+                    ] })
+                  ] }),
+                  (activeQuota.items || []).length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-block-note", children: "\u6682\u65E0\u542B\u91CF\u884C\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-detail-table-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "gcl-detail-table gcl-quota-items-table", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u884C\u7C7B" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u8D44\u6E90" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u5355\u4F4D" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", children: "\u542B\u91CF" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", children: "\u635F\u8017\u7387" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", children: "\u5355\u4EF7" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", children: "\u91D1\u989D" })
+                    ] }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: (activeQuota.items || []).map((item, index) => {
+                      const line = composeData?.lines?.[index];
+                      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tag neutral", children: item.kind || line?.kind || "-" }) }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { title: `${item.title || line?.title || "-"} / ${item.resourceCode}`, children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-title-cell", children: item.title || line?.title || "-" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-cell-sub", children: item.resourceCode })
+                        ] }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: item.unit || line?.unit || "-" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: quantity(line?.quantity ?? item.quantity) }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: line?.lossRate || item.lossRate ? percent(line?.lossRate ?? item.lossRate) : "-" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(line?.price ?? item.resourcePrice) }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(line?.amount) })
+                      ] }, `${item.resourceCode}:${index}`);
+                    }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tfoot", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { colSpan: 6, children: "\u4EBA\u6750\u673A\u7EFC\u5408\u5355\u4EF7" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num gcl-detail-total", children: currency(composition.total) })
+                    ] }) })
+                  ] }) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-block-head", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u5F15\u7528\u6E05\u5355" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-block-note", children: [
+                      usage.length,
+                      " \u6761"
+                    ] })
+                  ] }),
+                  usage.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-block-note", children: "\u6682\u65E0\u5F15\u7528\u6E05\u5355\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-detail-table-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "gcl-detail-table gcl-quota-usage-table", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u6E05\u5355\u7F16\u7801" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u6E05\u5355\u540D\u79F0" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u9879\u76EE / \u6765\u6E90" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u5355\u4F4D" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", children: "\u5DE5\u7A0B\u91CF" })
+                    ] }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: usage.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-code", children: row.code }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { title: row.title, children: row.title }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row.owner || "-" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row.unit || "-" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: quantity(row.quantity) })
+                    ] }, `${row.code}:${row.id}`)) })
+                  ] }) })
+                ] })
+              ] }) : draft ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", { className: "gcl-block", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form-grid", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field is-full", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5B9A\u989D\u540D\u79F0" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.title, onChange: (event) => setDraft({ ...draft, title: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5355\u4F4D" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.unit, onChange: (event) => setDraft({ ...draft, unit: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u4E13\u4E1A" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.specialty, onChange: (event) => setDraft({ ...draft, specialty: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5206\u90E8" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.chapter, onChange: (event) => setDraft({ ...draft, chapter: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5730\u533A" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.region, onChange: (event) => setDraft({ ...draft, region: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field is-full", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5907\u6CE8" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", { className: "gcl-textarea", value: draft.note || "", onChange: (event) => setDraft({ ...draft, note: event.target.value }) })
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-block-head", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u542B\u91CF\u884C" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-note", children: "\u8C03\u542B\u91CF\u4E0E\u635F\u8017\u7387\uFF0C\u8D44\u6E90\u8EAB\u4EFD\u4FDD\u6301\u4E0D\u53D8" })
+                ] }),
+                (draft.items || []).map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form-grid", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-field-label", children: [
+                      item.resourceCode,
+                      " \u542B\u91CF"
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: item.quantity, onChange: (event) => {
+                      const rows2 = [...draft.items || []];
+                      rows2[index] = { ...rows2[index], quantity: finite(event.target.value) };
+                      setDraft({ ...draft, items: rows2 });
+                    } })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u635F\u8017\u7387" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: item.lossRate || 0, onChange: (event) => {
+                      const rows2 = [...draft.items || []];
+                      rows2[index] = { ...rows2[index], lossRate: finite(event.target.value) };
+                      setDraft({ ...draft, items: rows2 });
+                    } }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-hint", children: "0.05 \u8868\u793A 5%" })
+                  ] })
+                ] }, `${item.resourceCode}:${index}`)),
+                error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-form-error", role: "alert", children: error }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form-actions", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "primary", onClick: () => void saveQuota(), disabled: saveBusy, children: saveBusy ? "\u4FDD\u5B58\u4E2D" : "\u4FDD\u5B58\u5B9A\u989D" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
+                    setDraft(activeQuota ? structuredClone(activeQuota) : null);
+                    setEditing(false);
+                  }, disabled: saveBusy, children: "\u53D6\u6D88" })
+                ] })
+              ] }) }) : null
+            ] })
+          ] })
+        ] }),
+        notice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-notice", role: "status", children: notice }),
+        confirm && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConfirmDialog, { request: confirm, onClose: () => setConfirm(null) })
+      ]
+    }
+  );
+}
+function ResourcesWorkspace({ refreshKey, onChanged }) {
+  const { ref, narrow } = useNarrowWorkspace();
+  const [page, setPage] = (0, import_react.useState)({ items: [], total: 0, offset: 0, hasMore: false });
+  const [phase, setPhase] = (0, import_react.useState)("loading");
+  const [detailPhase, setDetailPhase] = (0, import_react.useState)("idle");
+  const [query, setQuery] = (0, import_react.useState)("");
+  const [kind, setKind] = (0, import_react.useState)("");
+  const [subcategory, setSubcategory] = (0, import_react.useState)("");
+  const [regionFilter, setRegionFilter] = (0, import_react.useState)("");
+  const [periodFilter, setPeriodFilter] = (0, import_react.useState)("");
+  const [specOnly, setSpecOnly] = (0, import_react.useState)(false);
+  const [filterOpen, setFilterOpen] = (0, import_react.useState)(false);
+  const [resourceIndex, setResourceIndex] = (0, import_react.useState)([]);
+  const [indexReady, setIndexReady] = (0, import_react.useState)(false);
+  const [indexRevision, setIndexRevision] = (0, import_react.useState)(0);
+  const [selectedId, setSelectedId] = (0, import_react.useState)(null);
+  const [resource, setResource] = (0, import_react.useState)(null);
+  const [prices, setPrices] = (0, import_react.useState)([]);
+  const [usage, setUsage] = (0, import_react.useState)([]);
+  const [draft, setDraft] = (0, import_react.useState)(null);
+  const [editing, setEditing] = (0, import_react.useState)(false);
+  const [detailOpen, setDetailOpen] = (0, import_react.useState)(false);
+  const [error, setError] = (0, import_react.useState)("");
+  const [notice, setNotice] = (0, import_react.useState)("");
+  const [saveBusy, setSaveBusy] = (0, import_react.useState)(false);
+  const [confirm, setConfirm] = (0, import_react.useState)(null);
+  const [priceDraft, setPriceDraft] = (0, import_react.useState)({ price: "", period: "", region: "", note: "\u9762\u677F\u8C03\u4EF7" });
+  const [sortKey, setSortKey] = (0, import_react.useState)("code");
+  const [sortDir, setSortDir] = (0, import_react.useState)("asc");
+  const filterRef = (0, import_react.useRef)(null);
+  const flash = (text) => {
+    setNotice(text);
+    window.setTimeout(() => setNotice(""), 3200);
+  };
+  (0, import_react.useEffect)(() => {
+    let alive = true;
+    setPhase("loading");
+    setError("");
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ keyword: query, kind, offset: "0" });
+      api(`/resources?${params}`).then((payload) => {
+        if (!alive) return;
+        setPage(payload.resources);
+        setPhase("ready");
+        setSelectedId((current) => payload.resources.items.some((row) => row.id === current) ? current : payload.resources.items[0]?.id ?? null);
+      }).catch((reason) => {
+        if (!alive) return;
+        setError(messageOf(reason));
+        setPhase("failed");
+      });
+    }, query.trim() ? 240 : 0);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [query, kind, refreshKey]);
+  (0, import_react.useEffect)(() => {
+    let alive = true;
+    setIndexReady(false);
+    const loadIndex = async () => {
+      const found = [];
+      let offset = 0;
+      while (alive) {
+        const params = new URLSearchParams({ keyword: "", offset: String(offset) });
+        const payload = await api(`/resources?${params}`);
+        const items = payload.resources.items || [];
+        found.push(...items);
+        if (!payload.resources.hasMore || items.length === 0) break;
+        offset += items.length;
+      }
+      if (alive) {
+        setResourceIndex(found);
+        setIndexReady(true);
+      }
+    };
+    void loadIndex().catch(() => {
+      if (alive) setIndexReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [refreshKey, indexRevision]);
+  (0, import_react.useEffect)(() => {
+    if (!selectedId) {
+      setResource(null);
+      setDetailPhase("idle");
+      return;
+    }
+    let alive = true;
+    setDetailPhase("loading");
+    setEditing(false);
+    api(`/resource?id=${selectedId}`).then(async (payload) => {
+      if (!alive) return;
+      const [priceResult, usageResult] = await Promise.allSettled([
+        api(`/resource/prices?id=${selectedId}`),
+        api(`/resource/usage?code=${encodeURIComponent(payload.resource.code)}`)
+      ]);
+      if (!alive) return;
+      setResource(payload.resource);
+      setDraft(structuredClone(payload.resource));
+      setPrices(priceResult.status === "fulfilled" ? priceResult.value.prices || [] : []);
+      setUsage(usageResult.status === "fulfilled" ? usageResult.value.usage || [] : []);
+      setPriceDraft({
+        price: String(effectivePrice(payload.resource) || ""),
+        period: payload.resource.priceDate || "",
+        region: payload.resource.region || "",
+        note: "\u9762\u677F\u8C03\u4EF7"
+      });
+      setDetailPhase("ready");
+    }).catch((reason) => {
+      if (!alive) return;
+      setError(messageOf(reason));
+      setDetailPhase("failed");
+    });
+    return () => {
+      alive = false;
+    };
+  }, [selectedId, refreshKey]);
+  (0, import_react.useEffect)(() => {
+    if (!detailOpen) return;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setDetailOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [detailOpen]);
+  (0, import_react.useEffect)(() => {
+    if (!filterOpen) return;
+    const closeOnPointer = (event) => {
+      if (!filterRef.current?.contains(event.target)) setFilterOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setFilterOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnPointer);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnPointer);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [filterOpen]);
+  const reload = (0, import_react.useCallback)(async () => {
+    const params = new URLSearchParams({ keyword: query, kind, offset: "0" });
+    const payload = await api(`/resources?${params}`);
+    setPage(payload.resources);
+    if (selectedId) {
+      const detail = await api(`/resource?id=${selectedId}`);
+      setResource(detail.resource);
+      setDraft(structuredClone(detail.resource));
+      const [priceResult, usageResult] = await Promise.allSettled([
+        api(`/resource/prices?id=${selectedId}`),
+        api(`/resource/usage?code=${encodeURIComponent(detail.resource.code)}`)
+      ]);
+      setPrices(priceResult.status === "fulfilled" ? priceResult.value.prices || [] : []);
+      setUsage(usageResult.status === "fulfilled" ? usageResult.value.usage || [] : []);
+    }
+    setIndexRevision((value) => value + 1);
+  }, [query, kind, selectedId]);
+  const loadMore = async () => {
+    try {
+      const params = new URLSearchParams({ keyword: query, kind, offset: String(page.offset + page.items.length) });
+      const payload = await api(`/resources?${params}`);
+      setPage({ ...payload.resources, items: [...page.items, ...payload.resources.items] });
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  };
+  const indexedFilterActive = subcategory !== "" || regionFilter !== "" || periodFilter !== "" || specOnly;
+  const rows = (0, import_react.useMemo)(() => {
+    const categorySource = resourceIndex.length > 0 ? resourceIndex : page.items;
+    const source = indexedFilterActive ? categorySource.filter((row) => (!kind || row.kind === kind) && (!subcategory || resourceCategoryKey(row.categoryPath) === subcategory) && (!regionFilter || row.region === regionFilter) && (!periodFilter || row.priceDate === periodFilter) && (!specOnly || Boolean(row.spec?.trim())) && matchesResourceQuery(row, query)) : page.items;
+    const sign = sortDir === "asc" ? 1 : -1;
+    return [...source].sort((a, b) => {
+      if (sortKey === "price") return (effectivePrice(a) - effectivePrice(b)) * sign;
+      if (sortKey === "title") return a.title.localeCompare(b.title, "zh-CN") * sign;
+      return a.code.localeCompare(b.code, "zh-CN") * sign;
+    });
+  }, [page.items, resourceIndex, indexedFilterActive, subcategory, kind, regionFilter, periodFilter, specOnly, query, sortKey, sortDir]);
+  const kinds = (0, import_react.useMemo)(() => {
+    const order = ["\u4EBA\u5DE5", "\u6750\u6599", "\u673A\u68B0", "\u5916\u59D4"];
+    const source = resourceIndex.length > 0 ? resourceIndex : page.items;
+    const found = Array.from(new Set(source.map((row) => row.kind).filter(Boolean)));
+    return [
+      ...order,
+      ...found.filter((name) => !order.includes(name)).sort((a, b) => a.localeCompare(b, "zh-CN"))
+    ];
+  }, [page.items, resourceIndex]);
+  const kindCounts = (0, import_react.useMemo)(() => {
+    const counts = /* @__PURE__ */ new Map();
+    const source = resourceIndex.length > 0 ? resourceIndex : page.items;
+    for (const row of source) {
+      if (!row.kind) continue;
+      counts.set(row.kind, (counts.get(row.kind) || 0) + 1);
+    }
+    return counts;
+  }, [page.items, resourceIndex]);
+  const subcategories = (0, import_react.useMemo)(() => {
+    if (!kind) return [];
+    const source = resourceIndex.length > 0 ? resourceIndex : page.items;
+    const counts = /* @__PURE__ */ new Map();
+    for (const row of source) {
+      if (row.kind !== kind) continue;
+      const key = resourceCategoryKey(row.categoryPath);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return Array.from(counts, ([key, count]) => ({
+      key,
+      count,
+      label: resourceCategoryLabel(key)
+    })).sort((a, b) => {
+      if (a.key === EMPTY_RESOURCE_CATEGORY) return 1;
+      if (b.key === EMPTY_RESOURCE_CATEGORY) return -1;
+      return a.label.localeCompare(b.label, "zh-CN");
+    });
+  }, [kind, page.items, resourceIndex]);
+  const regionOptions = (0, import_react.useMemo)(() => {
+    const source = resourceIndex.length > 0 ? resourceIndex : page.items;
+    return Array.from(new Set(source.map((row) => row.region).filter(Boolean))).sort((a, b) => a.localeCompare(b, "zh-CN"));
+  }, [page.items, resourceIndex]);
+  const periodOptions = (0, import_react.useMemo)(() => {
+    const source = resourceIndex.length > 0 ? resourceIndex : page.items;
+    return Array.from(new Set(source.map((row) => row.priceDate).filter(Boolean))).sort((a, b) => b.localeCompare(a, "zh-CN"));
+  }, [page.items, resourceIndex]);
+  const activeFilterCount = [kind, subcategory, regionFilter, periodFilter, specOnly].filter(Boolean).length;
+  const resetFilters = () => {
+    setKind("");
+    setSubcategory("");
+    setRegionFilter("");
+    setPeriodFilter("");
+    setSpecOnly(false);
+  };
+  const openResource = (row) => {
+    setSelectedId(row.id);
+    setDetailOpen(true);
+  };
+  const saveResource = async () => {
+    if (!draft) return;
+    setSaveBusy(true);
+    setError("");
+    try {
+      await api("/resource/save", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ resource: draft })
+      });
+      setEditing(false);
+      await reload();
+      onChanged();
+      flash(`\u5DE5\u6599\u673A ${draft.code} \u5DF2\u4FDD\u5B58`);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setSaveBusy(false);
+    }
+  };
+  const savePrice = async () => {
+    if (!resource || !finite(priceDraft.price)) return;
+    setSaveBusy(true);
+    setError("");
+    try {
+      await api("/resource/price", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          resource_id: resource.id,
+          price: finite(priceDraft.price),
+          period: priceDraft.period,
+          region: priceDraft.region,
+          note: priceDraft.note
+        })
+      });
+      await reload();
+      onChanged();
+      flash(`\u5DF2\u5199\u5165 ${resource.code} \u7684\u8C03\u4EF7\u8BB0\u5F55`);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setSaveBusy(false);
+    }
+  };
+  const askDelete = () => {
+    if (!resource) return;
+    setConfirm({
+      title: "\u5220\u9664\u5DE5\u6599\u673A",
+      description: `\u5C06\u5220\u9664 ${resource.code} ${resource.title}\u3002\u4ECD\u88AB\u5B9A\u989D\u542B\u91CF\u884C\u5F15\u7528\u65F6\u6570\u636E\u5E93\u4F1A\u62D2\u7EDD\u3002`,
+      confirmLabel: "\u5220\u9664\u5DE5\u6599\u673A",
+      run: async () => {
+        await api("/resource/delete", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: resource.id })
+        });
+        await reload();
+        onChanged();
+        flash("\u5DE5\u6599\u673A\u5DF2\u5220\u9664");
+      }
+    });
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    "div",
+    {
+      ref,
+      className: `gcl-workspace${narrow ? " is-narrow" : ""}${detailOpen ? " is-detail-open" : ""}`,
+      "data-detail": detailOpen ? "open" : "closed",
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gcl-rail", "aria-label": "\u5DE5\u6599\u673A\u7C7B\u522B\u5BFC\u822A", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-section-title", children: "\u8D44\u6E90\u7C7B\u522B" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-count", children: page.total })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-scroll", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-rail-caption", children: "\u4E3B\u7C7B\u522B" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { className: `gcl-rail-item gcl-context-item${kind === "" ? " is-active" : ""}`, type: "button", onClick: () => {
+              setKind("");
+              setSubcategory("");
+            }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-index", children: "00" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-copy", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-title", children: "\u5168\u90E8\u5DE5\u6599\u673A" }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-context-count", children: resourceIndex.length || page.total })
+            ] }),
+            kinds.map((name, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { className: `gcl-rail-item gcl-context-item${kind === name ? " is-active" : ""}`, type: "button", onClick: () => {
+              setKind(name);
+              setSubcategory("");
+            }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-index", children: String(index + 1).padStart(2, "0") }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-copy", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-title", children: name }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-context-count", children: kindCounts.get(name) || (kind === name ? page.total : "") })
+            ] }, name)),
+            kind ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-group gcl-subcategory-group", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "gcl-rail-caption", children: [
+                "\u7EC6\u5206\u7C7B \xB7 ",
+                kind
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { className: `gcl-rail-item gcl-context-item gcl-subcategory-item${subcategory === "" ? " is-active" : ""}`, type: "button", onClick: () => setSubcategory(""), children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-index", children: "00" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-copy", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-rail-title", children: [
+                  "\u5168\u90E8",
+                  kind
+                ] }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-context-count", children: kindCounts.get(kind) || page.total })
+              ] }),
+              subcategories.map((category, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                "button",
+                {
+                  className: `gcl-rail-item gcl-context-item gcl-subcategory-item${subcategory === category.key ? " is-active" : ""}`,
+                  type: "button",
+                  title: category.key === EMPTY_RESOURCE_CATEGORY ? "\u672A\u5206\u7C7B" : category.key,
+                  onClick: () => setSubcategory(category.key),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-index", children: String(index + 1).padStart(2, "0") }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-copy", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-title", children: category.label }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-context-count", children: category.count })
+                  ]
+                },
+                category.key
+              )),
+              !indexReady && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-rail-caption", children: "\u7EC6\u5206\u8BFB\u53D6\u4E2D" })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-rail-hint", children: "\u9009\u62E9\u4E3B\u7C7B\u522B\u540E\uFF0C\u53EF\u7EE7\u7EED\u6309\u7EC6\u5206\u7C7B\u578B\u7B5B\u9009" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-group", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-rail-caption", children: "\u4EF7\u683C\u53E3\u5F84" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-label", children: "\u6838\u7B97\u53D6\u7528\u4EF7" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-value", style: { fontSize: 14 }, children: "\u73B0\u884C\u4EF7\u4F18\u5148" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-sub", children: "\u7F3A\u4EF7\u65F6\u56DE\u9000\u57FA\u51C6\u4EF7" })
+              ] })
+            ] })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-center", "aria-label": "\u5DE5\u6599\u673A\u5217\u8868", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-center-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-crumbs", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5DE5\u6599\u673A" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronRightOutlineRegular, { size: 11 }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: kind || "\u5168\u90E8\u7C7B\u522B" }),
+              subcategory && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronRightOutlineRegular, { size: 11 }),
+              subcategory && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: resourceCategoryLabel(subcategory) })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: "gcl-select gcl-mobile-context", "aria-label": "\u7B5B\u9009\u4E3B\u7C7B\u522B", value: kind, onChange: (event) => {
+              setKind(event.target.value);
+              setSubcategory("");
+            }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u5168\u90E8\u7C7B\u522B" }),
+              kinds.map((name) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: name, children: name }, name))
+            ] }),
+            kind && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { className: "gcl-select gcl-mobile-context gcl-subcategory-select", "aria-label": "\u7B5B\u9009\u7EC6\u5206\u7C7B", value: subcategory, onChange: (event) => setSubcategory(event.target.value), children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: "", children: [
+                "\u5168\u90E8",
+                kind
+              ] }),
+              subcategories.map((category) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: category.key, children: category.label }, category.key))
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              import_dsh_client_ui_primitives.Input,
+              {
+                className: "gcl-searchbox gcl-toolbar-search",
+                "aria-label": "\u641C\u7D22\u5DE5\u6599\u673A",
+                placeholder: "\u641C\u7D22\u7F16\u7801\u3001\u540D\u79F0\u3001\u89C4\u683C\u3001\u5730\u533A",
+                value: query,
+                onChange: (event) => setQuery(event.target.value),
+                icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 14 })
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-filter-wrap", ref: filterRef, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  className: `gcl-filter-trigger${filterOpen ? " is-open" : ""}${activeFilterCount ? " has-active" : ""}`,
+                  "aria-haspopup": "dialog",
+                  "aria-expanded": filterOpen,
+                  onClick: () => setFilterOpen((value) => !value),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7B5B\u9009" }),
+                    activeFilterCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-filter-count", children: activeFilterCount }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronDownOutlineRegular, { size: 12 })
+                  ]
+                }
+              ),
+              filterOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-filter-popover", role: "dialog", "aria-label": "\u7B5B\u9009\u5DE5\u6599\u673A", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-filter-head", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7B5B\u9009\u5DE5\u6599\u673A" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gcl-icon-button", "aria-label": "\u5173\u95ED\u7B5B\u9009", onClick: () => setFilterOpen(false), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconCloseOutlineRegular, { size: 14 }) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-filter-grid", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-filter-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u4E3B\u7C7B\u522B" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: kind, onChange: (event) => {
+                      setKind(event.target.value);
+                      setSubcategory("");
+                    }, children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u5168\u90E8\u7C7B\u522B" }),
+                      kinds.map((name) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: name, children: name }, name))
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-filter-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7EC6\u5206\u5206\u7C7B" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: subcategory, disabled: !kind, onChange: (event) => setSubcategory(event.target.value), children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: kind ? `\u5168\u90E8${kind}` : "\u5148\u9009\u62E9\u4E3B\u7C7B\u522B" }),
+                      subcategories.map((category) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: category.key, children: category.label }, category.key))
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-filter-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5730\u533A" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: regionFilter, onChange: (event) => setRegionFilter(event.target.value), children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u5168\u90E8\u5730\u533A" }),
+                      regionOptions.map((name) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: name, children: name }, name))
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-filter-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u4EF7\u683C\u671F" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: periodFilter, onChange: (event) => setPeriodFilter(event.target.value), children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u5168\u90E8\u4EF7\u683C\u671F" }),
+                      periodOptions.map((name) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: name, children: name }, name))
+                    ] })
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-filter-check", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { type: "checkbox", checked: specOnly, onChange: (event) => setSpecOnly(event.target.checked) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u4EC5\u770B\u5DF2\u586B\u89C4\u683C" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-filter-actions", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeFilterCount ? `\u5DF2\u542F\u7528 ${activeFilterCount} \u9879` : "\u672A\u542F\u7528\u7B5B\u9009" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-spacer" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gcl-filter-reset", disabled: !activeFilterCount, onClick: resetFilters, children: "\u91CD\u7F6E" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gcl-filter-done", onClick: () => setFilterOpen(false), children: "\u5B8C\u6210" })
+                ] })
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-spacer" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-count", children: [
+              "\u663E\u793A ",
+              rows.length,
+              " / ",
+              indexedFilterActive ? rows.length : page.total
+            ] }),
+            resource && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconInfoOutlineRegular, { size: 13 }), onClick: () => setDetailOpen(true), children: "\u67E5\u770B\u8BE6\u60C5" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-table-wrap", children: [
+            (phase === "loading" || indexedFilterActive && !indexReady) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 10 }),
+            phase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u5DE5\u6599\u673A\u8BFB\u53D6\u5931\u8D25", copy: error, tone: "error" }),
+            phase === "ready" && (!indexedFilterActive || indexReady) && rows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u6CA1\u6709\u5339\u914D\u7684\u5DE5\u6599\u673A", copy: "\u6362\u4E00\u4E2A\u5173\u952E\u8BCD\uFF0C\u6216\u8C03\u6574\u7B5B\u9009\u6761\u4EF6\u3002" }),
+            phase === "ready" && (!indexedFilterActive || indexReady) && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "gcl-table resource-table", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("caption", { className: "gcl-sr", children: subcategory ? `${resourceCategoryLabel(subcategory)}\uFF0C\u5171 ${rows.length} \u6761` : `\u5DE5\u6599\u673A\uFF0C\u5171 ${page.total} \u6761` }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 106 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u7F16\u7801", active: sortKey === "code", dir: sortDir, onSort: () => {
+                  setSortKey("code");
+                  setSortDir(sortKey === "code" && sortDir === "asc" ? "desc" : "asc");
+                } }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 168 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u540D\u79F0", active: sortKey === "title", dir: sortDir, onSort: () => {
+                  setSortKey("title");
+                  setSortDir(sortKey === "title" && sortDir === "asc" ? "desc" : "asc");
+                } }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u89C4\u683C" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 64 }, children: "\u7C7B\u522B" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 54 }, children: "\u5355\u4F4D" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", style: { width: 92 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u6838\u7B97\u4EF7", active: sortKey === "price", dir: sortDir, numeric: true, onSort: () => {
+                  setSortKey("price");
+                  setSortDir(sortKey === "price" && sortDir === "asc" ? "desc" : "asc");
+                } }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 82 }, children: "\u5730\u533A" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 76 }, children: "\u4EF7\u683C\u671F" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 126 }, children: "\u7EC6\u5206\u5206\u7C7B" })
+              ] }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                "tr",
+                {
+                  className: `is-clickable${selectedId === row.id ? " is-active" : ""}`,
+                  tabIndex: 0,
+                  "aria-label": `\u67E5\u770B\u5DE5\u6599\u673A ${row.code} ${row.title}`,
+                  onClick: () => openResource(row),
+                  onKeyDown: (event) => activateRow(event, () => openResource(row)),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-code", children: row.code }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-title-cell", title: row.title, children: row.title }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { title: row.spec || "\u672A\u586B\u5199\u89C4\u683C", children: row.spec || "-" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `gcl-tag${row.kind === "\u4EBA\u5DE5" || row.kind === "\u6750\u6599" || row.kind === "\u673A\u68B0" ? "" : " neutral"}`, children: row.kind || "\u672A\u5206\u7C7B" }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row.unit || "-" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(effectivePrice(row)) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row.region || "\u672A\u6807\u6CE8" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row.priceDate || "\u672A\u6807\u6CE8" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { title: row.categoryPath || "\u672A\u5206\u7C7B", children: resourceCategoryLeaf(row.categoryPath) })
+                  ]
+                },
+                row.id
+              )) })
+            ] }),
+            phase === "ready" && page.hasMore && !indexedFilterActive && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-load-more", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => void loadMore(), children: "\u52A0\u8F7D\u66F4\u591A\u5DE5\u6599\u673A" }) })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gcl-detail", "aria-label": "\u5DE5\u6599\u673A\u8BE6\u60C5", hidden: !detailOpen, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { className: "gcl-icon-button", type: "button", "aria-label": "\u5173\u95ED\u8BE6\u60C5", onClick: () => setDetailOpen(false), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconCloseOutlineRegular, { size: 15 }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-section-title", children: "\u4EF7\u683C\u6863\u6848" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-spacer" }),
+            resource && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconEditOutlineRegular, { size: 13 }), onClick: () => setEditing((value) => !value), children: editing ? "\u6536\u8D77\u7F16\u8F91" : "\u7F16\u8F91\u8D44\u6599" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-scroll", children: [
+            detailPhase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 8 }),
+            detailPhase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u5DE5\u6599\u673A\u8BE6\u60C5\u8BFB\u53D6\u5931\u8D25", copy: error, tone: "error" }),
+            detailPhase === "idle" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u9009\u62E9\u4E00\u6761\u5DE5\u6599\u673A", copy: "\u67E5\u770B\u6838\u7B97\u4EF7\u3001\u5404\u671F\u4EF7\u683C\u548C\u5F15\u7528\u5B83\u7684\u5B9A\u989D\u3002" }),
+            detailPhase === "ready" && resource && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-body", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-kicker", children: [
+                "RESOURCE / ",
+                resource.gcode || resource.code
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { className: "gcl-detail-title", children: resource.title }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-meta-line", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tag", children: resource.kind }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-code", children: resource.code }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: resource.region || "\u5730\u533A\u672A\u6807" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: resource.priceDate || "\u671F\u6570\u672A\u6807" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-detail-actions", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconEditOutlineRegular, { size: 13 }), onClick: () => setEditing((value) => !value), children: editing ? "\u6536\u8D77\u7F16\u8F91" : "\u7F16\u8F91\u8D44\u6599" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconTrashOutlineRegular, { size: 13 }), onClick: askDelete, children: "\u5220\u9664" })
+              ] }),
+              !editing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi-grid", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi is-wide", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-label", children: "\u6838\u7B97\u53D6\u7528\u4EF7" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-value", children: currency(effectivePrice(resource)) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi-sub", children: [
+                        "\u6BCF ",
+                        resource.unit || "\u5355\u4F4D",
+                        " / \u73B0\u884C\u4EF7\u4F18\u5148\uFF0C\u7F3A\u4EF7\u56DE\u9000\u57FA\u51C6\u4EF7"
+                      ] })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-label", children: "\u73B0\u884C\u4EF7" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-value", children: money(resource.currentPrice) })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-label", children: "\u57FA\u51C6\u4EF7" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-value", children: money(resource.basePrice) })
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", { className: "gcl-facts", style: { marginTop: 10 }, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u89C4\u683C" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: resource.spec || "\u672A\u586B\u5199" })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u5206\u7C7B" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { title: resource.categoryPath, children: resource.categoryPath || "\u672A\u5206\u7C7B" })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u4EF7\u683C\u53E3\u5F84" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: resource.priceType || "\u672A\u6807\u6CE8" })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u6709\u6548\u671F" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: resource.validUntil || "\u672A\u6807\u6CE8" })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u6765\u6E90" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { title: resource.source, children: resource.source || "\u672A\u8BB0\u5F55" })
+                    ] })
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-block-head", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u9762\u677F\u8C03\u4EF7" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-note", children: "\u5199\u5165\u4EF7\u683C\u4E8B\u5B9E\u4E0E\u8BC1\u636E\u5361" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form-grid", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u65B0\u4EF7\u683C\uFF08\u5143\uFF09" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: priceDraft.price, onChange: (event) => setPriceDraft({ ...priceDraft, price: event.target.value }) })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u4EF7\u683C\u671F" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", placeholder: "YYYY-MM", value: priceDraft.period, onChange: (event) => setPriceDraft({ ...priceDraft, period: event.target.value }) })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5730\u533A" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: priceDraft.region, onChange: (event) => setPriceDraft({ ...priceDraft, region: event.target.value }) })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u8BF4\u660E" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: priceDraft.note, onChange: (event) => setPriceDraft({ ...priceDraft, note: event.target.value }) })
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-form-actions", style: { marginTop: 8 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "primary", onClick: () => void savePrice(), disabled: saveBusy || !finite(priceDraft.price), children: saveBusy ? "\u5199\u5165\u4E2D" : "\u5199\u5165\u8C03\u4EF7" }) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-block-head", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u5404\u671F\u4EF7\u683C" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-block-note", children: [
+                      prices.length,
+                      " \u6761"
+                    ] })
+                  ] }),
+                  prices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-block-note", children: "\u6682\u65E0\u4EF7\u683C\u5386\u53F2\uFF0C\u5F53\u524D\u4EF7\u683C\u6765\u81EA\u521D\u59CB\u5F55\u5165\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "gcl-mini-table", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u671F / \u5730\u533A" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u53E3\u5F84" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u4EF7\u683C" })
+                    ] }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: [...prices].sort((a, b) => b.period.localeCompare(a.period)).map((fact) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: fact.period || "\u672A\u8BB0\u671F" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-cell-sub", children: [
+                          fact.region || "\u672A\u8BB0\u5730\u533A",
+                          " / ",
+                          fact.source || "\u672A\u8BB0\u6765\u6E90"
+                        ] })
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: fact.priceType || "\u5230\u573A\u4EF7" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-num", children: money(fact.price) })
+                    ] }, fact.id)) })
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-block", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-block-head", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-block-title", children: "\u88AB\u5B9A\u989D\u5F15\u7528" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-block-note", children: [
+                      usage.length,
+                      " \u6761\u542B\u91CF\u884C"
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsageList, { rows: usage })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", { className: "gcl-block", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", { className: "gcl-facts", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u4F9B\u5E94\u5546" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: resource.supplier || "\u672A\u8BB0\u5F55" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u635F\u8017\u7387" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: resource.lossRate ? percent(resource.lossRate) : "\u65E0" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-fact", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u5907\u6CE8" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { title: resource.note, children: resource.note || "\u65E0" })
+                  ] })
+                ] }) })
+              ] }) : draft ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", { className: "gcl-block", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form-grid", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field is-full", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u540D\u79F0" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.title, onChange: (event) => setDraft({ ...draft, title: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u7C7B\u522B" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.kind, onChange: (event) => setDraft({ ...draft, kind: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5355\u4F4D" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.unit, onChange: (event) => setDraft({ ...draft, unit: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field is-full", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u89C4\u683C" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.spec, onChange: (event) => setDraft({ ...draft, spec: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u57FA\u51C6\u4EF7" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: draft.basePrice, onChange: (event) => setDraft({ ...draft, basePrice: finite(event.target.value) }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u73B0\u884C\u4EF7" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: draft.currentPrice, onChange: (event) => setDraft({ ...draft, currentPrice: finite(event.target.value) }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5730\u533A" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.region, onChange: (event) => setDraft({ ...draft, region: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u4EF7\u683C\u671F" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", placeholder: "YYYY-MM", value: draft.priceDate, onChange: (event) => setDraft({ ...draft, priceDate: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u4EF7\u683C\u53E3\u5F84" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.priceType, onChange: (event) => setDraft({ ...draft, priceType: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u635F\u8017\u7387" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", inputMode: "decimal", value: draft.lossRate, onChange: (event) => setDraft({ ...draft, lossRate: finite(event.target.value) }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field is-full", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5206\u7C7B\u8DEF\u5F84" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { className: "gcl-input", value: draft.categoryPath, onChange: (event) => setDraft({ ...draft, categoryPath: event.target.value }) })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gcl-field is-full", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-field-label", children: "\u5907\u6CE8" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", { className: "gcl-textarea", value: draft.note, onChange: (event) => setDraft({ ...draft, note: event.target.value }) })
+                  ] })
+                ] }),
+                error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-form-error", role: "alert", children: error }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-form-actions", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "primary", onClick: () => void saveResource(), disabled: saveBusy, children: saveBusy ? "\u4FDD\u5B58\u4E2D" : "\u4FDD\u5B58\u5DE5\u6599\u673A" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
+                    setDraft(resource ? structuredClone(resource) : null);
+                    setEditing(false);
+                  }, disabled: saveBusy, children: "\u53D6\u6D88" })
+                ] })
+              ] }) }) : null
+            ] })
+          ] })
+        ] }),
+        notice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-notice", role: "status", children: notice }),
+        confirm && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConfirmDialog, { request: confirm, onClose: () => setConfirm(null) })
+      ]
+    }
+  );
+}
+function LogsWorkspace({ refreshKey }) {
+  const [entries, setEntries] = (0, import_react.useState)([]);
+  const [phase, setPhase] = (0, import_react.useState)("loading");
+  const [tool, setTool] = (0, import_react.useState)("");
+  const [transport, setTransport] = (0, import_react.useState)("");
+  const [error, setError] = (0, import_react.useState)("");
+  const [sortDir, setSortDir] = (0, import_react.useState)("desc");
+  const load = (0, import_react.useCallback)(async () => {
+    setPhase("loading");
+    setError("");
+    try {
+      const params = new URLSearchParams({ limit: "300", tool, transport });
+      const payload = await api(`/logs?${params}`);
+      setEntries(payload.entries || []);
+      setPhase("ready");
+    } catch (reason) {
+      setError(messageOf(reason));
+      setPhase("failed");
+    }
+  }, [tool, transport]);
+  (0, import_react.useEffect)(() => {
+    const timer = window.setTimeout(() => void load(), tool.trim() ? 220 : 0);
+    return () => window.clearTimeout(timer);
+  }, [load, refreshKey, tool]);
+  const rows = (0, import_react.useMemo)(() => {
+    const sign = sortDir === "asc" ? 1 : -1;
+    return [...entries].sort((a, b) => a.ts.localeCompare(b.ts) * sign);
+  }, [entries, sortDir]);
+  const failures = entries.filter((entry) => !entry.ok).length;
+  const average = entries.length ? Math.round(entries.reduce((sum, entry) => sum + finite(entry.durMs), 0) / entries.length) : 0;
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-workspace", style: { gridTemplateColumns: "210px minmax(0, 1fr)" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gcl-rail", "aria-label": "\u65E5\u5FD7\u7B5B\u9009", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-section-title", children: "\u65E5\u5FD7\u7B5B\u9009" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-count", children: entries.length })
       ] }),
-      (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 6 }, children: [
-        (0, import_jsx_runtime.jsx)(Btn, { onClick: save, children: "\u4FDD\u5B58" }),
-        (0, import_jsx_runtime.jsx)(Btn, { onClick: del, children: "\u5220\u9664" }),
-        (0, import_jsx_runtime.jsx)(Btn, { onClick: () => setForm(null), children: "\u5173\u95ED" })
-      ] }),
-      (0, import_jsx_runtime.jsxs)("div", { style: { borderTop: "1px solid var(--dsw-alias-border-l2)", paddingTop: 6, display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: 8, alignItems: "end" }, children: [
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u8C03\u4EF7\u65B0\u4EF7\uFF08\u5143\uFF09", value: price.price, onChange: (v) => setPrice({ ...price, price: v }), type: "number" }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u671F\uFF08YYYY-MM\uFF09", value: price.period, onChange: (v) => setPrice({ ...price, period: v }) }),
-        (0, import_jsx_runtime.jsx)(Field, { label: "\u5730\u533A", value: price.region, onChange: (v) => setPrice({ ...price, region: v }) }),
-        (0, import_jsx_runtime.jsx)(Btn, { onClick: doPrice, children: "\u8C03\u4EF7\uFF08\u5199\u5386\u53F2\uFF09" })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-scroll", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-rail-caption", children: "\u6765\u6E90" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { className: `gcl-rail-item gcl-context-item${transport === "" ? " is-active" : ""}`, type: "button", onClick: () => setTransport(""), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-index", children: "00" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-copy", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-title", children: "\u5168\u90E8\u6765\u6E90" }) })
+        ] }),
+        ["http", "mcp"].map((name, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { className: `gcl-rail-item gcl-context-item${transport === name ? " is-active" : ""}`, type: "button", onClick: () => setTransport(name), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-index", children: String(index + 1).padStart(2, "0") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-copy", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-rail-title", children: name.toUpperCase() }) })
+        ] }, name)),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-rail-group", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gcl-rail-caption", children: "\u672C\u6B21\u7A97\u53E3" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-label", children: "\u5931\u8D25\u8C03\u7528" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-kpi-value", style: { color: failures ? "var(--gcl-danger)" : void 0 }, children: failures }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-kpi-sub", children: [
+              "\u5E73\u5747 ",
+              average,
+              " ms"
+            ] })
+          ] })
+        ] })
       ] })
     ] }),
-    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gcl-center", "aria-label": "\u8FD0\u7EF4\u65E5\u5FD7", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-center-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-crumbs", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8FD0\u7EF4\u65E5\u5FD7" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconChevronRightOutlineRegular, { size: 11 }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: transport || "\u5168\u90E8\u6765\u6E90" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          import_dsh_client_ui_primitives.Input,
+          {
+            className: "gcl-searchbox gcl-toolbar-search",
+            "aria-label": "\u6309\u5DE5\u5177\u8FC7\u6EE4\u65E5\u5FD7",
+            placeholder: "\u6309\u5DE5\u5177\u8FC7\u6EE4\uFF0C\u5982 cost_project \u6216 GET /api/projects",
+            value: tool,
+            onChange: (event) => setTool(event.target.value),
+            icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 14 })
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-spacer" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-count", children: [
+          entries.length,
+          " \u6761 / \u5931\u8D25 ",
+          failures
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 13 }), onClick: () => void load(), children: "\u5237\u65B0" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-table-wrap", children: [
+        phase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { rows: 12 }),
+        phase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u65E5\u5FD7\u8BFB\u53D6\u5931\u8D25", copy: error, tone: "error", action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => void load(), children: "\u91CD\u8BD5" }) }),
+        phase === "ready" && rows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatePanel, { title: "\u6682\u65E0\u8C03\u7528\u8BB0\u5F55", copy: "\u6267\u884C\u9020\u4EF7\u5DE5\u5177\u6216\u9762\u677F\u64CD\u4F5C\u540E\uFF0C\u518D\u56DE\u5230\u8FD9\u91CC\u67E5\u770B\u3002" }),
+        phase === "ready" && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { className: "gcl-table log-table", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("caption", { className: "gcl-sr", children: "\u9020\u4EF7\u5E93\u8FD0\u7EF4\u65E5\u5FD7" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 64 }, children: "\u72B6\u6001" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 138 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SortHead, { label: "\u65F6\u95F4", active: true, dir: sortDir, onSort: () => setSortDir(sortDir === "asc" ? "desc" : "asc") }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 74 }, children: "\u6765\u6E90" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { children: "\u5DE5\u5177 / \u52A8\u4F5C" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { className: "gcl-num", style: { width: 80 }, children: "\u8017\u65F6" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { width: 180 }, children: "\u9519\u8BEF" })
+          ] }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((entry, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `gcl-tag ${entry.ok ? "ok" : "warn"}`, title: entry.ok ? "\u6210\u529F" : "\u5931\u8D25", children: entry.ok ? "\u6210\u529F" : "\u5931\u8D25" }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "gcl-code", children: entry.ts.slice(0, 19).replace("T", " ") }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: entry.transport?.toUpperCase() || "-" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-title-cell", children: entry.tool }),
+              entry.action && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-cell-sub", children: entry.action })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { className: "gcl-num", children: [
+              entry.durMs,
+              " ms"
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { title: entry.err, children: entry.err || "-" })
+          ] }, `${entry.ts}:${entry.tool}:${index}`)) })
+        ] })
+      ] })
+    ] })
   ] });
 }
-function LogTab() {
-  const [entries, setEntries] = (0, import_react.useState)([]);
-  const [tool, setTool] = (0, import_react.useState)("");
-  const [err, setErr] = (0, import_react.useState)("");
-  const load = (t) => api("/logs?limit=150&tool=" + encodeURIComponent(t ?? tool ?? "")).then((j) => {
-    setEntries(j.entries || []);
-    setErr("");
-  }).catch((e) => setErr(String(e)));
+function RailIcon() {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconDatabaseOutlineRegular, { size: 18 });
+}
+function CostLaunch() {
+  const launched = (0, import_react.useRef)(false);
   (0, import_react.useEffect)(() => {
-    load("");
+    if (launched.current) return;
+    launched.current = true;
+    startCostConversation();
   }, []);
-  return (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-    (0, import_jsx_runtime.jsxs)("div", { style: rowLine, children: [
-      (0, import_jsx_runtime.jsx)("input", { style: input, placeholder: "\u6309\u5DE5\u5177\u8FC7\u6EE4\uFF08\u5982 cost_project / GET /api/projects\uFF0C\u7A7A=\u5168\u90E8\uFF09", value: tool, onChange: (e) => setTool(e.target.value), onKeyDown: (e) => {
-        if (e.key === "Enter") load();
-      } }),
-      (0, import_jsx_runtime.jsx)(Btn, { onClick: () => load(), children: "\u67E5" }),
-      (0, import_jsx_runtime.jsx)(Btn, { onClick: () => load(""), children: "\u5168\u90E8" })
-    ] }),
-    (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 2, maxHeight: 420, overflowY: "auto", fontSize: 11, fontFamily: "monospace" }, children: entries.map((e, i) => (0, import_jsx_runtime.jsxs)("div", { style: { ...rowLine, borderTop: "1px solid var(--dsw-alias-border-l2)", paddingTop: 2 }, children: [
-      (0, import_jsx_runtime.jsx)("span", { style: { flex: "none", color: "var(--dsw-alias-label-tertiary)" }, children: e.ts.slice(5, 22) }),
-      (0, import_jsx_runtime.jsx)("span", { style: { flex: "none", width: 34, color: e.ok ? "var(--dsw-alias-label-tertiary)" : "var(--dsw-state-danger)" }, children: e.ok ? "\u2713" : "\u2717" }),
-      (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: `${e.transport} ${e.tool}${e.action ? " \xB7 " + e.action : ""}` }),
-      (0, import_jsx_runtime.jsx)("span", { style: { flex: "none", width: 56, textAlign: "right", color: "var(--dsw-alias-label-tertiary)" }, children: e.durMs + "ms" }),
-      (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--dsw-state-danger)" }, children: e.err || "" })
-    ] }, i)) }),
-    entries.length === 0 && (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u6682\u65E0\u8BB0\u5F55\u2014\u2014\u8C03\u51E0\u4E2A\u5DE5\u5177\u540E\u518D\u6765\u3002" }),
-    err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 } }, err)
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-launch", "aria-label": "\u6B63\u5728\u6253\u5F00\u9020\u4EF7\u65B0\u4F1A\u8BDD" })
   ] });
 }
 function CostPanel() {
   const [tab, setTab] = (0, import_react.useState)("projects");
-  const [pid, setPid] = (0, import_react.useState)(null);
-  const [projects, setProjects] = (0, import_react.useState)([]);
-  const [err, setErr] = (0, import_react.useState)("");
+  const [refreshKey, setRefreshKey] = (0, import_react.useState)(0);
+  const [stats, setStats] = (0, import_react.useState)({ projects: 0, quotas: 0, resources: 0 });
+  const [loadingStats, setLoadingStats] = (0, import_react.useState)(true);
+  const [overviewError, setOverviewError] = (0, import_react.useState)("");
+  const loadStats = (0, import_react.useCallback)(async () => {
+    setLoadingStats(true);
+    setOverviewError("");
+    const results = await Promise.allSettled([
+      api("/projects"),
+      api("/quotas?keyword=&offset=0"),
+      api("/resources?keyword=&offset=0")
+    ]);
+    const failures = [];
+    setStats({
+      projects: results[0].status === "fulfilled" ? results[0].value.projects.length : 0,
+      quotas: results[1].status === "fulfilled" ? results[1].value.quotas.total : 0,
+      resources: results[2].status === "fulfilled" ? results[2].value.resources.total : 0
+    });
+    results.forEach((result, index) => {
+      if (result.status === "rejected") failures.push(["\u9879\u76EE", "\u5B9A\u989D", "\u5DE5\u6599\u673A"][index]);
+    });
+    if (failures.length) setOverviewError(`${failures.join("\u3001")}\u7EDF\u8BA1\u8BFB\u53D6\u5931\u8D25`);
+    setLoadingStats(false);
+  }, []);
   (0, import_react.useEffect)(() => {
-    if (tab === "projects" && pid === null) {
-      api("/projects").then((j) => {
-        setProjects(j.projects);
-        setErr("");
-      }).catch((e) => setErr(String(e)));
-    }
-  }, [tab, pid]);
-  const tabBtn = (k, label) => (0, import_jsx_runtime.jsx)("button", {
-    style: { ...btn, background: tab === k ? "var(--dsw-alias-state-business-primary)" : "var(--dsw-alias-bg-layer-2)", color: tab === k ? "var(--dsw-alias-label-primary-inverted)" : "var(--dsw-alias-label-primary)", border: "none" },
-    onClick: () => {
-      setTab(k);
-      setPid(null);
-    },
-    children: label
-  });
-  return (0, import_jsx_runtime.jsxs)("div", {
-    style: { height: "100%", width: "100%", padding: `${h(18)} ${h(16)}`, overflowY: "auto", background: "var(--dsw-alias-bg-base)", color: "var(--dsw-alias-label-primary)", boxSizing: "border-box" },
-    children: [
-      (0, import_jsx_runtime.jsxs)("div", { style: { maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: h(10) }, children: [
-        (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: h(8) }, children: [
-          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 18, fontWeight: 650, flex: 1 }, children: "\u9020\u4EF7\u5E93" }),
-          tabBtn("projects", "\u9879\u76EE"),
-          tabBtn("quotas", "\u5B9A\u989D"),
-          tabBtn("resources", "\u5DE5\u6599\u673A"),
-          tabBtn("logs", "\u65E5\u5FD7")
-        ] }),
-        tab === "projects" && pid !== null && (0, import_jsx_runtime.jsx)(ProjectDetail, { id: pid, onBack: () => setPid(null) }),
-        tab === "projects" && pid === null && (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
-          (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, color: "var(--dsw-alias-label-tertiary)" }, children: "\u70B9\u5F00\u9879\u76EE\u770B\u6E05\u5355\u4E0E\u73B0\u7B97\u6C47\u603B\uFF1B\u6279\u91CF\u5BFC\u5165\u4E0E\u89E3\u6790\u5F52\u7C7B\u8D70\u4F1A\u8BDD\u5DE5\u5177\uFF08cost_library\uFF09\u3002" }),
-          projects.map((p) => (0, import_jsx_runtime.jsxs)("div", { style: { ...card, cursor: "pointer" }, onClick: () => setPid(p.id), children: [
-            (0, import_jsx_runtime.jsx)("strong", { children: "#" + p.id }),
-            (0, import_jsx_runtime.jsx)("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: p.name }),
-            (0, import_jsx_runtime.jsx)("span", { style: { color: "var(--dsw-alias-label-tertiary)", fontSize: 11, flex: "none" }, children: `\u6E05\u5355 ${p.itemCount} \u884C` })
-          ] }, p.id))
-        ] }),
-        tab === "quotas" && (0, import_jsx_runtime.jsx)(QuotaTab, {}),
-        tab === "resources" && (0, import_jsx_runtime.jsx)(ResourceTab, {}),
-        tab === "logs" && (0, import_jsx_runtime.jsx)(LogTab, {}),
-        err && (0, import_jsx_runtime.jsx)("div", { style: { color: "var(--dsw-state-danger)", fontSize: 12 }, children: err }),
-        (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "\u7F16\u8F91\u4E0E\u5220\u9664\u5728\u6B64\u786E\u8BA4\u5373\u751F\u6548\uFF08\u6BCF\u7B14\u843D\u8BC1\u636E\u5361\uFF0C\u9020\u4EF7\u677F\u5757\u4F1A\u8BDD\u53EF\u7528 rollback \u56DE\u6EDA\uFF09\uFF1B\u6279\u91CF\u5BFC\u5165/\u89E3\u6790/\u7B97\u91CF\u8D70\u4F1A\u8BDD\u5DE5\u5177\u3002" })
+    void loadStats();
+  }, [loadStats, refreshKey]);
+  const refresh = () => {
+    setRefreshKey((value) => value + 1);
+  };
+  const dataChanged = () => {
+    void loadStats();
+  };
+  const onTabKeyDown = (event, index) => {
+    let nextIndex = index;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % TAB_META.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + TAB_META.length) % TAB_META.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = TAB_META.length - 1;
+    else return;
+    event.preventDefault();
+    const next = TAB_META[nextIndex];
+    setTab(next.key);
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-gcl-tab="${next.key}"]`)?.focus();
+    });
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-root", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gcl-header", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-brand", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconDatabaseOutlineRegular, { size: 19 }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-brand-copy", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-title", children: "\u9020\u4EF7\u6570\u636E\u5E93" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gcl-live", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconCheckCircleOutlineRegular, { size: 12 }),
+            "\u672C\u5730\u6570\u636E \xB7 \u5373\u65F6\u5165\u8D26"
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", { className: "gcl-nav", "aria-label": "\u9020\u4EF7\u6570\u636E\u5E93\u529F\u80FD", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-tabs", role: "tablist", children: TAB_META.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          "data-gcl-tab": item.key,
+          tabIndex: tab === item.key ? 0 : -1,
+          "aria-selected": tab === item.key,
+          className: "gcl-tab",
+          title: item.hint,
+          onClick: () => setTab(item.key),
+          onKeyDown: (event) => onTabKeyDown(event, index),
+          children: [
+            TAB_ICONS[item.key],
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: item.label }),
+            item.key !== "logs" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-tab-count", children: stats[item.key] })
+          ]
+        },
+        item.key
+      )) }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-header-actions", children: [
+        overviewError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gcl-header-error", role: "alert", title: overviewError, children: overviewError }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          import_dsh_client_ui_primitives.Button,
+          {
+            size: "sm",
+            variant: "outline",
+            icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 13, className: loadingStats ? "gcl-spin" : void 0 }),
+            disabled: loadingStats,
+            onClick: refresh,
+            children: "\u5237\u65B0"
+          }
+        )
       ] })
-    ]
-  });
-}
-function RailIcon() {
-  return (0, import_jsx_runtime.jsx)("svg", {
-    width: 18,
-    height: 18,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.8,
-    strokeLinecap: "round",
-    strokeLinejoin: "round",
-    children: [
-      (0, import_jsx_runtime.jsx)("path", { d: "M6 3h12l1 4H5l1-4Z" }),
-      (0, import_jsx_runtime.jsx)("path", { d: "M5 7h14v3a7 7 0 0 1-14 0V7Z" }),
-      (0, import_jsx_runtime.jsx)("path", { d: "M12 17v4" })
-    ]
-  });
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", { className: "gcl-content", children: [
+      tab === "projects" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectsWorkspace, { refreshKey, onChanged: dataChanged }),
+      tab === "quotas" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(QuotasWorkspace, { refreshKey, onChanged: dataChanged }),
+      tab === "resources" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResourcesWorkspace, { refreshKey, onChanged: dataChanged }),
+      tab === "logs" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogsWorkspace, { refreshKey })
+    ] })
+  ] });
 }
 function apply(ctx) {
-  ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, CostPanel));
+  ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, CostLaunch));
   ctx.slots.inject(
     "sidebar.panellist",
     () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 40, label: "\u9020\u4EF7" }, RailIcon)
   );
+  gateCtx = ctx;
   ctx.slots.inject(
-    "conversation.view",
-    () => ctx.slots.register({ name: "conversation.view", id: "cost-db", order: 35, label: () => "\u9020\u4EF7\u6570\u636E\u5E93" }, CostPanel)
+    "conversation.session.header.actions",
+    () => ctx.slots.register({ name: "conversation.session.header.actions", id: "cost-db-gate", order: 900 }, CostTabGate)
   );
 }
-var inject = ["slots"];
+var gateCtx = null;
+var disposeDbTab = null;
+function startCostConversation() {
+  const workspace = gateCtx?.get?.("uiWorkspace");
+  if (typeof workspace?.startSession !== "function") return false;
+  try {
+    const items = workspace.workspaces?.list?.getSnapshot?.()?.items || [];
+    const preferred = items.find((row) => /造价|成本|wubigrok/i.test(`${row.title || ""} ${row.path || ""}`));
+    workspace.startSession(preferred?.workspaceId, { agentPreset: "cost" });
+    return true;
+  } catch (error) {
+    console.warn("[gaea-cost] start cost conversation failed:", error);
+    return false;
+  }
+}
+function syncCostDbTab(visible) {
+  if (gateCtx === null) return;
+  if (visible && disposeDbTab === null) {
+    disposeDbTab = gateCtx.slots.register(
+      { name: "conversation.view", id: "cost-db", order: 35, label: () => "\u9020\u4EF7\u6570\u636E\u5E93" },
+      CostPanel
+    );
+  } else if (!visible && disposeDbTab !== null) {
+    disposeDbTab();
+    disposeDbTab = null;
+  }
+}
+function CostTabGate({ sessionId, useSessions }) {
+  const preset = useSessions?.((state) => {
+    const row = sessionId !== void 0 ? state.byId[sessionId] : void 0;
+    const values = row && row.projectionValues;
+    return values && typeof values.agentPreset === "string" ? values.agentPreset : void 0;
+  });
+  (0, import_react.useEffect)(() => {
+    syncCostDbTab(preset === "cost");
+  }, [preset, sessionId]);
+  return null;
+}
+var inject = ["slots", "uiWorkspace"];
 
   })(require, module, module.exports);
   } catch (e) { (window).__GAEA_COST_ERROR__ = 'factory: ' + String(e && (e.stack || e.message || e)); }

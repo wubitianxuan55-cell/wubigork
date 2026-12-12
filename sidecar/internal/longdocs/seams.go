@@ -239,3 +239,21 @@ func truncateStr(s string, n int) string {
 	}
 	return s
 }
+
+// ExportDeliverable 统一交付导出（跨域入口：wenxue_book_build 与 longdoc_build
+// 同链消费；V4 的 GaeaExportDeliverable 绑定面包装对应此口）。
+func ExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, string, error) {
+	return gaeaExportDeliverable(in)
+}
+
+// DocxScriptSupports / FindCreateDocxScript / MeasureTocEntries 跨域导出口
+// （wenxue_book_build 与 longdoc_build 同链消费）。
+func DocxScriptSupports(script, flag string) bool { return docxScriptSupports(script, flag) }
+
+func FindCreateDocxScript() string { return findSkillScript("docx", "scripts", "create_docx.py") }
+
+func MeasureTocEntries(in ExportDeliverableInput,
+	export func(ExportDeliverableInput) (ExportDeliverableResult, error),
+	resolve func(string) (string, error)) ([]ExportTocEntry, error) {
+	return measureTocEntries(in, export, resolve)
+}
