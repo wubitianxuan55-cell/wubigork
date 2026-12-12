@@ -7,7 +7,7 @@ description: "长篇技术方案编制工作流（方案运行模式）：先清
 > - **方案库六工具已接入**（全名 mcp__gaea-proposal__proposal_save / proposal_search / proposal_read / proposal_update / proposal_delete / proposal_export）——「方案库：取材与录入」「维护」两节照常执行；写入纪律按 V5 闸：save 无 confirm 一律先出演练回执，update/delete 无 confirm 给预演，用户确认后带 confirm:true。
 > - **longdoc_manifest / longdoc_build / longdoc_verify / md_validate / doc_render 未开通**（长文编制链，M3.4 随迁）——「四阶段」「插图三律」「导出安全与交付边界」中涉及这些工具的步骤暂以会话文件工具 + 人工核对替代，正文章节写作纪律照守；链路开通后本注记相应段移除。
 > - **format_convert / ocr / office_generate / office_edit 未开通**（办公栈 M5+）——源文件转换由用户在 Word/WPS 完成或会话内可用方式完成：PDF 源先转 docx 交用户修正表格后再转 .md 的流程改为「用户直接提供修好的 .md/.txt」；转换只做一次的纪律不变。
-> - **image_gen / vision / diagram（Mermaid）/ echart_render 未开通**；diagram_gen / chart_gen / site_plan 随 M3.3 开通（全名 mcp__gaea-proposal__…）。「图件分类与工具路由」一节在图件三件开通前只作选型参考，配图可用会话工具或人工绘制替代并如实告知。
+> - **diagram_gen / chart_gen / site_plan 已接入**（全名 mcp__gaea-proposal__diagram_gen 等）——「图件分类与工具路由」「图件工艺」照常执行。image_gen / vision / diagram（Mermaid）/ echart_render 未开通（生图识图 M5）：效果图类暂缺、底图坐标人工核对、Mermaid 轻量图用会话工具或文字表达替代，并如实告知。
 > - **schedule 族未迁入 V5**（用户拍板裁撤进度计划板块）——进度章节用文字+表格表达，CPM 交叉验证不适用。
 > - edit_file → 会话编辑工具（edit / write）；路径建议一律给绝对路径（会话工作区内文件直接可用）。
 

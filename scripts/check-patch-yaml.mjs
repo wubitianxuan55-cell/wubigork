@@ -60,7 +60,7 @@ if (!propPersona?.config?.complete) {
 }
 // M3.2 工具面说明：六工具 + 写入闸 + 路径口径 + 未开通清单（长文 M3.4/图件 M3.3/
 // 办公栈 M5/生图 M5/进度族已裁撤）+ 技能引用
-for (const needle of ['mcp__gaea-proposal__proposal_save', '开放六个', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '建议一律给绝对路径', 'longdoc_manifest / longdoc_build / longdoc_verify', 'diagram_gen / chart_gen / site_plan', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal']) {
+for (const needle of ['mcp__gaea-proposal__proposal_save', '开放九个', 'diagram_gen（框架图/流程图', 'chart_gen（matplotlib 统计图', 'site_plan（平面布置图', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '建议一律给绝对路径', 'longdoc_manifest / longdoc_build / longdoc_verify', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal']) {
   if (!propPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: proposal persona missing M3.2 tool-face note: ' + needle)
     process.exit(1)

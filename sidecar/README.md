@@ -66,6 +66,7 @@ V4 仓库 `C:\AI\wubigrok`（2026-12-12），仅做机械改动：
 | `internal/fileutil/encoding/` | `internal/gaea/fileutil/encoding/`（M3.1 前随办公编辑链已拷） |
 | `internal/retrieval/` | `internal/gaea/retrieval/`（M3.1：embed/rerank 本地客户端；方案语义缝后续接线） |
 | `internal/proposal/` | `internal/gaea/proposal/`（M3.1，方案库引擎；仅两处导入路径改写：wspath、retrieval） |
+| `internal/diagtools/` | 移植层（M3.3）：V4 `builtin/{diagram_gen,chart_gen,site_plan,figure_layout,pyresolve}.go` 图件三件，机械改写=包名/导入/tool.WrapText→裸串/hideBashWindow→proc.HideWindow/resolveIn→P1-① 口径；echart_render 未迁（Wails 壳依赖），描述内 echart_render/vision 指引改 V5 口径 |
 | `internal/proposaltools/` | 移植层（M3.1）：V4 `builtin/proposal_tools.go` + `proposal_maintain_tools.go` 六工具，重接线见包头注释（store 注入/语义缝 nil/路径 P1-① 口径/confirm 闸双组/未开通工具指引改写） |
 
 V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改动 + `costtools/`、
@@ -87,6 +88,8 @@ proposal_read / proposal_update / proposal_delete / proposal_export。
   proposal_export 文件发放不闸；读口不闸。
 - 语义缝未接（SemanticSource=nil）：纯关键词路；段落切块/向量表随迁移带过，
   M5 接 retrieval 客户端后自动补齐。
+- 图件三件（M3.3）：diagram_gen / chart_gen / site_plan（matplotlib，本机 python
+  在机即用；部署机缺则如实报错），只落工作区文件不闸；site_plan 底图硬闸保留。
 
 ## 配置
 

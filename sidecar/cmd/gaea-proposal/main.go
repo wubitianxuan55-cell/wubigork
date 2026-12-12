@@ -31,6 +31,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"gaea-sidecar/internal/db"
+	"gaea-sidecar/internal/diagtools"
 	"gaea-sidecar/internal/proposal"
 	"gaea-sidecar/internal/proposaltools"
 	"gaea-sidecar/internal/xlog"
@@ -142,6 +143,13 @@ func main() {
 	reg(deleteTool.Name(), deleteTool.Description(), json.RawMessage(deleteTool.Schema()), false, deleteTool.Execute)
 	exportTool := proposaltools.NewExportTool(store, workRoot)
 	reg(exportTool.Name(), exportTool.Description(), json.RawMessage(exportTool.Schema()), false, exportTool.Execute)
+	// 图件三件（M3.3）：matplotlib 出图，只落工作区文件（可恢复），不闸。
+	diagramTool := diagtools.NewDiagramGen(workRoot)
+	reg(diagramTool.Name(), diagramTool.Description(), json.RawMessage(diagramTool.Schema()), false, diagramTool.Execute)
+	chartTool := diagtools.NewChartGen(workRoot)
+	reg(chartTool.Name(), chartTool.Description(), json.RawMessage(chartTool.Schema()), false, chartTool.Execute)
+	siteTool := diagtools.NewSitePlan(workRoot)
+	reg(siteTool.Name(), siteTool.Description(), json.RawMessage(siteTool.Schema()), false, siteTool.Execute)
 
 	slog.Info("gaea-proposal-sidecar ready", "db", path, "schema", version)
 	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
