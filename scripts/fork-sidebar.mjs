@@ -111,10 +111,14 @@ if (!js.includes('createBoardSession:')) {
 
 // Fork-5b/c（已废弃：官方列退役后，板块标签与会话过滤改在 4d 自绘板会话栏内实现）。
 
-// Fork-7: board=preset（板块即运行模式，系统规划 §3.5）。workspace 型板块列内的
-// 「新会话」都走官方 SidebarRoot → injectProps.startSession（无参调用），在此拦截：
-// 当前板块带 preset（聊天=chat、造价=cost；方案/文学随 M3/M4 追加）且未显式指定
-// workspaceId 时，改为在板块工作区里按 agentPreset 建会话并打开；否则原样透传。
+// Fork-7: board=preset（板块即运行模式，系统规划 §3.5）。workspace 型板块内的
+// 新建会话入口全部按板块预设建档：
+//   - injectProps.startSession（官方列「新会话」，无参调用）→ __gaeaPresetStart；
+//   - uw.createInWorkspace(workspaceId)（工作区树行「在<板块>中新建会话」）→
+//     运行时包装为 createNamed({workspaceId, agentPreset})。
+// 带显式 workspaceId 的调用同样套预设（目标就在本板块内）。老会话自带预设不
+// 改（DSH 会话语义：切档=开新会话；composer 可手动切换）。板块带 preset：
+// 聊天=chat、造价=cost；方案/文学随 M3/M4 追加。
 if (!js.includes('__gaeaPresetStart')) {
   const b5 = 'startSession:workspaceId=>{workspaceNavigation.startSession(workspaceId)}'
   if (!js.includes(b5)) throw new Error('injectProps startSession anchor not found')
@@ -123,6 +127,19 @@ if (!js.includes('__gaeaPresetStart')) {
     'startSession:__gaeaPresetStart(workspaceNavigation)',
   )
   patchCount.push('board=preset startSession')
+}
+// Fork-7c: 树行「在<板块>中新建会话」按钮（uw.createInWorkspace 的用户入口）——
+// 不能直接包装 uw 方法（框架 openWorkspace 内部也调它，拦了会破坏空白会话准备），
+// 改为 injectProps.createPresetIn 供 GaeaRailWrap 在捕获阶段拦截该按钮的用户
+// 点击后按板块预设建档。
+if (!js.includes('createPresetIn:')) {
+  const b7 = 'setPinned:panelPins.setPinned'
+  if (!js.includes(b7)) throw new Error('injectProps anchor 5 not found')
+  js = js.replace(
+    b7,
+    'createPresetIn:async(workspaceId,preset)=>{try{const uw=workspaceNavigation;const sid=await uw.createNamed({workspaceId:workspaceId,agentPreset:preset});await uw.openSession(sid)}catch(e){console.warn(`gaea-sidebar createPresetIn failed`,e);ctx.notify?.({kind:`error`,title:`新建会话失败`,description:String(e&&e.message||e)})}},setPinned:panelPins.setPinned',
+  )
+  patchCount.push('board=preset createPresetIn')
 }
 
 
@@ -138,7 +155,7 @@ const __GAEA_ASSIGNMENTS_KEY="gaea.board-workspaces.v1";
 const __GAEA_WORKSPACE_TITLE_MAP={"default-workspace":"聊天","编程":"编程","造价":"造价","方案":"方案","文学":"文学"};
 function __gaeaLoadAssignments(){try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");const src=raw&&raw.assignments&&typeof raw.assignments==="object"?raw.assignments:{};const out={};for(const id of Object.keys(src)){const v=src[id];const list=Array.isArray(v)?v.filter(x=>typeof x==="string"):typeof v==="string"?[v]:[];if(list.length)out[id]=list}return out}catch{return{}}}
 function __gaeaSaveAssignments(assignments){try{localStorage.setItem(__GAEA_ASSIGNMENTS_KEY,JSON.stringify({version:2,assignments}))}catch{}}
-function __gaeaPresetStart(uw){return workspaceId=>{try{const meta=__GAEA_BOARD_META[__gaeaBoard];if(workspaceId===void 0&&meta&&meta.preset&&meta.mode==="workspace"){const items=uw.workspaces.list.getSnapshot().items||[];let ws;if(meta.fixedWorkspace){ws=items.find(w=>w.title==="default-workspace"||/default-workspace/i.test(w.path||""))||items[0]}else{const asg=__gaeaLoadAssignments();ws=items.find(w=>(asg[w.workspaceId]||[]).includes(meta.label))}if(ws){return Promise.resolve(uw.createNamed({workspaceId:ws.workspaceId,agentPreset:meta.preset})).then(sid=>uw.openSession(sid))}}}catch(e){console.warn("gaea-sidebar preset startSession failed",e)}return uw.startSession(workspaceId)}}
+function __gaeaPresetStart(uw){return workspaceId=>{try{const meta=__GAEA_BOARD_META[__gaeaBoard];if(meta&&meta.preset&&meta.mode==="workspace"){const items=uw.workspaces.list.getSnapshot().items||[];let ws=workspaceId;if(!ws){if(meta.fixedWorkspace){ws=(items.find(w=>w.title==="default-workspace"||/default-workspace/i.test(w.path||""))||items[0]||{}).workspaceId}else{const asg=__gaeaLoadAssignments();ws=(items.find(w=>(asg[w.workspaceId]||[]).includes(meta.label))||{}).workspaceId}}if(ws){return Promise.resolve(uw.createNamed({workspaceId:ws,agentPreset:meta.preset})).then(sid=>uw.openSession(sid))}}}catch(e){console.warn("gaea-sidebar preset startSession failed",e)}return uw.startSession(workspaceId)}}
 function GaeaRailWrap(props){
   const collapsed=!!props.collapsed;
   const width=typeof props.width==="number"?props.width:336;
@@ -151,6 +168,7 @@ function GaeaRailWrap(props){
   const toggleSidebar=props.toggleSidebar||(()=>{});
   const openWorkspace=props.openBoardWorkspace||(()=>{});
   const createBoardSession=props.createBoardSession||(()=>{});
+  const createPresetIn=props.createPresetIn||(()=>{});
   const usePanelInfo=props.usePanelInfo;
   const [assignments,setAssignments]=react.useState(__gaeaLoadAssignments);
   const knownWorkspaceIds=react.useRef(null);
@@ -223,7 +241,24 @@ function GaeaRailWrap(props){
     apply();
     const observer=new MutationObserver(apply);
     observer.observe(root,{childList:true,subtree:true});
-    return()=>observer.disconnect();
+    // 树行「在<板块>中新建会话」按钮（uw.createInWorkspace 的用户入口）在捕获
+    // 阶段拦下，按板块预设建档（框架内部对 createInWorkspace 的调用不受影响）。
+    const onNewSessionClick=(e)=>{
+      const tgt=e.target;const b=tgt&&tgt.closest?tgt.closest("button"):null;
+      if(!b)return;
+      const label=(b.getAttribute("aria-label")||"")+" "+(b.textContent||"");
+      if(!/中新建会话/.test(label))return;
+      if(!boardMeta.preset)return;
+      const row=b.closest('[role="treeitem"][data-row-key]');
+      const key=row?row.getAttribute("data-row-key")||"":"";
+      if(!key.startsWith("workspace:"))return;
+      const wid=key.slice("workspace:".length);
+      if(!wid)return;
+      e.preventDefault();e.stopPropagation();
+      Promise.resolve(createPresetIn(wid,boardMeta.preset)).catch(()=>{});
+    };
+    root.addEventListener("click",onNewSessionClick,true);
+    return()=>{observer.disconnect();root.removeEventListener("click",onNewSessionClick,true);};
   },[board,boardMode,allowedWorkspaceKey,allowedSessionKey]);
   const styles=(0,react_jsx_runtime.jsx)("style",{children:"[data-gaea-rail]{background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 78%,transparent),color-mix(in srgb,var(--dsw-alias-bg-base) 82%,transparent));}[data-gaea-rail-item]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item]:active{transform:scale(.96);}[data-gaea-rail-item]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px;}[data-gaea-rail-divider]{height:1px;width:28px;background:var(--dsw-alias-border-l2);margin:5px 0;flex:none;}[data-gaea-board-header]{border-bottom:1px solid var(--dsw-alias-border-l2);background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 38%,transparent),transparent);}[data-gaea-board-header-button]:hover,[data-gaea-new-session]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-new-session]{transition:background-color 140ms ease,transform 140ms ease;}[data-gaea-new-session]:active{transform:scale(.985);}[data-gaea-official-workspace] [class*=_panelList]{display:none!important;}@media (prefers-reduced-motion:reduce){[data-gaea-rail-item],[data-gaea-new-session]{transition:none!important;}}[data-gaea-assign-toggle]:hover,[data-gaea-assign-option]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-assign-option]:hover{color:var(--dsw-alias-label-primary)!important;}[data-gaea-assign-select][aria-expanded=true]{background:var(--dsw-alias-bg-layer-2)!important;box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2);}[data-gaea-assign-toggle][aria-expanded=true]{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);}[data-gaea-assign-panel]::-webkit-scrollbar{width:6px}[data-gaea-assign-panel]::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2);border-radius:3px}"});
   const brand=renderSlot("sidebar.brand.mark",{size:24},{fallback:(0,react_jsx_runtime.jsx)("span",{style:{fontSize:17,fontWeight:700},children:"G"})});
