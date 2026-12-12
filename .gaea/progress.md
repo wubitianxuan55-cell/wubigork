@@ -1,5 +1,41 @@
 # Gaea V5 进度记录
 
+## 2026-12-12 M2.1：造价读链（Go 旁车 + 造价预设 + 板块=预设）
+
+### 已落地
+
+- **`sidecar/` Go 旁车（新）**：MCP stdio 服务 `gaea-cost-sidecar`，把 V4 workcost 工料机数据面挂进 DSH 会话（`mcp__gaea-cost__cost_project`）。`cost_project` 只读七 action（projects/items/summary/quotas/quota/resources/bills）从 V4 `office_cost_tools.go` 逐字移植，重接线 `hubWorkcostStore/costSearcher` → 注入的 `store/searcher`。
+- **领域内核拷贝**：`internal/db`（47 版迁移链+`schema_version.go` 旁车新增）、`internal/strutil`（含 embed 数据）、`internal/vecindex`（暂未接线）、`internal/workcost`（30 文件）逐字节拷自 V4，仅机械改导入路径 `gaea-sidecar/internal/X`；同步规矩见 `sidecar/README.md`。V4 仓库只读未动。
+- **只读红线**：SQLite `mode=ro` + busy_timeout 5000 + 4 连接；不跑迁移，schema 版本≠47 拒绝服务（迁移由 V4 应用负责）。
+- **检索**：`workcost.NewSearcher` 向量依赖全 nil，自然退化关键词路（与 V4 无索引口径一致）；语义检索 M2.x 接入。
+- **造价预设 `preset-cost`**（cordis.patch.yml `- insert`）：persona `complete:true` = V4 `officeCostSystemPromptDefault` 迁移 + 顶部 M2.1 工具面说明（只开 cost_project 读口，未开通工具如实告知）+ 中文语言规则；精简插件面（agent-instructions/time-context/pwsh/fs/fs-search/skills/compaction/ask-user/todo/mcp-cost）；`mcp-cost` 行指向 `runtime/bin/gaea-cost-sidecar.exe`，env 显式 `GAEA_COST_DB`，`toolCallTimeoutMs:120000`、`failOnStartupError:true`。
+- **preset-model bindings 加 `cost:` 行**（deepseek-chat/high）；`check-patch-yaml.mjs` 扩展校验 preset-cost/mcp-cost/bindings.cost。
+- **板块=预设（用户指正后补）**：`BOARD_META` 造价加 `preset:"cost"`；Fork-7 拦截 `injectProps.startSession`（`__gaeaPresetStart`）——workspace 型板块列内「新会话」（官方按钮全部入口）在带 preset 的板块（聊天=chat、造价=cost）改为在板块工作区按 `agentPreset` 建会话并打开，其余透传。方案/文学随 M3/M4 追加。
+
+### 构建与验证（真机全过）
+
+- `go vet`/`go build` → `runtime/bin/gaea-cost-sidecar.exe`；`sidecar/build.mjs` 入验证链。
+- stdio 冒烟（`scripts/mcp-smoke.mjs`）：initialize/tools/list/tools/call 全通；真实库读出 9 项目；#22 沿江包1 summary 现算链完整（分部小计+取费链，含税合计 2,903,652.99）；keyword「挖掘机」命中 2 条；伪编码 fail-closed 报「不存在」。
+- 宿主激活证据：启动日志 `gaea-cost-sidecar ready db=...Hephaestus.db schema=47`（mcp-cost 行被 DSH 拉起）。
+- 预设菜单出现「造价」；新会话宿主日志 `[preset-model] cost -> deepseek-account/deepseek-chat/high`。
+- **会话内端到端**：造价预设会话发问，模型真实调用 `mcp__gaea-cost__cost_project`，回复「9 个；第一个 #30 达州市渠县福达利…」与冒烟数据一致。
+- `check-patch-yaml.mjs` 通过；重启后 patch 尾部无 dshmarket 回写。
+- 对数口径：旁车与 V4 同代码（逐字移植）同库，数值由构造一致；V4 侧可抽验 summary。
+
+### 关键文件
+
+- `sidecar/`（go.mod、main.go、build.mjs、README.md、internal/{db,strutil,vecindex,workcost,costtools}）
+- `home/profiles/web/cordis.patch.yml`（preset-cost + bindings.cost）
+- `scripts/check-patch-yaml.mjs`、`scripts/fork-sidebar.mjs`（Fork-7 + BOARD_META）、`plugins/gaea-sidebar/lib/client.js`
+- `scripts/mcp-smoke.mjs`、`runtime/bin/gaea-cost-sidecar.exe`（构建产物，不入库）
+
+### 已知边界
+
+- 旁车对库只读；写路径（M2.2）开工前需与用户确认写库策略。
+- persona 未收录 V4 ModeLine 全文（工具纪律/交付落盘段随 M2.2+ 工具开通逐步并入）；技能（cost-estimation-playbook 等）未移植。
+- 语义检索、计量库同步（写）均未接；`gaea-test` 预设保留作回归参照。
+- `startSession` 拦截对显式传 workspaceId 的调用不生效（现无此调用方）。
+
 ## 2026-12-12 V5.0.1：工作区归属面板（多板块共用）
 
 ### 已落地

@@ -1,0 +1,58 @@
+// gaea-cost-sidecar stdio 冒烟：initialize → tools/list → tools/call。
+// 用法：node scripts/gaea-sidecar/work/mcp-smoke.mjs [toolArgsJson]
+// 只读冒烟，不写库。
+import { spawn } from 'node:child_process'
+
+const exe = process.argv[2] || 'C:/AI/Gaea/runtime/bin/gaea-cost-sidecar.exe'
+const callArgs = process.argv[3] ? JSON.parse(process.argv[3]) : { action: 'projects' }
+
+const child = spawn(exe, [], { env: process.env, stdio: ['pipe', 'pipe', 'inherit'] })
+let buf = ''
+const pending = new Map()
+child.stdout.on('data', (d) => {
+  buf += d.toString()
+  let i
+  while ((i = buf.indexOf('\n')) >= 0) {
+    const line = buf.slice(0, i).trim()
+    buf = buf.slice(i + 1)
+    if (!line) continue
+    let msg
+    try {
+      msg = JSON.parse(line)
+    } catch {
+      console.error('[non-json stdout]', line.slice(0, 200))
+      continue
+    }
+    if (msg.id !== undefined && pending.has(msg.id)) {
+      pending.get(msg.id)(msg)
+      pending.delete(msg.id)
+    }
+  }
+})
+const rpc = (id, method, params) =>
+  new Promise((resolve) => {
+    pending.set(id, resolve)
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+  })
+const notify = (method, params) =>
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, params }) + '\n')
+
+const init = await rpc(1, 'initialize', {
+  protocolVersion: '2025-06-18',
+  capabilities: {},
+  clientInfo: { name: 'gaea-smoke', version: '0' },
+})
+console.log('server:', JSON.stringify(init.result?.serverInfo))
+notify('notifications/initialized', {})
+
+const list = await rpc(2, 'tools/list', {})
+const tools = list.result?.tools || []
+console.log('tools:', tools.map((t) => t.name).join(', '))
+
+const call = await rpc(3, 'tools/call', { name: 'cost_project', arguments: callArgs })
+const text = call.result?.content?.map((c) => c.text).join('\n') || JSON.stringify(call)
+console.log('--- tools/call result ---')
+console.log(text.length > 4000 ? text.slice(0, 4000) + `\n…[共 ${text.length} 字符]` : text)
+
+child.kill()
+process.exit(0)

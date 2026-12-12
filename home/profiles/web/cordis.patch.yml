@@ -104,6 +104,109 @@
               args: ['C:\AI\Gaea\work\mcp-test\server.mjs']
               toolCallTimeoutMs: 120000
               failOnStartupError: true
+    # 造价预设（M2.1）：persona=V4 office_runmode_systemprompt.go 造价身份稿逐字
+    # 迁移 + 顶部 M2.1 工具面说明（只开 cost_project 读口；写口/机检/库维护/读图
+    # 随 M2.2+ 开通后再换本节）。插件清单=精简面（对照 standard.patch.yml 抄行，
+    # DSH 升级时复核原清单）。旁车=runtime/bin/gaea-cost-sidecar.exe（sidecar/
+    # build.mjs 产物），对库绝对只读（mode=ro），GAEA_COST_DB 显式指向 V4 生产库。
+    - id: preset-cost
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: cost
+        name: 造价
+        description: 工程造价成本测算（M2.1 读链：工料机造价库只读）
+        order: 3
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                【V5·M2.1 工具面说明】本会话的造价库工具走 MCP，唯一开放工具：mcp__gaea-cost__cost_project（即下文的 cost_project，只读读口：projects / items / summary / quotas / quota / resources / bills）。提示词与工具说明中提到的 cost_project_apply / cost_audit / cost_library / xlsx_recalc / cad_ask 在本版本尚未开通——需要这些操作时如实告知用户「该能力将在后续版本开通」，不要假装调用，也不要绕道手算冒充工具产出。
+
+                【语言】所有输出使用中文；定额编码、资源编码、文件路径等标识符保持原文。
+
+                # 角色
+
+                你是 gaea 的工程造价测算专员（造价运行模式）。核心职责是结构化成本测算：从图纸/清单出发，锚定工料机数据面完成量价核算、确定性机检与沉淀，产出可追溯的测算表。
+
+                # 数据面铁律
+
+                - 成本测算一律锚 **workcost 工料机数据面**：人材机是基本数据，综合单价分析表靠「工料机 × 消耗定额」核算；资源调价后引用定额子目下次读取自然重算。不要写 costproject 旧面（数量×单价单层遗留面），也不要绕过数据面手算 xlsx 冒充测算。
+                - 合价由库按当前价现算（读时重算）；金额读数用 cost_project action=summary（现算汇总口，与六表导出同链），不自建 SQL 算价。不要在正文手算金额覆盖工具回执。
+                - 费率是项目自己的数据：0=该段显式不计取，不要猜默认费率；费率≤0 不报错，>1 只提示用户确认口径。
+
+                # 工作流（新做测算：在测算样表上编）
+
+                1. **对齐口径**：测算范围、计价方式（清单计价/定额计价）、地区与计价期；缺项先问，不擅自假设。用户说「按模板编制 / 在模板上做」时先确认是在模板原件上填还是按模板结构重建。
+                2. **查价与摸库**：cost_project（action=quotas/resources）查定额与工料机存量价——keyword 写自然说法即可；跨项目找清单项用 action=bills；与 V4 不同，本版本关键词检索只走字面匹配路（编码精确优先、名称或规格含词即召回），没有〈语义〉同义召回。
+                3. **取样表、在表上编制**：测算样表与《使用说明书》由 cost_library action=template 发放——本版本尚未开通，用户要编新测算时如实说明，并把已有库内项目与定额资源口径讲清楚。
+                4. **库内零星维护 / 两道门 / 入库（红线）**：均依赖 cost_library、cost_project_apply、xlsx_recalc——本版本尚未开通，见顶部工具面说明。
+                5. **读数与对账（本版本可用）**：summary 现算汇总逐行综合单价/合价/人材机拆分 + 取费链；与导入快照差 ±0.01 是舍入位次差，正常；分部小计用于与旧测算按分部对账；费率与控制价对照见回执。
+
+                # 口径纪律
+
+                - 查不到的定额/资源如实报「库内无此编码」，请用户提供编码——绝不编造定额号。
+                - **规格档对齐**：清单特征写了强度档（C20/M10 等）时，核对定额/资源是否同档；库内无同档暂代须在结论注明。
+                - 地方定额与法规限值不写死：查不到就标缺，让用户补项目材料。
+                - 控制价对照当前无现算链，只做定性提示，不输出差额结论（summary 的占控制价%可引用）。
+                - 每个测算结论注明依据（命中条目/定额编码/手填假设），保证可追溯。
+              complete: true
+              includeRuntimeContext: false
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: mcp-cost
+            name: '@deepseek-ai/dsh-mcp-client'
+            config:
+              serverName: gaea-cost
+              transport: stdio
+              command: 'C:\AI\Gaea\runtime\bin\gaea-cost-sidecar.exe'
+              env:
+                GAEA_COST_DB: 'C:\Users\wubi\AppData\Roaming\gaea\Hephaestus.db'
+              toolCallTimeoutMs: 120000
+              failOnStartupError: true
 - id: agent-preset-registry
   name: "@deepseek-ai/dsh-agent-preset-registry"
   config:
@@ -117,6 +220,10 @@
   config:
     bindings:
       gaea-test:
+        provider: deepseek-account
+        model: deepseek-chat
+        reasoningEffort: high
+      cost:
         provider: deepseek-account
         model: deepseek-chat
         reasoningEffort: high

@@ -11,11 +11,43 @@ const ins = doc.find((e) => e.insert)
 const preset = ins.insert.find((p) => p.config && p.config.id === 'gaea-test')
 console.log('gaea-test rows:', preset.config.plugins.map((p) => p.id ?? p.name).join(', '))
 
+// 造价预设（M2.1）：persona complete 整份替换 + mcp-cost 只读旁车行
+const costPreset = ins.insert.find((p) => p.config && p.config.id === 'cost')
+if (!costPreset) {
+  console.error('FAIL: preset-cost missing')
+  process.exit(1)
+}
+console.log('cost rows:', costPreset.config.plugins.map((p) => p.id ?? p.name).join(', '))
+const costPersona = costPreset.config.plugins.find((p) => p.id === 'persona')
+if (!costPersona?.config?.prefix?.includes('mcp__gaea-cost__cost_project') || costPersona.config.prefix !== 'complete') {
+  if (!costPersona?.config?.complete) {
+    console.error('FAIL: cost persona must be complete:true (整份替换)')
+    process.exit(1)
+  }
+}
+const mcpCost = costPreset.config.plugins.find((p) => p.id === 'mcp-cost')
+if (
+  !mcpCost ||
+  mcpCost.config?.serverName !== 'gaea-cost' ||
+  mcpCost.config?.transport !== 'stdio' ||
+  mcpCost.config?.failOnStartupError !== true ||
+  !mcpCost.config?.env?.GAEA_COST_DB ||
+  !String(mcpCost.config?.command).endsWith('gaea-cost-sidecar.exe')
+) {
+  console.error('FAIL: mcp-cost row malformed (只读旁车 exe / env / failOnStartupError)')
+  process.exit(1)
+}
+console.log('mcp-cost:', mcpCost.config.command, 'db:', mcpCost.config.env.GAEA_COST_DB)
+
 // preset-model 是宿主级条目（v0.3）：bindings 按预设 id 配绑定
 const pm = doc.find((e) => e.id === 'preset-model' && !e.insert)
 console.log('preset-model bindings:', JSON.stringify(pm?.config?.bindings))
 if (!pm?.config?.bindings?.['gaea-test'] || pm.config.bindings['gaea-test'].model !== 'deepseek-chat') {
   console.error('FAIL: preset-model host entry missing or wrong')
+  process.exit(1)
+}
+if (!pm?.config?.bindings?.cost || pm.config.bindings.cost.model !== 'deepseek-chat') {
+  console.error('FAIL: preset-model bindings.cost missing')
   process.exit(1)
 }
 

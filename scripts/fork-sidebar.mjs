@@ -109,6 +109,22 @@ if (!js.includes('createBoardSession:')) {
 
 // Fork-5b/c（已废弃：官方列退役后，板块标签与会话过滤改在 4d 自绘板会话栏内实现）。
 
+// Fork-5b/c（已废弃：官方列退役后，板块标签与会话过滤改在 4d 自绘板会话栏内实现）。
+
+// Fork-7: board=preset（板块即运行模式，系统规划 §3.5）。workspace 型板块列内的
+// 「新会话」都走官方 SidebarRoot → injectProps.startSession（无参调用），在此拦截：
+// 当前板块带 preset（聊天=chat、造价=cost；方案/文学随 M3/M4 追加）且未显式指定
+// workspaceId 时，改为在板块工作区里按 agentPreset 建会话并打开；否则原样透传。
+if (!js.includes('__gaeaPresetStart')) {
+  const b5 = 'startSession:workspaceId=>{workspaceNavigation.startSession(workspaceId)}'
+  if (!js.includes(b5)) throw new Error('injectProps startSession anchor not found')
+  js = js.replace(
+    b5,
+    'startSession:__gaeaPresetStart(workspaceNavigation)',
+  )
+  patchCount.push('board=preset startSession')
+}
+
 
 // Fork-4d v4: wrap = [56px 图标轨 | 官方列(隐藏面板行)]；全面板挂出（无新建/无更多）；
 // 板点击=switchBoard 切工作区+开板面板；工作区树由 5c 过滤为当前板（只见自己的工作空间）。
@@ -117,11 +133,12 @@ if (!js.includes('function GaeaRailWrap(')) {
   if (!js.includes(d1)) throw new Error('module tail anchor not found')
   const rail = `
 let __gaeaBoard="聊天";const __gaeaBoardLs=new Set();function __gaeaSetBoardState(label,suffix,wsId){__gaeaBoard=label;(window).__GAEA_BOARD__=label;(window).__GAEA_BOARD_WS__=wsId;__gaeaBoardLs.forEach(l=>l())}
-const __GAEA_BOARD_META={"聊天":{label:"聊天",mode:"workspace",workspace:"default-workspace",fixedWorkspace:true,preset:"chat",icon:"M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 4V6Z M8 9h8 M8 12h5"},"编程":{label:"编程",mode:"workspace",workspace:"编程",icon:"M8.25 8 4.5 12l3.75 4 M15.75 8l3.75 4-3.75 4 M13.5 6.5l-3 11"},"造价":{label:"造价",mode:"workspace",workspace:"造价",icon:"M6 3h12l1 4H5l1-4Z M5 7h14v3a7 7 0 0 1-14 0V7Z M12 17v4"},"方案":{label:"方案",mode:"workspace",workspace:"方案",icon:"M7 3h8l4 4v14H7V3Z M15 3v4h4 M10 12h6 M10 16h6"},"文学":{label:"文学",mode:"workspace",workspace:"文学",icon:"M4 5a2 2 0 0 1 2-2h6v18H6a2 2 0 0 1-2-2V5Z M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6 M7 7h2 M7 11h2"},"绘梦":{label:"绘梦",mode:"panel",icon:"M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a5 5 0 1 1 5-5v1.5a1.5 1.5 0 0 0 3 0V12a9 9 0 0 0-9-9Z"},"模型中心":{label:"模型中心",mode:"panel",icon:"M4 17a8 8 0 0 1 16 0 M12 17l3.5-4.5 M5.5 20h13"},"Gaea 首页":{label:"Gaea 首页",mode:"panel",icon:"M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9Z"}};
+const __GAEA_BOARD_META={"聊天":{label:"聊天",mode:"workspace",workspace:"default-workspace",fixedWorkspace:true,preset:"chat",icon:"M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 4V6Z M8 9h8 M8 12h5"},"编程":{label:"编程",mode:"workspace",workspace:"编程",icon:"M8.25 8 4.5 12l3.75 4 M15.75 8l3.75 4-3.75 4 M13.5 6.5l-3 11"},"造价":{label:"造价",mode:"workspace",workspace:"造价",preset:"cost",icon:"M6 3h12l1 4H5l1-4Z M5 7h14v3a7 7 0 0 1-14 0V7Z M12 17v4"},"方案":{label:"方案",mode:"workspace",workspace:"方案",icon:"M7 3h8l4 4v14H7V3Z M15 3v4h4 M10 12h6 M10 16h6"},"文学":{label:"文学",mode:"workspace",workspace:"文学",icon:"M4 5a2 2 0 0 1 2-2h6v18H6a2 2 0 0 1-2-2V5Z M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6 M7 7h2 M7 11h2"},"绘梦":{label:"绘梦",mode:"panel",icon:"M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a5 5 0 1 1 5-5v1.5a1.5 1.5 0 0 0 3 0V12a9 9 0 0 0-9-9Z"},"模型中心":{label:"模型中心",mode:"panel",icon:"M4 17a8 8 0 0 1 16 0 M12 17l3.5-4.5 M5.5 20h13"},"Gaea 首页":{label:"Gaea 首页",mode:"panel",icon:"M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9Z"}};
 const __GAEA_ASSIGNMENTS_KEY="gaea.board-workspaces.v1";
 const __GAEA_WORKSPACE_TITLE_MAP={"default-workspace":"聊天","编程":"编程","造价":"造价","方案":"方案","文学":"文学"};
 function __gaeaLoadAssignments(){try{const raw=JSON.parse(localStorage.getItem(__GAEA_ASSIGNMENTS_KEY)||"{}");const src=raw&&raw.assignments&&typeof raw.assignments==="object"?raw.assignments:{};const out={};for(const id of Object.keys(src)){const v=src[id];const list=Array.isArray(v)?v.filter(x=>typeof x==="string"):typeof v==="string"?[v]:[];if(list.length)out[id]=list}return out}catch{return{}}}
 function __gaeaSaveAssignments(assignments){try{localStorage.setItem(__GAEA_ASSIGNMENTS_KEY,JSON.stringify({version:2,assignments}))}catch{}}
+function __gaeaPresetStart(uw){return workspaceId=>{try{const meta=__GAEA_BOARD_META[__gaeaBoard];if(workspaceId===void 0&&meta&&meta.preset&&meta.mode==="workspace"){const items=uw.workspaces.list.getSnapshot().items||[];let ws;if(meta.fixedWorkspace){ws=items.find(w=>w.title==="default-workspace"||/default-workspace/i.test(w.path||""))||items[0]}else{const asg=__gaeaLoadAssignments();ws=items.find(w=>(asg[w.workspaceId]||[]).includes(meta.label))}if(ws){return Promise.resolve(uw.createNamed({workspaceId:ws.workspaceId,agentPreset:meta.preset})).then(sid=>uw.openSession(sid))}}}catch(e){console.warn("gaea-sidebar preset startSession failed",e)}return uw.startSession(workspaceId)}}
 function GaeaRailWrap(props){
   const collapsed=!!props.collapsed;
   const width=typeof props.width==="number"?props.width:336;

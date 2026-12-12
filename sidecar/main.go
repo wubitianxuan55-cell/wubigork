@@ -1,0 +1,106 @@
+// gaea-cost-sidecar — Gaea V5 造价旁车（M2.1）。
+//
+// MCP stdio 服务：把 V4 的 workcost 工料机数据面以只读方式挂进 DSH 会话
+// （serverName=gaea-cost → 工具 mcp__gaea-cost__cost_project）。
+//
+// 口径（M2.1）：
+//   - 库一律**只读**打开（mode=ro），不跑迁移；schema 版本不对即拒绝服务，
+//     迁移由 V4 应用负责（见 internal/db/schema_version.go）。
+//   - 检索器向量依赖传 nil：自然退化关键词路，与 V4 无索引时同口径。
+//   - 每个会话一个进程（DSH dsh-mcp-client stdio 默认形态）；stdout 是 MCP
+//     通道，日志只准写 stderr。
+//
+// 配置：环境变量 GAEA_COST_DB 指定库路径；缺省用 V4 同款
+// os.UserConfigDir()/gaea/Hephaestus.db。
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"flag"
+	"log"
+	"log/slog"
+	"os"
+	"path/filepath"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	_ "modernc.org/sqlite"
+
+	"gaea-sidecar/internal/costtools"
+	"gaea-sidecar/internal/db"
+	"gaea-sidecar/internal/workcost"
+)
+
+func main() {
+	// stdout 是 MCP 通道：全部日志走 stderr。
+	log.SetFlags(0)
+	log.SetOutput(os.Stderr)
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
+
+	dbPath := flag.String("db", "", "Hephaestus.db 路径（缺省读 GAEA_COST_DB，再缺省用 V4 数据家）")
+	flag.Parse()
+	if *dbPath != "" {
+		os.Setenv("GAEA_COST_DB", *dbPath)
+	}
+	path := os.Getenv("GAEA_COST_DB")
+	if path == "" {
+		cfg, err := os.UserConfigDir()
+		if err != nil {
+			log.Fatalf("无法定位用户配置目录: %v", err)
+		}
+		path = filepath.Join(cfg, "gaea", "Hephaestus.db")
+	}
+	if _, err := os.Stat(path); err != nil {
+		log.Fatalf("造价库不存在: %s（用 GAEA_COST_DB 指定路径）", path)
+	}
+
+	// 只读打开（M2.1 红线：旁车对库绝对只读）。DSN 参数对池内每条连接生效；
+	// journal_mode 不设——只读连接不能改，库文件本身已是 WAL（V4 维护）。
+	dsn := path + "?mode=ro&_busy_timeout=5000&_foreign_keys=ON&_cache_size=-8000"
+	dbh, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		log.Fatalf("打开造价库失败: %v", err)
+	}
+	const maxConns = 4
+	dbh.SetMaxOpenConns(maxConns)
+	dbh.SetMaxIdleConns(maxConns)
+
+	// schema 版本对表：旁车不迁移，版本不齐就让 V4 先升（fail-closed）。
+	var version int
+	err = dbh.QueryRow("SELECT COALESCE(CAST(value AS INTEGER),0) FROM schema_meta WHERE key = 'user_version'").Scan(&version)
+	if err != nil {
+		log.Fatalf("读取 schema 版本失败（不是 Hephaestus.db？）: %v", err)
+	}
+	if want := db.SchemaVersionCount(); version != want {
+		log.Fatalf("造价库 schema 版本不齐: 库=%d 旁车=%d——请先用 V4 应用打开一次完成迁移，再启动旁车", version, want)
+	}
+
+	store := workcost.Open(dbh)
+	if !store.Available() {
+		log.Fatalf("工料机造价库不可用（workcost.Open 后 Available=false）")
+	}
+	// 向量依赖（索引存储/embedder/reranker）全 nil：关键词检索路，M2.x 需要语义
+	// 检索时再接入 vecindex 与 embedding 客户端。
+	searcher := workcost.NewSearcher(store, nil, nil, nil)
+	tool := costtools.NewTool(store, searcher)
+
+	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.1.0"}, nil)
+	srv.AddTool(&mcp.Tool{
+		Name:        tool.Name(),
+		Description: tool.Description(),
+		InputSchema: json.RawMessage(tool.Schema()),
+	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		out, err := tool.Execute(ctx, req.Params.Arguments)
+		if err != nil {
+			return nil, err
+		}
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil
+	})
+
+	slog.Info("gaea-cost-sidecar ready", "db", path, "schema", version)
+	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+		log.Fatalf("MCP 服务退出: %v", err)
+	}
+	_ = dbh.Close()
+}
