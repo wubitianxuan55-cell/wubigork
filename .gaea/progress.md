@@ -1,5 +1,23 @@
 # Gaea V5 进度记录
 
+## 2026-12-12 M2.2：造价写路径（cost_project_apply + cost_audit）
+
+### 已落地
+
+- **cost_project_apply**（create_project / update_rates / save_items）从 V4 `office_cost_tools.go` 逐字移植：指针化入参「未传=保持原值」语义、写前硬闸全保留（同批编码唯一、计量标准身份契约 PrepareBillMeasure、工程量>0、定额存在性、行行挂定额「口子不能开」、整批拒绝、挂接整体替换+解除点名、外专业/系数行回执点名）。
+- **confirm 写入闸（V5 对 V4 的唯一行为偏离，已声明）**：DSH 当前权限预设对 MCP 工具自动放行（M0 实测），V4 的 PersistWrite 宿主审批 + hardAsk 确认卡不兜底——故在工具层落 dry_run 纪律：三 action 默认预演（完整写前校验不落库），`confirm:true` 才正式写；persona 顶部纪律「预演 → 用户确认 → confirm，不得跳过预演直接 confirm」。
+- **cost_audit** 只读机检移植：行级硬检（身份/无计价路径/定额悬空/资源悬空/计量悬空/空壳项目）+ 资源悬空修法骨架 + 数据指纹（挂接数+码串哈希+含量摘要 FNV-1a）+ 跨地区/规格档/跨项目查漏/库级健康信息项。
+- MCP 注解如实标注（apply readOnlyHint=false）；旁车服务改读写打开（V5 库自有数据）；`mcp-smoke.mjs` 参数化工具名。
+- persona 工具面说明升级到 M2.2（三工具 + confirm 纪律 + 未开通清单），`check-patch-yaml.mjs` 断言同步。
+
+### 验证（一次性副本库，生产 V5 库零写入）
+
+- 预演/confirm 三 action 全通：create_project 预演→confirm 建档 **#31**（sqlite_sequence 水位同步生效，紧接迁移后的最大 id）；save_items 预演→confirm 写入 2/2 行。
+- 写前硬闸实拦：单位/名称与计量标准身份不一致（m³ 与 (验证行) 后缀两例）、不挂定额行——均整批拒绝。
+- cost_audit #31：数据指纹 + 跨项目查漏（quota_gap 26 条信息项）+ 硬检全绿；写后 summary 现算 410,800.00。
+- 生产 V5 库复查：9 项目、无测试痕迹；副本已删。
+- patch check OK；重启后 `gaea-cost-sidecar ready db=...\storages\gaea-cost\... schema=47`，恢复会话自动重绑 cost 模型。
+
 ## 2026-12-12 V5 造价库落位与数据迁移（用户拍板：V5 重新复刻打造、数据迁过来）
 
 ### 已落地

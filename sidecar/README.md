@@ -7,8 +7,22 @@ V4 造价域引擎的 V5 旁车形态：一个 exe，经 MCP stdio 按 `serverNa
 ## M2.1 范围
 
 - `cost_project` 只读统一读口（projects/items/summary/quotas/quota/resources/bills）
-- 服务模式对库**绝对只读**（SQLite `mode=ro`），不跑迁移；schema 版本不对即退出
 - 检索：关键词路（向量依赖传 nil，`workcost.NewSearcher` 天然退化）
+
+## M2.2 范围（2026-12-12）
+
+- `cost_project_apply` 写入口（create_project / update_rates / save_items），从 V4
+  逐字移植（含写前硬闸：同批编码唯一、计量标准身份契约、工程量>0、定额存在性、
+  行行挂定额、整批拒绝）。
+- **confirm 写入闸（V5 对 V4 的唯一行为偏离，原因：DSH 当前权限预设对 MCP 工具
+  自动放行，V4 的 PersistWrite 审批 + hardAsk 确认卡在宿主侧不兜底）**：三个
+  action 默认预演（完整写前校验、不落库、回预演回执），`confirm:true` 才正式写；
+  persona 顶部说明写明「预演 → 用户确认 → confirm」纪律。
+- `cost_audit` 只读确定性机检（行级硬检 + 资源悬空修法骨架 + 数据指纹 + 跨项目
+  查漏 + 规格档/跨地区信息项），MCP 注解 readOnlyHint=false/true 如实标注。
+- 服务模式改**读写**打开（V5 库为 V5 自有数据）；schema 版本不对仍拒绝服务。
+- 副本库验证记录：预演/confirm/硬闸拦截/写入 2 行/#31 id 续号/audit 全绿/写后
+  现算 410,800.00，生产 V5 库零写入（副本已删）。
 
 ## V5 造价库（2026-12-12 用户拍板：V5 重新复刻打造、数据迁移）
 

@@ -68,9 +68,10 @@ func main() {
 		log.Fatalf("造价库不存在: %s（先 -provision / -migrate-from 建库，或用 GAEA_COST_DB 指定路径）", path)
 	}
 
-	// 只读打开（M2.1 红线：旁车对库绝对只读）。DSN 参数对池内每条连接生效；
-	// journal_mode 不设——只读连接不能改，库文件本身已是 WAL（V4 维护）。
-	dsn := path + "?mode=ro&_busy_timeout=5000&_foreign_keys=ON&_cache_size=-8000"
+	// V5 库是 V5 自有数据（2026-12-12 用户拍板），读写打开：读工具照旧只读，
+	// 写只经 cost_project_apply（confirm 写入闸 + 写前硬闸）。DSN 参数对池内
+	// 每条连接生效；库文件本身是 WAL（迁移链建库时落定）。
+	dsn := path + "?_busy_timeout=5000&_foreign_keys=ON&_cache_size=-8000"
 	dbh, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		log.Fatalf("打开造价库失败: %v", err)
@@ -96,20 +97,24 @@ func main() {
 	// 向量依赖（索引存储/embedder/reranker）全 nil：关键词检索路，M2.x 需要语义
 	// 检索时再接入 vecindex 与 embedding 客户端。
 	searcher := workcost.NewSearcher(store, nil, nil, nil)
-	tool := costtools.NewTool(store, searcher)
+	readTool := costtools.NewTool(store, searcher)
+	applyTool := costtools.NewApplyTool(store)
+	auditTool := costtools.NewAuditTool(store)
 
-	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.1.0"}, nil)
-	srv.AddTool(&mcp.Tool{
-		Name:        tool.Name(),
-		Description: tool.Description(),
-		InputSchema: json.RawMessage(tool.Schema()),
-	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		out, err := tool.Execute(ctx, req.Params.Arguments)
-		if err != nil {
-			return nil, err
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil
-	})
+	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.2.0"}, nil)
+	reg := func(name, desc string, schema json.RawMessage, ro bool, run func(ctx context.Context, args json.RawMessage) (string, error)) {
+		srv.AddTool(&mcp.Tool{Name: name, Description: desc, InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: ro}},
+			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				out, err := run(ctx, req.Params.Arguments)
+				if err != nil {
+					return nil, err
+				}
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil
+			})
+	}
+	reg(readTool.Name(), readTool.Description(), json.RawMessage(readTool.Schema()), true, readTool.Execute)
+	reg(applyTool.Name(), applyTool.Description(), json.RawMessage(applyTool.Schema()), false, applyTool.Execute)
+	reg(auditTool.Name(), auditTool.Description(), json.RawMessage(auditTool.Schema()), true, auditTool.Execute)
 
 	slog.Info("gaea-cost-sidecar ready", "db", path, "schema", version)
 	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {

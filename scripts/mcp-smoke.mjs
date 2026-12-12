@@ -1,10 +1,11 @@
 // gaea-cost-sidecar stdio 冒烟：initialize → tools/list → tools/call。
-// 用法：node scripts/gaea-sidecar/work/mcp-smoke.mjs [toolArgsJson]
-// 只读冒烟，不写库。
+// 用法：node scripts/mcp-smoke.mjs [exe] [toolArgsJson] [toolName]
+// 默认只读冒烟（cost_project projects）；写工具的验证请在副本库上进行。
 import { spawn } from 'node:child_process'
 
 const exe = process.argv[2] || 'C:/AI/Gaea/runtime/bin/gaea-cost-sidecar.exe'
 const callArgs = process.argv[3] ? JSON.parse(process.argv[3]) : { action: 'projects' }
+const toolName = process.argv[4] || 'cost_project'
 
 const child = spawn(exe, [], { env: process.env, stdio: ['pipe', 'pipe', 'inherit'] })
 let buf = ''
@@ -49,7 +50,7 @@ const list = await rpc(2, 'tools/list', {})
 const tools = list.result?.tools || []
 console.log('tools:', tools.map((t) => t.name).join(', '))
 
-const call = await rpc(3, 'tools/call', { name: 'cost_project', arguments: callArgs })
+const call = await rpc(3, 'tools/call', { name: toolName, arguments: callArgs })
 const text = call.result?.content?.map((c) => c.text).join('\n') || JSON.stringify(call)
 console.log('--- tools/call result ---')
 console.log(text.length > 4000 ? text.slice(0, 4000) + `\n…[共 ${text.length} 字符]` : text)
