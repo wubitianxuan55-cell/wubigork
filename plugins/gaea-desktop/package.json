@@ -1,0 +1,22 @@
+{
+  "name": "gaea-desktop",
+  "version": "0.1.0",
+  "description": "Gaea 自建：桌面端品牌整合——接管 PWA manifest（安装/添加到桌面时应用名与任务栏图标为 Gaea）、品牌图标路由与页面头品牌链接改写；窗口标题后缀由 gaea-titlebar 承担。",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "assets",
+    "cordis.patch.yml"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

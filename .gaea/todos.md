@@ -2,6 +2,7 @@
 
 | 状态 | 任务 |
 |---|---|
+| ✅ | **全板块首页重设计**（2026-12-13，最终以 V4 工作台为基准）：造价/方案/文学入口直接进入各自真实三栏工作台或书架，不再额外造摘要页；编程保留会话工作台，绘梦为创作台，模型中心为控制台，紫灰强调色对齐 V4；Gaea 全局首页七板块可点击 |
 | ✅ | **本机安装 + 干净树验证**（2026-12-13，拍板：只在本机使用+桌面快捷方式/独立窗口壳/旁车包内预编译）：桌面 `Gaea.lnk`（`install-gaea-shortcut.ps1`，图标=`make-gaea-ico.mjs` 品牌生成）→ `start-v5-app.ps1` 启动器（TCP+HTTP 双探活防垂死监听假活；自启优先读新 token、复用走 `home/run/web-url.txt`；Edge `--app` 独立窗口回退 Chrome/默认浏览器）；`clean-tree-verify.mjs`（worktree+link 依赖改相对隔离插件代码+pnpm install+go build+八面板 build+三检查+双冒烟+3095 boot 探活，自动收尾） |
 | ✅ | **gaea-feedback 反馈插件**（2026-12-13，应用级意见反馈最小形态+同日多选导出 md）：右栏「反馈」页签（全局无门卫+引导页胶囊）+ 提交/列表/撤回/勾选导出（`/api/gaea-feedback` 与 `/export`，`home/storages/gaea-feedback` JSONL 原子写+串行化，md 落点=会话 `.gaea/exports` 优先、无会话落数据家 exports，不做外发）；探查结论=消息级赞踩官方件已在跑不用做、市场社区件全外发/注入型不合本地边界；panel-smoke 该场景 21 项 + host-smoke 25 项，真机提交/撤回/导出/空态全过 |
 | ✅ | **M7 长期记忆接入**（2026-12-13，拍板：装社区件 + 全局五预设挂载/业务板块 namespace 子库）：dsh-nebula-memory 2.11.5（面板+引擎，bundle 四处接线+compatibility.json 版本豁免）+ nebula-memory-mcp 1.4.6（六工具）+ 两枚 pnpm patch（跨家串库防护钉 8899、namespace="" 空串出口）+ preset-standard 整表复刻行 + 三 persona 记忆口径；check-patch-yaml 扩守卫 + memory-smoke 23 项全绿（临时目录，真实库零触碰） |

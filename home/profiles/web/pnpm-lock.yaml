@@ -40,8 +40,8 @@ importers:
         specifier: 0.94.0
         version: 0.94.0(react@18.3.1)
       dsh-mobile-plugin:
-        specifier: 0.5.183
-        version: 0.5.183
+        specifier: 0.5.184
+        version: 0.5.184
       dsh-nebula-memory:
         specifier: ^2.11.5
         version: 2.11.5(patch_hash=a4956ae0aa382724f84dcb1b533383345dad388399cd4d917bc7447e4d86956e)
@@ -60,6 +60,9 @@ importers:
       gaea-cost:
         specifier: link:C:/AI/Gaea/plugins/gaea-cost
         version: link:../../../plugins/gaea-cost
+      gaea-desktop:
+        specifier: link:C:/AI/Gaea/plugins/gaea-desktop
+        version: link:../../../plugins/gaea-desktop
       gaea-dream:
         specifier: link:C:/AI/Gaea/plugins/gaea-dream
         version: link:../../../plugins/gaea-dream
@@ -81,6 +84,9 @@ importers:
       gaea-sidepanel:
         specifier: link:C:/AI/Gaea/plugins/gaea-sidepanel
         version: link:../../../plugins/gaea-sidepanel
+      gaea-titlebar:
+        specifier: link:C:/AI/Gaea/plugins/gaea-titlebar
+        version: link:../../../plugins/gaea-titlebar
       gaea-wenxue:
         specifier: link:C:/AI/Gaea/plugins/gaea-wenxue
         version: link:../../../plugins/gaea-wenxue
@@ -1192,7 +1198,7 @@ packages:
     resolution: {integrity: sha512-jCZcVv7eoc4QesRscwEZtSROBen+6LpKAmBIsQYQrsAeVHLyMXWX/t6eIV5KiRZYNUBl8eVqImEEMQ8L5+c/Kw==}
 
   brand-gaea@file:../../../work/brand-gaea-0.3.0.tgz:
-    resolution: {integrity: sha512-/ZJ2ZjaNVrM4365Kbo9zPyRCKshntzdc715HUKHc5CeJzpch2n5eDghPPp0V1HQMfZ+H4M3Ai+klKx+Qc5Ir3g==, tarball: file:../../../work/brand-gaea-0.3.0.tgz}
+    resolution: {integrity: sha512-cT57wQ59v5EFCKBeTt3yMURK+HzmAgvD2HXh8OwbHpz3fiFIDvhYGAZTv4hOPibrdvfrN71VbKSZC5ihQ7cz1Q==, tarball: file:../../../work/brand-gaea-0.3.0.tgz}
     version: 0.3.0
 
   camelcase@5.3.1:
@@ -1352,8 +1358,8 @@ packages:
       react-dom:
         optional: true
 
-  dsh-mobile-plugin@0.5.183:
-    resolution: {integrity: sha512-mNpCo5+nJ1vVLbhebc6wxfJ/WEBAUH2IzHK4+S60coVC+5TDFufKfbOBVV0yFTbb7L/sniv4m1fdFytQWmmqwA==}
+  dsh-mobile-plugin@0.5.184:
+    resolution: {integrity: sha512-Ljkim+5baq9mdORojPInpJrhCOH9lq//BpraOTwvlQcHPOnd/hTkDkdTMz+YQta/IwD9/5m+Gmj/WIyt0xYcDg==}
     engines: {dsh: '>=0.2.0-0 || ^0.3.0-alpha.1'}
     hasBin: true
     peerDependencies:
@@ -3820,7 +3826,7 @@ snapshots:
     optionalDependencies:
       react: 18.3.1
 
-  dsh-mobile-plugin@0.5.183:
+  dsh-mobile-plugin@0.5.184:
     dependencies:
       bonjour-service: 1.4.4
       qrcode: 1.5.4

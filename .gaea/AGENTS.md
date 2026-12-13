@@ -61,8 +61,11 @@ node scripts\memory-smoke.mjs
 
 ## 本机安装与干净树验证
 
-- **本机安装**（用户拍板：只在本机使用，桌面快捷方式；独立窗口壳用 Edge `--app=`，不自建 Electron/Wails 壳——系统规划已拍板不出自建桌面包）：
-  - 桌面 `Gaea.lnk` → `scripts\start-v5-app.ps1`（服务保障：TCP+HTTP 双重探活，TCP 单独会骗——垂死监听还能 accept；自启服务优先读本启动日志的新 token，复用已运行服务走 `home\run\web-url.txt` 交接，再回退扫 `home\logs\v5-*.log` 最新 token）；窗口优先 `msedge --app=<url>`，回退 Chrome/默认浏览器。
-  - 快捷方式由 `scripts\install-gaea-shortcut.ps1` 装（幂等）；图标 `runtime\gaea.ico` 由 `scripts\make-gaea-ico.mjs` 从 brand-gaea 内嵌 PNG 生成（PNG-in-ICO 容器）。
-  - 改 brand logo / 换端口后：重生成 ico、重装快捷方式即可；启动器不杀服务——停服务用 `netstat` 找 3094 的 PID 再 taskkill。
-- **干净树验证**：`node scripts\clean-tree-verify.mjs`（--keep 保留现场）——git worktree（HEAD）→ 拷便携 Node → **worktree profile 的 `link:C:/AI/Gaea/plugins/` 改写为相对路径**（否则插件代码解析回主树，验证不干净）+ 旁车 exe 路径改本树 → pnpm install → go build 三 exe → 八面板 build → 三静态检查 → 双冒烟 → boot 冒烟（3095 探活 401）。已知边界：brand-gaea `file:` 依赖仍指主树绝对 tgz；worktree nebula 引擎若被触发会探到主实例 8899（boot 不开面板无碍）。
+- **本机安装**（用户拍板：只在本机使用，桌面快捷方式 + 独立窗口壳；官方桌面端探查结论=Electron 完整产品、DSH_HOME 可继承但品牌与自带 dsh 版本不可控，放弃注入路线）：
+  - 桌面 `Gaea.lnk` → `scripts\start-v5-app.ps1`（服务保障：TCP+HTTP 双重探活，TCP 单独会骗——垂死监听还能 accept；自启服务优先读本启动日志的新 token，复用已运行服务走 `home\run\web-url.txt` 交接，再回退扫 `home\logs\v5-*.log` 最新 token）。
+  - **窗口壳 `runtime\bin\gaea-shell.exe`**（自建 WebView2 轻壳，`tools\gaea-shell\`）：标题/任务栏图标/Alt+Tab 全归 Gaea（图标经 go-winres 嵌 exe，资源 ID 1 = `IconId`）；WebView2 数据固定在 `runtime\shell-webview-data`（开机动画等 localStorage 偏好跨启动持久——壳里选一次片头即可）。壳退出不停服务。**回退链**：无壳 exe → Edge `--app`（专用 profile `runtime\edge-profile`）→ Chrome → 默认浏览器。
+  - 构建：`node tools\gaea-shell\build.mjs`（go-winres 嵌 `runtime\gaea.ico` + go build -H windowsgui）；ico/png 由 `scripts\make-gaea-ico.mjs` 从 brand-gaea 内嵌 PNG 生成（png 同源落 `runtime\gaea-icon.png`，PWA manifest 也用它）。已收录进干净树验证步骤 6。
+  - **PWA 链**（浏览器/已安装入口）：`plugins\gaea-desktop` 接管 `/manifest.webmanifest`（Gaea 名字+图标，standalone）+ `/gaea-desktop/icon-256.png` 图标路由 + `tapIndex` 改写页面头（manifest/apple-touch-icon/favicon 全换 Gaea）；`plugins\gaea-titlebar` 把标题后缀「DeepSeek Harness」→「Gaea」（字面量烘焙在官方前端包里，只能客户端替换）。Edge「安装此站点为应用」一次即得 Gaea 图标入口。
+  - 改 brand logo / 换端口后：重生成 ico/png、重跑壳 build、快捷方式不用动；启动器不杀服务——停服务用 `netstat` 找 3094 的 PID 再 taskkill。
+  - 社区件探查结论（不再装回）：`dsh-pwa-icon`（零权限，manifest 抢占+图标）可用但 dsh 版本闸需豁免且与我们的插件职责重叠；`@lukstei/dsh-client-pwa` 宿主半边在 0.3.0 直接 TypeError；`@liuzw/dsh-pwa-ui` 的 WCO 胶水与我们的 manifest 路由互相冲突。官方桌面注入 DSH_HOME 的路线已实证放弃（首启初始化不完整+品牌不可控+自带 dsh 版本写 home 有污染风险）。
+- **干净树验证**：`node scripts\clean-tree-verify.mjs`（--keep 保留现场）——git worktree（HEAD）→ 拷便携 Node → 根 npm install → **worktree profile 的 `link:C:/AI/Gaea/plugins/` 改写为相对路径**（否则插件代码解析回主树，验证不干净）+ 旁车 exe 路径改本树 → pnpm install → go build 三 exe + 品牌资产（ico/png）+ 壳 exe → 八面板 build → 三静态检查 → 双冒烟 → boot 冒烟（3095 探活 401）。已知边界：brand-gaea `file:` 依赖仍指主树绝对 tgz；worktree nebula 引擎若被触发会探到主实例 8899（boot 不开面板无碍）。

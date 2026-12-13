@@ -98,11 +98,14 @@ try {
     run('pnpm install', { cwd: join(tree, 'home/profiles/web'), timeout: 900000 })
   })
 
-  step('6/10 go build 三旁车', () => {
+  step('6/10 go build 三旁车 + 桌面壳 + 品牌 ico/png', () => {
     run(`node ${JSON.stringify(join(tree, 'sidecar/build.mjs'))}`, { cwd: tree, timeout: 600000 })
     for (const exe of ['gaea-cost-sidecar.exe', 'gaea-proposal-sidecar.exe', 'gaea-wenxue-sidecar.exe']) {
       if (!existsSync(join(tree, 'runtime/bin', exe))) throw new Error('缺 ' + exe)
     }
+    run(`node ${JSON.stringify(join(tree, 'scripts/make-gaea-ico.mjs'))}`, { cwd: tree, timeout: 120000 })
+    run(`node ${JSON.stringify(join(tree, 'tools/gaea-shell/build.mjs'))}`, { cwd: tree, timeout: 600000 })
+    if (!existsSync(join(tree, 'runtime/bin/gaea-shell.exe'))) throw new Error('缺 gaea-shell.exe')
   })
 
   step('7/10 八个面板 build', () => {

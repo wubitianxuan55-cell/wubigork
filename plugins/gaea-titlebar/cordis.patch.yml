@@ -1,0 +1,5 @@
+# Bundle patch layer: insert the entry so the loader recognizes the package;
+# the node half is an empty stub — all logic lives in the browser half.
+- insert:
+    - id: gaea-titlebar
+      name: gaea-titlebar

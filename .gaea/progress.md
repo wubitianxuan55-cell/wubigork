@@ -1,4 +1,54 @@
 
+## 2026-12-13 全板块首页重设计（纠偏：板块首页不是新会话欢迎页）
+
+用户反馈初版把“新会话欢迎页”误当成了板块首页，要求按同类产品重新理解。复核 Dify 等产品的首页模型：首页先汇总 Continue working、最近内容和新建入口；新会话只是首页上的动作，不能由导航自动创建。
+
+### 落地
+
+- 新增共享 `_shared/client/sectionHome.tsx`：统一的板块首页骨架（不是会话空白态）——顶部本地状态、左侧板块说明与主行动、右侧数据库/书架指标、下方“继续最近工作”和“快速开始”双栏。
+- **造价**：导航先落首页，展示本地项目/企业定额/工料机真实计数与最近造价会话；`新建造价任务` 才创建 cost 会话；首页刷新只读数据库。实测 9 / 600 / 671 与最近 3 会话。
+- **方案**：`ProposalLaunch` 不再自动开 proposal 会话，改为挂出已有方案首页；展示 4 份历史方案、1,268 节点、106.9 万字、索引状态和三份最近方案；新建方案/打开方案库均从首页触发。
+- **文学**：导航先落首页，展示 3 部作品、108 章、42.9 万字与最近文学会话；开始写作任务才创建 wenxue 会话。
+- **编程**：新增 `gaea-code-home`；导航先落编程首页，展示当前可见的最近编程会话与工作区隔离状态，支持继续会话/新建会话。新增 sidebar 事件桥 `gaea-start-board-session` / `gaea-open-session`。
+- **绘梦**：增加独立“首页”页签并设为默认；展示当前引擎、本地图库计数、最近四张图和“从一句话开始/模板库/查看全部”入口。创作工作台与图库页签保持原逻辑。
+- **模型中心**：首屏新增实时路由带，直接列出聊天/编程/造价/方案/文学当前模型路由。
+- **Gaea 全局首页**：七板块入口改为可点击的非对称 Workbench 卡片，点击通过 sidebar 事件进入对应板块首页。
+- 原对话空白态专属文案保留为“新建会话后的引导”，不再承担板块首页职责。
+- **高端化二次修订**（用户反馈“有点 low，不高端大气”）：按 `high-end-visual-design` 的 Soft Structuralism + Asymmetrical Bento 重做视觉——暖灰材质底、固定 grain、双贝塞尔嵌套卡片、胶囊导航、嵌套图标 CTA、重量化数字与自定义 cubic-bezier 入场/悬停；造价/方案/编程/文学统一共享首页骨架但保留板块色，绘梦与模型中心同步升级为 Studio 级控制台。
+- **极简收敛三次修订**（用户反馈“参考同类 agent，大道至简”）：放弃装饰化高端模板，按 ChatGPT / Claude / Linear 的产品语言收敛为 `VARIANCE 4 / MOTION 2 / DENSITY 4`——板块首页只保留普通标题、一句说明、轻量指标、最近工作和快捷入口；新任务页收敛为标题、一句提示、三个建议与输入框；全局首页改为两列板块列表；移除大面积背景效果、双层边框、巨型数字、装饰轨迹与冗余标签。
+- **V4 基准对齐四次修订**（用户反馈“参考 V4 版”）：只读对照 V4 源码与真实装机界面后纠正方向——V4 的造价/方案/文学首页本身就是可操作工作台，不是摘要落地页。V5 现改为：造价入口直接挂 `CostPanel`，方案入口直接挂 `ProposalPanel`，文学入口直接挂 `WenxuePanel`；不再为这三板额外造首页。紫灰主强调色与 V4 对齐，绘梦、模型中心及新任务空白态同步收色。V4 源码与装机位只读，未修改。
+
+### 验证
+
+- `check-panel-bundles` / `check-host-halves` 全绿；面板冒烟 9 场景全绿：绘梦首页 32 项 + 接续/失败变体，模型中心 27、造价 29、方案 18、文学 20、右栏 39、反馈 21；进度断言已收紧到进度卡自身文本，避免样式色值造成假失败。
+- 极简版再次全套复跑：9 场景 197 项通过，静态检查与 `git diff --check` 通过；真机逐页验收板块首页、新任务页、全局首页、绘梦和模型中心。
+- V4 对齐版再次全套复跑：9 场景 197 项通过；真机确认造价三栏数据库、方案三栏档案、文学书架、编程会话工作台、绘梦创作台、模型中心控制台均直接可操作。
+- 真机 3094 逐板块验收：编程/造价/方案/文学均先落首页且不自动建会话；最近会话可继续；绘梦默认首页显示 4 张真实图并可直接复用；模型中心实时路由带数据正确。
+
+## 2026-12-13 Gaea 桌面端轻壳（gaea-shell）+ 品牌整合（gaea-desktop/gaea-titlebar）
+
+用户诉求演进：桌面任务栏图标与窗口标题要归 Gaea →「社区没有桌面端插件吗」→「不要随意增加插件，参考做我们的 gaea 桌面端插件」「把品牌 logo 整合进来」→「去看看官方桌面端」→ 拍板 A（自建 WebView2 轻壳）。本条目与「全板块首页重设计」并行会话同窗施工，提交按文件归属分开（本批只提交桌面端相关文件，五个首页面板与 brand-gaea 源码增量留并行会话自行提交）。
+
+### 官方桌面端探查（上游 apps/desktop/ 源码 + 实装 exe）
+
+- **架构**：Electron 壳 + 同一个 dsh web 内核；RunAsNode 子进程起 Host、`dsh-app://` 转发、凭据走私有 IPC（不走 token URL）、单实例/托盘/欢迎窗/自动更新/内嵌 pnpm runtime——100+ 源文件的完整产品。品牌（图标/名字/菜单）烘焙在产物里。
+- **探针实验**（临时探针 home + DSH_HOME env 启动官方 exe）：壳启动、写存储、18 秒退场（首启初始化未完成，main.log 仍是 9 月旧文件）。即便修通：品牌仍 DeepSeek、其自带 dsh 版本会写我们的生产 home（污染风险）。**放弃注入路线**（死因已记录）。
+
+### 本批落地
+
+- **`tools/gaea-shell/`**（自建 WebView2 轻壳，Go ~60 行，`github.com/jchv/go-webview2` 纯 Go 绑定）：标题 "Gaea"、图标内嵌 exe（go-winres simply 嵌 `runtime/gaea.ico`，RT_ICON ID=1 对应 `IconId`）、1440×900 居中、`DataPath` 固定 `runtime/shell-webview-data`（WebView2 本地存储跨启动持久——开机动画等偏好壳里选一次即可）；窗口关闭即退出壳，**服务不随壳退**（start-v5-app 保障）。`build.mjs`：go-winres（缺则 go install）+ `go build -ldflags "-s -w -H windowsgui"` → `runtime/bin/gaea-shell.exe`。
+- **`start-v5-app.ps1`**：窗口优先级改为 壳 exe → Edge `--app`（专用 profile）→ Chrome → 默认浏览器。真机：壳窗启动、MainWindowTitle="Gaea"、加载带 token URL。
+- **`plugins/gaea-desktop`**（纯宿主，品牌整合）：接管 `/manifest.webmanifest`（Gaea 名字/standalone/图标，auth anonymous——浏览器取 manifest 不带凭据）、图标路由 `/gaea-desktop/icon-256.png`（随包 `assets/gaea-icon-256.png`）、`webServer.tapIndex` 改写页面头（剥 dist 的 manifest/apple-touch-icon/favicon 链接，注入 Gaea 三条）。真机：manifest/icon 200、页面头三条链接全 Gaea。
+- **`plugins/gaea-titlebar`**（纯客户端微插件，照 dsh-bloom-theme 空桩形态）：标题后缀「DeepSeek Harness」→「Gaea」（字面量烘焙在官方前端 AppFrame，无运行时开关；MutationObserver+定时兜底）。真机：`document.title = "测试文本模式的工具与提示词 — Gaea"` ✓。
+- **社区件探查结论**（用户指示不装回，自建替代）：`dsh-pwa-icon`（零权限，manifest 抢占+图标）可用但与自建职责重叠已撤；`@lukstei/dsh-client-pwa` 宿主半边 0.3.0 直接 TypeError 已撤；`@liuzw/dsh-pwa-ui` WCO 胶水与 manifest 路由冲突已撤。pwa-icon 的三件宿主接口（register/tapIndex/anonymous 静态路由）是本插件照抄的实证模式。
+- clean-tree-verify 步骤 6 扩为「三旁车 + 桌面壳 + 品牌 ico/png」。
+- 真机插曲（均已修）：icon 路由 404=ASSETS_DIR 少了一层 `..`（lib/assets）；EPERM 锁目录=detached nebula 引擎（server.js 常驻进程）持有包目录，先杀引擎再 install 的口径入册。
+
+### 边界
+
+- 壳窗口 1440×900 固定（可改 main.go 重编）；未做托盘/自动更新/单实例锁（官方桌面那些是产品级设施，本机轻壳不需要）。
+- 任务栏图标的视觉确认交用户（exe 内嵌资源已就位，窗口已开）。
+
 ## 2026-12-13 本机安装（桌面快捷方式 + 独立窗口）+ 干净树验证流程
 
 用户需求：V5 桌面安装包与干净树构建/冒烟流程。拍板三问：只在本机使用+桌面快捷方式；独立窗口壳；旁车 exe 包内预编译。探查：V4 装机=绿色目录+lnk+冒烟禁发版（无安装器）；DSH 官方桌面是独立 Electron 产品、npm 包只支持 web；系统规划已拍板不出自建桌面包——窗口壳用 **Edge `--app=` 模式**（无地址栏独立窗口，不违背旧拍板零壳工程）。

@@ -1,0 +1,27 @@
+{
+  "name": "gaea-titlebar",
+  "version": "0.1.0",
+  "description": "Gaea 自建：窗口标题后缀替换——官方前端把「DeepSeek Harness」标题字面量烘焙在包里（无运行时开关），本插件把浏览器/桌面窗口标题里的该后缀换成「Gaea」。",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "immediately": true,
+      "inject": [],
+      "platform": "web"
+    }
+  }
+}
