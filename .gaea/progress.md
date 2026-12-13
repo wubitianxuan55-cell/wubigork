@@ -1,4 +1,16 @@
 
+## 2026-12-13 修：DeepSeek 模型进「模型一览」——路由感知目录回填（用户报修）
+
+- **报修**：「模型一栏里面没有 DeepSeek」。根因：deepseek 目录在 engines.json
+  恒空（直连域无 Key 从未刷出过），真实可用模型在账号路由 deepseek-account
+  （deepseek-flash/deepseek-v4-pro）——模型目录按 engines.json 渲染故恒缺。
+- **修**（b491ce2）：routeCatalogOf——直连 Key 未配置且对话路由在线时目录取
+  路由档（kind 按 ClassifyModelKind 补）：testEngine 连通态同拍回填、
+  refreshEngine 直接取路由档；有直连 Key 引擎仍走真探测（xai 订阅直连拉全
+  目录不在此列）。
+- **实机（3094）**：testEngine deepseek → 连通经路由 + 目录落盘 2 模型；
+  模型一览 DeepSeek 段渲染；总览 6/11 在线、78 模型、3/7 绑定。
+
 ## 2026-12-13 绘梦 ComfyUI 全链迁入 + 引擎面板直选 + V4 模板库（三连增量）
 
 ### ComfyUI 全链（251dda4，拍板「全量一步到位」）
