@@ -58,3 +58,11 @@ node scripts\memory-smoke.mjs
 - 长期记忆（M7，社区件）接线口径：`dsh-nebula-memory`（面板+引擎）与 `nebula-memory-mcp`（会话侧六工具）两包、两枚 pnpm patch（`patches\`——跨家串库防护钉 8899、`namespace:""` 空串出口、**宿主四工具扁平 parameters 改正规 JSON Schema**——裸注册路径不经过 defineTool 归一化，扁平形状流到 xAI 会被 strict 校验 400 拒收）+ `compatibility.json` 版本豁免；五预设各一行 `agent-memory`，业务三预设 `NEBULA_DEFAULT_NAMESPACE` 子库，数据在 `home\memory-nebula-data`（不入库，`home\memory-nebula.json` 钉口，**`"tools": false` 关掉宿主四工具**——它们 namespace 盲、写面板引擎的根默认库，业务会话的记忆会漏进个人库；会话侧只留 namespace 感知的 `mcp__agent-memory__*`）。**新 bundle 要重启 3094**；上游升级时两枚 patch、豁免与 `tools:false` 要按新版本复核重做。
 - `sidebar.panellist` 槽（官方左栏面板行）在 V5 **没有渲染方**（`ui-sidebar` 已禁用换 `gaea-sidebar`）：社区件把侧栏入口注册到该槽时入口不落，要在自家 UI（如右栏 `sidebarRightTabs`）给它一个家（记忆星云页签即此来由）。
 - 发布包只从 Git 提交导出；不得把 `home` 用户数据、`work` 证据、运行时或依赖目录打进源码包。
+
+## 本机安装与干净树验证
+
+- **本机安装**（用户拍板：只在本机使用，桌面快捷方式；独立窗口壳用 Edge `--app=`，不自建 Electron/Wails 壳——系统规划已拍板不出自建桌面包）：
+  - 桌面 `Gaea.lnk` → `scripts\start-v5-app.ps1`（服务保障：TCP+HTTP 双重探活，TCP 单独会骗——垂死监听还能 accept；自启服务优先读本启动日志的新 token，复用已运行服务走 `home\run\web-url.txt` 交接，再回退扫 `home\logs\v5-*.log` 最新 token）；窗口优先 `msedge --app=<url>`，回退 Chrome/默认浏览器。
+  - 快捷方式由 `scripts\install-gaea-shortcut.ps1` 装（幂等）；图标 `runtime\gaea.ico` 由 `scripts\make-gaea-ico.mjs` 从 brand-gaea 内嵌 PNG 生成（PNG-in-ICO 容器）。
+  - 改 brand logo / 换端口后：重生成 ico、重装快捷方式即可；启动器不杀服务——停服务用 `netstat` 找 3094 的 PID 再 taskkill。
+- **干净树验证**：`node scripts\clean-tree-verify.mjs`（--keep 保留现场）——git worktree（HEAD）→ 拷便携 Node → **worktree profile 的 `link:C:/AI/Gaea/plugins/` 改写为相对路径**（否则插件代码解析回主树，验证不干净）+ 旁车 exe 路径改本树 → pnpm install → go build 三 exe → 八面板 build → 三静态检查 → 双冒烟 → boot 冒烟（3095 探活 401）。已知边界：brand-gaea `file:` 依赖仍指主树绝对 tgz；worktree nebula 引擎若被触发会探到主实例 8899（boot 不开面板无碍）。

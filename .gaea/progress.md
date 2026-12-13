@@ -1,4 +1,25 @@
 
+## 2026-12-13 本机安装（桌面快捷方式 + 独立窗口）+ 干净树验证流程
+
+用户需求：V5 桌面安装包与干净树构建/冒烟流程。拍板三问：只在本机使用+桌面快捷方式；独立窗口壳；旁车 exe 包内预编译。探查：V4 装机=绿色目录+lnk+冒烟禁发版（无安装器）；DSH 官方桌面是独立 Electron 产品、npm 包只支持 web；系统规划已拍板不出自建桌面包——窗口壳用 **Edge `--app=` 模式**（无地址栏独立窗口，不违背旧拍板零壳工程）。
+
+### 本机安装
+
+- **`scripts/start-v5-app.ps1`** 启动器：服务保障（TCP+HTTP 双重探活——冷启动实测抓到「垂死监听还能 accept」的 TCP 假活，单纯 TCP 探活会漏启动服务）；自启服务**优先读本启动日志的新 token**（冷启动时旧 urlFile 是过期的，会抢错）；复用已运行服务走 `home/run/web-url.txt` 交接，无文件再扫 `home/logs/v5-*.log` 最新 token；窗口 `msedge --app=<url>`（注册表 App Paths 定位，回退 Chrome/默认浏览器）。
+- **`scripts/make-gaea-ico.mjs`**：brand-gaea 内嵌 base64 PNG → PNG-in-ICO 容器写 `runtime/gaea.ico`（256×256，44KB；构建产物可重生成）。
+- **`scripts/install-gaea-shortcut.ps1`**：桌面 `Gaea.lnk` → 隐藏 powershell 跑启动器，图标=gaea.ico，幂等。
+- 真机：快捷方式已装（`C:\Users\wubi\Desktop\Gaea.lnk`）；复用路径（服务在跑→token 恢复正确→Edge 窗口带参启动）与冷启动路径（杀服务→启动器拉新服务→新 token 交接正确）全过。
+
+### 干净树验证
+
+- **`scripts/clean-tree-verify.mjs`**（`--keep` 保留现场）：git worktree（HEAD）→ 便携 Node 主树拷 → **profile 的 `link:C:/AI/Gaea/plugins/` 改写相对路径**（关键：不改写则插件代码解析回主树，验证不干净）+ 旁车 exe 路径改本树 → pnpm install → go build 三 exe → 八面板 build → 三静态检查 → 面板+宿主冒烟（临时家）→ boot 冒烟（3095 探活 401）→ 自动收尾（杀 3095、worktree 移除）。
+- 白名单结论（核实后不动）：`home/cordis.patch.yml`=模型中心运行态绑定覆盖（缺了回落 profile 种子，非阻断）；`work/` tgz 依赖是绝对路径（本机干净树天然解析；跨机器装机属 m0 范畴，边界写进脚本头注）。
+- 运行结果：**首轮真跑 10/10 全绿**（首轮在步骤 6 暴露真缺口=根目录没装 esbuild/acorn——面板 build 与检查的依赖面，已补根 `npm install` 步骤；第二轮全绿含 3095 boot 探活）。收尾环节两处真机缺陷当场修进脚本：①垂死监听的 TCP 假活（探活改 TCP+HTTP 双重）；②web 进程监听被杀后父/兄弟进程还活着占目录句柄致 worktree 删除 EPERM（收尾加按命令行清扫+rmSync 兜底+prune）。
+
+### AGENTS.md 增补
+
+新增「本机安装与干净树验证」一节：启动器/快捷方式/ico 口径 + 干净树验证口径（含 link 改写为何必须）。
+
 ## 2026-12-13 gaea-feedback 增量：多选导出 md
 
 用户需求：反馈面板实现多选导出 md 文档。
