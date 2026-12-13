@@ -1,78 +1,604 @@
-// gaea-dream — Gaea V5「绘梦」导航面板（M1 壳）。真面板 M5 施工。
-// 机制照 gaea-modelcenter / brand-gaea：main keyed slot + sidebar.panellist 同 id。
-import { jsx, jsxs } from 'react/jsx-runtime'
+// gaea-dream browser half (M5 收尾) — 绘梦真面板：两页签。
+//   生成：生图绑定行（模型中心消费端，读口）+ 提示词/负向词/画幅/数量
+//         + 生成（OpenAI 兼容链，宿主代发）+ 结果舞台（放大/下载/复用/删除）。
+//   图库：本机图库网格（storages/gaea-dream），大图灯箱 + 元数据 + 下载/复用/删除。
+// 通道：同源 POST /api/gaea-dream（宿主 fetch.register）；图片走同源 GET
+// ?asset=<id> 字节流。<img src> 直接消费，删除后 no-store 立即失效。
+// 首增量边界（与 V4 的偏离见 lib/index.js 头注）：文生图单模式；图生图/
+// 视频/抠图/扩图/识图/导演 待能力消费方接线增量。
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  Button,
+  Input,
+  SegmentedTabs,
+  StateDot,
+  Tag,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 
 const PANEL_ID = 'gaea-dream'
-const h = (n) => `${Math.round(n * 10) / 10}px`
+const ROUTE = '/api/gaea-dream'
 
-function PanelIcon() {
-  return jsx('svg', {
-    width: 18,
-    height: 18,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 2,
-    strokeLinecap: 'round',
-    strokeLinejoin: 'round',
-    children: [
-      jsx('path', { d: "M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a5 5 0 1 1 5-5v1.5a1.5 1.5 0 0 0 3 0V12a9 9 0 0 0-9-9Z" }),
-      jsx('circle', { cx: 8.5, cy: 11, r: 1 }),
-      jsx('circle', { cx: 12, cy: 7.5, r: 1 })
-    ],
-  })
+const SIZE_OPTIONS = [
+  { value: '', label: '跟随引擎默认' },
+  { value: '1024x1024', label: '方形 1024×1024' },
+  { value: '768x1152', label: '竖版 768×1152' },
+  { value: '1152x768', label: '横版 1152×768' },
+  { value: '1024x1792', label: '长竖 1024×1792' },
+  { value: '1792x1024', label: '长横 1792×1024' },
+]
+
+const COUNT_OPTIONS = [
+  { value: '1', label: '1 张' },
+  { value: '2', label: '2 张' },
+  { value: '3', label: '3 张' },
+  { value: '4', label: '4 张' },
+]
+
+// SOURCE_META 绑定来源说明（binding.source → 面板提示行）。
+const SOURCE_META: Record<string, string> = {
+  capability: '生图能力绑定（模型中心 → 模型一览）',
+  'fallback-engine': '未绑定生图能力，自动选用首个可用生图引擎',
+  default: '未绑定，走默认 herdsman/zimage-turbo（可在模型中心绑定生图能力）',
 }
 
-function cardStyle() {
+async function rpc(endpoint: string, payload: Record<string, unknown> = {}): Promise<any> {
+  const resp = await fetch(ROUTE, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ endpoint, payload }),
+  })
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+  const result = await resp.json()
+  if (result.ok) return result.value
+  throw new Error((result.error && result.error.message) || `${endpoint} failed`)
+}
+
+const h = (n: number) => `${Math.round(n * 10) / 10}px`
+
+const assetUrl = (id: string) => `${ROUTE}?asset=${encodeURIComponent(id)}`
+
+function extOf(mime: string) {
+  if (mime === 'image/jpeg') return 'jpg'
+  if (mime === 'image/webp') return 'webp'
+  if (mime === 'image/gif') return 'gif'
+  return 'png'
+}
+
+function downloadAsset(item: any) {
+  const a = document.createElement('a')
+  a.href = assetUrl(item.id)
+  a.download = `gaea-dream-${item.id}.${extOf(item.mime || '')}`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
+// ── 通用小组件 ──────────────────────────────────────────────────
+
+function Select({ value, onChange, options, style }: {
+  value: string
+  onChange: (v: string) => void
+  options: Array<{ value: string; label: string }>
+  style?: Record<string, string>
+}) {
+  return (
+    <select
+      className="gdr-select"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      style={{ width: '100%', ...style }}
+    >
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>{o.label}</option>
+      ))}
+    </select>
+  )
+}
+
+// ModelPicker 生图模型选择：目录内走下拉；不在目录或目录为空给手输。
+function ModelPicker({ value, onChange, models }: {
+  value: string
+  onChange: (v: string) => void
+  models: Array<{ id: string; label?: string }>
+}) {
+  const [manual, setManual] = useState(false)
+  useEffect(() => {
+    setManual(false)
+  }, [models])
+  const known = models.some((m) => m.id === value)
+  if (manual || (value !== '' && !known && models.length === 0)) {
+    return (
+      <div className="gdr-row" style={{ gap: h(6) }}>
+        <Input value={value} onChange={(e: any) => onChange(e.target.value)} placeholder="模型 id（手输）" className="gdr-input" />
+        {models.length > 0 && (
+          <Button size="sm" variant="outline" onClick={() => { setManual(false); onChange(models[0].id) }}>选单</Button>
+        )}
+      </div>
+    )
+  }
+  const options = [
+    ...models.map((m) => ({ value: m.id, label: m.label && m.label !== m.id ? `${m.label}（${m.id}）` : m.id })),
+    ...(value !== '' && !known ? [{ value, label: `${value}（当前）` }] : []),
+    { value: '__manual__', label: '✎ 手输…' },
+  ]
+  return (
+    <Select
+      value={value}
+      options={options}
+      onChange={(v) => {
+        if (v === '__manual__') setManual(true)
+        else onChange(v)
+      }}
+    />
+  )
+}
+
+// Lightbox 灯箱：条目大图 + 元数据 + 动作（下载/复用/删除）。Esc 关闭。
+function Lightbox({ items, index, onClose, onIndex, onReuse, onDelete }: {
+  items: Array<any>
+  index: number
+  onClose: () => void
+  onIndex: (i: number) => void
+  onReuse: (item: any) => void
+  onDelete: (item: any) => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+      if (e.key === 'ArrowLeft' && index > 0) onIndex(index - 1)
+      if (e.key === 'ArrowRight' && index < items.length - 1) onIndex(index + 1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [index, items.length, onClose, onIndex])
+  const item = items[index]
+  if (!item) return null
+  return (
+    <div className="gdr-lightbox" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="gdr-lightbox-inner">
+        <div className="gdr-lightbox-img">
+          <img src={assetUrl(item.id)} alt={item.prompt || '生成图'} />
+        </div>
+        <div className="gdr-lightbox-side">
+          <div className="gdr-row" style={{ justifyContent: 'space-between' }}>
+            <span style={{ fontWeight: 600 }}>{index + 1} / {items.length}</span>
+            <Button size="sm" variant="outline" onClick={onClose}>关闭</Button>
+          </div>
+          <div className="gdr-meta">
+            <div className="gdr-dim">提示词</div>
+            <div className="gdr-meta-text">{item.prompt || '—'}</div>
+            {item.negative ? (<><div className="gdr-dim">负向词</div><div className="gdr-meta-text">{item.negative}</div></>) : null}
+            <div className="gdr-dim">参数</div>
+            <div className="gdr-meta-text">
+              {item.model || '—'}{item.size ? ` · ${item.size}` : ''} · {item.engine || '—'}
+              {item.ms ? ` · ${(Number(item.ms) / 1000).toFixed(1)}s` : ''}
+            </div>
+            <div className="gdr-dim">{(item.createdAt || '').replace('T', ' ').slice(0, 19)}</div>
+          </div>
+          <div className="gdr-row" style={{ gap: h(6), flexWrap: 'wrap' }}>
+            <Button size="sm" onClick={() => downloadAsset(item)}>下载</Button>
+            <Button size="sm" variant="outline" onClick={() => { onReuse(item); onClose() }}>复用参数</Button>
+            <Button size="sm" variant="outline" onClick={() => { onDelete(item) }}>删除</Button>
+          </div>
+          <div className="gdr-row" style={{ gap: h(6), marginTop: 'auto' }}>
+            <Button size="sm" variant="outline" disabled={index <= 0} onClick={() => onIndex(index - 1)}>‹ 上一张</Button>
+            <Button size="sm" variant="outline" disabled={index >= items.length - 1} onClick={() => onIndex(index + 1)}>下一张 ›</Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ResultCard 结果/图库缩略卡：缩略图 + 悬浮动作。
+function AssetCard({ item, onOpen, onDelete, onReuse }: {
+  item: any
+  onOpen: () => void
+  onDelete: () => void
+  onReuse: () => void
+}) {
+  return (
+    <div className="gdr-card">
+      <img className="gdr-card-img" src={assetUrl(item.id)} alt={item.prompt || '生成图'} loading="lazy" onClick={onOpen} />
+      <div className="gdr-card-bar">
+        <span className="gdr-card-title" title={item.prompt}>{item.prompt || '（无提示词）'}</span>
+        <span className="gdr-row" style={{ gap: h(4) }}>
+          <button type="button" className="gdr-mini" title="复用参数" onClick={onReuse}>复用</button>
+          <button type="button" className="gdr-mini" title="下载" onClick={() => downloadAsset(item)}>下载</button>
+          <button type="button" className="gdr-mini gdr-mini-danger" title="删除" onClick={onDelete}>删除</button>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+// ── 页签一：生成工作台 ──────────────────────────────────────────
+
+interface StudioForm {
+  prompt: string
+  negative: string
+  size: string
+  count: string
+  model: string
+}
+
+function StudioTab({ binding, form, setForm, results, generating, elapsed, genError, onGenerate, onOpen, onDelete, onReuse }: {
+  binding: any
+  form: StudioForm
+  setForm: (patch: Partial<StudioForm>) => void
+  results: Array<any>
+  generating: boolean
+  elapsed: number
+  genError: string
+  onGenerate: () => void
+  onOpen: (i: number) => void
+  onDelete: (item: any) => void
+  onReuse: (item: any) => void
+}) {
+  return (
+    <div className="gdr-studio">
+      <aside className="gdr-controls" aria-label="生成控制台">
+        <div style={cardStyle()}>
+          <div className="gdr-row" style={{ justifyContent: 'space-between', marginBottom: h(6) }}>
+            <span style={{ fontWeight: 600 }}>生图引擎</span>
+            {binding ? <Tag tone="info">{binding.engine}</Tag> : <Tag>读取中…</Tag>}
+          </div>
+          {binding && (
+            <>
+              <label className="gdr-field">
+                <span className="gdr-dim">模型（目录 {binding.models.length} 个生图档）</span>
+                <ModelPicker value={form.model || binding.model} onChange={(v) => setForm({ model: v })} models={binding.models} />
+              </label>
+              <div className="gdr-dim" style={{ marginTop: h(6) }}>
+                <StateDot state={binding.source === 'capability' ? 'done' : 'warning'} size={6} /> {SOURCE_META[binding.source] || binding.source}
+              </div>
+              <div className="gdr-dim">{binding.baseUrl}</div>
+              <div className="gdr-dim">改绑定请到 模型中心 → 模型一览 → 生图能力。</div>
+            </>
+          )}
+        </div>
+        <div style={cardStyle()}>
+          <label className="gdr-field">
+            <span className="gdr-dim">提示词</span>
+            <textarea
+              className="gdr-textarea"
+              value={form.prompt}
+              onChange={(e) => setForm({ prompt: e.target.value })}
+              placeholder="描述画面：主体、构图、风格、光线……"
+              rows={7}
+            />
+          </label>
+          <label className="gdr-field">
+            <span className="gdr-dim">负向词（可选，本地引擎支持）</span>
+            <Input value={form.negative} onChange={(e: any) => setForm({ negative: e.target.value })} placeholder="不希望出现的元素" className="gdr-input" />
+          </label>
+          <div className="gdr-grid2">
+            <label className="gdr-field">
+              <span className="gdr-dim">画幅</span>
+              <Select value={form.size} onChange={(v) => setForm({ size: v })} options={SIZE_OPTIONS} />
+            </label>
+            <label className="gdr-field">
+              <span className="gdr-dim">数量</span>
+              <Select value={form.count} onChange={(v) => setForm({ count: v })} options={COUNT_OPTIONS} />
+            </label>
+          </div>
+          <div className="gdr-row" style={{ marginTop: h(10), alignItems: 'center' }}>
+            <Button disabled={generating || !form.prompt.trim()} onClick={onGenerate}>
+              {generating ? `生成中 ${elapsed}s…` : '生成'}
+            </Button>
+            {generating && <span className="gdr-dim">本地大模型出图可能需要数十秒到数分钟</span>}
+          </div>
+          {genError && <div className="gdr-danger" style={{ marginTop: h(8) }}>{genError}</div>}
+        </div>
+      </aside>
+      <div className="gdr-canvas" aria-label="画布">
+        {generating && results.length === 0 && (
+          <div className="gdr-empty">
+            <StateDot state="ongoing" size={14} />
+            <span>正在生成……首次加载本地模型可能较慢</span>
+          </div>
+        )}
+        {!generating && results.length === 0 && !genError && (
+          <div className="gdr-empty">
+            <span>写好提示词，点「生成」开始创作。产物自动入图库。</span>
+          </div>
+        )}
+        {genError && results.length === 0 && (
+          <div className="gdr-empty"><span className="gdr-danger">{genError}</span></div>
+        )}
+        <div className="gdr-grid">
+          {results.map((item, i) => (
+            <AssetCard key={item.id} item={item} onOpen={() => onOpen(i)} onDelete={() => onDelete(item)} onReuse={() => onReuse(item)} />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function cardStyle(): Record<string, string> {
   return {
     background: 'var(--dsw-alias-bg-layer-1)',
     border: '1px solid var(--dsw-alias-border-l2)',
     borderRadius: 10,
-    padding: `${h(14)} ${h(18)}`,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: h(6),
+    padding: `${h(12)} ${h(14)}`,
   }
 }
 
-function BoardPanel() {
-  return jsxs('div', {
-    style: {
-      height: '100%',
-      width: '100%',
-      overflowY: 'auto',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      background: 'var(--dsw-alias-bg-base)',
-      color: 'var(--dsw-alias-label-primary)',
-      boxSizing: 'border-box',
-      padding: `${h(40)} ${h(24)}`,
-    },
-    children: [
-      jsxs('div', { style: { width: '100%', maxWidth: 760, display: 'flex', flexDirection: 'column', gap: h(18) }, children: [
-        jsxs('div', { style: { display: 'flex', alignItems: 'baseline', gap: h(10) }, children: [
-          jsx('div', { style: { fontSize: 20, fontWeight: 650 }, children: '绘梦' }),
-          jsx('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' }, children: 'Gaea V5 · M1 面板壳 · M5 施工' }),
-        ] }),
-        jsx('div', { style: { fontSize: 13, lineHeight: 1.6, color: 'var(--dsw-alias-label-secondary)' }, children: '绘梦主页：图库与生成（ComfyUI / GLM 生图、抠图扩图），image_gen 按预设开放。' }),
-        jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: h(10) }, children: [
-  jsxs('div', { style: cardStyle(), children: [
-    jsx('div', { style: { fontSize: 15, fontWeight: 600 }, children: '图库' }),
-    jsx('div', { style: { fontSize: 13, lineHeight: 1.6, color: 'var(--dsw-alias-label-secondary)' }, children: '生成图与编辑历史的本机图库。' }),
-  ] }),
-  jsxs('div', { style: cardStyle(), children: [
-    jsx('div', { style: { fontSize: 15, fontWeight: 600 }, children: '生成' }),
-    jsx('div', { style: { fontSize: 13, lineHeight: 1.6, color: 'var(--dsw-alias-label-secondary)' }, children: '文生图与图片编辑入口（走 Gaea 旁车 internal/ai）。' }),
-  ] })
-        ] }),
-      ] }),
-    ],
-  })
+// ── 页签二：图库 ────────────────────────────────────────────────
+
+function GalleryTab({ items, total, onRefresh, onOpen, onDelete, onReuse }: {
+  items: Array<any>
+  total: number
+  onRefresh: () => void
+  onOpen: (i: number) => void
+  onDelete: (item: any) => void
+  onReuse: (item: any) => void
+}) {
+  return (
+    <div className="gdr-gallerywrap">
+      <div className="gdr-row" style={{ justifyContent: 'space-between', marginBottom: h(10) }}>
+        <span className="gdr-dim">本机图库 · {items.length}/{total} 张（storages/gaea-dream）</span>
+        <Button size="sm" variant="outline" onClick={onRefresh}>刷新</Button>
+      </div>
+      {items.length === 0 ? (
+        <div className="gdr-empty"><span>图库还是空的——去「生成」页签创作第一张。</span></div>
+      ) : (
+        <div className="gdr-grid">
+          {items.map((item, i) => (
+            <AssetCard key={item.id} item={item} onOpen={() => onOpen(i)} onDelete={() => onDelete(item)} onReuse={() => onReuse(item)} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
-function apply(ctx) {
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, BoardPanel))
+// ── 面板骨架 ────────────────────────────────────────────────────
+
+const DRAFT_KEY = 'gaea.dream.studio.v1'
+
+function loadDraft(): StudioForm {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY)
+    if (raw) {
+      const doc = JSON.parse(raw)
+      return {
+        prompt: typeof doc.prompt === 'string' ? doc.prompt : '',
+        negative: typeof doc.negative === 'string' ? doc.negative : '',
+        size: typeof doc.size === 'string' ? doc.size : '',
+        count: typeof doc.count === 'string' ? doc.count : '1',
+        model: typeof doc.model === 'string' ? doc.model : '',
+      }
+    }
+  } catch { /* 脏草稿忽略 */ }
+  return { prompt: '', negative: '', size: '', count: '1', model: '' }
+}
+
+function DreamPanel() {
+  const [tab, setTab] = useState('studio')
+  const [binding, setBinding] = useState<any>(null)
+  const [error, setError] = useState('')
+  const [form, setFormState] = useState<StudioForm>(loadDraft)
+  const [results, setResults] = useState<Array<any>>([])
+  const [generating, setGenerating] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
+  const [genError, setGenError] = useState('')
+  const [gallery, setGallery] = useState<{ total: number; items: Array<any> }>({ total: 0, items: [] })
+  const [galleryLoaded, setGalleryLoaded] = useState(false)
+  const [lightbox, setLightbox] = useState<{ source: 'results' | 'gallery'; index: number } | null>(null)
+  const genSeq = useRef(0)
+
+  const setForm = useCallback((patch: Partial<StudioForm>) => {
+    setFormState((prev) => {
+      const next = { ...prev, ...patch }
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(next))
+      } catch { /* 存不下就不存 */ }
+      return next
+    })
+  }, [])
+
+  const pullBinding = useCallback(async () => {
+    try {
+      const v = await rpc('getBinding')
+      setBinding(v.binding)
+      setError('')
+    } catch (e: any) {
+      setError(String(e?.message || e))
+    }
+  }, [])
+
+  const pullGallery = useCallback(async () => {
+    try {
+      const v = await rpc('listGallery', { offset: 0, limit: 120 })
+      setGallery({ total: v.total || 0, items: v.items || [] })
+      setGalleryLoaded(true)
+      setError('')
+    } catch (e: any) {
+      setError(String(e?.message || e))
+    }
+  }, [])
+
+  useEffect(() => {
+    void pullBinding()
+    if (tab === 'gallery') void pullGallery()
+  }, [tab, pullBinding, pullGallery])
+
+  // 生成计时器（单发请求无进度流，给经过秒数）
+  useEffect(() => {
+    if (!generating) return
+    setElapsed(0)
+    const started = Date.now()
+    const timer = setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000)
+    return () => clearInterval(timer)
+  }, [generating])
+
+  const onGenerate = useCallback(async () => {
+    if (generating) return
+    const seq = ++genSeq.current
+    setGenerating(true)
+    setGenError('')
+    setResults([])
+    try {
+      const v = await rpc('generate', {
+        prompt: form.prompt,
+        negative: form.negative,
+        size: form.size,
+        count: Number(form.count) || 1,
+        model: form.model,
+      })
+      if (seq !== genSeq.current) return // 面板已重开/切换：丢弃迟到的结果
+      setResults(v.assets || [])
+      if (v.binding) setBinding(v.binding)
+      if (galleryLoaded) void pullGallery()
+    } catch (e: any) {
+      if (seq === genSeq.current) setGenError(String(e?.message || e))
+    } finally {
+      if (seq === genSeq.current) setGenerating(false)
+    }
+  }, [form, generating, galleryLoaded, pullGallery])
+
+  const onDelete = useCallback(async (item: any) => {
+    try {
+      await rpc('deleteAsset', { id: item.id })
+      setResults((prev) => prev.filter((x) => x.id !== item.id))
+      setGallery((prev) => ({ total: Math.max(0, prev.total - 1), items: prev.items.filter((x) => x.id !== item.id) }))
+      setLightbox(null)
+    } catch (e: any) {
+      setError(`删除失败：${String(e?.message || e)}`)
+    }
+  }, [])
+
+  const onReuse = useCallback((item: any) => {
+    setForm({
+      prompt: item.prompt || '',
+      negative: item.negative || '',
+      size: item.size || '',
+      model: item.model && binding && item.model !== binding.model ? item.model : '',
+    })
+    setTab('studio')
+  }, [binding, setForm])
+
+  const lightboxItems = lightbox ? (lightbox.source === 'results' ? results : gallery.items) : []
+
+  return (
+    <div className="gdr-root">
+      <style>{CSS_TEXT}</style>
+      <div className="gdr-head">
+        <div className="gdr-row" style={{ gap: h(10), alignItems: 'baseline' }}>
+          <span style={{ fontSize: 20, fontWeight: 650 }}>绘梦</span>
+          <span className="gdr-dim">Gaea V5 · 生成 · 图库</span>
+        </div>
+        <div className="gdr-row" style={{ gap: h(6), alignItems: 'center' }}>
+          <StateDot state={binding ? 'done' : 'idle'} size={7} />
+          <span className="gdr-dim">{binding ? `${binding.engine} · ${binding.model || '未选模型'}` : '绑定读取中…'}</span>
+        </div>
+      </div>
+      <SegmentedTabs
+        items={[
+          { value: 'studio', id: 'gdr-tab-studio', panelId: 'gdr-panel-studio', label: '生成' },
+          { value: 'gallery', id: 'gdr-tab-gallery', panelId: 'gdr-panel-gallery', label: '图库' },
+        ]}
+        value={tab}
+        onChange={(id: string) => setTab(id)}
+        label="绘梦页签"
+      />
+      {error && <div className="gdr-danger" style={{ padding: `${h(4)} ${h(20)}` }}>{error}</div>}
+      <div className="gdr-body">
+        {tab === 'studio' ? (
+          <StudioTab
+            binding={binding}
+            form={form}
+            setForm={setForm}
+            results={results}
+            generating={generating}
+            elapsed={elapsed}
+            genError={genError}
+            onGenerate={() => void onGenerate()}
+            onOpen={(i) => setLightbox({ source: 'results', index: i })}
+            onDelete={(item) => void onDelete(item)}
+            onReuse={onReuse}
+          />
+        ) : (
+          <GalleryTab
+            items={gallery.items}
+            total={gallery.total}
+            onRefresh={() => void pullGallery()}
+            onOpen={(i) => setLightbox({ source: 'gallery', index: i })}
+            onDelete={(item) => void onDelete(item)}
+            onReuse={onReuse}
+          />
+        )}
+      </div>
+      {lightbox && (
+        <Lightbox
+          items={lightboxItems}
+          index={lightbox.index}
+          onClose={() => setLightbox(null)}
+          onIndex={(i) => setLightbox((prev) => (prev ? { ...prev, index: i } : prev))}
+          onReuse={onReuse}
+          onDelete={(item) => void onDelete(item)}
+        />
+      )}
+    </div>
+  )
+}
+
+function PanelIcon() {
+  return (
+    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a5 5 0 1 1 5-5v1.5a1.5 1.5 0 0 0 3 0V12a9 9 0 0 0-9-9Z" />
+      <circle cx="8.5" cy="11" r="1" />
+      <circle cx="12" cy="7.5" r="1" />
+    </svg>
+  )
+}
+
+const CSS_TEXT = `
+.gdr-root{height:100%;width:100%;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);box-sizing:border-box;overflow:hidden;}
+.gdr-head{display:flex;align-items:center;justify-content:space-between;padding:${h(20)} ${h(20)} ${h(10)};flex:none;}
+.gdr-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0 ${h(20)} ${h(20)};box-sizing:border-box;}
+.gdr-row{display:flex;}
+.gdr-grid2{display:grid;grid-template-columns:1fr 1fr;gap:${h(10)};}
+.gdr-field{display:flex;flex-direction:column;gap:${h(4)};font-size:12px;margin-top:${h(8)};}
+.gdr-dim{color:var(--dsw-alias-label-tertiary);font-size:12px;}
+.gdr-danger{color:var(--dsw-alias-state-danger, #e5484d);font-size:12px;}
+.gdr-select{height:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:0 ${h(8)};font-size:12px;}
+.gdr-input{font-size:12px;}
+.gdr-textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:96px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:${h(8)};font-size:12.5px;line-height:1.6;font-family:inherit;}
+.gdr-textarea:focus{outline:none;border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 55%, var(--dsw-alias-border-l2));}
+/* 生成工作台：左控制台 / 右画布 */
+.gdr-studio{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:340px minmax(0,1fr);gap:${h(14)};}
+.gdr-controls{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(10)};}
+.gdr-canvas{min-height:0;overflow-y:auto;border:1px solid var(--dsw-alias-border-l2);border-radius:10;background:var(--dsw-alias-bg-layer-1);padding:${h(12)};box-sizing:border-box;}
+.gdr-empty{height:100%;min-height:180px;display:flex;align-items:center;justify-content:center;gap:${h(8)};color:var(--dsw-alias-label-tertiary);font-size:13px;text-align:center;}
+/* 图库 */
+.gdr-gallerywrap{flex:1 1 auto;min-height:0;overflow-y:auto;}
+.gdr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:${h(10)};align-content:start;}
+.gdr-card{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l2);border-radius:10;overflow:hidden;background:var(--dsw-alias-bg-layer-2);}
+.gdr-card-img{width:100%;aspect-ratio:1;object-fit:cover;cursor:zoom-in;display:block;background:color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);}
+.gdr-card-bar{display:flex;align-items:center;justify-content:space-between;gap:${h(4)};padding:${h(5)} ${h(7)};}
+.gdr-card-title{font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;}
+.gdr-mini{flex:none;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);border-radius:6px;font-size:10.5px;padding:${h(2)} ${h(6)};cursor:pointer;}
+.gdr-mini:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover, color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent));}
+.gdr-mini-danger:hover{color:var(--dsw-alias-state-danger, #e5484d);border-color:color-mix(in srgb, var(--dsw-alias-state-danger, #e5484d) 45%, var(--dsw-alias-border-l2));}
+/* 灯箱 */
+.gdr-lightbox{position:fixed;inset:0;z-index:1000;background:color-mix(in srgb, var(--dsw-alias-bg-base, #111) 86%, transparent);display:flex;align-items:center;justify-content:center;padding:${h(24)};box-sizing:border-box;}
+.gdr-lightbox-inner{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:${h(14)};max-width:min(1280px, 94vw);max-height:92vh;width:100%;}
+.gdr-lightbox-img{min-height:0;display:flex;align-items:center;justify-content:center;}
+.gdr-lightbox-img img{max-width:100%;max-height:92vh;object-fit:contain;border-radius:10;background:var(--dsw-alias-bg-layer-1);}
+.gdr-lightbox-side{display:flex;flex-direction:column;gap:${h(10)};background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:10;padding:${h(14)};min-height:0;overflow-y:auto;box-sizing:border-box;}
+.gdr-meta{display:flex;flex-direction:column;gap:${h(3)};}
+.gdr-meta-text{font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary);word-break:break-word;}
+@media (max-width:900px){
+  .gdr-studio{grid-template-columns:1fr;grid-template-rows:auto minmax(240px,1fr);}
+  .gdr-lightbox-inner{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;}
+}
+`
+
+function apply(ctx: any) {
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, DreamPanel))
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 43, label: '绘梦' }, PanelIcon),
   )

@@ -1,7 +1,7 @@
 {
   "name": "gaea-dream",
-  "version": "0.1.0",
-  "description": "Gaea 自建：绘梦板块面板壳（真面板随 M5）。",
+  "version": "0.2.0",
+  "description": "Gaea 自建：绘梦真面板——生成工作台（模型中心生图绑定消费端，OpenAI 兼容链）+ 本机图库（纯宿主，无旁车）。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
