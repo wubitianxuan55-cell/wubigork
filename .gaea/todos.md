@@ -2,7 +2,7 @@
 
 | 状态 | 任务 |
 |---|---|
-| ✅ | **gaea-feedback 反馈插件**（2026-12-13，应用级意见反馈最小形态）：右栏「反馈」页签（全局无门卫+引导页胶囊）+ 提交/列表/撤回（`/api/gaea-feedback`，`home/storages/gaea-feedback` JSONL 原子写+串行化，不做外发）；探查结论=消息级赞踩官方件已在跑不用做、市场社区件全外发/注入型不合本地边界；panel-smoke 第九场景 14 项 + host-smoke 第五份 17 项，真机提交/撤回/空态全过 |
+| ✅ | **gaea-feedback 反馈插件**（2026-12-13，应用级意见反馈最小形态+同日多选导出 md）：右栏「反馈」页签（全局无门卫+引导页胶囊）+ 提交/列表/撤回/勾选导出（`/api/gaea-feedback` 与 `/export`，`home/storages/gaea-feedback` JSONL 原子写+串行化，md 落点=会话 `.gaea/exports` 优先、无会话落数据家 exports，不做外发）；探查结论=消息级赞踩官方件已在跑不用做、市场社区件全外发/注入型不合本地边界；panel-smoke 该场景 21 项 + host-smoke 25 项，真机提交/撤回/导出/空态全过 |
 | ✅ | **M7 长期记忆接入**（2026-12-13，拍板：装社区件 + 全局五预设挂载/业务板块 namespace 子库）：dsh-nebula-memory 2.11.5（面板+引擎，bundle 四处接线+compatibility.json 版本豁免）+ nebula-memory-mcp 1.4.6（六工具）+ 两枚 pnpm patch（跨家串库防护钉 8899、namespace="" 空串出口）+ preset-standard 整表复刻行 + 三 persona 记忆口径；check-patch-yaml 扩守卫 + memory-smoke 23 项全绿（临时目录，真实库零触碰） |
 | ✅ | **重启 3094 真机验证轮（M6+M7 同轮，2026-12-13）**：记忆星云面板（发现 `sidebar.panellist` 死位→gaea-sidepanel 第三页签落位）、造价 remember 落 `__ns__/cost/`（途中揪出宿主四工具 namespace 盲区→`memory-nebula.json` `tools:false` 关停）、聊天 recall 个人库命中（`mcp__agent-memory__recall` 相关度 0.61）、`memory-nebula.log` 出 `8899 (local)`；右栏产物路由 404 修复（connection 层只分发 `/api` 前缀）；文学库插图页签+阅读页本章插图+image_gen 真出一图自动配对（雪夜城门 1024×1792 落 `天下第一\.gaea\uploads`）；方案库产物页签真实清单；模型中心三工作区；途中顺手修生图绑定 comfyui 残留（切回 herdsman/zimage-turbo）与 **xAI 400（宿主记忆工具扁平 parameters 被 strict 校验拒→patch 改正规 JSON Schema）**。全链四轮重启，校验链全绿（面板冒烟 194 / 宿主冒烟 117 / memory-smoke 65 / Go 全过） |
 | ⏳ | `dsh-nebula-memory` 上游若出新版，重做 patch 时把「宿主四工具正规 JSON Schema」与 `tools:false` 口径一并复核（见 `.gaea\AGENTS.md` M7 节） |

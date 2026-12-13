@@ -1,4 +1,14 @@
 
+## 2026-12-13 gaea-feedback 增量：多选导出 md
+
+用户需求：反馈面板实现多选导出 md 文档。
+
+- **交互**：列表项带勾选框 + 列表头「全选」+「导出所选（N）」按钮（未选置灰）；刷新/撤回后选择集自动收敛（不残留已删条目）。
+- **宿主 `POST /api/gaea-feedback/export`** `{ids, sessionId?}`：按 ids 过滤（未知 id 跳过并如实回 `skipped`，全未知 404）；生成 Markdown（`# Gaea 反馈导出` 头部统计 + 每条 `[类型] 时间/正文/来源元信息（会话·预设）/id/分隔线`，新→旧与列表同序）；**落点**：有 sessionId → 该会话工作区 `.gaea/exports`（产物页签立即可见），无 → `home/storages/gaea-feedback/exports/`；tmp+rename 原子写。
+- 冒烟扩容：panel-smoke feedback 场景 14→21 项（导出载荷/落点回执/全选与单选计数/置灰/选择集收敛），host-smoke 17→25 项（双分支落点/md 内容与统计/ids 过滤/skipped/空 ids/全未知/GET 405）。
+- 真机（重启 3094 后）：连提两条 → 全选导出 → 回执 `已导出 2 条 → C:\AI\tuwen\天下第一\.gaea\exports\反馈导出-*.md`，盘上 md 内容逐字核对；随后试跑记录撤回、测试导出件删除，台账清零（用户自己的 `单章/` 导出未动）。
+- 实测口径补记：**md 里「会话·预设」元信息来自记录本身**（提交时是否附带），导出请求的 sessionId 只是落点选择——两者语义不同（host-smoke 有断言锁定）。
+
 ## 2026-12-13 gaea-feedback 反馈插件（应用级意见反馈，最小形态）
 
 用户需求：增加反馈插件。社区优先探查结论：**消息级赞/踩官方件已通电**（`dsh-message-feedback` + `dsh-client-ui-message-feedback` + `/feedback` 命令随 dsh-web-app 在跑，log-only 进 Session 日志）不用做；市场社区件全是外发/注入型（issue-reporter 提 GitHub、feedback-bridge 提 Discussions、feedback-combined 注入上下文），带 credentials+network 红线且无本地台账——做自研 `gaea-feedback`（应用级意见反馈，照 gaea-sidepanel 最简形态，无旁车）。

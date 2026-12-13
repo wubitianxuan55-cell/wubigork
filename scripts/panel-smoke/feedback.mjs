@@ -30,6 +30,10 @@ export default {
     return { Comp: Shell, props: {} }
   },
   respond(route, body, state, q) {
+    if (route === API + '/export') {
+      state.exports = [...(state.exports || []), body]
+      return ok({ count: body.ids.length, skipped: 0, path: 'C:\\ws\\.gaea\\exports\\反馈导出-20261213-173000.md', abs: 'C:\\ws\\.gaea\\exports\\反馈导出-20261213-173000.md' })
+    }
     if (route === API) {
       if (state.store === undefined) state.store = [...STORED]
       if (body && typeof body === 'object') {
@@ -90,10 +94,27 @@ export default {
     t('撤回走 DELETE ?id= 且列表移除该条', (state.deletes || []).length === 1 && /^fb-smoke-/.test(state.deletes[0]) && qa('.gfb-item').length === 2, JSON.stringify(state.deletes))
     t('撤回出回执', says('main', '已撤回'), '')
 
-    // 空态
+    // 多选导出：全选 → 导出所选 → 落点回执；取消全选 → 按钮置灰
+    const selectAll = () => root().querySelector('input[aria-label="全选反馈"]')
+    const exportBtn = () => [...root().querySelectorAll('button')].find((b) => (b.textContent || '').startsWith('导出所选'))
+    t('导出所选初始置灰（未勾选）', exportBtn() && exportBtn().disabled === true, exportBtn()?.textContent || '')
+    await click(selectAll())
+    t('全选：按钮亮起并计数', exportBtn().textContent.includes('导出所选（2）') && exportBtn().disabled === false, exportBtn()?.textContent || '')
+    await click(exportBtn())
+    await act(async () => { await sleep(80) })
+    t('导出 POST 载荷：ids 全集 + 会话上下文', (state.exports || []).length === 1 && Array.isArray(state.exports[0].ids) && state.exports[0].ids.length === 2 && state.exports[0].sessionId === 's-cost', JSON.stringify(state.exports))
+    t('导出回执带条数与落点路径', says('main', '已导出 2 条') && says('main', '反馈导出-20261213-173000.md'), root().querySelector('.gfb-notice')?.textContent || '')
+    await click(selectAll())
+    t('取消全选：按钮置灰', exportBtn().disabled === true, exportBtn()?.textContent || '')
+    const firstCheck = () => qa('.gfb-item input[type="checkbox"]')[0]
+    await click(firstCheck())
+    t('单选一条：计数变 1', exportBtn().textContent.includes('导出所选（1）'), exportBtn()?.textContent || '')
+
+    // 空态：列表清空后选择集跟着收敛
     state.store = []
     await click(byTextIn(root(), '刷新', true))
     await act(async () => { await sleep(60) })
     t('空列表如实空态', says('main', '还没有反馈记录') && qa('.gfb-item').length === 0, '')
+    t('列表清空后选择集收敛、全选禁用', exportBtn().disabled === true && exportBtn().textContent.includes('导出所选（0）') && selectAll().disabled === true, exportBtn()?.textContent || '')
   },
 }

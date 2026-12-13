@@ -67,6 +67,10 @@ var CSS = `
 .gfb-withdraw { margin-left: auto; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 11px; cursor: pointer; }
 .gfb-withdraw:hover { color: var(--dsw-alias-state-danger-primary, #d03050); }
 .gfb-withdraw:focus-visible { outline: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 35%, transparent); outline-offset: 1px; }
+.gfb-export { padding: 4px 12px; border: 1px solid var(--dsw-alias-state-business-primary); border-radius: 8px; background: transparent; color: var(--dsw-alias-state-business-primary); font: inherit; font-size: 12px; cursor: pointer; }
+.gfb-export:disabled { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); cursor: default; }
+.gfb-export:focus-visible { outline: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 35%, transparent); outline-offset: 1px; }
+.gfb-item-check { margin: 0; }
 .gfb-empty { padding: 24px 0; text-align: center; color: var(--dsw-alias-label-secondary); }
 `;
 var typeLabel = (value) => TYPES.find((t) => t.value === value)?.label || value;
@@ -90,6 +94,7 @@ function FeedbackTab(props) {
   const [text, setText] = (0, import_react.useState)("");
   const [attach, setAttach] = (0, import_react.useState)(false);
   const [items, setItems] = (0, import_react.useState)([]);
+  const [selected, setSelected] = (0, import_react.useState)(() => /* @__PURE__ */ new Set());
   const [notice, setNotice] = (0, import_react.useState)("");
   const [noticeError, setNoticeError] = (0, import_react.useState)(false);
   const [busy, setBusy] = (0, import_react.useState)(false);
@@ -97,7 +102,14 @@ function FeedbackTab(props) {
     try {
       const res = await fetch(`${API}`, { headers: { accept: "application/json" } });
       const doc = await res.json();
-      if (doc && doc.ok && Array.isArray(doc.items)) setItems(doc.items);
+      if (doc && doc.ok && Array.isArray(doc.items)) {
+        setItems(doc.items);
+        setSelected((prev) => {
+          const alive = new Set(doc.items.map((x) => x.id));
+          const next = new Set([...prev].filter((id) => alive.has(id)));
+          return next.size === prev.size ? prev : next;
+        });
+      }
     } catch {
     }
   }, []);
@@ -152,7 +164,46 @@ function FeedbackTab(props) {
       setNotice(`\u64A4\u56DE\u5931\u8D25\uFF1A${String(error && error.message || error)}`);
     }
   }, [refresh]);
+  const toggleOne = (0, import_react.useCallback)((id, on) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const toggleAll = (0, import_react.useCallback)((on) => {
+    setSelected(on ? new Set(items.map((x) => x.id)) : /* @__PURE__ */ new Set());
+  }, [items]);
+  const exportSelected = (0, import_react.useCallback)(async () => {
+    const ids = [...selected];
+    if (ids.length === 0 || busy) return;
+    setBusy(true);
+    setNoticeError(false);
+    setNotice("");
+    try {
+      const res = await fetch(`${API}/export`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids, sessionId: sessionId || void 0 })
+      });
+      const doc = await res.json();
+      if (doc && doc.ok) {
+        setNotice(`\u5DF2\u5BFC\u51FA ${doc.count} \u6761 \u2192 ${doc.path}`);
+        await refresh();
+      } else {
+        setNoticeError(true);
+        setNotice(`\u5BFC\u51FA\u5931\u8D25\uFF1A${doc && doc.error || `HTTP ${res.status}`}`);
+      }
+    } catch (error) {
+      setNoticeError(true);
+      setNotice(`\u5BFC\u51FA\u5931\u8D25\uFF1A${String(error && error.message || error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, refresh, selected, sessionId]);
   const canSubmit = text.trim().length > 0 && !busy;
+  const allSelected = items.length > 0 && items.every((x) => selected.has(x.id));
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gfb-root", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: CSS }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gfb-form", children: [
@@ -211,10 +262,49 @@ function FeedbackTab(props) {
           items.length,
           "\uFF09"
         ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gfb-row", style: { gap: 4 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "input",
+            {
+              type: "checkbox",
+              className: "gfb-item-check",
+              "aria-label": "\u5168\u9009\u53CD\u9988",
+              disabled: items.length === 0,
+              checked: allSelected,
+              onChange: (e) => toggleAll(e.target.checked)
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gfb-label", children: "\u5168\u9009" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: "gfb-export",
+            disabled: selected.size === 0 || busy,
+            title: sessionId ? "\u5BFC\u51FA\u5230\u5F53\u524D\u4F1A\u8BDD\u5DE5\u4F5C\u533A\u7684 .gaea/exports" : "\u5BFC\u51FA\u5230\u672C\u673A\u6570\u636E\u5BB6 exports \u76EE\u5F55",
+            onClick: exportSelected,
+            children: [
+              "\u5BFC\u51FA\u6240\u9009\uFF08",
+              selected.size,
+              "\uFF09"
+            ]
+          }
+        ),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gfb-withdraw", "aria-label": "\u5237\u65B0\u53CD\u9988", onClick: refresh, children: "\u5237\u65B0" })
       ] }),
       items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gfb-empty", children: "\u8FD8\u6CA1\u6709\u53CD\u9988\u8BB0\u5F55\u3002\u5199\u4E0B\u7B2C\u4E00\u6761\u5427\u3002" }) : items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gfb-item", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gfb-item-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "input",
+            {
+              type: "checkbox",
+              className: "gfb-item-check",
+              "aria-label": `\u9009\u62E9 ${formatTime(item.ts)} \u7684\u53CD\u9988`,
+              checked: selected.has(item.id),
+              onChange: (e) => toggleOne(item.id, e.target.checked)
+            }
+          ),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gfb-badge", children: typeLabel(item.type) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gfb-time", children: formatTime(item.ts) }),
           item.preset ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gfb-meta", children: [

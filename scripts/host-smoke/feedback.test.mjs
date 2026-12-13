@@ -1,8 +1,9 @@
 // feedback.test.mjs — gaea-feedback 宿主半边的临时家回归：提交落盘（字段齐全）、
-// 列表新→旧与截断、撤回物理移除、越界拒绝（非法 type / 空文本 / 超长 / 缺 id /
-// 未知 id）、缺 DSH_HOME 如实 503。服务全是假的，全程不联网：全局 fetch 一律拒。
+// 列表新→旧、撤回物理移除、多选导出 md（无会话落数据家 / 带会话落工作区
+// .gaea/exports、ids 过滤、未知 id 跳过）、越界拒绝（非法 type / 空文本 / 超长 /
+// 缺 id / 未知 id / 空 ids）、缺 DSH_HOME 如实 503。服务全是假的，全程不联网。
 // 用法：node feedback.test.mjs <plugins/gaea-feedback/lib 目录>
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -11,7 +12,8 @@ const lib = process.argv[2]
 // 安全网：本回归里任何联网都是缺陷（宿主半边的路由只碰本地文件）。
 globalThis.fetch = () => Promise.reject(new Error('测试安全网：宿主半边回归不联网'))
 const home = mkdtempSync(join(tmpdir(), 'gaea-feedback-home-'))
-const cleanup = () => rmSync(home, { recursive: true, force: true })
+const wsDir = mkdtempSync(join(tmpdir(), 'gaea-feedback-ws-'))
+const cleanup = () => { rmSync(home, { recursive: true, force: true }); rmSync(wsDir, { recursive: true, force: true }) }
 setTimeout(() => { console.error('WATCHDOG: 测试 60s 内没跑完'); cleanup(); process.exit(3) }, 60000).unref()
 process.env.DSH_HOME = home
 
@@ -25,6 +27,7 @@ const fakeConnection = { fetch: { register: (route) => { routes[route.methods.jo
 mod.apply({
   effect: (fn, _name) => fn(),
   inject: (_deps, cb) => cb({ connection: fakeConnection }),
+  workspaceFiles: { scopeOf: async () => ({ workspaceRoot: wsDir }) },
 })
 
 const call = (method, url, body) => routes['GET,POST,DELETE /api/gaea-feedback'](
@@ -36,7 +39,7 @@ const call = (method, url, body) => routes['GET,POST,DELETE /api/gaea-feedback']
 const doc = async (promise) => { const res = await promise; return { status: res.status, body: await res.json() } }
 
 // 缺路由注册直接失败
-check('路由注册在 /api/gaea-feedback（GET/POST/DELETE 一条）', !!routes['GET,POST,DELETE /api/gaea-feedback'], Object.keys(routes).join(' | '))
+check('两条路由注册（/api/gaea-feedback 与 /export）', !!routes['GET,POST,DELETE /api/gaea-feedback'] && !!routes['POST /api/gaea-feedback/export'], Object.keys(routes).join(' | '))
 
 // 提交：字段齐全 + 落盘
 let res = await doc(call('POST', '', { type: 'suggestion', text: '  希望支持导出  ' }))
@@ -74,6 +77,32 @@ res = await doc(call('DELETE', '?id=fb-none'))
 check('未知 id：404', res.status === 404, '')
 res = await doc(call('PUT', ''))
 check('其它方法：405', res.status === 405, '')
+
+// 多选导出：无会话 → 数据家 exports；带会话 → 工作区 .gaea/exports；ids 过滤
+const after = await doc(call('GET', ''))
+const twoIds = after.body.items.map((x) => x.id)
+res = await doc(call('POST', '/export', { ids: twoIds }))
+check('导出（无会话）：200 且落数据家 exports', res.status === 200 && res.body.ok && res.body.count === 2 && String(res.body.path).includes(join(home, 'storages', 'gaea-feedback', 'exports')), JSON.stringify(res.body))
+{
+  const files = readdirSync(join(home, 'storages', 'gaea-feedback', 'exports')).filter((f) => f.endsWith('.md'))
+  const md = readFileSync(join(home, 'storages', 'gaea-feedback', 'exports', files[0]), 'utf8')
+  check('导出 md：头部统计+正文+id 齐', md.startsWith('# Gaea 反馈导出') && md.includes('共 2 条') && md.includes('希望支持导出') && md.includes('## [建议]') && md.includes(`（id: ${twoIds[1]}）`), md.slice(0, 200))
+}
+res = await doc(call('POST', '/export', { ids: [after.body.items[0].id], sessionId: 's1' }))
+check('导出（带会话）：落工作区 .gaea/exports 且 ids 过滤生效', res.status === 200 && res.body.count === 1 && String(res.body.path).includes(join(wsDir, '.gaea', 'exports')), JSON.stringify(res.body))
+{
+  const files = readdirSync(join(wsDir, '.gaea', 'exports')).filter((f) => f.endsWith('.md'))
+  const md = readFileSync(join(wsDir, '.gaea', 'exports', files[0]), 'utf8')
+  check('导出 md（会话）：只含所选那条', md.includes(after.body.items[0].text) && !md.includes(after.body.items[1].text) && !md.includes('> 会话'), md.slice(0, 200))
+}
+res = await doc(call('POST', '/export', { ids: ['fb-none', after.body.items[0].id] }))
+check('导出：未知 id 跳过并如实回 skipped', res.status === 200 && res.body.count === 1 && res.body.skipped === 1, JSON.stringify(res.body))
+res = await doc(call('POST', '/export', { ids: [] }))
+check('导出：空 ids 400', res.status === 400, '')
+res = await doc(call('POST', '/export', { ids: ['fb-x', 'fb-y'] }))
+check('导出：全部未知 404', res.status === 404, '')
+res = await doc(call('GET', '/export'))
+check('导出：GET 405', res.status === 405, '')
 
 // 缺 DSH_HOME：503 如实
 delete process.env.DSH_HOME

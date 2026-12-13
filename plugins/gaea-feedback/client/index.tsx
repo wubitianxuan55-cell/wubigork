@@ -1,7 +1,9 @@
 // gaea-feedback — 应用级意见反馈（右栏「反馈」页签 + 引导页入口）。
 //
 // 对 Gaea 本身的建议/问题在这里提交：本地落盘（home/storages/gaea-feedback/
-// feedback.jsonl，宿主半边 /api/gaea-feedback），随时回看、撤回。不做任何外发。
+// feedback.jsonl，宿主半边 /api/gaea-feedback），随时回看、撤回、**多选导出 md**。
+// 导出落点：有会话上下文 → 该会话工作区 .gaea/exports（产物页签立即可见）；
+// 无会话 → home/storages/gaea-feedback/exports/。不做任何外发。
 // 消息级点赞点踩是官方件（dsh-client-ui-message-feedback，已在跑），与本页签无关。
 //
 // 全局页签、无预设门卫：反馈不挑板块。注册口径照 gaea-sidepanel：
@@ -55,6 +57,10 @@ const CSS = `
 .gfb-withdraw { margin-left: auto; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 11px; cursor: pointer; }
 .gfb-withdraw:hover { color: var(--dsw-alias-state-danger-primary, #d03050); }
 .gfb-withdraw:focus-visible { outline: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 35%, transparent); outline-offset: 1px; }
+.gfb-export { padding: 4px 12px; border: 1px solid var(--dsw-alias-state-business-primary); border-radius: 8px; background: transparent; color: var(--dsw-alias-state-business-primary); font: inherit; font-size: 12px; cursor: pointer; }
+.gfb-export:disabled { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); cursor: default; }
+.gfb-export:focus-visible { outline: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 35%, transparent); outline-offset: 1px; }
+.gfb-item-check { margin: 0; }
 .gfb-empty { padding: 24px 0; text-align: center; color: var(--dsw-alias-label-secondary); }
 `
 
@@ -81,6 +87,7 @@ function FeedbackTab(props: any) {
   const [text, setText] = useState('')
   const [attach, setAttach] = useState(false)
   const [items, setItems] = useState<FeedbackItem[]>([])
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [notice, setNotice] = useState('')
   const [noticeError, setNoticeError] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -89,7 +96,15 @@ function FeedbackTab(props: any) {
     try {
       const res = await fetch(`${API}`, { headers: { accept: 'application/json' } })
       const doc = await res.json()
-      if (doc && doc.ok && Array.isArray(doc.items)) setItems(doc.items)
+      if (doc && doc.ok && Array.isArray(doc.items)) {
+        setItems(doc.items)
+        // 选择集跟着列表收敛：撤回/他端删掉的条目不再留在勾选里。
+        setSelected((prev) => {
+          const alive = new Set((doc.items as FeedbackItem[]).map((x) => x.id))
+          const next = new Set([...prev].filter((id) => alive.has(id)))
+          return next.size === prev.size ? prev : next
+        })
+      }
     } catch {
       // 列表拉不动不打断输入；下次刷新再试
     }
@@ -149,7 +164,49 @@ function FeedbackTab(props: any) {
     }
   }, [refresh])
 
+  const toggleOne = useCallback((id: string, on: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
+
+  const toggleAll = useCallback((on: boolean) => {
+    setSelected(on ? new Set(items.map((x) => x.id)) : new Set())
+  }, [items])
+
+  const exportSelected = useCallback(async () => {
+    const ids = [...selected]
+    if (ids.length === 0 || busy) return
+    setBusy(true)
+    setNoticeError(false)
+    setNotice('')
+    try {
+      const res = await fetch(`${API}/export`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids, sessionId: sessionId || undefined }),
+      })
+      const doc = await res.json()
+      if (doc && doc.ok) {
+        setNotice(`已导出 ${doc.count} 条 → ${doc.path}`)
+        await refresh()
+      } else {
+        setNoticeError(true)
+        setNotice(`导出失败：${(doc && doc.error) || `HTTP ${res.status}`}`)
+      }
+    } catch (error) {
+      setNoticeError(true)
+      setNotice(`导出失败：${String((error && (error as Error).message) || error)}`)
+    } finally {
+      setBusy(false)
+    }
+  }, [busy, refresh, selected, sessionId])
+
   const canSubmit = text.trim().length > 0 && !busy
+  const allSelected = items.length > 0 && items.every((x) => selected.has(x.id))
 
   return (
     <div className="gfb-root">
@@ -197,6 +254,26 @@ function FeedbackTab(props: any) {
       <div className="gfb-list">
         <div className="gfb-row">
           <span className="gfb-label">我的反馈（{items.length}）</span>
+          <label className="gfb-row" style={{ gap: 4 }}>
+            <input
+              type="checkbox"
+              className="gfb-item-check"
+              aria-label="全选反馈"
+              disabled={items.length === 0}
+              checked={allSelected}
+              onChange={(e) => toggleAll(e.target.checked)}
+            />
+            <span className="gfb-label">全选</span>
+          </label>
+          <button
+            type="button"
+            className="gfb-export"
+            disabled={selected.size === 0 || busy}
+            title={sessionId ? '导出到当前会话工作区的 .gaea/exports' : '导出到本机数据家 exports 目录'}
+            onClick={exportSelected}
+          >
+            导出所选（{selected.size}）
+          </button>
           <button type="button" className="gfb-withdraw" aria-label="刷新反馈" onClick={refresh}>刷新</button>
         </div>
         {items.length === 0 ? (
@@ -205,6 +282,13 @@ function FeedbackTab(props: any) {
           items.map((item) => (
             <div key={item.id} className="gfb-item">
               <div className="gfb-item-head">
+                <input
+                  type="checkbox"
+                  className="gfb-item-check"
+                  aria-label={`选择 ${formatTime(item.ts)} 的反馈`}
+                  checked={selected.has(item.id)}
+                  onChange={(e) => toggleOne(item.id, e.target.checked)}
+                />
                 <span className="gfb-badge">{typeLabel(item.type)}</span>
                 <span className="gfb-time">{formatTime(item.ts)}</span>
                 {item.preset ? <span className="gfb-meta">来自 {item.preset} 会话</span> : null}
