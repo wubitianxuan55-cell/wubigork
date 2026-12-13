@@ -1,4 +1,42 @@
 
+## 2026-12-13 绘梦 ComfyUI 全链迁入 + 引擎面板直选 + V4 模板库（三连增量）
+
+### ComfyUI 全链（251dda4，拍板「全量一步到位」）
+
+- 引擎注册表加 comfyui 种子（本地 8188，静态目录 z-image-turbo/krea2，探活
+  /system_stats）；save() 落盘 type 字段；comfyui-proc.js 托管（standalone-env
+  ROCm python main.py --windows-standalone-build，就绪 180s 轮询，两级停止，
+  实机 28.7s 就绪）；面板引擎管理 ComfyUI 启停卡。
+- lib/comfyui.js：V4 comfyQwenProfile 差异表逐字迁（两族 txt2img/img2img 节点
+  表、LoRA 链、AuraFlow shift=3、步数兜底 8 钳 20、负向 ConditioningZeroOut）；
+  /prompt→WS 进度（双版本消息兼容）→/history→/view 二进制收割；/upload/image
+  参考图；LoRA 清单 /object_info 枚举。
+- 面板内引擎直选（用户需求）：引擎下拉=注册表枚举（有 image 档启用引擎），
+  切换经模型中心 setCapability 写链（单写点不变）；binding.js 种子兜底表
+  （engines.json 只存可变面）。
+- 面板参数卡：文生图/图生图模式、步数 4..20、种子、LoRA 多选、重绘幅度、
+  进度条（宿主作业态轮询）。
+- 依赖修复：comfy-kitchen 0.2.35 缺 int8_decode（v0.20.1 源码需要）——pip
+  升级（V4 comfyExecutionHint 预警的匹配性故障）。
+- 实机：txt2img 1152x768 58s 首跑 910KB；img2img 换夜空极光 17.7s 热跑；LoRA
+  清单回 flux1 真目录；引擎切换写回 config.json；图库 3 张渲染留证。
+
+### 模板库迁入（e372581，用户需求）
+
+- V4 模板库逐字迁：imageTemplates + herdsmanTemplates + templates/ 13 分片
+  （内置 7 类 79 + herdsman 12 类 152 = 231）→ client/data/；自定义模板沿用
+  V4 localStorage key（用户旧自建模板无缝沿用）。
+- 模板库弹窗：分类芯片 + 搜索 + 模板卡（两行预览/负向词/画幅档）+ 套用/删除
+  + 「把当前提示词存为自定义模板」；套用语义 V4 同款（逗号追加不覆盖，画幅
+  比例映射 RATIO_SIZE 全 64 倍数；图生图不改画幅）；SIZE_OPTIONS 扩 10 档。
+- **修复（实机抓的）**：StudioTab JSX 引用 onOpenTemplates 但解构漏了 prop——
+  esbuild 不做类型检查放行，运行时 undefined 致 main 槽 SlotErrorBoundary
+  整板白屏。教训入册：esbuild 链路里 JSX 用的 prop 必须在解构里肉眼核对；
+  槽位白屏排查路径=data-slot-error 标记 + componentDidCatch 的 console.error
+  （钩子要抢在应用启动前装）。
+- 实机：231 卡 + 21 分类芯片渲染；套用追加+画幅映射；自定义存/列/删闭环
+  （localStorage 验证）。
+
 ## 2026-12-13 修：DeepSeek 连接失败——引擎测试路由感知（用户报修）
 
 - **报修**：「引擎管理 DeepSeek 连接失败」。上轮已把 401 定性为「直连 Key 未配置，账号路由才是在用路」，本轮把测试语义补齐：**直连 Key 未配置且对话路由在线 → 测试即回连通态**（via=route:<id>，modelCount 取路由目录数，落卡持久化）；有直连 Key 仍走真探测。不在面板复刻账号协议（platform.deepseek.com + x-dsh-auth-token 独立体系）。StatusLine 渲染「连通（经对话路由 <id>）」。

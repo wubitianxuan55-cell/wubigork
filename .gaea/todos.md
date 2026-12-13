@@ -33,7 +33,9 @@
 | ✅ | **M5 模型中心真面板**（拍板：纯宿主形态无旁车、引擎域 V4 全量预置十类、Key 走 ctx.credentials）：板块绑定五板块（loader.update 热生效+home 层覆盖块持久化）/能力包七路绑定（config.json，portraitgen 已消费）/引擎管理九卡+自定义+本地探活；GLM 静态目录随包迁入；浏览器三页签+重启持久化实机全过。绘梦面板未动（下一增量） |
 | ✅ | **模型中心 UI 第一轮优化**：1240 宽工作台、三项概览、吸顶页签；板块/能力/引擎改双列卡片；加载/错误/同步状态补齐；数据面与写链零改动 |
 | ✅ | **修：能力绑定丢引擎 + xAI 测试链两根因（用户报修「无法功能绑定/引擎管理不联动」）**——CapabilitiesTab 草稿整体替换丢 engine（孤儿行实证）改补丁式+校验+错误显示；能力过滤 `|| cap.kind==='llm'` 短路修掉；testEngine 把异步 apiKeyFor 的 Promise 当 key（Bearer [object Promise]→api.x.ai 400）先 await 收口；xai 订阅 token 改文件优先（缝注入值滞留）；引擎卡加「对话路由」联动行（deepseek-account 免 Key/xai 订阅/herdsman/whirl 同源显示）；孤儿绑定行清理；实机 xAI 连通 13 模型+UI 绑 vision 双字段落盘 2/7 |
-| ✅ | **M5 收尾：绘梦真面板首迁**（拍板：纯宿主插件，模型中心同构无旁车）：宿主 lib 三模块（gallery 图库存储/gen.js OpenAI 兼容生成链 portraitgen 同形状/binding 模型中心消费端+Key 兜底链）；POST RPC+GET 资产字节流双通道；面板两页签（生成工作台+图库灯箱）；实机 curl 真出图 2 张 UTF-8 无损+UI 全流程（生成 33.3s→图库→灯箱→复用参数→删除空态）+模块冒烟 17 项；边界=文生图单模式（图生图/视频/抠图/扩图/识图/导演 随能力消费方增量） |
+| ✅ | **M5 收尾：绘梦真面板首迁**（拍板：纯宿主插件，模型中心同构无旁车）：宿主 lib 三模块（gallery 图库存储/gen.js OpenAI 兼容生成链 portraitgen 同形状/binding 模型中心消费端+Key 兜底链）；POST RPC+GET 资产字节流双通道；面板两页签（生成工作台+图库灯箱）；实机 curl 真出图 2 张 UTF-8 无损+UI 全流程（生成 33.3s→图库→灯箱→复用参数→删除空态）+模块冒烟 17 项；~~边界=文生图单模式~~（下两行已把图生图/ComfyUI 补齐） |
+| ✅ | **绘梦 ComfyUI 全链迁入**（拍板全量一步到位）：comfyui 种子引擎（静态目录 z-image-turbo/krea2）+ comfyui-proc 托管（standalone-env ROCm，28.7s 就绪）+ 工作流族逐字迁（txt2img/img2img/LoRA 链/AuraFlow/负向零出）+ WS 实时进度 + 参考图上传 + /view 收割；comfy-kitchen 缺 int8_decode 依赖升级修复；**面板内引擎直选**（用户需求：下拉经模型中心 setCapability 写链，种子兜底表）；实机 txt2img 58s/img2img 17.7s 真出图 |
+| ✅ | **V4 生图模板库迁入绘梦**（用户需求）：内置 231 模板（7 类 79 + herdsman 12 类 152）逐字迁 client/data/；模板库弹窗（分类/搜索/套用/删除）+ 自定义模板（V4 localStorage key 无缝沿用，存当前表单快照）；套用语义 V4 同款（逗号追加+画幅比例映射 64 倍数）；实机 231 卡渲染+套用回填+自定义存删闭环；修 esbuild 无类型检查漏解构 prop 致槽位白屏（onOpenTemplates） |
 | ✅ | **M5 增补：xAI 订阅接入**——装 dsh-xai-oauth 社区插件（设备码 OAuth+自动续期+XAI_OAUTH_TOKEN 凭据注入+pi-ai xai 路由），模型中心收编为消费端（兜底链+状态行+grok-tts 伪模型）；登录入口=原生设置→模型提供方→xAI
 | ⏳ | 模型中心增量：识图/检索等能力消费方接线（docmd OCR、proposal embedding/rerank）；GLM 目录远程热更新；GLM 标准付费端点行
 | ✅ | **M5 增补：WHIRL 本地引擎进程托管首迁**（用户拍板单引擎先行）——whirlStart/Stop/Status 三端点+面板启停卡+pi-ai whirl 路由（8126）；实测 40s 就绪出话；纠正「三引擎未装」误判（实盘在位，端口关=V4 没跑）；llama/strata 同构后续
