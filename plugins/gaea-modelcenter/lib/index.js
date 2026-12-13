@@ -266,6 +266,24 @@ async function dispatch(ctx, body) {
   if (endpoint === 'listEngines') {
     return { engines: store.list() }
   }
+  // routeCatalogOf 路由感知目录（2026-12-13 补，用户报「模型一览没有 DeepSeek」）：
+  // 直连 Key 未配置但对话路由在线（deepseek-account 等）时，目录取路由档——
+  // 账号/订阅路由的模型就是该引擎实际可用的模型；kind 按 ClassifyModelKind 补。
+  const routeCatalogOf = async (id, engineRow) => {
+    try {
+      const { hasKey } = await import('./keys.js')
+      const { classifyModelKind } = await import('./engines.js')
+      if (await hasKey(ctx, id)) return null // 有直连 Key：目录走真探测
+      if (engineRow && engineRow.type === 'xai') return null // xai 订阅 token 直连测试本身能拉全目录
+      const providers = await catalogGroups(ctx)
+      const route = providers.find((p) => p.id === id || p.id === id + '-account')
+      if (!route || route.models.length === 0) return null
+      const type = engineRow ? engineRow.type : id
+      return route.models.map((m) => ({ id: m.id, kind: classifyModelKind(type, m.id), name: m.id }))
+    } catch {
+      return null
+    }
+  }
   if (endpoint === 'testEngine') {
     const id = String(payload.id || '')
     const apiKeyFor = (eid) => engineCredential(ctx, eid)
@@ -282,10 +300,15 @@ async function dispatch(ctx, body) {
         const providers = await catalogGroups(ctx)
         route = providers.find((p) => p.id === id || p.id === id + '-account') || null
         if (route && route.models.length > 0) {
+          const engineRow = store.get(id)
           const status = {
             id, connected: true, modelCount: route.models.length,
             via: `route:${route.id}`, lastChecked: nowStamp(), latencyMs: 0,
           }
+          // 目录同拍回填（用户报「模型一览没有 DeepSeek」）：路由档即该引擎
+          // 实际可用模型，落 engines.json 供模型目录/绑定下拉消费。
+          const catalog = await routeCatalogOf(id, engineRow)
+          if (catalog && catalog.length) await store.setModels(id, catalog)
           await store.setStatus(id, status)
           return { status }
         }
@@ -300,6 +323,12 @@ async function dispatch(ctx, body) {
     const e = store.get(id)
     if (!e) throw new Error(`引擎 ${id} 不存在`)
     const { fetchModels } = await import('./engines.js')
+    // 路由感知刷目录：直连 Key 未配置且路由在线 → 目录取路由档（同 testEngine）
+    const routeModels = await routeCatalogOf(id, e)
+    if (routeModels && routeModels.length) {
+      await store.setModels(id, routeModels)
+      return { count: routeModels.length, models: routeModels, via: 'route' }
+    }
     const apiKey = await engineCredential(ctx, id)
     const models = await fetchModels(e, apiKey)
     await store.setModels(id, models)
