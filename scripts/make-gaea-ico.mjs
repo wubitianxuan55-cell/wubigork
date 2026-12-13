@@ -45,4 +45,7 @@ entry.writeUInt32LE(22, 12) // offset = 6 + 16
 
 mkdirSync(dirname(outPath), { recursive: true })
 writeFileSync(outPath, Buffer.concat([header, entry, png]))
-console.log(`${outPath} written (${width}x${height} png, ${png.length} bytes)`)
+// 同源 PNG 一并落盘（dsh-pwa-icon 的 manifest 图标要 image/png，不吃 ICO）。
+const pngPath = join(dirname(outPath), 'gaea-icon.png')
+writeFileSync(pngPath, png)
+console.log(`${outPath} written (${width}x${height} png, ${png.length} bytes); ${pngPath}`)

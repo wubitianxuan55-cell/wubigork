@@ -84,26 +84,6 @@ $dir = Split-Path -Parent $urlFile
 if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 Set-Content -Path $urlFile -Value $url -Encoding ASCII
 
-# Open the app window: our WebView2 shell first (Gaea icon + "Gaea" title baked in
-# the exe; WebView2 data persists under runtime/shell-webview-data). Fallbacks:
-# Edge --app with a dedicated profile, Chrome --app, then the default browser.
-$shell = Join-Path $root 'runtime\bin\gaea-shell.exe'
-if (Test-Path $shell) {
-  Start-Process -FilePath $shell -ArgumentList @($url) | Out-Null
-  exit 0
-}
-
-$edge = $null
-$reg = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe' -ErrorAction SilentlyContinue
-if ($reg -and $reg.'(default)' -and (Test-Path $reg.'(default)')) { $edge = $reg.'(default)' }
-elseif (Test-Path 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe') { $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
-elseif (Test-Path 'C:\Program Files\Microsoft\Edge\Application\msedge.exe') { $edge = 'C:\Program Files\Microsoft\Edge\Application\msedge.exe' }
-
-$appArgs = @('--no-first-run','--no-default-browser-check',"--user-data-dir=$root\runtime\edge-profile","--app=$url")
-if ($edge) {
-  Start-Process -FilePath $edge -ArgumentList $appArgs | Out-Null
-} elseif (Test-Path 'C:\Program Files\Google\Chrome\Application\chrome.exe') {
-  Start-Process -FilePath 'C:\Program Files\Google\Chrome\Application\chrome.exe' -ArgumentList $appArgs | Out-Null
-} else {
-  Start-Process -FilePath $url | Out-Null
-}
+# Open in the default browser (user decision 2026-12-13: no desktop shell; the
+# token URL carries auth, gaea-desktop/gaea-titlebar plugins brand the page).
+Start-Process -FilePath $url | Out-Null
