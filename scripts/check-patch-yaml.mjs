@@ -153,4 +153,35 @@ if (ops.length !== 1 || !ops[0].disabled) {
   console.error('FAIL: dsh-ops should be exactly one disabled (suspended) entry')
   process.exit(1)
 }
+// ── M6 产物 / 插图 ──
+// 三个板块预设都挂产物交付卡（present）：模型正式交付产出文件时在回合尾部出卡片，
+// 与右栏「产物」页签同看。
+for (const [label, target] of [['cost', costPreset], ['proposal', propPreset], ['wenxue', wxPreset]]) {
+  if (target.config.plugins.find((p) => p.id === 'present')?.name !== '@deepseek-ai/dsh-tool-present') {
+    console.error('FAIL: preset-' + label + ' must mount present (@deepseek-ai/dsh-tool-present)')
+    process.exit(1)
+  }
+}
+// 会话侧生图挂在文学预设的插件清单里（tools 是 agent 作用域服务，根级挂不上）
+if (wxPreset.config.plugins.find((p) => p.id === 'gaea-imagegen')?.name !== 'gaea-imagegen') {
+  console.error('FAIL: preset-wenxue must mount gaea-imagegen (image_gen)')
+  process.exit(1)
+}
+if (ins.insert.some((p) => p.id === 'gaea-imagegen')) {
+  console.error('FAIL: gaea-imagegen must NOT be a root entry (挂预设清单)')
+  process.exit(1)
+}
+// persona 的工具面随开通状态走：image_gen 已开通，不得再列进「未开通」
+const wxPrefix = wxPersona?.config?.prefix || ''
+if (/未开通（如实告知）：[^。]*image_gen/.test(wxPrefix)) {
+  console.error('FAIL: wenxue persona still lists image_gen as 未开通')
+  process.exit(1)
+}
+for (const needle of ['生图已开通：原生工具 image_gen', '带「第N章」段']) {
+  if (!wxPrefix.includes(needle)) {
+    console.error('FAIL: wenxue persona missing M6 image_gen note: ' + needle)
+    process.exit(1)
+  }
+}
+
 console.log('patch check OK')

@@ -7,17 +7,46 @@ package dbcopy
 import (
 	"database/sql"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
 // OpenSourceRO 只读打开源库。
 func OpenSourceRO(sourcePath string) (*sql.DB, error) {
-	src, err := sql.Open("sqlite", sourcePath+"?mode=ro&_busy_timeout=5000")
+	src, err := sql.Open("sqlite", ReadOnlyDSN(sourcePath))
 	if err != nil {
 		return nil, err
 	}
 	src.SetMaxOpenConns(2)
 	return src, nil
+}
+
+// SameFile 源与目标是否同一个库文件。迁移自拷贝等于自杀：REPLACE 先删后插，
+// 父表一拷，级联外键把子表清空；之后子表再拷已是 0 行，对数 0=0 假全绿。
+// 按文件身份比对（不比字符串）：大小写、8.3 短名、硬链接都算同一个。
+// 任一路径不存在回 false（交给后续报「不存在」）。
+func SameFile(a, b string) bool {
+	ai, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	bi, err := os.Stat(b)
+	if err != nil {
+		return false
+	}
+	return os.SameFile(ai, bi)
+}
+
+// ReadOnlyDSN 源库的只读 DSN。驱动的 URI 参数（mode=ro 等）只认 file: 开头的
+// DSN——裸路径后面的 ?mode=ro 会被整段丢弃、按读写打开（实测可建表）；下划线
+// 参数（_busy_timeout 等）不受影响。路径按 URI 规则转斜杠并转义保留字符。
+func ReadOnlyDSN(path string) string {
+	p := filepath.ToSlash(path)
+	p = strings.ReplaceAll(p, "%", "%25")
+	p = strings.ReplaceAll(p, "?", "%3f")
+	p = strings.ReplaceAll(p, "#", "%23")
+	return "file:" + p + "?mode=ro&_busy_timeout=5000"
 }
 
 // SourceTables 枚举源库 sqlite_master 里前缀匹配的全部表。

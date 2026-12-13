@@ -49,6 +49,11 @@ func (t LibraryTool) costEstimateManual() []byte {
 // 绑着落在旁边（<样表名>-使用说明.md）。返回（样表来源说明, 说明书工作区相对
 // 路径, error）；说明书路径落在工作区外时给绝对路径。
 func (t LibraryTool) writeCostEstimateSample(out string) (string, string, error) {
+	// 目标已存在就不动：样表是空白骨架，盖到用户填过的工作簿上等于毁文件
+	//（template 不设 confirm 闸、不留证据卡，覆盖了没有恢复口）。
+	if _, serr := os.Stat(out); serr == nil {
+		return "", "", fmt.Errorf("目标文件已存在，未覆盖：%s。换一个文件名；确认旧文件不要了就先删它再生成", workspaceRelative(t.workRoot, out))
+	}
 	data, source, err := t.costEstimateSample()
 	if err != nil {
 		return "", "", err

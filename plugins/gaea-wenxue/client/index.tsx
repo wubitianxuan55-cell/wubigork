@@ -1,4 +1,4 @@
-// gaea-wenxue — 文学库工作台（书架 / 阅读 / 角色 / 设定 / 日志）。
+// gaea-wenxue — 文学库工作台（书架 / 阅读 / 插图 / 角色 / 设定 / 日志）。
 // 书库来自 C:\AI\tuwen 下的小说工作区；角色库保持 V4 只读红线，立绘按需加载。
 // 数据经同源 /gaea/wapi/*（宿主路由代理旁车 -http 面）。
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type UIEvent } from 'react'
@@ -22,6 +22,8 @@ import {
   Input,
   MarkdownText,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+// 插图页签与阅读页「本章插图」是共享视图（右栏「插图」页签同一份代码）。
+import { ChapterImagesStrip, IllustrationIcon, IllustrationsView } from '../../_shared/client/illustrations'
 
 const PANEL_ID = 'gaea-wenxue'
 const API = '/gaea/wapi'
@@ -30,7 +32,7 @@ const WENXUE_MARKDOWN_LABELS = {
   footnotes: '脚注',
 }
 
-type TabKey = 'shelf' | 'read' | 'characters' | 'settings' | 'logs'
+type TabKey = 'shelf' | 'read' | 'illustrations' | 'characters' | 'settings' | 'logs'
 type LoadPhase = 'idle' | 'loading' | 'ready' | 'failed'
 type ShelfSort = 'recent' | 'title' | 'chapters' | 'words'
 type CharacterMode = 'library' | 'book'
@@ -119,6 +121,7 @@ interface LogEntry {
 const TAB_META: Array<{ key: TabKey; label: string; hint: string; icon: ReactNode }> = [
   { key: 'shelf', label: '书架', hint: '全部小说与当前作品', icon: <IconFolderOpenOutlineRegular size={16} /> },
   { key: 'read', label: '阅读', hint: '定稿章节阅读室', icon: <IconListPenOutlineRegular size={16} /> },
+  { key: 'illustrations', label: '插图', hint: '本书图册与章节配图', icon: <IllustrationIcon size={16} /> },
   { key: 'characters', label: '角色', hint: '共用角色库与本书角色卡', icon: <IconDataOutlineRegular size={16} /> },
   { key: 'settings', label: '设定', hint: '世界观与故事档案', icon: <IconLayersOutlineRegular size={16} /> },
   { key: 'logs', label: '日志', hint: '旁车调用与错误追踪', icon: <IconClockOutlineRegular size={16} /> },
@@ -600,6 +603,26 @@ const ROOT_CSS = `
   letter-spacing: -.035em;
   text-wrap: balance;
 }
+.wxl-chapter-images {
+  margin: -4px 0 20px;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--wxl-line);
+  border-radius: 12px;
+  background: var(--wxl-panel);
+}
+.wxl-chapter-images[hidden] { display: none; }
+.wxl-chapter-images-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.wxl-chapter-images-head strong { color: var(--wxl-text); font-size: 13px; }
+.wxl-chapter-images-head em { font-style: normal; color: var(--wxl-muted); }
+.wxl-chapter-images .gil-strip-item { width: 132px; }
+.wxl-chapter-images .gil-strip-item img { height: 92px; }
 .wxl-prose {
   width: 100%;
   color: var(--wxl-read-text, var(--wxl-text));
@@ -1209,8 +1232,22 @@ function NarrativeInline({ text }: { text: string }) {
   )
 }
 
-function stripLeadingMarkdownTitle(content: string): string {
+// stripFrontMatter 剥掉文件头的 front-matter 块（章节的「插图:」等元信息声明）：
+// 阅读页只排正文，声明块交给「本章插图」条去用。没有闭界就原样回（那只是一条线）。
+function stripFrontMatter(content: string): string {
   const lines = content.replace(/\r/g, '').split('\n')
+  let index = 0
+  while (index < lines.length && !lines[index].trim()) index += 1
+  if (index >= lines.length || lines[index].trim() !== '---') return content
+  for (let i = index + 1; i < lines.length; i++) {
+    const t = lines[i].trim()
+    if (t === '---' || t === '...') return lines.slice(i + 1).join('\n').replace(/^\s+/, '')
+  }
+  return content
+}
+
+function stripLeadingMarkdownTitle(content: string): string {
+  const lines = stripFrontMatter(content).replace(/\r/g, '').split('\n')
   let index = 0
   while (index < lines.length && !lines[index].trim()) index += 1
   if (index < lines.length && /^#\s+/.test(lines[index].trim())) index += 1
@@ -1376,6 +1413,7 @@ function ShelfWorkspace({
             </div>
             <div className="wxl-feature-actions">
               <Button size="sm" variant="primary" onClick={() => onNavigate('read')}>开始阅读</Button>
+              <Button size="sm" variant="outline" onClick={() => onNavigate('illustrations')}>插图</Button>
               <Button size="sm" variant="outline" onClick={() => onNavigate('characters')}>角色档案</Button>
               <Button size="sm" variant="outline" onClick={() => onNavigate('settings')}>故事设定</Button>
             </div>
@@ -1599,6 +1637,7 @@ function ReadWorkspace({ book, refreshKey, active }: { book: Book | null; refres
   const [infoOpen, setInfoOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [scrollPct, setScrollPct] = useState(0)
+  const [illustrationCount, setIllustrationCount] = useState(0)
   const readSeq = useRef(0)
   const readerScrollRef = useRef<HTMLDivElement>(null)
   const paperRef = useRef<HTMLElement>(null)
@@ -1685,6 +1724,10 @@ function ReadWorkspace({ book, refreshKey, active }: { book: Book | null; refres
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // 阅读页签没激活时快捷键不生效：五个工作区常驻挂载（hidden），不设这道门的话
+      // 用户在书架/角色页也会被劫持 Alt+←/→（浏览器前进后退一起失效），并把看不见
+      // 的阅读器切章、重拉正文。
+      if (!active) return
       const target = event.target as HTMLElement | null
       if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
       if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
@@ -1703,7 +1746,7 @@ function ReadWorkspace({ book, refreshKey, active }: { book: Book | null; refres
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [jump, toggleToc])
+  }, [jump, toggleToc, active])
 
   useEffect(() => {
     if (!settingsOpen) return
@@ -2019,6 +2062,15 @@ function ReadWorkspace({ book, refreshKey, active }: { book: Book | null; refres
                 <span>约 {readingMinutes(chapter.words)} 分钟</span>
               </div>
               <h1>{chapter.title || chapter.name}</h1>
+              {book && (
+                <section className="wxl-chapter-images" aria-label="本章插图" hidden={illustrationCount === 0}>
+                  <div className="wxl-chapter-images-head">
+                    <strong>本章插图</strong>
+                    <em>{illustrationCount} 张 · 点开看原图</em>
+                  </div>
+                  <ChapterImagesStrip book={book.name} chapter={chapter.path} onCount={setIllustrationCount} />
+                </section>
+              )}
               <div className="wxl-prose" style={{ '--wxl-reader-size': `${prefs.fontSize}px`, '--wxl-reader-leading': prefs.lineHeight } as CSSProperties}>
                 <MarkdownText text={stripLeadingMarkdownTitle(content)} labels={WENXUE_MARKDOWN_LABELS} />
               </div>
@@ -3143,6 +3195,9 @@ function WenxuePanel(props: any) {
         </div>
         <div hidden={tab !== 'read'} style={{ height: '100%' }}>
           <ReadWorkspace book={currentBook} refreshKey={refreshKey} active={tab === 'read'} />
+        </div>
+        <div hidden={tab !== 'illustrations'} style={{ height: '100%' }}>
+          <IllustrationsView book={currentBook?.name || ''} refreshKey={refreshKey} />
         </div>
         <div hidden={tab !== 'characters'} style={{ height: '100%' }}>
           <CharactersWorkspace book={currentBook} refreshKey={refreshKey} />

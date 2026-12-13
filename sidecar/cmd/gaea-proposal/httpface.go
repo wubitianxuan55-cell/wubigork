@@ -21,6 +21,7 @@ import (
 
 	"gaea-sidecar/internal/db"
 	"gaea-sidecar/internal/evidence"
+	"gaea-sidecar/internal/panelface"
 	"gaea-sidecar/internal/proposal"
 	"gaea-sidecar/internal/xlog"
 )
@@ -30,6 +31,9 @@ func logsDirForProposal(dbPath string) string {
 }
 
 func runHTTPProposal(addr, workRoot string) error {
+	if err := panelface.RequireLoopback(addr); err != nil {
+		return err
+	}
 	path, err := resolveProposalDBPath("")
 	if err != nil {
 		return err
@@ -210,12 +214,13 @@ func runHTTPProposal(addr, workRoot string) error {
 	// ── 编辑（面板即确认；落证据卡 actor=panel） ────────────────────
 	mux.HandleFunc("POST /api/meta/update", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Name        string `json:"name"`
-			Title       string `json:"title"`
-			ProjectType string `json:"project_type"`
-			Year        string `json:"year"`
-			Summary     string `json:"summary"`
-			Workspace   string `json:"workspace"`
+			Name        string   `json:"name"`
+			Title       string   `json:"title"`
+			ProjectType string   `json:"project_type"`
+			Year        string   `json:"year"`
+			Summary     string   `json:"summary"`
+			Workspace   string   `json:"workspace"`
+			Clear       []string `json:"clear"` // 置空这些字段（各字段空串本义=不改）
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			fail(w, 400, err)
@@ -238,6 +243,20 @@ func runHTTPProposal(addr, workRoot string) error {
 		}
 		if v := optStr(in.Workspace); v != nil {
 			meta.Workspace = v
+		}
+		// 清空：面板把原本有值、现在被清空的字段显式列出来（标题不可清空）。
+		for _, field := range in.Clear {
+			empty := ""
+			switch field {
+			case "project_type":
+				meta.ProjectType = &empty
+			case "year":
+				meta.Year = &empty
+			case "summary":
+				meta.Summary = &empty
+			case "workspace":
+				meta.Workspace = &empty
+			}
 		}
 		after, err := store.UpdateMeta(in.Name, meta)
 		if err != nil {
@@ -294,7 +313,7 @@ func runHTTPProposal(addr, workRoot string) error {
 			httpLog.Log(xlog.Entry{Tool: r.Method + " " + r.URL.Path, DurationMS: time.Since(start).Milliseconds(), OK: sw.code < 400})
 		}
 	}
-	srv := &http.Server{Addr: addr, Handler: wrap(mux.ServeHTTP), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: panelface.Guard(addr, wrap(mux.ServeHTTP)), ReadHeaderTimeout: 10 * time.Second}
 	err = srv.ListenAndServe()
 	if err == http.ErrServerClosed {
 		err = nil

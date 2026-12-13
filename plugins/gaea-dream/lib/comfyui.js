@@ -18,6 +18,8 @@ import { randomUUID } from 'node:crypto'
 
 const GEN_TIMEOUT_MS = 15 * 60 * 1000
 const HISTORY_POLL_MS = 2500
+const UPLOAD_TIMEOUT_MS = 60 * 1000
+const BODY_MAX = { catalog: 8 * 1024 * 1024, history: 8 * 1024 * 1024 }
 
 // PROFILES — V4 comfyQwenProfiles 两族（本机 models/diffusion_models 实盘就位）。
 // 差异字段：权重名 / CLIP 名与 type / 空 latent 类 / 采样器 / AuraFlow shift /
@@ -134,13 +136,16 @@ export function buildImg2Img(profileId, { prompt, seed, steps, loras, imageName,
   return { workflow: wf, steps: st, denoise: dn }
 }
 
-const fetchJSON = async (url, { method = 'GET', body = null, timeoutMs = 30000 } = {}) => {
+// maxChars 响应体读取上限。此前一律截到 8KB 再解析：/history 响应里带着完整
+// 工作流（含提示词），提示词一长 JSON 就被截断——图已经出了，却报「history
+// 响应解析失败」；/object_info 的 LoRA 清单一多同样解析失败、清单变空。
+const fetchJSON = async (url, { method = 'GET', body = null, timeoutMs = 30000, maxChars = 64 * 1024 } = {}) => {
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), timeoutMs)
   try {
     const resp = await fetch(url, { method, ...(body ? { body } : {}), signal: ctl.signal })
     const text = await resp.text()
-    return { status: resp.status, text: text.slice(0, 8192) }
+    return { status: resp.status, text: text.slice(0, maxChars) }
   } finally {
     clearTimeout(timer)
   }
@@ -169,7 +174,7 @@ export async function uploadImage(baseUrl, buffer, filename) {
   const form = new FormData()
   form.append('image', new Blob([buffer], { type: 'image/png' }), filename)
   form.append('overwrite', 'true')
-  const resp = await fetch(base + '/upload/image', { method: 'POST', body: form })
+  const resp = await fetch(base + '/upload/image', { method: 'POST', body: form, signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) })
   const text = await resp.text()
   if (resp.status !== 200) throw new Error(`上传参考图失败 HTTP ${resp.status}: ${text.slice(0, 300)}`)
   let name = ''
@@ -187,7 +192,7 @@ export async function listLoras(baseUrl) {
   const base = String(baseUrl || '').replace(/\/+$/, '')
   const seen = new Set()
   for (const nodeType of ['LoraLoaderModelOnly', 'LoraLoader']) {
-    const resp = await fetchJSON(`${base}/object_info/${nodeType}`, { timeoutMs: 8000 })
+    const resp = await fetchJSON(`${base}/object_info/${nodeType}`, { timeoutMs: 8000, maxChars: BODY_MAX.catalog })
     if (resp.status !== 200) continue
     let doc
     try {
@@ -207,8 +212,29 @@ export async function listLoras(baseUrl) {
   return [...seen].sort()
 }
 
+// openProgressSocket 实时进度通道。优先用 Node 内置 WebSocket（Node 22+），没有
+// 才回落 ws 包——它不是本插件的声明依赖，此前能找到全靠根目录依赖恰好被提升，
+// 干净安装时实时进度会静默消失。onText 收到的是文本帧内容。
+async function openProgressSocket(url, onText) {
+  if (typeof globalThis.WebSocket === 'function') {
+    const ws = new globalThis.WebSocket(url)
+    ws.addEventListener('message', (ev) => {
+      if (typeof ev.data === 'string') onText(ev.data) // 二进制帧（预览图等）不是进度消息，忽略
+    })
+    ws.addEventListener('error', () => { try { ws.close() } catch { /* 忽略 */ } })
+    return ws
+  }
+  const mod = await import('ws')
+  const WS = mod.default || mod.WebSocket || mod
+  const sock = new WS(url)
+  sock.on('message', (raw) => onText(String(raw)))
+  sock.on('error', () => { try { sock.close() } catch { /* 忽略 */ } })
+  return sock
+}
+
 // comfyGenerate 完整生成链：提交 → WS 进度 → 历史轮询 → /view 收割。
-// 返回 Buffer[]（SaveImage 通常 1 张）。onProgress({percent, node, status})
+// 返回 {images: Buffer[], steps, denoise}（SaveImage 通常 1 张；steps/denoise 是
+// 钳制后实际生效的值，供图库落参数）。onProgress({percent, node, status})
 // 尽力回调（WS 失败静默，进度由轮询兜底成阶段态）。
 export async function comfyGenerate({ baseUrl, profileId, prompt, width, height, seed, steps, loras, initImageBuffer, initImageName, denoise, onProgress }) {
   const base = String(baseUrl || '').replace(/\/+$/, '')
@@ -247,14 +273,10 @@ export async function comfyGenerate({ baseUrl, profileId, prompt, width, height,
   const nodeClasses = {}
   for (const [nid, node] of Object.entries(built.workflow)) nodeClasses[nid] = node.class_type
   try {
-    const wsMod = await import('ws')
-    const WS = wsMod.default || wsMod.WebSocket || wsMod
-    const wsUrl = base.replace(/^http/, 'ws') + '/ws?clientId=' + randomUUID()
-    ws = new WS(wsUrl)
-    ws.on('message', (raw) => {
+    ws = await openProgressSocket(base.replace(/^http/, 'ws') + '/ws?clientId=' + randomUUID(), (text) => {
       let msg
       try {
-        msg = JSON.parse(String(raw))
+        msg = JSON.parse(text)
       } catch {
         return
       }
@@ -276,17 +298,18 @@ export async function comfyGenerate({ baseUrl, profileId, prompt, width, height,
         report(100, '', '收图中')
       }
     })
-    ws.on('error', () => { try { ws.close() } catch { /* 忽略 */ } ws = null })
   } catch {
-    ws = null // ws 包不可用：进度退化为轮询阶段态
+    ws = null // 进度通道开不了：退化为轮询阶段态
   }
 
   try {
     const started = Date.now()
+    // 队列/生成阶段态只报一次：轮询节拍不再每拍覆盖状态文字（否则和 WS 报的
+    // 「采样中」来回闪）。
+    report(-1, '', '排队/生成中…')
     for (;;) {
       await new Promise((r) => setTimeout(r, HISTORY_POLL_MS))
-      report(-1, '', '生成中…')
-      const hist = await fetchJSON(`${base}/history/${promptId}`, { timeoutMs: 15000 })
+      const hist = await fetchJSON(`${base}/history/${promptId}`, { timeoutMs: 15000, maxChars: BODY_MAX.history })
       if (hist.status === 200) {
         let doc
         try {
@@ -336,7 +359,7 @@ export async function comfyGenerate({ baseUrl, profileId, prompt, width, height,
               if (img.status !== 200 || !img.buffer) throw new Error(`下载输出文件失败 HTTP ${img.status} ${img.error}`)
               out.push(img.buffer)
             }
-            return out
+            return { images: out, steps: built.steps, denoise: built.denoise || 1 }
           }
           // entry 在但无 outputs：继续等（status queued/running 的中间态）
         }

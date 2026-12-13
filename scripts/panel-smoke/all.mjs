@@ -1,0 +1,31 @@
+// all.mjs — 自建面板渲染冒烟一次跑全：在 jsdom 里真渲染各面板（宿主同款加载器壳，
+// UI 原语用 stub，fetch 用场景数据），按场景点页签/填表/确认并断言。抓的是
+// 「构建通过、浏览器里执行到才炸」的那一类（未定义标识符、漏解构 prop、null 列表）。
+//
+// 用法：GAEA_SMOKE_NODE_MODULES=<依赖目录>/package.json node scripts\panel-smoke\all.mjs
+// 依赖目录：工作区之外任意目录里 npm i react@18 react-dom@18 jsdom@24（见 run.mjs 头注）。
+// 须在各面板 build.mjs 之后跑（渲染的是 lib/client.js）。
+import { spawnSync } from 'node:child_process'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const PLAN = [
+  ['dream.mjs', []], ['dream.mjs', ['--variant=resume']], ['dream.mjs', ['--variant=resume-fail']],
+  ['modelcenter.mjs', []], ['cost.mjs', []], ['proposal.mjs', []], ['wenxue.mjs', []], ['sidepanel.mjs', []],
+]
+let failed = 0
+const summaries = []
+for (const [scenario, extra] of PLAN) {
+  const r = spawnSync(process.execPath, [join(here, 'run.mjs'), join(here, scenario), ...extra], { encoding: 'utf8' })
+  const out = (r.stdout || '') + (r.stderr || '')
+  const summary = (out.split(/\r?\n/).find((line) => /passed, \d+ failed/.test(line)) || `（未产出结果，退出码 ${r.status}）`).trim()
+  summaries.push(summary)
+  if (r.status !== 0) {
+    failed += 1
+    console.log(`FAIL ${scenario} ${extra.join(' ') || ''}\n` + out.split(/\r?\n/).filter((line) => /FAIL|·|^\s+at /.test(line)).slice(0, 40).join('\n'))
+  }
+}
+for (const line of summaries) console.log(line)
+console.log(failed ? `panel smoke FAILED（${failed}/${PLAN.length} 个场景）` : `panel smoke OK（${PLAN.length} 个场景）`)
+process.exit(failed ? 1 : 0)

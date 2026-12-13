@@ -1,0 +1,27 @@
+{
+  "name": "gaea-sidepanel",
+  "version": "0.1.0",
+  "description": "Gaea 自建：会话右栏扩展——「产物」「插图」页签与会话头入口；宿主半边给工作区产出清单/图片字节/系统打开三条路由。",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "immediately": true,
+      "inject": [],
+      "platform": "web"
+    }
+  }
+}

@@ -142,27 +142,37 @@ export function createEngineStore(dir) {
   for (const s of seeds()) state.set(s.id, { ...s, models: s.models ? [...s.models] : [], status: { connected: false, modelCount: 0 } })
   let loaded = false
 
-  const save = async () => {
-    const engines = {}
-    for (const id of order) {
-      const e = state.get(id)
-      if (!e) continue
-      engines[id] = {
-        ...(e.baseUrl !== undefined ? { baseUrl: e.baseUrl } : {}),
-        ...(e.type ? { type: e.type } : {}), // 落盘类型（绘梦等直读文件消费方需要）
-        enabled: e.enabled,
-        ...(e.defaultModel ? { defaultModel: e.defaultModel } : {}),
-        ...(e.models && e.models.length ? { models: e.models } : {}),
-        ...(e.status && (e.status.lastChecked || e.status.connected) ? { status: e.status } : {}),
-        ...(e.userPriceIn !== undefined ? { userPriceIn: e.userPriceIn } : {}),
-        ...(e.userPriceOut !== undefined ? { userPriceOut: e.userPriceOut } : {}),
+  // 写盘串行化：并发保存（测试连接回填目录 + 面板改地址 + 绘梦切引擎写能力）
+  // 此前各自写同一个 tmp 再 rename，交错时会 ENOENT 或写出半截文件；坏文件在
+  // 下次启动被当「不存在」静默重置成种子、再被下一次保存盖掉——自定义引擎、
+  // 目录、能力绑定无声丢失。链上前一个失败不拖累后一个。
+  let saveChain = Promise.resolve()
+  const save = () => {
+    const run = async () => {
+      const engines = {}
+      for (const id of order) {
+        const e = state.get(id)
+        if (!e) continue
+        engines[id] = {
+          ...(e.baseUrl !== undefined ? { baseUrl: e.baseUrl } : {}),
+          ...(e.type ? { type: e.type } : {}), // 落盘类型（绘梦等直读文件消费方需要）
+          enabled: e.enabled,
+          ...(e.defaultModel ? { defaultModel: e.defaultModel } : {}),
+          ...(e.models && e.models.length ? { models: e.models } : {}),
+          ...(e.status && (e.status.lastChecked || e.status.connected) ? { status: e.status } : {}),
+          ...(e.userPriceIn !== undefined ? { userPriceIn: e.userPriceIn } : {}),
+          ...(e.userPriceOut !== undefined ? { userPriceOut: e.userPriceOut } : {}),
+        }
       }
+      await mkdir(dir, { recursive: true })
+      const payload = JSON.stringify({ version: 1, order, engines }, null, 1)
+      const tmp = join(dir, `engines.json.${process.pid}.tmp`)
+      await writeFile(tmp, payload, 'utf8')
+      await rename(tmp, join(dir, 'engines.json'))
     }
-    await mkdir(dir, { recursive: true })
-    const payload = JSON.stringify({ version: 1, order, engines }, null, 1)
-    const tmp = join(dir, 'engines.json.tmp')
-    await writeFile(tmp, payload, 'utf8')
-    await rename(tmp, join(dir, 'engines.json'))
+    const next = saveChain.then(run, run)
+    saveChain = next.catch(() => {})
+    return next
   }
 
   const load = async () => {
@@ -178,6 +188,13 @@ export function createEngineStore(dir) {
     try {
       doc = JSON.parse(raw)
     } catch {
+      // 坏文件：改名留底，不当作「不存在」——否则下一次保存就把它盖掉，
+      // 自定义引擎/目录/状态无声丢失，且无从追查。
+      const keep = join(dir, `engines.json.corrupt-${nowStamp().replace(/[^0-9]/g, '')}`)
+      try {
+        rename(join(dir, 'engines.json'), keep)
+        console.warn(`[gaea-modelcenter] engines.json 解析失败，已改名留底：${keep}`)
+      } catch { /* 留底失败也只能沿用种子 */ }
       return
     }
     if (Array.isArray(doc.order)) {
@@ -293,7 +310,15 @@ export function createEngineStore(dir) {
 
 // ── 探测（fetchModels / test / glmPing / localProbe） ──────────────
 
-async function fetchJSON(url, { method = 'GET', key = '', body = null, timeoutMs = HTTP_TIMEOUT_MS } = {}) {
+// maxChars 响应体读取上限。默认 8KB 只够放错误体；目录类响应（/models 几百个
+// 模型）此前也被截到 8KB 再解析——JSON 截断解析失败，引擎「连通但 0 模型」，
+// 还把已存的目录清空。
+const BODY_MAX = {
+  error: 8192,
+  catalog: 4 * 1024 * 1024,
+}
+
+async function fetchJSON(url, { method = 'GET', key = '', body = null, timeoutMs = HTTP_TIMEOUT_MS, maxChars = BODY_MAX.error } = {}) {
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), timeoutMs)
   try {
@@ -301,18 +326,19 @@ async function fetchJSON(url, { method = 'GET', key = '', body = null, timeoutMs
     if (key) headers.authorization = `Bearer ${key}`
     const resp = await fetch(url, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}), signal: ctl.signal })
     const text = await resp.text()
-    return { status: resp.status, text: text.slice(0, 8192) }
+    return { status: resp.status, text: text.slice(0, maxChars) }
   } finally {
     clearTimeout(timer)
   }
 }
 
 // fetchModels 拉 /models 并分类（OpenAI 兼容形态 {data:[{id,owned_by}]}）。
+// 解析失败按失败处理（此前回空目录：测试回「连通 0 模型」并把已存目录清空）。
 export async function fetchModels(engine, apiKey) {
   const base = String(engine.baseUrl || '').replace(/\/+$/, '')
   let resp
   try {
-    resp = await fetchJSON(base + '/models', { key: apiKey || '' })
+    resp = await fetchJSON(base + '/models', { key: apiKey || '', maxChars: BODY_MAX.catalog })
   } catch (e) {
     throw new Error(`请求失败: ${String((e && e.message) || e)}`)
   }
@@ -323,8 +349,10 @@ export async function fetchModels(engine, apiKey) {
   try {
     doc = JSON.parse(resp.text)
   } catch {
-    // 某些服务 /models 返回非 JSON（breeze 等）——按无目录处理
-    return []
+    throw new Error('目录响应不是 JSON（地址可能不是 OpenAI 兼容的 /v1 根）——已存的模型目录保持不变')
+  }
+  if (!resp.text.trim()) {
+    throw new Error('目录响应为空——已存的模型目录保持不变')
   }
   const rows = Array.isArray(doc && doc.data) ? doc.data : []
   const models = rows.filter((d) => d && typeof d.id === 'string').map((d) => ({

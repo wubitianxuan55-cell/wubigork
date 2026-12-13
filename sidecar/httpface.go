@@ -3,7 +3,8 @@
 // 独立常驻进程（与每会话 stdio 旁车分开），只绑本机回环地址；浏览只读，
 // 编辑端点直接执行（面板 UI 负责用户确认——用户在界面上点的就是确认）。
 // 写动作同样落证据卡（actor=panel）。鉴权：回环面无 token——本机单用户口径；
-// 面板流量经 DSH 宿主路由代理时已带应用会话凭证。
+// 面板流量经 DSH 宿主路由代理时已带应用会话凭证。另由 panelface.Guard 卡 Host
+// 回环与 JSON Content-Type（防任意网页借用户浏览器跨源打到本面）。
 package main
 
 import (
@@ -22,12 +23,17 @@ import (
 	"gaea-sidecar/internal/costtools"
 	"gaea-sidecar/internal/db"
 	"gaea-sidecar/internal/evidence"
+	"gaea-sidecar/internal/panelface"
 	"gaea-sidecar/internal/workcost"
 	"gaea-sidecar/internal/xlog"
 )
 
-func runHTTP(addr, workRoot string) error {
-	path, err := resolveDBPath("")
+func runHTTP(addr, dbPath, workRoot string) error {
+	if err := panelface.RequireLoopback(addr); err != nil {
+		return err
+	}
+	// -db 在面板模式下同样生效（此前被忽略，面板恒开默认库）。
+	path, err := resolveDBPath(dbPath)
 	if err != nil {
 		return err
 	}
@@ -202,6 +208,13 @@ func runHTTP(addr, workRoot string) error {
 		if !post(w, r, &in) {
 			return
 		}
+		// 服务端兜底校验（面板填的是百分数、传上来已除以 100）：非法/负数不落库——
+		// 此前空输入、乱码都会变成 0，而 0 的语义是「该段显式不计取」。
+		if in.ProjectID <= 0 || in.ManagementRate < 0 || in.ManagementRate > 1 || in.RegulatoryRate < 0 || in.RegulatoryRate > 1 ||
+			in.ProfitRate < 0 || in.ProfitRate > 1 || in.TaxRate < 0 || in.TaxRate > 1 || in.ControlPrice < 0 {
+			fail(w, 400, fmt.Errorf("费率须在 0..1 之间（某段不计取请填 0）、控制价不小于 0"))
+			return
+		}
 		before := panelFindProject(store, in.ProjectID)
 		err := store.UpdateBillProjectRates(in.ProjectID, workcost.RateSet{
 			ManagementRate: in.ManagementRate, RegulatoryRate: in.RegulatoryRate,
@@ -222,13 +235,15 @@ func runHTTP(addr, workRoot string) error {
 		if !post(w, r, &in) {
 			return
 		}
-		before := panelBillByID(store, in.Item.ProjectID, in.Item.ID)
+		// 存卡用「读口快照」：行 + 定额挂接的整体状态（回滚按它整行回放）。
+		before := costlib.CaptureBillState(store, in.Item.ProjectID, in.Item.ID)
 		saved, err := store.SaveBillItem(in.Item)
 		if err != nil {
 			fail(w, 400, err)
 			return
 		}
-		_, _ = rec.RecordWrite("panel", "save_bill", fmt.Sprintf("project:#%d[%s]", in.Item.ProjectID, in.Item.Code), before, saved, "")
+		after := costlib.CaptureBillState(store, saved.ProjectID, saved.ID)
+		_, _ = rec.RecordWrite("panel", "save_bill", fmt.Sprintf("project:#%d[%s]", saved.ProjectID, saved.Code), before, after, "")
 		writeJSON(w, map[string]any{"ok": true, "item": saved})
 	})
 	mux.HandleFunc("POST /api/bill/delete", func(w http.ResponseWriter, r *http.Request) {
@@ -239,7 +254,7 @@ func runHTTP(addr, workRoot string) error {
 		if !post(w, r, &in) {
 			return
 		}
-		before := panelBillByID(store, in.ProjectID, in.ID)
+		before := costlib.CaptureBillState(store, in.ProjectID, in.ID)
 		if err := store.DeleteBillItem(in.ID); err != nil {
 			fail(w, 400, err)
 			return
@@ -262,7 +277,7 @@ func runHTTP(addr, workRoot string) error {
 			return
 		}
 		cur, _ := store.GetQuota(code)
-		_, _ = rec.RecordWrite("panel", "save_quota", "quota:"+code, before, cur, "")
+		_, _ = rec.RecordWrite("panel", "save_quota", "quota:"+code, before, costlib.QuotaContent(cur), "")
 		writeJSON(w, map[string]any{"ok": true, "quota": saved})
 	})
 	mux.HandleFunc("POST /api/quota/delete", func(w http.ResponseWriter, r *http.Request) {
@@ -273,13 +288,41 @@ func runHTTP(addr, workRoot string) error {
 		if !post(w, r, &in) {
 			return
 		}
-		before, _ := store.GetQuota(strings.TrimSpace(in.Code))
-		if err := store.DeleteQuota(strings.TrimSpace(in.Code)); err != nil {
+		code := strings.TrimSpace(in.Code)
+		before, err := store.GetQuota(code)
+		if err != nil {
 			fail(w, 400, err)
 			return
 		}
-		_, _ = rec.RecordWrite("panel", "delete_quota", "quota:"+in.Code, before, nil, "")
-		writeJSON(w, map[string]any{"ok": true})
+		// 引用守卫（与会话工具 delete_quota 同口径）：仍被清单引用就拒绝并列出
+		// 引用处；force=true 才解除挂接后删除。此前直接删——清单行的挂接指向一条
+		// 已不存在的定额，面板文案却写着「数据库会拒绝」。引用清单随卡落账，回滚补挂。
+		usage, err := store.QuotaUsage(code)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		if len(usage) > 0 && !in.Force {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "referenced": true, "usage": usage,
+				"error": fmt.Sprintf("定额 %s 仍被 %d 条清单项引用，未删除。确认连挂接一起删请点「强制删除」；要让这些清单改挂别的定额，请先去项目清单里改挂", code, len(usage))})
+			return
+		}
+		detached := 0
+		if len(usage) > 0 {
+			if detached, err = store.DetachQuotaEverywhere(code); err != nil {
+				fail(w, 400, err)
+				return
+			}
+		}
+		if err := store.DeleteQuota(code); err != nil {
+			fail(w, 400, err)
+			return
+		}
+		_, _ = rec.RecordWrite("panel", "delete_quota", "quota:"+code, costlib.QuotaState{Quota: before, Usage: usage}, nil,
+			fmt.Sprintf("面板删除定额（解除了 %d 条清单挂接）", detached))
+		writeJSON(w, map[string]any{"ok": true, "detached": detached})
 	})
 	mux.HandleFunc("POST /api/resource/save", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -350,7 +393,7 @@ func runHTTP(addr, workRoot string) error {
 		mux.ServeHTTP(sw, r)
 		httpLog.Log(xlog.Entry{Tool: r.Method + " " + r.URL.Path, DurationMS: time.Since(start).Milliseconds(), OK: sw.status < 400})
 	})
-	return http.Serve(ln, logged)
+	return http.Serve(ln, panelface.Guard(addr, logged))
 }
 
 // statusWriter 记录响应状态码供日志用。
@@ -377,24 +420,11 @@ func panelFindProject(store *workcost.Store, id int64) *workcost.BillProject {
 	return nil
 }
 
-func panelBillByID(store *workcost.Store, projectID, id int64) *workcost.BillItem {
-	if projectID <= 0 || id <= 0 {
-		return nil
-	}
-	items, err := store.BillItems(projectID)
-	if err != nil {
-		return nil
-	}
-	for i := range items {
-		if items[i].ID == id {
-			return &items[i]
-		}
-	}
-	return nil
-}
-
 // panelPage 简单 offset 翻页（limit 固定 200，回执带 hasMore）。
 func panelPage[T any](list []T, offsetStr string) map[string]any {
+	if list == nil {
+		list = []T{} // nil 切片序列化成 null；面板按数组用（.some / 展开），空页会整板崩
+	}
 	off := 0
 	if v, err := strconv.Atoi(offsetStr); err == nil && v > 0 {
 		off = v

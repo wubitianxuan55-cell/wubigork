@@ -56,6 +56,9 @@ importers:
       gaea-dream:
         specifier: link:C:/AI/Gaea/plugins/gaea-dream
         version: link:../../../plugins/gaea-dream
+      gaea-imagegen:
+        specifier: link:C:/AI/Gaea/plugins/gaea-imagegen
+        version: link:../../../plugins/gaea-imagegen
       gaea-modelcenter:
         specifier: link:C:/AI/Gaea/plugins/gaea-modelcenter
         version: link:../../../plugins/gaea-modelcenter
@@ -65,6 +68,9 @@ importers:
       gaea-sidebar:
         specifier: link:C:/AI/Gaea/plugins/gaea-sidebar
         version: link:../../../plugins/gaea-sidebar
+      gaea-sidepanel:
+        specifier: link:C:/AI/Gaea/plugins/gaea-sidepanel
+        version: link:../../../plugins/gaea-sidepanel
       gaea-wenxue:
         specifier: link:C:/AI/Gaea/plugins/gaea-wenxue
         version: link:../../../plugins/gaea-wenxue

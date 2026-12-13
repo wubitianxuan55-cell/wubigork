@@ -1,17 +1,18 @@
-// gaea-cost-sidecar — Gaea V5 造价旁车（M2.1）。
+// gaea-cost-sidecar — Gaea V5 造价旁车。
 //
-// MCP stdio 服务：把 V4 的 workcost 工料机数据面以只读方式挂进 DSH 会话
-// （serverName=gaea-cost → 工具 mcp__gaea-cost__cost_project）。
+// MCP stdio 服务：把 V4 的 workcost 工料机数据面挂进 DSH 会话，读写 V5 自有
+// 造价库（serverName=gaea-cost → 工具 mcp__gaea-cost__cost_project 等 8 个）。
 //
-// 口径（M2.1）：
-//   - 库一律**只读**打开（mode=ro），不跑迁移；schema 版本不对即拒绝服务，
-//     迁移由 V4 应用负责（见 internal/db/schema_version.go）。
+// 口径：
+//   - 库读写打开（V5 自有数据，2026-12-12 用户拍板）；不跑迁移，schema 版本
+//     不对即拒绝服务（迁移链建库走 -provision / -migrate-from，见 migrate.go）。
+//   - 写入一律过 confirm 写入闸（costtools / costlib）并落证据卡（可回滚）。
 //   - 检索器向量依赖传 nil：自然退化关键词路，与 V4 无索引时同口径。
 //   - 每个会话一个进程（DSH dsh-mcp-client stdio 默认形态）；stdout 是 MCP
 //     通道，日志只准写 stderr。
 //
-// 配置：环境变量 GAEA_COST_DB 指定库路径；缺省用 V4 同款
-// os.UserConfigDir()/gaea/Hephaestus.db。
+// 配置：库路径 -db → GAEA_COST_DB → $DSH_HOME/storages/gaea-cost/Hephaestus.db
+// （见 migrate.go resolveDBPath）。
 package main
 
 import (
@@ -66,7 +67,7 @@ func main() {
 	}
 
 	if *httpAddr != "" {
-		if err := runHTTP(*httpAddr, workRoot); err != nil {
+		if err := runHTTP(*httpAddr, *dbPath, workRoot); err != nil {
 			log.Fatalf("HTTP 面退出: %v", err)
 		}
 		return
@@ -136,7 +137,7 @@ func main() {
 	cadTool := costtools.NewCadAskTool(workRoot)
 	sessionRec := evidence.NewRecorder(workRoot, "session")
 	xlsxApplyTool := officetools.NewXlsxApplyTool(workRoot, sessionRec)
-	xlsxRecalcTool := officetools.NewXlsxRecalcTool(workRoot)
+	xlsxRecalcTool := officetools.NewXlsxRecalcTool(workRoot, sessionRec)
 	xlsxAuditTool := officetools.NewXlsxAuditTool(workRoot)
 
 	srv := mcp.NewServer(&mcp.Implementation{Name: "gaea-cost-sidecar", Version: "0.5.0"}, nil)
@@ -149,10 +150,23 @@ func main() {
 					Action string `json:"action"`
 				}
 				_ = json.Unmarshal(req.Params.Arguments, &probe)
-				out, err := run(ctx, req.Params.Arguments)
-				callLog.Log(xlog.Entry{Tool: name, Action: probe.Action, DurationMS: time.Since(start).Milliseconds(), OK: err == nil, Args: string(req.Params.Arguments)})
-				if err != nil {
-					return nil, err
+				// 工具体兜底 recover：第三方解析器（go-cad / excelize）遇到畸形文件
+				// 可能 panic——不兜底会带走整个会话旁车进程（8 个工具全没）。
+				out, callErr := func() (out string, err error) {
+					defer func() {
+						if r := recover(); r != nil {
+							err = fmt.Errorf("工具内部错误（panic 已兜住，旁车仍在）: %v", r)
+						}
+					}()
+					return run(ctx, req.Params.Arguments)
+				}()
+				errText := ""
+				if callErr != nil {
+					errText = callErr.Error()
+				}
+				callLog.Log(xlog.Entry{Tool: name, Action: probe.Action, DurationMS: time.Since(start).Milliseconds(), OK: callErr == nil, Err: errText, Args: string(req.Params.Arguments)})
+				if callErr != nil {
+					return nil, callErr
 				}
 				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil
 			})
@@ -161,9 +175,10 @@ func main() {
 	reg(applyTool.Name(), applyTool.Description(), json.RawMessage(applyTool.Schema()), false, applyTool.Execute)
 	reg(auditTool.Name(), auditTool.Description(), json.RawMessage(auditTool.Schema()), true, auditTool.Execute)
 	reg(libTool.Name(), libTool.Description(), json.RawMessage(libTool.Schema()), false, libTool.Execute)
-	reg(cadTool.Name(), cadTool.Description(), json.RawMessage(cadTool.Schema()), true, cadTool.Execute)
+	// ReadOnlyHint 如实标注：cad_ask 落渲染 PNG、xlsx_recalc 原地重写工作簿，都不是只读。
+	reg(cadTool.Name(), cadTool.Description(), json.RawMessage(cadTool.Schema()), false, cadTool.Execute)
 	reg(xlsxApplyTool.Name(), xlsxApplyTool.Description(), json.RawMessage(xlsxApplyTool.Schema()), false, xlsxApplyTool.Execute)
-	reg(xlsxRecalcTool.Name(), xlsxRecalcTool.Description(), json.RawMessage(xlsxRecalcTool.Schema()), true, xlsxRecalcTool.Execute)
+	reg(xlsxRecalcTool.Name(), xlsxRecalcTool.Description(), json.RawMessage(xlsxRecalcTool.Schema()), false, xlsxRecalcTool.Execute)
 	reg(xlsxAuditTool.Name(), xlsxAuditTool.Description(), json.RawMessage(xlsxAuditTool.Schema()), true, xlsxAuditTool.Execute)
 
 	slog.Info("gaea-cost-sidecar ready", "db", path, "schema", version)

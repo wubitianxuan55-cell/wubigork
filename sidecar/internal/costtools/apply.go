@@ -93,6 +93,7 @@ func (t *ApplyTool) Schema() json.RawMessage {
 type costProjectApplyArgs struct {
 	Action                   string                 `json:"action"`
 	Confirm                  *bool                  `json:"confirm"`
+	DryRun                   bool                   `json:"dry_run"` // 显式预演：带了就一律预演，confirm:true 也不能越过（此前被当未知键忽略，confirm+dry_run 同传会真写库——与方案域已修的 P2 同类）
 	Name                     string                 `json:"name"`
 	FileName                 string                 `json:"file_name"`
 	Source                   string                 `json:"source"`
@@ -112,7 +113,7 @@ type costProjectApplyArgs struct {
 	Items                    []costProjectApplyItem `json:"items"`
 }
 
-func (p costProjectApplyArgs) confirmed() bool { return p.Confirm != nil && *p.Confirm }
+func (p costProjectApplyArgs) confirmed() bool { return p.Confirm != nil && *p.Confirm && !p.DryRun }
 
 type costProjectApplyItem struct {
 	Code string `json:"code"`
@@ -424,9 +425,10 @@ func (t *ApplyTool) Execute(_ context.Context, args json.RawMessage) (string, er
 			p.floatOr(p.ControlPrice, proj.ControlPrice)); err != nil {
 			return "", err
 		}
-		_, _ = t.rec.RecordWrite("cost_project_apply", "update_rates", fmt.Sprintf("project:#%d", p.ProjectID),
-			map[string]any{"project_id": p.ProjectID, "rates": workcost.RateSet{ManagementRate: proj.ManagementRate, RegulatoryRate: proj.RegulatoryRate, ProfitRate: proj.ProfitRate, TaxRate: proj.TaxRate}, "profit_includes_regulatory": proj.ProfitIncludesRegulatory, "control_price": proj.ControlPrice},
-			map[string]any{"project_id": p.ProjectID, "rates": rates, "profit_includes_regulatory": p.boolOr(p.ProfitIncludesRegulatory, proj.ProfitIncludesRegulatory), "control_price": p.floatOr(p.ControlPrice, proj.ControlPrice)}, "")
+		// 卡记项目封面（与面板写入同形状）：回滚守卫与回放都按费率字段比对/取值。
+		if after := findBillProject(s, p.ProjectID); after != nil {
+			_, _ = t.rec.RecordWrite("cost_project_apply", "update_rates", fmt.Sprintf("project:#%d", p.ProjectID), proj, after, "")
+		}
 		return fmt.Sprintf("项目 #%d 费率已更新：管=%g 规=%g 利=%g 税=%g（0=显式不计取；未传的字段保持原值）。",
 			p.ProjectID, rates.ManagementRate, rates.RegulatoryRate, rates.ProfitRate, rates.TaxRate), nil
 	case "save_items":
@@ -479,6 +481,23 @@ func (t *ApplyTool) Execute(_ context.Context, args json.RawMessage) (string, er
 			}
 			if it.qtyOf(existing) <= 0 {
 				return "", fmt.Errorf("第 %d 行工程量必须>0（未传时沿用既有行工程量）。整批未写入", i+1)
+			}
+			// 与 SaveBillItem 的写前硬闸同口径先核一遍。此前这两项只在写入时才查：
+			// 预演通过、确认后第 N 行才失败，前面的行已经落库（半批写入）。
+			if ok, why := workcost.CodeWellFormed(code); code != "" && !ok {
+				return "", fmt.Errorf("第 %d 行项目原码不合规矩：%s（整批未写入）", i+1, why)
+			}
+			spec := ""
+			if existing != nil {
+				spec = existing.Specialty
+			}
+			spec = strings.TrimSpace(strPtrOr(it.Specialty, spec))
+			if spec != "" {
+				if ok, derr := s.DictHas(workcost.DictSpecialty, spec); derr != nil {
+					return "", fmt.Errorf("第 %d 行专业校验失败: %w（整批未写入）", i+1, derr)
+				} else if !ok {
+					return "", fmt.Errorf("第 %d 行专业「%s」不在专业字典里（整批未写入）——新增字典项走 cost_library action=dict_add（需用户确认），或改用字典里已有的专业", i+1, spec)
+				}
 			}
 			probe := workcost.BillItem{
 				ProjectID: p.ProjectID, Code: code,
@@ -538,6 +557,20 @@ func (t *ApplyTool) Execute(_ context.Context, args json.RawMessage) (string, er
 		}
 		evBefore := []evRow{}
 		evAfter := []workcost.BillItem{}
+		// 写入途中失败时，已落库的行照实落卡——否则这半批写入没有证据，也没法回滚。
+		partialNote := func() string {
+			if len(evAfter) == 0 {
+				return ""
+			}
+			id, cerr := t.rec.RecordWrite("cost_project_apply", "save_items", fmt.Sprintf("project:#%d", p.ProjectID),
+				map[string]any{"project_id": p.ProjectID, "rows": evBefore[:len(evAfter)]},
+				map[string]any{"project_id": p.ProjectID, "rows": evAfter},
+				fmt.Sprintf("写入途中失败：仅前 %d 行落库", len(evAfter)))
+			if cerr != nil || id == "" {
+				return ""
+			}
+			return fmt.Sprintf("\n已落库的 %d 行已记证据卡 %s：需要整体撤回时，在造价会话里执行 cost_library action=rollback record_id=%s confirm=true。", len(evAfter), id, id)
+		}
 		for i, it := range p.Items {
 			code := strings.TrimSpace(it.Code)
 			var existing *workcost.BillItem
@@ -592,8 +625,13 @@ func (t *ApplyTool) Execute(_ context.Context, args json.RawMessage) (string, er
 			item.QuotaCodes = []string{} // 构造即非 nil（JSON null 崩前端）
 			savedItem, err := s.SaveBillItem(item)
 			if err != nil {
-				return "", fmt.Errorf("第 %d 行写入失败（前面行已落库，修复该行后重新提交同批即可按编码幂等更新）: %w", saved+1, err)
+				return "", fmt.Errorf("第 %d 行写入失败（前面行已落库，修复该行后重新提交同批即可按编码幂等更新）: %w%s", saved+1, err, partialNote())
 			}
+			if evBefore[len(evBefore)-1].Item == nil {
+				// 自动编号行（提交时 code 为空）：记实际编码，回滚才找得到这一行。
+				evBefore[len(evBefore)-1].Code = savedItem.Code
+			}
+			evAfter = append(evAfter, savedItem)
 			if it.linksGiven() {
 				// 原有挂接里不在新集合中的=被解除。回执点名：模型只带回主定额时，
 				// 1:N 的其余挂接会在这里静默丢掉。
@@ -609,7 +647,7 @@ func (t *ApplyTool) Execute(_ context.Context, args json.RawMessage) (string, er
 					}
 				}
 				if _, err := s.SaveBillItemLinks(savedItem.ID, links); err != nil {
-					return "", fmt.Errorf("第 %d 行定额挂接写入失败（清单行已落库，修正后重发该行即可）: %w", i+1, err)
+					return "", fmt.Errorf("第 %d 行定额挂接写入失败（清单行已落库，修正后重发该行即可）: %w%s", i+1, err, partialNote())
 				}
 				for _, in := range links {
 					if in.Quantity > 0 {
@@ -631,7 +669,6 @@ func (t *ApplyTool) Execute(_ context.Context, args json.RawMessage) (string, er
 				}
 			}
 			saved++
-			evAfter = append(evAfter, savedItem)
 		}
 		if len(evAfter) > 0 {
 			_, _ = t.rec.RecordWrite("cost_project_apply", "save_items", fmt.Sprintf("project:#%d", p.ProjectID),

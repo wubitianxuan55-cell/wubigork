@@ -304,6 +304,15 @@ func (t LibraryTool) Execute(_ context.Context, args json.RawMessage) (string, e
 		return "", fmt.Errorf("回滚是正式写入：不带 record_id 的 rollback 列出可回滚记录；确认后带 record_id + \"confirm\":true 执行")
 	}
 	if !p.confirmed() {
+		// 嵌套写法与扁平动作同闸：action=dict 且 dict.op 是写操作（add/update/
+		// delete）等同 dict_add/update/delete——此前闸只认扁平动作名，嵌套写法
+		// 不经确认、不落证据卡就改了字典。
+		if p.Action == "dict" && p.Dict != nil {
+			switch strings.TrimSpace(p.Dict.Op) {
+			case "add", "update", "delete":
+				return "", fmt.Errorf("「dict op=%s」是正式写入（每次正式写入都需要用户确认）：先把本次提交的内容给用户核对，用户同意后原样重发并带 \"confirm\":true。参数契约见 action=help", strings.TrimSpace(p.Dict.Op))
+			}
+		}
 		switch p.Action {
 		case "delete_quota", "delete_resource", "delete_items", "delete_project",
 			"dedupe", "merge_quota", "bulk_price", "classify", "borrow_quota",
@@ -1464,9 +1473,9 @@ func (t LibraryTool) template(_ *workcost.Store, p costLibraryArgs) (string, err
 	buf.WriteString("- 手填的列：层级 B、编码 C（清单编码 / 定额编码 / 工料机编码共用），清单行与定额行的名称 D、单位 E，明细行的含量 F（定额行的 F 是换算系数，样表预置 1）；明细行的名称 D、单位 E、单价 G 与各行的金额 / 合价 / 三费是公式，不要手填。清单条数定了先把末尾未用的组删掉再填（配方见说明书），交付时没有空骨架。\n")
 	buf.WriteString("- 公式链照样表复制（VLOOKUP 取价、ROUND 金额链、SUMIF 三费、系数乘定额金额），不许用手算数值覆盖公式；三层 ROUND 都要在——明细行 H=ROUND(F×G,2)、定额行 H=ROUND(SUM(明细 H),2)、清单行 H=ROUND(Σ(定额 H×系数),2)、清单表综合单价=ROUND(综合单价!H<组清单行>,2)。\n")
 	buf.WriteString("- 其余表（参考）：清单表给清单项补工程量 / 分部，列名保留 编码 / 名称 / 单位 / 工程量 即可（「单项工程」列可顶替「分部」），没有这一行时工程量取综合单价「清单工程量」列（先 xlsx_recalc 才有值）；工料机价格表按 编码 / 类别 / 名称 / 单位 / 不含税单价 逐行填；封面 B2 写真实项目名（导回库即项目名）；费用汇总费率在 D17–D21（0 = 该段不计取）。\n")
-	buf.WriteString("交付两道门（V5 会话版）：公式重算（xlsx_recalc 未开通）降级为「在 Excel/WPS 里重算保存（刷新缓存值）+ import_project 工作簿内对账」——不要手填金额覆盖公式，对账不平就回表修。\n")
+	buf.WriteString("交付两道门：① xlsx_recalc 重算（LibreOffice 无头重算并写回缓存值，回执附审计——公式 0 错误值才过门）；② import_project 工作簿内对账。不要手填金额覆盖公式，对账不平就回表修。本机没装 LibreOffice 时 xlsx_recalc 会如实报错，此时才降级为「在 Excel/WPS 里重算保存（刷新缓存值）+ import_project 对账」。\n")
 	buf.WriteString("**入库红线**：测算表必须经用户检查同意后才能导入造价库——两道门过了，先把工作簿交用户（可点击路径 + 直接费 / 含税合计 + 过门结论 + 已知遗留），用户明确同意后才去掉 dry_run 正式导入；半成品草稿不入库。\n")
-	fmt.Fprintf(&buf, "**下一步**: 在 Excel/WPS 里打开样表重算保存 → 按项目改内容（封面概况、清单、综合单价、费用汇总费率、工程量）；填完 import_project（path=%s，先 dry_run=true，specialty/region 给本项目口径）→ 交用户检查。口径细则见 cost-estimate 技能。", written)
+	fmt.Fprintf(&buf, "**下一步**: 用 xlsx_apply 按说明书改内容（封面概况、清单、综合单价、费用汇总费率、工程量；动表前先读说明书）→ xlsx_recalc 重算 → import_project（path=%s，先 dry_run=true，specialty/region 给本项目口径）工作簿内对账 → 交用户检查。口径细则见 cost-estimate 技能。", written)
 	return buf.String(), nil
 }
 
@@ -1614,7 +1623,7 @@ func (t LibraryTool) saveQuota(s *workcost.Store, p costLibraryArgs) (string, er
 		out.WriteString("\n")
 	}
 	if cur, gerr := s.GetQuota(code); gerr == nil {
-		_, _ = t.rec.RecordWrite("cost_library", "save_quota", "quota:"+code, existing, cur, "")
+		_, _ = t.rec.RecordWrite("cost_library", "save_quota", "quota:"+code, existing, QuotaContent(cur), "")
 	}
 	out.WriteString("\n引用它的清单项下次读取即按新含量重算；用 cost_audit 复核相关项目。")
 	return out.String(), nil

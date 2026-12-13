@@ -14,7 +14,7 @@
 // 其自研聊天链的每次调用，V5 对话走 DSH pi-ai 路由，宿主侧看不到请求无法记账；
 // 停止一律面板显式操作或宿主重启（detached 进程不连坐）。
 import { spawn, exec } from 'node:child_process'
-import { accessSync, constants as fsConstants, mkdirSync, openSync } from 'node:fs'
+import { accessSync, closeSync, constants as fsConstants, mkdirSync, openSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import { join } from 'node:path'
@@ -111,6 +111,9 @@ async function portListenerPid() {
 // ── 单例状态：本宿主登记的进程 ─────────────────────────────────
 
 const state = { pid: null, startedAt: 0, profile: '' }
+// starting 进行中的拉起（幂等：模型加载的几分钟里再点「启动」复用同一次，
+// 不再因「HTTP 未就绪」被误判成进程已死而拉起第二个实例抢端口/显存）。
+let starting = null
 
 export function whirlPaths() {
   const p = WHIRL_PROFILES[0]
@@ -154,18 +157,38 @@ function profileFromServed(served) {
   return ''
 }
 
+// ownedAlive 本宿主登记的 PID 是否仍是 whirl-server.exe。PID 会被系统回收复用：
+// 宿主登记的旧 PID 可能已经是别的进程，不核名字就 taskkill 会误杀。
+async function ownedAlive() {
+  if (!state.pid) return false
+  const out = await execOut(`tasklist /FI "PID eq ${state.pid}" /FO CSV /NH`)
+  return /whirl-server\.exe/i.test(out)
+}
+
 // whirlStart 幂等拉起（V4 whirlEnsure 语义：同端口一次一个档位；已在跑如实
 // 返回不静默换模型）。
 export async function whirlStart(profileId) {
+  if (starting) return starting
+  starting = whirlStartOnce(profileId).finally(() => {
+    starting = null
+  })
+  return starting
+}
+
+async function whirlStartOnce(profileId) {
   const p = WHIRL_PROFILES.find((x) => x.id === (profileId || '').trim()) || null
   if (!p) {
     return { ok: false, reason: 'unknown-model', profiles: WHIRL_PROFILES.map((x) => x.id), error: `未知档位 ${profileId}（可选 ${WHIRL_PROFILES.map((x) => x.id).join('/')}）` }
   }
   if (state.pid !== null) {
-    // 本宿主拉起过：确认还活着
+    // 本宿主拉起过：确认还活着（登记的 PID 仍是 whirl-server 且 HTTP 已应答；
+    // 加载期间 HTTP 未就绪不算死）
     const alive = await probe()
     if (alive) {
       return { ok: true, started: false, reason: 'already-running', served: alive, activeProfile: profileFromServed(alive) }
+    }
+    if (await ownedAlive()) {
+      return { ok: false, started: false, reason: 'starting', error: 'WHIRL 仍在加载模型（HTTP 未就绪），请稍候再点「刷新」查看状态' }
     }
     state.pid = null // 进程死了：清登记
   }
@@ -186,19 +209,32 @@ export async function whirlStart(profileId) {
   mkdirSync(logDir, { recursive: true })
   const logFd = openSync(join(logDir, 'whirl-server.exe.log'), 'a')
   let child
+  let spawnError = null
   try {
     child = spawn(WHIRL_BIN, args, { cwd: WHIRL_ROOT, detached: true, stdio: ['ignore', logFd, logFd], windowsHide: true })
   } catch (e) {
+    closeSync(logFd)
     return { ok: false, reason: 'spawn-failed', error: `拉起失败: ${String((e && e.message) || e)}`, paths }
   }
+  // 父进程这份日志句柄用完即关（子进程持有自己的副本）；spawn 的异步 error
+  //（ENOENT 等）必须有人接，否则作为未处理 error 事件直接带走宿主进程。
+  closeSync(logFd)
+  child.on('error', (e) => {
+    spawnError = String((e && e.message) || e)
+    state.pid = null
+  })
   child.unref()
-  state.pid = child.pid
+  state.pid = child.pid || null
   state.startedAt = Date.now()
   state.profile = p.id
 
   const startedAt = Date.now()
   for (;;) {
     await new Promise((r) => setTimeout(r, 1000))
+    if (spawnError) {
+      state.pid = null
+      return { ok: false, started: false, reason: 'spawn-failed', error: `拉起失败: ${spawnError}`, paths }
+    }
     const ready = await probe()
     if (ready) {
       return { ok: true, started: true, waitedMs: Date.now() - startedAt, served: ready, activeProfile: profileFromServed(ready) || p.id }
@@ -210,11 +246,12 @@ export async function whirlStart(profileId) {
   }
 }
 
-// whirlStop 两级停止：登记进程树 → 8126 端口监听 PID 兜底（外部实例也能停）。
+// whirlStop 两级停止：登记进程树（先核名字，PID 被复用成别的进程就不动它）→
+// 8126 端口监听 PID 兜底（外部实例也能停；它占着本引擎端口，按定义该停）。
 export async function whirlStop() {
   let killed = false
   const pids = new Set()
-  if (state.pid) pids.add(state.pid)
+  if (state.pid && (await ownedAlive())) pids.add(state.pid)
   const portPid = await portListenerPid()
   if (portPid) pids.add(portPid)
   for (const pid of pids) {

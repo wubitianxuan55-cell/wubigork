@@ -15,7 +15,7 @@
 
 - 左侧一级导航为 `gaea-sidebar`：56px 图标轨加官方 `SidebarRoot`。
 - 工作空间功能必须使用官方 `ui-workspace`，不自绘工作空间树、搜索、创建、会话行或行操作。
-- 板块归属以官方 `workspaceId` 映射，不以路径识别。映射键：浏览器 `localStorage['gaea-board-workspaces.v1']`。
+- 板块归属以官方 `workspaceId` 映射，不以路径识别。映射键：浏览器 `localStorage['gaea.board-workspaces.v1']`（点分；`scripts\fork-sidebar.mjs` 的 `__GAEA_ASSIGNMENTS_KEY` 与三个面板门卫同读此键）。
 - 聊天固定 `default-workspace`；编程、造价、方案、文学各自拥有独立、可累积的工作空间集合。
 - 绘梦、模型中心、首页不创建工作空间。
 
@@ -24,15 +24,33 @@
 ```powershell
 node --check scripts\fork-sidebar.mjs
 node plugins\gaea-sidebar\build.mjs
-node --check plugins\gaea-sidebar\lib\client.js
 node plugins\gaea-cost\build.mjs
-node --check plugins\gaea-cost\lib\client.js
+node plugins\gaea-proposal\build.mjs
+node plugins\gaea-wenxue\build.mjs
+node plugins\gaea-modelcenter\build.mjs
+node plugins\gaea-dream\build.mjs
+node plugins\gaea-sidepanel\build.mjs
+node scripts\check-panel-bundles.mjs
+node scripts\check-host-halves.mjs
+node scripts\host-smoke\all.mjs
+cd sidecar; go test ./...; cd ..
 node sidecar\build.mjs
 node scripts\check-patch-yaml.mjs
 ```
 
-- `sidecar\`（Go 旁车）改动后必须 `node sidecar\build.mjs`（go vet + go build → `runtime\bin\gaea-cost-sidecar.exe`）。旁车对库**绝对只读**（mode=ro、不迁移）；`internal\` 下代码逐字节拷自 V4 `C:\AI\wubigrok`，只做导入路径机械改写，同步规矩见 `sidecar\README.md`。
+- `check-panel-bundles.mjs` 查各面板 `lib\client.js` 的未定义标识符：面板用 esbuild 打包、不做类型检查，漏导入的图标/越出作用域的标识符能构建通过，到浏览器里才白屏（2026-12-13 前后各出过一次）。须排在各 build 之后。
+- `check-host-halves.mjs` 是宿主半边（`plugins\*\lib\*.js`，ESM 直载、同样不做类型检查）的同款静态检查：未定义标识符与未使用的导入。改宿主半边后跑。
+- `scripts\host-smoke\` 是宿主半边的回归（四份：绘梦图库/生成运行时、`image_gen` 工具、右栏扩展路由），各自带临时家。**任何测试都不得有可能碰到真实引擎或真实存储**：`DSH_HOME` 指临时目录，全局 `fetch` 换成只放行假引擎源的安全网——引擎绑定解析有一路「首个可用引擎」兜底，夹具写漏配置就会落到本机真实引擎上真出图（2026-12-13 踩过）。
+- `scripts\panel-smoke\` 是面板渲染冒烟（jsdom 真渲染 + 场景数据，八个场景，含右栏扩展）：依赖 react/react-dom/jsdom 不在工作区里，装到工作区外任意目录后 `GAEA_SMOKE_NODE_MODULES=<那份 package.json> node scripts\panel-smoke\all.mjs`。改面板客户端后跑。
+- `sidecar\`（Go 旁车）改动后必须 `node sidecar\build.mjs`（go vet + go build → `runtime\bin\` 下三个 `*-sidecar.exe`）。三个 exe 正被会话/面板守护占用时 build 会被文件锁挡住：把占用中的 `X.exe` 改名成 `X.exe~` 再 build（Windows 允许改名运行中的映像；不要停别人的进程）。数据口径：造价/方案旁车读写的是 V5 自有库（`home\storages\gaea-cost|gaea-proposal\Hephaestus.db`，`migrate.go` 一次性从 V4 库拷入），面板面直连执行写动作并落证据卡；对 **V4 原库与共用角色库只读**（只读 DSN 一律走 `dbcopy.ReadOnlyDSN`——裸路径后的 `?mode=ro` 不生效）。`internal\` 下内核包逐字节拷自 V4 `C:\AI\wubigrok`，只做导入路径机械改写；移植层（`costtools/ costlib/ officetools/ proposaltools/ wenxues/ characterlib/ longdocs/ diagtools/`）带 V5 修订，从 V4 整文件重拷会冲掉——同步规矩与「V5 自有修订」以 `sidecar\README.md` 为准。
+- 三个旁车 MCP 行的 `toolCallTimeoutMs` 是 600000，不要调回宿主缺省的 60s：旁车的长活自带预算（longdocs 的 python-docx 导出 300s，整册实测曾贴着 120s），调低了 `book_build` / `longdoc_build` / `proposal_export` 会在宿主侧先超时。超时按 `MCP_TIMEOUT` 归类、不算连接故障，旁车进程不停、活照干，但结果回不到会话。`gaea-test` 那两行是测试服务器，与此无关。
 
 - `gaea-sidebar\build.mjs` 必须委托 `scripts\fork-sidebar.mjs`，不得用旧 spike `client\index.tsx` 覆盖正式 bundle。
+- `plugins\_shared\client\` 是跨面板共享视图（插图 `illustrations.tsx`、产物 `artifacts.tsx`）：不成包、不进 node_modules，由文学库/造价库/方案库/右栏扩展四个 bundle 各自相对路径引入。**改它之后四个 bundle 都要重 build**（冒烟跑的是 `lib\client.js`，漏 build 会拿旧包得出「已修好」的假结论）。
+- 插图与产物（M6）的接线口径：
+  - `gaea-sidepanel`（右栏「产物」「插图」页签 + 会话头入口 + 宿主路由 `/gaea/gapi/artifacts*`）是根级包：`home\profiles\web\package.json` 的 `dependencies` 与 `dsh.profile.bundles` 各一行、`pnpm-lock.yaml` importer 一条、`node_modules` 下目录联接——四处缺一则重启后不加载。**新加的包要重启 3094 才加载**（补丁热重载只换已加载插件的代码）。
+  - `gaea-imagegen`（会话 `image_gen`）不挂根级——`tools` 是 agent 作用域服务，根级拿不到；挂在预设的 `plugins` 清单里（现仅 `preset-wenxue`）。生图链是绘梦的 `lib\runtime.js`，与绘梦面板共用一个作业位。
+  - `present`（产物交付卡）三个板块预设都挂；`check-patch-yaml.mjs` 守着这几行与文学 persona 的「image_gen 已开通」口径。
+  - 文学插图的数据面在文学旁车 HTTP 面（`/api/gallery`、`/api/chapter-images`、`/api/image`、`/api/illustration/bind|save`），面板守护进程跑的是 exe——改了旁车要重启 3094，面板才连得上新路由。
 - `home\profiles\web\cordis.patch.yml` 中 `ui-sidebar` 与 `logo-swap` 必须禁用；`dshmarket` 可能回写该文件，发布前重跑补丁校验。
 - 发布包只从 Git 提交导出；不得把 `home` 用户数据、`work` 证据、运行时或依赖目录打进源码包。

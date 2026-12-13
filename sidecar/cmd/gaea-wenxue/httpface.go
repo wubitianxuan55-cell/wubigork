@@ -2,13 +2,16 @@
 // （gaea-wenxue-sidecar.exe -http 127.0.0.1:30968），回环监听；宿主代理
 // （plugins/gaea-wenxue/lib/index.js）剥 /gaea/wapi 前缀转发 /api/*。鉴权由
 // 宿主路由承担。只读面：书架（tuwen 书目录扫描+逐书统计）+ 角色库（清单/
-// 详情/立绘 data URL，V4 同款「库只读不回写」红线，无写端点）+ 运维日志。
+// 详情/立绘 data URL，V4 同款「库只读不回写」红线——共用库没有写端点）+
+// 设定/阅读 + 运维日志。写面只落在书目录里：建书骨架、书内角色剧照、
+// 插图（挂到章节 / 存图）。
 package main
 
 import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -20,9 +23,19 @@ import (
 	"unicode"
 
 	"gaea-sidecar/internal/characterlib"
+	"gaea-sidecar/internal/panelface"
 	"gaea-sidecar/internal/portraitgen"
 	"gaea-sidecar/internal/wenxues"
 	"gaea-sidecar/internal/xlog"
+)
+
+// 立绘单文件读上限（回成 data URL 前先有界）。
+const maxPortraitBytes = 8 << 20
+
+// 插图单文件读上限（图册收的是生成图/照片，比立绘大）与面板存图的落盘目录。
+const (
+	maxIllustrationBytes = 32 << 20
+	illustrationDirName  = "插图"
 )
 
 func logsDirForWenxueHTTP() string {
@@ -143,6 +156,11 @@ func readAdultLevel(dir string) string {
 }
 
 func runHTTPWenxue(addr, workRoot, charlibPath string) error {
+	// 监听自检 + 请求闸（造价/方案同款）：非回环地址拒启；Host 回环校验防 DNS
+	// 重绑定，改数据请求必须 application/json 防跨源 no-cors 表单。
+	if err := panelface.RequireLoopback(addr); err != nil {
+		return err
+	}
 	var charLib *characterlib.Store
 	if chb := resolveCharlibPath(); chb != "" {
 		charLib = characterlib.NewStore(chb)
@@ -165,7 +183,7 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 
 	// ── 书架 ──
 	mux.HandleFunc("GET /api/shelf", func(w http.ResponseWriter, r *http.Request) {
-		books := scanShelf(workRoot)
+		books := nonNil(scanShelf(workRoot))
 		writeJSON(w, map[string]any{"ok": true, "root": workRoot, "books": books})
 	})
 
@@ -199,7 +217,7 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 		for i := range items {
 			items[i].PortraitURL = ""
 		}
-		writeJSON(w, map[string]any{"ok": true, "characters": items, "total": total})
+		writeJSON(w, map[string]any{"ok": true, "characters": nonNil(items), "total": total})
 	})
 	mux.HandleFunc("GET /api/character", func(w http.ResponseWriter, r *http.Request) {
 		if charLib == nil {
@@ -241,7 +259,18 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 			fail(w, 404, fmt.Errorf("立绘路径不在托管目录内"))
 			return
 		}
-		path := filepath.Join(filepath.Dir(resolveCharlibPath()), filepath.FromSlash(rel))
+		// 前缀判定不够：portraits/../../x.png 也是 portraits/ 开头。拼完绝对路径
+		// 再做一次目录围栏（portrait_url 来自库数据，不是面板自造的可信输入）。
+		portraitRoot := filepath.Join(filepath.Dir(resolveCharlibPath()), "portraits")
+		path := filepath.Join(portraitRoot, filepath.FromSlash(strings.TrimPrefix(rel, "portraits/")))
+		if !withinDir(portraitRoot, path) {
+			fail(w, 404, fmt.Errorf("立绘路径不在托管目录内"))
+			return
+		}
+		if info, serr := os.Stat(path); serr != nil || info.Size() > maxPortraitBytes {
+			fail(w, 404, fmt.Errorf("立绘文件缺失"))
+			return
+		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			fail(w, 404, fmt.Errorf("立绘文件缺失: %v", err))
@@ -559,7 +588,7 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 			return
 		}
 		chapters := wenxues.ExportListFinalChapters(dir)
-		writeJSON(w, map[string]any{"ok": true, "chapters": chapters})
+		writeJSON(w, map[string]any{"ok": true, "chapters": nonNil(chapters)})
 	})
 	// 定稿章节内容（阅读窗正文）。
 	mux.HandleFunc("GET /api/final", func(w http.ResponseWriter, r *http.Request) {
@@ -581,10 +610,270 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 		writeJSON(w, map[string]any{"ok": true, "content": content})
 	})
 
+	// ── 插图（V4 右栏「插图」标签页的 V5 形态） ──
+	// 图册与 image_gen / 粘贴图同源（.gaea/uploads + 书内其他目录的图片）；章节
+	// 关联=front-matter「插图:」声明优先、文件名「第N章」自动配对兜底（图文工具
+	// 同一解析）。图片字节由本面直接回（V4 是整图转 data URL 塞进 JSON）。
+	mux.HandleFunc("GET /api/gallery", func(w http.ResponseWriter, r *http.Request) {
+		dir, err := bookDir(r.URL.Query().Get("book"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		items := wenxues.ExportGalleryItems(dir)
+		images := make([]map[string]any, 0, len(items))
+		for _, it := range items {
+			images = append(images, map[string]any{
+				"rel":     it.Rel,
+				"name":    it.Name,
+				"source":  it.Source,
+				"size":    it.Size,
+				"modTime": it.ModTime,
+				"chapter": wenxues.ExportImageChapterNumber(it.Name),
+			})
+		}
+		// 挂接目标：章节与定稿各列一份（stage 区分）——同号的草稿和定稿是两个文件，
+		// 声明写在哪一份由用户选。
+		type target struct {
+			Path   string `json:"path"`
+			Name   string `json:"name"`
+			Number int    `json:"number"`
+			Title  string `json:"title"`
+			Stage  string `json:"stage"`
+		}
+		targets := make([]target, 0, 16)
+		for _, part := range []struct {
+			stage string
+			list  []wenxues.ChapterMeta
+		}{{"章节", wenxues.ExportListChapters(dir)}, {"定稿", wenxues.ExportListFinalChapters(dir)}} {
+			for _, c := range part.list {
+				targets = append(targets, target{Path: c.Path, Name: c.Name, Number: c.Number, Title: c.Title, Stage: part.stage})
+			}
+		}
+		sort.SliceStable(targets, func(i, j int) bool {
+			if targets[i].Number != targets[j].Number {
+				return targets[i].Number < targets[j].Number
+			}
+			return targets[i].Stage < targets[j].Stage
+		})
+		writeJSON(w, map[string]any{"ok": true, "book": relPathSlash(workRoot, dir), "images": images, "chapters": targets})
+	})
+	// 章节关联视图（阅读页「本章插图」）。
+	mux.HandleFunc("GET /api/chapter-images", func(w http.ResponseWriter, r *http.Request) {
+		dir, err := bookDir(r.URL.Query().Get("book"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		abs, err := inBook(dir, r.URL.Query().Get("chapter"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		rel := relPathSlash(dir, abs)
+		view := wenxues.ExportChapterImages(dir, rel)
+		writeJSON(w, map[string]any{
+			"ok": true, "chapter": rel, "images": nonNil(view.Images),
+			"declare": view.Declare, "auto": view.Auto,
+		})
+	})
+	// 图片字节（<img src> 直取）。可见域与图册清单同一口径——不在清单里的东西
+	// 字节面也不给。
+	mux.HandleFunc("GET /api/image", func(w http.ResponseWriter, r *http.Request) {
+		dir, err := bookDir(r.URL.Query().Get("book"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		abs, err := inBook(dir, r.URL.Query().Get("rel"))
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		missing := fmt.Errorf("图片不存在或不在图册可见范围内")
+		if !wenxues.ExportImageVisible(relPathSlash(dir, abs)) {
+			fail(w, 404, missing)
+			return
+		}
+		// 词法围栏之外再核一次真实路径：书目录里的符号链接/目录联指向书外时不跟。
+		realDir, derr := filepath.EvalSymlinks(dir)
+		realAbs, aerr := filepath.EvalSymlinks(abs)
+		if derr != nil || aerr != nil || !withinDir(realDir, realAbs) {
+			fail(w, 404, missing)
+			return
+		}
+		f, err := os.Open(abs)
+		if err != nil {
+			fail(w, 404, missing)
+			return
+		}
+		defer f.Close()
+		info, err := f.Stat()
+		if err != nil || !info.Mode().IsRegular() {
+			fail(w, 404, missing)
+			return
+		}
+		if info.Size() > maxIllustrationBytes {
+			fail(w, 413, fmt.Errorf("图片超过 32MB 上限"))
+			return
+		}
+		// 图片会被同名替换（重生成/覆盖）：不留长缓存，每次带 If-Modified-Since 回源。
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		http.ServeContent(w, r, filepath.Base(abs), info.ModTime(), f)
+	})
+	// 挂接：把章节文件头 front-matter 的插图清单整表替换（空表=撤掉声明；文件名
+	// 「第N章」的自动配对不受影响）。
+	mux.HandleFunc("POST /api/illustration/bind", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+		var in struct {
+			Book    string   `json:"book"`
+			Chapter string   `json:"chapter"`
+			Rels    []string `json:"rels"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(w, 400, fmt.Errorf("挂接插图参数无效: %w", err))
+			return
+		}
+		dir, err := bookDir(in.Book)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		abs, err := inBook(dir, in.Chapter)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		switch strings.ToLower(filepath.Ext(abs)) {
+		case ".md", ".markdown":
+		default:
+			fail(w, 400, fmt.Errorf("仅支持章节 .md/.markdown"))
+			return
+		}
+		if info, serr := os.Stat(abs); serr != nil || !info.Mode().IsRegular() {
+			fail(w, 400, fmt.Errorf("章节文件不存在"))
+			return
+		}
+		chapterRel := relPathSlash(dir, abs)
+		rels := make([]string, 0, len(in.Rels))
+		seen := map[string]bool{}
+		for _, raw := range in.Rels {
+			raw = strings.TrimSpace(raw)
+			if raw == "" || seen[raw] {
+				continue
+			}
+			if len(rels) >= 60 {
+				break
+			}
+			if strings.ContainsAny(raw, "\"\r\n") {
+				fail(w, 400, fmt.Errorf("插图路径非法: %q", raw))
+				return
+			}
+			imgAbs, err := inBook(dir, raw)
+			if err != nil {
+				fail(w, 400, fmt.Errorf("插图路径越出书目录: %s", raw))
+				return
+			}
+			rel := relPathSlash(dir, imgAbs)
+			// 必须是图册里真实存在的图片：声明一个不存在的路径只会让阅读页出破图。
+			if !wenxues.ExportImageVisible(rel) {
+				fail(w, 400, fmt.Errorf("插图不在图册可见范围内: %s", rel))
+				return
+			}
+			if info, ierr := os.Stat(imgAbs); ierr != nil || !info.Mode().IsRegular() {
+				fail(w, 400, fmt.Errorf("插图不存在: %s", rel))
+				return
+			}
+			seen[raw] = true
+			rels = append(rels, rel)
+		}
+		view, err := wenxues.ExportSetChapterIllustrations(dir, chapterRel, rels)
+		if err != nil {
+			fail(w, 500, err)
+			return
+		}
+		writeJSON(w, map[string]any{
+			"ok": true, "chapter": chapterRel, "images": nonNil(view.Images),
+			"declare": view.Declare, "auto": view.Auto,
+		})
+	})
+	// 存图：面板生成/上传的插图落 <书>/插图/。给了章号且文件名自己不带「第N章」
+	// 时补前缀——落盘即自动配对，不必再写 front-matter。
+	mux.HandleFunc("POST /api/illustration/save", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, panelface.MaxBody)
+		var in struct {
+			Book    string `json:"book"`
+			Number  int    `json:"number"`
+			Name    string `json:"name"`
+			DataURL string `json:"dataUrl"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			var tooBig *http.MaxBytesError
+			if errors.As(err, &tooBig) {
+				fail(w, 413, fmt.Errorf("插图超过 %dMB 上限", panelface.MaxBody>>20))
+				return
+			}
+			fail(w, 400, fmt.Errorf("保存插图参数无效: %w", err))
+			return
+		}
+		dir, err := bookDir(in.Book)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		raw, ext, err := decodeImageDataURL(in.DataURL)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		outDir := filepath.Join(dir, illustrationDirName)
+		if err := os.MkdirAll(outDir, 0o755); err != nil {
+			fail(w, 500, fmt.Errorf("创建插图目录失败: %w", err))
+			return
+		}
+		stem := sanitizeIllustrationStem(in.Name)
+		if stem == "" {
+			stem = "插图-" + time.Now().Format("20060102-150405")
+		}
+		if in.Number > 0 && in.Number <= 9999 && wenxues.ExportImageChapterNumber(stem) == 0 {
+			stem = fmt.Sprintf("第%02d章-%s", in.Number, stem)
+		}
+		target := filepath.Join(outDir, stem+ext)
+		for n := 2; ; n++ {
+			if _, serr := os.Stat(target); os.IsNotExist(serr) {
+				break
+			}
+			target = filepath.Join(outDir, fmt.Sprintf("%s-%d%s", stem, n, ext))
+		}
+		tmp, err := os.CreateTemp(outDir, ".illustration-*.tmp")
+		if err != nil {
+			fail(w, 500, fmt.Errorf("创建插图临时文件失败: %w", err))
+			return
+		}
+		tmpName := tmp.Name()
+		defer func() { _ = os.Remove(tmpName) }()
+		if _, werr := tmp.Write(raw); werr != nil {
+			_ = tmp.Close()
+			fail(w, 500, fmt.Errorf("写入插图失败: %w", werr))
+			return
+		}
+		if cerr := tmp.Close(); cerr != nil {
+			fail(w, 500, fmt.Errorf("关闭插图文件失败: %w", cerr))
+			return
+		}
+		if rerr := os.Rename(tmpName, target); rerr != nil {
+			fail(w, 500, fmt.Errorf("提交插图文件失败: %w", rerr))
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "rel": relPathSlash(dir, target)})
+	})
+
 	// ── 新建书（宿主侧 mkdir；web 端无原生建目录能力） ──
 	// 书骨架=五个标准目录（章节/角色/时间线/设定/定稿，V4 同约定）；书籍信息.md
 	// 留给会话按用户口述补写（workbench 纪律）。
 	mux.HandleFunc("POST /api/book/create", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		var in struct {
 			Name string `json:"name"`
 		}
@@ -597,16 +886,46 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 			fail(w, 400, fmt.Errorf("书名无效（清洗后为空）"))
 			return
 		}
-		dir := filepath.Join(workRoot, name)
-		if _, err := os.Stat(dir); err == nil {
-			fail(w, 409, fmt.Errorf("书目录已存在: %s", dir))
+		if name == "." || name == ".." || len([]rune(name)) > 120 {
+			fail(w, 400, fmt.Errorf("书名无效: %q", in.Name))
 			return
 		}
+		dir := filepath.Join(workRoot, name)
+		// 建好的目录回执必须就是盘上那个目录（Windows 会吞掉结尾的点/空白、把
+		// 保留设备名重定向）：不在书库根内的名字一律拒。
+		if !withinDir(workRoot, dir) || strings.EqualFold(filepath.Clean(dir), filepath.Clean(workRoot)) {
+			fail(w, 400, fmt.Errorf("书名无效: %q", in.Name))
+			return
+		}
+		if info, serr := os.Stat(dir); serr == nil {
+			// 面板建书是两步（①本面建骨架 → ②侧栏注册工作区）。②失败时骨架已经
+			// 落盘，重试就撞「已存在」，这个名字从此建不出来。空骨架（只有标准
+			// 目录且都为空）原样复用，回执与首次一致。
+			if !info.IsDir() || !isBareBookSkeleton(dir) {
+				fail(w, 409, fmt.Errorf("书目录已存在: %s", dir))
+				return
+			}
+			for _, sub := range []string{"章节", "角色", "时间线", "设定", "定稿"} {
+				if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+					fail(w, 500, fmt.Errorf("补全骨架 %s 失败: %w", sub, err))
+					return
+				}
+			}
+			writeJSON(w, map[string]any{"ok": true, "path": dir, "name": name, "existed": true})
+			return
+		}
+		var made []string
 		for _, sub := range []string{"章节", "角色", "时间线", "设定", "定稿"} {
 			if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+				// 建到一半失败：把刚建的骨架拆掉，不留半个（否则下一次新建撞「已存在」；
+				// dir 进循环前确认过不存在，RemoveAll 动的只会是自己刚建的）。
+				if len(made) > 0 {
+					_ = os.RemoveAll(dir)
+				}
 				fail(w, 500, fmt.Errorf("建 %s 失败: %w", sub, err))
 				return
 			}
+			made = append(made, sub)
 		}
 		writeJSON(w, map[string]any{"ok": true, "path": dir, "name": name})
 	})
@@ -618,7 +937,7 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 			fail(w, 400, err)
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "cards": wenxues.ExportListBookCharacters(dir)})
+		writeJSON(w, map[string]any{"ok": true, "cards": nonNil(wenxues.ExportListBookCharacters(dir))})
 	})
 	mux.HandleFunc("GET /api/book-character", func(w http.ResponseWriter, r *http.Request) {
 		dir, err := bookDir(r.URL.Query().Get("book"))
@@ -651,7 +970,7 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 			fail(w, 400, err)
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "nodes": nodes, "edges": edges})
+		writeJSON(w, map[string]any{"ok": true, "nodes": nonNil(nodes), "edges": nonNil(edges)})
 	})
 
 	// ── 运维日志 ──
@@ -669,7 +988,7 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 			fail(w, 500, err)
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "entries": entries})
+		writeJSON(w, map[string]any{"ok": true, "entries": nonNil(entries)})
 	})
 
 	wrap := func(h http.HandlerFunc) http.HandlerFunc {
@@ -677,10 +996,20 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 			start := time.Now()
 			sw := &statusWriter{ResponseWriter: w, code: 200}
 			h(sw, r)
+			// /api/logs 自身不落日志：面板每刷一次日志就多一行，自激膨胀
+			//（调用数/失败数/平均耗时全是它自己）。/api/image 同理：图册一屏几十张、
+			// 每次刷新都过一遍，落账只会把日志刷成取图流水。
+			if r.URL.Path == "/api/logs" || r.URL.Path == "/api/image" {
+				return
+			}
 			httpLog.Log(xlog.Entry{Tool: r.Method + " " + r.URL.Path, DurationMS: time.Since(start).Milliseconds(), OK: sw.code < 400})
 		}
 	}
-	srv := &http.Server{Addr: addr, Handler: wrap(mux.ServeHTTP), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           panelface.Guard(addr, wrap(mux.ServeHTTP)),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
 	err := srv.ListenAndServe()
 	if err == http.ErrServerClosed {
 		err = nil
@@ -717,7 +1046,58 @@ func (w *statusWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
-// sanitizeBookName 书名清洗（非法字符→下划线，首尾空白剥离）。
+// Unwrap 让 http.ResponseController / MaxBytesReader 能穿透到底层 ResponseWriter；
+// 缺它时「请求体过大」的关连接信号传不下去。
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// nonNil nil 切片回空切片：Go 的 nil 切片序列化成 null，面板侧 `.map`/`.some`
+// 一碰就崩；面上一律回 []。
+func nonNil[T any](v []T) []T {
+	if v == nil {
+		return []T{}
+	}
+	return v
+}
+
+// isBareBookSkeleton 目录是否只是一副空书骨架：条目全是标准子目录（可以缺），
+// 且每个子目录里没有任何东西，也没有书籍信息等文件。
+func isBareBookSkeleton(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	standard := map[string]bool{"章节": true, "角色": true, "时间线": true, "设定": true, "定稿": true}
+	for _, e := range entries {
+		if !e.IsDir() || !standard[e.Name()] {
+			return false
+		}
+		inside, err := os.ReadDir(filepath.Join(dir, e.Name()))
+		if err != nil || len(inside) != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// withinDir path 是否落在 root 目录内（两者都先 Clean；相等不算在内）。
+func withinDir(root, path string) bool {
+	rootAbs, err := filepath.Abs(root)
+	if err != nil {
+		return false
+	}
+	pathAbs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(rootAbs, pathAbs)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	return true
+}
+
+// sanitizeBookName 书名清洗（非法字符→下划线，首尾空白剥离；Windows 会吞掉结尾的
+// 点/空白、把保留设备名重定向——前者剥掉，后者回空由调用方拒）。
 func sanitizeBookName(name string) string {
 	name = strings.TrimSpace(name)
 	var b strings.Builder
@@ -728,7 +1108,21 @@ func sanitizeBookName(name string) string {
 		}
 		b.WriteRune(r)
 	}
-	return strings.TrimSpace(b.String())
+	name = strings.TrimRight(strings.TrimSpace(b.String()), ". ")
+	if deviceNames[strings.ToUpper(name)] {
+		return ""
+	}
+	if base, _, ok := strings.Cut(strings.ToUpper(name), "."); ok && deviceNames[base] {
+		return ""
+	}
+	return name
+}
+
+// deviceNames Windows 保留设备名（当目录名会被重定向到设备，建不出真目录）。
+var deviceNames = map[string]bool{
+	"CON": true, "PRN": true, "AUX": true, "NUL": true, "CONIN$": true, "CONOUT$": true,
+	"COM1": true, "COM2": true, "COM3": true, "COM4": true, "COM5": true, "COM6": true, "COM7": true, "COM8": true, "COM9": true,
+	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true, "LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true,
 }
 
 func portraitProfileFromCharacter(c *characterlib.Character) portraitgen.Profile {
@@ -1149,30 +1543,30 @@ func isPortraitExt(ext string) bool {
 func decodeImageDataURL(value string) ([]byte, string, error) {
 	value = strings.TrimSpace(value)
 	if !strings.HasPrefix(value, "data:image/") {
-		return nil, "", fmt.Errorf("剧照必须是 image data URL")
+		return nil, "", fmt.Errorf("图片必须是 image data URL")
 	}
 	comma := strings.Index(value, ",")
 	if comma < 0 {
-		return nil, "", fmt.Errorf("剧照 data URL 缺少图片负载")
+		return nil, "", fmt.Errorf("图片 data URL 缺少图片负载")
 	}
 	header := value[:comma]
 	mime := strings.TrimPrefix(strings.SplitN(strings.TrimPrefix(header, "data:"), ";", 2)[0], "image/")
 	ext := map[string]string{"png": ".png", "jpeg": ".jpg", "jpg": ".jpg", "webp": ".webp", "gif": ".gif"}[strings.ToLower(mime)]
 	if ext == "" {
-		return nil, "", fmt.Errorf("不支持的剧照格式: %s", mime)
+		return nil, "", fmt.Errorf("不支持的图片格式: %s", mime)
 	}
 	raw, err := base64.StdEncoding.DecodeString(value[comma+1:])
 	if err != nil {
-		return nil, "", fmt.Errorf("剧照 base64 解码失败: %w", err)
+		return nil, "", fmt.Errorf("图片 base64 解码失败: %w", err)
 	}
 	if len(raw) == 0 {
-		return nil, "", fmt.Errorf("剧照图片为空")
+		return nil, "", fmt.Errorf("图片内容为空")
 	}
 	if len(raw) > 24<<20 {
-		return nil, "", fmt.Errorf("剧照超过 24MB 上限")
+		return nil, "", fmt.Errorf("图片超过 24MB 上限")
 	}
 	if detected := http.DetectContentType(raw); !strings.HasPrefix(detected, "image/") {
-		return nil, "", fmt.Errorf("剧照负载不是有效图片")
+		return nil, "", fmt.Errorf("图片负载不是有效图片")
 	}
 	return raw, ext, nil
 }
@@ -1208,4 +1602,34 @@ func sanitizeFileStem(name string) string {
 		return "角色"
 	}
 	return name
+}
+
+// sanitizeIllustrationStem 面板给的用户图片名收成安全文件名主干：路径分隔符与
+// Windows 非法字符换下划线、压空白、剥首尾的点/下划线/空白（`../../evil<>:`
+// 进来出去是 `evil`）、限 60 字、Windows 保留名回空（调用方落默认名）。收完为
+// 空也回空。
+func sanitizeIllustrationStem(name string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(name) {
+		switch {
+		case strings.ContainsRune(`\/:*?"<>|`, r) || r < 32:
+			b.WriteRune('_')
+		case unicode.IsSpace(r):
+			b.WriteRune(' ')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	stem := strings.Trim(strings.Join(strings.Fields(b.String()), " "), "._ ")
+	// rune 截断：按字节切会把中文切成半截
+	if runes := []rune(stem); len(runes) > 60 {
+		stem = strings.TrimRight(string(runes[:60]), "._ ")
+	}
+	if stem == "" || deviceNames[strings.ToUpper(stem)] {
+		return ""
+	}
+	if base, _, ok := strings.Cut(strings.ToUpper(stem), "."); ok && deviceNames[base] {
+		return ""
+	}
+	return stem
 }

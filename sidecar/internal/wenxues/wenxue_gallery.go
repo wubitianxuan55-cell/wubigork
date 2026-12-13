@@ -1,5 +1,7 @@
-// wenxuegallery.go — 文学图册数据面（V4 wenxue_gallery.go 逐字拷贝；删 App 绑定包装，
+// wenxuegallery.go — 文学图册数据面（V4 wenxue_gallery.go 拷贝；删 App 绑定包装，
 // 包级 wenxueGalleryItems 与章节插图配对共用）。
+// V5 自有修订（2026-12-13 插图页签上线）：清单体按根目录参数化（ExportGalleryItems，
+// HTTP 面按书目录直取）；抽出可见域判定 ExportImageVisible（取图字节同一口径）。
 package wenxues
 
 // wenxue_gallery.go — 文学板块「插图」标签页数据面（2026-11-18）。
@@ -16,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -42,7 +45,22 @@ type WenxueImageItem struct {
 // 章节插图同章号配对共用，P1-2）。未选书（工作空间=根）时同样收集（各书
 // .gaea/uploads 均在内）。
 func wenxueGalleryItems() ([]WenxueImageItem, error) {
-	ws := workRoot()
+	return wenxueGalleryItemsIn(workRoot())
+}
+
+// ExportGalleryItems 面板「插图」页签跨包口：按给定根（书目录）给图册清单，
+// 条目路径相对该根。空目录回空表。
+func ExportGalleryItems(root string) []WenxueImageItem {
+	items, err := wenxueGalleryItemsIn(root)
+	if err != nil {
+		return []WenxueImageItem{}
+	}
+	return items
+}
+
+// wenxueGalleryItemsIn 图册清单的清单体（wenxueGalleryItems 委托；面板按书目录
+// 直取——HTTP 面没有「本次调用的 book 覆写」可依赖，workRoot() 在那儿恒是书库根）。
+func wenxueGalleryItemsIn(ws string) ([]WenxueImageItem, error) {
 	out := make([]WenxueImageItem, 0, 32)
 	err := filepath.WalkDir(ws, func(p string, d os.DirEntry, werr error) error {
 		if werr != nil {
@@ -54,19 +72,7 @@ func wenxueGalleryItems() ([]WenxueImageItem, error) {
 			return nil
 		}
 		relSlash := filepath.ToSlash(relToWs)
-		// .gaea 段判定按路径段而非根前缀——工作空间可能是图文根（各书嵌套其
-		// 下），rel 形如「书名/.gaea/uploads/…」，根前缀判定会漏（实机测试逮住）。
-		inGaeaNonUploads := false
-		segs := strings.Split(relSlash, "/")
-		for i, seg := range segs {
-			if seg == ".gaea" && i+1 < len(segs) {
-				// 裸 .gaea 目录（访问时子目录未知）不标——必须放行下钻到
-				// uploads；非 uploads 子目录（cache 等）在此标死。
-				if segs[i+1] != "uploads" {
-					inGaeaNonUploads = true
-				}
-			}
-		}
+		inGaeaNonUploads := galleryInGaeaNonUploads(relSlash)
 		if d.IsDir() {
 			switch name {
 			case ".git", "node_modules":
@@ -119,6 +125,58 @@ func wenxueGalleryItems() ([]WenxueImageItem, error) {
 		out = out[:wenxueGalleryMaxImages]
 	}
 	return out, nil
+}
+
+// galleryInGaeaNonUploads 路径是否落在 .gaea 的非 uploads 子树里。.gaea 段判定
+// 按路径段而非根前缀——工作空间可能是图文根（各书嵌套其下），rel 形如
+// 「书名/.gaea/uploads/…」，根前缀判定会漏（实机测试逮住）。裸 .gaea 目录
+// （访问时子目录未知）不标——必须放行下钻到 uploads；非 uploads 子目录（cache
+// 等）在此标死。
+func galleryInGaeaNonUploads(relSlash string) bool {
+	segs := strings.Split(relSlash, "/")
+	for i, seg := range segs {
+		if seg == ".gaea" && i+1 < len(segs) && segs[i+1] != "uploads" {
+			return true
+		}
+	}
+	return false
+}
+
+// ExportImageVisible 书相对路径是否在图册可见域内（面板取图字节走同一口径：
+// .gaea 下只有 uploads 可见、隐藏条目不可见——清单不收的东西字节面也不给）。
+// 比清单的走查严一档：中间目录也认隐藏（走查只看文件名）。只做词法判定，
+// 调用方自己负责绝对路径落在书目录内。
+func ExportImageVisible(relToBook string) bool {
+	relSlash := filepath.ToSlash(filepath.Clean(relToBook))
+	if relSlash == "" || relSlash == "." {
+		return false
+	}
+	segs := strings.Split(relSlash, "/")
+	for i, seg := range segs {
+		if !strings.HasPrefix(seg, ".") {
+			continue
+		}
+		// 通往 uploads 的那一段 .gaea 放行；其余隐藏段（目录或文件）一律不见。
+		if seg == ".gaea" && i+1 < len(segs) && segs[i+1] == "uploads" {
+			continue
+		}
+		return false
+	}
+	return wenxueImageExts[strings.ToLower(filepath.Ext(relSlash))]
+}
+
+// ExportImageChapterNumber 文件名里「第N章」段解析出的章号（0=没有）。面板
+// 图册按章号分组的依据，与章节插图自动配对同一个正则。
+func ExportImageChapterNumber(name string) int {
+	m := wenxueChapterImgNumRe.FindStringSubmatch(name)
+	if m == nil {
+		return 0
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // gallerySourceOf 来源分类：任一层的 .gaea/uploads = image_gen/粘贴产出

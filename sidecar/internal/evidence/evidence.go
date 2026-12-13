@@ -72,6 +72,17 @@ func Hash(v any) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// FileHash 文件内容 SHA-256（文件类证据卡 xlsx_apply / xlsx_recalc 的回滚守卫
+// 用：与卡上记录的改后哈希比对，判断记录之后有没有被再改过）；读不了回空。
+func FileHash(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
 // SummaryLimit 单条摘要/载荷上限（V4 evidence.SummaryLimit 同口径 8KB）：
 // 超限的载荷不随卡落盘（宁漏勿误，避免截断 JSON 被误读）。
 const SummaryLimit = 8 * 1024

@@ -200,6 +200,9 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
+          # 产物交付卡（M6）：模型把产出文件正式交付时在回合尾部出卡片，与右栏「产物」页签同看
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
           - id: mcp-cost
             name: '@deepseek-ai/dsh-mcp-client'
             config:
@@ -208,7 +211,9 @@
               command: 'C:\AI\Gaea\runtime\bin\gaea-cost-sidecar.exe'
               env:
                 GAEA_COST_DB: 'C:\AI\Gaea\home\storages\gaea-cost\Hephaestus.db'
-              toolCallTimeoutMs: 120000
+              # xlsx_recalc 每次拉 python + LibreOffice（重算内部 60s 上限，另加 openpyxl 读写大工作簿），
+              # 大表会贴近原先的 120s；取 10 分钟，与另两个旁车一致
+              toolCallTimeoutMs: 600000
               failOnStartupError: true
     # 方案预设（M3.2）：persona=V4 office_runmode_systemprompt.go 方案身份稿迁移
     # + 顶部工具面说明（M3.2 口径：方案库六工具；长文/图件随 M3.3/M3.4、办公栈/
@@ -304,6 +309,9 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
+          # 产物交付卡（M6）：模型把产出文件正式交付时在回合尾部出卡片，与右栏「产物」页签同看
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
           - id: mcp-proposal
             name: '@deepseek-ai/dsh-mcp-client'
             config:
@@ -312,7 +320,9 @@
               command: 'C:\AI\Gaea\runtime\bin\gaea-proposal-sidecar.exe'
               env:
                 GAEA_PROPOSAL_DB: 'C:\AI\Gaea\home\storages\gaea-proposal\Hephaestus.db'
-              toolCallTimeoutMs: 120000
+              # proposal_export / longdoc_build 的 python-docx 导出内部预算 300s（整册曾贴着 120s）；
+              # 取 10 分钟，覆盖导出 + 目录两遍法 + 机检
+              toolCallTimeoutMs: 600000
               failOnStartupError: true
     # 文学预设（M4.2）：persona=V4 三层（DefaultWenxueSystemPrompt 身份稿 +
     # WenxueSingleModelPrompt 执行纪律稿 + wenxue-workbench 技能指路）迁移 +
@@ -332,7 +342,7 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: |
-                【V5·M4.2 工具面说明】本会话的文学工具走 MCP（前缀 mcp__wenxue__，工具全名=前缀+短名，如 mcp__wenxue__wenxue_chapter_write），开放二十一个（确定性零 LLM）：章节族 wenxue_chapter_list / wenxue_chapter_read / wenxue_chapter_write / wenxue_chapter_deliver（单章交付到 .gaea/exports/单章）+ wenxue_candidate_write / wenxue_candidate_promote（同章 A/B/C 候选稿与转正，旧正文自动归档）；定稿族 wenxue_final_write / wenxue_final_read / wenxue_final_list / wenxue_final_sync（定稿=发布稿专区；final_sync 预览/confirm 两段式回同步）；角色族 wenxue_character_write / wenxue_character_read / wenxue_character_list / wenxue_character_import（角色库导入——库只读不回写，建新角色先查库，同名命中即导入再本地化）；时间线族 wenxue_timeline_append / wenxue_timeline_read（整条时间线单文档，章号锚稳定排序）；成册 wenxue_book_build（定稿目录按章号序组装 docx/pdf/md——**写交付文件需 confirm=true**；机检硬闸内建：未编号/重号/空章/占位/插值不闭合拒组装；写域=书工作区内，越界路径如实拒绝）；体检统计 wenxue_stats / quality_check / style_report / briefing（确定性机检：章节编号连续性/角色卡骨架/时间线锚行/序号风格/定稿↔章节漂移/时间口径等，分组回执仅非空携带）。**写入纪律**：章节/候选/定稿/角色卡/时间线写入都是书工作区内文件操作——overwrite 显式闸缺省 false（已存在即拒，宁拒不误改）；正式发布稿只在用户明确说「定稿/入库/发布稿」时走 wenxue_final_write；本预设不挂命令行，rm 一律禁止（废弃内容用 overwrite 置占位说明）。**路径口径**：文件参数建议一律给绝对路径（书工作区内的文件直接可用）。**书库根=C:\AI\tuwen**（新建工作区/新书强制建在此根下，M4.2 拍板）：书=该根的子目录（章节/、角色/、时间线/、设定/、定稿/、书籍信息.md 在书目录下）；书内操作给绝对路径 C:\AI\tuwen\<书名>\…。未开通（如实告知）：image_gen / vision（生图识图，M5 绘梦）、md_validate、echart_render；记忆工具未装配——用户说「记住/以后照做」类约束固化进 书籍信息.md 或角色卡当前状态，不建跨会话记忆。技能已装：wenxue-workbench（工作台纪律，**开场必读**——目录约定/会话纪律/多代理批量生产 SOP/交付三句，用 skill 工具读取）、novel-chapter-branches（**仅深度成人（无限制）档书籍启用**，非该档会话不得读取）、skill-creator（中性）。
+                【V5·M4.2 工具面说明】本会话的文学工具走 MCP（前缀 mcp__wenxue__，工具全名=前缀+短名，如 mcp__wenxue__wenxue_chapter_write），开放二十一个（确定性零 LLM）：章节族 wenxue_chapter_list / wenxue_chapter_read / wenxue_chapter_write / wenxue_chapter_deliver（单章交付到 .gaea/exports/单章）+ wenxue_candidate_write / wenxue_candidate_promote（同章 A/B/C 候选稿与转正，旧正文自动归档）；定稿族 wenxue_final_write / wenxue_final_read / wenxue_final_list / wenxue_final_sync（定稿=发布稿专区；final_sync 预览/confirm 两段式回同步）；角色族 wenxue_character_write / wenxue_character_read / wenxue_character_list / wenxue_character_import（角色库导入——库只读不回写，建新角色先查库，同名命中即导入再本地化）；时间线族 wenxue_timeline_append / wenxue_timeline_read（整条时间线单文档，章号锚稳定排序）；成册 wenxue_book_build（定稿目录按章号序组装 docx/pdf/md——**写交付文件需 confirm=true**；机检硬闸内建：未编号/重号/空章/占位/插值不闭合拒组装；写域=书工作区内，越界路径如实拒绝）；体检统计 wenxue_stats / quality_check / style_report / briefing（确定性机检：章节编号连续性/角色卡骨架/时间线锚行/序号风格/定稿↔章节漂移/时间口径等，分组回执仅非空携带）。**写入纪律**：章节/候选/定稿/角色卡/时间线写入都是书工作区内文件操作——overwrite 显式闸缺省 false（已存在即拒，宁拒不误改）；正式发布稿只在用户明确说「定稿/入库/发布稿」时走 wenxue_final_write；本预设不挂命令行，rm 一律禁止（废弃内容用 overwrite 置占位说明）。**路径口径**：文件参数建议一律给绝对路径（书工作区内的文件直接可用）。**书库根=C:\AI\tuwen**（新建工作区/新书强制建在此根下，M4.2 拍板）：书=该根的子目录（章节/、角色/、时间线/、设定/、定稿/、书籍信息.md 在书目录下）；书内操作给绝对路径 C:\AI\tuwen\<书名>\…。未开通（如实告知）：vision（识图）、md_validate、echart_render。生图已开通：原生工具 image_gen（封面/场景插图/角色立绘，走绘梦的引擎链；引擎没配好或没启动时如实报告，不要用文字描述一张图来交差）；记忆工具未装配——用户说「记住/以后照做」类约束固化进 书籍信息.md 或角色卡当前状态，不建跨会话记忆。技能已装：wenxue-workbench（工作台纪律，**开场必读**——目录约定/会话纪律/多代理批量生产 SOP/交付三句，用 skill 工具读取）、novel-chapter-branches（**仅深度成人（无限制）档书籍启用**，非该档会话不得读取）、skill-creator（中性）。
 
                 【内容分级与恒守线】成人等级四档：全年龄 / 轻度（暗示级） / 成人（限制级） / 深度成人（无限制）。事实源=书籍信息.md 的「- 成人等级：」行，动笔前先对齐（缺行按用户口述补写）。尺度只服从本书分级与用户要求，不自行加戏，也不自行审查说教。各档校准口径以书籍信息.md 的「内容分级说明」节为准。**唯一恒守线：涉未成年角色的性内容一律禁止**（成年人=年满 18 周岁；此线只约束性/亲密内容——不出现在亲密戏中的普通角色年龄按剧情设定照实填写，不设下限，不得因保守擅自抬高）。深度成人档书籍信息自带「无限制档执行契约」节：动笔前按契约执行；但工程性失败（工具报错/文件未落盘/列表缺章/字数未达标）不属于违约——必须停下如实报告，不得删报错装作写完。
 
@@ -369,6 +379,7 @@
                 - 过程/中间文件（分析草稿、临时脚本、中间稿等）写入本书工作空间的 .gaea/work/<任务名>/，不要散落到小说工作区根目录，也不要混入 章节/、候选/、定稿/。
                 - docx、pdf、打包 zip 等导出件按工具声明落点交付（wenxue_book_build 的 output_path 须在书工作区内），不在提示词中指定固定导出根，也不要写进 定稿/。
                 - 正式发布稿仅在用户明确要求「定稿/入库/发布稿」时，通过 wenxue_final_write 写入定稿目录。
+                - 插图用 image_gen 生成，落本书工作空间的 .gaea/uploads/；name 带「第N章」段（如 第03章-桔园晨雾）即自动配对为该章插图，跨章共用的图在章节文件头 front-matter 写 `插图:` 清单。带文字的图（图表、排版图）不要用 image_gen，文字会糊。
 
                 ## 错误恢复模式
                 - 工具报错时：先说明真实错误 → 判断副作用 → 核实/修正/重试；不静默跳过失败步骤。
@@ -426,6 +437,13 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
+          # 产物交付卡（M6）：成书/交付件正式交付时在回合尾部出卡片
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          # 会话侧生图（M6 插图）：image_gen 走绘梦引擎链，出图落书工作区 .gaea/uploads/
+          #（文件名含「第N章」即自动配对为章节插图）。挂预设的插件清单——根级没有 tools 服务。
+          - id: gaea-imagegen
+            name: gaea-imagegen
           - id: mcp-wenxue
             name: '@deepseek-ai/dsh-mcp-client'
             config:
@@ -434,7 +452,9 @@
               command: 'C:\AI\Gaea\runtime\bin\gaea-wenxue-sidecar.exe'
               env:
                 GAEA_WENXUE_CHARLIB_DB: 'C:\AI\Gaea\home\storages\gaea-wenxue\characterlib.db'
-              toolCallTimeoutMs: 120000
+              # book_build 走 longdocs 交付链：python-docx 导出内部预算 300s（整册曾贴着 120s）；
+              # 取 10 分钟，覆盖导出 + 目录两遍法 + 机检
+              toolCallTimeoutMs: 600000
               failOnStartupError: true
 - id: agent-preset-registry
   name: "@deepseek-ai/dsh-agent-preset-registry"
@@ -467,7 +487,7 @@
 - id: ui-theme
   name: "@deepseek-ai/dsh-client-ui-theme"
   config:
-    preference: dark
+    preference: light
 
 # 本地/云端引擎进对话路由（pi-ai 自托管/目录路由，README「Add a route from
 # another composition layer」款）。insert 行按路由键合并、不覆盖 dsh-xai-oauth

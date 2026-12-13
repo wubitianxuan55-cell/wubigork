@@ -22,7 +22,7 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// client/index.tsx
+// plugins/gaea-dream/client/index.tsx
 var index_exports = {};
 __export(index_exports, {
   apply: () => apply,
@@ -32,7 +32,7 @@ module.exports = __toCommonJS(index_exports);
 var import_react = require("react");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 
-// client/data/templates/categories.ts
+// plugins/gaea-dream/client/data/templates/categories.ts
 var HERDSMAN_CATEGORIES = [
   { id: "portrait", label: "\u4EBA\u50CF\u6444\u5F71", color: "#ec4899", icon: "\u{1F4F7}" },
   // hex-exempt 模板数据色
@@ -60,7 +60,7 @@ var HERDSMAN_CATEGORIES = [
   // hex-exempt 模板数据色
 ];
 
-// client/data/templates/portrait.ts
+// plugins/gaea-dream/client/data/templates/portrait.ts
 var PORTRAIT_TEMPLATES = [
   {
     id: "portrait:\u6C99\u53D1\u68DA\u62CD\u4EBA\u50CF",
@@ -190,7 +190,7 @@ var PORTRAIT_TEMPLATES = [
   }
 ];
 
-// client/data/templates/poster.ts
+// plugins/gaea-dream/client/data/templates/poster.ts
 var POSTER_TEMPLATES = [
   {
     id: "poster:\u6E05\u65B0\u84DD\u8272\u624B\u8D26",
@@ -320,7 +320,7 @@ var POSTER_TEMPLATES = [
   }
 ];
 
-// client/data/templates/product.ts
+// plugins/gaea-dream/client/data/templates/product.ts
 var PRODUCT_TEMPLATES = [
   {
     id: "product:\u6781\u7B80\u4EA7\u54C1\u68DA\u62CD",
@@ -450,7 +450,7 @@ var PRODUCT_TEMPLATES = [
   }
 ];
 
-// client/data/templates/hm-scene.ts
+// plugins/gaea-dream/client/data/templates/hm-scene.ts
 var HM_SCENE_TEMPLATES = [
   {
     id: "scene:\u6C34\u58A8\u6444\u5F71\u5C71\u5C45",
@@ -580,7 +580,7 @@ var HM_SCENE_TEMPLATES = [
   }
 ];
 
-// client/data/templates/creative.ts
+// plugins/gaea-dream/client/data/templates/creative.ts
 var CREATIVE_TEMPLATES = [
   {
     id: "creative:\u897F\u6E38\u6447\u6EDA\u4E50\u961F",
@@ -710,7 +710,7 @@ var CREATIVE_TEMPLATES = [
   }
 ];
 
-// client/data/templates/illustration.ts
+// plugins/gaea-dream/client/data/templates/illustration.ts
 var ILLUSTRATION_TEMPLATES = [
   {
     id: "illustration:\u6625\u65E5\u7ED8\u672C\u5C01\u9762",
@@ -784,7 +784,7 @@ var ILLUSTRATION_TEMPLATES = [
   }
 ];
 
-// client/data/templates/anime.ts
+// plugins/gaea-dream/client/data/templates/anime.ts
 var ANIME_TEMPLATES = [
   {
     id: "anime:\u653E\u5B66\u540E\u7684\u6559\u5BA4",
@@ -858,7 +858,7 @@ var ANIME_TEMPLATES = [
   }
 ];
 
-// client/data/templates/food.ts
+// plugins/gaea-dream/client/data/templates/food.ts
 var FOOD_TEMPLATES = [
   {
     id: "food:\u70ED\u6C14\u62C9\u9762\u7279\u5199",
@@ -932,7 +932,7 @@ var FOOD_TEMPLATES = [
   }
 ];
 
-// client/data/templates/architecture.ts
+// plugins/gaea-dream/client/data/templates/architecture.ts
 var ARCHITECTURE_TEMPLATES = [
   {
     id: "architecture:\u6781\u7B80\u4F4F\u5B85\u5BA2\u5385",
@@ -992,7 +992,7 @@ var ARCHITECTURE_TEMPLATES = [
   }
 ];
 
-// client/data/templates/fashion.ts
+// plugins/gaea-dream/client/data/templates/fashion.ts
 var FASHION_TEMPLATES = [
   {
     id: "fashion:\u79CB\u51AC\u5927\u8863\u8857\u62CD",
@@ -1052,7 +1052,7 @@ var FASHION_TEMPLATES = [
   }
 ];
 
-// client/data/templates/game.ts
+// plugins/gaea-dream/client/data/templates/game.ts
 var GAME_TEMPLATES = [
   {
     id: "game:\u50CF\u7D20\u5730\u4E0B\u57CE\u623F\u95F4",
@@ -1112,7 +1112,7 @@ var GAME_TEMPLATES = [
   }
 ];
 
-// client/data/templates/ui.ts
+// plugins/gaea-dream/client/data/templates/ui.ts
 var UI_TEMPLATES = [
   {
     id: "ui:AI \u56FE\u7247\u751F\u6210\u5668\u754C\u9762",
@@ -1172,7 +1172,7 @@ var UI_TEMPLATES = [
   }
 ];
 
-// client/data/herdsmanTemplates.ts
+// plugins/gaea-dream/client/data/herdsmanTemplates.ts
 var HERDSMAN_TEMPLATES = {
   portrait: PORTRAIT_TEMPLATES,
   poster: POSTER_TEMPLATES,
@@ -1188,7 +1188,7 @@ var HERDSMAN_TEMPLATES = {
   ui: UI_TEMPLATES
 };
 
-// client/data/imageTemplates.ts
+// plugins/gaea-dream/client/data/imageTemplates.ts
 var CORE_CATEGORIES = [
   { id: "enhance", label: "\u901A\u7528\u589E\u5F3A", color: "#2dd4bf" },
   { id: "style", label: "\u827A\u672F\u98CE\u683C", color: "#a78bfa" },
@@ -1871,7 +1871,7 @@ function generateTemplateId() {
   return `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-// client/index.tsx
+// plugins/gaea-dream/client/index.tsx
 var import_jsx_runtime = require("react/jsx-runtime");
 var PANEL_ID = "gaea-dream";
 var ROUTE = "/api/gaea-dream";
@@ -1946,6 +1946,85 @@ function Select({ value, onChange, options, style }) {
     }
   );
 }
+function LoraMultiSelect({ options, value, onChange }) {
+  const [open, setOpen] = (0, import_react.useState)(false);
+  const [dropUp, setDropUp] = (0, import_react.useState)(false);
+  const rootRef = (0, import_react.useRef)(null);
+  const triggerRef = (0, import_react.useRef)(null);
+  (0, import_react.useEffect)(() => {
+    if (!open) return;
+    const onPointerDown = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+  const selectedNames = value.map((name) => name.split(/[\\/]/).pop() || name);
+  const summary = selectedNames.length === 0 ? "\u9009\u62E9 LoRA" : selectedNames.length === 1 ? selectedNames[0] : `${selectedNames[0]} \u7B49 ${selectedNames.length} \u4E2A`;
+  const available = options.length > 0;
+  const toggleOpen = () => {
+    if (!available) return;
+    const rect = triggerRef.current?.getBoundingClientRect();
+    setDropUp(Boolean(rect && rect.bottom > window.innerHeight - 310));
+    setOpen((prev) => !prev);
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { ref: rootRef, className: `gdr-multiselect${open ? " is-open" : ""}${dropUp ? " is-up" : ""}`, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+      "button",
+      {
+        ref: triggerRef,
+        type: "button",
+        className: "gdr-multiselect-trigger",
+        "aria-expanded": open,
+        "aria-controls": "gdr-lora-options",
+        disabled: !available,
+        onClick: toggleOpen,
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-multiselect-copy", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: available ? summary : "\u6CA1\u6709\u53EF\u7528 LoRA" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: available ? `${options.length} \u4E2A\u53EF\u7528 \xB7 \u652F\u6301\u4E0B\u62C9\u591A\u9009` : "\u542F\u52A8 ComfyUI \u540E\u5237\u65B0\u6E05\u5355" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-multiselect-chevron", "aria-hidden": "true" })
+        ]
+      }
+    ),
+    open && available && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-multiselect-panel", id: "gdr-lora-options", role: "group", "aria-label": "LoRA \u591A\u9009", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-multiselect-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+          "\u5DF2\u9009 ",
+          value.length,
+          " / ",
+          options.length
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", onClick: () => onChange([]), disabled: value.length === 0, children: "\u6E05\u7A7A" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-multiselect-list", children: options.map((name) => {
+        const checked = value.includes(name);
+        const label = name.split(/[\\/]/).pop() || name;
+        return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          import_dsh_client_ui_primitives.Checkbox,
+          {
+            checked,
+            label,
+            title: name,
+            className: "gdr-lora-option",
+            onChange: (next) => onChange(next ? Array.from(/* @__PURE__ */ new Set([...value, name])) : value.filter((item) => item !== name))
+          },
+          name
+        );
+      }) })
+    ] })
+  ] });
+}
 function ModelPicker({ value, onChange, models }) {
   const [manual, setManual] = (0, import_react.useState)(false);
   (0, import_react.useEffect)(() => {
@@ -1964,7 +2043,7 @@ function ModelPicker({ value, onChange, models }) {
   const options = [
     ...models.map((m) => ({ value: m.id, label: m.label && m.label !== m.id ? `${m.label}\uFF08${m.id}\uFF09` : m.id })),
     ...value !== "" && !known ? [{ value, label: `${value}\uFF08\u5F53\u524D\uFF09` }] : [],
-    { value: "__manual__", label: "\u270E \u624B\u8F93\u2026" }
+    { value: "__manual__", label: "\u624B\u8F93\u6A21\u578B ID" }
   ];
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
     Select,
@@ -2013,7 +2092,8 @@ function Lightbox({ items, index, onClose, onIndex, onReuse, onDelete }) {
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-dim", children: "\u53C2\u6570" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-meta-text", children: [
           item.model || "\u2014",
-          item.size ? ` \xB7 ${item.size}` : "",
+          item.size && item.size !== "img2img" ? ` \xB7 ${item.size}` : "",
+          item.params && item.params.mode === "img2img" || item.size === "img2img" ? " \xB7 \u56FE\u751F\u56FE" : "",
           " \xB7 ",
           item.engine || "\u2014",
           item.ms ? ` \xB7 ${(Number(item.ms) / 1e3).toFixed(1)}s` : ""
@@ -2037,20 +2117,57 @@ function Lightbox({ items, index, onClose, onIndex, onReuse, onDelete }) {
     ] })
   ] }) });
 }
+function clampRatio(ratio) {
+  return Number.isFinite(ratio) && ratio > 0 ? `${Math.max(0.62, Math.min(1.58, ratio))} / 1` : "";
+}
+function assetAspect(size) {
+  const match = /^(\d+)x(\d+)$/i.exec(size || "");
+  return match && clampRatio(Number(match[1]) / Number(match[2])) || "1 / 1";
+}
 function AssetCard({ item, onOpen, onDelete, onReuse }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-card", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", { className: "gdr-card-img", src: assetUrl(item.id), alt: item.prompt || "\u751F\u6210\u56FE", loading: "lazy", onClick: onOpen }),
+  const known = /^\d+x\d+$/i.test(String(item.size || ""));
+  const [natural, setNatural] = (0, import_react.useState)("");
+  const aspectRatio = known ? assetAspect(item.size) : natural || "1 / 1";
+  const img2img = item.params && item.params.mode === "img2img" || item.size === "img2img";
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { className: "gdr-card", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gdr-card-open", style: { aspectRatio }, onClick: onOpen, "aria-label": `\u67E5\u770B\u56FE\u7247\uFF1A${item.prompt || "\u751F\u6210\u56FE"}`, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        "img",
+        {
+          className: "gdr-card-img",
+          src: assetUrl(item.id),
+          alt: item.prompt || "\u751F\u6210\u56FE",
+          loading: "lazy",
+          onLoad: known ? void 0 : (e) => {
+            const el = e.currentTarget;
+            setNatural(clampRatio(el.naturalWidth / el.naturalHeight));
+          }
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-card-view", children: "\u67E5\u770B\u5927\u56FE" })
+    ] }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-card-bar", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-card-title", title: item.prompt, children: item.prompt || "\uFF08\u65E0\u63D0\u793A\u8BCD\uFF09" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-row", style: { gap: h(4) }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-mini", title: "\u590D\u7528\u53C2\u6570", onClick: onReuse, children: "\u590D\u7528" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-mini", title: "\u4E0B\u8F7D", onClick: () => downloadAsset(item), children: "\u4E0B\u8F7D" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-mini gdr-mini-danger", title: "\u5220\u9664", onClick: onDelete, children: "\u5220\u9664" })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-card-copy", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-card-title", title: item.prompt, children: item.prompt || "\uFF08\u65E0\u63D0\u793A\u8BCD\uFF09" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-card-meta", children: [
+          item.model || "\u672A\u77E5\u6A21\u578B",
+          item.size && item.size !== "img2img" ? ` \xB7 ${item.size}` : "",
+          img2img ? " \xB7 \u56FE\u751F\u56FE" : ""
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-card-actions", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-icon-button", title: "\u590D\u7528\u53C2\u6570", "aria-label": "\u590D\u7528\u53C2\u6570", onClick: onReuse, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 12 }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-icon-button", title: "\u4E0B\u8F7D", "aria-label": "\u4E0B\u8F7D", onClick: () => downloadAsset(item), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconDownloadOutlineRegular, { size: 12 }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-icon-button is-danger", title: "\u5220\u9664", "aria-label": "\u5220\u9664", onClick: onDelete, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconTrashOutlineRegular, { size: 12 }) })
       ] })
     ] })
   ] });
 }
 var MC_ROUTE = "/api/gaea-modelcenter";
+function isComfyBinding(binding) {
+  if (!binding) return false;
+  return binding.type ? binding.type === "comfyui" : binding.engine === "comfyui";
+}
 var STEPS_OPTIONS = [
   { value: "4", label: "4 \u6B65\uFF08\u66F4\u5FEB\uFF09" },
   { value: "8", label: "8 \u6B65\uFF08turbo \u9ED8\u8BA4\uFF09" },
@@ -2066,13 +2183,17 @@ var DENOISE_OPTIONS = [
   { value: "85", label: "0.85\uFF08\u8FD1\u4F3C\u91CD\u7ED8\uFF09" }
 ];
 function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, generating, elapsed, progress, loras, genError, onGenerate, onOpen, onDelete, onReuse, onPickInitImage, onClearInitImage, onReloadLoras, onOpenTemplates }) {
-  const isComfy = binding?.engine === "comfyui";
+  const isComfy = isComfyBinding(binding);
   const isImg2Img = isComfy && form.mode === "img2img";
+  const advancedSummary = `${form.steps} \u6B65 \xB7 ${form.seed ? `\u79CD\u5B50 ${form.seed}` : "\u968F\u673A\u79CD\u5B50"} \xB7 ${form.loras.length ? `${form.loras.length} \u4E2A LoRA` : "\u65E0 LoRA"}${isImg2Img ? ` \xB7 ${(Number(form.denoise) / 100).toFixed(2)} \u91CD\u7ED8` : ""}`;
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-studio", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gdr-controls", "aria-label": "\u751F\u6210\u63A7\u5236\u53F0", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { justifyContent: "space-between", marginBottom: h(6) }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontWeight: 600 }, children: "\u751F\u56FE\u5F15\u64CE" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-card gdr-engine-card", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-card-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "ENGINE" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u751F\u56FE\u5F15\u64CE" })
+          ] }),
           binding && binding.source === "capability" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { tone: "info", children: "\u5DF2\u7ED1\u5B9A" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u515C\u5E95" })
         ] }),
         binding && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
@@ -2107,30 +2228,42 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-dim", children: "ComfyUI \u672A\u8FD0\u884C\u65F6\u5148\u5230\u6A21\u578B\u4E2D\u5FC3\u300C\u672C\u5730\u5F15\u64CE\u8FDB\u7A0B\u6258\u7BA1\u300D\u542F\u52A8\u3002" })
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-row", style: { justifyContent: "space-between" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u63D0\u793A\u8BCD" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-mini", onClick: onOpenTemplates, children: "\u6A21\u677F\u5E93" })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-card gdr-prompt-card", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-card-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "PROMPT" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u753B\u9762\u63CF\u8FF0" })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            "textarea",
-            {
-              className: "gdr-textarea",
-              value: form.prompt,
-              onChange: (e) => setForm({ prompt: e.target.value }),
-              placeholder: "\u63CF\u8FF0\u753B\u9762\uFF1A\u4E3B\u4F53\u3001\u6784\u56FE\u3001\u98CE\u683C\u3001\u5149\u7EBF\u2026\u2026\u6216\u70B9\u300C\u6A21\u677F\u5E93\u300D\u9009\u8D77\u70B9",
-              rows: 7
-            }
-          )
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-template-button", onClick: onOpenTemplates, children: "\u6A21\u677F\u5E93" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", { className: "gdr-field", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "textarea",
+          {
+            className: "gdr-textarea",
+            value: form.prompt,
+            onChange: (e) => setForm({ prompt: e.target.value }),
+            placeholder: "\u63CF\u8FF0\u753B\u9762\uFF1A\u4E3B\u4F53\u3001\u6784\u56FE\u3001\u98CE\u683C\u3001\u5149\u7EBF\u2026\u2026\u6216\u70B9\u300C\u6A21\u677F\u5E93\u300D\u9009\u8D77\u70B9",
+            rows: 8
+          }
+        ) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-prompt-foot", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            form.prompt.trim().length,
+            " \u5B57\u7B26"
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: form.prompt.trim() ? "\u63D0\u793A\u8BCD\u5DF2\u5C31\u7EEA" : "\u4E3B\u4F53 + \u6784\u56FE + \u98CE\u683C + \u5149\u7EBF" })
         ] }),
         isComfy ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-dim", style: { marginTop: h(6) }, children: "z-image / krea2 \u5DE5\u4F5C\u6D41\u8D1F\u5411\u8BCD\u4E0D\u8FDB\u91C7\u6837\uFF08ConditioningZeroOut\uFF0CV4 \u540C\u884C\u4E3A\uFF09\uFF0C\u8D1F\u5411\u8BCD\u8F93\u5165\u5DF2\u7701\u7565\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u8D1F\u5411\u8BCD\uFF08\u53EF\u9009\uFF0C\u672C\u5730\u5F15\u64CE\u652F\u6301\uFF09" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: form.negative, onChange: (e) => setForm({ negative: e.target.value }), placeholder: "\u4E0D\u5E0C\u671B\u51FA\u73B0\u7684\u5143\u7D20", className: "gdr-input" })
         ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-subhead", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8F93\u51FA\u8BBE\u7F6E" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isComfy ? "ComfyUI" : "\u901A\u7528" })
+        ] }),
         isComfy && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { gap: h(6), marginTop: h(10) }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", style: { flex: "none" }, children: "\u6A21\u5F0F" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-mode-row", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u751F\u6210\u6A21\u5F0F" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { gap: h(6) }, children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: `gdr-mode${form.mode === "txt2img" ? " is-active" : ""}`, onClick: () => setForm({ mode: "txt2img" }), children: "\u6587\u751F\u56FE" }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: `gdr-mode${form.mode === "img2img" ? " is-active" : ""}`, onClick: () => setForm({ mode: "img2img" }), children: "\u56FE\u751F\u56FE" })
@@ -2155,50 +2288,40 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
                 }
               }
             )
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-grid2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u91C7\u6837\u6B65\u6570" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { value: form.steps, onChange: (v) => setForm({ steps: v }), options: STEPS_OPTIONS })
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u79CD\u5B50\uFF08\u7A7A = \u968F\u673A\uFF09" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: form.seed, onChange: (e) => setForm({ seed: e.target.value.replace(/[^0-9]/g, "") }), placeholder: "\u968F\u673A", className: "gdr-input" })
-            ] })
-          ] }),
-          isImg2Img && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u91CD\u7ED8\u5E45\u5EA6\uFF08denoise\uFF09" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { value: form.denoise, onChange: (v) => setForm({ denoise: v }), options: DENOISE_OPTIONS })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-field", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-row", style: { justifyContent: "space-between" }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-dim", children: [
-                "LoRA",
-                loras.length ? `\uFF08${loras.length} \u4E2A\u53EF\u9009\uFF09` : "\uFF08\u672A\u8FD0\u884C ComfyUI \u6216\u65E0\u53EF\u7528\uFF09"
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-mini", onClick: onReloadLoras, children: "\u5237\u65B0" })
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-chips", children: [
-              loras.map((name) => {
-                const on = form.loras.includes(name);
-                return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-                  "button",
-                  {
-                    type: "button",
-                    title: name,
-                    className: `gdr-lora${on ? " is-on" : ""}`,
-                    onClick: () => setForm({ loras: on ? form.loras.filter((x) => x !== name) : [...form.loras, name] }),
-                    children: [
-                      on ? "\u2713 " : "",
-                      name.split(/[\\/]/).pop()
-                    ]
-                  },
-                  name
-                );
-              }),
-              loras.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u2014" })
-            ] })
           ] })
+        ] }),
+        isComfy && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", { className: "gdr-advanced", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-advanced-title", children: "\u9AD8\u7EA7\u53C2\u6570" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-advanced-meta", children: advancedSummary }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-advanced-chevron", "aria-hidden": "true" })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-advanced-body", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-grid2", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u91C7\u6837\u6B65\u6570" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { value: form.steps, onChange: (v) => setForm({ steps: v }), options: STEPS_OPTIONS })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u79CD\u5B50\uFF08\u7A7A = \u968F\u673A\uFF09" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: form.seed, onChange: (e) => setForm({ seed: e.target.value.replace(/[^0-9]/g, "") }), placeholder: "\u968F\u673A", className: "gdr-input" })
+              ] })
+            ] }),
+            isImg2Img && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u91CD\u7ED8\u5E45\u5EA6\uFF08denoise\uFF09" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { value: form.denoise, onChange: (v) => setForm({ denoise: v }), options: DENOISE_OPTIONS })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-field", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-row", style: { justifyContent: "space-between" }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-dim", children: [
+                  "LoRA",
+                  loras.length ? `\uFF08${loras.length} \u4E2A\u53EF\u9009\uFF09` : "\uFF08\u672A\u8FD0\u884C ComfyUI \u6216\u65E0\u53EF\u7528\uFF09"
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-mini", onClick: onReloadLoras, children: "\u5237\u65B0" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoraMultiSelect, { options: loras, value: form.loras, onChange: (next) => setForm({ loras: next }) })
+            ] })
+          ] }) })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-grid2", children: [
           !isImg2Img && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
@@ -2210,8 +2333,16 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { value: form.count, onChange: (v) => setForm({ count: v }), options: COUNT_OPTIONS })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { marginTop: h(10), alignItems: "center" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { disabled: generating || !form.prompt.trim() || isImg2Img && !form.initImage, onClick: onGenerate, children: generating ? `\u751F\u6210\u4E2D ${elapsed}s\u2026` : "\u751F\u6210" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-generate-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            import_dsh_client_ui_primitives.Button,
+            {
+              icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSparkleRegular, { size: 13 }),
+              disabled: generating || !form.prompt.trim() || isImg2Img && !form.initImage,
+              onClick: onGenerate,
+              children: generating ? `\u751F\u6210\u4E2D ${elapsed}s\u2026` : "\u751F\u6210"
+            }
+          ),
           generating && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u672C\u5730\u5927\u6A21\u578B\u51FA\u56FE\u53EF\u80FD\u9700\u8981\u6570\u5341\u79D2\u5230\u6570\u5206\u949F" })
         ] }),
         generating && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-field", children: [
@@ -2226,13 +2357,35 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
       ] })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-canvas", "aria-label": "\u753B\u5E03", children: [
-      generating && results.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-empty", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: "ongoing", size: 14 }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6B63\u5728\u751F\u6210\u2026\u2026\u9996\u6B21\u52A0\u8F7D\u672C\u5730\u6A21\u578B\u53EF\u80FD\u8F83\u6162" })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-canvas-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "OUTPUT" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: generating ? "\u6B63\u5728\u521B\u4F5C" : results.length ? "\u672C\u6B21\u7ED3\u679C" : "\u521B\u4F5C\u753B\u5E03" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-count", children: generating ? `${elapsed}s` : results.length ? `${results.length} \u5F20` : form.prompt.trim() ? "\u5F85\u751F\u6210" : "\u7B49\u5F85\u63D0\u793A\u8BCD" })
       ] }),
-      !generating && results.length === 0 && !genError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-empty", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5199\u597D\u63D0\u793A\u8BCD\uFF0C\u70B9\u300C\u751F\u6210\u300D\u5F00\u59CB\u521B\u4F5C\u3002\u4EA7\u7269\u81EA\u52A8\u5165\u56FE\u5E93\u3002" }) }),
-      genError && results.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-empty", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-danger", children: genError }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-grid", children: results.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssetCard, { item, onOpen: () => onOpen(i), onDelete: () => onDelete(item), onReuse: () => onReuse(item) }, item.id)) })
+      generating && results.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-empty is-generating", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-empty-art", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSparkleRegular, { size: 24 }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u6B63\u5728\u628A\u6587\u5B57\u53D8\u6210\u753B\u9762" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: form.prompt.trim().slice(0, 120) || "\u63D0\u4EA4\u751F\u6210\u4EFB\u52A1\u2026" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-progress is-stage", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-progress-fill", style: { width: `${Math.max(3, Math.min(100, progress.percent))}%`, opacity: progress.percent < 0 ? 0.4 : 1 } }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+          progress.status || "\u751F\u6210\u4E2D",
+          progress.node ? ` \xB7 ${progress.node}` : "",
+          progress.percent >= 0 ? ` \xB7 ${progress.percent}%` : ""
+        ] })
+      ] }),
+      !generating && results.length === 0 && !genError && // 空态文案跟着提示词走：框里已有字时「从一句话开始」是错的
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-empty", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-empty-art", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSparkleRegular, { size: 24 }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: form.prompt.trim() ? "\u63D0\u793A\u8BCD\u5DF2\u5C31\u7EEA" : "\u4ECE\u4E00\u53E5\u8BDD\u5F00\u59CB" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: form.prompt.trim() ? "\u70B9\u5DE6\u4E0B\u89D2\u300C\u751F\u6210\u300D\u5F00\u59CB\u521B\u4F5C\u3002\u751F\u6210\u7ED3\u679C\u4F1A\u81EA\u52A8\u4FDD\u5B58\u5230\u56FE\u5E93\u3002" : "\u5728\u5DE6\u4FA7\u63CF\u8FF0\u4E3B\u4F53\u3001\u6784\u56FE\u3001\u98CE\u683C\u548C\u5149\u7EBF\u3002\u751F\u6210\u7ED3\u679C\u4F1A\u81EA\u52A8\u4FDD\u5B58\u5230\u56FE\u5E93\u3002" })
+      ] }),
+      genError && results.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-empty", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { className: "gdr-danger", children: "\u751F\u6210\u5931\u8D25" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: genError })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-result-grid", children: results.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssetCard, { item, onOpen: () => onOpen(i), onDelete: () => onDelete(item), onReuse: () => onReuse(item) }, item.id)) })
     ] })
   ] });
 }
@@ -2243,11 +2396,27 @@ function TemplateModal({ open, onClose, onApply, customTemplates, onSaveCustom, 
   const [search, setSearch] = (0, import_react.useState)("");
   const [customLabel, setCustomLabel] = (0, import_react.useState)("");
   const [customDesc, setCustomDesc] = (0, import_react.useState)("");
+  (0, import_react.useEffect)(() => {
+    if (!open) return;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
   if (!open) return null;
   const kw = search.trim().toLowerCase();
   const pool = cat === ALL_CATEGORY_ID ? Object.values(TEMPLATES).flat() : cat === CUSTOM_CATEGORY_ID ? customTemplates : TEMPLATES[cat] || [];
   const rows = kw ? pool.filter((t) => [t.label, t.description, t.prompt, ...t.tags || []].join(" ").toLowerCase().includes(kw)) : pool;
-  const metaOf = (id) => CATEGORIES.find((c) => c.id === id);
+  const builtinCount = Object.values(TEMPLATES).reduce((sum, list) => sum + list.length, 0);
+  const templateCategoryLabel = /* @__PURE__ */ new WeakMap();
+  for (const category of CATEGORIES) {
+    for (const template of TEMPLATES[category.id] || []) {
+      templateCategoryLabel.set(template, category.label);
+    }
+  }
+  const activeCategory = CATEGORIES.find((category) => category.id === cat);
+  const activeCategoryLabel = cat === ALL_CATEGORY_ID ? "\u5168\u90E8\u6A21\u677F" : cat === CUSTOM_CATEGORY_ID ? "\u81EA\u5B9A\u4E49\u6A21\u677F" : activeCategory?.label || "\u6A21\u677F";
   const saveCustom = () => {
     if (!customLabel.trim() || !currentPrompt.trim()) return;
     onSaveCustom(customLabel.trim(), customDesc.trim());
@@ -2257,91 +2426,200 @@ function TemplateModal({ open, onClose, onApply, customTemplates, onSaveCustom, 
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-lightbox", role: "dialog", "aria-modal": "true", onClick: (e) => {
     if (e.target === e.currentTarget) onClose();
   }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { justifyContent: "space-between", marginBottom: h(10) }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { fontWeight: 650, fontSize: 15 }, children: [
-        "\u6A21\u677F\u5E93 \xB7 ",
-        pool.length,
-        " \u4E2A",
-        kw ? `\uFF08\u641C\u5230 ${rows.length}\uFF09` : ""
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-modal-head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-modal-title", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-tpl-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSparkleRegular, { size: 18 }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "PROMPT TEMPLATES" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u6A21\u677F\u5E93" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+            builtinCount,
+            " \u4E2A\u5185\u7F6E\u6A21\u677F \xB7 ",
+            customTemplates.length,
+            " \u4E2A\u81EA\u5B9A\u4E49\u6A21\u677F"
+          ] })
+        ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: onClose, children: "\u5173\u95ED" })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: search, onChange: (e) => setSearch(e.target.value), placeholder: "\u641C\u6A21\u677F\u540D / \u7528\u9014 / \u63D0\u793A\u8BCD / \u6807\u7B7E", className: "gdr-input" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-chips", style: { margin: `${h(8)} 0` }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: `gdr-lora${cat === ALL_CATEGORY_ID ? " is-on" : ""}`, onClick: () => setCat(ALL_CATEGORY_ID), children: "\u5168\u90E8" }),
-      CATEGORIES.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: `gdr-lora${cat === c.id ? " is-on" : ""}`, onClick: () => setCat(c.id), children: c.label }, c.id)),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: `gdr-lora${cat === CUSTOM_CATEGORY_ID ? " is-on" : ""}`, onClick: () => setCat(CUSTOM_CATEGORY_ID), children: [
-        "\u81EA\u5B9A\u4E49\uFF08",
-        customTemplates.length,
-        "\uFF09"
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-modal-actions", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-tpl-total", children: [
+          rows.length,
+          " \u4E2A\u5F53\u524D\u7ED3\u679C"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: onClose, children: "\u5173\u95ED" })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-list", children: [
-      rows.map((t, i) => {
-        const custom = cat === CUSTOM_CATEGORY_ID || t.id?.startsWith("custom_");
-        const catMeta = t.id && t.id.includes(":") ? metaOf(t.id.split(":")[0]) : void 0;
-        return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-card", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { justifyContent: "space-between", gap: h(6) }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-row", style: { gap: h(6), minWidth: 0 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { style: { fontSize: 12.5, whiteSpace: "nowrap" }, children: [
-                t.icon ? t.icon + " " : "",
-                t.label
-              ] }),
-              catMeta && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", style: { flex: "none" }, children: catMeta.label })
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-row", style: { gap: h(4), flex: "none" }, children: [
-              t.size && RATIO_SIZE[t.size] && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: t.size }),
-              custom ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-mini gdr-mini-danger", onClick: () => onDeleteCustom(t.id), children: "\u5220\u9664" }) : null,
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-mini", onClick: () => {
-                onApply(t);
-                onClose();
-              }, children: "\u5957\u7528" })
-            ] })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-shell", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gdr-tpl-nav", "aria-label": "\u6A21\u677F\u5206\u7C7B", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-nav-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u5206\u7C7B" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: CATEGORIES.length + 2 })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-nav-list", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: `gdr-tpl-nav-item${cat === ALL_CATEGORY_ID ? " is-active" : ""}`, onClick: () => setCat(ALL_CATEGORY_ID), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5168\u90E8\u6A21\u677F" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: builtinCount })
           ] }),
-          t.description && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-dim", style: { marginTop: h(2) }, children: t.description }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-tpl-prompt", title: t.prompt, children: t.prompt }),
-          t.negative && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-dim", style: { marginTop: h(2) }, children: [
-            "\u8D1F\u5411\uFF1A",
-            t.negative
+          CATEGORIES.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: `gdr-tpl-nav-item${cat === c.id ? " is-active" : ""}`, onClick: () => setCat(c.id), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: c.label }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: (TEMPLATES[c.id] || []).length })
+          ] }, c.id)),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: `gdr-tpl-nav-item${cat === CUSTOM_CATEGORY_ID ? " is-active" : ""}`, onClick: () => setCat(CUSTOM_CATEGORY_ID), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u81EA\u5B9A\u4E49\u6A21\u677F" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: customTemplates.length })
           ] })
-        ] }, (t.id || "") + i);
-      }),
-      rows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-empty", style: { minHeight: 120 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: kw ? "\u6CA1\u6709\u5339\u914D\u7684\u6A21\u677F" : "\u8FD9\u4E2A\u5206\u7C7B\u8FD8\u6CA1\u6709\u6A21\u677F" }) })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gdr-tpl-main", "aria-label": activeCategoryLabel, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-main-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: activeCategoryLabel }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: kw ? `\u641C\u7D22\u5230 ${rows.length} \u4E2A\u6A21\u677F` : `${rows.length} \u4E2A\u6A21\u677F\u53EF\u7528` })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-searchbox gdr-tpl-search", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 13 }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              "input",
+              {
+                value: search,
+                onChange: (e) => setSearch(e.target.value),
+                placeholder: "\u641C\u7D22\u6A21\u677F\u540D\u3001\u7528\u9014\u3001\u63D0\u793A\u8BCD\u6216\u6807\u7B7E",
+                "aria-label": "\u641C\u7D22\u6A21\u677F"
+              }
+            ),
+            search && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", onClick: () => setSearch(""), "aria-label": "\u6E05\u7A7A\u6A21\u677F\u641C\u7D22", children: "\u6E05\u9664" })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-grid", children: [
+          rows.map((t, i) => {
+            const custom = cat === CUSTOM_CATEGORY_ID || t.id?.startsWith("custom_");
+            const categoryLabel = custom ? "\u81EA\u5B9A\u4E49" : templateCategoryLabel.get(t) || activeCategoryLabel;
+            return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { className: `gdr-tpl-card${custom ? " is-custom" : ""}`, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-card-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-card-title", children: [
+                  t.icon && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-tpl-icon", "aria-hidden": "true", children: t.icon }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: t.label }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: categoryLabel })
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-tpl-size", children: t.size && RATIO_SIZE[t.size] ? t.size : "\u81EA\u9002\u5E94" })
+              ] }),
+              t.description && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gdr-tpl-desc", children: t.description }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-tpl-prompt", title: t.prompt, children: t.prompt }),
+              t.negative && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-negative", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8D1F\u5411" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { title: t.negative, children: t.negative })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-card-foot", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-tpl-tags", children: (t.tags || []).slice(0, 2).map((tag, tagIndex) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: tag }, `${tag}-${tagIndex}`)) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-card-actions", children: [
+                  custom && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-icon-button is-danger", title: "\u5220\u9664\u6A21\u677F", "aria-label": "\u5220\u9664\u6A21\u677F", onClick: () => onDeleteCustom(t.id), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconTrashOutlineRegular, { size: 12 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-tpl-apply", onClick: () => {
+                    onApply(t);
+                    onClose();
+                  }, children: "\u5957\u7528\u6A21\u677F" })
+                ] })
+              ] })
+            ] }, (t.id || "") + i);
+          }),
+          rows.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-empty", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 22 }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: kw ? "\u6CA1\u6709\u5339\u914D\u7684\u6A21\u677F" : "\u8FD9\u4E2A\u5206\u7C7B\u8FD8\u6CA1\u6709\u6A21\u677F" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: cat === CUSTOM_CATEGORY_ID ? "\u5728\u4E0B\u65B9\u4FDD\u5B58\u5F53\u524D\u63D0\u793A\u8BCD\u540E\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u3002" : "\u6362\u4E2A\u5173\u952E\u8BCD\u6216\u5206\u7C7B\u7EE7\u7EED\u6D4F\u89C8\u3002" })
+          ] })
+        ] })
+      ] })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-save", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-dim", style: { marginBottom: h(4) }, children: "\u628A\u5F53\u524D\u63D0\u793A\u8BCD\u5B58\u4E3A\u81EA\u5B9A\u4E49\u6A21\u677F\uFF08localStorage\uFF0CV4 \u81EA\u5EFA\u6A21\u677F\u540C key \u65E0\u7F1D\u6CBF\u7528\uFF09" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { gap: h(6) }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customLabel, onChange: (e) => setCustomLabel(e.target.value), placeholder: "\u6A21\u677F\u540D\uFF08\u5FC5\u586B\uFF09", className: "gdr-input", style: { width: 140 } }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-save-copy", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "SAVE CURRENT PROMPT" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u5B58\u4E3A\u81EA\u5B9A\u4E49\u6A21\u677F" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: currentPrompt.trim() ? `\u5F53\u524D\u63D0\u793A\u8BCD ${currentPrompt.trim().length} \u5B57\u7B26\uFF0C\u4FDD\u5B58\u540E\u53EF\u5728\u300C\u81EA\u5B9A\u4E49\u6A21\u677F\u300D\u4E2D\u590D\u7528\u3002` : "\u5148\u5728\u753B\u9762\u63CF\u8FF0\u4E2D\u5199\u5165\u63D0\u793A\u8BCD\u3002" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tpl-save-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customLabel, onChange: (e) => setCustomLabel(e.target.value), placeholder: "\u6A21\u677F\u540D\uFF08\u5FC5\u586B\uFF09", className: "gdr-input" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customDesc, onChange: (e) => setCustomDesc(e.target.value), placeholder: "\u4E00\u53E5\u8BDD\u7528\u9014\uFF08\u53EF\u9009\uFF09", className: "gdr-input" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", disabled: !customLabel.trim() || !currentPrompt.trim(), onClick: saveCustom, children: "\u5B58\u4E3A\u6A21\u677F" })
       ] })
     ] })
   ] }) });
 }
-function cardStyle() {
-  return {
-    background: "var(--dsw-alias-bg-layer-1)",
-    border: "1px solid var(--dsw-alias-border-l2)",
-    borderRadius: 10,
-    padding: `${h(12)} ${h(14)}`
-  };
-}
-function GalleryTab({ items, total, onRefresh, onOpen, onDelete, onReuse }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-gallerywrap", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { justifyContent: "space-between", marginBottom: h(10) }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-dim", children: [
-        "\u672C\u673A\u56FE\u5E93 \xB7 ",
+function GalleryTab({ items, total, loadingMore, onOpen, onDelete, onReuse, onLoadMore }) {
+  const [search, setSearch] = (0, import_react.useState)("");
+  const [engine, setEngine] = (0, import_react.useState)("all");
+  const engineOptions = [
+    { value: "all", label: "\u5168\u90E8\u5F15\u64CE" },
+    ...Array.from(new Set(items.map((item) => String(item.engine || "").trim()).filter(Boolean))).sort().map((name) => ({ value: name, label: name }))
+  ];
+  const keyword = search.trim().toLowerCase();
+  const filtered = items.filter((item) => {
+    if (engine !== "all" && item.engine !== engine) return false;
+    if (!keyword) return true;
+    return [item.prompt, item.negative, item.model, item.engine, item.size].filter(Boolean).join(" ").toLowerCase().includes(keyword);
+  });
+  const hasFilter = keyword !== "" || engine !== "all";
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-gallerywrap", children: items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-empty gdr-gallery-empty", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-empty-art", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSparkleRegular, { size: 24 }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u56FE\u5E93\u8FD8\u662F\u7A7A\u7684" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u53BB\u300C\u521B\u4F5C\u300D\u5B8C\u6210\u7B2C\u4E00\u5F20\u753B\u9762\uFF0C\u751F\u6210\u7ED3\u679C\u4F1A\u81EA\u52A8\u4FDD\u5B58\u5728\u8FD9\u91CC\u3002" })
+  ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-gallery-tools", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-searchbox", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 13 }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "input",
+          {
+            value: search,
+            onChange: (e) => setSearch(e.target.value),
+            placeholder: "\u641C\u7D22\u63D0\u793A\u8BCD\u3001\u6A21\u578B\u3001\u5C3A\u5BF8",
+            "aria-label": "\u641C\u7D22\u56FE\u5E93"
+          }
+        ),
+        search && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", onClick: () => setSearch(""), "aria-label": "\u6E05\u7A7A\u641C\u7D22", children: "\u6E05\u9664" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-engine-filter", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5F15\u64CE" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { value: engine, onChange: setEngine, options: engineOptions })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-filter-count", children: [
+        "\u5DF2\u52A0\u8F7D ",
         items.length,
         "/",
         total,
-        " \u5F20\uFF08storages/gaea-dream\uFF09"
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: onRefresh, children: "\u5237\u65B0" })
+        " \xB7 ",
+        filtered.length,
+        " \u5F20"
+      ] })
     ] }),
-    items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-empty", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u56FE\u5E93\u8FD8\u662F\u7A7A\u7684\u2014\u2014\u53BB\u300C\u751F\u6210\u300D\u9875\u7B7E\u521B\u4F5C\u7B2C\u4E00\u5F20\u3002" }) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-grid", children: items.map((item, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssetCard, { item, onOpen: () => onOpen(i), onDelete: () => onDelete(item), onReuse: () => onReuse(item) }, item.id)) })
-  ] });
+    filtered.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-empty gdr-gallery-empty", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-empty-art", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSearchOutlineRegular, { size: 22 }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u6CA1\u6709\u5339\u914D\u7684\u7ED3\u679C" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u6362\u4E2A\u5173\u952E\u8BCD\uFF0C\u6216\u6E05\u9664\u5F15\u64CE\u7B5B\u9009\u3002" }),
+      hasFilter && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-text-button", onClick: () => {
+        setSearch("");
+        setEngine("all");
+      }, children: "\u6E05\u9664\u7B5B\u9009" })
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-gallery-grid", children: [
+      filtered.map((item) => {
+        const sourceIndex = items.findIndex((source) => source.id === item.id);
+        return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          AssetCard,
+          {
+            item,
+            onOpen: () => onOpen(sourceIndex),
+            onDelete: () => onDelete(item),
+            onReuse: () => onReuse(item)
+          },
+          item.id
+        );
+      }),
+      items.length < total && // 搜索/筛选只作用于已加载的行：没加载的那部分先装进来才搜得到
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-gallery-more", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: loadingMore, onClick: onLoadMore, children: loadingMore ? "\u52A0\u8F7D\u4E2D\u2026" : `\u52A0\u8F7D\u66F4\u591A\uFF08\u8FD8\u6709 ${total - items.length} \u5F20\uFF09` }) })
+    ] })
+  ] }) });
 }
 var DRAFT_KEY = "gaea.dream.studio.v1";
+var GALLERY_PAGE = 60;
 function loadDraft() {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
@@ -2375,12 +2653,16 @@ function DreamPanel() {
   const [elapsed, setElapsed] = (0, import_react.useState)(0);
   const [genError, setGenError] = (0, import_react.useState)("");
   const [gallery, setGallery] = (0, import_react.useState)({ total: 0, items: [] });
+  const galleryRef = (0, import_react.useRef)(gallery);
+  galleryRef.current = gallery;
+  const [galleryMore, setGalleryMore] = (0, import_react.useState)(false);
   const [galleryLoaded, setGalleryLoaded] = (0, import_react.useState)(false);
   const [lightbox, setLightbox] = (0, import_react.useState)(null);
-  const [progress, setProgress] = (0, import_react.useState)({ percent: -1, node: "", status: "" });
+  const [progress, setProgress] = (0, import_react.useState)({ percent: -1, node: "", status: "", index: 0 });
   const [loras, setLoras] = (0, import_react.useState)([]);
   const [engines, setEngines] = (0, import_react.useState)([]);
   const [switchingEngine, setSwitchingEngine] = (0, import_react.useState)(false);
+  const [refreshing, setRefreshing] = (0, import_react.useState)(false);
   const [tplOpen, setTplOpen] = (0, import_react.useState)(false);
   const [customTemplates, setCustomTemplates] = (0, import_react.useState)(() => loadCustomTemplates());
   const genSeq = (0, import_react.useRef)(0);
@@ -2388,7 +2670,8 @@ function DreamPanel() {
     setFormState((prev) => {
       const next = { ...prev, ...patch };
       try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(next));
+        const { initImage: _omit, ...persist } = next;
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(persist));
       } catch {
       }
       return next;
@@ -2403,18 +2686,26 @@ function DreamPanel() {
       setError(String(e?.message || e));
     }
   }, []);
-  const pullGallery = (0, import_react.useCallback)(async () => {
+  const pullGallery = (0, import_react.useCallback)(async (more = false) => {
+    if (more) setGalleryMore(true);
     try {
-      const v = await rpc("listGallery", { offset: 0, limit: 120 });
-      setGallery({ total: v.total || 0, items: v.items || [] });
+      const offset = more ? galleryRef.current.items.length : 0;
+      const v = await rpc("listGallery", { offset, limit: GALLERY_PAGE });
+      const page = v.items || [];
+      setGallery((prev) => ({
+        total: v.total || 0,
+        items: more ? [...prev.items, ...page.filter((x) => !prev.items.some((p) => p.id === x.id))] : page
+      }));
       setGalleryLoaded(true);
       setError("");
     } catch (e) {
       setError(String(e?.message || e));
+    } finally {
+      if (more) setGalleryMore(false);
     }
   }, []);
   (0, import_react.useEffect)(() => {
-    if (binding?.engine === "comfyui") {
+    if (isComfyBinding(binding)) {
       rpc("listLoras").then((v) => setLoras(v.loras || [])).catch(() => setLoras([]));
     } else {
       setLoras([]);
@@ -2436,12 +2727,19 @@ function DreamPanel() {
       const result = await resp.json();
       if (!resp.ok || !result.ok) throw new Error(result.error && result.error.message || `HTTP ${resp.status}`);
       await pullBinding();
+      const nextType = engines.find((engine) => engine.id === engineId)?.type;
+      setForm({
+        model: "",
+        loras: [],
+        initImage: "",
+        ...nextType === "comfyui" ? {} : { mode: "txt2img" }
+      });
     } catch (e) {
       setError(`\u5207\u6362\u5F15\u64CE\u5931\u8D25\uFF1A${String(e?.message || e)}`);
     } finally {
       setSwitchingEngine(false);
     }
-  }, [binding?.engine, switchingEngine, pullBinding]);
+  }, [binding?.engine, switchingEngine, pullBinding, engines, setForm]);
   (0, import_react.useEffect)(() => {
     void pullBinding();
     if (tab === "gallery") void pullGallery();
@@ -2453,17 +2751,57 @@ function DreamPanel() {
     const timer = setInterval(() => setElapsed(Math.round((Date.now() - started) / 1e3)), 1e3);
     return () => clearInterval(timer);
   }, [generating]);
+  const resumedAt = (0, import_react.useRef)(0);
+  (0, import_react.useEffect)(() => {
+    let cancelled = false;
+    rpc("getProgress").then((v) => {
+      if (cancelled || !v?.job?.active) return;
+      resumedAt.current = Number(v.job.startedAt) || Date.now();
+      const percent = Number(v.job.percent);
+      setProgress({ percent: Number.isFinite(percent) ? percent : -1, node: v.job.node || "", status: v.job.status || "", index: Number(v.job.index) || 0 });
+      setGenerating(true);
+    }).catch(() => {
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   (0, import_react.useEffect)(() => {
     if (!generating) return;
     let stop = false;
+    let timer = 0;
     const tick = () => {
       rpc("getProgress").then((v) => {
-        if (!stop && v.job) setProgress({ percent: Number(v.job.percent) || -1, node: v.job.node || "", status: v.job.status || "" });
+        if (stop || !v.job) return;
+        if (resumedAt.current && v.job.active === false) {
+          stop = true;
+          clearInterval(timer);
+          const since = resumedAt.current;
+          resumedAt.current = 0;
+          rpc("listGallery", { offset: 0, limit: 12 }).then((g) => {
+            const mine = (g.items || []).filter((x) => (Date.parse(x.createdAt) || 0) >= since - 1e3);
+            setResults(mine);
+            if (!mine.length) setGenError(v.job.error || "\u63A5\u7EED\u7684\u751F\u6210\u4EFB\u52A1\u6CA1\u6709\u4EA7\u51FA\u56FE\u7247");
+            setGallery({ total: g.total || 0, items: g.items || [] });
+            setGalleryLoaded(true);
+          }).catch(() => {
+            setGenError(v.job.error || "\u63A5\u7EED\u7684\u751F\u6210\u4EFB\u52A1\u5DF2\u7ED3\u675F\uFF0C\u8BF7\u5230\u56FE\u5E93\u67E5\u770B");
+          }).finally(() => setGenerating(false));
+          return;
+        }
+        const percent = Number(v.job.percent);
+        const index = Number(v.job.index) || 0;
+        setProgress((prev) => ({
+          percent: Number.isFinite(percent) && percent >= 0 ? index === prev.index ? Math.max(prev.percent, percent) : percent : index === prev.index ? prev.percent : -1,
+          index,
+          node: v.job.node || (index === prev.index ? prev.node : ""),
+          status: v.job.status || prev.status
+        }));
       }).catch(() => {
       });
     };
     tick();
-    const timer = setInterval(tick, 1200);
+    timer = window.setInterval(tick, 1200);
     return () => {
       stop = true;
       clearInterval(timer);
@@ -2491,21 +2829,18 @@ function DreamPanel() {
     });
   }, []);
   const onSaveCustomTemplate = (0, import_react.useCallback)((label, description) => {
-    setFormState((prev) => {
-      const t = {
-        id: generateTemplateId(),
-        label,
-        description: description || void 0,
-        prompt: prev.prompt.trim(),
-        negative: prev.negative.trim() || void 0,
-        size: Object.entries(RATIO_SIZE).find(([, v]) => v === prev.size)?.[0]
-      };
-      const next = [...loadCustomTemplates(), t];
-      saveCustomTemplates(next);
-      setCustomTemplates(next);
-      return prev;
-    });
-  }, []);
+    const t = {
+      id: generateTemplateId(),
+      label,
+      description: description || void 0,
+      prompt: form.prompt.trim(),
+      negative: form.negative.trim() || void 0,
+      size: Object.entries(RATIO_SIZE).find(([, v]) => v === form.size)?.[0]
+    };
+    const next = [...customTemplates.filter((x) => x.id !== t.id), t];
+    saveCustomTemplates(next);
+    setCustomTemplates(next);
+  }, [form, customTemplates]);
   const onDeleteCustomTemplate = (0, import_react.useCallback)((id) => {
     const next = loadCustomTemplates().filter((t) => t.id !== id);
     saveCustomTemplates(next);
@@ -2517,8 +2852,8 @@ function DreamPanel() {
     setGenerating(true);
     setGenError("");
     setResults([]);
-    setProgress({ percent: -1, node: "", status: "\u63D0\u4EA4\u4E2D\u2026" });
-    const isComfy = binding?.engine === "comfyui";
+    setProgress({ percent: -1, node: "", status: "\u63D0\u4EA4\u4E2D\u2026", index: 0 });
+    const isComfy = isComfyBinding(binding);
     try {
       const v = await rpc("generate", {
         prompt: form.prompt,
@@ -2537,6 +2872,7 @@ function DreamPanel() {
       });
       if (seq !== genSeq.current) return;
       setResults(v.assets || []);
+      if (v.warning) setGenError(v.warning);
       if (v.binding) setBinding(v.binding);
       if (galleryLoaded) void pullGallery();
     } catch (e) {
@@ -2544,7 +2880,7 @@ function DreamPanel() {
     } finally {
       if (seq === genSeq.current) {
         setGenerating(false);
-        setProgress({ percent: -1, node: "", status: "" });
+        setProgress({ percent: -1, node: "", status: "", index: 0 });
       }
     }
   }, [form, generating, binding, galleryLoaded, pullGallery]);
@@ -2559,40 +2895,110 @@ function DreamPanel() {
     }
   }, []);
   const onReuse = (0, import_react.useCallback)((item) => {
-    setForm({
+    const raw = item.params && typeof item.params === "object" ? item.params : null;
+    const sameEngine = !!binding && (item.engine || "") === binding.engine;
+    const catalog = Array.isArray(binding?.models) ? binding.models : [];
+    const model = sameEngine && item.model && (!catalog.length || catalog.some((m) => m.id === item.model)) ? item.model : "";
+    const isImg2Img = raw ? raw.mode === "img2img" : item.size === "img2img";
+    const patch = {
       prompt: item.prompt || "",
       negative: item.negative || "",
-      size: item.size || "",
-      model: item.model && binding && item.model !== binding.model ? item.model : ""
-    });
+      size: raw && typeof raw.size === "string" ? raw.size : isImg2Img ? "" : item.size || "",
+      model
+    };
+    if (sameEngine && isComfyBinding(binding)) {
+      patch.mode = isImg2Img ? "img2img" : "txt2img";
+      if (raw) {
+        if (Number(raw.steps) > 0) patch.steps = String(raw.steps);
+        if (Number(raw.seed) > 0) patch.seed = String(raw.seed);
+        if (Array.isArray(raw.loras)) patch.loras = raw.loras.filter((x) => typeof x === "string");
+        if (typeof raw.denoise === "number" && Number.isFinite(raw.denoise)) patch.denoise = String(Math.round(raw.denoise * 100));
+      }
+    }
+    setForm(patch);
     setTab("studio");
   }, [binding, setForm]);
   const lightboxItems = lightbox ? lightbox.source === "results" ? results : gallery.items : [];
+  const activeEngine = engines.find((engine) => engine.id === binding?.engine);
+  const modelCount = activeEngine?.models?.length || binding?.models?.length || 0;
+  const galleryCount = galleryLoaded ? String(gallery.total) : "\u2014";
+  const sourceLabel = binding?.source === "capability" ? "\u6A21\u578B\u4E2D\u5FC3\u7ED1\u5B9A" : binding?.source === "fallback-engine" ? "\u81EA\u52A8\u515C\u5E95\u5F15\u64CE" : "\u9ED8\u8BA4\u5F15\u64CE";
+  const refreshCurrent = (0, import_react.useCallback)(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await (tab === "studio" ? pullBinding() : pullGallery());
+    } finally {
+      setRefreshing(false);
+    }
+  }, [pullBinding, pullGallery, refreshing, tab]);
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-root", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: CSS_TEXT }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { gap: h(10), alignItems: "baseline" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 20, fontWeight: 650 }, children: "\u7ED8\u68A6" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "Gaea V5 \xB7 \u751F\u6210 \xB7 \u56FE\u5E93" })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gdr-hero", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-identity", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-brand-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PanelIcon, {}) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "CREATIVE STUDIO \xB7 V5.0.2" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "\u7ED8\u68A6" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u628A\u63D0\u793A\u8BCD\u3001\u6A21\u578B\u4E0E\u53C2\u6570\u6536\u8FDB\u540C\u4E00\u5F20\u521B\u4F5C\u753B\u5E03\u3002" })
+        ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { gap: h(6), alignItems: "center" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: binding ? "done" : "idle", size: 7 }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: binding ? `${binding.engine} \xB7 ${binding.model || "\u672A\u9009\u6A21\u578B"}` : "\u7ED1\u5B9A\u8BFB\u53D6\u4E2D\u2026" })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-summary", "aria-label": "\u7ED8\u68A6\u6982\u89C8", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-summary-item", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5F53\u524D\u5F15\u64CE" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: binding?.engine || "\u2014" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: binding?.model || sourceLabel })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-summary-item", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5F15\u64CE\u6A21\u578B" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: modelCount || "\u2014" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: engines.length ? `${engines.length} \u4E2A\u751F\u56FE\u5F15\u64CE\u53EF\u7528` : "\u6B63\u5728\u8BFB\u53D6\u76EE\u5F55" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-summary-item", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u672C\u673A\u56FE\u5E93" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: galleryCount }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: galleryLoaded ? "\u751F\u6210\u7ED3\u679C\u81EA\u52A8\u5F52\u6863" : "\u8FDB\u5165\u56FE\u5E93\u540E\u540C\u6B65" })
+        ] })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-      import_dsh_client_ui_primitives.SegmentedTabs,
-      {
-        items: [
-          { value: "studio", id: "gdr-tab-studio", panelId: "gdr-panel-studio", label: "\u751F\u6210" },
-          { value: "gallery", id: "gdr-tab-gallery", panelId: "gdr-panel-gallery", label: "\u56FE\u5E93" }
-        ],
-        value: tab,
-        onChange: (id) => setTab(id),
-        label: "\u7ED8\u68A6\u9875\u7B7E"
-      }
-    ),
-    error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-danger", style: { padding: `${h(4)} ${h(20)}` }, children: error }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-toolbar", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-tabs-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          import_dsh_client_ui_primitives.SegmentedTabs,
+          {
+            items: [
+              { value: "studio", id: "gdr-tab-studio", panelId: "gdr-panel-studio", label: "\u521B\u4F5C" },
+              { value: "gallery", id: "gdr-tab-gallery", panelId: "gdr-panel-gallery", label: "\u56FE\u5E93" }
+            ],
+            value: tab,
+            onChange: (id) => setTab(id),
+            label: "\u7ED8\u68A6\u9875\u7B7E"
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          import_dsh_client_ui_primitives.Button,
+          {
+            size: "sm",
+            variant: "outline",
+            icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 12, className: refreshing ? "gdr-spin" : void 0 }),
+            disabled: refreshing,
+            onClick: () => void refreshCurrent(),
+            children: "\u5237\u65B0"
+          }
+        )
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-toolbar-meta", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: tab === "studio" ? "\u521B\u4F5C\u5DE5\u4F5C\u53F0" : "\u672C\u673A\u56FE\u5E93" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: tab === "studio" ? "\u5F15\u64CE\u3001\u63D0\u793A\u8BCD\u3001\u53C2\u6570\u4E0E\u672C\u6B21\u7ED3\u679C\u540C\u5C4F\u5B8C\u6210\u3002" : "\u6D4F\u89C8\u3001\u641C\u7D22\u4E0E\u590D\u7528\u5DF2\u751F\u6210\u7684\u753B\u9762\u3002" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: `gdr-live${error ? " is-error" : ""}`, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: error ? "warning" : binding ? "done" : "idle", size: 6 }),
+          error ? "\u8FDE\u63A5\u5F02\u5E38" : binding ? "\u5DF2\u8FDE\u63A5" : "\u8BFB\u53D6\u4E2D"
+        ] })
+      ] })
+    ] }),
+    error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-error", role: "alert", children: error }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-body", children: tab === "studio" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       StudioTab,
       {
@@ -2614,7 +3020,7 @@ function DreamPanel() {
         onPickInitImage,
         onClearInitImage,
         onReloadLoras: () => {
-          if (binding?.engine === "comfyui") rpc("listLoras").then((v) => setLoras(v.loras || [])).catch(() => setLoras([]));
+          if (isComfyBinding(binding)) rpc("listLoras").then((v) => setLoras(v.loras || [])).catch(() => setLoras([]));
         },
         onOpenTemplates: () => setTplOpen(true)
       }
@@ -2623,7 +3029,8 @@ function DreamPanel() {
       {
         items: gallery.items,
         total: gallery.total,
-        onRefresh: () => void pullGallery(),
+        loadingMore: galleryMore,
+        onLoadMore: () => void pullGallery(true),
         onOpen: (i) => setLightbox({ source: "gallery", index: i }),
         onDelete: (item) => void onDelete(item),
         onReuse
@@ -2662,60 +3069,322 @@ function PanelIcon() {
   ] });
 }
 var CSS_TEXT = `
-.gdr-root{height:100%;width:100%;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);box-sizing:border-box;overflow:hidden;}
-.gdr-head{display:flex;align-items:center;justify-content:space-between;padding:${h(20)} ${h(20)} ${h(10)};flex:none;}
-.gdr-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0 ${h(20)} ${h(20)};box-sizing:border-box;}
+.gdr-root{
+  --gdr-accent:var(--dsw-alias-state-business-primary,#4b7bff);
+  --gdr-accent-soft:color-mix(in srgb,var(--gdr-accent) 10%,transparent);
+  --gdr-line:var(--dsw-alias-border-l2);
+  --gdr-line-strong:var(--dsw-alias-border-l4,var(--dsw-alias-border-l2));
+  --gdr-panel:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,var(--dsw-alias-bg-base));
+  --gdr-panel-2:var(--dsw-alias-bg-layer-2);
+  --gdr-muted:var(--dsw-alias-label-tertiary);
+  --gdr-ok:var(--dsw-alias-state-success-primary,#2f9e6f);
+  --gdr-warn:var(--dsw-alias-state-warning-primary,#d18b24);
+  --gdr-danger:var(--dsw-alias-state-danger,#e5484d);
+  --gdr-mono:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);
+  height:100%;width:100%;min-height:0;display:flex;flex-direction:column;gap:${h(10)};
+  padding:${h(18)} ${h(20)} ${h(18)};box-sizing:border-box;overflow:hidden;
+  background:
+    radial-gradient(circle at 8% -12%,color-mix(in srgb,var(--gdr-accent) 9%,transparent),transparent 30%),
+    radial-gradient(circle at 100% 0,color-mix(in srgb,var(--gdr-warn) 4%,transparent),transparent 23%),
+    var(--dsw-alias-bg-base);
+  color:var(--dsw-alias-label-primary);font-size:12.5px;
+  container-type:inline-size;container-name:gaea-dream;
+}
+.gdr-root *,.gdr-root *::before,.gdr-root *::after{box-sizing:border-box;}
+.gdr-root button,.gdr-root input,.gdr-root select,.gdr-root textarea{font:inherit;}
+.gdr-root :is(button,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--gdr-accent);outline-offset:2px;}
+.gdr-root :is(.gdr-controls,.gdr-canvas,.gdr-gallerywrap,.gdr-tpl-nav-list,.gdr-tpl-grid,.gdr-lightbox-side){scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent) transparent;}
 .gdr-row{display:flex;}
-.gdr-grid2{display:grid;grid-template-columns:1fr 1fr;gap:${h(10)};}
-.gdr-field{display:flex;flex-direction:column;gap:${h(4)};font-size:12px;margin-top:${h(8)};}
-.gdr-dim{color:var(--dsw-alias-label-tertiary);font-size:12px;}
-.gdr-danger{color:var(--dsw-alias-state-danger, #e5484d);font-size:12px;}
-.gdr-select{height:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:0 ${h(8)};font-size:12px;}
-.gdr-input{font-size:12px;}
-.gdr-textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:96px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:${h(8)};font-size:12.5px;line-height:1.6;font-family:inherit;}
-.gdr-textarea:focus{outline:none;border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 55%, var(--dsw-alias-border-l2));}
-/* ComfyUI \u94FE\u4E13\u5C5E\u63A7\u4EF6 */
-.gdr-mode{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);border-radius:7px;font-size:11.5px;padding:${h(4)} ${h(10)};cursor:pointer;}
-.gdr-mode.is-active{color:var(--dsw-alias-state-business-primary, #4b7bff);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 50%, var(--dsw-alias-border-l2));background:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 10%, transparent);}
-.gdr-file{font-size:11.5px;color:var(--dsw-alias-label-secondary);}
-.gdr-init-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);}
-.gdr-chips{display:flex;flex-wrap:wrap;gap:${h(5)};margin-top:${h(4)};}
-.gdr-lora{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);border-radius:7px;font-size:10.5px;padding:${h(3)} ${h(7)};cursor:pointer;}
-.gdr-lora.is-on{color:var(--dsw-alias-state-business-primary, #4b7bff);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 50%, var(--dsw-alias-border-l2));background:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 10%, transparent);}
-.gdr-progress{height:5px;border-radius:3px;overflow:hidden;background:var(--dsw-alias-bg-layer-2, var(--dsw-alias-border-l2));}
-.gdr-progress-fill{height:100%;border-radius:3px;background:var(--dsw-alias-state-business-primary, #4b7bff);transition:width .6s ease;}
-/* \u6A21\u677F\u5E93\u5F39\u7A97 */
-.gdr-tpl{width:min(860px, 94vw);max-height:88vh;display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:12;padding:${h(16)};box-sizing:border-box;}
-.gdr-tpl-list{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(8)};margin-top:${h(4)};}
-.gdr-tpl-card{border:1px solid var(--dsw-alias-border-l2);border-radius:10;background:var(--dsw-alias-bg-layer-2);padding:${h(9)} ${h(11)};box-sizing:border-box;}
-.gdr-tpl-prompt{margin-top:${h(3)};font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
-.gdr-tpl-save{flex:none;border-top:1px solid var(--dsw-alias-border-l2);margin-top:${h(10)};padding-top:${h(10)};}
-/* \u751F\u6210\u5DE5\u4F5C\u53F0\uFF1A\u5DE6\u63A7\u5236\u53F0 / \u53F3\u753B\u5E03 */
-.gdr-studio{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:340px minmax(0,1fr);gap:${h(14)};}
-.gdr-controls{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(10)};}
-.gdr-canvas{min-height:0;overflow-y:auto;border:1px solid var(--dsw-alias-border-l2);border-radius:10;background:var(--dsw-alias-bg-layer-1);padding:${h(12)};box-sizing:border-box;}
-.gdr-empty{height:100%;min-height:180px;display:flex;align-items:center;justify-content:center;gap:${h(8)};color:var(--dsw-alias-label-tertiary);font-size:13px;text-align:center;}
+.gdr-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:${h(9)};}
+.gdr-field{min-width:0;display:flex;flex-direction:column;gap:${h(4)};font-size:11.5px;margin-top:${h(8)};}
+.gdr-dim{color:var(--gdr-muted);font-size:10.5px;line-height:1.45;}
+.gdr-danger{color:var(--gdr-danger);font-size:10.5px;line-height:1.5;}
+.gdr-kicker{display:block;color:var(--gdr-accent);font-family:var(--gdr-mono);font-size:8px;letter-spacing:.09em;line-height:1.25;}
+.gdr-hero{flex:none;display:flex;align-items:flex-end;justify-content:space-between;gap:${h(24)};padding:${h(4)} ${h(2)} ${h(14)};border-bottom:.5px solid var(--gdr-line);}
+.gdr-identity{min-width:0;display:flex;align-items:center;gap:${h(12)};}
+.gdr-brand-mark{width:42px;height:42px;flex:none;display:grid;place-items:center;border:.5px solid color-mix(in srgb,var(--gdr-accent) 34%,var(--gdr-line));border-radius:11px;background:var(--gdr-accent-soft);color:var(--gdr-accent);box-shadow:inset 0 1px 0 color-mix(in srgb,white 18%,transparent);}
+.gdr-identity h1{margin:${h(3)} 0 ${h(1)};font-size:23px;line-height:1.08;letter-spacing:-.035em;}
+.gdr-identity p{margin:0;color:var(--dsw-alias-label-secondary);font-size:10.5px;}
+.gdr-summary{display:grid;grid-template-columns:repeat(3,minmax(108px,1fr));gap:${h(7)};min-width:${h(356)};}
+.gdr-summary-item{min-width:0;padding:${h(9)} ${h(11)};border:.5px solid var(--gdr-line);border-radius:10px;background:var(--gdr-panel);}
+.gdr-summary-item:nth-child(1){background:linear-gradient(135deg,color-mix(in srgb,var(--gdr-accent) 7%,var(--gdr-panel)),var(--gdr-panel));}
+.gdr-summary-item:nth-child(2){background:linear-gradient(135deg,color-mix(in srgb,var(--gdr-ok) 6%,var(--gdr-panel)),var(--gdr-panel));}
+.gdr-summary-item:nth-child(3){background:linear-gradient(135deg,color-mix(in srgb,var(--gdr-warn) 6%,var(--gdr-panel)),var(--gdr-panel));}
+.gdr-summary-item span{display:block;color:var(--gdr-muted);font-size:8.5px;}
+.gdr-summary-item strong{display:block;max-width:100%;margin-top:${h(3)};overflow:hidden;font-family:var(--gdr-mono);font-size:15px;line-height:1.15;font-variant-numeric:tabular-nums;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-summary-item:nth-child(1) strong{color:var(--gdr-accent);font-size:12px;}
+.gdr-summary-item em{display:block;margin-top:${h(3)};overflow:hidden;color:var(--gdr-muted);font-size:8px;font-style:normal;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-toolbar{flex:none;display:flex;flex-direction:column;gap:${h(5)};padding:${h(1)} 0 ${h(2)};}
+.gdr-tabs-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:${h(8)};}
+.gdr-tabs-row [role="tablist"]{min-width:0;}
+.gdr-toolbar-meta{display:flex;align-items:center;justify-content:space-between;gap:${h(10)};padding:${h(1)} ${h(2)} 0;}
+.gdr-toolbar-meta>div{min-width:0;display:flex;align-items:baseline;gap:${h(8)};}
+.gdr-toolbar-meta strong{font-size:10.5px;}
+.gdr-toolbar-meta span{color:var(--gdr-muted);font-size:9px;}
+.gdr-live{display:inline-flex;align-items:center;gap:${h(4)};padding:${h(3)} ${h(7)};border:.5px solid var(--gdr-line);border-radius:99px;background:var(--gdr-panel);white-space:nowrap;font-size:8.5px;}
+.gdr-live:not(.is-error){color:var(--gdr-ok);}
+.gdr-live.is-error{color:var(--gdr-danger);}
+.gdr-error{flex:none;display:flex;align-items:center;min-height:30px;padding:${h(6)} ${h(9)};border:.5px solid color-mix(in srgb,var(--gdr-danger) 36%,var(--gdr-line));border-radius:8px;background:color-mix(in srgb,var(--gdr-danger) 7%,var(--gdr-panel));color:var(--gdr-danger);font-size:10px;line-height:1.45;}
+.gdr-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
+.gdr-select{width:100%;height:32px;min-width:0;border:.5px solid var(--gdr-line-strong);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:0 ${h(8)};font-size:10.5px;}
+.gdr-select:hover{border-color:color-mix(in srgb,var(--gdr-accent) 25%,var(--gdr-line-strong));}
+.gdr-input{min-width:0;font-size:10.5px;}
+.gdr-textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:132px;border:.5px solid var(--gdr-line-strong);border-radius:9px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:${h(9)} ${h(10)};font-size:11.5px;line-height:1.65;font-family:inherit;}
+.gdr-textarea::placeholder{color:var(--gdr-muted);}
+.gdr-textarea:focus{outline:none;border-color:color-mix(in srgb,var(--gdr-accent) 55%,var(--gdr-line-strong));box-shadow:0 0 0 3px color-mix(in srgb,var(--gdr-accent) 9%,transparent);}
+.gdr-mini{flex:none;border:.5px solid var(--gdr-line);border-radius:6px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font-size:9.5px;padding:${h(2)} ${h(6)};cursor:pointer;}
+.gdr-mini:hover{color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--gdr-accent) 7%,var(--dsw-alias-bg-base));border-color:color-mix(in srgb,var(--gdr-accent) 24%,var(--gdr-line));}
+.gdr-mini-danger:hover{color:var(--gdr-danger);border-color:color-mix(in srgb,var(--gdr-danger) 45%,var(--gdr-line));background:color-mix(in srgb,var(--gdr-danger) 7%,var(--dsw-alias-bg-base));}
+.gdr-text-button{border:0;background:transparent;color:var(--gdr-accent);font-size:10px;cursor:pointer;padding:${h(4)} ${h(6)};}
+.gdr-text-button:hover{text-decoration:underline;}
+
+/* \u521B\u4F5C\u5DE5\u4F5C\u53F0 */
+.gdr-studio{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(320px,380px) minmax(0,1fr);gap:${h(12)};}
+.gdr-controls{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(9)};padding-right:${h(2)};}
+.gdr-card{min-width:0;padding:${h(12)};border:.5px solid var(--gdr-line);border-radius:12px;background:var(--gdr-panel);transition:border-color 160ms ease,background-color 160ms ease;}
+.gdr-card:hover{border-color:color-mix(in srgb,var(--gdr-accent) 18%,var(--gdr-line));}
+.gdr-engine-card{background:linear-gradient(145deg,color-mix(in srgb,var(--gdr-accent) 6%,var(--gdr-panel)),var(--gdr-panel) 54%);}
+.gdr-prompt-card{background:linear-gradient(155deg,var(--gdr-panel),color-mix(in srgb,var(--gdr-warn) 3%,var(--gdr-panel)));}
+.gdr-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:${h(8)};}
+.gdr-card-head>div{min-width:0;}
+.gdr-card-head strong{display:block;margin-top:${h(2)};font-size:11.5px;line-height:1.25;}
+.gdr-template-button{flex:none;border:.5px solid color-mix(in srgb,var(--gdr-accent) 30%,var(--gdr-line));border-radius:7px;background:var(--gdr-accent-soft);color:var(--gdr-accent);font-size:9.5px;padding:${h(4)} ${h(8)};cursor:pointer;}
+.gdr-template-button:hover{background:color-mix(in srgb,var(--gdr-accent) 15%,transparent);}
+.gdr-prompt-foot{display:flex;align-items:center;justify-content:space-between;gap:${h(8)};margin-top:${h(4)};color:var(--gdr-muted);font-size:8.5px;}
+.gdr-subhead{display:flex;align-items:center;justify-content:space-between;margin-top:${h(11)};padding-top:${h(9)};border-top:.5px solid var(--gdr-line);color:var(--dsw-alias-label-secondary);font-size:9.5px;}
+.gdr-subhead span:last-child{color:var(--gdr-muted);font-family:var(--gdr-mono);font-size:8px;}
+.gdr-mode-row{display:flex;align-items:center;gap:${h(8)};margin-top:${h(9)};}
+.gdr-mode-row>.gdr-dim{flex:none;}
+.gdr-advanced{margin-top:${h(9)};border:.5px solid var(--gdr-line);border-radius:9px;background:var(--dsw-alias-bg-base);}
+.gdr-advanced>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:${h(7)};padding:${h(7)} ${h(8)};list-style:none;cursor:pointer;user-select:none;}
+.gdr-advanced>summary::-webkit-details-marker{display:none;}
+.gdr-advanced>summary:focus-visible{outline:2px solid var(--gdr-accent);outline-offset:2px;}
+.gdr-advanced-title{color:var(--dsw-alias-label-secondary);font-size:9.5px;font-weight:600;white-space:nowrap;}
+.gdr-advanced-meta{min-width:0;overflow:hidden;color:var(--gdr-muted);font-size:8px;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-advanced-chevron{width:6px;height:6px;margin:0 ${h(2)} ${h(2)} 0;border-right:1px solid var(--gdr-muted);border-bottom:1px solid var(--gdr-muted);transform:rotate(45deg);transition:transform 160ms ease;}
+.gdr-advanced[open]>summary{border-bottom:.5px solid var(--gdr-line);}
+.gdr-advanced[open] .gdr-advanced-chevron{margin-bottom:${h(-2)};transform:rotate(225deg);}
+.gdr-advanced-body{padding:0 ${h(8)} ${h(7)};background:color-mix(in srgb,var(--gdr-panel) 48%,transparent);}
+.gdr-multiselect{position:relative;margin-top:${h(4)};}
+.gdr-multiselect-trigger{width:100%;min-height:38px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:${h(8)};padding:${h(6)} ${h(9)};border:.5px solid var(--gdr-line-strong);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);text-align:left;cursor:pointer;}
+.gdr-multiselect-trigger:hover:not(:disabled){border-color:color-mix(in srgb,var(--gdr-accent) 38%,var(--gdr-line-strong));background:color-mix(in srgb,var(--gdr-accent) 3%,var(--dsw-alias-bg-base));}
+.gdr-multiselect-trigger:disabled{cursor:default;opacity:.58;}
+.gdr-multiselect-copy{min-width:0;display:flex;flex-direction:column;gap:${h(1)};}
+.gdr-multiselect-copy strong{min-width:0;overflow:hidden;font-size:10.5px;font-weight:600;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-multiselect-copy small{overflow:hidden;color:var(--gdr-muted);font-size:8px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-multiselect-chevron{width:7px;height:7px;margin:0 ${h(2)} ${h(2)} 0;border-right:1px solid var(--gdr-muted);border-bottom:1px solid var(--gdr-muted);transform:rotate(45deg);transition:transform 160ms ease;}
+.gdr-multiselect.is-open .gdr-multiselect-chevron{transform:rotate(225deg);margin-bottom:${h(-2)};}
+.gdr-multiselect-panel{position:absolute;top:calc(100% + ${h(5)});left:0;right:0;z-index:40;display:flex;flex-direction:column;max-height:272px;overflow:hidden;border:.5px solid var(--gdr-line-strong);border-radius:9px;background:var(--gdr-panel);box-shadow:0 16px 42px color-mix(in srgb,#000 22%,transparent);}
+.gdr-multiselect.is-up .gdr-multiselect-panel{top:auto;bottom:calc(100% + ${h(5)});}
+.gdr-multiselect-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:${h(8)};padding:${h(7)} ${h(9)};border-bottom:.5px solid var(--gdr-line);background:color-mix(in srgb,var(--gdr-accent) 5%,var(--gdr-panel));color:var(--gdr-muted);font-size:8.5px;}
+.gdr-multiselect-head button{border:0;background:transparent;color:var(--gdr-accent);font-size:8.5px;cursor:pointer;padding:${h(1)} ${h(2)};}
+.gdr-multiselect-head button:disabled{color:var(--gdr-muted);cursor:default;opacity:.55;}
+.gdr-multiselect-list{min-height:0;overflow-y:auto;padding:${h(4)};scrollbar-width:thin;}
+.gdr-lora-option{width:100%;min-width:0;align-items:flex-start;gap:${h(6)};padding:${h(6)} ${h(7)};border-radius:6px;color:var(--dsw-alias-label-secondary);font-size:10px;line-height:1.4;cursor:pointer;}
+.gdr-lora-option:hover{background:color-mix(in srgb,var(--gdr-accent) 7%,transparent);color:var(--dsw-alias-label-primary);}
+.gdr-lora-option>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-mode{border:.5px solid var(--gdr-line);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);border-radius:7px;font-size:10px;padding:${h(4)} ${h(10)};cursor:pointer;}
+.gdr-mode:hover{border-color:color-mix(in srgb,var(--gdr-accent) 24%,var(--gdr-line));}
+.gdr-mode.is-active{color:var(--gdr-accent);border-color:color-mix(in srgb,var(--gdr-accent) 50%,var(--gdr-line));background:var(--gdr-accent-soft);}
+.gdr-file{font-size:10px;color:var(--dsw-alias-label-secondary);}
+.gdr-init-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;border:.5px solid var(--gdr-line);}
+.gdr-progress{height:5px;border-radius:3px;overflow:hidden;background:var(--gdr-panel-2);}
+.gdr-progress-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--gdr-accent),color-mix(in srgb,var(--gdr-accent) 62%,var(--gdr-ok)));transition:width .6s ease;}
+.gdr-generate-row{display:flex;flex-direction:column;gap:${h(5)};margin-top:${h(11)};}
+.gdr-generate-row>button{width:100%;}
+.gdr-canvas{min-height:0;overflow-y:auto;border:.5px solid var(--gdr-line);border-radius:12px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 90%,var(--dsw-alias-bg-base));}
+.gdr-canvas-head{position:sticky;top:0;z-index:8;display:flex;align-items:center;justify-content:space-between;gap:${h(10)};padding:${h(10)} ${h(13)};border-bottom:.5px solid var(--gdr-line);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 92%,transparent);backdrop-filter:blur(8px);}
+.gdr-canvas-head>div{min-width:0;}
+.gdr-canvas-head strong{display:block;margin-top:${h(2)};font-size:11.5px;}
+.gdr-count{display:inline-flex;align-items:center;min-height:22px;padding:0 ${h(7)};border-radius:99px;background:var(--gdr-accent-soft);color:var(--gdr-accent);font-family:var(--gdr-mono);font-size:8.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.gdr-empty{flex:1 1 auto;min-height:238px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${h(7)};padding:${h(26)};color:var(--gdr-muted);text-align:center;}
+.gdr-empty-art{width:52px;height:52px;display:grid;place-items:center;border:.5px solid color-mix(in srgb,var(--gdr-accent) 25%,var(--gdr-line));border-radius:15px;background:var(--gdr-accent-soft);color:var(--gdr-accent);}
+.gdr-empty strong{font-size:12.5px;color:var(--dsw-alias-label-primary);}
+.gdr-empty p{max-width:420px;margin:0;color:var(--gdr-muted);font-size:10px;line-height:1.65;}
+.gdr-empty>span:last-child{font-size:9px;}
+.gdr-empty.is-generating{background:radial-gradient(circle at 50% 35%,var(--gdr-accent-soft),transparent 42%);}
+.gdr-progress.is-stage{width:min(300px,72%);margin-top:${h(2)};}
+.gdr-result-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));align-items:start;gap:${h(9)};padding:${h(12)};}
+.gdr-card:not(.gdr-engine-card):not(.gdr-prompt-card){padding:0;overflow:hidden;background:var(--gdr-panel-2);}
+.gdr-card-open{position:relative;display:block;width:100%;aspect-ratio:1/1;border:0;padding:0;overflow:hidden;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,var(--gdr-panel-2));cursor:zoom-in;}
+.gdr-card-img{display:block;width:100%;height:100%;object-fit:cover;transition:transform 240ms ease,filter 240ms ease;}
+.gdr-card-view{position:absolute;right:${h(8)};bottom:${h(8)};opacity:0;transform:translateY(4px);padding:${h(4)} ${h(7)};border-radius:6px;background:color-mix(in srgb,#000 62%,transparent);color:#fff;font-size:8.5px;transition:opacity 160ms ease,transform 160ms ease;}
+.gdr-card:hover .gdr-card-img{transform:scale(1.018);filter:saturate(1.04);}
+.gdr-card:hover .gdr-card-view,.gdr-card-open:focus-visible .gdr-card-view{opacity:1;transform:translateY(0);}
+.gdr-card-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:${h(6)};padding:${h(7)} ${h(8)} ${h(7)} ${h(9)};border-top:.5px solid var(--gdr-line);}
+.gdr-card-copy{min-width:0;display:flex;flex-direction:column;gap:${h(2)};}
+.gdr-card-title{min-width:0;overflow:hidden;color:var(--dsw-alias-label-secondary);font-size:9.5px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-card-meta{overflow:hidden;color:var(--gdr-muted);font-family:var(--gdr-mono);font-size:7.5px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-card-actions{display:flex;align-items:center;gap:${h(3)};}
+.gdr-icon-button{width:24px;height:24px;flex:none;display:grid;place-items:center;border:.5px solid transparent;border-radius:6px;background:transparent;color:var(--gdr-muted);cursor:pointer;}
+.gdr-icon-button:hover{color:var(--dsw-alias-label-primary);border-color:var(--gdr-line);background:var(--dsw-alias-bg-base);}
+.gdr-icon-button.is-danger:hover{color:var(--gdr-danger);border-color:color-mix(in srgb,var(--gdr-danger) 35%,var(--gdr-line));background:color-mix(in srgb,var(--gdr-danger) 7%,var(--dsw-alias-bg-base));}
+
 /* \u56FE\u5E93 */
-.gdr-gallerywrap{flex:1 1 auto;min-height:0;overflow-y:auto;}
-.gdr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:${h(10)};align-content:start;}
-.gdr-card{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l2);border-radius:10;overflow:hidden;background:var(--dsw-alias-bg-layer-2);}
-.gdr-card-img{width:100%;aspect-ratio:1;object-fit:cover;cursor:zoom-in;display:block;background:color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);}
-.gdr-card-bar{display:flex;align-items:center;justify-content:space-between;gap:${h(4)};padding:${h(5)} ${h(7)};}
-.gdr-card-title{font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;}
-.gdr-mini{flex:none;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);border-radius:6px;font-size:10.5px;padding:${h(2)} ${h(6)};cursor:pointer;}
-.gdr-mini:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover, color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent));}
-.gdr-mini-danger:hover{color:var(--dsw-alias-state-danger, #e5484d);border-color:color-mix(in srgb, var(--dsw-alias-state-danger, #e5484d) 45%, var(--dsw-alias-border-l2));}
+.gdr-gallerywrap{flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:${h(2)};}
+.gdr-gallery-tools{position:sticky;top:0;z-index:9;display:grid;grid-template-columns:minmax(220px,1fr) 178px auto;align-items:center;gap:${h(7)};padding:${h(9)} 0;background:color-mix(in srgb,var(--dsw-alias-bg-base) 90%,transparent);backdrop-filter:blur(9px);}
+.gdr-searchbox{min-width:0;height:34px;display:flex;align-items:center;gap:${h(6)};padding:0 ${h(9)};border:.5px solid var(--gdr-line-strong);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--gdr-muted);}
+.gdr-searchbox:focus-within{border-color:color-mix(in srgb,var(--gdr-accent) 50%,var(--gdr-line-strong));box-shadow:0 0 0 3px color-mix(in srgb,var(--gdr-accent) 8%,transparent);}
+.gdr-searchbox input{min-width:0;flex:1;height:100%;border:0;outline:0;background:transparent;color:var(--dsw-alias-label-primary);font-size:10px;}
+.gdr-searchbox input::placeholder{color:var(--gdr-muted);}
+.gdr-searchbox button{flex:none;border:0;background:transparent;color:var(--gdr-accent);font-size:8.5px;cursor:pointer;padding:${h(2)};}
+.gdr-engine-filter{min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:${h(6)};}
+.gdr-engine-filter>span{color:var(--gdr-muted);font-size:8.5px;}
+.gdr-engine-filter .gdr-select{height:34px;}
+.gdr-filter-count{min-width:44px;color:var(--gdr-muted);font-family:var(--gdr-mono);font-size:8.5px;text-align:right;font-variant-numeric:tabular-nums;}
+.gdr-gallery-more{grid-column:1/-1;display:flex;justify-content:center;padding:${h(12)} 0;}
+.gdr-gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));align-items:start;gap:${h(9)};padding-bottom:${h(4)};}
+.gdr-gallery-empty{min-height:300px;margin-top:${h(8)};border:.5px dashed var(--gdr-line);border-radius:12px;background:color-mix(in srgb,var(--gdr-panel) 58%,transparent);}
+
+/* \u6A21\u677F\u5E93 */
+.gdr-tpl{width:min(1180px,96vw);height:min(840px,92vh);display:flex;flex-direction:column;gap:${h(10)};padding:${h(16)};border:.5px solid var(--gdr-line-strong);border-radius:14px;background:var(--gdr-panel);box-shadow:0 24px 80px color-mix(in srgb,#000 35%,transparent);}
+.gdr-modal-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:${h(14)};}
+.gdr-modal-title{min-width:0;display:flex;align-items:center;gap:${h(10)};}
+.gdr-modal-title>div{min-width:0;}
+.gdr-tpl-mark{width:40px;height:40px;flex:none;display:grid;place-items:center;border:.5px solid color-mix(in srgb,var(--gdr-accent) 30%,var(--gdr-line));border-radius:10px;background:var(--gdr-accent-soft);color:var(--gdr-accent);}
+.gdr-modal-head strong{display:block;margin-top:${h(2)};font-size:16px;line-height:1.15;}
+.gdr-modal-head p{margin:${h(3)} 0 0;color:var(--gdr-muted);font-size:9px;}
+.gdr-modal-actions{display:flex;align-items:center;gap:${h(7)};flex:none;}
+.gdr-tpl-total{padding:${h(3)} ${h(7)};border:.5px solid var(--gdr-line);border-radius:99px;background:var(--dsw-alias-bg-base);color:var(--gdr-muted);font-family:var(--gdr-mono);font-size:8.5px;white-space:nowrap;}
+.gdr-tpl-shell{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:210px minmax(0,1fr);gap:${h(9)};}
+.gdr-tpl-nav{min-height:0;display:flex;flex-direction:column;overflow:hidden;border:.5px solid var(--gdr-line);border-radius:10px;background:var(--dsw-alias-bg-base);}
+.gdr-tpl-nav-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:${h(8)};padding:${h(9)} ${h(10)};border-bottom:.5px solid var(--gdr-line);color:var(--gdr-muted);font-size:8.5px;}
+.gdr-tpl-nav-head strong{color:var(--dsw-alias-label-secondary);font-size:9.5px;}
+.gdr-tpl-nav-list{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(2)};padding:${h(5)};scrollbar-width:thin;}
+.gdr-tpl-nav-item{width:100%;min-height:30px;display:flex;align-items:center;justify-content:space-between;gap:${h(8)};padding:0 ${h(8)};border:.5px solid transparent;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:9.5px;text-align:left;cursor:pointer;}
+.gdr-tpl-nav-item:hover{background:color-mix(in srgb,var(--gdr-accent) 5%,transparent);color:var(--dsw-alias-label-primary);}
+.gdr-tpl-nav-item.is-active{border-color:color-mix(in srgb,var(--gdr-accent) 24%,var(--gdr-line));background:var(--gdr-accent-soft);color:var(--gdr-accent);}
+.gdr-tpl-nav-item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-nav-item small{flex:none;color:var(--gdr-muted);font-family:var(--gdr-mono);font-size:7.5px;font-variant-numeric:tabular-nums;}
+.gdr-tpl-nav-item.is-active small{color:var(--gdr-accent);}
+.gdr-tpl-main{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:.5px solid var(--gdr-line);border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 84%,var(--dsw-alias-bg-base));}
+.gdr-tpl-main-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:${h(12)};padding:${h(9)} ${h(11)};border-bottom:.5px solid var(--gdr-line);background:linear-gradient(110deg,var(--gdr-accent-soft),transparent);}
+.gdr-tpl-main-head>div{min-width:0;display:flex;flex-direction:column;gap:${h(2)};}
+.gdr-tpl-main-head strong{font-size:11.5px;}
+.gdr-tpl-main-head span{color:var(--gdr-muted);font-size:8.5px;}
+.gdr-tpl-search{width:min(390px,52%);height:32px;}
+.gdr-tpl-grid{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:${h(8)};padding:${h(9)};scrollbar-width:thin;}
+.gdr-tpl-card{min-width:0;display:flex;flex-direction:column;gap:${h(6)};padding:${h(9)} ${h(10)};border:.5px solid var(--gdr-line);border-radius:9px;background:var(--dsw-alias-bg-base);transition:border-color 160ms ease,background-color 160ms ease,transform 160ms ease;}
+.gdr-tpl-card:hover{border-color:color-mix(in srgb,var(--gdr-accent) 24%,var(--gdr-line));background:color-mix(in srgb,var(--gdr-accent) 3%,var(--dsw-alias-bg-base));}
+.gdr-tpl-card.is-custom{border-color:color-mix(in srgb,var(--gdr-warn) 24%,var(--gdr-line));background:color-mix(in srgb,var(--gdr-warn) 3%,var(--dsw-alias-bg-base));}
+.gdr-tpl-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:${h(7)};}
+.gdr-tpl-card-title{min-width:0;display:flex;align-items:center;gap:${h(7)};}
+.gdr-tpl-card-title>div{min-width:0;display:flex;flex-direction:column;gap:${h(2)};}
+.gdr-tpl-icon{width:26px;height:26px;flex:none;display:grid;place-items:center;border:.5px solid var(--gdr-line);border-radius:7px;background:var(--gdr-panel-2);font-size:13px;}
+.gdr-tpl-card-title strong{overflow:hidden;font-size:10.5px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-card-title span{overflow:hidden;color:var(--gdr-muted);font-size:8px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-size{flex:none;padding:${h(2)} ${h(5)};border-radius:5px;background:var(--gdr-accent-soft);color:var(--gdr-accent);font-family:var(--gdr-mono);font-size:7.5px;}
+.gdr-tpl-desc{min-height:${h(26)};margin:0;color:var(--dsw-alias-label-secondary);font-size:9px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.gdr-tpl-prompt{padding:${h(6)} ${h(7)};border-radius:7px;background:var(--gdr-panel-2);color:var(--dsw-alias-label-secondary);font-size:9px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.gdr-tpl-negative{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:${h(5)};color:var(--gdr-muted);font-size:8px;}
+.gdr-tpl-negative span{color:var(--gdr-danger);font-family:var(--gdr-mono);font-size:7px;}
+.gdr-tpl-negative em{min-width:0;overflow:hidden;font-style:normal;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-card-foot{display:flex;align-items:center;justify-content:space-between;gap:${h(8)};margin-top:auto;padding-top:${h(2)};}
+.gdr-tpl-tags{min-width:0;display:flex;align-items:center;gap:${h(3)};overflow:hidden;}
+.gdr-tpl-tags small{max-width:84px;overflow:hidden;padding:${h(1)} ${h(4)};border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);color:var(--gdr-muted);font-size:7px;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-card-actions{flex:none;display:flex;align-items:center;gap:${h(4)};}
+.gdr-tpl-apply{height:25px;padding:0 ${h(8)};border:.5px solid color-mix(in srgb,var(--gdr-accent) 38%,var(--gdr-line));border-radius:6px;background:var(--gdr-accent-soft);color:var(--gdr-accent);font-size:8.5px;cursor:pointer;}
+.gdr-tpl-apply:hover{background:color-mix(in srgb,var(--gdr-accent) 15%,transparent);}
+.gdr-tpl-empty{grid-column:1/-1;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${h(6)};padding:${h(24)};border:.5px dashed var(--gdr-line);border-radius:10px;text-align:center;}
+.gdr-tpl-empty>span{width:44px;height:44px;display:grid;place-items:center;border:.5px solid var(--gdr-line);border-radius:12px;background:var(--gdr-panel-2);color:var(--gdr-muted);}
+.gdr-tpl-empty strong{font-size:11px;}
+.gdr-tpl-empty p{max-width:320px;margin:0;color:var(--gdr-muted);font-size:9px;line-height:1.5;}
+.gdr-tpl-save{flex:none;display:grid;grid-template-columns:minmax(190px,250px) minmax(0,1fr);align-items:center;gap:${h(12)};padding-top:${h(9)};border-top:.5px solid var(--gdr-line);}
+.gdr-tpl-save-copy{min-width:0;display:flex;flex-direction:column;gap:${h(1)};}
+.gdr-tpl-save-copy strong{font-size:9.5px;line-height:1.35;}
+.gdr-tpl-save-copy>span:last-child{overflow:hidden;color:var(--gdr-muted);font-size:8px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-save-row{display:grid;grid-template-columns:150px minmax(0,1fr) auto;align-items:center;gap:${h(6)};}
+
 /* \u706F\u7BB1 */
-.gdr-lightbox{position:fixed;inset:0;z-index:1000;background:color-mix(in srgb, var(--dsw-alias-bg-base, #111) 86%, transparent);display:flex;align-items:center;justify-content:center;padding:${h(24)};box-sizing:border-box;}
-.gdr-lightbox-inner{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:${h(14)};max-width:min(1280px, 94vw);max-height:92vh;width:100%;}
-.gdr-lightbox-img{min-height:0;display:flex;align-items:center;justify-content:center;}
-.gdr-lightbox-img img{max-width:100%;max-height:92vh;object-fit:contain;border-radius:10;background:var(--dsw-alias-bg-layer-1);}
-.gdr-lightbox-side{display:flex;flex-direction:column;gap:${h(10)};background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:10;padding:${h(14)};min-height:0;overflow-y:auto;box-sizing:border-box;}
-.gdr-meta{display:flex;flex-direction:column;gap:${h(3)};}
-.gdr-meta-text{font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary);word-break:break-word;}
-@media (max-width:900px){
-  .gdr-studio{grid-template-columns:1fr;grid-template-rows:auto minmax(240px,1fr);}
+.gdr-lightbox{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:${h(22)};background:color-mix(in srgb,var(--dsw-alias-bg-base,#111) 88%,transparent);backdrop-filter:blur(7px);}
+.gdr-lightbox-inner{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:${h(12)};width:100%;max-width:min(1320px,95vw);max-height:92vh;}
+.gdr-lightbox-img{min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:12px;background:color-mix(in srgb,#000 28%,var(--gdr-panel));}
+.gdr-lightbox-img img{display:block;max-width:100%;max-height:92vh;object-fit:contain;border-radius:10px;}
+.gdr-lightbox-side{display:flex;flex-direction:column;gap:${h(10)};min-height:0;overflow-y:auto;padding:${h(14)};border:.5px solid var(--gdr-line);border-radius:12px;background:var(--gdr-panel);}
+.gdr-meta{display:flex;flex-direction:column;gap:${h(3)};padding:${h(10)};border:.5px solid var(--gdr-line);border-radius:9px;background:var(--gdr-panel-2);}
+.gdr-meta-text{font-size:10.5px;line-height:1.6;color:var(--dsw-alias-label-secondary);word-break:break-word;}
+.gdr-lightbox-side .gdr-row{gap:${h(6)};flex-wrap:wrap;}
+.gdr-lightbox-side .gdr-row:last-child{margin-top:auto;flex-wrap:nowrap;}
+.gdr-spin{animation:gdr-spin .9s linear infinite;}
+@keyframes gdr-spin{to{transform:rotate(360deg);}}
+.gdr-root :is(button,.gdr-card,.gdr-summary-item,.gdr-tpl-card,.gdr-tpl-nav-item,.gdr-mode){transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease,opacity 160ms ease,transform 160ms ease;}
+.gdr-root button:active:not(:disabled){transform:translateY(1px);}
+
+@container gaea-dream (max-width:1040px){
+  .gdr-hero{align-items:flex-start;flex-direction:column;gap:${h(10)};}
+  .gdr-summary{width:100%;min-width:0;}
+  .gdr-studio{grid-template-columns:minmax(300px,350px) minmax(0,1fr);}
+}
+@container gaea-dream (max-width:860px){
+  .gdr-root{padding:${h(14)} ${h(14)} ${h(16)};}
+  .gdr-studio{grid-template-columns:1fr;grid-template-rows:minmax(0,.92fr) minmax(0,1.08fr);}
+  .gdr-result-grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));}
   .gdr-lightbox-inner{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;}
+  .gdr-lightbox-img img{max-height:56vh;}
+  .gdr-lightbox-side{max-height:30vh;}
+  .gdr-tpl{width:96vw;height:min(820px,92vh);}
+  .gdr-tpl-shell{grid-template-columns:180px minmax(0,1fr);}
+}
+@container gaea-dream (max-width:680px){
+  .gdr-root{gap:${h(8)};padding:${h(12)} ${h(12)} ${h(14)};}
+  .gdr-brand-mark{width:38px;height:38px;border-radius:9px;}
+  .gdr-identity h1{font-size:21px;}
+  .gdr-summary{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .gdr-summary-item{padding:${h(8)};}
+  .gdr-summary-item strong{font-size:13px;}
+  .gdr-summary-item:nth-child(1) strong{font-size:10.5px;}
+  .gdr-toolbar-meta>div span{display:none;}
+  .gdr-gallery-tools{grid-template-columns:minmax(0,1fr) 148px;}
+  .gdr-filter-count{display:none;}
+  .gdr-gallery-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));}
+  .gdr-tpl{gap:${h(8)};padding:${h(12)};}
+  .gdr-tpl-mark{width:34px;height:34px;border-radius:8px;}
+  .gdr-modal-head p,.gdr-tpl-total{display:none;}
+  .gdr-tpl-shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);}
+  .gdr-tpl-nav{max-height:106px;}
+  .gdr-tpl-nav-head{padding:${h(6)} ${h(8)};}
+  .gdr-tpl-nav-list{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:${h(4)};}
+  .gdr-tpl-nav-item{width:auto;min-width:128px;flex:none;}
+  .gdr-tpl-main-head{align-items:stretch;flex-direction:column;gap:${h(6)};}
+  .gdr-tpl-search{width:100%;}
+  .gdr-tpl-grid{grid-template-columns:1fr;}
+  .gdr-tpl-save{grid-template-columns:1fr;gap:${h(6)};}
+  .gdr-tpl-save-row{grid-template-columns:1fr auto;}
+  .gdr-tpl-save-row .gdr-input:first-child{grid-column:1/-1;}
+}
+@container gaea-dream (max-width:520px){
+  .gdr-identity p{display:none;}
+  .gdr-summary{display:flex;overflow-x:auto;padding-bottom:${h(2)};}
+  .gdr-summary-item{min-width:142px;flex:1;}
+  .gdr-toolbar-meta{display:none;}
+  .gdr-grid2{grid-template-columns:1fr;}
+  .gdr-result-grid>.gdr-card{padding:0;}
+  .gdr-result-grid{padding:${h(9)};grid-template-columns:1fr;}
+  .gdr-gallery-tools{grid-template-columns:1fr;}
+  .gdr-engine-filter{grid-template-columns:auto minmax(0,1fr);}
+  .gdr-gallery-grid{grid-template-columns:1fr 1fr;gap:${h(7)};}
+  .gdr-gallery-grid .gdr-card-bar{grid-template-columns:1fr;}
+  .gdr-gallery-grid .gdr-card-actions{justify-content:flex-end;}
+  .gdr-lightbox{padding:${h(10)};}
+  .gdr-lightbox-side{max-height:38vh;}
+  .gdr-tpl{width:96vw;height:94vh;padding:${h(10)};}
+  .gdr-tpl-mark{display:none;}
+  .gdr-tpl-card-title strong{font-size:10px;}
+  .gdr-tpl-desc{min-height:0;}
+  .gdr-tpl-save-copy>span:last-child{white-space:normal;}
+  .gdr-tpl-save-row{grid-template-columns:1fr;}
+}
+@media (max-height:720px){
+  .gdr-root{gap:${h(7)};padding-top:${h(11)};padding-bottom:${h(12)};}
+  .gdr-hero{padding-bottom:${h(8)};}
+  .gdr-brand-mark{width:36px;height:36px;}
+  .gdr-identity h1{font-size:20px;}
+  .gdr-identity p,.gdr-summary-item em{display:none;}
+  .gdr-summary-item{padding:${h(7)} ${h(9)};}
+  .gdr-toolbar-meta{padding-top:0;}
+}
+@media (prefers-reduced-motion:reduce){
+  .gdr-root *,.gdr-root *::before,.gdr-root *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
 }
 `;
 function apply(ctx) {

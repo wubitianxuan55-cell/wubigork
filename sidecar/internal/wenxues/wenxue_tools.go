@@ -34,6 +34,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
@@ -66,20 +67,110 @@ func (t *wenxueTool) ReadOnly() bool { return t.readOnly }
 func (t *wenxueTool) SpaceTag() string {
 	return "work" // 图文板块 work 锚（与其余 work 工具同空间装配语义）
 }
-func (t *wenxueTool) CachePaths(json.RawMessage) []string {
+func (t *wenxueTool) CachePaths(args json.RawMessage) []string {
 	if t.readOnly {
 		return nil
 	}
-	if root := strings.TrimSpace(workRoot()); root != "" {
+	// 书锚从本次调用的参数里解：此处若读包级 bookOverride，拿到的是「最近一次
+	// Execute」留下的值——缓存装配层问的时候那次调用可能还没执行，或已是别的书。
+	if root := strings.TrimSpace(workRootFor(bookAnchorOf(args))); root != "" {
 		// 图文写族可能同时改动章节/角色/时间线；按整本工作区失效最稳妥，
 		// 且每回合缓存规模很小。
 		return []string{root}
 	}
 	return nil
 }
-func (t *wenxueTool) Execute(_ context.Context, args json.RawMessage) (string, error) {
+
+// execMu 串行化工具执行：bookOverride 是包级状态、workRoot() 到处在读，并发
+// 的两次调用会互相改写对方的书锚——A 调用的章节落进 B 的书目录。同一会话的
+// 旁车进程内串行执行（同一棵书树上的读-改-写本就不该交错）。
+var execMu sync.Mutex
+
+func (t *wenxueTool) Execute(_ context.Context, args json.RawMessage) (out string, err error) {
+	execMu.Lock()
+	defer execMu.Unlock()
 	applyBookOverride(args) // V5 书库根多书并存：可选 book 参数覆写本次调用的书锚
+	defer func() {
+		bookOverride = ""
+		// 工具内部的 panic 兜成错误回执：此前一次空指针/越界就带走整个旁车
+		// 进程，这一会话的文学工具面全断。
+		if r := recover(); r != nil {
+			fmt.Fprintf(os.Stderr, "[wenxue] tool %s panicked: %v\n%s", t.name, r, debug.Stack())
+			out, err = "", fmt.Errorf("工具内部异常，已中止: %v（若发生在写盘中途，请先核对目标文件）", r)
+		}
+	}()
+	if !t.readOnly {
+		// 写族的书锚检查在入口统一做（9 个写工具一处收口）。
+		if err := wenxueWriteAnchorCheck(); err != nil {
+			return "", err
+		}
+	}
 	return t.run(args)
+}
+
+// wenxueRootLooksLikeBook 根目录本身是不是一本书（旧式单书工作区：根下直接有
+// 章节//定稿/ 或 书籍信息.md）。
+func wenxueRootLooksLikeBook(root string) bool {
+	if strings.TrimSpace(root) == "" {
+		return false
+	}
+	if wenxueFindDir(root, "chapters") != "" || wenxueFindDir(root, "final") != "" {
+		return true
+	}
+	info, err := os.Stat(filepath.Join(root, "书籍信息.md"))
+	return err == nil && !info.IsDir()
+}
+
+// wenxueBookNames 列书库根下的书目录名（回执里给模型自查用，至多 12 个）。
+func wenxueBookNames(root string) string {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return "（书库根读取失败）"
+	}
+	names := []string{}
+	for _, e := range entries {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		if wenxueRootLooksLikeBook(filepath.Join(root, e.Name())) {
+			names = append(names, e.Name())
+		}
+		if len(names) >= 12 {
+			names = append(names, "…")
+			break
+		}
+	}
+	if len(names) == 0 {
+		return "（暂无）"
+	}
+	return strings.Join(names, "、")
+}
+
+// wenxueWriteAnchorCheck 写族的书锚检查：
+//   - 没给 book：只有书库根本身就是一本书（旧式单书工作区）才放行。多书书库下
+//     不指定 book 的写入会落进书库根自己的 章节/，成为哪本书都不属于的散章。
+//   - 给了 book 但目录不存在：拒——书名打错时 wenxueEnsureDir 会在错名下凭空
+//     建出一棵新书骨架；回执列出书库根下现有的书。
+//   - 相对书名带 ..（越出书库根）：拒；绝对路径是显式意图，照旧直通。
+func wenxueWriteAnchorCheck() error {
+	if bookOverride == "" {
+		if wenxueRootLooksLikeBook(workRootValue) {
+			return nil
+		}
+		return fmt.Errorf("书库根（%s）是多书书库：写入必须指定 book（书目录名或书的绝对路径）。新书先在文学面板「新建书」，再以该书目录名调用。现有书：%s",
+			workRootValue, wenxueBookNames(workRootValue))
+	}
+	if !filepath.IsAbs(bookOverride) {
+		clean := filepath.Clean(filepath.FromSlash(bookOverride))
+		if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("book 相对书名不得越出书库根: %s", bookOverride)
+		}
+	}
+	root := workRoot()
+	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+		return fmt.Errorf("book 指向的目录不存在: %s（现有书：%s）", root, wenxueBookNames(workRootValue))
+	}
+	return nil
 }
 
 // wenxueExtraTools 图文引擎专属工具装配单点（只进 wx boot.Build 的 ExtraTools）。
@@ -398,6 +489,30 @@ func wenxueRevision(body string) string {
 func wenxueWriteFence(toolName, abs string) error {
 	if sessionFenceHit(abs) {
 		return sessionFenceErr(toolName+" 写入", abs)
+	}
+	return nil
+}
+
+// wenxueWriteFileAtomic 整文件原子替换：先写同目录临时文件再改名到位，不
+// truncate 原文件（半截写入/中途被杀时原文件仍完好）。
+func wenxueWriteFileAtomic(abs string, data []byte) error {
+	dir := filepath.Dir(abs)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(abs)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	_, werr := tmp.Write(data)
+	cerr := tmp.Close()
+	if werr == nil {
+		werr = cerr
+	}
+	if werr == nil {
+		werr = os.Rename(tmpName, abs)
+	}
+	if werr != nil {
+		_ = os.Remove(tmpName)
+		return werr
 	}
 	return nil
 }
@@ -1611,8 +1726,16 @@ func wenxueTimelineAppendTool() *wenxueTool {
 			// 空行）原位保留，历史无前缀行按锚参与排序（读侧 wenxueTimelineEntries
 			// 本就按 Chapter 升序——文件物理序自此与读侧语义一致）。
 			wenxueTimelineWriteMu.Lock()
-			existing, _ := os.ReadFile(abs)
-			werr := os.WriteFile(abs, []byte(wenxueTimelineSortedInsert(string(existing), line)), 0o644)
+			existing, rerr := os.ReadFile(abs)
+			if rerr != nil && !os.IsNotExist(rerr) {
+				// 读失败即中止：此前把读错误吞成「空内容」再整文件重写——文件被
+				// 别的程序占着/无权读的一次追加，就把整份时间线冲成一行。
+				wenxueTimelineWriteMu.Unlock()
+				return "", fmt.Errorf("时间线现有内容读取失败，本次未写入（原文件未动）: %w", rerr)
+			}
+			// 整文件重写走临时文件 + 改名：不 truncate 原文件（写到一半断电/被杀
+			// 留下半份）。
+			werr := wenxueWriteFileAtomic(abs, []byte(wenxueTimelineSortedInsert(string(existing), line)))
 			wenxueTimelineWriteMu.Unlock()
 			if werr != nil {
 				return "", werr

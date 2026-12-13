@@ -20,12 +20,20 @@ export function createCapabilityStore(dir) {
 
   const path = join(dir, 'config.json')
 
-  const save = async () => {
-    await mkdir(dir, { recursive: true })
-    const payload = JSON.stringify({ version: 1, capabilities: caps }, null, 1)
-    const tmp = path + '.tmp'
-    await writeFile(tmp, payload, 'utf8')
-    await rename(tmp, path)
+  // 写盘串行化 + 坏文件留底（口径同 engines.js）：并发写同一个 tmp 会交错；
+  // 解析失败若当「不存在」沿用空表，下一次保存就把用户的绑定盖掉。
+  let saveChain = Promise.resolve()
+  const save = () => {
+    const run = async () => {
+      await mkdir(dir, { recursive: true })
+      const payload = JSON.stringify({ version: 1, capabilities: caps }, null, 1)
+      const tmp = `${path}.${process.pid}.tmp`
+      await writeFile(tmp, payload, 'utf8')
+      await rename(tmp, path)
+    }
+    const next = saveChain.then(run, run)
+    saveChain = next.catch(() => {})
+    return next
   }
 
   return {
@@ -53,7 +61,14 @@ export function createCapabilityStore(dir) {
             }
           }
         }
-      } catch { /* 脏文件沿用空表 */ }
+      } catch {
+        // 坏文件改名留底，不当「不存在」——否则下一次保存就盖掉它。
+        const keep = `${path}.corrupt-${Date.now()}`
+        try {
+          await rename(path, keep)
+          console.warn(`[gaea-modelcenter] config.json 解析失败，已改名留底：${keep}`)
+        } catch { /* 留底失败也只能沿用空表 */ }
+      }
     },
     list() {
       return { ...caps }

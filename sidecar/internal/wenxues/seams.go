@@ -176,39 +176,54 @@ func wxResolve(root, want string) (string, error) {
 
 // ── 书库根多书锚（V5 偏离：书库根=tuwen，书=子目录；取代 V4「当前书」选择）──
 
-// bookOverride 本次调用的书锚（Execute 层从可选 book 参数解析）。
+// bookOverride 本次调用的书锚（Execute 层从可选 book 参数解析；只在 execMu
+// 保护下的单次执行期间有效——见 wenxue_tools.go 的 Execute）。
 var bookOverride string
 
 // applyBookOverride 解析可选 book 参数：绝对路径直存；相对名锚书库根。
 func applyBookOverride(args json.RawMessage) {
-	bookOverride = ""
+	bookOverride = bookAnchorOf(args)
+}
+
+// bookAnchorOf 从一次调用的参数里解书锚，不碰包级状态（缓存装配层问 CachePaths
+// 时，那次调用的 bookOverride 可能还没设、或已被并发调用改掉——读它会串书）。
+func bookAnchorOf(args json.RawMessage) string {
 	if len(args) == 0 {
-		return
+		return ""
 	}
 	var p struct {
 		Book string `json:"book"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
-		return
+		return ""
 	}
-	bookOverride = strings.TrimSpace(p.Book)
+	return strings.TrimSpace(p.Book)
 }
 
 // workRoot 书工作区根：有 book 覆写时=书目录（绝对直通/相对锚书库根，不存在
 // 也原样返回——调用方按「目录探测失败」如实报错，不给静默回根）；否则=书库根。
 func workRoot() string {
-	if bookOverride != "" {
-		if filepath.IsAbs(bookOverride) {
-			return filepath.Clean(bookOverride)
-		}
-		return filepath.Clean(filepath.Join(workRootValue, bookOverride))
+	return workRootFor(bookOverride)
+}
+
+// workRootFor 给定书锚下的工作区根（语义同 workRoot）。
+func workRootFor(book string) string {
+	book = strings.TrimSpace(book)
+	if book == "" {
+		return workRootValue
 	}
-	return workRootValue
+	if filepath.IsAbs(book) {
+		return filepath.Clean(book)
+	}
+	return filepath.Clean(filepath.Join(workRootValue, book))
 }
 
 // ExportListChapters / ExportListFinalChapters 面板书架跨包口（逐书轻统计）。
-func ExportListChapters(root string) []wenxueChapterMeta      { return wenxueListChapters(root) }
-func ExportListFinalChapters(root string) []wenxueChapterMeta { return wenxueListFinalChapters(root) }
+// ChapterMeta 是章节元信息的包外别名（HTTP 面要给清单条目补字段，得能写出类型名）。
+type ChapterMeta = wenxueChapterMeta
+
+func ExportListChapters(root string) []ChapterMeta      { return wenxueListChapters(root) }
+func ExportListFinalChapters(root string) []ChapterMeta { return wenxueListFinalChapters(root) }
 
 // ExportFindDir / ExportResolveBookPath / ExportReadBookFile 面板设定/阅读跨包口。
 func ExportFindDir(root, kind string) string { return wenxueFindDir(root, kind) }

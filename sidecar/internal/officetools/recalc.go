@@ -13,17 +13,19 @@ import (
 	"fmt"
 	"strings"
 
+	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/xlsxedit"
 )
 
 // XlsxRecalcTool xlsx_recalc 写面工具（重算改写公式缓存值，公式本身不动）。
 type XlsxRecalcTool struct {
 	workRoot string
+	rec      *evidence.Recorder
 }
 
-// NewXlsxRecalcTool 构造。
-func NewXlsxRecalcTool(workRoot string) *XlsxRecalcTool {
-	return &XlsxRecalcTool{workRoot: workRoot}
+// NewXlsxRecalcTool 构造（rec=证据卡记录器；重算原地重写工作簿，先落基线再动文件）。
+func NewXlsxRecalcTool(workRoot string, rec *evidence.Recorder) *XlsxRecalcTool {
+	return &XlsxRecalcTool{workRoot: workRoot, rec: rec}
 }
 
 // Name 工具名（MCP 全名 mcp__gaea-cost__xlsx_recalc）。
@@ -70,6 +72,12 @@ func (t *XlsxRecalcTool) Execute(_ context.Context, args json.RawMessage) (strin
 	// 重算前后的结构对账（2026-11-27 AI 反馈 #7）：LibreOffice 转存会重写整包 XML，
 	// 可能剥掉定义名的工作表级归属、丢数据有效性——前后各体检一次，变了就点名。
 	before, berr := xlsxedit.Inspect(path)
+	// 原地重写工作簿前先落整文件基线（回滚原料）：LibreOffice 转存会重写整包
+	// XML，可能带走打印标题/数据验证——没有基线这些丢失不可恢复。快照写不出来就不重算。
+	baseline, serr := fileBaseline(t.workRoot, path)
+	if serr != nil {
+		return "", serr
+	}
 	rep, err := xlsxedit.Recalc(path)
 	if err != nil {
 		switch {
@@ -90,7 +98,24 @@ func (t *XlsxRecalcTool) Execute(_ context.Context, args json.RawMessage) (strin
 	// 判成失败（文件确实重算过了），只在回执里如实说明并指向 xlsx_audit。
 	audit, auditErr := xlsxedit.Audit(path)
 	after, aerr := xlsxedit.Inspect(path)
-	return formatRecalcReceipt(rep, audit, auditErr) + recalcStructureNote(before, berr, after, aerr), nil
+	return formatRecalcReceipt(rep, audit, auditErr) + recalcStructureNote(before, berr, after, aerr) + t.appendRecalcEvidence(in.Path, path, baseline), nil
+}
+
+// appendRecalcEvidence 重算成功后落证据卡，返回回执一句（无记录器或落账失败如实说明）。
+func (t *XlsxRecalcTool) appendRecalcEvidence(rel, path, baseline string) string {
+	if t.rec == nil {
+		return ""
+	}
+	after := fileEditAfter{Path: path, FileHash: evidence.FileHash(path)}
+	id, err := t.rec.Write(evidence.Record{
+		Tool: "xlsx_recalc", Action: "recalc", Target: rel,
+		Before: json.RawMessage(`{}`), BeforeHash: "recalc",
+		AfterHash: evidence.Hash(after), After: mustJSON(after), BaselineFile: baseline,
+	})
+	if err != nil {
+		return fmt.Sprintf("\n（证据卡落账失败：%v——重算前基线快照在 %s，可手工盖回）", err, baseline)
+	}
+	return fmt.Sprintf("\n（证据卡 %s 已落账：重算前整文件基线已留，可在造价会话里 cost_library action=rollback 按记录回滚）", id)
 }
 
 // recalcStructureNote 重算前后的结构对账（纯函数，便于单测）：定义名及其工作表级

@@ -61,6 +61,9 @@ func provisionTarget(dbPath string) (*sql.DB, error) {
 
 // runMigrate 迁移主流程：provision → 拷表 → 序列 → 对数 → 外键自检。
 func runMigrate(sourcePath, dbPath string) error {
+	if dbcopy.SameFile(sourcePath, dbPath) {
+		return fmt.Errorf("源库与目标库是同一个文件（%s）——迁移是把别的库拷进本库，不能自拷贝", dbPath)
+	}
 	tgt, err := provisionTarget(dbPath)
 	if err != nil {
 		return err

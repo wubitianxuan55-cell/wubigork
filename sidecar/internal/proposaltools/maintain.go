@@ -108,7 +108,11 @@ func (t *UpdateTool) Execute(ctx context.Context, args json.RawMessage) (string,
 			}
 		}
 		if p.SectionID > 0 {
-			fmt.Fprintf(&b, "- 小节 %d", p.SectionID)
+			sec, err := sectionOf(st, prop, p.SectionID)
+			if err != nil {
+				return "", err
+			}
+			fmt.Fprintf(&b, "- 小节 %d「%s」", p.SectionID, sec.Title)
 			if p.SectionTitle != nil && strings.TrimSpace(*p.SectionTitle) != "" {
 				fmt.Fprintf(&b, " 标题 →「%s」", strings.TrimSpace(*p.SectionTitle))
 			}
@@ -145,6 +149,10 @@ func (t *UpdateTool) Execute(ctx context.Context, args json.RawMessage) (string,
 		if edit.Title == nil && edit.Body == nil {
 			return "", errors.New("给了 section_id 就要给 section_title 或 body（至少一项）")
 		}
+		// 归属先核（预演即拒绝，不等到确认才报）。
+		if _, err := sectionOf(st, prop, p.SectionID); err != nil {
+			return "", err
+		}
 	}
 	if !hasMeta && edit.Title == nil && edit.Body == nil {
 		return "", errors.New("没有要改的内容：元数据字段（title/project_type/year/summary/workspace）或 section_id + section_title/body 至少给一项")
@@ -152,14 +160,10 @@ func (t *UpdateTool) Execute(ctx context.Context, args json.RawMessage) (string,
 
 	var b strings.Builder
 	if edit.Title != nil || edit.Body != nil {
-		var old proposal.Section
-		if secs, err := st.Outline(prop.ID); err == nil {
-			for _, s := range secs {
-				if s.ID == p.SectionID {
-					old = s
-					break
-				}
-			}
+		// 确认路径再核一次归属（预演与确认之间库可能已变）；old 取自目标方案。
+		old, err := sectionOf(st, prop, p.SectionID)
+		if err != nil {
+			return "", err
 		}
 		affected, err := st.UpdateSection(p.SectionID, edit)
 		if err != nil {
@@ -198,6 +202,25 @@ func (t *UpdateTool) Execute(ctx context.Context, args json.RawMessage) (string,
 		fmt.Fprintf(&b, "**落点**: 工作区 %s\n", orDash(updated.Workspace))
 	}
 	return b.String(), nil
+}
+
+// sectionOf 取目标方案内的小节；不属于该方案（或已不存在）即拒绝——绝不跨方案
+// 改节。section_id 来自检索命中或标题树，模型可能把 B 方案的节配到 A 方案名下：
+// 预演写的是「目标方案 A」，用户确认的也是 A，不校验就会改掉 B 且无备份。
+func sectionOf(st *proposal.Store, prop *proposal.Proposal, sectionID int64) (proposal.Section, error) {
+	if sectionID <= 0 {
+		return proposal.Section{}, errors.New("要改小节请给 section_id")
+	}
+	secs, err := st.Outline(prop.ID)
+	if err != nil {
+		return proposal.Section{}, err
+	}
+	for _, s := range secs {
+		if s.ID == sectionID {
+			return s, nil
+		}
+	}
+	return proposal.Section{}, fmt.Errorf("小节 %d 不属于方案《%s》（或已不存在）——section_id 请取自该方案自己的标题树/检索命中，别拿别的方案的节来改", sectionID, prop.Title)
 }
 
 func truncRunes(s string, n int) string {

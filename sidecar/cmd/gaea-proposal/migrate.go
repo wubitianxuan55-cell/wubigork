@@ -225,6 +225,9 @@ func verifyAssets(srcRoot, dstRoot string) (int, error) {
 // runMigrateProposal 方案域迁移主流程：provision → 拷表 → 序列 → 表对数 →
 // 图片拷贝与逐文件对账 → 外键自检。
 func runMigrateProposal(sourcePath, dbPath string) error {
+	if dbcopy.SameFile(sourcePath, dbPath) {
+		return fmt.Errorf("源库与目标库是同一个文件（%s）——迁移是把别的库拷进本库，不能自拷贝：REPLACE 先删后插，父表一拷，级联外键会把小节/图片行清空，随后对数 0=0 假全绿", dbPath)
+	}
 	tgt, err := provisionTarget(dbPath)
 	if err != nil {
 		return err

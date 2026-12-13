@@ -11,9 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
-	"time"
 
 	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/xlsxedit"
@@ -44,7 +42,7 @@ func (t *XlsxApplyTool) Description() string {
 		"clear_where（条件清格：range 内条件列为空的行，连公式清）、" +
 		"clone_rows（块克隆：把 row 起 blockRows 行克隆 count 份接在块后，值 / 公式 / 样式 / 行高 / 大纲级别一并带过去，公式相对行随副本平移；parentRow=汇总本块的父行时，父行公式里引用本块的加项按副本续上。样表加定额块、加组用它，不要为此写脚本整簿重生成）。" +
 		"应用后自动公式重算，落盘前基线快照+证据卡，可复核可回滚。" +
-		"复杂改动先用 xlsx_profile 看列概况，再规划操作集整体应用，不要逐格散改。" +
+		"复杂改动先规划操作集整体应用，不要逐格散改。" +
 		"path 支持工作区相对路径或绝对路径（建议绝对路径）。"
 }
 
@@ -88,13 +86,15 @@ func (t *XlsxApplyTool) Execute(_ context.Context, args json.RawMessage) (string
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("xlsx 已应用 %d 个操作：%s（%s；证据卡已落账，可复核/回滚。）", res.Applied, in.Path, res.Summary), nil
+	return fmt.Sprintf("xlsx 已应用 %d 个操作：%s（%s）%s", res.Applied, in.Path, res.Summary, res.EvidenceNote), nil
 }
 
 // XlsxEditResult 单元格编辑结果（V4 同名结构；Preview 字段不迁——MCP 口不消费预览）。
 type XlsxEditResult struct {
 	Summary string
 	Applied int
+	// EvidenceNote 证据卡回执（落账成功=可按记录回滚；失败=如实说明基线快照位置）。
+	EvidenceNote string
 }
 
 // applyEdit = V4 GaeaXlsxApplyEdit（逐字移植；路径解析换 resolvePath）。
@@ -121,33 +121,34 @@ func (t *XlsxApplyTool) applyEdit(rel, opsJSON string) (XlsxEditResult, error) {
 		return XlsxEditResult{}, fmt.Errorf("操作集无效，请重新规划（每个 op 需要 type+sheet 等，契约见工具描述；解析=%s）", detail)
 	}
 
-	// v4.1b：应用前整文件基线快照（Verifier 通道 B / 回滚原料）。
-	baseline := ""
-	if raw, rerr := os.ReadFile(path); rerr == nil {
-		rbDir := filepath.Join(t.workRoot, ".gaea", "work", "rollback")
-		_ = os.MkdirAll(rbDir, 0o755)
-		bp := filepath.Join(rbDir, fmt.Sprintf("xlsx-%d.before", time.Now().UnixNano()))
-		if werr := os.WriteFile(bp, raw, 0o644); werr == nil {
-			baseline = bp
-		}
+	// 应用前整文件基线快照（回滚原料）。快照写不出来就不动文件——本工具不设
+	// confirm 闸的前提正是「落盘前有基线、可回滚」。
+	baseline, berr := fileBaseline(t.workRoot, path)
+	if berr != nil {
+		return XlsxEditResult{}, berr
 	}
 	summary, err := xlsxedit.ApplyOps(path, ops)
 	if err != nil {
 		return XlsxEditResult{}, err
 	}
-	// v4.1 证据链：xlsx 应用后记录证据卡（Target=路径；Before 为操作载荷摘要，
-	// After 为应用摘要；单元格级 old/new 由 Verifier 对基线快照复核）。
-	t.appendApplyEvidence(rel, ops, summary, baseline)
+	// 证据链：xlsx 应用后记录证据卡（Before=操作载荷，After=绝对路径+改后文件哈希；
+	// 回滚按基线快照整份盖回，守卫比对文件哈希）。
+	// 备注里的重算会再写一次文件：证据卡的「改后哈希」必须取最终内容，所以先出备注再落卡。
 	note := xlsxAfterEditNotes(path)
+	evidenceNote := t.appendApplyEvidence(rel, path, ops, summary, baseline)
 	return XlsxEditResult{
-		Summary: strings.Join(summary, "；") + note,
-		Applied: len(ops),
+		Summary:      strings.Join(summary, "；") + note,
+		Applied:      len(ops),
+		EvidenceNote: evidenceNote,
 	}, nil
 }
 
-// appendApplyEvidence 把一次 xlsx 应用写入证据卡（V4 appendXlsxEvidence 同口径，
-// 落注入的 Recorder）。
-func (t *XlsxApplyTool) appendApplyEvidence(rel string, ops []xlsxedit.Op, summary []string, baseline string) {
+// appendApplyEvidence 把一次 xlsx 应用写入证据卡，返回回执一句。Before/After 都
+// 必须是合法 JSON——RawMessage 不是 JSON 时整张卡序列化失败。
+func (t *XlsxApplyTool) appendApplyEvidence(rel, path string, ops []xlsxedit.Op, summary []string, baseline string) string {
+	if t.rec == nil {
+		return ""
+	}
 	var before strings.Builder
 	for _, op := range ops {
 		fmt.Fprintf(&before, "%s!%s %s=%v", op.Sheet, op.Target, op.Type, op.Value)
@@ -156,15 +157,19 @@ func (t *XlsxApplyTool) appendApplyEvidence(rel string, ops []xlsxedit.Op, summa
 		}
 		before.WriteString("; ")
 	}
-	// opsJson 随卡落盘（v4.9.1 通道 A 引用级「声明↔实况」比对原料）。截断会
-	// 把 JSON 切坏——超限干脆不落（空 = 引用级声明比对干净跳过，宁漏勿误）。
-	opsJSON := ""
+	// opsJson 随卡落盘。截断会把 JSON 切坏——超限干脆不落（空对象）。
+	opsJSON := json.RawMessage(`{}`)
 	if b, err := json.Marshal(ops); err == nil && len(b) <= evidence.SummaryLimit {
-		opsJSON = string(b)
+		opsJSON = b
 	}
-	_, _ = t.rec.Write(evidence.Record{
+	after := fileEditAfter{Path: path, FileHash: evidence.FileHash(path), Applied: len(ops), Summary: summary}
+	id, err := t.rec.Write(evidence.Record{
 		Tool: "xlsx_apply", Action: "apply", Target: rel,
-		Before: json.RawMessage(opsJSON), BeforeHash: evidence.Hash(before.String()),
-		After: json.RawMessage(strings.Join(summary, "；")), BaselineFile: baseline,
+		Before: opsJSON, BeforeHash: evidence.Hash(before.String()),
+		AfterHash: evidence.Hash(after), After: mustJSON(after), BaselineFile: baseline,
 	})
+	if err != nil {
+		return fmt.Sprintf("（证据卡落账失败：%v——基线快照在 %s，可手工盖回）", err, baseline)
+	}
+	return fmt.Sprintf("（证据卡 %s 已落账：在造价会话里 cost_library action=rollback 可按记录回滚）", id)
 }

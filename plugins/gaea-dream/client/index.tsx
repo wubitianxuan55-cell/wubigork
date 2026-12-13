@@ -4,11 +4,19 @@
 //   图库：本机图库网格（storages/gaea-dream），大图灯箱 + 元数据 + 下载/复用/删除。
 // 通道：同源 POST /api/gaea-dream（宿主 fetch.register）；图片走同源 GET
 // ?asset=<id> 字节流。<img src> 直接消费，删除后 no-store 立即失效。
-// 首增量边界（与 V4 的偏离见 lib/index.js 头注）：文生图单模式；图生图/
-// 视频/抠图/扩图/识图/导演 待能力消费方接线增量。
+// 引擎按「类型」分链（isComfyBinding）：comfyui 类型走原生链（文生图/图生图/
+// 步数/种子/LoRA/参考图 + 实时进度），其余走 OpenAI 兼容口。条目带 params
+//（生成参数）供「复用参数」还原；面板重开后宿主侧作业仍在跑则接续进度。
+// 视频/抠图/扩图/识图/导演 待能力消费方接线增量（与 V4 的偏离见 lib/index.js 头注）。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Button,
+  Checkbox,
+  IconDownloadOutlineRegular,
+  IconRefreshOutlineRegular,
+  IconSearchOutlineRegular,
+  IconSparkleRegular,
+  IconTrashOutlineRegular,
   Input,
   SegmentedTabs,
   StateDot,
@@ -115,6 +123,94 @@ function Select({ value, onChange, options, style }: {
   )
 }
 
+function LoraMultiSelect({ options, value, onChange }: {
+  options: Array<string>
+  value: Array<string>
+  onChange: (next: Array<string>) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [dropUp, setDropUp] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const selectedNames = value.map((name) => name.split(/[\\/]/).pop() || name)
+  const summary = selectedNames.length === 0
+    ? '选择 LoRA'
+    : selectedNames.length === 1
+      ? selectedNames[0]
+      : `${selectedNames[0]} 等 ${selectedNames.length} 个`
+  const available = options.length > 0
+
+  const toggleOpen = () => {
+    if (!available) return
+    const rect = triggerRef.current?.getBoundingClientRect()
+    setDropUp(Boolean(rect && rect.bottom > window.innerHeight - 310))
+    setOpen((prev) => !prev)
+  }
+
+  return (
+    <div ref={rootRef} className={`gdr-multiselect${open ? ' is-open' : ''}${dropUp ? ' is-up' : ''}`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="gdr-multiselect-trigger"
+        aria-expanded={open}
+        aria-controls="gdr-lora-options"
+        disabled={!available}
+        onClick={toggleOpen}
+      >
+        <span className="gdr-multiselect-copy">
+          <strong>{available ? summary : '没有可用 LoRA'}</strong>
+          <small>{available ? `${options.length} 个可用 · 支持下拉多选` : '启动 ComfyUI 后刷新清单'}</small>
+        </span>
+        <span className="gdr-multiselect-chevron" aria-hidden="true" />
+      </button>
+      {open && available && (
+        <div className="gdr-multiselect-panel" id="gdr-lora-options" role="group" aria-label="LoRA 多选">
+          <div className="gdr-multiselect-head">
+            <span>已选 {value.length} / {options.length}</span>
+            <button type="button" onClick={() => onChange([])} disabled={value.length === 0}>清空</button>
+          </div>
+          <div className="gdr-multiselect-list">
+            {options.map((name) => {
+              const checked = value.includes(name)
+              const label = name.split(/[\\/]/).pop() || name
+              return (
+                <Checkbox
+                  key={name}
+                  checked={checked}
+                  label={label}
+                  title={name}
+                  className="gdr-lora-option"
+                  onChange={(next) => onChange(next ? Array.from(new Set([...value, name])) : value.filter((item) => item !== name))}
+                />
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ModelPicker 生图模型选择：目录内走下拉；不在目录或目录为空给手输。
 function ModelPicker({ value, onChange, models }: {
   value: string
@@ -139,7 +235,7 @@ function ModelPicker({ value, onChange, models }: {
   const options = [
     ...models.map((m) => ({ value: m.id, label: m.label && m.label !== m.id ? `${m.label}（${m.id}）` : m.id })),
     ...(value !== '' && !known ? [{ value, label: `${value}（当前）` }] : []),
-    { value: '__manual__', label: '✎ 手输…' },
+    { value: '__manual__', label: '手输模型 ID' },
   ]
   return (
     <Select
@@ -190,7 +286,7 @@ function Lightbox({ items, index, onClose, onIndex, onReuse, onDelete }: {
             {item.negative ? (<><div className="gdr-dim">负向词</div><div className="gdr-meta-text">{item.negative}</div></>) : null}
             <div className="gdr-dim">参数</div>
             <div className="gdr-meta-text">
-              {item.model || '—'}{item.size ? ` · ${item.size}` : ''} · {item.engine || '—'}
+              {item.model || '—'}{item.size && item.size !== 'img2img' ? ` · ${item.size}` : ''}{(item.params && item.params.mode === 'img2img') || item.size === 'img2img' ? ' · 图生图' : ''} · {item.engine || '—'}
               {item.ms ? ` · ${(Number(item.ms) / 1000).toFixed(1)}s` : ''}
             </div>
             <div className="gdr-dim">{(item.createdAt || '').replace('T', ' ').slice(0, 19)}</div>
@@ -210,6 +306,16 @@ function Lightbox({ items, index, onClose, onIndex, onReuse, onDelete }: {
   )
 }
 
+// clampRatio 把宽高比收进卡片的可排范围（0.62..1.58），无效比例回空串。
+function clampRatio(ratio: number) {
+  return Number.isFinite(ratio) && ratio > 0 ? `${Math.max(0.62, Math.min(1.58, ratio))} / 1` : ''
+}
+
+function assetAspect(size: string) {
+  const match = /^(\d+)x(\d+)$/i.exec(size || '')
+  return (match && clampRatio(Number(match[1]) / Number(match[2]))) || '1 / 1'
+}
+
 // ResultCard 结果/图库缩略卡：缩略图 + 悬浮动作。
 function AssetCard({ item, onOpen, onDelete, onReuse }: {
   item: any
@@ -217,18 +323,31 @@ function AssetCard({ item, onOpen, onDelete, onReuse }: {
   onDelete: () => void
   onReuse: () => void
 }) {
+  // 画幅：条目带真实宽高就按它排；没带（老条目、文件头读不出尺寸）就等图片加载后
+  // 按本体的自然比例排——否则卡片是方框，object-fit: cover 会把横图/竖图裁掉一截。
+  const known = /^\d+x\d+$/i.test(String(item.size || ''))
+  const [natural, setNatural] = useState('')
+  const aspectRatio = known ? assetAspect(item.size) : natural || '1 / 1'
+  const img2img = (item.params && item.params.mode === 'img2img') || item.size === 'img2img'
   return (
-    <div className="gdr-card">
-      <img className="gdr-card-img" src={assetUrl(item.id)} alt={item.prompt || '生成图'} loading="lazy" onClick={onOpen} />
+    <article className="gdr-card">
+      <button type="button" className="gdr-card-open" style={{ aspectRatio }} onClick={onOpen} aria-label={`查看图片：${item.prompt || '生成图'}`}>
+        <img className="gdr-card-img" src={assetUrl(item.id)} alt={item.prompt || '生成图'} loading="lazy"
+          onLoad={known ? undefined : (e) => { const el = e.currentTarget; setNatural(clampRatio(el.naturalWidth / el.naturalHeight)) }} />
+        <span className="gdr-card-view">查看大图</span>
+      </button>
       <div className="gdr-card-bar">
-        <span className="gdr-card-title" title={item.prompt}>{item.prompt || '（无提示词）'}</span>
-        <span className="gdr-row" style={{ gap: h(4) }}>
-          <button type="button" className="gdr-mini" title="复用参数" onClick={onReuse}>复用</button>
-          <button type="button" className="gdr-mini" title="下载" onClick={() => downloadAsset(item)}>下载</button>
-          <button type="button" className="gdr-mini gdr-mini-danger" title="删除" onClick={onDelete}>删除</button>
+        <span className="gdr-card-copy">
+          <span className="gdr-card-title" title={item.prompt}>{item.prompt || '（无提示词）'}</span>
+          <span className="gdr-card-meta">{item.model || '未知模型'}{item.size && item.size !== 'img2img' ? ` · ${item.size}` : ''}{img2img ? ' · 图生图' : ''}</span>
+        </span>
+        <span className="gdr-card-actions">
+          <button type="button" className="gdr-icon-button" title="复用参数" aria-label="复用参数" onClick={onReuse}><IconRefreshOutlineRegular size={12} /></button>
+          <button type="button" className="gdr-icon-button" title="下载" aria-label="下载" onClick={() => downloadAsset(item)}><IconDownloadOutlineRegular size={12} /></button>
+          <button type="button" className="gdr-icon-button is-danger" title="删除" aria-label="删除" onClick={onDelete}><IconTrashOutlineRegular size={12} /></button>
         </span>
       </div>
-    </div>
+    </article>
   )
 }
 
@@ -250,6 +369,13 @@ interface StudioForm {
 }
 
 const MC_ROUTE = '/api/gaea-modelcenter'
+
+// isComfyBinding 按引擎「类型」判 ComfyUI 原生链（自定义的 comfyui 类型引擎也走
+// 这条链，按 id 判会把它们错发到 OpenAI 兼容口）；宿主没给 type 的旧回包退回按 id 判。
+function isComfyBinding(binding: any): boolean {
+  if (!binding) return false
+  return binding.type ? binding.type === 'comfyui' : binding.engine === 'comfyui'
+}
 
 const STEPS_OPTIONS = [
   { value: '4', label: '4 步（更快）' },
@@ -288,14 +414,18 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
   onReloadLoras: () => void
   onOpenTemplates: () => void
 }) {
-  const isComfy = binding?.engine === 'comfyui'
+  const isComfy = isComfyBinding(binding)
   const isImg2Img = isComfy && form.mode === 'img2img'
+  const advancedSummary = `${form.steps} 步 · ${form.seed ? `种子 ${form.seed}` : '随机种子'} · ${form.loras.length ? `${form.loras.length} 个 LoRA` : '无 LoRA'}${isImg2Img ? ` · ${(Number(form.denoise) / 100).toFixed(2)} 重绘` : ''}`
   return (
     <div className="gdr-studio">
       <aside className="gdr-controls" aria-label="生成控制台">
-        <div style={cardStyle()}>
-          <div className="gdr-row" style={{ justifyContent: 'space-between', marginBottom: h(6) }}>
-            <span style={{ fontWeight: 600 }}>生图引擎</span>
+        <div className="gdr-card gdr-engine-card">
+          <div className="gdr-card-head">
+            <div>
+              <span className="gdr-kicker">ENGINE</span>
+              <strong>生图引擎</strong>
+            </div>
             {binding && binding.source === 'capability' ? <Tag tone="info">已绑定</Tag> : <Tag>兜底</Tag>}
           </div>
           {binding && (
@@ -323,20 +453,27 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
             </>
           )}
         </div>
-        <div style={cardStyle()}>
+        <div className="gdr-card gdr-prompt-card">
+          <div className="gdr-card-head">
+            <div>
+              <span className="gdr-kicker">PROMPT</span>
+              <strong>画面描述</strong>
+            </div>
+            <button type="button" className="gdr-template-button" onClick={onOpenTemplates}>模板库</button>
+          </div>
           <label className="gdr-field">
-            <span className="gdr-row" style={{ justifyContent: 'space-between' }}>
-              <span className="gdr-dim">提示词</span>
-              <button type="button" className="gdr-mini" onClick={onOpenTemplates}>模板库</button>
-            </span>
             <textarea
               className="gdr-textarea"
               value={form.prompt}
               onChange={(e) => setForm({ prompt: e.target.value })}
               placeholder="描述画面：主体、构图、风格、光线……或点「模板库」选起点"
-              rows={7}
+              rows={8}
             />
           </label>
+          <div className="gdr-prompt-foot">
+            <span>{form.prompt.trim().length} 字符</span>
+            <span>{form.prompt.trim() ? '提示词已就绪' : '主体 + 构图 + 风格 + 光线'}</span>
+          </div>
           {isComfy ? (
             <div className="gdr-dim" style={{ marginTop: h(6) }}>z-image / krea2 工作流负向词不进采样（ConditioningZeroOut，V4 同行为），负向词输入已省略。</div>
           ) : (
@@ -345,10 +482,11 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
               <Input value={form.negative} onChange={(e: any) => setForm({ negative: e.target.value })} placeholder="不希望出现的元素" className="gdr-input" />
             </label>
           )}
+          <div className="gdr-subhead"><span>输出设置</span><span>{isComfy ? 'ComfyUI' : '通用'}</span></div>
           {isComfy && (
             <>
-              <div className="gdr-row" style={{ gap: h(6), marginTop: h(10) }}>
-                <span className="gdr-dim" style={{ flex: 'none' }}>模式</span>
+              <div className="gdr-mode-row">
+                <span className="gdr-dim">生成模式</span>
                 <div className="gdr-row" style={{ gap: h(6) }}>
                   <button type="button" className={`gdr-mode${form.mode === 'txt2img' ? ' is-active' : ''}`} onClick={() => setForm({ mode: 'txt2img' })}>文生图</button>
                   <button type="button" className={`gdr-mode${form.mode === 'img2img' ? ' is-active' : ''}`} onClick={() => setForm({ mode: 'img2img' })}>图生图</button>
@@ -368,41 +506,43 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
                   )}
                 </div>
               )}
-              <div className="gdr-grid2">
-                <label className="gdr-field">
-                  <span className="gdr-dim">采样步数</span>
-                  <Select value={form.steps} onChange={(v) => setForm({ steps: v })} options={STEPS_OPTIONS} />
-                </label>
-                <label className="gdr-field">
-                  <span className="gdr-dim">种子（空 = 随机）</span>
-                  <Input value={form.seed} onChange={(e: any) => setForm({ seed: e.target.value.replace(/[^0-9]/g, '') })} placeholder="随机" className="gdr-input" />
-                </label>
-              </div>
-              {isImg2Img && (
-                <label className="gdr-field">
-                  <span className="gdr-dim">重绘幅度（denoise）</span>
-                  <Select value={form.denoise} onChange={(v) => setForm({ denoise: v })} options={DENOISE_OPTIONS} />
-                </label>
-              )}
-              <div className="gdr-field">
-                <span className="gdr-row" style={{ justifyContent: 'space-between' }}>
-                  <span className="gdr-dim">LoRA{loras.length ? `（${loras.length} 个可选）` : '（未运行 ComfyUI 或无可用）'}</span>
-                  <button type="button" className="gdr-mini" onClick={onReloadLoras}>刷新</button>
-                </span>
-                <div className="gdr-chips">
-                  {loras.map((name) => {
-                    const on = form.loras.includes(name)
-                    return (
-                      <button key={name} type="button" title={name} className={`gdr-lora${on ? ' is-on' : ''}`}
-                        onClick={() => setForm({ loras: on ? form.loras.filter((x) => x !== name) : [...form.loras, name] })}>
-                        {on ? '✓ ' : ''}{name.split(/[\\/]/).pop()}
-                      </button>
-                    )
-                  })}
-                  {loras.length === 0 && <span className="gdr-dim">—</span>}
-                </div>
-              </div>
             </>
+          )}
+          {isComfy && (
+            <details className="gdr-advanced">
+              <summary>
+                <span className="gdr-advanced-title">高级参数</span>
+                <span className="gdr-advanced-meta">{advancedSummary}</span>
+                <span className="gdr-advanced-chevron" aria-hidden="true" />
+              </summary>
+              <div className="gdr-advanced-body">
+                <>
+                  <div className="gdr-grid2">
+                    <label className="gdr-field">
+                      <span className="gdr-dim">采样步数</span>
+                      <Select value={form.steps} onChange={(v) => setForm({ steps: v })} options={STEPS_OPTIONS} />
+                    </label>
+                    <label className="gdr-field">
+                      <span className="gdr-dim">种子（空 = 随机）</span>
+                      <Input value={form.seed} onChange={(e: any) => setForm({ seed: e.target.value.replace(/[^0-9]/g, '') })} placeholder="随机" className="gdr-input" />
+                    </label>
+                  </div>
+                  {isImg2Img && (
+                    <label className="gdr-field">
+                      <span className="gdr-dim">重绘幅度（denoise）</span>
+                      <Select value={form.denoise} onChange={(v) => setForm({ denoise: v })} options={DENOISE_OPTIONS} />
+                    </label>
+                  )}
+                  <div className="gdr-field">
+                    <span className="gdr-row" style={{ justifyContent: 'space-between' }}>
+                      <span className="gdr-dim">LoRA{loras.length ? `（${loras.length} 个可选）` : '（未运行 ComfyUI 或无可用）'}</span>
+                      <button type="button" className="gdr-mini" onClick={onReloadLoras}>刷新</button>
+                    </span>
+                    <LoraMultiSelect options={loras} value={form.loras} onChange={(next) => setForm({ loras: next })} />
+                  </div>
+                </>
+              </div>
+            </details>
           )}
           <div className="gdr-grid2">
             {!isImg2Img && (
@@ -416,8 +556,12 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
               <Select value={form.count} onChange={(v) => setForm({ count: v })} options={COUNT_OPTIONS} />
             </label>
           </div>
-          <div className="gdr-row" style={{ marginTop: h(10), alignItems: 'center' }}>
-            <Button disabled={generating || !form.prompt.trim() || (isImg2Img && !form.initImage)} onClick={onGenerate}>
+          <div className="gdr-generate-row">
+            <Button
+              icon={<IconSparkleRegular size={13} />}
+              disabled={generating || !form.prompt.trim() || (isImg2Img && !form.initImage)}
+              onClick={onGenerate}
+            >
               {generating ? `生成中 ${elapsed}s…` : '生成'}
             </Button>
             {generating && <span className="gdr-dim">本地大模型出图可能需要数十秒到数分钟</span>}
@@ -432,21 +576,34 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
         </div>
       </aside>
       <div className="gdr-canvas" aria-label="画布">
+        <div className="gdr-canvas-head">
+          <div>
+            <span className="gdr-kicker">OUTPUT</span>
+            <strong>{generating ? '正在创作' : results.length ? '本次结果' : '创作画布'}</strong>
+          </div>
+          <span className="gdr-count">{generating ? `${elapsed}s` : results.length ? `${results.length} 张` : form.prompt.trim() ? '待生成' : '等待提示词'}</span>
+        </div>
         {generating && results.length === 0 && (
-          <div className="gdr-empty">
-            <StateDot state="ongoing" size={14} />
-            <span>正在生成……首次加载本地模型可能较慢</span>
+          <div className="gdr-empty is-generating">
+            <span className="gdr-empty-art"><IconSparkleRegular size={24} /></span>
+            <strong>正在把文字变成画面</strong>
+            <p>{form.prompt.trim().slice(0, 120) || '提交生成任务…'}</p>
+            <div className="gdr-progress is-stage"><div className="gdr-progress-fill" style={{ width: `${Math.max(3, Math.min(100, progress.percent))}%`, opacity: progress.percent < 0 ? 0.4 : 1 }} /></div>
+            <span>{progress.status || '生成中'}{progress.node ? ` · ${progress.node}` : ''}{progress.percent >= 0 ? ` · ${progress.percent}%` : ''}</span>
           </div>
         )}
         {!generating && results.length === 0 && !genError && (
+          // 空态文案跟着提示词走：框里已有字时「从一句话开始」是错的
           <div className="gdr-empty">
-            <span>写好提示词，点「生成」开始创作。产物自动入图库。</span>
+            <span className="gdr-empty-art"><IconSparkleRegular size={24} /></span>
+            <strong>{form.prompt.trim() ? '提示词已就绪' : '从一句话开始'}</strong>
+            <p>{form.prompt.trim() ? '点左下角「生成」开始创作。生成结果会自动保存到图库。' : '在左侧描述主体、构图、风格和光线。生成结果会自动保存到图库。'}</p>
           </div>
         )}
         {genError && results.length === 0 && (
-          <div className="gdr-empty"><span className="gdr-danger">{genError}</span></div>
+          <div className="gdr-empty"><strong className="gdr-danger">生成失败</strong><p>{genError}</p></div>
         )}
-        <div className="gdr-grid">
+        <div className="gdr-result-grid">
           {results.map((item, i) => (
             <AssetCard key={item.id} item={item} onOpen={() => onOpen(i)} onDelete={() => onDelete(item)} onReuse={() => onReuse(item)} />
           ))}
@@ -474,6 +631,14 @@ function TemplateModal({ open, onClose, onApply, customTemplates, onSaveCustom, 
   const [search, setSearch] = useState('')
   const [customLabel, setCustomLabel] = useState('')
   const [customDesc, setCustomDesc] = useState('')
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
   if (!open) return null
   const kw = search.trim().toLowerCase()
   const pool = cat === ALL_CATEGORY_ID
@@ -484,7 +649,19 @@ function TemplateModal({ open, onClose, onApply, customTemplates, onSaveCustom, 
   const rows = kw
     ? pool.filter((t) => [t.label, t.description, t.prompt, ...(t.tags || [])].join(' ').toLowerCase().includes(kw))
     : pool
-  const metaOf = (id: string) => CATEGORIES.find((c) => c.id === id)
+  const builtinCount = Object.values(TEMPLATES).reduce((sum, list) => sum + list.length, 0)
+  const templateCategoryLabel = new WeakMap<Template, string>()
+  for (const category of CATEGORIES) {
+    for (const template of TEMPLATES[category.id] || []) {
+      templateCategoryLabel.set(template, category.label)
+    }
+  }
+  const activeCategory = CATEGORIES.find((category) => category.id === cat)
+  const activeCategoryLabel = cat === ALL_CATEGORY_ID
+    ? '全部模板'
+    : cat === CUSTOM_CATEGORY_ID
+      ? '自定义模板'
+      : (activeCategory?.label || '模板')
   const saveCustom = () => {
     if (!customLabel.trim() || !currentPrompt.trim()) return
     onSaveCustom(customLabel.trim(), customDesc.trim())
@@ -494,49 +671,112 @@ function TemplateModal({ open, onClose, onApply, customTemplates, onSaveCustom, 
   return (
     <div className="gdr-lightbox" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="gdr-tpl">
-        <div className="gdr-row" style={{ justifyContent: 'space-between', marginBottom: h(10) }}>
-          <span style={{ fontWeight: 650, fontSize: 15 }}>模板库 · {pool.length} 个{kw ? `（搜到 ${rows.length}）` : ''}</span>
-          <Button size="sm" variant="outline" onClick={onClose}>关闭</Button>
+        <div className="gdr-modal-head">
+          <div className="gdr-modal-title">
+            <span className="gdr-tpl-mark"><IconSparkleRegular size={18} /></span>
+            <div>
+              <span className="gdr-kicker">PROMPT TEMPLATES</span>
+              <strong>模板库</strong>
+              <p>{builtinCount} 个内置模板 · {customTemplates.length} 个自定义模板</p>
+            </div>
+          </div>
+          <div className="gdr-modal-actions">
+            <span className="gdr-tpl-total">{rows.length} 个当前结果</span>
+            <Button size="sm" variant="outline" onClick={onClose}>关闭</Button>
+          </div>
         </div>
-        <Input value={search} onChange={(e: any) => setSearch(e.target.value)} placeholder="搜模板名 / 用途 / 提示词 / 标签" className="gdr-input" />
-        <div className="gdr-chips" style={{ margin: `${h(8)} 0` }}>
-          <button type="button" className={`gdr-lora${cat === ALL_CATEGORY_ID ? ' is-on' : ''}`} onClick={() => setCat(ALL_CATEGORY_ID)}>全部</button>
-          {CATEGORIES.map((c) => (
-            <button key={c.id} type="button" className={`gdr-lora${cat === c.id ? ' is-on' : ''}`} onClick={() => setCat(c.id)}>{c.label}</button>
-          ))}
-          <button type="button" className={`gdr-lora${cat === CUSTOM_CATEGORY_ID ? ' is-on' : ''}`} onClick={() => setCat(CUSTOM_CATEGORY_ID)}>自定义（{customTemplates.length}）</button>
-        </div>
-        <div className="gdr-tpl-list">
-          {rows.map((t, i) => {
-            const custom = cat === CUSTOM_CATEGORY_ID || t.id?.startsWith('custom_')
-            const catMeta = t.id && t.id.includes(':') ? metaOf(t.id.split(':')[0]) : undefined
-            return (
-              <div key={(t.id || '') + i} className="gdr-tpl-card">
-                <div className="gdr-row" style={{ justifyContent: 'space-between', gap: h(6) }}>
-                  <span className="gdr-row" style={{ gap: h(6), minWidth: 0 }}>
-                    <strong style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{t.icon ? t.icon + ' ' : ''}{t.label}</strong>
-                    {catMeta && <span className="gdr-dim" style={{ flex: 'none' }}>{catMeta.label}</span>}
-                  </span>
-                  <span className="gdr-row" style={{ gap: h(4), flex: 'none' }}>
-                    {t.size && RATIO_SIZE[t.size] && <span className="gdr-dim">{t.size}</span>}
-                    {custom ? (
-                      <button type="button" className="gdr-mini gdr-mini-danger" onClick={() => onDeleteCustom((t as any).id)}>删除</button>
-                    ) : null}
-                    <button type="button" className="gdr-mini" onClick={() => { onApply(t); onClose() }}>套用</button>
-                  </span>
-                </div>
-                {t.description && <div className="gdr-dim" style={{ marginTop: h(2) }}>{t.description}</div>}
-                <div className="gdr-tpl-prompt" title={t.prompt}>{t.prompt}</div>
-                {t.negative && <div className="gdr-dim" style={{ marginTop: h(2) }}>负向：{t.negative}</div>}
+        <div className="gdr-tpl-shell">
+          <aside className="gdr-tpl-nav" aria-label="模板分类">
+            <div className="gdr-tpl-nav-head"><strong>分类</strong><span>{CATEGORIES.length + 2}</span></div>
+            <div className="gdr-tpl-nav-list">
+              <button type="button" className={`gdr-tpl-nav-item${cat === ALL_CATEGORY_ID ? ' is-active' : ''}`} onClick={() => setCat(ALL_CATEGORY_ID)}>
+                <span>全部模板</span><small>{builtinCount}</small>
+              </button>
+              {CATEGORIES.map((c) => (
+                <button key={c.id} type="button" className={`gdr-tpl-nav-item${cat === c.id ? ' is-active' : ''}`} onClick={() => setCat(c.id)}>
+                  <span>{c.label}</span><small>{(TEMPLATES[c.id] || []).length}</small>
+                </button>
+              ))}
+              <button type="button" className={`gdr-tpl-nav-item${cat === CUSTOM_CATEGORY_ID ? ' is-active' : ''}`} onClick={() => setCat(CUSTOM_CATEGORY_ID)}>
+                <span>自定义模板</span><small>{customTemplates.length}</small>
+              </button>
+            </div>
+          </aside>
+          <section className="gdr-tpl-main" aria-label={activeCategoryLabel}>
+            <div className="gdr-tpl-main-head">
+              <div>
+                <strong>{activeCategoryLabel}</strong>
+                <span>{kw ? `搜索到 ${rows.length} 个模板` : `${rows.length} 个模板可用`}</span>
               </div>
-            )
-          })}
-          {rows.length === 0 && <div className="gdr-empty" style={{ minHeight: 120 }}><span>{kw ? '没有匹配的模板' : '这个分类还没有模板'}</span></div>}
+              <label className="gdr-searchbox gdr-tpl-search">
+                <IconSearchOutlineRegular size={13} />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="搜索模板名、用途、提示词或标签"
+                  aria-label="搜索模板"
+                />
+                {search && <button type="button" onClick={() => setSearch('')} aria-label="清空模板搜索">清除</button>}
+              </label>
+            </div>
+            <div className="gdr-tpl-grid">
+              {rows.map((t, i) => {
+                const custom = cat === CUSTOM_CATEGORY_ID || t.id?.startsWith('custom_')
+                const categoryLabel = custom ? '自定义' : (templateCategoryLabel.get(t) || activeCategoryLabel)
+                return (
+                  <article key={(t.id || '') + i} className={`gdr-tpl-card${custom ? ' is-custom' : ''}`}>
+                    <div className="gdr-tpl-card-head">
+                      <div className="gdr-tpl-card-title">
+                        {t.icon && <span className="gdr-tpl-icon" aria-hidden="true">{t.icon}</span>}
+                        <div>
+                          <strong>{t.label}</strong>
+                          <span>{categoryLabel}</span>
+                        </div>
+                      </div>
+                      <span className="gdr-tpl-size">{t.size && RATIO_SIZE[t.size] ? t.size : '自适应'}</span>
+                    </div>
+                    {t.description && <p className="gdr-tpl-desc">{t.description}</p>}
+                    <div className="gdr-tpl-prompt" title={t.prompt}>{t.prompt}</div>
+                    {t.negative && (
+                      <div className="gdr-tpl-negative">
+                        <span>负向</span>
+                        <em title={t.negative}>{t.negative}</em>
+                      </div>
+                    )}
+                    <div className="gdr-tpl-card-foot">
+                      <span className="gdr-tpl-tags">
+                        {(t.tags || []).slice(0, 2).map((tag, tagIndex) => <small key={`${tag}-${tagIndex}`}>{tag}</small>)}
+                      </span>
+                      <div className="gdr-tpl-card-actions">
+                        {custom && (
+                          <button type="button" className="gdr-icon-button is-danger" title="删除模板" aria-label="删除模板" onClick={() => onDeleteCustom((t as any).id)}>
+                            <IconTrashOutlineRegular size={12} />
+                          </button>
+                        )}
+                        <button type="button" className="gdr-tpl-apply" onClick={() => { onApply(t); onClose() }}>套用模板</button>
+                      </div>
+                    </div>
+                  </article>
+                )
+              })}
+              {rows.length === 0 && (
+                <div className="gdr-tpl-empty">
+                  <span><IconSearchOutlineRegular size={22} /></span>
+                  <strong>{kw ? '没有匹配的模板' : '这个分类还没有模板'}</strong>
+                  <p>{cat === CUSTOM_CATEGORY_ID ? '在下方保存当前提示词后会出现在这里。' : '换个关键词或分类继续浏览。'}</p>
+                </div>
+              )}
+            </div>
+          </section>
         </div>
         <div className="gdr-tpl-save">
-          <div className="gdr-dim" style={{ marginBottom: h(4) }}>把当前提示词存为自定义模板（localStorage，V4 自建模板同 key 无缝沿用）</div>
-          <div className="gdr-row" style={{ gap: h(6) }}>
-            <Input value={customLabel} onChange={(e: any) => setCustomLabel(e.target.value)} placeholder="模板名（必填）" className="gdr-input" style={{ width: 140 }} />
+          <div className="gdr-tpl-save-copy">
+            <span className="gdr-kicker">SAVE CURRENT PROMPT</span>
+            <strong>存为自定义模板</strong>
+            <span>{currentPrompt.trim() ? `当前提示词 ${currentPrompt.trim().length} 字符，保存后可在「自定义模板」中复用。` : '先在画面描述中写入提示词。'}</span>
+          </div>
+          <div className="gdr-tpl-save-row">
+            <Input value={customLabel} onChange={(e: any) => setCustomLabel(e.target.value)} placeholder="模板名（必填）" className="gdr-input" />
             <Input value={customDesc} onChange={(e: any) => setCustomDesc(e.target.value)} placeholder="一句话用途（可选）" className="gdr-input" />
             <Button size="sm" disabled={!customLabel.trim() || !currentPrompt.trim()} onClick={saveCustom}>存为模板</Button>
           </div>
@@ -546,39 +786,98 @@ function TemplateModal({ open, onClose, onApply, customTemplates, onSaveCustom, 
   )
 }
 
-function cardStyle(): Record<string, string> {
-  return {
-    background: 'var(--dsw-alias-bg-layer-1)',
-    border: '1px solid var(--dsw-alias-border-l2)',
-    borderRadius: 10,
-    padding: `${h(12)} ${h(14)}`,
-  }
-}
-
 // ── 页签二：图库 ────────────────────────────────────────────────
 
-function GalleryTab({ items, total, onRefresh, onOpen, onDelete, onReuse }: {
+function GalleryTab({ items, total, loadingMore, onOpen, onDelete, onReuse, onLoadMore }: {
   items: Array<any>
   total: number
-  onRefresh: () => void
+  loadingMore: boolean
   onOpen: (i: number) => void
   onDelete: (item: any) => void
   onReuse: (item: any) => void
+  onLoadMore: () => void
 }) {
+  const [search, setSearch] = useState('')
+  const [engine, setEngine] = useState('all')
+  const engineOptions = [
+    { value: 'all', label: '全部引擎' },
+    ...Array.from(new Set(items.map((item) => String(item.engine || '').trim()).filter(Boolean)))
+      .sort()
+      .map((name) => ({ value: name, label: name })),
+  ]
+  const keyword = search.trim().toLowerCase()
+  const filtered = items.filter((item) => {
+    if (engine !== 'all' && item.engine !== engine) return false
+    if (!keyword) return true
+    return [item.prompt, item.negative, item.model, item.engine, item.size]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .includes(keyword)
+  })
+  const hasFilter = keyword !== '' || engine !== 'all'
+
   return (
     <div className="gdr-gallerywrap">
-      <div className="gdr-row" style={{ justifyContent: 'space-between', marginBottom: h(10) }}>
-        <span className="gdr-dim">本机图库 · {items.length}/{total} 张（storages/gaea-dream）</span>
-        <Button size="sm" variant="outline" onClick={onRefresh}>刷新</Button>
-      </div>
       {items.length === 0 ? (
-        <div className="gdr-empty"><span>图库还是空的——去「生成」页签创作第一张。</span></div>
-      ) : (
-        <div className="gdr-grid">
-          {items.map((item, i) => (
-            <AssetCard key={item.id} item={item} onOpen={() => onOpen(i)} onDelete={() => onDelete(item)} onReuse={() => onReuse(item)} />
-          ))}
+        <div className="gdr-empty gdr-gallery-empty">
+          <span className="gdr-empty-art"><IconSparkleRegular size={24} /></span>
+          <strong>图库还是空的</strong>
+          <p>去「创作」完成第一张画面，生成结果会自动保存在这里。</p>
         </div>
+      ) : (
+        <>
+          <div className="gdr-gallery-tools">
+            <label className="gdr-searchbox">
+              <IconSearchOutlineRegular size={13} />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="搜索提示词、模型、尺寸"
+                aria-label="搜索图库"
+              />
+              {search && (
+                <button type="button" onClick={() => setSearch('')} aria-label="清空搜索">清除</button>
+              )}
+            </label>
+            <label className="gdr-engine-filter">
+              <span>引擎</span>
+              <Select value={engine} onChange={setEngine} options={engineOptions} />
+            </label>
+            <span className="gdr-filter-count">已加载 {items.length}/{total} · {filtered.length} 张</span>
+          </div>
+          {filtered.length === 0 ? (
+            <div className="gdr-empty gdr-gallery-empty">
+              <span className="gdr-empty-art"><IconSearchOutlineRegular size={22} /></span>
+              <strong>没有匹配的结果</strong>
+              <p>换个关键词，或清除引擎筛选。</p>
+              {hasFilter && <button type="button" className="gdr-text-button" onClick={() => { setSearch(''); setEngine('all') }}>清除筛选</button>}
+            </div>
+          ) : (
+            <div className="gdr-gallery-grid">
+              {filtered.map((item) => {
+                const sourceIndex = items.findIndex((source) => source.id === item.id)
+                return (
+                  <AssetCard
+                    key={item.id}
+                    item={item}
+                    onOpen={() => onOpen(sourceIndex)}
+                    onDelete={() => onDelete(item)}
+                    onReuse={() => onReuse(item)}
+                  />
+                )
+              })}
+              {items.length < total && (
+                // 搜索/筛选只作用于已加载的行：没加载的那部分先装进来才搜得到
+                <div className="gdr-gallery-more">
+                  <Button size="sm" variant="outline" disabled={loadingMore} onClick={onLoadMore}>
+                    {loadingMore ? '加载中…' : `加载更多（还有 ${total - items.length} 张）`}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </>
       )}
     </div>
   )
@@ -587,6 +886,7 @@ function GalleryTab({ items, total, onRefresh, onOpen, onDelete, onReuse }: {
 // ── 面板骨架 ────────────────────────────────────────────────────
 
 const DRAFT_KEY = 'gaea.dream.studio.v1'
+const GALLERY_PAGE = 60 // 图库单页行数（宿主单次上限 200）
 
 function loadDraft(): StudioForm {
   try {
@@ -621,12 +921,16 @@ function DreamPanel() {
   const [elapsed, setElapsed] = useState(0)
   const [genError, setGenError] = useState('')
   const [gallery, setGallery] = useState<{ total: number; items: Array<any> }>({ total: 0, items: [] })
+  const galleryRef = useRef(gallery) // 分页偏移取已加载行数（不进 pullGallery 依赖，避免自激重拉）
+  galleryRef.current = gallery
+  const [galleryMore, setGalleryMore] = useState(false)
   const [galleryLoaded, setGalleryLoaded] = useState(false)
   const [lightbox, setLightbox] = useState<{ source: 'results' | 'gallery'; index: number } | null>(null)
-  const [progress, setProgress] = useState({ percent: -1, node: '', status: '' })
+  const [progress, setProgress] = useState({ percent: -1, node: '', status: '', index: 0 })
   const [loras, setLoras] = useState<Array<string>>([])
-  const [engines, setEngines] = useState<Array<{ id: string; label: string; models: Array<{ id: string; label?: string }> }>>([])
+  const [engines, setEngines] = useState<Array<{ id: string; label: string; type?: string; models: Array<{ id: string; label?: string }> }>>([])
   const [switchingEngine, setSwitchingEngine] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [tplOpen, setTplOpen] = useState(false)
   const [customTemplates, setCustomTemplates] = useState<Array<Template & { id: string }>>(() => loadCustomTemplates())
   const genSeq = useRef(0)
@@ -635,8 +939,11 @@ function DreamPanel() {
     setFormState((prev) => {
       const next = { ...prev, ...patch }
       try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(next))
-      } catch { /* 存不下就不存（initImage 大体不落盘） */ }
+        // 参考图是 data URL（动辄几 MB），不进 localStorage——存到就溢出配额，
+        // 而且配额一溢出整份草稿都存不下（提示词也一起丢）
+        const { initImage: _omit, ...persist } = next
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(persist))
+      } catch { /* 存不下就不存 */ }
       return next
     })
   }, [])
@@ -651,20 +958,30 @@ function DreamPanel() {
     }
   }, [])
 
-  const pullGallery = useCallback(async () => {
+  // pullGallery 图库分页拉取（more=true 在已加载的后面追加）：一次只装一页，
+  // 之前写死取 120 张——第 121 张起在面板里永远看不见。
+  const pullGallery = useCallback(async (more = false) => {
+    if (more) setGalleryMore(true)
     try {
-      const v = await rpc('listGallery', { offset: 0, limit: 120 })
-      setGallery({ total: v.total || 0, items: v.items || [] })
+      const offset = more ? galleryRef.current.items.length : 0
+      const v = await rpc('listGallery', { offset, limit: GALLERY_PAGE })
+      const page = v.items || []
+      setGallery((prev) => ({
+        total: v.total || 0,
+        items: more ? [...prev.items, ...page.filter((x: any) => !prev.items.some((p: any) => p.id === x.id))] : page,
+      }))
       setGalleryLoaded(true)
       setError('')
     } catch (e: any) {
       setError(String(e?.message || e))
+    } finally {
+      if (more) setGalleryMore(false)
     }
   }, [])
 
   // ComfyUI 引擎时拉 LoRA 清单（object_info 枚举；切引擎/挂载各拉一次）
   useEffect(() => {
-    if (binding?.engine === 'comfyui') {
+    if (isComfyBinding(binding)) {
       rpc('listLoras').then((v) => setLoras(v.loras || [])).catch(() => setLoras([]))
     } else {
       setLoras([])
@@ -677,7 +994,9 @@ function DreamPanel() {
   }, [])
 
   // 引擎切换：经模型中心 setCapability 写链（能力单写点），成功后重拉绑定
-  //（模型目录/参数卡随绑定刷新）。model 置空让绑定回落引擎默认档。
+  //（模型目录/参数卡随绑定刷新）。换引擎后清掉上一家的模型档/LoRA——它们对新
+  // 引擎是无效值（提交即 400 或静默换档）；参考图只对 ComfyUI 图生图有意义，
+  // 一并清掉并把模式退回文生图。
   const onSwitchEngine = useCallback(async (engineId: string) => {
     if (switchingEngine || !engineId || engineId === binding?.engine) return
     setSwitchingEngine(true)
@@ -691,12 +1010,17 @@ function DreamPanel() {
       const result = await resp.json()
       if (!resp.ok || !result.ok) throw new Error((result.error && result.error.message) || `HTTP ${resp.status}`)
       await pullBinding()
+      const nextType = engines.find((engine) => engine.id === engineId)?.type
+      setForm({
+        model: '', loras: [], initImage: '',
+        ...(nextType === 'comfyui' ? {} : { mode: 'txt2img' as const }),
+      })
     } catch (e: any) {
       setError(`切换引擎失败：${String(e?.message || e)}`)
     } finally {
       setSwitchingEngine(false)
     }
-  }, [binding?.engine, switchingEngine, pullBinding])
+  }, [binding?.engine, switchingEngine, pullBinding, engines, setForm])
 
   useEffect(() => {
     void pullBinding()
@@ -712,17 +1036,59 @@ function DreamPanel() {
     return () => clearInterval(timer)
   }, [generating])
 
+  // 接续：面板重开/误关后回来时宿主侧作业可能还在跑（宿主是单作业位，再点
+  //「生成」只会撞「已有任务在进行中」）——挂载时问一次，在跑就接上进度。
+  const resumedAt = useRef(0) // 接续中的作业起始时刻（宿主 job.startedAt）；0=非接续
+  useEffect(() => {
+    let cancelled = false
+    rpc('getProgress').then((v: any) => {
+      if (cancelled || !v?.job?.active) return
+      resumedAt.current = Number(v.job.startedAt) || Date.now()
+      const percent = Number(v.job.percent)
+      setProgress({ percent: Number.isFinite(percent) ? percent : -1, node: v.job.node || '', status: v.job.status || '', index: Number(v.job.index) || 0 })
+      setGenerating(true)
+    }).catch(() => { /* 静默 */ })
+    return () => { cancelled = true }
+  }, [])
+
   // 生成进度轮询（宿主作业态；ComfyUI 链有真实百分比，OpenAI 链为阶段态）
   useEffect(() => {
     if (!generating) return
     let stop = false
+    let timer = 0
     const tick = () => {
       rpc('getProgress').then((v: any) => {
-        if (!stop && v.job) setProgress({ percent: Number(v.job.percent) || -1, node: v.job.node || '', status: v.job.status || '' })
+        if (stop || !v.job) return
+        // 接续的作业在宿主侧收场：把这一单的图从图库捞回结果区（原请求的回包
+        // 随面板关闭丢了），并结束「生成中」
+        if (resumedAt.current && v.job.active === false) {
+          stop = true
+          clearInterval(timer)
+          const since = resumedAt.current
+          resumedAt.current = 0
+          rpc('listGallery', { offset: 0, limit: 12 }).then((g: any) => {
+            const mine = (g.items || []).filter((x: any) => (Date.parse(x.createdAt) || 0) >= since - 1000)
+            setResults(mine)
+            if (!mine.length) setGenError(v.job.error || '接续的生成任务没有产出图片')
+            setGallery({ total: g.total || 0, items: g.items || [] })
+            setGalleryLoaded(true)
+          }).catch(() => { setGenError(v.job.error || '接续的生成任务已结束，请到图库查看') }).finally(() => setGenerating(false))
+          return
+        }
+        // 百分比只进不退（多张时按 index 分段：换张从零重计）；宿主回 -1
+        //（未知/阶段态）时不冲掉已报出的真实百分比
+        const percent = Number(v.job.percent)
+        const index = Number(v.job.index) || 0
+        setProgress((prev) => ({
+          percent: Number.isFinite(percent) && percent >= 0 ? (index === prev.index ? Math.max(prev.percent, percent) : percent) : index === prev.index ? prev.percent : -1,
+          index,
+          node: v.job.node || (index === prev.index ? prev.node : ''),
+          status: v.job.status || prev.status,
+        }))
       }).catch(() => { /* 静默 */ })
     }
     tick()
-    const timer = setInterval(tick, 1200)
+    timer = window.setInterval(tick, 1200)
     return () => {
       stop = true
       clearInterval(timer)
@@ -754,22 +1120,21 @@ function DreamPanel() {
     })
   }, [])
 
+  // 存自定义模板：读当前表单直接落盘（不在 setState 更新函数里做副作用——
+  // 更新函数可能被 React 重放，重放一次就多存一条同 id 模板）
   const onSaveCustomTemplate = useCallback((label: string, description: string) => {
-    setFormState((prev) => {
-      const t: Template & { id: string } = {
-        id: generateTemplateId(),
-        label,
-        description: description || undefined,
-        prompt: prev.prompt.trim(),
-        negative: prev.negative.trim() || undefined,
-        size: Object.entries(RATIO_SIZE).find(([, v]) => v === prev.size)?.[0],
-      }
-      const next = [...loadCustomTemplates(), t]
-      saveCustomTemplates(next)
-      setCustomTemplates(next)
-      return prev
-    })
-  }, [])
+    const t: Template & { id: string } = {
+      id: generateTemplateId(),
+      label,
+      description: description || undefined,
+      prompt: form.prompt.trim(),
+      negative: form.negative.trim() || undefined,
+      size: Object.entries(RATIO_SIZE).find(([, v]) => v === form.size)?.[0],
+    }
+    const next = [...customTemplates.filter((x) => x.id !== t.id), t]
+    saveCustomTemplates(next)
+    setCustomTemplates(next)
+  }, [form, customTemplates])
 
   const onDeleteCustomTemplate = useCallback((id: string) => {
     const next = loadCustomTemplates().filter((t) => t.id !== id)
@@ -783,8 +1148,8 @@ function DreamPanel() {
     setGenerating(true)
     setGenError('')
     setResults([])
-    setProgress({ percent: -1, node: '', status: '提交中…' })
-    const isComfy = binding?.engine === 'comfyui'
+    setProgress({ percent: -1, node: '', status: '提交中…', index: 0 })
+    const isComfy = isComfyBinding(binding)
     try {
       const v = await rpc('generate', {
         prompt: form.prompt,
@@ -803,6 +1168,7 @@ function DreamPanel() {
       })
       if (seq !== genSeq.current) return // 面板已重开/切换：丢弃迟到的结果
       setResults(v.assets || [])
+      if (v.warning) setGenError(v.warning) // 多张里部分失败：已出的图照常展示，失败原因并列提示
       if (v.binding) setBinding(v.binding)
       if (galleryLoaded) void pullGallery()
     } catch (e: any) {
@@ -810,7 +1176,7 @@ function DreamPanel() {
     } finally {
       if (seq === genSeq.current) {
         setGenerating(false)
-        setProgress({ percent: -1, node: '', status: '' })
+        setProgress({ percent: -1, node: '', status: '', index: 0 })
       }
     }
   }, [form, generating, binding, galleryLoaded, pullGallery])
@@ -826,41 +1192,113 @@ function DreamPanel() {
     }
   }, [])
 
+  // onReuse 复用参数：提示词/负向词总是带回；模型只在同引擎且目录里有这一档时
+  // 带回（换了引擎，别家的模型档是无效值）。ComfyUI 参数（模式/步数/种子/LoRA/
+  // 重绘幅度）读条目的 params；旧条目没有 params——图生图只能靠 size==='img2img'
+  // 认出来，其余参数留现值。参考图不落库，图生图复用后需重新选参考图。
   const onReuse = useCallback((item: any) => {
-    setForm({
+    const raw = item.params && typeof item.params === 'object' ? item.params : null
+    const sameEngine = !!binding && (item.engine || '') === binding.engine
+    const catalog = Array.isArray(binding?.models) ? binding.models : []
+    const model = sameEngine && item.model && (!catalog.length || catalog.some((m: any) => m.id === item.model)) ? item.model : ''
+    const isImg2Img = raw ? raw.mode === 'img2img' : item.size === 'img2img'
+    const patch: Partial<StudioForm> = {
       prompt: item.prompt || '',
       negative: item.negative || '',
-      size: item.size || '',
-      model: item.model && binding && item.model !== binding.model ? item.model : '',
-    })
+      size: raw && typeof raw.size === 'string' ? raw.size : isImg2Img ? '' : item.size || '',
+      model,
+    }
+    if (sameEngine && isComfyBinding(binding)) {
+      patch.mode = isImg2Img ? 'img2img' : 'txt2img'
+      if (raw) {
+        if (Number(raw.steps) > 0) patch.steps = String(raw.steps)
+        if (Number(raw.seed) > 0) patch.seed = String(raw.seed)
+        if (Array.isArray(raw.loras)) patch.loras = raw.loras.filter((x: unknown): x is string => typeof x === 'string')
+        if (typeof raw.denoise === 'number' && Number.isFinite(raw.denoise)) patch.denoise = String(Math.round(raw.denoise * 100))
+      }
+    }
+    setForm(patch)
     setTab('studio')
   }, [binding, setForm])
 
   const lightboxItems = lightbox ? (lightbox.source === 'results' ? results : gallery.items) : []
+  const activeEngine = engines.find((engine) => engine.id === binding?.engine)
+  const modelCount = activeEngine?.models?.length || binding?.models?.length || 0
+  const galleryCount = galleryLoaded ? String(gallery.total) : '—'
+  const sourceLabel = binding?.source === 'capability' ? '模型中心绑定' : binding?.source === 'fallback-engine' ? '自动兜底引擎' : '默认引擎'
+  const refreshCurrent = useCallback(async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      await (tab === 'studio' ? pullBinding() : pullGallery())
+    } finally {
+      setRefreshing(false)
+    }
+  }, [pullBinding, pullGallery, refreshing, tab])
 
   return (
     <div className="gdr-root">
       <style>{CSS_TEXT}</style>
-      <div className="gdr-head">
-        <div className="gdr-row" style={{ gap: h(10), alignItems: 'baseline' }}>
-          <span style={{ fontSize: 20, fontWeight: 650 }}>绘梦</span>
-          <span className="gdr-dim">Gaea V5 · 生成 · 图库</span>
+      <header className="gdr-hero">
+        <div className="gdr-identity">
+          <span className="gdr-brand-mark"><PanelIcon /></span>
+          <div>
+            <span className="gdr-kicker">CREATIVE STUDIO · V5.0.2</span>
+            <h1>绘梦</h1>
+            <p>把提示词、模型与参数收进同一张创作画布。</p>
+          </div>
         </div>
-        <div className="gdr-row" style={{ gap: h(6), alignItems: 'center' }}>
-          <StateDot state={binding ? 'done' : 'idle'} size={7} />
-          <span className="gdr-dim">{binding ? `${binding.engine} · ${binding.model || '未选模型'}` : '绑定读取中…'}</span>
+        <div className="gdr-summary" aria-label="绘梦概览">
+          <div className="gdr-summary-item">
+            <span>当前引擎</span>
+            <strong>{binding?.engine || '—'}</strong>
+            <em>{binding?.model || sourceLabel}</em>
+          </div>
+          <div className="gdr-summary-item">
+            <span>引擎模型</span>
+            <strong>{modelCount || '—'}</strong>
+            <em>{engines.length ? `${engines.length} 个生图引擎可用` : '正在读取目录'}</em>
+          </div>
+          <div className="gdr-summary-item">
+            <span>本机图库</span>
+            <strong>{galleryCount}</strong>
+            <em>{galleryLoaded ? '生成结果自动归档' : '进入图库后同步'}</em>
+          </div>
+        </div>
+      </header>
+      <div className="gdr-toolbar">
+        <div className="gdr-tabs-row">
+          <SegmentedTabs
+            items={[
+              { value: 'studio', id: 'gdr-tab-studio', panelId: 'gdr-panel-studio', label: '创作' },
+              { value: 'gallery', id: 'gdr-tab-gallery', panelId: 'gdr-panel-gallery', label: '图库' },
+            ]}
+            value={tab}
+            onChange={(id: string) => setTab(id)}
+            label="绘梦页签"
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            icon={<IconRefreshOutlineRegular size={12} className={refreshing ? 'gdr-spin' : undefined} />}
+            disabled={refreshing}
+            onClick={() => void refreshCurrent()}
+          >
+            刷新
+          </Button>
+        </div>
+        <div className="gdr-toolbar-meta">
+          <div>
+            <strong>{tab === 'studio' ? '创作工作台' : '本机图库'}</strong>
+            <span>{tab === 'studio' ? '引擎、提示词、参数与本次结果同屏完成。' : '浏览、搜索与复用已生成的画面。'}</span>
+          </div>
+          <span className={`gdr-live${error ? ' is-error' : ''}`}>
+            <StateDot state={error ? 'warning' : binding ? 'done' : 'idle'} size={6} />
+            {error ? '连接异常' : binding ? '已连接' : '读取中'}
+          </span>
         </div>
       </div>
-      <SegmentedTabs
-        items={[
-          { value: 'studio', id: 'gdr-tab-studio', panelId: 'gdr-panel-studio', label: '生成' },
-          { value: 'gallery', id: 'gdr-tab-gallery', panelId: 'gdr-panel-gallery', label: '图库' },
-        ]}
-        value={tab}
-        onChange={(id: string) => setTab(id)}
-        label="绘梦页签"
-      />
-      {error && <div className="gdr-danger" style={{ padding: `${h(4)} ${h(20)}` }}>{error}</div>}
+      {error && <div className="gdr-error" role="alert">{error}</div>}
       <div className="gdr-body">
         {tab === 'studio' ? (
           <StudioTab
@@ -882,7 +1320,7 @@ function DreamPanel() {
             onPickInitImage={onPickInitImage}
             onClearInitImage={onClearInitImage}
             onReloadLoras={() => {
-              if (binding?.engine === 'comfyui') rpc('listLoras').then((v) => setLoras(v.loras || [])).catch(() => setLoras([]))
+              if (isComfyBinding(binding)) rpc('listLoras').then((v) => setLoras(v.loras || [])).catch(() => setLoras([]))
             }}
             onOpenTemplates={() => setTplOpen(true)}
           />
@@ -890,7 +1328,8 @@ function DreamPanel() {
           <GalleryTab
             items={gallery.items}
             total={gallery.total}
-            onRefresh={() => void pullGallery()}
+            loadingMore={galleryMore}
+            onLoadMore={() => void pullGallery(true)}
             onOpen={(i) => setLightbox({ source: 'gallery', index: i })}
             onDelete={(item) => void onDelete(item)}
             onReuse={onReuse}
@@ -931,60 +1370,322 @@ function PanelIcon() {
 }
 
 const CSS_TEXT = `
-.gdr-root{height:100%;width:100%;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);box-sizing:border-box;overflow:hidden;}
-.gdr-head{display:flex;align-items:center;justify-content:space-between;padding:${h(20)} ${h(20)} ${h(10)};flex:none;}
-.gdr-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0 ${h(20)} ${h(20)};box-sizing:border-box;}
+.gdr-root{
+  --gdr-accent:var(--dsw-alias-state-business-primary,#4b7bff);
+  --gdr-accent-soft:color-mix(in srgb,var(--gdr-accent) 10%,transparent);
+  --gdr-line:var(--dsw-alias-border-l2);
+  --gdr-line-strong:var(--dsw-alias-border-l4,var(--dsw-alias-border-l2));
+  --gdr-panel:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,var(--dsw-alias-bg-base));
+  --gdr-panel-2:var(--dsw-alias-bg-layer-2);
+  --gdr-muted:var(--dsw-alias-label-tertiary);
+  --gdr-ok:var(--dsw-alias-state-success-primary,#2f9e6f);
+  --gdr-warn:var(--dsw-alias-state-warning-primary,#d18b24);
+  --gdr-danger:var(--dsw-alias-state-danger,#e5484d);
+  --gdr-mono:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);
+  height:100%;width:100%;min-height:0;display:flex;flex-direction:column;gap:${h(10)};
+  padding:${h(18)} ${h(20)} ${h(18)};box-sizing:border-box;overflow:hidden;
+  background:
+    radial-gradient(circle at 8% -12%,color-mix(in srgb,var(--gdr-accent) 9%,transparent),transparent 30%),
+    radial-gradient(circle at 100% 0,color-mix(in srgb,var(--gdr-warn) 4%,transparent),transparent 23%),
+    var(--dsw-alias-bg-base);
+  color:var(--dsw-alias-label-primary);font-size:12.5px;
+  container-type:inline-size;container-name:gaea-dream;
+}
+.gdr-root *,.gdr-root *::before,.gdr-root *::after{box-sizing:border-box;}
+.gdr-root button,.gdr-root input,.gdr-root select,.gdr-root textarea{font:inherit;}
+.gdr-root :is(button,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--gdr-accent);outline-offset:2px;}
+.gdr-root :is(.gdr-controls,.gdr-canvas,.gdr-gallerywrap,.gdr-tpl-nav-list,.gdr-tpl-grid,.gdr-lightbox-side){scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent) transparent;}
 .gdr-row{display:flex;}
-.gdr-grid2{display:grid;grid-template-columns:1fr 1fr;gap:${h(10)};}
-.gdr-field{display:flex;flex-direction:column;gap:${h(4)};font-size:12px;margin-top:${h(8)};}
-.gdr-dim{color:var(--dsw-alias-label-tertiary);font-size:12px;}
-.gdr-danger{color:var(--dsw-alias-state-danger, #e5484d);font-size:12px;}
-.gdr-select{height:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:0 ${h(8)};font-size:12px;}
-.gdr-input{font-size:12px;}
-.gdr-textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:96px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:${h(8)};font-size:12.5px;line-height:1.6;font-family:inherit;}
-.gdr-textarea:focus{outline:none;border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 55%, var(--dsw-alias-border-l2));}
-/* ComfyUI 链专属控件 */
-.gdr-mode{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);border-radius:7px;font-size:11.5px;padding:${h(4)} ${h(10)};cursor:pointer;}
-.gdr-mode.is-active{color:var(--dsw-alias-state-business-primary, #4b7bff);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 50%, var(--dsw-alias-border-l2));background:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 10%, transparent);}
-.gdr-file{font-size:11.5px;color:var(--dsw-alias-label-secondary);}
-.gdr-init-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);}
-.gdr-chips{display:flex;flex-wrap:wrap;gap:${h(5)};margin-top:${h(4)};}
-.gdr-lora{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);border-radius:7px;font-size:10.5px;padding:${h(3)} ${h(7)};cursor:pointer;}
-.gdr-lora.is-on{color:var(--dsw-alias-state-business-primary, #4b7bff);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 50%, var(--dsw-alias-border-l2));background:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 10%, transparent);}
-.gdr-progress{height:5px;border-radius:3px;overflow:hidden;background:var(--dsw-alias-bg-layer-2, var(--dsw-alias-border-l2));}
-.gdr-progress-fill{height:100%;border-radius:3px;background:var(--dsw-alias-state-business-primary, #4b7bff);transition:width .6s ease;}
-/* 模板库弹窗 */
-.gdr-tpl{width:min(860px, 94vw);max-height:88vh;display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:12;padding:${h(16)};box-sizing:border-box;}
-.gdr-tpl-list{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(8)};margin-top:${h(4)};}
-.gdr-tpl-card{border:1px solid var(--dsw-alias-border-l2);border-radius:10;background:var(--dsw-alias-bg-layer-2);padding:${h(9)} ${h(11)};box-sizing:border-box;}
-.gdr-tpl-prompt{margin-top:${h(3)};font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
-.gdr-tpl-save{flex:none;border-top:1px solid var(--dsw-alias-border-l2);margin-top:${h(10)};padding-top:${h(10)};}
-/* 生成工作台：左控制台 / 右画布 */
-.gdr-studio{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:340px minmax(0,1fr);gap:${h(14)};}
-.gdr-controls{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(10)};}
-.gdr-canvas{min-height:0;overflow-y:auto;border:1px solid var(--dsw-alias-border-l2);border-radius:10;background:var(--dsw-alias-bg-layer-1);padding:${h(12)};box-sizing:border-box;}
-.gdr-empty{height:100%;min-height:180px;display:flex;align-items:center;justify-content:center;gap:${h(8)};color:var(--dsw-alias-label-tertiary);font-size:13px;text-align:center;}
+.gdr-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:${h(9)};}
+.gdr-field{min-width:0;display:flex;flex-direction:column;gap:${h(4)};font-size:11.5px;margin-top:${h(8)};}
+.gdr-dim{color:var(--gdr-muted);font-size:10.5px;line-height:1.45;}
+.gdr-danger{color:var(--gdr-danger);font-size:10.5px;line-height:1.5;}
+.gdr-kicker{display:block;color:var(--gdr-accent);font-family:var(--gdr-mono);font-size:8px;letter-spacing:.09em;line-height:1.25;}
+.gdr-hero{flex:none;display:flex;align-items:flex-end;justify-content:space-between;gap:${h(24)};padding:${h(4)} ${h(2)} ${h(14)};border-bottom:.5px solid var(--gdr-line);}
+.gdr-identity{min-width:0;display:flex;align-items:center;gap:${h(12)};}
+.gdr-brand-mark{width:42px;height:42px;flex:none;display:grid;place-items:center;border:.5px solid color-mix(in srgb,var(--gdr-accent) 34%,var(--gdr-line));border-radius:11px;background:var(--gdr-accent-soft);color:var(--gdr-accent);box-shadow:inset 0 1px 0 color-mix(in srgb,white 18%,transparent);}
+.gdr-identity h1{margin:${h(3)} 0 ${h(1)};font-size:23px;line-height:1.08;letter-spacing:-.035em;}
+.gdr-identity p{margin:0;color:var(--dsw-alias-label-secondary);font-size:10.5px;}
+.gdr-summary{display:grid;grid-template-columns:repeat(3,minmax(108px,1fr));gap:${h(7)};min-width:${h(356)};}
+.gdr-summary-item{min-width:0;padding:${h(9)} ${h(11)};border:.5px solid var(--gdr-line);border-radius:10px;background:var(--gdr-panel);}
+.gdr-summary-item:nth-child(1){background:linear-gradient(135deg,color-mix(in srgb,var(--gdr-accent) 7%,var(--gdr-panel)),var(--gdr-panel));}
+.gdr-summary-item:nth-child(2){background:linear-gradient(135deg,color-mix(in srgb,var(--gdr-ok) 6%,var(--gdr-panel)),var(--gdr-panel));}
+.gdr-summary-item:nth-child(3){background:linear-gradient(135deg,color-mix(in srgb,var(--gdr-warn) 6%,var(--gdr-panel)),var(--gdr-panel));}
+.gdr-summary-item span{display:block;color:var(--gdr-muted);font-size:8.5px;}
+.gdr-summary-item strong{display:block;max-width:100%;margin-top:${h(3)};overflow:hidden;font-family:var(--gdr-mono);font-size:15px;line-height:1.15;font-variant-numeric:tabular-nums;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-summary-item:nth-child(1) strong{color:var(--gdr-accent);font-size:12px;}
+.gdr-summary-item em{display:block;margin-top:${h(3)};overflow:hidden;color:var(--gdr-muted);font-size:8px;font-style:normal;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-toolbar{flex:none;display:flex;flex-direction:column;gap:${h(5)};padding:${h(1)} 0 ${h(2)};}
+.gdr-tabs-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:${h(8)};}
+.gdr-tabs-row [role="tablist"]{min-width:0;}
+.gdr-toolbar-meta{display:flex;align-items:center;justify-content:space-between;gap:${h(10)};padding:${h(1)} ${h(2)} 0;}
+.gdr-toolbar-meta>div{min-width:0;display:flex;align-items:baseline;gap:${h(8)};}
+.gdr-toolbar-meta strong{font-size:10.5px;}
+.gdr-toolbar-meta span{color:var(--gdr-muted);font-size:9px;}
+.gdr-live{display:inline-flex;align-items:center;gap:${h(4)};padding:${h(3)} ${h(7)};border:.5px solid var(--gdr-line);border-radius:99px;background:var(--gdr-panel);white-space:nowrap;font-size:8.5px;}
+.gdr-live:not(.is-error){color:var(--gdr-ok);}
+.gdr-live.is-error{color:var(--gdr-danger);}
+.gdr-error{flex:none;display:flex;align-items:center;min-height:30px;padding:${h(6)} ${h(9)};border:.5px solid color-mix(in srgb,var(--gdr-danger) 36%,var(--gdr-line));border-radius:8px;background:color-mix(in srgb,var(--gdr-danger) 7%,var(--gdr-panel));color:var(--gdr-danger);font-size:10px;line-height:1.45;}
+.gdr-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
+.gdr-select{width:100%;height:32px;min-width:0;border:.5px solid var(--gdr-line-strong);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:0 ${h(8)};font-size:10.5px;}
+.gdr-select:hover{border-color:color-mix(in srgb,var(--gdr-accent) 25%,var(--gdr-line-strong));}
+.gdr-input{min-width:0;font-size:10.5px;}
+.gdr-textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:132px;border:.5px solid var(--gdr-line-strong);border-radius:9px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:${h(9)} ${h(10)};font-size:11.5px;line-height:1.65;font-family:inherit;}
+.gdr-textarea::placeholder{color:var(--gdr-muted);}
+.gdr-textarea:focus{outline:none;border-color:color-mix(in srgb,var(--gdr-accent) 55%,var(--gdr-line-strong));box-shadow:0 0 0 3px color-mix(in srgb,var(--gdr-accent) 9%,transparent);}
+.gdr-mini{flex:none;border:.5px solid var(--gdr-line);border-radius:6px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font-size:9.5px;padding:${h(2)} ${h(6)};cursor:pointer;}
+.gdr-mini:hover{color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--gdr-accent) 7%,var(--dsw-alias-bg-base));border-color:color-mix(in srgb,var(--gdr-accent) 24%,var(--gdr-line));}
+.gdr-mini-danger:hover{color:var(--gdr-danger);border-color:color-mix(in srgb,var(--gdr-danger) 45%,var(--gdr-line));background:color-mix(in srgb,var(--gdr-danger) 7%,var(--dsw-alias-bg-base));}
+.gdr-text-button{border:0;background:transparent;color:var(--gdr-accent);font-size:10px;cursor:pointer;padding:${h(4)} ${h(6)};}
+.gdr-text-button:hover{text-decoration:underline;}
+
+/* 创作工作台 */
+.gdr-studio{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(320px,380px) minmax(0,1fr);gap:${h(12)};}
+.gdr-controls{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(9)};padding-right:${h(2)};}
+.gdr-card{min-width:0;padding:${h(12)};border:.5px solid var(--gdr-line);border-radius:12px;background:var(--gdr-panel);transition:border-color 160ms ease,background-color 160ms ease;}
+.gdr-card:hover{border-color:color-mix(in srgb,var(--gdr-accent) 18%,var(--gdr-line));}
+.gdr-engine-card{background:linear-gradient(145deg,color-mix(in srgb,var(--gdr-accent) 6%,var(--gdr-panel)),var(--gdr-panel) 54%);}
+.gdr-prompt-card{background:linear-gradient(155deg,var(--gdr-panel),color-mix(in srgb,var(--gdr-warn) 3%,var(--gdr-panel)));}
+.gdr-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:${h(8)};}
+.gdr-card-head>div{min-width:0;}
+.gdr-card-head strong{display:block;margin-top:${h(2)};font-size:11.5px;line-height:1.25;}
+.gdr-template-button{flex:none;border:.5px solid color-mix(in srgb,var(--gdr-accent) 30%,var(--gdr-line));border-radius:7px;background:var(--gdr-accent-soft);color:var(--gdr-accent);font-size:9.5px;padding:${h(4)} ${h(8)};cursor:pointer;}
+.gdr-template-button:hover{background:color-mix(in srgb,var(--gdr-accent) 15%,transparent);}
+.gdr-prompt-foot{display:flex;align-items:center;justify-content:space-between;gap:${h(8)};margin-top:${h(4)};color:var(--gdr-muted);font-size:8.5px;}
+.gdr-subhead{display:flex;align-items:center;justify-content:space-between;margin-top:${h(11)};padding-top:${h(9)};border-top:.5px solid var(--gdr-line);color:var(--dsw-alias-label-secondary);font-size:9.5px;}
+.gdr-subhead span:last-child{color:var(--gdr-muted);font-family:var(--gdr-mono);font-size:8px;}
+.gdr-mode-row{display:flex;align-items:center;gap:${h(8)};margin-top:${h(9)};}
+.gdr-mode-row>.gdr-dim{flex:none;}
+.gdr-advanced{margin-top:${h(9)};border:.5px solid var(--gdr-line);border-radius:9px;background:var(--dsw-alias-bg-base);}
+.gdr-advanced>summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:${h(7)};padding:${h(7)} ${h(8)};list-style:none;cursor:pointer;user-select:none;}
+.gdr-advanced>summary::-webkit-details-marker{display:none;}
+.gdr-advanced>summary:focus-visible{outline:2px solid var(--gdr-accent);outline-offset:2px;}
+.gdr-advanced-title{color:var(--dsw-alias-label-secondary);font-size:9.5px;font-weight:600;white-space:nowrap;}
+.gdr-advanced-meta{min-width:0;overflow:hidden;color:var(--gdr-muted);font-size:8px;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-advanced-chevron{width:6px;height:6px;margin:0 ${h(2)} ${h(2)} 0;border-right:1px solid var(--gdr-muted);border-bottom:1px solid var(--gdr-muted);transform:rotate(45deg);transition:transform 160ms ease;}
+.gdr-advanced[open]>summary{border-bottom:.5px solid var(--gdr-line);}
+.gdr-advanced[open] .gdr-advanced-chevron{margin-bottom:${h(-2)};transform:rotate(225deg);}
+.gdr-advanced-body{padding:0 ${h(8)} ${h(7)};background:color-mix(in srgb,var(--gdr-panel) 48%,transparent);}
+.gdr-multiselect{position:relative;margin-top:${h(4)};}
+.gdr-multiselect-trigger{width:100%;min-height:38px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:${h(8)};padding:${h(6)} ${h(9)};border:.5px solid var(--gdr-line-strong);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);text-align:left;cursor:pointer;}
+.gdr-multiselect-trigger:hover:not(:disabled){border-color:color-mix(in srgb,var(--gdr-accent) 38%,var(--gdr-line-strong));background:color-mix(in srgb,var(--gdr-accent) 3%,var(--dsw-alias-bg-base));}
+.gdr-multiselect-trigger:disabled{cursor:default;opacity:.58;}
+.gdr-multiselect-copy{min-width:0;display:flex;flex-direction:column;gap:${h(1)};}
+.gdr-multiselect-copy strong{min-width:0;overflow:hidden;font-size:10.5px;font-weight:600;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-multiselect-copy small{overflow:hidden;color:var(--gdr-muted);font-size:8px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-multiselect-chevron{width:7px;height:7px;margin:0 ${h(2)} ${h(2)} 0;border-right:1px solid var(--gdr-muted);border-bottom:1px solid var(--gdr-muted);transform:rotate(45deg);transition:transform 160ms ease;}
+.gdr-multiselect.is-open .gdr-multiselect-chevron{transform:rotate(225deg);margin-bottom:${h(-2)};}
+.gdr-multiselect-panel{position:absolute;top:calc(100% + ${h(5)});left:0;right:0;z-index:40;display:flex;flex-direction:column;max-height:272px;overflow:hidden;border:.5px solid var(--gdr-line-strong);border-radius:9px;background:var(--gdr-panel);box-shadow:0 16px 42px color-mix(in srgb,#000 22%,transparent);}
+.gdr-multiselect.is-up .gdr-multiselect-panel{top:auto;bottom:calc(100% + ${h(5)});}
+.gdr-multiselect-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:${h(8)};padding:${h(7)} ${h(9)};border-bottom:.5px solid var(--gdr-line);background:color-mix(in srgb,var(--gdr-accent) 5%,var(--gdr-panel));color:var(--gdr-muted);font-size:8.5px;}
+.gdr-multiselect-head button{border:0;background:transparent;color:var(--gdr-accent);font-size:8.5px;cursor:pointer;padding:${h(1)} ${h(2)};}
+.gdr-multiselect-head button:disabled{color:var(--gdr-muted);cursor:default;opacity:.55;}
+.gdr-multiselect-list{min-height:0;overflow-y:auto;padding:${h(4)};scrollbar-width:thin;}
+.gdr-lora-option{width:100%;min-width:0;align-items:flex-start;gap:${h(6)};padding:${h(6)} ${h(7)};border-radius:6px;color:var(--dsw-alias-label-secondary);font-size:10px;line-height:1.4;cursor:pointer;}
+.gdr-lora-option:hover{background:color-mix(in srgb,var(--gdr-accent) 7%,transparent);color:var(--dsw-alias-label-primary);}
+.gdr-lora-option>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-mode{border:.5px solid var(--gdr-line);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);border-radius:7px;font-size:10px;padding:${h(4)} ${h(10)};cursor:pointer;}
+.gdr-mode:hover{border-color:color-mix(in srgb,var(--gdr-accent) 24%,var(--gdr-line));}
+.gdr-mode.is-active{color:var(--gdr-accent);border-color:color-mix(in srgb,var(--gdr-accent) 50%,var(--gdr-line));background:var(--gdr-accent-soft);}
+.gdr-file{font-size:10px;color:var(--dsw-alias-label-secondary);}
+.gdr-init-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;border:.5px solid var(--gdr-line);}
+.gdr-progress{height:5px;border-radius:3px;overflow:hidden;background:var(--gdr-panel-2);}
+.gdr-progress-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--gdr-accent),color-mix(in srgb,var(--gdr-accent) 62%,var(--gdr-ok)));transition:width .6s ease;}
+.gdr-generate-row{display:flex;flex-direction:column;gap:${h(5)};margin-top:${h(11)};}
+.gdr-generate-row>button{width:100%;}
+.gdr-canvas{min-height:0;overflow-y:auto;border:.5px solid var(--gdr-line);border-radius:12px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 90%,var(--dsw-alias-bg-base));}
+.gdr-canvas-head{position:sticky;top:0;z-index:8;display:flex;align-items:center;justify-content:space-between;gap:${h(10)};padding:${h(10)} ${h(13)};border-bottom:.5px solid var(--gdr-line);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 92%,transparent);backdrop-filter:blur(8px);}
+.gdr-canvas-head>div{min-width:0;}
+.gdr-canvas-head strong{display:block;margin-top:${h(2)};font-size:11.5px;}
+.gdr-count{display:inline-flex;align-items:center;min-height:22px;padding:0 ${h(7)};border-radius:99px;background:var(--gdr-accent-soft);color:var(--gdr-accent);font-family:var(--gdr-mono);font-size:8.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.gdr-empty{flex:1 1 auto;min-height:238px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${h(7)};padding:${h(26)};color:var(--gdr-muted);text-align:center;}
+.gdr-empty-art{width:52px;height:52px;display:grid;place-items:center;border:.5px solid color-mix(in srgb,var(--gdr-accent) 25%,var(--gdr-line));border-radius:15px;background:var(--gdr-accent-soft);color:var(--gdr-accent);}
+.gdr-empty strong{font-size:12.5px;color:var(--dsw-alias-label-primary);}
+.gdr-empty p{max-width:420px;margin:0;color:var(--gdr-muted);font-size:10px;line-height:1.65;}
+.gdr-empty>span:last-child{font-size:9px;}
+.gdr-empty.is-generating{background:radial-gradient(circle at 50% 35%,var(--gdr-accent-soft),transparent 42%);}
+.gdr-progress.is-stage{width:min(300px,72%);margin-top:${h(2)};}
+.gdr-result-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));align-items:start;gap:${h(9)};padding:${h(12)};}
+.gdr-card:not(.gdr-engine-card):not(.gdr-prompt-card){padding:0;overflow:hidden;background:var(--gdr-panel-2);}
+.gdr-card-open{position:relative;display:block;width:100%;aspect-ratio:1/1;border:0;padding:0;overflow:hidden;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,var(--gdr-panel-2));cursor:zoom-in;}
+.gdr-card-img{display:block;width:100%;height:100%;object-fit:cover;transition:transform 240ms ease,filter 240ms ease;}
+.gdr-card-view{position:absolute;right:${h(8)};bottom:${h(8)};opacity:0;transform:translateY(4px);padding:${h(4)} ${h(7)};border-radius:6px;background:color-mix(in srgb,#000 62%,transparent);color:#fff;font-size:8.5px;transition:opacity 160ms ease,transform 160ms ease;}
+.gdr-card:hover .gdr-card-img{transform:scale(1.018);filter:saturate(1.04);}
+.gdr-card:hover .gdr-card-view,.gdr-card-open:focus-visible .gdr-card-view{opacity:1;transform:translateY(0);}
+.gdr-card-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:${h(6)};padding:${h(7)} ${h(8)} ${h(7)} ${h(9)};border-top:.5px solid var(--gdr-line);}
+.gdr-card-copy{min-width:0;display:flex;flex-direction:column;gap:${h(2)};}
+.gdr-card-title{min-width:0;overflow:hidden;color:var(--dsw-alias-label-secondary);font-size:9.5px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-card-meta{overflow:hidden;color:var(--gdr-muted);font-family:var(--gdr-mono);font-size:7.5px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-card-actions{display:flex;align-items:center;gap:${h(3)};}
+.gdr-icon-button{width:24px;height:24px;flex:none;display:grid;place-items:center;border:.5px solid transparent;border-radius:6px;background:transparent;color:var(--gdr-muted);cursor:pointer;}
+.gdr-icon-button:hover{color:var(--dsw-alias-label-primary);border-color:var(--gdr-line);background:var(--dsw-alias-bg-base);}
+.gdr-icon-button.is-danger:hover{color:var(--gdr-danger);border-color:color-mix(in srgb,var(--gdr-danger) 35%,var(--gdr-line));background:color-mix(in srgb,var(--gdr-danger) 7%,var(--dsw-alias-bg-base));}
+
 /* 图库 */
-.gdr-gallerywrap{flex:1 1 auto;min-height:0;overflow-y:auto;}
-.gdr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:${h(10)};align-content:start;}
-.gdr-card{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l2);border-radius:10;overflow:hidden;background:var(--dsw-alias-bg-layer-2);}
-.gdr-card-img{width:100%;aspect-ratio:1;object-fit:cover;cursor:zoom-in;display:block;background:color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);}
-.gdr-card-bar{display:flex;align-items:center;justify-content:space-between;gap:${h(4)};padding:${h(5)} ${h(7)};}
-.gdr-card-title{font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;}
-.gdr-mini{flex:none;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);border-radius:6px;font-size:10.5px;padding:${h(2)} ${h(6)};cursor:pointer;}
-.gdr-mini:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover, color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent));}
-.gdr-mini-danger:hover{color:var(--dsw-alias-state-danger, #e5484d);border-color:color-mix(in srgb, var(--dsw-alias-state-danger, #e5484d) 45%, var(--dsw-alias-border-l2));}
+.gdr-gallerywrap{flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:${h(2)};}
+.gdr-gallery-tools{position:sticky;top:0;z-index:9;display:grid;grid-template-columns:minmax(220px,1fr) 178px auto;align-items:center;gap:${h(7)};padding:${h(9)} 0;background:color-mix(in srgb,var(--dsw-alias-bg-base) 90%,transparent);backdrop-filter:blur(9px);}
+.gdr-searchbox{min-width:0;height:34px;display:flex;align-items:center;gap:${h(6)};padding:0 ${h(9)};border:.5px solid var(--gdr-line-strong);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--gdr-muted);}
+.gdr-searchbox:focus-within{border-color:color-mix(in srgb,var(--gdr-accent) 50%,var(--gdr-line-strong));box-shadow:0 0 0 3px color-mix(in srgb,var(--gdr-accent) 8%,transparent);}
+.gdr-searchbox input{min-width:0;flex:1;height:100%;border:0;outline:0;background:transparent;color:var(--dsw-alias-label-primary);font-size:10px;}
+.gdr-searchbox input::placeholder{color:var(--gdr-muted);}
+.gdr-searchbox button{flex:none;border:0;background:transparent;color:var(--gdr-accent);font-size:8.5px;cursor:pointer;padding:${h(2)};}
+.gdr-engine-filter{min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:${h(6)};}
+.gdr-engine-filter>span{color:var(--gdr-muted);font-size:8.5px;}
+.gdr-engine-filter .gdr-select{height:34px;}
+.gdr-filter-count{min-width:44px;color:var(--gdr-muted);font-family:var(--gdr-mono);font-size:8.5px;text-align:right;font-variant-numeric:tabular-nums;}
+.gdr-gallery-more{grid-column:1/-1;display:flex;justify-content:center;padding:${h(12)} 0;}
+.gdr-gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));align-items:start;gap:${h(9)};padding-bottom:${h(4)};}
+.gdr-gallery-empty{min-height:300px;margin-top:${h(8)};border:.5px dashed var(--gdr-line);border-radius:12px;background:color-mix(in srgb,var(--gdr-panel) 58%,transparent);}
+
+/* 模板库 */
+.gdr-tpl{width:min(1180px,96vw);height:min(840px,92vh);display:flex;flex-direction:column;gap:${h(10)};padding:${h(16)};border:.5px solid var(--gdr-line-strong);border-radius:14px;background:var(--gdr-panel);box-shadow:0 24px 80px color-mix(in srgb,#000 35%,transparent);}
+.gdr-modal-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:${h(14)};}
+.gdr-modal-title{min-width:0;display:flex;align-items:center;gap:${h(10)};}
+.gdr-modal-title>div{min-width:0;}
+.gdr-tpl-mark{width:40px;height:40px;flex:none;display:grid;place-items:center;border:.5px solid color-mix(in srgb,var(--gdr-accent) 30%,var(--gdr-line));border-radius:10px;background:var(--gdr-accent-soft);color:var(--gdr-accent);}
+.gdr-modal-head strong{display:block;margin-top:${h(2)};font-size:16px;line-height:1.15;}
+.gdr-modal-head p{margin:${h(3)} 0 0;color:var(--gdr-muted);font-size:9px;}
+.gdr-modal-actions{display:flex;align-items:center;gap:${h(7)};flex:none;}
+.gdr-tpl-total{padding:${h(3)} ${h(7)};border:.5px solid var(--gdr-line);border-radius:99px;background:var(--dsw-alias-bg-base);color:var(--gdr-muted);font-family:var(--gdr-mono);font-size:8.5px;white-space:nowrap;}
+.gdr-tpl-shell{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:210px minmax(0,1fr);gap:${h(9)};}
+.gdr-tpl-nav{min-height:0;display:flex;flex-direction:column;overflow:hidden;border:.5px solid var(--gdr-line);border-radius:10px;background:var(--dsw-alias-bg-base);}
+.gdr-tpl-nav-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:${h(8)};padding:${h(9)} ${h(10)};border-bottom:.5px solid var(--gdr-line);color:var(--gdr-muted);font-size:8.5px;}
+.gdr-tpl-nav-head strong{color:var(--dsw-alias-label-secondary);font-size:9.5px;}
+.gdr-tpl-nav-list{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(2)};padding:${h(5)};scrollbar-width:thin;}
+.gdr-tpl-nav-item{width:100%;min-height:30px;display:flex;align-items:center;justify-content:space-between;gap:${h(8)};padding:0 ${h(8)};border:.5px solid transparent;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:9.5px;text-align:left;cursor:pointer;}
+.gdr-tpl-nav-item:hover{background:color-mix(in srgb,var(--gdr-accent) 5%,transparent);color:var(--dsw-alias-label-primary);}
+.gdr-tpl-nav-item.is-active{border-color:color-mix(in srgb,var(--gdr-accent) 24%,var(--gdr-line));background:var(--gdr-accent-soft);color:var(--gdr-accent);}
+.gdr-tpl-nav-item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-nav-item small{flex:none;color:var(--gdr-muted);font-family:var(--gdr-mono);font-size:7.5px;font-variant-numeric:tabular-nums;}
+.gdr-tpl-nav-item.is-active small{color:var(--gdr-accent);}
+.gdr-tpl-main{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:.5px solid var(--gdr-line);border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 84%,var(--dsw-alias-bg-base));}
+.gdr-tpl-main-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:${h(12)};padding:${h(9)} ${h(11)};border-bottom:.5px solid var(--gdr-line);background:linear-gradient(110deg,var(--gdr-accent-soft),transparent);}
+.gdr-tpl-main-head>div{min-width:0;display:flex;flex-direction:column;gap:${h(2)};}
+.gdr-tpl-main-head strong{font-size:11.5px;}
+.gdr-tpl-main-head span{color:var(--gdr-muted);font-size:8.5px;}
+.gdr-tpl-search{width:min(390px,52%);height:32px;}
+.gdr-tpl-grid{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:${h(8)};padding:${h(9)};scrollbar-width:thin;}
+.gdr-tpl-card{min-width:0;display:flex;flex-direction:column;gap:${h(6)};padding:${h(9)} ${h(10)};border:.5px solid var(--gdr-line);border-radius:9px;background:var(--dsw-alias-bg-base);transition:border-color 160ms ease,background-color 160ms ease,transform 160ms ease;}
+.gdr-tpl-card:hover{border-color:color-mix(in srgb,var(--gdr-accent) 24%,var(--gdr-line));background:color-mix(in srgb,var(--gdr-accent) 3%,var(--dsw-alias-bg-base));}
+.gdr-tpl-card.is-custom{border-color:color-mix(in srgb,var(--gdr-warn) 24%,var(--gdr-line));background:color-mix(in srgb,var(--gdr-warn) 3%,var(--dsw-alias-bg-base));}
+.gdr-tpl-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:${h(7)};}
+.gdr-tpl-card-title{min-width:0;display:flex;align-items:center;gap:${h(7)};}
+.gdr-tpl-card-title>div{min-width:0;display:flex;flex-direction:column;gap:${h(2)};}
+.gdr-tpl-icon{width:26px;height:26px;flex:none;display:grid;place-items:center;border:.5px solid var(--gdr-line);border-radius:7px;background:var(--gdr-panel-2);font-size:13px;}
+.gdr-tpl-card-title strong{overflow:hidden;font-size:10.5px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-card-title span{overflow:hidden;color:var(--gdr-muted);font-size:8px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-size{flex:none;padding:${h(2)} ${h(5)};border-radius:5px;background:var(--gdr-accent-soft);color:var(--gdr-accent);font-family:var(--gdr-mono);font-size:7.5px;}
+.gdr-tpl-desc{min-height:${h(26)};margin:0;color:var(--dsw-alias-label-secondary);font-size:9px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.gdr-tpl-prompt{padding:${h(6)} ${h(7)};border-radius:7px;background:var(--gdr-panel-2);color:var(--dsw-alias-label-secondary);font-size:9px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.gdr-tpl-negative{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:${h(5)};color:var(--gdr-muted);font-size:8px;}
+.gdr-tpl-negative span{color:var(--gdr-danger);font-family:var(--gdr-mono);font-size:7px;}
+.gdr-tpl-negative em{min-width:0;overflow:hidden;font-style:normal;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-card-foot{display:flex;align-items:center;justify-content:space-between;gap:${h(8)};margin-top:auto;padding-top:${h(2)};}
+.gdr-tpl-tags{min-width:0;display:flex;align-items:center;gap:${h(3)};overflow:hidden;}
+.gdr-tpl-tags small{max-width:84px;overflow:hidden;padding:${h(1)} ${h(4)};border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);color:var(--gdr-muted);font-size:7px;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-card-actions{flex:none;display:flex;align-items:center;gap:${h(4)};}
+.gdr-tpl-apply{height:25px;padding:0 ${h(8)};border:.5px solid color-mix(in srgb,var(--gdr-accent) 38%,var(--gdr-line));border-radius:6px;background:var(--gdr-accent-soft);color:var(--gdr-accent);font-size:8.5px;cursor:pointer;}
+.gdr-tpl-apply:hover{background:color-mix(in srgb,var(--gdr-accent) 15%,transparent);}
+.gdr-tpl-empty{grid-column:1/-1;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${h(6)};padding:${h(24)};border:.5px dashed var(--gdr-line);border-radius:10px;text-align:center;}
+.gdr-tpl-empty>span{width:44px;height:44px;display:grid;place-items:center;border:.5px solid var(--gdr-line);border-radius:12px;background:var(--gdr-panel-2);color:var(--gdr-muted);}
+.gdr-tpl-empty strong{font-size:11px;}
+.gdr-tpl-empty p{max-width:320px;margin:0;color:var(--gdr-muted);font-size:9px;line-height:1.5;}
+.gdr-tpl-save{flex:none;display:grid;grid-template-columns:minmax(190px,250px) minmax(0,1fr);align-items:center;gap:${h(12)};padding-top:${h(9)};border-top:.5px solid var(--gdr-line);}
+.gdr-tpl-save-copy{min-width:0;display:flex;flex-direction:column;gap:${h(1)};}
+.gdr-tpl-save-copy strong{font-size:9.5px;line-height:1.35;}
+.gdr-tpl-save-copy>span:last-child{overflow:hidden;color:var(--gdr-muted);font-size:8px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-tpl-save-row{display:grid;grid-template-columns:150px minmax(0,1fr) auto;align-items:center;gap:${h(6)};}
+
 /* 灯箱 */
-.gdr-lightbox{position:fixed;inset:0;z-index:1000;background:color-mix(in srgb, var(--dsw-alias-bg-base, #111) 86%, transparent);display:flex;align-items:center;justify-content:center;padding:${h(24)};box-sizing:border-box;}
-.gdr-lightbox-inner{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:${h(14)};max-width:min(1280px, 94vw);max-height:92vh;width:100%;}
-.gdr-lightbox-img{min-height:0;display:flex;align-items:center;justify-content:center;}
-.gdr-lightbox-img img{max-width:100%;max-height:92vh;object-fit:contain;border-radius:10;background:var(--dsw-alias-bg-layer-1);}
-.gdr-lightbox-side{display:flex;flex-direction:column;gap:${h(10)};background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:10;padding:${h(14)};min-height:0;overflow-y:auto;box-sizing:border-box;}
-.gdr-meta{display:flex;flex-direction:column;gap:${h(3)};}
-.gdr-meta-text{font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary);word-break:break-word;}
-@media (max-width:900px){
-  .gdr-studio{grid-template-columns:1fr;grid-template-rows:auto minmax(240px,1fr);}
+.gdr-lightbox{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:${h(22)};background:color-mix(in srgb,var(--dsw-alias-bg-base,#111) 88%,transparent);backdrop-filter:blur(7px);}
+.gdr-lightbox-inner{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:${h(12)};width:100%;max-width:min(1320px,95vw);max-height:92vh;}
+.gdr-lightbox-img{min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:12px;background:color-mix(in srgb,#000 28%,var(--gdr-panel));}
+.gdr-lightbox-img img{display:block;max-width:100%;max-height:92vh;object-fit:contain;border-radius:10px;}
+.gdr-lightbox-side{display:flex;flex-direction:column;gap:${h(10)};min-height:0;overflow-y:auto;padding:${h(14)};border:.5px solid var(--gdr-line);border-radius:12px;background:var(--gdr-panel);}
+.gdr-meta{display:flex;flex-direction:column;gap:${h(3)};padding:${h(10)};border:.5px solid var(--gdr-line);border-radius:9px;background:var(--gdr-panel-2);}
+.gdr-meta-text{font-size:10.5px;line-height:1.6;color:var(--dsw-alias-label-secondary);word-break:break-word;}
+.gdr-lightbox-side .gdr-row{gap:${h(6)};flex-wrap:wrap;}
+.gdr-lightbox-side .gdr-row:last-child{margin-top:auto;flex-wrap:nowrap;}
+.gdr-spin{animation:gdr-spin .9s linear infinite;}
+@keyframes gdr-spin{to{transform:rotate(360deg);}}
+.gdr-root :is(button,.gdr-card,.gdr-summary-item,.gdr-tpl-card,.gdr-tpl-nav-item,.gdr-mode){transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease,opacity 160ms ease,transform 160ms ease;}
+.gdr-root button:active:not(:disabled){transform:translateY(1px);}
+
+@container gaea-dream (max-width:1040px){
+  .gdr-hero{align-items:flex-start;flex-direction:column;gap:${h(10)};}
+  .gdr-summary{width:100%;min-width:0;}
+  .gdr-studio{grid-template-columns:minmax(300px,350px) minmax(0,1fr);}
+}
+@container gaea-dream (max-width:860px){
+  .gdr-root{padding:${h(14)} ${h(14)} ${h(16)};}
+  .gdr-studio{grid-template-columns:1fr;grid-template-rows:minmax(0,.92fr) minmax(0,1.08fr);}
+  .gdr-result-grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));}
   .gdr-lightbox-inner{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;}
+  .gdr-lightbox-img img{max-height:56vh;}
+  .gdr-lightbox-side{max-height:30vh;}
+  .gdr-tpl{width:96vw;height:min(820px,92vh);}
+  .gdr-tpl-shell{grid-template-columns:180px minmax(0,1fr);}
+}
+@container gaea-dream (max-width:680px){
+  .gdr-root{gap:${h(8)};padding:${h(12)} ${h(12)} ${h(14)};}
+  .gdr-brand-mark{width:38px;height:38px;border-radius:9px;}
+  .gdr-identity h1{font-size:21px;}
+  .gdr-summary{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .gdr-summary-item{padding:${h(8)};}
+  .gdr-summary-item strong{font-size:13px;}
+  .gdr-summary-item:nth-child(1) strong{font-size:10.5px;}
+  .gdr-toolbar-meta>div span{display:none;}
+  .gdr-gallery-tools{grid-template-columns:minmax(0,1fr) 148px;}
+  .gdr-filter-count{display:none;}
+  .gdr-gallery-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));}
+  .gdr-tpl{gap:${h(8)};padding:${h(12)};}
+  .gdr-tpl-mark{width:34px;height:34px;border-radius:8px;}
+  .gdr-modal-head p,.gdr-tpl-total{display:none;}
+  .gdr-tpl-shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);}
+  .gdr-tpl-nav{max-height:106px;}
+  .gdr-tpl-nav-head{padding:${h(6)} ${h(8)};}
+  .gdr-tpl-nav-list{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:${h(4)};}
+  .gdr-tpl-nav-item{width:auto;min-width:128px;flex:none;}
+  .gdr-tpl-main-head{align-items:stretch;flex-direction:column;gap:${h(6)};}
+  .gdr-tpl-search{width:100%;}
+  .gdr-tpl-grid{grid-template-columns:1fr;}
+  .gdr-tpl-save{grid-template-columns:1fr;gap:${h(6)};}
+  .gdr-tpl-save-row{grid-template-columns:1fr auto;}
+  .gdr-tpl-save-row .gdr-input:first-child{grid-column:1/-1;}
+}
+@container gaea-dream (max-width:520px){
+  .gdr-identity p{display:none;}
+  .gdr-summary{display:flex;overflow-x:auto;padding-bottom:${h(2)};}
+  .gdr-summary-item{min-width:142px;flex:1;}
+  .gdr-toolbar-meta{display:none;}
+  .gdr-grid2{grid-template-columns:1fr;}
+  .gdr-result-grid>.gdr-card{padding:0;}
+  .gdr-result-grid{padding:${h(9)};grid-template-columns:1fr;}
+  .gdr-gallery-tools{grid-template-columns:1fr;}
+  .gdr-engine-filter{grid-template-columns:auto minmax(0,1fr);}
+  .gdr-gallery-grid{grid-template-columns:1fr 1fr;gap:${h(7)};}
+  .gdr-gallery-grid .gdr-card-bar{grid-template-columns:1fr;}
+  .gdr-gallery-grid .gdr-card-actions{justify-content:flex-end;}
+  .gdr-lightbox{padding:${h(10)};}
+  .gdr-lightbox-side{max-height:38vh;}
+  .gdr-tpl{width:96vw;height:94vh;padding:${h(10)};}
+  .gdr-tpl-mark{display:none;}
+  .gdr-tpl-card-title strong{font-size:10px;}
+  .gdr-tpl-desc{min-height:0;}
+  .gdr-tpl-save-copy>span:last-child{white-space:normal;}
+  .gdr-tpl-save-row{grid-template-columns:1fr;}
+}
+@media (max-height:720px){
+  .gdr-root{gap:${h(7)};padding-top:${h(11)};padding-bottom:${h(12)};}
+  .gdr-hero{padding-bottom:${h(8)};}
+  .gdr-brand-mark{width:36px;height:36px;}
+  .gdr-identity h1{font-size:20px;}
+  .gdr-identity p,.gdr-summary-item em{display:none;}
+  .gdr-summary-item{padding:${h(7)} ${h(9)};}
+  .gdr-toolbar-meta{padding-top:0;}
+}
+@media (prefers-reduced-motion:reduce){
+  .gdr-root *,.gdr-root *::before,.gdr-root *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
 }
 `
 

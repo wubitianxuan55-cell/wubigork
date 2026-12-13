@@ -9,12 +9,14 @@
 //     TQDM_DISABLE=1。装机位 C:\AI\ComfyUI（GAEA_COMFYUI_ROOT 可覆写）。
 //   - 就绪：轮询 /system_stats 至多 180 秒（ROCm 初始化慢），超时不自动停
 //     （进程可能仍在加载，如实报）。
+//   - 幂等：拉起进行中再点「启动」复用同一次（不重复拉起）；登记的 PID 停止
+//     前先核进程名（PID 被系统复用成别的进程时不动它）。
 //   - 停止：先杀本宿主登记的进程树，再兜底杀 8188 端口监听 PID（外部实例也
 //     能停）；至多 5 秒确认。
 //   - 端口被占但未就绪（实例启动中）：复用现有进程不重复拉起（V4 同防线，
 //     避免双实例抢端口/SQLite 锁）。
 import { spawn, exec } from 'node:child_process'
-import { accessSync, constants as fsConstants, mkdirSync, openSync } from 'node:fs'
+import { accessSync, closeSync, constants as fsConstants, mkdirSync, openSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import { join } from 'node:path'
@@ -99,6 +101,17 @@ async function portListenerPid() {
 // ── 单例状态：本宿主登记的进程 ─────────────────────────────────
 
 const state = { pid: null, startedAt: 0 }
+// starting 进行中的拉起（幂等：ROCm 初始化的两三分钟里再点「启动」复用同一次，
+// 不再因「/system_stats 未就绪」被误判成进程已死而拉起第二个实例抢端口/显存）。
+let starting = null
+
+// ownedAlive 本宿主登记的 PID 是否仍是 python.exe（ComfyUI）。PID 会被系统回收
+// 复用：登记的旧 PID 可能已经是别的进程，不核名字就 taskkill 会误杀。
+async function ownedAlive() {
+  if (!state.pid) return false
+  const out = await execOut(`tasklist /FI "PID eq ${state.pid}" /FO CSV /NH`)
+  return /python(w)?\.exe/i.test(out)
+}
 
 export function comfyPaths() {
   const python = findPython()
@@ -126,9 +139,20 @@ export async function comfyStatus() {
 }
 
 export async function comfyStart() {
+  if (starting) return starting
+  starting = comfyStartOnce().finally(() => {
+    starting = null
+  })
+  return starting
+}
+
+async function comfyStartOnce() {
   if (state.pid !== null) {
     const alive = await probeSystemStats()
     if (alive) return { ok: true, started: false, reason: 'already-running', ready: true }
+    if (await ownedAlive()) {
+      return { ok: false, started: false, reason: 'starting', error: 'ComfyUI 仍在初始化（/system_stats 未就绪），请稍候再点「刷新」查看状态' }
+    }
     state.pid = null // 进程死了：清登记
   }
   const stats = await probeSystemStats()
@@ -146,6 +170,7 @@ export async function comfyStart() {
   mkdirSync(join(tmpdir(), 'gaea-dream'), { recursive: true })
   const logFd = openSync(paths.log, 'a')
   let child
+  let spawnError = null
   try {
     child = spawn(paths.python, args, {
       cwd: COMFY_DIR,
@@ -155,15 +180,26 @@ export async function comfyStart() {
       env: { ...process.env, PYTHONIOENCODING: 'utf-8', TQDM_DISABLE: '1' },
     })
   } catch (e) {
+    closeSync(logFd)
     return { ok: false, reason: 'spawn-failed', error: `拉起失败: ${String((e && e.message) || e)}`, paths }
   }
+  // 父进程这份日志句柄用完即关（子进程持有自己的副本）；spawn 的异步 error
+  //（ENOENT 等）必须有人接，否则作为未处理 error 事件直接带走宿主进程。
+  closeSync(logFd)
+  child.on('error', (e) => {
+    spawnError = String((e && e.message) || e)
+    state.pid = null
+  })
   child.unref()
-  state.pid = child.pid
+  state.pid = child.pid || null
   state.startedAt = Date.now()
 
   const startedAt = Date.now()
   for (;;) {
     await new Promise((r) => setTimeout(r, 1500))
+    if (spawnError) {
+      return { ok: false, started: false, reason: 'spawn-failed', error: `拉起失败: ${spawnError}`, paths }
+    }
     const ready = await probeSystemStats()
     if (ready) {
       return { ok: true, started: true, waitedMs: Date.now() - startedAt, ready: true }
@@ -177,7 +213,7 @@ export async function comfyStart() {
 export async function comfyStop() {
   let killed = false
   const pids = new Set()
-  if (state.pid) pids.add(state.pid)
+  if (state.pid && (await ownedAlive())) pids.add(state.pid) // PID 被复用成别的进程就不动它
   const portPid = await portListenerPid()
   if (portPid) pids.add(portPid)
   for (const pid of pids) {

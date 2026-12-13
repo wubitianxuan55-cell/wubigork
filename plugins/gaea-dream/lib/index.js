@@ -10,57 +10,23 @@
 //   ① 绑定读口 getBinding：读模型中心共享文件（lib/binding.js，与 portraitgen
 //      同消费端口径），面板展示生图引擎/模型与目录；绑定的写口在模型中心
 //      「能力包」页签（能力单写点，不在此重复）。
-//   ② 生成 generate：OpenAI 兼容 /images/generations（lib/gen.js），产物落
-//      图库（lib/gallery.js）并回条目。
+//   ② 生成 generate：链在 lib/runtime.js（图库句柄、单作业位、进度作业态、
+//      comfyui 原生链与 OpenAI 兼容链都在那里），产物落图库并回条目。
 //   ③ 图库 listGallery/deleteAsset + GET 资产流。
 //
-// 与 V4 的偏离（声明）：ComfyUI 专属链（WS 任务进度/LoRA/工作流/启停预热）
-// 不迁——V5 本地引擎走 herdsman OpenAI 兼容口，进程托管在模型中心；图生图/
-// 文生视频/抠图/扩图/识图试用/导演 不入首增量（能力消费方接线域，后续增量）；
-// 会话侧 image_gen 工具不在面板域（工具面随预设开放，后续增量）。
+// 与 V4 的偏离（声明）：ComfyUI 原生链已迁（lib/comfyui.js：工作流族/LoRA/图生图/
+// WS 进度），进程托管在模型中心；文生视频/抠图/扩图/识图试用/导演 不入首增量
+//（能力消费方接线域，后续增量）。会话侧 image_gen 工具在 gaea-imagegen 插件
+//（挂在预设里），复用 lib/runtime.js 这同一条生成链——两边共用一个作业位。
+// 作业位单槽：同时只跑一单生成（并发生成被拒），图库条目带 params（复用参数）。
 import { readFile } from 'node:fs/promises'
-import { createGalleryStore, galleryDir } from './gallery.js'
-import { resolveBinding, resolveCredential, listImageEngines } from './binding.js'
-import { generateImage, normalizeCount, normalizeSize } from './gen.js'
-import { comfyGenerate, listLoras, COMFY_PROFILES } from './comfyui.js'
+import { ensureGallery, jobView, runGeneration, bindingView } from './runtime.js'
+import { listImageEngines, resolveBinding } from './binding.js'
+import { listLoras } from './comfyui.js'
 
 export const name = 'gaea-dream'
 
 const ROUTE = '/api/gaea-dream'
-
-let gallery = null
-let ready = null
-
-// 生成进度作业态（面板轮询消费；单作业位——绘梦一次一张的既定交互）。
-const job = { active: false, percent: 0, node: '', status: '', engine: '', model: '', startedAt: 0 }
-
-function ensureGallery() {
-  if (!ready) {
-    ready = (async () => {
-      const dir = galleryDir()
-      if (!dir) throw new Error('DSH_HOME 未设置，绘梦无存储根')
-      gallery = createGalleryStore(dir)
-      await gallery.load()
-      return gallery
-    })()
-    ready.catch(() => {
-      ready = null
-    })
-  }
-  return ready
-}
-
-// bindingView 面板读口视图（永不回 Key 明文；models 只给生图档）。
-async function bindingView(ctx) {
-  const b = await resolveBinding(ctx)
-  return {
-    engine: b.engine,
-    model: b.model,
-    baseUrl: b.baseUrl,
-    models: b.models,
-    source: b.source,
-  }
-}
 
 async function dispatch(ctx, body) {
   const endpoint = body && body.endpoint
@@ -78,90 +44,10 @@ async function dispatch(ctx, body) {
 
   const store = await ensureGallery()
 
-  if (endpoint === 'generate') {
-    const n = normalizeCount(payload.count)
-    const b = await resolveBinding(ctx)
-    const model = String(payload.model || '').trim() || b.model
-    const started = Date.now()
-    const saved = []
-    if (b.engineRow && b.engineRow.type === 'comfyui') {
-      // ComfyUI 原生协议链：mode txt2img/img2img + steps/seed/LoRA/参考图。
-      // 负向词不进 z-image/krea2 采样（ConditioningZeroOut，V4 历史行为）。
-      if (!COMFY_PROFILES[model]) throw new Error(`未知 ComfyUI 工作流档 ${model}（可选 ${Object.keys(COMFY_PROFILES).join('/')}）`)
-      const loras = Array.isArray(payload.loras) ? payload.loras.filter((x) => typeof x === 'string' && x).slice(0, 6) : []
-      let initBuffer = null
-      if (payload.mode === 'img2img') {
-        const dataUrl = String(payload.initImage || '')
-        const comma = dataUrl.indexOf(',')
-        if (!dataUrl.startsWith('data:image/') || comma < 0) throw new Error('图生图需要参考图（data URL 图片）')
-        initBuffer = Buffer.from(dataUrl.slice(comma + 1), 'base64')
-        if (initBuffer.length < 64) throw new Error('参考图数据无效')
-      }
-      // txt2img 画幅：size WxH 解析（img2img 画幅随参考图，忽略 size）
-      let width = 1024
-      let height = 1024
-      if (!initBuffer && payload.size) {
-        const sz = normalizeSize(payload.size) // 校验 + 规范化
-        if (sz) {
-          const [w, h] = sz.split('x').map(Number)
-          width = w
-          height = h
-        }
-      }
-      const seedBase = Number(payload.seed)
-      job.active = true
-      job.engine = b.engine
-      job.model = model
-      job.startedAt = started
-      try {
-        for (let i = 0; i < n; i++) {
-          const seed = Number.isFinite(seedBase) && seedBase > 0 ? seedBase + i : Math.floor(Math.random() * 2 ** 31)
-          const buffers = await comfyGenerate({
-            baseUrl: b.baseUrl,
-            profileId: model,
-            prompt: payload.prompt,
-            width, height,
-            seed, steps: payload.steps, loras,
-            initImageBuffer: initBuffer,
-            denoise: payload.denoise,
-            onProgress: (p) => {
-              job.percent = typeof p.percent === 'number' ? p.percent : job.percent
-              job.node = p.node || job.node
-              job.status = p.status || job.status
-            },
-          })
-          for (const buffer of buffers) {
-            saved.push(await store.add({
-              buffer, prompt: payload.prompt, negative: '',
-              engine: b.engine, model, size: payload.mode === 'img2img' ? 'img2img' : payload.size || '', ms: Date.now() - started,
-            }))
-          }
-        }
-      } finally {
-        job.active = false
-        job.percent = 100
-        job.status = saved.length ? '完成' : '失败'
-      }
-      return { assets: saved, binding: await bindingView(ctx) }
-    }
-    const apiKey = await resolveCredential(ctx, b.engine)
-    normalizeSize(payload.size) // 提前校验，失败即拒（不发请求）
-    const buffers = await generateImage({
-      baseUrl: b.baseUrl, apiKey, model,
-      prompt: payload.prompt, negative: payload.negative, size: payload.size, n,
-    })
-    const ms = Date.now() - started
-    for (const buffer of buffers) {
-      saved.push(await store.add({
-        buffer, prompt: payload.prompt, negative: payload.negative,
-        engine: b.engine, model, size: payload.size || '', ms,
-      }))
-    }
-    return { assets: saved, binding: await bindingView(ctx) }
-  }
+  if (endpoint === 'generate') return runGeneration(ctx, payload)
 
   if (endpoint === 'getProgress') {
-    return { job: { ...job } }
+    return { job: jobView() }
   }
 
   if (endpoint === 'listLoras') {

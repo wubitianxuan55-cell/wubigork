@@ -15,12 +15,49 @@
 package officetools
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
+
+// fileEditAfter 文件类证据卡的 after：绝对路径 + 改后文件内容哈希。回滚时按
+// path 找文件、按 fileHash 判断「记录之后有没有被再改过」，再把基线快照整份盖回。
+// （此前 after 塞的是纯文本摘要——不是合法 JSON，整张卡序列化失败被吞，从未落过账。）
+type fileEditAfter struct {
+	Path     string   `json:"path"`
+	FileHash string   `json:"fileHash"`
+	Applied  int      `json:"applied,omitempty"`
+	Summary  []string `json:"summary,omitempty"`
+}
+
+// fileBaseline 写文件类工具的整文件基线快照（原始字节，落
+// workRoot/.gaea/work/rollback/），回滚时整份盖回。快照写不出来即报错——这类
+// 工具不设 confirm 闸的前提正是「动文件前有基线、可回滚」。
+func fileBaseline(workRoot, path string) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("读基线快照失败（未动文件）: %w", err)
+	}
+	dir := filepath.Join(workRoot, ".gaea", "work", "rollback")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("创建回滚目录失败（未动文件）: %w", err)
+	}
+	bp := filepath.Join(dir, fmt.Sprintf("xlsx-%d.before", time.Now().UnixNano()))
+	if err := os.WriteFile(bp, raw, 0o644); err != nil {
+		return "", fmt.Errorf("写基线快照失败（未动文件）: %w", err)
+	}
+	return bp, nil
+}
+
+// mustJSON 简单结构体的 JSON（字段全是基础类型，不会失败）。
+func mustJSON(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
+}
 
 // resolvePath 文件参数解析（P1-① 口径）：绝对路径=显式意图直通；相对路径锚
 // workRoot 兜底（会话工作区随项目任意，静态根防不住也不该防）。

@@ -7,12 +7,14 @@ import {
   Button,
   IconCheckCircleOutlineRegular,
   IconChevronDownOutlineRegular,
+  IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular,
   IconChevronUpOutlineRegular,
   IconClockOutlineRegular,
   IconCloseOutlineRegular,
   IconDataOutlineRegular,
   IconDatabaseOutlineRegular,
+  IconDeliverDocRegular,
   IconEditOutlineRegular,
   IconFolderOpenOutlineRegular,
   IconInfoOutlineRegular,
@@ -26,11 +28,13 @@ import {
   Input,
   Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+// 「产物」页签是共享视图（右栏「产物」页签、方案库同一份代码）。
+import { ArtifactsView, sessionFileAddress } from '../../_shared/client/artifacts'
 
 const PANEL_ID = 'gaea-cost'
 const API = '/gaea/api'
 
-type TabKey = 'projects' | 'quotas' | 'resources' | 'logs'
+type TabKey = 'projects' | 'quotas' | 'resources' | 'artifacts' | 'logs'
 type SortDir = 'asc' | 'desc'
 type BillSortKey =
   | 'specialty'
@@ -279,7 +283,8 @@ interface ConfirmRequest {
   title: string
   description: string
   confirmLabel: string
-  run: () => Promise<void>
+  forceLabel?: string // 服务端回「仍被引用」时出现的强制删除按钮（run 带 force 重发）
+  run: (force?: boolean) => Promise<void>
 }
 
 const EMPTY_TOTALS: SummaryTotals = {
@@ -299,6 +304,7 @@ const TAB_META: Array<{ key: TabKey; label: string; hint: string }> = [
   { key: 'projects', label: '项目清单', hint: '项目、清单与取费' },
   { key: 'quotas', label: '企业定额', hint: '定额与含量分析' },
   { key: 'resources', label: '工料机', hint: '资源价格与调价历史' },
+  { key: 'artifacts', label: '产物', hint: '本会话工作区的产出文件' },
   { key: 'logs', label: '运维日志', hint: '调用与错误追踪' },
 ]
 
@@ -306,6 +312,7 @@ const TAB_ICONS: Record<TabKey, ReactNode> = {
   projects: <IconListPenOutlineRegular size={16} />,
   quotas: <IconLayersOutlineRegular size={16} />,
   resources: <IconDataOutlineRegular size={16} />,
+  artifacts: <IconDeliverDocRegular size={16} />,
   logs: <IconClockOutlineRegular size={16} />,
 }
 
@@ -1717,8 +1724,14 @@ const ROOT_CSS = `
 async function api<T = any>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(API + path, options)
   const payload = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }))
-  if (!response.ok || !payload.ok) throw new Error(payload.error || `HTTP ${response.status}`)
+  // 带上状态码与原始载荷：调用方按结构化字段分流（如定额删除被引用 → 给强制删除）。
+  if (!response.ok || !payload.ok) throw Object.assign(new Error(payload.error || `HTTP ${response.status}`), { status: response.status, payload })
   return payload as T
+}
+
+// pageOf 分页结果兜底：空页在 Go 侧是 nil 切片，序列化成 null——面板一律当空数组。
+function pageOf<T>(page: PageResult<T> | null | undefined): PageResult<T> {
+  return { total: 0, offset: 0, hasMore: false, ...page, items: Array.isArray(page?.items) ? page.items : [] }
 }
 
 function messageOf(error: unknown): string {
@@ -1728,6 +1741,20 @@ function messageOf(error: unknown): string {
 function finite(value: unknown): number {
   const n = Number(value)
   return Number.isFinite(n) ? n : 0
+}
+
+// 数字输入草稿一律存字符串：受控 number 输入每次击键后被还原成数值，「35.」
+// 变回 35，小数点打不进去（35.6 成 356）。保存时用 numParse 校验再落库。
+function numText(value: unknown): string {
+  const n = Number(value)
+  return Number.isFinite(n) ? String(n) : ''
+}
+
+// numParse 文本→数值：空串与非数字回 NaN，由调用方按字段语义报错或当 0。
+function numParse(text: unknown): number {
+  const t = String(text ?? '').trim()
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN
+  return Number(t)
 }
 
 function money(value: unknown, blank = '-'): string {
@@ -1930,14 +1957,17 @@ function SortHead({ label, active, dir, numeric, onSort }: {
 
 function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
+  const [forced, setForced] = useState(false)
   const [error, setError] = useState('')
-  const run = async () => {
+  const run = async (force = false) => {
     setBusy(true)
     setError('')
     try {
-      await request.run()
+      await request.run(force)
       onClose()
     } catch (reason) {
+      // 服务端报「仍被引用」时给强制删除入口（run(force) 带 force 重发）。
+      if (request.forceLabel && (reason as { payload?: { referenced?: boolean } })?.payload?.referenced) setForced(true)
       setError(messageOf(reason))
     } finally {
       setBusy(false)
@@ -1956,6 +1986,9 @@ function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; onClose:
           <button className="gcl-danger-button" type="button" onClick={() => void run()} disabled={busy}>
             {busy ? '处理中' : request.confirmLabel}
           </button>
+          {forced && request.forceLabel && (
+            <button className="gcl-danger-button" type="button" onClick={() => void run(true)} disabled={busy}>{request.forceLabel}</button>
+          )}
         </div>
       )}
     >
@@ -2109,6 +2142,8 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
   const [billQuotaPhase, setBillQuotaPhase] = useState<LoadPhase>('idle')
   const [selectedBillQuotaCode, setSelectedBillQuotaCode] = useState<string | null>(null)
   const [billDraft, setBillDraft] = useState<BillItem | null>(null)
+  // billNum 数字字段的文本草稿（工程量/手填单价），保存时解析。
+  const [billNum, setBillNum] = useState({ quantity: '', priceOverride: '' })
   const [billEditing, setBillEditing] = useState(false)
   const [ratesEditing, setRatesEditing] = useState(false)
   const [detailOpen, setDetailOpen] = useState(false)
@@ -2124,6 +2159,17 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
     tax: '0',
     profitIncludesRegulatory: false,
     controlPrice: '0',
+  })
+
+  // resetRateDraft 草稿回到项目现值（载入与「取消」共用——取消不回落会把
+  // 放弃的改动留在草稿里，下次点保存就落库）。
+  const resetRateDraft = (source: Project) => setRateDraft({
+    management: (finite(source.managementRate) * 100).toFixed(2),
+    regulatory: (finite(source.regulatoryRate) * 100).toFixed(2),
+    profit: (finite(source.profitRate) * 100).toFixed(2),
+    tax: (finite(source.taxRate) * 100).toFixed(2),
+    profitIncludesRegulatory: !!source.profitIncludesRegulatory,
+    controlPrice: String(finite(source.controlPrice)),
   })
 
   const flash = (text: string) => {
@@ -2173,14 +2219,7 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
       if (projectResult.status === 'fulfilled') {
         setProject(projectResult.value.project)
         setItems(projectResult.value.items || [])
-        setRateDraft({
-          management: (finite(projectResult.value.project.managementRate) * 100).toFixed(2),
-          regulatory: (finite(projectResult.value.project.regulatoryRate) * 100).toFixed(2),
-          profit: (finite(projectResult.value.project.profitRate) * 100).toFixed(2),
-          tax: (finite(projectResult.value.project.taxRate) * 100).toFixed(2),
-          profitIncludesRegulatory: !!projectResult.value.project.profitIncludesRegulatory,
-          controlPrice: String(finite(projectResult.value.project.controlPrice)),
-        })
+        resetRateDraft(projectResult.value.project)
         setDetailPhase('ready')
       } else {
         setDetailPhase('failed')
@@ -2331,6 +2370,7 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
   const openBill = (item: BillItem) => {
     setActiveItemId(item.id)
     setBillDraft({ ...item })
+    setBillNum({ quantity: numText(item.quantity), priceOverride: numText(item.priceOverride) })
     setBillEditing(false)
     setDetailOpen(true)
   }
@@ -2343,6 +2383,19 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
 
   const saveRates = async () => {
     if (!project) return
+    const managementRate = numParse(rateDraft.management)
+    const regulatoryRate = numParse(rateDraft.regulatory)
+    const profitRate = numParse(rateDraft.profit)
+    const taxRate = numParse(rateDraft.tax)
+    const controlPrice = rateDraft.controlPrice.trim() === '' ? 0 : numParse(rateDraft.controlPrice)
+    const namedRates: Array<[string, number]> = [
+      ['管理费率', managementRate], ['规费费率', regulatoryRate], ['利润率', profitRate], ['税率', taxRate], ['控制价', controlPrice],
+    ]
+    const badRate = namedRates.find(([, value]) => !(value >= 0))
+    if (badRate) {
+      setError(`${badRate[0]}须是不小于 0 的数字（该段不计取请填 0）`)
+      return
+    }
     setSaveBusy(true)
     setError('')
     try {
@@ -2351,12 +2404,12 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           project_id: project.id,
-          management_rate: finite(rateDraft.management) / 100,
-          regulatory_rate: finite(rateDraft.regulatory) / 100,
-          profit_rate: finite(rateDraft.profit) / 100,
-          tax_rate: finite(rateDraft.tax) / 100,
+          management_rate: managementRate / 100,
+          regulatory_rate: regulatoryRate / 100,
+          profit_rate: profitRate / 100,
+          tax_rate: taxRate / 100,
           profit_includes_regulatory: rateDraft.profitIncludesRegulatory,
-          control_price: finite(rateDraft.controlPrice),
+          control_price: controlPrice,
         }),
       })
       setRatesEditing(false)
@@ -2372,13 +2425,24 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
 
   const saveBill = async () => {
     if (!billDraft) return
+    const quantity = numParse(billNum.quantity)
+    const priceText = billNum.priceOverride.trim()
+    const priceOverride = priceText === '' ? 0 : numParse(priceText)
+    if (!(quantity > 0)) {
+      setError('工程量须是大于 0 的数字')
+      return
+    }
+    if (!(priceOverride >= 0)) {
+      setError('手填单价须是不小于 0 的数字（0 表示按挂接定额现算）')
+      return
+    }
     setSaveBusy(true)
     setError('')
     try {
       await api('/bill/save', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ item: billDraft }),
+        body: JSON.stringify({ item: { ...billDraft, quantity, priceOverride } }),
       })
       setBillEditing(false)
       flash(`清单项 ${billDraft.code} 已保存`)
@@ -2640,7 +2704,7 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
                     {error && <div className="gcl-form-error" role="alert">{error}</div>}
                     <div className="gcl-form-actions">
                       <Button size="sm" variant="primary" onClick={() => void saveRates()} disabled={saveBusy}>{saveBusy ? '保存中' : '保存取费'}</Button>
-                      <Button size="sm" variant="outline" onClick={() => setRatesEditing(false)} disabled={saveBusy}>取消</Button>
+                      <Button size="sm" variant="outline" onClick={() => { if (project) resetRateDraft(project); setRatesEditing(false) }} disabled={saveBusy}>取消</Button>
                     </div>
                   </div>
                 ) : (
@@ -2784,9 +2848,9 @@ function ProjectsWorkspace({ refreshKey, onChanged }: { refreshKey: number; onCh
                 <section className="gcl-block">
                   <div className="gcl-form">
                     <div className="gcl-form-grid">
-                      <label className="gcl-field"><span className="gcl-field-label">工程量</span><input className="gcl-input" inputMode="decimal" value={billDraft.quantity} onChange={(event) => setBillDraft({ ...billDraft, quantity: finite(event.target.value) })} /></label>
+                      <label className="gcl-field"><span className="gcl-field-label">工程量</span><input className="gcl-input" inputMode="decimal" value={billNum.quantity} onChange={(event) => setBillNum({ ...billNum, quantity: event.target.value })} /></label>
                       <label className="gcl-field"><span className="gcl-field-label">分部</span><input className="gcl-input" value={billDraft.division} onChange={(event) => setBillDraft({ ...billDraft, division: event.target.value })} /></label>
-                      <label className="gcl-field"><span className="gcl-field-label">手填单价</span><input className="gcl-input" inputMode="decimal" value={billDraft.priceOverride} onChange={(event) => setBillDraft({ ...billDraft, priceOverride: finite(event.target.value) })} /><span className="gcl-field-hint">0 表示按挂接定额现算</span></label>
+                      <label className="gcl-field"><span className="gcl-field-label">手填单价</span><input className="gcl-input" inputMode="decimal" value={billNum.priceOverride} onChange={(event) => setBillNum({ ...billNum, priceOverride: event.target.value })} /><span className="gcl-field-hint">0 表示按挂接定额现算</span></label>
                       <label className="gcl-field"><span className="gcl-field-label">专业</span><input className="gcl-input" value={billDraft.specialty} onChange={(event) => setBillDraft({ ...billDraft, specialty: event.target.value })} /></label>
                       <label className="gcl-field is-full"><span className="gcl-field-label">工序特征</span><textarea className="gcl-textarea" value={billDraft.feature} onChange={(event) => setBillDraft({ ...billDraft, feature: event.target.value })} /></label>
                     </div>
@@ -2825,6 +2889,8 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
   const [composeData, setComposeData] = useState<QuotaCompose | null>(null)
   const [usage, setUsage] = useState<UsageRef[]>([])
   const [draft, setDraft] = useState<Quota | null>(null)
+  // itemNum 含量行数字字段的文本草稿（与 draft.items 同序），保存时解析。
+  const [itemNum, setItemNum] = useState<Array<{ quantity: string; lossRate: string }>>([])
   const [editing, setEditing] = useState(false)
   const [detailOpen, setDetailOpen] = useState(false)
   const [error, setError] = useState('')
@@ -2837,6 +2903,12 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
   const flash = (text: string) => {
     setNotice(text)
     window.setTimeout(() => setNotice(''), 3200)
+  }
+
+  // loadQuotaDraft 草稿与含量行文本草稿同拍载入（null=清空）。
+  const loadQuotaDraft = (quota: Quota | null) => {
+    setDraft(quota ? structuredClone(quota) : null)
+    setItemNum((quota?.items || []).map((item) => ({ quantity: numText(item.quantity), lossRate: numText(item.lossRate) })))
   }
 
   useEffect(() => {
@@ -2855,9 +2927,10 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
       api<{ quotas: PageResult<Quota> }>(`/quotas?${params}`)
         .then((payload) => {
           if (!alive) return
-          setPage(payload.quotas)
+          const quotas = pageOf(payload.quotas)
+          setPage(quotas)
           setPhase('ready')
-          setSelectedCode((current) => payload.quotas.items.some((row) => row.code === current) ? current : (payload.quotas.items[0]?.code ?? null))
+          setSelectedCode((current) => quotas.items.some((row) => row.code === current) ? current : (quotas.items[0]?.code ?? null))
         })
         .catch((reason) => {
           if (!alive) return
@@ -2907,19 +2980,23 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [detailOpen])
 
-  const reload = useCallback(async () => {
+  // reload(override)：override 显式给出选中项（null=已删除，不再回拉详情——
+  // 闭包里的 selectedCode 仍是旧值，照旧值回拉只会得到 404）。
+  const reload = useCallback(async (selectedOverride?: string | null) => {
+    const activeCode = selectedOverride === undefined ? selectedCode : selectedOverride
     const params = new URLSearchParams({ keyword: query, specialty, offset: '0' })
     const payload = await api<{ quotas: PageResult<Quota> }>(`/quotas?${params}`)
-    setPage(payload.quotas)
-    if (selectedCode && payload.quotas.items.some((row) => row.code === selectedCode)) {
+    const quotas = pageOf(payload.quotas)
+    setPage(quotas)
+    if (activeCode && quotas.items.some((row) => row.code === activeCode)) {
       const [quotaPayload, usagePayload] = await Promise.all([
-        api<{ quota: Quota; compose: QuotaCompose | null }>(`/quota?code=${encodeURIComponent(selectedCode)}`),
-        api<{ usage: UsageRef[] }>(`/quota/usage?code=${encodeURIComponent(selectedCode)}`),
+        api<{ quota: Quota; compose: QuotaCompose | null }>(`/quota?code=${encodeURIComponent(activeCode)}`),
+        api<{ usage: UsageRef[] }>(`/quota/usage?code=${encodeURIComponent(activeCode)}`),
       ])
       setQuota(quotaPayload.quota)
       setComposeData(quotaPayload.compose)
       setUsage(usagePayload.usage || [])
-      setDraft(structuredClone(quotaPayload.quota))
+      loadQuotaDraft(quotaPayload.quota)
     }
   }, [query, specialty, selectedCode])
 
@@ -2927,7 +3004,7 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
     const params = new URLSearchParams({ keyword: query, specialty, offset: String(page.offset + page.items.length) })
     try {
       const payload = await api<{ quotas: PageResult<Quota> }>(`/quotas?${params}`)
-      setPage({ ...payload.quotas, items: [...page.items, ...payload.quotas.items] })
+      setPage(pageOf({ ...payload.quotas, items: [...page.items, ...(payload.quotas?.items || [])] }))
     } catch (reason) {
       setError(messageOf(reason))
     }
@@ -2969,13 +3046,16 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
         body: JSON.stringify({
           quota: {
             ...draft,
-            items: (draft.items || []).map((item, index) => ({
-              ...item,
-              quotaCode: draft.code,
-              quantity: finite(item.quantity),
-              lossRate: finite(item.lossRate),
-              sort: index,
-            })),
+            items: (draft.items || []).map((item, index) => {
+              const quantityText = (itemNum[index]?.quantity ?? '').trim()
+              const lossText = (itemNum[index]?.lossRate ?? '').trim()
+              const quantity = quantityText === '' ? 0 : numParse(quantityText)
+              const lossRate = lossText === '' ? 0 : numParse(lossText)
+              if (!(quantity >= 0) || !(lossRate >= 0)) {
+                throw new Error(`含量行 ${item.resourceCode} 的含量与损耗率须是不小于 0 的数字（0.05 表示 5%）`)
+              }
+              return { ...item, quotaCode: draft.code, quantity, lossRate, sort: index }
+            }),
           },
         }),
       })
@@ -2994,17 +3074,26 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
     if (!activeQuota) return
     setConfirm({
       title: '删除企业定额',
-      description: `将删除 ${activeQuota.code} ${activeQuota.title} 以及全部含量行。仍被清单引用时数据库会拒绝。`,
+      description: `将删除 ${activeQuota.code} ${activeQuota.title} 以及全部含量行。仍被清单引用时会先列出引用处；强制删除会一并解除这些挂接。`,
       confirmLabel: '删除定额',
-      run: async () => {
+      forceLabel: '强制删除并解除挂接',
+      run: async (force?: boolean) => {
         await api('/quota/delete', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ code: activeQuota.code }),
+          body: JSON.stringify({ code: activeQuota.code, force: !!force }),
         })
-        await reload()
+        // 先清选中再刷新：详情区不再残留已删定额（残留会被再次「保存」而复活）。
+        setSelectedCode(null)
+        setQuota(null)
+        setComposeData(null)
+        setUsage([])
+        loadQuotaDraft(null)
+        setDetailOpen(false)
+        setDetailPhase('idle')
+        await reload(null)
         onChanged()
-        flash('定额已删除')
+        flash(force ? '定额已强制删除，相关清单挂接已解除' : '定额已删除')
       },
     })
   }
@@ -3245,22 +3334,18 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
                     <div className="gcl-block-head"><span className="gcl-block-title">含量行</span><span className="gcl-block-note">调含量与损耗率，资源身份保持不变</span></div>
                     {(draft.items || []).map((item, index) => (
                       <div className="gcl-form-grid" key={`${item.resourceCode}:${index}`}>
-                        <label className="gcl-field"><span className="gcl-field-label">{item.resourceCode} 含量</span><input className="gcl-input" inputMode="decimal" value={item.quantity} onChange={(event) => {
-                          const rows = [...(draft.items || [])]
-                          rows[index] = { ...rows[index], quantity: finite(event.target.value) }
-                          setDraft({ ...draft, items: rows })
+                        <label className="gcl-field"><span className="gcl-field-label">{item.resourceCode} 含量</span><input className="gcl-input" inputMode="decimal" value={itemNum[index]?.quantity ?? ''} onChange={(event) => {
+                          setItemNum((prev) => prev.map((row, rowIndex) => (rowIndex === index ? { ...row, quantity: event.target.value } : row)))
                         }} /></label>
-                        <label className="gcl-field"><span className="gcl-field-label">损耗率</span><input className="gcl-input" inputMode="decimal" value={item.lossRate || 0} onChange={(event) => {
-                          const rows = [...(draft.items || [])]
-                          rows[index] = { ...rows[index], lossRate: finite(event.target.value) }
-                          setDraft({ ...draft, items: rows })
+                        <label className="gcl-field"><span className="gcl-field-label">损耗率</span><input className="gcl-input" inputMode="decimal" value={itemNum[index]?.lossRate ?? ''} onChange={(event) => {
+                          setItemNum((prev) => prev.map((row, rowIndex) => (rowIndex === index ? { ...row, lossRate: event.target.value } : row)))
                         }} /><span className="gcl-field-hint">0.05 表示 5%</span></label>
                       </div>
                     ))}
                     {error && <div className="gcl-form-error" role="alert">{error}</div>}
                     <div className="gcl-form-actions">
                       <Button size="sm" variant="primary" onClick={() => void saveQuota()} disabled={saveBusy}>{saveBusy ? '保存中' : '保存定额'}</Button>
-                      <Button size="sm" variant="outline" onClick={() => { setDraft(activeQuota ? structuredClone(activeQuota) : null); setEditing(false) }} disabled={saveBusy}>取消</Button>
+                      <Button size="sm" variant="outline" onClick={() => { loadQuotaDraft(activeQuota); setEditing(false) }} disabled={saveBusy}>取消</Button>
                     </div>
                   </div>
                 </section>
@@ -3295,6 +3380,8 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
   const [prices, setPrices] = useState<PriceFact[]>([])
   const [usage, setUsage] = useState<UsageRef[]>([])
   const [draft, setDraft] = useState<Resource | null>(null)
+  // resNum 数字字段的文本草稿（基准价/现行价/损耗率），保存时解析。
+  const [resNum, setResNum] = useState({ basePrice: '', currentPrice: '', lossRate: '' })
   const [editing, setEditing] = useState(false)
   const [detailOpen, setDetailOpen] = useState(false)
   const [error, setError] = useState('')
@@ -3320,9 +3407,10 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
       api<{ resources: PageResult<Resource> }>(`/resources?${params}`)
         .then((payload) => {
           if (!alive) return
-          setPage(payload.resources)
+          const resources = pageOf(payload.resources)
+          setPage(resources)
           setPhase('ready')
-          setSelectedId((current) => payload.resources.items.some((row) => row.id === current) ? current : (payload.resources.items[0]?.id ?? null))
+          setSelectedId((current) => resources.items.some((row) => row.id === current) ? current : (resources.items[0]?.id ?? null))
         })
         .catch((reason) => {
           if (!alive) return
@@ -3375,7 +3463,7 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
       ])
       if (!alive) return
       setResource(payload.resource)
-      setDraft(structuredClone(payload.resource))
+      loadResourceDraft(payload.resource)
       setPrices(priceResult.status === 'fulfilled' ? priceResult.value.prices || [] : [])
       setUsage(usageResult.status === 'fulfilled' ? usageResult.value.usage || [] : [])
       setPriceDraft({
@@ -3418,16 +3506,25 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
     }
   }, [filterOpen])
 
-  const reload = useCallback(async () => {
+  // loadResourceDraft 草稿与数字文本草稿同拍载入（null=清空）。
+  const loadResourceDraft = (source: Resource | null) => {
+    setDraft(source ? structuredClone(source) : null)
+    setResNum({ basePrice: numText(source?.basePrice), currentPrice: numText(source?.currentPrice), lossRate: numText(source?.lossRate) })
+  }
+
+  // reload(override)：override 显式给出选中项（null=已删除，不再回拉详情——
+  // 闭包里的 selectedId 仍是旧值，照旧值回拉只会得到 404）。
+  const reload = useCallback(async (selectedOverride?: number | null) => {
+    const activeId = selectedOverride === undefined ? selectedId : selectedOverride
     const params = new URLSearchParams({ keyword: query, kind, offset: '0' })
     const payload = await api<{ resources: PageResult<Resource> }>(`/resources?${params}`)
-    setPage(payload.resources)
-    if (selectedId) {
-      const detail = await api<{ resource: Resource }>(`/resource?id=${selectedId}`)
+    setPage(pageOf(payload.resources))
+    if (activeId) {
+      const detail = await api<{ resource: Resource }>(`/resource?id=${activeId}`)
       setResource(detail.resource)
-      setDraft(structuredClone(detail.resource))
+      loadResourceDraft(detail.resource)
       const [priceResult, usageResult] = await Promise.allSettled([
-        api<{ prices: PriceFact[] }>(`/resource/prices?id=${selectedId}`),
+        api<{ prices: PriceFact[] }>(`/resource/prices?id=${activeId}`),
         api<{ usage: UsageRef[] }>(`/resource/usage?code=${encodeURIComponent(detail.resource.code)}`),
       ])
       setPrices(priceResult.status === 'fulfilled' ? priceResult.value.prices || [] : [])
@@ -3440,7 +3537,7 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
     try {
       const params = new URLSearchParams({ keyword: query, kind, offset: String(page.offset + page.items.length) })
       const payload = await api<{ resources: PageResult<Resource> }>(`/resources?${params}`)
-      setPage({ ...payload.resources, items: [...page.items, ...payload.resources.items] })
+      setPage(pageOf({ ...payload.resources, items: [...page.items, ...(payload.resources?.items || [])] }))
     } catch (reason) {
       setError(messageOf(reason))
     }
@@ -3536,13 +3633,24 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
 
   const saveResource = async () => {
     if (!draft) return
+    const basePrice = resNum.basePrice.trim() === '' ? 0 : numParse(resNum.basePrice)
+    const currentPrice = resNum.currentPrice.trim() === '' ? 0 : numParse(resNum.currentPrice)
+    const lossRate = resNum.lossRate.trim() === '' ? 0 : numParse(resNum.lossRate)
+    if (!(basePrice >= 0) || !(currentPrice >= 0)) {
+      setError('基准价与现行价须是不小于 0 的数字')
+      return
+    }
+    if (!(lossRate >= 0)) {
+      setError('损耗率须是不小于 0 的数字（0.05 表示 5%）')
+      return
+    }
     setSaveBusy(true)
     setError('')
     try {
       await api('/resource/save', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ resource: draft }),
+        body: JSON.stringify({ resource: { ...draft, basePrice, currentPrice, lossRate } }),
       })
       setEditing(false)
       await reload()
@@ -3556,7 +3664,12 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
   }
 
   const savePrice = async () => {
-    if (!resource || !finite(priceDraft.price)) return
+    if (!resource) return
+    const price = numParse(priceDraft.price)
+    if (!(price > 0)) {
+      setError('调价须是大于 0 的数字')
+      return
+    }
     setSaveBusy(true)
     setError('')
     try {
@@ -3565,7 +3678,7 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           resource_id: resource.id,
-          price: finite(priceDraft.price),
+          price,
           period: priceDraft.period,
           region: priceDraft.region,
           note: priceDraft.note,
@@ -3593,7 +3706,13 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ id: resource.id }),
         })
-        await reload()
+        // 先清选中再刷新：删除成功不再被「回拉已删详情」的 404 误报成失败。
+        setSelectedId(null)
+        setResource(null)
+        loadResourceDraft(null)
+        setDetailOpen(false)
+        setDetailPhase('idle')
+        await reload(null)
         onChanged()
         flash('工料机已删除')
       },
@@ -3854,7 +3973,7 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
                       <label className="gcl-field"><span className="gcl-field-label">说明</span><input className="gcl-input" value={priceDraft.note} onChange={(event) => setPriceDraft({ ...priceDraft, note: event.target.value })} /></label>
                     </div>
                     <div className="gcl-form-actions" style={{ marginTop: 8 }}>
-                      <Button size="sm" variant="primary" onClick={() => void savePrice()} disabled={saveBusy || !finite(priceDraft.price)}>{saveBusy ? '写入中' : '写入调价'}</Button>
+                      <Button size="sm" variant="primary" onClick={() => void savePrice()} disabled={saveBusy || !(numParse(priceDraft.price) > 0)}>{saveBusy ? '写入中' : '写入调价'}</Button>
                     </div>
                   </section>
                   <section className="gcl-block">
@@ -3894,19 +4013,19 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
                       <label className="gcl-field"><span className="gcl-field-label">类别</span><input className="gcl-input" value={draft.kind} onChange={(event) => setDraft({ ...draft, kind: event.target.value })} /></label>
                       <label className="gcl-field"><span className="gcl-field-label">单位</span><input className="gcl-input" value={draft.unit} onChange={(event) => setDraft({ ...draft, unit: event.target.value })} /></label>
                       <label className="gcl-field is-full"><span className="gcl-field-label">规格</span><input className="gcl-input" value={draft.spec} onChange={(event) => setDraft({ ...draft, spec: event.target.value })} /></label>
-                      <label className="gcl-field"><span className="gcl-field-label">基准价</span><input className="gcl-input" inputMode="decimal" value={draft.basePrice} onChange={(event) => setDraft({ ...draft, basePrice: finite(event.target.value) })} /></label>
-                      <label className="gcl-field"><span className="gcl-field-label">现行价</span><input className="gcl-input" inputMode="decimal" value={draft.currentPrice} onChange={(event) => setDraft({ ...draft, currentPrice: finite(event.target.value) })} /></label>
+                      <label className="gcl-field"><span className="gcl-field-label">基准价</span><input className="gcl-input" inputMode="decimal" value={resNum.basePrice} onChange={(event) => setResNum({ ...resNum, basePrice: event.target.value })} /></label>
+                      <label className="gcl-field"><span className="gcl-field-label">现行价</span><input className="gcl-input" inputMode="decimal" value={resNum.currentPrice} onChange={(event) => setResNum({ ...resNum, currentPrice: event.target.value })} /></label>
                       <label className="gcl-field"><span className="gcl-field-label">地区</span><input className="gcl-input" value={draft.region} onChange={(event) => setDraft({ ...draft, region: event.target.value })} /></label>
                       <label className="gcl-field"><span className="gcl-field-label">价格期</span><input className="gcl-input" placeholder="YYYY-MM" value={draft.priceDate} onChange={(event) => setDraft({ ...draft, priceDate: event.target.value })} /></label>
                       <label className="gcl-field"><span className="gcl-field-label">价格口径</span><input className="gcl-input" value={draft.priceType} onChange={(event) => setDraft({ ...draft, priceType: event.target.value })} /></label>
-                      <label className="gcl-field"><span className="gcl-field-label">损耗率</span><input className="gcl-input" inputMode="decimal" value={draft.lossRate} onChange={(event) => setDraft({ ...draft, lossRate: finite(event.target.value) })} /></label>
+                      <label className="gcl-field"><span className="gcl-field-label">损耗率</span><input className="gcl-input" inputMode="decimal" value={resNum.lossRate} onChange={(event) => setResNum({ ...resNum, lossRate: event.target.value })} /></label>
                       <label className="gcl-field is-full"><span className="gcl-field-label">分类路径</span><input className="gcl-input" value={draft.categoryPath} onChange={(event) => setDraft({ ...draft, categoryPath: event.target.value })} /></label>
                       <label className="gcl-field is-full"><span className="gcl-field-label">备注</span><textarea className="gcl-textarea" value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} /></label>
                     </div>
                     {error && <div className="gcl-form-error" role="alert">{error}</div>}
                     <div className="gcl-form-actions">
                       <Button size="sm" variant="primary" onClick={() => void saveResource()} disabled={saveBusy}>{saveBusy ? '保存中' : '保存工料机'}</Button>
-                      <Button size="sm" variant="outline" onClick={() => { setDraft(resource ? structuredClone(resource) : null); setEditing(false) }} disabled={saveBusy}>取消</Button>
+                      <Button size="sm" variant="outline" onClick={() => { loadResourceDraft(resource); setEditing(false) }} disabled={saveBusy}>取消</Button>
                     </div>
                   </div>
                 </section>
@@ -4049,7 +4168,8 @@ function CostLaunch() {
   )
 }
 
-function CostPanel() {
+// props：会话中心视图给的会话属性（sessionId）——「产物」按会话工作区归档。
+function CostPanel(props: any) {
   const [tab, setTab] = useState<TabKey>('projects')
   const [refreshKey, setRefreshKey] = useState(0)
   const [stats, setStats] = useState({ projects: 0, quotas: 0, resources: 0 })
@@ -4132,7 +4252,7 @@ function CostPanel() {
               >
                 {TAB_ICONS[item.key]}
                 <span>{item.label}</span>
-                {item.key !== 'logs' && <span className="gcl-tab-count">{stats[item.key]}</span>}
+                {item.key !== 'logs' && item.key !== 'artifacts' && <span className="gcl-tab-count">{stats[item.key]}</span>}
               </button>
             ))}
           </div>
@@ -4154,6 +4274,13 @@ function CostPanel() {
         {tab === 'projects' && <ProjectsWorkspace refreshKey={refreshKey} onChanged={dataChanged} />}
         {tab === 'quotas' && <QuotasWorkspace refreshKey={refreshKey} onChanged={dataChanged} />}
         {tab === 'resources' && <ResourcesWorkspace refreshKey={refreshKey} onChanged={dataChanged} />}
+        {tab === 'artifacts' && (
+          <ArtifactsView
+            sessionId={props?.sessionId}
+            refreshKey={refreshKey}
+            onPreview={(path) => previewArtifactInSidebar(props?.sessionId, path)}
+          />
+        )}
         {tab === 'logs' && <LogsWorkspace refreshKey={refreshKey} />}
       </main>
     </div>
@@ -4180,12 +4307,35 @@ function apply(ctx: any) {
 let gateCtx: any = null
 let disposeDbTab: (() => void) | null = null
 
+// 「产物」预览交给右栏的文件查看器（dsh-resource://file/…：文档、表格、图片都有
+// 原生预览）。sidebarRight 按需取：取不到就只是不出预览，不影响面板本身。
+function previewArtifactInSidebar(sessionId: string | undefined, path: string): void {
+  if (!sessionId || gateCtx === null) return
+  try {
+    const right = gateCtx.get?.('sidebarRight') ?? gateCtx.sidebarRight
+    right?.openResource(sessionFileAddress(sessionId, path))
+  } catch (error) {
+    console.warn('[gaea-cost] open artifact preview failed:', error)
+  }
+}
+
 function startCostConversation(): boolean {
   const workspace = gateCtx?.get?.('uiWorkspace')
   if (typeof workspace?.startSession !== 'function') return false
   try {
     const items = workspace.workspaces?.list?.getSnapshot?.()?.items || []
-    const preferred = items.find((row: any) => /造价|成本|wubigrok/i.test(`${row.title || ''} ${row.path || ''}`))
+    // 先按板块归属（导轨「归属」面板写的 localStorage 映射）找造价工作区，
+    // 找不到再按名称/路径兜底；不再按 V4 仓库名匹配。
+    let assignments: Record<string, string[]> = {}
+    try {
+      const raw = JSON.parse(localStorage.getItem('gaea.board-workspaces.v1') || '{}')
+      assignments = raw?.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
+    } catch {
+      assignments = {}
+    }
+    const preferred = items.find((row: any) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes('造价'))
+      || items.find((row: any) => /造价|成本/.test(`${row.title || ''} ${row.path || ''}`))
+      || items[0]
     workspace.startSession(preferred?.workspaceId, { agentPreset: 'cost' })
     return true
   } catch (error) {

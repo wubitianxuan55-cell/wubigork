@@ -78,10 +78,15 @@ const SEED_FALLBACK = {
     ] },
 }
 
-// engineRowOf 文件行优先，种子兜底；type 缺失时从种子补（旧文件行）。
+// engineRowOf 文件行叠在种子上：模型中心只持久化改动过的字段，种子的 label/
+// type/静态目录补文件没存的面（此前文件行一存在就整个顶掉种子——引擎下拉里
+// 「ComfyUI 本地」退化成裸 id）；地址等仍以文件行为准。两者都没有回 null。
 function engineRowOf(doc, id) {
-  const row = engineFromDoc(doc, id) || (SEED_FALLBACK[id] ? { id, ...SEED_FALLBACK[id] } : null)
-  if (row && !row.type && SEED_FALLBACK[id]) row.type = SEED_FALLBACK[id].type
+  const seed = SEED_FALLBACK[id]
+  const file = engineFromDoc(doc, id)
+  if (!seed && !file) return null
+  const row = { ...(seed || {}), ...(file || {}), id }
+  if (!row.type && seed) row.type = seed.type
   return row
 }
 
@@ -97,7 +102,7 @@ export async function resolveBinding(ctx) {
   const capDoc = mc ? await readJson(join(mc, 'config.json')) : null
   const enginesDoc = mc ? await readJson(join(mc, 'engines.json')) : null
   const order = (enginesDoc && Array.isArray(enginesDoc.order) ? enginesDoc.order : []).slice()
-  for (const seed of ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'mimo', 'strata', 'llama', 'whirl']) {
+  for (const seed of ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'mimo', 'strata', 'llama', 'whirl', 'comfyui']) {
     if (!order.includes(seed)) order.push(seed)
   }
 
@@ -147,8 +152,8 @@ export async function resolveBinding(ctx) {
 }
 
 // listImageEngines 引擎注册表枚举（面板直选引擎消费）：启用中的引擎 + 其
-// image 档模型（kind==='image'）；无 image 档的引擎也返回（models 空，面板
-// 给手输位）。种子顺序与模型中心一致。
+// image 档模型（kind==='image'）；无 image 档的引擎不返回。种子顺序与模型中心
+// 一致（兜底序同 resolveBinding，两处同步改）。
 export async function listImageEngines() {
   const mc = MC_DIR()
   const enginesDoc = mc ? await readJson(join(mc, 'engines.json')) : null

@@ -47,9 +47,11 @@ V4 旧面 `cost_*` 与其余域不迁），逐列 `INSERT OR REPLACE`、单表�
 
 ## 来源与同步规矩
 
-`internal/` 下除 `costtools/`、`costlib/`、`officetools/`、`cad/`、`evidence/`、
-`proc/`、`xlog/`、`dbcopy/`、`db/schema_version.go` 外，全部逐字节拷贝自
-V4 仓库 `C:\AI\wubigrok`（2026-12-12），仅做机械改动：
+`internal/` 下的内核包（`db/ strutil/ vecindex/ workcost/ wspath/ fileutil/
+retrieval/ proposal/ docmd/ xlsxedit/`）逐字节拷贝自 V4 仓库 `C:\AI\wubigrok`
+（2026-12-12），仅做机械改动；其余是移植层或 V5 自有包，见下表与「V5 自有修订」。
+2026-12-13 逐文件复核：导入路径与行尾归一后内核包全部一致，唯一声明偏离是
+`proposal/assets.go`（见表）。机械改动：
 
 1. 导入路径重写 `github.com/gaea/gaea/internal/gaea/X` → `gaea-sidecar/internal/X`
 2. 只拷非 `_test.go` 文件；`workcost/testdata` 未拷（`retrieval` 包 M3.1 起已拷，
@@ -63,18 +65,55 @@ V4 仓库 `C:\AI\wubigrok`（2026-12-12），仅做机械改动：
 | `internal/workcost/` | `internal/gaea/workcost/`（领域内核，只依赖 db 句柄） |
 | `internal/costtools/` | 移植层：V4 `internal/app/office_cost_tools.go` 的 cost_project + 帮手函数，重接线 `hubWorkcostStore/costSearcher` → 注入的 `store/searcher` |
 | `internal/wspath/` | `internal/gaea/wspath/`（M3.1，方案资产 Within 用） |
-| `internal/fileutil/encoding/` | `internal/gaea/fileutil/encoding/`（M3.1 前随办公编辑链已拷） |
+| `internal/fileutil/` | `internal/gaea/fileutil/`（`encoding/` M3.1 前随办公编辑链已拷；顶层 `atomic.go`、`corrupt.go` 同源） |
 | `internal/retrieval/` | `internal/gaea/retrieval/`（M3.1：embed/rerank 本地客户端；方案语义缝后续接线） |
-| `internal/proposal/` | `internal/gaea/proposal/`（M3.1，方案库引擎；仅两处导入路径改写：wspath、retrieval） |
+| `internal/proposal/` | `internal/gaea/proposal/`（M3.1，方案库引擎；导入路径改写两处：wspath、retrieval。**一处声明偏离**在 `assets.go`：图片读口径按 V5 P1-①，相对路径 Clean 后允许 `../` 指向来源目录外的兄弟目录、绝对路径直通，不再要求落在来源目录内；其余 8 文件与 V4 一致） |
 | `internal/diagtools/` | 移植层（M3.3）：V4 `builtin/{diagram_gen,chart_gen,site_plan,figure_layout,pyresolve}.go` 图件三件，机械改写=包名/导入/tool.WrapText→裸串/hideBashWindow→proc.HideWindow/resolveIn→P1-① 口径；echart_render 未迁（Wails 壳依赖），描述内 echart_render/vision 指引改 V5 口径 |
 | `internal/docmd/` | `internal/docmd/`（M3.4，20 文件：md/docx/pdf 解析渲染、soffice/wps 链、OCR；仅 proc 导入改写） |
 | `internal/longdocs/` | 移植层（M3.4）：V4 `internal/app/{office_longdoc_tools,office_longdoc_verify,gaea_export,docx_script_caps,bundled_skills,gaea_pdf,gaea_pptx}` 长文三件+交付导出链，App 接收器剥离/gaeaCwd→包级 workRoot/spaces.ExportsDir→workRoot/.gaea/exports；ink 门加 docx 直入（内部渲染，doc_render 工具未迁）；manifest init/set 与 build 落 confirm 闸 |
 | `internal/wenxues/` | 移植层（M4.1）：V4 `internal/app/{wenxue_tools,wenxue_book_build,wenxue_funnel,wenxue_gallery,wenxue_chapter_images,wenxue_numeral}.go` 文学 21 工具（含图件/数字/漏斗帮手），wenxueWorkspace→包级 workRoot（书=文学会话工作区）、builtin 会话围栏本地复刻、charlib 缝、book_build 走 longdocs 交付链（confirm 闸）；image_gen/ocr 装配面（wenxueBaseTools）不迁 |
 | `internal/characterlib/` | **只读瘦客户端**（M4.1，声明偏离）：V4 本体 1568 行不整体搬（依赖 types/whisper/assistant 拉链过宽），按同名列序/同签名复刻 Get/FindByName/List；库只读不回写（V4 同红线），写入仍由 V4 维护、V5 经 -migrate-charlib-from 整库快照同步 |
 | `internal/proposaltools/` | 移植层（M3.1）：V4 `builtin/proposal_tools.go` + `proposal_maintain_tools.go` 六工具，重接线见包头注释（store 注入/语义缝 nil/路径 P1-① 口径/confirm 闸双组/未开通工具指引改写） |
+| `internal/xlsxedit/` | `internal/office/xlsxedit/`（随办公编辑链拷入；仅 fileutil/proc 导入改写，8 文件与 V4 一致） |
+| `internal/panelface/` | **V5 自有**：面板 HTTP 面的回环地址硬闸（`RequireLoopback`）与请求 Guard（三个面板守护共用） |
 
 V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改动 + `costtools/`、
-`proposaltools/` 逻辑比对。V4 仓库保持只读，V5 不反向改它。
+`proposaltools/` 逻辑比对。V4 仓库保持只读，V5 不反向改它。移植层（`costtools/`
+`costlib/` `officetools/` `proposaltools/` `wenxues/` `characterlib/` `longdocs/`
+`diagtools/`）带 V5 修订：从 V4 整文件重拷会冲掉，重拷前先对照包头的 V5 注记与
+下面这节。
+
+### V5 自有修订（2026-12-13 审查）
+
+- `internal/panelface/`：面板 HTTP 面只绑回环地址 + 请求 Guard。
+- `internal/dbcopy/`：`ReadOnlyDSN`（`mode=ro` 只认 `file:` 前缀 DSN，裸路径后不生效）、`SameFile`。
+- `internal/characterlib/`：只读 DSN；全列 `COALESCE`（迁移补列出的 NULL 不再让整行读取报错）；`Close()`。
+- `internal/wenxues/`：写族书锚检查（多书书库下不给 `book` 即拒）、工具调用串行 + panic 兜底、
+  `timeline_append` 读失败即中止并原子写。
+- `cmd/gaea-wenxue/migrate.go`：源库与目标库是同一文件即拒；快照先落临时库，对账/补列后才换入，
+  旧目标改名 `.bak-<时间戳>`。
+- `cmd/*/httpface.go`：面板 HTTP 面（造价/方案/文学），V5 独有。
+
+### M6 插图（2026-12-13，文学旁车 HTTP 面）
+
+`cmd/gaea-wenxue/httpface.go` 新增五路由（面板守护 `-http`）：
+
+| 路由 | 作用 |
+| --- | --- |
+| `GET /api/gallery?book=` | 图册清单（与 `image_gen` / 粘贴图同源：`.gaea/uploads` + 书内其他目录的图片）+ 挂接目标清单（章节、定稿各列，带 `stage`） |
+| `GET /api/chapter-images?book=&chapter=` | 章节关联视图（front-matter 声明优先，文件名「第N章」自动配对兜底——与图文工具同一解析） |
+| `GET /api/image?book=&rel=` | 图片字节（`<img src>` 直取）。可见域与图册同一口径，另核一次真实路径（书目录里的符号链接/目录联指向书外不跟）；不落 HTTP 日志（图册一屏几十张，落账只会刷成取图流水） |
+| `POST /api/illustration/bind` | `{book, chapter, rels}`：整表替换章节文件头 front-matter 的 `插图:` 清单（空表=撤声明）；只动插图键，其余键与正文逐字不动，原子写 |
+| `POST /api/illustration/save` | `{book, number, name, dataUrl}`：存进 `<书>/插图/`；给了章号且文件名不带「第N章」时补前缀（落盘即自动配对） |
+
+`internal/wenxues/` 的对应修订（`wenxue_gallery.go`、`wenxue_chapter_images.go`，V4 拷贝件上动刀）：
+
+- 图册清单体按根目录参数化（`ExportGalleryItems`）；`ExportImageVisible` 抽出可见域判定。
+- **解析缺陷修复 ×2（V4 带过来的）**：① front-matter 块模式原先一直开到块结束，`人物:` 这类后置键的
+  清单项会被当成插图收进来（阅读页出破图）——改为顶格换键即收清单；② 带 BOM 的文件头认不出 `---`
+  起始线（U+FEFF 不算空白）——先剥 BOM 再认。
+- 新增清单回写 `ExportSetChapterIllustrations`（CRLF/BOM 沿用，无 front-matter 时在文件头补一块）。
+- `internal/panelface/`：`MaxBody` 导出（各面自己读请求体时按同一个数回「超过上限」，别各定各的）。
 
 ## 方案域（M3.1，第二个 exe）
 
@@ -99,7 +138,7 @@ proposal_read / proposal_update / proposal_delete / proposal_export。
   （VACUUM INTO 快照 + portraits 整树 + V4 V2/V3 幂等列补齐 + 逐表/逐文件对账）；
   book_build 的 OutputPath 校验与 longdocs 共锚书根。
 - 长文三件（M3.4）：longdoc_manifest / longdoc_build / longdoc_verify；交付链
-  create_docx.py 随 exe 内嵌物化（%LOCALAPPDATA%\gaeauiltin-skills），TOC 两遍法
+  create_docx.py 随 exe 内嵌物化（%LOCALAPPDATA%\gaea\builtin-skills），TOC 两遍法
   需本机 LibreOffice+poppler（缺则如实报错）；证据卡落会话工作区 journal。
 - 图件三件（M3.3）：diagram_gen / chart_gen / site_plan（matplotlib，本机 python
   在机即用；部署机缺则如实报错），只落工作区文件不闸；site_plan 底图硬闸保留。
