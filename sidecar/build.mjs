@@ -1,6 +1,7 @@
-// Build both sidecar exes: go vet + go build → runtime/bin/.
+// Build sidecar exes: go vet + go build → runtime/bin/.
 //   gaea-cost-sidecar.exe     造价域（根 main）
 //   gaea-proposal-sidecar.exe 方案域（cmd/gaea-proposal，M3.1）
+//   gaea-wenxue-sidecar.exe   文学域（cmd/gaea-wenxue，M4.1）
 // Part of the standard verification chain (AGENTS.md 构建与验证).
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'

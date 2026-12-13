@@ -320,6 +320,7 @@ var ROOT_CSS = `
   min-height: 0;
   display: grid;
   grid-template-columns: 276px minmax(0, 1fr) 226px;
+  grid-template-areas: "toc reader info";
   overflow: hidden;
   background: var(--wxl-read-bg, var(--dsw-alias-bg-base));
 }
@@ -327,37 +328,36 @@ var ROOT_CSS = `
 .wxl-read-workspace.is-info-collapsed { grid-template-columns: 276px minmax(0, 1fr) 0; }
 .wxl-read-workspace.is-toc-collapsed.is-info-collapsed,
 .wxl-read-workspace.is-focus { grid-template-columns: 0 minmax(0, 1fr) 0; }
-.wxl-read-workspace.is-toc-collapsed > .wxl-chapter-rail { visibility: hidden; pointer-events: none; }
+.wxl-read-workspace.is-toc-collapsed > .wxl-chapter-rail,
 .wxl-read-workspace.is-info-collapsed > .wxl-read-aside,
 .wxl-read-workspace.is-focus > .wxl-chapter-rail,
-.wxl-read-workspace.is-focus > .wxl-read-aside { display: none; }
+.wxl-read-workspace.is-focus > .wxl-read-aside { visibility: hidden; pointer-events: none; }
 .wxl-read-workspace[data-reading-surface="paper"] {
-  --wxl-read-bg: #ece8df;
-  --wxl-paper-bg: #fffdf8;
-  --wxl-read-text: #28251f;
-  --wxl-read-rail: #e4e0d6;
+  --wxl-read-bg: color-mix(in srgb, var(--dsw-alias-bg-base) 93%, var(--wxl-warn) 7%);
+  --wxl-paper-bg: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 92%, var(--wxl-warn) 8%);
+  --wxl-read-rail: color-mix(in srgb, var(--dsw-alias-bg-base) 90%, var(--wxl-warn) 10%);
 }
 .wxl-read-workspace[data-reading-surface="mist"] {
-  --wxl-read-bg: #dfe3e7;
-  --wxl-paper-bg: #f3f5f7;
-  --wxl-read-text: #24282d;
-  --wxl-read-rail: #d8dde2;
+  --wxl-read-bg: color-mix(in srgb, var(--dsw-alias-bg-base) 92%, var(--wxl-accent) 8%);
+  --wxl-paper-bg: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 90%, var(--wxl-accent) 10%);
+  --wxl-read-rail: color-mix(in srgb, var(--dsw-alias-bg-base) 89%, var(--wxl-accent) 11%);
 }
 .wxl-read-workspace[data-reading-surface="night"] {
-  --wxl-read-bg: #171a20;
-  --wxl-paper-bg: #22262e;
-  --wxl-read-text: #dde2ea;
-  --wxl-read-rail: #1c2027;
-  --wxl-text: #dde2ea;
-  --wxl-secondary: #b5bcc8;
-  --wxl-muted: #858e9d;
-  --wxl-line: #343a45;
-  --wxl-line-strong: #48505e;
-  --wxl-panel: #242932;
-  --wxl-panel-2: #2b313c;
-  --wxl-card: #272c35;
-  --wxl-cool: #222a34;
-  --wxl-warm: #302a28;
+  color-scheme: dark;
+  --wxl-read-bg: Canvas;
+  --wxl-paper-bg: color-mix(in srgb, Canvas 92%, CanvasText 8%);
+  --wxl-read-text: CanvasText;
+  --wxl-read-rail: color-mix(in srgb, Canvas 88%, CanvasText 12%);
+  --wxl-text: CanvasText;
+  --wxl-secondary: color-mix(in srgb, CanvasText 82%, Canvas);
+  --wxl-muted: color-mix(in srgb, CanvasText 62%, Canvas);
+  --wxl-line: color-mix(in srgb, CanvasText 20%, Canvas);
+  --wxl-line-strong: color-mix(in srgb, CanvasText 32%, Canvas);
+  --wxl-panel: color-mix(in srgb, Canvas 92%, CanvasText 8%);
+  --wxl-panel-2: color-mix(in srgb, Canvas 86%, CanvasText 14%);
+  --wxl-card: color-mix(in srgb, Canvas 89%, CanvasText 11%);
+  --wxl-cool: color-mix(in srgb, Canvas 94%, Highlight 6%);
+  --wxl-warm: color-mix(in srgb, Canvas 94%, CanvasText 6%);
   --wxl-accent-soft: color-mix(in srgb, var(--wxl-accent) 18%, transparent);
 }
 .wxl-chapter-rail, .wxl-reader, .wxl-read-aside, .wxl-list-pane, .wxl-detail-pane, .wxl-doc-pane {
@@ -366,6 +366,9 @@ var ROOT_CSS = `
   display: flex;
   flex-direction: column;
 }
+.wxl-read-workspace > .wxl-chapter-rail { grid-area: toc; }
+.wxl-read-workspace > .wxl-reader { grid-area: reader; }
+.wxl-read-workspace > .wxl-read-aside { grid-area: info; }
 .wxl-chapter-rail, .wxl-list-pane {
   border-right: .5px solid var(--wxl-line);
   background: linear-gradient(180deg, var(--wxl-cool), color-mix(in srgb, var(--wxl-panel) 72%, var(--dsw-alias-bg-base)));
@@ -485,9 +488,9 @@ var ROOT_CSS = `
   cursor: pointer;
 }
 .wxl-read-surface > span { width: 12px; height: 12px; flex: none; border: .5px solid var(--wxl-line-strong); border-radius: 3px; background: var(--wxl-card); }
-.wxl-read-surface.is-paper > span { background: #fffdf8; }
-.wxl-read-surface.is-mist > span { background: #e7ebef; }
-.wxl-read-surface.is-night > span { background: #22262e; }
+.wxl-read-surface.is-paper > span { background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 90%, var(--wxl-warn) 10%); }
+.wxl-read-surface.is-mist > span { background: color-mix(in srgb, var(--dsw-alias-bg-base) 88%, var(--wxl-accent) 12%); }
+.wxl-read-surface.is-night > span { color-scheme: dark; background: Canvas; }
 .wxl-read-surface[aria-checked="true"] { border-color: color-mix(in srgb, var(--wxl-accent) 45%, var(--wxl-line)); background: var(--wxl-accent-soft); color: var(--wxl-accent); }
 .wxl-read-settings-hint { margin: 10px 0 0; color: var(--wxl-muted); font-size: 8.5px; line-height: 1.55; }
 .wxl-read-progress { height: 2px; flex: none; overflow: hidden; background: var(--wxl-line); }
@@ -496,7 +499,7 @@ var ROOT_CSS = `
 .wxl-font-button:hover { color: var(--wxl-text); background: var(--dsw-alias-interactive-bg-hover); }
 .wxl-reader-scroll { min-height: 0; flex: 1 1 auto; overflow-y: auto; }
 .wxl-paper {
-  width: min(calc(100% - 40px), calc(var(--wxl-reading-measure, 40em) + 132px));
+  width: min(calc(100% - 40px), var(--wxl-reading-width, 1180px));
   min-height: calc(100% - 34px);
   margin: 17px auto 28px;
   padding: clamp(28px, 4vw, 54px) clamp(24px, 5vw, 66px) 48px;
@@ -506,7 +509,7 @@ var ROOT_CSS = `
   color: var(--wxl-read-text, var(--wxl-text));
   box-shadow: 0 10px 36px color-mix(in srgb, var(--wxl-text) 5%, transparent);
 }
-.wxl-reader .wxl-paper > :not(.wxl-prose) { width: min(100%, var(--wxl-reading-measure, 40em)); margin-right: auto; margin-left: auto; }
+.wxl-reader .wxl-paper > :not(.wxl-prose) { width: 100%; margin-right: auto; margin-left: auto; }
 .wxl-paper-kicker { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--wxl-muted); font-size: 9.5px; }
 .wxl-paper h1 {
   margin: 12px 0 18px;
@@ -519,9 +522,7 @@ var ROOT_CSS = `
   text-wrap: balance;
 }
 .wxl-prose {
-  width: min(100%, var(--wxl-reading-measure, 40em));
-  margin-right: auto;
-  margin-left: auto;
+  width: 100%;
   color: var(--wxl-read-text, var(--wxl-text));
   font-family: var(--wxl-reading-font, var(--wxl-serif));
   font-size: var(--wxl-reader-size, 17px);
@@ -906,7 +907,7 @@ var ROOT_CSS = `
   .wxl-live { display: none; }
   .wxl-feature { grid-template-columns: 132px minmax(0, 1fr) 230px; gap: 18px; }
   .wxl-feature .wxl-cover { width: 122px; height: 174px; }
-  .wxl-read-workspace { grid-template-columns: 250px minmax(0, 1fr); }
+  .wxl-read-workspace { grid-template-columns: 250px minmax(0, 1fr); grid-template-areas: "toc reader"; }
   .wxl-read-workspace.is-toc-collapsed,
   .wxl-read-workspace.is-focus { grid-template-columns: 0 minmax(0, 1fr); }
   .wxl-read-aside { display: none; }
@@ -920,7 +921,7 @@ var ROOT_CSS = `
   .wxl-feature .wxl-cover { width: 104px; height: 150px; }
   .wxl-feature-stats { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .wxl-book-select { max-width: 130px; }
-  .wxl-read-workspace { grid-template-columns: 220px minmax(0, 1fr); }
+  .wxl-read-workspace { grid-template-columns: 220px minmax(0, 1fr); grid-template-areas: "toc reader"; }
   .wxl-read-workspace.is-toc-collapsed,
   .wxl-read-workspace.is-focus { grid-template-columns: 0 minmax(0, 1fr); }
   .wxl-character-workspace, .wxl-settings-workspace, .wxl-bookchar-workspace { grid-template-columns: 250px minmax(0, 1fr); }
@@ -943,8 +944,9 @@ var ROOT_CSS = `
   .wxl-search { width: 100%; flex: 1 1 100%; }
   .wxl-book-grid { grid-template-columns: 1fr; }
   .wxl-read-workspace, .wxl-character-workspace, .wxl-settings-workspace, .wxl-bookchar-workspace { grid-template-columns: 1fr; grid-template-rows: minmax(160px, 32%) minmax(0, 1fr); }
+  .wxl-read-workspace { grid-template-areas: "toc" "reader"; }
   .wxl-read-workspace.is-toc-collapsed,
-  .wxl-read-workspace.is-focus { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
+  .wxl-read-workspace.is-focus { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); grid-template-areas: "reader"; }
   .wxl-chapter-rail, .wxl-list-pane { border-right: 0; border-bottom: .5px solid var(--wxl-line); }
   .wxl-paper { width: calc(100% - 20px); padding: 28px 20px 36px; }
   .wxl-character-hero { grid-template-columns: 1fr; }
@@ -1281,19 +1283,19 @@ var READING_FONTS = [
   { key: "fangsong", label: "\u4EFF\u5B8B", stack: '"FangSong", "Fangsong SC", "STFangsong", serif' }
 ];
 var READING_BACKGROUNDS = [
-  { key: "auto", label: "\u8DDF\u968F\u4E3B\u9898" },
+  { key: "auto", label: "\u8DDF\u968F\u7CFB\u7EDF" },
   { key: "paper", label: "\u7EB8\u767D" },
   { key: "mist", label: "\u96FE\u7070" },
   { key: "night", label: "\u591C\u58A8" }
 ];
-var READING_PREFS_KEY = "gaea.v5.wenxue.reading.prefs.v1";
+var READING_PREFS_KEY = "gaea.v5.wenxue.reading.prefs.v4";
 var READING_PROGRESS_KEY = "gaea.v5.wenxue.reading.progress.v1";
 var READING_SIZE_MIN = 14;
 var READING_SIZE_MAX = 24;
 var READING_LEADING_MIN = 1.62;
 var READING_LEADING_MAX = 2.2;
-var READING_MEASURE_MIN = 30;
-var READING_MEASURE_MAX = 48;
+var READING_PAGE_WIDTH_MIN = 680;
+var READING_PAGE_WIDTH_MAX = 1600;
 function clampNumber(value, min, max, fallback, step = 1) {
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;
@@ -1305,7 +1307,7 @@ function loadReadingPrefs() {
     fontSize: 18,
     fontKey: "default",
     lineHeight: 1.9,
-    lineWidth: 40,
+    pageWidth: 1180,
     hideToc: false,
     background: "auto"
   };
@@ -1315,7 +1317,7 @@ function loadReadingPrefs() {
       fontSize: clampNumber(parsed.fontSize, READING_SIZE_MIN, READING_SIZE_MAX, fallback.fontSize),
       fontKey: READING_FONTS.some((font) => font.key === parsed.fontKey) ? parsed.fontKey : fallback.fontKey,
       lineHeight: clampNumber(parsed.lineHeight, READING_LEADING_MIN, READING_LEADING_MAX, fallback.lineHeight, 0.02),
-      lineWidth: clampNumber(parsed.lineWidth, READING_MEASURE_MIN, READING_MEASURE_MAX, fallback.lineWidth),
+      pageWidth: clampNumber(parsed.pageWidth, READING_PAGE_WIDTH_MIN, READING_PAGE_WIDTH_MAX, fallback.pageWidth),
       hideToc: parsed.hideToc === true,
       background: READING_BACKGROUNDS.some((item) => item.key === parsed.background) ? parsed.background : fallback.background
     };
@@ -1384,7 +1386,7 @@ function markdownHeadingList(content) {
     return match?.[2] ? [{ level: match[1].length, title: match[2] }] : [];
   });
 }
-function ReadWorkspace({ book, refreshKey }) {
+function ReadWorkspace({ book, refreshKey, active }) {
   const [chapters, setChapters] = (0, import_react.useState)([]);
   const [phase, setPhase] = (0, import_react.useState)("idle");
   const [error, setError] = (0, import_react.useState)("");
@@ -1395,7 +1397,7 @@ function ReadWorkspace({ book, refreshKey }) {
   const [prefs, setPrefs] = (0, import_react.useState)(loadReadingPrefs);
   const [focusMode, setFocusMode] = (0, import_react.useState)(false);
   const [tocCollapsed, setTocCollapsed] = (0, import_react.useState)(prefs.hideToc);
-  const [infoOpen, setInfoOpen] = (0, import_react.useState)(true);
+  const [infoOpen, setInfoOpen] = (0, import_react.useState)(false);
   const [settingsOpen, setSettingsOpen] = (0, import_react.useState)(false);
   const [scrollPct, setScrollPct] = (0, import_react.useState)(0);
   const readSeq = (0, import_react.useRef)(0);
@@ -1518,31 +1520,61 @@ function ReadWorkspace({ book, refreshKey }) {
     };
   }, [settingsOpen]);
   (0, import_react.useEffect)(() => {
-    if (contentPhase !== "ready" || current < 0 || !chapters[current]) return;
+    if (!active || contentPhase !== "ready" || current < 0 || !chapters[current]) return;
     const pending = pendingRestoreRef.current;
     if (!pending || pending.path !== chapters[current].path) return;
-    let secondFrame = 0;
-    const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => {
-        const el = readerScrollRef.current;
-        if (!el || pendingRestoreRef.current !== pending) return;
-        const max = Math.max(0, el.scrollHeight - el.clientHeight);
-        const top = max > 0 ? Math.min(max, Math.max(0, pending.ratio * max)) : Math.max(0, pending.top);
-        el.scrollTop = top;
-        latestPositionRef.current = { path: pending.path, top, ratio: max > 0 ? top / max : 0 };
-        setScrollPct(Math.round(latestPositionRef.current.ratio * 100));
+    let attempts = 0;
+    let settledTicks = 0;
+    let interval = 0;
+    const settle = () => {
+      const el = readerScrollRef.current;
+      if (!el || pendingRestoreRef.current !== pending) return;
+      const max = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (max <= 0) {
+        attempts += 1;
+        if (attempts >= 100) {
+          pendingRestoreRef.current = null;
+          if (interval) window.clearInterval(interval);
+        }
+        return;
+      }
+      const desired = pending.top > 0 ? pending.top : pending.ratio * max;
+      const top = Math.min(max, Math.max(0, desired));
+      el.scrollTop = top;
+      latestPositionRef.current = { path: pending.path, top, ratio: max > 0 ? top / max : 0 };
+      setScrollPct(Math.round(latestPositionRef.current.ratio * 100));
+      attempts += 1;
+      settledTicks += 1;
+      if (settledTicks >= 10 || attempts >= 100) {
         pendingRestoreRef.current = null;
-      });
-    });
-    return () => {
-      cancelAnimationFrame(firstFrame);
-      if (secondFrame) cancelAnimationFrame(secondFrame);
+        if (interval) window.clearInterval(interval);
+      }
     };
-  }, [chapters, content, contentPhase, current]);
+    const firstTimer = window.setTimeout(() => {
+      settle();
+      interval = window.setInterval(settle, 100);
+    }, 40);
+    return () => {
+      window.clearTimeout(firstTimer);
+      if (interval) window.clearInterval(interval);
+    };
+  }, [active, chapters, content, contentPhase, current]);
   (0, import_react.useEffect)(() => () => {
     window.clearTimeout(saveTimerRef.current);
     const latest = latestPositionRef.current;
     if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio);
+  }, [book?.name]);
+  (0, import_react.useEffect)(() => {
+    const saveLatest = () => {
+      const latest = latestPositionRef.current;
+      if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio);
+    };
+    window.addEventListener("pagehide", saveLatest);
+    window.addEventListener("beforeunload", saveLatest);
+    return () => {
+      window.removeEventListener("pagehide", saveLatest);
+      window.removeEventListener("beforeunload", saveLatest);
+    };
   }, [book?.name]);
   const handleReaderScroll = (event) => {
     const el = event.currentTarget;
@@ -1654,7 +1686,7 @@ function ReadWorkspace({ book, refreshKey }) {
               onClick: () => setSettingsOpen((value) => !value),
               "aria-label": "\u9605\u8BFB\u8BBE\u7F6E",
               "aria-expanded": settingsOpen,
-              title: "\u5B57\u4F53\u3001\u5B57\u53F7\u3001\u884C\u8DDD\u3001\u7248\u5FC3\u548C\u80CC\u666F",
+              title: "\u5B57\u4F53\u3001\u5B57\u53F7\u3001\u884C\u8DDD\u3001\u9875\u5BBD\u548C\u80CC\u666F",
               children: [
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "wxl-reader-aa", children: "Aa" }),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: prefs.fontSize })
@@ -1734,21 +1766,21 @@ function ReadWorkspace({ book, refreshKey }) {
               )
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "wxl-read-setting-row", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u7248\u5FC3" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u9875\u5BBD" }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("output", { children: [
-                prefs.lineWidth,
-                "em"
+                prefs.pageWidth,
+                "px"
               ] }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
                 "input",
                 {
                   type: "range",
-                  min: READING_MEASURE_MIN,
-                  max: READING_MEASURE_MAX,
-                  step: "1",
-                  value: prefs.lineWidth,
-                  onChange: (event) => setPrefs((value) => ({ ...value, lineWidth: clampNumber(event.target.value, READING_MEASURE_MIN, READING_MEASURE_MAX, value.lineWidth) })),
-                  "aria-label": "\u6B63\u6587\u7248\u5FC3\u5BBD\u5EA6"
+                  min: READING_PAGE_WIDTH_MIN,
+                  max: READING_PAGE_WIDTH_MAX,
+                  step: "20",
+                  value: prefs.pageWidth,
+                  onChange: (event) => setPrefs((value) => ({ ...value, pageWidth: clampNumber(event.target.value, READING_PAGE_WIDTH_MIN, READING_PAGE_WIDTH_MAX, value.pageWidth) })),
+                  "aria-label": "\u9605\u8BFB\u9875\u9762\u5BBD\u5EA6"
                 }
               )
             ] }),
@@ -1803,7 +1835,7 @@ function ReadWorkspace({ book, refreshKey }) {
             className: "wxl-paper",
             ref: paperRef,
             style: {
-              "--wxl-reading-measure": `${prefs.lineWidth}em`,
+              "--wxl-reading-width": `${prefs.pageWidth}px`,
               "--wxl-reading-font": readingFontStack(prefs.fontKey)
             },
             children: [
@@ -1902,9 +1934,9 @@ function ReadWorkspace({ book, refreshKey }) {
             prefs.fontSize,
             "px \xB7 \u884C\u8DDD ",
             prefs.lineHeight.toFixed(2),
-            " \xB7 \u7248\u5FC3 ",
-            prefs.lineWidth,
-            "em"
+            " \xB7 \u9875\u5BBD ",
+            prefs.pageWidth,
+            "px"
           ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "wxl-aside-card", children: [
@@ -2904,7 +2936,7 @@ function WenxuePanel(props) {
           onNavigate: setTab
         }
       ) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { hidden: tab !== "read", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadWorkspace, { book: currentBook, refreshKey }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { hidden: tab !== "read", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadWorkspace, { book: currentBook, refreshKey, active: tab === "read" }) }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { hidden: tab !== "characters", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CharactersWorkspace, { book: currentBook, refreshKey }) }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { hidden: tab !== "settings", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsWorkspace, { book: currentBook, refreshKey }) }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { hidden: tab !== "logs", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogsWorkspace, { refreshKey }) })
