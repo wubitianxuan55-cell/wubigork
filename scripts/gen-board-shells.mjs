@@ -91,7 +91,7 @@ function tsx(b) {
     .map(([tag, attrs]) => `      jsx('${tag}', { ${Object.entries(attrs).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')} })`)
     .join(',\n')
   return `// ${b.id} — Gaea V5「${b.label}」导航面板（M1 壳）。真面板 ${b.milestone} 施工。
-// 机制照 gaea-modelcenter / brand-gaea：main keyed slot + sidebar.panellist 同 id。
+// 机制照 gaea-modelcenter / gaea-desktop（原 brand-gaea）：main keyed slot + sidebar.panellist 同 id。
 import { jsx, jsxs } from 'react/jsx-runtime'
 
 const PANEL_ID = '${b.id}'
@@ -175,7 +175,7 @@ for (const b of BOARDS) {
   const idConst = b.id.replace(/-/g, '_').toUpperCase()
   writeFileSync(
     join(dir, 'build.mjs'),
-    `// Build ${b.id} client bundle (same recipe as brand-gaea / gaea-modelcenter).
+    `// Build ${b.id} client bundle (same recipe as gaea-desktop / gaea-modelcenter).
 import { build } from 'esbuild'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

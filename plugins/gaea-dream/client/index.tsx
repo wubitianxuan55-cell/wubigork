@@ -393,6 +393,13 @@ const DENOISE_OPTIONS = [
   { value: '85', label: '0.85（近似重绘）' },
 ]
 
+const PROMPT_STARTERS = [
+  '雨后的江南庭院，青石地面反光，低机位，克制的电影感',
+  '白色陶瓷茶具产品照，侧逆光，柔和阴影，编辑级构图',
+  '雪夜城门，远景，一盏孤灯，克制的东方奇幻',
+  '现代建筑剖面插画，暖灰纸张，细线标注，留白构图',
+]
+
 function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, generating, elapsed, progress, loras, genError, onGenerate, onOpen, onDelete, onReuse, onPickInitImage, onClearInitImage, onReloadLoras, onOpenTemplates }: {
   binding: any
   engines: Array<{ id: string; label: string; models: Array<{ id: string; label?: string }> }>
@@ -598,6 +605,17 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
             <span className="gdr-empty-art"><IconSparkleRegular size={24} /></span>
             <strong>{form.prompt.trim() ? '提示词已就绪' : '从一句话开始'}</strong>
             <p>{form.prompt.trim() ? '点左下角「生成」开始创作。生成结果会自动保存到图库。' : '在左侧描述主体、构图、风格和光线。生成结果会自动保存到图库。'}</p>
+            {!form.prompt.trim() && (
+              <div className="gdr-prompt-starters" aria-label="绘梦灵感开场">
+                {PROMPT_STARTERS.map((prompt, index) => (
+                  <button type="button" key={prompt} onClick={() => setForm({ prompt })}>
+                    <span>{String(index + 1).padStart(2, '0')}</span>
+                    <strong>{prompt}</strong>
+                    <i aria-hidden="true">↗</i>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {genError && results.length === 0 && (
@@ -912,7 +930,7 @@ function loadDraft(): StudioForm {
 }
 
 function DreamPanel() {
-  const [tab, setTab] = useState('studio')
+  const [tab, setTab] = useState('home')
   const [binding, setBinding] = useState<any>(null)
   const [error, setError] = useState('')
   const [form, setFormState] = useState<StudioForm>(loadDraft)
@@ -1024,7 +1042,7 @@ function DreamPanel() {
 
   useEffect(() => {
     void pullBinding()
-    if (tab === 'gallery') void pullGallery()
+    if (tab !== 'studio') void pullGallery()
   }, [tab, pullBinding, pullGallery])
 
   // 生成计时器（单发请求无进度流，给经过秒数）
@@ -1047,6 +1065,7 @@ function DreamPanel() {
       const percent = Number(v.job.percent)
       setProgress({ percent: Number.isFinite(percent) ? percent : -1, node: v.job.node || '', status: v.job.status || '', index: Number(v.job.index) || 0 })
       setGenerating(true)
+      setTab('studio')
     }).catch(() => { /* 静默 */ })
     return () => { cancelled = true }
   }, [])
@@ -1270,6 +1289,7 @@ function DreamPanel() {
         <div className="gdr-tabs-row">
           <SegmentedTabs
             items={[
+              { value: 'home', id: 'gdr-tab-home', panelId: 'gdr-panel-home', label: '首页' },
               { value: 'studio', id: 'gdr-tab-studio', panelId: 'gdr-panel-studio', label: '创作' },
               { value: 'gallery', id: 'gdr-tab-gallery', panelId: 'gdr-panel-gallery', label: '图库' },
             ]}
@@ -1289,8 +1309,8 @@ function DreamPanel() {
         </div>
         <div className="gdr-toolbar-meta">
           <div>
-            <strong>{tab === 'studio' ? '创作工作台' : '本机图库'}</strong>
-            <span>{tab === 'studio' ? '引擎、提示词、参数与本次结果同屏完成。' : '浏览、搜索与复用已生成的画面。'}</span>
+            <strong>{tab === 'home' ? '绘梦首页' : tab === 'studio' ? '创作工作台' : '本机图库'}</strong>
+            <span>{tab === 'home' ? '从最近画面或一条灵感开始，再进入创作工作台。' : tab === 'studio' ? '引擎、提示词、参数与本次结果同屏完成。' : '浏览、搜索与复用已生成的画面。'}</span>
           </div>
           <span className={`gdr-live${error ? ' is-error' : ''}`}>
             <StateDot state={error ? 'warning' : binding ? 'done' : 'idle'} size={6} />
@@ -1300,7 +1320,20 @@ function DreamPanel() {
       </div>
       {error && <div className="gdr-error" role="alert">{error}</div>}
       <div className="gdr-body">
-        {tab === 'studio' ? (
+        {tab === 'home' ? (
+          <DreamHome
+            binding={binding}
+            engines={engines}
+            items={gallery.items}
+            total={gallery.total}
+            loaded={galleryLoaded}
+            onStudio={() => setTab('studio')}
+            onGallery={() => setTab('gallery')}
+            onTemplates={() => setTplOpen(true)}
+            onOpen={(i) => setLightbox({ source: 'gallery', index: i })}
+            onReuse={onReuse}
+          />
+        ) : tab === 'studio' ? (
           <StudioTab
             binding={binding}
             engines={engines}
@@ -1355,6 +1388,76 @@ function DreamPanel() {
         onDeleteCustom={onDeleteCustomTemplate}
         currentPrompt={form.prompt}
       />
+    </div>
+  )
+}
+
+function DreamHome({ binding, engines, items, total, loaded, onStudio, onGallery, onTemplates, onOpen, onReuse }: {
+  binding: any
+  engines: Array<{ id: string; label: string }>
+  items: Array<any>
+  total: number
+  loaded: boolean
+  onStudio: () => void
+  onGallery: () => void
+  onTemplates: () => void
+  onOpen: (index: number) => void
+  onReuse: (item: any) => void
+}) {
+  const recent = items.slice(0, 4)
+  return (
+    <div className="gdr-home">
+      <div className="gdr-home-bezel">
+        <section className="gdr-home-hero" aria-labelledby="gdr-home-title">
+          <div className="gdr-home-copy">
+            <span className="gdr-kicker">CREATE FROM HERE</span>
+            <h2 id="gdr-home-title">今天想画什么？</h2>
+            <p>从空白画布、成熟模板或最近生成的画面继续。模型和参数会在进入创作后保持可调。</p>
+            <div className="gdr-home-actions">
+              <button type="button" className="gdr-home-primary" onClick={onStudio}>
+                <IconSparkleRegular size={14} /><span>从一句话开始</span><i aria-hidden="true">↗</i>
+              </button>
+              <button type="button" className="gdr-home-secondary" onClick={onTemplates}>浏览模板库</button>
+            </div>
+          </div>
+          <aside className="gdr-home-engine" aria-label="当前生图环境">
+            <span><i aria-hidden="true" />READY TO CREATE</span>
+            <strong>{binding?.engine || '正在连接引擎'}</strong>
+            <p>{binding?.model || '等待模型绑定'}</p>
+            <div>
+              <span>{engines.length || '—'} 个引擎</span>
+              <span>{loaded ? `${total} 张图库` : '同步图库中'}</span>
+            </div>
+          </aside>
+        </section>
+      </div>
+
+      <section className="gdr-home-recent" aria-labelledby="gdr-home-recent-title">
+        <div className="gdr-home-section-head">
+          <div><span>RECENT IMAGES</span><h3 id="gdr-home-recent-title">继续最近的画面</h3></div>
+          <button type="button" onClick={onGallery}>查看全部 {total ? `(${total})` : ''} ↗</button>
+        </div>
+        {!loaded && <div className="gdr-home-skeleton" aria-label="正在读取最近画面"><i /><i /><i /><i /></div>}
+        {loaded && recent.length === 0 && (
+          <div className="gdr-home-empty">
+            <IconSparkleRegular size={20} />
+            <div><strong>图库还是空的</strong><span>从上方开始第一张画，生成结果会自动归档。</span></div>
+          </div>
+        )}
+        {recent.length > 0 && (
+          <div className="gdr-home-grid">
+            {recent.map((item, index) => (
+              <article key={item.id}>
+                <button type="button" className="gdr-home-image" onClick={() => onOpen(index)} title="查看大图">
+                  <img src={assetUrl(item.id)} alt={item.prompt || '最近生成的画面'} loading="lazy" />
+                </button>
+                <div><strong title={item.prompt}>{item.prompt || '未命名画面'}</strong><span>{item.engine || '本地引擎'} · {item.model || '默认模型'}</span></div>
+                <button type="button" className="gdr-home-reuse" onClick={() => onReuse(item)} title="复用参数">复用 ↗</button>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   )
 }
@@ -1427,6 +1530,133 @@ const CSS_TEXT = `
 .gdr-live.is-error{color:var(--gdr-danger);}
 .gdr-error{flex:none;display:flex;align-items:center;min-height:30px;padding:${h(6)} ${h(9)};border:.5px solid color-mix(in srgb,var(--gdr-danger) 36%,var(--gdr-line));border-radius:8px;background:color-mix(in srgb,var(--gdr-danger) 7%,var(--gdr-panel));color:var(--gdr-danger);font-size:10px;line-height:1.45;}
 .gdr-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}
+
+/* 首页 */
+.gdr-home{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:${h(15)};overflow-y:auto;padding:${h(7)} ${h(2)} ${h(4)};scrollbar-width:thin;}
+.gdr-home-hero{flex:none;display:grid;grid-template-columns:minmax(0,1.32fr) minmax(230px,.68fr);align-items:stretch;gap:${h(26)};padding:${h(20)} 0 ${h(18)};border-bottom:.5px solid var(--gdr-line);}
+.gdr-home-copy{min-width:0;}
+.gdr-home-copy h2{max-width:620px;margin:${h(9)} 0 ${h(8)};font-size:clamp(31px,4.4vw,47px);line-height:1.04;letter-spacing:-.052em;text-wrap:balance;}
+.gdr-home-copy p{max-width:590px;margin:0;color:var(--dsw-alias-label-secondary);font-size:10.5px;line-height:1.75;}
+.gdr-home-actions{display:flex;flex-wrap:wrap;align-items:center;gap:${h(8)};margin-top:${h(20)};}
+.gdr-home-primary,.gdr-home-secondary{min-height:39px;display:inline-flex;align-items:center;justify-content:center;gap:${h(7)};padding:0 ${h(13)};border-radius:8px;font-size:10px;font-weight:620;cursor:pointer;transition:transform 160ms ease,border-color 160ms ease,background-color 160ms ease,box-shadow 160ms ease;}
+.gdr-home-primary{border:.5px solid var(--gdr-accent);background:var(--gdr-accent);color:#fff;}
+.gdr-home-primary span{margin-left:${h(7)};}
+.gdr-home-primary:hover{transform:translateY(-1px);box-shadow:0 10px 26px color-mix(in srgb,var(--gdr-accent) 20%,transparent);}
+.gdr-home-secondary{border:.5px solid var(--gdr-line-strong);background:var(--gdr-panel);color:var(--dsw-alias-label-secondary);}
+.gdr-home-secondary:hover{border-color:color-mix(in srgb,var(--gdr-accent) 32%,var(--gdr-line));color:var(--dsw-alias-label-primary);}
+.gdr-home-primary:active,.gdr-home-secondary:active{transform:translateY(1px);}
+.gdr-home-engine{min-width:0;display:flex;flex-direction:column;justify-content:flex-end;padding-left:${h(19)};border-left:.5px solid var(--gdr-line);}
+.gdr-home-engine>span{display:inline-flex;align-items:center;gap:${h(6)};color:var(--gdr-accent);font-family:var(--gdr-mono);font-size:7.5px;letter-spacing:.08em;}
+.gdr-home-engine>span i{width:5px;height:5px;border-radius:50%;background:var(--gdr-ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--gdr-ok) 9%,transparent);}
+.gdr-home-engine>strong{margin-top:${h(8)};font-family:var(--gdr-mono);font-size:21px;font-weight:560;letter-spacing:-.04em;}
+.gdr-home-engine>p{margin:${h(3)} 0 ${h(12)};color:var(--dsw-alias-label-secondary);font-size:10px;}
+.gdr-home-engine>div{display:flex;align-items:center;gap:${h(8)};padding-top:${h(8)};border-top:.5px solid var(--gdr-line);color:var(--gdr-muted);font-size:8.5px;}
+.gdr-home-recent{flex:none;padding-bottom:${h(8)};}
+.gdr-home-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:${h(12)};margin-bottom:${h(10)};}
+.gdr-home-section-head>div{display:grid;gap:${h(2)};}
+.gdr-home-section-head span{color:var(--gdr-accent);font-family:var(--gdr-mono);font-size:7px;letter-spacing:.08em;}
+.gdr-home-section-head h3{margin:0;font-size:13px;font-weight:650;letter-spacing:-.02em;}
+.gdr-home-section-head button{border:0;background:transparent;color:var(--gdr-accent);font-size:8.5px;cursor:pointer;}
+.gdr-home-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:${h(8)};}
+.gdr-home-grid article{position:relative;min-width:0;overflow:hidden;border:.5px solid var(--gdr-line);border-radius:10px;background:var(--gdr-panel);}
+.gdr-home-image{display:block;width:100%;aspect-ratio:4/3;padding:0;border:0;overflow:hidden;background:var(--gdr-panel-2);cursor:zoom-in;}
+.gdr-home-image img{display:block;width:100%;height:100%;object-fit:cover;transition:transform 220ms ease;}
+.gdr-home-grid article:hover .gdr-home-image img{transform:scale(1.025);}
+.gdr-home-grid article>div{display:grid;gap:${h(3)};padding:${h(8)} ${h(9)} ${h(16)};}
+.gdr-home-grid article>div strong{overflow:hidden;font-size:9px;font-weight:600;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-home-grid article>div span{overflow:hidden;color:var(--gdr-muted);font-family:var(--gdr-mono);font-size:7px;text-overflow:ellipsis;white-space:nowrap;}
+.gdr-home-reuse{position:absolute;right:${h(7)};bottom:${h(7)};border:.5px solid var(--gdr-line);border-radius:6px;background:color-mix(in srgb,var(--gdr-panel) 90%,transparent);color:var(--gdr-accent);font-size:7.5px;padding:${h(3)} ${h(5)};cursor:pointer;}
+.gdr-home-reuse:hover{background:var(--gdr-accent-soft);}
+.gdr-home-empty{min-height:150px;display:flex;align-items:center;justify-content:center;gap:${h(10)};border:.5px dashed var(--gdr-line);border-radius:10px;color:var(--gdr-muted);}
+.gdr-home-empty>svg{color:var(--gdr-accent);}
+.gdr-home-empty>div{display:grid;gap:${h(3)};}
+.gdr-home-empty strong{color:var(--dsw-alias-label-primary);font-size:10px;}
+.gdr-home-empty span{font-size:8.5px;}
+.gdr-home-skeleton{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:${h(8)};}
+.gdr-home-skeleton i{aspect-ratio:4/3;border:.5px solid var(--gdr-line);border-radius:10px;background:linear-gradient(100deg,var(--gdr-panel),var(--gdr-panel-2),var(--gdr-panel));background-size:220% 100%;animation:gdr-shimmer 1.2s ease-in-out infinite;}
+
+/* Premium studio home */
+.gdr-root{
+  --gdr-accent:#7b5f92;
+  --gdr-accent-soft:color-mix(in srgb,var(--gdr-accent) 11%,transparent);
+  --gdr-line:color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);
+  --gdr-line-strong:color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent);
+  --gdr-panel:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 70%,var(--dsw-alias-bg-base));
+  --gdr-panel-2:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 72%,var(--dsw-alias-bg-base));
+  --gdr-muted:var(--dsw-alias-label-tertiary);
+  --gdr-ease:cubic-bezier(.32,.72,0,1);
+  background:
+    radial-gradient(ellipse at 8% -8%,color-mix(in srgb,var(--gdr-accent) 13%,transparent),transparent 34%),
+    radial-gradient(ellipse at 96% 4%,color-mix(in srgb,#806f58 9%,transparent),transparent 29%),
+    linear-gradient(145deg,color-mix(in srgb,var(--dsw-alias-bg-base) 89%,#e9e5dd),color-mix(in srgb,var(--dsw-alias-bg-base) 96%,#f5f2ec));
+}
+.gdr-hero{padding:${h(7)} ${h(3)} ${h(15)};}
+.gdr-brand-mark{
+  width:46px;height:46px;border-radius:15px;
+  background:
+    radial-gradient(circle at 34% 22%,color-mix(in srgb,#fff 58%,transparent),transparent 34%),
+    var(--gdr-accent-soft);
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gdr-accent) 22%,transparent),inset 0 1px 1px color-mix(in srgb,#fff 70%,transparent),0 18px 38px -30px color-mix(in srgb,var(--gdr-accent) 45%,transparent);
+}
+.gdr-identity h1{font-family:var(--dsw-font-family-brand,"Montserrat"),"PingFang SC",sans-serif;font-size:29px;font-weight:680;letter-spacing:-.045em;}
+.gdr-summary{gap:${h(8)};}
+.gdr-summary-item{
+  padding:${h(10)} ${h(12)};border:0;border-radius:15px;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--gdr-panel) 82%,transparent),color-mix(in srgb,var(--gdr-panel-2) 72%,transparent));
+  box-shadow:inset 0 0 0 .5px var(--gdr-line),inset 0 1px 1px color-mix(in srgb,#fff 65%,transparent),0 20px 40px -35px color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent);
+}
+.gdr-summary-item:nth-child(1){background:linear-gradient(145deg,color-mix(in srgb,var(--gdr-accent) 10%,var(--gdr-panel)),var(--gdr-panel));}
+.gdr-tabs-row [role="tablist"]{padding:${h(3)};border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);box-shadow:inset 0 0 0 .5px var(--gdr-line);}
+.gdr-home{gap:${h(16)};padding:${h(9)} 0 0;}
+.gdr-home-bezel{
+  padding:${h(5)};border-radius:30px;
+  background:linear-gradient(145deg,color-mix(in srgb,#fff 42%,transparent),transparent 44%),color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);
+  box-shadow:inset 0 0 0 .5px var(--gdr-line),inset 0 1px 0 color-mix(in srgb,#fff 60%,transparent),0 34px 82px -58px color-mix(in srgb,var(--dsw-alias-label-primary) 28%,transparent);
+}
+.gdr-home-hero{
+  padding:${h(32)} ${h(35)} ${h(30)};border:0;border-radius:25px;
+  background:
+    radial-gradient(circle at 86% 12%,color-mix(in srgb,var(--gdr-accent) 16%,transparent),transparent 35%),
+    linear-gradient(150deg,color-mix(in srgb,var(--gdr-panel) 92%,#fdfbf7),var(--gdr-panel));
+  box-shadow:inset 0 0 0 .5px var(--gdr-line),inset 0 1px 1px color-mix(in srgb,#fff 76%,transparent);
+}
+.gdr-home-copy .gdr-kicker{
+  width:fit-content;padding:${h(5)} ${h(9)};border-radius:999px;
+  background:color-mix(in srgb,var(--gdr-accent) 8%,transparent);
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gdr-accent) 18%,transparent);
+  font-size:7px;letter-spacing:.11em;
+}
+.gdr-home-copy h2{
+  margin:${h(18)} 0 ${h(10)};
+  font-family:var(--dsw-font-family-brand,"Montserrat"),"PingFang SC",sans-serif;
+  font-size:clamp(43px,5.2vw,66px);font-weight:690;line-height:.98;letter-spacing:-.068em;
+  text-shadow:0 1px 0 color-mix(in srgb,#fff 48%,transparent);
+}
+.gdr-home-copy p{max-width:610px;font-size:11px;line-height:1.8;}
+.gdr-home-actions{margin-top:${h(24)};}
+.gdr-home-primary,.gdr-home-secondary{min-height:46px;border:0;border-radius:999px;padding:0 ${h(18)};transition:transform 560ms var(--gdr-ease),box-shadow 480ms var(--gdr-ease),background-color 360ms var(--gdr-ease),color 360ms var(--gdr-ease);}
+.gdr-home-primary{gap:${h(11)};padding:${h(5)} ${h(6)} ${h(5)} ${h(17)};background:color-mix(in srgb,var(--dsw-alias-label-primary) 92%,var(--gdr-accent));box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 18%,transparent),0 16px 32px -20px color-mix(in srgb,var(--dsw-alias-label-primary) 45%,transparent);}
+.gdr-home-primary i{width:35px;height:35px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--dsw-alias-bg-base) 16%,transparent);font-style:normal;transition:transform 560ms var(--gdr-ease),background-color 360ms var(--gdr-ease);}
+.gdr-home-primary:hover{transform:translateY(-2px);box-shadow:0 22px 42px -20px color-mix(in srgb,var(--gdr-accent) 50%,transparent);}
+.gdr-home-primary:hover i{transform:translate(2px,-2px) scale(1.04);background:color-mix(in srgb,var(--dsw-alias-bg-base) 24%,transparent);}
+.gdr-home-secondary{background:color-mix(in srgb,var(--gdr-panel) 76%,transparent);color:var(--dsw-alias-label-secondary);box-shadow:inset 0 0 0 .5px var(--gdr-line-strong),inset 0 1px 0 color-mix(in srgb,#fff 64%,transparent);}
+.gdr-home-secondary:hover{transform:translateY(-1px);background:color-mix(in srgb,var(--gdr-accent) 7%,var(--gdr-panel));color:var(--dsw-alias-label-primary);}
+.gdr-home-primary:active,.gdr-home-secondary:active{transform:scale(.975);}
+.gdr-home-engine{justify-content:center;padding-left:${h(27)};}
+.gdr-home-engine>strong{font-family:var(--dsw-font-family-brand,"Montserrat"),var(--gdr-mono);font-size:25px;letter-spacing:-.045em;}
+.gdr-home-engine>div{padding-top:${h(12)};}
+.gdr-home-section-head{padding:0 ${h(5)};margin-bottom:${h(12)};}
+.gdr-home-section-head h3{font-family:var(--dsw-font-family-brand,"Montserrat"),"PingFang SC",sans-serif;font-size:16px;letter-spacing:-.03em;}
+.gdr-home-section-head button{height:30px;padding:0 ${h(10)};border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);box-shadow:inset 0 0 0 .5px var(--gdr-line);transition:transform 520ms var(--gdr-ease),background-color 320ms var(--gdr-ease);}
+.gdr-home-section-head button:hover{transform:translateY(-1px);background:color-mix(in srgb,var(--gdr-accent) 8%,transparent);}
+.gdr-home-grid{gap:${h(10)};padding:0 ${h(3)};}
+.gdr-home-grid article{border:0;border-radius:20px;background:color-mix(in srgb,var(--gdr-panel) 82%,transparent);box-shadow:inset 0 0 0 .5px var(--gdr-line),inset 0 1px 1px color-mix(in srgb,#fff 60%,transparent),0 22px 48px -38px color-mix(in srgb,var(--dsw-alias-label-primary) 35%,transparent);transition:transform 600ms var(--gdr-ease),box-shadow 480ms var(--gdr-ease);}
+.gdr-home-grid article:hover{transform:translateY(-4px);box-shadow:inset 0 0 0 .5px var(--gdr-line),0 30px 58px -38px color-mix(in srgb,var(--gdr-accent) 32%,transparent);}
+.gdr-home-image img{transition:transform 700ms var(--gdr-ease),filter 500ms var(--gdr-ease);}
+.gdr-home-grid article:hover .gdr-home-image img{transform:scale(1.035);filter:saturate(1.04);}
+.gdr-home-grid article>div{padding:${h(10)} ${h(11)} ${h(18)};}
+.gdr-home-grid article>div strong{font-size:10px;}
+.gdr-home-reuse{border:0;border-radius:999px;background:color-mix(in srgb,var(--gdr-panel) 92%,transparent);box-shadow:inset 0 0 0 .5px var(--gdr-line);}
 .gdr-select{width:100%;height:32px;min-width:0;border:.5px solid var(--gdr-line-strong);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:0 ${h(8)};font-size:10.5px;}
 .gdr-select:hover{border-color:color-mix(in srgb,var(--gdr-accent) 25%,var(--gdr-line-strong));}
 .gdr-input{min-width:0;font-size:10.5px;}
@@ -1504,6 +1734,14 @@ const CSS_TEXT = `
 .gdr-empty p{max-width:420px;margin:0;color:var(--gdr-muted);font-size:10px;line-height:1.65;}
 .gdr-empty>span:last-child{font-size:9px;}
 .gdr-empty.is-generating{background:radial-gradient(circle at 50% 35%,var(--gdr-accent-soft),transparent 42%);}
+.gdr-prompt-starters{width:min(620px,100%);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin-top:${h(15)};border:.5px solid var(--gdr-line);background:var(--gdr-line);text-align:left;}
+.gdr-prompt-starters button{min-width:0;min-height:80px;display:grid;grid-template-columns:22px minmax(0,1fr) 14px;align-items:start;gap:${h(7)};padding:${h(11)};border:0;background:color-mix(in srgb,var(--gdr-panel) 92%,var(--dsw-alias-bg-base));color:var(--dsw-alias-label-secondary);cursor:pointer;transition:background-color 160ms ease,color 160ms ease;}
+.gdr-prompt-starters button:hover{background:color-mix(in srgb,var(--gdr-accent) 7%,var(--gdr-panel));color:var(--dsw-alias-label-primary);}
+.gdr-prompt-starters button:active{transform:translateY(1px);}
+.gdr-prompt-starters span{color:var(--gdr-accent);font-family:var(--gdr-mono);font-size:7.5px;line-height:1.5;}
+.gdr-prompt-starters strong{font-size:9.5px;font-weight:520;line-height:1.65;text-wrap:pretty;}
+.gdr-prompt-starters i{color:var(--gdr-muted);font-size:10px;font-style:normal;transition:transform 160ms ease,color 160ms ease;}
+.gdr-prompt-starters button:hover i{color:var(--gdr-accent);transform:translate(1px,-1px);}
 .gdr-progress.is-stage{width:min(300px,72%);margin-top:${h(2)};}
 .gdr-result-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));align-items:start;gap:${h(9)};padding:${h(12)};}
 .gdr-card:not(.gdr-engine-card):not(.gdr-prompt-card){padding:0;overflow:hidden;background:var(--gdr-panel-2);}
@@ -1619,6 +1857,10 @@ const CSS_TEXT = `
 @container gaea-dream (max-width:860px){
   .gdr-root{padding:${h(14)} ${h(14)} ${h(16)};}
   .gdr-studio{grid-template-columns:1fr;grid-template-rows:minmax(0,.92fr) minmax(0,1.08fr);}
+  .gdr-home-hero{grid-template-columns:1fr;gap:${h(16)};}
+  .gdr-home-engine{padding:${h(14)} 0 0;border-top:.5px solid var(--gdr-line);border-left:0;}
+  .gdr-home-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .gdr-home-skeleton{grid-template-columns:repeat(2,minmax(0,1fr));}
   .gdr-result-grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));}
   .gdr-lightbox-inner{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;}
   .gdr-lightbox-img img{max-height:56vh;}
@@ -1635,6 +1877,10 @@ const CSS_TEXT = `
   .gdr-summary-item strong{font-size:13px;}
   .gdr-summary-item:nth-child(1) strong{font-size:10.5px;}
   .gdr-toolbar-meta>div span{display:none;}
+  .gdr-home{padding-inline:0;}
+  .gdr-home-copy h2{font-size:clamp(30px,8vw,40px);}
+  .gdr-home-actions{align-items:stretch;}
+  .gdr-home-primary,.gdr-home-secondary{flex:1 1 180px;}
   .gdr-gallery-tools{grid-template-columns:minmax(0,1fr) 148px;}
   .gdr-filter-count{display:none;}
   .gdr-gallery-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));}
@@ -1657,6 +1903,10 @@ const CSS_TEXT = `
   .gdr-identity p{display:none;}
   .gdr-summary{display:flex;overflow-x:auto;padding-bottom:${h(2)};}
   .gdr-summary-item{min-width:142px;flex:1;}
+  .gdr-home-grid,.gdr-home-skeleton{grid-template-columns:1fr 1fr;gap:${h(6)};}
+  .gdr-home-grid article>div{padding-right:${h(7)};}
+  .gdr-home-reuse{display:none;}
+  .gdr-prompt-starters{grid-template-columns:1fr;}
   .gdr-toolbar-meta{display:none;}
   .gdr-grid2{grid-template-columns:1fr;}
   .gdr-result-grid>.gdr-card{padding:0;}
@@ -1686,6 +1936,63 @@ const CSS_TEXT = `
 }
 @media (prefers-reduced-motion:reduce){
   .gdr-root *,.gdr-root *::before,.gdr-root *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
+}
+
+/* Simple agent workspace home */
+.gdr-root{
+  background:var(--dsw-alias-bg-base);
+  gap:${h(10)};
+  padding:${h(20)} ${h(22)} ${h(20)};
+}
+.gdr-hero{padding:0 0 ${h(12)};align-items:center;}
+.gdr-brand-mark{width:36px;height:36px;border-radius:9px;background:var(--gdr-accent-soft);box-shadow:inset 0 0 0 .5px var(--gdr-line);}
+.gdr-identity h1{font-family:var(--dsw-font-family,"PingFang SC",sans-serif);font-size:23px;font-weight:650;letter-spacing:-.03em;}
+.gdr-summary{display:flex;min-width:0;gap:${h(14)};overflow:visible;}
+.gdr-summary-item{padding:0;border:0;border-radius:0;background:transparent!important;box-shadow:none;}
+.gdr-summary-item span{font-size:8px;}
+.gdr-summary-item strong{margin-top:2px;font-size:12px;}
+.gdr-summary-item:nth-child(1) strong{font-size:12px;}
+.gdr-summary-item em{display:none;}
+.gdr-tabs-row [role="tablist"]{padding:2px;border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);box-shadow:none;}
+.gdr-home{gap:${h(22)};padding:${h(4)} 0 0;}
+.gdr-home-bezel{padding:0;border-radius:0;background:transparent;box-shadow:none;}
+.gdr-home-hero{grid-template-columns:minmax(0,1fr) 240px;gap:${h(32)};padding:${h(20)} 0 ${h(24)};border:0;border-bottom:.5px solid var(--gdr-line);border-radius:0;background:transparent;box-shadow:none;}
+.gdr-home-copy .gdr-kicker{display:none;}
+.gdr-home-copy h2{margin:0;font-family:var(--dsw-font-family,"PingFang SC",sans-serif);font-size:clamp(25px,3vw,31px);font-weight:650;line-height:1.2;letter-spacing:-.035em;text-shadow:none;}
+.gdr-home-copy p{margin-top:10px;font-size:11px;line-height:1.7;}
+.gdr-home-actions{margin-top:${h(17)};}
+.gdr-home-primary,.gdr-home-secondary{min-height:36px;border-radius:8px;padding:0 ${h(13)};box-shadow:none;}
+.gdr-home-primary{gap:${h(7)};padding:0 ${h(13)};background:var(--dsw-alias-label-primary);box-shadow:none;}
+.gdr-home-primary span{display:inline;}
+.gdr-home-primary i{width:auto;height:auto;display:inline;border-radius:0;background:transparent;font-size:10px;}
+.gdr-home-primary:hover{transform:translateY(-1px);box-shadow:none;}
+.gdr-home-primary:hover i{transform:none;background:transparent;}
+.gdr-home-secondary{border:.5px solid var(--gdr-line-strong);background:transparent;}
+.gdr-home-engine{justify-content:flex-end;padding:0 0 0 ${h(20)};border-left:.5px solid var(--gdr-line);}
+.gdr-home-engine>strong{font-size:18px;font-weight:600;}
+.gdr-home-engine>p{margin-bottom:${h(8)};}
+.gdr-home-engine>div{padding-top:${h(7)};}
+.gdr-home-section-head{padding:0;margin-bottom:${h(9)};}
+.gdr-home-section-head h3{font-size:13px;font-weight:600;letter-spacing:-.015em;}
+.gdr-home-section-head button{height:auto;padding:0;background:transparent;box-shadow:none;color:var(--gsh-accent,var(--gdr-accent));}
+.gdr-home-grid{gap:${h(8)};padding:0;}
+.gdr-home-grid article{border:.5px solid var(--gdr-line);border-radius:8px;background:transparent;box-shadow:none;}
+.gdr-home-grid article:hover{transform:translateY(-2px);box-shadow:none;}
+.gdr-home-grid article>div{padding:${h(8)} ${h(9)} ${h(16)};}
+.gdr-home-reuse{border:0;border-radius:6px;background:color-mix(in srgb,var(--gdr-panel) 92%,transparent);box-shadow:none;}
+@container gaea-dream (max-width:860px){
+  .gdr-summary{display:none;}
+  .gdr-home-hero{grid-template-columns:1fr;gap:${h(16)};}
+  .gdr-home-engine{padding:${h(14)} 0 0;border-top:.5px solid var(--gdr-line);border-left:0;}
+}
+@container gaea-dream (max-width:680px){
+  .gdr-root{padding:${h(15)} ${h(14)};}
+  .gdr-home-copy h2{font-size:25px;}
+  .gdr-home-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@container gaea-dream (max-width:520px){
+  .gdr-home-primary,.gdr-home-secondary{flex:1 1 150px;}
+  .gdr-home-grid{grid-template-columns:1fr;}
 }
 `
 

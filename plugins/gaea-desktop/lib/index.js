@@ -1,6 +1,8 @@
-// gaea-desktop — Gaea 桌面端品牌整合（纯宿主半边，无旁车）。
+// gaea-desktop — Gaea 桌面端整合（宿主半边）：品牌整合 + 应用级意见反馈。
+// 2026-12-13 用户拍板「小插件并入 gaea-desktop，收敛插件数」，gaea-feedback 的
+// 宿主半边并入本包（客户端半边在 lib/client.js，build.mjs 产出）。
 //
-// 参考 dsh-pwa-icon / dsh-pwa-ui 的做法，自建三件事（用户拍板：自建，不装社区件）：
+// 品牌整合三件事（参考 dsh-pwa-icon / dsh-pwa-ui 自建，用户拍板不装社区件）：
 //   1. 接管精确路由 `/manifest.webmanifest`：返回 Gaea 名字 + Gaea 图标的 PWA 清单
 //      （display: standalone）——从 Edge/Chrome「安装此站点为应用」后，任务栏图标
 //      与应用名都是 Gaea（浏览器取 manifest 图标不带凭据，路由显式 auth:'anonymous'）；
@@ -8,14 +10,26 @@
 //      由 scripts/make-gaea-ico.mjs 的同源 base64 PNG 落盘）；
 //   3. `webServer.tapIndex` 改写页面头：剥掉 dist 自带的 manifest / apple-touch-icon /
 //      favicon 链接，注入指向 Gaea 资产的三条（品牌整合进页面头；favicon 一并换成 Gaea）。
+// 命名空间纪律不涉及这三件（webServer 直接注册，不经 connection 分发器）。
 //
-// 窗口标题后缀（「— DeepSeek Harness」→「— Gaea」）在 gaea-titlebar 里做。
+// 反馈（原 gaea-feedback 宿主半边），挂在宿主连接层的鉴权栅栏内（同源请求，鉴权
+// 不在这里做）：
+//   GET    /api/gaea-feedback            我的反馈列表（新→旧，截 500 条）
+//   POST   /api/gaea-feedback            提交 {type:'suggestion'|'bug'|'other', text, sessionId?, preset?}
+//   DELETE /api/gaea-feedback?id=        撤回一条（物理移除，文件小整写）
+//   POST   /api/gaea-feedback/export     多选导出 {ids:[...], sessionId?} → Markdown 文档
+//                                         （有 sessionId 落该会话 .gaea/exports（产物页签可见），
+//                                          无则落 home/storages/gaea-feedback/exports/）
+// /api 前缀纪律：connection.fetch.register 的所有路由都由 webServer 上唯一的 /api
+// 前缀共享 handler 按 pathname 精确查表分发（dsh-client-connection API_PATH），挂在
+// 别的命名空间进不了分发器——webServer 直接回空 404（gaea-sidepanel 真机实证）。
 //
-// 命名空间纪律不涉及本插件（webServer 直接注册，不经 connection 分发器）。
-// 三个宿主接口都是 0.3.0-alpha.1 实证在位：webServer.register（gaea-cost 同款）、
-// webServer.tapIndex、kind:'exact' + auth:'anonymous' 公开静态路由（dsh-pwa-icon 同款）。
-import { readFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+// 反馈落盘是用户数据口径：home/storages/gaea-feedback/feedback.jsonl（追加制 JSONL，
+// 删除/整写 tmp+rename 原子换）。不进 home/logs（那是运维日志）；不做任何外发——
+// 反馈与导出的 md 都留在本机。写盘串行化（审查批惯例）：并发提交/撤回排队执行。
+import { randomBytes } from 'node:crypto'
+import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const name = 'gaea-desktop'
@@ -96,6 +110,239 @@ function registerFileRoute(ctx, route, filePath, mime) {
   }), `gaea-desktop: file route ${route}`)
 }
 
+// ── 反馈宿主半边（原 gaea-feedback）─────────────────────────────────
+
+const FEEDBACK_ROUTE = '/api/gaea-feedback'
+const FEEDBACK_EXPORT_ROUTE = '/api/gaea-feedback/export'
+const FEEDBACK_TYPES = new Set(['suggestion', 'bug', 'other'])
+const FEEDBACK_TYPE_LABEL = { suggestion: '建议', bug: '缺陷', other: '其他' }
+const FEEDBACK_MAX_TEXT = 4000
+const FEEDBACK_MAX_ITEMS = 500
+const FEEDBACK_MAX_EXPORT = 500
+
+const feedbackJson = (payload, status = 200) =>
+  new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  })
+
+const feedbackFail = (status, error) => feedbackJson({ ok: false, error }, status)
+
+const service = (ctx, name) => (ctx && typeof ctx.get === 'function' ? ctx.get(name) : undefined) ?? ctx?.[name]
+
+function feedbackStoreFile() {
+  const home = process.env.DSH_HOME
+  if (!home) return null
+  return join(home, 'storages', 'gaea-feedback', 'feedback.jsonl')
+}
+
+// 写盘互斥：提交（追加）与撤回（整写）排队执行，避免交错写坏行。
+let writeChain = Promise.resolve()
+const serialized = (fn) => {
+  const run = writeChain.then(fn, fn)
+  writeChain = run.catch(() => {})
+  return run
+}
+
+async function appendRecord(file, record) {
+  await mkdir(dirname(file), { recursive: true })
+  await appendFile(file, JSON.stringify(record) + '\n', 'utf8')
+}
+
+async function rewriteWithout(file, id) {
+  const raw = await readFile(file, 'utf8')
+  const lines = raw.split('\n').filter((line) => line.trim())
+  const kept = []
+  let removed = null
+  for (const line of lines) {
+    let parsed
+    try {
+      parsed = JSON.parse(line)
+    } catch {
+      kept.push(line) // 坏行不吞：原样保留，等人工看
+      continue
+    }
+    if (parsed && parsed.id === id) removed = parsed
+    else kept.push(line)
+  }
+  if (!removed) return null
+  await mkdir(dirname(file), { recursive: true })
+  const tmp = file + '.tmp'
+  await writeFile(tmp, kept.length ? kept.join('\n') + '\n' : '', 'utf8')
+  await rename(tmp, file)
+  return removed
+}
+
+async function listRecords(file) {
+  let raw = ''
+  try {
+    raw = await readFile(file, 'utf8')
+  } catch {
+    return [] // 还没有任何反馈：空列表
+  }
+  const items = []
+  for (const line of raw.split('\n')) {
+    if (!line.trim()) continue
+    try {
+      items.push(JSON.parse(line))
+    } catch {
+      // 坏行跳过，列表是尽力面
+    }
+  }
+  items.reverse() // 新→旧
+  return items.length > FEEDBACK_MAX_ITEMS ? items.slice(0, FEEDBACK_MAX_ITEMS) : items
+}
+
+const pad2 = (n) => String(n).padStart(2, '0')
+function feedbackFormatTime(ts) {
+  const d = new Date(ts)
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+
+// 导出的 md：新→旧（与列表同序），头部带统计，每条含类型/时间/正文/可选来源与 id。
+export function buildMarkdown(items, exportedAt) {
+  const counts = { suggestion: 0, bug: 0, other: 0 }
+  for (const item of items) counts[item.type] = (counts[item.type] || 0) + 1
+  const lines = []
+  lines.push('# Gaea 反馈导出')
+  lines.push('')
+  lines.push(`- 导出时间：${feedbackFormatTime(exportedAt)}`)
+  lines.push(`- 共 ${items.length} 条（建议 ${counts.suggestion} / 缺陷 ${counts.bug} / 其他 ${counts.other}）`)
+  for (const item of items) {
+    lines.push('')
+    lines.push(`## [${FEEDBACK_TYPE_LABEL[item.type] || item.type}] ${feedbackFormatTime(item.ts)}`)
+    lines.push('')
+    lines.push(item.text)
+    const meta = []
+    if (item.sessionId) meta.push(`会话 ${item.sessionId}`)
+    if (item.preset) meta.push(`预设 ${item.preset}`)
+    if (meta.length) {
+      lines.push('')
+      lines.push(`> ${meta.join(' · ')}`)
+    }
+    lines.push('')
+    lines.push(`（id: ${item.id}）`)
+    lines.push('')
+    lines.push('---')
+  }
+  return lines.join('\n') + '\n'
+}
+
+const stamp = (d) =>
+  `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`
+
+async function exportMarkdown(ctx, request) {
+  let body
+  try {
+    body = await request.json()
+  } catch {
+    return feedbackFail(400, '请求体必须是 JSON')
+  }
+  const ids = Array.isArray(body && body.ids) ? body.ids.map(String) : null
+  if (!ids || ids.length === 0) return feedbackFail(400, 'ids 不能为空')
+  if (ids.length > FEEDBACK_MAX_EXPORT) return feedbackFail(400, `一次最多导出 ${FEEDBACK_MAX_EXPORT} 条`)
+  const file = feedbackStoreFile()
+  if (!file) return feedbackFail(503, '宿主没有数据家（DSH_HOME 未设）')
+  const all = await listRecords(file)
+  const wanted = new Set(ids)
+  const items = all.filter((item) => wanted.has(item.id))
+  if (items.length === 0) return feedbackFail(404, '所选反馈都不存在（可能已撤回）')
+  const exportedAt = Date.now()
+  const markdown = buildMarkdown(items, exportedAt)
+  const name = `反馈导出-${stamp(new Date(exportedAt))}.md`
+
+  // 有会话上下文：落该会话工作区 .gaea/exports（产物页签立即可见）；否则落数据家 exports。
+  const sessionId = String((body && body.sessionId) || '')
+  let target
+  if (sessionId) {
+    const workspaceFiles = service(ctx, 'workspaceFiles')
+    if (workspaceFiles && typeof workspaceFiles.scopeOf === 'function') {
+      const scope = await workspaceFiles.scopeOf(sessionId, request.signal)
+      if (scope && scope.workspaceRoot) target = join(resolve(scope.workspaceRoot), '.gaea', 'exports', name)
+    }
+  }
+  if (!target) target = join(dirname(file), 'exports', name)
+
+  await mkdir(dirname(target), { recursive: true })
+  const tmp = target + '.tmp'
+  await writeFile(tmp, markdown, 'utf8')
+  await rename(tmp, target)
+  return feedbackJson({ ok: true, count: items.length, skipped: ids.length - items.length, path: target, abs: target })
+}
+
+async function submitFeedback(ctx, request) {
+  let body
+  try {
+    body = await request.json()
+  } catch {
+    return feedbackFail(400, '请求体必须是 JSON')
+  }
+  const type = String((body && body.type) || '')
+  const text = String((body && body.text) || '').trim()
+  if (!FEEDBACK_TYPES.has(type)) return feedbackFail(400, 'type 必须是 suggestion | bug | other')
+  if (!text) return feedbackFail(400, '反馈内容不能为空')
+  if (text.length > FEEDBACK_MAX_TEXT) return feedbackFail(400, `反馈内容超过 ${FEEDBACK_MAX_TEXT} 字上限`)
+  const file = feedbackStoreFile()
+  if (!file) return feedbackFail(503, '宿主没有数据家（DSH_HOME 未设）')
+  const record = {
+    id: `fb-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`,
+    ts: Date.now(),
+    type,
+    text,
+  }
+  const sessionId = String((body && body.sessionId) || '')
+  if (sessionId) record.sessionId = sessionId
+  const preset = String((body && body.preset) || '')
+  if (preset) record.preset = preset
+  await serialized(() => appendRecord(file, record))
+  return feedbackJson({ ok: true, item: record })
+}
+
+async function listFeedback(ctx, request) {
+  const file = feedbackStoreFile()
+  if (!file) return feedbackFail(503, '宿主没有数据家（DSH_HOME 未设）')
+  const items = await listRecords(file)
+  return feedbackJson({ ok: true, items, total: items.length })
+}
+
+async function withdrawFeedback(ctx, request) {
+  const id = new URL(request.url).searchParams.get('id') || ''
+  if (!id) return feedbackFail(400, '缺 id')
+  const file = feedbackStoreFile()
+  if (!file) return feedbackFail(503, '宿主没有数据家（DSH_HOME 未设）')
+  const removed = await serialized(() => rewriteWithout(file, id))
+  if (!removed) return feedbackFail(404, '没有这条反馈（可能已撤回）')
+  return feedbackJson({ ok: true, id: removed.id })
+}
+
+async function handleFeedback(ctx, request) {
+  try {
+    const pathname = new URL(request.url, 'http://gaea.local').pathname
+    if (pathname === FEEDBACK_EXPORT_ROUTE) return request.method === 'POST' ? await exportMarkdown(ctx, request) : feedbackFail(405, '导出只支持 POST')
+    const method = request.method
+    if (method === 'GET') return await listFeedback(ctx, request)
+    if (method === 'POST') return await submitFeedback(ctx, request)
+    if (method === 'DELETE') return await withdrawFeedback(ctx, request)
+    return feedbackFail(405, '只支持 GET / POST / DELETE')
+  } catch (error) {
+    return feedbackFail(500, String((error && error.message) || error))
+  }
+}
+
+function registerFeedbackRoutes(ctx) {
+  const wire = (connection) => {
+    if (!connection || typeof connection.fetch?.register !== 'function') return
+    connection.fetch.register({ path: FEEDBACK_ROUTE, methods: ['GET', 'POST', 'DELETE'], requestBody: 'buffered', fetch: (request) => handleFeedback(ctx, request) })
+    connection.fetch.register({ path: FEEDBACK_EXPORT_ROUTE, methods: ['POST'], requestBody: 'buffered', fetch: (request) => handleFeedback(ctx, request) })
+  }
+  // connection 晚于本插件激活：ctx.inject 挂（gaea-dream/sidepanel 同款）。
+  ctx.inject(['connection'], (cctx) => {
+    wire(cctx.connection ?? cctx.get?.('connection'))
+  })
+}
+
+// ── 入口 ────────────────────────────────────────────────────────────
+
 export function apply(ctx) {
   registerFileRoute(ctx, ICON_ROUTE, ICON_FILE, 'image/png')
   ctx.effect(() => ctx.webServer.register({
@@ -120,4 +367,5 @@ export function apply(ctx) {
     },
   }), 'gaea-desktop: manifest route')
   ctx.effect(() => ctx.webServer.tapIndex((html) => rewriteHeadLinks(html, './manifest.webmanifest', ICON_HREF)), 'gaea-desktop: head brand rewrite')
+  ctx.effect(() => registerFeedbackRoutes(ctx), 'gaea-desktop: feedback route')
 }

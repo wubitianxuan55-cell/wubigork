@@ -1,23 +1,197 @@
-// gaea-feedback — 应用级意见反馈（右栏「反馈」页签 + 引导页入口）。
+// gaea-desktop — 品牌整合 + 桌面观感 + 反馈页签（客户端半边）。
 //
-// 对 Gaea 本身的建议/问题在这里提交：本地落盘（home/storages/gaea-feedback/
-// feedback.jsonl，宿主半边 /api/gaea-feedback），随时回看、撤回、**多选导出 md**。
-// 导出落点：有会话上下文 → 该会话工作区 .gaea/exports（产物页签立即可见）；
-// 无会话 → home/storages/gaea-feedback/exports/。不做任何外发。
-// 消息级点赞点踩是官方件（dsh-client-ui-message-feedback，已在跑），与本页签无关。
+// 2026-12-13 用户拍板「小插件并入 gaea-desktop，收敛插件数」：brand-gaea、
+// gaea-titlebar、gaea-feedback 三件的客户端半边并入本包，宿主半边（manifest/
+// 图标/页面头路由 + 反馈 /api/gaea-feedback*）在 lib/index.js。三件职责不变，
+// 注册键全部保留原值（slot 名/id/key、页签 kind 都不动——fork-sidebar 的
+// selectPanel("gaea-home")、面板冒烟断言与已存反馈数据不受影响）。
 //
-// 全局页签、无预设门卫：反馈不挑板块。注册口径照 gaea-sidepanel：
-//   ctx.sidebarRightTabs.register({ id, kind, title, guide? })            页签类型的静态面
-//   ctx.slots.register({ name: 'sidebar.right.pane.tab', key: <id> }, Body) 正文，key=类型 id
+// 三个组成部分：
+//   品牌（原 brand-gaea）：四品牌插槽 + Gaea 首页（main gaea-home）+ bloom 兜底
+//     + 对话 hero 标题改写。slot 契约注记见 apply 内各处（0.3.0-alpha.1 实证）。
+//   观感（原 gaea-titlebar）：窗口标题后缀「DeepSeek Harness」→「Gaea」
+//     （官方字面量烘焙，MutationObserver+定时兜底）+ 主输入框初始高度 36→120px
+//     （选择器不依赖构建哈希类名，侧边对话输入器同形态受益）。
+//   反馈（原 gaea-feedback）：右栏「反馈」页签 + 引导页入口；数据面走宿主半边
+//     /api/gaea-feedback，本地落盘、可回看/撤回/多选导出 md，不做外发。
+//
+// 全部走 --dsw-alias-* 主题令牌（令牌不对抗，M0 item 1）。
+export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs']
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconEditOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { MARK_DATA_URL } from './mark.ts'
+import { GaeaFrame as BoardConversationFrame, GaeaHomePanel as BoardLauncherHome } from './boardHomes.tsx'
+import { BloomFallbackButton } from './bloomFallback.tsx'
 
-const ID = 'gaea-feedback'
-export const FEEDBACK_KIND = 'gaea-feedback'
-const TAB_ID = `${ID}/feedback`
+// ── 品牌（原 brand-gaea）────────────────────────────────────────────
 
-const API = '/api/gaea-feedback'
-const TYPES: Array<{ value: string; label: string }> = [
+const PANEL_ID = 'gaea-home'
+const DSH_HERO_HEADLINE = '探索未至之境'
+const GAEA_HERO_HEADLINE = 'GAEA与你同行'
+const V4_WELCOME = '欢迎回来，GAEA 已准备好陪你完成今天的工作'
+
+const HERO_COPY_CSS = `
+.gaea-conversation-frame { display: contents; }
+.gaea-v4-welcome {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+.gaea-v4-welcome::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--dsw-alias-label-tertiary);
+  border-radius: 50%;
+}
+[data-gaea-v4-hero-headline] {
+  font-size: 40px !important;
+  font-weight: 760 !important;
+  letter-spacing: -.055em !important;
+  line-height: 48px !important;
+}
+[data-gaea-v4-preview] { display: none !important; }
+@media (max-width: 640px) {
+  [data-gaea-v4-hero-headline] {
+    font-size: 32px !important;
+    line-height: 39px !important;
+  }
+}
+`
+
+function GaeaMark(props: { size?: number }) {
+  const size = props.size ?? 22
+  return (
+    <img
+      src={MARK_DATA_URL}
+      width={size}
+      height={size}
+      alt=""
+      draggable={false}
+      style={{ display: 'block', flexShrink: 0, objectFit: 'contain' }}
+    />
+  )
+}
+
+function GaeaName() {
+  return (
+    <span
+      style={{
+        fontWeight: 650,
+        fontSize: 15,
+        letterSpacing: 0.4,
+        color: 'var(--dsw-alias-label-primary)',
+        userSelect: 'none',
+      }}
+    >
+      Gaea
+    </span>
+  )
+}
+
+function GaeaHeroMark(props: any) {
+  const size = props?.size ?? 40
+  return <GaeaMark size={size} />
+}
+
+function LegacyGaeaFrame(props: any) {
+  const frameRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const root = frameRef.current
+    if (root === null) return
+
+    const applyCopy = () => {
+      for (const node of root.querySelectorAll('span')) {
+        if (node.textContent?.trim() === DSH_HERO_HEADLINE) {
+          node.textContent = GAEA_HERO_HEADLINE
+          const titleGroup = node.parentElement
+          const headline = titleGroup?.parentElement
+          if (headline !== null && headline !== undefined) {
+            headline.setAttribute('data-gaea-v4-hero-headline', '')
+            const stack = headline.parentElement
+            if (stack !== null && !stack.querySelector('.gaea-v4-welcome')) {
+              const welcome = document.createElement('div')
+              welcome.className = 'gaea-v4-welcome'
+              welcome.textContent = V4_WELCOME
+              stack.insertBefore(welcome, headline)
+            }
+          }
+        }
+        if (node.textContent?.trim() === '预览版') node.setAttribute('data-gaea-v4-preview', '')
+      }
+    }
+
+    const observer = new MutationObserver(applyCopy)
+    observer.observe(root, { childList: true, subtree: true, characterData: true })
+    applyCopy()
+    return () => {
+      observer.disconnect()
+      root.querySelectorAll('.gaea-v4-welcome').forEach((node) => node.remove())
+      root.querySelectorAll('[data-gaea-v4-preview]').forEach((node) => node.removeAttribute('data-gaea-v4-preview'))
+      root.querySelectorAll('[data-gaea-v4-hero-headline]').forEach((node) => node.removeAttribute('data-gaea-v4-hero-headline'))
+    }
+  }, [])
+
+  return (
+    <div ref={frameRef} className="gaea-conversation-frame">
+      <style>{HERO_COPY_CSS}</style>
+      {props.children ?? null}
+    </div>
+  )
+}
+
+function GaeaPanelIcon() {
+  return <GaeaMark size={18} />
+}
+
+function brandApply(ctx: any): void {
+  // Brand: two sidebar slots in one nested inject (ui-brand-official pattern).
+  ctx.slots.inject('sidebar.brand.mark', () =>
+    ctx.slots.inject('sidebar.brand.name', function* () {
+      yield ctx.slots.register({ name: 'sidebar.brand.mark', priority: -1 }, GaeaMark)
+      yield ctx.slots.register({ name: 'sidebar.brand.name', priority: -1 }, GaeaName)
+    }),
+  )
+  // Conversation hero: brand mark + identity pass-through frame (suppresses
+  // the official whale without breaking the wrapped conversation body).
+  ctx.slots.inject('conversation.hero.brand.mark', () =>
+    ctx.slots.register({ name: 'conversation.hero.brand.mark', priority: -1 }, GaeaHeroMark),
+  )
+  ctx.slots.inject('conversation.hero.frame', () =>
+    ctx.slots.register({ name: 'conversation.hero.frame', id: 'brand-gaea-frame', priority: -1 }, BoardConversationFrame),
+  )
+  ctx.slots.inject('shell.overlay', () =>
+    ctx.slots.register(
+      { name: 'shell.overlay', id: 'brand-gaea-bloom-fallback', order: -90 },
+      BloomFallbackButton,
+    ),
+  )
+  // Nav panel: root main keyed slot + sidebar.panellist icon with the same id.
+  ctx.slots.inject('main', () =>
+    ctx.slots.register({ name: 'main', key: PANEL_ID }, BoardLauncherHome),
+  )
+  ctx.slots.inject('sidebar.panellist', () =>
+    ctx.slots.register(
+      { name: 'sidebar.panellist', id: PANEL_ID, order: 50, label: 'Gaea 首页' },
+      GaeaPanelIcon,
+    ),
+  )
+}
+
+// ── 反馈页签（原 gaea-feedback 客户端半边）───────────────────────────
+
+const FEEDBACK_KIND = 'gaea-feedback'
+const FEEDBACK_TAB_ID = `gaea-feedback/feedback`
+
+const FEEDBACK_API = '/api/gaea-feedback'
+const FEEDBACK_TYPES: Array<{ value: string; label: string }> = [
   { value: 'suggestion', label: '建议' },
   { value: 'bug', label: '缺陷' },
   { value: 'other', label: '其他' },
@@ -33,7 +207,7 @@ interface FeedbackItem {
   preset?: string
 }
 
-const CSS = `
+const FEEDBACK_CSS = `
 .gfb-root { display: flex; flex-direction: column; gap: 12px; height: 100%; overflow-y: auto; padding: 14px 16px; font-size: 13px; }
 .gfb-form { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; }
 .gfb-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -64,8 +238,8 @@ const CSS = `
 .gfb-empty { padding: 24px 0; text-align: center; color: var(--dsw-alias-label-secondary); }
 `
 
-const typeLabel = (value: string) => TYPES.find((t) => t.value === value)?.label || value
-const formatTime = (ts: number) => {
+const feedbackTypeLabel = (value: string) => FEEDBACK_TYPES.find((t) => t.value === value)?.label || value
+const feedbackFormatTime = (ts: number) => {
   const d = new Date(ts)
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -94,7 +268,7 @@ function FeedbackTab(props: any) {
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch(`${API}`, { headers: { accept: 'application/json' } })
+      const res = await fetch(`${FEEDBACK_API}`, { headers: { accept: 'application/json' } })
       const doc = await res.json()
       if (doc && doc.ok && Array.isArray(doc.items)) {
         setItems(doc.items)
@@ -124,7 +298,7 @@ function FeedbackTab(props: any) {
       const payload: Record<string, unknown> = { type, text: trimmed }
       if (attach && sessionId) payload.sessionId = sessionId
       if (attach && sessionId && preset.current) payload.preset = preset.current
-      const res = await fetch(`${API}`, {
+      const res = await fetch(`${FEEDBACK_API}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
@@ -149,7 +323,7 @@ function FeedbackTab(props: any) {
   const withdraw = useCallback(async (id: string) => {
     if (!window.confirm('撤回这条反馈？')) return
     try {
-      const res = await fetch(`${API}?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+      const res = await fetch(`${FEEDBACK_API}?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
       const doc = await res.json()
       if (doc && doc.ok) {
         setNotice('已撤回。')
@@ -184,7 +358,7 @@ function FeedbackTab(props: any) {
     setNoticeError(false)
     setNotice('')
     try {
-      const res = await fetch(`${API}/export`, {
+      const res = await fetch(`${FEEDBACK_API}/export`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ids, sessionId: sessionId || undefined }),
@@ -210,11 +384,11 @@ function FeedbackTab(props: any) {
 
   return (
     <div className="gfb-root">
-      <style>{CSS}</style>
+      <style>{FEEDBACK_CSS}</style>
       <div className="gfb-form">
         <div className="gfb-row">
           <span className="gfb-label">类型</span>
-          {TYPES.map((t) => (
+          {FEEDBACK_TYPES.map((t) => (
             <button
               key={t.value}
               type="button"
@@ -285,17 +459,17 @@ function FeedbackTab(props: any) {
                 <input
                   type="checkbox"
                   className="gfb-item-check"
-                  aria-label={`选择 ${formatTime(item.ts)} 的反馈`}
+                  aria-label={`选择 ${feedbackFormatTime(item.ts)} 的反馈`}
                   checked={selected.has(item.id)}
                   onChange={(e) => toggleOne(item.id, e.target.checked)}
                 />
-                <span className="gfb-badge">{typeLabel(item.type)}</span>
-                <span className="gfb-time">{formatTime(item.ts)}</span>
+                <span className="gfb-badge">{feedbackTypeLabel(item.type)}</span>
+                <span className="gfb-time">{feedbackFormatTime(item.ts)}</span>
                 {item.preset ? <span className="gfb-meta">来自 {item.preset} 会话</span> : null}
                 <button
                   type="button"
                   className="gfb-withdraw"
-                  aria-label={`撤回 ${formatTime(item.ts)} 的反馈`}
+                  aria-label={`撤回 ${feedbackFormatTime(item.ts)} 的反馈`}
                   onClick={() => withdraw(item.id)}
                 >
                   撤回
@@ -310,9 +484,9 @@ function FeedbackTab(props: any) {
   )
 }
 
-export function apply(ctx: any) {
+function feedbackApply(ctx: any) {
   ctx.effect(() => ctx.sidebarRightTabs.register({
-    id: TAB_ID,
+    id: FEEDBACK_TAB_ID,
     kind: FEEDBACK_KIND,
     priority: 'extension',
     title: () => '反馈',
@@ -322,10 +496,47 @@ export function apply(ctx: any) {
       description: () => '对 Gaea 的建议与问题：提交、回看、撤回',
       icon: IconEditOutlineRegular,
     }],
-  }), 'gaea-feedback: feedback type')
+  }), 'gaea-desktop: feedback type')
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
-    { name: 'sidebar.right.pane.tab', key: TAB_ID }, FeedbackTab,
+    { name: 'sidebar.right.pane.tab', key: FEEDBACK_TAB_ID }, FeedbackTab,
   ))
 }
 
-export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs']
+// ── 观感（原 gaea-titlebar）─────────────────────────────────────────
+
+const TITLEBAR_BAD = 'DeepSeek Harness'
+const TITLEBAR_GOOD = 'Gaea'
+const TITLEBAR_STYLE = [
+  '[class$="_input"][contenteditable="true"] { min-height: 120px !important; }',
+].join('\n')
+
+function titlebarStart() {
+  const fix = () => {
+    const title = document.title
+    if (title.indexOf(TITLEBAR_BAD) !== -1) document.title = title.split(TITLEBAR_BAD).join(TITLEBAR_GOOD)
+  }
+  fix()
+  try {
+    const style = document.createElement('style')
+    style.id = 'gaea-titlebar-style'
+    style.textContent = TITLEBAR_STYLE
+    document.head.appendChild(style)
+  } catch {
+    // 样式注入失败不拖累标题修复
+  }
+  try {
+    const target = document.querySelector('title') || document.head
+    new MutationObserver(fix).observe(target, { childList: true, characterData: true, subtree: true })
+  } catch {
+    // 观察不到就只靠兜底定时器
+  }
+  setInterval(fix, 3000)
+}
+
+// ── 入口 ────────────────────────────────────────────────────────────
+
+export function apply(ctx: any): void {
+  brandApply(ctx)
+  feedbackApply(ctx)
+  titlebarStart()
+}

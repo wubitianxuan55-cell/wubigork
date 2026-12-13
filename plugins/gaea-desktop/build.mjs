@@ -1,13 +1,15 @@
-// Build brand-gaea client bundle: esbuild CJS body wrapped in the
-// window.__ModuleLoader__ registration, matching the third-party plugin shape
-// (dsh-context): every external stays as a require() resolved by the module
-// system against the shared base (react / react/jsx-runtime provided by ui-react).
+// Build gaea-desktop client bundle (brand-gaea recipe：esbuild CJS body wrapped
+// in the window.__ModuleLoader__ registration, externals resolved by the module
+// system against the shared base). 2026-12-13 起三件合一（brand-gaea/titlebar/
+// feedback 的客户端全在 gaea-desktop），品牌 mark 同一来源烘焙。
 import { build } from 'esbuild'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = dirname(fileURLToPath(import.meta.url))
+const ID = 'gaea-desktop'
+const DIAG = ID.replace(/-/g, '_').toUpperCase()
 
 // Bake the real Gaea mark into a TS module (V4 asset, scaled 256px offline).
 const markPath = process.env.GAEA_MARK_PNG ?? 'C:/AI/Gaea/work/brand/mark-256.png'
@@ -31,9 +33,14 @@ const out = await build({
 })
 
 const body = out.outputFiles[0].text
-const banner = `window.__ModuleLoader__.load({ id: 'brand-gaea', factory: (require) => {\n  (window).__BRAND_GAEA_MATERIALIZED__ = ((window).__BRAND_GAEA_MATERIALIZED__ || 0) + 1;\n  var module = { exports: {} };\n  var exports = module.exports;\n  try {\n  (function (require, module, exports) {\n`
-const footer = `\n  })(require, module, module.exports);\n  } catch (e) { (window).__BRAND_GAEA_ERROR__ = 'factory: ' + String(e && (e.stack || e.message || e)); }\n  return module.exports;\n}});\n`
+const banner = `window.__ModuleLoader__.load({ id: '${ID}', factory: (require) => {\n` +
+  `  (window).__${DIAG}__ = ((window).__${DIAG}__ || 0) + 1;\n` +
+  `  var module = { exports: {} };\n  var exports = module.exports;\n  try {\n` +
+  `  (function (require, module, exports) {\n`
+const footer = `\n  })(require, module, module.exports);\n` +
+  `  } catch (e) { (window).__${DIAG}_ERROR__ = 'factory: ' + String(e && (e.stack || e.message || e)); }\n` +
+  `  return module.exports;\n}});\n`
 
 mkdirSync(join(root, 'lib'), { recursive: true })
 writeFileSync(join(root, 'lib/client.js'), banner + body + footer)
-console.log('brand-gaea lib/client.js written,', (banner.length + body.length + footer.length) / 1024, 'KB')
+console.log(ID + ' lib/client.js written,', (banner.length + body.length + footer.length) / 1024, 'KB')

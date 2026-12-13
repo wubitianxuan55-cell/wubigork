@@ -20,7 +20,8 @@ function byTextIn(root, needle, exact = false) {
 }
 
 export default {
-  id: 'gaea-feedback',
+  // 场景 id = 插件 id（run.mjs 按 plugins/<id>/lib/client.js 取包）；反馈页签已并入 gaea-desktop。
+  id: 'gaea-desktop',
   pick(registered, { React }) {
     const body = registered.find((r) => r.key === 'gaea-feedback/feedback')
     const session = { byId: { 's-cost': { projectionValues: { agentPreset: 'cost' } } } }

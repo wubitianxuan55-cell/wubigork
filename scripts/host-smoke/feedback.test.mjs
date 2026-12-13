@@ -1,8 +1,8 @@
-// feedback.test.mjs — gaea-feedback 宿主半边的临时家回归：提交落盘（字段齐全）、
+// feedback.test.mjs — 反馈宿主半边的临时家回归（2026-12-13 起 lib 归属 plugins/gaea-desktop）：提交落盘（字段齐全）、
 // 列表新→旧、撤回物理移除、多选导出 md（无会话落数据家 / 带会话落工作区
 // .gaea/exports、ids 过滤、未知 id 跳过）、越界拒绝（非法 type / 空文本 / 超长 /
 // 缺 id / 未知 id / 空 ids）、缺 DSH_HOME 如实 503。服务全是假的，全程不联网。
-// 用法：node feedback.test.mjs <plugins/gaea-feedback/lib 目录>
+// 用法：node feedback.test.mjs <plugins/gaea-desktop/lib 目录>
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,11 +24,20 @@ const file = join(home, 'storages', 'gaea-feedback', 'feedback.jsonl')
 
 const routes = {}
 const fakeConnection = { fetch: { register: (route) => { routes[route.methods.join(',') + ' ' + route.path] = route.fetch } } }
+// gaea-desktop 合并后 apply 还会注册品牌三路由（webServer 面）：给个记录桩，
+// 并断言它们确实注册到（合并回归的一部分）。
+const webRoutes = []
+const fakeWebServer = {
+  register: (def) => { webRoutes.push(def.path) },
+  tapIndex: (fn) => { webRoutes.push('tapIndex') },
+}
 mod.apply({
   effect: (fn, _name) => fn(),
   inject: (_deps, cb) => cb({ connection: fakeConnection }),
+  webServer: fakeWebServer,
   workspaceFiles: { scopeOf: async () => ({ workspaceRoot: wsDir }) },
 })
+check('品牌三路由同包注册（manifest/icon/tapIndex）', webRoutes.includes('/manifest.webmanifest') && webRoutes.includes('/gaea-desktop/icon-256.png') && webRoutes.includes('tapIndex'), webRoutes.join(' | '))
 
 const call = (method, url, body) => routes['GET,POST,DELETE /api/gaea-feedback'](
   new Request(`http://gaea.local/api/gaea-feedback${url}`, {

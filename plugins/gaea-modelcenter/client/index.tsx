@@ -905,6 +905,14 @@ function ModelCenterPanel() {
   const providerModelCount = providers.reduce((sum, provider) => sum + (provider.models?.length || 0), 0)
   const modelCount = Math.max(engineModelCount, providerModelCount)
   const capabilityCount = Object.values(caps || {}).filter((row: any) => row?.engine && row?.model).length
+  const routeBoards: Array<{ board: string; preset: string }> = bindingsSnap?.boards?.length
+    ? bindingsSnap.boards
+    : [{ board: '聊天', preset: 'chat' }, { board: '编程', preset: 'standard' }, { board: '造价', preset: 'cost' }, { board: '方案', preset: 'proposal' }, { board: '文学', preset: 'wenxue' }]
+  const routeLabel = (preset: string) => {
+    const bound = bindingsSnap?.bindings?.[preset] || bindingsSnap?.defaultModel
+    if (!bound) return bindingsLoading ? '读取中' : '未绑定'
+    return `${bound.provider || '默认'} / ${bound.model || '未选模型'}`
+  }
   const activeLoading = tab === 'bindings' ? bindingsLoading : enginesLoading
   const activeReady = tab === 'bindings' ? !!bindingsSnap : engines.length > 0
   const refreshCurrent = () => tab === 'bindings' ? void pullBindings() : void pullEngines()
@@ -912,6 +920,7 @@ function ModelCenterPanel() {
   return (
     <div className="gmc-root">
       <style>{CSS_TEXT}</style>
+      <style>{SIMPLE_CSS}</style>
       <div className="gmc-shell">
         <header className="gmc-topbar">
           <div className="gmc-identity">
@@ -940,6 +949,21 @@ function ModelCenterPanel() {
             </div>
           </div>
         </header>
+
+        <section className="gmc-route-band" aria-label="板块实时路由">
+          <div className="gmc-route-band-title">
+            <span><i aria-hidden="true" />LIVE ROUTES</span>
+            <strong>新会话将按这些路径接入模型</strong>
+          </div>
+          <div className="gmc-route-band-list">
+            {routeBoards.map((route) => (
+              <button type="button" key={route.preset} onClick={() => setTab('bindings')} title={`${route.board}：${routeLabel(route.preset)}`}>
+                <span>{route.board}</span>
+                <strong>{routeLabel(route.preset)}</strong>
+              </button>
+            ))}
+          </div>
+        </section>
 
         <div className="gmc-workbench">
           <aside className="gmc-nav">
@@ -1041,7 +1065,7 @@ function PanelIcon() {
 
 const CSS_TEXT = `
 .gmc-root{
-  --gmc-accent:var(--dsw-alias-state-business-primary);
+  --gmc-accent:#7b5f92;
   --gmc-accent-soft:color-mix(in srgb,var(--gmc-accent) 10%,transparent);
   --gmc-line:var(--dsw-alias-border-l2);
   --gmc-line-strong:var(--dsw-alias-border-l4);
@@ -1063,12 +1087,12 @@ const CSS_TEXT = `
 .gmc-root *,.gmc-root *::before,.gmc-root *::after{box-sizing:border-box;}
 .gmc-root button,.gmc-root input,.gmc-root select{font:inherit;}
 .gmc-root :is(button,input,select,[tabindex]):focus-visible{outline:2px solid var(--gmc-accent);outline-offset:2px;}
-.gmc-shell{width:min(100%,1360px);height:100%;min-height:0;margin:0 auto;display:flex;flex-direction:column;gap:${h(12)};padding:${h(18)} ${h(22)} ${h(20)};}
-.gmc-topbar{flex:none;display:flex;align-items:flex-end;justify-content:space-between;gap:${h(22)};padding:${h(2)} ${h(2)} ${h(14)};border-bottom:.5px solid var(--gmc-line);}
+.gmc-shell{width:min(100%,1360px);height:100%;min-height:0;margin:0 auto;display:flex;flex-direction:column;gap:${h(9)};padding:${h(16)} ${h(22)} ${h(18)};}
+.gmc-topbar{flex:none;display:flex;align-items:flex-end;justify-content:space-between;gap:${h(22)};padding:${h(2)} ${h(2)} ${h(12)};border-bottom:.5px solid var(--gmc-line);}
 .gmc-identity{min-width:0;display:flex;align-items:center;gap:${h(12)};}
 .gmc-brand-mark{width:42px;height:42px;flex:none;display:grid;place-items:center;border:.5px solid color-mix(in srgb,var(--gmc-accent) 34%,var(--gmc-line));border-radius:11px;background:var(--gmc-accent-soft);color:var(--gmc-accent);box-shadow:inset 0 1px 0 color-mix(in srgb,white 16%,transparent);}
 .gmc-kicker{display:block;color:var(--gmc-accent);font-family:var(--gmc-mono);font-size:8.5px;letter-spacing:.09em;}
-.gmc-identity h1{margin:4px 0 1px;font-size:23px;line-height:1.1;letter-spacing:-.035em;}
+.gmc-identity h1{margin:5px 0 2px;font-size:28px;line-height:1.05;letter-spacing:-.045em;}
 .gmc-identity p{margin:0;color:var(--dsw-alias-label-secondary);font-size:10.5px;}
 .gmc-summary{display:grid;grid-template-columns:repeat(3,minmax(102px,1fr));min-width:${h(352)};overflow:hidden;border:.5px solid var(--gmc-line);border-radius:11px;background:color-mix(in srgb,var(--gmc-panel) 82%,transparent);}
 .gmc-summary-item{min-width:0;padding:${h(8)} ${h(11)};border-left:.5px solid var(--gmc-line);background:transparent;}
@@ -1080,6 +1104,18 @@ const CSS_TEXT = `
 .gmc-summary-item strong{display:block;margin-top:${h(3)};font-family:var(--gmc-mono);font-size:16px;line-height:1;font-variant-numeric:tabular-nums;}
 .gmc-summary-item strong small{font-size:10px;color:var(--gmc-muted);font-weight:500;}
 .gmc-summary-item em{display:block;margin-top:${h(3)};overflow:hidden;color:var(--gmc-muted);font-size:8px;font-style:normal;text-overflow:ellipsis;white-space:nowrap;}
+.gmc-route-band{flex:none;min-width:0;display:grid;grid-template-columns:174px minmax(0,1fr);align-items:stretch;border:.5px solid var(--gmc-line);border-radius:11px;background:color-mix(in srgb,var(--gmc-panel) 76%,transparent);overflow:hidden;}
+.gmc-route-band-title{display:flex;flex-direction:column;justify-content:center;gap:${h(3)};padding:${h(8)} ${h(11)};border-right:.5px solid var(--gmc-line);background:linear-gradient(120deg,var(--gmc-accent-soft),transparent);}
+.gmc-route-band-title span{display:inline-flex;align-items:center;gap:${h(5)};color:var(--gmc-accent);font-family:var(--gmc-mono);font-size:7.5px;letter-spacing:.08em;}
+.gmc-route-band-title i{width:5px;height:5px;border-radius:50%;background:var(--gmc-ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--gmc-ok) 10%,transparent);}
+.gmc-route-band-title strong{font-size:8.5px;font-weight:520;color:var(--gmc-muted);line-height:1.35;}
+.gmc-route-band-list{min-width:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));}
+.gmc-route-band-list button{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:${h(3)};padding:${h(7)} ${h(9)};border:0;border-left:.5px solid var(--gmc-line);background:transparent;color:var(--dsw-alias-label-secondary);text-align:left;cursor:pointer;}
+.gmc-route-band-list button:first-child{border-left:0;}
+.gmc-route-band-list button:hover{background:color-mix(in srgb,var(--gmc-accent) 6%,transparent);}
+.gmc-route-band-list button:active{transform:translateY(1px);}
+.gmc-route-band-list button span{color:var(--gmc-muted);font-size:7.5px;}
+.gmc-route-band-list button strong{min-width:0;overflow:hidden;font-family:var(--gmc-mono);font-size:7.5px;font-weight:520;text-overflow:ellipsis;white-space:nowrap;}
 .gmc-workbench{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:236px minmax(0,1fr);gap:${h(12)};}
 .gmc-nav{min-height:0;display:flex;flex-direction:column;overflow:hidden;border:.5px solid var(--gmc-line);border-radius:14px;background:var(--gmc-panel);}
 .gmc-nav-head{flex:none;display:flex;flex-direction:column;gap:${h(2)};padding:${h(13)} ${h(14)} ${h(10)};border-bottom:.5px solid var(--gmc-line);}
@@ -1189,6 +1225,76 @@ const CSS_TEXT = `
 @keyframes gmc-spin{to{transform:rotate(360deg);}}
 .gmc-root :is(button,.gmc-card,.gmc-model-card,.gmc-model-group,.gmc-nav-item){transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease,opacity 160ms ease,transform 160ms ease;}
 .gmc-root button:active:not(:disabled){transform:translateY(1px);}
+
+/* Premium routing console */
+.gmc-root{
+  --gmc-ease:cubic-bezier(.32,.72,0,1);
+  --gmc-surface:color-mix(in srgb,var(--dsw-alias-bg-base) 89%,#e9e5dd);
+  background:
+    radial-gradient(ellipse at 8% -10%,color-mix(in srgb,var(--gmc-accent) 13%,transparent),transparent 34%),
+    radial-gradient(ellipse at 98% 3%,color-mix(in srgb,#806f58 9%,transparent),transparent 28%),
+    linear-gradient(145deg,color-mix(in srgb,var(--gmc-surface) 94%,#f8f6f1),var(--gmc-surface));
+}
+.gmc-shell{gap:${h(10)};padding:${h(17)} ${h(24)} ${h(18)};}
+.gmc-topbar{
+  padding:${h(16)} ${h(18)};
+  border:0;border-radius:25px;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--gmc-panel) 90%,#fbf9f5),color-mix(in srgb,var(--gmc-panel) 70%,transparent));
+  box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 72%,transparent),0 30px 70px -56px color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent);
+}
+.gmc-brand-mark{
+  width:48px;height:48px;border:0;border-radius:15px;
+  background:
+    radial-gradient(circle at 34% 22%,color-mix(in srgb,#fff 58%,transparent),transparent 34%),
+    var(--gmc-accent-soft);
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gmc-accent) 22%,transparent),inset 0 1px 1px color-mix(in srgb,#fff 70%,transparent),0 18px 38px -30px color-mix(in srgb,var(--gmc-accent) 45%,transparent);
+}
+.gmc-identity h1{font-family:var(--dsw-font-family-brand,"Montserrat"),"PingFang SC",sans-serif;font-size:31px;font-weight:680;letter-spacing:-.05em;}
+.gmc-summary{border:0;border-radius:17px;overflow:visible;background:transparent;box-shadow:none;gap:${h(7)};}
+.gmc-summary-item{
+  border:0!important;border-radius:14px;
+  background:color-mix(in srgb,var(--dsw-alias-bg-base) 48%,transparent)!important;
+  box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 64%,transparent);
+}
+.gmc-route-band{
+  border:0;border-radius:18px;
+  background:color-mix(in srgb,var(--gmc-panel) 74%,transparent);
+  box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 62%,transparent),0 20px 45px -40px color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent);
+}
+.gmc-route-band-title{border-right-color:var(--gmc-line);background:linear-gradient(120deg,color-mix(in srgb,var(--gmc-accent) 9%,transparent),transparent);}
+.gmc-route-band-list button{border-left-color:var(--gmc-line);transition:background-color 360ms var(--gmc-ease),transform 520ms var(--gmc-ease);}
+.gmc-route-band-list button:hover{transform:translateY(-1px);background:color-mix(in srgb,var(--gmc-accent) 7%,transparent);}
+.gmc-nav,.gmc-workspace{
+  border:0;border-radius:24px;
+  background:color-mix(in srgb,var(--gmc-panel) 72%,transparent);
+  box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 66%,transparent),0 30px 72px -58px color-mix(in srgb,var(--dsw-alias-label-primary) 28%,transparent);
+}
+.gmc-nav-head,.gmc-workspace-head{
+  border-bottom-color:var(--gmc-line);
+  background:linear-gradient(140deg,color-mix(in srgb,var(--gmc-accent) 6%,var(--gmc-panel)),transparent);
+}
+.gmc-nav-item{min-height:70px;border-radius:16px;transition:background-color 320ms var(--gmc-ease),transform 520ms var(--gmc-ease),box-shadow 420ms var(--gmc-ease);}
+.gmc-nav-item.is-active{
+  border-color:transparent;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--gmc-accent) 12%,var(--gmc-panel)),color-mix(in srgb,var(--gmc-panel) 74%,transparent));
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gmc-accent) 18%,transparent),inset 0 1px 1px color-mix(in srgb,#fff 58%,transparent);
+}
+.gmc-nav-icon{border:0;border-radius:11px;box-shadow:inset 0 0 0 .5px var(--gmc-line);}
+.gmc-workspace-head{padding:${h(14)} ${h(17)};border-radius:24px 24px 0 0;}
+.gmc-workspace-title strong{font-family:var(--dsw-font-family-brand,"Montserrat"),"PingFang SC",sans-serif;font-size:18px;letter-spacing:-.035em;}
+.gmc-workspace-scroll{padding:${h(14)} ${h(15)} ${h(18)};}
+.gmc-card,.gmc-binding-card,.gmc-capability-card,.gmc-engine-card{
+  border:0;border-radius:17px;
+  background:color-mix(in srgb,var(--dsw-alias-bg-base) 43%,transparent);
+  box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 58%,transparent),0 20px 44px -42px color-mix(in srgb,var(--dsw-alias-label-primary) 32%,transparent);
+  transition:transform 520ms var(--gmc-ease),box-shadow 420ms var(--gmc-ease),background-color 320ms var(--gmc-ease);
+}
+.gmc-card:hover,.gmc-binding-card:hover,.gmc-capability-card:hover,.gmc-engine-card:hover{
+  transform:translateY(-2px);
+  background:color-mix(in srgb,var(--gmc-accent) 4%,var(--dsw-alias-bg-base));
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gmc-accent) 14%,transparent),0 26px 52px -42px color-mix(in srgb,var(--gmc-accent) 30%,transparent);
+}
+.gmc-savebar{border:0;border-radius:16px;background:color-mix(in srgb,var(--gmc-panel-2) 72%,transparent);box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 58%,transparent);}
 @container gaea-modelcenter (max-width:1100px){
   .gmc-shell{padding:${h(16)} ${h(18)} ${h(18)};}
   .gmc-workbench{grid-template-columns:218px minmax(0,1fr);}
@@ -1196,6 +1302,10 @@ const CSS_TEXT = `
 @container gaea-modelcenter (max-width:900px){
   .gmc-topbar{align-items:flex-start;flex-direction:column;gap:${h(10)};padding-bottom:${h(10)};}
   .gmc-summary{width:100%;min-width:0;}
+  .gmc-route-band{grid-template-columns:1fr;}
+  .gmc-route-band-title{padding:${h(6)} ${h(9)};border-right:0;border-bottom:.5px solid var(--gmc-line);}
+  .gmc-route-band-title strong{display:none;}
+  .gmc-route-band-list{overflow-x:auto;grid-template-columns:repeat(5,minmax(138px,1fr));}
   .gmc-workbench{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:${h(9)};}
   .gmc-nav{min-height:auto;}
   .gmc-nav-head,.gmc-nav-note{display:none;}
@@ -1207,6 +1317,8 @@ const CSS_TEXT = `
 @container gaea-modelcenter (max-width:680px){
   .gmc-shell{gap:${h(9)};padding:${h(12)} ${h(12)} ${h(14)};}
   .gmc-identity p{display:none;}
+  .gmc-route-band-title{display:none;}
+  .gmc-route-band-list button{padding:${h(6)} ${h(8)};}
   .gmc-summary-item{padding:${h(7)} ${h(8)};}
   .gmc-summary-item strong{font-size:14px;}
   .gmc-summary-item em{display:none;}
@@ -1246,6 +1358,69 @@ const CSS_TEXT = `
 }
 @media (prefers-reduced-motion:reduce){
   .gmc-root *,.gmc-root *::before,.gmc-root *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
+}
+`
+
+const SIMPLE_CSS = `
+.gmc-root{
+  background:var(--dsw-alias-bg-base);
+  --gmc-ease:cubic-bezier(.2,.7,.2,1);
+}
+.gmc-shell{width:min(100%,1200px);gap:${h(10)};padding:${h(20)} ${h(24)} ${h(20)};}
+.gmc-topbar{
+  align-items:center;padding:0 0 ${h(16)};border:0;border-bottom:.5px solid var(--gmc-line);border-radius:0;background:transparent;box-shadow:none;
+}
+.gmc-brand-mark{width:36px;height:36px;border-radius:9px;background:var(--gmc-accent-soft);box-shadow:inset 0 0 0 .5px var(--gmc-line);}
+.gmc-identity{gap:${h(10)};}
+.gmc-identity h1{font-family:var(--dsw-font-family,"PingFang SC",sans-serif);font-size:24px;font-weight:650;letter-spacing:-.03em;}
+.gmc-identity p{font-size:10px;}
+.gmc-summary{display:flex;min-width:0;gap:${h(16)};overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none;}
+.gmc-summary-item{padding:0;border:0!important;border-radius:0;background:transparent!important;box-shadow:none;}
+.gmc-summary-item span{font-size:8px;}
+.gmc-summary-item strong{margin-top:2px;font-size:14px;}
+.gmc-summary-item em{display:none;}
+.gmc-route-band{
+  border:0;border-radius:0;background:transparent;box-shadow:none;
+  grid-template-columns:150px minmax(0,1fr);
+  border-bottom:.5px solid var(--gmc-line);
+}
+.gmc-route-band-title{padding:${h(7)} 0;border-right:.5px solid var(--gmc-line);background:transparent;}
+.gmc-route-band-title strong{font-size:8px;}
+.gmc-route-band-list button{padding:${h(7)} ${h(8)};}
+.gmc-nav,.gmc-workspace{
+  border:0;border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.gmc-nav{border-right:.5px solid var(--gmc-line);border-radius:0;}
+.gmc-nav-head{padding:${h(8)} 0 ${h(10)};border-bottom:.5px solid var(--gmc-line);background:transparent;}
+.gmc-nav-list{padding:${h(8)} 0;gap:2px;}
+.gmc-nav-item{min-height:52px;border:0;border-radius:7px;padding:${h(7)} ${h(8)};}
+.gmc-nav-item.is-active{border:0;background:color-mix(in srgb,var(--gmc-accent) 7%,transparent);box-shadow:none;}
+.gmc-nav-icon{width:26px;height:26px;border:0;border-radius:6px;box-shadow:none;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);}
+.gmc-nav-note{border-top:.5px solid var(--gmc-line);background:transparent;}
+.gmc-workspace{border:.5px solid var(--gmc-line);border-radius:10px;overflow:hidden;background:transparent;}
+.gmc-workspace-head{padding:${h(12)} ${h(14)};border-bottom:.5px solid var(--gmc-line);background:transparent;}
+.gmc-workspace-title strong{font-size:15px;font-weight:600;letter-spacing:-.02em;}
+.gmc-workspace-scroll{padding:${h(12)} ${h(12)} ${h(16)};}
+.gmc-card,.gmc-binding-card,.gmc-capability-card,.gmc-engine-card,.gmc-savebar{
+  border:.5px solid var(--gmc-line);border-radius:8px;background:transparent;box-shadow:none;
+}
+.gmc-card:hover,.gmc-binding-card:hover,.gmc-capability-card:hover,.gmc-engine-card:hover{transform:none;background:color-mix(in srgb,var(--dsw-alias-label-primary) 2.5%,transparent);box-shadow:none;}
+@container gaea-modelcenter (max-width:900px){
+  .gmc-summary{gap:${h(12)};}
+  .gmc-route-band{grid-template-columns:1fr;}
+  .gmc-route-band-title{display:none;}
+  .gmc-nav{border-right:0;border-bottom:.5px solid var(--gmc-line);}
+}
+@container gaea-modelcenter (max-width:680px){
+  .gmc-shell{padding:${h(14)} ${h(14)};}
+  .gmc-summary{display:none;}
+  .gmc-brand-mark{width:32px;height:32px;}
+  .gmc-identity h1{font-size:21px;}
+}
+@media (prefers-reduced-motion:reduce){
+  .gmc-root *,.gmc-root *::before,.gmc-root *::after{animation:none!important;transition:none!important;}
 }
 `
 

@@ -12,7 +12,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const outArg = process.argv[2]
 const outPath = outArg ? join(root, outArg) : join(root, 'runtime', 'gaea.ico')
 
-const clientJs = readFileSync(join(root, 'home/profiles/web/node_modules/brand-gaea/lib/client.js'), 'utf8')
+const clientJs = readFileSync(join(root, 'home/profiles/web/node_modules/gaea-desktop/lib/client.js'), 'utf8')
 const match = clientJs.match(/data:image\/png;base64,([A-Za-z0-9+/=]+)/)
 if (!match) {
   console.error('brand-gaea client.js 里没找到内嵌 PNG（data:image/png;base64,）')

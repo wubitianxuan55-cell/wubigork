@@ -5,7 +5,7 @@
 // pnpm install → go build 三旁车 → 八个面板 build → 三项静态检查 → 面板+宿主冒烟
 // （临时家）→ boot 冒烟（3095，探活 401 配对页）→ 收尾（停进程、worktree 移除）。
 //
-// 已知边界（如实）：brand-gaea 的 file: 依赖仍指主树绝对路径 tgz（work/ 不入库，
+// （2026-12-13 并插件后无 brand-gaea file: 依赖——旧边界已消失）work/ 不入库，
 // 白名单单文件也救不了跨机器的绝对路径——跨机器装机属 m0 完整安装器范畴）；
 // worktree 的 nebula 引擎若被面板触发会探到主实例 8899（boot 冒烟不开面板，无碍）。
 // 用法：node scripts/clean-tree-verify.mjs [--keep]（--keep 保留现场供排查）
@@ -109,7 +109,7 @@ try {
   })
 
   step('7/10 八个面板 build', () => {
-    for (const id of ['gaea-sidebar', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-modelcenter', 'gaea-dream', 'gaea-sidepanel', 'gaea-feedback']) {
+    for (const id of ['gaea-sidebar', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-modelcenter', 'gaea-dream', 'gaea-sidepanel', 'gaea-desktop']) {
       run(`node ${JSON.stringify(join(tree, 'plugins', id, 'build.mjs'))}`, { cwd: tree, timeout: 300000 })
     }
   })

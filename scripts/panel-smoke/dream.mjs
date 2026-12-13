@@ -50,7 +50,12 @@ export default {
     const draft = () => { try { return JSON.parse(window.localStorage.getItem('gaea.dream.studio.v1') || 'null') } catch { return null } }
     const lastCall = (ep) => { const c = [...calls].reverse().find((x) => x.body && x.body.endpoint === ep); return c && c.body }
 
-    t('初始渲染：标题与页签在', text().includes('绘梦') && text().includes('图库'))
+    t('初始渲染：先落绘梦首页与三个页签', text().includes('绘梦') && text().includes('今天想画什么') && text().includes('首页') && text().includes('创作') && text().includes('图库'))
+    t('首页：最近画面区与新建入口在', text().includes('继续最近的画面') && text().includes('从一句话开始'))
+    const tabStudio = qa('button').find((b) => (b.textContent || '').trim() === '创作')
+    t('首页：有进入创作的入口', !!tabStudio)
+    if (tabStudio) await click(tabStudio)
+    await act(async () => { await sleep(60) })
     t('绑定行显示引擎标签（不是裸 id）', !!byText('[data-stub]', 'ComfyUI 本地') || text().includes('ComfyUI 本地'))
     t('comfyui 类型 → 出现图生图模式钮', text().includes('图生图'))
     t('comfyui 类型 → 拉了 LoRA 清单', calls.some((c) => c.body && c.body.endpoint === 'listLoras'))
@@ -124,22 +129,23 @@ export default {
     state.genGate = new Promise((r) => { state.releaseGen = r })
     state.job = { active: true, percent: 40, node: 'KSampler', status: '采样中', error: '', startedAt: Date.now(), index: 0 }
     const genBtn = () => qa('button').find((b) => (b.textContent || '').trim() === '生成')
+    const stageProgressText = () => (qa('.gdr-empty.is-generating')[0]?.textContent || '')
     t('生成按钮可用（提示词非空）', !!genBtn() && !genBtn().disabled)
     await click(genBtn())
     const gen = lastCall('generate')
     t('生成请求发出：comfyui 链带 mode/steps/loras/denoise', !!gen && gen.payload.prompt === 'a cat' && gen.payload.mode === 'txt2img' && typeof gen.payload.steps === 'number' && Array.isArray(gen.payload.loras) && typeof gen.payload.denoise === 'number', JSON.stringify(gen && gen.payload))
     t('生成中：按钮转「生成中」并禁用', !genBtn() && text().includes('生成中'), text().slice(0, 160))
     await act(async () => { await sleep(1300) })
-    t('进度：采样中与百分比显示', text().includes('采样中') && text().includes('40%'), text().match(/\d+%/g))
+    t('进度：采样中与百分比显示', stageProgressText().includes('采样中') && stageProgressText().includes('40%'), stageProgressText())
     state.job = { ...state.job, percent: 100, status: '收图中', node: '' }
     await act(async () => { await sleep(1300) })
-    t('进度：推进到 100%', text().includes('100%'), text().match(/\d+%/g))
+    t('进度：推进到 100%', stageProgressText().includes('100%'), stageProgressText())
     state.job = { ...state.job, percent: 70, status: '乱序回包' }
     await act(async () => { await sleep(1300) })
-    t('进度：宿主回退（70%）时面板不回退', text().includes('100%') && !text().includes('70%'), text().match(/\d+%/g))
+    t('进度：宿主回退（70%）时面板不回退', stageProgressText().includes('100%') && !stageProgressText().includes('70%'), stageProgressText())
     state.job = { ...state.job, percent: -1, status: '' }
     await act(async () => { await sleep(1300) })
-    t('进度：宿主回 -1 时面板保留真实百分比', text().includes('100%'), text().match(/\d+%/g))
+    t('进度：宿主回 -1 时面板保留真实百分比', stageProgressText().includes('100%'), stageProgressText())
     state.releaseGen()
     await act(async () => { await sleep(60) })
     t('回包后结束生成态、结果入画布', text().includes('本次结果') && text().includes('提示词 91'), text().slice(0, 200))

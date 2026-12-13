@@ -85,5 +85,5 @@ if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Ou
 Set-Content -Path $urlFile -Value $url -Encoding ASCII
 
 # Open in the default browser (user decision 2026-12-13: no desktop shell; the
-# token URL carries auth, gaea-desktop/gaea-titlebar plugins brand the page).
+# token URL carries auth, gaea-desktop plugin brands the page; title suffix & feedback tab live there too since 2026-12-13).
 Start-Process -FilePath $url | Out-Null
