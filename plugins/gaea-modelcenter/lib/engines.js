@@ -27,7 +27,7 @@ const HTTP_TIMEOUT_MS = 15000
 
 // ── 种子（V4 NewManager 预置） ─────────────────────────────────────
 
-export const SEED_ORDER = ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'mimo', 'strata', 'llama', 'whirl']
+export const SEED_ORDER = ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'mimo', 'strata', 'llama', 'whirl', 'comfyui']
 
 function seeds() {
   const list = [
@@ -50,6 +50,14 @@ function seeds() {
     { id: 'strata', name: 'Strata', type: 'strata', label: 'Strata 本地', color: '#34d399', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8091/v1', enabled: true, defaultModel: '' },
     { id: 'llama', name: 'Llama', type: 'llama', label: 'Llama 本地', color: '#22d3ee', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8124/v1', enabled: true, defaultModel: 'qwen35' },
     { id: 'whirl', name: 'WHIRL', type: 'whirl', label: 'WHIRL 本地', color: '#f59e0b', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8126/v1', enabled: true, defaultModel: '' },
+    // comfyui：V4 绘梦 ComfyUI 后端收编（C:\AI\ComfyUI standalone ROCm 安装，
+    // 进程托管 lib/comfyui-proc.js）。无 OpenAI /models——静态目录 = 本机两族
+    // 扩散模型工作流档（V4 comfyQwenProfiles；探活走 /system_stats）。
+    { id: 'comfyui', name: 'ComfyUI', type: 'comfyui', label: 'ComfyUI 本地', color: '#c084fc', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8188', enabled: true, defaultModel: 'z-image-turbo',
+      models: [
+        { id: 'z-image-turbo', kind: 'image', name: 'Z-Image-Turbo' },
+        { id: 'krea2', kind: 'image', name: 'Krea2 Turbo' },
+      ] },
   ]
   return list
 }
@@ -82,6 +90,15 @@ export function classifyModelKind(engineType, modelID) {
 }
 
 // ── GLM 静态目录（assets/glm_catalog.json，V4 内嵌目录随包迁入） ───
+
+// comfyCatalogModels ComfyUI 静态工作流档目录（V4 comfyQwenProfiles 两族；
+// 本机 models/diffusion_models 实盘就位）。
+function comfyCatalogModels() {
+  return [
+    { id: 'z-image-turbo', kind: 'image', name: 'Z-Image-Turbo' },
+    { id: 'krea2', kind: 'image', name: 'Krea2 Turbo' },
+  ]
+}
 
 let glmCatalogCache = null
 function glmCatalogModels() {
@@ -132,6 +149,7 @@ export function createEngineStore(dir) {
       if (!e) continue
       engines[id] = {
         ...(e.baseUrl !== undefined ? { baseUrl: e.baseUrl } : {}),
+        ...(e.type ? { type: e.type } : {}), // 落盘类型（绘梦等直读文件消费方需要）
         enabled: e.enabled,
         ...(e.defaultModel ? { defaultModel: e.defaultModel } : {}),
         ...(e.models && e.models.length ? { models: e.models } : {}),
@@ -382,6 +400,12 @@ export async function testEngine(store, id, apiKeyFor) {
       const resp = await fetchJSON(root + '/health', { timeoutMs: 5000 })
       if (resp.status !== 200) throw new Error(`HTTP ${resp.status}`)
       models = [{ id: 'breeze-tts-2', kind: 'tts', name: 'Breeze-TTS-2' }]
+    } else if (e.type === 'comfyui') {
+      // ComfyUI 无 /models：探活 /system_stats，目录用静态工作流档。
+      const base = e.baseUrl.replace(/\/+$/, '')
+      const resp = await fetchJSON(base + '/system_stats', { timeoutMs: 5000 })
+      if (resp.status !== 200) throw new Error(`HTTP ${resp.status}`)
+      models = comfyCatalogModels()
     } else {
       models = await fetchModels(e, apiKey)
     }

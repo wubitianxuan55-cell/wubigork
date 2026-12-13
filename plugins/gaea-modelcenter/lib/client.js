@@ -500,6 +500,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
   const [localRows, setLocalRows] = (0, import_react.useState)([]);
   const [xaiAuth, setXaiAuth] = (0, import_react.useState)(null);
   const [whirl, setWhirl] = (0, import_react.useState)(null);
+  const [comfy, setComfy] = (0, import_react.useState)(null);
   const probe = (0, import_react.useCallback)(async () => {
     try {
       const v = await rpc("probeLocal");
@@ -514,12 +515,20 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
     } catch {
     }
   }, []);
+  const pullComfy = (0, import_react.useCallback)(async () => {
+    try {
+      const v = await rpc("comfyStatus");
+      setComfy(v);
+    } catch {
+    }
+  }, []);
   (0, import_react.useEffect)(() => {
     void probe();
     void pullWhirl();
+    void pullComfy();
     rpc("xaiAuthStatus").then((v) => setXaiAuth(v)).catch(() => {
     });
-  }, [probe, pullWhirl]);
+  }, [probe, pullWhirl, pullComfy]);
   const act = async (id, endpoint, extra = {}, note) => {
     setBusyId(id + endpoint);
     setMsg("");
@@ -732,6 +741,52 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
           "\u542F\u52A8\u5373\u5360\u7528\u663E\u5B58\u8DD1 35B\uFF088060S \u5B9E\u6D4B 102 tok/s\uFF0Cllama \u7684 1.91 \u500D\uFF09\uFF1B\u6A21\u578B id qwen35_whirl \u8FDB\u5BF9\u8BDD\u8DEF\u7531\uFF08\u5F15\u64CE\u8FD0\u884C\u65F6\u7ED1\u5B9A\u4E0B\u62C9\u51FA\u73B0 WHIRL\uFF09\u3002",
           whirl.paths && !whirl.paths.binExists ? ` whirl-server.exe \u7F3A\u5931\uFF08${whirl.paths.bin}\uFF09` : "",
           whirl.paths && !whirl.paths.modelExists ? ` \u6863\u4F4D GGUF \u7F3A\u5931\uFF08${whirl.paths.model}\uFF09` : ""
+        ] })
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u4E2D\u2026" }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between", marginTop: h(10) }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600 }, children: "\u672C\u5730\u5F15\u64CE\u8FDB\u7A0B\u6258\u7BA1\uFF08ComfyUI\uFF09" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6) }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", disabled: busyId !== "", onClick: () => {
+            setBusyId("comfy-start");
+            rpc("comfyStart").then((v) => setMsg(v.ok ? `ComfyUI \u5DF2\u5C31\u7EEA\uFF08${v.waitedMs ? `${Math.round(v.waitedMs / 1e3)}s` : "\u5DF2\u5728\u8DD1"}\uFF09` : `\u542F\u52A8\u5931\u8D25\uFF1A${v.error || v.reason}`)).catch((e) => setMsg(`\u542F\u52A8\u5931\u8D25\uFF1A${e?.message || e}`)).finally(() => {
+              setBusyId("");
+              void pullComfy();
+              void probe();
+            });
+          }, children: busyId === "comfy-start" ? "\u542F\u52A8\u4E2D\uFF08ROCm \u521D\u59CB\u5316\uFF0C\u81F3\u591A 3 \u5206\u949F\uFF09\u2026" : "\u542F\u52A8" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            import_dsh_client_ui_primitives.Button,
+            {
+              size: "sm",
+              variant: "outline",
+              disabled: busyId !== "" || !(comfy && comfy.running),
+              onClick: () => {
+                setBusyId("comfy-stop");
+                rpc("comfyStop").then((v) => setMsg(v.ok ? "ComfyUI \u5DF2\u505C\u6B62" : `\u505C\u6B62\u5931\u8D25\uFF1A${v.error || ""}`)).catch((e) => setMsg(`\u505C\u6B62\u5931\u8D25\uFF1A${e?.message || e}`)).finally(() => {
+                  setBusyId("");
+                  void pullComfy();
+                  void probe();
+                });
+              },
+              children: busyId === "comfy-stop" ? "\u505C\u6B62\u4E2D\u2026" : "\u505C\u6B62"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => void pullComfy(), children: "\u5237\u65B0" })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-stack", style: { marginTop: h(6), gap: h(4) }, children: comfy ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "center" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: comfy.ready ? "done" : comfy.running ? "ongoing" : "idle", size: 6 }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            "comfyui \xB7 8188 \xB7 ",
+            comfy.ready ? "\u5DF2\u5C31\u7EEA" : comfy.running ? "\u76D1\u542C\u4E2D\uFF0C\u521D\u59CB\u5316\u4E2D" : "\u672A\u8FD0\u884C"
+          ] }),
+          comfy.owned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u5BBF\u4E3B\u6258\u7BA1" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-dim", children: [
+          "\u7ED8\u68A6 ComfyUI \u94FE\u7684\u5F15\u64CE\u4F4D\uFF1Az-image-turbo / krea2 \u4E24\u65CF\u5DE5\u4F5C\u6D41\uFF08\u7ED1\u5230\u751F\u56FE\u80FD\u529B\u5373\u8FDB\u7ED8\u68A6\uFF09\u3002\u542F\u52A8\u52A0\u8F7D ROCm PyTorch\uFF088060S iGPU\uFF09\u3002",
+          comfy.paths && !comfy.paths.dirExists ? ` main.py \u7F3A\u5931\uFF08${comfy.paths.dir}\uFF09` : "",
+          comfy.paths && !comfy.paths.pythonStandalone ? ` \u8B66\u544A\uFF1A\u672A\u627E\u5230 standalone-env\uFF08ROCm\uFF09\uFF0C\u5C06\u7528\u7CFB\u7EDF Python\uFF08CPU-only\uFF09` : ""
         ] })
       ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u72B6\u6001\u8BFB\u53D6\u4E2D\u2026" }) }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between", marginTop: h(10) }, children: [

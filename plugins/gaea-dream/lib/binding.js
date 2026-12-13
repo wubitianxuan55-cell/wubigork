@@ -48,10 +48,41 @@ function engineFromDoc(doc, id) {
   return {
     id,
     ...(st.baseUrl ? { baseUrl: String(st.baseUrl) } : {}),
+    // 旧文件行可能缺 type（新版模型中心才落盘）——种子兜底在 engineRowOf 补
+    ...(st.type ? { type: String(st.type) } : {}),
     ...(typeof st.enabled === 'boolean' ? { enabled: st.enabled } : {}),
     ...(Array.isArray(st.models) ? { models: st.models } : {}),
     ...(st.defaultModel ? { defaultModel: String(st.defaultModel) } : {}),
   }
+}
+
+// SEED_FALLBACK 种子兜底（engines.json 只存改动过的引擎；未改动过的种子引擎
+// 文件里没有条目——如新装的 comfyui 静态目录只存在于模型中心代码里）。与
+// 模型中心 lib/engines.js seeds() 对齐（绘梦只消费 地址/类型/启用/目录 面）。
+const SEED_FALLBACK = {
+  xai: { type: 'xai', baseUrl: 'https://api.x.ai/v1', enabled: true, label: 'xAI 云端' },
+  herdsman: { type: 'herdsman', baseUrl: 'http://localhost:8080/v1', enabled: true, label: 'Herdsman 本地' },
+  deepseek: { type: 'deepseek', baseUrl: 'https://api.deepseek.com', enabled: true, label: 'DeepSeek 云端' },
+  glm: { type: 'glm', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', enabled: true, label: 'GLM 云端' },
+  breeze: { type: 'breeze', baseUrl: 'http://127.0.0.1:8012/v1', enabled: true, label: 'Breeze-TTS 本地',
+    models: [{ id: 'breeze-tts-2', kind: 'tts', name: 'Breeze-TTS-2' }] },
+  'opencode-go': { type: 'opencode-go', baseUrl: 'https://opencode.ai/zen/go/v1', enabled: true, label: 'OpenCode Go 云端' },
+  mimo: { type: 'mimo', baseUrl: 'https://token-plan-cn.xiaomimimo.com/v1', enabled: true, label: 'MiMo 云端' },
+  strata: { type: 'strata', baseUrl: 'http://127.0.0.1:8091/v1', enabled: true, label: 'Strata 本地' },
+  llama: { type: 'llama', baseUrl: 'http://127.0.0.1:8124/v1', enabled: true, label: 'Llama 本地' },
+  whirl: { type: 'whirl', baseUrl: 'http://127.0.0.1:8126/v1', enabled: true, label: 'WHIRL 本地' },
+  comfyui: { type: 'comfyui', baseUrl: 'http://127.0.0.1:8188', enabled: true, label: 'ComfyUI 本地', defaultModel: 'z-image-turbo',
+    models: [
+      { id: 'z-image-turbo', kind: 'image', name: 'Z-Image-Turbo' },
+      { id: 'krea2', kind: 'image', name: 'Krea2 Turbo' },
+    ] },
+}
+
+// engineRowOf 文件行优先，种子兜底；type 缺失时从种子补（旧文件行）。
+function engineRowOf(doc, id) {
+  const row = engineFromDoc(doc, id) || (SEED_FALLBACK[id] ? { id, ...SEED_FALLBACK[id] } : null)
+  if (row && !row.type && SEED_FALLBACK[id]) row.type = SEED_FALLBACK[id].type
+  return row
 }
 
 // imageModelsOf 引擎行里的生图模型清单（kind 字段由模型中心目录刷新时落盘）。
@@ -74,7 +105,7 @@ export async function resolveBinding(ctx) {
   const wantModel = capDoc && capDoc.capabilities && capDoc.capabilities.image && String(capDoc.capabilities.image.model || '')
 
   if (wantEngine) {
-    const row = engineFromDoc(enginesDoc, wantEngine)
+    const row = engineRowOf(enginesDoc, wantEngine)
     if (row && row.enabled !== false && row.baseUrl) {
       return {
         source: 'capability',
@@ -89,7 +120,7 @@ export async function resolveBinding(ctx) {
 
   // 兜底：按序首个启用且目录里有生图模型的引擎
   for (const id of order) {
-    const row = engineFromDoc(enginesDoc, id)
+    const row = engineRowOf(enginesDoc, id)
     if (!row || row.enabled === false || !row.baseUrl) continue
     const models = imageModelsOf(row)
     if (models.length === 0) continue
@@ -104,7 +135,7 @@ export async function resolveBinding(ctx) {
   }
 
   // 全空：portraitgen 同款默认（herdsman 种子地址 + zimage-turbo）
-  const herdsman = engineFromDoc(enginesDoc, 'herdsman')
+  const herdsman = engineRowOf(enginesDoc, 'herdsman')
   return {
     source: 'default',
     engine: 'herdsman',
@@ -113,6 +144,34 @@ export async function resolveBinding(ctx) {
     baseUrl: (herdsman && herdsman.baseUrl) || 'http://localhost:8080/v1',
     engineRow: null,
   }
+}
+
+// listImageEngines 引擎注册表枚举（面板直选引擎消费）：启用中的引擎 + 其
+// image 档模型（kind==='image'）；无 image 档的引擎也返回（models 空，面板
+// 给手输位）。种子顺序与模型中心一致。
+export async function listImageEngines() {
+  const mc = MC_DIR()
+  const enginesDoc = mc ? await readJson(join(mc, 'engines.json')) : null
+  const order = (enginesDoc && Array.isArray(enginesDoc.order) ? enginesDoc.order : []).slice()
+  for (const seed of ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'opencode-go', 'mimo', 'strata', 'llama', 'whirl', 'comfyui']) {
+    if (!order.includes(seed)) order.push(seed)
+  }
+  const out = []
+  for (const id of order) {
+    const row = engineRowOf(enginesDoc, id)
+    if (!row || row.enabled === false || !row.baseUrl) continue
+    const models = imageModelsOf(row)
+    // 生图引擎面只收有 image 档的引擎（无生图能力的引擎是选了也没用的噪音）
+    if (models.length === 0) continue
+    out.push({
+      id,
+      label: row.label || id,
+      type: row.type || id,
+      baseUrl: row.baseUrl,
+      models,
+    })
+  }
+  return out
 }
 
 // resolveCredential 引擎取 Key（绘梦消费链，永不回显明文给面板）。

@@ -20,8 +20,9 @@
 // 会话侧 image_gen 工具不在面板域（工具面随预设开放，后续增量）。
 import { readFile } from 'node:fs/promises'
 import { createGalleryStore, galleryDir } from './gallery.js'
-import { resolveBinding, resolveCredential } from './binding.js'
+import { resolveBinding, resolveCredential, listImageEngines } from './binding.js'
 import { generateImage, normalizeCount, normalizeSize } from './gen.js'
+import { comfyGenerate, listLoras, COMFY_PROFILES } from './comfyui.js'
 
 export const name = 'gaea-dream'
 
@@ -29,6 +30,9 @@ const ROUTE = '/api/gaea-dream'
 
 let gallery = null
 let ready = null
+
+// 生成进度作业态（面板轮询消费；单作业位——绘梦一次一张的既定交互）。
+const job = { active: false, percent: 0, node: '', status: '', engine: '', model: '', startedAt: 0 }
 
 function ensureGallery() {
   if (!ready) {
@@ -66,21 +70,87 @@ async function dispatch(ctx, body) {
     return { binding: await bindingView(ctx) }
   }
 
+  // 面板直选引擎：注册表枚举（启用引擎 + image 档）。切换写链走模型中心
+  // setCapability（面板浏览器半边直调 /api/gaea-modelcenter，能力单写点不变）。
+  if (endpoint === 'listEngines') {
+    return { engines: await listImageEngines() }
+  }
+
   const store = await ensureGallery()
 
   if (endpoint === 'generate') {
     const n = normalizeCount(payload.count)
-    normalizeSize(payload.size) // 提前校验，失败即拒（不发请求）
     const b = await resolveBinding(ctx)
     const model = String(payload.model || '').trim() || b.model
-    const apiKey = await resolveCredential(ctx, b.engine)
     const started = Date.now()
+    const saved = []
+    if (b.engineRow && b.engineRow.type === 'comfyui') {
+      // ComfyUI 原生协议链：mode txt2img/img2img + steps/seed/LoRA/参考图。
+      // 负向词不进 z-image/krea2 采样（ConditioningZeroOut，V4 历史行为）。
+      if (!COMFY_PROFILES[model]) throw new Error(`未知 ComfyUI 工作流档 ${model}（可选 ${Object.keys(COMFY_PROFILES).join('/')}）`)
+      const loras = Array.isArray(payload.loras) ? payload.loras.filter((x) => typeof x === 'string' && x).slice(0, 6) : []
+      let initBuffer = null
+      if (payload.mode === 'img2img') {
+        const dataUrl = String(payload.initImage || '')
+        const comma = dataUrl.indexOf(',')
+        if (!dataUrl.startsWith('data:image/') || comma < 0) throw new Error('图生图需要参考图（data URL 图片）')
+        initBuffer = Buffer.from(dataUrl.slice(comma + 1), 'base64')
+        if (initBuffer.length < 64) throw new Error('参考图数据无效')
+      }
+      // txt2img 画幅：size WxH 解析（img2img 画幅随参考图，忽略 size）
+      let width = 1024
+      let height = 1024
+      if (!initBuffer && payload.size) {
+        const sz = normalizeSize(payload.size) // 校验 + 规范化
+        if (sz) {
+          const [w, h] = sz.split('x').map(Number)
+          width = w
+          height = h
+        }
+      }
+      const seedBase = Number(payload.seed)
+      job.active = true
+      job.engine = b.engine
+      job.model = model
+      job.startedAt = started
+      try {
+        for (let i = 0; i < n; i++) {
+          const seed = Number.isFinite(seedBase) && seedBase > 0 ? seedBase + i : Math.floor(Math.random() * 2 ** 31)
+          const buffers = await comfyGenerate({
+            baseUrl: b.baseUrl,
+            profileId: model,
+            prompt: payload.prompt,
+            width, height,
+            seed, steps: payload.steps, loras,
+            initImageBuffer: initBuffer,
+            denoise: payload.denoise,
+            onProgress: (p) => {
+              job.percent = typeof p.percent === 'number' ? p.percent : job.percent
+              job.node = p.node || job.node
+              job.status = p.status || job.status
+            },
+          })
+          for (const buffer of buffers) {
+            saved.push(await store.add({
+              buffer, prompt: payload.prompt, negative: '',
+              engine: b.engine, model, size: payload.mode === 'img2img' ? 'img2img' : payload.size || '', ms: Date.now() - started,
+            }))
+          }
+        }
+      } finally {
+        job.active = false
+        job.percent = 100
+        job.status = saved.length ? '完成' : '失败'
+      }
+      return { assets: saved, binding: await bindingView(ctx) }
+    }
+    const apiKey = await resolveCredential(ctx, b.engine)
+    normalizeSize(payload.size) // 提前校验，失败即拒（不发请求）
     const buffers = await generateImage({
       baseUrl: b.baseUrl, apiKey, model,
       prompt: payload.prompt, negative: payload.negative, size: payload.size, n,
     })
     const ms = Date.now() - started
-    const saved = []
     for (const buffer of buffers) {
       saved.push(await store.add({
         buffer, prompt: payload.prompt, negative: payload.negative,
@@ -88,6 +158,17 @@ async function dispatch(ctx, body) {
       }))
     }
     return { assets: saved, binding: await bindingView(ctx) }
+  }
+
+  if (endpoint === 'getProgress') {
+    return { job: { ...job } }
+  }
+
+  if (endpoint === 'listLoras') {
+    // LoRA 清单代理（引擎为 comfyui 时面板多选用）；未绑 comfyui 回空表。
+    const b = await resolveBinding(ctx)
+    if (!(b.engineRow && b.engineRow.type === 'comfyui')) return { loras: [] }
+    return { loras: await listLoras(b.baseUrl) }
   }
 
   if (endpoint === 'listGallery') {

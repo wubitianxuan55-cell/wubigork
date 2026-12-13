@@ -220,31 +220,76 @@ interface StudioForm {
   size: string
   count: string
   model: string
+  // ComfyUI 链专属（引擎=comfyui 时消费；OpenAI 兼容链忽略）
+  mode: 'txt2img' | 'img2img'
+  steps: string
+  seed: string
+  loras: string[]
+  initImage: string // data URL（不入 localStorage，体积大）
+  denoise: string // 0..100 → /100
 }
 
-function StudioTab({ binding, form, setForm, results, generating, elapsed, genError, onGenerate, onOpen, onDelete, onReuse }: {
+const MC_ROUTE = '/api/gaea-modelcenter'
+
+const STEPS_OPTIONS = [
+  { value: '4', label: '4 步（更快）' },
+  { value: '8', label: '8 步（turbo 默认）' },
+  { value: '12', label: '12 步' },
+  { value: '16', label: '16 步' },
+  { value: '20', label: '20 步（z-image 上限）' },
+]
+
+const DENOISE_OPTIONS = [
+  { value: '30', label: '0.30（轻微调整）' },
+  { value: '45', label: '0.45（保守改图）' },
+  { value: '55', label: '0.55（均衡）' },
+  { value: '70', label: '0.70（大幅改图）' },
+  { value: '85', label: '0.85（近似重绘）' },
+]
+
+function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, generating, elapsed, progress, loras, genError, onGenerate, onOpen, onDelete, onReuse, onPickInitImage, onClearInitImage, onReloadLoras }: {
   binding: any
+  engines: Array<{ id: string; label: string; models: Array<{ id: string; label?: string }> }>
+  onSwitchEngine: (id: string) => void
   form: StudioForm
   setForm: (patch: Partial<StudioForm>) => void
   results: Array<any>
   generating: boolean
   elapsed: number
+  progress: { percent: number; node: string; status: string }
+  loras: string[]
   genError: string
   onGenerate: () => void
   onOpen: (i: number) => void
   onDelete: (item: any) => void
   onReuse: (item: any) => void
+  onPickInitImage: (file: File) => void
+  onClearInitImage: () => void
+  onReloadLoras: () => void
 }) {
+  const isComfy = binding?.engine === 'comfyui'
+  const isImg2Img = isComfy && form.mode === 'img2img'
   return (
     <div className="gdr-studio">
       <aside className="gdr-controls" aria-label="生成控制台">
         <div style={cardStyle()}>
           <div className="gdr-row" style={{ justifyContent: 'space-between', marginBottom: h(6) }}>
             <span style={{ fontWeight: 600 }}>生图引擎</span>
-            {binding ? <Tag tone="info">{binding.engine}</Tag> : <Tag>读取中…</Tag>}
+            {binding && binding.source === 'capability' ? <Tag tone="info">已绑定</Tag> : <Tag>兜底</Tag>}
           </div>
           {binding && (
             <>
+              <label className="gdr-field">
+                <span className="gdr-dim">引擎（此处切换即写回模型中心绑定）</span>
+                <Select
+                  value={binding.engine}
+                  onChange={onSwitchEngine}
+                  options={[
+                    ...engines.map((e) => ({ value: e.id, label: e.label })),
+                    ...(engines.some((e) => e.id === binding.engine) ? [] : [{ value: binding.engine, label: `${binding.engine}（当前）` }]),
+                  ]}
+                />
+              </label>
               <label className="gdr-field">
                 <span className="gdr-dim">模型（目录 {binding.models.length} 个生图档）</span>
                 <ModelPicker value={form.model || binding.model} onChange={(v) => setForm({ model: v })} models={binding.models} />
@@ -253,7 +298,7 @@ function StudioTab({ binding, form, setForm, results, generating, elapsed, genEr
                 <StateDot state={binding.source === 'capability' ? 'done' : 'warning'} size={6} /> {SOURCE_META[binding.source] || binding.source}
               </div>
               <div className="gdr-dim">{binding.baseUrl}</div>
-              <div className="gdr-dim">改绑定请到 模型中心 → 模型一览 → 生图能力。</div>
+              <div className="gdr-dim">ComfyUI 未运行时先到模型中心「本地引擎进程托管」启动。</div>
             </>
           )}
         </div>
@@ -268,26 +313,97 @@ function StudioTab({ binding, form, setForm, results, generating, elapsed, genEr
               rows={7}
             />
           </label>
-          <label className="gdr-field">
-            <span className="gdr-dim">负向词（可选，本地引擎支持）</span>
-            <Input value={form.negative} onChange={(e: any) => setForm({ negative: e.target.value })} placeholder="不希望出现的元素" className="gdr-input" />
-          </label>
-          <div className="gdr-grid2">
+          {isComfy ? (
+            <div className="gdr-dim" style={{ marginTop: h(6) }}>z-image / krea2 工作流负向词不进采样（ConditioningZeroOut，V4 同行为），负向词输入已省略。</div>
+          ) : (
             <label className="gdr-field">
-              <span className="gdr-dim">画幅</span>
-              <Select value={form.size} onChange={(v) => setForm({ size: v })} options={SIZE_OPTIONS} />
+              <span className="gdr-dim">负向词（可选，本地引擎支持）</span>
+              <Input value={form.negative} onChange={(e: any) => setForm({ negative: e.target.value })} placeholder="不希望出现的元素" className="gdr-input" />
             </label>
+          )}
+          {isComfy && (
+            <>
+              <div className="gdr-row" style={{ gap: h(6), marginTop: h(10) }}>
+                <span className="gdr-dim" style={{ flex: 'none' }}>模式</span>
+                <div className="gdr-row" style={{ gap: h(6) }}>
+                  <button type="button" className={`gdr-mode${form.mode === 'txt2img' ? ' is-active' : ''}`} onClick={() => setForm({ mode: 'txt2img' })}>文生图</button>
+                  <button type="button" className={`gdr-mode${form.mode === 'img2img' ? ' is-active' : ''}`} onClick={() => setForm({ mode: 'img2img' })}>图生图</button>
+                </div>
+              </div>
+              {isImg2Img && (
+                <div className="gdr-field">
+                  <span className="gdr-dim">参考图（画幅随图）</span>
+                  {form.initImage ? (
+                    <div className="gdr-row" style={{ gap: h(8), alignItems: 'center' }}>
+                      <img src={form.initImage} alt="参考图" className="gdr-init-thumb" />
+                      <Button size="sm" variant="outline" onClick={onClearInitImage}>移除</Button>
+                    </div>
+                  ) : (
+                    <input type="file" accept="image/png,image/jpeg,image/webp" className="gdr-file" aria-label="选择参考图"
+                      onChange={(e) => { const f = e.target.files && e.target.files[0]; if (f) onPickInitImage(f); e.target.value = '' }} />
+                  )}
+                </div>
+              )}
+              <div className="gdr-grid2">
+                <label className="gdr-field">
+                  <span className="gdr-dim">采样步数</span>
+                  <Select value={form.steps} onChange={(v) => setForm({ steps: v })} options={STEPS_OPTIONS} />
+                </label>
+                <label className="gdr-field">
+                  <span className="gdr-dim">种子（空 = 随机）</span>
+                  <Input value={form.seed} onChange={(e: any) => setForm({ seed: e.target.value.replace(/[^0-9]/g, '') })} placeholder="随机" className="gdr-input" />
+                </label>
+              </div>
+              {isImg2Img && (
+                <label className="gdr-field">
+                  <span className="gdr-dim">重绘幅度（denoise）</span>
+                  <Select value={form.denoise} onChange={(v) => setForm({ denoise: v })} options={DENOISE_OPTIONS} />
+                </label>
+              )}
+              <div className="gdr-field">
+                <span className="gdr-row" style={{ justifyContent: 'space-between' }}>
+                  <span className="gdr-dim">LoRA{loras.length ? `（${loras.length} 个可选）` : '（未运行 ComfyUI 或无可用）'}</span>
+                  <button type="button" className="gdr-mini" onClick={onReloadLoras}>刷新</button>
+                </span>
+                <div className="gdr-chips">
+                  {loras.map((name) => {
+                    const on = form.loras.includes(name)
+                    return (
+                      <button key={name} type="button" title={name} className={`gdr-lora${on ? ' is-on' : ''}`}
+                        onClick={() => setForm({ loras: on ? form.loras.filter((x) => x !== name) : [...form.loras, name] })}>
+                        {on ? '✓ ' : ''}{name.split(/[\\/]/).pop()}
+                      </button>
+                    )
+                  })}
+                  {loras.length === 0 && <span className="gdr-dim">—</span>}
+                </div>
+              </div>
+            </>
+          )}
+          <div className="gdr-grid2">
+            {!isImg2Img && (
+              <label className="gdr-field">
+                <span className="gdr-dim">画幅</span>
+                <Select value={form.size} onChange={(v) => setForm({ size: v })} options={SIZE_OPTIONS} />
+              </label>
+            )}
             <label className="gdr-field">
               <span className="gdr-dim">数量</span>
               <Select value={form.count} onChange={(v) => setForm({ count: v })} options={COUNT_OPTIONS} />
             </label>
           </div>
           <div className="gdr-row" style={{ marginTop: h(10), alignItems: 'center' }}>
-            <Button disabled={generating || !form.prompt.trim()} onClick={onGenerate}>
+            <Button disabled={generating || !form.prompt.trim() || (isImg2Img && !form.initImage)} onClick={onGenerate}>
               {generating ? `生成中 ${elapsed}s…` : '生成'}
             </Button>
             {generating && <span className="gdr-dim">本地大模型出图可能需要数十秒到数分钟</span>}
           </div>
+          {generating && (
+            <div className="gdr-field">
+              <div className="gdr-progress"><div className="gdr-progress-fill" style={{ width: `${Math.max(3, Math.min(100, progress.percent))}%`, opacity: progress.percent < 0 ? 0.4 : 1 }} /></div>
+              <span className="gdr-dim">{progress.status || '生成中'}{progress.node ? ` · ${progress.node}` : ''}{progress.percent >= 0 ? ` · ${progress.percent}%` : ''}</span>
+            </div>
+          )}
           {genError && <div className="gdr-danger" style={{ marginTop: h(8) }}>{genError}</div>}
         </div>
       </aside>
@@ -369,10 +485,16 @@ function loadDraft(): StudioForm {
         size: typeof doc.size === 'string' ? doc.size : '',
         count: typeof doc.count === 'string' ? doc.count : '1',
         model: typeof doc.model === 'string' ? doc.model : '',
+        mode: doc.mode === 'img2img' ? 'img2img' : 'txt2img',
+        steps: typeof doc.steps === 'string' && doc.steps ? doc.steps : '8',
+        seed: typeof doc.seed === 'string' ? doc.seed : '',
+        loras: Array.isArray(doc.loras) ? doc.loras.filter((x: unknown): x is string => typeof x === 'string') : [],
+        initImage: '',
+        denoise: typeof doc.denoise === 'string' && doc.denoise ? doc.denoise : '55',
       }
     }
   } catch { /* 脏草稿忽略 */ }
-  return { prompt: '', negative: '', size: '', count: '1', model: '' }
+  return { prompt: '', negative: '', size: '', count: '1', model: '', mode: 'txt2img', steps: '8', seed: '', loras: [], initImage: '', denoise: '55' }
 }
 
 function DreamPanel() {
@@ -387,6 +509,10 @@ function DreamPanel() {
   const [gallery, setGallery] = useState<{ total: number; items: Array<any> }>({ total: 0, items: [] })
   const [galleryLoaded, setGalleryLoaded] = useState(false)
   const [lightbox, setLightbox] = useState<{ source: 'results' | 'gallery'; index: number } | null>(null)
+  const [progress, setProgress] = useState({ percent: -1, node: '', status: '' })
+  const [loras, setLoras] = useState<Array<string>>([])
+  const [engines, setEngines] = useState<Array<{ id: string; label: string; models: Array<{ id: string; label?: string }> }>>([])
+  const [switchingEngine, setSwitchingEngine] = useState(false)
   const genSeq = useRef(0)
 
   const setForm = useCallback((patch: Partial<StudioForm>) => {
@@ -394,7 +520,7 @@ function DreamPanel() {
       const next = { ...prev, ...patch }
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(next))
-      } catch { /* 存不下就不存 */ }
+      } catch { /* 存不下就不存（initImage 大体不落盘） */ }
       return next
     })
   }, [])
@@ -420,6 +546,42 @@ function DreamPanel() {
     }
   }, [])
 
+  // ComfyUI 引擎时拉 LoRA 清单（object_info 枚举；切引擎/挂载各拉一次）
+  useEffect(() => {
+    if (binding?.engine === 'comfyui') {
+      rpc('listLoras').then((v) => setLoras(v.loras || [])).catch(() => setLoras([]))
+    } else {
+      setLoras([])
+    }
+  }, [binding?.engine])
+
+  // 引擎注册表枚举（面板直选引擎；挂载拉一次）
+  useEffect(() => {
+    rpc('listEngines').then((v: any) => setEngines(v.engines || [])).catch(() => setEngines([]))
+  }, [])
+
+  // 引擎切换：经模型中心 setCapability 写链（能力单写点），成功后重拉绑定
+  //（模型目录/参数卡随绑定刷新）。model 置空让绑定回落引擎默认档。
+  const onSwitchEngine = useCallback(async (engineId: string) => {
+    if (switchingEngine || !engineId || engineId === binding?.engine) return
+    setSwitchingEngine(true)
+    setError('')
+    try {
+      const resp = await fetch(MC_ROUTE, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ endpoint: 'setCapability', payload: { capability: 'image', engine: engineId, model: '' } }),
+      })
+      const result = await resp.json()
+      if (!resp.ok || !result.ok) throw new Error((result.error && result.error.message) || `HTTP ${resp.status}`)
+      await pullBinding()
+    } catch (e: any) {
+      setError(`切换引擎失败：${String(e?.message || e)}`)
+    } finally {
+      setSwitchingEngine(false)
+    }
+  }, [binding?.engine, switchingEngine, pullBinding])
+
   useEffect(() => {
     void pullBinding()
     if (tab === 'gallery') void pullGallery()
@@ -434,12 +596,39 @@ function DreamPanel() {
     return () => clearInterval(timer)
   }, [generating])
 
+  // 生成进度轮询（宿主作业态；ComfyUI 链有真实百分比，OpenAI 链为阶段态）
+  useEffect(() => {
+    if (!generating) return
+    let stop = false
+    const tick = () => {
+      rpc('getProgress').then((v: any) => {
+        if (!stop && v.job) setProgress({ percent: Number(v.job.percent) || -1, node: v.job.node || '', status: v.job.status || '' })
+      }).catch(() => { /* 静默 */ })
+    }
+    tick()
+    const timer = setInterval(tick, 1200)
+    return () => {
+      stop = true
+      clearInterval(timer)
+    }
+  }, [generating])
+
+  const onPickInitImage = useCallback((file: File) => {
+    const reader = new FileReader()
+    reader.onload = () => setForm({ initImage: String(reader.result || ''), mode: 'img2img' })
+    reader.readAsDataURL(file)
+  }, [setForm])
+
+  const onClearInitImage = useCallback(() => setForm({ initImage: '' }), [setForm])
+
   const onGenerate = useCallback(async () => {
     if (generating) return
     const seq = ++genSeq.current
     setGenerating(true)
     setGenError('')
     setResults([])
+    setProgress({ percent: -1, node: '', status: '提交中…' })
+    const isComfy = binding?.engine === 'comfyui'
     try {
       const v = await rpc('generate', {
         prompt: form.prompt,
@@ -447,6 +636,14 @@ function DreamPanel() {
         size: form.size,
         count: Number(form.count) || 1,
         model: form.model,
+        ...(isComfy ? {
+          mode: form.mode,
+          steps: Number(form.steps) || 8,
+          seed: form.seed ? Number(form.seed) : 0,
+          loras: form.loras,
+          initImage: form.mode === 'img2img' ? form.initImage : '',
+          denoise: Number(form.denoise) / 100,
+        } : {}),
       })
       if (seq !== genSeq.current) return // 面板已重开/切换：丢弃迟到的结果
       setResults(v.assets || [])
@@ -455,9 +652,12 @@ function DreamPanel() {
     } catch (e: any) {
       if (seq === genSeq.current) setGenError(String(e?.message || e))
     } finally {
-      if (seq === genSeq.current) setGenerating(false)
+      if (seq === genSeq.current) {
+        setGenerating(false)
+        setProgress({ percent: -1, node: '', status: '' })
+      }
     }
-  }, [form, generating, galleryLoaded, pullGallery])
+  }, [form, generating, binding, galleryLoaded, pullGallery])
 
   const onDelete = useCallback(async (item: any) => {
     try {
@@ -509,16 +709,25 @@ function DreamPanel() {
         {tab === 'studio' ? (
           <StudioTab
             binding={binding}
+            engines={engines}
+            onSwitchEngine={(id) => void onSwitchEngine(id)}
             form={form}
             setForm={setForm}
             results={results}
             generating={generating}
             elapsed={elapsed}
+            progress={progress}
+            loras={loras}
             genError={genError}
             onGenerate={() => void onGenerate()}
             onOpen={(i) => setLightbox({ source: 'results', index: i })}
             onDelete={(item) => void onDelete(item)}
             onReuse={onReuse}
+            onPickInitImage={onPickInitImage}
+            onClearInitImage={onClearInitImage}
+            onReloadLoras={() => {
+              if (binding?.engine === 'comfyui') rpc('listLoras').then((v) => setLoras(v.loras || [])).catch(() => setLoras([]))
+            }}
           />
         ) : (
           <GalleryTab
@@ -568,6 +777,16 @@ const CSS_TEXT = `
 .gdr-input{font-size:12px;}
 .gdr-textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:96px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:${h(8)};font-size:12.5px;line-height:1.6;font-family:inherit;}
 .gdr-textarea:focus{outline:none;border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 55%, var(--dsw-alias-border-l2));}
+/* ComfyUI 链专属控件 */
+.gdr-mode{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);border-radius:7px;font-size:11.5px;padding:${h(4)} ${h(10)};cursor:pointer;}
+.gdr-mode.is-active{color:var(--dsw-alias-state-business-primary, #4b7bff);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 50%, var(--dsw-alias-border-l2));background:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 10%, transparent);}
+.gdr-file{font-size:11.5px;color:var(--dsw-alias-label-secondary);}
+.gdr-init-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);}
+.gdr-chips{display:flex;flex-wrap:wrap;gap:${h(5)};margin-top:${h(4)};}
+.gdr-lora{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);border-radius:7px;font-size:10.5px;padding:${h(3)} ${h(7)};cursor:pointer;}
+.gdr-lora.is-on{color:var(--dsw-alias-state-business-primary, #4b7bff);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 50%, var(--dsw-alias-border-l2));background:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 10%, transparent);}
+.gdr-progress{height:5px;border-radius:3px;overflow:hidden;background:var(--dsw-alias-bg-layer-2, var(--dsw-alias-border-l2));}
+.gdr-progress-fill{height:100%;border-radius:3px;background:var(--dsw-alias-state-business-primary, #4b7bff);transition:width .6s ease;}
 /* 生成工作台：左控制台 / 右画布 */
 .gdr-studio{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:340px minmax(0,1fr);gap:${h(14)};}
 .gdr-controls{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(10)};}

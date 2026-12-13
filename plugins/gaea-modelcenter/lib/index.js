@@ -27,6 +27,7 @@ import { createCapabilityStore, CAPABILITY_NAMES } from './caps.js'
 import * as keys from './keys.js'
 import * as xai from './xai-oauth.js'
 import * as whirl from './whirl-proc.js'
+import * as comfy from './comfyui-proc.js'
 
 export const name = 'gaea-modelcenter'
 
@@ -367,6 +368,17 @@ async function dispatch(ctx, body) {
   }
   if (endpoint === 'whirlStop') {
     return await whirl.whirlStop()
+  }
+
+  // -- ComfyUI 进程托管（whirl 同构；绘梦 ComfyUI 链的引擎位） --
+  if (endpoint === 'comfyStatus') {
+    return await comfy.comfyStatus()
+  }
+  if (endpoint === 'comfyStart') {
+    return await comfy.comfyStart()
+  }
+  if (endpoint === 'comfyStop') {
+    return await comfy.comfyStop()
   }
 
   throw new Error(`未知端点: ${endpoint}`)

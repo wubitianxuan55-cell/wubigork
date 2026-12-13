@@ -518,6 +518,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
   const [localRows, setLocalRows] = useState<Array<any>>([])
   const [xaiAuth, setXaiAuth] = useState<any>(null)
   const [whirl, setWhirl] = useState<any>(null)
+  const [comfy, setComfy] = useState<any>(null)
 
   const probe = useCallback(async () => {
     try {
@@ -533,11 +534,19 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
     } catch { /* 静默 */ }
   }, [])
 
+  const pullComfy = useCallback(async () => {
+    try {
+      const v = await rpc('comfyStatus')
+      setComfy(v)
+    } catch { /* 静默 */ }
+  }, [])
+
   useEffect(() => {
     void probe()
     void pullWhirl()
+    void pullComfy()
     rpc('xaiAuthStatus').then((v) => setXaiAuth(v)).catch(() => { /* 静默 */ })
-  }, [probe, pullWhirl])
+  }, [probe, pullWhirl, pullComfy])
 
   const act = async (id: string, endpoint: string, extra: Record<string, unknown> = {}, note?: string) => {
     setBusyId(id + endpoint)
@@ -732,6 +741,49 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 启动即占用显存跑 35B（8060S 实测 102 tok/s，llama 的 1.91 倍）；模型 id qwen35_whirl 进对话路由（引擎运行时绑定下拉出现 WHIRL）。
                 {whirl.paths && !whirl.paths.binExists ? ` whirl-server.exe 缺失（${whirl.paths.bin}）` : ''}
                 {whirl.paths && !whirl.paths.modelExists ? ` 档位 GGUF 缺失（${whirl.paths.model}）` : ''}
+              </div>
+            </>
+          ) : (
+            <div className="gmc-dim">状态读取中…</div>
+          )}
+        </div>
+        <div className="gmc-row" style={{ justifyContent: 'space-between', marginTop: h(10) }}>
+          <div style={{ fontWeight: 600 }}>本地引擎进程托管（ComfyUI）</div>
+          <div className="gmc-row" style={{ gap: h(6) }}>
+            <Button size="sm" disabled={busyId !== ''} onClick={() => {
+              setBusyId('comfy-start')
+              rpc('comfyStart')
+                .then((v) => setMsg(v.ok ? `ComfyUI 已就绪（${v.waitedMs ? `${Math.round(v.waitedMs / 1000)}s` : '已在跑'}）` : `启动失败：${v.error || v.reason}`))
+                .catch((e) => setMsg(`启动失败：${e?.message || e}`))
+                .finally(() => { setBusyId(''); void pullComfy(); void probe() })
+            }}>
+              {busyId === 'comfy-start' ? '启动中（ROCm 初始化，至多 3 分钟）…' : '启动'}
+            </Button>
+            <Button size="sm" variant="outline" disabled={busyId !== '' || !(comfy && comfy.running)}
+              onClick={() => {
+                setBusyId('comfy-stop')
+                rpc('comfyStop')
+                  .then((v) => setMsg(v.ok ? 'ComfyUI 已停止' : `停止失败：${v.error || ''}`))
+                  .catch((e) => setMsg(`停止失败：${e?.message || e}`))
+                  .finally(() => { setBusyId(''); void pullComfy(); void probe() })
+            }}>
+              {busyId === 'comfy-stop' ? '停止中…' : '停止'}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void pullComfy()}>刷新</Button>
+          </div>
+        </div>
+        <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
+          {comfy ? (
+            <>
+              <div className="gmc-row" style={{ gap: h(8), alignItems: 'center' }}>
+                <StateDot state={comfy.ready ? 'done' : comfy.running ? 'ongoing' : 'idle'} size={6} />
+                <span>comfyui · 8188 · {comfy.ready ? '已就绪' : comfy.running ? '监听中，初始化中' : '未运行'}</span>
+                {comfy.owned && <Tag>宿主托管</Tag>}
+              </div>
+              <div className="gmc-dim">
+                绘梦 ComfyUI 链的引擎位：z-image-turbo / krea2 两族工作流（绑到生图能力即进绘梦）。启动加载 ROCm PyTorch（8060S iGPU）。
+                {comfy.paths && !comfy.paths.dirExists ? ` main.py 缺失（${comfy.paths.dir}）` : ''}
+                {comfy.paths && !comfy.paths.pythonStandalone ? ` 警告：未找到 standalone-env（ROCm），将用系统 Python（CPU-only）` : ''}
               </div>
             </>
           ) : (

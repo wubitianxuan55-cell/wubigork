@@ -196,15 +196,46 @@ function AssetCard({ item, onOpen, onDelete, onReuse }) {
     ] })
   ] });
 }
-function StudioTab({ binding, form, setForm, results, generating, elapsed, genError, onGenerate, onOpen, onDelete, onReuse }) {
+var MC_ROUTE = "/api/gaea-modelcenter";
+var STEPS_OPTIONS = [
+  { value: "4", label: "4 \u6B65\uFF08\u66F4\u5FEB\uFF09" },
+  { value: "8", label: "8 \u6B65\uFF08turbo \u9ED8\u8BA4\uFF09" },
+  { value: "12", label: "12 \u6B65" },
+  { value: "16", label: "16 \u6B65" },
+  { value: "20", label: "20 \u6B65\uFF08z-image \u4E0A\u9650\uFF09" }
+];
+var DENOISE_OPTIONS = [
+  { value: "30", label: "0.30\uFF08\u8F7B\u5FAE\u8C03\u6574\uFF09" },
+  { value: "45", label: "0.45\uFF08\u4FDD\u5B88\u6539\u56FE\uFF09" },
+  { value: "55", label: "0.55\uFF08\u5747\u8861\uFF09" },
+  { value: "70", label: "0.70\uFF08\u5927\u5E45\u6539\u56FE\uFF09" },
+  { value: "85", label: "0.85\uFF08\u8FD1\u4F3C\u91CD\u7ED8\uFF09" }
+];
+function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, generating, elapsed, progress, loras, genError, onGenerate, onOpen, onDelete, onReuse, onPickInitImage, onClearInitImage, onReloadLoras }) {
+  const isComfy = binding?.engine === "comfyui";
+  const isImg2Img = isComfy && form.mode === "img2img";
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-studio", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gdr-controls", "aria-label": "\u751F\u6210\u63A7\u5236\u53F0", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { justifyContent: "space-between", marginBottom: h(6) }, children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontWeight: 600 }, children: "\u751F\u56FE\u5F15\u64CE" }),
-          binding ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { tone: "info", children: binding.engine }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u8BFB\u53D6\u4E2D\u2026" })
+          binding && binding.source === "capability" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { tone: "info", children: "\u5DF2\u7ED1\u5B9A" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u515C\u5E95" })
         ] }),
         binding && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u5F15\u64CE\uFF08\u6B64\u5904\u5207\u6362\u5373\u5199\u56DE\u6A21\u578B\u4E2D\u5FC3\u7ED1\u5B9A\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              Select,
+              {
+                value: binding.engine,
+                onChange: onSwitchEngine,
+                options: [
+                  ...engines.map((e) => ({ value: e.id, label: e.label })),
+                  ...engines.some((e) => e.id === binding.engine) ? [] : [{ value: binding.engine, label: `${binding.engine}\uFF08\u5F53\u524D\uFF09` }]
+                ]
+              }
+            )
+          ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-dim", children: [
               "\u6A21\u578B\uFF08\u76EE\u5F55 ",
@@ -219,7 +250,7 @@ function StudioTab({ binding, form, setForm, results, generating, elapsed, genEr
             SOURCE_META[binding.source] || binding.source
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-dim", children: binding.baseUrl }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-dim", children: "\u6539\u7ED1\u5B9A\u8BF7\u5230 \u6A21\u578B\u4E2D\u5FC3 \u2192 \u6A21\u578B\u4E00\u89C8 \u2192 \u751F\u56FE\u80FD\u529B\u3002" })
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-dim", children: "ComfyUI \u672A\u8FD0\u884C\u65F6\u5148\u5230\u6A21\u578B\u4E2D\u5FC3\u300C\u672C\u5730\u5F15\u64CE\u8FDB\u7A0B\u6258\u7BA1\u300D\u542F\u52A8\u3002" })
         ] })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
@@ -236,12 +267,84 @@ function StudioTab({ binding, form, setForm, results, generating, elapsed, genEr
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
+        isComfy ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-dim", style: { marginTop: h(6) }, children: "z-image / krea2 \u5DE5\u4F5C\u6D41\u8D1F\u5411\u8BCD\u4E0D\u8FDB\u91C7\u6837\uFF08ConditioningZeroOut\uFF0CV4 \u540C\u884C\u4E3A\uFF09\uFF0C\u8D1F\u5411\u8BCD\u8F93\u5165\u5DF2\u7701\u7565\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u8D1F\u5411\u8BCD\uFF08\u53EF\u9009\uFF0C\u672C\u5730\u5F15\u64CE\u652F\u6301\uFF09" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: form.negative, onChange: (e) => setForm({ negative: e.target.value }), placeholder: "\u4E0D\u5E0C\u671B\u51FA\u73B0\u7684\u5143\u7D20", className: "gdr-input" })
         ] }),
+        isComfy && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { gap: h(6), marginTop: h(10) }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", style: { flex: "none" }, children: "\u6A21\u5F0F" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { gap: h(6) }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: `gdr-mode${form.mode === "txt2img" ? " is-active" : ""}`, onClick: () => setForm({ mode: "txt2img" }), children: "\u6587\u751F\u56FE" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: `gdr-mode${form.mode === "img2img" ? " is-active" : ""}`, onClick: () => setForm({ mode: "img2img" }), children: "\u56FE\u751F\u56FE" })
+            ] })
+          ] }),
+          isImg2Img && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-field", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u53C2\u8003\u56FE\uFF08\u753B\u5E45\u968F\u56FE\uFF09" }),
+            form.initImage ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { gap: h(8), alignItems: "center" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", { src: form.initImage, alt: "\u53C2\u8003\u56FE", className: "gdr-init-thumb" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: onClearInitImage, children: "\u79FB\u9664" })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              "input",
+              {
+                type: "file",
+                accept: "image/png,image/jpeg,image/webp",
+                className: "gdr-file",
+                "aria-label": "\u9009\u62E9\u53C2\u8003\u56FE",
+                onChange: (e) => {
+                  const f = e.target.files && e.target.files[0];
+                  if (f) onPickInitImage(f);
+                  e.target.value = "";
+                }
+              }
+            )
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-grid2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u91C7\u6837\u6B65\u6570" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { value: form.steps, onChange: (v) => setForm({ steps: v }), options: STEPS_OPTIONS })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u79CD\u5B50\uFF08\u7A7A = \u968F\u673A\uFF09" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: form.seed, onChange: (e) => setForm({ seed: e.target.value.replace(/[^0-9]/g, "") }), placeholder: "\u968F\u673A", className: "gdr-input" })
+            ] })
+          ] }),
+          isImg2Img && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u91CD\u7ED8\u5E45\u5EA6\uFF08denoise\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { value: form.denoise, onChange: (v) => setForm({ denoise: v }), options: DENOISE_OPTIONS })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-field", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-row", style: { justifyContent: "space-between" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-dim", children: [
+                "LoRA",
+                loras.length ? `\uFF08${loras.length} \u4E2A\u53EF\u9009\uFF09` : "\uFF08\u672A\u8FD0\u884C ComfyUI \u6216\u65E0\u53EF\u7528\uFF09"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-mini", onClick: onReloadLoras, children: "\u5237\u65B0" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-chips", children: [
+              loras.map((name) => {
+                const on = form.loras.includes(name);
+                return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                  "button",
+                  {
+                    type: "button",
+                    title: name,
+                    className: `gdr-lora${on ? " is-on" : ""}`,
+                    onClick: () => setForm({ loras: on ? form.loras.filter((x) => x !== name) : [...form.loras, name] }),
+                    children: [
+                      on ? "\u2713 " : "",
+                      name.split(/[\\/]/).pop()
+                    ]
+                  },
+                  name
+                );
+              }),
+              loras.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u2014" })
+            ] })
+          ] })
+        ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-grid2", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
+          !isImg2Img && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gdr-field", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u753B\u5E45" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { value: form.size, onChange: (v) => setForm({ size: v }), options: SIZE_OPTIONS })
           ] }),
@@ -251,8 +354,16 @@ function StudioTab({ binding, form, setForm, results, generating, elapsed, genEr
           ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-row", style: { marginTop: h(10), alignItems: "center" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { disabled: generating || !form.prompt.trim(), onClick: onGenerate, children: generating ? `\u751F\u6210\u4E2D ${elapsed}s\u2026` : "\u751F\u6210" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { disabled: generating || !form.prompt.trim() || isImg2Img && !form.initImage, onClick: onGenerate, children: generating ? `\u751F\u6210\u4E2D ${elapsed}s\u2026` : "\u751F\u6210" }),
           generating && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-dim", children: "\u672C\u5730\u5927\u6A21\u578B\u51FA\u56FE\u53EF\u80FD\u9700\u8981\u6570\u5341\u79D2\u5230\u6570\u5206\u949F" })
+        ] }),
+        generating && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-field", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-progress", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-progress-fill", style: { width: `${Math.max(3, Math.min(100, progress.percent))}%`, opacity: progress.percent < 0 ? 0.4 : 1 } }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gdr-dim", children: [
+            progress.status || "\u751F\u6210\u4E2D",
+            progress.node ? ` \xB7 ${progress.node}` : "",
+            progress.percent >= 0 ? ` \xB7 ${progress.percent}%` : ""
+          ] })
         ] }),
         genError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-danger", style: { marginTop: h(8) }, children: genError })
       ] })
@@ -302,12 +413,18 @@ function loadDraft() {
         negative: typeof doc.negative === "string" ? doc.negative : "",
         size: typeof doc.size === "string" ? doc.size : "",
         count: typeof doc.count === "string" ? doc.count : "1",
-        model: typeof doc.model === "string" ? doc.model : ""
+        model: typeof doc.model === "string" ? doc.model : "",
+        mode: doc.mode === "img2img" ? "img2img" : "txt2img",
+        steps: typeof doc.steps === "string" && doc.steps ? doc.steps : "8",
+        seed: typeof doc.seed === "string" ? doc.seed : "",
+        loras: Array.isArray(doc.loras) ? doc.loras.filter((x) => typeof x === "string") : [],
+        initImage: "",
+        denoise: typeof doc.denoise === "string" && doc.denoise ? doc.denoise : "55"
       };
     }
   } catch {
   }
-  return { prompt: "", negative: "", size: "", count: "1", model: "" };
+  return { prompt: "", negative: "", size: "", count: "1", model: "", mode: "txt2img", steps: "8", seed: "", loras: [], initImage: "", denoise: "55" };
 }
 function DreamPanel() {
   const [tab, setTab] = (0, import_react.useState)("studio");
@@ -321,6 +438,10 @@ function DreamPanel() {
   const [gallery, setGallery] = (0, import_react.useState)({ total: 0, items: [] });
   const [galleryLoaded, setGalleryLoaded] = (0, import_react.useState)(false);
   const [lightbox, setLightbox] = (0, import_react.useState)(null);
+  const [progress, setProgress] = (0, import_react.useState)({ percent: -1, node: "", status: "" });
+  const [loras, setLoras] = (0, import_react.useState)([]);
+  const [engines, setEngines] = (0, import_react.useState)([]);
+  const [switchingEngine, setSwitchingEngine] = (0, import_react.useState)(false);
   const genSeq = (0, import_react.useRef)(0);
   const setForm = (0, import_react.useCallback)((patch) => {
     setFormState((prev) => {
@@ -352,6 +473,35 @@ function DreamPanel() {
     }
   }, []);
   (0, import_react.useEffect)(() => {
+    if (binding?.engine === "comfyui") {
+      rpc("listLoras").then((v) => setLoras(v.loras || [])).catch(() => setLoras([]));
+    } else {
+      setLoras([]);
+    }
+  }, [binding?.engine]);
+  (0, import_react.useEffect)(() => {
+    rpc("listEngines").then((v) => setEngines(v.engines || [])).catch(() => setEngines([]));
+  }, []);
+  const onSwitchEngine = (0, import_react.useCallback)(async (engineId) => {
+    if (switchingEngine || !engineId || engineId === binding?.engine) return;
+    setSwitchingEngine(true);
+    setError("");
+    try {
+      const resp = await fetch(MC_ROUTE, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ endpoint: "setCapability", payload: { capability: "image", engine: engineId, model: "" } })
+      });
+      const result = await resp.json();
+      if (!resp.ok || !result.ok) throw new Error(result.error && result.error.message || `HTTP ${resp.status}`);
+      await pullBinding();
+    } catch (e) {
+      setError(`\u5207\u6362\u5F15\u64CE\u5931\u8D25\uFF1A${String(e?.message || e)}`);
+    } finally {
+      setSwitchingEngine(false);
+    }
+  }, [binding?.engine, switchingEngine, pullBinding]);
+  (0, import_react.useEffect)(() => {
     void pullBinding();
     if (tab === "gallery") void pullGallery();
   }, [tab, pullBinding, pullGallery]);
@@ -362,19 +512,51 @@ function DreamPanel() {
     const timer = setInterval(() => setElapsed(Math.round((Date.now() - started) / 1e3)), 1e3);
     return () => clearInterval(timer);
   }, [generating]);
+  (0, import_react.useEffect)(() => {
+    if (!generating) return;
+    let stop = false;
+    const tick = () => {
+      rpc("getProgress").then((v) => {
+        if (!stop && v.job) setProgress({ percent: Number(v.job.percent) || -1, node: v.job.node || "", status: v.job.status || "" });
+      }).catch(() => {
+      });
+    };
+    tick();
+    const timer = setInterval(tick, 1200);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+    };
+  }, [generating]);
+  const onPickInitImage = (0, import_react.useCallback)((file) => {
+    const reader = new FileReader();
+    reader.onload = () => setForm({ initImage: String(reader.result || ""), mode: "img2img" });
+    reader.readAsDataURL(file);
+  }, [setForm]);
+  const onClearInitImage = (0, import_react.useCallback)(() => setForm({ initImage: "" }), [setForm]);
   const onGenerate = (0, import_react.useCallback)(async () => {
     if (generating) return;
     const seq = ++genSeq.current;
     setGenerating(true);
     setGenError("");
     setResults([]);
+    setProgress({ percent: -1, node: "", status: "\u63D0\u4EA4\u4E2D\u2026" });
+    const isComfy = binding?.engine === "comfyui";
     try {
       const v = await rpc("generate", {
         prompt: form.prompt,
         negative: form.negative,
         size: form.size,
         count: Number(form.count) || 1,
-        model: form.model
+        model: form.model,
+        ...isComfy ? {
+          mode: form.mode,
+          steps: Number(form.steps) || 8,
+          seed: form.seed ? Number(form.seed) : 0,
+          loras: form.loras,
+          initImage: form.mode === "img2img" ? form.initImage : "",
+          denoise: Number(form.denoise) / 100
+        } : {}
       });
       if (seq !== genSeq.current) return;
       setResults(v.assets || []);
@@ -383,9 +565,12 @@ function DreamPanel() {
     } catch (e) {
       if (seq === genSeq.current) setGenError(String(e?.message || e));
     } finally {
-      if (seq === genSeq.current) setGenerating(false);
+      if (seq === genSeq.current) {
+        setGenerating(false);
+        setProgress({ percent: -1, node: "", status: "" });
+      }
     }
-  }, [form, generating, galleryLoaded, pullGallery]);
+  }, [form, generating, binding, galleryLoaded, pullGallery]);
   const onDelete = (0, import_react.useCallback)(async (item) => {
     try {
       await rpc("deleteAsset", { id: item.id });
@@ -435,16 +620,25 @@ function DreamPanel() {
       StudioTab,
       {
         binding,
+        engines,
+        onSwitchEngine: (id) => void onSwitchEngine(id),
         form,
         setForm,
         results,
         generating,
         elapsed,
+        progress,
+        loras,
         genError,
         onGenerate: () => void onGenerate(),
         onOpen: (i) => setLightbox({ source: "results", index: i }),
         onDelete: (item) => void onDelete(item),
-        onReuse
+        onReuse,
+        onPickInitImage,
+        onClearInitImage,
+        onReloadLoras: () => {
+          if (binding?.engine === "comfyui") rpc("listLoras").then((v) => setLoras(v.loras || [])).catch(() => setLoras([]));
+        }
       }
     ) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       GalleryTab,
@@ -490,6 +684,16 @@ var CSS_TEXT = `
 .gdr-input{font-size:12px;}
 .gdr-textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:96px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:${h(8)};font-size:12.5px;line-height:1.6;font-family:inherit;}
 .gdr-textarea:focus{outline:none;border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 55%, var(--dsw-alias-border-l2));}
+/* ComfyUI \u94FE\u4E13\u5C5E\u63A7\u4EF6 */
+.gdr-mode{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);border-radius:7px;font-size:11.5px;padding:${h(4)} ${h(10)};cursor:pointer;}
+.gdr-mode.is-active{color:var(--dsw-alias-state-business-primary, #4b7bff);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 50%, var(--dsw-alias-border-l2));background:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 10%, transparent);}
+.gdr-file{font-size:11.5px;color:var(--dsw-alias-label-secondary);}
+.gdr-init-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);}
+.gdr-chips{display:flex;flex-wrap:wrap;gap:${h(5)};margin-top:${h(4)};}
+.gdr-lora{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);border-radius:7px;font-size:10.5px;padding:${h(3)} ${h(7)};cursor:pointer;}
+.gdr-lora.is-on{color:var(--dsw-alias-state-business-primary, #4b7bff);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 50%, var(--dsw-alias-border-l2));background:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 10%, transparent);}
+.gdr-progress{height:5px;border-radius:3px;overflow:hidden;background:var(--dsw-alias-bg-layer-2, var(--dsw-alias-border-l2));}
+.gdr-progress-fill{height:100%;border-radius:3px;background:var(--dsw-alias-state-business-primary, #4b7bff);transition:width .6s ease;}
 /* \u751F\u6210\u5DE5\u4F5C\u53F0\uFF1A\u5DE6\u63A7\u5236\u53F0 / \u53F3\u753B\u5E03 */
 .gdr-studio{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:340px minmax(0,1fr);gap:${h(14)};}
 .gdr-controls{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(10)};}
