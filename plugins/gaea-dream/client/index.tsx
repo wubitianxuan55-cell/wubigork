@@ -18,13 +18,33 @@ import {
 const PANEL_ID = 'gaea-dream'
 const ROUTE = '/api/gaea-dream'
 
+// V4 生图模板库（内置 7 类 79 + herdsman 12 类 152 + 自定义；提示词数据
+// 逐字迁自 frontend/src/data/imageTemplates.ts 与 templates/ 分片）。
+import { CATEGORIES, TEMPLATES, loadCustomTemplates, saveCustomTemplates, generateTemplateId } from './data/imageTemplates'
+import type { Template } from './data/imageTemplates'
+
+// 模板推荐画幅（比例）→ 面板画幅档（64 倍数，ComfyUI 约束）
+const RATIO_SIZE: Record<string, string> = {
+  '1:1': '1024x1024',
+  '4:3': '1536x1152',
+  '3:4': '1152x1536',
+  '16:9': '1792x1024',
+  '9:16': '1024x1792',
+  '21:9': '1792x768',
+  '2:3': '1024x1536',
+}
+
 const SIZE_OPTIONS = [
   { value: '', label: '跟随引擎默认' },
   { value: '1024x1024', label: '方形 1024×1024' },
+  { value: '1152x1536', label: '竖版 3:4 · 1152×1536' },
+  { value: '1536x1152', label: '横版 4:3 · 1536×1152' },
   { value: '768x1152', label: '竖版 768×1152' },
   { value: '1152x768', label: '横版 1152×768' },
+  { value: '1024x1536', label: '竖版 2:3 · 1024×1536' },
   { value: '1024x1792', label: '长竖 1024×1792' },
   { value: '1792x1024', label: '长横 1792×1024' },
+  { value: '1792x768', label: '超宽 21:9 · 1792×768' },
 ]
 
 const COUNT_OPTIONS = [
@@ -247,7 +267,7 @@ const DENOISE_OPTIONS = [
   { value: '85', label: '0.85（近似重绘）' },
 ]
 
-function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, generating, elapsed, progress, loras, genError, onGenerate, onOpen, onDelete, onReuse, onPickInitImage, onClearInitImage, onReloadLoras }: {
+function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, generating, elapsed, progress, loras, genError, onGenerate, onOpen, onDelete, onReuse, onPickInitImage, onClearInitImage, onReloadLoras, onOpenTemplates }: {
   binding: any
   engines: Array<{ id: string; label: string; models: Array<{ id: string; label?: string }> }>
   onSwitchEngine: (id: string) => void
@@ -266,6 +286,7 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
   onPickInitImage: (file: File) => void
   onClearInitImage: () => void
   onReloadLoras: () => void
+  onOpenTemplates: () => void
 }) {
   const isComfy = binding?.engine === 'comfyui'
   const isImg2Img = isComfy && form.mode === 'img2img'
@@ -304,12 +325,15 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
         </div>
         <div style={cardStyle()}>
           <label className="gdr-field">
-            <span className="gdr-dim">提示词</span>
+            <span className="gdr-row" style={{ justifyContent: 'space-between' }}>
+              <span className="gdr-dim">提示词</span>
+              <button type="button" className="gdr-mini" onClick={onOpenTemplates}>模板库</button>
+            </span>
             <textarea
               className="gdr-textarea"
               value={form.prompt}
               onChange={(e) => setForm({ prompt: e.target.value })}
-              placeholder="描述画面：主体、构图、风格、光线……"
+              placeholder="描述画面：主体、构图、风格、光线……或点「模板库」选起点"
               rows={7}
             />
           </label>
@@ -432,6 +456,96 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
   )
 }
 
+// ── 模板库弹窗（V4 生图模板库迁入：内置 231 + 自定义） ──────────
+
+const CUSTOM_CATEGORY_ID = 'custom'
+const ALL_CATEGORY_ID = 'all'
+
+function TemplateModal({ open, onClose, onApply, customTemplates, onSaveCustom, onDeleteCustom, currentPrompt }: {
+  open: boolean
+  onClose: () => void
+  onApply: (t: Template) => void
+  customTemplates: Array<Template & { id: string }>
+  onSaveCustom: (label: string, description: string) => void
+  onDeleteCustom: (id: string) => void
+  currentPrompt: string
+}) {
+  const [cat, setCat] = useState(ALL_CATEGORY_ID)
+  const [search, setSearch] = useState('')
+  const [customLabel, setCustomLabel] = useState('')
+  const [customDesc, setCustomDesc] = useState('')
+  if (!open) return null
+  const kw = search.trim().toLowerCase()
+  const pool = cat === ALL_CATEGORY_ID
+    ? Object.values(TEMPLATES).flat()
+    : cat === CUSTOM_CATEGORY_ID
+      ? customTemplates
+      : (TEMPLATES[cat] || [])
+  const rows = kw
+    ? pool.filter((t) => [t.label, t.description, t.prompt, ...(t.tags || [])].join(' ').toLowerCase().includes(kw))
+    : pool
+  const metaOf = (id: string) => CATEGORIES.find((c) => c.id === id)
+  const saveCustom = () => {
+    if (!customLabel.trim() || !currentPrompt.trim()) return
+    onSaveCustom(customLabel.trim(), customDesc.trim())
+    setCustomLabel('')
+    setCustomDesc('')
+  }
+  return (
+    <div className="gdr-lightbox" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="gdr-tpl">
+        <div className="gdr-row" style={{ justifyContent: 'space-between', marginBottom: h(10) }}>
+          <span style={{ fontWeight: 650, fontSize: 15 }}>模板库 · {pool.length} 个{kw ? `（搜到 ${rows.length}）` : ''}</span>
+          <Button size="sm" variant="outline" onClick={onClose}>关闭</Button>
+        </div>
+        <Input value={search} onChange={(e: any) => setSearch(e.target.value)} placeholder="搜模板名 / 用途 / 提示词 / 标签" className="gdr-input" />
+        <div className="gdr-chips" style={{ margin: `${h(8)} 0` }}>
+          <button type="button" className={`gdr-lora${cat === ALL_CATEGORY_ID ? ' is-on' : ''}`} onClick={() => setCat(ALL_CATEGORY_ID)}>全部</button>
+          {CATEGORIES.map((c) => (
+            <button key={c.id} type="button" className={`gdr-lora${cat === c.id ? ' is-on' : ''}`} onClick={() => setCat(c.id)}>{c.label}</button>
+          ))}
+          <button type="button" className={`gdr-lora${cat === CUSTOM_CATEGORY_ID ? ' is-on' : ''}`} onClick={() => setCat(CUSTOM_CATEGORY_ID)}>自定义（{customTemplates.length}）</button>
+        </div>
+        <div className="gdr-tpl-list">
+          {rows.map((t, i) => {
+            const custom = cat === CUSTOM_CATEGORY_ID || t.id?.startsWith('custom_')
+            const catMeta = t.id && t.id.includes(':') ? metaOf(t.id.split(':')[0]) : undefined
+            return (
+              <div key={(t.id || '') + i} className="gdr-tpl-card">
+                <div className="gdr-row" style={{ justifyContent: 'space-between', gap: h(6) }}>
+                  <span className="gdr-row" style={{ gap: h(6), minWidth: 0 }}>
+                    <strong style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{t.icon ? t.icon + ' ' : ''}{t.label}</strong>
+                    {catMeta && <span className="gdr-dim" style={{ flex: 'none' }}>{catMeta.label}</span>}
+                  </span>
+                  <span className="gdr-row" style={{ gap: h(4), flex: 'none' }}>
+                    {t.size && RATIO_SIZE[t.size] && <span className="gdr-dim">{t.size}</span>}
+                    {custom ? (
+                      <button type="button" className="gdr-mini gdr-mini-danger" onClick={() => onDeleteCustom((t as any).id)}>删除</button>
+                    ) : null}
+                    <button type="button" className="gdr-mini" onClick={() => { onApply(t); onClose() }}>套用</button>
+                  </span>
+                </div>
+                {t.description && <div className="gdr-dim" style={{ marginTop: h(2) }}>{t.description}</div>}
+                <div className="gdr-tpl-prompt" title={t.prompt}>{t.prompt}</div>
+                {t.negative && <div className="gdr-dim" style={{ marginTop: h(2) }}>负向：{t.negative}</div>}
+              </div>
+            )
+          })}
+          {rows.length === 0 && <div className="gdr-empty" style={{ minHeight: 120 }}><span>{kw ? '没有匹配的模板' : '这个分类还没有模板'}</span></div>}
+        </div>
+        <div className="gdr-tpl-save">
+          <div className="gdr-dim" style={{ marginBottom: h(4) }}>把当前提示词存为自定义模板（localStorage，V4 自建模板同 key 无缝沿用）</div>
+          <div className="gdr-row" style={{ gap: h(6) }}>
+            <Input value={customLabel} onChange={(e: any) => setCustomLabel(e.target.value)} placeholder="模板名（必填）" className="gdr-input" style={{ width: 140 }} />
+            <Input value={customDesc} onChange={(e: any) => setCustomDesc(e.target.value)} placeholder="一句话用途（可选）" className="gdr-input" />
+            <Button size="sm" disabled={!customLabel.trim() || !currentPrompt.trim()} onClick={saveCustom}>存为模板</Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function cardStyle(): Record<string, string> {
   return {
     background: 'var(--dsw-alias-bg-layer-1)',
@@ -513,6 +627,8 @@ function DreamPanel() {
   const [loras, setLoras] = useState<Array<string>>([])
   const [engines, setEngines] = useState<Array<{ id: string; label: string; models: Array<{ id: string; label?: string }> }>>([])
   const [switchingEngine, setSwitchingEngine] = useState(false)
+  const [tplOpen, setTplOpen] = useState(false)
+  const [customTemplates, setCustomTemplates] = useState<Array<Template & { id: string }>>(() => loadCustomTemplates())
   const genSeq = useRef(0)
 
   const setForm = useCallback((patch: Partial<StudioForm>) => {
@@ -621,6 +737,46 @@ function DreamPanel() {
 
   const onClearInitImage = useCallback(() => setForm({ initImage: '' }), [setForm])
 
+  // V4 applyTemplate 语义：提示词/负向词追加拼接（逗号衔接），推荐画幅落地
+  //（文生图才改画幅，图生图画幅随参考图——V4 templateSizeToPreset 同口径）。
+  const onApplyTemplate = useCallback((t: Template) => {
+    setFormState((prev) => {
+      const next: StudioForm = {
+        ...prev,
+        prompt: prev.prompt ? prev.prompt + '，' + t.prompt : t.prompt,
+        negative: t.negative ? (prev.negative ? prev.negative + ', ' + t.negative : t.negative) : prev.negative,
+        size: prev.mode === 'img2img' ? prev.size : (t.size && RATIO_SIZE[t.size] ? RATIO_SIZE[t.size] : prev.size),
+      }
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(next))
+      } catch { /* 存不下就不存 */ }
+      return next
+    })
+  }, [])
+
+  const onSaveCustomTemplate = useCallback((label: string, description: string) => {
+    setFormState((prev) => {
+      const t: Template & { id: string } = {
+        id: generateTemplateId(),
+        label,
+        description: description || undefined,
+        prompt: prev.prompt.trim(),
+        negative: prev.negative.trim() || undefined,
+        size: Object.entries(RATIO_SIZE).find(([, v]) => v === prev.size)?.[0],
+      }
+      const next = [...loadCustomTemplates(), t]
+      saveCustomTemplates(next)
+      setCustomTemplates(next)
+      return prev
+    })
+  }, [])
+
+  const onDeleteCustomTemplate = useCallback((id: string) => {
+    const next = loadCustomTemplates().filter((t) => t.id !== id)
+    saveCustomTemplates(next)
+    setCustomTemplates(next)
+  }, [])
+
   const onGenerate = useCallback(async () => {
     if (generating) return
     const seq = ++genSeq.current
@@ -728,6 +884,7 @@ function DreamPanel() {
             onReloadLoras={() => {
               if (binding?.engine === 'comfyui') rpc('listLoras').then((v) => setLoras(v.loras || [])).catch(() => setLoras([]))
             }}
+            onOpenTemplates={() => setTplOpen(true)}
           />
         ) : (
           <GalleryTab
@@ -750,6 +907,15 @@ function DreamPanel() {
           onDelete={(item) => void onDelete(item)}
         />
       )}
+      <TemplateModal
+        open={tplOpen}
+        onClose={() => setTplOpen(false)}
+        onApply={onApplyTemplate}
+        customTemplates={customTemplates}
+        onSaveCustom={onSaveCustomTemplate}
+        onDeleteCustom={onDeleteCustomTemplate}
+        currentPrompt={form.prompt}
+      />
     </div>
   )
 }
@@ -787,6 +953,12 @@ const CSS_TEXT = `
 .gdr-lora.is-on{color:var(--dsw-alias-state-business-primary, #4b7bff);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 50%, var(--dsw-alias-border-l2));background:color-mix(in srgb, var(--dsw-alias-state-business-primary, #4b7bff) 10%, transparent);}
 .gdr-progress{height:5px;border-radius:3px;overflow:hidden;background:var(--dsw-alias-bg-layer-2, var(--dsw-alias-border-l2));}
 .gdr-progress-fill{height:100%;border-radius:3px;background:var(--dsw-alias-state-business-primary, #4b7bff);transition:width .6s ease;}
+/* 模板库弹窗 */
+.gdr-tpl{width:min(860px, 94vw);max-height:88vh;display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:12;padding:${h(16)};box-sizing:border-box;}
+.gdr-tpl-list{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(8)};margin-top:${h(4)};}
+.gdr-tpl-card{border:1px solid var(--dsw-alias-border-l2);border-radius:10;background:var(--dsw-alias-bg-layer-2);padding:${h(9)} ${h(11)};box-sizing:border-box;}
+.gdr-tpl-prompt{margin-top:${h(3)};font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.gdr-tpl-save{flex:none;border-top:1px solid var(--dsw-alias-border-l2);margin-top:${h(10)};padding-top:${h(10)};}
 /* 生成工作台：左控制台 / 右画布 */
 .gdr-studio{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:340px minmax(0,1fr);gap:${h(14)};}
 .gdr-controls{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(10)};}
