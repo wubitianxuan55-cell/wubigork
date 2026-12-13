@@ -7,6 +7,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -151,6 +152,117 @@ const reuseText = againLog.join('')
 ok(reuseText.includes('reusing server') && reuseText.includes(`127.0.0.1:${freePort}`),
   '第二个实例首口复用不重拉（V5 修订=只认配置口，天然幂等）', `exit=${againCode}`)
 panel.kill()
+
+// ── D. 板块隔离矩阵（env 直读 cordis.patch.yml 五行 agent-memory，真进程互相写/互相召回）──
+console.log('\n[D] 板块隔离矩阵（patch 五行实 env）')
+const requireYaml = createRequire('C:/AI/Gaea/node_modules/@deepseek-ai/dsh/lib/bin.js')
+const yaml = requireYaml('yaml')
+const patchDoc = yaml.parse(fs.readFileSync(path.join(PROFILE, 'cordis.patch.yml'), 'utf8'))
+const insBlk = patchDoc.find((e) => e.insert)
+const presetPlugins = (id) => patchDoc.find((e) => e.id === id)?.config?.plugins
+const rowOf = (plugins) => (plugins || []).find((p) => p.id === 'agent-memory')
+const boardRow = (label, row, expectNs) => {
+  if (!row) { ok(false, `patch 行存在：${label}`); return null }
+  const ns = row.config?.env?.NEBULA_DEFAULT_NAMESPACE || ''
+  ok(ns === expectNs, `patch 行 namespace：${label}`, ns ? `→ ${ns}` : '→ 个人默认库')
+  return row
+}
+const boards = [
+  { label: '造价', row: boardRow('cost', rowOf(insBlk.insert.find((p) => p.config?.id === 'cost')?.config?.plugins), 'cost'), ns: 'cost', write: '隔离测试·造价：混凝土定额已更新为 A4-1001', query: '混凝土定额' },
+  { label: '方案', row: boardRow('proposal', rowOf(insBlk.insert.find((p) => p.config?.id === 'proposal')?.config?.plugins), 'proposal'), ns: 'proposal', write: '隔离测试·方案：深基坑支护推荐放坡开挖', query: '基坑支护' },
+  { label: '文学', row: boardRow('wenxue', rowOf(insBlk.insert.find((p) => p.config?.id === 'wenxue')?.config?.plugins), 'wenxue'), ns: 'wenxue', write: '隔离测试·文学：主角佩剑名为照夜白', query: '佩剑' },
+  { label: '聊天', row: boardRow('chat', rowOf(presetPlugins('preset-chat')), ''), ns: '', write: '隔离测试·个人：用户办公室在 3002 室', query: '3002' },
+  { label: '编程', row: boardRow('standard', rowOf(presetPlugins('preset-standard')), '') },
+].filter((b) => b.row)
+ok(JSON.stringify(boards.find((b) => b.label === '聊天')?.row?.config?.env) === JSON.stringify(boards.find((b) => b.label === '编程')?.row?.config?.env),
+  'chat 与 standard 两行 env 一致（共用个人默认库）')
+
+const isoData = path.join(tmp, 'iso-data')
+// 起一个板块会话（patch 行实 env，仅 DATA_DIR 换临时目录），跑完杀掉
+async function withBoard(board, fn) {
+  const child = spawn(NODE, [path.join(MCP_DIR, 'mcp-server.mjs')], {
+    env: { ...process.env, ...board.row.config.env, NEBULA_DATA_DIR: isoData },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  let pSeq = 0
+  const pPending = new Map()
+  let pBuf = ''
+  child.stdout.on('data', (d) => {
+    pBuf += String(d)
+    let idx
+    while ((idx = pBuf.indexOf('\n')) >= 0) {
+      const line = pBuf.slice(0, idx).replace(/\r$/, '')
+      pBuf = pBuf.slice(idx + 1)
+      if (!line.trim()) continue
+      let msg
+      try { msg = JSON.parse(line) } catch { continue }
+      const p = pPending.get(msg.id)
+      if (p) { pPending.delete(msg.id); p(msg) }
+    }
+  })
+  const rpc = (method, params) => new Promise((resolve, reject) => {
+    const id = ++pSeq
+    const timer = setTimeout(() => reject(new Error(`timeout: ${method}`)), 15000)
+    pPending.set(id, (msg) => { clearTimeout(timer); resolve(msg) })
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+  })
+  const call2 = async (name, args) => {
+    const r = await rpc('tools/call', { name, arguments: args })
+    if (r.error) throw new Error(r.error.message)
+    return r.result?.content?.[0]?.text ?? ''
+  }
+  try {
+    await rpc('initialize', {})
+    return await fn(call2)
+  } finally {
+    child.kill()
+  }
+}
+
+try {
+  // 每板块写自己的、召回自己命中、召回别家落空
+  for (const board of boards.filter((b) => b.write)) {
+    await withBoard(board, async (call2) => {
+      await call2('remember', { text: board.write, kind: 'fact' })
+      const own = await call2('recall', { query: board.query, limit: 5 })
+      ok(own.includes(board.query.split('').slice(0, 2).join('')) && own.split('\n').some((l) => l.includes('隔离测试')),
+        `[${board.label}] 本板块召回命中自己的`, own.split('\n')[0]?.slice(0, 46))
+      for (const other of boards.filter((b) => b.write && b !== board)) {
+        const leak = await call2('recall', { query: other.query, limit: 5 })
+        ok(!leak.includes('隔离测试'), `[${board.label}] 召回不到 ${other.label} 的（默认只查本板块库）`)
+      }
+    })
+  }
+
+  // 盘上字节级核对：四份库各含各的
+  const libFile = (ns) => (ns ? path.join(isoData, '__ns__', ns, 'nodes.jsonl') : path.join(isoData, 'nodes.jsonl'))
+  for (const board of boards.filter((b) => b.write)) {
+    const mine = fs.readFileSync(libFile(board.ns), 'utf8')
+    ok(mine.includes(board.write), `[盘] ${board.ns || '默认库'} 含自己的`)
+    for (const other of boards.filter((b) => b.write && b !== board)) {
+      ok(!mine.includes(other.write), `[盘] ${board.ns || '默认库'} 不含 ${other.label} 的`)
+    }
+  }
+
+  // 跨库正道：显式 namespace 双向可达（chat 读 cost；cost 读个人库+显式读 wenxue）
+  const chat = boards.find((b) => b.label === '聊天')
+  const cost = boards.find((b) => b.label === '造价')
+  const wenxue = boards.find((b) => b.label === '文学')
+  await withBoard(chat, async (call2) => {
+    const hitCost = await call2('recall', { query: '混凝土定额', namespace: 'cost', limit: 5 })
+    ok(hitCost.includes('隔离测试'), '[聊天] 显式 namespace=cost 可读造价库（明着跨库）')
+    const own = await call2('recall', { query: '3002', limit: 5 })
+    ok(own.includes('隔离测试'), '[聊天] 无 namespace 读个人库')
+  })
+  await withBoard(cost, async (call2) => {
+    const personal = await call2('recall', { query: '3002', namespace: '', limit: 5 })
+    ok(personal.includes('隔离测试'), '[造价] namespace="" 出口读个人库（V5 空串修订）')
+    const hitWx = await call2('recall', { query: '佩剑', namespace: 'wenxue', limit: 5 })
+    ok(hitWx.includes('隔离测试'), '[造价] 显式 namespace=wenxue 可读文学库')
+  })
+} catch (error) {
+  ok(false, '隔离矩阵链异常', error.message)
+}
 
 fs.rmSync(tmp, { recursive: true, force: true })
 console.log(`\n记忆冒烟：${pass} 过 / ${fail} 败`)
