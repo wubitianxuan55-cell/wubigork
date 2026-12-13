@@ -1,0 +1,86 @@
+// feedback.test.mjs — gaea-feedback 宿主半边的临时家回归：提交落盘（字段齐全）、
+// 列表新→旧与截断、撤回物理移除、越界拒绝（非法 type / 空文本 / 超长 / 缺 id /
+// 未知 id）、缺 DSH_HOME 如实 503。服务全是假的，全程不联网：全局 fetch 一律拒。
+// 用法：node feedback.test.mjs <plugins/gaea-feedback/lib 目录>
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const lib = process.argv[2]
+// 安全网：本回归里任何联网都是缺陷（宿主半边的路由只碰本地文件）。
+globalThis.fetch = () => Promise.reject(new Error('测试安全网：宿主半边回归不联网'))
+const home = mkdtempSync(join(tmpdir(), 'gaea-feedback-home-'))
+const cleanup = () => rmSync(home, { recursive: true, force: true })
+setTimeout(() => { console.error('WATCHDOG: 测试 60s 内没跑完'); cleanup(); process.exit(3) }, 60000).unref()
+process.env.DSH_HOME = home
+
+const mod = await import(pathToFileURL(join(lib, 'index.js')).href)
+let pass = 0, fail = 0
+const check = (name, cond, extra = '') => { if (cond) { pass++; console.log('  ok  ', name) } else { fail++; console.log('  FAIL', name, extra) } }
+const file = join(home, 'storages', 'gaea-feedback', 'feedback.jsonl')
+
+const routes = {}
+const fakeConnection = { fetch: { register: (route) => { routes[route.methods.join(',') + ' ' + route.path] = route.fetch } } }
+mod.apply({
+  effect: (fn, _name) => fn(),
+  inject: (_deps, cb) => cb({ connection: fakeConnection }),
+})
+
+const call = (method, url, body) => routes['GET,POST,DELETE /api/gaea-feedback'](
+  new Request(`http://gaea.local/api/gaea-feedback${url}`, {
+    method,
+    ...(body !== undefined ? { body: typeof body === 'string' ? body : JSON.stringify(body), headers: { 'content-type': 'application/json' } } : {}),
+  }),
+)
+const doc = async (promise) => { const res = await promise; return { status: res.status, body: await res.json() } }
+
+// 缺路由注册直接失败
+check('路由注册在 /api/gaea-feedback（GET/POST/DELETE 一条）', !!routes['GET,POST,DELETE /api/gaea-feedback'], Object.keys(routes).join(' | '))
+
+// 提交：字段齐全 + 落盘
+let res = await doc(call('POST', '', { type: 'suggestion', text: '  希望支持导出  ' }))
+check('提交：200 且返回记录（文本已去空白）', res.status === 200 && res.body.ok && res.body.item.text === '希望支持导出', JSON.stringify(res.body))
+check('提交：记录带 id/ts/type', /^fb-/.test(res.body.item.id || '') && typeof res.body.item.ts === 'number' && res.body.item.type === 'suggestion', '')
+check('提交：落盘 JSONL 一行', readFileSync(file, 'utf8').trim().split('\n').length === 1, '')
+
+// 再提交两条（一条带会话/预设），列表新→旧
+await doc(call('POST', '', { type: 'bug', text: '面板偶发空白', sessionId: 's1', preset: 'wenxue' }))
+await doc(call('POST', '', { type: 'other', text: '第三条' }))
+res = await doc(call('GET', ''))
+check('列表：三条、新→旧', res.status === 200 && res.body.total === 3 && res.body.items[0].text === '第三条' && res.body.items[2].text === '希望支持导出', JSON.stringify(res.body.items.map((x) => x.text)))
+check('列表：会话与预设随记录带出', res.body.items[1].sessionId === 's1' && res.body.items[1].preset === 'wenxue', '')
+
+// 撤回：物理移除
+const victim = res.body.items[1].id
+res = await doc(call('DELETE', `?id=${encodeURIComponent(victim)}`))
+check('撤回：200 且回 id', res.status === 200 && res.body.ok && res.body.id === victim, JSON.stringify(res.body))
+check('撤回：盘上物理移除', readFileSync(file, 'utf8').includes(victim) === false, '')
+res = await doc(call('GET', ''))
+check('撤回后列表剩两条', res.body.total === 2, '')
+
+// 拒绝面
+res = await doc(call('POST', '', { type: 'nope', text: 'x' }))
+check('非法 type：400', res.status === 400, JSON.stringify(res.body))
+res = await doc(call('POST', '', { type: 'bug', text: '   ' }))
+check('空文本：400', res.status === 400, '')
+res = await doc(call('POST', '', { type: 'bug', text: '长'.repeat(4001) }))
+check('超长文本：400', res.status === 400, '')
+res = await doc(call('POST', '', 'not json'))
+check('非 JSON 体：400', res.status === 400, '')
+res = await doc(call('DELETE', ''))
+check('缺 id：400', res.status === 400, '')
+res = await doc(call('DELETE', '?id=fb-none'))
+check('未知 id：404', res.status === 404, '')
+res = await doc(call('PUT', ''))
+check('其它方法：405', res.status === 405, '')
+
+// 缺 DSH_HOME：503 如实
+delete process.env.DSH_HOME
+res = await doc(call('GET', ''))
+check('缺 DSH_HOME：503 并说明', res.status === 503 && /DSH_HOME/.test(res.body.error || ''), JSON.stringify(res.body))
+process.env.DSH_HOME = home
+
+console.log(`\n${pass} passed, ${fail} failed`)
+cleanup()
+process.exit(fail ? 1 : 0)

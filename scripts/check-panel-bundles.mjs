@@ -23,7 +23,7 @@ const gaeaRequire = createRequire(join(root, 'package.json'))
 const acorn = gaeaRequire('acorn')
 const walk = gaeaRequire('acorn-walk')
 
-const DEFAULT_IDS = ['gaea-sidebar', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-modelcenter', 'gaea-dream', 'gaea-sidepanel']
+const DEFAULT_IDS = ['gaea-sidebar', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-modelcenter', 'gaea-dream', 'gaea-sidepanel', 'gaea-feedback']
 
 // 真 UI 原语包的导出表（面板 bundle 的外部模块，冒烟里是替身）。
 const PRIMITIVES = '@deepseek-ai/dsh-client-ui-primitives'

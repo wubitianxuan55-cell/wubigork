@@ -1,4 +1,24 @@
 
+## 2026-12-13 gaea-feedback 反馈插件（应用级意见反馈，最小形态）
+
+用户需求：增加反馈插件。社区优先探查结论：**消息级赞/踩官方件已通电**（`dsh-message-feedback` + `dsh-client-ui-message-feedback` + `/feedback` 命令随 dsh-web-app 在跑，log-only 进 Session 日志）不用做；市场社区件全是外发/注入型（issue-reporter 提 GitHub、feedback-bridge 提 Discussions、feedback-combined 注入上下文），带 credentials+network 红线且无本地台账——做自研 `gaea-feedback`（应用级意见反馈，照 gaea-sidepanel 最简形态，无旁车）。
+
+### 落地
+
+- **右栏「反馈」页签**（全局、无预设门卫）：引导页胶囊（order 67，IconEditOutlineRegular）+ 提交表单（类型 建议/缺陷/其他 + textarea 4000 字上限带计数 + 「附带当前会话」勾选——无会话时禁用，会话 id/预设随记录存）+ 我的反馈列表（新→旧、类型标/时间/来源标、撤回带 confirm）+ 如实空态。
+- **宿主路由 `/api/gaea-feedback`**（/api 前缀纪律）：POST 提交（type 枚举/text 1..4000 去空白）/ GET 列表（倒序截 500）/ DELETE ?id= 撤回（**整文件重写 tmp+rename 原子换**，写盘串行化）。落盘 `home/storages/gaea-feedback/feedback.jsonl`（用户数据口径，非运维日志；**不做任何外发**）。
+- 装机接线四处：profiles package.json dependencies+bundles、pnpm-lock importer（pnpm install 顺带把上一批 patch-commit 没写成的 nebula patch 哈希也落了锁）、node_modules junction、包自带 cordis.patch.yml。
+- 验证链：check-panel-bundles DEFAULT_IDS 八个；panel-smoke 第九场景 `feedback.mjs` 14 项（注册面/提交载荷/列表序/撤回/空态）；host-smoke 第五份 `feedback.test.mjs` 17 项（落盘字段/倒序/物理移除/非法 type/空文本/超长/非 JSON/缺 id/未知 id/405/缺 DSH_HOME 503）。全套绿：面板冒烟 9 场景 208 项、宿主冒烟 5 份 134 项。
+
+### 真机验证（重启 3094 后）
+
+- 引导页胶囊出现 → 开页签（表单/三类型/空态如实）→ 真提交一条缺陷（列表回显+「已提交」+盘上记录逐字核）→ 撤回（confirm 对话框接受）→ 盘上物理清空 + 页面「已撤回」回空态。
+- 实测经验：`window.confirm` 会同步阻塞 evaluate——页面 JS 挂起属预期，用 `tab.getJsDialog()` 取对话框 accept 即可（内置浏览器支持）。
+
+### 边界
+
+- 不动官方消息级赞踩；不做外发；不做统计大屏与 `conversation.view` 总览标签（后续增量）。market 上 `dsh-feedback-combined`（评分注入上下文）与 `dsh-feedback-bridge`（外发 Discussions）留意——若用户将来要这两语义再评估装件。
+
 ## 2026-12-13 重启 3094 真机验证轮（M6+M7 同轮）+ 四处真机缺陷修复
 
 用户需求：继续优化完善 gaea。3094 此前是停着的，正好冷启动做全量真机验证。

@@ -14,6 +14,7 @@ const PLAN = [
   ['dream-runtime.test.mjs', 'plugins/gaea-dream/lib'],
   ['imagegen.test.mjs', 'plugins/gaea-imagegen/lib'],
   ['sidepanel.test.mjs', 'plugins/gaea-sidepanel/lib'],
+  ['feedback.test.mjs', 'plugins/gaea-feedback/lib'],
 ]
 let failed = 0
 const summaries = []

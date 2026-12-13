@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  dsh-nebula-memory@2.11.5: df6e79ecce1240f6cc1b4c8fbbf37d21daebbf36c854c58e64bd3a26e0586b43
+  dsh-nebula-memory@2.11.5: a4956ae0aa382724f84dcb1b533383345dad388399cd4d917bc7447e4d86956e
   nebula-memory-mcp@1.4.6: ecb43aa92f28ef9401c5ae013c889a853b9cf01816524799faa71a0629e691d6
 
 importers:
@@ -44,7 +44,7 @@ importers:
         version: 0.5.183
       dsh-nebula-memory:
         specifier: ^2.11.5
-        version: 2.11.5(patch_hash=df6e79ecce1240f6cc1b4c8fbbf37d21daebbf36c854c58e64bd3a26e0586b43)
+        version: 2.11.5(patch_hash=a4956ae0aa382724f84dcb1b533383345dad388399cd4d917bc7447e4d86956e)
       dsh-ops:
         specifier: ^0.5.7
         version: 0.5.7
@@ -63,6 +63,9 @@ importers:
       gaea-dream:
         specifier: link:C:/AI/Gaea/plugins/gaea-dream
         version: link:../../../plugins/gaea-dream
+      gaea-feedback:
+        specifier: link:C:/AI/Gaea/plugins/gaea-feedback
+        version: link:../../../plugins/gaea-feedback
       gaea-imagegen:
         specifier: link:C:/AI/Gaea/plugins/gaea-imagegen
         version: link:../../../plugins/gaea-imagegen
@@ -3871,7 +3874,7 @@ snapshots:
   dsh-mobile-tailcat-win32-x64@1.1.12:
     optional: true
 
-  dsh-nebula-memory@2.11.5(patch_hash=df6e79ecce1240f6cc1b4c8fbbf37d21daebbf36c854c58e64bd3a26e0586b43): {}
+  dsh-nebula-memory@2.11.5(patch_hash=a4956ae0aa382724f84dcb1b533383345dad388399cd4d917bc7447e4d86956e): {}
 
   dsh-ops@0.5.7: {}
 
