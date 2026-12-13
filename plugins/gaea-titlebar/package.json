@@ -1,7 +1,7 @@
 {
   "name": "gaea-titlebar",
   "version": "0.1.0",
-  "description": "Gaea 自建：窗口标题后缀替换——官方前端把「DeepSeek Harness」标题字面量烘焙在包里（无运行时开关），本插件把浏览器/桌面窗口标题里的该后缀换成「Gaea」。",
+  "description": "Gaea 自建：浏览器观感微调——窗口标题后缀「DeepSeek Harness」→「Gaea」（官方字面量已烘焙）+ 主输入框初始高度 36→120px（不依赖构建哈希类名）。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
