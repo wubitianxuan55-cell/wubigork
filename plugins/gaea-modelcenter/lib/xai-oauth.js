@@ -49,7 +49,24 @@ async function subscriptionExpiry(storeDir) {
 }
 
 // resolveXaiCredential xAI 引擎取 Key 的统一入口（engines 的 apiKeyFor 用）。
+//
+// 读取顺序（2026-12-13 修：订阅 token 以插件文件为第一源）：
+//   1. $DSH_HOME/xai-oauth.json 的 credential.access —— dsh-xai-oauth 的
+//      60s 巡检续期直接写此文件（0600 原子写），永远最新；凭据缝的注入值
+//      实测可能滞留启动时的旧 token（巡检刷新后 seam 未同步），用它请求
+//      api.x.ai 回 400（其网关对过期/畸形 token 统一 400，非 401）。
+//   2. XAI_OAUTH_TOKEN 凭据缝（插件启动时注入；文件不可读时兜底）。
+//   3. GAEA_MC_KEY_XAI（面板手贴 API Key）。
+//   4. XAI_API_KEY env。
 export async function resolveXaiCredential(ctx) {
+  const home = (process.env.DSH_HOME || '').trim()
+  if (home) {
+    try {
+      const doc = JSON.parse(await readFile(join(home, 'xai-oauth.json'), 'utf8'))
+      const token = doc && doc.credential && doc.credential.access
+      if (typeof token === 'string' && token) return { key: token, via: 'subscription-oauth' }
+    } catch { /* 未登录或文件不可读：走缝 */ }
+  }
   const credentials = credentialsOf(ctx)
   const subscription = credentials ? await credGet(ctx, REF_SUBSCRIPTION) : ''
   if (subscription) return { key: subscription, via: 'subscription-oauth' }

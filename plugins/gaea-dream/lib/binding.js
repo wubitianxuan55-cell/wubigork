@@ -116,22 +116,24 @@ export async function resolveBinding(ctx) {
 }
 
 // resolveCredential 引擎取 Key（绘梦消费链，永不回显明文给面板）。
+// xai 订阅 token 以插件文件为第一源（$DSH_HOME/xai-oauth.json credential.access
+// ——dsh-xai-oauth 巡检续期直写，永远最新；凭据缝注入值实测可能滞留旧 token）。
 export async function resolveCredential(ctx, engineId) {
-  const manual = await credGet(ctx, keyRefFor(engineId))
-  if (manual) return manual
   if (engineId === 'xai') {
-    const sub = await credGet(ctx, 'XAI_OAUTH_TOKEN')
-    if (sub) return sub
     const home = (process.env.DSH_HOME || '').trim()
     if (home) {
       try {
         const doc = JSON.parse(await readFile(join(home, 'xai-oauth.json'), 'utf8'))
-        const token = doc && doc.credential && doc.credential.access_token
+        const token = doc && doc.credential && doc.credential.access
         if (typeof token === 'string' && token) return token
-      } catch { /* 未登录或文件不可读：走 env */ }
+      } catch { /* 未登录或文件不可读：走缝 */ }
     }
+    const sub = await credGet(ctx, 'XAI_OAUTH_TOKEN')
+    if (sub) return sub
     const envSub = String(process.env.XAI_OAUTH_TOKEN || '').trim()
     if (envSub) return envSub
   }
+  const manual = await credGet(ctx, keyRefFor(engineId))
+  if (manual) return manual
   return String(process.env.GAEA_DREAM_API_KEY || '').trim()
 }

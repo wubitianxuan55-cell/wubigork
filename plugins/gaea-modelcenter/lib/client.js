@@ -50,14 +50,19 @@ var CAPABILITIES = [
   { id: "embed", label: "\u5411\u91CF", hint: "\u8BED\u4E49\u68C0\u7D22", kind: "embedding" },
   { id: "rerank", label: "\u7CBE\u6392", hint: "\u68C0\u7D22\u91CD\u6392", kind: "rerank" }
 ];
+var TAB_META = {
+  bindings: { label: "\u677F\u5757\u7ED1\u5B9A", title: "\u4F1A\u8BDD\u8DEF\u7531", description: "\u4E3A\u6BCF\u4E2A\u677F\u5757\u9884\u8BBE\u56FA\u5B9A\u9ED8\u8BA4\u6A21\u578B\u3002" },
+  models: { label: "\u6A21\u578B\u4E00\u89C8", title: "\u80FD\u529B\u4E0E\u76EE\u5F55", description: "\u914D\u7F6E\u56FE\u7247\u3001\u89C6\u89C9\u3001\u8BED\u97F3\u4E0E\u68C0\u7D22\u80FD\u529B\u3002" },
+  engines: { label: "\u5F15\u64CE\u7BA1\u7406", title: "\u5F15\u64CE\u8FDE\u63A5", description: "\u7BA1\u7406\u4E91\u7AEF\u51ED\u636E\u3001\u672C\u5730\u670D\u52A1\u4E0E\u6A21\u578B\u76EE\u5F55\u3002" }
+};
 var KIND_META = {
   llm: { label: "\u5BF9\u8BDD", color: "var(--dsw-alias-state-business-primary)" },
-  image: { label: "\u751F\u56FE", color: "#f59e0b" },
-  tts: { label: "\u8BED\u97F3", color: "#2dd4bf" },
-  stt: { label: "\u8BC6\u522B", color: "#38bdf8" },
-  ocr: { label: "OCR", color: "#a78bfa" },
-  rerank: { label: "\u7CBE\u6392", color: "#fb7185" },
-  embedding: { label: "\u5411\u91CF", color: "#34d399" }
+  image: { label: "\u751F\u56FE", color: "var(--gmc-warn)" },
+  tts: { label: "\u8BED\u97F3", color: "var(--gmc-ok)" },
+  stt: { label: "\u8BC6\u522B", color: "var(--dsw-alias-state-business-primary)" },
+  ocr: { label: "OCR", color: "var(--dsw-alias-label-secondary)" },
+  rerank: { label: "\u7CBE\u6392", color: "var(--gmc-danger)" },
+  embedding: { label: "\u5411\u91CF", color: "var(--gmc-ok)" }
 };
 async function rpc(endpoint, payload = {}) {
   const resp = await fetch(ROUTE, {
@@ -71,37 +76,29 @@ async function rpc(endpoint, payload = {}) {
   throw new Error(result.error && result.error.message || `${endpoint} failed`);
 }
 var h = (n) => `${Math.round(n * 10) / 10}px`;
-function cardStyle() {
-  return {
-    background: "var(--dsw-alias-bg-layer-1)",
-    border: "1px solid var(--dsw-alias-border-l2)",
-    borderRadius: 10,
-    padding: `${h(12)} ${h(14)}`
-  };
-}
 function StatusLine({ status }) {
   if (!status || !status.connected && !status.error) {
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u672A\u63A2\u6D4B" });
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gmc-status", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: "idle", size: 6 }),
+      "\u672A\u63A2\u6D4B"
+    ] });
   }
   if (status.connected) {
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6), alignItems: "center" }, children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gmc-status is-ok", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: "done", size: 6 }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-        "\u8FDE\u901A \xB7 ",
-        status.modelCount,
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8FDE\u901A" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gmc-status-meta", children: [
+        status.modelCount ?? 0,
         " \u6A21\u578B \xB7 ",
-        status.latencyMs,
-        "ms \xB7 ",
-        status.lastChecked
+        status.latencyMs ?? 0,
+        "ms"
       ] })
     ] });
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6), alignItems: "center" }, children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gmc-status is-error", title: status.error, children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: "error", size: 6 }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gmc-danger", title: status.error, children: [
-      "\u5931\u8D25\uFF1A",
-      status.error
-    ] })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8FDE\u63A5\u5931\u8D25" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-status-meta", children: status.error })
   ] });
 }
 function Select({ value, onChange, options, style }) {
@@ -136,7 +133,7 @@ function ModelPicker({ value, onChange, models, providerId }) {
     { value: "", label: value === "" ? "\u9009\u62E9\u6A21\u578B" : "\uFF08\u672A\u9009\uFF09" },
     ...models.map((m) => ({ value: m.id, label: m.label && m.label !== m.id ? `${m.label}\uFF08${m.id}\uFF09` : m.id })),
     ...value !== "" && !known ? [{ value, label: `${value}\uFF08\u5F53\u524D\uFF09` }] : [],
-    { value: "__manual__", label: "\u270E \u624B\u8F93\u2026" }
+    { value: "__manual__", label: "\u624B\u8F93\u6A21\u578B ID" }
   ];
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
     Select,
@@ -202,10 +199,10 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
   };
   const save = () => void submitBindings("\u5DF2\u4FDD\u5B58\uFF1A\u65B0\u4F1A\u8BDD\u5373\u751F\u6548\uFF08\u7528\u6237\u624B\u9009\u4ECD\u4F18\u5148\uFF09");
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-stack", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: cardStyle(), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-card gmc-global-strip", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row gmc-split", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600 }, children: "\u5168\u5C40\u9ED8\u8BA4\u6A21\u578B" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "DSH \u539F\u751F\u8BBE\u7F6E\uFF1A\u6CA1\u6709\u7ED1\u5B9A\u7684\u9884\u8BBE\uFF08\u542B\u7F16\u7A0B\u677F\u5757 standard\uFF09\u8D70\u8FD9\u91CC\u3002" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-card-title", children: "\u5168\u5C40\u9ED8\u8BA4\u6A21\u578B" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u672A\u5355\u72EC\u7ED1\u5B9A\u7684\u9884\u8BBE\u7531\u8FD9\u91CC\u515C\u5E95\u3002" })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { children: [
         bindingsSnap.defaultModel?.provider || "\u2014",
@@ -213,7 +210,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
         bindingsSnap.defaultModel?.model || "\u2014"
       ] })
     ] }) }),
-    bindingsSnap.boards.map((row) => {
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-binding-grid", children: bindingsSnap.boards.map((row) => {
       const draft = drafts[row.preset] || { provider: "", model: "", reasoningEffort: "" };
       const provider = providers.find((p) => p.id === draft.provider);
       const eff = bindingsSnap.bindings[row.preset];
@@ -223,10 +220,10 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
         return JSON.stringify(effRow ? normRow(effRow) : null) !== JSON.stringify(normRow(draft));
       })();
       const setDraft = (patch) => setDrafts((prev) => ({ ...prev, [row.preset]: { ...draft, ...patch } }));
-      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { ...cardStyle(), ...rowDirty ? { borderColor: "var(--dsw-alias-state-warning, #f59e0b)" } : {} }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between", marginBottom: h(8) }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "baseline", flexWrap: "wrap" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontWeight: 600 }, children: row.board }),
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `gmc-card gmc-binding-card${rowDirty ? " is-dirty" : ""}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row gmc-card-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row gmc-title-line", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-card-title", children: row.board }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gmc-dim", children: [
               "\u9884\u8BBE ",
               row.preset
@@ -238,7 +235,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
               eff.reasoningEffort ? ` \xB7 ${eff.reasoningEffort}` : ""
             ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u9ED8\u8BA4" })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6) }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row gmc-card-actions", children: [
             rowDirty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
               import_dsh_client_ui_primitives.Button,
               {
@@ -316,19 +313,25 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
           provider.error
         ] })
       ] }, row.preset);
-    }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(10), alignItems: "center" }, children: [
+    }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-savebar", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-card-title", children: "\u8DEF\u7531\u8349\u7A3F" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: dirtyPresets.length ? `${dirtyPresets.length} \u4E2A\u9884\u8BBE\u5C1A\u672A\u4FDD\u5B58` : "\u5F53\u524D\u7ED1\u5B9A\u5747\u5DF2\u751F\u6548" })
+      ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", onClick: save, disabled: busy, children: busy ? "\u4FDD\u5B58\u4E2D\u2026" : dirtyPresets.length ? `\u4FDD\u5B58\u7ED1\u5B9A\uFF08${dirtyPresets.length} \u5904\u672A\u4FDD\u5B58\uFF09` : "\u4FDD\u5B58\u7ED1\u5B9A" }),
       msg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: msg })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u4E0B\u62C9\u53EA\u662F\u8349\u7A3F\u2014\u2014\u9010\u884C\u300C\u5E94\u7528\u300D\u6216\u6B64\u5904\u300C\u4FDD\u5B58\u7ED1\u5B9A\u300D\u540E\u624D\u751F\u6548\uFF1B\u751F\u6548\u503C\u89C1\u884C\u9996\u6807\u7B7E\u3002\u624B\u52A8\u5728\u4F1A\u8BDD\u91CC\u6362\u8FC7\u6A21\u578B\u7684\u4F1A\u8BDD\u4EE5\u7528\u6237\u4E3A\u51C6\uFF0C\u7ED1\u5B9A\u53EA\u9489\u65B0\u4F1A\u8BDD\u3002\u5019\u9009\u4E0E\u539F\u751F\u300C\u6A21\u578B\u300D\u8BBE\u7F6E\u9875\u540C\u6E90\u3002" })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-note", children: "\u7ED1\u5B9A\u53EA\u56FA\u5B9A\u65B0\u4F1A\u8BDD\uFF1B\u4F1A\u8BDD\u5185\u624B\u52A8\u9009\u62E9\u7684\u6A21\u578B\u4ECD\u7136\u4F18\u5148\u3002" })
   ] });
 }
 function CapabilitiesTab({ engines, caps, onChanged }) {
   const [editing, setEditing] = (0, import_react.useState)("");
   const [draft, setDraft] = (0, import_react.useState)({ engine: "", model: "" });
   const [busy, setBusy] = (0, import_react.useState)(false);
+  const [msg, setMsg] = (0, import_react.useState)("");
   const [openKinds, setOpenKinds] = (0, import_react.useState)({ image: true, tts: true });
+  const setDraftPatch = (patch) => setDraft((prev) => ({ ...prev, ...patch }));
   const byKind = {};
   for (const e of engines) {
     for (const m of e.models || []) {
@@ -340,36 +343,65 @@ function CapabilitiesTab({ engines, caps, onChanged }) {
     const cur = caps?.[capId] || {};
     setEditing(capId);
     setDraft({ engine: cur.engine || "", model: cur.model || "" });
+    setMsg("");
   };
   const save = async (capId) => {
+    if (!draft.engine || !draft.model) {
+      setMsg("\u8BF7\u5148\u9009\u5F15\u64CE\u548C\u6A21\u578B\u518D\u4FDD\u5B58");
+      return;
+    }
     setBusy(true);
+    setMsg("");
     try {
       await rpc("setCapability", { capability: capId, engine: draft.engine, model: draft.model });
       setEditing("");
+      setMsg(`${capId} \u5DF2\u7ED1\u5B9A ${draft.engine} / ${draft.model}`);
       onChanged();
+    } catch (e) {
+      setMsg(`\u4FDD\u5B58\u5931\u8D25\uFF1A${e?.message || e}`);
     } finally {
       setBusy(false);
     }
   };
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-stack", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u80FD\u529B\u5305\u7ED1\u5B9A\u51B3\u5B9A\u5404\u57DF\u7528\u54EA\u4E2A\u5F15\u64CE\u7684\u54EA\u4E2A\u6A21\u578B\uFF1B\u6D88\u8D39\u65B9\uFF08\u5267\u7167\u3001\u8BC6\u56FE\u3001\u68C0\u7D22\u2026\uFF09\u76F4\u63A5\u8BFB\u7ED1\u5B9A\u6587\u4EF6\uFF0C\u6539\u5B8C\u5373\u751F\u6548\u3002\u7559\u7A7A=\u672A\u7ED1\u5B9A\u3002" }),
-    CAPABILITIES.map((cap) => {
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-section-intro", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u80FD\u529B\u8DEF\u7531" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6BCF\u4E2A\u80FD\u529B\u72EC\u7ACB\u9009\u62E9\u5F15\u64CE\u548C\u6A21\u578B\uFF0C\u4FDD\u5B58\u540E\u7ACB\u5373\u751F\u6548\u3002" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-section-tools", children: [
+        msg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: msg }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { tone: "info", children: [
+          Object.values(caps || {}).filter((row) => row?.engine && row?.model).length,
+          " / ",
+          CAPABILITIES.length,
+          " \u5DF2\u7ED1\u5B9A"
+        ] })
+      ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-capability-grid", children: CAPABILITIES.map((cap) => {
       const cur = caps?.[cap.id] || {};
       const editingThis = editing === cap.id;
       const pool = engines.find((e) => e.id === draft.engine)?.models || [];
-      const filtered = pool.filter((m) => (m.kind || "llm") === cap.kind || cap.kind === "llm");
-      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "baseline" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontWeight: 600 }, children: cap.label }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: cap.hint })
+      const filtered = pool.filter((m) => (m.kind || "llm") === cap.kind);
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `gmc-card gmc-capability-card${cur.engine ? " is-bound" : ""}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-capability-title", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-capability-icon", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconDataOutlineRegular, { size: 14 }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-card-title", children: cap.label }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: cap.hint })
+            ] })
           ] }),
-          !editingThis ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "center" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: cur.engine ? `${cur.engine} / ${cur.model || "\uFF08\u672A\u9009\u6A21\u578B\uFF09"}` : "\u672A\u7ED1\u5B9A" }),
+          !editingThis ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card-actions", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: `gmc-route-value${cur.engine ? "" : " is-empty"}`, children: cur.engine ? `${cur.engine} / ${cur.model || "\uFF08\u672A\u9009\u6A21\u578B\uFF09"}` : "\u672A\u7ED1\u5B9A" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => startEdit(cap.id), children: "\u7ED1\u5B9A" })
-          ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6), alignItems: "center" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", disabled: busy, onClick: () => void save(cap.id), children: "\u4FDD\u5B58" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => setEditing(""), children: "\u53D6\u6D88" })
+          ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card-actions", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", disabled: busy || !draft.engine || !draft.model, onClick: () => void save(cap.id), children: "\u4FDD\u5B58" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => {
+              setEditing("");
+              setMsg("");
+            }, children: "\u53D6\u6D88" })
           ] })
         ] }),
         editingThis && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-grid2", style: { marginTop: h(8) }, children: [
@@ -379,7 +411,7 @@ function CapabilitiesTab({ engines, caps, onChanged }) {
               Select,
               {
                 value: draft.engine,
-                onChange: (v) => setDraft({ engine: v, model: "" }),
+                onChange: (v) => setDraftPatch({ engine: v, model: "" }),
                 options: [{ value: "", label: "\uFF08\u672A\u7ED1\u5B9A\uFF09" }, ...engines.filter((e) => e.enabled).map((e) => ({ value: e.id, label: e.label }))]
               }
             )
@@ -388,7 +420,9 @@ function CapabilitiesTab({ engines, caps, onChanged }) {
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gmc-dim", children: [
               "\u6A21\u578B\uFF08",
               cap.kind,
-              " \u7C7B\uFF09"
+              " \u7C7B",
+              pool.length ? `\uFF0C\u76EE\u5F55 ${pool.length} \u4E2A\u4E2D ${filtered.length} \u4E2A\u5339\u914D` : "\u2014\u2014\u5148\u6D4B\u8BD5\u8FDE\u63A5/\u5237\u65B0\u76EE\u5F55",
+              ")"
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
               ModelPicker,
@@ -396,20 +430,23 @@ function CapabilitiesTab({ engines, caps, onChanged }) {
                 value: draft.model,
                 models: filtered.map((m) => ({ id: m.id, label: m.id })),
                 providerId: draft.engine,
-                onChange: (v) => setDraft({ model: v })
+                onChange: (v) => setDraftPatch({ model: v })
               }
             )
           ] })
         ] })
       ] }, cap.id);
-    }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600, marginTop: h(6) }, children: "\u6A21\u578B\u76EE\u5F55\uFF08\u6309\u80FD\u529B\u5206\u7C7B\uFF09" }),
-    Object.entries(byKind).sort(([a], [b]) => a.localeCompare(b)).map(([kind, rows]) => {
+    }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-section-head", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u6A21\u578B\u76EE\u5F55" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6309\u80FD\u529B\u5F52\u7C7B\uFF0C\u5C55\u793A\u5DF2\u8FDE\u63A5\u5F15\u64CE\u5B9E\u9645\u8FD4\u56DE\u7684\u6A21\u578B\u3002" })
+    ] }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-catalog-grid", children: Object.entries(byKind).sort(([a], [b]) => a.localeCompare(b)).map(([kind, rows]) => {
       const meta = KIND_META[kind] || { label: kind, color: "var(--dsw-alias-label-secondary)" };
       const open = openKinds[kind] !== false;
-      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card gmc-catalog-card", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gmc-linkish", onClick: () => setOpenKinds((p) => ({ ...p, [kind]: !open })), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { color: meta.color }, children: "\u25CF" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-kind-dot", style: { background: meta.color }, "aria-hidden": "true" }),
           " ",
           meta.label,
           "\uFF08",
@@ -425,11 +462,11 @@ function CapabilitiesTab({ engines, caps, onChanged }) {
           ] })
         ] }, r.engine + "/" + r.model.id)) })
       ] }, kind);
-    }),
+    }) }),
     engines.every((e) => !(e.models || []).length) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u8FD8\u6CA1\u6709\u5F15\u64CE\u62C9\u5230\u6A21\u578B\u76EE\u5F55\u2014\u2014\u53BB\u300C\u5F15\u64CE\u7BA1\u7406\u300D\u9875\u7B7E\u70B9\u300C\u6D4B\u8BD5\u8FDE\u63A5\u300D\u6216\u300C\u5237\u65B0\u76EE\u5F55\u300D\u3002" })
   ] });
 }
-function EnginesTab({ engines, keyFlags, onChanged }) {
+function EnginesTab({ engines, keyFlags, providers, onChanged }) {
   const [busyId, setBusyId] = (0, import_react.useState)("");
   const [msg, setMsg] = (0, import_react.useState)("");
   const [urlDrafts, setUrlDrafts] = (0, import_react.useState)({});
@@ -474,34 +511,53 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
   };
   const needsKey = (e) => ["xai", "deepseek", "glm", "opencode-go", "custom"].includes(e.type);
   const customs = engines.filter((e) => e.type === "custom");
+  const routeOf = (e) => providers.find((p) => p.id === e.id || p.id === e.id + "-account");
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-stack", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(10), alignItems: "center" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
-        void onChanged();
-        void probe();
-      }, children: "\u91CD\u65B0\u63A2\u6D4B" }),
-      msg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: msg })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-section-intro", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u5F15\u64CE\u8FDE\u63A5" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+          engines.length,
+          " \u4E2A\u5F15\u64CE \xB7 ",
+          engines.filter((engine) => engine.enabled).length,
+          " \u4E2A\u5DF2\u542F\u7528 \xB7 ",
+          engines.filter((engine) => engine.status?.connected).length,
+          " \u4E2A\u5728\u7EBF"
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-section-tools", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 12 }), onClick: () => {
+          void onChanged();
+          void probe();
+        }, children: "\u91CD\u65B0\u63A2\u6D4B" }),
+        msg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: msg })
+      ] })
     ] }),
-    engines.map((e) => {
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-engine-grid", children: engines.map((e) => {
       const urlDraft = urlDrafts[e.id] ?? e.baseUrl;
       const dirtyUrl = urlDraft !== e.baseUrl;
       const busy = busyId !== "";
-      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between", marginBottom: h(6) }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(8), alignItems: "center" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontWeight: 600 }, children: e.label }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { children: [
-              e.type,
-              e.isLocal ? " \xB7 \u672C\u5730" : ""
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusLine, { status: e.status })
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `gmc-card gmc-engine-card${e.enabled ? "" : " is-disabled"}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card-head gmc-engine-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-engine-title", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-engine-icon", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSettingsOutlineRegular, { size: 14 }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-card-title", children: e.label }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-engine-meta", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { children: [
+                  e.type,
+                  e.isLocal ? " \xB7 \u672C\u5730" : " \xB7 \u4E91\u7AEF"
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusLine, { status: e.status })
+              ] })
+            ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6), alignItems: "center" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-engine-switch", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: "\u542F\u7528" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Switch, { checked: !!e.enabled, label: `${e.label} \u542F\u7528`, onChange: (v) => void act(e.id, "saveEngine", { enabled: v }, void 0) })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6), marginBottom: h(6) }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-engine-address", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             import_dsh_client_ui_primitives.Input,
             {
@@ -536,7 +592,7 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6), alignItems: "center", flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-engine-actions", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => void act(e.id, "testEngine", {}, void 0).catch(() => {
             onChanged();
           }), children: busyId === e.id + "testEngine" ? "\u6D4B\u8BD5\u4E2D\u2026" : "\u6D4B\u8BD5\u8FDE\u63A5" }),
@@ -546,10 +602,23 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
             e.defaultModel
           ] }),
           needsKey(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => setKeyOpen((p) => ({ ...p, [e.id]: !p[e.id] })), children: [
-            "Key",
-            keyFlags[e.id] ? "\u5DF2\u8BBE \u2713" : "\u672A\u8BBE"
+            "Key \xB7 ",
+            keyFlags[e.id] ? "\u5DF2\u8BBE\u7F6E" : "\u672A\u8BBE\u7F6E"
           ] })
         ] }),
+        (() => {
+          const route = routeOf(e);
+          if (!route) return null;
+          return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-dim", style: { marginTop: h(4) }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: "done", size: 6 }),
+            " \u5BF9\u8BDD\u8DEF\u7531 ",
+            route.id,
+            " \xB7 ",
+            route.models.length,
+            " \u6A21\u578B\u5728\u7EBF\uFF08\u677F\u5757\u7ED1\u5B9A\u4E0B\u62C9\u540C\u6E90\uFF0C\u4F1A\u8BDD\u5DF2\u53EF\u76F4\u63A5\u7528\uFF09",
+            e.type === "deepseek" ? " \xB7 \u8D26\u53F7\u8DEF\u7531\u514D Key\uFF0C\u4E0B\u65B9\u76F4\u8FDE Key \u4EC5\u79BB\u7EBF\u6D4B\u8BD5/\u5176\u4ED6\u7528\u9014" : ""
+          ] });
+        })(),
         e.id === "xai" && xaiAuth && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", style: { marginTop: h(4) }, children: xaiAuth.mode === "subscription-oauth" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: "done", size: 6 }),
           " \u8BA2\u9605 OAuth \u5DF2\u5C31\u7EEA\uFF08dsh-xai-oauth \u63D2\u4EF6\u6258\u7BA1\uFF0C\u81EA\u52A8\u7EED\u671F\uFF09",
@@ -571,8 +640,8 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
           keyFlags[e.id] && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => void act(e.id, "setKey", { engine: e.id, key: "" }, "Key \u5DF2\u6E05\u9664"), children: "\u6E05\u9664" })
         ] })
       ] }, e.id);
-    }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
+    }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card gmc-wide-card", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600, marginBottom: h(6) }, children: "\u6DFB\u52A0\u81EA\u5B9A\u4E49\u5F15\u64CE\uFF08OpenAI \u517C\u5BB9\uFF09" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-grid3", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customForm.name, onChange: (e) => setCustomForm((p) => ({ ...p, name: e.target.value })), placeholder: "\u540D\u79F0", className: "gmc-input" }),
@@ -594,7 +663,7 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busyId !== "", onClick: () => void act(c.id, "removeCustomEngine", {}, "\u5DF2\u5220\u9664"), children: "\u5220\u9664" })
       ] }, c.id)) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: cardStyle(), children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card gmc-wide-card", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between" }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600 }, children: "\u672C\u5730\u5F15\u64CE\u8FDB\u7A0B\u6258\u7BA1\uFF08WHIRL\uFF09" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6) }, children: [
@@ -658,6 +727,9 @@ function EnginesTab({ engines, keyFlags, onChanged }) {
     ] })
   ] });
 }
+function LoadingPanel({ rows = 5 }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-loading", role: "status", "aria-label": "\u6B63\u5728\u8BFB\u53D6\u6A21\u578B\u4E2D\u5FC3", children: Array.from({ length: rows }, (_, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {}, index)) });
+}
 function ModelCenterPanel() {
   const [tab, setTab] = (0, import_react.useState)("bindings");
   const [bindingsSnap, setBindingsSnap] = (0, import_react.useState)(null);
@@ -666,16 +738,24 @@ function ModelCenterPanel() {
   const [caps, setCaps] = (0, import_react.useState)(null);
   const [keyFlags, setKeyFlags] = (0, import_react.useState)({});
   const [error, setError] = (0, import_react.useState)("");
+  const [bindingsLoading, setBindingsLoading] = (0, import_react.useState)(true);
+  const [enginesLoading, setEnginesLoading] = (0, import_react.useState)(true);
   const pullBindings = (0, import_react.useCallback)(async () => {
+    setBindingsLoading(true);
+    setError("");
     try {
       const [b, m] = await Promise.all([rpc("getBindings"), rpc("getModels")]);
       setBindingsSnap(b);
       setProviders(m.providers || []);
     } catch (e) {
       setError(String(e?.message || e));
+    } finally {
+      setBindingsLoading(false);
     }
   }, []);
   const pullEngines = (0, import_react.useCallback)(async () => {
+    setEnginesLoading(true);
+    setError("");
     try {
       const [e, k, c] = await Promise.all([rpc("listEngines"), rpc("listKeys"), rpc("listCapabilities")]);
       setEngines(e.engines || []);
@@ -683,6 +763,8 @@ function ModelCenterPanel() {
       setCaps(c.capabilities || {});
     } catch (e) {
       setError(String(e?.message || e));
+    } finally {
+      setEnginesLoading(false);
     }
   }, []);
   (0, import_react.useEffect)(() => {
@@ -693,30 +775,115 @@ function ModelCenterPanel() {
     if (tab === "bindings") void pullBindings();
     else void pullEngines();
   }, [tab, pullBindings, pullEngines]);
+  const activeMeta = TAB_META[tab] || TAB_META.bindings;
+  const onlineEngines = engines.filter((engine) => engine.status?.connected).length;
+  const enabledEngines = engines.filter((engine) => engine.enabled).length;
+  const engineModelCount = engines.reduce((sum, engine) => sum + (engine.models?.length || 0), 0);
+  const providerModelCount = providers.reduce((sum, provider) => sum + (provider.models?.length || 0), 0);
+  const modelCount = Math.max(engineModelCount, providerModelCount);
+  const capabilityCount = Object.values(caps || {}).filter((row) => row?.engine && row?.model).length;
+  const activeLoading = tab === "bindings" ? bindingsLoading : enginesLoading;
+  const activeReady = tab === "bindings" ? !!bindingsSnap : engines.length > 0;
+  const refreshCurrent = () => tab === "bindings" ? void pullBindings() : void pullEngines();
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-root", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: CSS_TEXT }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-wrap", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-row", style: { alignItems: "baseline", gap: h(10), justifyContent: "space-between" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { alignItems: "baseline", gap: h(10) }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 20, fontWeight: 650 }, children: "\u6A21\u578B\u4E2D\u5FC3" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: "Gaea V5 \xB7 \u5F15\u64CE \xB7 \u7ED1\u5B9A \xB7 \u80FD\u529B" })
-      ] }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-        import_dsh_client_ui_primitives.SegmentedTabs,
-        {
-          items: [
-            { value: "bindings", id: "gmc-tab-bindings", panelId: "gmc-panel-bindings", label: "\u677F\u5757\u7ED1\u5B9A" },
-            { value: "models", id: "gmc-tab-models", panelId: "gmc-panel-models", label: "\u6A21\u578B\u4E00\u89C8" },
-            { value: "engines", id: "gmc-tab-engines", panelId: "gmc-panel-engines", label: "\u5F15\u64CE\u7BA1\u7406" }
-          ],
-          value: tab,
-          onChange: (id) => setTab(id),
-          label: "\u6A21\u578B\u4E2D\u5FC3\u9875\u7B7E"
-        }
-      ),
-      error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-danger", children: error }),
-      tab === "bindings" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BindingsTab, { bindingsSnap, providers, onChanged: () => void pullBindings() }),
-      tab === "models" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CapabilitiesTab, { engines, caps, onChanged: () => void pullEngines() }),
-      tab === "engines" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EnginesTab, { engines, keyFlags, onChanged: () => void pullEngines() })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gmc-hero", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-identity", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-brand-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PanelIcon, {}) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-kicker", children: "MODEL ROUTING \xB7 V5.0.2" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "\u6A21\u578B\u4E2D\u5FC3" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u7EDF\u4E00\u7BA1\u7406\u4F1A\u8BDD\u8DEF\u7531\u3001\u80FD\u529B\u6A21\u578B\u4E0E\u5F15\u64CE\u8FDE\u63A5\u3002" })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-summary", "aria-label": "\u6A21\u578B\u4E2D\u5FC3\u6982\u89C8", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-summary-item", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5F15\u64CE\u5728\u7EBF" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+              onlineEngines,
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+                " / ",
+                engines.length || "\u2014"
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("em", { children: [
+              enabledEngines,
+              " \u4E2A\u542F\u7528"
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-summary-item", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u53EF\u7528\u6A21\u578B" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: modelCount || "\u2014" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("em", { children: [
+              providers.length || engines.length,
+              " \u4E2A\u6765\u6E90"
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-summary-item", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u80FD\u529B\u7ED1\u5B9A" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+              capabilityCount,
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+                " / ",
+                CAPABILITIES.length
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: capabilityCount === CAPABILITIES.length ? "\u5168\u90E8\u5C31\u7EEA" : "\u6709\u5F85\u7ED1\u5B9A" })
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-toolbar", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-tabs-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            import_dsh_client_ui_primitives.SegmentedTabs,
+            {
+              items: [
+                { value: "bindings", id: "gmc-tab-bindings", panelId: "gmc-panel-bindings", label: "\u677F\u5757\u7ED1\u5B9A" },
+                { value: "models", id: "gmc-tab-models", panelId: "gmc-panel-models", label: "\u6A21\u578B\u4E00\u89C8" },
+                { value: "engines", id: "gmc-tab-engines", panelId: "gmc-panel-engines", label: "\u5F15\u64CE\u7BA1\u7406" }
+              ],
+              value: tab,
+              onChange: (id) => setTab(id),
+              label: "\u6A21\u578B\u4E2D\u5FC3\u9875\u7B7E"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            import_dsh_client_ui_primitives.Button,
+            {
+              size: "sm",
+              variant: "outline",
+              icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconRefreshOutlineRegular, { size: 12, className: activeLoading ? "gmc-spin" : void 0 }),
+              disabled: activeLoading,
+              onClick: refreshCurrent,
+              children: "\u5237\u65B0"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-tab-caption", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: activeMeta.title }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeMeta.description })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: `gmc-live${error ? " is-error" : ""}`, children: [
+            error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconWarningTriangleOutlineRegular, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconCheckCircleOutlineRegular, { size: 12 }),
+            error ? "\u8FDE\u63A5\u5F02\u5E38" : activeLoading ? "\u540C\u6B65\u4E2D" : "\u5DF2\u540C\u6B65"
+          ] })
+        ] })
+      ] }),
+      error && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-error", role: "alert", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconWarningTriangleOutlineRegular, { size: 15 }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u6A21\u578B\u6570\u636E\u8BFB\u53D6\u5931\u8D25" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: error })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: refreshCurrent, children: "\u91CD\u8BD5" })
+      ] }),
+      activeLoading && !activeReady ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoadingPanel, { rows: tab === "engines" ? 6 : 5 }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+        tab === "bindings" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BindingsTab, { bindingsSnap, providers, onChanged: () => void pullBindings() }),
+        tab === "models" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CapabilitiesTab, { engines, caps, onChanged: () => void pullEngines() }),
+        tab === "engines" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EnginesTab, { engines, keyFlags, providers, onChanged: () => void pullEngines() })
+      ] })
     ] })
   ] });
 }
@@ -728,21 +895,139 @@ function PanelIcon() {
   ] });
 }
 var CSS_TEXT = `
-.gmc-root{height:100%;width:100%;overflow-y:auto;display:flex;flex-direction:column;align-items:center;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);box-sizing:border-box;}
-.gmc-wrap{width:100%;max-width:860px;display:flex;flex-direction:column;gap:${h(14)};padding:${h(28)} ${h(20)} ${h(40)};box-sizing:border-box;}
+.gmc-root{
+  --gmc-accent:var(--dsw-alias-state-business-primary);
+  --gmc-accent-soft:color-mix(in srgb,var(--gmc-accent) 10%,transparent);
+  --gmc-line:var(--dsw-alias-border-l2);
+  --gmc-line-strong:var(--dsw-alias-border-l4);
+  --gmc-panel:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,var(--dsw-alias-bg-base));
+  --gmc-panel-2:var(--dsw-alias-bg-layer-2);
+  --gmc-muted:var(--dsw-alias-label-tertiary);
+  --gmc-ok:var(--dsw-alias-state-success-primary);
+  --gmc-warn:var(--dsw-alias-state-warning-primary);
+  --gmc-danger:var(--dsw-alias-state-danger);
+  --gmc-mono:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);
+  height:100%;width:100%;overflow-y:auto;box-sizing:border-box;
+  background:radial-gradient(circle at 18% -8%,color-mix(in srgb,var(--gmc-accent) 8%,transparent),transparent 27%),var(--dsw-alias-bg-base);
+  color:var(--dsw-alias-label-primary);font-size:12.5px;
+  container-type:inline-size;container-name:gaea-modelcenter;
+}
+.gmc-root *,.gmc-root *::before,.gmc-root *::after{box-sizing:border-box;}
+.gmc-root button,.gmc-root input,.gmc-root select{font:inherit;}
+.gmc-root :is(button,input,select,[tabindex]):focus-visible{outline:2px solid var(--gmc-accent);outline-offset:2px;}
+.gmc-wrap{width:min(100%,1240px);margin:0 auto;display:flex;flex-direction:column;gap:${h(13)};padding:${h(20)} ${h(22)} ${h(42)};}
+.gmc-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:${h(24)};padding:${h(6)} 0 ${h(16)};border-bottom:.5px solid var(--gmc-line);}
+.gmc-identity{min-width:0;display:flex;align-items:center;gap:${h(12)};}
+.gmc-brand-mark{width:42px;height:42px;flex:none;display:grid;place-items:center;border:.5px solid color-mix(in srgb,var(--gmc-accent) 34%,var(--gmc-line));border-radius:11px;background:var(--gmc-accent-soft);color:var(--gmc-accent);}
+.gmc-kicker{display:block;color:var(--gmc-accent);font-family:var(--gmc-mono);font-size:8.5px;letter-spacing:.09em;}
+.gmc-identity h1{margin:4px 0 1px;font-size:23px;line-height:1.1;letter-spacing:-.035em;}
+.gmc-identity p{margin:0;color:var(--dsw-alias-label-secondary);font-size:10.5px;}
+.gmc-summary{display:grid;grid-template-columns:repeat(3,minmax(104px,1fr));gap:${h(7)};min-width:${h(338)};}
+.gmc-summary-item{min-width:0;padding:${h(9)} ${h(11)};border:.5px solid var(--gmc-line);border-radius:10px;background:var(--gmc-panel);}
+.gmc-summary-item:nth-child(2){background:color-mix(in srgb,var(--gmc-ok) 5%,var(--gmc-panel));}
+.gmc-summary-item:nth-child(3){background:color-mix(in srgb,var(--gmc-warn) 5%,var(--gmc-panel));}
+.gmc-summary-item span{display:block;color:var(--gmc-muted);font-size:8.5px;}
+.gmc-summary-item strong{display:block;margin-top:${h(3)};font-family:var(--gmc-mono);font-size:18px;line-height:1;font-variant-numeric:tabular-nums;}
+.gmc-summary-item strong small{font-size:10px;color:var(--gmc-muted);font-weight:500;}
+.gmc-summary-item em{display:block;margin-top:${h(4)};overflow:hidden;color:var(--gmc-muted);font-size:8px;font-style:normal;text-overflow:ellipsis;white-space:nowrap;}
+.gmc-toolbar{position:sticky;top:0;z-index:20;display:flex;flex-direction:column;gap:${h(8)};padding:${h(8)} 0;background:color-mix(in srgb,var(--dsw-alias-bg-base) 92%,transparent);backdrop-filter:blur(8px);}
+.gmc-tabs-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:${h(8)};}
+.gmc-tabs-row [role="tablist"]{min-width:0;}
+.gmc-tab-caption{display:flex;align-items:center;justify-content:space-between;gap:${h(12)};padding:${h(1)} ${h(2)};}
+.gmc-tab-caption>div{min-width:0;display:flex;align-items:baseline;gap:${h(8)};}
+.gmc-tab-caption strong{font-size:11px;}
+.gmc-tab-caption span{color:var(--gmc-muted);font-size:9px;}
+.gmc-live{display:inline-flex;align-items:center;gap:${h(4)};padding:${h(3)} ${h(7)};border:.5px solid var(--gmc-line);border-radius:99px;background:var(--gmc-panel);white-space:nowrap;}
+.gmc-live:not(.is-error){color:var(--gmc-ok);}
+.gmc-live.is-error{color:var(--gmc-danger);}
 .gmc-stack{display:flex;flex-direction:column;gap:${h(10)};}
 .gmc-row{display:flex;}
-.gmc-grid2{display:grid;grid-template-columns:1fr 1fr;gap:${h(10)};}
-.gmc-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:${h(10)};}
-.gmc-field{display:flex;flex-direction:column;gap:${h(4)};font-size:12px;}
-.gmc-dim{color:var(--dsw-alias-label-tertiary);font-size:12px;}
-.gmc-danger{color:var(--dsw-alias-state-danger, #e5484d);font-size:12px;}
-.gmc-select{height:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:0 ${h(8)};font-size:12px;}
-.gmc-input{font-size:12px;}
-.gmc-chips{display:flex;flex-wrap:wrap;gap:${h(6)};margin-top:${h(8)};}
-.gmc-chip{border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:${h(3)} ${h(8)};font-size:12px;background:var(--dsw-alias-bg-layer-2);}
-.gmc-linkish{background:none;border:none;padding:0;color:inherit;font-size:13px;font-weight:600;cursor:pointer;display:flex;gap:${h(8)};align-items:center;}
-@media (max-width:720px){.gmc-grid3{grid-template-columns:1fr;}.gmc-grid2{grid-template-columns:1fr;}}
+.gmc-split{justify-content:space-between;align-items:center;gap:${h(10)};}
+.gmc-grid2{display:grid;grid-template-columns:1fr 1fr;gap:${h(9)};}
+.gmc-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:${h(9)};}
+.gmc-field{min-width:0;display:flex;flex-direction:column;gap:${h(4)};font-size:10px;}
+.gmc-field>.gmc-dim{margin-left:${h(1)};font-size:8.5px;}
+.gmc-dim{color:var(--gmc-muted);font-size:10px;}
+.gmc-danger{color:var(--gmc-danger);font-size:10px;}
+.gmc-select{height:32px;min-width:0;border:.5px solid var(--gmc-line-strong);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:0 ${h(8)};font-size:10.5px;}
+.gmc-input{font-size:10.5px;}
+.gmc-card{min-width:0;padding:${h(12)};border:.5px solid var(--gmc-line);border-radius:11px;background:var(--gmc-panel);transition:border-color 160ms ease,background-color 160ms ease;}
+.gmc-card:hover{border-color:color-mix(in srgb,var(--gmc-accent) 18%,var(--gmc-line));}
+.gmc-card-title{font-size:11.5px;font-weight:650;}
+.gmc-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:${h(10)};}
+.gmc-title-line{min-width:0;align-items:center;gap:${h(7)};flex-wrap:wrap;}
+.gmc-card-actions{display:flex;align-items:center;gap:${h(5)};flex-wrap:wrap;justify-content:flex-end;}
+.gmc-global-strip{padding:${h(11)} ${h(13)};background:linear-gradient(100deg,var(--gmc-accent-soft),color-mix(in srgb,var(--gmc-panel) 88%,transparent));}
+.gmc-binding-grid,.gmc-capability-grid,.gmc-catalog-grid,.gmc-engine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${h(9)};}
+.gmc-binding-card.is-dirty{border-color:color-mix(in srgb,var(--gmc-warn) 48%,var(--gmc-line));}
+.gmc-binding-card .gmc-grid3{margin-top:${h(10)};grid-template-columns:minmax(0,1.1fr) minmax(0,1.25fr) minmax(92px,.7fr);}
+.gmc-savebar{display:flex;align-items:center;gap:${h(8)};padding:${h(10)} ${h(12)};border:.5px solid var(--gmc-line);border-radius:10px;background:var(--gmc-panel-2);}
+.gmc-savebar>div{margin-right:auto;}
+.gmc-note{padding:${h(8)} ${h(10)};border-left:2px solid color-mix(in srgb,var(--gmc-accent) 45%,var(--gmc-line));background:var(--gmc-accent-soft);color:var(--dsw-alias-label-secondary);font-size:9px;line-height:1.55;}
+.gmc-section-intro,.gmc-section-head{display:flex;align-items:center;justify-content:space-between;gap:${h(12)};padding:${h(2)} ${h(1)};}
+.gmc-section-intro>div:first-child,.gmc-section-head>div{min-width:0;display:flex;align-items:baseline;gap:${h(8)};}
+.gmc-section-intro strong,.gmc-section-head strong{font-size:11.5px;}
+.gmc-section-intro span,.gmc-section-head span{color:var(--gmc-muted);font-size:9.5px;}
+.gmc-section-tools{display:flex;align-items:center;gap:${h(7)};}
+.gmc-capability-card{display:flex;flex-direction:column;gap:${h(8)};}
+.gmc-capability-card.is-bound{border-color:color-mix(in srgb,var(--gmc-accent) 20%,var(--gmc-line));}
+.gmc-capability-title{min-width:0;display:flex;align-items:center;gap:${h(8)};}
+.gmc-capability-title>div{min-width:0;display:flex;flex-direction:column;gap:${h(2)};}
+.gmc-capability-icon,.gmc-engine-icon{width:29px;height:29px;flex:none;display:grid;place-items:center;border:.5px solid var(--gmc-line);border-radius:8px;background:var(--gmc-accent-soft);color:var(--gmc-accent);}
+.gmc-route-value{max-width:190px;overflow:hidden;color:var(--dsw-alias-label-secondary);font-family:var(--gmc-mono);font-size:8.5px;text-overflow:ellipsis;white-space:nowrap;}
+.gmc-route-value.is-empty{color:var(--gmc-muted);}
+.gmc-catalog-card{padding:${h(10)} ${h(11)};}
+.gmc-catalog-card .gmc-linkish{width:100%;}
+.gmc-kind-dot{width:7px;height:7px;flex:none;border-radius:50%;}
+.gmc-chips{display:flex;flex-wrap:wrap;gap:${h(5)};margin-top:${h(8)};}
+.gmc-chip{max-width:100%;overflow:hidden;border:.5px solid var(--gmc-line);border-radius:7px;padding:${h(4)} ${h(7)};font-family:var(--gmc-mono);font-size:8.5px;background:var(--dsw-alias-bg-base);text-overflow:ellipsis;white-space:nowrap;}
+.gmc-linkish{background:none;border:none;padding:0;color:inherit;font-size:10.5px;font-weight:600;cursor:pointer;display:flex;gap:${h(7)};align-items:center;}
+.gmc-engine-card{display:flex;flex-direction:column;gap:${h(8)};}
+.gmc-engine-card.is-disabled{opacity:.68;}
+.gmc-engine-head{align-items:flex-start;}
+.gmc-engine-title{min-width:0;display:flex;align-items:flex-start;gap:${h(8)};}
+.gmc-engine-title>div{min-width:0;}
+.gmc-engine-meta{display:flex;align-items:center;gap:${h(5)};flex-wrap:wrap;margin-top:${h(4)};}
+.gmc-engine-switch{display:flex;align-items:center;gap:${h(5)};flex:none;}
+.gmc-engine-address{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:${h(5)};}
+.gmc-engine-actions{display:flex;align-items:center;gap:${h(5)};flex-wrap:wrap;}
+.gmc-status{max-width:100%;display:inline-flex;align-items:center;gap:${h(4)};min-height:20px;padding:0 ${h(6)};border-radius:99px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);color:var(--gmc-muted);font-size:8.5px;white-space:nowrap;}
+.gmc-status.is-ok{background:color-mix(in srgb,var(--gmc-ok) 9%,transparent);color:var(--gmc-ok);}
+.gmc-status.is-error{max-width:340px;background:color-mix(in srgb,var(--gmc-danger) 9%,transparent);color:var(--gmc-danger);}
+.gmc-status-meta{max-width:210px;overflow:hidden;color:var(--gmc-muted);text-overflow:ellipsis;}
+.gmc-wide-card{width:100%;}
+.gmc-wide-card .gmc-grid3{margin-top:${h(8)};}
+.gmc-error{display:flex;align-items:center;gap:${h(8)};padding:${h(9)} ${h(11)};border:.5px solid color-mix(in srgb,var(--gmc-danger) 38%,var(--gmc-line));border-radius:9px;background:color-mix(in srgb,var(--gmc-danger) 7%,var(--gmc-panel));color:var(--gmc-danger);}
+.gmc-error>div{min-width:0;flex:1;display:flex;flex-direction:column;gap:${h(2)};}
+.gmc-error strong{font-size:10.5px;}
+.gmc-error span{margin:0;overflow:hidden;color:var(--dsw-alias-label-secondary);font-size:9px;text-overflow:ellipsis;white-space:nowrap;}
+.gmc-loading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${h(9)};}
+.gmc-loading span{height:132px;border:.5px solid var(--gmc-line);border-radius:11px;background:linear-gradient(100deg,color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent),color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent),color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent));background-size:220% 100%;animation:gmc-shimmer 1.2s ease-in-out infinite;}
+.gmc-spin{animation:gmc-spin .9s linear infinite;}
+@keyframes gmc-shimmer{to{background-position:-120% 0;}}
+@keyframes gmc-spin{to{transform:rotate(360deg);}}
+.gmc-root :is(button,.gmc-card,.gmc-chip){transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease,opacity 160ms ease;}
+.gmc-root button:active:not(:disabled){transform:translateY(1px);}
+@container gaea-modelcenter (max-width:980px){
+  .gmc-hero{align-items:flex-start;flex-direction:column;}
+  .gmc-summary{width:100%;min-width:0;}
+  .gmc-binding-grid,.gmc-capability-grid,.gmc-catalog-grid,.gmc-engine-grid{grid-template-columns:1fr;}
+  .gmc-binding-card .gmc-grid3{grid-template-columns:1fr 1fr;}
+}
+@container gaea-modelcenter (max-width:660px){
+  .gmc-wrap{padding:${h(14)} ${h(12)} ${h(28)};}
+  .gmc-summary{grid-template-columns:1fr;}
+  .gmc-tabs-row{grid-template-columns:1fr;}
+  .gmc-tab-caption{align-items:flex-start;flex-direction:column;}
+  .gmc-grid2,.gmc-grid3,.gmc-binding-card .gmc-grid3,.gmc-loading{grid-template-columns:1fr;}
+  .gmc-card-head{flex-direction:column;}
+  .gmc-card-actions{width:100%;justify-content:flex-start;}
+  .gmc-section-intro,.gmc-section-head{align-items:flex-start;flex-direction:column;}
+  .gmc-savebar{align-items:flex-start;flex-wrap:wrap;}
+}
+@media (prefers-reduced-motion:reduce){
+  .gmc-root *,.gmc-root *::before,.gmc-root *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
+}
 `;
 function apply(ctx) {
   ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, ModelCenterPanel));

@@ -360,6 +360,11 @@ async function glmPing(engine, apiKey) {
 export async function testEngine(store, id, apiKeyFor) {
   const e = store.get(id)
   if (!e) throw new Error(`引擎 ${id} 不存在`)
+  // apiKeyFor 可能是异步解析（xai 走订阅 token 链、其余走凭据缝）——先解出
+  // 真值再传（2026-12-13 修：此前把 Promise 本体当 key 传下去，请求头成了
+  // 「Bearer [object Promise]」，严格网关（api.x.ai）回 400；宽松服务端
+  // （herdsman）忽略鉴权头所以从未暴露）。
+  const apiKey = await apiKeyFor(id)
   const started = Date.now()
   const fail = (error) => {
     const status = { id, connected: false, modelCount: 0, error: String(error.message || error), lastChecked: nowStamp(), latencyMs: Date.now() - started }
@@ -369,7 +374,7 @@ export async function testEngine(store, id, apiKeyFor) {
   try {
     let models = []
     if (e.type === 'glm') {
-      await glmPing(e, apiKeyFor(id))
+      await glmPing(e, apiKey)
       models = glmCatalogModels()
     } else if (e.type === 'breeze') {
       const base = e.baseUrl.replace(/\/+$/, '')
@@ -378,7 +383,7 @@ export async function testEngine(store, id, apiKeyFor) {
       if (resp.status !== 200) throw new Error(`HTTP ${resp.status}`)
       models = [{ id: 'breeze-tts-2', kind: 'tts', name: 'Breeze-TTS-2' }]
     } else {
-      models = await fetchModels(e, apiKeyFor(id))
+      models = await fetchModels(e, apiKey)
     }
     const status = { id, connected: true, modelCount: models.length, lastChecked: nowStamp(), latencyMs: Date.now() - started }
     await store.setModels(id, models)
