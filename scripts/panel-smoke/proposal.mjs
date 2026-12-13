@@ -9,7 +9,7 @@ const proposal = (id, name, title) => ({
 })
 const section = (id, parentId, level, seq, title, chars) => ({ ID: id, ParentID: parentId, Level: level, Seq: seq, Title: title, TitlePath: `第一章 / ${title}`, Body: '', SrcLine: 10, Chars: chars })
 
-const GAPI = '/gaea/gapi'
+const GAPI = '/api/gaea-sidepanel'
 const artifact = (path, kind, zone = '') => ({ path, abs: `C:\\bid\\${path.replaceAll('/', '\\')}`, name: path.split('/').pop(), bytes: 20480, mtime: 1767300120, kind, zone })
 const ARTIFACTS = [artifact('交付/技术标.docx', 'doc', '交付'), artifact('施工进度表.xlsx', 'sheet'), artifact('总平面图.png', 'image')]
 

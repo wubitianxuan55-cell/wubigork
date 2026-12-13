@@ -30,7 +30,7 @@ const compose = () => ({
   warnings: [],
 })
 
-const GAPI = '/gaea/gapi'
+const GAPI = '/api/gaea-sidepanel'
 const artifact = (path, kind, zone = '') => ({ path, abs: `C:\\proj\\${path.replaceAll('/', '\\')}`, name: path.split('/').pop(), bytes: 20480, mtime: 1767300120, kind, zone })
 const ARTIFACTS = [artifact('交付/投标报价表.xlsx', 'sheet', '交付'), artifact('成果说明.docx', 'doc'), artifact('效果图/立面.png', 'image'), artifact('资料.zip', 'archive')]
 

@@ -3,7 +3,8 @@
 | 状态 | 任务 |
 |---|---|
 | ✅ | **M7 长期记忆接入**（2026-12-13，拍板：装社区件 + 全局五预设挂载/业务板块 namespace 子库）：dsh-nebula-memory 2.11.5（面板+引擎，bundle 四处接线+compatibility.json 版本豁免）+ nebula-memory-mcp 1.4.6（六工具）+ 两枚 pnpm patch（跨家串库防护钉 8899、namespace="" 空串出口）+ preset-standard 整表复刻行 + 三 persona 记忆口径；check-patch-yaml 扩守卫 + memory-smoke 23 项全绿（临时目录，真实库零触碰） |
-| ⏳ | 重启 3094 后真机点一遍记忆链：侧栏「记忆星云」面板（8899）、造价会话 remember 落 `__ns__/cost/`、聊天 recall 个人库命中、`home/memory-nebula.log` 出 `http://127.0.0.1:8899/ (local)`（与既有重启待办同一轮） |
+| ✅ | **重启 3094 真机验证轮（M6+M7 同轮，2026-12-13）**：记忆星云面板（发现 `sidebar.panellist` 死位→gaea-sidepanel 第三页签落位）、造价 remember 落 `__ns__/cost/`（途中揪出宿主四工具 namespace 盲区→`memory-nebula.json` `tools:false` 关停）、聊天 recall 个人库命中（`mcp__agent-memory__recall` 相关度 0.61）、`memory-nebula.log` 出 `8899 (local)`；右栏产物路由 404 修复（connection 层只分发 `/api` 前缀）；文学库插图页签+阅读页本章插图+image_gen 真出一图自动配对（雪夜城门 1024×1792 落 `天下第一\.gaea\uploads`）；方案库产物页签真实清单；模型中心三工作区；途中顺手修生图绑定 comfyui 残留（切回 herdsman/zimage-turbo）与 **xAI 400（宿主记忆工具扁平 parameters 被 strict 校验拒→patch 改正规 JSON Schema）**。全链四轮重启，校验链全绿（面板冒烟 194 / 宿主冒烟 117 / memory-smoke 65 / Go 全过） |
+| ⏳ | `dsh-nebula-memory` 上游若出新版，重做 patch 时把「宿主四工具正规 JSON Schema」与 `tools:false` 口径一并复核（见 `.gaea\AGENTS.md` M7 节） |
 | ✅ | 工作区迁移：V5 主开发切到 `C:\AI\Gaea`；V4 固定保留 `C:\AI\wubigrok` |
 | ✅ | V5.0.1 左栏：官方工作区、板块独立集合、聊天固定工作区、会话栏与显示隔离 |
 | ✅ | 为未归属的已有工作空间补一个显式“归属板块”操作；归属模型升级为多板块共用（`workspaceId -> 板块数组`，存储 v2，兼容读取 v1） |
@@ -50,7 +51,7 @@
 | ⏳ | P4 docx 装配近空白页（TOC 尾随空段×章标题另起页疑双分页——南岸实测 layout 门抓到，装配层待复现定位） |
 | ⏳ | V5 桌面安装包与干净树构建/冒烟流程 |
 | ✅ | **全板块审查查缺补漏**（2026-12-13，已随 539dcfa 入库）：造价面板/旁车、方案域、模型中心/绘梦、宿主代理三件、文学旁车/面板/侧栏 fork 的缺陷成批修复（按域清单见 `progress.md` 同日条目）；新增 bundle 静态检查 + jsdom 面板冒烟台（7 场景 122 项）+ Go 测试 12 项；三个旁车 `toolCallTimeoutMs` 调到 10 分钟 |
-| ⏳ | 重启 3094（`start-v5-web.ps1`）让以下改动生效，重启后真机点一遍：① 审查批的宿主半边改动（三个面板代理重写）与旧文学面板守护换新（PID 40888，00:25 起）——绘梦图库补记已在 12:42 的补丁热重载里跑过；② **M6 的 `gaea-sidepanel` 新包**（右栏「产物」「插图」页签、会话头入口、`/gaea/gapi/artifacts*` 路由——重启前都没有）；③ 文学面板守护换带插图路由的新 exe；④ 重启后补做造价/方案/文学真面板与模型中心另两工作区的浏览器实测 |
+| ✅ | **重启 3094 审查批+M6 生效轮**（2026-12-13，并入真机验证轮）：① 宿主半边改动与文学守护新 exe（插图路由真机可用）；② `gaea-sidepanel` 新包加载——右栏「产物」「插图」（+新增「记忆星云」）页签、会话头入口、产物路由（404 已修，见同日验证轮条目）；③ 造价/方案/文学真面板与模型中心三工作区浏览器实测全过（造价 9 项目/企业定额 600/工料机 671，方案 4 方案+标题树+产物真实清单，文学书架 3 书+阅读+插图） |
 | ✅ | **M6 文学插图 + 造价/方案产物（含会话右栏）**（2026-12-13，已入库 539dcfa，发布包已重导出）：会话 `image_gen`（`gaea-imagegen`，挂文学预设；生图链抽成绘梦 `runtime.js` 共用作业位）；文学旁车插图五路由（图册/章节关联/图片字节/挂接/存图）+ 修 V4 带来的 front-matter 解析缺陷两处；文学库「插图」页签 + 阅读页「本章插图」+ 剥 front-matter；造价库/方案库「产物」页签；新包 `gaea-sidepanel`（右栏两页签 + 引导页入口 + 会话头入口 + 宿主路由）；三个预设挂官方 `present` 交付卡；共享视图 `plugins\_shared\client\`；验证设施：宿主半边静态检查 + 回归四份 + 面板冒烟第八场景 + 原语导出核对 |
 | ⏳ | M6 后续（产物）：版本时间线、验收/驳回标记、打包下载、证据卡列表与回滚（V4 产物页有的四件，本轮只做了清单/预览/打开/定位/复制）；`present` 交付事件与产物页签打通（按「本回合交付」筛） |
 | ⏳ | M6 后续（插图）：批量挂接、从正文选段配图、图生图入口（`ref_images` 面板侧未暴露）、右栏「插图」按会话当前阅读章节联动；`image_gen` 给方案预设开（配图）待拍板 |
@@ -58,4 +59,4 @@
 | ⏳ | 长文交付链路径口径收口（审查只报告未改）：`proposal-longform` 尖括号路径规则、layout 门固定 `%TEMP%` 前缀、TOC 两遍法直写交付路径、`proposal_export` 文件名含空格/静默覆盖、`create_docx.py` 自动 pip |
 | ⏳ | 文学守护端口身份校验（硬编码端口、无身份校验，陈旧/异库守护会被当自家）+ `book_build` 输出覆盖前确认 |
 | ⏳ | 低优先清理（审查只报告未改）：`conversation.view` 门卫在插件热重载下的注册泄漏（生产单次加载无影响）、面板行为按标签文字耦合、`bookOverride` 持久、死代码（`NarrativeBody`、未用图标导入、`chatStart`） |
-| ⏳ | 冒烟依赖固化：react/react-dom/jsdom 现装在临时目录，需拍板放哪（工作区外固定目录或 devDependency） |
+| ✅ | **冒烟依赖固化**（2026-12-13）：react/react-dom/jsdom 装到工作区外固定目录 `~\.zcode\smoke-deps`，`GAEA_SMOKE_NODE_MODULES` 指其 package.json（口径入 `.gaea\AGENTS.md`） |

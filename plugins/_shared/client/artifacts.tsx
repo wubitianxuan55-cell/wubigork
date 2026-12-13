@@ -4,7 +4,8 @@
 // 相对路径引入即并入）。列的是**当前会话工作区**里的产出文件：文档 / 表格 / 图片 /
 // 压缩包，外加「交付」「成果」目录下的任何文件——按修改时间倒序。
 //
-// 数据面（gaea-sidepanel 宿主半边，/gaea/gapi，鉴权由宿主连接层承担）：
+// 数据面（gaea-sidepanel 宿主半边，/api/gaea-sidepanel，鉴权由宿主连接层承担；
+// 必须在 /api 前缀下——connection 层只分发这个前缀，见宿主半边头注释）：
 //   GET  /artifacts?session=                工作区产出清单
 //   GET  /artifacts/file?session=&path=     图片字节（缩略图/灯箱）
 //   POST /artifacts {session,path,action}   用系统默认程序打开 / 在文件夹中显示
@@ -25,7 +26,7 @@ import {
   Input,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 
-export const SIDEPANEL_API = '/gaea/gapi'
+export const SIDEPANEL_API = '/api/gaea-sidepanel'
 
 export type ArtifactKind = 'doc' | 'sheet' | 'image' | 'archive' | 'other'
 

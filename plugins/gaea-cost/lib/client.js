@@ -36,7 +36,7 @@ var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primi
 var import_react = require("react");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_jsx_runtime = require("react/jsx-runtime");
-var SIDEPANEL_API = "/gaea/gapi";
+var SIDEPANEL_API = "/api/gaea-sidepanel";
 var KIND_LABEL = { doc: "\u6587\u6863", sheet: "\u8868\u683C", image: "\u56FE\u7247", archive: "\u538B\u7F29\u5305", other: "\u5176\u4ED6" };
 var FILTERS = [
   { key: "all", label: "\u5168\u90E8" },

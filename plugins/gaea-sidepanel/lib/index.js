@@ -1,10 +1,15 @@
 // gaea-sidepanel — 会话右栏「产物」「插图」页签的宿主半边。
 //
-// 三条路由，挂在宿主连接层的鉴权栅栏内（照 dsh-client-ui-deliverables 的
+// 两条路由，挂在宿主连接层的鉴权栅栏内（照 dsh-client-ui-deliverables 的
 // present-open：浏览器带应用会话凭证同源请求，鉴权不在这里做）：
-//   GET  /gaea/gapi/artifacts?session=              会话工作区的产出清单
-//   GET  /gaea/gapi/artifacts/file?session=&path=   图片字节（缩略图/灯箱）
-//   POST /gaea/gapi/artifacts/open                  {session, path, action} 用默认程序打开 / 在文件夹中显示
+//   GET  /api/gaea-sidepanel/artifacts?session=              会话工作区的产出清单
+//   GET  /api/gaea-sidepanel/artifacts/file?session=&path=   图片字节（缩略图/灯箱）
+//   POST /api/gaea-sidepanel/artifacts                       {session, path, action} 用默认程序打开 / 在文件夹中显示
+//
+// 命名空间必须是 /api/*：connection.fetch.register 的所有路由都由 webServer 上
+// 唯一的 /api 前缀共享 handler 按 pathname 精确查表分发（dsh-client-connection
+// API_PATH），挂在别的命名空间（如最初的 /gaea/gapi）进不了分发器——webServer
+// 直接回空 404（2026-12-13 真机实证；宿主冒烟的 connection 桩当时没暴露这一点）。
 //
 // 服务是取用式（ctx.get）：connection 可能晚于本插件激活，照 gaea-dream 的做法用
 // ctx.inject 等它；workspaceFiles / fs / desktopFiles 到请求时才取，缺了如实回 503。
@@ -16,8 +21,8 @@ import { extname, join, resolve } from 'node:path'
 
 export const name = 'gaea-sidepanel'
 
-const ROUTE = '/gaea/gapi/artifacts'
-const FILE_ROUTE = '/gaea/gapi/artifacts/file'
+const ROUTE = '/api/gaea-sidepanel/artifacts'
+const FILE_ROUTE = '/api/gaea-sidepanel/artifacts/file'
 // 清单上限：按修改时间倒序截断（最新的产出永远在场）。
 const MAX_FILES = 600
 const MAX_DEPTH = 10

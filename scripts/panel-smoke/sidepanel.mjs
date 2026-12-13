@@ -1,8 +1,9 @@
-// sidepanel.mjs — 右栏扩展冒烟（gaea-sidepanel）：两种页签类型 + 两份正文 + 会话头入口
-// 都注册到位；「产物」正文列文件、筛选、预览地址、系统打开/定位；「插图」正文认书、
-// 筛选、灯箱、挂接、上传、生成；会话头按钮按预设开对应页签。三个正文拼在一个壳里
-// 一次挂出来测（它们互不依赖）。
-const GAPI = '/gaea/gapi'
+// sidepanel.mjs — 右栏扩展冒烟（gaea-sidepanel）：三种页签类型（产物/插图/记忆星云）
+// + 三份正文 + 会话头入口都注册到位；「产物」正文列文件、筛选、预览地址、系统打开/
+// 定位；「插图」正文认书、筛选、灯箱、挂接、上传、生成；「记忆星云」正文探到引擎口
+// 就挂 iframe；会话头按钮按预设开对应页签。三个正文拼在一个壳里一次挂出来测
+// （它们互不依赖）。
+const GAPI = '/api/gaea-sidepanel'
 const WAPI = '/gaea/wapi'
 const DREAM = '/api/gaea-dream'
 const ok = (fields) => ({ body: { ok: true, ...fields } })
@@ -60,6 +61,7 @@ export default {
     const headerProps = { sessionId: 's-cost', useSessions, ...(header && typeof header.inject === 'function' ? header.inject() : {}) }
     const artifacts = registered.find((r) => r.key === 'gaea-sidepanel/artifacts')
     const illustrations = registered.find((r) => r.key === 'gaea-sidepanel/illustrations')
+    const nebula = registered.find((r) => r.key === 'gaea-sidepanel/memory-nebula')
     const Shell = () => {
       const preset = React.useSyncExternalStore((notify) => { listeners.add(notify); return () => listeners.delete(notify) }, presetOf)
       return React.createElement('div', { id: 'smoke-shell', 'data-preset': preset },
@@ -68,11 +70,13 @@ export default {
           hooks: { tabInfo: () => ({ tab: { kind: 'gaea-artifacts', actions: { openResource: (a) => { globalThis.__gaeaTabOpen = a } } } }) },
         })),
         React.createElement('section', { id: 'illustrations' }, illustrations && React.createElement(illustrations.Comp, { sessionId: 's-cost', useSessions })),
+        React.createElement('section', { id: 'nebula' }, nebula && React.createElement(nebula.Comp, {})),
         React.createElement('section', { id: 'header' }, header && React.createElement(header.Comp, headerProps)))
     }
     return { Comp: Shell, props: {} }
   },
   respond(route, body, state, q) {
+    if (route === 'http://127.0.0.1:8899/healthz') return { body: { ok: true, service: 'dsh-nebula-memory' } }
     if (route === GAPI + '/artifacts') {
       if (body && typeof body === 'object') {
         state.opens = [...(state.opens || []), body]
@@ -131,10 +135,15 @@ export default {
     // 注册面
     const reg = state.registered || []
     const types = reg.filter((r) => r.tabType)
-    t('登记了两种页签类型（产物/插图），各带引导页入口', types.length === 2 && types.every((x) => Array.isArray(x.guide) && x.guide.length === 1) && types.map((x) => x.kind).sort().join() === 'gaea-artifacts,gaea-illustrations', JSON.stringify(types.map((x) => [x.id, x.kind, x.guide && x.guide.length])))
+    t('登记了三种页签类型（产物/插图/记忆星云），各带引导页入口', types.length === 3 && types.every((x) => Array.isArray(x.guide) && x.guide.length === 1) && types.map((x) => x.kind).sort().join() === 'gaea-artifacts,gaea-illustrations,gaea-memory-nebula', JSON.stringify(types.map((x) => [x.id, x.kind, x.guide && x.guide.length])))
     const bodies = reg.filter((r) => r.name === 'sidebar.right.pane.tab')
-    t('两份正文按类型 id 挂键，类型 id 互不相同', bodies.map((b) => b.key).sort().join() === 'gaea-sidepanel/artifacts,gaea-sidepanel/illustrations' && new Set(types.map((x) => x.id)).size === 2, JSON.stringify(bodies.map((b) => b.key)))
+    t('三份正文按类型 id 挂键，类型 id 互不相同', bodies.map((b) => b.key).sort().join() === 'gaea-sidepanel/artifacts,gaea-sidepanel/illustrations,gaea-sidepanel/memory-nebula' && new Set(types.map((x) => x.id)).size === 3, JSON.stringify(bodies.map((b) => b.key)))
     t('会话头入口登记在 utilities 槽并注入开页签动作', reg.some((r) => r.name === 'conversation.session.header.utilities' && typeof r.inject === 'function'), JSON.stringify(reg.map((r) => r.name)))
+
+    // 记忆星云：healthz 桩认 service 名 → 探到 8899 就挂 iframe
+    await act(async () => { await sleep(80) })
+    const nebulaFrame = () => sec('nebula').querySelector('iframe[src*="127.0.0.1:8899"]')
+    t('记忆星云：探到本家引擎口（8899 优先）并挂 iframe', !!nebulaFrame() && /\?rev=\d+/.test(nebulaFrame().getAttribute('src') || ''), sec('nebula').textContent || '')
 
     // 产物
     t('「产物」正文按会话拉清单并列出文件', (state.lists || []).join() === 's-cost' && says('artifacts', '投标报价表') && says('artifacts', '成果说明'), sec('artifacts').textContent.slice(0, 200))

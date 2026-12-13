@@ -85,23 +85,23 @@ try {
     get: (name) => services[name],
   }
   mod.apply(ctx)
-  check('等 connection 就绪后登记两条路由（清单/打开 + 图片字节）', Array.isArray(injected) && injected[0] === 'connection' && Object.keys(routes).sort().join(' | ') === 'GET /gaea/gapi/artifacts/file | GET,POST /gaea/gapi/artifacts', Object.keys(routes).join(' | '))
-  const list = routes['GET,POST /gaea/gapi/artifacts'].fetch
+  check('等 connection 就绪后登记两条路由（清单/打开 + 图片字节）', Array.isArray(injected) && injected[0] === 'connection' && Object.keys(routes).sort().join(' | ') === 'GET /api/gaea-sidepanel/artifacts/file | GET,POST /api/gaea-sidepanel/artifacts', Object.keys(routes).join(' | '))
+  const list = routes['GET,POST /api/gaea-sidepanel/artifacts'].fetch
   const call = (method, url, body) => list(new Request(`http://gaea.local${url}`, { method, ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) }) }))
   const doc = async (response) => ({ status: response.status, body: await response.json() })
 
   console.log('清单')
-  let res = await doc(await call('GET', '/gaea/gapi/artifacts?session=s1'))
+  let res = await doc(await call('GET', '/api/gaea-sidepanel/artifacts?session=s1'))
   check('清单：ok、根目录、条目带宿主绝对路径', res.status === 200 && res.body.ok === true && res.body.root === resolve(root) && res.body.files.length === 600 && res.body.files[0].abs === join(resolve(root), '交付', '投标报价表.xlsx'), JSON.stringify(res.body).slice(0, 200))
-  check('清单：回包不缓存', (await call('GET', '/gaea/gapi/artifacts?session=s1')).headers.get('cache-control') === 'no-store')
-  res = await doc(await call('GET', '/gaea/gapi/artifacts'))
+  check('清单：回包不缓存', (await call('GET', '/api/gaea-sidepanel/artifacts?session=s1')).headers.get('cache-control') === 'no-store')
+  res = await doc(await call('GET', '/api/gaea-sidepanel/artifacts'))
   check('缺 session → 400', res.status === 400 && res.body.ok === false, JSON.stringify(res))
-  res = await doc(await call('GET', '/gaea/gapi/artifacts?session=nope'))
+  res = await doc(await call('GET', '/api/gaea-sidepanel/artifacts?session=nope'))
   check('会话不存在 → 404', res.status === 404, JSON.stringify(res))
 
   console.log('图片字节')
-  const serve = routes['GET /gaea/gapi/artifacts/file'].fetch
-  const image = (query) => serve(new Request(`http://gaea.local/gaea/gapi/artifacts/file?${query}`))
+  const serve = routes['GET /api/gaea-sidepanel/artifacts/file'].fetch
+  const image = (query) => serve(new Request(`http://gaea.local/api/gaea-sidepanel/artifacts/file?${query}`))
   let response = await image('session=s1&path=' + encodeURIComponent('效果图/a.PNG'))
   check('图片：回原字节 + MIME + 不长缓存 + nosniff', response.status === 200 && Buffer.from(await response.arrayBuffer()).equals(PNG) && response.headers.get('content-type') === 'image/png' && response.headers.get('cache-control') === 'private, no-cache' && response.headers.get('x-content-type-options') === 'nosniff', `${response.status} ${response.headers.get('content-type')}`)
   put('效果图/a.PNG', 'y')
@@ -120,35 +120,35 @@ try {
   check('超过 12MB 不给（413）', response.status === 413, String(response.status))
 
   console.log('系统打开 / 定位')
-  res = await doc(await call('POST', '/gaea/gapi/artifacts', { session: 's1', path: '交付/投标报价表.xlsx' }))
+  res = await doc(await call('POST', '/api/gaea-sidepanel/artifacts', { session: 's1', path: '交付/投标报价表.xlsx' }))
   check('打开：核过路径后交宿主桌面（默认动作不带 action）', res.status === 200 && res.body.ok === true && res.body.action === 'open' && opens.length === 1 && opens[0].path === files['交付/投标报价表.xlsx'] && !('action' in opens[0]), JSON.stringify({ res, opens }))
-  res = await doc(await call('POST', '/gaea/gapi/artifacts', { session: 's1', path: '交付/投标报价表.xlsx', action: 'reveal' }))
+  res = await doc(await call('POST', '/api/gaea-sidepanel/artifacts', { session: 's1', path: '交付/投标报价表.xlsx', action: 'reveal' }))
   check('定位：action=reveal 透传', res.status === 200 && opens.length === 2 && opens[1].action === 'reveal', JSON.stringify(opens))
-  res = await doc(await call('POST', '/gaea/gapi/artifacts', '{bad json'))
+  res = await doc(await call('POST', '/api/gaea-sidepanel/artifacts', '{bad json'))
   check('请求体不是 JSON → 400', res.status === 400)
-  res = await doc(await call('POST', '/gaea/gapi/artifacts', { session: 's1', path: '../../etc/passwd' }))
+  res = await doc(await call('POST', '/api/gaea-sidepanel/artifacts', { session: 's1', path: '../../etc/passwd' }))
   check('越出工作区的路径：到不了桌面（404，不开）', res.status === 404 && opens.length === 2, JSON.stringify(res))
-  res = await doc(await call('POST', '/gaea/gapi/artifacts', { session: 's1', path: '没有这个.docx' }))
+  res = await doc(await call('POST', '/api/gaea-sidepanel/artifacts', { session: 's1', path: '没有这个.docx' }))
   check('文件不存在：404，不开', res.status === 404 && opens.length === 2)
-  res = await doc(await call('POST', '/gaea/gapi/artifacts', { session: 'nope', path: '成果.docx' }))
+  res = await doc(await call('POST', '/api/gaea-sidepanel/artifacts', { session: 'nope', path: '成果.docx' }))
   check('会话不存在：404', res.status === 404)
   services.desktopFiles.hostDesktop = () => ({ available: false })
-  res = await doc(await call('POST', '/gaea/gapi/artifacts', { session: 's1', path: '成果.docx' }))
+  res = await doc(await call('POST', '/api/gaea-sidepanel/artifacts', { session: 's1', path: '成果.docx' }))
   check('宿主桌面不可用（远程/无桌面）：409 并说明原因，不开', res.status === 409 && /宿主桌面不可用/.test(res.body.error) && opens.length === 2, JSON.stringify(res))
   services.desktopFiles.hostDesktop = () => ({ available: true })
   services.fs.processPathFromHostPath = () => undefined
-  res = await doc(await call('POST', '/gaea/gapi/artifacts', { session: 's1', path: '成果.docx' }))
+  res = await doc(await call('POST', '/api/gaea-sidepanel/artifacts', { session: 's1', path: '成果.docx' }))
   check('宿主真实路径映射不上（沙箱/远程执行器）：422，不放行', res.status === 422 && opens.length === 2, JSON.stringify(res))
   services.fs.processPathFromHostPath = (p) => p
   services.fs.processPath = () => 'C:\\别处\\x.docx'
-  res = await doc(await call('POST', '/gaea/gapi/artifacts', { session: 's1', path: '成果.docx' }))
+  res = await doc(await call('POST', '/api/gaea-sidepanel/artifacts', { session: 's1', path: '成果.docx' }))
   check('解析回来的真实路径与原路径不一致：422，不放行', res.status === 422 && opens.length === 2, JSON.stringify(res))
   services.fs.processPath = (p) => p
   services.desktopFiles.open = async () => { throw new Error('shell failed') }
-  res = await doc(await call('POST', '/gaea/gapi/artifacts', { session: 's1', path: '成果.docx' }))
+  res = await doc(await call('POST', '/api/gaea-sidepanel/artifacts', { session: 's1', path: '成果.docx' }))
   check('宿主打开失败：500 带原因', res.status === 500 && /shell failed/.test(res.body.error), JSON.stringify(res))
   delete services.workspaceFiles
-  res = await doc(await call('GET', '/gaea/gapi/artifacts?session=s1'))
+  res = await doc(await call('GET', '/api/gaea-sidepanel/artifacts?session=s1'))
   check('宿主缺 workspaceFiles 服务：503 如实说', res.status === 503, JSON.stringify(res))
 } finally {
   cleanup()

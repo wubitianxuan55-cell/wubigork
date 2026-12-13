@@ -27,6 +27,7 @@ var index_exports = {};
 __export(index_exports, {
   ARTIFACTS_KIND: () => ARTIFACTS_KIND,
   ILLUSTRATIONS_KIND: () => ILLUSTRATIONS_KIND,
+  MEMORY_NEBULA_KIND: () => MEMORY_NEBULA_KIND,
   apply: () => apply,
   inject: () => inject
 });
@@ -38,7 +39,7 @@ var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primi
 var import_react = require("react");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_jsx_runtime = require("react/jsx-runtime");
-var SIDEPANEL_API = "/gaea/gapi";
+var SIDEPANEL_API = "/api/gaea-sidepanel";
 var KIND_LABEL = { doc: "\u6587\u6863", sheet: "\u8868\u683C", image: "\u56FE\u7247", archive: "\u538B\u7F29\u5305", other: "\u5176\u4ED6" };
 var FILTERS = [
   { key: "all", label: "\u5168\u90E8" },
@@ -807,8 +808,10 @@ var import_jsx_runtime3 = require("react/jsx-runtime");
 var ID = "gaea-sidepanel";
 var ARTIFACTS_KIND = "gaea-artifacts";
 var ILLUSTRATIONS_KIND = "gaea-illustrations";
+var MEMORY_NEBULA_KIND = "gaea-memory-nebula";
 var ARTIFACTS_ID = `${ID}/artifacts`;
 var ILLUSTRATIONS_ID = `${ID}/illustrations`;
+var MEMORY_NEBULA_ID = `${ID}/memory-nebula`;
 var PRESET_ENTRY = {
   cost: { kind: ARTIFACTS_KIND, label: "\u4EA7\u7269", hint: "\u5728\u53F3\u680F\u67E5\u770B\u672C\u4F1A\u8BDD\u5DE5\u4F5C\u533A\u7684\u4EA7\u7269" },
   proposal: { kind: ARTIFACTS_KIND, label: "\u4EA7\u7269", hint: "\u5728\u53F3\u680F\u67E5\u770B\u672C\u4F1A\u8BDD\u5DE5\u4F5C\u533A\u7684\u4EA7\u7269" },
@@ -869,6 +872,65 @@ function IllustrationsTab(props) {
   }, [books, cwd]);
   return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(IllustrationsView, { book: picked || autoBook, compact: true, books, onBookChange: setPicked });
 }
+var NEBULA_PORTS = [8899, ...Array.from({ length: 23 }, (_, i) => 8898 + i)];
+async function findNebulaServer() {
+  const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(1e3) : void 0;
+  const hits = await Promise.all(NEBULA_PORTS.map(async (port) => {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/healthz`, { signal });
+      if (!res.ok) return 0;
+      const json = await res.json().catch(() => null);
+      return json && json.service === "dsh-nebula-memory" ? port : 0;
+    } catch {
+      return 0;
+    }
+  }));
+  return hits.find(Boolean) || 0;
+}
+var NEBULA_SHELL = {
+  position: "relative",
+  width: "100%",
+  height: "100%",
+  minHeight: "calc(100vh - 132px)",
+  background: "#05070c",
+  overflow: "hidden"
+};
+function MemoryNebulaTab() {
+  const [port, setPort] = (0, import_react3.useState)(0);
+  const [failed, setFailed] = (0, import_react3.useState)(false);
+  const rev = (0, import_react3.useMemo)(() => Date.now(), []);
+  (0, import_react3.useEffect)(() => {
+    let alive = true;
+    (async () => {
+      for (let attempt = 0; attempt < 8 && alive; attempt += 1) {
+        const hit = await findNebulaServer();
+        if (!alive) return;
+        if (hit) {
+          setPort(hit);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      if (alive) setFailed(true);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (port) {
+    return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { style: NEBULA_SHELL, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+      "iframe",
+      {
+        src: `http://127.0.0.1:${port}/?rev=${rev}`,
+        title: "Memory Nebula",
+        allow: "clipboard-read; clipboard-write",
+        style: { display: "block", width: "100%", height: "100%", minHeight: "calc(100vh - 132px)", border: "0", background: "#05070c", colorScheme: "dark" }
+      }
+    ) });
+  }
+  const tip = failed ? "\u8BB0\u5FC6\u661F\u4E91\u5F15\u64CE\u6CA1\u6709\u8FDE\u4E0A\uFF08127.0.0.1:8899 \u65E0\u54CD\u5E94\uFF09\u3002\u91CD\u542F V5 \u540E\u518D\u8BD5\uFF1B\u6392\u67E5\u770B home/memory-nebula.log\u3002" : "\u6B63\u5728\u8FDE\u63A5\u8BB0\u5FC6\u661F\u4E91\u2026";
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { style: { ...NEBULA_SHELL, display: "flex", alignItems: "center", justifyContent: "center", color: "#b7c4d8", fontFamily: "system-ui, sans-serif", fontSize: 13, letterSpacing: ".08em" }, children: tip });
+}
 var HEAD_CSS = `
 .gsp-head { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; cursor: pointer; }
 .gsp-head:hover { border-color: var(--dsw-alias-state-business-primary); color: var(--dsw-alias-state-business-primary); }
@@ -914,6 +976,19 @@ function apply(ctx) {
       icon: import_dsh_client_ui_primitives3.IconScreenshotOutlineRegular
     }]
   }), "gaea-sidepanel: illustrations type");
+  ctx.effect(() => ctx.sidebarRightTabs.register({
+    id: MEMORY_NEBULA_ID,
+    kind: MEMORY_NEBULA_KIND,
+    priority: "extension",
+    title: () => "\u8BB0\u5FC6\u661F\u4E91",
+    guide: [{
+      id: "memory-nebula",
+      order: 66,
+      title: () => "\u8BB0\u5FC6\u661F\u4E91",
+      description: () => "\u672C\u5730\u957F\u671F\u8BB0\u5FC6\u5E93\uFF08M7\uFF09\uFF1A\u8BB0\u5FC6\u56FE\u8C31\u3001\u53EC\u56DE\u4E0E\u7EDF\u8BA1",
+      icon: import_dsh_client_ui_primitives3.IconSparkleRegular
+    }]
+  }), "gaea-sidepanel: memory-nebula type");
   ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register(
     { name: "sidebar.right.pane.tab", key: ARTIFACTS_ID },
     ArtifactsTab
@@ -921,6 +996,10 @@ function apply(ctx) {
   ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register(
     { name: "sidebar.right.pane.tab", key: ILLUSTRATIONS_ID },
     IllustrationsTab
+  ));
+  ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register(
+    { name: "sidebar.right.pane.tab", key: MEMORY_NEBULA_ID },
+    MemoryNebulaTab
   ));
   ctx.slots.inject("conversation.session.header.utilities", () => ctx.slots.register(
     {

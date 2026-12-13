@@ -1,4 +1,38 @@
 
+## 2026-12-13 重启 3094 真机验证轮（M6+M7 同轮）+ 四处真机缺陷修复
+
+用户需求：继续优化完善 gaea。3094 此前是停着的，正好冷启动做全量真机验证。
+本轮四轮重启（初启 + 路由修复 + 记忆工具 schema 修复 + 宿主记忆工具关停），全部改动已入库（见同日提交）。
+
+### 验证过的（真机浏览器逐项）
+
+- **M7 记忆链**：`memory-nebula.log` 出 `http://127.0.0.1:8899/ (local)`、dataDir 锚 V5 家；「记忆星云」面板真机渲染（星云 UI：额度/worker/Hindsight 状态条、ACT/GRAPH/HIND、数据库面板）；造价会话 `mcp__agent-memory__remember` 落 `__ns__/cost/nodes.jsonl`（7 秒落盘、记录逐字核对）；聊天新会话 remember→root 个人库 + `mcp__agent-memory__recall` 命中（相关度 0.6062，文本一致）——**namespace 隔离按设计工作**。
+- **M6 右栏扩展**：`/api/gaea-sidepanel/artifacts` 200（真实工作区根）；造价会话头「产物」入口→右栏页签（类型筛选/搜索/空态）；文学会话头「插图」入口→右栏图册（真图卡：生成源/第 1 章/3.6 MB/缩略图）；引导页三胶囊。
+- **文学插图**：文学库「插图」页签（来源/章节筛选+上传/生成/刷新，空态如实）；**image_gen 真出一图**（雪夜城门 1024×1792 3.6MB 落 `天下第一\.gaea\uploads\第1章-雪夜城门.png`）；图册卡自动配对「第 1 章」；阅读页「本章插图」条（配对标记+灯箱按钮）；模型交付卡（present）触发。
+- **真面板**：造价库（项目清单 9/企业定额 600/工料机 671）、方案库（4 方案+标题树+**产物真实清单**：冒烟测试册.docx 884KB+图件五张带类型/大小/时间/预览钮）、文学库（书架 3/阅读/插图）、模型中心三工作区（板块绑定渲染、能力包写链改绑定+保存+读回一致、引擎管理 6/11 在线+对话路由联动行）。
+- **xAI/grok-4.7 会话恢复可用**（schema 修复后 wenxue 会话多轮真跑：工具调用/ask-user/交付卡）。
+
+### 真机揪出并修了的四处缺陷
+
+1. **右栏产物路由 404（P0，M6 带病）**：`connection.fetch.register` 的全部路由由 webServer 上唯一的 `/api` 前缀共享 handler 按 pathname 精确查表分发（dsh-client-connection `API_PATH`）——`/gaea/gapi/*` 进不了分发器，webServer 回空 404。宿主冒烟的 connection 桩暴露不了。修：路由迁 `/api/gaea-sidepanel/artifacts{,/file}`（dream/modelcenter 同层同前缀），共享视图 `SIDEPANEL_API`、cost/proposal bundle、三份冒烟同步改。纯宿主 RPC 的命名空间纪律：**在 `/api` 下**；`/gaea/*` 命名空间只有 webServer 层（旁车代理）才用。
+2. **「记忆星云」侧栏入口死位（M7 带病）**：nebula 把入口注册在 `sidebar.panellist`——唯一消费方是被禁用的官方左栏 `ui-sidebar`，V5 拓扑里入口无处渲染。修：gaea-sidepanel 加第三页签（iframe 外壳，healthz 探测 8899 优先认 `service==='dsh-nebula-memory'`，加载态/失败态如实，rev 防缓存），面板冒烟 2→3 页签场景扩到 39 项。
+3. **宿主记忆四工具 namespace 盲区（M7 带病，真机实证）**：`dsh-nebula-memory` 宿主半边的 `memory_remember/recall/forget/stats` 走面板引擎（8899=根默认库），与 MCP 六工具（`NEBULA_DEFAULT_NAMESPACE` 子库）并存且名字更"正"——模型首选它们，业务会话记忆全漏进个人库（造价测试记录落了 root 库实证）。修：`home/memory-nebula.json` 加 `"tools": false`（插件自带开关，`registerMemoryTools` 入口即退），会话侧只留 namespace 感知的 `mcp__agent-memory__*`；重测造价→子库、聊天→个人库，隔离成立。误写 root 库的测试记录已 forget（JSONL 追加墓碑）。
+4. **xAI 400 `invalid_client_tool_schema`（M7 带病）**：宿主四工具用「扁平 parameters」（DSH defineTool 的声明糖），但插件走裸 `ctx.tools.register`，不经过 `parameterSchemaSpecToJsonSchema` 归一化——扁平形状原样流到 pi-ai（openAI Responses API→api.x.ai），strict 校验拒收非 object 根；deepseek 宽容不报（掩盖了两轮）。修：扩 `patches/dsh-nebula-memory@2.11.5.patch`（pnpm patch-commit 重生成，四工具改正规 JSON Schema 对象根；重装时 EPERM 因运行中守护锁目录——patch 文件已生成、安装副本手改到位）。
+   同源小修：**模型中心能力绑定 comfyui 残留**——image 绑定停在 M5 测试的 comfyui（8188 不在），image_gen 连打三次 fetch failed 后模型按纪律停下询问；UI 切回 herdsman/zimage-turbo（写链+读回一致，顺带完成能力包工作区真机验证）。
+
+### 其他落地
+
+- 冒烟依赖固化：`~\.zcode\smoke-deps`（react18/jsdom24），`GAEA_SMOKE_NODE_MODULES` 口径入 AGENTS.md。
+- AGENTS.md 增补三条纪律：connection 路由 `/api` 前缀纪律、`sidebar.panellist` 死位口径、M7 的 patch/tools:false 复核口径。
+- 测试面：面板冒烟 sidepanel 场景 38→39 项（三页签+iframe 断言）；三份冒烟脚本与 cost/proposal bundle 的 `SIDEPANEL_API` 同步。
+- **真机操作经验**：DSH 覆盖层吞 locator 点击时，`dispatchEvent(pointerdown/up/click)` 完整指针序列或 cua 坐标点可破；导轨按钮真实坐标以 getBoundingClientRect 为准（模型中心 y=313 而非截图估的 333）。
+
+### 边界与遗留
+
+- 测试插图 `第1章-雪夜城门.png`（3.6MB）留在《天下第一》书工作区 uploads（真实交付文件，删否听用户）；`__ns__/cost` 里留一条测试锚点记录（1213-B，业务子库无污染面）；root 个人库测试记录已 forget。
+- wenxue 会话里 15:36 前的三次失败 image_gen 轮是 comfyui 残留期真实现场，未清理（会话史）。
+- memory-smoke 65 项、面板冒烟 8 场景 194 项、宿主冒烟 4 份 117 项、check×3、Go 全绿。
+
 ## 2026-12-13 M7 长期记忆接入（社区件 dsh-nebula-memory + nebula-memory-mcp）
 
 用户需求：开始 V5 记忆插件开发。拍板两问：①形态=装社区件（规划点名的 dsh-nebula-memory）；
