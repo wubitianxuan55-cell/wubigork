@@ -22,7 +22,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
 
-import { createEngineStore, testEngine, probeLocal } from './engines.js'
+import { createEngineStore, testEngine, probeLocal, nowStamp } from './engines.js'
 import { createCapabilityStore, CAPABILITY_NAMES } from './caps.js'
 import * as keys from './keys.js'
 import * as xai from './xai-oauth.js'
@@ -268,6 +268,28 @@ async function dispatch(ctx, body) {
   if (endpoint === 'testEngine') {
     const id = String(payload.id || '')
     const apiKeyFor = (eid) => engineCredential(ctx, eid)
+    // 路由感知测试（2026-12-13 补，用户报 DeepSeek 连接失败）：直连 Key 未配置
+    // 但对话路由（ctx.llm.listProviders，账号插件/订阅注入）在线时，引擎经该
+    // 路由真实可用——测试即回「经路由连通」态，不再裸探 api（无 Key 必 401，
+    // 且账号体系是 platform.deepseek.com + x-dsh-auth-token 独立协议，不宜在
+    // 面板复刻）。有直连 Key 仍走真探测（测的是 Key 与地址本身）。
+    const { hasKey } = await import('./keys.js')
+    let route = null
+    try {
+      const hasDirect = await hasKey(ctx, id)
+      if (!hasDirect) {
+        const providers = await catalogGroups(ctx)
+        route = providers.find((p) => p.id === id || p.id === id + '-account') || null
+        if (route && route.models.length > 0) {
+          const status = {
+            id, connected: true, modelCount: route.models.length,
+            via: `route:${route.id}`, lastChecked: nowStamp(), latencyMs: 0,
+          }
+          await store.setStatus(id, status)
+          return { status }
+        }
+      }
+    } catch { /* 路由探测失败：落到直连测试，错误如实 */ }
     // testEngine 抛错时带 .status（失败态已落卡）——原样上抛让面板显示错误。
     const status = await testEngine(store, id, apiKeyFor)
     return { status }

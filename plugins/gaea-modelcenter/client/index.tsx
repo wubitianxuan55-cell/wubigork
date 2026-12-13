@@ -75,15 +75,18 @@ const h = (n: number) => `${Math.round(n * 10) / 10}px`
 
 // ── 通用小组件 ──────────────────────────────────────────────────
 
-function StatusLine({ status }: { status?: { connected?: boolean; error?: string; latencyMs?: number; lastChecked?: string; modelCount?: number } }) {
+function StatusLine({ status }: { status?: { connected?: boolean; error?: string; latencyMs?: number; lastChecked?: string; modelCount?: number; via?: string } }) {
   if (!status || (!status.connected && !status.error)) {
     return <span className="gmc-status"><StateDot state="idle" size={6} />未探测</span>
   }
   if (status.connected) {
+    // via=route:<id>：路由感知测试（直连 Key 未配置但对话路由在线）——连通语义
+    // 来自路由在先性（账号/订阅免 Key），非裸探 api。
+    const viaRoute = typeof status.via === 'string' && status.via.startsWith('route:') ? status.via.slice(6) : ''
     return (
       <span className="gmc-status is-ok">
         <StateDot state="done" size={6} />
-        <span>连通</span>
+        <span>连通{viaRoute ? `（经对话路由 ${viaRoute}）` : ''}</span>
         <span className="gmc-status-meta">{status.modelCount ?? 0} 模型 · {status.latencyMs ?? 0}ms</span>
       </span>
     )
@@ -336,19 +339,23 @@ function CapabilitiesTab({ engines, caps, onChanged }: {
   const [draft, setDraft] = useState<{ engine: string; model: string }>({ engine: '', model: '' })
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
-  const [openKinds, setOpenKinds] = useState<Record<string, boolean>>({ image: true, tts: true })
   // 草稿补丁式更新（2026-12-13 修：此前 setDraft({ model: v }) 整体替换丢掉
   // engine——保存后 config.json 里只剩 model，面板回读 engine 空 → 恒显「未
   // 绑定」，实测主线 bug）。
   const setDraftPatch = (patch: Partial<{ engine: string; model: string }>) =>
     setDraft((prev) => ({ ...prev, ...patch }))
 
-  const byKind: Record<string, Array<{ engine: string; engineLabel: string; model: any }>> = {}
-  for (const e of engines) {
-    for (const m of e.models || []) {
-      const kind = m.kind || 'llm'
-      ;(byKind[kind] = byKind[kind] || []).push({ engine: e.id, engineLabel: e.label, model: m })
-    }
+  const modelGroups = engines
+    .map((engine) => ({ engine, models: engine.models || [] }))
+    .filter((group) => group.models.length > 0)
+  const boundByModel = new Map<string, string[]>()
+  for (const capability of CAPABILITIES) {
+    const row = caps?.[capability.id]
+    if (!row?.engine || !row?.model) continue
+    const key = `${row.engine}\u0000${row.model}`
+    const labels = boundByModel.get(key) || []
+    labels.push(capability.label)
+    boundByModel.set(key, labels)
   }
 
   const startEdit = (capId: string) => {
@@ -441,34 +448,53 @@ function CapabilitiesTab({ engines, caps, onChanged }: {
       <div className="gmc-section-head">
         <div>
           <strong>模型目录</strong>
-          <span>按能力归类，展示已连接引擎实际返回的模型。</span>
+          <span>按引擎分组，每个模型独立展示。</span>
         </div>
+        <Tag>{modelGroups.reduce((sum, group) => sum + group.models.length, 0)} 个模型</Tag>
       </div>
-      <div className="gmc-catalog-grid">
-      {Object.entries(byKind).sort(([a], [b]) => a.localeCompare(b)).map(([kind, rows]) => {
-        const meta = KIND_META[kind] || { label: kind, color: 'var(--dsw-alias-label-secondary)' }
-        const open = openKinds[kind] !== false
-        return (
-          <div key={kind} className="gmc-card gmc-catalog-card">
-            <button type="button" className="gmc-linkish" onClick={() => setOpenKinds((p) => ({ ...p, [kind]: !open }))}>
-              <span className="gmc-kind-dot" style={{ background: meta.color }} aria-hidden="true" /> {meta.label}（{rows.length}）
-              <span className="gmc-dim">{open ? '收起' : '展开'}</span>
-            </button>
-            {open && (
-              <div className="gmc-chips">
-                {rows.map((r) => (
-                  <span key={r.engine + '/' + r.model.id} className="gmc-chip" title={`${r.engineLabel} · ${r.model.id}`}>
-                    {r.model.id}
-                    <span className="gmc-dim"> · {r.engineLabel}</span>
-                  </span>
-                ))}
+      <div className="gmc-model-groups">
+      {modelGroups.map(({ engine, models }) => (
+        <section className="gmc-model-group" key={engine.id}>
+          <header className="gmc-model-group-head">
+            <div className="gmc-model-engine">
+              <span className="gmc-engine-icon"><IconSettingsOutlineRegular size={14} /></span>
+              <div>
+                <div className="gmc-model-engine-title">
+                  <strong>{engine.label}</strong>
+                  <Tag>{engine.isLocal ? '本地' : '云端'}</Tag>
+                </div>
+                <StatusLine status={engine.status} />
               </div>
-            )}
+            </div>
+            <span className="gmc-count">{models.length} 个模型</span>
+          </header>
+          <div className="gmc-model-card-grid">
+            {models.map((model: any) => {
+              const kind = model.kind || 'llm'
+              const meta = KIND_META[kind] || { label: kind, color: 'var(--dsw-alias-label-secondary)' }
+              const boundCapabilities = boundByModel.get(`${engine.id}\u0000${model.id}`) || []
+              return (
+                <article className="gmc-model-card" key={model.id} title={`${engine.label} · ${model.id}`}>
+                  <div className="gmc-model-card-head">
+                    <strong>{model.id}</strong>
+                    <Tag>{meta.label}</Tag>
+                  </div>
+                  {model.label && model.label !== model.id && (
+                    <span className="gmc-model-label">{model.label}</span>
+                  )}
+                  {boundCapabilities.length > 0 && (
+                    <div className="gmc-model-card-foot">
+                      <span className="gmc-model-bound">已绑定 {boundCapabilities.join(' · ')}</span>
+                    </div>
+                  )}
+                </article>
+              )
+            })}
           </div>
-        )
-      })}
+        </section>
+      ))}
       </div>
-      {engines.every((e) => !(e.models || []).length) && (
+      {modelGroups.length === 0 && (
         <div className="gmc-dim">还没有引擎拉到模型目录——去「引擎管理」页签点「测试连接」或「刷新目录」。</div>
       )}
     </div>
@@ -965,7 +991,7 @@ const CSS_TEXT = `
 .gmc-title-line{min-width:0;align-items:center;gap:${h(7)};flex-wrap:wrap;}
 .gmc-card-actions{display:flex;align-items:center;gap:${h(5)};flex-wrap:wrap;justify-content:flex-end;}
 .gmc-global-strip{padding:${h(11)} ${h(13)};background:linear-gradient(100deg,var(--gmc-accent-soft),color-mix(in srgb,var(--gmc-panel) 88%,transparent));}
-.gmc-binding-grid,.gmc-capability-grid,.gmc-catalog-grid,.gmc-engine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${h(9)};}
+.gmc-binding-grid,.gmc-capability-grid,.gmc-engine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${h(9)};}
 .gmc-binding-card.is-dirty{border-color:color-mix(in srgb,var(--gmc-warn) 48%,var(--gmc-line));}
 .gmc-binding-card .gmc-grid3{margin-top:${h(10)};grid-template-columns:minmax(0,1.1fr) minmax(0,1.25fr) minmax(92px,.7fr);}
 .gmc-savebar{display:flex;align-items:center;gap:${h(8)};padding:${h(10)} ${h(12)};border:.5px solid var(--gmc-line);border-radius:10px;background:var(--gmc-panel-2);}
@@ -983,12 +1009,23 @@ const CSS_TEXT = `
 .gmc-capability-icon,.gmc-engine-icon{width:29px;height:29px;flex:none;display:grid;place-items:center;border:.5px solid var(--gmc-line);border-radius:8px;background:var(--gmc-accent-soft);color:var(--gmc-accent);}
 .gmc-route-value{max-width:190px;overflow:hidden;color:var(--dsw-alias-label-secondary);font-family:var(--gmc-mono);font-size:8.5px;text-overflow:ellipsis;white-space:nowrap;}
 .gmc-route-value.is-empty{color:var(--gmc-muted);}
-.gmc-catalog-card{padding:${h(10)} ${h(11)};}
-.gmc-catalog-card .gmc-linkish{width:100%;}
-.gmc-kind-dot{width:7px;height:7px;flex:none;border-radius:50%;}
-.gmc-chips{display:flex;flex-wrap:wrap;gap:${h(5)};margin-top:${h(8)};}
-.gmc-chip{max-width:100%;overflow:hidden;border:.5px solid var(--gmc-line);border-radius:7px;padding:${h(4)} ${h(7)};font-family:var(--gmc-mono);font-size:8.5px;background:var(--dsw-alias-bg-base);text-overflow:ellipsis;white-space:nowrap;}
-.gmc-linkish{background:none;border:none;padding:0;color:inherit;font-size:10.5px;font-weight:600;cursor:pointer;display:flex;gap:${h(7)};align-items:center;}
+.gmc-model-groups{display:flex;flex-direction:column;gap:${h(10)};}
+.gmc-model-group{overflow:hidden;border:.5px solid var(--gmc-line);border-radius:12px;background:var(--gmc-panel);}
+.gmc-model-group-head{display:flex;align-items:center;justify-content:space-between;gap:${h(10)};padding:${h(10)} ${h(12)};border-bottom:.5px solid var(--gmc-line);background:linear-gradient(100deg,var(--gmc-accent-soft),color-mix(in srgb,var(--gmc-panel) 92%,transparent));}
+.gmc-model-engine{min-width:0;display:flex;align-items:center;gap:${h(8)};}
+.gmc-model-engine>div{min-width:0;display:flex;flex-direction:column;gap:${h(3)};}
+.gmc-model-engine-title{display:flex;align-items:center;gap:${h(6)};flex-wrap:wrap;}
+.gmc-model-engine-title strong{font-size:11.5px;}
+.gmc-count{flex:none;color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:8.5px;font-variant-numeric:tabular-nums;}
+.gmc-model-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:${h(7)};padding:${h(10)};}
+.gmc-model-card{min-width:0;display:flex;flex-direction:column;gap:${h(7)};padding:${h(9)} ${h(10)};border:.5px solid var(--gmc-line);border-radius:9px;background:var(--dsw-alias-bg-base);transition:border-color 160ms ease,background-color 160ms ease;}
+.gmc-model-card:hover{border-color:color-mix(in srgb,var(--gmc-accent) 28%,var(--gmc-line));background:color-mix(in srgb,var(--gmc-accent) 3%,var(--dsw-alias-bg-base));}
+.gmc-model-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:${h(6)};}
+.gmc-model-card-head strong{min-width:0;overflow-wrap:anywhere;font-family:var(--gmc-mono);font-size:9.5px;font-weight:600;line-height:1.5;}
+.gmc-model-card-head .gmc-card-title{font-family:inherit;}
+.gmc-model-label{overflow:hidden;color:var(--gmc-muted);font-size:8.5px;text-overflow:ellipsis;white-space:nowrap;}
+.gmc-model-card-foot{display:flex;align-items:center;gap:${h(5)};flex-wrap:wrap;margin-top:auto;}
+.gmc-model-bound{padding:${h(2)} ${h(5)};border-radius:5px;background:var(--gmc-accent-soft);color:var(--gmc-accent);font-size:8px;}
 .gmc-engine-card{display:flex;flex-direction:column;gap:${h(8)};}
 .gmc-engine-card.is-disabled{opacity:.68;}
 .gmc-engine-head{align-items:flex-start;}
@@ -1013,12 +1050,12 @@ const CSS_TEXT = `
 .gmc-spin{animation:gmc-spin .9s linear infinite;}
 @keyframes gmc-shimmer{to{background-position:-120% 0;}}
 @keyframes gmc-spin{to{transform:rotate(360deg);}}
-.gmc-root :is(button,.gmc-card,.gmc-chip){transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease,opacity 160ms ease;}
+.gmc-root :is(button,.gmc-card,.gmc-model-card,.gmc-model-group){transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease,opacity 160ms ease;}
 .gmc-root button:active:not(:disabled){transform:translateY(1px);}
 @container gaea-modelcenter (max-width:980px){
   .gmc-hero{align-items:flex-start;flex-direction:column;}
   .gmc-summary{width:100%;min-width:0;}
-  .gmc-binding-grid,.gmc-capability-grid,.gmc-catalog-grid,.gmc-engine-grid{grid-template-columns:1fr;}
+  .gmc-binding-grid,.gmc-capability-grid,.gmc-engine-grid{grid-template-columns:1fr;}
   .gmc-binding-card .gmc-grid3{grid-template-columns:1fr 1fr;}
 }
 @container gaea-modelcenter (max-width:660px){
@@ -1026,7 +1063,7 @@ const CSS_TEXT = `
   .gmc-summary{grid-template-columns:1fr;}
   .gmc-tabs-row{grid-template-columns:1fr;}
   .gmc-tab-caption{align-items:flex-start;flex-direction:column;}
-  .gmc-grid2,.gmc-grid3,.gmc-binding-card .gmc-grid3,.gmc-loading{grid-template-columns:1fr;}
+  .gmc-grid2,.gmc-grid3,.gmc-binding-card .gmc-grid3,.gmc-loading,.gmc-model-card-grid{grid-template-columns:1fr;}
   .gmc-card-head{flex-direction:column;}
   .gmc-card-actions{width:100%;justify-content:flex-start;}
   .gmc-section-intro,.gmc-section-head{align-items:flex-start;flex-direction:column;}

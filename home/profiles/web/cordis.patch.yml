@@ -467,7 +467,7 @@
 - id: ui-theme
   name: "@deepseek-ai/dsh-client-ui-theme"
   config:
-    preference: light
+    preference: dark
 
 # 本地/云端引擎进对话路由（pi-ai 自托管/目录路由，README「Add a route from
 # another composition layer」款）。insert 行按路由键合并、不覆盖 dsh-xai-oauth
@@ -525,6 +525,27 @@
         models:
           - id: qwen35_whirl
             name: Qwen3.6-35B（WHIRL 本地）
+- id: llm-pi-ai-glm
+  name: "@deepseek-ai/dsh-llm-pi-ai/provider"
+  config:
+    provider: zai-coding-cn
+    apiKeyEnv: GAEA_MC_KEY_GLM
+    displayName: GLM 编码套餐
+    models:
+      - id: glm-5.3-flash
+        name: GLM-5.3-Flash
+        contextWindow: 1000000
+        maxTokens: 131072
+        input:
+          - text
+          - image
+      - id: glm-5.4
+        name: GLM-5.4
+        contextWindow: 1000000
+        maxTokens: 131072
+        input:
+          - text
+          - image
 
 # ── Managed MCP servers (dsh-skill-mcp-manager, disabled shadow entries) ──
 # ── End managed MCP servers (dsh-skill-mcp-manager) ──
