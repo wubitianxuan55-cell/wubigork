@@ -1,0 +1,15 @@
+diff --git a/mcp-server.mjs b/mcp-server.mjs
+index 26010d6e2987e003c032d98cdc4fb70529e10851..0ffa84c6114b71b8fa409bec46b6586d4fb355f4 100644
+--- a/mcp-server.mjs
++++ b/mcp-server.mjs
+@@ -98,6 +98,10 @@ function deriveCwdNamespace() {
+ function resolveNamespace(explicit) {
+   const byArg = normalizeNamespace(explicit)
+   if (byArg) return { ns: byArg, from: 'arg' }
++  // Gaea V5 修订（2026-12-13）：显式传空串 = 强制根默认库（个人库）。
++  // 上游把 "" 归一成 null 后落回 env 默认子库——本机业务预设用 DEFAULT_NAMESPACE
++  // 挂载时，个人默认库在业务会话就永远不可达了；空串出口是跨库召回的唯一通道。
++  if (explicit != null && String(explicit).trim() === '') return { ns: null, from: 'default' }
+   if (DEFAULT_NS_ENV) return { ns: normalizeNamespace(DEFAULT_NS_ENV), from: 'env' }
+   if (AUTO_NS) return { ns: deriveCwdNamespace(), from: 'cwd' }
+   return { ns: null, from: 'default' }

@@ -20,3 +20,6 @@ minimumReleaseAgeExclude:
   - dsh-mobile-shell-win32-x64@0.1.3
 allowBuilds:
   protobufjs: false
+patchedDependencies:
+  dsh-nebula-memory@2.11.5: patches/dsh-nebula-memory@2.11.5.patch
+  nebula-memory-mcp@1.4.6: patches/nebula-memory-mcp@1.4.6.patch

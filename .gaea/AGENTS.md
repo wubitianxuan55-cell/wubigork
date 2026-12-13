@@ -36,6 +36,7 @@ node scripts\host-smoke\all.mjs
 cd sidecar; go test ./...; cd ..
 node sidecar\build.mjs
 node scripts\check-patch-yaml.mjs
+node scripts\memory-smoke.mjs
 ```
 
 - `check-panel-bundles.mjs` 查各面板 `lib\client.js` 的未定义标识符：面板用 esbuild 打包、不做类型检查，漏导入的图标/越出作用域的标识符能构建通过，到浏览器里才白屏（2026-12-13 前后各出过一次）。须排在各 build 之后。
@@ -53,4 +54,5 @@ node scripts\check-patch-yaml.mjs
   - `present`（产物交付卡）三个板块预设都挂；`check-patch-yaml.mjs` 守着这几行与文学 persona 的「image_gen 已开通」口径。
   - 文学插图的数据面在文学旁车 HTTP 面（`/api/gallery`、`/api/chapter-images`、`/api/image`、`/api/illustration/bind|save`），面板守护进程跑的是 exe——改了旁车要重启 3094，面板才连得上新路由。
 - `home\profiles\web\cordis.patch.yml` 中 `ui-sidebar` 与 `logo-swap` 必须禁用；`dshmarket` 可能回写该文件，发布前重跑补丁校验。
+- 长期记忆（M7，社区件）接线口径：`dsh-nebula-memory`（面板+引擎）与 `nebula-memory-mcp`（会话侧六工具）两包、两枚 pnpm patch（`patches\`——跨家串库防护钉 8899、`namespace:""` 空串出口）+ `compatibility.json` 版本豁免；五预设各一行 `agent-memory`，业务三预设 `NEBULA_DEFAULT_NAMESPACE` 子库，数据在 `home\memory-nebula-data`（不入库，`home\memory-nebula.json` 钉口）。**新 bundle 要重启 3094**；上游升级时两枚 patch 与豁免要按新版本重做。
 - 发布包只从 Git 提交导出；不得把 `home` 用户数据、`work` 证据、运行时或依赖目录打进源码包。

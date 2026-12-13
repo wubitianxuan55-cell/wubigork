@@ -79,6 +79,171 @@
             name: '@deepseek-ai/dsh-compaction-basic'
           - id: command-compact
             name: '@deepseek-ai/dsh-command-compact'
+      # 长期记忆（2026-12-13 社区件 dsh-nebula-memory/nebula-memory-mcp）：聊天与编程
+      # 共用个人默认库；面板入口「记忆星云」随 dsh-nebula-memory bundle 加载
+      - id: agent-memory
+        name: '@deepseek-ai/dsh-mcp-client'
+        config:
+          serverName: agent-memory
+          transport: stdio
+          command: 'C:\AI\Gaea\runtime\node-v24.24.0-win-x64\node.exe'
+          args: [ 'C:\AI\Gaea\home\profiles\web\node_modules\nebula-memory-mcp\mcp-server.mjs' ]
+          env:
+            # 双面同源：与面板服务（宿主半边拉起，同一数据目录）共用一份 JSONL 库
+            NEBULA_DATA_DIR: 'C:\AI\Gaea\home\memory-nebula-data'
+            # MCP 与面板是两个进程各持内存视图——recall 前增量吸收对方追加的行
+            NEBULA_WATCH_EXTERNAL_WRITES: '1'
+          toolCallTimeoutMs: 120000
+          # 记忆属增强面：起不来不拖死会话，工具不可用时模型如实说明即可
+          failOnStartupError: false
+- id: preset-standard
+  # 编程预设（2026-12-13 记忆接线）：官方 standard.patch.yml 清单逐行复刻（dsh-v0.3.0-alpha.1
+  # tag，packages/bundle/web-app/presets/standard.patch.yml）+ 尾部 agent-memory 行。
+  # 整表替换语义：DSH 升级时对照原清单复核本节（同 preset-chat 纪律）。
+  name: '@deepseek-ai/dsh-agent-preset'
+  config:
+    id: standard
+    order: 1
+    plugins:
+      - id: persona
+        name: '@deepseek-ai/dsh-persona'
+        config:
+          prefix: You are a coding agent powered by the {{model}} model.
+      - id: agent-instructions
+        name: '@deepseek-ai/dsh-agent-instructions'
+        config:
+          maxBytes: 65536
+      - id: time-context
+        name: '@deepseek-ai/dsh-time-context'
+      - id: tool-bash
+        name: '@deepseek-ai/dsh-tool-bash'
+        disabled: !!js process.platform === 'win32'
+      - id: tool-pwsh
+        name: '@deepseek-ai/dsh-tool-pwsh'
+        disabled: !!js process.platform !== 'win32'
+      - id: tool-fs
+        name: '@deepseek-ai/dsh-tool-fs'
+      - id: tool-fs-search
+        name: '@deepseek-ai/dsh-tool-fs-search'
+        config:
+          sampleOverCapGlobResults: false
+      - id: tool-jobs
+        name: '@deepseek-ai/dsh-tool-jobs'
+      - id: tool-schedule
+        name: '@deepseek-ai/dsh-tool-schedule'
+      - id: skill-filesystem
+        name: '@deepseek-ai/dsh-skill-filesystem'
+        config:
+          customSkillDirs:
+            - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+      - id: tool-skill
+        name: '@deepseek-ai/dsh-tool-skill'
+      - id: command-goal
+        name: '@deepseek-ai/dsh-command-goal'
+      - id: tool-goal
+        name: '@deepseek-ai/dsh-tool-goal'
+      - id: planning
+        name: cordis:group
+        group: true
+        isolate:
+          planMode: true
+        config:
+          - id: plan-mode
+            name: '@deepseek-ai/dsh-plan-mode'
+            config:
+              section: |
+                You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+                The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
+
+                Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
+
+                Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
+
+                When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should you proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
+      - id: compaction
+        name: cordis:group
+        group: true
+        isolate:
+          compaction: true
+          toolResultPruner: true
+        config:
+          - id: compaction-basic
+            name: '@deepseek-ai/dsh-compaction-basic'
+          - id: command-compact
+            name: '@deepseek-ai/dsh-command-compact'
+          - id: tool-result-pruner
+            name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+            config:
+              thresholdChars: 8192
+              headChars: 4096
+              tailChars: 1024
+      - id: delegation
+        name: cordis:group
+        group: true
+        isolate:
+          workflowEngine: true
+        config:
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
+          - id: workflow-ptc
+            name: '@deepseek-ai/dsh-workflow-ptc'
+            config:
+              provider: spawn
+          - id: tool-workflow
+            name: '@deepseek-ai/dsh-tool-workflow'
+      - id: tool-ask-user
+        name: '@deepseek-ai/dsh-tool-ask-user'
+      - id: tool-todo
+        name: '@deepseek-ai/dsh-tool-todo'
+        config:
+          allowParallelInProgress: true
+      - id: tool-web
+        name: '@deepseek-ai/dsh-tool-web'
+        config:
+          fetch: true
+          searchTimeoutMs: 60000
+      - id: tool-cordis
+        name: '@deepseek-ai/dsh-tool-cordis'
+      - id: present
+        name: '@deepseek-ai/dsh-tool-present'
+      - id: tool-document
+        name: '@deepseek-ai/dsh-tool-document'
+      - id: tool-plugin-manager
+        name: '@deepseek-ai/dsh-plugin-manager/tools'
+        disabled: !!js "!ctx.get('profileContext')"
+      - id: tool-plugin-market
+        name: '@deepseek-ai/dsh-plugin-market/tools'
+        disabled: true
+      # 长期记忆（2026-12-13）：编程会话走个人默认库（与聊天共用），无板块 namespace
+      - id: agent-memory
+        name: '@deepseek-ai/dsh-mcp-client'
+        config:
+          serverName: agent-memory
+          transport: stdio
+          command: 'C:\AI\Gaea\runtime\node-v24.24.0-win-x64\node.exe'
+          args: [ 'C:\AI\Gaea\home\profiles\web\node_modules\nebula-memory-mcp\mcp-server.mjs' ]
+          env:
+            NEBULA_DATA_DIR: 'C:\AI\Gaea\home\memory-nebula-data'
+            NEBULA_WATCH_EXTERNAL_WRITES: '1'
+          toolCallTimeoutMs: 120000
+          failOnStartupError: false
 - insert:
     - id: preset-gaea-test
       name: '@deepseek-ai/dsh-agent-preset'
@@ -120,7 +285,7 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: |
-                【V5·M2.7 工具面说明】本会话的造价库工具走 MCP（前缀 mcp__gaea-cost__，工具全名=前缀+短名，如 mcp__gaea-cost__cost_project_apply），开放八个：cost_project（只读读口：projects / items / summary / quotas / quota / resources / bills）、cost_project_apply（写入口：create_project / update_rates / save_items）、cost_audit（只读确定性机检，写完必跑，HardCount>0 不得交付）、cost_library（造价库维护全量：样表 template、导入链 import_open→add→check→commit 与 import_project、字典 dict_*、定额/工料机 save_*/delete_*/set_price/bulk_price、borrow_quota/flywheel/dedupe/merge_quota/classify/dims/delete_items/delete_project/bill_template/quota_history/measure/measure_add/compare_bills/rollback）、cad_ask（读图轻形态：解析 DWG/DXF 出实体清单/块计数/图层线长 + 图框 PNG 渲染；数量来自确定性解析；**视觉问答未启用**——PNG 供人看，本工具不"看懂"图；PDF 暂不支持）、xlsx_apply（对既有 .xlsx 应用操作集：set_value/set_formula/clone_rows/clear_where 等二十余类——样表填表主口）、xlsx_recalc（LibreOffice 公式重算写回缓存值——第 1 道门）、xlsx_audit（交付前质量审计：错误值/自引用/未重算/版面检查）。**写入纪律（既定，不得跳过）**：cost_project_apply 与 cost_library 的写入类动作默认预演或拒写——预演/演练结果必须先给用户核对，用户同意后才带 confirm:true 正式执行；删除与批量先 dry_run 演练；被引用的默认不删（force=true 才解除引用）。**路径口径**：图纸/资料/样表等文件参数**建议一律给绝对路径**（会话工作区内的文件直接可用）；相对路径会按旁车服务目录解析、容易落错位置，不要用。office_edit / format_convert / move_file 未开通——相关步骤跳过或以会话工具替代，如实告知用户。技能已装：cost-estimate（测算口径）、cost-estimation-playbook（导入/整理/维护工作流，动手前必读）、soil-remediation-costing（土壤修复项目必读）、cad-takeoff（CAD 算量纪律），用 skill 工具读取。
+                【V5·M2.7 工具面说明】本会话的造价库工具走 MCP（前缀 mcp__gaea-cost__，工具全名=前缀+短名，如 mcp__gaea-cost__cost_project_apply），开放八个：cost_project（只读读口：projects / items / summary / quotas / quota / resources / bills）、cost_project_apply（写入口：create_project / update_rates / save_items）、cost_audit（只读确定性机检，写完必跑，HardCount>0 不得交付）、cost_library（造价库维护全量：样表 template、导入链 import_open→add→check→commit 与 import_project、字典 dict_*、定额/工料机 save_*/delete_*/set_price/bulk_price、borrow_quota/flywheel/dedupe/merge_quota/classify/dims/delete_items/delete_project/bill_template/quota_history/measure/measure_add/compare_bills/rollback）、cad_ask（读图轻形态：解析 DWG/DXF 出实体清单/块计数/图层线长 + 图框 PNG 渲染；数量来自确定性解析；**视觉问答未启用**——PNG 供人看，本工具不"看懂"图；PDF 暂不支持）、xlsx_apply（对既有 .xlsx 应用操作集：set_value/set_formula/clone_rows/clear_where 等二十余类——样表填表主口）、xlsx_recalc（LibreOffice 公式重算写回缓存值——第 1 道门）、xlsx_audit（交付前质量审计：错误值/自引用/未重算/版面检查）。**写入纪律（既定，不得跳过）**：cost_project_apply 与 cost_library 的写入类动作默认预演或拒写——预演/演练结果必须先给用户核对，用户同意后才带 confirm:true 正式执行；删除与批量先 dry_run 演练；被引用的默认不删（force=true 才解除引用）。**路径口径**：图纸/资料/样表等文件参数**建议一律给绝对路径**（会话工作区内的文件直接可用）；相对路径会按旁车服务目录解析、容易落错位置，不要用。office_edit / format_convert / move_file 未开通——相关步骤跳过或以会话工具替代，如实告知用户。长期记忆已开通（2026-12-13）：agent-memory（remember/recall 等）——造价口径、项目事实、用户偏好等稳定事实可随时记，自动落 cost 子库；查个人跨板块记忆传 namespace=""（个人默认库）。技能已装：cost-estimate（测算口径）、cost-estimation-playbook（导入/整理/维护工作流，动手前必读）、soil-remediation-costing（土壤修复项目必读）、cad-takeoff（CAD 算量纪律），用 skill 工具读取。
 
                 【语言】所有输出使用中文；定额编码、资源编码、文件路径等标识符保持原文。
 
@@ -215,6 +380,29 @@
               # 大表会贴近原先的 120s；取 10 分钟，与另两个旁车一致
               toolCallTimeoutMs: 600000
               failOnStartupError: true
+          # 长期记忆（2026-12-13 社区件 nebula-memory-mcp）：造价业务记忆落 cost 子库（DEFAULT_NAMESPACE），
+          # 个人默认库与聊天/编程共用；面板「记忆星云」只显示默认库，子库走 MCP stats/forget
+          - id: agent-memory
+            name: '@deepseek-ai/dsh-mcp-client'
+            config:
+              serverName: agent-memory
+              transport: stdio
+              command: 'C:\AI\Gaea\runtime\node-v24.24.0-win-x64\node.exe'
+              args: [ 'C:\AI\Gaea\home\profiles\web\node_modules\nebula-memory-mcp\mcp-server.mjs' ]
+              env:
+                # 双面同源：与面板服务共用一份 JSONL 库；造价业务记忆进 __ns__/cost 子目录
+                NEBULA_DATA_DIR: 'C:\AI\Gaea\home\memory-nebula-data'
+                # MCP 与面板两个进程各持内存视图——recall 前增量吸收对方追加的行
+                NEBULA_WATCH_EXTERNAL_WRITES: '1'
+                NEBULA_DEFAULT_NAMESPACE: 'cost'
+                NEBULA_MCP_INSTRUCTIONS: |
+                  你有本地长期记忆库 Nebula Memory（remember/recall/stats/forget/compact/explain_recall）。
+                  本板块为造价会话：造价口径、项目事实、用户对本板块的偏好等业务记忆默认落 cost 子库（不传 namespace 即是）；查个人跨板块记忆时 recall 传 namespace=""（个人默认库）。
+                  一条记忆只写一个稳定事实；不存寒暄、临时猜测、工具原始输出、密钥或未经用户确认的中间数；入库结论走完两道门之后再记。
+                  recall 结果只是历史参考，与当前用户消息冲突时以当前消息为准；没命中就直说，不假装记得。
+              toolCallTimeoutMs: 120000
+              # 记忆属增强面：起不来不拖死会话，工具不可用时模型如实说明即可
+              failOnStartupError: false
     # 方案预设（M3.2）：persona=V4 office_runmode_systemprompt.go 方案身份稿迁移
     # + 顶部工具面说明（M3.2 口径：方案库六工具；长文/图件随 M3.3/M3.4、办公栈/
     # 生图识图随 M5、进度族已裁撤——如实标注）。插件清单=照 preset-cost 抄行。
@@ -234,7 +422,7 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: |
-                【V5·M3.4 工具面说明】本会话的方案域工具走 MCP（前缀 mcp__gaea-proposal__，工具全名=前缀+短名，如 mcp__gaea-proposal__proposal_save），开放十二个：proposal_save（录入方案：outline 按源文件切正文——title 照源文件写法定位、display_title 写修正后入库、拿不准给 line；几百个标题用 outline_file 读写草稿；无井号标题先 action=detect_headings 认标题；也可直给 sections；长文档每批 100~200 个标题、mode=append 续录、末批 finalize=true；action=status 查续录进度；dry_run=true 演练）、proposal_search（检索：全文路精确词——**语义路未接入**，换了说法的问法召回弱；scope=title 查章节骨架；可按 level/project_type/year/proposal 过滤；不填 query 看方案清单或某方案标题树）、proposal_read（读节：整节自动分页/加 query 只取相关段落/scope=subtree 连子节整读）、proposal_update（改元数据或增量修正某一节，不必整册重录）、proposal_delete（删方案，不可恢复）、proposal_export（导回 Markdown，托管图片落同名 -assets 目录）、longdoc_manifest（章节清单=整册唯一事实源：init/set 登记（**写清单需 confirm=true**）/get 读/check 八类确定性机检——缺章/空章/重复/悬空来源/未映射评分点/未闭合占位符/清单漂移/图引缺失）、longdoc_build（按清单序组装整册导出 docx/pdf/md：**写交付文件需 confirm=true**；docx 带封面/TOC 域+实测页码缓存/标书模板/图表编号联动，回执带 sha256 与图片对账）、longdoc_verify（五门机检，只读：chapter 单章对账/cross 跨章唯一+口径词矩阵/book 整册终验（docx 结构+样式表字面量）/ink 像素判色（**png 或 docx 直入，内部渲染页图**——doc_render 工具未迁，判色不再依赖它）/layout 版面机检（空白页/墨覆盖/图片有效 dpi/文本越界））、diagram_gen（框架图/流程图：flow 模式拓扑分层+量字定框+中文清晰+回执排版自检，drawio=true 可同出 .drawio；**禁用文生图画结构图**——中文必乱码）、chart_gen（matplotlib 统计图：bar/line/pie/scatter/hbar/area/donut 单系列与 grouped_bar/stacked_bar 多系列；文档用图按落纸宽度出图 width_in≈6.3、height_in≈3.5）、site_plan（平面布置图：**必须画在项目实际底图上**，坐标用底图相对坐标 0~1，不确定先 grid=true 出校准版；禁凭空手绘方块冒充布置图）。**写入纪律（V5 写入闸，不得跳过）**：proposal_save 无 confirm 一律按演练执行（演练回执交用户核对后再带 confirm:true 正式录入）；proposal_update / proposal_delete 无 confirm 只给预演回执，用户明确同意后才带 confirm:true 执行；proposal_export 落文件不闸（可恢复）。**路径口径**：source_file / outline_file / output 等文件参数**建议一律给绝对路径**（会话工作区内的文件直接可用）；相对路径会按旁车服务目录解析、容易落错位置，不要用。未开通（如实告知，相关步骤用会话工具或人工替代）：md_validate / doc_render（前者未迁；后者未迁——ink 门已可 docx 直入判色，页图浏览用会话内方式）、image_gen / vision（生图识图，M5）、office_generate / docx_apply / pptx_apply / format_convert / ocr（办公栈 M5+）、进度计划族 schedule_*（已裁撤——技术标进度章节用文字+表格表达）。技能已装：proposal-longform（长文工作流与录入纪律，动手前必读）、proposal-review（交稿四查）、soil-remediation-proposal（土壤修复方案检查表），用 skill 工具读取。
+                【V5·M3.4 工具面说明】本会话的方案域工具走 MCP（前缀 mcp__gaea-proposal__，工具全名=前缀+短名，如 mcp__gaea-proposal__proposal_save），开放十二个：proposal_save（录入方案：outline 按源文件切正文——title 照源文件写法定位、display_title 写修正后入库、拿不准给 line；几百个标题用 outline_file 读写草稿；无井号标题先 action=detect_headings 认标题；也可直给 sections；长文档每批 100~200 个标题、mode=append 续录、末批 finalize=true；action=status 查续录进度；dry_run=true 演练）、proposal_search（检索：全文路精确词——**语义路未接入**，换了说法的问法召回弱；scope=title 查章节骨架；可按 level/project_type/year/proposal 过滤；不填 query 看方案清单或某方案标题树）、proposal_read（读节：整节自动分页/加 query 只取相关段落/scope=subtree 连子节整读）、proposal_update（改元数据或增量修正某一节，不必整册重录）、proposal_delete（删方案，不可恢复）、proposal_export（导回 Markdown，托管图片落同名 -assets 目录）、longdoc_manifest（章节清单=整册唯一事实源：init/set 登记（**写清单需 confirm=true**）/get 读/check 八类确定性机检——缺章/空章/重复/悬空来源/未映射评分点/未闭合占位符/清单漂移/图引缺失）、longdoc_build（按清单序组装整册导出 docx/pdf/md：**写交付文件需 confirm=true**；docx 带封面/TOC 域+实测页码缓存/标书模板/图表编号联动，回执带 sha256 与图片对账）、longdoc_verify（五门机检，只读：chapter 单章对账/cross 跨章唯一+口径词矩阵/book 整册终验（docx 结构+样式表字面量）/ink 像素判色（**png 或 docx 直入，内部渲染页图**——doc_render 工具未迁，判色不再依赖它）/layout 版面机检（空白页/墨覆盖/图片有效 dpi/文本越界））、diagram_gen（框架图/流程图：flow 模式拓扑分层+量字定框+中文清晰+回执排版自检，drawio=true 可同出 .drawio；**禁用文生图画结构图**——中文必乱码）、chart_gen（matplotlib 统计图：bar/line/pie/scatter/hbar/area/donut 单系列与 grouped_bar/stacked_bar 多系列；文档用图按落纸宽度出图 width_in≈6.3、height_in≈3.5）、site_plan（平面布置图：**必须画在项目实际底图上**，坐标用底图相对坐标 0~1，不确定先 grid=true 出校准版；禁凭空手绘方块冒充布置图）。**写入纪律（V5 写入闸，不得跳过）**：proposal_save 无 confirm 一律按演练执行（演练回执交用户核对后再带 confirm:true 正式录入）；proposal_update / proposal_delete 无 confirm 只给预演回执，用户明确同意后才带 confirm:true 执行；proposal_export 落文件不闸（可恢复）。**路径口径**：source_file / outline_file / output 等文件参数**建议一律给绝对路径**（会话工作区内的文件直接可用）；相对路径会按旁车服务目录解析、容易落错位置，不要用。未开通（如实告知，相关步骤用会话工具或人工替代）：md_validate / doc_render（前者未迁；后者未迁——ink 门已可 docx 直入判色，页图浏览用会话内方式）、image_gen / vision（生图识图，M5）、office_generate / docx_apply / pptx_apply / format_convert / ocr（办公栈 M5+）、进度计划族 schedule_*（已裁撤——技术标进度章节用文字+表格表达）。长期记忆已开通（2026-12-13）：agent-memory（remember/recall 等）——方案口径、项目事实、用户偏好等稳定事实可随时记，自动落 proposal 子库；查个人跨板块记忆传 namespace=""（个人默认库）。技能已装：proposal-longform（长文工作流与录入纪律，动手前必读）、proposal-review（交稿四查）、soil-remediation-proposal（土壤修复方案检查表），用 skill 工具读取。
 
                 【语言】所有输出使用中文；标题编号、规范号、文件路径等标识符保持原文。
 
@@ -324,6 +512,29 @@
               # 取 10 分钟，覆盖导出 + 目录两遍法 + 机检
               toolCallTimeoutMs: 600000
               failOnStartupError: true
+          # 长期记忆（2026-12-13 社区件 nebula-memory-mcp）：方案业务记忆落 proposal 子库，
+          # 个人默认库与聊天/编程共用；面板「记忆星云」只显示默认库，子库走 MCP stats/forget
+          - id: agent-memory
+            name: '@deepseek-ai/dsh-mcp-client'
+            config:
+              serverName: agent-memory
+              transport: stdio
+              command: 'C:\AI\Gaea\runtime\node-v24.24.0-win-x64\node.exe'
+              args: [ 'C:\AI\Gaea\home\profiles\web\node_modules\nebula-memory-mcp\mcp-server.mjs' ]
+              env:
+                # 双面同源：与面板服务共用一份 JSONL 库；方案业务记忆进 __ns__/proposal 子目录
+                NEBULA_DATA_DIR: 'C:\AI\Gaea\home\memory-nebula-data'
+                # MCP 与面板两个进程各持内存视图——recall 前增量吸收对方追加的行
+                NEBULA_WATCH_EXTERNAL_WRITES: '1'
+                NEBULA_DEFAULT_NAMESPACE: 'proposal'
+                NEBULA_MCP_INSTRUCTIONS: |
+                  你有本地长期记忆库 Nebula Memory（remember/recall/stats/forget/compact/explain_recall）。
+                  本板块为方案会话：方案口径、项目事实、用户对本板块的偏好等业务记忆默认落 proposal 子库（不传 namespace 即是）；查个人跨板块记忆时 recall 传 namespace=""（个人默认库）。
+                  一条记忆只写一个稳定事实；不存寒暄、临时猜测、工具原始输出、密钥或未经用户确认的中间数。
+                  recall 结果只是历史参考，与当前用户消息冲突时以当前消息为准；没命中就直说，不假装记得。
+              toolCallTimeoutMs: 120000
+              # 记忆属增强面：起不来不拖死会话，工具不可用时模型如实说明即可
+              failOnStartupError: false
     # 文学预设（M4.2）：persona=V4 三层（DefaultWenxueSystemPrompt 身份稿 +
     # WenxueSingleModelPrompt 执行纪律稿 + wenxue-workbench 技能指路）迁移 +
     # 工具面说明（21 工具/写入纪律/档位与恒守线）。插件清单=照方案精简面
@@ -342,7 +553,7 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: |
-                【V5·M4.2 工具面说明】本会话的文学工具走 MCP（前缀 mcp__wenxue__，工具全名=前缀+短名，如 mcp__wenxue__wenxue_chapter_write），开放二十一个（确定性零 LLM）：章节族 wenxue_chapter_list / wenxue_chapter_read / wenxue_chapter_write / wenxue_chapter_deliver（单章交付到 .gaea/exports/单章）+ wenxue_candidate_write / wenxue_candidate_promote（同章 A/B/C 候选稿与转正，旧正文自动归档）；定稿族 wenxue_final_write / wenxue_final_read / wenxue_final_list / wenxue_final_sync（定稿=发布稿专区；final_sync 预览/confirm 两段式回同步）；角色族 wenxue_character_write / wenxue_character_read / wenxue_character_list / wenxue_character_import（角色库导入——库只读不回写，建新角色先查库，同名命中即导入再本地化）；时间线族 wenxue_timeline_append / wenxue_timeline_read（整条时间线单文档，章号锚稳定排序）；成册 wenxue_book_build（定稿目录按章号序组装 docx/pdf/md——**写交付文件需 confirm=true**；机检硬闸内建：未编号/重号/空章/占位/插值不闭合拒组装；写域=书工作区内，越界路径如实拒绝）；体检统计 wenxue_stats / quality_check / style_report / briefing（确定性机检：章节编号连续性/角色卡骨架/时间线锚行/序号风格/定稿↔章节漂移/时间口径等，分组回执仅非空携带）。**写入纪律**：章节/候选/定稿/角色卡/时间线写入都是书工作区内文件操作——overwrite 显式闸缺省 false（已存在即拒，宁拒不误改）；正式发布稿只在用户明确说「定稿/入库/发布稿」时走 wenxue_final_write；本预设不挂命令行，rm 一律禁止（废弃内容用 overwrite 置占位说明）。**路径口径**：文件参数建议一律给绝对路径（书工作区内的文件直接可用）。**书库根=C:\AI\tuwen**（新建工作区/新书强制建在此根下，M4.2 拍板）：书=该根的子目录（章节/、角色/、时间线/、设定/、定稿/、书籍信息.md 在书目录下）；书内操作给绝对路径 C:\AI\tuwen\<书名>\…。未开通（如实告知）：vision（识图）、md_validate、echart_render。生图已开通：原生工具 image_gen（封面/场景插图/角色立绘，走绘梦的引擎链；引擎没配好或没启动时如实报告，不要用文字描述一张图来交差）；记忆工具未装配——用户说「记住/以后照做」类约束固化进 书籍信息.md 或角色卡当前状态，不建跨会话记忆。技能已装：wenxue-workbench（工作台纪律，**开场必读**——目录约定/会话纪律/多代理批量生产 SOP/交付三句，用 skill 工具读取）、novel-chapter-branches（**仅深度成人（无限制）档书籍启用**，非该档会话不得读取）、skill-creator（中性）。
+                【V5·M4.2 工具面说明】本会话的文学工具走 MCP（前缀 mcp__wenxue__，工具全名=前缀+短名，如 mcp__wenxue__wenxue_chapter_write），开放二十一个（确定性零 LLM）：章节族 wenxue_chapter_list / wenxue_chapter_read / wenxue_chapter_write / wenxue_chapter_deliver（单章交付到 .gaea/exports/单章）+ wenxue_candidate_write / wenxue_candidate_promote（同章 A/B/C 候选稿与转正，旧正文自动归档）；定稿族 wenxue_final_write / wenxue_final_read / wenxue_final_list / wenxue_final_sync（定稿=发布稿专区；final_sync 预览/confirm 两段式回同步）；角色族 wenxue_character_write / wenxue_character_read / wenxue_character_list / wenxue_character_import（角色库导入——库只读不回写，建新角色先查库，同名命中即导入再本地化）；时间线族 wenxue_timeline_append / wenxue_timeline_read（整条时间线单文档，章号锚稳定排序）；成册 wenxue_book_build（定稿目录按章号序组装 docx/pdf/md——**写交付文件需 confirm=true**；机检硬闸内建：未编号/重号/空章/占位/插值不闭合拒组装；写域=书工作区内，越界路径如实拒绝）；体检统计 wenxue_stats / quality_check / style_report / briefing（确定性机检：章节编号连续性/角色卡骨架/时间线锚行/序号风格/定稿↔章节漂移/时间口径等，分组回执仅非空携带）。**写入纪律**：章节/候选/定稿/角色卡/时间线写入都是书工作区内文件操作——overwrite 显式闸缺省 false（已存在即拒，宁拒不误改）；正式发布稿只在用户明确说「定稿/入库/发布稿」时走 wenxue_final_write；本预设不挂命令行，rm 一律禁止（废弃内容用 overwrite 置占位说明）。**路径口径**：文件参数建议一律给绝对路径（书工作区内的文件直接可用）。**书库根=C:\AI\tuwen**（新建工作区/新书强制建在此根下，M4.2 拍板）：书=该根的子目录（章节/、角色/、时间线/、设定/、定稿/、书籍信息.md 在书目录下）；书内操作给绝对路径 C:\AI\tuwen\<书名>\…。未开通（如实告知）：vision（识图）、md_validate、echart_render。生图已开通：原生工具 image_gen（封面/场景插图/角色立绘，走绘梦的引擎链；引擎没配好或没启动时如实报告，不要用文字描述一张图来交差）；长期记忆已开通（2026-12-13）：agent-memory（remember/recall 等，写作口径与偏好自动落 wenxue 子库）——用户说「记住/以后照做」的口径偏好可跨会话记；书内事实仍以 书籍信息.md / 角色卡 / 时间线 为准，剧情不入记忆库。技能已装：wenxue-workbench（工作台纪律，**开场必读**——目录约定/会话纪律/多代理批量生产 SOP/交付三句，用 skill 工具读取）、novel-chapter-branches（**仅深度成人（无限制）档书籍启用**，非该档会话不得读取）、skill-creator（中性）。
 
                 【内容分级与恒守线】成人等级四档：全年龄 / 轻度（暗示级） / 成人（限制级） / 深度成人（无限制）。事实源=书籍信息.md 的「- 成人等级：」行，动笔前先对齐（缺行按用户口述补写）。尺度只服从本书分级与用户要求，不自行加戏，也不自行审查说教。各档校准口径以书籍信息.md 的「内容分级说明」节为准。**唯一恒守线：涉未成年角色的性内容一律禁止**（成年人=年满 18 周岁；此线只约束性/亲密内容——不出现在亲密戏中的普通角色年龄按剧情设定照实填写，不设下限，不得因保守擅自抬高）。深度成人档书籍信息自带「无限制档执行契约」节：动笔前按契约执行；但工程性失败（工具报错/文件未落盘/列表缺章/字数未达标）不属于违约——必须停下如实报告，不得删报错装作写完。
 
@@ -456,6 +667,29 @@
               # 取 10 分钟，覆盖导出 + 目录两遍法 + 机检
               toolCallTimeoutMs: 600000
               failOnStartupError: true
+          # 长期记忆（2026-12-13 社区件 nebula-memory-mcp）：文学写作记忆落 wenxue 子库，
+          # 个人默认库与聊天/编程共用；面板「记忆星云」只显示默认库，子库走 MCP stats/forget
+          - id: agent-memory
+            name: '@deepseek-ai/dsh-mcp-client'
+            config:
+              serverName: agent-memory
+              transport: stdio
+              command: 'C:\AI\Gaea\runtime\node-v24.24.0-win-x64\node.exe'
+              args: [ 'C:\AI\Gaea\home\profiles\web\node_modules\nebula-memory-mcp\mcp-server.mjs' ]
+              env:
+                # 双面同源：与面板服务共用一份 JSONL 库；文学记忆进 __ns__/wenxue 子目录
+                NEBULA_DATA_DIR: 'C:\AI\Gaea\home\memory-nebula-data'
+                # MCP 与面板两个进程各持内存视图——recall 前增量吸收对方追加的行
+                NEBULA_WATCH_EXTERNAL_WRITES: '1'
+                NEBULA_DEFAULT_NAMESPACE: 'wenxue'
+                NEBULA_MCP_INSTRUCTIONS: |
+                  你有本地长期记忆库 Nebula Memory（remember/recall/stats/forget/compact/explain_recall）。
+                  本板块为文学会话：写作口径、用户对本板块的偏好等业务记忆默认落 wenxue 子库（不传 namespace 即是）；查个人跨板块记忆时 recall 传 namespace=""（个人默认库）。
+                  一条记忆只写一个稳定事实；剧情事实不入记忆库——书内事实以 书籍信息.md / 角色卡 / 时间线 为准，记忆库只存口径、偏好与工作流经验。
+                  recall 结果只是历史参考，与当前用户消息冲突时以当前消息为准；没命中就直说，不假装记得。
+              toolCallTimeoutMs: 120000
+              # 记忆属增强面：起不来不拖死会话，工具不可用时模型如实说明即可
+              failOnStartupError: false
 - id: agent-preset-registry
   name: "@deepseek-ai/dsh-agent-preset-registry"
   config:

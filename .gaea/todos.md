@@ -2,6 +2,8 @@
 
 | 状态 | 任务 |
 |---|---|
+| ✅ | **M7 长期记忆接入**（2026-12-13，拍板：装社区件 + 全局五预设挂载/业务板块 namespace 子库）：dsh-nebula-memory 2.11.5（面板+引擎，bundle 四处接线+compatibility.json 版本豁免）+ nebula-memory-mcp 1.4.6（六工具）+ 两枚 pnpm patch（跨家串库防护钉 8899、namespace="" 空串出口）+ preset-standard 整表复刻行 + 三 persona 记忆口径；check-patch-yaml 扩守卫 + memory-smoke 23 项全绿（临时目录，真实库零触碰） |
+| ⏳ | 重启 3094 后真机点一遍记忆链：侧栏「记忆星云」面板（8899）、造价会话 remember 落 `__ns__/cost/`、聊天 recall 个人库命中、`home/memory-nebula.log` 出 `http://127.0.0.1:8899/ (local)`（与既有重启待办同一轮） |
 | ✅ | 工作区迁移：V5 主开发切到 `C:\AI\Gaea`；V4 固定保留 `C:\AI\wubigrok` |
 | ✅ | V5.0.1 左栏：官方工作区、板块独立集合、聊天固定工作区、会话栏与显示隔离 |
 | ✅ | 为未归属的已有工作空间补一个显式“归属板块”操作；归属模型升级为多板块共用（`workspaceId -> 板块数组`，存储 v2，兼容读取 v1） |

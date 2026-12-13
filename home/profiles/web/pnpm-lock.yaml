@@ -4,6 +4,10 @@ settings:
   autoInstallPeers: false
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  dsh-nebula-memory@2.11.5: df6e79ecce1240f6cc1b4c8fbbf37d21daebbf36c854c58e64bd3a26e0586b43
+  nebula-memory-mcp@1.4.6: ecb43aa92f28ef9401c5ae013c889a853b9cf01816524799faa71a0629e691d6
+
 importers:
 
   .:
@@ -38,6 +42,9 @@ importers:
       dsh-mobile-plugin:
         specifier: 0.5.183
         version: 0.5.183
+      dsh-nebula-memory:
+        specifier: ^2.11.5
+        version: 2.11.5(patch_hash=df6e79ecce1240f6cc1b4c8fbbf37d21daebbf36c854c58e64bd3a26e0586b43)
       dsh-ops:
         specifier: ^0.5.7
         version: 0.5.7
@@ -74,6 +81,9 @@ importers:
       gaea-wenxue:
         specifier: link:C:/AI/Gaea/plugins/gaea-wenxue
         version: link:../../../plugins/gaea-wenxue
+      nebula-memory-mcp:
+        specifier: ^1.4.6
+        version: 1.4.6(patch_hash=ecb43aa92f28ef9401c5ae013c889a853b9cf01816524799faa71a0629e691d6)
       preset-model:
         specifier: link:C:/AI/Gaea/plugins/preset-model
         version: link:../../../plugins/preset-model
@@ -1405,6 +1415,10 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  dsh-nebula-memory@2.11.5:
+    resolution: {integrity: sha512-QgR6VJmeznsr3jJXdiqXJMO+7bDGF+sK7bSeTjAUbnPs0q1L1a9sltJc6NMAWQJAy4Dr1hdN6trKYa9w++NYyA==}
+    engines: {dsh: '>=0.2.0-0 <0.3.0-0', node: '>=18'}
+
   dsh-ops@0.5.7:
     resolution: {integrity: sha512-eXt0l1FJbOfDkIFHRRZO3A83gwwcG0uSLEZ8h6607STmQp4Vu6WDoLaEZvxX0ge5AV55Lu9RkdrrufkQzR6EYw==}
     engines: {dsh: '>=0.2.2-rc.1 <0.2.3-0 || 0.2.3-alpha.2', node: ^22.19 || >=24}
@@ -1626,6 +1640,11 @@ packages:
   nanoid@5.1.11:
     resolution: {integrity: sha512-v+KEsUv2ps74PaSKv0gHTxTCgMXOIfBEbaqa6w6ISIGC7ZsvHN4N9oJ8d4cmf0n5oTzQz2SLmThbQWhjd/8eKg==}
     engines: {node: ^18 || >=20}
+    hasBin: true
+
+  nebula-memory-mcp@1.4.6:
+    resolution: {integrity: sha512-RmJ+V2JsQuxKXXukthwG+WiIot+C0qGXKaJO3BKdywa10Npfp9vatmUlJM2naSI0X/MlQXWDXyRGlChqehzCyA==}
+    engines: {node: '>=18'}
     hasBin: true
 
   numfmt@3.2.6:
@@ -3852,6 +3871,8 @@ snapshots:
   dsh-mobile-tailcat-win32-x64@1.1.12:
     optional: true
 
+  dsh-nebula-memory@2.11.5(patch_hash=df6e79ecce1240f6cc1b4c8fbbf37d21daebbf36c854c58e64bd3a26e0586b43): {}
+
   dsh-ops@0.5.7: {}
 
   dsh-video-preview@0.1.5: {}
@@ -4120,6 +4141,8 @@ snapshots:
   n-gram@2.0.2: {}
 
   nanoid@5.1.11: {}
+
+  nebula-memory-mcp@1.4.6(patch_hash=ecb43aa92f28ef9401c5ae013c889a853b9cf01816524799faa71a0629e691d6): {}
 
   numfmt@3.2.6: {}
 

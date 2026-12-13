@@ -184,4 +184,72 @@ for (const needle of ['生图已开通：原生工具 image_gen', '带「第N章
   }
 }
 
+// ── 长期记忆（2026-12-13 社区件 dsh-nebula-memory + nebula-memory-mcp）──
+// 五预设都挂 agent-memory MCP 行：双面同源（与面板服务同一数据目录）+
+// WATCH_EXTERNAL_WRITES；业务三预设 DEFAULT_NAMESPACE 子库，chat/standard 个人默认库；
+// failOnStartupError 必须 false（记忆属增强面，起不来不拖死会话）。
+const chatPresetRow = doc.find((e) => e.id === 'preset-chat')
+const stdPresetRow = doc.find((e) => e.id === 'preset-standard')
+for (const [label, plugins, ns] of [
+  ['chat', chatPresetRow?.config?.plugins, ''],
+  ['standard', stdPresetRow?.config?.plugins, ''],
+  ['cost', costPreset.config.plugins, 'cost'],
+  ['proposal', propPreset.config.plugins, 'proposal'],
+  ['wenxue', wxPreset.config.plugins, 'wenxue'],
+]) {
+  const row = (plugins || []).find((p) => p.id === 'agent-memory')
+  if (!row || row.config?.serverName !== 'agent-memory' || row.config?.transport !== 'stdio') {
+    console.error('FAIL: preset-' + label + ' missing agent-memory MCP row')
+    process.exit(1)
+  }
+  const env = row.config?.env || {}
+  if (env.NEBULA_DATA_DIR !== 'C:\\AI\\Gaea\\home\\memory-nebula-data' || env.NEBULA_WATCH_EXTERNAL_WRITES !== '1') {
+    console.error('FAIL: preset-' + label + ' agent-memory env malformed (DATA_DIR 双面同源 / WATCH_EXTERNAL_WRITES)')
+    process.exit(1)
+  }
+  if ((env.NEBULA_DEFAULT_NAMESPACE || '') !== ns) {
+    console.error('FAIL: preset-' + label + ' DEFAULT_NAMESPACE must be "' + ns + '"')
+    process.exit(1)
+  }
+  if (row.config?.failOnStartupError !== false) {
+    console.error('FAIL: preset-' + label + ' agent-memory must failOnStartupError:false (增强面不拖死会话)')
+    process.exit(1)
+  }
+  if (!String(row.config?.command).endsWith('node.exe') || !String(row.config?.args?.[0] || '').includes('nebula-memory-mcp')) {
+    console.error('FAIL: preset-' + label + ' agent-memory command malformed (runtime node + nebula-memory-mcp)')
+    process.exit(1)
+  }
+}
+console.log('agent-memory rows: 5 presets wired (cost/proposal/wenxue namespaces + chat/standard default)')
+// business personas 必须带记忆口径（工具面随开通状态走）
+for (const [label, persona] of [['cost', costPersona], ['proposal', propPersona], ['wenxue', wxPersona]]) {
+  for (const needle of ['长期记忆已开通', 'agent-memory']) {
+    if (!persona?.config?.prefix?.includes(needle)) {
+      console.error('FAIL: ' + label + ' persona missing memory note: ' + needle)
+      process.exit(1)
+    }
+  }
+}
+// wenxue persona 不得再写「记忆工具未装配」（记忆已接线）
+if ((wxPersona?.config?.prefix || '').includes('记忆工具未装配')) {
+  console.error('FAIL: wenxue persona still says 记忆工具未装配 (memory now wired)')
+  process.exit(1)
+}
+// standard 预设=官方清单整表复刻的最小锚（delegation 组在）——防漂移断言，DSH 升级时复核
+if (!stdPresetRow?.config?.plugins?.some((p) => p.id === 'delegation')) {
+  console.error('FAIL: preset-standard must mirror official plugin list (delegation group present)')
+  process.exit(1)
+}
+// profile 四处接线：bundle 清单 + 两个依赖 + 版本豁免（engines.dsh >=0.2 <0.3 vs 宿主 0.3.0-alpha.1，peer API 已核对）
+const profilePkg = JSON.parse(fs.readFileSync('C:/AI/Gaea/home/profiles/web/package.json', 'utf8'))
+if (!profilePkg.dsh?.profile?.bundles?.includes('dsh-nebula-memory') || !profilePkg.dependencies?.['dsh-nebula-memory'] || !profilePkg.dependencies?.['nebula-memory-mcp']) {
+  console.error('FAIL: profile package.json must carry dsh-nebula-memory bundle + both memory deps')
+  process.exit(1)
+}
+const compat = JSON.parse(fs.readFileSync('C:/AI/Gaea/home/profiles/web/compatibility.json', 'utf8'))
+if (!(compat['dsh-nebula-memory@2.11.5'] || []).includes('0.3.0-alpha.1')) {
+  console.error('FAIL: compatibility.json missing dsh-nebula-memory@2.11.5 exemption')
+  process.exit(1)
+}
+
 console.log('patch check OK')

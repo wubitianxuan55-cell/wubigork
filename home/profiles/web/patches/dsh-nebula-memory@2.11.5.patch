@@ -1,0 +1,32 @@
+diff --git a/client.js b/client.js
+index 94a651695021773e3e2940cda1206e51900fdf1c..9a7b492b47e64f0a846abafd07fc8a025849a047 100644
+--- a/client.js
++++ b/client.js
+@@ -15,7 +15,10 @@ window.__ModuleLoader__.load({
+     const { useEffect, useState } = react;
+ 
+     const KEY = 'memory-nebula';
+-    const PORTS = Array.from({ length: 23 }, (_, i) => 8898 + i);
++    // Gaea V5 本地修订：本家面板服务钉在 8899（memory-nebula.json），探测时先探
++    // 8899 再回退默认段——本机多个 DSH 家（编程栈 8930、全局家 8898）并存时，
++    // 原版「端口段首个健康者通吃」会把别家的库显示成本地面板。
++    const PORTS = [8899, ...Array.from({ length: 23 }, (_, i) => 8898 + i)];
+     const LABEL = '记忆星云';
+ 
+     function Mark(props) {
+diff --git a/index.js b/index.js
+index 26b0f74a65cecdb64710e62bf2762e0d57f1deaa..f0172d84649027dc2ebfea364edca2a28cc76741 100644
+--- a/index.js
++++ b/index.js
+@@ -388,7 +388,10 @@ export function apply(ctx) {
+     let lastSpawnAt = 0
+ 
+     const ensure = async () => {
+-      for (const port of ports) {
++      // Gaea V5 本地修订：只认配置端口（ports[0]，本家 memory-nebula.json 钉 8899）。
++      // 原版会顺着端口段往 8898 等口探——本机多个 DSH 家并存时会把别家的
++      // nebula 服务当成自己的复用（不 spawn、面板指向别家库），跨家串库。
++      for (const port of ports.slice(0, 1)) {
+         if (await probe(port)) { activePort = port; return }
+         if (cancelled) return
+       }

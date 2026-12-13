@@ -25,6 +25,10 @@
 !/home/profiles/web/cordis.patch.yml
 !/home/profiles/web/pnpm-workspace.yaml
 !/home/profiles/web/pnpm-lock.yaml
+# 记忆插件（2026-12-13）：pnpm 补丁文件重装必需（缺失=install 报错），豁免表
+# 缺失=profile 启动拒绝加载 dsh-nebula-memory——两者属「安装清单/补丁」白名单
+!/home/profiles/web/compatibility.json
+!/home/profiles/web/patches/
 
 # Local/plugin build debris.
 /plugins/*/node_modules/

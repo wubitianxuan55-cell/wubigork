@@ -1,4 +1,43 @@
 
+## 2026-12-13 M7 长期记忆接入（社区件 dsh-nebula-memory + nebula-memory-mcp）
+
+用户需求：开始 V5 记忆插件开发。拍板两问：①形态=装社区件（规划点名的 dsh-nebula-memory）；
+②挂载=全局五预设 + 板块 namespace（聊天/编程个人默认库，造价/方案/文学业务记忆落各自子库）。
+设计记录 **docs/gaea-v5-memory-2026-12-13.md**（含 V4 蒸馏报告回指）。
+
+### 做了什么
+
+- **装包**：`dsh-nebula-memory@2.11.5`（面板+JSONL 四臂引擎，bundle 清单+依赖四处接线）+
+  `nebula-memory-mcp@1.4.6`（stdio 六工具：remember/recall/explain_recall/stats/forget/compact）。
+- **版本豁免**：插件声明 `engines.dsh >=0.2.0 <0.3.0` vs 宿主 0.3.0-alpha.1——compatibility.json
+  显式豁免（xai-oauth 同款）；豁免前 peer API 逐一核对在位（__ModuleLoader__/slots main/
+  sidebar.panellist/ctx.effect/bundle patch）。
+- **五预设各挂 agent-memory MCP 行**：业务三预设带 `NEBULA_DEFAULT_NAMESPACE` 子库 + 板块
+  instructions；chat/standard 走个人默认库；`failOnStartupError:false`（增强面不拖死会话）。
+  **preset-standard 新增 override 行**（官方清单逐行复刻+尾部记忆行，整表替换语义、升级复核纪律）。
+- **三 persona 记忆口径**：cost/proposal 各加一句；**文学 persona 原「记忆工具未装配」口径替换
+  为已开通**（剧情不入记忆库，书内事实仍以书籍信息.md/角色卡/时间线为准）。
+- **跨家串库防护**（pnpm patch dsh-nebula-memory）：本机多 DSH 家并存（编程栈 8930/全局家 8898），
+  原版「端口段首个健康者通吃」会把别家库当自己的——修订 client 先探 8899、host ensure 只认配置口；
+  `home/memory-nebula.json`（不入库）钉 `port:8899 + dataDir=V5 家`。
+- **空串出口**（pnpm patch nebula-memory-mcp）：上游把 `namespace:""` 归一后落回 env 默认子库，
+  业务会话个人库不可达（实测撞上）——修订显式空串=强制根默认库；persona/instructions 口径因此成立。
+- **.gitignore 白名单**：`patches/` 与 `compatibility.json`（补丁缺失=重装报错、豁免缺失=启动拒载）。
+
+### 验证（临时目录+临时口，真实库零触碰）
+
+- `check-patch-yaml.mjs` 扩守卫（五预设行形状/namespace 逐预设/豁免表/四处接线/persona 口径）全过。
+- `scripts/memory-smoke.mjs`（新）**23 项全绿**：补丁在位 + MCP stdio 真进程（六工具/子库落盘
+  `__ns__/cost`/隔离/空串写读个人库闭环）+ 面板 healthz + 第二实例首口复用幂等。
+
+### 生效口径与边界
+
+- **要重启 3094**（新 bundle，热重载不覆盖）：重启后点一遍——侧栏「记忆星云」面板（8899）、
+  造价会话 remember 落 `__ns__/cost/`、聊天 recall 个人库、`home/memory-nebula.log` 出
+  `http://127.0.0.1:8899/ (local)`。
+- 面板只显示根默认库（无 namespace UI），业务子库走 MCP stats/forget；纯本地模式不自动积累
+  （模型按纪律主动记）；工具约 1k tokens/会话；上游升级时两枚 patch 与豁免表要跟着重做。
+
 ## 2026-12-13 M6 文学插图 + 造价/方案产物（含会话右栏）
 
 用户需求：补充文学插图的功能、造价与方案的产物功能，包括右侧面板。测试一律走
