@@ -1,4 +1,26 @@
 
+## 2026-12-13 M5 收尾：绘梦真面板首迁（纯宿主：生成工作台+本机图库）
+
+- **拍板**（会话开工两问）：方向=绘梦面板（M5 收尾项，其余候选 llama/strata 托管、能力消费方接线、文学隐私保护）；形态=纯宿主插件（模型中心同构，无旁车 exe）。
+- **宿主半边三模块**（plugins/gaea-dream/lib/）：gallery.js（图库存储：images/ 落盘+gallery.json 原子写 tmp+rename+字节头判型 png/jpg/webp/gif+pathOf 越界防护）；gen.js（OpenAI 兼容 POST /images/generations——portraitgen 同请求形状 model/prompt/negative/n/size/response_format=b64_json；url 回退代拉转字节；64MB 读上限、10min 超时、error.message 分诊）；binding.js（模型中心消费端：读共享 storages/gaea-modelcenter/{config.json,engines.json}，未绑定兜底首个启用带生图档引擎→再退 herdsman/zimage-turbo 种子（portraitgen 同默认）；Key 兜底链 GAEA_MC_KEY_*（ctx.credentials）→XAI_OAUTH_TOKEN 订阅→xai-oauth.json→GAEA_DREAM_API_KEY env，永不回明文）。
+- **宿主双通道**（lib/index.js）：POST /api/gaea-dream {endpoint,payload} RPC（getBinding/generate/listGallery/deleteAsset，skill-mcp-center 同款 connection.fetch.register）+ GET ?asset=<id> 图片字节流（plugin-manager serveDetailFile 同款 GET+searchParams；no-store 删除即失效；404 不回路径细节）。同一路径 methods:['POST','GET'] 分流。
+- **面板两页签**（client/index.tsx 重写，真实 JSX）：生成（绑定行引擎 Tag+模型下拉（目录生图档+手输）+提示词 textarea/负向词/画幅六档/数量 1-4+生成中计时钮+结果舞台）；图库（网格 minmax(180px,1fr)+灯箱（大图+提示词/参数/耗时元数据+下载/复用参数/删除+左右导航 Esc 关））；草稿 localStorage 持久化；结果卡与图库卡共用复用/下载/删除。
+- **边界（声明）**：文生图单模式；ComfyUI 专属链（WS 任务进度/LoRA/工作流/启停预热）不迁——V5 本地引擎走 herdsman OpenAI 兼容口，进程托管在模型中心；图生图/文生视频/抠图/扩图/识图试用/导演/记忆席位不入首增量（能力消费方接线域后续）；会话侧 image_gen 工具不在面板域。
+- **实机（3094 重启轮换）**：模块冒烟 17 项全绿（临时目录，假 OpenAI 兼容服务器验请求形状/b64/dataURL 双形态/401 分诊/越界拒）；curl 链 getBinding 回 source=capability（用户此前绑的 herdsman/zimage-turbo 原样读到）；真出图 2 张（34.8s/43.9s，2MB PNG 768×1152/1024×1024）；UTF-8 端到端无损（首轮乱码定性=git-bash curl 客户端 GBK 发送所致，--data-binary 复测 prompt/negative 逐字相等）；GET 资产 200 全字节+删后 404；deleteAsset 文件+索引双删盘上零残留。
+- **浏览器全流程**（内置浏览器）：面板骨架/绑定行/空提示词置灰全渲染；UI 生成真出图 33.3s（雪山日出雄鹰横版）；图库自动入库 1/1；灯箱元数据（zimage-turbo · 1152x768 · herdsman · 33.3s）正确；复用参数回填提示词+画幅并切回生成页；图库删除→0/0 空态。截图留证。DSH 覆盖层吞 locator 点击老现象两遇（复用参数/图库删除），坐标路径全通（进度册在案非缺陷）。
+- **提交**：6d9a735（并行会话文学批次收并：阅读页主题令牌化+页宽 px+dsh-mobile-plugin 0.5.183+build.mjs 注释+文档）→ 881ce1e（本功能）。并行会话同窗施工模型中心 UI 优化（其条目已自记）。
+
+## 2026-12-13 模型中心 UI 第一轮优化
+
+- **范围**：只改 `plugins/gaea-modelcenter/client/index.tsx` 浏览器面板；RPC、绑定写链、Key 托管、能力包和引擎注册表零改动。
+- **骨架**：主画布 860→1240px；顶部新身份区 + 引擎在线/模型/能力三项概览；页签工具栏吸顶并显示用途、同步状态与刷新。
+- **绑定页**：全局默认模型收为兜底条；五个板块双列路由卡；卡片集中显示生效值、推理档、脏状态和保存动作。
+- **能力页**：七路能力双列卡，模型目录按 kind 双列展示；已绑定数量提升到页首。
+- **引擎页**：十类引擎双列连接卡，统一在线/失败/未探测徽标；自定义引擎与 WHIRL/本地探活保持全宽。
+- **状态**：首次加载骨架屏、页签同步态、错误 `role=alert` + 重试；所有色值走 DSH 语义令牌，保留 reduced-motion。
+- **实测**：真实数据 10 引擎/2 在线/14 模型/1/7 能力；1491px 窗口主画布 1240px，绑定卡双列 593.5px，五卡同屏；能力页 7 卡与目录同屏；引擎页 10 卡双列，页面按预期纵向滚动。
+- **验证**：`gaea-modelcenter` Bundle 构建、`node --check`、`check-patch-yaml.mjs` 通过。详细记录见 `docs/gaea-v5-modelcenter-ui-2026-12-13.md`。
+
 ## 2026-12-13 M5 会话收官（模型中心全量：绑定/路由/订阅/本地引擎托管）
 
 ### 提交链（本会话）
