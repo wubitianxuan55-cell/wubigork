@@ -1,4 +1,15 @@
 
+## 2026-12-13 修：模型中心能力绑定丢引擎 + xAI 测试链两根因（用户报修）
+
+- **报修**：「模型中心没有与模型插件和 XAI 插件联动，特别是引擎管理；模型一览里无法进行功能绑定」。实机复现（内置浏览器逐步点）定位四因，全部修复（a9233ab）。
+- **① 能力绑定丢引擎（P0，M5 起带病）**：CapabilitiesTab 模型下拉 onChange `setDraft({ model })` 整体替换草稿丢掉 engine——保存后 config.json 只剩 model 无 engine（vision/tts 两孤儿行实证），面板回读 engine 空 → 恒显「未绑定」。修：补丁式 `setDraft(prev=>({...prev,...patch}))` + 保存钮未选齐置灰 + catch 错误显示 + 成功回执。
+- **② 能力模型过滤短路**：旧码 `(m.kind||'llm')===cap.kind || cap.kind==='llm'` 把对话类能力过滤整体短路（识图下拉混入 TTS/生图/向量全部模型）。修：纯按 kind 匹配 + 下拉标注「目录 N 个中 M 个匹配」。
+- **③ xAI 测试连接恒 400（真根因，深挖两层）**：表层=凭据缝注入值滞留（08:27 巡检续期只写文件）→ resolveXaiCredential 改**文件优先**（xai-oauth.json credential.access 永远最新；注意键名是 `access` 不是 access_token）；深层=**testEngine 把异步 apiKeyFor(id) 的 Promise 本体当 key 传下去**——请求头「Bearer [object Promise]」，api.x.ai 对畸形/过期 token 统一 400（garbage/JWT-like 实测均 400 非 401；herdsman 忽略鉴权头故从未暴露）。修：testEngine 先 `await apiKeyFor(id)`。绘梦 binding.js 同口径修正。
+- **④ 联动补齐**：引擎卡新增「对话路由」行——ctx.llm.listProviders（板块绑定下拉同源）映射同 id/`<id>-account`（deepseek-account 账号免 Key/xai 订阅/herdsman/whirl）；DeepSeek 卡 401=直连 Key 缺失，账号路由在线不误读。
+- **数据修复**：config.json 孤儿行清理归零（vision/tts）。
+- **实机回归（3094 三轮重启）**：xAI 测试连接连通 13 模型 564ms（grok 全系+imagine+tts 进目录，总览 14→27 模型、3/10 引擎在线）；UI 绑识图全链 engine+model 双字段落盘（2/7 真实计数）；联动行三卡渲染；过滤 12 中 5；保存置灰校验生效。api.x.ai 对无头 401/畸形 400 的分诊口径入册。
+- 教训：异步取 Key 的回调签名（apiKeyFor 返回 Promise）被旧消费方当同步值用——**加 await 于消费端一次收口**；「引擎在线但测试失败」先分真失败 vs 状态滞留（engines.json lastChecked 是本地时间戳）。
+
 ## 2026-12-13 M5 收尾：绘梦真面板首迁（纯宿主：生成工作台+本机图库）
 
 - **拍板**（会话开工两问）：方向=绘梦面板（M5 收尾项，其余候选 llama/strata 托管、能力消费方接线、文学隐私保护）；形态=纯宿主插件（模型中心同构，无旁车 exe）。

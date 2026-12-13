@@ -32,6 +32,7 @@
 | ✅ | **M4 文学板块全部落地**（拍板：新建工作区强制 C:\AI\tuwen、书=独立工作空间、角色库双层单向、档位闸沿用）：M4.1 第三 exe+21 工具+角色库只读瘦客户端与迁移（30 角色/15 关联/1 立绘对数平）；M4.2 preset-wenxue（persona 三层+恒守线+无命令行）+板块=预设+绑模型+双技能+书库根锚与 21 schema 可选 book 参数；M4.3 真面板五页签（书架/角色库/设定/阅读/日志，/gaea/wapi）+「文学库」标签按预设门卫+新建书链（浮层→骨架→注册）+书绑定当前工作区（默认跟随+下拉可选+书架点选） |
 | ✅ | **M5 模型中心真面板**（拍板：纯宿主形态无旁车、引擎域 V4 全量预置十类、Key 走 ctx.credentials）：板块绑定五板块（loader.update 热生效+home 层覆盖块持久化）/能力包七路绑定（config.json，portraitgen 已消费）/引擎管理九卡+自定义+本地探活；GLM 静态目录随包迁入；浏览器三页签+重启持久化实机全过。绘梦面板未动（下一增量） |
 | ✅ | **模型中心 UI 第一轮优化**：1240 宽工作台、三项概览、吸顶页签；板块/能力/引擎改双列卡片；加载/错误/同步状态补齐；数据面与写链零改动 |
+| ✅ | **修：能力绑定丢引擎 + xAI 测试链两根因（用户报修「无法功能绑定/引擎管理不联动」）**——CapabilitiesTab 草稿整体替换丢 engine（孤儿行实证）改补丁式+校验+错误显示；能力过滤 `|| cap.kind==='llm'` 短路修掉；testEngine 把异步 apiKeyFor 的 Promise 当 key（Bearer [object Promise]→api.x.ai 400）先 await 收口；xai 订阅 token 改文件优先（缝注入值滞留）；引擎卡加「对话路由」联动行（deepseek-account 免 Key/xai 订阅/herdsman/whirl 同源显示）；孤儿绑定行清理；实机 xAI 连通 13 模型+UI 绑 vision 双字段落盘 2/7 |
 | ✅ | **M5 收尾：绘梦真面板首迁**（拍板：纯宿主插件，模型中心同构无旁车）：宿主 lib 三模块（gallery 图库存储/gen.js OpenAI 兼容生成链 portraitgen 同形状/binding 模型中心消费端+Key 兜底链）；POST RPC+GET 资产字节流双通道；面板两页签（生成工作台+图库灯箱）；实机 curl 真出图 2 张 UTF-8 无损+UI 全流程（生成 33.3s→图库→灯箱→复用参数→删除空态）+模块冒烟 17 项；边界=文生图单模式（图生图/视频/抠图/扩图/识图/导演 随能力消费方增量） |
 | ✅ | **M5 增补：xAI 订阅接入**——装 dsh-xai-oauth 社区插件（设备码 OAuth+自动续期+XAI_OAUTH_TOKEN 凭据注入+pi-ai xai 路由），模型中心收编为消费端（兜底链+状态行+grok-tts 伪模型）；登录入口=原生设置→模型提供方→xAI
 | ⏳ | 模型中心增量：识图/检索等能力消费方接线（docmd OCR、proposal embedding/rerank）；GLM 目录远程热更新；GLM 标准付费端点行
