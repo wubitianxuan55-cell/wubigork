@@ -109,7 +109,7 @@ export const ARTIFACTS_CSS = `
   --gar-muted: var(--dsw-alias-label-tertiary);
   --gar-accent: var(--dsw-alias-state-business-primary);
   --gar-accent-soft: color-mix(in srgb, var(--gar-accent) 10%, transparent);
-  --gar-warn: var(--dsw-alias-state-warning-primary, #b26413);
+  --gar-warn: var(--dsw-alias-state-warn-primary);
   position: relative;
   display: flex;
   flex-direction: column;

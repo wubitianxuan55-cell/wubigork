@@ -125,11 +125,11 @@ const BLOOM_FALLBACK_CSS = `
   padding: 0 10px;
   border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #f4f6f8) 88%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, transparent);
   box-shadow:
-    inset 0 0 0 .5px var(--dsw-alias-border-l2, rgb(0 0 0 / 12%)),
-    0 7px 22px color-mix(in srgb, var(--dsw-alias-label-primary, #111) 8%, transparent);
-  color: var(--dsw-alias-label-secondary, #5d646e);
+    inset 0 0 0 .5px var(--dsw-alias-border-l2),
+    0 7px 22px color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+  color: var(--dsw-alias-label-secondary);
   font-family: var(--dsw-font-family, "PingFang SC", "Microsoft YaHei UI", sans-serif);
   font-size: 12px;
   font-weight: 520;
@@ -141,16 +141,16 @@ const BLOOM_FALLBACK_CSS = `
   transition: color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 .gbf-bloom-trigger:hover {
-  color: var(--dsw-alias-label-primary, #111);
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #f4f6f8) 96%, transparent);
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 96%, transparent);
   box-shadow:
-    inset 0 0 0 .5px color-mix(in srgb, var(--dsw-alias-state-business-primary, #2c7771) 32%, var(--dsw-alias-border-l2, rgb(0 0 0 / 12%))),
-    0 9px 26px color-mix(in srgb, var(--dsw-alias-label-primary, #111) 11%, transparent);
+    inset 0 0 0 .5px color-mix(in srgb, var(--dsw-alias-state-business-primary) 32%, var(--dsw-alias-border-l2)),
+    0 9px 26px color-mix(in srgb, var(--dsw-alias-label-primary) 11%, transparent);
   transform: translateY(-1px);
 }
 .gbf-bloom-trigger:active { transform: translateY(0) scale(.98); }
 .gbf-bloom-trigger:focus-visible {
-  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, #2c7771));
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
 .gbf-bloom-mark {
@@ -159,8 +159,8 @@ const BLOOM_FALLBACK_CSS = `
   display: grid;
   place-items: center;
   border-radius: 50%;
-  color: var(--dsw-alias-state-business-primary, #2c7771);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, #2c7771) 11%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 11%, transparent);
 }
 @media (max-width: 640px) {
   .gbf-bloom-trigger { right: 12px; }

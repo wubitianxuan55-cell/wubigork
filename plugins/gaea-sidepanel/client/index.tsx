@@ -129,7 +129,7 @@ async function findNebulaServer(): Promise<number> {
 
 const NEBULA_SHELL = {
   position: 'relative', width: '100%', height: '100%',
-  minHeight: 'calc(100vh - 132px)', background: '#05070c', overflow: 'hidden',
+  minHeight: 'calc(100vh - 132px)', background: 'var(--dsw-alias-bg-base)', overflow: 'hidden',
 } as const
 
 function MemoryNebulaTab() {
@@ -157,7 +157,7 @@ function MemoryNebulaTab() {
           src={`http://127.0.0.1:${port}/?rev=${rev}`}
           title="Memory Nebula"
           allow="clipboard-read; clipboard-write"
-          style={{ display: 'block', width: '100%', height: '100%', minHeight: 'calc(100vh - 132px)', border: '0', background: '#05070c', colorScheme: 'dark' }}
+          style={{ display: 'block', width: '100%', height: '100%', minHeight: 'calc(100vh - 132px)', border: '0', background: 'var(--dsw-alias-bg-base)', colorScheme: 'light dark' }}
         />
       </div>
     )
@@ -166,7 +166,7 @@ function MemoryNebulaTab() {
     ? '记忆星云引擎没有连上（127.0.0.1:8899 无响应）。重启 V5 后再试；排查看 home/memory-nebula.log。'
     : '正在连接记忆星云…'
   return (
-    <div style={{ ...NEBULA_SHELL, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b7c4d8', fontFamily: 'system-ui, sans-serif', fontSize: 13, letterSpacing: '.08em' }}>
+    <div style={{ ...NEBULA_SHELL, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--dsw-alias-label-secondary)', fontFamily: 'system-ui, sans-serif', fontSize: 13, letterSpacing: '.08em' }}>
       {tip}
     </div>
   )

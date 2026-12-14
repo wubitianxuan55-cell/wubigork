@@ -328,8 +328,8 @@ const ROOT_CSS = `
   --gcl-muted: var(--dsw-alias-label-tertiary);
   --gcl-secondary: var(--dsw-alias-label-secondary);
   --gcl-text: var(--dsw-alias-label-primary);
-  --gcl-danger: var(--dsw-alias-state-danger-primary, #d44b42);
-  --gcl-warn: var(--dsw-alias-state-warning-primary, #b26413);
+  --gcl-danger: var(--dsw-alias-state-error-primary);
+  --gcl-warn: var(--dsw-alias-state-warn-primary);
   --gcl-info: var(--dsw-alias-state-business-primary);
   --gcl-ok: var(--dsw-alias-state-success-primary);
   --gcl-tint-cool: color-mix(in srgb, var(--gcl-info) 7%, var(--dsw-alias-bg-base));
@@ -909,7 +909,7 @@ const ROOT_CSS = `
   border: .5px solid var(--gcl-line-strong);
   border-radius: 10px;
   background: color-mix(in srgb, var(--gcl-panel-2) 88%, var(--dsw-alias-bg-base));
-  box-shadow: 0 16px 40px color-mix(in srgb, #000 18%, transparent);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--dsw-alias-tooltip-bg) 18%, transparent);
 }
 .gcl-filter-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; color: var(--gcl-text); font-size: 11.5px; font-weight: 650; }
 .gcl-filter-head .gcl-icon-button { margin-left: auto; }

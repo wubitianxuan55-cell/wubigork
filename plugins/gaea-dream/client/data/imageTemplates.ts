@@ -20,30 +20,28 @@ export interface CustomTemplate extends Template {
   id: string
 }
 
-/** 分类元数据（主题色用于分类辨识，非 emoji） */
+/** 分类元数据 */
 export interface TemplateCategory {
   id: string
-  label: string
-  color: string
-  /** 分类图标（可选，herdsman 分类自带 emoji） */
+  label: string  /** 分类图标（可选，herdsman 分类自带 emoji） */
   icon?: string
 }
 
 export const CUSTOM_CATEGORY_ID = 'custom'
 /** 「全部模板」虚拟分类（模板库入口，浏览/搜索全量） */
 export const ALL_CATEGORY_ID = 'all'
-export const ALL_CATEGORY: TemplateCategory = { id: ALL_CATEGORY_ID, label: '全部模板', color: '#94a3b8' }
+export const ALL_CATEGORY: TemplateCategory = { id: ALL_CATEGORY_ID, label: '全部模板' }
 
-// ─── 分类：7 大类，各配主题色 ───
+// ─── 分类：7 大类 ───
 
 export const CORE_CATEGORIES: TemplateCategory[] = [
-  { id: 'enhance', label: '通用增强', color: '#2dd4bf' },
-  { id: 'style', label: '艺术风格', color: '#a78bfa' },
-  { id: 'photo', label: '摄影风格', color: '#60a5fa' },
-  { id: 'creation', label: '创作题材', color: '#fb923c' },
-  { id: 'compose', label: '构图视角', color: '#22d3ee' },
-  { id: 'light', label: '光影氛围', color: '#fbbf24' },
-  { id: 'scene', label: '应用场景', color: '#f472b6' },
+  { id: 'enhance', label: '通用增强' },
+  { id: 'style', label: '艺术风格' },
+  { id: 'photo', label: '摄影风格' },
+  { id: 'creation', label: '创作题材' },
+  { id: 'compose', label: '构图视角' },
+  { id: 'light', label: '光影氛围' },
+  { id: 'scene', label: '应用场景' },
 ]
 
 export function getCategory(id: string): TemplateCategory | undefined {

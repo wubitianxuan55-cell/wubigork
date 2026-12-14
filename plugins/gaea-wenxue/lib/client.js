@@ -93,7 +93,7 @@ var ILLUSTRATION_CSS = `
   --gil-muted: var(--dsw-alias-label-tertiary);
   --gil-accent: var(--dsw-alias-state-business-primary);
   --gil-accent-soft: color-mix(in srgb, var(--gil-accent) 10%, transparent);
-  --gil-warn: var(--dsw-alias-state-warning-primary, #b26413);
+  --gil-warn: var(--dsw-alias-state-warn-primary);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -138,7 +138,7 @@ var ILLUSTRATION_CSS = `
 .gil-empty strong { font-size: 14px; color: var(--gil-text); }
 .gil-empty p { margin: 0; font-size: 12px; max-width: 420px; }
 .gil-overlay { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 14px; background: color-mix(in srgb, var(--dsw-alias-bg-base) 55%, transparent); }
-.gil-sheet { width: min(440px, 100%); max-height: 100%; overflow: auto; border: 1px solid var(--gil-line-strong); border-radius: 14px; background: var(--gil-panel); box-shadow: 0 18px 48px rgba(0,0,0,.28); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+.gil-sheet { width: min(440px, 100%); max-height: 100%; overflow: auto; border: 1px solid var(--gil-line-strong); border-radius: 14px; background: var(--gil-panel); box-shadow: var(--dsw-elevation-prominent); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
 .gil-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .gil-sheet-head strong { font-size: 14px; }
 .gil-sheet label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--gil-secondary); }
@@ -608,8 +608,8 @@ var ROOT_CSS = `
   --wxl-secondary: var(--dsw-alias-label-secondary);
   --wxl-muted: var(--dsw-alias-label-tertiary);
   --wxl-ok: var(--dsw-alias-state-success-primary);
-  --wxl-warn: var(--dsw-alias-state-warning-primary, #b26413);
-  --wxl-danger: var(--dsw-alias-state-danger-primary, #d44b42);
+  --wxl-warn: var(--dsw-alias-state-warn-primary);
+  --wxl-danger: var(--dsw-alias-state-error-primary);
   --wxl-cool: color-mix(in srgb, var(--wxl-accent) 7%, var(--dsw-alias-bg-base));
   --wxl-mint: color-mix(in srgb, var(--wxl-ok) 6%, var(--dsw-alias-bg-base));
   --wxl-warm: color-mix(in srgb, var(--wxl-warn) 6%, var(--dsw-alias-bg-base));
@@ -754,7 +754,7 @@ var ROOT_CSS = `
     linear-gradient(135deg, var(--wxl-cool), var(--wxl-card));
 }
 .wxl-cover {
-  --wxl-cover-h: 208;
+  --wxl-cover-tone: var(--dsw-alias-state-business-primary);
   position: relative;
   width: 138px;
   height: 196px;
@@ -764,22 +764,22 @@ var ROOT_CSS = `
   flex: none;
   overflow: hidden;
   padding: 15px 13px 13px 17px;
-  border: 1px solid hsl(var(--wxl-cover-h) 25% 72% / .55);
+  border: 1px solid color-mix(in srgb, var(--wxl-cover-tone) 32%, var(--wxl-line));
   border-radius: 5px 9px 9px 5px;
   background:
-    linear-gradient(90deg, hsl(var(--wxl-cover-h) 28% 27% / .36) 0 8px, transparent 8px),
-    linear-gradient(150deg, hsl(var(--wxl-cover-h) 30% 89%), hsl(var(--wxl-cover-h) 25% 76%));
-  box-shadow: 0 12px 30px hsl(var(--wxl-cover-h) 30% 18% / .16), inset 3px 0 0 hsl(var(--wxl-cover-h) 35% 36% / .18);
-  color: hsl(var(--wxl-cover-h) 34% 20%);
+    linear-gradient(90deg, color-mix(in srgb, var(--wxl-cover-tone) 28%, transparent) 0 8px, transparent 8px),
+    linear-gradient(150deg, color-mix(in srgb, var(--wxl-cover-tone) 9%, var(--wxl-panel)), color-mix(in srgb, var(--wxl-cover-tone) 17%, var(--wxl-panel)));
+  box-shadow: var(--dsw-elevation-soft), inset 3px 0 0 color-mix(in srgb, var(--wxl-cover-tone) 24%, transparent);
+  color: color-mix(in srgb, var(--wxl-cover-tone) 45%, var(--wxl-text));
 }
-.wxl-cover::before { content: ""; position: absolute; inset: 9px; border: .5px solid hsl(var(--wxl-cover-h) 30% 34% / .22); border-radius: 4px 7px 7px 4px; pointer-events: none; }
-.wxl-cover::after { content: ""; position: absolute; right: -32px; bottom: -24px; width: 120px; height: 120px; border: 1px solid hsl(var(--wxl-cover-h) 35% 32% / .13); border-radius: 50%; }
+.wxl-cover::before { content: ""; position: absolute; inset: 9px; border: .5px solid color-mix(in srgb, var(--wxl-cover-tone) 28%, var(--wxl-line)); border-radius: 4px 7px 7px 4px; pointer-events: none; }
+.wxl-cover::after { content: ""; position: absolute; right: -32px; bottom: -24px; width: 120px; height: 120px; border: 1px solid color-mix(in srgb, var(--wxl-cover-tone) 20%, transparent); border-radius: 50%; }
 .wxl-cover.is-small { width: 66px; height: 92px; padding: 9px 7px 7px 10px; border-radius: 4px 6px 6px 4px; }
 .wxl-cover.is-small::before { inset: 5px; }
-.wxl-cover-index { color: hsl(var(--wxl-cover-h) 28% 36% / .72); font-family: var(--wxl-mono); font-size: 8px; letter-spacing: .14em; }
+.wxl-cover-index { color: color-mix(in srgb, var(--wxl-cover-tone) 42%, var(--wxl-muted)); font-family: var(--wxl-mono); font-size: 8px; letter-spacing: .14em; }
 .wxl-cover-title { position: relative; z-index: 1; color: inherit; font-family: var(--wxl-serif); font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -.04em; text-wrap: balance; }
 .wxl-cover.is-small .wxl-cover-title { font-size: 11px; line-height: 1.35; }
-.wxl-cover-foot { position: relative; z-index: 1; color: hsl(var(--wxl-cover-h) 25% 33% / .72); font-family: var(--wxl-mono); font-size: 8px; }
+.wxl-cover-foot { position: relative; z-index: 1; color: color-mix(in srgb, var(--wxl-cover-tone) 34%, var(--wxl-muted)); font-family: var(--wxl-mono); font-size: 8px; }
 .wxl-feature-copy { min-width: 0; }
 .wxl-feature-kicker { color: var(--wxl-accent); font-size: 9.5px; font-weight: 650; letter-spacing: .08em; }
 .wxl-feature-copy h1 { margin: 10px 0 8px; color: var(--wxl-text); font-family: var(--wxl-serif); font-size: clamp(24px, 3vw, 38px); font-weight: 700; line-height: 1.2; letter-spacing: -.045em; text-wrap: balance; }
@@ -1595,8 +1595,13 @@ function cleanExcerpt(text) {
 function coverStyle(name) {
   let hash = 0;
   for (const char of name) hash = hash * 31 + char.charCodeAt(0) >>> 0;
-  const hues = [207, 183, 29, 264];
-  return { "--wxl-cover-h": hues[hash % hues.length] };
+  const tones = [
+    "var(--dsw-alias-state-business-primary)",
+    "color-mix(in srgb, var(--dsw-alias-state-success-primary) 68%, var(--dsw-alias-state-business-primary))",
+    "color-mix(in srgb, var(--dsw-alias-state-warn-primary) 70%, var(--dsw-alias-label-primary))",
+    "color-mix(in srgb, var(--dsw-alias-state-error-primary) 56%, var(--dsw-alias-label-primary))"
+  ];
+  return { "--wxl-cover-tone": tones[hash % tones.length] };
 }
 function BookCover({ book, small = false }) {
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: `wxl-cover${small ? " is-small" : ""}`, style: coverStyle(book.name), "aria-hidden": "true", children: [

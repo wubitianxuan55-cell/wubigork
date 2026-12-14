@@ -31,29 +31,29 @@ export const SEED_ORDER = ['xai', 'herdsman', 'deepseek', 'glm', 'breeze', 'open
 
 function seeds() {
   const list = [
-    { id: 'xai', name: 'xAI (Grok)', type: 'xai', label: 'xAI 云端', color: '#60a5fa', icon: 'cloud', baseUrl: 'https://api.x.ai/v1', enabled: true, defaultModel: 'grok-4.20' },
-    { id: 'herdsman', name: 'Herdsman', type: 'herdsman', label: 'Herdsman 本地', color: '#84cc16', icon: 'rocket', isLocal: true, baseUrl: 'http://localhost:8080/v1', enabled: true, defaultModel: '' },
-    { id: 'deepseek', name: 'DeepSeek', type: 'deepseek', label: 'DeepSeek 云端', color: '#8b5cf6', icon: 'key', baseUrl: 'https://api.deepseek.com', enabled: true, defaultModel: 'deepseek-v4-pro' },
-    { id: 'glm', name: 'GLM (智谱)', type: 'glm', label: 'GLM 云端', color: '#38bdf8', icon: 'key', baseUrl: GLM_BASE_STD, enabled: true, defaultModel: 'glm-5.3' },
+    { id: 'xai', name: 'xAI (Grok)', type: 'xai', label: 'xAI 云端', icon: 'cloud', baseUrl: 'https://api.x.ai/v1', enabled: true, defaultModel: 'grok-4.20' },
+    { id: 'herdsman', name: 'Herdsman', type: 'herdsman', label: 'Herdsman 本地', icon: 'rocket', isLocal: true, baseUrl: 'http://localhost:8080/v1', enabled: true, defaultModel: '' },
+    { id: 'deepseek', name: 'DeepSeek', type: 'deepseek', label: 'DeepSeek 云端', icon: 'key', baseUrl: 'https://api.deepseek.com', enabled: true, defaultModel: 'deepseek-v4-pro' },
+    { id: 'glm', name: 'GLM (智谱)', type: 'glm', label: 'GLM 云端', icon: 'key', baseUrl: GLM_BASE_STD, enabled: true, defaultModel: 'glm-5.3' },
     {
-      id: 'breeze', name: 'Breeze-TTS-2 (本地)', type: 'breeze', label: 'Breeze-TTS 本地', color: '#2dd4bf', icon: 'rocket', isLocal: true,
+      id: 'breeze', name: 'Breeze-TTS-2 (本地)', type: 'breeze', label: 'Breeze-TTS 本地', icon: 'rocket', isLocal: true,
       // OpenAI 兼容 /v1/audio/speech 但无 /v1/models，探活走 /health；模型名
       // 服务端忽略，恒 breeze-tts-2（V4 breeze 引擎注释口径）。
       baseUrl: 'http://127.0.0.1:8012/v1', enabled: true, defaultModel: 'breeze-tts-2',
       models: [{ id: 'breeze-tts-2', kind: 'tts', name: 'Breeze-TTS-2' }],
     },
-    { id: 'opencode-go', name: 'OpenCode Go (云端)', type: 'opencode-go', label: 'OpenCode Go 云端', color: '#22d3ee', icon: 'global', baseUrl: 'https://opencode.ai/zen/go/v1', enabled: true, defaultModel: 'deepseek-v4-pro' },
+    { id: 'opencode-go', name: 'OpenCode Go (云端)', type: 'opencode-go', label: 'OpenCode Go 云端', icon: 'global', baseUrl: 'https://opencode.ai/zen/go/v1', enabled: true, defaultModel: 'deepseek-v4-pro' },
     // V4 agent 侧 provider（config.go Providers）收编：小米 MiMo Token Plan CN
-    { id: 'mimo', name: 'Xiaomi MiMo', type: 'mimo', label: 'MiMo 云端', color: '#ff6d00', icon: 'key', baseUrl: 'https://token-plan-cn.xiaomimimo.com/v1', enabled: true, defaultModel: 'mimo-v2.5-pro' },
+    { id: 'mimo', name: 'Xiaomi MiMo', type: 'mimo', label: 'MiMo 云端', icon: 'key', baseUrl: 'https://token-plan-cn.xiaomimimo.com/v1', enabled: true, defaultModel: 'mimo-v2.5-pro' },
     // strata/llama/whirl：本地推理引擎（本机未装如实 down）；默认模型随刷新
     // /models 后取首个（V4 TestConnection 同口径）。
-    { id: 'strata', name: 'Strata', type: 'strata', label: 'Strata 本地', color: '#34d399', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8091/v1', enabled: true, defaultModel: '' },
-    { id: 'llama', name: 'Llama', type: 'llama', label: 'Llama 本地', color: '#22d3ee', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8124/v1', enabled: true, defaultModel: 'qwen35' },
-    { id: 'whirl', name: 'WHIRL', type: 'whirl', label: 'WHIRL 本地', color: '#f59e0b', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8126/v1', enabled: true, defaultModel: '' },
+    { id: 'strata', name: 'Strata', type: 'strata', label: 'Strata 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8091/v1', enabled: true, defaultModel: '' },
+    { id: 'llama', name: 'Llama', type: 'llama', label: 'Llama 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8124/v1', enabled: true, defaultModel: 'qwen35' },
+    { id: 'whirl', name: 'WHIRL', type: 'whirl', label: 'WHIRL 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8126/v1', enabled: true, defaultModel: '' },
     // comfyui：V4 绘梦 ComfyUI 后端收编（C:\AI\ComfyUI standalone ROCm 安装，
     // 进程托管 lib/comfyui-proc.js）。无 OpenAI /models——静态目录 = 本机两族
     // 扩散模型工作流档（V4 comfyQwenProfiles；探活走 /system_stats）。
-    { id: 'comfyui', name: 'ComfyUI', type: 'comfyui', label: 'ComfyUI 本地', color: '#c084fc', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8188', enabled: true, defaultModel: 'z-image-turbo',
+    { id: 'comfyui', name: 'ComfyUI', type: 'comfyui', label: 'ComfyUI 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8188', enabled: true, defaultModel: 'z-image-turbo',
       models: [
         { id: 'z-image-turbo', kind: 'image', name: 'Z-Image-Turbo' },
         { id: 'krea2', kind: 'image', name: 'Krea2 Turbo' },
@@ -230,7 +230,7 @@ export function createEngineStore(dir) {
   const publicList = () => order.map((id) => {
     const e = state.get(id)
     return e && {
-      id: e.id, name: e.name, type: e.type, label: e.label, color: e.color, icon: e.icon,
+      id: e.id, name: e.name, type: e.type, label: e.label, icon: e.icon,
       isLocal: !!e.isLocal, baseUrl: e.baseUrl, enabled: e.enabled,
       defaultModel: e.defaultModel, models: e.models || [], status: e.status || { connected: false, modelCount: 0 },
       userPriceIn: e.userPriceIn, userPriceOut: e.userPriceOut,

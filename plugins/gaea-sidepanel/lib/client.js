@@ -88,7 +88,7 @@ var ARTIFACTS_CSS = `
   --gar-muted: var(--dsw-alias-label-tertiary);
   --gar-accent: var(--dsw-alias-state-business-primary);
   --gar-accent-soft: color-mix(in srgb, var(--gar-accent) 10%, transparent);
-  --gar-warn: var(--dsw-alias-state-warning-primary, #b26413);
+  --gar-warn: var(--dsw-alias-state-warn-primary);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -354,7 +354,7 @@ var ILLUSTRATION_CSS = `
   --gil-muted: var(--dsw-alias-label-tertiary);
   --gil-accent: var(--dsw-alias-state-business-primary);
   --gil-accent-soft: color-mix(in srgb, var(--gil-accent) 10%, transparent);
-  --gil-warn: var(--dsw-alias-state-warning-primary, #b26413);
+  --gil-warn: var(--dsw-alias-state-warn-primary);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -399,7 +399,7 @@ var ILLUSTRATION_CSS = `
 .gil-empty strong { font-size: 14px; color: var(--gil-text); }
 .gil-empty p { margin: 0; font-size: 12px; max-width: 420px; }
 .gil-overlay { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 14px; background: color-mix(in srgb, var(--dsw-alias-bg-base) 55%, transparent); }
-.gil-sheet { width: min(440px, 100%); max-height: 100%; overflow: auto; border: 1px solid var(--gil-line-strong); border-radius: 14px; background: var(--gil-panel); box-shadow: 0 18px 48px rgba(0,0,0,.28); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+.gil-sheet { width: min(440px, 100%); max-height: 100%; overflow: auto; border: 1px solid var(--gil-line-strong); border-radius: 14px; background: var(--gil-panel); box-shadow: var(--dsw-elevation-prominent); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
 .gil-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .gil-sheet-head strong { font-size: 14px; }
 .gil-sheet label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--gil-secondary); }
@@ -892,7 +892,7 @@ var NEBULA_SHELL = {
   width: "100%",
   height: "100%",
   minHeight: "calc(100vh - 132px)",
-  background: "#05070c",
+  background: "var(--dsw-alias-bg-base)",
   overflow: "hidden"
 };
 function MemoryNebulaTab() {
@@ -924,12 +924,12 @@ function MemoryNebulaTab() {
         src: `http://127.0.0.1:${port}/?rev=${rev}`,
         title: "Memory Nebula",
         allow: "clipboard-read; clipboard-write",
-        style: { display: "block", width: "100%", height: "100%", minHeight: "calc(100vh - 132px)", border: "0", background: "#05070c", colorScheme: "dark" }
+        style: { display: "block", width: "100%", height: "100%", minHeight: "calc(100vh - 132px)", border: "0", background: "var(--dsw-alias-bg-base)", colorScheme: "light dark" }
       }
     ) });
   }
   const tip = failed ? "\u8BB0\u5FC6\u661F\u4E91\u5F15\u64CE\u6CA1\u6709\u8FDE\u4E0A\uFF08127.0.0.1:8899 \u65E0\u54CD\u5E94\uFF09\u3002\u91CD\u542F V5 \u540E\u518D\u8BD5\uFF1B\u6392\u67E5\u770B home/memory-nebula.log\u3002" : "\u6B63\u5728\u8FDE\u63A5\u8BB0\u5FC6\u661F\u4E91\u2026";
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { style: { ...NEBULA_SHELL, display: "flex", alignItems: "center", justifyContent: "center", color: "#b7c4d8", fontFamily: "system-ui, sans-serif", fontSize: 13, letterSpacing: ".08em" }, children: tip });
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { style: { ...NEBULA_SHELL, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--dsw-alias-label-secondary)", fontFamily: "system-ui, sans-serif", fontSize: 13, letterSpacing: ".08em" }, children: tip });
 }
 var HEAD_CSS = `
 .gsp-head { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; cursor: pointer; }

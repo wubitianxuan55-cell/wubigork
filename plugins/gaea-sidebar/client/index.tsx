@@ -99,7 +99,7 @@ function SidebarBody(props: any) {
       position: 'absolute', left: 60, bottom: 8, zIndex: 50, minWidth: 168, padding: 6,
       background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l2)',
       borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 2,
-      boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+      boxShadow: 'var(--dsw-elevation-prominent)',
     },
     children: others.map((p: any) => jsxs('button', {
       onClick: () => { setMoreOpen(false); selectPanel(p.id) },

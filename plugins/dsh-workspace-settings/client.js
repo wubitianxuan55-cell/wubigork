@@ -318,7 +318,7 @@ window.__ModuleLoader__.load({
 .wsx-selector-label{display:flex;align-items:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Searchable provider-grouped model menu, following the host's native
    ModelSelect geometry (search row, sticky provider headers, 34px rows). */
-.wsx-model-popover{position:fixed;z-index:2147483001;display:flex;flex-direction:column;padding:4px;overflow:hidden;pointer-events:auto;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md);box-shadow:var(--dsw-elevation-prominent,0 8px 24px rgba(0,0,0,.28));max-height:min(360px,calc(100vh - 96px))}
+.wsx-model-popover{position:fixed;z-index:2147483001;display:flex;flex-direction:column;padding:4px;overflow:hidden;pointer-events:auto;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md);box-shadow:var(--dsw-elevation-prominent);max-height:min(360px,calc(100vh - 96px))}
 .wsx-model-popover.is-native{background:transparent;border:none;border-radius:var(--dsw-radius-lg);box-shadow:var(--dsw-elevation-prominent)}
 .wsx-model-search-row{flex:none;position:relative;margin:2px 0 3px;padding:0 4px}
 .wsx-model-search{box-sizing:border-box;width:100%;height:30px;padding:5px 28px 5px 7px;color:var(--dsw-alias-label-primary);background:transparent;border:none;border-radius:var(--dsw-radius-md);outline:none;font:inherit;font-size:13px;line-height:18px}

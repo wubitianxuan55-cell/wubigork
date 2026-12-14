@@ -57,8 +57,6 @@ const MANIFEST = {
   start_url: './',
   scope: './',
   display: 'standalone',
-  background_color: '#101418',
-  theme_color: '#101418',
   icons: [{ src: ICON_HREF, sizes: '256x256', type: 'image/png', purpose: 'any' }],
 }
 

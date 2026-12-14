@@ -188,8 +188,8 @@ const ROOT_CSS = `
   --gpl-muted: var(--dsw-alias-label-tertiary);
   --gpl-secondary: var(--dsw-alias-label-secondary);
   --gpl-text: var(--dsw-alias-label-primary);
-  --gpl-danger: var(--dsw-alias-state-danger-primary, #d44b42);
-  --gpl-warn: var(--dsw-alias-state-warning-primary, #b26413);
+  --gpl-danger: var(--dsw-alias-state-error-primary);
+  --gpl-warn: var(--dsw-alias-state-warn-primary);
   --gpl-info: var(--dsw-alias-state-business-primary);
   --gpl-ok: var(--dsw-alias-state-success-primary);
   --gpl-tint-cool: color-mix(in srgb, var(--gpl-info) 7%, var(--dsw-alias-bg-base));
@@ -965,8 +965,8 @@ const HOME_CSS = `
   --gph-panel: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, var(--dsw-alias-bg-base));
   --gph-panel-2: var(--dsw-alias-bg-layer-2);
   --gph-ok: var(--dsw-alias-state-success-primary);
-  --gph-warn: var(--dsw-alias-state-warning-primary, #b26413);
-  --gph-danger: var(--dsw-alias-state-danger-primary, #d44b42);
+  --gph-warn: var(--dsw-alias-state-warn-primary);
+  --gph-danger: var(--dsw-alias-state-error-primary);
   --gph-mono: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Consolas, monospace);
   position: relative;
   height: 100%;

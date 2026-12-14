@@ -42,7 +42,7 @@ func (sitePlan) Schema() json.RawMessage {
     "label":{"type":"string","description":"要素名称（进图例；area 自动标注在形心附近，line/point 标注在起点/点旁）"},
     "kind":{"type":"string","enum":["area","line","point"],"description":"area=分区多边形（半透明填充+实线边界）；line=动线/道路折线（末端带箭头，表达单向流动）；point=点位圆标记"},
     "coords":{"type":"array","items":{"type":"array","items":{"type":"number"}},"description":"[[x,y],...] 底图相对坐标 0~1（x 向右、y 向上）：area≥3 点，line≥2 点，point 恰 1 点"},
-    "color":{"type":"string","description":"可选十六进制色（如 #C62828），缺省按序取调色板"},
+    "color":{"type":"string","description":"可选颜色；缺省按序取当前主题调色板"},
     "weight":{"type":"number","description":"可选：area 边界线宽（默认 2）/ line 线宽（默认 2.5）/ point 显示大小（默认 6）"}
   },"required":["label","kind","coords"]}},
   "title":{"type":"string","description":"图题（可选；图题条通常由正文题注承担，慎用）"},
@@ -149,9 +149,11 @@ except Exception as e:
     sys.exit(1)
 ih, iw = img.shape[0], img.shape[1]
 
-PALETTE = ['#C62828', '#1565C0', '#2E7D32', '#EF6C00', '#6A1B9A',
-           '#00838F', '#AD1457', '#827717']
-NAVY = '#1F3864'
+PALETTE = [matplotlib.colors.to_hex(c) for c in plt.rcParams['axes.prop_cycle'].by_key().get('color', ['C0'])]
+BACKGROUND = matplotlib.colors.to_hex(plt.rcParams['figure.facecolor'])
+GRID = matplotlib.colors.to_hex(plt.rcParams['grid.color'])
+TEXT = matplotlib.colors.to_hex(plt.rcParams['text.color'])
+NAVY = TEXT
 
 # 成图宽 ≤10.4in，保持底图纵横比；1 数据单位在 x/y 上都是底图相对坐标 0~1
 fig_w = min(10.4, iw / 150.0)
@@ -165,10 +167,10 @@ ax.axis('off')
 # 网格校准版：0.1 间隔参考线 + 黄字黑边坐标刻度（叠在图内四边）
 if grid:
     for i in range(1, 10):
-        ax.axhline(i / 10.0, color='#FFFFFF', alpha=0.55, lw=0.6, zorder=3)
-        ax.axvline(i / 10.0, color='#FFFFFF', alpha=0.55, lw=0.6, zorder=3)
-    gl_kw = dict(fontsize=7, color='#FFD54F', zorder=6,
-                 path_effects=[pe.withStroke(linewidth=1.2, foreground='#000000')])
+        ax.axhline(i / 10.0, color=GRID, alpha=0.55, lw=0.6, zorder=3)
+        ax.axvline(i / 10.0, color=GRID, alpha=0.55, lw=0.6, zorder=3)
+    gl_kw = dict(fontsize=7, color=PALETTE[1], zorder=6,
+                 path_effects=[pe.withStroke(linewidth=1.2, foreground=BACKGROUND)])
     for i in range(1, 10):
         ax.text(i / 10.0, 0.004, '%.1f' % (i / 10.0), ha='center', va='bottom', **gl_kw)
         ax.text(0.004, i / 10.0, '%.1f' % (i / 10.0), ha='left', va='center', **gl_kw)
@@ -177,8 +179,8 @@ layout_boxes = []
 handles = []
 
 def label_text(x, y, s, color, ha='center', va='center'):
-    t = ax.text(x, y, s, fontsize=10, ha=ha, va=va, color='#1A1A1A', fontweight='bold', zorder=7,
-                bbox=dict(facecolor='white', edgecolor=color, alpha=0.88, boxstyle='round,pad=0.25'))
+    t = ax.text(x, y, s, fontsize=10, ha=ha, va=va, color=TEXT, fontweight='bold', zorder=7,
+                bbox=dict(facecolor=BACKGROUND, edgecolor=color, alpha=0.88, boxstyle='round,pad=0.25'))
     layout_boxes.append({"name": str(s), "text": t, "box": t.get_bbox_patch()})
     return t
 
@@ -219,11 +221,11 @@ for idx, it in enumerate(items):
             sys.exit(1)
         ms = weight if weight > 0 else 6.0
         ax.plot([coords[0][0]], [coords[0][1]], marker='o', markersize=ms,
-                markerfacecolor=color, markeredgecolor='white', markeredgewidth=1.2,
+                markerfacecolor=color, markeredgecolor=BACKGROUND, markeredgewidth=1.2,
                 linestyle='none', zorder=6)
         if label:
             label_text(coords[0][0] + 0.012, coords[0][1], label, color, ha='left', va='center')
-        handles.append(Line2D([0], [0], marker='o', color='w', linestyle='none',
+        handles.append(Line2D([0], [0], marker='o', color=BACKGROUND, linestyle='none',
                               markerfacecolor=color, markersize=9, label=label or '点位'))
     else:
         print(json.dumps({"ok": False, "error": "要素 %d(%s)：kind 仅支持 area/line/point" % (idx + 1, label)}))
@@ -231,16 +233,16 @@ for idx, it in enumerate(items):
 
 if north_arrow:
     ax.annotate('', xy=(0.962, 0.925), xytext=(0.962, 0.855), zorder=6,
-                arrowprops=dict(arrowstyle='-|>', color='#111111', lw=2, mutation_scale=20))
-    ax.text(0.962, 0.945, '北', fontsize=12, ha='center', va='bottom', color='#111111',
+                arrowprops=dict(arrowstyle='-|>', color=TEXT, lw=2, mutation_scale=20))
+    ax.text(0.962, 0.945, '北', fontsize=12, ha='center', va='bottom', color=TEXT,
             fontweight='bold', zorder=6)
 
 if legend and handles:
     ax.legend(handles=handles, loc='lower right', fontsize=9, framealpha=0.92,
-              edgecolor='#999999')
+              edgecolor=GRID)
 
 if scale_note:
-    fig.text(0.01, 0.008, scale_note, fontsize=8, color='#555555', style='italic')
+    fig.text(0.01, 0.008, scale_note, fontsize=8, color=TEXT, style='italic')
 if title:
     ax.set_title(title, fontsize=14, fontweight='bold', color=NAVY, pad=8)
 
@@ -366,8 +368,8 @@ if params.get('drawio'):
             L.append('        </mxCell>')
         elif kind2 == 'point' and len(cs) == 1:
             L.append('        <mxCell id="p%d" value="%s" style="ellipse;html=1;fillColor=%s;'
-                     'strokeColor=#ffffff;fontSize=11;" vertex="1" parent="1">'
-                     % (i2, _xesc(label2, q), c2))
+                     'strokeColor=%s;fontSize=11;" vertex="1" parent="1">'
+                     % (i2, _xesc(label2, q), c2, BACKGROUND))
             L.append('          <mxGeometry x="%.0f" y="%.0f" width="14" height="14" as="geometry"/>'
                      % (cs[0][0] * iw - 7, ih * (1 - cs[0][1]) - 7))
             L.append('        </mxCell>')

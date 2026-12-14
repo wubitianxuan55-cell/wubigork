@@ -158,7 +158,7 @@ function ModelPicker({ value, onChange, models, providerId }) {
 }
 var issueNote = (issue) => {
   if (issue.kind === "not-in-catalog") {
-    return `\u7ED1\u5B9A\u65E0\u6548\uFF1A${issue.provider}/${issue.model} \u4E0D\u5728\u5F53\u524D\u6A21\u578B\u76EE\u5F55${issue.candidates.length ? `\uFF08\u73B0\u6709\uFF1A${issue.candidates.join("\u3001")}\uFF09` : ""}\u2014\u2014\u65B0\u4F1A\u8BDD\u4F1A\u5148\u7528\u5168\u5C40\u9ED8\u8BA4\u6A21\u578B\uFF0C\u8BF7\u6539\u9009\u3002`;
+    return `\u7ED1\u5B9A\u65E0\u6548\uFF1A${issue.provider}/${issue.model} \u4E0D\u5728\u5F53\u524D\u6A21\u578B\u76EE\u5F55${issue.candidates.length ? `\uFF08\u73B0\u6709\uFF1A${issue.candidates.join("\u3001")}\uFF09` : ""}\u3002\u65B0\u4F1A\u8BDD\u4F1A\u5148\u7528\u5168\u5C40\u9ED8\u8BA4\u6A21\u578B\uFF0C\u8BF7\u6539\u9009\u3002`;
   }
   if (issue.kind === "provider-unregistered") return `\u8DEF\u7531 ${issue.provider} \u5F53\u524D\u672A\u6CE8\u518C\uFF08\u5F15\u64CE\u672A\u542F\u52A8\u6216\u672A\u914D\u7F6E\uFF1F\uFF09\uFF0C\u65B0\u4F1A\u8BDD\u5148\u4E0D\u7ED1\u5B9A\u3002`;
   return `\u6A21\u578B\u76EE\u5F55\u6682\u65F6\u8BFB\u4E0D\u51FA\uFF08${issue.detail || "\u76EE\u5F55\u4E3A\u7A7A"}\uFF09\uFF0C\u8FD9\u6761\u7ED1\u5B9A\u662F\u5426\u6709\u6548\u5F85\u5B9A\u3002`;
@@ -223,26 +223,28 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
   };
   const save = () => void submitBindings("\u5DF2\u4FDD\u5B58\uFF1A\u65B0\u4F1A\u8BDD\u5373\u751F\u6548\uFF08\u7528\u6237\u624B\u9009\u4ECD\u4F18\u5148\uFF09");
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-stack", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-card gmc-global-strip", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row gmc-split", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-card-title", children: "\u5168\u5C40\u9ED8\u8BA4\u6A21\u578B" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u672A\u5355\u72EC\u7ED1\u5B9A\u7684\u9884\u8BBE\u7531\u8FD9\u91CC\u515C\u5E95\u3002" }),
-        defaultIssue && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "div",
-          {
-            className: "gmc-dim",
-            role: defaultIssue.kind === "not-in-catalog" ? "alert" : void 0,
-            style: defaultIssue.kind === "not-in-catalog" ? { color: "var(--gmc-danger)" } : void 0,
-            children: defaultIssue.kind === "not-in-catalog" ? `\u5168\u5C40\u9ED8\u8BA4\u6A21\u578B ${defaultIssue.provider}/${defaultIssue.model} \u4E0D\u5728\u5F53\u524D\u6A21\u578B\u76EE\u5F55\u2014\u2014\u672A\u7ED1\u5B9A\u7684\u677F\u5757\u65B0\u4F1A\u8BDD\u4F1A\u843D\u5230\u300C\u8BF7\u9009\u62E9\u6A21\u578B\u300D\uFF0C\u8BF7\u5230\u8BBE\u7F6E\u9875\u6539\u9ED8\u8BA4\u6A21\u578B\u3002` : issueNote(defaultIssue)
-          }
-        )
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { tone: defaultIssue?.kind === "not-in-catalog" ? "danger" : "outline", children: [
-        bindingsSnap.defaultModel?.provider || "\u2014",
-        " / ",
-        bindingsSnap.defaultModel?.model || "\u2014"
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-default-route", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-default-route-icon", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconLinkOutlineRegular, { size: 16 }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row gmc-split", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-default-route-title", children: "\u5168\u5C40\u9ED8\u8BA4\u6A21\u578B" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u672A\u5355\u72EC\u7ED1\u5B9A\u7684\u9884\u8BBE\u7531\u8FD9\u91CC\u515C\u5E95\u3002" }),
+          defaultIssue && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "div",
+            {
+              className: `gmc-inline-alert${defaultIssue.kind === "not-in-catalog" ? " is-danger" : ""}`,
+              role: defaultIssue.kind === "not-in-catalog" ? "alert" : void 0,
+              children: defaultIssue.kind === "not-in-catalog" ? `\u5168\u5C40\u9ED8\u8BA4\u6A21\u578B ${defaultIssue.provider}/${defaultIssue.model} \u4E0D\u5728\u5F53\u524D\u6A21\u578B\u76EE\u5F55\u3002\u672A\u7ED1\u5B9A\u7684\u677F\u5757\u65B0\u4F1A\u8BDD\u4F1A\u843D\u5230\u300C\u8BF7\u9009\u62E9\u6A21\u578B\u300D\uFF0C\u8BF7\u5230\u8BBE\u7F6E\u9875\u6539\u9ED8\u8BA4\u6A21\u578B\u3002` : issueNote(defaultIssue)
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-default-route-value", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { tone: defaultIssue?.kind === "not-in-catalog" ? "danger" : "outline", children: [
+          bindingsSnap.defaultModel?.provider || "\u672A\u8BBE\u7F6E",
+          " / ",
+          bindingsSnap.defaultModel?.model || "\u672A\u8BBE\u7F6E"
+        ] }) })
       ] })
-    ] }) }),
+    ] }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-binding-grid", children: bindingsSnap.boards.map((row) => {
       const draft = drafts[row.preset] || { provider: "", model: "", reasoningEffort: "" };
       const provider = providers.find((p) => p.id === draft.provider);
@@ -254,60 +256,24 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
       })();
       const issue = rowDirty ? void 0 : issues.find((i) => i.preset === row.preset);
       const setDraft = (patch) => setDrafts((prev) => ({ ...prev, [row.preset]: { ...draft, ...patch } }));
-      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `gmc-card gmc-binding-card${rowDirty ? " is-dirty" : ""}`, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row gmc-card-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row gmc-title-line", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-card-title", children: row.board }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gmc-dim", children: [
-              "\u9884\u8BBE ",
-              row.preset
+      const invalid = issue?.kind === "not-in-catalog";
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `gmc-binding-card${bound ? " is-bound" : " is-default"}${rowDirty ? " is-dirty" : ""}${invalid ? " is-invalid" : ""}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-binding-id", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-board-glyph", "aria-hidden": "true", children: row.board.slice(0, 1) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-binding-ident", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-binding-name", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: row.board }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: row.preset })
             ] }),
-            rowDirty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { tone: "warning", children: "\u672A\u4FDD\u5B58" }) : bound ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { tone: issue?.kind === "not-in-catalog" ? "danger" : issue ? "warning" : "info", children: [
+            rowDirty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { tone: "warning", children: "\u672A\u4FDD\u5B58" }) : bound ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { tone: invalid ? "danger" : issue ? "warning" : "info", children: [
               eff.provider,
               " / ",
               eff.model,
               eff.reasoningEffort ? ` \xB7 ${eff.reasoningEffort}` : ""
             ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u9ED8\u8BA4" })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row gmc-card-actions", children: [
-            rowDirty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              import_dsh_client_ui_primitives.Button,
-              {
-                size: "sm",
-                variant: "outline",
-                disabled: busy,
-                onClick: () => {
-                  const cur = bindingsSnap.bindings[row.preset];
-                  setDrafts((prev) => ({ ...prev, [row.preset]: { provider: cur?.provider || "", model: cur?.model || "", reasoningEffort: cur?.reasoningEffort || "" } }));
-                },
-                children: "\u64A4\u9500"
-              }
-            ),
-            bound && !rowDirty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              import_dsh_client_ui_primitives.Button,
-              {
-                size: "sm",
-                variant: "outline",
-                disabled: busy,
-                onClick: () => {
-                  setDraft({ provider: "", model: "", reasoningEffort: "" });
-                },
-                children: "\u6062\u590D\u9ED8\u8BA4"
-              }
-            ),
-            draft.provider && !draft.model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: "\u9009\u4E86\u4F9B\u5E94\u5546\u540E\u8FD8\u9700\u9009\u6A21\u578B" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              import_dsh_client_ui_primitives.Button,
-              {
-                size: "sm",
-                disabled: busy || !rowDirty || !!draft.provider && !draft.model,
-                onClick: () => void submitBindings(`${row.board} \u5DF2\u7ED1\u5B9A${draft.provider ? `\uFF1A${draft.provider}/${draft.model}` : "\u56DE\u9ED8\u8BA4"} \xB7 \u65B0\u4F1A\u8BDD\u751F\u6548`),
-                children: "\u5E94\u7528"
-              }
-            )
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-grid3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-binding-controls gmc-grid3", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gmc-field", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: "\u4F9B\u5E94\u5546" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
@@ -343,16 +309,52 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
             )
           ] })
         ] }),
-        provider?.error && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-dim", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-binding-actions", children: [
+          rowDirty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            import_dsh_client_ui_primitives.Button,
+            {
+              size: "sm",
+              variant: "outline",
+              disabled: busy,
+              onClick: () => {
+                const cur = bindingsSnap.bindings[row.preset];
+                setDrafts((prev) => ({ ...prev, [row.preset]: { provider: cur?.provider || "", model: cur?.model || "", reasoningEffort: cur?.reasoningEffort || "" } }));
+              },
+              children: "\u64A4\u9500"
+            }
+          ),
+          bound && !rowDirty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            import_dsh_client_ui_primitives.Button,
+            {
+              size: "sm",
+              variant: "outline",
+              disabled: busy,
+              onClick: () => {
+                setDraft({ provider: "", model: "", reasoningEffort: "" });
+              },
+              children: "\u6062\u590D\u9ED8\u8BA4"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            import_dsh_client_ui_primitives.Button,
+            {
+              size: "sm",
+              disabled: busy || !rowDirty || !!draft.provider && !draft.model,
+              onClick: () => void submitBindings(`${row.board} \u5DF2\u7ED1\u5B9A${draft.provider ? `\uFF1A${draft.provider}/${draft.model}` : "\u56DE\u9ED8\u8BA4"} \xB7 \u65B0\u4F1A\u8BDD\u751F\u6548`),
+              children: "\u5E94\u7528"
+            }
+          ),
+          draft.provider && !draft.model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-binding-warning", children: "\u9009\u4E86\u4F9B\u5E94\u5546\u540E\u8FD8\u9700\u9009\u6A21\u578B" })
+        ] }),
+        provider?.error && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-binding-feedback", children: [
           "\u6A21\u578B\u76EE\u5F55\u8BFB\u53D6\u5931\u8D25\uFF1A",
           provider.error
         ] }),
         issue && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
           "div",
           {
-            className: "gmc-dim",
-            role: issue.kind === "not-in-catalog" ? "alert" : void 0,
-            style: issue.kind === "not-in-catalog" ? { color: "var(--gmc-danger)" } : void 0,
+            className: `gmc-binding-feedback${invalid ? " is-danger" : ""}`,
+            role: invalid ? "alert" : void 0,
             children: issueNote(issue)
           }
         )
@@ -360,7 +362,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
     }) }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-savebar", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-card-title", children: "\u8DEF\u7531\u8349\u7A3F" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u8DEF\u7531\u8349\u7A3F" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: dirtyPresets.length ? `${dirtyPresets.length} \u4E2A\u9884\u8BBE\u5C1A\u672A\u4FDD\u5B58` : "\u5F53\u524D\u7ED1\u5B9A\u5747\u5DF2\u751F\u6548" })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", onClick: save, disabled: busy, children: busy ? "\u4FDD\u5B58\u4E2D\u2026" : dirtyPresets.length ? `\u4FDD\u5B58\u7ED1\u5B9A\uFF08${dirtyPresets.length} \u5904\u672A\u4FDD\u5B58\uFF09` : "\u4FDD\u5B58\u7ED1\u5B9A" }),
@@ -430,7 +432,7 @@ function CapabilitiesTab({ engines, caps, onChanged }) {
       const editingThis = editing === cap.id;
       const pool = engines.find((e) => e.id === draft.engine)?.models || [];
       const filtered = pool.filter((m) => (m.kind || "llm") === cap.kind);
-      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `gmc-card gmc-capability-card${cur.engine ? " is-bound" : ""}`, children: [
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `gmc-capability-card${cur.engine ? " is-bound" : " is-unbound"}${editingThis ? " is-editing" : ""}`, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card-head", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-capability-title", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-capability-icon", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconDataOutlineRegular, { size: 14 }) }),
@@ -467,7 +469,7 @@ function CapabilitiesTab({ engines, caps, onChanged }) {
               "\u6A21\u578B\uFF08",
               cap.kind,
               " \u7C7B",
-              pool.length ? `\uFF0C\u76EE\u5F55 ${pool.length} \u4E2A\u4E2D ${filtered.length} \u4E2A\u5339\u914D` : "\u2014\u2014\u5148\u6D4B\u8BD5\u8FDE\u63A5/\u5237\u65B0\u76EE\u5F55",
+              pool.length ? `\uFF0C\u76EE\u5F55 ${pool.length} \u4E2A\u4E2D ${filtered.length} \u4E2A\u5339\u914D` : "\uFF0C\u8BF7\u5148\u6D4B\u8BD5\u8FDE\u63A5\u6216\u5237\u65B0\u76EE\u5F55",
               ")"
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
@@ -527,7 +529,13 @@ function CapabilitiesTab({ engines, caps, onChanged }) {
         ] }, model.id);
       }) })
     ] }, engine.id)) }),
-    modelGroups.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u8FD8\u6CA1\u6709\u5F15\u64CE\u62C9\u5230\u6A21\u578B\u76EE\u5F55\u2014\u2014\u53BB\u300C\u5F15\u64CE\u7BA1\u7406\u300D\u9875\u7B7E\u70B9\u300C\u6D4B\u8BD5\u8FDE\u63A5\u300D\u6216\u300C\u5237\u65B0\u76EE\u5F55\u300D\u3002" })
+    modelGroups.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-empty-state", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconLayersOutlineRegular, { size: 22 }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u6A21\u578B\u76EE\u5F55" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u524D\u5F80\u300C\u5F15\u64CE\u7BA1\u7406\u300D\uFF0C\u6D4B\u8BD5\u8FDE\u63A5\u6216\u5237\u65B0\u6A21\u578B\u76EE\u5F55\u540E\u518D\u56DE\u6765\u7ED1\u5B9A\u3002" })
+      ] })
+    ] })
   ] });
 }
 function EnginesTab({ engines, keyFlags, providers, onChanged }) {
@@ -589,7 +597,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
   const needsKey = (e) => ["xai", "deepseek", "glm", "opencode-go", "mimo", "custom"].includes(e.type);
   const customs = engines.filter((e) => e.type === "custom");
   const routeOf = (e) => providers.find((p) => p.id === e.id || p.id === e.id + "-account");
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-stack", children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-stack gmc-engine-stack", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-section-intro", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u8FDE\u63A5\u6982\u89C8" }),
@@ -614,7 +622,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
       const urlDraft = urlDrafts[e.id] ?? e.baseUrl;
       const dirtyUrl = urlDraft !== e.baseUrl;
       const busy = busyId !== "";
-      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `gmc-card gmc-engine-card${e.enabled ? "" : " is-disabled"}`, children: [
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `gmc-engine-card${e.enabled ? e.status?.connected ? " is-online" : " is-idle" : " is-disabled"}`, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card-head gmc-engine-head", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-engine-title", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-engine-icon", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconSettingsOutlineRegular, { size: 14 }) }),
@@ -686,7 +694,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
         (() => {
           const route = routeOf(e);
           if (!route) return null;
-          return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-dim", style: { marginTop: h(4) }, children: [
+          return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-dim gmc-engine-route-note", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: "done", size: 6 }),
             " \u5BF9\u8BDD\u8DEF\u7531 ",
             route.id,
@@ -696,11 +704,11 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
             e.type === "deepseek" ? " \xB7 \u8D26\u53F7\u8DEF\u7531\u514D Key\uFF0C\u4E0B\u65B9\u76F4\u8FDE Key \u4EC5\u79BB\u7EBF\u6D4B\u8BD5/\u5176\u4ED6\u7528\u9014" : ""
           ] });
         })(),
-        e.id === "xai" && xaiAuth && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", style: { marginTop: h(4) }, children: xaiAuth.mode === "subscription-oauth" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+        e.id === "xai" && xaiAuth && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim gmc-engine-route-note", children: xaiAuth.mode === "subscription-oauth" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: "done", size: 6 }),
           " \u8BA2\u9605 OAuth \u5DF2\u5C31\u7EEA\uFF08dsh-xai-oauth \u63D2\u4EF6\u6258\u7BA1\uFF0C\u81EA\u52A8\u7EED\u671F\uFF09",
           xaiAuth.expiresAt ? ` \xB7 \u4EE4\u724C\u6709\u6548\u671F\u81F3 ${new Date(xaiAuth.expiresAt).toLocaleString()}` : ""
-        ] }) : xaiAuth.mode === "api-key" ? "API Key \u6A21\u5F0F\uFF08\u9762\u677F\u624B\u8D34\uFF09" : xaiAuth.mode === "env" ? "XAI_API_KEY \u73AF\u5883\u53D8\u91CF\u6A21\u5F0F" : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: "\u672A\u63A5\u5165 \u2014\u2014 \u7528 SuperGrok / X Premium \u8BA2\u9605\u767B\u5F55\uFF1A\u8BBE\u7F6E \u2192 \u6A21\u578B\u63D0\u4F9B\u65B9 \u2192 xAI\uFF08Grok/X\uFF09\uFF1B\u6216\u5728\u4E0B\u65B9\u624B\u8D34 API Key" }) }),
+        ] }) : xaiAuth.mode === "api-key" ? "API Key \u6A21\u5F0F\uFF08\u9762\u677F\u624B\u8D34\uFF09" : xaiAuth.mode === "env" ? "XAI_API_KEY \u73AF\u5883\u53D8\u91CF\u6A21\u5F0F" : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: "\u672A\u63A5\u5165\u3002\u8BF7\u7528 SuperGrok / X Premium \u8BA2\u9605\u767B\u5F55\uFF1A\u8BBE\u7F6E \u2192 \u6A21\u578B\u63D0\u4F9B\u65B9 \u2192 xAI\uFF08Grok/X\uFF09\uFF1B\u6216\u5728\u4E0B\u65B9\u624B\u8D34 API Key" }) }),
         keyOpen[e.id] && needsKey(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6), marginTop: h(6) }, children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             import_dsh_client_ui_primitives.Input,
@@ -720,14 +728,26 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
         ] })
       ] }, e.id);
     }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card gmc-wide-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600, marginBottom: h(6) }, children: "\u6DFB\u52A0\u81EA\u5B9A\u4E49\u5F15\u64CE\uFF08OpenAI \u517C\u5BB9\uFF09" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-grid3", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customForm.name, onChange: (e) => setCustomForm((p) => ({ ...p, name: e.target.value })), placeholder: "\u540D\u79F0", className: "gmc-input" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customForm.baseUrl, onChange: (e) => setCustomForm((p) => ({ ...p, baseUrl: e.target.value })), placeholder: "https://\u2026/v1", className: "gmc-input" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { type: "password", value: customForm.apiKey, onChange: (e) => setCustomForm((p) => ({ ...p, apiKey: e.target.value })), placeholder: "API Key\uFF08\u53EF\u7A7A\uFF09", className: "gmc-input" })
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card gmc-wide-card gmc-custom-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-panel-heading", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u6DFB\u52A0\u81EA\u5B9A\u4E49\u5F15\u64CE" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u63A5\u5165 OpenAI \u517C\u5BB9\u7AEF\u70B9\uFF0C\u51ED\u636E\u7531\u5BBF\u4E3B\u6258\u7BA1\u3002" })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { marginTop: h(8) }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-grid3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gmc-field", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: "\u540D\u79F0" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customForm.name, onChange: (e) => setCustomForm((p) => ({ ...p, name: e.target.value })), placeholder: "\u4F8B\u5982\uFF1A\u5B9E\u9A8C\u5BA4\u96C6\u7FA4", className: "gmc-input", "aria-label": "\u81EA\u5B9A\u4E49\u5F15\u64CE\u540D\u79F0" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gmc-field", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: "\u670D\u52A1\u5730\u5740" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: customForm.baseUrl, onChange: (e) => setCustomForm((p) => ({ ...p, baseUrl: e.target.value })), placeholder: "https://\u2026/v1", className: "gmc-input", "aria-label": "\u81EA\u5B9A\u4E49\u5F15\u64CE\u670D\u52A1\u5730\u5740" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gmc-field", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: "API Key\uFF08\u53EF\u7A7A\uFF09" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { type: "password", value: customForm.apiKey, onChange: (e) => setCustomForm((p) => ({ ...p, apiKey: e.target.value })), placeholder: "\u7C98\u8D34\u51ED\u636E", className: "gmc-input", "aria-label": "\u81EA\u5B9A\u4E49\u5F15\u64CE API Key" })
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-panel-actions", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
         import_dsh_client_ui_primitives.Button,
         {
           size: "sm",
@@ -742,7 +762,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", disabled: busyId !== "", onClick: () => void act(c.id, "removeCustomEngine", {}, "\u5DF2\u5220\u9664"), children: "\u5220\u9664" })
       ] }, c.id)) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card gmc-wide-card", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-card gmc-wide-card gmc-runtime-card", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { justifyContent: "space-between" }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontWeight: 600 }, children: "\u672C\u5730\u5F15\u64CE\u8FDB\u7A0B\u6258\u7BA1\uFF08WHIRL\uFF09" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row", style: { gap: h(6) }, children: [
@@ -923,15 +943,14 @@ function ModelCenterPanel() {
   const refreshCurrent = () => tab === "bindings" ? void pullBindings() : void pullEngines();
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-root", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: CSS_TEXT }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: SIMPLE_CSS }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-shell", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gmc-topbar", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-identity", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-brand-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PanelIcon, {}) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-kicker", children: "MODEL ROUTING \xB7 V5.0.3" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-kicker", children: "ROUTING FABRIC / GAEA" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "\u6A21\u578B\u4E2D\u5FC3" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u7BA1\u7406\u4F1A\u8BDD\u8DEF\u7531\u3001\u80FD\u529B\u7ED1\u5B9A\u4E0E\u5F15\u64CE\u8FDE\u63A5\u3002" })
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u4E00\u4E2A\u5DE5\u4F5C\u53F0\uFF0C\u638C\u63E1\u6BCF\u6761\u6A21\u578B\u8DEF\u5F84\u3002" })
           ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-summary", "aria-label": "\u6A21\u578B\u4E2D\u5FC3\u6982\u89C8", children: [
@@ -941,7 +960,7 @@ function ModelCenterPanel() {
               onlineEngines,
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
                 " / ",
-                engines.length || "\u2014"
+                engines.length || 0
               ] })
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("em", { children: [
@@ -951,7 +970,7 @@ function ModelCenterPanel() {
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-summary-item", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u53EF\u7528\u6A21\u578B" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: modelCount || "\u2014" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: modelCount || 0 }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("em", { children: [
               providers.length || engines.length,
               " \u4E2A\u6765\u6E90"
@@ -974,48 +993,45 @@ function ModelCenterPanel() {
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-route-band-title", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { "aria-hidden": "true" }),
-            "LIVE ROUTES"
+            "LIVE ROUTING"
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u65B0\u4F1A\u8BDD\u5C06\u6309\u8FD9\u4E9B\u8DEF\u5F84\u63A5\u5165\u6A21\u578B" })
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u65B0\u4F1A\u8BDD\u627F\u63A5\u8DEF\u5F84" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-route-band-list", children: routeBoards.map((route) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", onClick: () => setTab("bindings"), title: `${route.board}\uFF1A${routeLabel(route.preset)}`, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: route.board }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: routeLabel(route.preset) })
-        ] }, route.preset)) })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-route-band-list", children: routeBoards.map((route) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: routeDead(route.preset) ? "is-dead" : void 0,
+            onClick: () => setTab("bindings"),
+            title: `${route.board}\uFF1A${routeLabel(route.preset)}`,
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: route.board }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: routeLabel(route.preset) })
+            ]
+          },
+          route.preset
+        )) })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-workbench", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gmc-nav", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-nav-head", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-kicker", children: "WORKSPACES" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u63A7\u5236\u53F0" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "3 \u4E2A\u5DE5\u4F5C\u533A" })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", { className: "gmc-nav-list", "aria-label": "\u6A21\u578B\u4E2D\u5FC3\u5DE5\u4F5C\u533A", children: Object.entries(TAB_META).map(([id, meta]) => {
-            const detail = id === "bindings" ? `${bindingsSnap?.boards?.length || 5} \u4E2A\u9884\u8BBE` : id === "models" ? `${modelCount || "\u2014"} \u4E2A\u6A21\u578B` : `${onlineEngines} / ${engines.length || "\u2014"} \u5728\u7EBF`;
-            return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-              "button",
-              {
-                type: "button",
-                className: `gmc-nav-item${tab === id ? " is-active" : ""}`,
-                "aria-current": tab === id ? "page" : void 0,
-                onClick: () => setTab(id),
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-nav-icon", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { tab: id }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gmc-nav-copy", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: meta.label }),
-                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: meta.description })
-                  ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-nav-detail", children: detail })
-                ]
-              },
-              id
-            );
-          }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-nav-note", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u751F\u6548\u89C4\u5219" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u677F\u5757\u7ED1\u5B9A\u53EA\u5F71\u54CD\u65B0\u4F1A\u8BDD\uFF1B\u80FD\u529B\u4E0E\u5F15\u64CE\u4FEE\u6539\u4FDD\u5B58\u540E\u7ACB\u5373\u751F\u6548\u3002" })
-          ] })
-        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("aside", { className: "gmc-nav", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", { className: "gmc-nav-list", "aria-label": "\u6A21\u578B\u4E2D\u5FC3\u5DE5\u4F5C\u533A", children: Object.entries(TAB_META).map(([id, meta]) => {
+          const detail = id === "bindings" ? `${bindingsSnap?.boards?.length || 5} \u4E2A\u9884\u8BBE` : id === "models" ? `${modelCount || 0} \u4E2A\u6A21\u578B` : `${onlineEngines} / ${engines.length || 0} \u5728\u7EBF`;
+          return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: `gmc-nav-item${tab === id ? " is-active" : ""}`,
+              "aria-current": tab === id ? "page" : void 0,
+              title: meta.description,
+              onClick: () => setTab(id),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-nav-icon", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { tab: id }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-nav-copy", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: meta.label }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-nav-detail", children: detail })
+              ]
+            },
+            id
+          );
+        }) }) }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", { className: "gmc-workspace", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gmc-workspace-head", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-workspace-title", children: [
@@ -1067,362 +1083,475 @@ function PanelIcon() {
   ] });
 }
 var CSS_TEXT = `
+/* Routing console: theme-derived signal language on a quiet instrument surface. */
 .gmc-root{
-  --gmc-accent:#7b5f92;
-  --gmc-accent-soft:color-mix(in srgb,var(--gmc-accent) 10%,transparent);
-  --gmc-line:var(--dsw-alias-border-l2);
-  --gmc-line-strong:var(--dsw-alias-border-l4);
-  --gmc-panel:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,var(--dsw-alias-bg-base));
-  --gmc-panel-2:var(--dsw-alias-bg-layer-2);
-  --gmc-muted:var(--dsw-alias-label-tertiary);
-  --gmc-ok:var(--dsw-alias-state-success-primary);
-  --gmc-warn:var(--dsw-alias-state-warning-primary);
-  --gmc-danger:var(--dsw-alias-state-danger);
-  --gmc-mono:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace);
-  height:100%;width:100%;overflow:hidden;box-sizing:border-box;
+  --gmc-accent:color-mix(in srgb,var(--dsw-alias-state-warn-label) 68%,var(--dsw-alias-label-primary));
+  --gmc-accent-soft:color-mix(in srgb,var(--gmc-accent) 11%,transparent);
+  --gmc-accent-wash:color-mix(in srgb,var(--gmc-accent) 6%,transparent);
+  --gmc-paper:var(--dsw-alias-bg-base);
+  --gmc-surface:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 82%,var(--gmc-paper));
+  --gmc-surface-strong:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 92%,var(--gmc-paper));
+  --gmc-surface-deep:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 76%,var(--gmc-paper));
+  --gmc-line:color-mix(in srgb,var(--dsw-alias-label-primary) 11%,transparent);
+  --gmc-line-strong:color-mix(in srgb,var(--dsw-alias-label-primary) 18%,transparent);
+  --gmc-muted:color-mix(in srgb,var(--dsw-alias-label-primary) 68%,var(--gmc-paper));
+  --gmc-sheen:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);
+  --gmc-ink:var(--dsw-alias-tooltip-bg);
+  --gmc-ink-2:color-mix(in srgb,var(--gmc-ink) 86%,var(--dsw-alias-state-warn-primary));
+  --gmc-ink-3:color-mix(in srgb,var(--gmc-ink-2) 82%,var(--dsw-alias-state-business-primary));
+  --gmc-on-ink:var(--dsw-alias-tooltip-label);
+  --gmc-on-ink-muted:color-mix(in srgb,var(--gmc-on-ink) 70%,var(--gmc-ink));
+  --gmc-accent-on-ink:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 52%,var(--gmc-on-ink));
+  --gmc-alert-on-ink:color-mix(in srgb,var(--dsw-alias-state-error-primary) 54%,var(--gmc-on-ink));
+  --gmc-ease:cubic-bezier(.22,.78,.22,1);
+  position:relative;
+  isolation:isolate;
+  container-type:inline-size;
+  container-name:gaea-modelcenter;
+  width:100%;height:100%;overflow:hidden;box-sizing:border-box;
+  color:var(--dsw-alias-label-primary);
+  font-size:13px;
+  line-height:1.5;
   background:
-    radial-gradient(circle at 14% -12%,color-mix(in srgb,var(--gmc-accent) 7%,transparent),transparent 29%),
-    radial-gradient(circle at 100% 0,color-mix(in srgb,var(--gmc-warn) 3%,transparent),transparent 22%),
-    var(--dsw-alias-bg-base);
-  color:var(--dsw-alias-label-primary);font-size:12.5px;
-  container-type:inline-size;container-name:gaea-modelcenter;
+    radial-gradient(900px 380px at 5% -12%,color-mix(in srgb,var(--gmc-accent) 9%,transparent),transparent 68%),
+    linear-gradient(180deg,color-mix(in srgb,var(--gmc-paper) 96%,var(--gmc-surface-deep)),var(--gmc-paper));
 }
 .gmc-root *,.gmc-root *::before,.gmc-root *::after{box-sizing:border-box;}
 .gmc-root button,.gmc-root input,.gmc-root select{font:inherit;}
 .gmc-root :is(button,input,select,[tabindex]):focus-visible{outline:2px solid var(--gmc-accent);outline-offset:2px;}
-.gmc-shell{width:min(100%,1360px);height:100%;min-height:0;margin:0 auto;display:flex;flex-direction:column;gap:${h(9)};padding:${h(16)} ${h(22)} ${h(18)};}
-.gmc-topbar{flex:none;display:flex;align-items:flex-end;justify-content:space-between;gap:${h(22)};padding:${h(2)} ${h(2)} ${h(12)};border-bottom:.5px solid var(--gmc-line);}
-.gmc-identity{min-width:0;display:flex;align-items:center;gap:${h(12)};}
-.gmc-brand-mark{width:42px;height:42px;flex:none;display:grid;place-items:center;border:.5px solid color-mix(in srgb,var(--gmc-accent) 34%,var(--gmc-line));border-radius:11px;background:var(--gmc-accent-soft);color:var(--gmc-accent);box-shadow:inset 0 1px 0 color-mix(in srgb,white 16%,transparent);}
-.gmc-kicker{display:block;color:var(--gmc-accent);font-family:var(--gmc-mono);font-size:8.5px;letter-spacing:.09em;}
-.gmc-identity h1{margin:5px 0 2px;font-size:28px;line-height:1.05;letter-spacing:-.045em;}
-.gmc-identity p{margin:0;color:var(--dsw-alias-label-secondary);font-size:10.5px;}
-.gmc-summary{display:grid;grid-template-columns:repeat(3,minmax(102px,1fr));min-width:${h(352)};overflow:hidden;border:.5px solid var(--gmc-line);border-radius:11px;background:color-mix(in srgb,var(--gmc-panel) 82%,transparent);}
-.gmc-summary-item{min-width:0;padding:${h(8)} ${h(11)};border-left:.5px solid var(--gmc-line);background:transparent;}
-.gmc-summary-item:first-child{border-left:0;}
-.gmc-summary-item:nth-child(1){background:linear-gradient(135deg,color-mix(in srgb,var(--gmc-accent) 7%,transparent),transparent);}
-.gmc-summary-item:nth-child(2){background:linear-gradient(135deg,color-mix(in srgb,var(--gmc-ok) 5%,transparent),transparent);}
-.gmc-summary-item:nth-child(3){background:linear-gradient(135deg,color-mix(in srgb,var(--gmc-warn) 5%,transparent),transparent);}
-.gmc-summary-item span{display:block;color:var(--gmc-muted);font-size:8.5px;}
-.gmc-summary-item strong{display:block;margin-top:${h(3)};font-family:var(--gmc-mono);font-size:16px;line-height:1;font-variant-numeric:tabular-nums;}
-.gmc-summary-item strong small{font-size:10px;color:var(--gmc-muted);font-weight:500;}
-.gmc-summary-item em{display:block;margin-top:${h(3)};overflow:hidden;color:var(--gmc-muted);font-size:8px;font-style:normal;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-route-band{flex:none;min-width:0;display:grid;grid-template-columns:174px minmax(0,1fr);align-items:stretch;border:.5px solid var(--gmc-line);border-radius:11px;background:color-mix(in srgb,var(--gmc-panel) 76%,transparent);overflow:hidden;}
-.gmc-route-band-title{display:flex;flex-direction:column;justify-content:center;gap:${h(3)};padding:${h(8)} ${h(11)};border-right:.5px solid var(--gmc-line);background:linear-gradient(120deg,var(--gmc-accent-soft),transparent);}
-.gmc-route-band-title span{display:inline-flex;align-items:center;gap:${h(5)};color:var(--gmc-accent);font-family:var(--gmc-mono);font-size:7.5px;letter-spacing:.08em;}
-.gmc-route-band-title i{width:5px;height:5px;border-radius:50%;background:var(--gmc-ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--gmc-ok) 10%,transparent);}
-.gmc-route-band-title strong{font-size:8.5px;font-weight:520;color:var(--gmc-muted);line-height:1.35;}
-.gmc-route-band-list{min-width:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));}
-.gmc-route-band-list button{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:${h(3)};padding:${h(7)} ${h(9)};border:0;border-left:.5px solid var(--gmc-line);background:transparent;color:var(--dsw-alias-label-secondary);text-align:left;cursor:pointer;}
-.gmc-route-band-list button:first-child{border-left:0;}
-.gmc-route-band-list button:hover{background:color-mix(in srgb,var(--gmc-accent) 6%,transparent);}
-.gmc-route-band-list button:active{transform:translateY(1px);}
-.gmc-route-band-list button span{color:var(--gmc-muted);font-size:7.5px;}
-.gmc-route-band-list button strong{min-width:0;overflow:hidden;font-family:var(--gmc-mono);font-size:7.5px;font-weight:520;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-workbench{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:236px minmax(0,1fr);gap:${h(12)};}
-.gmc-nav{min-height:0;display:flex;flex-direction:column;overflow:hidden;border:.5px solid var(--gmc-line);border-radius:14px;background:var(--gmc-panel);}
-.gmc-nav-head{flex:none;display:flex;flex-direction:column;gap:${h(2)};padding:${h(13)} ${h(14)} ${h(10)};border-bottom:.5px solid var(--gmc-line);}
-.gmc-nav-head strong{font-size:13px;line-height:1.25;letter-spacing:-.015em;}
-.gmc-nav-head>span:last-child{color:var(--gmc-muted);font-size:8.5px;}
-.gmc-nav-list{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:${h(4)};padding:${h(8)};scrollbar-width:thin;}
-.gmc-nav-item{width:100%;min-height:64px;display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:${h(7)};padding:${h(7)} ${h(8)};border:.5px solid transparent;border-radius:9px;background:transparent;color:var(--dsw-alias-label-secondary);text-align:left;cursor:pointer;}
-.gmc-nav-item:hover{background:color-mix(in srgb,var(--gmc-accent) 5%,transparent);color:var(--dsw-alias-label-primary);}
-.gmc-nav-item.is-active{border-color:color-mix(in srgb,var(--gmc-accent) 28%,var(--gmc-line));background:linear-gradient(110deg,var(--gmc-accent-soft),color-mix(in srgb,var(--gmc-panel) 78%,transparent));color:var(--dsw-alias-label-primary);}
-.gmc-nav-icon{width:29px;height:29px;display:grid;place-items:center;border:.5px solid var(--gmc-line);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--gmc-muted);}
-.gmc-nav-item.is-active .gmc-nav-icon{border-color:color-mix(in srgb,var(--gmc-accent) 28%,var(--gmc-line));background:color-mix(in srgb,var(--gmc-accent) 9%,var(--dsw-alias-bg-base));color:var(--gmc-accent);}
-.gmc-nav-copy{min-width:0;display:flex;flex-direction:column;gap:${h(2)};}
-.gmc-nav-copy strong{font-size:10.5px;line-height:1.3;}
-.gmc-nav-copy small{overflow:hidden;color:var(--gmc-muted);font-size:8px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-nav-detail{color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:7.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
-.gmc-nav-item.is-active .gmc-nav-detail{color:var(--gmc-accent);}
-.gmc-nav-note{margin-top:auto;padding:${h(11)} ${h(12)};border-top:.5px solid var(--gmc-line);background:color-mix(in srgb,var(--gmc-panel-2) 60%,transparent);}
-.gmc-nav-note strong{display:block;font-size:9px;line-height:1.35;}
-.gmc-nav-note span{display:block;margin-top:${h(3)};color:var(--gmc-muted);font-size:8px;line-height:1.5;}
-.gmc-workspace{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:.5px solid var(--gmc-line);border-radius:14px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 76%,var(--dsw-alias-bg-base));}
-.gmc-workspace-head{flex:none;display:flex;align-items:flex-start;justify-content:space-between;gap:${h(14)};padding:${h(11)} ${h(14)};border-bottom:.5px solid var(--gmc-line);background:linear-gradient(110deg,color-mix(in srgb,var(--gmc-accent) 5%,var(--gmc-panel)),var(--gmc-panel));}
-.gmc-workspace-title{min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;column-gap:${h(8)};row-gap:${h(1)};}
-.gmc-workspace-title>span{grid-column:1/-1;color:var(--gmc-accent);font-family:var(--gmc-mono);font-size:8px;letter-spacing:.08em;}
-.gmc-workspace-title strong{font-size:16px;line-height:1.15;letter-spacing:-.025em;}
-.gmc-workspace-title p{margin:0;color:var(--gmc-muted);font-size:9px;line-height:1.4;}
-.gmc-workspace-actions{display:flex;align-items:center;gap:${h(7)};flex:none;}
-.gmc-workspace-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding:${h(11)} ${h(12)} ${h(18)};scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent) transparent;}
-.gmc-live{display:inline-flex;align-items:center;gap:${h(4)};padding:${h(3)} ${h(7)};border:.5px solid var(--gmc-line);border-radius:99px;background:var(--gmc-panel);white-space:nowrap;}
-.gmc-live:not(.is-error){color:var(--gmc-ok);}
-.gmc-live.is-error{color:var(--gmc-danger);}
-.gmc-stack{display:flex;flex-direction:column;gap:${h(10)};}
-.gmc-row{display:flex;}
-.gmc-split{justify-content:space-between;align-items:center;gap:${h(10)};}
-.gmc-grid2{display:grid;grid-template-columns:1fr 1fr;gap:${h(9)};}
-.gmc-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:${h(9)};}
-.gmc-field{min-width:0;display:flex;flex-direction:column;gap:${h(4)};font-size:10px;}
-.gmc-field>.gmc-dim{margin-left:${h(1)};font-size:8.5px;}
-.gmc-dim{color:var(--gmc-muted);font-size:10px;}
-.gmc-danger{color:var(--gmc-danger);font-size:10px;}
-.gmc-select{height:32px;min-width:0;border:.5px solid var(--gmc-line-strong);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);padding:0 ${h(8)};font-size:10.5px;}
-.gmc-input{font-size:10.5px;}
-.gmc-card{min-width:0;padding:${h(12)};border:.5px solid var(--gmc-line);border-radius:11px;background:var(--gmc-panel);transition:border-color 160ms ease,background-color 160ms ease;}
-.gmc-card:hover{border-color:color-mix(in srgb,var(--gmc-accent) 18%,var(--gmc-line));}
-.gmc-card-title{font-size:11.5px;font-weight:650;}
-.gmc-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:${h(10)};}
-.gmc-title-line{min-width:0;align-items:center;gap:${h(7)};flex-wrap:wrap;}
-.gmc-card-actions{display:flex;align-items:center;gap:${h(5)};flex-wrap:wrap;justify-content:flex-end;}
-.gmc-global-strip{padding:${h(11)} ${h(13)};background:linear-gradient(100deg,var(--gmc-accent-soft),color-mix(in srgb,var(--gmc-panel) 88%,transparent));}
-.gmc-binding-grid,.gmc-capability-grid,.gmc-engine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${h(9)};}
-.gmc-binding-card.is-dirty{border-color:color-mix(in srgb,var(--gmc-warn) 48%,var(--gmc-line));}
-.gmc-binding-card .gmc-grid3{margin-top:${h(10)};grid-template-columns:minmax(0,1.1fr) minmax(0,1.25fr) minmax(92px,.7fr);}
-.gmc-savebar{display:flex;align-items:center;gap:${h(8)};padding:${h(10)} ${h(12)};border:.5px solid var(--gmc-line);border-radius:10px;background:var(--gmc-panel-2);}
-.gmc-savebar>div{margin-right:auto;}
-.gmc-note{padding:${h(8)} ${h(10)};border-left:2px solid color-mix(in srgb,var(--gmc-accent) 45%,var(--gmc-line));background:var(--gmc-accent-soft);color:var(--dsw-alias-label-secondary);font-size:9px;line-height:1.55;}
-.gmc-section-intro,.gmc-section-head{display:flex;align-items:center;justify-content:space-between;gap:${h(12)};padding:${h(2)} ${h(1)};}
-.gmc-section-intro>div:first-child,.gmc-section-head>div{min-width:0;display:flex;align-items:baseline;gap:${h(8)};}
-.gmc-section-intro strong,.gmc-section-head strong{font-size:11.5px;}
-.gmc-section-intro span,.gmc-section-head span{color:var(--gmc-muted);font-size:9.5px;}
-.gmc-section-tools{display:flex;align-items:center;gap:${h(7)};}
-.gmc-capability-card{display:flex;flex-direction:column;gap:${h(8)};}
-.gmc-capability-card.is-bound{border-color:color-mix(in srgb,var(--gmc-accent) 20%,var(--gmc-line));}
-.gmc-capability-title{min-width:0;display:flex;align-items:center;gap:${h(8)};}
-.gmc-capability-title>div{min-width:0;display:flex;flex-direction:column;gap:${h(2)};}
-.gmc-capability-icon,.gmc-engine-icon{width:29px;height:29px;flex:none;display:grid;place-items:center;border:.5px solid var(--gmc-line);border-radius:8px;background:var(--gmc-accent-soft);color:var(--gmc-accent);}
-.gmc-route-value{max-width:190px;overflow:hidden;color:var(--dsw-alias-label-secondary);font-family:var(--gmc-mono);font-size:8.5px;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-route-value.is-empty{color:var(--gmc-muted);}
-.gmc-model-groups{display:flex;flex-direction:column;gap:${h(10)};}
-.gmc-model-group{overflow:hidden;border:.5px solid var(--gmc-line);border-radius:12px;background:var(--gmc-panel);}
-.gmc-model-group-head{display:flex;align-items:center;justify-content:space-between;gap:${h(10)};padding:${h(10)} ${h(12)};border-bottom:.5px solid var(--gmc-line);background:linear-gradient(100deg,var(--gmc-accent-soft),color-mix(in srgb,var(--gmc-panel) 92%,transparent));}
-.gmc-model-engine{min-width:0;display:flex;align-items:center;gap:${h(8)};}
-.gmc-model-engine>div{min-width:0;display:flex;flex-direction:column;gap:${h(3)};}
-.gmc-model-engine-title{display:flex;align-items:center;gap:${h(6)};flex-wrap:wrap;}
-.gmc-model-engine-title strong{font-size:11.5px;}
-.gmc-count{flex:none;color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:8.5px;font-variant-numeric:tabular-nums;}
-.gmc-model-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:${h(7)};padding:${h(10)};}
-.gmc-model-card{min-width:0;display:flex;flex-direction:column;gap:${h(7)};padding:${h(9)} ${h(10)};border:.5px solid var(--gmc-line);border-radius:9px;background:var(--dsw-alias-bg-base);transition:border-color 160ms ease,background-color 160ms ease;}
-.gmc-model-card:hover{border-color:color-mix(in srgb,var(--gmc-accent) 28%,var(--gmc-line));background:color-mix(in srgb,var(--gmc-accent) 3%,var(--dsw-alias-bg-base));}
-.gmc-model-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:${h(6)};}
-.gmc-model-card-head strong{min-width:0;overflow-wrap:anywhere;font-family:var(--gmc-mono);font-size:9.5px;font-weight:600;line-height:1.5;}
-.gmc-model-card-head .gmc-card-title{font-family:inherit;}
-.gmc-model-label{overflow:hidden;color:var(--gmc-muted);font-size:8.5px;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-model-card-foot{display:flex;align-items:center;gap:${h(5)};flex-wrap:wrap;margin-top:auto;}
-.gmc-model-bound{padding:${h(2)} ${h(5)};border-radius:5px;background:var(--gmc-accent-soft);color:var(--gmc-accent);font-size:8px;}
-.gmc-engine-card{display:flex;flex-direction:column;gap:${h(8)};}
-.gmc-engine-card.is-disabled{opacity:.68;}
-.gmc-engine-head{align-items:flex-start;}
-.gmc-engine-title{min-width:0;display:flex;align-items:flex-start;gap:${h(8)};}
-.gmc-engine-title>div{min-width:0;}
-.gmc-engine-meta{display:flex;align-items:center;gap:${h(5)};flex-wrap:wrap;margin-top:${h(4)};}
-.gmc-engine-switch{display:flex;align-items:center;gap:${h(5)};flex:none;}
-.gmc-engine-address{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:${h(5)};}
-.gmc-engine-actions{display:flex;align-items:center;gap:${h(5)};flex-wrap:wrap;}
-.gmc-status{max-width:100%;display:inline-flex;align-items:center;gap:${h(4)};min-height:20px;padding:0 ${h(6)};border-radius:99px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);color:var(--gmc-muted);font-size:8.5px;white-space:nowrap;}
-.gmc-status.is-ok{background:color-mix(in srgb,var(--gmc-ok) 9%,transparent);color:var(--gmc-ok);}
-.gmc-status.is-error{max-width:340px;background:color-mix(in srgb,var(--gmc-danger) 9%,transparent);color:var(--gmc-danger);}
-.gmc-status-meta{max-width:210px;overflow:hidden;color:var(--gmc-muted);text-overflow:ellipsis;}
-.gmc-wide-card{width:100%;}
-.gmc-wide-card .gmc-grid3{margin-top:${h(8)};}
-.gmc-error{flex:none;display:flex;align-items:center;gap:${h(8)};margin:${h(9)} ${h(12)} 0;padding:${h(9)} ${h(11)};border:.5px solid color-mix(in srgb,var(--gmc-danger) 38%,var(--gmc-line));border-radius:9px;background:color-mix(in srgb,var(--gmc-danger) 7%,var(--gmc-panel));color:var(--gmc-danger);}
-.gmc-error>div{min-width:0;flex:1;display:flex;flex-direction:column;gap:${h(2)};}
-.gmc-error strong{font-size:10.5px;}
-.gmc-error span{margin:0;overflow:hidden;color:var(--dsw-alias-label-secondary);font-size:9px;text-overflow:ellipsis;white-space:nowrap;}
-.gmc-loading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${h(9)};}
-.gmc-loading span{height:132px;border:.5px solid var(--gmc-line);border-radius:11px;background:linear-gradient(100deg,color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent),color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent),color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent));background-size:220% 100%;animation:gmc-shimmer 1.2s ease-in-out infinite;}
-.gmc-spin{animation:gmc-spin .9s linear infinite;}
-@keyframes gmc-shimmer{to{background-position:-120% 0;}}
-@keyframes gmc-spin{to{transform:rotate(360deg);}}
-.gmc-root :is(button,.gmc-card,.gmc-model-card,.gmc-model-group,.gmc-nav-item){transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease,opacity 160ms ease,transform 160ms ease;}
-.gmc-root button:active:not(:disabled){transform:translateY(1px);}
-
-/* Premium routing console */
-.gmc-root{
-  --gmc-ease:cubic-bezier(.32,.72,0,1);
-  --gmc-surface:color-mix(in srgb,var(--dsw-alias-bg-base) 89%,#e9e5dd);
-  background:
-    radial-gradient(ellipse at 8% -10%,color-mix(in srgb,var(--gmc-accent) 13%,transparent),transparent 34%),
-    radial-gradient(ellipse at 98% 3%,color-mix(in srgb,#806f58 9%,transparent),transparent 28%),
-    linear-gradient(145deg,color-mix(in srgb,var(--gmc-surface) 94%,#f8f6f1),var(--gmc-surface));
+.gmc-root::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background-image:radial-gradient(color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent) .7px,transparent .7px);
+  background-size:22px 22px;opacity:.28;
+  -webkit-mask-image:linear-gradient(to bottom,var(--gmc-ink),transparent 62%);
+  mask-image:linear-gradient(to bottom,var(--gmc-ink),transparent 62%);
 }
-.gmc-shell{gap:${h(10)};padding:${h(17)} ${h(24)} ${h(18)};}
+.gmc-shell{position:relative;z-index:0;width:min(100%,1500px);height:100%;min-height:0;margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:24px 28px 26px;}
 .gmc-topbar{
-  padding:${h(16)} ${h(18)};
-  border:0;border-radius:25px;
-  background:linear-gradient(145deg,color-mix(in srgb,var(--gmc-panel) 90%,#fbf9f5),color-mix(in srgb,var(--gmc-panel) 70%,transparent));
-  box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 72%,transparent),0 30px 70px -56px color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent);
+  display:flex;align-items:center;justify-content:space-between;gap:28px;padding:4px 2px 0;
+  border:0;border-radius:0;background:transparent;box-shadow:none;
+  animation:gmc-enter .52s var(--gmc-ease) both;
 }
+.gmc-identity{min-width:0;display:flex;align-items:center;gap:14px;}
 .gmc-brand-mark{
-  width:48px;height:48px;border:0;border-radius:15px;
-  background:
-    radial-gradient(circle at 34% 22%,color-mix(in srgb,#fff 58%,transparent),transparent 34%),
-    var(--gmc-accent-soft);
-  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gmc-accent) 22%,transparent),inset 0 1px 1px color-mix(in srgb,#fff 70%,transparent),0 18px 38px -30px color-mix(in srgb,var(--gmc-accent) 45%,transparent);
+  width:52px;height:52px;flex:none;display:grid;place-items:center;border:0;border-radius:17px;
+  background:linear-gradient(145deg,var(--gmc-ink-2),var(--gmc-ink));color:var(--gmc-accent-on-ink);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--gmc-on-ink) 12%,transparent),0 20px 38px -24px color-mix(in srgb,var(--gmc-ink) 72%,transparent);
 }
-.gmc-identity h1{font-family:var(--dsw-font-family-brand,"Montserrat"),"PingFang SC",sans-serif;font-size:31px;font-weight:680;letter-spacing:-.05em;}
-.gmc-summary{border:0;border-radius:17px;overflow:visible;background:transparent;box-shadow:none;gap:${h(7)};}
+.gmc-brand-mark svg{width:22px;height:22px;}
+.gmc-kicker{color:var(--gmc-accent);font-family:var(--gmc-mono);font-size:10px;font-weight:650;letter-spacing:.14em;}
+.gmc-identity h1{
+  margin:4px 0 3px;font-family:var(--dsw-font-family-brand,"Aptos Display","Segoe UI Variable Display","PingFang SC",sans-serif);
+  font-size:36px;font-weight:720;line-height:1.04;letter-spacing:-.05em;
+}
+.gmc-identity p{margin:0;color:var(--gmc-muted);font-size:12.5px;line-height:1.5;}
+.gmc-summary{
+  min-width:432px;display:grid;grid-template-columns:repeat(3,minmax(124px,1fr));gap:0;
+  overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none;
+}
 .gmc-summary-item{
-  border:0!important;border-radius:14px;
-  background:color-mix(in srgb,var(--dsw-alias-bg-base) 48%,transparent)!important;
-  box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 64%,transparent);
+  min-width:0;padding:3px 20px;border:0!important;border-left:1px solid var(--gmc-line)!important;border-radius:0;
+  background:transparent!important;box-shadow:none!important;
 }
+.gmc-summary-item:first-child{padding-left:0;border-left:0!important;}
+.gmc-summary-item span{display:block;color:var(--gmc-muted);font-size:10.5px;font-weight:620;letter-spacing:.05em;}
+.gmc-summary-item strong{display:block;margin-top:4px;color:var(--dsw-alias-label-primary);font-family:var(--gmc-mono);font-size:30px;font-weight:650;line-height:1;letter-spacing:-.045em;font-variant-numeric:tabular-nums;}
+.gmc-summary-item:first-child strong{color:var(--gmc-accent);}
+.gmc-summary-item strong small{margin-left:2px;color:var(--gmc-muted);font-size:14px;font-weight:520;letter-spacing:-.02em;}
+.gmc-summary-item em{display:block;margin-top:5px;overflow:hidden;color:var(--gmc-muted);font-size:10.5px;font-style:normal;text-overflow:ellipsis;white-space:nowrap;}
+
 .gmc-route-band{
-  border:0;border-radius:18px;
-  background:color-mix(in srgb,var(--gmc-panel) 74%,transparent);
-  box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 62%,transparent),0 20px 45px -40px color-mix(in srgb,var(--dsw-alias-label-primary) 30%,transparent);
+  position:relative;isolation:isolate;flex:none;min-width:0;overflow:hidden;
+  display:grid;grid-template-columns:190px minmax(0,1fr);align-items:stretch;
+  border:0;border-radius:22px;color:var(--gmc-on-ink);
+  background:linear-gradient(112deg,var(--gmc-ink) 0%,var(--gmc-ink-2) 66%,var(--gmc-ink-3) 100%);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--gmc-on-ink) 9%,transparent),0 26px 52px -38px color-mix(in srgb,var(--gmc-ink) 82%,transparent);
+  animation:gmc-enter .56s .04s var(--gmc-ease) both;
 }
-.gmc-route-band-title{border-right-color:var(--gmc-line);background:linear-gradient(120deg,color-mix(in srgb,var(--gmc-accent) 9%,transparent),transparent);}
-.gmc-route-band-list button{border-left-color:var(--gmc-line);transition:background-color 360ms var(--gmc-ease),transform 520ms var(--gmc-ease);}
-.gmc-route-band-list button:hover{transform:translateY(-1px);background:color-mix(in srgb,var(--gmc-accent) 7%,transparent);}
-.gmc-nav,.gmc-workspace{
-  border:0;border-radius:24px;
-  background:color-mix(in srgb,var(--gmc-panel) 72%,transparent);
-  box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 66%,transparent),0 30px 72px -58px color-mix(in srgb,var(--dsw-alias-label-primary) 28%,transparent);
+.gmc-route-band::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(circle at 91% -8%,color-mix(in srgb,var(--gmc-accent-on-ink) 25%,transparent),transparent 30%),linear-gradient(90deg,transparent 69%,color-mix(in srgb,var(--gmc-on-ink) 3%,transparent));
 }
-.gmc-nav-head,.gmc-workspace-head{
-  border-bottom-color:var(--gmc-line);
-  background:linear-gradient(140deg,color-mix(in srgb,var(--gmc-accent) 6%,var(--gmc-panel)),transparent);
+.gmc-route-band-title{
+  min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:16px 20px;
+  border-right:1px solid color-mix(in srgb,var(--gmc-on-ink) 10%,transparent);background:transparent;
 }
-.gmc-nav-item{min-height:70px;border-radius:16px;transition:background-color 320ms var(--gmc-ease),transform 520ms var(--gmc-ease),box-shadow 420ms var(--gmc-ease);}
-.gmc-nav-item.is-active{
-  border-color:transparent;
-  background:linear-gradient(135deg,color-mix(in srgb,var(--gmc-accent) 12%,var(--gmc-panel)),color-mix(in srgb,var(--gmc-panel) 74%,transparent));
-  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gmc-accent) 18%,transparent),inset 0 1px 1px color-mix(in srgb,#fff 58%,transparent);
+.gmc-route-band-title span{display:inline-flex;align-items:center;gap:8px;color:var(--gmc-accent-on-ink);font-family:var(--gmc-mono);font-size:10px;font-weight:650;letter-spacing:.13em;}
+.gmc-route-band-title i{width:7px;height:7px;border-radius:50%;background:var(--gmc-accent-on-ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--gmc-accent-on-ink) 12%,transparent);}
+.gmc-route-band-title strong{color:var(--gmc-on-ink-muted);font-size:11.5px;font-weight:480;line-height:1.4;}
+.gmc-route-band-list{position:relative;min-width:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));}
+.gmc-route-band-list::before{
+  content:"";position:absolute;left:29px;right:29px;top:20px;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--gmc-accent-on-ink) 54%,transparent),color-mix(in srgb,var(--gmc-on-ink) 12%,transparent) 72%,color-mix(in srgb,var(--gmc-accent-on-ink) 48%,transparent));
 }
-.gmc-nav-icon{border:0;border-radius:11px;box-shadow:inset 0 0 0 .5px var(--gmc-line);}
-.gmc-workspace-head{padding:${h(14)} ${h(17)};border-radius:24px 24px 0 0;}
-.gmc-workspace-title strong{font-family:var(--dsw-font-family-brand,"Montserrat"),"PingFang SC",sans-serif;font-size:18px;letter-spacing:-.035em;}
-.gmc-workspace-scroll{padding:${h(14)} ${h(15)} ${h(18)};}
-.gmc-card,.gmc-binding-card,.gmc-capability-card,.gmc-engine-card{
-  border:0;border-radius:17px;
-  background:color-mix(in srgb,var(--dsw-alias-bg-base) 43%,transparent);
-  box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 58%,transparent),0 20px 44px -42px color-mix(in srgb,var(--dsw-alias-label-primary) 32%,transparent);
-  transition:transform 520ms var(--gmc-ease),box-shadow 420ms var(--gmc-ease),background-color 320ms var(--gmc-ease);
+.gmc-route-band-list button{
+  position:relative;min-width:0;display:flex;flex-direction:column;justify-content:flex-start;gap:5px;
+  padding:14px 16px 13px;border:0!important;border-left:1px solid color-mix(in srgb,var(--gmc-on-ink) 8%,transparent);border-radius:0;
+  background:transparent;color:var(--gmc-on-ink);text-align:left;cursor:pointer;
+  transition:background-color .24s var(--gmc-ease),transform .24s var(--gmc-ease);
 }
-.gmc-card:hover,.gmc-binding-card:hover,.gmc-capability-card:hover,.gmc-engine-card:hover{
-  transform:translateY(-2px);
-  background:color-mix(in srgb,var(--gmc-accent) 4%,var(--dsw-alias-bg-base));
-  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--gmc-accent) 14%,transparent),0 26px 52px -42px color-mix(in srgb,var(--gmc-accent) 30%,transparent);
+.gmc-route-band-list button:first-child{border-left:0;}
+.gmc-route-band-list button::before{
+  content:"";position:absolute;left:16px;top:16px;z-index:1;width:9px;height:9px;border-radius:50%;
+  background:var(--gmc-ink);border:2px solid var(--gmc-accent-on-ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--gmc-accent-on-ink) 10%,transparent);
+  transition:transform .24s var(--gmc-ease),background-color .24s var(--gmc-ease);
 }
-.gmc-savebar{border:0;border-radius:16px;background:color-mix(in srgb,var(--gmc-panel-2) 72%,transparent);box-shadow:inset 0 0 0 .5px var(--gmc-line),inset 0 1px 1px color-mix(in srgb,#fff 58%,transparent);}
-@container gaea-modelcenter (max-width:1100px){
-  .gmc-shell{padding:${h(16)} ${h(18)} ${h(18)};}
-  .gmc-workbench{grid-template-columns:218px minmax(0,1fr);}
+.gmc-route-band-list button:hover{background:color-mix(in srgb,var(--gmc-on-ink) 6%,transparent);transform:translateY(-1px);}
+.gmc-route-band-list button:hover::before{transform:scale(1.16);background:var(--gmc-accent-on-ink);}
+.gmc-route-band-list button:active{transform:translateY(1px);}
+.gmc-route-band-list button:focus-visible{outline-color:var(--gmc-accent-on-ink);outline-offset:-3px;}
+.gmc-route-band-list button span{margin-top:16px;color:var(--gmc-on-ink-muted);font-size:10.5px;font-weight:620;letter-spacing:.04em;}
+.gmc-route-band-list button strong{min-width:0;overflow:hidden;color:var(--gmc-on-ink);font-family:var(--gmc-mono);font-size:10.5px;font-weight:520;line-height:1.45;text-overflow:ellipsis;white-space:nowrap;}
+.gmc-route-band-list button.is-dead::before{border-color:var(--gmc-alert-on-ink);background:var(--gmc-alert-on-ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--gmc-alert-on-ink) 14%,transparent);}
+.gmc-route-band-list button.is-dead span{color:var(--gmc-alert-on-ink);}
+
+.gmc-workbench{
+  flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:0;overflow:hidden;
+  border-radius:26px;background:var(--gmc-surface);
+  box-shadow:inset 0 0 0 1px var(--gmc-line),inset 0 1px 0 var(--gmc-sheen),0 34px 78px -54px color-mix(in srgb,var(--dsw-alias-label-primary) 35%,transparent);
+  animation:gmc-enter .62s .08s var(--gmc-ease) both;
 }
-@container gaea-modelcenter (max-width:900px){
-  .gmc-topbar{align-items:flex-start;flex-direction:column;gap:${h(10)};padding-bottom:${h(10)};}
-  .gmc-summary{width:100%;min-width:0;}
+.gmc-nav{flex:none;min-height:0;overflow:hidden;border:0;border-radius:0;background:var(--gmc-surface-deep);box-shadow:none;}
+.gmc-nav-head,.gmc-nav-note{display:none;}
+.gmc-nav-list{flex:none;min-height:0;overflow:visible;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0 8px;}
+.gmc-nav-item{
+  position:relative;width:100%;min-height:76px;display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:12px;
+  padding:14px 16px;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-secondary);text-align:left;cursor:pointer;
+  transition:background-color .24s var(--gmc-ease),color .24s var(--gmc-ease);
+}
+.gmc-nav-item::after{
+  content:"";position:absolute;left:16px;right:16px;bottom:0;height:2px;border-radius:2px 2px 0 0;
+  background:var(--gmc-accent);transform:scaleX(0);transform-origin:left;
+  transition:transform .34s var(--gmc-ease);
+}
+.gmc-nav-item:hover{background:color-mix(in srgb,var(--gmc-accent) 5%,transparent);color:var(--dsw-alias-label-primary);}
+.gmc-nav-item.is-active{border:0;background:var(--gmc-surface);color:var(--dsw-alias-label-primary);box-shadow:none;}
+.gmc-nav-item.is-active::after{transform:scaleX(1);}
+.gmc-nav-icon{
+  width:38px;height:38px;display:grid;place-items:center;border:0;border-radius:12px;
+  background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);color:var(--gmc-muted);
+  box-shadow:inset 0 0 0 1px var(--gmc-line);
+  transition:background-color .24s var(--gmc-ease),color .24s var(--gmc-ease),box-shadow .24s var(--gmc-ease),transform .24s var(--gmc-ease);
+}
+.gmc-nav-item:hover .gmc-nav-icon{transform:translateY(-1px);}
+.gmc-nav-item.is-active .gmc-nav-icon{background:color-mix(in srgb,var(--gmc-accent) 12%,var(--gmc-surface));color:var(--gmc-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gmc-accent) 24%,transparent);}
+.gmc-nav-copy{min-width:0;display:flex;flex-direction:column;gap:0;}
+.gmc-nav-copy strong{font-size:14px;font-weight:660;line-height:1.3;letter-spacing:-.01em;}
+.gmc-nav-copy small{display:none;}
+.gmc-nav-detail{color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:10.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.gmc-nav-item.is-active .gmc-nav-detail{color:var(--gmc-accent);}
+
+.gmc-workspace{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:0;border-radius:0;background:var(--gmc-surface);box-shadow:none;}
+.gmc-workspace-head{
+  flex:none;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 22px;
+  border-bottom:1px solid var(--gmc-line);border-radius:0;background:transparent;
+}
+.gmc-workspace-title{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;}
+.gmc-workspace-title>span{grid-column:auto;color:var(--gmc-accent);font-family:var(--gmc-mono);font-size:10px;font-weight:650;letter-spacing:.09em;}
+.gmc-workspace-title strong{font-family:var(--dsw-font-family-brand,"Aptos Display","Segoe UI Variable Display","PingFang SC",sans-serif);font-size:21px;font-weight:700;line-height:1.15;letter-spacing:-.035em;}
+.gmc-workspace-title p{margin:0 0 0 2px;color:var(--gmc-muted);font-size:12px;line-height:1.5;}
+.gmc-workspace-actions{display:flex;align-items:center;gap:8px;flex:none;}
+.gmc-workspace-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding:18px 20px 22px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 17%,transparent) transparent;}
+.gmc-live{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 11px;border:1px solid var(--gmc-line);border-radius:999px;background:var(--gmc-surface-strong);font-size:11px;font-weight:600;white-space:nowrap;}
+.gmc-stack{min-width:0;display:flex;flex-direction:column;gap:16px;animation:gmc-content-in .34s var(--gmc-ease) both;}
+.gmc-row{min-width:0;display:flex;}
+.gmc-split{justify-content:space-between;align-items:center;gap:14px;}
+.gmc-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;}
+.gmc-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.gmc-field{min-width:0;display:flex;flex-direction:column;gap:6px;font-size:11px;}
+.gmc-field>.gmc-dim{margin:0;color:var(--gmc-muted);font-size:11px;font-weight:580;letter-spacing:.01em;}
+.gmc-dim{color:var(--gmc-muted);font-size:12px;line-height:1.55;}
+.gmc-danger{color:var(--gmc-danger);font-size:12px;}
+.gmc-select{
+  width:100%;height:38px;min-width:0;padding:0 11px;border:1px solid var(--gmc-line-strong);border-radius:11px;
+  background:var(--gmc-surface-strong);color:var(--dsw-alias-label-primary);font-size:12.5px;
+  transition:border-color .22s var(--gmc-ease),background-color .22s var(--gmc-ease),box-shadow .22s var(--gmc-ease);
+}
+.gmc-select:hover{border-color:color-mix(in srgb,var(--gmc-accent) 24%,var(--gmc-line-strong));}
+.gmc-input{min-width:0;font-size:12.5px;border-radius:11px;}
+.gmc-root :is(input,select,[role="combobox"]){min-width:0;}
+
+.gmc-root button[class*="_button"]{
+  min-height:34px;padding-inline:12px;border-radius:10px;font-size:12px;font-weight:620;
+  transition:background-color .22s var(--gmc-ease),border-color .22s var(--gmc-ease),color .22s var(--gmc-ease),transform .22s var(--gmc-ease),opacity .22s var(--gmc-ease);
+}
+.gmc-root button[class*="_outline"]{border:1px solid var(--gmc-line-strong);background:var(--gmc-surface-strong);color:var(--dsw-alias-label-primary);}
+.gmc-root button[class*="_outline"]:hover:not(:disabled){border-color:color-mix(in srgb,var(--gmc-accent) 30%,var(--gmc-line-strong));background:color-mix(in srgb,var(--gmc-accent) 6%,var(--gmc-surface-strong));}
+.gmc-root button[class*="_primary"]{border-color:transparent;background:var(--gmc-ink);color:var(--gmc-on-ink);}
+.gmc-root button[class*="_primary"]:hover:not(:disabled){background:var(--gmc-ink-2);}
+.gmc-root button:disabled{opacity:.43;cursor:not-allowed;}
+.gmc-root button:active:not(:disabled){transform:translateY(1px);}
+.gmc-root [class*="_tag"]{padding:3px 7px;font-size:10px;font-weight:620;line-height:1.25;letter-spacing:.01em;}
+.gmc-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;}
+
+.gmc-default-route{
+  display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:14px;padding:15px 18px;
+  border:1px solid color-mix(in srgb,var(--gmc-accent) 18%,var(--gmc-line));border-radius:18px;
+  background:linear-gradient(100deg,color-mix(in srgb,var(--gmc-accent) 8%,var(--gmc-surface-strong)),var(--gmc-surface-strong) 58%);
+  box-shadow:inset 0 1px 0 var(--gmc-sheen);
+}
+.gmc-default-route-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:var(--gmc-ink);color:var(--gmc-accent-on-ink);box-shadow:0 14px 28px -18px color-mix(in srgb,var(--gmc-ink) 76%,transparent);}
+.gmc-default-route-title{font-size:14px;font-weight:680;letter-spacing:-.015em;}
+.gmc-default-route-value{flex:none;max-width:58%;}
+.gmc-default-route-value [class*="_tag"]{display:block;max-width:100%;overflow:hidden;padding:7px 10px;border-radius:10px;font-family:var(--gmc-mono);text-overflow:ellipsis;white-space:nowrap;}
+.gmc-inline-alert{margin-top:7px;color:var(--gmc-muted);font-size:11.5px;line-height:1.5;}
+.gmc-inline-alert.is-danger{padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--gmc-danger) 8%,transparent);color:var(--gmc-danger);}
+
+.gmc-binding-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch;}
+.gmc-binding-card{
+  position:relative;min-width:0;height:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px 14px;
+  padding:15px 16px 15px 20px;border:1px solid var(--gmc-line);border-radius:18px;background:var(--gmc-surface-strong);
+  box-shadow:inset 0 1px 0 var(--gmc-sheen);
+  transition:border-color .24s var(--gmc-ease),background-color .24s var(--gmc-ease),box-shadow .24s var(--gmc-ease);
+}
+.gmc-binding-card::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 4px 4px 0;background:var(--gmc-line-strong);transition:background-color .24s var(--gmc-ease);}
+.gmc-binding-card.is-bound::before{background:var(--gmc-accent);}
+.gmc-binding-card.is-dirty{border-color:color-mix(in srgb,var(--gmc-warn) 38%,var(--gmc-line));background:color-mix(in srgb,var(--gmc-warn) 4%,var(--gmc-surface-strong));}
+.gmc-binding-card.is-dirty::before{background:var(--gmc-warn);}
+.gmc-binding-card.is-invalid{border-color:color-mix(in srgb,var(--gmc-danger) 30%,var(--gmc-line));}
+.gmc-binding-card.is-invalid::before{background:var(--gmc-danger);}
+.gmc-binding-card:hover{border-color:var(--gmc-line-strong);background-color:var(--gmc-surface-strong);transform:none;box-shadow:inset 0 1px 0 var(--gmc-sheen),0 18px 34px -32px color-mix(in srgb,var(--dsw-alias-label-primary) 36%,transparent);}
+.gmc-binding-id{grid-column:1;grid-row:1;min-width:0;display:flex;align-items:flex-start;gap:11px;}
+.gmc-board-glyph{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:11px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);color:var(--gmc-muted);font-family:var(--dsw-font-family-brand,"PingFang SC",sans-serif);font-size:15px;font-weight:700;box-shadow:inset 0 0 0 1px var(--gmc-line);}
+.gmc-binding-card.is-bound .gmc-board-glyph{background:color-mix(in srgb,var(--gmc-accent) 11%,var(--gmc-surface));color:var(--gmc-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gmc-accent) 21%,transparent);}
+.gmc-binding-ident{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;}
+.gmc-binding-name{min-width:0;display:flex;align-items:baseline;gap:8px;}
+.gmc-binding-name strong{font-size:15px;font-weight:680;line-height:1.2;letter-spacing:-.02em;}
+.gmc-binding-name code{color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:10px;}
+.gmc-binding-ident>[class*="_tag"]{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.gmc-binding-controls{grid-column:1/-1;grid-row:2;display:grid!important;grid-template-columns:minmax(0,1.05fr) minmax(0,1.3fr) minmax(88px,.62fr)!important;gap:9px!important;margin:0!important;}
+.gmc-binding-actions{grid-column:2;grid-row:1;align-self:start;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;}
+.gmc-binding-warning{flex-basis:100%;color:var(--gmc-warn);font-size:11px;line-height:1.4;text-align:right;}
+.gmc-binding-feedback{grid-column:1/-1;padding:0 2px;color:var(--gmc-muted);font-size:11.5px;line-height:1.5;}
+.gmc-binding-feedback.is-danger{color:var(--gmc-danger);}
+.gmc-binding-card:last-child:nth-child(odd){grid-column:1/-1;grid-template-columns:minmax(210px,.72fr) minmax(420px,1.75fr) auto;align-items:center;gap:14px 16px;}
+.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-id{grid-column:1;grid-row:1;}
+.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-controls{grid-column:2;grid-row:1;}
+.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-actions{grid-column:3;grid-row:1;align-self:center;}
+.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-feedback{grid-column:2/-1;}
+
+.gmc-savebar{
+  position:sticky;bottom:-23px;z-index:3;display:flex;align-items:center;gap:12px;padding:13px 16px;
+  border:1px solid color-mix(in srgb,var(--gmc-accent) 20%,var(--gmc-line));border-radius:16px;
+  background:color-mix(in srgb,var(--gmc-surface-strong) 95%,var(--gmc-paper));
+  box-shadow:0 -18px 28px -26px color-mix(in srgb,var(--dsw-alias-label-primary) 46%,transparent),inset 0 1px 0 var(--gmc-sheen);
+}
+.gmc-savebar>div{margin-right:auto;min-width:0;}
+.gmc-savebar strong{display:block;font-size:13px;font-weight:670;}
+.gmc-savebar>span{max-width:40%;text-align:right;font-size:11px;}
+.gmc-note{padding:10px 13px;border-left:2px solid var(--gmc-accent);border-radius:0 10px 10px 0;background:var(--gmc-accent-wash);color:var(--dsw-alias-label-secondary);font-size:11.5px;line-height:1.55;}
+
+.gmc-section-intro,.gmc-section-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 2px;}
+.gmc-section-intro>div:first-child,.gmc-section-head>div{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 10px;}
+.gmc-section-intro strong,.gmc-section-head strong{font-size:16px;font-weight:690;line-height:1.25;letter-spacing:-.025em;}
+.gmc-section-intro span,.gmc-section-head span{color:var(--gmc-muted);font-size:11.5px;line-height:1.5;}
+.gmc-section-tools{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;}
+.gmc-section-tools>.gmc-dim{max-width:440px;overflow:hidden;text-align:right;text-overflow:ellipsis;white-space:nowrap;}
+
+.gmc-capability-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch;}
+.gmc-capability-card{
+  position:relative;min-width:0;height:100%;display:flex;flex-direction:column;gap:12px;padding:14px 16px;overflow:hidden;
+  border:1px solid var(--gmc-line);border-radius:16px;background:var(--gmc-surface-strong);
+  box-shadow:inset 0 1px 0 var(--gmc-sheen);
+  transition:border-color .24s var(--gmc-ease),background-color .24s var(--gmc-ease),box-shadow .24s var(--gmc-ease);
+}
+.gmc-capability-card::before{content:"";position:absolute;left:0;top:13px;bottom:13px;width:3px;border-radius:0 4px 4px 0;background:var(--gmc-line-strong);}
+.gmc-capability-card.is-bound::before{background:var(--gmc-accent);}
+.gmc-capability-card.is-unbound{border-color:var(--gmc-line);background:color-mix(in srgb,var(--gmc-paper) 72%,var(--gmc-surface-strong));}
+.gmc-capability-card.is-editing{border-color:color-mix(in srgb,var(--gmc-accent) 32%,var(--gmc-line));box-shadow:0 0 0 3px color-mix(in srgb,var(--gmc-accent) 6%,transparent),inset 0 1px 0 var(--gmc-sheen);}
+.gmc-capability-card:hover{border-color:var(--gmc-line-strong);background-color:var(--gmc-surface-strong);transform:none;box-shadow:inset 0 1px 0 var(--gmc-sheen);}
+.gmc-capability-card.is-editing:hover{border-color:color-mix(in srgb,var(--gmc-accent) 32%,var(--gmc-line));}
+.gmc-capability-card:last-child:nth-child(odd){grid-column:1/-1;}
+.gmc-capability-card .gmc-card-head{align-items:center;gap:16px;}
+.gmc-capability-title{min-width:0;display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:12px;}
+.gmc-capability-title>div{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;}
+.gmc-capability-title .gmc-card-title{font-size:14.5px;font-weight:680;letter-spacing:-.015em;}
+.gmc-capability-title .gmc-dim{font-size:11.5px;}
+.gmc-capability-icon,.gmc-engine-icon{width:36px;height:36px;flex:none;display:grid;place-items:center;border:0;border-radius:12px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);color:var(--gmc-muted);box-shadow:inset 0 0 0 1px var(--gmc-line);}
+.gmc-capability-card.is-bound .gmc-capability-icon,.gmc-engine-card.is-online .gmc-engine-icon,.gmc-model-group .gmc-engine-icon{background:color-mix(in srgb,var(--gmc-accent) 11%,var(--gmc-surface));color:var(--gmc-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gmc-accent) 21%,transparent);}
+.gmc-card-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:7px;}
+.gmc-route-value{max-width:190px;overflow:hidden;padding:6px 9px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);color:var(--dsw-alias-label-secondary);font-family:var(--gmc-mono);font-size:11px;text-overflow:ellipsis;white-space:nowrap;}
+.gmc-route-value.is-empty{color:var(--gmc-muted);background:transparent;}
+.gmc-capability-card>.gmc-grid2{margin-top:0!important;padding:12px 0 0 50px;border-top:1px solid var(--gmc-line);gap:12px;}
+
+.gmc-model-groups{display:flex;flex-direction:column;gap:14px;}
+.gmc-model-group{overflow:hidden;border:1px solid var(--gmc-line);border-radius:18px;background:var(--gmc-surface-strong);box-shadow:inset 0 1px 0 var(--gmc-sheen);}
+.gmc-model-group-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border-bottom:1px solid var(--gmc-line);background:linear-gradient(90deg,color-mix(in srgb,var(--gmc-accent) 4%,var(--gmc-surface-strong)),var(--gmc-surface-strong) 55%);}
+.gmc-model-engine{min-width:0;display:flex;align-items:center;gap:11px;}
+.gmc-model-engine>div{min-width:0;display:flex;flex-direction:column;gap:5px;}
+.gmc-model-engine-title{display:flex;align-items:center;flex-wrap:wrap;gap:7px;}
+.gmc-model-engine-title strong{font-size:14px;font-weight:680;letter-spacing:-.015em;}
+.gmc-count{flex:none;color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:11px;font-variant-numeric:tabular-nums;}
+.gmc-model-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:12px;}
+.gmc-model-card{min-width:0;min-height:54px;display:flex;flex-direction:column;gap:4px;padding:10px 11px;border:1px solid var(--gmc-line);border-radius:11px;background:color-mix(in srgb,var(--gmc-paper) 66%,var(--gmc-surface-strong));transition:border-color .22s var(--gmc-ease),background-color .22s var(--gmc-ease);}
+.gmc-model-card:hover{border-color:color-mix(in srgb,var(--gmc-accent) 28%,var(--gmc-line));background:color-mix(in srgb,var(--gmc-accent) 4%,var(--gmc-surface-strong));transform:none;box-shadow:none;}
+.gmc-model-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}
+.gmc-model-card-head strong{min-width:0;overflow-wrap:anywhere;font-family:var(--gmc-mono);font-size:11.5px;font-weight:610;line-height:1.45;}
+.gmc-model-label{overflow:hidden;color:var(--gmc-muted);font-size:10.5px;text-overflow:ellipsis;white-space:nowrap;}
+.gmc-model-card-foot{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:auto;}
+.gmc-model-bound{padding:3px 6px;border-radius:6px;background:var(--gmc-accent-soft);color:var(--gmc-accent);font-size:10px;font-weight:620;}
+.gmc-empty-state{display:flex;align-items:center;justify-content:center;gap:13px;padding:28px;border:1px dashed var(--gmc-line-strong);border-radius:18px;color:var(--gmc-muted);text-align:left;}
+.gmc-empty-state>div{display:flex;flex-direction:column;gap:3px;}
+.gmc-empty-state strong{color:var(--dsw-alias-label-primary);font-size:13.5px;}
+.gmc-empty-state span{font-size:11.5px;}
+
+.gmc-engine-stack{display:grid;grid-template-columns:minmax(320px,.78fr) minmax(520px,1.45fr);gap:14px;align-items:start;}
+.gmc-engine-stack>.gmc-section-intro,.gmc-engine-stack>.gmc-engine-grid{grid-column:1/-1;}
+.gmc-engine-stack>.gmc-custom-card{grid-column:1;}
+.gmc-engine-stack>.gmc-runtime-card{grid-column:2;}
+.gmc-engine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.gmc-engine-card{
+  position:relative;min-width:0;display:flex;flex-direction:column;gap:10px;padding:16px 16px 15px 19px;
+  border:1px solid var(--gmc-line);border-radius:18px;background:var(--gmc-surface-strong);
+  box-shadow:inset 0 1px 0 var(--gmc-sheen);
+  transition:border-color .24s var(--gmc-ease),background-color .24s var(--gmc-ease),box-shadow .24s var(--gmc-ease);
+}
+.gmc-engine-card::before{content:"";position:absolute;left:0;top:15px;bottom:15px;width:3px;border-radius:0 4px 4px 0;background:var(--gmc-line-strong);}
+.gmc-engine-card.is-online::before{background:var(--gmc-ok);}
+.gmc-engine-card.is-idle::before{background:var(--gmc-warn);}
+.gmc-engine-card.is-disabled{opacity:.68;}
+.gmc-engine-card:hover{border-color:var(--gmc-line-strong);background-color:var(--gmc-surface-strong);transform:none;box-shadow:inset 0 1px 0 var(--gmc-sheen),0 18px 34px -32px color-mix(in srgb,var(--dsw-alias-label-primary) 36%,transparent);}
+.gmc-engine-head{align-items:flex-start;gap:14px;}
+.gmc-engine-title{min-width:0;display:flex;align-items:flex-start;gap:11px;}
+.gmc-engine-title>div{min-width:0;}
+.gmc-engine-title .gmc-card-title{font-size:14.5px;font-weight:680;line-height:1.3;letter-spacing:-.015em;}
+.gmc-engine-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px;}
+.gmc-engine-switch{display:flex;align-items:center;gap:6px;flex:none;padding-top:4px;}
+.gmc-engine-address{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;}
+.gmc-engine-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
+.gmc-engine-route-note{display:flex;align-items:flex-start;gap:5px;margin-top:2px!important;padding-top:9px;border-top:1px solid var(--gmc-line);font-size:11px;line-height:1.55;}
+.gmc-status{min-height:24px;max-width:100%;display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);color:var(--gmc-muted);font-size:10.5px;font-weight:580;white-space:nowrap;}
+.gmc-status.is-ok{background:color-mix(in srgb,var(--gmc-ok) 10%,transparent);color:var(--gmc-ok);}
+.gmc-status.is-error{max-width:340px;background:color-mix(in srgb,var(--gmc-danger) 10%,transparent);color:var(--gmc-danger);}
+.gmc-status-meta{max-width:210px;overflow:hidden;color:var(--gmc-muted);font-family:var(--gmc-mono);font-size:10px;text-overflow:ellipsis;}
+.gmc-wide-card{width:100%;min-width:0;padding:18px;}
+.gmc-custom-card .gmc-grid3{grid-template-columns:1fr!important;gap:11px!important;margin-top:0!important;}
+.gmc-panel-heading{display:flex;flex-direction:column;gap:3px;margin-bottom:14px;}
+.gmc-panel-heading strong{font-size:15px;font-weight:690;letter-spacing:-.02em;}
+.gmc-panel-heading span{color:var(--gmc-muted);font-size:11.5px;}
+.gmc-panel-actions{display:flex;justify-content:flex-end;margin-top:13px;}
+.gmc-runtime-card{display:flex;flex-direction:column;gap:9px;}
+.gmc-runtime-card>.gmc-row:not(:first-child){margin-top:4px!important;padding-top:14px;border-top:1px solid var(--gmc-line);}
+.gmc-runtime-card>.gmc-row>div:first-child{font-size:13px;font-weight:680;letter-spacing:-.01em;}
+.gmc-runtime-card>.gmc-stack{gap:5px!important;margin-top:0!important;padding:0;font-size:12px;animation:none;}
+.gmc-runtime-card>.gmc-row:not(:first-child)>div:first-child{flex:1;min-width:0;}
+.gmc-runtime-card .gmc-dim{font-size:11.5px;}
+.gmc-custom-card>.gmc-stack{gap:7px!important;margin-top:12px!important;padding-top:12px;border-top:1px solid var(--gmc-line);animation:none;}
+
+.gmc-error{flex:none;display:flex;align-items:center;gap:10px;margin:14px 20px 0;padding:12px 14px;border:1px solid color-mix(in srgb,var(--gmc-danger) 38%,var(--gmc-line));border-radius:14px;background:color-mix(in srgb,var(--gmc-danger) 7%,var(--gmc-surface-strong));color:var(--gmc-danger);}
+.gmc-error>div{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;}
+.gmc-error>div strong{font-size:13px;}
+.gmc-error span{overflow:hidden;font-size:11.5px;text-overflow:ellipsis;white-space:nowrap;}
+.gmc-loading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.gmc-loading span{height:144px;border:1px solid var(--gmc-line);border-radius:18px;background:linear-gradient(100deg,color-mix(in srgb,var(--dsw-alias-label-primary) 4%,var(--gmc-surface-strong)),color-mix(in srgb,var(--dsw-alias-label-primary) 8%,var(--gmc-surface-strong)),color-mix(in srgb,var(--dsw-alias-label-primary) 4%,var(--gmc-surface-strong)));background-size:220% 100%;animation:gmc-shimmer 1.35s var(--gmc-ease) infinite;}
+.gmc-loading span:first-child{grid-column:1/-1;height:72px;}
+.gmc-card{border:1px solid var(--gmc-line);border-radius:18px;background:var(--gmc-surface-strong);box-shadow:inset 0 1px 0 var(--gmc-sheen);}
+.gmc-card:hover{border-color:var(--gmc-line-strong);background:var(--gmc-surface-strong);transform:none;box-shadow:inset 0 1px 0 var(--gmc-sheen);}
+
+@keyframes gmc-enter{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:translateY(0);}}
+@keyframes gmc-content-in{from{opacity:0;transform:translateY(7px);}to{opacity:1;transform:translateY(0);}}
+@keyframes gmc-shimmer{0%{background-position:120% 0;}100%{background-position:-120% 0;}}
+@keyframes gmc-spin{to{transform:rotate(360deg);}}
+.gmc-spin{animation:gmc-spin .9s linear infinite;}
+
+@container gaea-modelcenter (max-width:1320px){
+  .gmc-shell{padding:20px 20px 22px;}
+  .gmc-engine-stack{grid-template-columns:1fr;}
+  .gmc-engine-stack>.gmc-custom-card,.gmc-engine-stack>.gmc-runtime-card{grid-column:1;}
+}
+@container gaea-modelcenter (max-width:1040px){
+  .gmc-binding-grid{grid-template-columns:1fr;}
+  .gmc-binding-card,.gmc-binding-card:last-child:nth-child(odd){grid-column:auto;grid-template-columns:minmax(230px,.82fr) minmax(0,1.8fr) auto;align-items:center;gap:12px 14px;}
+  .gmc-binding-card .gmc-binding-id,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-id{grid-column:1;grid-row:1;}
+  .gmc-binding-card .gmc-binding-controls,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-controls{grid-column:2;grid-row:1;}
+  .gmc-binding-card .gmc-binding-actions,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-actions{grid-column:3;grid-row:1;align-self:center;}
+  .gmc-binding-card .gmc-binding-feedback,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-feedback{grid-column:2/-1;}
+}
+@container gaea-modelcenter (max-width:980px){
+  .gmc-shell{padding:17px 16px 19px;}
+  .gmc-topbar{align-items:flex-start;flex-direction:column;gap:16px;padding-top:2px;}
+  .gmc-summary{width:100%;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));}
+  .gmc-summary-item{padding:4px 16px;}
   .gmc-route-band{grid-template-columns:1fr;}
-  .gmc-route-band-title{padding:${h(6)} ${h(9)};border-right:0;border-bottom:.5px solid var(--gmc-line);}
-  .gmc-route-band-title strong{display:none;}
-  .gmc-route-band-list{overflow-x:auto;grid-template-columns:repeat(5,minmax(138px,1fr));}
-  .gmc-workbench{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:${h(9)};}
-  .gmc-nav{min-height:auto;}
-  .gmc-nav-head,.gmc-nav-note{display:none;}
-  .gmc-nav-list{flex:none;overflow:visible;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:${h(6)};padding:${h(6)};}
-  .gmc-nav-item{min-height:54px;}
-  .gmc-binding-grid,.gmc-capability-grid,.gmc-engine-grid{grid-template-columns:1fr;}
-  .gmc-binding-card .gmc-grid3{grid-template-columns:1fr 1fr;}
+  .gmc-route-band-title{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;padding:10px 16px;border-right:0;border-bottom:1px solid color-mix(in srgb,var(--gmc-on-ink) 10%,transparent);}
+  .gmc-route-band-title strong{font-size:11px;}
+  .gmc-route-band-list{overflow-x:auto;grid-template-columns:repeat(5,minmax(158px,1fr));scrollbar-width:none;}
+  .gmc-route-band-list::-webkit-scrollbar{display:none;}
+  .gmc-route-band-list::before{right:auto;width:calc(100% - 32px);min-width:740px;}
+  .gmc-workspace-head{padding:16px 18px;}
+  .gmc-workspace-scroll{padding:16px 16px 20px;}
+  .gmc-savebar{bottom:-21px;}
+  .gmc-default-route-value{max-width:52%;}
+  .gmc-capability-grid{grid-template-columns:1fr;}
+  .gmc-capability-card:last-child:nth-child(odd){grid-column:auto;}
 }
-@container gaea-modelcenter (max-width:680px){
-  .gmc-shell{gap:${h(9)};padding:${h(12)} ${h(12)} ${h(14)};}
-  .gmc-identity p{display:none;}
-  .gmc-route-band-title{display:none;}
-  .gmc-route-band-list button{padding:${h(6)} ${h(8)};}
-  .gmc-summary-item{padding:${h(7)} ${h(8)};}
-  .gmc-summary-item strong{font-size:14px;}
+@container gaea-modelcenter (max-width:800px){
+  .gmc-identity h1{font-size:31px;}
+  .gmc-nav-item{min-height:70px;grid-template-columns:36px minmax(0,1fr);gap:10px;padding:12px;}
+  .gmc-nav-icon{width:36px;height:36px;}
+  .gmc-nav-detail{display:none;}
+  .gmc-engine-grid{grid-template-columns:1fr;}
+  .gmc-binding-card,.gmc-binding-card:last-child:nth-child(odd){grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px 14px;}
+  .gmc-binding-card .gmc-binding-id,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-id{grid-column:1;grid-row:1;}
+  .gmc-binding-card .gmc-binding-actions,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-actions{grid-column:2;grid-row:1;align-self:start;}
+  .gmc-binding-card .gmc-binding-controls,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-controls{grid-column:1/-1;grid-row:2;}
+  .gmc-binding-card .gmc-binding-feedback,.gmc-binding-card:last-child:nth-child(odd) .gmc-binding-feedback{grid-column:1/-1;}
+  .gmc-capability-card .gmc-card-head{align-items:flex-start;flex-direction:column;}
+  .gmc-capability-card .gmc-card-actions{width:100%;justify-content:flex-start;}
+  .gmc-capability-card>.gmc-grid2{grid-template-columns:1fr;padding-left:0;}
+}
+@container gaea-modelcenter (max-width:660px){
+  .gmc-shell{gap:12px;padding:14px 12px 16px;}
+  .gmc-brand-mark{width:44px;height:44px;border-radius:14px;}
+  .gmc-identity h1{font-size:28px;}
+  .gmc-summary-item{padding:3px 11px;}
+  .gmc-summary-item strong{font-size:25px;}
   .gmc-summary-item em{display:none;}
-  .gmc-nav-item{grid-template-columns:28px minmax(0,1fr);min-height:48px;}
-  .gmc-nav-copy small,.gmc-nav-detail{display:none;}
+  .gmc-route-band{border-radius:18px;}
+  .gmc-route-band-title strong{display:none;}
+  .gmc-route-band-list button{padding:13px 14px 12px;}
+  .gmc-workbench{border-radius:21px;}
+  .gmc-nav-list{display:flex;flex-direction:row;overflow-x:auto;padding:0 4px;scrollbar-width:none;}
+  .gmc-nav-list::-webkit-scrollbar{display:none;}
+  .gmc-nav-item{flex:0 0 190px;min-height:64px;}
+  .gmc-workspace-head{align-items:flex-start;flex-direction:column;gap:11px;padding:15px 14px;}
+  .gmc-workspace-actions{width:100%;justify-content:space-between;}
   .gmc-workspace-title p{display:none;}
-  .gmc-grid2,.gmc-grid3,.gmc-binding-card .gmc-grid3,.gmc-loading,.gmc-model-card-grid{grid-template-columns:1fr;}
-  .gmc-card-head{flex-direction:column;}
-  .gmc-card-actions{width:100%;justify-content:flex-start;}
-  .gmc-section-intro,.gmc-section-head{align-items:flex-start;flex-direction:column;}
-  .gmc-savebar{align-items:flex-start;flex-wrap:wrap;}
+  .gmc-workspace-scroll{padding:14px 12px 18px;}
+  .gmc-stack{gap:14px;}
+  .gmc-default-route{grid-template-columns:40px minmax(0,1fr);gap:11px;padding:13px 14px;}
+  .gmc-default-route-icon{width:38px;height:38px;border-radius:12px;}
+  .gmc-default-route .gmc-split{align-items:flex-start;flex-direction:column;gap:9px;}
+  .gmc-default-route-value{max-width:100%;}
+  .gmc-binding-card,.gmc-binding-card:last-child:nth-child(odd){display:flex;align-items:stretch;flex-direction:column;gap:12px;padding:14px 14px 14px 18px;}
+  .gmc-binding-actions{max-width:none;justify-content:flex-start;}
+  .gmc-binding-warning{flex-basis:auto;text-align:left;}
+  .gmc-binding-controls{grid-template-columns:1fr!important;}
+  .gmc-binding-feedback{grid-column:auto;}
+  .gmc-savebar{bottom:-19px;align-items:flex-start;flex-wrap:wrap;}
+  .gmc-savebar>span{max-width:100%;flex-basis:100%;text-align:left;}
+  .gmc-section-intro,.gmc-section-head{align-items:flex-start;flex-direction:column;gap:9px;}
+  .gmc-section-tools{width:100%;justify-content:flex-start;flex-wrap:wrap;}
+  .gmc-section-tools>.gmc-dim{max-width:100%;text-align:left;white-space:normal;}
+  .gmc-grid2,.gmc-grid3,.gmc-loading{grid-template-columns:1fr;}
+  .gmc-loading span:first-child{grid-column:auto;height:112px;}
+  .gmc-model-card-grid{grid-template-columns:1fr;}
+  .gmc-panel-heading{padding:0 1px;}
 }
-@container gaea-modelcenter (max-width:520px){
-  .gmc-shell{padding:${h(10)};}
-  .gmc-brand-mark{width:36px;height:36px;border-radius:9px;}
-  .gmc-identity h1{font-size:20px;}
-  .gmc-summary-item{padding:${h(6)}; border-left-width:0; border-top:.5px solid var(--gmc-line);}
-  .gmc-summary-item:first-child{border-top:0;}
-  .gmc-summary{grid-template-columns:1fr;}
-  .gmc-nav-list{gap:${h(4)};padding:${h(4)};}
-  .gmc-nav-item{padding:${h(6)};grid-template-columns:24px minmax(0,1fr);}
-  .gmc-nav-icon{width:24px;height:24px;border-radius:6px;}
-  .gmc-nav-copy strong{font-size:9.5px;}
-  .gmc-workspace-head{align-items:stretch;flex-direction:column;gap:${h(7)};padding:${h(9)} ${h(10)};}
-  .gmc-workspace-actions{justify-content:space-between;}
-  .gmc-workspace-scroll{padding:${h(9)};}
-  .gmc-error{margin:${h(7)} ${h(9)} 0;}
-}
-@media (max-height:720px){
-  .gmc-shell{gap:${h(8)};padding-top:${h(11)};padding-bottom:${h(12)};}
-  .gmc-topbar{padding-bottom:${h(9)};}
-  .gmc-brand-mark{width:36px;height:36px;}
-  .gmc-identity h1{font-size:20px;}
-  .gmc-identity p,.gmc-summary-item em{display:none;}
-  .gmc-summary-item{padding:${h(6)} ${h(9)};}
-  .gmc-nav-note{display:none;}
+@container gaea-modelcenter (max-width:430px){
+  .gmc-summary{grid-template-columns:1fr;border-top:1px solid var(--gmc-line);}
+  .gmc-summary-item{padding:9px 0;border-left:0!important;border-top:1px solid var(--gmc-line);}
+  .gmc-summary-item:first-child{border-top:0!important;}
+  .gmc-summary-item strong{display:inline-block;margin:0 5px 0 0;font-size:21px;}
+  .gmc-summary-item span{display:inline-block;min-width:68px;}
+  .gmc-summary-item em{display:inline;margin-left:6px;}
+  .gmc-nav-item{flex-basis:164px;}
+  .gmc-brand-mark{width:40px;height:40px;border-radius:12px;}
+  .gmc-identity h1{font-size:25px;}
+  .gmc-runtime-card>.gmc-row:not(:first-child){align-items:flex-start!important;flex-direction:column;gap:8px!important;}
 }
 @media (prefers-reduced-motion:reduce){
   .gmc-root *,.gmc-root *::before,.gmc-root *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
-}
-`;
-var SIMPLE_CSS = `
-.gmc-root{
-  background:var(--dsw-alias-bg-base);
-  --gmc-ease:cubic-bezier(.2,.7,.2,1);
-}
-.gmc-shell{width:min(100%,1200px);gap:${h(10)};padding:${h(20)} ${h(24)} ${h(20)};}
-.gmc-topbar{
-  align-items:center;padding:0 0 ${h(16)};border:0;border-bottom:.5px solid var(--gmc-line);border-radius:0;background:transparent;box-shadow:none;
-}
-.gmc-brand-mark{width:36px;height:36px;border-radius:9px;background:var(--gmc-accent-soft);box-shadow:inset 0 0 0 .5px var(--gmc-line);}
-.gmc-identity{gap:${h(10)};}
-.gmc-identity h1{font-family:var(--dsw-font-family,"PingFang SC",sans-serif);font-size:24px;font-weight:650;letter-spacing:-.03em;}
-.gmc-identity p{font-size:10px;}
-.gmc-summary{display:flex;min-width:0;gap:${h(16)};overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none;}
-.gmc-summary-item{padding:0;border:0!important;border-radius:0;background:transparent!important;box-shadow:none;}
-.gmc-summary-item span{font-size:8px;}
-.gmc-summary-item strong{margin-top:2px;font-size:14px;}
-.gmc-summary-item em{display:none;}
-.gmc-route-band{
-  border:0;border-radius:0;background:transparent;box-shadow:none;
-  grid-template-columns:150px minmax(0,1fr);
-  border-bottom:.5px solid var(--gmc-line);
-}
-.gmc-route-band-title{padding:${h(7)} 0;border-right:.5px solid var(--gmc-line);background:transparent;}
-.gmc-route-band-title strong{font-size:8px;}
-.gmc-route-band-list button{padding:${h(7)} ${h(8)};}
-.gmc-nav,.gmc-workspace{
-  border:0;border-radius:0;
-  background:transparent;
-  box-shadow:none;
-}
-.gmc-nav{border-right:.5px solid var(--gmc-line);border-radius:0;}
-.gmc-nav-head{padding:${h(8)} 0 ${h(10)};border-bottom:.5px solid var(--gmc-line);background:transparent;}
-.gmc-nav-list{padding:${h(8)} 0;gap:2px;}
-.gmc-nav-item{min-height:52px;border:0;border-radius:7px;padding:${h(7)} ${h(8)};}
-.gmc-nav-item.is-active{border:0;background:color-mix(in srgb,var(--gmc-accent) 7%,transparent);box-shadow:none;}
-.gmc-nav-icon{width:26px;height:26px;border:0;border-radius:6px;box-shadow:none;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);}
-.gmc-nav-note{border-top:.5px solid var(--gmc-line);background:transparent;}
-.gmc-workspace{border:.5px solid var(--gmc-line);border-radius:10px;overflow:hidden;background:transparent;}
-.gmc-workspace-head{padding:${h(12)} ${h(14)};border-bottom:.5px solid var(--gmc-line);background:transparent;}
-.gmc-workspace-title strong{font-size:15px;font-weight:600;letter-spacing:-.02em;}
-.gmc-workspace-scroll{padding:${h(12)} ${h(12)} ${h(16)};}
-.gmc-card,.gmc-binding-card,.gmc-capability-card,.gmc-engine-card,.gmc-savebar{
-  border:.5px solid var(--gmc-line);border-radius:8px;background:transparent;box-shadow:none;
-}
-.gmc-card:hover,.gmc-binding-card:hover,.gmc-capability-card:hover,.gmc-engine-card:hover{transform:none;background:color-mix(in srgb,var(--dsw-alias-label-primary) 2.5%,transparent);box-shadow:none;}
-@container gaea-modelcenter (max-width:900px){
-  .gmc-summary{gap:${h(12)};}
-  .gmc-route-band{grid-template-columns:1fr;}
-  .gmc-route-band-title{display:none;}
-  .gmc-nav{border-right:0;border-bottom:.5px solid var(--gmc-line);}
-}
-@container gaea-modelcenter (max-width:680px){
-  .gmc-shell{padding:${h(14)} ${h(14)};}
-  .gmc-summary{display:none;}
-  .gmc-brand-mark{width:32px;height:32px;}
-  .gmc-identity h1{font-size:21px;}
-}
-@media (prefers-reduced-motion:reduce){
-  .gmc-root *,.gmc-root *::before,.gmc-root *::after{animation:none!important;transition:none!important;}
 }
 `;
 function apply(ctx) {

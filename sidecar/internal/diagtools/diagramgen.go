@@ -268,21 +268,22 @@ if not nodes:
     print(json.dumps({"ok": False, "error": "nodes 不能为空"}))
     sys.exit(1)
 
-# 调色板与 chart_gen 对齐
-PALETTE = ['#4C8BF5', '#F6A609', '#34A853', '#EA4335', '#9B59B6',
-           '#00BCD4', '#FF7043', '#8D6E63', '#7986CB', '#66BB6A']
-NAVY = '#1F3864'
-TEXT = '#33383F'
+# 跟随 Matplotlib 当前主题（默认颜色循环与 rcParams）
+PALETTE = [matplotlib.colors.to_hex(c) for c in plt.rcParams['axes.prop_cycle'].by_key().get('color', ['C0'])]
+BACKGROUND = matplotlib.colors.to_hex(plt.rcParams['figure.facecolor'])
+TEXT = matplotlib.colors.to_hex(plt.rcParams['text.color'])
+NAVY = TEXT
 
 def theme(i):
     return PALETTE[i % len(PALETTE)]
 
-def mix_white(hex_color, alpha):
-    """主题色叠白底（color-mix 效果），返回淡版色作节点底色。"""
+def mix_background(hex_color, alpha):
+    """主题色叠当前画布底色（color-mix 效果），返回淡版色作节点底色。"""
     h = hex_color.lstrip('#')
     r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-    mix = lambda c: int(round(255 * (1 - alpha) + c * alpha))
-    return '#%02x%02x%02x' % (mix(r), mix(g), mix(b))
+    br, bg, bb = [int(round(v * 255)) for v in matplotlib.colors.to_rgb(BACKGROUND)]
+    mix = lambda base, c: int(round(base * (1 - alpha) + c * alpha))
+    return '#%02x%02x%02x' % (mix(br, r), mix(bg, g), mix(bb, b))
 
 # ── 度量基础设施 ──────────────────────────────────────────────
 # 节点字号统一 12pt；画布宽度上限 10.4in：插入 A4 正文 140mm 后仍有 ~6.3pt
@@ -397,7 +398,7 @@ def row_extent(row):
 def draw_node(ax, x, y, w, h, label, edge_color, fontsize=NODE_FS):
     box = FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02",
                          linewidth=1.2, edgecolor=edge_color,
-                         facecolor=mix_white(edge_color, 0.15))
+                         facecolor=mix_background(edge_color, 0.15))
     ax.add_patch(box)
     text = ax.text(x + w/2, y + h/2, label, fontsize=fontsize,
                    ha="center", va="center", color=TEXT)
@@ -418,14 +419,14 @@ def sync_artists():
 
 def draw_arrow(ax, x1, y1, x2, y2, label=""):
     ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2), arrowstyle="-|>",
-                                 mutation_scale=16, color="#7f7f7f", linewidth=1.4))
+                                 mutation_scale=16, color=TEXT, linewidth=1.4))
     if label:
         # 标签不即时落图：登记进量位定标队列（flush_edge_labels 统一防重叠）
         _pending_labels.append({'pts': [(x1, y1), (x2, y2)], 'label': label,
-                                'color': '#7f7f7f',
+                                'color': TEXT,
                                 'anchor': ((x1 + x2) / 2.0, (y1 + y2) / 2.0)})
 
-def draw_polyline(ax, pts, label="", color="#7f7f7f", lw=1.4):
+def draw_polyline(ax, pts, label="", color=TEXT, lw=1.4):
     """通道布线折线：末段带箭头；标签登记进量位定标队列（锚点=弧长中点）。"""
     clean = [pts[0]]
     for p in pts[1:]:
@@ -449,7 +450,7 @@ def draw_back_arrow(ax, x1, y1, x2, y2, rad, dip, label="", side_right=True):
     # 回边（复检不合格→返工这类循环）：走节点侧面绕行的虚线弧，不压在层间直线上。
     # 弧的鼓出深度固定为 dip（rad 按弦长反算）：弦越长越浅弯，不会沉出画布。
     ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2), arrowstyle="-|>",
-                                 mutation_scale=16, color="#B04A3A", linewidth=1.3,
+                                 mutation_scale=16, color=PALETTE[3], linewidth=1.3,
                                  linestyle=(0, (4, 3)),
                                  connectionstyle="arc3,rad=%s" % rad))
     if label:
@@ -463,7 +464,7 @@ def draw_back_arrow(ax, x1, y1, x2, y2, rad, dip, label="", side_right=True):
         anchor = ((x1 + x2) / 2.0 + nx * dip * 0.72,
                   (y1 + y2) / 2.0 + ny * dip * 0.72)
         _pending_labels.append({'pts': [(x1, y1), (x2, y2)], 'label': label,
-                                'color': '#B04A3A', 'anchor': anchor})
+                                'color': PALETTE[3], 'anchor': anchor})
 
 # ── 避障正交布线（drawio 蒸馏 libavoid 思想移植，2026-11-30 刀②）────────
 # 直线段（尤其 S 形跨行的斜线、同带/跨带连线）穿节点框时改走正交肘形：
@@ -694,7 +695,7 @@ def place_edge_label(pts, label, color, anchor):
                          chosen[0] + w/2, chosen[1] + h/2))
     ax.text(chosen[0], chosen[1], label, fontsize=9, ha="center", va="center",
             color=color, zorder=4,
-            bbox=dict(facecolor="white", edgecolor="none", pad=0.8))
+            bbox=dict(facecolor=BACKGROUND, edgecolor="none", pad=0.8))
 
 def flush_edge_labels():
     for item in _pending_labels:
@@ -1104,7 +1105,7 @@ elif kind == "framework":
         lane_h = band['height']
         ax.add_patch(FancyBboxPatch((0.3, band_top - lane_h - 0.1), fig_w - 0.6, lane_h + 0.2,
                                     boxstyle="round,pad=0.02", linewidth=1,
-                                    edgecolor=color, facecolor=mix_white(color, 0.08)))
+                                    edgecolor=color, facecolor=mix_background(color, 0.08)))
         if band['group']:
             ax.text(0.55, band_top - lane_h/2, str(band['group']), fontsize=12, fontweight="bold",
                     color=NAVY, va="center", rotation=90)
@@ -1200,7 +1201,7 @@ if want_drawio:
     # 坐标换算：画布坐标 y 向上、单位英寸 → drawio y 向下、单位 px（DIO_SCALE）
     dio_nodes, dio_edges = [], []
     for nid, (cx, cy, w, h) in place.items():
-        fill = mix_white(node_color.get(nid, PALETTE[0]), 0.15)
+        fill = mix_background(node_color.get(nid, PALETTE[0]), 0.15)
         stroke = node_color.get(nid, PALETTE[0])
         label = ''
         for lb in layout_boxes:
@@ -1235,18 +1236,18 @@ if want_drawio:
     L.append('        <mxCell id="1" parent="0"/>')
     for n in dio_nodes:
         L.append('        <mxCell id="%s" value="%s" style="rounded=1;whiteSpace=wrap;html=1;'
-                 'fillColor=%s;strokeColor=%s;fontColor=#33383F;fontSize=12;" vertex="1" parent="1">'
+                 'fillColor=%s;strokeColor=%s;fontColor=%s;fontSize=12;" vertex="1" parent="1">'
                  % (_xesc(n['id']), _xesc(n['label'], {'"': '&quot;', "'": '&apos;'}),
-                    n['fill'], n['stroke']))
+                    n['fill'], n['stroke'], TEXT))
         L.append('          <mxGeometry x="%.0f" y="%.0f" width="%.0f" height="%.0f" as="geometry"/>'
                  % (n['x'], n['y'], n['w'], n['h']))
         L.append('        </mxCell>')
     for e in dio_edges:
         L.append('        <mxCell id="%s" value="%s" style="edgeStyle=orthogonalEdgeStyle;'
-                 'rounded=0;html=1;strokeColor=#7f7f7f;fontSize=9;" edge="1" parent="1" '
+                 'rounded=0;html=1;strokeColor=%s;fontSize=9;" edge="1" parent="1" '
                  'source="%s" target="%s">'
                  % (_xesc(e['id']), _xesc(e['label'], {'"': '&quot;', "'": '&apos;'}),
-                    _xesc(e['from']), _xesc(e['to'])))
+                    TEXT, _xesc(e['from']), _xesc(e['to'])))
         L.append('          <mxGeometry relative="1" as="geometry"/>')
         L.append('        </mxCell>')
     L.append('      </root>')

@@ -152,7 +152,7 @@ export const ILLUSTRATION_CSS = `
   --gil-muted: var(--dsw-alias-label-tertiary);
   --gil-accent: var(--dsw-alias-state-business-primary);
   --gil-accent-soft: color-mix(in srgb, var(--gil-accent) 10%, transparent);
-  --gil-warn: var(--dsw-alias-state-warning-primary, #b26413);
+  --gil-warn: var(--dsw-alias-state-warn-primary);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -197,7 +197,7 @@ export const ILLUSTRATION_CSS = `
 .gil-empty strong { font-size: 14px; color: var(--gil-text); }
 .gil-empty p { margin: 0; font-size: 12px; max-width: 420px; }
 .gil-overlay { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 14px; background: color-mix(in srgb, var(--dsw-alias-bg-base) 55%, transparent); }
-.gil-sheet { width: min(440px, 100%); max-height: 100%; overflow: auto; border: 1px solid var(--gil-line-strong); border-radius: 14px; background: var(--gil-panel); box-shadow: 0 18px 48px rgba(0,0,0,.28); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+.gil-sheet { width: min(440px, 100%); max-height: 100%; overflow: auto; border: 1px solid var(--gil-line-strong); border-radius: 14px; background: var(--gil-panel); box-shadow: var(--dsw-elevation-prominent); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
 .gil-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .gil-sheet-head strong { font-size: 14px; }
 .gil-sheet label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--gil-secondary); }

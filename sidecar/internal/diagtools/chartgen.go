@@ -200,7 +200,8 @@ fig_w = float(params.get('width_in') or 10)
 fig_h = float(params.get('height_in') or 6)
 dpi = int(params.get('dpi') or 150)
 
-PALETTE = ['#4C8BF5', '#F6A609', '#34A853', '#EA4335', '#9B59B6', '#00BCD4', '#FF7043', '#8D6E63', '#7986CB', '#66BB6A']
+PALETTE = [matplotlib.colors.to_hex(c) for c in plt.rcParams['axes.prop_cycle'].by_key().get('color', ['C0'])]
+EDGE = matplotlib.colors.to_hex(plt.rcParams['figure.facecolor'])
 
 fig, ax = plt.subplots(figsize=(fig_w, fig_h))
 multi = len(series) > 0
@@ -223,14 +224,14 @@ if multi and ctype in ('grouped_bar', 'stacked_bar', 'bar'):
         for i, s in enumerate(series):
             vals = np.array(s.get('values'), dtype=float)
             ax.bar(x, vals, bottom=bottom, width=0.6, color=PALETTE[i % len(PALETTE)],
-                   label=s.get('name') or ('S%d' % (i + 1)), edgecolor='white')
+                   label=s.get('name') or ('S%d' % (i + 1)), edgecolor=EDGE)
             bottom += vals
     else:
         w = 0.8 / n
         for i, s in enumerate(series):
             offs = x - 0.4 + w * (i + 0.5)
             ax.bar(offs, s.get('values'), width=w * 0.92, color=PALETTE[i % len(PALETTE)],
-                   label=s.get('name') or ('S%d' % (i + 1)), edgecolor='white')
+                   label=s.get('name') or ('S%d' % (i + 1)), edgecolor=EDGE)
     ax.set_xticks(x)
     ax.set_xticklabels(labels, rotation=45, ha='right')
     legend(ax)
@@ -243,7 +244,7 @@ elif multi and ctype == 'line':
     ax.set_xticklabels(labels, rotation=45, ha='right')
     legend(ax)
 elif ctype == 'bar':
-    ax.bar(labels, values, color=PALETTE[0], edgecolor='white')
+    ax.bar(labels, values, color=PALETTE[0], edgecolor=EDGE)
     for i, v in enumerate(values):
         ax.text(i, v + max(values) * 0.01, str(v), ha='center', fontsize=9)
     ax.set_xticks(range(len(labels)))
@@ -264,12 +265,12 @@ elif ctype == 'donut':
     colors = [PALETTE[i % len(PALETTE)] for i in range(len(values))]
     wedges, texts, autotexts = ax.pie(values, labels=labels, autopct='%1.1f%%',
                                       colors=colors, startangle=90, counterclock=False,
-                                      wedgeprops={'width': 0.42, 'edgecolor': 'white'})
+                                      wedgeprops={'width': 0.42, 'edgecolor': EDGE})
     for t in autotexts:
         t.set_fontsize(9)
 elif ctype == 'hbar':
     y = range(len(labels))
-    ax.barh(y, values, color=PALETTE[0], edgecolor='white')
+    ax.barh(y, values, color=PALETTE[0], edgecolor=EDGE)
     ax.set_yticks(list(y))
     ax.set_yticklabels(labels)
     ax.invert_yaxis()
