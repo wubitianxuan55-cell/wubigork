@@ -73,11 +73,12 @@
 ## 四、建议的对齐顺序（可改）
 
 1. **文档工具族**（第一节的 7 个文档工具 + 8 个 Office 实时编辑档工具）。这是最大的一块，也是规划里写的「Gaea 的核心价值」。做法照 `costlib`、`docmd` 的搬法：V4 源码整文件拷进旁车子包，只改导入路径与宿主缝，加 confirm 闸。WPS 的 COM 接口在 DSH 的子进程模型下能不能用，没有验证过，先验这一条。
+   - **侦察结论（2026-12-14，只读）**：V4 实现分两档。① 无头 OOXML 手术管线（纯 Go 零 Python）：`gaea_docx_edit.go`(195 行)+`docx_script_caps.go`(125)、`gaea_pptx.go`(423)+`gaea_pptx_edit.go`(96)、`gaea_ocr.go`(241)+进度件、`gaea_pdf.go`（doc_render/format_convert=LibreOffice `soffice --headless`，V5 旁车 xlsx_recalc 已有同款依赖底座）、office_generate 与 md_validate 落点待精确定位；② COM 实时编辑档 8 件：`office_com_tools.go`(1609)+`internal/office/comhelper`(~1360 行 + 内嵌 OfficeHelper.cs)——**COM 操作在 Go 运行时编译的 C# helper 里做**（Windows 自带 csc.exe，源码 sha256 缓存，编译约 1 秒），helper 由 Go spawn，探测可用才注册（本机无 Office/WPS 则整族不出现）。两个闸门事实本机已核：csc.exe 在（.NET Framework v4.0.30319）；KWPS/Kwps/Kwpp/Word/PowerPoint COM 全部注册在。剩余风险只剩「DSH spawn 的旁车里 spawn helper 做 COM」一层，由首件落地时的探针套件（comhelper.ProbeSuiteAvailable）实证。建议首件=无头档 `docx_apply`（最小、纯 Go、与 xlsx_apply 同构 confirm 闸），COM 档随后整族搬（要为 V5 设计 [office_com] 设置缝）。
 2. **本地识图 `vision`、`cad_ask` 的视觉问答、方案语义检索**。三件都挂在待办「模型中心能力消费方接线」上。
 3. **产物页四件**：版本时间线、验收与驳回标记、打包下载、证据卡列表与回滚。
 4. **文学**：隐私保护、手机阅读；阅读器与关系图按第一节的差异逐项核。V4 工作树里那版 3D 关系图没提交，等 V4 侧收尾后再移植。
 5. 第一节标 ❓ 的逐项核实，再定做不做。
-6. **浏览器与电脑操控**：等基座升到 rc.2 后先实测 DSH 的 Computer Use，再决定挂不挂。
+6. **浏览器与电脑操控**：基座已在 rc.2（2026-12-14 升完），可先实测 DSH 的 Computer Use，再决定挂不挂。
 
 ## 五、待核清单
 
