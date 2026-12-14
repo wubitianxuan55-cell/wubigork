@@ -3,6 +3,15 @@
 
 用户报「方案模式无法新建会话：agent-preset/invalid: mcp-proposal …initial connection or tool synchronization failed」。定位：**侧车完全健康**（手动跑 ready+COM 注册 180ms；严格 MCP 握手 init 77ms / tools/list 82ms / 29 件工具全同步），问题在**宿主侧**——今天补丁热重载了约 6 次（personas×3、compatibility、ui-cua、dshmarket 回写），宿主 MCP 客户端状态卡死，且 21:22 旧代 proposal 侧车（文档族之前的 exe）一直活着没被重拉。处理=重启 3094（挑了无会话运行窗口），重启后方案新会话即成（DeepSeek-V4-Pro 绑定正常），文学/造价/聊天三板块回归全过（Grok 4.7 / GLM-5.3-Flash / DeepSeek-V4-Pro 绑定各归各位）。**附带收益：文档族 29 件工具此次才真正在活体侧车上线**（此前 22:19 代侧车加载的是文档族之前的 exe）。教训与既往一致：高频补丁热重载后 MCP 旁车状态可能卡死，重载多次不成够就重启；「exe mtime 晚于最后一次侧车拉起」时热重载并未真正换新。
 
+### 2026-12-15 凌晨追加：OCR 本地模型实弹接入完成（uocr2 链零配置跑通）
+
+用户令「完成 OCR 本地模型的接入和使用」。盘点结论：接入面在文档工具族批次已全部就位（ocr 工具四腿编排挂方案+造价旁车、mcconfig 能力消费、docmd uocr2 内核与模型工件 `C:` + chr(92) + '`AI` + chr(92) + '`gaea-OCR' + chr(92) + '`uocr2-llama 齐备：专用 llama-server 构建 bin-ocr-0.8.0-dev + uocr2-Q8_0.gguf 3.1GB + mmproj F16 825MB），本轮补上**实弹验证与使用确认**：
+
+- matplotlib 造中文测试图（三行：标题/工程编号+造价/地名）→ 会话 ocr 工具真调 → **逐字零错提取**（「Gaea OCR 本地模型识别测试 / 工程编号：TJ-2026-315 造价 128.65 万元 / 南岸区弹子石组团 F7-19 地块治理项目」）。
+- 链路实证：旁车按需拉起 bin-ocr 专用 llama-server（8139，server.log 00:23 新鲜推理记录 580 tokens），推理完随侧车 Job Object 回收；健康时复用常驻实例（uocr2ServerBase 先探后拉）。冷启动约 10-20s（模型加载）+推理，首次调用慢属预期，回执有提示。
+- **使用口径（零配置）**：本地链=缺省主路（local-first 腿序），无需任何绑定/env；模型中心「能力包→OCR」绑定 herdsman 模型则腿 1 优先（当前空=走本地）；GAEA_OCR_ENGINE/GAEA_UOCR2_* env 可覆盖（默认即对）。
+- 使用面：方案/造价会话 ocr 工具直接可用（含扫描件 PDF 经 format_convert 或 ocr 链）；工具箱面板 MCP 页可看各行探活状态。
+
 ### 2026-12-14 深夜追加二：工具箱管理面板（技能/MCP/工具目录，挂一级导轨）
 
 用户拍板「两个都要并增加工具管理面板，参考 V4，挂在一级导轨上」。新插件 `plugins/gaea-toolbox`（宿主+客户端，modelcenter 同构）：
