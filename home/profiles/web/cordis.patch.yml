@@ -787,6 +787,10 @@
         input:
           - text
           - image
+- id: ui-cua
+  name: "@deepseek-ai/dsh-cua"
+  config:
+    enabled: true
 
 # ── Managed MCP servers (dsh-skill-mcp-manager, disabled shadow entries) ──
 # ── End managed MCP servers (dsh-skill-mcp-manager) ──

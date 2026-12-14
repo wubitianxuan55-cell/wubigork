@@ -1,4 +1,13 @@
 
+## 2026-12-14 电脑操控启用（官方内置件）+ 浏览器操控结论（无现成件不自研）
+
+用户令「这两个采用社区插件，不用自己手搓的」（浏览器操控 + 电脑操控两行）。侦察 rc.2：
+
+- **电脑操控 = 官方内置件，零手搓**：rc.1 起 cua 从可选组合包移入内置插件配置（upgrade-guide v0.3.0-rc.1 cua-bundle-retired），Windows 驱动二进制随 npm 包（dsh-cua-windows/native/bin/win-x64/dsh-cua-windows.exe）。启用方式=插件页「内置插件配置 → 自动电脑操作」开关（官方 UI 切换，DSH 自写 `ui-cua enabled: true` 一行进 profile patch——已实点，false→true，patch check OK）。安全面：按应用授权卡（允许=当会话/记住=跨会话，随时可重置）、系统鼠标键盘接管默认关（开了也要每会话另批）、普通用户权限运行。**会话实弹**：新聊天会话问「cua 开头的工具」→ 模型答 `cua_run_code`（非 PTC 模式官方形态：run_code + 持久 cua 对象；PTC 模式推荐，设置→Agent 预设可切默认）。截图任务配识图绑定（herdsman-hybrid 已在）。
+- **浏览器操控 = 无现成件不自研，结论入册**：rc.2 官方无会话 browser 工具包（无 playwright/puppeteer 系依赖；ui-sidebar-browser「沙箱网页浏览器页签」仅 Desktop 档，web 档 opt-in 缺服务端半边验证）；市场目录待 UI 内搜（dshmarket 目录源是用户配置，无硬编码清单可程序化枚举）。现状口径：读网页走 DSH 原生「网页搜索与获取」（内置插件配置在位），交互面（点击/填表/截图）由 ui-cua 驱动真实浏览器兜底。官方/市场出了专用件再装（用户拍板）。
+- 真控鼠标键盘的桌面实测**留给用户日常走查**（授权卡交互本身需要人批）；本轮只做了零风险面（工具在位验证）。
+
+
 ## 2026-12-14 地图底图图件 `map_figure`（蒸馏 dsh-plugin-genui/paseo-plugin-genui 的中文底图机制）
 
 用户指路两个 genui 插件仓库：「解决方案模式国内地图底图绘制平面图的难题，蒸馏吸收进方案插件」。两仓同源（dsh 版是 paseo 的 DSH 移植，Apache-2.0），解剖出底图机制四件套并蒸馏进**方案旁车 diagtools 新工具 `map_figure`**（纯 Go 合成，无 python 依赖）：

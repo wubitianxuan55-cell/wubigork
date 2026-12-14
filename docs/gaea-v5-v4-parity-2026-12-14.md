@@ -30,8 +30,8 @@
 | **本地识图** | `vision` | 旁车 officetools（方案+造价，internal/vision） | ✅ | 2026-12-14：消费模型中心「识图」绑定（沙箱实弹 herdsman-hybrid 真答图）；云端引擎 Key 缝=宿主内存不可读（绑云端 401 如实回传），本地引擎免鉴权主用 |
 | **语义检索** | `semantic_search` | proposal_search 语义/混合路（retrieval 接通） | ✅ | 2026-12-14：embed/rerank 绑定→SemanticSource 注入 HybridSearch，未绑=关键词路如实退化；沙箱实弹零重叠词按语义命中 0.53。V4 的「工作区文件」semantic_search（semantic_vectors kind=file）是另一面，V5 无该文件索引系统，未迁 |
 | 命令行 | `bash`、`bash_output`、`kill_shell`、`wait` | pwsh | 🟡 | dsh-ops 0.5.7 不支持宿主 0.3.0，挂起；上游出适配版才恢复 bash |
-| 浏览器操控 | `browser_*`（12 个） | — | ❌ | DSH 有 browser-use（实验性），V5 的预设清单没挂 |
-| 电脑操控 | `computer_*`（6 个）、`screen_capture` | — | ❌ | DSH 的 Computer Use 在 rc.2 重做过，V5 的预设清单没挂 |
+| 浏览器操控 | `browser_*`（12 个） | rc.2 无官方/社区会话件 | ➖ | 2026-12-14 定：**无现成件不自研**（用户拍板「采用社区插件」）。读网页走 DSH 原生（网页搜索与获取）；交互面由 ui-cua 驱动真实浏览器兜底；官方沙箱页签（ui-sidebar-browser）仅 Desktop 档，web 档 opt-in 需服务端半边未验证——官方/市场出了专用件再装 |
+| 电脑操控 | `computer_*`（6 个）、`screen_capture` | rc.2 内置插件「自动电脑操作」（官方 ui-cua） | ✅ | 2026-12-14 官方开关开启（DSH 自写 `ui-cua enabled` 一行，零手搓），会话实弹 `cua_run_code` 在位；按应用授权卡把关、系统鼠标键盘接管默认关（每次会话另批）；截图任务配识图绑定（herdsman-hybrid） |
 | 通用文件 | `read_file`、`write_file`、`edit_file`、`ls`、`grep`、`move_file` | DSH 原生 `read`、`write`、`edit`、`apply_patch`、`glob`、`grep` | 🟡 | 通用读取只认 UTF-8（旁车工具内已有 GB18030 解码）；V4 的凭据围栏没迁 |
 | 回滚与证据卡 | 证据卡 + 基线回滚 | 旁车工具与表格三件套有证据卡；DSH 原生 `write` / `edit` 的改动只有对比、不能回滚 | 🟡 | |
 | 子代理 | `task`、`interrupt_agent`、`send_message`、`subagent_list`、`read_subagent_result` | `subagent`、`subagent_fork`、`subagent-control` | ✅ ❓ | V4 的六道闸在 DSH 里是否保得住没验过 |
@@ -78,7 +78,7 @@
 3. **产物页四件**：版本时间线、验收与驳回标记、打包下载、证据卡列表与回滚。
 4. **文学**：隐私保护、手机阅读；阅读器与关系图按第一节的差异逐项核。V4 工作树里那版 3D 关系图没提交，等 V4 侧收尾后再移植。
 5. 第一节标 ❓ 的逐项核实，再定做不做。
-6. **浏览器与电脑操控**：基座已在 rc.2（2026-12-14 升完），可先实测 DSH 的 Computer Use，再决定挂不挂。
+6. ~~浏览器与电脑操控~~ **✅ 2026-12-14 完成**：电脑操控=官方内置件启用（实弹在位）；浏览器操控=无现成件不自研，等官方/市场（结论入册）。
 
 ## 五、待核清单
 
