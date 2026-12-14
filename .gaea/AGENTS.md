@@ -2,7 +2,7 @@
 
 > 当前发布线：`V5.0.3`（V5.0.2 为上一发布线，2026-12-12 至 2026-12-13：M3 方案 / M4 文学 / M5 模型中心 / M6 插图与产物 / M7 长期记忆）
 > 工作根：`C:\AI\Gaea`
-> DSH 基座：`C:\AI\Gaea\deepseek-harness`，tag `dsh-v0.3.0-alpha.1`，commit `741a7ae1a5`
+> DSH 基座：`C:\AI\Gaea\deepseek-harness`，tag `dsh-v0.3.0-rc.2`，commit `3c8592f541`
 
 ## 边界
 
