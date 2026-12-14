@@ -13,7 +13,7 @@
 | 造价库 | `cost_project`、`cost_project_apply`、`cost_audit`、`cost_library` | 旁车 `mcp__gaea-cost__*` | ✅ | |
 | 表格 | `xlsx_apply`、`xlsx_recalc`、`xlsx_audit` | 旁车 | ✅ | |
 | 表格 | `xlsx_profile` | — | ➖ | M2.7 拍板不迁，模型自己规划操作集 |
-| 读图 | `cad_ask` | 旁车轻形态 | 🟡 | 确定性解析（块、文字、图层、图框渲染）在；视觉问答与 PDF 未开 |
+| 读图 | `cad_ask` | 旁车轻形态 | ✅ | 2026-12-14：确定性解析在；视觉问答已接（ask=true，passRate 选图 + 高清 6000px 重渲 + 识图绑定同链）；PDF 仍未开（拍板过轻形态） |
 | 方案库 | `proposal_save`、`search`、`read`、`update`、`delete`、`export` | 旁车 `mcp__gaea-proposal__*` | ✅ | |
 | 长文编制 | `longdoc_manifest`、`longdoc_build`、`longdoc_verify` | 旁车 | ✅ | ink 门改为 docx 直入 |
 | 图面 | `chart_gen`、`diagram_gen`、`site_plan` | 旁车 `diagtools` | ✅ | |
@@ -27,8 +27,8 @@
 | **版式渲染** | `doc_render` | 旁车 officetools（LibreOffice+poppler） | ✅ | 2026-12-14：total_pages+page_index；persona 页数口径已改实测 |
 | **机检** | `md_validate` | 旁车 officetools（方案+造价+文学三旁车） | ✅ | 2026-12-14：文学多代理撞号是 V4 原用例，文学旁车也挂 |
 | **Office / WPS 实时编辑档** | `office_open`、`office_read`、`office_edit`、`office_save`、`office_close`、`office_batch`、`office_render`、`office_selection` | COM 七件 probe 过才注册（方案+造价）+ office_batch 同步简化版 | ✅ | 2026-12-14：COM 实为七件（batch 是无头批转，非 COM）；helper（C# 10039 行）编译链实弹过；batch 因旁车无任务中心改同步（单批≤50），唯一行为偏离 |
-| **本地识图** | `vision` | — | ❌ | 模型中心有「识图」能力绑定位，但没有消费它的工具 |
-| **语义检索** | `semantic_search` | 纯关键词路 | ❌ | 段落切块与向量已随迁，retrieval 客户端没接 |
+| **本地识图** | `vision` | 旁车 officetools（方案+造价，internal/vision） | ✅ | 2026-12-14：消费模型中心「识图」绑定（沙箱实弹 herdsman-hybrid 真答图）；云端引擎 Key 缝=宿主内存不可读（绑云端 401 如实回传），本地引擎免鉴权主用 |
+| **语义检索** | `semantic_search` | proposal_search 语义/混合路（retrieval 接通） | ✅ | 2026-12-14：embed/rerank 绑定→SemanticSource 注入 HybridSearch，未绑=关键词路如实退化；沙箱实弹零重叠词按语义命中 0.53。V4 的「工作区文件」semantic_search（semantic_vectors kind=file）是另一面，V5 无该文件索引系统，未迁 |
 | 命令行 | `bash`、`bash_output`、`kill_shell`、`wait` | pwsh | 🟡 | dsh-ops 0.5.7 不支持宿主 0.3.0，挂起；上游出适配版才恢复 bash |
 | 浏览器操控 | `browser_*`（12 个） | — | ❌ | DSH 有 browser-use（实验性），V5 的预设清单没挂 |
 | 电脑操控 | `computer_*`（6 个）、`screen_capture` | — | ❌ | DSH 的 Computer Use 在 rc.2 重做过，V5 的预设清单没挂 |
@@ -74,7 +74,7 @@
 
 1. ~~文档工具族~~ **✅ 2026-12-14 完成**（第一节 7 个文档工具 + 实时编辑档 8 件整族迁入，内核约 9k 行 + 工具层；WPS COM 链=探测注册+helper 编译实弹，真窗口编辑待用户走查）。
    - **侦察结论（2026-12-14，只读）**：V4 实现分两档。① 无头 OOXML 手术管线（纯 Go 零 Python）：`gaea_docx_edit.go`(195 行)+`docx_script_caps.go`(125)、`gaea_pptx.go`(423)+`gaea_pptx_edit.go`(96)、`gaea_ocr.go`(241)+进度件、`gaea_pdf.go`（doc_render/format_convert=LibreOffice `soffice --headless`，V5 旁车 xlsx_recalc 已有同款依赖底座）、office_generate 与 md_validate 落点待精确定位；② COM 实时编辑档 8 件：`office_com_tools.go`(1609)+`internal/office/comhelper`(~1360 行 + 内嵌 OfficeHelper.cs)——**COM 操作在 Go 运行时编译的 C# helper 里做**（Windows 自带 csc.exe，源码 sha256 缓存，编译约 1 秒），helper 由 Go spawn，探测可用才注册（本机无 Office/WPS 则整族不出现）。两个闸门事实本机已核：csc.exe 在（.NET Framework v4.0.30319）；KWPS/Kwps/Kwpp/Word/PowerPoint COM 全部注册在。剩余风险只剩「DSH spawn 的旁车里 spawn helper 做 COM」一层，由首件落地时的探针套件（comhelper.ProbeSuiteAvailable）实证。建议首件=无头档 `docx_apply`（最小、纯 Go、与 xlsx_apply 同构 confirm 闸），COM 档随后整族搬（要为 V5 设计 [office_com] 设置缝）。
-2. **本地识图 `vision`、`cad_ask` 的视觉问答、方案语义检索**。三件都挂在待办「模型中心能力消费方接线」上。
+2. ~~本地识图 `vision`、`cad_ask` 的视觉问答、方案语义检索~~ **✅ 2026-12-14 完成**（三件全挂模型中心能力包绑定的旁车消费端；embed/rerank 绑定默认空——用户在模型中心绑上即亮）。
 3. **产物页四件**：版本时间线、验收与驳回标记、打包下载、证据卡列表与回滚。
 4. **文学**：隐私保护、手机阅读；阅读器与关系图按第一节的差异逐项核。V4 工作树里那版 3D 关系图没提交，等 V4 侧收尾后再移植。
 5. 第一节标 ❓ 的逐项核实，再定做不做。

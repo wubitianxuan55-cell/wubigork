@@ -1,4 +1,34 @@
 
+## 2026-12-14 能力消费接线（模型中心绑定的旁车消费端：语义路 + vision + cad_ask 视觉问答）
+
+用户令「继续」——活清单下一块：三件挂「模型中心能力消费方接线」的能力全部落地。
+
+### 侦察结论（子代理盘 V4）
+
+vision 链=**OpenAI 兼容 chat/completions + base64 image_url**（herdsman 只是默认本地引擎）；方案库语义=`proposal.Semantic{Embed,Model,Rerank}` 注入缝 + HybridSearch（V5 侧结构与切块/向量表 M3.1 已随迁，`SemanticSource` 缺省 nil 就是为今天留的）；cad_ask 视觉问答与 vision 完全同链（passRate 选图 + 高清重渲）。
+
+### 落地
+
+- **internal/mcconfig**（V5 自有）：模型中心共享配置读取器（config.json 七路能力 + engines.json 引擎行）。**顺手修掉一个既有 bug**：engines.json 引擎嵌 `engines` 键下，此前 ocr 的读取器读顶层——herdsman 腿从未亮过，本次修复 + ocr 腿1 升级为「模型中心 ocr 绑定优先、env 兜底」。
+- **方案语义路**：main 注入 `SemanticSource`（embed/rerank 绑定 → retrieval 客户端；未绑=缺省 nil=纯关键词路如实退化；向量模型一致性 `proposal_embed_meta` 自守）。
+- **internal/vision**（识别链逐字 + httptest 测试随迁）+ **VisionTool**（方案+造价挂载；未绑定识图引擎如实报错不编造；排版边界后缀与失败语义族随迁）。
+- **cad_ask ask=true**：图框 passRate 选优 → 高清 6000px 重渲 → vision 同链问答；答案只作交叉核对，数量口径恒为确定性解析。
+- APIKey 缝如实：云端引擎 Key 在宿主内存，旁车不可读——绑云端引擎 401 如实回传；本地引擎（herdsman）免鉴权主用。
+
+### 验证（全链绿）
+
+- go vet + go test 11 包零败（vision httptest 随迁）；三静态检查绿。
+- **沙箱实弹（临时家绑 bge-m3 + bge-reranker-v2-m3 + herdsman-hybrid，herdsman 8080 活体）**：①语义路——query「污染场地治理工程的质控与送检安排」与库存文本零关键词重叠，**按语义命中「施工部署」节（相似度 0.53，hybrid 融合）**；「本地精排不可用」提示经查为单候选短路（`len(cands)<=1` 按设计跳过精排，非接线问题；真库多候选即精排）。②vision——herdsman-hybrid 真答图（HTTP 链全通）。③负向：未绑定/不存在路径如实报错。
+- persona 三处随开（造价 23→24 件 + cad_ask ask 口径、方案 27→28 件 + 语义路口径 + vision 撤出未开通、守门钉条+vision 负向守卫）；`patch check OK`。
+- exe 重建：cost/proposal 22:36 新 exe（vision+语义+文档族全量）；wenxue 维持 22:08 exe（内容即当前：md_validate 在、vision 不挂）。补丁回写触发宿主热重载换新（同 22:19 实证机制）。
+
+### 边界
+
+- V4 的「工作区文件」semantic_search（semantic_vectors kind=file，办公文件索引）是另一面——V5 无该文件索引系统，未迁（活清单已注明）。
+- V4 vision 的「跟随聊天模型」路由与 [vision] toml 静态档不迁——V5 单一口径=模型中心能力包绑定。
+- 用户当前 config.json 的 embed/rerank 绑定为空——**在模型中心把 embed 绑 bge-m3、rerank 绑 bge-reranker-v2-m3（herdsman 上都在跑）语义路即亮**；vision 绑定已存在（herdsman-hybrid），即刻可用。
+
+
 ## 2026-12-14 文档工具族整族迁入（V4 对齐最大块收官：15 件工具三旁车）
 
 用户令「文档工具全部完成」。照活清单建议第一块整族落地：**无头 OOXML 八件 + COM 实时档七件**挂方案+造价旁车，md_validate 另挂文学旁车（V4 用例=多代理编章撞号机检）。Gaea 代码零回退，全链绿。
