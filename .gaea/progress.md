@@ -1,4 +1,20 @@
 
+## 2026-12-14 地图底图图件 `map_figure`（蒸馏 dsh-plugin-genui/paseo-plugin-genui 的中文底图机制）
+
+用户指路两个 genui 插件仓库：「解决方案模式国内地图底图绘制平面图的难题，蒸馏吸收进方案插件」。两仓同源（dsh 版是 paseo 的 DSH 移植，Apache-2.0），解剖出底图机制四件套并蒸馏进**方案旁车 diagtools 新工具 `map_figure`**（纯 Go 合成，无 python 依赖）：
+
+- **高德标准中文瓦片直连（免 key）**：`webrd0{1-4}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8`，CDN (x+y)%4 轮换；中国范围判定（73~135.5E/17.5~54.5N）内走高德、域外 OSM 兜底；空白瓦片（<512B）视为未命中切下家；瓦片磁盘缓存 7 天（.gaea/work/map-tiles/）。
+- **Web Mercator slippy 数学**：project/fitView/visibleTiles/toScreen（与上游 mapMath.ts 同式，单测互验）。
+- **Photon（OSM）地名定位**：经纬缺省按地名自动定位，1.1s 限速+邻近偏置；失败如实回执（建议直接给 lat/lng）。
+- **V5 增强**：route=true 顺序交通连线（上游只在清单画箭头，图上没线）；中文标注=freetype+simhei（白描边 halo）；标题/序号标记/回执清单一一对应。上游的对话内交互组件（拖拽缩放）不迁——旁车出定稿图件。
+
+**沙箱实弹**：太原三点（区政府/机场/高铁站）route=true → 1400x700、24 张真瓦片合成，路网/高速/地名全中文清晰，读图验收通过（读图工具亲验）。**与 site_plan 分工**：map_figure=地理底图示意图（区位/路线/分布），site_plan=项目实际底图的场地布置（0~1 坐标）——互补不重叠。
+
+**同批对照结论**（用户问「表格、图表、流程图、地图、计划与表单可否参照生成」）：GenUI 是「对话内交互视图」面，V5 方案链是「交付文件」面——表格/图表/流程图的交付面 V5 本来更强（xlsx 三件套可算可审计、chart_gen 落纸出图、diagram_gen drawio 可再编辑），不搬；表单是会话 UX（V5 对应物 ask_user_question）不适用；计划甘特撞「schedule 族裁撤」拍板（若重新要做，chart_gen 甘特模式是小增量）；图型缺口参照补三型（radar/funnel/heatmap）留 chart_gen 增量。
+
+验证：go test（mapfigure 单测 6 项+家族回归全绿）；三 exe 重建（proposal 22:51+，map_figure 注册面 stdio 冒烟在案）；沙箱真图验收；persona 方案 28→29 件+守门钉条；patch check OK。
+
+
 ## 2026-12-14 能力消费接线（模型中心绑定的旁车消费端：语义路 + vision + cad_ask 视觉问答）
 
 用户令「继续」——活清单下一块：三件挂「模型中心能力消费方接线」的能力全部落地。
