@@ -20,13 +20,13 @@
 | 图面 | `echart_render` | — | ➖ | 依赖 Wails 壳；`chart_gen` 升为主口 |
 | 文学 | `wenxue_*`（21 个） | 旁车 `mcp__wenxue__*` | ✅ | |
 | 生图 | `image_gen` | `gaea-dream` 工具面，只挂文学预设 | 🟡 | 方案预设要不要开（配图）待拍板 |
-| **文档真编辑** | `docx_apply`、`pptx_apply` | — | ❌ | |
-| **文档生成** | `office_generate`（Word、PPT、组价表、测算说明） | — | ❌ | |
-| **格式转换** | `format_convert`（WPS 优先、扫描件在线 OCR） | — | ❌ | 方案 persona 里写着「本版本未开通，由用户在 Word/WPS 转好」 |
-| **OCR** | `ocr` | — | ❌ | |
-| **版式渲染** | `doc_render` | — | ❌ | 方案 persona 里写着「页数口径未实测」 |
-| **机检** | `md_validate` | — | ❌ | |
-| **Office / WPS 实时编辑档** | `office_open`、`office_read`、`office_edit`、`office_save`、`office_close`、`office_batch`、`office_render`、`office_selection` | — | ❌ | |
+| **文档真编辑** | `docx_apply`、`pptx_apply` | 旁车 officetools（方案+造价） | ✅ | 2026-12-14：修订制替换/accept、pptx 页级替换；证据卡可回滚 |
+| **文档生成** | `office_generate`（Word、PPT、组价表、测算说明） | longdocs 导出链薄壳 | ✅ | 2026-12-14：内核随 M3.4 已在，本次补工具壳 |
+| **格式转换** | `format_convert`（WPS 优先、扫描件在线 OCR） | 旁车 officetools | ✅ | 2026-12-14：三路转换逐字迁；persona 口径已改 |
+| **OCR** | `ocr` | 旁车 officetools（uocr2 本地腿 + herdsman HTTP 腿） | ✅ | 2026-12-14：四腿编排逐字迁；模型中心 vision 绑定消费缝留 env（GAEA_OCR_ENGINE） |
+| **版式渲染** | `doc_render` | 旁车 officetools（LibreOffice+poppler） | ✅ | 2026-12-14：total_pages+page_index；persona 页数口径已改实测 |
+| **机检** | `md_validate` | 旁车 officetools（方案+造价+文学三旁车） | ✅ | 2026-12-14：文学多代理撞号是 V4 原用例，文学旁车也挂 |
+| **Office / WPS 实时编辑档** | `office_open`、`office_read`、`office_edit`、`office_save`、`office_close`、`office_batch`、`office_render`、`office_selection` | COM 七件 probe 过才注册（方案+造价）+ office_batch 同步简化版 | ✅ | 2026-12-14：COM 实为七件（batch 是无头批转，非 COM）；helper（C# 10039 行）编译链实弹过；batch 因旁车无任务中心改同步（单批≤50），唯一行为偏离 |
 | **本地识图** | `vision` | — | ❌ | 模型中心有「识图」能力绑定位，但没有消费它的工具 |
 | **语义检索** | `semantic_search` | 纯关键词路 | ❌ | 段落切块与向量已随迁，retrieval 客户端没接 |
 | 命令行 | `bash`、`bash_output`、`kill_shell`、`wait` | pwsh | 🟡 | dsh-ops 0.5.7 不支持宿主 0.3.0，挂起；上游出适配版才恢复 bash |
@@ -72,7 +72,7 @@
 
 ## 四、建议的对齐顺序（可改）
 
-1. **文档工具族**（第一节的 7 个文档工具 + 8 个 Office 实时编辑档工具）。这是最大的一块，也是规划里写的「Gaea 的核心价值」。做法照 `costlib`、`docmd` 的搬法：V4 源码整文件拷进旁车子包，只改导入路径与宿主缝，加 confirm 闸。WPS 的 COM 接口在 DSH 的子进程模型下能不能用，没有验证过，先验这一条。
+1. ~~文档工具族~~ **✅ 2026-12-14 完成**（第一节 7 个文档工具 + 实时编辑档 8 件整族迁入，内核约 9k 行 + 工具层；WPS COM 链=探测注册+helper 编译实弹，真窗口编辑待用户走查）。
    - **侦察结论（2026-12-14，只读）**：V4 实现分两档。① 无头 OOXML 手术管线（纯 Go 零 Python）：`gaea_docx_edit.go`(195 行)+`docx_script_caps.go`(125)、`gaea_pptx.go`(423)+`gaea_pptx_edit.go`(96)、`gaea_ocr.go`(241)+进度件、`gaea_pdf.go`（doc_render/format_convert=LibreOffice `soffice --headless`，V5 旁车 xlsx_recalc 已有同款依赖底座）、office_generate 与 md_validate 落点待精确定位；② COM 实时编辑档 8 件：`office_com_tools.go`(1609)+`internal/office/comhelper`(~1360 行 + 内嵌 OfficeHelper.cs)——**COM 操作在 Go 运行时编译的 C# helper 里做**（Windows 自带 csc.exe，源码 sha256 缓存，编译约 1 秒），helper 由 Go spawn，探测可用才注册（本机无 Office/WPS 则整族不出现）。两个闸门事实本机已核：csc.exe 在（.NET Framework v4.0.30319）；KWPS/Kwps/Kwpp/Word/PowerPoint COM 全部注册在。剩余风险只剩「DSH spawn 的旁车里 spawn helper 做 COM」一层，由首件落地时的探针套件（comhelper.ProbeSuiteAvailable）实证。建议首件=无头档 `docx_apply`（最小、纯 Go、与 xlsx_apply 同构 confirm 闸），COM 档随后整族搬（要为 V5 设计 [office_com] 设置缝）。
 2. **本地识图 `vision`、`cad_ask` 的视觉问答、方案语义检索**。三件都挂在待办「模型中心能力消费方接线」上。
 3. **产物页四件**：版本时间线、验收与驳回标记、打包下载、证据卡列表与回滚。

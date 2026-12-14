@@ -1,4 +1,41 @@
 
+## 2026-12-14 文档工具族整族迁入（V4 对齐最大块收官：15 件工具三旁车）
+
+用户令「文档工具全部完成」。照活清单建议第一块整族落地：**无头 OOXML 八件 + COM 实时档七件**挂方案+造价旁车，md_validate 另挂文学旁车（V4 用例=多代理编章撞号机检）。Gaea 代码零回退，全链绿。
+
+### 侦察定案（子代理盘 V4 依赖图 + 本地读 V5 旁车结构）
+
+- V4 实现两档：无头 OOXML 管线（纯 Go）+ COM 实时档（`office_com_tools.go` 1609 行 + `internal/office/comhelper` 内嵌 **OfficeHelper.cs 10039 行** 运行时 csc 编译）。**修正一处活清单口径：COM 实为七件**（office_batch 是无头批转任务工具，非 COM）。
+- V5 底子厚：docmd 20 文件两仓逐字节一致（OCR 内核/soffice/wps/render 全在）、longdocs 已搬 gaea_export/gaea_pptx/gaea_pdf 内核——office_generate 只剩壳、format_convert/doc_render/md_validate 只剩缝。
+
+### 内核入库（逐字节拷 + 导入路径机械改写，含测试）
+
+docxedit(624)+ooxml(346)+pptxedit(461)+anchor(281)+omml(1180)+comhelper(1072+C#)+ocr/herdsman(264, netclient 一行缝换普通 http.Client)——`internal/` 平铺，`go test` 内核套件全绿。
+
+### 工具层（officetools 包）
+
+- **无头八件**：docx_apply/pptx_apply（契约逐字：accept 并入单工具、Replacement 指针区分空串删除、证据卡+基线快照可回滚）、office_generate（壳，内核=longdocs.ExportDeliverable）、format_convert/doc_render/md_validate（V4 builtin 三件整文件迁——U1 错误码层剥掉文案逐字、WrapText 直返）、ocr（V4 四腿编排逐字；引擎缝=engines.json herdsman 行 + GAEA_OCR_* env；模型中心 vision 绑定消费留活清单另一项）、office_batch（**V5 唯一行为偏离**：无任务中心改同步批转、单批 200→50）。
+- **COM 七件**：整文件迁 + 四处缝——gaeaCwd/ga.cfg→workRoot 包级缝+`GAEA_OFFICE_COM` env JSON；ContextualTool SessionID 不迁（旁车每会话一进程，常量键=同语义）；TurnDone 收尾→首次写面活动起的 60s 惰性 ticker（守卫不过零 helper 命令）；证据卡→V5 Recorder 注入。前端 gaea-event 不迁。
+
+### 验证（全链绿）
+
+- go build/vet/test：10 包 ok 零败（内核随迁测试 + 工具层新写 docfamily_test.go：docx 往返/accept/校验族、pptx 往返、ops 归一（含 İ 怪名）、caption 剥离、settle 行解析、选区排版、settings env、BUSY 透传（Unwrap 链）、save 证据卡、md_validate 机检、batch 桩）；**comhelper 全新缓存真编译 493ms 实弹**（csc+10039 行 C#；缓存根与 V4 同哈希共享）。
+- 三 exe 重建 → stdio 冒烟：方案 **27** / 造价 **23** / 文学 **22** 件工具全在，**COM 七件 probe 注册实登**（本机 KWPS/Word/PowerPoint 注册表在）。
+- 沙箱写链真跑（临时家临时库 MCP tools/call）：office_generate docx（python 链 37KB）→ docx_apply 修订写入→accept 清除 → md_validate 真 docx 机检全过 → **doc_render 真 LibreOffice 渲染且 page_index 首行已是替换后文本（整链闭环）** → 负向两件（不存在的文件/图）如实拒绝。
+- 接线面：persona 三处口径随开（造价开放 8→23、方案 12→27、文学 md_validate 必跑；「未开通」清单收缩），`check-patch-yaml.mjs` 钉条同步+负向守卫三条（已开通族不得再列进「未开通」，照 image_gen 守门同款）；三静态检查绿。
+
+### 热重载现场（真机 3094）
+
+exe 22:08 重建 → persona 补丁回写 22:19 → 宿主重载 22:19:08 三侧车换新（进程表实证：新一代进程晚于 exe mtime，旧代随重载退场）。新开的方案/造价会话即带 15 件工具。
+
+### 边界与遗留
+
+- **COM 实时档只验到「探测注册+helper 编译+协议链」**：真开 Word/WPS 窗口实时编辑的走查留给用户（真机首用即验；helper 编译产物已就位）。
+- ocr 的模型中心「识图」绑定消费（V4 active_ocr_*）暂走 env 缝——活清单「模型中心能力消费方接线」项接管。
+- office_batch 同步化是记录在案的行为偏离（sidecar README「文档工具族」节）。
+- 沙箱冒烟场（Temp/gaea-doc-smoke）与三份临时脚本用毕即清。
+
+
 ## 2026-12-14 升基座 `0.3.0-rc.2` 完成：断点 0，全链绿
 
 用户令「继续开发 gaeaV5」，照执行单 `docs/gaea-v5-base-upgrade-rc2-2026-12-14.md` 走完全程。**断点数=0**（Gaea 代码零改动；预检的预期兑现），分支 `V5.0.4`（自 V5.0.3 开）。
