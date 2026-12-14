@@ -1,4 +1,170 @@
 
+## 2026-12-14 发版 V5.0.3
+
+用户令「git打包推送V5.0.3版本」。发布线自 `V5.0.2` 升到 `V5.0.3`：新分支从 20c25b5 起（V5.0.2 远端停在它的包提交 939e15d，本地那笔 20c25b5 此前没推）。
+
+- **升版**：根 `AGENTS.md` 分支名、本文头发布线、Gaea 首页 / 绘梦 / 模型中心的界面版本字样（三包重建）。
+- **提交**：`d9cdc3e`（feat 批，38 个文件：并插件收尾 + 故障修复 + 合并审计修复 + 升版）→ docs 批（本条记录；包自它导出）。按惯例 feat / docs 两批，`.gaea` 笔记随 docs 批走。
+- **验证**：主树全链（面板冒烟 9 场景 206 / 宿主冒烟 6 份 199 / 记忆冒烟 65 / `go test ./...` / 三项静态检查 / 补丁校验）→ 干净树验证 `clean-tree-verify.mjs` 跑在 `d9cdc3e` 上 **10/10 全绿**（提交树重装依赖、重建三旁车与八面板、双冒烟、3095 探活；现场已清扫）。
+- **导包**：`releases/V5.0.3/`（不入库）——`gaea-v5.0.3-source.zip`（`git archive`，顶层 `Gaea-V5.0.3/`，档案注释=完整提交号）、`SHA256SUMS`、`PACKAGE-INFO.md`、发布记录 `gaea-v5.0.3-release-notes-2026-12-14.md`（相对 V5.0.2 包的新增 + V5.0.2 包内未登记内容 + 已知边界）。
+- **推送**：`git push v4-origin V5.0.3`。V5.0.2 远端未动（仍停在它的包提交 939e15d）。
+- **随包口径（如实）**：装机清单是本机现状——`dsh-ops` 0.5.7 仍在依赖与 bundles 里但被强制挂起；GenUI / video-preview 是用户经市场装的；`dsh-mobile-plugin` 已卸；全局默认模型是用户本机选择（`zai-coding-cn / glm-5.3-flash`）。品牌标源图 `work/brand/mark-256.png` 不入库，换机重建 gaea-desktop 需 `GAEA_MARK_PNG`（沿 V5.0.2）。
+
+## 2026-12-14 修「新建会话失败」+ 审计查缺补漏
+
+用户报「对项目进行审计，查缺补漏，完善修复，现在新建会话失败」。先修故障再审计，全部只靠补丁热重载生效，3094 没重启。
+
+### 故障定位（真机复现 → 会话库 → 报错源头）
+
+- **现象**：点「新会话」弹 `新建会话失败：gateway/internal: failed to create session: AggregateError: Publication lifecycle cleanup failed`（内置浏览器复现）。会话库里 09:48:42–09:49:49 在 `D:\新工作\2631太化南厂` 连续落了 8 个只有 `permission/preset` / `sandbox/mode` / `approval/policy` 三条头记录、**没有 `model/selection`** 的残缺会话；09:33:55 那个正常会话有 `model/selection`。时间线卡在 **09:48:24 补丁文件被回写**。
+- **根因**：`home\profiles\web\cordis.patch.yml` 尾部多出 `- id: dsh-ops / disabled: false`（插件页回写；同 id 后行覆盖前行），盖掉了第 24 行的挂起行；`compatibility.json` 里又有 `dsh-ops@0.5.7 → 0.3.0-alpha.1` 的版本豁免放它加载。dsh-ops 0.5.7 的 `engines.dsh` 是 `>=0.2.2-rc.1 <0.2.3-0 || 0.2.3-alpha.2`（npm 最新仍是 0.5.7，上游未适配 0.3.0），在会话作用域注册工具时它自己的 `lib\publication\registrar.js:112` 抛 `Publication lifecycle cleanup failed`，把 `agents.create` 整个打断。
+- **修复**：删尾行（补丁热重载即生效）→ 在原工作区 `2631太化南厂` 实建新会话 `session-ea433341`（标准预设，`model/selection: deepseek-flash`），通过。GenUI（同批被打开）不受影响，启用行保留。
+
+### 次生缺陷：绑定钉了已下线的 `deepseek-chat`
+
+- **证据**：会话库里 `deepseek-chat` 最后一次成功请求是 12-13 15:55；账号目录一直是「2 个模型」但成员变了——现在是 `deepseek-flash` + `deepseek-v4-pro`。钉旧 id 的会话（如 chat 空白会话 `session-c9482bd4`）界面显示「请选择模型」发不出消息；core 路由接受未列目录的 id，`agent.model.select()` 不报错，宿主不拦。用户早上已在面板把造价改指 GLM、默认模型改成 `glm-5.3-flash`（用户的选择，未动）。
+- **数据**：插件缺省绑定四行 + home 覆盖块 chat / gaea-test / 方案 → `deepseek-v4-pro`（同档继任；造价 GLM、文学 grok-4.7 是用户已改的，不动）。
+- **代码三道闸**：① `gaea-modelcenter\lib\preset-bind.js` 绑定前 `llm.isModelInCatalog`——不在目录→跳过并只告警一次（会话留在全局默认模型上）；判不了（无 llm 服务 / 目录读取抛错）照旧交给 `select()`。② 模型中心 `lib\index.js` 新增 `bindingIssues`：`getBindings` 回 `issues`（含全局默认模型一行），`setBindings` 当场拒 `not-in-catalog`（路由未注册 / 目录读不出 / 目录为空不拦）。③ 面板 `BindingsTab` 行内告警 + `Tag` danger + 实时路由条 ⚠（草稿未保存时不报）。
+- **真机**：`getBindings` 回 `issues: []`；`setBindings` 钉 `deepseek-chat` 被拒（提示列出在位候选）、绑定原样未动；chat 空白会话切预设来回一次后落 `DeepSeek-V4-Pro · High`（日志 `[preset-model] chat -> deepseek-account/deepseek-v4-pro/high`）。
+
+### 防再犯
+
+- **摘掉 `dsh-ops@0.5.7` 豁免**：拿宿主自己的 `evaluatePluginCompatibility` / `prepareProfileEntries` 对真实 profile 文件求值实证——无豁免时即便把行写成 `disabled: false`，宿主也输出 `disabling profile plugin row "dsh-ops": … incompatible with dsh 0.3.0-alpha.1` 并强制禁用；GenUI 有豁免照常放行。下次重载 profile 起生效（当前运行态本就禁用，无碍）。
+- **`check-patch-yaml.mjs` 加四道守卫**：dsh-ops 恰好一条且禁用（消息点明尾部回写行）；豁免表不得含 dsh-ops，并用宿主判定对真实文件求值（包未装则跳过）；三处（插件缺省绑定 / `agent-default-model` / home 覆盖块）不得钉 `RETIRED_MODEL_IDS=['deepseek-chat']`；四行缺省绑定须为 `deepseek-v4-pro`。沙箱负向 8 用例（`GAEA_ROOT` 指副本，不碰 live 文件）全部符合预期。
+
+### 审计其余发现与处理
+
+- `check-patch-yaml.mjs` 读文件原先写死 `C:/AI/Gaea/...`：干净树验证在 worktree 里跑时验的是**主树**——改为按脚本所在仓库根取路径；并给 `!!js` 登记自定义标签，去掉每次一屏 `TAG_RESOLVE_FAILED` 告警（FAIL 行不再被淹）。
+- `.gaea\progress.md` / `todos.md` 被前序会话的工具从 CRLF 改写成 LF，diff 虚增到 2101 行（实际 95 行）——已恢复 CRLF。
+- 锁文件 ↔ `package.json` ↔ bundles 清单 ↔ node_modules 联接 ↔ 豁免表逐项核对一致（GenUI / video-preview / dsh-ops 是用户经市场装的，保留；dsh-mobile-plugin 已卸净）；并插件后的构建清单（八面板）、静态检查范围都对；清掉空目录 `plugins\brand-gaea\`。
+- 新增回归：`scripts\host-smoke\modelcenter.test.mjs`（24 项，目录闸 + 绑定读写链体检）、面板冒烟绑定页 8 项新断言（35 项）。
+
+### 验证
+
+八面板 build → `check-panel-bundles` / `check-host-halves` / `check-patch-yaml` → 宿主冒烟 6 份 167 项 → 面板冒烟 9 场景 205 项 → memory-smoke 65 项 → `go test ./...`，全绿。模型中心面板真机 DOM 核对：五条路由有效、无告警。
+
+### 过失记录（自己的）
+
+在真机上做「死绑定应被拒」的负向测试时，3094 跑的还是**旧**宿主代码（此前只 `touch` 了 home 补丁，内容没变没触发重载），那条测试绑定没被拦、被写进了运行配置和 home 覆盖块——chat 被钉回 `deepseek-chat` 约两分钟，随即改回。教训：**改宿主半边后先确认新代码已加载（用只在新代码里才有的只读特征探），再做写链验证**；负向测试优先在沙箱/临时家做。
+
+### 遗留
+
+- `2631太化南厂` 下 8 个残缺会话留在会话库（点开会自动补模型，不碍事；是否批量删由用户定）。
+- 被钉过 `deepseek-chat` 的历史会话（已开始对话的）继续对话时需手选一次模型（宿主对已开始会话的 `select()` 是 locked，不改）。
+- 以上已随 `d9cdc3e` 提交（V5.0.3 线 feat 批，见文首「发版 V5.0.3」）。
+
+## 2026-12-14 Gaea 开机片被 node_modules 重装冲掉：恢复 + 防再冲
+
+用户问「我们自己的开机动画呢？你删除了？」——没删：**dsh-boot-video 的导入片存在包目录里（node_modules/.../assets/user/），依赖一重装整目录换新就没了**（并行会话装新依赖的 pnpm install 冲掉的，assets 目录 mtime 12-13 23:00 对上）。M0 导入的 Gaea 成片（烤入 lockup/徽记/GAEA/进度条/状态字）被冲，设置页才会显示「还没有导入过视频」。
+
+### 恢复 + 防再冲（并入 boot-video 后的第一笔实际收益）
+
+- **恢复**：源片 `work/brand/gaea-boot-final.mp4` → 包目录 `assets/user/u-mxjvbave-1.mp4`（M0 原 id）+ labels.json「Gaea 成片」。选片键在用户浏览器 localStorage 里还活着（`dsh-boot-video:asset` 认 `u-*` 即播），**同 id 恢复即自动播回，用户零操作**。
+- **防再冲（gaea-desktop 激活时单向保护）**：备份区=数据家 `home/storages/gaea-boot-video/user-backup`（不入库不怕重装）。包目录 user/ 有内容→增量同步进备份（不删备份）；包目录 user/ 缺失或空且备份有内容→整体还原（重装冲掉场景）。已在 lib/index.js 开机动画激活 effect 里前置执行，真机实证：备份区落好 u-mxjvbave-1.mp4 + labels.json。
+- **验播（浏览器实看）**：选片 id 修正（值不带扩展名——`USER_ASSET_ID_RE = /^u-[a-z0-9]{1,12}-[a-z0-9]{1,6}$/`，带 .mp4 会被当幽灵 id 掉回默认）后重载，GAEA 成片正常播。
+
+### 追加（同日稍后）：用户问「昨天完成的插件合并有没有问题」——逐处审
+
+- **绘梦「双面激活」有缺陷，已修**：`gaea-imagegen` 并入 `gaea-dream` 时，工具面给 `registerImageGenTool` 传的是只有 `tools/agents/workingDirectory` 的裸对象，而生成链取引擎 Key 走 `ctx.get('credentials')`（`lib/binding.js` 的 `credGet`）——裸对象没有 `get`，模型中心贴的 Key 永远取不到。影响面：会话侧 `image_gen` 碰到要 Key 的云端引擎（GLM / DeepSeek 直连 / OpenCode Go / MiMo 等）一律 `生图失败（HTTP 401）`；本地引擎（herdsman / ComfyUI）不要 Key、xai 先读 token 文件，所以当时真机验证和现有冒烟全绿（冒烟直接调 `registerImageGenTool` 塞桩，测不到 `apply` 里的接线）。修法=把注入作用域的 ctx 原样交给工具；补走 `apply()` 的回归（要 Key 的假引擎 + 假凭据服务，另锁一条「没有 get 的裸对象 → 401」反例），修前 33 过 2 败、修后 35 过。已触发热重载（当时 16 分钟无会话活动，MCP 子进程未被重启）。
+- **`preset-model` 并入 `gaea-modelcenter`：无缺陷**。与合并前逐行比对，除 `name`/`inject` 两个导出改归宿主包、加上今天的目录闸外完全一致；`dsh-agent-default-model` 只是提供 `currentSelection()` 的服务、没有会在绑定之后改写选择的监听器，绑定插件在树里的位置变了也不影响先后。两条触发路径今天都在真机上走过。
+- **桌面端 `gaea-desktop` 客户端半边：合并留下 4 处隐患，已修**：① 内嵌的开机动画工厂 `bootVideoFactory(...)` 在模块求值期裸调——合并前它独立注册、求值失败只死自己，并入后外层只有一个 try，不隔离就是品牌/首页/反馈/标题后缀全灭 → 工厂求值包进它自己的 try（失败只丢片头与设置页，`console.error` 留痕）；② `inject` 清单里 `slots` 重复（内嵌件自带 `['slots']`）→ 去重；③ 工厂靠 `window.__GAEA_DESKTOP_REQUIRE__` 中转拿 loader 的 require（banner 与源码之间的隐式约定）→ 直接用 bundle 外层 IIFE 的 `require` 形参，banner 里的中转删除；④ 死代码与失实注释：没人引用的 `LegacyGaeaFrame`/hero 常量/`HERO_COPY_CSS`（早被 tree-shake 掉，只是误导读者）、未用的 `bootVideoModuleId` 导入、`cordis.patch.yml` 头注还写「host-only」。回归：面板冒烟反馈场景补一条「内嵌开机动画活着」（设置页「开机动画」一格由 apply 代调注册——它静默丢了其余断言照样全绿），沙箱负向对照证实工厂抛错时只红这一条 + console.error、其余 20 项不连坐；真机重载：旧中转已消失（只在旧包里有的特征）、无 factory 错、片头播完自撤、品牌/标题/反馈页签在位。
+- **内嵌件漂移守卫**：`check-panel-bundles.mjs` 加第三类——拿 profile 里装着的上游 `dsh-boot-video` 逐行比对 `//#region src/client.js … //#endregion` 正文（去缩进后比），并核头注版本。现状 1959 行逐行一致。沙箱负向对照（正文改一行 / 上游升版 / 原样）三类判定都对。
+- **桌面端宿主半边：一处用户看得见的缺陷 + 四处隐患，已修**：
+  ① **图标地址错配（自 704f686 建包起就在，并插件原样带入）**：页面头 `icon`/`apple-touch-icon` 与清单 `icons[].src` 写的是 `./gaea-icon-256.png`，真图标路由是 `/gaea-desktop/icon-256.png`——真机实测前者 404、后者 200，即**浏览器标签页图标 / apple-touch / PWA 安装图标一直是坏的**。改成同一个常量（`ICON_HREF = ICON_ROUTE`）。之前「真机：icon 200、页面头三条链接全 Gaea」验的是路由本身和链接存在，没把链接地址真取一遍。
+  ② 开机素材防再冲 `protectBootVideoUserAssets()` 在 apply 里裸调：备份区建不出来、还原时一个文件拷不动，都会把整个插件的 apply 打断（品牌路由、反馈、片头全没）→ 调用点兜底告警 + 还原循环逐个兜底。
+  ③ 防再冲的还原规则「user 目录空且备份有内容就还原」会让用户在设置页删光片子后、下次激活整体复活（上游删除只摘那一个文件、目录留着）→ 只认重装的两种落法：user 目录整个没了；或包换了（看 assets 目录的文件索引 + 创建时间，底账 `.pkg-stamp` 记在备份区）而 user 空着。包没装时不再凭空造 `assets/user` 目录树；备份比对由只看大小改为小文件（≤1 MiB）再比内容（labels.json 等长改名原先漏同步）。
+  ④ 片头宿主面异步激活：等 import 的窗口里插件若被停用/热重载，晚到的 `apply(ctx)` 会在已回收的 fiber 上调 `ctx.on` → cordis 抛 `INACTIVE_EFFECT` → 落一条误导性的「activation failed」（不泄漏不崩）→ 加回收标记，静默退场。顺带核实：`webserver/index-inject` 表宿主是每次 index 响应现收集（`frontend-static` → `renderIndex`），晚几毫秒注册的行下一页就在；冷启动首刷若抢在异步激活之前，那一次没有首帧黑幕，属已知无害边界。
+  ⑤ `service()` 的 `ctx.get(name) ?? ctx[name]` 回退：真 cordis ctx 上服务缺席时一读属性就抛「cannot get property … without inject」，带会话导出本该回落数据家却成 500（冒烟台的桩对象没有 get，一直测不到）→ 只在 ctx 没有 get 时才退回读属性。另：空家撤回原是读文件失败的 500，改 404；`package.json` 描述补全（原先漏了开机动画与品牌插槽/首页）。
+  回归：`host-smoke/feedback.test.mjs` 26→52 项（品牌接线要把写出去的地址拿去路由表里对并真调 handler；片头宿主面用临时家里的假包顶替、真包零触碰；防再冲七种情形）；沙箱变异对照 8 条（每处缺陷各改回去一次）都被对应断言抓到。已触发热重载（当时 30 分钟无会话活动）：新代码的只读特征 `.pkg-stamp` 已落、用户片子与备份未动；真机页面头两条图标链接与清单都指向 200 的路由，片头照播，反馈接口正常。
+- 子代理审计里两条「可疑」经核实不成问题：`connection.fetch.register` 内部走 `owner.effect`，随调用方 fiber 回收，热重载不留旧路由；`new URL(request.url)` 不传 base 在 `Request` 对象上无碍。
+- 提交：用户令发版 V5.0.3，整树提交为 `d9cdc3e`——git 识别成重命名（`gaea-imagegen/lib/index.js → gaea-dream/lib/imagegen.js`、`preset-model/lib/index.js → gaea-modelcenter/lib/preset-bind.js`），`client/bootvideo.client.js` 与 `host-smoke/modelcenter.test.mjs` 作为新增入库；提交前那笔「暂存区只有 5 个删除、新文件未跟踪」的风险随之消掉。
+- 顺带（与合并无关）：造价 / 方案 / 文学三个面板守护是 12-13 下午留下的孤儿进程，但启动晚于最后一次旁车构建（12:44），跑的是现行 exe，不影响使用；启动器与重启脚本都不清扫旧守护，属既有待办「守护身份校验」的范畴。
+
+## 2026-12-13 并插件第三轮：开机动画（市场件 dsh-boot-video）并入 gaea-desktop（自建 8→7）
+
+用户令「开机动画插件并入桌面端插件」。dsh-boot-video v1.0.2（MIT，市场件）不是独立目录里的自建包，且上一轮「双注册」教训在案——先读了 harness loader 源码定形态：**pendingQueue 全量 drain（client/system.ts:211），多注册本身合法**（此前「一份 bundle 只认一个注册」的结论是错的，AGENTS 已修正；sidebar 消失真因未定位，疑似双注册 ownerId 指向已删包条目 realm 建不起来）。
+
+### 落地（源码级并入，原包零改动）
+
+- **客户端**：`client/bootvideo.client.js`——boot-video 的 factory 体（1962 行）原样抽出成 ES 模块，不再自注册 ModuleLoader；gaea-desktop 的注册 banner 把 loader require 挂上 `window.__GAEA_DESKTOP_REQUIRE__`，模块求值期 `bootVideoFactory(require)` 取 exports（inject/apply），inject 并入本包清单（dsh-client-ui-slots / dsh-client-ui-settings）。覆盖层挂载时机不变（factory 求值=客户端最早绘制时刻）。
+- **宿主**：`gaea-desktop/lib/index.js` apply 内动态激活原包 apply（bare import 失败回退 `DSH_HOME/profiles/web/node_modules/.../lib/index.js`）——index 注入首帧、导入/转码路由、自检全在原包原位。
+- **原包降级为纯库**：profile 的 bundles 清单不再列 dsh-boot-video、不再作为插件条目激活（插件管理器不再单列）；**依赖保留**（代码+assets 全在 node_modules 原位，零迁移零改动）。自检/设置页「插件版本 1.0.2（宿主跟一半）」口径不变。
+
+### 验证（浏览器实看，四点全过）
+
+- 开机片正常播（含「点击画面跳过」钮）、播完淡出进主界面。
+- 主界面完整：左栏板块轨/聊天列/文学库页签/输入框全在（上一轮翻车的位置）。
+- 设置「开机动画」页完整在位：启动时播放切换、素材 HDD 选中、导入视频/播放一遍、自检「上次开机：正常完播（1 分钟前，素材 hdd）」、客户端半边加载时间戳为本次。
+- 静态：check-host-halves / check-panel-bundles 绿；host-smoke 5/5；panel-smoke 9/9（desktop 21 项含反馈页签）。
+
+### 顺带修正
+
+- AGENTS 导航壳条目的错误结论（「一份 bundle 只认一个注册」）改为如实版本：队列全量 drain、sidebar 真因未定位、单注册+工厂体内嵌是实证可行形态。
+
+## 2026-12-13 并插件第二轮·最终版：三库还原独立，导轨合并实证不可行后放弃（自建 12→8）
+
+用户纠偏「文学/造价/方案板块并进右侧面板插件干嘛」——初版误把三库并进 gaea-sidepanel，**已整体还原**；随后按用户口径尝试「导轨（gaea-sidebar）并入 gaea-desktop」，**真机左栏消失，用户令放弃，已还原**。
+
+### 最终形态（自建根级插件 12→8：desktop / sidebar / cost / proposal / wenxue / sidepanel / modelcenter / dream + test-gaea 测试件）
+
+- **还原**：gaea-cost / gaea-proposal / gaea-wenxue / gaea-sidepanel / gaea-sidebar 五件从 git 原样恢复（代码、profile deps/bundles、锁、junction、三预设技能挂载路径、守卫断言、冒烟场景 id、patch 注释归属逐项还原）。
+- **保留的合并**：brand-gaea / gaea-titlebar / gaea-feedback → gaea-desktop v0.2.0（第一轮，真机过）；preset-model → gaea-modelcenter（bindings 随包 patch 行、写链改指本条目 id、home 覆盖块迁移）；gaea-imagegen → gaea-dream（face:tool 双激活，mountPreset 不递归应用包补丁已核）。
+
+### 坑册（这次留下真教训）
+
+- **官方 client loader 对一份 bundle 文件只认一个模块注册**：desktop+sidebar 拼一份 client.js 双注册，真机第二个注册（sidebar）被丢——左栏整个消失。合并客户端以「bundle=单模块」为边界；多模块客户端只能各自成包。已写进 `.gaea/AGENTS.md` 导航壳条目。
+- **改完客户端必须开浏览器实看**：静态检查/冒烟全绿≠真机界面没坏（本轮双注册就是冒烟桩支持多注册、真机 loader 不支持才漏过去）。客户端半边改动一律浏览器截图验证后再报完成。
+- **pnpm-lock.yaml 手术删行会误伤**：同缩进兄弟键没截住，importers 段整段被吞——锁变更一律 `pnpm install --lockfile-only`。
+- **冒烟台合并 bundle 的 require 面**：run.mjs 已按 bundle 实际 require 给 `@deepseek-ai/*|remote*` 族任意取用替身（族外裸名仍抛）；并插件后其余场景 id 继续按各自包取。
+
+### 验证
+
+- 静态：check-host-halves / check-panel-bundles / check-patch-yaml 全绿。
+- 冒烟：host-smoke 5/5；panel-smoke 9/9 零回归。
+- 真机：重启 3094 后浏览器实开页面截图——左栏 56px 板块轨 + 聊天列 + Gaea 品牌标全回来，标题后缀 Gaea、反馈页签在；token 页/反馈/造价代理/产物路由全 200。
+
+## 2026-12-13 并插件第二轮（初版，已被上一节修正）：三库面板并 gaea-sidepanel、模型两件并 modelcenter、imagegen 并 gaea-dream
+
+用户令「三个右侧面板插件合并，两个模型插件合并，生图工具插件并入绘图插件，多余删除」。
+
+### 落地（自建根级插件 9→5：sidebar / sidepanel / modelcenter / dream / desktop；test-gaea 为测试件不动）
+
+- **三库并入 gaea-sidepanel**（右栏全家桶 v0.2.0）：宿主半边 = 本体产物三路由 + `lib/proxy-{cost,proposal,wenxue}.js` 三份 `/gaea/*` 代理（webServer 层，各自守护拉起逻辑原样）；客户端 = `client/{panel,cost,proposal,wenxue}.tsx` 四合一（CSS 前缀 gcl-/gph-/wxl-/gsp- 互不相交，注册键全保留：`gaea-cost|gaea-proposal|gaea-wenxue` 的 main 槽 key、`cost-db-gate|proposal-db-gate|wenxue-db-gate` 门卫 id）；九个板块技能随包迁 `plugins/gaea-sidepanel/skills/`，三预设 `customSkillDirs` 与守卫断言同步改。
+- **preset-model 并入 gaea-modelcenter**：`lib/preset-bind.js`；bindings 配置从 profile patch 搬进该包 bundle patch 行 config；**面板绑定写链四处改指新条目 id**（findEntryId/loader.update/serialize/removeTopLevelBlock 全部 preset-model→gaea-modelcenter）；home 层覆盖块（cordis.patch.yml）同 id 迁移。
+- **gaea-imagegen 并入 gaea-dream**：`lib/imagegen.js`（相对导入转本地）；双激活靠 `config.face`——根级缺省走面板面，预设行 `- id: gaea-dream / name: gaea-dream / config: { face: tool }` 走会话工具面（懒 inject tools/agents/workingDirectory，对侧作用域恒 pending 零副作用）。已核 harness 机制：`mountPreset` 只做兼容准入不递归应用包级 bundle patch，同包双激活安全（preset-model 注释与 mount.ts:204 实证）。
+- 接线收缩：三预设 rows、profile deps/bundles/lock、junction、`git rm` 四目录（cost/proposal/wenxue/imagegen + 前轮的 preset-model）。
+- 脚本面：check-panel-bundles/clean-tree 面板清单 −3、panel-smoke cost/proposal/wenxue 场景 id→gaea-sidepanel、run.mjs gate 支持 `gate.gateId`（一份 bundle 四枚会话头门卫，场景按 id 挑自家）、check-patch-yaml 三处（bindings 行改读 modelcenter 包 patch、imagegen 行改断言 gaea-dream face:tool、禁 stale preset-model 行）、host-smoke imagegen 改指 gaea-dream/lib。
+
+### 真机坑与修复
+
+- **cordis 服务取用纪律**：并入的代理在 `apply(ctx)` 里直取 `ctx.webServer`，cordis 抛 `cannot get property "webServer" without inject`（原三库插件自带 `inject ['webServer']` 保证、sidepanel 本体没有）——三库代理整段 404。修复=懒 `ctx.inject(['webServer'], …)` 构造代理视图传给三个 proxy apply。重启后 `/gaea/api|/gaea/papi|/gaea/wapi` 全部 401（鉴权栅栏后已注册）。
+
+### 验证
+
+- 静态：check-host-halves / check-panel-bundles / check-patch-yaml 全绿。
+- 冒烟：host-smoke 5/5（imagegen 29 项改指新家）；panel-smoke 9/9 零回归（cost 29 / proposal 18 / wenxue 20 / sidepanel 39 与并前逐一相等）。
+- 真机（重启 3094）：三旁车 ready、无 activation 告警；`/gaea/api/projects`=200、`/gaea/papi/proposals`=200、`/gaea/wapi/gallery`=400（守护应用层回包，链路通）、产物/反馈路由 200；modelcenter getBindings rpc 回全量 bindings（写链改 id 后读口实证）；`[preset-model] cost -> …` 绑定日志照常。
+- 待真机走查：wenxue 会话内 `image_gen` 实出一张（face: tool 的预设挂载，逻辑面冒烟已绿，实弹留给用户走查）。
+
+## 2026-12-13 并插件：小插件并入 gaea-desktop（12→9 件自建）
+
+用户令「把小插件都整合到 gaea-desktop 里面，不要这么多插件」。brand-gaea、gaea-titlebar、gaea-feedback 三件并入 gaea-desktop（v0.2.0），自建根级插件 12→9（gaea-sidebar/cost/proposal/wenxue/modelcenter/dream/sidepanel/desktop + preset 插件与 imagegen/test 不变）。
+
+### 落地
+
+- `plugins/gaea-desktop`：宿主半边 = 原品牌三路由（manifest/icon/tapIndex）+ 原 gaea-feedback 四条 `/api/gaea-feedback*`（含 export）；客户端半边 = 单 bundle（build.mjs，brand 配方+mark 烘焙）三合一 apply——品牌插槽/首页/bloom 兜底 + 标题后缀 Gaea + 输入框 120px + 反馈页签。**全部注册键保留原值**（`gaea-home` 面板 id、`brand-gaea-frame`、页签 kind `gaea-feedback`/key `gaea-feedback/feedback`），fork-sidebar 的 selectPanel、面板冒烟断言与已存反馈数据零迁移。
+- 接线收缩：profile `package.json`（deps −3、bundles −3）、`pnpm-lock.yaml`（importer 三条 + packages/snapshots 的 brand-gaea file: 残段清干净）、node_modules 三处目录移除（brand-gaea 是 file: tgz 的实体目录非联接，rm -rf）；`git rm -r` 三插件目录（brand-gaea 的两处未提交增量已先吸收进合并客户端再删）。
+- 脚本面：check-panel-bundles DEFAULT_IDS（−feedback/titlebar +desktop）、host-smoke/all.mjs 路径、panel-smoke/feedback.mjs 场景 id→gaea-desktop（run.mjs 按 id 取包）、clean-tree-verify 八面板清单与 brand file: 边界注记、make-gaea-ico 改从 gaea-desktop 提取、host-smoke/feedback.test.mjs 补 webServer 桩并加「品牌三路由同包注册」断言、start-v5-app 注释、gen-board-shells 注释。
+- 附带收益：brand-gaea 的 `file:` 绝对 tgz 依赖（clean-tree 旧已知边界）消失。
+- 不并入的三件（有硬约束/机制属性）：gaea-imagegen（tools 是 agent 作用域服务，根级拿不到，必须挂预设清单）、preset-model（预设绑模型机制件）、gaea-sidepanel（右栏容器，产物/插图/记忆星云三页签的承载件）。dsh-logo-swap/dsh-workspace-settings 是上游/社区原包，不动。
+
+### 验证
+
+- 静态：check-host-halves OK、check-panel-bundles OK（gaea-desktop 无未定义标识符）、check-patch-yaml OK、make-gaea-ico 产出 ico/png。
+- 冒烟：host-smoke 5/5（feedback 26 项含新断言）、panel-smoke 9/9（gaea-desktop 场景 21 项=原 feedback 场景全过，其余场景零回归）。
+- 真机（重启 3094 后）：manifest 200、icon 200、token 页 200；`/api/gaea-feedback` GET/POST/DELETE 全链通（提交→撤回→空列表），探针数据已清理。
+- 文档：`.gaea/AGENTS.md`（构建块 +desktop build、品牌口径三处、clean-tree 边界注记）。
+
 ## 2026-12-13 全板块首页重设计（纠偏：板块首页不是新会话欢迎页）
 
 用户反馈初版把“新会话欢迎页”误当成了板块首页，要求按同类产品重新理解。复核 Dify 等产品的首页模型：首页先汇总 Continue working、最近内容和新建入口；新会话只是首页上的动作，不能由导航自动创建。
