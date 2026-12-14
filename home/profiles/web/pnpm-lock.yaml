@@ -17,16 +17,16 @@ importers:
         version: 0.18.0
       '@huanlin/dsh-plugin-better-sidebar-plugin-audio':
         specifier: 0.1.1
-        version: 0.1.1(dsh-better-sidebar@0.34.0-alpha.4)
+        version: 0.1.1(dsh-better-sidebar@0.35.1)
       '@huanlin/dsh-plugin-better-sidebar-plugin-office':
         specifier: 0.2.0
-        version: 0.2.0(dsh-better-sidebar@0.34.0-alpha.4)
+        version: 0.2.0(dsh-better-sidebar@0.35.1)
       '@max-null/dsh-skill-mcp-center':
         specifier: 0.8.3
         version: 0.8.3
       dsh-better-sidebar:
-        specifier: 0.34.0-alpha.4
-        version: 0.34.0-alpha.4
+        specifier: 0.35.1
+        version: 0.35.1
       dsh-bloom-theme:
         specifier: ^0.33.0
         version: 0.33.0
@@ -34,8 +34,8 @@ importers:
         specifier: ^1.0.2
         version: 1.0.2
       dsh-context:
-        specifier: 0.94.1
-        version: 0.94.1
+        specifier: 0.95.0
+        version: 0.95.0
       dsh-nebula-memory:
         specifier: ^2.11.5
         version: 2.11.5(patch_hash=a4956ae0aa382724f84dcb1b533383345dad388399cd4d917bc7447e4d86956e)
@@ -1255,26 +1255,26 @@ packages:
   dom-helpers@5.2.1:
     resolution: {integrity: sha512-nRCa7CK3VTrM2NmGkIy4cbK7IZlgBE/PYMn55rrXefr5xXDP0LdtfPnblFDoVdcAfslJ7or6iqAUnx0CCGIWQA==}
 
-  dsh-better-sidebar@0.34.0-alpha.4:
-    resolution: {integrity: sha512-ey8hKOFWC8OOzWngU3IAS3tzkN343fBWHBky9eAxrl+6A2NhDYv4BK6EE2FcMc5GQeJ5sVnoYwBogmaP77ouXw==}
-    engines: {dsh: '>=0.2.3-alpha.4 <0.3.0', node: '>=20'}
+  dsh-better-sidebar@0.35.1:
+    resolution: {integrity: sha512-rpAIr0m0sAMsH4ZnxDM8qoHbOmzc4DbpjGxr6kk497eyZsVmhH8hsn4kSUT8L96fTJ45aeHHZ8peWeTDFSJPXw==}
+    engines: {dsh: '>=0.3.0-rc.1 <0.4.0', node: '>=20'}
     peerDependencies:
-      '@deepseek-ai/cordis': ^4.2.0-alpha.3
-      '@deepseek-ai/dsh-agent': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-client-locale': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-client-ui-conversation': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-client-ui-input-trigger': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-client-ui-primitives': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-client-ui-settings': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-client-ui-sidebar-right': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-client-ui-slots': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-host-webserver': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-llm': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-session': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-settings': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-subagent': ^0.2.3-alpha.4
-      '@deepseek-ai/dsh-tools': ^0.2.3-alpha.4
-      '@deepseek-ai/schemastery': '>=3.20.0-alpha.3 <4'
+      '@deepseek-ai/cordis': ^4.2.0
+      '@deepseek-ai/dsh-agent': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-client-locale': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-client-ui-conversation': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-client-ui-input-trigger': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-client-ui-primitives': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-client-ui-settings': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-client-ui-sidebar-right': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-client-ui-slots': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-host-webserver': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-llm': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-session': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-settings': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-subagent': ^0.3.0-rc.1
+      '@deepseek-ai/dsh-tools': ^0.3.0-rc.1
+      '@deepseek-ai/schemastery': '>=3.20.0 <4'
       react: ^18.2.0
       react-dom: ^18.2.0
     peerDependenciesMeta:
@@ -1294,8 +1294,8 @@ packages:
       react:
         optional: true
 
-  dsh-context@0.94.1:
-    resolution: {integrity: sha512-27wV3YFWKiVjSRR12oQNM1mINx0fryEBSesGVu7FTP3GWDmAeWwkE7uTV1bd6yv5HYmVchblLIfnbI2xxnB5lQ==}
+  dsh-context@0.95.0:
+    resolution: {integrity: sha512-vD8/x2+WEOToVSUbaQ8CBwJNdYv09xDFwDV5HEhRdXvys5auuUiOkudl9g5MS7lAelDo2rR/dzHnWe0loQUKKw==}
     engines: {dsh: '>=0.2.0-rc.2 || >=0.2.1-rc.2 || >=0.2.2-rc.1 || >=0.3.0-rc.1', node: ^22.19.0 || >=24.0.0}
     peerDependencies:
       '@deepseek-ai/cordis': ^4.0.4 || >=4.0.6-alpha.2 <5.0.0
@@ -1743,11 +1743,6 @@ packages:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
     engines: {node: '>=10'}
 
-  yaml@2.9.1:
-    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
-    engines: {node: '>= 14.6'}
-    hasBin: true
-
   yargs-parser@21.1.1:
     resolution: {integrity: sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw==}
     engines: {node: '>=12'}
@@ -1816,11 +1811,11 @@ snapshots:
       protobufjs: 7.6.6
       yargs: 17.7.3
 
-  '@huanlin/dsh-plugin-better-sidebar-plugin-audio@0.1.1(dsh-better-sidebar@0.34.0-alpha.4)':
+  '@huanlin/dsh-plugin-better-sidebar-plugin-audio@0.1.1(dsh-better-sidebar@0.35.1)':
     optionalDependencies:
-      dsh-better-sidebar: 0.34.0-alpha.4
+      dsh-better-sidebar: 0.35.1
 
-  '@huanlin/dsh-plugin-better-sidebar-plugin-office@0.2.0(dsh-better-sidebar@0.34.0-alpha.4)':
+  '@huanlin/dsh-plugin-better-sidebar-plugin-office@0.2.0(dsh-better-sidebar@0.35.1)':
     dependencies:
       '@aiden0z/pptx-renderer': 1.4.0
       '@univerjs/preset-sheets-core': 0.25.1(rxjs@7.8.2)
@@ -1829,7 +1824,7 @@ snapshots:
       rxjs: 7.8.2
       xlsx: 0.18.5
     optionalDependencies:
-      dsh-better-sidebar: 0.34.0-alpha.4
+      dsh-better-sidebar: 0.35.1
     transitivePeerDependencies:
       - '@types/react'
       - '@types/react-dom'
@@ -3498,10 +3493,9 @@ snapshots:
       '@babel/runtime': 7.29.17
       csstype: 3.2.4
 
-  dsh-better-sidebar@0.34.0-alpha.4:
+  dsh-better-sidebar@0.35.1:
     dependencies:
       ws: 8.23.2
-      yaml: 2.9.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -3510,7 +3504,7 @@ snapshots:
 
   dsh-boot-video@1.0.2: {}
 
-  dsh-context@0.94.1:
+  dsh-context@0.95.0:
     dependencies:
       zod: 4.6.7
 
@@ -3949,8 +3943,6 @@ snapshots:
       word: 0.3.0
 
   y18n@5.0.8: {}
-
-  yaml@2.9.1: {}
 
   yargs-parser@21.1.1: {}
 
