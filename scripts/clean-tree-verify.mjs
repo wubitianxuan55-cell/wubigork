@@ -109,7 +109,7 @@ try {
   })
 
   step('7/10 八个面板 build', () => {
-    for (const id of ['gaea-sidebar', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-modelcenter', 'gaea-dream', 'gaea-sidepanel', 'gaea-desktop']) {
+    for (const id of ['gaea-sidebar', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-modelcenter', 'gaea-dream', 'gaea-sidepanel', 'gaea-desktop', 'gaea-toolbox']) {
       run(`node ${JSON.stringify(join(tree, 'plugins', id, 'build.mjs'))}`, { cwd: tree, timeout: 300000 })
     }
   })

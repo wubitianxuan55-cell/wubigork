@@ -75,6 +75,9 @@ importers:
       gaea-sidepanel:
         specifier: link:C:/AI/Gaea/plugins/gaea-sidepanel
         version: link:../../../plugins/gaea-sidepanel
+      gaea-toolbox:
+        specifier: link:C:/AI/Gaea/plugins/gaea-toolbox
+        version: link:../../../plugins/gaea-toolbox
       gaea-wenxue:
         specifier: link:C:/AI/Gaea/plugins/gaea-wenxue
         version: link:../../../plugins/gaea-wenxue

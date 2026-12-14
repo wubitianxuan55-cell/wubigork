@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const PLAN = [
   ['dream.mjs', []], ['dream.mjs', ['--variant=resume']], ['dream.mjs', ['--variant=resume-fail']],
-  ['modelcenter.mjs', []], ['cost.mjs', []], ['proposal.mjs', []], ['wenxue.mjs', []], ['sidepanel.mjs', []], ['feedback.mjs', []],
+  ['modelcenter.mjs', []], ['toolbox.mjs', []], ['cost.mjs', []], ['proposal.mjs', []], ['wenxue.mjs', []], ['sidepanel.mjs', []], ['feedback.mjs', []],
 ]
 let failed = 0
 const summaries = []

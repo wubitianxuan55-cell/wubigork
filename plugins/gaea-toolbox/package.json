@@ -1,0 +1,27 @@
+{
+  "name": "gaea-toolbox",
+  "version": "0.1.0",
+  "description": "Gaea 自建：工具箱管理面板——工具目录（预设×MCP 行活取 tools/list）/技能目录（SKILL.md 扫描与启停）/MCP 行管理（探活/启停/超时展示），挂一级导轨（纯宿主+面板，modelcenter 同构）。",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "immediately": true,
+      "inject": [],
+      "platform": "web"
+    }
+  }
+}

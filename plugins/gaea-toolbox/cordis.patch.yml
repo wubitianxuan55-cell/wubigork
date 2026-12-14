@@ -1,0 +1,7 @@
+# Bundle patch layer: load lib/index.js as the host half; the dsh.client
+# declaration makes the web app load ./lib/client.js as the browser half.
+# 工具箱管理面板（2026-12-14）：数据面全走运行时树与 patch 文件的受控行编辑，
+# 本 bundle 自身无配置项。
+- insert:
+    - id: gaea-toolbox
+      name: gaea-toolbox
