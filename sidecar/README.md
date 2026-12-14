@@ -75,7 +75,15 @@ retrieval/ proposal/ docmd/ xlsxedit/`）逐字节拷贝自 V4 仓库 `C:\AI\wub
 | `internal/characterlib/` | **只读瘦客户端**（M4.1，声明偏离）：V4 本体 1568 行不整体搬（依赖 types/whisper/assistant 拉链过宽），按同名列序/同签名复刻 Get/FindByName/List；库只读不回写（V4 同红线），写入仍由 V4 维护、V5 经 -migrate-charlib-from 整库快照同步 |
 | `internal/proposaltools/` | 移植层（M3.1）：V4 `builtin/proposal_tools.go` + `proposal_maintain_tools.go` 六工具，重接线见包头注释（store 注入/语义缝 nil/路径 P1-① 口径/confirm 闸双组/未开通工具指引改写） |
 | `internal/xlsxedit/` | `internal/office/xlsxedit/`（随办公编辑链拷入；仅 fileutil/proc 导入改写，8 文件与 V4 一致） |
+| `internal/officetools/`（2026-12-14 增量） | 移植层：V4 办公工具族 15 件——无头八件（docx_apply/pptx_apply/office_generate/format_convert/doc_render/md_validate/ocr/office_batch）+ COM 七件（office_open/read/edit/render/save/close/selection）；缝与偏离见下「文档工具族（2026-12-14）」节 |
 | `internal/panelface/` | **V5 自有**：面板 HTTP 面的回环地址硬闸（`RequireLoopback`）与请求 Guard（三个面板守护共用） |
+| `internal/docxedit/` | `internal/office/docxedit/`（2026-12-14 文档工具族：docx 修订制手术 ApplyTrackedReplace/AcceptChanges/RejectChanges，含测试） |
+| `internal/ooxml/` | `internal/office/ooxml/`（docxedit 底座：OOXML 解包打包与 run 级操作，含测试） |
+| `internal/pptxedit/` | `internal/office/pptxedit/`（pptx run 级替换 rPr 原字节继承 + LocateText，含测试） |
+| `internal/anchor/` | `internal/office/anchor/`（内容 revision 锚 Rev1——doc_render 渲染缓存键） |
+| `internal/omml/` | `internal/office/omml/`（WPS 公式预转 math 腿：ops 里 $…$/$$…$$ 直转 OMML，fail-soft） |
+| `internal/comhelper/` | `internal/office/comhelper/`（COM 实时档 helper：内嵌 OfficeHelper.cs 运行时经 csc 编译、行协议 client、WPS/Office 注册表探测；缓存根 %LOCALAPPDATA%\gaea\office-helper 与 V4 共享同哈希） |
+| `internal/ocr/` | `internal/ocr/`（Herdsman OCR/文档解析 HTTP 客户端 /v1/ocr 与 /v1/documents/parse；netclient 一处缝换普通 http.Client） |
 
 V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改动 + `costtools/`、
 `proposaltools/` 逻辑比对。V4 仓库保持只读，V5 不反向改它。移植层（`costtools/`
@@ -114,6 +122,15 @@ V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改�
   起始线（U+FEFF 不算空白）——先剥 BOM 再认。
 - 新增清单回写 `ExportSetChapterIllustrations`（CRLF/BOM 沿用，无 front-matter 时在文件头补一块）。
 - `internal/panelface/`：`MaxBody` 导出（各面自己读请求体时按同一个数回「超过上限」，别各定各的）。
+
+## 文档工具族（2026-12-14，V4 对齐整族迁入）
+
+V4 文档工具族 15 件进 V5：**无头 OOXML 八件**挂方案+造价两旁车（md_validate 另挂文学旁车——它的 V4 用例正是多代理并行编章撞号机检），**COM 实时档七件**挂方案+造价（`officeComAvailable()` 探测过才注册，本机无 Office/WPS 整族缺席）。
+
+- **无头八件**：docx_apply（修订制替换/accept）、pptx_apply（run 级 rPr 继承）、office_generate（壳，内核=longdocs.ExportDeliverable 同一条导出链）、format_convert/doc_render/md_validate（V4 builtin 三件整文件迁，`codedError` U1 错误码层剥掉、文案逐字保留；resolveIn 锚 workRoot）、ocr（V4 四腿编排逐字——腿序 GAEA_OCR_LEG_ORDER fail-closed；引擎缝=模型中心 engines.json 的 herdsman 行 + GAEA_OCR_ENGINE/GAEA_OCR_MODEL env；uocr2 本地腿=docmd 既有）、office_batch（**V5 唯一行为偏离**：V4 走持久任务中心异步提交；旁车无任务中心，改同步批转，单批上限 200→50——旁车 MCP 行 toolCallTimeoutMs 600s 预算内）。
+- **COM 七件**：office_com_tools.go（1609 行）+ settle + selection 整文件迁；缝四处——①gaeaCwd/ga.cfg → `SetOfficeComWorkRoot` + `GAEA_OFFICE_COM` env JSON（suite/silent/follow/typing/render_width，缺省=上游 DEFAULTS）；②ContextualTool 的 SessionID 维度不迁（旁车每会话一进程，told 记账用常量键=同语义）；③TurnDone 收尾 → 常驻惰性 ticker（首次写面活动起 60s 一拍，守卫不过零 helper 命令，语义同「绝不 ping helper」）；④office_save/settle 证据卡 → V5 evidence.Recorder（`SetOfficeComEvidence` 注入，Record 形状可回滚对账）。前端 gaea-event 事件不迁（旁车无前端通道）。
+- **验证**（2026-12-14）：go test 全绿（内核测试随迁 docxedit/ooxml/pptxedit + 工具层新写 docfamily_test.go——往返/校验/归一/settle 解析/选区排版/settings env/BUSY 透传/save 证据卡/md_validate 机检/batch 桩）；comhelper 全新缓存真编译 493ms 实弹（csc+10039 行 C#）；三 exe 重建后 stdio 冒烟工具面 27/23/22（方案/造价/文学）全在、COM 七件 probe 注册实登；沙箱写链真跑——office_generate docx（python 链 37KB）→ docx_apply 修订写入→accept 清除 → md_validate 真 docx 机检 → doc_render 真 LibreOffice 渲染（page_index 首行已是替换后文本，整链闭环）→ 负向两件如实拒绝。
+- persona 口径三处随开（造价/方案/文学「未开通」清单收缩 + 工具面计数），`check-patch-yaml.mjs` 钉条+负向守卫同步（已开通族不得再列进「未开通」）。
 
 ## 方案域（M3.1，第二个 exe）
 

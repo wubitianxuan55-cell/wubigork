@@ -29,6 +29,7 @@ import (
 
 	"gaea-sidecar/internal/characterlib"
 	"gaea-sidecar/internal/longdocs"
+	"gaea-sidecar/internal/officetools"
 	"gaea-sidecar/internal/wenxues"
 	"gaea-sidecar/internal/xlog"
 )
@@ -133,6 +134,24 @@ func main() {
 				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil
 			})
 	}
+	// md_validate（2026-12-14，V4 对齐·文档工具族）：多代理并行编章的撞号/跳号/
+	// 引用对账/列数/内容保真机检（V4 文学多代理并行场景的实测来源），只读。
+	// 书工作区文件给绝对路径（C:\AI	uwen\<书名>\...）；workRoot 兜底相对路径。
+	mdValidateTool := officetools.NewMdValidateTool(workRoot)
+	srv.AddTool(&mcp.Tool{Name: mdValidateTool.Name(), Description: mdValidateTool.Description(), InputSchema: mdValidateTool.Schema()},
+		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			start := time.Now()
+			var probe struct {
+				Action string `json:"action"`
+			}
+			_ = json.Unmarshal(req.Params.Arguments, &probe)
+			out, err := mdValidateTool.Execute(ctx, req.Params.Arguments)
+			callLog.Log(xlog.Entry{Tool: mdValidateTool.Name(), Action: probe.Action, DurationMS: time.Since(start).Milliseconds(), OK: err == nil, Args: string(req.Params.Arguments)})
+			if err != nil {
+				return nil, err
+			}
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil
+		})
 	slog.Info("gaea-wenxue-sidecar ready", "workRoot", workRoot, "charlib", charlibPath, "tools", len(tools))
 	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		log.Fatalf("MCP 服务退出: %v", err)

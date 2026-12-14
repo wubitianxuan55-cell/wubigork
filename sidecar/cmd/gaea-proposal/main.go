@@ -34,6 +34,7 @@ import (
 	"gaea-sidecar/internal/diagtools"
 	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/longdocs"
+	"gaea-sidecar/internal/officetools"
 	"gaea-sidecar/internal/proposal"
 	"gaea-sidecar/internal/proposaltools"
 	"gaea-sidecar/internal/xlog"
@@ -163,13 +164,55 @@ func main() {
 	// 长文三件（M3.4）：清单/组装走 confirm 闸（工具层拒到 confirm），verify 只读；
 	// build 的证据卡落会话工作区 journal（actor=session）。
 	longdocs.SetWorkRoot(workRoot)
-	longdocs.Evidence = evidence.NewRecorder(workRoot, "session")
+	sessionRec := evidence.NewRecorder(workRoot, "session")
+	longdocs.Evidence = sessionRec
 	manifestTool := longdocs.NewLongdocManifestTool(workRoot)
 	reg(manifestTool.Name(), manifestTool.Description(), json.RawMessage(manifestTool.Schema()), false, manifestTool.Execute)
 	buildTool := longdocs.NewLongdocBuildTool(workRoot)
 	reg(buildTool.Name(), buildTool.Description(), json.RawMessage(buildTool.Schema()), false, buildTool.Execute)
 	verifyTool := longdocs.NewLongdocVerifyTool()
 	reg(verifyTool.Name(), verifyTool.Description(), json.RawMessage(verifyTool.Schema()), true, verifyTool.Execute)
+
+	// 办公文档族（2026-12-14，V4 对齐·文档工具族整族迁入）：无头 OOXML 八件 +
+	// COM 实时档七件（probe 过才注册——本机无 Office/WPS 则整族不出现，无头
+	// 管线不受影响；证据卡与会话工作区同根）。
+	docxApplyTool := officetools.NewDocxApplyTool(workRoot, sessionRec)
+	reg(docxApplyTool.Name(), docxApplyTool.Description(), json.RawMessage(docxApplyTool.Schema()), false, docxApplyTool.Execute)
+	pptxApplyTool := officetools.NewPptxApplyTool(workRoot, sessionRec)
+	reg(pptxApplyTool.Name(), pptxApplyTool.Description(), json.RawMessage(pptxApplyTool.Schema()), false, pptxApplyTool.Execute)
+	officeGenTool := officetools.NewOfficeGenerateTool(sessionRec)
+	reg(officeGenTool.Name(), officeGenTool.Description(), json.RawMessage(officeGenTool.Schema()), false, officeGenTool.Execute)
+	formatConvTool := officetools.NewFormatConvertTool(workRoot)
+	reg(formatConvTool.Name(), formatConvTool.Description(), json.RawMessage(formatConvTool.Schema()), false, formatConvTool.Execute)
+	docRenderTool := officetools.NewDocRenderTool(workRoot)
+	reg(docRenderTool.Name(), docRenderTool.Description(), json.RawMessage(docRenderTool.Schema()), true, docRenderTool.Execute)
+	mdValidateTool := officetools.NewMdValidateTool(workRoot)
+	reg(mdValidateTool.Name(), mdValidateTool.Description(), json.RawMessage(mdValidateTool.Schema()), true, mdValidateTool.Execute)
+	ocrTool := officetools.NewOcrTool(workRoot)
+	reg(ocrTool.Name(), ocrTool.Description(), json.RawMessage(ocrTool.Schema()), true, ocrTool.Execute)
+	officeBatchTool := officetools.NewOfficeBatchTool(workRoot)
+	reg(officeBatchTool.Name(), officeBatchTool.Description(), json.RawMessage(officeBatchTool.Schema()), false, officeBatchTool.Execute)
+	if officetools.OfficeComAvailable() {
+		officetools.SetOfficeComWorkRoot(workRoot)
+		officetools.SetOfficeComEvidence(sessionRec)
+		comOpen := &officetools.OfficeComOpenTool{}
+		reg(comOpen.Name(), comOpen.Description(), json.RawMessage(comOpen.Schema()), false, comOpen.Execute)
+		comRead := &officetools.OfficeComReadTool{}
+		reg(comRead.Name(), comRead.Description(), json.RawMessage(comRead.Schema()), true, comRead.Execute)
+		comEdit := &officetools.OfficeComEditTool{}
+		reg(comEdit.Name(), comEdit.Description(), json.RawMessage(comEdit.Schema()), false, comEdit.Execute)
+		comRender := &officetools.OfficeComRenderTool{}
+		reg(comRender.Name(), comRender.Description(), json.RawMessage(comRender.Schema()), true, comRender.Execute)
+		comSave := &officetools.OfficeComSaveTool{}
+		reg(comSave.Name(), comSave.Description(), json.RawMessage(comSave.Schema()), false, comSave.Execute)
+		comClose := &officetools.OfficeComCloseTool{}
+		reg(comClose.Name(), comClose.Description(), json.RawMessage(comClose.Schema()), false, comClose.Execute)
+		comSel := &officetools.OfficeComSelectionTool{}
+		reg(comSel.Name(), comSel.Description(), json.RawMessage(comSel.Schema()), true, comSel.Execute)
+		slog.Info("office COM tools registered", "count", 7)
+	} else {
+		slog.Info("office COM tools skipped (no Office/WPS suite detected)")
+	}
 
 	slog.Info("gaea-proposal-sidecar ready", "db", path, "schema", version)
 	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {

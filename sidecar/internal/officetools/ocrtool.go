@@ -1,0 +1,283 @@
+// ocrtool.go — ocr（提取图片/扫描件文字）的旁车移植。
+//
+// V4 源：internal/app/gaea_ocr.go 的 GaeaOCRText 四腿编排 + gaea_specialist_
+// tools.go 的 ocrTool 壳。编排逐字移植（腿序/穿透/逐腿错误收集/腿序开关全部
+// 原样）；缝两处：
+//   - V4 的 engineMgr（模型中心引擎注册表）→ V5 读模型中心的
+//     $DSH_HOME/storages/gaea-modelcenter/engines.json（herdsman baseUrl/enabled/
+//     models，与 gaea-modelcenter lib/engines.js 同源同形）；文件缺席=herdsman
+//     两腿如实不可用，本地腿照走。引擎绑定（V4 active_ocr_engine/model）V5 暂以
+//     GAEA_OCR_ENGINE/GAEA_OCR_MODEL env 表达（模型中心「识图」能力消费接线是
+//     活清单另一项，接上后此处换读共享 config 即可）；
+//   - ocr.New 的 netclient 姻亲 → internal/ocr 已在拷入时换普通 http.Client。
+package officetools
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"gaea-sidecar/internal/docmd"
+	"gaea-sidecar/internal/ocr"
+)
+
+// OcrTool ocr 只读入口。
+type OcrTool struct {
+	workRoot string
+}
+
+// NewOcrTool 构造。
+func NewOcrTool(workRoot string) *OcrTool {
+	return &OcrTool{workRoot: workRoot}
+}
+
+// Name 工具名。
+func (t *OcrTool) Name() string { return "ocr" }
+
+// Description 与 V4 逐字一致（追加 V5 路径口径一句）。
+func (t *OcrTool) Description() string {
+	return "提取图片/扫描件中的文字（OCR）：读取本地图片文件，调用本地 OCR 模型返回识别出的文本。" +
+		"触发时机：用户发来图片/截图/扫描件附件且需要其中的文字、表格、票据内容时，主动使用本工具提取全文" +
+		"（消息里自动注入的识图块只含画面理解与部分文字，全文提取以此工具为准）。" +
+		"通常 2-5 秒/页，冷启动可能更久；不消耗主模型 token。image_path 支持工作区相对路径或绝对路径（建议绝对路径）。"
+}
+
+// Schema 入参 JSON Schema（V4 内容一致）。
+func (t *OcrTool) Schema() json.RawMessage {
+	return json.RawMessage(`{
+"type":"object",
+"properties":{
+  "image_path":{"type":"string","description":"图片文件路径（相对工作区或绝对路径），支持 png/jpg 等"},
+  "language":{"type":"string","description":"可选：语言提示，如 chs/eng，默认自动"}
+},
+"required":["image_path"]
+}`)
+}
+
+// Execute：腿链编排与 V4 GaeaOCRText 逐字一致。
+func (t *OcrTool) Execute(_ context.Context, args json.RawMessage) (string, error) {
+	var p struct {
+		ImagePath string `json:"image_path"`
+		Language  string `json:"language"`
+	}
+	if err := json.Unmarshal(args, &p); err != nil {
+		return "", fmt.Errorf("ocr: 参数无效: %w", err)
+	}
+	if strings.TrimSpace(p.ImagePath) == "" {
+		return "", fmt.Errorf("ocr: image_path 不能为空")
+	}
+	imagePath := resolveIn(t.workRoot, p.ImagePath)
+	if _, err := os.Stat(imagePath); err != nil {
+		return "", fmt.Errorf("图片不存在：%s", p.ImagePath)
+	}
+	localFirst, err := ocrLegLocalFirst()
+	if err != nil {
+		return "", err
+	}
+
+	herdsmanLegs := []ocrLeg{
+		{"herdsman /v1/ocr", func() (string, error) { return t.herdsmanOCR(imagePath) }},
+		{"herdsman parse", func() (string, error) { return t.herdsmanParseImage(imagePath) }},
+	}
+	localLeg := ocrLeg{"本地 OCR", func() (string, error) {
+		// 引擎定点（V4 active_ocr_local 口径）：GAEA_OCR_ENGINE 非空时显式指定
+		// 本地引擎（合法值仅 uocr2，仅该引擎 fail-closed，docmd 内判定）。
+		if kind := strings.TrimSpace(os.Getenv("GAEA_OCR_ENGINE")); kind != "" {
+			return docmd.OCRImageTextWithEngine(imagePath, kind)
+		}
+		return docmd.OCRImageText(imagePath)
+	}}
+
+	// 逐腿错误收集（V4 审计 P1 IN3-08）：全部不可用时回 Join 后的全量原因。
+	chain := make([]ocrLeg, 0, 4)
+	if engine, model := os.Getenv("GAEA_OCR_ENGINE"), os.Getenv("GAEA_OCR_MODEL"); engine != "" || model != "" {
+		engine, model := engine, model
+		chain = append(chain, ocrLeg{"指定引擎(" + engine + "/" + model + ")", func() (string, error) {
+			return t.herdsmanOCRWith(engine, model, imagePath)
+		}})
+	}
+	if localFirst {
+		chain = append(chain, localLeg)
+		chain = append(chain, herdsmanLegs...)
+	} else {
+		chain = append(chain, herdsmanLegs...)
+		chain = append(chain, localLeg)
+	}
+
+	var errs []error
+	for _, leg := range chain {
+		text, err := leg.run()
+		if err == nil && strings.TrimSpace(text) != "" {
+			return strings.TrimSpace(text), nil
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", leg.name, err))
+		}
+	}
+	if len(errs) == 0 { // 所有腿都「成功但空文本」——防御性兜底
+		return "", fmt.Errorf("所有 OCR 引擎均未识别出文字")
+	}
+	// 失败语义族（V4 batch2-plan B2）：OCR 失败后禁止编造文字内容。
+	return "", fmt.Errorf("%v——OCR 失败：如实告知用户文字提取不可用及上述原因；不要凭图片内容猜测或编造文字；引擎不可用时提示用户检查 OCR 模型配置，配置好后可重试", errors.Join(errs...))
+}
+
+// ocrLeg 是腿链的最小单元：名（错误前缀）+ 执行。
+type ocrLeg struct {
+	name string
+	run  func() (string, error)
+}
+
+// ocrLegLocalFirst 解析 GAEA_OCR_LEG_ORDER（V4 同款语义，2026-10-29 实测拍板
+// local-first 默认；herdsman-first 换速度；其他值 fail-closed）。
+func ocrLegLocalFirst() (bool, error) {
+	raw := strings.TrimSpace(os.Getenv("GAEA_OCR_LEG_ORDER"))
+	switch {
+	case raw == "", strings.EqualFold(raw, "local-first"), strings.EqualFold(raw, "local"):
+		return true, nil
+	case strings.EqualFold(raw, "herdsman-first"), strings.EqualFold(raw, "herdsman"):
+		return false, nil
+	}
+	return false, fmt.Errorf("未知 GAEA_OCR_LEG_ORDER %q（可用：local-first / herdsman-first）", raw)
+}
+
+// mcHerdsmanEngine 读模型中心 engines.json 的 herdsman 行（V5 缝）。
+// 返回 (baseURL, enabled, models)；文件/键缺席=未配置（herdsman 腿如实报错）。
+func mcHerdsmanEngine() (string, bool, []string) {
+	home := strings.TrimSpace(os.Getenv("DSH_HOME"))
+	if home == "" {
+		return "", false, nil
+	}
+	raw, err := os.ReadFile(filepath.Join(home, "storages", "gaea-modelcenter", "engines.json"))
+	if err != nil {
+		return "", false, nil
+	}
+	var file struct {
+		Herdsman *struct {
+			BaseURL string `json:"baseUrl"`
+			Enabled bool   `json:"enabled"`
+			Models  []struct {
+				ID string `json:"id"`
+			} `json:"models"`
+		} `json:"herdsman"`
+	}
+	if err := json.Unmarshal(raw, &file); err != nil || file.Herdsman == nil {
+		return "", false, nil
+	}
+	models := make([]string, 0, len(file.Herdsman.Models))
+	for _, m := range file.Herdsman.Models {
+		models = append(models, m.ID)
+	}
+	return file.Herdsman.BaseURL, file.Herdsman.Enabled, models
+}
+
+// herdsmanOCRWith 使用指定引擎和模型识别图片（模型名含 mineru/parse 走 parse）。
+func (t *OcrTool) herdsmanOCRWith(engineID, modelID, imagePath string) (string, error) {
+	if engineID == "" {
+		engineID = "herdsman"
+	}
+	baseURL, enabled, models := mcHerdsmanEngine()
+	if baseURL == "" || !enabled {
+		return "", fmt.Errorf("OCR 引擎未启用: %s", engineID)
+	}
+	model := strings.TrimSpace(modelID)
+	if model == "" {
+		var found bool
+		model, found = pickHerdsmanModel(models, "ocr")
+		if !found {
+			return "", fmt.Errorf("引擎 %s 没有 OCR 模型", engineID)
+		}
+	}
+	lower := strings.ToLower(model)
+	if strings.Contains(lower, "mineru") || strings.Contains(lower, "parse") {
+		return t.parseImageWith(baseURL, model, imagePath)
+	}
+	client := ocr.New(baseURL, model)
+	result, err := client.RecognizeImageFile(imagePath)
+	if err != nil {
+		return "", err
+	}
+	return result.Text, nil
+}
+
+// herdsmanOCR 调用 Herdsman /v1/ocr（PaddleOCR）；未配置/未启用如实报错。
+func (t *OcrTool) herdsmanOCR(imagePath string) (string, error) {
+	baseURL, enabled, models := mcHerdsmanEngine()
+	if baseURL == "" || !enabled {
+		return "", fmt.Errorf("Herdsman 引擎未启用")
+	}
+	model := os.Getenv("HERDSMAN_OCR_MODEL")
+	if strings.TrimSpace(model) == "" {
+		var found bool
+		model, found = pickHerdsmanModel(models, "ocr")
+		if !found {
+			model = ocr.DefaultOCRModel // 列表判不了（没配 models）时用默认
+		}
+	}
+	client := ocr.New(baseURL, model)
+	result, err := client.RecognizeImageFile(imagePath)
+	if err != nil {
+		return "", err
+	}
+	return result.Text, nil
+}
+
+// herdsmanParseImage 调用 Herdsman /v1/documents/parse 处理图片（MinerU）。
+func (t *OcrTool) herdsmanParseImage(imagePath string) (string, error) {
+	baseURL, enabled, models := mcHerdsmanEngine()
+	if baseURL == "" || !enabled {
+		return "", fmt.Errorf("Herdsman 引擎未启用")
+	}
+	model := os.Getenv("HERDSMAN_PARSE_MODEL")
+	if strings.TrimSpace(model) == "" {
+		var found bool
+		model, found = pickHerdsmanModel(models, "parse")
+		if !found {
+			model = ocr.DefaultParseModel
+		}
+	}
+	return t.parseImageWith(baseURL, model, imagePath)
+}
+
+func (t *OcrTool) parseImageWith(baseURL, model, imagePath string) (string, error) {
+	mode := strings.TrimSpace(os.Getenv("HERDSMAN_PARSE_MODE"))
+	if mode == "" {
+		mode = "pipeline"
+	}
+	client := ocr.New(baseURL, model)
+	result, err := client.ParseDocument(ocr.ParseOptions{
+		Model:  model,
+		Path:   imagePath,
+		Mode:   mode,
+		Format: "json",
+	})
+	if err != nil {
+		return "", err
+	}
+	text := strings.TrimSpace(result.Text)
+	if text == "" {
+		text = strings.TrimSpace(result.Markdown)
+	}
+	return text, nil
+}
+
+// pickHerdsmanModel 从引擎模型列表中挑出最匹配能力标签的模型（V4 同款）。
+func pickHerdsmanModel(models []string, capability string) (string, bool) {
+	for _, id := range models {
+		l := strings.ToLower(id)
+		switch capability {
+		case "ocr":
+			if strings.Contains(l, "paddleocr") || strings.Contains(l, "ocr") {
+				return id, true
+			}
+		case "parse":
+			if strings.Contains(l, "mineru") {
+				return id, true
+			}
+		}
+	}
+	return "", false
+}

@@ -36,7 +36,7 @@ if (!costPersona?.config?.prefix?.includes('mcp__gaea-cost__cost_project') || co
   }
 }
 // M2.7：工具面说明必须随开通状态走（八工具含 xlsx 三件套 + confirm 纪律 + 办公栈未开通如实告知）
-for (const needle of ['mcp__gaea-cost__cost_project_apply', '，开放八个', 'cad_ask（读图轻形态', 'cost_library', 'confirm:true', 'xlsx_apply（对既有 .xlsx 应用操作集', 'xlsx_recalc（LibreOffice 公式重算写回缓存值——第 1 道门）', 'office_edit / format_convert / move_file 未开通', 'cost-estimation-playbook']) {
+for (const needle of ['mcp__gaea-cost__cost_project_apply', '，开放二十三个', 'cad_ask（读图轻形态', 'cost_library', 'confirm:true', 'xlsx_apply（对既有 .xlsx 应用操作集', 'xlsx_recalc（LibreOffice 公式重算写回缓存值——第 1 道门）', 'office_generate（受控 Markdown 生成 docx/pptx/xlsx/md/pdf', 'COM 实时档七件', 'move_file 未开通', 'cost-estimation-playbook']) {
   if (!costPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: cost persona missing M2.4 tool-face note: ' + needle)
     process.exit(1)
@@ -70,7 +70,7 @@ if (!propPersona?.config?.complete) {
 }
 // M3.2 工具面说明：六工具 + 写入闸 + 路径口径 + 未开通清单（长文 M3.4/图件 M3.3/
 // 办公栈 M5/生图 M5/进度族已裁撤）+ 技能引用
-for (const needle of ['mcp__gaea-proposal__proposal_save', '开放十二个', 'diagram_gen（框架图/流程图', 'chart_gen（matplotlib 统计图', 'site_plan（平面布置图', 'longdoc_manifest（章节清单', 'longdoc_build（按清单序组装', 'longdoc_verify（五门机检', 'confirm', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '建议一律给绝对路径', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal']) {
+for (const needle of ['mcp__gaea-proposal__proposal_save', '开放二十七个', '文档工具族已开通（2026-12-14 迁入）', 'md_validate（机检）', 'diagram_gen（框架图/流程图', 'chart_gen（matplotlib 统计图', 'site_plan（平面布置图', 'longdoc_manifest（章节清单', 'longdoc_build（按清单序组装', 'longdoc_verify（五门机检', 'confirm', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '建议一律给绝对路径', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal']) {
   if (!propPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: proposal persona missing M3.2 tool-face note: ' + needle)
     process.exit(1)
@@ -226,6 +226,25 @@ for (const needle of ['生图已开通：原生工具 image_gen', '带「第N章
     console.error('FAIL: wenxue persona missing M6 image_gen note: ' + needle)
     process.exit(1)
   }
+}
+// 文档工具族已开通（2026-12-14）：三个 persona 都不得再把这些列进「未开通」；
+// 文学侧 md_validate 的必跑口径要在场
+const docFamilyRe = /(docx_apply|pptx_apply|office_generate|format_convert|doc_render|md_validate|ocr|office_batch)/
+if (docFamilyRe.test(propPersona?.config?.prefix?.match(/未开通[^。]{0,140}/)?.[0] || '') ) {
+  console.error('FAIL: proposal persona still lists document-family tools as 未开通')
+  process.exit(1)
+}
+if (docFamilyRe.test(costPersona?.config?.prefix?.match(/未开通[^。]{0,140}/)?.[0] || '')) {
+  console.error('FAIL: cost persona still lists document-family tools as 未开通')
+  process.exit(1)
+}
+if (docFamilyRe.test(wxPrefix.match(/未开通[^。]{0,140}/)?.[0] || '')) {
+  console.error('FAIL: wenxue persona still lists document-family tools as 未开通')
+  process.exit(1)
+}
+if (!wxPrefix.includes('md_validate 已开通（2026-12-14）')) {
+  console.error('FAIL: wenxue persona missing md_validate tool-face note')
+  process.exit(1)
 }
 
 // ── 长期记忆（2026-12-13 社区件 dsh-nebula-memory + nebula-memory-mcp）──

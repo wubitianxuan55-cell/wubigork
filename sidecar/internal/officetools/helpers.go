@@ -98,3 +98,14 @@ func translateShellPath(raw string) string {
 	}
 	return p
 }
+
+// resolveIn V4 builtin 同款路径解析（format_convert/doc_render/md_validate 迁入
+// 的调用点原样保留）：绝对路径直通，相对路径 Join+Clean 锚 workRoot，不返回
+// 错误（越界守卫按 V5 口径由 persona 路径纪律兜底）。
+func resolveIn(root, want string) string {
+	p, err := resolvePath(root, want)
+	if err != nil {
+		return want
+	}
+	return p
+}

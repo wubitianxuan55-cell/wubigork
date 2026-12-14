@@ -181,6 +181,46 @@ func main() {
 	reg(xlsxRecalcTool.Name(), xlsxRecalcTool.Description(), json.RawMessage(xlsxRecalcTool.Schema()), false, xlsxRecalcTool.Execute)
 	reg(xlsxAuditTool.Name(), xlsxAuditTool.Description(), json.RawMessage(xlsxAuditTool.Schema()), true, xlsxAuditTool.Execute)
 
+	// 办公文档族（2026-12-14，V4 对齐·文档工具族整族迁入；与方案旁车同族，
+	// 造价侧同样需要 office_generate 测算说明 / docx_apply 报告修订 / 扫描件 OCR）：
+	docxApplyTool := officetools.NewDocxApplyTool(workRoot, sessionRec)
+	reg(docxApplyTool.Name(), docxApplyTool.Description(), json.RawMessage(docxApplyTool.Schema()), false, docxApplyTool.Execute)
+	pptxApplyTool := officetools.NewPptxApplyTool(workRoot, sessionRec)
+	reg(pptxApplyTool.Name(), pptxApplyTool.Description(), json.RawMessage(pptxApplyTool.Schema()), false, pptxApplyTool.Execute)
+	officeGenTool := officetools.NewOfficeGenerateTool(sessionRec)
+	reg(officeGenTool.Name(), officeGenTool.Description(), json.RawMessage(officeGenTool.Schema()), false, officeGenTool.Execute)
+	formatConvTool := officetools.NewFormatConvertTool(workRoot)
+	reg(formatConvTool.Name(), formatConvTool.Description(), json.RawMessage(formatConvTool.Schema()), false, formatConvTool.Execute)
+	docRenderTool := officetools.NewDocRenderTool(workRoot)
+	reg(docRenderTool.Name(), docRenderTool.Description(), json.RawMessage(docRenderTool.Schema()), true, docRenderTool.Execute)
+	mdValidateTool := officetools.NewMdValidateTool(workRoot)
+	reg(mdValidateTool.Name(), mdValidateTool.Description(), json.RawMessage(mdValidateTool.Schema()), true, mdValidateTool.Execute)
+	ocrTool := officetools.NewOcrTool(workRoot)
+	reg(ocrTool.Name(), ocrTool.Description(), json.RawMessage(ocrTool.Schema()), true, ocrTool.Execute)
+	officeBatchTool := officetools.NewOfficeBatchTool(workRoot)
+	reg(officeBatchTool.Name(), officeBatchTool.Description(), json.RawMessage(officeBatchTool.Schema()), false, officeBatchTool.Execute)
+	if officetools.OfficeComAvailable() {
+		officetools.SetOfficeComWorkRoot(workRoot)
+		officetools.SetOfficeComEvidence(sessionRec)
+		comOpen := &officetools.OfficeComOpenTool{}
+		reg(comOpen.Name(), comOpen.Description(), json.RawMessage(comOpen.Schema()), false, comOpen.Execute)
+		comRead := &officetools.OfficeComReadTool{}
+		reg(comRead.Name(), comRead.Description(), json.RawMessage(comRead.Schema()), true, comRead.Execute)
+		comEdit := &officetools.OfficeComEditTool{}
+		reg(comEdit.Name(), comEdit.Description(), json.RawMessage(comEdit.Schema()), false, comEdit.Execute)
+		comRender := &officetools.OfficeComRenderTool{}
+		reg(comRender.Name(), comRender.Description(), json.RawMessage(comRender.Schema()), true, comRender.Execute)
+		comSave := &officetools.OfficeComSaveTool{}
+		reg(comSave.Name(), comSave.Description(), json.RawMessage(comSave.Schema()), false, comSave.Execute)
+		comClose := &officetools.OfficeComCloseTool{}
+		reg(comClose.Name(), comClose.Description(), json.RawMessage(comClose.Schema()), false, comClose.Execute)
+		comSel := &officetools.OfficeComSelectionTool{}
+		reg(comSel.Name(), comSel.Description(), json.RawMessage(comSel.Schema()), true, comSel.Execute)
+		slog.Info("office COM tools registered", "count", 7)
+	} else {
+		slog.Info("office COM tools skipped (no Office/WPS suite detected)")
+	}
+
 	slog.Info("gaea-cost-sidecar ready", "db", path, "schema", version)
 	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		log.Fatalf("MCP 服务退出: %v", err)
