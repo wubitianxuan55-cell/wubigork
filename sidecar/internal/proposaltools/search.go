@@ -1,7 +1,7 @@
 package proposaltools
 
 // search.go — proposal_search + proposal_read 移植（V4 builtin/proposal_tools.go
-// 同名段）：全文+语义混合检索（V5 语义缝未接=纯关键词路，回执 Mode 如实）与
+// 同名段）：全文+语义混合检索（语义依赖=模型中心 embed/rerank 绑定，未绑定时纯关键词路，回执 Mode 如实）与
 // 按需读取。只读，不闸。
 
 import (
@@ -26,7 +26,7 @@ func NewSearchTool(store *proposal.Store) *SearchTool { return &SearchTool{store
 
 func (t *SearchTool) Name() string { return "proposal_search" }
 func (t *SearchTool) Description() string {
-	return "检索方案库。query 可以是关键词（多个词用空格分隔，都需出现），也可以是自然语言问法——全文路管精确词（规范号、术语），语义路（本地 embedding）管换了说法的问法（本版本语义路未接入，只按全文路检索，命中口径如实回执）。scope=title 只在 1~4 级标题里找（参照历史方案的章节骨架）。可按 level/project_type/year/proposal 过滤。不填 query：给 proposal 就返回该方案的标题树，否则返回方案清单。命中给出小节 id、标题路径、命中位置摘要和子节清单，用 proposal_read 读取。"
+	return "检索方案库。query 可以是关键词（多个词用空格分隔，都需出现），也可以是自然语言问法——全文路管精确词（规范号、术语），语义路（本地 embedding，模型中心 embed/rerank 绑定后自动启用；未绑定时只按全文路检索，命中口径如实回执）。scope=title 只在 1~4 级标题里找（参照历史方案的章节骨架）。可按 level/project_type/year/proposal 过滤。不填 query：给 proposal 就返回该方案的标题树，否则返回方案清单。命中给出小节 id、标题路径、命中位置摘要和子节清单，用 proposal_read 读取。"
 }
 func (t *SearchTool) Schema() json.RawMessage {
 	return json.RawMessage(`{

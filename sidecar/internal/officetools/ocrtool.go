@@ -18,10 +18,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
+
 	"strings"
 
 	"gaea-sidecar/internal/docmd"
+	"gaea-sidecar/internal/mcconfig"
 	"gaea-sidecar/internal/ocr"
 )
 
@@ -94,7 +95,14 @@ func (t *OcrTool) Execute(_ context.Context, args json.RawMessage) (string, erro
 
 	// 逐腿错误收集（V4 审计 P1 IN3-08）：全部不可用时回 Join 后的全量原因。
 	chain := make([]ocrLeg, 0, 4)
-	if engine, model := os.Getenv("GAEA_OCR_ENGINE"), os.Getenv("GAEA_OCR_MODEL"); engine != "" || model != "" {
+	// 腿 1 指定引擎：模型中心 ocr 能力绑定优先（config.json capabilities.ocr，
+	// 2026-12-14 能力消费接线），env（GAEA_OCR_ENGINE/GAEA_OCR_MODEL）兜底。
+	if baseURL, model, models, ok := mcconfig.EngineForCapability("ocr"); ok {
+		baseURL, model, models := baseURL, model, models
+		chain = append(chain, ocrLeg{"指定引擎(模型中心 ocr 绑定 " + model + ")", func() (string, error) {
+			return t.herdsmanOCRWithBase(baseURL, model, models, imagePath)
+		}})
+	} else if engine, model := os.Getenv("GAEA_OCR_ENGINE"), os.Getenv("GAEA_OCR_MODEL"); engine != "" || model != "" {
 		engine, model := engine, model
 		chain = append(chain, ocrLeg{"指定引擎(" + engine + "/" + model + ")", func() (string, error) {
 			return t.herdsmanOCRWith(engine, model, imagePath)
@@ -144,34 +152,14 @@ func ocrLegLocalFirst() (bool, error) {
 	return false, fmt.Errorf("未知 GAEA_OCR_LEG_ORDER %q（可用：local-first / herdsman-first）", raw)
 }
 
-// mcHerdsmanEngine 读模型中心 engines.json 的 herdsman 行（V5 缝）。
-// 返回 (baseURL, enabled, models)；文件/键缺席=未配置（herdsman 腿如实报错）。
+// mcHerdsmanEngine 读模型中心 engines.json 的 herdsman 行（mcconfig 共享读取器；
+// 引擎嵌在 engines 键下——2026-12-14 修正此前读顶层永空的错法）。
 func mcHerdsmanEngine() (string, bool, []string) {
-	home := strings.TrimSpace(os.Getenv("DSH_HOME"))
-	if home == "" {
+	baseURL, enabled, models, ok := mcconfig.Engine("herdsman")
+	if !ok {
 		return "", false, nil
 	}
-	raw, err := os.ReadFile(filepath.Join(home, "storages", "gaea-modelcenter", "engines.json"))
-	if err != nil {
-		return "", false, nil
-	}
-	var file struct {
-		Herdsman *struct {
-			BaseURL string `json:"baseUrl"`
-			Enabled bool   `json:"enabled"`
-			Models  []struct {
-				ID string `json:"id"`
-			} `json:"models"`
-		} `json:"herdsman"`
-	}
-	if err := json.Unmarshal(raw, &file); err != nil || file.Herdsman == nil {
-		return "", false, nil
-	}
-	models := make([]string, 0, len(file.Herdsman.Models))
-	for _, m := range file.Herdsman.Models {
-		models = append(models, m.ID)
-	}
-	return file.Herdsman.BaseURL, file.Herdsman.Enabled, models
+	return baseURL, enabled, models
 }
 
 // herdsmanOCRWith 使用指定引擎和模型识别图片（模型名含 mineru/parse 走 parse）。
@@ -183,12 +171,17 @@ func (t *OcrTool) herdsmanOCRWith(engineID, modelID, imagePath string) (string, 
 	if baseURL == "" || !enabled {
 		return "", fmt.Errorf("OCR 引擎未启用: %s", engineID)
 	}
-	model := strings.TrimSpace(modelID)
+	return t.herdsmanOCRWithBase(baseURL, strings.TrimSpace(modelID), models, imagePath)
+}
+
+// herdsmanOCRWithBase 指定端点+模型的识别（模型中心绑定腿与 env 腿共用；
+// 模型空串时按能力标签从引擎模型列表挑）。
+func (t *OcrTool) herdsmanOCRWithBase(baseURL, model string, models []string, imagePath string) (string, error) {
 	if model == "" {
 		var found bool
 		model, found = pickHerdsmanModel(models, "ocr")
 		if !found {
-			return "", fmt.Errorf("引擎 %s 没有 OCR 模型", engineID)
+			return "", fmt.Errorf("引擎没有 OCR 模型")
 		}
 	}
 	lower := strings.ToLower(model)

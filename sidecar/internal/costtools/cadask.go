@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"gaea-sidecar/internal/cad"
+	"gaea-sidecar/internal/vision"
 	"gaea-sidecar/internal/workcost"
 )
 
@@ -39,7 +40,7 @@ func (t *CadAskTool) Name() string { return "cad_ask" }
 
 // Description 轻形态口径。
 func (t *CadAskTool) Description() string {
-	return "读 CAD 图纸（DWG/DXF，只读不改图）：解析出图框清单、文字清单、通用符号统计（块引用按块名聚合计数，命名取邻近标注文字众数投票）、图层线长——算量数量一律来自这些确定性解析，不是视觉估计；每张图框渲染高清 PNG 落到工作区（回执给路径，可用看图工具打开核对）。question 会拿去过滤文字与块名给出定向清单。注意：本版本不含视觉问答（PNG 不能由本工具\"看懂\"，仅人看）；PDF 暂不支持。"
+	return "读 CAD 图纸（DWG/DXF，只读不改图）：解析出图框清单、文字清单、通用符号统计（块引用按块名聚合计数，命名取邻近标注文字众数投票）、图层线长——算量数量一律来自这些确定性解析，不是视觉估计；每张图框渲染高清 PNG 落到工作区（回执给路径，可用看图工具打开核对）。question 会拿去过滤文字与块名给出定向清单。ask=true 追加视觉问答：渲出的图框 PNG 交给模型中心「识图」绑定的本地视觉模型回答 question/prompt（没绑识图引擎时如实报错；答案只作交叉核对，数量口径恒以确定性解析为准）。PDF 暂不支持。"
 }
 
 // Schema 入参 JSON Schema（V4 cad_ask 同形，sheet/width 保留）。
@@ -49,7 +50,8 @@ func (t *CadAskTool) Schema() json.RawMessage {
 "required":["path"],
 "properties":{
   "path":{"type":"string","description":"图纸文件路径（DWG/DXF；工作区相对或绝对路径）。PDF 暂不支持"},
-  "question":{"type":"string","description":"可选：关注的对象或问题关键词（如「门」「井」「标高」）——按它过滤文字与块名给定向清单，不改变统计口径"},
+  "question":{"type":"string","description":"可选：关注的对象或问题关键词（如「门」「井」「标高」）——按它过滤文字与块名给定向清单，不改变统计口径；ask=true 时它（或 prompt）也是视觉问答的问题"},
+  "ask":{"type":"boolean","description":"true=对本工具渲出的图框跑视觉问答（用模型中心「识图」绑定的本地视觉模型读 PNG 回答 question/prompt；本机没绑识图引擎时如实报错）。统计口径仍以确定性解析为准——视觉答案只作交叉核对，不改变数量"},
   "sheet":{"type":"integer","description":"可选：图框序号（1 基）——只看该图框的统计与渲染；缺省全部图框"},
   "width":{"type":"integer","description":"可选：渲染像素宽（默认 3000，上限 6000）"}
 }
@@ -63,6 +65,7 @@ func (t *CadAskTool) Execute(_ context.Context, args json.RawMessage) (string, e
 		Question string `json:"question"`
 		Sheet    int    `json:"sheet"`
 		Width    int    `json:"width"`
+		Ask      bool   `json:"ask"`
 		Confirm  *bool  `json:"confirm"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
@@ -178,7 +181,7 @@ func (t *CadAskTool) Execute(_ context.Context, args json.RawMessage) (string, e
 			return "", fmt.Errorf("渲染失败: %w", err)
 		}
 	}
-	fmt.Fprintf(&b, "\n〔渲染〕高清 PNG %d 张（%dpx 宽，PNG 供人看，本工具不含视觉问答）：\n", len(outs), width)
+	fmt.Fprintf(&b, "\n〔渲染〕高清 PNG %d 张（%dpx 宽）：\n", len(outs), width)
 	base := 1
 	if p.Sheet > 0 {
 		base = p.Sheet
@@ -190,7 +193,57 @@ func (t *CadAskTool) Execute(_ context.Context, args json.RawMessage) (string, e
 		sort.Strings(summary.Warnings)
 		fmt.Fprintf(&b, "\n〔解析警告〕%s\n", strings.Join(summary.Warnings, "；"))
 	}
+	// 视觉问答腿（2026-12-14 能力消费接线，V4 cad_ask 同链）：渲出的 PNG 交给
+	// 模型中心识图绑定。选图=文字达标率最高的图框（V4 passRate 选优同款），
+	// 问答用高清重渲（6000px，看小字）。失败如实附在回执（不吞主回执）。
+	if p.Ask {
+		vq := question
+		if vq == "" {
+			vq = "描述这张图纸的内容与组成"
+		}
+		sel := pickSheetByPassRate(outs)
+		if sel < 0 {
+			b.WriteString("\n〔视觉问答〕没有可用的渲染图框，跳过。\n")
+			return b.String(), nil
+		}
+		hq, err := d.RenderSheet(sel, outDir, cadAskVisionWidth)
+		if err != nil {
+			fmt.Fprintf(&b, "\n〔视觉问答〕高清重渲失败（%v）——问答以 %dpx 渲染图进行。\n", err, width)
+			hq = outs[sel].PNG
+		}
+		prompt := "这是 CAD 图纸的一个图框。请回答：" + vq +
+			"\n要求：引用图中原文作答；图中看不到的信息明确说「图中不可见」，不要按工程常识编造。"
+		answer, verr := vision.RecognizeImage(context.Background(), hq, prompt)
+		if verr != nil {
+			fmt.Fprintf(&b, "\n〔视觉问答〕失败：%v（如实转述；不要编造视觉答案——数量口径本就以确定性解析为准。）\n", verr)
+		} else {
+			fmt.Fprintf(&b, "\n〔视觉问答〕图框 %d（%s）：\n%s\n（视觉模型读图结论，仅作交叉核对；数量口径=上方确定性解析。）\n", sel+1, clDim(outs[sel].Name, ""), answer)
+		}
+	}
 	return b.String(), nil
+}
+
+// cadAskVisionWidth 视觉问答腿的高清重渲宽度（V4 cadAskWidth 同款）。
+const cadAskVisionWidth = 6000
+
+// pickSheetByPassRate 选文字达标率最高的图框（V4 图框选优同款；未渲出
+// passRate 时取第一张有图的）。
+func pickSheetByPassRate(outs []cad.SheetOut) int {
+	best := -1
+	bestRate := -1.0
+	for i, o := range outs {
+		if o.PNG == "" {
+			continue
+		}
+		if o.Sheet.PassRate > bestRate {
+			bestRate = o.Sheet.PassRate
+			best = i
+		}
+	}
+	if best < 0 && len(outs) > 0 && outs[0].PNG != "" {
+		return 0
+	}
+	return best
 }
 
 func isAbsClean(p string) bool {

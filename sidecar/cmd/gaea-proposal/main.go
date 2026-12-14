@@ -35,8 +35,10 @@ import (
 	"gaea-sidecar/internal/evidence"
 	"gaea-sidecar/internal/longdocs"
 	"gaea-sidecar/internal/officetools"
+	"gaea-sidecar/internal/mcconfig"
 	"gaea-sidecar/internal/proposal"
 	"gaea-sidecar/internal/proposaltools"
+	"gaea-sidecar/internal/retrieval"
 	"gaea-sidecar/internal/xlog"
 )
 
@@ -173,6 +175,24 @@ func main() {
 	verifyTool := longdocs.NewLongdocVerifyTool()
 	reg(verifyTool.Name(), verifyTool.Description(), json.RawMessage(verifyTool.Schema()), true, verifyTool.Execute)
 
+	// 方案语义路（2026-12-14 能力消费接线）：模型中心 embed/rerank 绑定
+	// （config.json capabilities）→ retrieval 客户端 → proposal.Semantic。
+	// 任一路未绑定/引擎缺席 = 缺省 nil = 纯关键词路（如实退化，绑上即亮）。
+	proposaltools.SemanticSource = func() *proposal.Semantic {
+		sem := &proposal.Semantic{}
+		if baseURL, model, _, ok := mcconfig.EngineForCapability("embed"); ok {
+			sem.Embed = retrieval.NewEmbedder(baseURL, model)
+			sem.Model = model
+		}
+		if baseURL, model, _, ok := mcconfig.EngineForCapability("rerank"); ok {
+			sem.Rerank = retrieval.New(baseURL, model)
+		}
+		if sem.Embed == nil && sem.Rerank == nil {
+			return nil
+		}
+		return sem
+	}
+
 	// 办公文档族（2026-12-14，V4 对齐·文档工具族整族迁入）：无头 OOXML 八件 +
 	// COM 实时档七件（probe 过才注册——本机无 Office/WPS 则整族不出现，无头
 	// 管线不受影响；证据卡与会话工作区同根）。
@@ -190,6 +210,8 @@ func main() {
 	reg(mdValidateTool.Name(), mdValidateTool.Description(), json.RawMessage(mdValidateTool.Schema()), true, mdValidateTool.Execute)
 	ocrTool := officetools.NewOcrTool(workRoot)
 	reg(ocrTool.Name(), ocrTool.Description(), json.RawMessage(ocrTool.Schema()), true, ocrTool.Execute)
+	visionTool := officetools.NewVisionTool(workRoot)
+	reg(visionTool.Name(), visionTool.Description(), json.RawMessage(visionTool.Schema()), true, visionTool.Execute)
 	officeBatchTool := officetools.NewOfficeBatchTool(workRoot)
 	reg(officeBatchTool.Name(), officeBatchTool.Description(), json.RawMessage(officeBatchTool.Schema()), false, officeBatchTool.Execute)
 	if officetools.OfficeComAvailable() {

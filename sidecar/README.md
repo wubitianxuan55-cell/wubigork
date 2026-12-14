@@ -84,6 +84,8 @@ retrieval/ proposal/ docmd/ xlsxedit/`）逐字节拷贝自 V4 仓库 `C:\AI\wub
 | `internal/omml/` | `internal/office/omml/`（WPS 公式预转 math 腿：ops 里 $…$/$$…$$ 直转 OMML，fail-soft） |
 | `internal/comhelper/` | `internal/office/comhelper/`（COM 实时档 helper：内嵌 OfficeHelper.cs 运行时经 csc 编译、行协议 client、WPS/Office 注册表探测；缓存根 %LOCALAPPDATA%\gaea\office-helper 与 V4 共享同哈希） |
 | `internal/ocr/` | `internal/ocr/`（Herdsman OCR/文档解析 HTTP 客户端 /v1/ocr 与 /v1/documents/parse；netclient 一处缝换普通 http.Client） |
+| `internal/mcconfig/` | **V5 自有**（2026-12-14 能力消费接线）：模型中心共享配置读取器——config.json 七路能力绑定 + engines.json 引擎行（engines 嵌套键），vision/ocr/semantic/cad_ask 四处共用 |
+| `internal/vision/` | `internal/gaea/vision/`（本地识图：OpenAI 兼容 chat/completions + base64 image_url，识别链逐字；运行时解析缝=模型中心「识图」绑定 mcconfig.EngineForCapability，未绑定如实报错；含 httptest 测试） |
 
 V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改动 + `costtools/`、
 `proposaltools/` 逻辑比对。V4 仓库保持只读，V5 不反向改它。移植层（`costtools/`
@@ -131,6 +133,15 @@ V4 文档工具族 15 件进 V5：**无头 OOXML 八件**挂方案+造价两旁�
 - **COM 七件**：office_com_tools.go（1609 行）+ settle + selection 整文件迁；缝四处——①gaeaCwd/ga.cfg → `SetOfficeComWorkRoot` + `GAEA_OFFICE_COM` env JSON（suite/silent/follow/typing/render_width，缺省=上游 DEFAULTS）；②ContextualTool 的 SessionID 维度不迁（旁车每会话一进程，told 记账用常量键=同语义）；③TurnDone 收尾 → 常驻惰性 ticker（首次写面活动起 60s 一拍，守卫不过零 helper 命令，语义同「绝不 ping helper」）；④office_save/settle 证据卡 → V5 evidence.Recorder（`SetOfficeComEvidence` 注入，Record 形状可回滚对账）。前端 gaea-event 事件不迁（旁车无前端通道）。
 - **验证**（2026-12-14）：go test 全绿（内核测试随迁 docxedit/ooxml/pptxedit + 工具层新写 docfamily_test.go——往返/校验/归一/settle 解析/选区排版/settings env/BUSY 透传/save 证据卡/md_validate 机检/batch 桩）；comhelper 全新缓存真编译 493ms 实弹（csc+10039 行 C#）；三 exe 重建后 stdio 冒烟工具面 27/23/22（方案/造价/文学）全在、COM 七件 probe 注册实登；沙箱写链真跑——office_generate docx（python 链 37KB）→ docx_apply 修订写入→accept 清除 → md_validate 真 docx 机检 → doc_render 真 LibreOffice 渲染（page_index 首行已是替换后文本，整链闭环）→ 负向两件如实拒绝。
 - persona 口径三处随开（造价/方案/文学「未开通」清单收缩 + 工具面计数），`check-patch-yaml.mjs` 钉条+负向守卫同步（已开通族不得再列进「未开通」）。
+
+## 能力消费接线（2026-12-14，模型中心绑定的旁车消费端）
+
+V5 模型中心能力包（config.json 七路绑定）的旁车消费面三件：
+- **方案语义路**：capabilities.embed/rerank → retrieval 客户端 → `proposaltools.SemanticSource`（main 注入；任一路未绑定=缺省 nil=纯关键词路，绑上即亮——embed 管语义召回、rerank 管精排，向量模型一致性由 `proposal_embed_meta` 自守，换模即如实降级）。沙箱实弹：query 与库存零关键词重叠按语义命中（相似度 0.53，hybrid）。
+- **vision 工具**（方案+造价）：capabilities.vision → internal/vision（chat/completions 视觉端点）。沙箱实弹：herdsman-hybrid 真答图。
+- **cad_ask ask=true**（造价）：图框 PNG 按 passRate 选优 → 高清 6000px 重渲 → vision 同链问答；答案只作交叉核对，数量口径恒为确定性解析。
+- ocr 腿 1 升级：模型中心 ocr 绑定优先（此前仅 env 缝）；engines.json 读法修正（引擎嵌 engines 键下——此前读顶层恒空，herdsman 腿从未亮过，本次修复）。
+- APIKey 缝：云端引擎的 Key 在宿主内存，旁车不可读——绑云端识图/embed 引擎会拿到 401 如实回传；本地引擎（herdsman）免鉴权照常。
 
 ## 方案域（M3.1，第二个 exe）
 

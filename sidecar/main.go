@@ -197,6 +197,8 @@ func main() {
 	reg(mdValidateTool.Name(), mdValidateTool.Description(), json.RawMessage(mdValidateTool.Schema()), true, mdValidateTool.Execute)
 	ocrTool := officetools.NewOcrTool(workRoot)
 	reg(ocrTool.Name(), ocrTool.Description(), json.RawMessage(ocrTool.Schema()), true, ocrTool.Execute)
+	visionTool := officetools.NewVisionTool(workRoot)
+	reg(visionTool.Name(), visionTool.Description(), json.RawMessage(visionTool.Schema()), true, visionTool.Execute)
 	officeBatchTool := officetools.NewOfficeBatchTool(workRoot)
 	reg(officeBatchTool.Name(), officeBatchTool.Description(), json.RawMessage(officeBatchTool.Schema()), false, officeBatchTool.Execute)
 	if officetools.OfficeComAvailable() {
