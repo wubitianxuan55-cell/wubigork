@@ -50,3 +50,6 @@ desktop.ini
 /*.wav
 /*.mp3
 /$null
+
+# 旁车源码树里的构建产物（go build ./... 会在模块根吐 exe）
+sidecar/*.exe

@@ -2,9 +2,9 @@
   "name": "dsh-profile-web",
   "private": true,
   "dependencies": {
-    "@changfenhuang/dsh-genui": "0.18.0",
     "@huanlin/dsh-plugin-better-sidebar-plugin-audio": "0.1.1",
     "@huanlin/dsh-plugin-better-sidebar-plugin-office": "0.2.0",
+    "@liuxing7954/dsh-plugin-genui": "0.4.1",
     "@max-null/dsh-skill-mcp-center": "0.8.3",
     "dsh-better-sidebar": "0.35.1",
     "dsh-bloom-theme": "^0.33.0",
@@ -12,6 +12,7 @@
     "dsh-context": "0.95.0",
     "dsh-nebula-memory": "^2.11.5",
     "dsh-ops": "^0.5.7",
+    "dsh-unlag": "1.17.20",
     "dsh-video-preview": "0.1.5",
     "dsh-xai-oauth": "^0.1.6",
     "dshmarket": "1.88.2",
@@ -47,8 +48,9 @@
         "dsh-nebula-memory",
         "gaea-desktop",
         "dsh-ops",
-        "@changfenhuang/dsh-genui",
-        "dsh-video-preview"
+        "dsh-video-preview",
+        "dsh-unlag",
+        "@liuxing7954/dsh-plugin-genui"
       ]
     }
   },
