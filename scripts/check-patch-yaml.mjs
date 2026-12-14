@@ -284,14 +284,14 @@ if (!stdPresetRow?.config?.plugins?.some((p) => p.id === 'delegation')) {
   console.error('FAIL: preset-standard must mirror official plugin list (delegation group present)')
   process.exit(1)
 }
-// profile 四处接线：bundle 清单 + 两个依赖 + 版本豁免（engines.dsh >=0.2 <0.3 vs 宿主 0.3.0-alpha.1，peer API 已核对）
+// profile 四处接线：bundle 清单 + 两个依赖 + 版本豁免（engines.dsh >=0.2 <0.3 vs 宿主 0.3.0-rc.2，peer API 已核对）
 const profilePkg = JSON.parse(fs.readFileSync(join(root, 'home/profiles/web/package.json'), 'utf8'))
 if (!profilePkg.dsh?.profile?.bundles?.includes('dsh-nebula-memory') || !profilePkg.dependencies?.['dsh-nebula-memory'] || !profilePkg.dependencies?.['nebula-memory-mcp']) {
   console.error('FAIL: profile package.json must carry dsh-nebula-memory bundle + both memory deps')
   process.exit(1)
 }
 const compat = JSON.parse(fs.readFileSync(join(root, 'home/profiles/web/compatibility.json'), 'utf8'))
-if (!(compat['dsh-nebula-memory@2.11.5'] || []).includes('0.3.0-alpha.1')) {
+if (!(compat['dsh-nebula-memory@2.11.5'] || []).includes('0.3.0-rc.2')) {
   console.error('FAIL: compatibility.json missing dsh-nebula-memory@2.11.5 exemption')
   process.exit(1)
 }

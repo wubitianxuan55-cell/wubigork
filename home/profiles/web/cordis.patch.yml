@@ -98,7 +98,8 @@
           failOnStartupError: false
 - id: preset-standard
   # 编程预设（2026-12-13 记忆接线）：官方 standard.patch.yml 清单逐行复刻（dsh-v0.3.0-alpha.1
-  # tag，packages/bundle/web-app/presets/standard.patch.yml）+ 尾部 agent-memory 行。
+  # tag 复刻；2026-12-14 升 rc.2 时复核官方 standard 未变，源同
+  # packages/bundle/web-app/presets/standard.patch.yml）+ 尾部 agent-memory 行。
   # 整表替换语义：DSH 升级时对照原清单复核本节（同 preset-chat 纪律）。
   name: '@deepseek-ai/dsh-agent-preset'
   config:

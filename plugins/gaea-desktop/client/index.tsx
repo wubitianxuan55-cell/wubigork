@@ -8,7 +8,8 @@
 //
 // 三个组成部分：
 //   品牌（原 brand-gaea）：四品牌插槽 + Gaea 首页（main gaea-home）+ bloom 兜底
-//     + 对话 hero 标题改写。slot 契约注记见 apply 内各处（0.3.0-alpha.1 实证）。
+//     + 对话 hero 标题改写。slot 契约注记见 apply 内各处（0.3.0-alpha.1 实证；
+//       2026-12-14 随基座升 rc.2 复核）。
 //   观感（原 gaea-titlebar）：窗口标题后缀「DeepSeek Harness」→「Gaea」
 //     （官方字面量烘焙，MutationObserver+定时兜底）+ 主输入框初始高度 36→120px
 //     （选择器不依赖构建哈希类名，侧边对话输入器同形态受益）。

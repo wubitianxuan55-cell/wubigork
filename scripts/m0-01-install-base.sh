@@ -29,7 +29,7 @@ cat > /c/AI/Gaea/package.json <<'EOF'
   "name": "gaea-v5-base",
   "private": true,
   "dependencies": {
-    "@deepseek-ai/dsh": "0.3.0-alpha.1"
+    "@deepseek-ai/dsh": "0.3.0-rc.2"
   }
 }
 EOF
