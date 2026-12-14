@@ -163,6 +163,10 @@ func main() {
 	reg(chartTool.Name(), chartTool.Description(), json.RawMessage(chartTool.Schema()), false, chartTool.Execute)
 	siteTool := diagtools.NewSitePlan(workRoot)
 	reg(siteTool.Name(), siteTool.Description(), json.RawMessage(siteTool.Schema()), false, siteTool.Execute)
+	// 地图底图图件（2026-12-14 蒸馏自 dsh-plugin-genui/paseo-plugin-genui 的
+	// 高德中文瓦片底图机制）：区位图/多点位分布/交通路线示意。
+	mapFigureTool := diagtools.NewMapFigure(workRoot)
+	reg(mapFigureTool.Name(), mapFigureTool.Description(), json.RawMessage(mapFigureTool.Schema()), false, mapFigureTool.Execute)
 	// 长文三件（M3.4）：清单/组装走 confirm 闸（工具层拒到 confirm），verify 只读；
 	// build 的证据卡落会话工作区 journal（actor=session）。
 	longdocs.SetWorkRoot(workRoot)

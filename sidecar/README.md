@@ -134,6 +134,10 @@ V4 文档工具族 15 件进 V5：**无头 OOXML 八件**挂方案+造价两旁�
 - **验证**（2026-12-14）：go test 全绿（内核测试随迁 docxedit/ooxml/pptxedit + 工具层新写 docfamily_test.go——往返/校验/归一/settle 解析/选区排版/settings env/BUSY 透传/save 证据卡/md_validate 机检/batch 桩）；comhelper 全新缓存真编译 493ms 实弹（csc+10039 行 C#）；三 exe 重建后 stdio 冒烟工具面 27/23/22（方案/造价/文学）全在、COM 七件 probe 注册实登；沙箱写链真跑——office_generate docx（python 链 37KB）→ docx_apply 修订写入→accept 清除 → md_validate 真 docx 机检 → doc_render 真 LibreOffice 渲染（page_index 首行已是替换后文本，整链闭环）→ 负向两件如实拒绝。
 - persona 口径三处随开（造价/方案/文学「未开通」清单收缩 + 工具面计数），`check-patch-yaml.mjs` 钉条+负向守卫同步（已开通族不得再列进「未开通」）。
 
+## 地图底图图件（2026-12-14，map_figure）
+
+**蒸馏自社区件**：liuxing7954/dsh-plugin-genui（Apache-2.0；上游 anh-chu/paseo-plugin-genui）——用户指路「解决方案模式国内地图底图绘制平面图的难题」。吸收的机制：高德标准中文瓦片直连（免 key，`webrd0{1-4}.is.autonavi.com/appmaptile?...style=8`，CDN (x+y)%4 轮换，中国范围判定 73~135.5E/17.5~54.5N，空白瓦片 <512B 视为未命中切 OSM 兜底）+ Web Mercator slippy 数学 + Photon（OSM）地名定位（1.1s 限速+邻近偏置）。V5 落地形态=**方案旁车 `map_figure` 工具**（纯 Go 合成 PNG，无 python 依赖；freetype+simhei 中文标注；route 顺序连线；瓦片磁盘缓存 7 天）。上游的对话内交互地图（拖拽/缩放组件）不迁——旁车出定稿图件进方案。沙箱实弹：太原三点交通连线 1400x700、24 张真瓦片合成（图面路网/地名/高速全中文清晰）。
+
 ## 能力消费接线（2026-12-14，模型中心绑定的旁车消费端）
 
 V5 模型中心能力包（config.json 七路绑定）的旁车消费面三件：
