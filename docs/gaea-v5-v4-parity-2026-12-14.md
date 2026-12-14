@@ -1,0 +1,90 @@
+# Gaea V5 与 V4 的功能对齐清单（先对齐，再优化）
+
+> **口径**（用户 2026-12-14）：V5 是主线，V4 只做维护、后期可能退役；「同时继续完成 V4 功能的移植，先对齐后再优化」。
+> **底数**：V4 的工具面以 `C:\AI\wubigrok\docs\gaea-tool-registry-map-2026-11.md`（123 行工具）为准，板块以系统性规划 §2.1 的 14 个为准；V5 以 2026-12-14 的树（`V5.0.3`）为准。
+> **这是一份活清单**：做完一项就改状态。标「待核」的是写清单时没有逐一验证的，动手前先核。对齐做完之前不做优化、不做界面重设计。
+
+图例：✅ 已对齐 ｜ 🟡 部分（能用，比 V4 少一截） ｜ ❌ 缺 ｜ ➖ 拍板不做 ｜ ❓ 待核
+
+## 一、工具面（按族）
+
+| 族 | V4 工具 | V5 现状 | 状态 | 说明 |
+|---|---|---|---|---|
+| 造价库 | `cost_project`、`cost_project_apply`、`cost_audit`、`cost_library` | 旁车 `mcp__gaea-cost__*` | ✅ | |
+| 表格 | `xlsx_apply`、`xlsx_recalc`、`xlsx_audit` | 旁车 | ✅ | |
+| 表格 | `xlsx_profile` | — | ➖ | M2.7 拍板不迁，模型自己规划操作集 |
+| 读图 | `cad_ask` | 旁车轻形态 | 🟡 | 确定性解析（块、文字、图层、图框渲染）在；视觉问答与 PDF 未开 |
+| 方案库 | `proposal_save`、`search`、`read`、`update`、`delete`、`export` | 旁车 `mcp__gaea-proposal__*` | ✅ | |
+| 长文编制 | `longdoc_manifest`、`longdoc_build`、`longdoc_verify` | 旁车 | ✅ | ink 门改为 docx 直入 |
+| 图面 | `chart_gen`、`diagram_gen`、`site_plan` | 旁车 `diagtools` | ✅ | |
+| 图面 | `echart_render` | — | ➖ | 依赖 Wails 壳；`chart_gen` 升为主口 |
+| 文学 | `wenxue_*`（21 个） | 旁车 `mcp__wenxue__*` | ✅ | |
+| 生图 | `image_gen` | `gaea-dream` 工具面，只挂文学预设 | 🟡 | 方案预设要不要开（配图）待拍板 |
+| **文档真编辑** | `docx_apply`、`pptx_apply` | — | ❌ | |
+| **文档生成** | `office_generate`（Word、PPT、组价表、测算说明） | — | ❌ | |
+| **格式转换** | `format_convert`（WPS 优先、扫描件在线 OCR） | — | ❌ | 方案 persona 里写着「本版本未开通，由用户在 Word/WPS 转好」 |
+| **OCR** | `ocr` | — | ❌ | |
+| **版式渲染** | `doc_render` | — | ❌ | 方案 persona 里写着「页数口径未实测」 |
+| **机检** | `md_validate` | — | ❌ | |
+| **Office / WPS 实时编辑档** | `office_open`、`office_read`、`office_edit`、`office_save`、`office_close`、`office_batch`、`office_render`、`office_selection` | — | ❌ | |
+| **本地识图** | `vision` | — | ❌ | 模型中心有「识图」能力绑定位，但没有消费它的工具 |
+| **语义检索** | `semantic_search` | 纯关键词路 | ❌ | 段落切块与向量已随迁，retrieval 客户端没接 |
+| 命令行 | `bash`、`bash_output`、`kill_shell`、`wait` | pwsh | 🟡 | dsh-ops 0.5.7 不支持宿主 0.3.0，挂起；上游出适配版才恢复 bash |
+| 浏览器操控 | `browser_*`（12 个） | — | ❌ | DSH 有 browser-use（实验性），V5 的预设清单没挂 |
+| 电脑操控 | `computer_*`（6 个）、`screen_capture` | — | ❌ | DSH 的 Computer Use 在 rc.2 重做过，V5 的预设清单没挂 |
+| 通用文件 | `read_file`、`write_file`、`edit_file`、`ls`、`grep`、`move_file` | DSH 原生 `read`、`write`、`edit`、`apply_patch`、`glob`、`grep` | 🟡 | 通用读取只认 UTF-8（旁车工具内已有 GB18030 解码）；V4 的凭据围栏没迁 |
+| 回滚与证据卡 | 证据卡 + 基线回滚 | 旁车工具与表格三件套有证据卡；DSH 原生 `write` / `edit` 的改动只有对比、不能回滚 | 🟡 | |
+| 子代理 | `task`、`interrupt_agent`、`send_message`、`subagent_list`、`read_subagent_result` | `subagent`、`subagent_fork`、`subagent-control` | ✅ ❓ | V4 的六道闸在 DSH 里是否保得住没验过 |
+| 技能 | `read_skill`、`run_skill` | `skill` + `skill-filesystem` | ✅ | 形态不同：V4 在子会话里跑技能 |
+| 计划与确认 | `exit_plan_mode`、`todo_write`、`ask`、`request_permission` | `plan-mode`、`todo_write`、`ask_user_question`、`user-approval` | ✅ | |
+| 联网 | `web_search`、`web_fetch` | DSH 原生 | ✅ | 网页抓取是整页转 Markdown，V4 是正文主提取 |
+| 会话检索 | `session_search` | `session-query` | ❓ | DSH 里默认关闭，V5 的预设清单里没见这一行 |
+| GenUI | `genui_validate` | 社区插件 dsh-genui | ✅ | |
+| 长期记忆 | `remember`、`memory_search`、`recall_archived` | nebula-memory（MCP 六工具 + 面板） | ✅ | 机制不同，M7 拍板装社区件 |
+| 交付 | `present`、产物登记 | DSH `present` 交付卡 + 产物页签 | 🟡 | 产物页只做了清单、预览、打开、定位、复制 |
+| 翻译等小件 | `translate_text`、`routine_llm` | — | ❓ | 规划里是「待定」 |
+| 开发台账 | `ai_feedback` | gaea-feedback（应用级反馈） | ➖ | 语义不同，V4 的台账不迁 |
+| 随运行时退役 | `complete_step`、`discover_tools`、`install_skill`、`quarantine_list`、`read_spill`、`summarize_file`、`sidebar_open` | DSH 原生对应能力 | ➖ | |
+
+## 二、板块与界面层
+
+| 板块 | V4 有 | V5 现状 | 状态 | 备注 |
+|---|---|---|---|---|
+| 一级导航与工作空间 | 板块轨，每板独立的工作空间集合 | `gaea-sidebar`（fork 官方侧栏）+ 官方工作空间 | ✅ ❓ | 板块归属映射存在浏览器 `localStorage`（待办里有「迁到正式 storage」一条） |
+| 品牌与开机动画 | 标、名、主题、开机片 | `gaea-desktop` + dsh-boot-video | ✅ | |
+| 聊天 | whisper（情绪、数字生命）、本地语音、话题 / 版本 / 导出 | DSH chat 预设 + Gaea 提示词 | ➖ | whisper 与本地语音拍板不迁；会话能力走 DSH 原生 |
+| 编程 | DSH 隔离栈（0.2.3-alpha.4） | DSH 标准预设 | ✅ | |
+| 造价数据库 | 库面板、证据卡、飞轮与批量调价的界面入口、`xlsxpreview` | 三页签面板、证据卡精简版、产物页签 | 🟡 ❓ | 飞轮与批量调价的界面入口、`xlsxpreview` 没迁，是否还需要待核 |
+| 方案库 | 库面板、三路检索、图片内容寻址 | 面板、关键词检索、产物页签 | 🟡 | 语义那一路没接 |
+| 文学 | 书架 / 阅读 / 角色 / 设定 / 日志 / 插图、隐私保护、LAN 手机阅读、沉浸阅读工作区、人物关系拓扑图 | 五页签、插图页签、本章插图、关系谱、阅读偏好与续读 | 🟡 | 缺隐私保护与手机阅读。阅读器与关系图两边是各自实现，逐项差异待核 |
+| 绘梦 | 文生图、图生图、ComfyUI、GLM、抠图、扩图 | 文生图、图生图、ComfyUI、LoRA、模板库、图库 | 🟡 | 抠图、扩图、文生视频、识图没迁 |
+| 模型中心 | 本地引擎管理、推荐位、量化、运行监测 | 板块绑定、能力包、引擎管理（十类引擎，WHIRL 托管） | 🟡 ❓ | llama / strata 托管没做；运行监测面板没有单独做，是否需要待核 |
+| 长期记忆 | 记忆中枢 | nebula-memory | ✅ | |
+| 反馈 | AI 反馈库 | gaea-feedback | ➖ | |
+| 三语界面 | zh、en、zh-TW | 中文单语 | ❓ | 规划把双语词典列为迁移税，是否要做待定 |
+| 众神殿、进度计划、微信助手、工位与乐园、任务收件箱、技能蒸馏 | — | — | ➖ | 拍板不做；众神殿挂名 |
+
+## 三、数据
+
+- 造价库、方案库、角色库是 2026-12-12 迁入 V5 的副本。此后两边**各自独立**（2026-12-14 拍板），不做同步。到 2026-12-14 实测两份造价库逐表一致，V4 侧最后一次改动是 12-09。
+- 书稿两边共用 `C:\AI\tuwen`，不在两边同时开同一本书。
+- V4 的会话记录不带进 V5。
+
+## 四、建议的对齐顺序（可改）
+
+1. **文档工具族**（第一节的 7 个文档工具 + 8 个 Office 实时编辑档工具）。这是最大的一块，也是规划里写的「Gaea 的核心价值」。做法照 `costlib`、`docmd` 的搬法：V4 源码整文件拷进旁车子包，只改导入路径与宿主缝，加 confirm 闸。WPS 的 COM 接口在 DSH 的子进程模型下能不能用，没有验证过，先验这一条。
+2. **本地识图 `vision`、`cad_ask` 的视觉问答、方案语义检索**。三件都挂在待办「模型中心能力消费方接线」上。
+3. **产物页四件**：版本时间线、验收与驳回标记、打包下载、证据卡列表与回滚。
+4. **文学**：隐私保护、手机阅读；阅读器与关系图按第一节的差异逐项核。V4 工作树里那版 3D 关系图没提交，等 V4 侧收尾后再移植。
+5. 第一节标 ❓ 的逐项核实，再定做不做。
+6. **浏览器与电脑操控**：等基座升到 rc.2 后先实测 DSH 的 Computer Use，再决定挂不挂。
+
+## 五、待核清单
+
+- V4 子代理的六道闸在 DSH 里是否保得住。
+- `session-query` 要不要在预设里打开。
+- `translate_text`、`routine_llm` 还要不要。
+- 造价的飞轮、批量调价界面入口与 `xlsxpreview` 还要不要。
+- 模型中心的运行监测面板要不要单独做。
+- Gaea 自有面板要不要补英文词典。
+- 文学阅读器与关系图相对 V4（2026-12-11）的逐项差异。
