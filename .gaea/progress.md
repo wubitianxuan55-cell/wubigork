@@ -3,6 +3,17 @@
 
 用户报「方案模式无法新建会话：agent-preset/invalid: mcp-proposal …initial connection or tool synchronization failed」。定位：**侧车完全健康**（手动跑 ready+COM 注册 180ms；严格 MCP 握手 init 77ms / tools/list 82ms / 29 件工具全同步），问题在**宿主侧**——今天补丁热重载了约 6 次（personas×3、compatibility、ui-cua、dshmarket 回写），宿主 MCP 客户端状态卡死，且 21:22 旧代 proposal 侧车（文档族之前的 exe）一直活着没被重拉。处理=重启 3094（挑了无会话运行窗口），重启后方案新会话即成（DeepSeek-V4-Pro 绑定正常），文学/造价/聊天三板块回归全过（Grok 4.7 / GLM-5.3-Flash / DeepSeek-V4-Pro 绑定各归各位）。**附带收益：文档族 29 件工具此次才真正在活体侧车上线**（此前 22:19 代侧车加载的是文档族之前的 exe）。教训与既往一致：高频补丁热重载后 MCP 旁车状态可能卡死，重载多次不成够就重启；「exe mtime 晚于最后一次侧车拉起」时热重载并未真正换新。
 
+### 2026-12-14 深夜追加二：工具箱管理面板（技能/MCP/工具目录，挂一级导轨）
+
+用户拍板「两个都要并增加工具管理面板，参考 V4，挂在一级导轨上」。新插件 `plugins/gaea-toolbox`（宿主+客户端，modelcenter 同构）：
+
+- **三工作区**：①工具目录——预设×mcp-client 行 stdio 探活（initialize→tools/list，并发 3、9s 超时），全量工具名/描述/只读注记+计数；②技能目录——customSkillDirs 扫描（SKILL.md frontmatter name/description）+展开正文（路径围栏=已登记技能根之下）+启停（customSkillDirs 字面路径行增删）；③MCP 行管理——行配置摘要（command/env/超时/failOnStartupError）+探活状态+disabled 启停（行锚定受控编辑）。agent-memory 行 M7 守卫钉定不开放启停。写链语义照 V4 组开关：「登记配置、新会话生效」。
+- **一级导轨挂载三件**：fork-sidebar RAIL 数组+__GAEA_BOARD_META+saved-board 白名单加「工具箱」项（铅笔 glyph）；profile package.json 依赖+bundles；插件自身 **panellist 登记**——`slots.register({name:'sidebar.panellist', id, order, label}, Icon)`，只注册 main 槽时 __GAEA_PANEL_IDS__ 缺席、导轨点击落空（实测踩坑，main+panellist 双登记才是完整形态）。
+- **验证**：panel-smoke/toolbox.mjs 20 断言全绿（探活计数/失败如实/锁定徽标/停用启用往返写链/围栏拒绝/技能清单摘除），panel-smoke 10 场景全过；真机 3094：导轨「工具箱」入口在、三工作区活体（探活徽标：造价 24/方案 29/文学 22 在位绿标、agent-memory 探活失败如实红标、75 个 MCP 工具汇总）、MCP 停用→启用往返写链实弹（patch 增删 disabled 行+守门绿+热重载生效）。
+- V4 参照（子代理侦察）：V4 是「能力抽屉」非导轨页（CapabilitiesPanel 四 tab：servers/tools/skills/plugins）+ 组级启停 8 组（composeToolHide 三轴组合器+「新会话生效」语义）+ ToolSurface 单一活取端点（面板与模型同源）。V5 差异：预设作用域（工具挂 mcp-client 行非中央注册表）、启停=patch 行编辑非 config 组开关、per-tool 启停 V4 也没有（v1 不做）。
+- 注：fork-sidebar.mjs 的导轨加项与并行会话的 GLYPHS 图标重构同文件混编——工具箱三处加项（META/白名单/RAIL）随并行会话收口提交；3094 已在跑的侧栏含工具箱入口。
+
+
 ## 2026-12-14 电脑操控启用（官方内置件）+ 浏览器操控结论（无现成件不自研）
 
 用户令「这两个采用社区插件，不用自己手搓的」（浏览器操控 + 电脑操控两行）。侦察 rc.2：

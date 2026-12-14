@@ -22,7 +22,7 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// plugins/gaea-toolbox/client/index.tsx
+// client/index.tsx
 var index_exports = {};
 __export(index_exports, {
   ToolboxPanel: () => ToolboxPanel,
@@ -343,8 +343,18 @@ var STYLES = `
 .gtb-empty{padding:24px;color:var(--dsw-alias-label-secondary);font-size:13px;}
 @media (prefers-reduced-motion:reduce){.gtb-root *,.gtb-root *::before{transition:none!important;}}
 `;
+function PanelIcon() {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M14.2 4.4l5.4 5.4-9.9 9.9H4.3v-5.4l9.9-9.9Z" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M11.6 7l5.4 5.4" })
+  ] });
+}
 function apply(ctx) {
   ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, ToolboxPanel));
+  ctx.slots.inject(
+    "sidebar.panellist",
+    () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 52, label: "\u5DE5\u5177\u7BB1" }, PanelIcon)
+  );
 }
 var inject = ["slots"];
 

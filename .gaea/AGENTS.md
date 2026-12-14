@@ -34,6 +34,7 @@ node plugins\gaea-modelcenter\build.mjs
 node plugins\gaea-dream\build.mjs
 node plugins\gaea-sidepanel\build.mjs
 node plugins\gaea-desktop\build.mjs
+node plugins\gaea-toolbox\build.mjs
 node scripts\check-panel-bundles.mjs
 node scripts\check-host-halves.mjs
 node scripts\host-smoke\all.mjs
@@ -53,6 +54,7 @@ node scripts\memory-smoke.mjs
 - `gaea-sidebar\build.mjs` 必须委托 `scripts\fork-sidebar.mjs`，不得用旧 spike `client\index.tsx` 覆盖正式 bundle。**导航壳不要并进别的包**（2026-12-13 实证翻车：desktop+sidebar 拼一份 client.js 双注册，真机左栏消失后还原；loader 队列层面其实全量 drain 多注册，真因未定位——疑似双注册的 ownerId 指向已不存在的包条目 realm 建不起来，定位前别重试）。**合并他人客户端的实证可行形态=单注册+工厂体内嵌**：对方 factory 体原样抽成 ES 模块，本包注册时以 loader require 求值取 exports、apply 代调（开机动画 dsh-boot-video 即此形态，真机过验；市场件原包留在 node_modules 当库零改动，bundles 清单不再列它、宿主面由 gaea-desktop apply 动态激活）。loader 的 require 就是 bundle 外层 IIFE 的形参，源码里直接用、不走 window 中转。
 - **并入一件就把它的失败面一起并进来**（2026-12-14 合并审计）：合并前各件独立注册、一家求值失败只死自己；并入后客户端只有一个外层 try、宿主只有一个 `apply`。所以——内嵌件的工厂求值要包在它自己的 try 里（失败只丢它自己并 `console.error` 留痕）；宿主半边的旁务（如开机素材防再冲）要在调用点兜底告警，不能让它抛错打断 `apply`、把品牌 / 反馈 / 片头一起带走；异步落到 ctx 上的激活要带回收标记（作用域回收后晚到的 `ctx.effect` / `ctx.on` / `ctx.inject` 会被 cordis 以 `INACTIVE_EFFECT` 拒掉）。**「注册到了」不等于「通了」**：冒烟要把写出去的地址（页面头链接、清单图标、API 路径）拿去路由表里对、再真调一遍 handler——图标链接写成没人应答的 `./gaea-icon-256.png`，「路由注册到了」的断言一直绿，标签页图标却 404 了两天。**冒烟台的 ctx 桩没有真 cordis 的属性访问闸**：没 inject 的服务属性在真 ctx 上一读就抛（`cannot get property … without inject`），桩上却读得到——服务缺席的分支要专门造场景测，取服务只走 `ctx.get`。
 - `plugins\_shared\client\` 是跨面板共享视图（插图 `illustrations.tsx`、产物 `artifacts.tsx`）：不成包、不进 node_modules，由文学库/造价库/方案库/右栏扩展四个 bundle 各自相对路径引入。**改它之后四个 bundle 都要重 build**（冒烟跑的是 `lib\client.js`，漏 build 会拿旧包得出「已修好」的假结论）。
+- `plugins` + chr(92) + 'gaea-toolbox' + chr(92) + '`（工具箱管理面板，2026-12-14）：一级导轨「工具箱」→ 三工作区（工具目录/技能目录/MCP 行管理）。数据面=patch 文件行块走读 + MCP 行 stdio 探活（spawn 握手 tools/list，并发 3、9s 超时）；写链=profile patch 受控行编辑（mcp 行 disabled 增删、技能 customSkillDirs 字面路径行增删），行锚定+原子写，「登记配置、新会话生效」语义；agent-memory 行 M7 守卫钉定不开放启停。**面板进一级导轨的三件缺一不可**：fork-sidebar 的 RAIL+__GAEA_BOARD_META+saved-board 白名单三处加项、profile package.json 依赖+bundles、插件自身 panellist 登记（`slots.register({name:'sidebar.panellist', id, order, label}, Icon)`——只注册 main 槽时 panelIds 缺席、导轨点击落空，2026-12-14 实测）。冒烟=panel-smoke/toolbox.mjs（20 断言）。
 - 插图与产物（M6）的接线口径：
   - `gaea-sidepanel`（右栏「产物」「插图」「记忆星云」页签 + 会话头入口 + 宿主路由 `/api/gaea-sidepanel/artifacts*`）是根级包：`home\profiles\web\package.json` 的 `dependencies` 与 `dsh.profile.bundles` 各一行、`pnpm-lock.yaml` importer 一条、`node_modules` 下目录联接——四处缺一则重启后不加载。**新加的包要重启 3094 才加载**（补丁热重载只换已加载插件的代码；已加载包的 `lib\index.js` 改动随补丁文件**内容**变化的热重载换新——只 `touch` 改 mtime 不触发，换没换先用只在 新代码里才有的只读特征确认，别假定）。
   - **宿主路由命名空间必须在 `/api` 前缀下**：`connection.fetch.register` 的所有路由由 webServer 上唯一的 `/api` 前缀共享 handler 按 pathname 精确查表分发（dsh-client-connection `API_PATH`），挂在别的命名空间（如最初的 `/gaea/gapi`）进不了分发器，webServer 直接回空 404（2026-12-13 真机实证；宿主冒烟的 connection 桩暴露不了这一点）。要走 `/gaea/*` 命名空间就得挂 webServer 层（gaea-cost 同款，代理旁车守护时才值得）。

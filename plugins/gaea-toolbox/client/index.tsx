@@ -401,8 +401,23 @@ const STYLES = `
 @media (prefers-reduced-motion:reduce){.gtb-root *,.gtb-root *::before{transition:none!important;}}
 `
 
+function PanelIcon() {
+  return (
+    <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+      <path d="M14.2 4.4l5.4 5.4-9.9 9.9H4.3v-5.4l9.9-9.9Z" />
+      <path d="M11.6 7l5.4 5.4" />
+    </svg>
+  )
+}
+
 function apply(ctx: any) {
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, ToolboxPanel))
+  // 面板注册表来源=sidebar.panellist 登记（id/label/order）：不登记这条，
+  // 导轨 selectPanel(key) 找不到面板（2026-12-14 实测：只注册 main 时
+  // panelIds 缺席、导轨点击落空）。
+  ctx.slots.inject('sidebar.panellist', () =>
+    ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 52, label: '工具箱' }, PanelIcon),
+  )
 }
 
 export const inject = ['slots']
