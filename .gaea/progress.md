@@ -3,6 +3,16 @@
 
 用户报「方案模式无法新建会话：agent-preset/invalid: mcp-proposal …initial connection or tool synchronization failed」。定位：**侧车完全健康**（手动跑 ready+COM 注册 180ms；严格 MCP 握手 init 77ms / tools/list 82ms / 29 件工具全同步），问题在**宿主侧**——今天补丁热重载了约 6 次（personas×3、compatibility、ui-cua、dshmarket 回写），宿主 MCP 客户端状态卡死，且 21:22 旧代 proposal 侧车（文档族之前的 exe）一直活着没被重拉。处理=重启 3094（挑了无会话运行窗口），重启后方案新会话即成（DeepSeek-V4-Pro 绑定正常），文学/造价/聊天三板块回归全过（Grok 4.7 / GLM-5.3-Flash / DeepSeek-V4-Pro 绑定各归各位）。**附带收益：文档族 29 件工具此次才真正在活体侧车上线**（此前 22:19 代侧车加载的是文档族之前的 exe）。教训与既往一致：高频补丁热重载后 MCP 旁车状态可能卡死，重载多次不成够就重启；「exe mtime 晚于最后一次侧车拉起」时热重载并未真正换新。
 
+
+## 2026-12-15 发版 V5.0.4
+
+用户令「git打包推送」。发布线自 V5.0.3（包提交 7576b51）升到 V5.0.4，导出 commit c64454c：
+
+- **本线交付**（22 笔提交）：基座升 rc.2 断点 0；文档工具族整族 15 件（无头八件+COM 七件+OCR 本地实弹）；能力消费接线（方案语义路/vision/cad_ask 视觉问答）；map_figure 地图底图图件（蒸馏 genui 中文底图机制）；工具箱管理面板挂一级导轨；电脑操控官方内置件启用；模型中心重设计+全局令牌化（并行会话批 5be0410）；方案会话创建失败修复。
+- **升版**：发布线两处（AGENTS/.gaea 头注）+ 绘梦/首页版本字样 V5.0.3→V5.0.4（c64454c）。
+- **验证**：三静态+panel-smoke 10 场景（toolbox 20 断言新入）+host-smoke 6 份+go test 零败 → 干净树 clean-tree-verify **10/10 ALL GREEN**（--keep 保留现场）。
+- **导包**：`releases/V5.0.4/`（不入库）——gaea-v5.0.4-source.zip（git archive，顶层 Gaea-V5.0.4/，527 项，档案注释=完整提交号 c64454c…，敏感内容检查无 home 数据无 exe）+ SHA256SUMS 三件 + PACKAGE-INFO + 发布记录（相对 V5.0.3 包的 22 笔新增+使用注意四条）。
+- **推送**：`git push v4-origin V5.0.4` → 远端头 c64454c 核对一致。
 ### 2026-12-15 凌晨追加：OCR 本地模型实弹接入完成（uocr2 链零配置跑通）
 
 用户令「完成 OCR 本地模型的接入和使用」。盘点结论：接入面在文档工具族批次已全部就位（ocr 工具四腿编排挂方案+造价旁车、mcconfig 能力消费、docmd uocr2 内核与模型工件 `C:` + chr(92) + '`AI` + chr(92) + '`gaea-OCR' + chr(92) + '`uocr2-llama 齐备：专用 llama-server 构建 bin-ocr-0.8.0-dev + uocr2-Q8_0.gguf 3.1GB + mmproj F16 825MB），本轮补上**实弹验证与使用确认**：
