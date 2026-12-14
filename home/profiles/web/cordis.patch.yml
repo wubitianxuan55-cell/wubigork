@@ -16,8 +16,8 @@
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
-    provider: zai-coding-cn
-    model: glm-5.3-flash
+    provider: deepseek-account
+    model: deepseek-flash
 # dsh-ops 挂起（2026-12-12 用户拍板）：0.5.7 未适配宿主 0.3.0，启用仅注入 ops_status、
 # ops_bash 等上游适配；上游发了适配版后摘掉 disabled 即恢复（包已装在本 profile）。
 # 注意：dshmarket 兼容性发现会往本文件尾部回写 disable 行，每次重启后扫一眼。
