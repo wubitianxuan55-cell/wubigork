@@ -1,6 +1,10 @@
-// gaea-desktop — Gaea 桌面端整合（宿主半边）：品牌整合 + 应用级意见反馈。
+// gaea-desktop — Gaea 桌面端整合（宿主半边）：品牌整合 + 应用级意见反馈 + 开机动画宿主面。
 // 2026-12-13 用户拍板「小插件并入 gaea-desktop，收敛插件数」，gaea-feedback 的
 // 宿主半边并入本包（客户端半边在 lib/client.js，build.mjs 产出）。
+// 开机动画（市场件 dsh-boot-video）同批并入：原包在 node_modules 里零改动，降级为
+// 纯库（profile 的 bundles 清单不再列它——不再作为插件激活/单列），宿主半边由本包
+// apply 代为激活（动态 import，bare 解析失败回退 DSH_HOME 路径）；assets/转码/自检
+// 全在原位。客户端半边是 client/bootvideo.client.js 的工厂体内嵌。
 //
 // 品牌整合三件事（参考 dsh-pwa-icon / dsh-pwa-ui 自建，用户拍板不装社区件）：
 //   1. 接管精确路由 `/manifest.webmanifest`：返回 Gaea 名字 + Gaea 图标的 PWA 清单
@@ -29,8 +33,9 @@
 // 反馈与导出的 md 都留在本机。写盘串行化（审查批惯例）：并发提交/撤回排队执行。
 import { randomBytes } from 'node:crypto'
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export const name = 'gaea-desktop'
 
@@ -40,7 +45,10 @@ const MANIFEST_ROUTE = '/manifest.webmanifest'
 const ICON_ROUTE = '/gaea-desktop/icon-256.png'
 const ASSETS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets')
 const ICON_FILE = join(ASSETS_DIR, 'gaea-icon-256.png')
-const ICON_HREF = './gaea-icon-256.png'
+// 页面头（tapIndex）与清单里的图标地址必须就是上面注册的那条路由（同一个常量，免得
+// 再错开）。2026-12-14 审计：此前写的是 './gaea-icon-256.png'——没有任何路由应答，
+// 标签页图标 / apple-touch / 清单图标全是 404，真图标路由挂在那儿没人引用。
+const ICON_HREF = ICON_ROUTE
 
 const MANIFEST = {
   name: 'Gaea',
@@ -128,7 +136,10 @@ const feedbackJson = (payload, status = 200) =>
 
 const feedbackFail = (status, error) => feedbackJson({ ok: false, error }, status)
 
-const service = (ctx, name) => (ctx && typeof ctx.get === 'function' ? ctx.get(name) : undefined) ?? ctx?.[name]
+// 取服务只走 ctx.get（不需要 inject 声明）；没有 get 的才退回直接读属性（冒烟台的桩对象）。
+// 别写成 `ctx.get(name) ?? ctx[name]`：真 cordis ctx 上服务缺席时 get 回 undefined，接着
+// 读属性会抛「cannot get property … without inject」，本该回落数据家的导出就成了 500。
+const service = (ctx, name) => (ctx && typeof ctx.get === 'function' ? ctx.get(name) : ctx?.[name])
 
 function feedbackStoreFile() {
   const home = process.env.DSH_HOME
@@ -150,7 +161,14 @@ async function appendRecord(file, record) {
 }
 
 async function rewriteWithout(file, id) {
-  const raw = await readFile(file, 'utf8')
+  let raw
+  try {
+    raw = await readFile(file, 'utf8')
+  } catch (error) {
+    // 还一条反馈都没提交过：没有这条，如实 404（不是 500）
+    if (error && error.code === 'ENOENT') return null
+    throw error
+  }
   const lines = raw.split('\n').filter((line) => line.trim())
   const kept = []
   let removed = null
@@ -341,9 +359,122 @@ function registerFeedbackRoutes(ctx) {
   })
 }
 
+// ── 开机素材防再冲（2026-12-14）─────────────────────────────────────
+//
+// dsh-boot-video 的导入片存在包目录里（node_modules/.../assets/user/）——依赖一
+// 重装整目录换新，用户导入的片子就没了（2026-12-13 实录：Gaea 成片被冲，源片在
+// work/brand 才捞回）。本包激活时做一次单向保护，备份区放数据家（不入库、不怕
+// 重装）：
+//   · 包目录 user/ 在 → 增量同步进备份（新增/内容变化才拷，不删备份里的）
+//   · 重装冲掉 → 整体还原。只认重装的两种落法：user 目录整个没了；或包换了而
+//     user 空着。「包换了」看 assets 目录的身份（文件索引 + 创建时间，底账记在
+//     备份区 .pkg-stamp）——重装出来的是新建目录，这两样必变；目录里增删条目不变。
+//   · 包没装（assets 目录不在）→ 什么都不做，不凭空造 node_modules 目录树。
+// 不按「user 空」直接还原（2026-12-14 合并审计改）：上游的删除只摘那一个文件、
+// 目录留着，用户在设置页删光片子后下次激活会被整体复活。
+// 本函数是尽力而为的旁务，出错由调用点兜底告警。
+
+function protectBootVideoUserAssets() {
+  const home = process.env.DSH_HOME
+  if (!home) return
+  const assetsDir = join(home, 'profiles', 'web', 'node_modules', 'dsh-boot-video', 'assets')
+  if (!existsSync(assetsDir)) return
+  const userDir = join(assetsDir, 'user')
+  const backupDir = join(home, 'storages', 'gaea-boot-video', 'user-backup')
+  const stampFile = join(backupDir, '.pkg-stamp')
+  const SMALL_FILE = 1 << 20
+  const listMp4 = (dir) => {
+    try {
+      return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.mp4')).map((e) => e.name)
+    } catch {
+      return []
+    }
+  }
+  mkdirSync(backupDir, { recursive: true })
+  const userExisted = existsSync(userDir)
+  const userFiles = listMp4(userDir)
+  const backupFiles = listMp4(backupDir)
+  const assets = statSync(assetsDir)
+  const stampNow = `${assets.ino}:${Math.round(assets.birthtimeMs)}`
+  let stampWas = ''
+  try {
+    stampWas = readFileSync(stampFile, 'utf8').trim()
+  } catch { /* 没有底账（本保护头一回跑） */ }
+  const reinstalled = stampWas !== '' && stampWas !== stampNow
+
+  if (backupFiles.length > 0 && (!userExisted || (reinstalled && userFiles.length === 0))) {
+    // 逐个文件各自兜底：一个拷不动（被占用、杀软拦截）不该连带其余的都不还原。
+    mkdirSync(userDir, { recursive: true })
+    const wanted = [...backupFiles, ...(existsSync(join(backupDir, 'labels.json')) ? ['labels.json'] : [])]
+    let restored = 0
+    for (const f of wanted) {
+      try {
+        copyFileSync(join(backupDir, f), join(userDir, f))
+        restored += 1
+      } catch (error) {
+        console.warn(`[gaea-desktop] boot-video user asset "${f}" restore skipped:`, (error && error.message) || error)
+      }
+    }
+    console.log(`[gaea-desktop] boot-video user assets restored from backup (reinstall wipe detected): ${restored} file(s)`)
+  } else if (userExisted) {
+    const mirror = (srcName) => {
+      const src = join(userDir, srcName)
+      const dst = join(backupDir, srcName)
+      try {
+        const s = statSync(src)
+        let need = true
+        try {
+          const d = statSync(dst)
+          // 大小不同要拷；小文件再看内容——labels.json 改成等长的名字时大小不变
+          need = d.size !== s.size || (s.size <= SMALL_FILE && !readFileSync(src).equals(readFileSync(dst)))
+        } catch { /* 备份没有（或读不了）→ 要拷 */ }
+        if (need) copyFileSync(src, dst)
+      } catch { /* 源消失（被删）→ 不动备份 */ }
+    }
+    for (const f of userFiles) mirror(f)
+    if (existsSync(join(userDir, 'labels.json'))) mirror('labels.json')
+  }
+  writeFileSync(stampFile, stampNow)
+}
+
 // ── 入口 ────────────────────────────────────────────────────────────
 
 export function apply(ctx) {
+  // 开机素材防再冲是尽力而为的旁务：它抛错（数据家只读、目录被占、杀软拦拷贝…）
+  // 不能把本包其余职责一起带走——品牌路由、反馈、片头全挂在这儿。出错只告警。
+  try {
+    protectBootVideoUserAssets()
+  } catch (error) {
+    console.warn('[gaea-desktop] 开机素材防再冲检查失败（不影响其余功能）：', (error && error.message) || error)
+  }
+  // 开机动画宿主面（原 dsh-boot-video 插件）：动态激活原包的 apply（index 注入
+  // 首帧、导入/转码路由、自检全在原包里，ctx 同构直通）。bare 解析失败（本包在
+  // plugins/ 下，node 上溯够不到 profile 的 node_modules）回退 DSH_HOME 路径。
+  // index 注入表宿主是每次 index 响应现收集（frontend-static → renderIndex），
+  // 晚这几毫秒注册的行下一页就在。等 import 的窗口里本插件若被停用/热重载，作用域
+  // 已回收：不再把 ctx 交给上游（cordis 对已回收 fiber 上的 effect/on 会抛
+  // INACTIVE_EFFECT，原本会落一条误导性的「activation failed」）——标记后静默退场。
+  let scopeDisposed = false
+  ctx.effect(() => {
+    void (async () => {
+      let bootVideoHost
+      try {
+        bootVideoHost = await import('dsh-boot-video')
+      } catch {
+        const home = process.env.DSH_HOME
+        if (!home) throw new Error('dsh-boot-video 解析失败且 DSH_HOME 未设')
+        bootVideoHost = await import(
+          pathToFileURL(join(home, 'profiles', 'web', 'node_modules', 'dsh-boot-video', 'lib', 'index.js')).href
+        )
+      }
+      if (scopeDisposed) return
+      bootVideoHost.apply(ctx)
+      console.log('[gaea-desktop] boot-video host activated (merged 2026-12-13)')
+    })().catch((e) => {
+      console.error('[gaea-desktop] boot-video host activation failed:', (e && e.message) || e)
+    })
+    return () => { scopeDisposed = true }
+  }, 'gaea-desktop: boot-video host')
   registerFileRoute(ctx, ICON_ROUTE, ICON_FILE, 'image/png')
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',

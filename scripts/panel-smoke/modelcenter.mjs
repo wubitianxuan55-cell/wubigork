@@ -1,5 +1,6 @@
-// modelcenter.mjs — 模型中心面板冒烟：绑定页（选供应商未选模型不提交）、引擎页
-//（MiMo 有 Key 入口、空输入不可存 Key、存 Key 失败不清输入框、测试失败后卡片刷新）。
+// modelcenter.mjs — 模型中心面板冒烟：绑定页（选供应商未选模型不提交、目录体检告警、
+// 宿主拒保存时显示原因）、引擎页（MiMo 有 Key 入口、空输入不可存 Key、存 Key 失败不清
+// 输入框、测试失败后卡片刷新）。
 const ROUTE = '/api/gaea-modelcenter'
 
 const BOARDS = [{ board: '造价', preset: 'cost' }, { board: '方案', preset: 'proposal' }, { board: '文学', preset: 'wenxue' }]
@@ -7,6 +8,9 @@ const PROVIDERS = [
   { id: 'glm', name: 'GLM (智谱)', models: [{ id: 'glm-5.3', label: 'GLM-5.3' }, { id: 'glm-5.4', label: 'GLM-5.4' }] },
   { id: 'deepseek', name: 'DeepSeek', models: [{ id: 'deepseek-v4-pro' }] },
 ]
+// 宿主 getBindings 回的目录体检（2026-12-14）：文学行钉的 glm-5.3 已不在目录里
+const ISSUES = [{ preset: 'wenxue', provider: 'glm', model: 'glm-5.3', kind: 'not-in-catalog', candidates: ['glm-5.4'] }]
+const REJECT_MESSAGE = '绑定未保存：预设 proposal 的 deepseek/deepseek-v4-pro 不在当前模型目录（现有：other）。请改选在位模型。'
 const engine = (id, type, label, extra = {}) => ({
   id, name: label, type, label, baseUrl: 'https://example.invalid/v1', enabled: true, defaultModel: '', models: [],
   status: { connected: true, latencyMs: 12, lastChecked: '2026-12-13T02:00:00.000Z', modelCount: 3, error: '' }, ...extra,
@@ -25,14 +29,18 @@ export default {
     if (route !== ROUTE) return
     const ep = body && body.endpoint
     state.bindings = state.bindings || { wenxue: { provider: 'glm', model: 'glm-5.3' } }
-    if (ep === 'getBindings') return { value: { bindings: state.bindings, defaultModel: { provider: 'deepseek', model: 'deepseek-v4-pro' }, boards: BOARDS } }
+    if (ep === 'getBindings') return { value: { bindings: state.bindings, defaultModel: { provider: 'deepseek', model: 'deepseek-v4-pro' }, boards: BOARDS, issues: ISSUES } }
     if (ep === 'getModels') return { value: { providers: PROVIDERS } }
     if (ep === 'listEngines') {
       return { value: { engines: [engine('mimo', 'mimo', 'MiMo 云端', { status: state.mimoStatus }), engine('herdsman', 'herdsman', 'Herdsman 本地', { isLocal: true })] } }
     }
     if (ep === 'listKeys') return { value: { keys: { mimo: !state.mimoKeyCleared, deepseek: true } } }
     if (ep === 'listCapabilities') return { value: { capabilities: { image: { engine: 'comfyui', model: 'krea2' } }, names: ['image', 'vision'] } }
-    if (ep === 'setBindings') { state.setBindings = body.payload.bindings; return { value: { ok: true } } }
+    if (ep === 'setBindings') {
+      // 宿主目录闸拒保存（判得了的无效绑定）：回 ok:false + 原因，绑定不动
+      if (state.failSetBindings) return { ok: false, error: { code: 'internal', message: REJECT_MESSAGE } }
+      state.setBindings = body.payload.bindings; return { value: { ok: true } }
+    }
     if (ep === 'setKey') { state.setKeyPayloads = [...(state.setKeyPayloads || []), body.payload]; if (state.failSetKey) return { ok: false, error: { code: 'internal', message: '宿主凭据服务不可用' } }; if (!body.payload.key) state.mimoKeyCleared = true; return { value: { ok: true } } }
     if (ep === 'testEngine') { state.mimoStatus = { connected: false, latencyMs: 0, lastChecked: '2026-12-13T02:05:00.000Z', error: 'HTTP 401 unauthorized' }; return { ok: false, error: { code: 'internal', message: 'HTTP 401' } } }
     if (ep === 'probeLocal') return { value: { local: [] } }
@@ -49,6 +57,13 @@ export default {
     t('绑定页：文学已绑 glm / glm-5.3', text().includes('glm-5.3'))
     t('概览：可用模型数', /\d+/.test(text()))
 
+    // 目录体检（2026-12-14）：钉了目录外模型的生效绑定要显式告警（之前静默——钉旧 id 的
+    // 新会话落到「请选择模型」，面板上看不出哪条坏了）；实时路由条给失效路径标 ⚠
+    t('目录体检：失效行告警「不在当前模型目录」并列出现有候选', text().includes('绑定无效：glm/glm-5.3 不在当前模型目录') && text().includes('现有：glm-5.4'), text().slice(0, 300))
+    t('目录体检：失效行有 role=alert', qa('[role=alert]').some((el) => (el.textContent || '').includes('绑定无效')), `${qa('[role=alert]').length} 个 alert`)
+    t('目录体检：实时路由条给失效路径标 ⚠', text().includes('⚠ glm / glm-5.3'), qa('.gmc-route-band-list')[0] && qa('.gmc-route-band-list')[0].textContent)
+    t('目录体检：在位的默认路由不标 ⚠', qa('.gmc-route-band-list')[0] && (qa('.gmc-route-band-list')[0].textContent.match(/⚠/g) || []).length === 1, qa('.gmc-route-band-list')[0] && qa('.gmc-route-band-list')[0].textContent)
+
     // 选了供应商没选模型：行内「应用」禁用 + 提示；别行「应用」不会把它当删除提交
     // 每行三个原生下拉：供应商 / 模型 / 推理档；行序 = boards 序（cost、proposal、wenxue）
     const rowSel = (row, k) => qa('select')[row * 3 + k]
@@ -61,15 +76,24 @@ export default {
     // 文学行有原绑定（glm/glm-5.3）：把它改成选了供应商未选模型——应用别行时它必须原样保留
     await setSelect(rowSel(2, 0), 'deepseek')
     t('文学行同样出现提示且应用禁用', text().includes('选了供应商后还需选模型') && applyBtns()[2].disabled === true)
+    t('目录体检：行有未保存草稿时暂不报（免得把草稿和生效值混着说）', !text().includes('绑定无效：'), text().slice(0, 300))
     // 方案行：选 deepseek + 模型后应用
     await setSelect(rowSel(1, 0), 'deepseek')
     await setSelect(rowSel(1, 1), 'deepseek-v4-pro')
+    // 宿主目录闸拒保存在前（重拉快照会重置草稿，所以放在成功应用之前）：面板如实
+    // 显示宿主给的原因，没有落成提交，草稿还在——再点一次才走成功路径
+    state.failSetBindings = true
+    await click(applyBtns()[1])
+    t('保存被宿主拒：显示宿主原因', text().includes('保存失败：') && text().includes('不在当前模型目录') && text().includes('请改选在位模型'), text().slice(0, 400))
+    t('保存被宿主拒：没有落成提交，方案行草稿还在', !state.setBindings && text().includes('deepseek-v4-pro'), JSON.stringify(state.setBindings))
+    state.failSetBindings = false
     await click(applyBtns()[1])
     t('别行应用：setBindings 提交了方案行', !!state.setBindings && state.setBindings.proposal && state.setBindings.proposal.model === 'deepseek-v4-pro', JSON.stringify(state.setBindings))
     t('别行应用：造价行（选了供应商未选模型）没有被当删除提交——这里它本无绑定，键不应凭空出现', !state.setBindings.cost)
     t('别行应用：文学行原绑定保留', state.setBindings.wenxue && state.setBindings.wenxue.model === 'glm-5.3')
     t('别行应用：文学行（选了供应商未选模型）没被改写也没被删——原绑定原样提交', state.setBindings.wenxue.provider === 'glm' && state.setBindings.wenxue.model === 'glm-5.3', JSON.stringify(state.setBindings.wenxue))
     t('回执提示有一行未提交', text().includes('1 行选了供应商未选模型，未提交（原绑定保留）'))
+    t('保存成功后失败提示被回执替换', !text().includes('保存失败：'), text().slice(0, 400))
 
     // 引擎页
     await click(nav('引擎管理'))

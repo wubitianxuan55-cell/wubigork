@@ -11,7 +11,7 @@ const CHAR = { id: 'c1', name: '林晚', kind: 'custom', gender: '女', age: '27
 
 export default {
   id: 'gaea-wenxue',
-  gate: { preset: 'wenxue', sessionId: 's-wx' },
+  gate: { preset: 'wenxue', sessionId: 's-wx' , gateId: 'wenxue-db-gate' },
   // MarkdownText 出成 <pre>：断言「阅读页不排 front-matter」要看得到交给它的正文
   stubs: (React) => ({ MarkdownText: MARKDOWN_STUB(React) }),
   respond(route, body, state, q) {

@@ -16,13 +16,17 @@
 //
 // 与 V4 的偏离（声明）：ComfyUI 原生链已迁（lib/comfyui.js：工作流族/LoRA/图生图/
 // WS 进度），进程托管在模型中心；文生视频/抠图/扩图/识图试用/导演 不入首增量
-//（能力消费方接线域，后续增量）。会话侧 image_gen 工具在 gaea-imagegen 插件
-//（挂在预设里），复用 lib/runtime.js 这同一条生成链——两边共用一个作业位。
+//（能力消费方接线域，后续增量）。会话侧 image_gen 工具原在 gaea-imagegen 插件
+//（挂预设里），2026-12-13 并入本包：lib/imagegen.js 复用 lib/runtime.js 这同一条
+// 生成链——两边共用一个作业位。双激活靠 config.face 区分：根级（bundle patch 行）
+// 走面板/图库面；预设插件清单行带 `config: { face: 'tool' }` 走会话工具面
+//（tools 是 agent 作用域服务，根级拿不到，反向亦然——两面的服务互不越界）。
 // 作业位单槽：同时只跑一单生成（并发生成被拒），图库条目带 params（复用参数）。
 import { readFile } from 'node:fs/promises'
 import { ensureGallery, jobView, runGeneration, bindingView } from './runtime.js'
 import { listImageEngines, resolveBinding } from './binding.js'
 import { listLoras } from './comfyui.js'
+import { registerImageGenTool } from './imagegen.js'
 
 export const name = 'gaea-dream'
 
@@ -137,9 +141,22 @@ async function serveAsset(request) {
   })
 }
 
-export const inject = ['loader']
+// inject 收空：本包现在双作用域激活（根级面板 + 预设会话工具面），根级专属服务
+//（loader/connection）与 agent 作用域服务（tools 等）都改为各自面内懒 inject——
+// 在对侧作用域恒 pending、零副作用，不会拖死任何一面的激活。
+export const inject = []
 
-export function apply(ctx) {
+export function apply(ctx, config) {
+  // 预设会话工具面：注册 image_gen（原 gaea-imagegen apply）。
+  if (config && config.face === 'tool') {
+    // 把注入作用域的 ctx 原样交给工具：除了 tools/agents/workingDirectory，生成链还要靠
+    // 它的 ctx.get('credentials') 取模型中心贴的引擎 Key。2026-12-13 并插件时这里包了一层
+    // 只有三个属性的裸对象，Key 永远取不到——要 Key 的云端引擎一律 401（本地引擎不要 Key，
+    // 当时的真机验证没暴露；2026-12-14 审计补的回归才抓到）。
+    ctx.inject(['tools', 'agents', 'workingDirectory'], (cctx) => registerImageGenTool(cctx))
+    return
+  }
+  // 根级面板/图库面（缺省）。
   ctx.effect(() => registerRpc(ctx), 'gaea-dream: gallery rpc')
   void ensureGallery().catch((e) => {
     console.warn('[gaea-dream] gallery init failed:', e?.message || e)

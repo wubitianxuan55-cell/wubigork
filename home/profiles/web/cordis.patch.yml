@@ -16,8 +16,8 @@
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
-    provider: deepseek-account
-    model: deepseek-flash
+    provider: zai-coding-cn
+    model: glm-5.3-flash
 # dsh-ops 挂起（2026-12-12 用户拍板）：0.5.7 未适配宿主 0.3.0，启用仅注入 ops_status、
 # ops_bash 等上游适配；上游发了适配版后摘掉 disabled 即恢复（包已装在本 profile）。
 # 注意：dshmarket 兼容性发现会往本文件尾部回写 disable 行，每次重启后扫一眼。
@@ -135,7 +135,8 @@
         name: '@deepseek-ai/dsh-skill-filesystem'
         config:
           customSkillDirs:
-            - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+            - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')),
+              'skills')
       - id: tool-skill
         name: '@deepseek-ai/dsh-tool-skill'
       - id: command-goal
@@ -653,8 +654,11 @@
             name: '@deepseek-ai/dsh-tool-present'
           # 会话侧生图（M6 插图）：image_gen 走绘梦引擎链，出图落书工作区 .gaea/uploads/
           #（文件名含「第N章」即自动配对为章节插图）。挂预设的插件清单——根级没有 tools 服务。
-          - id: gaea-imagegen
-            name: gaea-imagegen
+          # 2026-12-13 并插件：工具面并入 gaea-dream（face: tool），与根级面板同包双激活。
+          - id: gaea-dream
+            name: gaea-dream
+            config:
+              face: tool
           - id: mcp-wenxue
             name: '@deepseek-ai/dsh-mcp-client'
             config:
@@ -695,29 +699,11 @@
   config:
     default: standard
     selectedDefault: standard
-# 按预设绑模型（v0.3 宿主级）：监听 agent-preset/selected（composer 切预设）+
-# agent/created（开机/恢复），agent.model.select() 在步准备前钉绑定模型；
-# 只动空白会话，用户手选永胜。造价/方案/文学预设进来时在 bindings 表加行。
-- id: preset-model
-  name: 'preset-model'
-  config:
-    bindings:
-      gaea-test:
-        provider: deepseek-account
-        model: deepseek-chat
-        reasoningEffort: high
-      cost:
-        provider: deepseek-account
-        model: deepseek-chat
-        reasoningEffort: high
-      proposal:
-        provider: deepseek-account
-        model: deepseek-chat
-        reasoningEffort: high
-      wenxue:
-        provider: deepseek-account
-        model: deepseek-chat
-        reasoningEffort: high
+# 按预设绑模型（v0.3 宿主级，2026-12-13 并插件后随 gaea-modelcenter 包走）：
+# 监听 agent-preset/selected（composer 切预设）+ agent/created（开机/恢复），
+# agent.model.select() 在步准备前钉绑定模型；只动空白会话，用户手选永胜。
+# bindings 配置在 plugins/gaea-modelcenter/cordis.patch.yml 的条目行（面板
+# 「板块绑定」页读写同一条目，home 层覆盖块也写该 id）。
 - id: ui-theme
   name: "@deepseek-ai/dsh-client-ui-theme"
   config:
@@ -803,3 +789,8 @@
 
 # ── Managed MCP servers (dsh-skill-mcp-manager, disabled shadow entries) ──
 # ── End managed MCP servers (dsh-skill-mcp-manager) ──
+# 2026-12-14：这里曾多出一行 `- id: dsh-ops / disabled: false`（后行覆盖前面的挂起行），
+# dsh-ops 0.5.7 未适配宿主 0.3.0，一启用每个新会话都创建失败（Publication lifecycle
+# cleanup failed）。已移除；要恢复 dsh-ops 先确认上游出了适配版，别在插件页直接打开。
+- id: genui
+  disabled: false

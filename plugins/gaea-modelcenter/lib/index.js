@@ -4,12 +4,13 @@
 // POST {endpoint, payload}（dsh-skill-mcp-center / dsh-sider-task-reviewer
 // 同款）。三域：
 //
-// ① 板块绑定：preset-model 生效 bindings 读写。写= ctx.loader.update 热生效
+// ① 板块绑定：按预设绑模型（preset-model 并入后就是本包条目的 config.bindings）。写= ctx.loader.update 热生效
 //    （config 整对象替换——cordis-plugin-include applyEntryPatches 的
 //    target[key]=value 语义）+ home 层 $DSH_HOME/cordis.patch.yml 顶格覆盖块
 //    持久化（重启仍生效；该层在所有 bundle/profile 层之后应用）。模型候选=
 //    ctx.llm.listProviders()/listModels()/resolveModelInfo()——与原生「模型」
-//    设置页同源（系统规划 §3.11）。
+//    设置页同源（系统规划 §3.11）。绑定目录体检（lib 下 bindingIssues）：
+//    getBindings 回 issues、setBindings 拒判得了的无效绑定。
 // ② 引擎注册表：十类引擎（V4 modelengine 预置子集，lib/engines.js），存储
 //    $DSH_HOME/storages/gaea-modelcenter/engines.json；Key 走 ctx.credentials
 //    （lib/keys.js），面板只回 configured 布尔。
@@ -18,12 +19,15 @@
 //
 // 与 V4 的偏离（声明）：健康巡检不自动跑（周期真实请求耗云端配额），面板
 // 测试按钮按需探；本地引擎进程托管不做（只探活）；统计/测评/成本归因不迁。
+// 2026-12-13 并插件：preset-model（按预设绑模型）并入本包（lib/preset-bind.js，
+// bindings 在本包 bundle patch 行的 config）。
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
 
 import { createEngineStore, testEngine, probeLocal, nowStamp } from './engines.js'
 import { createCapabilityStore, CAPABILITY_NAMES } from './caps.js'
+import { bindPresets } from './preset-bind.js'
 import * as keys from './keys.js'
 import * as xai from './xai-oauth.js'
 import * as whirl from './whirl-proc.js'
@@ -84,7 +88,7 @@ function entryConfigOf(entry) {
 }
 
 function readBindings(ctx) {
-  const id = findEntryId(ctx, 'preset-model')
+  const id = findEntryId(ctx, 'gaea-modelcenter')
   if (!id) return {}
   for (const entry of ctx.loader.entries()) {
     if (entry.id === id) {
@@ -134,7 +138,7 @@ function yamlValue(v) {
 }
 
 function serializeBindingsBlock(bindings) {
-  const lines = ['- id: preset-model', '  # gaea-modelcenter 面板写入：按预设绑模型（config 整对象覆盖 profile 层）', '  config:', '    bindings:']
+  const lines = ['- id: gaea-modelcenter', '  # gaea-modelcenter 面板写入：按预设绑模型（config 整对象覆盖 bundle/profile 层）', '  config:', '    bindings:']
   const presets = Object.keys(bindings).sort()
   if (presets.length === 0) lines.push('      {}')
   for (const preset of presets) {
@@ -180,7 +184,7 @@ async function writeHomeOverride(bindings) {
   }
   const eol = text !== null && text.includes('\r\n') ? '\r\n' : '\n'
   const lines = text === null ? [] : text.split(/\r?\n/)
-  removeTopLevelBlock(lines, 'preset-model')
+  removeTopLevelBlock(lines, 'gaea-modelcenter')
   if (!emptyBindings) {
     const block = serializeBindingsBlock(bindings)
     while (lines.length > 0 && (lines[lines.length - 1] || '').trim() === '') lines.pop()
@@ -216,6 +220,55 @@ async function catalogGroups(ctx) {
   return groups.filter((g) => g && (g.models.length > 0 || g.error))
 }
 
+// bindingIssues 绑定目录体检（2026-12-14）：逐行问 llm.isModelInCatalog。只有
+// 「路由在册 + 目录读得出 + 目录里没有这个模型」判为 not-in-catalog（写链上可拒）；
+// 路由未注册 / 目录读不出 / 目录为空都判不了，只回告警不拦（本地引擎离线时常见）。
+// 由来：DeepSeek 账号目录把 deepseek-chat 换成 deepseek-v4-pro，钉旧 id 的绑定
+// select() 不报错、新会话却落到「请选择模型」——core 路由接受未列目录的模型 id，
+// 宿主不替我们拦。preset 为 DEFAULT_PRESET 的行查的是全局默认模型（agent-default-model）。
+const DEFAULT_PRESET = '(default)'
+
+async function bindingIssues(ctx, bindings, defaultModel) {
+  const llm = ctx.get('llm')
+  const rows = [
+    ...Object.entries(bindings || {}).map(([preset, row]) => ({ preset, row })),
+    ...(defaultModel && defaultModel.provider && defaultModel.model ? [{ preset: DEFAULT_PRESET, row: defaultModel }] : []),
+  ].filter(({ row }) => row && row.provider && row.model)
+  if (!llm || typeof llm.isModelInCatalog !== 'function' || rows.length === 0) return []
+  let registered = []
+  try {
+    registered = (llm.listProviders() || []).map((p) => (typeof p === 'string' ? p : p.id))
+  } catch {
+    return []
+  }
+  const issues = []
+  for (const { preset, row } of rows) {
+    const base = { preset, provider: row.provider, model: row.model }
+    if (!registered.includes(row.provider)) {
+      issues.push({ ...base, kind: 'provider-unregistered', candidates: [] })
+      continue
+    }
+    let inCatalog
+    try {
+      inCatalog = await llm.isModelInCatalog(row.provider, row.model)
+    } catch (e) {
+      issues.push({ ...base, kind: 'catalog-error', candidates: [], detail: String((e && e.message) || e) })
+      continue
+    }
+    if (inCatalog) continue
+    let candidates = []
+    try {
+      candidates = (await llm.listModels(row.provider)).map((m) => m.id).filter(Boolean)
+    } catch { /* 候选拿不到就空着，判定不受影响 */ }
+    issues.push({ ...base, kind: candidates.length ? 'not-in-catalog' : 'catalog-empty', candidates })
+  }
+  return issues
+}
+
+const issueText = (issue) =>
+  `预设 ${issue.preset} 的 ${issue.provider}/${issue.model} 不在当前模型目录`
+  + (issue.candidates.length ? `（现有：${issue.candidates.join(', ')}）` : '')
+
 // ── ②③ 引擎与能力端点 ───────────────────────────────────────────
 
 // engineCredential 引擎取 Key 的统一口：xAI 走订阅 OAuth（dsh-xai-oauth 插件
@@ -235,9 +288,17 @@ async function dispatch(ctx, body) {
 
   // -- 绑定 --
   if (endpoint === 'getBindings') {
+    const bindings = readBindings(ctx)
+    const defaultModel = readDefaultModel(ctx)
+    // 体检失败不拖垮读链：目录服务暂时不可用时 issues 为空，面板按无告警渲染。
+    let issues = []
+    try {
+      issues = await bindingIssues(ctx, bindings, defaultModel)
+    } catch { /* 同上 */ }
     return {
-      bindings: readBindings(ctx),
-      defaultModel: readDefaultModel(ctx),
+      bindings,
+      defaultModel,
+      issues,
       boards: [
         { board: '聊天', preset: 'chat' },
         { board: '编程', preset: 'standard' },
@@ -249,8 +310,11 @@ async function dispatch(ctx, body) {
   }
   if (endpoint === 'setBindings') {
     const bindings = validateBindings(payload.bindings)
-    const id = findEntryId(ctx, 'preset-model')
-    if (!id) throw new Error('preset-model 条目不在运行树中（插件未挂载？）')
+    const id = findEntryId(ctx, 'gaea-modelcenter')
+    if (!id) throw new Error('gaea-modelcenter 条目不在运行树中（插件未挂载？）')
+    // 目录闸：判得了的无效绑定当场拒——存进去的新会话会钉在发不出消息的模型上。
+    const dead = (await bindingIssues(ctx, bindings, null)).filter((issue) => issue.kind === 'not-in-catalog')
+    if (dead.length > 0) throw new Error(`绑定未保存：${dead.map(issueText).join('；')}。请改选在位模型。`)
     // 热生效：config 整对象替换触发 ordinary update（dispose→重挂载，
     // ctx.on 监听器由 cordis 自动回收重建）。
     await ctx.loader.update(id, { config: { bindings } })
@@ -450,11 +514,14 @@ function registerRpc(ctx) {
 
 export const inject = ['loader']
 
-export function apply(ctx) {
+export function apply(ctx, config) {
   ctx.effect(() => registerRpc(ctx), 'gaea-modelcenter: bindings rpc')
   void ensureStores(ctx).catch((e) => {
     console.warn('[gaea-modelcenter] store init failed:', e?.message || e)
   })
+  // 按预设绑模型（原 preset-model 插件，2026-12-13 并入）：config.bindings 在本包
+  // 的 bundle patch 行配置（lib/preset-bind.js）。
+  if (config && config.bindings) bindPresets(ctx, config)
 }
 
 // homedir 目前未用（存储根一律 DSH_HOME）；保留导入会引 lint 噪音——显式标注。

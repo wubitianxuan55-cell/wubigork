@@ -1,10 +1,20 @@
 // Validate the V5 profile patch layer parses and key entries are as expected.
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const require = createRequire('C:/AI/Gaea/node_modules/@deepseek-ai/dsh/lib/bin.js')
+// 被检树的根 = 脚本所在仓库根（干净树验证在 worktree 里跑时读 worktree 自己的文件——
+// 2026-12-14 前这里写死 C:/AI/Gaea，worktree 里跑等于验主树）；GAEA_ROOT 可改指别的树
+//（沙箱负向测试用）。yaml 的解析锚点固定走脚本所在仓库的 node_modules。
+const scriptRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+const root = (process.env.GAEA_ROOT || scriptRoot).replace(/\\/g, '/')
+const require = createRequire(join(scriptRoot, 'node_modules/@deepseek-ai/dsh/lib/bin.js'))
 const yaml = require('yaml')
-const doc = yaml.parse(fs.readFileSync('C:/AI/Gaea/home/profiles/web/cordis.patch.yml', 'utf8'))
+// 补丁里的 `!!js` 表达式：本校验只看结构不求值——登记成「取原文」的自定义标签，
+// 免得每次一屏 TAG_RESOLVE_FAILED 告警把 FAIL 行淹掉（2026-12-14 前的旧噪音）。
+const parseYaml = (text) => yaml.parse(text, { customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value) => String(value) }] })
+const doc = parseYaml(fs.readFileSync(join(root, 'home/profiles/web/cordis.patch.yml'), 'utf8'))
 console.log('patch entries:', doc.length)
 
 const ins = doc.find((e) => e.insert)
@@ -126,31 +136,62 @@ if (!JSON.stringify(wxSkills?.config?.customSkillDirs || []).includes('gaea-wenx
 }
 console.log('mcp-wenxue:', mcpWx.config.command, 'charlib:', mcpWx.config.env.GAEA_WENXUE_CHARLIB_DB)
 
-// preset-model 是宿主级条目（v0.3）：bindings 按预设 id 配绑定
-const pm = doc.find((e) => e.id === 'preset-model' && !e.insert)
-console.log('preset-model bindings:', JSON.stringify(pm?.config?.bindings))
-if (!pm?.config?.bindings?.['gaea-test'] || pm.config.bindings['gaea-test'].model !== 'deepseek-chat') {
-  console.error('FAIL: preset-model host entry missing or wrong')
+// 按预设绑模型（v0.3 宿主级；2026-12-13 并插件后 preset-model 并入 gaea-modelcenter，
+// bindings 在该包 cordis.patch.yml 的条目行 config 里——面板写链同指该 id）
+const mcPatch = parseYaml(fs.readFileSync(join(root, 'plugins/gaea-modelcenter/cordis.patch.yml'), 'utf8'))
+const mcRow = (mcPatch || []).find((e) => e.insert)?.insert?.find((r) => r.id === 'gaea-modelcenter')
+console.log('preset-model bindings (gaea-modelcenter row):', JSON.stringify(mcRow?.config?.bindings))
+// 四个业务/测试预设的缺省绑定都在行（2026-12-14 起钉 deepseek-v4-pro：DeepSeek 账号目录把
+// deepseek-chat 换成了它，旧 id 见下方 RETIRED_MODEL_IDS）
+for (const [key, why] of [['gaea-test', ''], ['cost', ''], ['proposal', ' (M3.2)'], ['wenxue', ' (M4.2)']]) {
+  const row = mcRow?.config?.bindings?.[key]
+  if (!row?.provider || !row?.model) {
+    console.error(`FAIL: gaea-modelcenter bindings.${key} missing${why} (preset-model merged)`)
+    process.exit(1)
+  }
+  if (row.model !== 'deepseek-v4-pro') {
+    console.error(`FAIL: gaea-modelcenter bindings.${key} must pin deepseek-v4-pro, got "${row.model}"`)
+    process.exit(1)
+  }
+}
+// 并插件后 profile 层不得再有 preset-model 条目（配置已搬家，留双份会静默回退旧插件）
+if (doc.find((e) => e.id === 'preset-model')) {
+  console.error('FAIL: stale preset-model row still in profile patch (merged into gaea-modelcenter 2026-12-13)')
   process.exit(1)
 }
-if (!pm?.config?.bindings?.cost || pm.config.bindings.cost.model !== 'deepseek-chat') {
-  console.error('FAIL: preset-model bindings.cost missing')
-  process.exit(1)
+// ── 已下线的模型 id 不得再被钉（2026-12-14 真机：deepseek-chat 自 12-13 15:55 后不在账号
+// 目录里，钉它的新会话显示「请选择模型」发不出消息；core 路由接受未列目录的 id，宿主不拦）。
+// 查三处：插件缺省绑定、profile 的 agent-default-model、home 层覆盖块（存在才查）。
+const RETIRED_MODEL_IDS = ['deepseek-chat']
+const retiredHits = []
+for (const [key, row] of Object.entries(mcRow?.config?.bindings || {})) {
+  if (RETIRED_MODEL_IDS.includes(row?.model)) retiredHits.push(`gaea-modelcenter 缺省绑定 ${key} -> ${row.model}`)
 }
-if (!pm?.config?.bindings?.proposal || pm.config.bindings.proposal.model !== 'deepseek-chat') {
-  console.error('FAIL: preset-model bindings.proposal missing (M3.2)')
-  process.exit(1)
+const defaultModelRow = doc.find((e) => e.id === 'agent-default-model' && !e.insert)
+console.log('agent-default-model:', defaultModelRow?.config?.provider, '/', defaultModelRow?.config?.model)
+if (RETIRED_MODEL_IDS.includes(defaultModelRow?.config?.model)) retiredHits.push(`agent-default-model -> ${defaultModelRow.config.model}`)
+const homePatchFile = join(root, 'home/cordis.patch.yml')
+if (fs.existsSync(homePatchFile)) {
+  const homeDoc = parseYaml(fs.readFileSync(homePatchFile, 'utf8')) || []
+  const homeMc = homeDoc.find((e) => e.id === 'gaea-modelcenter' && !e.insert)
+  console.log('home override bindings:', JSON.stringify(homeMc?.config?.bindings))
+  for (const [key, row] of Object.entries(homeMc?.config?.bindings || {})) {
+    if (RETIRED_MODEL_IDS.includes(row?.model)) retiredHits.push(`home 覆盖块绑定 ${key} -> ${row.model}`)
+  }
 }
-if (!pm?.config?.bindings?.wenxue || pm.config.bindings.wenxue.model !== 'deepseek-chat') {
-  console.error('FAIL: preset-model bindings.wenxue missing (M4.2)')
+if (retiredHits.length) {
+  console.error('FAIL: 绑定钉了已下线的模型 id（新会话会落到「请选择模型」）：\n  ' + retiredHits.join('\n  ')
+    + '\n  到模型中心「板块绑定」改指在位模型（DeepSeek 账号现有 deepseek-flash / deepseek-v4-pro）')
   process.exit(1)
 }
 
-// dsh-ops 必须处于有意禁用（挂起等上游）
+// dsh-ops 必须处于有意禁用（挂起等上游）。2026-12-14 真机：插件页回写的尾部行
+// `- id: dsh-ops / disabled: false` 盖掉了上面的挂起行，之后每个新会话都创建失败
+// （gateway/internal: failed to create session: AggregateError: Publication lifecycle cleanup failed）。
 const ops = doc.filter((e) => e.id === 'dsh-ops')
 console.log('dsh-ops entries:', ops.length, 'disabled:', ops.map((o) => !!o.disabled).join(','))
 if (ops.length !== 1 || !ops[0].disabled) {
-  console.error('FAIL: dsh-ops should be exactly one disabled (suspended) entry')
+  console.error('FAIL: dsh-ops should be exactly one disabled (suspended) entry —— 尾部多出的 `disabled: false` 行要删掉（后行覆盖前行）')
   process.exit(1)
 }
 // ── M6 产物 / 插图 ──
@@ -162,13 +203,16 @@ for (const [label, target] of [['cost', costPreset], ['proposal', propPreset], [
     process.exit(1)
   }
 }
-// 会话侧生图挂在文学预设的插件清单里（tools 是 agent 作用域服务，根级挂不上）
-if (wxPreset.config.plugins.find((p) => p.id === 'gaea-imagegen')?.name !== 'gaea-imagegen') {
-  console.error('FAIL: preset-wenxue must mount gaea-imagegen (image_gen)')
+// 会话侧生图挂在文学预设的插件清单里（tools 是 agent 作用域服务，根级挂不上）。
+// 2026-12-13 并插件：gaea-imagegen 并入 gaea-dream（face: tool 双激活），预设行改指
+// gaea-dream 且必须带 face: tool——不带就落回面板面，会话拿不到 image_gen。
+const imagegenRow = wxPreset.config.plugins.find((p) => p.id === 'gaea-dream' || p.id === 'gaea-imagegen')
+if (imagegenRow?.name !== 'gaea-dream' || imagegenRow?.config?.face !== 'tool') {
+  console.error('FAIL: preset-wenxue must mount gaea-dream with face:tool (image_gen)')
   process.exit(1)
 }
-if (ins.insert.some((p) => p.id === 'gaea-imagegen')) {
-  console.error('FAIL: gaea-imagegen must NOT be a root entry (挂预设清单)')
+if (ins.insert.some((p) => p.id === 'gaea-imagegen' || (p.id === 'gaea-dream' && p.config?.face === 'tool'))) {
+  console.error('FAIL: image_gen tool face must NOT be a root entry (挂预设清单)')
   process.exit(1)
 }
 // persona 的工具面随开通状态走：image_gen 已开通，不得再列进「未开通」
@@ -241,15 +285,40 @@ if (!stdPresetRow?.config?.plugins?.some((p) => p.id === 'delegation')) {
   process.exit(1)
 }
 // profile 四处接线：bundle 清单 + 两个依赖 + 版本豁免（engines.dsh >=0.2 <0.3 vs 宿主 0.3.0-alpha.1，peer API 已核对）
-const profilePkg = JSON.parse(fs.readFileSync('C:/AI/Gaea/home/profiles/web/package.json', 'utf8'))
+const profilePkg = JSON.parse(fs.readFileSync(join(root, 'home/profiles/web/package.json'), 'utf8'))
 if (!profilePkg.dsh?.profile?.bundles?.includes('dsh-nebula-memory') || !profilePkg.dependencies?.['dsh-nebula-memory'] || !profilePkg.dependencies?.['nebula-memory-mcp']) {
   console.error('FAIL: profile package.json must carry dsh-nebula-memory bundle + both memory deps')
   process.exit(1)
 }
-const compat = JSON.parse(fs.readFileSync('C:/AI/Gaea/home/profiles/web/compatibility.json', 'utf8'))
+const compat = JSON.parse(fs.readFileSync(join(root, 'home/profiles/web/compatibility.json'), 'utf8'))
 if (!(compat['dsh-nebula-memory@2.11.5'] || []).includes('0.3.0-alpha.1')) {
   console.error('FAIL: compatibility.json missing dsh-nebula-memory@2.11.5 exemption')
   process.exit(1)
+}
+// dsh-ops 不得有版本豁免：它的 engines.dsh 不含 0.3.0（npm 最新 0.5.7 = `>=0.2.2-rc.1 <0.2.3-0 ||
+// 0.2.3-alpha.2`）。没有豁免时宿主的兼容性预检会自己把它拒掉（行被强制 disabled，stderr 留
+// 「disabling profile plugin row」），插件页点了启用也生效不了；一旦豁免，任何一处
+// `disabled: false` 都会真把它加载起来——2026-12-14 新会话全挂就是这么来的。
+const opsExempt = Object.keys(compat).filter((k) => k === 'dsh-ops' || k.startsWith('dsh-ops@'))
+if (opsExempt.length) {
+  console.error('FAIL: compatibility.json must NOT exempt dsh-ops on this host (' + opsExempt.join(', ') + ') —— 摘掉豁免，宿主自会拦')
+  process.exit(1)
+}
+// 用宿主自己的兼容性判定对真实文件求值（2026-12-14）：无豁免时 dsh-ops 必须被判为
+// 「不豁免的不兼容」——这才是「插件页点了启用也生效不了」的依据。包未装（沙箱/精简树）
+// 时跳过；宿主判定模块缺失则如实失败，不静默放行。
+const opsManifestFile = join(root, 'home/profiles/web/node_modules/dsh-ops/package.json')
+if (fs.existsSync(opsManifestFile)) {
+  const { pathToFileURL } = await import('node:url')
+  const boot = await import(pathToFileURL(join(scriptRoot, 'node_modules/@deepseek-ai/dsh-app-boot/lib/index.js')).href)
+  const opsIssue = boot.evaluatePluginCompatibility(JSON.parse(fs.readFileSync(opsManifestFile, 'utf8')), compat)
+  if (!opsIssue || opsIssue.exempted) {
+    console.error(`FAIL: host compatibility gate does NOT deny dsh-ops (${opsIssue ? 'exempted' : 'reported compatible'}) —— 宿主版本变了？复核 dsh-ops 的 engines.dsh 与豁免表`)
+    process.exit(1)
+  }
+  console.log('dsh-ops denied by host preflight:', JSON.stringify(opsIssue.requirements))
+} else {
+  console.log('dsh-ops package not installed under this tree: host preflight check skipped')
 }
 
 console.log('patch check OK')

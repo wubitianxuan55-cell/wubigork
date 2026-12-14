@@ -1,13 +1,16 @@
-// gaea-imagegen — 会话侧 image_gen 工具（V4 image_gen 的 V5 形态）。
+// imagegen.js — 会话侧 image_gen 工具（V4 image_gen 的 V5 形态；原 gaea-imagegen
+// 插件，2026-12-13 并入 gaea-dream）。
 //
-// 生图链不在这里：复用绘梦宿主半边的运行时（plugins/gaea-dream/lib/runtime.js——
-// 引擎绑定、凭据、ComfyUI 原生链 / OpenAI 兼容链、单作业位都是同一份；面板正在
-// 出图时这一单同样被拒，反之亦然）。本插件只做三件事：解析会话工作区 → 把出图
-// 落进 <工作区>/.gaea/uploads/ → 回执（相对路径 + 实际像素）。
+// 生图链不在这里：复用绘梦宿主半边的运行时（./runtime.js——引擎绑定、凭据、
+// ComfyUI 原生链 / OpenAI 兼容链、单作业位都是同一份；面板正在出图时这一单同样
+// 被拒，反之亦然）。本模块只做三件事：解析会话工作区 → 把出图落进
+// <工作区>/.gaea/uploads/ → 回执（相对路径 + 实际像素）。
 //
-// 挂法：不挂根级（根级没有 tools 服务）。挂在预设的插件清单里——见
-// home/profiles/web/cordis.patch.yml 的 preset-wenxue：`- id: gaea-imagegen`。
-// 要给别的预设开生图（如方案配图），在那个预设的 plugins 里加同样一行即可。
+// 挂法：tools / agents / workingDirectory 是 agent 作用域服务，根级拿不到——由
+// lib/index.js 的 apply(ctx, config) 在 config.face === 'tool' 时经懒 inject 调
+// registerImageGenTool(ctx)。预设插件清单行带 `config: { face: 'tool' }`（见
+// home/profiles/web/cordis.patch.yml 的 preset-wenxue）；要给别的预设开生图
+//（如方案配图），在那个预设的 plugins 里加同样一行即可。
 //
 // 与 V4 的偏离（声明）：
 //   - 新增可选参数 name：给了就按它命名（含「第N章」段即被章节插图自动配对），
@@ -19,14 +22,8 @@
 import { mkdir, open, readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { defineTool, ToolArgsError, ToolContextUnavailableError, validateArgs } from '@deepseek-ai/dsh-tools'
-import { bindingView, runGeneration } from '../../gaea-dream/lib/runtime.js'
-import { sniffImageSize, sniffImageType } from '../../gaea-dream/lib/gallery.js'
-
-export const name = 'gaea-imagegen'
-
-// tools / agents / workingDirectory 是 agent 作用域服务：只有挂在预设的插件清单里
-// 才拿得到，所以本插件没有根级条目。
-export const inject = ['tools', 'agents', 'workingDirectory']
+import { bindingView, runGeneration } from './runtime.js'
+import { sniffImageSize, sniffImageType } from './gallery.js'
 
 const UPLOADS_DIR = ['.gaea', 'uploads']
 const MAX_REF_BYTES = 8 * 1024 * 1024
@@ -142,7 +139,7 @@ const toSlash = (p) => p.split(sep).join('/')
  * Register image_gen in the agent scope that mounts this plugin.
  * @param ctx - agent-scoped services: tools, agents, workingDirectory.
  */
-export function apply(ctx) {
+export function registerImageGenTool(ctx) {
   ctx.tools.register(defineTool({
     name: 'image_gen',
     description: 'Generate images (covers, scene illustrations, character art) with the image engine bound in '

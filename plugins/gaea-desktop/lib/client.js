@@ -462,7 +462,7 @@ function GaeaHomePanel() {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", { className: "gah-foot", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "GAEA / LOCAL FIRST" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u9009\u62E9\u4E00\u4E2A\u677F\u5757\uFF0C\u8FDB\u5165\u5B83\u7684\u65B0\u4EFB\u52A1\u9996\u9875" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "V5.0.2" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "V5.0.3" })
       ] })
     ] })
   ] });
@@ -909,9 +909,1353 @@ var BLOOM_FALLBACK_CSS = `
 }
 `;
 
+// plugins/gaea-desktop/client/bootvideo.client.js
+function bootVideoFactory(require2) {
+  var module2 = { exports: {} };
+  var exports = module2.exports;
+  var module2 = { exports: {} };
+  var exports = module2.exports;
+  const React = require2("react");
+  const SOURCE_KEY = "dsh-boot-video:source";
+  const SOURCE_VALUES = ["video", "off"];
+  const DEFAULT_SOURCE = "video";
+  const C550_LEGACY_KEY = "dsh-550c-boot:mode";
+  const C550_LEGACY_VALUE = "off";
+  const C550_SOURCE_LEGACY_VALUE = "550c";
+  const FIRST_FRAME_GLOBAL = "__dshBootVideoFirstFrame";
+  const VERSION_GLOBAL = "__dshBootVideoVersion";
+  const ASSET_KEY = "dsh-boot-video:asset";
+  const ALL_ASSETS = [
+    { id: "hdd", label: "HDD" },
+    { id: "yuedu", label: "\u6708\u8BFB\u4E16\u754C" }
+  ];
+  const ASSETS = (() => {
+    const provided = window.__dshBootVideoAssets;
+    if (!Array.isArray(provided) || provided.length === 0) return ALL_ASSETS;
+    const names = provided.filter((id) => typeof id === "string");
+    const filtered = ALL_ASSETS.filter((asset) => names.includes(asset.id));
+    return filtered.length === 0 ? ALL_ASSETS : filtered;
+  })();
+  const DEFAULT_ASSET = ASSETS[0].id;
+  const brokenAssets = /* @__PURE__ */ new Set();
+  const CLIENT_LOADED_AT = /* @__PURE__ */ new Date();
+  const LAST_BOOT_KEY = "dsh-boot-video:last-boot";
+  const IMPORT_ENABLED = true;
+  const USER_ASSET_ID_RE = /^u-[a-z0-9]{1,12}-[a-z0-9]{1,6}$/;
+  const ASSET_ROUTE_PREFIX = "/dsh-boot-video/asset/";
+  function assetRoute(id) {
+    return ASSET_ROUTE_PREFIX + id + ".mp4";
+  }
+  function readAsset() {
+    try {
+      const raw = window.localStorage.getItem(ASSET_KEY);
+      if (ASSETS.some((asset) => asset.id === raw)) return raw;
+      if (!IMPORT_ENABLED) return DEFAULT_ASSET;
+      return USER_ASSET_ID_RE.test(String(raw)) ? raw : DEFAULT_ASSET;
+    } catch (error) {
+      return DEFAULT_ASSET;
+    }
+  }
+  function writeAsset(id) {
+    try {
+      window.localStorage.setItem(ASSET_KEY, id);
+    } catch (error) {
+    }
+  }
+  function recordLastBoot(outcome, detail) {
+    try {
+      window.localStorage.setItem(
+        LAST_BOOT_KEY,
+        JSON.stringify({ outcome, detail: detail ?? "", asset: readAsset(), at: Date.now() })
+      );
+    } catch (error) {
+    }
+  }
+  function readLastBoot() {
+    try {
+      const raw = window.localStorage.getItem(LAST_BOOT_KEY);
+      if (raw === null) return null;
+      const parsed = JSON.parse(raw);
+      return parsed !== null && typeof parsed === "object" ? parsed : null;
+    } catch (error) {
+      return null;
+    }
+  }
+  function formatClock(date) {
+    const pad = (value) => String(value).padStart(2, "0");
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+  function describeLastBoot(record) {
+    if (record === null || typeof record.outcome !== "string") return null;
+    const minutes = Math.max(0, Math.round((Date.now() - Number(record.at ?? 0)) / 6e4));
+    const since = minutes < 1 ? "\u521A\u521A" : minutes < 60 ? `${minutes} \u5206\u949F\u524D` : `${Math.round(minutes / 60)} \u5C0F\u65F6\u524D`;
+    const where = `${since}${record.asset === void 0 ? "" : `\uFF0C\u7D20\u6750 ${record.asset}`}`;
+    if (record.outcome === "played") return `\u4E0A\u6B21\u5F00\u673A\uFF1A\u6B63\u5E38\u64AD\u5B8C\uFF08${where}\uFF09`;
+    if (record.outcome === "skipped") return `\u4E0A\u6B21\u5F00\u673A\uFF1A\u88AB\u4F60\u8DF3\u8FC7\u4E86\uFF08${where}\uFF09`;
+    if (record.outcome === "refused") return `\u4E0A\u6B21\u5F00\u673A\uFF1A\u64AD\u4E86\uFF0C\u4F46\u6D4F\u89C8\u5668\u62D2\u7EDD\u4E86\u58F0\u97F3\u3001\u81EA\u52A8\u9759\u97F3\uFF08${where}\uFF09`;
+    return `\u4E0A\u6B21\u5F00\u673A\uFF1A\u6253\u4E0D\u5F00\uFF08${where}\uFF09\u2014\u2014${record.detail === "" ? "\u7F16\u7801\u6216\u6587\u4EF6\u6709\u95EE\u9898" : record.detail}`;
+  }
+  function readC550Mode() {
+    try {
+      return window.localStorage.getItem("dsh-550c-boot:mode");
+    } catch (error) {
+      return null;
+    }
+  }
+  function writeC550Off() {
+    try {
+      window.localStorage.setItem("dsh-550c-boot:mode", "off");
+    } catch (error) {
+    }
+  }
+  const UPLOAD_PATH = "dsh-boot-video/import";
+  const LIST_PATH = "dsh-boot-video/imported.json";
+  const DELETE_PATH = "dsh-boot-video/import/delete";
+  const RENAME_PATH = "dsh-boot-video/import/rename";
+  const FROM_PATH = "dsh-boot-video/import/from-path";
+  const FFMPEG_SETUP_PATH = "dsh-boot-video/ffmpeg/setup";
+  const CONVERT_PATH = "dsh-boot-video/import/convert";
+  const CONVERT_STATUS_PATH = "dsh-boot-video/import/convert-status";
+  const MAX_IMPORT_BYTES = 512 * 1024 * 1024;
+  const MAX_LABEL_CHARS = 40;
+  const IMPORTED_EVENT = "dsh-boot-video:imported";
+  const PROGRESS_EVENT = "dsh-boot-video:import-progress";
+  function emitImported() {
+    try {
+      window.dispatchEvent(new Event(IMPORTED_EVENT));
+    } catch (error) {
+    }
+  }
+  function emitProgress(detail) {
+    try {
+      window.dispatchEvent(new CustomEvent(PROGRESS_EVENT, { detail }));
+    } catch (error) {
+    }
+  }
+  async function fetchImported() {
+    try {
+      const response = await fetch(LIST_PATH, { headers: { accept: "application/json" } });
+      if (!response.ok) return [];
+      const payload = await response.json();
+      return Array.isArray(payload.imported) ? payload.imported : [];
+    } catch (error) {
+      return [];
+    }
+  }
+  function desktopPaths() {
+    const bridge = window.__DSH_HOST_PATHS__;
+    return bridge !== void 0 && bridge !== null && typeof bridge.pathFor === "function" ? bridge : null;
+  }
+  function fileToken(size, mtimeMs) {
+    return `${size.toString(36)}-${Math.round(mtimeMs).toString(36)}`;
+  }
+  async function importFile(file) {
+    const size = Number.isFinite(file.size) ? file.size : 0;
+    const name = typeof file.name === "string" ? file.name : "";
+    if (!name.toLowerCase().endsWith(".mp4")) {
+      throw new Error(`\u53EA\u6536 mp4 \u6587\u4EF6\uFF08\u5F53\u524D\u9009\u7684\u662F\u300C${name === "" ? "\u6CA1\u540D\u5B57\u7684\u6587\u4EF6" : name}\u300D\uFF09\u3002\u7528\u526A\u6620\u5BFC\u51FA\u65F6\u9009 mp4 + H.264 \u518D\u5BFC\u5165`);
+    }
+    if (size <= 0) throw new Error("\u8FD9\u4E2A\u6587\u4EF6\u662F\u7A7A\u7684\uFF0C\u8BFB\u4E0D\u5230\u5185\u5BB9");
+    if (size > MAX_IMPORT_BYTES) {
+      throw new Error(`\u6587\u4EF6\u6709 ${formatBytes(size)}\uFF0C\u8D85\u8FC7 ${formatBytes(MAX_IMPORT_BYTES)} \u7684\u4E0A\u9650`);
+    }
+    emitProgress({ phase: "reading", loaded: 0, total: size, ratio: 0 });
+    const bridge = desktopPaths();
+    if (bridge !== null) {
+      let path = "";
+      try {
+        path = String(bridge.pathFor(file) ?? "");
+      } catch (error) {
+        path = "";
+      }
+      if (path !== "") {
+        emitProgress({ phase: "copying", loaded: size, total: size, ratio: 1 });
+        const copied = await copyByPath(path, file, size);
+        if (copied.status === "ok") return copied.asset;
+        if (copied.status === "convertible") {
+          const error = new Error(copied.info.reason);
+          error.convertible = copied.info;
+          throw error;
+        }
+      }
+    }
+    return await uploadFile(file, size);
+  }
+  async function copyByPath(path, file, size) {
+    let response = null;
+    let payload = null;
+    try {
+      response = await fetch(FROM_PATH, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          path,
+          name: file.name,
+          size,
+          token: fileToken(size, file.lastModified)
+        })
+      });
+      payload = await response.json().catch(() => null);
+    } catch (error) {
+      return { status: "retry" };
+    }
+    if (response.ok && payload !== null && payload.asset !== void 0) {
+      return { status: "ok", asset: payload.asset };
+    }
+    if (payload !== null && payload.salvageable === true && typeof payload.id === "string") {
+      return {
+        status: "convertible",
+        info: {
+          id: payload.id,
+          label: file.name,
+          reason: typeof payload.message === "string" ? payload.message : String(payload.error ?? "")
+        }
+      };
+    }
+    return { status: "retry" };
+  }
+  function uploadFile(file, size) {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open("POST", UPLOAD_PATH);
+      request.setRequestHeader("content-type", file.type === "" ? "application/octet-stream" : file.type);
+      request.setRequestHeader("x-dshbv-name", encodeURIComponent(file.name.slice(0, 120)));
+      request.setRequestHeader("x-dshbv-size", String(size));
+      request.upload.addEventListener("progress", (event) => {
+        emitProgress({
+          phase: "uploading",
+          loaded: event.loaded,
+          total: event.lengthComputable ? event.total : size,
+          ratio: event.lengthComputable && event.total > 0 ? event.loaded / event.total : 0
+        });
+      });
+      request.addEventListener("load", () => {
+        let payload = null;
+        try {
+          payload = JSON.parse(request.responseText);
+        } catch (error) {
+          payload = null;
+        }
+        if (request.status === 200 && payload !== null && payload.asset !== void 0) {
+          emitProgress({ phase: "done", loaded: size, total: size, ratio: 1 });
+          resolve(payload.asset);
+          return;
+        }
+        reject(uploadFailure(request.status, payload, describeUploadFailure(request.status, payload), file.name));
+      });
+      request.addEventListener("error", () => reject(new Error("\u4E0A\u4F20\u4E2D\u65AD\u4E86\uFF0C\u68C0\u67E5\u4E00\u4E0B\u8FDE\u63A5\u518D\u8BD5")));
+      request.addEventListener("abort", () => reject(new Error("\u4E0A\u4F20\u88AB\u53D6\u6D88\u4E86")));
+      request.send(file);
+    });
+  }
+  function describeUploadFailure(status, payload) {
+    const code = payload !== null && typeof payload.error === "string" ? payload.error : "";
+    if (status === 413 || code === "too-large") return "\u8FD9\u4E2A\u6587\u4EF6\u8D85\u8FC7\u4E86 512 MB \u7684\u4E0A\u9650";
+    if (code === "mkdir-failed") return "\u63D2\u4EF6\u76EE\u5F55\u5199\u4E0D\u8FDB\u53BB\uFF08\u68C0\u67E5\u4E00\u4E0B\u63D2\u4EF6\u6587\u4EF6\u5939\u7684\u6743\u9650\uFF09";
+    if (code === "upload-failed") return "\u5BBF\u4E3B\u5199\u6587\u4EF6\u65F6\u51FA\u9519\u4E86";
+    if (status === 404 || status === 405) return "\u5BBF\u4E3B\u7684\u5BFC\u5165\u63A5\u53E3\u6CA1\u5C31\u7EEA\uFF08\u63D2\u4EF6\u66F4\u65B0\u540E\u8981\u91CD\u542F\u4E00\u6B21 DSH\uFF09";
+    return `\u5BFC\u5165\u5931\u8D25\uFF08HTTP ${status || "\u2014"}\uFF09`;
+  }
+  function uploadFailure(status, payload, fallback, context) {
+    const human = payload !== null && typeof payload.error === "string" && !/^[a-z-]+$/.test(payload.error) ? payload.error : payload !== null && typeof payload.message === "string" && payload.message !== "" ? payload.message : fallback;
+    const error = new Error(human);
+    if (payload !== null && payload.salvageable === true && typeof payload.id === "string") {
+      error.convertible = {
+        id: payload.id,
+        label: typeof payload.label === "string" && payload.label !== "" ? payload.label : context,
+        reason: typeof payload.message === "string" ? payload.message : human
+      };
+    }
+    return error;
+  }
+  async function deleteImported(id) {
+    const response = await fetch(DELETE_PATH, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id })
+    });
+    if (!response.ok) throw new Error(`\u5220\u9664\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+    const payload = await response.json();
+    return Array.isArray(payload.imported) ? payload.imported : [];
+  }
+  async function renameImported(id, label) {
+    const response = await fetch(RENAME_PATH, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, label })
+    });
+    if (!response.ok) throw new Error(`\u6539\u540D\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+    const payload = await response.json();
+    return Array.isArray(payload.imported) ? payload.imported : [];
+  }
+  async function setupFfmpeg() {
+    let response = null;
+    try {
+      response = await fetch(FFMPEG_SETUP_PATH, { method: "POST" });
+    } catch (error) {
+      throw new Error("\u8FDE\u4E0D\u4E0A\u5BBF\u4E3B\uFF0C\u8F6C\u7801\u9700\u8981\u5BBF\u4E3B\u90A3\u4E00\u534A\u5728\u8DD1");
+    }
+    const payload = await response.json().catch(() => null);
+    if (response.ok !== true || payload === null || payload.ok !== true) {
+      throw new Error(payload !== null && typeof payload.error === "string" && payload.error || `\u51C6\u5907 ffmpeg \u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+    }
+    return payload;
+  }
+  function watchConvertProgress(onChange) {
+    let alive = true;
+    let timer = null;
+    const tick = async () => {
+      if (!alive) return;
+      try {
+        const response = await fetch(CONVERT_STATUS_PATH, { headers: { accept: "application/json" } });
+        if (response.ok) {
+          const payload = await response.json();
+          if (payload.fetching !== null && payload.fetching !== void 0) onChange(payload.fetching);
+          else onChange(payload.converting ?? null);
+        }
+      } catch (error) {
+      }
+      if (alive) timer = window.setTimeout(tick, 1e3);
+    };
+    timer = window.setTimeout(tick, 300);
+    return () => {
+      alive = false;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }
+  async function convertImported(id, label, onPhase) {
+    const status = await fetch(CONVERT_STATUS_PATH, { headers: { accept: "application/json" } }).then((response2) => response2.ok ? response2.json() : null).catch(() => null);
+    if (status === null || status.ffmpegReady !== true) {
+      onPhase("\u6B63\u5728\u4E0B\u8F7D ffmpeg\uFF08\u7EA6 28MB\uFF0C\u8D70\u56FD\u5185\u955C\u50CF\uFF0C\u7B2C\u4E00\u6B21\u88C5\u624D\u9700\u8981\uFF09\u2026");
+      await setupFfmpeg();
+    }
+    onPhase("\u6B63\u5728\u8F6C\u7801\u2026");
+    const response = await fetch(CONVERT_PATH, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, label })
+    });
+    const payload = await response.json().catch(() => null);
+    if (response.ok !== true || payload === null || payload.ok !== true) {
+      throw new Error(payload !== null && typeof payload.error === "string" && payload.error || `\u8F6C\u7801\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
+    }
+    return payload.asset;
+  }
+  async function dropPending(id) {
+    try {
+      await fetch(DELETE_PATH, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id })
+      });
+    } catch (error) {
+    }
+  }
+  function formatBytes(bytes) {
+    const value = Number(bytes);
+    if (!Number.isFinite(value) || value <= 0) return "0 B";
+    const units = ["B", "KB", "MB", "GB"];
+    let index = 0;
+    let size = value;
+    while (size >= 1024 && index < units.length - 1) {
+      size /= 1024;
+      index += 1;
+    }
+    return `${index === 0 ? String(Math.round(size)) : size.toFixed(size >= 10 ? 1 : 2)} ${units[index]}`;
+  }
+  function shortLabel(label, max) {
+    const text = typeof label === "string" && label !== "" ? label : "\u5BFC\u5165\u7684\u89C6\u9891";
+    return text.length <= max ? text : `${text.slice(0, max - 1)}\u2026`;
+  }
+  const START_DELAY_KEY = "dsh-boot-video:start-delay";
+  const DEFAULT_START_DELAY_MS = 600;
+  const FADE_MS = 480;
+  const READY_EARLY_MS = 2e3;
+  function readStartDelay() {
+    try {
+      const raw = window.localStorage.getItem(START_DELAY_KEY);
+      if (raw === null) return DEFAULT_START_DELAY_MS;
+      const value = Number(raw);
+      return Number.isFinite(value) && value >= 0 ? Math.min(value, 1e4) : DEFAULT_START_DELAY_MS;
+    } catch (error) {
+      return DEFAULT_START_DELAY_MS;
+    }
+  }
+  const FALLBACK_MAX_MS = Number(window.__dshBootVideoWatchdogMs) > 0 ? Number(window.__dshBootVideoWatchdogMs) : 6e4;
+  const BROKEN_CARD_MS = 6e3;
+  const METADATA_TIMEOUT_MS = 12e3;
+  const SETTINGS_STYLE_ID = "dsh-boot-video-settings-style";
+  let liveOverlay = null;
+  let settingsStyleReady = false;
+  function readSource() {
+    try {
+      const raw = window.localStorage.getItem(SOURCE_KEY);
+      return SOURCE_VALUES.indexOf(raw) >= 0 ? raw : DEFAULT_SOURCE;
+    } catch (error) {
+      return DEFAULT_SOURCE;
+    }
+  }
+  function writeSource(value) {
+    try {
+      window.localStorage.setItem(SOURCE_KEY, value);
+    } catch (error) {
+    }
+  }
+  function applySource(value) {
+    writeSource(SOURCE_VALUES.indexOf(value) >= 0 ? value : DEFAULT_SOURCE);
+  }
+  function releaseLegacyC550() {
+    try {
+      const storage = window.localStorage;
+      if (storage.getItem(C550_LEGACY_KEY) === C550_LEGACY_VALUE) storage.removeItem(C550_LEGACY_KEY);
+      if (storage.getItem(SOURCE_KEY) === C550_SOURCE_LEGACY_VALUE) storage.setItem(SOURCE_KEY, "off");
+    } catch (error) {
+    }
+  }
+  function dropBrokenAsset(brokenId) {
+    if (typeof brokenId === "string" && brokenId !== "") brokenAssets.add(brokenId);
+    let current = null;
+    try {
+      current = window.localStorage.getItem(ASSET_KEY);
+    } catch (error) {
+      return false;
+    }
+    const next = firstUsableAsset();
+    if (current === next) return false;
+    writeAsset(next);
+    return true;
+  }
+  const builtinLabels = ASSETS.map((asset) => asset.label).join(" / ");
+  const builtinCountText = ASSETS.length === 1 ? `\u4E00\u6BB5\uFF08${builtinLabels}\uFF09` : `\u4E24\u6BB5\uFF08${builtinLabels}\uFF09`;
+  function firstUsableAsset() {
+    const usable = ASSETS.find((asset) => !brokenAssets.has(asset.id));
+    return usable === void 0 ? DEFAULT_ASSET : usable.id;
+  }
+  const HOST_CSS = `
+			:host{position:fixed;inset:0;display:block;z-index:2147483100;background:#000;transition:opacity ${FADE_MS}ms cubic-bezier(.4,0,.2,1)}
+			:host(.dshbv-out){opacity:0;pointer-events:none}
+			video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block}
+			.dshbv-hint{position:absolute;right:22px;bottom:20px;z-index:3;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.22);color:rgba(255,255,255,.85);font:500 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.02em;pointer-events:none;transition:opacity 300ms ease}
+			:host(.dshbv-out) .dshbv-hint{opacity:0}
+			.dshbv-sound{position:absolute;left:22px;bottom:20px;z-index:4;padding:8px 16px;border-radius:999px;background:rgba(0,0,0,.58);border:1px solid rgba(255,255,255,.3);color:#fff;font:500 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer;transition:background 160ms ease,border-color 160ms ease}
+			.dshbv-sound:hover{background:rgba(0,0,0,.78);border-color:rgba(255,255,255,.55)}
+			.dshbv-sound[hidden]{display:none}
+			.dshbv-break{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:#000;padding:24px}
+			.dshbv-break-card{max-width:520px;display:flex;flex-direction:column;gap:10px;padding:22px 24px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);font:400 13px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;color:rgba(255,255,255,.88)}
+			.dshbv-break-title{font-size:15px;font-weight:600;color:#fff}
+			.dshbv-break-btn{align-self:flex-start;margin-top:4px;appearance:none;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font:500 13px/1.5 inherit;padding:8px 18px;border-radius:999px;cursor:pointer}
+			.dshbv-break-btn:hover{background:rgba(255,255,255,.14)}
+			`;
+  function endFirstFrame() {
+    const handle = window[FIRST_FRAME_GLOBAL];
+    if (handle === void 0 || handle === null) return;
+    try {
+      delete window[FIRST_FRAME_GLOBAL];
+      handle.end();
+    } catch (error) {
+      console.error("[dsh-boot-video] first frame refused to end", error);
+    }
+  }
+  function mountOverlay(force, startDelay) {
+    if (liveOverlay !== null) return liveOverlay;
+    if (!force && readSource() !== "video") return null;
+    if (document.body === null) {
+      document.addEventListener("DOMContentLoaded", () => mountOverlay(force), { once: true });
+      return null;
+    }
+    const host = document.createElement("div");
+    host.className = "dshbv-host";
+    host.dataset.dshbvBoot = "";
+    host.setAttribute("aria-hidden", "true");
+    document.body.appendChild(host);
+    const shadow = host.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.textContent = HOST_CSS;
+    shadow.appendChild(style);
+    const video = document.createElement("video");
+    video.src = assetRoute(readAsset());
+    video.autoplay = true;
+    video.muted = false;
+    video.playsInline = true;
+    video.setAttribute("playsinline", "");
+    video.setAttribute("preload", "auto");
+    shadow.appendChild(video);
+    const hint = document.createElement("div");
+    hint.className = "dshbv-hint";
+    hint.textContent = "\u70B9\u51FB\u753B\u9762\u8DF3\u8FC7";
+    shadow.appendChild(hint);
+    const sound = document.createElement("button");
+    sound.type = "button";
+    sound.className = "dshbv-sound";
+    sound.textContent = "\u{1F50A} \u6253\u5F00\u58F0\u97F3";
+    sound.hidden = true;
+    shadow.appendChild(sound);
+    const record = {
+      host,
+      video,
+      /** 这次播的是哪段素材（出错时用它把那段标成"不可用"）。 */
+      asset: readAsset(),
+      finished: false,
+      fadeTimer: null,
+      cardTimer: null,
+      watchdog: null,
+      dispose: null
+    };
+    const skip = () => {
+      finish();
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") skip();
+    };
+    const dispose = () => {
+      if (record.fadeTimer !== null) window.clearTimeout(record.fadeTimer);
+      if (record.cardTimer !== null) window.clearTimeout(record.cardTimer);
+      if (record.watchdog !== null) window.clearTimeout(record.watchdog);
+      host.removeEventListener("click", skip);
+      window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("visibilitychange", onVisibility);
+      sound.removeEventListener("click", onSound);
+      try {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      } catch (error) {
+      }
+      host.remove();
+      if (liveOverlay === record) liveOverlay = null;
+    };
+    const finish = (reason) => {
+      if (record.finished) return;
+      record.finished = true;
+      if (record.watchdog !== null) {
+        window.clearTimeout(record.watchdog);
+        record.watchdog = null;
+      }
+      recordLastBoot(reason === "ended" ? "played" : "skipped");
+      dismiss();
+    };
+    const dismiss = () => {
+      if (record.fadeTimer !== null) return;
+      if (record.cardTimer !== null) {
+        window.clearTimeout(record.cardTimer);
+        record.cardTimer = null;
+      }
+      host.classList.add("dshbv-out");
+      record.fadeTimer = window.setTimeout(dispose, FADE_MS + 40);
+    };
+    const onSound = (event) => {
+      event.stopPropagation();
+      video.muted = false;
+      sound.hidden = true;
+      const played = video.play();
+      if (played !== void 0 && typeof played.catch === "function") played.catch(() => {
+      });
+    };
+    let brokenShown = false;
+    const showPlaybackError = (message) => {
+      if (record.finished) return;
+      record.finished = true;
+      if (record.watchdog !== null) {
+        window.clearTimeout(record.watchdog);
+        record.watchdog = null;
+      }
+      if (brokenShown) return;
+      brokenShown = true;
+      recordLastBoot("failed", String(message).slice(0, 60));
+      if (hint.parentNode !== null && hint.parentNode !== void 0) hint.remove();
+      sound.remove();
+      const card = document.createElement("div");
+      card.className = "dshbv-break-card";
+      const title = document.createElement("div");
+      title.className = "dshbv-break-title";
+      title.textContent = "\u8FD9\u6BB5\u5F00\u673A\u89C6\u9891\u6253\u4E0D\u5F00";
+      const body = document.createElement("div");
+      body.textContent = message;
+      const skipButton = document.createElement("button");
+      skipButton.type = "button";
+      skipButton.className = "dshbv-break-btn";
+      skipButton.textContent = "\u5148\u8DF3\u8FC7\uFF08\u53BB\u8BBE\u7F6E\u91CC\u6362\u4E2A\u7D20\u6750\uFF09";
+      skipButton.addEventListener("click", (event) => {
+        event.stopPropagation();
+        dismiss();
+      });
+      card.appendChild(title);
+      card.appendChild(body);
+      card.appendChild(skipButton);
+      const layer = document.createElement("div");
+      layer.className = "dshbv-break";
+      layer.appendChild(card);
+      shadow.appendChild(layer);
+      record.cardTimer = window.setTimeout(dismiss, BROKEN_CARD_MS);
+    };
+    record.dispose = dispose;
+    record.finish = finish;
+    record.showPlaybackError = showPlaybackError;
+    const armWatchdog = (ms, label) => {
+      if (record.watchdog !== null) window.clearTimeout(record.watchdog);
+      record.watchdog = window.setTimeout(() => {
+        if (record.finished) return;
+        if (document.visibilityState !== "visible") {
+          armWatchdog(FALLBACK_MAX_MS, label);
+          return;
+        }
+        if (video.readyState === 0) {
+          console.error(`[dsh-boot-video] watchdog fired (${label}); no media at all`);
+          showPlaybackError(
+            "\u8FD9\u6BB5\u89C6\u9891\u6CA1\u80FD\u52A0\u8F7D\u8D77\u6765\uFF1A\u53EF\u80FD\u6587\u4EF6\u4E0D\u5728\u4E86\u3001\u6216\u8005\u6D4F\u89C8\u5668\u89E3\u4E0D\u4E86\u5B83\u7684\u7F16\u7801\uFF08HEVC / H.265 \u5C31\u4E0D\u884C\uFF09\u3002\u53BB\u300C\u8BBE\u7F6E \u2192 \u5F00\u673A\u52A8\u753B\u300D\u91CC\u6362\u4E00\u6BB5\u3002"
+          );
+          return;
+        }
+        console.error(`[dsh-boot-video] watchdog fired (${label}); dismissing the splash`);
+        finish("watchdog");
+      }, ms);
+    };
+    armWatchdog(Math.min(FALLBACK_MAX_MS, METADATA_TIMEOUT_MS), "no metadata");
+    video.addEventListener("ended", () => finish("ended"));
+    video.addEventListener("error", () => {
+      console.error("[dsh-boot-video] video failed to load", video.error);
+      const code = video.error === null || video.error === void 0 ? 0 : Number(video.error.code);
+      if (code === 4) {
+        if (dropBrokenAsset(record.asset)) {
+          console.error(`[dsh-boot-video] \u7D20\u6750 ${record.asset} \u52A0\u8F7D\u4E0D\u4E86\uFF0C\u5DF2\u6362\u6210 ${firstUsableAsset()}`);
+          finish("asset-missing");
+          replay();
+          return;
+        }
+        showPlaybackError(
+          "\u6D4F\u89C8\u5668\u89E3\u4E0D\u4E86\u5B83\u7684\u7F16\u7801\uFF08HEVC / H.265 \u8FD9\u7C7B\u5C31\u4E0D\u884C\uFF09\uFF0C\u6216\u8005\u6587\u4EF6\u4E0D\u5728\u3001\u5C01\u88C5\u4E0D\u53D7\u652F\u6301\u3002\u53BB\u300C\u8BBE\u7F6E \u2192 \u5F00\u673A\u52A8\u753B\u300D\u91CC\u6362\u4E00\u6BB5\u3002"
+        );
+        return;
+      }
+      finish("error");
+    });
+    video.addEventListener("loadedmetadata", () => {
+      const ms = Number.isFinite(video.duration) && video.duration > 0 ? video.duration * 1e3 + 5e3 : FALLBACK_MAX_MS;
+      armWatchdog(ms, "past the clip end");
+    });
+    host.addEventListener("click", skip);
+    sound.addEventListener("click", onSound);
+    window.addEventListener("keydown", onKey, true);
+    let playAttempts = 0;
+    const tryPlay = () => {
+      playAttempts += 1;
+      const played = video.play();
+      if (played === void 0 || typeof played.catch !== "function") return;
+      played.catch((error) => {
+        const name = error !== null && typeof error === "object" && "name" in error ? String(error.name) : String(error);
+        if (name === "AbortError" || record.finished) return;
+        console.error(`[dsh-boot-video] autoplay refused (${name}), attempt ${playAttempts}`, error);
+        if (!video.muted) {
+          video.muted = true;
+          sound.hidden = false;
+          recordLastBoot("refused");
+          window.setTimeout(() => {
+            if (!record.finished) tryPlay();
+          }, 200);
+          return;
+        }
+        if (playAttempts < 6) {
+          window.setTimeout(() => {
+            if (!record.finished) tryPlay();
+          }, 800);
+        }
+      });
+    };
+    const onVisibility = () => {
+      if (record.finished || document.visibilityState !== "visible") return;
+      if (video.readyState === 0) {
+        try {
+          video.load();
+        } catch (error) {
+        }
+      }
+      playAttempts = 0;
+      tryPlay();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const startPlayback = () => {
+      const delay = startDelay ?? 0;
+      if (delay <= 0) {
+        tryPlay();
+        return;
+      }
+      const startedAt = Date.now();
+      const begin = () => {
+        if (record.finished || record.started === true) return;
+        record.started = true;
+        tryPlay();
+      };
+      record.startTimer = window.setTimeout(begin, delay);
+      video.addEventListener("loadedmetadata", () => {
+        if (Date.now() - startedAt < READY_EARLY_MS) begin();
+      });
+      const earlyCheck = window.setInterval(() => {
+        if (record.finished || record.started === true) {
+          window.clearInterval(earlyCheck);
+          return;
+        }
+        if (video.readyState >= 3) {
+          window.clearInterval(earlyCheck);
+          begin();
+        }
+      }, 100);
+    };
+    startPlayback();
+    liveOverlay = record;
+    endFirstFrame();
+    return record;
+  }
+  function replay() {
+    if (liveOverlay !== null) {
+      liveOverlay.dispose();
+      liveOverlay = null;
+    }
+    return mountOverlay(true);
+  }
+  const SETTINGS_CSS = `
+			.dshbv-set{display:flex;flex-direction:column;gap:10px;max-width:760px;padding:2px 0 8px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.6}
+			.dshbv-set-head{display:flex;flex-direction:column;gap:4px}
+			.dshbv-set-title{font-size:16px;font-weight:600;line-height:1.4}
+			.dshbv-set-summary{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.6}
+			.dshbv-set-card{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--dsw-alias-border-l3);border-radius:10px;background:color-mix(in srgb,currentColor 3%,transparent)}
+			.dshbv-set-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+			.dshbv-set-row-stack{flex-direction:column;align-items:stretch;gap:8px}
+			.dshbv-set-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:2px}
+			.dshbv-set-label{color:var(--dsw-alias-label-primary);font-size:13px;font-weight:500}
+			.dshbv-set-hint{color:var(--dsw-alias-label-caption,#8a8a8a);font-size:12px;line-height:1.6;margin-top:2px}
+			.dshbv-set-off{margin-top:6px;color:var(--dsw-alias-label-tertiary,#9a9a9a);font-size:12px;line-height:1.6}
+			.dshbv-set-replay{margin-top:6px}
+			.dshbv-set-ctrl{display:flex;align-items:center;gap:8px;flex:none;flex-wrap:wrap}
+			.dshbv-set-ctrl-inner{flex:none;gap:8px;flex-wrap:nowrap;margin-left:2px}
+			.dshbv-set-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:9px;background:color-mix(in srgb,currentColor 7%,transparent);flex-wrap:wrap}
+			.dshbv-set-seg button{appearance:none;display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;line-height:1.5;padding:5px 11px;border-radius:7px;cursor:pointer;transition:background 140ms ease,color 140ms ease}
+			.dshbv-set-seg button:hover{background:var(--dsw-alias-interactive-bg-hover)}
+			.dshbv-set-seg button.on{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 20%,transparent);color:var(--dsw-alias-label-primary);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 45%,transparent)}
+			.dshbv-set-seg button.on::before{content:'\u2713';font-size:11px;font-weight:700;opacity:.9}
+			.dshbv-set-asset button{min-width:72px;max-width:180px;justify-content:center}
+			.dshbv-set-asset{max-width:100%}
+			/* \u7D20\u6750\u6309\u94AE\u91CC\u7684\u6587\u5B57\u7528 CSS \u622A\u65AD\uFF1A\u540D\u5B57\u518D\u957F\u4E5F\u4E0D\u4F1A\u628A\u53F3\u8FB9\u7684\u6309\u94AE\u6324\u51FA\u5BB9\u5668
+			   \uFF08\u7528\u6237 2026-10-09 \u7684\u622A\u56FE\u5C31\u662F\u300C\u64AD\u653E\u4E00\u904D\u300D\u88AB\u6324\u51FA\u9762\u677F\uFF09\u3002 */
+			.dshbv-set-seg-label{display:inline-block;max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+			.dshbv-set-asset button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+			.dshbv-set-chipwrap{display:inline-flex;align-items:center;gap:2px}
+			.dshbv-set-x{appearance:none;border:0;background:transparent;color:var(--dsw-alias-label-caption,#8a8a8a);cursor:pointer;font-size:13px;line-height:1;width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:background 140ms ease,color 140ms ease}
+			.dshbv-set-x:hover{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#e5484d) 16%,transparent);color:var(--dsw-alias-state-error-primary,#e5484d)}
+			.dshbv-set-feedback:empty{display:none}
+			.dshbv-set-convert{margin-top:8px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 40%,transparent);border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 10%,transparent);display:flex;flex-direction:column;gap:6px}
+			.dshbv-set-convert-title{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
+			.dshbv-set-btn{appearance:none;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:1.5;padding:5px 14px;border-radius:8px;cursor:pointer;transition:background 140ms ease,border-color 140ms ease}
+			.dshbv-set-btn:hover{background:var(--dsw-alias-interactive-bg-hover);border-color:var(--dsw-alias-border-l1)}
+			.dshbv-set-importbtn{display:inline-flex;align-items:center}
+			.dshbv-set-file{display:none}
+			.dshbv-set-imported{display:flex;flex-direction:column;gap:6px;margin-top:2px}
+			.dshbv-set-user{display:flex;flex-direction:column;gap:4px}
+			.dshbv-set-user-item{display:flex;align-items:center;gap:8px}
+			.dshbv-set-user-item>button:first-child{appearance:none;flex:1;min-width:0;display:flex;align-items:baseline;justify-content:space-between;gap:10px;background:transparent;border:1px solid var(--dsw-alias-border-l3);border-radius:8px;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;font-size:12px;line-height:1.5;padding:6px 10px;text-align:left;transition:background 140ms ease,border-color 140ms ease,color 140ms ease}
+			.dshbv-set-user-item>button:first-child:hover{background:var(--dsw-alias-interactive-bg-hover)}
+			.dshbv-set-user-item>button.on{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 55%,transparent);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 14%,transparent);color:var(--dsw-alias-label-primary)}
+			.dshbv-set-user-item>button.on .dshbv-set-user-name::before{content:'\u2713 ';font-weight:700}
+			.dshbv-set-user-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+			.dshbv-set-user-size{flex:none;color:var(--dsw-alias-label-caption,#8a8a8a);font-variant-numeric:tabular-nums}
+			.dshbv-set-input{flex:1;min-width:0;appearance:none;background:transparent;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.5;padding:6px 10px}
+			.dshbv-set-input:focus{outline:none;border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 55%,transparent)}
+			.dshbv-set-del{appearance:none;flex:none;border:1px solid var(--dsw-alias-border-l3);background:transparent;color:var(--dsw-alias-label-caption,#8a8a8a);cursor:pointer;font:inherit;font-size:12px;line-height:1.5;padding:5px 10px;border-radius:8px;transition:color 140ms ease,border-color 140ms ease}
+			.dshbv-set-del:hover{color:var(--dsw-alias-state-error-primary,#e5484d);border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary,#e5484d) 45%,transparent)}
+			.dshbv-set-progress{margin-top:6px;height:4px;border-radius:2px;background:color-mix(in srgb,currentColor 10%,transparent);overflow:hidden}
+			.dshbv-set-bar{height:100%;border-radius:2px;background:var(--dsw-alias-brand-primary,#4d6bfe);transition:width 160ms linear}
+			.dshbv-set-ok{margin-top:6px;color:var(--dsw-alias-state-success-primary,#22c55e);font-size:12px;line-height:1.6}
+			.dshbv-set-err{margin-top:6px;color:var(--dsw-alias-state-error-primary,#e5484d);font-size:12px;line-height:1.6}
+			.dshbv-set-foot{color:var(--dsw-alias-label-caption,#8a8a8a);font-size:12px;line-height:1.7}
+			.dshbv-set-diag{margin-top:6px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l3,rgba(127,127,127,.2));display:flex;flex-direction:column;gap:2px}
+			.dshbv-set-warn{color:var(--dsw-alias-state-warn-primary,#f59e0b)}
+			.dshbv-modal{position:fixed;inset:0;z-index:2147483200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:24px}
+			.dshbv-modal-card{width:100%;max-width:420px;display:flex;flex-direction:column;gap:10px;padding:18px 20px;border-radius:14px;background:var(--dsw-alias-bg-layer-2,#1c1c1e);border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));box-shadow:0 12px 32px rgba(0,0,0,.35);color:var(--dsw-alias-label-primary,#eee)}
+			.dshbv-modal-title{font-size:14px;font-weight:600}
+			.dshbv-modal-hint{color:var(--dsw-alias-label-caption,#8a8a8a);font-size:12px;line-height:1.6}
+			.dshbv-modal-input{width:100%;box-sizing:border-box;font-size:13px;padding:8px 10px}
+			.dshbv-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
+			.dshbv-btn-primary{border-color:transparent;background:var(--dsw-alias-brand-primary,#4d6bfe);color:#fff}
+			.dshbv-btn-primary:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 82%,#000)}
+			.dshbv-set-foot code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px}
+			.dshbv-set-foot b{font-weight:600;color:var(--dsw-alias-label-secondary)}
+			`;
+  function ensureSettingsStyle() {
+    if (settingsStyleReady) return;
+    settingsStyleReady = true;
+    if (document.getElementById(SETTINGS_STYLE_ID) !== null) return;
+    const style = document.createElement("style");
+    style.id = SETTINGS_STYLE_ID;
+    style.textContent = SETTINGS_CSS;
+    document.head.appendChild(style);
+  }
+  function segLabel(text) {
+    return React.createElement("span", { className: "dshbv-set-seg-label" }, text);
+  }
+  function rowText(title, hint) {
+    return React.createElement(
+      "div",
+      { className: "dshbv-set-text" },
+      React.createElement("div", { className: "dshbv-set-label" }, title),
+      hint === void 0 || hint === null ? null : React.createElement("div", { className: "dshbv-set-hint" }, hint)
+    );
+  }
+  function BootVideoSection() {
+    const [source, setSource] = React.useState(readSource);
+    const [asset, setAsset] = React.useState(readAsset);
+    const [imported, setImported] = React.useState([]);
+    const [job, setJob] = React.useState(null);
+    const [pending, setPending] = React.useState(null);
+    const [renaming, setRenaming] = React.useState(null);
+    const [draft, setDraft] = React.useState("");
+    const [c550, setC550] = React.useState(readC550Mode);
+    const fileInput = React.useRef(null);
+    const refreshImported = () => {
+      let alive = true;
+      fetchImported().then((items) => {
+        if (alive) setImported(items);
+      });
+      return () => {
+        alive = false;
+      };
+    };
+    React.useEffect(() => {
+      ensureSettingsStyle();
+      if (!IMPORT_ENABLED) return void 0;
+      const stop = refreshImported();
+      const onImported = () => {
+        refreshImported();
+      };
+      const onProgress = (event) => {
+        const detail = event !== void 0 && event !== null ? event.detail : null;
+        if (detail !== null && detail !== void 0) setJob({ phase: detail.phase, loaded: detail.loaded, total: detail.total, ratio: detail.ratio });
+      };
+      window.addEventListener(IMPORTED_EVENT, onImported);
+      window.addEventListener(PROGRESS_EVENT, onProgress);
+      return () => {
+        stop();
+        window.removeEventListener(IMPORTED_EVENT, onImported);
+        window.removeEventListener(PROGRESS_EVENT, onProgress);
+      };
+    }, []);
+    const chooseSource = (value) => {
+      setSource(value);
+      applySource(value);
+      if (value === "video") {
+        if (readC550Mode() !== "off") writeC550Off();
+        setC550(readC550Mode());
+        replay();
+        return;
+      }
+      if (liveOverlay !== null) liveOverlay.dispose();
+    };
+    const chooseAsset = (id) => {
+      setAsset(id);
+      writeAsset(id);
+      if (readSource() === "video") replay();
+    };
+    const startImport = async (file) => {
+      if (file === null || file === void 0) return;
+      setPending(null);
+      setJob({ phase: "reading", loaded: 0, total: file.size, ratio: 0 });
+      try {
+        const saved = await importFile(file);
+        await acceptImported(saved);
+      } catch (error) {
+        const info = error !== null && error !== void 0 ? error.convertible : void 0;
+        if (info !== null && info !== void 0) {
+          setPending({ id: info.id, label: info.label });
+          setJob({ phase: "refused", message: info.reason });
+        } else {
+          setJob({
+            phase: "error",
+            message: error !== null && error !== void 0 && error.message !== void 0 ? String(error.message) : String(error)
+          });
+        }
+      }
+    };
+    const acceptImported = async (saved) => {
+      emitImported();
+      setJob({ phase: "done", loaded: saved.bytes, total: saved.bytes, ratio: 1, label: saved.label });
+      chooseAsset(saved.id);
+      setRenaming(saved.id);
+      setDraft(shortLabel(saved.label, MAX_LABEL_CHARS));
+    };
+    const acceptConvert = async () => {
+      if (pending === null) return;
+      const target = pending;
+      setPending(null);
+      setJob({ phase: "converting", loaded: 0, total: 0, ratio: 0 });
+      const stop = watchConvertProgress((progress2) => {
+        if (progress2 === null) return;
+        setJob({
+          phase: progress2.phase === "fetching" ? "fetching" : "converting",
+          loaded: progress2.loaded ?? 0,
+          total: progress2.total ?? 0,
+          ratio: progress2.ratio ?? (progress2.total > 0 ? Math.min(1, (progress2.loaded ?? 0) / progress2.total) : 0)
+        });
+      });
+      try {
+        const saved = await convertImported(target.id, target.label, (text) => {
+          setJob({ phase: "converting", loaded: 0, total: 0, ratio: 0, note: text });
+        });
+        stop();
+        await acceptImported(saved);
+      } catch (error) {
+        stop();
+        await dropPending(target.id);
+        setJob({
+          phase: "error",
+          message: error !== null && error !== void 0 && error.message !== void 0 ? String(error.message) : String(error)
+        });
+      }
+    };
+    const declineConvert = async () => {
+      if (pending === null) return;
+      const target = pending;
+      setPending(null);
+      setJob({ phase: "deleted" });
+      await dropPending(target.id);
+    };
+    const onFileChosen = (event) => {
+      const input = event !== null && event !== void 0 ? event.target : null;
+      const file = input !== null && input !== void 0 && input.files !== null && input.files !== void 0 ? input.files[0] : null;
+      if (input !== null && input !== void 0) input.value = "";
+      if (file !== null && file !== void 0) startImport(file);
+    };
+    const openFileDialog = () => {
+      if (fileInput.current !== null && fileInput.current !== void 0) fileInput.current.click();
+    };
+    const removeImported = async (id) => {
+      try {
+        const rest = await deleteImported(id);
+        setImported(rest);
+        if (readAsset() === id) chooseAsset(DEFAULT_ASSET);
+        if (renaming === id) setRenaming(null);
+        setJob({ phase: "deleted" });
+      } catch (error) {
+        setJob({
+          phase: "error",
+          message: error !== null && error !== void 0 && error.message !== void 0 ? String(error.message) : String(error)
+        });
+      }
+    };
+    const startRename = (item) => {
+      setRenaming(item.id);
+      setDraft(shortLabel(item.label, MAX_LABEL_CHARS));
+    };
+    const cancelRename = () => {
+      setRenaming(null);
+    };
+    const commitRename = async () => {
+      if (renaming === null) return;
+      try {
+        const rest = await renameImported(renaming, draft.trim().slice(0, MAX_LABEL_CHARS));
+        setImported(rest);
+        setRenaming(null);
+        setJob({ phase: "renamed" });
+      } catch (error) {
+        setJob({
+          phase: "error",
+          message: error !== null && error !== void 0 && error.message !== void 0 ? String(error.message) : String(error)
+        });
+        setRenaming(null);
+      }
+    };
+    const version = typeof window[VERSION_GLOBAL] === "string" ? window[VERSION_GLOBAL] : null;
+    const playing = source === "video";
+    const sourceOptions = [
+      { value: "video", label: "\u6211\u7684\u89C6\u9891" },
+      { value: "off", label: "\u4E0D\u64AD\u653E" }
+    ];
+    const toggleRow = React.createElement(
+      "div",
+      { className: "dshbv-set-row", key: "toggle" },
+      rowText(
+        "\u542F\u52A8\u65F6\u64AD\u653E",
+        playing ? "\u542F\u52A8\u5BA2\u6237\u7AEF\u65F6\u5168\u5C4F\u64AD\u653E\uFF0C\u64AD\u5B8C\u6DE1\u51FA\u8FDB\u754C\u9762\uFF1B\u70B9\u753B\u9762\u6216\u6309 Esc \u8DF3\u8FC7\u3002" : "\u542F\u52A8\u65F6\u4E0D\u64AD\u653E\u52A8\u753B\uFF0C\u76F4\u63A5\u8FDB\u754C\u9762\u3002"
+      ),
+      React.createElement(
+        "div",
+        { className: "dshbv-set-ctrl" },
+        React.createElement(
+          "div",
+          { className: "dshbv-set-seg" },
+          sourceOptions.map(
+            (option) => React.createElement(
+              "button",
+              {
+                key: option.value,
+                type: "button",
+                className: source === option.value ? "on" : "",
+                "aria-pressed": source === option.value ? "true" : "false",
+                onClick: () => chooseSource(option.value)
+              },
+              segLabel(option.label)
+            )
+          )
+        )
+      )
+    );
+    const offNote = playing ? null : React.createElement(
+      "div",
+      { className: "dshbv-set-off", key: "offnote" },
+      React.createElement("code", null, `localStorage['${SOURCE_KEY}'] = 'off'`),
+      "\u3000\u2014\u2014 \u5927\u7248\u672C\u66F4\u65B0\u3001\u754C\u9762\u51FA\u95EE\u9898\u65F6\uFF0C\u5728\u6D4F\u89C8\u5668\u63A7\u5236\u53F0\u5220\u6389\u8FD9\u4E2A\u952E\u5373\u53EF\u6062\u590D\u64AD\u653E\u3002"
+    );
+    const importButton = React.createElement(
+      "label",
+      { className: "dshbv-set-btn dshbv-set-importbtn", key: "importbtn", title: "\u53EA\u6536 mp4\uFF08H.264\uFF09\uFF0C\u4E0A\u9650 512 MB" },
+      "\u2B06 \u5BFC\u5165\u89C6\u9891",
+      React.createElement("input", {
+        type: "file",
+        accept: ".mp4,video/mp4",
+        className: "dshbv-set-file",
+        ref: fileInput,
+        onChange: onFileChosen
+      })
+    );
+    const busy = job !== null && job !== void 0 && (job.phase === "reading" || job.phase === "copying" || job.phase === "uploading" || job.phase === "fetching" || job.phase === "converting");
+    const removeChip = (item) => React.createElement(
+      "button",
+      {
+        key: `del-${item.id}`,
+        type: "button",
+        className: "dshbv-set-x",
+        title: "\u4ECE\u63D2\u4EF6\u91CC\u5220\u6389\u8FD9\u6BB5\u89C6\u9891\uFF08\u4F60\u7684\u539F\u7247\u4E0D\u52A8\uFF09",
+        onClick: () => removeImported(item.id)
+      },
+      "\xD7"
+    );
+    const chip = (item) => React.createElement(
+      "div",
+      { key: item.id, className: "dshbv-set-chipwrap" },
+      React.createElement(
+        "button",
+        {
+          type: "button",
+          className: asset === item.id ? "on" : "",
+          "aria-pressed": asset === item.id ? "true" : "false",
+          title: item.label,
+          onClick: () => chooseAsset(item.id)
+        },
+        segLabel(shortLabel(item.label, 8))
+      ),
+      removeChip(item)
+    );
+    const builtinChip = (item) => React.createElement(
+      "button",
+      {
+        key: item.id,
+        type: "button",
+        className: asset === item.id ? "on" : "",
+        "aria-pressed": asset === item.id ? "true" : "false",
+        onClick: () => chooseAsset(item.id)
+      },
+      segLabel(item.label)
+    );
+    const assetRow = React.createElement(
+      "div",
+      { className: "dshbv-set-row dshbv-set-row-stack", key: "asset" },
+      rowText(
+        "\u7247\u5934\u7D20\u6750",
+        IMPORT_ENABLED ? imported.length === 0 ? `\u63D2\u4EF6\u81EA\u5E26${builtinCountText}\uFF1B\u70B9\u300C\u2B06 \u5BFC\u5165\u89C6\u9891\u300D\u53EF\u4EE5\u653E\u4E00\u6BB5\u81EA\u5DF1\u7684 mp4\uFF08\u53EA\u6536 H.264\uFF0CHEVC \u4F1A\u81EA\u52A8\u8F6C\uFF09\uFF0C\u5BFC\u5165\u540E\u5C31\u5728\u8FD9\u6761\u91CC\u3002` : `\u81EA\u5E26${builtinCountText} + \u4F60\u81EA\u5DF1\u5BFC\u5165\u7684 ${imported.length} \u6BB5\uFF1B\u70B9\u4E00\u4E0B\u5C31\u6362\u6210\u90A3\u6BB5\uFF0C\u5E76\u9A6C\u4E0A\u91CD\u64AD\u4E00\u904D\u3002` : `\u63D2\u4EF6\u81EA\u5E26\u7684${builtinCountText}\uFF1B\u70B9\u4E00\u4E0B\u5C31\u6362\u6210\u90A3\u6BB5\uFF0C\u5E76\u9A6C\u4E0A\u91CD\u64AD\u4E00\u904D\u3002\u753B\u9762\u6309\u5B8C\u6574\u6BD4\u4F8B\u5C45\u4E2D\u663E\u793A\uFF0C\u4E0D\u88C1\u5207\u3002`
+      ),
+      React.createElement(
+        "div",
+        { className: "dshbv-set-seg dshbv-set-asset" },
+        IMPORT_ENABLED ? [...ASSETS.filter((asset2) => !brokenAssets.has(asset2.id)).map(builtinChip), ...imported.map(chip)] : ASSETS.filter((asset2) => !brokenAssets.has(asset2.id)).map(builtinChip)
+      ),
+      React.createElement(
+        "div",
+        { className: "dshbv-set-actions" },
+        IMPORT_ENABLED ? importButton : null,
+        React.createElement(
+          "button",
+          { type: "button", className: "dshbv-set-btn", onClick: () => replay(), title: "\u4E0D\u91CD\u542F\u5C31\u770B\u770B\u6548\u679C" },
+          "\u25B6 \u64AD\u653E\u4E00\u904D"
+        )
+      )
+    );
+    const renameModal = renaming === null ? null : React.createElement(
+      "div",
+      {
+        className: "dshbv-modal",
+        onClick: (event) => {
+          if (event !== null && event !== void 0 && typeof event.stopPropagation === "function") event.stopPropagation();
+        }
+      },
+      React.createElement(
+        "div",
+        { className: "dshbv-modal-card" },
+        React.createElement("div", { className: "dshbv-modal-title" }, "\u7ED9\u5B83\u8D77\u4E2A\u540D\u5B57"),
+        React.createElement(
+          "div",
+          { className: "dshbv-modal-hint" },
+          "\u4EE5\u540E\u5728\u8BBE\u7F6E\u9875\u91CC\u5C31\u8BA4\u8FD9\u4E2A\u540D\u5B57\uFF08\u78C1\u76D8\u4E0A\u7684\u6587\u4EF6\u540D\u4E0D\u52A8\uFF0C\u539F\u7247\u4E5F\u4E0D\u52A8\uFF09\u3002\u7559\u7A7A\u5C31\u5148\u7528\u539F\u59CB\u6587\u4EF6\u540D\u3002"
+        ),
+        React.createElement("input", {
+          type: "text",
+          className: "dshbv-set-input dshbv-modal-input",
+          value: draft,
+          maxLength: MAX_LABEL_CHARS,
+          placeholder: "\u6BD4\u5982\uFF1A\u6708\u8BFB\u4E16\u754C\u5F00\u573A",
+          autoFocus: true,
+          onChange: (event) => setDraft(event.target.value),
+          onKeyDown: (event) => {
+            if (event.key === "Enter") commitRename();
+            if (event.key === "Escape") cancelRename();
+          }
+        }),
+        React.createElement(
+          "div",
+          { className: "dshbv-modal-actions" },
+          React.createElement(
+            "button",
+            { type: "button", className: "dshbv-set-btn", onClick: () => cancelRename() },
+            "\u5148\u7528\u539F\u540D"
+          ),
+          React.createElement(
+            "button",
+            { type: "button", className: "dshbv-set-btn dshbv-btn-primary", onClick: () => commitRename() },
+            "\u5C31\u8FD9\u4E48\u5B9A"
+          )
+        )
+      )
+    );
+    const progress = busy ? React.createElement(
+      "div",
+      { className: "dshbv-set-progress", key: "progress" },
+      React.createElement("div", {
+        className: "dshbv-set-bar",
+        style: { width: `${Math.round((job.ratio ?? 0) * 100)}%` }
+      })
+    ) : null;
+    const message = job !== null && job !== void 0 && job.phase === "done" ? React.createElement(
+      "div",
+      { className: "dshbv-set-ok", key: "done" },
+      `\u5BFC\u5165\u5B8C\u6210\uFF1A${job.label ?? "\u89C6\u9891"}\uFF08${formatBytes(job.total)}\uFF09\uFF0C\u5DF2\u7ECF\u9009\u4E0A\u5E76\u64AD\u4E86\u4E00\u904D\u3002`
+    ) : job !== null && job !== void 0 && job.phase === "renamed" ? React.createElement("div", { className: "dshbv-set-ok", key: "renamed" }, "\u540D\u5B57\u6539\u597D\u4E86\u3002") : job !== null && job !== void 0 && job.phase === "deleted" ? React.createElement("div", { className: "dshbv-set-hint", key: "deleted" }, "\u5DF2\u7ECF\u5220\u6389\u63D2\u4EF6\u91CC\u90A3\u4E00\u4EFD\u3002") : job !== null && job !== void 0 && job.phase === "refused" ? React.createElement(
+      "div",
+      { className: "dshbv-set-err", key: "refused" },
+      `\u8FD9\u6BB5\u89C6\u9891\u6682\u65F6\u4E0D\u80FD\u5F53\u7247\u5934\uFF1A${job.message ?? ""}`
+    ) : job !== null && job !== void 0 && job.phase === "error" ? React.createElement("div", { className: "dshbv-set-err", key: "err" }, `\u51FA\u9519\u4E86\uFF1A${job.message}`) : job !== null && job !== void 0 && (job.phase === "fetching" || job.phase === "converting") ? React.createElement(
+      "div",
+      { className: "dshbv-set-hint", key: "conv" },
+      job.note ?? (job.phase === "fetching" ? `\u6B63\u5728\u4E0B\u8F7D ffmpeg ${formatBytes(job.loaded)} / ${formatBytes(job.total)}` : job.total > 0 ? `\u6B63\u5728\u8F6C\u7801 ${Math.round((job.ratio ?? 0) * 100)}%\uFF08${Math.round(job.loaded)}s / ${Math.round(job.total)}s\uFF09` : "\u6B63\u5728\u8F6C\u7801\u2026")
+    ) : job !== null && job !== void 0 && job.phase === "uploading" ? React.createElement(
+      "div",
+      { className: "dshbv-set-hint", key: "up" },
+      `\u4E0A\u4F20\u4E2D ${formatBytes(job.loaded)} / ${formatBytes(job.total)}`
+    ) : busy ? React.createElement("div", { className: "dshbv-set-hint", key: "read" }, "\u6B63\u5728\u8BFB\u53D6\u6587\u4EF6\u2026") : null;
+    const importedList = imported.length === 0 ? React.createElement(
+      "div",
+      { className: "dshbv-set-hint", key: "none" },
+      `\u8FD8\u6CA1\u6709\u5BFC\u5165\u8FC7\u89C6\u9891\u2014\u2014\u5185\u7F6E\u7684 ${builtinLabels} \u5C31\u662F\u73B0\u6210\u7684${ASSETS.length === 1 ? "\u90A3\u4E00\u6BB5" : "\u4E24\u6BB5"}\uFF1B\u5BFC\u5165\u7684\u7247\u5B50\u4F1A\u81EA\u52A8\u51FA\u73B0\u5728\u4E0A\u9762\u7684\u7D20\u6750\u5E26\u91CC\u3002`
+    ) : React.createElement(
+      "div",
+      { className: "dshbv-set-user", key: "list" },
+      imported.map((item) => {
+        return React.createElement(
+          "div",
+          { className: "dshbv-set-user-item", key: item.id },
+          React.createElement(
+            "div",
+            { className: "dshbv-set-user-name dshbv-set-user-static" },
+            `${shortLabel(item.label, 34)}\u3000\xB7\u3000${formatBytes(item.bytes)}`
+          ),
+          React.createElement(
+            "button",
+            {
+              type: "button",
+              className: "dshbv-set-del",
+              title: "\u7ED9\u5B83\u8D77\u4E2A\u81EA\u5DF1\u7684\u540D\u5B57\uFF08\u53EA\u6539\u663E\u793A\u540D\uFF0C\u78C1\u76D8\u6587\u4EF6\u540D\u4E0D\u52A8\uFF09",
+              onClick: () => startRename(item)
+            },
+            "\u6539\u540D"
+          ),
+          React.createElement(
+            "button",
+            {
+              type: "button",
+              className: "dshbv-set-del",
+              title: "\u4ECE\u63D2\u4EF6\u91CC\u5220\u6389\u8FD9\u6BB5\u89C6\u9891\uFF08\u4F60\u7684\u539F\u7247\u4E0D\u52A8\uFF09",
+              onClick: () => removeImported(item.id)
+            },
+            "\u5220\u9664"
+          )
+        );
+      })
+    );
+    const importFeedback = React.createElement(
+      "div",
+      { className: "dshbv-set-feedback", key: "feedback" },
+      /** 编码不支持时的岔路：问一句要不要自动转码（宿主用 ffmpeg 转）。 */
+      pending === null ? null : React.createElement(
+        "div",
+        { className: "dshbv-set-convert" },
+        React.createElement(
+          "div",
+          { className: "dshbv-set-convert-title" },
+          `\u8FD9\u6BB5\u89C6\u9891\u6D4F\u89C8\u5668\u89E3\u4E0D\u4E86\u5B83\u7684\u7F16\u7801\uFF08${shortLabel(pending.label, 24)}\uFF09`
+        ),
+        React.createElement(
+          "div",
+          { className: "dshbv-set-hint" },
+          "\u53EF\u4EE5\u8BA9\u63D2\u4EF6\u81EA\u52A8\u8F6C\u6210\u80FD\u64AD\u7684\u683C\u5F0F\uFF08H.264 mp4\uFF09\u3002\u7B2C\u4E00\u6B21\u7528\u9700\u8981\u4E0B\u8F7D\u4E00\u4E2A ffmpeg \u5DE5\u5177\uFF08\u7EA6 28MB\uFF0C\u8D70\u56FD\u5185\u955C\u50CF\uFF0C\u4E0D\u7FFB\u5899\uFF09\uFF0C\u4E4B\u540E\u5C31\u4E0D\u7528\u518D\u4E0B\u4E86\u3002"
+        ),
+        React.createElement(
+          "div",
+          { className: "dshbv-modal-actions" },
+          React.createElement(
+            "button",
+            { type: "button", className: "dshbv-set-del", onClick: () => declineConvert() },
+            "\u4E0D\u7528\u4E86"
+          ),
+          React.createElement(
+            "button",
+            { type: "button", className: "dshbv-set-btn dshbv-btn-primary", onClick: () => acceptConvert() },
+            "\u81EA\u52A8\u8F6C\u6362"
+          )
+        )
+      ),
+      progress,
+      message
+    );
+    const importsCard = React.createElement(
+      "div",
+      { className: "dshbv-set-card" },
+      importFeedback,
+      React.createElement(
+        "div",
+        { className: "dshbv-set-imported" },
+        React.createElement(
+          "div",
+          { className: "dshbv-set-label" },
+          imported.length === 0 ? "\u6211\u5BFC\u5165\u7684\u89C6\u9891" : `\u6211\u5BFC\u5165\u7684\u89C6\u9891\uFF08${imported.length}\uFF09`
+        ),
+        importedList,
+        React.createElement(
+          "div",
+          { className: "dshbv-set-hint" },
+          "\u5B58\u5728\u63D2\u4EF6\u7684 ",
+          React.createElement("code", null, "dsh-boot-video/assets/user/"),
+          " \u91CC\uFF1B\u53EA\u6536 mp4\uFF08H.264\uFF09\u3001\u4E0A\u9650 512 MB\uFF1B\u300C\u5220\u9664\u300D\u53EA\u5220\u63D2\u4EF6\u91CC\u8FD9\u4E00\u4EFD\uFF0C\u4F60\u81EA\u5DF1\u7684\u539F\u7247\u4E0D\u53D7\u5F71\u54CD\u3002"
+        )
+      )
+    );
+    const foot = React.createElement(
+      "div",
+      { className: "dshbv-set-foot", key: "foot" },
+      playing ? "\u5F00\u5173\u4E3A\u300C\u6211\u7684\u89C6\u9891\u300D\u65F6\uFF0C\u542F\u52A8\u65F6\u4F1A\u5148\u94FA\u4E00\u5C42\u7EAF\u9ED1\u9996\u5E27\u62A2\u5728 DSH \u5F00\u673A\u5361\u7247\u4E4B\u524D\uFF0C\u89C6\u9891\u5C31\u7EEA\u540E\u518D\u4EA4\u63A5\u3002" : "\u5F53\u524D\u4E0D\u64AD\u653E\uFF1ADSH \u542F\u52A8\u65F6\u7531\u5B83\u81EA\u5DF1\u7684\u754C\u9762\u76F4\u63A5\u4E0A\u5C4F\u3002",
+      React.createElement(
+        "div",
+        null,
+        "\u58F0\u97F3\uFF1A\u684C\u9762\u7248\u76F4\u63A5\u5E26\u58F0\u64AD\u653E\uFF1B\u7F51\u9875\u7248\u88AB\u6D4F\u89C8\u5668\u62E6\u4E0B\u672A\u9759\u97F3\u81EA\u52A8\u64AD\u653E\u65F6\u81EA\u52A8\u964D\u7EA7\u9759\u97F3\uFF0C\u5E76\u4EAE\u51FA\u300C\u6253\u5F00\u58F0\u97F3\u300D\u6309\u94AE\u3002"
+      ),
+      version === null ? React.createElement("div", null, "\u63D2\u4EF6\u7248\u672C\uFF1A\u8BFB\u4E0D\u5230\uFF08\u5BBF\u4E3B\u90A3\u4E00\u534A\u53EF\u80FD\u6CA1\u8D77\u6765\uFF09\u3002") : React.createElement("div", null, `\u63D2\u4EF6\u7248\u672C ${version}\uFF08\u5BBF\u4E3B\u90A3\u4E00\u534A\uFF09\u3002`),
+      /** 体检行：让用户一眼看清"现在跑的是哪一版、上次开机到底怎么了"。 */
+      React.createElement(
+        "div",
+        { className: "dshbv-set-diag" },
+        describeLastBoot(readLastBoot()) === null ? React.createElement("div", null, "\u4E0A\u6B21\u5F00\u673A\uFF1A\u8FD8\u6CA1\u6709\u8BB0\u5F55\uFF08\u4E0B\u4E00\u6B21\u542F\u52A8\u4F1A\u5199\u4E0A\uFF09\u3002") : React.createElement("div", null, describeLastBoot(readLastBoot())),
+        React.createElement(
+          "div",
+          null,
+          `\u5BA2\u6237\u7AEF\u534A\u8FB9\u52A0\u8F7D\u4E8E ${formatClock(CLIENT_LOADED_AT)}\uFF08\u5237\u65B0\u9875\u9762\u6216\u91CD\u5F00 DSH \u90FD\u4F1A\u66F4\u65B0\uFF1B\u91CD\u5F00\u4E86\u8FD8\u662F\u65E7\u6837\u5B50\uFF0C\u5C31\u8BF4\u660E\u9875\u9762\u6CA1\u771F\u6B63\u91CD\u65B0\u52A0\u8F7D\uFF09\u3002`
+        ),
+        c550 === null || c550 === "off" ? null : React.createElement(
+          "div",
+          { className: "dshbv-set-warn" },
+          `\u68C0\u6D4B\u5230 550C \u5F00\u673A\u52A8\u753B\u4E5F\u5F00\u7740\uFF08\u5B83\u7684\u6863\u4F4D\u662F\u300C${c550 === "full" ? "\u5B8C\u6574" : "\u7B80\u6613"}\u300D\uFF09\u3002`,
+          "\u4E24\u4E2A\u7247\u5934\u90FD\u662F\u5168\u5C4F\u906E\u7F69\u3001\u540C\u65F6\u5F00\u4F1A\u53E0\u7740\u64AD\uFF08\u672C\u63D2\u4EF6\u5728\u4E0A\u5C42\uFF09\uFF1B\u70B9\u4E00\u6B21\u4E0A\u9762\u7684\u300C\u6211\u7684\u89C6\u9891\u300D\u4F1A\u81EA\u52A8\u628A\u5B83\u5173\u6389\u3002"
+        )
+      )
+    );
+    return React.createElement(
+      "div",
+      { className: "dshbv-set" },
+      React.createElement(
+        "div",
+        { className: "dshbv-set-head" },
+        React.createElement("div", { className: "dshbv-set-title" }, "\u5F00\u673A\u52A8\u753B"),
+        React.createElement(
+          "p",
+          { className: "dshbv-set-summary" },
+          "\u7ED9 DSH \u6362\u4E00\u6BB5\u89C6\u9891\u5F00\u673A\u7247\u5934\uFF1A\u4F60\u60F3\u653E\u7684\u90A3\u6BB5 mp4\u3001\u4EC0\u4E48\u65F6\u5019\u653E\u3001\u653E\u54EA\u4E00\u6BB5\uFF0C\u90FD\u5728\u8FD9\u4E00\u9875\u3002"
+        )
+      ),
+      React.createElement(
+        "div",
+        { className: "dshbv-set-card" },
+        toggleRow,
+        offNote,
+        assetRow
+      ),
+      IMPORT_ENABLED ? importsCard : null,
+      foot,
+      renameModal
+    );
+  }
+  function apply2(ctx) {
+    ctx.slots.inject(
+      "settings.section",
+      () => ctx.slots.register(
+        { name: "settings.section", id: "boot-video", order: 25, label: "\u5F00\u673A\u52A8\u753B" },
+        BootVideoSection
+      )
+    );
+    ctx.effect(
+      () => () => {
+        if (liveOverlay !== null) liveOverlay.dispose();
+      },
+      "dsh-boot-video: splash teardown"
+    );
+  }
+  releaseLegacyC550();
+  const bootSplash = mountOverlay(false, readStartDelay());
+  exports.name = "boot-video";
+  exports.inject = ["slots"];
+  exports.apply = apply2;
+  exports.__internals = {
+    SOURCE_KEY,
+    ASSET_KEY,
+    C550_LEGACY_KEY,
+    UPLOAD_PATH,
+    LIST_PATH,
+    DELETE_PATH,
+    RENAME_PATH,
+    FROM_PATH,
+    readSource,
+    applySource,
+    readAsset,
+    writeAsset,
+    releaseLegacyC550,
+    replay,
+    readLiveOverlay: () => liveOverlay,
+    fetchImported,
+    importFile,
+    deleteImported,
+    renameImported,
+    formatBytes,
+    shortLabel,
+    recordLastBoot,
+    readLastBoot,
+    describeLastBoot
+  };
+  return module2.exports;
+}
+
 // plugins/gaea-desktop/client/index.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
-var inject = ["slots", "sidebarRight", "sidebarRightTabs"];
+var bootVideoExports = (() => {
+  try {
+    return bootVideoFactory(require);
+  } catch (e) {
+    console.error("[gaea-desktop] \u5F00\u673A\u52A8\u753B\u5DE5\u5382\u6C42\u503C\u5931\u8D25\u2014\u2014\u672C\u4F1A\u8BDD\u4E0D\u542F\u7528\u7247\u5934\u4E0E\u8BBE\u7F6E\u9875\uFF1A", e);
+    return null;
+  }
+})();
+var inject = [.../* @__PURE__ */ new Set(["slots", "sidebarRight", "sidebarRightTabs", ...bootVideoExports?.inject ?? []])];
 var PANEL_ID = "gaea-home";
 function GaeaMark(props) {
   const size = props.size ?? 22;
@@ -1323,6 +2667,9 @@ function titlebarStart() {
   setInterval(fix, 3e3);
 }
 function apply(ctx) {
+  if (bootVideoExports && typeof bootVideoExports.apply === "function") {
+    bootVideoExports.apply(ctx);
+  }
   brandApply(ctx);
   feedbackApply(ctx);
   titlebarStart();

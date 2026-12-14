@@ -156,6 +156,13 @@ function ModelPicker({ value, onChange, models, providerId }) {
     }
   );
 }
+var issueNote = (issue) => {
+  if (issue.kind === "not-in-catalog") {
+    return `\u7ED1\u5B9A\u65E0\u6548\uFF1A${issue.provider}/${issue.model} \u4E0D\u5728\u5F53\u524D\u6A21\u578B\u76EE\u5F55${issue.candidates.length ? `\uFF08\u73B0\u6709\uFF1A${issue.candidates.join("\u3001")}\uFF09` : ""}\u2014\u2014\u65B0\u4F1A\u8BDD\u4F1A\u5148\u7528\u5168\u5C40\u9ED8\u8BA4\u6A21\u578B\uFF0C\u8BF7\u6539\u9009\u3002`;
+  }
+  if (issue.kind === "provider-unregistered") return `\u8DEF\u7531 ${issue.provider} \u5F53\u524D\u672A\u6CE8\u518C\uFF08\u5F15\u64CE\u672A\u542F\u52A8\u6216\u672A\u914D\u7F6E\uFF1F\uFF09\uFF0C\u65B0\u4F1A\u8BDD\u5148\u4E0D\u7ED1\u5B9A\u3002`;
+  return `\u6A21\u578B\u76EE\u5F55\u6682\u65F6\u8BFB\u4E0D\u51FA\uFF08${issue.detail || "\u76EE\u5F55\u4E3A\u7A7A"}\uFF09\uFF0C\u8FD9\u6761\u7ED1\u5B9A\u662F\u5426\u6709\u6548\u5F85\u5B9A\u3002`;
+};
 function BindingsTab({ bindingsSnap, providers, onChanged }) {
   const [drafts, setDrafts] = (0, import_react.useState)({});
   const [busy, setBusy] = (0, import_react.useState)(false);
@@ -174,6 +181,8 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
     setDrafts(next);
   }, [bindingsSnap]);
   if (!bindingsSnap) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u8BFB\u53D6\u4E2D\u2026" });
+  const issues = bindingsSnap.issues || [];
+  const defaultIssue = issues.find((issue) => issue.preset === "(default)");
   const providerOptions = [
     { value: "", label: "\uFF08\u8DDF\u968F\u5168\u5C40\u9ED8\u8BA4\uFF09" },
     ...providers.map((p) => ({ value: p.id, label: p.name !== p.id ? `${p.name} \xB7 ${p.id}` : p.id }))
@@ -217,9 +226,18 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-card gmc-global-strip", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row gmc-split", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-card-title", children: "\u5168\u5C40\u9ED8\u8BA4\u6A21\u578B" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u672A\u5355\u72EC\u7ED1\u5B9A\u7684\u9884\u8BBE\u7531\u8FD9\u91CC\u515C\u5E95\u3002" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gmc-dim", children: "\u672A\u5355\u72EC\u7ED1\u5B9A\u7684\u9884\u8BBE\u7531\u8FD9\u91CC\u515C\u5E95\u3002" }),
+        defaultIssue && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "div",
+          {
+            className: "gmc-dim",
+            role: defaultIssue.kind === "not-in-catalog" ? "alert" : void 0,
+            style: defaultIssue.kind === "not-in-catalog" ? { color: "var(--gmc-danger)" } : void 0,
+            children: defaultIssue.kind === "not-in-catalog" ? `\u5168\u5C40\u9ED8\u8BA4\u6A21\u578B ${defaultIssue.provider}/${defaultIssue.model} \u4E0D\u5728\u5F53\u524D\u6A21\u578B\u76EE\u5F55\u2014\u2014\u672A\u7ED1\u5B9A\u7684\u677F\u5757\u65B0\u4F1A\u8BDD\u4F1A\u843D\u5230\u300C\u8BF7\u9009\u62E9\u6A21\u578B\u300D\uFF0C\u8BF7\u5230\u8BBE\u7F6E\u9875\u6539\u9ED8\u8BA4\u6A21\u578B\u3002` : issueNote(defaultIssue)
+          }
+        )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { tone: defaultIssue?.kind === "not-in-catalog" ? "danger" : "outline", children: [
         bindingsSnap.defaultModel?.provider || "\u2014",
         " / ",
         bindingsSnap.defaultModel?.model || "\u2014"
@@ -234,6 +252,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
         const effRow = bound ? { provider: eff.provider, model: eff.model, reasoningEffort: eff.reasoningEffort || "" } : null;
         return JSON.stringify(effRow ? normRow(effRow) : null) !== JSON.stringify(normRow(draft));
       })();
+      const issue = rowDirty ? void 0 : issues.find((i) => i.preset === row.preset);
       const setDraft = (patch) => setDrafts((prev) => ({ ...prev, [row.preset]: { ...draft, ...patch } }));
       return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: `gmc-card gmc-binding-card${rowDirty ? " is-dirty" : ""}`, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-row gmc-card-head", children: [
@@ -243,7 +262,7 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
               "\u9884\u8BBE ",
               row.preset
             ] }),
-            rowDirty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { tone: "warning", children: "\u672A\u4FDD\u5B58" }) : bound ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { tone: "info", children: [
+            rowDirty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { tone: "warning", children: "\u672A\u4FDD\u5B58" }) : bound ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_dsh_client_ui_primitives.Tag, { tone: issue?.kind === "not-in-catalog" ? "danger" : issue ? "warning" : "info", children: [
               eff.provider,
               " / ",
               eff.model,
@@ -327,7 +346,16 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
         provider?.error && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-dim", children: [
           "\u6A21\u578B\u76EE\u5F55\u8BFB\u53D6\u5931\u8D25\uFF1A",
           provider.error
-        ] })
+        ] }),
+        issue && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "div",
+          {
+            className: "gmc-dim",
+            role: issue.kind === "not-in-catalog" ? "alert" : void 0,
+            style: issue.kind === "not-in-catalog" ? { color: "var(--gmc-danger)" } : void 0,
+            children: issueNote(issue)
+          }
+        )
       ] }, row.preset);
     }) }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-savebar", children: [
@@ -880,10 +908,15 @@ function ModelCenterPanel() {
   const modelCount = Math.max(engineModelCount, providerModelCount);
   const capabilityCount = Object.values(caps || {}).filter((row) => row?.engine && row?.model).length;
   const routeBoards = bindingsSnap?.boards?.length ? bindingsSnap.boards : [{ board: "\u804A\u5929", preset: "chat" }, { board: "\u7F16\u7A0B", preset: "standard" }, { board: "\u9020\u4EF7", preset: "cost" }, { board: "\u65B9\u6848", preset: "proposal" }, { board: "\u6587\u5B66", preset: "wenxue" }];
+  const routeDead = (preset) => {
+    const issues = bindingsSnap?.issues || [];
+    const target = bindingsSnap?.bindings?.[preset] ? preset : "(default)";
+    return issues.some((issue) => issue.preset === target && issue.kind === "not-in-catalog");
+  };
   const routeLabel = (preset) => {
     const bound = bindingsSnap?.bindings?.[preset] || bindingsSnap?.defaultModel;
     if (!bound) return bindingsLoading ? "\u8BFB\u53D6\u4E2D" : "\u672A\u7ED1\u5B9A";
-    return `${bound.provider || "\u9ED8\u8BA4"} / ${bound.model || "\u672A\u9009\u6A21\u578B"}`;
+    return `${routeDead(preset) ? "\u26A0 " : ""}${bound.provider || "\u9ED8\u8BA4"} / ${bound.model || "\u672A\u9009\u6A21\u578B"}`;
   };
   const activeLoading = tab === "bindings" ? bindingsLoading : enginesLoading;
   const activeReady = tab === "bindings" ? !!bindingsSnap : engines.length > 0;
@@ -896,7 +929,7 @@ function ModelCenterPanel() {
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-identity", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-brand-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PanelIcon, {}) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-kicker", children: "MODEL ROUTING \xB7 V5.0.2" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-kicker", children: "MODEL ROUTING \xB7 V5.0.3" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "\u6A21\u578B\u4E2D\u5FC3" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u7BA1\u7406\u4F1A\u8BDD\u8DEF\u7531\u3001\u80FD\u529B\u7ED1\u5B9A\u4E0E\u5F15\u64CE\u8FDE\u63A5\u3002" })
           ] })

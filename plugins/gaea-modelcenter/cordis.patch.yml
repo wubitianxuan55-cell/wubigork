@@ -1,5 +1,28 @@
 # Bundle patch layer: load lib/index.js as the host half; the dsh.client
 # declaration makes the web app load ./lib/client.js as the browser half.
+# 按预设绑模型（原 preset-model 插件，2026-12-13 并入）：bindings 按预设 id 配，
+# 面板「板块绑定」页读写的就是本条目的 config（写链同步改指本 id）。
+# 模型 id 必须是对话路由目录里在位的档（2026-12-14：DeepSeek 账号目录把 deepseek-chat
+# 换成了 deepseek-v4-pro，钉旧 id 的新会话会落到「请选择模型」）。改这里前先在模型中心
+# 「板块绑定」页看一眼目录；home 层覆盖块（$DSH_HOME/cordis.patch.yml）整表替换本 config。
 - insert:
     - id: gaea-modelcenter
       name: gaea-modelcenter
+      config:
+        bindings:
+          gaea-test:
+            provider: deepseek-account
+            model: deepseek-v4-pro
+            reasoningEffort: high
+          cost:
+            provider: deepseek-account
+            model: deepseek-v4-pro
+            reasoningEffort: high
+          proposal:
+            provider: deepseek-account
+            model: deepseek-v4-pro
+            reasoningEffort: high
+          wenxue:
+            provider: deepseek-account
+            model: deepseek-v4-pro
+            reasoningEffort: high

@@ -1,4 +1,6 @@
-// preset-model — Gaea 按预设绑模型（v0.3：宿主级 + 切预设事件触发，2026-12-12）。
+// preset-bind.js — Gaea 按预设绑模型（v0.3：宿主级 + 切预设事件触发，2026-12-12；
+// 2026-12-13 并插件：原 preset-model 插件并入 gaea-modelcenter，bindings 配置随
+// gaea-modelcenter 的 bundle patch 行走）。
 //
 // 触发点两处，动作只有 agent.model.select()（0.3.0 唯一合规路径，步准备后改模型会被
 // agent-loop 拒绝："agent/request proposed ... after step preparation fixed ...; use
@@ -20,18 +22,33 @@
 // 让路规则：只在空白会话（无 turn）生效——DSH select() 对已开始会话抛 agent-preset/locked，
 // 天然保住用户手选与历史会话。子代理不绑（差异化委派由子代理 agentOptions 决定）。
 //
-// 用法（profile patch 层宿主条目，bindings 按预设 id 配）：
-//   - id: preset-model
-//     name: 'preset-model'
+// 用法（gaea-modelcenter 的 bundle patch 行 config，bindings 按预设 id 配）：
+//   - id: gaea-modelcenter
+//     name: gaea-modelcenter
 //     config:
 //       bindings:
 //         gaea-test: { provider, model, reasoningEffort? }
-export const name = 'preset-model'
-export const inject = []
+//
+// 目录闸（2026-12-14）：绑定钉的 (provider, model) 不在对话路由目录里时跳过绑定并告警
+// （同一 预设+模型 只告一次）——DeepSeek 账号目录把 deepseek-chat 换成 deepseek-v4-pro 后，
+// 钉旧 id 的新会话 select() 不报错、界面却落到「请选择模型」发不出消息；core 路由本身
+// 接受未列目录的模型 id，所以宿主不会替我们拦。跳过=会话留在全局默认模型上，照常可用。
 
-export function apply(ctx, config) {
+export function bindPresets(ctx, config) {
   const bindings = (config && config.bindings) || {}
   const log = (...a) => console.log('[preset-model]', ...a)
+  const warned = new Set()
+
+  // 'ok' | 'missing' | 'unknown'（拿不到 llm 服务或目录读取失败时判不了，照旧交给 select()）。
+  const catalogState = async (wanted) => {
+    const llm = ctx.get('llm')
+    if (!llm || typeof llm.isModelInCatalog !== 'function') return 'unknown'
+    try {
+      return (await llm.isModelInCatalog(wanted.provider, wanted.model)) ? 'ok' : 'missing'
+    } catch {
+      return 'unknown'
+    }
+  }
 
   const isBlankSession = (session) => {
     try {
@@ -50,6 +67,15 @@ export function apply(ctx, config) {
       ...(binding.reasoningEffort ? { reasoningEffort: binding.reasoningEffort } : {}),
     }
     try {
+      const state = await catalogState(wanted)
+      if (state === 'missing') {
+        const key = `${presetId}->${wanted.provider}/${wanted.model}`
+        if (!warned.has(key)) {
+          warned.add(key)
+          console.warn(`[preset-model] 绑定无效已跳过：${key} 不在模型目录中（新会话先用全局默认模型；到模型中心「板块绑定」改指在位模型）`)
+        }
+        return
+      }
       await agent.model.select(wanted)
       log(`${presetId} -> ${wanted.provider}/${wanted.model}` +
         (wanted.reasoningEffort ? `/${wanted.reasoningEffort}` : '') + ` (session ${agent.id})`)

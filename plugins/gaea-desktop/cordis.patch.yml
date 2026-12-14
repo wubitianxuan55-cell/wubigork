@@ -1,5 +1,6 @@
-# Bundle patch layer: mounts the host half (lib/index.js). This plugin is
-# host-only — it has no browser half to declare.
+# Bundle patch layer: mounts the host half (lib/index.js). 客户端半边
+# （lib/client.js：品牌/首页/反馈/标题后缀/开机动画工厂）不在这里声明，
+# 由 home/profiles/web/package.json 的 dsh.profile.bundles 清单列出。
 - insert:
     - id: gaea-desktop
       name: gaea-desktop

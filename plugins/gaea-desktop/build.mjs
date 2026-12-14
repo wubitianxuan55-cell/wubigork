@@ -33,6 +33,9 @@ const out = await build({
 })
 
 const body = out.outputFiles[0].text
+// loader 的 require 经 IIFE 形参进包体（client/index.tsx 里的开机动画工厂直接用它，
+// 不走 window 中转）。外层 try 只是兜底：包体内各件的求值失败各自隔离，别让一件
+// 抛错把品牌/首页/反馈/标题后缀一起带走。
 const banner = `window.__ModuleLoader__.load({ id: '${ID}', factory: (require) => {\n` +
   `  (window).__${DIAG}__ = ((window).__${DIAG}__ || 0) + 1;\n` +
   `  var module = { exports: {} };\n  var exports = module.exports;\n  try {\n` +

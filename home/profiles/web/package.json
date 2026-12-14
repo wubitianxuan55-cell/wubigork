@@ -10,7 +10,6 @@
     "dsh-bloom-theme": "^0.33.0",
     "dsh-boot-video": "^1.0.2",
     "dsh-context": "0.94.1",
-    "dsh-mobile-plugin": "0.5.184",
     "dsh-nebula-memory": "^2.11.5",
     "dsh-ops": "^0.5.7",
     "dsh-video-preview": "0.1.5",
@@ -19,14 +18,12 @@
     "gaea-cost": "link:C:/AI/Gaea/plugins/gaea-cost",
     "gaea-desktop": "link:C:/AI/Gaea/plugins/gaea-desktop",
     "gaea-dream": "link:C:/AI/Gaea/plugins/gaea-dream",
-    "gaea-imagegen": "link:C:/AI/Gaea/plugins/gaea-imagegen",
     "gaea-modelcenter": "link:C:/AI/Gaea/plugins/gaea-modelcenter",
     "gaea-proposal": "link:C:/AI/Gaea/plugins/gaea-proposal",
     "gaea-sidebar": "link:C:/AI/Gaea/plugins/gaea-sidebar",
     "gaea-sidepanel": "link:C:/AI/Gaea/plugins/gaea-sidepanel",
     "gaea-wenxue": "link:C:/AI/Gaea/plugins/gaea-wenxue",
-    "nebula-memory-mcp": "^1.4.6",
-    "preset-model": "link:C:/AI/Gaea/plugins/preset-model"
+    "nebula-memory-mcp": "^1.4.6"
   },
   "dsh": {
     "profile": {
@@ -37,7 +34,6 @@
         "dsh-context",
         "dsh-better-sidebar",
         "@huanlin/dsh-plugin-better-sidebar-plugin-audio",
-        "dsh-video-preview",
         "dshmarket",
         "gaea-sidebar",
         "gaea-cost",
@@ -46,13 +42,13 @@
         "gaea-dream",
         "gaea-sidepanel",
         "gaea-modelcenter",
-        "dsh-boot-video",
-        "preset-model",
         "@max-null/dsh-skill-mcp-center",
-        "dsh-mobile-plugin",
         "dsh-xai-oauth",
         "dsh-nebula-memory",
-        "gaea-desktop"
+        "gaea-desktop",
+        "dsh-ops",
+        "@changfenhuang/dsh-genui",
+        "dsh-video-preview"
       ]
     }
   },

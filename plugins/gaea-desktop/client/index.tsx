@@ -14,56 +14,40 @@
 //     （选择器不依赖构建哈希类名，侧边对话输入器同形态受益）。
 //   反馈（原 gaea-feedback）：右栏「反馈」页签 + 引导页入口；数据面走宿主半边
 //     /api/gaea-feedback，本地落盘、可回看/撤回/多选导出 md，不做外发。
+//   开机动画（市场件 dsh-boot-video，2026-12-13 并入）：工厂体源码原样内嵌在
+//     bootvideo.client.js，注册时以 loader require 求值取 exports；它的设置页经
+//     settings.section 槽注入，slots 注入随本包 inject 清单走。
 //
 // 全部走 --dsw-alias-* 主题令牌（令牌不对抗，M0 item 1）。
-export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs']
-
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconEditOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MARK_DATA_URL } from './mark.ts'
 import { GaeaFrame as BoardConversationFrame, GaeaHomePanel as BoardLauncherHome } from './boardHomes.tsx'
 import { BloomFallbackButton } from './bloomFallback.tsx'
+import { bootVideoFactory } from './bootvideo.client.js'
+
+// 开机动画工厂在模块求值期立即执行（它的覆盖层挂在 factory 求值时——客户端插件
+// 最早的绘制时机，见 bootvideo.client.js 头注）。loader 的 require 就是本 bundle
+// 外层 IIFE 的形参（build.mjs 的注册 banner 传入），直接用——2026-12-14 前走
+// window.__GAEA_DESKTOP_REQUIRE__ 中转，banner 与本文件之间隔着一个隐式约定。
+// 求值包在自己的 try 里：内嵌件一旦抛错只丢开机动画，不连坐品牌/首页/反馈/标题后缀
+//（合并前它独立注册，求值失败只死自己；并入后外层只有一个 try，不隔离就是全灭）。
+declare const require: (name: string) => unknown
+const bootVideoExports = (() => {
+  try {
+    return bootVideoFactory(require) as { inject?: string[]; apply?: (ctx: any) => void } | null
+  } catch (e) {
+    console.error('[gaea-desktop] 开机动画工厂求值失败——本会话不启用片头与设置页：', e)
+    return null
+  }
+})()
+
+// 去重：内嵌件的 inject（['slots']）与本包自有项有重叠。
+export const inject = [...new Set(['slots', 'sidebarRight', 'sidebarRightTabs', ...(bootVideoExports?.inject ?? [])])]
 
 // ── 品牌（原 brand-gaea）────────────────────────────────────────────
 
 const PANEL_ID = 'gaea-home'
-const DSH_HERO_HEADLINE = '探索未至之境'
-const GAEA_HERO_HEADLINE = 'GAEA与你同行'
-const V4_WELCOME = '欢迎回来，GAEA 已准备好陪你完成今天的工作'
-
-const HERO_COPY_CSS = `
-.gaea-conversation-frame { display: contents; }
-.gaea-v4-welcome {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
-  text-align: center;
-}
-.gaea-v4-welcome::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border: 1.5px solid var(--dsw-alias-label-tertiary);
-  border-radius: 50%;
-}
-[data-gaea-v4-hero-headline] {
-  font-size: 40px !important;
-  font-weight: 760 !important;
-  letter-spacing: -.055em !important;
-  line-height: 48px !important;
-}
-[data-gaea-v4-preview] { display: none !important; }
-@media (max-width: 640px) {
-  [data-gaea-v4-hero-headline] {
-    font-size: 32px !important;
-    line-height: 39px !important;
-  }
-}
-`
 
 function GaeaMark(props: { size?: number }) {
   const size = props.size ?? 22
@@ -100,52 +84,8 @@ function GaeaHeroMark(props: any) {
   return <GaeaMark size={size} />
 }
 
-function LegacyGaeaFrame(props: any) {
-  const frameRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const root = frameRef.current
-    if (root === null) return
-
-    const applyCopy = () => {
-      for (const node of root.querySelectorAll('span')) {
-        if (node.textContent?.trim() === DSH_HERO_HEADLINE) {
-          node.textContent = GAEA_HERO_HEADLINE
-          const titleGroup = node.parentElement
-          const headline = titleGroup?.parentElement
-          if (headline !== null && headline !== undefined) {
-            headline.setAttribute('data-gaea-v4-hero-headline', '')
-            const stack = headline.parentElement
-            if (stack !== null && !stack.querySelector('.gaea-v4-welcome')) {
-              const welcome = document.createElement('div')
-              welcome.className = 'gaea-v4-welcome'
-              welcome.textContent = V4_WELCOME
-              stack.insertBefore(welcome, headline)
-            }
-          }
-        }
-        if (node.textContent?.trim() === '预览版') node.setAttribute('data-gaea-v4-preview', '')
-      }
-    }
-
-    const observer = new MutationObserver(applyCopy)
-    observer.observe(root, { childList: true, subtree: true, characterData: true })
-    applyCopy()
-    return () => {
-      observer.disconnect()
-      root.querySelectorAll('.gaea-v4-welcome').forEach((node) => node.remove())
-      root.querySelectorAll('[data-gaea-v4-preview]').forEach((node) => node.removeAttribute('data-gaea-v4-preview'))
-      root.querySelectorAll('[data-gaea-v4-hero-headline]').forEach((node) => node.removeAttribute('data-gaea-v4-hero-headline'))
-    }
-  }, [])
-
-  return (
-    <div ref={frameRef} className="gaea-conversation-frame">
-      <style>{HERO_COPY_CSS}</style>
-      {props.children ?? null}
-    </div>
-  )
-}
+// 对话 hero 的标题/欢迎语改写在 boardHomes.tsx 的 GaeaFrame 里（板块首页改版时
+// 重实现）；原先这里那个改写组件没人引用，2026-12-14 审计时删了。
 
 function GaeaPanelIcon() {
   return <GaeaMark size={18} />
@@ -536,6 +476,11 @@ function titlebarStart() {
 // ── 入口 ────────────────────────────────────────────────────────────
 
 export function apply(ctx: any): void {
+  // 开机动画的覆盖层在模块求值期就已经挂上（抢最早绘制），这里只是接上它的设置页
+  // 与回收钩子；本函数内的先后与绘制时机无关。
+  if (bootVideoExports && typeof bootVideoExports.apply === 'function') {
+    bootVideoExports.apply(ctx)
+  }
   brandApply(ctx)
   feedbackApply(ctx)
   titlebarStart()

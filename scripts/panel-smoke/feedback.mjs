@@ -69,6 +69,12 @@ export default {
     const bodies = reg.filter((r) => r.name === 'sidebar.right.pane.tab')
     t('正文按类型 id 挂键', bodies.length === 1 && bodies[0].key === 'gaea-feedback/feedback', JSON.stringify(bodies.map((b) => b.key)))
 
+    // 2026-12-13 并入的开机动画（dsh-boot-video 工厂体内嵌）：工厂在模块求值期跑、
+    // 求值失败被隔离（只丢片头与设置页，不连坐本包其余件）——所以必须正面确认它
+    // 活着，否则它静默丢了，本场景其余断言照样全绿。
+    const bootPage = reg.find((r) => r.name === 'settings.section' && r.id === 'boot-video')
+    t('内嵌开机动画活着：设置页「开机动画」一格已由 apply 代调注册', !!bootPage, JSON.stringify(reg.filter((r) => r.name === 'settings.section').map((r) => r.id)))
+
     // 列表初拉：两条，新→旧
     t('初始列表新→旧且条数如实', qa('.gfb-item').length === 2 && qa('.gfb-item .gfb-text-view')[0].textContent === '绘图页偶发空白', qa('.gfb-item').map((x) => x.textContent.slice(0, 24)).join(' | '))
     t('类型标与来源标在', says('main', '缺陷') && says('main', '来自 wenxue 会话') && says('main', '建议'), '')

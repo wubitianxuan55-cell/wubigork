@@ -1,6 +1,7 @@
-// imagegen.test.mjs — gaea-imagegen 的 image_gen 工具临时目录回归：落盘命名/回执/
-// 名称清洗/同名不覆盖/参数校验/参考图引擎门/单作业位。
-// 用法：node imagegen.test.mjs <plugins/gaea-imagegen/lib 目录>
+// imagegen.test.mjs — image_gen 工具临时目录回归（2026-12-13 起 lib 归属
+// plugins/gaea-dream/lib/imagegen.js）：落盘命名/回执/名称清洗/同名不覆盖/参数校验/
+// 参考图引擎门/单作业位。
+// 用法：node imagegen.test.mjs <plugins/gaea-dream/lib 目录>
 //
 // 安全网（2026-12-13 踩过）：本测试把全局 fetch 换成只放行假引擎源的闸——引擎绑定
 // 解析有一路「首个可用引擎」兜底，夹具一旦写漏配置就会落到本机真实引擎上真出图。
@@ -33,8 +34,14 @@ let mode = 'ok'
 server = createServer((req, res) => {
   let body = ''
   req.on('data', (d) => { body += d })
-  req.on('end', () => {
-    const send = () => {
+    req.on('end', () => {
+      // 'auth' 模式：模拟要 Key 的云端引擎——没带对 Authorization 就 401
+      if (mode === 'auth' && req.headers.authorization !== 'Bearer test-key') {
+        res.writeHead(401, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: { message: 'missing api key' } }))
+        return
+      }
+      const send = () => {
       const n = JSON.parse(body || '{}').n || 1
       res.writeHead(200, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ data: Array.from({ length: n }, () => ({ b64_json: png.toString('base64') })) }))
@@ -64,10 +71,10 @@ const setBinding = (engine, model) => {
 }
 setBinding('fake', 'm1')
 
-const mod = await import(pathToFileURL(join(lib, 'index.js')).href)
+const mod = await import(pathToFileURL(join(lib, 'imagegen.js')).href)
 let tool = null
 let ensureCalls = 0
-mod.apply({ tools: { register: (def) => { tool = def } }, workingDirectory: { ensure: async () => { ensureCalls += 1; return book } } })
+mod.registerImageGenTool({ tools: { register: (def) => { tool = def } }, workingDirectory: { ensure: async () => { ensureCalls += 1; return book } } })
 if (!tool) { console.log('FAIL 工具未注册'); await cleanup(); process.exit(1) }
 
 let pass = 0, fail = 0
@@ -137,6 +144,41 @@ try {
   await first
   check('慢单落盘', readdirSync(uploads).includes('slow.png'), readdirSync(uploads).join())
   check('会话工作区经 workingDirectory.ensure 解析', ensureCalls >= 10, String(ensureCalls))
+
+  console.log('生产接线（走 gaea-dream index.js 的 apply——2026-12-14 审计补）')
+  // 上面各项直接调 registerImageGenTool 塞桩，测不到 apply 里的接线：2026-12-13 并插件时
+  // 工具面给 registerImageGenTool 传的是没有 get 的裸对象，取引擎 Key 的 ctx.get('credentials')
+  // 永远落空——会话侧 image_gen 碰到要 Key 的云端引擎就 401（当时假引擎不要 Key，冒烟全绿）。
+  const host = await import(pathToFileURL(join(lib, 'index.js')).href)
+  const credAsks = []
+  const fakeCredentials = { resolve: async (ref) => { credAsks.push(ref); return ref === 'GAEA_MC_KEY_FAKE' ? { value: 'test-key' } : undefined } }
+  const injects = []
+  const scopeCtx = {
+    agents: {},
+    tools: { register: (def) => { scopeCtx.tool = def } },
+    workingDirectory: { ensure: async () => book },
+    get: (name) => (name === 'credentials' ? fakeCredentials : undefined),
+  }
+  const attempt = async (t, name) => { try { await t.execute({ prompt: '带 Key 的引擎', name }, exec()); return '' } catch (e) { return `${e.constructor.name}: ${e.message}` } }
+  host.apply({ effect: (fn) => fn(), inject: (deps, cb) => { injects.push(deps); cb(scopeCtx) } }, { face: 'tool' })
+  check('工具面：只 inject tools/agents/workingDirectory 三项', injects.length === 1 && injects[0].join() === 'tools,agents,workingDirectory', JSON.stringify(injects))
+  check('工具面：image_gen 经作用域 ctx 注册', scopeCtx.tool?.name === 'image_gen', scopeCtx.tool && scopeCtx.tool.name)
+  mode = 'auth'
+  credAsks.length = 0
+  const wiredErr = scopeCtx.tool ? await attempt(scopeCtx.tool, 'auth-ok') : '(工具没注册)'
+  check('工具面：引擎 Key 经 ctx.get(credentials) 取到，要 Key 的引擎出图成功', wiredErr === '' && readdirSync(uploads).includes('auth-ok.png'), `${wiredErr} credAsks=${credAsks.join()}`)
+  check('取的是模型中心的 Key 引用（GAEA_MC_KEY_<引擎>）', credAsks.includes('GAEA_MC_KEY_FAKE'), credAsks.join())
+  // 反例锁形：没有 get 的裸对象 ctx 取不到 Key（合并当时的写法）
+  const bare = {}
+  mod.registerImageGenTool({ tools: { register: (def) => { bare.tool = def } }, agents: {}, workingDirectory: { ensure: async () => book } })
+  const bareErr = await attempt(bare.tool, 'auth-bare')
+  check('反例：没有 get 的裸对象 ctx → 取不到 Key，引擎回 401', /HTTP 401/.test(bareErr) && !readdirSync(uploads).includes('auth-bare.png'), bareErr)
+  mode = 'ok'
+  // 根级面板面：不带 face 时不碰 tools，只挂 RPC
+  injects.length = 0
+  const routes = []
+  host.apply({ effect: (fn) => fn(), inject: (deps, cb) => cb({ connection: { fetch: { register: (route) => routes.push(route.path) } } }) }, undefined)
+  check('根级面板面（无 face）：注册 /api/gaea-dream，不 inject tools', routes.join() === '/api/gaea-dream' && !injects.some((d) => d.includes('tools')), `${routes.join()} ${JSON.stringify(injects)}`)
   check('全程只打到假引擎源', blocked === 1, String(blocked))
 } finally {
   globalThis.fetch = realFetch

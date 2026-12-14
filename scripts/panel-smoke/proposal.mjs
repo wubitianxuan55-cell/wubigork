@@ -15,7 +15,7 @@ const ARTIFACTS = [artifact('交付/技术标.docx', 'doc', '交付'), artifact(
 
 export default {
   id: 'gaea-proposal',
-  gate: { preset: 'proposal', sessionId: 's-pl' },
+  gate: { preset: 'proposal', sessionId: 's-pl' , gateId: 'proposal-db-gate' },
   respond(route, body, state, q) {
     // 「产物」页签走 gaea-sidepanel 宿主半边的路由（清单 GET / 打开 POST）
     if (route === GAPI + '/artifacts') {

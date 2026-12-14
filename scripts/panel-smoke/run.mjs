@@ -166,6 +166,21 @@ const externals = {
   'react-dom/client': nm('react-dom/client'),
   '@deepseek-ai/dsh-client-ui-primitives': primitives,
 }
+// 2026-12-13 并插件后一份 bundle 可能 require 多个包的外部模块（如 gaea-desktop 里
+// 内嵌着开机动画 dsh-boot-video 的工厂体）：对 bundle 实际 require 面里的基座件族
+// 「任意取用」替身；这些族之外的未知裸名仍然抛（漏注入安全网保留）。基座件
+// （dsh-client-store、dsh-client-ui-slots/client 等）在官方 loader 里原生供给、
+// 不需要包声明，所以不按 package.json 清单走。
+const bundleRequires = [...bundle.matchAll(/require\((["'])([^"']+)\1\)/g)].map((m) => m[2])
+const anythingProxy = () => new Proxy(function () {}, {
+  get: (_t, k) => (k === '__esModule' ? true : anythingProxy()),
+  apply: () => anythingProxy(),
+})
+for (const name of new Set(bundleRequires)) {
+  if (!(name in externals) && /^(remote(\.[\w.]+)?|@deepseek-ai\/.+)$/.test(name)) {
+    externals[name] = anythingProxy()
+  }
+}
 const mods = {}
 window.__ModuleLoader__ = {
   load: ({ id, factory }) => {
@@ -254,7 +269,10 @@ if (typeof scenario.pick === 'function') {
 }
 if (scenario.gate) {
   const sessionId = scenario.gate.sessionId || 's1'
-  const gateReg = registered.find((r) => r.name === 'conversation.session.header.actions')
+  // 并插件后（2026-12-13）四份客户端共用一个 bundle，头动作门卫同挂四枚——
+  // 场景用 gate.gateId 指定自家门卫，不指就取第一枚（单插件时代行为）。
+  const gateReg = registered.find((r) => r.name === 'conversation.session.header.actions'
+    && (!scenario.gate.gateId || r.id === scenario.gate.gateId))
   const sessionState = { byId: { [sessionId]: { projectionValues: { agentPreset: scenario.gate.preset }, ...(scenario.gate.session || {}) } } }
   if (gateReg) {
     const holder = window.document.createElement('div')

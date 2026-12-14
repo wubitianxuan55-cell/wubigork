@@ -3,7 +3,7 @@
 此目录是 Gaea V5 后续开发的**主工作区**：
 
 - V5 根仓库：`C:\AI\Gaea`
-- 当前分支：`V5.0.2`
+- 当前分支：`V5.0.3`
 - V5 远端：`v4-origin`
 - DSH 基座：`C:\AI\Gaea\deepseek-harness`，上游 tag `dsh-v0.3.0-alpha.1`
 

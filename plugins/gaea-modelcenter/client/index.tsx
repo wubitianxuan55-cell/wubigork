@@ -175,8 +175,33 @@ interface BindingDraft {
   reasoningEffort: string
 }
 
+// 绑定目录体检（宿主 getBindings 回的 issues）：kind 见 lib/index.js bindingIssues。
+interface BindingIssue {
+  preset: string
+  provider: string
+  model: string
+  kind: 'not-in-catalog' | 'provider-unregistered' | 'catalog-error' | 'catalog-empty'
+  candidates: string[]
+  detail?: string
+}
+interface BindingsSnapshot {
+  bindings: Record<string, any>
+  defaultModel: any
+  issues?: BindingIssue[]
+  boards: Array<{ board: string; preset: string }>
+}
+
+const issueNote = (issue: BindingIssue) => {
+  if (issue.kind === 'not-in-catalog') {
+    return `绑定无效：${issue.provider}/${issue.model} 不在当前模型目录`
+      + `${issue.candidates.length ? `（现有：${issue.candidates.join('、')}）` : ''}——新会话会先用全局默认模型，请改选。`
+  }
+  if (issue.kind === 'provider-unregistered') return `路由 ${issue.provider} 当前未注册（引擎未启动或未配置？），新会话先不绑定。`
+  return `模型目录暂时读不出（${issue.detail || '目录为空'}），这条绑定是否有效待定。`
+}
+
 function BindingsTab({ bindingsSnap, providers, onChanged }: {
-  bindingsSnap: { bindings: Record<string, any>; defaultModel: any; boards: Array<{ board: string; preset: string }> } | null
+  bindingsSnap: BindingsSnapshot | null
   providers: Array<{ id: string; name: string; models: Array<{ id: string; label?: string }>; error?: string }>
   onChanged: () => void
 }) {
@@ -199,6 +224,8 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
   }, [bindingsSnap])
 
   if (!bindingsSnap) return <div className="gmc-dim">读取中…</div>
+  const issues = bindingsSnap.issues || []
+  const defaultIssue = issues.find((issue) => issue.preset === '(default)')
   const providerOptions = [
     { value: '', label: '（跟随全局默认）' },
     ...providers.map((p) => ({ value: p.id, label: p.name !== p.id ? `${p.name} · ${p.id}` : p.id })),
@@ -255,8 +282,16 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
           <div>
             <div className="gmc-card-title">全局默认模型</div>
             <div className="gmc-dim">未单独绑定的预设由这里兜底。</div>
+            {defaultIssue && (
+              <div className="gmc-dim" role={defaultIssue.kind === 'not-in-catalog' ? 'alert' : undefined}
+                style={defaultIssue.kind === 'not-in-catalog' ? { color: 'var(--gmc-danger)' } : undefined}>
+                {defaultIssue.kind === 'not-in-catalog'
+                  ? `全局默认模型 ${defaultIssue.provider}/${defaultIssue.model} 不在当前模型目录——未绑定的板块新会话会落到「请选择模型」，请到设置页改默认模型。`
+                  : issueNote(defaultIssue)}
+              </div>
+            )}
           </div>
-          <Tag>{bindingsSnap.defaultModel?.provider || '—'} / {bindingsSnap.defaultModel?.model || '—'}</Tag>
+          <Tag tone={defaultIssue?.kind === 'not-in-catalog' ? 'danger' : 'outline'}>{bindingsSnap.defaultModel?.provider || '—'} / {bindingsSnap.defaultModel?.model || '—'}</Tag>
         </div>
       </div>
       <div className="gmc-binding-grid">
@@ -269,6 +304,8 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
           const effRow = bound ? { provider: eff.provider, model: eff.model, reasoningEffort: eff.reasoningEffort || '' } : null
           return JSON.stringify(effRow ? normRow(effRow as BindingDraft) : null) !== JSON.stringify(normRow(draft))
         })()
+        // 生效值的目录体检（只看已保存的绑定；草稿未保存时不报，免得误导）
+        const issue = rowDirty ? undefined : issues.find((i) => i.preset === row.preset)
         const setDraft = (patch: Partial<BindingDraft>) =>
           setDrafts((prev) => ({ ...prev, [row.preset]: { ...draft, ...patch } }))
         return (
@@ -280,7 +317,9 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
                 {rowDirty ? (
                   <Tag tone="warning">未保存</Tag>
                 ) : bound ? (
-                  <Tag tone="info">{eff.provider} / {eff.model}{eff.reasoningEffort ? ` · ${eff.reasoningEffort}` : ''}</Tag>
+                  <Tag tone={issue?.kind === 'not-in-catalog' ? 'danger' : issue ? 'warning' : 'info'}>
+                    {eff.provider} / {eff.model}{eff.reasoningEffort ? ` · ${eff.reasoningEffort}` : ''}
+                  </Tag>
                 ) : (
                   <Tag>默认</Tag>
                 )}
@@ -326,6 +365,12 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
               </label>
             </div>
             {provider?.error && <div className="gmc-dim">模型目录读取失败：{provider.error}</div>}
+            {issue && (
+              <div className="gmc-dim" role={issue.kind === 'not-in-catalog' ? 'alert' : undefined}
+                style={issue.kind === 'not-in-catalog' ? { color: 'var(--gmc-danger)' } : undefined}>
+                {issueNote(issue)}
+              </div>
+            )}
           </div>
         )
       })}
@@ -851,7 +896,7 @@ function LoadingPanel({ rows = 5 }: { rows?: number }) {
 
 function ModelCenterPanel() {
   const [tab, setTab] = useState('bindings')
-  const [bindingsSnap, setBindingsSnap] = useState<any>(null)
+  const [bindingsSnap, setBindingsSnap] = useState<BindingsSnapshot | null>(null)
   const [providers, setProviders] = useState<Array<any>>([])
   const [engines, setEngines] = useState<Array<any>>([])
   const [caps, setCaps] = useState<Record<string, any> | null>(null)
@@ -908,10 +953,16 @@ function ModelCenterPanel() {
   const routeBoards: Array<{ board: string; preset: string }> = bindingsSnap?.boards?.length
     ? bindingsSnap.boards
     : [{ board: '聊天', preset: 'chat' }, { board: '编程', preset: 'standard' }, { board: '造价', preset: 'cost' }, { board: '方案', preset: 'proposal' }, { board: '文学', preset: 'wenxue' }]
+  // 实时路由条：钉了目录外模型的路径（未绑定的板块看全局默认）前缀 ⚠，一眼看出哪条新会话会落空
+  const routeDead = (preset: string) => {
+    const issues: BindingIssue[] = bindingsSnap?.issues || []
+    const target = bindingsSnap?.bindings?.[preset] ? preset : '(default)'
+    return issues.some((issue) => issue.preset === target && issue.kind === 'not-in-catalog')
+  }
   const routeLabel = (preset: string) => {
     const bound = bindingsSnap?.bindings?.[preset] || bindingsSnap?.defaultModel
     if (!bound) return bindingsLoading ? '读取中' : '未绑定'
-    return `${bound.provider || '默认'} / ${bound.model || '未选模型'}`
+    return `${routeDead(preset) ? '⚠ ' : ''}${bound.provider || '默认'} / ${bound.model || '未选模型'}`
   }
   const activeLoading = tab === 'bindings' ? bindingsLoading : enginesLoading
   const activeReady = tab === 'bindings' ? !!bindingsSnap : engines.length > 0
@@ -926,7 +977,7 @@ function ModelCenterPanel() {
           <div className="gmc-identity">
             <span className="gmc-brand-mark"><PanelIcon /></span>
             <div>
-              <span className="gmc-kicker">MODEL ROUTING · V5.0.2</span>
+              <span className="gmc-kicker">MODEL ROUTING · V5.0.3</span>
               <h1>模型中心</h1>
               <p>管理会话路由、能力绑定与引擎连接。</p>
             </div>

@@ -12,9 +12,10 @@ const gaeaRoot = join(here, '..', '..')
 const PLAN = [
   ['dream-gallery.test.mjs', 'plugins/gaea-dream/lib'],
   ['dream-runtime.test.mjs', 'plugins/gaea-dream/lib'],
-  ['imagegen.test.mjs', 'plugins/gaea-imagegen/lib'],
+  ['imagegen.test.mjs', 'plugins/gaea-dream/lib'],
   ['sidepanel.test.mjs', 'plugins/gaea-sidepanel/lib'],
   ['feedback.test.mjs', 'plugins/gaea-desktop/lib'],
+  ['modelcenter.test.mjs', 'plugins/gaea-modelcenter/lib'],
 ]
 let failed = 0
 const summaries = []

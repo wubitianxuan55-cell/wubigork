@@ -36,7 +36,7 @@ const ARTIFACTS = [artifact('交付/投标报价表.xlsx', 'sheet', '交付'), a
 
 export default {
   id: 'gaea-cost',
-  gate: { preset: 'cost', sessionId: 's-cost' },
+  gate: { preset: 'cost', sessionId: 's-cost' , gateId: 'cost-db-gate' },
   respond(route, body, state, q) {
     // 「产物」页签走 gaea-sidepanel 宿主半边的路由（清单 GET / 打开 POST）
     if (route === GAPI + '/artifacts') {
