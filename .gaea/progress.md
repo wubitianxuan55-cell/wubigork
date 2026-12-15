@@ -1,4 +1,17 @@
 
+## 2026-12-15 产物页四件（V4 产物页对齐收官：版本时间线/验收驳回标记/打包下载/证据卡回滚）
+
+照活清单建议顺序第 3 块整块落地（feat `9bae429`）。V4 四件机制先蒸馏（子代理盘 V4：登记表=会话事件日志折叠只收「交付/」目录、验收=localStorage 三态 confirmed/redo/open 新版本自动作废、打包=全清单 zip 落 .gaea/exports 再定位、证据卡=journal JSONL+基线快照回滚可再撤销），再按 V5 形态重造——造价/方案/右栏三 bundle 同源共享视图，零新依赖、旁车零改动：
+
+- **版本时间线（两层汇一列）**：①登记面——清单**拉取即登记**：对照观测基线（`.gaea/work/artifacts/state.json`）重算 sha256，内容真变才追加 `ledger.jsonl` 一版（touch 不算新版本；64MB 上限；行=路径/时间/字节/hash8/kind/zone）；观测不到的窗口合并成一版，登记粒度如实。②证据卡——旁车写类工具（xlsx_apply/docx_apply/xlsx_recalc/office 实时档）落卡带改前整文件基线快照，才是**可恢复面**。UI=行 vN 徽标 +「版本时间线」展开（登记行带「登记版」标——只记账不留副本，恢复走卡）。
+- **验收/驳回标记**：`POST /artifacts/status` 落工作区 `.gaea/work/artifacts/registry.json`——confirmed（已验收）/redo（要求修改）落账，open 即删除（待验收是缺省不落，V4 同口径）；版本锚=标记时的 mtime+hash8，文件前进到新版本（哈希对不上/mtime 前进）旧结论自动作废回待验收（新版本不看旧结论）。UI=状态筛选 chips + 行内徽标 + 再点同状态回待验收 + 汇总「已验收 n/m」。
+- **打包下载**：`POST /artifacts/zip`（paths=当前可见清单）——零依赖 zip 写入器（lib/zip.js：deflate+CRC32 手写，压缩不赚改 store），落 `.gaea/exports/gaea-会话产物-<yyyymmdd-hhmmss>.zip`（V4 同名规则）+ `GET /artifacts/zip/file` attachment 下载（UTF-8 filename*）。硬闸：512MB/1000 条目、穿越/绝对路径 400、缺失静默跳过全缺 404。V4 的「打包后在文件管理器定位」不迁（V5 浏览器直下，zip 路径在回执里）。
+- **证据卡列表与回滚**：`GET /artifacts/meta` 读 `$DSH_HOME/.gaea/work/journal/*.jsonl` 只列**本工作区内**的文件卡（库卡 quota:/外部路径卡不进；无 DSH_HOME 如实降级）；`POST /artifacts/restore` 恢复=旁车 rollbackFile 同守卫（当前文件 sha256 ≠ 卡上 fileHash → 409 拒「记录之后又被改过」，绝不覆盖手工修改）+ 恢复前先快照当前内容 + 回滚动作落 panel-*.jsonl 新卡（自身可再撤销=撤销恢复，V4 同语义）；不可恢复卡如实标原因（无基线/基线已不在/文件已不在）。V4 的双通道复核（GaeaVerifyRecord）不迁——V5 无对应机制，如实留白。
+- **宿主半边**：`lib/artifacts-store.js`（registry/观测账本，进程内串行化+原子写）、`lib/evidence-journal.js`（journal 读取/找卡/落卡/恢复）、`lib/zip.js`；index.js 两路由→**七路由**。
+- **真机 3094 实弹**（`D:\新工作\2632葫芦岛项目`）：46 文件首轮登记（46 路径版本流水+行带 hash8）；时间线展开出真实登记行（12-12 20:11:08 · 39 KB · a6590d6f）；标记往返真写真删（badge+汇总 1/46 → 重新查看 → 盘上 registry 空 + 视图 0/46）；打包 46 条 60.8MB 落 exports（PK 头+46 条目核过）；证据卡区开关渲染。
+- **首跑竞态修正**：清单与 meta 原并行拉——清单侧「拉取即登记」还没写完账本 meta 就读空了（时间线按钮首轮全缺）；改**先清单后 meta 串行**，重建复验（host-smoke 59 / panel-smoke sidepanel 50 / cost 34 / proposal 20 全绿）+ 真机确认 46 个时间线按钮首轮就在。**观察项**：真机页面上标记回执的视图刷新有秒级延迟（盘面即时、视图稍后跟上），冒烟是同步确定性断言全绿——疑与真实会话页渲染负载有关，入 todos 观察不追。
+- 顺手发现（todos 已记，本轮不修）：启动器**复用路径不验令牌新鲜度**——端口上已是 V5 服务时直接复用并把 web-url.txt 的陈旧令牌当现行写回；本轮为拿真机令牌被迫停掉已验明正身的服务重启换新。另：**`start-v5-web.ps1` 这个脚本不存在**（只有 `start-v5-app.ps1`；--no-open 服务-only），此前记忆里的名字有误已纠正。
+
 ## 2026-12-15 启动器 V5 身份校验（3094 上应答的不一定是 Gaea V5）
 
 `start-v5-app.ps1` 加固（未记录补档）：探活从 TCP+HTTP 改为探 gaea-desktop 专属路由 `/gaea-desktop/icon-256.png`——裸 `dsh web`（官方家）同端口同宿主也能过 HTTP 探活，此前会被骗成「服务已起」；端口被非 V5 占用时只替换**已验明正身**的裸 dsh web 进程（node.exe + `dsh/lib/bin.js web --port` 匹配），身份不明的占用者 fail closed 拒绝停杀；冷启动改最多 4 轮循环——他处裸 dsh web 抢跑赢了 3094 时清掉已验证进程重试 V5 拉起，启动子进程退出早退防傻等 90s。

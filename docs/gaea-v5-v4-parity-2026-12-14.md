@@ -41,7 +41,7 @@
 | 会话检索 | `session_search` | `session-query` | ❓ | DSH 里默认关闭，V5 的预设清单里没见这一行 |
 | GenUI | `genui_validate` | 社区插件 dsh-genui | ✅ | |
 | 长期记忆 | `remember`、`memory_search`、`recall_archived` | nebula-memory（MCP 六工具 + 面板） | ✅ | 机制不同，M7 拍板装社区件 |
-| 交付 | `present`、产物登记 | DSH `present` 交付卡 + 产物页签 | 🟡 | 产物页只做了清单、预览、打开、定位、复制 |
+| 交付 | `present`、产物登记 | DSH `present` 交付卡 + 产物页签 | ✅ | 2026-12-15 产物页四件落地（版本时间线/验收驳回标记/打包下载/证据卡列表与回滚）：登记面=拉取即登记的观测账本（hash8 版本流水）+旁车证据卡基线回滚；机制与真机实弹见 progress 同日条目 |
 | 翻译等小件 | `translate_text`、`routine_llm` | — | ❓ | 规划里是「待定」 |
 | 开发台账 | `ai_feedback` | gaea-feedback（应用级反馈） | ➖ | 语义不同，V4 的台账不迁 |
 | 随运行时退役 | `complete_step`、`discover_tools`、`install_skill`、`quarantine_list`、`read_spill`、`summarize_file`、`sidebar_open` | DSH 原生对应能力 | ➖ | |
@@ -75,7 +75,7 @@
 1. ~~文档工具族~~ **✅ 2026-12-14 完成**（第一节 7 个文档工具 + 实时编辑档 8 件整族迁入，内核约 9k 行 + 工具层；WPS COM 链=探测注册+helper 编译实弹，真窗口编辑待用户走查）。
    - **侦察结论（2026-12-14，只读）**：V4 实现分两档。① 无头 OOXML 手术管线（纯 Go 零 Python）：`gaea_docx_edit.go`(195 行)+`docx_script_caps.go`(125)、`gaea_pptx.go`(423)+`gaea_pptx_edit.go`(96)、`gaea_ocr.go`(241)+进度件、`gaea_pdf.go`（doc_render/format_convert=LibreOffice `soffice --headless`，V5 旁车 xlsx_recalc 已有同款依赖底座）、office_generate 与 md_validate 落点待精确定位；② COM 实时编辑档 8 件：`office_com_tools.go`(1609)+`internal/office/comhelper`(~1360 行 + 内嵌 OfficeHelper.cs)——**COM 操作在 Go 运行时编译的 C# helper 里做**（Windows 自带 csc.exe，源码 sha256 缓存，编译约 1 秒），helper 由 Go spawn，探测可用才注册（本机无 Office/WPS 则整族不出现）。两个闸门事实本机已核：csc.exe 在（.NET Framework v4.0.30319）；KWPS/Kwps/Kwpp/Word/PowerPoint COM 全部注册在。剩余风险只剩「DSH spawn 的旁车里 spawn helper 做 COM」一层，由首件落地时的探针套件（comhelper.ProbeSuiteAvailable）实证。建议首件=无头档 `docx_apply`（最小、纯 Go、与 xlsx_apply 同构 confirm 闸），COM 档随后整族搬（要为 V5 设计 [office_com] 设置缝）。
 2. ~~本地识图 `vision`、`cad_ask` 的视觉问答、方案语义检索~~ **✅ 2026-12-14 完成**（三件全挂模型中心能力包绑定的旁车消费端；embed/rerank 绑定默认空——用户在模型中心绑上即亮）。
-3. **产物页四件**：版本时间线、验收与驳回标记、打包下载、证据卡列表与回滚。
+3. ~~产物页四件~~ **✅ 2026-12-15 完成**（版本时间线=观测账本+证据卡两层、验收/驳回标记=工作区 registry.json 三态、打包下载=零依赖 zip 落 .gaea/exports、证据卡列表与回滚=journal 文件卡基线恢复带守卫；V4 的会话事件日志折叠登记表与双通道复核不迁——V5 无对应事件流/复核机制，登记面用观测账本替代，见 progress 同日条目）。
 4. ~~文学隐私保护~~ **✅ 2026-12-15 完成**（纯面板层三件：书籍隐藏/失焦自动遮罩/首页匿名化；**PIN 锁与手机阅读经用户拍板不做**，手机阅读等社区件；目录隐藏属性/服务端过滤/建书自动隐藏系旁车面，随「不走旁车」拍板不迁）。~~编程专属模式+红队模式+wubi 插件~~ **✅ 2026-12-15 完成**（用户点名校插队：preset-code + 红队两预设 + REA 自备 285 工具 + dsh-wubi 2.3.0 清洗对齐 rc.2；隔离栈形态本身不迁——V5 用主实例+模式切换替代，见 progress 同日条目）。阅读器与关系图按第一节的差异逐项核。V4 工作树里那版 3D 关系图没提交，等 V4 侧收尾后再移植。
 5. 第一节标 ❓ 的逐项核实，再定做不做。
 6. ~~浏览器与电脑操控~~ **✅ 2026-12-14 完成**：电脑操控=官方内置件启用（实弹在位）；浏览器操控=无现成件不自研，等官方/市场（结论入册）。
