@@ -2,7 +2,7 @@
 //
 // 流程：git worktree（当前 HEAD，detached）→ 便携 Node 从主树拷 → 改写 worktree
 // profile 的插件 link 依赖为相对路径（隔离插件代码）+ 旁车 exe 路径改写为本树 →
-// pnpm install → go build 三旁车 → 八个面板 build → 三项静态检查 → 面板+宿主冒烟
+// pnpm install → go build 三旁车 → 十个面板 build → 四项静态检查 → 面板+宿主冒烟
 // （临时家）→ boot 冒烟（3095，探活 401 配对页）→ 收尾（停进程、worktree 移除）。
 //
 // （2026-12-13 并插件后无 brand-gaea file: 依赖——旧边界已消失）work/ 不入库，
@@ -107,8 +107,8 @@ try {
     if (!existsSync(join(tree, 'runtime/bin/gaea-shell.exe'))) throw new Error('缺 gaea-shell.exe')
   })
 
-  step('7/10 八个面板 build', () => {
-    for (const id of ['gaea-sidebar', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-modelcenter', 'gaea-dream', 'gaea-sidepanel', 'gaea-desktop', 'gaea-toolbox']) {
+  step('7/10 十个面板 build', () => {
+    for (const id of ['gaea-sidebar', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-modelcenter', 'gaea-dream', 'gaea-sidepanel', 'gaea-desktop', 'gaea-toolbox', 'gaea-memory']) {
       run(`node ${JSON.stringify(join(tree, 'plugins', id, 'build.mjs'))}`, { cwd: tree, timeout: 300000 })
     }
   })
