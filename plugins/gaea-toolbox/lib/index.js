@@ -7,16 +7,18 @@
 //      拿全量工具名/描述/只读注记与计数。
 //   ② 技能目录：按预设 customSkillDirs 扫描目录式技能（SKILL.md frontmatter
 //      name/description）；readSkill 返回正文（路径围栏=已登记技能根之下）。
-//   ③ MCP 行/技能启停：profile patch 受控行编辑（加/删 disabled 行；技能=
-//      customSkillDirs 字面路径行增删），行锚定+原子写+自检，写完宿主的
-//      patch watcher 热重载使预设重组（与 dshmarket 回写同机制）——「登记
-//      配置、新会话生效」语义（V4 组开关同款）。agent-memory 行不开放启停
-//     （M7 守卫钉五预设 wired）。内置插件（ui-cua 等）只读展示不在此启停。
+//   ③ MCP 行/技能启停：YAML AST 先定位节点，再按其源码 range 做最小文本
+//      修改（不改注释、不重排整份 patch），写前重新解析验证。写入在官方
+//      config-editor 同一把写者锁里完成，提交前比对读入内容。写完宿主
+//      patch watcher 热重载；「登记配置、新会话生效」。内置插件（ui-cua 等）只读
+//      展示不在此启停。
 
 import { spawn } from 'node:child_process'
-import { readFile, writeFile, rename, readdir } from 'node:fs/promises'
+import { readFile, writeFile, rename, readdir, realpath, rm } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { isMap, isScalar, isSeq, parseDocument } from 'yaml'
+import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 
 const ROUTE = '/api/gaea-toolbox'
 const PROBE_TIMEOUT_MS = 9000
@@ -80,12 +82,47 @@ function readDisabled(lines, block) {
   return false
 }
 
-async function atomicWrite(file, text) {
-  const eol = text.includes('\r\n') ? '\r\n' : '\n'
-  const normalized = eol === '\n' ? text.replace(/\r\n/g, '\n') : text
+// ── 受控写链的并发保护 ───────────────────────────────────────────────────
+// profile patch 另有写者：官方 config-editor（持锁）、dshmarket 回写，以及人手/会话
+// 直接编辑。官方编辑器只能改 profile 根层直接持有的行，预设内嵌的 mcp-* 行与
+// customSkillDirs 只能在这里做节点编辑；所以沿用它的同一把写者锁（profile 清单旁
+// 的 package.json.lock，与 config-editor 源码同一路径），并在提交前比对读入内容：
+// 读入之后文件被不认锁的写者改过，就放弃本次写入，不覆盖对方。
+
+function patchLockFile(file) {
+  return path.join(path.dirname(file), 'package.json')
+}
+
+async function commitPatch(file, before, after) {
+  const eol = before.includes('\r\n') ? '\r\n' : '\n'
+  const normalized = eol === '\n' ? after.replace(/\r\n/g, '\n') : after
   const tmp = file + '.tmp-' + String(process.pid) + '-' + Date.now()
   await writeFile(tmp, normalized, 'utf8')
-  await rename(tmp, file)
+  try {
+    if ((await readFile(file, 'utf8')) !== before) {
+      throw new Error('补丁在写入期间被其他写者改动，本次未写入；请刷新后重试')
+    }
+    await rename(tmp, file)
+  } catch (e) {
+    await rm(tmp, { force: true })
+    throw e
+  }
+}
+
+// edit(before, commit)：改完调 commit(after) 落盘；不调 commit 即不写。
+async function editPatch(edit) {
+  const file = patchPath()
+  try {
+    return await withFileLock(patchLockFile(file), async () => {
+      const before = await readFile(file, 'utf8')
+      return edit(before, (after) => commitPatch(file, before, after))
+    })
+  } catch (e) {
+    if (e && e.code === 'FILE_LOCK_TIMEOUT') {
+      throw new Error('补丁正被其他写者占用（插件页/市场回写中），本次未写入；请稍后重试')
+    }
+    throw e
+  }
 }
 
 // ── 预设清单读面 ─────────────────────────────────────────────────────────
@@ -258,71 +295,186 @@ async function mapLimit(items, limit, fn) {
 // ── 受控写链 ─────────────────────────────────────────────────────────────
 
 async function toggleMcpRowDisabled(presetId, rowId, enable) {
-  const file = patchPath()
-  const lines = (await readFile(file, 'utf8')).split(/\r?\n/)
-  const presets = walkPresets(lines)
-  const p = presets.find((x) => x.id === presetId)
-  if (!p) throw new Error('patch 里找不到预设 ' + presetId)
-  const block = blockOf(lines, p.start, p.end, rowId)
-  if (!block) throw new Error('预设 ' + presetId + ' 里找不到行 ' + rowId)
-  const disabledRe = /^\s*disabled: ?true\s*(?:#.*)?$/
-  let hasDisabled = -1
-  for (let i = block.line + 1; i < block.end; i++) {
-    if (disabledRe.test(lines[i] || '')) { hasDisabled = i; break }
+  return editPatch((text, commit) => mcpRowEdit(text, commit, presetId, rowId, enable))
+}
+
+async function mcpRowEdit(text, commit, presetId, rowId, enable) {
+  const doc = parsePatchYaml(text)
+  const row = findPresetRow(doc, presetId, rowId)
+  const disabledPair = mapPair(row, 'disabled')
+  const wantDisabled = !enable
+  const current = disabledPair ? scalarValue(disabledPair.value) : undefined
+  if (disabledPair && (disabledPair.value?.tag || typeof current !== 'boolean')) {
+    throw new Error('该行使用条件/非布尔 disabled，工具箱不覆盖手工表达式；请直接改补丁')
   }
-  if (enable && hasDisabled >= 0) {
-    lines.splice(hasDisabled, 1)
-  } else if (!enable && hasDisabled < 0) {
-    lines.splice(block.line + 1, 0, ' '.repeat(block.indent + 2) + 'disabled: true')
+  if (current === wantDisabled) return { changed: false, disabled: wantDisabled }
+
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
+  if (disabledPair) {
+    if (enable) {
+      text = removeRangeLines(text, disabledPair.key.range)
+    } else {
+      const [start, end] = disabledPair.value.range
+      text = text.slice(0, start) + 'true' + text.slice(end)
+    }
   } else {
-    return { changed: false, disabled: !enable }
+    const idPair = mapPair(row, 'id')
+    if (!idPair) throw new Error('目标行没有 id，无法锚定 disabled')
+    const keyAt = idPair.key.range[0]
+    const lineStart = text.lastIndexOf('\n', keyAt - 1) + 1
+    const indent = text.slice(lineStart, keyAt).match(/^[ \t]*/)?.[0] || ''
+    let lineEnd = text.indexOf('\n', idPair.key.range[1])
+    let insertAt
+    let prefix = ''
+    if (lineEnd < 0) {
+      insertAt = text.length
+      prefix = eol
+    } else {
+      insertAt = lineEnd + 1
+    }
+    text = text.slice(0, insertAt) + prefix + indent + '  disabled: true' + eol + text.slice(insertAt)
   }
-  await atomicWrite(file, lines.join('\n'))
+
+  const verified = findPresetRow(parsePatchYaml(text), presetId, rowId)
+  if ((scalarValue(mapPair(verified, 'disabled')?.value) ?? false) !== wantDisabled) {
+    throw new Error('写后自检失败：disabled 未落到目标 MCP 行')
+  }
+  await commit(text)
   return { changed: true, disabled: !enable }
 }
 
-function parseScalar2(raw) {
-  const v = raw.trim()
-  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) return v.slice(1, -1)
-  return v
-}
-
-function pathNormalize(p) {
-  return String(p || '').replace(/\\/g, '/').replace(/\/+$/, '')
-}
-
 async function toggleSkillDir(presetId, dir, enable) {
-  const file = patchPath()
-  const lines = (await readFile(file, 'utf8')).split(/\r?\n/)
-  const presets = walkPresets(lines)
-  const p = presets.find((x) => x.id === presetId)
-  if (!p) throw new Error('patch 里找不到预设 ' + presetId)
-  let dirLine = -1
-  let dirIndent = -1
-  for (let i = p.start; i < p.end; i++) {
-    const m = (lines[i] || '').match(/^(\s*)customSkillDirs:\s*(?:#.*)?$/)
-    if (m) { dirLine = i; dirIndent = m[1].length; break }
-  }
-  if (dirLine < 0) throw new Error('预设 ' + presetId + ' 没有 customSkillDirs')
-  const items = []
-  for (let i = dirLine + 1; i < p.end; i++) {
-    const text2 = lines[i] || ''
-    if (text2.trim() !== '' && indentOf(text2) <= dirIndent) break
-    const item = text2.match(/^(\s*)- ?(.*)$/)
-    if (item) items.push({ line: i, indent: item[1].length, raw: item[2].trim() })
-  }
-  const target = items.find((it) => !it.raw.startsWith('!!js') && pathNormalize(parseScalar2(it.raw)) === pathNormalize(dir))
+  return editPatch((text, commit) => skillDirEdit(text, commit, presetId, dir, enable))
+}
+
+async function skillDirEdit(text, commit, presetId, dir, enable) {
+  const doc = parsePatchYaml(text)
+  const dirs = findSkillDirs(doc, presetId)
+  if (dirs.flow) throw new Error('customSkillDirs 使用 flow 写法，工具箱不修改；请直接改补丁')
+  const wanted = comparePath(dir)
+  const target = dirs.items.find((node) => !node.tag && comparePath(scalarValue(node)) === wanted)
   if (enable) {
     if (target) return { changed: false, enabled: true }
-    if (items.length === 0) throw new Error('customSkillDirs 列表为空，无法锚定插入位置')
-    const first = items[0]
-    lines.splice(first.line, 0, ' '.repeat(first.indent) + "- '" + pathNormalize(dir) + "'")
+    const eol = text.includes('\r\n') ? '\r\n' : '\n'
+    const first = dirs.items[0]
+    const keyPair = mapPair(dirsParentMap(doc, presetId), 'customSkillDirs')
+    if (!keyPair) throw new Error('找不到 customSkillDirs 锚点')
+    const anchorAt = first?.range?.[0] ?? keyPair.key.range[0]
+    const anchorLine = text.lastIndexOf('\n', anchorAt - 1) + 1
+    const baseIndent = text.slice(anchorLine, anchorAt).match(/^[ \t]*/)?.[0] || ''
+    const itemIndent = first ? baseIndent : baseIndent + '  '
+    const lineStart = text.lastIndexOf('\n', keyPair.key.range[0] - 1) + 1
+    const keyIndent = text.slice(lineStart, keyPair.key.range[0]).match(/^[ \t]*/)?.[0] || ''
+    let indent = itemIndent
+    let insertAt
+    if (first) {
+      insertAt = anchorLine
+    } else {
+      let keyLineEnd = text.indexOf('\n', keyPair.key.range[1])
+      insertAt = keyLineEnd < 0 ? text.length : keyLineEnd + 1
+      indent = keyIndent + '  '
+    }
+    text = text.slice(0, insertAt) + indent + '- ' + JSON.stringify(String(dir).replace(/\\/g, '/')) + eol + text.slice(insertAt)
   } else {
     if (!target) return { changed: false, enabled: false }
-    lines.splice(target.line, 1)
+    if (dirs.items.length === 1) {
+      const keyPair = mapPair(dirsParentMap(doc, presetId), 'customSkillDirs')
+      const at = keyPair?.value?.range?.[0]
+      if (Number.isInteger(at)) text = text.slice(0, at) + ' []' + text.slice(at)
+    }
+    text = removeRangeLines(text, target.range)
   }
-  await atomicWrite(file, lines.join('\n'))
+
+  const verified = findSkillDirs(parsePatchYaml(text), presetId)
+  const present = verified.items.some((node) => !node.tag && comparePath(scalarValue(node)) === wanted)
+  if (present !== enable) throw new Error('写后自检失败：技能目录状态未落到目标预设')
+  await commit(text)
   return { changed: true, enabled: enable }
+}
+
+function parsePatchYaml(text) {
+  const doc = parseDocument(text, {
+    keepSourceTokens: true,
+    customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value) => String(value) }],
+  })
+  if (doc.errors.length) throw new Error('补丁 YAML 解析失败：' + doc.errors[0].message)
+  return doc
+}
+
+function scalarValue(node) {
+  return isScalar(node) ? node.value : undefined
+}
+
+function mapPair(map, key) {
+  return isMap(map) ? map.items.find((pair) => scalarValue(pair.key) === key) : undefined
+}
+
+function collectPresetNodes(node, out = []) {
+  if (!isSeq(node)) return out
+  for (const item of node.items) {
+    if (!isMap(item)) continue
+    if (isSeq(mapPair(item, 'plugins')?.value) || isMap(mapPair(item, 'config')?.value)) out.push(item)
+    const inserted = mapPair(item, 'insert')?.value
+    if (isSeq(inserted)) collectPresetNodes(inserted, out)
+  }
+  return out
+}
+
+function findPreset(doc, presetId) {
+  const raw = String(presetId || '')
+  const wanted = raw.replace(/^preset-/, '')
+  const found = collectPresetNodes(doc.contents).find((node) => {
+    const id = scalarValue(mapPair(node, 'id')?.value)
+    const configId = scalarValue(mapPair(mapPair(node, 'config')?.value, 'id')?.value)
+    return id === raw || id === 'preset-' + wanted || configId === wanted
+  })
+  if (!found) throw new Error('patch 里找不到预设 ' + raw)
+  return found
+}
+
+function presetPlugins(doc, presetId) {
+  const preset = findPreset(doc, presetId)
+  const config = mapPair(preset, 'config')?.value
+  const plugins = mapPair(config, 'plugins')?.value
+  if (!isSeq(plugins)) throw new Error('预设 ' + presetId + ' 没有 plugins 清单')
+  return plugins
+}
+
+function findPresetRow(doc, presetId, rowId) {
+  const row = presetPlugins(doc, presetId).items.find((item) => {
+    if (!isMap(item)) return false
+    return scalarValue(mapPair(item, 'id')?.value) === rowId || scalarValue(mapPair(item, 'name')?.value) === rowId
+  })
+  if (!isMap(row)) throw new Error('预设 ' + presetId + ' 里找不到行 ' + rowId)
+  return row
+}
+
+function dirsParentMap(doc, presetId) {
+  const row = findPresetRow(doc, presetId, 'skill-filesystem')
+  const config = mapPair(row, 'config')?.value
+  if (!isMap(config)) throw new Error('预设 ' + presetId + ' 的 skill-filesystem 没有 config')
+  return config
+}
+
+function findSkillDirs(doc, presetId) {
+  const dirs = mapPair(dirsParentMap(doc, presetId), 'customSkillDirs')?.value
+  if (isScalar(dirs) && dirs.value === null) return { items: [], flow: false }
+  if (!isSeq(dirs)) throw new Error('预设 ' + presetId + ' 没有 customSkillDirs 列表')
+  return dirs
+}
+
+function comparePath(value) {
+  return path.normalize(String(value || '')).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+}
+
+function removeRangeLines(text, range) {
+  const startAt = range[0]
+  const endAt = range[1]
+  const lineStart = text.lastIndexOf('\n', startAt - 1) + 1
+  let lineEnd = text.indexOf('\n', endAt)
+  if (lineEnd < 0) lineEnd = text.length
+  else lineEnd += 1
+  return text.slice(0, lineStart) + text.slice(lineEnd)
 }
 
 // ── dispatch ─────────────────────────────────────────────────────────────
@@ -347,7 +499,6 @@ async function dispatch(endpoint, payload) {
           toolCallTimeoutMs: r.toolCallTimeoutMs,
           failOnStartupError: r.failOnStartupError,
           disabled: r.disabled,
-          toggleable: r.rowId !== 'agent-memory', // M7 守卫钉五预设 wired，不开放启停
         })),
         skills: skills.map((sk) => ({ ...sk, enabled: true })),
       })
@@ -374,14 +525,33 @@ async function dispatch(endpoint, payload) {
   }
   if (endpoint === 'readSkill') {
     const file = String(payload.skillFile || '')
+    if (path.basename(file).toLowerCase() !== 'skill.md') throw new Error('只能读取技能清单登记的 SKILL.md')
     const presets = readPatchInventory()
     const roots = []
-    for (const p of presets) for (const d of p.skillDirs) if (d.path) roots.push(pathNormalize(d.path))
-    const norm = pathNormalize(file)
-    if (!roots.some((root) => norm.startsWith(root + '/'))) {
+    for (const p of presets) for (const d of p.skillDirs) if (d.path) roots.push(d.path)
+    let actualFile
+    try {
+      actualFile = await realpath(file)
+    } catch {
+      throw new Error('技能文件不存在或不可读')
+    }
+    let allowed = false
+    for (const root of roots) {
+      try {
+        const actualRoot = await realpath(root)
+        const rel = path.relative(actualRoot, actualFile)
+        if (rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel)) {
+          allowed = true
+          break
+        }
+      } catch {
+        // 一个登记目录已不存在时继续检查其余根。
+      }
+    }
+    if (!allowed) {
       throw new Error('路径不在已登记技能目录内（拒绝读取）')
     }
-    const text = await readFile(file, 'utf8')
+    const text = await readFile(actualFile, 'utf8')
     return { text: text.slice(0, 200 * 1024), truncated: text.length > 200 * 1024 }
   }
   throw new Error('未知 endpoint: ' + String(endpoint))

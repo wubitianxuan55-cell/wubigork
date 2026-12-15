@@ -1,7 +1,7 @@
 {
   "name": "gaea-sidepanel",
   "version": "0.1.0",
-  "description": "Gaea 自建：会话右栏扩展——「产物」「插图」页签与会话头入口；宿主半边给工作区产出清单/图片字节/系统打开三条路由。",
+  "description": "Gaea 自建：会话右栏扩展——文学插图页签；产物只使用 DSH 官方 present、changed-files 与 changes-review。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

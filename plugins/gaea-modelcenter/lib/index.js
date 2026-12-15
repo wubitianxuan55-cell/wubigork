@@ -23,7 +23,8 @@
 // bindings 在本包 bundle patch 行的 config）。
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
+import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 
 import { createEngineStore, testEngine, probeLocal, nowStamp } from './engines.js'
 import { createCapabilityStore, CAPABILITY_NAMES } from './caps.js'
@@ -171,17 +172,33 @@ function removeTopLevelBlock(lines, id) {
   return false
 }
 
+// home 层覆盖块另有官方 config-editor 在写（它持同一把写者锁）：读-改-写整段进锁，
+// 提交用原子替换——不覆盖对方的改动，也不让宿主 watcher 读到半截文件。
 async function writeHomeOverride(bindings) {
   const home = (process.env.DSH_HOME || '').trim()
   if (!home) throw new Error('DSH_HOME 未设置，无法持久化绑定')
   const file = join(home, 'cordis.patch.yml')
-  const emptyBindings = Object.keys(bindings).length === 0
-  let text = null
   try {
-    text = await readFile(file, 'utf8')
+    await withFileLock(file, async () => {
+      let text = null
+      try {
+        text = await readFile(file, 'utf8')
+      } catch (e) {
+        if (e.code !== 'ENOENT') throw e
+      }
+      await writeFileAtomic(file, renderHomeOverride(text, bindings), { mode: 0o600 })
+    })
   } catch (e) {
-    if (e.code !== 'ENOENT') throw e
+    if (e && e.code === 'FILE_LOCK_TIMEOUT') {
+      throw new Error('绑定文件正被其他写者占用（插件页回写中），本次未保存；请稍后重试')
+    }
+    throw e
   }
+  return file
+}
+
+function renderHomeOverride(text, bindings) {
+  const emptyBindings = Object.keys(bindings).length === 0
   const eol = text !== null && text.includes('\r\n') ? '\r\n' : '\n'
   const lines = text === null ? [] : text.split(/\r?\n/)
   removeTopLevelBlock(lines, 'gaea-modelcenter')
@@ -191,8 +208,7 @@ async function writeHomeOverride(bindings) {
     if (lines.length > 0) lines.push('')
     lines.push(...block, '')
   }
-  await writeFile(file, lines.join(eol), 'utf8')
-  return file
+  return lines.join(eol)
 }
 
 async function catalogGroups(ctx) {

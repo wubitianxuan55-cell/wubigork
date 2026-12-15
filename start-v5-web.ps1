@@ -5,9 +5,10 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $env:DSH_HOME = Join-Path $root "home"
 $env:DSH_AGENTS_HOME = Join-Path $root "home\agents"
 $env:DSH_BASE = Join-Path $root "node_modules\@deepseek-ai"
-# dsh-wubi hard isolation: the cleaning plugin must never touch anything outside
-# this tree (personal .dsh / official desktop / the V4 stack stay out of reach).
-$env:DSH_WUBI_ISOLATED_ROOT = $root
+# Main V5 does not load dsh-wubi or host cleaning. The red-team instance has its
+# own launcher, host copy and DSH_HOME under <repo>\redteam.
+Remove-Item Env:DSH_WUBI_ISOLATED_ROOT -ErrorAction SilentlyContinue
+Remove-Item Env:DSH_WUBI_REQUIRE_ISLAND -ErrorAction SilentlyContinue
 $nodeDir = Join-Path $root "runtime\node-v24.24.0-win-x64"
 $env:PATH = "$nodeDir;$env:PATH"
 $bin = Join-Path $root "node_modules\@deepseek-ai\dsh\lib\bin.js"

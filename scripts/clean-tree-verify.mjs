@@ -6,8 +6,7 @@
 // （临时家）→ boot 冒烟（3095，探活 401 配对页）→ 收尾（停进程、worktree 移除）。
 //
 // （2026-12-13 并插件后无 brand-gaea file: 依赖——旧边界已消失）work/ 不入库，
-// 白名单单文件也救不了跨机器的绝对路径——跨机器装机属 m0 完整安装器范畴）；
-// worktree 的 nebula 引擎若被面板触发会探到主实例 8899（boot 冒烟不开面板，无碍）。
+// 白名单单文件也救不了跨机器的绝对路径——跨机器装机属 m0 完整安装器范畴）。
 // 用法：node scripts/clean-tree-verify.mjs [--keep]（--keep 保留现场供排查）
 import { spawn, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -114,10 +113,11 @@ try {
     }
   })
 
-  step('8/10 静态检查三项', () => {
+  step('8/10 静态检查四项（含红队隔离）', () => {
     run(`node ${JSON.stringify(join(tree, 'scripts/check-panel-bundles.mjs'))}`, { cwd: tree, timeout: 300000 })
     run(`node ${JSON.stringify(join(tree, 'scripts/check-host-halves.mjs'))}`, { cwd: tree, timeout: 300000 })
     run(`node ${JSON.stringify(join(tree, 'scripts/check-patch-yaml.mjs'))}`, { cwd: tree, timeout: 300000 })
+    run(`node ${JSON.stringify(join(tree, 'scripts/setup-gaea-redteam.mjs'))} --check`, { cwd: tree, timeout: 120000 })
   })
 
   step('9/10 面板+宿主冒烟（临时家）', () => {

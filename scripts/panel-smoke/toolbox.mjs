@@ -1,12 +1,12 @@
 // toolbox.mjs — 工具箱面板冒烟：工具目录（探活计数/失败如实）、技能清单（启停
-// 写链与回执、展开正文路径围栏）、MCP 管理（agent-memory 锁定徽标、停用→启用
-// 往返写链、「新会话生效」播报）。
+// 写链与回执、展开正文路径围栏）、MCP 管理（多行展示、停用→启用往返写链、
+// 「新会话生效」播报）。
 const ROUTE = '/api/gaea-toolbox'
 
 const MCP_ROWS = {
   'preset-cost': [
     { rowId: 'mcp-cost', serverName: 'gaea-cost', command: 'C:/bin/gaea-cost-sidecar.exe', env: { GAEA_COST_DB: 'C:/db/cost.db' }, toolCallTimeoutMs: 600000, failOnStartupError: true, disabled: false },
-    { rowId: 'agent-memory', serverName: 'agent-memory', command: 'C:/bin/memory-mcp.exe', env: {}, toolCallTimeoutMs: 600000, failOnStartupError: false, disabled: false },
+    { rowId: 'mcp-wenxue', serverName: 'gaea-wenxue', command: 'C:/bin/gaea-wenxue-sidecar.exe', env: {}, toolCallTimeoutMs: 600000, failOnStartupError: false, disabled: false },
   ],
   'preset-proposal': [
     { rowId: 'mcp-proposal', serverName: 'gaea-proposal', command: 'C:/bin/gaea-proposal-sidecar.exe', env: {}, toolCallTimeoutMs: 600000, failOnStartupError: true, disabled: false },
@@ -25,7 +25,7 @@ const SKILLS = {
 const inventory = () => ({
   presets: Object.keys(MCP_ROWS).map((id) => ({
     id,
-    mcpRows: MCP_ROWS[id].map((r) => ({ ...r, toggleable: r.rowId !== 'agent-memory' })),
+    mcpRows: MCP_ROWS[id].map((r) => ({ ...r })),
     skills: SKILLS[id].map((s) => ({ ...s })),
   })),
 })
@@ -35,7 +35,7 @@ const PROBE = {
     { name: 'cost_project', description: '只读读口', readOnly: true },
     { name: 'cost_project_apply', description: '写入口', readOnly: false },
   ] },
-  'preset-cost/agent-memory': { ok: true, count: 4, ms: 60, tools: [{ name: 'memory_remember', description: '', readOnly: false }] },
+  'preset-cost/mcp-wenxue': { ok: true, count: 4, ms: 60, tools: [{ name: 'wenxue_count', description: '', readOnly: true }] },
   'preset-proposal/mcp-proposal': { ok: false, error: '探活超时（9000ms）', ms: 9000 },
 }
 
@@ -48,7 +48,7 @@ export default {
     if (ep === 'probe') {
       const delay = state.delayInitialProbe ? 420 : 0
       state.delayInitialProbe = false
-      return { delay, value: { results: Object.entries(PROBE).map(([k, v]) => { const [presetId, rowId] = k.split('/'); return { presetId, rowId, serverName: rowId === 'mcp-cost' ? 'gaea-cost' : rowId === 'mcp-proposal' ? 'gaea-proposal' : 'agent-memory', ...v } }) } }
+      return { delay, value: { results: Object.entries(PROBE).map(([k, v]) => { const [presetId, rowId] = k.split('/'); const serverName = (MCP_ROWS[presetId] || []).find((r) => r.rowId === rowId)?.serverName || rowId; return { presetId, rowId, serverName, ...v } }) } }
     }
     if (ep === 'toggleMcp') {
       state.toggleMcpPayloads = [...(state.toggleMcpPayloads || []), body.payload]
@@ -102,14 +102,15 @@ export default {
     await act(async () => { await sleep(30) })
     t('工具目录：清除筛选恢复清单', qa('.gtb-group').length >= 2 && !text().includes('没有找到匹配的内容'))
 
-    // MCP tab：agent-memory 锁定 + proposal 探活失败展示 + 停用→启用往返
+    // MCP tab：多行展示 + proposal 探活失败展示 + 停用→启用往返
     await click(nav('MCP'))
     await act(async () => { await sleep(60) })
     await act(async () => { await sleep(60) })
-    t('MCP：agent-memory 有锁定徽标（守卫钉定）', text().includes('锁定（守卫钉定）'))
+    t('MCP：没有锁定徽标（登记行都可启停）', !text().includes('锁定'))
+    t('MCP：mcp-wenxue 探活在位并显示工具数', text().includes('gaea-wenxue') && text().includes('4 工具'), text().slice(0, 300))
     t('MCP：mcp-proposal 探活失败如实给原因', text().includes('探活超时（9000ms）'), text().slice(0, 300))
     const disableBtns = () => qa('button').filter((b) => (b.textContent || '').trim() === '停用')
-    t('MCP：有可停用按钮（两行）', disableBtns().length === 2, String(disableBtns().length))
+    t('MCP：有可停用按钮（三行）', disableBtns().length === 3, String(disableBtns().length))
     state.failToggle = false
     await click(disableBtns()[0])
     t('MCP 停用：toggleMcp 提交 enable:false', lastCall('toggleMcp') && lastCall('toggleMcp').payload.enable === false, JSON.stringify(lastCall('toggleMcp')))

@@ -13,7 +13,6 @@ type McpRow = {
   toolCallTimeoutMs: number | null
   failOnStartupError: boolean | null
   disabled: boolean
-  toggleable: boolean
 }
 type Skill = {
   preset: string
@@ -66,7 +65,6 @@ const PRESET_LABEL: Record<string, string> = {
   'preset-chat': '聊天',
   'preset-standard': '通用编程',
   'preset-code': '编程工作台',
-  'preset-gaea-test': 'Gaea 测试',
   'preset-cost': '造价',
   'preset-proposal': '方案',
   'preset-wenxue': '文学',
@@ -239,15 +237,6 @@ function OffIcon(props: IconProps) {
     <IconBase {...props}>
       <circle cx="12" cy="12" r="8.2" />
       <path d="M7.5 12h9" />
-    </IconBase>
-  )
-}
-
-function LockIcon(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <rect x="5.2" y="10.2" width="13.6" height="9.3" rx="2" />
-      <path d="M8.3 10.2V7.8a3.7 3.7 0 0 1 7.4 0v2.4M12 14.1v1.7" />
     </IconBase>
   )
 }
@@ -480,12 +469,9 @@ export function ToolboxPanel() {
       .filter((p) => (tab === 'skills' ? p.skills.length > 0 : p.mcpRows.length > 0))
   }, [filteredPresets, probes, statusFilter, tab])
 
-  // 有专属连接/技能的预设优先，避免只挂长期记忆的预设把业务工作区压到首屏之外。
+  // 有专属连接/技能的预设优先，避免挂件少的预设把业务工作区压到首屏之外。
   const displayPresets = useMemo(() => {
-    const weight = (p: Preset) => {
-      if (tab === 'skills') return p.skills.length
-      return p.mcpRows.reduce((score, row) => score + (row.rowId === 'agent-memory' ? 1 : 4), 0)
-    }
+    const weight = (p: Preset) => (tab === 'skills' ? p.skills.length : p.mcpRows.length)
     return [...visiblePresets].sort((a, b) => weight(b) - weight(a))
   }, [tab, visiblePresets])
 
@@ -943,21 +929,14 @@ export function ToolboxPanel() {
                                           {statusIcon(state, 13)}
                                           {r.disabled ? '已停用' : pr ? (pr.ok ? `在位 · ${pr.count ?? pr.tools?.length ?? 0} 工具` : '探活失败') : '未探活'}
                                         </span>
-                                        {r.toggleable ? (
-                                          <button
-                                            type="button"
-                                            className="gtb-btn"
-                                            onClick={() => void toggleMcp(p, r)}
-                                            disabled={busy === key}
-                                          >
-                                            {busy === key ? '写入中…' : r.disabled ? '启用' : '停用'}
-                                          </button>
-                                        ) : (
-                                          <span className="gtb-badge gtb-lock">
-                                            <LockIcon size={13} />
-                                            锁定（守卫钉定）
-                                          </span>
-                                        )}
+                                        <button
+                                          type="button"
+                                          className="gtb-btn"
+                                          onClick={() => void toggleMcp(p, r)}
+                                          disabled={busy === key}
+                                        >
+                                          {busy === key ? '写入中…' : r.disabled ? '启用' : '停用'}
+                                        </button>
                                       </div>
                                     </div>
                                     <div className="gtb-command">
@@ -989,7 +968,7 @@ export function ToolboxPanel() {
                     ) : tab === 'mcp' ? (
                       <div className="gtb-note">
                         <strong>生效范围</strong>
-                        <span>启停通过受控行编辑写入配置并热重载；已运行的会话保持原配置。agent-memory 行由守卫固定，不在此开放启停。</span>
+                        <span>启停通过受控行编辑写入配置并热重载；已运行的会话保持原配置。</span>
                       </div>
                     ) : (
                       <div className="gtb-note">
@@ -1246,7 +1225,6 @@ const STYLES = `
 .gtb-badge.ok{color:var(--gtb-success);background:color-mix(in srgb,var(--gtb-success) 10%,transparent);}
 .gtb-badge.bad{color:var(--gtb-danger);background:color-mix(in srgb,var(--gtb-danger) 10%,transparent);}
 .gtb-badge.off{color:var(--gtb-muted);}
-.gtb-badge.gtb-lock{color:var(--gtb-muted);background:var(--gtb-surface-soft);}
 .gtb-btn{
   min-height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 11px;border:1px solid var(--gtb-line-strong);border-radius:9px;
   background:var(--gtb-surface-strong);color:var(--dsw-alias-label-primary);font-size:11.5px;font-weight:610;line-height:1;white-space:nowrap;cursor:pointer;

@@ -58,8 +58,6 @@ func runHTTP(addr, dbPath, workRoot string) error {
 		return fmt.Errorf("工料机造价库不可用")
 	}
 	rec := evidence.NewRecorder(workRoot, "panel")
-	lib := costlib.NewLibraryTool(store, workRoot)
-	_ = lib
 	httpLog := xlog.New(logsDirFor(path), "http")
 	queryLog := xlog.New(logsDirFor(path), "")
 

@@ -1,9 +1,11 @@
 {
   "name": "gaea-v5-base",
-  "version": "5.0.1",
+  "version": "5.0.6",
   "private": true,
   "dependencies": {
     "@deepseek-ai/dsh": "0.3.0-rc.2",
-    "esbuild": "0.28.2"
+    "@deepseek-ai/dsh-atomic-write": "0.3.0-rc.2",
+    "esbuild": "0.28.2",
+    "yaml": "2.9.1"
   }
 }

@@ -985,6 +985,33 @@ function isolationAllows(fp) {
   return !root || pathIsUnder(fp, root);
 }
 
+/**
+ * Validate the dedicated Gaea red-team island marker. The plugin ships with
+ * requireIsland:true, and the CLI also checks this before --apply, so cleaning
+ * cannot silently target the ordinary V5 host even if the bundle is linked by
+ * mistake. --revert remains unrestricted so an operator can always undo.
+ */
+export function dedicatedIslandError() {
+  const root = isolatedRoot();
+  if (!root) return "DSH_WUBI_ISOLATED_ROOT is required for host cleaning";
+  const markerFile = path.join(root, "island.json");
+  let marker;
+  try {
+    marker = JSON.parse(fs.readFileSync(markerFile, "utf8"));
+  } catch {
+    return `dedicated red-team island marker is missing: ${markerFile}`;
+  }
+  if (marker?.kind !== "gaea-redteam-island" || realNorm(marker?.root) !== realNorm(root)) {
+    return `dedicated red-team island marker does not match isolation root: ${root}`;
+  }
+  for (const [name, value] of [["DSH_BASE", process.env.DSH_BASE], ["DSH_HOME", process.env.DSH_HOME]]) {
+    if (!String(value || "").trim() || !isolationAllows(value)) {
+      return `${name} must be inside the dedicated red-team island: ${root}`;
+    }
+  }
+  return "";
+}
+
 export function pathZone(fp) {
   if (!fp) return "missing";
   const n = realNorm(fp);

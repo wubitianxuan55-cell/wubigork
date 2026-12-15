@@ -17,6 +17,7 @@ const PLAN = [
   ['feedback.test.mjs', 'plugins/gaea-desktop/lib'],
   ['modelcenter.test.mjs', 'plugins/gaea-modelcenter/lib'],
   ['toolbox.test.mjs', 'plugins/gaea-toolbox/lib'],
+  ['memory.test.mjs', 'plugins/gaea-memory/lib'],
 ]
 let failed = 0
 const summaries = []

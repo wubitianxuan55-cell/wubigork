@@ -47,6 +47,7 @@ let bootFullQuit = false;
 
 const DEFAULTS = {
   enabled: true,
+  requireIsland: false,
   injectPresets: null,
   autoApplyOnStart: false,
   autoUpdateOnStart: false,
@@ -1468,6 +1469,14 @@ export function apply(ctx, config) {
   if (!cfg.enabled) {
     purgeLog("boot", { enabled: false });
     return;
+  }
+  if (cfg.requireIsland) {
+    const islandError = core.dedicatedIslandError();
+    if (islandError) {
+      purgeLog("boot", { enabled: false, reason: "island-required", error: islandError });
+      console.error("[dsh-wubi] disabled: " + islandError);
+      return;
+    }
   }
   purgeLog("boot", {
     enabled: true,

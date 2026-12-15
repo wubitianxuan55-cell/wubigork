@@ -61,12 +61,12 @@ retrieval/ proposal/ docmd/ xlsxedit/`）逐字节拷贝自 V4 仓库 `C:\AI\wub
 |---|---|
 | `internal/db/` | `internal/gaea/db/`（schema 47 版迁移链 + `schema_version.go` 旁车新增） |
 | `internal/strutil/` | `internal/gaea/strutil/`（含 embed 的 `output_budget.json`） |
-| `internal/vecindex/` | `internal/gaea/vecindex/`（当前未接线，语义检索时启用） |
+| `internal/vecindex/` | `internal/gaea/vecindex/`（workcost 的向量索引；造价 main 不注入 embedder/reranker，语义路休眠、只打脏标记） |
 | `internal/workcost/` | `internal/gaea/workcost/`（领域内核，只依赖 db 句柄） |
 | `internal/costtools/` | 移植层：V4 `internal/app/office_cost_tools.go` 的 cost_project + 帮手函数，重接线 `hubWorkcostStore/costSearcher` → 注入的 `store/searcher` |
-| `internal/wspath/` | `internal/gaea/wspath/`（M3.1，方案资产 Within 用） |
+| `internal/wspath/` | `internal/gaea/wspath/`（当前唯一引用方=`officetools` 的 COM 实时档工具） |
 | `internal/fileutil/` | `internal/gaea/fileutil/`（`encoding/` M3.1 前随办公编辑链已拷；顶层 `atomic.go`、`corrupt.go` 同源） |
-| `internal/retrieval/` | `internal/gaea/retrieval/`（M3.1：embed/rerank 本地客户端；方案语义缝后续接线） |
+| `internal/retrieval/` | `internal/gaea/retrieval/`（M3.1 拷入 embed/rerank 本地客户端；方案 main 注入 `SemanticSource`，模型中心绑定 embed/rerank 后启用语义路，未绑=关键词路如实退化） |
 | `internal/proposal/` | `internal/gaea/proposal/`（M3.1，方案库引擎；导入路径改写两处：wspath、retrieval。**一处声明偏离**在 `assets.go`：图片读口径按 V5 P1-①，相对路径 Clean 后允许 `../` 指向来源目录外的兄弟目录、绝对路径直通，不再要求落在来源目录内；其余 8 文件与 V4 一致） |
 | `internal/diagtools/` | 移植层（M3.3）：V4 `builtin/{diagram_gen,chart_gen,site_plan,figure_layout,pyresolve}.go` 图件三件，机械改写=包名/导入/tool.WrapText→裸串/hideBashWindow→proc.HideWindow/resolveIn→P1-① 口径；echart_render 未迁（Wails 壳依赖），描述内 echart_render/vision 指引改 V5 口径 |
 | `internal/docmd/` | `internal/docmd/`（M3.4，20 文件：md/docx/pdf 解析渲染、soffice/wps 链、OCR；仅 proc 导入改写） |

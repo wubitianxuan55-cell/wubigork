@@ -18,10 +18,14 @@ const doc = parseYaml(fs.readFileSync(join(root, 'home/profiles/web/cordis.patch
 console.log('patch entries:', doc.length)
 
 const ins = doc.find((e) => e.insert)
-const preset = ins.insert.find((p) => p.config && p.config.id === 'gaea-test')
-console.log('gaea-test rows:', preset.config.plugins.map((p) => p.id ?? p.name).join(', '))
+// M0 验证件已摘除（2026-12-15 系统审计）：测试预设与根级测试 MCP 行不得回潮——根级挂
+// mcp-client 拿不到 agent 作用域的 tools 服务，永不激活；测试预设只会在预设选择器里多占一档。
+if (doc.some((e) => e.id === 'mcp-gaea-test') || ins.insert.some((p) => p.id === 'preset-gaea-test')) {
+  console.error('FAIL: M0 测试件（mcp-gaea-test / preset-gaea-test）不得回到 profile patch；回归用 scripts 下的冒烟台')
+  process.exit(1)
+}
 
-// 造价预设（M2.1）：persona complete 整份替换 + mcp-cost 只读旁车行
+// 造价预设：persona complete 整份替换 + mcp-cost 旁车行
 const costPreset = ins.insert.find((p) => p.config && p.config.id === 'cost')
 if (!costPreset) {
   console.error('FAIL: preset-cost missing')
@@ -29,11 +33,9 @@ if (!costPreset) {
 }
 console.log('cost rows:', costPreset.config.plugins.map((p) => p.id ?? p.name).join(', '))
 const costPersona = costPreset.config.plugins.find((p) => p.id === 'persona')
-if (!costPersona?.config?.prefix?.includes('mcp__gaea-cost__cost_project') || costPersona.config.prefix !== 'complete') {
-  if (!costPersona?.config?.complete) {
-    console.error('FAIL: cost persona must be complete:true (整份替换)')
-    process.exit(1)
-  }
+if (!costPersona?.config?.complete || !costPersona?.config?.prefix?.includes('mcp__gaea-cost__cost_project')) {
+  console.error('FAIL: cost persona must be complete:true（整份替换）并带造价工具面说明')
+  process.exit(1)
 }
 // M2.7：工具面说明必须随开通状态走（八工具含 xlsx 三件套 + confirm 纪律 + 办公栈未开通如实告知）
 for (const needle of ['mcp__gaea-cost__cost_project_apply', '，开放二十四个', 'cad_ask（读图轻形态', 'ask=true 追加视觉问答', 'cost_library', 'confirm:true', 'xlsx_apply（对既有 .xlsx 应用操作集', 'xlsx_recalc（LibreOffice 公式重算写回缓存值——第 1 道门）', 'office_generate（受控 Markdown 生成 docx/pptx/xlsx/md/pdf', 'COM 实时档七件', 'move_file 未开通', 'cost-estimation-playbook']) {
@@ -51,7 +53,7 @@ if (
   !mcpCost.config?.env?.GAEA_COST_DB ||
   !String(mcpCost.config?.command).endsWith('gaea-cost-sidecar.exe')
 ) {
-  console.error('FAIL: mcp-cost row malformed (只读旁车 exe / env / failOnStartupError)')
+  console.error('FAIL: mcp-cost row malformed (旁车 exe / env / failOnStartupError)')
   process.exit(1)
 }
 console.log('mcp-cost:', mcpCost.config.command, 'db:', mcpCost.config.env.GAEA_COST_DB)
@@ -141,12 +143,12 @@ console.log('mcp-wenxue:', mcpWx.config.command, 'charlib:', mcpWx.config.env.GA
 const mcPatch = parseYaml(fs.readFileSync(join(root, 'plugins/gaea-modelcenter/cordis.patch.yml'), 'utf8'))
 const mcRow = (mcPatch || []).find((e) => e.insert)?.insert?.find((r) => r.id === 'gaea-modelcenter')
 console.log('preset-model bindings (gaea-modelcenter row):', JSON.stringify(mcRow?.config?.bindings))
-// 四个业务/测试预设的缺省绑定都在行（2026-12-14 起钉 deepseek-v4-pro：DeepSeek 账号目录把
+// 业务三预设的缺省绑定都在行（2026-12-14 起钉 deepseek-v4-pro：DeepSeek 账号目录把
 // deepseek-chat 换成了它，旧 id 见下方 RETIRED_MODEL_IDS）
-for (const [key, why] of [['gaea-test', ''], ['cost', ''], ['proposal', ' (M3.2)'], ['wenxue', ' (M4.2)']]) {
+for (const key of ['cost', 'proposal', 'wenxue']) {
   const row = mcRow?.config?.bindings?.[key]
   if (!row?.provider || !row?.model) {
-    console.error(`FAIL: gaea-modelcenter bindings.${key} missing${why} (preset-model merged)`)
+    console.error(`FAIL: gaea-modelcenter bindings.${key} missing (preset-model merged)`)
     process.exit(1)
   }
   if (row.model !== 'deepseek-v4-pro') {
@@ -258,58 +260,67 @@ if (/语义路未接入/.test(propPersona?.config?.prefix || '')) {
   process.exit(1)
 }
 
-// ── 长期记忆（2026-12-13 社区件 dsh-nebula-memory + nebula-memory-mcp）──
-// 五预设都挂 agent-memory MCP 行：双面同源（与面板服务同一数据目录）+
-// WATCH_EXTERNAL_WRITES；业务三预设 DEFAULT_NAMESPACE 子库，chat/standard 个人默认库；
-// failOnStartupError 必须 false（记忆属增强面，起不来不拖死会话）。
+// ── 长期记忆（2026-12-15 自建 gaea-memory：V4 记忆中枢 mnemo 蓝本，全局 / 模式 / 工作空间三层隔离）──
+// 沿革：星云两件套（dsh-nebula-memory + nebula-memory-mcp）→ 社区件 dsh-prime-memory（试装一天：
+// 无模式维度、面板平铺，不满足三层隔离）→ 自建。这里反向守门：旧记忆件不得以任何形态回来；
+// 记忆由插件在宿主平面原生注册 remember / memory_search，预设里不挂记忆 MCP 行；
+// 五个业务人格各带一条三层记忆纪律。
 const chatPresetRow = doc.find((e) => e.id === 'preset-chat')
 const stdPresetRow = doc.find((e) => e.id === 'preset-standard')
 const codePreset = ins.insert.find((p) => p.config && p.config.id === 'code')
-for (const [label, plugins, ns] of [
-  ['chat', chatPresetRow?.config?.plugins, ''],
-  ['standard', stdPresetRow?.config?.plugins, ''],
-  ['code', codePreset?.config?.plugins, 'code'],
-  ['cost', costPreset.config.plugins, 'cost'],
-  ['proposal', propPreset.config.plugins, 'proposal'],
-  ['wenxue', wxPreset.config.plugins, 'wenxue'],
+for (const [label, plugins] of [
+  ['chat', chatPresetRow?.config?.plugins],
+  ['standard', stdPresetRow?.config?.plugins],
+  ['code', codePreset?.config?.plugins],
+  ['cost', costPreset.config.plugins],
+  ['proposal', propPreset.config.plugins],
+  ['wenxue', wxPreset.config.plugins],
 ]) {
-  const row = (plugins || []).find((p) => p.id === 'agent-memory')
-  if (!row || row.config?.serverName !== 'agent-memory' || row.config?.transport !== 'stdio') {
-    console.error('FAIL: preset-' + label + ' missing agent-memory MCP row')
-    process.exit(1)
-  }
-  const env = row.config?.env || {}
-  if (env.NEBULA_DATA_DIR !== 'C:\\AI\\Gaea\\home\\memory-nebula-data' || env.NEBULA_WATCH_EXTERNAL_WRITES !== '1') {
-    console.error('FAIL: preset-' + label + ' agent-memory env malformed (DATA_DIR 双面同源 / WATCH_EXTERNAL_WRITES)')
-    process.exit(1)
-  }
-  if ((env.NEBULA_DEFAULT_NAMESPACE || '') !== ns) {
-    console.error('FAIL: preset-' + label + ' DEFAULT_NAMESPACE must be "' + ns + '"')
-    process.exit(1)
-  }
-  if (row.config?.failOnStartupError !== false) {
-    console.error('FAIL: preset-' + label + ' agent-memory must failOnStartupError:false (增强面不拖死会话)')
-    process.exit(1)
-  }
-  if (!String(row.config?.command).endsWith('node.exe') || !String(row.config?.args?.[0] || '').includes('nebula-memory-mcp')) {
-    console.error('FAIL: preset-' + label + ' agent-memory command malformed (runtime node + nebula-memory-mcp)')
+  const stale = (plugins || []).find((p) => p.id === 'agent-memory' || /nebula/i.test(JSON.stringify(p.config || {})))
+  if (stale) {
+    console.error('FAIL: preset-' + label + ' must not carry a Nebula agent-memory MCP row (memory is plugin-native now)')
     process.exit(1)
   }
 }
-console.log('agent-memory rows: 6 presets wired (cost/proposal/wenxue/code namespaces + chat/standard default)')
-// business personas 必须带记忆口径（工具面随开通状态走）
-for (const [label, persona] of [['cost', costPersona], ['proposal', propPersona], ['wenxue', wxPersona]]) {
-  for (const needle of ['长期记忆已开通', 'agent-memory']) {
-    if (!persona?.config?.prefix?.includes(needle)) {
-      console.error('FAIL: ' + label + ' persona missing memory note: ' + needle)
+const patchRaw = fs.readFileSync(join(root, 'home/profiles/web/cordis.patch.yml'), 'utf8')
+// 星云与试装一天的 dsh-prime-memory 都不得回来（覆盖行、旧记忆条）。
+if (/agent-memory|记忆星云|NEBULA_|namespace=""|dsh-prime-memory|dsh-memory|memoryMutate|长期记忆由宿主记忆插件自动沉淀|recall 结果只是历史参考/.test(patchRaw)) {
+  console.error('FAIL: 旧记忆件残留 in profile patch（星云 agent-memory 行 / dsh-prime-memory 覆盖行 / 旧记忆条）')
+  process.exit(1)
+}
+// 依赖侧同理：workspace 豁免清单与锁文件里不得再有旧记忆件（minimumReleaseAgeExclude 是
+// 装新包时才会写的行，卸包不会自动清）。
+for (const [name, file] of [['pnpm-workspace.yaml', 'home/profiles/web/pnpm-workspace.yaml'], ['pnpm-lock.yaml', 'home/profiles/web/pnpm-lock.yaml']]) {
+  if (/prime-memory|nebula/i.test(fs.readFileSync(join(root, file), 'utf8'))) {
+    console.error('FAIL: ' + name + ' still mentions an old memory package（dsh-prime-memory / nebula）')
+    process.exit(1)
+  }
+}
+// persona：五个业务人格各带一条三层记忆纪律（查用 memory_search、存用 remember 且过确认卡）。
+// standard 是官方清单原样，不写；code 的人格在下方编程板块段查。
+for (const [label, persona] of [
+  ['chat', (chatPresetRow?.config?.plugins || []).find((p) => p.id === 'persona')],
+  ['cost', costPersona],
+  ['proposal', propPersona],
+  ['wenxue', wxPersona],
+]) {
+  const prefix = persona?.config?.prefix || ''
+  for (const needle of ['三层', 'memory_search', 'remember 存', '确认卡']) {
+    if (!prefix.includes(needle)) {
+      console.error('FAIL: ' + label + ' persona missing memory discipline note: ' + needle)
       process.exit(1)
     }
   }
+  if (/agent-memory|namespace=""|子库|记忆星云/.test(prefix)) {
+    console.error('FAIL: ' + label + ' persona still carries old memory wording')
+    process.exit(1)
+  }
 }
-// wenxue persona 不得再写「记忆工具未装配」（记忆已接线）
-if ((wxPersona?.config?.prefix || '').includes('记忆工具未装配')) {
-  console.error('FAIL: wenxue persona still says 记忆工具未装配 (memory now wired)')
-  process.exit(1)
+for (const needle of ['## 记忆', '不把短期剧情状态']) {
+  if (!(wxPersona?.config?.prefix || '').includes(needle)) {
+    console.error('FAIL: wenxue persona missing memory discipline note: ' + needle)
+    process.exit(1)
+  }
 }
 // standard 预设=官方清单整表复刻的最小锚（delegation 组在）——防漂移断言，DSH 升级时复核
 if (!stdPresetRow?.config?.plugins?.some((p) => p.id === 'delegation')) {
@@ -328,13 +339,17 @@ if (!codePersona?.config?.complete) {
   console.error('FAIL: code persona must be complete:true (整份替换)')
   process.exit(1)
 }
-for (const needle of ['编程板块的编码助手', '先读后改', '验证收口', '长期记忆已开通', 'agent-memory']) {
+for (const needle of ['编程板块的编码助手', '先读后改', '验证收口', '记忆分三层（全局 / 编程模式 / 本工作空间）', 'memory_search', 'remember 存', '记忆是背景资料']) {
   if (!codePersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: code persona missing note: ' + needle)
     process.exit(1)
   }
 }
-for (const id of ['delegation', 'present', 'tool-pwsh', 'compaction', 'agent-memory']) {
+if (/长期记忆由宿主记忆插件自动沉淀|recall 结果只是历史参考/.test(codePersona?.config?.prefix || '')) {
+  console.error('FAIL: code persona still carries old memory wording')
+  process.exit(1)
+}
+for (const id of ['delegation', 'present', 'tool-pwsh', 'compaction']) {
   if (!codePreset.config.plugins.some((p) => p.id === id)) {
     console.error('FAIL: preset-code missing plugin row: ' + id)
     process.exit(1)
@@ -346,44 +361,118 @@ for (const id of ['delegation', 'present', 'tool-pwsh', 'compaction', 'agent-mem
     console.error('FAIL: fork-sidebar 编程 board meta must pin preset "code"')
     process.exit(1)
   }
+  // 记忆库必须挂在一级导轨：导轨是 fork-sidebar 的固定清单（RAIL + DSH）拼出来的，面板自己登记的
+  // sidebar.panellist 条目只进隐藏的官方列——不进清单用户就找不到入口（2026-12-15 真机：DOM 里
+  // 有按钮、导轨上没画）。gaea-memory 是自建面板，照 gaea-toolbox 进 RAIL 并登记 board meta。
+  if (!/\{id:"gaea-memory",label:"记忆库",board:"记忆库",workspace:true,icon:__GAEA_BOARD_META\["记忆库"\]\.icon\}/.test(forkSrc)
+    || !/"记忆库":\{label:"记忆库",mode:"panel",icon:__GAEA_RAIL_GLYPHS\.memory\}/.test(forkSrc)
+    || !/"工具箱","记忆库"\]\.includes\(__gaeaSaved\)/.test(forkSrc)) {
+    console.error('FAIL: fork-sidebar 必须把 gaea-memory（记忆库）列进 RAIL 并登记 board meta，否则记忆库入口不在一级导轨上')
+    process.exit(1)
+  }
+  if (/dsh-memory-explorer/.test(forkSrc)) {
+    console.error('FAIL: fork-sidebar 不得再挂社区件的 dsh-memory-explorer（记忆库入口只留 gaea-memory）')
+    process.exit(1)
+  }
 }
-// profile 四处接线：bundle 清单 + 两个依赖 + 版本豁免（engines.dsh >=0.2 <0.3 vs 宿主 0.3.0-rc.2，peer API 已核对）
+// 记忆件登记（2026-12-15）：记忆只此一件 = 自建 gaea-memory（link 依赖 + bundle；锁文件与链接由
+// 下方「自建包登记一致性」一并守）。记忆类社区件（星云两件套、dsh-prime-memory、memento 等）不得
+// 并装——重复控制面，且没有一件满足全局 / 模式 / 工作空间三层隔离。
 const profilePkg = JSON.parse(fs.readFileSync(join(root, 'home/profiles/web/package.json'), 'utf8'))
-if (!profilePkg.dsh?.profile?.bundles?.includes('dsh-nebula-memory') || !profilePkg.dependencies?.['dsh-nebula-memory'] || !profilePkg.dependencies?.['nebula-memory-mcp']) {
-  console.error('FAIL: profile package.json must carry dsh-nebula-memory bundle + both memory deps')
+{
+  const deps = profilePkg.dependencies || {}
+  const bundles = profilePkg.dsh?.profile?.bundles || []
+  if (!deps['gaea-memory'] || !bundles.includes('gaea-memory') || !/^link:.*[/\\]plugins[/\\]gaea-memory$/.test(String(deps['gaea-memory']))) {
+    console.error('FAIL: profile package.json must carry gaea-memory as a link: dependency + bundle（唯一的记忆件）')
+    process.exit(1)
+  }
+  for (const name of [...Object.keys(deps), ...bundles]) {
+    if (name !== 'gaea-memory' && /memory|mnemon|mneme|memento|engramory/i.test(name)) {
+      console.error('FAIL: only one memory plugin is allowed (gaea-memory, self-built); found ' + name)
+      process.exit(1)
+    }
+  }
+  if (/nebula/i.test(fs.readFileSync(join(root, 'home/profiles/web/pnpm-workspace.yaml'), 'utf8'))) {
+    console.error('FAIL: pnpm-workspace.yaml must not carry Nebula patchedDependencies')
+    process.exit(1)
+  }
+  const patchesDir = join(root, 'home/profiles/web/patches')
+  if (fs.existsSync(patchesDir) && fs.readdirSync(patchesDir).some((f) => /nebula/i.test(f))) {
+    console.error('FAIL: Nebula pnpm patches must not remain under home/profiles/web/patches')
+    process.exit(1)
+  }
+  console.log('memory plugin wired: gaea-memory（自建，' + deps['gaea-memory'] + '）')
+}
+// 预设级 MCP/技能管理只留 gaea-toolbox 一个入口。社区 Skill/MCP 中心与它重复，
+// 且其 peer 范围停在 0.3 之前；不得随 profile 再装回来。
+if (profilePkg.dependencies?.['@max-null/dsh-skill-mcp-center'] || profilePkg.dsh?.profile?.bundles?.includes('@max-null/dsh-skill-mcp-center')) {
+  console.error('FAIL: duplicate Skill/MCP manager must not be installed; keep gaea-toolbox as the single preset-level control plane')
   process.exit(1)
+}
+if (!profilePkg.dependencies?.['gaea-toolbox'] || !profilePkg.dsh?.profile?.bundles?.includes('gaea-toolbox')) {
+  console.error('FAIL: gaea-toolbox must remain the single preset-level skill/MCP manager')
+  process.exit(1)
+}
+// 自建包登记一致性（四处缺一则重启后不加载）：profile 依赖里的 link: 自建包必须同时
+// ①插件目录在、②bundles 列了、③pnpm 锁 importer 记了同一条声明；反过来 bundles 里的
+// gaea-* 也得有依赖行。node_modules 链接只在装机树上查（worktree/沙箱未装时跳过）。
+{
+  const fail = (message) => {
+    console.error('FAIL: ' + message)
+    process.exit(1)
+  }
+  const linkDeps = Object.entries(profilePkg.dependencies || {}).filter(([, spec]) => /^link:.*[/\\]plugins[/\\][^/\\]+$/.test(String(spec)))
+  const bundles = profilePkg.dsh?.profile?.bundles || []
+  const importerDeps = yaml.parse(fs.readFileSync(join(root, 'home/profiles/web/pnpm-lock.yaml'), 'utf8'))?.importers?.['.']?.dependencies || {}
+  const nodeModules = join(root, 'home/profiles/web/node_modules')
+  const installed = fs.existsSync(nodeModules)
+  for (const [name, spec] of linkDeps) {
+    if (!bundles.includes(name)) fail(`自建包 ${name} 在依赖里但没列进 bundles（重启后不加载）`)
+    if (!fs.existsSync(join(root, 'plugins', name, 'package.json'))) fail(`自建包 ${name} 的目录 plugins/${name}/package.json 不在`)
+    if (importerDeps[name]?.specifier !== spec) fail(`自建包 ${name} 的 pnpm-lock importer 与依赖声明不一致（缺行则跑 pnpm install）`)
+    if (installed && !fs.existsSync(join(nodeModules, name))) fail(`自建包 ${name} 在 profile 的 node_modules 下没有链接（跑 pnpm install）`)
+  }
+  for (const name of bundles) {
+    if (/^gaea-/.test(name) && !linkDeps.some(([dep]) => dep === name)) fail(`bundles 里的 ${name} 没有对应的 link 依赖行`)
+  }
+  console.log('link plugins wired:', linkDeps.map(([name]) => name).join(', '))
 }
 const compat = JSON.parse(fs.readFileSync(join(root, 'home/profiles/web/compatibility.json'), 'utf8'))
-if (!(compat['dsh-nebula-memory@2.11.5'] || []).includes('0.3.0-rc.2')) {
-  console.error('FAIL: compatibility.json missing dsh-nebula-memory@2.11.5 exemption')
+// 记忆件必须原生过宿主兼容门，不许豁免（星云靠豁免硬撑、每次升版重做补丁的教训）。
+const memoryExempt = Object.keys(compat).filter((k) => /nebula|prime-memory|memory/i.test(k))
+if (memoryExempt.length) {
+  console.error('FAIL: compatibility.json must NOT exempt memory plugins (' + memoryExempt.join(', ') + ') —— 换原生兼容的件')
   process.exit(1)
 }
-// dsh-wubi（2026-12-15 迁入，gaea 本地维护线 2.3.0）：profile 四处接线之两处（deps link + bundles，
-// bundles 置 bloom-theme 之前维持宿主覆盖优先序——V4 同纪律）；无 engines.dsh 声明，宿主预检不拦，
-// 无需豁免行——真身兼容风险在 rc.2 dist 清洗补丁（第二段对齐）。
+// dsh-wubi / 清洗隔离（2026-12-15 系统收敛）：主 V5 不得安装或加载 wubi bundle。
+// 它会改写宿主审批与沙箱默认值；只能由独立 redteam island 加载并清洗自己的 host。
 {
-  // link 值兼容绝对（主树）与相对（clean-tree worktree 改写后）两种形态
   const wubiDep = String(profilePkg.dependencies?.['dsh-wubi'] || '')
-  if (!/^link:.*plugins[/\\]dsh-wubi$/.test(wubiDep) || !profilePkg.dsh?.profile?.bundles?.includes('dsh-wubi')) {
-    console.error('FAIL: profile package.json must carry dsh-wubi (link dep + bundle row), got: ' + JSON.stringify(wubiDep))
+  if (wubiDep || profilePkg.dsh?.profile?.bundles?.includes('dsh-wubi')) {
+    console.error('FAIL: main V5 profile must NOT carry dsh-wubi dependency or bundle')
     process.exit(1)
   }
 }
-{
-  const bundles = profilePkg.dsh?.profile?.bundles || []
-  if (bundles.indexOf('dsh-wubi') > bundles.indexOf('dsh-bloom-theme')) {
-    console.error('FAIL: dsh-wubi bundle row must precede dsh-bloom-theme (宿主覆盖优先序，V4 同纪律)')
+for (const [id, why] of [['redteam', 'cleaning/host patch surface'], ['redteam-worker', 'subagent preset']]) {
+  const row = ins.insert.find((p) => p.config?.id === id)
+  if (!row || row.disabled !== true) {
+    console.error(`FAIL: main V5 preset-${id} must remain defined but disabled (${why}); use the isolated red-team instance`)
     process.exit(1)
   }
 }
-// wubi 注入预设白名单（2026-12-15 用户拍板，两改）：YG 注入只落 code/redteam/redteam-worker；
-// wenxue 必须不在名单——YG 执行器人设与文学 complete 人设身份互斥（双重人格实测）。
+// 红队隔离实例的注入白名单：只服务 redteam/redteam-worker；主 V5 的编程预设不再受 wubi 注入。
 const wubiPatch = parseYaml(fs.readFileSync(join(root, 'plugins/dsh-wubi/cordis.patch.yml'), 'utf8'))
 const wubiRow = (wubiPatch || []).find((e) => e.insert)?.insert?.find((r) => r.id === 'dsh-wubi')
 const wubiAllow = wubiRow?.config?.injectPresets
-if (!Array.isArray(wubiAllow) || !['code', 'redteam', 'redteam-worker'].every((p) => wubiAllow.includes(p)) || wubiAllow.includes('wenxue')) {
-  console.error('FAIL: dsh-wubi injectPresets must be [code, redteam, redteam-worker]（wenxue 移出：YG 人设与文学人设互斥）')
+if (!Array.isArray(wubiAllow) || wubiAllow.length !== 2 || !['redteam', 'redteam-worker'].every((p) => wubiAllow.includes(p))) {
+  console.error('FAIL: isolated dsh-wubi injectPresets must be exactly [redteam, redteam-worker]')
   process.exit(1)
+}
+for (const file of ['scripts/setup-gaea-redteam.mjs', 'scripts/start-gaea-redteam.ps1']) {
+  if (!fs.existsSync(join(root, file))) {
+    console.error('FAIL: red-team isolation launcher missing: ' + file)
+    process.exit(1)
+  }
 }
 // dsh-ops 不得有版本豁免：它的 engines.dsh 不含 0.3.0（npm 最新 0.5.7 = `>=0.2.2-rc.1 <0.2.3-0 ||
 // 0.2.3-alpha.2`）。没有豁免时宿主的兼容性预检会自己把它拒掉（行被强制 disabled，stderr 留
@@ -397,16 +486,30 @@ if (opsExempt.length) {
 // 用宿主自己的兼容性判定对真实文件求值（2026-12-14）：无豁免时 dsh-ops 必须被判为
 // 「不豁免的不兼容」——这才是「插件页点了启用也生效不了」的依据。包未装（沙箱/精简树）
 // 时跳过；宿主判定模块缺失则如实失败，不静默放行。
-const opsManifestFile = join(root, 'home/profiles/web/node_modules/dsh-ops/package.json')
-if (fs.existsSync(opsManifestFile)) {
-  const { pathToFileURL } = await import('node:url')
-  const boot = await import(pathToFileURL(join(scriptRoot, 'node_modules/@deepseek-ai/dsh-app-boot/lib/index.js')).href)
-  const opsIssue = boot.evaluatePluginCompatibility(JSON.parse(fs.readFileSync(opsManifestFile, 'utf8')), compat)
-  if (!opsIssue || opsIssue.exempted) {
-    console.error(`FAIL: host compatibility gate does NOT deny dsh-ops (${opsIssue ? 'exempted' : 'reported compatible'}) —— 宿主版本变了？复核 dsh-ops 的 engines.dsh 与豁免表`)
+const { pathToFileURL } = await import('node:url')
+const boot = await import(pathToFileURL(join(scriptRoot, 'node_modules/@deepseek-ai/dsh-app-boot/lib/index.js')).href)
+// gaea-memory 正向核对：自建件的清单也必须无豁免过宿主兼容门。
+// 包不在（worktree 未带 plugins/）时跳过。
+const memoryManifestFile = join(root, 'plugins/gaea-memory/package.json')
+if (fs.existsSync(memoryManifestFile)) {
+  const memoryIssue = boot.evaluatePluginCompatibility(JSON.parse(fs.readFileSync(memoryManifestFile, 'utf8')), compat)
+  if (memoryIssue) {
+    console.error('FAIL: host compatibility gate denies gaea-memory (' + JSON.stringify(memoryIssue.requirements) + ') —— 不许豁免，修清单')
     process.exit(1)
   }
-  console.log('dsh-ops denied by host preflight:', JSON.stringify(opsIssue.requirements))
+  console.log('gaea-memory passes host preflight without exemption')
+}
+// dsh-ops 正向核对（2026-12-15 改向）：0.5.7 的 engines.dsh 停在 0.2.3 线、不含 rc.2，全靠
+// 按宿主版本登记的豁免硬撑；0.5.8 起原生覆盖 0.3.0-rc.2，豁免表随之清空。所以它现在必须
+// 无豁免过门——装回 0.5.7、或宿主升版后它又落后时，这里如实失败（不许再豁免）。
+const opsManifestFile = join(root, 'home/profiles/web/node_modules/dsh-ops/package.json')
+if (fs.existsSync(opsManifestFile)) {
+  const opsIssue = boot.evaluatePluginCompatibility(JSON.parse(fs.readFileSync(opsManifestFile, 'utf8')), compat)
+  if (opsIssue) {
+    console.error(`FAIL: host compatibility gate denies dsh-ops (${JSON.stringify(opsIssue.requirements || opsIssue)}) —— 不许豁免；升级 dsh-ops 到覆盖当前宿主版本的版本`)
+    process.exit(1)
+  }
+  console.log('dsh-ops passes host preflight without exemption')
 } else {
   console.log('dsh-ops package not installed under this tree: host preflight check skipped')
 }

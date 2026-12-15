@@ -30,7 +30,7 @@ func NewSaveTool(store *proposal.Store, workRoot string) *SaveTool {
 
 func (t *SaveTool) Name() string { return "proposal_save" }
 func (t *SaveTool) Description() string {
-	return "把方案录入方案库（标题 1~4 级，由你划分层级）。两种给法：①按源文件切正文（推荐，几百页的方案用这个）：先把原文件转成 Markdown（本版本 format_convert 未开通——Word/PPT/PDF 请让用户先转好 .md，或用会话内可用方式转换，转时保留图片文件），你只列出认定的标题与层级 outline=[{level,title,line?,display_title?}]，正文由工具从源文件逐字切出，不必重打；正文引用的本地图片会复制为方案托管资产并改写稳定引用。源文件标题有 OCR 错字时：title 照源文件的写法定位，display_title 写修正后的（入库用显示名；给了 display_title，title 差一两个字也能对上）。源文件没有井号标题（扫描件转出的正文很常见）：先用 action=detect_headings（配合 source_file）按「第X章 / 1.1 / 一、/（一）」编号形态列出标题样行与建议层级；再给 outline_file 就把结果写成 outline 草稿文件，改完直接用 outline_file 录入，几百个标题不必抄进参数。长文档分批：每批 100~200 个标题，之后各批 mode=append 续录（title 不变），最后一批 finalize=true。②直给正文 sections=[{level,title,body}]，适合短文档或你自己写的内容。outline/sections 须按文档顺序、父级在前、逐级展开（不能跳级，第一项 1 级）；title 写标题原文（可带编号），拿不准时给 line。已有同名方案时整册覆盖须 overwrite=true。分批录入中断后用 action=status（配合 title）查已录到第几行、下一批从哪里接；dry_run=true 先演练一批（校验与定位照做、不写库）。回执的「方案库」一行是全库份数（含录入中、含本方案），与「本批」的录入进度是两回事。仅用户明确要求沉淀方案时调用。"
+	return "把方案录入方案库（标题 1~4 级，由你划分层级）。两种给法：①按源文件切正文（推荐，几百页的方案用这个）：先用 format_convert 把原文件转成 Markdown（docx 直转 md 并带 preserve_images=true 保图；PDF 源先 to=docx 转 Word、交用户修正结构并确认后再转 md，细则见 proposal-longform 技能），你只列出认定的标题与层级 outline=[{level,title,line?,display_title?}]，正文由工具从源文件逐字切出，不必重打；正文引用的本地图片会复制为方案托管资产并改写稳定引用。源文件标题有 OCR 错字时：title 照源文件的写法定位，display_title 写修正后的（入库用显示名；给了 display_title，title 差一两个字也能对上）。源文件没有井号标题（扫描件转出的正文很常见）：先用 action=detect_headings（配合 source_file）按「第X章 / 1.1 / 一、/（一）」编号形态列出标题样行与建议层级；再给 outline_file 就把结果写成 outline 草稿文件，改完直接用 outline_file 录入，几百个标题不必抄进参数。长文档分批：每批 100~200 个标题，之后各批 mode=append 续录（title 不变），最后一批 finalize=true。②直给正文 sections=[{level,title,body}]，适合短文档或你自己写的内容。outline/sections 须按文档顺序、父级在前、逐级展开（不能跳级，第一项 1 级）；title 写标题原文（可带编号），拿不准时给 line。已有同名方案时整册覆盖须 overwrite=true。分批录入中断后用 action=status（配合 title）查已录到第几行、下一批从哪里接；dry_run=true 先演练一批（校验与定位照做、不写库）。回执的「方案库」一行是全库份数（含录入中、含本方案），与「本批」的录入进度是两回事。仅用户明确要求沉淀方案时调用。"
 }
 func (t *SaveTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
@@ -340,9 +340,8 @@ func listCandidates(b *strings.Builder, label string, cs []proposal.HeadingCandi
 }
 
 // sourceLines 读源文件为行数组（行号一致才可续录）。只收 Markdown/文本——
-// Word/PDF 先转 Markdown（V5：format_convert 未开通，转换由用户或会话内可用
-// 方式完成），转换只做一次，分批续录时行号才稳定。编码按 V4 同一套检测
-// （UTF-8/UTF-16/GBK，fileenc 机械拷贝）。
+// Word/PDF 先用 format_convert 转 Markdown，转换只做一次，分批续录时行号才
+// 稳定。编码按 V4 同一套检测（UTF-8/UTF-16/GBK，fileenc 机械拷贝）。
 func (t *SaveTool) sourceLines(path string) (abs string, lines []string, err error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -355,7 +354,7 @@ func (t *SaveTool) sourceLines(path string) (abs string, lines []string, err err
 	switch strings.ToLower(filepath.Ext(abs)) {
 	case ".md", ".markdown", ".txt", "":
 	default:
-		return "", nil, fmt.Errorf("source_file 只收 Markdown/文本（.md/.txt/.markdown）；本版本 format_convert 未开通，请先把 Word/PDF 转成 .md（用户侧转换或会话内可用方式）再录入（收到 %s）", filepath.Ext(abs))
+		return "", nil, fmt.Errorf("source_file 只收 Markdown/文本（.md/.txt/.markdown）；请先用 format_convert 把 Word/PDF 转成 .md 再录入（收到 %s）", filepath.Ext(abs))
 	}
 	info, err := os.Stat(abs)
 	if err != nil {

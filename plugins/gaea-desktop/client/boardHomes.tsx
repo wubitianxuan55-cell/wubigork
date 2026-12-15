@@ -439,7 +439,7 @@ export function GaeaHomePanel() {
         <footer className="gah-foot">
           <span>GAEA / LOCAL FIRST</span>
           <span>选择一个板块，进入它的新任务首页</span>
-          <span>V5.0.5</span>
+          <span>V5.0.6</span>
         </footer>
       </div>
     </div>

@@ -136,7 +136,7 @@ func main() {
 	}
 	// md_validate（2026-12-14，V4 对齐·文档工具族）：多代理并行编章的撞号/跳号/
 	// 引用对账/列数/内容保真机检（V4 文学多代理并行场景的实测来源），只读。
-	// 书工作区文件给绝对路径（C:\AI	uwen\<书名>\...）；workRoot 兜底相对路径。
+	// 书工作区文件给绝对路径（C:\AI\tuwen\<书名>\...）；workRoot 兜底相对路径。
 	mdValidateTool := officetools.NewMdValidateTool(workRoot)
 	srv.AddTool(&mcp.Tool{Name: mdValidateTool.Name(), Description: mdValidateTool.Description(), InputSchema: mdValidateTool.Schema()},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {

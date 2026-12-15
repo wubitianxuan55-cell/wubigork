@@ -2,6 +2,7 @@
 /deepseek-harness/
 /node_modules/
 /runtime/
+/redteam/
 /dist/
 /build/
 /releases/
@@ -25,10 +26,12 @@
 !/home/profiles/web/cordis.patch.yml
 !/home/profiles/web/pnpm-workspace.yaml
 !/home/profiles/web/pnpm-lock.yaml
-# 记忆插件（2026-12-13）：pnpm 补丁文件重装必需（缺失=install 报错），豁免表
-# 缺失=profile 启动拒绝加载 dsh-nebula-memory——两者属「安装清单/补丁」白名单
+# 兼容豁免表（安装清单的一部分）：现为空表——现行自建记忆件 gaea-memory 与其余在装件都
+# 原生过宿主兼容门（2026-12-15 换下靠豁免硬撑的星云；patches/ 已随星云撤销）。
 !/home/profiles/web/compatibility.json
-!/home/profiles/web/patches/
+# 承重配置（2026-12-15 系统审计）：根 cordis.patch.yml 是板块模型绑定的 home 层覆盖块
+# （模型中心面板写它，库里的缺省绑定只是占位档），丢了会静默回落，且不含密钥。
+!/home/cordis.patch.yml
 
 # Local/plugin build debris.
 /plugins/*/node_modules/

@@ -16,7 +16,7 @@
 //    C:\AI\Gaea\plugins\dsh-workspace-settings：ctx.get('agents').get(sessionId)）。
 //
 // ② 'agent/created'（serial，source=startup|resume）——恢复/开机路径：M0 已实锤
-//    （gaea-test 会话跨三次重启绑定保留）。投影缓存可能滞后于日志（横幅已新读数旧），
+//    （测试会话跨三次重启绑定保留）。投影缓存可能滞后于日志（横幅已新读数旧），
 //    保留 100ms×20 轮询。
 //
 // 让路规则：只在空白会话（无 turn）生效——DSH select() 对已开始会话抛 agent-preset/locked，
@@ -27,7 +27,7 @@
 //     name: gaea-modelcenter
 //     config:
 //       bindings:
-//         gaea-test: { provider, model, reasoningEffort? }
+//         cost: { provider, model, reasoningEffort? }
 //
 // 目录闸（2026-12-14）：绑定钉的 (provider, model) 不在对话路由目录里时跳过绑定并告警
 // （同一 预设+模型 只告一次）——DeepSeek 账号目录把 deepseek-chat 换成 deepseek-v4-pro 后，

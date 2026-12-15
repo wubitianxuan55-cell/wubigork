@@ -50,7 +50,6 @@ var PRESET_LABEL = {
   "preset-chat": "\u804A\u5929",
   "preset-standard": "\u901A\u7528\u7F16\u7A0B",
   "preset-code": "\u7F16\u7A0B\u5DE5\u4F5C\u53F0",
-  "preset-gaea-test": "Gaea \u6D4B\u8BD5",
   "preset-cost": "\u9020\u4EF7",
   "preset-proposal": "\u65B9\u6848",
   "preset-wenxue": "\u6587\u5B66",
@@ -181,12 +180,6 @@ function OffIcon(props) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(IconBase, { ...props, children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", { cx: "12", cy: "12", r: "8.2" }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M7.5 12h9" })
-  ] });
-}
-function LockIcon(props) {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(IconBase, { ...props, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", { x: "5.2", y: "10.2", width: "13.6", height: "9.3", rx: "2" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M8.3 10.2V7.8a3.7 3.7 0 0 1 7.4 0v2.4M12 14.1v1.7" })
   ] });
 }
 function ChevronDownIcon(props) {
@@ -374,10 +367,7 @@ function ToolboxPanel() {
     }).filter((p) => tab === "skills" ? p.skills.length > 0 : p.mcpRows.length > 0);
   }, [filteredPresets, probes, statusFilter, tab]);
   const displayPresets = (0, import_react.useMemo)(() => {
-    const weight = (p) => {
-      if (tab === "skills") return p.skills.length;
-      return p.mcpRows.reduce((score, row) => score + (row.rowId === "agent-memory" ? 1 : 4), 0);
-    };
+    const weight = (p) => tab === "skills" ? p.skills.length : p.mcpRows.length;
     return [...visiblePresets].sort((a, b) => weight(b) - weight(a));
   }, [tab, visiblePresets]);
   const activeWorkspace = WORKSPACES.find((w) => w.id === tab) || WORKSPACES[0];
@@ -766,7 +756,7 @@ function ToolboxPanel() {
                             statusIcon(state, 13),
                             r.disabled ? "\u5DF2\u505C\u7528" : pr ? pr.ok ? `\u5728\u4F4D \xB7 ${pr.count ?? pr.tools?.length ?? 0} \u5DE5\u5177` : "\u63A2\u6D3B\u5931\u8D25" : "\u672A\u63A2\u6D3B"
                           ] }),
-                          r.toggleable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
                             "button",
                             {
                               type: "button",
@@ -775,10 +765,7 @@ function ToolboxPanel() {
                               disabled: busy === key,
                               children: busy === key ? "\u5199\u5165\u4E2D\u2026" : r.disabled ? "\u542F\u7528" : "\u505C\u7528"
                             }
-                          ) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gtb-badge gtb-lock", children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LockIcon, { size: 13 }),
-                            "\u9501\u5B9A\uFF08\u5B88\u536B\u9489\u5B9A\uFF09"
-                          ] })
+                          )
                         ] })
                       ] }),
                       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gtb-command", children: [
@@ -806,7 +793,7 @@ function ToolboxPanel() {
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u505C\u7528\u4F1A\u4ECE\u8BE5\u9884\u8BBE\u7684 customSkillDirs \u79FB\u9664\u8DEF\u5F84\uFF0C\u76EE\u5F55\u4E0E\u6587\u4EF6\u4FDD\u6301\u4E0D\u52A8\uFF1B\u53D8\u66F4\u5728\u65B0\u4F1A\u8BDD\u751F\u6548\u3002" })
               ] }) : tab === "mcp" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gtb-note", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u751F\u6548\u8303\u56F4" }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u542F\u505C\u901A\u8FC7\u53D7\u63A7\u884C\u7F16\u8F91\u5199\u5165\u914D\u7F6E\u5E76\u70ED\u91CD\u8F7D\uFF1B\u5DF2\u8FD0\u884C\u7684\u4F1A\u8BDD\u4FDD\u6301\u539F\u914D\u7F6E\u3002agent-memory \u884C\u7531\u5B88\u536B\u56FA\u5B9A\uFF0C\u4E0D\u5728\u6B64\u5F00\u653E\u542F\u505C\u3002" })
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u542F\u505C\u901A\u8FC7\u53D7\u63A7\u884C\u7F16\u8F91\u5199\u5165\u914D\u7F6E\u5E76\u70ED\u91CD\u8F7D\uFF1B\u5DF2\u8FD0\u884C\u7684\u4F1A\u8BDD\u4FDD\u6301\u539F\u914D\u7F6E\u3002" })
               ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gtb-note", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u63A2\u6D3B\u53E3\u5F84" }),
                 /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5DE5\u5177\u76EE\u5F55\u6765\u81EA\u6BCF\u6761 MCP \u8FDE\u63A5\u7684 initialize \u2192 tools/list \u63E1\u624B\uFF1B\u8D85\u65F6\u3001\u542F\u52A8\u5931\u8D25\u548C\u96F6\u5DE5\u5177\u90FD\u4F1A\u5982\u5B9E\u5C55\u793A\u3002" })
@@ -1056,7 +1043,6 @@ var STYLES = `
 .gtb-badge.ok{color:var(--gtb-success);background:color-mix(in srgb,var(--gtb-success) 10%,transparent);}
 .gtb-badge.bad{color:var(--gtb-danger);background:color-mix(in srgb,var(--gtb-danger) 10%,transparent);}
 .gtb-badge.off{color:var(--gtb-muted);}
-.gtb-badge.gtb-lock{color:var(--gtb-muted);background:var(--gtb-surface-soft);}
 .gtb-btn{
   min-height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 11px;border:1px solid var(--gtb-line-strong);border-radius:9px;
   background:var(--gtb-surface-strong);color:var(--dsw-alias-label-primary);font-size:11.5px;font-weight:610;line-height:1;white-space:nowrap;cursor:pointer;

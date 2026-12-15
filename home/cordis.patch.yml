@@ -1,0 +1,29 @@
+# home 层覆盖块：面板「板块绑定」页写入（整表替换 gaea-modelcenter 条目的 config）。
+# （本文件内容一变，宿主会热重载已加载插件的宿主半边；只 touch 不触发。）
+
+- id: gaea-modelcenter
+  # gaea-modelcenter 面板写入：按预设绑模型（config 整对象覆盖 bundle/profile 层）
+  config:
+    bindings:
+      chat:
+        provider: deepseek-account
+        model: deepseek-v4-pro
+        reasoningEffort: high
+      code:
+        provider: deepseek-account
+        model: deepseek-flash
+      cost:
+        provider: zai-coding-cn
+        model: glm-5.3-flash
+        reasoningEffort: high
+      proposal:
+        provider: deepseek-account
+        model: deepseek-v4-pro
+        reasoningEffort: high
+      standard:
+        provider: deepseek-account
+        model: deepseek-flash
+      wenxue:
+        provider: xai
+        model: grok-4.7
+        reasoningEffort: high

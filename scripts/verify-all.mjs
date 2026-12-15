@@ -1,0 +1,114 @@
+// verify-all.mjs — 在当前工作树上跑完整验证链：AGENTS.md「构建与验证」那一串的一条命令版。
+// clean-tree-verify 验的是已提交的 HEAD（worktree）；日常改完还没提交时靠这条——它不建
+// worktree、不重装依赖，跑的就是眼前这棵树。面板 bundle 每次全部重建，所以改了
+// plugins\_shared\client\ 也不用记得「哪几个 bundle 要重 build」。
+//   node scripts\verify-all.mjs            全链：重建 10 个面板 → 旁车 go test / vet / build → 静态检查 → 双冒烟
+//   node scripts\verify-all.mjs --checks   跳过重建与旁车，只跑静态检查与冒烟（只改了 patch / 宿主半边时用）
+// 面板冒烟要的 react/react-dom/jsdom 不在工作区里：取 GAEA_SMOKE_NODE_MODULES，没设就指
+// ~\.zcode\smoke-deps\package.json（AGENTS.md「构建与验证」）；两处都没有则如实失败并给重装命令。
+import { spawnSync } from 'node:child_process'
+import { existsSync, renameSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const sidecarDir = join(root, 'sidecar')
+const node = process.execPath
+const checksOnly = process.argv.includes('--checks')
+
+const PANELS = ['gaea-sidebar', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-modelcenter', 'gaea-dream', 'gaea-sidepanel', 'gaea-desktop', 'gaea-toolbox', 'gaea-memory']
+const EXES = ['gaea-cost-sidecar.exe', 'gaea-proposal-sidecar.exe', 'gaea-wenxue-sidecar.exe']
+const SIDECAR_BUILD = '旁车 vet + build'
+
+const steps = checksOnly ? [] : [
+  ['fork-sidebar 语法', [node, '--check', 'scripts/fork-sidebar.mjs'], root],
+  ...PANELS.map((id) => [`build ${id}`, [node, `plugins/${id}/build.mjs`], root]),
+  ['旁车 go test', ['go', 'test', './...'], sidecarDir],
+  [SIDECAR_BUILD, [node, 'sidecar/build.mjs'], root],
+]
+steps.push(
+  ['check-panel-bundles', [node, 'scripts/check-panel-bundles.mjs'], root],
+  ['check-host-halves', [node, 'scripts/check-host-halves.mjs'], root],
+  ['check-patch-yaml', [node, 'scripts/check-patch-yaml.mjs'], root],
+  ['红队隔离 --check', [node, 'scripts/setup-gaea-redteam.mjs', '--check'], root],
+  ['host-smoke', [node, 'scripts/host-smoke/all.mjs'], root],
+  ['panel-smoke', [node, 'scripts/panel-smoke/all.mjs'], root],
+)
+
+const env = { ...process.env }
+if (!env.GAEA_SMOKE_NODE_MODULES) {
+  const fallback = join(homedir(), '.zcode', 'smoke-deps', 'package.json').replace(/\\/g, '/')
+  if (existsSync(fallback)) env.GAEA_SMOKE_NODE_MODULES = fallback
+}
+if (!env.GAEA_SMOKE_NODE_MODULES) {
+  console.error('缺面板冒烟依赖：GAEA_SMOKE_NODE_MODULES 未设，~\\.zcode\\smoke-deps\\package.json 也不在。')
+  console.error('重装：在 ~\\.zcode\\smoke-deps 下 npm i react@18 react-dom@18 jsdom@24（AGENTS.md「构建与验证」）')
+  process.exit(1)
+}
+
+// 旁车 exe 被会话/面板守护占用时 go build 会被文件锁挡住：这时才按 AGENTS.md 的纪律把旧
+// exe 改名成 .exe~（Windows 允许改名运行中的映像，不停别人的进程）再重建一次；没被占用的
+// exe 不动，免得构建期间出现「守护要拉起却找不到 exe」的空窗。构建后能删的备份清掉，
+// 仍在运行的那份留给占用它的进程退出后再删。
+const exePath = (name) => join(root, 'runtime', 'bin', name)
+const LOCKED = /Access is denied|being used by another process|The process cannot access the file/i
+function rotateBusyExes() {
+  for (const name of EXES) {
+    const exe = exePath(name)
+    if (!existsSync(exe)) continue
+    try {
+      rmSync(exe + '~', { force: true })
+      renameSync(exe, exe + '~')
+    } catch {
+      // 改不动就交给下一次构建如实报错
+    }
+  }
+}
+function dropRotatedExes() {
+  for (const name of EXES) {
+    try {
+      rmSync(exePath(name) + '~', { force: true })
+    } catch {
+      // 仍被运行中的进程占用
+    }
+  }
+}
+
+let failed = null
+let buildRetried = false
+const t0 = Date.now()
+for (let i = 0; i < steps.length; i++) {
+  const [label, cmd, cwd] = steps[i]
+  const started = Date.now()
+  const r = spawnSync(cmd[0], cmd.slice(1), {
+    cwd,
+    env,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  if (label === SIDECAR_BUILD) dropRotatedExes()
+  const secs = ((Date.now() - started) / 1000).toFixed(1)
+  if (r.status !== 0 && label === SIDECAR_BUILD && !buildRetried && LOCKED.test(`${r.stdout || ''}${r.stderr || ''}`)) {
+    console.log(`… ${label} 撞上占用中的旁车 exe，改名 .exe~ 后重建`)
+    buildRetried = true
+    rotateBusyExes()
+    i -= 1
+    continue
+  }
+  if (r.status !== 0) {
+    failed = label
+    console.error(`✗ ${label}（${secs}s，exit ${r.status}）`)
+    const out = `${r.stdout || ''}\n${r.stderr || ''}`.trim().split('\n')
+    console.error(out.slice(-40).join('\n'))
+    break
+  }
+  console.log(`✓ ${label}（${secs}s）`)
+}
+
+const total = ((Date.now() - t0) / 1000).toFixed(0)
+if (failed) {
+  console.error(`verify-all FAILED at「${failed}」（${total}s）`)
+  process.exit(1)
+}
+console.log(`verify-all OK（${steps.length} 步，${total}s）`)

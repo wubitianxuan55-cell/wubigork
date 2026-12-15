@@ -54,6 +54,12 @@ async function main() {
   console.log("");
 
   if (mode === "--apply") {
+    const islandError = core.dedicatedIslandError();
+    if (islandError) {
+      console.error("[ERROR] " + islandError);
+      console.error("  清洗只允许作用于 scripts/setup-gaea-redteam.mjs 创建的独立实例；主 V5 不得应用。");
+      process.exit(1);
+    }
     if (!state.ai_base) {
       console.log("[ERROR] " + core.missingAiBaseMessage());
       console.log("  fix: 把 DSH_BASE 指到含 dsh-agent-instructions/lib 的 @deepseek-ai 目录");

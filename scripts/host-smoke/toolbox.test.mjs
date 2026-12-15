@@ -1,8 +1,10 @@
 // toolbox.test.mjs — 工具箱宿主半边的技能描述解析回归。
 // 覆盖 description 位于 frontmatter 最后一行（双引号/单引号/无引号）以及后面还有
-// metadata 键的形状，防止末尾描述被漏读成「未填写描述」。
+// metadata 键的形状，防止末尾描述被漏读成「未填写描述」；另覆盖写链的并发保护
+// （写者锁被占→拒绝；读入后被外部改写→放弃并保留对方改动）。
 // 用法：node toolbox.test.mjs <plugins/gaea-toolbox/lib 目录>
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -51,10 +53,16 @@ for (const f of fixtures) {
 
 const skillRoot = skillsDir.replace(/\\/g, '/')
 const patch = [
+  '# fixture comment must survive structured edits',
   '- id: preset-test',
   '  name: test-preset',
   '  config:',
   '    plugins:',
+  '      - id: mcp-test',
+  '        name: test-mcp-client',
+  '        config:',
+  '          serverName: test',
+  '          command: test-mcp.exe',
   '      - id: tool-skill',
   '        name: skill-filesystem',
   '        config:',
@@ -104,6 +112,89 @@ const byName = Object.fromEntries(skills.map((skill) => [skill.name, skill.descr
 check('inventory 返回四个测试技能', skills.length === 4, `count=${skills.length}`)
 for (const f of fixtures) {
   check(`${f.dir}：description 完整解析`, byName[f.dir] === f.expected, JSON.stringify(byName[f.dir]))
+}
+
+const rpc = async (endpoint, payload = {}) => {
+  const response = await routes['POST /api/gaea-toolbox'](new Request('http://gaea.local/api/gaea-toolbox', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ endpoint, payload }),
+  }))
+  return response.json()
+}
+const patchFile = join(patchDir, 'cordis.patch.yml')
+
+const disabled = await rpc('toggleMcp', { preset: 'preset-test', rowId: 'mcp-test', enable: false })
+let patchNow = readFileSync(patchFile, 'utf8')
+check('MCP 停用：结构化写链落入目标行', disabled.ok && disabled.value?.disabled === true && patchNow.includes('disabled: true'), JSON.stringify(disabled))
+check('结构化写入保留注释和其余文本', patchNow.includes('# fixture comment must survive structured edits') && patchNow.includes('command: test-mcp.exe'))
+const enabled = await rpc('toggleMcp', { preset: 'preset-test', rowId: 'mcp-test', enable: true })
+patchNow = readFileSync(patchFile, 'utf8')
+check('MCP 启用：只移除 disabled 行', enabled.ok && enabled.value?.disabled === false && !patchNow.includes('disabled: true'), JSON.stringify(enabled))
+
+// ── 写链并发保护 ──
+// ① 写者锁被别的写者持有（锁文件记录的 PID 仍存活）→ 不写，如实报占用。
+const lockFile = join(patchDir, 'package.json.lock')
+const beforeLock = readFileSync(patchFile, 'utf8')
+writeFileSync(lockFile, `${process.pid}\n`, 'utf8')
+const blocked = await rpc('toggleMcp', { preset: 'preset-test', rowId: 'mcp-test', enable: false })
+check('写者锁被占：拒绝写入且文件不变', blocked.ok === false && String(blocked.error?.message || '').includes('占用') && readFileSync(patchFile, 'utf8') === beforeLock, JSON.stringify(blocked))
+rmSync(lockFile, { force: true })
+
+// ② 不认锁的写者在工具箱读入之后改了文件：在写临时文件前插入一次外部追加来模拟，
+//    提交前的内容比对必须发现并放弃，对方的改动原样保留。
+const realWriteFile = fs.promises.writeFile
+let injectExternalWrite = true
+fs.promises.writeFile = async (target, data, ...rest) => {
+  if (injectExternalWrite && String(target).includes('.tmp-')) {
+    injectExternalWrite = false
+    appendFileSync(patchFile, '# external writer was here\n', 'utf8')
+  }
+  return realWriteFile(target, data, ...rest)
+}
+syncBuiltinESMExports()
+const lost = await rpc('toggleMcp', { preset: 'preset-test', rowId: 'mcp-test', enable: false })
+fs.promises.writeFile = realWriteFile
+syncBuiltinESMExports()
+patchNow = readFileSync(patchFile, 'utf8')
+const leftovers = readdirSync(patchDir).filter((name) => name.includes('.tmp-') || name.endsWith('.lock'))
+check('读入后被外部改写：放弃本次写入', lost.ok === false && String(lost.error?.message || '').includes('其他写者改动'), JSON.stringify(lost))
+check('外部改动保留、本次改动未落盘', patchNow.includes('# external writer was here') && !patchNow.includes('disabled: true'))
+check('不留临时文件与锁文件', leftovers.length === 0, JSON.stringify(leftovers))
+const retried = await rpc('toggleMcp', { preset: 'preset-test', rowId: 'mcp-test', enable: false })
+check('重试成功且外部改动仍在', retried.ok && retried.value?.disabled === true && readFileSync(patchFile, 'utf8').includes('# external writer was here'), JSON.stringify(retried))
+const reEnabled = await rpc('toggleMcp', { preset: 'preset-test', rowId: 'mcp-test', enable: true })
+check('再次启用', reEnabled.ok && reEnabled.value?.disabled === false, JSON.stringify(reEnabled))
+
+const skillOff = await rpc('toggleSkill', { preset: 'preset-test', dir: skillRoot, enable: false })
+patchNow = readFileSync(patchFile, 'utf8')
+check('技能停用：登记路径移除', skillOff.ok && skillOff.value?.enabled === false && !patchNow.includes(skillRoot.replace(/\//g, '\\')) && !patchNow.includes(skillRoot), JSON.stringify(skillOff))
+const skillOn = await rpc('toggleSkill', { preset: 'preset-test', dir: skillRoot, enable: true })
+patchNow = readFileSync(patchFile, 'utf8')
+check('技能启用：登记路径恢复且其余注释仍在', skillOn.ok && skillOn.value?.enabled === true && patchNow.includes('# fixture comment must survive structured edits') && patchNow.includes('customSkillDirs:'), JSON.stringify(skillOn))
+
+const validFile = join(skillsDir, 'plain-last', 'SKILL.md')
+const validRead = await rpc('readSkill', { skillFile: validFile })
+check('readSkill：登记技能根内 SKILL.md 可读', validRead.ok && validRead.value?.text?.includes('Plain last'), JSON.stringify(validRead))
+const outside = join(home, 'outside')
+mkdirSync(outside, { recursive: true })
+writeFileSync(join(outside, 'SKILL.md'), 'OUTSIDE-SECRET', 'utf8')
+const lexicalEscape = join(skillsDir, '..', 'outside', 'SKILL.md')
+const escapeRead = await rpc('readSkill', { skillFile: lexicalEscape })
+check('readSkill：拒绝 .. 逃逸', escapeRead.ok === false && String(escapeRead.error?.message || '').includes('拒绝读取'), JSON.stringify(escapeRead))
+
+const link = join(skillsDir, 'linked-outside')
+let linked = false
+try {
+  symlinkSync(outside, link, process.platform === 'win32' ? 'junction' : 'dir')
+  linked = true
+} catch {
+  say('  skip  当前环境不能创建目录联接，跳过 symlink 越界用例')
+}
+if (linked) {
+  const symlinkRead = await rpc('readSkill', { skillFile: join(link, 'SKILL.md') })
+  check('readSkill：拒绝 symlink/junction 逃逸', symlinkRead.ok === false && String(symlinkRead.error?.message || '').includes('拒绝读取'), JSON.stringify(symlinkRead))
+  unlinkSync(link)
 }
 
 cleanup()

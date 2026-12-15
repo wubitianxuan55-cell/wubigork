@@ -43,9 +43,9 @@ from datetime import date
 try:
     import docx
 except ImportError:
-    import subprocess
-    print("[docx] python-docx not found, installing...", file=sys.stderr)
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "python-docx"])
+    # 与旁车其余 Python 链同口径：缺依赖如实报错，不自动联网 pip 安装。
+    sys.stderr.write("[docx] python-docx not installed; run: pip install python-docx\n")
+    sys.exit(2)
 
 from docx import Document
 from docx.enum.section import WD_SECTION

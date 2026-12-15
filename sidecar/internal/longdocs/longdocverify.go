@@ -174,8 +174,8 @@ func (t longdocVerifyTool) Execute(ctx context.Context, args json.RawMessage) (s
 		}
 		return t.runBook(&p)
 	case "ink":
-		// V5 偏离（M3.4）：doc_render 工具未迁——ink 支持 docx 直入，内部走同一
-		// docmd 渲染链（docx→PDF→页 PNG），与 layout 门同款；给 png= 则直用。
+		// ink 支持 docx 直入，内部走同一 docmd 渲染链（docx→PDF→页 PNG），与
+		// layout 门同款；给 png= 则直用。判色是确定性像素判定，不依赖视觉模型读图。
 		if strings.TrimSpace(p.PNG) == "" {
 			src := strings.TrimSpace(p.Docx)
 			if src == "" {

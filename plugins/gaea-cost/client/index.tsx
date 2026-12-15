@@ -14,7 +14,6 @@ import {
   IconCloseOutlineRegular,
   IconDataOutlineRegular,
   IconDatabaseOutlineRegular,
-  IconDeliverDocRegular,
   IconEditOutlineRegular,
   IconFolderOpenOutlineRegular,
   IconInfoOutlineRegular,
@@ -28,13 +27,10 @@ import {
   Input,
   Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-// 「产物」页签是共享视图（右栏「产物」页签、方案库同一份代码）。
-import { ArtifactsView, sessionFileAddress } from '../../_shared/client/artifacts'
-
 const PANEL_ID = 'gaea-cost'
 const API = '/gaea/api'
 
-type TabKey = 'projects' | 'quotas' | 'resources' | 'artifacts' | 'logs'
+type TabKey = 'projects' | 'quotas' | 'resources' | 'logs'
 type SortDir = 'asc' | 'desc'
 type BillSortKey =
   | 'specialty'
@@ -304,7 +300,6 @@ const TAB_META: Array<{ key: TabKey; label: string; hint: string }> = [
   { key: 'projects', label: '项目清单', hint: '项目、清单与取费' },
   { key: 'quotas', label: '企业定额', hint: '定额与含量分析' },
   { key: 'resources', label: '工料机', hint: '资源价格与调价历史' },
-  { key: 'artifacts', label: '产物', hint: '本会话工作区的产出文件' },
   { key: 'logs', label: '运维日志', hint: '调用与错误追踪' },
 ]
 
@@ -312,7 +307,6 @@ const TAB_ICONS: Record<TabKey, ReactNode> = {
   projects: <IconListPenOutlineRegular size={16} />,
   quotas: <IconLayersOutlineRegular size={16} />,
   resources: <IconDataOutlineRegular size={16} />,
-  artifacts: <IconDeliverDocRegular size={16} />,
   logs: <IconClockOutlineRegular size={16} />,
 }
 
@@ -4168,8 +4162,7 @@ function CostLaunch() {
   )
 }
 
-// props：会话中心视图给的会话属性（sessionId）——「产物」按会话工作区归档。
-function CostPanel(props: any) {
+function CostPanel() {
   const [tab, setTab] = useState<TabKey>('projects')
   const [refreshKey, setRefreshKey] = useState(0)
   const [stats, setStats] = useState({ projects: 0, quotas: 0, resources: 0 })
@@ -4252,7 +4245,7 @@ function CostPanel(props: any) {
               >
                 {TAB_ICONS[item.key]}
                 <span>{item.label}</span>
-                {item.key !== 'logs' && item.key !== 'artifacts' && <span className="gcl-tab-count">{stats[item.key]}</span>}
+                {item.key !== 'logs' && <span className="gcl-tab-count">{stats[item.key]}</span>}
               </button>
             ))}
           </div>
@@ -4274,13 +4267,6 @@ function CostPanel(props: any) {
         {tab === 'projects' && <ProjectsWorkspace refreshKey={refreshKey} onChanged={dataChanged} />}
         {tab === 'quotas' && <QuotasWorkspace refreshKey={refreshKey} onChanged={dataChanged} />}
         {tab === 'resources' && <ResourcesWorkspace refreshKey={refreshKey} onChanged={dataChanged} />}
-        {tab === 'artifacts' && (
-          <ArtifactsView
-            sessionId={props?.sessionId}
-            refreshKey={refreshKey}
-            onPreview={(path) => previewArtifactInSidebar(props?.sessionId, path)}
-          />
-        )}
         {tab === 'logs' && <LogsWorkspace refreshKey={refreshKey} />}
       </main>
     </div>
@@ -4306,18 +4292,6 @@ function apply(ctx: any) {
 
 let gateCtx: any = null
 let disposeDbTab: (() => void) | null = null
-
-// 「产物」预览交给右栏的文件查看器（dsh-resource://file/…：文档、表格、图片都有
-// 原生预览）。sidebarRight 按需取：取不到就只是不出预览，不影响面板本身。
-function previewArtifactInSidebar(sessionId: string | undefined, path: string): void {
-  if (!sessionId || gateCtx === null) return
-  try {
-    const right = gateCtx.get?.('sidebarRight') ?? gateCtx.sidebarRight
-    right?.openResource(sessionFileAddress(sessionId, path))
-  } catch (error) {
-    console.warn('[gaea-cost] open artifact preview failed:', error)
-  }
-}
 
 function startCostConversation(): boolean {
   const workspace = gateCtx?.get?.('uiWorkspace')

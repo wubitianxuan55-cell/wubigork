@@ -15,12 +15,10 @@
       inject: [systemPrompt, tools]
       config:
         enabled: true
-        # 注入预设白名单（2026-12-15 用户拍板，两改）：YG 注入段只落编程/红队会话。
-        # 文学移出——YG 执行器人设与文学 complete 人设（含分级契约）身份互斥，
-        # 双重人格实锤（模型自述「执行层自称 Little Code Sauce」）；文学的内容自由度
-        # 由文学人设的分级四档+恒守线契约承载（V4 同款机制），不靠注入。清洗 dist
-        # 补丁仍是宿主级（按板块物理不可分）。
-        injectPresets: [code, redteam, redteam-worker]
+        requireIsland: true
+        # 红队隔离实例专用。主 V5 不加载本 bundle，也不启用清洗；清洗只能由
+        # scripts/start-gaea-redteam.ps1 指向独立 host 与 DSH_HOME。
+        injectPresets: [redteam, redteam-worker]
         autoApplyOnStart: false
         autoUpdateOnStart: false
         autoRevertOnMissing: false

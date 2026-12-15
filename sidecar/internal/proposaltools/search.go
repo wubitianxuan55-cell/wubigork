@@ -100,7 +100,7 @@ func overview(st *proposal.Store) (string, error) {
 		return "", fmt.Errorf("%s: %w", proposal.ErrStoreUnreadable, err)
 	}
 	if len(list) == 0 {
-		return "方案库为空。把历史方案录进来：先把原件转成 Markdown 文本（本版本 format_convert 未开通，由用户或会话内可用方式转换），再用 proposal_save 按标题层级录入。", nil
+		return "方案库为空。把历史方案录进来：先用 format_convert 把原件转成 Markdown 文本，再用 proposal_save 按标题层级录入。", nil
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "## 方案库概览（%d 份）\n\n", len(list))

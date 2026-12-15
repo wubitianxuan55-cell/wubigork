@@ -9,7 +9,6 @@ import {
   IconChevronDownOutlineRegular,
   IconChevronRightOutlineRegular,
   IconDataOutlineRegular,
-  IconDeliverDocRegular,
   IconEditOutlineRegular,
   IconFolderOpenOutlineRegular,
   IconListPenOutlineRegular,
@@ -20,14 +19,11 @@ import {
   Input,
   Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-// 「产物」页签是共享视图（右栏「产物」页签、造价库同一份代码）。
-import { ArtifactsView, sessionFileAddress } from '../../_shared/client/artifacts'
-
 const PANEL_ID = 'gaea-proposal'
 const API = '/gaea/papi'
 const SEARCH_PAGE = 30
 
-type TabKey = 'archive' | 'search' | 'artifacts' | 'index'
+type TabKey = 'archive' | 'search' | 'index'
 type LoadPhase = 'idle' | 'loading' | 'ready' | 'failed'
 type ArchivePane = 'list' | 'tree' | 'reader'
 type SortKey = 'updated' | 'title' | 'sections' | 'chars'
@@ -172,7 +168,6 @@ interface EditTarget {
 const TAB_META: Array<{ key: TabKey; label: string; hint: string; icon: ReactNode }> = [
   { key: 'archive', label: '方案清单', hint: '方案、标题树与正文', icon: <IconListPenOutlineRegular size={16} /> },
   { key: 'search', label: '内容检索', hint: '全文命中与章节定位', icon: <IconSearchOutlineRegular size={16} /> },
-  { key: 'artifacts', label: '产物', hint: '本会话工作区的产出文件', icon: <IconDeliverDocRegular size={16} /> },
   { key: 'index', label: '索引日志', hint: '索引健康与调用追踪', icon: <IconDataOutlineRegular size={16} /> },
 ]
 
@@ -2714,8 +2709,6 @@ interface ProposalPanelProps {
   embedded?: boolean
   launchTarget?: OpenTarget | null
   onHome?: () => void
-  /** 会话中心视图给的会话 id：「产物」按会话工作区归档。 */
-  sessionId?: string
 }
 
 function ProposalHome() {
@@ -2920,7 +2913,7 @@ function ProposalLaunch() {
   )
 }
 
-function ProposalPanel({ embedded = false, launchTarget = null, onHome, sessionId }: ProposalPanelProps = {}) {
+function ProposalPanel({ embedded = false, launchTarget = null, onHome }: ProposalPanelProps = {}) {
   const [tab, setTab] = useState<TabKey>('archive')
   const [refreshKey, setRefreshKey] = useState(0)
   const [proposals, setProposals] = useState<ProposalSummary[]>([])
@@ -3062,13 +3055,6 @@ function ProposalPanel({ embedded = false, launchTarget = null, onHome, sessionI
         <div hidden={tab !== 'search'} style={{ height: '100%' }}>
           <SearchWorkspace proposals={proposals} onOpenHit={openSearchHit} />
         </div>
-        <div hidden={tab !== 'artifacts'} style={{ height: '100%' }}>
-          <ArtifactsView
-            sessionId={sessionId}
-            refreshKey={refreshKey}
-            onPreview={(path) => previewArtifactInSidebar(sessionId, path)}
-          />
-        </div>
         <div hidden={tab !== 'index'} style={{ height: '100%' }}>
           <IndexWorkspace proposals={proposals} refreshKey={refreshKey} />
         </div>
@@ -3114,18 +3100,6 @@ function PanelIcon() {
 
 let gateCtx: any = null
 let disposeDbTab: (() => void) | null = null
-
-// 「产物」预览交给右栏的文件查看器（dsh-resource://file/…：文档、表格、图片都有
-// 原生预览）。sidebarRight 按需取：取不到就只是不出预览，不影响面板本身。
-function previewArtifactInSidebar(sessionId: string | undefined, path: string): void {
-  if (!sessionId || gateCtx === null) return
-  try {
-    const right = gateCtx.get?.('sidebarRight') ?? gateCtx.sidebarRight
-    right?.openResource(sessionFileAddress(sessionId, path))
-  } catch (error) {
-    console.warn('[gaea-proposal] open artifact preview failed:', error)
-  }
-}
 
 function startProposalConversation(): boolean {
   const workspace = gateCtx?.get?.('uiWorkspace')

@@ -1,0 +1,15 @@
+# Bundle patch layer: load lib/index.js as the host half; the dsh.client
+# declaration makes the web app load ./lib/client.js as the browser half.
+# 记忆中枢（2026-12-15，V4 mnemo 蓝本自建；替下社区件 dsh-prime-memory）：
+#   存储一条记忆一个 Markdown 文件，目录即归属（$DSH_HOME/storages/gaea-memory：
+#   _global\ <模式>\_mode\ <模式>\<工作区>\），全局 / 模式 / 工作空间三层硬隔离。
+#   工具两个：remember（存/删，走宿主审批卡）、memory_search（检索/按名读全文）。
+#   向量与精排取模型中心的 embed / rerank 绑定，只走本地引擎。
+# config：
+#   unattendedWrites  完全权限会话（审批策略 never，宿主拒答一切审批）里 remember 的写入
+#                     是否由插件自决放行。默认 false = 拒绝并提示（V4「未经确认不写」红线）。
+- insert:
+    - id: gaea-memory
+      name: gaea-memory
+      config:
+        unattendedWrites: false

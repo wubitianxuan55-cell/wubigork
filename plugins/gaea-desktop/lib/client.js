@@ -462,7 +462,7 @@ function GaeaHomePanel() {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", { className: "gah-foot", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "GAEA / LOCAL FIRST" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u9009\u62E9\u4E00\u4E2A\u677F\u5757\uFF0C\u8FDB\u5165\u5B83\u7684\u65B0\u4EFB\u52A1\u9996\u9875" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "V5.0.5" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "V5.0.6" })
       ] })
     ] })
   ] });
