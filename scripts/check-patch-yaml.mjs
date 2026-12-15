@@ -413,6 +413,24 @@ if (!profilePkg.dependencies?.['gaea-toolbox'] || !profilePkg.dsh?.profile?.bund
   console.error('FAIL: gaea-toolbox must remain the single preset-level skill/MCP manager')
   process.exit(1)
 }
+// dsh-boot-video 只是依赖、不是启动层（2026-12-13 并入 gaea-desktop：客户端工厂体内嵌、
+// 宿主面由桌面插件动态激活）。2026-12-16 事故：插件页把它切回「开」，市场把包加回
+// dsh.profile.bundles 并在补丁尾部强写启用行——独立客户端插件与内嵌那份同 id 注册
+// 设置页，桌面插件初始化第一步抛错，品牌标 / 标题后缀 / Gaea 首页 / 反馈页签全灭；
+// 这行市场写入还被整树提交带进了 V5.0.6 首包。插件页随手能切，提交树里不许留。
+{
+  const inBundles = (profilePkg.dsh?.profile?.bundles || []).includes('dsh-boot-video')
+  const enabledRows = doc.filter((e) => e.id === 'boot-video' && e.disabled === false)
+  if (inBundles || enabledRows.length) {
+    console.error('FAIL: dsh-boot-video 不得作为独立启动层（它已并入 gaea-desktop）——从 dsh.profile.bundles 摘掉，并删掉补丁尾部 `- id: boot-video / disabled: false` 行（插件页开关写回的）')
+    process.exit(1)
+  }
+  if (!profilePkg.dependencies?.['dsh-boot-video']) {
+    console.error('FAIL: dsh-boot-video 必须留在依赖里（gaea-desktop 动态激活它的宿主面、内嵌它的客户端工厂体）')
+    process.exit(1)
+  }
+  console.log('boot-video: dependency only（客户端工厂体内嵌于 gaea-desktop，不作独立启动层）')
+}
 // 自建包登记一致性（四处缺一则重启后不加载）：profile 依赖里的 link: 自建包必须同时
 // ①插件目录在、②bundles 列了、③pnpm 锁 importer 记了同一条声明；反过来 bundles 里的
 // gaea-* 也得有依赖行。node_modules 链接只在装机树上查（worktree/沙箱未装时跳过）。

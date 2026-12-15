@@ -205,22 +205,45 @@ const sidebarRight = {
   openTab: (kind, options) => { state.sidebarOpens.push({ kind, options }) },
   openResource: (address, options) => { state.sidebarOpens.push({ address, options }) },
 }
+// 场景（或变体）声明 occupied：[{ name, id, by }]——这些槽位格子在 apply 之前已被别的
+// 插件占了，register 按宿主 SlotCore 的口径抛重复错（2026-12-16：市场件 dsh-boot-video
+// 被当成独立插件启用时，gaea-desktop 内嵌那份的设置页注册就是这样撞的）。
+const occupied = (variant && variant.occupied) || scenario.occupied || []
+const occupiedKeys = new Set(occupied.map((o) => o.name + ' ' + o.id))
 if (entry && typeof entry.apply === 'function') {
-  entry.apply({
-    slots: {
-      inject: (_slot, fn) => { fn() },
-      register: (meta, Comp) => { registered.push({ ...meta, Comp }); return () => {} },
-    },
-    // cordis 副作用登记：立即执行、丢弃卸载器（冒烟只关心注册到了什么）
-    effect: (fn) => { const dispose = fn(); return typeof dispose === 'function' ? dispose : () => {} },
-    sidebarRightTabs: { register: (def) => { registered.push({ ...def, tabType: true }); return () => {} } },
-    sidebarRight,
-    get: (name) => (name === 'sidebarRight' ? sidebarRight : undefined),
-  })
+  // apply 在顶层抛错原本落进下面的 uncaughtException 钩子、只进 problems 不打印——进程
+  // 静默退出码 0，场景「全绿」（2026-12-16 补：当晚桌面插件就是这样死的，台子没抓到）。
+  try {
+    entry.apply({
+      slots: {
+        // 宿主的 inject 支持「嵌套注入」的生成器写法（ui-brand-official 模式：外层回调是
+        // function*，逐层 yield 内层的注册）。台子照此把迭代器排空——2026-12-16 前只调用
+        // 不排空，嵌套里的注册在台子里从不发生（gaea-desktop 的两个导轨品牌插槽就是）。
+        inject: (_slot, fn) => {
+          const it = fn()
+          if (it && typeof it.next === 'function') { for (let r = it.next(); !r.done; r = it.next()); }
+        },
+        register: (meta, Comp) => {
+          if (occupiedKeys.has(meta.name + ' ' + meta.id)) {
+            const by = occupied.find((o) => o.name === meta.name && o.id === meta.id).by || 'other'
+            throw new Error(`list slot "${meta.name}" already has an entry with id "${meta.id}" at priority 0 (registered by ${by}) — register at a different priority to shadow it (lowest renders)`)
+          }
+          registered.push({ ...meta, Comp }); return () => {}
+        },
+      },
+      // cordis 副作用登记：立即执行、丢弃卸载器（冒烟只关心注册到了什么）
+      effect: (fn) => { const dispose = fn(); return typeof dispose === 'function' ? dispose : () => {} },
+      sidebarRightTabs: { register: (def) => { registered.push({ ...def, tabType: true }); return () => {} } },
+      sidebarRight,
+      get: (name) => (name === 'sidebarRight' ? sidebarRight : undefined),
+    })
+  } catch (e) {
+    problems.push('apply threw: ' + ((e && e.stack) || e))
+  }
 }
 const main = registered.find((r) => r.name === 'main')
 // 注册面交给场景断言（右栏页签类型/正文、会话头入口这类「注册到了没有」的面）
-state.registered = registered.map((r) => ({ name: r.name, id: r.id, key: r.key, kind: r.kind, tabType: r.tabType === true, guide: r.guide, inject: r.inject }))
+state.registered = registered.map((r) => ({ name: r.name, id: r.id, key: r.key, kind: r.kind, priority: r.priority, tabType: r.tabType === true, guide: r.guide, inject: r.inject }))
 const mount = window.document.getElementById('root')
 
 let pass = 0
@@ -289,7 +312,8 @@ if (scenario.gate) {
 
 const root = createRoot(mount)
 try {
-  await act(async () => { root.render(React.createElement(mainComp, mountProps)) })
+  // apply 抛过错时可能没有可挂的入口：不再拿 undefined 去渲染（那会把真问题淹在 React 的报错里）。
+  if (mainComp) await act(async () => { root.render(React.createElement(mainComp, mountProps)) })
   await act(async () => { await sleep(60) })
   if (variant ? variant.steps : scenario.steps) await (variant ? variant.steps : scenario.steps)({ t, click, setValue, setSelect, qa, byText, text, calls, state, window, act, sleep })
 } catch (e) {

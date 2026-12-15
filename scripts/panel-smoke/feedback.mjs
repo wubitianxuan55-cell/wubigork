@@ -74,6 +74,7 @@ export default {
     // 活着，否则它静默丢了，本场景其余断言照样全绿。
     const bootPage = reg.find((r) => r.name === 'settings.section' && r.id === 'boot-video')
     t('内嵌开机动画活着：设置页「开机动画」一格已由 apply 代调注册', !!bootPage, JSON.stringify(reg.filter((r) => r.name === 'settings.section').map((r) => r.id)))
+    t('内嵌开机画面的覆盖层在（模块求值期挂上，不归 apply 管）', qa('.dshbv-host').length === 1, String(qa('.dshbv-host').length))
 
     // 列表初拉：两条，新→旧
     t('初始列表新→旧且条数如实', qa('.gfb-item').length === 2 && qa('.gfb-item .gfb-text-view')[0].textContent === '绘图页偶发空白', qa('.gfb-item').map((x) => x.textContent.slice(0, 24)).join(' | '))
@@ -123,5 +124,25 @@ export default {
     await act(async () => { await sleep(60) })
     t('空列表如实空态', says('main', '还没有反馈记录') && qa('.gfb-item').length === 0, '')
     t('列表清空后选择集收敛、全选禁用', exportBtn().disabled === true && exportBtn().textContent.includes('导出所选（0）') && selectAll().disabled === true, exportBtn()?.textContent || '')
+  },
+  // 2026-12-16 事故回归：市场件 dsh-boot-video 在插件页被切回「开」，作为独立客户端插件
+  // 先占了 settings.section 的「boot-video」一格——内嵌那份的同 id 注册抛重复错。修复前
+  // 这一下从 apply 顶出去，品牌 / 首页 / 反馈 / 标题后缀全没执行；修复后内嵌那份让位。
+  variants: {
+    'boot-video-dup': {
+      occupied: [{ name: 'settings.section', id: 'boot-video', by: 'boot-video' }],
+      async steps({ t, qa, state, window }) {
+        const reg = state.registered || []
+        const has = (name, extra) => reg.some((r) => r.name === name && (!extra || extra(r)))
+        const names = JSON.stringify(reg.map((r) => r.name + ':' + (r.id || r.key || '')))
+        t('独立件占了设置页格：内嵌那份让位，不再注册 settings.section', !reg.some((r) => r.name === 'settings.section'), names)
+        t('品牌插槽照常注册（导轨顶的标 / 名字）', has('sidebar.brand.mark', (r) => r.priority === -1) && has('sidebar.brand.name', (r) => r.priority === -1), names)
+        t('对话 hero 的品牌标与框架照常', has('conversation.hero.brand.mark') && has('conversation.hero.frame', (r) => r.id === 'brand-gaea-frame'), names)
+        t('Gaea 首页面板照常（main gaea-home）', has('main', (r) => r.key === 'gaea-home'), names)
+        t('反馈页签类型与正文照常', reg.some((r) => r.tabType && r.kind === 'gaea-feedback') && has('sidebar.right.pane.tab', (r) => r.key === 'gaea-feedback/feedback'), names)
+        t('标题后缀样式已注入（apply 走到了最后一步）', !!window.document.getElementById('gaea-titlebar-style'), '')
+        t('内嵌覆盖层已收掉（画面归独立件）', qa('.dshbv-host').length === 0, String(qa('.dshbv-host').length))
+      },
+    },
   },
 }

@@ -1254,5 +1254,8 @@
 # cleanup failed）。已移除；要恢复 dsh-ops 先确认上游出了适配版，别在插件页直接打开。
 - id: dsh-better-sidebar-plugin-office
   disabled: false
-- id: boot-video
-  disabled: false
+# 2026-12-16：这里曾多出 `- id: boot-video / disabled: false`（插件页把开机动画切回「开」时
+# 市场写回的，同时把包加回了 dsh.profile.bundles）。dsh-boot-video 自 12-13 起已并入
+# gaea-desktop（客户端工厂体内嵌、宿主面由桌面插件动态激活），独立再挂一份会让桌面插件
+# 初始化抛重复注册——品牌标 / 标题后缀 / Gaea 首页 / 反馈页签全灭。已移除；插件页里它
+# 显示「已停用」是正常的，别打开（check-patch-yaml 守着提交树）。

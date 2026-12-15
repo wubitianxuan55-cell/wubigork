@@ -2667,10 +2667,23 @@ function titlebarStart() {
   }
   setInterval(fix, 3e3);
 }
-function apply(ctx) {
-  if (bootVideoExports && typeof bootVideoExports.apply === "function") {
+var BOOT_VIDEO_DUP = /slot "settings\.section" already has an entry with id "boot-video"/;
+function bootVideoApply(ctx) {
+  if (!bootVideoExports || typeof bootVideoExports.apply !== "function") return;
+  try {
     bootVideoExports.apply(ctx);
+  } catch (e) {
+    if (BOOT_VIDEO_DUP.test(String(e && e.message || e))) {
+      console.warn("[gaea-desktop] \u5F00\u673A\u52A8\u753B\u7684\u5E02\u573A\u4EF6 dsh-boot-video \u6B63\u4F5C\u4E3A\u72EC\u7ACB\u63D2\u4EF6\u8FD0\u884C\uFF0C\u672C\u5305\u5185\u5D4C\u7684\u90A3\u4EFD\u8BA9\u4F4D\uFF08\u54C1\u724C / \u9996\u9875 / \u53CD\u9988 / \u6807\u9898\u540E\u7F00\u4E0D\u53D7\u5F71\u54CD\uFF09\uFF1B\u8981\u56DE\u5230\u5E76\u5165\u540E\u7684\u5F62\u6001\uFF0C\u5728\u63D2\u4EF6\u9875\u628A\u5B83\u5173\u6389");
+      const overlay = bootVideoExports.__internals?.readLiveOverlay?.();
+      if (overlay && typeof overlay.dispose === "function") overlay.dispose();
+      return;
+    }
+    console.error("[gaea-desktop] \u5185\u5D4C\u5F00\u673A\u52A8\u753B\u6302\u8F7D\u5931\u8D25\uFF08\u672C\u4F1A\u8BDD\u53EA\u4E22\u5B83\u7684\u8BBE\u7F6E\u9875\u4E0E\u56DE\u6536\u94A9\u5B50\uFF0C\u54C1\u724C / \u9996\u9875 / \u53CD\u9988 / \u6807\u9898\u540E\u7F00\u4E0D\u53D7\u5F71\u54CD\uFF09\uFF1A", e);
   }
+}
+function apply(ctx) {
+  bootVideoApply(ctx);
   brandApply(ctx);
   feedbackApply(ctx);
   titlebarStart();

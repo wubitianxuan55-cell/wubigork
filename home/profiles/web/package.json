@@ -50,7 +50,6 @@
         "dsh-video-preview",
         "dsh-unlag",
         "@huanlin/dsh-plugin-better-sidebar-plugin-office",
-        "dsh-boot-video",
         "@changfenhuang/dsh-genui"
       ]
     }

@@ -476,12 +476,33 @@ function titlebarStart() {
 
 // ── 入口 ────────────────────────────────────────────────────────────
 
+// 内嵌开机动画的 apply 单独兜错（2026-12-16）。市场件 dsh-boot-video 自 12-13 起只是
+// 依赖、不是启动层（客户端工厂体在本包、宿主面由 lib/index.js 动态激活）；插件页的包
+// 开关仍把它列成「已停用」，一旦被切回「开」，它就作为独立客户端插件再挂一份，先占了
+// settings.section 的「boot-video」一格——这里同 id 注册抛重复错。不兜的话异常从本函数
+// 顶出去，品牌 / 首页 / 反馈 / 标题后缀全没执行（当晚导轨顶的标成了官方鲸鱼）。撞上了
+// 就让位：独立件在，画面和设置页都归它，内嵌这份只把自己的覆盖层收掉（覆盖层是模块
+// 求值期挂的，此刻已经在屏上）。
+const BOOT_VIDEO_DUP = /slot "settings\.section" already has an entry with id "boot-video"/
+function bootVideoApply(ctx: any): void {
+  if (!bootVideoExports || typeof bootVideoExports.apply !== 'function') return
+  try {
+    bootVideoExports.apply(ctx)
+  } catch (e) {
+    if (BOOT_VIDEO_DUP.test(String((e && e.message) || e))) {
+      console.warn('[gaea-desktop] 开机动画的市场件 dsh-boot-video 正作为独立插件运行，本包内嵌的那份让位（品牌 / 首页 / 反馈 / 标题后缀不受影响）；要回到并入后的形态，在插件页把它关掉')
+      const overlay = (bootVideoExports as any).__internals?.readLiveOverlay?.()
+      if (overlay && typeof overlay.dispose === 'function') overlay.dispose()
+      return
+    }
+    console.error('[gaea-desktop] 内嵌开机动画挂载失败（本会话只丢它的设置页与回收钩子，品牌 / 首页 / 反馈 / 标题后缀不受影响）：', e)
+  }
+}
+
 export function apply(ctx: any): void {
   // 开机动画的覆盖层在模块求值期就已经挂上（抢最早绘制），这里只是接上它的设置页
   // 与回收钩子；本函数内的先后与绘制时机无关。
-  if (bootVideoExports && typeof bootVideoExports.apply === 'function') {
-    bootVideoExports.apply(ctx)
-  }
+  bootVideoApply(ctx)
   brandApply(ctx)
   feedbackApply(ctx)
   titlebarStart()
