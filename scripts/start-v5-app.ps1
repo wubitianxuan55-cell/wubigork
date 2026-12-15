@@ -1,11 +1,13 @@
 # Gaea V5 desktop launcher (this-machine install; desktop shortcut entry).
 # ASCII only (ps1 BOM rule).
-# Flow: ensure the web host is running on 3094 (start detached via
+# Flow: ensure the web host is running on 3094 (start detached via the repo-root
 # start-v5-web.ps1 --no-open, log home/logs/v5-app-launch.log), resolve the
 # app URL with token (home/run/web-url.txt handoff; fallback = newest token
 # line in home/logs/*.log), then open an Edge --app window (no address bar;
 # fallback Chrome --app, then default browser).
-# Re-running while the host is up reuses it (no second server).
+# Re-running while the host is up reuses it (no second server) — but only when
+# the handoff token still works; a stale handoff is replaced by a fresh launch
+# (2026-12-15 live hit: the reuse path rewrote a stale token as if current).
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -96,37 +98,87 @@ function Read-TokenUrl([string]$file) {
   return $null
 }
 
+# Newest token candidate: handoff file first, then the newest prior launch logs.
+function Resolve-TokenCandidate {
+  $candidate = Read-TokenUrl $urlFile
+  if (-not $candidate) {
+    $latest = Get-ChildItem $logsDir -Filter 'v5-*.log' -ErrorAction SilentlyContinue |
+      Sort-Object LastWriteTime -Descending | Select-Object -First 6
+    foreach ($f in $latest) { $candidate = Read-TokenUrl $f.FullName; if ($candidate) { break } }
+  }
+  return $candidate
+}
+
+# The reuse path must not hand back a stale token: the handoff file survives
+# server replacements, so "the file says token X" proves nothing. Probe the
+# authenticated root — 200 = the token works; 401/anything else = stale.
+function Test-TokenAlive([string]$tokenUrl) {
+  if (-not $tokenUrl) { return $false }
+  try {
+    $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri $tokenUrl
+    return ([int]$r.StatusCode -eq 200)
+  } catch {
+    return $false
+  }
+}
+
 $started = $false
 $maxAttempts = 4
-for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-  if (Test-GaeaV5Host $port) { break }
-  if (Test-PortOpen $port) {
-    # Give a half-started HTTP listener a moment to answer; then replace only
-    # a verified bare dsh web process. Unknown port owners fail closed above.
-    if (-not (Test-HostAlive $port)) { Start-Sleep -Seconds 1 }
-    Stop-NonGaeaDsh ([int]$port)
-  }
-  if (-not (Test-Path $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
-  $v5Process = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -WorkingDirectory $root `
-    -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $root 'start-v5-web.ps1'),'--no-open') `
-    -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err" -PassThru
-  $started = $true
-  $ready = $false
-  for ($i = 0; $i -lt 60; $i++) {
+$childPid = 0
+
+# Ready poll with a 120s budget: this machine's cold boot measured 72-90s when
+# sidecar engines and plugin activation pile up — the old 90s poll was a
+# knife-edge and the retry then killed our own booting server (2026-12-15:
+# two innocent boots were murdered before the third squeaked through).
+function Wait-GaeaReady([string]$p, [int]$wrapperPid) {
+  for ($i = 0; $i -lt 80; $i++) {
     Start-Sleep -Milliseconds 1500
-    if (Test-GaeaV5Host $port) { $ready = $true; break }
-    if ($v5Process.HasExited) { break }
+    if (Test-GaeaV5Host $p) { return $true }
+    if ($wrapperPid -gt 0 -and -not (Get-Process -Id $wrapperPid -ErrorAction SilentlyContinue)) { return $false }
   }
-  if ($ready) { break }
-  # A bare "dsh web" from another shell can race the restart and win 3094.
-  # Remove only that verified dsh process, then retry the V5 launch.
-  if ($attempt -lt $maxAttempts -and (Test-PortOpen $port) -and -not (Test-GaeaV5Host $port)) {
-    Stop-NonGaeaDsh ([int]$port)
-    $started = $false
-    continue
-  }
-  throw "Gaea V5 did not come up on $port within 90s (log: $logFile)"
+  return $false
 }
+
+for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+  if (Test-GaeaV5Host $port) {
+    # Verified Gaea V5 host. Reuse it only when a candidate token actually
+    # works; otherwise replace it (Stop-NonGaeaDsh re-verifies the dsh-web
+    # shape before stopping) and relaunch for a fresh one — an unprovable
+    # token must not fall through to the URL resolution below, which would
+    # rewrite the stale handoff as if current (2026-12-15 live hit).
+    $candidate = Resolve-TokenCandidate
+    if (Test-TokenAlive $candidate) { break }
+    Stop-NonGaeaDsh ([int]$port)
+    $childPid = 0
+  }
+  elseif (Test-PortOpen $port) {
+    # Port taken. If it is our own still-booting wrapper, do NOT kill it —
+    # just keep waiting (the retry below re-decides by ownership). Otherwise
+    # replace a verified dsh web process; unknown owners fail closed inside.
+    $oursAlive = ($childPid -gt 0) -and (Get-Process -Id $childPid -ErrorAction SilentlyContinue)
+    if (-not $oursAlive) {
+      if (-not (Test-HostAlive $port)) { Start-Sleep -Seconds 1 }
+      Stop-NonGaeaDsh ([int]$port)
+      $childPid = 0
+    }
+  }
+  if (-not (Test-PortOpen $port)) {
+    if (-not (Test-Path $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
+    # Detached spawn without caller-handle inheritance: cmd carries the output
+    # redirection itself and Start-Process without -Redirect* goes through
+    # ShellExecute, which leaks no pipe handles. The previous
+    # -RedirectStandardOutput spawn made the service child inherit the
+    # caller's stdout pipe, so any `launcher | tail` hung until the server
+    # stopped (2026-12-15 live hit).
+    $wrapper = '/c powershell -NoProfile -ExecutionPolicy Bypass -File "{0}" --no-open > "{1}" 2> "{1}.err"' -f (Join-Path $root 'start-v5-web.ps1'), $logFile
+    $childPid = (Start-Process -FilePath 'cmd.exe' -ArgumentList $wrapper -WindowStyle Hidden -PassThru).Id
+    $started = $true
+  }
+  if (Wait-GaeaReady $port $childPid) { break }
+  # Not ready within the budget; loop and re-decide kill vs wait by ownership.
+}
+
+if (-not (Test-GaeaV5Host $port)) { throw "Gaea V5 did not come up on $port within its budget (log: $logFile)" }
 
 # Resolve the app URL: a server we just started wins (poll its fresh token —
 # the old handoff file is stale by definition), then file handoff, then newest
