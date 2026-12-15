@@ -361,9 +361,13 @@ if (!(compat['dsh-nebula-memory@2.11.5'] || []).includes('0.3.0-rc.2')) {
 // dsh-wubi（2026-12-15 迁入，gaea 本地维护线 2.3.0）：profile 四处接线之两处（deps link + bundles，
 // bundles 置 bloom-theme 之前维持宿主覆盖优先序——V4 同纪律）；无 engines.dsh 声明，宿主预检不拦，
 // 无需豁免行——真身兼容风险在 rc.2 dist 清洗补丁（第二段对齐）。
-if (profilePkg.dependencies?.['dsh-wubi'] !== 'link:C:/AI/Gaea/plugins/dsh-wubi' || !profilePkg.dsh?.profile?.bundles?.includes('dsh-wubi')) {
-  console.error('FAIL: profile package.json must carry dsh-wubi (link dep + bundle row)')
-  process.exit(1)
+{
+  // link 值兼容绝对（主树）与相对（clean-tree worktree 改写后）两种形态
+  const wubiDep = String(profilePkg.dependencies?.['dsh-wubi'] || '')
+  if (!/^link:.*plugins[/\\]dsh-wubi$/.test(wubiDep) || !profilePkg.dsh?.profile?.bundles?.includes('dsh-wubi')) {
+    console.error('FAIL: profile package.json must carry dsh-wubi (link dep + bundle row), got: ' + JSON.stringify(wubiDep))
+    process.exit(1)
+  }
 }
 {
   const bundles = profilePkg.dsh?.profile?.bundles || []
