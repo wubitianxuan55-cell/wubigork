@@ -95,12 +95,34 @@ description: "图文工作台纪律 — 书工作区目录约定与专属工具�
 
 - **分工铁律**——主会话（你）：读上下文、立/改大纲（落 设定/）、**串行回写**
   时间线与角色卡、md_validate 机检、派发与验收；子代理：只写章节正文
-  （wenxue_chapter_write + 显式 path/number + min_hanzi/max_hanzi/target_hanzi 三件按本书口径传 +
+  （wenxue_chapter_write + 显式 path/number（两者必须同章，不一致会被拒）+
+  min_hanzi/max_hanzi/target_hanzi 三件按本书口径传 +
   writeback_off=true——子代理只写章，回写 stale 提示是噪音），禁碰时间线/
-  角色卡/设定文件。
-- **口径统一**：字数口径按本书契约传参（目标带用 target_hanzi 软带提示、边界用
-  min/max 硬门禁；落盘前先 dry_run=true 看数，已存在章干跑不吃存在性拦截）。
-  门禁只拦缩水/超限交付，质量判断仍归你。
+  角色卡/设定文件。整章重写传 task_kind=rewrite（微调传 revision）——两者都
+  降级回写 stale 提示，账本可区分重写与微调。
+- **改稿走文件不走内联**：草稿先落 .gaea/work/（如 _ch7_v5.md），chapter_write
+  传 content_path=<草稿相对路径>（含 .gaea/work），干跑/正式/改后再干跑都只
+  传路径——免整篇内联重发，也杜绝「干跑一份、落盘另一份」的漂移。小改
+  （半句/片段级）用 wenxue_chapter_patch：expectedRevision（先 chapter_read
+  summary_only=true 取）守卫基线 + old/new 片段替换（不必整行）+ 回执带逐条
+  diff 与改后门禁复检——局部修订不再整章重传。落盘前快查字数用 wenxue_count
+  （content 或 path 均可，回口径+门禁线；本地计数不必再借桌面自动化的
+  run_code）。写一章前用 wenxue_chapter_brief 一次拼齐本章上下文（接口/时间线
+  行/出场卡摘要/大纲行/work 工艺文件），替代 5~7 次零散读取。
+- **落盘降级路径**（成文）：wenxue MCP 通道故障（工具报错/旁车未起）时，允许
+  同路径文件系统直写应急——但必须 ①写后手工机检（wenxue_count 恢复后补跑
+  字数口径；禁表/锚清单跑 wenxue_quality_check 复验）②在 .gaea/work/进度.md
+  注记「该章经直写落盘」③通道恢复后用 wenxue_chapter_read summary_only=true
+  核对 revision 与首尾内容。直写是降级不是常规——三步缺一不可。
+- **口径统一**：字数一律按 hanzi（纯汉字）对线——回执的 nonSpaceChars 是含
+  标点的非空白字符，不是汉字数，别拿它对门禁；目标带用 target_hanzi 软带
+  提示、边界用 min/max 硬门禁；落盘前先 dry_run=true 看数（已存在章干跑不吃
+  存在性拦截，回执带相邻章接口预览 prevTail/nextHead 各 100 字）。门禁只拦
+  缩水/超限交付，质量判断仍归你。
+- **派发单瘦身**（X-01）：给子代理的必读材料给「口径压缩版＋本章卡＋声音表
+  该行＋旧稿事实点清单」，别整册合表/整篇旧稿塞派发单——章节级切片省的是
+  每路子代理的上下文。派发单注明「子代理不加载技能，只按派发单与本书口径
+  文件执行」。
 - **派发前校验**：派发单里引用的参考文件（如 .gaea/work/xxx-v3.md）先 glob/read
   确认存在与最新版本号——旧派发单的路径会过期（实测 v4 引用 not found）；
   覆盖已存在章时旧稿自动归档 .gaea/archives/chapters/（每书留最近 10 份）。
@@ -113,8 +135,9 @@ description: "图文工作台纪律 — 书工作区目录约定与专属工具�
 - **数字口径登记**：关键数字（岁市石数/农器斤数等）在时间线显式登记并在
   派发 prompt 引用，防多代理各写各的。
 - **回执采信**：子代理回执的 [findings]/[risks] 行必读（实弹三次逮住主会话
-  大纲时距算术错）；writeback 字段是只读观测不是回写事实（回执 meaning 有
-  说明）——回写是否发生以磁盘文件为准。
+  大纲时距算术错）；writeback 段是只读观测——键为 charactersObserved/
+  timelineObserved 且 didWriteback 恒 false，不是回写事实，回写是否发生以
+  磁盘文件为准。
 - **节奏**：每 ~10 章跑一次 wenxue_quality_check（零 LLM；chapter_write 回执
   在整十章带 hint 提醒）；批次后 md_validate 机检；收口全量体检。
 

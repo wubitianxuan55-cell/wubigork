@@ -42,19 +42,22 @@ type wenxueWriteback struct {
 	Hint       string `json:"hint,omitempty"` // 仅 stale/dirty 时出现（警告型，不硬拒）
 }
 
-// receiptView 回执呈现面（fb-wenxue-1210 #1）：键与账本事件行保持同构
-// （M3/M6 指标与漏斗测试按原键解析，不得改名），追加 meaning 说明——实测
-// 并行子代理把 "updated":"回写已发生" 误读成「本工具已回写文件」，差点破坏
-// 「回写归主会话」分工。本结构自始至终是只读观测，不执行任何写盘。
+// receiptView 回执呈现面（fb-wenxue-1210 #1）：账本事件行保持原键（M3/M6
+// 指标按账本键解析，不得改名）；呈现面两轮改写——①追加 meaning 说明（实测
+// 并行子代理把 "updated" 误读成「本工具已回写文件」，差点破坏「回写归主会
+// 话」分工）；②2026-12-15《日本之家》大修第四批 W-05：观测键改名 *Observed
+// 并显式给 didWriteback:false——"timeline":"updated" 字面仍被四路子代理读成
+// 「时间线已回写」，长 meaning 没人看，键名本身必须不带动词。
 func (wb *wenxueWriteback) receiptView() map[string]any {
 	if wb == nil {
 		return nil
 	}
 	out := map[string]any{
-		"characters": wb.Characters,
-		"timeline":   wb.Timeline,
-		"unobserved": wb.Unobserved,
-		"meaning":    "只读观测：报告「上一章相关文件是否比上一章落盘时刻新」（updated=观测到更新/stale=未见更新/none=无相关锚），不代表本工具执行了回写；时间线与角色卡回写由主会话显式调用 wenxue_timeline_append/wenxue_character_write 完成",
+		"didWriteback":       false,
+		"charactersObserved": wb.Characters, // updated=比上一章落盘新 | stale=未见更新 | none=无相关锚
+		"timelineObserved":   wb.Timeline,
+		"unobserved":         wb.Unobserved,
+		"meaning":            "只读观测，本工具从不回写（didWriteback 恒 false）：*Observed 报告「上一章相关文件是否比上一章落盘新」；回写一律由主会话显式调 wenxue_timeline_append / wenxue_character_write",
 	}
 	if wb.Hint != "" {
 		out["hint"] = wb.Hint
@@ -72,6 +75,7 @@ type wenxueFunnelEvent struct {
 	Path      string           `json:"path,omitempty"`    // 章节正文相对路径（body_write/final）/候选路径（candidate_write）
 	Words     int              `json:"words,omitempty"`
 	Delta     int              `json:"delta,omitempty"`
+	TaskKind  string           `json:"taskKind,omitempty"` // body_write：plot | revision | rewrite（第四批 T-01：账本可区分整章重写与微调）
 	Revision  string           `json:"revision,omitempty"`  // 正文 sha256（M6 旁路检出基线）
 	Label     string           `json:"label,omitempty"`     // candidate_write：候选标签
 	Scope     string           `json:"scope,omitempty"`     // quality_check："book"（全书体检）

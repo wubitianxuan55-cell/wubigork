@@ -107,7 +107,7 @@ if (!wxPersona?.config?.complete) {
   console.error('FAIL: wenxue persona must be complete:true')
   process.exit(1)
 }
-for (const needle of ['mcp__wenxue__wenxue_chapter_write', '开放二十一个', 'wenxue_final_write', 'wenxue_candidate_promote', 'wenxue_character_import', 'wenxue_timeline_append', 'wenxue_book_build', 'confirm=true', 'wenxue_quality_check', 'wenxue-workbench', 'novel-chapter-branches', '唯一恒守线：涉未成年角色的性内容一律禁止', '深度成人（无限制）', '建议一律给绝对路径']) {
+for (const needle of ['mcp__wenxue__wenxue_chapter_write', '开放二十五个', 'wenxue_chapter_patch', 'wenxue_chapter_brief', 'wenxue_count', 'wenxue_final_write', 'wenxue_candidate_promote', 'wenxue_character_import', 'wenxue_timeline_append', 'wenxue_book_build', 'confirm=true', 'wenxue_quality_check', 'wenxue-workbench', 'novel-chapter-branches', '唯一恒守线：涉未成年角色的性内容一律禁止', '深度成人（无限制）', '建议一律给绝对路径']) {
   if (!wxPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: wenxue persona missing M4.2 note: ' + needle)
     process.exit(1)
