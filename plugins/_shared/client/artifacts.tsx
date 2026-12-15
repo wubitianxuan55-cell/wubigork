@@ -1,4 +1,5 @@
-// _shared/client/artifacts.tsx — 「产物」共享视图。
+// _shared/client/artifacts.tsx — 「产物」共享视图（产物页四件的宿主：清单/预览/打开
+// + 验收驳回标记 + 版本时间线 + 打包下载 + 证据卡列表与回滚）。
 //
 // 造价库、方案库的「产物」页签与会话右栏「产物」页签共用这一份（各面板的 esbuild
 // 相对路径引入即并入）。列的是**当前会话工作区**里的产出文件：文档 / 表格 / 图片 /
@@ -6,15 +7,28 @@
 //
 // 数据面（gaea-sidepanel 宿主半边，/api/gaea-sidepanel，鉴权由宿主连接层承担；
 // 必须在 /api 前缀下——connection 层只分发这个前缀，见宿主半边头注释）：
-//   GET  /artifacts?session=                工作区产出清单
+//   GET  /artifacts?session=                工作区产出清单（拉取即登记版本）
 //   GET  /artifacts/file?session=&path=     图片字节（缩略图/灯箱）
+//   GET  /artifacts/meta?session=           登记面：验收标记+版本流水+证据卡
+//   POST /artifacts/status                  验收 / 要求修改 / 重新查看
+//   POST /artifacts/zip                     打包可见产物 → .gaea/exports/*.zip
+//   GET  /artifacts/zip/file                zip 字节（attachment）
+//   POST /artifacts/restore                 按证据卡恢复（见 artifacts-timeline）
 //   POST /artifacts {session,path,action}   用系统默认程序打开 / 在文件夹中显示
 //
 // 预览不自己做：交给右栏的文件查看器（dsh-resource://file/session/…），由接入方
 // 通过 onPreview 传入（它手里有 ctx.sidebarRight）。
+// 验收状态机对齐 V4：confirmed（已验收）/ redo（要求修改）两态落账，「待验收」是
+// 缺省不落；文件前进到新版本后旧结论作废回待验收（新版本不看旧结论）。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
+  IconArchiveOutlineRegular,
+  IconCheckCircleOutlineRegular,
+  IconChecklistOutlineRegular,
+  IconChevronDownOutlineRegular,
+  IconChevronRightOutlineRegular,
+  IconCloseCircleFillRegular,
   IconCopyOutlineRegular,
   IconEyeOutlineRegular,
   IconFolderOpenOutlineRegular,
@@ -25,10 +39,21 @@ import {
   ImageLightbox,
   Input,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  EvidenceSection,
+  fetchArtifactsMeta,
+  postArtifactRestore,
+  postArtifactStatus,
+  TimelineExpander,
+  effectiveStatusOf,
+  type MetaPayload,
+  type RegistryEntry,
+} from './artifacts-timeline'
 
 export const SIDEPANEL_API = '/api/gaea-sidepanel'
 
 export type ArtifactKind = 'doc' | 'sheet' | 'image' | 'archive' | 'other'
+export type AcceptanceStatus = '' | 'confirmed' | 'redo'
 
 export interface ArtifactFile {
   /** 工作区相对路径（正斜杠）。 */
@@ -41,6 +66,8 @@ export interface ArtifactFile {
   kind: ArtifactKind
   /** 交付区目录名（交付/成果/output…）；不在交付区为空串。 */
   zone: string
+  /** 内容哈希前 8 位（登记面观测到的当前版）；登记不了为空串。 */
+  hash?: string
 }
 
 export interface ArtifactsPayload {
@@ -58,6 +85,12 @@ const FILTERS: Array<{ key: 'all' | ArtifactKind; label: string }> = [
   { key: 'image', label: '图片' },
   { key: 'archive', label: '压缩包' },
 ]
+const STATUS_FILTERS: Array<{ key: 'all' | Exclude<AcceptanceStatus, ''>; label: string }> = [
+  { key: 'all', label: '全部' },
+  { key: 'open', label: '待验收' },
+  { key: 'confirmed', label: '已验收' },
+  { key: 'redo', label: '要求修改' },
+]
 
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -74,6 +107,22 @@ export const fetchArtifacts = (sessionId: string) => getJSON<ArtifactsPayload>(`
 
 export const artifactFileUrl = (sessionId: string, path: string, version?: number) =>
   `${SIDEPANEL_API}/artifacts/file?session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}${version ? `&v=${version}` : ''}`
+
+async function postJSON<T>(url: string, body: unknown): Promise<T> {
+  const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const payload = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }))
+  if (!response.ok || !payload.ok) throw new Error(payload.error || `HTTP ${response.status}`)
+  return payload as T
+}
+
+export interface ZipResult { ok: true; name: string; rel: string; abs: string; entries: number; bytes: number; skipped: number }
+
+/** 打包可见产物（V4 口径：zip 落 .gaea/exports/，条目名=工作区相对路径）。 */
+export const postArtifactsZip = (sessionId: string, paths: string[]) =>
+  postJSON<ZipResult>(`${SIDEPANEL_API}/artifacts/zip`, { session: sessionId, paths })
+
+export const zipDownloadUrl = (sessionId: string, name: string) =>
+  `${SIDEPANEL_API}/artifacts/zip/file?session=${encodeURIComponent(sessionId)}&name=${encodeURIComponent(name)}`
 
 /** 右栏文件查看器的地址：按段编码，冒号原样保留（盘符照读）。 */
 export function sessionFileAddress(sessionId: string, path: string): string {
@@ -110,6 +159,7 @@ export const ARTIFACTS_CSS = `
   --gar-accent: var(--dsw-alias-state-business-primary);
   --gar-accent-soft: color-mix(in srgb, var(--gar-accent) 10%, transparent);
   --gar-warn: var(--dsw-alias-state-warn-primary);
+  --gar-warn-soft: color-mix(in srgb, var(--gar-warn) 12%, transparent);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -120,8 +170,10 @@ export const ARTIFACTS_CSS = `
   line-height: 1.5;
 }
 .gar-root *, .gar-root *::before, .gar-root *::after { box-sizing: border-box; }
-.gar-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--gar-line); flex: none; }
-.gar-root.is-compact .gar-toolbar { padding: 8px 10px; }
+.gar-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px 6px; flex: none; }
+.gar-toolbar-2 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 14px 8px; border-bottom: 1px solid var(--gar-line); flex: none; }
+.gar-root.is-compact .gar-toolbar { padding: 8px 10px 4px; }
+.gar-root.is-compact .gar-toolbar-2 { padding: 0 10px 8px; }
 .gar-chips { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--gar-line); border-radius: 10px; background: var(--gar-panel); }
 .gar-chip { appearance: none; border: 0; background: transparent; color: var(--gar-secondary); font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
 .gar-chip:hover { color: var(--gar-text); }
@@ -137,12 +189,16 @@ export const ARTIFACTS_CSS = `
 .gar-name button:hover { color: var(--gar-accent); }
 .gar-sub { font-size: 11px; color: var(--gar-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gar-badge { display: inline-block; font-size: 10px; line-height: 16px; padding: 0 6px; border-radius: 6px; background: var(--gar-accent-soft); color: var(--gar-accent); margin-left: 6px; vertical-align: 1px; }
+.gar-badge.is-ok { background: var(--gar-accent-soft); color: var(--gar-accent); }
+.gar-badge.is-redo { background: var(--gar-warn-soft); color: var(--gar-warn); }
 .gar-actions { flex: none; display: flex; gap: 4px; opacity: .35; transition: opacity .12s ease; }
 .gar-row:hover .gar-actions, .gar-row:focus-within .gar-actions { opacity: 1; }
 .gar-root.is-compact .gar-actions { opacity: 1; }
 .gar-tool { appearance: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--gar-line); border-radius: 8px; background: var(--gar-panel); color: var(--gar-text); cursor: pointer; padding: 0; }
 .gar-tool:hover { border-color: var(--gar-accent); color: var(--gar-accent); }
 .gar-tool:disabled { opacity: .45; cursor: default; }
+.gar-tool.is-active { border-color: var(--gar-accent); color: var(--gar-accent); }
+.gar-tool.is-active.is-redo { border-color: var(--gar-warn); color: var(--gar-warn); }
 .gar-notice { flex: none; padding: 6px 14px; font-size: 12px; color: var(--gar-secondary); border-bottom: 1px solid var(--gar-line); }
 .gar-notice.is-error { color: var(--gar-warn); }
 .gar-empty { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 28px 18px; text-align: center; color: var(--gar-secondary); }
@@ -165,23 +221,37 @@ export interface ArtifactsViewProps {
   onPreview?: (path: string) => void
 }
 
+type StatusFilter = 'all' | 'open' | 'confirmed' | 'redo'
+
 export function ArtifactsView({ sessionId = '', compact = false, refreshKey = 0, onPreview }: ArtifactsViewProps) {
   const [data, setData] = useState<ArtifactsPayload | null>(null)
   const [phase, setPhase] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [filter, setFilter] = useState<'all' | ArtifactKind>('all')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
   const [pending, setPending] = useState('')
   const [lightbox, setLightbox] = useState<ArtifactFile | null>(null)
+  // 登记面（验收标记 + 版本流水 + 证据卡）：拉取失败只降级——徽标不出现，清单照常用。
+  const [meta, setMeta] = useState<MetaPayload | null>(null)
+  const [expanded, setExpanded] = useState('')
+  const [showCards, setShowCards] = useState(false)
+  const [restoring, setRestoring] = useState('')
   const noticeTimer = useRef(0)
 
   const load = useCallback(async () => {
-    if (!sessionId) { setData(null); setPhase('idle'); return }
+    if (!sessionId) { setData(null); setMeta(null); setPhase('idle'); return }
     setPhase('loading')
     setError('')
     try {
-      setData(await fetchArtifacts(sessionId))
+      // 先清单后登记面：清单侧「拉取即登记」要先写完版本账本，meta 才读得到首轮登记
+      //（并行会读到登记前的空账，时间线按钮首轮就全缺）。
+      const list = await fetchArtifacts(sessionId)
+      const metaLoaded = await fetchArtifactsMeta(sessionId).catch(() => null)
+      setData(list)
+      // 形状不对的 meta（旧宿主 / 桩回空壳）当没有处理：登记面降级，清单照常用。
+      setMeta(metaLoaded && metaLoaded.registry && metaLoaded.versions && metaLoaded.journal ? metaLoaded : null)
       setPhase('ready')
     } catch (reason) {
       setError(messageOf(reason))
@@ -191,16 +261,29 @@ export function ArtifactsView({ sessionId = '', compact = false, refreshKey = 0,
 
   useEffect(() => { void load() }, [load, refreshKey])
   useEffect(() => () => window.clearTimeout(noticeTimer.current), [])
-  useEffect(() => { setQuery(''); setFilter('all'); setLightbox(null) }, [sessionId])
+  useEffect(() => {
+    setQuery(''); setFilter('all'); setStatusFilter('all'); setLightbox(null); setExpanded(''); setShowCards(false)
+  }, [sessionId])
+
+  const registry: Record<string, RegistryEntry> = meta?.registry || {}
+  const versionsOf = (path: string) => meta?.versions[path]?.length || 0
+  const cardsForPath = (path: string) => (meta?.journal.cards || []).filter((card) => card.path === path).length
+  const statusOf = (file: ArtifactFile): AcceptanceStatus => effectiveStatusOf(registry[file.path], file)
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return (data?.files || []).filter((file) => {
       if (filter !== 'all' && file.kind !== filter) return false
+      if (statusFilter !== 'all') {
+        const status = effectiveStatusOf(registry[file.path], file)
+        const effective: Exclude<AcceptanceStatus, ''> = status || 'open'
+        if (effective !== statusFilter) return false
+      }
       if (needle && !`${file.name} ${file.path}`.toLowerCase().includes(needle)) return false
       return true
     })
-  }, [data, filter, query])
+    // eslint 未启用；registry 进依赖保筛选实时。
+  }, [data, filter, statusFilter, query, registry])
 
   const flash = (message: string) => {
     setNotice(message)
@@ -221,13 +304,8 @@ export function ArtifactsView({ sessionId = '', compact = false, refreshKey = 0,
     setPending(`${file.path}:${action}`)
     setError('')
     try {
-      const response = await fetch(`${SIDEPANEL_API}/artifacts`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ session: sessionId, path: file.path, action }),
-      })
-      const payload = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }))
-      if (!response.ok || !payload.ok) throw new Error(payload.error || `HTTP ${response.status}`)
+      const payload = await postJSON<{ ok: true; action: string }>(`${SIDEPANEL_API}/artifacts`, { session: sessionId, path: file.path, action })
+      if (!payload.ok) throw new Error('打开失败')
       flash(action === 'reveal' ? `已在文件夹中定位：${file.name}` : `已用默认程序打开：${file.name}`)
     } catch (reason) {
       setError(messageOf(reason))
@@ -235,6 +313,70 @@ export function ArtifactsView({ sessionId = '', compact = false, refreshKey = 0,
       setPending('')
     }
   }
+
+  // markFor 标记验收/要求修改；再点同状态即回到待验收（V4「重新查看」同语义）。
+  const markFor = async (file: ArtifactFile, status: 'confirmed' | 'redo') => {
+    const current = statusOf(file)
+    const next = current === status ? 'open' : status
+    setPending(`${file.path}:mark`)
+    setError('')
+    try {
+      const payload = await postArtifactStatus(sessionId, file.path, next)
+      setMeta((prev) => (prev ? { ...prev, registry: payload.registry } : prev))
+      flash(
+        next === 'confirmed' ? `已标记验收：${file.name}`
+          : next === 'redo' ? `已标记要求修改：${file.name}`
+            : `已重新查看（回到待验收）：${file.name}`,
+      )
+    } catch (reason) {
+      setError(messageOf(reason))
+    } finally {
+      setPending('')
+    }
+  }
+
+  const zipVisible = async () => {
+    if (!visible.length) return
+    setError('')
+    setPending(':zip')
+    try {
+      const result = await postArtifactsZip(sessionId, visible.map((file) => file.path))
+      flash(`已打包 ${result.entries} 个文件（${fmtBytes(result.bytes)}）：${result.rel}${result.skipped ? `；${result.skipped} 个已不在，跳过` : ''}`)
+      try {
+        const anchor = document.createElement('a')
+        anchor.href = zipDownloadUrl(sessionId, result.name)
+        anchor.download = result.name
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+      } catch {
+        // 下载触发不了的（内嵌环境）：zip 已在 exports 里，路径在上面的提示里
+      }
+    } catch (reason) {
+      setError(messageOf(reason))
+    } finally {
+      setPending('')
+    }
+  }
+
+  const restore = async (cardId: string, path: string) => {
+    setError('')
+    setRestoring(cardId)
+    try {
+      const result = await postArtifactRestore(sessionId, cardId)
+      flash(`已恢复到记录前版本：${result.rel}（恢复前内容已留快照，可再撤销）`)
+      setExpanded('')
+      await load()
+    } catch (reason) {
+      setError(`恢复失败：${messageOf(reason)}`)
+    } finally {
+      setRestoring('')
+    }
+  }
+
+  const confirmedCount = (data?.files || []).filter((file) => statusOf(file) === 'confirmed').length
+  const totalFiles = data?.files.length || 0
+  const cardCount = meta?.journal.cards.length || 0
 
   return (
     <div className={`gar-root${compact ? ' is-compact' : ''}`}>
@@ -249,6 +391,28 @@ export function ArtifactsView({ sessionId = '', compact = false, refreshKey = 0,
         <span style={{ flex: '1 1 auto' }} />
         {data && data.files.length > 0 && <span className="gar-sub" title={data.root}>{data.files.length} 个{data.truncated ? '（只列最新的）' : ''}</span>}
         <Button size="sm" variant="ghost" icon={<IconRefreshOutlineRegular size={13} className={phase === 'loading' ? 'gar-spin' : undefined} />} disabled={phase === 'loading'} onClick={() => void load()} aria-label="刷新产物" title="刷新" />
+      </div>
+      <div className="gar-toolbar-2">
+        {meta && (
+          <div className="gar-chips" role="group" aria-label="验收状态">
+            {STATUS_FILTERS.map((item) => (
+              <button type="button" className="gar-chip" aria-pressed={statusFilter === item.key} key={item.key} onClick={() => setStatusFilter(item.key)}>{item.label}</button>
+            ))}
+          </div>
+        )}
+        {totalFiles > 0 && meta && <span className="gar-sub">已验收 {confirmedCount}/{totalFiles}</span>}
+        <span style={{ flex: '1 1 auto' }} />
+        <Button size="sm" variant="ghost" icon={<IconArchiveOutlineRegular size={13} />} disabled={!visible.length || pending === ':zip'} onClick={() => void zipVisible()} aria-label="打包下载" title={`打包当前可见产物（${visible.length} 个）为 zip，落 .gaea/exports/ 并下载`} />
+        <Button
+          size="sm"
+          variant={showCards ? 'secondary' : 'ghost'}
+          icon={<IconChecklistOutlineRegular size={13} />}
+          onClick={() => setShowCards((prev) => !prev)}
+          aria-label="证据卡"
+          title="证据卡列表与回滚（旁车写类工具落账）"
+        >
+          {cardCount > 0 ? `证据卡 ${cardCount}` : '证据卡'}
+        </Button>
       </div>
       {(notice || error) && (
         <div className={`gar-notice${error ? ' is-error' : ''}`} role={error ? 'alert' : 'status'}>{error || notice}</div>
@@ -277,40 +441,86 @@ export function ArtifactsView({ sessionId = '', compact = false, refreshKey = 0,
         )}
         {visible.map((file) => {
           const isImage = file.kind === 'image'
+          const status = statusOf(file)
+          const versionCount = versionsOf(file.path)
+          const canTimeline = versionCount > 0 || cardsForPath(file.path) > 0
           return (
-            <div className="gar-row" key={file.path} title={file.path}>
-              <button
-                type="button"
-                className="gar-glyph"
-                style={{ appearance: 'none', border: 0, padding: 0, cursor: isImage ? 'zoom-in' : 'default' }}
-                aria-label={isImage ? `查看图片 ${file.name}` : undefined}
-                onClick={() => { if (isImage) setLightbox(file) }}
-                tabIndex={isImage ? 0 : -1}
-              >
-                {isImage
-                  ? <img src={artifactFileUrl(sessionId, file.path, file.mtime)} alt="" loading="lazy" />
-                  : KIND_GLYPH[file.kind]}
-              </button>
-              <div className="gar-main">
-                <span className="gar-name">
-                  {onPreview
-                    ? <button type="button" title="预览" onClick={() => onPreview(file.path)}>{file.name}</button>
-                    : file.name}
-                  {file.zone && <span className="gar-badge" title={`${file.zone}/ 目录下的文件`}>{file.zone}</span>}
+            <div key={file.path}>
+              <div className="gar-row" title={file.path}>
+                <button
+                  type="button"
+                  className="gar-glyph"
+                  style={{ appearance: 'none', border: 0, padding: 0, cursor: isImage ? 'zoom-in' : 'default' }}
+                  aria-label={isImage ? `查看图片 ${file.name}` : undefined}
+                  onClick={() => { if (isImage) setLightbox(file) }}
+                  tabIndex={isImage ? 0 : -1}
+                >
+                  {isImage
+                    ? <img src={artifactFileUrl(sessionId, file.path, file.mtime)} alt="" loading="lazy" />
+                    : KIND_GLYPH[file.kind]}
+                </button>
+                <div className="gar-main">
+                  <span className="gar-name">
+                    {onPreview
+                      ? <button type="button" title="预览" onClick={() => onPreview(file.path)}>{file.name}</button>
+                      : file.name}
+                    {file.zone && <span className="gar-badge" title={`${file.zone}/ 目录下的文件`}>{file.zone}</span>}
+                    {status === 'confirmed' && <span className="gar-badge is-ok" title="已标记验收">已验收</span>}
+                    {status === 'redo' && <span className="gar-badge is-redo" title="已标记要求修改">要求修改</span>}
+                    {versionCount > 1 && <span className="gar-badge" title={`${versionCount} 个登记版本，点行尾时间线按钮展开`}>v{versionCount}</span>}
+                  </span>
+                  <span className="gar-sub">{KIND_LABEL[file.kind]} · {fmtBytes(file.bytes)} · {fmtDate(file.mtime)} · {file.path}</span>
+                </div>
+                <span className="gar-actions">
+                  {onPreview && (
+                    <button type="button" className="gar-tool" aria-label="预览" title="预览（右栏）" onClick={() => onPreview(file.path)}><IconEyeOutlineRegular size={14} /></button>
+                  )}
+                  <button type="button" className="gar-tool" aria-label="打开" title="用默认程序打开" disabled={pending === `${file.path}:open`} onClick={() => void open(file, 'open')}><IconRightUpOutlineRegular size={14} /></button>
+                  <button type="button" className="gar-tool" aria-label="所在文件夹" title="在文件夹中显示" disabled={pending === `${file.path}:reveal`} onClick={() => void open(file, 'reveal')}><IconFolderOpenOutlineRegular size={14} /></button>
+                  <button type="button" className="gar-tool" aria-label="复制路径" title="复制路径" onClick={() => void copyPath(file)}><IconCopyOutlineRegular size={14} /></button>
+                  {meta && (
+                    <>
+                      <button
+                        type="button"
+                        className={`gar-tool${status === 'confirmed' ? ' is-active' : ''}`}
+                        aria-label="标记验收"
+                        title={status === 'confirmed' ? '已验收——点击重新查看（回到待验收）' : '标记已验收'}
+                        disabled={pending === `${file.path}:mark`}
+                        onClick={() => void markFor(file, 'confirmed')}
+                      ><IconCheckCircleOutlineRegular size={14} /></button>
+                      <button
+                        type="button"
+                        className={`gar-tool${status === 'redo' ? ' is-active is-redo' : ''}`}
+                        aria-label="要求修改"
+                        title={status === 'redo' ? '已标记要求修改——点击重新查看（回到待验收）' : '要求修改（驳回）'}
+                        disabled={pending === `${file.path}:mark`}
+                        onClick={() => void markFor(file, 'redo')}
+                      ><IconCloseCircleFillRegular size={14} /></button>
+                    </>
+                  )}
+                  {canTimeline && (
+                    <button
+                      type="button"
+                      className="gar-tool"
+                      aria-label="版本时间线"
+                      aria-expanded={expanded === file.path}
+                      title={expanded === file.path ? '收起版本时间线' : '版本时间线（登记版 + 证据卡，可恢复）'}
+                      onClick={() => setExpanded((prev) => (prev === file.path ? '' : file.path))}
+                    >
+                      {expanded === file.path ? <IconChevronDownOutlineRegular size={14} /> : <IconChevronRightOutlineRegular size={14} />}
+                    </button>
+                  )}
                 </span>
-                <span className="gar-sub">{KIND_LABEL[file.kind]} · {fmtBytes(file.bytes)} · {fmtDate(file.mtime)} · {file.path}</span>
               </div>
-              <span className="gar-actions">
-                {onPreview && (
-                  <button type="button" className="gar-tool" aria-label="预览" title="预览（右栏）" onClick={() => onPreview(file.path)}><IconEyeOutlineRegular size={14} /></button>
-                )}
-                <button type="button" className="gar-tool" aria-label="打开" title="用默认程序打开" disabled={pending === `${file.path}:open`} onClick={() => void open(file, 'open')}><IconRightUpOutlineRegular size={14} /></button>
-                <button type="button" className="gar-tool" aria-label="所在文件夹" title="在文件夹中显示" disabled={pending === `${file.path}:reveal`} onClick={() => void open(file, 'reveal')}><IconFolderOpenOutlineRegular size={14} /></button>
-                <button type="button" className="gar-tool" aria-label="复制路径" title="复制路径" onClick={() => void copyPath(file)}><IconCopyOutlineRegular size={14} /></button>
-              </span>
+              {expanded === file.path && (
+                <TimelineExpander path={file.path} meta={meta} restoring={restoring} onRestore={(cardId) => void restore(cardId, file.path)} />
+              )}
             </div>
           )
         })}
+        {showCards && (
+          <EvidenceSection meta={meta} restoring={restoring} onRestore={(cardId) => void restore(cardId, '')} />
+        )}
       </div>
       {lightbox && (
         <ImageLightbox

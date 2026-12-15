@@ -18,6 +18,22 @@ const ARTIFACTS = [
   FILE('笔记.md', 'doc', 900, 1767290000),
 ]
 const BOOKS = [{ name: '长夜行', path: 'C:\\AI\\tuwen\\长夜行' }, { name: '雾港', path: 'C:\\AI\\tuwen\\雾港' }]
+const REGISTRY = {
+  '交付/投标报价表.xlsx': { status: 'confirmed', at: '2026-12-15T12:00:00.000+08:00', versionAt: 1767300120, versionHash: '' },
+}
+const VERSIONS = {
+  '交付/投标报价表.xlsx': [
+    { at: 1767300120, bytes: 20480, hash: 'abcd1234', kind: 'sheet', zone: '交付', src: 'observe' },
+    { at: 1767280000, bytes: 18944, hash: '1111aaaa', kind: 'sheet', zone: '交付', src: 'observe' },
+  ],
+  '成果说明.docx': [{ at: 1767300100, bytes: 102400, hash: 'bbbb2222', kind: 'doc', zone: '', src: 'observe' }],
+}
+const CARD = (id, tool, path, restorable, reason = '') => ({
+  id, at: '2026-12-15T12:30:00.000+08:00', tool, action: restorable ? 'apply' : 'generate',
+  target: `C:\\proj\\${path.replaceAll('/', '\\')}`, path, fileHash: '0123456789abcdef0123456789abcdef',
+  restorable, failReason: reason, actor: 'session', hasBaseline: restorable,
+})
+const CARDS = [CARD('ev-2002', 'office_generate', '成果说明.docx', false, '无基线快照（生成类新文件）'), CARD('ev-2001', 'xlsx_apply', '交付/投标报价表.xlsx', true)]
 const IMG = (rel, source, chapter) => ({ rel, name: rel.split('/').pop(), source, size: 1536000, modTime: 1767300000, chapter })
 const IMAGES = [IMG('插图/第01章-雪落.png', 'workspace', 1), IMG('.gaea/uploads/gen-1.png', 'uploads', 2), IMG('插图/封面.png', 'workspace', 0)]
 const TARGETS = [
@@ -86,6 +102,29 @@ export default {
       state.lists = [...(state.lists || []), q.session]
       if (state.noFiles) return ok({ root: 'C:\\proj', files: [], truncated: false })
       return ok({ root: 'C:\\proj', files: ARTIFACTS, truncated: state.truncated === true })
+    }
+    if (route === GAPI + '/artifacts/meta') {
+      state.metaReads = [...(state.metaReads || []), q.session]
+      if (state.metaFails) return { status: 500, body: { ok: false, error: '证据目录读取失败' } }
+      return ok({ registry: state.registryOverride ?? REGISTRY, versions: VERSIONS, journal: { available: true, reason: '', cards: state.restoreHappened ? [CARD('ev-2003', 'artifacts', '交付/投标报价表.xlsx', true), ...CARDS] : CARDS } })
+    }
+    if (route === GAPI + '/artifacts/status') {
+      state.marks = [...(state.marks || []), body]
+      const next = { ...REGISTRY }
+      if (body.status === 'open') delete next[body.path]
+      else next[body.path] = { status: body.status, at: '2026-12-15T13:00:00.000+08:00', versionAt: 1767300120, versionHash: '' }
+      state.registryOverride = next
+      return ok({ status: body.status, path: body.path, registry: next })
+    }
+    if (route === GAPI + '/artifacts/restore') {
+      state.restores = [...(state.restores || []), body]
+      state.restoreHappened = true
+      return ok({ path: 'C:\\proj\\交付\\投标报价表.xlsx', rel: '交付/投标报价表.xlsx', restoredBytes: 20480, newCardId: 'ev-2003' })
+    }
+    if (route === GAPI + '/artifacts/zip') {
+      state.zips = [...(state.zips || []), body]
+      if (state.zipFails) return { status: 413, body: { ok: false, error: '打包总量超过 512MB 上限' } }
+      return ok({ name: 'gaea-会话产物-20261215-130000.zip', rel: '.gaea/exports/gaea-会话产物-20261215-130000.zip', abs: 'C:\\proj\\.gaea\\exports\\gaea-会话产物-20261215-130000.zip', entries: body.paths.length, bytes: 456789, skipped: 0 })
     }
     if (route === WAPI + '/shelf') return ok({ root: 'C:\\AI\\tuwen', books: state.noBooks ? [] : BOOKS })
     if (route === WAPI + '/gallery') {
@@ -171,6 +210,33 @@ export default {
     await click(tool('打开'))
     t('打开失败如实报错', says('artifacts', '宿主桌面不可用'), notice('artifacts'))
     state.openFails = false
+
+    // —— 产物页四件：验收标记 / 版本时间线 / 打包下载 / 证据卡回滚 ——
+    const btn = (label) => qa('#artifacts button').find((b) => b.getAttribute('aria-label') === label)
+    t('登记面：验收徽标（已验收）与汇总「已验收 1/5」', !!sec('artifacts').querySelector('.gar-badge.is-ok') && says('artifacts', '已验收 1/5'), sec('artifacts').querySelector('.gar-toolbar-2')?.textContent || '')
+    const chip2 = (label) => qa('#artifacts .gar-toolbar-2 .gar-chip').find((b) => (b.textContent || '').trim() === label)
+    await click(chip2('已验收'))
+    t('按验收状态筛选：只剩已验收那行', rows() === 1 && says('artifacts', '投标报价表'), String(rows()))
+    await click(chip2('全部'))
+    t('vN 徽标：登记版本 ≥2 的文件带 v2', says('artifacts', 'v2'), sec('artifacts').querySelector('.gar-list')?.textContent.slice(0, 120))
+    await click(btn('版本时间线'))
+    t('时间线展开：登记版+证据卡合并成列（2 登记 + 1 卡），可恢复的卡带恢复按钮', sec('artifacts').querySelectorAll('.gar-vrow').length === 3 && [...qa('#artifacts .gar-vrestore')].some((b) => !b.disabled) && says('artifacts', '登记'), sec('artifacts').querySelector('.gar-timeline')?.textContent.slice(0, 160))
+    await click(qa('#artifacts .gar-vrestore').find((b) => !b.disabled))
+    t('恢复：POST restore 带卡 id，回执说明恢复前留了快照', (state.restores || []).length === 1 && state.restores[0].cardId === 'ev-2001' && says('artifacts', '已恢复') && says('artifacts', '快照'), notice('artifacts'))
+    t('恢复后重拉清单与登记面', (state.lists || []).length >= 2 && (state.metaReads || []).length >= 2, JSON.stringify({ lists: (state.lists || []).length, meta: (state.metaReads || []).length }))
+    await click(btn('证据卡'))
+    t('证据卡区：卡列出来、不可恢复卡给原因不按钮、可恢复卡给按钮', sec('artifacts').querySelectorAll('.gar-ccard').length >= 2 && says('artifacts', '无基线快照（生成类新文件）') && [...qa('#artifacts .gar-ccard .gar-vrestore')].every((b) => !b.disabled) && qa('#artifacts .gar-ccard').length === qa('#artifacts .gar-ccard .gar-vrestore').length + 1, sec('artifacts').querySelector('.gar-cards')?.textContent.slice(0, 200))
+    await click(btn('要求修改'))
+    t('标记要求修改：POST status=redo，徽标出现', (state.marks || []).some((m) => m.status === 'redo' && m.path === '交付/投标报价表.xlsx') && !!sec('artifacts').querySelector('.gar-badge.is-redo'), JSON.stringify(state.marks))
+    await click(btn('要求修改'))
+    t('再点同状态=重新查看：POST open 回待验收，徽标消失', (state.marks || []).some((m) => m.status === 'open' && m.path === '交付/投标报价表.xlsx') && !sec('artifacts').querySelector('.gar-badge.is-redo'), JSON.stringify(state.marks))
+    await click(btn('打包下载'))
+    t('打包：POST zip 带可见清单全部路径，回执带 exports 落点', (state.zips || []).length === 1 && state.zips[0].paths.length === 5 && says('artifacts', '已打包 5 个文件') && says('artifacts', '.gaea/exports'), notice('artifacts'))
+    state.registryOverride = undefined
+    state.metaFails = true
+    await click(btn('刷新产物'))
+    t('登记面拉取失败：清单照常，验收 UI 整体降级（无筛选、无徽标）', rows() === 5 && !sec('artifacts').querySelector('.gar-toolbar-2 .gar-chips') && !sec('artifacts').querySelector('.gar-badge.is-ok') && !sec('artifacts').querySelector('.gar-badge.is-redo'), sec('artifacts').querySelector('.gar-toolbar-2')?.textContent || '')
+    state.metaFails = false
 
     // 插图：会话工作区就是「长夜行」→ 自动认书
     t('插图：按会话工作区认书（拉了长夜行的图册）', (state.galleries || []).join() === '长夜行', JSON.stringify(state.galleries))

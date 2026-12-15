@@ -17,11 +17,19 @@ export default {
   id: 'gaea-proposal',
   gate: { preset: 'proposal', sessionId: 's-pl' , gateId: 'proposal-db-gate' },
   respond(route, body, state, q) {
-    // 「产物」页签走 gaea-sidepanel 宿主半边的路由（清单 GET / 打开 POST）
+    // 「产物」页签走 gaea-sidepanel 宿主半边的路由（清单 GET / 打开 POST / 登记面 GET）
     if (route === GAPI + '/artifacts') {
       if (body && typeof body === 'object') return ok({ action: body.action })
       return ok({ root: 'C:\\bid', files: ARTIFACTS, truncated: false })
     }
+    if (route === GAPI + '/artifacts/meta') {
+      return ok({
+        registry: { '交付/技术标.docx': { status: 'redo', at: '2026-12-15T12:00:00.000+08:00', versionAt: 1767300120, versionHash: '' } },
+        versions: { '交付/技术标.docx': [{ at: 1767300120, bytes: 20480, hash: 'cccc3333', src: 'observe' }] },
+        journal: { available: true, reason: '', cards: [{ id: 'ev-p1', at: '2026-12-15T12:30:00.000+08:00', tool: 'docx_apply', action: 'apply', target: 'C:\\bid\\交付\\技术标.docx', path: '交付/技术标.docx', fileHash: 'fedcba9876543210fedcba9876543210', restorable: true, failReason: '', actor: 'session', hasBaseline: true }] },
+      })
+    }
+    if (route === GAPI + '/artifacts/status') { state.propMarks = [...(state.propMarks || []), body]; return ok({ status: body.status, path: body.path, registry: {} }) }
     if (!route.startsWith(API)) return
     const path = route.slice(API.length)
     state.list = state.list || [proposal(1, 'binjiang-road', '滨江道路改造方案'), proposal(2, 'chengbei-school', '城北学校方案')]
@@ -94,6 +102,12 @@ export default {
     t('产物页签：交付区文件带标', (qa('.gar-badge')[0]?.textContent || '') === '交付', '')
     await click(qa('.gar-name button')[0])
     t('产物页签：预览交给右栏文件查看器（会话文件地址）', (state.sidebarOpens || []).some((o) => typeof o.address === 'string' && o.address.startsWith('dsh-resource://file/session/s-pl/') && o.address.includes(encodeURIComponent('交付'))), JSON.stringify(state.sidebarOpens))
+
+    // 产物页签·四件（登记面路由已在上：要求修改徽标 / 证据卡入口 / 恢复按钮）
+    const plBtn = (label) => qa('button').find((b) => b.getAttribute('aria-label') === label)
+    t('产物页签·四件：要求修改徽标与汇总/证据卡/打包入口在', !!qa('.gar-badge.is-redo').length && text().includes('已验收 0/3') && !!plBtn('证据卡') && !!plBtn('打包下载'), qa('.gar-badge').map((b) => b.textContent).join('|'))
+    await click(plBtn('证据卡'))
+    t('产物页签·四件：证据卡列出（docx_apply 带基线可恢复）', qa('.gar-ccard').length === 1 && !!qa('.gar-ccard .gar-vrestore').find((b) => !b.disabled), (qa('.gar-cards')[0]?.textContent || '').slice(0, 120))
 
     // null 列表
     state.empty = true

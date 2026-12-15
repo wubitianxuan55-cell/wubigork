@@ -38,11 +38,27 @@ export default {
   id: 'gaea-cost',
   gate: { preset: 'cost', sessionId: 's-cost' , gateId: 'cost-db-gate' },
   respond(route, body, state, q) {
-    // 「产物」页签走 gaea-sidepanel 宿主半边的路由（清单 GET / 打开 POST）
+    // 「产物」页签走 gaea-sidepanel 宿主半边的路由（清单 GET / 打开 POST / 登记面 GET）
     if (route === GAPI + '/artifacts') {
       if (body && typeof body === 'object') return ok({ action: body.action })
       return ok({ root: 'C:\\proj', files: ARTIFACTS, truncated: false })
     }
+    if (route === GAPI + '/artifacts/meta') {
+      state.costRegistry = state.costRegistry || { '交付/投标报价表.xlsx': { status: 'confirmed', at: '2026-12-15T12:00:00.000+08:00', versionAt: 1767300120, versionHash: '' } }
+      return ok({
+        registry: state.costRegistry,
+        versions: { '交付/投标报价表.xlsx': [{ at: 1767300120, bytes: 20480, hash: 'abcd1234', src: 'observe' }, { at: 1767280000, bytes: 18944, hash: '1111aaaa', src: 'observe' }] },
+        journal: { available: true, reason: '', cards: [{ id: 'ev-c1', at: '2026-12-15T12:30:00.000+08:00', tool: 'xlsx_apply', action: 'apply', target: 'C:\\proj\\交付\\投标报价表.xlsx', path: '交付/投标报价表.xlsx', fileHash: '0123456789abcdef0123456789abcdef', restorable: true, failReason: '', actor: 'session', hasBaseline: true }] },
+      })
+    }
+    if (route === GAPI + '/artifacts/status') {
+      state.costRegistry = state.costRegistry || { '交付/投标报价表.xlsx': { status: 'confirmed', at: 'x', versionAt: 1767300120, versionHash: '' } }
+      if (body.status === 'open') delete state.costRegistry[body.path]
+      else state.costRegistry[body.path] = { status: body.status, at: '2026-12-15T13:00:00.000+08:00', versionAt: 1767300120, versionHash: '' }
+      state.costMarks = [...(state.costMarks || []), body]
+      return ok({ status: body.status, path: body.path, registry: state.costRegistry })
+    }
+    if (route === GAPI + '/artifacts/zip') { state.costZips = body; return ok({ name: 'gaea-会话产物-20261215-130000.zip', rel: '.gaea/exports/gaea-会话产物-20261215-130000.zip', abs: 'C:\\proj\\.gaea\\exports\\x.zip', entries: body.paths.length, bytes: 456789, skipped: 0 }) }
     if (!route.startsWith(API)) return
     const path = route.slice(API.length)
     state.projects = state.projects || [project(1, '滨江安置房一期'), project(2, '城北学校改扩建')]
@@ -166,6 +182,20 @@ export default {
     const openTool = qa('.gar-tool').find((b) => b.getAttribute('aria-label') === '打开')
     await click(openTool)
     t('产物页签：用默认程序打开走宿主路由', calls.some((c) => c.route === GAPI + '/artifacts' && c.method === 'POST' && c.body.action === 'open'), JSON.stringify(calls.filter((c) => c.route === GAPI + '/artifacts').map((c) => [c.method, c.body])))
+
+    // 产物页签·四件（验收标记 / 版本时间线 / 打包下载 / 证据卡回滚——登记面路由同上）
+    await click(qa('.gar-chip').find((b) => (b.textContent || '').trim() === '全部'))
+    t('产物页签·四件：验收徽标/汇总/vN 徽标在', qa('.gar-badge.is-ok').length === 1 && text().includes('已验收 1/4') && text().includes('v2'), qa('.gar-badge').map((b) => b.textContent).join('|'))
+    const costBtn = (label) => qa('button').find((b) => b.getAttribute('aria-label') === label)
+    await click(costBtn('版本时间线'))
+    t('产物页签·四件：时间线展开（2 登记版 + 1 证据卡），可恢复卡带按钮', qa('.gar-vrow').length === 3 && !!qa('.gar-vrestore').find((b) => !b.disabled), '')
+    const markBtn = qa('.gar-tool').find((b) => b.getAttribute('aria-label') === '要求修改')
+    await click(markBtn)
+    t('产物页签·四件：要求修改落 status 路由并出徽标', (state.costMarks || []).some((m) => m.status === 'redo' && m.path === '交付/投标报价表.xlsx') && !!qa('.gar-badge.is-redo').length, JSON.stringify(state.costMarks))
+    await click(costBtn('证据卡'))
+    t('产物页签·四件：证据卡区列出，可恢复卡带按钮', qa('.gar-ccard').length >= 1 && !!qa('.gar-ccard .gar-vrestore').find((b) => !b.disabled), '')
+    await click(costBtn('打包下载'))
+    t('产物页签·四件：打包走 zip 路由（带可见清单全部路径）', !!state.costZips && state.costZips.paths.length === 4 && text().includes('已打包 4 个文件'), JSON.stringify(state.costZips))
 
     // 运维日志页签
     await click(tab('运维日志'))
