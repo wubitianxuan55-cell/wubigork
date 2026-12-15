@@ -46,7 +46,9 @@ export default {
     const ep = body && body.endpoint
     if (ep === 'inventory') return { value: inventory() }
     if (ep === 'probe') {
-      return { value: { results: Object.entries(PROBE).map(([k, v]) => { const [presetId, rowId] = k.split('/'); return { presetId, rowId, serverName: rowId === 'mcp-cost' ? 'gaea-cost' : rowId === 'mcp-proposal' ? 'gaea-proposal' : 'agent-memory', ...v } }) } }
+      const delay = state.delayInitialProbe ? 420 : 0
+      state.delayInitialProbe = false
+      return { delay, value: { results: Object.entries(PROBE).map(([k, v]) => { const [presetId, rowId] = k.split('/'); return { presetId, rowId, serverName: rowId === 'mcp-cost' ? 'gaea-cost' : rowId === 'mcp-proposal' ? 'gaea-proposal' : 'agent-memory', ...v } }) } }
     }
     if (ep === 'toggleMcp') {
       state.toggleMcpPayloads = [...(state.toggleMcpPayloads || []), body.payload]
@@ -71,7 +73,7 @@ export default {
     return
   },
   async steps(ctx) {
-    const { t, click, qa, byText, text, calls, state, sleep, act } = ctx
+    const { t, click, setValue, qa, byText, text, calls, state, sleep, act } = ctx
     const lastCall = (ep) => { const c = [...calls].reverse().find((x) => x.body && x.body.endpoint === ep); return c && c.body }
     const nav = (label) => qa('button.gtb-nav-item').find((b) => ((b.textContent || '').trim()).startsWith(label))
 
@@ -81,6 +83,24 @@ export default {
     t('工具目录：只读徽标在', qa('.gtb-badge').some((b) => (b.textContent || '') === '只读'))
     const toolNames = qa('.gtb-tools code').map((c) => c.textContent)
     t('工具目录：cost_project 与 cost_project_apply 都在', toolNames.includes('cost_project') && toolNames.includes('cost_project_apply'), toolNames.join(','))
+    t('工具目录：四项概览在', qa('.gtb-metric').length === 4 && text().includes('可用工具') && text().includes('在线连接'))
+    const detailNodes = qa('details.gtb-tool-details')
+    t('工具目录：工具明细默认折叠', detailNodes.length >= 1 && detailNodes.every((d) => !d.open), String(detailNodes.length))
+    const statusOptions = () => qa('.gtb-status-filter button')
+    const attention = statusOptions().find((b) => (b.textContent || '').trim() === '待处理')
+    await click(attention)
+    await act(async () => { await sleep(30) })
+    t('工具目录：待处理筛选只留异常连接', qa('.gtb-group').length === 1 && text().includes('探活失败') && !text().includes('cost_project'), text().slice(0, 260))
+    const allStatus = statusOptions().find((b) => (b.textContent || '').trim() === '全部')
+    await click(allStatus)
+    const searchInput = qa('.gtb-filter input')[0]
+    await setValue(searchInput, '完全不存在的工具')
+    await act(async () => { await sleep(30) })
+    t('工具目录：无结果时给空态与清除入口', qa('.gtb-empty').length === 1 && text().includes('没有找到匹配的内容'))
+    const clearFilter = qa('.gtb-empty button').find((b) => (b.textContent || '').trim() === '清除筛选')
+    await click(clearFilter)
+    await act(async () => { await sleep(30) })
+    t('工具目录：清除筛选恢复清单', qa('.gtb-group').length >= 2 && !text().includes('没有找到匹配的内容'))
 
     // MCP tab：agent-memory 锁定 + proposal 探活失败展示 + 停用→启用往返
     await click(nav('MCP'))
@@ -118,5 +138,17 @@ export default {
     await act(async () => { await sleep(80) })
     t('技能停用：回执播报在', text().includes('新会话生效'))
     t('技能停用后：清单里该技能消失', qa('.gtb-card').length === 2 && !text().includes('测算口径'), 'cards=' + qa('.gtb-card').length)
+  },
+  variants: {
+    pending: {
+      seedState: { delayInitialProbe: true },
+      async steps({ t, qa, text, act, sleep }) {
+        t('首次探活未返回：指标显示占位而不是 0', qa('.gtb-metric-pending').length === 2 && text().includes('正在握手') && text().includes('探活进行中'), text().slice(0, 320))
+        t('首次探活未返回：工具页签显示省略号', (qa('.gtb-nav-count')[0].textContent || '').trim() === '…')
+        t('首次探活未返回：分组显示探活中且不冒充 0 个工具', text().includes('探活中') && !text().includes('0 个工具'), text().slice(0, 360))
+        await act(async () => { await sleep(450) })
+        t('探活返回：占位替换为真实计数', qa('.gtb-metric-pending').length === 0 && text().includes('2 个工具') && (qa('.gtb-nav-count')[0].textContent || '').trim() === '6')
+      },
+    },
   },
 }

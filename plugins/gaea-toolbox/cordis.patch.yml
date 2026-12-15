@@ -2,6 +2,7 @@
 # declaration makes the web app load ./lib/client.js as the browser half.
 # 工具箱管理面板（2026-12-14）：数据面全走运行时树与 patch 文件的受控行编辑，
 # 本 bundle 自身无配置项。
+# 2026-12-15：宿主解析器修正 description 位于 frontmatter 末行时的漏读。
 - insert:
     - id: gaea-toolbox
       name: gaea-toolbox

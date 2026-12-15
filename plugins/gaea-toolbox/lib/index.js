@@ -174,7 +174,9 @@ async function scanSkillDir(dir, presetId, builtin) {
       if (m) {
         const nm = m[1].match(/^name: ?(.*)$/m)
         if (nm) name = nm[1].trim().replace(/^['"]|['"]$/g, '')
-        const dm = m[1].match(/^description: ?([\s\S]*?)(?=^[a-zA-Z-]+:|\r?\n[^\s]|\Z)/m)
+        // description 可能是 frontmatter 最后一行；JS 正则没有 \Z，结束分支必须用 $，
+        // 否则末尾描述永远匹配不到，面板就会误显示「未填写描述」。
+        const dm = m[1].match(/^description: ?([\s\S]*?)(?=^[a-zA-Z0-9_-]+:|\r?\n[^\s]|$)/m)
         if (dm) description = dm[1].trim().replace(/^['"]|['"]$/g, '').replace(/\s*\n\s*/g, ' ')
       }
     } catch {
