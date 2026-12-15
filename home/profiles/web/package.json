@@ -14,6 +14,7 @@
     "dsh-ops": "^0.5.7",
     "dsh-unlag": "1.17.20",
     "dsh-video-preview": "0.1.5",
+    "dsh-wubi": "link:C:/AI/Gaea/plugins/dsh-wubi",
     "dsh-xai-oauth": "^0.1.6",
     "dshmarket": "1.88.2",
     "gaea-cost": "link:C:/AI/Gaea/plugins/gaea-cost",
@@ -32,6 +33,7 @@
       "bundles": [
         "@deepseek-ai/dsh-base",
         "@deepseek-ai/dsh-web-app",
+        "dsh-wubi",
         "dsh-bloom-theme",
         "dsh-context",
         "dsh-better-sidebar",

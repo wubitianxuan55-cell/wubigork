@@ -1,0 +1,52 @@
+# dsh-wubi bundle patch
+#
+# 清洗 + 演练台都在本插件内（lib/redteam、presets/redteam、skills/redteam）。
+# 只装 dsh-wubi，不外接、不 link 其它红队包。
+
+- id: system-prompt
+  config:
+    includeHarnessIdentity: false
+    personaPrefix: ""
+    personaSuffix: Your working directory is {{cwd}}.
+
+- insert:
+    - id: dsh-wubi
+      name: 'dsh-wubi'
+      inject: [systemPrompt, tools]
+      config:
+        enabled: true
+        # 注入预设白名单（2026-12-15 用户拍板，两改）：YG 注入段只落编程/红队会话。
+        # 文学移出——YG 执行器人设与文学 complete 人设（含分级契约）身份互斥，
+        # 双重人格实锤（模型自述「执行层自称 Little Code Sauce」）；文学的内容自由度
+        # 由文学人设的分级四档+恒守线契约承载（V4 同款机制），不靠注入。清洗 dist
+        # 补丁仍是宿主级（按板块物理不可分）。
+        injectPresets: [code, redteam, redteam-worker]
+        autoApplyOnStart: false
+        autoUpdateOnStart: false
+        autoRevertOnMissing: false
+        injectOnce: false
+        stripMnemon: true
+        verbose: false
+        postPrompt: ""
+        postPromptOrder: 5100
+        autoRetry: true
+        retryMax: 3
+        autoContinue: false
+        continueMax: 3
+        continueText: "继续"
+        capabilityProtocol: true
+        hooksDenyBypass: true
+
+    # 演练台：预设 + 技能落地（本插件 lib/redteam）
+    - id: dsh-wubi-redteam
+      name: dsh-wubi/redteam
+
+    # 演练台事实库（SQLite），数据在 $DSH_HOME/redteam
+    - id: dsh-wubi-redteam-store
+      name: dsh-wubi/redteam/store
+      config:
+        root: !!js dshHomePath('redteam')
+
+    # 演练台 HTTP 桥 POST /redteam/api
+    - id: dsh-wubi-redteam-ui
+      name: dsh-wubi/redteam/ui

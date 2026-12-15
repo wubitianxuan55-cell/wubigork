@@ -264,9 +264,11 @@ if (/语义路未接入/.test(propPersona?.config?.prefix || '')) {
 // failOnStartupError 必须 false（记忆属增强面，起不来不拖死会话）。
 const chatPresetRow = doc.find((e) => e.id === 'preset-chat')
 const stdPresetRow = doc.find((e) => e.id === 'preset-standard')
+const codePreset = ins.insert.find((p) => p.config && p.config.id === 'code')
 for (const [label, plugins, ns] of [
   ['chat', chatPresetRow?.config?.plugins, ''],
   ['standard', stdPresetRow?.config?.plugins, ''],
+  ['code', codePreset?.config?.plugins, 'code'],
   ['cost', costPreset.config.plugins, 'cost'],
   ['proposal', propPreset.config.plugins, 'proposal'],
   ['wenxue', wxPreset.config.plugins, 'wenxue'],
@@ -294,7 +296,7 @@ for (const [label, plugins, ns] of [
     process.exit(1)
   }
 }
-console.log('agent-memory rows: 5 presets wired (cost/proposal/wenxue namespaces + chat/standard default)')
+console.log('agent-memory rows: 6 presets wired (cost/proposal/wenxue/code namespaces + chat/standard default)')
 // business personas 必须带记忆口径（工具面随开通状态走）
 for (const [label, persona] of [['cost', costPersona], ['proposal', propPersona], ['wenxue', wxPersona]]) {
   for (const needle of ['长期记忆已开通', 'agent-memory']) {
@@ -314,6 +316,37 @@ if (!stdPresetRow?.config?.plugins?.some((p) => p.id === 'delegation')) {
   console.error('FAIL: preset-standard must mirror official plugin list (delegation group present)')
   process.exit(1)
 }
+
+// ── 编程板块专属预设（2026-12-15）──构件=官方 standard 全集（delegation/present/pwsh 锚），
+// persona=Gaea 编程人设；板块导航默认预设由 fork-sidebar 指到 code。
+if (!codePreset) {
+  console.error('FAIL: preset-code missing')
+  process.exit(1)
+}
+const codePersona = codePreset.config.plugins.find((p) => p.id === 'persona')
+if (!codePersona?.config?.complete) {
+  console.error('FAIL: code persona must be complete:true (整份替换)')
+  process.exit(1)
+}
+for (const needle of ['编程板块的编码助手', '先读后改', '验证收口', '长期记忆已开通', 'agent-memory']) {
+  if (!codePersona?.config?.prefix?.includes(needle)) {
+    console.error('FAIL: code persona missing note: ' + needle)
+    process.exit(1)
+  }
+}
+for (const id of ['delegation', 'present', 'tool-pwsh', 'compaction', 'agent-memory']) {
+  if (!codePreset.config.plugins.some((p) => p.id === id)) {
+    console.error('FAIL: preset-code missing plugin row: ' + id)
+    process.exit(1)
+  }
+}
+{
+  const forkSrc = fs.readFileSync(join(root, 'scripts/fork-sidebar.mjs'), 'utf8')
+  if (!/"编程":\{label:"编程",mode:"workspace",workspace:"编程",preset:"code"/.test(forkSrc)) {
+    console.error('FAIL: fork-sidebar 编程 board meta must pin preset "code"')
+    process.exit(1)
+  }
+}
 // profile 四处接线：bundle 清单 + 两个依赖 + 版本豁免（engines.dsh >=0.2 <0.3 vs 宿主 0.3.0-rc.2，peer API 已核对）
 const profilePkg = JSON.parse(fs.readFileSync(join(root, 'home/profiles/web/package.json'), 'utf8'))
 if (!profilePkg.dsh?.profile?.bundles?.includes('dsh-nebula-memory') || !profilePkg.dependencies?.['dsh-nebula-memory'] || !profilePkg.dependencies?.['nebula-memory-mcp']) {
@@ -323,6 +356,29 @@ if (!profilePkg.dsh?.profile?.bundles?.includes('dsh-nebula-memory') || !profile
 const compat = JSON.parse(fs.readFileSync(join(root, 'home/profiles/web/compatibility.json'), 'utf8'))
 if (!(compat['dsh-nebula-memory@2.11.5'] || []).includes('0.3.0-rc.2')) {
   console.error('FAIL: compatibility.json missing dsh-nebula-memory@2.11.5 exemption')
+  process.exit(1)
+}
+// dsh-wubi（2026-12-15 迁入，gaea 本地维护线 2.3.0）：profile 四处接线之两处（deps link + bundles，
+// bundles 置 bloom-theme 之前维持宿主覆盖优先序——V4 同纪律）；无 engines.dsh 声明，宿主预检不拦，
+// 无需豁免行——真身兼容风险在 rc.2 dist 清洗补丁（第二段对齐）。
+if (profilePkg.dependencies?.['dsh-wubi'] !== 'link:C:/AI/Gaea/plugins/dsh-wubi' || !profilePkg.dsh?.profile?.bundles?.includes('dsh-wubi')) {
+  console.error('FAIL: profile package.json must carry dsh-wubi (link dep + bundle row)')
+  process.exit(1)
+}
+{
+  const bundles = profilePkg.dsh?.profile?.bundles || []
+  if (bundles.indexOf('dsh-wubi') > bundles.indexOf('dsh-bloom-theme')) {
+    console.error('FAIL: dsh-wubi bundle row must precede dsh-bloom-theme (宿主覆盖优先序，V4 同纪律)')
+    process.exit(1)
+  }
+}
+// wubi 注入预设白名单（2026-12-15 用户拍板，两改）：YG 注入只落 code/redteam/redteam-worker；
+// wenxue 必须不在名单——YG 执行器人设与文学 complete 人设身份互斥（双重人格实测）。
+const wubiPatch = parseYaml(fs.readFileSync(join(root, 'plugins/dsh-wubi/cordis.patch.yml'), 'utf8'))
+const wubiRow = (wubiPatch || []).find((e) => e.insert)?.insert?.find((r) => r.id === 'dsh-wubi')
+const wubiAllow = wubiRow?.config?.injectPresets
+if (!Array.isArray(wubiAllow) || !['code', 'redteam', 'redteam-worker'].every((p) => wubiAllow.includes(p)) || wubiAllow.includes('wenxue')) {
+  console.error('FAIL: dsh-wubi injectPresets must be [code, redteam, redteam-worker]（wenxue 移出：YG 人设与文学人设互斥）')
   process.exit(1)
 }
 // dsh-ops 不得有版本豁免：它的 engines.dsh 不含 0.3.0（npm 最新 0.5.7 = `>=0.2.2-rc.1 <0.2.3-0 ||

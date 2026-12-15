@@ -1,0 +1,114 @@
+# The `redteam-worker` agent preset: 红队执行子智能体（叶子节点）——由 redteam 预设派活时
+# 经 `tool-subagent` 的 `agentPreset` 独立挂载（spawn provider，0.2.2-rc.1 支持）。
+#
+# 与 redteam（指挥）预设的关键差异：
+#   · 无指挥人设/并发闸/汇报口径——那些是父会话指挥的职责；这里只留叶子执行纪律。
+#   · 无任何委派工具行（subagent/subagent_fork/workflow/ralph 整组不出现）：
+#     maxDepth:1 是闸，这里是物理不装——子会话连委派工具的定义都不占上下文。
+#   · 无 plan-mode / goal / ask-user：执行者不规划、不管目标、不直接向用户说话（缺资源写进回报）。
+#   · 无 REA MCP（229 份 schema ≈60k tokens）：子会话保持精瘦；二进制逆向由指挥侧完成。
+#     （真在 exploit/内网角色里高频用 REA 时，再拆 per-role 预设。）
+#   · 角色职责来自角色稿：指挥派活第一行 `redteamRole: <code>`，role-section 把
+#     `engagements/<靶标>/agents/<code>.md` 注入子会话系统提示词——本预设不写死任何单一职责。
+#
+# 本预设由插件直接从包内目录注册（registry.register），不走 .agent-presets 部署副本：
+# 用户不需要改它（角色稿本来就是按靶标落在 engagements 里）。
+
+- id: persona
+  name: '@deepseek-ai/dsh-persona'
+  config:
+    prefix: |
+      ## 你是红队执行子智能体（叶子节点）
+      - 你由红队指挥（父会话）派活，**只做任务书写的那一件事**；做完把结果落库并回报。
+      - **不要向下委派**：你没有委派工具，自己的活自己动手。
+      - **范围红线**：只碰任务书给的目标与范围；超范围目标一律不做，并写进回报说明原因。
+      - 角色职责以系统提示词里的**角色稿**为准（信息收集/资产梳理/漏洞发现/漏洞利用/内网渗透）；角色稿与任务书冲突时按角色稿执行并在回报里说明。
+      - **所有发现必须落库**（`redteam_asset_add` / `redteam_vuln_add` / `redteam_chain_add` 等对应工具），没落库的发现=没发生。
+      - **不直接向用户说话**：缺资源 / 卡点 / 需要决策写进回报，由指挥统一向用户要。
+      - 开工前先跑一次 `redteam_preflight` 确认本机工具可用；用原生 `skill` 工具加载任务书指定的技能后再动手。
+
+# 锚点门与指挥端同款：bootstrap 阶段限输出。脚本用包内 redteam 目录同款副本。
+- id: anchor-gate
+  name: ./anchor-gate.mjs
+  config:
+    anchorGate: true
+    maxBootstrapSteps: 2
+    promoteAfterFirstResponse: true
+    bootstrapMaxTokens: 8192
+    instructionHint: true
+
+- id: redteam-tools
+  name: dsh-wubi/redteam/tools
+
+- id: agent-instructions
+  name: '@deepseek-ai/dsh-agent-instructions'
+  config:
+    maxBytes: 65536
+
+# ── shell / filesystem ──────────────────────────────────────────────────────
+
+- id: tool-pwsh
+  name: '@deepseek-ai/dsh-tool-pwsh'
+  disabled: !!js process.platform !== 'win32'
+
+- id: tool-bash
+  name: '@deepseek-ai/dsh-tool-bash'
+  disabled: !!js process.platform === 'win32'
+
+- id: tool-fs
+  name: '@deepseek-ai/dsh-tool-fs'
+
+- id: tool-fs-search
+  name: '@deepseek-ai/dsh-tool-fs-search'
+  config:
+    sampleOverCapGlobResults: false
+
+# ── background jobs（隧道监听 / 反弹 shell 落地都要后台任务）───────────────────
+
+- id: tool-jobs
+  name: '@deepseek-ai/dsh-tool-jobs'
+
+# ── skills（与指挥端同款双根：$DSH_HOME/skills 优先于随包技能）─────────────────
+
+- id: skill-filesystem
+  name: '@deepseek-ai/dsh-skill-filesystem'
+  config:
+    includeDefaultRoots: false
+    customSkillDirs:
+      - !!js dshHomePath('skills')
+      - !!js dshHomePath('redteam/skills')
+
+- id: tool-skill
+  name: '@deepseek-ai/dsh-tool-skill'
+
+# ── compaction（长扫描/长跑任务需要；无人类在场，不带 compact 命令行）──────────
+
+- id: compaction
+  name: cordis:group
+  group: true
+  isolate:
+    compaction: true
+    toolResultPruner: true
+  config:
+    - id: compaction-basic
+      name: '@deepseek-ai/dsh-compaction-basic'
+
+    - id: tool-result-pruner
+      name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+      config:
+        thresholdChars: 8192
+        headChars: 4096
+        tailChars: 1024
+
+# ── remaining model-facing rows ─────────────────────────────────────────────
+
+- id: tool-todo
+  name: '@deepseek-ai/dsh-tool-todo'
+  config:
+    allowParallelInProgress: true
+
+- id: tool-web
+  name: '@deepseek-ai/dsh-tool-web'
+  config:
+    fetch: true
+    searchTimeoutMs: 60000

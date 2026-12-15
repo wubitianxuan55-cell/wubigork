@@ -14,11 +14,21 @@
             provider: deepseek-account
             model: deepseek-v4-pro
             reasoningEffort: high
+          # 编程板块专属预设（2026-12-15）：缺省在位档；home 层覆盖块沿用用户现值
+          code:
+            provider: deepseek-account
+            model: deepseek-v4-pro
+            reasoningEffort: high
           cost:
             provider: deepseek-account
             model: deepseek-v4-pro
             reasoningEffort: high
           proposal:
+            provider: deepseek-account
+            model: deepseek-v4-pro
+            reasoningEffort: high
+          # 红队模式（2026-12-15 迁入）：缺省在位档；REA 工具面挂预设行，不挂模型绑定
+          redteam:
             provider: deepseek-account
             model: deepseek-v4-pro
             reasoningEffort: high
