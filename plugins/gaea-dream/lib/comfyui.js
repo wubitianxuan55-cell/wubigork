@@ -37,6 +37,22 @@ export const COMFY_PROFILES = {
     defaultSteps: 8,
     clampSteps: true,
   },
+  // z-image-turbo-fast：上档 + Z-Image Turbo Lightning LoRA（civitai 2409672，
+  // models/loras 实盘）。2026-12-15 实测 18-52s/张（8 步 36-69s，p4 热模型
+  // 18.1s≈3.3 倍），画质/指令遵循无损。采样器按 LoRA 卡要求 euler。
+  'z-image-turbo-fast': {
+    label: 'Z-Image-Turbo·快',
+    unetName: 'z_image_turbo_bf16_完整版_效果最好.safetensors',
+    clipName: 'z-image\\qwen_3_4b.safetensors',
+    clipType: 'lumina2',
+    vaeName: 'z-image-qwen.safetensors',
+    latentClass: 'EmptySD3LatentImage',
+    samplerName: 'euler',
+    auraShift: 3,
+    defaultSteps: 4,
+    clampSteps: true,
+    defaultLoras: ['Zed_Turbo_Lightning.safetensors'],
+  },
   'krea2': {
     label: 'Krea2 Turbo',
     unetName: 'krea2_turbo_fp8_scaled.safetensors',

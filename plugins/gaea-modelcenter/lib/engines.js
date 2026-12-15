@@ -57,6 +57,7 @@ function seeds() {
     { id: 'comfyui', name: 'ComfyUI', type: 'comfyui', label: 'ComfyUI 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8188', enabled: true, defaultModel: 'z-image-turbo',
       models: [
         { id: 'z-image-turbo', kind: 'image', name: 'Z-Image-Turbo' },
+        { id: 'z-image-turbo-fast', kind: 'image', name: 'Z-Image-Turbo·快' },
         { id: 'krea2', kind: 'image', name: 'Krea2 Turbo' },
         { id: 'krea2-yumme', kind: 'image', name: 'Krea2 Yumme 写实' },
         { id: 'krea2-yumme-fast', kind: 'image', name: 'Krea2 Yumme 写实·快' },
@@ -99,6 +100,7 @@ export function classifyModelKind(engineType, modelID) {
 function comfyCatalogModels() {
   return [
     { id: 'z-image-turbo', kind: 'image', name: 'Z-Image-Turbo' },
+    { id: 'z-image-turbo-fast', kind: 'image', name: 'Z-Image-Turbo·快' },
     { id: 'krea2', kind: 'image', name: 'Krea2 Turbo' },
     { id: 'krea2-yumme', kind: 'image', name: 'Krea2 Yumme 写实' },
     { id: 'krea2-yumme-fast', kind: 'image', name: 'Krea2 Yumme 写实·快' },
