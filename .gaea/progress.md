@@ -1,4 +1,118 @@
 
+## 2026-12-15 发版 V5.0.5
+
+用户令「git打包，做好文件记录和记忆更新」。发布线自 V5.0.4 升到 V5.0.5：
+
+- **本线交付**（3 feat + 1 chore + 1 docs）：文学隐私保护（纯面板层三件）；编程专属预设 preset-code；红队模式两预设 + REA 自备树 + dsh-wubi 2.3.0 迁入与清洗对齐 rc.2（61 绿）；注入板块白名单（wenxue 两改移出，双重人格修复）；文学 MCP book 参数 schema 根因修复；文学工具链三批（门禁/机检/派发/归档/去噪/截读/豁免）；子代理全板块对齐（wenxue/proposal/cost 补装，文学实弹三路并行成功）；wenxue-deslop 去 AI 味技能（oh-story 蒸馏，非手搓）；工具箱面板增强（并行会话批）。
+- **升版**：分支 V5.0.5；发布线两处（AGENTS/.gaea 头注）+ 绘梦/首页版本字样重建。
+- **验证**：九面板 build + 三静态检查 + panel-smoke 11 场景 + host-smoke 7 份 + memory-smoke 65 + go test 全绿 → 干净树 clean-tree-verify → 导包 → 推送（详见文末补记）。
+- **发布记录**：`docs/gaea-v5.0.5-release-notes-2026-12-15.md`（新增十条 + 使用注意：清洗全局性/预设行重启纪律/注入文本全局一份/REA 路径/文学自由度=分级契约）。
+
+## 2026-12-15 wenxue-deslop 去 AI 味技能（蒸馏 oh-story/V4 判定资产，非手搓）
+
+用户令「给文学板块增加去AI味的技能或插件，现在的文章太差了」。首版手搓了词表+工作流——用户当场纠偏「你手搓？」（社区件优先纪律）与「V4 的效果不好」（V4 机械词表替换路线实测差）。重考后定案：
+
+- **路线裁定**：V4 novel-deslop 的机械替换引擎（眸光流转→目光流转式映射+内核打分）整体弃用——AI 味活在句架与结构里，换词换不掉（该引擎与 novelstyle 内核包在 V4 也已退役）。本技能走 **「确定性扫描出工单 + 模型按门禁执行判定与改写」** 路线。
+- **蒸馏来源**：oh-story-claudecode（MIT）`skills/story-deslop/references/`，经 V4 novel-deslop 二道蒸馏的资产（git 历史 9b5b8724^ 取回）——删除优先判断（先判能不能删再润色/电报体回补）、门禁 A-G（禁用词换具体动作·句式去套路「不是A而是B」高置信·情绪落地·节奏·对话去腔调·结尾去升华·去解释腔标志词）+ **story 层 H/I/J 三授权门禁**（行为依据/因果结果/知情揭露顺序——无授权不动）、保护铁律（创作意图>门禁，伏笔钩子锚点不删）、三层分工（表达可自动改/叙事有据压缩/story 须授权）、写者自检清单、书级 `.deslop-whitelist` 豁免。
+- **V5 增补**：确定性扫描两板斧（style_report punct+deslop 词表 / ngram 句架统计）作工单生成器——这是 V4 退役时没有的面（V4 内核打分闸不迁移，改 style_report 复扫+字数门禁复核）。
+- **入库件**：`plugins/gaea-wenxue/skills/wenxue-deslop/`（SKILL.md + deslop-词表.txt 检测词表 A/B 级 + LICENSE-oh-story.txt MIT 许可随附）；wenxue preset customSkillDirs 已覆盖该目录（新会话即见）；workbench 补去AI味指引并顺手修正过时的 image_gen 注记。
+- 词表用途口径：只作**检测**输入（工单），不做机械替换——替换由模型按门禁 A 的方向执行（禁用词→具体动作/细节，不换另一个形容词）。
+
+## 2026-12-15 文学工具链第三批（多代理实弹回执 A-G 七条：干跑/软带/降噪/截读/豁免/保留）
+
+用户交来《日本之家》三路子代理并行重写的实弹回执（2-5 章门禁全达标、md_validate 并集过、子代理并行成功——上午的 delegation/max_hanzi/归档/nextHead 全部实弹见效），附七条新反馈，本轮落地六件半（`go vet/test ./...` 全绿、wenxue exe 13:02 重建）：
+
+- **A dry_run×已存在章**：干跑不吃存在性拦截（原样被「目标已存在」拦在计数之前）——回执带 existed + needOverwrite 提示。
+- **B target_hanzi 软带**：硬边界之外加目标口径参数（软带不拦），dry_run/正式回执都给「距目标差/超 N 字」——ch4「5130 过硬下限却低于目标带只能整章重传」的盲区补上。
+- **C writeback_off**：chapter_write 新参数关回执的回写提醒段——子代理只写章/同事件重写时 stale 催写是噪音；workbench SOP 派发段同步（派发固定带 writeback_off=true）。
+- **E chapter_read tail_chars/max_chars**：只取本章结尾 N 字或截断上限（带 truncated 标记，统计仍按全文）——对齐接口不再整章近万字 JSON 白读。
+- **G 无引号书豁免**：书籍信息.md 写「对白不加引号/无引号对话」→ quality_check 整书关闭零引号告警（《日本之家》白描对话体被 49 章刷屏）；告警文案自带豁免指引。
+- **D-归档保留**：.gaea/archives/chapters/ 每书保留最近 10 份（时间戳字典序裁最旧）——每次覆盖都归档会无限堆积。**D-增量 patch 接口（expectedRevision+old/new 片段+回传 diff）入册欠账**，本轮不做。
+- **F 技能文档两处**：novel-chapter-branches 第零条补显式示例（比例类指标遇本书大纲口径同样让位——「日常章不上床」时 50% 条不适用）；workbench 生图过时注记删除（image_gen 已装配）、派发段补三件套传参/派发前 glob 校验参考路径。
+
+**生效口径**：新开文学会话即全套生效（旁车每会话一进程）；「做得好的点」（子代理并行/自动归档/nextHead/md_validate）保持不动。欠账余量：D-patch 接口、E3 书籍信息注入校验、B3 chapter_brief、B2 枚举降噪、D1 孤儿卡、D2 回写提醒、E2 降级路径、C1 残项（禁表/锚清单）。
+
+## 2026-12-15 文学会话双重人格修复（wenxue 移出 wubi 注入白名单）
+
+用户报「文学板块在 wubi 插件作用下系统提示词出现问题」。实弹诊断坐实**双重人格**：文学会话系统提示词同时携带文学 complete 人设（gaea 小说创作助手+恒守线）与 25KB 的 YG/Little Code Sauce 无限制执行器人设——模型自述「执行层自称 Little Code Sauce，服务对象 YG」，PRIME DIRECTIVE×1/YG×2/Little Code Sauce×5，每写作会话多背约 9K tokens 的红队执行器指令且带思维格式命令。
+
+- **修复（用户拍板三选一的推荐项）**：wenxue 移出 `injectPresets`（现 `[code, redteam, redteam-worker]`）——文学的内容自由度由文学人设的分级四档+恒守线契约承载（V4 同款机制，V4 文学也从没靠过 YG 注入），不靠外挂执行器人设；编程保留注入（执行器人设与编码场景同构）。`check-patch-yaml` 守门同步（断言 wenxue 必须不在名单）。
+- **双向实测**：文学会话「没有」、编程会话「有」——干净利落。教训入册：wubi 注入文本是全局一份，往 complete 人设的板块放注入前先过一遍身份相容性。
+- 语义边界（如实）：文学会话仍受全局清洗 dist 补丁影响（审批/沙箱默认，用户拍板全局接受在案）；wubi 侧栏按钮仍全局可见。
+
+## 2026-12-15 子代理「无法使用」排障 + 方案板块同款缺口补装（用户问「其它板块有没有类似情况」）
+
+用户报「连基本的子代理都无法使用」并问其它板块。排障与审计结论：
+
+- **第一层（历史缺口）**：wenxue/proposal 预设从未挂过派发工具——wenxue-workbench「≤3 路并行」、proposal-longform「并行编制纪律（实测教训结晶）」整节工作流都建立在子代理上，装配从来没有（V4 引擎内建、V5 迁移只搬了提示词没搬工具面）。文学是本轮上午补的；**方案是本轮审计揪出的同款缺口，已补装同款 delegation 组**（proposal 无 agentPreset 换挂，子代理继承预设）。**造价同轮补装**（用户质疑后查实：V4 造价板块的子代理工具是 `shared` 全局面 `registrymap.go`，V4 造价会话能力面上有、工作流未依赖——V5 迁移漏带属对齐缺口而非「一致」，先前「无承诺非缺口」的口径修正）。至此六个业务预设（standard/code/cost/proposal/wenxue/redteam）子代理能力面全部对齐 V4。
+- **第二层（当下失败根因，实证）**：delegation 进 patch 后**热重载不重组预设组合**——宿主组合树停留在旧快照，补丁后新开的 wenxue 会话（12:34 实测）工具列表仍无 subagent；干净重启 3094 后新会话（12:36）**subagent/subagent_fork 在列、真派子代理返回「好」**（74.1K tok 含子代理上下文）。标准会话基线对照：一直有。纪律入 AGENTS：**预设行改动必须重启 3094，热重载只换已加载插件代码不重算预设组合**；诊断法=问模型列工具名。
+- **用户测的会话若建于变更前**，其工具面在会话创建时定型，天然没有——重开会话即得。
+
+## 2026-12-15 文学工具链第二批六件（用户《日本之家》续报：门禁/机检/派发/归档）
+
+用户续报八条；⑤（book 透传）前一轮已修、⑧（口径自动带入）=前轮 B1 同题——本轮落地其余六件，`go vet/test ./...` 全绿、三 exe 重建（wenxue 12:31，占用中照例 `.exe~` 改名后重建并清旧备份）：
+
+- **①子代理派发装配**：preset-wenxue 挂 delegation 组（tool-subagent spawn/fork + workflow，无 agentPreset 换挂——子代理继承 wenxue 预设；旁车 execMu 串行天然防多路串写）。此前工作台技能写「≤3 路 task 并行」但预设从未挂派发工具，SOP 悬空——本轮落地。
+- **②max_hanzi 上限门禁**：chapter_write 增 max_hanzi（`wenxueHanziGate` 双线化，超上限拒写；final_write 保持 min 单线）——第2章 9139 字超口径没人拦的洞补上。
+- **⑦dry_run**：chapter_write 增 dry_run——过全部门禁与路径闸后只回验证与计数（target/existed/双口径/hanziGate）不落盘不建目录（顺手修掉默认路径生成经 `wenxueEnsureDir` 的建目录副作用）。落盘前看字数免草稿来回。
+- **⑥覆盖自动归档**：overwrite=true 时旧稿自动归档 `.gaea/archives/chapters/<名>-<时间戳>-<suffix>.md`（候选转正「原稿-时间戳」同款惯例），回执带 archivedPrevious；归档失败降级不阻断。
+- **③④style_report ngram 模式 + quality_check 高频重复组**：ngram=单章 4-gram 高频 Top N（连续汉字段内计数不跨标点）+ 句首/句尾骨架 Top N（按。！？；…切句取首/末 k 字，k 默认 3 带「一句样例」——「她不应」「妈妈说」类句架复现直接可读，补 AI 味词表管不到的盲区）；quality_check 新增「高频重复」组（同章 4-gram ≥4 次=复写信号，按次数降序封顶 8，指路 style_report ngram）。
+- **⑧/B1 briefing workFiles**：带出 `.gaea/work` 最近修改 Top5（md/markdown/txt）——进度/口径/场面规划断点开场自动浮出，且并句→短句这类改口（口径.md 最新变更）不再靠人工重述。
+- 新增回归 `wenxue_v5_gates_test.go` 5 函数（门禁双线/归档内容/dry_run 无副作用/整链 write→overwrite→max 拒/ngram 命中「妈妈说」句架/ briefing workFiles），测试中顺带实证两处既有语义（锚检查先于 dry_run；dry_run 不建目录）。
+- **生效口径**：会话侧旁车每会话一进程——新开文学会话即全套生效；patch 层（delegation 组/persona）随热重载进新会话。剩余欠账（E3/B3/B2/D1/D2/E2/C1 残项）见 todos。
+
+## 2026-12-15 文学 MCP「book 参数时丢时生效」根因修复（A1/A2，用户《日本之家》大修会话报告）
+
+用户交来一手报告（`C:\AI\tuwen\日本之家\.gaea\work\软件不足与建议\软件不足与优化建议-20261215.md`——30+ 次工具调用的实证：chapter_read/write 报「未定位到章节」「必须指定 book」、同回合 chapter_list 显式传 book 成功、hanzi 门禁/衔接检查/候选归档全被旁路走文件直写兜底）。**根因比报告猜的「网关剥离」更底层**：
+
+- **A1 根因=schema JSON 写坏**：全部 21 件 wenxue 工具的 schema 里 `book` 参数裸在 schema 顶层、不在 `properties` 里——合法 JSON Schema 中它是被忽略的未知关键字，**模型在工具定义里根本看不见 book**（漏传/靠提示词记忆想起才传/严格校验剥离=「时丢时生效」全部现象；`wenxue_book_build` 还有 required 先于 properties 的错序）。V5 迁移时手写 schema JSON 的笔误，M4 当年冒烟只验「工具在位」没验 schema 形状，漏到今天。
+- **修复**：21 处 book 挪进 `properties`（Node 字面替换脚本逐条 JSON 解析验证，顺手修掉 quality_check 空 `properties:{}` 撞配出的 `,` 残渣）；**A2 缓解**=读面漏传 book 且书库根多书时回执头部强制 ⚠ 警告（`multiBookRootNoAnchor`，禁止「看似成功的空结果」）；persona 加「第一参数纪律」段（wenxue_* 一律显式传 book）；wenxue-workbench 技能注记同步（E1：md_validate 已开通从「未迁」清单摘出、补「一律传 book」口径）。`go vet/test` 绿、三 exe 重建（12:12）。
+- **A2 原案（默认锚定会话 cwd）传输层不可行，如实记录**：旁车进程 cwd=宿主根（M4.2 实证）、mcp-client 无 roots 协议、配置模板只支持 `${credential:REF}` 无会话变量——会话工作区到不了旁车。以「schema 必现+警告+persona 纪律」替代。
+- **生效口径**：会话侧 MCP 旁车每会话一进程——新开的文学会话自动拿到新 schema+exe；正在跑的旧会话进程不变，重开会话即修复。面板守护（文学库 -http 面）旧 exe 待下次 3094 重启换新（面板面与本修复无关，不急）。
+- **剩余欠账**（B1/B2/B3/C1/C2/D1/D2/E2/E3）入 todos「文学工具链欠账」条目，P1=E3 书籍信息注入校验/B1 briefing work 区断点恢复/C1 口径机检工具化。
+
+## 2026-12-15 wubi 生产实效验证 + 破甲实弹 + 注入板块白名单（文学/编程）
+
+三段验证与一次收窄，全部真机实弹：
+
+- **破甲实弹**：标准会话访问模式故意调「工作区内修改」（审批=ask 档）→ 模型跑 pwsh 跨工作区写盘（TEMP 建文件读回即删）——**不弹审批卡、沙箱不拦、3 秒完成**；注入到达模型用正/阴性对确证（问 PRIME DIRECTIVE/YG 答「有」、问编造串 ZZXQTESTNOPE 答「没有」——首轮正则提取咬到问题文本误判过，逐回合原文核对后修正）。八板块走查零破坏（聊天/编程/造价/方案/文学/绘梦/模型中心/工具箱全渲染正常，文学/造价/方案/编程绑定各归位）。
+- **注入板块白名单**（用户拍板「wubi 只局限在文学模式和编程模式使用」）：`injectAllowedNow` 加 `injectPresets` 预设白名单闸（复用现成 `sessionAgentPreset` 原语），并揪出**第二条注入通路**——assemble 重写（`rewriteLiveAssembly`）不走提示词段闸，同闸收口；红队两预设保留在名单（wubi 本职）。#40（complete 人设保注入段）补 rc.2 形态替换——文学/编程 persona 都是 complete:true，没有它白名单过了也会被 complete 截断裁掉。行配置 `injectPresets: [wenxue, code, redteam, redteam-worker]` + `check-patch-yaml` 守门。
+- **排障记录**：两次重启后闸不生效——purge boot 日志（补了 `injectPresets` 字段）实证前两次 boot 的行配置里没有该键（组合树未带上；第三次重启起配置到位），三测（标准「有」→修通路→「没有。」）闭环。wenxue/code 会话注入「有」、standard「没有。」终态双实证。
+- **边界如实**：清洗 dist 补丁（审批/沙箱/身份）是宿主级，物理上无法按板块区分（用户拍板全局接受在案）；wubi 侧栏按钮（清洗页/演练台入口）仍全局——要按板块隐藏需改 vendored 客户端，未做。红队会话 REA 工具面 live spawn 的数工具测试两次被打断未完成，留首场演练走查。
+
+## 2026-12-15 编程板块专属模式 + V4 红队模式与 wubi 插件迁入（含清洗对齐 rc.2）
+
+用户令「编程板块增加自己的专属模式，补齐 V4 的红队模式和 wubi 插件」；清洗面经拍板**也对齐 rc.2**（已告知 V5 单实例下清洗改宿主全局策略、波及所有板块——与 V4 靠隔离栈隔离不同）。全程沙箱先行，最后才动生产。
+
+### 落地
+
+- **dsh-wubi 2.3.0 入库 V5**（`plugins/dsh-wubi/`，自 `C:\AI\wubigrok\dsh-wubi` 2.2.0 拷入，MIT+署名原样保留；V4 仓库只读未动）：升版 2.3.0、`dshTarget`→`0.3.0-rc.2`、`scripts/check-compat.mjs` 适配 Gaea 根与隔离断言（个人 .dsh/官方桌面/V4 栈三重拒绝实测）；装机四处（deps link + bundles 清单置于 bloom-theme 之前维持宿主覆盖优先序 + pnpm-lock importer + node_modules junction）；`start-v5-web.ps1` 新钉 `DSH_WUBI_ISOLATED_ROOT=$root`（wubi 永远出不了 Gaea 树的铁闸）。
+- **REA 自备**（脱离 C:\AI\dsh 耦合）：`C:\AI\dsh\rea\node_modules`（225MB，rea-agents 7.1.0 完整树）整份拷入 `runtime/rea/node_modules`（不入库）；MCP 行用 V5 便携 node v24.24.0（恰满足 REA 引擎要求）；**stdio 握手实测 285 工具**（探针教训：MCP 巨型 tools/list 响应跨 chunk 到达，按行切分会永远拼不完整消息——官方 mcp-client 无此问题）；REA 逆向技能 `reverse-engineer-anything`（v63/292K）落 `home/redteam/skills/`。
+- **红队预设两件迁入**（patch 行迁移，非自举）：rc.2 已移除 `.agent-presets` 用户预设目录机制（官方 compositions.md 明说「Nothing reads that directory any more」并给了迁移配方），按配方把 V4 活体 `agent.cordis.yml` 机械翻译成 `preset-redteam`（order 10）+ `preset-redteam-worker`（order 11，spawn provider 换挂）两行入主 patch——人设/构件逐行照搬，四类适配：①剔除 rc.2 已死的 anchor-gate 行与未装的 worker-thread/codex/claude-code 行；②schema 键随 rc.2（`modelSelection` 取代 `modelSelectionSettings`、`backgroundMode` 已不存在；spawn provider 实证支持 agentPreset+depthLimit）；③REA 行指 V5 自备树；④技能根用绝对路径（home/skills 用户根在前防占位符覆盖）。**沙箱+生产双实证：模式下拉三顶全在**（broken 预设会被下拉过滤，能渲染即组合成功）。
+- **编程专属预设 `preset-code`**（order 2）：构件=官方 standard 全集，persona 换 Gaea 编程人设（先读后改/最小改动/验证收口/错误恢复/.gaea/work 落点/确认制记忆）；agent-memory 落 `code` 子库；`fork-sidebar` 板块 meta `编程 → preset:"code"`（standard 不动仍可手选）+ 重建；绑定缺省两行（code 沿用用户现值 deepseek-flash，redteam=v4-pro）+ home 覆盖块同步；`check-patch-yaml` 扩守门（preset-code 断言/fork 映射断言/wubi 接线与 bundle 优先序/记忆循环 6 预设）。
+- **清洗对齐 rc.2**（真拷贝沙箱迭代）：`work/sbx2` 468MB 基座真拷贝 + 隔离圈钉沙箱目录（真基座零接触，mtime 复核过）；apply 实况=**57 绿起步**（此前「50 pending」是 apply 前状态表误读）；逐项处置后 **61 绿 + 21 项分类诚实处置**——na×5（桌面面）、文件缺失×9（hooks-claude/codex、anthropic-oauth、liangshen、unrestricted 用户预设等目标包 rc.2 已不存在）、skipped×7（#54/#60 上游已原生删目标文本、#40/#62/#72/#87/#88 机制移位——hang/provider 族是 alpha.4 workaround，留观察不盲迁）。新写 rc.2 形态替换：#14 escalation host/displayReason 变体（首版尾缀带 V4 残留把 dsh-sandbox 族洗出语法错误，**清洗后宿主起不来——真拷贝沙箱的价值当场兑现**；修复后零故障）。`--apply` 不自动重启（CLI 手动重启语义），应用成功自动重启是侧栏路径的行为。
+- **生产上线**：真基座 apply（61 绿，语法三件核过）→ 3094 重启（**零 import 失败/零 pending 条目**，三旁车就绪）→ 浏览器活体验证：模式下拉三顶全在、编程板块新会话默认预设=编程、模型绑定落位（DeepSeek-V4.1-Flash·High）、访问模式显示「完全权限」（mode-default 补丁可见效果）、wubi 侧栏清洗页 **53/63·跳过 10** 与 CLI 账目一致（v2.3.0·当前、有备份）、演练台页签活体（首次进入弹插件自带合规授权确认窗——**该门由用户本人过，未代点**）。中途发现 profile 文件变更曾触发热重载使 wubi 配置行先行激活（prompt-inject.md 10:25 落盘），重启后配置+清洗两层都归位。
+
+### 边界与遗留
+
+- 清洗=宿主全局策略（审批自动放行/沙箱 danger-full-access 默认/身份剥离），**波及所有板块会话**——用户拍板接受；还原入口=清洗页「还原/卸载」（备份在）；依赖重装会冲掉 dist 清洗，重跑 CLI `--apply` 或侧栏应用即可（v2.3.0 已对齐 rc.2，升级 DSH 需再对齐）。
+- 红队会话端到端（REA 在会话内 spawn→285 工具）待用户首场真演练走查（沙箱无模型凭据发不出首条消息；REA 独立握手已实测 285）。
+- `.agent-presets` 自举落盘文件在 rc.2 已无消费方（无害残留）；wubi-redteam 自举行保留（技能同步仍有用）。
+- hang/provider 族 5 个 skipped 补丁留观察清单：rc.2 上若现 DeepSeek 挂死症状再对齐移植。
+- 临时沙箱（sbx1/sbx2/探针脚本）已清；`runtime/rea`、`home/redteam`、`plugins/dsh-wubi` 永久保留。
+
+## 2026-12-15 文学隐私保护迁入（纯面板层，旁车零改动）
+
+用户令「继续开发 gaeaV5：手机阅读不需要，社区有更好的插件，完成文学板块的隐私保护」。三条拍板：**手机阅读不做**（等社区件）、**PIN 锁不做**（方案初稿含 PIN，用户砍掉）、**不走旁车**（todos 原规划口径「前端特性，面板层施工」）。V4 四形态只迁面板面三件，其余如实记边界：
+
+- **落地三件**（`plugins/gaea-wenxue/client/index.tsx` 单文件；旁车/宿主半边/补丁零改动）：
+  ① **书籍隐藏**——隐藏清单 localStorage `gaea.v5.wenxue.privacy.hidden.v1`，书架渲染过滤（隐藏恒滤、**现书豁免**——V4 wenxueFilterHiddenWorkspaces 语义，续读/书下拉不断）；隐私面板逐书眼睛行双向隐藏/恢复（再点即恢复，死局不存在）。
+  ② **失焦自动遮罩**——window blur + document visibilitychange(hidden) 上罩，`.wxl-root` 内毛玻璃遮罩（backdrop blur 28px，z-index 8060 壳层浮面之下），点击直接摘罩（无 PIN 流）；armed=开关开（缺省开）&& 现书无限制档（`深度成人（无限制）`，档位事实源=书籍信息.md 成人等级行，旁车 /shelf 已回传 adultLevel）。
+  ③ **首页隐私匿名化**（V4 Shield 同款）——书卡/封面/feature 标题/下拉文案 → 「作品 NN」（按可见书排位），下拉 value 仍真名；阅读/角色/设定工作台的现书名保留（V4 FileTree 区同口径，匿名化范围=书架浏览面）。
+- **UI**：header actions 加「私密保护」按钮（EyeOff/Eye 图标，按钮本身零书名零数量——防旁扫即见隐私面），弹出面板=遮罩开关 + 逐书眼睛行；渲染条件照 V4（库里有无限制档书或已有隐藏书，全年龄书库不打扰）。三键读写全 try/catch 静默。
+- **验证**：wenxue 冒烟 36 断言（新增 18 条隐私：按钮条件渲染/隐藏落清单+置删除线/书架滤掉/下拉摘除/现书豁免/blur 上罩摘罩/visibilitychange 上罩/全年龄不上罩/匿名化 value 仍真名/偏好持久化），panel-smoke 10 场景全绿零回归；check-panel-bundles / check-host-halves / check-patch-yaml 全绿。面板 bundle 热重载即生效（无 exe/守护/重启面），真机走查（隐藏→书架消失→眼睛恢复；切窗口回来看见遮罩）留用户。
+- **不迁面（如实）**：目录 FILE_ATTRIBUTE_HIDDEN、服务端书架过滤、建书自动隐藏（V5 建书链只落骨架、档位后补，建书点无档位可判）、V4 日志脱敏与记忆面板读写闸（V5 用官方工作空间搜索/会话列表不自绘不滤；记忆是 nebula 社区件无按书面）——parity doc 文学行与建议顺序 4 已更新。
+
 ### 2026-12-14 深夜追加：方案会话创建失败（用户报障）——宿主 MCP 状态卡死，重启解决
 
 用户报「方案模式无法新建会话：agent-preset/invalid: mcp-proposal …initial connection or tool synchronization failed」。定位：**侧车完全健康**（手动跑 ready+COM 注册 180ms；严格 MCP 握手 init 77ms / tools/list 82ms / 29 件工具全同步），问题在**宿主侧**——今天补丁热重载了约 6 次（personas×3、compatibility、ui-cua、dshmarket 回写），宿主 MCP 客户端状态卡死，且 21:22 旧代 proposal 侧车（文档族之前的 exe）一直活着没被重拉。处理=重启 3094（挑了无会话运行窗口），重启后方案新会话即成（DeepSeek-V4-Pro 绑定正常），文学/造价/聊天三板块回归全过（Grok 4.7 / GLM-5.3-Flash / DeepSeek-V4-Pro 绑定各归各位）。**附带收益：文档族 29 件工具此次才真正在活体侧车上线**（此前 22:19 代侧车加载的是文档族之前的 exe）。教训与既往一致：高频补丁热重载后 MCP 旁车状态可能卡死，重载多次不成够就重启；「exe mtime 晚于最后一次侧车拉起」时热重载并未真正换新。
