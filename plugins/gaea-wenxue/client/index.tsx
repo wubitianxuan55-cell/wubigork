@@ -8,6 +8,7 @@ import {
   IconChevronRightOutlineRegular,
   IconClockOutlineRegular,
   IconDataOutlineRegular,
+  IconEyeOffOutlineRegular,
   IconEyeOutlineRegular,
   IconFolderOpenOutlineRegular,
   IconFullscreenOutlineRegular,
@@ -17,6 +18,7 @@ import {
   IconSearchOutlineRegular,
   IconSettingsOutlineRegular,
   IconShareOutlineRegular,
+  IconShieldOutlineRegular,
   IconSparkleRegular,
   IconWarningTriangleOutlineRegular,
   Input,
@@ -158,6 +160,7 @@ const ROOT_CSS = `
   background: var(--dsw-alias-bg-base);
   font-size: 12.5px;
   container-type: inline-size;
+  position: relative;
   container-name: gaea-wenxue-library;
 }
 .wxl-launch { width: 100%; height: 100%; background: var(--dsw-alias-bg-base); }
@@ -1059,6 +1062,74 @@ const ROOT_CSS = `
   .wxl-relationship-node.is-center { width: 124px; }
   .wxl-logs-summary { grid-template-columns: 1fr; }
 }
+/* 私密保护（V4 wenxue-ui.css 形态：失焦遮罩=板块内毛玻璃，不遮壳层；z-index 取壳层浮面之下） */
+.wxl-privacy-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 8060;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 62%, transparent);
+  backdrop-filter: blur(28px) saturate(0.9);
+  -webkit-backdrop-filter: blur(28px) saturate(0.9);
+}
+.wxl-privacy-mask-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 36px;
+  border: .5px solid var(--wxl-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--wxl-panel) 78%, transparent);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
+}
+.wxl-privacy-mask-title { font-size: 14px; font-weight: 600; letter-spacing: 0.04em; }
+.wxl-privacy-mask-copy { font-size: 11px; color: var(--wxl-muted); }
+.wxl-privacy-anchor { position: relative; display: flex; align-items: center; }
+.wxl-privacy-backdrop { position: fixed; inset: 0; z-index: 8040; }
+.wxl-privacy-pop {
+  position: absolute;
+  top: 36px;
+  right: 0;
+  z-index: 8050;
+  width: 300px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 12px;
+  background: var(--wxl-card);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.16);
+}
+.wxl-privacy-pop-title { font-size: 12px; font-weight: 600; }
+.wxl-privacy-toggle { display: flex; align-items: flex-start; gap: 8px; font-size: 11.5px; cursor: pointer; }
+.wxl-privacy-toggle input { margin-top: 2px; accent-color: var(--wxl-accent); }
+.wxl-privacy-toggle small { display: block; margin-top: 2px; font-size: 10.5px; color: var(--wxl-muted); }
+.wxl-privacy-books { display: flex; flex-direction: column; max-height: 220px; overflow: auto; border-top: .5px solid var(--wxl-line); }
+.wxl-privacy-book {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: .5px solid var(--wxl-line);
+  background: transparent;
+  color: var(--wxl-text);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.wxl-privacy-book:hover { background: var(--wxl-accent-soft); }
+.wxl-privacy-book.is-hidden { color: var(--wxl-muted); }
+.wxl-privacy-book.is-hidden .wxl-privacy-book-name { text-decoration: line-through; }
+.wxl-privacy-book-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-privacy-book-level { flex-shrink: 0; font-size: 10px; color: var(--wxl-muted); }
+.wxl-privacy-note { font-size: 10px; line-height: 1.5; color: var(--wxl-muted); }
 @media (prefers-reduced-motion: reduce) {
   .wxl-root *, .wxl-root *::before, .wxl-root *::after {
     animation: none !important;
@@ -1154,11 +1225,11 @@ function coverStyle(name: string): CSSProperties {
   return { '--wxl-cover-tone': tones[hash % tones.length] } as CSSProperties
 }
 
-function BookCover({ book, small = false }: { book: Book; small?: boolean }) {
+function BookCover({ book, small = false, label }: { book: Book; small?: boolean; label?: string }) {
   return (
     <span className={`wxl-cover${small ? ' is-small' : ''}`} style={coverStyle(book.name)} aria-hidden="true">
       <span className="wxl-cover-index">GAEA · BOOK</span>
-      <span className="wxl-cover-title">{book.name}</span>
+      <span className="wxl-cover-title">{label ?? book.name}</span>
       <span className="wxl-cover-foot">{formatWords(book.words)}</span>
     </span>
   )
@@ -1368,8 +1439,11 @@ function ShelfWorkspace({
   phase,
   error,
   root,
+  homePrivacy,
+  displayLabel,
   onReload,
   onPickBook,
+  onToggleHomePrivacy,
   onNavigate,
 }: {
   books: Book[]
@@ -1377,8 +1451,11 @@ function ShelfWorkspace({
   phase: LoadPhase
   error: string
   root: string
+  homePrivacy: boolean
+  displayLabel: (name: string) => string
   onReload: () => void
   onPickBook: (book: Book) => void
+  onToggleHomePrivacy: (on: boolean) => void
   onNavigate: (tab: TabKey) => void
 }) {
   const [query, setQuery] = useState('')
@@ -1406,10 +1483,10 @@ function ShelfWorkspace({
     <div className="wxl-shelf-page">
       {currentBook && (
         <section className="wxl-feature" aria-labelledby="wxl-current-book-title">
-          <BookCover book={currentBook} />
+          <BookCover book={currentBook} label={displayLabel(currentBook.name)} />
           <div className="wxl-feature-copy">
             <div className="wxl-feature-kicker">CURRENT MANUSCRIPT</div>
-            <h1 id="wxl-current-book-title">{currentBook.name}</h1>
+            <h1 id="wxl-current-book-title">{displayLabel(currentBook.name)}</h1>
             <div className="wxl-feature-meta">
               <span>{currentBook.adultLevel || '全年龄'}</span>
               <span>最近更新 {formatDate(currentBook.modTime)}</span>
@@ -1435,6 +1512,16 @@ function ShelfWorkspace({
         <h2>全部藏书</h2>
         <span className="wxl-count">{library.length} / {books.length}</span>
         <div className="wxl-shelf-tools">
+          <Button
+            size="sm"
+            variant={homePrivacy ? 'primary' : 'outline'}
+            icon={<IconShieldOutlineRegular size={13} />}
+            title={homePrivacy ? '书名已匿名（仅本机显示）' : '匿名化显示书名'}
+            aria-pressed={homePrivacy}
+            onClick={() => onToggleHomePrivacy(!homePrivacy)}
+          >
+            {homePrivacy ? '已匿名' : '首页隐私'}
+          </Button>
           <Input
             className="wxl-search"
             value={query}
@@ -1459,9 +1546,9 @@ function ShelfWorkspace({
             key={book.name}
             onClick={() => onPickBook(book)}
           >
-            <BookCover book={book} small />
+            <BookCover book={book} small label={displayLabel(book.name)} />
             <span className="wxl-book-copy">
-              <span className="wxl-book-title">{book.name}</span>
+              <span className="wxl-book-title">{displayLabel(book.name)}</span>
               <span className="wxl-book-meta">
                 <span>{book.adultLevel || '全年龄'}</span>
                 <span>{book.chapters} 章</span>
@@ -3075,6 +3162,125 @@ function LogsWorkspace({ refreshKey }: { refreshKey: number }) {
   )
 }
 
+// ── 私密保护（纯面板层；V4 wenxue_privacy 面板面的 V5 形态。2026-12-15 拍板：PIN 锁与
+// 手机阅读不做、不走旁车——隐藏清单/遮罩开关/匿名化全在浏览器 localStorage，旁车零改动） ──
+
+const PRIVACY_HIDDEN_KEY = 'gaea.v5.wenxue.privacy.hidden.v1'
+const PRIVACY_MASK_KEY = 'gaea.v5.wenxue.privacy.mask.v1'
+const HOME_PRIVACY_KEY = 'gaea.v5.wenxue.home.privacy.v1'
+// 档位事实源=书籍信息.md 成人等级行（旁车 readAdultLevel 同口径），无限制档才武装失焦遮罩。
+const ADULT_LEVEL_UNRESTRICTED = '深度成人（无限制）'
+
+function loadPrivacyHidden(): string[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PRIVACY_HIDDEN_KEY) || '[]')
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((row) => typeof row === 'string' && row.trim() !== '').map((row) => row.trim())
+  } catch { return [] }
+}
+
+function savePrivacyHidden(names: string[]): void {
+  try { localStorage.setItem(PRIVACY_HIDDEN_KEY, JSON.stringify(names)) } catch { /* 偏好写不进不阻断面板 */ }
+}
+
+function loadPrivacyMaskOnBlur(): boolean {
+  try { return localStorage.getItem(PRIVACY_MASK_KEY) !== '0' } catch { return true } // 缺省/坏值=开（V4 默认口径）
+}
+
+function savePrivacyMaskOnBlur(on: boolean): void {
+  try { localStorage.setItem(PRIVACY_MASK_KEY, on ? '1' : '0') } catch { /* 偏好写不进不阻断面板 */ }
+}
+
+function loadHomePrivacy(): boolean {
+  try { return localStorage.getItem(HOME_PRIVACY_KEY) === '1' } catch { return false }
+}
+
+function saveHomePrivacy(on: boolean): void {
+  try { localStorage.setItem(HOME_PRIVACY_KEY, on ? '1' : '0') } catch { /* 偏好写不进不阻断面板 */ }
+}
+
+// 失焦自动遮罩：armed=开关开且当前作品为无限制档。window blur / 页签隐藏上罩，点击摘罩
+// （V4 PrivacyMask 同机制，无 PIN 流——PIN 锁经用户拍板不做）；只遮文学库自身，不遮壳层。
+function PrivacyMask({ armed }: { armed: boolean }) {
+  const [masked, setMasked] = useState(false)
+  useEffect(() => {
+    if (!armed) { setMasked(false); return }
+    const cover = () => setMasked(true)
+    const coverIfHidden = () => { if (document.visibilityState === 'hidden') setMasked(true) }
+    window.addEventListener('blur', cover)
+    document.addEventListener('visibilitychange', coverIfHidden)
+    return () => {
+      window.removeEventListener('blur', cover)
+      document.removeEventListener('visibilitychange', coverIfHidden)
+    }
+  }, [armed])
+  if (!armed || !masked) return null
+  return (
+    <div
+      className="wxl-privacy-mask"
+      role="button"
+      tabIndex={-1}
+      aria-label="已隐藏私密内容，点击继续查看"
+      onClick={() => setMasked(false)}
+    >
+      <div className="wxl-privacy-mask-card">
+        <div className="wxl-privacy-mask-title">已隐藏私密内容</div>
+        <div className="wxl-privacy-mask-copy">点击继续查看</div>
+      </div>
+    </div>
+  )
+}
+
+function PrivacyPopover({ books, hiddenNames, maskOnBlur, onToggleHidden, onToggleMask, onClose }: {
+  books: Book[]
+  hiddenNames: string[]
+  maskOnBlur: boolean
+  onToggleHidden: (name: string, hidden: boolean) => void
+  onToggleMask: (on: boolean) => void
+  onClose: () => void
+}) {
+  const isHidden = (name: string) => hiddenNames.some((row) => row === name)
+  return (
+    <>
+      <div className="wxl-privacy-backdrop" onClick={onClose} />
+      <div className="wxl-privacy-pop" role="dialog" aria-label="私密保护">
+        <div className="wxl-privacy-pop-title">私密保护</div>
+        <label className="wxl-privacy-toggle">
+          <input
+            type="checkbox"
+            checked={maskOnBlur}
+            onChange={(event) => onToggleMask(event.target.checked)}
+            aria-label="失焦自动遮罩"
+          />
+          <span>
+            失焦自动遮罩
+            <small>离开窗口或切走页签时遮住文学库（仅当前作品为无限制档时生效）</small>
+          </span>
+        </label>
+        <div className="wxl-privacy-books">
+          {books.map((book) => {
+            const hidden = isHidden(book.name)
+            return (
+              <button
+                type="button"
+                key={book.name}
+                className={`wxl-privacy-book${hidden ? ' is-hidden' : ''}`}
+                title={hidden ? '恢复显示' : '在书架隐藏此书'}
+                onClick={() => onToggleHidden(book.name, !hidden)}
+              >
+                {hidden ? <IconEyeOffOutlineRegular size={13} /> : <IconEyeOutlineRegular size={13} />}
+                <span className="wxl-privacy-book-name">{book.name}</span>
+                <span className="wxl-privacy-book-level">{book.adultLevel || '全年龄'}</span>
+              </button>
+            )
+          })}
+        </div>
+        <div className="wxl-privacy-note">隐藏只影响本机文学库面板的显示（浏览器偏好，当前作品不隐藏）；再点同一行即恢复。</div>
+      </div>
+    </>
+  )
+}
+
 function WenxuePanel(props: any) {
   const [tab, setTab] = useState<TabKey>('shelf')
   const [refreshKey, setRefreshKey] = useState(0)
@@ -3083,6 +3289,11 @@ function WenxuePanel(props: any) {
   const [error, setError] = useState('')
   const [root, setRoot] = useState('')
   const [bookOverride, setBookOverride] = useState<string | null>(null)
+  // 私密保护（纯面板层）：隐藏清单/失焦遮罩开关/匿名化，全在浏览器 localStorage。
+  const [hiddenNames, setHiddenNames] = useState<string[]>(() => loadPrivacyHidden())
+  const [maskOnBlur, setMaskOnBlur] = useState<boolean>(() => loadPrivacyMaskOnBlur())
+  const [homePrivacy, setHomePrivacy] = useState<boolean>(() => loadHomePrivacy())
+  const [privacyOpen, setPrivacyOpen] = useState(false)
   const autoBook = useCurrentBook(props?.sessionId, props?.useSessions)
 
   const loadBooks = useCallback(async () => {
@@ -3105,8 +3316,37 @@ function WenxuePanel(props: any) {
     ? bookOverride
     : (books.some((book) => book.name === autoBook) ? autoBook : (books[0]?.name || autoBook || ''))
   const currentBook = books.find((book) => book.name === selectedName) || null
-  const totalChapters = books.reduce((sum, book) => sum + book.chapters, 0)
-  const totalWords = books.reduce((sum, book) => sum + book.words, 0)
+  // 隐藏恒滤、现书豁免（V4 wenxueFilterHiddenWorkspaces 语义：浏览面不出现隐藏书；
+  // 续读/书下拉依赖的现书保留）。头注计数同步按可见书算，不泄隐藏书的章字统计。
+  const visibleBooks = useMemo(
+    () => books.filter((book) => !hiddenNames.includes(book.name) || book.name === selectedName),
+    [books, hiddenNames, selectedName],
+  )
+  const displayLabel = useCallback((name: string) => {
+    if (!homePrivacy) return name
+    const index = visibleBooks.findIndex((book) => book.name === name)
+    return index >= 0 ? `作品 ${String(index + 1).padStart(2, '0')}` : '作品'
+  }, [homePrivacy, visibleBooks])
+  // V4 渲染条件同款：库里有无限制档书或已有隐藏书才出「私密保护」，全年龄书库不打扰。
+  const showPrivacy = books.some((book) => book.adultLevel === ADULT_LEVEL_UNRESTRICTED) || hiddenNames.length > 0
+  const toggleBookHidden = (name: string, hidden: boolean) => {
+    setHiddenNames((prev) => {
+      const next = prev.filter((row) => row !== name)
+      if (hidden) next.push(name)
+      savePrivacyHidden(next)
+      return next
+    })
+  }
+  const toggleMaskOnBlur = (on: boolean) => {
+    setMaskOnBlur(on)
+    savePrivacyMaskOnBlur(on)
+  }
+  const toggleHomePrivacy = (on: boolean) => {
+    setHomePrivacy(on)
+    saveHomePrivacy(on)
+  }
+  const totalChapters = visibleBooks.reduce((sum, book) => sum + book.chapters, 0)
+  const totalWords = visibleBooks.reduce((sum, book) => sum + book.words, 0)
 
   const refresh = () => {
     setRefreshKey((value) => value + 1)
@@ -3139,7 +3379,7 @@ function WenxuePanel(props: any) {
           <span className="wxl-brand-mark"><IconFolderOpenOutlineRegular size={19} /></span>
           <div className="wxl-brand-copy">
             <div className="wxl-title">文学库</div>
-            <span className="wxl-live"><IconCheckCircleOutlineRegular size={12} />{formatNumber(books.length)} 部作品 · {formatNumber(totalChapters)} 章 · {formatWords(totalWords)}</span>
+            <span className="wxl-live"><IconCheckCircleOutlineRegular size={12} />{formatNumber(visibleBooks.length)} 部作品 · {formatNumber(totalChapters)} 章 · {formatWords(totalWords)}</span>
           </div>
         </div>
         <nav className="wxl-tabs" role="tablist" aria-label="文学库功能">
@@ -3158,12 +3398,36 @@ function WenxuePanel(props: any) {
             >
               {meta.icon}
               <span>{meta.label}</span>
-              {meta.key === 'shelf' && <span className="wxl-tab-count">{books.length}</span>}
+              {meta.key === 'shelf' && <span className="wxl-tab-count">{visibleBooks.length}</span>}
             </button>
           ))}
         </nav>
         <div className="wxl-header-actions">
           {error && <span className="wxl-header-error" role="alert" title={error}>{error}</span>}
+          {showPrivacy && (
+            <div className="wxl-privacy-anchor">
+              <Button
+                size="sm"
+                variant={privacyOpen ? 'primary' : 'outline'}
+                icon={hiddenNames.length > 0 ? <IconEyeOffOutlineRegular size={13} /> : <IconEyeOutlineRegular size={13} />}
+                aria-expanded={privacyOpen}
+                aria-haspopup="dialog"
+                onClick={() => setPrivacyOpen((open) => !open)}
+              >
+                私密保护
+              </Button>
+              {privacyOpen && (
+                <PrivacyPopover
+                  books={books}
+                  hiddenNames={hiddenNames}
+                  maskOnBlur={maskOnBlur}
+                  onToggleHidden={toggleBookHidden}
+                  onToggleMask={toggleMaskOnBlur}
+                  onClose={() => setPrivacyOpen(false)}
+                />
+              )}
+            </div>
+          )}
           <select
             className="wxl-book-select"
             value={selectedName}
@@ -3171,8 +3435,8 @@ function WenxuePanel(props: any) {
             aria-label="当前作品"
           >
             {!selectedName && <option value="">选择作品</option>}
-            {autoBook && books.length === 0 && <option value={autoBook}>{autoBook}（当前工作区）</option>}
-            {books.map((book) => <option value={book.name} key={book.name}>{book.name}</option>)}
+            {autoBook && books.length === 0 && <option value={autoBook}>{displayLabel(autoBook)}（当前工作区）</option>}
+            {visibleBooks.map((book) => <option value={book.name} key={book.name}>{displayLabel(book.name)}</option>)}
           </select>
           <Button
             size="sm"
@@ -3188,13 +3452,16 @@ function WenxuePanel(props: any) {
       <main className="wxl-content">
         <div hidden={tab !== 'shelf'} style={{ height: '100%' }}>
           <ShelfWorkspace
-            books={books}
+            books={visibleBooks}
             currentBook={currentBook}
             phase={phase}
             error={error}
             root={root}
+            homePrivacy={homePrivacy}
+            displayLabel={displayLabel}
             onReload={() => void loadBooks()}
             onPickBook={(book) => pickBook(book, 'read')}
+            onToggleHomePrivacy={toggleHomePrivacy}
             onNavigate={setTab}
           />
         </div>
@@ -3214,6 +3481,7 @@ function WenxuePanel(props: any) {
           <LogsWorkspace refreshKey={refreshKey} />
         </div>
       </main>
+      <PrivacyMask armed={maskOnBlur && currentBook?.adultLevel === ADULT_LEVEL_UNRESTRICTED} />
     </div>
   )
 }

@@ -5,10 +5,11 @@ description: "图文工作台纪律 — 书工作区目录约定与专属工具�
 
 > 【V5 会话运行环境注记】本技能正文按 gaea 桌面端图文引擎撰写。DSH 会话侧映射：
 > - **书库根=C:\AI\tuwen**：每本书=该根下的一个子目录（=文学板块的一个工作区，新建工作区强制建在此根下）。书内操作给绝对路径 C:\AI\tuwen\<书名>\…；书籍信息.md 在书根，新会话自动注入的是工作区 AGENTS.md——把 书籍信息.md 固定进书根 AGENTS.md 引用即可等效。
-> - **文学 21 工具已接入**（全名 mcp__wenxue__wenxue_chapter_write 等）——目录约定/会话纪律/多代理 SOP/交付三句照常执行。V5 写入闸：wenxue_book_build 需 confirm=true；overwrite 显式闸缺省 false。
-> - **工具面差异**：remember/memory_search/complete_step/task/md_validate/echart_render 未装配或未迁——记忆确认制改落文件（约束写 书籍信息.md/角色卡当前状态）；签退验证改为自检+会话任务清单；批量章节用会话子代理（subagent）纪律照「多代理批量生产 SOP」节；机检用 wenxue_quality_check（确定性零 LLM）。
+> - **文学 21 工具已接入**（全名 mcp__wenxue__wenxue_chapter_write 等）——目录约定/会话纪律/多代理 SOP/交付三句照常执行。V5 写入闸：wenxue_book_build 需 confirm=true；overwrite 显式闸缺省 false。**书库根是多书并存：所有 wenxue_* 调用一律显式传 book 参数**（书目录名，如 book="日本之家"；或书的绝对路径）——漏传时写入被拒、读取按书库根解析出空结果（2026-12-15 修正：book 已进各工具 schema 的 properties，模型应总能看到并传它）。
+> - **工具面差异**：remember/memory_search/complete_step/task/echart_render 未装配或未迁——记忆确认制改落文件（约束写 书籍信息.md/角色卡当前状态）；签退验证改为自检+会话任务清单；批量章节用会话子代理（subagent）纪律照「多代理批量生产 SOP」节；机检用 wenxue_quality_check（确定性零 LLM）。**md_validate 已开通**（2026-12-14 文档工具族；多代理并行编章或合并章节后必跑，paths 传多章=全册并集对账）。
 > - **本预设不挂命令行（bash/pwsh）**——「章节改名允许 bash mv」不适用：改名用会话文件工具（重写+占位）或让用户处理；**rm 一律禁止**的纪律不变（废弃内容 overwrite 置占位说明）。
-> - **模型侧 image_gen 未开通**（绘梦 M5）；**文学库角色页的 AI 剧照已开通**（本机 Herdsman `zimage-turbo`）。用户要角色剧照时，引导到文学库 → 角色 → 选中角色 →「AI 生成剧照」，不要说整个生图能力完全不可用。
+> - **生图已开通**：模型工具 image_gen（封面/场景插图/角色立绘，走绘梦引擎链，出图落书工作区 .gaea/uploads/）；**文学库角色页的 AI 剧照已开通**（本机 Herdsman `zimage-turbo`）。用户要角色剧照时也可引导到文学库 → 角色 →「AI 生成剧照」。引擎没配好或没启动时如实报告，不要用文字描述一张图来交差；带文字的图不要用 image_gen（文字会糊）。
+> - **去 AI 味**：成章自检/交稿前/整章重写用 wenxue-deslop 技能（skill 工具读取）——style_report 两板斧出工单 + 门禁 A-J 判定改写；全书对白不加引号的书在 书籍信息.md 写明可豁免零引号告警。
 > - 路径建议一律给绝对路径（书工作区内的文件直接可用）；书工作区即写域，越界路径工具如实拒绝。
 
 
@@ -94,10 +95,15 @@ description: "图文工作台纪律 — 书工作区目录约定与专属工具�
 
 - **分工铁律**——主会话（你）：读上下文、立/改大纲（落 设定/）、**串行回写**
   时间线与角色卡、md_validate 机检、派发与验收；子代理：只写章节正文
-  （wenxue_chapter_write + 显式 path/number + min_hanzi=3000），禁碰时间线/
+  （wenxue_chapter_write + 显式 path/number + min_hanzi/max_hanzi/target_hanzi 三件按本书口径传 +
+  writeback_off=true——子代理只写章，回写 stale 提示是噪音），禁碰时间线/
   角色卡/设定文件。
-- **口径统一**：正文目标 3300+ 汉字，落盘 min_hanzi=3000 留余量——双口径
-  必造成首轮被拒往返（实测 52/53 章）。门禁只拦缩水交付，质量判断仍归你。
+- **口径统一**：字数口径按本书契约传参（目标带用 target_hanzi 软带提示、边界用
+  min/max 硬门禁；落盘前先 dry_run=true 看数，已存在章干跑不吃存在性拦截）。
+  门禁只拦缩水/超限交付，质量判断仍归你。
+- **派发前校验**：派发单里引用的参考文件（如 .gaea/work/xxx-v3.md）先 glob/read
+  确认存在与最新版本号——旧派发单的路径会过期（实测 v4 引用 not found）；
+  覆盖已存在章时旧稿自动归档 .gaea/archives/chapters/（每书留最近 10 份）。
 - **衔接字段**：每个派发 prompt 尾部给「上一章收束状态」一句；并行对手可能
   尚未落盘，读不到对方章节不算事故——按衔接字段写，回头由主会话微调
   （实测 60/61、62/63、72/73、78/79 四组全部成立）。
@@ -113,8 +119,6 @@ description: "图文工作台纪律 — 书工作区目录约定与专属工具�
   在整十章带 hint 提醒）；批次后 md_validate 机检；收口全量体检。
 
 ## 生图（可选面）
-
-- 当前会话模型工具面没有 image_gen，不能直接代用户提交生图任务。
 - 角色剧照走文学库角色页的「AI 生成剧照」：共用角色库只读预览；本书角色
   预览后可显式保存到 `角色/剧照/<角色名>-<时间戳>.png`。
 - 默认绑定本机 Herdsman `zimage-turbo`；后端不可用时如实说明，不要硬凑文字

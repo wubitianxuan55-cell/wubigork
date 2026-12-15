@@ -1,8 +1,10 @@
 // wenxue.mjs — 文学面板冒烟：经门卫挂出真面板，六个页签带数据渲染、阅读器快捷键
-// 只在阅读页签生效、插图页签与阅读页「本章插图」、空书库/空清单不崩。文学面回包是 {ok, 字段…} 平铺。
+// 只在阅读页签生效、插图页签与阅读页「本章插图」、空书库/空清单不崩、私密保护三件
+// （隐藏恒滤现书豁免/失焦遮罩/首页匿名化）。文学面回包是 {ok, 字段…} 平铺。
 const API = '/gaea/wapi'
 const ok = (fields) => ({ body: { ok: true, ...fields } })
 const BOOK = { name: '长夜行', path: 'C:\\AI\\tuwen\\长夜行', hasInfo: true, chapters: 2, words: 3200, finals: 2, characters: 1, modTime: 1767300000000, adultLevel: '' }
+const UNRESTRICTED_BOOK = { name: '夜航西', path: 'C:\\AI\\tuwen\\夜航西', hasInfo: true, chapters: 1, words: 900, finals: 1, characters: 0, modTime: 1767400000000, adultLevel: '深度成人（无限制）' }
 const chapter = (n, title, words) => ({ path: `定稿/第${n}章.md`, name: `第${n}章.md`, number: n, title, words, modTime: 1767300000000 })
 const IMAGE = (rel, source, n) => ({ rel, name: rel.split('/').pop(), source, size: 1536000, modTime: 1767300000, chapter: n })
 const IMAGES = [IMAGE('插图/第01章-雪落.png', 'workspace', 1), IMAGE('.gaea/uploads/gen-9.png', 'uploads', 0)]
@@ -17,7 +19,7 @@ export default {
   respond(route, body, state, q) {
     if (!route.startsWith(API)) return
     const path = route.slice(API.length)
-    if (path === '/shelf') return ok({ root: 'C:\\AI\\tuwen', books: state.empty ? null : [BOOK] })
+    if (path === '/shelf') return ok({ root: 'C:\\AI\\tuwen', books: state.empty ? null : (state.unrestricted ? [UNRESTRICTED_BOOK, BOOK] : [BOOK]) })
     if (path === '/finals') return ok({ chapters: state.emptyFinals ? null : [chapter(1, '雪落', 1600), chapter(2, '入城', 1600)] })
     if (path === '/final') {
       state.finalReads = [...(state.finalReads || []), q.path]
@@ -106,6 +108,92 @@ export default {
     await click(tab('日志'))
     await act(async () => { await sleep(100) })
     t('日志页签：两条记录在（含失败态）', text().includes('wenxue_chapter_write') && text().includes('boom'), '')
+
+    // ── 私密保护（纯面板层，localStorage 三键）：按钮条件渲染、隐藏恒滤现书豁免、
+    // 失焦遮罩（blur + visibilitychange）、首页匿名化 ──
+    await click(tab('书架'))
+    t('全年龄书库：不出「私密保护」按钮', qa('.wxl-privacy-anchor').length === 0, String(qa('.wxl-privacy-anchor').length))
+    state.unrestricted = true
+    await click(qa('button').find((b) => (b.textContent || '').includes('刷新')))
+    await act(async () => { await sleep(120) })
+    t('无限制档书入库：「私密保护」按钮出现', qa('.wxl-privacy-anchor').length === 1, String(qa('.wxl-privacy-anchor').length))
+
+    await click(qa('.wxl-privacy-anchor button')[0])
+    await act(async () => { await sleep(60) })
+    const popRows = () => qa('.wxl-privacy-book')
+    t('隐私面板：书目两行 + 遮罩开关缺省为开', popRows().length === 2 && qa('.wxl-privacy-toggle input')[0]?.checked === true, String(popRows().length))
+    const maskBox = qa('.wxl-privacy-toggle input')[0]
+    await click(maskBox)
+    t('遮罩开关关：localStorage=0', window.localStorage.getItem('gaea.v5.wenxue.privacy.mask.v1') === '0', String(window.localStorage.getItem('gaea.v5.wenxue.privacy.mask.v1')))
+    await click(maskBox)
+    t('遮罩开关再开：localStorage=1', window.localStorage.getItem('gaea.v5.wenxue.privacy.mask.v1') === '1', String(window.localStorage.getItem('gaea.v5.wenxue.privacy.mask.v1')))
+
+    const rowOf = (name) => popRows().find((b) => (b.textContent || '').includes(name))
+    const hiddenIn = () => { try { return JSON.parse(window.localStorage.getItem('gaea.v5.wenxue.privacy.hidden.v1') || '[]') } catch { return [] } }
+    const gridTitles = () => qa('.wxl-book-card .wxl-book-title').map((el) => el.textContent || '')
+    const optionValues = () => qa('.wxl-book-select option').map((o) => o.value || '')
+    await click(rowOf('长夜行'))
+    t('隐藏非现书：落清单、行置删除线、书架滤掉、下拉摘除', hiddenIn().includes('长夜行')
+      && (rowOf('长夜行')?.className || '').includes('is-hidden')
+      && gridTitles().join(',') === '夜航西'
+      && !optionValues().includes('长夜行'),
+    JSON.stringify({ hidden: hiddenIn(), grid: gridTitles(), opts: optionValues() }))
+    await click(rowOf('夜航西'))
+    t('现书豁免：隐藏当前作品仍显示（续读/下拉不断）', gridTitles().join(',') === '夜航西' && optionValues().includes('夜航西') && hiddenIn().length === 2, JSON.stringify({ grid: gridTitles(), hidden: hiddenIn() }))
+    await click(rowOf('夜航西'))
+    t('再点恢复：清单退回一本', hiddenIn().join(',') === '长夜行', JSON.stringify(hiddenIn()))
+    await click(qa('.wxl-privacy-backdrop')[0])
+    await act(async () => { await sleep(30) })
+
+    // 失焦遮罩：armed=遮罩开 && 现书无限制档（现书=夜航西，刷新后数组首个）
+    await act(async () => {
+      window.dispatchEvent(new window.Event('blur'))
+      await sleep(30)
+    })
+    t('失焦上罩（现书无限制档）', qa('.wxl-privacy-mask').length === 1, String(qa('.wxl-privacy-mask').length))
+    await click(qa('.wxl-privacy-mask')[0])
+    t('点击遮罩摘罩', qa('.wxl-privacy-mask').length === 0, String(qa('.wxl-privacy-mask').length))
+    await act(async () => {
+      Object.defineProperty(window.document, 'visibilityState', { value: 'hidden', configurable: true })
+      window.document.dispatchEvent(new window.Event('visibilitychange'))
+      await sleep(30)
+    })
+    t('页签隐藏也上罩（visibilitychange）', qa('.wxl-privacy-mask').length === 1, String(qa('.wxl-privacy-mask').length))
+    await click(qa('.wxl-privacy-mask')[0])
+    await act(async () => {
+      Object.defineProperty(window.document, 'visibilityState', { value: 'visible', configurable: true })
+      await sleep(10)
+    })
+
+    // 全年龄现书不武装遮罩：先恢复长夜行、切现书，再失焦
+    await click(qa('.wxl-privacy-anchor button')[0])
+    await act(async () => { await sleep(30) })
+    await click(rowOf('长夜行'))
+    await click(qa('.wxl-privacy-backdrop')[0])
+    await act(async () => { await sleep(30) })
+    await setSelect(qa('.wxl-book-select')[0], '长夜行')
+    await act(async () => {
+      window.dispatchEvent(new window.Event('blur'))
+      await sleep(30)
+    })
+    t('全年龄现书：失焦不上罩', qa('.wxl-privacy-mask').length === 0, String(qa('.wxl-privacy-mask').length))
+    t('隐藏清单已清空（两本都恢复）', hiddenIn().length === 0, JSON.stringify(hiddenIn()))
+
+    // 首页匿名化：Shield 开关改显示名，下拉 value 仍真名
+    const shieldOf = () => qa('.wxl-shelf-tools button').find((b) => /首页隐私|已匿名/.test(b.textContent || ''))
+    await click(shieldOf())
+    // 匿名化范围=书架浏览面（V4 首页同口径：书卡/封面/feature 标题/下拉文案）；
+    // 阅读/角色/设定工作台的现书名保留（V4 FileTree 区同款），不在此断言。
+    t('首页隐私开：书架面匿名（书卡/封面/feature 标题/下拉文案）', qa('.wxl-book-title').every((el) => !/长夜行|夜航西/.test(el.textContent || ''))
+      && qa('.wxl-cover-title').every((el) => !/长夜行|夜航西/.test(el.textContent || ''))
+      && !/长夜行|夜航西/.test(qa('#wxl-current-book-title')[0]?.textContent || '')
+      && qa('.wxl-book-select option').every((o) => !/长夜行|夜航西/.test(o.textContent || '')),
+    JSON.stringify(qa('.wxl-book-title, .wxl-cover-title').map((el) => el.textContent)))
+    t('匿名后下拉 value 仍真名 + 偏好落 localStorage', optionValues().includes('长夜行') && optionValues().includes('夜航西')
+      && window.localStorage.getItem('gaea.v5.wenxue.home.privacy.v1') === '1',
+    JSON.stringify({ opts: optionValues(), home: window.localStorage.getItem('gaea.v5.wenxue.home.privacy.v1') }))
+    await click(shieldOf())
+    t('首页隐私关：显示名恢复', text().includes('长夜行') && window.localStorage.getItem('gaea.v5.wenxue.home.privacy.v1') === '0', '')
 
     // 空数据（null 列表）：各页签不崩
     Object.assign(state, { empty: true, emptyFinals: true, emptySettings: true, emptyChars: true, emptyCards: true, emptyLogs: true, emptyGallery: true })
