@@ -41,7 +41,7 @@
 | 会话检索 | `session_search` | `session-query` | ❓ | DSH 里默认关闭，V5 的预设清单里没见这一行 |
 | GenUI | `genui_validate` | 社区插件 dsh-genui | ✅ | |
 | 长期记忆 | `remember`、`memory_search`、`recall_archived` | nebula-memory（MCP 六工具 + 面板） | ✅ | 机制不同，M7 拍板装社区件 |
-| 交付 | `present`、产物登记 | DSH `present` 交付卡 + 产物页签 | ✅ | 2026-12-15 产物页四件落地（版本时间线/验收驳回标记/打包下载/证据卡列表与回滚）：登记面=拉取即登记的观测账本（hash8 版本流水）+旁车证据卡基线回滚；机制与真机实弹见 progress 同日条目 |
+| 交付 | `present`、产物登记 | DSH `present` 交付卡 + 产物页签 | ✅ | 2026-12-15 产物页四件落地（版本时间线/验收驳回标记/打包下载/证据卡列表与回滚）：登记面=拉取即登记的观测账本（hash8 版本流水）+旁车证据卡基线回滚；机制与真机实弹见 progress 同日条目。**DSH 原生交付面盘点（同日补，2026-12-15 用户问「dsh 本身的产物呢」后盘的）**：`present` 工具（三预设已挂，回合内显式交付卡）+ changed-files 回合尾卡 + changes-review 页签（hunk 级 diff 评审）+ 正文文件链接，全部官方自带在跑；粒度=**回合**，恢复面只认 git。产物页四件与其**粒度互补不重叠**（跨回合产物全生命周期 vs 回合级变更评审；非 git 工作区 DSH 无恢复面=旁车基线是唯一可恢复面）；V4 的数据面（事件日志折叠登记表）未迁，四件数据面全 V5 原生。协同缺口待拍板：present 交付事件×产物页「按本回合交付」筛 |
 | 翻译等小件 | `translate_text`、`routine_llm` | — | ❓ | 规划里是「待定」 |
 | 开发台账 | `ai_feedback` | gaea-feedback（应用级反馈） | ➖ | 语义不同，V4 的台账不迁 |
 | 随运行时退役 | `complete_step`、`discover_tools`、`install_skill`、`quarantine_list`、`read_spill`、`summarize_file`、`sidebar_open` | DSH 原生对应能力 | ➖ | |
