@@ -7,7 +7,7 @@
 - **升版**：分支 V5.0.5；发布线两处（AGENTS/.gaea 头注）+ 绘梦/首页版本字样重建。
 - **验证**：九面板 build + 三静态检查 + panel-smoke 11 场景 + host-smoke 7 份 + memory-smoke 65 + go test 全绿 → 干净树 clean-tree-verify **10/10 ALL GREEN**（--keep 保留现场已清扫）。首轮挂在 8/10：新守门把 dsh-wubi 依赖钉死绝对 link 值，worktree 改相对 link 后必挂——断言改兼容双形态（7e702d0），复跑全绿。
 - **导包**：`releases/V5.0.5/`（不入库）——gaea-v5.0.5-source.zip（git archive，顶层 Gaea-V5.0.5/，662 项，档案注释=完整提交号）+ SHA256SUMS + PACKAGE-INFO + 发布记录（十条新增+使用注意）。
-- **推送**：`git push v4-origin V5.0.5` → 远端头核对一致（见文末补记）。
+- **推送**：`git push v4-origin V5.0.5` → 远端头核对一致。**文末补记**：导出提交=3fdcc83（docs 批 amend 含干净树记录后的 tip）；六笔提交 ec68d04（wenxue 批）/e32f5cf（编程+红队+wubi 批）/215432b（工具箱并行批）/ceeec63（升版）/dc20615（docs）/7e702d0（守门修正）；SHA256SUMS 三件随包。
 - **发布记录**：`docs/gaea-v5.0.5-release-notes-2026-12-15.md`（新增十条 + 使用注意：清洗全局性/预设行重启纪律/注入文本全局一份/REA 路径/文学自由度=分级契约）。
 
 ## 2026-12-15 wenxue-deslop 去 AI 味技能（蒸馏 oh-story/V4 判定资产，非手搓）
