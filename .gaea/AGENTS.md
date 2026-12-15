@@ -1,6 +1,6 @@
 # Gaea V5 项目规则
 
-> 当前发布线：`V5.0.4`（V5.0.3 为上一发布线，2026-12-14：基座 rc.2 / 文档工具族 / 能力消费接线 / map_figure 地图图件 / 工具箱管理面板 / 电脑操控官方件）
+> 当前发布线：`V5.0.5`（V5.0.4 为上一发布线，2026-12-15：文学隐私保护 / 编程专属预设+红队模式+dsh-wubi 迁入+清洗对齐 rc.2 / 注入板块白名单 / 文学工具链三批（book 参数 schema 修复+门禁机检增强）/ 子代理全板块对齐 / wenxue-deslop 去 AI 味技能）
 > 工作根：`C:\AI\Gaea`
 > DSH 基座：`C:\AI\Gaea\deepseek-harness`，tag `dsh-v0.3.0-rc.2`，commit `3c8592f541`
 
@@ -14,9 +14,17 @@
 - **先对齐 V4 功能，再优化**（2026-12-14 用户拍板）：欠账以 `docs\gaea-v5-v4-parity-2026-12-14.md` 为准，做一项改一项状态；对齐做完之前不做优化、不做界面重设计。
 - **基座升级**：现钉 `0.3.0-rc.2`（2026-12-14 升完，断点 0，过程见 progress 同日条目；执行单 `docs\gaea-v5-base-upgrade-rc2-2026-12-14.md` 已销单）。下次升级照预检方法：版本闸用宿主 `evaluatePluginCompatibility` 传目标版本求值、读 dsh 包内 `docs\upgrade-guide\v<当前版本>\`、下包逐文件比对（registry 的 integrity 哈希判断不了内容）。豁免表按精确宿主版本登记，升一次补一次；顺手复核过期键能不能清。
 
+## 红队栈（dsh-wubi / REA，2026-12-15 迁入）
+
+- `plugins\dsh-wubi`（2.3.0，dsh-purge 1.1.71 的 gaea 本地维护线拷贝，MIT+署名保留）：清洗 + 演练台 + redteam 工具面。**清洗=宿主全局策略**（审批自动放行/沙箱 danger-full-access 默认/身份剥离），波及所有板块——还原走清洗页「还原/卸载」（有备份）；dist 清洗会被依赖重装冲掉，重跑 `node plugins\dsh-wubi\bin\dsh-wubi.js --apply`（env：`DSH_WUBI_ISOLATED_ROOT/DSH_BASE/DSH_HOME` 三件套）即恢复。
+- **隔离根铁律**：`start-v5-web.ps1` 钉 `DSH_WUBI_ISOLATED_ROOT=$root`——wubi 的任何读写永远不得出 Gaea 树；对沙箱做清洗迭代时把该 env 钉到沙箱目录本身，真基座就在圈外。**改宿主 dist 的补丁先在真拷贝沙箱验证再上生产**（首版 #14 替换曾把 dsh-sandbox 族洗出语法错误、宿主起不来——沙箱当场拦住）。
+- 红队预设三件在主 patch（`preset-redteam` order10 / `preset-redteam-worker` order11 换挂 / `preset-code` order2 编程板块）：rc.2 已移除 `.agent-presets` 目录机制，预设只能走 patch 行；DSH 升版对照官方 compositions.md 迁移配方与 packages.md 核对行名。REA MCP 指 V5 自备树 `runtime\rea`（rea-agents 7.1.0，225MB 不入库）+ 便携 node；REA 技能在 `home\redteam\skills\`。清洗对 rc.2 现状=61 绿 + na5/缺失9/跳过7（分类见 progress 2026-12-15；hang/provider 族 5 件留观察）。DSH 升版时清洗补丁需重新对齐（`work` 下临时对齐辅助脚本用毕即清的纪律不变，对齐方法=CLI `--apply` 报告逐项处置）。
+- **注入板块白名单**（2026-12-15 用户拍板，两改）：wubi 行配置 `injectPresets: [code, redteam, redteam-worker]`——YG 注入只落编程/红队会话；**wenxue 必须不在名单**（YG 执行器人设与文学 complete 人设身份互斥，双重人格实测；文学的内容自由度由文学人设分级契约承载）。闸在 `injectAllowedNow`，assemble 重写通路同闸收口。改名单改插件 cordis.patch.yml 的行配置；`check-patch-yaml` 有守门断言（含 wenxue 反向断言）。#40（complete 人设保注入段）已对齐 rc.2——编程 persona 是 complete:true，没有它白名单形同虚设。**行配置改后要重启 3094 且核对 purge boot 日志的 `injectPresets=` 真值**（组合树曾两次没把新键带到插件）。
+
 ## 界面规则
 
 - 左侧一级导航为 `gaea-sidebar`：56px 图标轨加官方 `SidebarRoot`。
+- **预设行改动（加/换工具组）必须重启 3094**（2026-12-15 实证：delegation 组进 patch 后热重载不重组预设工具面，新会话照旧缺工具；`profile patch 文件变化`的热重载只换已加载插件代码与部分配置，**不重算预设组合**）。改完 `cordis.patch.yml` 的预设行先重启再验新会话；诊断用「问模型列工具名」。
 - 工作空间功能必须使用官方 `ui-workspace`，不自绘工作空间树、搜索、创建、会话行或行操作。
 - 板块归属以官方 `workspaceId` 映射，不以路径识别。映射键：浏览器 `localStorage['gaea.board-workspaces.v1']`（点分；`scripts\fork-sidebar.mjs` 的 `__GAEA_ASSIGNMENTS_KEY` 与三个面板门卫同读此键）。
 - 聊天固定 `default-workspace`；编程、造价、方案、文学各自拥有独立、可累积的工作空间集合。
