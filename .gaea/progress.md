@@ -1,4 +1,54 @@
 
+## 2026-12-15 启动器 V5 身份校验（3094 上应答的不一定是 Gaea V5）
+
+`start-v5-app.ps1` 加固（未记录补档）：探活从 TCP+HTTP 改为探 gaea-desktop 专属路由 `/gaea-desktop/icon-256.png`——裸 `dsh web`（官方家）同端口同宿主也能过 HTTP 探活，此前会被骗成「服务已起」；端口被非 V5 占用时只替换**已验明正身**的裸 dsh web 进程（node.exe + `dsh/lib/bin.js web --port` 匹配），身份不明的占用者 fail closed 拒绝停杀；冷启动改最多 4 轮循环——他处裸 dsh web 抢跑赢了 3094 时清掉已验证进程重试 V5 拉起，启动子进程退出早退防傻等 90s。
+
+## 2026-12-15 文学工具链第六批（第 10–13 章续批回执：干跑门禁软报告/timeline 区间/书数据面激活）
+
+用户续交第 10–13 章反馈（`C:\AI\tuwen\日本之家\.gaea\work\大修\软件问题与优化建议_v5第10-13章_20261215.md`）。**对账先行的价值这批再次兑现**：复现表 8 条（W-02/W-04/W-05/R-01/Q-01/T-01/D-01/X-02）与「没再碰到别当已修」4 条（W-01/W-03/W-06/W-07）**全部**已在三/四/五批修掉——这批会话仍跑旧旁车进程，连 D-01 都方向反转（SOP 引用的参数 schema 里其实已有，旧会话看不见）。真新增只有两件 + 一个数据面动作（`go vet/test` 12 包全绿、exe 15:54 重建、stdio 冒烟 5 断言 ALL GREEN）：
+
+- **W-08 干跑门禁软报告**（本批最值）：dry_run 超/欠 min/max 门禁此前走 `wenxueHanziGate` 硬拒 → JSON-RPC -32603，调用方只能从报错字符串抠汉字数。改法：硬门禁只在正式写/正式补丁时硬拒（不落盘照旧）；干跑回普通回执——`wenxueHanziGateText` 改三返回值带达标判定，未达标子句带差/超量（`≥ 下限4200 未达标（差 206）`），回执加 `gateFail:true`。chapter_write / chapter_patch / wenxue_count 三处同构。**顺手修掉一个真 bug**：wenxue_count 原先门禁子句恒写「达标」（判定根本没做）——现在未达标如实报 gateFail，达标侧文案不变。
+- **R-05 timeline_read 区间**：增 `untilChapter`（截至该章含）与 `limit`（过滤后截尾 N 条），与 sinceChapter 组成章号区间窗；回执补 `total`（过滤前总数）。续批「只要一条灌进 40 条」的上下文浪费收口。
+- **Q-01 数据面激活**：《日本之家》`书籍信息.md` 补体例行「对白不加引号（白描对话体，零引号告警整书豁免）」——第三批 G 机制（书级豁免短语）工具侧早已在，该书一直没写这行所以告警照旧刷屏；一行数据补上，新会话起 47 条噪音消失。
+- **W-04 进一步首行瘦身：评估后不做**（如实）——四批已改名 nonSpaceChars+口径行压短+hanziBody 精确（报告引的「标题差 7-10 字」静态估算已死）；再删字段省百来字节丢的是外部对账面，saved/prev/delta 都有消费者。
+- **不改面五条入桶（todos）**：S-01 cua_run_code 顶层静态 import 报错文案（DSH ui-cua，建议=报错里指路 await import）、E-02 同文件并行 edit 互踩（基座 Edit 工具）、E-03 grep 对不存在路径抛 rg IO error（基座 grep）、A-01 子代理无进度心跳（delegation 机制）、A-02 完成通知软件块与正文混剪（通知格式化）——全是 DSH 基座/vendored 面，记录等官方/市场。
+- 回归 `TestWenxueSixthBatchGates`：干跑超上限/欠下限软报告+正式硬拒三态、count 未达标/达标两侧、timeline since+until 区间窗、limit 截尾带 total。
+
+## 2026-12-15 文学工具链第五批（欠账一次清账：D-patch/chapter_brief/注入校验/禁表锚清单/孤儿卡/卡滞后/句式模式）
+
+用户令「继续，一次性清理完欠账」。第一批报告（`C:\AI\tuwen\日本之家\.gaea\work\软件不足与建议\`，A1-E3 共 15 条）里除已修外的全部余量九件一轮落地（`go vet/test` 12 包全绿、wenxue exe 15:33 重建、stdio 实弹 13 断言 ALL GREEN、三静态检查绿、工具 23→**25** 件）：
+
+- **D-patch 增量接口**（报告 D，欠账最重）：新工具 `wenxue_chapter_patch`——`expectedRevision`（当前正文 sha256）守卫基线、`edits[]` old/new **片段级**替换（不必整行；唯一命中才动手，多处传 replace_all，零命中整批原子拒绝）、`dry_run` 预演、回执逐条 diff+新 revision+门禁复检+前章回写观测。不归档（增量修订非覆盖重写，revision 守卫护基线）；漏斗事件 Entry=chapter_patch。这同时是续批 E-01（基座 apply_patch 整行匹配/补丁内行号）的真实解法——章节域小改不再借基座补丁工具。
+- **B3 chapter_brief**：新工具 `wenxue_chapter_brief`——单章写作上下文一次拼装：章元数据+字数基线+prevTail/nextHead 接口+时间线该章行+出场角色卡（名字命中本章正文的卡带状态摘要；**单字名走 ≥2 次命中**防常用字误配）+大纲行（书根/设定/work 下 大纲/目录 命名约定尽力扫「第N章」行）+work 工艺文件 Top5。报告实测「一章凑上下文 5~7 次零散读取」收成一个调用。
+- **E3 注入校验**：briefing 回执新增 `bookInfo`——书籍信息.md 关键口径行（成人等级/契约/豁免）**恒带**（V5 注入通道=briefing 开场必调，分级口径静默丢失从根上堵死）；书根 AGENTS.md 存在而未引用 书籍信息.md 时回执 warn（报告原文的断链形态）。
+- **C1 口径机检工具化**：①quality_check 新组**禁表**——书根 `禁表.md`/`禁表.txt`（或 .gaea/work/禁表.md）一行一禁词（可标级），逐章计数命中；②新组**事实锚**——书根 `锚清单.md` 行=锚串（可带「第N章：」前缀限定章），锚未出现在目标正文=warn（时间线数字/接口原句类验收的机器面）；③style_report 新 **sentence 模式**——句长分布五桶/连续短句游程（≤15 字，ShortRuns=≥3 连排游程数，「连续三短句合并」类句式禁令的机器面）/句首词频 Top N。
+- **D1 孤儿卡**：quality_check 新组——卡名全书正文零引用（外书混入/未出场）→info 提示级不自动删；书不足 3 章不检（预导入演员表正常形态）；**单字名也检**（零计数即有效信号）。
+- **D2 角色卡滞后**：quality_check 新组——卡「当前状态」登记章号落后全书最大章 ≥2 章、或有正文而状态未登记任何章号→info 提示（回写纪律的机器兜底；逐章写时提醒面已有 writeback 观测，不再加重）。
+- **R-02 轻读残项**：chapter_read 增 `head_chars`（截头，对称 tail_chars）与 `summary_only=true` 核对模式（无整章正文：字数口径+首尾各 100 字+sha256 revision+前后章指针）——落盘核对/对账/打补丁取基线一体。
+- **B2 枚举卫生**：核对旁车枚举链（chapter fallback 跳点目录、角色/设定走约定目录）——.gaea 内部文件本就不入清单（冒烟断言过）；报告主诉的会话 glob 枚举 527 文件是 DSH 基座面（同 R-04/E-01 桶），缓解=briefing/chapter_brief workFiles 首选入口（报告自己的建议）。
+- **E2 降级路径成文**：workbench SOP 新增「落盘降级路径」——MCP 通道故障时允许同路径直写应急，但三件缺一不可：写后手工机检（wenxue_count/quality_check 复验）+ 进度文件注记 + 恢复后 summary_only 核对 revision。
+- **persona 工具面段同步**（patch 行三处）：开放件数二十一→**二十五**、章节族补 patch/count/brief/轻读四件、体检段补禁表/锚清单/孤儿卡/滞后组与 bookInfo 口径、style_report sentence 一句；`check-patch-yaml` 守门断言同步（钉条改二十五+三新工具名）。**预设行改动——重启 3094 后新文学会话才拿到新 persona**（旁车 exe 新会话即换，persona 随 patch 热重载但组合树纪律照旧）。
+- **回归**：`TestWenxueFifthBatchDebt`（patch 五态：错 revision 拒/dry_run 不落盘/真补丁落盘+revision 对账/未命中拒/replace_all；summary_only 无正文+revision=sha256；head_chars；brief 七件；bookInfo 三件；质检四组内容级断言；sentence 模式）——测试自逮两真缺陷：revision 错误文案对短串切 12 位越界 panic（改 wenxueClip 安全截断）、单字名出场卡被两字闸漏配（chapter_brief 改显式计数）。
+- 欠账至此**全清**：todos「文学工具链欠账」行只剩不改面记录（R-04 grep 长行/E-01 patch 行号=DSH 基座面；X-03=nebula-memory 第三方；A2 原案传输层不可行的替代方案已落地）。
+
+## 2026-12-15 文学工具链第四批（《日本之家》大修第 6–9 章续批回执：草稿直写/口径改名/观测键/校验闸）
+
+用户交来大修批次软件问题汇总（`C:\AI\tuwen\日本之家\.gaea\work\大修\软件问题与优化建议_v5批次_20261215.md`，16 主题，主会话+三路子代理四源实证）。**先对账后动刀**：16 条里 5 条（W-01 干跑×存在章、W-03 target_hanzi/writeback_off、Q-01 无引号豁免、R-02 的 tail_chars/max_chars）第三批 13:02 已修——反馈会话跑的是旧旁车进程（旁车每会话一进程），本轮 stdio 实弹复验三条全过，无需改码。其余真缺口本轮落地八件半（`go vet/test` 12 包全绿、wenxue exe 14:35 重建、stdio 冒烟 15 断言 ALL GREEN、三静态检查绿）：
+
+- **W-02 content_path**：chapter_write 正文可传书工作区内文件路径（含 .gaea/work 草稿；与 content 二选一，双传拒）——干跑/正式/改后再干跑只传路径，免整篇 14–23KB 内联重发，也堵死「干跑一份、落盘另一份」漂移。**W-02 wenxue_count 新工具**（只读，第 23 件）：content/path→hanzi/hanziBody/nonSpaceChars/门禁线，落盘前快查；X-02 的 cua_run_code 计数偏方随之退役（SOP 已注记）。
+- **W-04 口径改名**：回执顶层 words→**nonSpaceChars**（含标点非空白字符，字面不再像汉字数；saved 清单条目/漏斗账本的 words 同构键不动）、wordsBody→nonSpaceCharsBody、prevWords→prevNonSpaceChars 并补 **prevHanzi**；wordCountRule 120 字说明压成一行。**顺手修正一处口径错位**：chapter_read 截读（tail_chars/max_chars）时统计原跟着截后文数，与注释承诺的「口径按全文」相悖——现在截读只截展示面，统计恒按全文。
+- **W-05 观测键改名**：writeback 段 `timeline:"updated"` 被四路子代理读成「时间线已回写」（长 meaning 没人看）——呈现面改 **didWriteback:false（恒）+ charactersObserved/timelineObserved**，meaning 压一行；账本事件行原键不动（M3/M6 指标约束）。revision 降级逻辑不变。
+- **W-06 path/number 一致性闸**：path 文件名章号与 number 不一致即拒（干跑同拒）——ch9 干跑 number=14 静默按 path 执行的洞补上，防正式落盘归档/邻章接口错位。
+- **R-01 prevTail=0 语义**：*int 区分「没传」（缺省 200）与「传 0」（明确不附）——原实现 0 被当 falsy 回落 200，省上下文省不掉。
+- **W-07 回执锚回显**：所有成功回执统一注入 `book`（书锚名）+`root`（绝对路径）——多书书库下单看回执无法证明落进哪本书；chapter_write 另给 `absPath`/`archivedPreviousAbs`。
+- **T-01 task_kind=rewrite**：枚举增 rewrite（整章重写；回写降级同 revision，回执回显 taskKind，漏斗事件新 taskKind 字段可区分重写与微调）。
+- **R-03 干跑接口预览**：dry_run 附 prevTail/nextHead 各 100 字（按章号找邻章，不含自身）——看接口不再白读整章。
+- **Q-02 书级复写豁免**：书籍信息.md 写「复写豁免：」+ 顿号分隔词组→4-gram 与 quality_check 高频重复组按**覆盖掩码**滤除（滑窗碎片与词组本体一并豁免，字面比对挡不住滑窗）；style_report 回执 copyExempt 字段透明可见滤了哪些。规定口吻（称谓进对白）的固定词组是规定动作副产品，不是复写缺陷。
+- **技能同步两处**（D-01）：workbench SOP 派发段（content_path/wenxue_count/rewrite/nonSpaceChars 口径/number≡path/prevTail=0/派发单瘦身 X-01/子代理不加载技能口径）；deslop 技能补复写豁免注记。
+- **不改面（如实）**：R-04 grep 超长行整段回显、E-01 apply_patch 补丁内行号——都是 DSH 宿主会话工具（vendored 基座面），不归旁车；真实解法=改稿走 wenxue 工具族（content_path 已缓解重发痛）+ 欠账 D-patch 增量接口。X-03 记忆召回块样机文字=nebula-memory 第三方件，不动。
+- 新增回归 `TestWenxueFourthBatchReceipts`（content_path 直写落盘=草稿/双传拒/number≠path 拒两态/prevTail=0/截读全文统计/taskKind 回显+漏斗 taskKind/观测键/nonSpaceChars 改名/book/root/absPath/R-03 预览/wenxue_count 双模式）+ `TestWenxueCopyExempt`（豁免前 gram×6 在列→豁免后滑窗滤除+copyExempt）。
+- 生效口径：新开文学会话即全套生效（旁车每会话一进程）；正在跑的旧会话进程不变。剩余欠账见 todos：D-patch 增量接口、E3/B3/B2/D1/D2/E2/C1、R-02 残项（headOnly/range/summaryOnly 轻读）。
+
 ## 2026-12-15 发版 V5.0.5
 
 用户令「git打包，做好文件记录和记忆更新」。发布线自 V5.0.4 升到 V5.0.5：
