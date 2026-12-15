@@ -39,6 +39,56 @@ function Test-HostAlive([string]$p) {
   }
 }
 
+# A DSH web server on 3094 is not necessarily Gaea V5: launching bare
+# "dsh web" with the official home has the same host and can answer HTTP.
+# gaea-desktop owns this anonymous route, so only the Gaea V5 profile serves it.
+function Test-GaeaV5Host([string]$p) {
+  if (-not (Test-PortOpen $p)) { return $false }
+  try {
+    $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri "http://127.0.0.1:$p/gaea-desktop/icon-256.png"
+    return ([int]$r.StatusCode -eq 200 -and $r.RawContentLength -gt 100)
+  } catch {
+    return $false
+  }
+}
+
+function Get-ListeningPids([int]$p) {
+  return @(Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue |
+    Select-Object -ExpandProperty OwningProcess -Unique)
+}
+
+function Test-DshWebProcess([int]$ownerProcessId, [int]$p) {
+  $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$ownerProcessId" -ErrorAction SilentlyContinue
+  if (-not $proc -or -not $proc.CommandLine) { return $false }
+  if ([IO.Path]::GetFileName([string]$proc.ExecutablePath) -ine 'node.exe') { return $false }
+  $cmd = ([string]$proc.CommandLine) -replace '/', '\'
+  if ($cmd -notmatch '(?i)@deepseek-ai\\dsh\\lib\\bin\.js["'']?\s+web(?:\s|$)') { return $false }
+  if ($cmd -match '(?i)--port(?:=|\s+)(\d+)') { return ([int]$Matches[1] -eq $p) }
+  return $true
+}
+
+function Stop-NonGaeaDsh([int]$p) {
+  $owners = @(Get-ListeningPids $p)
+  if ($owners.Count -eq 0) {
+    throw "port $p is answering, but its listening process could not be identified"
+  }
+  foreach ($ownerProcessId in $owners) {
+    if (-not (Test-DshWebProcess $ownerProcessId $p)) {
+      $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$ownerProcessId" -ErrorAction SilentlyContinue
+      $name = if ($proc) { [string]$proc.Name } else { 'unknown' }
+      throw "port $p is serving non-Gaea content and belongs to $name (PID $ownerProcessId); refusing to stop an unknown process"
+    }
+  }
+  foreach ($ownerProcessId in $owners) {
+    Stop-Process -Id $ownerProcessId -Force -ErrorAction SilentlyContinue
+  }
+  for ($i = 0; $i -lt 40; $i++) {
+    if (@(Get-ListeningPids $p).Count -eq 0) { return }
+    Start-Sleep -Milliseconds 250
+  }
+  throw "the non-Gaea dsh web process did not release port $p"
+}
+
 function Read-TokenUrl([string]$file) {
   if (-not (Test-Path $file)) { return $null }
   $hit = Select-String -Path $file -Pattern 'token=' -SimpleMatch | Select-Object -Last 1
@@ -47,18 +97,35 @@ function Read-TokenUrl([string]$file) {
 }
 
 $started = $false
-if (-not (Test-HostAlive $port)) {
+$maxAttempts = 4
+for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+  if (Test-GaeaV5Host $port) { break }
+  if (Test-PortOpen $port) {
+    # Give a half-started HTTP listener a moment to answer; then replace only
+    # a verified bare dsh web process. Unknown port owners fail closed above.
+    if (-not (Test-HostAlive $port)) { Start-Sleep -Seconds 1 }
+    Stop-NonGaeaDsh ([int]$port)
+  }
   if (-not (Test-Path $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
-  Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -WorkingDirectory $root `
+  $v5Process = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -WorkingDirectory $root `
     -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $root 'start-v5-web.ps1'),'--no-open') `
-    -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err" | Out-Null
+    -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err" -PassThru
   $started = $true
   $ready = $false
   for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep -Milliseconds 1500
-    if (Test-HostAlive $port) { $ready = $true; break }
+    if (Test-GaeaV5Host $port) { $ready = $true; break }
+    if ($v5Process.HasExited) { break }
   }
-  if (-not $ready) { throw "web host did not come up on $port within 90s (log: $logFile)" }
+  if ($ready) { break }
+  # A bare "dsh web" from another shell can race the restart and win 3094.
+  # Remove only that verified dsh process, then retry the V5 launch.
+  if ($attempt -lt $maxAttempts -and (Test-PortOpen $port) -and -not (Test-GaeaV5Host $port)) {
+    Stop-NonGaeaDsh ([int]$port)
+    $started = $false
+    continue
+  }
+  throw "Gaea V5 did not come up on $port within 90s (log: $logFile)"
 }
 
 # Resolve the app URL: a server we just started wins (poll its fresh token —
