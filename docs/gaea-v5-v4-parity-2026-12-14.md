@@ -1,5 +1,7 @@
 # Gaea V5 与 V4 的功能对齐清单（先对齐，再优化）
 
+> **2026-12-15 后续拍板（覆盖本文件的产物规划）**：产物只保留 DSH 官方 `present` / changed-files / changes-review；原“产物页四件”及自建产物页已全部撤下，见 `docs/gaea-deliverables-official-only-2026-12-15.md`。下文涉及产物页/验收/打包/回滚的完成记录仅作历史。
+
 > **口径**（用户 2026-12-14）：V5 是主线，V4 只做维护、后期可能退役；「同时继续完成 V4 功能的移植，先对齐后再优化」。
 > **底数**：V4 的工具面以 `C:\AI\wubigrok\docs\gaea-tool-registry-map-2026-11.md`（123 行工具）为准，板块以系统性规划 §2.1 的 14 个为准；V5 以 2026-12-14 的树（`V5.0.3`）为准。
 > **这是一份活清单**：做完一项就改状态。标「待核」的是写清单时没有逐一验证的，动手前先核。对齐做完之前不做优化、不做界面重设计。
@@ -40,8 +42,8 @@
 | 联网 | `web_search`、`web_fetch` | DSH 原生 | ✅ | 网页抓取是整页转 Markdown，V4 是正文主提取 |
 | 会话检索 | `session_search` | `session-query` | ❓ | DSH 里默认关闭，V5 的预设清单里没见这一行 |
 | GenUI | `genui_validate` | 社区插件 dsh-genui | ✅ | |
-| 长期记忆 | `remember`、`memory_search`、`recall_archived` | nebula-memory（MCP 六工具 + 面板） | ✅ | 机制不同，M7 拍板装社区件 |
-| 交付 | `present`、产物登记 | DSH `present` 交付卡 + 产物页签 | ✅ | 2026-12-15 产物页四件落地（版本时间线/验收驳回标记/打包下载/证据卡列表与回滚）：登记面=拉取即登记的观测账本（hash8 版本流水）+旁车证据卡基线回滚；机制与真机实弹见 progress 同日条目。**DSH 原生交付面盘点（同日补，2026-12-15 用户问「dsh 本身的产物呢」后盘的）**：`present` 工具（三预设已挂，回合内显式交付卡）+ changed-files 回合尾卡 + changes-review 页签（hunk 级 diff 评审）+ 正文文件链接，全部官方自带在跑；粒度=**回合**，恢复面只认 git。产物页四件与其**粒度互补不重叠**（跨回合产物全生命周期 vs 回合级变更评审；非 git 工作区 DSH 无恢复面=旁车基线是唯一可恢复面）；V4 的数据面（事件日志折叠登记表）未迁，四件数据面全 V5 原生。协同缺口待拍板：present 交付事件×产物页「按本回合交付」筛 |
+| 长期记忆 | `remember`、`memory_search`、`recall_archived` | 自建 `gaea-memory`（原生 `remember` / `memory_search` + 一级导轨「记忆库」面板；全局 / 模式 / 工作空间三层硬隔离） | ✅ | 2026-12-16 定稿自建（V4 mnemo 蓝本）：星云与试装一天的 prime 都不满足三层隔离，见 `gaea-memory-plugin-2026-12-16.md`。`recall_archived` 未单独承接——回收站条目在面板恢复后才读得到；V4 的每轮自动召回按用户直觉不做（常驻小索引 + 按需检索） |
+| 交付 | `present`、产物登记 | DSH `present` 交付卡 + changed-files 回合尾卡 + changes-review 页签 | ✅ | 2026-12-15 产物页四件（版本时间线/验收驳回/打包/证据回滚）落地后**当晚按用户拍板撤下**，只保留 DSH 官方交付面（见 `gaea-deliverables-official-only-2026-12-15.md`）。官方面粒度=**回合**，恢复面只认 git；非 git 工作区的旁车证据快照只作写操作内部回滚数据，不再以产物 UI/API 暴露；V4 的事件日志折叠登记表未迁 |
 | 翻译等小件 | `translate_text`、`routine_llm` | — | ❓ | 规划里是「待定」 |
 | 开发台账 | `ai_feedback` | gaea-feedback（应用级反馈） | ➖ | 语义不同，V4 的台账不迁 |
 | 随运行时退役 | `complete_step`、`discover_tools`、`install_skill`、`quarantine_list`、`read_spill`、`summarize_file`、`sidebar_open` | DSH 原生对应能力 | ➖ | |

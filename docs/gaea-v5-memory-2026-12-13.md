@@ -1,5 +1,10 @@
 # Gaea V5 长期记忆接入（社区件 dsh-nebula-memory + nebula-memory-mcp）· 2026-12-13
 
+> **已被取代（2026-12-16）**：星云两件套于 2026-12-15 按用户令撤下（件不认 rc.2、靠补丁与豁免硬撑，
+> 且没有「模式」这一维，满足不了三层隔离）。现行记忆件是自建 `plugins\gaea-memory`，见
+> `gaea-memory-plugin-2026-12-16.md`。本文只作沿革存档，其中的接线步骤、patch 与 `memory-nebula.json`
+> 口径均已失效。
+
 ## 拍板
 
 - **形态=装社区件**：规划（`gaea-v5-system-plan-2026-12-12.md`）点名「市场插件 dsh-nebula-memory

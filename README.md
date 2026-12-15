@@ -4,8 +4,8 @@ Gaea V5 = 基于 DeepSeek Harness（DSH）插件化的下一代。基座是 DSH 
 V5 的一切工作（分支、插件、gaea 旁车）从这里开始。**V4（`C:\AI\wubigrok`）与所有既有
 DSH 安装完全隔离，互不影响。**
 
-当前版本：**V5.0.3**（2026-12-14 发布线）。基座是 npm 发行的 `@deepseek-ai/dsh`（现钉
-`0.3.0-alpha.1`，装在根目录的 `node_modules`），不从克隆树构建。根目录 `C:\AI\Gaea` 是 V5 自己的 Git 仓库；上游
+当前版本：**V5.0.6**（2026-12-16 发布线）。基座是 npm 发行的 `@deepseek-ai/dsh`（现钉
+`0.3.0-rc.2`，装在根目录的 `node_modules`），不从克隆树构建。根目录 `C:\AI\Gaea` 是 V5 自己的 Git 仓库；上游
 `deepseek-harness\` 克隆由 `.gitignore` 排除，保持上游 `origin` 与 checkout 原样，只作只读参照。
 **2026-12-12 起，`C:\AI\Gaea` 是后续开发主工作区；V4 固定保留在
 `C:\AI\wubigrok`，不迁移、不覆盖。**
@@ -19,7 +19,7 @@ C:\AI\Gaea\
 ├── home\               V5 专属 DSH 数据家（DSH_HOME；会话、凭据、库、日志都不入库）
 ├── plugins\            Gaea V5 自维护插件（每个包分宿主半边与客户端半边）
 ├── sidecar\            Go 旁车：造价 / 方案 / 文学三个 MCP 服务与面板守护的源码
-├── scripts\            可复跑生成、fork、配置校验、冒烟与干净树验证脚本
+├── scripts\            侧栏 fork、全链验证、配置校验、冒烟与干净树验证脚本
 ├── tools\              gaea-shell 轻壳（保留在库，默认不启用）
 ├── docs\               V5 规划、基座升级执行单、V4 对齐清单、发布记录
 ├── start-v5-web.cmd    启动 V5 隔离 Web（双击或命令行）
@@ -29,8 +29,8 @@ C:\AI\Gaea\
 
 桌面快捷方式走 `scripts\start-v5-app.ps1`：先保障 3094 的服务在跑，再用默认浏览器打开。
 
-`home` 下只有 `README-THIS-IS-V5-DSH-HOME.md` 和 `profiles\web` 的安装清单/补丁进入 Git；
-会话、凭据、缓存、存储数据库和日志永不入库。
+`home` 下进入 Git 的只有 `README-THIS-IS-V5-DSH-HOME.md`、`profiles\web` 的安装清单/补丁，以及一份
+承重配置（根 `cordis.patch.yml` 板块绑定覆盖块，不含密钥）；会话、凭据、缓存、存储数据库和日志永不入库。
 
 ## 隔离契约
 
@@ -61,15 +61,15 @@ C:\AI\Gaea\
    未打包的 dev 桌面不注册，保持 dev 方式跑）。
 4. 克隆树保持上游原样（origin 不动、不打散提交）；V5 改动一律开分支。
 
-## V5.0.1 左栏与工作空间
+## 左栏与工作空间
 
-- 一级导航固定为 56px 图标轨，入口：聊天、编程、造价、方案、文学、绘梦、模型中心、
-  Gaea 首页，以及 DSH 的插件、市场、自动化任务、上下文和底部设置。
+- 一级导航固定为 56px 图标轨，入口：聊天、编程、造价、方案、文学、绘梦、模型中心、工具箱、记忆库，
+  以及 DSH 的插件、市场、自动化任务、上下文洞察和底部设置。
 - 聊天、编程、造价、方案、文学使用官方 `@deepseek-ai/dsh-client-ui-workspace` /
   `SidebarRoot`，不自行实现工作空间树、搜索、创建或会话操作。
 - 聊天固定绑定官方 `default-workspace`，隐藏“添加工作区”，显示该工作区下的会话栏。
 - 编程、造价、方案、文学各自可拥有任意多个工作空间。归属以官方 `workspaceId` 为键，
-  持久化在浏览器 `localStorage['gaea-board-workspaces.v1']`；目录名和路径不参与归属识别。
+  持久化在浏览器 `localStorage['gaea.board-workspaces.v1']`；目录名和路径不参与归属识别。
 - 当前板块新建的工作空间自动归入当前板块；选择已有但未归属的工作空间时，按当前活动
   会话的官方工作区 ID 自动归档。板块首次没有工作空间时，会创建并打开一个默认工作空间。
 - 每个工作区侧栏只显示当前板块的工作空间和其中会话，不串板。
@@ -80,18 +80,28 @@ C:\AI\Gaea\
 ```sh
 npm install                          # 根目录：基座 @deepseek-ai/dsh，以及面板构建、检查要用的依赖
 cd home\profiles\web && pnpm install && cd ..\..\..   # profile：上游与社区插件
-node sidecar\build.mjs               # 三个旁车 exe → runtime\bin\
-node plugins\<面板>\build.mjs        # 八个面板；清单与随后的检查见 .gaea\AGENTS.md「构建与验证」
+node scripts\verify-all.mjs          # 重建十个面板与三个旁车 exe（→ runtime\bin\）+ 全部检查与冒烟；日常改完跑这一条
 .\start-v5-web.ps1                   # → http://127.0.0.1:3094
 ```
+
+逐项检查与干净树验证（发布前）见 `.gaea\AGENTS.md`「构建与验证」。
 
 便携 Node 在 `runtime\node-v24.24.0-win-x64\`，不在库里，换机器要自带。跨机器装机没有做
 （2026-12-13 拍板只在本机使用）。
 
-## 下一步（2026-12-14 定）
+## 当前方向（2026-12-16）
 
-1. 把基座从 `0.3.0-alpha.1` 升到 `0.3.0-rc.2`，执行单 `docs\gaea-v5-base-upgrade-rc2-2026-12-14.md`。
-2. 按 `docs\gaea-v5-v4-parity-2026-12-14.md` 继续对齐 V4 的功能。先对齐，后优化。
+系统收敛期：暂停新增功能与 V4 `❓` 对齐项，按系统审计逐项消除重复控制面、模糊上下文和
+不合理耦合；新项先过「真实反复需求 / 上游能否原生完成 / 现有能力能否覆盖」三问。
+红队清洗已分叉到独立 `redteam\` 实例（`scripts\start-gaea-redteam.ps1`，端口 3096），主 V5
+不加载 `dsh-wubi`；产物只保留 DSH 官方 `present` / changed-files / changes-review。详见
+`docs\gaea-redteam-isolation-2026-12-15.md`、`docs\gaea-deliverables-official-only-2026-12-15.md`。
+
+长期记忆已定稿（收敛期里用户明确放开的一项）：Gaea 唯一的记忆件是自建 `plugins\gaea-memory`
+——记忆按「全局 / 模式 / 工作空间」三层硬隔离，一条记忆一个 Markdown 文件、目录即归属；
+`remember` / `memory_search` 两个原生工具（写入恒过审批卡），检索走本机引擎（模型中心绑定的
+向量与精排）；会话开头带常驻小索引、模型按需检索。一级导轨「记忆库」是管理面。
+选型经过与设计见 `docs\gaea-memory-plugin-2026-12-16.md`。
 
 ## 与 V4 的关系
 
