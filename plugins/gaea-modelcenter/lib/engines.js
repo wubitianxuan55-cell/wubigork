@@ -51,12 +51,14 @@ function seeds() {
     { id: 'llama', name: 'Llama', type: 'llama', label: 'Llama 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8124/v1', enabled: true, defaultModel: 'qwen35' },
     { id: 'whirl', name: 'WHIRL', type: 'whirl', label: 'WHIRL 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8126/v1', enabled: true, defaultModel: '' },
     // comfyui：V4 绘梦 ComfyUI 后端收编（C:\AI\ComfyUI standalone ROCm 安装，
-    // 进程托管 lib/comfyui-proc.js）。无 OpenAI /models——静态目录 = 本机两族
-    // 扩散模型工作流档（V4 comfyQwenProfiles；探活走 /system_stats）。
+    // 进程托管 lib/comfyui-proc.js）。无 OpenAI /models——静态目录 = 本机
+    // 扩散模型工作流档（V4 comfyQwenProfiles 两族 + 2026-12-15 选型新增
+    // krea2-yumme；探活走 /system_stats）。
     { id: 'comfyui', name: 'ComfyUI', type: 'comfyui', label: 'ComfyUI 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8188', enabled: true, defaultModel: 'z-image-turbo',
       models: [
         { id: 'z-image-turbo', kind: 'image', name: 'Z-Image-Turbo' },
         { id: 'krea2', kind: 'image', name: 'Krea2 Turbo' },
+        { id: 'krea2-yumme', kind: 'image', name: 'Krea2 Yumme 写实' },
       ] },
   ]
   return list
@@ -91,12 +93,13 @@ export function classifyModelKind(engineType, modelID) {
 
 // ── GLM 静态目录（assets/glm_catalog.json，V4 内嵌目录随包迁入） ───
 
-// comfyCatalogModels ComfyUI 静态工作流档目录（V4 comfyQwenProfiles 两族；
-// 本机 models/diffusion_models 实盘就位）。
+// comfyCatalogModels ComfyUI 静态工作流档目录（V4 comfyQwenProfiles 两族
+// + 2026-12-15 选型新增 krea2-yumme；本机 models/diffusion_models 实盘就位）。
 function comfyCatalogModels() {
   return [
     { id: 'z-image-turbo', kind: 'image', name: 'Z-Image-Turbo' },
     { id: 'krea2', kind: 'image', name: 'Krea2 Turbo' },
+    { id: 'krea2-yumme', kind: 'image', name: 'Krea2 Yumme 写实' },
   ]
 }
 

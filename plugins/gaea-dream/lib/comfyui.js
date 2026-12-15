@@ -49,6 +49,23 @@ export const COMFY_PROFILES = {
     defaultSteps: 8,
     clampSteps: false,
   },
+  // krea2-yumme：2026-12-15 选型实测胜出（亚洲写实人像，5 提示词同种子三方对比
+  // 全胜 Tsunamia/现役 krea2_turbo）。文件为本机修复版：原网盘裸 fp8 缺
+  // weight_scale/_quantization_metadata，在本机 ROCm 上 krea2 默认 ops 建层即崩，
+  // 已补 scaled 布局走 MixedPrecisionOps（数值零变化）。采样器按模型参考值
+  // er_sde（实测口径），非 krea2 档的 euler。
+  'krea2-yumme': {
+    label: 'Krea2 Yumme 写实',
+    unetName: 'Krea2-yuumeAsian-Realism-v2_fp8_scaled.safetensors',
+    clipName: 'qwen3vl_4b_fp8_scaled.safetensors',
+    clipType: 'krea2',
+    vaeName: 'qwen_image_vae.safetensors',
+    latentClass: 'EmptyLatentImage',
+    samplerName: 'er_sde',
+    auraShift: 0,
+    defaultSteps: 8,
+    clampSteps: false,
+  },
 }
 
 // injectLoras 在工作流注入 LoraLoaderModelOnly 节点链（V4 injectLoraNodes 逐字），
