@@ -66,6 +66,22 @@ export const COMFY_PROFILES = {
     defaultSteps: 8,
     clampSteps: false,
   },
+  // krea2-yumme-fast：上档 + 4-step 蒸馏 LoRA（civitai 2890476，models/loras 实盘），
+  // 2026-12-15 实测 42-55s/张（8 步 84-117s 的约一半），画质/指令遵循无损。
+  // defaultLoras 由 runtime 并入 payload.loras（去重封顶 6）；显式传 steps 时以调用方为准。
+  'krea2-yumme-fast': {
+    label: 'Krea2 Yumme 写实·快',
+    unetName: 'Krea2-yuumeAsian-Realism-v2_fp8_scaled.safetensors',
+    clipName: 'qwen3vl_4b_fp8_scaled.safetensors',
+    clipType: 'krea2',
+    vaeName: 'qwen_image_vae.safetensors',
+    latentClass: 'EmptyLatentImage',
+    samplerName: 'er_sde',
+    auraShift: 0,
+    defaultSteps: 4,
+    clampSteps: false,
+    defaultLoras: ['krea2_turbo_4step_rank_64_lora.safetensors'],
+  },
 }
 
 // injectLoras 在工作流注入 LoraLoaderModelOnly 节点链（V4 injectLoraNodes 逐字），

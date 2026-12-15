@@ -109,8 +109,11 @@ export async function runGeneration(ctx, payload = {}, hooks = {}) {
   if (b.engineRow && b.engineRow.type === 'comfyui') {
     // ComfyUI 原生协议链：mode txt2img/img2img + steps/seed/LoRA/参考图。
     // 负向词不进 z-image/krea2 采样（ConditioningZeroOut，V4 历史行为）。
-    if (!COMFY_PROFILES[model]) throw new Error(`未知 ComfyUI 工作流档 ${model}（可选 ${Object.keys(COMFY_PROFILES).join('/')}）`)
-    const loras = Array.isArray(payload.loras) ? payload.loras.filter((x) => typeof x === 'string' && x).slice(0, 6) : []
+    const profileRow = COMFY_PROFILES[model]
+    if (!profileRow) throw new Error(`未知 ComfyUI 工作流档 ${model}（可选 ${Object.keys(COMFY_PROFILES).join('/')}）`)
+    // 档默认 LoRA（如 krea2-yumme-fast 的 4 步蒸馏）叠调用方 loras：去重封顶 6。
+    const requestedLoras = Array.isArray(payload.loras) ? payload.loras.filter((x) => typeof x === 'string' && x) : []
+    const loras = [...new Set([...(profileRow.defaultLoras || []), ...requestedLoras])].slice(0, 6)
     let initBuffer = null
     if (payload.mode === 'img2img') {
       const dataUrl = String(payload.initImage || '')

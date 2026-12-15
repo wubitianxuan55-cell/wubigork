@@ -76,6 +76,7 @@ const SEED_FALLBACK = {
       { id: 'z-image-turbo', kind: 'image', name: 'Z-Image-Turbo' },
       { id: 'krea2', kind: 'image', name: 'Krea2 Turbo' },
       { id: 'krea2-yumme', kind: 'image', name: 'Krea2 Yumme 写实' },
+      { id: 'krea2-yumme-fast', kind: 'image', name: 'Krea2 Yumme 写实·快' },
     ] },
 }
 
