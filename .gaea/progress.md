@@ -1,4 +1,16 @@
 
+## 2026-12-16 品牌标丢失事故：dsh-boot-video 被当成独立插件启用，撞死桌面插件
+
+用户问「为什么 gaea 的 logo 不见了，是桌面插件失效了吗」。结论：**桌面插件没失效，是被重复挂载的开机动画在初始化第一步撞死的**。
+
+- **现象**：导轨顶的 Gaea 标换成官方鲸鱼（`sidebar.brand.mark` 槽被 `dsh-client-ui-brand-official` 顶上）、标签页标题回到「DeepSeek Harness」、Gaea 首页 / 对话欢迎框 / 反馈页签全没。宿主半边一切正常（图标路由、页面头链接、清单都在），从服务端看不出问题。
+- **排查路径**（记手法）：页面里 `window.__dshSidebarModuleSystem__.entries.loader.store` 是客户端 cordis 的条目表——`fiber.state` 2=活跃、3=失败，当晚 116 条里只有 `gaea-desktop` 是 3；对它的 fiber（thenable）挂 rejection 回调直接读到原因：`list slot "settings.section" already has an entry with id "boot-video" … (registered by boot-video)`。cordis 的服务属性有访问闸（没有 inject 的读取抛 `cannot get property … without inject`），从条目 ctx 上直接读 `ctx.slots` 取不到槽位表，别在这上面耗。
+- **根因**：市场日志 `home\profiles\web\.dsh-market\log.ndjson` 在案——12-15 23:02:51 插件页开了 office 侧栏件，23:02:54 把 `dsh-boot-video` 切到「开」（toggle on、re-added to dsh.profile.bundles、force-enabled row）。该包自 12-13 起已并入 `gaea-desktop`（客户端工厂体内嵌、宿主面由桌面插件动态激活），在插件页里显示「已停用」。切回「开」后它作为独立客户端插件再挂一份，只依赖 `slots` 所以先激活、先占了设置页槽；`gaea-desktop` 依赖 `sidebarRight*` 晚激活，`apply` 第一步代调内嵌件的同 id 注册就抛重复错，后面的品牌 / 首页 / 反馈 / 标题后缀全没执行。这行市场写入落在工作树里，随整树提交进了 V5.0.6 首包（`de8f974`）——当晚按这个配置重启的 3094 自然带着它。
+- **修复**（fix `39ab36e`）：①profile 退回 12-13 的设计状态（`dsh-boot-video` 摘出 bundles、删尾部启用行，原处补注）；②`gaea-desktop` 客户端把内嵌件的 `apply` 代调单独兜错——撞重复就让位并经 `__internals.readLiveOverlay()` 收掉自己的覆盖层（画面归独立件），别的错误 `console.error` 不连坐；③`check-patch-yaml` 守「只作依赖、不作独立启动层」（修好的配置放行、首包配置拦，两向验过）；④面板冒烟 `feedback.mjs` 加变体 `boot-video-dup`。
+- **冒烟台两处缺口一并补**（都是这次才暴露）：`run.mjs` 里 `apply` 在顶层抛错会落进全局 `uncaughtException` 钩子、只进 problems 不打印——进程**静默退出码 0**，新场景对旧包「全绿」；假 `inject` 只调用不排空，嵌套注入的生成器写法（ui-brand-official 模式）里内层的注册在台子里从不发生（两个导轨品牌插槽从没被冒烟染指过）。补后：旧包在同一变体下 1 过 8 败，新包 9 过；基线 23 过（新增「内嵌覆盖层在」一条）。
+- **验证**：`verify-all` 19 步全绿；3094 重启（01:04）后真机六项——标题「Gaea」、品牌标是 `gaea-desktop` 供给的 256×256 PNG、对话页 Gaea 欢迎框、Gaea 首页（页脚 V5.0.6）、设置「开机动画」页在、片头只拉一次 mp4（事故时是两次）；客户端条目 115 个全部活跃。
+- **留给用户的口径**：插件页里 `dsh-boot-video`（以及并入过的 brand / titlebar / feedback）显示「已停用」属正常，别打开。并入形态本身是 12-13 的决定；「内嵌 + 依赖」让插件页出现一个诱人的开关，是否退回普通独立启动层（去掉内嵌与动态激活，少一份拷贝、少一类事故，代价是插件数 +1、片头首帧晚一点）记在 todos「审计待拍板」，收敛期不主动立项。
+
 ## 2026-12-16 发版 V5.0.6
 
 用户令「两个遗留测试宿主删除，git打包V5.0.6，做好文件记录和记忆更新，，梳理工作区文档」。发布线自 V5.0.5 升到 V5.0.6：
@@ -8,7 +20,7 @@
 - **升版**：分支 V5.0.6；发布线两处（AGENTS / .gaea 头注）+ README + 根 `package.json` / lock 5.0.6 + 首页 / 绘梦版本字样重建；全树扫 `V5.0.5` 只剩历史记录。
 - **提交**：三笔——feat `2e73652`（79 文件，+8007 / −7473：长期记忆定稿、系统收敛三件、审计整改、升版）+ fix `2e9b956`（`clean-tree-verify` 面板清单补 gaea-memory）+ docs 批（本条与发布记录所在提交，哈希见包注释与 PACKAGE-INFO）。并行线三件（红队隔离 / 产物只留官方 / 单管理面）此前都在未提交的工作树里，这次一并入库——文件高度交叠，不按归属拆分。
 - **验证**：工作树 `verify-all` 19 步全绿（十面板重建、旁车 go test / vet / build、四项静态检查、宿主冒烟 8 份、面板冒烟 15 场景）。干净树 `clean-tree-verify` 跑了两轮：首轮 10/10 全绿，但步骤 7 的面板清单还是旧的（漏建 gaea-memory，静态检查与面板冒烟靠入库的 bundle 照样过）——补清单（fix 2e9b956）后在 `a903013` 上复验 **10/10 ALL GREEN**（worktree 重装依赖、十面板重建、四项静态检查、双冒烟、3095 探活 401 配对页；现场自清）。本条补记落在验证之后的 docs 批 amend 里（只动文档）。
-- **导包**：`releases/V5.0.6/`（不入库）——gaea-v5.0.6-source.zip（git archive 自 docs 批 tip，顶层 `Gaea-V5.0.6/`，档案注释=完整提交号）+ 发布记录 + PACKAGE-INFO + SHA256SUMS（`sha256sum -c` 自校）。
+- **导包**：`releases/V5.0.6/`（不入库）——gaea-v5.0.6-source.zip（git archive 自 docs 批 tip，顶层 `Gaea-V5.0.6/`，档案注释=完整提交号）+ 发布记录 + PACKAGE-INFO + SHA256SUMS（`sha256sum -c` 自校）。**当晚品牌标事故后重导一次**（首包 `de8f974` 的 profile 带着坏配置，见上一条）。
 - **推送**：`git push v4-origin V5.0.6` → `git ls-remote` 核对远端头 = 本地 HEAD → 设上游。
 
 ## 2026-12-16 长期记忆定稿：自建 `gaea-memory`（V4 记忆中枢蓝本，三层硬隔离）
