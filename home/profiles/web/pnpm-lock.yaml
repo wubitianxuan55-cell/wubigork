@@ -62,6 +62,9 @@ importers:
       gaea-modelcenter:
         specifier: link:C:/AI/Gaea/plugins/gaea-modelcenter
         version: link:../../../plugins/gaea-modelcenter
+      gaea-pantheon:
+        specifier: link:C:/AI/Gaea/plugins/gaea-pantheon
+        version: link:../../../plugins/gaea-pantheon
       gaea-proposal:
         specifier: link:C:/AI/Gaea/plugins/gaea-proposal
         version: link:../../../plugins/gaea-proposal
