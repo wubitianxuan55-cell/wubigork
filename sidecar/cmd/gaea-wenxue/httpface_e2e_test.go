@@ -130,8 +130,8 @@ func TestFaceGuardAndBookCreate(t *testing.T) {
 		t.Fatalf("text/plain 的建书应 415，得 %d", code)
 	}
 
-	// 建书：骨架五个目录都在，回执路径就是盘上目录
-	code, doc := f.do(t, "POST", "/api/book/create", "", "application/json", `{"name":"测试书"}`)
+	// 建书：骨架五个目录都在，回执路径就是盘上目录；书籍信息.md 按字段落盘
+	code, doc := f.do(t, "POST", "/api/book/create", "", "application/json", `{"name":"测试书","adultLevel":"深度成人（无限制）","genre":"历史权谋","targetWords":"80 万","intro":"少年天子的朝堂求生记。"}`)
 	if code != 200 {
 		t.Fatalf("建书=%d: %v", code, doc)
 	}
@@ -144,9 +144,48 @@ func TestFaceGuardAndBookCreate(t *testing.T) {
 			t.Fatalf("骨架目录 %s 应已建: %v", sub, err)
 		}
 	}
-	// 刚建的空骨架重名：可复用（两步建书的第二步失败后重试走这里），不动已有内容
-	if code, doc = f.do(t, "POST", "/api/book/create", "", "application/json", `{"name":"测试书"}`); code != 200 || doc["existed"] != true {
+	{
+		raw, err := os.ReadFile(filepath.Join(made, "书籍信息.md"))
+		if err != nil {
+			t.Fatalf("书籍信息.md 应随建书落盘: %v", err)
+		}
+		infoText := string(raw)
+		for _, needle := range []string{"- 书名：测试书", "- 成人等级：深度成人（无限制）", "- 题材：历史权谋", "- 目标字数：80 万", "## 无限制档执行契约", "涉未成年角色的性内容一律禁止"} {
+			if !strings.Contains(infoText, needle) {
+				t.Fatalf("书籍信息缺口径 %q:\n%s", needle, infoText)
+			}
+		}
+		if strings.Contains(infoText, wenxueAdultSafetyLine) {
+			t.Fatalf("无限制档不应带恒守线行")
+		}
+	}
+	// 刚建的空骨架重名：可复用（两步建书的第二步失败后重试走这里），不动已有内容——
+	// 重试带不同字段也不能覆盖已落盘的书籍信息.md
+	if code, doc = f.do(t, "POST", "/api/book/create", "", "application/json", `{"name":"测试书","adultLevel":"全年龄","intro":"改写"}`); code != 200 || doc["existed"] != true {
 		t.Fatalf("空骨架重名应可复用: %d %v", code, doc)
+	}
+	{
+		raw, err := os.ReadFile(filepath.Join(made, "书籍信息.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), "深度成人（无限制）") || strings.Contains(string(raw), "改写") {
+			t.Fatalf("重名复用不得覆盖已有书籍信息.md")
+		}
+	}
+	// 无限制档之外的档位落恒守线行、不落执行契约节
+	if code, doc = f.do(t, "POST", "/api/book/create", "", "application/json", `{"name":"全年龄书"}`); code != 200 {
+		t.Fatalf("缺省档建书=%d: %v", code, doc)
+	}
+	{
+		raw, err := os.ReadFile(filepath.Join(f.root, "全年龄书", "书籍信息.md"))
+		if err != nil {
+			t.Fatalf("缺省档也应落书籍信息.md: %v", err)
+		}
+		infoText := string(raw)
+		if !strings.Contains(infoText, "- 成人等级：全年龄") || !strings.Contains(infoText, wenxueAdultSafetyLine) || strings.Contains(infoText, "无限制档执行契约") {
+			t.Fatalf("全年龄档口径不对:\n%s", infoText)
+		}
 	}
 	// 不是书、或有内容的同名目录：409（不吞别人的目录）
 	putBookFile(t, filepath.Join(f.root, "杂物", "说明.txt"))

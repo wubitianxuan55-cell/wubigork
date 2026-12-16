@@ -12,12 +12,8 @@
 // 替身（任何名字都给个组件），所以「真包没有这个导出」构建和冒烟都放行，到浏览器里
 // 才是 undefined（渲染时炸：Element type is invalid）。真包按 `exports.名字=` 逐个导出。
 //
-// 第三类（同一次跑，只查有内嵌件的包）：内嵌的第三方客户端源码对上游有没有漂移。
-// gaea-desktop 的 client/bootvideo.client.js 内嵌 dsh-boot-video 的客户端工厂体（2026-12-13
-// 并插件：市场件原包留在 profile 的 node_modules 当库、不再单列 bundle）。内嵌是一份
-// 拷贝：上游升版不会自动跟进，内嵌件被手改过也没人知道——这里拿 profile 里装着的上游包
-// 逐行比对 `//#region src/client.js … //#endregion` 的正文（去缩进后比：外壳换过，缩进
-// 整体挪了一层）。上游包不在树里（没装 profile）时跳过。
+// （曾有第三类「内嵌第三方源码对上游的漂移」，查 gaea-desktop 内嵌的 dsh-boot-video
+// 工厂体；2026-12-16 该件拆回独立形态后无内嵌件，此类随之撤下。）
 //
 // 局限（如实）：同名在别处有过声明的漏报（如漏解构的 prop 恰与别处局部量同名）。
 import { existsSync, readFileSync } from 'node:fs'
@@ -137,47 +133,8 @@ for (const id of ids) {
   } else if (used.size) console.log(`[${id}] UI 原语导出：取用 ${used.size} 个，都在`)
 }
 
-// 第三类：内嵌的第三方客户端源码对上游的漂移。
-const EMBEDS = [
-  { owner: 'gaea-desktop', file: 'client/bootvideo.client.js', pkg: 'dsh-boot-video' },
-]
-// 取 `//#region src/client.js` 到**最后一个** `//#endregion` 的正文（正文里还有一层嵌套
-// 的 region），逐行去首尾空白。
-const regionOf = (text) => {
-  const lines = text.split(/\r?\n/)
-  const start = lines.findIndex((l) => l.includes('//#region src/client.js'))
-  const end = lines.findLastIndex((l) => l.includes('//#endregion'))
-  return start < 0 || end < start ? null : lines.slice(start, end + 1).map((l) => l.trim())
-}
-for (const e of EMBEDS.filter((x) => ids.includes(x.owner))) {
-  const embedFile = join(root, 'plugins', e.owner, e.file)
-  const upDir = join(root, 'home', 'profiles', 'web', 'node_modules', e.pkg)
-  const upFile = join(upDir, 'lib', 'client.js')
-  if (!existsSync(embedFile) || !existsSync(upFile)) {
-    console.log(`[${e.owner}] ${e.pkg} 的上游包或内嵌件不在树里，内嵌漂移核对跳过`)
-    continue
-  }
-  const embedText = readFileSync(embedFile, 'utf8')
-  const upVersion = JSON.parse(readFileSync(join(upDir, 'package.json'), 'utf8')).version
-  const mine = regionOf(embedText)
-  const up = regionOf(readFileSync(upFile, 'utf8'))
-  const issues = []
-  if (!mine || !up) issues.push('取不到 //#region src/client.js … //#endregion 正文（上游或外壳改了结构）')
-  else if (mine.length !== up.length || mine.some((l, i) => l !== up[i])) {
-    const first = mine.length === up.length ? mine.findIndex((l, i) => l !== up[i]) : 0
-    issues.push(`正文有漂移：内嵌 ${mine.length} 行 / 上游 v${upVersion} ${up.length} 行，首处差在正文第 ${first + 1} 行——内嵌「${(mine[first] || '').slice(0, 60)}」上游「${(up[first] || '').slice(0, 60)}」`)
-  }
-  if (!embedText.split(/\r?\n/).slice(0, 8).join('\n').includes('v' + upVersion)) issues.push(`头注写的上游版本与 profile 里装的 v${upVersion} 不符（上游升过版：复核差异后重做内嵌）`)
-  if (issues.length) {
-    bad += issues.length
-    console.log(`[${e.owner}] 内嵌 ${e.pkg}：`)
-    for (const s of issues) console.log(`    ${s}`)
-  } else {
-    console.log(`[${e.owner}] 内嵌 ${e.pkg} v${upVersion} 客户端工厂体：与上游逐行一致（${mine.length} 行）`)
-  }
-}
 if (bad) {
-  console.log(`panel bundle check FAILED（${bad} 处问题：未定义标识符 / 原语包没有的导出 / 内嵌件漂移）`)
+  console.log(`panel bundle check FAILED（${bad} 处问题：未定义标识符 / 原语包没有的导出）`)
   process.exit(1)
 }
 console.log('panel bundle check OK')

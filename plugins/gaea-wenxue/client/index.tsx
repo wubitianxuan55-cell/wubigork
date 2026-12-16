@@ -14,6 +14,7 @@ import {
   IconFullscreenOutlineRegular,
   IconLayersOutlineRegular,
   IconListPenOutlineRegular,
+  IconPlusOutlineRegular,
   IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
   IconSettingsOutlineRegular,
@@ -24,10 +25,12 @@ import {
   Input,
   MarkdownText,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+
+// 文学库主面板 id（书架首页=导航壳 openBoard 对本 id selectPanel；panellist 同键登记）
+const PANEL_ID = 'gaea-wenxue'
 // 插图页签与阅读页「本章插图」是共享视图（右栏「插图」页签同一份代码）。
 import { ChapterImagesStrip, IllustrationIcon, IllustrationsView } from '../../_shared/client/illustrations'
 
-const PANEL_ID = 'gaea-wenxue'
 const API = '/gaea/wapi'
 const WENXUE_MARKDOWN_LABELS = {
   code: { copyLabel: '复制', copiedLabel: '已复制' },
@@ -284,9 +287,15 @@ const ROOT_CSS = `
   padding: 22px 24px;
   border: .5px solid var(--wxl-line);
   border-radius: 13px;
+  animation: wxl-feature-in .22s ease;
   background:
     radial-gradient(circle at 85% 12%, color-mix(in srgb, var(--wxl-accent) 10%, transparent), transparent 34%),
     linear-gradient(135deg, var(--wxl-cool), var(--wxl-card));
+}
+/* 点书卡展开详情（key 换书名重挂）时的入场动画 */
+@keyframes wxl-feature-in {
+  from { opacity: .4; transform: translateY(-5px); }
+  to { opacity: 1; transform: none; }
 }
 .wxl-cover {
   --wxl-cover-tone: var(--dsw-alias-state-business-primary);
@@ -1075,19 +1084,6 @@ const ROOT_CSS = `
   backdrop-filter: blur(28px) saturate(0.9);
   -webkit-backdrop-filter: blur(28px) saturate(0.9);
 }
-.wxl-privacy-mask-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 28px 36px;
-  border: .5px solid var(--wxl-line);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--wxl-panel) 78%, transparent);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
-}
-.wxl-privacy-mask-title { font-size: 14px; font-weight: 600; letter-spacing: 0.04em; }
-.wxl-privacy-mask-copy { font-size: 11px; color: var(--wxl-muted); }
 .wxl-privacy-anchor { position: relative; display: flex; align-items: center; }
 .wxl-privacy-backdrop { position: fixed; inset: 0; z-index: 8040; }
 .wxl-privacy-pop {
@@ -1235,2098 +1231,2132 @@ function BookCover({ book, small = false, label }: { book: Book; small?: boolean
   )
 }
 
+// 「主题」按钮（文学库头栏）：打开官方设置面板的 Bloom 外观节——原生 Bloom 钮在
+// 主区面板模式下无挂载点，导航逻辑与 gaea-desktop bloomFallback 同款、本面板自足。
 function Skeleton({ rows = 8 }: { rows?: number }) {
-  return (
-    <div className="wxl-skeleton" role="status" aria-label="正在读取文学库">
-      {Array.from({ length: rows }, (_, index) => <div className="wxl-skeleton-row" key={index} />)}
-    </div>
-  )
-}
+    return (
+      <div className="wxl-skeleton" role="status" aria-label="正在读取文学库">
+        {Array.from({ length: rows }, (_, index) => <div className="wxl-skeleton-row" key={index} />)}
+      </div>
+    )
+  }
 
-function EmptyState({ title, copy, action }: { title: string; copy: string; action?: ReactNode }) {
-  return (
-    <div className="wxl-empty" role="status">
-      <span className="wxl-empty-icon"><IconFolderOpenOutlineRegular size={18} /></span>
-      <strong>{title}</strong>
-      <p>{copy}</p>
-      {action}
-    </div>
-  )
-}
+  function EmptyState({ title, copy, action }: { title: string; copy: string; action?: ReactNode }) {
+    return (
+      <div className="wxl-empty" role="status">
+        <span className="wxl-empty-icon"><IconFolderOpenOutlineRegular size={18} /></span>
+        <strong>{title}</strong>
+        <p>{copy}</p>
+        {action}
+      </div>
+    )
+  }
 
-function ErrorState({ title, copy, onRetry }: { title: string; copy: string; onRetry: () => void }) {
-  return (
-    <div className="wxl-empty" role="alert">
-      <span className="wxl-empty-icon"><IconWarningTriangleOutlineRegular size={18} /></span>
-      <strong>{title}</strong>
-      <p>{copy}</p>
-      <Button size="sm" variant="outline" onClick={onRetry}>重试</Button>
-    </div>
-  )
-}
+  function ErrorState({ title, copy, onRetry }: { title: string; copy: string; onRetry: () => void }) {
+    return (
+      <div className="wxl-empty" role="alert">
+        <span className="wxl-empty-icon"><IconWarningTriangleOutlineRegular size={18} /></span>
+        <strong>{title}</strong>
+        <p>{copy}</p>
+        <Button size="sm" variant="outline" onClick={onRetry}>重试</Button>
+      </div>
+    )
+  }
 
-function useCurrentBook(sessionId?: string, useSessions?: (selector: (state: any) => any) => any): string {
-  const [book, setBook] = useState(() => (typeof window !== 'undefined' && window.__GAEA_BOARD_WS_NAME__) || '')
-  const cwd = typeof useSessions === 'function'
-    ? useSessions((state: any) => {
-        let row
-        if (sessionId !== undefined && state.byId && state.byId[sessionId]) row = state.byId[sessionId]
-        if (!row && state.ids) {
-          for (const id of state.ids) {
-            const candidate = state.byId[id]
-            if (candidate && candidate.retainedBy && candidate.retainedBy.mainView) {
-              row = candidate
-              break
+  function useCurrentBook(sessionId?: string, useSessions?: (selector: (state: any) => any) => any): string {
+    const [book, setBook] = useState(() => (typeof window !== 'undefined' && window.__GAEA_BOARD_WS_NAME__) || '')
+    const cwd = typeof useSessions === 'function'
+      ? useSessions((state: any) => {
+          let row
+          if (sessionId !== undefined && state.byId && state.byId[sessionId]) row = state.byId[sessionId]
+          if (!row && state.ids) {
+            for (const id of state.ids) {
+              const candidate = state.byId[id]
+              if (candidate && candidate.retainedBy && candidate.retainedBy.mainView) {
+                row = candidate
+                break
+              }
             }
           }
-        }
-        return row ? String(row.cwd || '') : ''
-      })
-    : ''
-  useEffect(() => {
-    let name = ''
-    if (cwd) {
-      const segments = cwd.replace(/[\\/]+$/, '').split(/[\\/]/)
-      name = segments[segments.length - 1] || ''
-    } else if (typeof window !== 'undefined' && window.__GAEA_BOARD_WS_NAME__) {
-      name = window.__GAEA_BOARD_WS_NAME__
-    }
-    setBook(name)
-  }, [cwd])
-  return book
-}
-
-function NarrativeInline({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(/(\*\*[^*]+\*\*)/g).map((part, index) => (
-        part.startsWith('**') && part.endsWith('**')
-          ? <strong key={index}>{part.slice(2, -2)}</strong>
-          : <span key={index}>{part}</span>
-      ))}
-    </>
-  )
-}
-
-// stripFrontMatter 剥掉文件头的 front-matter 块（章节的「插图:」等元信息声明）：
-// 阅读页只排正文，声明块交给「本章插图」条去用。没有闭界就原样回（那只是一条线）。
-function stripFrontMatter(content: string): string {
-  const lines = content.replace(/\r/g, '').split('\n')
-  let index = 0
-  while (index < lines.length && !lines[index].trim()) index += 1
-  if (index >= lines.length || lines[index].trim() !== '---') return content
-  for (let i = index + 1; i < lines.length; i++) {
-    const t = lines[i].trim()
-    if (t === '---' || t === '...') return lines.slice(i + 1).join('\n').replace(/^\s+/, '')
+          return row ? String(row.cwd || '') : ''
+        })
+      : ''
+    useEffect(() => {
+      let name = ''
+      if (cwd) {
+        const segments = cwd.replace(/[\\/]+$/, '').split(/[\\/]/)
+        name = segments[segments.length - 1] || ''
+      } else if (typeof window !== 'undefined' && window.__GAEA_BOARD_WS_NAME__) {
+        name = window.__GAEA_BOARD_WS_NAME__
+      }
+      setBook(name)
+    }, [cwd])
+    return book
   }
-  return content
-}
 
-function stripLeadingMarkdownTitle(content: string): string {
-  const lines = stripFrontMatter(content).replace(/\r/g, '').split('\n')
-  let index = 0
-  while (index < lines.length && !lines[index].trim()) index += 1
-  if (index < lines.length && /^#\s+/.test(lines[index].trim())) index += 1
-  return lines.slice(index).join('\n').replace(/^\s+/, '')
-}
+  function NarrativeInline({ text }: { text: string }) {
+    return (
+      <>
+        {text.split(/(\*\*[^*]+\*\*)/g).map((part, index) => (
+          part.startsWith('**') && part.endsWith('**')
+            ? <strong key={index}>{part.slice(2, -2)}</strong>
+            : <span key={index}>{part}</span>
+        ))}
+      </>
+    )
+  }
 
-function NarrativeBody({ content }: { content: string }) {
-  const lines = content.replace(/\r/g, '').split('\n')
-  const blocks: ReactNode[] = []
-  let i = 0
-  while (i < lines.length && !lines[i].trim()) i += 1
-  if (i < lines.length && /^#\s+/.test(lines[i].trim())) i += 1
-  while (i < lines.length) {
-    const raw = lines[i]
-    const trimmed = raw.trim()
-    if (!trimmed) { i += 1; continue }
-    const heading = trimmed.match(/^(#{1,4})\s+(.+)$/)
-    if (heading) {
-      const Tag = `h${Math.min(4, Math.max(2, heading[1].length))}` as 'h2' | 'h3' | 'h4'
-      blocks.push(<Tag key={`h-${i}`}><NarrativeInline text={heading[2]} /></Tag>)
-      i += 1
-      continue
+  // stripFrontMatter 剥掉文件头的 front-matter 块（章节的「插图:」等元信息声明）：
+  // 阅读页只排正文，声明块交给「本章插图」条去用。没有闭界就原样回（那只是一条线）。
+  function stripFrontMatter(content: string): string {
+    const lines = content.replace(/\r/g, '').split('\n')
+    let index = 0
+    while (index < lines.length && !lines[index].trim()) index += 1
+    if (index >= lines.length || lines[index].trim() !== '---') return content
+    for (let i = index + 1; i < lines.length; i++) {
+      const t = lines[i].trim()
+      if (t === '---' || t === '...') return lines.slice(i + 1).join('\n').replace(/^\s+/, '')
     }
-    if (/^([-*+]|\d+[.)])\s+/.test(trimmed)) {
-      const ordered = /^\d+[.)]\s+/.test(trimmed)
-      const items: string[] = []
-      while (i < lines.length && /^([-*+]|\d+[.)])\s+/.test(lines[i].trim())) {
-        items.push(lines[i].trim().replace(/^([-*+]|\d+[.)])\s+/, ''))
+    return content
+  }
+
+  function stripLeadingMarkdownTitle(content: string): string {
+    const lines = stripFrontMatter(content).replace(/\r/g, '').split('\n')
+    let index = 0
+    while (index < lines.length && !lines[index].trim()) index += 1
+    if (index < lines.length && /^#\s+/.test(lines[index].trim())) index += 1
+    return lines.slice(index).join('\n').replace(/^\s+/, '')
+  }
+
+  function NarrativeBody({ content }: { content: string }) {
+    const lines = content.replace(/\r/g, '').split('\n')
+    const blocks: ReactNode[] = []
+    let i = 0
+    while (i < lines.length && !lines[i].trim()) i += 1
+    if (i < lines.length && /^#\s+/.test(lines[i].trim())) i += 1
+    while (i < lines.length) {
+      const raw = lines[i]
+      const trimmed = raw.trim()
+      if (!trimmed) { i += 1; continue }
+      const heading = trimmed.match(/^(#{1,4})\s+(.+)$/)
+      if (heading) {
+        const Tag = `h${Math.min(4, Math.max(2, heading[1].length))}` as 'h2' | 'h3' | 'h4'
+        blocks.push(<Tag key={`h-${i}`}><NarrativeInline text={heading[2]} /></Tag>)
+        i += 1
+        continue
+      }
+      if (/^([-*+]|\d+[.)])\s+/.test(trimmed)) {
+        const ordered = /^\d+[.)]\s+/.test(trimmed)
+        const items: string[] = []
+        while (i < lines.length && /^([-*+]|\d+[.)])\s+/.test(lines[i].trim())) {
+          items.push(lines[i].trim().replace(/^([-*+]|\d+[.)])\s+/, ''))
+          i += 1
+        }
+        const ListTag = ordered ? 'ol' : 'ul'
+        blocks.push(<ListTag key={`list-${i}`}>{items.map((item, index) => <li key={index}><NarrativeInline text={item} /></li>)}</ListTag>)
+        continue
+      }
+      const paragraph: string[] = [raw]
+      i += 1
+      while (i < lines.length) {
+        const next = lines[i].trim()
+        if (!next || /^#{1,4}\s+/.test(next) || /^([-*+]|\d+[.)])\s+/.test(next)) break
+        paragraph.push(lines[i])
         i += 1
       }
-      const ListTag = ordered ? 'ol' : 'ul'
-      blocks.push(<ListTag key={`list-${i}`}>{items.map((item, index) => <li key={index}><NarrativeInline text={item} /></li>)}</ListTag>)
-      continue
+      blocks.push(<p key={`p-${i}`}><NarrativeInline text={paragraph.join('\n')} /></p>)
     }
-    const paragraph: string[] = [raw]
-    i += 1
-    while (i < lines.length) {
-      const next = lines[i].trim()
-      if (!next || /^#{1,4}\s+/.test(next) || /^([-*+]|\d+[.)])\s+/.test(next)) break
-      paragraph.push(lines[i])
-      i += 1
-    }
-    blocks.push(<p key={`p-${i}`}><NarrativeInline text={paragraph.join('\n')} /></p>)
+    return <>{blocks.length ? blocks : <p>（本文件暂无正文）</p>}</>
   }
-  return <>{blocks.length ? blocks : <p>（本文件暂无正文）</p>}</>
-}
 
-interface ParsedBookCharacter {
-  name: string
-  intro: string
-  sections: Array<{ title: string; lines: string[] }>
-}
-
-function parseBookCharacter(text: string, fallbackName: string): ParsedBookCharacter {
-  let name = fallbackName
-  let intro = ''
-  const sections: Array<{ title: string; lines: string[] }> = []
-  let current: { title: string; lines: string[] } | null = null
-  for (const raw of text.replace(/\r/g, '').split('\n')) {
-    const line = raw.trim()
-    if (!line) continue
-    const h1 = line.match(/^#\s+(.+)$/)
-    if (h1) {
-      if (!intro && !sections.length) name = h1[1].trim() || fallbackName
-      continue
-    }
-    const h2 = line.match(/^##\s+(.+)$/)
-    if (h2) {
-      current = { title: h2[1].trim(), lines: [] }
-      sections.push(current)
-      continue
-    }
-    const clean = line.replace(/^[-*+]\s+/, '').replace(/^\d+[.)]\s+/, '')
-    if (current) current.lines.push(clean)
-    else intro += `${intro ? '\n' : ''}${clean}`
+  interface ParsedBookCharacter {
+    name: string
+    intro: string
+    sections: Array<{ title: string; lines: string[] }>
   }
-  return { name, intro: intro.trim(), sections }
-}
 
-function bookCharacterPortraitProfile(parsed: ParsedBookCharacter): PortraitProfile {
-  const find = (...names: string[]) => {
-    const section = parsed.sections.find((row) => names.some((name) => row.title.includes(name)))
-    return section?.lines.join('；') || ''
-  }
-  const findLine = (...names: string[]) => {
-    const pattern = new RegExp(`^(?:${names.join('|')})\\s*[：:]\\s*(.+)$`)
-    for (const section of parsed.sections) {
-      for (const line of section.lines) {
-        const match = line.trim().match(pattern)
-        if (match?.[1]) return match[1].trim()
+  function parseBookCharacter(text: string, fallbackName: string): ParsedBookCharacter {
+    let name = fallbackName
+    let intro = ''
+    const sections: Array<{ title: string; lines: string[] }> = []
+    let current: { title: string; lines: string[] } | null = null
+    for (const raw of text.replace(/\r/g, '').split('\n')) {
+      const line = raw.trim()
+      if (!line) continue
+      const h1 = line.match(/^#\s+(.+)$/)
+      if (h1) {
+        if (!intro && !sections.length) name = h1[1].trim() || fallbackName
+        continue
       }
+      const h2 = line.match(/^##\s+(.+)$/)
+      if (h2) {
+        current = { title: h2[1].trim(), lines: [] }
+        sections.push(current)
+        continue
+      }
+      const clean = line.replace(/^[-*+]\s+/, '').replace(/^\d+[.)]\s+/, '')
+      if (current) current.lines.push(clean)
+      else intro += `${intro ? '\n' : ''}${clean}`
     }
-    return ''
-  }
-  const tagText = find('标签', '特征')
-  const tags = tagText
-    ? tagText.split(/[,，、;；\n]+/).map((tag) => tag.trim()).filter(Boolean)
-    : []
-  return {
-    name: parsed.name,
-    gender: findLine('性别') || find('性别'),
-    age: findLine('年龄') || find('年龄'),
-    appearance: find('外貌', '外形', '长相', '容貌'),
-    figure: findLine('身材', '体型') || find('身材', '体型'),
-    personality: find('性格', '气质'),
-    tags,
-  }
-}
-
-function ShelfWorkspace({
-  books,
-  currentBook,
-  phase,
-  error,
-  root,
-  homePrivacy,
-  displayLabel,
-  onReload,
-  onPickBook,
-  onToggleHomePrivacy,
-  onNavigate,
-}: {
-  books: Book[]
-  currentBook: Book | null
-  phase: LoadPhase
-  error: string
-  root: string
-  homePrivacy: boolean
-  displayLabel: (name: string) => string
-  onReload: () => void
-  onPickBook: (book: Book) => void
-  onToggleHomePrivacy: (on: boolean) => void
-  onNavigate: (tab: TabKey) => void
-}) {
-  const [query, setQuery] = useState('')
-  const [sort, setSort] = useState<ShelfSort>('recent')
-  const library = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    const filtered = needle
-      ? books.filter((book) => `${book.name} ${book.adultLevel || ''}`.toLowerCase().includes(needle))
-      : books
-    return [...filtered].sort((a, b) => {
-      if (sort === 'title') return a.name.localeCompare(b.name, 'zh-Hans-CN')
-      if (sort === 'chapters') return b.chapters - a.chapters
-      if (sort === 'words') return b.words - a.words
-      return b.modTime - a.modTime
-    })
-  }, [books, query, sort])
-
-  if (phase === 'loading') return <Skeleton rows={12} />
-  if (phase === 'failed') return <ErrorState title="书架读取失败" copy={error} onRetry={onReload} />
-  if (books.length === 0) {
-    return <EmptyState title="书库还是空的" copy="在文学板块左侧使用“添加工作区”建立第一部作品；章节、角色、设定和定稿会自动出现在这里。" />
+    return { name, intro: intro.trim(), sections }
   }
 
-  return (
-    <div className="wxl-shelf-page">
-      {currentBook && (
-        <section className="wxl-feature" aria-labelledby="wxl-current-book-title">
-          <BookCover book={currentBook} label={displayLabel(currentBook.name)} />
-          <div className="wxl-feature-copy">
-            <div className="wxl-feature-kicker">CURRENT MANUSCRIPT</div>
-            <h1 id="wxl-current-book-title">{displayLabel(currentBook.name)}</h1>
-            <div className="wxl-feature-meta">
-              <span>{currentBook.adultLevel || '全年龄'}</span>
-              <span>最近更新 {formatDate(currentBook.modTime)}</span>
-              <span>{currentBook.hasInfo ? '书籍信息完整' : '缺书籍信息.md'}</span>
-              <span>{root}</span>
-            </div>
-            <div className="wxl-feature-actions">
-              <Button size="sm" variant="primary" onClick={() => onNavigate('read')}>开始阅读</Button>
-              <Button size="sm" variant="outline" onClick={() => onNavigate('illustrations')}>插图</Button>
-              <Button size="sm" variant="outline" onClick={() => onNavigate('characters')}>角色档案</Button>
-              <Button size="sm" variant="outline" onClick={() => onNavigate('settings')}>故事设定</Button>
-            </div>
-          </div>
-          <div className="wxl-feature-stats" aria-label="当前作品统计">
-            <div className="wxl-stat"><span>章节</span><strong>{formatNumber(currentBook.chapters)}</strong></div>
-            <div className="wxl-stat"><span>定稿</span><strong>{formatNumber(currentBook.finals)}</strong></div>
-            <div className="wxl-stat"><span>正文</span><strong>{formatWords(currentBook.words)}</strong></div>
-            <div className="wxl-stat"><span>角色</span><strong>{formatNumber(currentBook.characters)}</strong></div>
-          </div>
-        </section>
-      )}
-      <div className="wxl-library-head">
-        <h2>全部藏书</h2>
-        <span className="wxl-count">{library.length} / {books.length}</span>
-        <div className="wxl-shelf-tools">
-          <Button
-            size="sm"
-            variant={homePrivacy ? 'primary' : 'outline'}
-            icon={<IconShieldOutlineRegular size={13} />}
-            title={homePrivacy ? '书名已匿名（仅本机显示）' : '匿名化显示书名'}
-            aria-pressed={homePrivacy}
-            onClick={() => onToggleHomePrivacy(!homePrivacy)}
-          >
-            {homePrivacy ? '已匿名' : '首页隐私'}
-          </Button>
-          <Input
-            className="wxl-search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="按书名或分级筛选"
-            aria-label="筛选书架"
-            icon={<IconSearchOutlineRegular size={13} />}
-          />
-          <select className="wxl-select" value={sort} onChange={(event) => setSort(event.target.value as ShelfSort)} aria-label="书架排序">
-            <option value="recent">最近更新</option>
-            <option value="title">书名顺序</option>
-            <option value="chapters">章节最多</option>
-            <option value="words">字数最多</option>
-          </select>
-        </div>
-      </div>
-      <div className="wxl-book-grid">
-        {library.map((book) => (
-          <button
-            type="button"
-            className={`wxl-book-card${book.name === currentBook?.name ? ' is-active' : ''}`}
-            key={book.name}
-            onClick={() => onPickBook(book)}
-          >
-            <BookCover book={book} small label={displayLabel(book.name)} />
-            <span className="wxl-book-copy">
-              <span className="wxl-book-title">{displayLabel(book.name)}</span>
-              <span className="wxl-book-meta">
-                <span>{book.adultLevel || '全年龄'}</span>
-                <span>{book.chapters} 章</span>
-                <span>定稿 {book.finals}</span>
-                <span>{formatWords(book.words)}</span>
-              </span>
-              <span className="wxl-book-note">
-                {book.characters} 张角色卡 · {book.hasInfo ? '书籍信息已建立' : '待补书籍信息.md'} · 最近更新 {formatDate(book.modTime)}
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
-      {library.length === 0 && <EmptyState title="没有匹配的书" copy="换个关键词，或清空书架筛选。" />}
-    </div>
-  )
-}
-
-const READING_FONTS = [
-  { key: 'default', label: '书宋', stack: 'var(--wxl-serif)' },
-  { key: 'song', label: '宋体', stack: '"SimSun", "Songti SC", "Noto Serif CJK SC", serif' },
-  { key: 'yahei', label: '雅黑', stack: '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif' },
-  { key: 'kai', label: '楷体', stack: '"KaiTi", "Kaiti SC", "STKaiti", serif' },
-  { key: 'fangsong', label: '仿宋', stack: '"FangSong", "Fangsong SC", "STFangsong", serif' },
-] as const
-
-const READING_BACKGROUNDS = [
-  { key: 'auto', label: '跟随系统' },
-  { key: 'paper', label: '纸白' },
-  { key: 'mist', label: '雾灰' },
-  { key: 'night', label: '夜墨' },
-] as const
-
-type ReadingFontKey = typeof READING_FONTS[number]['key']
-type ReadingBackgroundKey = typeof READING_BACKGROUNDS[number]['key']
-
-interface ReadingPrefs {
-  fontSize: number
-  fontKey: ReadingFontKey
-  lineHeight: number
-  pageWidth: number
-  hideToc: boolean
-  background: ReadingBackgroundKey
-}
-
-interface ReadingPosition {
-  top: number
-  ratio: number
-  updatedAt: number
-}
-
-interface BookReadingProgress {
-  lastPath: string
-  positions: Record<string, ReadingPosition>
-  updatedAt: number
-}
-
-const READING_PREFS_KEY = 'gaea.v5.wenxue.reading.prefs.v4'
-const READING_PROGRESS_KEY = 'gaea.v5.wenxue.reading.progress.v1'
-const READING_SIZE_MIN = 14
-const READING_SIZE_MAX = 24
-const READING_LEADING_MIN = 1.62
-const READING_LEADING_MAX = 2.2
-const READING_PAGE_WIDTH_MIN = 680
-const READING_PAGE_WIDTH_MAX = 1600
-
-function clampNumber(value: unknown, min: number, max: number, fallback: number, step = 1): number {
-  const number = Number(value)
-  if (!Number.isFinite(number)) return fallback
-  const clamped = Math.min(max, Math.max(min, number))
-  return step >= 1 ? Math.round(clamped) : Math.round(clamped / step) * step
-}
-
-function loadReadingPrefs(): ReadingPrefs {
-  const fallback: ReadingPrefs = {
-    fontSize: 18,
-    fontKey: 'default',
-    lineHeight: 1.9,
-    pageWidth: 1180,
-    hideToc: false,
-    background: 'auto',
-  }
-  try {
-    const parsed = JSON.parse(localStorage.getItem(READING_PREFS_KEY) || '{}') as Partial<ReadingPrefs>
+  function bookCharacterPortraitProfile(parsed: ParsedBookCharacter): PortraitProfile {
+    const find = (...names: string[]) => {
+      const section = parsed.sections.find((row) => names.some((name) => row.title.includes(name)))
+      return section?.lines.join('；') || ''
+    }
+    const findLine = (...names: string[]) => {
+      const pattern = new RegExp(`^(?:${names.join('|')})\\s*[：:]\\s*(.+)$`)
+      for (const section of parsed.sections) {
+        for (const line of section.lines) {
+          const match = line.trim().match(pattern)
+          if (match?.[1]) return match[1].trim()
+        }
+      }
+      return ''
+    }
+    const tagText = find('标签', '特征')
+    const tags = tagText
+      ? tagText.split(/[,，、;；\n]+/).map((tag) => tag.trim()).filter(Boolean)
+      : []
     return {
-      fontSize: clampNumber(parsed.fontSize, READING_SIZE_MIN, READING_SIZE_MAX, fallback.fontSize),
-      fontKey: READING_FONTS.some((font) => font.key === parsed.fontKey) ? parsed.fontKey as ReadingFontKey : fallback.fontKey,
-      lineHeight: clampNumber(parsed.lineHeight, READING_LEADING_MIN, READING_LEADING_MAX, fallback.lineHeight, 0.02),
-      pageWidth: clampNumber(parsed.pageWidth, READING_PAGE_WIDTH_MIN, READING_PAGE_WIDTH_MAX, fallback.pageWidth),
-      hideToc: parsed.hideToc === true,
-      background: READING_BACKGROUNDS.some((item) => item.key === parsed.background)
-        ? parsed.background as ReadingBackgroundKey
-        : fallback.background,
+      name: parsed.name,
+      gender: findLine('性别') || find('性别'),
+      age: findLine('年龄') || find('年龄'),
+      appearance: find('外貌', '外形', '长相', '容貌'),
+      figure: findLine('身材', '体型') || find('身材', '体型'),
+      personality: find('性格', '气质'),
+      tags,
     }
-  } catch {
-    return fallback
   }
-}
 
-function readingFontStack(key: ReadingFontKey): string {
-  return READING_FONTS.find((font) => font.key === key)?.stack || READING_FONTS[0].stack
-}
+  function ShelfWorkspace({
+    books,
+    currentBook,
+    phase,
+    error,
+    root,
+    homePrivacy,
+    displayLabel,
+    onReload,
+    onPickBook,
+    onStartEditing,
+    onToggleHomePrivacy,
+    onNavigate,
+  }: {
+    books: Book[]
+    currentBook: Book | null
+    phase: LoadPhase
+    error: string
+    root: string
+    homePrivacy: boolean
+    displayLabel: (name: string) => string
+    onReload: () => void
+    onPickBook: (book: Book) => void
+    onStartEditing: (book: Book) => void
+    onToggleHomePrivacy: (on: boolean) => void
+    onNavigate: (tab: TabKey) => void
+  }) {
+    const [query, setQuery] = useState('')
+    const [sort, setSort] = useState<ShelfSort>('recent')
+    // 顶部特写区（书籍详情+操作按钮）——点书卡展开详情时滚入视野
+    const featureRef = useRef<HTMLElement | null>(null)
+    const library = useMemo(() => {
+      const needle = query.trim().toLowerCase()
+      const filtered = needle
+        ? books.filter((book) => `${book.name} ${book.adultLevel || ''}`.toLowerCase().includes(needle))
+        : books
+      return [...filtered].sort((a, b) => {
+        if (sort === 'title') return a.name.localeCompare(b.name, 'zh-Hans-CN')
+        if (sort === 'chapters') return b.chapters - a.chapters
+        if (sort === 'words') return b.words - a.words
+        return b.modTime - a.modTime
+      })
+    }, [books, query, sort])
 
-function readReadingProgressStore(): Record<string, BookReadingProgress> {
-  try {
-    const value = JSON.parse(localStorage.getItem(READING_PROGRESS_KEY) || '{}')
-    return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
-  } catch {
-    return {}
+    if (phase === 'loading') return <Skeleton rows={12} />
+    if (phase === 'failed') return <ErrorState title="书架读取失败" copy={error} onRetry={onReload} />
+    if (books.length === 0) {
+      return <EmptyState title="书库还是空的" copy="在文学板块左侧使用“添加工作区”建立第一部作品；章节、角色、设定和定稿会自动出现在这里。" />
+    }
+
+    // 点书卡=展开该书详情（顶部特写区切换到它并滚入视野），不直接跳阅读；
+    // 「开始阅读」等操作按钮就在详情区里。
+    const expandBook = (book: Book) => {
+      onPickBook(book)
+      requestAnimationFrame(() => featureRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    }
+
+    return (
+      <div className="wxl-shelf-page">
+        {currentBook && (
+          <section ref={featureRef} key={currentBook.name} className="wxl-feature" aria-labelledby="wxl-current-book-title">
+            <BookCover book={currentBook} label={displayLabel(currentBook.name)} />
+            <div className="wxl-feature-copy">
+              <div className="wxl-feature-kicker">CURRENT MANUSCRIPT</div>
+              <h1 id="wxl-current-book-title">{displayLabel(currentBook.name)}</h1>
+              <div className="wxl-feature-meta">
+                <span>{currentBook.adultLevel || '全年龄'}</span>
+                <span>最近更新 {formatDate(currentBook.modTime)}</span>
+                <span>{currentBook.hasInfo ? '书籍信息完整' : '缺书籍信息.md'}</span>
+                <span>{root}</span>
+              </div>
+              <div className="wxl-feature-actions">
+                <Button size="sm" variant="primary" onClick={() => onNavigate('read')}>开始阅读</Button>
+                <Button size="sm" variant="primary" onClick={() => onStartEditing(currentBook)}>开始编辑</Button>
+                <Button size="sm" variant="outline" onClick={() => onNavigate('illustrations')}>插图</Button>
+                <Button size="sm" variant="outline" onClick={() => onNavigate('characters')}>角色档案</Button>
+                <Button size="sm" variant="outline" onClick={() => onNavigate('settings')}>故事设定</Button>
+              </div>
+            </div>
+            <div className="wxl-feature-stats" aria-label="当前作品统计">
+              <div className="wxl-stat"><span>章节</span><strong>{formatNumber(currentBook.chapters)}</strong></div>
+              <div className="wxl-stat"><span>定稿</span><strong>{formatNumber(currentBook.finals)}</strong></div>
+              <div className="wxl-stat"><span>正文</span><strong>{formatWords(currentBook.words)}</strong></div>
+              <div className="wxl-stat"><span>角色</span><strong>{formatNumber(currentBook.characters)}</strong></div>
+            </div>
+          </section>
+        )}
+        <div className="wxl-library-head">
+          <h2>全部藏书</h2>
+          <span className="wxl-count">{library.length} / {books.length}</span>
+          <div className="wxl-shelf-tools">
+            <Button
+              size="sm"
+              variant={homePrivacy ? 'primary' : 'outline'}
+              icon={<IconShieldOutlineRegular size={13} />}
+              title={homePrivacy ? '书名已匿名（仅本机显示）' : '匿名化显示书名'}
+              aria-pressed={homePrivacy}
+              onClick={() => onToggleHomePrivacy(!homePrivacy)}
+            >
+              {homePrivacy ? '已匿名' : '首页隐私'}
+            </Button>
+            <Input
+              className="wxl-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="按书名或分级筛选"
+              aria-label="筛选书架"
+              icon={<IconSearchOutlineRegular size={13} />}
+            />
+            <select className="wxl-select" value={sort} onChange={(event) => setSort(event.target.value as ShelfSort)} aria-label="书架排序">
+              <option value="recent">最近更新</option>
+              <option value="title">书名顺序</option>
+              <option value="chapters">章节最多</option>
+              <option value="words">字数最多</option>
+            </select>
+          </div>
+        </div>
+        <div className="wxl-book-grid">
+          {library.map((book) => (
+            <button
+              type="button"
+              className={`wxl-book-card${book.name === currentBook?.name ? ' is-active' : ''}`}
+              key={book.name}
+              onClick={() => expandBook(book)}
+            >
+              <BookCover book={book} small label={displayLabel(book.name)} />
+              <span className="wxl-book-copy">
+                <span className="wxl-book-title">{displayLabel(book.name)}</span>
+                <span className="wxl-book-meta">
+                  <span>{book.adultLevel || '全年龄'}</span>
+                  <span>{book.chapters} 章</span>
+                  <span>定稿 {book.finals}</span>
+                  <span>{formatWords(book.words)}</span>
+                </span>
+                <span className="wxl-book-note">
+                  {book.characters} 张角色卡 · {book.hasInfo ? '书籍信息已建立' : '待补书籍信息.md'} · 最近更新 {formatDate(book.modTime)}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+        {library.length === 0 && <EmptyState title="没有匹配的书" copy="换个关键词，或清空书架筛选。" />}
+      </div>
+    )
   }
-}
 
-function loadBookReadingProgress(bookName: string): BookReadingProgress | null {
-  if (!bookName) return null
-  const value = readReadingProgressStore()[bookName]
-  if (!value || typeof value !== 'object') return null
-  const positions: Record<string, ReadingPosition> = {}
-  if (value.positions && typeof value.positions === 'object') {
-    for (const [path, position] of Object.entries(value.positions)) {
-      if (!position || typeof position !== 'object') continue
-      positions[path] = {
-        top: Math.max(0, finite((position as ReadingPosition).top)),
-        ratio: Math.min(1, Math.max(0, finite((position as ReadingPosition).ratio))),
-        updatedAt: Math.max(0, finite((position as ReadingPosition).updatedAt)),
+  const READING_FONTS = [
+    { key: 'default', label: '书宋', stack: 'var(--wxl-serif)' },
+    { key: 'song', label: '宋体', stack: '"SimSun", "Songti SC", "Noto Serif CJK SC", serif' },
+    { key: 'yahei', label: '雅黑', stack: '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif' },
+    { key: 'kai', label: '楷体', stack: '"KaiTi", "Kaiti SC", "STKaiti", serif' },
+    { key: 'fangsong', label: '仿宋', stack: '"FangSong", "Fangsong SC", "STFangsong", serif' },
+  ] as const
+
+  const READING_BACKGROUNDS = [
+    { key: 'auto', label: '跟随系统' },
+    { key: 'paper', label: '纸白' },
+    { key: 'mist', label: '雾灰' },
+    { key: 'night', label: '夜墨' },
+  ] as const
+
+  type ReadingFontKey = typeof READING_FONTS[number]['key']
+  type ReadingBackgroundKey = typeof READING_BACKGROUNDS[number]['key']
+
+  interface ReadingPrefs {
+    fontSize: number
+    fontKey: ReadingFontKey
+    lineHeight: number
+    pageWidth: number
+    hideToc: boolean
+    background: ReadingBackgroundKey
+  }
+
+  interface ReadingPosition {
+    top: number
+    ratio: number
+    updatedAt: number
+  }
+
+  interface BookReadingProgress {
+    lastPath: string
+    positions: Record<string, ReadingPosition>
+    updatedAt: number
+  }
+
+  const READING_PREFS_KEY = 'gaea.v5.wenxue.reading.prefs.v4'
+  const READING_PROGRESS_KEY = 'gaea.v5.wenxue.reading.progress.v1'
+  const READING_SIZE_MIN = 14
+  const READING_SIZE_MAX = 24
+  const READING_LEADING_MIN = 1.62
+  const READING_LEADING_MAX = 2.2
+  const READING_PAGE_WIDTH_MIN = 680
+  const READING_PAGE_WIDTH_MAX = 1600
+
+  function clampNumber(value: unknown, min: number, max: number, fallback: number, step = 1): number {
+    const number = Number(value)
+    if (!Number.isFinite(number)) return fallback
+    const clamped = Math.min(max, Math.max(min, number))
+    return step >= 1 ? Math.round(clamped) : Math.round(clamped / step) * step
+  }
+
+  function loadReadingPrefs(): ReadingPrefs {
+    const fallback: ReadingPrefs = {
+      fontSize: 18,
+      fontKey: 'default',
+      lineHeight: 1.9,
+      pageWidth: 1180,
+      hideToc: false,
+      background: 'auto',
+    }
+    try {
+      const parsed = JSON.parse(localStorage.getItem(READING_PREFS_KEY) || '{}') as Partial<ReadingPrefs>
+      return {
+        fontSize: clampNumber(parsed.fontSize, READING_SIZE_MIN, READING_SIZE_MAX, fallback.fontSize),
+        fontKey: READING_FONTS.some((font) => font.key === parsed.fontKey) ? parsed.fontKey as ReadingFontKey : fallback.fontKey,
+        lineHeight: clampNumber(parsed.lineHeight, READING_LEADING_MIN, READING_LEADING_MAX, fallback.lineHeight, 0.02),
+        pageWidth: clampNumber(parsed.pageWidth, READING_PAGE_WIDTH_MIN, READING_PAGE_WIDTH_MAX, fallback.pageWidth),
+        hideToc: parsed.hideToc === true,
+        background: READING_BACKGROUNDS.some((item) => item.key === parsed.background)
+          ? parsed.background as ReadingBackgroundKey
+          : fallback.background,
       }
-    }
-  }
-  return {
-    lastPath: typeof value.lastPath === 'string' ? value.lastPath : '',
-    positions,
-    updatedAt: Math.max(0, finite(value.updatedAt)),
-  }
-}
-
-function saveBookReadingProgress(bookName: string, chapterPath: string, top: number, ratio: number): void {
-  if (!bookName || !chapterPath) return
-  try {
-    const store = readReadingProgressStore()
-    const previous = store[bookName] || { lastPath: '', positions: {}, updatedAt: 0 }
-    const positions = Object.fromEntries(
-      Object.entries({
-        ...previous.positions,
-        [chapterPath]: {
-          top: Math.max(0, top),
-          ratio: Math.min(1, Math.max(0, ratio)),
-          updatedAt: Date.now(),
-        },
-      }).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 600),
-    )
-    store[bookName] = { lastPath: chapterPath, positions, updatedAt: Date.now() }
-    const recent = Object.fromEntries(
-      Object.entries(store).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 16),
-    )
-    localStorage.setItem(READING_PROGRESS_KEY, JSON.stringify(recent))
-  } catch {
-    // Local storage failures must never block reading.
-  }
-}
-
-function markdownHeadingList(content: string): Array<{ level: number; title: string }> {
-  return content.split('\n').flatMap((line) => {
-    const match = line.trim().match(/^(#{2,4})\s+(.+?)\s*$/)
-    return match?.[2] ? [{ level: match[1].length, title: match[2] }] : []
-  })
-}
-
-function ReadWorkspace({ book, refreshKey, active }: { book: Book | null; refreshKey: number; active: boolean }) {
-  const [chapters, setChapters] = useState<Chapter[]>([])
-  const [phase, setPhase] = useState<LoadPhase>('idle')
-  const [error, setError] = useState('')
-  const [query, setQuery] = useState('')
-  const [current, setCurrent] = useState(-1)
-  const [content, setContent] = useState('')
-  const [contentPhase, setContentPhase] = useState<LoadPhase>('idle')
-  const [prefs, setPrefs] = useState<ReadingPrefs>(loadReadingPrefs)
-  const [focusMode, setFocusMode] = useState(false)
-  const [tocCollapsed, setTocCollapsed] = useState(prefs.hideToc)
-  const [infoOpen, setInfoOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [scrollPct, setScrollPct] = useState(0)
-  const [illustrationCount, setIllustrationCount] = useState(0)
-  const readSeq = useRef(0)
-  const readerScrollRef = useRef<HTMLDivElement>(null)
-  const paperRef = useRef<HTMLElement>(null)
-  const settingsRef = useRef<HTMLDivElement>(null)
-  const pendingRestoreRef = useRef<{ path: string; top: number; ratio: number } | null>(null)
-  const latestPositionRef = useRef({ path: '', top: 0, ratio: 0 })
-  const saveTimerRef = useRef(0)
-
-  const load = useCallback(async () => {
-    if (!book) { setChapters([]); setCurrent(-1); setContent(''); setPhase('idle'); return }
-    setPhase('loading')
-    setContent('')
-    setContentPhase('idle')
-    setError('')
-    try {
-      const payload = await api<{ chapters: Chapter[] | null }>(`/finals?book=${encodeURIComponent(book.name)}`)
-      const rows = payload.chapters || []
-      setChapters(rows)
-      const saved = loadBookReadingProgress(book.name)
-      const savedIndex = saved?.lastPath ? rows.findIndex((row) => row.path === saved.lastPath) : -1
-      setCurrent(savedIndex >= 0 ? savedIndex : (rows.length ? 0 : -1))
-      setPhase('ready')
-    } catch (reason) {
-      setError(messageOf(reason))
-      setPhase('failed')
-    }
-  }, [book?.name])
-
-  useEffect(() => { void load() }, [load, refreshKey])
-
-  const openChapter = async (index: number) => {
-    if (!book || index < 0 || index >= chapters.length) return
-    const seq = ++readSeq.current
-    const target = chapters[index]
-    const savedPosition = loadBookReadingProgress(book.name)?.positions[target.path]
-    pendingRestoreRef.current = {
-      path: target.path,
-      top: savedPosition?.top || 0,
-      ratio: savedPosition?.ratio || 0,
-    }
-    saveBookReadingProgress(book.name, target.path, savedPosition?.top || 0, savedPosition?.ratio || 0)
-    setScrollPct(Math.round((savedPosition?.ratio || 0) * 100))
-    setCurrent(index)
-    setContent('')
-    setContentPhase('loading')
-    setSettingsOpen(false)
-    setError('')
-    try {
-      const payload = await api<{ content: string }>(`/final?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(chapters[index].path)}`)
-      if (seq !== readSeq.current) return
-      setContent(payload.content || '')
-      setContentPhase('ready')
-    } catch (reason) {
-      if (seq !== readSeq.current) return
-      setError(messageOf(reason))
-      setContentPhase('failed')
-    }
-  }
-
-  useEffect(() => {
-    if (chapters.length && current >= 0) void openChapter(current)
-  }, [book?.name, chapters])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(READING_PREFS_KEY, JSON.stringify(prefs))
     } catch {
-      // Preference persistence is optional.
+      return fallback
     }
-  }, [prefs])
+  }
 
-  const jump = useCallback((delta: number) => {
-    const next = current + delta
-    if (next >= 0 && next < chapters.length) void openChapter(next)
-  }, [chapters, current])
+  function readingFontStack(key: ReadingFontKey): string {
+    return READING_FONTS.find((font) => font.key === key)?.stack || READING_FONTS[0].stack
+  }
 
-  const toggleToc = useCallback(() => {
-    setTocCollapsed((value) => {
-      const next = !value
-      setPrefs((currentPrefs) => ({ ...currentPrefs, hideToc: next }))
-      return next
+  function readReadingProgressStore(): Record<string, BookReadingProgress> {
+    try {
+      const value = JSON.parse(localStorage.getItem(READING_PROGRESS_KEY) || '{}')
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+    } catch {
+      return {}
+    }
+  }
+
+  function loadBookReadingProgress(bookName: string): BookReadingProgress | null {
+    if (!bookName) return null
+    const value = readReadingProgressStore()[bookName]
+    if (!value || typeof value !== 'object') return null
+    const positions: Record<string, ReadingPosition> = {}
+    if (value.positions && typeof value.positions === 'object') {
+      for (const [path, position] of Object.entries(value.positions)) {
+        if (!position || typeof position !== 'object') continue
+        positions[path] = {
+          top: Math.max(0, finite((position as ReadingPosition).top)),
+          ratio: Math.min(1, Math.max(0, finite((position as ReadingPosition).ratio))),
+          updatedAt: Math.max(0, finite((position as ReadingPosition).updatedAt)),
+        }
+      }
+    }
+    return {
+      lastPath: typeof value.lastPath === 'string' ? value.lastPath : '',
+      positions,
+      updatedAt: Math.max(0, finite(value.updatedAt)),
+    }
+  }
+
+  function saveBookReadingProgress(bookName: string, chapterPath: string, top: number, ratio: number): void {
+    if (!bookName || !chapterPath) return
+    try {
+      const store = readReadingProgressStore()
+      const previous = store[bookName] || { lastPath: '', positions: {}, updatedAt: 0 }
+      const positions = Object.fromEntries(
+        Object.entries({
+          ...previous.positions,
+          [chapterPath]: {
+            top: Math.max(0, top),
+            ratio: Math.min(1, Math.max(0, ratio)),
+            updatedAt: Date.now(),
+          },
+        }).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 600),
+      )
+      store[bookName] = { lastPath: chapterPath, positions, updatedAt: Date.now() }
+      const recent = Object.fromEntries(
+        Object.entries(store).sort(([, a], [, b]) => b.updatedAt - a.updatedAt).slice(0, 16),
+      )
+      localStorage.setItem(READING_PROGRESS_KEY, JSON.stringify(recent))
+    } catch {
+      // Local storage failures must never block reading.
+    }
+  }
+
+  function markdownHeadingList(content: string): Array<{ level: number; title: string }> {
+    return content.split('\n').flatMap((line) => {
+      const match = line.trim().match(/^(#{2,4})\s+(.+?)\s*$/)
+      return match?.[2] ? [{ level: match[1].length, title: match[2] }] : []
     })
-  }, [])
+  }
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      // 阅读页签没激活时快捷键不生效：五个工作区常驻挂载（hidden），不设这道门的话
-      // 用户在书架/角色页也会被劫持 Alt+←/→（浏览器前进后退一起失效），并把看不见
-      // 的阅读器切章、重拉正文。
-      if (!active) return
-      const target = event.target as HTMLElement | null
-      if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
-      if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-        event.preventDefault()
-        jump(event.key === 'ArrowLeft' ? -1 : 1)
-        return
+  function ReadWorkspace({ book, refreshKey, active }: { book: Book | null; refreshKey: number; active: boolean }) {
+    const [chapters, setChapters] = useState<Chapter[]>([])
+    const [phase, setPhase] = useState<LoadPhase>('idle')
+    const [error, setError] = useState('')
+    const [query, setQuery] = useState('')
+    const [current, setCurrent] = useState(-1)
+    const [content, setContent] = useState('')
+    const [contentPhase, setContentPhase] = useState<LoadPhase>('idle')
+    const [prefs, setPrefs] = useState<ReadingPrefs>(loadReadingPrefs)
+    const [focusMode, setFocusMode] = useState(false)
+    const [tocCollapsed, setTocCollapsed] = useState(prefs.hideToc)
+    const [infoOpen, setInfoOpen] = useState(false)
+    const [settingsOpen, setSettingsOpen] = useState(false)
+    const [scrollPct, setScrollPct] = useState(0)
+    const [illustrationCount, setIllustrationCount] = useState(0)
+    const readSeq = useRef(0)
+    const readerScrollRef = useRef<HTMLDivElement>(null)
+    const paperRef = useRef<HTMLElement>(null)
+    const settingsRef = useRef<HTMLDivElement>(null)
+    const pendingRestoreRef = useRef<{ path: string; top: number; ratio: number } | null>(null)
+    const latestPositionRef = useRef({ path: '', top: 0, ratio: 0 })
+    const saveTimerRef = useRef(0)
+
+    const load = useCallback(async () => {
+      if (!book) { setChapters([]); setCurrent(-1); setContent(''); setPhase('idle'); return }
+      setPhase('loading')
+      setContent('')
+      setContentPhase('idle')
+      setError('')
+      try {
+        const payload = await api<{ chapters: Chapter[] | null }>(`/finals?book=${encodeURIComponent(book.name)}`)
+        const rows = payload.chapters || []
+        setChapters(rows)
+        const saved = loadBookReadingProgress(book.name)
+        const savedIndex = saved?.lastPath ? rows.findIndex((row) => row.path === saved.lastPath) : -1
+        setCurrent(savedIndex >= 0 ? savedIndex : (rows.length ? 0 : -1))
+        setPhase('ready')
+      } catch (reason) {
+        setError(messageOf(reason))
+        setPhase('failed')
       }
-      if (event.altKey || event.ctrlKey || event.metaKey) return
-      if (event.key === '[') {
-        event.preventDefault()
-        toggleToc()
-      } else if (event.key === ']') {
-        event.preventDefault()
-        setInfoOpen((value) => !value)
+    }, [book?.name])
+
+    useEffect(() => { void load() }, [load, refreshKey])
+
+    const openChapter = async (index: number) => {
+      if (!book || index < 0 || index >= chapters.length) return
+      const seq = ++readSeq.current
+      const target = chapters[index]
+      const savedPosition = loadBookReadingProgress(book.name)?.positions[target.path]
+      pendingRestoreRef.current = {
+        path: target.path,
+        top: savedPosition?.top || 0,
+        ratio: savedPosition?.ratio || 0,
+      }
+      saveBookReadingProgress(book.name, target.path, savedPosition?.top || 0, savedPosition?.ratio || 0)
+      setScrollPct(Math.round((savedPosition?.ratio || 0) * 100))
+      setCurrent(index)
+      setContent('')
+      setContentPhase('loading')
+      setSettingsOpen(false)
+      setError('')
+      try {
+        const payload = await api<{ content: string }>(`/final?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(chapters[index].path)}`)
+        if (seq !== readSeq.current) return
+        setContent(payload.content || '')
+        setContentPhase('ready')
+      } catch (reason) {
+        if (seq !== readSeq.current) return
+        setError(messageOf(reason))
+        setContentPhase('failed')
       }
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [jump, toggleToc, active])
 
-  useEffect(() => {
-    if (!settingsOpen) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!settingsRef.current?.contains(event.target as Node)) setSettingsOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSettingsOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [settingsOpen])
+    useEffect(() => {
+      if (chapters.length && current >= 0) void openChapter(current)
+    }, [book?.name, chapters])
 
-  useEffect(() => {
-    if (!active || contentPhase !== 'ready' || current < 0 || !chapters[current]) return
-    const pending = pendingRestoreRef.current
-    if (!pending || pending.path !== chapters[current].path) return
-    let attempts = 0
-    let settledTicks = 0
-    let interval = 0
-    const settle = () => {
-      const el = readerScrollRef.current
-      if (!el || pendingRestoreRef.current !== pending) return
-      const max = Math.max(0, el.scrollHeight - el.clientHeight)
-      if (max <= 0) {
+    useEffect(() => {
+      try {
+        localStorage.setItem(READING_PREFS_KEY, JSON.stringify(prefs))
+      } catch {
+        // Preference persistence is optional.
+      }
+    }, [prefs])
+
+    const jump = useCallback((delta: number) => {
+      const next = current + delta
+      if (next >= 0 && next < chapters.length) void openChapter(next)
+    }, [chapters, current])
+
+    const toggleToc = useCallback(() => {
+      setTocCollapsed((value) => {
+        const next = !value
+        setPrefs((currentPrefs) => ({ ...currentPrefs, hideToc: next }))
+        return next
+      })
+    }, [])
+
+    useEffect(() => {
+      const onKeyDown = (event: KeyboardEvent) => {
+        // 阅读页签没激活时快捷键不生效：五个工作区常驻挂载（hidden），不设这道门的话
+        // 用户在书架/角色页也会被劫持 Alt+←/→（浏览器前进后退一起失效），并把看不见
+        // 的阅读器切章、重拉正文。
+        if (!active) return
+        const target = event.target as HTMLElement | null
+        if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
+        if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+          event.preventDefault()
+          jump(event.key === 'ArrowLeft' ? -1 : 1)
+          return
+        }
+        if (event.altKey || event.ctrlKey || event.metaKey) return
+        if (event.key === '[') {
+          event.preventDefault()
+          toggleToc()
+        } else if (event.key === ']') {
+          event.preventDefault()
+          setInfoOpen((value) => !value)
+        }
+      }
+      window.addEventListener('keydown', onKeyDown)
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }, [jump, toggleToc, active])
+
+    useEffect(() => {
+      if (!settingsOpen) return
+      const onPointerDown = (event: PointerEvent) => {
+        if (!settingsRef.current?.contains(event.target as Node)) setSettingsOpen(false)
+      }
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') setSettingsOpen(false)
+      }
+      document.addEventListener('pointerdown', onPointerDown, true)
+      window.addEventListener('keydown', onKeyDown)
+      return () => {
+        document.removeEventListener('pointerdown', onPointerDown, true)
+        window.removeEventListener('keydown', onKeyDown)
+      }
+    }, [settingsOpen])
+
+    useEffect(() => {
+      if (!active || contentPhase !== 'ready' || current < 0 || !chapters[current]) return
+      const pending = pendingRestoreRef.current
+      if (!pending || pending.path !== chapters[current].path) return
+      let attempts = 0
+      let settledTicks = 0
+      let interval = 0
+      const settle = () => {
+        const el = readerScrollRef.current
+        if (!el || pendingRestoreRef.current !== pending) return
+        const max = Math.max(0, el.scrollHeight - el.clientHeight)
+        if (max <= 0) {
+          attempts += 1
+          if (attempts >= 100) {
+            pendingRestoreRef.current = null
+            if (interval) window.clearInterval(interval)
+          }
+          return
+        }
+        const desired = pending.top > 0 ? pending.top : pending.ratio * max
+        const top = Math.min(max, Math.max(0, desired))
+        el.scrollTop = top
+        latestPositionRef.current = { path: pending.path, top, ratio: max > 0 ? top / max : 0 }
+        setScrollPct(Math.round(latestPositionRef.current.ratio * 100))
         attempts += 1
-        if (attempts >= 100) {
+        settledTicks += 1
+        if (settledTicks >= 10 || attempts >= 100) {
           pendingRestoreRef.current = null
           if (interval) window.clearInterval(interval)
         }
-        return
       }
-      const desired = pending.top > 0 ? pending.top : pending.ratio * max
-      const top = Math.min(max, Math.max(0, desired))
-      el.scrollTop = top
-      latestPositionRef.current = { path: pending.path, top, ratio: max > 0 ? top / max : 0 }
-      setScrollPct(Math.round(latestPositionRef.current.ratio * 100))
-      attempts += 1
-      settledTicks += 1
-      if (settledTicks >= 10 || attempts >= 100) {
-        pendingRestoreRef.current = null
+      const firstTimer = window.setTimeout(() => {
+        settle()
+        interval = window.setInterval(settle, 100)
+      }, 40)
+      return () => {
+        window.clearTimeout(firstTimer)
         if (interval) window.clearInterval(interval)
       }
-    }
-    const firstTimer = window.setTimeout(() => {
-      settle()
-      interval = window.setInterval(settle, 100)
-    }, 40)
-    return () => {
-      window.clearTimeout(firstTimer)
-      if (interval) window.clearInterval(interval)
-    }
-  }, [active, chapters, content, contentPhase, current])
+    }, [active, chapters, content, contentPhase, current])
 
-  useEffect(() => () => {
-    window.clearTimeout(saveTimerRef.current)
-    const latest = latestPositionRef.current
-    if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio)
-  }, [book?.name])
-
-  useEffect(() => {
-    const saveLatest = () => {
+    useEffect(() => () => {
+      window.clearTimeout(saveTimerRef.current)
       const latest = latestPositionRef.current
       if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio)
-    }
-    window.addEventListener('pagehide', saveLatest)
-    window.addEventListener('beforeunload', saveLatest)
-    return () => {
-      window.removeEventListener('pagehide', saveLatest)
-      window.removeEventListener('beforeunload', saveLatest)
-    }
-  }, [book?.name])
+    }, [book?.name])
 
-  const handleReaderScroll = (event: UIEvent<HTMLDivElement>) => {
-    const el = event.currentTarget
-    const max = Math.max(0, el.scrollHeight - el.clientHeight)
-    const ratio = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0
-    const next = Math.round(ratio * 100)
-    setScrollPct((previous) => previous === next ? previous : next)
-    const chapter = chapters[current]
-    if (!book || !chapter) return
-    const top = el.scrollTop
-    latestPositionRef.current = { path: chapter.path, top, ratio }
-    window.clearTimeout(saveTimerRef.current)
-    saveTimerRef.current = window.setTimeout(() => {
-      saveBookReadingProgress(book.name, chapter.path, top, ratio)
-    }, 180)
+    useEffect(() => {
+      const saveLatest = () => {
+        const latest = latestPositionRef.current
+        if (book?.name && latest.path) saveBookReadingProgress(book.name, latest.path, latest.top, latest.ratio)
+      }
+      window.addEventListener('pagehide', saveLatest)
+      window.addEventListener('beforeunload', saveLatest)
+      return () => {
+        window.removeEventListener('pagehide', saveLatest)
+        window.removeEventListener('beforeunload', saveLatest)
+      }
+    }, [book?.name])
+
+    const handleReaderScroll = (event: UIEvent<HTMLDivElement>) => {
+      const el = event.currentTarget
+      const max = Math.max(0, el.scrollHeight - el.clientHeight)
+      const ratio = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0
+      const next = Math.round(ratio * 100)
+      setScrollPct((previous) => previous === next ? previous : next)
+      const chapter = chapters[current]
+      if (!book || !chapter) return
+      const top = el.scrollTop
+      latestPositionRef.current = { path: chapter.path, top, ratio }
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = window.setTimeout(() => {
+        saveBookReadingProgress(book.name, chapter.path, top, ratio)
+      }, 180)
+    }
+
+    const jumpToHeading = (index: number) => {
+      const headings = paperRef.current?.querySelectorAll<HTMLElement>('.wxl-prose h2, .wxl-prose h3, .wxl-prose h4')
+      headings?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+
+    if (!book) return <EmptyState title="先选择一部作品" copy="从书架打开一本书，或在顶部选择作品后进入阅读室。" />
+
+    const filtered = chapters.filter((chapter) => {
+      const needle = query.trim().toLowerCase()
+      return !needle || `${chapter.number} ${chapter.title} ${chapter.name}`.toLowerCase().includes(needle)
+    })
+    const chapter = current >= 0 ? chapters[current] : null
+    const headings = markdownHeadingList(stripLeadingMarkdownTitle(content))
+    const bookProgress = chapters.length === 0 ? 0 : Math.round(((Math.max(0, current) + (chapter ? 1 : 0)) / chapters.length) * 100)
+    const fontLabel = READING_FONTS.find((font) => font.key === prefs.fontKey)?.label || READING_FONTS[0].label
+    const workspaceClass = `wxl-read-workspace${tocCollapsed ? ' is-toc-collapsed' : ''}${!infoOpen ? ' is-info-collapsed' : ''}${focusMode ? ' is-focus' : ''}`
+
+    return (
+      <div className={workspaceClass} data-reading-surface={prefs.background}>
+        <aside className="wxl-chapter-rail" aria-label="定稿章节目录">
+          <div className="wxl-pane-head">
+            <span className="wxl-pane-title">定稿目录</span>
+            <span className="wxl-count">{filtered.length} / {chapters.length}</span>
+          </div>
+          <div className="wxl-tools">
+            <Input
+              className="wxl-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="筛选章节"
+              aria-label="筛选章节"
+              icon={<IconSearchOutlineRegular size={13} />}
+            />
+          </div>
+          <div className="wxl-scroll">
+            {phase === 'loading' && <Skeleton rows={10} />}
+            {phase === 'failed' && <ErrorState title="章节读取失败" copy={error} onRetry={() => void load()} />}
+            {phase === 'ready' && chapters.length === 0 && <EmptyState title="还没有定稿" copy="把发布稿放进“定稿”目录，或让文学会话用 wenxue_final_write 入库。" />}
+            <div className="wxl-chapter-list">
+              {filtered.map((row) => {
+                const index = chapters.indexOf(row)
+                return (
+                  <button
+                    type="button"
+                    className={`wxl-list-button${index === current ? ' is-active' : ''}`}
+                    key={row.path}
+                    onClick={() => void openChapter(index)}
+                  >
+                    <span className="wxl-list-index">{row.number > 0 ? String(row.number).padStart(2, '0') : '—'}</span>
+                    <span className="wxl-list-copy">
+                      <span className="wxl-list-title">{row.title || row.name}</span>
+                      <span className="wxl-list-meta"><span>{formatWords(row.words)}</span><span>约 {readingMinutes(row.words)} 分钟</span></span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </aside>
+        <section className="wxl-reader" aria-label="阅读正文">
+          <div className="wxl-reader-head">
+            <button
+              className={`wxl-reader-tool${tocCollapsed ? '' : ' is-active'}`}
+              type="button"
+              onClick={toggleToc}
+              aria-label={tocCollapsed ? '显示目录' : '隐藏目录'}
+              aria-pressed={!tocCollapsed}
+              title={tocCollapsed ? '显示目录（快捷键 [）' : '隐藏目录（快捷键 [）'}
+            >
+              <IconFolderOpenOutlineRegular size={13} />
+            </button>
+            <button className="wxl-reader-tool" type="button" onClick={() => jump(-1)} disabled={current <= 0} aria-label="上一章" title="上一章 Alt+←">
+              <IconChevronRightOutlineRegular size={13} style={{ transform: 'rotate(180deg)' }} />
+            </button>
+            <div className="wxl-reader-head-copy">
+              <strong>{book.name}</strong>
+              <span>{chapter ? `${chapter.title || chapter.name} · ${current + 1} / ${chapters.length}` : '选择章节开始阅读'}</span>
+            </div>
+            <div className="wxl-read-settings" ref={settingsRef}>
+              <button
+                className={`wxl-reader-tool${settingsOpen ? ' is-active' : ''}`}
+                type="button"
+                onClick={() => setSettingsOpen((value) => !value)}
+                aria-label="阅读设置"
+                aria-expanded={settingsOpen}
+                title="字体、字号、行距、页宽和背景"
+              >
+                <span className="wxl-reader-aa">Aa</span>
+                <span>{prefs.fontSize}</span>
+              </button>
+              {settingsOpen && (
+                <div className="wxl-read-settings-panel" role="dialog" aria-label="阅读设置">
+                  <div className="wxl-read-settings-title">
+                    <strong>阅读设置</strong>
+                    <span>自动保存</span>
+                  </div>
+                  <label className="wxl-read-setting-row">
+                    <span>字体</span>
+                    <select
+                      className="wxl-select"
+                      value={prefs.fontKey}
+                      onChange={(event) => setPrefs((value) => ({ ...value, fontKey: event.target.value as ReadingFontKey }))}
+                      aria-label="正文字体"
+                    >
+                      {READING_FONTS.map((font) => <option key={font.key} value={font.key}>{font.label}</option>)}
+                    </select>
+                  </label>
+                  <div className="wxl-read-setting-row">
+                    <span>背景</span>
+                    <div className="wxl-read-surfaces" role="radiogroup" aria-label="阅读背景">
+                      {READING_BACKGROUNDS.map((item) => (
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={prefs.background === item.key}
+                          className={`wxl-read-surface is-${item.key}`}
+                          key={item.key}
+                          onClick={() => setPrefs((value) => ({ ...value, background: item.key }))}
+                          title={item.label}
+                        >
+                          <span aria-hidden="true" />
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="wxl-read-setting-row">
+                    <span>字号</span>
+                    <output>{prefs.fontSize}px</output>
+                    <input
+                      type="range"
+                      min={READING_SIZE_MIN}
+                      max={READING_SIZE_MAX}
+                      step="1"
+                      value={prefs.fontSize}
+                      onChange={(event) => setPrefs((value) => ({ ...value, fontSize: clampNumber(event.target.value, READING_SIZE_MIN, READING_SIZE_MAX, value.fontSize) }))}
+                      aria-label="正文字号"
+                    />
+                  </label>
+                  <label className="wxl-read-setting-row">
+                    <span>行距</span>
+                    <output>{prefs.lineHeight.toFixed(2)}</output>
+                    <input
+                      type="range"
+                      min={READING_LEADING_MIN}
+                      max={READING_LEADING_MAX}
+                      step="0.02"
+                      value={prefs.lineHeight}
+                      onChange={(event) => setPrefs((value) => ({ ...value, lineHeight: clampNumber(event.target.value, READING_LEADING_MIN, READING_LEADING_MAX, value.lineHeight, 0.02) }))}
+                      aria-label="正文行距"
+                    />
+                  </label>
+                  <label className="wxl-read-setting-row">
+                    <span>页宽</span>
+                    <output>{prefs.pageWidth}px</output>
+                    <input
+                      type="range"
+                      min={READING_PAGE_WIDTH_MIN}
+                      max={READING_PAGE_WIDTH_MAX}
+                      step="20"
+                      value={prefs.pageWidth}
+                      onChange={(event) => setPrefs((value) => ({ ...value, pageWidth: clampNumber(event.target.value, READING_PAGE_WIDTH_MIN, READING_PAGE_WIDTH_MAX, value.pageWidth) }))}
+                      aria-label="阅读页面宽度"
+                    />
+                  </label>
+                  <p className="wxl-read-settings-hint">Alt + ←/→ 翻章，[ 收放目录，] 收放阅读信息。</p>
+                </div>
+              )}
+            </div>
+            <button
+              className={`wxl-reader-tool${infoOpen ? ' is-active' : ''}`}
+              type="button"
+              onClick={() => setInfoOpen((value) => !value)}
+              aria-label={infoOpen ? '隐藏阅读信息' : '显示阅读信息'}
+              aria-pressed={infoOpen}
+              title="章内导航与阅读信息 ]"
+            >
+              <IconEyeOutlineRegular size={13} />
+            </button>
+            <button
+              className={`wxl-reader-tool${focusMode ? ' is-active' : ''}`}
+              type="button"
+              onClick={() => setFocusMode((value) => !value)}
+              aria-label={focusMode ? '退出专注阅读' : '专注阅读'}
+              aria-pressed={focusMode}
+              title={focusMode ? '退出专注阅读' : '专注阅读'}
+            >
+              <IconFullscreenOutlineRegular size={13} />
+            </button>
+            <button className="wxl-reader-tool" type="button" onClick={() => jump(1)} disabled={current < 0 || current >= chapters.length - 1} aria-label="下一章" title="下一章 Alt+→">
+              <IconChevronRightOutlineRegular size={13} />
+            </button>
+          </div>
+          <div
+            className="wxl-read-progress"
+            role="progressbar"
+            aria-label="本章阅读进度"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={scrollPct}
+          >
+            <span style={{ width: `${scrollPct}%` }} />
+          </div>
+          <div className="wxl-reader-scroll" ref={readerScrollRef} onScroll={handleReaderScroll}>
+            {contentPhase === 'loading' && <Skeleton rows={14} />}
+            {contentPhase === 'failed' && <ErrorState title="正文读取失败" copy={error} onRetry={() => void openChapter(current)} />}
+            {!chapter && contentPhase === 'idle' && <EmptyState title="选择一章开始阅读" copy="阅读室只显示“定稿”目录中的发布版本，不混入草稿。" />}
+            {chapter && contentPhase === 'ready' && (
+              <article
+                className="wxl-paper"
+                ref={paperRef}
+                style={{
+                  '--wxl-reading-width': `${prefs.pageWidth}px`,
+                  '--wxl-reading-font': readingFontStack(prefs.fontKey),
+                } as CSSProperties}
+              >
+                <div className="wxl-paper-kicker">
+                  <span>{chapter.number > 0 ? `第 ${chapter.number} 章` : '章节'}</span>
+                  <span>{formatWords(chapter.words)}</span>
+                  <span>约 {readingMinutes(chapter.words)} 分钟</span>
+                </div>
+                <h1>{chapter.title || chapter.name}</h1>
+                {book && (
+                  <section className="wxl-chapter-images" aria-label="本章插图" hidden={illustrationCount === 0}>
+                    <div className="wxl-chapter-images-head">
+                      <strong>本章插图</strong>
+                      <em>{illustrationCount} 张 · 点开看原图</em>
+                    </div>
+                    <ChapterImagesStrip book={book.name} chapter={chapter.path} onCount={setIllustrationCount} />
+                  </section>
+                )}
+                <div className="wxl-prose" style={{ '--wxl-reader-size': `${prefs.fontSize}px`, '--wxl-reader-leading': prefs.lineHeight } as CSSProperties}>
+                  <MarkdownText text={stripLeadingMarkdownTitle(content)} labels={WENXUE_MARKDOWN_LABELS} />
+                </div>
+                <div className="wxl-reader-foot">
+                  <button type="button" className="wxl-read-nav" disabled={current <= 0} onClick={() => void openChapter(current - 1)}>
+                    {current > 0 ? `上一章：${chapters[current - 1].title}` : '已是第一章'}
+                  </button>
+                  <button type="button" className="wxl-read-nav" disabled={current < 0 || current >= chapters.length - 1} onClick={() => void openChapter(current + 1)}>
+                    {current < chapters.length - 1 ? `下一章：${chapters[current + 1].title}` : '已是最后一章'}
+                  </button>
+                </div>
+              </article>
+            )}
+          </div>
+        </section>
+        <aside className="wxl-read-aside" aria-label="阅读信息">
+          <div className="wxl-pane-head"><span className="wxl-pane-title">阅读信息</span></div>
+          <div className="wxl-aside-body">
+            <section className="wxl-aside-card">
+              <h3>作品进度</h3>
+              {[
+                ['章节', formatNumber(book.chapters)],
+                ['定稿', formatNumber(book.finals)],
+                ['正文', formatWords(book.words)],
+                ['角色卡', formatNumber(book.characters)],
+              ].map(([label, value]) => <div className="wxl-aside-row" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+            </section>
+            <section className="wxl-aside-card">
+              <h3>当前章节</h3>
+              {chapter ? (
+                <>
+                  <div className="wxl-aside-row"><span>章序</span><strong>{current + 1}/{chapters.length}</strong></div>
+                  <div className="wxl-aside-row"><span>字数</span><strong>{formatNumber(chapter.words)}</strong></div>
+                  <div className="wxl-aside-row"><span>预计</span><strong>{readingMinutes(chapter.words)} 分</strong></div>
+                  <div className="wxl-aside-row"><span>章内</span><strong>{scrollPct}%</strong></div>
+                  <div className="wxl-aside-row"><span>全书</span><strong>{bookProgress}%</strong></div>
+                </>
+              ) : <p className="wxl-aside-note">从目录选择一章。</p>}
+            </section>
+            <section className="wxl-aside-card">
+              <h3>章内导航</h3>
+              {headings.length > 0 ? (
+                <div className="wxl-read-outline">
+                  {headings.map((heading, index) => (
+                    <button
+                      type="button"
+                      key={`${heading.title}:${index}`}
+                      style={{ '--wxl-outline-level': heading.level - 1 } as CSSProperties}
+                      onClick={() => jumpToHeading(index)}
+                      title={heading.title}
+                    >
+                      {heading.title}
+                    </button>
+                  ))}
+                </div>
+              ) : <p className="wxl-aside-note">本章没有小标题，正文连续阅读。</p>}
+            </section>
+            <section className="wxl-aside-card">
+              <h3>当前排版</h3>
+              <p className="wxl-aside-note">{fontLabel} · {prefs.fontSize}px · 行距 {prefs.lineHeight.toFixed(2)} · 页宽 {prefs.pageWidth}px</p>
+            </section>
+            <section className="wxl-aside-card">
+              <h3>说明</h3>
+              <p className="wxl-aside-note">阅读室只收“定稿”目录。草稿、角色和设定仍在各自工作面中维护。</p>
+            </section>
+          </div>
+        </aside>
+      </div>
+    )
   }
 
-  const jumpToHeading = (index: number) => {
-    const headings = paperRef.current?.querySelectorAll<HTMLElement>('.wxl-prose h2, .wxl-prose h3, .wxl-prose h4')
-    headings?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  interface PortraitProfile {
+    name: string
+    gender?: string
+    age?: string
+    appearance?: string
+    figure?: string
+    personality?: string
+    tags?: string[]
   }
 
-  if (!book) return <EmptyState title="先选择一部作品" copy="从书架打开一本书，或在顶部选择作品后进入阅读室。" />
+  function CharacterPortrait({
+    mode,
+    id,
+    name,
+    book,
+    characterPath,
+    profile,
+    canSave,
+  }: {
+    mode: CharacterMode
+    id?: string
+    name: string
+    book?: string
+    characterPath?: string
+    profile: PortraitProfile
+    canSave: boolean
+  }) {
+    const [src, setSrc] = useState('')
+    const [generated, setGenerated] = useState(false)
+    const [generating, setGenerating] = useState(false)
+    const [saving, setSaving] = useState(false)
+    const [savedPath, setSavedPath] = useState('')
+    const [error, setError] = useState('')
+    const abortRef = useRef<AbortController | null>(null)
 
-  const filtered = chapters.filter((chapter) => {
-    const needle = query.trim().toLowerCase()
-    return !needle || `${chapter.number} ${chapter.title} ${chapter.name}`.toLowerCase().includes(needle)
-  })
-  const chapter = current >= 0 ? chapters[current] : null
-  const headings = markdownHeadingList(stripLeadingMarkdownTitle(content))
-  const bookProgress = chapters.length === 0 ? 0 : Math.round(((Math.max(0, current) + (chapter ? 1 : 0)) / chapters.length) * 100)
-  const fontLabel = READING_FONTS.find((font) => font.key === prefs.fontKey)?.label || READING_FONTS[0].label
-  const workspaceClass = `wxl-read-workspace${tocCollapsed ? ' is-toc-collapsed' : ''}${!infoOpen ? ' is-info-collapsed' : ''}${focusMode ? ' is-focus' : ''}`
+    useEffect(() => {
+      let alive = true
+      abortRef.current?.abort()
+      setGenerating(false)
+      setSrc('')
+      setGenerated(false)
+      setSavedPath('')
+      setError('')
+      if (!name) return () => { alive = false }
+      if (mode === 'library' && id) {
+        api<{ url: string }>(`/portrait?id=${encodeURIComponent(id)}`)
+          .then((payload) => { if (alive) setSrc(payload.url || '') })
+          .catch(() => { if (alive) setSrc('') })
+      } else if (mode === 'book' && book && characterPath) {
+        const params = new URLSearchParams({ book, character: characterPath })
+        api<{ url: string; path: string }>(`/book-portrait?${params.toString()}`)
+          .then((payload) => {
+            if (!alive) return
+            setSrc(payload.url || '')
+            setSavedPath(payload.path || '')
+          })
+          .catch(() => { if (alive) setSrc('') })
+      }
+      return () => { alive = false }
+    }, [mode, id, book, characterPath, name])
 
-  return (
-    <div className={workspaceClass} data-reading-surface={prefs.background}>
-      <aside className="wxl-chapter-rail" aria-label="定稿章节目录">
-        <div className="wxl-pane-head">
-          <span className="wxl-pane-title">定稿目录</span>
-          <span className="wxl-count">{filtered.length} / {chapters.length}</span>
+    useEffect(() => () => abortRef.current?.abort(), [])
+
+    const generate = async () => {
+      const controller = new AbortController()
+      abortRef.current?.abort()
+      abortRef.current = controller
+      setGenerating(true)
+      setError('')
+      try {
+        const payload = await api<{ url: string }>('/portrait/generate', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            source: mode,
+            id: id || '',
+            book: book || '',
+            characterPath: characterPath || '',
+            profile,
+          }),
+          signal: controller.signal,
+        })
+        setSrc(payload.url || '')
+        setGenerated(true)
+        setSavedPath('')
+      } catch (reason) {
+        if ((reason as any)?.name !== 'AbortError') setError(messageOf(reason))
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null
+          setGenerating(false)
+        }
+      }
+    }
+
+    const save = async () => {
+      if (!src || !book || !characterPath) return
+      setSaving(true)
+      setError('')
+      try {
+        const payload = await api<{ path: string }>('/book-portrait/save', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ book, characterPath, dataUrl: src }),
+        })
+        setSavedPath(payload.path || '')
+        setGenerated(false)
+      } catch (reason) {
+        setError(messageOf(reason))
+      } finally {
+        setSaving(false)
+      }
+    }
+
+    return (
+      <div className="wxl-portrait-stack">
+        <div className={`wxl-portrait${generating ? ' is-generating' : ''}`}>
+          {src ? <img src={src} alt={`${name}的立绘`} /> : initials(name)}
+          {generating && (
+            <span className="wxl-portrait-loading" role="status">
+              <IconSparkleRegular size={17} />
+              生成中
+            </span>
+          )}
         </div>
-        <div className="wxl-tools">
-          <Input
-            className="wxl-search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="筛选章节"
-            aria-label="筛选章节"
-            icon={<IconSearchOutlineRegular size={13} />}
+        <div className="wxl-portrait-tools">
+          <button
+            type="button"
+            className="wxl-portrait-button is-primary"
+            disabled={generating || saving}
+            onClick={() => void generate()}
+          >
+            <IconSparkleRegular size={11} />
+            {generating ? '生成中' : 'AI 生成剧照'}
+          </button>
+          {generating && (
+            <button type="button" className="wxl-portrait-button" onClick={() => abortRef.current?.abort()}>
+              取消
+            </button>
+          )}
+          {!generating && generated && canSave && (
+            <button type="button" className="wxl-portrait-button" disabled={saving} onClick={() => void save()}>
+              {saving ? '保存中' : '保存到本书'}
+            </button>
+          )}
+        </div>
+        {generating && <div className="wxl-portrait-note">本地模型通常需要 15–40 秒</div>}
+        {!generating && generated && !canSave && <div className="wxl-portrait-note">只读预览，不写回共用角色库</div>}
+        {!generating && savedPath && <div className="wxl-portrait-note" title={savedPath}>已保存 · {savedPath.split('/').pop()}</div>}
+        {error && <div className="wxl-portrait-error" role="alert">{error}</div>}
+      </div>
+    )
+  }
+
+  function SharedCharacterDetail({ item, phase, error, onRetry }: {
+    item: CharacterItem | null
+    phase: LoadPhase
+    error: string
+    onRetry: () => void
+  }) {
+    if (phase === 'loading') return <Skeleton rows={12} />
+    if (phase === 'failed') return <ErrorState title="角色详情读取失败" copy={error} onRetry={onRetry} />
+    if (!item) return <EmptyState title="选择一个角色" copy="从左侧角色索引选择角色，查看档案、关系与台词样例。" />
+    const sections = [
+      ['背景', item.background],
+      ['性格', item.personality],
+      ['外貌', item.appearance],
+      ['体型', item.figure],
+      ['动机', item.motivation],
+      ['人物弧线', item.arc],
+      ['当前状态', statusLabel(item.status)],
+      ['备注', item.notes],
+    ].filter(([, value]) => String(value || '').trim())
+    return (
+      <div className="wxl-character-detail">
+        <div className="wxl-character-hero">
+          <CharacterPortrait
+            mode="library"
+            id={item.id}
+            name={item.name}
+            profile={{
+              name: item.name,
+              gender: item.gender,
+              age: item.age,
+              appearance: item.appearance,
+              figure: item.figure,
+              personality: item.personality,
+              tags: item.tags,
+            }}
+            canSave={false}
           />
+          <div className="wxl-character-main">
+            <div className="wxl-feature-kicker">CHARACTER DOSSIER · {kindLabel(item.kind)}</div>
+            <h1>{item.name}</h1>
+            <div className="wxl-document-meta">
+              <span>{roleLabel(item.roleType)}</span>
+              <span>{item.gender || '性别未记'}</span>
+              <span>{item.age || '年龄未记'}</span>
+              <span>{statusLabel(item.status)}</span>
+            </div>
+            <div className="wxl-tag-row">
+              {(item.tags || []).map((tag) => <span className="wxl-tag" key={tag}>{tag}</span>)}
+            </div>
+            <p className="wxl-summary">{item.background || item.personality || '这份角色档案还没有摘要。'}</p>
+          </div>
         </div>
-        <div className="wxl-scroll">
+        {sections.length > 0 && (
+          <div className="wxl-character-sections">
+            {sections.map(([label, value]) => (
+              <section className="wxl-character-section" key={label}>
+                <h2>{label}</h2>
+                <p>{value}</p>
+              </section>
+            ))}
+          </div>
+        )}
+        {item.dialogueSamples && item.dialogueSamples.length > 0 && (
+          <section className="wxl-character-section" style={{ marginTop: 8 }}>
+            <h2>台词样例</h2>
+            <p>{item.dialogueSamples.map((line) => `“${line}”`).join('\n')}</p>
+          </section>
+        )}
+        <div className="wxl-readonly">
+          <IconCheckCircleOutlineRegular size={13} />
+          <span>Gaea 角色库在 V5 只读。写入仍由 V4 角色面板维护；本书角色卡走文学会话的 wenxue_character_* 工具。</span>
+        </div>
+      </div>
+    )
+  }
+
+  function RelationshipGraphOverlay({
+    bookName,
+    character,
+    onClose,
+    onOpenCharacter,
+  }: {
+    bookName: string
+    character: BookCharacter
+    onClose: () => void
+    onOpenCharacter: (path: string) => void
+  }) {
+    const [nodes, setNodes] = useState<RelationshipNode[]>([])
+    const [edges, setEdges] = useState<RelationshipEdge[]>([])
+    const [phase, setPhase] = useState<LoadPhase>('loading')
+    const [error, setError] = useState('')
+
+    const load = useCallback(async () => {
+      setPhase('loading')
+      setError('')
+      try {
+        const params = new URLSearchParams({ book: bookName, path: character.path })
+        const payload = await api<{ nodes: RelationshipNode[] | null; edges: RelationshipEdge[] | null }>(`/book-relationship-graph?${params.toString()}`)
+        setNodes(payload.nodes || [])
+        setEdges(payload.edges || [])
+        setPhase('ready')
+      } catch (reason) {
+        setError(messageOf(reason))
+        setPhase('failed')
+      }
+    }, [bookName, character.path])
+
+    useEffect(() => { void load() }, [load])
+    useEffect(() => {
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') onClose()
+      }
+      window.addEventListener('keydown', onKeyDown)
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }, [onClose])
+
+    const layout = useMemo(() => {
+      const center = nodes.find((node) => node.center) || nodes[0]
+      const related = nodes.filter((node) => node.path !== center?.path)
+      const positions = new Map<string, { x: number; y: number }>()
+      if (center) positions.set(center.path, { x: 450, y: 280 })
+      if (related.length > 0) {
+        if (related.length === 2) {
+          const angles = [(-Math.PI * 2) / 3, Math.PI / 6]
+          angles.forEach((angle, index) => {
+            positions.set(related[index].path, {
+              x: 450 + Math.cos(angle) * 205,
+              y: 280 + Math.sin(angle) * (205 * 0.82),
+            })
+          })
+        } else {
+          const rings = related.length <= 8
+            ? [{ count: related.length, radius: 205, offset: -Math.PI / 2 }]
+            : [
+                { count: Math.min(5, related.length), radius: 132, offset: -Math.PI / 2 },
+                { count: related.length - Math.min(5, related.length), radius: 228, offset: -Math.PI / 2 + Math.PI / 12 },
+              ]
+          let index = 0
+          for (const ring of rings) {
+            for (let i = 0; i < ring.count; i += 1) {
+              const angle = ring.offset + (Math.PI * 2 * i) / Math.max(1, ring.count)
+              positions.set(related[index].path, {
+                x: 450 + Math.cos(angle) * ring.radius,
+                y: 280 + Math.sin(angle) * (ring.radius * 0.82),
+              })
+              index += 1
+            }
+          }
+        }
+      }
+      return { center, related, positions }
+    }, [nodes])
+
+    const edgeLines = edges.flatMap((edge, index) => {
+      const source = layout.positions.get(edge.source)
+      const target = layout.positions.get(edge.target)
+      if (!source || !target) return []
+      const direct = layout.center && (edge.source === layout.center.path || edge.target === layout.center.path)
+      return [{ ...edge, source, target, direct, key: `${edge.source}:${edge.target}:${index}` }]
+    })
+
+    return (
+      <div className="wxl-relationship-overlay" role="dialog" aria-modal="true" aria-label={`${character.name}的关系谱`}>
+        <div className="wxl-relationship-sheet">
+          <header className="wxl-relationship-head">
+            <IconShareOutlineRegular size={17} />
+            <div className="wxl-relationship-head-copy">
+              <strong>关系谱 · {character.name}</strong>
+              <span>{phase === 'ready' ? `${layout.related.length} 个直接关联角色` : '本书角色关系拓扑'}</span>
+            </div>
+            <button type="button" className="wxl-relationship-close" onClick={onClose} aria-label="关闭关系谱">×</button>
+          </header>
+          <div className="wxl-relationship-body">
+            <div className="wxl-relationship-canvas">
+              {phase === 'ready' && nodes.length > 0 && (
+                <>
+                  <svg className="wxl-relationship-svg" viewBox="0 0 900 560" preserveAspectRatio="none" aria-hidden="true">
+                    {edgeLines.map((edge) => (
+                      <line
+                        key={edge.key}
+                        className={`wxl-relationship-edge${edge.direct ? '' : ' is-secondary'}`}
+                        x1={edge.source.x}
+                        y1={edge.source.y}
+                        x2={edge.target.x}
+                        y2={edge.target.y}
+                      />
+                    ))}
+                  </svg>
+                  <span className="wxl-relationship-caption">本书角色 · 一跳关系</span>
+                  {nodes.map((node) => {
+                    const point = layout.positions.get(node.path)
+                    if (!point) return null
+                    return (
+                      <button
+                        type="button"
+                        className={`wxl-relationship-node${node.center ? ' is-center' : ''}${!node.center && layout.related.length > 8 ? ' is-dense' : ''}`}
+                        key={node.path}
+                        style={{ left: `${(point.x / 900) * 100}%`, top: `${(point.y / 560) * 100}%` }}
+                        onClick={() => { if (!node.center) onOpenCharacter(node.path) }}
+                        title={node.center ? `${node.name}，当前角色` : `${node.name}${node.relation ? `：${node.relation}` : ''}`}
+                      >
+                        <span className="wxl-relationship-node-name">{node.name}</span>
+                        <span className="wxl-relationship-node-meta">{node.center ? '当前角色' : `关系 ${node.degree}`}</span>
+                      </button>
+                    )
+                  })}
+                </>
+              )}
+              {phase === 'loading' && <Skeleton rows={7} />}
+              {phase === 'failed' && <ErrorState title="关系谱读取失败" copy={error} onRetry={() => void load()} />}
+              {phase === 'ready' && nodes.length === 0 && (
+                <div className="wxl-relationship-empty">
+                  <IconShareOutlineRegular size={22} />
+                  <strong>还没有可连线的角色</strong>
+                  <p>在这张角色卡的“关系”小节写下「角色名：关系说明」，即可生成拓扑图。</p>
+                </div>
+              )}
+            </div>
+            <aside className="wxl-relationship-inspector" aria-label="关系谱图例">
+              <h3>关联角色</h3>
+              {phase === 'ready' && layout.related.length > 0 && (
+                <div className="wxl-relationship-list">
+                  {layout.related.map((node) => (
+                    <button
+                      type="button"
+                      className="wxl-relationship-item"
+                      key={node.path}
+                      onClick={() => onOpenCharacter(node.path)}
+                    >
+                      <strong>{node.name} · {node.degree} 条关系</strong>
+                      <span>{node.relation || node.excerpt || '角色卡之间已建立关联'}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {phase === 'ready' && layout.related.length === 0 && (
+                <p className="wxl-aside-note">当前角色卡尚未记录有名称的关联角色。</p>
+              )}
+              <h3>连线说明</h3>
+              <p className="wxl-aside-note">实线为当前角色的直接关联，虚线为关联角色之间的补充关系。点击任一角色可切换档案。</p>
+            </aside>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  function BookCharacterDetail({ book, item, content, phase, error, onRetry, onOpenRelationships }: {
+    book: Book | null
+    item: BookCharacter | null
+    content: string
+    phase: LoadPhase
+    error: string
+    onRetry: () => void
+    onOpenRelationships: () => void
+  }) {
+    const parsed = useMemo(
+      () => parseBookCharacter(content, item?.name || '角色卡'),
+      [content, item?.path, item?.name],
+    )
+    const portraitProfile = useMemo(() => bookCharacterPortraitProfile(parsed), [parsed])
+    const [expanded, setExpanded] = useState<Set<string>>(new Set())
+    useEffect(() => { setExpanded(new Set()) }, [item?.path, content])
+    if (!item) return <EmptyState title="选择一个本书角色" copy="本书角色卡位于书目录的“角色”文件夹。" />
+    if (phase === 'loading') return <Skeleton rows={12} />
+    if (phase === 'failed') return <ErrorState title="角色卡读取失败" copy={error} onRetry={onRetry} />
+    const setting = parsed.sections.find((section) => section.title === '设定')?.lines[0]
+    const summary = parsed.intro || setting || '这份角色档案还没有摘要。'
+    const flip = (title: string) => {
+      setExpanded((current) => {
+        const next = new Set(current)
+        if (next.has(title)) next.delete(title)
+        else next.add(title)
+        return next
+      })
+    }
+    return (
+      <div className="wxl-character-detail">
+        <div className="wxl-character-hero">
+          <CharacterPortrait
+            mode="book"
+            name={parsed.name || item.name}
+            book={book?.name}
+            characterPath={item.path}
+            profile={portraitProfile}
+            canSave={Boolean(book)}
+          />
+          <div className="wxl-character-main">
+            <div className="wxl-feature-kicker">BOOK CHARACTER · 本书角色</div>
+            <h1>{parsed.name || item.name}</h1>
+            <div className="wxl-document-meta">
+              <span>{formatWords(item.words)}</span>
+              <span>{formatDate(item.modTime)}</span>
+              <span>{parsed.sections.length} 个档案小节</span>
+            </div>
+            <button type="button" className="wxl-relationship-trigger" onClick={onOpenRelationships} aria-haspopup="dialog">
+              <IconShareOutlineRegular size={12} />
+              关系谱
+            </button>
+            <div className="wxl-tag-row">
+              <span className="wxl-tag">本书角色</span>
+              <span className="wxl-tag neutral">本地角色卡</span>
+              {parsed.sections.slice(0, 4).map((section) => <span className="wxl-tag neutral" key={section.title}>{section.title}</span>)}
+            </div>
+            <p className="wxl-summary">{cleanExcerpt(summary)}</p>
+          </div>
+        </div>
+        {parsed.sections.length > 0 && (
+          <div className="wxl-character-sections">
+            {parsed.sections.map((section) => {
+              const open = expanded.has(section.title)
+              const textLength = section.lines.join('').length
+              return (
+                <section className="wxl-character-section" key={section.title}>
+                  <h2>{section.title}</h2>
+                  <div className={`wxl-character-section-copy${open ? ' is-expanded' : ''}`}>
+                    {section.lines.length > 0
+                      ? section.lines.map((line, index) => <p key={index}><NarrativeInline text={line} /></p>)
+                      : <p>这一节尚未填写。</p>}
+                  </div>
+                  {textLength > 120 && (
+                    <button type="button" className="wxl-character-section-toggle" onClick={() => flip(section.title)}>
+                      {open ? '收起本节' : '展开本节'}
+                    </button>
+                  )}
+                </section>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  function CharactersWorkspace({ book, refreshKey }: { book: Book | null; refreshKey: number }) {
+    const [mode, setMode] = useState<CharacterMode>('library')
+    const [query, setQuery] = useState('')
+    const [kind, setKind] = useState('')
+    const [items, setItems] = useState<CharacterItem[]>([])
+    const [total, setTotal] = useState(0)
+    const [phase, setPhase] = useState<LoadPhase>('loading')
+    const [error, setError] = useState('')
+    const [selectedId, setSelectedId] = useState('')
+    const [detail, setDetail] = useState<CharacterItem | null>(null)
+    const [detailPhase, setDetailPhase] = useState<LoadPhase>('idle')
+    const [detailNonce, setDetailNonce] = useState(0)
+    const [bookCards, setBookCards] = useState<BookCharacter[]>([])
+    const [selectedPath, setSelectedPath] = useState('')
+    const [bookContent, setBookContent] = useState('')
+    const [bookPhase, setBookPhase] = useState<LoadPhase>('idle')
+    const [relationshipOpen, setRelationshipOpen] = useState(false)
+
+    const loadLibrary = useCallback(async () => {
+      setPhase('loading')
+      setError('')
+      try {
+        const params = new URLSearchParams({ query, kind, limit: '50', offset: '0' })
+        const payload = await api<{ characters: CharacterItem[] | null; total: number }>(`/characters?${params.toString()}`)
+        const rows = payload.characters || []
+        setItems(rows)
+        setTotal(payload.total || rows.length)
+        setSelectedId((current) => rows.some((row) => row.id === current) ? current : (rows[0]?.id || ''))
+        setPhase('ready')
+      } catch (reason) {
+        setError(messageOf(reason))
+        setPhase('failed')
+      }
+    }, [query, kind])
+
+    const loadBookCards = useCallback(async () => {
+      if (!book) { setBookCards([]); setPhase('idle'); return }
+      setPhase('loading')
+      setError('')
+      try {
+        const payload = await api<{ cards: BookCharacter[] | null }>(`/book-characters?book=${encodeURIComponent(book.name)}`)
+        const rows = payload.cards || []
+        setBookCards(rows)
+        setSelectedPath((current) => rows.some((row) => row.path === current) ? current : (rows[0]?.path || ''))
+        setPhase('ready')
+      } catch (reason) {
+        setError(messageOf(reason))
+        setPhase('failed')
+      }
+    }, [book?.name])
+
+    useEffect(() => {
+      if (mode === 'library') {
+        const timer = window.setTimeout(() => void loadLibrary(), query.trim() ? 220 : 0)
+        return () => window.clearTimeout(timer)
+      }
+      void loadBookCards()
+    }, [mode, loadLibrary, loadBookCards, refreshKey])
+
+    useEffect(() => {
+      if (mode !== 'library' || !selectedId) { setDetail(null); setDetailPhase('idle'); return }
+      let alive = true
+      setDetailPhase('loading')
+      api<{ character: CharacterItem }>(`/character?id=${encodeURIComponent(selectedId)}`)
+        .then((payload) => {
+          if (!alive) return
+          setDetail(payload.character)
+          setDetailPhase('ready')
+        })
+        .catch((reason) => {
+          if (!alive) return
+          setError(messageOf(reason))
+          setDetailPhase('failed')
+        })
+      return () => { alive = false }
+    }, [mode, selectedId, detailNonce])
+
+    const openBookCard = async (row: BookCharacter) => {
+      if (!book) return
+      setSelectedPath(row.path)
+      setBookPhase('loading')
+      setError('')
+      try {
+        const payload = await api<{ content: string }>(`/book-character?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(row.path)}`)
+        setBookContent(payload.content || '')
+        setBookPhase('ready')
+      } catch (reason) {
+        setError(messageOf(reason))
+        setBookPhase('failed')
+      }
+    }
+
+    useEffect(() => {
+      if (mode === 'book' && selectedPath) {
+        const row = bookCards.find((item) => item.path === selectedPath)
+        if (row) void openBookCard(row)
+      }
+    }, [mode, selectedPath, bookCards.length])
+
+    useEffect(() => {
+      setRelationshipOpen(false)
+    }, [mode, selectedPath])
+
+    const activeBookCard = bookCards.find((item) => item.path === selectedPath) || null
+
+    return (
+      <div className="wxl-character-workspace">
+        <aside className="wxl-list-pane" aria-label={mode === 'library' ? 'Gaea 角色库索引' : '本书角色卡索引'}>
+          <div className="wxl-pane-head">
+            <span className="wxl-pane-title">{mode === 'library' ? 'Gaea 角色库' : '本书角色卡'}</span>
+            <span className="wxl-count">{mode === 'library' ? total : bookCards.length}</span>
+          </div>
+          <div className="wxl-mode-tabs" role="tablist" aria-label="角色来源">
+            <button type="button" role="tab" className="wxl-mode-tab" aria-selected={mode === 'library'} onClick={() => setMode('library')}>共用角色库</button>
+            <button type="button" role="tab" className="wxl-mode-tab" aria-selected={mode === 'book'} onClick={() => setMode('book')}>本书角色</button>
+          </div>
+          <div className="wxl-tools">
+            {mode === 'library' ? (
+              <>
+                <Input
+                  className="wxl-search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="搜索名称、标签、性格"
+                  aria-label="搜索角色库"
+                  icon={<IconSearchOutlineRegular size={13} />}
+                />
+                <div style={{ marginTop: 6 }}>
+                  <select className="wxl-select" value={kind} onChange={(event) => setKind(event.target.value)} aria-label="角色类型">
+                    <option value="">全部类型</option>
+                    <option value="assistant">助手</option>
+                    <option value="custom">自建</option>
+                    <option value="builtin">内置</option>
+                  </select>
+                </div>
+              </>
+            ) : (
+              <span className="wxl-count">{book ? `《${book.name}》` : '先选择作品'}</span>
+            )}
+          </div>
+          <div className="wxl-scroll">
+            {phase === 'loading' && <Skeleton rows={10} />}
+            {phase === 'failed' && <ErrorState title="角色读取失败" copy={error} onRetry={() => mode === 'library' ? void loadLibrary() : void loadBookCards()} />}
+            {mode === 'library' && phase === 'ready' && (
+              <div className="wxl-character-list">
+                {items.map((item) => (
+                  <button
+                    type="button"
+                    className={`wxl-list-button${selectedId === item.id ? ' is-active' : ''}`}
+                    key={item.id}
+                    onClick={() => setSelectedId(item.id)}
+                  >
+                    <span className="wxl-list-index">{initials(item.name)}</span>
+                    <span className="wxl-list-copy">
+                      <span className="wxl-list-title">{item.name}</span>
+                      <span className="wxl-list-meta">
+                        <span>{kindLabel(item.kind)}</span>
+                        <span>{roleLabel(item.roleType)}</span>
+                        {item.gender && <span>{item.gender}</span>}
+                      </span>
+                      <span className="wxl-list-excerpt">{item.personality || item.background || '尚未填写角色摘要'}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {mode === 'book' && !book && <EmptyState title="先选择作品" copy="从书架选择一本书后，这里会显示书目录“角色”中的角色卡。" />}
+            {mode === 'book' && book && phase === 'ready' && (
+              <div className="wxl-character-list">
+                {bookCards.map((item) => (
+                  <button
+                    type="button"
+                    className={`wxl-list-button${selectedPath === item.path ? ' is-active' : ''}`}
+                    key={item.path}
+                    onClick={() => void openBookCard(item)}
+                  >
+                    <span className="wxl-list-index">{initials(item.name)}</span>
+                    <span className="wxl-list-copy">
+                      <span className="wxl-list-title">{item.name}</span>
+                      <span className="wxl-list-meta"><span>{formatWords(item.words)}</span><span>{formatDate(item.modTime)}</span></span>
+                      <span className="wxl-list-excerpt">{cleanExcerpt(item.excerpt) || '暂无摘要'}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {mode === 'book' && book && phase === 'ready' && bookCards.length === 0 && (
+              <EmptyState title="本书还没有角色卡" copy="让文学会话用 wenxue_character_write 写卡，或用 wenxue_character_import 从共用库导入。" />
+            )}
+          </div>
+        </aside>
+        <section className="wxl-detail-pane" aria-label="角色详情">
+          <div className="wxl-pane-head">
+            <span className="wxl-pane-title">{mode === 'library' ? '角色档案' : activeBookCard?.name || '角色卡'}</span>
+            {mode === 'library' && <span className="wxl-count">只读</span>}
+          </div>
+          <div className="wxl-scroll">
+            {mode === 'library'
+              ? <SharedCharacterDetail item={detail} phase={detailPhase} error={error} onRetry={() => setDetailNonce((value) => value + 1)} />
+              : <BookCharacterDetail
+                  book={book}
+                  item={activeBookCard}
+                  content={bookContent}
+                  phase={bookPhase}
+                  error={error}
+                  onRetry={() => activeBookCard && void openBookCard(activeBookCard)}
+                  onOpenRelationships={() => setRelationshipOpen(true)}
+                />}
+          </div>
+          {mode === 'book' && relationshipOpen && book && activeBookCard && (
+            <RelationshipGraphOverlay
+              bookName={book.name}
+              character={activeBookCard}
+              onClose={() => setRelationshipOpen(false)}
+              onOpenCharacter={(path) => {
+                const row = bookCards.find((card) => card.path === path)
+                setRelationshipOpen(false)
+                if (row) void openBookCard(row)
+              }}
+            />
+          )}
+        </section>
+      </div>
+    )
+  }
+
+  function SettingsWorkspace({ book, refreshKey }: { book: Book | null; refreshKey: number }) {
+    const [docs, setDocs] = useState<SettingDoc[]>([])
+    const [dir, setDir] = useState('')
+    const [phase, setPhase] = useState<LoadPhase>('idle')
+    const [error, setError] = useState('')
+    const [query, setQuery] = useState('')
+    const [selected, setSelected] = useState('')
+    const [content, setContent] = useState('')
+    const [contentPhase, setContentPhase] = useState<LoadPhase>('idle')
+    const renderedMarkdown = useMemo(() => stripLeadingMarkdownTitle(content), [content])
+
+    const load = useCallback(async () => {
+      if (!book) { setDocs([]); setPhase('idle'); return }
+      setPhase('loading')
+      setError('')
+      try {
+        const payload = await api<{ settings: SettingDoc[] | null; dir: string }>(`/settings?book=${encodeURIComponent(book.name)}`)
+        const rows = payload.settings || []
+        setDocs(rows)
+        setDir(payload.dir || '')
+        setSelected((current) => rows.some((row) => row.path === current) ? current : (rows[0]?.path || ''))
+        setPhase('ready')
+      } catch (reason) {
+        setError(messageOf(reason))
+        setPhase('failed')
+      }
+    }, [book?.name])
+
+    useEffect(() => { void load() }, [load, refreshKey])
+
+    const openDoc = async (doc: SettingDoc) => {
+      if (!book) return
+      setSelected(doc.path)
+      setContentPhase('loading')
+      setError('')
+      try {
+        const payload = await api<{ content: string }>(`/setting?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(doc.path)}`)
+        setContent(payload.content || '')
+        setContentPhase('ready')
+      } catch (reason) {
+        setError(messageOf(reason))
+        setContentPhase('failed')
+      }
+    }
+
+    useEffect(() => {
+      const doc = docs.find((row) => row.path === selected)
+      if (doc) void openDoc(doc)
+    }, [book?.name, selected, docs])
+
+    if (!book) return <EmptyState title="先选择一部作品" copy="从书架选择作品后，可浏览“设定”“worldview”或“设定集”目录中的故事档案。" />
+    const filtered = docs.filter((doc) => !query.trim() || doc.name.toLowerCase().includes(query.trim().toLowerCase()))
+    const current = docs.find((doc) => doc.path === selected) || null
+
+    return (
+      <div className="wxl-settings-workspace">
+        <aside className="wxl-list-pane" aria-label="设定文档目录">
+          <div className="wxl-pane-head">
+            <span className="wxl-pane-title">故事设定</span>
+            <span className="wxl-count">{filtered.length} / {docs.length}</span>
+          </div>
+          <div className="wxl-tools">
+            <Input
+              className="wxl-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="筛选设定文档"
+              aria-label="筛选设定文档"
+              icon={<IconSearchOutlineRegular size={13} />}
+            />
+          </div>
+          <div className="wxl-scroll">
+            {phase === 'loading' && <Skeleton rows={8} />}
+            {phase === 'failed' && <ErrorState title="设定目录读取失败" copy={error} onRetry={() => void load()} />}
+            {phase === 'ready' && docs.length === 0 && <EmptyState title="还没有故事设定" copy="在书目录的“设定”文件夹放入 Markdown 或 TXT 文档，这里会自动出现。" />}
+            <div className="wxl-doc-list">
+              {filtered.map((doc) => (
+                <button
+                  type="button"
+                  className={`wxl-list-button${selected === doc.path ? ' is-active' : ''}`}
+                  key={doc.path}
+                  onClick={() => void openDoc(doc)}
+                >
+                  <span className="wxl-list-index">档</span>
+                  <span className="wxl-list-copy">
+                    <span className="wxl-list-title">{doc.name}</span>
+                    <span className="wxl-list-meta"><span>{formatWords(doc.words)}</span><span>{doc.path}</span></span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </aside>
+        <section className="wxl-doc-pane" aria-label="设定文档正文">
+          <div className="wxl-pane-head">
+            <span className="wxl-pane-title">{current?.name || '设定档案'}</span>
+            <span className="wxl-count">{dir || '设定'}</span>
+          </div>
+          <div className="wxl-document-reader">
+            {contentPhase === 'loading' && <Skeleton rows={12} />}
+            {contentPhase === 'failed' && <ErrorState title="设定读取失败" copy={error} onRetry={() => current && void openDoc(current)} />}
+            {!current && contentPhase === 'idle' && <EmptyState title="选择一份设定" copy="世界观、势力、地理、体系与时间线都放在书内设定档案里。" />}
+            {current && contentPhase === 'ready' && (
+              <article className="wxl-paper">
+                <div className="wxl-document-meta">
+                  <span>STORY BIBLE</span>
+                  <span>{formatWords(current.words)}</span>
+                  <span>{current.path}</span>
+                </div>
+                <h1>{current.name}</h1>
+                <div className="wxl-prose" style={{ '--wxl-reader-size': '15px', '--wxl-reader-leading': 1.85 } as CSSProperties}>
+                  <MarkdownText text={renderedMarkdown} labels={WENXUE_MARKDOWN_LABELS} />
+                </div>
+              </article>
+            )}
+          </div>
+        </section>
+      </div>
+    )
+  }
+
+  function LogsWorkspace({ refreshKey }: { refreshKey: number }) {
+    const [entries, setEntries] = useState<LogEntry[]>([])
+    const [phase, setPhase] = useState<LoadPhase>('loading')
+    const [error, setError] = useState('')
+    const [tool, setTool] = useState('')
+    const [transport, setTransport] = useState('')
+
+    const load = useCallback(async () => {
+      setPhase('loading')
+      setError('')
+      try {
+        const params = new URLSearchParams({ limit: '300', tool, transport })
+        const payload = await api<{ entries: LogEntry[] | null }>(`/logs?${params.toString()}`)
+        setEntries(payload.entries || [])
+        setPhase('ready')
+      } catch (reason) {
+        setError(messageOf(reason))
+        setPhase('failed')
+      }
+    }, [tool, transport])
+
+    useEffect(() => {
+      const timer = window.setTimeout(() => void load(), tool.trim() ? 220 : 0)
+      return () => window.clearTimeout(timer)
+    }, [load, refreshKey])
+
+    const failures = entries.filter((entry) => !entry.ok).length
+    const average = entries.length ? Math.round(entries.reduce((sum, entry) => sum + finite(entry.durMs), 0) / entries.length) : 0
+
+    return (
+      <div className="wxl-logs-page">
+        <div className="wxl-logs-summary">
+          <div className="wxl-log-metric"><span>调用</span><strong>{entries.length}</strong></div>
+          <div className="wxl-log-metric"><span>失败</span><strong>{failures}</strong></div>
+          <div className="wxl-log-metric"><span>平均耗时</span><strong>{average} ms</strong></div>
+        </div>
+        <section className="wxl-log-panel" aria-label="文学库调用日志">
+          <div className="wxl-library-head" style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>
+            <h2>调用日志</h2>
+            <div className="wxl-log-tools" style={{ marginLeft: 'auto', marginBottom: 0 }}>
+              <Input
+                className="wxl-search"
+                value={tool}
+                onChange={(event) => setTool(event.target.value)}
+                placeholder="按接口过滤，如 GET /api/shelf"
+                aria-label="按接口过滤日志"
+                icon={<IconSearchOutlineRegular size={13} />}
+              />
+              <select className="wxl-select" value={transport} onChange={(event) => setTransport(event.target.value)} aria-label="按来源过滤日志">
+                <option value="">全部来源</option>
+                <option value="http">HTTP</option>
+                <option value="mcp">MCP</option>
+              </select>
+              <Button size="sm" variant="outline" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => void load()}>刷新</Button>
+            </div>
+          </div>
           {phase === 'loading' && <Skeleton rows={10} />}
-          {phase === 'failed' && <ErrorState title="章节读取失败" copy={error} onRetry={() => void load()} />}
-          {phase === 'ready' && chapters.length === 0 && <EmptyState title="还没有定稿" copy="把发布稿放进“定稿”目录，或让文学会话用 wenxue_final_write 入库。" />}
-          <div className="wxl-chapter-list">
-            {filtered.map((row) => {
-              const index = chapters.indexOf(row)
+          {phase === 'failed' && <ErrorState title="日志读取失败" copy={error} onRetry={() => void load()} />}
+          {phase === 'ready' && entries.length === 0 && <EmptyState title="暂无调用记录" copy="执行书架、阅读、角色或设定读取后，这里会出现旁车调用日志。" />}
+          {phase === 'ready' && entries.length > 0 && (
+            <div className="wxl-log-table-wrap">
+              <table className="wxl-log-table">
+                <caption className="wxl-sr">文学库调用日志</caption>
+                <thead>
+                  <tr>
+                    <th style={{ width: 62 }}>状态</th>
+                    <th style={{ width: 142 }}>时间</th>
+                    <th style={{ width: 70 }}>来源</th>
+                    <th>接口 / 动作</th>
+                    <th style={{ width: 78 }}>耗时</th>
+                    <th style={{ width: 210 }}>错误</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {entries.map((entry, index) => (
+                    <tr key={`${entry.ts}:${entry.tool}:${index}`}>
+                      <td><span className={`wxl-tag${entry.ok ? '' : ' neutral'}`} style={{ color: entry.ok ? 'var(--wxl-ok)' : 'var(--wxl-danger)' }}>{entry.ok ? '成功' : '失败'}</span></td>
+                      <td className="wxl-code">{entry.ts.slice(0, 19).replace('T', ' ')}</td>
+                      <td>{entry.transport?.toUpperCase() || '—'}</td>
+                      <td><div>{entry.tool}</div>{entry.action && <div className="wxl-code">{entry.action}</div>}</td>
+                      <td className="wxl-code">{entry.durMs} ms</td>
+                      <td title={entry.err}>{entry.err || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    )
+  }
+
+  // ── 私密保护（纯面板层；V4 wenxue_privacy 面板面的 V5 形态。2026-12-15 拍板：PIN 锁与
+  // 手机阅读不做、不走旁车——隐藏清单/遮罩开关/匿名化全在浏览器 localStorage，旁车零改动） ──
+
+  const PRIVACY_HIDDEN_KEY = 'gaea.v5.wenxue.privacy.hidden.v1'
+  const PRIVACY_MASK_KEY = 'gaea.v5.wenxue.privacy.mask.v1'
+  const HOME_PRIVACY_KEY = 'gaea.v5.wenxue.home.privacy.v1'
+  // 私密偏好变更的跨实例广播：首页主面板 / 会话右栏文学库可能同时挂着两个
+  // WenxuePanel 实例，各自 state——写完 localStorage 后发事件让所有实例重读。
+  const WXL_PRIVACY_EVENT = 'gaea.wenxue.privacy'
+  // 档位事实源=书籍信息.md 成人等级行（旁车 readAdultLevel 同口径），无限制档才武装失焦遮罩。
+  const ADULT_LEVEL_UNRESTRICTED = '深度成人（无限制）'
+
+  function loadPrivacyHidden(): string[] {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(PRIVACY_HIDDEN_KEY) || '[]')
+      if (!Array.isArray(parsed)) return []
+      return parsed.filter((row) => typeof row === 'string' && row.trim() !== '').map((row) => row.trim())
+    } catch { return [] }
+  }
+
+  function savePrivacyHidden(names: string[]): void {
+    try { localStorage.setItem(PRIVACY_HIDDEN_KEY, JSON.stringify(names)) } catch { /* 偏好写不进不阻断面板 */ }
+    try { window.dispatchEvent(new CustomEvent(WXL_PRIVACY_EVENT)) } catch { /* 广播失败不影响本实例 */ }
+  }
+
+  function loadPrivacyMaskOnBlur(): boolean {
+    try { return localStorage.getItem(PRIVACY_MASK_KEY) !== '0' } catch { return true } // 缺省/坏值=开（V4 默认口径）
+  }
+
+  function savePrivacyMaskOnBlur(on: boolean): void {
+    try { localStorage.setItem(PRIVACY_MASK_KEY, on ? '1' : '0') } catch { /* 偏好写不进不阻断面板 */ }
+    try { window.dispatchEvent(new CustomEvent(WXL_PRIVACY_EVENT)) } catch { /* 广播失败不影响本实例 */ }
+  }
+
+  function loadHomePrivacy(): boolean {
+    try { return localStorage.getItem(HOME_PRIVACY_KEY) === '1' } catch { return false }
+  }
+
+  function saveHomePrivacy(on: boolean): void {
+    try { localStorage.setItem(HOME_PRIVACY_KEY, on ? '1' : '0') } catch { /* 偏好写不进不阻断面板 */ }
+    try { window.dispatchEvent(new CustomEvent(WXL_PRIVACY_EVENT)) } catch { /* 广播失败不影响本实例 */ }
+  }
+
+  // 失焦自动遮罩：armed=开关开且当前作品为无限制档。window blur / 页签隐藏上罩，点击摘罩
+  // （V4 PrivacyMask 同机制，无 PIN 流——PIN 锁经用户拍板不做）；只遮文学库自身，不遮壳层。
+  function PrivacyMask({ armed }: { armed: boolean }) {
+    const [masked, setMasked] = useState(false)
+    useEffect(() => {
+      if (!armed) { setMasked(false); return }
+      const cover = () => setMasked(true)
+      const coverIfHidden = () => { if (document.visibilityState === 'hidden') setMasked(true) }
+      window.addEventListener('blur', cover)
+      document.addEventListener('visibilitychange', coverIfHidden)
+      return () => {
+        window.removeEventListener('blur', cover)
+        document.removeEventListener('visibilitychange', coverIfHidden)
+      }
+    }, [armed])
+    if (!armed || !masked) return null
+    // 遮罩不放任何文案——「已隐藏私密内容」等于自曝（此地无银三百两）。视觉上就是
+    // 一块毛玻璃盖住的空面板（像卡住/加载中），点击任意处恢复；语义说明走不显示的
+    // aria-label。
+    return (
+      <div
+        className="wxl-privacy-mask"
+        role="button"
+        tabIndex={-1}
+        aria-label="继续查看"
+        onClick={() => setMasked(false)}
+      />
+    )
+  }
+
+  function PrivacyPopover({ books, hiddenNames, maskOnBlur, onToggleHidden, onToggleMask, onClose }: {
+    books: Book[]
+    hiddenNames: string[]
+    maskOnBlur: boolean
+    onToggleHidden: (name: string, hidden: boolean) => void
+    onToggleMask: (on: boolean) => void
+    onClose: () => void
+  }) {
+    const isHidden = (name: string) => hiddenNames.some((row) => row === name)
+    return (
+      <>
+        <div className="wxl-privacy-backdrop" onClick={onClose} />
+        <div className="wxl-privacy-pop" role="dialog" aria-label="私密保护">
+          <div className="wxl-privacy-pop-title">私密保护</div>
+          <label className="wxl-privacy-toggle">
+            <input
+              type="checkbox"
+              checked={maskOnBlur}
+              onChange={(event) => onToggleMask(event.target.checked)}
+              aria-label="失焦自动遮罩"
+            />
+            <span>
+              失焦自动遮罩
+              <small>离开窗口或切走页签时遮住文学库（仅当前作品为无限制档时生效）</small>
+            </span>
+          </label>
+          <div className="wxl-privacy-books">
+            {books.map((book) => {
+              const hidden = isHidden(book.name)
               return (
                 <button
                   type="button"
-                  className={`wxl-list-button${index === current ? ' is-active' : ''}`}
-                  key={row.path}
-                  onClick={() => void openChapter(index)}
+                  key={book.name}
+                  className={`wxl-privacy-book${hidden ? ' is-hidden' : ''}`}
+                  title={hidden ? '恢复显示' : '在书架隐藏此书'}
+                  onClick={() => onToggleHidden(book.name, !hidden)}
                 >
-                  <span className="wxl-list-index">{row.number > 0 ? String(row.number).padStart(2, '0') : '—'}</span>
-                  <span className="wxl-list-copy">
-                    <span className="wxl-list-title">{row.title || row.name}</span>
-                    <span className="wxl-list-meta"><span>{formatWords(row.words)}</span><span>约 {readingMinutes(row.words)} 分钟</span></span>
-                  </span>
+                  {hidden ? <IconEyeOffOutlineRegular size={13} /> : <IconEyeOutlineRegular size={13} />}
+                  <span className="wxl-privacy-book-name">{book.name}</span>
+                  <span className="wxl-privacy-book-level">{book.adultLevel || '全年龄'}</span>
                 </button>
               )
             })}
           </div>
+          <div className="wxl-privacy-note">隐藏只影响本机文学库面板的显示（浏览器偏好，当前作品不隐藏）；再点同一行即恢复。</div>
         </div>
-      </aside>
-      <section className="wxl-reader" aria-label="阅读正文">
-        <div className="wxl-reader-head">
-          <button
-            className={`wxl-reader-tool${tocCollapsed ? '' : ' is-active'}`}
-            type="button"
-            onClick={toggleToc}
-            aria-label={tocCollapsed ? '显示目录' : '隐藏目录'}
-            aria-pressed={!tocCollapsed}
-            title={tocCollapsed ? '显示目录（快捷键 [）' : '隐藏目录（快捷键 [）'}
-          >
-            <IconFolderOpenOutlineRegular size={13} />
-          </button>
-          <button className="wxl-reader-tool" type="button" onClick={() => jump(-1)} disabled={current <= 0} aria-label="上一章" title="上一章 Alt+←">
-            <IconChevronRightOutlineRegular size={13} style={{ transform: 'rotate(180deg)' }} />
-          </button>
-          <div className="wxl-reader-head-copy">
-            <strong>{book.name}</strong>
-            <span>{chapter ? `${chapter.title || chapter.name} · ${current + 1} / ${chapters.length}` : '选择章节开始阅读'}</span>
-          </div>
-          <div className="wxl-read-settings" ref={settingsRef}>
-            <button
-              className={`wxl-reader-tool${settingsOpen ? ' is-active' : ''}`}
-              type="button"
-              onClick={() => setSettingsOpen((value) => !value)}
-              aria-label="阅读设置"
-              aria-expanded={settingsOpen}
-              title="字体、字号、行距、页宽和背景"
-            >
-              <span className="wxl-reader-aa">Aa</span>
-              <span>{prefs.fontSize}</span>
-            </button>
-            {settingsOpen && (
-              <div className="wxl-read-settings-panel" role="dialog" aria-label="阅读设置">
-                <div className="wxl-read-settings-title">
-                  <strong>阅读设置</strong>
-                  <span>自动保存</span>
-                </div>
-                <label className="wxl-read-setting-row">
-                  <span>字体</span>
-                  <select
-                    className="wxl-select"
-                    value={prefs.fontKey}
-                    onChange={(event) => setPrefs((value) => ({ ...value, fontKey: event.target.value as ReadingFontKey }))}
-                    aria-label="正文字体"
-                  >
-                    {READING_FONTS.map((font) => <option key={font.key} value={font.key}>{font.label}</option>)}
-                  </select>
-                </label>
-                <div className="wxl-read-setting-row">
-                  <span>背景</span>
-                  <div className="wxl-read-surfaces" role="radiogroup" aria-label="阅读背景">
-                    {READING_BACKGROUNDS.map((item) => (
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={prefs.background === item.key}
-                        className={`wxl-read-surface is-${item.key}`}
-                        key={item.key}
-                        onClick={() => setPrefs((value) => ({ ...value, background: item.key }))}
-                        title={item.label}
-                      >
-                        <span aria-hidden="true" />
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <label className="wxl-read-setting-row">
-                  <span>字号</span>
-                  <output>{prefs.fontSize}px</output>
-                  <input
-                    type="range"
-                    min={READING_SIZE_MIN}
-                    max={READING_SIZE_MAX}
-                    step="1"
-                    value={prefs.fontSize}
-                    onChange={(event) => setPrefs((value) => ({ ...value, fontSize: clampNumber(event.target.value, READING_SIZE_MIN, READING_SIZE_MAX, value.fontSize) }))}
-                    aria-label="正文字号"
-                  />
-                </label>
-                <label className="wxl-read-setting-row">
-                  <span>行距</span>
-                  <output>{prefs.lineHeight.toFixed(2)}</output>
-                  <input
-                    type="range"
-                    min={READING_LEADING_MIN}
-                    max={READING_LEADING_MAX}
-                    step="0.02"
-                    value={prefs.lineHeight}
-                    onChange={(event) => setPrefs((value) => ({ ...value, lineHeight: clampNumber(event.target.value, READING_LEADING_MIN, READING_LEADING_MAX, value.lineHeight, 0.02) }))}
-                    aria-label="正文行距"
-                  />
-                </label>
-                <label className="wxl-read-setting-row">
-                  <span>页宽</span>
-                  <output>{prefs.pageWidth}px</output>
-                  <input
-                    type="range"
-                    min={READING_PAGE_WIDTH_MIN}
-                    max={READING_PAGE_WIDTH_MAX}
-                    step="20"
-                    value={prefs.pageWidth}
-                    onChange={(event) => setPrefs((value) => ({ ...value, pageWidth: clampNumber(event.target.value, READING_PAGE_WIDTH_MIN, READING_PAGE_WIDTH_MAX, value.pageWidth) }))}
-                    aria-label="阅读页面宽度"
-                  />
-                </label>
-                <p className="wxl-read-settings-hint">Alt + ←/→ 翻章，[ 收放目录，] 收放阅读信息。</p>
-              </div>
-            )}
-          </div>
-          <button
-            className={`wxl-reader-tool${infoOpen ? ' is-active' : ''}`}
-            type="button"
-            onClick={() => setInfoOpen((value) => !value)}
-            aria-label={infoOpen ? '隐藏阅读信息' : '显示阅读信息'}
-            aria-pressed={infoOpen}
-            title="章内导航与阅读信息 ]"
-          >
-            <IconEyeOutlineRegular size={13} />
-          </button>
-          <button
-            className={`wxl-reader-tool${focusMode ? ' is-active' : ''}`}
-            type="button"
-            onClick={() => setFocusMode((value) => !value)}
-            aria-label={focusMode ? '退出专注阅读' : '专注阅读'}
-            aria-pressed={focusMode}
-            title={focusMode ? '退出专注阅读' : '专注阅读'}
-          >
-            <IconFullscreenOutlineRegular size={13} />
-          </button>
-          <button className="wxl-reader-tool" type="button" onClick={() => jump(1)} disabled={current < 0 || current >= chapters.length - 1} aria-label="下一章" title="下一章 Alt+→">
-            <IconChevronRightOutlineRegular size={13} />
-          </button>
-        </div>
-        <div
-          className="wxl-read-progress"
-          role="progressbar"
-          aria-label="本章阅读进度"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={scrollPct}
-        >
-          <span style={{ width: `${scrollPct}%` }} />
-        </div>
-        <div className="wxl-reader-scroll" ref={readerScrollRef} onScroll={handleReaderScroll}>
-          {contentPhase === 'loading' && <Skeleton rows={14} />}
-          {contentPhase === 'failed' && <ErrorState title="正文读取失败" copy={error} onRetry={() => void openChapter(current)} />}
-          {!chapter && contentPhase === 'idle' && <EmptyState title="选择一章开始阅读" copy="阅读室只显示“定稿”目录中的发布版本，不混入草稿。" />}
-          {chapter && contentPhase === 'ready' && (
-            <article
-              className="wxl-paper"
-              ref={paperRef}
-              style={{
-                '--wxl-reading-width': `${prefs.pageWidth}px`,
-                '--wxl-reading-font': readingFontStack(prefs.fontKey),
-              } as CSSProperties}
-            >
-              <div className="wxl-paper-kicker">
-                <span>{chapter.number > 0 ? `第 ${chapter.number} 章` : '章节'}</span>
-                <span>{formatWords(chapter.words)}</span>
-                <span>约 {readingMinutes(chapter.words)} 分钟</span>
-              </div>
-              <h1>{chapter.title || chapter.name}</h1>
-              {book && (
-                <section className="wxl-chapter-images" aria-label="本章插图" hidden={illustrationCount === 0}>
-                  <div className="wxl-chapter-images-head">
-                    <strong>本章插图</strong>
-                    <em>{illustrationCount} 张 · 点开看原图</em>
-                  </div>
-                  <ChapterImagesStrip book={book.name} chapter={chapter.path} onCount={setIllustrationCount} />
-                </section>
-              )}
-              <div className="wxl-prose" style={{ '--wxl-reader-size': `${prefs.fontSize}px`, '--wxl-reader-leading': prefs.lineHeight } as CSSProperties}>
-                <MarkdownText text={stripLeadingMarkdownTitle(content)} labels={WENXUE_MARKDOWN_LABELS} />
-              </div>
-              <div className="wxl-reader-foot">
-                <button type="button" className="wxl-read-nav" disabled={current <= 0} onClick={() => void openChapter(current - 1)}>
-                  {current > 0 ? `上一章：${chapters[current - 1].title}` : '已是第一章'}
-                </button>
-                <button type="button" className="wxl-read-nav" disabled={current < 0 || current >= chapters.length - 1} onClick={() => void openChapter(current + 1)}>
-                  {current < chapters.length - 1 ? `下一章：${chapters[current + 1].title}` : '已是最后一章'}
-                </button>
-              </div>
-            </article>
-          )}
-        </div>
-      </section>
-      <aside className="wxl-read-aside" aria-label="阅读信息">
-        <div className="wxl-pane-head"><span className="wxl-pane-title">阅读信息</span></div>
-        <div className="wxl-aside-body">
-          <section className="wxl-aside-card">
-            <h3>作品进度</h3>
-            {[
-              ['章节', formatNumber(book.chapters)],
-              ['定稿', formatNumber(book.finals)],
-              ['正文', formatWords(book.words)],
-              ['角色卡', formatNumber(book.characters)],
-            ].map(([label, value]) => <div className="wxl-aside-row" key={label}><span>{label}</span><strong>{value}</strong></div>)}
-          </section>
-          <section className="wxl-aside-card">
-            <h3>当前章节</h3>
-            {chapter ? (
-              <>
-                <div className="wxl-aside-row"><span>章序</span><strong>{current + 1}/{chapters.length}</strong></div>
-                <div className="wxl-aside-row"><span>字数</span><strong>{formatNumber(chapter.words)}</strong></div>
-                <div className="wxl-aside-row"><span>预计</span><strong>{readingMinutes(chapter.words)} 分</strong></div>
-                <div className="wxl-aside-row"><span>章内</span><strong>{scrollPct}%</strong></div>
-                <div className="wxl-aside-row"><span>全书</span><strong>{bookProgress}%</strong></div>
-              </>
-            ) : <p className="wxl-aside-note">从目录选择一章。</p>}
-          </section>
-          <section className="wxl-aside-card">
-            <h3>章内导航</h3>
-            {headings.length > 0 ? (
-              <div className="wxl-read-outline">
-                {headings.map((heading, index) => (
-                  <button
-                    type="button"
-                    key={`${heading.title}:${index}`}
-                    style={{ '--wxl-outline-level': heading.level - 1 } as CSSProperties}
-                    onClick={() => jumpToHeading(index)}
-                    title={heading.title}
-                  >
-                    {heading.title}
-                  </button>
-                ))}
-              </div>
-            ) : <p className="wxl-aside-note">本章没有小标题，正文连续阅读。</p>}
-          </section>
-          <section className="wxl-aside-card">
-            <h3>当前排版</h3>
-            <p className="wxl-aside-note">{fontLabel} · {prefs.fontSize}px · 行距 {prefs.lineHeight.toFixed(2)} · 页宽 {prefs.pageWidth}px</p>
-          </section>
-          <section className="wxl-aside-card">
-            <h3>说明</h3>
-            <p className="wxl-aside-note">阅读室只收“定稿”目录。草稿、角色和设定仍在各自工作面中维护。</p>
-          </section>
-        </div>
-      </aside>
-    </div>
-  )
-}
-
-interface PortraitProfile {
-  name: string
-  gender?: string
-  age?: string
-  appearance?: string
-  figure?: string
-  personality?: string
-  tags?: string[]
-}
-
-function CharacterPortrait({
-  mode,
-  id,
-  name,
-  book,
-  characterPath,
-  profile,
-  canSave,
-}: {
-  mode: CharacterMode
-  id?: string
-  name: string
-  book?: string
-  characterPath?: string
-  profile: PortraitProfile
-  canSave: boolean
-}) {
-  const [src, setSrc] = useState('')
-  const [generated, setGenerated] = useState(false)
-  const [generating, setGenerating] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [savedPath, setSavedPath] = useState('')
-  const [error, setError] = useState('')
-  const abortRef = useRef<AbortController | null>(null)
-
-  useEffect(() => {
-    let alive = true
-    abortRef.current?.abort()
-    setGenerating(false)
-    setSrc('')
-    setGenerated(false)
-    setSavedPath('')
-    setError('')
-    if (!name) return () => { alive = false }
-    if (mode === 'library' && id) {
-      api<{ url: string }>(`/portrait?id=${encodeURIComponent(id)}`)
-        .then((payload) => { if (alive) setSrc(payload.url || '') })
-        .catch(() => { if (alive) setSrc('') })
-    } else if (mode === 'book' && book && characterPath) {
-      const params = new URLSearchParams({ book, character: characterPath })
-      api<{ url: string; path: string }>(`/book-portrait?${params.toString()}`)
-        .then((payload) => {
-          if (!alive) return
-          setSrc(payload.url || '')
-          setSavedPath(payload.path || '')
-        })
-        .catch(() => { if (alive) setSrc('') })
-    }
-    return () => { alive = false }
-  }, [mode, id, book, characterPath, name])
-
-  useEffect(() => () => abortRef.current?.abort(), [])
-
-  const generate = async () => {
-    const controller = new AbortController()
-    abortRef.current?.abort()
-    abortRef.current = controller
-    setGenerating(true)
-    setError('')
-    try {
-      const payload = await api<{ url: string }>('/portrait/generate', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          source: mode,
-          id: id || '',
-          book: book || '',
-          characterPath: characterPath || '',
-          profile,
-        }),
-        signal: controller.signal,
-      })
-      setSrc(payload.url || '')
-      setGenerated(true)
-      setSavedPath('')
-    } catch (reason) {
-      if ((reason as any)?.name !== 'AbortError') setError(messageOf(reason))
-    } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null
-        setGenerating(false)
-      }
-    }
+      </>
+    )
   }
 
-  const save = async () => {
-    if (!src || !book || !characterPath) return
-    setSaving(true)
-    setError('')
-    try {
-      const payload = await api<{ path: string }>('/book-portrait/save', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ book, characterPath, dataUrl: src }),
-      })
-      setSavedPath(payload.path || '')
-      setGenerated(false)
-    } catch (reason) {
-      setError(messageOf(reason))
-    } finally {
-      setSaving(false)
-    }
-  }
+  function WenxuePanel(props: any) {
+    const [tab, setTab] = useState<TabKey>('shelf')
+    const [refreshKey, setRefreshKey] = useState(0)
+    const [books, setBooks] = useState<Book[]>([])
+    const [phase, setPhase] = useState<LoadPhase>('loading')
+    const [error, setError] = useState('')
+    const [root, setRoot] = useState('')
+    const [bookOverride, setBookOverride] = useState<string | null>(null)
+    // 私密保护（纯面板层）：隐藏清单/失焦遮罩开关/匿名化，全在浏览器 localStorage。
+    const [hiddenNames, setHiddenNames] = useState<string[]>(() => loadPrivacyHidden())
+    const [maskOnBlur, setMaskOnBlur] = useState<boolean>(() => loadPrivacyMaskOnBlur())
+    const [homePrivacy, setHomePrivacy] = useState<boolean>(() => loadHomePrivacy())
+    const [privacyOpen, setPrivacyOpen] = useState(false)
+    const autoBook = useCurrentBook(props?.sessionId, props?.useSessions)
 
-  return (
-    <div className="wxl-portrait-stack">
-      <div className={`wxl-portrait${generating ? ' is-generating' : ''}`}>
-        {src ? <img src={src} alt={`${name}的立绘`} /> : initials(name)}
-        {generating && (
-          <span className="wxl-portrait-loading" role="status">
-            <IconSparkleRegular size={17} />
-            生成中
-          </span>
-        )}
-      </div>
-      <div className="wxl-portrait-tools">
-        <button
-          type="button"
-          className="wxl-portrait-button is-primary"
-          disabled={generating || saving}
-          onClick={() => void generate()}
-        >
-          <IconSparkleRegular size={11} />
-          {generating ? '生成中' : 'AI 生成剧照'}
-        </button>
-        {generating && (
-          <button type="button" className="wxl-portrait-button" onClick={() => abortRef.current?.abort()}>
-            取消
-          </button>
-        )}
-        {!generating && generated && canSave && (
-          <button type="button" className="wxl-portrait-button" disabled={saving} onClick={() => void save()}>
-            {saving ? '保存中' : '保存到本书'}
-          </button>
-        )}
-      </div>
-      {generating && <div className="wxl-portrait-note">本地模型通常需要 15–40 秒</div>}
-      {!generating && generated && !canSave && <div className="wxl-portrait-note">只读预览，不写回共用角色库</div>}
-      {!generating && savedPath && <div className="wxl-portrait-note" title={savedPath}>已保存 · {savedPath.split('/').pop()}</div>}
-      {error && <div className="wxl-portrait-error" role="alert">{error}</div>}
-    </div>
-  )
-}
-
-function SharedCharacterDetail({ item, phase, error, onRetry }: {
-  item: CharacterItem | null
-  phase: LoadPhase
-  error: string
-  onRetry: () => void
-}) {
-  if (phase === 'loading') return <Skeleton rows={12} />
-  if (phase === 'failed') return <ErrorState title="角色详情读取失败" copy={error} onRetry={onRetry} />
-  if (!item) return <EmptyState title="选择一个角色" copy="从左侧角色索引选择角色，查看档案、关系与台词样例。" />
-  const sections = [
-    ['背景', item.background],
-    ['性格', item.personality],
-    ['外貌', item.appearance],
-    ['体型', item.figure],
-    ['动机', item.motivation],
-    ['人物弧线', item.arc],
-    ['当前状态', statusLabel(item.status)],
-    ['备注', item.notes],
-  ].filter(([, value]) => String(value || '').trim())
-  return (
-    <div className="wxl-character-detail">
-      <div className="wxl-character-hero">
-        <CharacterPortrait
-          mode="library"
-          id={item.id}
-          name={item.name}
-          profile={{
-            name: item.name,
-            gender: item.gender,
-            age: item.age,
-            appearance: item.appearance,
-            figure: item.figure,
-            personality: item.personality,
-            tags: item.tags,
-          }}
-          canSave={false}
-        />
-        <div className="wxl-character-main">
-          <div className="wxl-feature-kicker">CHARACTER DOSSIER · {kindLabel(item.kind)}</div>
-          <h1>{item.name}</h1>
-          <div className="wxl-document-meta">
-            <span>{roleLabel(item.roleType)}</span>
-            <span>{item.gender || '性别未记'}</span>
-            <span>{item.age || '年龄未记'}</span>
-            <span>{statusLabel(item.status)}</span>
-          </div>
-          <div className="wxl-tag-row">
-            {(item.tags || []).map((tag) => <span className="wxl-tag" key={tag}>{tag}</span>)}
-          </div>
-          <p className="wxl-summary">{item.background || item.personality || '这份角色档案还没有摘要。'}</p>
-        </div>
-      </div>
-      {sections.length > 0 && (
-        <div className="wxl-character-sections">
-          {sections.map(([label, value]) => (
-            <section className="wxl-character-section" key={label}>
-              <h2>{label}</h2>
-              <p>{value}</p>
-            </section>
-          ))}
-        </div>
-      )}
-      {item.dialogueSamples && item.dialogueSamples.length > 0 && (
-        <section className="wxl-character-section" style={{ marginTop: 8 }}>
-          <h2>台词样例</h2>
-          <p>{item.dialogueSamples.map((line) => `“${line}”`).join('\n')}</p>
-        </section>
-      )}
-      <div className="wxl-readonly">
-        <IconCheckCircleOutlineRegular size={13} />
-        <span>Gaea 角色库在 V5 只读。写入仍由 V4 角色面板维护；本书角色卡走文学会话的 wenxue_character_* 工具。</span>
-      </div>
-    </div>
-  )
-}
-
-function RelationshipGraphOverlay({
-  bookName,
-  character,
-  onClose,
-  onOpenCharacter,
-}: {
-  bookName: string
-  character: BookCharacter
-  onClose: () => void
-  onOpenCharacter: (path: string) => void
-}) {
-  const [nodes, setNodes] = useState<RelationshipNode[]>([])
-  const [edges, setEdges] = useState<RelationshipEdge[]>([])
-  const [phase, setPhase] = useState<LoadPhase>('loading')
-  const [error, setError] = useState('')
-
-  const load = useCallback(async () => {
-    setPhase('loading')
-    setError('')
-    try {
-      const params = new URLSearchParams({ book: bookName, path: character.path })
-      const payload = await api<{ nodes: RelationshipNode[] | null; edges: RelationshipEdge[] | null }>(`/book-relationship-graph?${params.toString()}`)
-      setNodes(payload.nodes || [])
-      setEdges(payload.edges || [])
-      setPhase('ready')
-    } catch (reason) {
-      setError(messageOf(reason))
-      setPhase('failed')
-    }
-  }, [bookName, character.path])
-
-  useEffect(() => { void load() }, [load])
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  const layout = useMemo(() => {
-    const center = nodes.find((node) => node.center) || nodes[0]
-    const related = nodes.filter((node) => node.path !== center?.path)
-    const positions = new Map<string, { x: number; y: number }>()
-    if (center) positions.set(center.path, { x: 450, y: 280 })
-    if (related.length > 0) {
-      if (related.length === 2) {
-        const angles = [(-Math.PI * 2) / 3, Math.PI / 6]
-        angles.forEach((angle, index) => {
-          positions.set(related[index].path, {
-            x: 450 + Math.cos(angle) * 205,
-            y: 280 + Math.sin(angle) * (205 * 0.82),
-          })
-        })
-      } else {
-        const rings = related.length <= 8
-          ? [{ count: related.length, radius: 205, offset: -Math.PI / 2 }]
-          : [
-              { count: Math.min(5, related.length), radius: 132, offset: -Math.PI / 2 },
-              { count: related.length - Math.min(5, related.length), radius: 228, offset: -Math.PI / 2 + Math.PI / 12 },
-            ]
-        let index = 0
-        for (const ring of rings) {
-          for (let i = 0; i < ring.count; i += 1) {
-            const angle = ring.offset + (Math.PI * 2 * i) / Math.max(1, ring.count)
-            positions.set(related[index].path, {
-              x: 450 + Math.cos(angle) * ring.radius,
-              y: 280 + Math.sin(angle) * (ring.radius * 0.82),
-            })
-            index += 1
-          }
-        }
-      }
-    }
-    return { center, related, positions }
-  }, [nodes])
-
-  const edgeLines = edges.flatMap((edge, index) => {
-    const source = layout.positions.get(edge.source)
-    const target = layout.positions.get(edge.target)
-    if (!source || !target) return []
-    const direct = layout.center && (edge.source === layout.center.path || edge.target === layout.center.path)
-    return [{ ...edge, source, target, direct, key: `${edge.source}:${edge.target}:${index}` }]
-  })
-
-  return (
-    <div className="wxl-relationship-overlay" role="dialog" aria-modal="true" aria-label={`${character.name}的关系谱`}>
-      <div className="wxl-relationship-sheet">
-        <header className="wxl-relationship-head">
-          <IconShareOutlineRegular size={17} />
-          <div className="wxl-relationship-head-copy">
-            <strong>关系谱 · {character.name}</strong>
-            <span>{phase === 'ready' ? `${layout.related.length} 个直接关联角色` : '本书角色关系拓扑'}</span>
-          </div>
-          <button type="button" className="wxl-relationship-close" onClick={onClose} aria-label="关闭关系谱">×</button>
-        </header>
-        <div className="wxl-relationship-body">
-          <div className="wxl-relationship-canvas">
-            {phase === 'ready' && nodes.length > 0 && (
-              <>
-                <svg className="wxl-relationship-svg" viewBox="0 0 900 560" preserveAspectRatio="none" aria-hidden="true">
-                  {edgeLines.map((edge) => (
-                    <line
-                      key={edge.key}
-                      className={`wxl-relationship-edge${edge.direct ? '' : ' is-secondary'}`}
-                      x1={edge.source.x}
-                      y1={edge.source.y}
-                      x2={edge.target.x}
-                      y2={edge.target.y}
-                    />
-                  ))}
-                </svg>
-                <span className="wxl-relationship-caption">本书角色 · 一跳关系</span>
-                {nodes.map((node) => {
-                  const point = layout.positions.get(node.path)
-                  if (!point) return null
-                  return (
-                    <button
-                      type="button"
-                      className={`wxl-relationship-node${node.center ? ' is-center' : ''}${!node.center && layout.related.length > 8 ? ' is-dense' : ''}`}
-                      key={node.path}
-                      style={{ left: `${(point.x / 900) * 100}%`, top: `${(point.y / 560) * 100}%` }}
-                      onClick={() => { if (!node.center) onOpenCharacter(node.path) }}
-                      title={node.center ? `${node.name}，当前角色` : `${node.name}${node.relation ? `：${node.relation}` : ''}`}
-                    >
-                      <span className="wxl-relationship-node-name">{node.name}</span>
-                      <span className="wxl-relationship-node-meta">{node.center ? '当前角色' : `关系 ${node.degree}`}</span>
-                    </button>
-                  )
-                })}
-              </>
-            )}
-            {phase === 'loading' && <Skeleton rows={7} />}
-            {phase === 'failed' && <ErrorState title="关系谱读取失败" copy={error} onRetry={() => void load()} />}
-            {phase === 'ready' && nodes.length === 0 && (
-              <div className="wxl-relationship-empty">
-                <IconShareOutlineRegular size={22} />
-                <strong>还没有可连线的角色</strong>
-                <p>在这张角色卡的“关系”小节写下「角色名：关系说明」，即可生成拓扑图。</p>
-              </div>
-            )}
-          </div>
-          <aside className="wxl-relationship-inspector" aria-label="关系谱图例">
-            <h3>关联角色</h3>
-            {phase === 'ready' && layout.related.length > 0 && (
-              <div className="wxl-relationship-list">
-                {layout.related.map((node) => (
-                  <button
-                    type="button"
-                    className="wxl-relationship-item"
-                    key={node.path}
-                    onClick={() => onOpenCharacter(node.path)}
-                  >
-                    <strong>{node.name} · {node.degree} 条关系</strong>
-                    <span>{node.relation || node.excerpt || '角色卡之间已建立关联'}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {phase === 'ready' && layout.related.length === 0 && (
-              <p className="wxl-aside-note">当前角色卡尚未记录有名称的关联角色。</p>
-            )}
-            <h3>连线说明</h3>
-            <p className="wxl-aside-note">实线为当前角色的直接关联，虚线为关联角色之间的补充关系。点击任一角色可切换档案。</p>
-          </aside>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function BookCharacterDetail({ book, item, content, phase, error, onRetry, onOpenRelationships }: {
-  book: Book | null
-  item: BookCharacter | null
-  content: string
-  phase: LoadPhase
-  error: string
-  onRetry: () => void
-  onOpenRelationships: () => void
-}) {
-  const parsed = useMemo(
-    () => parseBookCharacter(content, item?.name || '角色卡'),
-    [content, item?.path, item?.name],
-  )
-  const portraitProfile = useMemo(() => bookCharacterPortraitProfile(parsed), [parsed])
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  useEffect(() => { setExpanded(new Set()) }, [item?.path, content])
-  if (!item) return <EmptyState title="选择一个本书角色" copy="本书角色卡位于书目录的“角色”文件夹。" />
-  if (phase === 'loading') return <Skeleton rows={12} />
-  if (phase === 'failed') return <ErrorState title="角色卡读取失败" copy={error} onRetry={onRetry} />
-  const setting = parsed.sections.find((section) => section.title === '设定')?.lines[0]
-  const summary = parsed.intro || setting || '这份角色档案还没有摘要。'
-  const flip = (title: string) => {
-    setExpanded((current) => {
-      const next = new Set(current)
-      if (next.has(title)) next.delete(title)
-      else next.add(title)
-      return next
-    })
-  }
-  return (
-    <div className="wxl-character-detail">
-      <div className="wxl-character-hero">
-        <CharacterPortrait
-          mode="book"
-          name={parsed.name || item.name}
-          book={book?.name}
-          characterPath={item.path}
-          profile={portraitProfile}
-          canSave={Boolean(book)}
-        />
-        <div className="wxl-character-main">
-          <div className="wxl-feature-kicker">BOOK CHARACTER · 本书角色</div>
-          <h1>{parsed.name || item.name}</h1>
-          <div className="wxl-document-meta">
-            <span>{formatWords(item.words)}</span>
-            <span>{formatDate(item.modTime)}</span>
-            <span>{parsed.sections.length} 个档案小节</span>
-          </div>
-          <button type="button" className="wxl-relationship-trigger" onClick={onOpenRelationships} aria-haspopup="dialog">
-            <IconShareOutlineRegular size={12} />
-            关系谱
-          </button>
-          <div className="wxl-tag-row">
-            <span className="wxl-tag">本书角色</span>
-            <span className="wxl-tag neutral">本地角色卡</span>
-            {parsed.sections.slice(0, 4).map((section) => <span className="wxl-tag neutral" key={section.title}>{section.title}</span>)}
-          </div>
-          <p className="wxl-summary">{cleanExcerpt(summary)}</p>
-        </div>
-      </div>
-      {parsed.sections.length > 0 && (
-        <div className="wxl-character-sections">
-          {parsed.sections.map((section) => {
-            const open = expanded.has(section.title)
-            const textLength = section.lines.join('').length
-            return (
-              <section className="wxl-character-section" key={section.title}>
-                <h2>{section.title}</h2>
-                <div className={`wxl-character-section-copy${open ? ' is-expanded' : ''}`}>
-                  {section.lines.length > 0
-                    ? section.lines.map((line, index) => <p key={index}><NarrativeInline text={line} /></p>)
-                    : <p>这一节尚未填写。</p>}
-                </div>
-                {textLength > 120 && (
-                  <button type="button" className="wxl-character-section-toggle" onClick={() => flip(section.title)}>
-                    {open ? '收起本节' : '展开本节'}
-                  </button>
-                )}
-              </section>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function CharactersWorkspace({ book, refreshKey }: { book: Book | null; refreshKey: number }) {
-  const [mode, setMode] = useState<CharacterMode>('library')
-  const [query, setQuery] = useState('')
-  const [kind, setKind] = useState('')
-  const [items, setItems] = useState<CharacterItem[]>([])
-  const [total, setTotal] = useState(0)
-  const [phase, setPhase] = useState<LoadPhase>('loading')
-  const [error, setError] = useState('')
-  const [selectedId, setSelectedId] = useState('')
-  const [detail, setDetail] = useState<CharacterItem | null>(null)
-  const [detailPhase, setDetailPhase] = useState<LoadPhase>('idle')
-  const [detailNonce, setDetailNonce] = useState(0)
-  const [bookCards, setBookCards] = useState<BookCharacter[]>([])
-  const [selectedPath, setSelectedPath] = useState('')
-  const [bookContent, setBookContent] = useState('')
-  const [bookPhase, setBookPhase] = useState<LoadPhase>('idle')
-  const [relationshipOpen, setRelationshipOpen] = useState(false)
-
-  const loadLibrary = useCallback(async () => {
-    setPhase('loading')
-    setError('')
-    try {
-      const params = new URLSearchParams({ query, kind, limit: '50', offset: '0' })
-      const payload = await api<{ characters: CharacterItem[] | null; total: number }>(`/characters?${params.toString()}`)
-      const rows = payload.characters || []
-      setItems(rows)
-      setTotal(payload.total || rows.length)
-      setSelectedId((current) => rows.some((row) => row.id === current) ? current : (rows[0]?.id || ''))
-      setPhase('ready')
-    } catch (reason) {
-      setError(messageOf(reason))
-      setPhase('failed')
-    }
-  }, [query, kind])
-
-  const loadBookCards = useCallback(async () => {
-    if (!book) { setBookCards([]); setPhase('idle'); return }
-    setPhase('loading')
-    setError('')
-    try {
-      const payload = await api<{ cards: BookCharacter[] | null }>(`/book-characters?book=${encodeURIComponent(book.name)}`)
-      const rows = payload.cards || []
-      setBookCards(rows)
-      setSelectedPath((current) => rows.some((row) => row.path === current) ? current : (rows[0]?.path || ''))
-      setPhase('ready')
-    } catch (reason) {
-      setError(messageOf(reason))
-      setPhase('failed')
-    }
-  }, [book?.name])
-
-  useEffect(() => {
-    if (mode === 'library') {
-      const timer = window.setTimeout(() => void loadLibrary(), query.trim() ? 220 : 0)
-      return () => window.clearTimeout(timer)
-    }
-    void loadBookCards()
-  }, [mode, loadLibrary, loadBookCards, refreshKey])
-
-  useEffect(() => {
-    if (mode !== 'library' || !selectedId) { setDetail(null); setDetailPhase('idle'); return }
-    let alive = true
-    setDetailPhase('loading')
-    api<{ character: CharacterItem }>(`/character?id=${encodeURIComponent(selectedId)}`)
-      .then((payload) => {
-        if (!alive) return
-        setDetail(payload.character)
-        setDetailPhase('ready')
-      })
-      .catch((reason) => {
-        if (!alive) return
+    const loadBooks = useCallback(async () => {
+      setPhase('loading')
+      setError('')
+      try {
+        const payload = await api<{ books: Book[] | null; root: string }>('/shelf')
+        setBooks(payload.books || [])
+        setRoot(payload.root || '')
+        setPhase('ready')
+      } catch (reason) {
         setError(messageOf(reason))
-        setDetailPhase('failed')
-      })
-    return () => { alive = false }
-  }, [mode, selectedId, detailNonce])
+        setPhase('failed')
+      }
+    }, [])
 
-  const openBookCard = async (row: BookCharacter) => {
-    if (!book) return
-    setSelectedPath(row.path)
-    setBookPhase('loading')
-    setError('')
-    try {
-      const payload = await api<{ content: string }>(`/book-character?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(row.path)}`)
-      setBookContent(payload.content || '')
-      setBookPhase('ready')
-    } catch (reason) {
-      setError(messageOf(reason))
-      setBookPhase('failed')
-    }
-  }
+    useEffect(() => { void loadBooks() }, [loadBooks])
 
-  useEffect(() => {
-    if (mode === 'book' && selectedPath) {
-      const row = bookCards.find((item) => item.path === selectedPath)
-      if (row) void openBookCard(row)
-    }
-  }, [mode, selectedPath, bookCards.length])
-
-  useEffect(() => {
-    setRelationshipOpen(false)
-  }, [mode, selectedPath])
-
-  const activeBookCard = bookCards.find((item) => item.path === selectedPath) || null
-
-  return (
-    <div className="wxl-character-workspace">
-      <aside className="wxl-list-pane" aria-label={mode === 'library' ? 'Gaea 角色库索引' : '本书角色卡索引'}>
-        <div className="wxl-pane-head">
-          <span className="wxl-pane-title">{mode === 'library' ? 'Gaea 角色库' : '本书角色卡'}</span>
-          <span className="wxl-count">{mode === 'library' ? total : bookCards.length}</span>
-        </div>
-        <div className="wxl-mode-tabs" role="tablist" aria-label="角色来源">
-          <button type="button" role="tab" className="wxl-mode-tab" aria-selected={mode === 'library'} onClick={() => setMode('library')}>共用角色库</button>
-          <button type="button" role="tab" className="wxl-mode-tab" aria-selected={mode === 'book'} onClick={() => setMode('book')}>本书角色</button>
-        </div>
-        <div className="wxl-tools">
-          {mode === 'library' ? (
-            <>
-              <Input
-                className="wxl-search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索名称、标签、性格"
-                aria-label="搜索角色库"
-                icon={<IconSearchOutlineRegular size={13} />}
-              />
-              <div style={{ marginTop: 6 }}>
-                <select className="wxl-select" value={kind} onChange={(event) => setKind(event.target.value)} aria-label="角色类型">
-                  <option value="">全部类型</option>
-                  <option value="assistant">助手</option>
-                  <option value="custom">自建</option>
-                  <option value="builtin">内置</option>
-                </select>
-              </div>
-            </>
-          ) : (
-            <span className="wxl-count">{book ? `《${book.name}》` : '先选择作品'}</span>
-          )}
-        </div>
-        <div className="wxl-scroll">
-          {phase === 'loading' && <Skeleton rows={10} />}
-          {phase === 'failed' && <ErrorState title="角色读取失败" copy={error} onRetry={() => mode === 'library' ? void loadLibrary() : void loadBookCards()} />}
-          {mode === 'library' && phase === 'ready' && (
-            <div className="wxl-character-list">
-              {items.map((item) => (
-                <button
-                  type="button"
-                  className={`wxl-list-button${selectedId === item.id ? ' is-active' : ''}`}
-                  key={item.id}
-                  onClick={() => setSelectedId(item.id)}
-                >
-                  <span className="wxl-list-index">{initials(item.name)}</span>
-                  <span className="wxl-list-copy">
-                    <span className="wxl-list-title">{item.name}</span>
-                    <span className="wxl-list-meta">
-                      <span>{kindLabel(item.kind)}</span>
-                      <span>{roleLabel(item.roleType)}</span>
-                      {item.gender && <span>{item.gender}</span>}
-                    </span>
-                    <span className="wxl-list-excerpt">{item.personality || item.background || '尚未填写角色摘要'}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          {mode === 'book' && !book && <EmptyState title="先选择作品" copy="从书架选择一本书后，这里会显示书目录“角色”中的角色卡。" />}
-          {mode === 'book' && book && phase === 'ready' && (
-            <div className="wxl-character-list">
-              {bookCards.map((item) => (
-                <button
-                  type="button"
-                  className={`wxl-list-button${selectedPath === item.path ? ' is-active' : ''}`}
-                  key={item.path}
-                  onClick={() => void openBookCard(item)}
-                >
-                  <span className="wxl-list-index">{initials(item.name)}</span>
-                  <span className="wxl-list-copy">
-                    <span className="wxl-list-title">{item.name}</span>
-                    <span className="wxl-list-meta"><span>{formatWords(item.words)}</span><span>{formatDate(item.modTime)}</span></span>
-                    <span className="wxl-list-excerpt">{cleanExcerpt(item.excerpt) || '暂无摘要'}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          {mode === 'book' && book && phase === 'ready' && bookCards.length === 0 && (
-            <EmptyState title="本书还没有角色卡" copy="让文学会话用 wenxue_character_write 写卡，或用 wenxue_character_import 从共用库导入。" />
-          )}
-        </div>
-      </aside>
-      <section className="wxl-detail-pane" aria-label="角色详情">
-        <div className="wxl-pane-head">
-          <span className="wxl-pane-title">{mode === 'library' ? '角色档案' : activeBookCard?.name || '角色卡'}</span>
-          {mode === 'library' && <span className="wxl-count">只读</span>}
-        </div>
-        <div className="wxl-scroll">
-          {mode === 'library'
-            ? <SharedCharacterDetail item={detail} phase={detailPhase} error={error} onRetry={() => setDetailNonce((value) => value + 1)} />
-            : <BookCharacterDetail
-                book={book}
-                item={activeBookCard}
-                content={bookContent}
-                phase={bookPhase}
-                error={error}
-                onRetry={() => activeBookCard && void openBookCard(activeBookCard)}
-                onOpenRelationships={() => setRelationshipOpen(true)}
-              />}
-        </div>
-        {mode === 'book' && relationshipOpen && book && activeBookCard && (
-          <RelationshipGraphOverlay
-            bookName={book.name}
-            character={activeBookCard}
-            onClose={() => setRelationshipOpen(false)}
-            onOpenCharacter={(path) => {
-              const row = bookCards.find((card) => card.path === path)
-              setRelationshipOpen(false)
-              if (row) void openBookCard(row)
-            }}
-          />
-        )}
-      </section>
-    </div>
+    const selectedName = bookOverride !== null
+      ? bookOverride
+      : (books.some((book) => book.name === autoBook) ? autoBook : (books[0]?.name || autoBook || ''))
+  // 「主题」按钮：打开官方设置面板的 Bloom 外观节（与 gaea-desktop bloomFallback
+  // 同款导航逻辑，本面板自足一份；原生 Bloom 钮在主区面板模式下无挂载点）。
+  // 隐藏=全隐（2026-12-16 用户拍板「下拉里面还看得见已经隐藏的书籍」）：书架网格/
+  // 特写卡/「当前作品」下拉一律严格滤掉隐藏书；现书被藏时浏览选区落到第一本可见书
+  // （阅读/角色/设定工作台跟随可见选区），续读由会话绑定承载。跨实例同步靠
+  // WXL_PRIVACY_EVENT；头注计数按可见书算，不泄隐藏书的章字统计。
+  const shelfBooks = useMemo(
+    () => books.filter((book) => !hiddenNames.includes(book.name)),
+    [books, hiddenNames],
   )
-}
-
-function SettingsWorkspace({ book, refreshKey }: { book: Book | null; refreshKey: number }) {
-  const [docs, setDocs] = useState<SettingDoc[]>([])
-  const [dir, setDir] = useState('')
-  const [phase, setPhase] = useState<LoadPhase>('idle')
-  const [error, setError] = useState('')
-  const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState('')
-  const [content, setContent] = useState('')
-  const [contentPhase, setContentPhase] = useState<LoadPhase>('idle')
-  const renderedMarkdown = useMemo(() => stripLeadingMarkdownTitle(content), [content])
-
-  const load = useCallback(async () => {
-    if (!book) { setDocs([]); setPhase('idle'); return }
-    setPhase('loading')
-    setError('')
-    try {
-      const payload = await api<{ settings: SettingDoc[] | null; dir: string }>(`/settings?book=${encodeURIComponent(book.name)}`)
-      const rows = payload.settings || []
-      setDocs(rows)
-      setDir(payload.dir || '')
-      setSelected((current) => rows.some((row) => row.path === current) ? current : (rows[0]?.path || ''))
-      setPhase('ready')
-    } catch (reason) {
-      setError(messageOf(reason))
-      setPhase('failed')
-    }
-  }, [book?.name])
-
-  useEffect(() => { void load() }, [load, refreshKey])
-
-  const openDoc = async (doc: SettingDoc) => {
-    if (!book) return
-    setSelected(doc.path)
-    setContentPhase('loading')
-    setError('')
-    try {
-      const payload = await api<{ content: string }>(`/setting?book=${encodeURIComponent(book.name)}&path=${encodeURIComponent(doc.path)}`)
-      setContent(payload.content || '')
-      setContentPhase('ready')
-    } catch (reason) {
-      setError(messageOf(reason))
-      setContentPhase('failed')
-    }
-  }
-
+  const hiddenSelected = hiddenNames.includes(selectedName)
+  const displaySelected = hiddenSelected ? (shelfBooks[0]?.name || '') : selectedName
+  const currentBook = books.find((book) => book.name === displaySelected) || null
+  // 三个偏好任一实例改动 → 所有实例重读 localStorage（跨实例同步）
   useEffect(() => {
-    const doc = docs.find((row) => row.path === selected)
-    if (doc) void openDoc(doc)
-  }, [book?.name, selected, docs])
-
-  if (!book) return <EmptyState title="先选择一部作品" copy="从书架选择作品后，可浏览“设定”“worldview”或“设定集”目录中的故事档案。" />
-  const filtered = docs.filter((doc) => !query.trim() || doc.name.toLowerCase().includes(query.trim().toLowerCase()))
-  const current = docs.find((doc) => doc.path === selected) || null
-
-  return (
-    <div className="wxl-settings-workspace">
-      <aside className="wxl-list-pane" aria-label="设定文档目录">
-        <div className="wxl-pane-head">
-          <span className="wxl-pane-title">故事设定</span>
-          <span className="wxl-count">{filtered.length} / {docs.length}</span>
-        </div>
-        <div className="wxl-tools">
-          <Input
-            className="wxl-search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="筛选设定文档"
-            aria-label="筛选设定文档"
-            icon={<IconSearchOutlineRegular size={13} />}
-          />
-        </div>
-        <div className="wxl-scroll">
-          {phase === 'loading' && <Skeleton rows={8} />}
-          {phase === 'failed' && <ErrorState title="设定目录读取失败" copy={error} onRetry={() => void load()} />}
-          {phase === 'ready' && docs.length === 0 && <EmptyState title="还没有故事设定" copy="在书目录的“设定”文件夹放入 Markdown 或 TXT 文档，这里会自动出现。" />}
-          <div className="wxl-doc-list">
-            {filtered.map((doc) => (
-              <button
-                type="button"
-                className={`wxl-list-button${selected === doc.path ? ' is-active' : ''}`}
-                key={doc.path}
-                onClick={() => void openDoc(doc)}
-              >
-                <span className="wxl-list-index">档</span>
-                <span className="wxl-list-copy">
-                  <span className="wxl-list-title">{doc.name}</span>
-                  <span className="wxl-list-meta"><span>{formatWords(doc.words)}</span><span>{doc.path}</span></span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </aside>
-      <section className="wxl-doc-pane" aria-label="设定文档正文">
-        <div className="wxl-pane-head">
-          <span className="wxl-pane-title">{current?.name || '设定档案'}</span>
-          <span className="wxl-count">{dir || '设定'}</span>
-        </div>
-        <div className="wxl-document-reader">
-          {contentPhase === 'loading' && <Skeleton rows={12} />}
-          {contentPhase === 'failed' && <ErrorState title="设定读取失败" copy={error} onRetry={() => current && void openDoc(current)} />}
-          {!current && contentPhase === 'idle' && <EmptyState title="选择一份设定" copy="世界观、势力、地理、体系与时间线都放在书内设定档案里。" />}
-          {current && contentPhase === 'ready' && (
-            <article className="wxl-paper">
-              <div className="wxl-document-meta">
-                <span>STORY BIBLE</span>
-                <span>{formatWords(current.words)}</span>
-                <span>{current.path}</span>
-              </div>
-              <h1>{current.name}</h1>
-              <div className="wxl-prose" style={{ '--wxl-reader-size': '15px', '--wxl-reader-leading': 1.85 } as CSSProperties}>
-                <MarkdownText text={renderedMarkdown} labels={WENXUE_MARKDOWN_LABELS} />
-              </div>
-            </article>
-          )}
-        </div>
-      </section>
-    </div>
-  )
-}
-
-function LogsWorkspace({ refreshKey }: { refreshKey: number }) {
-  const [entries, setEntries] = useState<LogEntry[]>([])
-  const [phase, setPhase] = useState<LoadPhase>('loading')
-  const [error, setError] = useState('')
-  const [tool, setTool] = useState('')
-  const [transport, setTransport] = useState('')
-
-  const load = useCallback(async () => {
-    setPhase('loading')
-    setError('')
-    try {
-      const params = new URLSearchParams({ limit: '300', tool, transport })
-      const payload = await api<{ entries: LogEntry[] | null }>(`/logs?${params.toString()}`)
-      setEntries(payload.entries || [])
-      setPhase('ready')
-    } catch (reason) {
-      setError(messageOf(reason))
-      setPhase('failed')
+    const sync = () => {
+      setHiddenNames(loadPrivacyHidden())
+      setMaskOnBlur(loadPrivacyMaskOnBlur())
+      setHomePrivacy(loadHomePrivacy())
     }
-  }, [tool, transport])
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => void load(), tool.trim() ? 220 : 0)
-    return () => window.clearTimeout(timer)
-  }, [load, refreshKey])
-
-  const failures = entries.filter((entry) => !entry.ok).length
-  const average = entries.length ? Math.round(entries.reduce((sum, entry) => sum + finite(entry.durMs), 0) / entries.length) : 0
-
-  return (
-    <div className="wxl-logs-page">
-      <div className="wxl-logs-summary">
-        <div className="wxl-log-metric"><span>调用</span><strong>{entries.length}</strong></div>
-        <div className="wxl-log-metric"><span>失败</span><strong>{failures}</strong></div>
-        <div className="wxl-log-metric"><span>平均耗时</span><strong>{average} ms</strong></div>
-      </div>
-      <section className="wxl-log-panel" aria-label="文学库调用日志">
-        <div className="wxl-library-head" style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>
-          <h2>调用日志</h2>
-          <div className="wxl-log-tools" style={{ marginLeft: 'auto', marginBottom: 0 }}>
-            <Input
-              className="wxl-search"
-              value={tool}
-              onChange={(event) => setTool(event.target.value)}
-              placeholder="按接口过滤，如 GET /api/shelf"
-              aria-label="按接口过滤日志"
-              icon={<IconSearchOutlineRegular size={13} />}
-            />
-            <select className="wxl-select" value={transport} onChange={(event) => setTransport(event.target.value)} aria-label="按来源过滤日志">
-              <option value="">全部来源</option>
-              <option value="http">HTTP</option>
-              <option value="mcp">MCP</option>
-            </select>
-            <Button size="sm" variant="outline" icon={<IconRefreshOutlineRegular size={12} />} onClick={() => void load()}>刷新</Button>
-          </div>
-        </div>
-        {phase === 'loading' && <Skeleton rows={10} />}
-        {phase === 'failed' && <ErrorState title="日志读取失败" copy={error} onRetry={() => void load()} />}
-        {phase === 'ready' && entries.length === 0 && <EmptyState title="暂无调用记录" copy="执行书架、阅读、角色或设定读取后，这里会出现旁车调用日志。" />}
-        {phase === 'ready' && entries.length > 0 && (
-          <div className="wxl-log-table-wrap">
-            <table className="wxl-log-table">
-              <caption className="wxl-sr">文学库调用日志</caption>
-              <thead>
-                <tr>
-                  <th style={{ width: 62 }}>状态</th>
-                  <th style={{ width: 142 }}>时间</th>
-                  <th style={{ width: 70 }}>来源</th>
-                  <th>接口 / 动作</th>
-                  <th style={{ width: 78 }}>耗时</th>
-                  <th style={{ width: 210 }}>错误</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((entry, index) => (
-                  <tr key={`${entry.ts}:${entry.tool}:${index}`}>
-                    <td><span className={`wxl-tag${entry.ok ? '' : ' neutral'}`} style={{ color: entry.ok ? 'var(--wxl-ok)' : 'var(--wxl-danger)' }}>{entry.ok ? '成功' : '失败'}</span></td>
-                    <td className="wxl-code">{entry.ts.slice(0, 19).replace('T', ' ')}</td>
-                    <td>{entry.transport?.toUpperCase() || '—'}</td>
-                    <td><div>{entry.tool}</div>{entry.action && <div className="wxl-code">{entry.action}</div>}</td>
-                    <td className="wxl-code">{entry.durMs} ms</td>
-                    <td title={entry.err}>{entry.err || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </div>
-  )
-}
-
-// ── 私密保护（纯面板层；V4 wenxue_privacy 面板面的 V5 形态。2026-12-15 拍板：PIN 锁与
-// 手机阅读不做、不走旁车——隐藏清单/遮罩开关/匿名化全在浏览器 localStorage，旁车零改动） ──
-
-const PRIVACY_HIDDEN_KEY = 'gaea.v5.wenxue.privacy.hidden.v1'
-const PRIVACY_MASK_KEY = 'gaea.v5.wenxue.privacy.mask.v1'
-const HOME_PRIVACY_KEY = 'gaea.v5.wenxue.home.privacy.v1'
-// 档位事实源=书籍信息.md 成人等级行（旁车 readAdultLevel 同口径），无限制档才武装失焦遮罩。
-const ADULT_LEVEL_UNRESTRICTED = '深度成人（无限制）'
-
-function loadPrivacyHidden(): string[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(PRIVACY_HIDDEN_KEY) || '[]')
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((row) => typeof row === 'string' && row.trim() !== '').map((row) => row.trim())
-  } catch { return [] }
-}
-
-function savePrivacyHidden(names: string[]): void {
-  try { localStorage.setItem(PRIVACY_HIDDEN_KEY, JSON.stringify(names)) } catch { /* 偏好写不进不阻断面板 */ }
-}
-
-function loadPrivacyMaskOnBlur(): boolean {
-  try { return localStorage.getItem(PRIVACY_MASK_KEY) !== '0' } catch { return true } // 缺省/坏值=开（V4 默认口径）
-}
-
-function savePrivacyMaskOnBlur(on: boolean): void {
-  try { localStorage.setItem(PRIVACY_MASK_KEY, on ? '1' : '0') } catch { /* 偏好写不进不阻断面板 */ }
-}
-
-function loadHomePrivacy(): boolean {
-  try { return localStorage.getItem(HOME_PRIVACY_KEY) === '1' } catch { return false }
-}
-
-function saveHomePrivacy(on: boolean): void {
-  try { localStorage.setItem(HOME_PRIVACY_KEY, on ? '1' : '0') } catch { /* 偏好写不进不阻断面板 */ }
-}
-
-// 失焦自动遮罩：armed=开关开且当前作品为无限制档。window blur / 页签隐藏上罩，点击摘罩
-// （V4 PrivacyMask 同机制，无 PIN 流——PIN 锁经用户拍板不做）；只遮文学库自身，不遮壳层。
-function PrivacyMask({ armed }: { armed: boolean }) {
-  const [masked, setMasked] = useState(false)
-  useEffect(() => {
-    if (!armed) { setMasked(false); return }
-    const cover = () => setMasked(true)
-    const coverIfHidden = () => { if (document.visibilityState === 'hidden') setMasked(true) }
-    window.addEventListener('blur', cover)
-    document.addEventListener('visibilitychange', coverIfHidden)
-    return () => {
-      window.removeEventListener('blur', cover)
-      document.removeEventListener('visibilitychange', coverIfHidden)
-    }
-  }, [armed])
-  if (!armed || !masked) return null
-  return (
-    <div
-      className="wxl-privacy-mask"
-      role="button"
-      tabIndex={-1}
-      aria-label="已隐藏私密内容，点击继续查看"
-      onClick={() => setMasked(false)}
-    >
-      <div className="wxl-privacy-mask-card">
-        <div className="wxl-privacy-mask-title">已隐藏私密内容</div>
-        <div className="wxl-privacy-mask-copy">点击继续查看</div>
-      </div>
-    </div>
-  )
-}
-
-function PrivacyPopover({ books, hiddenNames, maskOnBlur, onToggleHidden, onToggleMask, onClose }: {
-  books: Book[]
-  hiddenNames: string[]
-  maskOnBlur: boolean
-  onToggleHidden: (name: string, hidden: boolean) => void
-  onToggleMask: (on: boolean) => void
-  onClose: () => void
-}) {
-  const isHidden = (name: string) => hiddenNames.some((row) => row === name)
-  return (
-    <>
-      <div className="wxl-privacy-backdrop" onClick={onClose} />
-      <div className="wxl-privacy-pop" role="dialog" aria-label="私密保护">
-        <div className="wxl-privacy-pop-title">私密保护</div>
-        <label className="wxl-privacy-toggle">
-          <input
-            type="checkbox"
-            checked={maskOnBlur}
-            onChange={(event) => onToggleMask(event.target.checked)}
-            aria-label="失焦自动遮罩"
-          />
-          <span>
-            失焦自动遮罩
-            <small>离开窗口或切走页签时遮住文学库（仅当前作品为无限制档时生效）</small>
-          </span>
-        </label>
-        <div className="wxl-privacy-books">
-          {books.map((book) => {
-            const hidden = isHidden(book.name)
-            return (
-              <button
-                type="button"
-                key={book.name}
-                className={`wxl-privacy-book${hidden ? ' is-hidden' : ''}`}
-                title={hidden ? '恢复显示' : '在书架隐藏此书'}
-                onClick={() => onToggleHidden(book.name, !hidden)}
-              >
-                {hidden ? <IconEyeOffOutlineRegular size={13} /> : <IconEyeOutlineRegular size={13} />}
-                <span className="wxl-privacy-book-name">{book.name}</span>
-                <span className="wxl-privacy-book-level">{book.adultLevel || '全年龄'}</span>
-              </button>
-            )
-          })}
-        </div>
-        <div className="wxl-privacy-note">隐藏只影响本机文学库面板的显示（浏览器偏好，当前作品不隐藏）；再点同一行即恢复。</div>
-      </div>
-    </>
-  )
-}
-
-function WenxuePanel(props: any) {
-  const [tab, setTab] = useState<TabKey>('shelf')
-  const [refreshKey, setRefreshKey] = useState(0)
-  const [books, setBooks] = useState<Book[]>([])
-  const [phase, setPhase] = useState<LoadPhase>('loading')
-  const [error, setError] = useState('')
-  const [root, setRoot] = useState('')
-  const [bookOverride, setBookOverride] = useState<string | null>(null)
-  // 私密保护（纯面板层）：隐藏清单/失焦遮罩开关/匿名化，全在浏览器 localStorage。
-  const [hiddenNames, setHiddenNames] = useState<string[]>(() => loadPrivacyHidden())
-  const [maskOnBlur, setMaskOnBlur] = useState<boolean>(() => loadPrivacyMaskOnBlur())
-  const [homePrivacy, setHomePrivacy] = useState<boolean>(() => loadHomePrivacy())
-  const [privacyOpen, setPrivacyOpen] = useState(false)
-  const autoBook = useCurrentBook(props?.sessionId, props?.useSessions)
-
-  const loadBooks = useCallback(async () => {
-    setPhase('loading')
-    setError('')
-    try {
-      const payload = await api<{ books: Book[] | null; root: string }>('/shelf')
-      setBooks(payload.books || [])
-      setRoot(payload.root || '')
-      setPhase('ready')
-    } catch (reason) {
-      setError(messageOf(reason))
-      setPhase('failed')
-    }
+    window.addEventListener(WXL_PRIVACY_EVENT, sync)
+    return () => window.removeEventListener(WXL_PRIVACY_EVENT, sync)
   }, [])
-
-  useEffect(() => { void loadBooks() }, [loadBooks])
-
-  const selectedName = bookOverride !== null
-    ? bookOverride
-    : (books.some((book) => book.name === autoBook) ? autoBook : (books[0]?.name || autoBook || ''))
-  const currentBook = books.find((book) => book.name === selectedName) || null
-  // 隐藏恒滤、现书豁免（V4 wenxueFilterHiddenWorkspaces 语义：浏览面不出现隐藏书；
-  // 续读/书下拉依赖的现书保留）。头注计数同步按可见书算，不泄隐藏书的章字统计。
-  const visibleBooks = useMemo(
-    () => books.filter((book) => !hiddenNames.includes(book.name) || book.name === selectedName),
-    [books, hiddenNames, selectedName],
-  )
   const displayLabel = useCallback((name: string) => {
     if (!homePrivacy) return name
-    const index = visibleBooks.findIndex((book) => book.name === name)
+    const index = shelfBooks.findIndex((book) => book.name === name)
     return index >= 0 ? `作品 ${String(index + 1).padStart(2, '0')}` : '作品'
-  }, [homePrivacy, visibleBooks])
+  }, [homePrivacy, shelfBooks])
   // V4 渲染条件同款：库里有无限制档书或已有隐藏书才出「私密保护」，全年龄书库不打扰。
   const showPrivacy = books.some((book) => book.adultLevel === ADULT_LEVEL_UNRESTRICTED) || hiddenNames.length > 0
   const toggleBookHidden = (name: string, hidden: boolean) => {
@@ -3345,17 +3375,47 @@ function WenxuePanel(props: any) {
     setHomePrivacy(on)
     saveHomePrivacy(on)
   }
-  const totalChapters = visibleBooks.reduce((sum, book) => sum + book.chapters, 0)
-  const totalWords = visibleBooks.reduce((sum, book) => sum + book.words, 0)
+  const totalChapters = shelfBooks.reduce((sum, book) => sum + book.chapters, 0)
+  const totalWords = shelfBooks.reduce((sum, book) => sum + book.words, 0)
 
   const refresh = () => {
     setRefreshKey((value) => value + 1)
     void loadBooks()
   }
 
-  const pickBook = (book: Book, nextTab: TabKey = 'read') => {
+    const pickBook = (book: Book) => {
     setBookOverride(book.name)
-    setTab(nextTab)
+  }
+  // 开始编辑：在书籍对应的工作空间里新建文学会话并打开。工作空间按书目录名精确匹配
+  // （标题或路径尾段）；书目录还没注册成工作区时用 remote.workspace 现建（书路径已
+  // 在架）。
+  const startEditing = async (book: Book) => {
+    const uw = gateCtx?.get?.('uiWorkspace')
+    if (!uw || typeof uw.startSession !== 'function') return
+    try {
+      const items = uw.workspaces?.list?.getSnapshot?.()?.items || []
+      const suffix = '/' + book.name
+      let ws = items.find((row: any) => {
+        const title = String(row.title || '').trim()
+        const path = String(row.path || '').replace(/[\\/]+$/, '')
+        return title === book.name || path.endsWith(suffix)
+      })
+      if (!ws) {
+        const rm = gateCtx?.get?.('remote.workspace')
+        if (!rm || typeof rm.create !== 'function') throw new Error('工作区服务不可用（remote.workspace 缺席）')
+        const made = await rm.create({ path: book.path })
+        if (!made || made.ok === false) throw new Error(String((made as any)?.error || '工作区创建失败'))
+        ws = (made as any).value?.workspace
+      }
+      if (!ws) throw new Error('书目录对应的工作空间无法定位')
+      const sid = await uw.createNamed({ workspaceId: ws.workspaceId, agentPreset: 'wenxue' })
+      await uw.openSession(sid)
+    } catch (error) {
+      console.warn('[gaea-wenxue] start editing failed:', error)
+      try {
+        gateCtx?.notify?.({ kind: 'error', title: '开始编辑失败', description: String((error as Error)?.message || error) })
+      } catch { /* 通知不可用只留日志 */ }
+    }
   }
 
   const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -3379,7 +3439,7 @@ function WenxuePanel(props: any) {
           <span className="wxl-brand-mark"><IconFolderOpenOutlineRegular size={19} /></span>
           <div className="wxl-brand-copy">
             <div className="wxl-title">文学库</div>
-            <span className="wxl-live"><IconCheckCircleOutlineRegular size={12} />{formatNumber(visibleBooks.length)} 部作品 · {formatNumber(totalChapters)} 章 · {formatWords(totalWords)}</span>
+            <span className="wxl-live"><IconCheckCircleOutlineRegular size={12} />{formatNumber(shelfBooks.length)} 部作品 · {formatNumber(totalChapters)} 章 · {formatWords(totalWords)}</span>
           </div>
         </div>
         <nav className="wxl-tabs" role="tablist" aria-label="文学库功能">
@@ -3398,12 +3458,25 @@ function WenxuePanel(props: any) {
             >
               {meta.icon}
               <span>{meta.label}</span>
-              {meta.key === 'shelf' && <span className="wxl-tab-count">{visibleBooks.length}</span>}
+              {meta.key === 'shelf' && <span className="wxl-tab-count">{shelfBooks.length}</span>}
             </button>
           ))}
         </nav>
         <div className="wxl-header-actions">
           {error && <span className="wxl-header-error" role="alert" title={error}>{error}</span>}
+          {/* 新建书籍：借道导航壳的建书弹框（data-gaea-newbook 拦截，任何板块下可用）——
+              建骨架 + 落盘书籍信息.md + 注册工作区并打开，流程与板块头「添加工作区」同源 */}
+          <span data-gaea-newbook="true" style={{ display: 'inline-flex' }}>
+            <Button
+              size="sm"
+              variant="outline"
+              icon={<IconPlusOutlineRegular size={13} />}
+              aria-label="新建书籍"
+              title="新建一本书（建在书库根下）"
+            >
+              新建书籍
+            </Button>
+          </span>
           {showPrivacy && (
             <div className="wxl-privacy-anchor">
               <Button
@@ -3430,13 +3503,13 @@ function WenxuePanel(props: any) {
           )}
           <select
             className="wxl-book-select"
-            value={selectedName}
+            value={displaySelected}
             onChange={(event) => setBookOverride(event.target.value || null)}
             aria-label="当前作品"
           >
             {!selectedName && <option value="">选择作品</option>}
             {autoBook && books.length === 0 && <option value={autoBook}>{displayLabel(autoBook)}（当前工作区）</option>}
-            {visibleBooks.map((book) => <option value={book.name} key={book.name}>{displayLabel(book.name)}</option>)}
+            {shelfBooks.map((book) => <option value={book.name} key={book.name}>{displayLabel(book.name)}</option>)}
           </select>
           <Button
             size="sm"
@@ -3452,7 +3525,7 @@ function WenxuePanel(props: any) {
       <main className="wxl-content">
         <div hidden={tab !== 'shelf'} style={{ height: '100%' }}>
           <ShelfWorkspace
-            books={visibleBooks}
+            books={shelfBooks}
             currentBook={currentBook}
             phase={phase}
             error={error}
@@ -3460,7 +3533,8 @@ function WenxuePanel(props: any) {
             homePrivacy={homePrivacy}
             displayLabel={displayLabel}
             onReload={() => void loadBooks()}
-            onPickBook={(book) => pickBook(book, 'read')}
+            onPickBook={(book) => pickBook(book)}
+            onStartEditing={(book) => void startEditing(book)}
             onToggleHomePrivacy={toggleHomePrivacy}
             onNavigate={setTab}
           />
@@ -3486,56 +3560,13 @@ function WenxuePanel(props: any) {
   )
 }
 
-function WenxueLaunch() {
-  const launched = useRef(false)
-  useEffect(() => {
-    if (launched.current) return
-    launched.current = true
-    startWenxueConversation()
-  }, [])
-  return (
-    <>
-      <style>{ROOT_CSS}</style>
-      <div className="wxl-launch" aria-label="正在打开文学新会话" />
-    </>
-  )
-}
-
-function PanelIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 5.5c2.7-.8 5.3-.2 8 1.5v12c-2.7-1.7-5.3-2.3-8-1.5v-12Z" />
-      <path d="M20 5.5c-2.7-.8-5.3-.2-8 1.5v12c2.7-1.7 5.3-2.3 8-1.5v-12Z" />
-      <path d="M16.5 8.5h1.2 M16.5 11h1.2" />
-    </svg>
-  )
-}
+// 2026-12-16 用户拍板「书架变成文学板块默认首页」：main 面板（key gaea-wenxue）不再
+// 挂自动开会话的启动器，直接渲染文学库 WenxuePanel（默认书架页签）——写作会话仍走
+// 横幅「新建会话」（板块桥，preset=wenxue）或左侧会话树。旧 WenxueLaunch 与
+// startWenxueConversation 已删。
 
 let gateCtx: any = null
 let disposeDbTab: (() => void) | null = null
-
-function startWenxueConversation(): boolean {
-  const workspace = gateCtx?.get?.('uiWorkspace')
-  if (typeof workspace?.startSession !== 'function') return false
-  try {
-    const items = workspace.workspaces?.list?.getSnapshot?.()?.items || []
-    let assignments: Record<string, string[]> = {}
-    try {
-      const raw = JSON.parse(localStorage.getItem('gaea.board-workspaces.v1') || '{}')
-      assignments = raw?.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
-    } catch {
-      assignments = {}
-    }
-    const preferred = items.find((row: any) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes('文学'))
-      || items.find((row: any) => /文学|小说|tuwen/i.test(`${row.title || ''} ${row.path || ''}`))
-      || items[0]
-    workspace.startSession(preferred?.workspaceId, { agentPreset: 'wenxue' })
-    return true
-  } catch (error) {
-    console.warn('[gaea-wenxue] start wenxue conversation failed:', error)
-    return false
-  }
-}
 
 function syncWenxueDbTab(visible: boolean) {
   if (gateCtx === null) return
@@ -3550,6 +3581,8 @@ function syncWenxueDbTab(visible: boolean) {
   }
 }
 
+// 文学板块的会话默认落在「文学库」页签（2026-12-16 用户拍板）：文学会话头渲染时，
+// 若文学库页签在且未选中，自动选中一次；每会话只自动开一次，用户手动切走不拉回。
 function WenxueTabGate({ sessionId, useSessions }: { sessionId?: string; useSessions?: (selector: (state: any) => any) => any }) {
   const preset = useSessions?.((state: any) => {
     const row = sessionId !== undefined ? state.byId[sessionId] : undefined
@@ -3562,12 +3595,25 @@ function WenxueTabGate({ sessionId, useSessions }: { sessionId?: string; useSess
   return null
 }
 
+// 工作空间列的隐藏/板块过滤在导航壳（fork-sidebar）统一做——两条规则一个写者，
+// 避免双写者打架。这里只把隐私清单挂到 window 供壳读取（同源 localStorage 同键）。
+function PanelIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 5.5c2.7-.8 5.3-.2 8 1.5v12c-2.7-1.7-5.3-2.3-8-1.5v-12Z" />
+      <path d="M20 5.5c-2.7-.8-5.3-.2-8 1.5v12c2.7-1.7 5.3-2.3 8-1.5v-12Z" />
+      <path d="M16.5 8.5h1.2 M16.5 11h1.2" />
+    </svg>
+  )
+}
+
 function apply(ctx: any) {
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, WenxueLaunch))
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, WenxuePanel))
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 42, label: '文学' }, PanelIcon),
   )
   gateCtx = ctx
+  ;(window as any).__gaeaWenxuePrivacy = { hiddenList: () => loadPrivacyHidden() }
   ctx.slots.inject('conversation.session.header.actions', () =>
     ctx.slots.register({ name: 'conversation.session.header.actions', id: 'wenxue-db-gate', order: 902 }, WenxueTabGate),
   )

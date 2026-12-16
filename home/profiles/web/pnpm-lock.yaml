@@ -38,6 +38,9 @@ importers:
       dsh-video-preview:
         specifier: 0.1.5
         version: 0.1.5
+      dsh-wubi:
+        specifier: link:C:/AI/Gaea/plugins/dsh-wubi
+        version: link:../../../plugins/dsh-wubi
       dsh-xai-oauth:
         specifier: ^0.1.6
         version: 0.1.6

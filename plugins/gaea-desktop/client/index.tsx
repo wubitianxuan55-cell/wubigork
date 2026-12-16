@@ -15,36 +15,19 @@
 //     （选择器不依赖构建哈希类名，侧边对话输入器同形态受益）。
 //   反馈（原 gaea-feedback）：右栏「反馈」页签 + 引导页入口；数据面走宿主半边
 //     /api/gaea-feedback，本地落盘、可回看/撤回/多选导出 md，不做外发。
-//   开机动画（市场件 dsh-boot-video，2026-12-13 并入）：工厂体源码原样内嵌在
-//     bootvideo.client.js，注册时以 loader require 求值取 exports；它的设置页经
-//     settings.section 槽注入，slots 注入随本包 inject 清单走。
+//
+// 开机动画（市场件 dsh-boot-video）2026-12-13 曾并入本包（工厂体内嵌+宿主面代激活），
+// 2026-12-16 拆回独立形态：上游官方件原样跑（bundles 独立启动层），本包不再含它的
+// 任何代码——双轨形态（并入份+独立份同 id 撞 settings.section 注册）正是当晚品牌标
+// 全灭事故的根因。导入片的防重装备份留在宿主半边（数据资产保护，与本件无关）。
 //
 // 全部走 --dsw-alias-* 主题令牌（令牌不对抗，M0 item 1）。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconEditOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MARK_DATA_URL } from './mark.ts'
 import { GaeaFrame as BoardConversationFrame, GaeaHomePanel as BoardLauncherHome } from './boardHomes.tsx'
-import { BloomFallbackButton } from './bloomFallback.tsx'
-import { bootVideoFactory } from './bootvideo.client.js'
 
-// 开机动画工厂在模块求值期立即执行（它的覆盖层挂在 factory 求值时——客户端插件
-// 最早的绘制时机，见 bootvideo.client.js 头注）。loader 的 require 就是本 bundle
-// 外层 IIFE 的形参（build.mjs 的注册 banner 传入），直接用——2026-12-14 前走
-// window.__GAEA_DESKTOP_REQUIRE__ 中转，banner 与本文件之间隔着一个隐式约定。
-// 求值包在自己的 try 里：内嵌件一旦抛错只丢开机动画，不连坐品牌/首页/反馈/标题后缀
-//（合并前它独立注册，求值失败只死自己；并入后外层只有一个 try，不隔离就是全灭）。
-declare const require: (name: string) => unknown
-const bootVideoExports = (() => {
-  try {
-    return bootVideoFactory(require) as { inject?: string[]; apply?: (ctx: any) => void } | null
-  } catch (e) {
-    console.error('[gaea-desktop] 开机动画工厂求值失败——本会话不启用片头与设置页：', e)
-    return null
-  }
-})()
-
-// 去重：内嵌件的 inject（['slots']）与本包自有项有重叠。
-export const inject = [...new Set(['slots', 'sidebarRight', 'sidebarRightTabs', ...(bootVideoExports?.inject ?? [])])]
+export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs']
 
 // ── 品牌（原 brand-gaea）────────────────────────────────────────────
 
@@ -107,12 +90,6 @@ function brandApply(ctx: any): void {
   )
   ctx.slots.inject('conversation.hero.frame', () =>
     ctx.slots.register({ name: 'conversation.hero.frame', id: 'brand-gaea-frame', priority: -1 }, BoardConversationFrame),
-  )
-  ctx.slots.inject('shell.overlay', () =>
-    ctx.slots.register(
-      { name: 'shell.overlay', id: 'brand-gaea-bloom-fallback', order: -90 },
-      BloomFallbackButton,
-    ),
   )
   // Nav panel: root main keyed slot + sidebar.panellist icon with the same id.
   ctx.slots.inject('main', () =>
@@ -476,33 +453,7 @@ function titlebarStart() {
 
 // ── 入口 ────────────────────────────────────────────────────────────
 
-// 内嵌开机动画的 apply 单独兜错（2026-12-16）。市场件 dsh-boot-video 自 12-13 起只是
-// 依赖、不是启动层（客户端工厂体在本包、宿主面由 lib/index.js 动态激活）；插件页的包
-// 开关仍把它列成「已停用」，一旦被切回「开」，它就作为独立客户端插件再挂一份，先占了
-// settings.section 的「boot-video」一格——这里同 id 注册抛重复错。不兜的话异常从本函数
-// 顶出去，品牌 / 首页 / 反馈 / 标题后缀全没执行（当晚导轨顶的标成了官方鲸鱼）。撞上了
-// 就让位：独立件在，画面和设置页都归它，内嵌这份只把自己的覆盖层收掉（覆盖层是模块
-// 求值期挂的，此刻已经在屏上）。
-const BOOT_VIDEO_DUP = /slot "settings\.section" already has an entry with id "boot-video"/
-function bootVideoApply(ctx: any): void {
-  if (!bootVideoExports || typeof bootVideoExports.apply !== 'function') return
-  try {
-    bootVideoExports.apply(ctx)
-  } catch (e) {
-    if (BOOT_VIDEO_DUP.test(String((e && e.message) || e))) {
-      console.warn('[gaea-desktop] 开机动画的市场件 dsh-boot-video 正作为独立插件运行，本包内嵌的那份让位（品牌 / 首页 / 反馈 / 标题后缀不受影响）；要回到并入后的形态，在插件页把它关掉')
-      const overlay = (bootVideoExports as any).__internals?.readLiveOverlay?.()
-      if (overlay && typeof overlay.dispose === 'function') overlay.dispose()
-      return
-    }
-    console.error('[gaea-desktop] 内嵌开机动画挂载失败（本会话只丢它的设置页与回收钩子，品牌 / 首页 / 反馈 / 标题后缀不受影响）：', e)
-  }
-}
-
 export function apply(ctx: any): void {
-  // 开机动画的覆盖层在模块求值期就已经挂上（抢最早绘制），这里只是接上它的设置页
-  // 与回收钩子；本函数内的先后与绘制时机无关。
-  bootVideoApply(ctx)
   brandApply(ctx)
   feedbackApply(ctx)
   titlebarStart()

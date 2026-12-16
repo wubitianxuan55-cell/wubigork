@@ -139,7 +139,9 @@ export default {
       && !optionValues().includes('长夜行'),
     JSON.stringify({ hidden: hiddenIn(), grid: gridTitles(), opts: optionValues() }))
     await click(rowOf('夜航西'))
-    t('现书豁免：隐藏当前作品仍显示（续读/下拉不断）', gridTitles().join(',') === '夜航西' && optionValues().includes('夜航西') && hiddenIn().length === 2, JSON.stringify({ grid: gridTitles(), hidden: hiddenIn() }))
+    // 2026-12-16 二次收紧（用户拍板「下拉里面还看得见已经隐藏的书籍」）：网格与下拉
+    // 都严格滤掉——隐藏=全隐，现书被藏时浏览选区落到第一本可见书
+    t('隐藏现书：书架网格与下拉都严格滤掉（隐藏=全隐）', gridTitles().join(',') === '' && !optionValues().includes('夜航西') && hiddenIn().length === 2, JSON.stringify({ grid: gridTitles(), hidden: hiddenIn() }))
     await click(rowOf('夜航西'))
     t('再点恢复：清单退回一本', hiddenIn().join(',') === '长夜行', JSON.stringify(hiddenIn()))
     await click(qa('.wxl-privacy-backdrop')[0])

@@ -1,5 +1,5 @@
 // feedback.test.mjs — gaea-desktop 宿主半边的临时家回归（lib 自 2026-12-13 归属它；反馈
-// 部分从原 gaea-feedback 原样带入）。四块：
+// 部分从原 gaea-feedback 原样带入）。三块：
 //   反馈：提交落盘（字段齐全）、列表新→旧、撤回物理移除、多选导出 md（无会话落数据家 /
 //         带会话落工作区 .gaea/exports、ids 过滤、未知 id 跳过）、越界拒绝（非法 type /
 //         空文本 / 超长 / 缺 id / 未知 id / 空 ids）、缺 DSH_HOME 如实 503、空家撤回 404、
@@ -8,11 +8,10 @@
 //         （2026-12-14 合并审计：此前写 './gaea-icon-256.png'、路由是
 //         '/gaea-desktop/icon-256.png'，三处图标全 404，而「路由注册到了」的断言照样绿——
 //         光看注册面不够，要把写出去的地址拿去路由表里对、再真调一遍 handler。）
-//   片头宿主面的动态激活：作用域在世才把 ctx 原样交给上游；等 import 的窗口里作用域回收了
-//         就静默退场（不落「activation failed」）。
 //   开机素材防再冲：重装的两种落法都还原、用户删光不复活、包没装不造目录、小文件比对看内容、
-//         出岔子只告警不拖死 apply。
-// 服务全是假的，全程不联网；上游片头包用临时家里的假包顶替（真包零触碰）。
+//         出岔子只告警不拖死 apply。（开机动画本体 2026-12-16 拆回独立官方件——宿主面
+//         动态激活已撤，相关测试随之摘除；防再冲是数据资产保护，留在本包。）
+// 服务全是假的，全程不联网。
 // 用法：node feedback.test.mjs <plugins/gaea-desktop/lib 目录>
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -39,27 +38,10 @@ console.log = (...args) => { const line = args.map(String).join(' '); if (line.s
 console.warn = (...args) => { warns.push(args.map(String).join(' ')) }
 console.error = (...args) => { errors.push(args.map(String).join(' ')) }
 
-// 假的 dsh-boot-video 宿主半边：只记「哪个 ctx 被交进来了」，不碰任何真东西。
-const installFakeBootVideo = (homeDir) => {
-  const pkg = join(homeDir, 'profiles', 'web', 'node_modules', 'dsh-boot-video')
-  mkdirSync(join(pkg, 'lib'), { recursive: true })
-  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: 'dsh-boot-video', version: '0.0.0-fake', type: 'module' }))
-  writeFileSync(join(pkg, 'lib', 'index.js'), [
-    'const state = (globalThis.__gaeaFakeBootVideo ||= { applied: [] })',
-    'export const name = "fake-boot-video"',
-    'export function apply(ctx) { state.applied.push(ctx); ctx.on("webserver/index-inject", () => {}) }',
-    '',
-  ].join('\n'))
-}
-installFakeBootVideo(home)
-const appliedCount = () => (globalThis.__gaeaFakeBootVideo ? globalThis.__gaeaFakeBootVideo.applied.length : 0)
-
 const mod = await import(pathToFileURL(join(lib, 'index.js')).href)
 let pass = 0, fail = 0
 const check = (name, cond, extra = '') => { if (cond) { pass++; console.log('  ok  ', name) } else { fail++; console.log('  FAIL', name, extra) } }
 const file = join(home, 'storages', 'gaea-feedback', 'feedback.jsonl')
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const settle = () => wait(250) // 等异步激活落地（动态 import 一个小文件用不了这么久）
 
 const routes = {}
 const fakeConnection = { fetch: { register: (route) => { routes[route.methods.join(',') + ' ' + route.path] = route.fetch } } }
@@ -77,20 +59,14 @@ const makeCtx = () => {
   const ctx = {
     effect: (fn, label) => { const dispose = fn(); if (typeof dispose === 'function') disposers.push({ label, dispose }); return dispose },
     inject: (_deps, cb) => cb({ connection: fakeConnection }),
-    on: (name) => { (ctx.listeners ||= []).push(name) },
     get: (name) => (name === 'workspaceFiles' ? ctx.workspaceFiles : undefined),
     webServer: fakeWebServer,
     workspaceFiles: { scopeOf: async () => ({ workspaceRoot: wsDir }) },
   }
   return { ctx, dispose: (label) => disposers.filter((d) => !label || d.label === label).forEach((d) => d.dispose()) }
 }
-const bootHost = makeCtx()
-mod.apply(bootHost.ctx)
+mod.apply(makeCtx().ctx)
 check('品牌三路由同包注册（manifest/icon/tapIndex）', webRoutes.includes('/manifest.webmanifest') && webRoutes.includes('/gaea-desktop/icon-256.png') && taps.length === 1, webRoutes.join(' | '))
-await settle()
-const handedOver = appliedCount()
-check('片头宿主面：作用域在世时把本包的 ctx 原样交给上游 apply', handedOver === 1 && globalThis.__gaeaFakeBootVideo.applied[0] === bootHost.ctx, `交出 ${handedOver} 次`)
-check('片头宿主面：上游挂的 index 注入监听落在本 ctx 上', (bootHost.ctx.listeners || []).includes('webserver/index-inject'), JSON.stringify(bootHost.ctx.listeners || []))
 
 // ── 品牌：写出去的地址要在路由表里对得上，且真出图 ──────────────────
 {
@@ -207,17 +183,7 @@ process.env.DSH_HOME = home
   process.env.DSH_HOME = home
 }
 
-// ── 片头宿主面：等 import 的窗口里作用域回收 → 晚到的激活静默退场 ──────
-{
-  const late = makeCtx()
-  mod.apply(late.ctx)
-  late.dispose('gaea-desktop: boot-video host')
-  await settle()
-  check('作用域已回收：不再把 ctx 交给上游', appliedCount() === handedOver, `交出次数 ${appliedCount()}，原 ${handedOver}`)
-  check('作用域已回收：不落「activation failed」', !errors.some((line) => line.includes('activation failed')), errors.join(' | '))
-}
-
-// ── 开机素材防再冲（临时家里摆一个假包）─────────────────────────────
+// ── 开机素材防再冲（临时家里摆一个假包目录，只摆 assets 结构）──────────
 const mkHome = (tag, { assets = true, user, backup } = {}) => {
   const h = mkdtempSync(join(tmpdir(), `gaea-desktop-${tag}-`))
   extraHomes.push(h)
@@ -227,17 +193,15 @@ const mkHome = (tag, { assets = true, user, backup } = {}) => {
   if (assets) mkdirSync(assetsDir, { recursive: true })
   if (user) { mkdirSync(userDir, { recursive: true }); for (const [name, content] of Object.entries(user)) writeFileSync(join(userDir, name), content) }
   if (backup) { mkdirSync(backupDir, { recursive: true }); for (const [name, content] of Object.entries(backup)) writeFileSync(join(backupDir, name), content) }
-  installFakeBootVideo(h)
   return { h, assetsDir, userDir, backupDir, stamp: join(backupDir, '.pkg-stamp') }
 }
-// 「重装」= 包目录整个换新（新建的 assets 目录身份必变），假包也重装回去
-const reinstall = (box) => { rmSync(join(box.h, 'profiles', 'web', 'node_modules', 'dsh-boot-video'), { recursive: true, force: true }); mkdirSync(box.assetsDir, { recursive: true }); installFakeBootVideo(box.h) }
+// 「重装」= 包目录整个换新（新建的 assets 目录身份必变）
+const reinstall = (box) => { rmSync(join(box.h, 'profiles', 'web', 'node_modules', 'dsh-boot-video'), { recursive: true, force: true }); mkdirSync(box.assetsDir, { recursive: true }) }
 const activate = async (box) => {
   process.env.DSH_HOME = box.h
   const ctx = makeCtx()
   let threw = null
   try { mod.apply(ctx.ctx) } catch (error) { threw = error }
-  await settle()
   return threw
 }
 const names = (dir) => { try { return readdirSync(dir).sort().join(',') } catch { return '（目录不存在）' } }
@@ -303,7 +267,6 @@ const names = (dir) => { try { return readdirSync(dir).sort().join(',') } catch 
   check('还原时单个文件拷不动：跳过它、其余照常还原、apply 不抛', threw === null && existsSync(join(box.userDir, 'a.mp4')) && statSync(join(box.userDir, 'labels.json')).isDirectory() && warns.slice(warnsBefore).some((line) => line.includes('restore skipped') && line.includes('labels.json')), `${threw} | ${names(box.userDir)} | ${warns.slice(warnsBefore).join(' | ')}`)
 }
 
-check('全程没有「片头宿主面 activation failed」', !errors.some((line) => line.includes('activation failed')), errors.join(' | '))
 process.env.DSH_HOME = home
 
 // 工作区服务缺席 + 带 sessionId 导出：回落数据家 exports，不是 500
@@ -318,7 +281,6 @@ process.env.DSH_HOME = home
     },
   })
   mod.apply(throwing)
-  await settle()
   res = await doc(call('POST', '/export', { ids: twoIds, sessionId: 's1' }))
   check('工作区服务缺席：带会话导出回落数据家（200，不 500）', res.status === 200 && res.body.ok === true && String(res.body.path).includes(join(home, 'storages', 'gaea-feedback', 'exports')), JSON.stringify(res.body))
 }

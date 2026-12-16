@@ -1,7 +1,7 @@
 {
   "name": "gaea-desktop",
   "version": "0.2.0",
-  "description": "Gaea 自建：桌面端整合（2026-12-13 并插件）——品牌（插槽/Gaea 首页/PWA manifest/图标/页面头链接）+ 窗口标题后缀与输入框观感 + 应用级意见反馈（右栏页签，本地台账不外发）+ 开机动画（市场件 dsh-boot-video：客户端工厂体内嵌、宿主面动态激活原包；导入片另有数据家备份防再冲）。",
+  "description": "Gaea 自建：桌面端整合（2026-12-13 并插件）——品牌（插槽/Gaea 首页/PWA manifest/图标/页面头链接）+ 窗口标题后缀与输入框观感 + 应用级意见反馈（右栏页签，本地台账不外发）。开机动画 dsh-boot-video 2026-12-16 拆回独立官方市场件（不再内嵌/代激活）；用户导入片的防重装备份仍在宿主半边。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

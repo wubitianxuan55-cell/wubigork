@@ -750,9 +750,15 @@ var ROOT_CSS = `
   padding: 22px 24px;
   border: .5px solid var(--wxl-line);
   border-radius: 13px;
+  animation: wxl-feature-in .22s ease;
   background:
     radial-gradient(circle at 85% 12%, color-mix(in srgb, var(--wxl-accent) 10%, transparent), transparent 34%),
     linear-gradient(135deg, var(--wxl-cool), var(--wxl-card));
+}
+/* \u70B9\u4E66\u5361\u5C55\u5F00\u8BE6\u60C5\uFF08key \u6362\u4E66\u540D\u91CD\u6302\uFF09\u65F6\u7684\u5165\u573A\u52A8\u753B */
+@keyframes wxl-feature-in {
+  from { opacity: .4; transform: translateY(-5px); }
+  to { opacity: 1; transform: none; }
 }
 .wxl-cover {
   --wxl-cover-tone: var(--dsw-alias-state-business-primary);
@@ -1541,19 +1547,6 @@ var ROOT_CSS = `
   backdrop-filter: blur(28px) saturate(0.9);
   -webkit-backdrop-filter: blur(28px) saturate(0.9);
 }
-.wxl-privacy-mask-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 28px 36px;
-  border: .5px solid var(--wxl-line);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--wxl-panel) 78%, transparent);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
-}
-.wxl-privacy-mask-title { font-size: 14px; font-weight: 600; letter-spacing: 0.04em; }
-.wxl-privacy-mask-copy { font-size: 11px; color: var(--wxl-muted); }
 .wxl-privacy-anchor { position: relative; display: flex; align-items: center; }
 .wxl-privacy-backdrop { position: fixed; inset: 0; z-index: 8040; }
 .wxl-privacy-pop {
@@ -1809,11 +1802,13 @@ function ShelfWorkspace({
   displayLabel,
   onReload,
   onPickBook,
+  onStartEditing,
   onToggleHomePrivacy,
   onNavigate
 }) {
   const [query, setQuery] = (0, import_react2.useState)("");
   const [sort, setSort] = (0, import_react2.useState)("recent");
+  const featureRef = (0, import_react2.useRef)(null);
   const library = (0, import_react2.useMemo)(() => {
     const needle = query.trim().toLowerCase();
     const filtered = needle ? books.filter((book) => `${book.name} ${book.adultLevel || ""}`.toLowerCase().includes(needle)) : books;
@@ -1829,8 +1824,12 @@ function ShelfWorkspace({
   if (books.length === 0) {
     return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(EmptyState, { title: "\u4E66\u5E93\u8FD8\u662F\u7A7A\u7684", copy: "\u5728\u6587\u5B66\u677F\u5757\u5DE6\u4FA7\u4F7F\u7528\u201C\u6DFB\u52A0\u5DE5\u4F5C\u533A\u201D\u5EFA\u7ACB\u7B2C\u4E00\u90E8\u4F5C\u54C1\uFF1B\u7AE0\u8282\u3001\u89D2\u8272\u3001\u8BBE\u5B9A\u548C\u5B9A\u7A3F\u4F1A\u81EA\u52A8\u51FA\u73B0\u5728\u8FD9\u91CC\u3002" });
   }
+  const expandBook = (book) => {
+    onPickBook(book);
+    requestAnimationFrame(() => featureRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-shelf-page", children: [
-    currentBook && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { className: "wxl-feature", "aria-labelledby": "wxl-current-book-title", children: [
+    currentBook && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { ref: featureRef, className: "wxl-feature", "aria-labelledby": "wxl-current-book-title", children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BookCover, { book: currentBook, label: displayLabel(currentBook.name) }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-feature-copy", children: [
         /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-feature-kicker", children: "CURRENT MANUSCRIPT" }),
@@ -1846,6 +1845,7 @@ function ShelfWorkspace({
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-feature-actions", children: [
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { size: "sm", variant: "primary", onClick: () => onNavigate("read"), children: "\u5F00\u59CB\u9605\u8BFB" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { size: "sm", variant: "primary", onClick: () => onStartEditing(currentBook), children: "\u5F00\u59CB\u7F16\u8F91" }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { size: "sm", variant: "outline", onClick: () => onNavigate("illustrations"), children: "\u63D2\u56FE" }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { size: "sm", variant: "outline", onClick: () => onNavigate("characters"), children: "\u89D2\u8272\u6863\u6848" }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { size: "sm", variant: "outline", onClick: () => onNavigate("settings"), children: "\u6545\u4E8B\u8BBE\u5B9A" })
@@ -1869,7 +1869,7 @@ function ShelfWorkspace({
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: formatNumber(currentBook.characters) })
         ] })
       ] })
-    ] }),
+    ] }, currentBook.name),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-library-head", children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("h2", { children: "\u5168\u90E8\u85CF\u4E66" }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "wxl-count", children: [
@@ -1914,7 +1914,7 @@ function ShelfWorkspace({
       {
         type: "button",
         className: `wxl-book-card${book.name === currentBook?.name ? " is-active" : ""}`,
-        onClick: () => onPickBook(book),
+        onClick: () => expandBook(book),
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BookCover, { book, small: true, label: displayLabel(book.name) }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "wxl-book-copy", children: [
@@ -3490,6 +3490,7 @@ function LogsWorkspace({ refreshKey }) {
 var PRIVACY_HIDDEN_KEY = "gaea.v5.wenxue.privacy.hidden.v1";
 var PRIVACY_MASK_KEY = "gaea.v5.wenxue.privacy.mask.v1";
 var HOME_PRIVACY_KEY = "gaea.v5.wenxue.home.privacy.v1";
+var WXL_PRIVACY_EVENT = "gaea.wenxue.privacy";
 var ADULT_LEVEL_UNRESTRICTED = "\u6DF1\u5EA6\u6210\u4EBA\uFF08\u65E0\u9650\u5236\uFF09";
 function loadPrivacyHidden() {
   try {
@@ -3505,6 +3506,10 @@ function savePrivacyHidden(names) {
     localStorage.setItem(PRIVACY_HIDDEN_KEY, JSON.stringify(names));
   } catch {
   }
+  try {
+    window.dispatchEvent(new CustomEvent(WXL_PRIVACY_EVENT));
+  } catch {
+  }
 }
 function loadPrivacyMaskOnBlur() {
   try {
@@ -3518,6 +3523,10 @@ function savePrivacyMaskOnBlur(on) {
     localStorage.setItem(PRIVACY_MASK_KEY, on ? "1" : "0");
   } catch {
   }
+  try {
+    window.dispatchEvent(new CustomEvent(WXL_PRIVACY_EVENT));
+  } catch {
+  }
 }
 function loadHomePrivacy() {
   try {
@@ -3529,6 +3538,10 @@ function loadHomePrivacy() {
 function saveHomePrivacy(on) {
   try {
     localStorage.setItem(HOME_PRIVACY_KEY, on ? "1" : "0");
+  } catch {
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(WXL_PRIVACY_EVENT));
   } catch {
   }
 }
@@ -3557,12 +3570,8 @@ function PrivacyMask({ armed }) {
       className: "wxl-privacy-mask",
       role: "button",
       tabIndex: -1,
-      "aria-label": "\u5DF2\u9690\u85CF\u79C1\u5BC6\u5185\u5BB9\uFF0C\u70B9\u51FB\u7EE7\u7EED\u67E5\u770B",
-      onClick: () => setMasked(false),
-      children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-privacy-mask-card", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-privacy-mask-title", children: "\u5DF2\u9690\u85CF\u79C1\u5BC6\u5185\u5BB9" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-privacy-mask-copy", children: "\u70B9\u51FB\u7EE7\u7EED\u67E5\u770B" })
-      ] })
+      "aria-label": "\u7EE7\u7EED\u67E5\u770B",
+      onClick: () => setMasked(false)
     }
   );
 }
@@ -3639,16 +3648,27 @@ function WenxuePanel(props) {
     void loadBooks();
   }, [loadBooks]);
   const selectedName = bookOverride !== null ? bookOverride : books.some((book) => book.name === autoBook) ? autoBook : books[0]?.name || autoBook || "";
-  const currentBook = books.find((book) => book.name === selectedName) || null;
-  const visibleBooks = (0, import_react2.useMemo)(
-    () => books.filter((book) => !hiddenNames.includes(book.name) || book.name === selectedName),
-    [books, hiddenNames, selectedName]
+  const shelfBooks = (0, import_react2.useMemo)(
+    () => books.filter((book) => !hiddenNames.includes(book.name)),
+    [books, hiddenNames]
   );
+  const hiddenSelected = hiddenNames.includes(selectedName);
+  const displaySelected = hiddenSelected ? shelfBooks[0]?.name || "" : selectedName;
+  const currentBook = books.find((book) => book.name === displaySelected) || null;
+  (0, import_react2.useEffect)(() => {
+    const sync = () => {
+      setHiddenNames(loadPrivacyHidden());
+      setMaskOnBlur(loadPrivacyMaskOnBlur());
+      setHomePrivacy(loadHomePrivacy());
+    };
+    window.addEventListener(WXL_PRIVACY_EVENT, sync);
+    return () => window.removeEventListener(WXL_PRIVACY_EVENT, sync);
+  }, []);
   const displayLabel = (0, import_react2.useCallback)((name) => {
     if (!homePrivacy) return name;
-    const index = visibleBooks.findIndex((book) => book.name === name);
+    const index = shelfBooks.findIndex((book) => book.name === name);
     return index >= 0 ? `\u4F5C\u54C1 ${String(index + 1).padStart(2, "0")}` : "\u4F5C\u54C1";
-  }, [homePrivacy, visibleBooks]);
+  }, [homePrivacy, shelfBooks]);
   const showPrivacy = books.some((book) => book.adultLevel === ADULT_LEVEL_UNRESTRICTED) || hiddenNames.length > 0;
   const toggleBookHidden = (name, hidden) => {
     setHiddenNames((prev) => {
@@ -3666,15 +3686,43 @@ function WenxuePanel(props) {
     setHomePrivacy(on);
     saveHomePrivacy(on);
   };
-  const totalChapters = visibleBooks.reduce((sum, book) => sum + book.chapters, 0);
-  const totalWords = visibleBooks.reduce((sum, book) => sum + book.words, 0);
+  const totalChapters = shelfBooks.reduce((sum, book) => sum + book.chapters, 0);
+  const totalWords = shelfBooks.reduce((sum, book) => sum + book.words, 0);
   const refresh = () => {
     setRefreshKey((value) => value + 1);
     void loadBooks();
   };
-  const pickBook = (book, nextTab = "read") => {
+  const pickBook = (book) => {
     setBookOverride(book.name);
-    setTab(nextTab);
+  };
+  const startEditing = async (book) => {
+    const uw = gateCtx?.get?.("uiWorkspace");
+    if (!uw || typeof uw.startSession !== "function") return;
+    try {
+      const items = uw.workspaces?.list?.getSnapshot?.()?.items || [];
+      const suffix = "/" + book.name;
+      let ws = items.find((row) => {
+        const title = String(row.title || "").trim();
+        const path = String(row.path || "").replace(/[\\/]+$/, "");
+        return title === book.name || path.endsWith(suffix);
+      });
+      if (!ws) {
+        const rm = gateCtx?.get?.("remote.workspace");
+        if (!rm || typeof rm.create !== "function") throw new Error("\u5DE5\u4F5C\u533A\u670D\u52A1\u4E0D\u53EF\u7528\uFF08remote.workspace \u7F3A\u5E2D\uFF09");
+        const made = await rm.create({ path: book.path });
+        if (!made || made.ok === false) throw new Error(String(made?.error || "\u5DE5\u4F5C\u533A\u521B\u5EFA\u5931\u8D25"));
+        ws = made.value?.workspace;
+      }
+      if (!ws) throw new Error("\u4E66\u76EE\u5F55\u5BF9\u5E94\u7684\u5DE5\u4F5C\u7A7A\u95F4\u65E0\u6CD5\u5B9A\u4F4D");
+      const sid = await uw.createNamed({ workspaceId: ws.workspaceId, agentPreset: "wenxue" });
+      await uw.openSession(sid);
+    } catch (error2) {
+      console.warn("[gaea-wenxue] start editing failed:", error2);
+      try {
+        gateCtx?.notify?.({ kind: "error", title: "\u5F00\u59CB\u7F16\u8F91\u5931\u8D25", description: String(error2?.message || error2) });
+      } catch {
+      }
+    }
   };
   const onTabKeyDown = (event, index) => {
     let next = index;
@@ -3697,7 +3745,7 @@ function WenxuePanel(props) {
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-title", children: "\u6587\u5B66\u5E93" }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "wxl-live", children: [
             /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconCheckCircleOutlineRegular, { size: 12 }),
-            formatNumber(visibleBooks.length),
+            formatNumber(shelfBooks.length),
             " \u90E8\u4F5C\u54C1 \xB7 ",
             formatNumber(totalChapters),
             " \u7AE0 \xB7 ",
@@ -3720,13 +3768,24 @@ function WenxuePanel(props) {
           children: [
             meta.icon,
             /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: meta.label }),
-            meta.key === "shelf" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-tab-count", children: visibleBooks.length })
+            meta.key === "shelf" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-tab-count", children: shelfBooks.length })
           ]
         },
         meta.key
       )) }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-header-actions", children: [
         error && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-header-error", role: "alert", title: error, children: error }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { "data-gaea-newbook": "true", style: { display: "inline-flex" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          import_dsh_client_ui_primitives2.Button,
+          {
+            size: "sm",
+            variant: "outline",
+            icon: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconPlusOutlineRegular, { size: 13 }),
+            "aria-label": "\u65B0\u5EFA\u4E66\u7C4D",
+            title: "\u65B0\u5EFA\u4E00\u672C\u4E66\uFF08\u5EFA\u5728\u4E66\u5E93\u6839\u4E0B\uFF09",
+            children: "\u65B0\u5EFA\u4E66\u7C4D"
+          }
+        ) }),
         showPrivacy && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-privacy-anchor", children: [
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             import_dsh_client_ui_primitives2.Button,
@@ -3756,7 +3815,7 @@ function WenxuePanel(props) {
           "select",
           {
             className: "wxl-book-select",
-            value: selectedName,
+            value: displaySelected,
             onChange: (event) => setBookOverride(event.target.value || null),
             "aria-label": "\u5F53\u524D\u4F5C\u54C1",
             children: [
@@ -3765,7 +3824,7 @@ function WenxuePanel(props) {
                 displayLabel(autoBook),
                 "\uFF08\u5F53\u524D\u5DE5\u4F5C\u533A\uFF09"
               ] }),
-              visibleBooks.map((book) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: book.name, children: displayLabel(book.name) }, book.name))
+              shelfBooks.map((book) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("option", { value: book.name, children: displayLabel(book.name) }, book.name))
             ]
           }
         ),
@@ -3786,7 +3845,7 @@ function WenxuePanel(props) {
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { hidden: tab !== "shelf", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
         ShelfWorkspace,
         {
-          books: visibleBooks,
+          books: shelfBooks,
           currentBook,
           phase,
           error,
@@ -3794,7 +3853,8 @@ function WenxuePanel(props) {
           homePrivacy,
           displayLabel,
           onReload: () => void loadBooks(),
-          onPickBook: (book) => pickBook(book, "read"),
+          onPickBook: (book) => pickBook(book),
+          onStartEditing: (book) => void startEditing(book),
           onToggleHomePrivacy: toggleHomePrivacy,
           onNavigate: setTab
         }
@@ -3808,47 +3868,8 @@ function WenxuePanel(props) {
     /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(PrivacyMask, { armed: maskOnBlur && currentBook?.adultLevel === ADULT_LEVEL_UNRESTRICTED })
   ] });
 }
-function WenxueLaunch() {
-  const launched = (0, import_react2.useRef)(false);
-  (0, import_react2.useEffect)(() => {
-    if (launched.current) return;
-    launched.current = true;
-    startWenxueConversation();
-  }, []);
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("style", { children: ROOT_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-launch", "aria-label": "\u6B63\u5728\u6253\u5F00\u6587\u5B66\u65B0\u4F1A\u8BDD" })
-  ] });
-}
-function PanelIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M4 5.5c2.7-.8 5.3-.2 8 1.5v12c-2.7-1.7-5.3-2.3-8-1.5v-12Z" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M20 5.5c-2.7-.8-5.3-.2-8 1.5v12c2.7-1.7 5.3-2.3 8-1.5v-12Z" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M16.5 8.5h1.2 M16.5 11h1.2" })
-  ] });
-}
 var gateCtx = null;
 var disposeDbTab = null;
-function startWenxueConversation() {
-  const workspace = gateCtx?.get?.("uiWorkspace");
-  if (typeof workspace?.startSession !== "function") return false;
-  try {
-    const items = workspace.workspaces?.list?.getSnapshot?.()?.items || [];
-    let assignments = {};
-    try {
-      const raw = JSON.parse(localStorage.getItem("gaea.board-workspaces.v1") || "{}");
-      assignments = raw?.assignments && typeof raw.assignments === "object" ? raw.assignments : {};
-    } catch {
-      assignments = {};
-    }
-    const preferred = items.find((row) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes("\u6587\u5B66")) || items.find((row) => /文学|小说|tuwen/i.test(`${row.title || ""} ${row.path || ""}`)) || items[0];
-    workspace.startSession(preferred?.workspaceId, { agentPreset: "wenxue" });
-    return true;
-  } catch (error) {
-    console.warn("[gaea-wenxue] start wenxue conversation failed:", error);
-    return false;
-  }
-}
 function syncWenxueDbTab(visible) {
   if (gateCtx === null) return;
   if (visible && disposeDbTab === null) {
@@ -3872,13 +3893,21 @@ function WenxueTabGate({ sessionId, useSessions }) {
   }, [preset, sessionId]);
   return null;
 }
+function PanelIcon() {
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M4 5.5c2.7-.8 5.3-.2 8 1.5v12c-2.7-1.7-5.3-2.3-8-1.5v-12Z" }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M20 5.5c-2.7-.8-5.3-.2-8 1.5v12c2.7-1.7 5.3-2.3 8-1.5v-12Z" }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M16.5 8.5h1.2 M16.5 11h1.2" })
+  ] });
+}
 function apply(ctx) {
-  ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, WenxueLaunch));
+  ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, WenxuePanel));
   ctx.slots.inject(
     "sidebar.panellist",
     () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: 42, label: "\u6587\u5B66" }, PanelIcon)
   );
   gateCtx = ctx;
+  window.__gaeaWenxuePrivacy = { hiddenList: () => loadPrivacyHidden() };
   ctx.slots.inject(
     "conversation.session.header.actions",
     () => ctx.slots.register({ name: "conversation.session.header.actions", id: "wenxue-db-gate", order: 902 }, WenxueTabGate)

@@ -93,6 +93,7 @@ function GaeaRailWrap(props){
   const boardPreset=boardMeta.preset;
   const boardWorkspace=boardMeta.workspace||board;
   const workspaceSnapshot=typeof props.useWorkspaces==="function"?props.useWorkspaces(state=>state):{items:[]};
+  const wsSnapRef=react.useRef(workspaceSnapshot);wsSnapRef.current=workspaceSnapshot;
   const sessionSnapshot=typeof props.useSessions==="function"?props.useSessions(state=>state):{ids:[],byId:{}};
   const allowedWorkspaces=(workspaceSnapshot.items||[]).filter(w=>(assignments[w.workspaceId]||[]).includes(board));
   const allowedWorkspaceIds=new Set(allowedWorkspaces.map(w=>"workspace:"+w.workspaceId));
@@ -143,14 +144,82 @@ function GaeaRailWrap(props){
   const railButton=(key,label,child,active,onClick)=>(0,react_jsx_runtime.jsxs)("button",{type:"button",title:label,"aria-label":label,"aria-current":active?"page":void 0,"data-gaea-rail-item":key,"data-gaea-rail-active":active?"true":"false",onClick,style:{width:42,height:42,margin:"2px auto",display:"flex",alignItems:"center",justifyContent:"center",borderRadius:13,border:"none",background:active?"color-mix(in srgb,var(--dsw-alias-state-business-primary) 10%,var(--dsw-alias-bg-layer-1))":"transparent",color:active?"var(--dsw-alias-label-primary)":"var(--dsw-alias-label-secondary)",cursor:"pointer",flexShrink:0,position:"relative",boxShadow:active?"inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-state-business-primary) 24%,var(--dsw-alias-border-l2)),0 10px 20px -18px color-mix(in srgb,var(--dsw-alias-state-business-primary) 70%,transparent)":"none"},children:[child,active&&(0,react_jsx_runtime.jsx)("span",{"aria-hidden":"true",style:{position:"absolute",left:0,top:10,bottom:10,width:2,borderRadius:4,background:"var(--dsw-alias-state-business-primary)",boxShadow:"0 0 0 2px color-mix(in srgb,var(--dsw-alias-state-business-primary) 10%,transparent)"}})]},key);
   const RAIL=[{id:"chat",label:"聊天",board:"聊天",workspace:true,icon:__GAEA_BOARD_META["聊天"].icon},{id:"code",label:"编程",board:"编程",workspace:true,icon:__GAEA_BOARD_META["编程"].icon},{id:"gaea-cost",label:"造价",board:"造价",workspace:true,icon:__GAEA_BOARD_META["造价"].icon},{id:"gaea-proposal",label:"方案",board:"方案",workspace:true,icon:__GAEA_BOARD_META["方案"].icon},{id:"gaea-wenxue",label:"文学",board:"文学",workspace:true,icon:__GAEA_BOARD_META["文学"].icon},{id:"gaea-dream",label:"绘梦",board:"绘梦",workspace:true,icon:__GAEA_BOARD_META["绘梦"].icon},{id:"gaea-modelcenter",label:"模型中心",board:"模型中心",workspace:true,icon:__GAEA_BOARD_META["模型中心"].icon},{id:"gaea-toolbox",label:"工具箱",board:"工具箱",workspace:true,icon:__GAEA_BOARD_META["工具箱"].icon},{id:"gaea-memory",label:"记忆库",board:"记忆库",workspace:true,icon:__GAEA_BOARD_META["记忆库"].icon}];
   const DSH=[{id:"plugins",label:"插件",group:"tools",icon:__GAEA_RAIL_GLYPHS.plugins},{id:"dsh-market",label:"插件市场",group:"tools",icon:__GAEA_RAIL_GLYPHS.market},{id:"schedules",label:"自动化任务",group:"tools",icon:__GAEA_RAIL_GLYPHS.schedules},{id:"dsh-context",label:"上下文洞察",group:"tools",icon:__GAEA_RAIL_GLYPHS.context}];
-  const openBoard=async b=>{try{const mode=(__GAEA_BOARD_META[b.label]||{}).mode||"panel";if(mode!=="workspace"){if(!collapsed)toggleSidebar();selectPanel(b.id);return}if(collapsed)toggleSidebar();if(b.id==="chat"){__gaeaSetBoardState(b.label,"default-workspace",null);const items=workspaceSnapshot.items||[];const ws=items.find(w=>w.title==="default-workspace"||/default-workspace/i.test(w.path||""))||items[0];if(ws)await Promise.resolve(startSession(ws.workspaceId));else await openDefaultBoard();return}const next=(workspaceSnapshot.items||[]).find(w=>(assignments[w.workspaceId]||[]).includes(b.label));let targetWorkspaceId;if(next){__gaeaSetBoardState(b.label,String(next.path||"").replace(/[\\/]+$/,"").split(/[\\/]/).pop(),next.workspaceId);targetWorkspaceId=next.workspaceId;await openWorkspace(next.workspaceId)}else{__gaeaSetBoardState(b.label,null,null);await switchBoard(b);targetWorkspaceId=(window).__GAEA_BOARD_WS__;if(targetWorkspaceId)mergeAssignments({[targetWorkspaceId]:[b.label]})}if(b.id==="code"&&targetWorkspaceId){await Promise.resolve(startSession(targetWorkspaceId))}else if(b.id!=="code"){selectPanel(b.id)}return}catch(e){console.warn("gaea-sidebar open board failed",e)}};
+  const openBoard=async b=>{try{const mode=(__GAEA_BOARD_META[b.label]||{}).mode||"panel";if(mode!=="workspace"){if(!collapsed)toggleSidebar();selectPanel(b.id);return}if(collapsed&&b.id!=="gaea-wenxue")toggleSidebar();if(b.id==="chat"){__gaeaSetBoardState(b.label,"default-workspace",null);const items=workspaceSnapshot.items||[];const ws=items.find(w=>w.title==="default-workspace"||/default-workspace/i.test(w.path||""))||items[0];if(ws)await Promise.resolve(startSession(ws.workspaceId));else await openDefaultBoard();return}const next=(workspaceSnapshot.items||[]).find(w=>(assignments[w.workspaceId]||[]).includes(b.label));let targetWorkspaceId;if(next){__gaeaSetBoardState(b.label,String(next.path||"").replace(/[\\/]+$/,"").split(/[\\/]/).pop(),next.workspaceId);targetWorkspaceId=next.workspaceId;await openWorkspace(next.workspaceId)}else{__gaeaSetBoardState(b.label,null,null);await switchBoard(b);targetWorkspaceId=(window).__GAEA_BOARD_WS__;if(targetWorkspaceId)mergeAssignments({[targetWorkspaceId]:[b.label]})}if(b.id==="code"&&targetWorkspaceId){await Promise.resolve(startSession(targetWorkspaceId))}else if(b.id==="gaea-wenxue"){selectPanel("gaea-wenxue");const t0=Date.now();const wxT=setInterval(()=>{if(collapsedRef.current){clearInterval(wxT);return}toggleSidebarRef.current();if(Date.now()-t0>5000)clearInterval(wxT)},300)}else if(b.id!=="code"){selectPanel(b.id)}return}catch(e){console.warn("gaea-sidebar open board failed",e)}};
   const openBoardRef=react.useRef(openBoard);openBoardRef.current=openBoard;
   const openSessionById=props.openSessionById||(()=>{});
   const startBoardRef=react.useRef(()=>{});
   startBoardRef.current=label=>{if(label!=="编程")return;__gaeaSetBoardState("编程",null,null);const targetWorkspace=allowedWorkspaces[0]||(workspaceSnapshot.items||[])[0];void Promise.resolve(startSession(targetWorkspace?.workspaceId))};
-  react.useEffect(()=>{const onOpen=e=>{const target=RAIL.find(b=>b.label===(e&&e.detail&&e.detail.label));if(target)void openBoardRef.current(target)};const onStart=e=>startBoardRef.current(e&&e.detail&&e.detail.label);const onSession=e=>{const sessionId=e&&e.detail&&e.detail.sessionId;if(typeof sessionId==="string"&&sessionId)void Promise.resolve(openSessionById(sessionId))};window.addEventListener("gaea-open-board",onOpen);window.addEventListener("gaea-start-board-session",onStart);window.addEventListener("gaea-open-session",onSession);return()=>{window.removeEventListener("gaea-open-board",onOpen);window.removeEventListener("gaea-start-board-session",onStart);window.removeEventListener("gaea-open-session",onSession)}},[]);
+  react.useEffect(()=>{const onOpen=e=>{const label=e&&e.detail&&e.detail.label;const target=RAIL.find(b=>b.label===label);if(target){void openBoardRef.current(target);return}const tool=DSH.find(p=>p.label===label);if(tool)selectPanel(tool.id)};const onStart=e=>startBoardRef.current(e&&e.detail&&e.detail.label);const onSession=e=>{const sessionId=e&&e.detail&&e.detail.sessionId;if(typeof sessionId==="string"&&sessionId)void Promise.resolve(openSessionById(sessionId))};window.addEventListener("gaea-open-board",onOpen);window.addEventListener("gaea-start-board-session",onStart);window.addEventListener("gaea-open-session",onSession);return()=>{window.removeEventListener("gaea-open-board",onOpen);window.removeEventListener("gaea-start-board-session",onStart);window.removeEventListener("gaea-open-session",onSession)}},[]);
   const allowedWorkspaceKey=Array.from(allowedWorkspaceIds).sort().join("|");
   const allowedSessionKey=Array.from(allowedSessionIds).sort().join("|");
+  // ── 工作区树列过滤器（2026-12-16）──两条规则合一处写，避免双写者打架：
+  //   ①隐私：书架隐藏清单里的书，其工作区行（含会话行）任何板块都摘（读
+  //     window.__gaeaWenxuePrivacy.hiddenList——gaea-wenxue 暴露，键值与面板同源）；
+  //   ②板块：文学板块（书架首页）下只列书库工作区（tuwen 根 / 「文学」赋牌 / 名为
+  //     「文学」的工作区），其它板块照常全列；
+  //   现工作区（含当前选中会话的行）永远豁免——正在用的列不消失，续读不断。
+  // 宿主树是官方 store 渲染，不动 store，DOM 按文档序过滤（project 行后的会话行
+  // 归属该项目行，嵌套/平铺两种树形都成立）。UI 事件与隐私广播都触发重过滤。
+  // ── 工作区树列过滤器（2026-12-16）──CSS 规则表方案（不是逐行改 style——那要在
+  // 渲染后跑，天生闪现）。规则按 data-row-key 生成进常驻 <style>：行一挂载就被
+  // 既有规则盖住，展开「其余会话」不闪隐私行。三类行都按所属工作区判定：
+  //   workspace:<wid> / session:<sid> / overflow:<wid>（「展开其余 N 个会话」按钮，
+  //   键就是所属工作区 id——2026-12-16 用户抓到的漏点）。
+  //   ①隐私：书架隐藏清单里的书，其工作区行+会话行+展开钮任何板块都摘（清单读
+  //     window.__gaeaWenxuePrivacy.hiddenList——gaea-wenxue 暴露，同源同键）；
+  //   ②板块：文学板块（书架首页）下只列书库工作区（tuwen 根 / 「文学」赋牌 / 名为
+  //     「文学」），其它板块照常全列；
+  //   现工作区（含当前选中会话的行）永远豁免——正在用的列不消失，续读不断。
+  // 判定用文档序游走：project 行后的 session/overflow 行归属该项目行（平铺/嵌套
+  // 树形都成立）；映射进 known 表常驻，宿主树重渲染也即刻被规则覆盖。
+  const assignmentsKey=JSON.stringify(assignments);
+  react.useEffect(()=>{
+    const styleEl=document.createElement("style");
+    styleEl.setAttribute("data-gaea-tree-filter","");
+    document.head.appendChild(styleEl);
+    const known=new Map();
+    let raf=0;
+    const applyTreeFilter=()=>{
+      raf=0;
+      const hiddenList=((window).__gaeaWenxuePrivacy&&window.__gaeaWenxuePrivacy.hiddenList?window.__gaeaWenxuePrivacy.hiddenList():null)||[];
+      const wenxueBoard=__gaeaBoard==="文学";
+      const items=(wsSnapRef.current.items||[]);
+      const hiddenWids=new Set();const lit=new Set();
+      items.forEach(w=>{
+        const wid=String(w.workspaceId);const title=String(w.title||"").trim();
+        if(hiddenList.includes(title))hiddenWids.add(wid);
+        if(wenxueBoard){
+          const BS=String.fromCharCode(92);let p=String(w.path||"");while(p.length&&(p.endsWith(BS)||p.endsWith("/")))p=p.slice(0,-1);p=p.split(BS).join("/");
+          const np=p.toLowerCase();
+          if(np==="c:/ai/tuwen"||np.startsWith("c:/ai/tuwen/")||title==="文学"||(assignments[w.workspaceId]||[]).includes("文学"))lit.add(wid);
+        }
+      });
+      const sel=document.querySelector('[data-row-key^="session:"][aria-selected="true"]');
+      let activeWid="";let walker=sel;
+      while(walker&&walker.getAttribute){const k=walker.getAttribute("data-row-key");if(k&&k.indexOf("workspace:")===0){activeWid=k.slice(10);break}walker=walker.parentElement}
+      const rows=document.querySelectorAll('[data-row-key^="workspace:"],[data-row-key^="session:"],[data-row-key^="overflow:"]');
+      let curWid="";let curHide=false;
+      rows.forEach(r=>{
+        const key=r.getAttribute("data-row-key")||"";
+        if(key.indexOf("workspace:")===0){
+          curWid=key.slice(10);
+          curHide=hiddenWids.has(curWid)||(wenxueBoard&&curWid!==activeWid&&!lit.has(curWid));
+          if(curWid===activeWid)curHide=false;
+        }
+        known.set(key,curHide);
+      });
+      let css="";
+      known.forEach((hide,key)=>{if(hide)css+='[data-row-key="'+key+'"]{display:none!important}'});
+      styleEl.textContent=css;
+    };
+    const schedule=()=>{if(raf)cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{raf=0;applyTreeFilter()})};
+    applyTreeFilter();
+    const obs=new MutationObserver(schedule);
+    obs.observe(document.body,{childList:true,subtree:true});
+    window.addEventListener("gaea.wenxue.privacy",schedule);
+    window.addEventListener("focus",schedule);
+    return()=>{obs.disconnect();window.removeEventListener("gaea.wenxue.privacy",schedule);window.removeEventListener("focus",schedule);if(raf)cancelAnimationFrame(raf);styleEl.remove()};
+  },[board,assignmentsKey]);
   react.useLayoutEffect(()=>{
     if(boardMode!=="workspace")return;
     const root=document.querySelector("[data-gaea-official-workspace]");
@@ -183,35 +252,52 @@ function GaeaRailWrap(props){
       e.preventDefault();e.stopPropagation();
       Promise.resolve(createPresetIn(wid,boardMeta.preset)).catch(()=>{});
     };
-    // 文学板块「添加工作区」= 新建书：强制建在 C:\\AI\\tuwen 下（M4.2 用户拍板，方便管理）。
-    // 捕获阶段拦官方按钮，prompt 书名后直接建目录+工作区并打开。
-    const onAddWorkspaceClick=(e)=>{
-      if(__gaeaBoard!=="文学")return;
-      const tgt=e.target;const b=tgt&&tgt.closest?tgt.closest('button[aria-label="添加工作区"]'):null;
-      if(!b)return;
-      e.preventDefault();e.stopPropagation();
+    // 文学板块「添加工作区」与书架面板「新建书籍」= 新建书：强制建在 C:\\AI\\tuwen 下
+    // （M4.2 用户拍板，方便管理）。捕获阶段拦按钮，弹框收 书名+成人等级（+可选
+    // 题材/目标字数/简介）后建骨架、落盘书籍信息.md（旁车 /api/book/create，V4
+    // wenxueWriteBookInfo 同构）并注册工作区打开。等级决定三件事：书籍信息的分级
+    // 口径与恒守线行、无限制档的执行契约节、隐私遮罩是否武装。书架按钮在宿主主区
+    // （fork-sidebar 的侧栏根监听收不到），单独挂 document 级捕获监听。
+    const openWxNewbookDialog=()=>{
       if(document.getElementById("gaea-wx-newbook"))return;
       const ov=document.createElement("div");
       ov.id="gaea-wx-newbook";
       ov.style.cssText="position:fixed;inset:0;z-index:9999;background:var(--dsw-alias-bg-mask-1);display:flex;align-items:center;justify-content:center";
-      ov.innerHTML='<div style="background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:10px;padding:16px;width:320px;font-size:13px;color:var(--dsw-alias-label-primary)">'
+      ov.innerHTML='<div style="background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:10px;padding:16px;width:380px;font-size:13px;color:var(--dsw-alias-label-primary)">'
         +'<div style="margin-bottom:8px;font-weight:600">新书名（将建在 C:\AI\tuwen 下）</div>'
         +'<input id="gaea-wx-newbook-name" placeholder="如 孺子帝" style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:13px;color:inherit;background:transparent"/>'
+        +'<div style="margin-top:10px;display:flex;align-items:center;gap:8px">'
+        +'<label for="gaea-wx-newbook-level" style="flex:none;font-size:12px;color:var(--dsw-alias-label-secondary)">成人等级</label>'
+        +'<select id="gaea-wx-newbook-level" style="flex:1;min-width:0;padding:5px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:12.5px;color:inherit;background:transparent">'
+        +'<option>全年龄</option><option>轻度（暗示级）</option><option>成人（限制级）</option><option>深度成人（无限制）</option>'
+        +'</select></div>'
+        +'<div id="gaea-wx-newbook-hint" style="margin-top:6px;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))"></div>'
+        +'<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary)">更多设定（可留空）</summary>'
+        +'<input id="gaea-wx-newbook-genre" placeholder="题材，如 都市异闻" style="margin-top:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:12.5px;color:inherit;background:transparent"/>'
+        +'<input id="gaea-wx-newbook-words" placeholder="目标字数，如 80 万" style="margin-top:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:12.5px;color:inherit;background:transparent"/>'
+        +'<textarea id="gaea-wx-newbook-intro" rows="3" placeholder="一句话简介" style="margin-top:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:12.5px;color:inherit;background:transparent;resize:vertical;font-family:inherit"></textarea>'
+        +'</details>'
         +'<div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">'
         +'<button id="gaea-wx-newbook-cancel" style="padding:4px 12px;border-radius:6px">取消</button>'
         +'<button id="gaea-wx-newbook-ok" style="padding:4px 12px;border-radius:6px">创建</button></div></div>';
       document.body.appendChild(ov);
       const inp=document.getElementById("gaea-wx-newbook-name");
+      const level=document.getElementById("gaea-wx-newbook-level");
+      const hint=document.getElementById("gaea-wx-newbook-hint");
+      const HINTS={"全年龄":"无成人内容；亲密与暴力不直接呈现。","轻度（暗示级）":"亲密与暴力以暗示、淡出处理，无直接描写。","成人（限制级）":"可直接描写成人内容与暴力，以叙事必要为度。","深度成人（无限制）":"零限制档：题材零限制正面直写；本书武装失焦遮罩，会话注入执行契约。"};
+      const showHint=()=>{hint.textContent=HINTS[level.value]||"";};
+      showHint();
+      level.onchange=showHint;
       inp.focus();
       const close=()=>{const n=document.getElementById("gaea-wx-newbook");if(n)n.remove();document.removeEventListener("keydown",wxNewbookKey,true);};
       const wxNewbookKey=(ev)=>{if(ev.key==="Escape"){ev.stopPropagation();close();}};
       document.addEventListener("keydown",wxNewbookKey,true);
       document.getElementById("gaea-wx-newbook-cancel").onclick=close;
       ov.addEventListener("click",(ev)=>{if(ev.target===ov)close();});
-      const create=(clean)=>{
-        // 两步：①旁车建书骨架（宿主侧 mkdir——web 端无原生建目录能力）；
+      const create=(clean,fields)=>{
+        // 两步：①旁车建书骨架 + 落盘书籍信息.md（宿主侧 mkdir/写盘——web 端无原生能力）；
         // ②injectProps.createBookWorkspace（Fork-4 闭包持 ctx）注册工作区并打开。
-        Promise.resolve(fetch('/gaea/wapi/book/create',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:clean})})).then(async(r)=>{
+        Promise.resolve(fetch('/gaea/wapi/book/create',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:clean,...fields})})).then(async(r)=>{
           const j=await r.json().catch(()=>({ok:false,error:'HTTP '+r.status}));
           if(!j.ok)throw new Error(j.error||('HTTP '+r.status));
           return createBookWorkspace(clean);
@@ -225,20 +311,39 @@ function GaeaRailWrap(props){
         const name=inp.value;
         const clean=name.replace(/[\/:*?"<>|]/g,"_").trim();
         if(!clean){inp.focus();return;}
+        const genre=document.getElementById("gaea-wx-newbook-genre");
+        const words=document.getElementById("gaea-wx-newbook-words");
+        const intro=document.getElementById("gaea-wx-newbook-intro");
+        const fields={adultLevel:level.value||"全年龄",genre:genre?genre.value.trim():"",targetWords:words?words.value.trim():"",intro:intro?intro.value.trim():""};
         close();
-        create(clean);
+        create(clean,fields);
       };
       inp.addEventListener("keydown",(ev)=>{if(ev.key==="Enter"){document.getElementById("gaea-wx-newbook-ok").onclick();}});
     };
+    // 官方「添加工作区」只在文学板块接管（侧栏根捕获）；书架面板「新建书籍」在宿主
+    // 主区——挂 document 捕获才收得到，且任何板块下都有效。
+    const onAddWorkspaceClick=(e)=>{
+      const b=e.target&&e.target.closest?e.target.closest('button[aria-label="添加工作区"]'):null;
+      if(!b||__gaeaBoard!=="文学")return;
+      e.preventDefault();e.stopPropagation();
+      openWxNewbookDialog();
+    };
+    const onNewbookClick=(e)=>{
+      const b=e.target&&e.target.closest?e.target.closest('[data-gaea-newbook]'):null;
+      if(!b)return;
+      e.preventDefault();e.stopPropagation();
+      openWxNewbookDialog();
+    };
     root.addEventListener("click",onNewSessionClick,true);
       root.addEventListener("click",onAddWorkspaceClick,true);
-    return()=>{observer.disconnect();root.removeEventListener("click",onNewSessionClick,true);root.removeEventListener("click",onAddWorkspaceClick,true);};
+    document.addEventListener("click",onNewbookClick,true);
+    return()=>{observer.disconnect();root.removeEventListener("click",onNewSessionClick,true);root.removeEventListener("click",onAddWorkspaceClick,true);document.removeEventListener("click",onNewbookClick,true);};
   },[board,boardMode,allowedWorkspaceKey,allowedSessionKey]);
   const styles=(0,react_jsx_runtime.jsx)("style",{children:"[data-gaea-rail]{position:relative;background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 68%,transparent),color-mix(in srgb,var(--dsw-alias-bg-base) 92%,transparent));box-shadow:inset -1px 0 0 color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);}[data-gaea-rail-home]{transition:background-color 240ms cubic-bezier(.22,.78,.22,1),transform 220ms cubic-bezier(.22,.78,.22,1),box-shadow 260ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-home]:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,var(--dsw-alias-bg-layer-1))!important;transform:translateY(-1px);}[data-gaea-rail-home]:active{transform:scale(.94);}[data-gaea-rail-item]{transition:background-color 240ms cubic-bezier(.22,.78,.22,1),color 200ms cubic-bezier(.22,.78,.22,1),transform 220ms cubic-bezier(.22,.78,.22,1),box-shadow 260ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-item] svg{display:block;transition:transform 320ms cubic-bezier(.22,.78,.22,1),opacity 220ms cubic-bezier(.22,.78,.22,1);}[data-gaea-rail-item]:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 5.5%,transparent)!important;color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item]:hover svg{transform:translateY(-1px) scale(1.045);}[data-gaea-rail-item]:active{transform:scale(.94);}[data-gaea-rail-item]:focus-visible,[data-gaea-rail-home]:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;}[data-gaea-rail-item][data-gaea-rail-active=true]{color:var(--dsw-alias-label-primary)!important;}[data-gaea-rail-item][data-gaea-rail-active=true]:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 14%,var(--dsw-alias-bg-layer-1))!important;}[data-gaea-rail-item][data-gaea-rail-active=true] svg{transform:scale(1.035);}[data-gaea-rail-divider]{height:1px;width:24px;background:linear-gradient(90deg,transparent,var(--dsw-alias-border-l2) 24%,var(--dsw-alias-border-l2) 76%,transparent);margin:6px 0;flex:none;}[data-gaea-board-header]{border-bottom:1px solid var(--dsw-alias-border-l2);background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-layer-2) 38%,transparent),transparent);}[data-gaea-board-header-button]:hover,[data-gaea-new-session]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-new-session]{transition:background-color 140ms ease,transform 140ms ease;}[data-gaea-new-session]:active{transform:scale(.985);}[data-gaea-official-workspace] [class*=_panelList]{display:none!important;}@media (prefers-reduced-motion:reduce){[data-gaea-rail-home],[data-gaea-rail-item],[data-gaea-rail-item] svg,[data-gaea-new-session]{transition:none!important;}}[data-gaea-assign-toggle]:hover,[data-gaea-assign-option]:hover{background:var(--dsw-alias-interactive-bg-hover)!important;}[data-gaea-assign-option]:hover{color:var(--dsw-alias-label-primary)!important;}[data-gaea-assign-select][aria-expanded=true]{background:var(--dsw-alias-bg-layer-2)!important;box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2);}[data-gaea-assign-toggle][aria-expanded=true]{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);}[data-gaea-assign-panel]::-webkit-scrollbar{width:6px}[data-gaea-assign-panel]::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2);border-radius:3px}[data-gaea-rail] div:has(>[data-slot='settings.launcher']){flex-direction:column;height:auto;width:56px;align-items:center;gap:8px;padding:6px 0 8px;}[data-gaea-rail] [data-dshm-footer-group]{flex-direction:column;height:auto;width:auto;gap:8px;align-items:center;}"});
   const fullCanvasStyle=(0,react_jsx_runtime.jsx)("style",{children:"html:is([data-gaea-cost-view=active],[data-gaea-proposal-view=active],[data-gaea-wenxue-view=active]) [data-conversation-content] [data-composer-seat]{display:none!important}"});
   const brand=renderSlot("sidebar.brand.mark",{size:24},{fallback:(0,react_jsx_runtime.jsx)("span",{style:{fontSize:17,fontWeight:700},children:"G"})});
   const rail=(0,react_jsx_runtime.jsxs)("div",{"data-gaea-rail":true,style:{width:56,flexShrink:0,display:"flex",flexDirection:"column",alignItems:"center",padding:"9px 0 10px",gap:2,overflowY:"auto",borderRight:"1px solid var(--dsw-alias-border-l2)",height:"100%",boxSizing:"border-box"},children:[
-    (0,react_jsx_runtime.jsx)("button",{type:"button","data-gaea-rail-home":true,title:collapsed?"打开侧边栏":"Gaea 首页","aria-label":collapsed?"打开侧边栏":"Gaea 首页",onClick:()=>collapsed?toggleSidebar():selectPanel("gaea-home"),style:{width:42,height:42,margin:"0 auto 6px",display:"flex",alignItems:"center",justifyContent:"center",border:"none",borderRadius:14,background:"color-mix(in srgb,var(--dsw-alias-bg-layer-1) 86%,transparent)",cursor:"pointer",color:"var(--dsw-alias-label-primary)",flexShrink:0,boxShadow:"inset 0 0 0 1px var(--dsw-alias-border-l2),0 12px 24px -20px color-mix(in srgb,var(--dsw-alias-label-primary) 48%,transparent)"},children:brand}),
+    (0,react_jsx_runtime.jsx)("button",{type:"button","data-gaea-rail-home":true,title:"Gaea 首页","aria-label":"Gaea 首页","aria-current":activePanelId==="gaea-home"?"page":void 0,"data-gaea-rail-active":activePanelId==="gaea-home"?"true":"false",onClick:()=>{selectPanel("gaea-home");if(!collapsed)toggleSidebar()},style:{width:42,height:42,margin:"0 auto 6px",display:"flex",alignItems:"center",justifyContent:"center",border:"none",borderRadius:14,background:activePanelId==="gaea-home"?"color-mix(in srgb,var(--dsw-alias-state-business-primary) 12%,var(--dsw-alias-bg-layer-1))":"color-mix(in srgb,var(--dsw-alias-bg-layer-1) 86%,transparent)",cursor:"pointer",color:"var(--dsw-alias-label-primary)",flexShrink:0,boxShadow:activePanelId==="gaea-home"?"inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-state-business-primary) 30%,var(--dsw-alias-border-l2)),0 12px 24px -20px color-mix(in srgb,var(--dsw-alias-state-business-primary) 72%,transparent)":"inset 0 0 0 1px var(--dsw-alias-border-l2),0 12px 24px -20px color-mix(in srgb,var(--dsw-alias-label-primary) 48%,transparent)"},children:brand}),
     RAIL.map(b=>railButton(b.id,b.label,icon(b.icon,21,b.id),activePanelId===b.id||board===b.label,()=>{void openBoard(b)})),
     (0,react_jsx_runtime.jsx)("div",{"data-gaea-rail-divider":true,"aria-hidden":"true"}),
     DSH.map(p=>railButton(p.id,p.label,icon(p.icon,21,p.id),activePanelId===p.id,()=>selectPanel(p.id))),

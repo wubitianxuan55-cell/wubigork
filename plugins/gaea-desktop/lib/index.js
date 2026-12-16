@@ -1,10 +1,11 @@
-// gaea-desktop — Gaea 桌面端整合（宿主半边）：品牌整合 + 应用级意见反馈 + 开机动画宿主面。
+// gaea-desktop — Gaea 桌面端整合（宿主半边）：品牌整合 + 应用级意见反馈。
 // 2026-12-13 用户拍板「小插件并入 gaea-desktop，收敛插件数」，gaea-feedback 的
 // 宿主半边并入本包（客户端半边在 lib/client.js，build.mjs 产出）。
-// 开机动画（市场件 dsh-boot-video）同批并入：原包在 node_modules 里零改动，降级为
-// 纯库（profile 的 bundles 清单不再列它——不再作为插件激活/单列），宿主半边由本包
-// apply 代为激活（动态 import，bare 解析失败回退 DSH_HOME 路径）；assets/转码/自检
-// 全在原位。客户端半边是 client/bootvideo.client.js 的工厂体内嵌。
+// 开机动画（市场件 dsh-boot-video）2026-12-13 同批并入、2026-12-16 拆回独立形态：
+// 上游官方件在 profile 的 bundles 里作独立启动层，本包不再代激活它的宿主面。
+// 留下的只有「开机素材防再冲」——市场重装会把用户导入的片子冲掉（node_modules/
+// …/assets/user/ 整目录换新，2026-12-13 实录），备份区在数据家，与本件解耦的
+// 数据资产保护。
 //
 // 品牌整合三件事（参考 dsh-pwa-icon / dsh-pwa-ui 自建，用户拍板不装社区件）：
 //   1. 接管精确路由 `/manifest.webmanifest`：返回 Gaea 名字 + Gaea 图标的 PWA 清单
@@ -35,7 +36,7 @@ import { randomBytes } from 'node:crypto'
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 export const name = 'gaea-desktop'
 
@@ -439,40 +440,12 @@ function protectBootVideoUserAssets() {
 
 export function apply(ctx) {
   // 开机素材防再冲是尽力而为的旁务：它抛错（数据家只读、目录被占、杀软拦拷贝…）
-  // 不能把本包其余职责一起带走——品牌路由、反馈、片头全挂在这儿。出错只告警。
+  // 不能把本包其余职责一起带走——品牌路由、反馈全挂在这儿。出错只告警。
   try {
     protectBootVideoUserAssets()
   } catch (error) {
     console.warn('[gaea-desktop] 开机素材防再冲检查失败（不影响其余功能）：', (error && error.message) || error)
   }
-  // 开机动画宿主面（原 dsh-boot-video 插件）：动态激活原包的 apply（index 注入
-  // 首帧、导入/转码路由、自检全在原包里，ctx 同构直通）。bare 解析失败（本包在
-  // plugins/ 下，node 上溯够不到 profile 的 node_modules）回退 DSH_HOME 路径。
-  // index 注入表宿主是每次 index 响应现收集（frontend-static → renderIndex），
-  // 晚这几毫秒注册的行下一页就在。等 import 的窗口里本插件若被停用/热重载，作用域
-  // 已回收：不再把 ctx 交给上游（cordis 对已回收 fiber 上的 effect/on 会抛
-  // INACTIVE_EFFECT，原本会落一条误导性的「activation failed」）——标记后静默退场。
-  let scopeDisposed = false
-  ctx.effect(() => {
-    void (async () => {
-      let bootVideoHost
-      try {
-        bootVideoHost = await import('dsh-boot-video')
-      } catch {
-        const home = process.env.DSH_HOME
-        if (!home) throw new Error('dsh-boot-video 解析失败且 DSH_HOME 未设')
-        bootVideoHost = await import(
-          pathToFileURL(join(home, 'profiles', 'web', 'node_modules', 'dsh-boot-video', 'lib', 'index.js')).href
-        )
-      }
-      if (scopeDisposed) return
-      bootVideoHost.apply(ctx)
-      console.log('[gaea-desktop] boot-video host activated (merged 2026-12-13)')
-    })().catch((e) => {
-      console.error('[gaea-desktop] boot-video host activation failed:', (e && e.message) || e)
-    })
-    return () => { scopeDisposed = true }
-  }, 'gaea-desktop: boot-video host')
   registerFileRoute(ctx, ICON_ROUTE, ICON_FILE, 'image/png')
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',

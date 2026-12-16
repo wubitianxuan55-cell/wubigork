@@ -166,9 +166,8 @@ const externals = {
   'react-dom/client': nm('react-dom/client'),
   '@deepseek-ai/dsh-client-ui-primitives': primitives,
 }
-// 2026-12-13 并插件后一份 bundle 可能 require 多个包的外部模块（如 gaea-desktop 里
-// 内嵌着开机动画 dsh-boot-video 的工厂体）：对 bundle 实际 require 面里的基座件族
-// 「任意取用」替身；这些族之外的未知裸名仍然抛（漏注入安全网保留）。基座件
+// 一份 bundle 可能 require 多个基座件族的外部模块：对 bundle 实际 require 面里的
+// 基座件族「任意取用」替身；这些族之外的未知裸名仍然抛（漏注入安全网保留）。基座件
 // （dsh-client-store、dsh-client-ui-slots/client 等）在官方 loader 里原生供给、
 // 不需要包声明，所以不按 package.json 清单走。
 const bundleRequires = [...bundle.matchAll(/require\((["'])([^"']+)\1\)/g)].map((m) => m[2])
@@ -205,11 +204,6 @@ const sidebarRight = {
   openTab: (kind, options) => { state.sidebarOpens.push({ kind, options }) },
   openResource: (address, options) => { state.sidebarOpens.push({ address, options }) },
 }
-// 场景（或变体）声明 occupied：[{ name, id, by }]——这些槽位格子在 apply 之前已被别的
-// 插件占了，register 按宿主 SlotCore 的口径抛重复错（2026-12-16：市场件 dsh-boot-video
-// 被当成独立插件启用时，gaea-desktop 内嵌那份的设置页注册就是这样撞的）。
-const occupied = (variant && variant.occupied) || scenario.occupied || []
-const occupiedKeys = new Set(occupied.map((o) => o.name + ' ' + o.id))
 if (entry && typeof entry.apply === 'function') {
   // apply 在顶层抛错原本落进下面的 uncaughtException 钩子、只进 problems 不打印——进程
   // 静默退出码 0，场景「全绿」（2026-12-16 补：当晚桌面插件就是这样死的，台子没抓到）。
@@ -219,15 +213,12 @@ if (entry && typeof entry.apply === 'function') {
         // 宿主的 inject 支持「嵌套注入」的生成器写法（ui-brand-official 模式：外层回调是
         // function*，逐层 yield 内层的注册）。台子照此把迭代器排空——2026-12-16 前只调用
         // 不排空，嵌套里的注册在台子里从不发生（gaea-desktop 的两个导轨品牌插槽就是）。
+        // 同 id 重复注册按宿主 SlotCore 的口径抛错（register 原样把异常顶上来）。
         inject: (_slot, fn) => {
           const it = fn()
           if (it && typeof it.next === 'function') { for (let r = it.next(); !r.done; r = it.next()); }
         },
         register: (meta, Comp) => {
-          if (occupiedKeys.has(meta.name + ' ' + meta.id)) {
-            const by = occupied.find((o) => o.name === meta.name && o.id === meta.id).by || 'other'
-            throw new Error(`list slot "${meta.name}" already has an entry with id "${meta.id}" at priority 0 (registered by ${by}) — register at a different priority to shadow it (lowest renders)`)
-          }
           registered.push({ ...meta, Comp }); return () => {}
         },
       },

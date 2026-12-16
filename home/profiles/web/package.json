@@ -23,7 +23,8 @@
     "gaea-sidebar": "link:C:/AI/Gaea/plugins/gaea-sidebar",
     "gaea-sidepanel": "link:C:/AI/Gaea/plugins/gaea-sidepanel",
     "gaea-toolbox": "link:C:/AI/Gaea/plugins/gaea-toolbox",
-    "gaea-wenxue": "link:C:/AI/Gaea/plugins/gaea-wenxue"
+    "gaea-wenxue": "link:C:/AI/Gaea/plugins/gaea-wenxue",
+    "dsh-wubi": "link:C:/AI/Gaea/plugins/dsh-wubi"
   },
   "dsh": {
     "profile": {
@@ -35,6 +36,7 @@
         "dsh-better-sidebar",
         "@huanlin/dsh-plugin-better-sidebar-plugin-audio",
         "dshmarket",
+        "dsh-boot-video",
         "gaea-sidebar",
         "gaea-cost",
         "gaea-proposal",
@@ -47,6 +49,7 @@
         "dsh-xai-oauth",
         "gaea-desktop",
         "dsh-ops",
+        "dsh-wubi",
         "dsh-video-preview",
         "dsh-unlag",
         "@huanlin/dsh-plugin-better-sidebar-plugin-office",

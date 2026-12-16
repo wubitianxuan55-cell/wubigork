@@ -29,7 +29,7 @@ __export(index_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(index_exports);
-var import_react3 = require("react");
+var import_react2 = require("react");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // plugins/gaea-desktop/client/mark.ts
@@ -141,67 +141,114 @@ var LAUNCHER_BOARDS = [
   {
     id: "chat",
     label: "\u804A\u5929",
-    code: "CHAT / 01",
     title: "\u628A\u95EE\u9898\u60F3\u900F",
     copy: "\u7814\u7A76\u3001\u5199\u4F5C\u3001\u6587\u4EF6\u4E0E\u65E5\u5E38\u51B3\u7B56\uFF0C\u4ECE\u4E00\u4E2A\u6E05\u6670\u7684\u5BF9\u8BDD\u5F00\u59CB\u3002",
-    accent: "var(--dsw-alias-state-business-primary)",
-    icon: "M5 5.5h14v9H10l-5 4V5.5Z M8.5 10h.01 M12 10h.01 M15.5 10h.01"
+    icon: "M5 5.5h14v9H10l-5 4V5.5Z M8.5 10h.01 M12 10h.01 M15.5 10h.01",
+    group: "core"
   },
   {
     id: "code",
     label: "\u7F16\u7A0B",
-    code: "CODE / 02",
     title: "\u8BA9\u6539\u52A8\u53EF\u9A8C\u8BC1",
     copy: "\u6CBF\u771F\u5B9E\u4ED3\u5E93\u548C\u8C03\u7528\u94FE\u5DE5\u4F5C\uFF0C\u4EA4\u4ED8\u80FD\u6784\u5EFA\u3001\u80FD\u6D4B\u8BD5\u7684\u5B9E\u73B0\u3002",
-    accent: "color-mix(in srgb,var(--dsw-alias-state-business-primary) 64%,var(--dsw-alias-state-warn-primary))",
-    icon: "M8 7 3.5 12 8 17 M16 7l4.5 5-4.5 5 M13.5 5.5l-3 13"
+    icon: "M8 7 3.5 12 8 17 M16 7l4.5 5-4.5 5 M13.5 5.5l-3 13",
+    group: "core"
   },
   {
     id: "cost",
     label: "\u9020\u4EF7",
-    code: "COST / 03",
     title: "\u628A\u6210\u672C\u7B97\u51C6",
     copy: "\u8BFB\u6848\u5377\u3001\u501F\u5B9A\u989D\u3001\u6838\u5DE5\u6599\u673A\uFF0C\u628A\u6D4B\u7B97\u8BC1\u636E\u7559\u5728\u672C\u5730\u3002",
-    accent: "color-mix(in srgb,var(--dsw-alias-state-warn-label) 72%,var(--dsw-alias-label-primary))",
-    icon: "M7 3.5h10a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M8 6.5h8v3H8Z M8 12h.01 M12 12h.01 M16 12h.01 M8 16h.01 M12 16h.01"
+    icon: "M7 3.5h10a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M8 6.5h8v3H8Z M8 12h.01 M12 12h.01 M16 12h.01 M8 16h.01 M12 16h.01",
+    group: "core"
   },
   {
     id: "proposal",
     label: "\u65B9\u6848",
-    code: "PROPOSAL / 04",
     title: "\u628A\u6280\u672F\u6807\u5199\u5B8C\u6574",
     copy: "\u590D\u7528\u5386\u53F2\u9AA8\u67B6\uFF0C\u5206\u7AE0\u5199\u4F5C\uFF0C\u6700\u7EC8\u901A\u8FC7\u957F\u6587\u6863\u4E0E\u56FE\u4EF6\u68C0\u67E5\u3002",
-    accent: "color-mix(in srgb,var(--dsw-alias-state-business-primary) 58%,var(--dsw-alias-label-primary))",
-    icon: "M6.5 3.5h7l4 4v13h-11v-17Z M13.5 3.5v4h4 M9 12l1.5 1.5L13 11 M9 16h5"
+    icon: "M6.5 3.5h7l4 4v13h-11v-17Z M13.5 3.5v4h4 M9 12l1.5 1.5L13 11 M9 16h5",
+    group: "core"
   },
   {
     id: "write",
     label: "\u6587\u5B66",
-    code: "WRITE / 05",
     title: "\u628A\u6545\u4E8B\u5199\u4E0B\u53BB",
     copy: "\u56F4\u7ED5\u4E16\u754C\u3001\u89D2\u8272\u548C\u65F6\u95F4\u7EBF\u6301\u7EED\u521B\u4F5C\uFF0C\u56DE\u8BFB\u65F6\u5B88\u4F4F\u8FDE\u7EED\u6027\u3002",
-    accent: "color-mix(in srgb,var(--dsw-alias-state-error-primary) 48%,var(--dsw-alias-label-primary))",
-    icon: "M4 5.5c2.7-.8 5.3-.2 8 1.5v12c-2.7-1.7-5.3-2.3-8-1.5v-12Z M20 5.5c-2.7-.8-5.3-.2-8 1.5v12c2.7-1.7 5.3-2.3 8-1.5v-12Z M16.5 8.5h1.2 M16.5 11h1.2"
+    icon: "M4 5.5c2.7-.8 5.3-.2 8 1.5v12c-2.7-1.7-5.3-2.3-8-1.5v-12Z M20 5.5c-2.7-.8-5.3-.2-8 1.5v12c2.7-1.7 5.3-2.3 8-1.5v-12Z M16.5 8.5h1.2 M16.5 11h1.2",
+    group: "core"
   },
   {
     id: "dream",
     label: "\u7ED8\u68A6",
-    code: "IMAGE / 06",
     title: "\u628A\u60F3\u8C61\u53D8\u6210\u753B\u9762",
     copy: "\u63D0\u793A\u8BCD\u3001\u753B\u5E45\u3001\u6A21\u578B\u4E0E\u53C2\u6570\u540C\u5C4F\uFF0C\u8BA9\u6BCF\u6B21\u751F\u6210\u90FD\u80FD\u56DE\u6EAF\u590D\u7528\u3002",
-    accent: "color-mix(in srgb,var(--dsw-alias-state-business-primary) 56%,var(--dsw-alias-state-success-primary))",
-    icon: "M4.5 6h12a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 3 16.5v-9A1.5 1.5 0 0 1 4.5 6Z M3.5 15l3.3-3.2 3.2 3 2.2-2.1L18 16 M7.5 9.2h.01 M19 3v4 M17 5h4"
+    icon: "M4.5 6h12a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 3 16.5v-9A1.5 1.5 0 0 1 4.5 6Z M3.5 15l3.3-3.2 3.2 3 2.2-2.1L18 16 M7.5 9.2h.01 M19 3v4 M17 5h4",
+    group: "studio"
   },
   {
     id: "modelcenter",
     label: "\u6A21\u578B\u4E2D\u5FC3",
-    code: "MODEL / 07",
     title: "\u8BA9\u6BCF\u6761\u8DEF\u7531\u53EF\u4FE1",
     copy: "\u7BA1\u7406\u677F\u5757\u9ED8\u8BA4\u6A21\u578B\u3001\u80FD\u529B\u7ED1\u5B9A\u548C\u672C\u5730\u5F15\u64CE\u8FDE\u63A5\u72B6\u6001\u3002",
-    accent: "color-mix(in srgb,var(--dsw-alias-label-primary) 58%,var(--dsw-alias-state-business-primary))",
-    icon: "M8 5h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z M9 9h6v6H9Z M12 2.5v2.5 M12 19v2.5 M2.5 12H5 M19 12h2.5"
+    icon: "M8 5h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z M9 9h6v6H9Z M12 2.5v2.5 M12 19v2.5 M2.5 12H5 M19 12h2.5",
+    group: "studio"
+  },
+  {
+    id: "toolbox",
+    label: "\u5DE5\u5177\u7BB1",
+    title: "\u628A\u5DE5\u5177\u6536\u5728\u4E00\u5904",
+    copy: "\u7EDF\u4E00\u7BA1\u7406\u6280\u80FD\u3001\u5DE5\u5177\u76EE\u5F55\u4E0E MCP \u884C\uFF0C\u5199\u56DE\u524D\u5B8C\u6210\u6821\u9A8C\u3002",
+    icon: "M14.2 4.4l5.4 5.4-9.9 9.9H4.3v-5.4l9.9-9.9Z M11.6 7l5.4 5.4",
+    group: "studio"
+  },
+  {
+    id: "memory",
+    label: "\u8BB0\u5FC6\u5E93",
+    title: "\u8BA9\u957F\u671F\u8BB0\u5FC6\u53EF\u67E5",
+    copy: "\u6309\u5168\u5C40\u3001\u6A21\u5F0F\u548C\u5DE5\u4F5C\u7A7A\u95F4\u67E5\u770B\u5E76\u7BA1\u7406\u957F\u671F\u8BB0\u5FC6\u3002",
+    icon: "M6.6 4.4h10.8a2.2 2.2 0 0 1 2.2 2.2v10.8a2.2 2.2 0 0 1-2.2 2.2H6.6a2.2 2.2 0 0 1-2.2-2.2V6.6a2.2 2.2 0 0 1 2.2-2.2Z M8.4 8.9h7.2 M8.4 11.7h7.2 M8.4 14.5h3.6 M16.6 13.7a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6Z",
+    group: "system"
+  },
+  {
+    id: "plugins",
+    label: "\u63D2\u4EF6",
+    title: "\u7BA1\u7406\u5DF2\u88C5\u63D2\u4EF6",
+    copy: "\u67E5\u770B\u3001\u542F\u505C\u4E0E\u914D\u7F6E Gaea \u63D2\u4EF6\u3002",
+    icon: "M9.2 3.4v3.2 M14.8 3.4v3.2 M7.1 6.6h9.8v3.6a4.9 4.9 0 0 1-9.8 0V6.6Z M12 15.1v5|M12 9.2l1.1 1.1L12 11.4l-1.1-1.1L12 9.2Z",
+    group: "system"
+  },
+  {
+    id: "market",
+    label: "\u63D2\u4EF6\u5E02\u573A",
+    title: "\u53D1\u73B0\u5E76\u5B89\u88C5\u63D2\u4EF6",
+    copy: "\u6D4F\u89C8\u5B98\u65B9\u5E02\u573A\uFF0C\u6309\u9700\u6269\u5C55\u5DE5\u4F5C\u53F0\u80FD\u529B\u3002",
+    icon: "M6.1 8.3h12.8l1 11.1H5.1l1-11.1Z M8.5 8.3V7a3.5 3.5 0 0 1 7 0v1.3|M18.3 1.8c.25 1.45.72 1.92 2.17 2.17-1.45.25-1.92.72-2.17 2.17-.25-1.45-.72-1.92-2.17-2.17 1.45-.25 1.92-.72 2.17-2.17Z",
+    group: "system"
+  },
+  {
+    id: "schedules",
+    label: "\u81EA\u52A8\u5316\u4EFB\u52A1",
+    title: "\u8BA9\u4EFB\u52A1\u6309\u65F6\u6267\u884C",
+    copy: "\u96C6\u4E2D\u67E5\u770B\u4E0E\u7BA1\u7406\u5B9A\u65F6\u4EFB\u52A1\u548C\u81EA\u52A8\u5316\u6D41\u7A0B\u3002",
+    icon: "M19.2 8.1A8 8 0 1 0 20 12.4 M19.5 4.1v4.2h-4.2 M12 7.8v4.3l2.6 1.6|M12 10.85a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3Z",
+    group: "system"
+  },
+  {
+    id: "context",
+    label: "\u4E0A\u4E0B\u6587\u6D1E\u5BDF",
+    title: "\u770B\u6E05\u4E0A\u4E0B\u6587\u7528\u91CF",
+    copy: "\u67E5\u770B\u4F1A\u8BDD\u4E0A\u4E0B\u6587\u6784\u6210\uFF0C\u53CA\u65F6\u53D1\u73B0\u5BB9\u91CF\u538B\u529B\u3002",
+    icon: "M10.3 3.8a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z M15.1 15.1l5 5 M7.2 11.4l2-2.2 1.7 1.4 2.6-3.2|M13.5 6.25a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3Z",
+    group: "system"
   }
 ];
+var LAUNCHER_GROUP_ORDER = {
+  core: 0,
+  studio: 1,
+  system: 2
+};
+var ARROW_GLYPH = "M5 12h14|M13 6l6 6-6 6";
 var BOARD_ALIASES = {
   \u804A\u5929: "\u804A\u5929",
   \u7F16\u7A0B: "\u7F16\u7A0B",
@@ -209,7 +256,13 @@ var BOARD_ALIASES = {
   \u65B9\u6848: "\u65B9\u6848",
   \u6587\u5B66: "\u6587\u5B66",
   \u7ED8\u68A6: "\u7ED8\u68A6",
-  \u6A21\u578B\u4E2D\u5FC3: "\u6A21\u578B\u4E2D\u5FC3"
+  \u6A21\u578B\u4E2D\u5FC3: "\u6A21\u578B\u4E2D\u5FC3",
+  \u5DE5\u5177\u7BB1: "\u5DE5\u5177\u7BB1",
+  \u8BB0\u5FC6\u5E93: "\u8BB0\u5FC6\u5E93",
+  \u63D2\u4EF6: "\u63D2\u4EF6",
+  \u63D2\u4EF6\u5E02\u573A: "\u63D2\u4EF6\u5E02\u573A",
+  \u81EA\u52A8\u5316\u4EFB\u52A1: "\u81EA\u52A8\u5316\u4EFB\u52A1",
+  \u4E0A\u4E0B\u6587\u6D1E\u5BDF: "\u4E0A\u4E0B\u6587\u6D1E\u5BDF"
 };
 function readActiveBoard() {
   if (typeof window === "undefined") return "\u804A\u5929";
@@ -406,63 +459,99 @@ function GaeaFrame(props) {
   ] });
 }
 function GaeaHomePanel() {
+  (0, import_react.useLayoutEffect)(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-gaea-home-active", "");
+    return () => root.removeAttribute("data-gaea-home-active");
+  }, []);
   const activeBoard = useActiveBoard();
   const openBoard = (label) => {
     window.dispatchEvent(new CustomEvent("gaea-open-board", { detail: { label } }));
   };
+  const featuredBoard = LAUNCHER_BOARDS.find((board) => board.label === activeBoard) ?? LAUNCHER_BOARDS[0];
+  const resumeCurrent = featuredBoard.label === activeBoard;
+  const otherBoards = LAUNCHER_BOARDS.filter((board) => board.id !== featuredBoard.id).sort((a, b) => LAUNCHER_GROUP_ORDER[a.group] - LAUNCHER_GROUP_ORDER[b.group]);
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gah-root", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: LAUNCHER_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gah-grid", "aria-hidden": "true" }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gah-shell", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gah-head", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gah-brand", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", { src: MARK_DATA_URL, alt: "", width: "28", height: "28" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "GAEA" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "LOCAL WORKSPACE \xB7 V5" })
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "LOCAL WORKSPACE" })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gah-head-status", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { "aria-hidden": "true" }),
-            "\u672C\u5730\u5C31\u7EEA"
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gah-head-status", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gah-ready", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { "aria-hidden": "true" }),
+          "\u672C\u5730\u5C31\u7EEA"
+        ] }) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", { className: "gah-main", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gah-intro", "aria-labelledby": "gaea-command-title", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "gah-intro-kicker", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true" }),
+            "\u4F60\u7684\u672C\u5730\u5DE5\u4F5C\u53F0"
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-            "\u5F53\u524D / ",
-            activeBoard
-          ] })
-        ] })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", { className: "gah-hero", "aria-labelledby": "gaea-command-title", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gah-hero-copy", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { id: "gaea-command-title", children: "\u9009\u62E9\u677F\u5757" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gah-hero-lead", children: "\u4ECE\u6700\u8FD1\u5DE5\u4F5C\u7EE7\u7EED\uFF0C\u6216\u5F00\u59CB\u4E00\u4E2A\u65B0\u4EFB\u52A1\u3002" })
-        ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", { className: "gah-boards", "aria-label": "\u9009\u62E9\u5DE5\u4F5C\u677F\u5757", children: LAUNCHER_BOARDS.map((board, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-          "button",
-          {
-            type: "button",
-            className: `gah-board gah-board-${index + 1}`,
-            style: { "--gah-board-accent": board.accent },
-            onClick: () => openBoard(board.label),
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-board-code", children: board.code }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-board-icon", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoardGlyph, { path: board.icon, size: 20 }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: board.title }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: board.copy }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gah-board-go", children: [
-                "\u8FDB\u5165 ",
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { "aria-hidden": "true", children: "\u2197" })
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { id: "gaea-command-title", children: "\u4ECA\u5929\uFF0C\u5148\u505A\u54EA\u4EF6\u4E8B\uFF1F" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gah-intro-lead", children: "\u4ECE\u5F53\u524D\u677F\u5757\u7EE7\u7EED\uFF0C\u6216\u5207\u6362\u5230\u53E6\u4E00\u5F20\u5DE5\u4F5C\u53F0\u3002" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gah-atlas", "aria-label": "\u5168\u90E8\u529F\u80FD\u5165\u53E3", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "gah-focus",
+              "data-board": featuredBoard.id,
+              "data-group": featuredBoard.group,
+              onClick: () => openBoard(featuredBoard.label),
+              children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gah-focus-core", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gah-focus-copy", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gah-focus-kicker", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoardGlyph, { path: featuredBoard.icon, size: 14 }),
+                    resumeCurrent ? "\u7EE7\u7EED\u4E0A\u6B21\u7684\u677F\u5757" : "\u5E38\u7528\u8D77\u70B9",
+                    " / ",
+                    featuredBoard.label
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-focus-title", children: featuredBoard.title }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-focus-desc", children: featuredBoard.copy }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gah-focus-cta", children: [
+                    resumeCurrent ? "\u7EE7\u7EED\u524D\u5F80" : "\u8FDB\u5165",
+                    featuredBoard.label,
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-arrow", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoardGlyph, { path: ARROW_GLYPH, size: 15 }) })
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gah-focus-visual", "aria-hidden": "true", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-focus-orbit" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-focus-icon", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoardGlyph, { path: featuredBoard.icon, size: 54 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-focus-word", children: featuredBoard.label })
+                ] })
               ] })
-            ]
-          },
-          board.id
-        )) })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", { className: "gah-foot", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "GAEA / LOCAL FIRST" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u9009\u62E9\u4E00\u4E2A\u677F\u5757\uFF0C\u8FDB\u5165\u5B83\u7684\u65B0\u4EFB\u52A1\u9996\u9875" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "V5.0.6" })
+            }
+          ),
+          otherBoards.map((board, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "button",
+            {
+              type: "button",
+              className: `gah-board gah-board--${board.group}`,
+              "data-board": board.id,
+              "data-group": board.group,
+              style: { "--gah-index": index },
+              title: `${board.title}\uFF1A${board.copy}`,
+              onClick: () => openBoard(board.label),
+              children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gah-board-core", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gah-board-head", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-board-icon", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoardGlyph, { path: board.icon, size: 18 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { className: "gah-board-label", children: board.label }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-board-arrow", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoardGlyph, { path: ARROW_GLYPH, size: 14 }) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-board-title", children: board.title }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-board-copy", children: board.copy })
+              ] })
+            },
+            board.id
+          ))
+        ] })
       ] })
     ] })
   ] });
@@ -630,1637 +719,429 @@ var CONVERSATION_HOME_CSS = `
 }
 `;
 var LAUNCHER_CSS = `
+html[data-gaea-home-active] .dsh-bloom-trigger,
+html[data-gaea-home-active] .dsh-bloom-menu,
+html[data-gaea-home-active] .gbf-bloom-trigger,
+html[data-gaea-home-active] .dshp-launch,
+html[data-gaea-home-active] .dshp-dock { display: none !important; }
 .gah-root {
+  --gah-bg: var(--dsw-alias-bg-base);
   --gah-text: var(--dsw-alias-label-primary);
   --gah-copy: var(--dsw-alias-label-secondary);
   --gah-muted: var(--dsw-alias-label-tertiary);
+  --gah-accent: var(--dsw-alias-state-business-primary);
+  --gah-surface: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 95%, var(--gah-accent) 3%);
+  --gah-surface-hover: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 89%, var(--gah-accent) 7%);
   --gah-line: color-mix(in srgb, var(--gah-text) 9%, transparent);
+  --gah-line-strong: color-mix(in srgb, var(--gah-text) 17%, transparent);
+  --gah-ease: cubic-bezier(.16, 1, .3, 1);
+  position: relative;
+  isolation: isolate;
   width: 100%;
   height: 100%;
-  overflow: auto;
+  overflow: hidden;
+  overflow: clip;
   box-sizing: border-box;
-  background: var(--dsw-alias-bg-base);
+  background:
+    radial-gradient(ellipse at 12% 4%, color-mix(in srgb, var(--gah-accent) 13%, transparent) 0, transparent 34rem),
+    radial-gradient(ellipse at 92% 8%, color-mix(in srgb, var(--dsw-alias-bg-layer-2) 70%, var(--gah-accent) 8%) 0, transparent 28rem),
+    linear-gradient(155deg, color-mix(in srgb, var(--gah-bg) 94%, var(--dsw-alias-bg-layer-2) 6%), var(--gah-bg) 56%);
   color: var(--gah-text);
-  font-family: var(--dsw-font-family, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+  font-family: var(--dsw-font-family, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif);
+  font-variant-numeric: tabular-nums;
   container-type: inline-size;
   container-name: gaea-launcher;
 }
+.gah-root::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(118deg, color-mix(in srgb, var(--gah-text) 3.5%, transparent) 0 1px, transparent 1px 9px);
+  opacity: .28;
+  mask-image: linear-gradient(to bottom, black, transparent 88%);
+}
+.gah-root::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 96% -8%, transparent 0 170px, color-mix(in srgb, var(--gah-accent) 11%, transparent) 171px 172px, transparent 173px 252px, color-mix(in srgb, var(--gah-accent) 3%, transparent) 253px 254px, transparent 255px);
+}
 .gah-root *, .gah-root *::before, .gah-root *::after { box-sizing: border-box; }
-.gah-grid, .gah-index, .gah-foot { display: none; }
 .gah-shell {
-  width: min(100%, 920px);
-  min-height: 100%;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   margin: 0 auto;
-  padding: 34px clamp(28px, 5vw, 58px) 36px;
+  padding: 18px clamp(18px, 2.4vw, 38px) 20px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 .gah-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding-bottom: 18px;
-  border-bottom: .5px solid var(--gah-line);
+  gap: 24px;
+  min-height: 0;
+  padding-bottom: 10px;
+  flex: none;
+  border-bottom: 1px solid var(--gah-line);
 }
-.gah-brand { display: flex; align-items: center; gap: 9px; }
-.gah-brand img { width: 26px; height: 26px; }
-.gah-brand div { display: grid; gap: 1px; }
-.gah-brand strong { font-size: 13px; font-weight: 650; letter-spacing: -.02em; }
-.gah-brand span { color: var(--gah-muted); font-size: 8px; letter-spacing: .04em; }
-.gah-head-status { display: flex; align-items: center; gap: 14px; color: var(--gah-muted); font-size: 10px; }
-.gah-head-status span:first-child { display: inline-flex; align-items: center; gap: 6px; }
-.gah-head-status i { width: 5px; height: 5px; border-radius: 50%; background: var(--dsw-alias-state-success-primary); }
-.gah-hero { padding: 38px 0 24px; }
-.gah-hero h1 { margin: 0; color: var(--gah-text); font-size: 28px; font-weight: 650; line-height: 1.2; letter-spacing: -.035em; }
-.gah-hero-lead { margin: 10px 0 0; color: var(--gah-copy); font-size: 12px; line-height: 1.65; }
-.gah-hero-copy>p:first-child, .gah-hero-note { display: none; }
-.gah-boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.gah-board {
+.gah-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gah-brand img { width: 30px; height: 30px; flex: none; object-fit: contain; filter: drop-shadow(0 5px 10px color-mix(in srgb, var(--gah-accent) 24%, transparent)); }
+.gah-brand > div { display: grid; gap: 2px; }
+.gah-brand strong { color: var(--gah-text); font-size: 14px; font-weight: 760; line-height: 1; letter-spacing: .1em; }
+.gah-brand span { color: var(--gah-copy); font-size: 9px; font-weight: 600; line-height: 1.2; letter-spacing: .14em; }
+.gah-head-status { display: flex; align-items: center; gap: 16px; color: var(--gah-copy); font-size: 11px; line-height: 1.2; white-space: nowrap; }
+.gah-ready { display: inline-flex; align-items: center; gap: 7px; }
+.gah-ready i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--dsw-alias-state-success-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent); }
+.gah-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.gah-intro { flex: none; padding: 13px 0 12px; max-width: 850px; }
+.gah-intro-kicker { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 5px; color: var(--gah-copy); font-size: 11px; font-weight: 640; line-height: 1.35; letter-spacing: .08em; }
+.gah-intro-kicker > span { width: 18px; height: 1px; flex: none; background: var(--gah-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gah-accent) 10%, transparent); }
+.gah-intro h1 { margin: 0; color: var(--gah-text); font-size: clamp(30px, 3vw, 39px); font-weight: 760; line-height: 1.05; letter-spacing: -.045em; text-wrap: balance; }
+.gah-intro-lead { max-width: 34rem; margin: 5px 0 0; color: var(--gah-copy); font-size: 13px; font-weight: 460; line-height: 1.5; text-wrap: pretty; }
+.gah-atlas { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.gah-focus {
+  appearance: none;
   position: relative;
+  grid-column: span 2;
+  grid-row: span 2;
+  width: 100%;
+  height: 100%;
   min-width: 0;
-  min-height: 108px;
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
-  align-items: center;
-  column-gap: 12px;
-  row-gap: 3px;
-  padding: 16px;
-  border: .5px solid var(--gah-line);
-  border-radius: 8px;
-  background: transparent;
+  min-height: 0;
+  margin: 0;
+  padding: 5px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--gah-accent) 23%, var(--gah-line-strong));
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 62%, var(--gah-bg) 38%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--gah-text) 8%, transparent),
+    0 28px 64px -46px color-mix(in srgb, var(--gah-accent) 72%, transparent);
   color: var(--gah-text);
   text-align: left;
+  font: inherit;
   cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+  touch-action: manipulation;
+  transition: transform 420ms var(--gah-ease), border-color 300ms var(--gah-ease), box-shadow 420ms var(--gah-ease);
 }
-.gah-board:hover { background: color-mix(in srgb, var(--gah-text) 4%, transparent); border-color: color-mix(in srgb, var(--gah-text) 16%, transparent); }
-.gah-board:active { transform: scale(.99); }
-.gah-board:focus-visible { outline: 2px solid var(--gah-board-accent); outline-offset: 2px; }
-.gah-board-code { display: none; }
-.gah-board-icon {
-  grid-row: 1 / 3;
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--gah-board-accent) 7%, transparent);
-  color: var(--gah-board-accent);
+.gah-focus-core {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(22px, 2.7vw, 34px);
+  border-radius: 19px;
+  background:
+    radial-gradient(circle at 78% 24%, color-mix(in srgb, var(--gah-accent) 17%, transparent) 0, transparent 36%),
+    linear-gradient(145deg, color-mix(in srgb, var(--gah-accent) 9%, var(--gah-surface)) 0%, var(--gah-surface) 58%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--gah-text) 12%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--gah-text) 4%, transparent);
 }
-.gah-board>strong { font-size: 13px; font-weight: 600; letter-spacing: -.015em; }
-.gah-board>p { grid-column: 2 / 4; margin: 0; color: var(--gah-muted); font-size: 10px; line-height: 1.5; }
-.gah-board-go { grid-column: 3; grid-row: 1; color: var(--gah-muted); font-size: 9px; white-space: nowrap; }
-.gah-board-go i { font-style: normal; margin-left: 4px; }
-.gah-board-7 { grid-column: 1 / -1; min-height: 84px; }
-.gah-board-7 .gah-board-icon { grid-row: auto; }
-.gah-board-7>p { grid-column: 2; }
-.gah-board-7 .gah-board-go { grid-column: 3; }
-.gah-hero { animation: gah-fade 180ms ease both; }
-.gah-boards { animation: gah-fade 200ms 20ms ease both; }
-@keyframes gah-fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
-@container gaea-launcher (max-width: 620px) {
-  .gah-shell { padding: 25px 18px; }
-  .gah-head-status span:last-child { display: none; }
-  .gah-hero { padding: 30px 0 20px; }
-  .gah-boards { grid-template-columns: 1fr; }
-  .gah-board-7 { grid-column: auto; min-height: 108px; }
+.gah-focus-core::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 33px, color-mix(in srgb, var(--gah-text) 3%, transparent) 33px 34px),
+    repeating-linear-gradient(0deg, transparent 0 33px, color-mix(in srgb, var(--gah-text) 2.5%, transparent) 33px 34px);
+  opacity: .7;
+  mask-image: radial-gradient(circle at 76% 62%, black, transparent 76%);
 }
-@media (prefers-reduced-motion: reduce) {
-  .gah-root *, .gah-root *::before, .gah-root *::after { animation: none !important; transition: none !important; }
+.gah-focus-core::after {
+  content: "";
+  position: absolute;
+  right: 16%;
+  bottom: -44%;
+  z-index: -1;
+  width: 68%;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--gah-accent) 14%, transparent);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 28px color-mix(in srgb, var(--gah-accent) 3%, transparent),
+    0 0 0 56px color-mix(in srgb, var(--gah-accent) 1.6%, transparent);
+  pointer-events: none;
 }
-`;
-
-// plugins/gaea-desktop/client/bloomFallback.tsx
-var import_react2 = require("react");
-var import_jsx_runtime2 = require("react/jsx-runtime");
-var BLOOM_TRIGGER_SELECTOR = ".dsh-bloom-trigger";
-var SETTINGS_LAUNCHER_SELECTOR = '[data-slot="settings.launcher"] button[aria-haspopup="menu"]';
-function isVisible(element) {
-  if (!(element instanceof HTMLElement)) return false;
-  const rect = element.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== "hidden";
-}
-function findVisibleControl(pattern) {
-  const candidates = document.querySelectorAll(
-    '[role="menuitem"], [role="tab"], button, [role="button"]'
-  );
-  for (const candidate of candidates) {
-    if (!isVisible(candidate)) continue;
-    if (candidate.closest(".gbf-bloom-trigger")) continue;
-    if (pattern.test((candidate.textContent || "").trim())) return candidate;
-  }
-  return null;
-}
-async function waitForControl(pattern, timeoutMs = 1600) {
-  const deadline = performance.now() + timeoutMs;
-  while (performance.now() < deadline) {
-    const control = findVisibleControl(pattern);
-    if (control) return control;
-    await new Promise((resolve) => window.setTimeout(resolve, 50));
-  }
-  return null;
-}
-async function openBloomAppearance() {
-  const bloomSection = findVisibleControl(/^Bloom$/);
-  if (bloomSection) {
-    bloomSection.click();
-    return;
-  }
-  const launcher = document.querySelector(SETTINGS_LAUNCHER_SELECTOR);
-  if (!launcher) return;
-  if (launcher.getAttribute("aria-expanded") !== "true") launcher.click();
-  const settingsEntry = await waitForControl(/^(设置|Settings)(?:$|Ctrl|Control|⌘)/);
-  if (!settingsEntry) return;
-  settingsEntry.click();
-  (await waitForControl(/^Bloom$/))?.click();
-}
-function BloomGlyph() {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-    "svg",
-    {
-      width: "14",
-      height: "14",
-      viewBox: "0 0 24 24",
-      fill: "none",
-      stroke: "currentColor",
-      strokeWidth: "1.5",
-      strokeLinecap: "round",
-      "aria-hidden": "true",
-      children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ellipse", { cx: "12", cy: "7.4", rx: "2.6", ry: "4.6" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ellipse", { cx: "12", cy: "7.4", rx: "2.6", ry: "4.6", transform: "rotate(72 12 12)" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ellipse", { cx: "12", cy: "7.4", rx: "2.6", ry: "4.6", transform: "rotate(144 12 12)" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ellipse", { cx: "12", cy: "7.4", rx: "2.6", ry: "4.6", transform: "rotate(216 12 12)" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("ellipse", { cx: "12", cy: "7.4", rx: "2.6", ry: "4.6", transform: "rotate(288 12 12)" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "12", cy: "12", r: "1.9", fill: "currentColor", stroke: "none" })
-      ]
-    }
-  );
-}
-function BloomFallbackButton() {
-  const [visible, setVisible] = (0, import_react2.useState)(false);
-  (0, import_react2.useEffect)(() => {
-    const sync = () => {
-      const nativeTrigger = document.querySelector(BLOOM_TRIGGER_SELECTOR);
-      const bloomReady = Boolean(document.body.dataset.bloomVariant);
-      const gaeaReady = Boolean(document.querySelector("[data-gaea-rail]"));
-      setVisible(bloomReady && gaeaReady && !isVisible(nativeTrigger));
-    };
-    const observer = new MutationObserver(sync);
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["class", "style", "hidden", "data-bloom-variant"]
-    });
-    window.addEventListener("resize", sync);
-    sync();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", sync);
-    };
-  }, []);
-  if (!visible) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("style", { children: BLOOM_FALLBACK_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-      "button",
-      {
-        type: "button",
-        className: "gbf-bloom-trigger",
-        "aria-label": "Bloom \u4E3B\u9898",
-        title: "Bloom \u4E3B\u9898",
-        onClick: () => void openBloomAppearance(),
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gbf-bloom-mark", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BloomGlyph, {}) }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "Bloom" }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: "10", height: "10", viewBox: "0 0 10 10", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-            "path",
-            {
-              d: "M2 4l3 3 3-3",
-              fill: "none",
-              stroke: "currentColor",
-              strokeWidth: "1.4",
-              strokeLinecap: "round",
-              strokeLinejoin: "round"
-            }
-          ) })
-        ]
-      }
-    )
-  ] });
-}
-var BLOOM_FALLBACK_CSS = `
-.gbf-bloom-trigger {
-  position: fixed;
-  z-index: 9000;
-  top: 10px;
-  right: max(84px, calc(env(safe-area-inset-right, 0px) + 84px));
-  height: 32px;
+.gah-focus-copy { position: relative; z-index: 2; width: 100%; min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; align-items: flex-start; }
+.gah-focus-kicker {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 0 10px;
-  border: 0;
+  margin-bottom: 13px;
+  padding: 5px 10px 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--gah-accent) 16%, var(--gah-line));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, transparent);
-  box-shadow:
-    inset 0 0 0 .5px var(--dsw-alias-border-l2),
-    0 7px 22px color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
-  color: var(--dsw-alias-label-secondary);
-  font-family: var(--dsw-font-family, "PingFang SC", "Microsoft YaHei UI", sans-serif);
-  font-size: 12px;
-  font-weight: 520;
-  line-height: 1;
+  background: color-mix(in srgb, var(--gah-accent) 8%, transparent);
+  color: var(--gah-copy);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: .02em;
+}
+.gah-focus-kicker > svg { flex: none; color: var(--gah-accent); }
+.gah-focus-title { max-width: 12ch; font-size: clamp(31px, 3.2vw, 43px); font-weight: 760; line-height: 1.1; letter-spacing: -.045em; text-wrap: balance; }
+.gah-focus-desc { max-width: 25ch; margin-top: 10px; color: var(--gah-copy); font-size: 13.5px; font-weight: 450; line-height: 1.65; text-wrap: pretty; }
+.gah-focus-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin-top: auto;
+  padding: 5px 5px 5px 16px;
+  border-radius: 999px;
+  background: var(--gah-accent);
+  color: var(--dsw-alias-label-primary-inverted);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
   white-space: nowrap;
-  cursor: pointer;
-  backdrop-filter: blur(14px) saturate(118%);
-  -webkit-backdrop-filter: blur(14px) saturate(118%);
-  transition: color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  box-shadow: 0 12px 24px -16px color-mix(in srgb, var(--gah-accent) 78%, transparent);
+  transition: transform 280ms var(--gah-ease), filter 280ms var(--gah-ease);
 }
-.gbf-bloom-trigger:hover {
-  color: var(--dsw-alias-label-primary);
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 96%, transparent);
-  box-shadow:
-    inset 0 0 0 .5px color-mix(in srgb, var(--dsw-alias-state-business-primary) 32%, var(--dsw-alias-border-l2)),
-    0 9px 26px color-mix(in srgb, var(--dsw-alias-label-primary) 11%, transparent);
-  transform: translateY(-1px);
-}
-.gbf-bloom-trigger:active { transform: translateY(0) scale(.98); }
-.gbf-bloom-trigger:focus-visible {
-  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
-}
-.gbf-bloom-mark {
-  width: 18px;
-  height: 18px;
+.gah-arrow { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--dsw-alias-label-primary-inverted) 16%, transparent); transition: transform 300ms var(--gah-ease); }
+.gah-focus-visual { position: absolute; right: clamp(18px, 2.4vw, 30px); bottom: clamp(18px, 2.4vw, 30px); z-index: 1; width: clamp(126px, 12vw, 160px); height: clamp(126px, 12vw, 160px); min-height: 0; display: grid; place-items: center; pointer-events: none; }
+.gah-focus-orbit { position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--gah-accent) 23%, transparent); border-radius: 50%; box-shadow: 0 0 0 16px color-mix(in srgb, var(--gah-accent) 4%, transparent), 0 0 0 32px color-mix(in srgb, var(--gah-accent) 2%, transparent); }
+.gah-focus-icon {
+  position: relative;
+  z-index: 1;
+  width: clamp(86px, 8vw, 104px);
+  aspect-ratio: 1;
   display: grid;
   place-items: center;
+  border: 1px solid color-mix(in srgb, var(--gah-accent) 34%, transparent);
   border-radius: 50%;
-  color: var(--dsw-alias-state-business-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 11%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--gah-accent) 18%, var(--gah-surface)), color-mix(in srgb, var(--gah-accent) 7%, var(--gah-surface)));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--gah-text) 15%, transparent),
+    0 16px 34px -20px color-mix(in srgb, var(--gah-accent) 78%, transparent);
+  color: var(--gah-accent);
+  transform: rotate(-4deg);
+  transition: transform 420ms var(--gah-ease), background 300ms var(--gah-ease);
 }
-@media (max-width: 640px) {
-  .gbf-bloom-trigger { right: 12px; }
+.gah-focus-word {
+  position: absolute;
+  right: -16px;
+  bottom: -22px;
+  z-index: 0;
+  color: color-mix(in srgb, var(--gah-accent) 12%, transparent);
+  font-size: clamp(66px, 6.8vw, 98px);
+  font-weight: 800;
+  line-height: .86;
+  letter-spacing: -.09em;
+  user-select: none;
+  white-space: nowrap;
+}
+.gah-focus:focus-visible, .gah-board:focus-visible { outline: 2px solid var(--gah-accent); outline-offset: 3px; }
+.gah-board {
+  appearance: none;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  margin: 0;
+  padding: 4px;
+  overflow: hidden;
+  border: 1px solid var(--gah-line);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 48%, var(--gah-bg) 52%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--gah-text) 7%, transparent),
+    0 12px 26px -24px color-mix(in srgb, var(--gah-accent) 54%, transparent);
+  color: var(--gah-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: gah-card-in 560ms calc(90ms + var(--gah-index, 0) * 32ms) var(--gah-ease) both;
+  transition: transform 380ms var(--gah-ease), border-color 280ms var(--gah-ease), box-shadow 380ms var(--gah-ease);
+}
+.gah-board-core {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 24px;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 9px;
+  padding: 12px 12px 11px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--dsw-alias-bg-layer-1) 94%, var(--gah-accent) 3%), color-mix(in srgb, var(--dsw-alias-bg-layer-1) 89%, var(--gah-accent) 3%));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--gah-text) 12%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--gah-text) 4%, transparent);
+  transition: background 360ms var(--gah-ease), box-shadow 360ms var(--gah-ease);
+}
+.gah-board::before {
+  content: "";
+  position: absolute;
+  top: -42px;
+  right: -36px;
+  z-index: 0;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--gah-accent) 22%, transparent) 0, transparent 68%);
+  opacity: .16;
+  pointer-events: none;
+  transition: opacity 360ms var(--gah-ease), transform 420ms var(--gah-ease);
+}
+.gah-board--core { border-color: color-mix(in srgb, var(--gah-accent) 18%, var(--gah-line-strong)); }
+.gah-board--core .gah-board-core { background: radial-gradient(circle at 0 0, color-mix(in srgb, var(--gah-accent) 12%, transparent) 0, transparent 52%), linear-gradient(145deg, color-mix(in srgb, var(--dsw-alias-bg-layer-1) 92%, var(--gah-accent) 5%), color-mix(in srgb, var(--gah-surface) 92%, var(--gah-accent) 6%)); }
+.gah-board--studio .gah-board-core { background: linear-gradient(155deg, color-mix(in srgb, var(--dsw-alias-bg-layer-1) 96%, var(--gah-accent) 2%), color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, var(--gah-accent) 8%)); }
+.gah-board--system { background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 34%, var(--gah-bg) 66%); border-color: var(--gah-line); }
+.gah-board--system .gah-board-core { background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 90%, transparent); }
+.gah-board-head { display: contents; }
+.gah-board-icon {
+  width: 32px;
+  height: 32px;
+  grid-column: 1;
+  grid-row: 1 / 3;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--gah-accent) 12%, transparent);
+  border-radius: 10px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--gah-accent) 15%, transparent), color-mix(in srgb, var(--gah-accent) 7%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gah-text) 10%, transparent);
+  color: var(--gah-accent);
+  transition: transform 360ms var(--gah-ease), background 280ms var(--gah-ease);
+}
+.gah-board--system .gah-board-icon { border-color: color-mix(in srgb, var(--gah-text) 5%, transparent); background: color-mix(in srgb, var(--gah-text) 5%, transparent); color: var(--gah-copy); box-shadow: none; }
+.gah-board-label { grid-column: 2; grid-row: 1; align-self: end; max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 720; line-height: 1.25; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+.gah-board--core .gah-board-label { font-size: 15px; }
+.gah-board--system .gah-board-label { font-size: 13.5px; }
+.gah-board-arrow { width: 24px; height: 24px; margin-left: 0; grid-column: 3; grid-row: 1 / 3; flex: none; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--gah-text) 5%, transparent); color: var(--gah-muted); transition: transform 320ms var(--gah-ease), color 240ms var(--gah-ease), background 240ms var(--gah-ease); }
+.gah-board-title { grid-column: 2 / 4; grid-row: 2; align-self: start; margin: 0; max-width: 100%; overflow: hidden; color: var(--gah-copy); font-size: 12px; font-weight: 560; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.gah-board-copy { grid-column: 1 / -1; grid-row: 3; align-self: start; max-width: 100%; margin-top: 4px; overflow: hidden; color: var(--gah-muted); font-size: 11.5px; font-weight: 440; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.gah-head, .gah-intro { animation: gah-enter 480ms var(--gah-ease) both; }
+.gah-intro { animation-delay: 35ms; }
+.gah-focus { animation: gah-focus-in 680ms 70ms var(--gah-ease) both; }
+@keyframes gah-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes gah-focus-in { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes gah-card-in { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (hover: hover) and (pointer: fine) {
+  .gah-focus:hover {
+    border-color: color-mix(in srgb, var(--gah-accent) 50%, var(--gah-line-strong));
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--gah-text) 10%, transparent),
+      0 36px 74px -44px color-mix(in srgb, var(--gah-accent) 82%, transparent);
+    transform: translateY(-3px);
+  }
+  .gah-focus:hover .gah-focus-icon { transform: rotate(0deg) scale(1.06); }
+  .gah-focus:hover .gah-focus-orbit { transform: scale(1.04); }
+  .gah-focus:hover .gah-arrow { transform: translate(3px, -2px) scale(1.04); }
+  .gah-board:hover {
+    border-color: color-mix(in srgb, var(--gah-accent) 38%, var(--gah-line-strong));
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--gah-text) 9%, transparent),
+      0 22px 36px -28px color-mix(in srgb, var(--gah-accent) 64%, transparent);
+    transform: translateY(-3px);
+  }
+  .gah-board:hover::before { opacity: .5; transform: scale(1.16); }
+  .gah-board:hover .gah-board-core { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gah-text) 12%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--gah-accent) 13%, transparent); }
+  .gah-board:hover .gah-board-icon { border-color: color-mix(in srgb, var(--gah-accent) 24%, transparent); background: linear-gradient(145deg, color-mix(in srgb, var(--gah-accent) 24%, transparent), color-mix(in srgb, var(--gah-accent) 11%, transparent)); color: var(--gah-accent); transform: translateY(-2px) rotate(-4deg) scale(1.05); }
+  .gah-board:hover .gah-board-arrow { color: var(--gah-accent); background: color-mix(in srgb, var(--gah-accent) 12%, transparent); transform: translate(2px, -1px); }
+}
+.gah-focus-orbit { transition: transform 520ms var(--gah-ease); }
+.gah-focus:active { transform: scale(.994); }
+.gah-board:active { transform: scale(.993); }
+@container gaea-launcher (max-width: 860px) {
+  .gah-shell { padding: 16px 18px 18px; }
+  .gah-head { padding-bottom: 9px; }
+  .gah-intro { padding: 12px 0 10px; max-width: none; }
+  .gah-intro-kicker { display: none; }
+  .gah-intro h1 { font-size: clamp(28px, 4.8vw, 36px); }
+  .gah-intro-lead { margin-top: 4px; font-size: 12.5px; line-height: 1.45; }
+  .gah-atlas { gap: 8px; }
+  .gah-focus { padding: 4px; border-radius: 20px; }
+  .gah-focus-core { padding: 18px 20px; border-radius: 16px; }
+  .gah-focus-copy { padding-right: 84px; }
+  .gah-focus-kicker { margin-bottom: 8px; padding: 4px 8px 4px 7px; font-size: 10.5px; }
+  .gah-focus-title { max-width: 13ch; font-size: clamp(25px, 4.1vw, 34px); }
+  .gah-focus-desc { display: none; }
+  .gah-focus-cta { min-height: 36px; margin-top: 10px; padding: 4px 4px 4px 13px; }
+  .gah-arrow { width: 28px; height: 28px; }
+  .gah-focus-visual { right: 16px; bottom: 16px; width: 96px; height: 96px; }
+  .gah-focus-icon { width: 64px; }
+  .gah-focus-icon svg { width: 32px; height: 32px; }
+  .gah-focus-word { right: -4px; bottom: -8px; font-size: 54px; }
+  .gah-board { padding: 3px; border-radius: 15px; }
+  .gah-board-core { grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; padding: 9px 10px; border-radius: 12px; }
+  .gah-board-icon { width: 28px; height: 28px; border-radius: 9px; }
+  .gah-board-arrow { display: none; }
+  .gah-board-label, .gah-board--core .gah-board-label, .gah-board--system .gah-board-label { font-size: 13.5px; }
+  .gah-board-title { grid-column: 2; font-size: 11.5px; }
+  .gah-board-copy { display: none; }
+}
+@container gaea-launcher (max-width: 520px) {
+  .gah-shell { padding: 12px 12px 14px; }
+  .gah-head { gap: 12px; padding-bottom: 8px; }
+  .gah-brand img { width: 27px; height: 27px; }
+  .gah-brand span { font-size: 8px; letter-spacing: .1em; }
+  .gah-intro { padding: 10px 0 9px; }
+  .gah-intro h1 { font-size: clamp(27px, 7.8vw, 34px); letter-spacing: -.035em; }
+  .gah-intro-lead { margin-top: 3px; font-size: 11.5px; line-height: 1.4; }
+  .gah-atlas { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .gah-focus { grid-column: 1 / -1; grid-row: span 1; padding: 3px; border-radius: 16px; }
+  .gah-focus-core { padding: 10px 12px; border-radius: 13px; }
+  .gah-focus-copy { padding-right: 62px; }
+  .gah-focus-kicker { margin-bottom: 4px; padding: 3px 7px 3px 6px; font-size: 9.5px; }
+  .gah-focus-title { max-width: 13ch; font-size: 22px; }
+  .gah-focus-cta { min-height: 30px; margin-top: 6px; padding: 3px 3px 3px 11px; gap: 7px; font-size: 11px; }
+  .gah-arrow { width: 24px; height: 24px; }
+  .gah-focus-visual { right: 12px; bottom: 10px; width: 52px; height: 54px; }
+  .gah-focus-orbit { box-shadow: 0 0 0 8px color-mix(in srgb, var(--gah-accent) 4%, transparent); }
+  .gah-focus-icon { width: 45px; }
+  .gah-focus-icon svg { width: 23px; height: 23px; }
+  .gah-focus-word { display: none; }
+  .gah-board { padding: 2px; border-radius: 12px; }
+  .gah-board-core { grid-template-columns: 25px minmax(0, 1fr); grid-template-rows: 1fr; column-gap: 6px; padding: 7px 8px; border-radius: 10px; }
+  .gah-board-icon { width: 25px; height: 25px; grid-row: 1; border-radius: 8px; }
+  .gah-board-arrow { display: none; }
+  .gah-board-label, .gah-board--core .gah-board-label, .gah-board--system .gah-board-label { grid-row: 1; align-self: center; font-size: 12px; }
+  .gah-board-title { display: none; }
+}
+@media (max-height: 640px) {
+  .gah-shell { padding-top: 14px; padding-bottom: 16px; }
+  .gah-intro { padding-top: 9px; padding-bottom: 8px; }
+  .gah-intro-kicker, .gah-focus-desc, .gah-board-copy { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gbf-bloom-trigger { transition: none; }
+  .gah-root *, .gah-root *::before, .gah-root *::after { animation: none !important; transition: none !important; transform: none !important; }
 }
 `;
 
-// plugins/gaea-desktop/client/bootvideo.client.js
-function bootVideoFactory(require2) {
-  var module2 = { exports: {} };
-  var exports = module2.exports;
-  var module2 = { exports: {} };
-  var exports = module2.exports;
-  const React = require2("react");
-  const SOURCE_KEY = "dsh-boot-video:source";
-  const SOURCE_VALUES = ["video", "off"];
-  const DEFAULT_SOURCE = "video";
-  const C550_LEGACY_KEY = "dsh-550c-boot:mode";
-  const C550_LEGACY_VALUE = "off";
-  const C550_SOURCE_LEGACY_VALUE = "550c";
-  const FIRST_FRAME_GLOBAL = "__dshBootVideoFirstFrame";
-  const VERSION_GLOBAL = "__dshBootVideoVersion";
-  const ASSET_KEY = "dsh-boot-video:asset";
-  const ALL_ASSETS = [
-    { id: "hdd", label: "HDD" },
-    { id: "yuedu", label: "\u6708\u8BFB\u4E16\u754C" }
-  ];
-  const ASSETS = (() => {
-    const provided = window.__dshBootVideoAssets;
-    if (!Array.isArray(provided) || provided.length === 0) return ALL_ASSETS;
-    const names = provided.filter((id) => typeof id === "string");
-    const filtered = ALL_ASSETS.filter((asset) => names.includes(asset.id));
-    return filtered.length === 0 ? ALL_ASSETS : filtered;
-  })();
-  const DEFAULT_ASSET = ASSETS[0].id;
-  const brokenAssets = /* @__PURE__ */ new Set();
-  const CLIENT_LOADED_AT = /* @__PURE__ */ new Date();
-  const LAST_BOOT_KEY = "dsh-boot-video:last-boot";
-  const IMPORT_ENABLED = true;
-  const USER_ASSET_ID_RE = /^u-[a-z0-9]{1,12}-[a-z0-9]{1,6}$/;
-  const ASSET_ROUTE_PREFIX = "/dsh-boot-video/asset/";
-  function assetRoute(id) {
-    return ASSET_ROUTE_PREFIX + id + ".mp4";
-  }
-  function readAsset() {
-    try {
-      const raw = window.localStorage.getItem(ASSET_KEY);
-      if (ASSETS.some((asset) => asset.id === raw)) return raw;
-      if (!IMPORT_ENABLED) return DEFAULT_ASSET;
-      return USER_ASSET_ID_RE.test(String(raw)) ? raw : DEFAULT_ASSET;
-    } catch (error) {
-      return DEFAULT_ASSET;
-    }
-  }
-  function writeAsset(id) {
-    try {
-      window.localStorage.setItem(ASSET_KEY, id);
-    } catch (error) {
-    }
-  }
-  function recordLastBoot(outcome, detail) {
-    try {
-      window.localStorage.setItem(
-        LAST_BOOT_KEY,
-        JSON.stringify({ outcome, detail: detail ?? "", asset: readAsset(), at: Date.now() })
-      );
-    } catch (error) {
-    }
-  }
-  function readLastBoot() {
-    try {
-      const raw = window.localStorage.getItem(LAST_BOOT_KEY);
-      if (raw === null) return null;
-      const parsed = JSON.parse(raw);
-      return parsed !== null && typeof parsed === "object" ? parsed : null;
-    } catch (error) {
-      return null;
-    }
-  }
-  function formatClock(date) {
-    const pad = (value) => String(value).padStart(2, "0");
-    return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-  }
-  function describeLastBoot(record) {
-    if (record === null || typeof record.outcome !== "string") return null;
-    const minutes = Math.max(0, Math.round((Date.now() - Number(record.at ?? 0)) / 6e4));
-    const since = minutes < 1 ? "\u521A\u521A" : minutes < 60 ? `${minutes} \u5206\u949F\u524D` : `${Math.round(minutes / 60)} \u5C0F\u65F6\u524D`;
-    const where = `${since}${record.asset === void 0 ? "" : `\uFF0C\u7D20\u6750 ${record.asset}`}`;
-    if (record.outcome === "played") return `\u4E0A\u6B21\u5F00\u673A\uFF1A\u6B63\u5E38\u64AD\u5B8C\uFF08${where}\uFF09`;
-    if (record.outcome === "skipped") return `\u4E0A\u6B21\u5F00\u673A\uFF1A\u88AB\u4F60\u8DF3\u8FC7\u4E86\uFF08${where}\uFF09`;
-    if (record.outcome === "refused") return `\u4E0A\u6B21\u5F00\u673A\uFF1A\u64AD\u4E86\uFF0C\u4F46\u6D4F\u89C8\u5668\u62D2\u7EDD\u4E86\u58F0\u97F3\u3001\u81EA\u52A8\u9759\u97F3\uFF08${where}\uFF09`;
-    return `\u4E0A\u6B21\u5F00\u673A\uFF1A\u6253\u4E0D\u5F00\uFF08${where}\uFF09\u2014\u2014${record.detail === "" ? "\u7F16\u7801\u6216\u6587\u4EF6\u6709\u95EE\u9898" : record.detail}`;
-  }
-  function readC550Mode() {
-    try {
-      return window.localStorage.getItem("dsh-550c-boot:mode");
-    } catch (error) {
-      return null;
-    }
-  }
-  function writeC550Off() {
-    try {
-      window.localStorage.setItem("dsh-550c-boot:mode", "off");
-    } catch (error) {
-    }
-  }
-  const UPLOAD_PATH = "dsh-boot-video/import";
-  const LIST_PATH = "dsh-boot-video/imported.json";
-  const DELETE_PATH = "dsh-boot-video/import/delete";
-  const RENAME_PATH = "dsh-boot-video/import/rename";
-  const FROM_PATH = "dsh-boot-video/import/from-path";
-  const FFMPEG_SETUP_PATH = "dsh-boot-video/ffmpeg/setup";
-  const CONVERT_PATH = "dsh-boot-video/import/convert";
-  const CONVERT_STATUS_PATH = "dsh-boot-video/import/convert-status";
-  const MAX_IMPORT_BYTES = 512 * 1024 * 1024;
-  const MAX_LABEL_CHARS = 40;
-  const IMPORTED_EVENT = "dsh-boot-video:imported";
-  const PROGRESS_EVENT = "dsh-boot-video:import-progress";
-  function emitImported() {
-    try {
-      window.dispatchEvent(new Event(IMPORTED_EVENT));
-    } catch (error) {
-    }
-  }
-  function emitProgress(detail) {
-    try {
-      window.dispatchEvent(new CustomEvent(PROGRESS_EVENT, { detail }));
-    } catch (error) {
-    }
-  }
-  async function fetchImported() {
-    try {
-      const response = await fetch(LIST_PATH, { headers: { accept: "application/json" } });
-      if (!response.ok) return [];
-      const payload = await response.json();
-      return Array.isArray(payload.imported) ? payload.imported : [];
-    } catch (error) {
-      return [];
-    }
-  }
-  function desktopPaths() {
-    const bridge = window.__DSH_HOST_PATHS__;
-    return bridge !== void 0 && bridge !== null && typeof bridge.pathFor === "function" ? bridge : null;
-  }
-  function fileToken(size, mtimeMs) {
-    return `${size.toString(36)}-${Math.round(mtimeMs).toString(36)}`;
-  }
-  async function importFile(file) {
-    const size = Number.isFinite(file.size) ? file.size : 0;
-    const name = typeof file.name === "string" ? file.name : "";
-    if (!name.toLowerCase().endsWith(".mp4")) {
-      throw new Error(`\u53EA\u6536 mp4 \u6587\u4EF6\uFF08\u5F53\u524D\u9009\u7684\u662F\u300C${name === "" ? "\u6CA1\u540D\u5B57\u7684\u6587\u4EF6" : name}\u300D\uFF09\u3002\u7528\u526A\u6620\u5BFC\u51FA\u65F6\u9009 mp4 + H.264 \u518D\u5BFC\u5165`);
-    }
-    if (size <= 0) throw new Error("\u8FD9\u4E2A\u6587\u4EF6\u662F\u7A7A\u7684\uFF0C\u8BFB\u4E0D\u5230\u5185\u5BB9");
-    if (size > MAX_IMPORT_BYTES) {
-      throw new Error(`\u6587\u4EF6\u6709 ${formatBytes(size)}\uFF0C\u8D85\u8FC7 ${formatBytes(MAX_IMPORT_BYTES)} \u7684\u4E0A\u9650`);
-    }
-    emitProgress({ phase: "reading", loaded: 0, total: size, ratio: 0 });
-    const bridge = desktopPaths();
-    if (bridge !== null) {
-      let path = "";
-      try {
-        path = String(bridge.pathFor(file) ?? "");
-      } catch (error) {
-        path = "";
-      }
-      if (path !== "") {
-        emitProgress({ phase: "copying", loaded: size, total: size, ratio: 1 });
-        const copied = await copyByPath(path, file, size);
-        if (copied.status === "ok") return copied.asset;
-        if (copied.status === "convertible") {
-          const error = new Error(copied.info.reason);
-          error.convertible = copied.info;
-          throw error;
-        }
-      }
-    }
-    return await uploadFile(file, size);
-  }
-  async function copyByPath(path, file, size) {
-    let response = null;
-    let payload = null;
-    try {
-      response = await fetch(FROM_PATH, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          path,
-          name: file.name,
-          size,
-          token: fileToken(size, file.lastModified)
-        })
-      });
-      payload = await response.json().catch(() => null);
-    } catch (error) {
-      return { status: "retry" };
-    }
-    if (response.ok && payload !== null && payload.asset !== void 0) {
-      return { status: "ok", asset: payload.asset };
-    }
-    if (payload !== null && payload.salvageable === true && typeof payload.id === "string") {
-      return {
-        status: "convertible",
-        info: {
-          id: payload.id,
-          label: file.name,
-          reason: typeof payload.message === "string" ? payload.message : String(payload.error ?? "")
-        }
-      };
-    }
-    return { status: "retry" };
-  }
-  function uploadFile(file, size) {
-    return new Promise((resolve, reject) => {
-      const request = new XMLHttpRequest();
-      request.open("POST", UPLOAD_PATH);
-      request.setRequestHeader("content-type", file.type === "" ? "application/octet-stream" : file.type);
-      request.setRequestHeader("x-dshbv-name", encodeURIComponent(file.name.slice(0, 120)));
-      request.setRequestHeader("x-dshbv-size", String(size));
-      request.upload.addEventListener("progress", (event) => {
-        emitProgress({
-          phase: "uploading",
-          loaded: event.loaded,
-          total: event.lengthComputable ? event.total : size,
-          ratio: event.lengthComputable && event.total > 0 ? event.loaded / event.total : 0
-        });
-      });
-      request.addEventListener("load", () => {
-        let payload = null;
-        try {
-          payload = JSON.parse(request.responseText);
-        } catch (error) {
-          payload = null;
-        }
-        if (request.status === 200 && payload !== null && payload.asset !== void 0) {
-          emitProgress({ phase: "done", loaded: size, total: size, ratio: 1 });
-          resolve(payload.asset);
-          return;
-        }
-        reject(uploadFailure(request.status, payload, describeUploadFailure(request.status, payload), file.name));
-      });
-      request.addEventListener("error", () => reject(new Error("\u4E0A\u4F20\u4E2D\u65AD\u4E86\uFF0C\u68C0\u67E5\u4E00\u4E0B\u8FDE\u63A5\u518D\u8BD5")));
-      request.addEventListener("abort", () => reject(new Error("\u4E0A\u4F20\u88AB\u53D6\u6D88\u4E86")));
-      request.send(file);
-    });
-  }
-  function describeUploadFailure(status, payload) {
-    const code = payload !== null && typeof payload.error === "string" ? payload.error : "";
-    if (status === 413 || code === "too-large") return "\u8FD9\u4E2A\u6587\u4EF6\u8D85\u8FC7\u4E86 512 MB \u7684\u4E0A\u9650";
-    if (code === "mkdir-failed") return "\u63D2\u4EF6\u76EE\u5F55\u5199\u4E0D\u8FDB\u53BB\uFF08\u68C0\u67E5\u4E00\u4E0B\u63D2\u4EF6\u6587\u4EF6\u5939\u7684\u6743\u9650\uFF09";
-    if (code === "upload-failed") return "\u5BBF\u4E3B\u5199\u6587\u4EF6\u65F6\u51FA\u9519\u4E86";
-    if (status === 404 || status === 405) return "\u5BBF\u4E3B\u7684\u5BFC\u5165\u63A5\u53E3\u6CA1\u5C31\u7EEA\uFF08\u63D2\u4EF6\u66F4\u65B0\u540E\u8981\u91CD\u542F\u4E00\u6B21 DSH\uFF09";
-    return `\u5BFC\u5165\u5931\u8D25\uFF08HTTP ${status || "\u2014"}\uFF09`;
-  }
-  function uploadFailure(status, payload, fallback, context) {
-    const human = payload !== null && typeof payload.error === "string" && !/^[a-z-]+$/.test(payload.error) ? payload.error : payload !== null && typeof payload.message === "string" && payload.message !== "" ? payload.message : fallback;
-    const error = new Error(human);
-    if (payload !== null && payload.salvageable === true && typeof payload.id === "string") {
-      error.convertible = {
-        id: payload.id,
-        label: typeof payload.label === "string" && payload.label !== "" ? payload.label : context,
-        reason: typeof payload.message === "string" ? payload.message : human
-      };
-    }
-    return error;
-  }
-  async function deleteImported(id) {
-    const response = await fetch(DELETE_PATH, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id })
-    });
-    if (!response.ok) throw new Error(`\u5220\u9664\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
-    const payload = await response.json();
-    return Array.isArray(payload.imported) ? payload.imported : [];
-  }
-  async function renameImported(id, label) {
-    const response = await fetch(RENAME_PATH, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id, label })
-    });
-    if (!response.ok) throw new Error(`\u6539\u540D\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
-    const payload = await response.json();
-    return Array.isArray(payload.imported) ? payload.imported : [];
-  }
-  async function setupFfmpeg() {
-    let response = null;
-    try {
-      response = await fetch(FFMPEG_SETUP_PATH, { method: "POST" });
-    } catch (error) {
-      throw new Error("\u8FDE\u4E0D\u4E0A\u5BBF\u4E3B\uFF0C\u8F6C\u7801\u9700\u8981\u5BBF\u4E3B\u90A3\u4E00\u534A\u5728\u8DD1");
-    }
-    const payload = await response.json().catch(() => null);
-    if (response.ok !== true || payload === null || payload.ok !== true) {
-      throw new Error(payload !== null && typeof payload.error === "string" && payload.error || `\u51C6\u5907 ffmpeg \u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
-    }
-    return payload;
-  }
-  function watchConvertProgress(onChange) {
-    let alive = true;
-    let timer = null;
-    const tick = async () => {
-      if (!alive) return;
-      try {
-        const response = await fetch(CONVERT_STATUS_PATH, { headers: { accept: "application/json" } });
-        if (response.ok) {
-          const payload = await response.json();
-          if (payload.fetching !== null && payload.fetching !== void 0) onChange(payload.fetching);
-          else onChange(payload.converting ?? null);
-        }
-      } catch (error) {
-      }
-      if (alive) timer = window.setTimeout(tick, 1e3);
-    };
-    timer = window.setTimeout(tick, 300);
-    return () => {
-      alive = false;
-      if (timer !== null) window.clearTimeout(timer);
-    };
-  }
-  async function convertImported(id, label, onPhase) {
-    const status = await fetch(CONVERT_STATUS_PATH, { headers: { accept: "application/json" } }).then((response2) => response2.ok ? response2.json() : null).catch(() => null);
-    if (status === null || status.ffmpegReady !== true) {
-      onPhase("\u6B63\u5728\u4E0B\u8F7D ffmpeg\uFF08\u7EA6 28MB\uFF0C\u8D70\u56FD\u5185\u955C\u50CF\uFF0C\u7B2C\u4E00\u6B21\u88C5\u624D\u9700\u8981\uFF09\u2026");
-      await setupFfmpeg();
-    }
-    onPhase("\u6B63\u5728\u8F6C\u7801\u2026");
-    const response = await fetch(CONVERT_PATH, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id, label })
-    });
-    const payload = await response.json().catch(() => null);
-    if (response.ok !== true || payload === null || payload.ok !== true) {
-      throw new Error(payload !== null && typeof payload.error === "string" && payload.error || `\u8F6C\u7801\u5931\u8D25\uFF08HTTP ${response.status}\uFF09`);
-    }
-    return payload.asset;
-  }
-  async function dropPending(id) {
-    try {
-      await fetch(DELETE_PATH, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id })
-      });
-    } catch (error) {
-    }
-  }
-  function formatBytes(bytes) {
-    const value = Number(bytes);
-    if (!Number.isFinite(value) || value <= 0) return "0 B";
-    const units = ["B", "KB", "MB", "GB"];
-    let index = 0;
-    let size = value;
-    while (size >= 1024 && index < units.length - 1) {
-      size /= 1024;
-      index += 1;
-    }
-    return `${index === 0 ? String(Math.round(size)) : size.toFixed(size >= 10 ? 1 : 2)} ${units[index]}`;
-  }
-  function shortLabel(label, max) {
-    const text = typeof label === "string" && label !== "" ? label : "\u5BFC\u5165\u7684\u89C6\u9891";
-    return text.length <= max ? text : `${text.slice(0, max - 1)}\u2026`;
-  }
-  const START_DELAY_KEY = "dsh-boot-video:start-delay";
-  const DEFAULT_START_DELAY_MS = 600;
-  const FADE_MS = 480;
-  const READY_EARLY_MS = 2e3;
-  function readStartDelay() {
-    try {
-      const raw = window.localStorage.getItem(START_DELAY_KEY);
-      if (raw === null) return DEFAULT_START_DELAY_MS;
-      const value = Number(raw);
-      return Number.isFinite(value) && value >= 0 ? Math.min(value, 1e4) : DEFAULT_START_DELAY_MS;
-    } catch (error) {
-      return DEFAULT_START_DELAY_MS;
-    }
-  }
-  const FALLBACK_MAX_MS = Number(window.__dshBootVideoWatchdogMs) > 0 ? Number(window.__dshBootVideoWatchdogMs) : 6e4;
-  const BROKEN_CARD_MS = 6e3;
-  const METADATA_TIMEOUT_MS = 12e3;
-  const SETTINGS_STYLE_ID = "dsh-boot-video-settings-style";
-  let liveOverlay = null;
-  let settingsStyleReady = false;
-  function readSource() {
-    try {
-      const raw = window.localStorage.getItem(SOURCE_KEY);
-      return SOURCE_VALUES.indexOf(raw) >= 0 ? raw : DEFAULT_SOURCE;
-    } catch (error) {
-      return DEFAULT_SOURCE;
-    }
-  }
-  function writeSource(value) {
-    try {
-      window.localStorage.setItem(SOURCE_KEY, value);
-    } catch (error) {
-    }
-  }
-  function applySource(value) {
-    writeSource(SOURCE_VALUES.indexOf(value) >= 0 ? value : DEFAULT_SOURCE);
-  }
-  function releaseLegacyC550() {
-    try {
-      const storage = window.localStorage;
-      if (storage.getItem(C550_LEGACY_KEY) === C550_LEGACY_VALUE) storage.removeItem(C550_LEGACY_KEY);
-      if (storage.getItem(SOURCE_KEY) === C550_SOURCE_LEGACY_VALUE) storage.setItem(SOURCE_KEY, "off");
-    } catch (error) {
-    }
-  }
-  function dropBrokenAsset(brokenId) {
-    if (typeof brokenId === "string" && brokenId !== "") brokenAssets.add(brokenId);
-    let current = null;
-    try {
-      current = window.localStorage.getItem(ASSET_KEY);
-    } catch (error) {
-      return false;
-    }
-    const next = firstUsableAsset();
-    if (current === next) return false;
-    writeAsset(next);
-    return true;
-  }
-  const builtinLabels = ASSETS.map((asset) => asset.label).join(" / ");
-  const builtinCountText = ASSETS.length === 1 ? `\u4E00\u6BB5\uFF08${builtinLabels}\uFF09` : `\u4E24\u6BB5\uFF08${builtinLabels}\uFF09`;
-  function firstUsableAsset() {
-    const usable = ASSETS.find((asset) => !brokenAssets.has(asset.id));
-    return usable === void 0 ? DEFAULT_ASSET : usable.id;
-  }
-  const HOST_CSS = `
-			:host{position:fixed;inset:0;display:block;z-index:2147483100;background:#000;transition:opacity ${FADE_MS}ms cubic-bezier(.4,0,.2,1)}
-			:host(.dshbv-out){opacity:0;pointer-events:none}
-			video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block}
-			.dshbv-hint{position:absolute;right:22px;bottom:20px;z-index:3;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.22);color:rgba(255,255,255,.85);font:500 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:.02em;pointer-events:none;transition:opacity 300ms ease}
-			:host(.dshbv-out) .dshbv-hint{opacity:0}
-			.dshbv-sound{position:absolute;left:22px;bottom:20px;z-index:4;padding:8px 16px;border-radius:999px;background:rgba(0,0,0,.58);border:1px solid rgba(255,255,255,.3);color:#fff;font:500 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;cursor:pointer;transition:background 160ms ease,border-color 160ms ease}
-			.dshbv-sound:hover{background:rgba(0,0,0,.78);border-color:rgba(255,255,255,.55)}
-			.dshbv-sound[hidden]{display:none}
-			.dshbv-break{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:#000;padding:24px}
-			.dshbv-break-card{max-width:520px;display:flex;flex-direction:column;gap:10px;padding:22px 24px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);font:400 13px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;color:rgba(255,255,255,.88)}
-			.dshbv-break-title{font-size:15px;font-weight:600;color:#fff}
-			.dshbv-break-btn{align-self:flex-start;margin-top:4px;appearance:none;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font:500 13px/1.5 inherit;padding:8px 18px;border-radius:999px;cursor:pointer}
-			.dshbv-break-btn:hover{background:rgba(255,255,255,.14)}
-			`;
-  function endFirstFrame() {
-    const handle = window[FIRST_FRAME_GLOBAL];
-    if (handle === void 0 || handle === null) return;
-    try {
-      delete window[FIRST_FRAME_GLOBAL];
-      handle.end();
-    } catch (error) {
-      console.error("[dsh-boot-video] first frame refused to end", error);
-    }
-  }
-  function mountOverlay(force, startDelay) {
-    if (liveOverlay !== null) return liveOverlay;
-    if (!force && readSource() !== "video") return null;
-    if (document.body === null) {
-      document.addEventListener("DOMContentLoaded", () => mountOverlay(force), { once: true });
-      return null;
-    }
-    const host = document.createElement("div");
-    host.className = "dshbv-host";
-    host.dataset.dshbvBoot = "";
-    host.setAttribute("aria-hidden", "true");
-    document.body.appendChild(host);
-    const shadow = host.attachShadow({ mode: "open" });
-    const style = document.createElement("style");
-    style.textContent = HOST_CSS;
-    shadow.appendChild(style);
-    const video = document.createElement("video");
-    video.src = assetRoute(readAsset());
-    video.autoplay = true;
-    video.muted = false;
-    video.playsInline = true;
-    video.setAttribute("playsinline", "");
-    video.setAttribute("preload", "auto");
-    shadow.appendChild(video);
-    const hint = document.createElement("div");
-    hint.className = "dshbv-hint";
-    hint.textContent = "\u70B9\u51FB\u753B\u9762\u8DF3\u8FC7";
-    shadow.appendChild(hint);
-    const sound = document.createElement("button");
-    sound.type = "button";
-    sound.className = "dshbv-sound";
-    sound.textContent = "\u{1F50A} \u6253\u5F00\u58F0\u97F3";
-    sound.hidden = true;
-    shadow.appendChild(sound);
-    const record = {
-      host,
-      video,
-      /** 这次播的是哪段素材（出错时用它把那段标成"不可用"）。 */
-      asset: readAsset(),
-      finished: false,
-      fadeTimer: null,
-      cardTimer: null,
-      watchdog: null,
-      dispose: null
-    };
-    const skip = () => {
-      finish();
-    };
-    const onKey = (event) => {
-      if (event.key === "Escape") skip();
-    };
-    const dispose = () => {
-      if (record.fadeTimer !== null) window.clearTimeout(record.fadeTimer);
-      if (record.cardTimer !== null) window.clearTimeout(record.cardTimer);
-      if (record.watchdog !== null) window.clearTimeout(record.watchdog);
-      host.removeEventListener("click", skip);
-      window.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("visibilitychange", onVisibility);
-      sound.removeEventListener("click", onSound);
-      try {
-        video.pause();
-        video.removeAttribute("src");
-        video.load();
-      } catch (error) {
-      }
-      host.remove();
-      if (liveOverlay === record) liveOverlay = null;
-    };
-    const finish = (reason) => {
-      if (record.finished) return;
-      record.finished = true;
-      if (record.watchdog !== null) {
-        window.clearTimeout(record.watchdog);
-        record.watchdog = null;
-      }
-      recordLastBoot(reason === "ended" ? "played" : "skipped");
-      dismiss();
-    };
-    const dismiss = () => {
-      if (record.fadeTimer !== null) return;
-      if (record.cardTimer !== null) {
-        window.clearTimeout(record.cardTimer);
-        record.cardTimer = null;
-      }
-      host.classList.add("dshbv-out");
-      record.fadeTimer = window.setTimeout(dispose, FADE_MS + 40);
-    };
-    const onSound = (event) => {
-      event.stopPropagation();
-      video.muted = false;
-      sound.hidden = true;
-      const played = video.play();
-      if (played !== void 0 && typeof played.catch === "function") played.catch(() => {
-      });
-    };
-    let brokenShown = false;
-    const showPlaybackError = (message) => {
-      if (record.finished) return;
-      record.finished = true;
-      if (record.watchdog !== null) {
-        window.clearTimeout(record.watchdog);
-        record.watchdog = null;
-      }
-      if (brokenShown) return;
-      brokenShown = true;
-      recordLastBoot("failed", String(message).slice(0, 60));
-      if (hint.parentNode !== null && hint.parentNode !== void 0) hint.remove();
-      sound.remove();
-      const card = document.createElement("div");
-      card.className = "dshbv-break-card";
-      const title = document.createElement("div");
-      title.className = "dshbv-break-title";
-      title.textContent = "\u8FD9\u6BB5\u5F00\u673A\u89C6\u9891\u6253\u4E0D\u5F00";
-      const body = document.createElement("div");
-      body.textContent = message;
-      const skipButton = document.createElement("button");
-      skipButton.type = "button";
-      skipButton.className = "dshbv-break-btn";
-      skipButton.textContent = "\u5148\u8DF3\u8FC7\uFF08\u53BB\u8BBE\u7F6E\u91CC\u6362\u4E2A\u7D20\u6750\uFF09";
-      skipButton.addEventListener("click", (event) => {
-        event.stopPropagation();
-        dismiss();
-      });
-      card.appendChild(title);
-      card.appendChild(body);
-      card.appendChild(skipButton);
-      const layer = document.createElement("div");
-      layer.className = "dshbv-break";
-      layer.appendChild(card);
-      shadow.appendChild(layer);
-      record.cardTimer = window.setTimeout(dismiss, BROKEN_CARD_MS);
-    };
-    record.dispose = dispose;
-    record.finish = finish;
-    record.showPlaybackError = showPlaybackError;
-    const armWatchdog = (ms, label) => {
-      if (record.watchdog !== null) window.clearTimeout(record.watchdog);
-      record.watchdog = window.setTimeout(() => {
-        if (record.finished) return;
-        if (document.visibilityState !== "visible") {
-          armWatchdog(FALLBACK_MAX_MS, label);
-          return;
-        }
-        if (video.readyState === 0) {
-          console.error(`[dsh-boot-video] watchdog fired (${label}); no media at all`);
-          showPlaybackError(
-            "\u8FD9\u6BB5\u89C6\u9891\u6CA1\u80FD\u52A0\u8F7D\u8D77\u6765\uFF1A\u53EF\u80FD\u6587\u4EF6\u4E0D\u5728\u4E86\u3001\u6216\u8005\u6D4F\u89C8\u5668\u89E3\u4E0D\u4E86\u5B83\u7684\u7F16\u7801\uFF08HEVC / H.265 \u5C31\u4E0D\u884C\uFF09\u3002\u53BB\u300C\u8BBE\u7F6E \u2192 \u5F00\u673A\u52A8\u753B\u300D\u91CC\u6362\u4E00\u6BB5\u3002"
-          );
-          return;
-        }
-        console.error(`[dsh-boot-video] watchdog fired (${label}); dismissing the splash`);
-        finish("watchdog");
-      }, ms);
-    };
-    armWatchdog(Math.min(FALLBACK_MAX_MS, METADATA_TIMEOUT_MS), "no metadata");
-    video.addEventListener("ended", () => finish("ended"));
-    video.addEventListener("error", () => {
-      console.error("[dsh-boot-video] video failed to load", video.error);
-      const code = video.error === null || video.error === void 0 ? 0 : Number(video.error.code);
-      if (code === 4) {
-        if (dropBrokenAsset(record.asset)) {
-          console.error(`[dsh-boot-video] \u7D20\u6750 ${record.asset} \u52A0\u8F7D\u4E0D\u4E86\uFF0C\u5DF2\u6362\u6210 ${firstUsableAsset()}`);
-          finish("asset-missing");
-          replay();
-          return;
-        }
-        showPlaybackError(
-          "\u6D4F\u89C8\u5668\u89E3\u4E0D\u4E86\u5B83\u7684\u7F16\u7801\uFF08HEVC / H.265 \u8FD9\u7C7B\u5C31\u4E0D\u884C\uFF09\uFF0C\u6216\u8005\u6587\u4EF6\u4E0D\u5728\u3001\u5C01\u88C5\u4E0D\u53D7\u652F\u6301\u3002\u53BB\u300C\u8BBE\u7F6E \u2192 \u5F00\u673A\u52A8\u753B\u300D\u91CC\u6362\u4E00\u6BB5\u3002"
-        );
-        return;
-      }
-      finish("error");
-    });
-    video.addEventListener("loadedmetadata", () => {
-      const ms = Number.isFinite(video.duration) && video.duration > 0 ? video.duration * 1e3 + 5e3 : FALLBACK_MAX_MS;
-      armWatchdog(ms, "past the clip end");
-    });
-    host.addEventListener("click", skip);
-    sound.addEventListener("click", onSound);
-    window.addEventListener("keydown", onKey, true);
-    let playAttempts = 0;
-    const tryPlay = () => {
-      playAttempts += 1;
-      const played = video.play();
-      if (played === void 0 || typeof played.catch !== "function") return;
-      played.catch((error) => {
-        const name = error !== null && typeof error === "object" && "name" in error ? String(error.name) : String(error);
-        if (name === "AbortError" || record.finished) return;
-        console.error(`[dsh-boot-video] autoplay refused (${name}), attempt ${playAttempts}`, error);
-        if (!video.muted) {
-          video.muted = true;
-          sound.hidden = false;
-          recordLastBoot("refused");
-          window.setTimeout(() => {
-            if (!record.finished) tryPlay();
-          }, 200);
-          return;
-        }
-        if (playAttempts < 6) {
-          window.setTimeout(() => {
-            if (!record.finished) tryPlay();
-          }, 800);
-        }
-      });
-    };
-    const onVisibility = () => {
-      if (record.finished || document.visibilityState !== "visible") return;
-      if (video.readyState === 0) {
-        try {
-          video.load();
-        } catch (error) {
-        }
-      }
-      playAttempts = 0;
-      tryPlay();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    const startPlayback = () => {
-      const delay = startDelay ?? 0;
-      if (delay <= 0) {
-        tryPlay();
-        return;
-      }
-      const startedAt = Date.now();
-      const begin = () => {
-        if (record.finished || record.started === true) return;
-        record.started = true;
-        tryPlay();
-      };
-      record.startTimer = window.setTimeout(begin, delay);
-      video.addEventListener("loadedmetadata", () => {
-        if (Date.now() - startedAt < READY_EARLY_MS) begin();
-      });
-      const earlyCheck = window.setInterval(() => {
-        if (record.finished || record.started === true) {
-          window.clearInterval(earlyCheck);
-          return;
-        }
-        if (video.readyState >= 3) {
-          window.clearInterval(earlyCheck);
-          begin();
-        }
-      }, 100);
-    };
-    startPlayback();
-    liveOverlay = record;
-    endFirstFrame();
-    return record;
-  }
-  function replay() {
-    if (liveOverlay !== null) {
-      liveOverlay.dispose();
-      liveOverlay = null;
-    }
-    return mountOverlay(true);
-  }
-  const SETTINGS_CSS = `
-			.dshbv-set{display:flex;flex-direction:column;gap:10px;max-width:760px;padding:2px 0 8px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.6}
-			.dshbv-set-head{display:flex;flex-direction:column;gap:4px}
-			.dshbv-set-title{font-size:16px;font-weight:600;line-height:1.4}
-			.dshbv-set-summary{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.6}
-			.dshbv-set-card{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--dsw-alias-border-l3);border-radius:10px;background:color-mix(in srgb,currentColor 3%,transparent)}
-			.dshbv-set-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
-			.dshbv-set-row-stack{flex-direction:column;align-items:stretch;gap:8px}
-			.dshbv-set-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:2px}
-			.dshbv-set-label{color:var(--dsw-alias-label-primary);font-size:13px;font-weight:500}
-			.dshbv-set-hint{color:var(--dsw-alias-label-caption,#8a8a8a);font-size:12px;line-height:1.6;margin-top:2px}
-			.dshbv-set-off{margin-top:6px;color:var(--dsw-alias-label-tertiary,#9a9a9a);font-size:12px;line-height:1.6}
-			.dshbv-set-replay{margin-top:6px}
-			.dshbv-set-ctrl{display:flex;align-items:center;gap:8px;flex:none;flex-wrap:wrap}
-			.dshbv-set-ctrl-inner{flex:none;gap:8px;flex-wrap:nowrap;margin-left:2px}
-			.dshbv-set-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:9px;background:color-mix(in srgb,currentColor 7%,transparent);flex-wrap:wrap}
-			.dshbv-set-seg button{appearance:none;display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;line-height:1.5;padding:5px 11px;border-radius:7px;cursor:pointer;transition:background 140ms ease,color 140ms ease}
-			.dshbv-set-seg button:hover{background:var(--dsw-alias-interactive-bg-hover)}
-			.dshbv-set-seg button.on{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 20%,transparent);color:var(--dsw-alias-label-primary);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 45%,transparent)}
-			.dshbv-set-seg button.on::before{content:'\u2713';font-size:11px;font-weight:700;opacity:.9}
-			.dshbv-set-asset button{min-width:72px;max-width:180px;justify-content:center}
-			.dshbv-set-asset{max-width:100%}
-			/* \u7D20\u6750\u6309\u94AE\u91CC\u7684\u6587\u5B57\u7528 CSS \u622A\u65AD\uFF1A\u540D\u5B57\u518D\u957F\u4E5F\u4E0D\u4F1A\u628A\u53F3\u8FB9\u7684\u6309\u94AE\u6324\u51FA\u5BB9\u5668
-			   \uFF08\u7528\u6237 2026-10-09 \u7684\u622A\u56FE\u5C31\u662F\u300C\u64AD\u653E\u4E00\u904D\u300D\u88AB\u6324\u51FA\u9762\u677F\uFF09\u3002 */
-			.dshbv-set-seg-label{display:inline-block;max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
-			.dshbv-set-asset button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-			.dshbv-set-chipwrap{display:inline-flex;align-items:center;gap:2px}
-			.dshbv-set-x{appearance:none;border:0;background:transparent;color:var(--dsw-alias-label-caption,#8a8a8a);cursor:pointer;font-size:13px;line-height:1;width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:background 140ms ease,color 140ms ease}
-			.dshbv-set-x:hover{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#e5484d) 16%,transparent);color:var(--dsw-alias-state-error-primary,#e5484d)}
-			.dshbv-set-feedback:empty{display:none}
-			.dshbv-set-convert{margin-top:8px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 40%,transparent);border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 10%,transparent);display:flex;flex-direction:column;gap:6px}
-			.dshbv-set-convert-title{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
-			.dshbv-set-btn{appearance:none;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;line-height:1.5;padding:5px 14px;border-radius:8px;cursor:pointer;transition:background 140ms ease,border-color 140ms ease}
-			.dshbv-set-btn:hover{background:var(--dsw-alias-interactive-bg-hover);border-color:var(--dsw-alias-border-l1)}
-			.dshbv-set-importbtn{display:inline-flex;align-items:center}
-			.dshbv-set-file{display:none}
-			.dshbv-set-imported{display:flex;flex-direction:column;gap:6px;margin-top:2px}
-			.dshbv-set-user{display:flex;flex-direction:column;gap:4px}
-			.dshbv-set-user-item{display:flex;align-items:center;gap:8px}
-			.dshbv-set-user-item>button:first-child{appearance:none;flex:1;min-width:0;display:flex;align-items:baseline;justify-content:space-between;gap:10px;background:transparent;border:1px solid var(--dsw-alias-border-l3);border-radius:8px;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;font-size:12px;line-height:1.5;padding:6px 10px;text-align:left;transition:background 140ms ease,border-color 140ms ease,color 140ms ease}
-			.dshbv-set-user-item>button:first-child:hover{background:var(--dsw-alias-interactive-bg-hover)}
-			.dshbv-set-user-item>button.on{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 55%,transparent);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 14%,transparent);color:var(--dsw-alias-label-primary)}
-			.dshbv-set-user-item>button.on .dshbv-set-user-name::before{content:'\u2713 ';font-weight:700}
-			.dshbv-set-user-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-			.dshbv-set-user-size{flex:none;color:var(--dsw-alias-label-caption,#8a8a8a);font-variant-numeric:tabular-nums}
-			.dshbv-set-input{flex:1;min-width:0;appearance:none;background:transparent;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:1.5;padding:6px 10px}
-			.dshbv-set-input:focus{outline:none;border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 55%,transparent)}
-			.dshbv-set-del{appearance:none;flex:none;border:1px solid var(--dsw-alias-border-l3);background:transparent;color:var(--dsw-alias-label-caption,#8a8a8a);cursor:pointer;font:inherit;font-size:12px;line-height:1.5;padding:5px 10px;border-radius:8px;transition:color 140ms ease,border-color 140ms ease}
-			.dshbv-set-del:hover{color:var(--dsw-alias-state-error-primary,#e5484d);border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary,#e5484d) 45%,transparent)}
-			.dshbv-set-progress{margin-top:6px;height:4px;border-radius:2px;background:color-mix(in srgb,currentColor 10%,transparent);overflow:hidden}
-			.dshbv-set-bar{height:100%;border-radius:2px;background:var(--dsw-alias-brand-primary,#4d6bfe);transition:width 160ms linear}
-			.dshbv-set-ok{margin-top:6px;color:var(--dsw-alias-state-success-primary,#22c55e);font-size:12px;line-height:1.6}
-			.dshbv-set-err{margin-top:6px;color:var(--dsw-alias-state-error-primary,#e5484d);font-size:12px;line-height:1.6}
-			.dshbv-set-foot{color:var(--dsw-alias-label-caption,#8a8a8a);font-size:12px;line-height:1.7}
-			.dshbv-set-diag{margin-top:6px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l3,rgba(127,127,127,.2));display:flex;flex-direction:column;gap:2px}
-			.dshbv-set-warn{color:var(--dsw-alias-state-warn-primary,#f59e0b)}
-			.dshbv-modal{position:fixed;inset:0;z-index:2147483200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:24px}
-			.dshbv-modal-card{width:100%;max-width:420px;display:flex;flex-direction:column;gap:10px;padding:18px 20px;border-radius:14px;background:var(--dsw-alias-bg-layer-2,#1c1c1e);border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));box-shadow:0 12px 32px rgba(0,0,0,.35);color:var(--dsw-alias-label-primary,#eee)}
-			.dshbv-modal-title{font-size:14px;font-weight:600}
-			.dshbv-modal-hint{color:var(--dsw-alias-label-caption,#8a8a8a);font-size:12px;line-height:1.6}
-			.dshbv-modal-input{width:100%;box-sizing:border-box;font-size:13px;padding:8px 10px}
-			.dshbv-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
-			.dshbv-btn-primary{border-color:transparent;background:var(--dsw-alias-brand-primary,#4d6bfe);color:#fff}
-			.dshbv-btn-primary:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 82%,#000)}
-			.dshbv-set-foot code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px}
-			.dshbv-set-foot b{font-weight:600;color:var(--dsw-alias-label-secondary)}
-			`;
-  function ensureSettingsStyle() {
-    if (settingsStyleReady) return;
-    settingsStyleReady = true;
-    if (document.getElementById(SETTINGS_STYLE_ID) !== null) return;
-    const style = document.createElement("style");
-    style.id = SETTINGS_STYLE_ID;
-    style.textContent = SETTINGS_CSS;
-    document.head.appendChild(style);
-  }
-  function segLabel(text) {
-    return React.createElement("span", { className: "dshbv-set-seg-label" }, text);
-  }
-  function rowText(title, hint) {
-    return React.createElement(
-      "div",
-      { className: "dshbv-set-text" },
-      React.createElement("div", { className: "dshbv-set-label" }, title),
-      hint === void 0 || hint === null ? null : React.createElement("div", { className: "dshbv-set-hint" }, hint)
-    );
-  }
-  function BootVideoSection() {
-    const [source, setSource] = React.useState(readSource);
-    const [asset, setAsset] = React.useState(readAsset);
-    const [imported, setImported] = React.useState([]);
-    const [job, setJob] = React.useState(null);
-    const [pending, setPending] = React.useState(null);
-    const [renaming, setRenaming] = React.useState(null);
-    const [draft, setDraft] = React.useState("");
-    const [c550, setC550] = React.useState(readC550Mode);
-    const fileInput = React.useRef(null);
-    const refreshImported = () => {
-      let alive = true;
-      fetchImported().then((items) => {
-        if (alive) setImported(items);
-      });
-      return () => {
-        alive = false;
-      };
-    };
-    React.useEffect(() => {
-      ensureSettingsStyle();
-      if (!IMPORT_ENABLED) return void 0;
-      const stop = refreshImported();
-      const onImported = () => {
-        refreshImported();
-      };
-      const onProgress = (event) => {
-        const detail = event !== void 0 && event !== null ? event.detail : null;
-        if (detail !== null && detail !== void 0) setJob({ phase: detail.phase, loaded: detail.loaded, total: detail.total, ratio: detail.ratio });
-      };
-      window.addEventListener(IMPORTED_EVENT, onImported);
-      window.addEventListener(PROGRESS_EVENT, onProgress);
-      return () => {
-        stop();
-        window.removeEventListener(IMPORTED_EVENT, onImported);
-        window.removeEventListener(PROGRESS_EVENT, onProgress);
-      };
-    }, []);
-    const chooseSource = (value) => {
-      setSource(value);
-      applySource(value);
-      if (value === "video") {
-        if (readC550Mode() !== "off") writeC550Off();
-        setC550(readC550Mode());
-        replay();
-        return;
-      }
-      if (liveOverlay !== null) liveOverlay.dispose();
-    };
-    const chooseAsset = (id) => {
-      setAsset(id);
-      writeAsset(id);
-      if (readSource() === "video") replay();
-    };
-    const startImport = async (file) => {
-      if (file === null || file === void 0) return;
-      setPending(null);
-      setJob({ phase: "reading", loaded: 0, total: file.size, ratio: 0 });
-      try {
-        const saved = await importFile(file);
-        await acceptImported(saved);
-      } catch (error) {
-        const info = error !== null && error !== void 0 ? error.convertible : void 0;
-        if (info !== null && info !== void 0) {
-          setPending({ id: info.id, label: info.label });
-          setJob({ phase: "refused", message: info.reason });
-        } else {
-          setJob({
-            phase: "error",
-            message: error !== null && error !== void 0 && error.message !== void 0 ? String(error.message) : String(error)
-          });
-        }
-      }
-    };
-    const acceptImported = async (saved) => {
-      emitImported();
-      setJob({ phase: "done", loaded: saved.bytes, total: saved.bytes, ratio: 1, label: saved.label });
-      chooseAsset(saved.id);
-      setRenaming(saved.id);
-      setDraft(shortLabel(saved.label, MAX_LABEL_CHARS));
-    };
-    const acceptConvert = async () => {
-      if (pending === null) return;
-      const target = pending;
-      setPending(null);
-      setJob({ phase: "converting", loaded: 0, total: 0, ratio: 0 });
-      const stop = watchConvertProgress((progress2) => {
-        if (progress2 === null) return;
-        setJob({
-          phase: progress2.phase === "fetching" ? "fetching" : "converting",
-          loaded: progress2.loaded ?? 0,
-          total: progress2.total ?? 0,
-          ratio: progress2.ratio ?? (progress2.total > 0 ? Math.min(1, (progress2.loaded ?? 0) / progress2.total) : 0)
-        });
-      });
-      try {
-        const saved = await convertImported(target.id, target.label, (text) => {
-          setJob({ phase: "converting", loaded: 0, total: 0, ratio: 0, note: text });
-        });
-        stop();
-        await acceptImported(saved);
-      } catch (error) {
-        stop();
-        await dropPending(target.id);
-        setJob({
-          phase: "error",
-          message: error !== null && error !== void 0 && error.message !== void 0 ? String(error.message) : String(error)
-        });
-      }
-    };
-    const declineConvert = async () => {
-      if (pending === null) return;
-      const target = pending;
-      setPending(null);
-      setJob({ phase: "deleted" });
-      await dropPending(target.id);
-    };
-    const onFileChosen = (event) => {
-      const input = event !== null && event !== void 0 ? event.target : null;
-      const file = input !== null && input !== void 0 && input.files !== null && input.files !== void 0 ? input.files[0] : null;
-      if (input !== null && input !== void 0) input.value = "";
-      if (file !== null && file !== void 0) startImport(file);
-    };
-    const openFileDialog = () => {
-      if (fileInput.current !== null && fileInput.current !== void 0) fileInput.current.click();
-    };
-    const removeImported = async (id) => {
-      try {
-        const rest = await deleteImported(id);
-        setImported(rest);
-        if (readAsset() === id) chooseAsset(DEFAULT_ASSET);
-        if (renaming === id) setRenaming(null);
-        setJob({ phase: "deleted" });
-      } catch (error) {
-        setJob({
-          phase: "error",
-          message: error !== null && error !== void 0 && error.message !== void 0 ? String(error.message) : String(error)
-        });
-      }
-    };
-    const startRename = (item) => {
-      setRenaming(item.id);
-      setDraft(shortLabel(item.label, MAX_LABEL_CHARS));
-    };
-    const cancelRename = () => {
-      setRenaming(null);
-    };
-    const commitRename = async () => {
-      if (renaming === null) return;
-      try {
-        const rest = await renameImported(renaming, draft.trim().slice(0, MAX_LABEL_CHARS));
-        setImported(rest);
-        setRenaming(null);
-        setJob({ phase: "renamed" });
-      } catch (error) {
-        setJob({
-          phase: "error",
-          message: error !== null && error !== void 0 && error.message !== void 0 ? String(error.message) : String(error)
-        });
-        setRenaming(null);
-      }
-    };
-    const version = typeof window[VERSION_GLOBAL] === "string" ? window[VERSION_GLOBAL] : null;
-    const playing = source === "video";
-    const sourceOptions = [
-      { value: "video", label: "\u6211\u7684\u89C6\u9891" },
-      { value: "off", label: "\u4E0D\u64AD\u653E" }
-    ];
-    const toggleRow = React.createElement(
-      "div",
-      { className: "dshbv-set-row", key: "toggle" },
-      rowText(
-        "\u542F\u52A8\u65F6\u64AD\u653E",
-        playing ? "\u542F\u52A8\u5BA2\u6237\u7AEF\u65F6\u5168\u5C4F\u64AD\u653E\uFF0C\u64AD\u5B8C\u6DE1\u51FA\u8FDB\u754C\u9762\uFF1B\u70B9\u753B\u9762\u6216\u6309 Esc \u8DF3\u8FC7\u3002" : "\u542F\u52A8\u65F6\u4E0D\u64AD\u653E\u52A8\u753B\uFF0C\u76F4\u63A5\u8FDB\u754C\u9762\u3002"
-      ),
-      React.createElement(
-        "div",
-        { className: "dshbv-set-ctrl" },
-        React.createElement(
-          "div",
-          { className: "dshbv-set-seg" },
-          sourceOptions.map(
-            (option) => React.createElement(
-              "button",
-              {
-                key: option.value,
-                type: "button",
-                className: source === option.value ? "on" : "",
-                "aria-pressed": source === option.value ? "true" : "false",
-                onClick: () => chooseSource(option.value)
-              },
-              segLabel(option.label)
-            )
-          )
-        )
-      )
-    );
-    const offNote = playing ? null : React.createElement(
-      "div",
-      { className: "dshbv-set-off", key: "offnote" },
-      React.createElement("code", null, `localStorage['${SOURCE_KEY}'] = 'off'`),
-      "\u3000\u2014\u2014 \u5927\u7248\u672C\u66F4\u65B0\u3001\u754C\u9762\u51FA\u95EE\u9898\u65F6\uFF0C\u5728\u6D4F\u89C8\u5668\u63A7\u5236\u53F0\u5220\u6389\u8FD9\u4E2A\u952E\u5373\u53EF\u6062\u590D\u64AD\u653E\u3002"
-    );
-    const importButton = React.createElement(
-      "label",
-      { className: "dshbv-set-btn dshbv-set-importbtn", key: "importbtn", title: "\u53EA\u6536 mp4\uFF08H.264\uFF09\uFF0C\u4E0A\u9650 512 MB" },
-      "\u2B06 \u5BFC\u5165\u89C6\u9891",
-      React.createElement("input", {
-        type: "file",
-        accept: ".mp4,video/mp4",
-        className: "dshbv-set-file",
-        ref: fileInput,
-        onChange: onFileChosen
-      })
-    );
-    const busy = job !== null && job !== void 0 && (job.phase === "reading" || job.phase === "copying" || job.phase === "uploading" || job.phase === "fetching" || job.phase === "converting");
-    const removeChip = (item) => React.createElement(
-      "button",
-      {
-        key: `del-${item.id}`,
-        type: "button",
-        className: "dshbv-set-x",
-        title: "\u4ECE\u63D2\u4EF6\u91CC\u5220\u6389\u8FD9\u6BB5\u89C6\u9891\uFF08\u4F60\u7684\u539F\u7247\u4E0D\u52A8\uFF09",
-        onClick: () => removeImported(item.id)
-      },
-      "\xD7"
-    );
-    const chip = (item) => React.createElement(
-      "div",
-      { key: item.id, className: "dshbv-set-chipwrap" },
-      React.createElement(
-        "button",
-        {
-          type: "button",
-          className: asset === item.id ? "on" : "",
-          "aria-pressed": asset === item.id ? "true" : "false",
-          title: item.label,
-          onClick: () => chooseAsset(item.id)
-        },
-        segLabel(shortLabel(item.label, 8))
-      ),
-      removeChip(item)
-    );
-    const builtinChip = (item) => React.createElement(
-      "button",
-      {
-        key: item.id,
-        type: "button",
-        className: asset === item.id ? "on" : "",
-        "aria-pressed": asset === item.id ? "true" : "false",
-        onClick: () => chooseAsset(item.id)
-      },
-      segLabel(item.label)
-    );
-    const assetRow = React.createElement(
-      "div",
-      { className: "dshbv-set-row dshbv-set-row-stack", key: "asset" },
-      rowText(
-        "\u7247\u5934\u7D20\u6750",
-        IMPORT_ENABLED ? imported.length === 0 ? `\u63D2\u4EF6\u81EA\u5E26${builtinCountText}\uFF1B\u70B9\u300C\u2B06 \u5BFC\u5165\u89C6\u9891\u300D\u53EF\u4EE5\u653E\u4E00\u6BB5\u81EA\u5DF1\u7684 mp4\uFF08\u53EA\u6536 H.264\uFF0CHEVC \u4F1A\u81EA\u52A8\u8F6C\uFF09\uFF0C\u5BFC\u5165\u540E\u5C31\u5728\u8FD9\u6761\u91CC\u3002` : `\u81EA\u5E26${builtinCountText} + \u4F60\u81EA\u5DF1\u5BFC\u5165\u7684 ${imported.length} \u6BB5\uFF1B\u70B9\u4E00\u4E0B\u5C31\u6362\u6210\u90A3\u6BB5\uFF0C\u5E76\u9A6C\u4E0A\u91CD\u64AD\u4E00\u904D\u3002` : `\u63D2\u4EF6\u81EA\u5E26\u7684${builtinCountText}\uFF1B\u70B9\u4E00\u4E0B\u5C31\u6362\u6210\u90A3\u6BB5\uFF0C\u5E76\u9A6C\u4E0A\u91CD\u64AD\u4E00\u904D\u3002\u753B\u9762\u6309\u5B8C\u6574\u6BD4\u4F8B\u5C45\u4E2D\u663E\u793A\uFF0C\u4E0D\u88C1\u5207\u3002`
-      ),
-      React.createElement(
-        "div",
-        { className: "dshbv-set-seg dshbv-set-asset" },
-        IMPORT_ENABLED ? [...ASSETS.filter((asset2) => !brokenAssets.has(asset2.id)).map(builtinChip), ...imported.map(chip)] : ASSETS.filter((asset2) => !brokenAssets.has(asset2.id)).map(builtinChip)
-      ),
-      React.createElement(
-        "div",
-        { className: "dshbv-set-actions" },
-        IMPORT_ENABLED ? importButton : null,
-        React.createElement(
-          "button",
-          { type: "button", className: "dshbv-set-btn", onClick: () => replay(), title: "\u4E0D\u91CD\u542F\u5C31\u770B\u770B\u6548\u679C" },
-          "\u25B6 \u64AD\u653E\u4E00\u904D"
-        )
-      )
-    );
-    const renameModal = renaming === null ? null : React.createElement(
-      "div",
-      {
-        className: "dshbv-modal",
-        onClick: (event) => {
-          if (event !== null && event !== void 0 && typeof event.stopPropagation === "function") event.stopPropagation();
-        }
-      },
-      React.createElement(
-        "div",
-        { className: "dshbv-modal-card" },
-        React.createElement("div", { className: "dshbv-modal-title" }, "\u7ED9\u5B83\u8D77\u4E2A\u540D\u5B57"),
-        React.createElement(
-          "div",
-          { className: "dshbv-modal-hint" },
-          "\u4EE5\u540E\u5728\u8BBE\u7F6E\u9875\u91CC\u5C31\u8BA4\u8FD9\u4E2A\u540D\u5B57\uFF08\u78C1\u76D8\u4E0A\u7684\u6587\u4EF6\u540D\u4E0D\u52A8\uFF0C\u539F\u7247\u4E5F\u4E0D\u52A8\uFF09\u3002\u7559\u7A7A\u5C31\u5148\u7528\u539F\u59CB\u6587\u4EF6\u540D\u3002"
-        ),
-        React.createElement("input", {
-          type: "text",
-          className: "dshbv-set-input dshbv-modal-input",
-          value: draft,
-          maxLength: MAX_LABEL_CHARS,
-          placeholder: "\u6BD4\u5982\uFF1A\u6708\u8BFB\u4E16\u754C\u5F00\u573A",
-          autoFocus: true,
-          onChange: (event) => setDraft(event.target.value),
-          onKeyDown: (event) => {
-            if (event.key === "Enter") commitRename();
-            if (event.key === "Escape") cancelRename();
-          }
-        }),
-        React.createElement(
-          "div",
-          { className: "dshbv-modal-actions" },
-          React.createElement(
-            "button",
-            { type: "button", className: "dshbv-set-btn", onClick: () => cancelRename() },
-            "\u5148\u7528\u539F\u540D"
-          ),
-          React.createElement(
-            "button",
-            { type: "button", className: "dshbv-set-btn dshbv-btn-primary", onClick: () => commitRename() },
-            "\u5C31\u8FD9\u4E48\u5B9A"
-          )
-        )
-      )
-    );
-    const progress = busy ? React.createElement(
-      "div",
-      { className: "dshbv-set-progress", key: "progress" },
-      React.createElement("div", {
-        className: "dshbv-set-bar",
-        style: { width: `${Math.round((job.ratio ?? 0) * 100)}%` }
-      })
-    ) : null;
-    const message = job !== null && job !== void 0 && job.phase === "done" ? React.createElement(
-      "div",
-      { className: "dshbv-set-ok", key: "done" },
-      `\u5BFC\u5165\u5B8C\u6210\uFF1A${job.label ?? "\u89C6\u9891"}\uFF08${formatBytes(job.total)}\uFF09\uFF0C\u5DF2\u7ECF\u9009\u4E0A\u5E76\u64AD\u4E86\u4E00\u904D\u3002`
-    ) : job !== null && job !== void 0 && job.phase === "renamed" ? React.createElement("div", { className: "dshbv-set-ok", key: "renamed" }, "\u540D\u5B57\u6539\u597D\u4E86\u3002") : job !== null && job !== void 0 && job.phase === "deleted" ? React.createElement("div", { className: "dshbv-set-hint", key: "deleted" }, "\u5DF2\u7ECF\u5220\u6389\u63D2\u4EF6\u91CC\u90A3\u4E00\u4EFD\u3002") : job !== null && job !== void 0 && job.phase === "refused" ? React.createElement(
-      "div",
-      { className: "dshbv-set-err", key: "refused" },
-      `\u8FD9\u6BB5\u89C6\u9891\u6682\u65F6\u4E0D\u80FD\u5F53\u7247\u5934\uFF1A${job.message ?? ""}`
-    ) : job !== null && job !== void 0 && job.phase === "error" ? React.createElement("div", { className: "dshbv-set-err", key: "err" }, `\u51FA\u9519\u4E86\uFF1A${job.message}`) : job !== null && job !== void 0 && (job.phase === "fetching" || job.phase === "converting") ? React.createElement(
-      "div",
-      { className: "dshbv-set-hint", key: "conv" },
-      job.note ?? (job.phase === "fetching" ? `\u6B63\u5728\u4E0B\u8F7D ffmpeg ${formatBytes(job.loaded)} / ${formatBytes(job.total)}` : job.total > 0 ? `\u6B63\u5728\u8F6C\u7801 ${Math.round((job.ratio ?? 0) * 100)}%\uFF08${Math.round(job.loaded)}s / ${Math.round(job.total)}s\uFF09` : "\u6B63\u5728\u8F6C\u7801\u2026")
-    ) : job !== null && job !== void 0 && job.phase === "uploading" ? React.createElement(
-      "div",
-      { className: "dshbv-set-hint", key: "up" },
-      `\u4E0A\u4F20\u4E2D ${formatBytes(job.loaded)} / ${formatBytes(job.total)}`
-    ) : busy ? React.createElement("div", { className: "dshbv-set-hint", key: "read" }, "\u6B63\u5728\u8BFB\u53D6\u6587\u4EF6\u2026") : null;
-    const importedList = imported.length === 0 ? React.createElement(
-      "div",
-      { className: "dshbv-set-hint", key: "none" },
-      `\u8FD8\u6CA1\u6709\u5BFC\u5165\u8FC7\u89C6\u9891\u2014\u2014\u5185\u7F6E\u7684 ${builtinLabels} \u5C31\u662F\u73B0\u6210\u7684${ASSETS.length === 1 ? "\u90A3\u4E00\u6BB5" : "\u4E24\u6BB5"}\uFF1B\u5BFC\u5165\u7684\u7247\u5B50\u4F1A\u81EA\u52A8\u51FA\u73B0\u5728\u4E0A\u9762\u7684\u7D20\u6750\u5E26\u91CC\u3002`
-    ) : React.createElement(
-      "div",
-      { className: "dshbv-set-user", key: "list" },
-      imported.map((item) => {
-        return React.createElement(
-          "div",
-          { className: "dshbv-set-user-item", key: item.id },
-          React.createElement(
-            "div",
-            { className: "dshbv-set-user-name dshbv-set-user-static" },
-            `${shortLabel(item.label, 34)}\u3000\xB7\u3000${formatBytes(item.bytes)}`
-          ),
-          React.createElement(
-            "button",
-            {
-              type: "button",
-              className: "dshbv-set-del",
-              title: "\u7ED9\u5B83\u8D77\u4E2A\u81EA\u5DF1\u7684\u540D\u5B57\uFF08\u53EA\u6539\u663E\u793A\u540D\uFF0C\u78C1\u76D8\u6587\u4EF6\u540D\u4E0D\u52A8\uFF09",
-              onClick: () => startRename(item)
-            },
-            "\u6539\u540D"
-          ),
-          React.createElement(
-            "button",
-            {
-              type: "button",
-              className: "dshbv-set-del",
-              title: "\u4ECE\u63D2\u4EF6\u91CC\u5220\u6389\u8FD9\u6BB5\u89C6\u9891\uFF08\u4F60\u7684\u539F\u7247\u4E0D\u52A8\uFF09",
-              onClick: () => removeImported(item.id)
-            },
-            "\u5220\u9664"
-          )
-        );
-      })
-    );
-    const importFeedback = React.createElement(
-      "div",
-      { className: "dshbv-set-feedback", key: "feedback" },
-      /** 编码不支持时的岔路：问一句要不要自动转码（宿主用 ffmpeg 转）。 */
-      pending === null ? null : React.createElement(
-        "div",
-        { className: "dshbv-set-convert" },
-        React.createElement(
-          "div",
-          { className: "dshbv-set-convert-title" },
-          `\u8FD9\u6BB5\u89C6\u9891\u6D4F\u89C8\u5668\u89E3\u4E0D\u4E86\u5B83\u7684\u7F16\u7801\uFF08${shortLabel(pending.label, 24)}\uFF09`
-        ),
-        React.createElement(
-          "div",
-          { className: "dshbv-set-hint" },
-          "\u53EF\u4EE5\u8BA9\u63D2\u4EF6\u81EA\u52A8\u8F6C\u6210\u80FD\u64AD\u7684\u683C\u5F0F\uFF08H.264 mp4\uFF09\u3002\u7B2C\u4E00\u6B21\u7528\u9700\u8981\u4E0B\u8F7D\u4E00\u4E2A ffmpeg \u5DE5\u5177\uFF08\u7EA6 28MB\uFF0C\u8D70\u56FD\u5185\u955C\u50CF\uFF0C\u4E0D\u7FFB\u5899\uFF09\uFF0C\u4E4B\u540E\u5C31\u4E0D\u7528\u518D\u4E0B\u4E86\u3002"
-        ),
-        React.createElement(
-          "div",
-          { className: "dshbv-modal-actions" },
-          React.createElement(
-            "button",
-            { type: "button", className: "dshbv-set-del", onClick: () => declineConvert() },
-            "\u4E0D\u7528\u4E86"
-          ),
-          React.createElement(
-            "button",
-            { type: "button", className: "dshbv-set-btn dshbv-btn-primary", onClick: () => acceptConvert() },
-            "\u81EA\u52A8\u8F6C\u6362"
-          )
-        )
-      ),
-      progress,
-      message
-    );
-    const importsCard = React.createElement(
-      "div",
-      { className: "dshbv-set-card" },
-      importFeedback,
-      React.createElement(
-        "div",
-        { className: "dshbv-set-imported" },
-        React.createElement(
-          "div",
-          { className: "dshbv-set-label" },
-          imported.length === 0 ? "\u6211\u5BFC\u5165\u7684\u89C6\u9891" : `\u6211\u5BFC\u5165\u7684\u89C6\u9891\uFF08${imported.length}\uFF09`
-        ),
-        importedList,
-        React.createElement(
-          "div",
-          { className: "dshbv-set-hint" },
-          "\u5B58\u5728\u63D2\u4EF6\u7684 ",
-          React.createElement("code", null, "dsh-boot-video/assets/user/"),
-          " \u91CC\uFF1B\u53EA\u6536 mp4\uFF08H.264\uFF09\u3001\u4E0A\u9650 512 MB\uFF1B\u300C\u5220\u9664\u300D\u53EA\u5220\u63D2\u4EF6\u91CC\u8FD9\u4E00\u4EFD\uFF0C\u4F60\u81EA\u5DF1\u7684\u539F\u7247\u4E0D\u53D7\u5F71\u54CD\u3002"
-        )
-      )
-    );
-    const foot = React.createElement(
-      "div",
-      { className: "dshbv-set-foot", key: "foot" },
-      playing ? "\u5F00\u5173\u4E3A\u300C\u6211\u7684\u89C6\u9891\u300D\u65F6\uFF0C\u542F\u52A8\u65F6\u4F1A\u5148\u94FA\u4E00\u5C42\u7EAF\u9ED1\u9996\u5E27\u62A2\u5728 DSH \u5F00\u673A\u5361\u7247\u4E4B\u524D\uFF0C\u89C6\u9891\u5C31\u7EEA\u540E\u518D\u4EA4\u63A5\u3002" : "\u5F53\u524D\u4E0D\u64AD\u653E\uFF1ADSH \u542F\u52A8\u65F6\u7531\u5B83\u81EA\u5DF1\u7684\u754C\u9762\u76F4\u63A5\u4E0A\u5C4F\u3002",
-      React.createElement(
-        "div",
-        null,
-        "\u58F0\u97F3\uFF1A\u684C\u9762\u7248\u76F4\u63A5\u5E26\u58F0\u64AD\u653E\uFF1B\u7F51\u9875\u7248\u88AB\u6D4F\u89C8\u5668\u62E6\u4E0B\u672A\u9759\u97F3\u81EA\u52A8\u64AD\u653E\u65F6\u81EA\u52A8\u964D\u7EA7\u9759\u97F3\uFF0C\u5E76\u4EAE\u51FA\u300C\u6253\u5F00\u58F0\u97F3\u300D\u6309\u94AE\u3002"
-      ),
-      version === null ? React.createElement("div", null, "\u63D2\u4EF6\u7248\u672C\uFF1A\u8BFB\u4E0D\u5230\uFF08\u5BBF\u4E3B\u90A3\u4E00\u534A\u53EF\u80FD\u6CA1\u8D77\u6765\uFF09\u3002") : React.createElement("div", null, `\u63D2\u4EF6\u7248\u672C ${version}\uFF08\u5BBF\u4E3B\u90A3\u4E00\u534A\uFF09\u3002`),
-      /** 体检行：让用户一眼看清"现在跑的是哪一版、上次开机到底怎么了"。 */
-      React.createElement(
-        "div",
-        { className: "dshbv-set-diag" },
-        describeLastBoot(readLastBoot()) === null ? React.createElement("div", null, "\u4E0A\u6B21\u5F00\u673A\uFF1A\u8FD8\u6CA1\u6709\u8BB0\u5F55\uFF08\u4E0B\u4E00\u6B21\u542F\u52A8\u4F1A\u5199\u4E0A\uFF09\u3002") : React.createElement("div", null, describeLastBoot(readLastBoot())),
-        React.createElement(
-          "div",
-          null,
-          `\u5BA2\u6237\u7AEF\u534A\u8FB9\u52A0\u8F7D\u4E8E ${formatClock(CLIENT_LOADED_AT)}\uFF08\u5237\u65B0\u9875\u9762\u6216\u91CD\u5F00 DSH \u90FD\u4F1A\u66F4\u65B0\uFF1B\u91CD\u5F00\u4E86\u8FD8\u662F\u65E7\u6837\u5B50\uFF0C\u5C31\u8BF4\u660E\u9875\u9762\u6CA1\u771F\u6B63\u91CD\u65B0\u52A0\u8F7D\uFF09\u3002`
-        ),
-        c550 === null || c550 === "off" ? null : React.createElement(
-          "div",
-          { className: "dshbv-set-warn" },
-          `\u68C0\u6D4B\u5230 550C \u5F00\u673A\u52A8\u753B\u4E5F\u5F00\u7740\uFF08\u5B83\u7684\u6863\u4F4D\u662F\u300C${c550 === "full" ? "\u5B8C\u6574" : "\u7B80\u6613"}\u300D\uFF09\u3002`,
-          "\u4E24\u4E2A\u7247\u5934\u90FD\u662F\u5168\u5C4F\u906E\u7F69\u3001\u540C\u65F6\u5F00\u4F1A\u53E0\u7740\u64AD\uFF08\u672C\u63D2\u4EF6\u5728\u4E0A\u5C42\uFF09\uFF1B\u70B9\u4E00\u6B21\u4E0A\u9762\u7684\u300C\u6211\u7684\u89C6\u9891\u300D\u4F1A\u81EA\u52A8\u628A\u5B83\u5173\u6389\u3002"
-        )
-      )
-    );
-    return React.createElement(
-      "div",
-      { className: "dshbv-set" },
-      React.createElement(
-        "div",
-        { className: "dshbv-set-head" },
-        React.createElement("div", { className: "dshbv-set-title" }, "\u5F00\u673A\u52A8\u753B"),
-        React.createElement(
-          "p",
-          { className: "dshbv-set-summary" },
-          "\u7ED9 DSH \u6362\u4E00\u6BB5\u89C6\u9891\u5F00\u673A\u7247\u5934\uFF1A\u4F60\u60F3\u653E\u7684\u90A3\u6BB5 mp4\u3001\u4EC0\u4E48\u65F6\u5019\u653E\u3001\u653E\u54EA\u4E00\u6BB5\uFF0C\u90FD\u5728\u8FD9\u4E00\u9875\u3002"
-        )
-      ),
-      React.createElement(
-        "div",
-        { className: "dshbv-set-card" },
-        toggleRow,
-        offNote,
-        assetRow
-      ),
-      IMPORT_ENABLED ? importsCard : null,
-      foot,
-      renameModal
-    );
-  }
-  function apply2(ctx) {
-    ctx.slots.inject(
-      "settings.section",
-      () => ctx.slots.register(
-        { name: "settings.section", id: "boot-video", order: 25, label: "\u5F00\u673A\u52A8\u753B" },
-        BootVideoSection
-      )
-    );
-    ctx.effect(
-      () => () => {
-        if (liveOverlay !== null) liveOverlay.dispose();
-      },
-      "dsh-boot-video: splash teardown"
-    );
-  }
-  releaseLegacyC550();
-  const bootSplash = mountOverlay(false, readStartDelay());
-  exports.name = "boot-video";
-  exports.inject = ["slots"];
-  exports.apply = apply2;
-  exports.__internals = {
-    SOURCE_KEY,
-    ASSET_KEY,
-    C550_LEGACY_KEY,
-    UPLOAD_PATH,
-    LIST_PATH,
-    DELETE_PATH,
-    RENAME_PATH,
-    FROM_PATH,
-    readSource,
-    applySource,
-    readAsset,
-    writeAsset,
-    releaseLegacyC550,
-    replay,
-    readLiveOverlay: () => liveOverlay,
-    fetchImported,
-    importFile,
-    deleteImported,
-    renameImported,
-    formatBytes,
-    shortLabel,
-    recordLastBoot,
-    readLastBoot,
-    describeLastBoot
-  };
-  return module2.exports;
-}
-
 // plugins/gaea-desktop/client/index.tsx
-var import_jsx_runtime3 = require("react/jsx-runtime");
-var bootVideoExports = (() => {
-  try {
-    return bootVideoFactory(require);
-  } catch (e) {
-    console.error("[gaea-desktop] \u5F00\u673A\u52A8\u753B\u5DE5\u5382\u6C42\u503C\u5931\u8D25\u2014\u2014\u672C\u4F1A\u8BDD\u4E0D\u542F\u7528\u7247\u5934\u4E0E\u8BBE\u7F6E\u9875\uFF1A", e);
-    return null;
-  }
-})();
-var inject = [.../* @__PURE__ */ new Set(["slots", "sidebarRight", "sidebarRightTabs", ...bootVideoExports?.inject ?? []])];
+var import_jsx_runtime2 = require("react/jsx-runtime");
+var inject = ["slots", "sidebarRight", "sidebarRightTabs"];
 var PANEL_ID = "gaea-home";
 function GaeaMark(props) {
   const size = props.size ?? 22;
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
     "img",
     {
       src: MARK_DATA_URL,
@@ -2273,7 +1154,7 @@ function GaeaMark(props) {
   );
 }
 function GaeaName() {
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
     "span",
     {
       style: {
@@ -2289,10 +1170,10 @@ function GaeaName() {
 }
 function GaeaHeroMark(props) {
   const size = props?.size ?? 40;
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(GaeaMark, { size });
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(GaeaMark, { size });
 }
 function GaeaPanelIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(GaeaMark, { size: 18 });
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(GaeaMark, { size: 18 });
 }
 function brandApply(ctx) {
   ctx.slots.inject(
@@ -2309,13 +1190,6 @@ function brandApply(ctx) {
   ctx.slots.inject(
     "conversation.hero.frame",
     () => ctx.slots.register({ name: "conversation.hero.frame", id: "brand-gaea-frame", priority: -1 }, GaeaFrame)
-  );
-  ctx.slots.inject(
-    "shell.overlay",
-    () => ctx.slots.register(
-      { name: "shell.overlay", id: "brand-gaea-bloom-fallback", order: -90 },
-      BloomFallbackButton
-    )
   );
   ctx.slots.inject(
     "main",
@@ -2377,7 +1251,7 @@ var feedbackFormatTime = (ts) => {
 function FeedbackTab(props) {
   const sessionId = typeof props?.sessionId === "string" ? props.sessionId : "";
   const useSessions = props?.useSessions;
-  const preset = (0, import_react3.useRef)("");
+  const preset = (0, import_react2.useRef)("");
   if (typeof useSessions === "function") {
     preset.current = useSessions((state) => {
       const row = sessionId && state && state.byId ? state.byId[sessionId] : void 0;
@@ -2385,15 +1259,15 @@ function FeedbackTab(props) {
       return values && typeof values.agentPreset === "string" ? values.agentPreset : "";
     });
   }
-  const [type, setType] = (0, import_react3.useState)("suggestion");
-  const [text, setText] = (0, import_react3.useState)("");
-  const [attach, setAttach] = (0, import_react3.useState)(false);
-  const [items, setItems] = (0, import_react3.useState)([]);
-  const [selected, setSelected] = (0, import_react3.useState)(() => /* @__PURE__ */ new Set());
-  const [notice, setNotice] = (0, import_react3.useState)("");
-  const [noticeError, setNoticeError] = (0, import_react3.useState)(false);
-  const [busy, setBusy] = (0, import_react3.useState)(false);
-  const refresh = (0, import_react3.useCallback)(async () => {
+  const [type, setType] = (0, import_react2.useState)("suggestion");
+  const [text, setText] = (0, import_react2.useState)("");
+  const [attach, setAttach] = (0, import_react2.useState)(false);
+  const [items, setItems] = (0, import_react2.useState)([]);
+  const [selected, setSelected] = (0, import_react2.useState)(() => /* @__PURE__ */ new Set());
+  const [notice, setNotice] = (0, import_react2.useState)("");
+  const [noticeError, setNoticeError] = (0, import_react2.useState)(false);
+  const [busy, setBusy] = (0, import_react2.useState)(false);
+  const refresh = (0, import_react2.useCallback)(async () => {
     try {
       const res = await fetch(`${FEEDBACK_API}`, { headers: { accept: "application/json" } });
       const doc = await res.json();
@@ -2408,10 +1282,10 @@ function FeedbackTab(props) {
     } catch {
     }
   }, []);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react2.useEffect)(() => {
     void refresh();
   }, [refresh]);
-  const submit = (0, import_react3.useCallback)(async () => {
+  const submit = (0, import_react2.useCallback)(async () => {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
     setBusy(true);
@@ -2442,7 +1316,7 @@ function FeedbackTab(props) {
       setBusy(false);
     }
   }, [attach, busy, preset, refresh, sessionId, text, type]);
-  const withdraw = (0, import_react3.useCallback)(async (id) => {
+  const withdraw = (0, import_react2.useCallback)(async (id) => {
     if (!window.confirm("\u64A4\u56DE\u8FD9\u6761\u53CD\u9988\uFF1F")) return;
     try {
       const res = await fetch(`${FEEDBACK_API}?id=${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -2459,7 +1333,7 @@ function FeedbackTab(props) {
       setNotice(`\u64A4\u56DE\u5931\u8D25\uFF1A${String(error && error.message || error)}`);
     }
   }, [refresh]);
-  const toggleOne = (0, import_react3.useCallback)((id, on) => {
+  const toggleOne = (0, import_react2.useCallback)((id, on) => {
     setSelected((prev) => {
       const next = new Set(prev);
       if (on) next.add(id);
@@ -2467,10 +1341,10 @@ function FeedbackTab(props) {
       return next;
     });
   }, []);
-  const toggleAll = (0, import_react3.useCallback)((on) => {
+  const toggleAll = (0, import_react2.useCallback)((on) => {
     setSelected(on ? new Set(items.map((x) => x.id)) : /* @__PURE__ */ new Set());
   }, [items]);
-  const exportSelected = (0, import_react3.useCallback)(async () => {
+  const exportSelected = (0, import_react2.useCallback)(async () => {
     const ids = [...selected];
     if (ids.length === 0 || busy) return;
     setBusy(true);
@@ -2499,12 +1373,12 @@ function FeedbackTab(props) {
   }, [busy, refresh, selected, sessionId]);
   const canSubmit = text.trim().length > 0 && !busy;
   const allSelected = items.length > 0 && items.every((x) => selected.has(x.id));
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-root", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("style", { children: FEEDBACK_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-form", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gfb-label", children: "\u7C7B\u578B" }),
-        FEEDBACK_TYPES.map((t) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-root", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("style", { children: FEEDBACK_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-form", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gfb-label", children: "\u7C7B\u578B" }),
+        FEEDBACK_TYPES.map((t) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
           "button",
           {
             type: "button",
@@ -2515,7 +1389,7 @@ function FeedbackTab(props) {
           t.value
         ))
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
         "textarea",
         {
           className: "gfb-text",
@@ -2526,13 +1400,13 @@ function FeedbackTab(props) {
           onChange: (e) => setText(e.target.value)
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-counter", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-counter", children: [
         text.length,
         " / ",
         MAX_TEXT
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "gfb-row", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { className: "gfb-row", style: { gap: 5 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "gfb-row", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: "gfb-row", style: { gap: 5 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
           "input",
           {
             type: "checkbox",
@@ -2542,23 +1416,23 @@ function FeedbackTab(props) {
             onChange: (e) => setAttach(e.target.checked)
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "gfb-label", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "gfb-label", children: [
           "\u9644\u5E26\u5F53\u524D\u4F1A\u8BDD",
           sessionId ? "" : "\uFF08\u5F53\u524D\u6CA1\u6709\u4F1A\u8BDD\uFF09"
         ] })
       ] }) }),
-      notice ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: `gfb-notice${noticeError ? " is-error" : ""}`, role: noticeError ? "alert" : "status", children: notice }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { type: "button", className: "gfb-submit", disabled: !canSubmit, onClick: submit, children: busy ? "\u63D0\u4EA4\u4E2D\u2026" : "\u63D0\u4EA4\u53CD\u9988" })
+      notice ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: `gfb-notice${noticeError ? " is-error" : ""}`, role: noticeError ? "alert" : "status", children: notice }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "gfb-submit", disabled: !canSubmit, onClick: submit, children: busy ? "\u63D0\u4EA4\u4E2D\u2026" : "\u63D0\u4EA4\u53CD\u9988" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-list", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "gfb-label", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-list", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "gfb-label", children: [
           "\u6211\u7684\u53CD\u9988\uFF08",
           items.length,
           "\uFF09"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { className: "gfb-row", style: { gap: 4 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: "gfb-row", style: { gap: 4 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             "input",
             {
               type: "checkbox",
@@ -2569,9 +1443,9 @@ function FeedbackTab(props) {
               onChange: (e) => toggleAll(e.target.checked)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gfb-label", children: "\u5168\u9009" })
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gfb-label", children: "\u5168\u9009" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
           "button",
           {
             type: "button",
@@ -2586,11 +1460,11 @@ function FeedbackTab(props) {
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { type: "button", className: "gfb-withdraw", "aria-label": "\u5237\u65B0\u53CD\u9988", onClick: refresh, children: "\u5237\u65B0" })
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "gfb-withdraw", "aria-label": "\u5237\u65B0\u53CD\u9988", onClick: refresh, children: "\u5237\u65B0" })
       ] }),
-      items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "gfb-empty", children: "\u8FD8\u6CA1\u6709\u53CD\u9988\u8BB0\u5F55\u3002\u5199\u4E0B\u7B2C\u4E00\u6761\u5427\u3002" }) : items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-item", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-item-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+      items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "gfb-empty", children: "\u8FD8\u6CA1\u6709\u53CD\u9988\u8BB0\u5F55\u3002\u5199\u4E0B\u7B2C\u4E00\u6761\u5427\u3002" }) : items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-item", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-item-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             "input",
             {
               type: "checkbox",
@@ -2600,14 +1474,14 @@ function FeedbackTab(props) {
               onChange: (e) => toggleOne(item.id, e.target.checked)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gfb-badge", children: feedbackTypeLabel(item.type) }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gfb-time", children: feedbackFormatTime(item.ts) }),
-          item.preset ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "gfb-meta", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gfb-badge", children: feedbackTypeLabel(item.type) }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gfb-time", children: feedbackFormatTime(item.ts) }),
+          item.preset ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "gfb-meta", children: [
             "\u6765\u81EA ",
             item.preset,
             " \u4F1A\u8BDD"
           ] }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             "button",
             {
               type: "button",
@@ -2618,7 +1492,7 @@ function FeedbackTab(props) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "gfb-text-view", children: item.text })
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "gfb-text-view", children: item.text })
       ] }, item.id))
     ] })
   ] });
@@ -2667,23 +1541,7 @@ function titlebarStart() {
   }
   setInterval(fix, 3e3);
 }
-var BOOT_VIDEO_DUP = /slot "settings\.section" already has an entry with id "boot-video"/;
-function bootVideoApply(ctx) {
-  if (!bootVideoExports || typeof bootVideoExports.apply !== "function") return;
-  try {
-    bootVideoExports.apply(ctx);
-  } catch (e) {
-    if (BOOT_VIDEO_DUP.test(String(e && e.message || e))) {
-      console.warn("[gaea-desktop] \u5F00\u673A\u52A8\u753B\u7684\u5E02\u573A\u4EF6 dsh-boot-video \u6B63\u4F5C\u4E3A\u72EC\u7ACB\u63D2\u4EF6\u8FD0\u884C\uFF0C\u672C\u5305\u5185\u5D4C\u7684\u90A3\u4EFD\u8BA9\u4F4D\uFF08\u54C1\u724C / \u9996\u9875 / \u53CD\u9988 / \u6807\u9898\u540E\u7F00\u4E0D\u53D7\u5F71\u54CD\uFF09\uFF1B\u8981\u56DE\u5230\u5E76\u5165\u540E\u7684\u5F62\u6001\uFF0C\u5728\u63D2\u4EF6\u9875\u628A\u5B83\u5173\u6389");
-      const overlay = bootVideoExports.__internals?.readLiveOverlay?.();
-      if (overlay && typeof overlay.dispose === "function") overlay.dispose();
-      return;
-    }
-    console.error("[gaea-desktop] \u5185\u5D4C\u5F00\u673A\u52A8\u753B\u6302\u8F7D\u5931\u8D25\uFF08\u672C\u4F1A\u8BDD\u53EA\u4E22\u5B83\u7684\u8BBE\u7F6E\u9875\u4E0E\u56DE\u6536\u94A9\u5B50\uFF0C\u54C1\u724C / \u9996\u9875 / \u53CD\u9988 / \u6807\u9898\u540E\u7F00\u4E0D\u53D7\u5F71\u54CD\uFF09\uFF1A", e);
-  }
-}
 function apply(ctx) {
-  bootVideoApply(ctx);
   brandApply(ctx);
   feedbackApply(ctx);
   titlebarStart();
