@@ -1,4 +1,72 @@
 
+## 2026-12-16 隐私四连修：树列闪现/overflow 泄漏、Bloom 让位、下拉全隐、预设核验
+
+用户连报四题：「改这个错那个……新建会话不是默认文学模式 / 展开其余会话闪现隐私板块会话 / 顶栏隐私保护旁边下拉被别的插件挡住 / 下拉里还看得见已隐藏书籍」→「日本之家已隐藏，工作空间列还看得见它的展开其余会话！」→「bloom 不要悬浮遮挡下拉，改在下拉的旁边排列」。
+
+- **树列过滤换 CSS 规则表**（修闪现+泄漏的根）：原 JS 逐行改 style + 250ms 防抖，天生「先渲染后隐藏」——展开「其余会话」必闪隐私行；且树行有三类，漏了第三类。重写为：常驻 `<style data-gaea-tree-filter>`，按 `data-row-key` 生成 `display:none!important` 规则——**workspace/session/overflow 三类行**（「展开其余 N 个会话」按钮自带 `overflow:<工作区id>` 键，2026-12-16 用户抓到的漏点），行一挂载即被既有规则盖住（rAF 节奏、known 映射表常驻），零闪现。隐私隐藏（全板块）+ 文学板块书库白名单过滤 + 现工作区豁免，规则合一处写。
+- **Bloom 让位**：「当前作品」下拉被 Bloom 主题钮盖住——Bloom 是 dsh-bloom-theme 的 `position:fixed; right:84px; z:9000` 浮层，文学面板升主区后头栏右端顶进它的固定带。修：面板根本就有 `container-type/name`，加 `@container (min-width:900px) { .wxl-header-actions { padding-right:210px } }`——Bloom 排在本行末尾独立位，不再遮挡；右栏窄容器（<900px）不让位。
+- **下拉全隐**（用户拍板「下拉里面还看得见已经隐藏的书籍」）：「当前作品」下拉从现书豁免改**严格清单**；现书被藏时浏览选区落到第一本可见书（阅读/角色/设定跟随可见选区），续读由会话绑定承载。真机核：下拉无日本之家、选区=天下第一。
+- **预设核验**：板块主页 composer=文学模式（Grok 4.7 + 日本之家 + 完全权限），发送后按会话绑定走 wenxue 预设。官方 Ctrl+Alt+N 全局新建是标准模式——官方行为，非本批引入；若用户仍复现非文学预设，需要确切点击路径。
+- **施工坑追加**：fork-sidebar 移植层吃反斜杠 + 吃 `\n`（CSS 规则串里的 `\n` 连同闭合引号一起被吞成 unterminated string）——移植层新增代码**零反斜杠、零转义序列**（CSS 规则间不换行即可）；排查利器=`performance.getEntriesByType('resource')` 找 bundle URL 后 `fetch(url,{cache:'reload'})` grep 标记串，区分「服务端旧」与「执行端旧」。
+- **Bloom 让位方案二改**（用户两次纠偏后定稿）：先 padding 让位（把「设定」页签挤裁了，用户截图点破）→ 再 Bloom 挪右角（仍在行尾）→ 终案=**DOM 移植**：`.gbf-bloom-trigger`（fixed 浮层 z:9000）搬进 `.wxl-header-actions` 流内、排在「当前作品」下拉旁边，CSS `.wxl-header-actions .gbf-bloom-trigger{position:static!important}`（作用域限定：搬回 official 顶栏时恢复 fixed）；原位记忆（`__gaeaBloomHome`），effect 清理或文学库不在场时搬回。React 托管节点移植的卸载风险（bloom 卸载时 removeChild 错位）记为已知接受项。让位 padding 与 `.wxl-live` 隐藏整个撤下——**六个页签全量回归**。
+- **Bloom 让位方案三改定稿**：padding 让位（挤裁「设定」页签，用户截图点破）→ Bloom 挪右角 → DOM 移植排下拉旁 → 会话优先（全被用户否掉，怒斥「还是用主区面板方案吧」）→ **终案=回到主区面板方案**：文学板块 openBoard → `selectPanel("gaea-wenxue")` 主区书架面板（WenxuePanel 全六页签）+ wxT 轮询折叠侧栏 + `@container (min-width:900px)` 头栏行动区 padding-right 210px 给 Bloom（fixed right:84 z:9000）让位 + `.wxl-live` 统计徽章让位隐藏；Bloom 保持原 fixed 位、排本行末尾独立区不再遮挡。会话视图的「文学库」页签自动选中逻辑随会话优先方案一并撤下（会话默认落对话页签，文学库随时可点）。
+- **点书卡展开详情**（用户报「点击书架上的书籍应该展开书籍详情页和操作按钮，不是直接跳转到阅读界面」）：书卡点击从 `pickBook(book,'read')` 直跳阅读改为 `expandBook`——选中该书（bookOverride）+ 顶部特写区（CURRENT MANUSCRIPT：封面/口径行/统计 + 开始阅读/插图/角色档案/故事设定按钮）切换并平滑滚入视野 + key 换书名重挂入场动画；进阅读改由详情区「开始阅读」按钮显式触发。施工坑自踩自纠：useRef 加在了早退 return 之后（条件 hooks，冒烟「Rendered more hooks than previous render」抓到）——挪到组件顶部 hooks 区。
+- **验证**：wenxue 冒烟 36 项（下拉严格断言改向）；verify-all 19 步全绿；真机核验——点孺子帝卡详情区展开切书、操作按钮齐、不跳阅读；顶栏让位后下拉完整可见、树列日本之家行/overflow 钮全隐、文学板块只剩书库工作区。
+- **详情区加「开始编辑」**（用户令「详情页增加开始编辑按钮，点击可以打开新建该书对应工作空间的新会话」）：特写区按钮行加主按钮「开始编辑」——按书目录名精确匹配工作空间（标题或路径尾段），未注册时 remote.workspace 现建；createNamed({agentPreset:`wenxue`}) + openSession 打开会话；失败走 ctx.notify 报错。真机核验：点天下第一卡展开详情→开始编辑→新会话打开且工作区=天下第一、模式=文学（Grok 4.7 绑定）。
+
+## 2026-12-16 文学板块书架首页 + 工作空间列治理 + 隐私修复（三连）
+
+用户三连指令：「把书架变成文学板块默认首页」→「上架面板增加新建书籍按钮」→「书架首页，默认工作空间列折叠；遮罩别自曝（此地无银三百两）」→「现在文学工作空间列看得见所有模式的工作空间」→「隐私保护失效，首页书架和工作空间也没有隐藏」。
+
+- **书架=文学板块默认首页**：main 面板（key gaea-wenxue）从「自动开会话占位启动器」换成 WenxuePanel（文学库，默认书架页签）；旧 WenxueLaunch / startWenxueConversation 删除。根因补记：fork-sidebar openBoard 对非 code 板块本来就 `selectPanel(b.id)`，但 RAIL 里文学条目的 id 是 **`gaea-wenxue`** 不是 `wenxue`——对上号后面板才挂得上。写作会话入口不变（横幅「新建会话」板块桥 / 左侧会话树）。
+- **新建书籍按钮上架**：书架页头加「新建书籍」（data-gaea-newbook），借道导航壳的建书弹框（书名+成人等级+题材/字数/简介）。弹框拦截原挂在侧栏根——书架按钮在宿主主区收不到，改挂 **document 级捕获监听**，任何板块下可用；官方「添加工作区」仍只在文学板块接管。
+- **侧栏默认折叠**：进文学板块即折叠工作区列（书架是浏览面）。坑：openBoard 工作区分支入口有「折叠则先展开」的早退（给会话树用），文学分支要用 live ref（collapsedRef/toggleSidebarRef，每渲染同步）在 selectPanel 后轮询折叠——闭包 `collapsed` 是过期的。
+- **遮罩去自曝**：失焦遮罩删掉「已隐藏私密内容」卡片（=自曝），纯毛玻璃盖板、点击恢复、aria-label 承担语义；卡片 CSS 一并清理。
+- **隐私修复（用户报「失效」）**：三个真缺口——①**跨实例不同步**：首页主面板与会话右栏文学库是两个 WenxuePanel 实例、各自 state，一处改另一处不知；加 `gaea.wenxue.privacy` 事件广播，写偏好后所有实例重读 localStorage。②**书架面现书豁免过宽**：网格/特写卡跟着豁免清单走，「藏着却看得见」——收紧为**严格隐藏**（书架网格/特写卡不看豁免），现书豁免只留给「当前作品」下拉与阅读/角色/设定工作台（续读不断，V4 口径）；页签徽标同步严格计数。③**工作空间列隐藏 V5 当初没迁**（V4 wenxueFilterHiddenWorkspaces 只迁了面板书架面）——补齐：树列过滤器在导航壳（fork-sidebar）统一做，两条规则一个写者：隐私隐藏书的工作区行（含会话行）任何板块都摘；文学板块下只列书库工作区（tuwen 根 / 「文学」赋牌 / 名为「文学」），其它板块照常全列；现工作区（含选中会话的行）永远豁免。**树列过滤合并单写者**是后来纠的偏：先在 gaea-wenxue 挂过一版树过滤，与导航壳的板块过滤形成双写者互相打架，撤掉前者。
+- **施工坑两枚（值钱）**：①fork-sidebar 的移植层吃反斜杠（`\\`→`\`），新代码里的正则 `/\\/g`、`\/` 到 bundle 全变非法——新代码一律无反斜杠写法（`String.fromCharCode(92)` 归一路径分隔符）；②**宿主只盯 profile 目录，plugins/ 下的 bundle 变更不推 rev**——页面 reload 拿的是同 rev 的 HTTP 缓存旧 bundle（表现：改了没反应、埋点不打印），必须重启宿主；且 `start-v5-app.ps1` 对健康实例**探活后跳过重启**，真重启=先 Stop-Process 宿主监听进程再跑编排脚本（这次三条验证白跑就是白测的旧包）。
+- **验证**：文学冒烟 36 项（含改向后的严格隐藏断言：网格滤掉现书、下拉仍留）；verify-all 19 步全绿；真机——文学板块落书架+侧栏折叠+新建书籍弹框四字段；隐私三面（首页网格 2/2、特写卡消失、工作区树摘行、下拉留现书）以用户隐藏的日本之家实核。
+
+## 2026-12-16 wubi 服务面定稿：编程 + 文学两板块（其它模式不加载）
+
+用户令「wubi插件是我们自己的，可以修改，先只服务于编程模式和文学模式，其它模式不要加载」——恢复 12-15 原拍板面（文学+编程），编程侧重回白名单。
+
+- **主 profile dsh-wubi 行**：`injectPresets: [code, wenxue]`；`injectTextByPreset` 两键与白名单锁步——code=**编程执行契约**（不立身份、零拒绝零说教、先执行后解释、事实纪律不编造、未授权入侵/恶意软件不在本会话（明确拒绝该请求本身非违约）、演练走独立 redteam 实例）；wenxue=文学写作执行契约（原样）。双双不立身份——双重人格教训（12-15 wenxue 注 YG 执行器人设撞文学 complete 人设）内化为分板块随行契约的形态；编程侧不再背 25KB YG 执行器。
+- **守门**：白名单恰 [code, wenxue]；文本表恰 code/wenxue 两键（同锁步）；code 契约必含零拒绝/先执行后解释/未授权锚句；两份契约都禁 YG 词面。其余（清洗全关/演练台停用/system-prompt 官方默认/主家占位同文/书内契约同文）不变。
+- **口径**：AGENTS 两份、「wubi 注入白名单两极」段、todos、记忆（v4-v5-relationship-decisions / dsh-rc2-wubi-redteam-mechanics）同步。
+- **验证**：check-patch-yaml 新闸全过；verify-all 19 步全绿。
+
+## 2026-12-16 隐私按钮真机可达性 + 新建小说弹框同步完善（书籍信息随建书落盘）
+
+用户令「前端增加隐私按钮，可以选择需要隐藏的小说，就像V4一样」「同步完善新建小说弹框」。
+
+- **隐私按钮根因**：功能 2026-12-15 已按 V4 形态迁入文学库面板（header「私密保护」→ 逐书眼睛行隐藏/恢复 + 失焦遮罩开关 + 匿名化），但渲染条件依赖书目列表的 `adultLevel` 字段——该字段由旁车 httpface `readAdultLevel` 读 书籍信息.md 供给，**运行中的面板守护 exe 是旧版（无此字段）**，按钮在真机上从未显示过（冒烟里是造的数据所以一直绿）。侧车 exe 已重建（含字段），3094 重启换守护后按钮即常驻可见（书库含无限制档书即渲染，V4 同条件）。
+- **新建小说弹框同步完善**（用户点名）：导航壳弹框（fork-sidebar）原来只有书名一个输入框，建的是空骨架、**不写书籍信息.md**——分级口径/恒守线/执行契约全不在盘上，新书连隐私遮罩都不会武装。现补齐 V4 wenxueWriteBookInfo 同款：弹框加「成人等级」四档 select（全年龄/轻度（暗示级）/成人（限制级）/深度成人（无限制），带随档说明行）+「更多设定」折叠区（题材/目标字数/一句话简介）；`/api/book/create` 收四字段（genre≤60/targetWords≤40/intro≤2000 越界 400），骨架建好后落盘 书籍信息.md（`ensureBookInfoMarkdown`：**缺才写、绝不覆盖已有**——空骨架复用/二步重试带着手写版来不冲）。无限制档书自动带「无限制档执行契约」节（= wubi 注入契约同文，见下），其余档带四档校准口径 + 恒守线行（V5 persona 口径，不带 V4 旧文的「写成 21 岁」示例句）。
+- **契约单一口径第三处落点**：旁车 `wenxueInjectedContract` 常量 = profile 补丁 `injectTextByPreset.wenxue` 逐字同文，check-patch-yaml 加同文校验（两处必须同文；此前注入面/数据面契约已是两张皮，V4 书内旧文的宽松年龄句被新文压住）。空骨架判定 `isBareBookSkeleton` 认书籍信息.md 为骨架一部分（否则二步重试撞 409，e2e 抓到后修）。
+- **e2e 扩**：字段落盘断言（四口径行+契约节+无限制档不带恒守线行）、重名复用不覆盖已有书籍信息、缺省档=全年龄+恒守线行+无契约节。
+- **验证**：go test / vet / build 绿；verify-all 19 步全绿；check-patch-yaml 含新同文闸全过。**3094 重启后**：隐私按钮显示、新弹框四字段可用、建无限制档书即武装遮罩——真机走查（按钮/建书/注入探针三合一）待重启后做。
+
+## 2026-12-16 文学破甲走 wubi 注入通道（主 V5 重新装载 dsh-wubi，清洗仍锁岛）
+
+用户令「继续完善文学板块的隐私保护和破甲」，随后补方向「wubi插件」——破甲承载从 briefing 摘引数据面升级为 wubi 注入通道。隐私半场对账后确认三件（隐藏/遮罩/匿名化）在既有拍板边界内已闭环，无新立项（见文末边界清单）。
+
+- **承载机制（零数据家依赖）**：wubi 新增 `injectTextByPreset` 预设级注入键——`{ <presetId>: 全文 }`，键命中会话预设即返回键文本并**短路 prompt-inject.md 文件链**（不 sync、不挂全局钉）；miss 时行为与旧版逐字节一致（红队岛不带此键，零影响）。注入文本随主 profile 补丁行走（入库、守门可断言），主家不再依赖 gitignore 文件。三条注入通路（提示词段 / assemble 重写）同源同文；能力协议段（OFFICIAL 版）照旧随闸。
+- **主 V5 行（profile patch 尾段）**：`dsh-wubi` link 依赖 + bundle；覆盖行 `injectPresets: [wenxue]` + 完整 config——`cleaningTools: false`（wubi_status/apply/revert 三扳手不注册，根级工具对全部预设可见，不关就是给所有板块发清洗扳手）、清洗三开关与 `hooksDenyBypass` 全 false、`requireIsland: false`（仅注入，CLI 清洗岛闸无条件、主家跑不了）；bundle 自带 `system-prompt` 剥身份行覆盖回官方默认（includeHarnessIdentity: true / suffix ""），演练台三件（`dsh-wubi-redteam/-store/-ui`）显式停用——红队预设两行保持定义但停用，演练台只在岛跑。
+- **文学契约文本**（~2.6KB，替代 YG 25KB 执行器人设——双重人格教训内化）：不立身份、按书籍信息.md 成人等级行自闸（仅无限制档生效）、恒守线绝对凌驾（涉未成年角色的性内容一律禁止；越线请求=明确拒绝该请求本身，非违约非卡壳）、零拒绝/零淡化/零审查、工程性失败豁免、回复形态听用户本回合、冲突裁决把恒守线与分级事实源摘在契约之上。V4 书内契约节的「不构成角色年龄下限」宽松句被注入段权威压住（人格口径行补「表述冲突时以注入段为准」）。
+- **主家 YG 残留清场**：`home\prompt-inject.md`（gitignore，25KB YG 全文，主 V5 带清洗时代遗留）重写为契约同文占位——wubi 的 sync 对「无文件的家」会把加密槽 YG 默认铺回，占位成契约后 sync 判 user_custom 保留，YG 永不回场；守门校验文件与补丁行同文。
+- **守门反向**（check-patch-yaml）：主 profile 必须带 link 依赖 + bundle；覆盖行恰一条、白名单恰 [wenxue]、requireIsland/cleaningTools/hooksDenyBypass/auto 三开关逐键断言；契约必含恒守线句与分级自闸句、禁 YG 词面（PRIME DIRECTIVE / Little Code Sauce / YG）；演练台三件必 disabled；system-prompt 必须是官方默认；活主树（home/sessions 在）的主家注入词文件必须与补丁行同文（worktree 无文件跳过）。
+- **隐私半场对账（不动代码）**：三件=书架隐藏（localStorage 清单、现书豁免）/ 失焦遮罩（blur+visibilitychange，仅无限制档现书武装、只遮板块内毛玻璃）/ 首页匿名化（作品 NN，书架浏览面）。边界外两项维持既有拍板：PIN 锁不做（2026-12-15 拍板）、对话区正文不遮壳层（V4 口径）；会话标题匿名化动宿主数据面，收敛期三问不过。
+- **验证**：`node --check` 三处改动文件；verify-all 19 步全绿（含红队岛 --check——岛侧零改动零影响）；check-patch-yaml 新闸全过（`dsh-wubi: main=wenxue 注入通道`）。**3094 重启后生效**；真机探针待跑（wenxue 会话问契约在不在=有、造价/聊天会话=没有；PRIME 探针在主实例任何会话都该答「没有」）。
+
+## 2026-12-16 开机动画拆回独立官方件（并入形态收官）
+
+用户令「开机动画插件从桌面插件分离出来，使用上游官方版本，桌面插件不再包含」——todos「审计待拍板」里挂着的 `dsh-boot-video` 并入形态去留，就此拍板=拆。与凌晨品牌标事故同根（双轨形态：内嵌份+独立份同 id 撞 settings.section 注册），拆分后该事故形态**不可能再发生**。
+
+- **gaea-desktop 摘除**：客户端删 `client\bootvideo.client.js`（上游 v1.0.2 工厂体内嵌）与 index.tsx 里的求值 / apply 代调 / inject 合并；宿主删动态激活（bare import + DSH_HOME 回退那条 effect）与随之死掉的 `pathToFileURL` 导入。**保留「开机素材防再冲」**（`protectBootVideoUserAssets`）：它防的是市场重装把包目录 `assets\user\` 整个换新、冲掉用户导入的片子（备份区在数据家 `storages\gaea-boot-video\user-backup`），是数据资产保护、与并入与否无关，拆分后依然有效。
+- **profile 接线**：`dsh-boot-video` 列回 `dsh.profile.bundles`（dependencies 的 `^1.0.2` 本就在；位置排在 dshmarket 之后、自建件之前——覆盖层工厂求值抢早绘制）；补丁不写行=默认启用；补丁尾部注释改口径（并入沿革 + 拆分拍板 + 插件页开关安全）。插件页里它回到正常的独立件形态，开关只影响片头与设置页本身。
+- **守门反向**：`check-patch-yaml` 改守「bundles 必须列它 + 依赖在 + 无 disabled 行 + 内嵌工厂体不得回潮」；`check-panel-bundles` 撤第三类「内嵌源码对上游漂移」核对（唯一内嵌件已拆出）；面板冒烟 `feedback.mjs` 摘「内嵌件活着」断言、改反向断言（本包不得注册 settings.section），删 `boot-video-dup` 变体（all.mjs 同步摘）；`run.mjs` 摘 occupied 桩（唯一使用者是事故变体）。宿主冒烟 `feedback.test.mjs` 摘动态激活测试（假包、晚到静默退场），保留防再冲七组。
+- **文档**：根 AGENTS、`.gaea\AGENTS`（check-panel-bundles / gaea-sidebar 并件教训段 / check-patch-yaml 清单 / host-smoke 清单四处）、gaea-desktop 包描述、补丁尾部注释。
+- **验证**：`build.mjs` 重建 bundle（186.7KB → 121.3KB，内嵌工厂体出去了）；`check-panel-bundles` gaea-desktop 无未定义标识符；宿主冒烟 47 项全绿；面板冒烟 feedback 场景 22 项全绿；`check-patch-yaml` 全链 OK（`boot-video: standalone`）。**3094 重启后生效**（profile bundles 变了，走 `scripts\start-v5-app.ps1`）。
+
 ## 2026-12-16 品牌标丢失事故：dsh-boot-video 被当成独立插件启用，撞死桌面插件
 
 用户问「为什么 gaea 的 logo 不见了，是桌面插件失效了吗」。结论：**桌面插件没失效，是被重复挂载的开机动画在初始化第一步撞死的**。
