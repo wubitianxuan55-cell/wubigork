@@ -614,4 +614,60 @@ if (fs.existsSync(opsManifestFile)) {
   console.log('dsh-ops package not installed under this tree: host preflight check skipped')
 }
 
+// ── 众神殿（2026-12-16 立项：本机异构四席圆桌，V4 pantheon 语义层蒸馏 + 模型驱动编排）──
+// 钉条：主持预设取件开场 / 工具面 face:tool 挂预设清单（不挂根）/ gaea 席叶子换挂 /
+// 不走旁车（无 mcp-client 行）/ 叶子无委派组（禁二次委派）。
+const panPreset = ins.insert.find((p) => p.config && p.config.id === 'pantheon')
+if (!panPreset) {
+  console.error('FAIL: preset-pantheon missing')
+  process.exit(1)
+}
+console.log('pantheon rows:', panPreset.config.plugins.map((p) => p.id ?? p.name).join(', '))
+const panPersona = panPreset.config.plugins.find((p) => p.id === 'persona')
+if (!panPersona?.config?.prefix || panPersona.config.complete !== true) {
+  console.error('FAIL: pantheon persona must be complete:true')
+  process.exit(1)
+}
+for (const needle of ['主持席（Chairman）', 'status=briefing 的最新场次', '轮换起始席', '宁可停着，也不伪造活性', '收口不等于消灭分歧', 'NEEDS INPUT', '【议事路径与形态】', '【墙钟预算】', '【轮间决策门】', 'note_add(kind=gate)']) {
+  if (!panPersona.config.prefix.includes(needle)) {
+    console.error('FAIL: pantheon persona missing note: ' + needle)
+    process.exit(1)
+  }
+}
+const panToolRow = panPreset.config.plugins.find((p) => p.id === 'gaea-pantheon')
+if (panToolRow?.name !== 'gaea-pantheon' || panToolRow?.config?.face !== 'tool') {
+  console.error('FAIL: preset-pantheon must mount gaea-pantheon with face:tool (pantheon_* 工具族)')
+  process.exit(1)
+}
+if (ins.insert.some((p) => p.id === 'gaea-pantheon' && p.config?.face === 'tool')) {
+  console.error('FAIL: pantheon tool face must NOT be a root entry (挂预设清单)')
+  process.exit(1)
+}
+const panDelegation = panPreset.config.plugins.find((p) => p.id === 'delegation')
+const panSubagent = panDelegation?.config?.find((p) => p.id === 'tool-subagent')
+if (!panSubagent || panSubagent.config?.agentPreset !== 'pantheon-gaea' || panSubagent.config?.maxDepth !== 1) {
+  console.error('FAIL: pantheon delegation must pin agentPreset=pantheon-gaea, maxDepth=1')
+  process.exit(1)
+}
+if (panPreset.config.plugins.some((p) => p.name === '@deepseek-ai/dsh-mcp-client')) {
+  console.error('FAIL: preset-pantheon must NOT mount mcp-client（不走旁车拍板）')
+  process.exit(1)
+}
+const panLeaf = ins.insert.find((p) => p.config && p.config.id === 'pantheon-gaea')
+if (!panLeaf) {
+  console.error('FAIL: preset-pantheon-gaea (gaea 席叶子) missing')
+  process.exit(1)
+}
+const panLeafPersona = panLeaf.config.plugins.find((p) => p.id === 'persona')
+for (const needle of ['独立判断主体', '不派生 subagent', '收声三句', '剩余分歧', 'NEEDS INPUT']) {
+  if (!panLeafPersona?.config?.prefix?.includes(needle)) {
+    console.error('FAIL: pantheon-gaea persona missing note: ' + needle)
+    process.exit(1)
+  }
+}
+if (panLeaf.config.plugins.some((p) => p.id === 'delegation')) {
+  console.error('FAIL: pantheon-gaea leaf must NOT mount delegation（一席一实体，禁二次委派）')
+  process.exit(1)
+}
+
 console.log('patch check OK')
