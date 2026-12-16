@@ -343,7 +343,7 @@ function ContributionCard({ c, live }: { c: Contribution; live?: string }) {
       ) : (
         <>
           <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-            <MarkdownText content={c.content} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} />
+            <MarkdownText text={c.content} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} />
           </div>
           <ProtocolChips p={c.protocol} />
           {c.protocol?.needsInput ? (
@@ -557,7 +557,7 @@ function SessionView({
             终局小结（Verdict）{session.signoff ? ' · 已签注' : ' · 待签注'}
           </div>
           <div style={{ fontSize: 13 }}>
-            <MarkdownText content={'```json\n' + JSON.stringify(session.verdict, null, 2) + '\n```'} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} />
+            <MarkdownText text={'```json\n' + JSON.stringify(session.verdict, null, 2) + '\n```'} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} />
           </div>
           {session.signoff ? (
             <div style={{ fontSize: 11, opacity: 0.6, marginTop: 6 }}>

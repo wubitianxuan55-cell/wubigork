@@ -284,7 +284,7 @@ function ContributionCard({ c, live }) {
       ] }),
       live.slice(-1600)
     ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, lineHeight: 1.6 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.MarkdownText, { content: c.content, labels: { code: { copyLabel: "\u590D\u5236", copiedLabel: "\u5DF2\u590D\u5236" }, footnotes: "\u811A\u6CE8" } }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, lineHeight: 1.6 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.MarkdownText, { text: c.content, labels: { code: { copyLabel: "\u590D\u5236", copiedLabel: "\u5DF2\u590D\u5236" }, footnotes: "\u811A\u6CE8" } }) }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProtocolChips, { p: c.protocol }),
       c.protocol?.needsInput ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 6, fontSize: 12, color: "#f59e0b" }, children: [
         "NEEDS INPUT\uFF1A",
@@ -519,7 +519,7 @@ function SessionView({
         "\u7EC8\u5C40\u5C0F\u7ED3\uFF08Verdict\uFF09",
         session.signoff ? " \xB7 \u5DF2\u7B7E\u6CE8" : " \xB7 \u5F85\u7B7E\u6CE8"
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.MarkdownText, { content: "```json\n" + JSON.stringify(session.verdict, null, 2) + "\n```", labels: { code: { copyLabel: "\u590D\u5236", copiedLabel: "\u5DF2\u590D\u5236" }, footnotes: "\u811A\u6CE8" } }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.MarkdownText, { text: "```json\n" + JSON.stringify(session.verdict, null, 2) + "\n```", labels: { code: { copyLabel: "\u590D\u5236", copiedLabel: "\u5DF2\u590D\u5236" }, footnotes: "\u811A\u6CE8" } }) }),
       session.signoff ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 11, opacity: 0.6, marginTop: 6 }, children: [
         "\u7B7E\u6CE8 ",
         fmtTime(session.signoff.at),
