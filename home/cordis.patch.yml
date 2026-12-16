@@ -6,8 +6,8 @@
   config:
     bindings:
       chat:
-        provider: deepseek-account
-        model: deepseek-v4-pro
+        provider: whirl
+        model: qwen35_whirl
         reasoningEffort: high
       code:
         provider: deepseek-account
@@ -18,7 +18,7 @@
         reasoningEffort: high
       proposal:
         provider: deepseek-account
-        model: deepseek-v4-pro
+        model: deepseek-flash
         reasoningEffort: high
       standard:
         provider: deepseek-account
