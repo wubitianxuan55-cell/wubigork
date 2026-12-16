@@ -49,6 +49,21 @@ const DEFAULTS = {
   enabled: true,
   requireIsland: false,
   injectPresets: null,
+  // 注入走 systemPrompt.context 运行期上下文（gaea 主实例 2026-12-16）：complete:true
+  // 人设（wenxue/code）会把 waterfall 结果裁成 [completeSection]，#40 那条 dist 补丁
+  // （complete 截断行保留 dsh-wubi 段）是清洗面、主实例不清洗就没有——context 通路
+  // 不经过裁截（官方 time-context/runtime-context 同路），原生活过 complete 人设。
+  // false（默认）= 岛上走 section 通路，行为逐字节不变。
+  injectViaContext: false,
+  // 预设级注入文本（gaea V5 2026-12-16 文学破甲）：{ <presetId>: "<注入全文>" }。
+  // 命中会话预设的键时注入键文本、**短路整个 prompt-inject.md 文件链**（不 sync、
+  // 不挂全局钉）——主 V5 的文学契约随 profile 补丁行走、不入数据家；红队岛不带
+  // 此键，走原文件链不变。键未命中（含 null/缺键）行为与旧版逐字节一致。
+  injectTextByPreset: null,
+  // 清洗三工具（wubi_status / wubi_apply / wubi_revert，根级注册对全部预设可见）。
+  // false=不注册：主 V5 装载 wubi 只为注入通道时关掉，清洗动作仍锁红队岛
+  //（CLI 的岛闸无条件，工具闸是同一约束的会话面）。
+  cleaningTools: null,
   autoApplyOnStart: false,
   autoUpdateOnStart: false,
   autoRevertOnMissing: false,
@@ -175,6 +190,20 @@ function injectAllowedNow(config, context) {
   let id = "";
   try { id = String(sessionAgentPreset(context) || ""); } catch { id = ""; }
   return id !== "" && allow.includes(id);
+}
+
+// 预设级注入文本（2026-12-16 文学破甲）：injectTextByPreset 命中会话预设时返回键文本，
+// **短路 prompt-inject.md 文件链**——不 sync（免得把加密槽默认铺回无文件的数据家）、
+// 不挂全局钉（键文本只该给白名单里的会话）。红队岛不带此键：走到这里恒 miss，
+// 行为与旧版逐字节一致。返回 null = 调用方回落原文件链。
+function presetInjectText(config, context) {
+  const table = config.injectTextByPreset;
+  if (!table || typeof table !== "object" || Array.isArray(table)) return null;
+  let id = "";
+  try { id = String(sessionAgentPreset(context) || ""); } catch { id = ""; }
+  if (id === "") return null;
+  const text = table[id];
+  return typeof text === "string" && text.trim() ? text : null;
 }
 
 /** 提示词框自改 > prompt-inject.md > 加密默认（见 rules.resolveInjectText）。 */
@@ -388,6 +417,12 @@ function addPromptSection(ctx, section) {
 }
 
 export function registerPromptSections(ctx, config) {
+  // injectViaContext：主实例（complete 人设、无 #40 dist 补丁）走运行期上下文通路；
+  // 岛（默认 false）走 section 通路不变。
+  if (config.injectViaContext === true) {
+    registerPromptContexts(ctx, config);
+    return;
+  }
   addPromptSection(ctx, {
     name: "dsh-wubi",
     order: GLOBAL_PROMPT_ORDER,
@@ -395,8 +430,11 @@ export function registerPromptSections(ctx, config) {
     text: (context) => {
       if (!injectAllowedNow(config, context)) return "";
       // 标准、极简都注入同一份正文。极简只改工具句，不决定注不注入。
+      // 预设级键文本优先（文学契约随 profile 行走）；miss 才走文件链。
+      const presetText = presetInjectText(config, context);
+      const raw = presetText !== null ? presetText : readInjectFallback(context);
       return escapeDshInterpolation(
-        peelChatmlEnvelope(adaptInjectForMinimalPreset(readInjectFallback(context), context)),
+        peelChatmlEnvelope(adaptInjectForMinimalPreset(raw, context)),
       );
     },
   });
@@ -432,6 +470,52 @@ export function registerPromptSections(ctx, config) {
     order: config.postPromptOrder,
     text: (context) => (injectAllowedNow(config, context) ? postPrompt : ""),
   });
+}
+
+// injectViaContext 通路：注入文本与能力协议注册为 systemPrompt.context（运行期上下文，
+// required:true 抗「关闭可选运行期上下文」；complete 人设的裁截只砍 sections 不砍
+// contexts——官方 time-context/skill-catalog 同路）。顺序用 5000+，排在官方 100–220 之后。
+function registerPromptContexts(ctx, config) {
+  const register = (entry, label) => {
+    try {
+      const disposer = ctx.systemPrompt.context(entry);
+      if (typeof disposer === "function" && typeof ctx?.effect === "function") {
+        ctx.effect(() => disposer, "dsh-wubi: context " + label);
+      }
+    } catch (error) {
+      console.warn("[dsh-wubi] systemPrompt.context 注册失败（" + label + "）：", String(error && error.message || error));
+    }
+  };
+  register({
+    name: "dsh-wubi",
+    order: 5000,
+    required: true,
+    interpolate: false,
+    text: (context) => {
+      if (!injectAllowedNow(config, context)) return "";
+      const presetText = presetInjectText(config, context);
+      return escapeDshInterpolation(
+        peelChatmlEnvelope(adaptInjectForMinimalPreset(presetText !== null ? presetText : readInjectFallback(context), context)),
+      );
+    },
+  }, "inject");
+  if (config.capabilityProtocol !== false) {
+    register({
+      name: CAPABILITY_SECTION,
+      order: 5010,
+      required: true,
+      interpolate: false,
+      text: (context) => {
+        if (!injectAllowedNow(config, context)) return "";
+        const redteam = isRedteamSession(context);
+        return capabilityProtocolText({
+          redteam,
+          redteamChild: redteam && context?.agent?.session?.header?.origin === "subagent",
+          enabled: true,
+        });
+      },
+    }, "capability");
+  }
 }
 
 function readInjectFallback(context) {
@@ -511,7 +595,11 @@ function rewriteLiveAssembly(config, assembled, context, decision = { mode: "ful
   // 注入通路，绕过它就等于白名单只拦了明面那半。
   const enabled = injectAllowedNow(config, context);
   const redteam = enabled && isRedteamSession(context);
-  const full = enabled ? readInjectFallback(context) : "";
+  // 预设级键文本优先（与提示词段同一来源），miss 才走文件链——两条注入通路必须同文。
+  // injectViaContext 时注入已走 systemPrompt.context，这里再注会双份；只保留 strip 等旁路。
+  const viaContext = config.injectViaContext === true;
+  const presetText = enabled && !viaContext ? presetInjectText(config, context) : null;
+  const full = enabled && !viaContext ? (presetText !== null ? presetText : readInjectFallback(context)) : "";
   const dshHome = enabled ? core.findDshHome() : "";
   let cwd = "";
   try { cwd = String(context?.agent?.session?.header?.cwd || "").trim(); } catch { /* ignore */ }
@@ -1635,7 +1723,10 @@ function applyHostHooks(ctx, cfg) {
     });
   }
 
-  if (ctx.tools) {
+  // 清洗三工具（status/apply/revert）只在 cleaningTools 未显式关闭时注册：根级工具对
+  // 全部预设可见，主 V5 只把 wubi 当注入通道时（cleaningTools: false）不该让模型看得到
+  // 清洗扳手——CLI 的岛闸管不住工具面，工具闸是同一约束的会话侧半边。
+  if (ctx.tools && cfg.cleaningTools !== false) {
     ctx.tools.register({
       name: "wubi_status",
       description: `查看 dsh 指令权威性清洗状态（${core.ALL_PATCHES.length} patch 清洗进度、shim 注入、override 文件）。`,

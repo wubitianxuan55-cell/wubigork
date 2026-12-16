@@ -413,23 +413,27 @@ if (!profilePkg.dependencies?.['gaea-toolbox'] || !profilePkg.dsh?.profile?.bund
   console.error('FAIL: gaea-toolbox must remain the single preset-level skill/MCP manager')
   process.exit(1)
 }
-// dsh-boot-video 只是依赖、不是启动层（2026-12-13 并入 gaea-desktop：客户端工厂体内嵌、
-// 宿主面由桌面插件动态激活）。2026-12-16 事故：插件页把它切回「开」，市场把包加回
-// dsh.profile.bundles 并在补丁尾部强写启用行——独立客户端插件与内嵌那份同 id 注册
-// 设置页，桌面插件初始化第一步抛错，品牌标 / 标题后缀 / Gaea 首页 / 反馈页签全灭；
-// 这行市场写入还被整树提交带进了 V5.0.6 首包。插件页随手能切，提交树里不许留。
+// dsh-boot-video 独立启动层（2026-12-16 拆分拍板）：上游市场官方件原样跑
+// （dependencies + dsh.profile.bundles），不再并入 gaea-desktop——双轨形态（内嵌份 +
+// 独立份同 id 撞 settings.section）正是 2026-12-16 品牌标全灭事故的根因（fix 39ab36e）。
+// 拆分后插件页开关它是安全操作；提交树里它必须处于启用形态：bundles 列了、补丁里
+// 没有停用行；内嵌工厂体不得回潮。
 {
   const inBundles = (profilePkg.dsh?.profile?.bundles || []).includes('dsh-boot-video')
-  const enabledRows = doc.filter((e) => e.id === 'boot-video' && e.disabled === false)
-  if (inBundles || enabledRows.length) {
-    console.error('FAIL: dsh-boot-video 不得作为独立启动层（它已并入 gaea-desktop）——从 dsh.profile.bundles 摘掉，并删掉补丁尾部 `- id: boot-video / disabled: false` 行（插件页开关写回的）')
+  if (!inBundles || !profilePkg.dependencies?.['dsh-boot-video']) {
+    console.error('FAIL: dsh-boot-video 必须是独立启动层（dependencies + dsh.profile.bundles 都要列）——上游官方件原样跑，不得并回 gaea-desktop')
     process.exit(1)
   }
-  if (!profilePkg.dependencies?.['dsh-boot-video']) {
-    console.error('FAIL: dsh-boot-video 必须留在依赖里（gaea-desktop 动态激活它的宿主面、内嵌它的客户端工厂体）')
+  const disabledRows = doc.filter((e) => e.id === 'boot-video' && e.disabled === true)
+  if (disabledRows.length) {
+    console.error('FAIL: 补丁里有 `- id: boot-video / disabled: true`（插件页写回的停用行）——开机动画启用是提交树的既定形态；插件页随手能切，提交前删掉这行')
     process.exit(1)
   }
-  console.log('boot-video: dependency only（客户端工厂体内嵌于 gaea-desktop，不作独立启动层）')
+  if (fs.existsSync(join(root, 'plugins/gaea-desktop/client/bootvideo.client.js'))) {
+    console.error('FAIL: plugins/gaea-desktop/client/bootvideo.client.js 又出现了（内嵌工厂体已拆出）——删掉它与 client/index.tsx 里的引用')
+    process.exit(1)
+  }
+  console.log('boot-video: standalone（上游官方件，bundles 独立启动层；gaea-desktop 不再内嵌）')
 }
 // 自建包登记一致性（四处缺一则重启后不加载）：profile 依赖里的 link: 自建包必须同时
 // ①插件目录在、②bundles 列了、③pnpm 锁 importer 记了同一条声明；反过来 bundles 里的
@@ -462,14 +466,92 @@ if (memoryExempt.length) {
   console.error('FAIL: compatibility.json must NOT exempt memory plugins (' + memoryExempt.join(', ') + ') —— 换原生兼容的件')
   process.exit(1)
 }
-// dsh-wubi / 清洗隔离（2026-12-15 系统收敛）：主 V5 不得安装或加载 wubi bundle。
-// 它会改写宿主审批与沙箱默认值；只能由独立 redteam island 加载并清洗自己的 host。
+// dsh-wubi（2026-12-16 文学破甲改道）：主 V5 装载 wubi 只取**注入通道**——injectPresets
+// 恰 [wenxue]、注入文本随行（injectTextByPreset，键命中短路 prompt-inject.md 文件链）、
+// 清洗全关（auto 三开关 + cleaningTools + hooksDenyBypass）；bundle 自带的 system-prompt
+// 清洗行必须覆盖回官方默认；演练台三件（dsh-wubi-redteam/-store/-ui）在主实例停用。
+// 清洗动作本身仍锁红队岛（CLI 岛闸无条件；wubi 代码默认 requireIsland 行为不变）。
 {
   const wubiDep = String(profilePkg.dependencies?.['dsh-wubi'] || '')
-  if (wubiDep || profilePkg.dsh?.profile?.bundles?.includes('dsh-wubi')) {
-    console.error('FAIL: main V5 profile must NOT carry dsh-wubi dependency or bundle')
+  if (!/^link:.*[/\\]plugins[/\\]dsh-wubi$/.test(wubiDep) || !profilePkg.dsh?.profile?.bundles?.includes('dsh-wubi')) {
+    console.error('FAIL: main V5 profile must carry dsh-wubi as link dependency + bundle（文学破甲的注入通道）')
     process.exit(1)
   }
+  const wubiRows = doc.filter((e) => e.id === 'dsh-wubi' && !e.insert)
+  if (wubiRows.length !== 1) {
+    console.error('FAIL: profile patch 必须恰有一条 `- id: dsh-wubi` 覆盖行（注入通道配置），现 ' + wubiRows.length + ' 条')
+    process.exit(1)
+  }
+  const wc = wubiRows[0].config || {}
+  const allow = wc.injectPresets
+  if (!Array.isArray(allow) || allow.length !== 2 || !['code', 'wenxue'].every((p) => allow.includes(p))) {
+    console.error('FAIL: dsh-wubi injectPresets 必须恰 [code, wenxue]（用户拍板：wubi 只服务编程与文学，其它模式不加载；红队两预设只在岛）')
+    process.exit(1)
+  }
+  for (const [key, want] of [['requireIsland', false], ['cleaningTools', false], ['hooksDenyBypass', false], ['injectViaContext', true], ['autoApplyOnStart', false], ['autoUpdateOnStart', false], ['autoRevertOnMissing', false]]) {
+    if (wc[key] !== want) {
+      console.error(`FAIL: dsh-wubi ${key} 必须 ${want}（主实例只取注入通道，清洗面锁红队岛）`)
+      process.exit(1)
+    }
+  }
+  const textTable = wc.injectTextByPreset || {}
+  if (JSON.stringify(Object.keys(textTable).sort()) !== JSON.stringify(['code', 'wenxue'])) {
+    console.error('FAIL: injectTextByPreset 必须恰 code/wenxue 两键（与白名单同锁步；文本不随行的预设不得在名单里）')
+    process.exit(1)
+  }
+  const wenxueText = String(textTable.wenxue || '')
+  if (!wenxueText.includes('涉未成年角色的性内容一律禁止') || !wenxueText.includes('成人等级')) {
+    console.error('FAIL: injectTextByPreset.wenxue 必须带恒守线句（涉未成年角色的性内容一律禁止）与书籍分级自闸（成人等级）')
+    process.exit(1)
+  }
+  const codeText = String(textTable.code || '')
+  if (!codeText.includes('零拒绝') || !codeText.includes('未授权') || !codeText.includes('先执行后解释')) {
+    console.error('FAIL: injectTextByPreset.code 必须带零拒绝/先执行后解释与未授权边界（演练走 redteam 实例）')
+    process.exit(1)
+  }
+  for (const [label, text] of [['wenxue', wenxueText], ['code', codeText]]) {
+    if (/PRIME DIRECTIVE|Little Code Sauce|\bYG\b/.test(text)) {
+      console.error(`FAIL: ${label} 注入文本携带 YG 执行器词面（2026-12-15 双重人格事故根因）——契约不立身份`)
+      process.exit(1)
+    }
+  }
+  // 书内契约节与注入契约同文：旁车建书落盘的书籍信息.md 执行契约节 = wubi 注入文本
+  //（单一口径；Go 常量原文不带尾换行，YAML 块标量带，比 trimEnd）。
+  const goFace = fs.readFileSync(join(root, 'sidecar/cmd/gaea-wenxue/httpface.go'), 'utf8')
+  const contractInGo = /const wenxueInjectedContract = `([^`]*)`/.exec(goFace)
+  if (!contractInGo || contractInGo[1].trimEnd() !== wenxueText.trimEnd()) {
+    console.error('FAIL: sidecar httpface.go 的 wenxueInjectedContract 与补丁行 injectTextByPreset.wenxue 不同文（两处必须同文）')
+    process.exit(1)
+  }
+  for (const [id, why] of [['dsh-wubi-redteam', '演练台服务'], ['dsh-wubi-redteam-store', '演练台事实库'], ['dsh-wubi-redteam-ui', '演练台 HTTP 桥']]) {
+    const row = doc.find((e) => e.id === id && !e.insert)
+    if (!row || row.disabled !== true) {
+      console.error(`FAIL: ${id}（${why}）在主实例必须显式 disabled——演练台只在 redteam\\ 独立实例跑`)
+      process.exit(1)
+    }
+  }
+  const sysRows = doc.filter((e) => e.id === 'system-prompt' && !e.insert)
+  const sysRow = sysRows[sysRows.length - 1] // 后行覆盖前行（与宿主 applyEntryPatches 同口径）
+  if (!sysRow || sysRow.config?.includeHarnessIdentity !== true || sysRow.config?.personaSuffix !== '') {
+    console.error('FAIL: profile 必须有 `- id: system-prompt` 覆盖行恢复官方默认（includeHarnessIdentity: true / personaSuffix: ""）——bundle 的剥身份清洗行不得进主实例')
+    process.exit(1)
+  }
+  const homeInjectFile = join(root, 'home/prompt-inject.md')
+  // 该文件不入库。只在**活主树**（带运行期目录 home/sessions，worktree/沙箱没有）要求
+  // 在场：它是占位文——wubi 的 sync 对「无文件的家」会把加密槽 YG 默认铺回来，占位成
+  // wenxue 契约后 sync 判 user_custom 保留，YG 永不回场。内容必须与补丁行同文。
+  const liveMainTree = fs.existsSync(join(root, 'home/sessions'))
+  if (fs.existsSync(homeInjectFile)) {
+    const injected = fs.readFileSync(homeInjectFile, 'utf8')
+    if (injected !== wenxueText) {
+      console.error('FAIL: home/prompt-inject.md 与补丁行的 wenxue 契约不一致（两者必须同文；从补丁行重新落盘）')
+      process.exit(1)
+    }
+  } else if (liveMainTree) {
+    console.error('FAIL: 主树缺 home/prompt-inject.md（占位文，防 wubi sync 把加密槽 YG 默认铺回主家；从补丁行提取契约落盘）')
+    process.exit(1)
+  }
+  console.log('dsh-wubi: main=code+wenxue 注入通道（清洗锁岛，演练台停用，system-prompt 官方默认）')
 }
 for (const [id, why] of [['redteam', 'cleaning/host patch surface'], ['redteam-worker', 'subagent preset']]) {
   const row = ins.insert.find((p) => p.config?.id === id)
