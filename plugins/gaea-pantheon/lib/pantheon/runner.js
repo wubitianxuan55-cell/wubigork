@@ -1,0 +1,324 @@
+// CLI 席执行器 —— spawn + JSON-lines 流解析 + 增量落盘回调 + 续接（批 1）。
+//
+// 解析契约蒸馏自 V4 runner.go / seatguard.go（本机 codex-cli 0.165 与桌面端
+// zcode.cjs 实锤事件族）：
+//   codex exec --json：
+//     {"type":"thread.started","thread_id":…}        → 引擎会话 ID（续接凭证）
+//     {"type":"item.completed","item":{"type":"agent_message","text":…}} → 权威全文
+//     {"type":"turn.completed","usage":{"input_tokens","cached_input_tokens","output_tokens"}} → 完成门+账目
+//   zcode（stream-json）：
+//     {"type":"session","sessionId":…} / {"type":"result","sessionId":…} → 会话 ID
+//     payload.kind="text_delta" + payload.delta      → 直播增量
+//     type="turn.completed"（或旧信封 payload.kind）+ payload.response → 权威全文
+//     {"type":"status","phase":"step_end","usage":{…}} → 步账
+//
+// grok 通道（spike）：Grok Build 引擎自起 + 命名管道 RPC。spike 通过前，
+// runGrokSeat 返回明确的 unavailable 错误；回落通道（xAI API 模型席）见文件尾。
+
+import { spawn } from 'node:child_process'
+import { writeFileSync, mkdirSync, existsSync, rmSync, readFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { clampRunes, LIMITS } from './brief.js'
+import { isScript, resolveOnPath, zcodeEntryCandidates, zcodePersonalProvider, zcodeBuiltinProvider } from './seats.js'
+
+export const DEFAULT_ROUND_TIMEOUT_MS = 10 * 60 * 1000
+
+const cmdJoin = (exe, args) => [exe, ...args.map((a) => /[\s"]/i.test(a) ? '"' + String(a).replace(/"/g, '""') + '"' : a)].join(' ')
+
+/** 起 CLI 进程：.cmd/.bat 包 cmd /d /s /c（Node 直接 spawn 脚本会 EINVAL）。 */
+function startProcess(exe, args, { cwd, env, stdin }) {
+  const useScript = isScript(exe)
+  const child = useScript
+    ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdJoin(exe, args)], { cwd, env, windowsHide: true, windowsVerbatimArguments: true })
+    : spawn(exe, args, { cwd, env, windowsHide: true })
+  if (stdin != null && child.stdin) {
+    child.stdin.on('error', () => { /* EPIPE：进程提前退出属正常 */ })
+    child.stdin.end(stdin, 'utf8')
+  } else if (child.stdin) {
+    child.stdin.end()
+  }
+  return child
+}
+
+// ── 流式解析状态机（codex / zcode 共用骨架） ──
+
+function makeStreamState() {
+  return {
+    text: '',            // 权威全文（收尾事件优先）
+    deltaReassembly: '', // 逐段增量重装（收尾缺失时的兜底）
+    engineSessionId: '',
+    usage: { steps: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 },
+    completed: false,
+    failed: false,
+    failReason: '',
+    rawTail: '',         // 原始输出尾部环（事件全对不上时救场用）
+    sawDelta: false,
+  }
+}
+
+const asStr = (v) => (typeof v === 'string' ? v : '')
+const asInt = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0 }
+
+function applyEvent(st, obj, onDelta) {
+  const type = asStr(obj.type).toLowerCase()
+  const payload = obj.payload && typeof obj.payload === 'object' ? obj.payload : null
+  const payloadKind = payload ? asStr(payload.kind).toLowerCase() : ''
+
+  // 会话 ID（zcode：session/result；codex：thread.started）
+  if (type === 'session' || type === 'result') {
+    const id = asStr(obj.sessionId) || asStr(payload?.sessionId)
+    if (id) st.engineSessionId = id
+  }
+  if (type === 'thread.started') {
+    const id = asStr(obj.thread_id)
+    if (id) st.engineSessionId = id
+  }
+
+  // 直播增量（zcode text_delta；其余通道常见 delta 键名一并认）
+  if (payloadKind === 'text_delta') {
+    const delta = asStr(payload.delta)
+    if (delta) {
+      st.sawDelta = true
+      st.deltaReassembly += delta
+      if (onDelta) onDelta(delta)
+    }
+  }
+
+  // 步账（zcode status/step_end）
+  if (type === 'status' && asStr(obj.phase).toLowerCase() === 'step_end') {
+    const u = obj.usage && typeof obj.usage === 'object' ? obj.usage : null
+    if (u) {
+      st.usage.steps += 1
+      st.usage.inputTokens += asInt(u.inputTokens)
+      st.usage.cacheReadTokens += asInt(u.cacheReadTokens)
+      st.usage.outputTokens += asInt(u.outputTokens)
+    }
+  }
+
+  // 收尾账目（codex turn.completed：input_tokens 含 cached，须扣除）
+  if (type === 'turn.completed') {
+    st.completed = true
+    const u = obj.usage && typeof obj.usage === 'object' ? obj.usage : null
+    if (u) {
+      st.usage.steps += 1
+      let input = asInt(u.input_tokens ?? u.inputTokens)
+      let cached = asInt(u.cached_input_tokens ?? u.cacheReadTokens)
+      if (cached > input) cached = input
+      st.usage.inputTokens += input - cached
+      st.usage.cacheReadTokens += cached
+      st.usage.outputTokens += asInt(u.output_tokens ?? u.outputTokens)
+    }
+    // zcode 新信封：权威全文在 payload.response
+    const resp = asStr(payload?.response).trim()
+    if (resp) st.text = resp
+  }
+  if (type === 'turn.failed' || payloadKind === 'turn.failed') {
+    st.failed = true
+    st.failReason = asStr(payload?.error || payload?.message || '席位引擎回合失败')
+  }
+
+  // 权威全文载体：顶层 agent_message/assistant_message/result（zcode 旧信封/DSH 形态）
+  // 与 codex item.completed 的 item.agent_message。
+  const topKind = ['agent_message', 'assistant_message', 'result'].includes(type)
+  if (topKind && !st.text) {
+    for (const key of ['text', 'response', 'result', 'message', 'output']) {
+      const t = asStr(obj[key]).trim()
+      if (t) { st.text = t; break }
+    }
+  }
+  if ((type === 'item.started' || type === 'item.completed')) {
+    const item = obj.item && typeof obj.item === 'object' ? obj.item : null
+    const itemType = asStr(item?.type).toLowerCase()
+    if (itemType === 'agent_message' || itemType === 'assistant_message') {
+      const t = asStr(item?.text).trim()
+      if (t && (type === 'item.completed' || !st.text)) st.text = t
+    }
+    if (itemType === 'error' && type === 'item.completed') {
+      st.failed = true
+      st.failReason = asStr(item?.text || item?.message || '席位引擎报错')
+    }
+  }
+}
+
+function parseStream(state, chunk) {
+  state.rawTail = (state.rawTail + chunk).slice(-4000)
+  // JSON-lines：按行拆，残行留缓冲
+  let buffer = state.lineBuf || ''
+  const lines = (buffer + chunk).split('\n')
+  state.lineBuf = lines.pop() || ''
+  for (const line of lines) {
+    const t = line.trim()
+    if (!t.startsWith('{')) continue
+    try {
+      applyEvent(state, JSON.parse(t))
+    } catch { /* 半行/噪声：忽略 */ }
+  }
+}
+
+function finalizeStream(state) {
+  if (state.completed && state.text) return state.text
+  if (!state.completed && state.text) return state.text
+  if (state.sawDelta && state.deltaReassembly.trim()) return state.deltaReassembly.trim()
+  // 事件全对不上（异构 CLI 输出兜底）：原始输出尾环里的可读文本
+  const salvage = state.rawTail.split('\n').filter((l) => !l.trim().startsWith('{')).join('\n').trim()
+  return salvage
+}
+
+// ── 席位命令构造 ──
+
+/** codex：V4 codexExecSpec 移植。prompt 走 stdin（'-'），resume 走 `exec resume <id>`。 */
+function codexCommand({ prompt, resumeId }) {
+  const exe = resolveOnPath('codex')
+  if (!exe) throw new Error('未找到 codex 命令')
+  const args = []
+  if (String(resumeId || '').trim()) args.push('exec', 'resume', String(resumeId).trim(), '--json')
+  else args.push('exec', '--json')
+  args.push(
+    '-c', 'sandbox_mode="workspace-write"',
+    '-c', 'sandbox_workspace_write.network_access=true',
+    '-c', 'web_search="live"',
+    '--skip-git-repo-check',
+  )
+  args.push('-')
+  return { exe, args, stdin: clampRunes(prompt) }
+}
+
+/** zcode：V4 zcodeCommandSpec 移植（plan 模式、禁派生、stream-json、provider env）。 */
+function zcodeCommand({ prompt, resumeId, seatWorkDir, images = [] }) {
+  const exe = resolveOnPath('node')
+  if (!exe) throw new Error('未找到 Node.js')
+  const entry = zcodeEntryCandidates().find((p) => existsSync(p))
+  if (!entry) throw new Error('未找到桌面端内置 zcode.cjs')
+  let promptArg = clampRunes(prompt)
+  let cleanupPath = ''
+  if ([...promptArg].length > LIMITS.zcodeInlineRunes) {
+    // Windows argv 32K 硬顶：长任务书落临时文件，只给短指令（V4 prepareZCodePrompt）
+    cleanupPath = join(seatWorkDir, 'prompt-' + Date.now() + '.md')
+    mkdirSync(dirname(cleanupPath), { recursive: true })
+    writeFileSync(cleanupPath, promptArg, 'utf8')
+    promptArg = [
+      '先完整读取这个文件：' + cleanupPath,
+      '该文件是本轮议事任务书（议题/材料/已发生的讨论/陈词契约），读完再按文件里的要求完成本轮陈词。',
+      '这是议事讨论，不是代码实施计划，也不是等待批准的实施方案。不要派生 subagent、并行助手或 Workflow，不要写文件。只使用完成本轮陈词所必需的只读工具；材料足够后立即输出任务书要求的完整陈词，把未核验项写进置信度或遗留项。',
+    ].join('\n')
+  }
+  const args = []
+  for (const img of images) args.push('--attach', img)
+  args.push('--prompt', promptArg, '--cwd', seatWorkDir, '--mode', 'plan',
+    // 一席必须代表一个独立判断主体：禁派生子代理/工作流（V4 席位契约）
+    '--disallowed-tools', 'Agent', 'Workflow',
+    '--output-format', 'stream-json', '--no-color')
+  if (String(resumeId || '').trim()) args.push('--resume', String(resumeId).trim())
+  const env = { ...process.env, NO_COLOR: '1' }
+  // 注：V4 的「内置目录缺省模型覆盖」已被上游 CDN 目录权威破解（2026-12-17 实测
+  // 判 stale），zcode 席位当前卡在无头模型选择缺口——探针如实报不可用，适配器
+  // 保留待上游补通道。
+  const builtin = zcodeBuiltinProvider()
+  const personal = zcodePersonalProvider()
+  if (existsSync(builtin)) env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE = builtin
+  if (existsSync(personal)) env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE = personal
+  const cleanups = cleanupPath ? [cleanupPath] : []
+  return { exe, args: [entry, ...args], env, cleanupPaths: cleanups }
+}
+
+/**
+ * 跑一席一轮。返回 { ok, text, usage, engineSessionId, durationMs, error? }。
+ * 执行中经 onDelta( SeatLive ) 汇报直播（增量 + 阶段），由调用方节流落盘。
+ * signal（AbortSignal）可用于终止。
+ */
+export async function runSeatRound(o) {
+  const { seat, prompt, resumeId = '', seatWorkDir, images = [], onDelta, timeoutMs = DEFAULT_ROUND_TIMEOUT_MS, signal } = o
+  const startedAt = Date.now()
+  let command
+  try {
+    if (seat.channel === 'grok') return await runGrokSeat(o, startedAt)
+    if (seat.id === 'codex') command = codexCommand({ prompt, resumeId })
+    else if (seat.id === 'zcode') command = zcodeCommand({ prompt, resumeId, seatWorkDir, images })
+    else throw new Error('席位无 CLI 通道：' + seat.id)
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
+  }
+  mkdirSync(seatWorkDir, { recursive: true })
+  const st = makeStreamState()
+  if (resumeId && !command.stdin) st.engineSessionId = String(resumeId).trim()
+  await new Promise((resolve) => {
+    const child = startProcess(command.exe, command.args, { cwd: seatWorkDir, env: command.env || process.env, stdin: command.stdin })
+    let timer = setTimeout(() => finish(new Error('席位轮超时（' + Math.round(timeoutMs / 60000) + ' 分钟）——已终止')), timeoutMs)
+    const finish = (err) => {
+      clearTimeout(timer)
+      timer = null
+      try { child.kill() } catch { /* 已退出 */ }
+      resolve(err ? { err } : null)
+    }
+    signal?.addEventListener('abort', () => finish(new Error('已被终止')), { once: true })
+    child.stdout?.setEncoding('utf8')
+    child.stdout?.on('data', (chunk) => {
+      parseStream(st, String(chunk))
+      if (onDelta && st.sawDelta) onDelta({ deltaReassembly: st.deltaReassembly, engineSessionId: st.engineSessionId || '' })
+    })
+    child.stderr?.setEncoding('utf8')
+    child.stderr?.on('data', () => { /* CLI 日志只进 stderr：不进直播 */ })
+    child.on('error', (e) => finish(e))
+    child.on('close', () => finish(null))
+  }).then((r) => { if (r?.err && !st.failed && !st.completed) { st.failed = true; st.failReason = String(r.err.message || r.err) } })
+  for (const p of command.cleanupPaths || []) { try { rmSync(p, { force: true }) } catch { /* 忽略 */ } }
+  const text = finalizeStream(st)
+  const engineSessionId = st.engineSessionId
+  if (st.failed && !text) {
+    return { ok: false, error: st.failReason || '席位无输出', durationMs: Date.now() - startedAt, usage: st.usage, engineSessionId }
+  }
+  if (!text) {
+    return { ok: false, error: '席位无可读输出（事件流未能解析出发言）', durationMs: Date.now() - startedAt, usage: st.usage, engineSessionId }
+  }
+  return { ok: true, text, usage: st.usage, engineSessionId, durationMs: Date.now() - startedAt }
+}
+
+const zeroUsage = () => ({ steps: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 })
+
+// ── grok 通道（spike 占位）──
+//
+// 通道拍板（2026-12-16）：spike 自起 Grok Build 引擎宿主
+//（%LOCALAPPDATA%/Programs/cursor/resources/app/molten/dist/engine/engine-entry.cjs，
+//  --listen 命名管道 + 隔离 agents-dir；完整旗标清单见 ~/.grok/agent-host-daemon/daemon.log）
+//  后探管道 RPC 协议。spike 通过前本函数恒 unavailable；通过后在此实现适配器，
+//  并把 seats.js 的 grok 探针接上。回落通道（需用户提供 xAI key，config 化）：
+//  GAEA_PANTHEON_GROK_API + GAEA_PANTHEON_GROK_KEY 环境变量在位时走 OpenAI 兼容
+//  /chat/completions 直调（模型默认 grok-4）。
+async function runGrokSeat(o, startedAt) {
+  const apiBase = String(process.env.GAEA_PANTHEON_GROK_API || '').trim().replace(/\/+$/, '')
+  const key = String(process.env.GAEA_PANTHEON_GROK_KEY || '').trim()
+  if (apiBase && key) {
+    return runOpenAiCompatSeat(o, startedAt, apiBase, key, String(process.env.GAEA_PANTHEON_GROK_MODEL || 'grok-4'))
+  }
+  return { ok: false, error: 'Grok Build 引擎通道未接通（spike 进行中），且未配置 xAI API 回落（GAEA_PANTHEON_GROK_API/KEY）', durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
+}
+
+/** OpenAI 兼容回落通道（非流式单发；会话续接靠全量重放——首期够用）。 */
+async function runOpenAiCompatSeat(o, startedAt, apiBase, key, model) {
+  const { prompt, resumeId = '', onDelta } = o
+  const history = Array.isArray(o.historyMessages) ? o.historyMessages : []
+  const messages = resumeId
+    ? [...history, { role: 'user', content: clampRunes(prompt) }]
+    : [{ role: 'user', content: clampRunes(prompt) }]
+  try {
+    const res = await fetch(apiBase + '/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+      body: JSON.stringify({ model, messages }),
+    })
+    if (!res.ok) throw new Error('xAI API ' + res.status + ': ' + (await res.text()).slice(0, 300))
+    const data = await res.json()
+    const text = String(data?.choices?.[0]?.message?.content || '').trim()
+    if (!text) throw new Error('xAI API 空回复')
+    const u = data?.usage || {}
+    if (onDelta) onDelta({ deltaReassembly: text, engineSessionId: '' })
+    return {
+      ok: true, text,
+      usage: { steps: 1, inputTokens: asInt(u.prompt_tokens), cacheReadTokens: asInt(u.prompt_tokens_details?.cached_tokens), outputTokens: asInt(u.completion_tokens) },
+      engineSessionId: '',
+      durationMs: Date.now() - startedAt,
+    }
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
+  }
+}

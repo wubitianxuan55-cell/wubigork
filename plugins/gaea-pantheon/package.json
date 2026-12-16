@@ -1,0 +1,27 @@
+{
+  "name": "gaea-pantheon",
+  "version": "0.1.0",
+  "description": "Gaea 自建：众神殿——本机异构四席圆桌议事台（codex/gaea/grok/zcode）。单插件承载：宿主半边出 pantheon 工具族（主席会话编排 CLI 席与档案）+ 面板 RPC 数据面；客户端半边出主区面板（名册/议题/直播/纪要/签注）。语义层蒸馏自 V4 internal/pantheon 议事协议（协议行/分歧台账/停机判据/Verdict）。",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "immediately": true,
+      "inject": [],
+      "platform": "web"
+    }
+  }
+}

@@ -17,7 +17,7 @@ const sidecarDir = join(root, 'sidecar')
 const node = process.execPath
 const checksOnly = process.argv.includes('--checks')
 
-const PANELS = ['gaea-sidebar', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-modelcenter', 'gaea-dream', 'gaea-sidepanel', 'gaea-desktop', 'gaea-toolbox', 'gaea-memory']
+const PANELS = ['gaea-sidebar', 'gaea-cost', 'gaea-proposal', 'gaea-wenxue', 'gaea-modelcenter', 'gaea-dream', 'gaea-sidepanel', 'gaea-desktop', 'gaea-toolbox', 'gaea-memory', 'gaea-pantheon']
 const EXES = ['gaea-cost-sidecar.exe', 'gaea-proposal-sidecar.exe', 'gaea-wenxue-sidecar.exe']
 const SIDECAR_BUILD = '旁车 vet + build'
 
