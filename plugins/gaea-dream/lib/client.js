@@ -2938,7 +2938,7 @@ function DreamPanel() {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-identity", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-brand-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PanelIcon, {}) }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "CREATIVE STUDIO \xB7 V5.0.6" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "CREATIVE STUDIO \xB7 V5.0.7" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "\u7ED8\u68A6" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u628A\u63D0\u793A\u8BCD\u3001\u6A21\u578B\u4E0E\u53C2\u6570\u6536\u8FDB\u540C\u4E00\u5F20\u521B\u4F5C\u753B\u5E03\u3002" })
         ] })
