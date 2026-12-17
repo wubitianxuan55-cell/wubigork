@@ -12,9 +12,12 @@
 //           内容 = 固化条目正文 + 三层索引行（标题 + 一句钩子 + 引用键）。
 //   检索    只在模型调 memory_search 时发生，没有每轮自动召回。
 //
-// 写入门：remember 走宿主原生审批卡（ctx.approval.request），卡片带近邻提示。完全
-// 权限会话（审批策略 never，宿主拒答一切审批）默认拒绝写入；config.unattendedWrites
-// =true 才由插件自决放行（V4「未经确认不写」红线，默认不破）。
+// 写入门：remember 恒过确认。优先宿主原生审批卡（ctx.approval.request，带审计对，
+// 卡面带近邻提示）；审批 seam 到不了人时——完全权限会话（审批策略 never，宿主对审批
+// 恒拒答）、没有审批服务、或审批没人应答——回落 ctx.userQuestions 弹问答确认卡
+// （ask_user_question 同一条通路，不受审批策略管；子代理发起时挂 live 根代理发问）。
+// 两条通路都不通才拒绝写入——V4「未经确认不写」红线不破。config.unattendedWrites=true
+// 时 never 会话由插件自决放行（无人值守）。
 //
 // 面板数据面：connection.fetch.register('/api/gaea-memory')，浏览器同源 POST
 // {endpoint, payload}（gaea-toolbox 同款契约）。面板是管理面：不限可见范围。
@@ -34,6 +37,9 @@ const CONTEXT_ORDER = 150
 const DEFAULTS = { unattendedWrites: false }
 const NEAR_DUPLICATE = 0.85 // 余弦 ≥0.85 判语义重复（V4 同值）
 const NEIGHBOR_TIMEOUT_MS = 2000 // 本地引擎冷启动要几秒，审批卡不能干等
+const CONFIRM_LABEL = '确认' // 问答确认卡的放行项
+const REJECT_LABEL = '拒绝' // 问答确认卡的拒绝项
+const REJECT_TEXT = '用户拒绝了这次记忆写入（未保存）。用户说了原因就按原因调整；不要原样重试。'
 
 const REMEMBER_DESC = '记忆的存与删（归属三层：全局 / 模式 / 工作空间）。'
   + '默认 action=save：存一条跨会话的事实——值得长期保留的才记，瞬时状态和用户明令不存的不要记；执行时弹确认卡，用户确认才落盘。'
@@ -106,6 +112,19 @@ export function createService({ home, config = {}, fetchImpl, env, log = console
       cur = ps
     }
     return cur
+  }
+
+  /**
+   * live 根代理：ctx.userQuestions 只接受根代理（子代理调用抛 DELEGATED_CALLER），
+   * 确认卡要挂在人看得见的根会话上发问。agents 服务给不出（形态不符 / 已不在册）就
+   * 返回 undefined，调用方拿发起代理硬试，错误如实回给模型。
+   */
+  function rootAgentOf(session) {
+    const agents = getService('agents')
+    if (!agents || typeof agents.get !== 'function') return undefined
+    const root = rootSessionOf(session)
+    const agent = root ? agents.get(root.id) : undefined
+    return agent && agent.session ? agent : undefined
   }
 
   /**
@@ -241,32 +260,69 @@ export function createService({ home, config = {}, fetchImpl, env, log = console
     return { entry, target, prev, near }
   }
 
-  /** 审批门：ask 策略走宿主审批卡；never 策略（完全权限）宿主拒答，默认拒绝写入。 */
+  /**
+   * 审批门。优先宿主原生审批卡（ctx.approval.request，带审计对；ask 策略）。审批 seam
+   * 到不了人时——never 策略（完全权限，宿主对审批恒拒答）、没有审批服务、审批没人应答
+   * （unavailable）或审批本身抛错——回落 ctx.userQuestions 弹问答确认卡，两条通路都不通
+   * 才拒绝写入（红线：未经确认不写）。unattendedWrites=true 时 never 会话自决放行。
+   */
   async function approve(exec, reason) {
     const approval = getService('approval')
     const session = exec.agent.session
     const policy = approval
       ? (typeof approval.overrideOf === 'function' ? approval.overrideOf(session) : undefined) ?? (approval.config && approval.config.policy) ?? 'ask'
       : 'ask'
-    if (policy === 'never') {
-      if (cfg.unattendedWrites) return { ok: true, how: 'unattended' }
-      return {
-        ok: false,
-        text: '未保存：本会话是完全权限（审批策略 never），宿主不弹审批卡，而记忆写入必须经用户确认。请让用户在「记忆库」面板里手动保存，或把会话切到会询问的权限模式后再试。',
+    if (policy === 'never' && cfg.unattendedWrites) return { ok: true, how: 'unattended' }
+    if (approval && typeof approval.request === 'function' && policy !== 'never') {
+      try {
+        const outcome = await approval.request({ agent: exec.agent, toolName: 'remember', callId: exec.callId, reason, signal: exec.signal })
+        if (outcome === 'allowed-once') return { ok: true, how: 'allowed' }
+        if (outcome === 'rejected') return { ok: false, text: REJECT_TEXT }
+        // unavailable（没有应答方）与别的非裁决态：问答通路再给一次机会
+      } catch {
+        // 审批 seam 抛错（回合外等）：同样回落问答通路
       }
     }
-    if (!approval || typeof approval.request !== 'function') {
-      return { ok: false, text: '未保存：宿主没有审批服务，记忆写入无法取得用户确认。' }
+    return confirmViaQuestions(exec, reason)
+  }
+
+  /** 问答确认卡（ctx.userQuestions）：never 策略与审批 seam 不通时的兜底门。 */
+  async function confirmViaQuestions(exec, reason) {
+    const uq = getService('userQuestions')
+    if (!uq || typeof uq.ask !== 'function') {
+      return {
+        ok: false,
+        text: '未保存：宿主给不出任何可用的确认通道（审批与问答界面都不在），而记忆写入必须经用户确认。'
+          + '无人值守场景可把 gaea-memory 的 unattendedWrites 配置成 true 改为免确认写入。',
+      }
     }
-    let outcome
+    // userQuestions 只收根代理：子代理发起的写入把确认卡挂到 live 根代理（人看得见的根会话）。
+    const agent = rootAgentOf(exec.agent.session) ?? exec.agent
     try {
-      outcome = await approval.request({ agent: exec.agent, toolName: 'remember', callId: exec.callId, reason, signal: exec.signal })
-    } catch {
-      outcome = 'unavailable'
+      const answer = await uq.ask({
+        agent,
+        signal: exec.signal,
+        questions: [{
+          id: 'gaea-memory:confirm',
+          question: '确认这次记忆库操作？',
+          header: '记忆库',
+          detail: reason,
+          options: [
+            { label: CONFIRM_LABEL, description: '放行这次记忆操作' },
+            { label: REJECT_LABEL, description: '不落盘；要说明原因可选「其他」作答' },
+          ],
+        }],
+      })
+      const picked = answer && Array.isArray(answer.answers) ? answer.answers[0] : null
+      if (picked && Array.isArray(picked.selected) && picked.selected.includes(CONFIRM_LABEL)) return { ok: true, how: 'question' }
+      const custom = picked && typeof picked.custom === 'string' ? truncateRunes(M.oneLine(picked.custom), 200).trim() : ''
+      if (custom) return { ok: false, text: `未保存：用户没有放行，在确认卡上答复：「${custom}」。按答复调整；不要原样重试。` }
+      return { ok: false, text: REJECT_TEXT }
+    } catch (e) {
+      const code = e && e.code ? String(e.code) : ''
+      if (code === 'ASK_ABORTED' || (exec.signal && exec.signal.aborted)) return { ok: false, text: '未保存：确认卡被中止，没有取得用户确认。' }
+      return { ok: false, text: `未保存：确认卡没能送达用户（${code || String((e && e.message) || e)}）。无人值守场景可把 gaea-memory 的 unattendedWrites 配置成 true。` }
     }
-    if (outcome === 'allowed-once') return { ok: true, how: 'allowed' }
-    if (outcome === 'rejected') return { ok: false, text: '用户拒绝了这次记忆写入（未保存）。用户说了原因就按原因调整；不要原样重试。' }
-    return { ok: false, text: `未保存：没有取得用户确认（${outcome}）。` }
   }
 
   /** 审批卡摘要：写入 / 更新哪条、落在哪一层、与哪条已有记忆高度相似。 */
@@ -461,7 +517,7 @@ export function createService({ home, config = {}, fetchImpl, env, log = console
       }
       case 'status': {
         const status = await engine.status()
-        return { ...status, pendingVectors: store.pendingVectors(store.all().filter((e) => !e.archivedAt)) }
+        return { ...status, pendingVectors: store.pendingVectors(store.all().filter((e) => !e.archivedAt)), gate: { unattendedWrites: !!cfg.unattendedWrites } }
       }
       case 'read':
         return { entry: withBody(need(payload.key)) }

@@ -2,7 +2,8 @@
 //
 // 覆盖：三层归属与硬隔离（全局 / 模式 / 工作空间；子代理沿父会话取归属）、会话常驻块
 // （固化正文 + 三层索引）、检索（字面 + 假向量 + 假精排）、remember 的审批门（放行 / 拒绝 /
-// 完全权限默认拒 / unattendedWrites 放行）、脱敏、撞名、近邻、回收站、移动归属、文件布局与
+// 完全权限回落问答卡：确认、拒绝、自答、子代理挂根代理、无通道拒、审批没人应答回落 /
+// unattendedWrites 放行）、脱敏、撞名、近邻、回收站、移动归属、文件布局与
 // 文件头往返、本地引擎绑定（只走本机地址）。全部在临时家里跑，fetch 只放行假引擎。
 // 用法：node memory.test.mjs <plugins/gaea-memory/lib 目录>
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'
@@ -76,7 +77,11 @@ const handlers = {}
 const routes = []
 const effects = []
 const connection = { fetch: { register: (route) => routes.push(route) } }
-const services = { connection, agents, approval }
+// 假问答通路（ctx.userQuestions）：记录收到的确认卡，答案由 qReply 控制。
+const asks = []
+let qReply = { answers: [{ id: 'gaea-memory:confirm', selected: ['确认'] }] }
+const userQuestions = { ask: async (req) => { asks.push(req); return qReply } }
+const services = { connection, agents, approval, userQuestions }
 const ctx = {
   effect: (fn, label) => {
     const d = fn()
@@ -223,12 +228,37 @@ check('撞名拒绝：同名条目在别的归属目录', threw.includes('可见
 check('撞名时没有落盘', !existsSync(join(root, 'wenxue', '_mode', '别区条目.md')))
 const outNear = await run('remember', { name: '对白引号口径', description: '文学板块所有作品对白不加引号', body: '所有人物对白直接写，不用引号包裹。' }, sessA)
 check('近邻提示进审批卡与回执', approvals[approvals.length - 1].includes('高度相似') && approvals[approvals.length - 1].includes('[对白不加引号]') && outNear.text.includes('高度相似'), approvals[approvals.length - 1])
-// 完全权限会话
+// 完全权限会话：审批 seam 恒拒答 → 确认卡回落问答通路（ctx.userQuestions）
 approval.config = { policy: 'never' }
 const n1 = await run('remember', { name: '完全权限写入', description: 'd', body: 'b' }, sessA)
-check('完全权限会话默认拒绝写入（未经确认不写）', n1.text.includes('未保存') && n1.text.includes('完全权限') && !existsSync(join(root, 'wenxue', M.workspaceKeyOf(wsA), '完全权限写入.md')), n1.text)
-check('完全权限下 forget 同样被拒', (await run('remember', { action: 'forget', name: '日本之家人物' }, sessA)).text.includes('未保存'))
+check('完全权限会话：确认卡走问答通路，确认 → 落盘', n1.text.includes('已存记忆') && asks.length === 1 && existsSync(join(root, 'wenxue', M.workspaceKeyOf(wsA), '完全权限写入.md')), n1.text)
+check('问答卡：卡面摘要进 detail，确认/拒绝两选项', asks[0].questions[0].detail.includes('写入记忆：完全权限写入') && asks[0].questions[0].options.map((o) => o.label).join(',') === '确认,拒绝', JSON.stringify(asks[0].questions[0]))
+qReply = { answers: [{ id: 'gaea-memory:confirm', selected: ['拒绝'] }] }
+const n2 = await run('remember', { name: '完全权限写入', description: 'd2', body: 'b2' }, sessA)
+check('问答卡拒绝 → 不落盘', n2.text.includes('用户拒绝') && M.parseEntry(readFileSync(join(root, 'wenxue', M.workspaceKeyOf(wsA), '完全权限写入.md'), 'utf8'), '完全权限写入').summary === 'd', n2.text)
+qReply = { answers: [{ id: 'gaea-memory:confirm', selected: [], custom: '先别记这个' }] }
+const n3 = await run('remember', { name: '完全权限写入', description: 'd3', body: 'b3' }, sessA)
+check('问答卡「其他」自答 → 不落盘并把答复带给模型', n3.text.includes('未保存') && n3.text.includes('先别记这个') && M.parseEntry(readFileSync(join(root, 'wenxue', M.workspaceKeyOf(wsA), '完全权限写入.md'), 'utf8'), '完全权限写入').summary === 'd', n3.text)
+qReply = { answers: [{ id: 'gaea-memory:confirm', selected: ['拒绝'] }] }
+const n4 = await run('remember', { action: 'forget', name: '日本之家人物' }, sessA)
+check('完全权限下 forget 同样走问答卡，拒绝 → 不删', n4.text.includes('用户拒绝') && (await rpc('preview', { mode: 'wenxue', wsPath: wsA })).value.visible.some((e) => e.name === '日本之家人物'), n4.text)
+// 子代理发起的写入：userQuestions 拒收子代理 → 确认卡挂 live 根代理（p1）
+const sub = { id: 'sub1', header: { parentSession: 'p1', agentPreset: 'redteam-worker', cwd: 'Z:/' } }
+qReply = { answers: [{ id: 'gaea-memory:confirm', selected: ['确认'] }] }
+const n5 = await run('remember', { name: '子代理代写', description: 'd', body: 'b' }, sub)
+check('子代理发起的写入：确认卡挂到根代理，确认 → 落盘', n5.text.includes('已存记忆') && asks[asks.length - 1].agent && asks[asks.length - 1].agent.session.id === 'p1' && existsSync(join(root, 'cost', M.workspaceKeyOf('E:/造价/项目'), '子代理代写.md')), n5.text)
+// 问答通路也不在 → 拒绝写入（红线不破）
+delete services.userQuestions
+const n6 = await run('remember', { name: '没通道写入', description: 'd', body: 'b' }, sessA)
+check('两条通路都不在 → 拒绝写入并指路 unattendedWrites', n6.text.includes('未保存') && n6.text.includes('unattendedWrites') && !existsSync(join(root, 'wenxue', M.workspaceKeyOf(wsA), '没通道写入.md')), n6.text)
+services.userQuestions = userQuestions
+// ask 策略下审批没人应答 → 回落问答通路
 approval.config = { policy: 'ask' }
+outcome = 'unavailable'
+const ua1 = await run('remember', { name: '审批没人应', description: 'd', body: 'b' }, sessA)
+check('审批没人应答 → 回落问答通路确认后落盘', ua1.text.includes('已存记忆') && asks.length === 6, ua1.text)
+outcome = 'allowed-once'
+qReply = { answers: [{ id: 'gaea-memory:confirm', selected: ['确认'] }] }
 const outF = await run('remember', { action: 'forget', name: '日本之家人物' }, sessA)
 check('forget：进回收站，会话不再可见', outF.text.includes('已删除') && !(await rpc('preview', { mode: 'wenxue', wsPath: wsA })).value.visible.some((e) => e.name === '日本之家人物'), outF.text)
 
@@ -253,8 +283,7 @@ threw = ''
 try { await run('memory_search', { name: '不存在的名字' }, sessA) } catch (e) { threw = e.message }
 check('按名读不到时报错并说明范围', threw.includes('不存在') && threw.includes('本会话可见范围'), threw)
 
-// ── 子代理沿父会话取归属 ──
-const sub = { id: 'sub1', header: { parentSession: 'p1', agentPreset: 'redteam-worker', cwd: 'Z:/' } }
+// ── 子代理沿父会话取归属（sub 已在审批门一节声明）──
 const subView = await run('memory_search', { query: '取费', limit: 10 }, sub)
 check('子代理看得到父会话（造价）的记忆', subView.text.includes('[MEM:取费规矩]'), subView.text)
 
@@ -278,7 +307,7 @@ const bad = await rpc('nope')
 check('未知 endpoint 包成 ok:false', bad.ok === false && /未知 endpoint/.test(bad.error.message))
 await rpc('rebuildVectors')
 const status = (await rpc('status')).value
-check('状态面：向量与精排就绪、模型名如实', status.embed.on && status.embed.ready && status.embed.model === 'bge-m3' && status.rerank.ready && status.rerank.model === 'bge-reranker-v2-m3' && status.pendingVectors === 0, JSON.stringify(status))
+check('状态面：向量与精排就绪、模型名如实、写入门口径在列', status.embed.on && status.embed.ready && status.embed.model === 'bge-m3' && status.rerank.ready && status.rerank.model === 'bge-reranker-v2-m3' && status.pendingVectors === 0 && status.gate && status.gate.unattendedWrites === false, JSON.stringify(status))
 
 // ── 导入来路 + 工作空间空壳收走 ──
 const imp = await save({ level: 'mode', mode: 'wenxue', name: '迁入条目', description: 'd', body: 'b', origin: 'imported' })

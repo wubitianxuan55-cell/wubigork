@@ -65,7 +65,7 @@ Markdown 文件 = 文件头（name / title / summary / type / pinned / tags / or
 
 ### 写入：`remember` 恒过确认卡
 
-- 工具路径：弹宿主原生审批卡（卡面写「写入记忆：名 · 摘要 · 类型 · 层级」，近邻提示一并上卡），用户放行才落盘。完全权限会话（审批策略 never，宿主拒答一切审批）**默认拒绝写入**；`config.unattendedWrites: true` 才由插件自决放行——V4「未经确认不写」的红线，默认不破。
+- 工具路径：弹宿主原生审批卡（卡面写「写入记忆：名 · 摘要 · 类型 · 层级」，近邻提示一并上卡），用户放行才落盘。审批 seam 到不了人时——完全权限会话（审批策略 never，宿主对审批恒拒答）、没有审批服务、审批没人应答（unavailable）或审批本身抛错——**回落 `ctx.userQuestions` 弹问答确认卡**（`ask_user_question` 同一条通路，不受审批策略管；子代理发起时把卡挂到 live 根代理的根会话上，因为 userQuestions 拒收子代理；选项「确认 / 拒绝」，「其他」自答会把用户的话带回给模型）；两条通路都不通才拒绝写入。`config.unattendedWrites: true` 时 never 会话由插件自决放行（无人值守）——V4「未经确认不写」的红线始终不破。（2026-12-17 修订：原设计里 never 会话一律拒绝，实际把 remember 在完全权限会话里弄成了死路，当日改回落问答卡。）
 - 默认层级：`user` 归模式级，其余归本工作空间；会话没有模式时归全局，没有工作区时归模式级。
 - 沿用已有 `name` = 就地更新那一条（旧版本留底）；新条目撞上**可见范围内**的同名条目则拒绝并说明。存前查近邻（余弦 ≥ 0.85、同名 / 同标题）：工具路径提示在卡面与回执里，面板路径把「仍存为新条 / 改为编辑那条」交回用户。
 - 落盘前脱敏（Bearer / sk- / GitHub / AIza / Slack / AKIA、`--runtime-key` / `--api-key` 命令行形式、`api_key|token|secret|password` 赋值 → `[REDACTED_SECRET]`）。
@@ -83,7 +83,7 @@ chat / code / cost / proposal / wenxue 的 persona 各带一条：记忆分三�
 
 ## 验证
 
-- 宿主冒烟 `scripts\host-smoke\memory.test.mjs` **77 项**：三层归属与隔离矩阵、常驻块（含 `context.agent` 形态）、检索与 denseRescue、审批门四态、脱敏、撞名、近邻、回收站、移动归属、文件头往返、导入来路、空壳收走、只走本机引擎。面板冒烟 `scripts\panel-smoke\memory.mjs` **41 项 + 库打不开变体 4 项**。`check-patch-yaml.mjs` 反向守门：星云与 prime 不得以任何形态回到 patch、workspace 豁免清单、锁文件与各 persona。
+- 宿主冒烟 `scripts\host-smoke\memory.test.mjs` **83 项**：三层归属与隔离矩阵、常驻块（含 `context.agent` 形态）、检索与 denseRescue、审批门（放行 / 拒绝 / 完全权限问答卡五态 + 无通道拒 + 审批没人应答回落 + unattendedWrites）、脱敏、撞名、近邻、回收站、移动归属、文件头往返、导入来路、空壳收走、只走本机引擎。面板冒烟 `scripts\panel-smoke\memory.mjs` **41 项 + 库打不开变体 4 项**。`check-patch-yaml.mjs` 反向守门：星云与 prime 不得以任何形态回到 patch、workspace 豁免清单、锁文件与各 persona。
 - 2026-12-16 UI 重设计后，真机 3094 数据在 1440×1000、900×900、375×812 三档实拍走查，并对照 DSH 深 / 浅令牌检查；`memory.mjs` 41 项与错误变体 4 项保持全绿，`check-panel-bundles.mjs` 通过。
 - 真机 3094（2026-12-15 夜 → 12-16 凌晨，四轮）：导轨「记忆库」可开；面板三层落点各存一条；造价会话里 `remember` 弹卡 → 放行 → 落 `cost\_mode\`；葫芦岛项目工作空间的新会话汇报三层块「全局 1 / 模式级·造价 1 / 本工作空间 1」；`memory_search` 三种问法全中；`preview` 接口按「模式 × 工作空间」七种组合核对隔离；聊天板块（无业务预设）只看得到全局条目。
 - 真机抓到并修掉的两处（冒烟里看不出来）：常驻块被 complete 人格丢掉（section → context）；精排阈值吃掉强相似召回（denseRescue）。
@@ -99,7 +99,7 @@ chat / code / cost / proposal / wenxue 的 persona 各带一条：记忆分三�
 
 - 模型中心把「向量 / 精排」能力绑到本机引擎即生效；没绑时面板状态条如实显示「模型中心未绑定向量能力」，检索退化为纯字面。
 - 改 `plugins\gaea-memory\lib\*.js` 随补丁文件内容变化的热重载换新（先用只在新代码里才有的只读特征确认）；人格与预设行改动必须重启 3094。
-- 诊断：`POST /api/gaea-memory {"endpoint":"explain","payload":{"query":"…"}}` 逐候选给出字面分、余弦、精排原始分与保留结果（查「为什么没命中」、调阈值用；面板暂无入口）。
+- 诊断：`POST /api/gaea-memory {"endpoint":"explain","payload":{"query":"…"}}` 逐候选给出字面分、余弦、精排原始分与保留结果（查「为什么没命中」、调阈值用；面板暂无入口）；`status` 回包带 `gate.unattendedWrites`（写入门口径，也是新代码是否已加载的只读探针）。
 - 探测要走 cookie：先用 `home\run\web-url.txt` 的令牌 URL 取 cookie，再带 cookie 请求；令牌不回显。
 
 ## 顺带核实
