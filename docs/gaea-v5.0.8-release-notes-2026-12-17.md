@@ -40,10 +40,13 @@
 - `fb37e73` fix(memory)：完全权限会话不再拒写——确认卡回落问答通路
 - `aa9a84d` fix(launcher)：启动日志按次命名——隔代孤儿守护的继承句柄锁不死新启动
 - `e0516d4` chore(v5)：升版 V5.0.8——发布线两处+绘梦版本字样重建
+- `be1dc01` fix(verify)：干净树面板清单补 gaea-pantheon（十个→十一个；2026-12-16 加神殿时漏了 clean-tree 自己的硬编码清单——打包记忆警告的「漏了不报错」缝，本轮干净树验证的 build 数字抓到）
+- 本次 docs 提交的哈希见 zip 档案注释与 PACKAGE-INFO（导包点=最终 docs 批）
 
 ## 验证
 
-- verify-all 全链全绿（11 面板重建 + 旁车 go test/vet/build + 四项静态检查 + 双冒烟）
+- verify-all 全链全绿（11 面板重建 + 旁车 go test/vet/build + 四项静态检查 + 双冒烟，20 步 60s）
+- 干净树验证 ALL GREEN 10/10（worktree 重装依赖 + go build 三旁车 + 十一个面板 build + 静态检查 + 双冒烟 + 3095 boot 探活）
 - 记忆件：host 冒烟 83 项、面板冒烟 41 项 + 库打不开变体 4 项
 - 真机 3094：众神殿三场端到端；记忆 `status.gate` 探针（2026-12-17 11:27 宿主，PID 13948）
 - 启动器：清孤儿守护（先核父进程已死）后一次拉起成功，per-boot 日志对落盘
