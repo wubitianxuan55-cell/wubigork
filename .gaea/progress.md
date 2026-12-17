@@ -1,4 +1,16 @@
 
+## 2026-12-16 造价工具链 025A 实测审计落地：文本批全量 + 旁车小改九件 + 内核同步约束解除
+
+`D:\新工作\2631太化南厂\造价工具链优化建议-025A实测.md`（10 轮实测 3 轮数据源口径返工）逐条代码审计后按拍板施工；审计纠正文档六处与现状不符（「29 条清单全拒」实为逐行拒收部分落库、单位不一致文案已带借码提示、非纯字面有砼↔混凝土别名展开、丢缓存主因是整簿 openpyxl 脚本、空结果提示已聚类单行、remember 拒绝文案已自带出路）。
+
+- **用户拍板（本批最重要）**：内核包（workcost/docmd/xlsxedit）与 V4 逐字节一致约束**解除**——V5 直接迭代内核，每处带包头「V5 修订」注记 + sidecar/README.md「V5 自有修订（2026-12-16 025A 实测优化批）」记档，V4→V5 再同步改逻辑比对；物理两仓本就独立拷贝（V4 原件 C:\AI\wubigrok 零触碰），运行与库层面无任何影响。
+- **文本批（零成本，消三类返工诱因）**：cost 预设行——数据面铁律加「库被否定时切换锚定」（组价锚用户点名簿、库降级资源价参考与归并风险预判、口径入封面编制说明）、一句话任务四句扩五句加数据源基准（请用户点名文件）、记忆空 fallback→扫定稿簿建工作区口径卡（gaea-memory workspace 层承载，不新建工具）；cost-estimate 十项口径表加第 11 项「含量真源」、「单价被质疑先查库」加例外分支、易错点加「跨清单同码多档逐组独立」（025A 筛分 1/3 工日两档覆盖翻车点）；四技能+说明书文首注记按当前工具面重写（旧注记连 xlsx 三件套都写「未开通」——format_convert 已开通、office_edit=COM 实时档真名（office_com_tools.go:802）、move_file 未开通→write 绝对路径正名+被占用走 COM 或另名交付）。
+- **旁车九件（costtools/costlib/officetools + 内核小改）**：quota_dump 新 action（按专业导出全部定额+含量行 JSON——025A 一轮 44 次逐条 quota 轮询的替代）；measure_add 批量 `measures` 数组（一次 confirm）；compare_bills 的 baseline 直接收三级树测算簿（两簿清单对清单，复用 ParseProjectWorkbook 回退解析）；import_project 演练加「同码多档」点名（同码不同清单含量不同，落库后档覆盖前档此前零显形——SameSource 路径 SaveQuotaWithRevision 整组覆盖，现演练面直点名）+ 拒收预告补借码提示（measure_borrowed/借用口径列）；检索无匹配给词面相近候选 Top5（costtools 内 CJK 双字滑窗切字片多路查询并集计分，不动 workcost/search.go）；〈语义〉宣称四处统一为「字面+别名展开」（工具描述/schema/无匹配文案/clViaNote 图例）；xlsx_recalc ~$ 锁文件占用预检（命中直接报占用不进重算）+ 超时回执点名占用并指引 GAEA_RECALC_TIMEOUT（xlsxedit 侧超时可配 10~600 缺省 60）；format_convert xlsx→md 一行格子全空不再输出空表行、表头随首个非空行前移（1216 清单转 md 152KB 大半空行噪声）；xlsx_apply 新 op `set_row_outline`（行折叠分级 1~7 + hidden 收起/展开；分级折叠不再整簿脚本重写工作簿——excelize 保存丢缓存值的老坑由 apply 后自动重算兜住；excelize 无清除大纲 API，改分级换 level 重设如实报错）。
+- **内核修订明细（全带包头注记）**：workcost/intake.go 归并含量 diff 上限 6→10；docmd/office.go 空行过滤；xlsxedit/recalc.go 超时 env；xlsxedit（Op 结构 Level/Hidden + apply_one.go 注册与实现）set_row_outline。
+- **验证**：go test 全绿（costlib 新增同码多档检测/基准折算两测、xlsxedit 新增 set_row_outline 折叠/展开/负参三测）；造价 exe 重编更新（runtime/bin/gaea-cost-sidecar.exe；proposal exe 同批带上 docmd 改动；wenxue exe 因运行中进程占用未更新——本轮改动与文学旁车无关，下次重编吸收）；check-patch-yaml OK。**生效条件**：旁车每会话一进程——新开会话即用新 exe；技能文本新会话即读；预设行改动按纪律要真重启 3094 才保证重组（未重启，待用户定）。
+- **未做（记档不立项）**：GB 50857/50856/附录R 计量码补录（数据工程，先找权威电子表再动）；含量级两簿 wb_diff（compare_bills 清单级扩展先跑一阵看够不够）；move_file 会话工具（write 正名+COM 实时档已覆盖场景）；「编辑保缓存」一体化（excelize+apply 后自动重算已兜）；-N 定额变体（与「同工序同规格只一条」身份铁律冲突，分档换码）；空结果提示再治理（已聚类单行非阻塞）。
+- **状态**：全部未提交——.gaea/progress.md 本条 + cordis.patch.yml（预设行五处）+ plugins/gaea-cost 四技能 + sidecar（costtools 1 / costlib 5+新 1 / officetools 2 / 内核 4 + README + 两测试文件）。
+
 ## 2026-12-16 隐私四连修：树列闪现/overflow 泄漏、Bloom 让位、下拉全隐、预设核验
 
 用户连报四题：「改这个错那个……新建会话不是默认文学模式 / 展开其余会话闪现隐私板块会话 / 顶栏隐私保护旁边下拉被别的插件挡住 / 下拉里还看得见已隐藏书籍」→「日本之家已隐藏，工作空间列还看得见它的展开其余会话！」→「bloom 不要悬浮遮挡下拉，改在下拉的旁边排列」。
@@ -1658,3 +1670,39 @@ exe 22:08 重建 → persona 补丁回写 22:19 → 宿主重载 22:19:08 三侧
 - **正文**：阅读页改用完整 GFM Markdown，剥离重复一级标题，表格、引用和代码块与设定页使用同一语义渲染。
 - **布局**：文学面板高度绑定 `--dsh-conversation-viewport-height`，目录和正文各自滚动；修复专注模式隐藏网格项后正文落到 0 宽列的问题。
 - **实测**：系统浅色主题下阅读背景与 `.wxl-root` 背景一致；排版调节、纸白/夜墨对比度、目录/信息收放、专注模式、快捷键翻章、章内进度和刷新后续读均通过浏览器实机。
+
+## 2026-12-16 晚：xlsx 右栏预览打不开的根因与修复（DSH 侧）
+
+- **现象**：右栏打开《太化南厂区025A地块成本测算（1216清单重编 / ·025B四项口径）.xlsx》报「无法打开此表格。请检查文件格式、内容或密码保护。」
+- **根因**：office 预览件（dsh-client-ui-sidebar-documentpreview）的 xlsx web 呈现是浏览器内解析（officeFallback：xlsx→FortuneSheet 浏览器解析、doc/ppt→服务端转 PDF；native 渲染仅桌面端）。造价会话产出的工作簿用了合法数字格式 `#,##0.###`，FortuneSheet 1.0.4 格式化引擎对其抛 `unsupported format`；该异常逃出 ExcelJS 包装层、worker 把未知错误统一映射成 invalid，才落到这句误导性文案。文件本身无损、无密码。
+- **修复**：harness 源码 `excel/model.ts` formatCell 对格式化失败降级为原始值显示（不再致命）+ excel-convert 回归测试；7 个 excel 测试套件 126 例全绿。重建 client 分包并覆盖两处安装树（主 `node_modules` 与 `redteam\host\node_modules` 的 rc.2 lib\），3094 重启后真机验证：工作簿 6 表全部渲染。
+- **遗留**：① harness 仓（嵌套 git）改动未提交；② 安装树是被覆盖的 rc.2 发布件，下次 DSH 基座升级会吸收此修复、重装会冲掉；③ `scripts\start-v5-app.ps1` 的 detached spawn 分支当晚 3 次未拉起（重定向文件未被创建，cmd 包装即死，原因未明）——本次由同款 wrapper 手工拉起后走复用路径验证通过，待查。
+
+## 2026-12-17：众神殿板块落地（V5.0.7 之后新板块，收敛期用户点名放开）
+
+- **定位**：本机异构四席圆桌议事台（拍板四席=codex(DeepSeek)/gaea(DeepSeek)/grok(Grok Build)/zcode(GLM)）。语义层蒸馏自 V4 internal/pantheon（协议行/分歧台账/停机判据/Verdict），编排走 DSH 模型驱动（主席=preset-pantheon 会话），不走旁车（单插件承载）；GitHub 同类盘面结论=无成熟同款（llm-debate 专题 ≤39★，无「圆桌+人类主持+结构化纪要」三要素同具者），自研有据。
+- **结构**：`plugins/gaea-pantheon` 单插件双激活（根级面板 RPC `/api/gaea-pantheon` + 预设 face:tool 工具面 pantheon_* 九件）；`preset-pantheon` 主持预设 + `preset-pantheon-gaea` 叶子（gaea 席子代理）；导轨第 10 条（panel 型板块）；档案=home/storages/gaea-pantheon 一场一目录纯文件（session.json+results/*.md）。
+- **对齐 V4 已落**：三议事路径（圆桌接力/独立开场/互盲驳论——同轮可见性按路径）、三形态（圆桌会诊/定向质询/红队评审）、席位名单勾选、墙钟预算（≥90% 收口）、轮间决策门（moderation 落档即 paused，面板放行+note gate）、NEEDS INPUT 停车（壳层 ask-user 答题恢复）、用户点名提问（ask+targetSeat）、续议承接（父场 Verdict+open 台账注入简报）、导出 Markdown/JSON、签注 SHA256 绑定。
+- **真机验证**：三场端到端——①首场单席缺席按收口判据如实收口（协议纪律生效）；②三轮全流程（codex 席三轮续接同引擎会话，缓存 3,968→23,680→54,528 逐轮命中；两席+主席+分歧台账 3 条走完 resolved 生命周期+verdict+results md）；③定向质询+圆桌接力+每轮停车场（gate 自动停车→面板放行→running 全链）。verify-all 20 步全绿（panel-smoke 含神殿）。
+- **真机揪出的 bug（已修）**：primitives MarkdownText prop 是 `text` 不是 `content`（undefined 进 micromark 即 charCodeAt 崩、整面板卸树）；defineTool object 参数须显式 additionalProperties（否则整工具面静默不注册）；Input onChange 是事件签名；fork provider 不支持独立预设换挂；PATH 解析须 PATHEXT 优先；need 作用域；record seat 参数错位。机制教训入册 cordis-host-plugin-mechanics 18–22 条。
+- **席位通道现状**：codex ✅（config.toml 已接 DeepSeek）；gaea ✅（叶子预设子代理）；**grok ⏳**（Grok Build 引擎裸 node 加载即崩需 Electron 宿主，spike 结论=通道需应用活着+管道协议逆向，已留 xAI API 回落口 GAEA_PANTHEON_GROK_API/KEY，探针如实不可用）；**zcode ⏳**（上游 CLI 0.18.4 无头模式缺模型选择通道，V4 内置目录覆盖被 CDN 目录权威破解，--model/--intent 旗标不存在，适配器就位等上游）。
+- **未做（对齐差距，已列二期素材）**：图片附件、attestation 独立确认（红队形态深化）、席位级硬中断（现靠全场终止+主席跳过）、协议对照 Evaluation、文件席位自定义、Routine 定时。
+- **提交**：3bf4ba4（插件包+接线，含预设块 hunk 隔离暂存）、5d9984d（钉条；预设行实际随 3bf4ba4 入库——消息归属略偏，内容完整）、65b6c4c（对齐批真机修复）、chore（导轨产物+lock）。造价审计未提交改动全程隔离在工作树。
+
+## 2026-12-17：gaea-memory 写入门修复——完全权限会话回落问答确认卡
+
+- **问题**：remember 的确认卡走宿主审批 seam（ctx.approval.request），而 never（完全权限）会话里宿主对审批恒拒答（user-approval 的 decide 在派发前就返回 rejected），插件于是直接拒绝写入——完全权限会话里 remember 成了死路（当日一学科会话两次尝试均返回「未保存：本会话是完全权限…」）。
+- **修法**：approve 门加兜底——审批 seam 到不了人（never 策略 / 无审批服务 / unavailable / 审批抛错）就回落 ctx.userQuestions 弹问答确认卡（ask_user_question 同一条通路，不受审批策略管；Gaea web 的 ui-user-questions 应答件随 dsh-web-app 在装）。子代理发起的写入把卡挂到 live 根代理（userQuestions 拒收子代理，DELEGATED_CALLER）；「其他」自答把用户的话带回给模型；两条通路都不通才拒绝——红线「未经确认不写」不破。unattendedWrites=true 语义不变。
+- **附带**：status 回包加 gate.unattendedWrites（诊断口径 + 新代码加载只读探针）；包描述与工具描述微调。
+- **验证**：host 冒烟 83/83（原「完全权限默认拒」改七态：问答卡确认/拒绝/自答、子代理挂根、无通道拒、审批没人应答回落、unattended）；面板冒烟 41/41 + error 变体 4/4（status 加字段不破面板）。设计文档写入节、验证节数与诊断行已同步。
+- **真机核验**：3094 已重启换新（宿主 PID 13948，2026-12-17 11:27），cookie jar 打 `POST /api/gaea-memory {"endpoint":"status"}` 回包带 `"gate":{"unattendedWrites":false}`——新代码已加载（gate 字段即本次新增的只读探针）；本地引擎 embed/rerank 正常绑定。完全权限会话里 remember 下次调用即走问答确认卡。
+- **待**：用户在完全权限会话里自然触发一次 remember，看问答卡真机形态（确认→落盘 / 拒绝→不落 /「其他」自答→答复回给模型）。
+
+## 2026-12-17：3094「启动即失败」复发故障钉死根因（孤儿守护锁启动日志）+ 启动器结构性修复
+
+- **现象**：restart-3094 停宿主后跑 `scripts\start-v5-app.ps1`，4 轮重试全秒败、抛「did not come up within budget」——与 2026-12-16 晚 3 次失败同症状（当时记录为「原因未明」，当日复发，用户点名批评只记绕法不钉根因）。
+- **排查链（对照实验逐变量隔离）**：①手工 Start-Process 探针 cmd——正常执行、文件能写（排除沙箱杀 spawn / 引号传递问题）；②真 wrapper 复现——cmd 退出码 1、**重定向文件 mtime 纹丝不动**（cmd 在「打开重定向目标」一步就失败，命令行没执行）；③探写 `v5-app-launch.log`——写模式打开共享冲突；④Restart Manager（`work\mem-eval\find-lock.ps1`）点名持锁进程。
+- **根因**：`gaea-wenxue-sidecar.exe`（PID 49132，面板守护，12-16 10:05 起）经继承链持有当年那代宿主启动包装层重定向到 `v5-app-launch.log` 的 stdout 句柄（共享模式拒绝写入者）；宿主换代无人清扫、守护成隔代孤儿（父进程已死，逃过 restart-3094 的「被停宿主子进程」过滤器），句柄跟它活了一天——期间所有标准启动的 `cmd > log` 全部秒死。12-16 晚的三次失败即同一机制。
+- **修复（结构性杜绝，非绕法）**：①启动器日志改按次命名 `home\logs\v5-app-launch-<yyyyMMdd-HHmmss>.log(.err)`，保留最近 8 份——任何继承句柄永远锁不到下一次启动的日志；令牌兜底本就按 `v5-*.log` 取最新，不受影响。②`work\mem-eval\restart-3094.ps1` 清扫网补「父进程已死的隔代守护」一类（此前只扫被停宿主直接子进程）。
+- **处置**：隔代孤儿守护 49132 已按纪律处置（先核实父进程 42620 已死再停）；锁释放后启动器一次拉起成功；新宿主 gate 探针核验通过（见上节）。
+- **教训入册**：memory 新增「复发故障当次钉根因」纪律（root-cause-recurring-failures-in-session）；`start-v5-app-spawn-anomaly` 记忆重写为根因版（诊断三件套入册可复用）；诊断脚本留存 `work\mem-eval\`（find-lock.ps1 / spawn-probe2.ps1+probe-child.ps1）。
