@@ -208,7 +208,11 @@ function zcodeCommand({ prompt, resumeId, seatWorkDir, images = [] }) {
     // 一席必须代表一个独立判断主体：禁派生子代理/工作流（V4 席位契约）
     '--disallowed-tools', 'Agent', 'Workflow',
     '--output-format', 'stream-json', '--no-color')
-  if (String(resumeId || '').trim()) args.push('--resume', String(resumeId).trim())
+  // 模型选择解锁（上游无头缺口）：种子会话由用户在 TUI 里 /model 一次性建好，
+  // env GAEA_PANTHEON_ZCODE_SEED_SESSION 给出 sess_…；席位每轮 --resume 它——
+  // 与「同席跨轮续接同一引擎会话」语义一致，用户自己的续接 ID 优先。
+  const effectiveResume = String(resumeId || '').trim() || String(process.env.GAEA_PANTHEON_ZCODE_SEED_SESSION || '').trim()
+  if (effectiveResume) args.push('--resume', effectiveResume)
   const env = { ...process.env, NO_COLOR: '1' }
   // 注：V4 的「内置目录缺省模型覆盖」已被上游 CDN 目录权威破解（2026-12-17 实测
   // 判 stale），zcode 席位当前卡在无头模型选择缺口——探针如实报不可用，适配器

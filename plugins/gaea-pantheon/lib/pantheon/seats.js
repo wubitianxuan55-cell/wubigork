@@ -112,9 +112,14 @@ export async function probeSeat(id) {
       const node = resolveOnPath('node')
       if (!node) return { available: false, reason: '找到 zcode.cjs，但未找到 Node.js' }
       // 上游缺口（2026-12-17 实测 CLI 0.18.4）：无头 --prompt 需要会话级模型选择，
-      // V4 的内置目录 env 覆盖被 CDN 目录权威判 stale、--model/--intent 旗标不存在
-      // ——适配器就位，等上游给无头选模通道后把本探针改回 available。
-      return { available: false, reason: 'zcode CLI 无头模式缺模型选择通道（上游 0.18.4 缺口，适配器已就位）' }
+      // V4 的内置目录 env 覆盖被 CDN 目录权威判 stale、--model/--intent 旗标不存在。
+      // 解锁：GAEA_PANTHEON_ZCODE_SEED_SESSION 给出 TUI 里 /model 建好的种子会话，
+      // 席位每轮 --resume 它（同席跨轮续接语义）。
+      const seed = String(process.env.GAEA_PANTHEON_ZCODE_SEED_SESSION || '').trim()
+      if (seed && /^sess_[A-Za-z0-9_-]+$/.test(seed)) {
+        return { available: true, detail: node + ' ' + entry + ' · 种子会话 ' + seed.slice(0, 14) + '…' }
+      }
+      return { available: false, reason: 'zcode CLI 无头模式缺模型选择通道（上游缺口）——在终端跑一次 zcode、/model 选 GLM 并发一句话，把会话 id（sess_…）配到 GAEA_PANTHEON_ZCODE_SEED_SESSION 即接入' }
     }
   }
   if (def.channel === 'grok') {
