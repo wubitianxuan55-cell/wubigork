@@ -7,10 +7,12 @@
 //           pantheon_record 落档；本文件只给定义与探针，不负责执行）
 //   grok  → Grok Build（Cursor 魔改 Molten）引擎自起宿主 + 命名管道 RPC；spike
 //           未通过前 unavailable，回落通道见 runner.js 的 grok 适配器注释
-//   zcode → node + 桌面端内置 zcode.cjs（不在 PATH）
+//   zcode → 双通道：种子会话（GAEA_PANTHEON_ZCODE_SEED_SESSION）走 node + 桌面端内置
+//           zcode.cjs（不在 PATH）每轮 --resume；否则 GLM 直连（Z.ai anthropic-messages，
+//           Key 复用桌面端 ZCode 的 builtin:zai 或 env GAEA_PANTHEON_ZCODE_API_KEY）。
 
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 
@@ -43,9 +45,9 @@ export const SEAT_DEFS = [
     id: 'zcode',
     name: 'ZCode',
     title: 'ZCode 席',
-    model: 'GLM（ZCode CLI）',
+    model: 'GLM（ZCode CLI / GLM 直连）',
     channel: 'cli',
-    blurb: 'ZCode CLI（plan 模式，禁 Agent/Workflow 派生），GLM 家族视角。',
+    blurb: 'GLM 家族视角，双通道：配种子会话（GAEA_PANTHEON_ZCODE_SEED_SESSION）走 ZCode CLI 真代理续接；否则 GLM 直连（复用桌面端 ZCode 已配的 GLM Key，或 env GAEA_PANTHEON_ZCODE_API_KEY）。上游 CLI 0.18.4 无头选模是缺口，探针如实呈现当前通道。',
   },
 ]
 
@@ -79,6 +81,37 @@ export const zcodeEntryCandidates = () => [
 
 const zcodePersonalProvider = () => join(homedir(), '.zcode', 'v2', 'provider_config.json')
 const zcodeBuiltinProvider = () => join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Programs', 'ZCode', 'resources', 'config', 'provider', 'zcode-builtin.json')
+// 桌面端 ZCode 的 CLI provider 配置（builtin:zai 等引擎连接就存在这里）——GLM 直连的
+// 默认 Key 源。GAEA_PANTHEON_ZCODE_CLI_CONFIG 可指备用配置（测试也靠它隔离真机状态）。
+const zcodeCliProviderConfig = () => {
+  const override = String(process.env.GAEA_PANTHEON_ZCODE_CLI_CONFIG || '').trim()
+  return override || join(homedir(), '.zcode', 'v2', 'config.json')
+}
+const zcodeSeedSession = () => {
+  const seed = String(process.env.GAEA_PANTHEON_ZCODE_SEED_SESSION || '').trim()
+  return /^sess_[A-Za-z0-9_-]+$/.test(seed) ? seed : ''
+}
+
+/**
+ * GLM 直连配置（不发任何网络请求，只读本地）：env 优先，回落读桌面端 ZCode 的
+ * ~/.zcode/v2/config.json 里 builtin:zai 的 Key/端点。拿不齐返回 null。
+ */
+export function zcodeApiConfig() {
+  let base = String(process.env.GAEA_PANTHEON_ZCODE_API || '').trim().replace(/\/+$/, '')
+  let key = String(process.env.GAEA_PANTHEON_ZCODE_API_KEY || '').trim()
+  if (!key || !base) {
+    try {
+      const p = zcodeCliProviderConfig()
+      if (existsSync(p)) {
+        const zai = JSON.parse(readFileSync(p, 'utf8'))?.provider?.['builtin:zai']
+        if (zai?.options?.apiKey && !key) key = String(zai.options.apiKey).trim()
+        if (zai?.options?.baseURL && !base) base = String(zai.options.baseURL).trim().replace(/\/+$/, '')
+      }
+    } catch { /* 损坏配置按未配置处理 */ }
+  }
+  const model = String(process.env.GAEA_PANTHEON_ZCODE_MODEL || 'GLM-5.3-Flash').trim()
+  return base && key ? { base, key, model } : null
+}
 
 function probeOnce(file, args, timeoutMs = 15000) {
   try {
@@ -107,19 +140,23 @@ export async function probeSeat(id) {
       return { available: true, detail: exe + (version ? ' · ' + version : '') }
     }
     if (def.id === 'zcode') {
-      const entry = zcodeEntryCandidates().find((p) => existsSync(p))
-      if (!entry) return { available: false, reason: '未找到桌面端内置 zcode.cjs' }
-      const node = resolveOnPath('node')
-      if (!node) return { available: false, reason: '找到 zcode.cjs，但未找到 Node.js' }
-      // 上游缺口（2026-12-17 实测 CLI 0.18.4）：无头 --prompt 需要会话级模型选择，
-      // V4 的内置目录 env 覆盖被 CDN 目录权威判 stale、--model/--intent 旗标不存在。
-      // 解锁：GAEA_PANTHEON_ZCODE_SEED_SESSION 给出 TUI 里 /model 建好的种子会话，
-      // 席位每轮 --resume 它（同席跨轮续接语义）。
-      const seed = String(process.env.GAEA_PANTHEON_ZCODE_SEED_SESSION || '').trim()
-      if (seed && /^sess_[A-Za-z0-9_-]+$/.test(seed)) {
-        return { available: true, detail: node + ' ' + entry + ' · 种子会话 ' + seed.slice(0, 14) + '…' }
+      // 双通道探针（只做存在性探测，不发模型请求）：
+      //   ① CLI：种子会话在位 → ZCode CLI 真代理（每轮 --resume 种子会话，跨轮续接）；
+      //   ② 直连：GLM Key 可发现（env 或桌面端 builtin:zai）→ anthropic-messages 直供 GLM。
+      // 两者都没有才如实不可用。上游背景：CLI 0.18.4 无头选模是硬缺口（standalone
+      // Provider Registry 恒空，2026-12-17 探针 work/zc-probe2–9 存档）。
+      const seed = zcodeSeedSession()
+      if (seed) {
+        const node = resolveOnPath('node')
+        const entry = zcodeEntryCandidates().find((p) => existsSync(p))
+        if (node && entry) return { available: true, detail: node + ' ' + entry + ' · CLI 种子会话 ' + seed.slice(0, 14) + '…' }
       }
-      return { available: false, reason: 'zcode CLI 无头模式缺模型选择通道（上游缺口）——在终端跑一次 zcode、/model 选 GLM 并发一句话，把会话 id（sess_…）配到 GAEA_PANTHEON_ZCODE_SEED_SESSION 即接入' }
+      const api = zcodeApiConfig()
+      if (api) return { available: true, detail: 'GLM 直连 · ' + api.model + ' · ' + api.base }
+      return {
+        available: false,
+        reason: 'zcode 席双通道都未就绪：① CLI 路需种子会话（终端跑一次 zcode、/model 选 GLM 发一句话，把 sess_… 配到 GAEA_PANTHEON_ZCODE_SEED_SESSION）；② GLM 直连路需 Key（GAEA_PANTHEON_ZCODE_API_KEY，或在桌面端 ZCode 里配好 Z.ai/GLM 引擎自动发现）',
+      }
     }
   }
   if (def.channel === 'grok') {
@@ -137,4 +174,4 @@ export async function probeAllSeats() {
   return rows
 }
 
-export { isScript, zcodePersonalProvider, zcodeBuiltinProvider, tmpdir }
+export { isScript, zcodePersonalProvider, zcodeBuiltinProvider, zcodeCliProviderConfig, zcodeSeedSession, tmpdir }

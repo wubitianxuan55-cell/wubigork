@@ -14,12 +14,22 @@
 //
 // grok 通道（spike）：Grok Build 引擎自起 + 命名管道 RPC。spike 通过前，
 // runGrokSeat 返回明确的 unavailable 错误；回落通道（xAI API 模型席）见文件尾。
+//
+// zcode 通道（2026-12-17 定稿，双通道）：
+//   CLI   → 种子会话续接（GAEA_PANTHEON_ZCODE_SEED_SESSION 给出 TUI 里 /model 建好的
+//           sess_…，席位每轮 --resume 它）；没配种子则走直连。
+//   直连  → Z.ai anthropic-messages 端点直供 GLM（grok 席同款「引擎通道不通走 API 回落」
+//           先例）。上游 CLI 0.18.4 无头选模是硬缺口：--prompt 与 app-server 同墙——
+//           standalone 模式 Provider Registry 恒空（个人 provider 规则不装载，控针
+//           work/zc-probe2–9 存档），send 的 modelSelection 参数也过不了注册表校验。
+//           Key 用桌面端 ZCode 已配的 GLM Key（~/.zcode/v2/config.json builtin:zai），
+//           或 env GAEA_PANTHEON_ZCODE_API_KEY / GAEA_PANTHEON_ZCODE_API 覆盖。
 
 import { spawn } from 'node:child_process'
 import { writeFileSync, mkdirSync, existsSync, rmSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { clampRunes, LIMITS } from './brief.js'
-import { isScript, resolveOnPath, zcodeEntryCandidates, zcodePersonalProvider, zcodeBuiltinProvider } from './seats.js'
+import { isScript, resolveOnPath, zcodeEntryCandidates, zcodePersonalProvider, zcodeBuiltinProvider, zcodeApiConfig, zcodeSeedSession } from './seats.js'
 
 export const DEFAULT_ROUND_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -167,7 +177,7 @@ function finalizeStream(state) {
 // ── 席位命令构造 ──
 
 /** codex：V4 codexExecSpec 移植。prompt 走 stdin（'-'），resume 走 `exec resume <id>`。 */
-function codexCommand({ prompt, resumeId }) {
+export function codexCommand({ prompt, resumeId }) {
   const exe = resolveOnPath('codex')
   if (!exe) throw new Error('未找到 codex 命令')
   const args = []
@@ -183,8 +193,9 @@ function codexCommand({ prompt, resumeId }) {
   return { exe, args, stdin: clampRunes(prompt) }
 }
 
-/** zcode：V4 zcodeCommandSpec 移植（plan 模式、禁派生、stream-json、provider env）。 */
-function zcodeCommand({ prompt, resumeId, seatWorkDir, images = [] }) {
+/** zcode：V4 zcodeCommandSpec 移植（plan 模式、禁派生、stream-json、provider env）。
+ * 只在有续接凭证（用户续接 ID 或种子会话）时可用——裸无头 --prompt 撞上游选模缺口。 */
+export function zcodeCommand({ prompt, resumeId, seatWorkDir, images = [] }) {
   const exe = resolveOnPath('node')
   if (!exe) throw new Error('未找到 Node.js')
   const entry = zcodeEntryCandidates().find((p) => existsSync(p))
@@ -211,7 +222,7 @@ function zcodeCommand({ prompt, resumeId, seatWorkDir, images = [] }) {
   // 模型选择解锁（上游无头缺口）：种子会话由用户在 TUI 里 /model 一次性建好，
   // env GAEA_PANTHEON_ZCODE_SEED_SESSION 给出 sess_…；席位每轮 --resume 它——
   // 与「同席跨轮续接同一引擎会话」语义一致，用户自己的续接 ID 优先。
-  const effectiveResume = String(resumeId || '').trim() || String(process.env.GAEA_PANTHEON_ZCODE_SEED_SESSION || '').trim()
+  const effectiveResume = String(resumeId || '').trim() || zcodeSeedSession()
   if (effectiveResume) args.push('--resume', effectiveResume)
   const env = { ...process.env, NO_COLOR: '1' }
   // 注：V4 的「内置目录缺省模型覆盖」已被上游 CDN 目录权威破解（2026-12-17 实测
@@ -237,7 +248,12 @@ export async function runSeatRound(o) {
   try {
     if (seat.channel === 'grok') return await runGrokSeat(o, startedAt)
     if (seat.id === 'codex') command = codexCommand({ prompt, resumeId })
-    else if (seat.id === 'zcode') command = zcodeCommand({ prompt, resumeId, seatWorkDir, images })
+    else if (seat.id === 'zcode') {
+      // 双通道：有续接凭证（用户续接 ID / 种子会话）走 CLI——真代理引擎 + 同席跨轮
+      // 续接；没有就走 GLM 直连（续接语义由简报里的「已发生的讨论」承载，grok 同款）。
+      if (!(String(resumeId || '').trim() || zcodeSeedSession())) return await runZcodeApiSeat(o, startedAt)
+      command = zcodeCommand({ prompt, resumeId, seatWorkDir, images })
+    }
     else throw new Error('席位无 CLI 通道：' + seat.id)
   } catch (e) {
     return { ok: false, error: String(e?.message || e), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
@@ -299,7 +315,7 @@ async function runGrokSeat(o, startedAt) {
 
 /** OpenAI 兼容回落通道（非流式单发；会话续接靠全量重放——首期够用）。 */
 async function runOpenAiCompatSeat(o, startedAt, apiBase, key, model) {
-  const { prompt, resumeId = '', onDelta } = o
+  const { prompt, resumeId = '', onDelta, signal } = o
   const history = Array.isArray(o.historyMessages) ? o.historyMessages : []
   const messages = resumeId
     ? [...history, { role: 'user', content: clampRunes(prompt) }]
@@ -307,6 +323,7 @@ async function runOpenAiCompatSeat(o, startedAt, apiBase, key, model) {
   try {
     const res = await fetch(apiBase + '/chat/completions', {
       method: 'POST',
+      signal,
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
       body: JSON.stringify({ model, messages }),
     })
@@ -323,6 +340,50 @@ async function runOpenAiCompatSeat(o, startedAt, apiBase, key, model) {
       durationMs: Date.now() - startedAt,
     }
   } catch (e) {
+    if (String(e?.name || '') === 'AbortError') return { ok: false, error: '已被终止', durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
+    return { ok: false, error: String(e?.message || e), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
+  }
+}
+
+// ── zcode 席 GLM 直连通道（anthropic-messages）──
+
+/** GLM 直连一轮（非流式单发；上限 env GAEA_PANTHEON_ZCODE_MAX_TOKENS，默认 16384）。
+ * 鉴权/端点/模型见 seats.js 的 zcodeApiConfig；thinking 块丢弃、只取 text 块拼接。 */
+export async function runZcodeApiSeat(o, startedAt) {
+  const cfg = zcodeApiConfig()
+  if (!cfg) {
+    return {
+      ok: false,
+      error: 'zcode 席无可用通道：CLI 无头选模是上游缺口（未配种子会话 GAEA_PANTHEON_ZCODE_SEED_SESSION），GLM 直连 Key 也未发现（GAEA_PANTHEON_ZCODE_API_KEY 未配，桌面端 ZCode 的 ~/.zcode/v2/config.json 里也没有 builtin:zai Key）',
+      durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '',
+    }
+  }
+  const maxTokens = Math.max(256, Math.min(65536, Math.round(Number(process.env.GAEA_PANTHEON_ZCODE_MAX_TOKENS) || 16384)))
+  try {
+    const res = await fetch(cfg.base + '/v1/messages', {
+      method: 'POST',
+      signal: o.signal,
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: cfg.model, max_tokens: maxTokens, messages: [{ role: 'user', content: clampRunes(o.prompt) }] }),
+    })
+    if (!res.ok) throw new Error('GLM 直连 ' + res.status + ': ' + (await res.text()).slice(0, 300))
+    const data = await res.json()
+    const text = (Array.isArray(data?.content) ? data.content : [])
+      .filter((b) => b?.type === 'text' && typeof b.text === 'string')
+      .map((b) => b.text)
+      .join('')
+      .trim()
+    if (!text) throw new Error('GLM 直连空回复（content 无 text 块）')
+    if (o.onDelta) o.onDelta({ deltaReassembly: text, engineSessionId: '' })
+    const u = data?.usage || {}
+    return {
+      ok: true, text,
+      usage: { steps: 1, inputTokens: asInt(u.input_tokens), cacheReadTokens: asInt(u.cache_read_input_tokens), outputTokens: asInt(u.output_tokens) },
+      engineSessionId: '',
+      durationMs: Date.now() - startedAt,
+    }
+  } catch (e) {
+    if (String(e?.name || '') === 'AbortError') return { ok: false, error: '已被终止', durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
     return { ok: false, error: String(e?.message || e), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
   }
 }

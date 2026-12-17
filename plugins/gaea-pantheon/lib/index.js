@@ -174,7 +174,9 @@ export function createService({ home }) {
         engineSessionId: result.engineSessionId || resumeId,
         durationMs: result.durationMs,
       })
-      current.status = 'running'
+      // 席位 NEEDS INPUT 落档会把会话转 waiting_input——不许盖掉（2026-12-17 冒烟
+      // 抓到的真 bug：此前 CLI 席的停车从未真正生效，只有 pantheon_record 路径没这问题）。
+      if (current.status !== 'waiting_input') current.status = 'running'
       store.save(current)
       return { contribution }
     } finally {
