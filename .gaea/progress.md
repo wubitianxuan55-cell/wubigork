@@ -1,4 +1,15 @@
 
+## 2026-12-17 众神殿完善第一批：zcode 席双通道定稿（GLM 直连回落）+ NEEDS INPUT 停车修复 + 宿主冒烟从零补齐
+
+用户令「继续优化完善众神殿」。接上 12-17 上午被打断的 zcode 席收尾（探通三步后卡在 setModel 注册表精确值），当轮把快照与全链探完并定稿。提交 `018aba6`。
+
+- **上游缺口当轮钉死（探针 `work/zc-probe2–9.mjs` 存档）**：zcode.cjs 0.18.4 standalone 模式 Provider Registry **恒空**——①create/resume 快照 `settings.model.available: []`（provider env 有无、等待 90s、ZCODE_DATA_BASE_DIR 隔离全试过）；②send 虽接受顶层 `modelSelection` 参数（zod 过）但运行时判 `ZCODE_RUNTIME_MODEL_UNAVAILABLE`；③注册表装载条件解剖到源码级：模型 executable 要求 provider 完整性校验零 issue + zhipu-account 须 entitled——账号链无头不物化、个人 provider 规则（模板 zai-api + 内联 apiKey、显式 api+personalModelIds+manualProviderModelRules 两变体）均不装载。结论：CLI `--prompt` 与 `app-server` 同墙，是 0.18.4 上游缺口，如实记录等官方；「cli config 写 defaultModelSelection」旧结论修正——该字段属 provider_config.json（v2），写了也过不了注册表校验。
+- **zcode 席双通道定稿（runner.js/seats.js）**：①CLI 通道——种子会话（`GAEA_PANTHEON_ZCODE_SEED_SESSION`）在位时每轮 `--resume`（真代理+跨轮续接，优先）；②GLM 直连——按 grok 席「引擎通道不通走 API 回落」同款先例，Z.ai anthropic-messages 端点直供（thinking 块丢弃、text 拼接、usage 映射 input/cache_read/output）；Key 发现链=env `GAEA_PANTHEON_ZCODE_API_KEY`/`API`/`MODEL`（`MAX_TOKENS` 默认 16384、钳 65536）→ 桌面端 ZCode `~/.zcode/v2/config.json` builtin:zai 的 Key/端点自动复用（`GAEA_PANTHEON_ZCODE_CLI_CONFIG` 可指备用，测试靠它隔离真机）；探针双通道三态如实（种子会话/直连/双缺给指引）。真机实证：真实发现链一轮 13.2s、54/1097 tokens、陈词带协议行。
+- **真 bug 修复（新冒烟抓到）**：`runSeat` 落档后无条件 `status='running'` 把席位 NEEDS INPUT 的 `waiting_input` 停车盖掉——CLI 席的停车此前从未真正生效（只有 `pantheon_record` 路径不受影响）；改 `status!=='waiting_input'` 才回 running。另 API 席（grok/zcode 直连）fetch 接 abort 信号，全场终止不再空转、AbortError 归一「已被终止」，不再复活已取消场次。
+- **宿主冒烟从零补齐**（板块落地时只靠真机三场、无回归网）：`scripts/host-smoke/pantheon.test.mjs` 39 项——探针三态/zcodeApiConfig 发现链/直连回包解析（thinking 丢弃、max_tokens 钳制）/命令构造（codex resume、zcode plan+禁派生+超长落盘）/编排语义（start、协议行解析、residual/challenge 台账自动开条、NEEDS INPUT 停车+answer 恢复、moderation 门、gate 放行、export、verdict 闭合）/RPC 面；host-smoke PLAN 挂账（8→9 份）。
+- **途中事故（守卫按设计拦截）**：verify-all 首轮 check-patch-yaml 失败——本会话期间运行中宿主的插件页往 cordis.patch.yml 写入 `dsh-ops disabled: false` 尾部行（2026-12-14 事故同款覆盖手法），按纪律 `git checkout` 撤回恢复挂起态后全绿。**整树提交前看 profile 两份 diff 的纪律再次生效。**
+- **验证**：verify-all 20 步全绿（host-smoke 含神殿 39 项）；真机席位探针过。**3094 未重启**——宿主半边与面板 bundle 要重启才对新会话生效（探针在旧宿主上仍显示旧口径），重启走编排层（对健康实例只复用，须先停宿主监听进程）。
+
 ## 2026-12-17 造价 025 四标段修订轮建议批：审计后文本批落地（修订纪律节 + 脚本三红线 + persona 两处 + 说明书五条铁律）
 
 `D:\新工作\2631太化南厂\软件不足与优化建议-20261217.md`（全天 025 四标段工程量重算修订测算 20 轮修改、≥8 轮返工的复盘，五维 21 项）逐条对照现状审计后施工。与 025A 批（62d84b8）重叠项不计入：写入后自动 recalc（xlsx_apply）、recalc ~$ 占用预检、五句口径、正名交付与被锁 COM/另名交付、修订记录一行式均已在前批落地。
