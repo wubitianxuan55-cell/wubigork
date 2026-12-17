@@ -14,7 +14,15 @@ $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $port = if ($env:DSH_WEB_PORT) { $env:DSH_WEB_PORT } else { "3094" }
 $base = "http://127.0.0.1:$port"
 $urlFile = Join-Path $root "home\run\web-url.txt"
-$logFile = Join-Path $root "home\logs\v5-app-launch.log"
+# Per-boot log name. A past host's panel daemons inherit its stdout/stderr
+# handles (opened deny-write) and can outlive the host as parent-dead orphans;
+# one such orphan (gaea-wenxue-sidecar, born 12-16 10:05) held
+# v5-app-launch.log for a day, so every later spawn's `cmd > log` died with
+# exit 1 BEFORE running anything — the 12-16 "wrapper dies instantly" failures
+# (root-caused 2026-12-17). A fresh name per boot cannot collide with any
+# inherited handle. Token recovery below globs v5-*.log by LastWriteTime, so
+# the older fixed names still resolve.
+$logFile = Join-Path $root ("home\logs\v5-app-launch-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $logsDir = Join-Path $root "home\logs"
 
 function Test-PortOpen([string]$p) {
@@ -202,6 +210,12 @@ if (-not $url -or -not ($url -match '^http://')) {
 $dir = Split-Path -Parent $urlFile
 if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 Set-Content -Path $urlFile -Value $url -Encoding ASCII
+
+# Retention for the per-boot logs: keep the newest 8 files (log+err pairs count
+# as separate files; the legacy fixed-name pair is not matched by this glob).
+Get-ChildItem $logsDir -Filter 'v5-app-launch-*.log*' -ErrorAction SilentlyContinue |
+  Sort-Object LastWriteTime -Descending | Select-Object -Skip 8 |
+  ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
 
 # Open in the default browser (user decision 2026-12-13: no desktop shell; the
 # token URL carries auth, gaea-desktop plugin brands the page; title suffix & feedback tab live there too since 2026-12-13).
