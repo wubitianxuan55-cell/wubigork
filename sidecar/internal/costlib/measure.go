@@ -222,36 +222,56 @@ func (t LibraryTool) measure(s *workcost.Store, p costLibraryArgs) (string, erro
 	return out.String(), nil
 }
 
-// measureAdd 新增库内补充项目。先列出库里名称相近的——有就该沿用；按「项」的拒收
-// （成本测算不按项计量）。
+// measureAdd 新增库内补充项目。measure 单对象或 measures 数组批量（2026-12-16
+// 025A 实测：补 7 个计量码要 7 次调用 7 次确认；数组形态一次 confirm 全量落）。
+// 先列出库里名称相近的——有就该沿用；按「项」的拒收（成本测算不按项计量）。
 func (t LibraryTool) measureAdd(s *workcost.Store, p costLibraryArgs) (string, error) {
-	m := p.Measure
-	if m == nil || strings.TrimSpace(m.Name) == "" || strings.TrimSpace(m.Unit) == "" {
-		return "", fmt.Errorf("measure_add 需要 measure{name=项目名称, unit=计量单位, features=项目特征, rule=工程量计算规则, work=工作内容, parent=所拆自的国标措施项目编码}")
+	items := p.Measures
+	if len(items) == 0 && p.Measure != nil {
+		items = []*costLibraryMeasure{p.Measure}
 	}
-	if strings.TrimSpace(m.Unit) == "项" {
-		return "", fmt.Errorf("成本测算不按项计量：措施项目拆成可计量的量（m² / m³ / t / m / 台班 / 口 / 点次 / 天）再新增")
+	if len(items) == 0 {
+		return "", fmt.Errorf("measure_add 需要 measure{name=项目名称, unit=计量单位, features=项目特征, rule=工程量计算规则, work=工作内容, parent=所拆自的国标措施项目编码}，或 measures=[{…}] 数组批量（一次确认）")
+	}
+	for i, m := range items {
+		if m == nil || strings.TrimSpace(m.Name) == "" || strings.TrimSpace(m.Unit) == "" {
+			return "", fmt.Errorf("measures[%d] 缺 name / unit（必填）", i)
+		}
+		if strings.TrimSpace(m.Unit) == "项" {
+			return "", fmt.Errorf("measures[%d]「%s」：成本测算不按项计量——措施项目拆成可计量的量（m² / m³ / t / m / 台班 / 口 / 点次 / 天）再新增", i, strings.TrimSpace(m.Name))
+		}
 	}
 	syncMeasureLibrary(s)
 	var out strings.Builder
 	out.WriteString(clHead(p.DryRun, "measure_add"))
-	if same, _ := s.MeasureItems(strings.TrimSpace(m.Name), "", 6); len(same) > 0 {
-		fmt.Fprintf(&out, "⚠ 库里已有名称含「%s」的计量项目——先确认不是该沿用那一条：\n", strings.TrimSpace(m.Name))
-		for _, it := range same {
-			fmt.Fprintf(&out, "  - **%s %s**｜%s｜%s\n", it.Code, it.Name, it.Unit, it.Source)
+	n := 0
+	for i, m := range items {
+		if same, _ := s.MeasureItems(strings.TrimSpace(m.Name), "", 4); len(same) > 0 {
+			fmt.Fprintf(&out, "⚠ measures[%d]：库里已有名称含「%s」的计量项目——先确认不是该沿用那一条：\n", i, strings.TrimSpace(m.Name))
+			for _, it := range same {
+				fmt.Fprintf(&out, "  - **%s %s**｜%s｜%s\n", it.Code, it.Name, it.Unit, it.Source)
+			}
+		}
+		if p.DryRun {
+			fmt.Fprintf(&out, "演练：将新增库内补充项目「%s」%s（项目特征：%s；工程量计算规则：%s；工作内容：%s）\n",
+				strings.TrimSpace(m.Name), strings.TrimSpace(m.Unit), m.Features, m.Rule, m.Work)
+			continue
+		}
+		saved, err := s.SaveMeasureItem(workcost.MeasureItem{Name: m.Name, Unit: m.Unit, Features: m.Features,
+			Rule: m.Rule, Work: m.Work, Parent: strings.TrimSpace(m.Parent)})
+		if err != nil {
+			return "", fmt.Errorf("measures[%d]（%s）落库失败: %w", i, strings.TrimSpace(m.Name), err)
+		}
+		n++
+		fmt.Fprintf(&out, "已新增计量项目 **%s %s**｜%s｜%s（造价库计量库可查，后面的项目 measure 检索得到）\n",
+			saved.Code, saved.Name, saved.Unit, saved.Source)
+	}
+	if len(items) > 1 {
+		if p.DryRun {
+			fmt.Fprintf(&out, "批量共 %d 条待新增；正式执行原样重发并带 \"confirm\":true，一次落库。\n", len(items))
+		} else {
+			fmt.Fprintf(&out, "批量完成：%d/%d 条已新增。\n", n, len(items))
 		}
 	}
-	if p.DryRun {
-		fmt.Fprintf(&out, "演练：将新增库内补充项目「%s」%s（项目特征：%s；工程量计算规则：%s；工作内容：%s）\n",
-			strings.TrimSpace(m.Name), strings.TrimSpace(m.Unit), m.Features, m.Rule, m.Work)
-		return out.String(), nil
-	}
-	saved, err := s.SaveMeasureItem(workcost.MeasureItem{Name: m.Name, Unit: m.Unit, Features: m.Features,
-		Rule: m.Rule, Work: m.Work, Parent: strings.TrimSpace(m.Parent)})
-	if err != nil {
-		return "", err
-	}
-	fmt.Fprintf(&out, "已新增计量项目 **%s %s**｜%s｜%s（造价库计量库可查，后面的项目 measure 检索得到）\n",
-		saved.Code, saved.Name, saved.Unit, saved.Source)
 	return out.String(), nil
 }

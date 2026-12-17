@@ -427,7 +427,8 @@ func xlsxToMarkdown(path string) (string, error) {
 			continue
 		}
 
-		for ri, row := range sd.Rows {
+		hdr := false // 首个非空行当表头（V5 修订 2026-12-16：全空行被滤掉后表头随之前移）
+		for _, row := range sd.Rows {
 			var vals []string
 			for _, cell := range row.Cells {
 				val := cell.Val
@@ -443,10 +444,23 @@ func xlsxToMarkdown(path string) (string, error) {
 				}
 				vals = append(vals, val)
 			}
+			// V5 修订（2026-12-16 025A 实测）：一行的格子全空（只有空串值）不再输出
+			// 成「|  |  |」空表行——1216 清单 xlsx→md 152KB 里大半是这种噪声。
 			if len(vals) == 0 {
 				continue
 			}
-			if ri == 0 {
+			empty := true
+			for _, v := range vals {
+				if strings.TrimSpace(v) != "" {
+					empty = false
+					break
+				}
+			}
+			if empty {
+				continue
+			}
+			if !hdr {
+				hdr = true
 				md.WriteString("| " + strings.Join(vals, " | ") + " |\n")
 				md.WriteString("|" + strings.Repeat(" --- |", len(vals)) + "\n")
 			} else {

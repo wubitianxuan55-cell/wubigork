@@ -7,7 +7,14 @@
 //   - clDim / clProjectScope 从 office_cost_library_tools.go / office_cost_tools.go
 //     一并带入（V4 里是 app 包私有帮手）。
 //
-// 同步规矩见 sidecar/README.md。
+// 同步规矩见 sidecar/README.md（2026-12-16 用户拍板：内核逐字节一致约束解除，
+// V5 直接迭代；本文件 V5 修订见下）。
+//
+// V5 修订（2026-12-16，025A 实测优化批）：
+//   - 检索口径文案与实际一致：字面匹配 + 别名展开（砼↔混凝土），删「〈语义〉
+//     同义召回」宣称（工具描述 / schema / 无匹配文案 / clViaNote 图例）；
+//   - quotas / resources 无匹配时给词面相近候选（检索词切字片多路查询取并集、
+//     按命中片数排序 Top 5——本文件自实现，不动 workcost/search.go）。
 package costtools
 
 import (
@@ -49,7 +56,7 @@ func (t *Tool) Name() string { return "cost_project" }
 // Description 与 V4 保持逐字一致（含对未开通工具的指引；M2.1 阶段由
 // persona 顶部说明覆盖未开通部分）。
 func (t *Tool) Description() string {
-	return "读取工料机造价库（workcost）：测算项目（封面+四费率+控制价）、项目清单行、消耗定额（含含量行）、工料机资源。带 keyword 检索时编码精确优先，索引就绪可按同义说法召回（标〈语义〉）；bills 跨项目找清单项。测算前先用它了解定额与资源存量；写入口用 cost_project_apply，机检用 cost_audit。"
+	return "读取工料机造价库（workcost）：测算项目（封面+四费率+控制价）、项目清单行、消耗定额（含含量行）、工料机资源。带 keyword 检索时编码精确优先，字面匹配+别名展开（砼↔混凝土），无同义语义召回——名称对不上就换叫法再搜；bills 跨项目找清单项。测算前先用它了解定额与资源存量；写入口用 cost_project_apply，机检用 cost_audit。"
 }
 
 // Schema 入参 JSON Schema（与 V4 逐字一致）。
@@ -64,7 +71,7 @@ func (t *Tool) Schema() json.RawMessage {
   "specialty":{"type":"string","description":"定额专业过滤（可选）"},
   "kind":{"type":"string","description":"资源类型过滤（人工/材料/机械等，可选）"},
   "region":{"type":"string","description":"工料机地区过滤（resources 可选，字典值；工料机按地区分行）"},
-  "keyword":{"type":"string","description":"检索词（可选）：编码精确命中优先；名称或规格含它即可召回；索引就绪时同义说法也能召回"},
+  "keyword":{"type":"string","description":"检索词（可选）：编码精确命中优先；名称或规格含它即可召回；别名自动展开（砼↔混凝土）。无同义语义召回——名称对不上就换叫法（降水井↔成井这类），无匹配回执会列词面相近候选"},
   "exact":{"type":"boolean","description":"仅字面匹配（配合 keyword，quotas/resources）：名称/规格/编码里含这个词的才召回，不混语义近似；按编码稳定排序，可配合 offset 翻页，回执给字面匹配总数——全量盘点、批量改造前读全库用这个"},
   "limit":{"type":"integer","description":"返回条数上限（默认 50，上限 200；回执给总数与是否还有更多）"},
   "offset":{"type":"integer","description":"翻页起点（quotas/resources 的列表模式、以及 exact=true 的字面匹配生效）：跳过前 N 条再取；回执「还有更多」时按提示的 offset 续读，翻到 hasMore 消失即拿全量"}
@@ -211,7 +218,15 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 				// 旧编码与旧含量硬套。
 				return "定额库无匹配——**库是空的**（库内定额 0 条）。清库后重编：定额体系按规范重新编制（先读 cost-estimate 技能「清单 / 定额 / 工料机」一节与编定额自查清单），并与用户对齐口径（重新编制，还是从别处沿用；价格从哪来）；本专业没有的，可用 cost_library borrow_quota 以外专业同类定额为底生成。", nil
 			}
-			return fmt.Sprintf("定额库无匹配（specialty=%q keyword=%q exact=%t offset=%d）。换几个叫法再搜一次（名称相近的会标〈语义〉）；确认库里没有才新建工序定额，可让用户提供定额编码。", p.Specialty, p.Keyword, exact, p.Offset), nil
+			var nb strings.Builder
+			fmt.Fprintf(&nb, "定额库无匹配（specialty=%q keyword=%q exact=%t offset=%d）。本版本检索=字面匹配+别名展开（砼↔混凝土），没有同义语义召回——换叫法再搜（如「降水井成井」改搜「成井」）；确认库里没有才新建工序定额，可让用户提供定额编码。", p.Specialty, p.Keyword, exact, p.Offset)
+			if sims := t.similarQuotas(ctx, p.Keyword, p.Specialty); len(sims) > 0 {
+				nb.WriteString("\n词面相近的候选（按共同字片计分，是否同一道工序自行判断）：\n")
+				for _, q := range sims {
+					fmt.Fprintf(&nb, "- [%s] %s（%s，%s）\n", q.Code, q.Title, q.Unit, clDim(q.Specialty, "未标注专业"))
+				}
+			}
+			return nb.String(), nil
 		}
 		nextOffset := -1
 		if hasMore && (p.Keyword == "" || exact) {
@@ -270,7 +285,15 @@ func (t *Tool) Execute(ctx context.Context, args json.RawMessage) (string, error
 			if exact && total > 0 {
 				return fmt.Sprintf("字面匹配共 %d 条，offset=%d 已到末尾。", total, p.Offset), nil
 			}
-			return fmt.Sprintf("工料机库无匹配（kind=%q region=%q keyword=%q exact=%t offset=%d）。", p.Kind, p.Region, p.Keyword, exact, p.Offset), nil
+			var nb strings.Builder
+			fmt.Fprintf(&nb, "工料机库无匹配（kind=%q region=%q keyword=%q exact=%t offset=%d）。字面匹配+别名展开，没有语义召回——换叫法再搜。", p.Kind, p.Region, p.Keyword, exact, p.Offset)
+			if sims := t.similarResources(ctx, p.Keyword, p.Kind, p.Region); len(sims) > 0 {
+				nb.WriteString("\n词面相近的候选：\n")
+				for _, r := range sims {
+					fmt.Fprintf(&nb, "- [%s] %s %s（%s，现行价=%.2f）\n", r.Code, r.Kind, r.Title, r.Unit, r.CurrentPrice)
+				}
+			}
+			return nb.String(), nil
 		}
 		nextOffset := -1
 		if hasMore && (p.Keyword == "" || exact) {
@@ -405,12 +428,13 @@ func clScale(listTotal, exactTotal int, exact bool, offset, shown int, hasMore b
 	return s + "）"
 }
 
-// clViaNote / clViaMark 检索结果的命中方式标注。只有非关键词命中的才标：名称不含查询词
-// 却出现的，是向量路按同义说法召回的（〈语义〉）；查询词正好是编码 / 自有码的标〈编码〉。
+// clViaNote / clViaMark 检索结果的命中方式标注。V5（2026-12-16）向量路未接入
+// （searcher 向量依赖传 nil），只会出现〈编码〉标注——图例只写它；将来接通向量
+// 路时这里补回〈语义〉半句。
 func clViaNote[T any](hits []workcost.Hit[T]) string {
 	for _, h := range hits {
 		if h.Via != workcost.ViaKeyword && h.Via != workcost.ViaList {
-			return "（标〈编码〉= 编码精确命中；标〈语义〉= 名称不含查询词、由向量路按同义说法召回）"
+			return "（标〈编码〉= 编码精确命中）"
 		}
 	}
 	return ""
@@ -616,6 +640,117 @@ func (t *Tool) runSummary(projectID int64) (string, error) {
 		fmt.Fprintf(&b, "现算警告 %d 条：%s\n", len(keys), strings.Join(keys, "；"))
 	}
 	return b.String(), nil
+}
+
+// ── 无匹配时的相近候选（V5 修订 2026-12-16，025A 实测）──────────────────────
+// 此前无匹配只回固定文案，模型只能盲试换词（降水井→成井 靠运气）。这里把检索
+// 词切成字片（CJK 双字滑窗 + ASCII 整词），逐片查询取并集，按命中片数排序给
+// Top 5——词面相近，不是语义匹配。
+
+const clSimilarLimit = 5
+
+// clQueryTokens 检索词分片：连续 CJK 取相邻双字滑窗（降水井 → 降水/水井），
+// ASCII 字母数字整词；结果去重保序。
+func clQueryTokens(keyword string) []string {
+	kw := strings.ToLower(strings.TrimSpace(keyword))
+	if kw == "" {
+		return nil
+	}
+	rs := []rune(kw)
+	var toks []string
+	seen := map[string]bool{}
+	add := func(s string) {
+		if s != "" && !seen[s] {
+			seen[s] = true
+			toks = append(toks, s)
+		}
+	}
+	var ascii []rune
+	flush := func() {
+		if len(ascii) > 0 {
+			add(string(ascii))
+			ascii = ascii[:0]
+		}
+	}
+	for i, r := range rs {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
+			ascii = append(ascii, r)
+		case r >= 0x2E80: // CJK 及以上区段
+			flush()
+			if i+1 < len(rs) && rs[i+1] >= 0x2E80 {
+				add(string([]rune{r, rs[i+1]}))
+			} else if i == 0 || rs[i-1] < 0x2E80 {
+				add(string(r))
+			}
+		default:
+			flush()
+		}
+	}
+	flush()
+	return toks
+}
+
+// similarQuotas quotas 无匹配时的词面相近候选（Top 5）。
+func (t *Tool) similarQuotas(ctx context.Context, keyword, specialty string) []workcost.Quota {
+	toks := clQueryTokens(keyword)
+	if len(toks) == 0 || t.searcher == nil {
+		return nil
+	}
+	score := map[string]int{}
+	seen := map[string]bool{}
+	var order []workcost.Quota
+	for _, tok := range toks {
+		hits, err := t.searcher.Quotas(ctx, workcost.SearchQuery{Text: tok, Specialty: specialty, Limit: 12})
+		if err != nil {
+			continue
+		}
+		for _, h := range hits {
+			if seen[h.Item.Code] {
+				score[h.Item.Code]++
+				continue
+			}
+			seen[h.Item.Code] = true
+			score[h.Item.Code] = 1
+			order = append(order, h.Item)
+		}
+	}
+	sort.SliceStable(order, func(i, j int) bool { return score[order[i].Code] > score[order[j].Code] })
+	if len(order) > clSimilarLimit {
+		order = order[:clSimilarLimit]
+	}
+	return order
+}
+
+// similarResources resources 无匹配时的词面相近候选（Top 5）。
+func (t *Tool) similarResources(ctx context.Context, keyword, kind, region string) []workcost.Resource {
+	toks := clQueryTokens(keyword)
+	if len(toks) == 0 || t.searcher == nil {
+		return nil
+	}
+	score := map[string]int{}
+	seen := map[string]bool{}
+	var order []workcost.Resource
+	for _, tok := range toks {
+		hits, err := t.searcher.Resources(ctx, workcost.SearchQuery{Text: tok, Kind: kind, Region: region, Limit: 12})
+		if err != nil {
+			continue
+		}
+		for _, h := range hits {
+			if seen[h.Item.Code] {
+				score[h.Item.Code]++
+				continue
+			}
+			seen[h.Item.Code] = true
+			score[h.Item.Code] = 1
+			order = append(order, h.Item)
+		}
+	}
+	sort.SliceStable(order, func(i, j int) bool { return score[order[i].Code] > score[order[j].Code] })
+	if len(order) > clSimilarLimit {
+		order = order[:clSimilarLimit]
+	}
+	return order
 }
 
 // 编译期哨兵：保留 V4 workcostNotFound 语义供 M2.2 写路径移植复用。

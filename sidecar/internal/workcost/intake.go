@@ -559,8 +559,9 @@ func (s *Store) ResolveQuotaIdentity(specialty, title, unit, excludeCode string)
 	return hits[0], true, rows.Err()
 }
 
-// intakeDiffRowsMax 逐行差异最多列几行。
-const intakeDiffRowsMax = 6
+// intakeDiffRowsMax 逐行差异最多列几行（V5 修订 2026-12-16：6→10——025A 实测
+// 多档定额的小额差异易被截断，演练回执的同名归并段是差异的唯一显形处）。
+const intakeDiffRowsMax = 10
 
 // intakeContentDiff 本簿含量与库内含量的差异说明（空串=没差异）与逐行差异。此前只报
 // 「库内 N 行 / 本簿 M 行」，行数相同、数值不同时什么都看不出来——同名归并把含量

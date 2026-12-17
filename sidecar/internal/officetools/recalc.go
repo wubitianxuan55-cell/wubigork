@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"gaea-sidecar/internal/evidence"
@@ -69,6 +71,12 @@ func (t *XlsxRecalcTool) Execute(_ context.Context, args json.RawMessage) (strin
 	if !xlsxedit.AuditFileExists(path) {
 		return "", fmt.Errorf("文件不存在：%s", in.Path)
 	}
+	// 占用预检（V5 修订 2026-12-16 025A 实测）：目标文件被 Excel/WPS 打开时，
+	// LibreOffice 拿不到写锁会挂满整个超时窗才报「超时」，根因被掩盖。锁文件
+	// 命中就直接报占用，不进重算。
+	if lock := xlsxLockHint(path); lock != "" {
+		return "", fmt.Errorf("公式重算未执行：目标文件正被 Excel/WPS 占用（检测到锁文件 %s）——请用户关闭该文件后重试；要在用户开着的窗口里改走 COM 实时档（office_open/office_edit/office_save）", lock)
+	}
 	// 重算前后的结构对账（2026-11-27 AI 反馈 #7）：LibreOffice 转存会重写整包 XML，
 	// 可能剥掉定义名的工作表级归属、丢数据有效性——前后各体检一次，变了就点名。
 	before, berr := xlsxedit.Inspect(path)
@@ -87,9 +95,19 @@ func (t *XlsxRecalcTool) Execute(_ context.Context, args json.RawMessage) (strin
 			return "", fmt.Errorf("读取重算结果失败（瞬时读取错误，已自动重试 1 次仍失败）：%v——"+
 				"这是文件读取环节的问题，不是公式问题，不要去 xlsx_audit 找单元格；文件多半没坏，原样再调一次 xlsx_recalc", err)
 		case errors.Is(err, xlsxedit.ErrRecalcUnavailable):
-			return "", fmt.Errorf("公式重算不可用：%v（需要本机 python+openpyxl 与 LibreOffice）。"+
+			m := fmt.Errorf("公式重算不可用：%v（需要本机 python+openpyxl 与 LibreOffice）。"+
 				"重算没做成，文件里的公式缓存值就没刷新——不要声称「公式已计算/结果已校验」，如实告知用户本机缺重算环境；"+
 				"确实需要结果数值时，用 excelize CalcCellValue 类思路在脚本里逐格算并明确标注「脚本估算值，非重算缓存」", err)
+			// V5 修订（2026-12-16 025A 实测）：超时的两大根因是文件被占用与
+			// LibreOffice 卡死——锁文件命中就点名占用；大表/慢机可用
+			// GAEA_RECALC_TIMEOUT（xlsxedit 侧）放宽。
+			if strings.Contains(err.Error(), "timed out") {
+				m = fmt.Errorf("%w。超时多半是文件被 Excel/WPS 占用（关闭该文件后重试）或 LibreOffice 卡死；大表可设环境变量 GAEA_RECALC_TIMEOUT 放宽（秒，10~600）", m)
+				if lock := xlsxLockHint(path); lock != "" {
+					m = fmt.Errorf("%w；已检测到锁文件 %s——就是它占着", m, lock)
+				}
+			}
+			return "", m
 		default:
 			return "", fmt.Errorf("公式重算失败：%v——不要声称重算完成；用 xlsx_audit 看具体单元格后修复再试", err)
 		}
@@ -205,3 +223,30 @@ func countAuditKind(findings []xlsxedit.AuditFinding, kind string) int {
 
 // recalcAuditLimit 是重算回执里审计发现的最多个数（全文清单用 xlsx_audit）。
 const recalcAuditLimit = 20
+
+// xlsxLockHint 找目标工作簿的 Office 锁文件（同目录 ~$…；V5 修订 2026-12-16）。
+// Excel/WPS 打开文件时会生成；长文件名的锁文件会吃掉名称前两个字符
+// （report2026.xlsx → ~$port2026.xlsx）。启发式：锁名去 ~$ 与扩展名后是文件名
+// 主干的后缀或前缀。找不到返回空串。
+func xlsxLockHint(path string) string {
+	dir := filepath.Dir(path)
+	stem := strings.ToLower(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, e := range ents {
+		if e.IsDir() {
+			continue
+		}
+		n := strings.ToLower(e.Name())
+		if !strings.HasPrefix(n, "~$") {
+			continue
+		}
+		lockStem := strings.TrimSuffix(strings.TrimPrefix(n, "~$"), filepath.Ext(n))
+		if lockStem != "" && (strings.HasSuffix(stem, lockStem) || strings.HasPrefix(stem, lockStem)) {
+			return filepath.Join(dir, e.Name())
+		}
+	}
+	return ""
+}

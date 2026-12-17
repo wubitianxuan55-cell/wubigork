@@ -124,6 +124,8 @@ type costLibraryArgs struct {
 	Path    string `json:"path"`
 	// Baseline compare_bills 的基准清单表路径（归一化的一行一条清单，xlsx / csv）。
 	Baseline string `json:"baseline"`
+	// Out quota_dump 的导出落盘路径（缺省 .gaea/exports 带时间戳）。
+	Out string `json:"out"`
 
 	// 字典扁平动作（dict_add/dict_update/dict_delete）：kind+name 直接给在顶层，
 	// 与嵌套 dict 对象并存（2026-11-25 铜陵反馈 #1/#13：action=dict 与参数 dict
@@ -182,6 +184,8 @@ type costLibraryArgs struct {
 	// Template 测算模版口径（action=template；不给=不限口径）。
 	Template *costLibraryTemplate `json:"template"`
 	Measure  *costLibraryMeasure  `json:"measure"`
+	// Measures measure_add 批量形态（2026-12-16 025A：补多个计量码一次调用一次确认）。
+	Measures []*costLibraryMeasure `json:"measures"`
 
 	// 模型读表导入（import_*）。JSON 键与工具说明逐字一致（有用例钉住）。
 	ImportID  string                    `json:"import_id"`
@@ -287,7 +291,7 @@ func (t LibraryTool) Execute(_ context.Context, args json.RawMessage) (string, e
 		return "", fmt.Errorf("cost_library 参数解析失败: %w", err)
 	}
 	if _, ok := costLibraryActionLabel[p.Action]; !ok && p.Action != "help" {
-		return "", fmt.Errorf("未知 action %q（录入资料 import_open/import_add/import_check/import_commit；import_project/compare_bills/save_quota/delete_quota/save_resource/delete_resource/set_price/bulk_price/delete_items/delete_project/flywheel/dedupe/merge_quota/health/classify/borrow_quota/dims/dict/dict_add/dict_update/dict_delete/template/bill_template/measure/measure_add/quota_history；参数契约 action=help）", p.Action)
+		return "", fmt.Errorf("未知 action %q（录入资料 import_open/import_add/import_check/import_commit；import_project/compare_bills/save_quota/delete_quota/save_resource/delete_resource/set_price/bulk_price/delete_items/delete_project/flywheel/dedupe/merge_quota/health/classify/borrow_quota/dims/dict/dict_add/dict_update/dict_delete/template/bill_template/measure/measure_add/quota_history/quota_dump；参数契约 action=help）", p.Action)
 	}
 	// help 只读不碰库：不必等 store 就绪。
 	if p.Action == "help" {
@@ -354,6 +358,8 @@ func (t LibraryTool) dispatch(s *workcost.Store, p costLibraryArgs) (string, err
 		return t.importProject(s, p)
 	case "compare_bills":
 		return t.compareBills(p)
+	case "quota_dump":
+		return t.quotaDump(s, p)
 	case "bill_template":
 		return t.billTemplate(s, p)
 	case "quota_history":
@@ -1206,7 +1212,7 @@ func (t LibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (string
 		// applyBillItems 同一段预检（既有项目按名解析，老行豁免口径一致），按原因
 		// 聚合点名；正式导入不再整批拒绝，能落的落、拒的按此口径出现在「未落成」。
 		if billRej := clPreviewBillMeasureRejections(s, b); len(billRej) > 0 {
-			fmt.Fprintf(&out, "**将被拒收的清单行 %d 条**（缺计量标准 / 编码契约不合规——正式导入这些行不落库，其余行照常；列前 %d 条）——先补 measure_code（action=measure 查表；确无标准项再 measure_add）或改码:\n", len(billRej), clCap(len(billRej)))
+			fmt.Fprintf(&out, "**将被拒收的清单行 %d 条**（缺计量标准 / 编码契约不合规——正式导入这些行不落库，其余行照常；列前 %d 条）——先补 measure_code（action=measure 查表；确无标准项再 measure_add，多个可 measures 数组一次加）或改码；名称/单位与计量项目对不上而确属借用的，行上带 measure_borrowed=true（工作簿加「借用口径」列写「是」也可以）:\n", len(billRej), clCap(len(billRej)))
 			for i, line := range billRej {
 				if i >= clCap(len(billRej)) {
 					break
@@ -1250,6 +1256,19 @@ func (t LibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (string
 		if lines := clFactorOverview(b); len(lines) > 0 {
 			out.WriteString("**换算系数速览**（定额工程量 = 清单工程量 × 系数；列合价最大的 5 块。量级要在工程量计算表里对得上物理量——490m 的帷幕挂 100m 的定额应得 4.9；换了定额单位或扩大基数，系数必须重算）:\n")
 			for _, l := range lines {
+				fmt.Fprintf(&out, "- %s\n", l)
+			}
+		}
+		// 同码多档点名（2026-12-16 025A 实测）：同一编码的定额块在不同清单下含量
+		// 不同——合规写法，但落库同码同源走整组覆盖（后档覆盖前档），此前只在正式
+		// 回执「定额修订留痕」里被动显形，演练面没有任何提示。
+		if lines := clSameCodeVariants(b); len(lines) > 0 {
+			fmt.Fprintf(&out, "⚠ **同码多档 %d 处**——同一编码的定额块在不同清单下含量不同（合规写法，但落库同码只留一档、后档覆盖前档）。确认是同一道工序就统一成一档；确实两档就给不同编码（定额身份=专业+名称+单位）:\n", len(lines))
+			for i, l := range lines {
+				if i >= clCap(len(lines)) {
+					fmt.Fprintf(&out, "- …共 %d 处\n", len(lines))
+					break
+				}
 				fmt.Fprintf(&out, "- %s\n", l)
 			}
 		}
@@ -1408,6 +1427,93 @@ func clPreviewBillMeasureRejections(s *workcost.Store, b *workcost.ProjectBundle
 			map[bool]string{true: fmt.Sprintf(" …共 %d", len(codes)), false: ""}[len(codes) > 5]))
 	}
 	return out
+}
+
+// clSameCodeVariants 工作簿内同码多档点名（纯函数，便于单测）。同一编码的定额
+// 块挂在 ≥2 个清单下、明细构成不同时各给一行对比（明细条目超 4 条截断）。明细
+// 按 (清单码, 定额码) 从 b.Lines 归组——与正式落库 projectapply 的 qkey 同口径。
+func clSameCodeVariants(b *workcost.ProjectBundle) []string {
+	byItem := map[string]map[string]string{} // 定额码 → 清单码 → 「资源×含量」串
+	quotaTitle := map[string]string{}
+	itemTitle := map[string]string{}
+	for _, it := range b.Items {
+		if c := strings.TrimSpace(it.Code); c != "" && itemTitle[c] == "" {
+			itemTitle[c] = firstNonEmptyStr(strings.TrimSpace(it.Title), c)
+		}
+	}
+	for _, blk := range b.QuotaBlocks {
+		if qc := strings.TrimSpace(blk.Code); qc != "" && blk.Title != "" && quotaTitle[qc] == "" {
+			quotaTitle[qc] = strings.TrimSpace(blk.Title)
+		}
+	}
+	for _, l := range b.Lines {
+		qc, ic := strings.TrimSpace(l.QuotaCode), strings.TrimSpace(l.ItemCode)
+		if qc == "" || ic == "" {
+			continue
+		}
+		if byItem[qc] == nil {
+			byItem[qc] = map[string]string{}
+		}
+		entry := fmt.Sprintf("%s×%g", l.ResourceCode, l.Quantity)
+		if s := byItem[qc][ic]; s != "" {
+			byItem[qc][ic] = s + "、" + entry
+		} else {
+			byItem[qc][ic] = entry
+		}
+	}
+	var codes []string
+	for qc, m := range byItem {
+		if len(m) >= 2 {
+			codes = append(codes, qc)
+		}
+	}
+	sort.Strings(codes)
+	var out []string
+	for _, qc := range codes {
+		variants := map[string][]string{} // 规范签名（片内排序）→ 清单码
+		for ic, s := range byItem[qc] {
+			parts := strings.Split(s, "、")
+			sort.Strings(parts)
+			norm := strings.Join(parts, "、")
+			variants[norm] = append(variants[norm], firstNonEmptyStr(itemTitle[ic], ic))
+		}
+		if len(variants) < 2 {
+			continue
+		}
+		keys := make([]string, 0, len(variants))
+		for k := range variants {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var sb strings.Builder
+		sb.WriteString("[" + qc + "]")
+		if quotaTitle[qc] != "" {
+			sb.WriteString("「" + quotaTitle[qc] + "」")
+		}
+		sb.WriteString("：")
+		for i, k := range keys {
+			if i > 0 {
+				sb.WriteString(" ≠ ")
+			}
+			shown := k
+			if n := strings.Count(k, "、") + 1; n > 4 {
+				shown = strings.Join(strings.Split(k, "、")[:4], "、") + "…"
+			}
+			ics := variants[k]
+			sort.Strings(ics)
+			fmt.Fprintf(&sb, "%s→ %s", strings.Join(ics, "/"), shown)
+		}
+		out = append(out, sb.String())
+	}
+	return out
+}
+
+// firstNonEmptyStr 第一个非空串（costlib 本地帮手）。
+func firstNonEmptyStr(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
 }
 
 // ── template：测算样表（版式真源）────────────────────────────────────

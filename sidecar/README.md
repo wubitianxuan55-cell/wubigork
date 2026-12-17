@@ -93,6 +93,13 @@ V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改�
 `diagtools/`）带 V5 修订：从 V4 整文件重拷会冲掉，重拷前先对照包头的 V5 注记与
 下面这节。
 
+**2026-12-16 用户拍板：内核包逐字节一致约束解除**——V5 可直接在 workcost /
+docmd / xlsxedit 等内核包上做优化迭代（025A 实测优化批起）；每处变更带包头
+「V5 修订」注记并记入下方「V5 自有修订」，V4→V5 再同步从「重拷 + 重放机械改动」
+改为**逻辑比对**（对照包头注记逐处合入）。物理上两仓本来就是独立拷贝（V4 原件在
+C:\AI\wubigrok，V5 副本在 sidecar/internal，2026-12-12 拷入），V5 改动不触碰
+V4 源码树与 V4 库。
+
 ### V5 自有修订（2026-12-13 审查）
 
 - `internal/panelface/`：面板 HTTP 面只绑回环地址 + 请求 Guard。
@@ -103,6 +110,37 @@ V4 侧这些文件变更时**人工同步**：重拷 + 重放同样的机械改�
 - `cmd/gaea-wenxue/migrate.go`：源库与目标库是同一文件即拒；快照先落临时库，对账/补列后才换入，
   旧目标改名 `.bak-<时间戳>`。
 - `cmd/*/httpface.go`：面板 HTTP 面（造价/方案/文学），V5 独有。
+
+### V5 自有修订（2026-12-16 025A 实测优化批）
+
+025A 轮（太化南厂成本测算重编，10 轮实测 3 轮数据源口径返工）的逐条审计落地，
+逐条审计结论见当轮会话记录；同步文本批（预设行 / 四技能 / 使用说明书）同批改：
+
+- `costtools/costproject.go`：检索口径文案与实际一致（字面 + 别名展开，删〈语义〉
+  宣称——工具描述 / schema / 无匹配文案 / clViaNote 图例四处）；quotas /
+  resources 无匹配给词面相近候选（检索词切字片多路查询并集 Top 5，本文件自实现）。
+- `workcost/intake.go`：同名归并含量 diff 上限 6→10（多档定额的小额差异易截断，
+  演练回执的同名归并段是差异的唯一显形处）。
+- `docmd/office.go`：xlsx→md 一行格子全空不再输出成空表行；表头随首个非空行前移
+  （025A 的 1216 清单转 md 152KB 大半是空行噪声）。
+- `xlsxedit/recalc.go`：固定 60s 超时改 `GAEA_RECALC_TIMEOUT` 可配（10~600，
+  缺省 60；600 与旁车 MCP 行 toolCallTimeoutMs 预算对齐）。
+- `xlsxedit`（xlsxedit.go Op + apply_one.go）：新 op `set_row_outline`（行大纲
+  折叠分级 level 1~7 + hidden 收起/展开；excelize 无清除大纲的公开 API，改分级
+  换 level 重设——分级折叠不再整簿脚本重写工作簿，excelize 保存丢公式缓存值的
+  老坑由 xlsx_apply 保存后自动重算兜住）。
+- `officetools/recalc.go`：~$ 锁文件占用预检（命中直接报占用根因，不进重算）+
+  超时回执点名占用并指引 GAEA_RECALC_TIMEOUT。
+- `costlib`：`quota_dump` 新 action（按专业导出全部定额+含量行 JSON——025A 一轮
+  44 次逐条 quota 轮询的替代）；measure_add 批量 `measures` 数组（一次确认）；
+  compare_bills 的 baseline 支持直接给另一份三级树测算簿（两簿清单对清单）；
+  import_project 演练新增「同码多档」点名（同码不同清单含量不同，落库后档覆盖
+  前档此前无显形）+ 拒收预告补借码提示（measure_borrowed）。
+- 同步文本批：cost 预设行（库被否定锚定分支 / 五句确认含数据源基准 / 记忆空
+  fallback→工作区口径卡）、四技能 + 使用说明书文首注记按当前工具面重写（xlsx
+  三件 / format_convert / COM office_edit 均已开通；move_file 未开通→write 绝对
+  路径正名）、同码多档警示入 cost-estimate 易错点、十项口径表加第 11 项
+  「含量真源」。
 
 ### M6 插图（2026-12-13，文学旁车 HTTP 面）
 

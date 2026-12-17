@@ -47,12 +47,38 @@ func (t LibraryTool) compareBills(p costLibraryArgs) (string, error) {
 		return "", fmt.Errorf("测算簿 %s 未解析到清单行——多半是旧版单层表或版式不含三级树「综合单价表」（层级/编码/名称/工程量列表头）。确认工作簿版式，或换 exports 版测算簿再对", abs)
 	}
 	rows, source, err := workcost.ParseBillBaseline(babs)
+	wbBase := false
 	if err != nil {
-		return "", err
+		// 2026-12-16（025A 实测：「按对平版/按 025B 来」此前全靠手写脚本）：baseline
+		// 也收三级树测算簿——扁平基准表解析失败时按测算簿解析，清单行取自它的
+		// Items（价取「原表综合单价」快照）。
+		if bb, perr := workcost.ParseProjectWorkbook(babs); perr == nil && len(bb.Items) > 0 {
+			rows = billBaselineFromBundle(bb.Items)
+			source, wbBase = "", true
+		} else {
+			return "", err
+		}
 	}
 	res := workcost.CompareBills(b.Items, rows)
 	res.BaselineSheet = source
-	return formatBillCompareReceipt(display, bdisplay, res), nil
+	receipt := formatBillCompareReceipt(display, bdisplay, res)
+	if wbBase {
+		receipt = "（baseline 给的是三级树测算簿：清单行取自其综合单价三级表，价取「原表综合单价」快照；其工程量取自清单表——缺省为 0 时工程量差异请人工核对）\n" + receipt
+	}
+	return receipt, nil
+}
+
+// billBaselineFromBundle 把另一份测算簿的清单行折成基准行（Row 用序号——对账
+// 只按 编码/名称+单位 对，基准行号只进回执显示）。
+func billBaselineFromBundle(items []workcost.ProjectItem) []workcost.BillBaselineRow {
+	rows := make([]workcost.BillBaselineRow, 0, len(items))
+	for i, it := range items {
+		rows = append(rows, workcost.BillBaselineRow{
+			Row: i + 1, Code: it.Code, Title: it.Title, Unit: it.Unit,
+			Feature: it.Feature, Quantity: it.Quantity, UnitPrice: it.ListPrice,
+		})
+	}
+	return rows
 }
 
 // formatBillCompareReceipt 清单基准对照回执（纯函数，便于单测）。

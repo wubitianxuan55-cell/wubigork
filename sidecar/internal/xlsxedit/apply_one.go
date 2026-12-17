@@ -26,6 +26,7 @@ var opHandlers = map[string]func(*excelize.File, Op) (string, error){
 	"split_column":      applySplitColumn,
 	"clean":             applyClean,
 	"set_style":         applySetStyle,
+	"set_row_outline":   applySetRowOutline,
 	"merge_cells":       applyMergeCells,
 	"unmerge_cells":     applyUnmergeCells,
 	"set_col_width":     applySetColWidth,
@@ -1313,6 +1314,37 @@ func copyCellValue(f *excelize.File, sheet, axis string, display bool) (interfac
 // textCell 源格是否文本型（共享字符串 / 内联字符串）。
 func textCell(t excelize.CellType) bool {
 	return t == excelize.CellTypeSharedString || t == excelize.CellTypeInlineString
+}
+
+// applySetRowOutline 行大纲级别 / 折叠（V5 修订 2026-12-16，025A 实测优化批）：
+// 分级折叠体系此前只能整簿脚本重写工作簿——excelize 保存丢公式缓存值，改完还得
+// 全簿重算；走本 op 由 xlsx_apply 的保存后自动重算兜住。hidden=true 收起、false
+// 展开（fold / unfold 两个方向都可表达）。excelize 无清除大纲级别的公开 API
+// （SetRowOutlineLevel 只收 1~7），改分级用同 op 换 level 重设。
+func applySetRowOutline(f *excelize.File, op Op) (string, error) {
+	if op.Row <= 0 {
+		return "", fmt.Errorf("row 缺失（起始行号）")
+	}
+	if op.Level < 1 || op.Level > 7 {
+		return "", fmt.Errorf("level 取值 1~7（excelize 暂不支持清除大纲级别——改分级用同 op 换 level 重设）")
+	}
+	count := op.Count
+	if count <= 0 {
+		count = 1
+	}
+	for r := op.Row; r < op.Row+count; r++ {
+		if err := f.SetRowOutlineLevel(op.Sheet, r, uint8(op.Level)); err != nil {
+			return "", fmt.Errorf("设置第 %d 行大纲级别失败: %w", r, err)
+		}
+		if err := f.SetRowVisible(op.Sheet, r, !op.Hidden); err != nil {
+			return "", fmt.Errorf("设置第 %d 行收起/展开失败: %w", r, err)
+		}
+	}
+	scope := fmt.Sprintf("%s 第 %d~%d 行", op.Sheet, op.Row, op.Row+count-1)
+	if op.Hidden {
+		return fmt.Sprintf("折叠 %s（级别 %d，已收起）", scope, op.Level), nil
+	}
+	return fmt.Sprintf("设置行大纲 %s（级别 %d）", scope, op.Level), nil
 }
 
 // cellWriteValue 把读到的原始值按源格类型还原成写回用的值（sort / copy_range /

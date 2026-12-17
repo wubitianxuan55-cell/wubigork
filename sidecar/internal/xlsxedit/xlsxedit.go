@@ -57,6 +57,10 @@ type Op struct {
 	BlockRows    int               `json:"blockRows,omitempty"`    // clone_rows：块的行数
 	ParentRow    int               `json:"parentRow,omitempty"`    // clone_rows：汇总本块的父行（可空；公式里引用本块的加项按副本续上）
 	ShiftSheets  bool              `json:"shiftSheets,omitempty"`  // clone_rows：带表名的引用也随副本平移（整组克隆时用）
+
+	// ── V5 修订（2026-12-16 025A 实测优化批；内核同步约束已解除，见 sidecar/README.md）──
+	Level  int  `json:"level,omitempty"`  // set_row_outline：大纲级别 1~7（excelize 无清除 API，改分级换 level 重设）
+	Hidden bool `json:"hidden,omitempty"` // set_row_outline：true=收起该区间行（false=展开）
 }
 
 // Where 是 delete_rows 的删行条件：col 列满足 is 条件即删该行。

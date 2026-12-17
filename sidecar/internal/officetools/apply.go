@@ -40,6 +40,7 @@ func (t *XlsxApplyTool) Description() string {
 		"delete_rows（blank 删空行/where 条件删行/row 指定行）、insert_rows/insert_columns/delete_columns、" +
 		"sort（多键排序）、add_column（数据区右侧或 after 后加列：逐行公式或固定值）、copy_range（跨表复制值）、" +
 		"clear_where（条件清格：range 内条件列为空的行，连公式清）、" +
+		"set_row_outline（行折叠分级：row 起 count 行设大纲级别 level（1~7），hidden=true 同时收起、false 展开——分级折叠用这个，不要整簿脚本重写工作簿）、" +
 		"clone_rows（块克隆：把 row 起 blockRows 行克隆 count 份接在块后，值 / 公式 / 样式 / 行高 / 大纲级别一并带过去，公式相对行随副本平移；parentRow=汇总本块的父行时，父行公式里引用本块的加项按副本续上。样表加定额块、加组用它，不要为此写脚本整簿重生成）。" +
 		"应用后自动公式重算，落盘前基线快照+证据卡，可复核可回滚。" +
 		"复杂改动先规划操作集整体应用，不要逐格散改。" +
@@ -54,7 +55,7 @@ func (t *XlsxApplyTool) Schema() json.RawMessage {
   "required":["path","ops_json"],
   "properties":{
     "path":{"type":"string","description":"目标 .xlsx 路径（工作区相对或绝对路径，建议绝对路径）"},
-    "ops_json":{"type":"string","description":"操作集 JSON 数组，如 [{\"sheet\":\"Sheet1\",\"target\":\"B2\",\"type\":\"set_value\",\"value\":42}]；支持 set_value/set_formula/fill_range/transform/replace/split_column/clean（remove/noSpaces/map/to）/set_style/merge_cells/unmerge_cells/set_col_width/fill_blanks/remove_duplicates/delete_rows/insert_rows/insert_columns/delete_columns/sort/add_column/copy_range/clear_where/clone_rows（row/blockRows/count/parentRow；详见工具描述）。别名 ops：直接传 JSON 数组或字符串都收（2026-12-09 反馈 fb1796284335379570100-2：只传 ops 曾被静默忽略报「操作集为空」）"}
+    "ops_json":{"type":"string","description":"操作集 JSON 数组，如 [{\"sheet\":\"Sheet1\",\"target\":\"B2\",\"type\":\"set_value\",\"value\":42}]；支持 set_value/set_formula/fill_range/transform/replace/split_column/clean（remove/noSpaces/map/to）/set_style/merge_cells/unmerge_cells/set_col_width/fill_blanks/remove_duplicates/delete_rows/insert_rows/insert_columns/delete_columns/sort/add_column/copy_range/clear_where/clone_rows（row/blockRows/count/parentRow）/set_row_outline（row/count/level/hidden；详见工具描述）。别名 ops：直接传 JSON 数组或字符串都收（2026-12-09 反馈 fb1796284335379570100-2：只传 ops 曾被静默忽略报「操作集为空」）"}
   }
 }`)
 }

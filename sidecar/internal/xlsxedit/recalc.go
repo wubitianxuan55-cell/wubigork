@@ -13,6 +13,10 @@ package xlsxedit
 // LibreOffice 配置目录去跑——不转交、并发互不踩踏，用完即删。首次调用让 LibreOffice
 // 自己初始化一份配置（实测约 5 秒），跑成后留作模板；此后每次复制（约 0.1 秒）
 // 加重算（约 1.4 秒），比原先走默认配置目录（约 1.9 秒）还快。
+//
+// V5 修订（2026-12-16，025A 实测优化批；内核同步约束已解除，见 sidecar/README.md）：
+// 调脚本的固定 60 秒超时改 GAEA_RECALC_TIMEOUT 可配（秒，钳位 10~600，缺省 60）
+// ——交付簿被 Excel 占用时挂满 60 秒只报「超时」，大表也需要更长窗。
 
 import (
 	"archive/zip"
@@ -27,6 +31,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -212,6 +217,23 @@ func copyDir(src, dst string) error {
 	})
 }
 
+// recalcTimeoutSecs 重算超时秒数：GAEA_RECALC_TIMEOUT 可配（秒），钳位 [10,600]
+// （600 与旁车 MCP 行 toolCallTimeoutMs 预算对齐），缺省 60。
+func recalcTimeoutSecs() string {
+	if v := strings.TrimSpace(os.Getenv("GAEA_RECALC_TIMEOUT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			if n < 10 {
+				n = 10
+			}
+			if n > 600 {
+				n = 600
+			}
+			return strconv.Itoa(n)
+		}
+	}
+	return "60"
+}
+
 // execRecalcScript 调内嵌脚本：脚本落成临时文件（每次调用一份，用完即删），
 // 配置目录经环境变量交接。
 func execRecalcScript(path, profile string) (RecalcReport, error) {
@@ -228,7 +250,7 @@ func execRecalcScript(path, profile string) (RecalcReport, error) {
 	if err := script.Close(); err != nil {
 		return RecalcReport{}, fmt.Errorf("%w：写临时脚本失败 %v", ErrRecalcUnavailable, err)
 	}
-	cmd := exec.Command("python", scriptPath, path, "60")
+	cmd := exec.Command("python", scriptPath, path, recalcTimeoutSecs())
 	cmd.Env = proc.CommandEnv(recalcProfileKey + "=" + profile)
 	proc.HideWindow(cmd) // Windows: 防止弹出 cmd 黑框
 	out, err := cmd.CombinedOutput()

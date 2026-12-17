@@ -24,10 +24,11 @@ const clSchemaCoreA = `{
 "type":"object",
 "required":["action"],
 "properties":{
-  "action":{"type":"string","enum":["import_open","import_add","import_status","import_check","import_commit","import_discard","import_project","compare_bills","save_quota","delete_quota","save_resource","delete_resource","set_price","bulk_price","delete_items","delete_project","flywheel","dedupe","merge_quota","health","measure","measure_add","classify","borrow_quota","dims","dict","dict_add","dict_update","dict_delete","template","bill_template","quota_history","help"],"description":"动作名。录入资料 import_open → import_add → import_check → import_commit（import_status 回读暂存区）；三级树表测算簿走 import_project。import_add 的行字段契约随 import_open 回执发放，classify 的随 dims 回执。template 复制测算样表到工作区；health/dims/measure 只读；字典查看 dict，增改删 dict_add/dict_update/dict_delete"},
+  "action":{"type":"string","enum":["import_open","import_add","import_status","import_check","import_commit","import_discard","import_project","compare_bills","save_quota","delete_quota","save_resource","delete_resource","set_price","bulk_price","delete_items","delete_project","flywheel","dedupe","merge_quota","health","measure","measure_add","classify","borrow_quota","dims","dict","dict_add","dict_update","dict_delete","template","bill_template","quota_history","quota_dump","help"],"description":"动作名。录入资料 import_open → import_add → import_check → import_commit（import_status 回读暂存区）；三级树表测算簿走 import_project。import_add 的行字段契约随 import_open 回执发放，classify 的随 dims 回执。template 复制测算样表到工作区；health/dims/measure/quota_dump 只读；字典查看 dict，增改删 dict_add/dict_update/dict_delete"},
   "dry_run":{"type":"boolean","description":"演练：校验、匹配、统计照做，但不写库、不弹确认"},
   "path":{"type":"string","description":"工作簿路径（import_project / compare_bills 必填，.xlsx，综合单价表须是三级树表、其余表参考；template 可选=模版落盘路径（**建议给绝对路径**；相对路径按旁车服务目录解析），缺省 .gaea/exports）"},
-  "baseline":{"type":"string","description":"compare_bills：基准清单表路径（.xlsx / .csv，**建议绝对路径**）。一行一条清单，表头含 编码 / 名称 / 单位 / 工程量，可带 综合单价 / 合价 / 项目特征"},
+  "baseline":{"type":"string","description":"compare_bills：基准清单表路径（.xlsx / .csv，**建议绝对路径**）。一行一条清单，表头含 编码 / 名称 / 单位 / 工程量，可带 综合单价 / 合价 / 项目特征；直接给另一份三级树测算簿也收（2026-12-16：清单行取自其综合单价三级表，两簿清单对清单）"},
+  "out":{"type":"string","description":"quota_dump：导出 JSON 的落盘路径（**建议绝对路径**；缺省 .gaea/exports/quota-dump-<时间戳>.json）"},
   "kind":{"type":"string","enum":["specialty","region","category","alias"],"description":"字典类别（dict_add/dict_update/dict_delete 用）：specialty=专业 / region=地区 / category=工料机分类 / alias=检索别名"},
   "name":{"type":"string","description":"字典项名称（dict_* 用；分类=完整路径，如 材料/土建材料/钢材）；bill_template 用它给清单名称"},
   "rename":{"type":"string","description":"dict_update：改成什么名字"},
@@ -164,6 +165,9 @@ const clSchemaCoreB = `  "from_code":{"type":"string","description":"源定额�
   "measure":{"type":"object","description":"measure_add 的新建计量项目对象（顶层参数，别嵌进 quota/classify）：name 名称（必填）、unit 单位（必填，不能是「项」）、features 特征、rule 计算规则、work 工作内容、parent 拆自的国标措施码。先 action=measure 查表，确认确实没有再新建","properties":{
     "name":{"type":"string"},"unit":{"type":"string"},"features":{"type":"string"},"rule":{"type":"string"},"work":{"type":"string"},"parent":{"type":"string"}
   }},
+  "measures":{"type":"array","description":"measure_add 批量形态（2026-12-16）：新建计量项目对象数组（字段同 measure）——补多个计量码一次调用一次确认；与 measure 同给时以 measures 为准","items":{"type":"object","properties":{
+    "name":{"type":"string","description":"项目名称（必填）"},"unit":{"type":"string","description":"计量单位（必填，不能是「项」）"},"features":{"type":"string"},"rule":{"type":"string"},"work":{"type":"string"},"parent":{"type":"string"}
+  }}},
   "template":{"type":"object","description":"样表出口参数（action=template）：name 文件名（缺省 成本测算模版）、path 落盘路径（**建议绝对路径**；相对按服务目录解析），缺省 .gaea/exports。版式、口径、工料机预填都由你在样表上完成","properties":{
     "name":{"type":"string"},"path":{"type":"string"}
   }},
