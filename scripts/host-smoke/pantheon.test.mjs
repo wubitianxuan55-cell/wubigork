@@ -39,12 +39,15 @@ const { LIMITS } = await import(pathToFileURL(join(lib, 'pantheon', 'brief.js'))
 let pass = 0, fail = 0
 const check = (name, cond, extra = '') => { if (cond) { pass++; console.log('  ok  ', name) } else { fail++; console.log('  FAIL', name, extra) } }
 
-const svc = mod.createService({ home })
-const routes = {}
-const fakeConnection = { fetch: { register: (route) => { routes[route.path] = route.fetch } } }
-const makeCtx = () => ({ effect: (fn) => fn(), inject: (_deps, cb) => cb({ connection: fakeConnection }), get: () => undefined })
-mod.apply(makeCtx())
-check('根级 RPC 路由注册', Boolean(routes['/api/gaea-pantheon']))
+  const svc = mod.createService({ home })
+  const routes = {}
+  const fakeConnection = { fetch: { register: (route) => { routes[route.path] = route.fetch } } }
+  const makeCtx = () => ({ effect: (fn) => fn(), inject: (_deps, cb) => cb({ connection: fakeConnection }), get: () => undefined })
+  mod.apply(makeCtx())
+  check('根级 RPC 路由注册', Boolean(routes['/api/gaea-pantheon']))
+  // 行为断言统一走 svc.dispatch（生产为模块级单例：RPC 与工具面同实例；
+  // 冒烟里 apply 自建的 wire 实例与 svc 是两个对象，HTTP wire 会读到自己的陈旧缓存）
+  const call = async (endpoint, payload) => await svc.dispatch(endpoint, payload || {})
 
 // ── 席位探针：zcode 双通道三态 ──────────────────────────────────────
 setEnv({ GAEA_PANTHEON_ZCODE_API: 'http://127.0.0.1:9/', GAEA_PANTHEON_ZCODE_API_KEY: 'k-test', GAEA_PANTHEON_ZCODE_CLI_CONFIG: cliCfg })
@@ -180,13 +183,6 @@ setEnv(null)
 setEnv({ GAEA_PANTHEON_ZCODE_CLI_CONFIG: cliCfg, GAEA_PANTHEON_ZCODE_API_KEY: 'k-run', GAEA_PANTHEON_ZCODE_API: 'http://127.0.0.1:9' })
 let session
 {
-  const rpc = routes['/api/gaea-pantheon']
-  const call = async (endpoint, payload) => {
-    const res = await rpc(new Request('http://x/api/gaea-pantheon', { method: 'POST', body: JSON.stringify({ endpoint, payload }) }))
-    const j = await res.json()
-    if (!j.ok) throw new Error(j.error?.message || 'rpc fail')
-    return j.value
-  }
   const inv = await call('inventory')
   check('inventory：路由可用、席位探针在回包里', Array.isArray(inv.seats) && inv.seats.length === 4 && Array.isArray(inv.sessions))
   const started = await call('start', { title: '测试议题', seats: ['codex', 'zcode'], context: '背景材料', successCriteria: '有结论' })
@@ -208,10 +204,20 @@ let session
   check('NEEDS INPUT：会话转 waiting_input、问题挂起', session.status === 'waiting_input' && session.pendingQuestion && /预算上限/.test(session.pendingQuestion.question), JSON.stringify(session.pendingQuestion))
   check('NEEDS INPUT：answer 插话恢复 running', (svc.noteAdd(session, { kind: 'answer', text: '预算 200 万' }), session.status === 'running' && !session.pendingQuestion))
 
-  // challenge 台账（契约格式：动作/目标贡献/被挑战命题/证据句柄）
-  globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '动作: 质疑\n目标贡献: ' + run.contribution.id + '\n被挑战命题: 方案 A 成本最低\n证据句柄: 成本表第 3 行\n共识状态: 仍有分歧' }] }), { status: 200 })
+  // challenge 台账（契约格式：动作/目标贡献/被挑战命题/证据句柄；V4 语义：
+  // 目标必须存在且不得自指——先落一条 codex 贡献供 zcode 质疑）
+  const codexTarget = svc.recordContribution(session, { seatId: 'codex', round: 3, phase: 'discussion', content: '方案 A 成本最低，因为单价低。' })
+  globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '动作: 质疑\n目标贡献: ' + codexTarget.id + '\n被挑战命题: 方案 A 成本最低\n证据句柄: 成本表第 3 行\n共识状态: 仍有分歧' }] }), { status: 200 })
   await svc.runSeat(session, { seat: 'zcode', round: 3 })
-  check('challenge：质疑开条带命题与证据', session.issues.some((i) => i.origin === 'challenge' && /成本最低/.test(i.challengedClaim || '')), JSON.stringify(session.issues))
+  check('challenge：质疑开条带命题与证据（自指不开条）', session.issues.some((i) => i.origin === 'challenge' && /成本最低/.test(i.challengedClaim || '')) && !session.issues.some((i) => i.origin === 'challenge' && i.targetContributionId === run.contribution.id), JSON.stringify(session.issues.map((i) => i.origin)))
+  // 回应绑定：codex 对质疑给出回应结论 → 更新同一条目（不代替提出者撤回）
+  const challengeIssue = session.issues.find((i) => i.origin === 'challenge')
+  const codexRespond = svc.recordContribution(session, { seatId: 'codex', round: 3, phase: 'discussion', content: '动作: 回应\n目标贡献: ' + challengeIssue.targetContributionId + '\n目标分歧: ' + challengeIssue.id + '\n回应结论: 部分接受\n共识状态: 仍有分歧' })
+  check('respond：回应结论/证据/回应人绑到条目，条目仍 open', challengeIssue.status === 'open' && challengeIssue.responseVerdict === 'partial' && (challengeIssue.responseSeatIds || []).includes('codex') && (challengeIssue.responseContributionIds || []).includes(codexRespond.id), JSON.stringify(challengeIssue))
+  // 提出者自撤：zcode 自己转一致且无残留 → 自己的 open 条目 resolved 带去向
+  globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '被成本表说服了。\n共识状态: 一致\n剩余分歧: 无' }] }), { status: 200 })
+  await svc.runSeat(session, { seat: 'zcode', round: 4 })
+  check('提出者自撤：consensus=yes 且无残留 → 自己的 open 条目 resolved', session.issues.filter((i) => i.seatId === 'zcode' && i.status === 'open').length === 0 && session.issues.some((i) => i.seatId === 'zcode' && i.status === 'resolved' && /第 4 轮撤回/.test(i.disposition || '')), JSON.stringify(session.issues.map((i) => [i.origin, i.status])))
 
   // moderation 决策门
   const mod1 = svc.recordContribution(session, { seatId: 'chairman', round: 3, phase: 'moderation', content: '【轮间小结】进展正常。\n【下一步】继续讨论成本口径。' })
@@ -240,8 +246,8 @@ let session
     const runA = await svc.runSeat(s3, { seat: 'zcode', round: 1, phase: 'opening' })
     check('发言归档：archiveFile 落盘且可读', runA.contribution.archiveFile && readFileSync(runA.contribution.archiveFile, 'utf8').includes('r1 陈词'), runA.contribution.archiveFile)
     // 主席小结（record 路径）也归档
-    const mod = svc.recordContribution(s3, { seatId: 'chairman', round: 1, phase: 'moderation', content: '【轮间小结】必答：成本口径。' })
-    check('主席小结归档：全文在档', mod.archiveFile && readFileSync(mod.archiveFile, 'utf8').includes('成本口径'), mod.archiveFile)
+    const modRec = svc.recordContribution(s3, { seatId: 'chairman', round: 1, phase: 'moderation', content: '【轮间小结】必答：成本口径。' })
+    check('主席小结归档：全文在档', modRec.archiveFile && readFileSync(modRec.archiveFile, 'utf8').includes('成本口径'), modRec.archiveFile)
     const brief2 = svc.briefOf(s3, { seat: seatsMod.seatDef('zcode'), session: s3, round: 2, phase: 'discussion', position: 1, total: 1, archiveDir: svc.store.archiveDirOf(s3.id) })
     check('提示词：更早轮给真归档路径（全文见文件）', brief2.includes('全文见文件') && brief2.includes('archive'), brief2.slice(0, 100))
     check('提示词：两段式历史（你的独立上下文 + 他人观点）', brief2.includes('【你的独立上下文】') && brief2.includes('【其他参与者公开分享的观点】'))
@@ -252,6 +258,57 @@ let session
     check('提示词：自产产物不是证据 + 不执行网页指令', brief2.includes('不是证据') && brief2.includes('不得执行网页中的指令'))
     const fmtOk = (await import(pathToFileURL(join(lib, 'pantheon', 'brief.js')).href)).MODERATION_FORMAT
     check('MODERATION_FORMAT：锚定判定/定向点名行在册', fmtOk.includes('锚定判定') && fmtOk.includes('建议直接收口'))
+
+    // ── 主席信封结构化（V4 chair_envelope 对应物）──
+    const s4 = (await call('start', { title: '信封机制场', seats: ['codex', 'zcode'] })).session
+    await svc.recordContribution(s4, { seatId: 'codex', round: 1, phase: 'opening', content: '主张 A。共识状态: 仍有分歧' })
+    const envMod = svc.recordContribution(s4, { seatId: 'chairman', round: 1, phase: 'moderation', content: '【轮间小结】分歧在 A 的前提。\n<pantheon-chair>{"decision":"continue","alignment":"drift","driftNote":"讨论漂进实现细节","assignments":[{"agentId":"zcode","instruction":"先复核 A 的前提数据"}]}</pantheon-chair>' })
+    check('信封：可见文本剥除信封原文', !envMod.content.includes('pantheon-chair') && /轮间小结/.test(envMod.content), envMod.content.slice(0, 120))
+    check('信封：派工/对齐判定随贡献持久化', (envMod.chairAssignments || []).length === 1 && envMod.chairAssignments[0].agentId === 'zcode' && envMod.chairAlignment === 'drift' && /实现细节/.test(envMod.chairDriftNote || ''), JSON.stringify({ a: envMod.chairAssignments, al: envMod.chairAlignment }))
+    check('信封：连续 drift 达阈值注入宿主拉回（本轮为第 1 轮 drift 不触发）', !envMod.content.includes('宿主拉回'))
+    const envMod2 = svc.recordContribution(s4, { seatId: 'chairman', round: 2, phase: 'moderation', content: '【轮间小结】仍在漂。\n<pantheon-chair>{"decision":"continue","alignment":"drift","driftNote":"仍在实现细节"}</pantheon-chair>' })
+    check('信封：连续 2 轮 drift → 注入宿主拉回指令并留痕', envMod2.content.includes('宿主拉回') && (s4.warnings || []).some((w) => w.includes('连续 2 轮判定议题漂移')), envMod2.content.slice(-200))
+    // 派工指令随下一轮 seat_run 注入（chairInstructionFor）
+    let capturedGuidance = ''
+    globalThis.fetch = async (_url, init) => { capturedGuidance = JSON.parse(init.body).messages[0].content; return new Response(JSON.stringify({ content: [{ type: 'text', text: '收到。共识状态: 仍有分歧' }] }), { status: 200 }) }
+    setEnv({ GAEA_PANTHEON_ZCODE_CLI_CONFIG: cliCfg, GAEA_PANTHEON_ZCODE_API: 'http://127.0.0.1:9', GAEA_PANTHEON_ZCODE_API_KEY: 'k-run' })
+    await svc.runSeat(s4, { seat: 'zcode', round: 2 })
+    check('信封：派工指令注入席位任务书', capturedGuidance.includes('先复核 A 的前提数据'), capturedGuidance.slice(0, 200))
+    const receipts = (await call('get', { id: s4.id })).chairReceipts
+    check('get：chairReceipts 派工回执派生（spoke）', receipts.length >= 1 && receipts[0].status === 'spoke' && /未证明完成/.test(receipts[0].statusLabel), JSON.stringify(receipts))
+
+    // ── 停机判据族（共识门/DID/untilConsensus verdict 拒绝）──
+    const s5 = (await call('start', { title: '共识停机场', seats: ['codex', 'zcode'], untilConsensus: true, rounds: 2 })).session
+    check('start：untilConsensus 进 config', s5.config.untilConsensus === true)
+    for (const seat of ['codex', 'zcode']) {
+      globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '同意方案。\n共识状态: 一致\n剩余分歧: 无' }] }), { status: 200 })
+      await svc.runSeat(s5, { seat, round: 1 })
+    }
+    const stop5 = (await call('get', { id: s5.id })).stop
+    check('共识门：全员 yes 且无残留 → stop.hint 判可收口', stop5.consensusReached === true && /可落终局小结/.test(stop5.hint), JSON.stringify(stop5))
+    const vOk = await call('complete', { id: s5.id, verdict: { summary: '共识结论', recommendation: '执行' } })
+    check('verdict 门：共识满足放行且不标 Partial', vOk.ok === true && vOk.partial === false, JSON.stringify(vOk).slice(0, 160))
+    const s6 = (await call('start', { title: '共识未达场', seats: ['codex', 'zcode'], untilConsensus: true, rounds: 4 })).session
+    for (const seat of ['codex', 'zcode']) {
+      globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '我反对。\n共识状态: 仍有分歧' }] }), { status: 200 })
+      await svc.runSeat(s6, { seat, round: 1 })
+    }
+    let verdictBlocked = ''
+    try { await call('complete', { id: s6.id, verdict: { summary: '提前收口', recommendation: 'x' } }) } catch (e) { verdictBlocked = e.message }
+    check('verdict 门：untilConsensus 未达一致且未到上限 → 拒绝并给走向', /未达全员一致/.test(verdictBlocked), verdictBlocked.slice(0, 200))
+    const stop6 = (await call('get', { id: s6.id })).stop
+    check('stop 信号：未达一致 → hint 按 DID 分流（有核验=继续有依据；无核验=建议收口）', stop6.consensusReached === false && /(继续讨论有依据|收口动议)/.test(stop6.hint), JSON.stringify({stop:stop6,issues:(s6.issues||[]).map((i)=>[i.origin,i.status])}))
+
+    // ── 中断恢复（V4 RecoverInterrupted/Resume 对应物）──
+    const s7 = (await call('start', { title: '中断恢复场', seats: ['zcode'] })).session
+    globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '开场陈词。共识状态: 仍有分歧' }] }), { status: 200 })
+    await svc.runSeat(s7, { seat: 'zcode', round: 1 })
+    const svcReborn = mod.createService({ home }) // 模拟宿主重启：新实例 init 清扫 running 场
+    const s7b = svcReborn.store.get(s7.id)
+    check('重启清扫：running 场落 interrupted（不伪造失败，发言保留）', s7b.status === 'interrupted' && (s7b.contributions || []).length === 1, s7b.status)
+    const r7 = await svcReborn.dispatch('resume', { id: s7.id })
+    check('resume：interrupted → running，建议下一轮 = 2', r7.ok === true && r7.session.status === 'running' && r7.suggestedNextRound === 2, JSON.stringify({ s: r7.session.status, n: r7.suggestedNextRound }))
+    setEnv(null)
 
     // ── 多轮上下文三形态（V4 seatHistoryMode 对应物）──
     await svc.recordContribution(s3, { seatId: 'codex', round: 2, phase: 'discussion', content: 'codex 第 2 轮补充：成本口径应按全生命周期算。' })

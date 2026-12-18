@@ -106,7 +106,7 @@ export function openStore(dataRoot) {
     resultsDir,
 
     /** 开新议题：状态 briefing，等主席取件。 */
-    create({ title, context = '', successCriteria = '', materials = [], rounds = 4, seats = ['codex', 'gaea', 'grok', 'zcode'], mode = 'roundtable', path = 'independent', budgetMinutes = 0, pauseEachRound = false, parentId = '' }) {
+    create({ title, context = '', successCriteria = '', materials = [], rounds = 4, seats = ['codex', 'gaea', 'grok', 'zcode'], mode = 'roundtable', path = 'independent', budgetMinutes = 0, pauseEachRound = false, parentId = '', untilConsensus = false }) {
       const now = Date.now()
       const id = 'pan_' + now.toString(36) + Math.random().toString(36).slice(2, 6)
       const session = {
@@ -123,6 +123,7 @@ export function openStore(dataRoot) {
           path: ['round_robin', 'independent', 'blind'].includes(path) ? path : 'independent',
           budgetMinutes: Math.max(0, Math.round(Number(budgetMinutes) || 0)),
           pauseEachRound: Boolean(pauseEachRound),
+          untilConsensus: Boolean(untilConsensus), // 共识停机：全员一致且无残留才收口（DID 防空转）
         },
         parentId: String(parentId || ''),
         contributions: [],
@@ -133,6 +134,8 @@ export function openStore(dataRoot) {
         gatePending: false, // pauseEachRound 模式下：轮间停车待放行
         live: {}, // seatId → { startedAt, buffer }（进行中的直播快照；收声后清空）
         seatSessions: {}, // seatId → 引擎会话 ID（续接凭证）
+        didConsumed: {}, // DID 指纹 → true（已消费的可执行核验；主席小结落档时记一笔）
+        warnings: [],
       }
       // 材料归档全文路径（序号 → { name, path }），分发层 buildBrief 消费
       session.brief.materialFiles = archiveMaterials(session)

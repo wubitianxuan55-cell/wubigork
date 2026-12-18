@@ -418,7 +418,7 @@ export const MODERATION_FORMAT = [
   '2. 裁决建议：对持续 2 轮以上的分歧给证据强度对比与裁决方向；证据不足的写「交用户裁决」+选项。',
   '3. 下轮必答（1 问）：全员下一轮必须先回答的一个问题——推向收口，不推向展开。',
   '若剩余轮次 ≤2 或已进行 ≥5 轮：本轮起必须考虑收口——核心方向已定的分歧给裁决建议，未定分歧给「用户决策选项」（各选项代价一句话）；禁止用「继续讨论」当结论。',
-  '锚定判定：末尾另起一行写「锚定判定：on-track」，或「锚定判定：drift：<一句话点名哪些发言漂入了实现细节或离题>」——判定本轮各席发言是否锚定议题核心目标；判 drift 时下轮必答必须包含拉回动作。',
+  '私有信封（带外控制，宿主剥除、用户不可见）：三段之后另起一行输出 <pantheon-chair>{"decision":"continue","alignment":"on-track","driftNote":"","assignments":[{"agentId":"席位ID","instruction":"一句话指令"}]}</pantheon-chair>。信封规则：必须是输出的最后内容；alignment 必填——锚定判定，on-track=本轮各席锚定议题核心目标，drift=多数发言漂入实现细节或离题（此时必须写 driftNote 点名漂移点；连续 2 轮 drift 宿主会向全员注入拉回指令）；decision 缺省即 continue，completed/needs-input/blocked 必须带 detail 且终局时不再派工（completed 只是建议收口，宿主按台账与共识门裁决，不越权）；agentId 用参会席位 ID；没有定向指令就不要输出 assignments；信封不计入 300 字限制。',
   '定向质询形态（mode=inquiry）场次：下轮必答必须点名一条台账 ID 或目标贡献 ID；若没有任何新的可执行核验动作，明确写「建议直接收口」。',
 ].join('\n')
 

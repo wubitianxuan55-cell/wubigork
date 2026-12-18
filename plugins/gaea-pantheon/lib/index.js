@@ -18,7 +18,7 @@
 import path from 'node:path'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { openStore } from './pantheon/store.js'
-import { extractProtocol, residualBlocks, normalizeResponseVerdict } from './pantheon/protocol.js'
+import { extractProtocol, residualBlocks, normalizeResponseVerdict, parseChairEnvelope, parseChairDecision, parseChairAlignment, consecutiveDriftRounds, chairPullBackNotice, filterChairAssignments, duplicatedAssignmentWarning, CHAIR_DRIFT_PULLBACK_THRESHOLD, chairAssignmentReceipts, receiptStatusLabel, roundReachedConsensus, consensusShortfallWarning, didCheck, chairInstructionFor } from './pantheon/protocol.js'
 import { runSeatRound } from './pantheon/runner.js'
 import { probeAllSeats, probeSeat, seatDef } from './pantheon/seats.js'
 import { assembleSeatPrompt, MODERATION_FORMAT, VERDICT_SCHEMA_HINT } from './pantheon/brief.js'
@@ -48,7 +48,60 @@ export function createService({ home }) {
   const store = openStore(dataRoot)
   const running = new Map() // sessionId → AbortController（面板终止用）
 
-  // ── 记录贡献（协议解析 + 台账自动开条 + 停机捕获）──
+  // 中断恢复（V4 RecoverInterrupted 对应物）：宿主重启后，内存里没有活循环的
+  // running 场落 interrupted——不伪造失败（没人说它输了，只是没人看见收声），
+  // 发言保留，可经 resume 续跑。waiting_input 是「停着等人」，原样保留。
+  try {
+    for (const row of store.list()) {
+      if (row.status !== 'running') continue
+      const s = store.get(row.id)
+      if (!s) continue
+      s.status = 'interrupted'
+      s.error = '宿主重启中断：未观测到收声，已保留此前发言，可 resume 续跑'
+      s.warnings = [...(s.warnings || []), s.error].slice(-40)
+      store.save(s)
+    }
+  } catch { /* 清扫失败不阻塞服务启动 */ }
+
+  const roundOf = (session) => Math.max(0, ...(session.contributions || []).map((c) => c.round || 0))
+
+  // ── 记录贡献（协议解析 + 台账全生命周期 + 信封处理 + 停机捕获）──
+
+  const contributionByID = (session, id) => (session.contributions || []).find((c) => c.id === id) || null
+  const issueAuditText = (c) => [c.protocol?.residualEvidence, c.protocol?.evidenceHandle, c.protocol?.residualAgainst].filter(Boolean).join('；')
+  const normalizeIssueSummary = (v) => String(v || '').split(/\s+/).filter(Boolean).join(' ')
+
+  // V4 applyIssueAttribution：主张方/异议方只从明确引用的贡献归因，不猜测补位。
+  function applyIssueAttribution(session, issue, c) {
+    if (c.protocol?.targetContributionId) {
+      const target = contributionByID(session, c.protocol.targetContributionId)
+      if (target && target.seatId !== c.seatId) {
+        issue.claimSeatIds = [...new Set([...(issue.claimSeatIds || []), target.seatId])]
+        issue.claimSeatNames = [...new Set([...(issue.claimSeatNames || []), target.seatName])]
+      }
+    }
+    issue.dissentSeatIds = [...new Set([...(issue.dissentSeatIds || []), c.seatId])]
+    issue.dissentSeatNames = [...new Set([...(issue.dissentSeatNames || []), c.seatName])]
+    if (c.protocol?.residualAgainst) {
+      const t = contributionByID(session, c.protocol.residualAgainst)
+      if (t) issue.counterpointIds = [...new Set([...(issue.counterpointIds || []), t.id])]
+    }
+  }
+
+  // V4 翻转举证审计：同席从「仍有分歧」翻到「一致」，正文必须引用说服它的
+  // 证据（贡献 ID）；未举证的翻转不阻塞议事但按从众嫌疑留痕。
+  function flipAuditWarning(session, c) {
+    if (c.protocol?.consensus !== 'yes') return ''
+    for (let i = session.contributions.length - 1; i >= 0; i--) {
+      const prev = session.contributions[i]
+      if (prev.seatId === c.seatId && prev.protocol?.consensus === 'no') {
+        const cites = c.content.includes('贡献 ID') || /pan_[A-Za-z0-9_-]+-[a-z]+-r?\d*-?\d*/.test(c.content) || c.protocol?.residualEvidence || c.protocol?.evidenceHandle
+        if (!cites) return c.seatName + ' 第 ' + c.round + ' 轮从「仍有分歧」翻转为「一致」，但正文未引用说服它的证据（贡献 ID）——按从众嫌疑记录'
+        break
+      }
+    }
+    return ''
+  }
 
   function recordContribution(session, o) {
     const seatId = String(o.seatId || '').trim() || 'unknown'
@@ -71,32 +124,150 @@ export function createService({ home }) {
       durationMs: o.durationMs || 0,
       error: o.error || '',
     }
-      session.contributions.push(contribution)
-      // 发言全文归档（V4 transcript.go 对应物）：提示词里的「全文见文件 <路径>」
-      // 是真路径，席位用文件工具回读原文（转述纪律的幻觉防线）。
-      contribution.archiveFile = store.archiveContribution(session, contribution) || ''
-
-    // 台账自动开条（V4：质疑开条与剩余分歧开条共用一账）
+    session.contributions.push(contribution)
+    // 发言全文归档（V4 transcript.go 对应物）：提示词里的「全文见文件 <路径>」
+    // 是真路径，席位用文件工具回读原文（转述纪律的幻觉防线）。
+    contribution.archiveFile = store.archiveContribution(session, contribution) || ''
+    const warnings = []
     const seqIssue = () => store.newIssueId(session, round, (session.issues || []).length + 1)
-    if (phase !== 'moderation' && residualBlocks(protocol.residual)) {
-      const dup = session.issues.some((i) => i.status === 'open' && i.origin === 'residual' && i.seatId === seatId && i.summary === protocol.residual)
-      if (!dup) session.issues.push({
-        id: seqIssue(), round, seatId, seatName, origin: 'residual',
-        summary: protocol.residual, evidence: protocol.residualEvidence,
-        flipCondition: protocol.residualFlipCondition, verification: protocol.residualVerification,
-        targetContributionId: protocol.residualAgainst, status: 'open',
-      })
+    const auditEvidence = () => protocol.evidenceHandle || protocol.residualEvidence || ''
+
+    // 台账生命周期（V4 recordIssueLedger 对应物）。顺序照 V4：先按提出者自身
+    // 信号闭合旧条目，再处理本轮动作——避免同一轮新开的质疑被本轮「一致」误关。
+    if (phase !== 'moderation') {
+      const selfConsensus = protocol.consensus === 'yes' && !residualBlocks(protocol.residual)
+      if (selfConsensus) {
+        for (const issue of session.issues || []) {
+          if (issue.seatId !== seatId || issue.status !== 'open') continue
+          issue.status = 'resolved'
+          issue.resolvedAt = Date.now()
+          issue.resolvedIn = round
+          issue.blocking = false
+          issue.disposition = '第 ' + round + ' 轮撤回'
+          issue.resolutionEvidence = auditEvidence() || '（提出者声明一致且无残留）'
+        }
+      }
+      // 响应/修正：绑到被回应的条目（V4 recordIssueResponseLocked 语义——
+      // 回应只更新条目，不代替提出者撤回）。
+      if ((protocol.discussionAct === 'respond' || protocol.discussionAct === 'revise') && (protocol.targetIssueId || protocol.targetContributionId)) {
+        let matched = null
+        for (const issue of session.issues || []) {
+          if (issue.status !== 'open') continue
+          if (protocol.targetIssueId && issue.id === protocol.targetIssueId) { matched = issue; break }
+          if (!protocol.targetIssueId && protocol.targetContributionId && issue.targetContributionId === protocol.targetContributionId) { matched = issue; break }
+        }
+        if (matched) {
+          matched.lastSeenIn = round
+          if (protocol.responseVerdict) matched.responseVerdict = protocol.responseVerdict
+          if (auditEvidence()) matched.responseEvidence = auditEvidence()
+          matched.responseSeatIds = [...new Set([...(matched.responseSeatIds || []), seatId])]
+          matched.responseContributionIds = [...new Set([...(matched.responseContributionIds || []), contribution.id])]
+        } else {
+          warnings.push(seatName + ' 第 ' + round + ' 轮的回应没有定位到 open 台账条目，原话保留')
+        }
+      }
+      // 剩余分歧兜底开条（同席同措辞/同目标=同一分歧仍在，只推进 LastSeenIn）
+      if (residualBlocks(protocol.residual)) {
+        const summary = protocol.residual.slice(0, 200)
+        let dup = null
+        for (const issue of session.issues || []) {
+          if (issue.seatId === seatId && issue.status === 'open' && (issue.summary === summary || (protocol.residualAgainst && issue.targetContributionId === protocol.residualAgainst && issue.origin === 'residual'))) { dup = issue; break }
+        }
+        if (dup) {
+          applyIssueAttribution(session, dup, contribution)
+          dup.lastSeenIn = round
+          dup.blocking = true
+          if (!dup.disposition) dup.disposition = '等待提出者回应'
+          if (!dup.evidence) dup.evidence = auditEvidence()
+          if (!dup.flipCondition) dup.flipCondition = protocol.residualFlipCondition || ''
+          if (!dup.verification) dup.verification = protocol.residualVerification || ''
+        } else {
+          const issue = {
+            id: seqIssue(), round, seatId, seatName, origin: 'residual',
+            summary, evidence: auditEvidence(),
+            flipCondition: protocol.residualFlipCondition || '', verification: protocol.residualVerification || '',
+            targetContributionId: protocol.residualAgainst || '', status: 'open',
+            blocking: true, disposition: '等待提出者回应', lastSeenIn: round,
+          }
+          applyIssueAttribution(session, issue, contribution)
+          session.issues.push(issue)
+        }
+      }
+      // 定向质疑开条（V4 recordChallengeIssueLocked：目标必须存在、不得自指）
+      if (protocol.discussionAct === 'challenge' && protocol.targetContributionId) {
+        const target = contributionByID(session, protocol.targetContributionId)
+        if (!target) {
+          warnings.push(seatName + ' 第 ' + round + ' 轮质疑的目标贡献 ' + protocol.targetContributionId + ' 不存在，原文已保留但未开条')
+        } else if (target.seatId === seatId) {
+          warnings.push(seatName + ' 第 ' + round + ' 轮质疑了自己的贡献，未建立分歧关系')
+        } else {
+          const summary = (protocol.challengedClaim || '质疑 ' + target.seatName + ' 的主张：' + (target.content || '').split('\n')[0].slice(0, 120)).slice(0, 200)
+          let dup = null
+          for (const issue of session.issues || []) {
+            if (issue.seatId === seatId && issue.status === 'open' && issue.targetContributionId === protocol.targetContributionId && normalizeIssueSummary(issue.summary) === normalizeIssueSummary(summary)) { dup = issue; break }
+          }
+          if (dup) {
+            dup.lastSeenIn = round
+            dup.blocking = true
+            applyIssueAttribution(session, dup, contribution)
+          } else {
+            const issue = {
+              id: seqIssue(), round, seatId, seatName, origin: 'challenge',
+              summary, evidence: auditEvidence(),
+              flipCondition: protocol.residualFlipCondition || '', verification: protocol.residualVerification || '',
+              targetContributionId: protocol.targetContributionId,
+              challengedClaim: summary, status: 'open',
+              blocking: true, disposition: '等待被质疑方回应', lastSeenIn: round,
+            }
+            applyIssueAttribution(session, issue, contribution)
+            session.issues.push(issue)
+          }
+        }
+      }
+      if (protocol.discussionAct && !protocol.discussionAct.match(/^(claim|challenge|respond|revise|reinforce|broaden)$/)) {
+        warnings.push(seatName + ' 第 ' + round + ' 轮声明的动作无法识别，已按普通陈词保存')
+      }
+      // 翻转举证审计（V4 p0truth）
+      const flip = flipAuditWarning(session, contribution)
+      if (flip) warnings.push(flip)
     }
-    if (protocol.discussionAct === 'challenge' && protocol.targetContributionId) {
-      const dup = session.issues.some((i) => i.status === 'open' && i.targetContributionId === protocol.targetContributionId && i.challengedClaim === protocol.challengedClaim)
-      if (!dup) session.issues.push({
-        id: seqIssue(), round, seatId, seatName, origin: 'challenge',
-        summary: protocol.challengedClaim || '（质疑未给被挑战命题——按原话处理）',
-        evidence: protocol.evidenceHandle,
-        targetContributionId: protocol.targetContributionId,
-        challengedClaim: protocol.challengedClaim,
-        status: 'open',
-      })
+
+    // 主席信封处理（V4 A1/E3/议题对齐刀；仅 moderation 相）
+    if (phase === 'moderation') {
+      const env = parseChairEnvelope(contribution.content)
+      const dec = parseChairDecision(contribution.content)
+      const align = parseChairAlignment(contribution.content)
+      contribution.content = env.visible
+      if (env.malformed) warnings.push('第 ' + round + ' 轮主席信封解析失败，已降级为普通小结（原文见归档）')
+      else if (dec.malformed) warnings.push('第 ' + round + ' 轮主席终局信号无法识别，按「继续」处理')
+      else if (align.malformed) warnings.push('第 ' + round + ' 轮主席议题对齐度无法识别，按「未判定」处理')
+      const { assignments, dropped } = filterChairAssignments(env.assignments, session.config.seats)
+      if (dropped > 0) warnings.push('第 ' + round + ' 轮主席信封有 ' + dropped + ' 条派工指向非参会席位，已丢弃')
+      if (dec.decision.status !== 'continue' && assignments.length > 0) {
+        warnings.push('第 ' + round + ' 轮主席终局为 ' + dec.decision.status + '，同时带了派工，已忽略派工')
+        assignments.length = 0
+      }
+      if (assignments.length) contribution.chairAssignments = assignments
+      if (align.alignment.status) {
+        contribution.chairAlignment = align.alignment.status
+        if (align.alignment.note) contribution.chairDriftNote = align.alignment.note
+      }
+      if (align.alignment.status === 'drift') {
+        // V4 时序：先数「本轮之前」的连续 drift，再 +1（当前贡献已入档，切片排除）
+        const streak = consecutiveDriftRounds(session.contributions.slice(0, -1)) + 1
+        if (streak >= CHAIR_DRIFT_PULLBACK_THRESHOLD) {
+          contribution.content += chairPullBackNotice(round, streak, align.alignment.note)
+          warnings.push('第 ' + round + ' 轮主席连续 ' + streak + ' 轮判定议题漂移，已向全员注入宿主拉回指令')
+        }
+      }
+      const dupWarning = duplicatedAssignmentWarning(session)
+      if (dupWarning) warnings.push(dupWarning)
+      contribution.chairDecision = dec.decision.status !== 'continue' ? dec.decision : undefined
+      // DID 消费（V4 didAllowsNextRound 时序）：主席小结落档=本轮结束——当前
+      // open 台账的可执行核验指纹标记为已消费，下一轮的停机信号据此判定
+      // 「还有没有新核验动作」。重复核验不是继续讨论的理由。
+      session.didConsumed = { ...(session.didConsumed || {}) }
+      for (const key of didCheck(session, session.didConsumed).keys) session.didConsumed[key] = true
     }
 
     // 停机捕获：NEEDS INPUT → 整场等用户（主席转呈）
@@ -112,18 +283,46 @@ export function createService({ home }) {
     } else if (session.status === 'waiting_input' && !session.pendingQuestion) {
       session.status = 'running'
     }
+    // 主席终局信号（E3）：blocked/needs-input 停车，completed 只在共识满足时被
+    // verdict 门尊重（V4「completed 不越权」）
+    if (phase === 'moderation' && contribution.chairDecision?.status === 'needs-input') {
+      session.pendingQuestion = {
+        questionId: 'q-' + contribution.id + '-chair',
+        contributionId: contribution.id, seatId: '', seatName: '主席',
+        question: '主席请求你回答：' + contribution.chairDecision.detail,
+        default: '', origin: 'chair', createdAt: Date.now(),
+      }
+      session.status = 'waiting_input'
+    } else if (phase === 'moderation' && contribution.chairDecision?.status === 'blocked' && !session.gatePending) {
+      session.gatePending = true
+      session.status = 'paused'
+      session.gateReason = '主席判定阻塞：' + contribution.chairDecision.detail
+    }
     // 决策门（pauseEachRound）：主席小结落档即停车待放行
-    if (phase === 'moderation' && session.config.pauseEachRound && o.gate !== false && !protocol.needsInput) {
+    if (phase === 'moderation' && session.config.pauseEachRound && o.gate !== false && session.status === 'running') {
       session.gatePending = true
       session.status = 'paused'
     }
     delete session.live[seatId]
     if (seatId !== 'chairman' && o.engineSessionId) session.seatSessions[seatId] = o.engineSessionId
+    session.warnings = [...(session.warnings || []), ...warnings].slice(-40)
     store.save(session)
     return contribution
   }
 
   // ── CLI 席一轮（gaea 席走子代理，不在此执行）──
+
+  // V4 isTransientSeatFailure 简化移植：快速失败（空结果/进程早退/传输断链）
+  // 同轮立刻再试一次；烧满时间预算的超时/取消/终止不试（同条件同结果）。
+  const TRANSIENT_FAIL_BLACKLIST = /超时|已被终止|取消|鉴权|凭据|未找到|API \d{3}|ENOENT|EINVAL/i
+  const TRANSIENT_FAIL_WINDOW_MS = 90 * 1000
+  const seatAutoRetries = new Map() // sessionId\x00seatId → 已重试次数（每席每场 ≤1）
+  const isTransientSeatFailure = (err, durationMs) => {
+    const msg = String(err?.message || err || '')
+    if (TRANSIENT_FAIL_BLACKLIST.test(msg)) return false
+    if (/席位无输出|空回复|无可读输出/.test(msg)) return true
+    return durationMs > 0 && durationMs <= TRANSIENT_FAIL_WINDOW_MS
+  }
 
   async function runSeat(session, o) {
     const seatId = String(o.seat || o.seatId || '').trim()
@@ -137,6 +336,8 @@ export function createService({ home }) {
     const phase = o.phase === 'opening' ? 'opening' : 'discussion'
     const seats = session.config.seats
     const position = Math.max(seats.indexOf(seatId), 0) + 1
+    const fresh = Boolean(o.fresh)
+    const resumeId = fresh ? '' : String(session.seatSessions[seatId] || '').trim()
     // 多轮上下文形态（V4 manager.go seatHistoryMode 选择逻辑对应物）：
     //   引擎会话续接席（codex/grok，resumeId 非空）→ delta（往轮在引擎侧，只发新增）；
     //   模型席（zcode 直连，无引擎会话）→ full（往轮全文内联，预算舍最旧）；
@@ -146,9 +347,6 @@ export function createService({ home }) {
       if (seatId === 'zcode') historyMode = 'full'
       else if (resumeId) historyMode = 'delta'
     }
-    const prompt = assembleSeatPrompt({ seat: def, session, round, phase, position, total: seats.length, guidance: o.guidance, archiveDir: store.archiveDirOf(session.id), historyMode })
-    const fresh = Boolean(o.fresh)
-    const resumeId = fresh ? '' : String(session.seatSessions[seatId] || '').trim()
     if (['completed', 'cancelled'].includes(session.status)) throw new Error('本场已结束（' + session.status + '），不能再点名')
     if (session.status === 'paused') throw new Error('本场在轮间停车（决策门待放行）：请用户在面板点「放行下一轮」或说「继续」，由用户经 note kind=gate 放行后再点名')
     session.status = 'running'
@@ -158,9 +356,11 @@ export function createService({ home }) {
     const abort = new AbortController()
     running.set(session.id, abort)
     try {
-      const result = await runSeatRound({
+      const runOnce = () => runSeatRound({
         seat: def,
-        prompt,
+        // 派工指令合并：主席信封里对本席的定向指令（随小结持久化）优先注入，
+        // 主席手动 guidance 仍有效（信封在前、手动在后，二者都到达）
+        prompt: assembleSeatPrompt({ seat: def, session, round, phase, position, total: seats.length, guidance: [chairInstructionFor(session, seatId, round), o.guidance].filter(Boolean).join('\n') || undefined, archiveDir: store.archiveDirOf(session.id), historyMode }),
         resumeId,
         seatWorkDir: path.join(dataRoot, 'seatwork', session.id, seatId),
         images: [],
@@ -172,9 +372,34 @@ export function createService({ home }) {
           store.saveThrottled(liveSession)
         },
       })
+      let result = await runOnce()
+      // 瞬时失败同轮自动重试一次（V4 runAgentWithRetry 简化移植；每席每场 ≤1 次，
+      // 事件可见不静默——警告进 session.warnings）
+      if (!result.ok && !abort.signal.aborted && isTransientSeatFailure(new Error(result.error), result.durationMs)) {
+        const key = session.id + '\u0000' + seatId
+        const retried = seatAutoRetries.get(key) || 0
+        if (retried < 1) {
+          seatAutoRetries.set(key, retried + 1)
+          const liveSession = store.get(session.id)
+          if (liveSession) {
+            liveSession.warnings = [...(liveSession.warnings || []), seatNameOf(def) + ' 瞬时失败，自动重试一次（' + (result.error || '') + '）'].slice(-40)
+            store.save(liveSession)
+          }
+          result = await runOnce()
+        }
+      }
       if (!result.ok) {
         const liveSession = store.get(session.id)
-        if (liveSession) { delete liveSession.live[seatId]; store.save(liveSession) }
+        if (liveSession) {
+          // V4 dropEngineSessionWithoutOutput：引擎报错且零正文——续接会话可能
+          // 已损坏，丢掉 ID 下一轮新建（代价一次冷启动），不让整场卡同一面墙。
+          if (resumeId && !result.text && result.engineSessionId === '' && !abort.signal.aborted) {
+            delete liveSession.seatSessions[seatId]
+            liveSession.warnings = [...(liveSession.warnings || []), seatNameOf(def) + ' 调用失败且无输出，已丢弃续接会话 ' + resumeId.slice(0, 14) + '…（下轮新建）'].slice(-40)
+          }
+          delete liveSession.live[seatId]
+          store.save(liveSession)
+        }
         throw new Error('席位执行失败：' + (result.error || '未知原因'))
       }
       const current = store.get(session.id)
@@ -190,9 +415,68 @@ export function createService({ home }) {
       // 抓到的真 bug：此前 CLI 席的停车从未真正生效，只有 pantheon_record 路径没这问题）。
       if (current.status !== 'waiting_input') current.status = 'running'
       store.save(current)
-      return { contribution }
+      return { contribution, stop: stopSignalOf(current, seats) }
     } finally {
       running.delete(session.id)
+    }
+  }
+
+  const seatNameOf = (def) => def?.name || def?.id || '席位'
+
+  /** 终局收口（共识门共用）：untilConsensus 场未达一致且未到轮次上限 → 拒绝；
+   * 到上限放行但带 shortfall 警示并标 Partial；落档后 open 台账转 dissent。 */
+  function completeVerdict(s, verdict = {}) {
+    let partial = false
+    if (s.config.untilConsensus && !s.config.untilConsensusWaived) {
+      const roster = s.config.seats
+      const round = Math.max(0, ...(s.contributions || []).map((c) => c.round || 0))
+      const roundCs = (s.contributions || []).filter((c) => c.round === round && c.phase !== 'moderation')
+      if (!roundReachedConsensus(roundCs, roster.length)) {
+        if (round < (s.config.rounds || 0)) {
+          const did = didCheck(s, s.didConsumed || {})
+          throw new Error('本场开启 untilConsensus 但未达全员一致（第 ' + round + ' 轮，轮次上限 ' + s.config.rounds + '）：继续讨论' + (did.allow ? '——仍有 ' + did.keys.length + ' 个可执行核验动作（' + did.labels.join('、') + '）' : '——无新核验动作，可给裁决建议或用户决策选项') + '。轮次用尽后再落 verdict 会放行并带缺口警示。')
+        }
+        partial = true
+        s.warnings = [...(s.warnings || []), consensusShortfallWarning(s.config.rounds, roster, s, round)].slice(-40)
+        store.save(s)
+      }
+    }
+    const stored = store.completeWithVerdict(s, { ...verdict, partial: Boolean(verdict.partial) || partial })
+    // 结案终态（V4 V2 P1）：open 台账转 dissent——收口不等于消灭分歧
+    let dissentConverted = 0
+    for (const issue of s.issues || []) {
+      if (issue.status === 'open') {
+        issue.status = 'dissent'
+        issue.blocking = true
+        issue.disposition = '讨论结束仍保留'
+        dissentConverted++
+      }
+    }
+    if (dissentConverted) store.save(s)
+    return { ...stored, partial: stored.partial || partial, dissentConverted }
+  }
+
+  /** 停机判据信号（V4 共识门/DID 对应物）：给主席的诚实信号——继续还是收口。 */
+  function stopSignalOf(session, seats) {
+    const roster = seats || session.config.seats || []
+    const round = Math.max(0, ...(session.contributions || []).map((c) => c.round || 0))
+    const roundCs = (session.contributions || []).filter((c) => c.round === round && c.phase !== 'moderation')
+    const consensusReached = roundReachedConsensus(roundCs, roster.length)
+    const did = didCheck(session, session.didConsumed || {})
+    const untilConsensus = Boolean(session.config.untilConsensus)
+    return {
+      round,
+      untilConsensus,
+      consensusReached,
+      didRemaining: did.keys.length,
+      didLabels: did.labels,
+      hint: untilConsensus
+        ? (consensusReached
+          ? '全员共识达成且无剩余分歧——可落终局小结（pantheon_verdict）'
+          : (did.allow
+            ? '未达全员一致；存在 ' + did.keys.length + ' 个未消费的可执行核验动作（' + did.labels.join('、') + '）——继续讨论有依据'
+            : '未达全员一致；且没有新的可执行核验动作（重复核验不算继续讨论的理由）——建议给收口动议或落终局小结（未到轮次上限时 verdict 会被拒，见 shortfall）'))
+        : '本场未开启 untilConsensus：按轮次预算推进，主席按分歧台账与收口判据自主裁量',
     }
   }
 
@@ -203,7 +487,20 @@ export function createService({ home }) {
     if (!text) throw new Error('插话/回答内容为空')
     const kind = ['answer', 'gate', 'ask'].includes(o.kind) ? o.kind : 'note'
     const id = store.newNoteId(session)
-    session.notes.push({ id, kind, text, targetSeat: kind === 'ask' ? String(o.targetSeat || '').trim() : '', createdAt: Date.now() })
+    session.notes.push({ id, kind, text, targetSeat: kind === 'ask' ? String(o.targetSeat || '').trim() : '', createdAt: Date.now(), deliveredRound: session.currentRound || roundOf(session) })
+    // V4 AddUserNote：用户插话以 blocking 台账条目入账，等各席回应——不被
+    // 「时间线里有这条」的假象替代，没人回应的插话在收口时现形。
+    if (kind === 'note') {
+      session.issues.push({
+        id: store.newIssueId(session, roundOf(session), (session.issues || []).length + 1),
+        round: roundOf(session), seatId: 'user', seatName: '用户', origin: 'user',
+        summary: text.slice(0, 200), evidence: id,
+        flipCondition: '用户补充新指令、材料或明确撤回该插话',
+        verification: '各席在后续发言中回应并说明如何纳入本轮判断',
+        targetContributionId: id, status: 'open',
+        blocking: true, disposition: '等待各席回应', lastSeenIn: roundOf(session),
+      })
+    }
     if (kind === 'answer') {
       const q = session.pendingQuestion
       if (q) {
@@ -232,7 +529,33 @@ export function createService({ home }) {
       }
       case 'get': {
         const s = need(store.get(String(payload.id || '')))
-        return { session: s }
+        return {
+          session: s,
+          suggestedNextRound: roundOf(s) + 1,
+          stop: stopSignalOf(s),
+          chairReceipts: chairAssignmentReceipts(s).filter((r) => r.round >= roundOf(s) - 1).map((r) => ({ ...r, statusLabel: receiptStatusLabel(r.status) })),
+        }
+      }
+      case 'resume': {
+        // 中断续跑（V4 Resume 对应物）：interrupted/failed/cancelled → running，
+        // 发言保留； chairman 经 session_list/get 取件后从 suggestedNextRound 继续。
+        // 未答问题与未处理门不是中断，是「在等人」：resume 不替人解开。
+        const s = need(store.get(String(payload.id || '')))
+        if (s.status === 'running') throw new Error('讨论已在进行中')
+        if (s.status === 'completed') throw new Error('讨论已完成；续议请开新场并带 parentId')
+        if ((s.pendingQuestion)) throw new Error('还有未回答的问题，请先回答再续跑')
+        if (s.gatePending) throw new Error('有一道决策门没被处理，请先放行')
+        s.status = 'running'
+        s.error = ''
+        s.warnings = [...(s.warnings || []), '从中断处恢复：保留 ' + (s.contributions || []).length + ' 条发言，从第 ' + (roundOf(s) + 1) + ' 轮继续'].slice(-40)
+        store.save(s)
+        return { ok: true, session: s, suggestedNextRound: roundOf(s) + 1 }
+      }
+      case 'complete': {
+        // 用户手动收口（面板/对话「收口」）：与 pantheon_verdict 同一道共识门。
+        const s = need(store.get(String(payload.id || '')))
+        const verdict = completeVerdict(s, payload.verdict || {})
+        return { ok: true, status: s.status, partial: verdict.partial || false, verdictSha256: verdict.verdictSha256 || store.verdictSha256Of(s) }
       }
       case 'start': {
         const title = String(payload.title || '').trim()
@@ -252,6 +575,7 @@ export function createService({ home }) {
           budgetMinutes: payload.budgetMinutes,
           pauseEachRound: payload.pauseEachRound,
           parentId: payload.parentId,
+          untilConsensus: payload.untilConsensus,
         })
         // 续议承接（V4 ParentSessionID 语义）：父场 Verdict 与未闭合分歧注入本场简报，
         // 口径照 V4——承接以摘要为准，不冒充继承全文。
@@ -320,6 +644,8 @@ export function createService({ home }) {
     recordContribution,
     noteAdd,
     probeAllSeats,
+    completeVerdict,
+    stopSignalOf,
     briefOf: (session, o) => assembleSeatPrompt(o),
   }
 }
@@ -379,10 +705,14 @@ function registerTools(ctx) {
 
   ctx.tools.register(defineTool({
     name: 'pantheon_session_get',
-    description: '读一场的完整档案：议题简报、全部贡献（含协议行结构化字段）、分歧台账、用户插话、待答问题、终局小结。主持每一轮点名前必读。',
+    description: '读一场的完整档案：议题简报、全部贡献（含协议行结构化字段）、分歧台账、用户插话、待答问题、终局小结；附 suggestedNextRound / stop 停机信号（共识是否达成、剩余可执行核验 DID）与 chairReceipts（主席派工回执）。主持每一轮点名前必读。',
     parameters: { id: { type: 'string', description: '场次 ID（pan_…）' } },
     output: TEXT_OUTPUT,
-    execute: async (args) => ({ text: j(need(sessionOf(args.id))) }),
+    execute: async (args) => {
+      const s = need(sessionOf(args.id))
+      const round = Math.max(0, ...(s.contributions || []).map((c) => c.round || 0))
+      return { text: j({ ...s, suggestedNextRound: round + 1, stop: stopSignalOf(s), chairReceipts: chairAssignmentReceipts(s).filter((r) => r.round >= round - 1).map((r) => ({ ...r, statusLabel: receiptStatusLabel(r.status) })) }) }
+    },
   }))
 
   ctx.tools.register(defineTool({
@@ -421,7 +751,7 @@ function registerTools(ctx) {
       const s = sessionOf(args.id)
       // 工具入参名是 seat，落档函数读 seatId——这里显式对齐
       const contribution = svc.recordContribution(s, { ...args, seatId: args.seat })
-      return { text: j({ ok: true, contribution, status: s.status, gatePending: s.gatePending }) }
+      return { text: j({ ok: true, contribution, status: s.status, gatePending: s.gatePending, warnings: s.warnings?.slice(-(args.phase === 'moderation' ? 8 : 3)), stop: svc.stopSignalOf(s) }) }
     },
   }))
 
@@ -505,8 +835,8 @@ function registerTools(ctx) {
     output: TEXT_OUTPUT,
     execute: async (args) => {
       const s = sessionOf(args.id)
-      const verdict = svc.store.completeWithVerdict(s, args.verdict)
-      return { text: j({ ok: true, status: s.status, verdictSha256: verdict.verdictSha256 || svc.store.verdictSha256Of(s) }) }
+      const verdict = svc.completeVerdict(s, args.verdict || {})
+      return { text: j({ ok: true, status: s.status, partial: verdict.partial || false, dissentConverted: verdict.dissentConverted || 0, verdictSha256: verdict.verdictSha256 || svc.store.verdictSha256Of(s) }) }
     },
   }))
 
