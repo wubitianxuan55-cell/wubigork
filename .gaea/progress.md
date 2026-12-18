@@ -1,3 +1,15 @@
+## 2026-12-18 众神殿改后端自驱编排：开场链根因修复 + gaea/grok 通道真跑打通（用户实测「无法开场」触发）
+
+用户实测报障「无法开场：点开议题界、唤主席开场失败」。V4 对照钉死根因（三层，当次闭环）：① **结构缺口**——V5 主席=模型驱动会话（12-16 拍板），但「唤主席开场」只 createNamed+开会话，没人送首条取件消息，空白会话模型不会跑（12:31 主席会话日志仅 4 行会话头实证）；V4 `manager.go run()` 后端自驱没这个问题（循环活在代码里，席位程序化调用）。② **宿主陈旧**——宿主 11:25 启动，重做批（ada7af6，12:15 提交/文件改到 12:26）从未装载，`start` 丢 chairman/workspaceId（档案 config 缺字段实证）。③ **错误静默**——`startChairmanQuiet` 全吞异常。**用户拍板「我们也改成后端自驱编排」**，彻底换架构：
+
+- **宿主自驱 run 循环**（`lib/index.js`，V4 run 对应物）：建档即开跑；每轮=名册轮换点名 pending 席（independent 首轮/blind 全轮并行，余串行）→ 主席小结（moderation 相）→ 停机判据族（轮次上限/共识/墙钟预算 ≥90%/主席终局信号）→ 收口跑终局汇总（新 `assembleVerdictPrompt` + `parseVerdictObject` 容错 JSON 抠取 + issueReviews 虚构 ID 丢弃留痕，失败落 `fallbackVerdictDraft` 人工整理草稿）。停车点=门（paused）/NEEDS INPUT（waiting_input）/终止（cancelled）/全席失败（failed）；末轮小结不停车（门只停轮之间）；收口原因必入档警示。`createService({home, inject})` 开 runner/探针注入缝（V4 NewManager 同款），冒烟不 spawn 真席。
+- **gaea 席改 CLI 同形**（撤「主席模型 subagent 派活」）：`dsh headless`（官方无头面，`--json` 事件流 session/text/status/final 已并入流解析器、`--session-id` 同席跨轮续接、`--approval-policy never`）。真机实锤三坑并修：`-` stdin 任务参数被启动器污染（"`-` must be the only task argument"）→ 任务走词参数+超长落临时文件短指令（zcode 同款）；headless 空档案默认路由 `deepseek-official` 缺凭据 → `DEEPSEEK_API_KEY` 注入（key=env `GAEA_PANTHEON_GAEA_KEY` → `~/.codex/config.toml` `experimental_bearer_token`——codex 席引擎同源，zcode 读桌面 zai key 同构先例）；dshBin 上溯四层 dirname。构造失败回落 DeepSeek OpenAI 兼容直连（grok 席「引擎不通走 API」同款）。
+- **grok 席 401 修根**：`~/.grok/auth.json` 是 `auth_mode: external`（外接鉴权模式），裸跑必 401「no auth context」——`grokAuthState` 优先级改为**新鲜订阅 OAuth 文件（dsh-xai-oauth，expires+60s 校验）优先于 cli-login**。真机外接助手实测回「好」，JSON 回包双格式 usage 全解析。
+- **store 原子写加固**：`renameSync` 撞 EPERM（Defender/索引器瞬时锁）真机实证 → 4 次短退避重试穿透。
+- **profile 预设行撤除**：`preset-pantheon`（主席人设）与 `preset-pantheon-gaea`（叶子）整体撤下（196 行），`check-patch-yaml` 守卫反转钉「必须缺席」；pantheon_* 工具面保留为旧场兼容（主 V5 不激活）。客户端撤起会话链（createNamed+派令），唤主席开场/续跑/放行/答题全走面板 RPC 由宿主循环自驱；文案改「建档并开场」等。
+- **冒烟**：host-smoke 101 绿（新增循环六景：建档即跑两轮收口/门停车放行/NEEDS INPUT 答题/全席失败 failed/预算收口/在途终止；dsh 命令与 key 注入断言）；panel-smoke 16 场景全绿（start 即 running、不再建会话断言）。
+- **真机四席实证**（用户场 pan_mxshqf0en7ba「众神殿后续如何优化」四轮独立开场）：唤主席开场 → 四席并行开跑 ✓；ZCode 首触发 NEEDS INPUT 停车（议题指代歧义）→ 面板回答续跑 ✓；gaea dsh headless 落档（engineSessionId 续接凭证在档）✓；grok 订阅通道修复后上桌 ✓（见循环窗口取证）；两名席位 NEEDS INPUT 语义两次真机停车全对（宁可停着不伪造活性）。
+
 ## 2026-12-18 V5.0.9 发版：众神殿完善七批收官打包推送
 
 发布线 V5.0.8 → V5.0.9（分支自 V5.0.8 开，升版提交 bd7fb00：两份 AGENTS+README+根 package 5.0.9+绘梦字样重建）。主题=众神殿席位通道四席全通（zcode 双通道/grok 官方 CLI/gaea 议事人设+全套工具）+ 编排语义六批追齐 V4 + 前端重做（档案栏+议事主厅，系统令牌化）与立题卷配置（工作空间/主席/发言顺序）。发布说明：`docs/gaea-v5.0.9-release-notes-2026-12-18.md`（同包内 docs/ 同文）；四件套落 `releases/V5.0.9/`（source zip+notes 副本+PACKAGE-INFO+SHA256SUMS，zip 注释=完整提交号已自检）；推 v4-origin 并核对远端头。
