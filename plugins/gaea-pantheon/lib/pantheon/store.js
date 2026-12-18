@@ -106,9 +106,10 @@ export function openStore(dataRoot) {
     resultsDir,
 
     /** 开新议题：状态 briefing，等主席取件。 */
-    create({ title, context = '', successCriteria = '', materials = [], rounds = 4, seats = ['codex', 'gaea', 'grok', 'zcode'], mode = 'roundtable', path = 'independent', budgetMinutes = 0, pauseEachRound = false, parentId = '', untilConsensus = false }) {
+    create({ title, context = '', successCriteria = '', materials = [], rounds = 4, seats = ['codex', 'gaea', 'grok', 'zcode'], chairman = '', workspaceId = '', workspaceTitle = '', mode = 'roundtable', path = 'independent', budgetMinutes = 0, pauseEachRound = false, parentId = '', untilConsensus = false }) {
       const now = Date.now()
       const id = 'pan_' + now.toString(36) + Math.random().toString(36).slice(2, 6)
+      const orderedSeats = [...new Set((Array.isArray(seats) ? seats : []).map((s) => String(s || '').trim()).filter(Boolean))]
       const session = {
         id,
         createdAt: now,
@@ -118,7 +119,10 @@ export function openStore(dataRoot) {
         brief: { topic: String(title || '').trim(), context: String(context || ''), successCriteria: String(successCriteria || ''), materials },
         config: {
           rounds: Math.min(Math.max(Number(rounds) || 4, 1), 20),
-          seats,
+          seats: orderedSeats,
+          chairman: orderedSeats.includes(chairman) ? chairman : (orderedSeats.includes('codex') ? 'codex' : (orderedSeats[0] || '')),
+          workspaceId: String(workspaceId || '').trim(),
+          workspaceTitle: String(workspaceTitle || '').trim(),
           mode: ['roundtable', 'inquiry', 'redteam'].includes(mode) ? mode : 'roundtable',
           path: ['round_robin', 'independent', 'blind'].includes(path) ? path : 'independent',
           budgetMinutes: Math.max(0, Math.round(Number(budgetMinutes) || 0)),
@@ -168,7 +172,7 @@ export function openStore(dataRoot) {
           if (!s) continue
           out.push({
             id: s.id, title: s.title, status: s.status, createdAt: s.createdAt, updatedAt: s.updatedAt,
-            rounds: s.config.rounds, seats: s.config.seats, mode: s.config.mode, path: s.config.path,
+            rounds: s.config.rounds, seats: s.config.seats, chairman: s.config.chairman || '', workspaceId: s.config.workspaceId || '', workspaceTitle: s.config.workspaceTitle || '', mode: s.config.mode, path: s.config.path,
             contributions: (s.contributions || []).length,
             openIssues: (s.issues || []).filter((i) => i.status === 'open').length,
             hasVerdict: Boolean(s.verdict),

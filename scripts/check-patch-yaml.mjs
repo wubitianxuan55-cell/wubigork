@@ -628,7 +628,7 @@ if (!panPersona?.config?.prefix || panPersona.config.complete !== true) {
   console.error('FAIL: pantheon persona must be complete:true')
   process.exit(1)
 }
-for (const needle of ['主持席（Chairman）', 'status=briefing 的最新场次', '轮换起始席', '宁可停着，也不伪造活性', '收口不等于消灭分歧', 'NEEDS INPUT', '【议事路径与形态】', '【墙钟预算】', '【轮间决策门】', 'note_add(kind=gate)']) {
+for (const needle of ['Preset Chairman Runtime', 'config.chairman', 'role:"chair"', 'status=briefing 的最新场次', '后续轮次顺移首位', '宁可停着，也不伪造活性', '收口不等于消灭分歧', 'NEEDS INPUT', '【议事路径与形态】', '【墙钟预算】', '【轮间决策门】', 'note_add(kind=gate)']) {
   if (!panPersona.config.prefix.includes(needle)) {
     console.error('FAIL: pantheon persona missing note: ' + needle)
     process.exit(1)

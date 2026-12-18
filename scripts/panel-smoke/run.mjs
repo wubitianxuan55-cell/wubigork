@@ -204,6 +204,7 @@ const sidebarRight = {
   openTab: (kind, options) => { state.sidebarOpens.push({ kind, options }) },
   openResource: (address, options) => { state.sidebarOpens.push({ address, options }) },
 }
+const scenarioUiWorkspace = typeof scenario.uiWorkspace === 'function' ? scenario.uiWorkspace(state) : scenario.uiWorkspace
 if (entry && typeof entry.apply === 'function') {
   // apply 在顶层抛错原本落进下面的 uncaughtException 钩子、只进 problems 不打印——进程
   // 静默退出码 0，场景「全绿」（2026-12-16 补：当晚桌面插件就是这样死的，台子没抓到）。
@@ -226,7 +227,7 @@ if (entry && typeof entry.apply === 'function') {
       effect: (fn) => { const dispose = fn(); return typeof dispose === 'function' ? dispose : () => {} },
       sidebarRightTabs: { register: (def) => { registered.push({ ...def, tabType: true }); return () => {} } },
       sidebarRight,
-      get: (name) => (name === 'sidebarRight' ? sidebarRight : undefined),
+      get: (name) => (name === 'sidebarRight' ? sidebarRight : name === 'uiWorkspace' ? scenarioUiWorkspace : undefined),
     })
   } catch (e) {
     problems.push('apply threw: ' + ((e && e.stack) || e))

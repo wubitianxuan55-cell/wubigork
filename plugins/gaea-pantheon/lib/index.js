@@ -21,7 +21,7 @@ import { openStore } from './pantheon/store.js'
 import { extractProtocol, residualBlocks, normalizeResponseVerdict, parseChairEnvelope, parseChairDecision, parseChairAlignment, consecutiveDriftRounds, chairPullBackNotice, filterChairAssignments, duplicatedAssignmentWarning, CHAIR_DRIFT_PULLBACK_THRESHOLD, chairAssignmentReceipts, receiptStatusLabel, roundReachedConsensus, consensusShortfallWarning, didCheck, chairInstructionFor } from './pantheon/protocol.js'
 import { runSeatRound } from './pantheon/runner.js'
 import { probeAllSeats, probeSeat, seatDef } from './pantheon/seats.js'
-import { assembleSeatPrompt, MODERATION_FORMAT, VERDICT_SCHEMA_HINT } from './pantheon/brief.js'
+import { assembleSeatPrompt, assembleChairPrompt, MODERATION_FORMAT, VERDICT_SCHEMA_HINT } from './pantheon/brief.js'
 
 export const name = 'gaea-pantheon'
 
@@ -119,9 +119,13 @@ export function createService({ home }) {
   function recordContribution(session, o) {
     const seatId = String(o.seatId || '').trim() || 'unknown'
     const def = seatDef(seatId)
-    const seatName = seatId === 'chairman' ? '主席' : (def?.name || seatId)
     const round = Math.max(1, Math.round(Number(o.round) || 1))
     const phase = ['opening', 'discussion', 'moderation'].includes(o.phase) ? o.phase : 'discussion'
+    const chairId = String(session.config?.chairman || '').trim()
+    const chairDef = chairId ? seatDef(chairId) : null
+    const seatName = seatId === 'chairman'
+      ? (phase === 'moderation' && chairDef ? chairDef.name + ' · 主席' : '主席')
+      : (def?.name || seatId)
     const raw = String(o.content || '')
     if (!raw.trim()) throw new Error('贡献正文为空')
     const { protocol, cleaned } = extractProtocol(raw)
@@ -129,6 +133,7 @@ export function createService({ home }) {
     const contribution = {
       id: store.newContributionId(session, seatId, round, seq),
       phase, round, seatId, seatName,
+      chairmanSeat: phase === 'moderation' ? chairId : undefined,
       content: cleaned || raw.trim(),
       protocol,
       createdAt: Date.now(),
@@ -301,7 +306,7 @@ export function createService({ home }) {
     if (phase === 'moderation' && contribution.chairDecision?.status === 'needs-input') {
       session.pendingQuestion = {
         questionId: 'q-' + contribution.id + '-chair',
-        contributionId: contribution.id, seatId: '', seatName: '主席',
+        contributionId: contribution.id, seatId: '', seatName,
         question: '主席请求你回答：' + contribution.chairDecision.detail,
         default: '', origin: 'chair', createdAt: Date.now(),
       }
@@ -342,13 +347,22 @@ export function createService({ home }) {
     const def = seatDef(seatId)
     if (!def) throw new Error('未知席位：' + seatId)
     if (!session.config.seats.includes(seatId)) throw new Error('席位 ' + seatId + ' 不在本场名册（' + session.config.seats.join('/') + '）')
-    if (def.channel === 'subagent') {
+    const round = Math.max(1, Math.round(Number(o.round) || 1))
+    const phase = ['opening', 'discussion', 'moderation'].includes(o.phase) ? o.phase : 'discussion'
+    const asChair = phase === 'moderation'
+    const configuredChair = String(session.config.chairman || '').trim()
+    if (asChair) {
+      if (!configuredChair || seatId !== configuredChair) {
+        throw new Error('本场主席是 ' + (configuredChair || '未配置') + '，不能由 ' + seatId + ' 代写轮间小结')
+      }
+      if (def.channel === 'subagent') {
+        throw new Error('Gaea 席担任主席：请用 subagent（agent_preset=pantheon-gaea）+ pantheon_brief(role=chair, phase=moderation) 派活，产出再用 pantheon_record(seat=chairman, phase=moderation) 落档。')
+      }
+    } else if (def.channel === 'subagent') {
       throw new Error('Gaea 席走本会话子代理：请用 subagent 工具（agent_preset=pantheon-gaea）派活——提示词用 pantheon_brief 组装，产出再用 pantheon_record 落档。')
     }
-    const round = Math.max(1, Math.round(Number(o.round) || 1))
-    const phase = o.phase === 'opening' ? 'opening' : 'discussion'
     const seats = session.config.seats
-    const position = Math.max(seats.indexOf(seatId), 0) + 1
+    const position = asChair ? 1 : Math.max(seats.indexOf(seatId), 0) + 1
     const fresh = Boolean(o.fresh)
     const resumeId = fresh ? '' : String(session.seatSessions[seatId] || '').trim()
     // 多轮上下文形态（V4 manager.go seatHistoryMode 选择逻辑对应物）：
@@ -356,7 +370,8 @@ export function createService({ home }) {
     //   模型席（zcode 直连，无引擎会话）→ full（往轮全文内联，预算舍最旧）；
     //   其余（首次调用/fresh/gaea 子代理）→ gradient（梯度分发）。
     let historyMode = 'gradient'
-    if (phase !== 'opening') {
+    if (asChair) historyMode = 'full'
+    else if (phase !== 'opening') {
       if (seatId === 'zcode') historyMode = 'full'
       else if (resumeId) historyMode = 'delta'
     }
@@ -369,11 +384,19 @@ export function createService({ home }) {
     const abort = new AbortController()
     running.set(session.id, abort)
     try {
+      const taskPrompt = asChair
+        ? assembleChairPrompt({
+          seat: def, session, round, guidance: o.guidance,
+          archiveDir: store.archiveDirOf(session.id), historyMode: 'full',
+        })
+        : assembleSeatPrompt({
+          seat: def, session, round, phase, position, total: seats.length,
+          guidance: [chairInstructionFor(session, seatId, round), o.guidance].filter(Boolean).join('\n') || undefined,
+          archiveDir: store.archiveDirOf(session.id), historyMode,
+        })
       const runOnce = () => runSeatRound({
         seat: def,
-        // 派工指令合并：主席信封里对本席的定向指令（随小结持久化）优先注入，
-        // 主席手动 guidance 仍有效（信封在前、手动在后，二者都到达）
-        prompt: assembleSeatPrompt({ seat: def, session, round, phase, position, total: seats.length, guidance: [chairInstructionFor(session, seatId, round), o.guidance].filter(Boolean).join('\n') || undefined, archiveDir: store.archiveDirOf(session.id), historyMode }),
+        prompt: taskPrompt,
         resumeId,
         seatWorkDir: path.join(dataRoot, 'seatwork', session.id, seatId),
         images: [],
@@ -418,15 +441,17 @@ export function createService({ home }) {
       const current = store.get(session.id)
       if (!current) throw new Error('场次档案在执行中被删除')
       const contribution = recordContribution(current, {
-        seatId, round, phase,
+        seatId: asChair ? 'chairman' : seatId, round, phase,
         content: result.text,
         usage: result.usage,
         engineSessionId: result.engineSessionId || resumeId,
         durationMs: result.durationMs,
       })
+      if (asChair && (result.engineSessionId || resumeId)) current.seatSessions[seatId] = result.engineSessionId || resumeId
+      if (asChair) delete current.live[seatId]
       // 席位 NEEDS INPUT 落档会把会话转 waiting_input——不许盖掉（2026-12-17 冒烟
       // 抓到的真 bug：此前 CLI 席的停车从未真正生效，只有 pantheon_record 路径没这问题）。
-      if (current.status !== 'waiting_input') current.status = 'running'
+      if (!['waiting_input', 'paused'].includes(current.status)) current.status = 'running'
       store.save(current)
       return { contribution, stop: stopSignalOf(current, seats) }
     } finally {
@@ -573,9 +598,13 @@ export function createService({ home }) {
       case 'start': {
         const title = String(payload.title || '').trim()
         if (!title) throw new Error('议题不能为空')
-        const seats = Array.isArray(payload.seats) && payload.seats.length
+        const requestedSeats = Array.isArray(payload.seats) && payload.seats.length
           ? payload.seats.map((s) => String(s)).filter((s) => seatDef(s))
           : ['codex', 'gaea', 'grok', 'zcode']
+        const seats = [...new Set(requestedSeats)]
+        if (!seats.length) seats.push('codex', 'gaea', 'grok', 'zcode')
+        const requestedChair = String(payload.chairman || '').trim()
+        const chairman = seats.includes(requestedChair) ? requestedChair : (seats.includes('codex') ? 'codex' : seats[0])
         const session = store.create({
           title,
           context: payload.context,
@@ -583,6 +612,9 @@ export function createService({ home }) {
           materials: Array.isArray(payload.materials) ? payload.materials.map((m) => ({ name: String(m?.name || '材料'), content: String(m?.content || '') })).filter((m) => m.content.trim()) : [],
           rounds: payload.rounds,
           seats,
+          chairman,
+          workspaceId: String(payload.workspaceId || '').trim(),
+          workspaceTitle: String(payload.workspaceTitle || '').trim(),
           mode: payload.mode,
           path: payload.path,
           budgetMinutes: payload.budgetMinutes,
@@ -730,12 +762,12 @@ function registerTools(ctx) {
 
   ctx.tools.register(defineTool({
     name: 'pantheon_seat_run',
-    description: '点一名 CLI 席发言一轮（codex/grok/zcode；gaea 席除外——见工具报错指引）。提示词由宿主按议事协议确定性组装（简报+已发生的讨论+分歧台账+你的定向指令），你只提供语义参数。执行完自动落档并返回结构化贡献。同席默认续接同一引擎会话（前缀缓存友好）；fresh=true 强制全新会话。',
+    description: '点一名 CLI 席执行一轮任务（codex/grok/zcode；gaea 席除外——见工具报错指引）。普通发言用 phase=opening/discussion，提示词由宿主按席位协议确定性组装；当 session.config.chairman 是 CLI 席时，轮间小结用 phase=moderation 点名该主席席，宿主改用主席汇总提示词执行并直接以 chairman 贡献落档。你只提供语义参数；同席默认续接同一引擎会话（前缀缓存友好）；fresh=true 强制全新会话。',
     parameters: {
       id: { type: 'string', description: '场次 ID（pan_…）' },
       seat: { type: 'string', enum: ['codex', 'grok', 'zcode'], description: '要点名的席位。' },
       round: { type: 'number', description: '轮次（1 起）。开场轮=1（phase=opening），其后逐轮递增。' },
-      phase: { type: 'string', enum: ['opening', 'discussion'], description: 'opening=开场陈述（第 1 轮并行独立开场）；discussion=讨论轮。' },
+      phase: { type: 'string', enum: ['opening', 'discussion', 'moderation'], description: 'opening=开场陈述；discussion=讨论轮；moderation=由本场 config.chairman 指定的 CLI 主席席生成轮间小结并落档（seat 必须等于 config.chairman）。' },
       guidance: { type: 'string', description: '可选：主席定向指令（来自你上一轮小结的私有派工），一句话，优先级高于一般议程。' },
       fresh: { type: 'boolean', description: '可选：true=不给该席续接引擎会话，全新开会（席位连续掉线/会话丢失时用）。' },
     },
@@ -749,12 +781,12 @@ function registerTools(ctx) {
 
   ctx.tools.register(defineTool({
     name: 'pantheon_record',
-    description: '把一段发言落档为正式贡献。两个用途：① gaea 席——你 spawn 子代理（agent_preset=pantheon-gaea，提示词用 pantheon_brief 组装）拿到产出后调它落档；② 主席自己的轮间小结（phase=moderation）调它进时间线——小结格式：\n\n' + MODERATION_FORMAT + '\n\n正文是发言全文（含协议行），宿主解析协议行、自动开分歧台账。',
+    description: '把一段发言落档为正式贡献。用途：① gaea 席——你 spawn 子代理（agent_preset=pantheon-gaea，提示词用 pantheon_brief 组装）拿到产出后调它落档；② 当 session.config.chairman=gaea 时，用 pantheon_brief(role=chair, phase=moderation) 派 Gaea 汇总，再把产出用本工具 phase=moderation、seat=chairman 落档。CLI 主席（codex/grok/zcode）的轮间小结改走 pantheon_seat_run(phase=moderation)，不要再由主持会话代写。旧场次未配置 chairman 时才保留直接 record moderation 的兼容路径。小结格式：\n\n' + MODERATION_FORMAT + '\n\n正文是发言全文（含协议行），宿主解析协议行、自动开分歧台账。',
     parameters: {
       id: { type: 'string', description: '场次 ID（pan_…）' },
-      seat: { type: 'string', description: '席位 ID：gaea（子代理产出）或 chairman（主席小结）。' },
+      seat: { type: 'string', description: '席位 ID：gaea（子代理普通发言产出）或 chairman（Gaea 主席汇总，仅 config.chairman=gaea 时允许）。' },
       round: { type: 'number', description: '轮次。' },
-      phase: { type: 'string', enum: ['opening', 'discussion', 'moderation'], description: 'gaea 席用 opening/discussion；主席小结用 moderation。' },
+      phase: { type: 'string', enum: ['opening', 'discussion', 'moderation'], description: 'gaea 席普通发言用 opening/discussion；Gaea 担任主席时用 moderation 落轮间小结。' },
       content: { type: 'string', description: '发言全文（含协议行：收声三句/置信度/剩余分歧/讨论动作/共识状态/NEEDS INPUT）。' },
       usage: { type: 'object', additionalProperties: true, description: '可选：子代理账目 {steps,inputTokens,cacheReadTokens,outputTokens}。' },
       gate: { type: 'boolean', description: '可选（仅 moderation）：true=落档后进入轮间停车（pauseEachRound 场次），等用户在面板放行再继续下一轮；不给则按场次 config.pauseEachRound 默认停车。' },
@@ -762,26 +794,51 @@ function registerTools(ctx) {
     output: TEXT_OUTPUT,
     execute: async (args) => {
       const s = sessionOf(args.id)
+      if (args.phase === 'moderation' && s.config.chairman && s.config.chairman !== 'gaea') {
+        throw new Error('本场主席是 ' + s.config.chairman + '：轮间小结请调 pantheon_seat_run({id, seat:"' + s.config.chairman + '", round, phase:"moderation"}) 由该席生成并落档；主持会话不代写。')
+      }
+      const round = Math.max(1, Math.round(Number(args.round) || 1))
+      if (args.phase === 'moderation' && s.config.chairman === 'gaea' && Number(s.pantheonChairBriefRound) !== round) {
+        throw new Error('Gaea 担任本场主席：请先调 pantheon_brief({id, seat:"gaea", round:' + round + ', role:"chair", phase:"moderation"}) 生成主席汇总任务书，再派子代理产出并回填。')
+      }
       // 工具入参名是 seat，落档函数读 seatId——这里显式对齐
       const contribution = svc.recordContribution(s, { ...args, seatId: args.seat })
+      if (args.phase === 'moderation' && s.config.chairman === 'gaea') {
+        delete s.pantheonChairBriefRound
+        svc.store.save(s)
+      }
       return { text: j({ ok: true, contribution, status: s.status, gatePending: s.gatePending, warnings: s.warnings?.slice(-(args.phase === 'moderation' ? 8 : 3)), stop: svc.stopSignalOf(s) }) }
     },
   }))
 
   ctx.tools.register(defineTool({
     name: 'pantheon_brief',
-    description: '组装 gaea 席的派活提示词（子代理 prompt 参数用）。按议事协议确定性拼装：身份行+研讨原则+陈词契约+简报+已发生的讨论+分歧台账+你的定向指令。**gaea 席派活必须用它**，不要自己手写席位提示词（契约靠复述会漂）。',
+    description: '组装 gaea 席的派活提示词（子代理 prompt 参数用）。role=seat（默认）拼普通参会议事提示词；role=chair 且 session.config.chairman=gaea 时拼 Gaea 轮间主席提示词（只看全员公开记录并输出轮间小结与主席信封）。**gaea 席派活必须用它**，不要自己手写席位提示词（契约靠复述会漂）。',
     parameters: {
       id: { type: 'string', description: '场次 ID（pan_…）' },
       seat: { type: 'string', enum: ['gaea'], description: '恒为 gaea。' },
       round: { type: 'number', description: '轮次。' },
-      phase: { type: 'string', enum: ['opening', 'discussion'], description: '同 pantheon_seat_run。' },
+      phase: { type: 'string', enum: ['opening', 'discussion', 'moderation'], description: '普通发言 opening/discussion；Gaea 担任主席的轮间小结用 moderation。' },
+      role: { type: 'string', enum: ['seat', 'chair'], description: '默认 seat；chair=以本场主席身份汇总本轮。' },
       guidance: { type: 'string', description: '可选：主席定向指令。' },
     },
     output: TEXT_OUTPUT,
     execute: async (args) => {
       const s = sessionOf(args.id)
       const def = seatDef('gaea')
+      const chairRole = args.role === 'chair' || args.phase === 'moderation'
+      if (chairRole) {
+        if (s.config.chairman !== 'gaea') throw new Error('本场主席不是 gaea（当前：' + (s.config.chairman || '未配置') + '），不能用 Gaea 主席汇总提示词')
+        const round = Math.max(1, Math.round(Number(args.round) || 1))
+        const prompt = assembleChairPrompt({
+          seat: def, session: s, round,
+          guidance: args.guidance,
+          archiveDir: svc.store.archiveDirOf(s.id),
+        })
+        s.pantheonChairBriefRound = round
+        svc.store.save(s)
+        return { text: prompt }
+      }
       const seats = s.config.seats
       const prompt = assembleSeatPrompt({
         seat: def, session: s, round: Math.max(1, Math.round(Number(args.round) || 1)),

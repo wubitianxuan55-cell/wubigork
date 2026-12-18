@@ -35,7 +35,7 @@ const setEnv = (o) => {
 const mod = await import(pathToFileURL(join(lib, 'index.js')).href)
 const runner = await import(pathToFileURL(join(lib, 'pantheon', 'runner.js')).href)
 const seatsMod = await import(pathToFileURL(join(lib, 'pantheon', 'seats.js')).href)
-const { LIMITS } = await import(pathToFileURL(join(lib, 'pantheon', 'brief.js')).href)
+const { LIMITS, assembleChairPrompt } = await import(pathToFileURL(join(lib, 'pantheon', 'brief.js')).href)
 let pass = 0, fail = 0
 const check = (name, cond, extra = '') => { if (cond) { pass++; console.log('  ok  ', name) } else { fail++; console.log('  FAIL', name, extra) } }
 
@@ -187,10 +187,33 @@ let session
   check('inventory：路由可用、席位探针在回包里', Array.isArray(inv.seats) && inv.seats.length === 4 && Array.isArray(inv.sessions))
   const inv2 = await call('inventory')
   check('inventory：席位探针 60s TTL 缓存（两次调用同一数组，直播轮询不再每 1.5s 起探针子进程）', inv2.seats === inv.seats)
-  const started = await call('start', { title: '测试议题', seats: ['codex', 'zcode'], context: '背景材料', successCriteria: '有结论' })
+  const started = await call('start', {
+    title: '测试议题', seats: ['zcode', 'codex', 'zcode'], chairman: 'zcode',
+    workspaceId: 'ws-test', workspaceTitle: '测试工作区',
+    context: '背景材料', successCriteria: '有结论',
+  })
   session = started.session
-  check('start：建场成功、名册与状态正确', session && session.status === 'briefing' && session.config.seats.join(',') === 'codex,zcode', JSON.stringify(session.config))
+  check('start：建场成功、名册去重且保留用户顺序', session && session.status === 'briefing' && session.config.seats.join(',') === 'zcode,codex', JSON.stringify(session.config))
+  check('start：主席与工作空间入档', session.config.chairman === 'zcode' && session.config.workspaceId === 'ws-test' && session.config.workspaceTitle === '测试工作区', JSON.stringify(session.config))
   check('start：简报带议题与成功标准', /测试议题/.test(session.brief.topic || session.brief.context || '') , JSON.stringify(session.brief).slice(0, 200))
+
+  // ── 所选主席真正执行轮间汇总（不是只存一个 UI 字段）──
+  {
+    const chairSession = (await call('start', { title: '主席汇总验证', seats: ['zcode', 'codex'], chairman: 'zcode' })).session
+    svc.recordContribution(chairSession, { seatId: 'codex', round: 1, phase: 'opening', content: '成本口径需要文件依据。\n共识状态: 仍有分歧' })
+    let wrongChairError = ''
+    try { await svc.runSeat(chairSession, { seat: 'codex', round: 1, phase: 'moderation' }) } catch (e) { wrongChairError = String(e?.message || e) }
+    check('moderation：非所选主席不能代写小结', /本场主席是 zcode/.test(wrongChairError), wrongChairError)
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      content: [{ type: 'text', text: '【真分歧】成本口径缺文件依据（codex）。\n【裁决建议】先核验文件第 3 节。\n【下轮必答】文件第 3 节如何规定？\n<pantheon-chair>{"decision":"continue","alignment":"on-track","assignments":[]}</pantheon-chair>' }],
+      usage: { input_tokens: 40, output_tokens: 20 },
+    }), { status: 200 })
+    const mod = await svc.runSeat(chairSession, { seat: 'zcode', round: 1, phase: 'moderation' })
+    check('moderation：所选 CLI 主席生成并落档', mod.contribution && mod.contribution.phase === 'moderation' && mod.contribution.seatId === 'chairman' && /ZCode/.test(mod.contribution.seatName) && mod.contribution.chairmanSeat === 'zcode', JSON.stringify(mod.contribution).slice(0, 240))
+    check('moderation：落档后清掉主席直播快照并保留暂停语义', !chairSession.live.zcode && chairSession.status === 'running', JSON.stringify({ live: chairSession.live, status: chairSession.status }))
+    const chairPrompt = assembleChairPrompt({ seat: seatsMod.seatDef('zcode'), session: chairSession, round: 1 })
+    check('主席提示词：带发言顺序、主席身份与小结信封', /发言顺序/.test(chairPrompt) && /主席（轮间汇总席）：ZCode/.test(chairPrompt) && /pantheon-chair/.test(chairPrompt), chairPrompt.slice(0, 260))
+  }
 
   // zcode 席真跑一轮（假 fetch 直连）→ 落档
   globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '方案 A 更稳。\n共识状态: 同意\n置信度: 高\n剩余分歧: 对 codex 席的成本口径存疑' }], usage: { input_tokens: 10, output_tokens: 5 } }), { status: 200 })
@@ -282,19 +305,17 @@ let session
     // ── 停机判据族（共识门/DID/untilConsensus verdict 拒绝）──
     const s5 = (await call('start', { title: '共识停机场', seats: ['codex', 'zcode'], untilConsensus: true, rounds: 2 })).session
     check('start：untilConsensus 进 config', s5.config.untilConsensus === true)
-    for (const seat of ['codex', 'zcode']) {
-      globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '同意方案。\n共识状态: 一致\n剩余分歧: 无' }] }), { status: 200 })
-      await svc.runSeat(s5, { seat, round: 1 })
-    }
+    svc.recordContribution(s5, { seatId: 'codex', round: 1, phase: 'opening', content: '同意方案。\n共识状态: 一致\n剩余分歧: 无' })
+    globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '同意方案。\n共识状态: 一致\n剩余分歧: 无' }] }), { status: 200 })
+    await svc.runSeat(s5, { seat: 'zcode', round: 1, phase: 'opening' })
     const stop5 = (await call('get', { id: s5.id })).stop
     check('共识门：全员 yes 且无残留 → stop.hint 判可收口', stop5.consensusReached === true && /可落终局小结/.test(stop5.hint), JSON.stringify(stop5))
     const vOk = await call('complete', { id: s5.id, verdict: { summary: '共识结论', recommendation: '执行' } })
     check('verdict 门：共识满足放行且不标 Partial', vOk.ok === true && vOk.partial === false, JSON.stringify(vOk).slice(0, 160))
     const s6 = (await call('start', { title: '共识未达场', seats: ['codex', 'zcode'], untilConsensus: true, rounds: 4 })).session
-    for (const seat of ['codex', 'zcode']) {
-      globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '我反对。\n共识状态: 仍有分歧' }] }), { status: 200 })
-      await svc.runSeat(s6, { seat, round: 1 })
-    }
+    svc.recordContribution(s6, { seatId: 'codex', round: 1, phase: 'opening', content: '我反对。\n共识状态: 仍有分歧' })
+    globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '我反对。\n共识状态: 仍有分歧' }] }), { status: 200 })
+    await svc.runSeat(s6, { seat: 'zcode', round: 1, phase: 'opening' })
     let verdictBlocked = ''
     try { await call('complete', { id: s6.id, verdict: { summary: '提前收口', recommendation: 'x' } }) } catch (e) { verdictBlocked = e.message }
     check('verdict 门：untilConsensus 未达一致且未到上限 → 拒绝并给走向', /未达全员一致/.test(verdictBlocked), verdictBlocked.slice(0, 200))

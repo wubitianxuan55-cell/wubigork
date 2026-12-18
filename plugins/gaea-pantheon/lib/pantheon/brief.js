@@ -220,6 +220,14 @@ function materialSections(brief, archiveDir, budget = LIMITS.evidenceInlineBudge
 export function buildBrief(session, archiveDir = '') {
   const b = session.brief || {}
   const parts = ['【议题】\n' + String(b.topic || '').trim()]
+  const config = session.config || {}
+  const seatNames = { codex: 'Codex', gaea: 'Gaea', grok: 'Grok', zcode: 'ZCode' }
+  const order = Array.isArray(config.seats) ? config.seats : []
+  if (order.length) {
+    const chairId = String(config.chairman || '').trim()
+    parts.push('【本场议事设置】\n发言顺序（第 1 位起）：' + order.map((id) => seatNames[id] || id).join(' → ')
+      + (chairId ? '\n主席（轮间汇总席）：' + (seatNames[chairId] || chairId) + '（' + chairId + '）' : ''))
+  }
   parts.push('【工具边界】\n工具为核验与取证服务：只读检查、检索、读文件、跑秒级短命令都行，证据要带出处；写盘仅限席位工作目录内的临时核查产物，业务工作区、系统配置与数据面不动。')
   if (String(b.context || '').trim()) parts.push('【背景与约束】\n' + String(b.context).trim())
   if (String(b.successCriteria || '').trim()) parts.push('【成功标准】\n' + String(b.successCriteria).trim())
@@ -421,6 +429,28 @@ export const MODERATION_FORMAT = [
   '私有信封（带外控制，宿主剥除、用户不可见）：三段之后另起一行输出 <pantheon-chair>{"decision":"continue","alignment":"on-track","driftNote":"","assignments":[{"agentId":"席位ID","instruction":"一句话指令"}]}</pantheon-chair>。信封规则：必须是输出的最后内容；alignment 必填——锚定判定，on-track=本轮各席锚定议题核心目标，drift=多数发言漂入实现细节或离题（此时必须写 driftNote 点名漂移点；连续 2 轮 drift 宿主会向全员注入拉回指令）；decision 缺省即 continue，completed/needs-input/blocked 必须带 detail 且终局时不再派工（completed 只是建议收口，宿主按台账与共识门裁决，不越权）；agentId 用参会席位 ID；没有定向指令就不要输出 assignments；信封不计入 300 字限制。',
   '定向质询形态（mode=inquiry）场次：下轮必答必须点名一条台账 ID 或目标贡献 ID；若没有任何新的可执行核验动作，明确写「建议直接收口」。',
 ].join('\n')
+
+/**
+ * 参会席担任主席时的轮间汇总提示词。与普通席位提示词分开组装：它要看到
+ * 全员本轮与往轮公开记录，只需输出轮间小结与主席信封，不再重复自己的陈词。
+ */
+export function assembleChairPrompt(o) {
+  const { seat, session, round, guidance, archiveDir = '' } = o
+  const parts = []
+  parts.push('你是本场众神殿的主席（轮间汇总席）「' + seat.name + '」（' + seat.model + '）。你同时是本场参会席，但本轮这一轮任务只负责第 ' + round + ' 轮轮间小结与主席信封，不替代其他席补写陈词，也不新增自己的普通发言。')
+  parts.push('【汇总纪律】只依据档案中的公开贡献与台账；引用他人主张必须带贡献 ID；保留少数意见；不把程序跑通冒充判断改善。你整理的是会议记录与下一步议程，最终决定权仍在用户。')
+  parts.push(TRANSLATION_DISCIPLINE)
+  parts.push(buildBrief(session, archiveDir))
+  parts.push(buildHistory(session, round, 'chairman', archiveDir, 'full'))
+  parts.push(buildIssueLedger(session))
+  const notes = buildUserNotes(session, round)
+  if (notes) parts.push(notes)
+  if (guidance && String(guidance).trim()) parts.push('【补充汇总指令】\n' + String(guidance).trim())
+  const budget = budgetNote(session)
+  if (budget) parts.push(budget)
+  parts.push(MODERATION_FORMAT)
+  return clampRunes(parts.join('\n\n'))
+}
 
 /** 终局汇总（Verdict）的 JSON schema 要求（主席填，pantheon_verdict 落档）。 */
 export const VERDICT_SCHEMA_HINT = [

@@ -31,7 +31,7 @@ const SESSIONS = {
       C('pan_done-chairman-r2-1', 'chairman', '主席', 2, 'moderation', '双方差距已收窄到一处：是否需要文件级依据。\n\n共识状态: 仍有分歧', {
         chairAssignments: [{ agentId: 'codex', instruction: '核验取费文件第 3 节后重申口径' }], chairAlignment: 'on-track',
       }),
-      C('pan_done-codex-r2-1', 'codex', 'Codex', 2, 'discussion', '第 3 节确证：按人材机比例。\n\n共识状态: 一致', { usage: { steps: 3, inputTokens: 23680, cacheReadTokens: 20000, outputTokens: 430 }, durationMs: 60000 }),
+      C('pan_done-codex-r2-1', 'codex', 'Codex', 2, 'discussion', '第 3 节确证：管理费按人材机比例计取，人工、材料与机械使用费均进入计费基数，设备摊销不得另行重复计取。\n\n这一段用于验证共享流默认折叠：长发言在完成后先显示预览，读者可展开全文，再次点击收起；折叠只影响阅读，不改变导出、台账或终局纪要。\n\n若后续文件改版，应以新版条款号为准，并在下一场续议中重新核验取费基数与费率。\n\n共识状态: 一致', { usage: { steps: 3, inputTokens: 23680, cacheReadTokens: 20000, outputTokens: 430 }, durationMs: 60000 }),
     ],
     issues: [
       { id: 'issue-x-r1-1', round: 1, seatId: 'codex', seatName: 'Codex', origin: 'residual', summary: 'Gaea 席的口径缺文件依据', status: 'open', blocking: true, disposition: '等待提出者回应', lastSeenIn: 2 },
@@ -105,6 +105,23 @@ const settle = (ctx, ms = 40) => ctx.act(async () => { await ctx.sleep(ms) })
 
 export default {
   id: 'gaea-pantheon',
+  uiWorkspace: (state) => ({
+    createNamed: async (opts) => {
+      state.createdSessions = [...(state.createdSessions || []), opts]
+      return 'sess-pantheon-smoke'
+    },
+    openSession: async () => {},
+    workspaces: {
+      list: {
+        getSnapshot: () => ({
+          items: [
+            { workspaceId: 'ws-core', title: '2631太化南厂', path: 'C:/AI/Gaea/work/core' },
+            { workspaceId: 'ws-lab', title: 'Gaea 试验场', path: 'C:/AI/Gaea/work/lab' },
+          ],
+        }),
+      },
+    },
+  }),
   stubs: (React) => ({
     // MarkdownText 出成 <pre>：断言看得到交给它的正文（真包在浏览器里验）
     MarkdownText: (props) => React.createElement('pre', { 'data-stub': 'MarkdownText' }, props.text),
@@ -178,20 +195,29 @@ export default {
         t('回执卡：未到轮', qa('[data-testid="gp-receipts"]').length === 1 && text().includes('未到轮'))
         await click(qa('[data-testid="gp-tab-live"]')[0])
         await settle(ctx)
-        t('直播时间线按轮分节', text().includes('── 第 1 轮'))
+        t('直播时间线按轮分组', qa('[data-testid="gp-round-section-1"]').length === 1 && qa('[data-testid="gp-round-section-1"]')[0].hasAttribute('open'))
         t('插话与点名两行都在', qa('[data-testid="gp-ask-seat"]').length === 1)
       },
     },
   },
   async steps(ctx) {
-    const { t, click, setValue, qa, byText, text, calls, state, act, sleep } = ctx
+    const { t, click, setValue, setSelect, qa, byText, text, calls, state, act, sleep, window } = ctx
     const settle = (ms = 40) => act(async () => { await sleep(ms) })
     await settle(60)
 
     // ── 名册与列表 ──
+    t('双区壳与欢迎主厅', !!qa('.gp-rail')[0] && !!qa('.gp-main')[0] && qa('[data-testid="gp-welcome"]').length === 1)
     t('名册四席', qa('[data-testid="gp-seat"]').length === 4, text().slice(0, 200))
     t('不可用席如实标注', text().includes('引擎未找到'))
     t('列表三场', qa('[data-testid="gp-row"]').length === 3, String(qa('[data-testid="gp-row"]').length))
+    t('「全部」筛选计数真实', (qa('[data-testid="gp-filter-all"]')[0]?.textContent || '').includes('3'))
+    await click(qa('[data-testid="gp-rail-toggle"]')[0])
+    await settle()
+    t('档案栏可折叠为图标轨并记住状态', qa('.gp-root.is-rail-collapsed').length === 1 && qa('.gp-rail.is-collapsed').length === 1 && qa('[data-testid="gp-rail-shortcut"]').length === 1 && localStorage.getItem('gaea.pantheon.rail-collapsed.v1') === '1')
+    t('折叠后历史快捷仍给场次数', (qa('[data-testid="gp-rail-shortcut"]')[0]?.textContent || '').includes('3'))
+    await click(qa('[data-testid="gp-rail-shortcut"]')[0])
+    await settle()
+    t('折叠档案可一键展开', qa('.gp-root.is-rail-collapsed').length === 0 && qa('[data-testid="gp-row"]').length === 3 && localStorage.getItem('gaea.pantheon.rail-collapsed.v1') === '0')
     t('中断场有「可续跑」徽章', text().includes('中断') && text().includes('可续跑'))
     await click(byText('button', '中断'))
     await settle()
@@ -200,7 +226,7 @@ export default {
     await settle()
 
     // ── 搜索 ──
-    const search = qa('input[data-stub="Input"]')[0]
+    const search = qa('[data-testid="gp-search"]')[0]
     await setValue(search, '勾稽')
     await settle()
     t('搜索过滤', qa('[data-testid="gp-row"]').length === 1 && text().includes('审计底稿勾稽方案'))
@@ -245,15 +271,17 @@ export default {
     await settle()
     t('席位卡（含主席）', qa('[data-testid="gp-seatcard"]').length >= 3, String(qa('[data-testid="gp-seatcard"]').length))
     t('席位 token 账与用时', text().includes('累计 2 分 0 秒'))
+    const seatCard = qa('[data-testid="gp-seatcard"]')[0]
+    t('席位卡整卡是单一交互目标', seatCard.getAttribute('role') === 'button' && seatCard.tabIndex === 0 && !seatCard.querySelector('button, details, summary'))
 
     // ── 席位详情抽屉（席位卡进）：观点/轨迹/上下文 ──
-    await click(qa('[data-testid="gp-seatcard"] [title="点开席位详情"]')[0])
+    await click(seatCard.querySelector('.gp-seat-card-preview'))
     await settle()
-    t('席位抽屉打开（三页签）', qa('[data-testid="gp-drawer"]').length === 1 && qa('[data-testid="gp-dtab-views"]').length === 1)
+    t('点击卡片正文也打开席位抽屉（三页签，视口浮层）', qa('[data-testid="gp-drawer"]').length === 1 && qa('[data-testid="gp-dtab-views"]').length === 1 && qa('[data-testid="gp-drawer"]')[0].closest('.gp-main') === null)
     await click(qa('[data-testid="gp-dtab-ctx"]')[0])
     await settle()
     t('上下文逐轮账目表', qa('[data-testid="gp-ctx-table"]').length === 1 && qa('[data-testid="gp-ctx-row"]').length >= 2, String(qa('[data-testid="gp-ctx-row"]').length))
-    t('缓存率在', text().includes('缓存率'))
+    t('缓存率在', (qa('[data-testid="gp-drawer"]')[0]?.textContent || '').includes('缓存率'))
     await click(qa('button[aria-label="关闭席位详情"]')[0])
     await settle()
     t('抽屉可关', qa('[data-testid="gp-drawer"]').length === 0)
@@ -272,19 +300,47 @@ export default {
     await click(qa('[data-testid="gp-tab-live"]')[0])
     await settle()
     t('用户插话/点名历史卡', qa('[data-testid="gp-user-note"]').length === 2 && text().includes('你点名问 Codex'))
-    t('时间线轮分节', text().includes('── 第 2 轮'))
+    const round1 = qa('[data-testid="gp-round-section-1"]')[0]
+    const round2 = qa('[data-testid="gp-round-section-2"]')[0]
+    t('时间线按轮折叠且默认只开最新轮', !!round1 && !!round2 && round2.hasAttribute('open') && !round1.hasAttribute('open'))
+    const fold = round2.querySelector('[data-testid="gp-contribution-fold"]')
+    t('长发言默认折叠并保留预览', !!fold && fold.getAttribute('aria-expanded') === 'false')
+    await click(fold)
+    await settle()
+    t('长发言可展开再收起', fold.getAttribute('aria-expanded') === 'true' && fold.textContent.includes('收起'))
+    await click(round1.querySelector('summary'))
+    await settle()
+    t('历史轮次可展开', round1.hasAttribute('open'))
+    await click(round1.querySelector('summary'))
+    await settle()
+    t('历史轮次可再次收起', !round1.hasAttribute('open'))
     await click(byText('button', '← 议题列表'))
     await settle()
 
     // ── 开议题：多行材料 + untilConsensus ──
+    window.localStorage.setItem('gaea.board-workspaces.v1', JSON.stringify({ assignments: { 'ws-core': ['众神殿'] } }))
     await click(byText('button', '开议题'))
     await settle()
-    const titleInput = qa('input[data-stub="Input"]')[0]
+    t('工作空间条 + 双主面板整页结构', qa('[data-testid="gp-composer"] .gp-workspace-bar').length === 1 && qa('[data-testid="gp-composer"] .gp-composer-layout > .gp-paper').length === 2)
+    t('补充简报与停车闸门直接展开', qa('[data-testid="gp-brief-section"]').length === 1 && qa('[data-testid="gp-brief-guards"]').length === 1 && text().includes('背景与约束') && text().includes('补充议题简报') && text().includes('停车与收口'))
+    t('面板之后的底栏带配置摘要', qa('[data-testid="gp-compose-footer"]').length === 1 && (qa('[data-testid="gp-compose-footer"]')[0].textContent || '').includes('主席 Codex'))
+    const wsSelect = qa('[data-testid="gp-workspace"]')[0]
+    const chairSelect = qa('[data-testid="gp-chairman"]')[0]
+    t('工作空间可选且默认带众神殿赋牌', wsSelect.options.length === 2 && wsSelect.value === 'ws-core' && wsSelect.options[0].textContent.includes('众神殿'))
+    t('主席可从参会席位选择', chairSelect.options.length === 4 && ['codex', 'gaea', 'grok', 'zcode'].every((id) => [...chairSelect.options].some((o) => o.value === id)))
+    await setSelect(wsSelect, 'ws-lab')
+    await setSelect(chairSelect, 'grok')
+    await click(qa('[data-testid="gp-order-up-grok"]')[0])
+    await settle()
+    const orderedIds = qa('[data-testid="gp-order-list"] > li').map((el) => el.getAttribute('data-testid'))
+    t('发言顺序可上移下移', orderedIds.join(',') === 'gp-order-codex,gp-order-grok,gp-order-gaea,gp-order-zcode', orderedIds.join(','))
+    const titleInput = qa('[data-testid="gp-topic"]')[0]
+    t('议题使用多行文本框', titleInput && titleInput.tagName === 'TEXTAREA' && titleInput.rows === 3)
     await setValue(titleInput, '冒烟新场')
     const textareas = qa('textarea')
-    t('多行输入三口（背景/标准/材料）', textareas.length >= 3, String(textareas.length))
-    await setValue(textareas[0], '背景一\n背景二')
-    await setValue(textareas[2], '名：底稿\n第一段\n---\n第二段')
+    t('议题与补充简报共四口多行输入', textareas.length === 4, String(textareas.length))
+    await setValue(qa('[data-testid="gp-context"]')[0], '背景一\n背景二')
+    await setValue(qa('#gp-materials')[0], '名：底稿\n第一段\n---\n第二段')
     const ck = qa('[data-stub="Checkbox"] input')
     const until = ck.find((el) => el.closest('[data-stub="Checkbox"]').textContent.includes('共识停机'))
     await click(until)
@@ -293,9 +349,13 @@ export default {
     await settle(80)
     const startCall = calls.find((c) => c.body && c.body.endpoint === 'start')
     t('start 调用发生', !!startCall)
-    t('start payload：多行背景保留 / 材料分块 / untilConsensus', !!startCall && startCall.body.payload.context === '背景一\n背景二'
+    t('start payload：多行背景 / 材料分块 / untilConsensus', !!startCall && startCall.body.payload.context === '背景一\n背景二'
       && startCall.body.payload.materials.length === 2 && startCall.body.payload.materials[0].name === '底稿'
       && startCall.body.payload.untilConsensus === true, JSON.stringify(startCall && startCall.body.payload))
+    t('start payload：顺序、主席与工作空间', !!startCall && startCall.body.payload.seats.join(',') === 'codex,grok,gaea,zcode'
+      && startCall.body.payload.chairman === 'grok' && startCall.body.payload.workspaceId === 'ws-lab'
+      && startCall.body.payload.workspaceTitle === 'Gaea 试验场', JSON.stringify(startCall && startCall.body.payload))
+    t('唤主席时按所选工作空间建会话', (state.createdSessions || []).some((o) => o.workspaceId === 'ws-lab' && o.agentPreset === 'pantheon'))
     t('建档后进详情（待开议空场）', qa('[data-testid="gp-status"]')[0]?.textContent === '待开议' && text().includes('唤主席开场'))
   },
 }

@@ -15,6 +15,7 @@
 //   · 结构化 Verdict（覆盖度逐条/行动提案/台账复核/风险，原始 JSON 折叠）、签注附注；
 //   · 主席信封派工 / 议题对齐 / 终局信号在时间线上可见。
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Button,
   Checkbox,
@@ -43,6 +44,13 @@ interface SeatRow {
   available: boolean
   detail?: string
   reason?: string
+}
+
+interface PantheonWorkspace {
+  workspaceId: string
+  title: string
+  path: string
+  assigned: boolean
 }
 
 interface Protocol {
@@ -140,7 +148,18 @@ interface SessionDetail {
   updatedAt?: number
   error?: string
   warnings?: string[]
-  config: { rounds: number; seats: string[]; mode?: string; path?: string; budgetMinutes?: number; pauseEachRound?: boolean; untilConsensus?: boolean }
+  config: {
+    rounds: number
+    seats: string[]
+    chairman?: string
+    workspaceId?: string
+    workspaceTitle?: string
+    mode?: string
+    path?: string
+    budgetMinutes?: number
+    pauseEachRound?: boolean
+    untilConsensus?: boolean
+  }
   brief: { topic: string; context?: string; successCriteria?: string; materials?: { name: string; content: string }[] }
   contributions: Contribution[]
   issues: Issue[]
@@ -205,23 +224,23 @@ const STATUS_LABEL: Record<SessionStatus, string> = {
 }
 
 const STATUS_HUE: Record<SessionStatus, string> = {
-  briefing: 'var(--dsw-alias-label-secondary, #8a8f99)',
-  running: '#3b82f6',
-  waiting_input: '#f59e0b',
-  paused: '#f59e0b',
-  completed: '#22c55e',
-  cancelled: '#8a8f99',
-  failed: '#ef4444',
-  interrupted: '#fb923c',
+  briefing: 'var(--dsw-alias-state-idle-primary)',
+  running: 'var(--dsw-alias-state-business-primary)',
+  waiting_input: 'var(--dsw-alias-state-warn-primary)',
+  paused: 'var(--dsw-alias-state-warn-primary)',
+  completed: 'var(--dsw-alias-state-success-primary)',
+  cancelled: 'var(--dsw-alias-state-idle-primary)',
+  failed: 'var(--dsw-alias-state-error-primary)',
+  interrupted: 'var(--dsw-alias-state-warn-primary)',
 }
 
 const SEAT_HUE: Record<string, string> = {
-  codex: '#10b981',
-  gaea: '#3b82f6',
-  grok: '#a855f7',
-  zcode: '#f59e0b',
-  chairman: '#c7a56b', // 主席金——殿堂主题色（V4 众神殿金）
-  user: '#e11d48',
+  codex: 'var(--dsw-alias-state-success-primary)',
+  gaea: 'var(--dsw-alias-state-business-primary)',
+  grok: 'var(--dsw-alias-state-done-primary)',
+  zcode: 'var(--dsw-alias-state-warn-primary)',
+  chairman: 'var(--dsw-alias-brand-primary)',
+  user: 'var(--dsw-alias-link)',
 }
 
 const ACT_LABEL: Record<string, string> = {
@@ -236,11 +255,17 @@ const ISSUE_STATUS_LABEL: Record<string, string> = {
   open: '未闭合', resolved: '已撤回', dissent: '保留异议',
 }
 const ISSUE_STATUS_HUE: Record<string, string> = {
-  open: '#f59e0b', resolved: '#22c55e', dissent: '#a855f7',
+  open: 'var(--dsw-alias-state-warn-primary)',
+  resolved: 'var(--dsw-alias-state-success-primary)',
+  dissent: 'var(--dsw-alias-state-done-primary)',
 }
 
 const COVERAGE_LABEL: Record<string, string> = { addressed: '已覆盖', partial: '部分覆盖', unaddressed: '未覆盖' }
-const COVERAGE_HUE: Record<string, string> = { addressed: '#22c55e', partial: '#f59e0b', unaddressed: '#ef4444' }
+const COVERAGE_HUE: Record<string, string> = {
+  addressed: 'var(--dsw-alias-state-success-primary)',
+  partial: 'var(--dsw-alias-state-warn-primary)',
+  unaddressed: 'var(--dsw-alias-state-error-primary)',
+}
 
 const OUTCOME_LABEL: Record<string, string> = { resolved: '已闭合', retain: '保留', user_decision: '交用户决策', needs_verification: '待核验' }
 
@@ -250,73 +275,722 @@ const CHAIR_DECISION_LABEL: Record<string, string> = {
 const ALIGN_LABEL: Record<string, string> = { 'on-track': '议题对齐', drift: '议题漂移' }
 
 const RECEIPT_HUE: Record<string, string> = {
-  spoke: '#22c55e', silent: '#f59e0b', pending: '#8a8f99', failed: '#ef4444', skipped: '#8a8f99', unavailable: '#8a8f99',
+  spoke: 'var(--dsw-alias-state-success-primary)',
+  silent: 'var(--dsw-alias-state-warn-primary)',
+  pending: 'var(--dsw-alias-state-idle-primary)',
+  failed: 'var(--dsw-alias-state-error-primary)',
+  skipped: 'var(--dsw-alias-state-idle-primary)',
+  unavailable: 'var(--dsw-alias-state-idle-primary)',
 }
 
 const ACTIVE_STATUSES: SessionStatus[] = ['briefing', 'running', 'waiting_input', 'paused']
 
-const BORDER = 'var(--dsw-alias-border-l2, #333)'
-const BORDER_L3 = 'var(--dsw-alias-border-l3, #222)'
-const MUTED = 'var(--dsw-alias-label-secondary, #8a8f99)'
+const MUTED = 'var(--dsw-alias-label-secondary)'
 
-const CARD: CSSProperties = { border: `1px solid ${BORDER}`, borderRadius: 12, padding: '10px 12px', minWidth: 0 }
-
-const selectStyle: CSSProperties = {
-  background: 'transparent', color: 'inherit', border: `1px solid ${BORDER}`, borderRadius: 8, padding: '4px 8px', fontSize: 12,
-}
-
-const textareaStyle = (rows: number): CSSProperties => ({
-  background: 'transparent', color: 'inherit', border: `1px solid ${BORDER}`, borderRadius: 8,
-  padding: '6px 10px', fontSize: 13, lineHeight: 1.5, resize: 'vertical', rows, width: '100%',
-  fontFamily: 'inherit',
-})
-
-// 殿堂主题（V4 pantheon.css 的质感移植，零资产版）：众神殿金做主色，右上金色
-// 光晕 + 88px 网格底纹（mask 渐隐），全部 color-mix 派生、跟随全局明暗主题。
-// 注入一次（面板根），类名 gp-* 只作用于本面板。
+// 殿下制：档案栏是索引，主厅负责立题、观看和判断。所有颜色均取 DSH 语义令牌，
+// 不维护独立的金色或状态色；主题切换时，背景、边框、文字、状态与席位色一起变化。
+// gp-gold-* 仅为历史内部变量名，实际值全部映射到系统品牌色与状态色。
 const THEME_STYLE = `
 .gp-root{
-  --gp-gold:#c7a56b;
-  --gp-gold-strong:color-mix(in srgb,#c7a56b 72%,var(--dsw-alias-label-primary,#1a1a1a));
-  --gp-gold-soft:color-mix(in srgb,#c7a56b 16%,transparent);
-  --gp-gold-faint:color-mix(in srgb,#c7a56b 6%,transparent);
+  --gp-gold:var(--dsw-alias-brand-primary);
+  --gp-gold-strong:var(--dsw-alias-brand-primary);
+  --gp-gold-soft:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent);
+  --gp-gold-faint:color-mix(in srgb,var(--dsw-alias-brand-primary) 6%,transparent);
+  --gp-ink:var(--dsw-alias-label-primary);
+  --gp-muted:var(--dsw-alias-label-secondary);
+  --gp-faint:var(--dsw-alias-label-tertiary);
+  --gp-line:var(--dsw-alias-border-l2);
+  --gp-line-strong:var(--dsw-alias-border-l4);
+  --gp-surface:var(--dsw-alias-bg-layer-1);
+  --gp-layout:var(--dsw-alias-bg-base);
+  --gp-panel:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 78%,var(--dsw-alias-bg-base));
+  --gp-raised:var(--dsw-alias-bg-layer-2);
+  --gp-hover:var(--dsw-alias-interactive-bg-hover);
+  --gp-selected-fill:var(--dsw-alias-appearance-selected-fill);
+  --gp-selected-border:var(--dsw-alias-appearance-selected-border);
+  --gp-ink-inverse:var(--dsw-alias-label-primary-inverted);
+  --gp-info:var(--dsw-alias-state-business-primary);
+  --gp-ok:var(--dsw-alias-state-success-primary);
+  --gp-warn:var(--dsw-alias-state-warn-primary);
+  --gp-warn-label:var(--dsw-alias-state-warn-label);
+  --gp-danger:var(--dsw-alias-state-error-primary);
+  --gp-done:var(--dsw-alias-state-done-primary);
+  --gp-shadow:color-mix(in srgb,var(--dsw-alias-tooltip-bg) 16%,transparent);
+  --gp-shadow-strong:color-mix(in srgb,var(--dsw-alias-tooltip-bg) 24%,transparent);
+  --gp-shine:color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 26%,transparent);
+  --gp-radius-panel:20px;
+  --gp-radius-soft:14px;
+  --gp-radius-control:10px;
+  --gp-ease:cubic-bezier(.22,1,.36,1);
   position:relative;
+  display:grid;
+  grid-template-columns:280px minmax(0,1fr);
+  transition:grid-template-columns 220ms var(--gp-ease);
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+  isolation:isolate;
+  border-radius:18px;
+  color:var(--gp-ink);
+  font-family:var(--font-sans,"Noto Sans SC","Microsoft YaHei UI",sans-serif);
+  background:
+    radial-gradient(760px 420px at 86% -8%,var(--gp-gold-soft),transparent 68%),
+    radial-gradient(560px 420px at 20% 112%,color-mix(in srgb,var(--gp-gold) 8%,transparent),transparent 70%),
+    var(--gp-layout);
+}
+.gp-root *,.gp-root *::before,.gp-root *::after,.gp-drawer-layer,.gp-drawer-layer *,.gp-drawer-layer *::before,.gp-drawer-layer *::after{box-sizing:border-box}
+.gp-root button,.gp-root input,.gp-root textarea,.gp-root select,.gp-drawer-layer button,.gp-drawer-layer input,.gp-drawer-layer textarea,.gp-drawer-layer select{font:inherit}
+.gp-root button,.gp-drawer-layer button{cursor:pointer}
+.gp-root button:disabled,.gp-drawer-layer button:disabled{cursor:not-allowed}
+.gp-root button:focus-visible,.gp-root summary:focus-visible,.gp-root input:focus-visible,.gp-root textarea:focus-visible,.gp-root select:focus-visible,.gp-root [role="tab"]:focus-visible,.gp-drawer-layer button:focus-visible,.gp-drawer-layer summary:focus-visible,.gp-drawer-layer input:focus-visible{
+  outline:2px solid var(--gp-selected-border);
+  outline-offset:3px;
 }
 .gp-root::before{
-  content:'';position:absolute;inset:0;pointer-events:none;border-radius:14px;z-index:0;
+  content:'';position:absolute;inset:0;z-index:0;pointer-events:none;
   background:
-    radial-gradient(560px 320px at 88% -6%, color-mix(in srgb,#c7a56b 14%,transparent), transparent 70%),
-    repeating-linear-gradient(0deg,transparent,transparent 87px,color-mix(in srgb,#c7a56b 5%,transparent) 87px,color-mix(in srgb,#c7a56b 5%,transparent) 88px),
-    repeating-linear-gradient(90deg,transparent,transparent 87px,color-mix(in srgb,#c7a56b 5%,transparent) 87px,color-mix(in srgb,#c7a56b 5%,transparent) 88px);
-  -webkit-mask-image:linear-gradient(to bottom,black,transparent 90%);mask-image:linear-gradient(to bottom,black,transparent 90%);
+    linear-gradient(90deg,transparent 49.8%,color-mix(in srgb,var(--gp-gold) 8%,transparent) 50%,transparent 50.2%),
+    linear-gradient(0deg,transparent 49.8%,color-mix(in srgb,var(--gp-gold) 8%,transparent) 50%,transparent 50.2%);
+  background-size:88px 88px;
+  -webkit-mask-image:radial-gradient(circle at 74% 30%,var(--gp-ink),transparent 72%);
+  mask-image:radial-gradient(circle at 74% 30%,var(--gp-ink),transparent 72%);
 }
 .gp-root>*{position:relative;z-index:1}
-.gp-medal{
-  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
-  width:26px;height:26px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;
-  background:linear-gradient(135deg,var(--seat-hue,#64748b),color-mix(in srgb,var(--seat-hue,#64748b) 52%,#1a1a1a));
-  box-shadow:0 0 0 2px color-mix(in srgb,var(--seat-hue,#64748b) 28%,transparent);
-  text-shadow:0 1px 2px color-mix(in srgb,black 35%,transparent);
-}
-.gp-medal.sm{width:21px;height:21px;font-size:10px}
-@keyframes gp-breathe{0%,100%{box-shadow:0 0 0 2px color-mix(in srgb,var(--seat-hue,#3b82f6) 55%,transparent)}50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--seat-hue,#3b82f6) 12%,transparent)}}
-.gp-medal.live{animation:gp-breathe 1.6s ease-in-out infinite}
-@keyframes gp-topo-dash{to{stroke-dashoffset:-24}}
-.gp-topo-link-live{stroke-dasharray:7 5;animation:gp-topo-dash 1.2s linear infinite}
-.gp-hub-gold{
-  border:1px solid color-mix(in srgb,#c7a56b 55%,transparent);
-  background:
-    radial-gradient(180px 110px at 50% 0%, var(--gp-gold-soft), transparent 75%),
-    color-mix(in srgb,#c7a56b 7%,transparent);
-  box-shadow:0 0 0 4px var(--gp-gold-faint), 0 4px 18px color-mix(in srgb,#c7a56b 14%,transparent);
-}
-.gp-list-row{transition:border-color .2s,background .2s}
-.gp-list-row:hover{border-color:color-mix(in srgb,#c7a56b 60%,transparent)!important;background:var(--gp-gold-faint)}
 .gp-gold-word{
-  background:linear-gradient(120deg,var(--gp-gold-strong),color-mix(in srgb,#c7a56b 45%,#fff 10%));
+  color:var(--gp-gold-strong);
+  background:var(--gp-gold-strong);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
 }
-@media (prefers-reduced-motion:reduce){.gp-medal.live,.gp-topo-link-live{animation:none}}
+.gp-serif{font-family:var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif)}
+.gp-eyebrow{
+  display:inline-flex;align-items:center;gap:8px;color:var(--gp-gold-strong);
+  font-size:11px;font-weight:650;letter-spacing:.16em;text-transform:uppercase;
+}
+.gp-eyebrow::before{content:'';width:18px;height:1px;background:currentColor;opacity:.7}
+.gp-muted{color:var(--gp-muted)}
+.gp-chip{
+  display:inline-flex;align-items:center;gap:5px;min-height:23px;padding:2px 8px;border-radius:6px;
+  color:var(--gp-muted);border:1px solid var(--gp-line);background:var(--gp-surface);
+  font-size:11px;line-height:1.25;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.gp-chip.is-warm{color:var(--gp-gold-strong);border-color:var(--gp-selected-border);background:var(--gp-selected-fill)}
+.gp-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 15px;
+  border:1px solid var(--gp-line);border-radius:var(--gp-radius-control);color:var(--gp-ink);
+  background:var(--gp-raised);font-size:13px;font-weight:600;
+  transition:transform 180ms var(--gp-ease),border-color 180ms var(--gp-ease),background 180ms var(--gp-ease),color 180ms var(--gp-ease);
+}
+.gp-btn:hover:not(:disabled){border-color:var(--gp-line-strong);background:var(--gp-hover)}
+.gp-btn:active:not(:disabled){transform:translateY(1px) scale(.985)}
+.gp-btn:disabled{opacity:.45}
+.gp-btn.is-primary{
+  color:var(--gp-ink-inverse);border-color:var(--dsw-alias-brand-primary);
+  background:var(--dsw-alias-button-primary-fill);
+  box-shadow:0 8px 22px var(--gp-shadow),inset 0 1px 0 var(--gp-shine);
+}
+.gp-btn.is-primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover);border-color:var(--dsw-alias-button-primary-hover)}
+.gp-btn.is-quiet{min-height:34px;padding:0 11px;font-size:12px;background:transparent}
+.gp-btn.is-danger{color:var(--gp-danger)}
+.gp-record-actions [data-testid="gp-resume"],.gp-start-call>button,.gp-ops-row>button,.gp-notice-actions>button:first-child,.gp-signoff>button{
+  min-height:38px;padding:0 14px;border-radius:10px;color:var(--gp-ink-inverse)!important;border-color:var(--dsw-alias-brand-primary)!important;
+  background:var(--dsw-alias-button-primary-fill)!important;box-shadow:0 8px 20px var(--gp-shadow),inset 0 1px 0 var(--gp-shine);
+  font-size:12px;font-weight:650;
+}
+.gp-record-actions [data-testid="gp-resume"]:hover:not(:disabled),.gp-start-call>button:hover:not(:disabled),.gp-ops-row>button:hover:not(:disabled),.gp-notice-actions>button:first-child:hover:not(:disabled),.gp-signoff>button:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover)!important}
+.gp-icon-btn{
+  display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;
+  border:1px solid var(--gp-line);border-radius:var(--gp-radius-control);color:var(--gp-muted);
+  background:var(--gp-raised);
+  transition:transform 180ms var(--gp-ease),color 180ms var(--gp-ease),border-color 180ms var(--gp-ease),background 180ms var(--gp-ease);
+}
+.gp-icon-btn:hover{border-color:var(--gp-line-strong);color:var(--gp-ink);background:var(--gp-hover)}
+.gp-icon-btn:active{transform:scale(.96)}
+.gp-rail{
+  display:flex;min-width:0;min-height:0;flex-direction:column;overflow:hidden;
+  border-right:1px solid var(--gp-line);
+  background:
+    linear-gradient(180deg,var(--gp-gold-faint),transparent 22%),
+    var(--gp-surface);
+}
+.gp-rail-head{display:flex;align-items:center;gap:12px;padding:20px 18px 14px}
+.gp-brand-mark{
+  display:grid;place-items:center;width:46px;height:46px;flex:0 0 auto;padding:0;
+  border:1px solid color-mix(in srgb,var(--gp-gold) 48%,var(--gp-line));
+  border-radius:16px 5px 16px 5px;color:var(--gp-gold-strong);
+  background:linear-gradient(145deg,var(--gp-gold-soft),transparent 62%),var(--gp-raised);
+  box-shadow:inset 0 1px 0 var(--gp-shine),0 8px 22px var(--gp-shadow);
+  transition:transform 260ms var(--gp-ease),border-color 260ms var(--gp-ease);
+}
+.gp-brand-mark:hover{transform:translateY(-2px);border-color:var(--gp-gold)}
+.gp-brand-copy{min-width:0;flex:1}
+.gp-brand-copy .gp-gold-word{margin:1px 0 0;font-size:23px;font-weight:750;line-height:1.15;letter-spacing:.04em}
+.gp-brand-copy p{margin:4px 0 0;overflow:hidden;color:var(--gp-muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.gp-rail-create{padding:0 16px 12px}
+.gp-rail-create .gp-btn{width:100%}
+.gp-rail-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 18px 13px;color:var(--gp-muted);font-size:11px;font-variant-numeric:tabular-nums}
+.gp-rail-meta strong{color:var(--gp-gold-strong);font-size:12px}
+.gp-rail-toggle{width:32px;height:32px;flex:0 0 auto;border-color:transparent;background:transparent}
+.gp-fold-chevron{display:block;width:8px;height:8px;border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform 200ms var(--gp-ease)}
+.gp-collapsed-shortcut{display:none}
+.gp-collapsed-seats{display:none}
+.gp-rail-scroll{min-height:0;flex:1;padding:0 10px 12px;overflow:auto;scrollbar-width:thin}
+.gp-rail-section-head{display:flex;align-items:center;justify-content:space-between;padding:8px 7px 9px;color:var(--gp-muted);font-size:11px;font-weight:650;letter-spacing:.06em}
+.gp-rail-count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 7px;border:1px solid var(--gp-line);border-radius:6px;color:var(--gp-gold-strong);font:600 10px/1 var(--font-mono,"JetBrains Mono",monospace)}
+.gp-rail-tools{display:flex;flex-direction:column;gap:8px;padding:0 5px 11px}
+.gp-search{position:relative;display:flex;align-items:center}
+.gp-search::before{content:'';position:absolute;left:11px;width:10px;height:10px;border:1.5px solid var(--gp-muted);border-radius:50%;pointer-events:none}
+.gp-search::after{content:'';position:absolute;left:21px;top:23px;width:6px;height:1.5px;background:var(--gp-muted);transform:rotate(45deg);pointer-events:none}
+.gp-search input{
+  width:100%;height:38px;padding:0 10px 0 34px;border:1px solid var(--gp-line);border-radius:var(--gp-radius-control);
+  color:var(--gp-ink);background:var(--gp-raised);font-size:12px;outline:none;
+  transition:border-color 180ms var(--gp-ease),background 180ms var(--gp-ease);
+}
+.gp-search input::placeholder{color:var(--gp-faint)}
+.gp-search input:focus{border-color:var(--gp-selected-border);background:var(--gp-surface)}
+.gp-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.gp-filter{
+  min-width:0;min-height:31px;padding:0 5px;border:1px solid transparent;border-radius:8px;
+  color:var(--gp-muted);background:transparent;font-size:11px;white-space:nowrap;
+  transition:color 180ms var(--gp-ease),background 180ms var(--gp-ease),border-color 180ms var(--gp-ease);
+}
+.gp-filter:hover{color:var(--gp-ink);background:var(--gp-gold-faint)}
+.gp-filter.is-active{border-color:var(--gp-line);color:var(--gp-ink);background:color-mix(in srgb,var(--gp-surface) 76%,transparent);font-weight:650}
+.gp-filter span{margin-left:4px;color:var(--gp-gold-strong);font-variant-numeric:tabular-nums}
+.gp-session-list{display:flex;flex-direction:column;gap:6px}
+.gp-session-row{
+  position:relative;display:grid;grid-template-columns:7px minmax(0,1fr) auto;align-items:start;gap:9px;
+  width:100%;min-width:0;padding:11px 9px 11px 10px;border:1px solid transparent;border-radius:12px;
+  color:inherit;text-align:left;background:transparent;
+  transition:transform 220ms var(--gp-ease),border-color 220ms var(--gp-ease),background 220ms var(--gp-ease);
+}
+.gp-session-row:hover{border-color:color-mix(in srgb,var(--gp-gold) 34%,var(--gp-line));background:var(--gp-gold-faint);transform:translateX(2px)}
+.gp-session-row:active{transform:translateX(1px) scale(.992)}
+.gp-session-row.is-active{border-color:color-mix(in srgb,var(--gp-gold) 46%,var(--gp-line));background:linear-gradient(110deg,var(--gp-gold-soft),var(--gp-gold-faint) 70%)}
+.gp-session-row.is-active::before{content:'';position:absolute;left:-1px;top:12px;bottom:12px;width:2px;border-radius:2px;background:var(--gp-gold)}
+.gp-session-dot{width:7px;height:7px;margin-top:5px;border-radius:50%;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 14%,transparent)}
+.gp-session-copy{min-width:0}
+.gp-session-title{display:block;overflow:hidden;color:var(--gp-ink);font-size:13px;font-weight:650;line-height:1.45;text-overflow:ellipsis;white-space:nowrap}
+.gp-session-summary{display:block;margin-top:3px;overflow:hidden;color:var(--gp-muted);font-size:10.5px;line-height:1.45;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gp-session-side{display:flex;align-items:flex-end;flex-direction:column;gap:5px}
+.gp-session-time{color:var(--gp-faint);font-size:9.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gp-rail-empty{padding:26px 14px;color:var(--gp-muted);text-align:center;font-size:12px;line-height:1.7}
+.gp-rail-roster{padding:13px 14px 16px;border-top:1px solid var(--gp-line);background:color-mix(in srgb,var(--gp-surface) 46%,transparent)}
+.gp-rail-roster-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;color:var(--gp-muted);font-size:10.5px}
+.gp-rail-roster-head strong{color:var(--gp-ink);font-size:11px;font-weight:650}
+.gp-roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.gp-seat-roster{
+  display:flex;align-items:center;gap:7px;min-width:0;padding:7px 8px;border:1px solid var(--gp-line);border-radius:10px;
+  background:color-mix(in srgb,var(--gp-surface) 60%,transparent);
+}
+.gp-seat-roster.is-off{opacity:.58;background:transparent}
+.gp-roster-copy{min-width:0;line-height:1.25}
+.gp-roster-name{display:block;font-size:11.5px;font-weight:650;white-space:nowrap}
+.gp-roster-model{display:block;margin-top:2px;overflow:hidden;color:var(--gp-muted);font-size:9.5px;text-overflow:ellipsis;white-space:nowrap}
+.gp-medal{
+  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:28px;height:28px;border-radius:50%;
+  color:var(--gp-ink-inverse);font-size:10px;font-weight:750;letter-spacing:.02em;
+  background:var(--seat-hue,var(--gp-gold));
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--seat-hue,var(--gp-gold)) 24%,transparent),inset 0 1px 0 var(--gp-shine);
+  text-shadow:0 1px 2px var(--gp-shadow);
+}
+.gp-medal.sm{width:23px;height:23px;font-size:9px}
+.gp-medal.live{animation:gp-breathe 1.8s var(--gp-ease) infinite}
+.gp-main{min-width:0;min-height:0;overflow:auto;padding:20px clamp(18px,2.6vw,38px) 38px;container-type:inline-size;container-name:gp-main;scrollbar-width:thin}
+.gp-main-top{display:flex;align-items:center;gap:10px;min-height:40px;margin-bottom:18px;color:var(--gp-muted);font-size:11.5px}
+.gp-main-top strong{color:var(--gp-ink);font-size:12px;font-weight:650}
+.gp-main-top .gp-crumbs{display:flex;align-items:center;gap:7px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.gp-main-top .gp-crumbs i{width:3px;height:3px;border-radius:50%;background:var(--gp-gold);opacity:.7}
+.gp-main-top .gp-spacer{flex:1}
+.gp-main-top .gp-icon-btn{width:34px;height:34px}
+.gp-view{width:100%;max-width:1160px;margin:0 auto;animation:gp-enter 360ms var(--gp-ease) both}
+.gp-welcome-hero{
+  display:grid;grid-template-columns:minmax(0,1.04fr) minmax(330px,.86fr);align-items:end;gap:clamp(28px,4vw,58px);
+  padding:22px 0 32px;border-bottom:1px solid var(--gp-line);
+}
+.gp-welcome-copy h1{margin:15px 0 0;max-width:660px;font-size:clamp(38px,4.8vw,58px);font-weight:650;line-height:1.08;letter-spacing:-.045em;text-wrap:balance}
+.gp-welcome-copy h1 span{display:block}
+.gp-welcome-copy h1 span:last-child{color:var(--gp-gold-strong);font-weight:520}
+.gp-welcome-copy>p{max-width:52ch;margin:18px 0 0;color:var(--gp-muted);font-size:14px;line-height:1.85;text-wrap:pretty}
+.gp-welcome-actions{display:flex;align-items:center;gap:14px;margin-top:24px;flex-wrap:wrap}
+.gp-welcome-actions .gp-btn{min-height:46px;padding:0 20px;font-size:14px}
+.gp-readiness{display:inline-flex;align-items:center;gap:8px;color:var(--gp-muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+.gp-readiness i{width:7px;height:7px;border-radius:50%;background:var(--gp-ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--gp-ok) 14%,transparent)}
+.gp-bevel{padding:6px;border:1px solid var(--gp-line);border-radius:24px;background:color-mix(in srgb,var(--gp-surface) 44%,transparent)}
+.gp-core{border:1px solid var(--gp-line);border-radius:18px;background:linear-gradient(145deg,color-mix(in srgb,var(--gp-surface) 94%,var(--gp-gold) 6%),var(--gp-panel));box-shadow:inset 0 1px 0 var(--gp-shine)}
+.gp-council-preview{position:relative;overflow:hidden}
+.gp-council-preview .gp-core{padding:17px}
+.gp-council-preview::after{content:'議';position:absolute;right:-8px;bottom:-34px;color:color-mix(in srgb,var(--gp-gold) 7%,transparent);font:700 128px/1 var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif);pointer-events:none}
+.gp-preview-head{position:relative;z-index:1;display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.gp-preview-head .gp-brand-mark{width:36px;height:36px;border-radius:12px 4px 12px 4px}
+.gp-preview-head strong{display:block;font-size:13px;font-weight:680}
+.gp-preview-head small{display:block;margin-top:2px;color:var(--gp-muted);font-size:10.5px}
+.gp-preview-head .gp-chip{margin-left:auto}
+.gp-preview-grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gp-preview-seat{display:flex;align-items:center;gap:9px;min-width:0;padding:11px;border:1px solid var(--gp-line);border-radius:12px;background:color-mix(in srgb,var(--gp-surface) 74%,transparent)}
+.gp-preview-seat.is-ready{border-color:color-mix(in srgb,var(--seat-hue,var(--gp-gold)) 34%,var(--gp-line))}
+.gp-preview-seat-copy{min-width:0;flex:1}
+.gp-preview-seat-copy strong{display:block;font-size:12.5px;font-weight:660}
+.gp-preview-seat-copy small{display:block;margin-top:2px;overflow:hidden;color:var(--gp-muted);font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.gp-seat-state{display:inline-flex;align-items:center;gap:5px;color:var(--gp-muted);font-size:10px;white-space:nowrap}
+.gp-seat-state i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.gp-preview-seat.is-ready .gp-seat-state{color:var(--gp-ok)}
+.gp-preview-foot{position:relative;z-index:1;display:flex;align-items:center;gap:8px;margin-top:13px;color:var(--gp-muted);font-size:10.5px}
+.gp-preview-foot i{width:20px;height:1px;background:var(--gp-gold);opacity:.55}
+.gp-stage{gap:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:28px;border-top:1px solid var(--gp-line);border-bottom:1px solid var(--gp-line)}
+.gp-stage-step{position:relative;padding:20px 22px 22px 0}
+.gp-stage-step+.gp-stage-step{padding-left:24px;border-left:1px solid var(--gp-line)}
+.gp-stage-step span{display:block;color:var(--gp-gold-strong);font:600 10px/1 var(--font-mono,"JetBrains Mono",monospace);letter-spacing:.1em}
+.gp-stage-step strong{display:block;margin-top:8px;font-family:var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif);font-size:18px;font-weight:620}
+.gp-stage-step p{max-width:30ch;margin:6px 0 0;color:var(--gp-muted);font-size:11.5px;line-height:1.7}
+.gp-stage-note{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 2px 0;color:var(--gp-muted);font-size:10.5px}
+.gp-stage-note b{color:var(--gp-gold-strong);font-weight:600}
+.gp-page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin:0 0 15px}
+.gp-page-head h1{margin:10px 0 0;font-size:clamp(30px,3.2vw,42px);font-weight:640;line-height:1.12;letter-spacing:-.035em}
+.gp-page-head p{max-width:58ch;margin:8px 0 0;color:var(--gp-muted);font-size:12.5px;line-height:1.75}
+.gp-composer-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(340px,.9fr);gap:20px;align-items:stretch;margin-top:16px}
+.gp-paper{border:1px solid var(--gp-line);border-radius:var(--gp-radius-panel);background:var(--gp-panel);box-shadow:0 18px 60px var(--gp-shadow)}
+.gp-workspace-bar{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(260px,380px);align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--gp-line);border-radius:16px;background:var(--gp-panel);box-shadow:0 10px 30px var(--gp-shadow)}
+.gp-workspace-mark{display:grid;place-items:center;width:38px;height:38px;border:1px solid var(--gp-line-strong);border-radius:12px 4px 12px 4px;color:var(--gp-gold-strong);background:var(--gp-raised)}
+.gp-workspace-copy{min-width:0}
+.gp-workspace-copy strong{display:block;margin-top:3px;font-size:12.5px;font-weight:680}
+.gp-workspace-copy small{display:block;margin-top:2px;overflow:hidden;color:var(--gp-muted);font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.gp-workspace-field{min-width:0}
+.gp-workspace-field .gp-select{width:100%;min-height:40px}
+.gp-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.gp-compose-paper{padding:clamp(18px,2.2vw,28px);display:flex;flex-direction:column;gap:18px;min-width:0}
+.gp-brief-section,.gp-brief-guards{display:flex;flex-direction:column;gap:13px;padding-top:16px;border-top:1px solid var(--gp-line)}
+.gp-brief-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.gp-brief-section-head h3{margin:6px 0 0;font-size:19px;font-weight:640;line-height:1.15}
+.gp-brief-fields{display:flex;flex-direction:column;gap:14px}
+.gp-brief-guards .gp-switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.gp-compose-footnote{display:flex;align-items:flex-start;gap:8px;padding:2px 2px 0;color:var(--gp-muted);font-size:10.5px;line-height:1.65}
+.gp-compose-footnote svg{width:16px;height:16px;flex:0 0 auto;margin-top:1px;color:var(--gp-gold-strong)}
+.gp-field{display:flex;flex-direction:column;gap:7px;min-width:0}
+.gp-field>label,.gp-field-label{display:flex;align-items:center;justify-content:space-between;color:var(--gp-muted);font-size:11px;font-weight:650;letter-spacing:.02em}
+.gp-field>label small,.gp-field-label small{color:var(--gp-faint);font-size:10px;font-weight:500}
+.gp-field input,.gp-field textarea{
+  width:100%;border:1px solid var(--gp-line);border-radius:var(--gp-radius-control);color:var(--gp-ink);
+  background:color-mix(in srgb,var(--gp-panel) 72%,transparent);outline:none;
+  transition:border-color 180ms var(--gp-ease),background 180ms var(--gp-ease),box-shadow 180ms var(--gp-ease);
+}
+.gp-field input{padding:0 13px;min-height:42px;font-size:13px}
+.gp-field textarea{padding:11px 13px;font-size:13px;line-height:1.65;resize:vertical}
+.gp-field input::placeholder,.gp-field textarea::placeholder{color:var(--gp-faint)}
+.gp-field input:focus,.gp-field textarea:focus{border-color:color-mix(in srgb,var(--gp-gold) 62%,var(--gp-line));background:var(--gp-panel);box-shadow:0 0 0 3px var(--gp-gold-faint)}
+.gp-topic-field .gp-field>label{color:var(--gp-gold-strong)}
+.gp-topic-field textarea{min-height:108px!important;padding:14px 16px!important;font-family:var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif);font-size:20px!important;line-height:1.55!important;font-weight:600}
+.gp-field-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.gp-config-paper{padding:18px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.gp-config-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--gp-line)}
+.gp-config-head h2{margin:8px 0 0;font-size:22px;font-weight:640;line-height:1.15}
+.gp-config-badges{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap}
+.gp-config-badges span{padding:3px 7px;border:1px solid var(--gp-line);border-radius:6px;color:var(--gp-muted);font-size:9.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gp-config-section{display:flex;flex-direction:column;gap:10px}
+.gp-config-title{display:flex;align-items:center;justify-content:space-between;color:var(--gp-muted);font-size:10.5px;font-weight:650;letter-spacing:.08em}
+.gp-config-title span{color:var(--gp-gold-strong);font:600 10px/1 var(--font-mono,"JetBrains Mono",monospace)}
+.gp-seat-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.gp-seat-check{min-width:0;padding:9px 9px;border:1px solid var(--gp-line);border-radius:10px;background:color-mix(in srgb,var(--gp-surface) 60%,transparent)}
+.gp-seat-check.is-off{opacity:.58}
+.gp-select,.gp-number{
+  width:100%;min-height:38px;border:1px solid var(--gp-line);border-radius:9px;color:var(--gp-ink);
+  background:color-mix(in srgb,var(--gp-panel) 76%,transparent);padding:0 10px;outline:none;
+}
+.gp-select:focus,.gp-number:focus{border-color:color-mix(in srgb,var(--gp-gold) 58%,var(--gp-line))}
+.gp-field-help{color:var(--gp-faint);font-size:9.8px;line-height:1.55;overflow-wrap:anywhere}
+.gp-config-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.gp-config-control{display:flex;flex-direction:column;gap:5px}
+.gp-config-control span{color:var(--gp-muted);font-size:10.5px}
+.gp-chair-control{margin-top:9px;padding-top:10px;border-top:1px solid var(--gp-line)}
+.gp-order-list{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.gp-order-item{display:flex;align-items:center;gap:7px;min-width:0;padding:6px 8px;border:1px solid var(--gp-line);border-radius:10px;background:var(--gp-raised)}
+.gp-order-item+.gp-order-item{box-shadow:inset 0 1px 0 var(--gp-shine)}
+.gp-order-no{width:22px;flex:0 0 auto;color:var(--gp-faint);font:600 9.5px/1 var(--font-mono,"JetBrains Mono",monospace)}
+.gp-order-copy{display:flex;align-items:baseline;gap:6px;min-width:0;flex:1}
+.gp-order-copy strong{display:block;font-size:11.5px;font-weight:650}
+.gp-order-copy small{display:block;margin-top:0;color:var(--gp-muted);font-size:9.5px;white-space:nowrap}
+.gp-order-actions{display:flex;gap:4px;flex:0 0 auto}
+.gp-order-move{display:grid;place-items:center;width:27px;height:27px;padding:0;border:1px solid var(--gp-line);border-radius:7px;color:var(--gp-muted);background:var(--gp-surface);font-size:11px;font-weight:700;transition:transform 160ms var(--gp-ease),background 160ms var(--gp-ease),color 160ms var(--gp-ease)}
+.gp-order-move:hover:not(:disabled){color:var(--gp-ink);background:var(--gp-hover)}
+.gp-order-move:active:not(:disabled){transform:scale(.94)}
+.gp-order-move:disabled{opacity:.32}
+.gp-order-empty{padding:12px;border:1px dashed var(--gp-line-strong);border-radius:10px;color:var(--gp-muted);font-size:10.5px;text-align:center}
+.gp-switches{display:flex;flex-direction:column;gap:8px}
+.gp-switch-row{padding:9px 10px;border:1px solid var(--gp-line);border-radius:10px;background:color-mix(in srgb,var(--gp-surface) 48%,transparent)}
+.gp-truth-note{margin:0;padding:10px 12px;border-left:2px solid color-mix(in srgb,var(--gp-gold) 62%,transparent);color:var(--gp-muted);font-size:10.5px;line-height:1.7;background:var(--gp-gold-faint)}
+.gp-compose-footer{position:relative;display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px;padding:12px 14px;border:1px solid var(--gp-line);border-radius:16px;background:var(--gp-panel);box-shadow:0 12px 36px var(--gp-shadow)}
+.gp-compose-footer>.gp-notice{flex:1 1 240px}
+.gp-compose-summary{min-width:0;flex:1}
+.gp-compose-summary-title{display:block;color:var(--gp-muted);font-size:10.5px}
+.gp-compose-summary-title b{color:var(--gp-gold-strong);font-size:13px;font-variant-numeric:tabular-nums}
+.gp-compose-summary-chips{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:6px}
+.gp-compose-summary-chips span{padding:2px 7px;border:1px solid var(--gp-line);border-radius:6px;color:var(--gp-muted);font-size:9.5px;white-space:nowrap}
+.gp-compose-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.gp-compose-actions .gp-btn{min-height:42px}
+.gp-compose-go{min-width:158px!important}
+.gp-compose-cancel{min-width:76px}
+.gp-record{display:flex;flex-direction:column;gap:13px;min-width:0}
+.gp-record-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding-bottom:3px}
+.gp-record-title{min-width:0;flex:1}
+.gp-record-kicker{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--gp-muted);font-size:11px}
+.gp-record-title h2{max-width:760px;margin:9px 0 0;font-family:var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif);font-size:clamp(28px,3.2vw,42px);font-weight:630;line-height:1.2;letter-spacing:-.025em;text-wrap:balance}
+.gp-record-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;color:var(--gp-muted);font-size:10.5px}
+.gp-record-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap;max-width:460px}
+.gp-record-actions>button,.gp-record-actions .gp-btn{min-height:36px;padding:0 11px;border-radius:9px;font-size:11.5px}
+.gp-record-actions .gp-action-danger{color:var(--gp-danger)}
+.gp-brief-card{position:relative;overflow:hidden;padding:18px 20px 16px;border:1px solid color-mix(in srgb,var(--gp-gold) 28%,var(--gp-line));border-radius:18px;background:linear-gradient(112deg,color-mix(in srgb,var(--gp-surface) 86%,var(--gp-gold) 6%),var(--gp-panel));box-shadow:inset 0 1px 0 var(--gp-shine)}
+.gp-brief-card::after{content:'';position:absolute;right:-60px;top:-90px;width:260px;height:260px;border:1px solid color-mix(in srgb,var(--gp-gold) 18%,transparent);border-radius:50%;box-shadow:0 0 0 28px color-mix(in srgb,var(--gp-gold) 3%,transparent),0 0 0 56px color-mix(in srgb,var(--gp-gold) 2%,transparent);pointer-events:none}
+.gp-brief-grid{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(240px,.65fr);gap:22px;align-items:start}
+.gp-brief-copy h3{margin:0 0 8px;font-size:11px;color:var(--gp-gold-strong);font-weight:650;letter-spacing:.08em}
+.gp-brief-copy p{margin:0;color:var(--gp-muted);font-size:12px;line-height:1.75;white-space:pre-wrap}
+.gp-brief-copy p+p{margin-top:7px}
+.gp-brief-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.gp-fact{padding:9px 10px;border:1px solid var(--gp-line);border-radius:10px;background:color-mix(in srgb,var(--gp-surface) 62%,transparent)}
+.gp-fact span{display:block;color:var(--gp-muted);font-size:9.5px}
+.gp-fact strong{display:block;margin-top:3px;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
+.gp-phase{position:relative;z-index:1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:13px;border-top:1px solid var(--gp-line);font-size:11px}
+.gp-phase-track{flex:1;min-width:120px;height:4px;border-radius:4px;background:color-mix(in srgb,var(--gp-ink) 9%,transparent);overflow:hidden}
+.gp-phase-track i{display:block;height:100%;border-radius:inherit;background:var(--gp-gold-strong);transition:transform 420ms var(--gp-ease);transform-origin:left}
+.gp-notice{padding:13px 15px;border:1px solid var(--gp-line);border-left:3px solid var(--gp-gold);border-radius:12px;background:color-mix(in srgb,var(--gp-surface) 68%,transparent);font-size:12px;line-height:1.65}
+.gp-notice--warn{border-left-color:var(--gp-warn);background:color-mix(in srgb,var(--gp-warn) 7%,var(--gp-surface))}
+.gp-notice--danger{border-left-color:var(--gp-danger);background:color-mix(in srgb,var(--gp-danger) 6%,var(--gp-surface))}
+.gp-notice--good{border-left-color:var(--gp-ok);background:color-mix(in srgb,var(--gp-ok) 6%,var(--gp-surface))}
+.gp-notice-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px;font-weight:680}
+.gp-notice-body{color:var(--gp-muted)}
+.gp-notice-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.gp-viewbar{position:sticky;top:-20px;z-index:8;display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 0 8px;background:linear-gradient(to bottom,var(--gp-layout) 72%,transparent)}
+.gp-viewbar [role="tablist"]{display:flex;align-items:center;gap:3px;max-width:100%;padding:4px;border:1px solid var(--gp-line);border-radius:13px;background:color-mix(in srgb,var(--gp-surface) 82%,transparent);overflow:auto;scrollbar-width:none}
+.gp-viewbar [role="tablist"]::-webkit-scrollbar{display:none}
+.gp-viewbar [role="tab"],.gp-viewbar [role="tablist"] button{
+  min-height:34px;padding:0 13px;border:0;border-radius:9px;color:var(--gp-muted);background:transparent;font-size:11.5px;font-weight:600;white-space:nowrap;
+  transition:color 180ms var(--gp-ease),background 180ms var(--gp-ease),transform 180ms var(--gp-ease);
+}
+.gp-viewbar [role="tab"]:hover,.gp-viewbar [role="tablist"] button:hover{color:var(--gp-ink);background:var(--gp-gold-faint)}
+.gp-viewbar [aria-selected="true"]{color:var(--gp-ink)!important;background:var(--gp-selected-fill)!important;box-shadow:inset 0 0 0 1px var(--gp-selected-border),inset 0 1px 0 var(--gp-shine)}
+.gp-tab-body{animation:gp-enter 280ms var(--gp-ease) both}
+.gp-panel{padding:16px;border:1px solid var(--gp-line);border-radius:16px;background:color-mix(in srgb,var(--gp-surface) 72%,transparent)}
+.gp-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px}
+.gp-panel-head h3{margin:0;font-size:13px;font-weight:680}
+.gp-panel-head p{margin:3px 0 0;color:var(--gp-muted);font-size:10.5px}
+.gp-ops{display:flex;flex-direction:column;gap:9px;padding:14px;border:1px solid color-mix(in srgb,var(--gp-gold) 28%,var(--gp-line));border-radius:15px;background:linear-gradient(120deg,var(--gp-gold-faint),color-mix(in srgb,var(--gp-surface) 68%,transparent))}
+.gp-ops-row{display:flex;align-items:center;gap:8px;min-width:0}
+.gp-ops-row>label{width:58px;flex:0 0 auto;color:var(--gp-muted);font-size:10.5px}
+.gp-ops-field{min-width:0;flex:1}
+.gp-ops-field input{width:100%!important;min-height:39px}
+.gp-ops-row .gp-select{width:105px;flex:0 0 auto}
+.gp-ops-row .gp-btn{min-width:68px;min-height:39px}
+.gp-timeline{display:flex;flex-direction:column;gap:9px;min-width:0}
+.gp-round-section{overflow:hidden;border:1px solid var(--gp-line);border-radius:14px;background:var(--gp-surface)}
+.gp-round-summary{display:flex;align-items:center;gap:10px;padding:10px 12px;list-style:none;cursor:pointer;user-select:none;background:var(--gp-panel);transition:background 180ms var(--gp-ease)}
+.gp-round-summary::-webkit-details-marker,.gp-track-head::-webkit-details-marker{display:none}
+.gp-round-summary:hover{background:var(--gp-hover)}
+.gp-round-index{display:grid;place-items:center;width:29px;height:29px;flex:0 0 auto;border:1px solid var(--gp-line-strong);border-radius:8px;color:var(--gp-gold-strong);background:var(--gp-raised);font:650 10px/1 var(--font-mono,"JetBrains Mono",monospace)}
+.gp-round-copy{min-width:0;flex:1}
+.gp-round-copy strong{display:block;font-size:12px;font-weight:680}
+.gp-round-copy small{display:block;margin-top:2px;color:var(--gp-muted);font-size:10px}
+.gp-round-toggle{display:inline-flex;align-items:center;gap:6px;color:var(--gp-muted);font-size:10px;white-space:nowrap}
+.gp-round-toggle i{width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform 180ms var(--gp-ease)}
+.gp-round-section[open] .gp-round-toggle i{transform:rotate(225deg)}
+.gp-round-body{display:flex;flex-direction:column;gap:8px;padding:10px;border-top:1px solid var(--gp-line)}
+.gp-contribution{
+  position:relative;min-width:0;padding:13px 15px 14px 17px;border:1px solid var(--gp-line);border-radius:14px;
+  background:color-mix(in srgb,var(--gp-surface) 72%,transparent);
+  box-shadow:inset 3px 0 0 var(--seat-hue,var(--gp-gold));
+  transition:border-color 180ms var(--gp-ease),background 180ms var(--gp-ease),transform 180ms var(--gp-ease);
+}
+.gp-contribution:hover{border-color:color-mix(in srgb,var(--seat-hue,var(--gp-gold)) 34%,var(--gp-line));background:color-mix(in srgb,var(--gp-surface) 86%,transparent)}
+.gp-contribution-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px}
+.gp-contribution-seat{color:var(--seat-hue,var(--gp-ink));font-size:12.5px;font-weight:680}
+.gp-contribution-meta time,.gp-contribution-meta .gp-cost{color:var(--gp-muted);font-size:10px;font-variant-numeric:tabular-nums}
+.gp-contribution-meta .gp-cost{margin-left:auto}
+.gp-contribution-body{color:var(--gp-ink);font-size:13px;line-height:1.72;overflow-wrap:anywhere}
+.gp-contribution-body pre{margin:0;white-space:pre-wrap;font:inherit}
+.gp-contribution-preview{display:-webkit-box;margin:0;overflow:hidden;color:var(--gp-muted);font-size:12.5px;line-height:1.72;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.gp-fold-btn{display:inline-flex;align-items:center;min-height:25px;margin-top:8px;padding:0 9px;border:1px solid var(--gp-line);border-radius:7px;color:var(--gp-muted);background:var(--gp-raised);font-size:10px;font-weight:600;transition:color 180ms var(--gp-ease),border-color 180ms var(--gp-ease),background 180ms var(--gp-ease)}
+.gp-fold-btn:hover{color:var(--gp-ink);border-color:var(--gp-line-strong);background:var(--gp-hover)}
+.gp-live-buffer{padding:10px 11px;border-left:2px solid var(--gp-info);border-radius:0 8px 8px 0;background:color-mix(in srgb,var(--gp-info) 6%,transparent);color:var(--gp-muted);font-size:12px;line-height:1.65;white-space:pre-wrap}
+.gp-live-label{display:inline-flex;align-items:center;gap:6px;margin-bottom:5px;color:var(--gp-info);font-size:10.5px;font-weight:650}
+.gp-protocol{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.gp-protocol span{display:inline-flex;align-items:center;min-height:22px;padding:2px 7px;border:1px solid color-mix(in srgb,var(--chip-hue,var(--gp-muted)) 35%,transparent);border-radius:6px;color:var(--chip-hue,var(--gp-muted));background:color-mix(in srgb,var(--chip-hue,var(--gp-muted)) 7%,transparent);font-size:10px}
+.gp-chair-extra{display:flex;flex-direction:column;gap:5px;margin-top:9px;padding-top:8px;border-top:1px dashed var(--gp-line);font-size:11px;line-height:1.6}
+.gp-chair-extra b{font-weight:650}
+.gp-user-note{padding:11px 13px;border:1px solid color-mix(in srgb,var(--dsw-alias-link) 25%,var(--gp-line));border-left:3px solid var(--dsw-alias-link);border-radius:12px;background:color-mix(in srgb,var(--dsw-alias-link) 4%,var(--gp-surface))}
+.gp-user-note header{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:5px;color:var(--gp-muted);font-size:10.5px}
+.gp-user-note header b{color:var(--dsw-alias-link);font-weight:680}
+.gp-user-note p{margin:0;font-size:12.5px;line-height:1.65;white-space:pre-wrap}
+.gp-empty{padding:46px 20px;border:1px dashed var(--gp-line-strong);border-radius:16px;text-align:center;background:color-mix(in srgb,var(--gp-surface) 36%,transparent)}
+.gp-empty-mark{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;margin-bottom:12px;border:1px solid color-mix(in srgb,var(--gp-gold) 36%,var(--gp-line));border-radius:15px 5px 15px 5px;color:var(--gp-gold-strong);background:var(--gp-gold-faint)}
+.gp-empty h3{margin:0;font-family:var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif);font-size:19px;font-weight:620}
+.gp-empty p{max-width:46ch;margin:7px auto 14px;color:var(--gp-muted);font-size:12px;line-height:1.7}
+.gp-start-call{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 18px;border:1px solid color-mix(in srgb,var(--gp-gold) 36%,var(--gp-line));border-radius:15px;background:linear-gradient(115deg,var(--gp-gold-soft),var(--gp-gold-faint) 65%)}
+.gp-start-call h3{margin:0;font-size:13px;font-weight:680}
+.gp-start-call p{margin:4px 0 0;color:var(--gp-muted);font-size:11px;line-height:1.65}
+.gp-topology{
+  position:relative;height:570px;min-height:570px;overflow:hidden;border:1px solid var(--gp-line);border-radius:20px;
+  background:
+    radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--gp-gold) 13%,transparent),transparent 34%),
+    repeating-radial-gradient(circle at 50% 50%,transparent 0 56px,color-mix(in srgb,var(--gp-gold) 7%,transparent) 57px 58px),
+    color-mix(in srgb,var(--gp-surface) 66%,transparent);
+}
+.gp-topology::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 49.9%,var(--gp-line) 50%,transparent 50.1%),linear-gradient(0deg,transparent 49.9%,var(--gp-line) 50%,transparent 50.1%);opacity:.45;pointer-events:none}
+.gp-topology-links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.gp-topology-node{
+  position:absolute;display:flex;flex-direction:column;gap:6px;width:184px;min-width:0;padding:12px;
+  border:1px solid color-mix(in srgb,var(--seat-hue,var(--gp-muted)) 34%,var(--gp-line));border-radius:14px;color:var(--gp-ink);text-align:left;
+  background:color-mix(in srgb,var(--gp-surface) 94%,var(--seat-hue,var(--gp-muted)) 6%);
+  box-shadow:0 10px 28px var(--gp-shadow),inset 0 1px 0 var(--gp-shine);
+  transform:translate(-50%,-50%);
+  transition:transform 240ms var(--gp-ease),border-color 240ms var(--gp-ease),box-shadow 240ms var(--gp-ease),background 240ms var(--gp-ease);
+}
+.gp-topology-node:hover{z-index:2;border-color:var(--seat-hue,var(--gp-gold));background:color-mix(in srgb,var(--gp-surface) 92%,var(--seat-hue,var(--gp-gold)) 8%);transform:translate(-50%,-52%);box-shadow:0 14px 34px color-mix(in srgb,var(--seat-hue,var(--gp-gold)) 16%,transparent)}
+.gp-topology-node:active{transform:translate(-50%,-50%) scale(.985)}
+.gp-topology-node.is-live{border-color:color-mix(in srgb,var(--seat-hue,var(--gp-info)) 72%,var(--gp-line));box-shadow:0 0 0 3px color-mix(in srgb,var(--seat-hue,var(--gp-info)) 13%,transparent),0 12px 30px color-mix(in srgb,var(--seat-hue,var(--gp-info)) 15%,transparent)}
+.gp-topology-node.is-chairman{left:50%;top:13%;width:168px;border-color:color-mix(in srgb,var(--gp-gold) 48%,var(--gp-line));background:linear-gradient(140deg,var(--gp-gold-soft),color-mix(in srgb,var(--gp-surface) 85%,var(--gp-gold) 5%))}
+.gp-topology-node[data-pos="0"]{left:81%;top:24%}
+.gp-topology-node[data-pos="1"]{left:81%;top:77%}
+.gp-topology-node[data-pos="2"]{left:19%;top:77%}
+.gp-topology-node[data-pos="3"]{left:19%;top:24%}
+.gp-topology-node-head{display:flex;align-items:center;gap:7px;min-width:0}
+.gp-topology-node-name{min-width:0;font-size:12px;font-weight:680;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gp-topology-node-order{margin-left:auto;color:var(--gp-faint);font:600 9px/1 var(--font-mono,"JetBrains Mono",monospace)}
+.gp-topology-node-state{display:inline-flex;align-items:center;gap:4px;color:var(--gp-muted);font-size:9.5px}
+.gp-topology-node-state i{width:5px;height:5px;border-radius:50%;background:var(--seat-hue,var(--gp-muted))}
+.gp-topology-node.is-live .gp-topology-node-state{color:var(--seat-hue,var(--gp-info));font-weight:650}
+.gp-topology-preview{min-height:18px;overflow:hidden;color:var(--gp-muted);font-size:10px;line-height:1.55;text-overflow:ellipsis;white-space:nowrap}
+.gp-topology-context{display:flex;align-items:center;gap:7px;color:var(--gp-faint);font-size:9.5px;font-variant-numeric:tabular-nums}
+.gp-topology-load{height:3px;flex:1;border-radius:3px;background:color-mix(in srgb,var(--gp-ink) 8%,transparent);overflow:hidden}
+.gp-topology-load i{display:block;height:100%;border-radius:inherit;background:var(--seat-hue,var(--gp-gold))}
+.gp-topo-hub{
+  position:absolute;left:50%;top:50%;width:258px;padding:17px 18px 15px;border:1px solid color-mix(in srgb,var(--gp-gold) 58%,var(--gp-line));border-radius:18px;
+  color:var(--gp-ink);background:radial-gradient(180px 100px at 50% 0%,var(--gp-gold-soft),transparent 76%),color-mix(in srgb,var(--gp-surface) 90%,var(--gp-gold) 8%);
+  box-shadow:0 0 0 5px var(--gp-gold-faint),0 18px 46px color-mix(in srgb,var(--gp-gold) 16%,transparent),inset 0 1px 0 var(--gp-shine);
+  transform:translate(-50%,-50%);text-align:center;
+}
+.gp-topo-hub-title{display:flex;align-items:center;justify-content:center;gap:7px;color:var(--gp-gold-strong);font-family:var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif);font-size:16px;font-weight:680}
+.gp-topo-hub-live{margin-top:5px;color:var(--gp-muted);font-size:10px}
+.gp-topo-hub-live.is-live{color:var(--gp-info);font-weight:650}
+.gp-topo-hub-latest{margin:9px 0 0;padding:8px 9px;border:1px solid var(--gp-line);border-radius:9px;color:var(--gp-muted);font-size:10px;line-height:1.55;background:color-mix(in srgb,var(--gp-surface) 54%,transparent);text-align:left}
+.gp-topo-hub-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:9px}
+.gp-topo-hub-counts span{padding:6px 4px;border:1px solid var(--gp-line);border-radius:8px;color:var(--gp-muted);font-size:9px}
+.gp-topo-hub-counts b{display:block;margin-bottom:2px;color:var(--gp-ink);font-size:12px;font-variant-numeric:tabular-nums}
+.gp-topo-hub-foot{margin-top:9px;color:var(--gp-faint);font-size:9.5px}
+.gp-topo-link-live{stroke-dasharray:6 5;animation:gp-topo-dash 1.6s var(--gp-ease) infinite}
+.gp-seat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.gp-seat-card{display:flex;flex-direction:column;min-width:0;padding:14px;border:1px solid var(--gp-line);border-radius:15px;background:color-mix(in srgb,var(--gp-surface) 70%,transparent);box-shadow:inset 3px 0 0 var(--seat-hue,var(--gp-gold));cursor:pointer;transition:transform 180ms var(--gp-ease),border-color 180ms var(--gp-ease),background 180ms var(--gp-ease),box-shadow 180ms var(--gp-ease)}
+.gp-seat-card:hover{border-color:color-mix(in srgb,var(--seat-hue,var(--gp-gold)) 44%,var(--gp-line));background:color-mix(in srgb,var(--gp-surface) 88%,var(--seat-hue,var(--gp-gold)) 5%);transform:translateY(-2px);box-shadow:inset 3px 0 0 var(--seat-hue,var(--gp-gold)),0 10px 24px var(--gp-shadow)}
+.gp-seat-card:active{transform:translateY(0) scale(.993)}
+.gp-seat-card:focus-visible{outline:2px solid var(--gp-selected-border);outline-offset:3px}
+.gp-seat-card-head{display:flex;align-items:center;gap:9px;width:100%;min-width:0;color:inherit;text-align:left}
+.gp-seat-card-copy{min-width:0;flex:1}
+.gp-seat-card-copy strong{display:block;color:var(--seat-hue,var(--gp-ink));font-size:13px}
+.gp-seat-card-copy small{display:block;margin-top:2px;color:var(--gp-muted);font-size:10px}
+.gp-seat-card-arrow{color:var(--gp-faint);font-size:16px;transition:transform 180ms var(--gp-ease)}
+.gp-seat-card:hover .gp-seat-card-arrow{color:var(--gp-gold-strong);transform:translate(2px,-2px)}
+.gp-seat-card-metrics{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}
+.gp-seat-card-preview{display:-webkit-box;margin-top:9px;overflow:hidden;color:var(--gp-muted);font-size:11.5px;line-height:1.65;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.gp-seat-card-cta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:11px;border-top:1px solid var(--gp-line);color:var(--gp-faint);font-size:9.5px}
+.gp-seat-card-cta b{color:var(--gp-muted);font-size:10px;font-weight:600;white-space:nowrap}
+.gp-seat-card:hover .gp-seat-card-cta b{color:var(--gp-ink)}
+.gp-ledger-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.gp-ledger-stat{padding:10px 11px;border:1px solid var(--gp-line);border-radius:10px;background:color-mix(in srgb,var(--gp-surface) 54%,transparent)}
+.gp-ledger-stat b{display:block;font-size:18px;line-height:1;font-variant-numeric:tabular-nums}
+.gp-ledger-stat span{display:block;margin-top:4px;color:var(--gp-muted);font-size:10px}
+.gp-issue{padding:12px 0;border-top:1px solid var(--gp-line)}
+.gp-issue:first-of-type{border-top:0;padding-top:0}
+.gp-issue-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.gp-issue-id{font:650 10px/1 var(--font-mono,"JetBrains Mono",monospace)}
+.gp-issue-summary{margin-top:6px;font-size:13px;line-height:1.65}
+.gp-issue-meta{margin-top:4px;color:var(--gp-muted);font-size:10.5px}
+.gp-issue details{margin-top:7px}
+.gp-issue details summary{cursor:pointer;color:var(--gp-muted);font-size:10.5px}
+.gp-audit{display:grid;grid-template-columns:88px minmax(0,1fr);gap:5px 12px;margin-top:9px;padding:10px 12px;border:1px solid var(--gp-line);border-radius:10px;background:color-mix(in srgb,var(--gp-surface) 48%,transparent);font-size:11px;line-height:1.6}
+.gp-audit dt{color:var(--gp-faint)}
+.gp-audit dd{margin:0;color:var(--gp-ink);overflow-wrap:anywhere}
+.gp-audit dd.is-missing{color:var(--gp-warn-label)}
+.gp-receipt{padding:10px 0;border-top:1px solid var(--gp-line);font-size:11.5px;line-height:1.65}
+.gp-receipt:first-of-type{border-top:0;padding-top:0}
+.gp-receipt-status{font-size:10px;font-weight:650}
+.gp-verdict{position:relative;overflow:hidden;padding:20px;border:1px solid color-mix(in srgb,var(--gp-gold) 46%,var(--gp-line));border-radius:18px;background:linear-gradient(145deg,var(--gp-gold-faint),var(--gp-panel) 42%);box-shadow:inset 0 1px 0 var(--gp-shine)}
+.gp-verdict::before{content:'断';position:absolute;right:18px;top:14px;display:grid;place-items:center;width:42px;height:42px;border:1px solid color-mix(in srgb,var(--gp-gold) 36%,var(--gp-line));border-radius:14px 5px 14px 5px;color:var(--gp-gold-strong);font-family:var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif);font-size:18px;background:var(--gp-gold-faint)}
+.gp-verdict-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;max-width:calc(100% - 56px);margin-bottom:13px}
+.gp-verdict-title{color:var(--gp-gold-strong);font-family:var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif);font-size:16px;font-weight:680}
+.gp-verdict-summary{max-width:78ch;margin:0;font-size:15px;font-weight:520;line-height:1.85;white-space:pre-wrap;text-wrap:pretty}
+.gp-recommendation{max-width:80ch;margin-top:12px;padding:12px 14px;border-left:2px solid var(--gp-gold);border-radius:0 10px 10px 0;background:var(--gp-gold-faint);font-size:13px;line-height:1.75;white-space:pre-wrap}
+.gp-verdict-section{margin-top:16px;padding-top:13px;border-top:1px solid var(--gp-line)}
+.gp-verdict-section h4{margin:0 0 8px;color:var(--gp-muted);font-size:10.5px;font-weight:680;letter-spacing:.06em}
+.gp-verdict-row{padding:8px 0;border-top:1px solid var(--gp-line);font-size:12px;line-height:1.65}
+.gp-verdict-row:first-of-type{border-top:0;padding-top:0}
+.gp-action-card{padding:10px 11px;border:1px solid var(--gp-line);border-radius:10px;background:color-mix(in srgb,var(--gp-surface) 54%,transparent)}
+.gp-action-card+.gp-action-card{margin-top:7px}
+.gp-action-card b{font-size:12.5px}
+.gp-action-meta{display:flex;gap:5px 12px;flex-wrap:wrap;margin-top:6px;color:var(--gp-muted);font-size:10.5px;line-height:1.55}
+.gp-signoff{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:15px;padding-top:14px;border-top:1px solid var(--gp-line)}
+.gp-signoff>div{min-width:220px;flex:1}
+.gp-drawer-layer{
+  --gp-gold:var(--dsw-alias-brand-primary);
+  --gp-gold-strong:var(--dsw-alias-brand-primary);
+  --gp-gold-soft:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent);
+  --gp-gold-faint:color-mix(in srgb,var(--dsw-alias-brand-primary) 6%,transparent);
+  --gp-ink:var(--dsw-alias-label-primary);
+  --gp-muted:var(--dsw-alias-label-secondary);
+  --gp-faint:var(--dsw-alias-label-tertiary);
+  --gp-line:var(--dsw-alias-border-l2);
+  --gp-line-strong:var(--dsw-alias-border-l4);
+  --gp-surface:var(--dsw-alias-bg-layer-1);
+  --gp-layout:var(--dsw-alias-bg-base);
+  --gp-panel:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 78%,var(--dsw-alias-bg-base));
+  --gp-raised:var(--dsw-alias-bg-layer-2);
+  --gp-hover:var(--dsw-alias-interactive-bg-hover);
+  --gp-selected-fill:var(--dsw-alias-appearance-selected-fill);
+  --gp-selected-border:var(--dsw-alias-appearance-selected-border);
+  --gp-ink-inverse:var(--dsw-alias-label-primary-inverted);
+  --gp-info:var(--dsw-alias-state-business-primary);
+  --gp-ok:var(--dsw-alias-state-success-primary);
+  --gp-warn:var(--dsw-alias-state-warn-primary);
+  --gp-warn-label:var(--dsw-alias-state-warn-label);
+  --gp-danger:var(--dsw-alias-state-error-primary);
+  --gp-done:var(--dsw-alias-state-done-primary);
+  --gp-shadow:color-mix(in srgb,var(--dsw-alias-tooltip-bg) 16%,transparent);
+  --gp-shadow-strong:color-mix(in srgb,var(--dsw-alias-tooltip-bg) 24%,transparent);
+  --gp-shine:color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 26%,transparent);
+  --gp-ease:cubic-bezier(.22,1,.36,1);
+  position:fixed;inset:0;z-index:70;display:flex;justify-content:flex-end;background:var(--dsw-alias-bg-mask-1);animation:gp-fade 180ms var(--gp-ease) both;
+}
+.gp-drawer{display:flex;flex-direction:column;gap:12px;width:min(480px,96vw);height:100%;padding:20px;border-left:1px solid var(--gp-line-strong);color:var(--gp-ink);background:var(--gp-layout);box-shadow:-24px 0 70px var(--gp-shadow-strong);animation:gp-drawer-in 300ms var(--gp-ease) both}
+.gp-drawer-head{display:flex;align-items:center;gap:10px;padding-bottom:13px;border-bottom:1px solid var(--gp-line)}
+.gp-drawer-identity{min-width:0;flex:1}
+.gp-drawer-identity strong{display:block;color:var(--seat-hue,var(--gp-ink));font-family:var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif);font-size:19px;font-weight:650}
+.gp-drawer-identity small{display:block;margin-top:3px;color:var(--gp-muted);font-size:10.5px}
+.gp-drawer-tabs [role="tablist"]{display:flex;gap:3px;padding:3px;border:1px solid var(--gp-line);border-radius:11px;background:color-mix(in srgb,var(--gp-surface) 60%,transparent)}
+.gp-drawer-tabs [role="tab"],.gp-drawer-tabs [role="tablist"] button{flex:1;min-height:34px;border:0;border-radius:8px;color:var(--gp-muted);background:transparent;font-size:11.5px}
+.gp-drawer-tabs [aria-selected="true"]{color:var(--gp-ink)!important;background:var(--gp-selected-fill)!important;box-shadow:inset 0 0 0 1px var(--gp-selected-border)}
+.gp-drawer-body{min-height:0;flex:1;overflow:auto;display:flex;flex-direction:column;gap:9px;padding-right:2px;scrollbar-width:thin}
+.gp-track-card{overflow:hidden;border:1px solid var(--gp-line);border-radius:12px;background:var(--gp-surface)}
+.gp-track-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:10px 12px;list-style:none;cursor:pointer;user-select:none;font-size:11px;background:var(--gp-panel)}
+.gp-track-head:hover{background:var(--gp-hover)}
+.gp-track-card[open] .gp-track-head{border-bottom:1px solid var(--gp-line)}
+.gp-track-bar{width:78px;height:4px;margin-left:auto;border-radius:4px;background:color-mix(in srgb,var(--gp-ink) 8%,transparent);overflow:hidden}
+.gp-track-bar i{display:block;height:100%;background:var(--seat-hue,var(--gp-ink))}
+.gp-track-toggle{color:var(--gp-faint);font-size:9.5px}
+.gp-track-body{padding:2px 12px 7px}
+.gp-track-item{padding:7px 0;border-top:1px solid var(--gp-line);color:var(--gp-muted);font-size:11.5px;line-height:1.6;white-space:pre-wrap}
+.gp-track-item:first-child{border-top:0}
+.gp-metrics-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.gp-metric{padding:9px 8px;border:1px solid var(--gp-line);border-radius:9px;background:color-mix(in srgb,var(--gp-surface) 58%,transparent);text-align:center}
+.gp-metric span{display:block;color:var(--gp-muted);font-size:9px}
+.gp-metric b{display:block;margin-top:3px;font-size:12px;font-variant-numeric:tabular-nums}
+.gp-context-table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}
+.gp-context-table th{padding:5px 7px 5px 0;color:var(--gp-faint);font-weight:600;text-align:left}
+.gp-context-table td{padding:6px 7px 6px 0;border-top:1px solid var(--gp-line);color:var(--gp-muted)}
+.gp-context-table td:first-child{color:var(--gp-ink)}
+.gp-skeleton{display:flex;flex-direction:column;gap:12px}
+.gp-skeleton-bar{height:12px;border-radius:6px;background:linear-gradient(90deg,color-mix(in srgb,var(--gp-ink) 6%,transparent),color-mix(in srgb,var(--gp-ink) 12%,transparent),color-mix(in srgb,var(--gp-ink) 6%,transparent));background-size:200% 100%;animation:gp-shimmer 1.5s var(--gp-ease) infinite}
+.gp-skeleton-card{height:112px;border:1px solid var(--gp-line);border-radius:16px;background:color-mix(in srgb,var(--gp-surface) 46%,transparent)}
+.gp-error-state{display:flex;align-items:flex-start;gap:11px;padding:15px 16px;border:1px solid color-mix(in srgb,var(--gp-danger) 36%,var(--gp-line));border-radius:14px;color:var(--gp-danger);background:color-mix(in srgb,var(--gp-danger) 6%,var(--gp-surface));font-size:12px;line-height:1.7}
+.gp-fade-in{animation:gp-enter 320ms var(--gp-ease) both}
+@keyframes gp-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes gp-fade{from{opacity:0}to{opacity:1}}
+@keyframes gp-drawer-in{from{opacity:.7;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes gp-breathe{0%,100%{box-shadow:0 0 0 2px color-mix(in srgb,var(--seat-hue,var(--gp-info)) 48%,transparent)}50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--seat-hue,var(--gp-info)) 8%,transparent)}}
+@keyframes gp-topo-dash{to{stroke-dashoffset:-22}}
+@keyframes gp-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+@container gp-main (max-width:880px){
+  .gp-welcome-hero{grid-template-columns:minmax(0,1fr);align-items:start;gap:28px}
+  .gp-welcome-copy h1{max-width:720px}
+  .gp-composer-layout{grid-template-columns:minmax(0,1fr);align-items:start}
+  .gp-workspace-bar{grid-template-columns:auto minmax(0,1fr)}
+  .gp-workspace-field{grid-column:1/-1}
+  .gp-brief-grid{grid-template-columns:minmax(0,1fr)}
+  .gp-record-head{flex-direction:column}
+  .gp-record-actions{justify-content:flex-start;max-width:none}
+  .gp-topology{height:auto;min-height:0;padding:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;background:radial-gradient(circle at 50% 25%,color-mix(in srgb,var(--gp-gold) 12%,transparent),transparent 46%),color-mix(in srgb,var(--gp-surface) 60%,transparent)}
+  .gp-topology-links{display:none}
+  .gp-topology-node,.gp-topo-hub{position:relative!important;left:auto!important;top:auto!important;width:auto!important;transform:none!important}
+  .gp-topology-node:hover{transform:translateY(-2px)!important}
+  .gp-topology-node:active{transform:scale(.985)!important}
+  .gp-topology-node.is-chairman{grid-column:1/-1;justify-self:center;width:min(100%,320px)!important}
+  .gp-topo-hub{grid-column:1/-1;grid-row:2;justify-self:center;width:min(100%,420px)!important}
+  .gp-topology-node[data-pos="0"],.gp-topology-node[data-pos="1"],.gp-topology-node[data-pos="2"],.gp-topology-node[data-pos="3"]{grid-row:auto}
+}
+@container gp-main (max-width:620px){
+  .gp-page-head{display:block}
+  .gp-stage{grid-template-columns:minmax(0,1fr)}
+  .gp-stage-step,.gp-stage-step+.gp-stage-step{padding:16px 0;border-left:0}
+  .gp-stage-step+.gp-stage-step{border-top:1px solid var(--gp-line)}
+  .gp-preview-grid,.gp-seat-grid,.gp-seat-checks,.gp-field-pair,.gp-brief-guards .gp-switches{grid-template-columns:minmax(0,1fr)}
+  .gp-brief-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gp-ops-row{align-items:stretch;flex-direction:column}
+  .gp-ops-row>label{width:auto}
+  .gp-ops-row .gp-select{width:100%}
+  .gp-ops-row .gp-btn{width:100%}
+  .gp-topology{grid-template-columns:minmax(0,1fr)}
+  .gp-topology-node.is-chairman,.gp-topo-hub{grid-column:auto;width:100%!important}
+  .gp-seat-grid{grid-template-columns:minmax(0,1fr)}
+  .gp-ledger-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .gp-audit{grid-template-columns:minmax(0,1fr);gap:1px}
+  .gp-audit dd{margin-bottom:7px}
+  .gp-metrics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .gp-start-call{align-items:flex-start;flex-direction:column}
+  .gp-compose-footer{align-items:stretch;flex-direction:column}
+  .gp-compose-actions{width:100%}
+  .gp-compose-actions .gp-btn{flex:1}
+}
+@media (min-width:981px){
+  .gp-root.is-rail-collapsed{grid-template-columns:72px minmax(0,1fr)}
+  .gp-root.is-rail-collapsed .gp-rail-head{flex-direction:column;gap:9px;padding:16px 8px 10px}
+  .gp-root.is-rail-collapsed .gp-brand-copy{display:none}
+  .gp-root.is-rail-collapsed .gp-rail-toggle{width:30px;height:30px;color:var(--gp-muted)}
+  .gp-root.is-rail-collapsed .gp-rail-toggle .gp-fold-chevron{transform:rotate(225deg)}
+  .gp-root.is-rail-collapsed .gp-rail-create{padding:0 10px 10px}
+  .gp-root.is-rail-collapsed .gp-rail-create .gp-btn{width:44px;min-width:44px;min-height:44px;margin:0 auto;padding:0;border-radius:12px}
+  .gp-root.is-rail-collapsed .gp-create-label{display:none}
+  .gp-root.is-rail-collapsed .gp-rail-meta,
+  .gp-root.is-rail-collapsed .gp-rail-scroll,
+  .gp-root.is-rail-collapsed .gp-rail-roster{display:none}
+  .gp-root.is-rail-collapsed .gp-collapsed-shortcut{
+    display:flex;align-items:center;flex-direction:column;gap:4px;width:46px;margin:3px auto 0;padding:9px 0;
+    border:1px solid var(--gp-line);border-radius:10px;color:var(--gp-muted);background:var(--gp-raised);font-size:9px;
+  }
+  .gp-root.is-rail-collapsed .gp-collapsed-shortcut:hover{color:var(--gp-ink);border-color:var(--gp-line-strong);background:var(--gp-hover)}
+  .gp-root.is-rail-collapsed .gp-collapsed-shortcut b{color:var(--gp-gold-strong);font-size:10px;font-variant-numeric:tabular-nums}
+  .gp-root.is-rail-collapsed .gp-collapsed-seats{display:flex;align-items:center;flex-direction:column;gap:8px;margin-top:auto;padding:12px 0 14px}
+  .gp-root.is-rail-collapsed .gp-collapsed-seats-label{padding:2px 5px;border:1px solid var(--gp-line);border-radius:6px;color:var(--gp-muted);font-size:9px;font-variant-numeric:tabular-nums}
+  .gp-root.is-rail-collapsed .gp-collapsed-seat{display:inline-flex}
+}
+@media (max-width:980px){
+  .gp-root{display:block;height:100%;overflow:auto;border-radius:14px}
+  .gp-rail{max-height:none;border-right:0;border-bottom:1px solid var(--gp-line);overflow:visible}
+  .gp-rail-toggle{display:none}
+  .gp-rail-head{padding:16px 16px 11px}
+  .gp-rail-create{padding:0 16px 10px}
+  .gp-rail-meta{padding-bottom:10px}
+  .gp-rail-scroll{max-height:190px;padding-bottom:8px}
+  .gp-session-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gp-rail-roster{display:none}
+  .gp-main{overflow:visible;padding:17px 16px 28px}
+  .gp-main-top{margin-bottom:12px}
+  .gp-viewbar{top:-17px}
+}
+@media (max-width:720px){
+  .gp-rail{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .gp-rail-head{grid-column:1;padding:12px 10px 9px 14px}
+  .gp-rail-create{grid-column:2;align-self:center;padding:0 12px 0 0}
+  .gp-rail-create .gp-btn{padding:0 12px}
+  .gp-rail-meta{grid-column:1/-1;padding:0 14px 8px}
+  .gp-rail-scroll{grid-column:1/-1;max-height:176px;padding:0 8px 8px}
+  .gp-session-list,.gp-roster{grid-template-columns:minmax(0,1fr)}
+  .gp-rail-roster{display:none}
+  .gp-root{padding:0}
+  .gp-main-top .gp-crumbs span:last-child{display:none}
+  .gp-record-actions{width:100%}
+  .gp-record-actions>button,.gp-record-actions .gp-btn{flex:1 1 auto}
+  .gp-viewbar{position:static;padding-top:3px}
+  .gp-welcome-copy h1{font-size:36px}
+}
+@media (prefers-reduced-motion:reduce){
+  .gp-root *,.gp-root *::before,.gp-root *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
+}
 `
 
 // 席位圆牌：零资产的品牌牌（席位字母组合 + identity 色环），live 时呼吸光环。
@@ -327,7 +1001,7 @@ function SeatMedal({ seatId, size, live }: { seatId: string; size?: 'sm'; live?:
   return (
     <span
       className={'gp-medal' + (size === 'sm' ? ' sm' : '') + (live ? ' live' : '')}
-      style={{ '--seat-hue': SEAT_HUE[seatId] || '#64748b' } as CSSProperties}
+      style={{ '--seat-hue': SEAT_HUE[seatId] || 'var(--gp-muted)' } as CSSProperties}
     >
       {monogramOf(seatId)}
     </span>
@@ -367,24 +1041,49 @@ const fmtTokens = (n?: number) => {
   return String(n)
 }
 
+const cleanMarkdownLine = (line: string) => line
+  .replace(/^#{1,6}\s+/, '')
+  .replace(/^[-*+]\s+/, '')
+  .replace(/^>\s*/, '')
+  .replace(/\*\*/g, '')
+  .replace(/`/g, '')
+  .trim()
+
+const plainPreview = (text: string, max: number) => {
+  const clean = text.split(/\r?\n/).map((line) => cleanMarkdownLine(line.trim())).filter(Boolean).join(' ')
+  return clean.length > max ? clean.slice(0, max) + '…' : clean
+}
+
+const readPantheonWorkspaces = (): PantheonWorkspace[] => {
+  const fn = (window as unknown as { __gaeaPantheonWorkspaces?: () => PantheonWorkspace[] }).__gaeaPantheonWorkspaces
+  if (typeof fn !== 'function') return []
+  try { return fn() } catch { return [] }
+}
+
 /** 起一条 pantheon 预设会话（apply 在壳上挂的 __gaeaPantheonStart；shell 通道缺席时只建档）。 */
-async function startChairmanSession(): Promise<void> {
-  const fn = (window as unknown as { __gaeaPantheonStart?: (label: string) => Promise<void> }).__gaeaPantheonStart
-  if (typeof fn === 'function') await fn('众神殿')
+async function startChairmanSession(workspaceId?: string): Promise<void> {
+  const fn = (window as unknown as { __gaeaPantheonStart?: (label: string, workspaceId?: string) => Promise<void> }).__gaeaPantheonStart
+  if (typeof fn === 'function') await fn('众神殿', workspaceId)
 }
 
 // fire-and-forget 版：起会话通道缺席（无壳/冒烟台）不产生 unhandled rejection
-const startChairmanQuiet = () => { startChairmanSession().catch(() => {}) }
+const startChairmanQuiet = (workspaceId?: string) => { startChairmanSession(workspaceId).catch(() => {}) }
 
 // ── 开议题表单 ──
 
-function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void; onCancel: () => void; seatRows: SeatRow[] }) {
+function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string, workspaceId?: string) => void; onCancel: () => void; seatRows: SeatRow[] }) {
   const [title, setTitle] = useState('')
   const [context, setContext] = useState('')
   const [successCriteria, setSuccessCriteria] = useState('')
   const [materials, setMaterials] = useState('')
   const [rounds, setRounds] = useState(4)
   const [seats, setSeats] = useState<string[]>(['codex', 'gaea', 'grok', 'zcode'])
+  const [chairman, setChairman] = useState('codex')
+  const [workspaces, setWorkspaces] = useState<PantheonWorkspace[]>(() => readPantheonWorkspaces())
+  const [workspaceId, setWorkspaceId] = useState(() => {
+    const rows = readPantheonWorkspaces()
+    return (rows.find((w) => w.assigned) || rows[0])?.workspaceId || ''
+  })
   const [mode, setMode] = useState('roundtable')
   const [path, setPath] = useState('independent')
   const [budgetMinutes, setBudgetMinutes] = useState(0)
@@ -393,8 +1092,53 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  useEffect(() => {
+    let cancelled = false
+    let timer = 0
+    const sync = () => {
+      const rows = readPantheonWorkspaces()
+      if (!rows.length || cancelled) return false
+      setWorkspaces(rows)
+      setWorkspaceId((cur) => (cur && rows.some((w) => w.workspaceId === cur) ? cur : (rows.find((w) => w.assigned) || rows[0]).workspaceId))
+      return true
+    }
+    if (sync()) return () => { cancelled = true }
+    timer = window.setInterval(() => {
+      if (sync()) window.clearInterval(timer)
+    }, 300)
+    const stop = window.setTimeout(() => window.clearInterval(timer), 6000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.clearTimeout(stop)
+    }
+  }, [])
+
   const toggleSeat = (id: string, on: boolean) => {
-    setSeats((cur) => (on ? [...new Set([...cur, id])] : cur.filter((x) => x !== id)))
+    if (on) {
+      if (seats.includes(id)) return
+      const next = [...seats, id]
+      setSeats(next)
+      if (!chairman || !next.includes(chairman)) setChairman(next.includes('codex') ? 'codex' : (next[0] || ''))
+      return
+    }
+    const next = seats.filter((x) => x !== id)
+    setSeats(next)
+    if (chairman === id) setChairman(next.includes('codex') ? 'codex' : (next[0] || ''))
+  }
+
+  const moveSeat = (index: number, delta: -1 | 1) => {
+    const target = index + delta
+    if (target < 0 || target >= seats.length) return
+    const next = [...seats]
+    const [picked] = next.splice(index, 1)
+    next.splice(target, 0, picked)
+    setSeats(next)
+  }
+
+  const seatLabel = (id: string) => {
+    const row = seatRows.find((s) => s.id === id)
+    return row ? row.name : (id === 'codex' ? 'Codex' : id === 'gaea' ? 'Gaea' : id === 'grok' ? 'Grok' : id === 'zcode' ? 'ZCode' : id)
   }
 
   const submit = async () => {
@@ -410,8 +1154,15 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
           ? { name: head[1].trim(), content: lines.slice(1).join('\n').trim() }
           : { name: '材料', content: block }
       })
-      const out = await api<{ session: SessionDetail }>('start', { title, context, successCriteria, materials: list, rounds, seats, mode, path, budgetMinutes, pauseEachRound, untilConsensus })
-      onDone(out.session.id)
+      const pickedWorkspace = workspaces.find((w) => w.workspaceId === workspaceId)
+      const chair = seats.includes(chairman) ? chairman : (seats.includes('codex') ? 'codex' : (seats[0] || ''))
+      const out = await api<{ session: SessionDetail }>('start', {
+        title, context, successCriteria, materials: list, rounds, seats, chairman: chair,
+        workspaceId: pickedWorkspace?.workspaceId || '',
+        workspaceTitle: pickedWorkspace?.title || '',
+        mode, path, budgetMinutes, pauseEachRound, untilConsensus,
+      })
+      onDone(out.session.id, pickedWorkspace?.workspaceId || '')
     } catch (e) {
       setError(String((e as Error).message || e))
     } finally {
@@ -419,76 +1170,281 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
     }
   }
 
+  const effectiveChair = seats.includes(chairman) ? chairman : (seats.includes('codex') ? 'codex' : (seats[0] || ''))
+  const pickedWorkspace = workspaces.find((w) => w.workspaceId === workspaceId)
+  const filledExtras = [context, successCriteria, materials].filter((value) => value.trim()).length
+  const guardCount = Number(pauseEachRound) + Number(untilConsensus)
+  const modeText = ({ roundtable: '圆桌会诊', inquiry: '定向质询', redteam: '红队评审' } as Record<string, string>)[mode] || mode
+  const pathText = ({ independent: '独立开场', round_robin: '圆桌接力', blind: '互盲驳论' } as Record<string, string>)[path] || path
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="gp-composer">
-      <div style={{ fontSize: 15, fontWeight: 600 }}>开议题</div>
-      <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="议题（一句话，必填）" />
-      <textarea
-        data-testid="gp-context" value={context} rows={3} style={textareaStyle(3)}
-        onChange={(e) => setContext(e.target.value)} placeholder="背景与约束（可选，多行）"
-      />
-      <textarea
-        value={successCriteria} rows={3} style={textareaStyle(3)}
-        onChange={(e) => setSuccessCriteria(e.target.value)} placeholder="成功标准（可选，一行一条——终局逐条核对覆盖率）"
-      />
-      <textarea
-        value={materials} rows={5} style={textareaStyle(5)}
-        onChange={(e) => setMaterials(e.target.value)} placeholder={'材料（可选，多块）：块之间用一行 --- 分隔，块首行「名：xxx」为材料名'}
-      />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 12, opacity: 0.8 }}>上场席位</span>
-        {seatRows.map((sr) => (
-          <Checkbox
-            key={sr.id}
-            checked={seats.includes(sr.id)}
-            label={sr.name + '席'}
-            title={sr.available ? (sr.detail || sr.model) : (sr.reason || '不可用')}
-            onChange={(next) => toggleSeat(sr.id, next)}
-          />
-        ))}
+    <section className="gp-view gp-fade-in" data-testid="gp-composer">
+      <header className="gp-page-head">
+        <div>
+          <span className="gp-eyebrow">新建议事</span>
+          <h1 className="gp-serif">立题卷</h1>
+          <p>把问题、边界与成功标准说清。四席只围绕这一卷议事，后续每个判断都能回到你写下的目标。</p>
+        </div>
+        <span className="gp-chip is-warm">本机议事 · 人工主持</span>
+      </header>
+
+      <section className="gp-workspace-bar" aria-label="工作空间">
+        <div className="gp-workspace-mark"><PanelIcon /></div>
+        <div className="gp-workspace-copy">
+          <span className="gp-eyebrow">Workspace</span>
+          <strong>工作空间</strong>
+          <small title={pickedWorkspace?.path || ''}>{pickedWorkspace?.path || '选择新建主席会话所属的工作空间'}</small>
+        </div>
+        <label className="gp-workspace-field">
+          <span className="gp-sr-only">工作空间</span>
+          <select
+            data-testid="gp-workspace"
+            className="gp-select"
+            value={workspaceId}
+            onChange={(e) => setWorkspaceId(e.target.value)}
+            disabled={!workspaces.length}
+            aria-label="工作空间"
+          >
+            {workspaces.length ? workspaces.map((w) => (
+              <option key={w.workspaceId} value={w.workspaceId}>
+                {w.title || w.path || w.workspaceId}{w.assigned ? ' · 众神殿' : ''}
+              </option>
+            )) : <option value="">暂无可用工作空间（使用默认归属）</option>}
+          </select>
+        </label>
+      </section>
+
+      <div className="gp-composer-layout">
+        <div className="gp-paper gp-compose-paper">
+          <div className="gp-field gp-topic-field">
+            <label htmlFor="gp-topic">议题 <small>一句话，必须能判断是否回答</small></label>
+            <textarea
+              id="gp-topic"
+              data-testid="gp-topic"
+              value={title}
+              rows={3}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="例如：是否应采用新的造价取费口径？"
+            />
+          </div>
+          <section className="gp-brief-section" data-testid="gp-brief-section">
+            <header className="gp-brief-section-head">
+              <div>
+                <span className="gp-eyebrow">Additional Brief</span>
+                <h3 className="gp-serif">补充议题简报</h3>
+              </div>
+              <span className="gp-chip">{filledExtras ? `${filledExtras}/3 已填写` : '可选 · 3 项'}</span>
+            </header>
+            <div className="gp-brief-fields">
+              <div className="gp-field">
+                <label htmlFor="gp-context">背景与约束 <small>让席位知道所处现场</small></label>
+                <textarea
+                  id="gp-context"
+                  data-testid="gp-context"
+                  value={context}
+                  rows={3}
+                  onChange={(e) => setContext(e.target.value)}
+                  placeholder="可选。写清现状、限制、已知事实，以及哪些内容不在本次讨论范围内。"
+                />
+              </div>
+              <div className="gp-field">
+                <label htmlFor="gp-success">成功标准 <small>一行一条，终局会逐条核对</small></label>
+                <textarea
+                  id="gp-success"
+                  value={successCriteria}
+                  rows={3}
+                  onChange={(e) => setSuccessCriteria(e.target.value)}
+                  placeholder={'口径可执行\n关键结论有依据'}
+                />
+              </div>
+              <div className="gp-field">
+                <label htmlFor="gp-materials">材料 <small>用单独一行 --- 分块；块首可写「名：xxx」</small></label>
+                <textarea
+                  id="gp-materials"
+                  value={materials}
+                  rows={4}
+                  onChange={(e) => setMaterials(e.target.value)}
+                  placeholder={'名：测算底稿\n粘贴原文或关键数据\n---\n名：现行口径\n粘贴另一份材料'}
+                />
+              </div>
+            </div>
+          </section>
+          <section className="gp-brief-guards" data-testid="gp-brief-guards">
+            <header className="gp-brief-section-head">
+              <div>
+                <span className="gp-eyebrow">Human Gates</span>
+                <h3 className="gp-serif">停车与收口</h3>
+              </div>
+              <span className="gp-chip">{guardCount ? `${guardCount} 项已开` : '默认不启用'}</span>
+            </header>
+            <div className="gp-switches">
+              <div className="gp-switch-row">
+                <Checkbox checked={pauseEachRound} label="每轮之间停一次（决策门）" onChange={setPauseEachRound} />
+              </div>
+              <div className="gp-switch-row">
+                <Checkbox checked={untilConsensus} label="共识停机（全员一致且无剩余分歧才收口）" onChange={setUntilConsensus} />
+              </div>
+            </div>
+            <p className="gp-truth-note">开启共识停机后，未达一致时主席不能直接收口；若已无新的可执行核验动作，或轮次用尽，才可带缺口说明收口并标记为部分共识。</p>
+          </section>
+          <div className="gp-compose-footnote">
+            <PanelIcon />
+            <span>材料与正文只进入本机众神殿档案。没有提供的依据不会由席位代写；终局会如实标注缺口。</span>
+          </div>
+        </div>
+
+        <aside className="gp-paper gp-config-paper" aria-label="议事配置">
+          <header className="gp-config-head">
+            <div>
+              <span className="gp-eyebrow">Council Setup</span>
+              <h2 className="gp-serif">议事配置</h2>
+            </div>
+            <div className="gp-config-badges" aria-hidden="true">
+              <span>{seats.length} 席</span>
+              <span>{rounds} 轮</span>
+              {guardCount ? <span>{guardCount} 道闸</span> : null}
+            </div>
+          </header>
+          <section className="gp-config-section">
+            <div className="gp-config-title">参会席位 <span>01 · {seats.length}/{[...seatRows].length || 4}</span></div>
+            <div className="gp-seat-checks">
+              {seatRows.map((sr) => {
+                const on = seats.includes(sr.id)
+                return (
+                  <div
+                    key={sr.id}
+                    className={'gp-seat-check' + (on ? '' : ' is-off')}
+                    title={sr.available ? (sr.detail || sr.model) : (sr.reason || '不可用')}
+                  >
+                    <Checkbox
+                      checked={on}
+                      label={sr.name + '席'}
+                      title={sr.available ? (sr.detail || sr.model) : (sr.reason || '不可用')}
+                      onChange={(next) => toggleSeat(sr.id, next)}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+            <label className="gp-config-control gp-chair-control">
+              <span>主席（轮间汇总席）</span>
+              <select
+                data-testid="gp-chairman"
+                className="gp-select"
+                value={seats.includes(chairman) ? chairman : (seats.includes('codex') ? 'codex' : (seats[0] || ''))}
+                onChange={(e) => setChairman(e.target.value)}
+                disabled={!seats.length}
+                aria-label="主席"
+              >
+                {seats.map((id) => <option key={id} value={id}>{seatLabel(id)} 席 · 负责汇总</option>)}
+              </select>
+            </label>
+            <div className="gp-field-help">主席负责轮间小结、对齐判定与下轮派工；其他席位照常独立发言。</div>
+          </section>
+
+          <section className="gp-config-section">
+            <div className="gp-config-title">发言顺序 <span>02 · 第 1 位起</span></div>
+            {seats.length ? (
+              <ol className="gp-order-list" data-testid="gp-order-list">
+                {seats.map((id, index) => (
+                  <li key={id} className="gp-order-item" data-testid={'gp-order-' + id} style={{ '--seat-hue': SEAT_HUE[id] || 'var(--gp-muted)' } as CSSProperties}>
+                    <span className="gp-order-no">{String(index + 1).padStart(2, '0')}</span>
+                    <SeatMedal seatId={id} size="sm" />
+                    <span className="gp-order-copy">
+                      <strong>{seatLabel(id)}</strong>
+                      <small>{index === 0 ? '本轮首位' : `本轮第 ${index + 1} 位`}{chairman === id ? ' · 主席' : ''}</small>
+                    </span>
+                    <span className="gp-order-actions">
+                      <button
+                        type="button"
+                        className="gp-order-move"
+                        data-testid={'gp-order-up-' + id}
+                        aria-label={`${seatLabel(id)}前移`}
+                        title="前移"
+                        disabled={index === 0 || busy}
+                        onClick={() => moveSeat(index, -1)}
+                      >↑</button>
+                      <button
+                        type="button"
+                        className="gp-order-move"
+                        data-testid={'gp-order-down-' + id}
+                        aria-label={`${seatLabel(id)}后移`}
+                        title="后移"
+                        disabled={index === seats.length - 1 || busy}
+                        onClick={() => moveSeat(index, 1)}
+                      >↓</button>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            ) : <div className="gp-order-empty">至少选择一位上场席位后，才能安排发言顺序。</div>}
+            <div className="gp-field-help">后续轮次顺移首位；主席仍按参会席正常发言，不挤出名册。</div>
+          </section>
+
+          <section className="gp-config-section">
+            <div className="gp-config-title">议事方法 <span>03 · 形态 × 路径</span></div>
+            <div className="gp-config-row">
+              <label className="gp-config-control">
+                <span>形态</span>
+                <select value={mode} onChange={(e) => setMode(e.target.value)} className="gp-select" aria-label="议事形态">
+                  <option value="roundtable">圆桌会诊</option>
+                  <option value="inquiry">定向质询</option>
+                  <option value="redteam">红队评审</option>
+                </select>
+              </label>
+              <label className="gp-config-control">
+                <span>路径</span>
+                <select value={path} onChange={(e) => setPath(e.target.value)} className="gp-select" aria-label="议事路径">
+                  <option value="independent">独立开场</option>
+                  <option value="round_robin">圆桌接力</option>
+                  <option value="blind">互盲驳论</option>
+                </select>
+              </label>
+            </div>
+            <div className="gp-config-row">
+              <label className="gp-config-control">
+                <span>轮数上限</span>
+                <input
+                  className="gp-number"
+                  type="number" min={1} max={20} value={rounds}
+                  onChange={(e) => setRounds(Math.min(Math.max(Number(e.target.value) || 4, 1), 20))}
+                />
+              </label>
+              <label className="gp-config-control">
+                <span>墙钟预算（分钟，0 为不限）</span>
+                <input
+                  className="gp-number"
+                  type="number" min={0} max={720} value={budgetMinutes}
+                  onChange={(e) => setBudgetMinutes(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+                />
+              </label>
+            </div>
+          </section>
+
+        </aside>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 12, opacity: 0.8 }}>形态</span>
-        <select value={mode} onChange={(e) => setMode(e.target.value)} style={selectStyle}>
-          <option value="roundtable">圆桌会诊</option>
-          <option value="inquiry">定向质询</option>
-          <option value="redteam">红队评审</option>
-        </select>
-        <span style={{ fontSize: 12, opacity: 0.8 }}>路径</span>
-        <select value={path} onChange={(e) => setPath(e.target.value)} style={selectStyle}>
-          <option value="independent">独立开场</option>
-          <option value="round_robin">圆桌接力</option>
-          <option value="blind">互盲驳论</option>
-        </select>
-        <span style={{ fontSize: 12, opacity: 0.8 }}>轮数</span>
-        <input
-          type="number" min={1} max={20} value={rounds}
-          onChange={(e) => setRounds(Math.min(Math.max(Number(e.target.value) || 4, 1), 20))}
-          style={{ width: 60, background: 'transparent', color: 'inherit', border: `1px solid ${BORDER}`, borderRadius: 8, padding: '4px 8px' }}
-        />
-        <span style={{ fontSize: 12, opacity: 0.8 }}>墙钟预算(分)</span>
-        <input
-          type="number" min={0} max={720} value={budgetMinutes}
-          onChange={(e) => setBudgetMinutes(Math.max(0, Math.round(Number(e.target.value) || 0)))}
-          style={{ width: 60, background: 'transparent', color: 'inherit', border: `1px solid ${BORDER}`, borderRadius: 8, padding: '4px 8px' }}
-        />
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-        <Checkbox checked={pauseEachRound} label="每轮之间停一次（决策门）" onChange={setPauseEachRound} />
-        <Checkbox checked={untilConsensus} label="共识停机（全员一致且无剩余分歧才收口）" onChange={setUntilConsensus} />
-      </div>
-      <div style={{ fontSize: 12, opacity: 0.6 }}>
-        共识停机开着时：未达一致前主席收口会被拒（除非没有新的可执行核验动作可做）；轮次用尽后收口放行但带缺口警示、标记部分共识。
-      </div>
-      {error ? <div style={{ color: '#ef4444', fontSize: 12 }}>{error}</div> : null}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <Button onClick={submit} disabled={!title.trim() || seats.length === 0 || busy}>{busy ? '建档中…' : '建档并唤主席'}</Button>
-        <Button onClick={onCancel}>取消</Button>
-      </div>
-      <div style={{ fontSize: 12, opacity: 0.6 }}>
-        建档后自动起一条「众神殿」预设会话（主席开场自动取件本议题并开始第 1 轮独立开场）。
-      </div>
-    </div>
+
+      <footer className="gp-compose-footer" data-testid="gp-compose-footer">
+        <div className="gp-compose-summary">
+          <span className="gp-compose-summary-title">
+            <b>{seats.length}</b> 席准备就绪
+          </span>
+          <div className="gp-compose-summary-chips">
+            <span>{pickedWorkspace?.title || pickedWorkspace?.path || '默认工作空间'}</span>
+            <span>主席 {seatLabel(effectiveChair) || '未选'}</span>
+            <span>{modeText} · {pathText}</span>
+            <span>{rounds} 轮{Number(budgetMinutes) > 0 ? ` · ${budgetMinutes} 分预算` : ''}</span>
+          </div>
+        </div>
+        {error ? <div className="gp-notice gp-notice--danger" role="alert">{error}</div> : null}
+        <div className="gp-compose-actions">
+          <button type="button" className="gp-btn gp-compose-cancel" onClick={onCancel} disabled={busy}>取消</button>
+          <button type="button" className="gp-btn is-primary gp-compose-go" onClick={() => void submit()} disabled={!title.trim() || seats.length === 0 || busy}>
+            {busy ? '建档中…' : '建档并唤主席'}
+          </button>
+        </div>
+      </footer>
+    </section>
   )
 }
 
@@ -496,23 +1452,21 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
 
 function Roster({ seats }: { seats: SeatRow[] }) {
   return (
-    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} data-testid="gp-roster">
+    <div className="gp-roster" data-testid="gp-roster">
       {seats.map((s) => (
         <div
           key={s.id}
           data-testid="gp-seat"
+          className={'gp-seat-roster' + (s.available ? '' : ' is-off')}
           title={s.available ? (s.detail || s.model) : (s.reason || '不可用')}
           style={{
-            display: 'flex', alignItems: 'center', gap: 9, padding: '7px 12px', borderRadius: 12,
-            border: `1px solid ${s.available ? 'color-mix(in srgb, ' + (SEAT_HUE[s.id] || '#3b82f6') + ' 28%, ' + BORDER + ')' : BORDER}`,
-            background: s.available ? `color-mix(in srgb, ${SEAT_HUE[s.id] || '#3b82f6'} 4%, transparent)` : undefined,
-            opacity: s.available ? 1 : 0.55,
-          }}
+            '--seat-hue': SEAT_HUE[s.id] || 'var(--gp-muted)',
+          } as CSSProperties}
         >
-          <SeatMedal seatId={s.id} />
-          <div style={{ lineHeight: 1.2 }}>
-            <div style={{ fontSize: 13, fontWeight: 600 }}>{s.name}席</div>
-            <div style={{ fontSize: 11, opacity: 0.7 }}>{s.available ? s.model : (s.reason || '不可用')}</div>
+          <SeatMedal seatId={s.id} size="sm" />
+          <div className="gp-roster-copy">
+            <span className="gp-roster-name">{s.name}席</span>
+            <span className="gp-roster-model">{s.available ? s.model : (s.reason || '不可用')}</span>
           </div>
         </div>
       ))}
@@ -524,20 +1478,16 @@ function Roster({ seats }: { seats: SeatRow[] }) {
 
 function ProtocolChips({ p }: { p: Protocol }) {
   const chips: { text: string; hue: string }[] = []
-  if (p.discussionAct) chips.push({ text: ACT_LABEL[p.discussionAct] || p.discussionAct + (p.targetContributionId ? ' → ' + p.targetContributionId : ''), hue: '#8b5cf6' })
-  if (p.confidence) chips.push({ text: '置信度 ' + p.confidence, hue: p.confidence.startsWith('未验证') ? '#f59e0b' : '#22c55e' })
-  if (p.consensus) chips.push({ text: p.consensus === 'yes' ? '共识：一致' : '共识：仍有分歧', hue: p.consensus === 'yes' ? '#22c55e' : '#f59e0b' })
-  if (p.residual && !['无', '没有', 'none', 'no', '无分歧', '无剩余分歧'].includes(String(p.residual).trim())) chips.push({ text: '剩余分歧', hue: '#ef4444' })
-  if (p.responseVerdict) chips.push({ text: '回应：' + ({ accept: '接受', partial: '部分接受', reject: '拒绝' } as Record<string, string>)[p.responseVerdict], hue: '#3b82f6' })
+  if (p.discussionAct) chips.push({ text: ACT_LABEL[p.discussionAct] || p.discussionAct + (p.targetContributionId ? ' → ' + p.targetContributionId : ''), hue: 'var(--dsw-alias-state-done-primary)' })
+  if (p.confidence) chips.push({ text: '置信度 ' + p.confidence, hue: p.confidence.startsWith('未验证') ? 'var(--dsw-alias-state-warn-primary)' : 'var(--dsw-alias-state-success-primary)' })
+  if (p.consensus) chips.push({ text: p.consensus === 'yes' ? '共识：一致' : '共识：仍有分歧', hue: p.consensus === 'yes' ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-warn-primary)' })
+  if (p.residual && !['无', '没有', 'none', 'no', '无分歧', '无剩余分歧'].includes(String(p.residual).trim())) chips.push({ text: '剩余分歧', hue: 'var(--dsw-alias-state-error-primary)' })
+  if (p.responseVerdict) chips.push({ text: '回应：' + ({ accept: '接受', partial: '部分接受', reject: '拒绝' } as Record<string, string>)[p.responseVerdict], hue: 'var(--dsw-alias-state-business-primary)' })
   if (chips.length === 0) return null
   return (
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+    <div className="gp-protocol">
       {chips.map((c, i) => (
-        <span key={i} style={{
-          fontSize: 11, padding: '2px 8px', borderRadius: 999,
-          color: c.hue, border: `1px solid color-mix(in srgb, ${c.hue} 40%, transparent)`,
-          background: `color-mix(in srgb, ${c.hue} 8%, transparent)`,
-        }}>{c.text}</span>
+        <span key={i} style={{ '--chip-hue': c.hue } as CSSProperties}>{c.text}</span>
       ))}
     </div>
   )
@@ -547,31 +1497,29 @@ function ChairExtras({ c, seatName }: { c: Contribution; seatName: (id: string) 
   const decisionLabel = c.chairDecision ? CHAIR_DECISION_LABEL[c.chairDecision.status] : ''
   if (!(c.chairAssignments || []).length && !c.chairAlignment && !decisionLabel) return null
   return (
-    <div style={{ marginTop: 8, borderTop: `1px dashed ${BORDER_L3}`, paddingTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+    <div className="gp-chair-extra">
       {c.chairAlignment ? (
-        <div style={{ fontSize: 12 }}>
-          <span style={{
-            fontSize: 11, padding: '2px 8px', borderRadius: 999, marginRight: 6,
-            color: c.chairAlignment === 'drift' ? '#ef4444' : '#22c55e',
-            border: `1px solid color-mix(in srgb, ${c.chairAlignment === 'drift' ? '#ef4444' : '#22c55e'} 40%, transparent)`,
-          }}>{ALIGN_LABEL[c.chairAlignment] || c.chairAlignment}</span>
-          {c.chairDriftNote ? <span style={{ opacity: 0.75 }}>{c.chairDriftNote}</span> : null}
+        <div>
+          <span className={'gp-chip ' + (c.chairAlignment === 'drift' ? '' : 'is-warm')} style={{ marginRight: 6, color: c.chairAlignment === 'drift' ? 'var(--dsw-alias-state-error-primary)' : undefined }}>
+            {ALIGN_LABEL[c.chairAlignment] || c.chairAlignment}
+          </span>
+          {c.chairDriftNote ? <span className="gp-muted">{c.chairDriftNote}</span> : null}
         </div>
       ) : null}
       {(c.chairAssignments || []).length ? (
-        <div style={{ fontSize: 12 }}>
-          <span style={{ fontSize: 11, opacity: 0.6, fontWeight: 600, marginRight: 6 }}>主席派工</span>
+        <div>
+          <b className="gp-muted">主席派工</b>
           {c.chairAssignments!.map((a, i) => (
             <div key={i} style={{ paddingLeft: 10 }}>
-              <span style={{ color: SEAT_HUE[a.agentId] || '#64748b', fontWeight: 600 }}>{seatName(a.agentId)}</span>
-              <span style={{ opacity: 0.85 }}> —— {a.instruction}</span>
+              <span style={{ color: SEAT_HUE[a.agentId] || 'var(--gp-muted)', fontWeight: 600 }}>{seatName(a.agentId)}</span>
+              <span className="gp-muted"> → {a.instruction}</span>
             </div>
           ))}
         </div>
       ) : null}
       {decisionLabel ? (
-        <div style={{ fontSize: 12, color: '#f59e0b' }}>
-          主席终局信号：{decisionLabel}{c.chairDecision?.detail ? ' —— ' + c.chairDecision.detail : ''}
+        <div style={{ color: 'var(--dsw-alias-state-warn-label)' }}>
+          主席终局信号：{decisionLabel}{c.chairDecision?.detail ? ' → ' + c.chairDecision.detail : ''}
         </div>
       ) : null}
     </div>
@@ -579,43 +1527,61 @@ function ChairExtras({ c, seatName }: { c: Contribution; seatName: (id: string) 
 }
 
 function ContributionCard({ c, live, seatName }: { c: Contribution; live?: string; seatName: (id: string) => string }) {
-  const hue = SEAT_HUE[c.seatId] || '#64748b'
+  const hue = SEAT_HUE[c.seatId] || 'var(--gp-muted)'
   const phaseLabel = c.phase === 'moderation' ? '主席小结' : c.phase === 'opening' ? '开场' : '讨论'
+  const shouldFold = !live && (c.content.length > 180 || c.content.split(/\r?\n/).length > 4)
+  const [expanded, setExpanded] = useState(false)
   return (
-    <div style={{ ...CARD, borderLeft: `3px solid ${hue}` }} data-testid="gp-contribution">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+    <article className="gp-contribution" data-testid="gp-contribution" style={{ '--seat-hue': hue } as CSSProperties}>
+      <div className="gp-contribution-meta">
         <SeatMedal seatId={c.seatId} size="sm" />
-        <span style={{ fontSize: 13, fontWeight: 600, color: hue }}>{c.seatName}</span>
-        <span style={{ fontSize: 11, opacity: 0.6 }}>第 {c.round} 轮 · {phaseLabel} · {fmtTime(c.createdAt)}</span>
+        <span className="gp-contribution-seat">{c.seatName}</span>
+        <span className="gp-chip">{c.round > 0 ? `第 ${c.round} 轮` : '实时'} · {phaseLabel}</span>
+        <time dateTime={new Date(c.createdAt).toISOString()}>{fmtTime(c.createdAt)}</time>
         {c.usage && (c.usage.inputTokens || c.usage.outputTokens) ? (
-          <span style={{ fontSize: 11, opacity: 0.45 }}>
+          <span className="gp-cost">
             tokens ↑{fmtTokens(c.usage.inputTokens)} ↓{fmtTokens(c.usage.outputTokens)}{c.usage.cacheReadTokens ? `（缓存 ${fmtTokens(c.usage.cacheReadTokens)}）` : ''}
             {c.durationMs ? ` · ${fmtDur(c.durationMs)}` : ''}
           </span>
         ) : c.durationMs ? (
-          <span style={{ fontSize: 11, opacity: 0.45 }}>用时 {fmtDur(c.durationMs)}</span>
+          <span className="gp-cost">用时 {fmtDur(c.durationMs)}</span>
         ) : null}
-        {c.archiveFile ? <span style={{ fontSize: 11, opacity: 0.4 }} title={c.archiveFile}>全文已归档</span> : null}
+        {c.archiveFile ? <span className="gp-chip" title={c.archiveFile}>全文已归档</span> : null}
       </div>
       {live ? (
-        <div style={{ fontSize: 12, whiteSpace: 'pre-wrap', opacity: 0.85, maxHeight: 160, overflow: 'hidden' }} data-testid="gp-live-buffer">
-          <span style={{ fontSize: 11, color: '#3b82f6' }}>● 发言中…{'\n'}</span>
+        <div className="gp-live-buffer" data-testid="gp-live-buffer">
+          <div className="gp-live-label">● 发言中…</div>
           {live.slice(-1600)}
         </div>
       ) : (
         <>
-          <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-            <MarkdownText text={c.content} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} />
-          </div>
+          {shouldFold && !expanded ? (
+            <p className="gp-contribution-preview">{plainPreview(c.content, 220)}</p>
+          ) : (
+            <div className="gp-contribution-body">
+              <MarkdownText text={c.content} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} />
+            </div>
+          )}
+          {shouldFold ? (
+            <button
+              type="button"
+              className="gp-fold-btn"
+              aria-expanded={expanded}
+              data-testid="gp-contribution-fold"
+              onClick={() => setExpanded((v) => !v)}
+            >
+              {expanded ? '收起' : '展开全文'}
+            </button>
+          ) : null}
           <ProtocolChips p={c.protocol} />
-          {c.error ? <div style={{ marginTop: 6, fontSize: 12, color: '#ef4444' }}>执行异常：{c.error}</div> : null}
+          {c.error ? <div className="gp-notice gp-notice--danger" style={{ marginTop: 8, padding: '8px 10px' }}>执行异常：{c.error}</div> : null}
           <ChairExtras c={c} seatName={seatName} />
           {c.protocol?.needsInput ? (
-            <div style={{ marginTop: 6, fontSize: 12, color: '#f59e0b' }}>NEEDS INPUT：{c.protocol.needsInput.question}</div>
+            <div className="gp-truth-note" style={{ marginTop: 8 }}>NEEDS INPUT：{c.protocol.needsInput.question}</div>
           ) : null}
         </>
       )}
-    </div>
+    </article>
   )
 }
 
@@ -627,13 +1593,13 @@ function UserNoteCard({ n, seatName }: { n: Note; seatName: (id: string) => stri
     : n.kind === 'gate' ? '你（放行决策门）'
     : '你（插话）'
   return (
-    <div style={{ ...CARD, borderLeft: '3px solid ' + SEAT_HUE.user }} data-testid="gp-user-note">
-      <div style={{ fontSize: 12, marginBottom: 4 }}>
-        <span style={{ fontWeight: 600, color: SEAT_HUE.user }}>{head}</span>
-        <span style={{ opacity: 0.6 }}> · {fmtTime(n.createdAt)}{n.deliveredRound ? ` · 第 ${n.deliveredRound} 轮送达` : ''}</span>
-      </div>
-      <div style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>{n.text}</div>
-    </div>
+    <article className="gp-user-note" data-testid="gp-user-note">
+      <header>
+        <b>{head}</b>
+        <span>{fmtTime(n.createdAt)}{n.deliveredRound ? ` · 第 ${n.deliveredRound} 轮送达` : ''}</span>
+      </header>
+      <p>{n.text}</p>
+    </article>
   )
 }
 
@@ -646,17 +1612,15 @@ function PhaseTrack({ session }: { session: SessionDetail }) {
   const done = session.status === 'completed'
   const pct = done ? 100 : Math.min(100, Math.round((maxRound / Math.max(1, session.config.rounds)) * 100))
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, flexWrap: 'wrap' }} data-testid="gp-phase">
-      <span style={{ opacity: 0.6 }}>议程</span>
-      <span style={{
-        fontSize: 11, padding: '2px 8px', borderRadius: 999,
-        color: hasOpening ? '#22c55e' : MUTED,
-        border: `1px solid color-mix(in srgb, ${hasOpening ? '#22c55e' : MUTED} 40%, transparent)`,
-      }}>{hasOpening ? '开场 ✓' : '开场'}</span>
-      <div style={{ flex: 1, minWidth: 120, height: 6, borderRadius: 999, background: 'color-mix(in srgb, currentColor 10%, transparent)', overflow: 'hidden' }}>
-        <div style={{ width: pct + '%', height: '100%', background: done ? '#22c55e' : '#3b82f6', borderRadius: 999 }} />
+    <div className="gp-phase" data-testid="gp-phase">
+      <span className="gp-muted">议程</span>
+      <span className={'gp-chip ' + (hasOpening ? 'is-warm' : '')} style={hasOpening ? { color: 'var(--dsw-alias-state-success-primary)' } : undefined}>
+        {hasOpening ? '开场完成' : '待开场'}
+      </span>
+      <div className="gp-phase-track" aria-hidden="true">
+        <i style={{ transform: `scaleX(${pct / 100})`, background: done ? 'var(--dsw-alias-state-success-primary)' : undefined }} />
       </div>
-      <span style={{ opacity: 0.7 }}>{done ? '已收口' : maxRound > 0 ? `讨论 ${maxRound}/${session.config.rounds} 轮` : `轮数上限 ${session.config.rounds}`}</span>
+      <span className="gp-muted">{done ? '已收口' : maxRound > 0 ? `讨论 ${maxRound}/${session.config.rounds} 轮` : `轮数上限 ${session.config.rounds}`}</span>
     </div>
   )
 }
@@ -668,18 +1632,18 @@ function StopBanner({ stop, session }: { stop?: StopSignal | null; session: Sess
   const idleMs = Date.now() - (session.updatedAt || session.createdAt)
   const stale = session.status === 'running' && idleMs > 120000
   return (
-    <div style={{ ...CARD, borderColor: '#f59e0b' }} data-testid="gp-stop">
-      <div style={{ fontSize: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <span style={{ fontWeight: 600, color: '#f59e0b' }}>停机信号</span>
-        <span style={{ fontSize: 11, opacity: 0.7 }}>{stop.untilConsensus ? '共识停机' : '轮次预算'}</span>
+    <div className="gp-notice gp-notice--warn" data-testid="gp-stop">
+      <div className="gp-notice-head" style={{ color: 'var(--dsw-alias-state-warn-label)' }}>
+        <span>停机信号</span>
+        <span className="gp-chip is-warm">{stop.untilConsensus ? '共识停机' : '轮次预算'}</span>
         <span>{stop.consensusReached ? `第 ${stop.round} 轮全员共识达成` : `第 ${stop.round} 轮未达全员一致`}</span>
-        <span style={{ opacity: 0.8 }}>
+        <span className="gp-muted">
           {stop.didRemaining > 0 ? `剩余可执行核验 ${stop.didRemaining} 项（${(stop.didLabels || []).join('、')}）` : '无未消费的核验动作'}
         </span>
       </div>
-      <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>{stop.hint}</div>
+      <div className="gp-notice-body">{stop.hint}</div>
       {stale ? (
-        <div style={{ fontSize: 12, color: '#f59e0b', marginTop: 4 }} data-testid="gp-stale">
+        <div className="gp-notice-body" style={{ color: 'var(--dsw-alias-state-warn-label)' }} data-testid="gp-stale">
           已 {Math.round(idleMs / 1000)} 秒无新动静（最后动静 {fmtTime(session.updatedAt || session.createdAt)}）——席位可能仍在长输出，也可能已静默卡住；活性未知，不替进程担保。
         </div>
       ) : null}
@@ -705,44 +1669,37 @@ function LedgerItem({ i }: { i: Issue }) {
     { k: '最后出现', v: i.lastSeenIn ? '第 ' + i.lastSeenIn + ' 轮' : '' },
   ]
   return (
-    <div style={{ padding: '8px 0', borderTop: `1px solid ${BORDER_L3}` }} data-testid="gp-issue">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
-        <span style={{ fontWeight: 600 }}>{i.id}</span>
-        <span style={{
-          fontSize: 11, padding: '1px 8px', borderRadius: 999, color: hue,
-          border: `1px solid color-mix(in srgb, ${hue} 40%, transparent)`,
-        }}>{ISSUE_STATUS_LABEL[i.status] || i.status}</span>
+    <article className="gp-issue" data-testid="gp-issue">
+      <div className="gp-issue-head">
+        <span className="gp-issue-id">{i.id}</span>
+        <span className="gp-chip" style={{ color: hue, borderColor: `color-mix(in srgb, ${hue} 38%, transparent)` }}>{ISSUE_STATUS_LABEL[i.status] || i.status}</span>
         {i.blocking && i.status === 'open' ? <Tag tone="danger">阻塞</Tag> : null}
-        <span style={{ opacity: 0.55 }}>第 {i.round} 轮 · {i.seatName || i.seatId}{i.origin && ORIGIN_LABEL[i.origin] ? ` · ${ORIGIN_LABEL[i.origin]}` : ''}</span>
-        {i.status === 'resolved' && i.resolvedIn ? <span style={{ opacity: 0.45 }}>第 {i.resolvedIn} 轮闭合</span> : null}
+        <span className="gp-issue-meta">第 {i.round} 轮 · {i.seatName || i.seatId}{i.origin && ORIGIN_LABEL[i.origin] ? ` · ${ORIGIN_LABEL[i.origin]}` : ''}</span>
+        {i.status === 'resolved' && i.resolvedIn ? <span className="gp-issue-meta">第 {i.resolvedIn} 轮闭合</span> : null}
       </div>
-      <div style={{ fontSize: 13, opacity: 0.9, marginTop: 4 }}>
+      <div className="gp-issue-summary">
         {i.summary}{i.targetContributionId ? `（对象 ${i.targetContributionId}）` : ''}
       </div>
       {i.status === 'open' ? (
-        <details style={{ marginTop: 4 }}>
-          <summary style={{ fontSize: 11, opacity: 0.6, cursor: 'pointer' }}>审计字段</summary>
-          <table style={{ fontSize: 12, marginTop: 4, borderCollapse: 'collapse', width: '100%' }}>
-            <tbody>
-              {auditRows.map((r) => (
-                <tr key={r.k}>
-                  <td style={{ padding: '2px 8px 2px 0', opacity: 0.55, whiteSpace: 'nowrap', verticalAlign: 'top' }}>{r.k}</td>
-                  <td style={{ padding: '2px 0', opacity: r.v ? 0.85 : 0.4 }}>
-                    {r.v ? String(r.v) : '未提供，下一轮需补齐'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <details>
+          <summary>展开审计字段</summary>
+          <dl className="gp-audit">
+            {auditRows.map((r) => (
+              <Fragment key={r.k}>
+                <dt>{r.k}</dt>
+                <dd className={r.v ? '' : 'is-missing'}>{r.v ? String(r.v) : '未提供，下一轮需补齐'}</dd>
+              </Fragment>
+            ))}
+          </dl>
         </details>
       ) : (
-        <div style={{ fontSize: 12, opacity: 0.6, marginTop: 2 }}>
+        <div className="gp-issue-meta">
           {i.status === 'resolved'
             ? '已闭合' + (i.resolutionEvidence ? '：' + i.resolutionEvidence : '')
             : '保留异议——收口不等于消灭分歧'}
         </div>
       )}
-    </div>
+    </article>
   )
 }
 
@@ -751,21 +1708,26 @@ function LedgerItem({ i }: { i: Issue }) {
 function ChairReceiptsCard({ receipts, seatName }: { receipts: ChairReceipt[]; seatName: (id: string) => string }) {
   if (!receipts.length) return null
   return (
-    <div style={CARD} data-testid="gp-receipts">
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>主席派工回执（最近两轮）</div>
+    <section className="gp-panel" data-testid="gp-receipts">
+      <div className="gp-panel-head">
+        <div>
+          <h3>主席派工回执</h3>
+          <p>最近两轮 · 回执只证明「发言过」，不证明指令被执行，完成情况以发言内容为准。</p>
+        </div>
+        <span className="gp-chip">最近两轮</span>
+      </div>
       {receipts.map((r, idx) => {
         const hue = RECEIPT_HUE[r.status] || MUTED
         return (
-          <div key={idx} style={{ fontSize: 12, padding: '4px 0', borderTop: `1px solid ${BORDER_L3}` }}>
-            <span style={{ opacity: 0.55 }}>第 {r.round} 轮</span>
-            <span style={{ color: SEAT_HUE[r.seatId] || '#64748b', fontWeight: 600 }}> {seatName(r.seatId)}</span>
-            <span style={{ opacity: 0.85 }}> —— {r.instruction}</span>
-            <span style={{ marginLeft: 8, fontSize: 11, color: hue }}>{r.statusLabel || r.status}</span>
+          <div key={idx} className="gp-receipt">
+            <span className="gp-muted">第 {r.round} 轮</span>
+            <b style={{ color: SEAT_HUE[r.seatId] || 'var(--gp-muted)', marginLeft: 6 }}>{seatName(r.seatId)}</b>
+            <span className="gp-muted"> · {r.instruction}</span>
+            <span className="gp-receipt-status" style={{ marginLeft: 8, color: hue }}>{r.statusLabel || r.status}</span>
           </div>
         )
       })}
-      <div style={{ fontSize: 11, opacity: 0.5, marginTop: 4 }}>回执只证明「发言过」，不证明指令被执行——完成情况以发言内容为准。</div>
-    </div>
+    </section>
   )
 }
 
@@ -775,7 +1737,7 @@ function SeatWall({ session, seats, seatName, onSeat }: { session: SessionDetail
   const cs = session.contributions || []
   const ids = [...new Set([...(session.config.seats || []), 'chairman', ...cs.map((c) => c.seatId)])]
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-testid="gp-seatwall">
+    <div className="gp-seat-grid gp-tab-body" data-testid="gp-seatwall">
       {ids.map((sid) => {
         const own = cs.filter((c) => c.seatId === sid)
         const tokens = own.reduce(
@@ -790,42 +1752,52 @@ function SeatWall({ session, seats, seatName, onSeat }: { session: SessionDetail
         )
         const reported = own.some((c) => c.usage && (c.usage.inputTokens || c.usage.outputTokens))
         const latest = own.length ? own[own.length - 1] : null
-        const hue = SEAT_HUE[sid] || '#64748b'
-        const row = seats.find((s) => s.id === sid)
+        const hue = SEAT_HUE[sid] || 'var(--gp-muted)'
+        const row = seats.find((s) => s.id === (sid === 'chairman' ? (session.config.chairman || '') : sid))
         return (
-          <div key={sid} style={{ ...CARD, borderLeft: `3px solid ${hue}` }} data-testid="gp-seatcard">
-            <div
-              onClick={() => onSeat(sid)}
-              title="点开席位详情"
-              style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', cursor: 'pointer' }}
-            >
+          <article
+            key={sid}
+            className="gp-seat-card"
+            data-testid="gp-seatcard"
+            role="button"
+            tabIndex={0}
+            title="点开席位详情"
+            aria-label={`${seatName(sid)}席位，${own.length} 条发言，打开席位详情`}
+            style={{ '--seat-hue': hue } as CSSProperties}
+            onClick={() => onSeat(sid)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              onSeat(sid)
+            }}
+          >
+            <div className="gp-seat-card-head">
               <StateDot state={row ? (row.available ? 'done' : 'error') : 'idle'} size={7} />
-              <span style={{ fontSize: 13, fontWeight: 600, color: hue }}>{seatName(sid)}</span>
-              <span style={{ fontSize: 11, opacity: 0.6 }}>
-                {sid === 'chairman' ? '主持 · 轮间小结与派工' : row ? row.model : '席'}
+              <SeatMedal seatId={sid} size="sm" live={Object.prototype.hasOwnProperty.call(session.live || {}, sid)} />
+              <span className="gp-seat-card-copy">
+                <strong>{seatName(sid)}</strong>
+                <small>{sid === 'chairman' ? '主持 · 轮间小结与派工' : row ? `${row.model} · ${row.available ? '在位' : (row.reason || '不可用')}` : '参会席'}</small>
               </span>
-              <span style={{ flex: 1 }} />
-              <span style={{ fontSize: 11, opacity: 0.7 }}>
+              <span className="gp-seat-card-arrow" aria-hidden="true">↗</span>
+            </div>
+            <div className="gp-seat-card-metrics">
+              <span className="gp-chip">
                 发言 {own.length}{reported ? ` · tokens ↑${fmtTokens(tokens.in)} ↓${fmtTokens(tokens.out)}${tokens.cache ? `（缓存 ${fmtTokens(tokens.cache)}）` : ''}` : ' · tokens —（未上报）'}
                 {tokens.ms ? ` · 累计 ${fmtDur(tokens.ms)}` : ''}
               </span>
             </div>
             {latest ? (
-              <div style={{ fontSize: 12, opacity: 0.75, marginTop: 6, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                {latest.content.split('\n').slice(0, 4).join(' ').slice(0, 200)}
+              <div className="gp-seat-card-preview">
+                {plainPreview(latest.content, 200)}
               </div>
             ) : (
-              <div style={{ fontSize: 12, opacity: 0.5, marginTop: 6 }}>{sid === 'chairman' ? '还没有轮间小结' : '本席还没有发言'}</div>
+              <div className="gp-seat-card-preview">{sid === 'chairman' ? '还没有轮间小结' : '本席还没有发言'}</div>
             )}
-            {own.length ? (
-              <details style={{ marginTop: 6 }}>
-                <summary style={{ fontSize: 11, opacity: 0.6, cursor: 'pointer' }}>全部发言（{own.length}）</summary>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
-                  {own.map((c) => <ContributionCard key={c.id} c={c} seatName={seatName} />)}
-                </div>
-              </details>
-            ) : null}
-          </div>
+            <div className="gp-seat-card-cta">
+              <span>点击任意位置查看席位详情</span>
+              <b>{own.length ? `全部发言 ${own.length}` : '暂无发言'} →</b>
+            </div>
+          </article>
         )
       })}
     </div>
@@ -845,83 +1817,89 @@ function TopologyView({ session, seats, seatName, onSeat }: { session: SessionDe
     const own = cs.filter((c) => c.seatId === sid)
     return own.length ? own[own.length - 1] : null
   }
+  const latest = cs.length ? cs[cs.length - 1] : null
+  const previewOf = (c: Contribution | null, fallback: string, max = 54) => {
+    if (!c) return fallback
+    const raw = c.content.split(/\r?\n/).map((x) => x.trim()).find(Boolean) || fallback
+    const line = cleanMarkdownLine(raw) || fallback
+    return line.length > max ? line.slice(0, max) + '…' : line
+  }
   const usageOf = (sid: string) =>
     cs.filter((c) => c.seatId === sid).reduce(
       (a, c) => ({ out: a.out + (c.usage?.outputTokens || 0) }),
       { out: 0 },
     ).out
   const maxOut = Math.max(1, ...seatIds.map(usageOf))
-  const modCount = cs.filter((c) => c.phase === 'moderation').length
   const modLive = cs.length > 0 && cs[cs.length - 1].phase === 'moderation'
-  const hubLive = liveSeats.length > 0
-  // 席位均布整圆并避开正上方（主席位）：n=4 → 数学角 135/225/315/45
-  const n = Math.max(seatIds.length, 1)
-  const posOf = (i: number) => {
-    const a = (90 + 180 / n + (i * 360) / n) * (Math.PI / 180)
-    return { x: 50 + 41 * Math.cos(a), y: 50 + 37 * Math.sin(a) }
-  }
+  const returned = seatIds.filter((sid) => lastOf(sid)).length
+  // 四席固定落在四角，另加窄画布下的线性回落。少于四席时保留空位，
+  // 不把剩余席拉成不平衡的三角，避免位置本身暗示席位权重。
+  const positions = [{ x: 81, y: 24 }, { x: 81, y: 77 }, { x: 19, y: 77 }, { x: 19, y: 24 }]
+  const posOf = (i: number) => positions[i % positions.length]
   const nodeBox = (sid: string, i: number | null) => {
-    const hue = SEAT_HUE[sid] || '#64748b'
+    const hue = SEAT_HUE[sid] || 'var(--gp-muted)'
     const live = liveSeats.includes(sid)
-    const pos = i === null ? { x: 50, y: 8 } : posOf(i)
+    const pos = i === null ? { x: 50, y: 13 } : posOf(i)
     const last = lastOf(sid)
     const out = usageOf(sid)
-    const row = seats.find((s) => s.id === sid)
+    const row = seats.find((s) => s.id === (sid === 'chairman' ? (session.config.chairman || '') : sid))
+    const isChairman = i === null
+    const state = live
+      ? '正在发言'
+      : last
+        ? `已返回${last.round ? ` · 第 ${last.round} 轮` : ''}`
+        : row && !row.available
+          ? '缺席'
+          : '候场'
     return (
-      <div
+      <button
         key={sid}
+        type="button"
         data-testid="gp-topo-node"
+        data-pos={i === null ? undefined : i}
         onClick={() => onSeat(sid)}
         title="点开席位详情"
+        aria-label={`${seatName(sid)}，${state}，点开席位详情`}
+        className={'gp-topology-node' + (live ? ' is-live' : '') + (isChairman ? ' is-chairman' : '')}
         style={{
-          position: 'absolute', left: pos.x + '%', top: pos.y + '%', transform: 'translate(-50%,-50%)',
-          width: 158, cursor: 'pointer', ...CARD, borderLeft: `3px solid ${hue}`,
-          background: `color-mix(in srgb, ${hue} 4%, var(--dsw-alias-surface-l1, Canvas))`,
-          boxShadow: live ? `0 0 0 2px color-mix(in srgb, ${hue} 50%, transparent), 0 4px 16px color-mix(in srgb, ${hue} 18%, transparent)` : undefined,
-          opacity: row && !row.available && !last ? 0.6 : 1,
+          left: pos.x + '%',
+          top: pos.y + '%',
+          '--seat-hue': isChairman ? 'var(--dsw-alias-brand-primary)' : hue,
+          opacity: row && !row.available && !last ? 0.64 : 1,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div className="gp-topology-node-head">
           <SeatMedal seatId={sid} size="sm" live={live} />
-          <span style={{ fontSize: 12, fontWeight: 600, color: hue }}>{seatName(sid)}</span>
-          {live ? <span style={{ fontSize: 10, color: '#3b82f6' }}>● 在播</span> : null}
+          <span className="gp-topology-node-name">{seatName(sid)}</span>
+          <span className="gp-topology-node-order">{isChairman ? '主持' : String((i || 0) + 1).padStart(2, '0')}</span>
         </div>
-        <div style={{ fontSize: 10, opacity: 0.6, marginTop: 2 }}>
-          观点 {cs.filter((c) => c.seatId === sid).length}{sid !== 'chairman' && out > 0 ? ` · ↓${fmtTokens(out)}` : ''}
+        <div className="gp-topology-node-state"><i />{state}</div>
+        <div className="gp-topology-preview">{previewOf(last, isChairman ? '还没有轮间小结' : '尚无公开观点', 46)}</div>
+        <div className="gp-topology-context">
+          <span>观点 {cs.filter((c) => c.seatId === sid).length}</span>
+          {!isChairman && out > 0 ? (
+            <>
+              <span>↓{fmtTokens(out)}</span>
+              <span className="gp-topology-load" aria-hidden="true"><i style={{ width: Math.max(8, Math.round((out / maxOut) * 100)) + '%' }} /></span>
+            </>
+          ) : (
+            <span>{isChairman ? '轮间小结与派工' : row?.model || '参会席'}</span>
+          )}
         </div>
-        {sid !== 'chairman' ? (
-          <div style={{ height: 4, borderRadius: 999, background: 'color-mix(in srgb, currentColor 8%, transparent)', marginTop: 4, overflow: 'hidden' }}>
-            <div style={{ width: Math.round((out / maxOut) * 100) + '%', height: '100%', background: hue }} />
-          </div>
-        ) : null}
-        {last ? (
-          <div style={{ fontSize: 10, opacity: 0.55, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {last.content.split('\n')[0].slice(0, 46)}
-          </div>
-        ) : (
-          <div style={{ fontSize: 10, opacity: 0.4, marginTop: 4 }}>{sid === 'chairman' ? '还没有轮间小结' : '还没有发言'}</div>
-        )}
-      </div>
+      </button>
     )
   }
   return (
-    <div
-      style={{
-        position: 'relative', height: 460, border: `1px solid ${BORDER}`, borderRadius: 14, overflow: 'hidden',
-        background: 'radial-gradient(460px 260px at 50% 44%, var(--gp-gold-faint), transparent 72%)',
-      }}
-      data-testid="gp-panel-map"
-    >
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} aria-hidden="true">
-        {/* 主席（顶部）到 hub 的虚线（主席金），小结刚落时点亮 */}
-        <line x1="50" y1="8" x2="50" y2="50" stroke="#c7a56b" strokeWidth={modLive ? 1.8 : 1} strokeOpacity={modLive ? 0.95 : 0.4} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+    <div className="gp-topology gp-tab-body" data-testid="gp-panel-map">
+      <svg className="gp-topology-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {/* 主席（顶部）到 hub 的虚线使用系统品牌色，小结刚落时点亮 */}
+        <line x1="50" y1="15" x2="50" y2="50" stroke="var(--dsw-alias-brand-primary)" strokeWidth={modLive ? 1.8 : 1} strokeOpacity={modLive ? 0.95 : 0.38} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
         {seatIds.map((sid, i) => {
           const p = posOf(i)
           const live = liveSeats.includes(sid)
-          const hue = SEAT_HUE[sid] || '#64748b'
-          // 二次贝塞尔：控制点取中点并按垂直方向偏移，弧向外
-          const mx = (50 + p.x) / 2 + (p.y - 50) / 7
-          const my = (50 + p.y) / 2 - (p.x - 50) / 7
+          const hue = SEAT_HUE[sid] || 'var(--gp-muted)'
+          const mx = (50 + p.x) / 2 + (p.y - 50) / 10
+          const my = (50 + p.y) / 2 - (p.x - 50) / 10
           return (
             <path
               key={sid}
@@ -934,26 +1912,22 @@ function TopologyView({ session, seats, seatName, onSeat }: { session: SessionDe
           )
         })}
       </svg>
-      {/* 中心 hub：共享讨论实时统计（殿堂金） */}
-      <div
-        data-testid="gp-topo-hub"
-        className="gp-hub-gold"
-        style={{
-          position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)',
-          width: 192, padding: '10px 14px 11px', borderRadius: 14, textAlign: 'center',
-          border: hubLive ? '1px solid #3b82f6' : undefined,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-          <span style={{ color: 'var(--gp-gold-strong)', display: 'inline-flex' }}><PanelIcon /></span>
-          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--gp-gold-strong)' }}>共享讨论</span>
+      <div data-testid="gp-topo-hub" className="gp-topo-hub">
+        <div className="gp-topo-hub-title"><PanelIcon />共享讨论</div>
+        <div className={'gp-topo-hub-live' + (liveSeats.length ? ' is-live' : '')}>
+          {liveSeats.length
+            ? `${liveSeats.map(seatName).join('、')} 正在发言`
+            : session.status === 'completed' ? '讨论已经收口' : '四席候场 · 等待下一声'}
         </div>
-        <div style={{ fontSize: 11, opacity: 0.75, marginTop: 3 }}>
-          第 {maxRound} 轮 · 发言 {cs.length}
+        <p className="gp-topo-hub-latest">
+          {latest ? `${seatName(latest.seatId)}：${previewOf(latest, '已落档', 74)}` : '还没有公开观点。开场后，各席发言会汇入这里。'}
+        </p>
+        <div className="gp-topo-hub-counts">
+          <span><b>{returned}/{seatIds.length || 0}</b>已返回</span>
+          <span><b>{liveSeats.length}</b>在播</span>
+          <span><b>{openIssues}</b>待收口</span>
         </div>
-        <div style={{ fontSize: 11, opacity: 0.75 }}>
-          open 台账 {openIssues}{liveSeats.length ? ` · ${liveSeats.length} 席在播` : ''}
-        </div>
+        <div className="gp-topo-hub-foot">第 {maxRound} 轮 · {cs.length} 次公开发言 · 点击席位查看独立窗口</div>
       </div>
       {nodeBox('chairman', null)}
       {seatIds.map((sid, i) => nodeBox(sid, i))}
@@ -985,129 +1959,133 @@ function SeatDetailDrawer({ session, seatId, seats, seatName, onClose }: { sessi
   )
   const reported = cs.some((c) => c.usage && (c.usage.inputTokens || c.usage.outputTokens))
   const maxRoundOut = Math.max(1, ...rounds.map((r) => cs.filter((c) => c.round === r).reduce((a, c) => a + (c.usage?.outputTokens || 0), 0)))
-  const row = seats.find((s) => s.id === seatId)
+  const row = seats.find((s) => s.id === (seatId === 'chairman' ? (session.config.chairman || '') : seatId))
   const filtered = q.trim() ? cs.filter((c) => c.content.includes(q.trim())) : cs
-  return (
-    <div
-      style={{
-        position: 'fixed', top: 76, right: 18, bottom: 18, width: 460, maxWidth: '94vw', zIndex: 60,
-        display: 'flex', flexDirection: 'column', gap: 10, ...CARD, padding: 14,
-        background: 'var(--dsw-alias-surface-l1, Canvas)', boxShadow: '0 8px 32px color-mix(in srgb, black 22%, transparent)',
-      }}
-      data-testid="gp-drawer"
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 15, fontWeight: 700, color: SEAT_HUE[seatId] || '#64748b' }}>{seatName(seatId)}</span>
-        <span style={{ fontSize: 11, opacity: 0.6 }}>{seatId === 'chairman' ? '主持 · 轮间小结与派工' : row ? row.model : '席'}</span>
-        <span style={{ fontSize: 11, opacity: 0.6 }}>发言 {cs.length}</span>
-        <span style={{ flex: 1 }} />
-        <Button onClick={onClose} data-testid="gp-drawer-close" aria-label="关闭席位详情"><IconCloseOutlineMedium /></Button>
-      </div>
-      <SegmentedTabs
-        label="席位详情视图"
-        value={tab}
-        onChange={(id: string) => setTab(id as 'views' | 'track' | 'ctx')}
-        items={[
-          { value: 'views', id: 'gp-dtab-views', panelId: 'gp-dpanel-views', label: '观点' },
-          { value: 'track', id: 'gp-dtab-track', panelId: 'gp-dpanel-track', label: '轨迹' },
-          { value: 'ctx', id: 'gp-dtab-ctx', panelId: 'gp-dpanel-ctx', label: '上下文' },
-        ]}
-      />
-      <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
-        {tab === 'views' ? (
-          cs.length ? cs.slice().reverse().map((c) => <ContributionCard key={c.id} c={c} seatName={seatName} />) : <div style={{ fontSize: 12, opacity: 0.5 }}>本席还没有发言。</div>
-        ) : null}
-        {tab === 'track' ? (
-          <>
-            <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="在本席发言里搜…" />
-            {rounds.length === 0 ? <div style={{ fontSize: 12, opacity: 0.5 }}>本席还没有发言。</div> : null}
-            {rounds.map((r) => {
-              const own = filtered.filter((c) => c.round === r)
-              const out = cs.filter((c) => c.round === r).reduce((a, c) => a + (c.usage?.outputTokens || 0), 0)
-              if (q.trim() && own.length === 0) return null
-              return (
-                <div key={r} style={CARD} data-testid="gp-track-round">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                    <span style={{ fontWeight: 600 }}>第 {r} 轮</span>
-                    <span style={{ opacity: 0.6 }}>发言 {cs.filter((c) => c.round === r).length} 条</span>
-                    {out > 0 ? <span style={{ opacity: 0.6 }}>↓{fmtTokens(out)}</span> : null}
-                    <span style={{ flex: 1 }} />
-                    <div style={{ width: 90, height: 5, borderRadius: 999, background: 'color-mix(in srgb, currentColor 8%, transparent)', overflow: 'hidden' }}>
-                      <div style={{ width: Math.round((out / maxRoundOut) * 100) + '%', height: '100%', background: SEAT_HUE[seatId] || '#64748b' }} />
+  const hue = SEAT_HUE[seatId] || 'var(--gp-muted)'
+  return createPortal((
+    <div className="gp-drawer-layer" onClick={onClose}>
+      <aside
+        className="gp-drawer"
+        data-testid="gp-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${seatName(seatId)}席位详情`}
+        onClick={(e) => e.stopPropagation()}
+        style={{ '--seat-hue': hue } as CSSProperties}
+      >
+        <header className="gp-drawer-head">
+          <SeatMedal seatId={seatId} live={Object.prototype.hasOwnProperty.call(session.live || {}, seatId)} />
+          <div className="gp-drawer-identity">
+            <strong>{seatName(seatId)}</strong>
+            <small>{seatId === 'chairman' ? '主持 · 轮间小结与派工' : row ? `${row.model} · ${row.available ? '在位' : (row.reason || '不可用')}` : '参会席'} · 公开观点 {cs.length} 条</small>
+          </div>
+          <button type="button" className="gp-icon-btn" onClick={onClose} data-testid="gp-drawer-close" aria-label="关闭席位详情"><IconCloseOutlineMedium /></button>
+        </header>
+        <div className="gp-drawer-tabs">
+          <SegmentedTabs
+            label="席位详情视图"
+            value={tab}
+            onChange={(id: string) => setTab(id as 'views' | 'track' | 'ctx')}
+            items={[
+              { value: 'views', id: 'gp-dtab-views', panelId: 'gp-dpanel-views', label: '观点' },
+              { value: 'track', id: 'gp-dtab-track', panelId: 'gp-dpanel-track', label: '轨迹' },
+              { value: 'ctx', id: 'gp-dtab-ctx', panelId: 'gp-dpanel-ctx', label: '上下文' },
+            ]}
+          />
+        </div>
+        <div className="gp-drawer-body">
+          {tab === 'views' ? (
+            cs.length
+              ? cs.slice().reverse().map((c) => <ContributionCard key={c.id} c={c} seatName={seatName} />)
+              : <div className="gp-empty"><h3>还没有公开观点</h3><p>本席发言落档后会按时间倒序出现在这里。</p></div>
+          ) : null}
+          {tab === 'track' ? (
+            <>
+              <div className="gp-field"><Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="在本席发言里搜…" /></div>
+              {rounds.length === 0 ? <div className="gp-empty"><h3>还没有轨迹</h3><p>本席尚未公开发言。</p></div> : null}
+              {rounds.map((r) => {
+                const own = filtered.filter((c) => c.round === r)
+                const out = cs.filter((c) => c.round === r).reduce((a, c) => a + (c.usage?.outputTokens || 0), 0)
+                if (q.trim() && own.length === 0) return null
+                return (
+                  <details key={r} className="gp-track-card" data-testid="gp-track-round" open={Boolean(q.trim()) || r === rounds[rounds.length - 1]}>
+                    <summary className="gp-track-head">
+                      <b>第 {r} 轮</b>
+                      <span className="gp-muted">发言 {cs.filter((c) => c.round === r).length} 条</span>
+                      {out > 0 ? <span className="gp-muted">↓{fmtTokens(out)}</span> : null}
+                      <span className="gp-track-bar" aria-hidden="true"><i style={{ width: Math.round((out / maxRoundOut) * 100) + '%' }} /></span>
+                      <span className="gp-track-toggle">开合</span>
+                    </summary>
+                    <div className="gp-track-body">
+                      {own.length ? own.map((c) => (
+                        <div key={c.id} className="gp-track-item">
+                          {plainPreview(c.content, 360)}
+                        </div>
+                      )) : <div className="gp-track-item">搜索无命中。</div>}
                     </div>
-                  </div>
-                  {own.length ? own.map((c) => (
-                    <div key={c.id} style={{ fontSize: 12, opacity: 0.8, padding: '4px 0', borderTop: `1px solid ${BORDER_L3}`, whiteSpace: 'pre-wrap' }}>
-                      {c.content.length > 220 ? c.content.slice(0, 220) + '…' : c.content}
-                    </div>
-                  )) : (
-                    <div style={{ fontSize: 11, opacity: 0.5, paddingTop: 4 }}>搜索无命中。</div>
-                  )}
-                </div>
-              )
-            })}
-          </>
-        ) : null}
-        {tab === 'ctx' ? (
-          <div data-testid="gp-ctx">
-            {!reported ? (
-              <div style={{ fontSize: 12, opacity: 0.6 }}>该席没有上报 usage（CLI 未给账目）——不伪造占用。</div>
-            ) : (
-              <>
-                <div style={CARD}>
-                  <div style={{ fontSize: 12, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                    <span>输入 <b>{fmtTokens(totals.in)}</b></span>
-                    <span>输出 <b>{fmtTokens(totals.out)}</b></span>
-                    <span>缓存 <b>{fmtTokens(totals.cache)}</b></span>
-                    <span>步数 <b>{fmtTokens(totals.steps)}</b></span>
-                    <span>累计用时 <b>{fmtDur(totals.ms)}</b></span>
+                  </details>
+                )
+              })}
+            </>
+          ) : null}
+          {tab === 'ctx' ? (
+            <div data-testid="gp-ctx">
+              {!reported ? (
+                <div className="gp-notice"><div className="gp-notice-body">该席没有上报 usage（CLI 未给账目）。这里不伪造占用。</div></div>
+              ) : (
+                <>
+                  <div className="gp-metrics-grid">
+                    <div className="gp-metric"><span>输入</span><b>{fmtTokens(totals.in)}</b></div>
+                    <div className="gp-metric"><span>输出</span><b>{fmtTokens(totals.out)}</b></div>
+                    <div className="gp-metric"><span>缓存</span><b>{fmtTokens(totals.cache)}</b></div>
+                    <div className="gp-metric"><span>步数</span><b>{fmtTokens(totals.steps)}</b></div>
+                    <div className="gp-metric"><span>累计用时</span><b>{fmtDur(totals.ms)}</b></div>
                   </div>
                   {totals.in > 0 ? (
-                    <div style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>
-                      缓存率 {Math.round((totals.cache / totals.in) * 100)}%（缓存 / 输入）
+                    <div className="gp-notice">
+                      <div className="gp-notice-head">缓存率 {Math.round((totals.cache / totals.in) * 100)}%</div>
+                      <div className="gp-notice-body">按「缓存命中量 / 输入量」计算；未上报的轮次不参与估算。</div>
                     </div>
                   ) : null}
-                </div>
-                <table style={{ fontSize: 12, borderCollapse: 'collapse', width: '100%' }} data-testid="gp-ctx-table">
-                  <thead>
-                    <tr>
-                      {['轮次', '输入', '缓存', '输出', '步数', '用时'].map((h) => (
-                        <th key={h} style={{ textAlign: 'left', opacity: 0.55, padding: '3px 8px 3px 0', fontWeight: 600 }}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rounds.map((r) => {
-                      const agg = cs.filter((c) => c.round === r).reduce(
-                        (a, c) => ({
-                          in: a.in + (c.usage?.inputTokens || 0),
-                          cache: a.cache + (c.usage?.cacheReadTokens || 0),
-                          out: a.out + (c.usage?.outputTokens || 0),
-                          steps: a.steps + (c.usage?.steps || 0),
-                          ms: a.ms + (c.durationMs || 0),
-                        }),
-                        { in: 0, cache: 0, out: 0, steps: 0, ms: 0 },
-                      )
-                      return (
-                        <tr key={r} data-testid="gp-ctx-row">
-                          <td style={{ padding: '3px 8px 3px 0' }}>第 {r} 轮</td>
-                          <td style={{ padding: '3px 8px 3px 0' }}>{fmtTokens(agg.in)}</td>
-                          <td style={{ padding: '3px 8px 3px 0' }}>{fmtTokens(agg.cache)}</td>
-                          <td style={{ padding: '3px 8px 3px 0' }}>{fmtTokens(agg.out)}</td>
-                          <td style={{ padding: '3px 8px 3px 0' }}>{agg.steps || '—'}</td>
-                          <td style={{ padding: '3px 8px 3px 0' }}>{agg.ms ? fmtDur(agg.ms) : '—'}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </>
-            )}
-          </div>
-        ) : null}
-      </div>
+                  <div className="gp-panel">
+                    <table className="gp-context-table" data-testid="gp-ctx-table">
+                      <thead>
+                        <tr>{['轮次', '输入', '缓存', '输出', '步数', '用时'].map((h) => <th key={h}>{h}</th>)}</tr>
+                      </thead>
+                      <tbody>
+                        {rounds.map((r) => {
+                          const agg = cs.filter((c) => c.round === r).reduce(
+                            (a, c) => ({
+                              in: a.in + (c.usage?.inputTokens || 0),
+                              cache: a.cache + (c.usage?.cacheReadTokens || 0),
+                              out: a.out + (c.usage?.outputTokens || 0),
+                              steps: a.steps + (c.usage?.steps || 0),
+                              ms: a.ms + (c.durationMs || 0),
+                            }),
+                            { in: 0, cache: 0, out: 0, steps: 0, ms: 0 },
+                          )
+                          return (
+                            <tr key={r} data-testid="gp-ctx-row">
+                              <td>第 {r} 轮</td>
+                              <td>{fmtTokens(agg.in)}</td>
+                              <td>{fmtTokens(agg.cache)}</td>
+                              <td>{fmtTokens(agg.out)}</td>
+                              <td>{agg.steps || '—'}</td>
+                              <td>{agg.ms ? fmtDur(agg.ms) : '—'}</td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </aside>
     </div>
-  )
+  ), document.body)
 }
 
 // ── 结构化 Verdict 卡（覆盖度逐条 / 行动提案 / 台账复核 / 原始 JSON 折叠） ──
@@ -1117,30 +2095,32 @@ function VerdictCard({ session, busy, onSignoff }: { session: SessionDetail; bus
   const [note, setNote] = useState('')
   const signoff = session.signoff
   return (
-    <div style={{ ...CARD, borderColor: '#22c55e' }} data-testid="gp-verdict">
-      <div style={{ fontSize: 13, fontWeight: 600, color: '#22c55e', marginBottom: 6, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        终局小结（Verdict）
+    <section className="gp-verdict" data-testid="gp-verdict">
+      <div className="gp-verdict-head">
+        <span className="gp-verdict-title">终局小结（Verdict）</span>
         {v.partial ? <Tag tone="warning">部分共识收口（未达全员一致）</Tag> : null}
         {signoff ? <Tag tone="info">已签注</Tag> : <Tag tone="warning">待签注</Tag>}
       </div>
-      {v.summary ? <div style={{ fontSize: 14, lineHeight: 1.7, whiteSpace: 'pre-wrap' }} data-testid="gp-verdict-summary">{v.summary}</div> : null}
+      {v.summary ? <p className="gp-verdict-summary" data-testid="gp-verdict-summary">{v.summary}</p> : null}
       {v.recommendation ? (
-        <div style={{ fontSize: 13, marginTop: 8, padding: '8px 10px', borderRadius: 8, background: 'color-mix(in srgb, #22c55e 8%, transparent)' }}>
-          <b style={{ fontSize: 12 }}>建议</b>
-          <div style={{ marginTop: 2, whiteSpace: 'pre-wrap' }}>{v.recommendation}</div>
+        <div className="gp-recommendation">
+          <b className="gp-eyebrow" style={{ marginBottom: 4 }}>建议</b>
+          <div>{v.recommendation}</div>
         </div>
       ) : null}
 
       {(v.coverage || []).length ? (
-        <div style={{ marginTop: 10 }} data-testid="gp-coverage">
-          <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.8, marginBottom: 4 }}>成功标准覆盖</div>
+        <div className="gp-verdict-section" data-testid="gp-coverage">
+          <h4>成功标准覆盖</h4>
           {v.coverage!.map((row, i) => {
             const hue = COVERAGE_HUE[row.status || ''] || MUTED
             return (
-              <div key={i} style={{ fontSize: 12, padding: '3px 0', borderTop: `1px solid ${BORDER_L3}` }}>
-                <span style={{ fontSize: 11, color: hue }}>{COVERAGE_LABEL[row.status || ''] || row.status || '未判定'}</span>
-                <span style={{ opacity: 0.9 }}> {row.criterion}</span>
-                {row.note ? <span style={{ opacity: 0.6 }}> —— {row.note}</span> : null}
+              <div key={i} className="gp-verdict-row">
+                <span className="gp-chip" style={{ color: hue, borderColor: `color-mix(in srgb, ${hue} 36%, transparent)`, marginRight: 7 }}>
+                  {COVERAGE_LABEL[row.status || ''] || row.status || '未判定'}
+                </span>
+                <b>{row.criterion}</b>
+                {row.note ? <span className="gp-muted"> · {row.note}</span> : null}
               </div>
             )
           })}
@@ -1148,13 +2128,13 @@ function VerdictCard({ session, busy, onSignoff }: { session: SessionDetail; bus
       ) : null}
 
       {(v.proposedActions || []).length ? (
-        <div style={{ marginTop: 10 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.8, marginBottom: 4 }}>行动提案（只读——是否采纳由你定）</div>
+        <div className="gp-verdict-section">
+          <h4>行动提案（只读——是否采纳由你定）</h4>
           {v.proposedActions!.map((a, i) => (
-            <div key={a.id || i} style={{ fontSize: 12, padding: '6px 0', borderTop: `1px solid ${BORDER_L3}` }}>
-              <div style={{ fontWeight: 600 }}>{a.action}</div>
-              <div style={{ opacity: 0.75, marginTop: 2 }}>{a.rationale}</div>
-              <div style={{ opacity: 0.55, marginTop: 2, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <div key={a.id || i} className="gp-action-card">
+              <b>{a.action}</b>
+              <div className="gp-muted" style={{ marginTop: 3, fontSize: 12, lineHeight: 1.65 }}>{a.rationale}</div>
+              <div className="gp-action-meta">
                 {a.suggestedOwner ? <span>建议负责：{a.suggestedOwner}</span> : null}
                 {a.dependsOn ? <span>依赖：{Array.isArray(a.dependsOn) ? a.dependsOn.join('、') : a.dependsOn}</span> : null}
                 {a.acceptanceEvidence ? <span>验收证据：{a.acceptanceEvidence}</span> : null}
@@ -1166,13 +2146,13 @@ function VerdictCard({ session, busy, onSignoff }: { session: SessionDetail; bus
       ) : null}
 
       {(v.issueReviews || []).length ? (
-        <div style={{ marginTop: 10 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, opacity: 0.8, marginBottom: 4 }}>分歧台账复核</div>
+        <div className="gp-verdict-section">
+          <h4>分歧台账复核</h4>
           {v.issueReviews!.map((r, i) => (
-            <div key={i} style={{ fontSize: 12, padding: '3px 0', borderTop: `1px solid ${BORDER_L3}` }}>
-              <span style={{ fontWeight: 600 }}>{r.issueId}</span>
-              <span style={{ opacity: 0.8 }}> {OUTCOME_LABEL[r.outcome || ''] || r.outcome}</span>
-              {r.reason ? <span style={{ opacity: 0.6 }}> —— {r.reason}</span> : null}
+            <div key={i} className="gp-verdict-row">
+              <b>{r.issueId}</b>
+              <span className="gp-chip is-warm" style={{ margin: '0 7px' }}>{OUTCOME_LABEL[r.outcome || ''] || r.outcome}</span>
+              {r.reason ? <span className="gp-muted">{r.reason}</span> : null}
             </div>
           ))}
         </div>
@@ -1183,31 +2163,31 @@ function VerdictCard({ session, busy, onSignoff }: { session: SessionDetail; bus
         const labels: Record<string, string> = { conditions: '条件', disagreements: '保留分歧', risks: '风险', evidenceNotes: '证据注记' }
         if (!Array.isArray(list) || !list.length) return null
         return (
-          <details key={key} style={{ marginTop: 6 }}>
-            <summary style={{ fontSize: 12, opacity: 0.7, cursor: 'pointer' }}>{labels[key]}（{list.length}）</summary>
-            {list.map((x, i) => <div key={i} style={{ fontSize: 12, opacity: 0.85, padding: '2px 0 2px 10px' }}>· {String(x)}</div>)}
+          <details key={key} className="gp-verdict-section">
+            <summary className="gp-muted" style={{ cursor: 'pointer', fontSize: 11 }}>{labels[key]}（{list.length}）</summary>
+            {list.map((x, i) => <div key={i} className="gp-verdict-row">· {String(x)}</div>)}
           </details>
         )
       })}
 
-      <details style={{ marginTop: 8 }} className="gp-verdict-raw">
-        <summary style={{ fontSize: 11, opacity: 0.5, cursor: 'pointer' }}>原始 JSON</summary>
-        <div style={{ fontSize: 12, marginTop: 4 }}>
+      <details className="gp-verdict-section gp-verdict-raw">
+        <summary className="gp-muted" style={{ cursor: 'pointer', fontSize: 11 }}>原始 JSON</summary>
+        <div style={{ fontSize: 12, marginTop: 8 }}>
           <MarkdownText text={'```json\n' + JSON.stringify(v, null, 2) + '\n```'} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} />
         </div>
       </details>
 
       {signoff ? (
-        <div style={{ fontSize: 11, opacity: 0.6, marginTop: 8 }}>
+        <div className="gp-notice gp-notice--good" style={{ marginTop: 15 }}>
           签注 {fmtTime(signoff.at)} · SHA256 {signoff.verdictSha256.slice(0, 16)}…{signoff.note ? ' · ' + signoff.note : ''}
         </div>
       ) : (
-        <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center' }} data-testid="gp-signoff">
-          <Input value={note} onChange={(event) => setNote(event.target.value)} placeholder="签注附注（可选）" />
+        <div className="gp-signoff" data-testid="gp-signoff">
+          <div><Input value={note} onChange={(event) => setNote(event.target.value)} placeholder="签注附注（可选）" /></div>
           <Button onClick={() => void onSignoff(note)} disabled={busy}>签注本小结</Button>
         </div>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -1235,6 +2215,7 @@ function SessionView({
   const [closeSummary, setCloseSummary] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [roundOpen, setRoundOpen] = useState<Record<string, boolean>>({})
   useEffect(() => {
     // 换场重置页签与表单（不因状态流转自动跳页——直播 watching 不被打断）
     setTab(session.status === 'completed' ? 'minutes' : 'live')
@@ -1245,8 +2226,16 @@ function SessionView({
     setNote('')
     setAskText('')
     setAskSeat(session.config.seats[0] || '')
+    setRoundOpen({})
   }, [session.id])
-  const seatName = useCallback((id: string) => seats.find((s) => s.id === id)?.name || (id === 'chairman' ? '主席' : id), [seats])
+  const seatName = useCallback((id: string) => {
+    if (id === 'chairman') {
+      const chairId = session.config.chairman || ''
+      const name = chairId ? seats.find((s) => s.id === chairId)?.name : ''
+      return name ? `${name} · 主席` : '主席'
+    }
+    return seats.find((s) => s.id === id)?.name || id
+  }, [seats, session.config.chairman])
 
   const act = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -1262,6 +2251,7 @@ function SessionView({
   }
 
   const cfg = session.config
+  const chairWorkspaceId = cfg.workspaceId || ''
   const modeLabel = ({ roundtable: '圆桌会诊', inquiry: '定向质询', redteam: '红队评审' } as Record<string, string>)[String(cfg.mode)] || ''
   const pathLabel = ({ round_robin: '圆桌接力', independent: '独立开场', blind: '互盲驳论' } as Record<string, string>)[String(cfg.path)] || ''
   const budgetLabel = Number(cfg.budgetMinutes) > 0 ? String(cfg.budgetMinutes) : ''
@@ -1283,7 +2273,7 @@ function SessionView({
   const releaseGate = async () => {
     await act(async () => {
       await api('note', { id: session.id, kind: 'gate', text: '放行，继续下一轮' })
-      startChairmanQuiet()
+      startChairmanQuiet(chairWorkspaceId)
     })
   }
 
@@ -1291,7 +2281,7 @@ function SessionView({
     await act(async () => {
       await api('resume', { id: session.id })
       // 唤主席 fire-and-forget：起会话通道缺席时不吞掉已成功的 resume
-      startChairmanQuiet()
+      startChairmanQuiet(chairWorkspaceId)
     })
   }
 
@@ -1304,6 +2294,9 @@ function SessionView({
         materials: session.brief.materials || [],
         rounds: cfg.rounds,
         seats: cfg.seats,
+        chairman: cfg.chairman || (cfg.seats.includes('codex') ? 'codex' : (cfg.seats[0] || '')),
+        workspaceId: chairWorkspaceId,
+        workspaceTitle: cfg.workspaceTitle || '',
         mode: cfg.mode,
         path: cfg.path,
         budgetMinutes: cfg.budgetMinutes,
@@ -1312,7 +2305,7 @@ function SessionView({
         parentId: session.id,
       })
       onOpen(out.session.id)
-      startChairmanQuiet()
+      startChairmanQuiet(out.session.config?.workspaceId || chairWorkspaceId)
     })
   }
 
@@ -1344,50 +2337,93 @@ function SessionView({
     ...(session.contributions || []).map((c) => ({ at: c.createdAt, kind: 'c' as const, c })),
     ...(session.notes || []).map((n) => ({ at: n.createdAt, kind: 'n' as const, n })),
   ].sort((a, b) => a.at - b.at)
+  const timelineSections: {
+    key: string
+    round: number | null
+    items: typeof lines
+  }[] = []
+  const sectionByKey = new Map<string, typeof timelineSections[number]>()
+  for (const line of lines) {
+    const round = line.kind === 'c' ? line.c.round : (line.n.deliveredRound ?? null)
+    const key = round == null ? 'extra' : 'round-' + round
+    let section = sectionByKey.get(key)
+    if (!section) {
+      section = { key, round, items: [] }
+      sectionByKey.set(key, section)
+      timelineSections.push(section)
+    }
+    section.items.push(line)
+  }
+  timelineSections.sort((a, b) => {
+    if (a.round == null) return 1
+    if (b.round == null) return -1
+    return a.round - b.round
+  })
+  const latestRound = (session.contributions || []).reduce((m, c) => Math.max(m, c.round || 0), 0)
+  const latestTimelineKey = latestRound > 0 ? 'round-' + latestRound : (timelineSections[timelineSections.length - 1]?.key || '')
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <Button onClick={onBack}>← 议题列表</Button>
-        <span style={{
-          fontSize: 12, padding: '2px 10px', borderRadius: 999,
-          color: STATUS_HUE[session.status], border: `1px solid color-mix(in srgb, ${STATUS_HUE[session.status]} 40%, transparent)`,
-        }} data-testid="gp-status">{STATUS_LABEL[session.status]}</span>
-        <span style={{ fontSize: 12, opacity: 0.6 }}>
-          {session.id} · 轮数上限 {cfg.rounds} · 名册 {cfg.seats.map(seatName).join('/')}
-          {modeLabel ? ` · ${modeLabel}` : ''}{pathLabel ? ` · ${pathLabel}` : ''}{budgetLabel ? ` · 预算 ${budgetLabel} 分` : ''}
-          {cfg.untilConsensus ? ' · 共识停机' : ''}{cfg.pauseEachRound ? ' · 每轮停车' : ''}
-          {session.parentId ? ` · 续议自 ${session.parentId}` : ''}
-        </span>
-        <span style={{ flex: 1 }} />
-        <Button variant="outline" onClick={exportMd}>导出纪要</Button>
-        <Button variant="outline" onClick={exportJson}>导出 JSON</Button>
-        {session.status === 'completed' ? <Button variant="outline" onClick={startFollowUp} disabled={busy}>续议新场</Button> : null}
+    <section className="gp-view gp-record" data-testid="gp-record">
+      <header className="gp-record-head">
+        <div className="gp-record-title">
+          <div className="gp-record-kicker">
+            <button type="button" className="gp-btn is-quiet" onClick={onBack}>← 议题列表</button>
+            <span
+              className="gp-chip"
+              style={{ color: STATUS_HUE[session.status], borderColor: `color-mix(in srgb, ${STATUS_HUE[session.status]} 38%, transparent)` }}
+              data-testid="gp-status"
+            >
+              {STATUS_LABEL[session.status]}
+            </span>
+            <span>{session.id}</span>
+          </div>
+          <h2>{session.title}</h2>
+          <div className="gp-record-meta">
+            <span className="gp-chip">轮数上限 {cfg.rounds}</span>
+            <span className="gp-chip">名册 {cfg.seats.map(seatName).join(' / ')}</span>
+            {cfg.chairman ? <span className="gp-chip is-warm">主席 {seatName(cfg.chairman)}</span> : null}
+            {cfg.workspaceTitle || cfg.workspaceId ? <span className="gp-chip">工作空间 {cfg.workspaceTitle || cfg.workspaceId}</span> : null}
+            {modeLabel ? <span className="gp-chip">{modeLabel}</span> : null}
+            {pathLabel ? <span className="gp-chip">{pathLabel}</span> : null}
+            {budgetLabel ? <span className="gp-chip">预算 {budgetLabel} 分</span> : null}
+            {cfg.untilConsensus ? <span className="gp-chip is-warm">共识停机</span> : null}
+            {cfg.pauseEachRound ? <span className="gp-chip is-warm">每轮停车</span> : null}
+            {session.parentId ? <span className="gp-chip">续议自 {session.parentId}</span> : null}
+          </div>
+        </div>
+        <div className="gp-record-actions">
+          <Button variant="outline" onClick={exportMd}>导出纪要</Button>
+          <Button variant="outline" onClick={exportJson}>导出 JSON</Button>
+          {session.status === 'completed' ? <Button variant="outline" onClick={startFollowUp} disabled={busy}>续议新场</Button> : null}
         {resumable ? (
-          <Button onClick={() => void resume()} disabled={busy} title={blockNote || '保留全部发言，主席从下一轮继续'} data-testid="gp-resume">续跑本场</Button>
+            <Button onClick={() => void resume()} disabled={busy} title={blockNote || '保留全部发言，主席从下一轮继续'} data-testid="gp-resume">续跑本场</Button>
         ) : null}
         {ACTIVE_STATUSES.includes(session.status) ? (
-          <Button variant="outline" onClick={() => setClosing((v) => !v)} disabled={busy}>手动收口…</Button>
+            <Button variant="outline" onClick={() => setClosing((v) => !v)} disabled={busy}>手动收口…</Button>
         ) : null}
         {ACTIVE_STATUSES.includes(session.status) ? (
-          <Button variant="outline" onClick={() => void act(async () => { await api('cancel', { id: session.id }) })} disabled={busy}>终止本场</Button>
+            <Button variant="outline" onClick={() => void act(async () => { await api('cancel', { id: session.id }) })} disabled={busy}>终止本场</Button>
         ) : null}
-        <Button variant="outline" onClick={() => void act(async () => { await api('remove', { id: session.id }); onBack() })} disabled={busy || session.status === 'running'} title={session.status === 'running' ? '先终止本场再删除' : ''}>删除</Button>
-      </div>
+          <Button variant="outline" onClick={() => void act(async () => { await api('remove', { id: session.id }); onBack() })} disabled={busy || session.status === 'running'} title={session.status === 'running' ? '先终止本场再删除' : ''}>删除</Button>
+        </div>
+      </header>
 
-      {resumable && blockNote ? <div style={{ fontSize: 12, color: '#f59e0b' }}>{blockNote}</div> : null}
+      {resumable && blockNote ? <div className="gp-notice gp-notice--warn">{blockNote}</div> : null}
 
       {closing && ACTIVE_STATUSES.includes(session.status) ? (
-        <div style={{ ...CARD, borderColor: '#22c55e' }} data-testid="gp-closing">
-          <div style={{ fontSize: 12, opacity: 0.8, marginBottom: 6 }}>
+        <section className="gp-notice gp-notice--good" data-testid="gp-closing">
+          <div className="gp-notice-head">手动收口</div>
+          <div className="gp-notice-body" style={{ marginBottom: 9 }}>
             手动收口（与主席收口同一道共识门）：小结将作为终局 Verdict 的 summary 落档；
             untilConsensus 场未达一致且未到轮上限会被拒绝，轮次用尽后放行但标记部分共识。
           </div>
-          <textarea
-            value={closeSummary} rows={3} style={textareaStyle(3)} data-testid="gp-close-summary"
-            onChange={(e) => setCloseSummary(e.target.value)} placeholder="收口小结（必填）"
-          />
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <div className="gp-field">
+            <textarea
+              value={closeSummary} rows={3} data-testid="gp-close-summary"
+              onChange={(e) => setCloseSummary(e.target.value)} placeholder="收口小结（必填）"
+            />
+          </div>
+          <div className="gp-notice-actions">
             <Button
               disabled={!closeSummary.trim() || busy}
               onClick={() => void act(async () => {
@@ -1398,56 +2434,65 @@ function SessionView({
             >确认收口</Button>
             <Button variant="outline" onClick={() => setClosing(false)}>取消</Button>
           </div>
-        </div>
+        </section>
       ) : null}
 
-      <div style={CARD}>
-        <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>{session.title}</div>
-        {session.brief.successCriteria ? <div style={{ fontSize: 12, opacity: 0.8, marginBottom: 4 }}><b>成功标准：</b>{session.brief.successCriteria}</div> : null}
-        {session.brief.context ? <div style={{ fontSize: 12, opacity: 0.8 }}><b>背景：</b>{session.brief.context}</div> : null}
-        {session.brief.materials?.length ? <div style={{ fontSize: 12, opacity: 0.6 }}>材料 {session.brief.materials.length} 块</div> : null}
-        <div style={{ marginTop: 8 }}>
-          <PhaseTrack session={session} />
+      <div className="gp-brief-card">
+        <div className="gp-brief-grid">
+          <div className="gp-brief-copy">
+            <h3>议题卷</h3>
+            {session.brief.topic ? <p><b>议题：</b>{session.brief.topic}</p> : null}
+            {session.brief.successCriteria ? <p><b>成功标准：</b>{session.brief.successCriteria}</p> : null}
+            {session.brief.context ? <p><b>背景：</b>{session.brief.context}</p> : null}
+            {!session.brief.topic && !session.brief.successCriteria && !session.brief.context ? <p>本场没有附加背景；判断以席位公开观点与最终 Verdict 为准。</p> : null}
+          </div>
+          <div className="gp-brief-facts">
+            <div className="gp-fact"><span>公开观点</span><strong>{(session.contributions || []).length}</strong></div>
+            <div className="gp-fact"><span>席位</span><strong>{cfg.seats.length}</strong></div>
+            <div className="gp-fact"><span>待收口分歧</span><strong>{openIssues.length}</strong></div>
+            <div className="gp-fact"><span>材料</span><strong>{session.brief.materials?.length || 0} 块</strong></div>
+          </div>
         </div>
+        <PhaseTrack session={session} />
       </div>
 
       {session.error ? (
-        <div style={{ ...CARD, borderColor: '#fb923c', fontSize: 12, color: '#fb923c' }} data-testid="gp-session-error">{session.error}</div>
+        <div className="gp-notice gp-notice--danger" data-testid="gp-session-error">{session.error}</div>
       ) : null}
 
       {session.gatePending ? (
-        <div style={{ ...CARD, borderColor: '#f59e0b' }} data-testid="gp-gate">
-          <div style={{ fontSize: 13, fontWeight: 600, color: '#f59e0b', marginBottom: 4 }}>轮间决策门待放行（每轮之间停一次）</div>
-          {session.gateReason ? <div style={{ fontSize: 12, opacity: 0.8, marginBottom: 6 }}>{session.gateReason}</div> : null}
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <section className="gp-notice gp-notice--warn" data-testid="gp-gate">
+          <div className="gp-notice-head" style={{ color: 'var(--dsw-alias-state-warn-label)' }}>轮间决策门待放行（每轮之间停一次）</div>
+          {session.gateReason ? <div className="gp-notice-body">{session.gateReason}</div> : null}
+          <div className="gp-notice-actions">
             <Button onClick={() => void releaseGate()} disabled={busy}>放行下一轮</Button>
-            <span style={{ fontSize: 12, opacity: 0.6 }}>
+            <span className="gp-muted" style={{ fontSize: 11 }}>
               放行后自动唤起主席会话——在其输入框发任意消息（如「继续」）即开{suggested ? `第 ${suggested} 轮` : '下一轮'}。
             </span>
           </div>
-        </div>
+        </section>
       ) : null}
 
       {session.pendingQuestion ? (
-        <div style={{ ...CARD, borderColor: '#f59e0b' }} data-testid="gp-question">
-          <div style={{ fontSize: 13, fontWeight: 600, color: '#f59e0b', marginBottom: 4 }}>
+        <section className="gp-notice gp-notice--warn" data-testid="gp-question">
+          <div className="gp-notice-head" style={{ color: 'var(--dsw-alias-state-warn-label)' }}>
             {session.pendingQuestion.seatName} 提问（全场已停车等回答）
           </div>
           <div style={{ fontSize: 13, marginBottom: 8 }}>{session.pendingQuestion.question}</div>
-          {session.pendingQuestion.default ? <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 8 }}>建议默认：{session.pendingQuestion.default}</div> : null}
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Input value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="你的回答…" />
+          {session.pendingQuestion.default ? <div className="gp-muted" style={{ fontSize: 11, marginBottom: 8 }}>建议默认：{session.pendingQuestion.default}</div> : null}
+          <div className="gp-ops-row">
+            <div className="gp-ops-field"><Input value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="你的回答…" /></div>
             <Button
               disabled={!answer.trim() || busy}
               onClick={() => void act(async () => { await api('note', { id: session.id, kind: 'answer', text: answer }); setAnswer('') })}
             >回答并继续</Button>
           </div>
-        </div>
+        </section>
       ) : null}
 
       <StopBanner stop={stop} session={session} />
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <div className="gp-viewbar">
         <SegmentedTabs
           label="场次视图"
           value={tab}
@@ -1464,11 +2509,12 @@ function SessionView({
       </div>
 
       {tab === 'live' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="gp-panel-live">
+        <div className="gp-tab-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="gp-panel-live">
           {canInterject ? (
-            <>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                <div style={{ flex: 1 }}>
+            <section className="gp-ops" aria-label="议事操作台">
+              <div className="gp-ops-row">
+                <label>全场插话</label>
+                <div className="gp-ops-field">
                   <Input value={note} onChange={(event) => setNote(event.target.value)} placeholder="向全场插话（下一轮全体可见、必须回应）…" />
                 </div>
                 <Button
@@ -1476,12 +2522,12 @@ function SessionView({
                   onClick={() => void act(async () => { await api('note', { id: session.id, kind: 'note', text: note }); setNote('') })}
                 >插话</Button>
               </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <span style={{ fontSize: 12, opacity: 0.7, whiteSpace: 'nowrap' }}>点名提问</span>
-                <select value={askSeat} onChange={(e) => setAskSeat(e.target.value)} style={selectStyle} data-testid="gp-ask-seat">
+              <div className="gp-ops-row">
+                <label>点名提问</label>
+                <select value={askSeat} onChange={(e) => setAskSeat(e.target.value)} className="gp-select" data-testid="gp-ask-seat">
                   {cfg.seats.map((sid) => <option key={sid} value={sid}>{seatName(sid)}</option>)}
                 </select>
-                <div style={{ flex: 1 }}>
+                <div className="gp-ops-field">
                   <Input value={askText} onChange={(event) => setAskText(event.target.value)} placeholder="向该席点名提问（下一轮它的第一段必须回答）…" />
                 </div>
                 <Button
@@ -1489,7 +2535,7 @@ function SessionView({
                   onClick={() => void act(async () => { await api('note', { id: session.id, kind: 'ask', targetSeat: askSeat, text: askText }); setAskText('') })}
                 >点名</Button>
               </div>
-            </>
+            </section>
           ) : null}
 
           {runningSeats.map((sid) => (
@@ -1501,30 +2547,59 @@ function SessionView({
             />
           ))}
           {(session.contributions || []).length === 0 && runningSeats.length === 0 && (session.notes || []).length === 0 ? (
-            <div style={{ fontSize: 13, opacity: 0.6 }}>
-              待开议：点下面按钮唤主席开场（起一条「众神殿」预设会话，主席自动取件本议题开始第 1 轮）。
-              <div style={{ marginTop: 8 }}><Button onClick={startChairmanQuiet}>唤主席开场</Button></div>
+            <div className="gp-start-call">
+              <div>
+                <h3>本场还在等候开场</h3>
+                <p>点击右侧按钮唤主席开场：起一条「众神殿」预设会话，主席自动取件本议题并开始第 1 轮。</p>
+              </div>
+              <Button onClick={() => startChairmanQuiet(chairWorkspaceId)}>唤主席开场</Button>
             </div>
           ) : null}
 
-          {(() => {
-            let lastRound: number | null = null
-            return lines.map((line) => {
-              if (line.kind === 'n') return <UserNoteCard key={line.n.id} n={line.n} seatName={seatName} />
-              const header = lastRound !== line.c.round ? (
-                <div key={'h-' + line.c.id} style={{ fontSize: 11, opacity: 0.5, marginTop: 4 }}>
-                  ── 第 {line.c.round} 轮{line.c.round === 1 ? '（开场）' : ''} ──
-                </div>
-              ) : null
-              lastRound = line.c.round
+          <div className="gp-timeline">
+            {timelineSections.map((section) => {
+              const open = roundOpen[section.key] ?? section.key === latestTimelineKey
+              const contributions = section.items.filter((line): line is Extract<typeof line, { kind: 'c' }> => line.kind === 'c').map((line) => line.c)
+              const noteCount = section.items.length - contributions.length
+              const phaseText = contributions.length
+                ? contributions.every((c) => c.phase === 'moderation')
+                  ? '主席小结'
+                  : contributions.some((c) => c.phase === 'opening')
+                    ? '开场'
+                    : '讨论'
+                : '用户输入'
+              const title = section.round == null ? '补充记录' : `第 ${section.round} 轮`
               return (
-                <Fragment key={line.c.id}>
-                  {header}
-                  <ContributionCard c={line.c} seatName={seatName} />
-                </Fragment>
+                <details
+                  key={section.key}
+                  className={'gp-round-section' + (open ? ' is-open' : '')}
+                  open={open}
+                  data-testid={'gp-round-section-' + (section.round ?? 'extra')}
+                >
+                  <summary
+                    className="gp-round-summary"
+                    aria-label={`${title}，${phaseText}，${contributions.length} 条发言${open ? '，收起' : '，展开'}`}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      setRoundOpen((cur) => ({ ...cur, [section.key]: !open }))
+                    }}
+                  >
+                    <span className="gp-round-index" aria-hidden="true">{section.round == null ? '补' : String(section.round).padStart(2, '0')}</span>
+                    <span className="gp-round-copy">
+                      <strong>{title}</strong>
+                      <small>{phaseText} · {contributions.length} 条发言{noteCount ? ` · ${noteCount} 条用户记录` : ''}</small>
+                    </span>
+                    <span className="gp-round-toggle">{open ? '收起' : '展开'}<i aria-hidden="true" /></span>
+                  </summary>
+                  <div className="gp-round-body">
+                    {section.items.map((line) => line.kind === 'n'
+                      ? <UserNoteCard key={line.n.id} n={line.n} seatName={seatName} />
+                      : <ContributionCard key={line.c.id} c={line.c} seatName={seatName} />)}
+                  </div>
+                </details>
               )
-            })
-          })()}
+            })}
+          </div>
         </div>
       ) : null}
 
@@ -1537,21 +2612,34 @@ function SessionView({
       ) : null}
 
       {tab === 'ledger' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="gp-panel-ledger">
-          <div style={CARD}>
-            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-              分歧台账（open {openIssues.length}/{(session.issues || []).length}）
+        <div className="gp-tab-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="gp-panel-ledger">
+          <section className="gp-panel">
+            <div className="gp-panel-head">
+              <div>
+                <h3>分歧台账（open {openIssues.length}/{(session.issues || []).length}）</h3>
+                <p>分歧不因收口消失。每条都保留提出轮次、当前状态与去向。</p>
+              </div>
+              {openIssues.length ? <span className="gp-chip is-warm">{openIssues.length} 项待收口</span> : <span className="gp-chip">当前无待收口</span>}
+            </div>
+            <div className="gp-ledger-summary">
+              <div className="gp-ledger-stat"><b>{openIssues.length}</b><span>未闭合</span></div>
+              <div className="gp-ledger-stat"><b>{(session.issues || []).filter((i) => i.status === 'resolved').length}</b><span>已撤回</span></div>
+              <div className="gp-ledger-stat"><b>{(session.issues || []).filter((i) => i.status === 'dissent').length}</b><span>保留异议</span></div>
             </div>
             {(session.issues || []).length === 0 ? (
-              <div style={{ fontSize: 12, opacity: 0.6 }}>还没有台账条目——席位声明剩余分歧或定向质疑时自动入账。</div>
+              <div className="gp-empty">
+                <span className="gp-empty-mark"><PanelIcon /></span>
+                <h3>台账还是空的</h3>
+                <p>席位声明剩余分歧、定向质疑或用户插话形成待办命题时，会自动在这里入账。</p>
+              </div>
             ) : session.issues.map((i) => <LedgerItem key={i.id} i={i} />)}
-          </div>
+          </section>
           <ChairReceiptsCard receipts={receipts} seatName={seatName} />
         </div>
       ) : null}
 
       {tab === 'minutes' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="gp-panel-minutes">
+        <div className="gp-tab-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="gp-panel-minutes">
           {session.verdict ? (
             <VerdictCard
               session={session}
@@ -1561,15 +2649,17 @@ function SessionView({
               }}
             />
           ) : (
-            <div style={{ ...CARD, fontSize: 13, opacity: 0.6 }} data-testid="gp-no-verdict">
-              {session.status === 'completed' ? '本场已结束但还没有终局小结——可用上方「手动收口…」补落（同一道共识门）。' : '收口后这里出终局小结：核心结论、建议、成功标准覆盖、行动提案与分歧复核。'}
+            <div className="gp-empty" data-testid="gp-no-verdict">
+              <span className="gp-empty-mark"><PanelIcon /></span>
+              <h3>{session.status === 'completed' ? '已结束，尚未落终局小结' : '终局小结尚未生成'}</h3>
+              <p>{session.status === 'completed' ? '可用上方「手动收口…」补落，仍走同一道共识门。' : '收口后将在这里呈现核心结论、建议、成功标准覆盖、行动提案与分歧复核。'}</p>
             </div>
           )}
           {(session.warnings || []).length ? (
-            <details style={CARD} data-testid="gp-warnings">
-              <summary style={{ fontSize: 12, opacity: 0.7, cursor: 'pointer' }}>审计与警示（{session.warnings!.length}，新在上）</summary>
+            <details className="gp-panel" data-testid="gp-warnings">
+              <summary className="gp-muted" style={{ cursor: 'pointer', fontSize: 11.5 }}>审计与警示（{session.warnings!.length}，新在上）</summary>
               {[...session.warnings!].reverse().map((w, i) => (
-                <div key={i} style={{ fontSize: 12, opacity: 0.75, padding: '3px 0', borderTop: `1px solid ${BORDER_L3}` }}>· {w}</div>
+                <div key={i} className="gp-issue-meta" style={{ padding: '7px 0', borderTop: `1px solid var(--gp-line)` }}>· {w}</div>
               ))}
             </details>
           ) : null}
@@ -1580,8 +2670,8 @@ function SessionView({
         <SeatDetailDrawer session={session} seatId={drawerSeat} seats={seats} seatName={seatName} onClose={() => setDrawerSeat('')} />
       ) : null}
 
-      {error ? <div style={{ color: '#ef4444', fontSize: 12 }}>{error}</div> : null}
-    </div>
+      {error ? <div className="gp-notice gp-notice--danger" role="alert">{error}</div> : null}
+    </section>
   )
 }
 
@@ -1596,6 +2686,100 @@ const FILTER_LABEL: Record<FilterId, string> = {
 const filterOf = (s: SessionRow): FilterId =>
   ACTIVE_STATUSES.includes(s.status) ? 'active' : s.status === 'completed' ? 'done' : s.status === 'interrupted' ? 'interrupted' : 'closed'
 
+const RAIL_COLLAPSED_KEY = 'gaea.pantheon.rail-collapsed.v1'
+const readRailCollapsed = () => {
+  try { return localStorage.getItem(RAIL_COLLAPSED_KEY) === '1' } catch { return false }
+}
+
+function PantheonSkeleton() {
+  return (
+    <div className="gp-view gp-skeleton" aria-label="正在读取众神殿">
+      <div className="gp-skeleton-bar" style={{ width: '18%' }} />
+      <div className="gp-skeleton-bar" style={{ width: '54%', height: 34 }} />
+      <div className="gp-skeleton-bar" style={{ width: '38%' }} />
+      <div className="gp-skeleton-card" />
+      <div className="gp-skeleton-card" style={{ height: 180 }} />
+    </div>
+  )
+}
+
+function WelcomeHall({ seats, onCompose }: { seats: SeatRow[]; onCompose: () => void }) {
+  const ready = seats.filter((s) => s.available).length
+  return (
+    <div className="gp-view gp-fade-in" data-testid="gp-welcome">
+      <section className="gp-welcome-hero" aria-labelledby="gp-welcome-title">
+        <div className="gp-welcome-copy">
+          <span className="gp-eyebrow">Gaea Council · 本机议事厅</span>
+          <h1 id="gp-welcome-title" className="gp-serif">
+            <span>一问入殿，</span>
+            <span>四席共议，落笔成断。</span>
+          </h1>
+          <p>让异构模型围绕同一个议题公开交锋。每一步发言、分歧、证据与收口都留档可查，最后由你签注。</p>
+          <div className="gp-welcome-actions">
+            <button type="button" className="gp-btn is-primary" onClick={onCompose}>立题开议</button>
+            <span className="gp-readiness"><i />{ready}/{seats.length || 4} 席已就绪 · 只在本机议事</span>
+          </div>
+        </div>
+
+        <div className="gp-council-preview gp-bevel">
+          <div className="gp-core">
+            <div className="gp-preview-head">
+              <span className="gp-brand-mark"><PanelIcon /></span>
+              <div>
+                <strong>本机席次</strong>
+                <small>清点此刻能入席的引擎</small>
+              </div>
+              <span className="gp-chip is-warm">{ready}/{seats.length || 0} 在位</span>
+            </div>
+            <div className="gp-preview-grid">
+              {seats.length ? seats.map((s) => (
+                <div
+                  key={s.id}
+                  className={'gp-preview-seat' + (s.available ? ' is-ready' : '')}
+                  style={{ '--seat-hue': SEAT_HUE[s.id] || 'var(--gp-gold)' } as CSSProperties}
+                  title={s.available ? (s.detail || s.model) : (s.reason || '不可用')}
+                >
+                  <SeatMedal seatId={s.id} size="sm" />
+                  <div className="gp-preview-seat-copy">
+                    <strong>{s.name}席</strong>
+                    <small>{s.available ? s.model : (s.reason || '不可用')}</small>
+                  </div>
+                  <span className="gp-seat-state"><i />{s.available ? '在位' : '缺席'}</span>
+                </div>
+              )) : (
+                <div className="gp-preview-seat"><div className="gp-preview-seat-copy"><strong>等待席位探针</strong><small>稍后刷新名册</small></div></div>
+              )}
+            </div>
+            <div className="gp-preview-foot"><i />开场陈述 <i />补充论证 <i />协作综合</div>
+          </div>
+        </div>
+      </section>
+
+      <section className="gp-stage" aria-label="议事流程">
+        <div className="gp-stage-step">
+          <span>01 / 立题</span>
+          <strong className="gp-serif">把问题钉住</strong>
+          <p>写下背景、边界和成功标准。议题不清，席位再多也只会热闹。</p>
+        </div>
+        <div className="gp-stage-step">
+          <span>02 / 众议</span>
+          <strong className="gp-serif">让分歧露面</strong>
+          <p>每席公开给判断、依据与翻转条件；你能随时插话、点名或叫停。</p>
+        </div>
+        <div className="gp-stage-step">
+          <span>03 / 汇断</span>
+          <strong className="gp-serif">把结论签实</strong>
+          <p>主席汇总时不抹平异议。行动提案只供你审阅，不会自动执行或写盘。</p>
+        </div>
+      </section>
+      <div className="gp-stage-note">
+        <span><b>档案优先</b> · 左侧每一场都可回到原始发言、台账与 Verdict</span>
+        <span>圆桌议事 / 独立开场 / 互盲驳论</span>
+      </div>
+    </div>
+  )
+}
+
 function PantheonPanel() {
   const [seats, setSeats] = useState<SeatRow[]>([])
   const [sessions, setSessions] = useState<SessionRow[]>([])
@@ -1608,10 +2792,14 @@ function PantheonPanel() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [phase, setPhase] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle')
   const [error, setError] = useState('')
+  const [railCollapsed, setRailCollapsed] = useState(readRailCollapsed)
   const selectedRef = useRef('')
   selectedRef.current = selected
 
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
+  useEffect(() => {
+    try { localStorage.setItem(RAIL_COLLAPSED_KEY, railCollapsed ? '1' : '0') } catch { /* 存储不可用时只保留当前会话状态 */ }
+  }, [railCollapsed])
 
   useEffect(() => {
     let cancelled = false
@@ -1659,14 +2847,14 @@ function PantheonPanel() {
     setRefreshKey((k) => k + 1)
   }, [])
 
-  const startChairman = useCallback(async () => {
+  const startChairman = useCallback(async (workspaceId?: string) => {
     try {
-      await startChairmanSession()
+      await startChairmanSession(workspaceId)
     } catch { /* 无壳通道就只建档，用户手动起会话 */ }
   }, [])
 
-  const onStart = async (id: string) => {
-    await startChairman()
+  const onStart = async (id: string, workspaceId?: string) => {
+    await startChairman(workspaceId)
     refresh()
     void open(id)
   }
@@ -1678,73 +2866,197 @@ function PantheonPanel() {
       if (!q) return true
       return s.title.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)
     })
+  const counts = Object.fromEntries(
+    (Object.keys(FILTER_LABEL) as FilterId[]).map((f) => [f, f === 'all' ? sessions.length : sessions.filter((s) => filterOf(s) === f).length]),
+  ) as Record<FilterId, number>
+  const readySeats = seats.filter((s) => s.available).length
+  const openComposer = () => {
+    setComposing(true)
+    setSelected('')
+    setDetail(null)
+    setReply(null)
+  }
+  const backToHall = () => {
+    setSelected('')
+    setDetail(null)
+    setReply(null)
+    setComposing(false)
+  }
 
   return (
-    <div className="gp-root" style={{ display: 'flex', flexDirection: 'column', gap: 12, height: '100%', padding: '14px 16px', overflow: 'auto', borderRadius: 14 }}>
+    <div className={'gp-root' + (railCollapsed ? ' is-rail-collapsed' : '')}>
       <style>{THEME_STYLE}</style>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div className="gp-gold-word" style={{ fontSize: 17, fontWeight: 800, letterSpacing: 1 }}>众神殿</div>
-        <span style={{ fontSize: 12, opacity: 0.6 }}>本机异构四席圆桌 · 议事台</span>
-        <span style={{ flex: 1 }} />
-        <Button onClick={refresh}><IconRefreshOutlineRegular /></Button>
-        <Button onClick={() => { setComposing(true); setSelected(''); setDetail(null) }}>
-          <IconPlusOutlineRegular /> 开议题
-        </Button>
-      </div>
-
-      <Roster seats={seats} />
-
-      {phase === 'failed' ? (
-        <div style={{ color: '#ef4444', fontSize: 13 }} data-testid="gp-failed">
-          <IconWarningTriangleOutlineRegular /> 数据面不可用：{error}
+      <aside className={'gp-rail' + (railCollapsed ? ' is-collapsed' : '')} aria-label="众神殿档案栏">
+        <header className="gp-rail-head">
+          <button type="button" className="gp-brand-mark" onClick={backToHall} aria-label="返回众神殿议事厅"><PanelIcon /></button>
+          <div className="gp-brand-copy">
+            <span className="gp-eyebrow" style={{ fontSize: 9 }}>Gaea Council</span>
+            <div className="gp-gold-word gp-serif">众神殿</div>
+            <p>异构四席 · 本机议事台</p>
+          </div>
+          <button
+            type="button"
+            className="gp-icon-btn gp-rail-toggle"
+            onClick={() => setRailCollapsed((v) => !v)}
+            aria-label={railCollapsed ? '展开讨论档案' : '折叠讨论档案'}
+            aria-expanded={!railCollapsed}
+            aria-controls="gp-rail-content"
+            data-testid="gp-rail-toggle"
+            title={railCollapsed ? '展开讨论档案' : '折叠讨论档案'}
+          >
+            <span className="gp-fold-chevron" aria-hidden="true" />
+          </button>
+        </header>
+        <div className="gp-rail-create">
+          <button type="button" className="gp-btn is-primary" onClick={openComposer} aria-label="开议题" title="开议题">
+            <IconPlusOutlineRegular /><span className="gp-create-label">开议题</span>
+          </button>
         </div>
-      ) : null}
-
-      {composing ? (
-        <Composer onDone={(id) => { setComposing(false); void onStart(id) }} onCancel={() => setComposing(false)} seatRows={seats} />
-      ) : null}
-
-      {detail ? (
-        <SessionView session={detail} reply={reply} seats={seats} onRefresh={refresh} onBack={() => { setSelected(''); setDetail(null); setReply(null) }} onOpen={(id) => void open(id)} />
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-testid="gp-list">
-          {sessions.length > 0 ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {(Object.keys(FILTER_LABEL) as FilterId[]).map((f) => (
-                <Button key={f} variant={filter === f ? undefined : 'outline'} onClick={() => setFilter(f)}>{FILTER_LABEL[f]}</Button>
-              ))}
-              <div style={{ flex: 1 }} />
-              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜标题 / 场次 ID" />
-            </div>
-          ) : null}
-          {sessions.length === 0 && phase === 'ready' ? (
-            <div style={{ fontSize: 13, opacity: 0.6 }}>还没有议题——点右上「开议题」立一场。</div>
-          ) : null}
-          {shown.map((s) => (
-            <div
-              key={s.id}
-              data-testid="gp-row"
-              className="gp-list-row"
-              onClick={() => void open(s.id)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, cursor: 'pointer',
-                border: `1px solid ${BORDER}`,
-              }}
+        <div className="gp-rail-meta">
+          <span><strong>{readySeats}</strong> / {seats.length || 0} 席在位</span>
+          <span>{sessions.length} 场档案</span>
+        </div>
+        <button
+          type="button"
+          className="gp-collapsed-shortcut"
+          onClick={() => setRailCollapsed(false)}
+          aria-label={`展开讨论档案，共 ${sessions.length} 场`}
+          aria-controls="gp-rail-content"
+          aria-expanded={false}
+          data-testid="gp-rail-shortcut"
+          title="展开讨论档案"
+        >
+          <PanelIcon />
+          <span>档案</span>
+          <b>{sessions.length}</b>
+        </button>
+        <div className="gp-collapsed-seats" aria-label="本机席位状态">
+          <span className="gp-collapsed-seats-label">{readySeats}/{seats.length || 0}</span>
+          {seats.map((seat) => (
+            <span
+              key={seat.id}
+              className="gp-collapsed-seat"
+              title={`${seat.name}席 · ${seat.available ? '在位' : (seat.reason || '不可用')}`}
             >
-              <span style={{ width: 8, height: 8, borderRadius: 999, background: STATUS_HUE[s.status], flexShrink: 0 }} />
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.title || s.id}</div>
-                <div style={{ fontSize: 11, opacity: 0.6 }}>
-                  {STATUS_LABEL[s.status]} · {fmtTime(s.createdAt)} · 发言 {s.contributions} · open 台账 {s.openIssues}{s.hasVerdict ? ' · 已出小结' : ''}{s.signedOff ? ' · 已签注' : ''}
-                </div>
-              </div>
-              {s.status === 'interrupted' ? <Tag tone="warning">可续跑</Tag> : null}
-              {s.openIssues > 0 && ACTIVE_STATUSES.includes(s.status) ? <Tag tone="warning">{s.openIssues} 项待收口</Tag> : null}
-              <span style={{ fontSize: 11, opacity: 0.5 }}>{s.id}</span>
-            </div>
+              <SeatMedal seatId={seat.id} size="sm" />
+            </span>
           ))}
         </div>
-      )}
+        <div id="gp-rail-content" className="gp-rail-scroll">
+          <div className="gp-rail-section-head">
+            <span>议事档案</span>
+            <span className="gp-rail-count">{shown.length}</span>
+          </div>
+          <div className="gp-rail-tools">
+            <label className="gp-search">
+              <input
+                type="search"
+                data-testid="gp-search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="搜标题 / 场次 ID"
+                aria-label="搜索议事档案"
+              />
+            </label>
+            <div className="gp-filters" role="group" aria-label="讨论状态筛选">
+              {(Object.keys(FILTER_LABEL) as FilterId[]).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  data-testid={'gp-filter-' + f}
+                  className={'gp-filter' + (filter === f ? ' is-active' : '')}
+                  aria-pressed={filter === f}
+                  onClick={() => setFilter(f)}
+                >
+                  {FILTER_LABEL[f]}<span>{counts[f]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {phase === 'ready' && sessions.length === 0 ? (
+            <div className="gp-rail-empty">档案还是空的。<br />点上方「开议题」立第一场。</div>
+          ) : null}
+          {sessions.length > 0 && shown.length === 0 ? (
+            <div className="gp-rail-empty">没有符合当前筛选的场次。<br />换个关键词或状态看看。</div>
+          ) : null}
+          {shown.length ? (
+            <nav className="gp-session-list" aria-label="议事场次" data-testid="gp-list">
+              {shown.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  data-testid="gp-row"
+                  aria-current={selected === s.id ? 'true' : undefined}
+                  className={'gp-session-row' + (selected === s.id ? ' is-active' : '')}
+                  onClick={() => void open(s.id)}
+                >
+                  <span className="gp-session-dot" style={{ background: STATUS_HUE[s.status], color: STATUS_HUE[s.status] }} />
+                  <span className="gp-session-copy">
+                    <span className="gp-session-title">{s.title || s.id}</span>
+                    <span className="gp-session-summary">
+                      {STATUS_LABEL[s.status]} · 发言 {s.contributions} · 台账 {s.openIssues}{s.hasVerdict ? ' · 已出小结' : ''}{s.signedOff ? ' · 已签注' : ''}
+                    </span>
+                  </span>
+                  <span className="gp-session-side">
+                    <time className="gp-session-time" dateTime={new Date(s.createdAt).toISOString()}>{fmtTime(s.createdAt)}</time>
+                    {s.status === 'interrupted' ? <span className="gp-chip is-warm">可续跑</span> : null}
+                    {s.openIssues > 0 && ACTIVE_STATUSES.includes(s.status) ? <span className="gp-chip">待收口 {s.openIssues}</span> : null}
+                  </span>
+                </button>
+              ))}
+            </nav>
+          ) : null}
+        </div>
+        <footer className="gp-rail-roster">
+          <div className="gp-rail-roster-head"><strong>本机席次</strong><span>探针 {readySeats}/{seats.length || 0} 在位</span></div>
+          <Roster seats={seats} />
+        </footer>
+      </aside>
+
+      <main className="gp-main">
+        <header className="gp-main-top">
+          <div className="gp-crumbs">
+            <strong>众神殿</strong><i /><span>{composing ? '立题卷' : detail ? '议事纪要' : '议事厅'}</span>
+          </div>
+          <span className="gp-spacer" />
+          <span>{detail ? detail.id : '本机 · 档案只读'}</span>
+          <button type="button" className="gp-icon-btn" onClick={refresh} aria-label="刷新名册与档案" title="刷新名册与档案">
+            <IconRefreshOutlineRegular />
+          </button>
+        </header>
+
+        {phase === 'failed' ? (
+          <div className="gp-view gp-error-state" data-testid="gp-failed" role="alert">
+            <IconWarningTriangleOutlineRegular />
+            <div>
+              <b>数据面不可用：{error}</b>
+              <div className="gp-muted" style={{ marginTop: 3 }}>档案目录或本机服务暂时不可读。已有内容不会被这次失败覆盖，可稍后重试。</div>
+            </div>
+          </div>
+        ) : composing ? (
+          <Composer
+            onDone={(id, workspaceId) => { setComposing(false); void onStart(id, workspaceId) }}
+            onCancel={() => setComposing(false)}
+            seatRows={seats}
+          />
+        ) : detail ? (
+          <SessionView
+            session={detail}
+            reply={reply}
+            seats={seats}
+            onRefresh={refresh}
+            onBack={backToHall}
+            onOpen={(id) => void open(id)}
+          />
+        ) : selected ? (
+          <PantheonSkeleton />
+        ) : phase === 'ready' ? (
+          <WelcomeHall seats={seats} onCompose={openComposer} />
+        ) : (
+          <PantheonSkeleton />
+        )}
+      </main>
     </div>
   )
 }
@@ -1806,30 +3118,50 @@ function apply(ctx: unknown) {
     c.slots!.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 43, label: '众神殿' }, PanelIcon),
   )
   gateCtx = ctx
-  // 起会话链（横幅「唤主席开场」/开议题自动起会话）：照 wenxue startEditing——
-  // 找赋牌「众神殿」的工作区，回退当前默认；agentPreset=pantheon。
-  ;(window as unknown as Record<string, unknown>).__gaeaPantheonStart = async (label: string) => {
-    const uw = c.get?.('uiWorkspace') as {
+  type UiWorkspace = {
       createNamed?: (opts: { workspaceId: string; agentPreset?: string }) => Promise<string>
       openSession?: (sessionId: string) => Promise<unknown>
       startSession?: (workspaceId: string, opts?: { agentPreset?: string }) => Promise<unknown>
       workspaces?: { list?: { getSnapshot?: () => { items?: { workspaceId: string; title?: string; path?: string }[] } } }
-    } | undefined
-    if (!uw || typeof uw.createNamed !== 'function' || typeof uw.openSession !== 'function') throw new Error('uiWorkspace 不可用（createNamed/openSession 缺席）')
-    const items = uw.workspaces?.list?.getSnapshot?.()?.items || []
-    let assigned: string[] = []
+    }
+  const uiWorkspaceOf = () => c.get?.('uiWorkspace') as UiWorkspace | undefined
+  const assignedFor = (label: string): Set<string> => {
+    const out = new Set<string>()
     try {
       const raw = JSON.parse(localStorage.getItem('gaea.board-workspaces.v1') || '{}')
       const src = raw && raw.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
       for (const wid of Object.keys(src)) {
         const list = Array.isArray(src[wid]) ? src[wid] : []
-        if (list.includes(label)) assigned.push(wid)
+        if (list.includes(label)) out.add(wid)
       }
     } catch { /* 无赋牌表就走默认 */ }
-    const target = items.find((w) => assigned.includes(w.workspaceId))
+    return out
+  }
+  const listWorkspaceRows = (): PantheonWorkspace[] => {
+    const uw = uiWorkspaceOf()
+    const items = uw?.workspaces?.list?.getSnapshot?.()?.items || []
+    const assigned = assignedFor('众神殿')
+    return items.map((w) => ({
+      workspaceId: w.workspaceId,
+      title: w.title || '',
+      path: w.path || '',
+      assigned: assigned.has(w.workspaceId),
+    })).sort((a, b) => Number(b.assigned) - Number(a.assigned) || a.title.localeCompare(b.title, 'zh-CN'))
+  }
+  ;(window as unknown as Record<string, unknown>).__gaeaPantheonWorkspaces = listWorkspaceRows
+  // 起会话链（横幅「唤主席开场」/开议题自动起会话）：照 wenxue startEditing——
+  // 显式选择的工作区优先；否则找赋牌「众神殿」的工作区，再回退默认；agentPreset=pantheon。
+  ;(window as unknown as Record<string, unknown>).__gaeaPantheonStart = async (label: string, workspaceId?: string) => {
+    const uw = uiWorkspaceOf()
+    if (!uw || typeof uw.createNamed !== 'function' || typeof uw.openSession !== 'function') throw new Error('uiWorkspace 不可用（createNamed/openSession 缺席）')
+    const items = uw.workspaces?.list?.getSnapshot?.()?.items || []
+    const assigned = assignedFor(label)
+    const target = (workspaceId ? items.find((w) => w.workspaceId === workspaceId) : undefined)
+      || items.find((w) => assigned.has(w.workspaceId))
       || items.find((w) => w.title === label)
       || items.find((w) => w.title === 'default-workspace' || /default-workspace/i.test(w.path || ''))
       || items[0]
+    if (!target?.workspaceId) throw new Error('没有可用工作空间：请先在 Gaea 中创建工作区，再开议题')
     // createNamed 建会话拿 id，再走壳层自己的开会话通道（fork-sidebar 监听
     // gaea-open-session → openSessionById；uw.openSession 真机实测会被当前视图覆盖）。
     const sid = await uw.createNamed({ workspaceId: target.workspaceId, agentPreset: 'pantheon' })
