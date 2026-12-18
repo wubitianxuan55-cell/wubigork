@@ -1,6 +1,8 @@
 // pantheon.test.mjs — gaea-pantheon 宿主半边的临时家回归。五块：
-//   席位探针：zcode 双通道三态（CLI 种子会话 / GLM 直连 / 双缺如实不可用）、探针不发模型
-//         请求（fetch 安全网就是断言）、probeAllSeats 四席齐全。
+//   席位探针：zcode 原生 ACP 优先（假桥，不碰真引擎），旧 CLI 种子/GLM 直连降级三态仍守、
+//         探针不发模型请求（fetch 安全网就是断言）、probeAllSeats 四席齐全。
+//   ZCode ACP：模型菜单选择/plan 收口/流式文本/工具事件/usage/跨进程 session/resume/
+//         end_turn 包裹的失败提示拒收。
 //   直连适配器：anthropic-messages 回包解析（thinking 块丢弃、text 拼接、usage 映射）、
 //         HTTP 错误透传、空回复拒绝、AbortError 归一「已被终止」、无 Key 拒绝。
 //   CLI 命令构造：codex resume/--json 形态、zcode 种子续接与 plan/禁派生旗标、
@@ -26,10 +28,13 @@ process.env.DSH_HOME = home
 // 隔离真机状态：种子会话/直连 Key/CLI 配置全部指临时文件，测完按用例改。
 const cliCfg = join(home, 'zcode-cli-config.json')
 const setEnv = (o) => {
-  for (const k of ['GAEA_PANTHEON_ZCODE_SEED_SESSION', 'GAEA_PANTHEON_ZCODE_API', 'GAEA_PANTHEON_ZCODE_API_KEY', 'GAEA_PANTHEON_ZCODE_MODEL', 'GAEA_PANTHEON_ZCODE_MAX_TOKENS', 'GAEA_PANTHEON_ZCODE_CLI_CONFIG', 'GAEA_PANTHEON_GROK_API', 'GAEA_PANTHEON_GROK_KEY', 'GAEA_PANTHEON_GROK_MODEL', 'GAEA_PANTHEON_GROK_AUTH_FILE', 'XAI_API_KEY']) {
+  for (const k of ['GAEA_PANTHEON_ZCODE_TRANSPORT', 'GAEA_PANTHEON_ZCODE_PROVIDER', 'GAEA_PANTHEON_ZCODE_HOME', 'GAEA_PANTHEON_ZCODE_BIN', 'GAEA_PANTHEON_ZCODE_ACP_BIN', 'GAEA_PANTHEON_ZCODE_SEED_SESSION', 'GAEA_PANTHEON_ZCODE_API', 'GAEA_PANTHEON_ZCODE_API_KEY', 'GAEA_PANTHEON_ZCODE_MODEL', 'GAEA_PANTHEON_ZCODE_MAX_TOKENS', 'GAEA_PANTHEON_ZCODE_CLI_CONFIG', 'GAEA_FAKE_ZCODE_LOG', 'GAEA_FAKE_ZCODE_MODE', 'GAEA_FAKE_ZCODE_CAPTURE', 'GAEA_PANTHEON_GROK_API', 'GAEA_PANTHEON_GROK_KEY', 'GAEA_PANTHEON_GROK_MODEL', 'GAEA_PANTHEON_GROK_AUTH_FILE', 'XAI_API_KEY']) {
     if (o && k in o) process.env[k] = o[k]
     else delete process.env[k]
   }
+  // 默认把旧直连用例锁在 api 传输；ACP 用例显式写 transport=acp，并只 spawn
+  // 测试临时目录里的假 ACP server，绝不让回归碰到真实 ZCode/额度。
+  if (!(o && 'GAEA_PANTHEON_ZCODE_TRANSPORT' in o)) process.env.GAEA_PANTHEON_ZCODE_TRANSPORT = 'api'
 }
 
 const mod = await import(pathToFileURL(join(lib, 'index.js')).href)
@@ -210,6 +215,149 @@ setEnv({ GAEA_PANTHEON_ZCODE_SEED_SESSION: 'sess_seed1' })
   check('zcodeCommand：短指令指向任务书文件', /先完整读取这个文件/.test(promptArg) && promptArg.includes(c2.cleanupPaths[0]), promptArg.slice(0, 120))
 }
 setEnv(null)
+
+// ── ZCode 原生 ACP：社区桥协议/模型选择/工具/续接/失败门 ───────────────
+{
+  const zhome = join(home, 'zcode-home')
+  mkdirSync(join(zhome, 'v2'), { recursive: true })
+  writeFileSync(join(zhome, 'v2', 'setting.json'), JSON.stringify({
+    providerFamilyDomain: 'bigmodel',
+    modelProviderFamilySelectedKeys: { bigmodel: 'coding-plan:builtin:bigmodel-start-plan' },
+    providerFamilyConnectionSelections: { bigmodel: { kind: 'individual-coding-plan' } },
+  }), 'utf8')
+  const fakeZcode = join(home, 'fake-zcode.cjs')
+  const fakeAcp = join(home, 'fake-zcode-acp.mjs')
+  const fakeLog = join(home, 'fake-zcode-acp.log')
+  writeFileSync(fakeZcode, '// fake desktop CLI entry\n', 'utf8')
+  writeFileSync(fakeAcp, String.raw`
+import { appendFileSync } from 'node:fs'
+const MODEL_OPTIONS = [
+  { value: 'account:zai-start-plan\\GLM-5.4', name: 'Z.ai Coding Plan › GLM-5.4' },
+  { value: 'account:bigmodel-individual-coding-plan\\GLM-5.4', name: 'BigModel Individual Coding Plan › GLM-5.4' },
+  { value: 'account:bigmodel-individual-coding-plan\\GLM-5.3-Flash', name: 'BigModel Individual Coding Plan › GLM-5.3-Flash' },
+]
+let mode = 'yolo'
+let model = MODEL_OPTIONS[0].value
+const record = (row) => { if (process.env.GAEA_FAKE_ZCODE_LOG) appendFileSync(process.env.GAEA_FAKE_ZCODE_LOG, JSON.stringify(row) + '\n') }
+record({ kind: 'env', env: {
+  ZCODE_ACP_RUNTIME: process.env.ZCODE_ACP_RUNTIME,
+  ZCODE_ACP_MODE: process.env.ZCODE_ACP_MODE,
+  ZCODE_ACP_SHOW_COMPLETION_STATUS: process.env.ZCODE_ACP_SHOW_COMPLETION_STATUS,
+  ZCODE_BIN: process.env.ZCODE_BIN,
+  ZCODE_NODE: process.env.ZCODE_NODE,
+  ZCODE_DISALLOWED_TOOLS: process.env.ZCODE_DISALLOWED_TOOLS,
+} })
+const options = () => [
+  { id: 'mode', currentValue: mode, options: [] },
+  { id: 'model', currentValue: model, options: MODEL_OPTIONS },
+]
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\n')
+const respond = (id, result) => send({ jsonrpc: '2.0', id, result })
+let buf = ''
+process.stdin.setEncoding('utf8')
+process.stdin.on('data', (chunk) => {
+  buf += chunk
+  let i
+  while ((i = buf.indexOf('\n')) >= 0) {
+    const line = buf.slice(0, i).trim()
+    buf = buf.slice(i + 1)
+    if (!line) continue
+    const m = JSON.parse(line)
+    if (m.id === undefined || !m.method) continue
+    const p = m.params || {}
+    record({ kind: 'request', method: m.method, sessionId: p.sessionId, configId: p.configId, value: p.value })
+    if (m.method === 'initialize') respond(m.id, { protocolVersion: 1, agentCapabilities: { loadSession: true } })
+    else if (m.method === 'session/new') respond(m.id, { sessionId: 'fake-acp-session', modes: { currentModeId: mode }, configOptions: options() })
+    else if (m.method === 'session/resume') respond(m.id, { configOptions: options() })
+    else if (m.method === 'session/set_config_option') {
+      if (p.configId === 'mode') mode = p.value
+      if (p.configId === 'model') model = p.value
+      respond(m.id, { configOptions: options() })
+    } else if (m.method === 'session/prompt') {
+      const sid = p.sessionId
+      const chunk = (text) => send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } })
+      if (process.env.GAEA_FAKE_ZCODE_MODE === 'quota') {
+        chunk('[回合失败：1005 Start Plan 余额不足，请切换模型或订阅 Coding Plan。 (Turn execution failed)。本次回复未完成——请先处理上述问题，再重新发送。]')
+        respond(m.id, { stopReason: 'end_turn' })
+      } else {
+        chunk('前半')
+        send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'tool_call', toolCallId: 'tool-1', title: 'Read: probe.txt', kind: 'read', status: 'pending' } } })
+        send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: 'tool-1', status: 'completed' } } })
+        chunk('后半')
+        respond(m.id, {
+          stopReason: 'end_turn',
+          usage: { totalTokens: 17529, inputTokens: 39, outputTokens: 274, cachedReadTokens: 17216, cachedWriteTokens: 0 },
+          _meta: { zcode: { usage: { modelRequestCount: 1 } } },
+        })
+      }
+    } else send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'fake missing method' } })
+  }
+})
+process.stdin.on('end', () => process.exit(0))
+`, 'utf8')
+
+  const zcOptions = [
+    { value: 'account:zai-start-plan\\GLM-5.4', name: 'Z.ai' },
+    { value: 'account:bigmodel-individual-coding-plan\\GLM-5.4', name: 'BigModel Individual' },
+    { value: 'account:bigmodel-individual-coding-plan\\GLM-5.3-Flash', name: 'BigModel Flash' },
+  ]
+  const inferred = seatsMod.zcodePreferredModel({
+    providerFamilyDomain: 'bigmodel',
+    modelProviderFamilySelectedKeys: {},
+    providerFamilyConnectionSelections: { bigmodel: { kind: 'individual-coding-plan' } },
+  }, {})
+  const picked = seatsMod.zcodeAcpModelTarget(zcOptions, inferred, zcOptions[0].value)
+  check('ZCode ACP：从桌面授权家族默认选 BigModel Individual / GLM-5.3-Flash，不落无余额 start-plan', picked === 'account:bigmodel-individual-coding-plan\\GLM-5.3-Flash', JSON.stringify({ inferred, picked }))
+  const explicitBad = seatsMod.zcodePreferredModel({}, { GAEA_PANTHEON_ZCODE_MODEL: 'GLM-9.9' })
+  let badModel = ''
+  try { seatsMod.zcodeAcpModelTarget(zcOptions, explicitBad, zcOptions[0].value) } catch (e) { badModel = String(e?.message || e) }
+  check('ZCode ACP：显式模型不可用报错，不静默换档', /ZCode 模型不可用/.test(badModel) && /GLM-9\.9/.test(badModel), badModel)
+
+  const zwork = join(home, 'seatwork-zcode-acp')
+  setEnv({
+    GAEA_PANTHEON_ZCODE_TRANSPORT: 'acp',
+    GAEA_PANTHEON_ZCODE_HOME: zhome,
+    GAEA_PANTHEON_ZCODE_BIN: fakeZcode,
+    GAEA_PANTHEON_ZCODE_ACP_BIN: fakeAcp,
+    GAEA_FAKE_ZCODE_LOG: fakeLog,
+  })
+  const acpState = seatsMod.zcodeAcpState()
+  check('ZCode ACP：桥 + 桌面入口在位即可用（不启动模型）', acpState.available === true && acpState.mode === 'zcode-acp' && acpState.preference.providerId === 'account:bigmodel-individual-coding-plan', JSON.stringify(acpState))
+  const zprobe = await seatsMod.probeSeat('zcode')
+  check('ZCode ACP：席位探针优先报原生会话/工具，不再冒充 GLM 直连', zprobe.available === true && /原生 app-server/.test(zprobe.detail || '') && /原生工具/.test(zprobe.detail || ''), JSON.stringify(zprobe))
+
+  let partial = []
+  const acp1 = await runner.runSeatRound({
+    seat: seatsMod.seatDef('zcode'), prompt: '陈词任务书 A', resumeId: '', seatWorkDir: zwork,
+    onDelta: (live) => partial.push(live.deltaReassembly), timeoutMs: 10000,
+  })
+  check('ZCode ACP：首轮真实流式文本/usage/原生工具事件进入 Pantheon 结果', acp1.ok === true && acp1.text === '前半后半' && acp1.toolsUsed === 1 && acp1.usage.inputTokens === 39 && acp1.usage.cacheReadTokens === 17216 && acp1.usage.outputTokens === 274 && acp1.usage.steps === 1, JSON.stringify(acp1))
+  check('ZCode ACP：onDelta 随 agent_message_chunk 增量直播', partial.includes('前半') && partial.at(-1) === '前半后半', JSON.stringify(partial))
+  check('ZCode ACP：返回 ACP sessionId 供下一轮续接', acp1.engineSessionId === 'fake-acp-session', JSON.stringify(acp1))
+
+  const acp2 = await runner.runSeatRound({
+    seat: seatsMod.seatDef('zcode'), prompt: '陈词任务书 B', resumeId: acp1.engineSessionId, seatWorkDir: zwork,
+    timeoutMs: 10000,
+  })
+  const rows = readFileSync(fakeLog, 'utf8').trim().split(/\r?\n/).map((line) => JSON.parse(line))
+  const envRow = rows.find((r) => r.kind === 'env')
+  const reqs = rows.filter((r) => r.kind === 'request')
+  check('ZCode ACP：续轮走 session/resume 同一 sessionId，不新建会话', acp2.ok === true && reqs.filter((r) => r.method === 'session/resume').length === 1 && reqs.some((r) => r.method === 'session/resume' && r.sessionId === 'fake-acp-session') && reqs.filter((r) => r.method === 'session/new').length === 1, JSON.stringify(reqs.map((r) => [r.method, r.sessionId])))
+  check('ZCode ACP：强制 plan（即便桥初始 yolo）+ 选择真实授权模型 GLM-5.3-Flash', reqs.some((r) => r.method === 'session/set_config_option' && r.configId === 'mode' && r.value === 'plan') && reqs.some((r) => r.method === 'session/set_config_option' && r.configId === 'model' && r.value === 'account:bigmodel-individual-coding-plan\\GLM-5.3-Flash'), JSON.stringify(reqs.filter((r) => r.method === 'session/set_config_option')))
+  check('ZCode ACP：桥环境钉原生桥/plan/隐藏完成提示/禁派生工具', envRow?.env?.ZCODE_ACP_RUNTIME === 'node' && envRow.env.ZCODE_ACP_MODE === 'plan' && envRow.env.ZCODE_ACP_SHOW_COMPLETION_STATUS === '0' && envRow.env.ZCODE_BIN === fakeZcode && envRow.env.ZCODE_NODE === process.execPath && /Agent/.test(envRow.env.ZCODE_DISALLOWED_TOOLS) && /Workflow/.test(envRow.env.ZCODE_DISALLOWED_TOOLS), JSON.stringify(envRow))
+
+  setEnv({
+    GAEA_PANTHEON_ZCODE_TRANSPORT: 'acp', GAEA_PANTHEON_ZCODE_HOME: zhome,
+    GAEA_PANTHEON_ZCODE_BIN: fakeZcode, GAEA_PANTHEON_ZCODE_ACP_BIN: fakeAcp,
+    GAEA_FAKE_ZCODE_LOG: fakeLog, GAEA_FAKE_ZCODE_MODE: 'quota',
+  })
+  const quotaFail = await runner.runSeatRound({
+    seat: seatsMod.seatDef('zcode'), prompt: '配额失败场', resumeId: acp1.engineSessionId, seatWorkDir: zwork,
+    timeoutMs: 10000,
+  })
+  check('ZCode ACP：end_turn 包裹的“回合失败/本次回复未完成”拒收为失败，不污染纪要', quotaFail.ok === false && /1005/.test(quotaFail.error) && /余额不足/.test(quotaFail.error) && quotaFail.engineSessionId === 'fake-acp-session', JSON.stringify(quotaFail))
+  setEnv(null)
+}
 
 // ── 编排语义：start / 落档 / 台账 / 停车 ────────────────────────────
 setEnv({ GAEA_PANTHEON_ZCODE_CLI_CONFIG: cliCfg, GAEA_PANTHEON_ZCODE_API_KEY: 'k-run', GAEA_PANTHEON_ZCODE_API: 'http://127.0.0.1:9' })

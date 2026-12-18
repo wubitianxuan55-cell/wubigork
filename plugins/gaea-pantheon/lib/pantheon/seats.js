@@ -9,11 +9,12 @@
 //   grok  → 官方 Grok Build CLI（xai-org/grok-build，与桌面应用同款 agent harness，
 //           装在 ~/.grok/bin）：headless --prompt-file + --output-format json + --resume；
 //           鉴权 CLI 登录 / 订阅 OAuth 令牌复用 / XAI_API_KEY，回落通道见 runner.js
-//   zcode → 双通道：种子会话（GAEA_PANTHEON_ZCODE_SEED_SESSION）走 node + 桌面端内置
-//           zcode.cjs（不在 PATH）每轮 --resume；否则 GLM 直连（Z.ai anthropic-messages，
-//           Key 复用桌面端 ZCode 的 builtin:zai 或 env GAEA_PANTHEON_ZCODE_API_KEY）。
+//   zcode → 首选社区 zcode-acp-server（Apache-2.0）：ACP 客户端驱动桌面端同款
+//           `zcode app-server --stdio`，原生会话/工具/技能/续接与桌面授权模型全部保留；
+//           仅组件缺位时回落到旧种子 CLI / GLM 直连（后者无工具无会话，明确标降级）。
 
 import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
@@ -48,9 +49,9 @@ export const SEAT_DEFS = [
     id: 'zcode',
     name: 'ZCode',
     title: 'ZCode 席',
-    model: 'GLM（ZCode CLI / GLM 直连）',
+    model: 'GLM（ZCode ACP 原生引擎）',
     channel: 'cli',
-    blurb: 'GLM 家族视角，双通道：配种子会话（GAEA_PANTHEON_ZCODE_SEED_SESSION）走 ZCode CLI 真代理续接；否则 GLM 直连（复用桌面端 ZCode 已配的 GLM Key，或 env GAEA_PANTHEON_ZCODE_API_KEY）。上游 CLI 0.18.4 无头选模是缺口，探针如实呈现当前通道。',
+    blurb: 'GLM 家族视角。首选社区 zcode-acp-server 驱动官方 app-server：保留 ZCode 原生会话、工具、技能与跨轮续接，并复用桌面端已授权的模型；组件缺位时才降级到旧 CLI/GLM 直连。',
   },
 ]
 
@@ -113,6 +114,207 @@ const isScript = (p) => /\.cmd$/i.test(p) || /\.bat$/i.test(p)
 export const zcodeEntryCandidates = () => [
   join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Programs', 'ZCode', 'resources', 'glm', 'zcode.cjs'),
 ]
+
+/** ZCode 传输选择：auto=原生 ACP 优先、缺件才降级；api 是测试/应急直连口。 */
+export const zcodeTransport = () => {
+  const mode = String(process.env.GAEA_PANTHEON_ZCODE_TRANSPORT || 'auto').trim().toLowerCase()
+  return ['auto', 'acp', 'api'].includes(mode) ? mode : 'auto'
+}
+
+/** ZCode 数据根。GAEA_PANTHEON_ZCODE_HOME 只供隔离测试/备用桌面家覆盖。 */
+export const zcodeHome = () => {
+  const explicit = String(process.env.GAEA_PANTHEON_ZCODE_HOME || '').trim()
+  if (explicit) return explicit
+  if (String(process.env.ZCODE_HOME || '').trim()) return String(process.env.ZCODE_HOME).trim()
+  const base = String(process.env.ZCODE_DATA_BASE_DIR || '').trim()
+  return base ? join(base, '.zcode') : join(homedir(), '.zcode')
+}
+
+const readJsonSafe = (path) => {
+  try { return JSON.parse(readFileSync(path, 'utf8')) } catch { return null }
+}
+
+/** 只读桌面设置里与授权家族/连接种类有关的非敏感字段；不读 Key。 */
+export function zcodeDesktopSettings() {
+  const doc = readJsonSafe(join(zcodeHome(), 'v2', 'setting.json')) || {}
+  return {
+    providerFamilyDomain: typeof doc.providerFamilyDomain === 'string' ? doc.providerFamilyDomain : '',
+    modelProviderFamilySelectedKeys: doc.modelProviderFamilySelectedKeys && typeof doc.modelProviderFamilySelectedKeys === 'object' ? doc.modelProviderFamilySelectedKeys : {},
+    providerFamilyConnectionSelections: doc.providerFamilyConnectionSelections && typeof doc.providerFamilyConnectionSelections === 'object' ? doc.providerFamilyConnectionSelections : {},
+  }
+}
+
+const splitModelRef = (value) => {
+  const raw = String(value || '').trim()
+  const slash = Math.max(raw.lastIndexOf('\\'), raw.lastIndexOf('/'))
+  if (slash <= 0 || slash >= raw.length - 1) return null
+  return { providerId: raw.slice(0, slash), modelId: raw.slice(slash + 1) }
+}
+
+/**
+ * 从桌面设置推断“用户真正登录/授权的那条账号线”，避免 ZCode 0.18.4
+ * session/new 默认落到无余额的 start-plan（2026-12-18 本机实测 1005）。
+ * 返回值全是候选，真正可用性仍以 app-server 返回的 model options 为准。
+ */
+export function zcodePreferredModel(settings = zcodeDesktopSettings(), env = process.env) {
+  const rawModel = String(env.GAEA_PANTHEON_ZCODE_MODEL || '').trim()
+  const rawProvider = String(env.GAEA_PANTHEON_ZCODE_PROVIDER || '').trim()
+  const full = splitModelRef(rawModel)
+  const providers = []
+  const add = (value) => {
+    const id = String(value || '').trim()
+    if (id && !providers.includes(id)) providers.push(id)
+  }
+  add(full?.providerId || rawProvider)
+  const selected = settings.providerFamilyConnectionSelections || {}
+  const selectedKeys = settings.modelProviderFamilySelectedKeys || {}
+  const families = []
+  for (const family of [
+    settings.providerFamilyDomain,
+    ...Object.keys(selectedKeys),
+    ...Object.keys(selected),
+  ]) {
+    const f = String(family || '').trim().toLowerCase()
+    if ((f === 'zai' || f === 'bigmodel') && !families.includes(f)) families.push(f)
+  }
+  for (const family of families) {
+    let kind = String(selected[family]?.kind || '').trim()
+    if (!kind) {
+      const key = String(selectedKeys[family] || '')
+      kind = /start-plan/i.test(key) ? 'start-plan' : /individual/i.test(key) ? 'individual-coding-plan' : ''
+    }
+    if (kind === 'coding-plan') kind = 'individual-coding-plan'
+    if (kind) add(`account:${family}-${kind}`)
+  }
+  return {
+    providerId: providers[0] || '',
+    providers,
+    modelId: full?.modelId || (rawModel && !full ? rawModel : ''),
+    explicit: Boolean(full || rawProvider || rawModel),
+    providerExplicit: Boolean(full?.providerId || rawProvider),
+  }
+}
+
+/** 自动选档默认：用户 2026-12-18 指定 BigModel Individual 的 GLM-5.3-Flash。 */
+export const ZCODE_ACP_DEFAULT_MODEL = 'GLM-5.3-Flash'
+const defaultModelOrder = [ZCODE_ACP_DEFAULT_MODEL, 'GLM-5.4', 'GLM-5.3', 'GLM-5.2', 'GLM-5-Turbo']
+
+/**
+ * 把偏好落到 ACP `model` config option 的真实 value（providerId\modelId）。
+ * 显式指定但不在菜单里会报错，不静默换模型；自动推断不到时保持桌面当前档。
+ */
+export function zcodeAcpModelTarget(options, preference = {}, current = '') {
+  const list = (Array.isArray(options) ? options : [])
+    .map((o) => ({ value: String(o?.value || ''), name: String(o?.name || '') }))
+    .filter((o) => o.value)
+  if (!list.length) return ''
+  const requested = String(preference.modelId || '').trim().toLowerCase()
+  const providers = [...new Set([
+    ...(preference.providerId ? [preference.providerId] : []),
+    ...(Array.isArray(preference.providers) ? preference.providers : []),
+  ].filter(Boolean))]
+  for (const providerId of providers) {
+    const subset = list.filter((o) => splitModelRef(o.value)?.providerId === providerId)
+    if (!subset.length) continue
+    if (requested) {
+      const exact = subset.find((o) => splitModelRef(o.value)?.modelId.toLowerCase() === requested)
+      if (exact) return exact.value
+      continue
+    }
+    for (const id of defaultModelOrder) {
+      const hit = subset.find((o) => splitModelRef(o.value)?.modelId.toLowerCase() === id.toLowerCase())
+      if (hit) return hit.value
+    }
+    return subset[0].value
+  }
+  if (requested && !preference.providerExplicit) {
+    const any = list.filter((o) => splitModelRef(o.value)?.modelId.toLowerCase() === requested)
+    if (any.length === 1) return any[0].value
+  }
+  if (!preference.explicit) return current && list.some((o) => o.value === current) ? current : list[0].value
+  const wanted = [
+    preference.providerId || preference.providers?.[0] || '',
+    preference.modelId || '',
+  ].filter(Boolean).join('\\')
+  throw new Error('ZCode 模型不可用：请求 ' + (wanted || '(空)') + '；当前桌面授权菜单提供 ' + list.map((o) => o.name || o.value).join(' / '))
+}
+
+/** 社区 zcode-acp-server 入口（声明在根 package.json，按 Node 常规解析）。 */
+export const zcodeAcpEntry = () => {
+  const override = String(process.env.GAEA_PANTHEON_ZCODE_ACP_BIN || '').trim()
+  if (override) {
+    try { return existsSync(override) ? override : '' } catch { return '' }
+  }
+  try {
+    const entry = createRequire(import.meta.url).resolve('zcode-acp-server')
+    return existsSync(entry) ? entry : ''
+  } catch { return '' }
+}
+
+const zcodeDesktopBin = () => {
+  const override = String(process.env.GAEA_PANTHEON_ZCODE_BIN || '').trim()
+  const candidates = override ? [override, ...zcodeEntryCandidates()] : zcodeEntryCandidates()
+  for (const p of candidates) {
+    try { if (p && existsSync(p)) return p } catch { /* 忽略不可读路径 */ }
+  }
+  return ''
+}
+
+/**
+ * 原生 ACP 通道的就绪态（只读文件，不启动模型、不花额度）。
+ * `available` 只代表桥 + 桌面 zcode.cjs 在位；鉴权/额度仍由真实首轮给出。
+ */
+export function zcodeAcpState() {
+  const transport = zcodeTransport()
+  if (transport === 'api') return { available: false, transport, reason: 'GAEA_PANTHEON_ZCODE_TRANSPORT=api：已切换到旧 GLM 直连' }
+  const entry = zcodeAcpEntry()
+  if (!entry) return { available: false, transport, reason: '缺社区桥 zcode-acp-server（根依赖未安装；执行 npm install）' }
+  const zcodeBin = zcodeDesktopBin()
+  if (!zcodeBin) return { available: false, transport, reason: '找到 zcode-acp-server，但未找到桌面端 zcode.cjs；可配 GAEA_PANTHEON_ZCODE_BIN' }
+  let version = ''
+  try { version = String(readJsonSafe(join(dirname(entry), '..', 'package.json'))?.version || '') } catch { /* 入口覆盖件可无版本 */ }
+  const preference = zcodePreferredModel()
+  const target = preference.providerId
+    ? preference.providerId + '\\' + (preference.modelId || ZCODE_ACP_DEFAULT_MODEL)
+    : (preference.modelId || '按桌面授权自动选择')
+  return {
+    available: true,
+    transport,
+    mode: 'zcode-acp',
+    entry,
+    zcodeBin,
+    home: zcodeHome(),
+    version,
+    preference,
+    detail: (version ? 'zcode-acp ' + version : 'zcode-acp') + ' · 原生 app-server / plan / 原生工具 · ' + target,
+  }
+}
+
+/** 启动社区桥的闭集环境；模型选择走 session/set_config_option，不落写桌面配置。 */
+export function zcodeAcpSpawnEnv(state) {
+  const env = {
+    ...process.env,
+    ZCODE_ACP_RUNTIME: 'node',
+    ZCODE_ACP_COMPILE: '0',
+    ZCODE_ACP_PIN_DEFAULT_MODEL: '1',
+    ZCODE_ACP_MODE: 'plan',
+    ZCODE_ACP_SHOW_COMPLETION_STATUS: '0',
+    ZCODE_ACP_LANG: 'zh',
+    ZCODE_ACP_DEBUG: '0',
+    ZCODE_BIN: state.zcodeBin,
+    ZCODE_NODE: process.execPath,
+  }
+  const explicitHome = String(process.env.GAEA_PANTHEON_ZCODE_HOME || '').trim()
+  if (explicitHome) env.ZCODE_HOME = explicitHome
+  delete env.ZCODE_BASE_URL
+  delete env.ZCODE_PROVIDER
+  delete env.ZCODE_MODEL
+  const disallowed = new Set(String(process.env.ZCODE_DISALLOWED_TOOLS || '').split(/[,\s]+/).filter(Boolean))
+  disallowed.add('Agent')
+  disallowed.add('Workflow')
+  env.ZCODE_DISALLOWED_TOOLS = [...disallowed].join(' ')
+  return env
+}
 
 const zcodePersonalProvider = () => join(homedir(), '.zcode', 'v2', 'provider_config.json')
 // ── grok 席（官方 Grok Build CLI，2026-12-18 打通）──
@@ -230,22 +432,25 @@ export async function probeSeat(id) {
       return { available: true, detail: exe + (version ? ' · ' + version : '') }
     }
     if (def.id === 'zcode') {
-      // 双通道探针（只做存在性探测，不发模型请求）：
-      //   ① CLI：种子会话在位 → ZCode CLI 真代理（每轮 --resume 种子会话，跨轮续接）；
-      //   ② 直连：GLM Key 可发现（env 或桌面端 builtin:zai）→ anthropic-messages 直供 GLM。
-      // 两者都没有才如实不可用。上游背景：CLI 0.18.4 无头选模是硬缺口（standalone
-      // Provider Registry 恒空，2026-12-17 探针 work/zc-probe2–9 存档）。
+      // 首选原生 ACP：只检查桥与桌面 zcode.cjs 是否在位，不发模型请求、不耗额度。
+      // auto 模式下桥缺件才回落旧种子 CLI / GLM 直连；后者无会话无工具，详情明确标降级。
+      const transport = zcodeTransport()
+      if (transport !== 'api') {
+        const acp = zcodeAcpState()
+        if (acp.available) return { available: true, detail: acp.detail }
+        if (transport === 'acp') return { available: false, reason: acp.reason }
+      }
       const seed = zcodeSeedSession()
       if (seed) {
         const node = resolveOnPath('node')
         const entry = zcodeEntryCandidates().find((p) => existsSync(p))
-        if (node && entry) return { available: true, detail: node + ' ' + entry + ' · CLI 种子会话 ' + seed.slice(0, 14) + '…' }
+        if (node && entry) return { available: true, detail: node + ' ' + entry + ' · 降级 CLI 种子会话 ' + seed.slice(0, 14) + '…' }
       }
       const api = zcodeApiConfig()
-      if (api) return { available: true, detail: 'GLM 直连 · ' + api.model + ' · ' + api.base }
+      if (api) return { available: true, detail: '降级 GLM 直连（无 ZCode 会话/工具）· ' + api.model + ' · ' + api.base }
       return {
         available: false,
-        reason: 'zcode 席双通道都未就绪：① CLI 路需种子会话（终端跑一次 zcode、/model 选 GLM 发一句话，把 sess_… 配到 GAEA_PANTHEON_ZCODE_SEED_SESSION）；② GLM 直连路需 Key（GAEA_PANTHEON_ZCODE_API_KEY，或在桌面端 ZCode 里配好 Z.ai/GLM 引擎自动发现）',
+        reason: 'zcode 席未就绪：① 原生 ACP 需根依赖 zcode-acp-server + 桌面端 zcode.cjs；② 旧降级路需种子会话或 GLM Key（GAEA_PANTHEON_ZCODE_API_KEY / 桌面端 builtin:zai）',
       }
     }
   }

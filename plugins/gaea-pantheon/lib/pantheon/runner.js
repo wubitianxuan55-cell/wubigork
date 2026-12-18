@@ -28,21 +28,19 @@
 //   {"type":"status","phase":"step_end","usage":{…}} → 步账
 //   {"type":"final","sessionId":…,"text":…}         → 权威全文+完成门
 //
-// zcode 通道（2026-12-17 定稿，双通道）：
-//   CLI   → 种子会话续接（GAEA_PANTHEON_ZCODE_SEED_SESSION 给出 TUI 里 /model 建好的
-//           sess_…，席位每轮 --resume 它）；没配种子则走直连。
-//   直连  → Z.ai anthropic-messages 端点直供 GLM（grok 席同款「引擎通道不通走 API 回落」
-//           先例）。上游 CLI 0.18.4 无头选模是硬缺口：--prompt 与 app-server 同墙——
-//           standalone 模式 Provider Registry 恒空（个人 provider 规则不装载，控针
-//           work/zc-probe2–9 存档），send 的 modelSelection 参数也过不了注册表校验。
-//           Key 用桌面端 ZCode 已配的 GLM Key（~/.zcode/v2/config.json builtin:zai），
-//           或 env GAEA_PANTHEON_ZCODE_API_KEY / GAEA_PANTHEON_ZCODE_API 覆盖。
+// zcode 通道（2026-12-18 社区路线转正）：
+//   原生 ACP → 社区 zcode-acp-server 驱动官方 `zcode app-server --stdio`。桥兼容桌面
+//              0.18.4；保留原生模型目录/会话/工具/技能与跨轮续接。席位用 ACP client
+//              走 initialize → session/new|resume → set_config_option(model/mode) →
+//              session/prompt，sessionId 落 seatSessions；不回写桌面 provider 配置。
+//   旧降级 → 桥缺件才用种子会话 --resume 或 GLM anthropic-messages 直连；直连无工具、
+//            无 ZCode 会话，只作显式/应急回落，不冒充原生席位。
 
 import { spawn } from 'node:child_process'
 import { writeFileSync, mkdirSync, existsSync, rmSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { clampRunes, LIMITS } from './brief.js'
-import { isScript, resolveOnPath, zcodeEntryCandidates, zcodePersonalProvider, zcodeBuiltinProvider, zcodeApiConfig, zcodeSeedSession, grokExe, grokAuthState, dshBin, deepseekApiKey } from './seats.js'
+import { isScript, resolveOnPath, zcodeEntryCandidates, zcodePersonalProvider, zcodeBuiltinProvider, zcodeApiConfig, zcodeSeedSession, zcodeTransport, zcodeAcpState, zcodeAcpSpawnEnv, zcodeAcpModelTarget, grokExe, grokAuthState, dshBin, deepseekApiKey } from './seats.js'
 
 export const DEFAULT_ROUND_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -268,6 +266,250 @@ export function zcodeCommand({ prompt, resumeId, seatWorkDir, images = [] }) {
   return { exe, args: [entry, ...args], env, cleanupPaths: cleanups }
 }
 
+// ── ZCode 原生 ACP 席位（社区桥）────────────────────────────────────────────
+
+function terminateChildTree(child) {
+  const pid = child?.pid
+  if (!pid) return
+  if (process.platform === 'win32') {
+    try {
+      const killer = spawn('taskkill', ['/pid', String(pid), '/t', '/f'], { shell: false, windowsHide: true, stdio: 'ignore' })
+      killer.on('error', () => { try { child.kill() } catch { /* 已退出 */ } })
+    } catch { try { child.kill() } catch { /* 已退出 */ } }
+  } else {
+    try { child.kill('SIGKILL') } catch { /* 已退出 */ }
+  }
+}
+
+function waitChildExit(child, ms) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (ok) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      resolve(ok)
+    }
+    const timer = setTimeout(() => finish(false), ms)
+    child.once('exit', () => finish(true))
+  })
+}
+
+/** zcode-acp 把额度/回合失败降级成成功 stopReason 下的中文提示；宿主不能把它
+ * 当正式陈词落档（本机 1005 Start Plan 余额不足实证），先识别再返回失败。 */
+export function zcodeAcpEmbeddedFailure(text) {
+  const value = String(text || '').trim()
+  if (!/^\[(?:回合失败|Turn failed)[:：]/.test(value) || !/本次回复未完成|reply was not completed/i.test(value)) return ''
+  return value.replace(/^\[/, '').replace(/\]$/, '').replace(/[。.]?\s*本次回复未完成[\s\S]*$/, '').trim()
+}
+
+/**
+ * 一轮 ACP：initialize → session/new|resume → 强制 plan → 选择桌面已授权模型 →
+ * session/prompt，边收 `agent_message_chunk` 边直播。一轮一桥进程；ACP sessionId
+ * 持久化在 Pantheon seatSessions，下一轮 `session/resume` 由社区桥恢复原生上下文
+ * 与原生工具。桥的 stdout 只承载 ACP JSON-RPC，stderr 留诊断尾部。
+ */
+export async function runZcodeAcpSeat(o, startedAt = Date.now(), acp = zcodeAcpState()) {
+  const { prompt, resumeId = '', seatWorkDir, onDelta, timeoutMs = DEFAULT_ROUND_TIMEOUT_MS, signal } = o
+  const usage = zeroUsage()
+  if (!acp?.available) return { ok: false, error: acp?.reason || 'zcode-acp-server 未就绪', durationMs: Date.now() - startedAt, usage, engineSessionId: '' }
+  mkdirSync(seatWorkDir, { recursive: true })
+  const child = spawn(process.execPath, [acp.entry], {
+    cwd: seatWorkDir,
+    env: zcodeAcpSpawnEnv(acp),
+    windowsHide: true,
+    shell: false,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+
+  let nextId = 1
+  let lineBuf = ''
+  let stderrTail = ''
+  let fatal = null
+  let closing = false
+  let sessionId = ''
+  let text = ''
+  let configOptions = []
+  const pending = new Map()
+  const seenTools = new Set()
+
+  const send = (message) => {
+    if (closing || !child.stdin || child.stdin.destroyed) return false
+    try { child.stdin.write(JSON.stringify(message) + '\n'); return true } catch { return false }
+  }
+  const rejectPending = (error) => {
+    for (const p of pending.values()) {
+      clearTimeout(p.timer)
+      p.reject(error)
+    }
+    pending.clear()
+  }
+  const fail = (error, hard = false) => {
+    if (!fatal) fatal = error instanceof Error ? error : new Error(String(error))
+    rejectPending(fatal)
+    if (hard) terminateChildTree(child)
+  }
+  const request = (method, params, timeout = timeoutMs) => {
+    if (fatal) return Promise.reject(fatal)
+    const id = nextId++
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id)
+        reject(new Error('zcode-acp 请求超时：' + method))
+      }, Math.max(1000, timeout))
+      pending.set(id, { resolve, reject, timer })
+      if (!send({ jsonrpc: '2.0', id, method, params })) {
+        clearTimeout(timer)
+        pending.delete(id)
+        reject(fatal || new Error('zcode-acp stdin 已关闭'))
+      }
+    })
+  }
+  const reply = (id, result) => send({ jsonrpc: '2.0', id, result })
+  const replyError = (id, code, message) => send({ jsonrpc: '2.0', id, error: { code, message } })
+
+  child.stdout?.setEncoding('utf8')
+  child.stdout?.on('data', (chunk) => {
+    lineBuf += chunk
+    let newline
+    while ((newline = lineBuf.indexOf('\n')) >= 0) {
+      const line = lineBuf.slice(0, newline).trim()
+      lineBuf = lineBuf.slice(newline + 1)
+      if (!line) continue
+      let msg
+      try { msg = JSON.parse(line) } catch {
+        fail(new Error('zcode-acp stdout 不是合法 JSON-RPC'))
+        return
+      }
+      if (msg.id !== undefined && msg.method === undefined) {
+        const p = pending.get(msg.id)
+        if (!p) continue
+        pending.delete(msg.id)
+        clearTimeout(p.timer)
+        if (msg.error) p.reject(new Error(String(msg.error.code ?? 'error') + ': ' + String(msg.error.message || 'zcode-acp error')))
+        else p.resolve(msg.result)
+        continue
+      }
+      if (msg.id !== undefined && typeof msg.method === 'string') {
+        // 席位没有审批 UI：任何 ZCode 原生工具授权请求都 fail-closed。
+        if (msg.method === 'session/request_permission') reply(msg.id, { outcome: { outcome: 'cancelled' } })
+        else replyError(msg.id, -32601, 'Gaea Pantheon ACP client does not implement ' + msg.method)
+        continue
+      }
+      if (msg.method !== 'session/update') continue
+      const params = msg.params && typeof msg.params === 'object' ? msg.params : {}
+      if (sessionId && params.sessionId && params.sessionId !== sessionId) continue
+      const update = params.update && typeof params.update === 'object' ? params.update : {}
+      if (update.sessionUpdate === 'config_option_update' && Array.isArray(update.configOptions)) configOptions = update.configOptions
+      if (update.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text' && typeof update.content.text === 'string') {
+        text += update.content.text
+        if (onDelta && text) onDelta({ deltaReassembly: text, engineSessionId: sessionId })
+      } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+        const id = String(update.toolCallId || '')
+        if (id) seenTools.add(id)
+      }
+    }
+  })
+  child.stderr?.setEncoding('utf8')
+  child.stderr?.on('data', (chunk) => { stderrTail = (stderrTail + String(chunk)).slice(-4000) })
+  child.once('error', (e) => fail(new Error('zcode-acp 启动失败：' + String(e?.message || e))))
+  child.once('exit', (code, sig) => {
+    if (closing || fatal) return
+    const detail = stderrTail.trim() ? '：' + stderrTail.trim().slice(-600) : ''
+    fail(new Error('zcode-acp 提前退出（code=' + String(code) + (sig ? ', signal=' + sig : '') + '）' + detail))
+  })
+
+  const overall = setTimeout(() => fail(new Error('席位轮超时（' + Math.round(timeoutMs / 60000) + ' 分钟）——已终止'), true), timeoutMs)
+  const onAbort = () => {
+    if (sessionId) send({ jsonrpc: '2.0', method: 'session/cancel', params: { sessionId } })
+    fail(new Error('已被终止'), true)
+  }
+  signal?.addEventListener('abort', onAbort, { once: true })
+
+  try {
+    if (signal?.aborted) onAbort()
+    await request('initialize', {
+      protocolVersion: 1,
+      clientCapabilities: {},
+      clientInfo: { name: 'Gaea Pantheon', version: '5.0.9' },
+    })
+    let session
+    let resumedUsingId = ''
+    if (String(resumeId || '').trim()) {
+      const wanted = String(resumeId).trim()
+      try {
+        session = await request('session/resume', { sessionId: wanted, cwd: seatWorkDir, mcpServers: [] })
+        resumedUsingId = wanted
+      } catch (resumeError) {
+        if (fatal || signal?.aborted) throw resumeError
+        // 社区桥对已删除/淘汰的 ZCode 会话给错误；换新会话自愈，新 sessionId 随结果回写。
+        session = await request('session/new', { cwd: seatWorkDir, mcpServers: [] })
+      }
+    } else {
+      session = await request('session/new', { cwd: seatWorkDir, mcpServers: [] })
+    }
+    sessionId = String(session?.sessionId || resumedUsingId || '')
+    if (!sessionId) throw new Error('zcode-acp 未返回 sessionId')
+    if (Array.isArray(session.configOptions)) configOptions = session.configOptions
+
+    // 用户级 zcode-acp 配置优先级高于环境变量；这里再显式收口到 plan，保证席位只取证。
+    const modeOption = configOptions.find((x) => x?.id === 'mode')
+    const modeNow = String(session?.modes?.currentModeId || modeOption?.currentValue || '')
+    if (modeNow !== 'plan') {
+      const changed = await request('session/set_config_option', { sessionId, configId: 'mode', value: 'plan' })
+      if (Array.isArray(changed?.configOptions)) configOptions = changed.configOptions
+    }
+
+    const modelOption = configOptions.find((x) => x?.id === 'model')
+    let targetModel = ''
+    if (Array.isArray(modelOption?.options) && modelOption.options.length) {
+      targetModel = zcodeAcpModelTarget(modelOption.options, acp.preference || {}, String(modelOption.currentValue || ''))
+      if (targetModel && targetModel !== String(modelOption.currentValue || '')) {
+        const changed = await request('session/set_config_option', { sessionId, configId: 'model', value: targetModel })
+        if (Array.isArray(changed?.configOptions)) configOptions = changed.configOptions
+      }
+    } else if (acp.preference?.explicit) {
+      throw new Error('ZCode 模型菜单为空，无法兑现显式模型偏好')
+    }
+
+    const answer = await request('session/prompt', {
+      sessionId,
+      prompt: [{ type: 'text', text: clampRunes(prompt) }],
+    })
+    const u = answer?.usage && typeof answer.usage === 'object' ? answer.usage : {}
+    const extra = answer?._meta?.zcode?.usage && typeof answer._meta.zcode.usage === 'object' ? answer._meta.zcode.usage : {}
+    usage.steps = Math.max(0, asInt(extra.modelRequestCount)) || (asInt(u.inputTokens) || asInt(u.outputTokens) ? 1 : 0)
+    usage.inputTokens = asInt(u.inputTokens)
+    usage.cacheReadTokens = asInt(u.cachedReadTokens)
+    usage.outputTokens = asInt(u.outputTokens)
+    const cleanText = text.trim()
+    const embeddedError = zcodeAcpEmbeddedFailure(cleanText)
+    const stopReason = String(answer?.stopReason || '')
+    if (embeddedError) return { ok: false, error: embeddedError, durationMs: Date.now() - startedAt, usage, engineSessionId: sessionId }
+    if (stopReason !== 'end_turn') {
+      const detail = String(answer?.error?.message || cleanText || '').slice(0, 600)
+      const error = stopReason === 'cancelled' ? '已被终止' : 'ZCode 回合未完成（' + (stopReason || '无 stopReason') + '）' + (detail ? '：' + detail : '')
+      return { ok: false, error, durationMs: Date.now() - startedAt, usage, engineSessionId: sessionId }
+    }
+    if (!cleanText) return { ok: false, error: 'ZCode 席位无可读输出（原生引擎未产出消息）', durationMs: Date.now() - startedAt, usage, engineSessionId: sessionId }
+    return { ok: true, text: cleanText, usage, engineSessionId: sessionId, durationMs: Date.now() - startedAt, toolsUsed: seenTools.size, zcodeModel: targetModel }
+  } catch (e) {
+    const rawReason = String(e?.message || e)
+    const reason = /^已被终止/.test(rawReason) ? '已被终止' : rawReason
+    const tail = stderrTail.trim() ? '（' + stderrTail.trim().slice(-600) + '）' : ''
+    return { ok: false, error: reason + (reason === '已被终止' || /zcode-acp|ZCode 模型/.test(reason) ? '' : tail), durationMs: Date.now() - startedAt, usage, engineSessionId: sessionId }
+  } finally {
+    clearTimeout(overall)
+    signal?.removeEventListener('abort', onAbort)
+    closing = true
+    rejectPending(fatal || new Error('zcode-acp 已收尾'))
+    try { child.stdin?.end() } catch { /* 已关闭 */ }
+    const exited = await waitChildExit(child, 2500)
+    if (!exited) terminateChildTree(child)
+  }
+}
+
 /** grok：官方 Grok Build CLI 无头单轮。任务书恒走 --prompt-file（原生支持，无 argv 上限）；
  * plan 模式只读 + --no-subagents 禁派生（席位契约）；--resume 跨轮续接（UUIDv7 会话）。
  * 鉴权链见 seats.js grokAuthState：CLI 登录免配置；订阅 OAuth 走外接鉴权助手（读
@@ -375,8 +617,15 @@ export async function runSeatRound(o) {
       }
     }
     else if (seat.id === 'zcode') {
-      // 双通道：有续接凭证（用户续接 ID / 种子会话）走 CLI——真代理引擎 + 同席跨轮
-      // 续接；没有就走 GLM 直连（续接语义由简报里的「已发生的讨论」承载，grok 同款）。
+      // 原生 ACP 优先：社区桥在场就始终走原生会话/工具，运行期失败直接如实返回，
+      // 不静默降级到无工具直连。只有桥/zcode.cjs 缺件（或显式 api）才走旧通道。
+      const transport = zcodeTransport()
+      const acp = transport === 'api' ? null : zcodeAcpState()
+      if (acp?.available) return await runZcodeAcpSeat(o, startedAt, acp)
+      if (transport === 'acp') {
+        return { ok: false, error: acp?.reason || 'zcode-acp-server 未就绪', durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
+      }
+      // 旧降级：有续接凭证（用户续接 ID / 种子会话）走 CLI；否则 GLM 直连。
       if (!(String(resumeId || '').trim() || zcodeSeedSession())) return await runZcodeApiSeat(o, startedAt)
       command = zcodeCommand({ prompt, resumeId, seatWorkDir, images })
     }

@@ -372,14 +372,14 @@ export function createService({ home, inject = {} }) {
     const fresh = Boolean(o.fresh)
     const resumeId = fresh ? '' : String(session.seatSessions[seatId] || '').trim()
     // 多轮上下文形态（V4 manager.go seatHistoryMode 选择逻辑对应物）：
-    //   引擎会话续接席（codex/grok，resumeId 非空）→ delta（往轮在引擎侧，只发新增）；
-    //   模型席（zcode 直连，无引擎会话）→ full（往轮全文内联，预算舍最旧）；
+    //   任何已有引擎会话的席（codex/grok/ACP zcode，resumeId 非空）→ delta；
+    //   zcode 首次/降级直连（无引擎会话）→ full（往轮全文内联，预算舍最旧）；
     //   其余（首次调用/fresh/gaea 子代理）→ gradient（梯度分发）。
     let historyMode = 'gradient'
     if (asChair) historyMode = 'full'
     else if (phase !== 'opening') {
-      if (seatId === 'zcode') historyMode = 'full'
-      else if (resumeId) historyMode = 'delta'
+      if (resumeId) historyMode = 'delta'
+      else if (seatId === 'zcode') historyMode = 'full'
     }
     if (['completed', 'cancelled'].includes(session.status)) throw new Error('本场已结束（' + session.status + '），不能再点名')
     if (session.status === 'paused') throw new Error('本场在轮间停车（决策门待放行）：请用户在面板点「放行下一轮」或说「继续」，由用户经 note kind=gate 放行后再点名')

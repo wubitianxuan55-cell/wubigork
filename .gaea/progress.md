@@ -1,3 +1,26 @@
+## 2026-12-18 众神殿 ZCode 原生会话/工具接通（社区 zcode-acp-server 0.118.1）
+
+用户报障「现众神殿无法正常接入 ZCode，无会话、工具等」并明确可参考社区。旧席实际是 GLM API 直连兜底，不是 ZCode harness；旧 `dsh-zcode-cli` 路线又锚定 ZCode 0.17.0，不能直接覆盖本机 0.18.4。
+
+- **社区选型**：采用 Apache-2.0 的 `zcode-acp-server@0.118.1`（william0wang/zcode-acp）。它不是重写模型调用，而是作为 ACP 客户端驱动桌面端同款官方 `zcode app-server --stdio`，保留 0.18.4 原生模型目录、会话、工具、技能、MCP 与续接。根 `package.json` / `package-lock.json` 声明精确版本；旧件缺失时仍保留种子 CLI / GLM API 降级，但 UI 明确标「降级·无 ZCode 会话/工具」。
+- **Pantheon 接线**：`gaea-pantheon/lib/pantheon/runner.js` 新增 ACP client——`initialize → session/new|resume → session/set_config_option → session/prompt`；`agent_message_chunk` 重装成直播增量，`tool_call/tool_call_update` 记原生工具使用，prompt 结果 usage 映射进贡献，ACP sessionId 落 `seatSessions`。续接轮由 `index.js` 改用 delta（此前 zcode 恒 full 是 API 兜底遗留）；旧会话失效时桥自动换新会话自愈。
+- **模型选择根因**：本机 app-server 默认给 `account:zai-start-plan\GLM-5.4`，真实调用回 1005「Start Plan 余额不足」；桌面实际授权是 BigModel 个人 Coding Plan。`seats.js` 只读桌面 `setting.json` 的家族/连接种类，不读 Key，从桥返回的真实 model options 自动选 **`account:bigmodel-individual-coding-plan\GLM-5.3-Flash`**（用户拍板默认档）；`GAEA_PANTHEON_ZCODE_MODEL/PROVIDER` 可显式覆盖，不可用会报错不静默换档。
+- **安全收口**：桥默认强制 `plan`，每轮再显式 `set_config_option(mode=plan)`（防用户级 zcode-acp 配置 yolo 抢占）；`Agent`/`Workflow` 与 Cron 自动化工具不让模型可见；审批请求一律 fail-closed 取消。桥只走自身 loopback/stdio，不向上游伪造请求；不写 `~/.zcode/v2/provider_config.json` 或 `credentials.json`。社区桥会按其既定行为在 tasks-index 同步会话行，真实探针留下验证会话记录。
+- **假失败门**：zcode-acp 会把额度失败降级成 `stopReason=end_turn` 下的一条「[回合失败…本次回复未完成…]」文本；runner 识别并拒收为失败，防止污染纪要。
+- **实测**：真实 ZCode 0.18.4 两轮（新会话 → 同 sessionId 续轮）全绿——首轮 `PANTHEON_ACP_R1`，续轮原生 Read 工具读到 `GAEA_ZCODE_TOOL_OK` 且 toolsUsed=1；默认模型调整为 `account:bigmodel-individual-coding-plan\GLM-5.3-Flash`，usage/缓存/工具事件正常。先前独立探针也已实证普通回复与文件读取工具。
+- **回归**：pantheon host smoke 112 项（新增假 ACP server 覆盖模型/plan/流式/usage/工具/跨进程 resume/失败门；旧 API 测试默认锁 `GAEA_PANTHEON_ZCODE_TRANSPORT=api`，绝不碰真引擎）；全 host smoke 9 份、host-half、patch-yaml 全绿。
+- **上线**：用户随后指定默认档为 BigModel Individual Coding Plan / GLM-5.3-Flash；改默认优先级后已重启 3094。线上 `/api/gaea-pantheon inventory` 返回 ZCode `available=true`、模型名「GLM（ZCode ACP 原生引擎）」、详情明确为 `account:bigmodel-individual-coding-plan\GLM-5.3-Flash`。生产 Node 24.24 真跑一轮 `PANTHEON_ACP_R1` 成功，结果 `zcodeModel=account:bigmodel-individual-coding-plan\GLM-5.3-Flash`。
+
+## 2026-12-18 ZCode 席全形态攻坚终章：七路全堵 + 共享家事故两起（已全还原）
+
+用户连环追问「为什么本机 ZCode 不能调」「社区怎么调的」——当日把所有通路实测穷尽，含社区现成件：
+
+- **七路实测全堵**（work/zc-reprobe-1218/ 存档）：①终端裸跑 TUI 撞 `@zcode/tui` 包不存在（TUI 运行时只在 Electron 进程内）；②无头无 -m/--model 旗；③桌面 provider 配置 env 注入无效（两个 env 键名 CLI 源码不存在，12-17 猜错）；④`--surface desktop` 同错；⑤旧会话 `--resume` 后发消息仍 "Select a model"（注册表空与会话无关）；⑥官方 `zcode login bigmodel` 撞凭据库不可用（纯 node 无 Electron 桥，ZCODE_CREDENTIAL_SECRET*_FILE env 被无视）；⑦**社区件 zcode-app-cli**（kingsword09/zcode-cli，npm 全局安装，提取官方 runtime+自带 @zcode/tui，共享桌面 provider 配置）——装上并 OAuth 登录成功后，TUI 报 "Model access is not configured"、无头仍 "Select a model"（runtime 无头路径不认 defaultModelSelection/启用规则/凭据 env，与桌面捆绑版同病）。
+- **共享家事故两起（当次还原，教训已入记忆红线）**：①login 往共享 provider_config.json 写 defaultModelSelection（zai/GLM-5.4）→ 桌面默认模型被劫 → **正在桌面里跑的本会话直接停摆**（用户实证「那边登陆，你这边就会停止」）；②误删 credentials.json（内含桌面 bigmodel 账号关联与会话令牌——`~/.zcode/v2/` 是桌面活跃共享地盘，写删前必须先当红线）→ 14:43 桌面自愈重写，无持续损失。终态全还原：provider_config=桌面原形、credentials.json 在位、桌面 3 进程正常。
+- **定论**：ZCode 席维持 GLM 直连（判断力完整，无工具无引擎续接）；全形态解锁需上游任一：无头选模旗 / 注册表装载个人 provider / 纯 node 凭据桥 / login 写配置与桌面解耦（共享 defaultModelSelection 单字段两端互斥是死结）。复测入口：npm 全局 `zcode`（zcode-app-cli 4.2.1-55，留装不用）+ work/zc-reprobe-1218/。
+- **第八路（隔离家 login zai）也堵（14:5x）**：五件套契约 + 隔离家（work/zcode-seat-home/）+ 包装器 login——包装器构造的授权 URL 参数齐全（比裸 runtime 的缺参 URL 强），但用户浏览器登录后**授权仍失败**（z.ai 侧拒绝，具体页面错误未及截获，用户已关页）。z.ai 账号侧可能存在限制（客户端授权白名单/套餐绑定）。ZCode 全形态攻坚正式封卷：上游 + 账号侧双重未解，桌面 App 内使用不受影响。最可信的剩余路线=社区插件 `dsh-zcode-cli` 的 app-server 账号注入（不走此 OAuth 流），待用户拍板再评估。
+- **DSH 社区市场有现成件（work/catalog.json 8119 件中 24 条含 zcode，正中靶心的两个）**：① **`dsh-zcode-cli`**（Gaudi-XIX，v0.3.1，category=model）——把本机 zcode.cjs 接成 DSH 的 `zcode` 模型路由：LlmAdapter、流量全由官方二进制签名、无头每轮一次性 `-p`（付费路线，锚 ZCode **0.17.0**）+ **免费路线走 app-server 账号注入**（插件把账号表注入子进程、模型经 app-server 真实下发——这正是我们没走通的「无头选模」的社区解法）；流式/续接（含死会话自愈）全支持；需跑其 install-env.ps1 设 env，锚 0.17.0 与本机桌面 0.18.4 的兼容性待验。② `dsh-zcode-startplan`（Venshell，v1.0.9）——免费 plan 多账号池轮换 + bigmodel/zai 双渠道设备登录接模型选择器。另有 @goodjin2/dsh-acp-agent（七家外部 agent 进模型行）、dsh-workflow-zcode（ZCode 工作流进 DSH）、dsh-agent-session-import / dsh-plugin-session-import（ZCode 会话导入）、dsh-plugin-ide-hub / dsh-takeover / dsh-worktree-desk（读 ZCode 等外部 agent 状态）等。按社区件优先纪律，ZCode 席全形态的正解=评估装 ①；手搓路线作废；收敛期不主动立项，待用户拍板。
+
 ## 2026-12-18 众神殿改后端自驱编排：开场链根因修复 + gaea/grok 通道真跑打通（用户实测「无法开场」触发）
 
 用户实测报障「无法开场：点开议题界、唤主席开场失败」。V4 对照钉死根因（三层，当次闭环）：① **结构缺口**——V5 主席=模型驱动会话（12-16 拍板），但「唤主席开场」只 createNamed+开会话，没人送首条取件消息，空白会话模型不会跑（12:31 主席会话日志仅 4 行会话头实证）；V4 `manager.go run()` 后端自驱没这个问题（循环活在代码里，席位程序化调用）。② **宿主陈旧**——宿主 11:25 启动，重做批（ada7af6，12:15 提交/文件改到 12:26）从未装载，`start` 丢 chairman/workspaceId（档案 config 缺字段实证）。③ **错误静默**——`startChairmanQuiet` 全吞异常。**用户拍板「我们也改成后端自驱编排」**，彻底换架构：
