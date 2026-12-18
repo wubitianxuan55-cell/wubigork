@@ -1,4 +1,11 @@
 
+## 2026-12-18 众神殿真机端到端首跑：中途记录与正确入口确认（进行中，被用户叫停折腾）
+
+六批改动入库后重启 3094（宿主 38768），真机四席全绿，开验证场 `pan_mxsdcmbhg1s2`（端到端验证：本机众神殿值不值得作为重大决策的常设议事台，四席两轮）。被用户纠正后中止浏览器操作，转文件记录。**截至记录时实况**：status=running，贡献=codex r1 + zcode r1（opening，独立开场并行进行中），open 台账 1 条（zcode residual 开条，如实写「独立开场尚无可定位前文主张」——residual 兜底开条机制真机首例），suggestedNextRound=2。
+
+- **我犯的错（用户当场点破）**：取件主席走了「聊天板块新建+手动切预设」的绕行路，会话落错板块树——正确入口是**众神殿面板 → 点开场次详情 → 「唤主席开场」按钮**（起「众神殿」预设会话并自动取件本议题，client 547/761 行，照 wenxue startEditing 同款 createNamed+openSession 链）。入口本来就有，不是产品缺口，是我导航错。
+- **顺手证实的机制行为**：①codex r1 是真 CLI 跑的（贡献真到档+归档）；②zcode r1 走 GLM 直连真跑；③zcode 的 residual 协议行被宿主解析并自动开条（带「未核验」依据）；④主席小结被停前，stop 信号已在 RPC get 里正常回 hint。
+- **遗留**：该场继续跑完即可（主席会话被我点了停止生成——如需续：面板场次详情点「唤主席开场」重起主席，从 suggestedNextRound=2 或补完第 1 轮余下三席均可，宿主按档案续）；冒烟里已知 codex 真席会自发写「剩余分歧+翻转条件+下一步核验」→ DID 信号正确。
 ## 2026-12-18 众神殿完善第六批：V4 编排语义层追齐（台账生命周期/停机判据族/主席信封/中断恢复）
 
 用户令「先把 V4 众神殿读懂」——通读 V4 internal/pantheon 全部 22 个文件（types/manager 3653 行/runner/agents/prompts/gates/budget/did/chair_envelope+receipt/seatstate/seat_ring/seat_question/coverage/preset/discussion_act/evidence/observe/trace/transcript/attestation/eval/rolefile/export）后，把编排语义层一次落齐。提交 `88c1273`。
