@@ -1,3 +1,16 @@
+## 2026-12-18 深夜 dsh-boot-suite 2.16.19 + Gaea 本机 xAI/Breeze 开机片《Gaea · 初醒》
+
+用户指令链：「使用最新的 dsh-boot-suite 插件，修改相关设置，重新设计开机动画」→「使用 gaea 利用本机的 XAI 生成动画，不要自己手搓」→「设置很多，把插件读清楚并做好记录」→「补上配音」→「本机有更好的语音模型」→「配音都不像一个品牌的启动语音」→「git 打包，做好文件记录和记忆更新」。
+
+- **插件接管**：旧 `dsh-boot-video` 退场，profile 精确钉 `dsh-boot-suite@2.16.19`（当日 npm latest）并作为独立 bundle；不并 `gaea-desktop`、不改上游包。`check-patch-yaml` 改为钉精确版本、要求 bundles+依赖、禁旧件与内嵌件回潮；profile patch 旧注释同步。
+- **Gaea 多媒体宿主链**：`gaea-dream` 新增 `video-gen.js` / `video-runtime.js`（xAI `grok-imagine-video-1.5` 官方异步 `videos/generations`：提交、轮询、下载、判型、单槽作业、落盘）与 `speech-gen.js` / `speech-runtime.js`（`generateSpeech`：`engine` 留空跟随模型中心 `capabilities.tts`，当前本地 `breeze/breeze-tts-2`；xAI `grok-tts` 仅显式备用）。视频/配音产物与索引分别落 `home/storages/gaea-dream/{videos,audio,videos.json,speech.json}`，令牌不回显。
+- **画面**：Gaea 实调 xAI `grok-imagine-video-1.5` request `00f35b91-dc29-9eb9-b0cd-599e42a0b229`，8.04 秒 / 16:9 / 1920×1088 / H.264 / 24fps，深海光种 → 玻璃螺旋 G/粒子星轨 → 晨光静水 → 精确 `GAEA` 字标；`grok-imagine-video` 原始片与 `videos.json` 留存。慢/错字风险靠抽帧验收，不能只看 `done`。
+- **配音终态（不存在“手搓动画”）**：用户否掉 xAI `orion` 与 Breeze `gaea_bright_v1` 明亮青年女声后，改用本机 Breeze-TTS-2 `char_artistic`（沉稳清晰青年男声、叙事参考）按“宣言—品牌—主张”重写：`每一个世界都始于一个念头。盖亚。让想象成为世界。` 原始 WAV 7.04 秒；只轻剪约 0.06 秒边缘静默，不变速不变调，延后 0.65 秒，做 55Hz 高通/电平 −1.6dB/48kHz 双声道 AAC 192k；成片人声约 0.66 秒入、品牌名约 4.28 秒、7.63 秒收，最终综合响度约 −18.6 LUFS。画面流 `-c:v copy`，当前模板 `media.src=import-mxt3h8mr-brand-voice.mp4`、`act1VideoSound=true`。
+- **套件设置与素材**：实际配置 `home/dsh-startup.json`（完整归一化快照，不入口令）：enabled、mode=session、theme=dark、speed=1、单幕（act2 空）、allowSkip、requireInteraction=false、voice/sound/bgm 全关、视频原声 true；用户模板 `custom-mxt3h8mr` 存 `home/startup-templates/`，升级 npm 包不覆盖。聊天背景半边保持 `image=__none__`，本次未改。
+- **长期运维手册**：新增 `docs/gaea-boot-suite-guide-2026-12-18.md`（460+ 行）：当前片头与哈希、文件地图、`dsh-startup.json` 全字段/默认值/范围、原件导入/删除语义、模板体系、聊天背景半边、Gaea xAI/Breeze 协议、八步换片流程、升级/回退/故障分流、验证账本。数据家另留 `home/storages/gaea-boot-suite/backups/{20261218-gaea-awakening, -voice, -breeze-voice, -brand-male}` 四层回退快照（静音 / xAI orion / 本地女声 / 当前品牌男声）。
+- **验证**：Gaea host smoke **12 份全绿**（video 18、speech 10 含本地自动绑定与 xAI 显式分支、其余既有链）；上游 npm 包 17 份逐跑 **16 绿**，仅 `smoke-security` 因上游 tarball 漏带其测试要读的 `install-online.ps1` 报 ENOENT，未向 node_modules 手补。真机全新上下文 `dsu-tl` 直接首绘、8.04 秒自然清场、标题 Gaea、控制台零错；新模板带手势后 `muted=false`、AAC 解码字节增长。Chromium 全新无手势首轮会按自动播策略降级静音，属于浏览器限制。
+- **Git**：功能提交 `880a3b0`（`feat(boot-suite): 接入最新版开机套件与本机生成链`）；本记录与手册走后续 docs 提交；源码包由最终 docs 提交 `git archive` 导出到 `releases/V5.0.9/20261218-boot-suite/`，不把未提交的并行众神殿/桌面改动或 home 用户素材混入。
+
 ## 2026-12-18 众神殿 ZCode 原生会话/工具接通（社区 zcode-acp-server 0.118.1）
 
 用户报障「现众神殿无法正常接入 ZCode，无会话、工具等」并明确可参考社区。旧席实际是 GLM API 直连兜底，不是 ZCode harness；旧 `dsh-zcode-cli` 路线又锚定 ZCode 0.17.0，不能直接覆盖本机 0.18.4。

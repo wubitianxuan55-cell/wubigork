@@ -22,6 +22,6 @@ V4 不在本目录，固定保留在：
 
 长期记忆（2026-12-16 定稿，收敛期里用户明确放开的一项）：Gaea 唯一的记忆件是自建 `plugins\gaea-memory`——记忆按「全局 / 模式 / 工作空间」三层硬隔离，`remember` / `memory_search` 两个原生工具，检索走本机引擎，会话开头带常驻小索引、模型按需检索（不做每轮自动召回）。选型经过与设计见 `docs\gaea-memory-plugin-2026-12-16.md`。
 
-插件页与插件市场会改写 `home\profiles\web\package.json` 与 `cordis.patch.yml`（开关、装卸、兼容性发现），**提交前先看这两份的 diff**——2026-12-16 `dsh-boot-video` 在插件页被切回「开」的写入混进了整树提交，桌面插件被重复挂载撞死、品牌标全灭（fix `39ab36e`）。开机动画当晚已拆回**独立官方市场件**（`dsh.profile.bundles` 独立启动层，插件页里正常显示启用、可正常开关——只影响片头与设置页，不再连累别的件；`check-patch-yaml` 守「bundles 必须列它、disabled 行不得回提交树、内嵌工厂体不得回潮」）。并入 `gaea-desktop` 的只剩 brand / titlebar / feedback 三件的客户端半边，插件页里没有独立条目，不存在「已停用」误开问题。
+插件页与插件市场会改写 `home\profiles\web\package.json` 与 `cordis.patch.yml`（开关、装卸、兼容性发现），**提交前先看这两份的 diff**——2026-12-16 `dsh-boot-video` 在插件页被切回「开」的写入混进了整树提交，桌面插件被重复挂载撞死、品牌标全灭（fix `39ab36e`）。**2026-12-18 起开机动画已升级为独立上游件 `dsh-boot-suite@2.16.19`**（旧 `dsh-boot-video` 退场；`dsh.profile.bundles` 独立启动层，不嵌进 `gaea-desktop`，不改安装包）。当前 Gaea 成片 `Gaea · 初醒` 的画面由 Gaea 调本机 xAI `grok-imagine-video-1.5` 生成、旁白由本机 Breeze-TTS-2 的沉稳叙事男声 `char_artistic` 生成；全部设置、文件地图、换片/升级/回退流程见 `docs\gaea-boot-suite-guide-2026-12-18.md`。`check-patch-yaml` 钉新版精确版本并禁旧件/内嵌件回潮；`gaea-desktop` 只保留 brand / titlebar / feedback 三件第一方客户端半边。
 
 新 V5 功能默认在 `C:\AI\Gaea` 开发；`C:\AI\wubigrok` 只做 V4 维护、回溯和发布。
