@@ -659,15 +659,29 @@ if (!panLeaf) {
   process.exit(1)
 }
 const panLeafPersona = panLeaf.config.plugins.find((p) => p.id === 'persona')
-for (const needle of ['独立判断主体', '不派生 subagent', '收声三句', '剩余分歧', 'NEEDS INPUT']) {
+for (const needle of ['独立判断主体', '不派生 subagent', '工具为核验与取证服务', '收声三句', '剩余分歧', 'NEEDS INPUT']) {
   if (!panLeafPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: pantheon-gaea persona missing note: ' + needle)
+    process.exit(1)
+  }
+}
+// 2026-12-18 席位模式升级：议事人设 + 全套工作工具（核验取证用）。
+const PAN_LEAF_TOOLS = ['time-context', 'tool-pwsh', 'tool-fs', 'tool-fs-search', 'tool-jobs', 'tool-schedule', 'skill-filesystem', 'tool-skill', 'tool-todo', 'tool-document', 'tool-web']
+for (const id of PAN_LEAF_TOOLS) {
+  if (!panLeaf.config.plugins.some((p) => p.id === id)) {
+    console.error('FAIL: pantheon-gaea leaf must mount ' + id + '（议事人设 + 全套工作工具拍板）')
     process.exit(1)
   }
 }
 if (panLeaf.config.plugins.some((p) => p.id === 'delegation')) {
   console.error('FAIL: pantheon-gaea leaf must NOT mount delegation（一席一实体，禁二次委派）')
   process.exit(1)
+}
+for (const id of ['planning', 'tool-ask-user', 'tool-cordis', 'present', 'tool-plugin-manager', 'tool-plugin-market']) {
+  if (panLeaf.config.plugins.some((p) => p.id === id)) {
+    console.error('FAIL: pantheon-gaea leaf must NOT mount ' + id + '（委派/直连提问/宿主管理面/交付卡不进席位）')
+    process.exit(1)
+  }
 }
 
 console.log('patch check OK')

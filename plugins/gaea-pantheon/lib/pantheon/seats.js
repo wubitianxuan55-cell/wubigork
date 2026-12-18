@@ -32,7 +32,7 @@ export const SEAT_DEFS = [
     title: 'Gaea 席',
     model: 'DeepSeek（DSH 本尊）',
     channel: 'subagent',
-    blurb: '本会话的子代理（pantheon-gaea 叶子预设）：与主席同一引擎，只读边界、禁二次委派。',
+    blurb: '本会话的子代理（pantheon-gaea 席位模式）：与主席同一引擎，议事人设 + 全套工作工具（核验取证用），一席一实体、禁二次委派。',
   },
   {
     id: 'grok',

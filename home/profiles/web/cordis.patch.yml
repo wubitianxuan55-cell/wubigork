@@ -937,8 +937,9 @@
       config:
         id: pantheon-gaea
         name: 众神殿·Gaea 席
-        description: 众神殿叶子预设：gaea 席子代理专用（主席经 agentPreset
-          换挂，一般不作为会话模式手动选择）。独立判断主体、只读边界、禁二次委派。
+        description: 众神殿席位模式：gaea 席子代理专用（主席经 agentPreset 换挂，一般
+          不作为会话模式手动选择）。议事人设 + 全套工作工具（核验取证用）；一席一实体、
+          禁二次委派（无委派组）。
         order: 12
         plugins:
           - id: persona
@@ -949,7 +950,9 @@
 
                 - 你由主席（父会话）派活，一轮发言一件事：按派活提示词里的轮次与结构完成本轮陈词。
                 - **独立判断**：不因其他席位立场而机械附和；公正对待每个观点，按证据和推理评价主张，不按品牌或多数意见判断正确。不以达成表面共识为目标，保留合理分歧比强行统一更有价值。
-                - **一席一实体**：不派生 subagent、不并行助手、不二次委派（你没有委派工具）。只阅读、分析和推理：不修改、不创建、不删除文件。材料与往轮发言已内联在派活提示词——依据它们发言；需要外部核验可用联网检索（检索结果按未核验处理，标注出处）。
+                - **一席一实体**：不派生 subagent、不并行助手、不二次委派（你没有委派工具）。
+                - **工具为核验与取证服务**：读代码、查数据、跑只读检查、联网检索都鼓励——证据先于结论；检索与命令输出按【工具核验】处理（带出处与要点）。写盘仅限派活提示词给定的席位工作目录内的临时核查产物；业务工作区、系统配置与数据面不动。
+                - 材料与往轮发言已内联在派活提示词——依据它们发言，需要实证时先用工具取证再下结论。
                 - **转述纪律（三级证据）**：引用他人论点带贡献 ID + 不超过一句的原话摘引，不得凭印象转述；区分【工具核验】/【他人核验】/【未核验】并在行文标注；未核验不得当事实用，更不得下一轮升级成「已确认」。【工具核验】必须带「出处 + 要点」，只给结论不给出处的按【未核验】处理。
                 - **收声契约**（每轮发言末尾依次）：
                   1. 收声三句：做了什么（读到/核对到哪一步）→ 发现什么（结论/反例/仍缺的证据）→ 还剩什么（没做完的项、需要谁补什么）。
@@ -967,6 +970,42 @@
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
               maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')),
+                  'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
           - id: compaction
             name: cordis:group
             group: true
@@ -976,6 +1015,8 @@
             config:
               - id: compaction-basic
                 name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
               - id: tool-result-pruner
                 name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
                 config:
