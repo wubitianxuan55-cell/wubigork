@@ -567,7 +567,7 @@ function ChairReceiptsCard({ receipts, seatName }) {
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, opacity: 0.5, marginTop: 4 }, children: "\u56DE\u6267\u53EA\u8BC1\u660E\u300C\u53D1\u8A00\u8FC7\u300D\uFF0C\u4E0D\u8BC1\u660E\u6307\u4EE4\u88AB\u6267\u884C\u2014\u2014\u5B8C\u6210\u60C5\u51B5\u4EE5\u53D1\u8A00\u5185\u5BB9\u4E3A\u51C6\u3002" })
   ] });
 }
-function SeatWall({ session, seats, seatName }) {
+function SeatWall({ session, seats, seatName, onSeat }) {
   const cs = session.contributions || [];
   const ids = [.../* @__PURE__ */ new Set([...session.config.seats || [], "chairman", ...cs.map((c) => c.seatId)])];
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, "data-testid": "gp-seatwall", children: ids.map((sid) => {
@@ -587,18 +587,26 @@ function SeatWall({ session, seats, seatName }) {
     const hue = SEAT_HUE[sid] || "#64748b";
     const row = seats.find((s) => s.id === sid);
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { ...CARD, borderLeft: `3px solid ${hue}` }, "data-testid": "gp-seatcard", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: row ? row.available ? "done" : "error" : "idle", size: 7 }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 13, fontWeight: 600, color: hue }, children: seatName(sid) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11, opacity: 0.6 }, children: sid === "chairman" ? "\u4E3B\u6301 \xB7 \u8F6E\u95F4\u5C0F\u7ED3\u4E0E\u6D3E\u5DE5" : row ? row.model : "\u5E2D" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { fontSize: 11, opacity: 0.7 }, children: [
-          "\u53D1\u8A00 ",
-          own.length,
-          reported ? ` \xB7 tokens \u2191${fmtTokens(tokens.in)} \u2193${fmtTokens(tokens.out)}${tokens.cache ? `\uFF08\u7F13\u5B58 ${fmtTokens(tokens.cache)}\uFF09` : ""}` : " \xB7 tokens \u2014\uFF08\u672A\u4E0A\u62A5\uFF09",
-          tokens.ms ? ` \xB7 \u7D2F\u8BA1 ${fmtDur(tokens.ms)}` : ""
-        ] })
-      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+        "div",
+        {
+          onClick: () => onSeat(sid),
+          title: "\u70B9\u5F00\u5E2D\u4F4D\u8BE6\u60C5",
+          style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", cursor: "pointer" },
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: row ? row.available ? "done" : "error" : "idle", size: 7 }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 13, fontWeight: 600, color: hue }, children: seatName(sid) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11, opacity: 0.6 }, children: sid === "chairman" ? "\u4E3B\u6301 \xB7 \u8F6E\u95F4\u5C0F\u7ED3\u4E0E\u6D3E\u5DE5" : row ? row.model : "\u5E2D" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { fontSize: 11, opacity: 0.7 }, children: [
+              "\u53D1\u8A00 ",
+              own.length,
+              reported ? ` \xB7 tokens \u2191${fmtTokens(tokens.in)} \u2193${fmtTokens(tokens.out)}${tokens.cache ? `\uFF08\u7F13\u5B58 ${fmtTokens(tokens.cache)}\uFF09` : ""}` : " \xB7 tokens \u2014\uFF08\u672A\u4E0A\u62A5\uFF09",
+              tokens.ms ? ` \xB7 \u7D2F\u8BA1 ${fmtDur(tokens.ms)}` : ""
+            ] })
+          ]
+        }
+      ),
       latest ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, opacity: 0.75, marginTop: 6, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }, children: latest.content.split("\n").slice(0, 4).join(" ").slice(0, 200) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, opacity: 0.5, marginTop: 6 }, children: sid === "chairman" ? "\u8FD8\u6CA1\u6709\u8F6E\u95F4\u5C0F\u7ED3" : "\u672C\u5E2D\u8FD8\u6CA1\u6709\u53D1\u8A00" }),
       own.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", { style: { marginTop: 6 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { style: { fontSize: 11, opacity: 0.6, cursor: "pointer" }, children: [
@@ -610,6 +618,299 @@ function SeatWall({ session, seats, seatName }) {
       ] }) : null
     ] }, sid);
   }) });
+}
+var TOPO_STYLE = ".gp-topo-link-live{stroke-dasharray:7 5;animation:gp-topo-dash 1.2s linear infinite}@keyframes gp-topo-dash{to{stroke-dashoffset:-24}}";
+function TopologyView({ session, seats, seatName, onSeat }) {
+  const cs = session.contributions || [];
+  const maxRound = cs.reduce((m, c) => Math.max(m, c.round || 0), 0);
+  const openIssues = (session.issues || []).filter((i) => i.status === "open").length;
+  const liveSeats = Object.keys(session.live || {});
+  const seatIds = [.../* @__PURE__ */ new Set([...session.config.seats || [], ...cs.map((c) => c.seatId)])].filter((id) => id !== "chairman");
+  const lastOf = (sid) => {
+    const own = cs.filter((c) => c.seatId === sid);
+    return own.length ? own[own.length - 1] : null;
+  };
+  const usageOf = (sid) => cs.filter((c) => c.seatId === sid).reduce(
+    (a, c) => ({ out: a.out + (c.usage?.outputTokens || 0) }),
+    { out: 0 }
+  ).out;
+  const maxOut = Math.max(1, ...seatIds.map(usageOf));
+  const modCount = cs.filter((c) => c.phase === "moderation").length;
+  const modLive = cs.length > 0 && cs[cs.length - 1].phase === "moderation";
+  const hubLive = liveSeats.length > 0;
+  const n = Math.max(seatIds.length, 1);
+  const posOf = (i) => {
+    const a = (90 + 180 / n + i * 360 / n) * (Math.PI / 180);
+    return { x: 50 + 41 * Math.cos(a), y: 50 + 37 * Math.sin(a) };
+  };
+  const nodeBox = (sid, i) => {
+    const hue = SEAT_HUE[sid] || "#64748b";
+    const live = liveSeats.includes(sid);
+    const pos = i === null ? { x: 50, y: 8 } : posOf(i);
+    const last = lastOf(sid);
+    const out = usageOf(sid);
+    const row = seats.find((s) => s.id === sid);
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+      "div",
+      {
+        "data-testid": "gp-topo-node",
+        onClick: () => onSeat(sid),
+        title: "\u70B9\u5F00\u5E2D\u4F4D\u8BE6\u60C5",
+        style: {
+          position: "absolute",
+          left: pos.x + "%",
+          top: pos.y + "%",
+          transform: "translate(-50%,-50%)",
+          width: 158,
+          cursor: "pointer",
+          ...CARD,
+          borderLeft: `3px solid ${hue}`,
+          boxShadow: live ? `0 0 0 2px color-mix(in srgb, ${hue} 55%, transparent)` : void 0,
+          opacity: row && !row.available && !last ? 0.6 : 1
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: row ? row.available ? "done" : "error" : "idle", size: 6 }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 12, fontWeight: 600, color: hue }, children: seatName(sid) }),
+            live ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 10, color: "#3b82f6" }, children: "\u25CF \u5728\u64AD" }) : null
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 10, opacity: 0.6, marginTop: 2 }, children: [
+            "\u89C2\u70B9 ",
+            cs.filter((c) => c.seatId === sid).length,
+            sid !== "chairman" && out > 0 ? ` \xB7 \u2193${fmtTokens(out)}` : ""
+          ] }),
+          sid !== "chairman" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { height: 4, borderRadius: 999, background: "color-mix(in srgb, currentColor 8%, transparent)", marginTop: 4, overflow: "hidden" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { width: Math.round(out / maxOut * 100) + "%", height: "100%", background: hue } }) }) : null,
+          last ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 10, opacity: 0.55, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: last.content.split("\n")[0].slice(0, 46) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 10, opacity: 0.4, marginTop: 4 }, children: sid === "chairman" ? "\u8FD8\u6CA1\u6709\u8F6E\u95F4\u5C0F\u7ED3" : "\u8FD8\u6CA1\u6709\u53D1\u8A00" })
+        ]
+      },
+      sid
+    );
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { position: "relative", height: 430, border: `1px solid ${BORDER}`, borderRadius: 12, overflow: "hidden" }, "data-testid": "gp-panel-map", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: TOPO_STYLE }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", style: { position: "absolute", inset: 0, width: "100%", height: "100%" }, "aria-hidden": "true", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", { x1: "50", y1: "8", x2: "50", y2: "50", stroke: "#64748b", strokeWidth: modLive ? 1.6 : 0.8, strokeOpacity: modLive ? 0.9 : 0.3, strokeDasharray: "3 3", vectorEffect: "non-scaling-stroke" }),
+      seatIds.map((sid, i) => {
+        const p = posOf(i);
+        const live = liveSeats.includes(sid);
+        const hue = SEAT_HUE[sid] || "#64748b";
+        const mx = (50 + p.x) / 2 + (p.y - 50) / 7;
+        const my = (50 + p.y) / 2 - (p.x - 50) / 7;
+        return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "path",
+          {
+            d: `M 50 50 Q ${mx} ${my} ${p.x} ${p.y}`,
+            fill: "none",
+            stroke: hue,
+            strokeWidth: live ? 1.6 : 0.9,
+            strokeOpacity: live ? 0.95 : 0.28,
+            className: live ? "gp-topo-link gp-topo-link-live" : void 0,
+            vectorEffect: "non-scaling-stroke"
+          },
+          sid
+        );
+      })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+      "div",
+      {
+        "data-testid": "gp-topo-hub",
+        style: {
+          position: "absolute",
+          left: "50%",
+          top: "50%",
+          transform: "translate(-50%,-50%)",
+          width: 186,
+          padding: "10px 14px",
+          borderRadius: 14,
+          textAlign: "center",
+          border: `1px solid ${hubLive ? "#3b82f6" : BORDER}`,
+          background: "color-mix(in srgb, #3b82f6 " + (hubLive ? "10" : "4") + "%, transparent)"
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, fontWeight: 700 }, children: "\u5171\u4EAB\u8BA8\u8BBA" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 11, opacity: 0.7, marginTop: 2 }, children: [
+            "\u7B2C ",
+            maxRound,
+            " \u8F6E \xB7 \u53D1\u8A00 ",
+            cs.length
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 11, opacity: 0.7 }, children: [
+            "open \u53F0\u8D26 ",
+            openIssues,
+            liveSeats.length ? ` \xB7 ${liveSeats.length} \u5E2D\u5728\u64AD` : ""
+          ] })
+        ]
+      }
+    ),
+    nodeBox("chairman", null),
+    seatIds.map((sid, i) => nodeBox(sid, i))
+  ] });
+}
+function SeatDetailDrawer({ session, seatId, seats, seatName, onClose }) {
+  const [tab, setTab] = (0, import_react.useState)("views");
+  const [q, setQ] = (0, import_react.useState)("");
+  (0, import_react.useEffect)(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const cs = (session.contributions || []).filter((c) => c.seatId === seatId);
+  const rounds = [...new Set(cs.map((c) => c.round))].sort((a, b) => a - b);
+  const totals = cs.reduce(
+    (a, c) => ({
+      in: a.in + (c.usage?.inputTokens || 0),
+      out: a.out + (c.usage?.outputTokens || 0),
+      cache: a.cache + (c.usage?.cacheReadTokens || 0),
+      steps: a.steps + (c.usage?.steps || 0),
+      ms: a.ms + (c.durationMs || 0)
+    }),
+    { in: 0, out: 0, cache: 0, steps: 0, ms: 0 }
+  );
+  const reported = cs.some((c) => c.usage && (c.usage.inputTokens || c.usage.outputTokens));
+  const maxRoundOut = Math.max(1, ...rounds.map((r) => cs.filter((c) => c.round === r).reduce((a, c) => a + (c.usage?.outputTokens || 0), 0)));
+  const row = seats.find((s) => s.id === seatId);
+  const filtered = q.trim() ? cs.filter((c) => c.content.includes(q.trim())) : cs;
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    "div",
+    {
+      style: {
+        position: "fixed",
+        top: 76,
+        right: 18,
+        bottom: 18,
+        width: 460,
+        maxWidth: "94vw",
+        zIndex: 60,
+        display: "flex",
+        flexDirection: "column",
+        gap: 10,
+        ...CARD,
+        padding: 14,
+        background: "var(--dsw-alias-surface-l1, Canvas)",
+        boxShadow: "0 8px 32px color-mix(in srgb, black 22%, transparent)"
+      },
+      "data-testid": "gp-drawer",
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 15, fontWeight: 700, color: SEAT_HUE[seatId] || "#64748b" }, children: seatName(seatId) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11, opacity: 0.6 }, children: seatId === "chairman" ? "\u4E3B\u6301 \xB7 \u8F6E\u95F4\u5C0F\u7ED3\u4E0E\u6D3E\u5DE5" : row ? row.model : "\u5E2D" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { fontSize: 11, opacity: 0.6 }, children: [
+            "\u53D1\u8A00 ",
+            cs.length
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { onClick: onClose, "data-testid": "gp-drawer-close", "aria-label": "\u5173\u95ED\u5E2D\u4F4D\u8BE6\u60C5", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconCloseOutlineMedium, {}) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          import_dsh_client_ui_primitives.SegmentedTabs,
+          {
+            label: "\u5E2D\u4F4D\u8BE6\u60C5\u89C6\u56FE",
+            value: tab,
+            onChange: (id) => setTab(id),
+            items: [
+              { value: "views", id: "gp-dtab-views", panelId: "gp-dpanel-views", label: "\u89C2\u70B9" },
+              { value: "track", id: "gp-dtab-track", panelId: "gp-dpanel-track", label: "\u8F68\u8FF9" },
+              { value: "ctx", id: "gp-dtab-ctx", panelId: "gp-dpanel-ctx", label: "\u4E0A\u4E0B\u6587" }
+            ]
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { flex: 1, overflow: "auto", display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }, children: [
+          tab === "views" ? cs.length ? cs.slice().reverse().map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ContributionCard, { c, seatName }, c.id)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, opacity: 0.5 }, children: "\u672C\u5E2D\u8FD8\u6CA1\u6709\u53D1\u8A00\u3002" }) : null,
+          tab === "track" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Input, { value: q, onChange: (event) => setQ(event.target.value), placeholder: "\u5728\u672C\u5E2D\u53D1\u8A00\u91CC\u641C\u2026" }),
+            rounds.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, opacity: 0.5 }, children: "\u672C\u5E2D\u8FD8\u6CA1\u6709\u53D1\u8A00\u3002" }) : null,
+            rounds.map((r) => {
+              const own = filtered.filter((c) => c.round === r);
+              const out = cs.filter((c) => c.round === r).reduce((a, c) => a + (c.usage?.outputTokens || 0), 0);
+              if (q.trim() && own.length === 0) return null;
+              return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: CARD, "data-testid": "gp-track-round", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, fontSize: 12 }, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { fontWeight: 600 }, children: [
+                    "\u7B2C ",
+                    r,
+                    " \u8F6E"
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { opacity: 0.6 }, children: [
+                    "\u53D1\u8A00 ",
+                    cs.filter((c) => c.round === r).length,
+                    " \u6761"
+                  ] }),
+                  out > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { opacity: 0.6 }, children: [
+                    "\u2193",
+                    fmtTokens(out)
+                  ] }) : null,
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { width: 90, height: 5, borderRadius: 999, background: "color-mix(in srgb, currentColor 8%, transparent)", overflow: "hidden" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { width: Math.round(out / maxRoundOut * 100) + "%", height: "100%", background: SEAT_HUE[seatId] || "#64748b" } }) })
+                ] }),
+                own.length ? own.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, opacity: 0.8, padding: "4px 0", borderTop: `1px solid ${BORDER_L3}`, whiteSpace: "pre-wrap" }, children: c.content.length > 220 ? c.content.slice(0, 220) + "\u2026" : c.content }, c.id)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11, opacity: 0.5, paddingTop: 4 }, children: "\u641C\u7D22\u65E0\u547D\u4E2D\u3002" })
+              ] }, r);
+            })
+          ] }) : null,
+          tab === "ctx" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { "data-testid": "gp-ctx", children: !reported ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 12, opacity: 0.6 }, children: "\u8BE5\u5E2D\u6CA1\u6709\u4E0A\u62A5 usage\uFF08CLI \u672A\u7ED9\u8D26\u76EE\uFF09\u2014\u2014\u4E0D\u4F2A\u9020\u5360\u7528\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: CARD, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 12, display: "flex", gap: 12, flexWrap: "wrap" }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  "\u8F93\u5165 ",
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: fmtTokens(totals.in) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  "\u8F93\u51FA ",
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: fmtTokens(totals.out) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  "\u7F13\u5B58 ",
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: fmtTokens(totals.cache) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  "\u6B65\u6570 ",
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: fmtTokens(totals.steps) })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                  "\u7D2F\u8BA1\u7528\u65F6 ",
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: fmtDur(totals.ms) })
+                ] })
+              ] }),
+              totals.in > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 11, opacity: 0.6, marginTop: 4 }, children: [
+                "\u7F13\u5B58\u7387 ",
+                Math.round(totals.cache / totals.in * 100),
+                "%\uFF08\u7F13\u5B58 / \u8F93\u5165\uFF09"
+              ] }) : null
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", { style: { fontSize: 12, borderCollapse: "collapse", width: "100%" }, "data-testid": "gp-ctx-table", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tr", { children: ["\u8F6E\u6B21", "\u8F93\u5165", "\u7F13\u5B58", "\u8F93\u51FA", "\u6B65\u6570", "\u7528\u65F6"].map((h) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", { style: { textAlign: "left", opacity: 0.55, padding: "3px 8px 3px 0", fontWeight: 600 }, children: h }, h)) }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rounds.map((r) => {
+                const agg = cs.filter((c) => c.round === r).reduce(
+                  (a, c) => ({
+                    in: a.in + (c.usage?.inputTokens || 0),
+                    cache: a.cache + (c.usage?.cacheReadTokens || 0),
+                    out: a.out + (c.usage?.outputTokens || 0),
+                    steps: a.steps + (c.usage?.steps || 0),
+                    ms: a.ms + (c.durationMs || 0)
+                  }),
+                  { in: 0, cache: 0, out: 0, steps: 0, ms: 0 }
+                );
+                return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { "data-testid": "gp-ctx-row", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", { style: { padding: "3px 8px 3px 0" }, children: [
+                    "\u7B2C ",
+                    r,
+                    " \u8F6E"
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { style: { padding: "3px 8px 3px 0" }, children: fmtTokens(agg.in) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { style: { padding: "3px 8px 3px 0" }, children: fmtTokens(agg.cache) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { style: { padding: "3px 8px 3px 0" }, children: fmtTokens(agg.out) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { style: { padding: "3px 8px 3px 0" }, children: agg.steps || "\u2014" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { style: { padding: "3px 8px 3px 0" }, children: agg.ms ? fmtDur(agg.ms) : "\u2014" })
+                ] }, r);
+              }) })
+            ] })
+          ] }) }) : null
+        ] })
+      ]
+    }
+  );
 }
 function VerdictCard({ session, busy, onSignoff }) {
   const v = session.verdict || {};
@@ -730,12 +1031,14 @@ function SessionView({
   const [askSeat, setAskSeat] = (0, import_react.useState)(session.config.seats[0] || "");
   const [askText, setAskText] = (0, import_react.useState)("");
   const [closing, setClosing] = (0, import_react.useState)(false);
+  const [drawerSeat, setDrawerSeat] = (0, import_react.useState)("");
   const [closeSummary, setCloseSummary] = (0, import_react.useState)("");
   const [busy, setBusy] = (0, import_react.useState)(false);
   const [error, setError] = (0, import_react.useState)("");
   (0, import_react.useEffect)(() => {
     setTab(session.status === "completed" ? "minutes" : "live");
     setClosing(false);
+    setDrawerSeat("");
     setCloseSummary("");
     setAnswer("");
     setNote("");
@@ -960,6 +1263,7 @@ function SessionView({
           value: tab,
           onChange: (id) => setTab(id),
           items: [
+            { value: "map", id: "gp-tab-map", panelId: "gp-panel-map", label: "\u5706\u684C\u56FE" },
             { value: "live", id: "gp-tab-live", panelId: "gp-panel-live", label: "\u5706\u684C\u76F4\u64AD" },
             { value: "seats", id: "gp-tab-seats", panelId: "gp-panel-seats", label: "\u5E2D\u4F4D" },
             { value: "ledger", id: "gp-tab-ledger", panelId: "gp-panel-ledger", label: "\u53F0\u8D26\u4E0E\u56DE\u6267" },
@@ -1037,7 +1341,8 @@ function SessionView({
         });
       })()
     ] }) : null,
-    tab === "seats" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SeatWall, { session, seats, seatName }) : null,
+    tab === "map" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopologyView, { session, seats, seatName, onSeat: setDrawerSeat }) : null,
+    tab === "seats" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SeatWall, { session, seats, seatName, onSeat: setDrawerSeat }) : null,
     tab === "ledger" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, "data-testid": "gp-panel-ledger", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: CARD, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 13, fontWeight: 600, marginBottom: 4 }, children: [
@@ -1076,6 +1381,7 @@ function SessionView({
         ] }, i))
       ] }) : null
     ] }) : null,
+    drawerSeat ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SeatDetailDrawer, { session, seatId: drawerSeat, seats, seatName, onClose: () => setDrawerSeat("") }) : null,
     error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { color: "#ef4444", fontSize: 12 }, children: error }) : null
   ] });
 }

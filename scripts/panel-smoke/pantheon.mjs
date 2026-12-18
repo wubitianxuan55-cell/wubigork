@@ -245,6 +245,30 @@ export default {
     await settle()
     t('席位卡（含主席）', qa('[data-testid="gp-seatcard"]').length >= 3, String(qa('[data-testid="gp-seatcard"]').length))
     t('席位 token 账与用时', text().includes('累计 2 分 0 秒'))
+
+    // ── 席位详情抽屉（席位卡进）：观点/轨迹/上下文 ──
+    await click(qa('[data-testid="gp-seatcard"] [title="点开席位详情"]')[0])
+    await settle()
+    t('席位抽屉打开（三页签）', qa('[data-testid="gp-drawer"]').length === 1 && qa('[data-testid="gp-dtab-views"]').length === 1)
+    await click(qa('[data-testid="gp-dtab-ctx"]')[0])
+    await settle()
+    t('上下文逐轮账目表', qa('[data-testid="gp-ctx-table"]').length === 1 && qa('[data-testid="gp-ctx-row"]').length >= 2, String(qa('[data-testid="gp-ctx-row"]').length))
+    t('缓存率在', text().includes('缓存率'))
+    await click(qa('button[aria-label="关闭席位详情"]')[0])
+    await settle()
+    t('抽屉可关', qa('[data-testid="gp-drawer"]').length === 0)
+
+    // ── 圆桌图（拓扑） ──
+    await click(qa('[data-testid="gp-tab-map"]')[0])
+    await settle()
+    t('拓扑：hub + 席位节点', qa('[data-testid="gp-topo-hub"]').length === 1 && qa('[data-testid="gp-topo-node"]').length >= 4, String(qa('[data-testid="gp-topo-node"]').length))
+    await click(qa('[data-testid="gp-topo-node"]')[0])
+    await settle()
+    t('拓扑节点点开抽屉', qa('[data-testid="gp-drawer"]').length === 1)
+    await click(qa('button[aria-label="关闭席位详情"]')[0])
+    await settle()
+    t('抽屉再关', qa('[data-testid="gp-drawer"]').length === 0)
+
     await click(qa('[data-testid="gp-tab-live"]')[0])
     await settle()
     t('用户插话/点名历史卡', qa('[data-testid="gp-user-note"]').length === 2 && text().includes('你点名问 Codex'))

@@ -1,5 +1,6 @@
-// gaea-pantheon — 众神殿面板（名册 / 议题列表 / 开议题 / 场次详情四页签：
-// 圆桌直播 · 席位 · 台账与回执 · 纪要）。
+// gaea-pantheon — 众神殿面板（名册 / 议题列表 / 开议题 / 场次详情五页签：
+// 圆桌图（拓扑） · 圆桌直播 · 席位 · 台账与回执 · 纪要；席位节点/卡片点开
+// 席位详情抽屉：观点 / 轨迹 / 上下文）。
 // 数据走同源 POST /api/gaea-pantheon {endpoint, payload}（gaea-memory 同款 RPC 契约）。
 // 直播口径：running/waiting_input 场次 1.5s 轮询（页面不可见即停）——宿主半边在
 // 席位执行中增量落盘 live 快照，这里只读；席位探针的降频在宿主半边（60s TTL）。
@@ -17,6 +18,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties 
 import {
   Button,
   Checkbox,
+  IconCloseOutlineMedium,
   IconPlusOutlineRegular,
   IconRefreshOutlineRegular,
   IconWarningTriangleOutlineRegular,
@@ -709,7 +711,7 @@ function ChairReceiptsCard({ receipts, seatName }: { receipts: ChairReceipt[]; s
 
 // ── 席位视图（V4 席位窗口墙的轻量版：发言账 + 最新观点 + 展开全部发言） ──
 
-function SeatWall({ session, seats, seatName }: { session: SessionDetail; seats: SeatRow[]; seatName: (id: string) => string }) {
+function SeatWall({ session, seats, seatName, onSeat }: { session: SessionDetail; seats: SeatRow[]; seatName: (id: string) => string; onSeat: (id: string) => void }) {
   const cs = session.contributions || []
   const ids = [...new Set([...(session.config.seats || []), 'chairman', ...cs.map((c) => c.seatId)])]
   return (
@@ -732,7 +734,11 @@ function SeatWall({ session, seats, seatName }: { session: SessionDetail; seats:
         const row = seats.find((s) => s.id === sid)
         return (
           <div key={sid} style={{ ...CARD, borderLeft: `3px solid ${hue}` }} data-testid="gp-seatcard">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div
+              onClick={() => onSeat(sid)}
+              title="点开席位详情"
+              style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', cursor: 'pointer' }}
+            >
               <StateDot state={row ? (row.available ? 'done' : 'error') : 'idle'} size={7} />
               <span style={{ fontSize: 13, fontWeight: 600, color: hue }}>{seatName(sid)}</span>
               <span style={{ fontSize: 11, opacity: 0.6 }}>
@@ -762,6 +768,277 @@ function SeatWall({ session, seats, seatName }: { session: SessionDetail; seats:
           </div>
         )
       })}
+    </div>
+  )
+}
+
+// ── 圆桌拓扑图（V4 topology 视图的 V5 适配：中心共享讨论 hub + 主席/席位节点，
+//    连线随在播席位点亮流动；点节点开席位详情抽屉） ──
+
+const TOPO_STYLE = '.gp-topo-link-live{stroke-dasharray:7 5;animation:gp-topo-dash 1.2s linear infinite}@keyframes gp-topo-dash{to{stroke-dashoffset:-24}}'
+
+function TopologyView({ session, seats, seatName, onSeat }: { session: SessionDetail; seats: SeatRow[]; seatName: (id: string) => string; onSeat: (id: string) => void }) {
+  const cs = session.contributions || []
+  const maxRound = cs.reduce((m, c) => Math.max(m, c.round || 0), 0)
+  const openIssues = (session.issues || []).filter((i) => i.status === 'open').length
+  const liveSeats = Object.keys(session.live || {})
+  const seatIds = [...new Set([...(session.config.seats || []), ...cs.map((c) => c.seatId)])].filter((id) => id !== 'chairman')
+  const lastOf = (sid: string) => {
+    const own = cs.filter((c) => c.seatId === sid)
+    return own.length ? own[own.length - 1] : null
+  }
+  const usageOf = (sid: string) =>
+    cs.filter((c) => c.seatId === sid).reduce(
+      (a, c) => ({ out: a.out + (c.usage?.outputTokens || 0) }),
+      { out: 0 },
+    ).out
+  const maxOut = Math.max(1, ...seatIds.map(usageOf))
+  const modCount = cs.filter((c) => c.phase === 'moderation').length
+  const modLive = cs.length > 0 && cs[cs.length - 1].phase === 'moderation'
+  const hubLive = liveSeats.length > 0
+  // 席位均布整圆并避开正上方（主席位）：n=4 → 数学角 135/225/315/45
+  const n = Math.max(seatIds.length, 1)
+  const posOf = (i: number) => {
+    const a = (90 + 180 / n + (i * 360) / n) * (Math.PI / 180)
+    return { x: 50 + 41 * Math.cos(a), y: 50 + 37 * Math.sin(a) }
+  }
+  const nodeBox = (sid: string, i: number | null) => {
+    const hue = SEAT_HUE[sid] || '#64748b'
+    const live = liveSeats.includes(sid)
+    const pos = i === null ? { x: 50, y: 8 } : posOf(i)
+    const last = lastOf(sid)
+    const out = usageOf(sid)
+    const row = seats.find((s) => s.id === sid)
+    return (
+      <div
+        key={sid}
+        data-testid="gp-topo-node"
+        onClick={() => onSeat(sid)}
+        title="点开席位详情"
+        style={{
+          position: 'absolute', left: pos.x + '%', top: pos.y + '%', transform: 'translate(-50%,-50%)',
+          width: 158, cursor: 'pointer', ...CARD, borderLeft: `3px solid ${hue}`,
+          boxShadow: live ? `0 0 0 2px color-mix(in srgb, ${hue} 55%, transparent)` : undefined,
+          opacity: row && !row.available && !last ? 0.6 : 1,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <StateDot state={row ? (row.available ? 'done' : 'error') : 'idle'} size={6} />
+          <span style={{ fontSize: 12, fontWeight: 600, color: hue }}>{seatName(sid)}</span>
+          {live ? <span style={{ fontSize: 10, color: '#3b82f6' }}>● 在播</span> : null}
+        </div>
+        <div style={{ fontSize: 10, opacity: 0.6, marginTop: 2 }}>
+          观点 {cs.filter((c) => c.seatId === sid).length}{sid !== 'chairman' && out > 0 ? ` · ↓${fmtTokens(out)}` : ''}
+        </div>
+        {sid !== 'chairman' ? (
+          <div style={{ height: 4, borderRadius: 999, background: 'color-mix(in srgb, currentColor 8%, transparent)', marginTop: 4, overflow: 'hidden' }}>
+            <div style={{ width: Math.round((out / maxOut) * 100) + '%', height: '100%', background: hue }} />
+          </div>
+        ) : null}
+        {last ? (
+          <div style={{ fontSize: 10, opacity: 0.55, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {last.content.split('\n')[0].slice(0, 46)}
+          </div>
+        ) : (
+          <div style={{ fontSize: 10, opacity: 0.4, marginTop: 4 }}>{sid === 'chairman' ? '还没有轮间小结' : '还没有发言'}</div>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div style={{ position: 'relative', height: 430, border: `1px solid ${BORDER}`, borderRadius: 12, overflow: 'hidden' }} data-testid="gp-panel-map">
+      <style>{TOPO_STYLE}</style>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} aria-hidden="true">
+        {/* 主席（顶部）到 hub 的虚线，主席小结刚落时点亮 */}
+        <line x1="50" y1="8" x2="50" y2="50" stroke="#64748b" strokeWidth={modLive ? 1.6 : 0.8} strokeOpacity={modLive ? 0.9 : 0.3} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+        {seatIds.map((sid, i) => {
+          const p = posOf(i)
+          const live = liveSeats.includes(sid)
+          const hue = SEAT_HUE[sid] || '#64748b'
+          // 二次贝塞尔：控制点取中点并按垂直方向偏移，弧向外
+          const mx = (50 + p.x) / 2 + (p.y - 50) / 7
+          const my = (50 + p.y) / 2 - (p.x - 50) / 7
+          return (
+            <path
+              key={sid}
+              d={`M 50 50 Q ${mx} ${my} ${p.x} ${p.y}`}
+              fill="none" stroke={hue} strokeWidth={live ? 1.6 : 0.9}
+              strokeOpacity={live ? 0.95 : 0.28}
+              className={live ? 'gp-topo-link gp-topo-link-live' : undefined}
+              vectorEffect="non-scaling-stroke"
+            />
+          )
+        })}
+      </svg>
+      {/* 中心 hub：共享讨论实时统计 */}
+      <div
+        data-testid="gp-topo-hub"
+        style={{
+          position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)',
+          width: 186, padding: '10px 14px', borderRadius: 14, textAlign: 'center',
+          border: `1px solid ${hubLive ? '#3b82f6' : BORDER}`,
+          background: 'color-mix(in srgb, #3b82f6 ' + (hubLive ? '10' : '4') + '%, transparent)',
+        }}
+      >
+        <div style={{ fontSize: 13, fontWeight: 700 }}>共享讨论</div>
+        <div style={{ fontSize: 11, opacity: 0.7, marginTop: 2 }}>
+          第 {maxRound} 轮 · 发言 {cs.length}
+        </div>
+        <div style={{ fontSize: 11, opacity: 0.7 }}>
+          open 台账 {openIssues}{liveSeats.length ? ` · ${liveSeats.length} 席在播` : ''}
+        </div>
+      </div>
+      {nodeBox('chairman', null)}
+      {seatIds.map((sid, i) => nodeBox(sid, i))}
+    </div>
+  )
+}
+
+// ── 席位详情抽屉（V4 AgentDetailPanel 的三页签适配：观点 / 轨迹 / 上下文） ──
+
+function SeatDetailDrawer({ session, seatId, seats, seatName, onClose }: { session: SessionDetail; seatId: string; seats: SeatRow[]; seatName: (id: string) => string; onClose: () => void }) {
+  const [tab, setTab] = useState<'views' | 'track' | 'ctx'>('views')
+  const [q, setQ] = useState('')
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const cs = (session.contributions || []).filter((c) => c.seatId === seatId)
+  const rounds = [...new Set(cs.map((c) => c.round))].sort((a, b) => a - b)
+  const totals = cs.reduce(
+    (a, c) => ({
+      in: a.in + (c.usage?.inputTokens || 0),
+      out: a.out + (c.usage?.outputTokens || 0),
+      cache: a.cache + (c.usage?.cacheReadTokens || 0),
+      steps: a.steps + (c.usage?.steps || 0),
+      ms: a.ms + (c.durationMs || 0),
+    }),
+    { in: 0, out: 0, cache: 0, steps: 0, ms: 0 },
+  )
+  const reported = cs.some((c) => c.usage && (c.usage.inputTokens || c.usage.outputTokens))
+  const maxRoundOut = Math.max(1, ...rounds.map((r) => cs.filter((c) => c.round === r).reduce((a, c) => a + (c.usage?.outputTokens || 0), 0)))
+  const row = seats.find((s) => s.id === seatId)
+  const filtered = q.trim() ? cs.filter((c) => c.content.includes(q.trim())) : cs
+  return (
+    <div
+      style={{
+        position: 'fixed', top: 76, right: 18, bottom: 18, width: 460, maxWidth: '94vw', zIndex: 60,
+        display: 'flex', flexDirection: 'column', gap: 10, ...CARD, padding: 14,
+        background: 'var(--dsw-alias-surface-l1, Canvas)', boxShadow: '0 8px 32px color-mix(in srgb, black 22%, transparent)',
+      }}
+      data-testid="gp-drawer"
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ fontSize: 15, fontWeight: 700, color: SEAT_HUE[seatId] || '#64748b' }}>{seatName(seatId)}</span>
+        <span style={{ fontSize: 11, opacity: 0.6 }}>{seatId === 'chairman' ? '主持 · 轮间小结与派工' : row ? row.model : '席'}</span>
+        <span style={{ fontSize: 11, opacity: 0.6 }}>发言 {cs.length}</span>
+        <span style={{ flex: 1 }} />
+        <Button onClick={onClose} data-testid="gp-drawer-close" aria-label="关闭席位详情"><IconCloseOutlineMedium /></Button>
+      </div>
+      <SegmentedTabs
+        label="席位详情视图"
+        value={tab}
+        onChange={(id: string) => setTab(id as 'views' | 'track' | 'ctx')}
+        items={[
+          { value: 'views', id: 'gp-dtab-views', panelId: 'gp-dpanel-views', label: '观点' },
+          { value: 'track', id: 'gp-dtab-track', panelId: 'gp-dpanel-track', label: '轨迹' },
+          { value: 'ctx', id: 'gp-dtab-ctx', panelId: 'gp-dpanel-ctx', label: '上下文' },
+        ]}
+      />
+      <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+        {tab === 'views' ? (
+          cs.length ? cs.slice().reverse().map((c) => <ContributionCard key={c.id} c={c} seatName={seatName} />) : <div style={{ fontSize: 12, opacity: 0.5 }}>本席还没有发言。</div>
+        ) : null}
+        {tab === 'track' ? (
+          <>
+            <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="在本席发言里搜…" />
+            {rounds.length === 0 ? <div style={{ fontSize: 12, opacity: 0.5 }}>本席还没有发言。</div> : null}
+            {rounds.map((r) => {
+              const own = filtered.filter((c) => c.round === r)
+              const out = cs.filter((c) => c.round === r).reduce((a, c) => a + (c.usage?.outputTokens || 0), 0)
+              if (q.trim() && own.length === 0) return null
+              return (
+                <div key={r} style={CARD} data-testid="gp-track-round">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                    <span style={{ fontWeight: 600 }}>第 {r} 轮</span>
+                    <span style={{ opacity: 0.6 }}>发言 {cs.filter((c) => c.round === r).length} 条</span>
+                    {out > 0 ? <span style={{ opacity: 0.6 }}>↓{fmtTokens(out)}</span> : null}
+                    <span style={{ flex: 1 }} />
+                    <div style={{ width: 90, height: 5, borderRadius: 999, background: 'color-mix(in srgb, currentColor 8%, transparent)', overflow: 'hidden' }}>
+                      <div style={{ width: Math.round((out / maxRoundOut) * 100) + '%', height: '100%', background: SEAT_HUE[seatId] || '#64748b' }} />
+                    </div>
+                  </div>
+                  {own.length ? own.map((c) => (
+                    <div key={c.id} style={{ fontSize: 12, opacity: 0.8, padding: '4px 0', borderTop: `1px solid ${BORDER_L3}`, whiteSpace: 'pre-wrap' }}>
+                      {c.content.length > 220 ? c.content.slice(0, 220) + '…' : c.content}
+                    </div>
+                  )) : (
+                    <div style={{ fontSize: 11, opacity: 0.5, paddingTop: 4 }}>搜索无命中。</div>
+                  )}
+                </div>
+              )
+            })}
+          </>
+        ) : null}
+        {tab === 'ctx' ? (
+          <div data-testid="gp-ctx">
+            {!reported ? (
+              <div style={{ fontSize: 12, opacity: 0.6 }}>该席没有上报 usage（CLI 未给账目）——不伪造占用。</div>
+            ) : (
+              <>
+                <div style={CARD}>
+                  <div style={{ fontSize: 12, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                    <span>输入 <b>{fmtTokens(totals.in)}</b></span>
+                    <span>输出 <b>{fmtTokens(totals.out)}</b></span>
+                    <span>缓存 <b>{fmtTokens(totals.cache)}</b></span>
+                    <span>步数 <b>{fmtTokens(totals.steps)}</b></span>
+                    <span>累计用时 <b>{fmtDur(totals.ms)}</b></span>
+                  </div>
+                  {totals.in > 0 ? (
+                    <div style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>
+                      缓存率 {Math.round((totals.cache / totals.in) * 100)}%（缓存 / 输入）
+                    </div>
+                  ) : null}
+                </div>
+                <table style={{ fontSize: 12, borderCollapse: 'collapse', width: '100%' }} data-testid="gp-ctx-table">
+                  <thead>
+                    <tr>
+                      {['轮次', '输入', '缓存', '输出', '步数', '用时'].map((h) => (
+                        <th key={h} style={{ textAlign: 'left', opacity: 0.55, padding: '3px 8px 3px 0', fontWeight: 600 }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rounds.map((r) => {
+                      const agg = cs.filter((c) => c.round === r).reduce(
+                        (a, c) => ({
+                          in: a.in + (c.usage?.inputTokens || 0),
+                          cache: a.cache + (c.usage?.cacheReadTokens || 0),
+                          out: a.out + (c.usage?.outputTokens || 0),
+                          steps: a.steps + (c.usage?.steps || 0),
+                          ms: a.ms + (c.durationMs || 0),
+                        }),
+                        { in: 0, cache: 0, out: 0, steps: 0, ms: 0 },
+                      )
+                      return (
+                        <tr key={r} data-testid="gp-ctx-row">
+                          <td style={{ padding: '3px 8px 3px 0' }}>第 {r} 轮</td>
+                          <td style={{ padding: '3px 8px 3px 0' }}>{fmtTokens(agg.in)}</td>
+                          <td style={{ padding: '3px 8px 3px 0' }}>{fmtTokens(agg.cache)}</td>
+                          <td style={{ padding: '3px 8px 3px 0' }}>{fmtTokens(agg.out)}</td>
+                          <td style={{ padding: '3px 8px 3px 0' }}>{agg.steps || '—'}</td>
+                          <td style={{ padding: '3px 8px 3px 0' }}>{agg.ms ? fmtDur(agg.ms) : '—'}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -869,7 +1146,7 @@ function VerdictCard({ session, busy, onSignoff }: { session: SessionDetail; bus
 
 // ── 议题详情 ──
 
-type TabId = 'live' | 'seats' | 'ledger' | 'minutes'
+type TabId = 'map' | 'live' | 'seats' | 'ledger' | 'minutes'
 
 function SessionView({
   session, reply, seats, onRefresh, onBack, onOpen,
@@ -887,6 +1164,7 @@ function SessionView({
   const [askSeat, setAskSeat] = useState(session.config.seats[0] || '')
   const [askText, setAskText] = useState('')
   const [closing, setClosing] = useState(false)
+  const [drawerSeat, setDrawerSeat] = useState('')
   const [closeSummary, setCloseSummary] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -894,6 +1172,7 @@ function SessionView({
     // 换场重置页签与表单（不因状态流转自动跳页——直播 watching 不被打断）
     setTab(session.status === 'completed' ? 'minutes' : 'live')
     setClosing(false)
+    setDrawerSeat('')
     setCloseSummary('')
     setAnswer('')
     setNote('')
@@ -1107,6 +1386,7 @@ function SessionView({
           value={tab}
           onChange={(id: string) => setTab(id as TabId)}
           items={[
+            { value: 'map', id: 'gp-tab-map', panelId: 'gp-panel-map', label: '圆桌图' },
             { value: 'live', id: 'gp-tab-live', panelId: 'gp-panel-live', label: '圆桌直播' },
             { value: 'seats', id: 'gp-tab-seats', panelId: 'gp-panel-seats', label: '席位' },
             { value: 'ledger', id: 'gp-tab-ledger', panelId: 'gp-panel-ledger', label: '台账与回执' },
@@ -1181,8 +1461,12 @@ function SessionView({
         </div>
       ) : null}
 
+      {tab === 'map' ? (
+        <TopologyView session={session} seats={seats} seatName={seatName} onSeat={setDrawerSeat} />
+      ) : null}
+
       {tab === 'seats' ? (
-        <SeatWall session={session} seats={seats} seatName={seatName} />
+        <SeatWall session={session} seats={seats} seatName={seatName} onSeat={setDrawerSeat} />
       ) : null}
 
       {tab === 'ledger' ? (
@@ -1223,6 +1507,10 @@ function SessionView({
             </details>
           ) : null}
         </div>
+      ) : null}
+
+      {drawerSeat ? (
+        <SeatDetailDrawer session={session} seatId={drawerSeat} seats={seats} seatName={seatName} onClose={() => setDrawerSeat('')} />
       ) : null}
 
       {error ? <div style={{ color: '#ef4444', fontSize: 12 }}>{error}</div> : null}
