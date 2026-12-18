@@ -1,4 +1,13 @@
 
+## 2026-12-18 众神殿完善第三批：gaea 席位模式升级（议事人设 + 全套工作工具）
+
+用户拍板「标准模式也不合适，单独做一个模式：议事人设+全套工具」。提交 `95fff9d`。preset id 不变（pantheon-gaea，主席派活链零迁移）。
+
+- **工具面升级**：从极简（检索+压缩）到标准模式同款全套工作工具——time-context、tool-bash/pwsh（平台条件禁用）、tool-fs、tool-fs-search、tool-jobs、tool-schedule、skill-filesystem（DSH 技能根）、tool-skill、command-goal/tool-goal、tool-todo、tool-document、compaction 组（补 command-compact）、tool-web（原有）。席位可以真取证（读代码/查数据/秒级检查/联网核验）。
+- **刻意不挂（守卫钉死 6 项）**：delegation（一席一实体——人设明言无委派工具，二次委派会破坏贡献署名）、planning 组（exit_plan_mode 审批流在子代理无接收方）、tool-ask-user（席位提问走 NEEDS INPUT 协议经主席转呈，直插用户 UI 绕过台账）、tool-cordis/tool-plugin-manager/tool-plugin-market（宿主装配管理面）、present（交付卡——席位产出经 pantheon_record 落档）。
+- **议事人设保留**：收声契约/转述三级证据/独立判断/NEEDS INPUT 全不动；只读硬禁令改写为「工具为核验与取证服务」——取证鼓励、写盘仅限席位工作目录临时核查产物、业务工作区与系统配置不动。任务书契约同步改写（TOOL_POLICY/工具边界/COLLABORATION_RULES），runner 的 zcode 长任务书短指令同步。
+- **守卫钉条升级**：11 项工作工具在位断言 + 6 项禁挂断言；主席 delegation 钉 agentPreset=pantheon-gaea, maxDepth=1 不变。verify-all 20 步全绿、神殿冒烟 47 项全绿。**生效须重启 3094**（预设行改动纪律）。
+
 ## 2026-12-18 众神殿完善第二批：grok 席引擎通道打通（官方 Grok Build CLI）
 
 用户令「下一个 grok 打通」「我要用 Grok Build 带动的 grok，你去社区看看解决方案」。提交 `c781bb2`。
