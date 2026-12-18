@@ -1,3 +1,14 @@
+## 2026-12-18 深夜 V5.0.10 发版——全部改动入库、升版、打包、推送
+
+用户令「全部 git 打包推送 V5.0.10」（覆盖此前「只本地提交、不夹带并行改动」的口径：工作树全量入库）。
+
+- **分支与升版**：自 `V5.0.9`（`48103cc`，上一包 `1d9002c` 之后还有七笔未随包的提交）开 `V5.0.10`；升版 `ba464c9`（两份 AGENTS + README + 根 package/lock + 绘梦 kicker 从仓库根重建 1+1 行 + ACP clientInfo）。
+- **提交构成**：`ba464c9` 升版 → `c0df38d` 众神殿（主席改上游 Goal 自主主持 / 取消轮次上限 / 圆桌栏杆 / 技能 `pantheon-chair` / Grok 席鉴权根因 / vendored `@goodjin2/dsh-acp-agent` 入库 / `check-acp-seat-models`）→ `82812cd` 首页工作台索引 + 导轨 → `d9c85a3` 装机清单（ACP 席依赖、市场升级 dsh-bloom-theme/dsh-context/dshmarket、子代理模型白名单、造价绑定）→ docs 批（导包点）。
+- **两处刻意不入包**：`.gaea/renders/`（旁车办公工具渲染出的造价业务件 PDF/PNG，16MB，用户数据——加忽略规则）；`home/profiles/web/cordis.patch.yml` 尾部插件页回写的 `- id: dsh-ops / disabled: false`（已删——后行覆盖前行会解挂 dsh-ops，`check-patch-yaml` 守其必须恰为一条挂起行，2026-12-14 新会话创建失败事故同款）。
+- **验证**：主树 verify-all 21 步全绿（11 面板重建后工作树零漂移）；host-smoke 12 份（pantheon 182 / chair 46）；panel-smoke 17 场景；干净树验证 10/10 ALL GREEN。
+- **发版过程中的两件事**：① 顺手跑的 `git fetch v4-origin` 在拉整个 V4 历史（6 万多对象、约 100KB/s），与发版无关——已停掉并清掉残留临时包，`git fsck --connectivity-only` 完好；② 锁文件按包名分块，市场升级与 ACP 席带进来的包混在同一次 diff 里（`pnpm why` 实证 open@11 / cross-spawn / diff / vscode-jsonrpc 全归 `@agentclientprotocol/codex-acp`），本想按归属部分暂存，用户改令「全部」后整树入库，不再需要。
+- **发布件**：`releases/V5.0.10/` 四件（源码包 + 发布记录副本 + PACKAGE-INFO + SHA256SUMS），发布记录 `docs/gaea-v5.0.10-release-notes-2026-12-18.md`；推送与远端头核对以 PACKAGE-INFO 的完整提交号为准。
+
 ## 2026-12-18 深夜 dsh-boot-suite 2.16.19 + Gaea 本机 xAI/Breeze 开机片《Gaea · 初醒》
 
 用户指令链：「使用最新的 dsh-boot-suite 插件，修改相关设置，重新设计开机动画」→「使用 gaea 利用本机的 XAI 生成动画，不要自己手搓」→「设置很多，把插件读清楚并做好记录」→「补上配音」→「本机有更好的语音模型」→「配音都不像一个品牌的启动语音」→「git 打包，做好文件记录和记忆更新」。
@@ -10,6 +21,109 @@
 - **长期运维手册**：新增 `docs/gaea-boot-suite-guide-2026-12-18.md`（460+ 行）：当前片头与哈希、文件地图、`dsh-startup.json` 全字段/默认值/范围、原件导入/删除语义、模板体系、聊天背景半边、Gaea xAI/Breeze 协议、八步换片流程、升级/回退/故障分流、验证账本。数据家另留 `home/storages/gaea-boot-suite/backups/{20261218-gaea-awakening, -voice, -breeze-voice, -brand-male}` 四层回退快照（静音 / xAI orion / 本地女声 / 当前品牌男声）。
 - **验证**：Gaea host smoke **12 份全绿**（video 18、speech 10 含本地自动绑定与 xAI 显式分支、其余既有链）；上游 npm 包 17 份逐跑 **16 绿**，仅 `smoke-security` 因上游 tarball 漏带其测试要读的 `install-online.ps1` 报 ENOENT，未向 node_modules 手补。真机全新上下文 `dsu-tl` 直接首绘、8.04 秒自然清场、标题 Gaea、控制台零错；新模板带手势后 `muted=false`、AAC 解码字节增长。Chromium 全新无手势首轮会按自动播策略降级静音，属于浏览器限制。
 - **Git**：功能提交 `880a3b0`（`feat(boot-suite): 接入最新版开机套件与本机生成链`）；本记录与手册走后续 docs 提交；源码包由最终 docs 提交 `git archive` 导出到 `releases/V5.0.9/20261218-boot-suite/`，不把未提交的并行众神殿/桌面改动或 home 用户素材混入。
+
+## 2026-12-18 深夜 众神殿主席改上游 Goal 驱动 + 取消轮次上限 + Grok 席鉴权根因
+
+> 下个会话交接单：`docs/gaea-pantheon-handoff-2026-12-18.md`（硬规则、当前口径、真机根因、证据）；架构 `docs/gaea-pantheon-dsh-native-architecture-2026-12-18.md` §7 / §8.5 / §13 已按本批改写。
+
+用户当晚三条纠正（原话）：「为什么还是由编排向主席发信息？？？不把主席变成脱离 Host 判据的无限自主编排器是不是这句话造成的？？？」；「主席负责自主编排各个agent和主持会议，进行小结和总结，取消最开始的轮次约束，由主席决定何时结束。但要在技能和提示词中把会议流程，圆桌发言等工作流讲清楚，不要乱编排，或者不用某个子席这种事出现，还有一些我没有想到的情节，不要跑偏了你不会是在自己造轮子吧」；粘贴 Grok 席报错后质疑「本机 Grok CLI 实际只提供 grok-4.6 / grok-4.5？？」并点明「4.7 在这台机器的 Build 订阅目录里，gaea可以直接调用使用」。
+
+- **主席编排换成上游 Goal（宿主不再向主席发任何消息）**：读懂 `@deepseek-ai/dsh-goal` + `goal-round-driver` 后，把自写的「唤醒任务书」循环（`assembleChairWakePrompt` / `primeDshRoot` / `driveChairman` / `loopWake`）整条删除。`start` / `resume` 由 `armChairGoal` 建立或恢复主持目标（`ctx.goals.create / edit / resume`，objective = 场次定位 + 会议流程 + 事由），主席回合结束而目标 active+armed 时上游自动投入下一条 `<goal_round>`。配套：`syncChairGoal`（收口 complete / 失败 block / 停车 pause，变更包在 `agents.withInitiator` 里做——否则上游把运行中的主席回合当宿主取消）；`watchChairRoots` 15s 看门狗（目标回合 8 分钟无在途工具调用即取消）；`chairTurnSettled` 无进展计数 → `chairTakeover` 只代执行本轮点名、下一轮交还，3 次接管降级宿主自驱；`extendChairGoal` 目标回合到顶自动扩容（默认 200，最多 10 次）。`plan` 点名单只剩兜底（主席根是 `acp:*` 外部代理或无 Goal 服务）。
+- **取消轮次上限**：`store.create` 默认 `rounds=0`（旧场次的非 0 值只作兜底线安全轮数）；收口判据从宿主撤到主席（技能写明：全员共识且无阻塞分歧、成功标准逐条回应、继续讨论已无新证据与新核验动作）。`untilConsensus` 场未达全员一致只能继续或停车请用户裁决，出口 = 用户豁免（面板「带缺口收口」/ 新增 `waive` RPC / `complete` 带 `waive:true`），豁免后收口标记 Partial 并留 `consensusShortfallWarning`。
+- **圆桌栏杆（技能 / 人设 / 工具描述同文）**：全员圆桌（名册里本轮未缺席的席位每轮各发言一次，主席漏点的在席席位按名册补在最后并警示）；一圈点完才小结（`chairSummary` 拒「第 N 轮的圆桌还没走完：X、Y 还没发言」）；小结后才进下一轮；先小结再收口（`pantheon_chair_verdict` 拒「第 N 轮还没有主席小结，不能直接收口」）；一轮一席一次；停车 / 结束后不点名；预算耗尽不再点名；互盲 / 独立开场轮并行点名（`isConcurrencySafe` + `seatInflight` 防同席同轮两次在途）；圆桌接力第 1 轮按发言顺序点名。
+- **技能 / 人设 / 面板**：`skills/pantheon-chair/SKILL.md` 整体重写（驱动方式、标准会议流程、工具表、小结写法与信封、何时收口、变局处理表、纪律、快速决策表）；`pantheon` 主席人设改为「唯一主持与编排者、自主主持到收口、没有轮次上限、主持目标自动续跑」；`MODERATION_FORMAT` 重写；V5 面板去轮次输入、静态「独立主席 · 主对话」、「不限轮次」徽章、共识门豁免钮、轮次轨道按真实轮数生成。
+- **Grok 席连续缺席的根因（对照实验闭环）**：症状「模型选择器里选中的 acp:pantheon-grok / grok-4.7 不由 pantheon-grok 预设提供（该预设提供的模型：grok-4.6、grok-4.5）」。**根因 = 鉴权没送达 ACP 席**：vendored `dsh-acp-agent` 直接拉 `grok agent serve`、继承宿主 env，而 `~/.grok/auth.json` 是 external 模式 → 裸起的 grok 自报 Not signed in → ① 无权刷新 `~/.grok/models_cache.json`，`session/new` 吐旧目录（只有 4.6 / 4.5），预设声明的 grok-4.7 被接管对账拒掉（`follow.ts` 把声明表第一个模型写成会话模型选择，`selection.ts` 拿引擎报告对账）；② 模型对上了也开口即 401「no auth context」。**中途的误修**：照未鉴权引擎的旧报告把预设降到 grok-4.6 / 500k，被用户质疑后补做判别实验（`grok update --check`：1.0.112 已是 stable 最新；`-m grok-4.7` 强制真跑通，用量记 `grok-4.7-build`；那次已鉴权运行刷新目录缓存后 `session/new` 报 grok-4.7 / 4.7-build-fast / 4.6 / 4.5、默认 4.7、窗口 256000）才定位真因。修法：`seats.js armGrokAcpAuth` 进席前把订阅 OAuth 的外接鉴权助手挂进宿主 env，预设恢复 grok-4.7 / 256000。助手命令串在 Windows 走 PowerShell `-EncodedCommand`（CLI 经 cmd 执行，带引号必挂、路径带空格没救——第一次实现带引号，被自己的对账脚本当场抓到）。
+- **结构性守卫**：新增 `scripts/check-acp-seat-models.mjs` 并进 `verify-all`（`acp-seat-models` 步）——用席位在产线上的同一份 env 问引擎目录并与预设声明对账（默认模型不在报告里即 FAIL），验助手命令串经 shell 跑得通、令牌经 cli-chat-proxy `/v1/user` 身份核验；只发 `session/new`，不花令牌。席位失败警示 `seatFailureText` 对这类拒绝补上成因与修法。
+- **收口噪声警告**：两场真机都出现「第 2 轮主席终局信号无法识别，按『继续』处理」——主席照小结格式示例写 `{"decision":"completed","alignment":"on-track","driftNote":""}`，`parseChairDecision` 却要求终局带 `detail`。修法：`completed` 不要求 detail（needs-input / blocked 仍必须带）。
+- **冒烟**：`pantheon-chair.test.mjs` 整体重写为 46 项（假 goals 服务 + 假 goal-round-driver，场景 A 自主主持 / B 圆桌栏杆 / C 缺席与下一轮再试 / D 失联接管与降级 / E acp 旧路由点名单兜底 / F 主对话停止与续跑 / G NEEDS INPUT / H 模型钉死 / I 协议解析 / J 共识门与豁免 / K 扩容与 `/goal` 联动 / L 幽灵卡）；`pantheon.test.mjs` 182 项（圆桌四段工具链、`waive` 幂等、Grok 鉴权助手命令串经 cmd 跑通与含空格中文路径、终局信号六例）；panel smoke 17/17（`pantheon.mjs` 裁成纯夹具，经典面板步骤随未挂载的死代码下线）。
+- **3094 真机**：第一场 `pan_mxt34o7cmpgf`（22:30:03，真实 UI：众神殿 → 新建议题 → 输入框写议题 → 开始议事；`rounds=0`、四席、独立开场）——主席根 `session-e57bb454…` 日志只有 2 个回合，user 消息来源 = `goal` + DSH 原生上下文注入，**无任何宿主投递的消息**；回合 1 `skill pantheon-chair` → `pantheon_session_get` → 四席并行点名 → 第 1 轮小结 → 第 2 轮点名，22:32 被他人重启打断；22:45:49 `resume` → 目标 edit+resume → 补点 Grok / ZCode → 第 2 轮小结 → verdict → `goal/change complete` → 22:47:06 completed。第二场 `pan_mxt4d1zcdxtl`（23:04:37，重启加载修复后）：第 1、2 轮 codex / gaea / grok / zcode 各发言一次 + 主席小结，23:09:16 completed、`absent={}`；Grok 子会话 `3d6a6db2…` 的 `model/selection` = `acp:pantheon-grok / grok-4.7`，两回合 `grok 回合完成`；运行中观测到宿主子进程 `grok.exe agent serve` 与 PowerShell 助手，`~/.grok/auth.json` 23:05:02 续期；终局摘要自述「四席均能开口，Grok 席鉴权与模型正常……Grok 以 grok-4.7 两次收声」。
+- **当晚的环境事实（非我所改）**：22:05–22:19 `home/profiles/web/cordis.patch.yml` 被插件页 / 设置页追加 `- id: dsh-ops / disabled: false` 与 `subagent-model-selection-settings`（allowedModels 含 `acp:pantheon-grok / grok-4.7`），前者让 `check-patch-yaml` 报「dsh-ops should be exactly one disabled (suspended) entry」——`verify-all` 其余步全绿，这一行是否保留由用户定；3094 当晚被他人经非启动器路径重启过一次（22:09:54，无启动日志、`web-url.txt` 令牌失配 → `unauthorized`），内置浏览器的已配对 cookie 仍可用，可在页面内 `fetch('/api/gaea-pantheon', …)` 走 RPC。
+- **我的一次失误**：回显 `restart-3094.ps1` 输出时脱敏正则漏了 `--runtime-key <值>` 形态，打印了一个刚被停掉的宿主的临时 runtime key（已失效）；之后的日志查看统一走加强脱敏的 `log-peek`，保存的日志已就地清洗。
+
+## 2026-12-18 众神殿独立主席 / Gaea 子席彻底分离 + 主席专属编排能力
+
+> 下个会话交接单：`docs/gaea-pantheon-handoff-2026-12-18.md`（当前口径、关键文件、真机证据、测试数据备注与待办）。
+
+用户再次纠正：`chairman=gaea` 时轮间小结与终局汇总不能交给 Gaea 子席；主席和子席必须彻底分开，并把主席做成具备独立编排能力、专属工具、技能、提示词的角色。先前“独立根 + Gaea 子席代行主席汇总”的口径已废止并全部改掉。
+
+- **独立主席根**：`ensureDshRoot` 创建根统一用 `agentPreset: 'pantheon'`；`preset-pantheon` 人格改为「众神殿独立主席」——根是整棵 Agent 树与用户主对话，不兼任 Gaea 或任何参会席；原生新会话通过 `rootSessionId` 绑定议题后由 `primeDshRoot` 补真实初始化轮（“会场已就绪”），主对话可见且不与席位混淆。
+- **Gaea 真参会子席**：`preset-pantheon-gaea`（Gaea 人设 + DSH 原生 pwsh/fs/search/web 工具）只做参会席；`ensureSeatSession` 删除一切 `gaea → root` 兼任分支，四席（Gaea/Codex/Grok/ZCode）都 `spawn` 到同一根。Gaea 子席提示词明确「你不是主席，不承担小结/派工/终局」，不挂主席专属工具面。旧 `mode:root` Gaea 记录下一次 `prepareSeat`/续跑自动迁移为 `pantheon-gaea` 子席。
+- **调度彻底分轨**：`runSeat` 在 DSH 主路径把所有 `phase=moderation`（含终局 verdict）路由到 `runDshSeat(seatId='chairman', asChair)` → 直接 `root.followup`；`ensureSeatSession` 只在 opening/discussion 被调用。`driveLoop` 与 `closeOut` 的 DSH 主席阶段不再调用任何子席；席位贡献只落 `seatId=gaea/codex/grok/zcode`，主席贡献落 `seatId=chairman`、`seatName=众神殿主席`、`chairmanSeat=chairman`、`engineSessionId=rootSessionId`；Context Receipt/Cursor 也使用独立 `chairman` 游标，不污染 Gaea 席游标。旧 `GAEA_PANTHEON_DSH_LOOP=0` CLI 回退线保留旧语义。
+- **主席专属工具面**：`preset-pantheon` 挂载 `gaea-pantheon` 的 `face: tool`，注册 9 件主席工具：`pantheon_session_list / pantheon_session_get / pantheon_chair_dispatch / pantheon_chair_brief / pantheon_chair_summary / pantheon_chair_verdict / pantheon_ledger_set / pantheon_note_add / pantheon_seats`。`dispatch/brief` 只接受 Gaea/Codex/Grok/ZCode 的 opening/discussion 且拒绝 moderation；`summary/verdict` 仅主席工具面提供；`serviceFor(ctx,false)` 防止工具面的子代理 ctx 覆盖宿主级 DSH runtime。
+- **主席专属技能**：新增 `plugins/gaea-pantheon/skills/pantheon-chair/SKILL.md`（角色边界、自动/手工编排流程、9 工具、`<pantheon-chair>` 信封、Verdict 纪律与快速决策表）；根 preset 通过 `skill-filesystem` 指向该目录 + `tool-skill` 暴露技能；package.json `files` 增 `skills`。
+- **主席专属提示词**：`assembleChairPrompt` / `assembleVerdictPrompt` 对 `CHAIRMAN_DEF` 使用独立主席文案（不兼任席位、不得让子席代写、专属技能/工具可用、自动轮由 Host 收录回复不重复落档）；`assembleSeatPrompt` 增独立 `【角色边界】` 且 `buildBrief` 显示「主席（独立主席 / 主对话，不兼任参会席位）：众神殿主席」；历史/Journal/台账仍由确定性组装，主席只产语义层。
+- **模型与守门**：modelcenter/home 增 `pantheon-gaea` 绑定；`check-patch-yaml` 正向要求 bundle 内同时有独立根 `pantheon`、Gaea 参会子席 `pantheon-gaea`、主席专属工具面 + 技能目录 + `tool-skill`，要求 Gaea 子席不得挂 `gaea-pantheon` 工具面，并禁主 profile 散落 `pantheon-gaea` / 旧根级 tool face。
+- **前端对齐**：`PantheonComposerDock` 移除「主席」子席下拉，固定显示「独立主席 · 主对话」；V5 结果节点按 `live.chairman` 显示主席在播，`v5SeatName('chairman')` 与源节点不再把主席映射到某个座位。
+- **回归**：pantheon host smoke **168 passed**（新增：主席工具面 9 件及 dispatch 无 moderation、`pantheon_session_get`/`pantheon_chair_summary`/`pantheon_chair_verdict` 实际执行、独立主席/终局/参会席角色边界提示词、根主对话接收 3 次主席任务而 Gaea 子席只收陈词、Receipt/Cursor 归属、旧 `mode:root` 迁移）；V5 panel 主 23 / live 9 / error 3 / topology 8，全 panel 17 景全绿；`verify-all --checks` 6 步全绿；`check-patch-yaml` 通过。
+- **3094 真机**：重启后当前 PID `36248`，新建「验收：独立主席主持与 Gaea 参席分离」（仅 Gaea 参会、单轮）completed。独立根 `session-2abc8a02-0e5a-4a6f-bdb5-53d7b91e380a` 的主对话依次输出初始化、轮间小结、终局 Verdict；Gaea 子席 `247c036d-4969-43b6-85cf-97f7ec666b94`（`pantheon-gaea`）只完成 opening。三条贡献：`gaea:opening`（engine=Gaea child）、`chairman:moderation`（engine=root、chairmanSeat=chairman）、`chairman:verdict`（engine=root）；三条 Receipt seq=24（Gaea child）/29、37（均 root），outcome 均 completed。界面主对话可见「会场已就绪 → 轮间小结 → 终局」，不再由 Gaea 子席代写。随后在根主对话实测调用 `pantheon_session_get · pan_mxsvqgp3usus` 成功返回 `completed` 与“2 条主席小结（轮间小结 1 + 终局 Verdict 1）”，并成功加载 `pantheon-chair` 技能回复「主席技能已加载」。
+
+## 2026-12-18 众神殿 V5 原生界面收敛：众神模式新会话 + 自动原生拓扑 + 众神殿论证页签
+
+第三批 UI 收敛把众神殿从“自建议题栏 / 自绘会话”彻底迁到 DSH 原生壳：导航、输入、右栏与父子拓扑全部使用运行软件自己的能力。
+
+- **原生工作空间栏承担导航**：撤下 `V5IssueRail` 的渲染与自建建题拦截入口；`gaea-sidebar` 的「众神殿」改为 `mode:"workspace"`、`preset:"pantheon"`，并把归属到众神殿的工作空间及其原生会话行原位显示。Host 新增 `roomWorkspace()` 与 `syncWorkspaceRooms`：新场按工作空间 `controller.create({ workspaceId, agentPreset })` 挂根，旧场通过 `workspace.attachSession(rootSessionId)` 幂等补挂并补写标题。`start` 新增 `rootSessionId`，校验一问一题、直接复用原生 Session 为根，不再另建第二棵根。
+- **原生“众神模式”**：`plugins/gaea-pantheon/cordis.patch.yml` 新增 `preset-pantheon`（`id: pantheon`、名称「众神模式」、order 4），Host 未绑定根时仍按需补建；模型路由 `pantheon -> zai-coding-cn / glm-5.3-flash`（fallback `deepseek-v4-pro`）。实测空白众神会话顶部模式为「众神模式」、模型为 `GLM-5.3-Flash`。
+- **输入框下方席位设置**：`conversation.composer.dock` 注册 `PantheonComposerDock`，空白新会话 hero 形态由 `conversation.hero.options` 的 `PantheonHeroSeatPortal` 把同一 dock portal 到官方 `[data-composer-dock]`；支持席位开关、主席、轮次、路径，并用当前 native composer draft 作为议题。点「开始议事」调用 Host `start` 并传 `rootSessionId`，成功后保持原生「对话」页签，不跳众神殿页签。空会话默认 Gaea 主席、四席在位、单轮可用。
+- **父对话派子席 → 原生拓扑自动展开**：`PantheonTabGate` 轮询当前根 `room.dshRoom.seats`，当外部子席从 0→N（或 start 返回后首帧已存在子席）时调用 `betterSidebar.openTab({ type:'subagent', title:'任务管理' }, { sessionId: rootSessionId })`，直接切到 better-sidebar 原生任务管理的默认 `graph` 工作流图；每根只自动打开一次，手动点席位会话后不再被抢回；用户关闭任务管理页签时尊重偏好。不会自绘拓扑替代原生图。
+- **拓扑节点 → 真实子代理会话**：右栏原生拓扑点击 ZCode 节点打开详情，点「查看转录」后官方 `subagentchat` 页签渲染真实 Child Session（收到任务消息、独立模型选择、工具过程与 composer）；主区保持主席根，右栏任务管理页签仍可切回。直接点 V5 节点仍走 Host `prepareSeat` + 原生 `subagentchat` 地址。
+- **顶部会话视图五页签**：`对话 / 轨迹 / 上下文 / 编队 / 众神殿`；`dsh-context` 的编队是 order 30，众神殿注册为 `conversation.view` `pantheon-v5-room`、**order 31**，因此永远紧邻编队右侧；窄屏折叠入「更多会话视图」时顺序保持不变。
+- **众神殿页签阅读逐轮论证**：`V5IssueCanvas` 增加 `gp5-arguments` 论证阅读区，按 `shownRound` 与轮次轨道联动，逐席渲染正式贡献的 Markdown 全文（开场/讨论/主席小结/终局标签）、贡献 ID、时间、协议 chips（共识/置信度/剩余分歧），无正式记录时如实空态。
+- **回归**：`pantheon host smoke` **160 passed**；`panel-smoke/pantheon-v5.mjs` 主 22 / live 9 / error 3；新增 `panel-smoke/pantheon-topology.mjs` 8 项（0→N 自动开一次、不抢手动、order 31、论证区 Markdown）；全 panel **17 场景全绿**；`verify-all --checks` 6 步全绿；`check-patch-yaml`、`git diff --check` 通过。
+- **3094 真机验收**：重启后走原生侧栏「众神殿 → 新建会话」，模式为众神模式/GLM-5.3-Flash，输入框下方席位设置仅一套；Gaea+ZCode、单轮、独立开场。点开始后仍停在原生「对话」页，且右侧**自动展开**原生任务管理 `工作流图`（主代理 + ZCode 子席）；点拓扑 ZCode 节点→查看转录，右栏出现真实 `ZCode · 众神殿席位` 会话且模型显示 `BigModel · GLM-5.3-Flash`；顶部五页签顺序符合要求，众神殿页签读到 Gaea 开场、ZCode 开场、Gaea 主席小结 3 条正式记录（`pan_mxsuxousuxhj`，root `session-2e503b6c-6790-4d33-aa44-0d6f141062b8`，child `11babe58-b34b-4173-b71c-62885b2595cf`）。验收场现为 `waiting_input` 保留供查看。
+
+## 2026-12-18 众神殿方案 A 第二批：DSH 原生自动议事 + Public Journal / Context Receipt
+
+第二批把 Host 自动议事主路径从旧 CLI runner 切到真实 DSH 主席根 / 席位 Child Session，并在 3094 完成真机闭环验收。
+
+- **自动轮次迁入 DSH 原生 API**：`runSeat` 在有 DSH 运行时默认走 `runDshSeat`；Gaea 主席根用 `root.followup`，外部席位用 `subagents.sendMessage(root, childId, ...)`；订阅 `session/event` + `agent/assistant-stream`，采集真实 `user/message / turn/start / tool/call / tool/result / assistant/message / turn/end / usage`，不再由旧 runner 代演外部引擎。`GAEA_PANTHEON_DSH_LOOP=0` 保留为迁移回退线。
+- **两个真机时序/协议修复**：① 必须先等席位“首次就位”初始轮结束、再挂正式轮监听，否则 initial `turn/end` 会提前结算；② DSH 0.3 的 `user/message` 负载就是顶层 `UserMessage`（id 在顶层），不是 `{message}`，Receipt 已按真实形状识别并按 messageId 回查精确 seq。等待 `whenIdle()` 的 abort 监听改为完成即摘除，避免长场次累计到 MaxListeners。
+- **并发建席防丢写**：首轮并行会同时建多位外部 Child Session；新增按议题的 `dshSeatLocks`，让 `startActivation` 的映射落盘串行化，正式发车仍并行，避免并发 `dshRoom.seats` 互相覆盖。
+- **Public Journal 成为唯一公共动态上下文**：`publicSeq` 单调追加；正式贡献/主席小结/用户公开 note、answer、ask 入账，`gate`、私有直聊、工具中间输出、失败半成品不入账；并行盲轮在屏障后按名册顺序发布，串行轮即时发布。
+- **Context Receipt 与真实 prompt 对齐**：每轮记录 `stableContextHash / contextHash / fromPublicSeq / toPublicSeq / publicEntryCount / assignmentHash / messageRef / outcome`。DSH 路径不再用第二套历史筛选拼接，而是把冻结的 Journal 窗口交给 `buildPublicJournalHistory` 注入任务书；测试逐席核对 Receipt 的 from/to/条数能在实际发送给模型的 prompt 中复核。下一轮按 `contextCursors[seatId]` 只发新增 delta，席位自己的 DSH Session 历史保持私有一致。
+- **失败与边界**：取消/超时/失败只写 Receipt 与失败轨迹，不产生半条 Journal；私有直聊即使已经进入该席 DSH Session，也不进 Journal、他席提示词或下一轮动态窗口；公开插话只经显式入口进入共享窗口。
+- **确定性回归**：`pantheon host smoke` 144→157 项，新增四席两轮 DSH 自动闭环夹具、屏障顺序、Receipt↔Prompt 对齐、游标 delta、公私边界与失败零半发布；V5 panel 主 17 / live 9 / error 3 全绿；`verify-all --checks` 6 步 40s 全绿。
+- **3094 真机端到端**：重启后新建议题 `pan_mxstgvll8q7k`（Gaea 主席 + ZCode，独立开场 1 轮）。状态 `completed`，根 Session `session-9f7a7908-d294-4b3c-b31f-f66d5ff22c6d`，ZCode Child Session `94167bd5-856c-400b-92fe-8f3cee506614`。Gaea 用自己的 DSH `read`、ZCode 用自己的 ACP `Read` 分别读到 `package.json` 的 `name=gaea-v5-base`；ZCode 会话配置帧确认 `Model=account:bigmodel-individual-coding-plan\GLM-5.3-Flash; Mode=plan`。Public Journal 1–4 依次为 Gaea/ZCode 开场、主席小结、终局汇总；四条 Receipt 的 messageRef seq 为 25/49/38/46，边界 0→0（两席同窗同 hash）、0→2、2→3，均 `completed`。
+- **仍未收的加固项**：Codex Windows sandbox 例外（临时 full-access）未解；旧 `SeatConversationPane` 死代码待清理；`schemaVersion` / `rounds[]` 正式数据模型、DSH 自动重试、真实四席多轮/停车/重启全剧本仍待后续批次。`work/scratch/pantheon-live-e2e.mjs` 保留为可重复真机验收脚本。
+
+## 2026-12-18 众神殿方案 A 第一批：原生 DSH Session + 官方右栏 + 四席自有工具
+
+用户确认 A 方案、要求先整理文档计划再开工，并强调“右侧必须是本软件里的真实 dsh 子代理会话”和“Agent 必须用自己的工具”。第一批已落主软件 `3094`，不是实验壳。
+
+- **隔离兼容闸先过**：`work/pantheon-dsh-spike/` 用独立 host/home/profile 跑社区 `@goodjin2/dsh-acp-agent@0.3.2`。DSH 0.3 的断点三项修进本地 MIT fork `plugins/@goodjin2/dsh-acp-agent`：① engine `<0.3` 放宽到 `<0.4`；② 新增默认关闭的 `allowDelegatedChild`，显式允许 ACP preset 接管真实 spawn 子 Session；③ DSH 0.3 把首个 `system/message` 保护为 prompt head，ACP live-status 不再写后续 system 消息（否则真实 Grok 子 Session 一落盘就 `requires a protected first surface head` 无法重载）。假 ACP 链路验证根/子创建、首轮、工具卡、续聊、中断、catalog、重启冷恢复全通；上游 UI/配额/示例 preset 在众神殿 patch 按 id 全停用。
+- **主席默认改 Gaea**：用户拍板“Gaea 席默认主席应该会容易一些”。Host/store 与 V5 立题卷 fallback 全改 Gaea；原生 DSH 根 Session `standard` 直接就是 Gaea 主席席（节点右栏打开根会话，不再多生 Gaea 子 Session），外部 Codex/Grok/ZCode 作异构子席，用户仍可显式改选其他主席。
+- **主软件真实会话接线**：`gaea-pantheon` 新增 `prepareRoom / prepareSeat / room` RPC；持久化 `dshRoom.rootSessionId` 与每席 `sessionId / presetId / continuable / subagent name`。`fresh=true` 生成新代次并自动避 catalog 重名（如 `codex-2`）。根初始轮只等准入不等模型，保证 Conversation 非 blank 且 Host 调度不被卡住。
+- **四条 preset**：`standard`（Gaea）、`pantheon-codex`（`@agentclientprotocol/codex-acp@2.16.1` + 系统 Codex CLI）、`pantheon-grok`（官方 Grok Build CLI）、`pantheon-zcode`（`zcode-acp-server@0.118.1` + 新 `zcode-acp` 方言）。ZCode 方言区别于社区包自带 `acp-zcode`：后者是 GLM API 模型行、底层用 DSH 工具；新 preset 走 ZCode app-server 原生 Session/工具，默认 `account:bigmodel-individual-coding-plan\GLM-5.3-Flash`、plan。
+- **工具归属真验**（不是看 UI 文案）：Gaea 席是原生 DSH Agent，用自己的 DSH 工具；Grok 在官方右栏真跑 terminal/fs 读 `go.mod` 返回 `github.com/gaea/gaea`；Codex 真跑自有 shell 返回 `PANTHEON_CODEX_TOOL_OK`；ZCode 在 plan / GLM-5.3-Flash 下真跑原生 Bash 读 `go.mod` 返回同一 module 路径。工具/消息/结果都落同一个真实 DSH Child Session。
+- **V5 前端切官方右栏**：点 Agent 节点不再挂 `SeatConversationPane`。客户端 `prepareSeat` 成功后切到主席根 Session 的“众神殿” Conversation View（左议题栏与拓扑保留），再调用 `sidebarRight.openResource('dsh-resource://subagentchat/session/<child>?parent=<root>&mode=continuable', {kind:'subagentchat',preferNewPane:true})`。真机官方右栏显示真实会话、模型选择、过程与输入框；在 Gaea 右栏直聊“右栏已接通”已由真实模型回复。
+- **安全例外如实记档**：本机 Windows Codex sandbox provisioning service 无法从 DSH 子进程连接，`workspace-write` 下 Codex 自有工具启动失败；`pantheon-codex` 当前临时用 `agent-full-access` + `approval_policy=never` 才跑通工具。该配置不是终态安全策略，已在架构/迁移文档与 UPSTREAM 记录；Grok/ZCode 仍 plan。
+- **回归**：`pantheon host smoke` 135→144 项（四席 preset 映射、caller spawn、seat 持久化、room 反查、fresh generation、冷重开复用）；V5 panel 主 17 / live 9 / error 3 全绿，断言 prepareSeat、根 Session 切换、官方资源地址、无自绘聊天/第二 composer、默认主席 Gaea；`verify-all --checks` 6 步 41s 全绿。
+- **下一批**：把旧 runner 的自动轮次/等待/收口替换为 DSH `startActivation/sendMessage/Session events`，落 Public Journal + Context Receipt + 盲评屏障；再清未挂载的 V4 `SeatConversationPane` 死代码并跑全链。架构与闸门见 `docs/gaea-pantheon-dsh-native-architecture-2026-12-18.md`、计划见 `docs/gaea-pantheon-dsh-native-migration-plan-2026-12-18.md`。
+
+## 2026-12-18 众神殿 V5 前端重构：Agent Canvas + DSH 式右侧完整会话
+
+用户明确要求跳出 V4：众神殿不是议事档案页，而是 DSH 框架下的多 Agent 执行工作台。方案拍板后开始实施并已切到新运行时组件。
+
+- **新信息架构**：新 `PantheonV5Panel` 接管 main slot；旧 `PantheonPanel/SessionView` V4 结构不再挂载。运行时由持久左侧 V5 议题栏、V5 主工作区（Home / Composer / IssueCanvas）与右侧 Agent Conversation 组成。左栏保留议题切换职责但重做为 DSH 风格轻导航（搜索/筛选/新建/删除/Agent 在位）；不再使用 V4 档案栏视觉、神殿金主题、五页签和 V4 抽屉。三段布局为“议题栏 + 主拓扑 + Agent 会话”。
+- **首页与建题**：首页是清晰议题卡片 + Agent 在位状态 + 状态筛选/搜索；新建议题使用轻量 DSH 式配置（议题卷、工作空间、参会 Agent、主席、轮次、路径、预算、共识/停车开关），提交后直接进入执行画布。
+- **动态执行拓扑**：议题输入 → 多个 Agent 节点 → 汇总/裁决的横向执行流；活动节点显示真实 live phase、当前工具、耗时与流动连线，失败/保留异议有独立语义。底部轮次轨道可回看历史轮，回放时不泄漏后续结论、不显示未来 live 状态。
+- **右侧完整会话**：点击任意 Agent 节点在右侧并排打开完整对话，主拓扑不移除。对话按轮呈现发给该 Agent 的任务、失败重试、完整 Markdown 陈词与内嵌过程事件；实时轮展示流式正文和运行中工具。过程/轨迹/上下文不再拆页，摘要与直接从右侧点名续话进入同一窗口。
+- **收口与人工介入**：等待输入/轮间放行直接出现在画布底部控制带；中断/失败可续跑；收口后同一拓扑保留为决策溯源图，展示 Verdict、覆盖度、保留分歧、轮次回放与签注入口。
+- **数据补全**：contribution/failedRun/live 增 `purpose`（区分普通 moderation 与 verdict），live 增 `phaseCode`，右侧会话能准确分组开场/讨论/轮间小结/终局汇总；现有 trace/failedRuns 继续作为真实过程数据源。
+- **视觉**：V5 使用 DSH 中性表面、系统语义令牌、紧凑卡片、SVG 状态图标与真实状态动效；去掉 V4 金色殿堂/装饰纹样依赖。桌面第三栏并排，窄屏 Agent 会话升为全屏工作层；已处理 reduced-motion、焦点环、aria-live 与搜索/按钮可访问名。
+- **验证**：新 `scripts/panel-smoke/pantheon-v5.mjs` 主场景 20 项、live 10 项、error 3 项全绿；全 panel 16 场景、host smoke 9 份（pantheon 135）、host-half、patch-yaml、verify-all --checks 6 步全绿。重启后线上 RPC/ZCode 探针正常。
+
+## 2026-12-18 众神殿后端梳理：持久化、状态机、恢复与执行器可靠性
+
+用户令「梳理完善这个众神殿后端」。按入口/RPC → 席位 runner → 自驱编排 → 档案持久化 → 恢复与输入门逐层审计，修复会污染档案、卡死循环或把失败伪装成功的真问题；不动前端与席位协议语义。
+
+- **持久化**：`store.atomicWrite` 改每写者独占临时名 + 清理，避免并行落档共用 `.tmp`；`remove` 取消节流计时器且旧闭包核对 cache 身份，删除后不会被直播 flush 写复活；`inventory` 去掉 `flushAll`，只读轮询不再每 1.5s 重写全部档案、刷新 `updatedAt`；`list` 回填缓存；新场 ID 防碰撞。
+- **终局一致性**：open 台账先转 dissent，再由 store 一次性写 `session.json` + results Markdown，纪要不再残留「未闭合」；Verdict SHA256 剔除签注元字段，签注前后/二次核对稳定；completed 不可被重复 verdict 覆盖或 cancel 改态。
+- **编排状态机**：`triggerLoop` 在旧循环 finally 窗口收到新点火会排队，cancel 后立即 resume 不会再变成「running 但没循环」；旧循环一旦 abort 在任何 await 后立即退出；忽略 AbortSignal 的晚到 runner 不落档；手动/工具收口成功会终止在途控制并保持 completed。
+- **恢复与停车**：启动恢复把 running 判 interrupted，同时清空旧进程 `live`；旧版本留下的 interrupted+live 也自愈（本机 `pan_mxshqf0en7ba` 重启后 LiveSeats 0）。cancel 放弃 pendingQuestion/gatePending/gateReason，旧 cancelled 残留标记由 resume 清理，消除「不能答/不能放，又不能续跑」死锁。
+- **输入/续议**：answer/gate 必须有真实停车点，ask 必须点本场名册，completed 禁写；非法 parentId 在建档前拒绝，不再产生孤儿目录；续议承接父场 open 与 dissent（保留异议），不再因 completed 只过滤 open 而丢失。
+- **边界安全与协议**：seatId 进贡献 ID/归档文件名前拒绝路径穿越字符；NEEDS INPUT 掩码真正覆盖围栏内全部行（``` 与 ~~~），代码块示例不误停车，真实末行提问仍识别。
+- **执行器**：通用 CLI stdout 关闭后 flush 无换行末条 JSON；进程非零退出、`turn.failed` 即使已有部分文本也判失败，绝不落成正式陈词；超时/abort 杀进程树并移除监听；去掉流式回调重复触发；Grok/DeepSeek 兼容 API 错误标签分开。
+- **验证**：pantheon host smoke 112→131 项（新增 19 项覆盖上述竞态/边界）；全 host smoke 9 份、host-half、patch-yaml、verify-all --checks 6 步全绿。3094 已重启（PID 53232）；线上旧中断场 LiveSeats=0，两次 inventory 的 updatedAt 稳定，ZCode 仍为 ACP 0.118.1 / BigModel Individual / GLM-5.3-Flash。
 
 ## 2026-12-18 众神殿 ZCode 原生会话/工具接通（社区 zcode-acp-server 0.118.1）
 
