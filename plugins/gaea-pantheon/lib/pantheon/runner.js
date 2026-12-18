@@ -18,6 +18,16 @@
 // 撤销——官方 CLI 就是同一 harness 的正规打包（daemon.log 里的 agent harness 与 CLI
 // 同源），无需逆向桌面应用的私有管道协议。
 //
+// gaea/dsh 通道（2026-12-18 后端自驱编排拍板）：DSH 官方无头模式 `dsh headless`——
+// 同一 DSH_HOME 起 headless profile（dsh-base + dsh-headless，挂全套工作工具），
+// `--json` 流式事件（session/final/status step_end 与 zcode 同族）、`--session-id`
+// 跨轮续接（同席续接同一引擎会话）、`--approval-policy never` 免审批停车。模型取
+// headless 进程自己的 agentDefaultModel（DeepSeek 本尊）。事件族：
+//   {"type":"session","sessionId":…}                → 引擎会话 ID（续接凭证）
+//   {"type":"text","text":…}                        → 已提交消息文本（直播重装用）
+//   {"type":"status","phase":"step_end","usage":{…}} → 步账
+//   {"type":"final","sessionId":…,"text":…}         → 权威全文+完成门
+//
 // zcode 通道（2026-12-17 定稿，双通道）：
 //   CLI   → 种子会话续接（GAEA_PANTHEON_ZCODE_SEED_SESSION 给出 TUI 里 /model 建好的
 //           sess_…，席位每轮 --resume 它）；没配种子则走直连。
@@ -32,7 +42,7 @@ import { spawn } from 'node:child_process'
 import { writeFileSync, mkdirSync, existsSync, rmSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { clampRunes, LIMITS } from './brief.js'
-import { isScript, resolveOnPath, zcodeEntryCandidates, zcodePersonalProvider, zcodeBuiltinProvider, zcodeApiConfig, zcodeSeedSession, grokExe, grokAuthState } from './seats.js'
+import { isScript, resolveOnPath, zcodeEntryCandidates, zcodePersonalProvider, zcodeBuiltinProvider, zcodeApiConfig, zcodeSeedSession, grokExe, grokAuthState, dshBin, deepseekApiKey } from './seats.js'
 
 export const DEFAULT_ROUND_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -77,13 +87,32 @@ function applyEvent(st, obj, onDelta) {
   const payload = obj.payload && typeof obj.payload === 'object' ? obj.payload : null
   const payloadKind = payload ? asStr(payload.kind).toLowerCase() : ''
 
-  // 会话 ID（zcode：session/result；codex：thread.started）
+  // 会话 ID（zcode：session/result；codex：thread.started；dsh headless：session/final）
   if (type === 'session' || type === 'result') {
     const id = asStr(obj.sessionId) || asStr(payload?.sessionId)
     if (id) st.engineSessionId = id
   }
   if (type === 'thread.started') {
     const id = asStr(obj.thread_id)
+    if (id) st.engineSessionId = id
+  }
+
+  // dsh headless：已提交消息文本块（直播重装用；权威全文在 final）
+  if (type === 'text') {
+    const t = asStr(obj.text)
+    if (t) {
+      st.sawDelta = true
+      st.deltaReassembly += t
+      if (onDelta) onDelta({ deltaReassembly: st.deltaReassembly, engineSessionId: st.engineSessionId || '' })
+    }
+  }
+
+  // dsh headless：final = 无损终局契约（权威全文 + sessionId + 完成门）
+  if (type === 'final') {
+    st.completed = true
+    const t = asStr(obj.text).trim()
+    if (t) st.text = t
+    const id = asStr(obj.sessionId)
     if (id) st.engineSessionId = id
   }
 
@@ -271,6 +300,46 @@ const GROK_AUTH_HELPER_MJS = [
   '',
 ].join('\n')
 
+// ── gaea 席：DSH 官方无头单轮（`dsh headless`，2026-12-18 后端自驱编排拍板）──
+
+/** gaea 席命令：DSH 官方无头单轮。任务走词参数（`-` stdin 形态在启动器里被污染成
+ * 多参数实测拒绝："`-` must be the only task argument"）；超长任务书落临时文件 +
+ * 短读取指令（zcode 同款，Windows argv 32K 硬顶）；--session-id 跨轮续接（同席续接
+ * 同一引擎会话）；--approval-policy never 免审批停车。headless profile 挂 dsh-base
+ * 全套工作工具（核验取证可用）；模型=headless 进程默认路由 deepseek-official/
+ * deepseek-flash（DeepSeek 本尊），DEEPSEEK_API_KEY 从 codex 引擎同款 key 注入
+ * （seats.js deepseekApiKey，env GAEA_PANTHEON_GAEA_KEY 可覆盖）。 */
+export function dshHeadlessCommand({ prompt, resumeId, seatWorkDir }) {
+  const bin = dshBin()
+  if (!bin) throw new Error('未找到 dsh CLI（node_modules/@deepseek-ai/dsh/lib/bin.js；DSH_BASE 未设且仓库路径不可推）')
+  const key = deepseekApiKey()
+  if (!key) throw new Error('gaea 席无 DeepSeek key：配 GAEA_PANTHEON_GAEA_KEY 或 ~/.codex/config.toml 的 experimental_bearer_token')
+  let promptArg = clampRunes(prompt)
+  const cleanupPaths = []
+  if ([...promptArg].length > LIMITS.zcodeInlineRunes) {
+    mkdirSync(seatWorkDir, { recursive: true })
+    const taskFile = join(seatWorkDir, 'prompt-' + Date.now() + '.md')
+    writeFileSync(taskFile, promptArg, 'utf8')
+    cleanupPaths.push(taskFile)
+    promptArg = [
+      '先完整读取这个文件：' + taskFile,
+      '该文件是本轮议事任务书（议题/材料/已发生的讨论/陈词契约），读完再按文件里的要求完成本轮陈词。',
+      '这是议事讨论，不是代码实施计划。不要派生 subagent、并行助手或 Workflow。工具只用于本轮陈词的核验与取证；材料足够后立即输出任务书要求的完整陈词，把未核验项写进置信度或遗留项。',
+    ].join('\n')
+  }
+  const args = [bin, '--profile', 'headless', 'headless', '--json', '--approval-policy', 'never']
+  const effectiveResume = String(resumeId || '').trim()
+  if (effectiveResume) args.push('--session-id', effectiveResume)
+  args.push(promptArg)
+  return {
+    exe: process.execPath,
+    args,
+    stdin: null,
+    env: { ...process.env, NO_COLOR: '1', DEEPSEEK_API_KEY: key },
+    cleanupPaths,
+  }
+}
+
 /**
  * 跑一席一轮。返回 { ok, text, usage, engineSessionId, durationMs, error? }。
  * 执行中经 onDelta( SeatLive ) 汇报直播（增量 + 阶段），由调用方节流落盘。
@@ -293,6 +362,18 @@ export async function runSeatRound(o) {
       }
     }
     else if (seat.id === 'codex') command = codexCommand({ prompt, resumeId })
+    else if (seat.channel === 'dsh') {
+      // 引擎通道（dsh headless：真工具体 + 同席续接）优先；CLI 缺位/无 key 时回落
+      // DeepSeek OpenAI 兼容直连（grok 席「引擎不通走 API」同款先例；直连无工具，
+      // 会话续接靠简报里的「已发生的讨论」承载）。
+      try {
+        command = dshHeadlessCommand({ prompt, resumeId, seatWorkDir })
+      } catch (cliErr) {
+        const key = deepseekApiKey()
+        if (!key) return { ok: false, error: String(cliErr?.message || cliErr), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
+        return await runOpenAiCompatSeat(o, startedAt, 'https://api.deepseek.com/v1', key, String(process.env.GAEA_PANTHEON_GAEA_MODEL || 'deepseek-flash'))
+      }
+    }
     else if (seat.id === 'zcode') {
       // 双通道：有续接凭证（用户续接 ID / 种子会话）走 CLI——真代理引擎 + 同席跨轮
       // 续接；没有就走 GLM 直连（续接语义由简报里的「已发生的讨论」承载，grok 同款）。

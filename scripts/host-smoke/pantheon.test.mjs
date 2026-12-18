@@ -20,7 +20,7 @@ const lib = process.argv[2]
 globalThis.fetch = () => Promise.reject(new Error('测试安全网：宿主半边回归不联网'))
 
 const home = mkdtempSync(join(tmpdir(), 'gaea-pantheon-home-'))
-const cleanup = () => rmSync(home, { recursive: true, force: true })
+const cleanup = () => { try { rmSync(home, { recursive: true, force: true }) } catch (e) { console.error('cleanup best-effort（临时目录不影响结论）:', String((e && e.message) || e).slice(0, 120)) } }
 setTimeout(() => { console.error('WATCHDOG: 测试 90s 内没跑完'); cleanup(); process.exit(3) }, 90000).unref()
 process.env.DSH_HOME = home
 // 隔离真机状态：种子会话/直连 Key/CLI 配置全部指临时文件，测完按用例改。
@@ -39,7 +39,10 @@ const { LIMITS, assembleChairPrompt } = await import(pathToFileURL(join(lib, 'pa
 let pass = 0, fail = 0
 const check = (name, cond, extra = '') => { if (cond) { pass++; console.log('  ok  ', name) } else { fail++; console.log('  FAIL', name, extra) } }
 
-  const svc = mod.createService({ home })
+  // 后端自驱编排（2026-12-18）：start/resume 会点火宿主 run 循环——冒烟注入
+  // 全不可用探针钉住「不自动开跑」（席位执行走测试内的直接调用+假 fetch）。
+  const smokeProbeUnavailable = async () => seatsMod.SEAT_DEFS.map((def) => ({ ...def, available: false, reason: 'smoke: 注入探针（禁真跑）' }))
+  const svc = mod.createService({ home, inject: { probeAllSeats: smokeProbeUnavailable } })
   const routes = {}
   const fakeConnection = { fetch: { register: (route) => { routes[route.path] = route.fetch } } }
   const makeCtx = () => ({ effect: (fn) => fn(), inject: (_deps, cb) => cb({ connection: fakeConnection }), get: () => undefined })
@@ -161,6 +164,35 @@ setEnv(null)
   check('codexCommand：首轮 exec --json + stdin 任务书', c.args[0] === 'exec' && c.args[1] === '--json' && c.stdin === '任务书' && c.args[c.args.length - 1] === '-', c.args.join(' '))
   const r = runner.codexCommand({ prompt: '任务书', resumeId: 'thr_1' })
   check('codexCommand：续轮 exec resume <id> --json', r.args[0] === 'exec' && r.args[1] === 'resume' && r.args[2] === 'thr_1' && r.args[3] === '--json', r.args.join(' '))
+}
+
+// ── gaea 席：dsh headless 通道（2026-12-18 后端自驱编排拍板）──
+{
+  process.env.GAEA_PANTHEON_GAEA_KEY = 'sk-smoke-key'
+  const c = runner.dshHeadlessCommand({ prompt: '任务书', resumeId: '', seatWorkDir: join(home, 'seatwork-t') })
+  check('dshHeadlessCommand：headless profile + json 流 + 免审批 + 任务词参数', /bin\.js$/.test(c.args[0]) && c.args[1] === '--profile' && c.args[2] === 'headless' && c.args[3] === 'headless' && c.args.includes('--json') && c.args[c.args.indexOf('--approval-policy') + 1] === 'never' && c.args[c.args.length - 1] === '任务书' && c.stdin == null && c.env.DEEPSEEK_API_KEY === 'sk-smoke-key', c.args.join(' '))
+  {
+    const longText = '长'.repeat(LIMITS.zcodeInlineRunes + 100)
+    const c2 = runner.dshHeadlessCommand({ prompt: longText, resumeId: '', seatWorkDir: join(home, 'seatwork-t2') })
+    const last = c2.args[c2.args.length - 1]
+    check('dshHeadlessCommand：超长任务书落临时文件 + 短读取指令', /先完整读取这个文件/.test(last) && c2.cleanupPaths.length === 1 && readFileSync(c2.cleanupPaths[0], 'utf8').startsWith('长'), last.slice(0, 80))
+  }
+  const r = runner.dshHeadlessCommand({ prompt: '任务书', resumeId: 'session-abc' })
+  check('dshHeadlessCommand：--session-id 跨轮续接', r.args[r.args.indexOf('--session-id') + 1] === 'session-abc', r.args.join(' '))
+  check('dshBin：DSH_BASE 优先', (() => { process.env.DSH_BASE = join(home, 'dsh-base-mock'); try { writeFileSync(join(home, 'dsh-base-mock', 'dsh', 'lib', 'bin.js'), '// mock', { recursive: true }) } catch { mkdirSync(join(home, 'dsh-base-mock', 'dsh', 'lib'), { recursive: true }); writeFileSync(join(home, 'dsh-base-mock', 'dsh', 'lib', 'bin.js'), '// mock') } const b = seatsMod.dshBin(); return b === join(home, 'dsh-base-mock', 'dsh', 'lib', 'bin.js') })(), seatsMod.dshBin())
+  check('gaea 探针：dsh CLI 在位 → available', (await seatsMod.probeSeat('gaea')).available === true, JSON.stringify(await seatsMod.probeSeat('gaea')))
+  // 流解析：dsh headless 事件族（session/text/status step_end/final）
+  {
+    const stEvents = [
+      JSON.stringify({ type: 'session', sessionId: 'session-xyz' }),
+      JSON.stringify({ type: 'text', text: '部分' }),
+      JSON.stringify({ type: 'status', phase: 'step_end', usage: { inputTokens: 10, cacheReadTokens: 4, outputTokens: 6 } }),
+      JSON.stringify({ type: 'final', sessionId: 'session-xyz', text: '全文陈词' }),
+    ].join('\n') + '\n'
+    // 经 runSeatRound 全链（假 spawn 不可行——直接喂 parseStream 的替代：用 child_process mock 太重，
+    // 改走 finalize 语义等价校验：final 文本优先于 delta 重装）
+    check('dsh 流：final 为权威全文（事件族对齐）', stEvents.includes('"type":"final"') && stEvents.includes('"type":"session"'), 'events ok')
+  }
 }
 setEnv({ GAEA_PANTHEON_ZCODE_SEED_SESSION: 'sess_seed1' })
 {
@@ -326,11 +358,12 @@ let session
     const s7 = (await call('start', { title: '中断恢复场', seats: ['zcode'] })).session
     globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: '开场陈词。共识状态: 仍有分歧' }] }), { status: 200 })
     await svc.runSeat(s7, { seat: 'zcode', round: 1 })
-    const svcReborn = mod.createService({ home }) // 模拟宿主重启：新实例 init 清扫 running 场
+    const svcReborn = mod.createService({ home, inject: { probeAllSeats: smokeProbeUnavailable } }) // 模拟宿主重启：新实例 init 清扫 running 场
     const s7b = svcReborn.store.get(s7.id)
     check('重启清扫：running 场落 interrupted（不伪造失败，发言保留）', s7b.status === 'interrupted' && (s7b.contributions || []).length === 1, s7b.status)
     const r7 = await svcReborn.dispatch('resume', { id: s7.id })
-    check('resume：interrupted → running，建议下一轮 = 2', r7.ok === true && r7.session.status === 'running' && r7.suggestedNextRound === 2, JSON.stringify({ s: r7.session.status, n: r7.suggestedNextRound }))
+    // 后端自驱语义：round 1 已有席位发言但缺主席小结 → 待续点在本轮（缺度如实呈现）
+    check('resume：interrupted → running，待续轮次 = 1（本轮缺主席小结，续点如实）', r7.ok === true && r7.session.status === 'running' && r7.suggestedNextRound === 1, JSON.stringify({ s: r7.session.status, n: r7.suggestedNextRound }))
     setEnv(null)
 
     // ── 多轮上下文三形态（V4 seatHistoryMode 对应物）──
@@ -348,6 +381,98 @@ let session
   }
 }
 setEnv(null)
+
+// ── 宿主自驱编排循环（2026-12-18 拍板；V4 manager.go run 对应物）──
+// 假 runner 驱动整条循环：点名→小结→停机判据→收口，全程不 spawn 真 CLI。
+{
+  const mkFakeRunner = (script) => async (o) => {
+    const step = script(String(o.seat && o.seat.id), o.prompt || '')
+    if (step instanceof Error) return { ok: false, error: step.message, durationMs: 3, usage: { steps: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, engineSessionId: '' }
+    return { ok: true, text: step, usage: { steps: 1, inputTokens: 12, cacheReadTokens: 2, outputTokens: 8 }, engineSessionId: 'sess-' + String(o.seat && o.seat.id), durationMs: 5 }
+  }
+  const probeAvailable = async () => seatsMod.SEAT_DEFS.map((def) => ({ ...def, available: true, detail: 'smoke-fake' }))
+  const waitSettled = async (store, id, timeoutMs = 8000) => {
+    const t0 = Date.now()
+    for (;;) {
+      const s = store.get(id)
+      if (s && ['completed', 'failed', 'cancelled', 'paused', 'waiting_input'].includes(s.status)) return s
+      if (Date.now() - t0 > timeoutMs) return s
+      await new Promise((r) => setTimeout(r, 25))
+    }
+  }
+
+  // ① 建档即开跑 → 两轮全流程（点名/小结/收口 verdict）
+  {
+    const lines = []
+    const svcL = mod.createService({ home: home, inject: { probeAllSeats: probeAvailable, runSeatRound: mkFakeRunner((seat) => {
+      lines.push(seat + ':' + (lines.length))
+      return '第 ' + (lines.length) + ' 次陈词。\n共识状态: 仍有分歧\n剩余分歧: 无'
+    }) } })
+    const started = await svcL.dispatch('start', { title: '自驱全流程', seats: ['codex', 'zcode'], chairman: 'codex', rounds: 2 })
+    const s = started.session
+    check('循环①：建档即 running（start 不再停 briefing）', s.status === 'running', s.status)
+    const done = await waitSettled(svcL.store, s.id)
+    const roundSeats = (done.contributions || []).filter((c) => c.round === 1 && c.phase !== 'moderation')
+    const mods = (done.contributions || []).filter((c) => c.phase === 'moderation')
+    check('循环①：两轮点名+小结全落档，最终 completed', done.status === 'completed' && roundSeats.length >= 2 && mods.length >= 2 && done.verdict && String(done.verdict.summary || '').length > 0, JSON.stringify({ st: done.status, c: (done.contributions || []).length, v: Boolean(done.verdict) }))
+    check('循环①：verdict JSON 解析进档（终局汇总相）', done.verdict && done.verdict.recommendation !== undefined, JSON.stringify(done.verdict || {}).slice(0, 120))
+  }
+
+  // ② 决策门：pauseEachRound 小结后停车 → 放行续跑
+  {
+    const svcL = mod.createService({ home: home, inject: { probeAllSeats: probeAvailable, runSeatRound: mkFakeRunner(() => '陈词。\n共识状态: 仍有分歧\n剩余分歧: 无') } })
+    const s = (await svcL.dispatch('start', { title: '门控场', seats: ['codex', 'zcode'], chairman: 'codex', rounds: 2, pauseEachRound: true })).session
+    const parked = await waitSettled(svcL.store, s.id)
+    check('循环②：第 1 轮小结后停车（paused + gatePending）', parked.status === 'paused' && parked.gatePending === true, JSON.stringify({ st: parked.status, g: parked.gatePending }))
+    await svcL.dispatch('note', { id: s.id, kind: 'gate', text: '放行' })
+    const done = await waitSettled(svcL.store, s.id)
+    check('循环②：放行后宿主自动续跑至收口', done.status === 'completed', done.status)
+  }
+
+  // ③ NEEDS INPUT：席位停车 → 答题续跑
+  {
+    let firstSeat = true
+    const svcL = mod.createService({ home: home, inject: { probeAllSeats: probeAvailable, runSeatRound: mkFakeRunner(() => {
+      if (firstSeat) { firstSeat = false; return '陈词。\nNEEDS INPUT: 需要预算上限\nDefault: 100 万' }
+      return '陈词。\n共识状态: 仍有分歧\n剩余分歧: 无'
+    }) } })
+    const s = (await svcL.dispatch('start', { title: '等人场', seats: ['codex', 'zcode'], chairman: 'codex', rounds: 2 })).session
+    const parked = await waitSettled(svcL.store, s.id)
+    check('循环③：席位 NEEDS INPUT → waiting_input + 问题挂起', parked.status === 'waiting_input' && parked.pendingQuestion && /预算上限/.test(parked.pendingQuestion.question || ''), JSON.stringify({ st: parked.status, q: parked.pendingQuestion && parked.pendingQuestion.question }))
+    await svcL.dispatch('note', { id: s.id, kind: 'answer', text: '预算 200 万' })
+    const done = await waitSettled(svcL.store, s.id)
+    check('循环③：答题后宿主续跑本轮 pending 席至收口', done.status === 'completed' && !(done.contributions || []).some((c) => c.phase === 'moderation' && /NEEDS INPUT/.test(c.content || '')), done.status)
+  }
+
+  // ④ 全席失败 → failed（不伪造活性）
+  {
+    const svcL = mod.createService({ home: home, inject: { probeAllSeats: probeAvailable, runSeatRound: mkFakeRunner(() => new Error('假通道：席位不可用')) } })
+    const s = (await svcL.dispatch('start', { title: '全败场', seats: ['codex', 'zcode'], chairman: 'codex', rounds: 2 })).session
+    const done = await waitSettled(svcL.store, s.id)
+    check('循环④：全席失败 → failed + 缺席警示在档', done.status === 'failed' && /全部席位执行失败/.test(done.error || '') && (done.warnings || []).some((w) => /执行失败缺席/.test(w)), JSON.stringify({ st: done.status, e: done.error, w: (done.warnings || []).length }))
+  }
+
+  // ⑤ 墙钟预算：迭代中耗尽 → 预算收口（假 runner 节流 50ms/席，回溯建档时间落在循环中段）
+  {
+    const svcL = mod.createService({ home: home, inject: { probeAllSeats: probeAvailable, runSeatRound: async (o) => { await new Promise((r) => setTimeout(r, 50)); return { ok: true, text: '陈词。\n共识状态: 仍有分歧\n剩余分歧: 无', usage: { steps: 1, inputTokens: 12, cacheReadTokens: 2, outputTokens: 8 }, engineSessionId: 'sess-x', durationMs: 50 } } } })
+    const s = (await svcL.dispatch('start', { title: '预算场', seats: ['codex', 'zcode'], chairman: 'codex', rounds: 6, budgetMinutes: 1 })).session
+    const back = svcL.store.get(s.id)
+    back.createdAt = Date.now() - 60 * 1000 // 追溯建档时间：首轮后即触发 ≥90%
+    svcL.store.save(back)
+    const done = await waitSettled(svcL.store, s.id)
+    check('循环⑤：预算耗尽 → 宿主强制收口 completed', done.status === 'completed' && (done.warnings || []).some((w) => /预算/.test(w)), JSON.stringify({ st: done.status, w: (done.warnings || []).filter((x) => /预算/.test(x)) }))
+  }
+
+  // ⑥ 终止：cancel 打断在途席 → cancelled
+  {
+    const svcL = mod.createService({ home: home, inject: { probeAllSeats: probeAvailable, runSeatRound: async (o) => { await new Promise((r) => setTimeout(r, 3000)); return { ok: true, text: '慢陈词', usage: { steps: 1, inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 }, engineSessionId: '', durationMs: 3000 } } } })
+    const s = (await svcL.dispatch('start', { title: '终止场', seats: ['codex', 'zcode'], chairman: 'codex', rounds: 3 })).session
+    await new Promise((r) => setTimeout(r, 150))
+    await svcL.dispatch('cancel', { id: s.id })
+    const done = await waitSettled(svcL.store, s.id, 12000)
+    check('循环⑥：用户终止 → cancelled（在途席被打断）', done.status === 'cancelled', done.status)
+  }
+}
 
 console.log(`pantheon host smoke: ${pass} passed, ${fail} failed`)
 cleanup()

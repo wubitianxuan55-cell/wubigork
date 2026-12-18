@@ -155,13 +155,16 @@ export default {
     }
     if (ep === 'get') {
       const id = String(p.id || '')
-      const s = SESSIONS[id] || SESSIONS.pan_new
+      let s = SESSIONS[id] || SESSIONS.pan_new
+      // 后端自驱：建档即开场——start 之后 pan_new 转议事中
+      if (id === 'pan_new' && (state.starts || []).length) s = { ...s, status: 'running' }
       const cur = id === 'pan_int' && state.resumed ? { ...s, status: 'running', error: '' } : s
       return ok({ session: { ...cur }, ...(REPLY_EXTRA[id] || { suggestedNextRound: 1, stop: null, chairReceipts: [] }) })
     }
     if (ep === 'start') {
       state.starts = [...(state.starts || []), p]
-      return ok({ session: { ...SESSIONS.pan_new } })
+      // 后端自驱编排（2026-12-18）：建档即开场——宿主 run 循环服务端开跑
+      return ok({ session: { ...SESSIONS.pan_new, status: 'running' } })
     }
     if (ep === 'resume') { state.resumed = true; return ok({ ok: true, session: { ...SESSIONS.pan_int, status: 'running', error: '' }, suggestedNextRound: 2 }) }
     if (ep === 'note') { state.notes = [...(state.notes || []), p]; return ok({ id: 'n1', kind: p.kind }) }
@@ -345,7 +348,7 @@ export default {
     const until = ck.find((el) => el.closest('[data-stub="Checkbox"]').textContent.includes('共识停机'))
     await click(until)
     await settle()
-    await click(byText('button', '建档并唤主席'))
+    await click(byText('button', '建档并开场'))
     await settle(80)
     const startCall = calls.find((c) => c.body && c.body.endpoint === 'start')
     t('start 调用发生', !!startCall)
@@ -355,7 +358,7 @@ export default {
     t('start payload：顺序、主席与工作空间', !!startCall && startCall.body.payload.seats.join(',') === 'codex,grok,gaea,zcode'
       && startCall.body.payload.chairman === 'grok' && startCall.body.payload.workspaceId === 'ws-lab'
       && startCall.body.payload.workspaceTitle === 'Gaea 试验场', JSON.stringify(startCall && startCall.body.payload))
-    t('唤主席时按所选工作空间建会话', (state.createdSessions || []).some((o) => o.workspaceId === 'ws-lab' && o.agentPreset === 'pantheon'))
-    t('建档后进详情（待开议空场）', qa('[data-testid="gp-status"]')[0]?.textContent === '待开议' && text().includes('唤主席开场'))
+    t('后端自驱：建档不再建主席会话（起会话链已撤）', (state.createdSessions || []).length === 0)
+    t('建档后进详情（建档即开场，转议事中）', qa('[data-testid="gp-status"]')[0]?.textContent === '议事中')
   },
 }

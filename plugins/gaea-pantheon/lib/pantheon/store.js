@@ -14,7 +14,23 @@ const sha256 = (s) => createHash('sha256').update(String(s), 'utf8').digest('hex
 function atomicWrite(file, text) {
   const tmp = file + '.tmp'
   writeFileSync(tmp, text, 'utf8')
-  renameSync(tmp, file)
+  // Windows 原子写硬缝：rename 的目标/临时文件会被外部句柄（Defender 实时扫描、
+  // 索引器）短暂锁住报 EPERM/EACCES——2026-12-18 真机实证（gaea 席落档瞬间撞上）。
+  // 短退避重试穿透瞬时锁；最后一次仍失败才抛（此时写入语义已尽力）。
+  let lastErr
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      renameSync(tmp, file)
+      return
+    } catch (e) {
+      lastErr = e
+      const code = String(e && e.code || '')
+      if (code !== 'EPERM' && code !== 'EACCES') throw e
+      const until = Date.now() + 60
+      while (Date.now() < until) { /* 忙等 60ms：rename 锁是毫秒级瞬时 */ }
+    }
+  }
+  throw lastErr
 }
 
 export function openStore(dataRoot) {

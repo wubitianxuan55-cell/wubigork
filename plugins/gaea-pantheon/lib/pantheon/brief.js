@@ -471,4 +471,27 @@ export const VERDICT_SCHEMA_HINT = [
   '你的职责是协助整理，不是裁判，也不是最终决策者。汇总时必须保留每条争议的证据与翻转条件；无法闭合的写清仍缺哪条证据、谁下一步核验，不得只改写措辞。',
 ].join('\n')
 
+/**
+ * 终局汇总（Verdict）提示词 —— 后端自驱编排（2026-12-18 拍板）的收口件：
+ * 循环到达停机判据后由宿主程序化调用汇总席（主席优先，缺席顺延名册），
+ * 输出严格按 VERDICT_SCHEMA_HINT 的 JSON；宿主解析落档（parseVerdictObject）。
+ * V4 synthesisPromptMode 对应物。
+ */
+export function assembleVerdictPrompt(o) {
+  const { seat, session, archiveDir = '', stopHint = '' } = o
+  const parts = []
+  parts.push('你是本场众神殿的汇总席「' + seat.name + '」（' + seat.model + '）。讨论已到达收口点，你负责产出终局汇总（Verdict）。只整理，不新开论证；你的职责是协助整理，不是裁判，最终取舍在用户签注。')
+  parts.push('【汇总纪律】只依据档案中的公开贡献与台账；引用他人主张必须带贡献 ID；保留少数意见与可验证反例；缺席席位不虚构立场（缺席写进 risks）；不把程序跑通冒充判断改善。')
+  parts.push(TRANSLATION_DISCIPLINE)
+  parts.push(buildBrief(session, archiveDir))
+  parts.push(buildHistory(session, Math.max(1, [...(session.contributions || [])].map((c) => c.round || 0).reduce((a, b) => Math.max(a, b), 0)), 'chairman', archiveDir, 'full'))
+  parts.push(buildIssueLedger(session))
+  const notes = buildUserNotes(session, 0)
+  if (notes) parts.push(notes)
+  if (stopHint && String(stopHint).trim()) parts.push('【收口信号（宿主判据，如实参考）】\n' + String(stopHint).trim())
+  parts.push('【输出形态】先给一段 200 字内的面向用户的收口导语（结论一句话 + 最大分歧一句话），随后输出终局汇总 JSON。')
+  parts.push(VERDICT_SCHEMA_HINT)
+  return clampRunes(parts.join('\n\n'))
+}
+
 export { runesOf, headRunes, tailRunes }

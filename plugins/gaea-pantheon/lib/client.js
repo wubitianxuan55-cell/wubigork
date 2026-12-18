@@ -22,7 +22,7 @@ var __copyProps = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// plugins/gaea-pantheon/client/index.tsx
+// client/index.tsx
 var index_exports = {};
 __export(index_exports, {
   apply: () => apply,
@@ -866,14 +866,6 @@ var readPantheonWorkspaces = () => {
     return [];
   }
 };
-async function startChairmanSession(workspaceId) {
-  const fn = window.__gaeaPantheonStart;
-  if (typeof fn === "function") await fn("\u4F17\u795E\u6BBF", workspaceId);
-}
-var startChairmanQuiet = (workspaceId) => {
-  startChairmanSession(workspaceId).catch(() => {
-  });
-};
 function Composer({ onDone, onCancel, seatRows }) {
   const [title, setTitle] = (0, import_react.useState)("");
   const [context, setContext] = (0, import_react.useState)("");
@@ -969,7 +961,7 @@ function Composer({ onDone, onCancel, seatRows }) {
         pauseEachRound,
         untilConsensus
       });
-      onDone(out.session.id, pickedWorkspace2?.workspaceId || "");
+      onDone(out.session.id);
     } catch (e) {
       setError(String(e.message || e));
     } finally {
@@ -996,7 +988,7 @@ function Composer({ onDone, onCancel, seatRows }) {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp-workspace-copy", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp-eyebrow", children: "Workspace" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u5DE5\u4F5C\u7A7A\u95F4" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { title: pickedWorkspace?.path || "", children: pickedWorkspace?.path || "\u9009\u62E9\u65B0\u5EFA\u4E3B\u5E2D\u4F1A\u8BDD\u6240\u5C5E\u7684\u5DE5\u4F5C\u7A7A\u95F4" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { title: pickedWorkspace?.path || "", children: pickedWorkspace?.path || "\u9009\u62E9\u672C\u573A\u8BAE\u4E8B\u5F52\u6863\u6240\u5C5E\u7684\u5DE5\u4F5C\u7A7A\u95F4" })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gp-workspace-field", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp-sr-only", children: "\u5DE5\u4F5C\u7A7A\u95F4" }),
@@ -1315,7 +1307,7 @@ function Composer({ onDone, onCancel, seatRows }) {
       error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp-notice gp-notice--danger", role: "alert", children: error }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp-compose-actions", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp-btn gp-compose-cancel", onClick: onCancel, disabled: busy, children: "\u53D6\u6D88" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp-btn is-primary gp-compose-go", onClick: () => void submit(), disabled: !title.trim() || seats.length === 0 || busy, children: busy ? "\u5EFA\u6863\u4E2D\u2026" : "\u5EFA\u6863\u5E76\u5524\u4E3B\u5E2D" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp-btn is-primary gp-compose-go", onClick: () => void submit(), disabled: !title.trim() || seats.length === 0 || busy, children: busy ? "\u5EFA\u6863\u4E2D\u2026" : "\u5EFA\u6863\u5E76\u5F00\u573A" })
       ] })
     ] })
   ] });
@@ -2096,13 +2088,11 @@ function SessionView({
   const releaseGate = async () => {
     await act(async () => {
       await api("note", { id: session.id, kind: "gate", text: "\u653E\u884C\uFF0C\u7EE7\u7EED\u4E0B\u4E00\u8F6E" });
-      startChairmanQuiet(chairWorkspaceId);
     });
   };
   const resume = async () => {
     await act(async () => {
       await api("resume", { id: session.id });
-      startChairmanQuiet(chairWorkspaceId);
     });
   };
   const startFollowUp = async () => {
@@ -2125,7 +2115,6 @@ function SessionView({
         parentId: session.id
       });
       onOpen(out.session.id);
-      startChairmanQuiet(out.session.config?.workspaceId || chairWorkspaceId);
     });
   };
   const exportMd = async () => {
@@ -2316,9 +2305,9 @@ function SessionView({
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp-notice-actions", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { onClick: () => void releaseGate(), disabled: busy, children: "\u653E\u884C\u4E0B\u4E00\u8F6E" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp-muted", style: { fontSize: 11 }, children: [
-          "\u653E\u884C\u540E\u81EA\u52A8\u5524\u8D77\u4E3B\u5E2D\u4F1A\u8BDD\u2014\u2014\u5728\u5176\u8F93\u5165\u6846\u53D1\u4EFB\u610F\u6D88\u606F\uFF08\u5982\u300C\u7EE7\u7EED\u300D\uFF09\u5373\u5F00",
+          "\u653E\u884C\u540E\u5BBF\u4E3B\u81EA\u9A71\u7F16\u6392\u81EA\u52A8\u5F00",
           suggested ? `\u7B2C ${suggested} \u8F6E` : "\u4E0B\u4E00\u8F6E",
-          "\u3002"
+          "\u2014\u2014\u65E0\u9700\u518D\u505A\u4EFB\u4F55\u64CD\u4F5C\u3002"
         ] })
       ] })
     ] }) : null,
@@ -2415,9 +2404,13 @@ function SessionView({
       (session.contributions || []).length === 0 && runningSeats.length === 0 && (session.notes || []).length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp-start-call", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u672C\u573A\u8FD8\u5728\u7B49\u5019\u5F00\u573A" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u70B9\u51FB\u53F3\u4FA7\u6309\u94AE\u5524\u4E3B\u5E2D\u5F00\u573A\uFF1A\u8D77\u4E00\u6761\u300C\u4F17\u795E\u6BBF\u300D\u9884\u8BBE\u4F1A\u8BDD\uFF0C\u4E3B\u5E2D\u81EA\u52A8\u53D6\u4EF6\u672C\u8BAE\u9898\u5E76\u5F00\u59CB\u7B2C 1 \u8F6E\u3002" })
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u70B9\u51FB\u53F3\u4FA7\u6309\u94AE\u5F00\u573A\uFF1A\u5BBF\u4E3B\u81EA\u9A71\u7F16\u6392\u76F4\u63A5\u5F00\u8DD1\u2014\u2014\u5404\u5E2D\u6309\u540D\u518C\u987A\u5E8F\u81EA\u52A8\u70B9\u540D\uFF0C\u8FDB\u5EA6\u5728\u4E0B\u65B9\u65F6\u95F4\u7EBF\u4E0E\u5706\u684C\u56FE\u5B9E\u65F6\u53EF\u89C1\u3002" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { onClick: () => startChairmanQuiet(chairWorkspaceId), children: "\u5524\u4E3B\u5E2D\u5F00\u573A" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { onClick: () => {
+          void act(async () => {
+            await api("resume", { id: session.id });
+          });
+        }, children: "\u5524\u4E3B\u5E2D\u5F00\u573A" })
       ] }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp-timeline", children: timelineSections.map((section) => {
         const open = roundOpen[section.key] ?? section.key === latestTimelineKey;
@@ -2741,14 +2734,7 @@ function PantheonPanel() {
     setComposing(false);
     setRefreshKey((k) => k + 1);
   }, []);
-  const startChairman = (0, import_react.useCallback)(async (workspaceId) => {
-    try {
-      await startChairmanSession(workspaceId);
-    } catch {
-    }
-  }, []);
-  const onStart = async (id, workspaceId) => {
-    await startChairman(workspaceId);
+  const onStart = async (id) => {
     refresh();
     void open(id);
   };
@@ -2963,9 +2949,9 @@ function PantheonPanel() {
       ] }) : composing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
         Composer,
         {
-          onDone: (id, workspaceId) => {
+          onDone: (id) => {
             setComposing(false);
-            void onStart(id, workspaceId);
+            void onStart(id);
           },
           onCancel: () => setComposing(false),
           seatRows: seats
@@ -3053,17 +3039,6 @@ function apply(ctx) {
     })).sort((a, b) => Number(b.assigned) - Number(a.assigned) || a.title.localeCompare(b.title, "zh-CN"));
   };
   window.__gaeaPantheonWorkspaces = listWorkspaceRows;
-  window.__gaeaPantheonStart = async (label, workspaceId) => {
-    const uw = uiWorkspaceOf();
-    if (!uw || typeof uw.createNamed !== "function" || typeof uw.openSession !== "function") throw new Error("uiWorkspace \u4E0D\u53EF\u7528\uFF08createNamed/openSession \u7F3A\u5E2D\uFF09");
-    const items = uw.workspaces?.list?.getSnapshot?.()?.items || [];
-    const assigned = assignedFor(label);
-    const target = (workspaceId ? items.find((w) => w.workspaceId === workspaceId) : void 0) || items.find((w) => assigned.has(w.workspaceId)) || items.find((w) => w.title === label) || items.find((w) => w.title === "default-workspace" || /default-workspace/i.test(w.path || "")) || items[0];
-    if (!target?.workspaceId) throw new Error("\u6CA1\u6709\u53EF\u7528\u5DE5\u4F5C\u7A7A\u95F4\uFF1A\u8BF7\u5148\u5728 Gaea \u4E2D\u521B\u5EFA\u5DE5\u4F5C\u533A\uFF0C\u518D\u5F00\u8BAE\u9898");
-    const sid = await uw.createNamed({ workspaceId: target.workspaceId, agentPreset: "pantheon" });
-    window.__gaeaPantheonLastSid = sid;
-    window.dispatchEvent(new CustomEvent("gaea-open-session", { detail: { sessionId: sid } }));
-  };
   c.slots.inject(
     "conversation.session.header.actions",
     () => c.slots.register({ name: "conversation.session.header.actions", id: "pantheon-db-gate", order: 904 }, PantheonTabGate)

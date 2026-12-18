@@ -1060,18 +1060,10 @@ const readPantheonWorkspaces = (): PantheonWorkspace[] => {
   try { return fn() } catch { return [] }
 }
 
-/** 起一条 pantheon 预设会话（apply 在壳上挂的 __gaeaPantheonStart；shell 通道缺席时只建档）。 */
-async function startChairmanSession(workspaceId?: string): Promise<void> {
-  const fn = (window as unknown as { __gaeaPantheonStart?: (label: string, workspaceId?: string) => Promise<void> }).__gaeaPantheonStart
-  if (typeof fn === 'function') await fn('众神殿', workspaceId)
-}
-
-// fire-and-forget 版：起会话通道缺席（无壳/冒烟台）不产生 unhandled rejection
-const startChairmanQuiet = (workspaceId?: string) => { startChairmanSession(workspaceId).catch(() => {}) }
 
 // ── 开议题表单 ──
 
-function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string, workspaceId?: string) => void; onCancel: () => void; seatRows: SeatRow[] }) {
+function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void; onCancel: () => void; seatRows: SeatRow[] }) {
   const [title, setTitle] = useState('')
   const [context, setContext] = useState('')
   const [successCriteria, setSuccessCriteria] = useState('')
@@ -1162,7 +1154,7 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string, workspa
         workspaceTitle: pickedWorkspace?.title || '',
         mode, path, budgetMinutes, pauseEachRound, untilConsensus,
       })
-      onDone(out.session.id, pickedWorkspace?.workspaceId || '')
+      onDone(out.session.id)
     } catch (e) {
       setError(String((e as Error).message || e))
     } finally {
@@ -1193,7 +1185,7 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string, workspa
         <div className="gp-workspace-copy">
           <span className="gp-eyebrow">Workspace</span>
           <strong>工作空间</strong>
-          <small title={pickedWorkspace?.path || ''}>{pickedWorkspace?.path || '选择新建主席会话所属的工作空间'}</small>
+          <small title={pickedWorkspace?.path || ''}>{pickedWorkspace?.path || '选择本场议事归档所属的工作空间'}</small>
         </div>
         <label className="gp-workspace-field">
           <span className="gp-sr-only">工作空间</span>
@@ -1440,7 +1432,7 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string, workspa
         <div className="gp-compose-actions">
           <button type="button" className="gp-btn gp-compose-cancel" onClick={onCancel} disabled={busy}>取消</button>
           <button type="button" className="gp-btn is-primary gp-compose-go" onClick={() => void submit()} disabled={!title.trim() || seats.length === 0 || busy}>
-            {busy ? '建档中…' : '建档并唤主席'}
+            {busy ? '建档中…' : '建档并开场'}
           </button>
         </div>
       </footer>
@@ -2271,17 +2263,16 @@ function SessionView({
   }
 
   const releaseGate = async () => {
+    // 2026-12-18 后端自驱编排：放行登记后宿主 run 循环服务端续跑
     await act(async () => {
       await api('note', { id: session.id, kind: 'gate', text: '放行，继续下一轮' })
-      startChairmanQuiet(chairWorkspaceId)
     })
   }
 
   const resume = async () => {
+    // 2026-12-18 后端自驱编排：resume 后宿主 run 循环服务端续跑（无需起任何会话）
     await act(async () => {
       await api('resume', { id: session.id })
-      // 唤主席 fire-and-forget：起会话通道缺席时不吞掉已成功的 resume
-      startChairmanQuiet(chairWorkspaceId)
     })
   }
 
@@ -2305,7 +2296,6 @@ function SessionView({
         parentId: session.id,
       })
       onOpen(out.session.id)
-      startChairmanQuiet(out.session.config?.workspaceId || chairWorkspaceId)
     })
   }
 
@@ -2467,7 +2457,7 @@ function SessionView({
           <div className="gp-notice-actions">
             <Button onClick={() => void releaseGate()} disabled={busy}>放行下一轮</Button>
             <span className="gp-muted" style={{ fontSize: 11 }}>
-              放行后自动唤起主席会话——在其输入框发任意消息（如「继续」）即开{suggested ? `第 ${suggested} 轮` : '下一轮'}。
+              放行后宿主自驱编排自动开{suggested ? `第 ${suggested} 轮` : '下一轮'}——无需再做任何操作。
             </span>
           </div>
         </section>
@@ -2550,9 +2540,9 @@ function SessionView({
             <div className="gp-start-call">
               <div>
                 <h3>本场还在等候开场</h3>
-                <p>点击右侧按钮唤主席开场：起一条「众神殿」预设会话，主席自动取件本议题并开始第 1 轮。</p>
+                <p>点击右侧按钮开场：宿主自驱编排直接开跑——各席按名册顺序自动点名，进度在下方时间线与圆桌图实时可见。</p>
               </div>
-              <Button onClick={() => startChairmanQuiet(chairWorkspaceId)}>唤主席开场</Button>
+              <Button onClick={() => { void act(async () => { await api('resume', { id: session.id }) }) }}>唤主席开场</Button>
             </div>
           ) : null}
 
@@ -2847,14 +2837,8 @@ function PantheonPanel() {
     setRefreshKey((k) => k + 1)
   }, [])
 
-  const startChairman = useCallback(async (workspaceId?: string) => {
-    try {
-      await startChairmanSession(workspaceId)
-    } catch { /* 无壳通道就只建档，用户手动起会话 */ }
-  }, [])
-
-  const onStart = async (id: string, workspaceId?: string) => {
-    await startChairman(workspaceId)
+  // 2026-12-18 后端自驱编排：建档即开场（宿主 run 循环服务端开跑）——面板只管刷新与进详情。
+  const onStart = async (id: string) => {
     refresh()
     void open(id)
   }
@@ -3036,7 +3020,7 @@ function PantheonPanel() {
           </div>
         ) : composing ? (
           <Composer
-            onDone={(id, workspaceId) => { setComposing(false); void onStart(id, workspaceId) }}
+            onDone={(id) => { setComposing(false); void onStart(id) }}
             onCancel={() => setComposing(false)}
             seatRows={seats}
           />
@@ -3149,25 +3133,9 @@ function apply(ctx: unknown) {
     })).sort((a, b) => Number(b.assigned) - Number(a.assigned) || a.title.localeCompare(b.title, 'zh-CN'))
   }
   ;(window as unknown as Record<string, unknown>).__gaeaPantheonWorkspaces = listWorkspaceRows
-  // 起会话链（横幅「唤主席开场」/开议题自动起会话）：照 wenxue startEditing——
-  // 显式选择的工作区优先；否则找赋牌「众神殿」的工作区，再回退默认；agentPreset=pantheon。
-  ;(window as unknown as Record<string, unknown>).__gaeaPantheonStart = async (label: string, workspaceId?: string) => {
-    const uw = uiWorkspaceOf()
-    if (!uw || typeof uw.createNamed !== 'function' || typeof uw.openSession !== 'function') throw new Error('uiWorkspace 不可用（createNamed/openSession 缺席）')
-    const items = uw.workspaces?.list?.getSnapshot?.()?.items || []
-    const assigned = assignedFor(label)
-    const target = (workspaceId ? items.find((w) => w.workspaceId === workspaceId) : undefined)
-      || items.find((w) => assigned.has(w.workspaceId))
-      || items.find((w) => w.title === label)
-      || items.find((w) => w.title === 'default-workspace' || /default-workspace/i.test(w.path || ''))
-      || items[0]
-    if (!target?.workspaceId) throw new Error('没有可用工作空间：请先在 Gaea 中创建工作区，再开议题')
-    // createNamed 建会话拿 id，再走壳层自己的开会话通道（fork-sidebar 监听
-    // gaea-open-session → openSessionById；uw.openSession 真机实测会被当前视图覆盖）。
-    const sid = await uw.createNamed({ workspaceId: target.workspaceId, agentPreset: 'pantheon' })
-    ;(window as unknown as Record<string, unknown>).__gaeaPantheonLastSid = sid
-    window.dispatchEvent(new CustomEvent('gaea-open-session', { detail: { sessionId: sid } }))
-  }
+  // 2026-12-18 后端自驱编排拍板：不再有「主席会话」——建档即开场、续跑/放行/答题
+  // 全部走面板 RPC（宿主半边 run 循环自驱），起会话链（createNamed + 派首发指令）
+  // 整体撤除。工作区选择只落档案 config.workspaceId（主席席位工作目录不再需要）。
   c.slots.inject('conversation.session.header.actions', () =>
     c.slots!.register({ name: 'conversation.session.header.actions', id: 'pantheon-db-gate', order: 904 }, PantheonTabGate),
   )

@@ -8,9 +8,15 @@
 //                          编排用）。tools 是 agent 作用域服务，根级拿不到，反向亦然。
 // 两面共用进程级单例（模块级 service）：进行中席位直播流、档案缓存两边同源。
 //
-// 编排口径（2026-12-16 拍板）：主席 = preset-pantheon 模型驱动会话，按议事协议
-// 用工具推进轮次；本插件只做确定性的事——协议行解析、档案落盘、CLI 席 spawn
-// 与提示词组装（契约不靠模型复述）。语义层蒸馏自 V4 internal/pantheon（2026-12-16）。
+// 编排口径（2026-12-18 拍板改版）：**宿主自驱编排**（V4 manager.go run() 对应物）——
+// 循环活在代码里：建档即开跑，宿主按名册轮换逐席程序化点名（runSeat→runner spawn），
+// 收陈词、解析协议行、开台账，主席小结=带 moderation 提示词的一次席位调用，停机
+// 判据族（轮次上限/共识/墙钟预算/主席终局信号）由宿主裁决，收口跑终局汇总（verdict
+// 提示词 + JSON 解析，失败回落人工整理草稿）。没有「主席会话」这个东西——模型驱动
+// 主席（2026-12-16 首版）需要建会话+派首发消息才能动，开场链三道接缝断一处即死
+// （2026-12-18 真机实证），弃用。gaea 席与 codex/grok/zcode 同形走 `dsh headless`
+// CLI 通道。语义层蒸馏自 V4 internal/pantheon；pantheon_* 工具面保留为旧场兼容
+// （主 V5 不再挂 preset-pantheon 预设行，工具面不激活）。
 //
 // 停机与审批：席位 NEEDS INPUT 由协议解析捕获（会话转 waiting_input，主席转呈
 // 用户）；审批走 DSH 原生机制。V4 的宿主级决策门/互盲强制不做（模型驱动近似）。
@@ -21,7 +27,7 @@ import { openStore } from './pantheon/store.js'
 import { extractProtocol, residualBlocks, normalizeResponseVerdict, parseChairEnvelope, parseChairDecision, parseChairAlignment, consecutiveDriftRounds, chairPullBackNotice, filterChairAssignments, duplicatedAssignmentWarning, CHAIR_DRIFT_PULLBACK_THRESHOLD, chairAssignmentReceipts, receiptStatusLabel, roundReachedConsensus, consensusShortfallWarning, didCheck, chairInstructionFor } from './pantheon/protocol.js'
 import { runSeatRound } from './pantheon/runner.js'
 import { probeAllSeats, probeSeat, seatDef } from './pantheon/seats.js'
-import { assembleSeatPrompt, assembleChairPrompt, MODERATION_FORMAT, VERDICT_SCHEMA_HINT } from './pantheon/brief.js'
+import { assembleSeatPrompt, assembleChairPrompt, assembleVerdictPrompt, MODERATION_FORMAT, VERDICT_SCHEMA_HINT } from './pantheon/brief.js'
 
 export const name = 'gaea-pantheon'
 
@@ -41,9 +47,13 @@ function serviceFor(ctx) {
 }
 
 /**
- * 众神殿服务：档案 + 席位执行 + 台账/停机语义。测试可直连 createService。
+ * 众神殿服务：档案 + 席位执行 + 自驱编排循环 + 台账/停机语义。测试可直连
+ * createService 并经 inject 注入假 runner/探针（V4 NewManager(root, runner, emit)
+ * 同款缝——循环测试不 spawn 真 CLI）。
  */
-export function createService({ home }) {
+export function createService({ home, inject = {} }) {
+  const runSeatRoundImpl = inject.runSeatRound || runSeatRound
+  const probeAllSeatsImpl = inject.probeAllSeats || probeAllSeats
   const dataRoot = path.join(home, 'storages', 'gaea-pantheon')
   const store = openStore(dataRoot)
   const running = new Map() // sessionId → AbortController（面板终止用）
@@ -73,7 +83,7 @@ export function createService({ home }) {
   let probeCache = null // { at, rows }
   const probeSeatsCached = async () => {
     if (probeCache && Date.now() - probeCache.at < PROBE_TTL_MS) return probeCache.rows
-    const rows = await probeAllSeats()
+    const rows = await probeAllSeatsImpl()
     probeCache = { at: Date.now(), rows }
     return rows
   }
@@ -250,8 +260,9 @@ export function createService({ home }) {
       if (flip) warnings.push(flip)
     }
 
-    // 主席信封处理（V4 A1/E3/议题对齐刀；仅 moderation 相）
-    if (phase === 'moderation') {
+    // 主席信封处理（V4 A1/E3/议题对齐刀；仅 moderation 相；终局汇总相 o.envelope=false 关掉——
+    // 汇总输出是导语+JSON，没有信封，硬解析只会添「无法识别」的噪声警告）
+    if (phase === 'moderation' && o.envelope !== false) {
       const env = parseChairEnvelope(contribution.content)
       const dec = parseChairDecision(contribution.content)
       const align = parseChairAlignment(contribution.content)
@@ -351,16 +362,11 @@ export function createService({ home }) {
     const phase = ['opening', 'discussion', 'moderation'].includes(o.phase) ? o.phase : 'discussion'
     const asChair = phase === 'moderation'
     const configuredChair = String(session.config.chairman || '').trim()
-    if (asChair) {
-      if (!configuredChair || seatId !== configuredChair) {
-        throw new Error('本场主席是 ' + (configuredChair || '未配置') + '，不能由 ' + seatId + ' 代写轮间小结')
-      }
-      if (def.channel === 'subagent') {
-        throw new Error('Gaea 席担任主席：请用 subagent（agent_preset=pantheon-gaea）+ pantheon_brief(role=chair, phase=moderation) 派活，产出再用 pantheon_record(seat=chairman, phase=moderation) 落档。')
-      }
-    } else if (def.channel === 'subagent') {
-      throw new Error('Gaea 席走本会话子代理：请用 subagent 工具（agent_preset=pantheon-gaea）派活——提示词用 pantheon_brief 组装，产出再用 pantheon_record 落档。')
+    if (asChair && (!configuredChair || seatId !== configuredChair)) {
+      throw new Error('本场主席是 ' + (configuredChair || '未配置') + '，不能由 ' + seatId + ' 代写轮间小结')
     }
+    // gaea 席（channel=dsh）2026-12-18 起与 CLI 席同形可执行——宿主自驱编排直接点名；
+    // 不再有「gaea 只能由主席模型 subagent 派活」的限制。
     const seats = session.config.seats
     const position = asChair ? 1 : Math.max(seats.indexOf(seatId), 0) + 1
     const fresh = Boolean(o.fresh)
@@ -381,20 +387,23 @@ export function createService({ home }) {
     delete session.pendingQuestion
     session.live[seatId] = { startedAt: Date.now(), buffer: '' }
     store.save(session)
-    const abort = new AbortController()
-    running.set(session.id, abort)
+    const externalSignal = o.signal && typeof o.signal.aborted === 'boolean' ? o.signal : null
+    const abort = externalSignal ? { signal: externalSignal } : new AbortController()
+    if (!externalSignal) running.set(session.id, abort)
     try {
       const taskPrompt = asChair
-        ? assembleChairPrompt({
-          seat: def, session, round, guidance: o.guidance,
-          archiveDir: store.archiveDirOf(session.id), historyMode: 'full',
-        })
+        ? (o.verdict
+          ? assembleVerdictPrompt({ seat: def, session, archiveDir: store.archiveDirOf(session.id), stopHint: o.stopHint })
+          : assembleChairPrompt({
+            seat: def, session, round, guidance: o.guidance,
+            archiveDir: store.archiveDirOf(session.id), historyMode: 'full',
+          }))
         : assembleSeatPrompt({
           seat: def, session, round, phase, position, total: seats.length,
           guidance: [chairInstructionFor(session, seatId, round), o.guidance].filter(Boolean).join('\n') || undefined,
           archiveDir: store.archiveDirOf(session.id), historyMode,
         })
-      const runOnce = () => runSeatRound({
+      const runOnce = () => runSeatRoundImpl({
         seat: def,
         prompt: taskPrompt,
         resumeId,
@@ -446,6 +455,8 @@ export function createService({ home }) {
         usage: result.usage,
         engineSessionId: result.engineSessionId || resumeId,
         durationMs: result.durationMs,
+        envelope: o.verdict ? false : undefined,
+        gate: o.verdict ? false : o.gate,
       })
       if (asChair && (result.engineSessionId || resumeId)) current.seatSessions[seatId] = result.engineSessionId || resumeId
       if (asChair) delete current.live[seatId]
@@ -455,7 +466,7 @@ export function createService({ home }) {
       store.save(current)
       return { contribution, stop: stopSignalOf(current, seats) }
     } finally {
-      running.delete(session.id)
+      if (!externalSignal) running.delete(session.id)
     }
   }
 
@@ -515,6 +526,263 @@ export function createService({ home }) {
             ? '未达全员一致；存在 ' + did.keys.length + ' 个未消费的可执行核验动作（' + did.labels.join('、') + '）——继续讨论有依据'
             : '未达全员一致；且没有新的可执行核验动作（重复核验不算继续讨论的理由）——建议给收口动议或落终局小结（未到轮次上限时 verdict 会被拒，见 shortfall）'))
         : '本场未开启 untilConsensus：按轮次预算推进，主席按分歧台账与收口判据自主裁量',
+    }
+  }
+
+  // ── 宿主自驱编排循环（2026-12-18 拍板；V4 manager.go run 对应物）──
+  //
+  // 循环活在代码里：建档即开跑。每轮＝按名册轮换点名待发言席 → 全收声后主席小结
+  // （moderation 相，走 moderation 提示词）→ 停机判据族（轮次上限/共识/墙钟预算/
+  // 主席终局信号）→ 收口（终局汇总 + verdict 共识门终裁）。停车点：决策门（paused）、
+  // 席位 NEEDS INPUT（waiting_input）、用户终止（cancelled）、全席失败（failed）——
+  // 宁可停着，也不伪造活性。门放行/答题后由 dispatch 重新点火，按 pending 席续跑。
+
+  const PARKED_STATUSES = ['paused', 'waiting_input', 'cancelled', 'completed', 'failed']
+  const loopLocks = new Set() // 防重入：同一场循环已在跑就不重复点火
+
+  const rotateOrder = (ids, n) => {
+    const a = [...ids]
+    if (!a.length) return a
+    const k = ((n % a.length) + a.length) % a.length
+    return [...a.slice(k), ...a.slice(0, k)]
+  }
+
+  const pendingSeatsOf = (s, round) => {
+    const done = new Set((s.contributions || []).filter((c) => c.round === round && c.phase !== 'moderation').map((c) => c.seatId))
+    return (s.config.seats || []).filter((id) => !done.has(id))
+  }
+
+  const roundDoneOf = (s, round) => {
+    const cs = (s.contributions || []).filter((c) => c.round === round)
+    if (!cs.some((c) => c.phase !== 'moderation')) return false
+    const chair = String(s.config.chairman || '').trim()
+    return !chair || cs.some((c) => c.phase === 'moderation')
+  }
+
+  /** 待续轮次：本轮没走完（缺主席小结）→ 续本轮；走完 → 下一轮。 */
+  const nextWorkRoundOf = (s) => {
+    const round = roundOf(s)
+    if (round === 0) return 1
+    return roundDoneOf(s, round) ? round + 1 : round
+  }
+
+  const budgetExhaustedOf = (s) => {
+    const minutes = Number(s.config.budgetMinutes) || 0
+    if (minutes <= 0) return false
+    return Date.now() - s.createdAt >= minutes * 60 * 1000 * 0.9
+  }
+
+  /** 席位点名兜错：失败→缺席警示入档（不静默、不伪造），被终止→静默返回。 */
+  async function seatOnceQuietly(sessionId, o, signal) {
+    try {
+      await runSeat(store.get(sessionId), { ...o, signal })
+      return true
+    } catch (e) {
+      if (signal && signal.aborted) return false
+      const cur = store.get(sessionId)
+      if (cur && !['cancelled', 'completed', 'failed'].includes(cur.status)) {
+        cur.warnings = [...(cur.warnings || []), seatNameOf(seatDef(String(o.seat))) + ' 第 ' + o.round + ' 轮执行失败缺席：' + String((e && e.message) || e)].slice(-40)
+        store.save(cur)
+      }
+      return false
+    }
+  }
+
+  /** 点火（fire-and-forget）：start 建档 / resume 续跑 / 门放行 / 答题四个入口共用。 */
+  function triggerLoop(sessionId) {
+    if (loopLocks.has(sessionId)) return
+    loopLocks.add(sessionId)
+    const abort = new AbortController()
+    running.set(sessionId, abort)
+    void (async () => {
+      try {
+        await driveLoop(sessionId, abort.signal)
+      } catch (e) {
+        // 循环骨架自身异常：如实落 failed（席位级失败已在 seatOnceQuietly 兜掉）
+        const cur = store.get(sessionId)
+        if (cur && !['cancelled', 'completed', 'failed', 'paused', 'waiting_input'].includes(cur.status)) {
+          cur.status = 'failed'
+          cur.error = '编排循环异常：' + String((e && e.stack) || e)
+          cur.warnings = [...(cur.warnings || []), cur.error].slice(-40)
+          store.save(cur)
+        }
+      } finally {
+        loopLocks.delete(sessionId)
+        if (running.get(sessionId) === abort) running.delete(sessionId)
+      }
+    })()
+  }
+
+  async function driveLoop(sessionId, signal) {
+    for (;;) {
+      const s = store.get(sessionId)
+      if (!s) return
+      if (PARKED_STATUSES.includes(s.status)) return
+      const round = nextWorkRoundOf(s)
+      if (round > (Number(s.config.rounds) || 0)) return void (await closeOut(s, signal, { reason: 'rounds' }))
+      if (budgetExhaustedOf(s)) return void (await closeOut(s, signal, { reason: 'budget' }))
+      const phase = round === 1 ? 'opening' : 'discussion'
+      const pending = pendingSeatsOf(s, round)
+      const order = rotateOrder(s.config.seats, round - 1).filter((id) => pending.includes(id))
+      if (!order.length) {
+        // 本轮席位全有贡献但主席小结缺位（主席配置损坏等）——兜底收口防死循环
+        return void (await closeOut(s, signal, { reason: 'stalled' }))
+      }
+      const cur0 = store.get(sessionId)
+      cur0.currentRound = round
+      store.save(cur0)
+      // 独立开场第 1 轮并行、互盲全轮并行（V4 parallelRound 同款判据）；其余串行。
+      const parallel = order.length > 1 && (s.config.path === 'blind' || (round === 1 && s.config.path === 'independent'))
+      if (parallel) {
+        await Promise.all(order.map((id) => seatOnceQuietly(sessionId, { seat: id, round, phase }, signal)))
+      } else {
+        for (const id of order) {
+          await seatOnceQuietly(sessionId, { seat: id, round, phase }, signal)
+          const mid = store.get(sessionId)
+          if (!mid || PARKED_STATUSES.includes(mid.status)) return
+        }
+      }
+      const after = store.get(sessionId)
+      if (!after || PARKED_STATUSES.includes(after.status)) return
+      if (!(after.contributions || []).some((c) => c.round === round && c.phase !== 'moderation')) {
+        after.status = 'failed'
+        after.error = '第 ' + round + ' 轮全部席位执行失败（详见警告）'
+        store.save(after)
+        return
+      }
+      // 主席小结（配置了主席才跑；决策门/信封/停机信号都在小结相触发）
+      const chair = String(after.config.chairman || '').trim()
+      if (chair && seatDef(chair) && (after.config.seats || []).includes(chair)) {
+        // 末轮小结不停车（门只停轮之间——末轮放行进收口是多余一道门，V4 同款语义）
+        const lastRound = round >= (Number(after.config.rounds) || 0)
+        await seatOnceQuietly(sessionId, { seat: chair, round, phase: 'moderation', gate: lastRound ? false : undefined }, signal)
+        const mid2 = store.get(sessionId)
+        if (!mid2 || (PARKED_STATUSES.includes(mid2.status) && !lastRound)) return
+      }
+      // 停机判据族：共识达成 / 主席终局信号 completed → 收口（verdict 共识门终裁）
+      const cur = store.get(sessionId)
+      if (!cur || PARKED_STATUSES.includes(cur.status)) return
+      const stop = stopSignalOf(cur)
+      const mods = (cur.contributions || []).filter((c) => c.phase === 'moderation' && c.round === round)
+      const chairCompleted = mods.length > 0 && mods[mods.length - 1].chairDecision?.status === 'completed'
+      if (stop.consensusReached) return void (await closeOut(cur, signal, { reason: 'consensus' }))
+      if (chairCompleted) return void (await closeOut(cur, signal, { reason: 'chair' }))
+    }
+  }
+
+  // ── 收口：终局汇总（V4 PhaseSynthesis 对应物）──
+
+  /** 从汇总输出里抠终局 JSON（导语在前；从首个 { 起逐个 } 延展试解析）。 */
+  function parseVerdictObject(raw) {
+    const text = String(raw || '')
+    const start = text.indexOf('{')
+    if (start < 0) return null
+    for (let end = text.indexOf('}', start); end !== -1; end = text.indexOf('}', end + 1)) {
+      try {
+        const v = JSON.parse(text.slice(start, end + 1))
+        if (v && typeof v === 'object' && String(v.summary || '').trim()) return v
+      } catch { /* 继续延展 */ }
+    }
+    return null
+  }
+
+  /** 自动汇总失败的兜底草稿（V4 fallbackVerdict 对应物）：如实标注人工整理，
+   * 不虚构结论；open 台账原样进 disagreements。 */
+  function fallbackVerdictDraft(s) {
+    const mods = (s.contributions || []).filter((c) => c.phase === 'moderation')
+    const lastMod = mods.length ? mods[mods.length - 1] : null
+    const openIssues = (s.issues || []).filter((i) => i.status === 'open')
+    const criteria = String((s.brief && s.brief.successCriteria) || '').split(/\n+/).map((x) => x.trim()).filter(Boolean)
+    return {
+      summary: '自动终局汇总未能生成（汇总席失败或输出无法解析），已保留全部原始发言与台账供人工整理。' + (lastMod ? '末轮主席小结首行：' + String(lastMod.content || '').split('\n')[0].slice(0, 200) : ''),
+      recommendation: '',
+      conditions: [],
+      disagreements: openIssues.map((i) => String(i.summary || '').slice(0, 200)),
+      risks: ['自动终局汇总失败——收口由宿主判据触发，结论需人工整理后签注'],
+      evidenceNotes: [],
+      coverage: criteria.map((c) => ({ criterion: c.slice(0, 200), status: 'unaddressed', note: '自动汇总失败，人工整理时补记' })),
+      issueReviews: [],
+      proposedActions: [],
+    }
+  }
+
+  const CLOSE_REASON_LABEL = {
+    rounds: '轮次上限已到',
+    budget: '墙钟预算耗尽（已用 ≥90%）',
+    consensus: '全员共识达成且无阻塞剩余分歧',
+    chair: '主席判定可收口',
+    stalled: '本轮无可点名席位（主席小结缺位兜底）',
+  }
+
+  async function closeOut(s, signal, { reason = '' } = {}) {
+    const label = CLOSE_REASON_LABEL[reason] || String(reason || '收口')
+    // 预算强收的 untilConsensus 场：豁免共识门强制收口（如实警示；completeVerdict 会标 Partial）
+    if (reason === 'budget' && s.config.untilConsensus && !s.config.untilConsensusWaived) {
+      const w = store.get(s.id)
+      if (w && !['cancelled', 'completed'].includes(w.status)) {
+        w.config.untilConsensusWaived = true
+        w.warnings = [...(w.warnings || []), label + '——untilConsensus 未达全员一致，宿主豁免共识门强制收口（本场标记 Partial）'].slice(-40)
+        store.save(w)
+      }
+    }
+    const cur = store.get(s.id)
+    if (!cur || ['cancelled', 'completed'].includes(cur.status)) return
+    // 收口原因必须入档（不静默）：用户在档案里能看到这场为什么停
+    cur.warnings = [...(cur.warnings || []), '收口（' + label + '）：进入终局汇总'].slice(-40)
+    store.save(cur)
+    const roster = cur.config.seats || []
+    const chairId = String(cur.config.chairman || '').trim() || roster[0] || ''
+    const chairDef = seatDef(chairId)
+    let verdict = null
+    let parsed = null
+    if (chairDef) {
+      try {
+        const stop = stopSignalOf(cur)
+        const r = await runSeat(store.get(cur.id), {
+          seat: chairId, round: Math.max(1, roundOf(cur)), phase: 'moderation', verdict: true, signal,
+          stopHint: '收口原因：' + label + '。' + (stop.hint || ''),
+        })
+        parsed = parseVerdictObject((r.contribution && r.contribution.content) || '')
+        if (parsed) {
+          // issueReviews 只留真实台账 ID（V4 validateIssueReviews 对应物——虚构 ID 丢弃留痕）
+          const ids = new Set((cur.issues || []).map((i) => i.id))
+          const allReviews = Array.isArray(parsed.issueReviews) ? parsed.issueReviews : []
+          const reviews = allReviews.filter((rv) => rv && ids.has(String(rv.issueId || '')))
+          const dropped = allReviews.length - reviews.length
+          if (dropped > 0) {
+            const w = store.get(s.id)
+            if (w) {
+              w.warnings = [...(w.warnings || []), '终局汇总的 issueReviews 有 ' + dropped + ' 条指向不存在的台账 ID，已丢弃'].slice(-40)
+              store.save(w)
+            }
+          }
+          verdict = { ...parsed, issueReviews: reviews }
+        }
+      } catch (e) {
+        if (signal && signal.aborted) return
+        const w = store.get(s.id)
+        if (w && !['cancelled', 'completed'].includes(w.status)) {
+          w.warnings = [...(w.warnings || []), '终局汇总席执行失败：' + String((e && e.message) || e)].slice(-40)
+          store.save(w)
+        }
+      }
+    }
+    const finalSession = store.get(s.id)
+    if (!finalSession || ['cancelled', 'completed', 'failed'].includes(finalSession.status)) return
+    if (!verdict) {
+      verdict = fallbackVerdictDraft(finalSession)
+      finalSession.warnings = [...(finalSession.warnings || []), '未能形成自动终局汇总，已按人工整理草稿收口（保留原始发言与台账）'].slice(-40)
+      store.save(finalSession)
+    }
+    try {
+      completeVerdict(store.get(s.id), verdict)
+    } catch (e) {
+      // untilConsensus 共识门拒（主席信号早于共识且未到上限）：如实记警告，回循环继续
+      const w = store.get(s.id)
+      if (w && !['cancelled', 'completed', 'failed'].includes(w.status)) {
+        w.warnings = [...(w.warnings || []), '收口被共识门拒绝（' + label + '）：' + String((e && e.message) || e)].slice(-40)
+        store.save(w)
+      }
     }
   }
 
@@ -583,11 +851,15 @@ export function createService({ home }) {
         if (s.status === 'completed') throw new Error('讨论已完成；续议请开新场并带 parentId')
         if ((s.pendingQuestion)) throw new Error('还有未回答的问题，请先回答再续跑')
         if (s.gatePending) throw new Error('有一道决策门没被处理，请先放行')
+        const resumeFrom = s.status
         s.status = 'running'
         s.error = ''
-        s.warnings = [...(s.warnings || []), '从中断处恢复：保留 ' + (s.contributions || []).length + ' 条发言，从第 ' + (roundOf(s) + 1) + ' 轮继续'].slice(-40)
+        s.warnings = [...(s.warnings || []), resumeFrom === 'briefing'
+          ? '开场：宿主自驱编排开跑，各席按名册顺序开始（待发言席续点名）'
+          : '从中断处恢复：保留 ' + (s.contributions || []).length + ' 条发言，从待续点继续'].slice(-40)
         store.save(s)
-        return { ok: true, session: s, suggestedNextRound: roundOf(s) + 1 }
+        triggerLoop(s.id)
+        return { ok: true, session: s, suggestedNextRound: nextWorkRoundOf(s) }
       }
       case 'complete': {
         // 用户手动收口（面板/对话「收口」）：与 pantheon_verdict 同一道共识门。
@@ -644,6 +916,23 @@ export function createService({ home }) {
             store.save(session)
           }
         }
+        // 后端自驱编排（2026-12-18 拍板）：建档即开场（V4 Start 对应物）。名册有
+        // 可用席位 → 宿主循环开跑；全部不可用 → 停 briefing 如实警示（不伪造开跑）。
+        const probeRows = await probeAllSeatsImpl()
+        const availById = new Map(probeRows.map((r) => [r.id, Boolean(r.available)]))
+        const missing = seats.filter((id) => !availById.get(id))
+        if (missing.length) {
+          session.warnings = [...(session.warnings || []), '开场名册缺度：' + missing.map((id) => (seatDef(id) ? seatDef(id).name : id) + ' 不可用').join('、') + '——开跑后按缺席处理'].slice(-40)
+        }
+        if (!seats.some((id) => availById.get(id))) {
+          session.status = 'briefing'
+          session.warnings = [...(session.warnings || []), '名册席位全部不可用，未开跑——请核对席位探针后在详情页点「唤主席开场」重试'].slice(-40)
+          store.save(session)
+          return { session }
+        }
+        session.status = 'running'
+        store.save(session)
+        triggerLoop(session.id)
         return { session }
       }
       case 'cancel': {
@@ -672,7 +961,10 @@ export function createService({ home }) {
       }
       case 'note': {
         const s = need(store.get(String(payload.id || '')))
-        return noteAdd(s, payload)
+        const out = noteAdd(s, payload)
+        // 后端自驱：答题/放行把场转 running 后，宿主循环从这里续跑（本轮 pending 席或下一轮）
+        if (['answer', 'gate'].includes(String(payload.kind || '')) && s.status === 'running') triggerLoop(s.id)
+        return out
       }
       case 'probeSeat': {
         return { seat: await probeSeat(String(payload.id || '')) }
@@ -691,6 +983,9 @@ export function createService({ home }) {
     probeAllSeats,
     completeVerdict,
     stopSignalOf,
+    triggerLoop,
+    nextWorkRoundOf,
+    parseVerdictObject,
     briefOf: (session, o) => assembleSeatPrompt(o),
   }
 }
@@ -762,7 +1057,7 @@ function registerTools(ctx) {
 
   ctx.tools.register(defineTool({
     name: 'pantheon_seat_run',
-    description: '点一名 CLI 席执行一轮任务（codex/grok/zcode；gaea 席除外——见工具报错指引）。普通发言用 phase=opening/discussion，提示词由宿主按席位协议确定性组装；当 session.config.chairman 是 CLI 席时，轮间小结用 phase=moderation 点名该主席席，宿主改用主席汇总提示词执行并直接以 chairman 贡献落档。你只提供语义参数；同席默认续接同一引擎会话（前缀缓存友好）；fresh=true 强制全新会话。',
+    description: '点一席执行一轮任务（2026-12-18 起四席含 gaea 全部可点名——宿主自驱编排同形调用；本工具面保留为旧场兼容）。普通发言用 phase=opening/discussion，提示词由宿主按席位协议确定性组装；当 session.config.chairman 是 CLI 席时，轮间小结用 phase=moderation 点名该主席席，宿主改用主席汇总提示词执行并直接以 chairman 贡献落档。你只提供语义参数；同席默认续接同一引擎会话（前缀缓存友好）；fresh=true 强制全新会话。',
     parameters: {
       id: { type: 'string', description: '场次 ID（pan_…）' },
       seat: { type: 'string', enum: ['codex', 'grok', 'zcode'], description: '要点名的席位。' },
@@ -899,7 +1194,7 @@ function registerTools(ctx) {
       verdict: {
         type: 'object',
         additionalProperties: true,
-        description: '终局小结对象，字段与本工具描述尾部的 VERDICT schema 一致：summary/recommendation 必填字符串；conditions/disagreements/risks/evidenceNotes 为字符串数组；coverage=[{criterion,status(addressed|partial|unaddressed),note}]；issueReviews=[{issueId,outcome(resolved|retain|user_decision|needs_verification),reason,evidence}]；proposedActions=[{id,action,rationale,dependsOn,acceptanceEvidence,suggestedOwner,risk}]。',
+        description: '终局小结对象，字段与本工具描述尾部的 VERDICT schema 一致（2026-12-18 起收口由宿主自驱循环自动跑终局汇总，本工具保留为手动兜底）：summary/recommendation 必填字符串；conditions/disagreements/risks/evidenceNotes 为字符串数组；coverage=[{criterion,status(addressed|partial|unaddressed),note}]；issueReviews=[{issueId,outcome(resolved|retain|user_decision|needs_verification),reason,evidence}]；proposedActions=[{id,action,rationale,dependsOn,acceptanceEvidence,suggestedOwner,risk}]。',
       },
     },
     output: TEXT_OUTPUT,

@@ -1,10 +1,11 @@
 // 四席定义与探针（2026-12-16 用户拍板：codex（DeepSeek）/ gaea（DeepSeek）/
 // grok（Grok Build）/ zcode（GLM）——异构模型家族圆桌）。
 //
-// 通道（调研实测，本机全部落位）：
+// 通道（调研实测，本机全部落位；2026-12-18 后端自驱编排拍板后 gaea 席改 CLI 形态）：
 //   codex → codex-cli（npm 全局；~/.codex/config.toml 顶层 model_provider=deepseek）
-//   gaea  → DSH 本尊：preset-pantheon-gaea 叶子预设子代理（主席 spawn，产出经
-//           pantheon_record 落档；本文件只给定义与探针，不负责执行）
+//   gaea  → DSH 官方无头模式 `dsh headless`（--profile headless：dsh-base 全套工作工具
+//           + --session-id 跨轮续接 + --approval-policy never）：与 codex/grok/zcode
+//           同形 CLI 席，宿主自驱循环程序化调用（V4 runAgentWithRetry 对应物）。
 //   grok  → 官方 Grok Build CLI（xai-org/grok-build，与桌面应用同款 agent harness，
 //           装在 ~/.grok/bin）：headless --prompt-file + --output-format json + --resume；
 //           鉴权 CLI 登录 / 订阅 OAuth 令牌复用 / XAI_API_KEY，回落通道见 runner.js
@@ -14,8 +15,9 @@
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 
 export const SEAT_DEFS = [
   {
@@ -31,8 +33,8 @@ export const SEAT_DEFS = [
     name: 'Gaea',
     title: 'Gaea 席',
     model: 'DeepSeek（DSH 本尊）',
-    channel: 'subagent',
-    blurb: '本会话的子代理（pantheon-gaea 席位模式）：与主席同一引擎，议事人设 + 全套工作工具（核验取证用），一席一实体、禁二次委派。',
+    channel: 'dsh',
+    blurb: 'DSH 本尊（官方无头模式 dsh headless）：headless profile 全套工作工具（核验取证用），--session-id 跨轮续接，--approval-policy never 免审批；由宿主自驱编排程序化调用。',
   },
   {
     id: 'grok',
@@ -53,6 +55,38 @@ export const SEAT_DEFS = [
 ]
 
 export const seatDef = (id) => SEAT_DEFS.find((s) => s.id === String(id || '').trim())
+
+/** DeepSeek API key（gaea 席引擎通道）：env GAEA_PANTHEON_GAEA_KEY 覆盖 →
+ * ~/.codex/config.toml [model_providers.deepseek] 的 experimental_bearer_token
+ * （codex 席引擎同款 key——zcode 席读桌面端 zai key 同构先例）。 */
+export const deepseekApiKey = () => {
+  const env = String(process.env.GAEA_PANTHEON_GAEA_KEY || '').trim()
+  if (env) return env
+  try {
+    const cfgPath = join(homedir(), '.codex', 'config.toml')
+    if (!existsSync(cfgPath)) return ''
+    const m = /experimental_bearer_token\s*=\s*"([^"]+)"/.exec(readFileSync(cfgPath, 'utf8'))
+    return m ? m[1].trim() : ''
+  } catch { return '' }
+}
+
+export const deepseekKeySource = () => (String(process.env.GAEA_PANTHEON_GAEA_KEY || '').trim() ? 'env GAEA_PANTHEON_GAEA_KEY' : '~/.codex/config.toml（codex 席引擎同款）')
+
+/** dsh CLI 入口定位（gaea 席通道）：DSH_BASE 环境变量（start-v5-web.ps1 钉）优先，
+ * 仓库相对路径兜底（插件装在 <仓库>/plugins/gaea-pantheon/lib/pantheon/ 本文件）。
+ * 放本文件避免与 runner.js 的 seats 反向依赖成环。 */
+export const dshBin = () => {
+  const out = []
+  const base = String(process.env.DSH_BASE || '').trim()
+  if (base) out.push(join(base, 'dsh', 'lib', 'bin.js'))
+  try {
+    const here = fileURLToPath(import.meta.url)
+    // seats.js 在 <仓库>/plugins/gaea-pantheon/lib/pantheon/ ——四层 dirname 到 plugins/
+    const pluginsDir = dirname(dirname(dirname(dirname(here))))
+    out.push(join(pluginsDir, '..', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js'))
+  } catch { /* 非 ESM 环境（打包形态） */ }
+  return out.find((p) => existsSync(p)) || ''
+}
 
 // ── Windows 命令解析（Go exec.LookPath 的 Node 版）──
 // 按 PATH × PATHEXT 找真实可执行文件；.cmd/.bat 不能被 Node 直接 spawn（EINVAL），
@@ -95,19 +129,26 @@ const xaiOAuthTokenFile = () => {
   return home ? join(home, 'xai-oauth.json') : ''
 }
 
-/** grok CLI 鉴权态（只读本地，不发请求）：CLI 自有登录 → 订阅 OAuth 文件（dsh-xai-oauth
- * 60s 巡检续期，JWT scope 带 grok-cli:access，与桌面同源）→ XAI_API_KEY。都没有返回 null。 */
+/** grok CLI 鉴权态（只读本地，不发请求）。优先级（2026-12-18 真机 401 后修正）：
+ * ① 订阅 OAuth 文件（dsh-xai-oauth 60s 巡检续期、未过期——与桌面同源，外接助手
+ *   GROK_AUTH_PROVIDER_COMMAND 喂令牌）；② CLI 自有登录（auth.json 里 auth_mode
+ *   非 external 的才算真登录态——external 是外接鉴权模式，裸跑必 401
+ *   「no auth context」）；③ XAI_API_KEY。都没有返回 null。 */
 export function grokAuthState() {
-  try {
-    if (existsSync(grokCliAuthFile())) return { via: 'cli-login' }
-  } catch { /* 忽略 */ }
   const tokenFile = xaiOAuthTokenFile()
   if (tokenFile) {
     try {
-      const token = JSON.parse(readFileSync(tokenFile, 'utf8'))?.credential?.access
-      if (typeof token === 'string' && token) return { via: 'subscription-oauth', tokenFile }
+      const cred = JSON.parse(readFileSync(tokenFile, 'utf8'))?.credential
+      const token = cred && cred.access
+      const expires = Number(cred && cred.expires) || 0
+      if (typeof token === 'string' && token && expires > Date.now() + 60 * 1000) return { via: 'subscription-oauth', tokenFile }
     } catch { /* 损坏文件按未配置处理 */ }
   }
+  try {
+    const auth = JSON.parse(readFileSync(grokCliAuthFile(), 'utf8'))
+    const entry = auth && typeof auth === 'object' ? Object.values(auth)[0] : null
+    if (entry && typeof entry === 'object' && entry.auth_mode !== 'external') return { via: 'cli-login' }
+  } catch { /* 忽略 */ }
   if (String(process.env.XAI_API_KEY || '').trim()) return { via: 'api-key' }
   return null
 }
@@ -170,7 +211,17 @@ function probeOnce(file, args, timeoutMs = 15000) {
 export async function probeSeat(id) {
   const def = seatDef(id)
   if (!def) return { available: false, reason: '未知席位：' + id }
-  if (def.channel === 'subagent') return { available: true, detail: def.model }
+  if (def.channel === 'dsh') {
+    // gaea 席探针：dsh CLI 入口 + DeepSeek API key（headless 进程默认路由
+    // deepseek-official 需要 env DEEPSEEK_API_KEY；key 与 codex 席引擎同源——
+    // ~/.codex/config.toml 的 experimental_bearer_token，env 可覆盖）。
+    // 不发模型请求——存在性探测。
+    const bin = dshBin()
+    if (!bin) return { available: false, reason: '未找到 dsh CLI（node_modules/@deepseek-ai/dsh/lib/bin.js；DSH_BASE 未设且仓库路径不可推）' }
+    const key = deepseekApiKey()
+    if (!key) return { available: false, reason: 'dsh CLI 在位但无 DeepSeek key：配 GAEA_PANTHEON_GAEA_KEY，或在 ~/.codex/config.toml 的 [model_providers.deepseek] 里给 experimental_bearer_token（codex 席引擎同款）' }
+    return { available: true, detail: bin + ' · headless profile · DeepSeek key（' + deepseekKeySource() + '）' }
+  }
   if (def.channel === 'cli') {
     if (def.id === 'codex') {
       const exe = resolveOnPath('codex')
