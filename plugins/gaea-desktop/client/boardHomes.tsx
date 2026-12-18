@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { GAEA_HOME_CSS } from './homeStyles.ts'
 import { MARK_DATA_URL } from './mark.ts'
 
 type BoardName = '聊天' | '编程' | '造价' | '方案' | '文学'
@@ -168,7 +169,15 @@ const LAUNCHER_BOARDS: LauncherBoard[] = [
     title: '把想象变成画面',
     copy: '提示词、画幅、模型与参数同屏，让每次生成都能回溯复用。',
     icon: 'M4.5 6h12a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 3 16.5v-9A1.5 1.5 0 0 1 4.5 6Z M3.5 15l3.3-3.2 3.2 3 2.2-2.1L18 16 M7.5 9.2h.01 M19 3v4 M17 5h4',
-    group: 'studio',
+    group: 'core',
+  },
+  {
+    id: 'pantheon',
+    label: '众神殿',
+    title: '把重要判断议透',
+    copy: '四席独立开场、互盲驳论，把分歧、证据与终局写进本机纪要。',
+    icon: 'M12 3.2 3.4 8.1h17.2L12 3.2Z M5.2 8.1v2.5h13.6V8.1 M7 10.6v6.3 M12 10.6v6.3 M17 10.6v6.3 M4.5 16.9h15 M3.3 19.5h17.4',
+    group: 'core',
   },
   {
     id: 'modelcenter',
@@ -243,6 +252,7 @@ const BOARD_ALIASES: Record<string, string> = {
   方案: '方案',
   文学: '文学',
   绘梦: '绘梦',
+  众神殿: '众神殿',
   模型中心: '模型中心',
   工具箱: '工具箱',
   记忆库: '记忆库',
@@ -449,18 +459,26 @@ export function GaeaHomePanel() {
   }, [])
 
   const activeBoard = useActiveBoard()
+  const [previewBoardId, setPreviewBoardId] = useState<string | null>(null)
   const openBoard = (label: string) => {
     window.dispatchEvent(new CustomEvent('gaea-open-board', { detail: { label } }))
   }
-  const featuredBoard = LAUNCHER_BOARDS.find((board) => board.label === activeBoard) ?? LAUNCHER_BOARDS[0]
-  const resumeCurrent = featuredBoard.label === activeBoard
-  const otherBoards = LAUNCHER_BOARDS
-    .filter((board) => board.id !== featuredBoard.id)
+  const workspaceBoards = LAUNCHER_BOARDS
+    .filter((board) => board.group === 'core')
     .sort((a, b) => LAUNCHER_GROUP_ORDER[a.group] - LAUNCHER_GROUP_ORDER[b.group])
+  const utilityBoards = LAUNCHER_BOARDS
+    .filter((board) => board.group !== 'core')
+    .sort((a, b) => LAUNCHER_GROUP_ORDER[a.group] - LAUNCHER_GROUP_ORDER[b.group])
+  const currentBoard = workspaceBoards.find((board) => board.label === activeBoard) ?? workspaceBoards[0]
+  const previewBoard = workspaceBoards.find((board) => board.id === previewBoardId) ?? currentBoard
+  const previewIndex = workspaceBoards.findIndex((board) => board.id === previewBoard.id)
+  const previewIsCurrent = previewBoard.label === activeBoard
+  const workspaceCount = String(workspaceBoards.length).padStart(2, '0')
+  const utilityCount = String(utilityBoards.length).padStart(2, '0')
 
   return (
     <div className="gah-root">
-      <style>{LAUNCHER_CSS}</style>
+      <style>{GAEA_HOME_CSS}</style>
       <div className="gah-shell">
         <header className="gah-head">
           <div className="gah-brand">
@@ -469,69 +487,121 @@ export function GaeaHomePanel() {
           </div>
           <div className="gah-head-status">
             <span className="gah-ready"><i aria-hidden="true" />本地就绪</span>
+            <span className="gah-head-rule" aria-hidden="true" />
+            <span>{workspaceCount} 个工作场</span>
           </div>
         </header>
 
-        <main className="gah-main">
-          <section className="gah-intro" aria-labelledby="gaea-command-title">
-            <p className="gah-intro-kicker"><span aria-hidden="true" />你的本地工作台</p>
-            <h1 id="gaea-command-title">今天，先做哪件事？</h1>
-            <p className="gah-intro-lead">从当前板块继续，或切换到另一张工作台。</p>
+        <main className="gah-stage">
+          <section className="gah-hero" data-board={previewBoard.id} aria-labelledby="gaea-command-title">
+            <svg key={previewBoard.id} className="gah-topography" viewBox="0 0 720 720" aria-hidden="true">
+              <g fill="none" stroke="currentColor" strokeWidth="1">
+                <path d="M515 52C656 52 698 150 672 268C646 386 705 470 588 598C471 726 338 671 226 650C114 629 35 517 69 382C103 247 69 171 190 88C311 5 374 52 515 52Z" />
+                <path d="M515 102C631 102 659 175 638 272C617 369 666 455 574 559C482 663 372 612 263 597C154 582 85 493 113 387C141 281 110 194 207 129C304 64 399 102 515 102Z" />
+                <path d="M508 158C599 158 622 213 605 291C588 369 628 441 555 520C482 599 382 564 295 549C208 534 150 468 172 385C194 302 166 226 244 169C322 112 417 158 508 158Z" />
+                <path d="M500 215C570 215 585 253 573 310C561 367 592 428 533 483C474 538 398 514 331 500C264 486 219 441 235 383C251 325 228 264 292 222C356 180 430 215 500 215Z" />
+                <path d="M490 276C538 276 551 304 541 337C531 370 552 415 508 443C464 471 413 453 366 443C319 433 292 408 302 370C312 332 294 294 341 278C388 262 442 276 490 276Z" />
+                <path d="M476 331C502 331 509 351 503 373C497 395 509 418 482 433C455 448 430 438 402 426C374 414 359 393 368 368C377 343 364 325 396 323C428 321 450 331 476 331Z" />
+              </g>
+              <circle cx="460" cy="374" r="3.5" fill="currentColor" />
+            </svg>
+
+            <div className="gah-hero-meta">
+              <p className="gah-kicker">
+                <span className="gah-kicker-state">{previewIsCurrent ? '上次停留' : '正在预览'}</span>
+                <span>{previewBoard.label}</span>
+              </p>
+              <span className="gah-hero-number" aria-hidden="true">{String(previewIndex + 1).padStart(2, '0')} / {workspaceCount}</span>
+            </div>
+
+            <div key={previewBoard.id} className="gah-preview">
+              <span className="gah-preview-glyph"><BoardGlyph path={previewBoard.icon} size={34} /></span>
+              <h1 id="gaea-command-title">{previewBoard.label}<span aria-hidden="true">.</span></h1>
+              <p className="gah-preview-title">{previewBoard.title}</p>
+              <p className="gah-preview-copy">{previewBoard.copy}</p>
+              <button type="button" className="gah-enter" onClick={() => openBoard(previewBoard.label)}>
+                <span>{previewIsCurrent ? `继续${previewBoard.label}` : `进入${previewBoard.label}`}</span>
+                <span className="gah-enter-arrow"><BoardGlyph path={ARROW_GLYPH} size={15} /></span>
+              </button>
+            </div>
+
+            <div className="gah-hero-foot" aria-hidden="true">
+              <span>GAEA · FIELD INDEX</span>
+              <span>从上次离开的地方继续，也可以重新开始。</span>
+            </div>
           </section>
 
-          <div className="gah-atlas" aria-label="全部功能入口">
-            <button
-              type="button"
-              className="gah-focus"
-              data-board={featuredBoard.id}
-              data-group={featuredBoard.group}
-              onClick={() => openBoard(featuredBoard.label)}
-            >
-              <span className="gah-focus-core">
-                <span className="gah-focus-copy">
-                  <span className="gah-focus-kicker">
-                    <BoardGlyph path={featuredBoard.icon} size={14} />
-                    {resumeCurrent ? '继续上次的板块' : '常用起点'} / {featuredBoard.label}
-                  </span>
-                  <span className="gah-focus-title">{featuredBoard.title}</span>
-                  <span className="gah-focus-desc">{featuredBoard.copy}</span>
-                  <span className="gah-focus-cta">
-                    {resumeCurrent ? '继续前往' : '进入'}{featuredBoard.label}
-                    <span className="gah-arrow"><BoardGlyph path={ARROW_GLYPH} size={15} /></span>
-                  </span>
-                </span>
-                <span className="gah-focus-visual" aria-hidden="true">
-                  <span className="gah-focus-orbit" />
-                  <span className="gah-focus-icon"><BoardGlyph path={featuredBoard.icon} size={54} /></span>
-                  <span className="gah-focus-word">{featuredBoard.label}</span>
-                </span>
-              </span>
-            </button>
+          <aside className="gah-index" aria-label="全部功能入口">
+            <nav className="gah-workspaces" aria-label="选择工作场">
+              <div className="gah-index-head">
+                <span>工作场</span>
+                <span>{workspaceCount} SPACES</span>
+              </div>
+              <div className="gah-list">
+                {workspaceBoards.map((board, index) => {
+                  const isCurrent = board.label === activeBoard
+                  const isPreviewed = board.id === previewBoard.id
+                  return (
+                    <button
+                      type="button"
+                      key={board.id}
+                      className="gah-row"
+                      data-board={board.id}
+                      data-current={isCurrent ? 'true' : 'false'}
+                      data-previewed={isPreviewed ? 'true' : 'false'}
+                      aria-current={isCurrent ? 'page' : undefined}
+                      style={{ '--gah-index': index } as any}
+                      onMouseEnter={() => setPreviewBoardId(board.id)}
+                      onFocus={() => setPreviewBoardId(board.id)}
+                      onClick={() => openBoard(board.label)}
+                    >
+                      <span className="gah-row-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+                      <span className="gah-row-glyph"><BoardGlyph path={board.icon} size={20} /></span>
+                      <span className="gah-row-copy">
+                        <strong>{board.label}</strong>
+                        <small>{board.title}</small>
+                      </span>
+                      {isCurrent && <span className="gah-row-current"><i aria-hidden="true" />上次</span>}
+                      <span className="gah-row-arrow"><BoardGlyph path={ARROW_GLYPH} size={14} /></span>
+                    </button>
+                  )
+                })}
+              </div>
+            </nav>
 
-            {otherBoards.map((board, index) => (
-              <button
-                type="button"
-                key={board.id}
-                className={`gah-board gah-board--${board.group}`}
-                data-board={board.id}
-                data-group={board.group}
-                style={{ '--gah-index': index } as any}
-                title={`${board.title}：${board.copy}`}
-                onClick={() => openBoard(board.label)}
-              >
-                <span className="gah-board-core">
-                  <span className="gah-board-head">
-                    <span className="gah-board-icon"><BoardGlyph path={board.icon} size={18} /></span>
-                    <strong className="gah-board-label">{board.label}</strong>
-                    <span className="gah-board-arrow"><BoardGlyph path={ARROW_GLYPH} size={14} /></span>
-                  </span>
-                  <span className="gah-board-title">{board.title}</span>
-                  <span className="gah-board-copy">{board.copy}</span>
-                </span>
-              </button>
-            ))}
-          </div>
+            <nav className="gah-utilities" aria-label="工具与设置">
+              <div className="gah-index-head">
+                <span>工具与设置</span>
+                <span>{utilityCount} ITEMS</span>
+              </div>
+              <div className="gah-tool-grid">
+                {utilityBoards.map((board, index) => (
+                  <button
+                    type="button"
+                    key={board.id}
+                    className="gah-tool"
+                    data-board={board.id}
+                    data-group={board.group}
+                    style={{ '--gah-index': index } as any}
+                    onClick={() => openBoard(board.label)}
+                  >
+                    <span className="gah-tool-glyph"><BoardGlyph path={board.icon} size={18} /></span>
+                    <span className="gah-tool-copy">
+                      <strong>{board.label}</strong>
+                      <small>{board.title}</small>
+                    </span>
+                    <span className="gah-tool-arrow"><BoardGlyph path={ARROW_GLYPH} size={13} /></span>
+                  </button>
+                ))}
+              </div>
+            </nav>
+          </aside>
         </main>
+
+        <footer className="gah-foot">
+          <span>GAEA / PERSONAL WORKSPACE</span>
+          <span>你的工作、上下文与工具，在一处接续。</span>
+        </footer>
       </div>
     </div>
   )
@@ -698,422 +768,5 @@ const CONVERSATION_HOME_CSS = `
   .gbh-empty-heading,
   .gbh-quick-actions,
   .gbh-quick-action { animation: none !important; transition: none !important; transform: none !important; }
-}
-`
-
-const LAUNCHER_CSS = `
-html[data-gaea-home-active] .dsh-bloom-trigger,
-html[data-gaea-home-active] .dsh-bloom-menu,
-html[data-gaea-home-active] .gbf-bloom-trigger,
-html[data-gaea-home-active] .dshp-launch,
-html[data-gaea-home-active] .dshp-dock { display: none !important; }
-.gah-root {
-  --gah-bg: var(--dsw-alias-bg-base);
-  --gah-text: var(--dsw-alias-label-primary);
-  --gah-copy: var(--dsw-alias-label-secondary);
-  --gah-muted: var(--dsw-alias-label-tertiary);
-  --gah-accent: var(--dsw-alias-state-business-primary);
-  --gah-surface: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 95%, var(--gah-accent) 3%);
-  --gah-surface-hover: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 89%, var(--gah-accent) 7%);
-  --gah-line: color-mix(in srgb, var(--gah-text) 9%, transparent);
-  --gah-line-strong: color-mix(in srgb, var(--gah-text) 17%, transparent);
-  --gah-ease: cubic-bezier(.16, 1, .3, 1);
-  position: relative;
-  isolation: isolate;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  overflow: clip;
-  box-sizing: border-box;
-  background:
-    radial-gradient(ellipse at 12% 4%, color-mix(in srgb, var(--gah-accent) 13%, transparent) 0, transparent 34rem),
-    radial-gradient(ellipse at 92% 8%, color-mix(in srgb, var(--dsw-alias-bg-layer-2) 70%, var(--gah-accent) 8%) 0, transparent 28rem),
-    linear-gradient(155deg, color-mix(in srgb, var(--gah-bg) 94%, var(--dsw-alias-bg-layer-2) 6%), var(--gah-bg) 56%);
-  color: var(--gah-text);
-  font-family: var(--dsw-font-family, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif);
-  font-variant-numeric: tabular-nums;
-  container-type: inline-size;
-  container-name: gaea-launcher;
-}
-.gah-root::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: repeating-linear-gradient(118deg, color-mix(in srgb, var(--gah-text) 3.5%, transparent) 0 1px, transparent 1px 9px);
-  opacity: .28;
-  mask-image: linear-gradient(to bottom, black, transparent 88%);
-}
-.gah-root::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(circle at 96% -8%, transparent 0 170px, color-mix(in srgb, var(--gah-accent) 11%, transparent) 171px 172px, transparent 173px 252px, color-mix(in srgb, var(--gah-accent) 3%, transparent) 253px 254px, transparent 255px);
-}
-.gah-root *, .gah-root *::before, .gah-root *::after { box-sizing: border-box; }
-.gah-shell {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  margin: 0 auto;
-  padding: 18px clamp(18px, 2.4vw, 38px) 20px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.gah-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  min-height: 0;
-  padding-bottom: 10px;
-  flex: none;
-  border-bottom: 1px solid var(--gah-line);
-}
-.gah-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.gah-brand img { width: 30px; height: 30px; flex: none; object-fit: contain; filter: drop-shadow(0 5px 10px color-mix(in srgb, var(--gah-accent) 24%, transparent)); }
-.gah-brand > div { display: grid; gap: 2px; }
-.gah-brand strong { color: var(--gah-text); font-size: 14px; font-weight: 760; line-height: 1; letter-spacing: .1em; }
-.gah-brand span { color: var(--gah-copy); font-size: 9px; font-weight: 600; line-height: 1.2; letter-spacing: .14em; }
-.gah-head-status { display: flex; align-items: center; gap: 16px; color: var(--gah-copy); font-size: 11px; line-height: 1.2; white-space: nowrap; }
-.gah-ready { display: inline-flex; align-items: center; gap: 7px; }
-.gah-ready i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--dsw-alias-state-success-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent); }
-.gah-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.gah-intro { flex: none; padding: 13px 0 12px; max-width: 850px; }
-.gah-intro-kicker { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 5px; color: var(--gah-copy); font-size: 11px; font-weight: 640; line-height: 1.35; letter-spacing: .08em; }
-.gah-intro-kicker > span { width: 18px; height: 1px; flex: none; background: var(--gah-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gah-accent) 10%, transparent); }
-.gah-intro h1 { margin: 0; color: var(--gah-text); font-size: clamp(30px, 3vw, 39px); font-weight: 760; line-height: 1.05; letter-spacing: -.045em; text-wrap: balance; }
-.gah-intro-lead { max-width: 34rem; margin: 5px 0 0; color: var(--gah-copy); font-size: 13px; font-weight: 460; line-height: 1.5; text-wrap: pretty; }
-.gah-atlas { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.gah-focus {
-  appearance: none;
-  position: relative;
-  grid-column: span 2;
-  grid-row: span 2;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  margin: 0;
-  padding: 5px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--gah-accent) 23%, var(--gah-line-strong));
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 62%, var(--gah-bg) 38%);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--gah-text) 8%, transparent),
-    0 28px 64px -46px color-mix(in srgb, var(--gah-accent) 72%, transparent);
-  color: var(--gah-text);
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: transform 420ms var(--gah-ease), border-color 300ms var(--gah-ease), box-shadow 420ms var(--gah-ease);
-}
-.gah-focus-core {
-  position: relative;
-  isolation: isolate;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: clamp(22px, 2.7vw, 34px);
-  border-radius: 19px;
-  background:
-    radial-gradient(circle at 78% 24%, color-mix(in srgb, var(--gah-accent) 17%, transparent) 0, transparent 36%),
-    linear-gradient(145deg, color-mix(in srgb, var(--gah-accent) 9%, var(--gah-surface)) 0%, var(--gah-surface) 58%);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--gah-text) 12%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--gah-text) 4%, transparent);
-}
-.gah-focus-core::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 33px, color-mix(in srgb, var(--gah-text) 3%, transparent) 33px 34px),
-    repeating-linear-gradient(0deg, transparent 0 33px, color-mix(in srgb, var(--gah-text) 2.5%, transparent) 33px 34px);
-  opacity: .7;
-  mask-image: radial-gradient(circle at 76% 62%, black, transparent 76%);
-}
-.gah-focus-core::after {
-  content: "";
-  position: absolute;
-  right: 16%;
-  bottom: -44%;
-  z-index: -1;
-  width: 68%;
-  aspect-ratio: 1;
-  border: 1px solid color-mix(in srgb, var(--gah-accent) 14%, transparent);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 28px color-mix(in srgb, var(--gah-accent) 3%, transparent),
-    0 0 0 56px color-mix(in srgb, var(--gah-accent) 1.6%, transparent);
-  pointer-events: none;
-}
-.gah-focus-copy { position: relative; z-index: 2; width: 100%; min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; align-items: flex-start; }
-.gah-focus-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 13px;
-  padding: 5px 10px 5px 8px;
-  border: 1px solid color-mix(in srgb, var(--gah-accent) 16%, var(--gah-line));
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--gah-accent) 8%, transparent);
-  color: var(--gah-copy);
-  font-size: 11px;
-  font-weight: 650;
-  line-height: 1.3;
-  letter-spacing: .02em;
-}
-.gah-focus-kicker > svg { flex: none; color: var(--gah-accent); }
-.gah-focus-title { max-width: 12ch; font-size: clamp(31px, 3.2vw, 43px); font-weight: 760; line-height: 1.1; letter-spacing: -.045em; text-wrap: balance; }
-.gah-focus-desc { max-width: 25ch; margin-top: 10px; color: var(--gah-copy); font-size: 13.5px; font-weight: 450; line-height: 1.65; text-wrap: pretty; }
-.gah-focus-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  margin-top: auto;
-  padding: 5px 5px 5px 16px;
-  border-radius: 999px;
-  background: var(--gah-accent);
-  color: var(--dsw-alias-label-primary-inverted);
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 1.2;
-  white-space: nowrap;
-  box-shadow: 0 12px 24px -16px color-mix(in srgb, var(--gah-accent) 78%, transparent);
-  transition: transform 280ms var(--gah-ease), filter 280ms var(--gah-ease);
-}
-.gah-arrow { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--dsw-alias-label-primary-inverted) 16%, transparent); transition: transform 300ms var(--gah-ease); }
-.gah-focus-visual { position: absolute; right: clamp(18px, 2.4vw, 30px); bottom: clamp(18px, 2.4vw, 30px); z-index: 1; width: clamp(126px, 12vw, 160px); height: clamp(126px, 12vw, 160px); min-height: 0; display: grid; place-items: center; pointer-events: none; }
-.gah-focus-orbit { position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--gah-accent) 23%, transparent); border-radius: 50%; box-shadow: 0 0 0 16px color-mix(in srgb, var(--gah-accent) 4%, transparent), 0 0 0 32px color-mix(in srgb, var(--gah-accent) 2%, transparent); }
-.gah-focus-icon {
-  position: relative;
-  z-index: 1;
-  width: clamp(86px, 8vw, 104px);
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--gah-accent) 34%, transparent);
-  border-radius: 50%;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--gah-accent) 18%, var(--gah-surface)), color-mix(in srgb, var(--gah-accent) 7%, var(--gah-surface)));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--gah-text) 15%, transparent),
-    0 16px 34px -20px color-mix(in srgb, var(--gah-accent) 78%, transparent);
-  color: var(--gah-accent);
-  transform: rotate(-4deg);
-  transition: transform 420ms var(--gah-ease), background 300ms var(--gah-ease);
-}
-.gah-focus-word {
-  position: absolute;
-  right: -16px;
-  bottom: -22px;
-  z-index: 0;
-  color: color-mix(in srgb, var(--gah-accent) 12%, transparent);
-  font-size: clamp(66px, 6.8vw, 98px);
-  font-weight: 800;
-  line-height: .86;
-  letter-spacing: -.09em;
-  user-select: none;
-  white-space: nowrap;
-}
-.gah-focus:focus-visible, .gah-board:focus-visible { outline: 2px solid var(--gah-accent); outline-offset: 3px; }
-.gah-board {
-  appearance: none;
-  position: relative;
-  isolation: isolate;
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
-  display: flex;
-  margin: 0;
-  padding: 4px;
-  overflow: hidden;
-  border: 1px solid var(--gah-line);
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 48%, var(--gah-bg) 52%);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--gah-text) 7%, transparent),
-    0 12px 26px -24px color-mix(in srgb, var(--gah-accent) 54%, transparent);
-  color: var(--gah-text);
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-  touch-action: manipulation;
-  animation: gah-card-in 560ms calc(90ms + var(--gah-index, 0) * 32ms) var(--gah-ease) both;
-  transition: transform 380ms var(--gah-ease), border-color 280ms var(--gah-ease), box-shadow 380ms var(--gah-ease);
-}
-.gah-board-core {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 24px;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 9px;
-  padding: 12px 12px 11px;
-  border-radius: 13px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--dsw-alias-bg-layer-1) 94%, var(--gah-accent) 3%), color-mix(in srgb, var(--dsw-alias-bg-layer-1) 89%, var(--gah-accent) 3%));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--gah-text) 12%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--gah-text) 4%, transparent);
-  transition: background 360ms var(--gah-ease), box-shadow 360ms var(--gah-ease);
-}
-.gah-board::before {
-  content: "";
-  position: absolute;
-  top: -42px;
-  right: -36px;
-  z-index: 0;
-  width: 108px;
-  height: 108px;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--gah-accent) 22%, transparent) 0, transparent 68%);
-  opacity: .16;
-  pointer-events: none;
-  transition: opacity 360ms var(--gah-ease), transform 420ms var(--gah-ease);
-}
-.gah-board--core { border-color: color-mix(in srgb, var(--gah-accent) 18%, var(--gah-line-strong)); }
-.gah-board--core .gah-board-core { background: radial-gradient(circle at 0 0, color-mix(in srgb, var(--gah-accent) 12%, transparent) 0, transparent 52%), linear-gradient(145deg, color-mix(in srgb, var(--dsw-alias-bg-layer-1) 92%, var(--gah-accent) 5%), color-mix(in srgb, var(--gah-surface) 92%, var(--gah-accent) 6%)); }
-.gah-board--studio .gah-board-core { background: linear-gradient(155deg, color-mix(in srgb, var(--dsw-alias-bg-layer-1) 96%, var(--gah-accent) 2%), color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, var(--gah-accent) 8%)); }
-.gah-board--system { background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 34%, var(--gah-bg) 66%); border-color: var(--gah-line); }
-.gah-board--system .gah-board-core { background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 90%, transparent); }
-.gah-board-head { display: contents; }
-.gah-board-icon {
-  width: 32px;
-  height: 32px;
-  grid-column: 1;
-  grid-row: 1 / 3;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--gah-accent) 12%, transparent);
-  border-radius: 10px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--gah-accent) 15%, transparent), color-mix(in srgb, var(--gah-accent) 7%, transparent));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gah-text) 10%, transparent);
-  color: var(--gah-accent);
-  transition: transform 360ms var(--gah-ease), background 280ms var(--gah-ease);
-}
-.gah-board--system .gah-board-icon { border-color: color-mix(in srgb, var(--gah-text) 5%, transparent); background: color-mix(in srgb, var(--gah-text) 5%, transparent); color: var(--gah-copy); box-shadow: none; }
-.gah-board-label { grid-column: 2; grid-row: 1; align-self: end; max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 720; line-height: 1.25; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
-.gah-board--core .gah-board-label { font-size: 15px; }
-.gah-board--system .gah-board-label { font-size: 13.5px; }
-.gah-board-arrow { width: 24px; height: 24px; margin-left: 0; grid-column: 3; grid-row: 1 / 3; flex: none; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--gah-text) 5%, transparent); color: var(--gah-muted); transition: transform 320ms var(--gah-ease), color 240ms var(--gah-ease), background 240ms var(--gah-ease); }
-.gah-board-title { grid-column: 2 / 4; grid-row: 2; align-self: start; margin: 0; max-width: 100%; overflow: hidden; color: var(--gah-copy); font-size: 12px; font-weight: 560; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
-.gah-board-copy { grid-column: 1 / -1; grid-row: 3; align-self: start; max-width: 100%; margin-top: 4px; overflow: hidden; color: var(--gah-muted); font-size: 11.5px; font-weight: 440; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-.gah-head, .gah-intro { animation: gah-enter 480ms var(--gah-ease) both; }
-.gah-intro { animation-delay: 35ms; }
-.gah-focus { animation: gah-focus-in 680ms 70ms var(--gah-ease) both; }
-@keyframes gah-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes gah-focus-in { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@keyframes gah-card-in { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@media (hover: hover) and (pointer: fine) {
-  .gah-focus:hover {
-    border-color: color-mix(in srgb, var(--gah-accent) 50%, var(--gah-line-strong));
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--gah-text) 10%, transparent),
-      0 36px 74px -44px color-mix(in srgb, var(--gah-accent) 82%, transparent);
-    transform: translateY(-3px);
-  }
-  .gah-focus:hover .gah-focus-icon { transform: rotate(0deg) scale(1.06); }
-  .gah-focus:hover .gah-focus-orbit { transform: scale(1.04); }
-  .gah-focus:hover .gah-arrow { transform: translate(3px, -2px) scale(1.04); }
-  .gah-board:hover {
-    border-color: color-mix(in srgb, var(--gah-accent) 38%, var(--gah-line-strong));
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--gah-text) 9%, transparent),
-      0 22px 36px -28px color-mix(in srgb, var(--gah-accent) 64%, transparent);
-    transform: translateY(-3px);
-  }
-  .gah-board:hover::before { opacity: .5; transform: scale(1.16); }
-  .gah-board:hover .gah-board-core { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gah-text) 12%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--gah-accent) 13%, transparent); }
-  .gah-board:hover .gah-board-icon { border-color: color-mix(in srgb, var(--gah-accent) 24%, transparent); background: linear-gradient(145deg, color-mix(in srgb, var(--gah-accent) 24%, transparent), color-mix(in srgb, var(--gah-accent) 11%, transparent)); color: var(--gah-accent); transform: translateY(-2px) rotate(-4deg) scale(1.05); }
-  .gah-board:hover .gah-board-arrow { color: var(--gah-accent); background: color-mix(in srgb, var(--gah-accent) 12%, transparent); transform: translate(2px, -1px); }
-}
-.gah-focus-orbit { transition: transform 520ms var(--gah-ease); }
-.gah-focus:active { transform: scale(.994); }
-.gah-board:active { transform: scale(.993); }
-@container gaea-launcher (max-width: 860px) {
-  .gah-shell { padding: 16px 18px 18px; }
-  .gah-head { padding-bottom: 9px; }
-  .gah-intro { padding: 12px 0 10px; max-width: none; }
-  .gah-intro-kicker { display: none; }
-  .gah-intro h1 { font-size: clamp(28px, 4.8vw, 36px); }
-  .gah-intro-lead { margin-top: 4px; font-size: 12.5px; line-height: 1.45; }
-  .gah-atlas { gap: 8px; }
-  .gah-focus { padding: 4px; border-radius: 20px; }
-  .gah-focus-core { padding: 18px 20px; border-radius: 16px; }
-  .gah-focus-copy { padding-right: 84px; }
-  .gah-focus-kicker { margin-bottom: 8px; padding: 4px 8px 4px 7px; font-size: 10.5px; }
-  .gah-focus-title { max-width: 13ch; font-size: clamp(25px, 4.1vw, 34px); }
-  .gah-focus-desc { display: none; }
-  .gah-focus-cta { min-height: 36px; margin-top: 10px; padding: 4px 4px 4px 13px; }
-  .gah-arrow { width: 28px; height: 28px; }
-  .gah-focus-visual { right: 16px; bottom: 16px; width: 96px; height: 96px; }
-  .gah-focus-icon { width: 64px; }
-  .gah-focus-icon svg { width: 32px; height: 32px; }
-  .gah-focus-word { right: -4px; bottom: -8px; font-size: 54px; }
-  .gah-board { padding: 3px; border-radius: 15px; }
-  .gah-board-core { grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; padding: 9px 10px; border-radius: 12px; }
-  .gah-board-icon { width: 28px; height: 28px; border-radius: 9px; }
-  .gah-board-arrow { display: none; }
-  .gah-board-label, .gah-board--core .gah-board-label, .gah-board--system .gah-board-label { font-size: 13.5px; }
-  .gah-board-title { grid-column: 2; font-size: 11.5px; }
-  .gah-board-copy { display: none; }
-}
-@container gaea-launcher (max-width: 520px) {
-  .gah-shell { padding: 12px 12px 14px; }
-  .gah-head { gap: 12px; padding-bottom: 8px; }
-  .gah-brand img { width: 27px; height: 27px; }
-  .gah-brand span { font-size: 8px; letter-spacing: .1em; }
-  .gah-intro { padding: 10px 0 9px; }
-  .gah-intro h1 { font-size: clamp(27px, 7.8vw, 34px); letter-spacing: -.035em; }
-  .gah-intro-lead { margin-top: 3px; font-size: 11.5px; line-height: 1.4; }
-  .gah-atlas { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 6px; }
-  .gah-focus { grid-column: 1 / -1; grid-row: span 1; padding: 3px; border-radius: 16px; }
-  .gah-focus-core { padding: 10px 12px; border-radius: 13px; }
-  .gah-focus-copy { padding-right: 62px; }
-  .gah-focus-kicker { margin-bottom: 4px; padding: 3px 7px 3px 6px; font-size: 9.5px; }
-  .gah-focus-title { max-width: 13ch; font-size: 22px; }
-  .gah-focus-cta { min-height: 30px; margin-top: 6px; padding: 3px 3px 3px 11px; gap: 7px; font-size: 11px; }
-  .gah-arrow { width: 24px; height: 24px; }
-  .gah-focus-visual { right: 12px; bottom: 10px; width: 52px; height: 54px; }
-  .gah-focus-orbit { box-shadow: 0 0 0 8px color-mix(in srgb, var(--gah-accent) 4%, transparent); }
-  .gah-focus-icon { width: 45px; }
-  .gah-focus-icon svg { width: 23px; height: 23px; }
-  .gah-focus-word { display: none; }
-  .gah-board { padding: 2px; border-radius: 12px; }
-  .gah-board-core { grid-template-columns: 25px minmax(0, 1fr); grid-template-rows: 1fr; column-gap: 6px; padding: 7px 8px; border-radius: 10px; }
-  .gah-board-icon { width: 25px; height: 25px; grid-row: 1; border-radius: 8px; }
-  .gah-board-arrow { display: none; }
-  .gah-board-label, .gah-board--core .gah-board-label, .gah-board--system .gah-board-label { grid-row: 1; align-self: center; font-size: 12px; }
-  .gah-board-title { display: none; }
-}
-@media (max-height: 640px) {
-  .gah-shell { padding-top: 14px; padding-bottom: 16px; }
-  .gah-intro { padding-top: 9px; padding-bottom: 8px; }
-  .gah-intro-kicker, .gah-focus-desc, .gah-board-copy { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .gah-root *, .gah-root *::before, .gah-root *::after { animation: none !important; transition: none !important; transform: none !important; }
 }
 `

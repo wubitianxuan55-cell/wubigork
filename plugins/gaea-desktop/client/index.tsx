@@ -75,6 +75,52 @@ function GaeaPanelIcon() {
   return <GaeaMark size={18} />
 }
 
+function openHomeOnLaunch(ctx: any): void {
+  let stopped = false
+  let attempts = 0
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let lastError: unknown = null
+
+  const attempt = () => {
+    if (stopped) return
+    const layout = typeof ctx.get === 'function' ? ctx.get('layout') : ctx?.layout
+    if (layout && typeof layout.selectPanel === 'function') {
+      const current = layout.panelInfo?.getSnapshot?.().activePanelId
+      if (current === PANEL_ID) {
+        stopped = true
+        return
+      }
+      // 深链或其它插件已经明确打开了面板时尊重它；只有默认的对话空态才接管。
+      if (current != null) {
+        stopped = true
+        return
+      }
+      try {
+        layout.selectPanel(PANEL_ID)
+        stopped = true
+        return
+      } catch (error) {
+        // 首页 main 槽可能比 layout 服务晚一拍注册，下一帧再试。
+        lastError = error
+      }
+    }
+    attempts += 1
+    if (attempts < 80) {
+      timer = setTimeout(attempt, 50)
+      return
+    }
+    console.warn('[gaea-desktop] 启动时未能自动打开 Gaea 首页：', lastError)
+  }
+
+  ctx.effect(() => {
+    queueMicrotask(attempt)
+    return () => {
+      stopped = true
+      if (timer !== null) clearTimeout(timer)
+    }
+  }, 'gaea-desktop: open Gaea home on launch')
+}
+
 function brandApply(ctx: any): void {
   // Brand: two sidebar slots in one nested inject (ui-brand-official pattern).
   ctx.slots.inject('sidebar.brand.mark', () =>
@@ -455,6 +501,7 @@ function titlebarStart() {
 
 export function apply(ctx: any): void {
   brandApply(ctx)
+  openHomeOnLaunch(ctx)
   feedbackApply(ctx)
   titlebarStart()
 }
