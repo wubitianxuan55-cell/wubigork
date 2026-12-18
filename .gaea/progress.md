@@ -1,3 +1,9 @@
+## 2026-12-18 V5.0.9 发版：众神殿完善七批收官打包推送
+
+发布线 V5.0.8 → V5.0.9（分支自 V5.0.8 开，升版提交 bd7fb00：两份 AGENTS+README+根 package 5.0.9+绘梦字样重建）。主题=众神殿席位通道四席全通（zcode 双通道/grok 官方 CLI/gaea 议事人设+全套工具）+ 编排语义六批追齐 V4 + 前端重做（档案栏+议事主厅，系统令牌化）与立题卷配置（工作空间/主席/发言顺序）。发布说明：`docs/gaea-v5.0.9-release-notes-2026-12-18.md`（同包内 docs/ 同文）；四件套落 `releases/V5.0.9/`（source zip+notes 副本+PACKAGE-INFO+SHA256SUMS，zip 注释=完整提交号已自检）；推 v4-origin 并核对远端头。
+
+- 打包纪律全走：升版→docs 发布记录批（导包点）→ verify-all → clean-tree 干净树验证 → git archive 单层前缀 → make-release.py 自检（comment 往返/testzip/条目数/单前缀/关键条目在包）→ 推送核对头。工作树遗留的 home/cordis.patch.yml live 写入与 .gaea/renders/ 全程未入库。
+
 ## 2026-12-18 众神殿立题卷 UI 优化（feat ada7af6）
 
 > 实现提交：`ada7af63c7b6e8558aa35697d9704f5e8ad2373a`；完整文件记录见 `docs/gaea-pantheon-ui-2026-12-18.md`，源码包见 `releases/V5.0.8/20261218-pantheon/`。
