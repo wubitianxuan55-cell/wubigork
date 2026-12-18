@@ -143,35 +143,50 @@ if (!stdPreset) {
   process.exit(1)
 }
 const stdRows = stdPreset.config.plugins.map((p) => p.id)
-// 刻意不挂清单：键=板块，值=standard 里不挂的行 id。增删必须同步写 preset 行上方注释。
-// 三板块共有：schedule（定时）/ cordis（编程域）/ document（与 Gaea 文档工具重叠）/
+// 刻意不挂清单：键=预设，值=standard 里不挂的行 id。增删必须同步写 preset 行上方注释。
+// 共有：schedule（定时）/ cordis（编程域）/ document（与 Gaea 文档工具重叠；主席无文档生产面）/
 // 插件管理两件（standard 里本就 disabled）。文学另有命令行族：无 shell 则 job_* 没有驱动面。
+// 众神殿主席另有 goal 两件：主持目标由 gaea-pantheon 宿主侧建、续、停、收。
 const deliberatelyAbsent = {
   cost: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
   proposal: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
   wenxue: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market', 'tool-bash', 'tool-pwsh', 'tool-jobs'],
+  'preset-pantheon': ['command-goal', 'tool-goal', 'tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
 }
-for (const [id, preset] of [['cost', costPreset], ['proposal', propPreset], ['wenxue', wxPreset]]) {
+// 对一个预设做「⊇ preset-standard 全集 − 刻意不挂」断言；清单里的 id 必须真是 standard 的行
+function assertStandardSuperset(id, preset) {
+  const absent = deliberatelyAbsent[id]
+  if (!absent || !preset) {
+    console.error(`FAIL: ${id} 不在刻意不挂清单里，或预设缺失（标准清单断言的两个前提）`)
+    process.exit(1)
+  }
   const have = new Set(preset.config.plugins.map((p) => p.id))
   for (const row of stdRows) {
-    if (deliberatelyAbsent[id].includes(row)) {
+    if (absent.includes(row)) {
       if (have.has(row)) {
-        console.error(`FAIL: preset-${id} 不得挂 ${row}（在刻意不挂清单里；要挂先改清单与行上方注释）`)
+        console.error(`FAIL: ${id} 不得挂 ${row}（在刻意不挂清单里；要挂先改清单与行上方注释）`)
         process.exit(1)
       }
     } else if (!have.has(row)) {
-      console.error(`FAIL: preset-${id} 缺 standard 行 ${row}（板块 = standard 全集 − 刻意不挂）`)
+      console.error(`FAIL: ${id} 缺 standard 行 ${row}（预设 = standard 全集 − 刻意不挂）`)
       process.exit(1)
     }
   }
-  for (const row of deliberatelyAbsent[id]) {
+  for (const row of absent) {
     if (!stdRows.includes(row)) {
       console.error(`FAIL: 刻意不挂清单里的 ${id}:${row} 不是 standard 的行（id 写错会让断言静默失效）`)
       process.exit(1)
     }
   }
 }
-console.log('boards ⊇ standard − deliberate: cost / proposal / wenxue OK')
+for (const [id, preset] of [['cost', costPreset], ['proposal', propPreset], ['wenxue', wxPreset]]) assertStandardSuperset(id, preset)
+// 众神殿主席预设随 gaea-pantheon bundle 走（plugins/gaea-pantheon/cordis.patch.yml），纳入同一条
+// 断言（2026-12-18 用户问「子代理为什么没有，还是 ask」：重写时手写清单漏了 plan-mode / 子代理族 /
+// ask_user_question / todo_write / present / job_*，此前无任何记录说明是有意不挂）。
+const chairPresetEarly = (parseYaml(fs.readFileSync(join(root, 'plugins/gaea-pantheon/cordis.patch.yml'), 'utf8')).find((e) => e.insert)?.insert || [])
+  .find((p) => p.id === 'preset-pantheon' && p.config?.id === 'pantheon')
+assertStandardSuperset('preset-pantheon', chairPresetEarly)
+console.log('standard-superset OK: cost / proposal / wenxue / preset-pantheon')
 const mcpWx = wxPreset.config.plugins.find((p) => p.id === 'mcp-wenxue')
 if (
   !mcpWx ||
