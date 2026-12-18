@@ -30,6 +30,46 @@ export function openStore(dataRoot) {
     return join(sessionsDir, id)
   }
   const fileOf = (id) => join(dirOf(id), 'session.json')
+  // 归档区（V4 transcript.go 对应物）：发言/材料全文落盘，席位提示词里的
+  // 「全文见文件 <路径>」是真路径——席位用文件工具回读原文（幻觉防线）。
+  // 路径归一为正斜杠（brief.js 零反斜杠纪律；Windows 文件工具两向兼容）。
+  const archiveDirOf = (id) => join(dirOf(id), 'archive').replace(/\\/g, '/')
+
+  /** 发言全文归档：一场一文件，返回绝对路径（写失败返回 ''，分发降级不挡议事）。 */
+  const archiveContribution = (session, c) => {
+    try {
+      const dir = archiveDirOf(session.id)
+      mkdirSync(dir, { recursive: true })
+      const head = [
+        '# 贡献 ' + c.id,
+        '- 席位：' + (c.seatName || c.seatId) + '（' + c.seatId + '）',
+        '- 轮次：' + c.round + '（' + (c.phase === 'moderation' ? '主席小结' : c.phase === 'opening' ? '开场' : '讨论') + '）',
+        '- 时间：' + new Date(c.createdAt || Date.now()).toISOString(),
+        '',
+      ].join('\n')
+      const file = join(dir, c.id + '.md')
+      atomicWrite(file, head + String(c.content || '') + '\n')
+      return file
+    } catch { return '' }
+  }
+
+  /** 材料全文归档（开议时一次性落），返回 { name → 绝对路径 } 映射。 */
+  const archiveMaterials = (session) => {
+    const out = {}
+    const mats = session.brief?.materials || []
+    if (!mats.length) return out
+    try {
+      const dir = archiveDirOf(session.id)
+      mkdirSync(dir, { recursive: true })
+      mats.forEach((m, i) => {
+        const name = 'material-' + (i + 1) + '.md'
+        const file = join(dir, name)
+        atomicWrite(file, '# 材料 · ' + (m.name || '未命名') + '\n\n' + String(m.content || '') + '\n')
+        out[i] = { name: m.name || '未命名', path: file }
+      })
+    } catch { /* 归档不可用：分发降级为全文内联/预览，不挡议事 */ }
+    return out
+  }
 
   const load = (id) => {
     const file = fileOf(id)
@@ -94,8 +134,14 @@ export function openStore(dataRoot) {
         live: {}, // seatId → { startedAt, buffer }（进行中的直播快照；收声后清空）
         seatSessions: {}, // seatId → 引擎会话 ID（续接凭证）
       }
+      // 材料归档全文路径（序号 → { name, path }），分发层 buildBrief 消费
+      session.brief.materialFiles = archiveMaterials(session)
       return save(session)
     },
+
+    archiveDirOf,
+    archiveContribution,
+    archiveMaterials,
 
     get(id) {
       if (cache.has(id)) return cache.get(id)

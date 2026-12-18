@@ -71,7 +71,10 @@ export function createService({ home }) {
       durationMs: o.durationMs || 0,
       error: o.error || '',
     }
-    session.contributions.push(contribution)
+      session.contributions.push(contribution)
+      // 发言全文归档（V4 transcript.go 对应物）：提示词里的「全文见文件 <路径>」
+      // 是真路径，席位用文件工具回读原文（转述纪律的幻觉防线）。
+      contribution.archiveFile = store.archiveContribution(session, contribution) || ''
 
     // 台账自动开条（V4：质疑开条与剩余分歧开条共用一账）
     const seqIssue = () => store.newIssueId(session, round, (session.issues || []).length + 1)
@@ -134,7 +137,7 @@ export function createService({ home }) {
     const phase = o.phase === 'opening' ? 'opening' : 'discussion'
     const seats = session.config.seats
     const position = Math.max(seats.indexOf(seatId), 0) + 1
-    const prompt = assembleSeatPrompt({ seat: def, session, round, phase, position, total: seats.length, guidance: o.guidance })
+    const prompt = assembleSeatPrompt({ seat: def, session, round, phase, position, total: seats.length, guidance: o.guidance, archiveDir: store.archiveDirOf(session.id) })
     const fresh = Boolean(o.fresh)
     const resumeId = fresh ? '' : String(session.seatSessions[seatId] || '').trim()
     if (['completed', 'cancelled'].includes(session.status)) throw new Error('本场已结束（' + session.status + '），不能再点名')
@@ -433,6 +436,7 @@ function registerTools(ctx) {
         phase: args.phase === 'opening' ? 'opening' : 'discussion',
         position: Math.max(seats.indexOf('gaea'), 0) + 1, total: seats.length,
         guidance: args.guidance,
+        archiveDir: svc.store.archiveDirOf(s.id),
       })
       return { text: prompt }
     },
