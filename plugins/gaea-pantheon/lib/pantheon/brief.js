@@ -107,6 +107,59 @@ export const ROUND_ROBIN_NOTE = [
   '本场采用「圆桌接力」路径：席位按序串行点名，同一轮里后发言的席位可以看到先发言席位的本轮陈词。若你面前已有本轮前序发言，请明确吸收或反驳其中至少一个有效点；作为本轮首位发言者时，直接给出你的独立判断。',
 ].join('\n')
 
+// ── 多轮上下文形态（V4 seatHistoryMode 对应物）──
+//   gradient 首次调用/会话丢失兜底：梯度分发（同轮保尾/上轮立场卡/更早索引）
+//   delta    引擎会话续接席（codex/grok resume）：提示词只带「自你上次发言以来
+//            的新增」全文块——往轮在引擎侧历史里，重发=双份记忆 token 白花
+//   full     模型席（zcode GLM 直连，无引擎会话）：往轮全文内联，预算 36000
+//            超限舍最旧（V4 A5③ Seed 证伪后的回退形态，显式文本更可预期）
+
+const LAYERED_NOTE = {
+  gradient: '（发言分发按轮次分层：本轮发言保持全文；上一轮为立场卡节选并标注原长与贡献 ID；更早轮次已归档为文件，只保留轮次、席位、贡献 ID 与原长索引。需要细节时用文件读取工具按路径回读，不在当前提示词内重复旧文。）',
+  delta: '（你与本次议事会话的引擎侧历史已持有此前全部交互；本段只列自你上次发言以来的新增，全文保真，无需回读归档文件。）',
+  full: '（全部往轮发言已逐字保留在下方的会议记录中，直接引用原文即可；本轮无需重新探索工作空间来「找回」已知信息，工具只用于真正必要的新核验。）',
+}
+const OWN_NOTE = {
+  gradient: '',
+  delta: '（你的往轮发言已逐字保留在你与本次议事会话的引擎侧历史中，无需复述，也不要当它不存在。）',
+  full: '（你的往轮发言已逐字保留在下方会议记录中，无需复述，也不要当它不存在。）',
+}
+const FULL_WINDOW_BUDGET_RUNES = 36000
+
+/** V4 seatRecordPart：一条他人/主席贡献在会议记录里的统一形状（轮次+说话者+全文）。 */
+function seatRecordPart(c) {
+  let label = '【' + (c.seatName || c.seatId) + '】'
+  if (c.phase === 'moderation') label = '【主席轮间小结 · ' + (c.seatName || c.seatId) + '】'
+  return '（第 ' + c.round + ' 轮）' + label + '\n' + String(c.content || '').trim()
+}
+
+/** V4 deltaContributionItems：本席最后一次发言之后的全部条目（存档序，全文保真）。 */
+function deltaItems(session, seatId) {
+  const cs = session.contributions || []
+  let last = -1
+  for (let i = 0; i < cs.length; i++) if (cs[i].seatId === seatId) last = i
+  return cs.slice(last + 1).filter((c) => String(c.content || '').trim())
+}
+
+/** V4 fullRecordBlock：全部贡献按存档序逐字内联（含本席，标注「你此前的发言」），预算超限舍最旧。 */
+function fullRecordBlock(session, seatId, budget = FULL_WINDOW_BUDGET_RUNES) {
+  const items = (session.contributions || []).filter((c) => String(c.content || '').trim())
+  const render = (c) => (c.seatId === seatId && c.phase !== 'moderation'
+    ? '（你此前的发言 · 第 ' + c.round + ' 轮）\n' + String(c.content || '').trim()
+    : seatRecordPart(c))
+  const kept = []
+  let used = 0
+  let dropped = 0
+  for (let i = items.length - 1; i >= 0; i--) {
+    const size = runesOf(render(items[i]))
+    if (used + size > budget && kept.length > 0) { dropped = i + 1; break }
+    used += size
+    kept.unshift(items[i])
+  }
+  const head = dropped > 0 ? '（更早的 ' + dropped + ' 条发言因窗口预算省略，全文见归档文件）\n\n' : ''
+  return head + kept.map((c) => render(c)).join('\n\n')
+}
+
 // 形态引导（V4 形态差异蒸馏；定向质询段为 V4 prompts.go 原文迁移）
 export const INQUIRY_GUIDANCE = [
   '【定向质询形态引导】',
@@ -243,13 +296,23 @@ function historyItemText(c, currentRound, archiveDir) {
 const joinItems = (items, currentRound, archiveDir) => items.map((c) => historyItemText(c, currentRound, archiveDir)).join('\n\n')
 
 /**
- * 历史分发（V4 两段式）：【你的独立上下文】= 本席自己往轮发言（API 席没有引擎
- * 会话，看不到自己说过什么是失忆 bug）；【其他参与者公开分享的观点】= 他人发言。
- * 同轮可见性按议事路径（blind 全隐、independent 仅开场轮隐）；保真按层级
- * （同轮全文保尾 / 上一轮立场卡取头 / 更早轮归档索引 + 真文件路径）。archiveDir
- * 传入时更早轮次给真归档路径，席位可用文件工具回读原文（幻觉防线）。
+ * 历史分发（V4 两段式 × 三形态）：
+ *   gradient——【你的独立上下文】本席往轮（立场卡等保真层级）+【其他参与者公开
+ *   分享的观点】他人发言；同轮可见性按议事路径；archiveDir 给真归档路径。
+ *   delta——引擎会话续接席：两段分别替换为「你的过去在引擎历史里」注记与
+ *   「自你上次发言以来的新增」全文块（V4 deltaContributionItems）。
+ *   full——模型席（无引擎会话）：往轮全文逐字内联（预算舍最旧），两段注记 +
+ *   全量会议记录。
  */
-export function buildHistory(session, currentRound, excludeSeatId = '', archiveDir = '') {
+export function buildHistory(session, currentRound, excludeSeatId = '', archiveDir = '', mode = 'gradient') {
+  if (mode === 'delta') {
+    const items = deltaItems(session, excludeSeatId)
+    const body = items.length ? items.map((c) => seatRecordPart(c)).join('\n\n') : '自你上次发言以来没有新增发言或插话。'
+    return '【你的独立上下文】\n' + OWN_NOTE.delta + '\n\n【其他参与者公开分享的观点 · 自你上次发言以来的新增】\n' + body
+  }
+  if (mode === 'full') {
+    return '【你的独立上下文】\n' + OWN_NOTE.full + '\n\n【多轮讨论记录（全文）】\n' + fullRecordBlock(session, excludeSeatId)
+  }
   const cs = session.contributions || []
   const visible = sameRoundVisible(session.config, currentRound)
   const pick = (own) => cs.filter((c) => (own ? c.seatId === excludeSeatId : c.seatId !== excludeSeatId)
@@ -311,9 +374,10 @@ export function budgetNote(session) {
 }
 
 export function assembleSeatPrompt(o) {
-  const { seat, session, round, phase, position, total, guidance, archiveDir = '' } = o
+  const { seat, session, round, phase, position, total, guidance, archiveDir = '', historyMode = 'gradient' } = o
   const path = (session.config?.path) || 'independent'
   const mode = (session.config?.mode) || 'roundtable'
+  const histMode = ['delta', 'full'].includes(historyMode) ? historyMode : 'gradient'
   const parts = []
   parts.push('你是众神殿圆桌讨论的参与者「' + seat.name + '」（' + seat.model + '）。本场议事形态：「' + (MODE_LABEL[mode] || mode) + '」，议事路径：「' + (PATH_LABEL[path] || path) + '」。当前是第 ' + round + ' 轮' + (phase === 'opening' ? '开场陈述' : '讨论') + '。你在本轮第 ' + position + ' 位发言，本轮共 ' + total + ' 位。')
   parts.push(COLLABORATION_RULES)
@@ -333,7 +397,8 @@ export function assembleSeatPrompt(o) {
   if (mode === 'redteam') parts.push(REDTEAM_GUIDANCE)
   parts.push(TRANSLATION_DISCIPLINE)
   parts.push(buildBrief(session, archiveDir))
-  parts.push(buildHistory(session, round, seat.id, archiveDir))
+  parts.push(buildHistory(session, round, seat.id, archiveDir, histMode))
+  if (phase === 'discussion' && LAYERED_NOTE[histMode]) parts.push(LAYERED_NOTE[histMode])
   parts.push(buildIssueLedger(session))
   const notes = buildUserNotes(session, round)
   if (notes) parts.push(notes)

@@ -137,7 +137,16 @@ export function createService({ home }) {
     const phase = o.phase === 'opening' ? 'opening' : 'discussion'
     const seats = session.config.seats
     const position = Math.max(seats.indexOf(seatId), 0) + 1
-    const prompt = assembleSeatPrompt({ seat: def, session, round, phase, position, total: seats.length, guidance: o.guidance, archiveDir: store.archiveDirOf(session.id) })
+    // 多轮上下文形态（V4 manager.go seatHistoryMode 选择逻辑对应物）：
+    //   引擎会话续接席（codex/grok，resumeId 非空）→ delta（往轮在引擎侧，只发新增）；
+    //   模型席（zcode 直连，无引擎会话）→ full（往轮全文内联，预算舍最旧）；
+    //   其余（首次调用/fresh/gaea 子代理）→ gradient（梯度分发）。
+    let historyMode = 'gradient'
+    if (phase !== 'opening') {
+      if (seatId === 'zcode') historyMode = 'full'
+      else if (resumeId) historyMode = 'delta'
+    }
+    const prompt = assembleSeatPrompt({ seat: def, session, round, phase, position, total: seats.length, guidance: o.guidance, archiveDir: store.archiveDirOf(session.id), historyMode })
     const fresh = Boolean(o.fresh)
     const resumeId = fresh ? '' : String(session.seatSessions[seatId] || '').trim()
     if (['completed', 'cancelled'].includes(session.status)) throw new Error('本场已结束（' + session.status + '），不能再点名')
