@@ -59,7 +59,8 @@ var SEAT_HUE = {
   gaea: "#3b82f6",
   grok: "#a855f7",
   zcode: "#f59e0b",
-  chairman: "#64748b",
+  chairman: "#c7a56b",
+  // 主席金——殿堂主题色（V4 众神殿金）
   user: "#e11d48"
 };
 var ACT_LABEL = {
@@ -129,6 +130,62 @@ var textareaStyle = (rows) => ({
   width: "100%",
   fontFamily: "inherit"
 });
+var THEME_STYLE = `
+.gp-root{
+  --gp-gold:#c7a56b;
+  --gp-gold-strong:color-mix(in srgb,#c7a56b 72%,var(--dsw-alias-label-primary,#1a1a1a));
+  --gp-gold-soft:color-mix(in srgb,#c7a56b 16%,transparent);
+  --gp-gold-faint:color-mix(in srgb,#c7a56b 6%,transparent);
+  position:relative;
+}
+.gp-root::before{
+  content:'';position:absolute;inset:0;pointer-events:none;border-radius:14px;z-index:0;
+  background:
+    radial-gradient(560px 320px at 88% -6%, color-mix(in srgb,#c7a56b 14%,transparent), transparent 70%),
+    repeating-linear-gradient(0deg,transparent,transparent 87px,color-mix(in srgb,#c7a56b 5%,transparent) 87px,color-mix(in srgb,#c7a56b 5%,transparent) 88px),
+    repeating-linear-gradient(90deg,transparent,transparent 87px,color-mix(in srgb,#c7a56b 5%,transparent) 87px,color-mix(in srgb,#c7a56b 5%,transparent) 88px);
+  -webkit-mask-image:linear-gradient(to bottom,black,transparent 90%);mask-image:linear-gradient(to bottom,black,transparent 90%);
+}
+.gp-root>*{position:relative;z-index:1}
+.gp-medal{
+  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+  width:26px;height:26px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--seat-hue,#64748b),color-mix(in srgb,var(--seat-hue,#64748b) 52%,#1a1a1a));
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--seat-hue,#64748b) 28%,transparent);
+  text-shadow:0 1px 2px color-mix(in srgb,black 35%,transparent);
+}
+.gp-medal.sm{width:21px;height:21px;font-size:10px}
+@keyframes gp-breathe{0%,100%{box-shadow:0 0 0 2px color-mix(in srgb,var(--seat-hue,#3b82f6) 55%,transparent)}50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--seat-hue,#3b82f6) 12%,transparent)}}
+.gp-medal.live{animation:gp-breathe 1.6s ease-in-out infinite}
+@keyframes gp-topo-dash{to{stroke-dashoffset:-24}}
+.gp-topo-link-live{stroke-dasharray:7 5;animation:gp-topo-dash 1.2s linear infinite}
+.gp-hub-gold{
+  border:1px solid color-mix(in srgb,#c7a56b 55%,transparent);
+  background:
+    radial-gradient(180px 110px at 50% 0%, var(--gp-gold-soft), transparent 75%),
+    color-mix(in srgb,#c7a56b 7%,transparent);
+  box-shadow:0 0 0 4px var(--gp-gold-faint), 0 4px 18px color-mix(in srgb,#c7a56b 14%,transparent);
+}
+.gp-list-row{transition:border-color .2s,background .2s}
+.gp-list-row:hover{border-color:color-mix(in srgb,#c7a56b 60%,transparent)!important;background:var(--gp-gold-faint)}
+.gp-gold-word{
+  background:linear-gradient(120deg,var(--gp-gold-strong),color-mix(in srgb,#c7a56b 45%,#fff 10%));
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+}
+@media (prefers-reduced-motion:reduce){.gp-medal.live,.gp-topo-link-live{animation:none}}
+`;
+var MONOGRAM = { codex: "Co", gaea: "Ga", grok: "Gr", zcode: "Zc", chairman: "\u4E3B", user: "\u4F60" };
+var monogramOf = (id) => MONOGRAM[id] || String(id[0] || "?").toUpperCase();
+function SeatMedal({ seatId, size, live }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    "span",
+    {
+      className: "gp-medal" + (size === "sm" ? " sm" : "") + (live ? " live" : ""),
+      style: { "--seat-hue": SEAT_HUE[seatId] || "#64748b" },
+      children: monogramOf(seatId)
+    }
+  );
+}
 async function api(endpoint, payload = {}) {
   const res = await fetch(ROUTE, {
     method: "POST",
@@ -307,25 +364,15 @@ function Roster({ seats }) {
       style: {
         display: "flex",
         alignItems: "center",
-        gap: 8,
-        padding: "6px 10px",
+        gap: 9,
+        padding: "7px 12px",
         borderRadius: 12,
-        border: `1px solid ${BORDER}`,
+        border: `1px solid ${s.available ? "color-mix(in srgb, " + (SEAT_HUE[s.id] || "#3b82f6") + " 28%, " + BORDER + ")" : BORDER}`,
+        background: s.available ? `color-mix(in srgb, ${SEAT_HUE[s.id] || "#3b82f6"} 4%, transparent)` : void 0,
         opacity: s.available ? 1 : 0.55
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "span",
-          {
-            style: {
-              width: 10,
-              height: 10,
-              borderRadius: 999,
-              background: s.available ? SEAT_HUE[s.id] || "#3b82f6" : MUTED,
-              boxShadow: s.available ? `0 0 0 3px color-mix(in srgb, ${SEAT_HUE[s.id] || "#3b82f6"} 18%, transparent)` : "none"
-            }
-          }
-        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SeatMedal, { seatId: s.id }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { lineHeight: 1.2 }, children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 13, fontWeight: 600 }, children: [
             s.name,
@@ -392,6 +439,7 @@ function ContributionCard({ c, live, seatName }) {
   const phaseLabel = c.phase === "moderation" ? "\u4E3B\u5E2D\u5C0F\u7ED3" : c.phase === "opening" ? "\u5F00\u573A" : "\u8BA8\u8BBA";
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { ...CARD, borderLeft: `3px solid ${hue}` }, "data-testid": "gp-contribution", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SeatMedal, { seatId: c.seatId, size: "sm" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 13, fontWeight: 600, color: hue }, children: c.seatName }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { fontSize: 11, opacity: 0.6 }, children: [
         "\u7B2C ",
@@ -619,7 +667,6 @@ function SeatWall({ session, seats, seatName, onSeat }) {
     ] }, sid);
   }) });
 }
-var TOPO_STYLE = ".gp-topo-link-live{stroke-dasharray:7 5;animation:gp-topo-dash 1.2s linear infinite}@keyframes gp-topo-dash{to{stroke-dashoffset:-24}}";
 function TopologyView({ session, seats, seatName, onSeat }) {
   const cs = session.contributions || [];
   const maxRound = cs.reduce((m, c) => Math.max(m, c.round || 0), 0);
@@ -665,12 +712,13 @@ function TopologyView({ session, seats, seatName, onSeat }) {
           cursor: "pointer",
           ...CARD,
           borderLeft: `3px solid ${hue}`,
-          boxShadow: live ? `0 0 0 2px color-mix(in srgb, ${hue} 55%, transparent)` : void 0,
+          background: `color-mix(in srgb, ${hue} 4%, var(--dsw-alias-surface-l1, Canvas))`,
+          boxShadow: live ? `0 0 0 2px color-mix(in srgb, ${hue} 50%, transparent), 0 4px 16px color-mix(in srgb, ${hue} 18%, transparent)` : void 0,
           opacity: row && !row.available && !last ? 0.6 : 1
         },
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.StateDot, { state: row ? row.available ? "done" : "error" : "idle", size: 6 }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SeatMedal, { seatId: sid, size: "sm", live }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 12, fontWeight: 600, color: hue }, children: seatName(sid) }),
             live ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 10, color: "#3b82f6" }, children: "\u25CF \u5728\u64AD" }) : null
           ] }),
@@ -686,66 +734,82 @@ function TopologyView({ session, seats, seatName, onSeat }) {
       sid
     );
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { position: "relative", height: 430, border: `1px solid ${BORDER}`, borderRadius: 12, overflow: "hidden" }, "data-testid": "gp-panel-map", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: TOPO_STYLE }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", style: { position: "absolute", inset: 0, width: "100%", height: "100%" }, "aria-hidden": "true", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", { x1: "50", y1: "8", x2: "50", y2: "50", stroke: "#64748b", strokeWidth: modLive ? 1.6 : 0.8, strokeOpacity: modLive ? 0.9 : 0.3, strokeDasharray: "3 3", vectorEffect: "non-scaling-stroke" }),
-      seatIds.map((sid, i) => {
-        const p = posOf(i);
-        const live = liveSeats.includes(sid);
-        const hue = SEAT_HUE[sid] || "#64748b";
-        const mx = (50 + p.x) / 2 + (p.y - 50) / 7;
-        const my = (50 + p.y) / 2 - (p.x - 50) / 7;
-        return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-          "path",
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    "div",
+    {
+      style: {
+        position: "relative",
+        height: 460,
+        border: `1px solid ${BORDER}`,
+        borderRadius: 14,
+        overflow: "hidden",
+        background: "radial-gradient(460px 260px at 50% 44%, var(--gp-gold-faint), transparent 72%)"
+      },
+      "data-testid": "gp-panel-map",
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", style: { position: "absolute", inset: 0, width: "100%", height: "100%" }, "aria-hidden": "true", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", { x1: "50", y1: "8", x2: "50", y2: "50", stroke: "#c7a56b", strokeWidth: modLive ? 1.8 : 1, strokeOpacity: modLive ? 0.95 : 0.4, strokeDasharray: "3 3", vectorEffect: "non-scaling-stroke" }),
+          seatIds.map((sid, i) => {
+            const p = posOf(i);
+            const live = liveSeats.includes(sid);
+            const hue = SEAT_HUE[sid] || "#64748b";
+            const mx = (50 + p.x) / 2 + (p.y - 50) / 7;
+            const my = (50 + p.y) / 2 - (p.x - 50) / 7;
+            return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              "path",
+              {
+                d: `M 50 50 Q ${mx} ${my} ${p.x} ${p.y}`,
+                fill: "none",
+                stroke: hue,
+                strokeWidth: live ? 2 : 1.3,
+                strokeOpacity: live ? 0.95 : 0.45,
+                className: live ? "gp-topo-link-live" : void 0,
+                vectorEffect: "non-scaling-stroke"
+              },
+              sid
+            );
+          })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "div",
           {
-            d: `M 50 50 Q ${mx} ${my} ${p.x} ${p.y}`,
-            fill: "none",
-            stroke: hue,
-            strokeWidth: live ? 1.6 : 0.9,
-            strokeOpacity: live ? 0.95 : 0.28,
-            className: live ? "gp-topo-link gp-topo-link-live" : void 0,
-            vectorEffect: "non-scaling-stroke"
-          },
-          sid
-        );
-      })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-      "div",
-      {
-        "data-testid": "gp-topo-hub",
-        style: {
-          position: "absolute",
-          left: "50%",
-          top: "50%",
-          transform: "translate(-50%,-50%)",
-          width: 186,
-          padding: "10px 14px",
-          borderRadius: 14,
-          textAlign: "center",
-          border: `1px solid ${hubLive ? "#3b82f6" : BORDER}`,
-          background: "color-mix(in srgb, #3b82f6 " + (hubLive ? "10" : "4") + "%, transparent)"
-        },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 13, fontWeight: 700 }, children: "\u5171\u4EAB\u8BA8\u8BBA" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 11, opacity: 0.7, marginTop: 2 }, children: [
-            "\u7B2C ",
-            maxRound,
-            " \u8F6E \xB7 \u53D1\u8A00 ",
-            cs.length
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 11, opacity: 0.7 }, children: [
-            "open \u53F0\u8D26 ",
-            openIssues,
-            liveSeats.length ? ` \xB7 ${liveSeats.length} \u5E2D\u5728\u64AD` : ""
-          ] })
-        ]
-      }
-    ),
-    nodeBox("chairman", null),
-    seatIds.map((sid, i) => nodeBox(sid, i))
-  ] });
+            "data-testid": "gp-topo-hub",
+            className: "gp-hub-gold",
+            style: {
+              position: "absolute",
+              left: "50%",
+              top: "50%",
+              transform: "translate(-50%,-50%)",
+              width: 192,
+              padding: "10px 14px 11px",
+              borderRadius: 14,
+              textAlign: "center",
+              border: hubLive ? "1px solid #3b82f6" : void 0
+            },
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { color: "var(--gp-gold-strong)", display: "inline-flex" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PanelIcon, {}) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 13, fontWeight: 700, color: "var(--gp-gold-strong)" }, children: "\u5171\u4EAB\u8BA8\u8BBA" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 11, opacity: 0.75, marginTop: 3 }, children: [
+                "\u7B2C ",
+                maxRound,
+                " \u8F6E \xB7 \u53D1\u8A00 ",
+                cs.length
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { fontSize: 11, opacity: 0.75 }, children: [
+                "open \u53F0\u8D26 ",
+                openIssues,
+                liveSeats.length ? ` \xB7 ${liveSeats.length} \u5E2D\u5728\u64AD` : ""
+              ] })
+            ]
+          }
+        ),
+        nodeBox("chairman", null),
+        seatIds.map((sid, i) => nodeBox(sid, i))
+      ]
+    }
+  );
 }
 function SeatDetailDrawer({ session, seatId, seats, seatName, onClose }) {
   const [tab, setTab] = (0, import_react.useState)("views");
@@ -1478,9 +1542,10 @@ function PantheonPanel() {
     if (!q) return true;
     return s.title.toLowerCase().includes(q) || s.id.toLowerCase().includes(q);
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 12, height: "100%", padding: "14px 16px", overflow: "auto" }, children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp-root", style: { display: "flex", flexDirection: "column", gap: 12, height: "100%", padding: "14px 16px", overflow: "auto", borderRadius: 14 }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: THEME_STYLE }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 17, fontWeight: 700 }, children: "\u4F17\u795E\u6BBF" }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp-gold-word", style: { fontSize: 17, fontWeight: 800, letterSpacing: 1 }, children: "\u4F17\u795E\u6BBF" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 12, opacity: 0.6 }, children: "\u672C\u673A\u5F02\u6784\u56DB\u5E2D\u5706\u684C \xB7 \u8BAE\u4E8B\u53F0" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { flex: 1 } }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { onClick: refresh, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconRefreshOutlineRegular, {}) }),
@@ -1518,6 +1583,7 @@ function PantheonPanel() {
         "div",
         {
           "data-testid": "gp-row",
+          className: "gp-list-row",
           onClick: () => void open(s.id),
           style: {
             display: "flex",
