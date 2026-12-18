@@ -1,4 +1,15 @@
 
+## 2026-12-18 众神殿完善第二批：grok 席引擎通道打通（官方 Grok Build CLI）
+
+用户令「下一个 grok 打通」「我要用 Grok Build 带动的 grok，你去社区看看解决方案」。提交 `c781bb2`。
+
+- **社区定论（用户点向社区后当日命中）**：xAI 官方开源仓库 **xai-org/grok-build**（"xAI's coding agent harness"）就是 Grok Build 桌面应用里那个 agent harness 的正规打包（桌面 daemon.log 的「agent harness … signed by harness-prod-1」与 CLI 同源）。官方无头面齐备：`-p/--prompt-file` 单轮、`--output-format json`（text/sessionId/usage 双格式）、`-r/--resume` 跨轮续接（UUIDv7）、`-m` 选模、`--permission-mode plan` 只读、`--no-subagents` 禁派生、`--tools/--disallowed-tools` 闸。**此前 spike 的「桌面引擎自起 + 命名管道 RPC 逆向」路线撤销**——官方 CLI 即同一 harness，无需逆向桌面私有管道（`\\.\pipe\grok-build-desktop-*`）。
+- **本机安装**：官方安装器 `x.ai/cli/install.ps1`（GCS 源 + SHA256 校验 + 可选 mingit，落 `~\.grok\bin`，grok/agent/gork 三名）装 **grok CLI 1.0.112**；安装器把 bin 目录写入用户 PATH（宿主进程 PATH 是启动快照，席位入口直连候选路径优先、PATH 兜底）。鉴权链（seats.js `grokAuthState`）：CLI 自有登录（`~/.grok/auth.json`）→ **订阅 OAuth 令牌复用**（`GROK_AUTH_PROVIDER_COMMAND` 外接助手读 dsh-xai-oauth 的 `home/xai-oauth.json`，TTL 300s 勤续——该 JWT scope 本就带 `grok-cli:access`，与桌面同一把令牌）→ `XAI_API_KEY`。真机探针过程中 CLI 已把订阅令牌缓存成自有登录态（auth.json 落地），免配置即用。
+- **runner.js**：`grokCommand`（任务书恒走 `--prompt-file` 免 argv 32K 上限、`--permission-mode plan` + `--no-subagents` 席位契约、`--resume`、模型 env `GAEA_PANTHEON_GROK_MODEL`）；`runSeatRound` 引擎通道优先，CLI 缺位/未鉴权回落 xAI API（`GAEA_PANTHEON_GROK_API/KEY` 原回落口不变）；共享 spawn 机制加 `jsonObject` 分支（grok 输出单对象 pretty JSON 非 JSONL：text/sessionId/usage 映射、stopReason 分诊、stderr 尾随进错误信息）。
+- **真机实证**：探针 available（1.0.112 · CLI 登录）；`runSeatRound` 真一轮 26.3s 出规范陈词（含「共识状态: 」协议行）、usage 记账（15.2k/1.7k）、UUIDv7 引擎会话；续轮同会话续接缓存命中（cacheRead 16,768）。无头鉴权外接链单独实过（GROK_AUTH_PROVIDER_COMMAND + auth-helper 出令牌 → 9s 一轮）。
+- **冒烟 39→47 项**（grok 鉴权三态/命令构造含 helper 注入与 TTL/探针两态）；verify-all 20 步全绿。**3094 未重启**——新 grok 通道要重启才进宿主（现宿主探针仍报旧口径「spike 进行中」）。
+- **四席现状**：codex ✅ / gaea ✅ / zcode ✅（GLM 直连）/ **grok ✅（Grok Build CLI）**——四席引擎通道首次全通。
+
 ## 2026-12-17 众神殿完善第一批：zcode 席双通道定稿（GLM 直连回落）+ NEEDS INPUT 停车修复 + 宿主冒烟从零补齐
 
 用户令「继续优化完善众神殿」。接上 12-17 上午被打断的 zcode 席收尾（探通三步后卡在 setModel 注册表精确值），当轮把快照与全链探完并定稿。提交 `018aba6`。
