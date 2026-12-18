@@ -440,6 +440,8 @@ gaea/                         V5 自己的仓库（不改 deepseek-harness）
 
 #### A. DSH 原生工具：三个预设各保留哪些
 
+**行清单口径（2026-12-18 用户令）**：三个预设的插件行 = 官方 `standard` 清单**全集 − 有案可查的刻意不挂**。上游 `dsh-agent-preset` 没有继承（配置只有 `id / name / description / order / plugins`），预设各是摊平清单；此前三板块是照 standard 手抄的「精简面」，手抄时漏了 plan-mode / goal / web / 后台作业。现由 `scripts/check-patch-yaml.mjs` 按行 id 对 `preset-standard` 做包含断言守门，刻意不挂清单在脚本里（改清单须同步改预设行上方注释）。
+
 | DSH 工具 | 造价 | 方案 | 文学 | 理由 |
 |---|---|---|---|---|
 | read、glob、grep | 保留 | 保留 | 保留 | 查资料、读文件 |
@@ -450,7 +452,7 @@ gaea/                         V5 自己的仓库（不改 deepseek-harness）
 | read_image（看图） | 默认不挂 | 默认不挂 | 默认不挂 | 识图走 Gaea 的 vision：本地模型，只回文字，省成本。预设绑的模型本身能看图时可以开，做成按预设的开关（我的默认） |
 | ask_user_question | 保留 | 保留 | 保留 | |
 | todo_write | 保留 | 保留 | 保留 | V4 三边都有 |
-| 计划模式（plan-mode） | 保留 | 保留 | 不挂 | V4 文学已摘 |
+| 计划模式（plan-mode） | 保留 | 保留 | 保留 | 2026-12-18 用户令改「保留」：V5 已独立进化，不以 V4 口径为准（原「文学不挂，V4 文学已摘」作废） |
 | present（交付） | 保留 | 保留 | 保留 | |
 | skill + skill-filesystem | 保留 | 保留 | 保留 | 各挂各的技能目录 |
 | agent-instructions（读工作区 AGENTS.md） | 保留 | 保留 | 保留 | V4「行为规矩走板块脑 AGENTS.md」靠它 |
@@ -461,7 +463,7 @@ gaea/                         V5 自己的仓库（不改 deepseek-harness）
 | document_render / convert / recalculate | 不挂 | 不挂 | 不挂 | 与 Gaea 文档工具重叠，两套会让模型选错（我的取舍） |
 | skill-office（python-docx 编辑） | 不挂 | 不挂 | 不挂 | 与 Gaea 真编辑冲突（我的取舍） |
 | workflow、ralph、agent-team | 不挂 | 不挂 | 不挂 | 首期不挂 |
-| goal 工具 | 不挂 | 不挂 | 不挂 | GoalCard 系是在册排除项 |
+| goal 工具 | 保留 | 保留 | 保留 | 2026-12-18 用户令补挂：V4「GoalCard 系」排除项只针对 V4 自建件，上游原生 Goal 栈照 standard 挂（`/goal` 命令 + `get_goal` / `create_goal` / `update_goal`；服务与续行驱动器在宿主层）。原「不挂」作废 |
 | schedule 工具（定时提醒） | 不挂 | 不挂 | 不挂 | |
 | lsp、terminal、run_code、cordis_inspect、插件管理 | 不挂 | 不挂 | 不挂 | 编程域 |
 | browser-use、computer-use | 不挂 | 不挂 | 不挂 | 同 V4 精简面默认关；后续在能力面板开 |

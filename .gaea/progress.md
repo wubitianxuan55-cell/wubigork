@@ -1,3 +1,12 @@
+## 2026-12-18 三板块对齐标准清单——DSH 原生 Goal 栈 / plan-mode / web / 后台作业补挂
+
+用户查「造价、方案、文学下有没有 DSH 自带的目标模式，感觉从来没出现过」——结论：**从来没有**。三板块预设行没挂 `command-goal` / `tool-goal`；上游 Web 根补丁把基础束根级这两行禁了、由预设自挂（服务 `dsh-goal`、续行驱动 `goal-round-driver`、条带 UI `ui-goal` 留宿主层全局生效），所以预设不挂就整面不存在。根因：上游 `dsh-agent-preset` 没有继承（配置只有 `id / name / description / order / plugins`），预设各是摊平清单；编程板块是照官方 standard **全集**复刻所以什么都有，三板块当初是照 standard 手抄的「精简面」，手抄时把非旁车的原生件整批裁掉——规划 §3.12 A 写「保留」的 plan-mode（造价/方案）、web（三边）、`job_*`（造价/方案）一并漏掉，goal 一行则依据 V4 的 GoalCard 排除项（V4 `.gaea/AGENTS.md`「仍在册的排除项」）标了「不挂」。用户两条令：**各模式 = 标准 + 专属件**；**V5 已独立进化，不以 V4 口径为准**（文学 plan-mode 的「V4 文学已摘」理由作废）。
+
+- **施工**（`home/profiles/web/cordis.patch.yml`，纯增量 116 行、零删除）：造价 / 方案各补 `tool-bash`（win32 禁用行，对齐 standard）/ `tool-jobs` / `command-goal` / `tool-goal` / `planning`（plan-mode 整段从 `preset-standard` 逐行取，不手敲）/ `tool-web`；文学补 `command-goal` / `tool-goal` / `planning` / `tool-web`。仍刻意不挂：schedule / cordis / document / 插件管理两件（standard 里本就 disabled）；文学另有命令行族（bash / pwsh / jobs——上游 `tool-jobs` 说明 `job_*` 读/列/取消的是 bash、PTY 生产方登记的任务，无 shell 则没有驱动面）。三份 persona 不动（它们只描述旁车工具面，对 goal / plan / web 本就无陈述，不存在「挂了却说没开」）。
+- **守门**（`scripts/check-patch-yaml.mjs`）新增两条断言：①三板块必挂 goal 两行且不得 disabled；②**三板块行清单 ⊇ `preset-standard` 全集 − 显式「刻意不挂」清单**（清单里的 id 不是 standard 行也 FAIL，防写错后断言静默失效）。负向测试两例（删文学 goal 行 / 删方案 `tool-web`）均报 FAIL、退出 1。
+- **验证**：`verify-all --checks` 7 步全绿。
+- **文档**：规划 §3.12 A 加「行清单口径」说明；plan-mode、goal 两行改「保留」并注明用户令。
+
 ## 2026-12-18 深夜 V5.0.10 发版——全部改动入库、升版、打包、推送
 
 用户令「全部 git 打包推送 V5.0.10」（覆盖此前「只本地提交、不夹带并行改动」的口径：工作树全量入库）。

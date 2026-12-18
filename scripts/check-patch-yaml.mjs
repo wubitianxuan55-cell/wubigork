@@ -119,6 +119,59 @@ if (JSON.stringify(wxPreset.config.plugins).includes('tool-pwsh')) {
   console.error('FAIL: wenxue preset must NOT mount command line (tool-pwsh)')
   process.exit(1)
 }
+// DSH 原生 Goal 栈（2026-12-18 用户令补挂）：三业务板块必须挂 /goal 命令与模型侧工具。
+// 服务与续行驱动器在宿主层（dsh-base 根行）；上游 Web 根补丁禁了根级 command-goal /
+// tool-goal、由预设自挂——预设不挂就整面不存在（三板块此前从未挂过，规划 §3.12
+// 旧「goal 工具不挂」已作废）。
+for (const [id, preset] of [['cost', costPreset], ['proposal', propPreset], ['wenxue', wxPreset]]) {
+  for (const name of ['@deepseek-ai/dsh-command-goal', '@deepseek-ai/dsh-tool-goal']) {
+    const row = preset.config.plugins.find((p) => p.name === name)
+    if (!row || row.disabled !== undefined) {
+      console.error(`FAIL: preset-${id} must mount DSH native goal row ${name}（不得 disabled）`)
+      process.exit(1)
+    }
+  }
+}
+// 板块 = 官方 standard 清单全集 − 有案可查的刻意不挂（2026-12-18 用户令：各模式是「标准 +
+// 专属件」，V5 已独立进化、不以 V4 口径为准）。上游 agent-preset 无继承（配置只有
+// id/name/description/order/plugins），预设各是摊平清单——此前三板块是照 standard 手抄的
+// 「精简面」，手抄时把 plan-mode / goal / tool-web / tool-jobs 整批漏掉。这里按行 id 对
+// preset-standard 做包含断言，再掉任何一行直接 FAIL。
+const stdPreset = doc.find((e) => e.id === 'preset-standard' && e.config && e.config.id === 'standard')
+if (!stdPreset) {
+  console.error('FAIL: preset-standard missing（板块包含断言的基准）')
+  process.exit(1)
+}
+const stdRows = stdPreset.config.plugins.map((p) => p.id)
+// 刻意不挂清单：键=板块，值=standard 里不挂的行 id。增删必须同步写 preset 行上方注释。
+// 三板块共有：schedule（定时）/ cordis（编程域）/ document（与 Gaea 文档工具重叠）/
+// 插件管理两件（standard 里本就 disabled）。文学另有命令行族：无 shell 则 job_* 没有驱动面。
+const deliberatelyAbsent = {
+  cost: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
+  proposal: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
+  wenxue: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market', 'tool-bash', 'tool-pwsh', 'tool-jobs'],
+}
+for (const [id, preset] of [['cost', costPreset], ['proposal', propPreset], ['wenxue', wxPreset]]) {
+  const have = new Set(preset.config.plugins.map((p) => p.id))
+  for (const row of stdRows) {
+    if (deliberatelyAbsent[id].includes(row)) {
+      if (have.has(row)) {
+        console.error(`FAIL: preset-${id} 不得挂 ${row}（在刻意不挂清单里；要挂先改清单与行上方注释）`)
+        process.exit(1)
+      }
+    } else if (!have.has(row)) {
+      console.error(`FAIL: preset-${id} 缺 standard 行 ${row}（板块 = standard 全集 − 刻意不挂）`)
+      process.exit(1)
+    }
+  }
+  for (const row of deliberatelyAbsent[id]) {
+    if (!stdRows.includes(row)) {
+      console.error(`FAIL: 刻意不挂清单里的 ${id}:${row} 不是 standard 的行（id 写错会让断言静默失效）`)
+      process.exit(1)
+    }
+  }
+}
+console.log('boards ⊇ standard − deliberate: cost / proposal / wenxue OK')
 const mcpWx = wxPreset.config.plugins.find((p) => p.id === 'mcp-wenxue')
 if (
   !mcpWx ||
