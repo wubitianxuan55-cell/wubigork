@@ -40,7 +40,7 @@ import { spawn } from 'node:child_process'
 import { writeFileSync, mkdirSync, existsSync, rmSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { clampRunes, LIMITS } from './brief.js'
-import { isScript, resolveOnPath, zcodeEntryCandidates, zcodePersonalProvider, zcodeBuiltinProvider, zcodeApiConfig, zcodeSeedSession, zcodeTransport, zcodeAcpState, zcodeAcpSpawnEnv, zcodeAcpModelTarget, grokExe, grokAuthState, dshBin, deepseekApiKey } from './seats.js'
+import { isScript, resolveOnPath, zcodeEntryCandidates, zcodePersonalProvider, zcodeBuiltinProvider, zcodeApiConfig, zcodeSeedSession, zcodeTransport, zcodeAcpState, zcodeAcpSpawnEnv, zcodeAcpModelTarget, grokExe, grokAuthState, grokAuthHelperCommand, dshBin, deepseekApiKey } from './seats.js'
 
 export const DEFAULT_ROUND_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -74,13 +74,40 @@ function makeStreamState() {
     failReason: '',
     rawTail: '',         // 原始输出尾部环（事件全对不上时救场用）
     sawDelta: false,
+    traceSeq: 0,
+    traceFallback: {},
   }
 }
 
 const asStr = (v) => (typeof v === 'string' ? v : '')
 const asInt = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0 }
+const emitTrace = (o, event) => {
+  try { o?.onTrace?.(event) } catch { /* 轨迹是旁路观测，不能打断席位 */ }
+}
+const traceText = (value, max = 360) => {
+  const text = String(value || '').replace(/\s+/g, ' ').trim()
+  return [...text].length > max ? [...text].slice(0, max).join('') + '…' : text
+}
+const traceAcpStatus = (status) => {
+  const s = String(status || '').toLowerCase()
+  if (['completed', 'success', 'succeeded', 'done'].includes(s)) return 'completed'
+  if (['failed', 'error', 'rejected'].includes(s)) return 'failed'
+  if (['cancelled', 'canceled'].includes(s)) return 'cancelled'
+  return s ? 'running' : 'info'
+}
+const traceAcpDetail = (u) => {
+  const parts = []
+  if (u?.rawInput !== undefined) parts.push(String(u.rawInput))
+  const content = Array.isArray(u?.content) ? u.content : []
+  for (const block of content.slice(0, 4)) {
+    if (block?.type === 'content' && block.content?.type === 'text') parts.push(traceText(block.content.text, 280))
+    else if (block?.type === 'diff' && block.path) parts.push('文件：' + block.path)
+    else if (block?.type === 'terminal' && block.terminalId) parts.push('终端：' + block.terminalId)
+  }
+  return traceText(parts.filter(Boolean).join(' · '), 420)
+}
 
-function applyEvent(st, obj, onDelta) {
+function applyEvent(st, obj, onEvent) {
   const type = asStr(obj.type).toLowerCase()
   const payload = obj.payload && typeof obj.payload === 'object' ? obj.payload : null
   const payloadKind = payload ? asStr(payload.kind).toLowerCase() : ''
@@ -101,7 +128,6 @@ function applyEvent(st, obj, onDelta) {
     if (t) {
       st.sawDelta = true
       st.deltaReassembly += t
-      if (onDelta) onDelta({ deltaReassembly: st.deltaReassembly, engineSessionId: st.engineSessionId || '' })
     }
   }
 
@@ -120,7 +146,6 @@ function applyEvent(st, obj, onDelta) {
     if (delta) {
       st.sawDelta = true
       st.deltaReassembly += delta
-      if (onDelta) onDelta(delta)
     }
   }
 
@@ -132,6 +157,10 @@ function applyEvent(st, obj, onDelta) {
       st.usage.inputTokens += asInt(u.inputTokens)
       st.usage.cacheReadTokens += asInt(u.cacheReadTokens)
       st.usage.outputTokens += asInt(u.outputTokens)
+      onEvent?.({
+        id: 'step:' + st.usage.steps, type: 'step', status: 'completed', label: '引擎步骤 ' + st.usage.steps + ' 完成',
+        detail: '输入 ' + asInt(u.inputTokens) + ' · 缓存 ' + asInt(u.cacheReadTokens) + ' · 输出 ' + asInt(u.outputTokens),
+      })
     }
   }
 
@@ -177,21 +206,55 @@ function applyEvent(st, obj, onDelta) {
       st.failed = true
       st.failReason = asStr(item?.text || item?.message || '席位引擎报错')
     }
+    if (itemType && !['agent_message', 'assistant_message', 'error', 'reasoning', 'thinking'].includes(itemType)) {
+      const failed = type === 'item.completed' && (item?.status === 'failed' || (Number.isFinite(Number(item?.exit_code)) && Number(item.exit_code) !== 0))
+      const command = item?.command || item?.cmd || ''
+      const name = item?.name || item?.tool_name || ''
+      const label = command
+        ? '执行命令：' + traceText(Array.isArray(command) ? command.join(' ') : command, 150)
+        : name ? '调用工具：' + traceText(name, 120) : traceText(itemType.replace(/_/g, ' '), 140)
+      const detail = [
+        Number.isFinite(Number(item?.exit_code)) ? '退出码 ' + item.exit_code : '',
+        item?.cwd ? '目录 ' + traceText(item.cwd, 120) : '',
+        item?.aggregated_output ? traceText(item.aggregated_output, 260) : '',
+      ].filter(Boolean).join(' · ')
+      let traceId = item?.id || item?.call_id
+      if (!traceId) {
+        if (type === 'item.started' || !st.traceFallback[itemType]) traceId = itemType + '-' + (++st.traceSeq)
+        else traceId = st.traceFallback[itemType]
+        if (type === 'item.started') st.traceFallback[itemType] = traceId
+      }
+      onEvent?.({
+        id: 'tool:' + String(traceId),
+        type: /command|shell|exec|bash|pwsh/.test(itemType) ? 'command' : /tool|mcp/.test(itemType) ? 'tool' : 'step',
+        status: type === 'item.started' ? 'running' : failed ? 'failed' : 'completed',
+        label, detail, kind: itemType,
+      })
+    }
   }
 }
 
-function parseStream(state, chunk) {
+function consumeStreamLine(state, line, onEvent) {
+  const t = String(line || '').trim()
+  if (!t.startsWith('{')) return
+  try { applyEvent(state, JSON.parse(t), onEvent) } catch { /* 半行/噪声：忽略 */ }
+}
+
+function parseStream(state, chunk, onEvent) {
   state.rawTail = (state.rawTail + chunk).slice(-4000)
-  // JSON-lines：按行拆，残行留缓冲
+  // JSON-lines：按行拆，残行留缓冲；进程关闭时 flushStream 再消费末行。
   let buffer = state.lineBuf || ''
   const lines = (buffer + chunk).split('\n')
   state.lineBuf = lines.pop() || ''
-  for (const line of lines) {
-    const t = line.trim()
-    if (!t.startsWith('{')) continue
-    try {
-      applyEvent(state, JSON.parse(t))
-    } catch { /* 半行/噪声：忽略 */ }
+  for (const line of lines) consumeStreamLine(state, line, onEvent)
+}
+
+function flushStream(state, onEvent) {
+  const tail = String(state.lineBuf || '').trim()
+  state.lineBuf = ''
+  if (tail) {
+    state.rawTail = (state.rawTail + tail).slice(-4000)
+    consumeStreamLine(state, tail, onEvent)
   }
 }
 
@@ -223,7 +286,7 @@ export function codexCommand({ prompt, resumeId }) {
   return { exe, args, stdin: clampRunes(prompt) }
 }
 
-/** zcode：V4 zcodeCommandSpec 移植（plan 模式、禁派生、stream-json、provider env）。
+/** zcode：V4 zcodeCommandSpec 移植（yolo 模式、禁派生、stream-json、provider env）。
  * 只在有续接凭证（用户续接 ID 或种子会话）时可用——裸无头 --prompt 撞上游选模缺口。 */
 export function zcodeCommand({ prompt, resumeId, seatWorkDir, images = [] }) {
   const exe = resolveOnPath('node')
@@ -245,7 +308,8 @@ export function zcodeCommand({ prompt, resumeId, seatWorkDir, images = [] }) {
   }
   const args = []
   for (const img of images) args.push('--attach', img)
-  args.push('--prompt', promptArg, '--cwd', seatWorkDir, '--mode', 'plan',
+  // 2026-12-18 用户令「zcode 取消 plan 模式」：与原生 ACP 席位桥同取 yolo。
+  args.push('--prompt', promptArg, '--cwd', seatWorkDir, '--mode', 'yolo',
     // 一席必须代表一个独立判断主体：禁派生子代理/工作流（V4 席位契约）
     '--disallowed-tools', 'Agent', 'Workflow',
     '--output-format', 'stream-json', '--no-color')
@@ -270,7 +334,7 @@ export function zcodeCommand({ prompt, resumeId, seatWorkDir, images = [] }) {
 
 function terminateChildTree(child) {
   const pid = child?.pid
-  if (!pid) return
+  if (!pid || child.exitCode !== null || child.signalCode !== null) return
   if (process.platform === 'win32') {
     try {
       const killer = spawn('taskkill', ['/pid', String(pid), '/t', '/f'], { shell: false, windowsHide: true, stdio: 'ignore' })
@@ -305,7 +369,7 @@ export function zcodeAcpEmbeddedFailure(text) {
 }
 
 /**
- * 一轮 ACP：initialize → session/new|resume → 强制 plan → 选择桌面已授权模型 →
+ * 一轮 ACP：initialize → session/new|resume → 收口 yolo（非 plan）→ 选择桌面已授权模型 →
  * session/prompt，边收 `agent_message_chunk` 边直播。一轮一桥进程；ACP sessionId
  * 持久化在 Pantheon seatSessions，下一轮 `session/resume` 由社区桥恢复原生上下文
  * 与原生工具。桥的 stdout 只承载 ACP JSON-RPC，stderr 留诊断尾部。
@@ -315,6 +379,11 @@ export async function runZcodeAcpSeat(o, startedAt = Date.now(), acp = zcodeAcpS
   const usage = zeroUsage()
   if (!acp?.available) return { ok: false, error: acp?.reason || 'zcode-acp-server 未就绪', durationMs: Date.now() - startedAt, usage, engineSessionId: '' }
   mkdirSync(seatWorkDir, { recursive: true })
+  emitTrace(o, {
+    id: 'engine', type: 'engine', status: 'running',
+    label: String(resumeId || '').trim() ? '恢复 ZCode 原生会话' : '建立 ZCode 原生会话',
+    detail: '连接官方 app-server',
+  })
   const child = spawn(process.execPath, [acp.entry], {
     cwd: seatWorkDir,
     env: zcodeAcpSpawnEnv(acp),
@@ -331,6 +400,8 @@ export async function runZcodeAcpSeat(o, startedAt = Date.now(), acp = zcodeAcpS
   let sessionId = ''
   let text = ''
   let configOptions = []
+  let sawThought = false
+  let sawOutput = false
   const pending = new Map()
   const seenTools = new Set()
 
@@ -402,12 +473,29 @@ export async function runZcodeAcpSeat(o, startedAt = Date.now(), acp = zcodeAcpS
       if (sessionId && params.sessionId && params.sessionId !== sessionId) continue
       const update = params.update && typeof params.update === 'object' ? params.update : {}
       if (update.sessionUpdate === 'config_option_update' && Array.isArray(update.configOptions)) configOptions = update.configOptions
+      if (update.sessionUpdate === 'agent_thought_chunk' && !sawThought) {
+        sawThought = true
+        emitTrace(o, { id: 'model', type: 'model', status: 'running', label: '模型处理中', detail: '可观察阶段；不记录隐藏思维内容' })
+      }
       if (update.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text' && typeof update.content.text === 'string') {
         text += update.content.text
+        if (!sawOutput) {
+          sawOutput = true
+          emitTrace(o, { id: 'model', type: 'model', status: 'completed', label: '模型处理完成', detail: '' })
+          emitTrace(o, { id: 'output', type: 'output', status: 'running', label: '模型开始收声', detail: '' })
+        }
         if (onDelta && text) onDelta({ deltaReassembly: text, engineSessionId: sessionId })
       } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
         const id = String(update.toolCallId || '')
         if (id) seenTools.add(id)
+        emitTrace(o, {
+          id: 'tool:' + (id || 'unknown'),
+          type: update.kind === 'execute' ? 'command' : 'tool',
+          kind: update.kind || undefined,
+          status: traceAcpStatus(update.status),
+          label: update.title || undefined,
+          detail: traceAcpDetail(update),
+        })
       }
     }
   })
@@ -432,7 +520,7 @@ export async function runZcodeAcpSeat(o, startedAt = Date.now(), acp = zcodeAcpS
     await request('initialize', {
       protocolVersion: 1,
       clientCapabilities: {},
-      clientInfo: { name: 'Gaea Pantheon', version: '5.0.9' },
+      clientInfo: { name: 'Gaea Pantheon', version: '5.0.10' },
     })
     let session
     let resumedUsingId = ''
@@ -453,11 +541,12 @@ export async function runZcodeAcpSeat(o, startedAt = Date.now(), acp = zcodeAcpS
     if (!sessionId) throw new Error('zcode-acp 未返回 sessionId')
     if (Array.isArray(session.configOptions)) configOptions = session.configOptions
 
-    // 用户级 zcode-acp 配置优先级高于环境变量；这里再显式收口到 plan，保证席位只取证。
+    // 用户级 zcode-acp 配置优先级高于环境变量；这里再显式收口到 yolo（2026-12-18
+    // 用户令「zcode 取消 plan 模式」），避免桌面配置把席位带回 plan。
     const modeOption = configOptions.find((x) => x?.id === 'mode')
     const modeNow = String(session?.modes?.currentModeId || modeOption?.currentValue || '')
-    if (modeNow !== 'plan') {
-      const changed = await request('session/set_config_option', { sessionId, configId: 'mode', value: 'plan' })
+    if (modeNow !== 'yolo') {
+      const changed = await request('session/set_config_option', { sessionId, configId: 'mode', value: 'yolo' })
       if (Array.isArray(changed?.configOptions)) configOptions = changed.configOptions
     }
 
@@ -472,6 +561,11 @@ export async function runZcodeAcpSeat(o, startedAt = Date.now(), acp = zcodeAcpS
     } else if (acp.preference?.explicit) {
       throw new Error('ZCode 模型菜单为空，无法兑现显式模型偏好')
     }
+    emitTrace(o, {
+      id: 'engine', type: 'engine', status: 'completed',
+      label: resumedUsingId ? 'ZCode 原生会话已恢复' : 'ZCode 原生会话已建立',
+      detail: (targetModel || String(modelOption?.currentValue || '')) + ' · yolo · 原生工具可用',
+    })
 
     const answer = await request('session/prompt', {
       sessionId,
@@ -528,19 +622,12 @@ export function grokCommand({ prompt, resumeId, seatWorkDir }) {
   if (model) args.push('-m', model)
   const env = { ...process.env, NO_COLOR: '1' }
   if (auth.via === 'subscription-oauth') {
-    const helper = join(seatWorkDir, 'grok-auth-helper.mjs')
-    writeFileSync(helper, GROK_AUTH_HELPER_MJS, 'utf8')
-    env.GROK_AUTH_PROVIDER_COMMAND = 'node ' + helper.replace(/\\/g, '/') + ' ' + auth.tokenFile.replace(/\\/g, '/')
+    // 与 ACP 席（seats.js armGrokAcpAuth）同一个外接鉴权助手、同一个命令串
+    env.GROK_AUTH_PROVIDER_COMMAND = grokAuthHelperCommand(auth.tokenFile)
     env.GROK_AUTH_TOKEN_TTL = '300'
   }
   return { exe, args, env, cleanupPaths: [promptFile], jsonObject: true }
 }
-
-const GROK_AUTH_HELPER_MJS = [
-  "import { readFileSync } from 'node:fs'",
-  "try { const t = JSON.parse(readFileSync(process.argv[2], 'utf8'))?.credential?.access || ''; if (!t) process.exit(3); process.stdout.write(t) } catch { process.exit(3) }",
-  '',
-].join('\n')
 
 // ── gaea 席：DSH 官方无头单轮（`dsh headless`，2026-12-18 后端自驱编排拍板）──
 
@@ -590,6 +677,7 @@ export function dshHeadlessCommand({ prompt, resumeId, seatWorkDir }) {
 export async function runSeatRound(o) {
   const { seat, prompt, resumeId = '', seatWorkDir, images = [], onDelta, timeoutMs = DEFAULT_ROUND_TIMEOUT_MS, signal } = o
   const startedAt = Date.now()
+  const traceEvent = (event) => emitTrace(o, event)
   let command
   try {
     if (seat.channel === 'grok') {
@@ -599,7 +687,7 @@ export async function runSeatRound(o) {
       } catch (cliErr) {
         const apiBase = String(process.env.GAEA_PANTHEON_GROK_API || '').trim().replace(/\/+$/, '')
         const key = String(process.env.GAEA_PANTHEON_GROK_KEY || '').trim()
-        if (apiBase && key) return await runOpenAiCompatSeat(o, startedAt, apiBase, key, String(process.env.GAEA_PANTHEON_GROK_MODEL || 'grok-4'))
+        if (apiBase && key) return await runOpenAiCompatSeat(o, startedAt, apiBase, key, String(process.env.GAEA_PANTHEON_GROK_MODEL || 'grok-4'), 'xAI API')
         return { ok: false, error: String(cliErr?.message || cliErr), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
       }
     }
@@ -613,7 +701,7 @@ export async function runSeatRound(o) {
       } catch (cliErr) {
         const key = deepseekApiKey()
         if (!key) return { ok: false, error: String(cliErr?.message || cliErr), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
-        return await runOpenAiCompatSeat(o, startedAt, 'https://api.deepseek.com/v1', key, String(process.env.GAEA_PANTHEON_GAEA_MODEL || 'deepseek-flash'))
+        return await runOpenAiCompatSeat(o, startedAt, 'https://api.deepseek.com/v1', key, String(process.env.GAEA_PANTHEON_GAEA_MODEL || 'deepseek-flash'), 'DeepSeek API')
       }
     }
     else if (seat.id === 'zcode') {
@@ -634,30 +722,44 @@ export async function runSeatRound(o) {
     return { ok: false, error: String(e?.message || e), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
   }
   mkdirSync(seatWorkDir, { recursive: true })
+  emitTrace(o, {
+    id: 'engine', type: 'engine', status: 'running', label: (seat.name || seat.id || '席位') + ' 引擎启动',
+    detail: '通道 ' + String(seat.channel || seat.id || 'cli') + (resumeId ? ' · 续接会话' : ' · 新会话'),
+  })
   const st = makeStreamState()
   if (resumeId && !command.stdin) st.engineSessionId = String(resumeId).trim()
   await new Promise((resolve) => {
     const child = startProcess(command.exe, command.args, { cwd: seatWorkDir, env: command.env || process.env, stdin: command.stdin })
-    let timer = setTimeout(() => finish(new Error('席位轮超时（' + Math.round(timeoutMs / 60000) + ' 分钟）——已终止')), timeoutMs)
+    let finished = false
+    let timer = null
+    const onAbort = () => finish(new Error('已被终止'))
     const finish = (err) => {
-      clearTimeout(timer)
-      timer = null
-      try { child.kill() } catch { /* 已退出 */ }
+      if (finished) return
+      finished = true
+      if (timer) clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      if (err) terminateChildTree(child)
       resolve(err ? { err } : null)
     }
-    signal?.addEventListener('abort', () => finish(new Error('已被终止')), { once: true })
+    timer = setTimeout(() => finish(new Error('席位轮超时（' + Math.round(timeoutMs / 60000) + ' 分钟）——已终止')), timeoutMs)
+    signal?.addEventListener('abort', onAbort, { once: true })
     child.stdout?.setEncoding('utf8')
     child.stdout?.on('data', (chunk) => {
       // grok CLI --output-format json 是单个 pretty JSON 对象（非 JSONL）：整段攒好收尾解析
       if (command.jsonObject) { st.jsonRaw = (st.jsonRaw || '') + chunk; return }
-      parseStream(st, String(chunk))
+      parseStream(st, String(chunk), traceEvent)
       if (onDelta && st.sawDelta) onDelta({ deltaReassembly: st.deltaReassembly, engineSessionId: st.engineSessionId || '' })
     })
     child.stderr?.setEncoding('utf8')
     child.stderr?.on('data', (chunk) => { st.errTail = ((st.errTail || '') + chunk).slice(-800) })
     child.on('error', (e) => finish(e))
-    child.on('close', () => finish(null))
+    child.on('close', (code, closeSignal) => {
+      if (code && code !== 0 && !st.completed) {
+        finish(new Error('席位进程异常退出（code=' + code + (closeSignal ? ', signal=' + closeSignal : '') + '）' + (st.errTail ? '：' + st.errTail.trim() : '')))
+      } else finish(null)
+    })
   }).then((r) => { if (r?.err && !st.failed && !st.completed) { st.failed = true; st.failReason = String(r.err.message || r.err) } })
+  flushStream(st, traceEvent)
   if (command.jsonObject) {
     // grok CLI 单对象回包：{ text, stopReason, sessionId, usage{…双格式} }
     try {
@@ -681,12 +783,13 @@ export async function runSeatRound(o) {
   for (const p of command.cleanupPaths || []) { try { rmSync(p, { force: true }) } catch { /* 忽略 */ } }
   const text = finalizeStream(st)
   const engineSessionId = st.engineSessionId
-  if (st.failed && !text) {
+  if (st.failed) {
     return { ok: false, error: st.failReason || '席位无输出', durationMs: Date.now() - startedAt, usage: st.usage, engineSessionId }
   }
   if (!text) {
     return { ok: false, error: '席位无可读输出（事件流未能解析出发言）', durationMs: Date.now() - startedAt, usage: st.usage, engineSessionId }
   }
+  emitTrace(o, { id: 'engine', type: 'engine', status: 'completed', label: (seat.name || seat.id || '席位') + ' 引擎执行完成', detail: engineSessionId ? '引擎会话 ' + String(engineSessionId).slice(0, 18) + '…' : '' })
   return { ok: true, text, usage: st.usage, engineSessionId, durationMs: Date.now() - startedAt }
 }
 
@@ -695,12 +798,13 @@ const zeroUsage = () => ({ steps: 0, inputTokens: 0, cacheReadTokens: 0, outputT
 // ── grok 回落通道（xAI API；引擎通道 grokCommand 不可用时才走）──
 
 /** OpenAI 兼容回落通道（非流式单发；会话续接靠全量重放——首期够用）。 */
-async function runOpenAiCompatSeat(o, startedAt, apiBase, key, model) {
+async function runOpenAiCompatSeat(o, startedAt, apiBase, key, model, label = '兼容 API') {
   const { prompt, resumeId = '', onDelta, signal } = o
   const history = Array.isArray(o.historyMessages) ? o.historyMessages : []
   const messages = resumeId
     ? [...history, { role: 'user', content: clampRunes(prompt) }]
     : [{ role: 'user', content: clampRunes(prompt) }]
+  emitTrace(o, { id: 'engine', type: 'engine', status: 'running', label: label + ' 请求已发送', detail: '模型 ' + model })
   try {
     const res = await fetch(apiBase + '/chat/completions', {
       method: 'POST',
@@ -708,12 +812,13 @@ async function runOpenAiCompatSeat(o, startedAt, apiBase, key, model) {
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
       body: JSON.stringify({ model, messages }),
     })
-    if (!res.ok) throw new Error('xAI API ' + res.status + ': ' + (await res.text()).slice(0, 300))
+    if (!res.ok) throw new Error(label + ' ' + res.status + ': ' + (await res.text()).slice(0, 300))
     const data = await res.json()
     const text = String(data?.choices?.[0]?.message?.content || '').trim()
-    if (!text) throw new Error('xAI API 空回复')
+    if (!text) throw new Error(label + ' 空回复')
     const u = data?.usage || {}
     if (onDelta) onDelta({ deltaReassembly: text, engineSessionId: '' })
+    emitTrace(o, { id: 'engine', type: 'engine', status: 'completed', label: label + ' 响应完成', detail: '模型 ' + model })
     return {
       ok: true, text,
       usage: { steps: 1, inputTokens: asInt(u.prompt_tokens), cacheReadTokens: asInt(u.prompt_tokens_details?.cached_tokens), outputTokens: asInt(u.completion_tokens) },
@@ -722,6 +827,7 @@ async function runOpenAiCompatSeat(o, startedAt, apiBase, key, model) {
     }
   } catch (e) {
     if (String(e?.name || '') === 'AbortError') return { ok: false, error: '已被终止', durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
+    emitTrace(o, { id: 'engine', type: 'engine', status: 'failed', label: label + ' 请求失败', detail: String(e?.message || e) })
     return { ok: false, error: String(e?.message || e), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
   }
 }
@@ -735,11 +841,12 @@ export async function runZcodeApiSeat(o, startedAt) {
   if (!cfg) {
     return {
       ok: false,
-      error: 'zcode 席无可用通道：CLI 无头选模是上游缺口（未配种子会话 GAEA_PANTHEON_ZCODE_SEED_SESSION），GLM 直连 Key 也未发现（GAEA_PANTHEON_ZCODE_API_KEY 未配，桌面端 ZCode 的 ~/.zcode/v2/config.json 里也没有 builtin:zai Key）',
+      error: 'zcode 席当前只能降级：原生 ACP 不可用（或 GAEA_PANTHEON_ZCODE_TRANSPORT=api），旧种子会话 GAEA_PANTHEON_ZCODE_SEED_SESSION 未配，GLM 直连 Key 也未发现（GAEA_PANTHEON_ZCODE_API_KEY 未配，桌面端 ZCode 的 ~/.zcode/v2/config.json 里也没有 builtin:zai Key）',
       durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '',
     }
   }
   const maxTokens = Math.max(256, Math.min(65536, Math.round(Number(process.env.GAEA_PANTHEON_ZCODE_MAX_TOKENS) || 16384)))
+  emitTrace(o, { id: 'engine', type: 'engine', status: 'running', label: 'GLM 直连请求已发送', detail: '模型 ' + cfg.model })
   try {
     const res = await fetch(cfg.base + '/v1/messages', {
       method: 'POST',
@@ -756,6 +863,7 @@ export async function runZcodeApiSeat(o, startedAt) {
       .trim()
     if (!text) throw new Error('GLM 直连空回复（content 无 text 块）')
     if (o.onDelta) o.onDelta({ deltaReassembly: text, engineSessionId: '' })
+    emitTrace(o, { id: 'engine', type: 'engine', status: 'completed', label: 'GLM 直连响应完成', detail: '模型 ' + cfg.model })
     const u = data?.usage || {}
     return {
       ok: true, text,
@@ -765,6 +873,7 @@ export async function runZcodeApiSeat(o, startedAt) {
     }
   } catch (e) {
     if (String(e?.name || '') === 'AbortError') return { ok: false, error: '已被终止', durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
+    emitTrace(o, { id: 'engine', type: 'engine', status: 'failed', label: 'GLM 直连请求失败', detail: String(e?.message || e) })
     return { ok: false, error: String(e?.message || e), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
   }
 }

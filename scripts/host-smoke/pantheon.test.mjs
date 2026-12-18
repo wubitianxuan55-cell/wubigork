@@ -12,9 +12,10 @@
 //   RPC 面：inventory 出席位与场次、note gate 放行、export md。
 // 全程假 fetch（安全网即断言：探针/编排路径一联网就炸）、服务全走临时家。
 // 用法：node pantheon.test.mjs <plugins/gaea-pantheon/lib 目录>
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const lib = process.argv[2]
@@ -40,9 +41,29 @@ const setEnv = (o) => {
 const mod = await import(pathToFileURL(join(lib, 'index.js')).href)
 const runner = await import(pathToFileURL(join(lib, 'pantheon', 'runner.js')).href)
 const seatsMod = await import(pathToFileURL(join(lib, 'pantheon', 'seats.js')).href)
-const { LIMITS, assembleChairPrompt } = await import(pathToFileURL(join(lib, 'pantheon', 'brief.js')).href)
+const { extractProtocol } = await import(pathToFileURL(join(lib, 'pantheon', 'protocol.js')).href)
+const { LIMITS, assembleChairPrompt, assembleSeatPrompt, assembleVerdictPrompt } = await import(pathToFileURL(join(lib, 'pantheon', 'brief.js')).href)
+const { parseChairDecision } = await import(pathToFileURL(join(lib, 'pantheon', 'protocol.js')).href)
 let pass = 0, fail = 0
 const check = (name, cond, extra = '') => { if (cond) { pass++; console.log('  ok  ', name) } else { fail++; console.log('  FAIL', name, extra) } }
+
+// ── 主席终局信号：与小结格式示例一致（2026-12-18 真机：主席照格式给
+// {"decision":"completed","alignment":"on-track","driftNote":""} 被误判「无法识别」）──
+{
+  const envelope = (payload) => '真分歧：无。\n<pantheon-chair>' + JSON.stringify(payload) + '</pantheon-chair>'
+  const closed = parseChairDecision(envelope({ decision: 'completed', alignment: 'on-track', driftNote: '' }))
+  check('终局信号：completed 不带 detail 也算收口动议（格式示例即如此）', closed.malformed === false && closed.decision.status === 'completed', JSON.stringify(closed))
+  const going = parseChairDecision(envelope({ decision: 'continue', alignment: 'on-track', driftNote: '' }))
+  check('终局信号：continue 照常', going.malformed === false && going.decision.status === 'continue', JSON.stringify(going))
+  const askNoDetail = parseChairDecision(envelope({ decision: 'needs-input' }))
+  check('终局信号：needs-input 缺 detail 判不了（宿主要拿它当停车问题）', askNoDetail.malformed === true && askNoDetail.decision.status === 'continue', JSON.stringify(askNoDetail))
+  const ask = parseChairDecision(envelope({ decision: 'needs-input', detail: '预算上限是多少？' }))
+  check('终局信号：needs-input 带 detail 成立', ask.malformed === false && ask.decision.status === 'needs-input' && ask.decision.detail === '预算上限是多少？', JSON.stringify(ask))
+  const odd = parseChairDecision(envelope({ decision: 'wrap-up' }))
+  check('终局信号：未知值降级 continue 并留痕', odd.malformed === true && odd.decision.status === 'continue', JSON.stringify(odd))
+  const none = parseChairDecision('真分歧：无。下轮必答：无。')
+  check('终局信号：没写信封不算 malformed', none.malformed === false && none.decision.status === 'continue', JSON.stringify(none))
+}
 
   // 后端自驱编排（2026-12-18）：start/resume 会点火宿主 run 循环——冒烟注入
   // 全不可用探针钉住「不自动开跑」（席位执行走测试内的直接调用+假 fetch）。
@@ -53,6 +74,28 @@ const check = (name, cond, extra = '') => { if (cond) { pass++; console.log('  o
   const makeCtx = () => ({ effect: (fn) => fn(), inject: (_deps, cb) => cb({ connection: fakeConnection }), get: () => undefined })
   mod.apply(makeCtx())
   check('根级 RPC 路由注册', Boolean(routes['/api/gaea-pantheon']))
+  const registeredTools = []
+  mod.apply({
+    inject: (deps, cb) => {
+      if (deps.includes('tools')) cb({ tools: { register: (tool) => registeredTools.push(tool) } })
+    },
+  }, { face: 'tool' })
+  const toolNames = registeredTools.map((t) => t.name).sort()
+  check('独立主席专属工具面：9 件编排/汇总/裁决工具齐备', JSON.stringify(toolNames) === JSON.stringify([
+    'pantheon_chair_brief', 'pantheon_chair_dispatch', 'pantheon_chair_summary', 'pantheon_chair_verdict',
+    'pantheon_ledger_set', 'pantheon_note_add', 'pantheon_seats', 'pantheon_session_get', 'pantheon_session_list',
+  ]), JSON.stringify(toolNames))
+  check('主席工具边界：dispatch/brief 不含 moderation，子席无法借主席工具代写汇总',
+    !JSON.stringify(registeredTools.find((t) => t.name === 'pantheon_chair_dispatch')?.parameters || {}).includes('moderation')
+    && /主席落轮间小结/.test(registeredTools.find((t) => t.name === 'pantheon_chair_summary')?.description || '')
+    && /主席收口/.test(registeredTools.find((t) => t.name === 'pantheon_chair_verdict')?.description || '')
+    // 主席是编排者：点名工具的描述写明圆桌规则与「没有轮次上限，何时收口由你判断」
+    // （2026-12-18 用户两次纠正：「主席像汇总的子席」「取消轮次约束，由主席决定何时结束」）
+    && /圆桌规则/.test(registeredTools.find((t) => t.name === 'pantheon_chair_dispatch')?.description || '')
+    && /没有轮次上限/.test(registeredTools.find((t) => t.name === 'pantheon_chair_dispatch')?.description || '')
+    && /没有轮次上限/.test(registeredTools.find((t) => t.name === 'pantheon_chair_verdict')?.description || '')
+    && !/轮次上限\/预算/.test(registeredTools.find((t) => t.name === 'pantheon_chair_verdict')?.description || '')
+    && !/Host 自动轮次已按名册调度/.test(registeredTools.find((t) => t.name === 'pantheon_chair_dispatch')?.description || ''))
   // 行为断言统一走 svc.dispatch（生产为模块级单例：RPC 与工具面同实例；
   // 冒烟里 apply 自建的 wire 实例与 svc 是两个对象，HTTP wire 会读到自己的陈旧缓存）
   const call = async (endpoint, payload) => await svc.dispatch(endpoint, payload || {})
@@ -146,6 +189,8 @@ setEnv(null)
   setEnv({ GAEA_PANTHEON_GROK_AUTH_FILE: authFile })
   const probe0 = await seatsMod.probeSeat('grok')
   check('探针：grok 无鉴权 → 不可用带指引', probe0.available === false && /鉴权|登录|安装/.test(probe0.reason || ''), JSON.stringify(probe0))
+  const unarmedEnv = {}
+  check('armGrokAcpAuth：订阅 OAuth 不在位 → 不动 env（CLI 自有登录 / API Key 照常）', seatsMod.armGrokAcpAuth(unarmedEnv) === false && unarmedEnv.GROK_AUTH_PROVIDER_COMMAND === undefined && unarmedEnv.GROK_AUTH_TOKEN_TTL === undefined, JSON.stringify(unarmedEnv))
   // 订阅 OAuth 令牌文件（dsh-xai-oauth 形状）落 DSH_HOME → 自动发现
   writeFileSync(join(home, 'xai-oauth.json'), JSON.stringify({ version: 1, credential: { access: 'jwt-test-token', refresh: 'r', expires: Date.now() + 3600e3 } }), 'utf8')
   const auth = seatsMod.grokAuthState()
@@ -157,7 +202,26 @@ setEnv(null)
   const ga = gc.args
   check('grokCommand：--prompt-file + plan 模式 + 禁子代理 + --resume + -m', ga.includes('--prompt-file') && ga.includes('--permission-mode') && ga.includes('plan') && ga.includes('--no-subagents') && ga[ga.indexOf('--resume') + 1] === '01a286ad-a3a5-7021-810b-b91c4bca38ef' && ga[ga.indexOf('-m') + 1] === 'grok-4.7', ga.join(' '))
   check('grokCommand：jsonObject 标记、任务书文件正文一致、收尾清单在列', gc.jsonObject === true && readFileSync(gc.cleanupPaths[0], 'utf8') === '任务书正文', 'cleanup=' + gc.cleanupPaths.join(','))
-  check('grokCommand：订阅 OAuth 注入外接鉴权助手（helper+令牌文件、TTL 300）', /grok-auth-helper\.mjs/.test(gc.env.GROK_AUTH_PROVIDER_COMMAND || '') && gc.env.GROK_AUTH_PROVIDER_COMMAND.includes(auth.tokenFile.replace(/\\/g, '/')) && gc.env.GROK_AUTH_TOKEN_TTL === '300', gc.env.GROK_AUTH_PROVIDER_COMMAND)
+  check('grokCommand：订阅 OAuth 注入外接鉴权助手（与 ACP 席同一份命令串、TTL 300）', gc.env.GROK_AUTH_PROVIDER_COMMAND === seatsMod.grokAuthHelperCommand(auth.tokenFile) && gc.env.GROK_AUTH_TOKEN_TTL === '300', gc.env.GROK_AUTH_PROVIDER_COMMAND)
+  // 原生 ACP 的 Grok 席继承宿主 env：进席前由 armGrokAcpAuth 挂同一份助手（2026-12-18
+  // 真机：裸起的 grok 没有鉴权上下文，目录缓存不刷新、开口即 401）
+  // 命令串按 CLI 的方式交给 shell 执行（Windows 走 cmd 原样传参），令牌文件路径带空格中文也不怕
+  const viaShell = (command) => (process.platform === 'win32'
+    ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"' + command + '"'], { encoding: 'utf8', windowsVerbatimArguments: true, windowsHide: true })
+    : spawnSync('sh', ['-c', command], { encoding: 'utf8' }))
+  const armedEnv = {}
+  check('armGrokAcpAuth：订阅 OAuth 在位 → 挂外接鉴权助手（TTL 300、命令串不含引号）', seatsMod.armGrokAcpAuth(armedEnv) === true && armedEnv.GROK_AUTH_TOKEN_TTL === '300' && !/"/.test(armedEnv.GROK_AUTH_PROVIDER_COMMAND || ''), String(armedEnv.GROK_AUTH_PROVIDER_COMMAND).slice(0, 90))
+  const helped = viaShell(armedEnv.GROK_AUTH_PROVIDER_COMMAND)
+  check('外接鉴权助手命令串：经 shell 执行后原样交出订阅令牌', helped.status === 0 && helped.stdout === 'jwt-test-token', JSON.stringify([helped.status, helped.stdout, String(helped.stderr || '').slice(0, 160)]))
+  const spacedFile = join(home, 'space dir 令牌', 'xai-oauth.json')
+  mkdirSync(dirname(spacedFile), { recursive: true })
+  writeFileSync(spacedFile, JSON.stringify({ version: 1, credential: { access: 'jwt-with-space', refresh: 'r', expires: Date.now() + 3600e3 } }), 'utf8')
+  const helpedSpaced = viaShell(seatsMod.grokAuthHelperCommand(spacedFile))
+  check('外接鉴权助手命令串：令牌文件路径含空格与中文照样交出令牌', helpedSpaced.status === 0 && helpedSpaced.stdout === 'jwt-with-space', JSON.stringify([helpedSpaced.status, helpedSpaced.stdout, String(helpedSpaced.stderr || '').slice(0, 160)]))
+  const helperFile = join(lib, 'pantheon', 'grok-auth-helper.mjs')
+  const direct = spawnSync(process.execPath, [helperFile, auth.tokenFile], { encoding: 'utf8' })
+  const directNone = spawnSync(process.execPath, [helperFile, join(home, 'nope-oauth.json')], { encoding: 'utf8' })
+  check('grok-auth-helper.mjs（逻辑的可读版）：有令牌原样输出、无令牌退出码 3', direct.status === 0 && direct.stdout === 'jwt-test-token' && directNone.status === 3 && directNone.stdout === '', JSON.stringify([direct.status, direct.stdout, directNone.status]))
   const probe1 = await seatsMod.probeSeat('grok')
   check('探针：grok 订阅鉴权在位 → available（详情含 CLI 路径与鉴权源）', probe1.available === true && /订阅 OAuth/.test(probe1.detail || '') && /grok\.exe/.test(probe1.detail || ''), JSON.stringify(probe1))
   setEnv(null)
@@ -199,13 +263,54 @@ setEnv(null)
     check('dsh 流：final 为权威全文（事件族对齐）', stEvents.includes('"type":"final"') && stEvents.includes('"type":"session"'), 'events ok')
   }
 }
+
+// ── 通用 CLI 执行器：末行 flush / 进程失败 / 部分文本不得伪装成功 ───────
+{
+  const fakeBase = join(home, 'fake-dsh-exec')
+  mkdirSync(join(fakeBase, 'dsh', 'lib'), { recursive: true })
+  writeFileSync(join(fakeBase, 'dsh', 'lib', 'bin.js'), String.raw`
+const mode = process.env.FAKE_DSH_EXEC_MODE || ''
+const write = (obj) => process.stdout.write(JSON.stringify(obj))
+if (mode === 'non-zero') {
+  write({ type: 'text', text: '半截陈词' }); process.stdout.write('\n')
+  write({ type: 'status', phase: 'step_end', usage: { inputTokens: 7, outputTokens: 2 } }); process.stdout.write('\n')
+  process.stderr.write('fake fatal\n')
+  process.exit(1)
+}
+if (mode === 'turn-failed') {
+  write({ type: 'text', text: '失败前片段' }); process.stdout.write('\n')
+  write({ type: 'turn.failed', payload: { error: '假引擎回合失败' } }); process.stdout.write('\n')
+  process.exit(0)
+}
+// 故意不发末尾换行：close 后仍须消费残行。
+write({ type: 'final', sessionId: 'sess-no-newline', text: '无换行终局' })
+`, 'utf8')
+  const oldBase = process.env.DSH_BASE || ''
+  process.env.DSH_BASE = fakeBase
+  process.env.GAEA_PANTHEON_GAEA_KEY = 'fake-key'
+  process.env.FAKE_DSH_EXEC_MODE = 'non-zero'
+  const workExec = join(home, 'seatwork-exec')
+  mkdirSync(workExec, { recursive: true })
+  const nonzero = await runner.runSeatRound({ seat: seatsMod.seatDef('gaea'), prompt: '任务', resumeId: '', seatWorkDir: workExec, timeoutMs: 10000 })
+  check('通用执行器：进程非零退出即使已有部分文本也判失败', nonzero.ok === false && /异常退出/.test(nonzero.error || '') && /fake fatal/.test(nonzero.error || ''), JSON.stringify(nonzero))
+  process.env.FAKE_DSH_EXEC_MODE = 'turn-failed'
+  const failedEvent = await runner.runSeatRound({ seat: seatsMod.seatDef('gaea'), prompt: '任务', resumeId: '', seatWorkDir: workExec, timeoutMs: 10000 })
+  check('通用执行器：turn.failed 带部分文本不得落成正式陈词', failedEvent.ok === false && /假引擎回合失败/.test(failedEvent.error || ''), JSON.stringify(failedEvent))
+  process.env.FAKE_DSH_EXEC_MODE = 'no-newline'
+  const noNl = await runner.runSeatRound({ seat: seatsMod.seatDef('gaea'), prompt: '任务', resumeId: '', seatWorkDir: workExec, timeoutMs: 10000 })
+  check('通用执行器：stdout 末条 JSON 无换行也在 close 后 flush', noNl.ok === true && noNl.text === '无换行终局' && noNl.engineSessionId === 'sess-no-newline', JSON.stringify(noNl))
+  delete process.env.FAKE_DSH_EXEC_MODE
+  if (oldBase) process.env.DSH_BASE = oldBase
+  else delete process.env.DSH_BASE
+  delete process.env.GAEA_PANTHEON_GAEA_KEY
+}
 setEnv({ GAEA_PANTHEON_ZCODE_SEED_SESSION: 'sess_seed1' })
 {
   const work = join(home, 'seatwork-zc')
   mkdirSync(work, { recursive: true })
   const c = runner.zcodeCommand({ prompt: '短任务书', resumeId: '', seatWorkDir: work, images: [] })
   const args = c.args.slice(1)
-  check('zcodeCommand：入口 + plan 模式 + 禁派生 + stream-json', args.includes('--mode') && args.includes('plan') && args.includes('--disallowed-tools') && args.includes('Agent') && args.includes('Workflow') && args.includes('--output-format'), args.join(' '))
+  check('zcodeCommand：入口 + yolo 模式（2026-12-18 用户令取消 plan）+ 禁派生 + stream-json', args.includes('--mode') && args[args.indexOf('--mode') + 1] === 'yolo' && !args.includes('plan') && args.includes('--disallowed-tools') && args.includes('Agent') && args.includes('Workflow') && args.includes('--output-format'), args.join(' '))
   check('zcodeCommand：种子会话作为 --resume 凭证', args.includes('--resume') && args[args.indexOf('--resume') + 1] === 'sess_seed1', args.join(' '))
   const long = '长'.repeat(LIMITS.zcodeInlineRunes + 10)
   const c2 = runner.zcodeCommand({ prompt: long, resumeId: 'sess_user', seatWorkDir: work, images: [] })
@@ -236,7 +341,8 @@ const MODEL_OPTIONS = [
   { value: 'account:bigmodel-individual-coding-plan\\GLM-5.4', name: 'BigModel Individual Coding Plan › GLM-5.4' },
   { value: 'account:bigmodel-individual-coding-plan\\GLM-5.3-Flash', name: 'BigModel Individual Coding Plan › GLM-5.3-Flash' },
 ]
-let mode = 'yolo'
+// 假桥故意以 plan 起步：席位通道必须把它收口到 yolo（2026-12-18 用户令取消 plan）。
+let mode = 'plan'
 let model = MODEL_OPTIONS[0].value
 const record = (row) => { if (process.env.GAEA_FAKE_ZCODE_LOG) appendFileSync(process.env.GAEA_FAKE_ZCODE_LOG, JSON.stringify(row) + '\n') }
 record({ kind: 'env', env: {
@@ -327,12 +433,15 @@ process.stdin.on('end', () => process.exit(0))
   check('ZCode ACP：席位探针优先报原生会话/工具，不再冒充 GLM 直连', zprobe.available === true && /原生 app-server/.test(zprobe.detail || '') && /原生工具/.test(zprobe.detail || ''), JSON.stringify(zprobe))
 
   let partial = []
+  const traceEvents = []
   const acp1 = await runner.runSeatRound({
     seat: seatsMod.seatDef('zcode'), prompt: '陈词任务书 A', resumeId: '', seatWorkDir: zwork,
     onDelta: (live) => partial.push(live.deltaReassembly), timeoutMs: 10000,
+    onTrace: (event) => traceEvents.push(event),
   })
   check('ZCode ACP：首轮真实流式文本/usage/原生工具事件进入 Pantheon 结果', acp1.ok === true && acp1.text === '前半后半' && acp1.toolsUsed === 1 && acp1.usage.inputTokens === 39 && acp1.usage.cacheReadTokens === 17216 && acp1.usage.outputTokens === 274 && acp1.usage.steps === 1, JSON.stringify(acp1))
   check('ZCode ACP：onDelta 随 agent_message_chunk 增量直播', partial.includes('前半') && partial.at(-1) === '前半后半', JSON.stringify(partial))
+  check('ZCode ACP：onTrace 输出真实引擎/工具事件（不记录隐藏思维文本）', traceEvents.some((e) => e.id === 'engine' && e.status === 'running') && traceEvents.some((e) => e.id === 'engine' && e.status === 'completed') && traceEvents.some((e) => e.id === 'tool:tool-1' && e.status === 'running' && /Read/.test(e.label || '')) && traceEvents.some((e) => e.id === 'tool:tool-1' && e.status === 'completed') && traceEvents.some((e) => e.id === 'output' && e.status === 'running'), JSON.stringify(traceEvents))
   check('ZCode ACP：返回 ACP sessionId 供下一轮续接', acp1.engineSessionId === 'fake-acp-session', JSON.stringify(acp1))
 
   const acp2 = await runner.runSeatRound({
@@ -343,8 +452,8 @@ process.stdin.on('end', () => process.exit(0))
   const envRow = rows.find((r) => r.kind === 'env')
   const reqs = rows.filter((r) => r.kind === 'request')
   check('ZCode ACP：续轮走 session/resume 同一 sessionId，不新建会话', acp2.ok === true && reqs.filter((r) => r.method === 'session/resume').length === 1 && reqs.some((r) => r.method === 'session/resume' && r.sessionId === 'fake-acp-session') && reqs.filter((r) => r.method === 'session/new').length === 1, JSON.stringify(reqs.map((r) => [r.method, r.sessionId])))
-  check('ZCode ACP：强制 plan（即便桥初始 yolo）+ 选择真实授权模型 GLM-5.3-Flash', reqs.some((r) => r.method === 'session/set_config_option' && r.configId === 'mode' && r.value === 'plan') && reqs.some((r) => r.method === 'session/set_config_option' && r.configId === 'model' && r.value === 'account:bigmodel-individual-coding-plan\\GLM-5.3-Flash'), JSON.stringify(reqs.filter((r) => r.method === 'session/set_config_option')))
-  check('ZCode ACP：桥环境钉原生桥/plan/隐藏完成提示/禁派生工具', envRow?.env?.ZCODE_ACP_RUNTIME === 'node' && envRow.env.ZCODE_ACP_MODE === 'plan' && envRow.env.ZCODE_ACP_SHOW_COMPLETION_STATUS === '0' && envRow.env.ZCODE_BIN === fakeZcode && envRow.env.ZCODE_NODE === process.execPath && /Agent/.test(envRow.env.ZCODE_DISALLOWED_TOOLS) && /Workflow/.test(envRow.env.ZCODE_DISALLOWED_TOOLS), JSON.stringify(envRow))
+  check('ZCode ACP：模式收口 yolo（2026-12-18 用户令取消 plan）+ 选择真实授权模型 GLM-5.3-Flash', reqs.some((r) => r.method === 'session/set_config_option' && r.configId === 'mode' && r.value === 'yolo') && !reqs.some((r) => r.configId === 'mode' && r.value === 'plan') && reqs.some((r) => r.method === 'session/set_config_option' && r.configId === 'model' && r.value === 'account:bigmodel-individual-coding-plan\\GLM-5.3-Flash'), JSON.stringify(reqs.filter((r) => r.method === 'session/set_config_option')))
+  check('ZCode ACP：桥环境钉原生桥/yolo/隐藏完成提示/禁派生工具', envRow?.env?.ZCODE_ACP_RUNTIME === 'node' && envRow.env.ZCODE_ACP_MODE === 'yolo' && envRow.env.ZCODE_ACP_SHOW_COMPLETION_STATUS === '0' && envRow.env.ZCODE_BIN === fakeZcode && envRow.env.ZCODE_NODE === process.execPath && /Agent/.test(envRow.env.ZCODE_DISALLOWED_TOOLS) && /Workflow/.test(envRow.env.ZCODE_DISALLOWED_TOOLS), JSON.stringify(envRow))
 
   setEnv({
     GAEA_PANTHEON_ZCODE_TRANSPORT: 'acp', GAEA_PANTHEON_ZCODE_HOME: zhome,
@@ -393,6 +502,56 @@ let session
     check('moderation：落档后清掉主席直播快照并保留暂停语义', !chairSession.live.zcode && chairSession.status === 'running', JSON.stringify({ live: chairSession.live, status: chairSession.status }))
     const chairPrompt = assembleChairPrompt({ seat: seatsMod.seatDef('zcode'), session: chairSession, round: 1 })
     check('主席提示词：带发言顺序、主席身份与小结信封', /发言顺序/.test(chairPrompt) && /主席（轮间汇总席）：ZCode/.test(chairPrompt) && /pantheon-chair/.test(chairPrompt), chairPrompt.slice(0, 260))
+    const independentSession = svc.store.create({ title: '独立主席提示词', seats: ['gaea', 'codex'], chairman: 'gaea', rounds: 2 })
+    // 工具面与 svc 是两个服务实例（各有内存缓存）：席位陈词必须在工具面首读该档案之前落盘
+    svc.recordContribution(independentSession, { seatId: 'codex', round: 1, phase: 'opening', content: 'Codex 开场陈词。\n共识状态：一致\n剩余分歧：无' })
+    const independentPrompt = assembleChairPrompt({ seat: seatsMod.CHAIRMAN_DEF, session: independentSession, round: 1, journalWindow: [], fromPublicSeq: 0, toPublicSeq: 0 })
+    const independentVerdict = assembleVerdictPrompt({ seat: seatsMod.CHAIRMAN_DEF, session: independentSession, journalWindow: [], fromPublicSeq: 0, toPublicSeq: 0 })
+    const independentSeatPrompt = assembleSeatPrompt({ seat: seatsMod.seatDef('gaea'), session: independentSession, round: 1, phase: 'opening', position: 1, total: 2, independentChair: true })
+    check('独立主席提示词：专属技能/工具/编排职责在位，不是参会席',
+      seatsMod.seatDef('chairman') === undefined
+      && /独立主席（主对话）/.test(independentPrompt) && /pantheon-chair/.test(independentPrompt) && /pantheon_session_get/.test(independentPrompt)
+      && /不兼任任何参会席位/.test(independentPrompt) && /不得代替任何席位/.test(independentPrompt) && !/你同时是本场参会席/.test(independentPrompt)
+      && /主席（独立主席 \/ 主对话，不兼任参会席位）：众神殿主席/.test(independentPrompt),
+      independentPrompt.slice(0, 420))
+    check('独立主席终局与参会席边界：Gaea 子席不得接收/代写主席任务',
+      /独立主席（主对话）/.test(independentVerdict) && /不得让任何子席代写终局/.test(independentVerdict) && /pantheon_chair_verdict/.test(independentVerdict)
+      && /【角色边界】/.test(independentSeatPrompt) && /你不是主席/.test(independentSeatPrompt) && /主席由独立根主对话/.test(independentSeatPrompt) && !/你同时是本场参会席/.test(independentSeatPrompt),
+      independentSeatPrompt.slice(0, 420))
+    const sessionGetTool = registeredTools.find((t) => t.name === 'pantheon_session_get')
+    const sessionGetOut = await sessionGetTool.execute({ id: independentSession.id })
+    check('主席工具执行：pantheon_session_get 返回 suggestedNextRound/stop/chairReceipts',
+      /suggestedNextRound/.test(sessionGetOut.text) && /"stop"/.test(sessionGetOut.text) && /chairReceipts/.test(sessionGetOut.text),
+      String(sessionGetOut.text || '').slice(0, 260))
+    const summaryTool = registeredTools.find((t) => t.name === 'pantheon_chair_summary')
+    const verdictTool = registeredTools.find((t) => t.name === 'pantheon_chair_verdict')
+    // 主席主驱语义 + 圆桌规则（工具边界强制）：
+    //   ① 本轮没有任何席位发言时小结被拒（主席不能对着空场写小结）；
+    //   ② 本轮还有在席席位没发言时小结被拒并列出缺谁（一圈点完才小结）；
+    //   ③ 最新一轮没有主席小结时收口被拒（先小结再收口）；
+    //   ④ 一圈走完 → 小结落档 → 收口闭环。
+    // 工具面与 svc 是两个服务实例（各有内存缓存）：陈词必须在工具面首读该档案之前落盘。
+    const emptyRoundSession = svc.store.create({ title: '空场小结被拒', seats: ['codex'] })
+    const emptySummaryOut = await summaryTool.execute({ id: emptyRoundSession.id, round: 1, content: '【真分歧】无。' })
+    const partialSummaryOut = await summaryTool.execute({ id: independentSession.id, round: 1, content: '【真分歧】无。' })
+    const circleSession = svc.store.create({ title: '完整一圈', seats: ['codex'] })
+    svc.recordContribution(circleSession, { seatId: 'codex', round: 1, phase: 'opening', content: 'Codex 开场陈词。\n共识状态：一致\n剩余分歧：无' })
+    let earlyVerdictError = ''
+    try { await verdictTool.execute({ id: circleSession.id, verdict: { summary: '越过小结直接收口' } }) } catch (e) { earlyVerdictError = String(e?.message || e) }
+    const summaryOut = await summaryTool.execute({ id: circleSession.id, round: 1, content: '【真分歧】无。\n【裁决建议】直接收口。\n【下轮必答】无。\n共识状态：一致\n剩余分歧：无\n<pantheon-chair>{"decision":"completed","alignment":"on-track","detail":"目标已达成"}</pantheon-chair>' })
+    const afterSummaryGet = JSON.parse((await sessionGetTool.execute({ id: circleSession.id })).text)
+    const verdictOut = await verdictTool.execute({
+      id: circleSession.id,
+      verdict: { summary: '主席工具链测试终局', recommendation: '通过', conditions: [], disagreements: [], risks: [], evidenceNotes: [], coverage: [], issueReviews: [], proposedActions: [] },
+    })
+    check('主席工具执行：圆桌规则拦空场/半圈小结与越过小结的收口；完整一圈后 chair_summary 落档、chair_verdict 闭环 completed',
+      /"ok": false/.test(emptySummaryOut.text) && /还没有任何席位发言/.test(emptySummaryOut.text)
+      && /"ok": false/.test(partialSummaryOut.text) && /圆桌还没走完/.test(partialSummaryOut.text) && /Gaea/.test(partialSummaryOut.text)
+      && /还没有主席小结，不能直接收口/.test(earlyVerdictError)
+      && /"ok": true/.test(summaryOut.text) && /"round": 1/.test(summaryOut.text) && /"hint"/.test(summaryOut.text) && /收口动议/.test(summaryOut.text)
+      && (afterSummaryGet.contributions || []).some((c) => c.seatId === 'chairman' && c.phase === 'moderation' && c.chairDecision?.status === 'completed')
+      && /"status": "completed"/.test(verdictOut.text) && /verdictSha256/.test(verdictOut.text),
+      JSON.stringify({ empty: String(emptySummaryOut.text || '').slice(0, 160), partial: String(partialSummaryOut.text || '').slice(0, 200), earlyVerdictError, summary: String(summaryOut.text || '').slice(0, 220), verdict: String(verdictOut.text || '').slice(0, 220) }))
   }
 
   // zcode 席真跑一轮（假 fetch 直连）→ 落档
@@ -431,7 +590,10 @@ let session
   // gate 放行链路（RPC note kind=gate）
   const s2 = (await call('get', { id: session.id })).session
   check('get：RPC 读回同一场', s2.id === session.id)
-  await call('note', { id: session.id, kind: 'gate', text: '放行' })
+  session.status = 'paused'
+  session.gatePending = true
+  svc.store.save(session)
+  svc.noteAdd(session, { kind: 'gate', text: '放行' })
   check('note gate：gatePending 清、状态回 running', session.gatePending === false && session.status === 'running', session.status)
 
   // 导出
@@ -498,9 +660,20 @@ let session
     await svc.runSeat(s6, { seat: 'zcode', round: 1, phase: 'opening' })
     let verdictBlocked = ''
     try { await call('complete', { id: s6.id, verdict: { summary: '提前收口', recommendation: 'x' } }) } catch (e) { verdictBlocked = e.message }
-    check('verdict 门：untilConsensus 未达一致且未到上限 → 拒绝并给走向', /未达全员一致/.test(verdictBlocked), verdictBlocked.slice(0, 200))
+    check('verdict 门：untilConsensus 未达一致 → 拒绝并给走向（取消轮次上限后出口是用户豁免，不是轮次用尽）',
+      /未达全员一致/.test(verdictBlocked) && !/轮次上限/.test(verdictBlocked) && /豁免/.test(verdictBlocked), verdictBlocked.slice(0, 260))
     const stop6 = (await call('get', { id: s6.id })).stop
-    check('stop 信号：未达一致 → hint 按 DID 分流（有核验=继续有依据；无核验=建议收口）', stop6.consensusReached === false && /(继续讨论有依据|收口动议)/.test(stop6.hint), JSON.stringify({stop:stop6,issues:(s6.issues||[]).map((i)=>[i.origin,i.status])}))
+    check('stop 信号：未达一致 → hint 按 DID 分流（有核验=点名完成核验；无核验=停车请用户裁决）', stop6.consensusReached === false && /(点名相关席位完成核验|needs-input 停车)/.test(stop6.hint), JSON.stringify({stop:stop6,issues:(s6.issues||[]).map((i)=>[i.origin,i.status])}))
+    // 用户豁免共识门 → 带缺口收口放行并标 Partial（面板「带缺口收口」）
+    const waiveOut = await call('waive', { id: s6.id })
+    const waiveTwice = await call('waive', { id: s6.id })
+    const vPartial = await call('complete', { id: s6.id, verdict: { summary: '带缺口收口', recommendation: 'x' } })
+    check('共识门豁免：waive 后 verdict 放行、标记 Partial 并留缺口警示',
+      waiveOut.ok === true && s6.config.untilConsensusWaived === true && vPartial.partial === true
+      && (s6.warnings || []).some((w) => /未达成全员一致即收口（用户豁免，本场标记 Partial）/.test(String(w)))
+      && (s6.warnings || []).some((w) => /实质分歧 2 席/.test(String(w))),
+      JSON.stringify({ waiveOut, partial: vPartial.partial, warnings: (s6.warnings || []).slice(-3) }).slice(0, 520))
+    check('共识门豁免：重复 waive 幂等', waiveTwice.already === true, JSON.stringify(waiveTwice))
 
     // ── 中断恢复（V4 RecoverInterrupted/Resume 对应物）──
     const s7 = (await call('start', { title: '中断恢复场', seats: ['zcode'] })).session
@@ -600,6 +773,17 @@ setEnv(null)
     check('循环④：全席失败 → failed + 缺席警示在档', done.status === 'failed' && /全部席位执行失败/.test(done.error || '') && (done.warnings || []).some((w) => /执行失败缺席/.test(w)), JSON.stringify({ st: done.status, e: done.error, w: (done.warnings || []).length }))
   }
 
+  // ④b 席位预设模型表与引擎不一致（vendored dsh-acp-agent 的拒绝原话，2026-12-18 真机
+  // Grok 席连续缺席的那一句）→ 警示保留原话并指出修哪里
+  {
+    const refusal = '模型选择器里选中的 acp:pantheon-grok / grok-4.7 不由 pantheon-grok 预设提供（该预设提供的模型：grok-4.6、grok-4.5），本回合不会用它执行。请改选列出的模型。'
+    const svcL = mod.createService({ home: home, inject: { probeAllSeats: probeAvailable, runSeatRound: mkFakeRunner(() => new Error(refusal)) } })
+    const s = (await svcL.dispatch('start', { title: '模型表漂移场', seats: ['codex', 'zcode'], chairman: 'codex', rounds: 2 })).session
+    const done = await waitSettled(svcL.store, s.id)
+    const w = (done.warnings || []).find((x) => /执行失败缺席/.test(x) && /不由 pantheon-grok 预设提供/.test(x)) || ''
+    check('循环④b：预设模型表与引擎不一致 → 终判缺席警示保留原话并指出修哪里', w.includes(refusal.replace(/。$/, '')) && /plugins\/gaea-pantheon\/cordis\.patch\.yml/.test(w) && /check-acp-seat-models\.mjs/.test(w), JSON.stringify(done.warnings || []).slice(0, 600))
+  }
+
   // ⑤ 墙钟预算：迭代中耗尽 → 预算收口（假 runner 节流 50ms/席，回溯建档时间落在循环中段）
   {
     const svcL = mod.createService({ home: home, inject: { probeAllSeats: probeAvailable, runSeatRound: async (o) => { await new Promise((r) => setTimeout(r, 50)); return { ok: true, text: '陈词。\n共识状态: 仍有分歧\n剩余分歧: 无', usage: { steps: 1, inputTokens: 12, cacheReadTokens: 2, outputTokens: 8 }, engineSessionId: 'sess-x', durationMs: 50 } } } })
@@ -619,6 +803,554 @@ setEnv(null)
     await svcL.dispatch('cancel', { id: s.id })
     const done = await waitSettled(svcL.store, s.id, 12000)
     check('循环⑥：用户终止 → cancelled（在途席被打断）', done.status === 'cancelled', done.status)
+  }
+}
+
+// ── 后端可靠性收口：持久化/终态/并发点火/输入门 ─────────────────────
+{
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  const fakeProbe = async () => seatsMod.SEAT_DEFS.map((def) => ({ ...def, available: true, detail: 'reliability-fake' }))
+
+  const fenced = extractProtocol('这是引用格式示例：\n```text\nNEEDS INPUT: 代码块里的示例不是提问\nDefault: 50\n```\n以上只是格式说明。')
+  const tildeFenced = extractProtocol('~~~\nNEEDS INPUT: 另一种围栏示例\n~~~\n说明完成。')
+  const realQuestion = extractProtocol('先确认边界。\nNEEDS INPUT: 真实预算上限？\nDefault: 100 万')
+  check('协议：围栏代码块内 NEEDS INPUT 不误停车，围栏后的真实末行提问仍识别', !fenced.protocol.needsInput && !tildeFenced.protocol.needsInput && realQuestion.protocol.needsInput?.question === '真实预算上限？', JSON.stringify({ fenced: fenced.protocol.needsInput, tilde: tildeFenced.protocol.needsInput, real: realQuestion.protocol.needsInput }))
+
+  // 直播节流定时器不得把已删除场次写复活。
+  const ghost = svc.store.create({ title: '删除后不得复活', seats: ['codex'], chairman: 'codex' })
+  svc.store.saveThrottled(ghost)
+  svc.store.remove(ghost.id)
+  await sleep(1150)
+  check('存储：remove 取消节流 flush，旧闭包不会重建已删档案', !existsSync(join(svc.store.sessionsDir, ghost.id)), join(svc.store.sessionsDir, ghost.id))
+
+  // inventory 是只读轮询，不能顺手重写全部档案并刷新 updatedAt。
+  const ro = svc.store.create({ title: '只读清单不落写', seats: ['codex'], chairman: 'codex' })
+  const roFile = join(svc.store.sessionsDir, ro.id, 'session.json')
+  const roBefore = readFileSync(roFile, 'utf8')
+  const roUpdated = ro.updatedAt
+  await sleep(10)
+  await svc.dispatch('inventory')
+  check('清单：inventory 轮询不重写档案、不刷 updatedAt', ro.updatedAt === roUpdated && readFileSync(roFile, 'utf8') === roBefore, JSON.stringify({ before: roUpdated, after: ro.updatedAt }))
+
+  // 哈希稳定：签注写入 verdictSha256 后再次计算必须仍等于签注绑定值。
+  const hs = svc.store.create({ title: '哈希稳定', seats: ['codex'], chairman: 'codex' })
+  svc.store.completeWithVerdict(hs, { summary: '稳定哈希' })
+  const beforeHash = svc.store.verdictSha256Of(hs)
+  const sig = svc.store.signoff(hs, '测试签注')
+  check('存储：Verdict SHA256 剔除去签注字段，签注前后二次计算一致', sig.verdictSha256 === beforeHash && svc.store.verdictSha256Of(hs) === beforeHash, JSON.stringify({ beforeHash, sig: sig.verdictSha256, after: svc.store.verdictSha256Of(hs) }))
+
+  // 服务层终局收口后，Markdown 必须反映 open → dissent，而非停在收口前快照。
+  const ms = svc.store.create({ title: '终局纪要刷新', seats: ['codex'], chairman: 'codex' })
+  ms.status = 'running'
+  ms.issues.push({ id: 'issue-md-r1-1', round: 1, seatId: 'zcode', seatName: 'ZCode', origin: 'residual', summary: '保留口径差异', status: 'open', blocking: true })
+  svc.store.save(ms)
+  svc.completeVerdict(ms, { summary: '人工收口', recommendation: '保留分歧' })
+  const md = readFileSync(join(svc.store.resultsDir, ms.id + '.md'), 'utf8')
+  check('收口：results Markdown 同步“保留异议”，不残留收口前“未闭合”', md.includes('保留异议') && !md.includes('（未闭合）'), md.slice(0, 300))
+
+  // 重启恢复：interrupted 必须同时清掉只属于旧进程的 live 快照。
+  const recHome = join(home, 'service-recover')
+  const svcBefore = mod.createService({ home: recHome, inject: { probeAllSeats: smokeProbeUnavailable } })
+  const rec = svcBefore.store.create({ title: '重启直播残留', seats: ['codex'], chairman: 'codex' })
+  rec.status = 'running'
+  rec.live.codex = { startedAt: Date.now(), buffer: '旧进程半句' }
+  svcBefore.store.save(rec)
+  const legacyGhost = svcBefore.store.create({ title: '旧中断残留', seats: ['codex'], chairman: 'codex' })
+  legacyGhost.status = 'interrupted'
+  legacyGhost.live.codex = { startedAt: Date.now(), buffer: '更旧进程半句' }
+  svcBefore.store.save(legacyGhost)
+  const svcAfter = mod.createService({ home: recHome, inject: { probeAllSeats: smokeProbeUnavailable } })
+  const recAfter = svcAfter.store.get(rec.id)
+  check('重启恢复：running → interrupted 同时清空旧 live，不伪造在播席位', recAfter.status === 'interrupted' && recAfter.live && Object.keys(recAfter.live).length === 0 && /未观测到收声/.test(recAfter.error || ''), JSON.stringify({ status: recAfter.status, live: recAfter.live, error: recAfter.error }))
+  const legacyGhostAfter = svcAfter.store.get(legacyGhost.id)
+  check('重启恢复：旧版本遗留 interrupted+live 档案也被自愈清空', legacyGhostAfter.status === 'interrupted' && legacyGhostAfter.live && Object.keys(legacyGhostAfter.live).length === 0, JSON.stringify({ status: legacyGhostAfter.status, live: legacyGhostAfter.live }))
+
+  // 真实轨迹数据链：runner onTrace/onDelta → live 快照 → contribution.trace → 清 live。
+  let observedLive = null
+  let svcTrace
+  svcTrace = mod.createService({ home: join(home, 'service-trace'), inject: {
+    probeAllSeats: fakeProbe,
+    runSeatRound: async (o) => {
+      o.onTrace({ id: 'engine', type: 'engine', status: 'running', label: '引擎启动', detail: 'fake' })
+      o.onTrace({ id: 'tool:read-1', type: 'tool', kind: 'read', status: 'running', label: 'Read: spec.md', detail: '' })
+      await sleep(20)
+      observedLive = JSON.parse(JSON.stringify(svcTrace.store.get(traceSession.id).live.codex || null))
+      o.onTrace({ id: 'tool:read-1', type: 'tool', kind: 'read', status: 'completed', label: 'Read: spec.md', detail: '读取完成' })
+      o.onTrace({ id: 'engine', type: 'engine', status: 'completed', label: '引擎完成', detail: '' })
+      o.onDelta({ deltaReassembly: '真实陈词正文', engineSessionId: 'sess-trace' })
+      return { ok: true, text: '真实陈词正文。\n共识状态: 仍有分歧', usage: { steps: 1, inputTokens: 8, cacheReadTokens: 2, outputTokens: 4 }, engineSessionId: 'sess-trace', durationMs: 25 }
+    },
+  } })
+  const traceSession = svcTrace.store.create({ title: '轨迹数据链', seats: ['codex'], chairman: 'codex', rounds: 1 })
+  const traced = await svcTrace.runSeat(traceSession, { seat: 'codex', round: 1, phase: 'opening' })
+  const timeline = traced.contribution.trace || []
+  const toolStep = timeline.find((x) => x.id === 'tool:read-1')
+  check('轨迹：执行中 live 含 phase/运行中步骤/实时文本，供 1.5s 轮询展示', observedLive && observedLive.phase === 'Read: spec.md' && observedLive.buffer === '' && observedLive.trace.some((x) => x.id === 'tool:read-1' && x.status === 'running'), JSON.stringify(observedLive))
+  check('轨迹：完成后随 contribution 持久化 run/engine/tool/output 全链并清 live', timeline.some((x) => x.id === 'run' && x.status === 'completed') && timeline.some((x) => x.id === 'engine' && x.status === 'completed') && toolStep?.status === 'completed' && toolStep.durationMs >= 10 && timeline.some((x) => x.id === 'output' && x.status === 'completed') && !svcTrace.store.get(traceSession.id).live.codex, JSON.stringify({ timeline, live: svcTrace.store.get(traceSession.id).live }))
+
+  // 失败轨迹同样保存：中途已发生的步骤不能只变成一条无结构 warning。
+  let svcFailTrace
+  svcFailTrace = mod.createService({ home: join(home, 'service-fail-trace'), inject: {
+    probeAllSeats: fakeProbe,
+    runSeatRound: async (o) => {
+      o.onTrace({ id: 'tool:bad-1', type: 'tool', status: 'running', label: 'Bash: verify', detail: '' })
+      return { ok: false, error: '假失败', durationMs: 12, usage: { steps: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, engineSessionId: '' }
+    },
+  } })
+  const failTraceSession = svcFailTrace.store.create({ title: '失败轨迹', seats: ['codex'], chairman: 'codex', rounds: 1 })
+  let failTraceError = ''
+  try { await svcFailTrace.runSeat(failTraceSession, { seat: 'codex', round: 1, phase: 'opening' }) } catch (e) { failTraceError = String(e?.message || e) }
+  const failedRun = (svcFailTrace.store.get(failTraceSession.id).failedRuns || [])[0]
+  check('轨迹：失败尝试落 failedRuns，running 工具/整轮标 failed，live 不残留', /假失败/.test(failTraceError) && failedRun?.error === '假失败' && failedRun.trace.some((x) => x.id === 'tool:bad-1' && x.status === 'failed') && failedRun.trace.some((x) => x.id === 'run' && x.status === 'failed') && !svcFailTrace.store.get(failTraceSession.id).live.codex, JSON.stringify({ failTraceError, failedRun }))
+
+  // 终止必须放弃当前停车点，避免 cancelled + pendingQuestion/gatePending 成续跑死锁。
+  const parkedCancel = svc.store.create({ title: '取消清停车点', seats: ['codex'], chairman: 'codex' })
+  parkedCancel.status = 'waiting_input'
+  parkedCancel.pendingQuestion = { questionId: 'q-old', question: '旧问题' }
+  parkedCancel.gatePending = true
+  parkedCancel.gateReason = '旧门'
+  svc.store.save(parkedCancel)
+  await svc.dispatch('cancel', { id: parkedCancel.id })
+  check('终止：cancelled 清掉 pendingQuestion/gatePending/gateReason，不留不可达停车点', parkedCancel.status === 'cancelled' && !parkedCancel.pendingQuestion && parkedCancel.gatePending === false && !Object.prototype.hasOwnProperty.call(parkedCancel, 'gateReason'), JSON.stringify({ status: parkedCancel.status, q: parkedCancel.pendingQuestion, g: parkedCancel.gatePending, r: parkedCancel.gateReason }))
+
+  // 手动收口与在途席位竞态：runner 忽略 abort 晚到，也不能把 completed 改回 running。
+  let lateFinished = false
+  const svcClose = mod.createService({ home: join(home, 'service-close'), inject: {
+    probeAllSeats: fakeProbe,
+    runSeatRound: async () => {
+      await sleep(250)
+      lateFinished = true
+      return { ok: true, text: '晚到陈词。\n共识状态: 仍有分歧', usage: { steps: 1, inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 }, engineSessionId: '', durationMs: 250 }
+    },
+  } })
+  const cs = (await svcClose.dispatch('start', { title: '手动收口竞态', seats: ['codex'], chairman: 'codex', rounds: 1 })).session
+  await sleep(40)
+  await svcClose.dispatch('complete', { id: cs.id, verdict: { summary: '用户即时收口' } })
+  await sleep(330)
+  const csFinal = svcClose.store.get(cs.id)
+  check('竞态：运行中手动收口后，忽略 abort 的晚到 runner 不落档、不复活 running', lateFinished && csFinal.status === 'completed' && !(csFinal.contributions || []).length, JSON.stringify({ lateFinished, status: csFinal.status, c: (csFinal.contributions || []).length }))
+
+  // cancel 后立即 resume：旧循环尚在收尾时新点火必须排队，不能丢成“状态 running 但无循环”。
+  let calls = 0
+  const svcRestart = mod.createService({ home: join(home, 'service-restart'), inject: {
+    probeAllSeats: fakeProbe,
+    runSeatRound: async () => {
+      calls += 1
+      if (calls === 1) await sleep(260) // 故意忽略 abort，制造旧循环收尾窗口
+      return { ok: true, text: '陈词 ' + calls + '。\n共识状态: 仍有分歧\n剩余分歧: 无', usage: { steps: 1, inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 }, engineSessionId: '', durationMs: 10 }
+    },
+  } })
+  const rs = (await svcRestart.dispatch('start', { title: '取消后立即续跑', seats: ['codex'], chairman: 'codex', rounds: 1 })).session
+  await sleep(35)
+  await svcRestart.dispatch('cancel', { id: rs.id })
+  await svcRestart.dispatch('resume', { id: rs.id })
+  let rsFinal = svcRestart.store.get(rs.id)
+  for (let i = 0; i < 120 && !['completed', 'failed', 'cancelled'].includes(rsFinal.status); i++) {
+    await sleep(25)
+    rsFinal = svcRestart.store.get(rs.id)
+  }
+  check('并发点火：cancel 后旧循环未退时立即 resume，结束后自动补点并收口', rsFinal.status === 'completed' && calls >= 2, JSON.stringify({ status: rsFinal.status, calls }))
+
+  // 旧版本 cancelled 档案可能仍带停车标记；resume 自愈清理后必须能正常跑完。
+  const legacyCancelled = svcRestart.store.create({ title: '旧取消档案续跑', seats: ['codex'], chairman: 'codex', rounds: 1 })
+  legacyCancelled.status = 'cancelled'
+  legacyCancelled.pendingQuestion = { questionId: 'q-legacy', question: '旧版遗留问题' }
+  legacyCancelled.gatePending = true
+  svcRestart.store.save(legacyCancelled)
+  await svcRestart.dispatch('resume', { id: legacyCancelled.id })
+  let legacyFinal = svcRestart.store.get(legacyCancelled.id)
+  for (let i = 0; i < 120 && !['completed', 'failed', 'cancelled'].includes(legacyFinal.status); i++) {
+    await sleep(25)
+    legacyFinal = svcRestart.store.get(legacyCancelled.id)
+  }
+  check('兼容恢复：旧 cancelled 残留停车标记由 resume 清理并自动跑完', legacyFinal.status === 'completed' && !legacyFinal.pendingQuestion && legacyFinal.gatePending === false, JSON.stringify({ status: legacyFinal.status, q: legacyFinal.pendingQuestion, g: legacyFinal.gatePending }))
+
+  // 输入状态门：空等答/空放行/错点名/已收口写回全部拒绝且不落 note。
+  const ns = svc.store.create({ title: '输入门', seats: ['codex'], chairman: 'codex' })
+  const throws = (fn) => { try { fn(); return '' } catch (e) { return String(e?.message || e) } }
+  const signedVerdictBefore = JSON.stringify(hs.verdict)
+  const overwriteClosed = throws(() => svc.completeVerdict(hs, { summary: '企图覆盖已完成终局' }))
+  let cancelClosed = ''
+  try { await svc.dispatch('cancel', { id: hs.id }) } catch (e) { cancelClosed = String(e?.message || e) }
+  check('终态不可变：completed 不能被重复 verdict 覆盖或被 cancel 改成 cancelled', /已经收口/.test(overwriteClosed) && /不能再终止/.test(cancelClosed) && hs.status === 'completed' && JSON.stringify(hs.verdict) === signedVerdictBefore, JSON.stringify({ overwriteClosed, cancelClosed, status: hs.status }))
+  const noQuestion = throws(() => svc.noteAdd(ns, { kind: 'answer', text: '无题可答' }))
+  const noGate = throws(() => svc.noteAdd(ns, { kind: 'gate', text: '无门可放' }))
+  const badSeat = throws(() => svc.noteAdd(ns, { kind: 'ask', text: '越界点名', targetSeat: 'ghost' }))
+  const badActor = throws(() => svc.recordContribution(ns, { seatId: '../escape', round: 1, phase: 'discussion', content: '路径穿越' }))
+  ns.status = 'completed'
+  const closedNote = throws(() => svc.noteAdd(ns, { kind: 'note', text: '死后再写' }))
+  check('输入门：无待答/无待放/非名册点名/已收口四类写入均拒绝且不落 note', /没有等待回答/.test(noQuestion) && /没有待放行/.test(noGate) && /不在本场名册/.test(badSeat) && /已收口/.test(closedNote) && ns.notes.length === 0, JSON.stringify({ noQuestion, noGate, badSeat, closedNote, notes: ns.notes.length }))
+  check('归档安全：seatId 进文件名前拒绝路径穿越字符', /非法席位 ID/.test(badActor) && !(ns.contributions || []).length, JSON.stringify({ badActor, c: (ns.contributions || []).length }))
+
+  // 父场续议：保留异议也要承接；非法 parentId 必须在建档前失败，不留孤儿目录。
+  const parent = svc.store.create({ title: '父场', seats: ['codex'], chairman: 'codex' })
+  parent.status = 'completed'
+  parent.verdict = { summary: '父结论' }
+  parent.issues.push({ id: 'issue-parent-dissent', round: 1, seatId: 'zcode', seatName: 'ZCode', summary: '父场保留异议 A', status: 'dissent', flipCondition: '证据 B' })
+  svc.store.save(parent)
+  const child = (await svc.dispatch('start', { title: '子场', seats: ['codex'], parentId: parent.id })).session
+  check('续议：父场 dissent（保留异议）进入子场简报，不因 completed 过滤丢失', /父场保留异议 A/.test(child.brief.context || '') && /保留异议/.test(child.brief.context || ''), child.brief.context)
+  const countBefore = svc.store.list().length
+  let badParent = ''
+  try { await svc.dispatch('start', { title: '非法父场', seats: ['codex'], parentId: '../escape' }) } catch (e) { badParent = String(e?.message || e) }
+  check('建档：非法 parentId 先拒后建，不产生孤儿场次', /非法会话 ID/.test(badParent) && svc.store.list().length === countBefore, JSON.stringify({ badParent, before: countBefore, after: svc.store.list().length }))
+
+  // 原生 DSH 会场：主席根 + 四席真实 Child Session 映射。全部使用假
+  // sessionController/subagents，不创建真会话、不发模型请求。
+  {
+    const roomHome = join(home, 'dsh-native-room')
+    const rootId = 'session-root-fake'
+    const rootAgent = { id: rootId, status: 'idle' }
+    const liveAgents = new Map([[rootId, rootAgent]])
+    const dshCalls = { creates: [], prompts: [], renames: [], starts: [], children: [], attaches: [] }
+    const workspaceFake = {
+      id: 'ws-smoke',
+      path: 'C:/AI/Gaea/work/smoke',
+      sessionIds: [],
+      attachSession: async (id) => {
+        if (!workspaceFake.sessionIds.includes(id)) workspaceFake.sessionIds.unshift(id)
+        dshCalls.attaches.push(id)
+      },
+    }
+    const services = {
+      agents: { get: (id) => liveAgents.get(id) },
+      workspaceRegistry: { get: (id) => id === 'ws-smoke' ? workspaceFake : undefined },
+      sessionController: {
+        create: async (opts) => {
+          dshCalls.creates.push(opts)
+          liveAgents.set(rootId, rootAgent)
+          if (opts.workspaceId) await workspaceFake.attachSession(rootId)
+          return { sessionId: rootId, agentPreset: 'pantheon' }
+        },
+        resolveAgent: async (id) => liveAgents.has(id)
+          ? { agent: liveAgents.get(id) }
+          : { error: { code: 'session/not-found', message: 'missing' } },
+        rename: async (opts) => { dshCalls.renames.push(opts); return { ok: true } },
+        prompt: async (request) => { dshCalls.prompts.push(request); return { accepted: true } },
+      },
+      subagents: {
+        listDescendants: async () => dshCalls.children.map((row) => ({
+          id: row.childId, parentId: rootId, depth: 1, path: row.name, name: row.name, activity: 'inactive', mode: 'continuable', kind: 'child', hasChildren: false, label: row.label,
+        })),
+        startActivation: async (spec) => {
+          dshCalls.starts.push(spec)
+          const childId = 'child-fake-' + dshCalls.starts.length
+          dshCalls.children.push({ childId, name: spec.name, label: spec.label })
+          return { childId, name: spec.name, messageId: 'msg-fake', result: new Promise(() => {}), dispose: async () => {} }
+        },
+      },
+    }
+    const dshRuntime = { get: (name) => services[name] }
+    const dshSvc = mod.createService({ home: roomHome, inject: { probeAllSeats: smokeProbeUnavailable, dsh: dshRuntime } })
+    const room = dshSvc.store.create({ title: '原生会场冒烟', seats: ['gaea', 'codex', 'grok', 'zcode'], workspaceId: 'ws-smoke' })
+    check('主席默认：缺省仍优先 Gaea（独立主席根下作为子席承接汇总）', room.config.chairman === 'gaea', JSON.stringify(room.config))
+
+    const prepared = await dshSvc.dispatch('prepareRoom', { id: room.id })
+    check('DSH 会场：按 workspaceId 创建独立众神模式主席根并挂进原生工作空间', prepared.rootSessionId === rootId && dshSvc.store.get(room.id).dshRoom?.rootSessionId === rootId && dshCalls.creates[0]?.agentPreset === 'pantheon' && dshCalls.creates[0]?.workspaceId === 'ws-smoke' && workspaceFake.sessionIds.includes(rootId), JSON.stringify({ prepared: prepared.rootSessionId, create: dshCalls.creates[0], members: workspaceFake.sessionIds }))
+    check('DSH 会场：主席根不再被宿主投初始化消息（主席的第一条轮次来自主持目标的目标回合），标题照常同步', dshCalls.prompts.length === 0 && dshCalls.renames[0]?.title === '原生会场冒烟', JSON.stringify({ prompts: dshCalls.prompts.length, renames: dshCalls.renames }))
+    const foundRoom = await dshSvc.dispatch('room', { rootSessionId: rootId })
+    check('DSH 会场：按主席根 Session 反查唯一议题', foundRoom.session.id === room.id)
+    const synced = await dshSvc.dispatch('syncWorkspaceRooms')
+    check('原生工作空间栏：旧根可幂等补挂 attachSession，已在线根不重复写', synced.attached.some((x) => x.id === room.id && x.rootSessionId === rootId) && workspaceFake.sessionIds.filter((id) => id === rootId).length === 1, JSON.stringify({ synced, members: workspaceFake.sessionIds }))
+
+    liveAgents.set('session-root-existing', { id: 'session-root-existing', status: 'idle' })
+    const adopted = await dshSvc.dispatch('start', { title: '众神模式新会话', seats: ['gaea'], chairman: 'gaea', workspaceId: 'ws-smoke', rootSessionId: 'session-root-existing', rounds: 1 })
+    const adoptedSaved = dshSvc.store.get(adopted.session.id)
+    check('众神模式：原生新会话直接绑为独立主席根，不另建第二棵根，也不向它投初始化消息', adoptedSaved.dshRoom?.rootSessionId === 'session-root-existing' && adoptedSaved.dshRoom?.rootPreset === 'pantheon' && dshCalls.renames.some((r) => r.sessionId === 'session-root-existing' && r.title === '众神模式新会话') && !dshCalls.prompts.some((p) => p.sessionId === 'session-root-existing'), JSON.stringify({ room: adoptedSaved.dshRoom, renames: dshCalls.renames, prompts: dshCalls.prompts.map((p) => p.sessionId) }))
+    let duplicateRoot = ''
+    try { await dshSvc.dispatch('start', { title: '重复绑定', seats: ['gaea'], rootSessionId: 'session-root-existing' }) } catch (e) { duplicateRoot = String(e?.message || e) }
+    check('众神模式：同一原生 Session 不可重复绑定议题', /已经绑定议题/.test(duplicateRoot), duplicateRoot)
+
+    const expected = { gaea: 'pantheon-gaea', codex: 'pantheon-codex', grok: 'pantheon-grok', zcode: 'pantheon-zcode' }
+    const seatResults = {}
+    for (const seatId of Object.keys(expected)) seatResults[seatId] = await dshSvc.dispatch('prepareSeat', { id: room.id, seatId })
+    check('四席 preset 映射：独立主席根不兼任席位，Gaea 也用 pantheon-gaea 真子席', seatResults.gaea.mode === 'continuable' && seatResults.gaea.childSessionId !== rootId && Object.keys(expected).every((seatId) => dshCalls.starts.find((s) => s.agentPreset === expected[seatId])?.name === seatId && seatResults[seatId].mode === 'continuable'), JSON.stringify({ gaea: seatResults.gaea, starts: dshCalls.starts.map((s) => ({ name: s.name, preset: s.agentPreset })) }))
+    check('四席父子协议：Gaea/Codex/Grok/ZCode 都 spawn 到同一独立根，caller delivery + 席位提示', dshCalls.starts.length === 4 && dshCalls.starts.every((s) => s.provider === 'spawn' && s.delivery === 'caller' && s.parent === rootAgent && s.signal instanceof AbortSignal && /众神殿/.test(s.prompt?.[0]?.text || '')), JSON.stringify(dshCalls.starts.map((s) => ({ provider: s.provider, delivery: s.delivery, parent: s.parent?.id }))))
+    const savedRoom = dshSvc.store.get(room.id)
+    check('席映射持久化：四席全部真实 childSessionId / presetId / continuable，根不占任何席位', ['gaea', 'codex', 'grok', 'zcode'].every((id) => savedRoom.dshRoom.seats[id]?.sessionId === seatResults[id].childSessionId && savedRoom.dshRoom.seats[id]?.sessionId !== rootId && savedRoom.dshRoom.seats[id]?.presetId === expected[id] && savedRoom.dshRoom.seats[id]?.mode === 'continuable'), JSON.stringify(savedRoom.dshRoom.seats))
+
+    const legacyGaeaRoom = dshSvc.store.create({ title: '旧 Gaea 根迁移', seats: ['gaea'], chairman: 'gaea', workspaceId: 'ws-smoke' })
+    const legacyRootId = 'session-root-legacy-gaea'
+    liveAgents.set(legacyRootId, { id: legacyRootId, status: 'idle' })
+    legacyGaeaRoom.dshRoom = {
+      rootSessionId: legacyRootId, rootPreset: 'standard', createdAt: 1,
+      seats: { gaea: { sessionId: legacyRootId, presetId: 'standard', mode: 'root', name: 'lead', createdAt: 1 } },
+    }
+    dshSvc.store.save(legacyGaeaRoom)
+    const migratedGaea = await dshSvc.dispatch('prepareSeat', { id: legacyGaeaRoom.id, seatId: 'gaea' })
+    const migratedSaved = dshSvc.store.get(legacyGaeaRoom.id)
+    check('旧 Gaea=root 档案迁移：不复用根，自动派生 pantheon-gaea 真子席', migratedGaea.reused === false && migratedGaea.mode === 'continuable' && migratedGaea.childSessionId !== legacyRootId && migratedSaved.dshRoom.seats.gaea?.sessionId === migratedGaea.childSessionId && migratedSaved.dshRoom.seats.gaea?.presetId === 'pantheon-gaea' && migratedSaved.dshRoom.seats.gaea?.mode === 'continuable', JSON.stringify({ migrated: migratedGaea, record: migratedSaved.dshRoom.seats.gaea }))
+
+    const freshCodex = await dshSvc.dispatch('prepareSeat', { id: room.id, seatId: 'codex', fresh: true })
+    check('fresh 席位：catalog 重名时自动 generation 后缀，不撞旧子会话', dshCalls.starts.at(-1)?.name === 'codex-2' && freshCodex.reused === false && freshCodex.childSessionId !== seatResults.codex.childSessionId, JSON.stringify({ name: dshCalls.starts.at(-1)?.name, fresh: freshCodex }))
+
+    const beforeReuse = dshCalls.starts.length
+    const dshReborn = mod.createService({ home: roomHome, inject: { probeAllSeats: smokeProbeUnavailable, dsh: dshRuntime } })
+    const reused = await dshReborn.dispatch('prepareSeat', { id: room.id, seatId: 'gaea' })
+    check('冷重开：档案里的既有 Child Session 直接复用，不重复 spawn', reused.reused === true && reused.childSessionId === seatResults.gaea.childSessionId && dshCalls.starts.length === beforeReuse, JSON.stringify(reused))
+  }
+
+  // DSH 自动议事闭环：并行轮冻结上下文、屏障发布 Public Journal、逐轮
+  // Context Receipt、工具 trace、主席小结与终局 verdict 全部由真实事件驱动。
+  // 本块的假主席只会回文字、不会用工具——锁宿主自驱驱动（GAEA_PANTHEON_CHAIR=host）
+  // 守住降级线的回归；主席主驱的正路径见 pantheon-chair.test.mjs。
+  process.env.GAEA_PANTHEON_CHAIR = 'host'
+  {
+    const loopHome = join(home, 'dsh-native-loop')
+    const listeners = new Map()
+    const agents = new Map()
+    const externalPrompts = []
+    let messageSeq = 1
+    let childSeq = 1
+    const emit = (event, ...args) => {
+      for (const handler of [...(listeners.get(event) || [])]) {
+        try { handler(...args) } catch { /* 测试事件隔离 */ }
+      }
+    }
+    const emitSession = (session, event) => {
+      session.events.push(event)
+      emit('session/event', session, event)
+    }
+    const isBootstrapText = (text) => /请仅回复“会场已就绪”|请用一句话确认已就位并等待 Host|^请确认就位$/.test(String(text || ''))
+    const replyTextFor = (text) => {
+      if (/终局汇总（Verdict）|【输出形态】先给一段 200 字内/.test(text)) {
+        return JSON.stringify({
+          summary: 'DSH 自动议事测试终局', recommendation: '收敛', conditions: [], disagreements: [], risks: [], evidenceNotes: [],
+          coverage: [], issueReviews: [], proposedActions: [],
+        })
+      }
+      if (/你是本场众神殿的独立主席（主对话）/.test(text)) {
+        const second = /只需输出第\s*2\s*轮轮间小结/.test(text)
+        return '主席小结：各席口径一致。\n共识状态：' + (second ? '一致' : '仍有分歧')
+          + '\n剩余分歧：' + (second ? '无' : '待第 2 轮核验')
+          + '\n置信度：高'
+      }
+      const second = /当前是第\s*2\s*轮/.test(text)
+      return '本轮陈词：证据一致。\n共识状态：' + (second ? '一致' : '仍有分歧')
+        + '\n剩余分歧：' + (second ? '无' : '待第 2 轮核验')
+        + '\n置信度：高'
+    }
+    const makeAgent = (id, preset) => {
+      let pending = Promise.resolve()
+      let turn = 0
+      const events = []
+      const session = { id, header: { id, agentPreset: preset }, events, ownEvents: () => events }
+      const agent = {
+        id, status: 'idle', session, nextTurnEnd: null,
+        followup(message) {
+          const messageId = message.id
+          const text = (message.content || []).map((b) => b.text || '').join('')
+          externalPrompts.push({ id, messageId, text })
+          turn += 1
+          pending = new Promise((resolve) => setTimeout(() => {
+            emitSession(session, { seq: messageSeq++, type: 'turn/start', data: { turn } })
+            emitSession(session, { seq: messageSeq++, type: 'user/message', data: message })
+            if (agent.nextTurnEnd) {
+              const reason = agent.nextTurnEnd
+              agent.nextTurnEnd = null
+              emitSession(session, { seq: messageSeq++, type: 'turn/end', data: { turn, reason } })
+              resolve()
+              return
+            }
+            if (!isBootstrapText(text)) {
+              emitSession(session, { seq: messageSeq++, type: 'tool/call', data: { turn, step: 1, callId: 'call-' + id + '-' + turn, name: 'read', arguments: '{}' } })
+              emitSession(session, { seq: messageSeq++, type: 'tool/result', data: { turn, step: 1, message: { id: 'tr-' + messageSeq, role: 'tool', toolCallId: 'call-' + id + '-' + turn, content: [{ type: 'text', text: 'OK' }], isError: false } } })
+            }
+            emitSession(session, {
+              seq: messageSeq++, type: 'assistant/message',
+              data: { turn, step: 1, message: { id: 'am-' + messageSeq, role: 'assistant', content: [{ type: 'text', text: replyTextFor(text) }] }, usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 2 } },
+            })
+            emitSession(session, { seq: messageSeq++, type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
+            resolve()
+          }, 15 + Math.floor(Math.random() * 8)))
+          return messageId
+        },
+        whenIdle: () => pending,
+        cancel: () => {},
+      }
+      agents.set(id, agent)
+      return agent
+    }
+    const rootId = 'session-loop-root'
+    const rootAgent = makeAgent(rootId, 'pantheon')
+    const services = {
+      agents: { get: (id) => agents.get(id) },
+      workspaceRegistry: { get: () => ({ path: 'C:/AI/Gaea/work/loop-smoke' }) },
+      sessionController: {
+        create: async () => ({ sessionId: rootId, agentPreset: 'pantheon' }),
+        resolveAgent: async (id) => agents.has(id) ? { agent: agents.get(id) } : { error: { code: 'session/not-found' } },
+        rename: async () => ({ ok: true }),
+        prompt: async (request) => {
+          rootAgent.followup({ id: request.requestId, role: 'user', content: request.content, source: { kind: 'user' } })
+          return { accepted: true }
+        },
+      },
+      subagents: {
+        listDescendants: async () => [...agents.values()].filter((a) => a.id !== rootId).map((a) => ({ id: a.id, path: a.session.header.agentPreset, depth: 1, mode: 'continuable' })),
+        startActivation: async (spec) => {
+          const childId = 'child-loop-' + childSeq++
+          const child = makeAgent(childId, spec.agentPreset)
+          child.followup({ id: 'init-' + childId, role: 'user', content: [{ type: 'text', text: '请确认就位' }], source: { kind: 'user' } })
+          return { childId, name: spec.name, messageId: 'init-' + childId, result: new Promise(() => {}), dispose: async () => {} }
+        },
+        sendMessage: async (_sender, targetId, content) => {
+          const id = 'msg-' + messageSeq++
+          agents.get(targetId).followup({
+            id, role: 'user',
+            content: [{ type: 'text', text: 'Agent lead sent a message: ' }, ...content],
+            source: { kind: 'agent-message', form: 'relay', senderSessionId: rootId },
+          })
+          return id
+        },
+      },
+    }
+    const dshRuntime = {
+      get: (name) => services[name],
+      on: (event, handler) => {
+        if (!listeners.has(event)) listeners.set(event, new Set())
+        listeners.get(event).add(handler)
+        return () => listeners.get(event)?.delete(handler)
+      },
+    }
+    const loopSvc = mod.createService({
+      home: loopHome,
+      inject: {
+        dsh: dshRuntime,
+        probeAllSeats: async () => seatsMod.SEAT_DEFS.map((def) => ({ ...def, available: true })),
+      },
+    })
+    const out = await loopSvc.dispatch('start', {
+      title: 'DSH 自动议事闭环', seats: ['gaea', 'codex', 'grok', 'zcode'],
+      chairman: 'gaea', rounds: 2, path: 'independent', untilConsensus: false,
+    })
+    let finished = loopSvc.store.get(out.session.id)
+    for (let i = 0; i < 200 && !['completed', 'failed', 'cancelled'].includes(finished.status); i++) {
+      await sleep(15)
+      finished = loopSvc.store.get(out.session.id)
+    }
+    const receipts = finished.contextReceipts || []
+    const seatsReceipts = receipts.filter((r) => r.round === 1 && r.phase === 'opening')
+    check('DSH 自动闭环：真实事件驱动一整轮并完成终局', finished.status === 'completed' && (finished.contributions || []).some((c) => c.phase === 'moderation') && Boolean(finished.verdict?.summary), JSON.stringify({ status: finished.status, error: finished.error, c: (finished.contributions || []).length, verdict: finished.verdict?.summary }))
+    check('并行盲轮：四席共享同一冻结上下文，收声先后不污染提示词', seatsReceipts.length === 4 && new Set(seatsReceipts.map((r) => r.contextHash)).size === 1 && seatsReceipts.every((r) => r.fromPublicSeq === 0 && r.toPublicSeq === 0) && new Set(seatsReceipts.map((r) => r.assignmentHash)).size === 4, JSON.stringify(seatsReceipts.map((r) => ({ seat: r.seatId, ctx: r.contextHash, from: r.fromPublicSeq, to: r.toPublicSeq }))))
+    const journal = finished.publicJournal || []
+    check('Public Journal：屏障后按名册顺序发布，两轮 publicSeq 连续无洞', journal.length >= 10 && journal.slice(0, 4).map((e) => e.seatId).join(',') === 'gaea,codex,grok,zcode' && journal.every((e, i) => e.publicSeq === i + 1), JSON.stringify(journal.map((e) => ({ seq: e.publicSeq, seat: e.seatId, kind: e.kind }))))
+    check('Context Receipt：每轮有消息引用、边界哈希与 completed 结局', receipts.length >= 6 && receipts.every((r) => r.messageRef?.sessionId && r.messageRef?.messageId && r.stableContextHash && r.contextHash && r.outcome === 'completed') && seatsReceipts.every((r) => Number.isInteger(r.messageRef.seq)), JSON.stringify(receipts.map((r) => ({ seat: r.seatId, outcome: r.outcome, ref: r.messageRef }))))
+    const firstContrib = (finished.contributions || []).find((c) => c.round === 1 && c.phase === 'opening')
+    check('轨迹：DSH tool/call → tool/result → assistant 进入 contribution.trace 与 publicSeq', Boolean(firstContrib?.publicSeq) && (firstContrib?.trace || []).some((x) => x.type === 'tool' && x.status === 'completed') && journal.some((e) => e.contributionId === firstContrib.id), JSON.stringify({ publicSeq: firstContrib?.publicSeq, trace: firstContrib?.trace }))
+    const gaeaChildId = finished.dshRoom?.seats?.gaea?.sessionId || ''
+    const rootPrompts = externalPrompts.filter((p) => p.id === rootId)
+    const gaeaChildPrompts = externalPrompts.filter((p) => p.id === gaeaChildId)
+    const rootChairPrompts = rootPrompts.filter((p) => !isBootstrapText(p.text))
+    check('独立主席根：根主对话承接小结/终局，Gaea 子席只做参会陈词（不代行主席）',
+      Boolean(gaeaChildId) && gaeaChildId !== rootId
+      && finished.dshRoom?.seats?.gaea?.presetId === 'pantheon-gaea'
+      && finished.dshRoom?.seats?.gaea?.mode === 'continuable'
+      && rootPrompts.length === 3 && rootChairPrompts.length === 3
+      && rootChairPrompts.every((p) => /你是本场众神殿的独立主席（主对话）/.test(p.text))
+      && !rootChairPrompts.some((p) => /参与者「Gaea」/.test(p.text))
+      && gaeaChildPrompts.some((p) => /参与者「Gaea」/.test(p.text))
+      && !gaeaChildPrompts.some((p) => /独立主席（主对话）|主席（轮间汇总席）|终局汇总（Verdict）/.test(p.text)),
+      JSON.stringify({ agents: [...agents.keys()], gaeaChildId,
+        rootEveryChair: rootChairPrompts.every((p) => /你是本场众神殿的独立主席（主对话）/.test(p.text)),
+        rootHasParticipant: rootChairPrompts.some((p) => /参与者「Gaea」/.test(p.text)),
+        gaeaHasParticipant: gaeaChildPrompts.some((p) => /参与者「Gaea」/.test(p.text)),
+        gaeaHasChair: gaeaChildPrompts.some((p) => /独立主席（主对话）|主席（轮间汇总席）|终局汇总（Verdict）/.test(p.text)),
+        gaeaHits: gaeaChildPrompts.flatMap((p) => (p.text.match(/独立主席（主对话）|主席（轮间汇总席）|终局汇总（Verdict）/g) || []).slice(0, 3)),
+        rootPrompts: rootPrompts.map((p) => p.text.slice(0, 32)), gaeaPrompts: gaeaChildPrompts.map((p) => p.text.slice(0, 32)) }))
+
+    const formal = externalPrompts.filter((p) => !isBootstrapText(p.text))
+    const openingPrompts = formal.filter((p) => /你是众神殿圆桌讨论的参与者/.test(p.text) && /当前是第 1 轮开场陈述/.test(p.text))
+    check('DSH Prompt：首轮四席都从 publicSeq=0 冻结窗口发车', openingPrompts.length === 4 && openingPrompts.every((p) => p.text.includes('已见游标 publicSeq=0，本轮冻结边界 publicSeq=0；窗口新增 0 条')), JSON.stringify(openingPrompts.map((p) => p.text.match(/已见游标 publicSeq=\d+，本轮冻结边界 publicSeq=\d+；窗口新增 \d+ 条/)?.[0])))
+    const moderation1 = formal.find((p) => /你是本场众神殿的独立主席（主对话）/.test(p.text) && /只需输出第 1 轮轮间小结/.test(p.text))
+    check('DSH Prompt：首轮主席小结由独立根主对话接收，并看到屏障后 4 条公开条目', Boolean(moderation1) && moderation1.id === rootId && moderation1.text.includes('已见游标 publicSeq=0，本轮冻结边界 publicSeq=4；窗口新增 4 条') && [1, 2, 3, 4].every((seq) => moderation1.text.includes('[publicSeq ' + seq + ' ·')), moderation1?.text.match(/已见游标 publicSeq=\d+，本轮冻结边界 publicSeq=\d+；窗口新增 \d+ 条/)?.[0] || '无主席提示词')
+    const receiptPromptMatches = receipts.every((r) => formal.some((p) => p.id === r.sessionId
+      && p.text.includes('已见游标 publicSeq=' + r.fromPublicSeq + '，本轮冻结边界 publicSeq=' + r.toPublicSeq + '；窗口新增 ' + r.publicEntryCount + ' 条')))
+    check('Context Receipt ↔ Prompt：每条回执的 from/to/条目数都能在实际入站提示词中复核', receiptPromptMatches && receipts.every((r) => r.publicEntryCount === r.toPublicSeq - r.fromPublicSeq), JSON.stringify(receipts.map((r) => [r.seatId, r.round, r.phase, r.fromPublicSeq, r.toPublicSeq, r.publicEntryCount])))
+    const gaeaSecondRound = formal.find((p) => p.id === gaeaChildId && /参与者「Gaea」/.test(p.text) && /当前是第 2 轮/.test(p.text))
+    check('Context Broker：Gaea 参会子席首轮未见的公开窗口在下一轮补齐（0→8）', Boolean(gaeaSecondRound) && gaeaSecondRound.text.includes('已见游标 publicSeq=0，本轮冻结边界 publicSeq=8；窗口新增 8 条') && gaeaSecondRound.text.includes('[publicSeq 1 ·') && gaeaSecondRound.text.includes('[publicSeq 8 ·'), gaeaSecondRound?.text.match(/已见游标 publicSeq=\d+，本轮冻结边界 publicSeq=\d+；窗口新增 \d+ 条/)?.[0] || '无 Gaea 第二轮提示词')
+    const chairModeration2 = formal.find((p) => p.id === rootId && /你是本场众神殿的独立主席（主对话）/.test(p.text) && /只需输出第 2 轮轮间小结/.test(p.text))
+    check('Context Broker：独立主席自己的游标跨轮增量（4→9，不重灌首轮开场）', Boolean(chairModeration2) && chairModeration2.text.includes('已见游标 publicSeq=4，本轮冻结边界 publicSeq=9；窗口新增 5 条') && chairModeration2.text.includes('[publicSeq 5 ·') && chairModeration2.text.includes('[publicSeq 9 ·') && !chairModeration2.text.includes('[publicSeq 1 ·'), chairModeration2?.text.match(/已见游标 publicSeq=\d+，本轮冻结边界 publicSeq=\d+；窗口新增 \d+ 条/)?.[0] || '无主席第二轮提示词')
+
+    // 公共/私有边界：公开插话入 Journal；gate 不入；私有直聊即使已写入该席
+    // Session，也不得进入 Journal、他席提示词或下一轮动态窗口。
+    const broker = loopSvc.store.create({
+      title: 'Context Broker 公私边界', seats: ['gaea', 'codex'], chairman: 'gaea', rounds: 2, path: 'independent',
+    })
+    loopSvc.noteAdd(broker, { kind: 'note', text: 'PUBLIC_NOTE_MARKER_731' })
+    broker.status = 'paused'
+    broker.gatePending = true
+    loopSvc.store.save(broker)
+    loopSvc.noteAdd(broker, { kind: 'gate', text: 'GATE_ONLY_MARKER_731' })
+    const brokerCodex1 = await loopSvc.runSeat(loopSvc.store.get(broker.id), { seat: 'codex', round: 1, phase: 'opening' })
+    const brokerAfterCodex1 = loopSvc.store.get(broker.id)
+    const brokerCodexId = brokerAfterCodex1.dshRoom.seats.codex.sessionId
+    const brokerCodexAgent = agents.get(brokerCodexId)
+    emitSession(brokerCodexAgent.session, { seq: messageSeq++, type: 'turn/start', data: { turn: 9001 } })
+    emitSession(brokerCodexAgent.session, {
+      seq: messageSeq++, type: 'user/message',
+      data: { id: 'private-user-msg-731', role: 'user', content: [{ type: 'text', text: 'PRIVATE_USER_MARKER_731' }], source: { kind: 'user', rpcId: 'rpc-private-731' } },
+    })
+    emitSession(brokerCodexAgent.session, {
+      seq: messageSeq++, type: 'assistant/message',
+      data: { turn: 9001, step: 1, message: { id: 'private-assistant-msg-731', role: 'assistant', content: [{ type: 'text', text: 'PRIVATE_ASSISTANT_MARKER_731' }] } },
+    })
+    emitSession(brokerCodexAgent.session, { seq: messageSeq++, type: 'turn/end', data: { turn: 9001, reason: { kind: 'completed' } } })
+    const beforeBrokerGaeaPrompts = externalPrompts.length
+    await loopSvc.runSeat(loopSvc.store.get(broker.id), { seat: 'gaea', round: 1, phase: 'opening' })
+    const gaeaBrokerPrompt = externalPrompts.slice(beforeBrokerGaeaPrompts).filter((p) => !isBootstrapText(p.text)).at(-1)
+    const brokerAfterGaea1 = loopSvc.store.get(broker.id)
+    check('公私边界：公开插话进提示词；gate 与官方私有直聊不进 Journal 也不进他席提示词',
+      Boolean(gaeaBrokerPrompt) && gaeaBrokerPrompt.text.includes('PUBLIC_NOTE_MARKER_731')
+      && !gaeaBrokerPrompt.text.includes('GATE_ONLY_MARKER_731')
+      && !gaeaBrokerPrompt.text.includes('PRIVATE_USER_MARKER_731')
+      && !gaeaBrokerPrompt.text.includes('PRIVATE_ASSISTANT_MARKER_731')
+      && brokerAfterGaea1.publicJournal.length === 3
+      && !brokerAfterGaea1.publicJournal.some((e) => e.kind === 'user-gate')
+      && !JSON.stringify(brokerAfterGaea1.publicJournal).includes('PRIVATE_'),
+      JSON.stringify({ prompt: gaeaBrokerPrompt?.text.match(/publicSeq=\d+[^\n]*/)?.[0], journal: brokerAfterGaea1.publicJournal.map((e) => [e.publicSeq, e.kind, e.seatId]) }))
+    const beforeBrokerCodex2 = externalPrompts.length
+    await loopSvc.runSeat(loopSvc.store.get(broker.id), { seat: 'codex', round: 2, phase: 'discussion' })
+    const codexBrokerPrompt = externalPrompts.slice(beforeBrokerCodex2).filter((p) => !isBootstrapText(p.text)).at(-1)
+    const brokerDone = loopSvc.store.get(broker.id)
+    check('Context Broker：席位游标跨轮增量（Codex 1→3 仅新增贡献），私有直聊不推进 publicSeq/Receipt',
+      Boolean(codexBrokerPrompt)
+      && codexBrokerPrompt.text.includes('已见游标 publicSeq=1，本轮冻结边界 publicSeq=3；窗口新增 2 条')
+      && codexBrokerPrompt.text.includes('[publicSeq 2 ·') && codexBrokerPrompt.text.includes('[publicSeq 3 ·')
+      && !codexBrokerPrompt.text.includes('[publicSeq 1 ·')
+      && !codexBrokerPrompt.text.includes('PRIVATE_USER_MARKER_731')
+      && !codexBrokerPrompt.text.includes('PRIVATE_ASSISTANT_MARKER_731')
+      && brokerDone.publicSeq === 4 && brokerDone.publicJournal.length === 4
+      && brokerDone.contextReceipts.map((r) => r.seatId + ':' + r.fromPublicSeq + ':' + r.toPublicSeq).join('|') === 'codex:0:1|gaea:0:2|codex:1:3'
+      && brokerCodex1.contribution.publicSeq === 2,
+      JSON.stringify({
+        header: codexBrokerPrompt?.text.match(/已见游标[^\n]*/)?.[0],
+        receipts: brokerDone.contextReceipts.map((r) => [r.seatId, r.fromPublicSeq, r.toPublicSeq]),
+        journal: brokerDone.publicJournal.map((e) => e.publicSeq),
+      }))
+
+    // 失败轮不能留半条 Public Journal；Receipt 仍要留下精确失败坐标。
+    const failBroker = loopSvc.store.create({
+      title: 'Context Broker 失败不半发布', seats: ['codex'], chairman: 'codex', rounds: 1, path: 'independent',
+    })
+    const failPrepared = await loopSvc.dispatch('prepareSeat', { id: failBroker.id, seatId: 'codex' })
+    const failAgent = agents.get(failPrepared.childSessionId)
+    await failAgent.whenIdle()
+    failAgent.nextTurnEnd = { kind: 'error', error: { message: 'synthetic DSH turn failure' } }
+    let failError = ''
+    try {
+      await loopSvc.runSeat(loopSvc.store.get(failBroker.id), { seat: 'codex', round: 1, phase: 'opening' })
+    } catch (e) {
+      failError = String(e?.message || e)
+    }
+    const failDone = loopSvc.store.get(failBroker.id)
+    check('Public Journal：失败轮零半条公开条目，Receipt 留 failed 与消息坐标',
+      /synthetic DSH turn failure/.test(failError)
+      && failDone.publicJournal.length === 0 && failDone.publicSeq === 0
+      && failDone.contributions.length === 0 && failDone.contextReceipts.length === 1
+      && failDone.contextReceipts[0].outcome === 'failed'
+      && Number.isInteger(failDone.contextReceipts[0].messageRef?.seq)
+      && failDone.failedRuns.length === 1,
+      JSON.stringify({ failError, journal: failDone.publicJournal, receipts: failDone.contextReceipts, failed: failDone.failedRuns.map((x) => x.error) }))
   }
 }
 

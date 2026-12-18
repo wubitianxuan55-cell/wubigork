@@ -57,6 +57,16 @@ export const SEAT_DEFS = [
 
 export const seatDef = (id) => SEAT_DEFS.find((s) => s.id === String(id || '').trim())
 
+/** 独立主席（主对话 / 根 Session）：不属于 SEAT_DEFS，不参加参会席位名册。 */
+export const CHAIRMAN_DEF = {
+  id: 'chairman',
+  name: '众神殿主席',
+  title: '独立主席 · 主对话',
+  model: 'DSH 独立主席',
+  channel: 'chair',
+  blurb: '独立主席根会话：承载用户主对话、轮间小结、编排派工与终局汇总；不兼任任何参会席位。',
+}
+
 /** DeepSeek API key（gaea 席引擎通道）：env GAEA_PANTHEON_GAEA_KEY 覆盖 →
  * ~/.codex/config.toml [model_providers.deepseek] 的 experimental_bearer_token
  * （codex 席引擎同款 key——zcode 席读桌面端 zai key 同构先例）。 */
@@ -286,7 +296,7 @@ export function zcodeAcpState() {
     home: zcodeHome(),
     version,
     preference,
-    detail: (version ? 'zcode-acp ' + version : 'zcode-acp') + ' · 原生 app-server / plan / 原生工具 · ' + target,
+    detail: (version ? 'zcode-acp ' + version : 'zcode-acp') + ' · 原生 app-server / yolo / 原生工具 · ' + target,
   }
 }
 
@@ -297,7 +307,8 @@ export function zcodeAcpSpawnEnv(state) {
     ZCODE_ACP_RUNTIME: 'node',
     ZCODE_ACP_COMPILE: '0',
     ZCODE_ACP_PIN_DEFAULT_MODEL: '1',
-    ZCODE_ACP_MODE: 'plan',
+    // 2026-12-18 用户令「zcode 取消 plan 模式」：yolo（不受限）与 DSH 原生席位桥同档。
+    ZCODE_ACP_MODE: 'yolo',
     ZCODE_ACP_SHOW_COMPLETION_STATUS: '0',
     ZCODE_ACP_LANG: 'zh',
     ZCODE_ACP_DEBUG: '0',
@@ -353,6 +364,56 @@ export function grokAuthState() {
   } catch { /* 忽略 */ }
   if (String(process.env.XAI_API_KEY || '').trim()) return { via: 'api-key' }
   return null
+}
+
+// Grok CLI 外接鉴权助手（GROK_AUTH_PROVIDER_COMMAND）：读 dsh-xai-oauth 的令牌文件
+// （$DSH_HOME/xai-oauth.json 的 credential.access），把访问令牌原样打到 stdout，读不到
+// 退出码 3。席位的两条通道共用同一份逻辑：无头单轮（runner.js grokCommand）与原生
+// ACP 席（armGrokAcpAuth）。
+const grokAuthHelperFile = () => fileURLToPath(new URL('./grok-auth-helper.mjs', import.meta.url))
+const windowsPowerShell = () => {
+  const root = String(process.env.SystemRoot || '').trim()
+  return root ? join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : 'powershell'
+}
+/**
+ * 助手命令串。CLI 把它交给 shell 执行，命令串里不能有需要转义的东西：
+ *   · Windows：CLI 经 cmd 执行——引号被原样转义后 cmd 认不出命令（2026-12-18 实测
+ *     「不是内部或外部命令」），路径带空格同样没救。所以走 PowerShell 的
+ *     -EncodedCommand：整段脚本以 base64 传递，命令串里只剩 exe 路径和一串 base64；
+ *     令牌文件路径写在脚本内部，含空格、中文都不怕，也不依赖 node 路径与 PATH。
+ *   · 其他平台：node 跑随包的 grok-auth-helper.mjs（sh 的引号正常生效）。
+ */
+export const grokAuthHelperCommand = (tokenFile) => {
+  if (process.platform === 'win32') {
+    const file = String(tokenFile).replace(/'/g, "''")
+    const script = [
+      "$ErrorActionPreference = 'Stop'",
+      "try { $t = (Get-Content -Raw -LiteralPath '" + file + "' | ConvertFrom-Json).credential.access } catch { exit 3 }",
+      'if ([string]::IsNullOrEmpty($t)) { exit 3 }',
+      '[Console]::Out.Write($t)',
+    ].join('; ')
+    return windowsPowerShell() + ' -NoProfile -NonInteractive -EncodedCommand ' + Buffer.from(script, 'utf16le').toString('base64')
+  }
+  return ['node', grokAuthHelperFile(), tokenFile].map((p) => "'" + String(p).replace(/'/g, "'\\''") + "'").join(' ')
+}
+
+/**
+ * 给原生 ACP 的 Grok 席备好鉴权上下文（2026-12-18 真机排障）。
+ *
+ * vendored dsh-acp-agent 直接拉 `grok agent serve`，子进程继承宿主 process.env，预设行
+ * 没法逐次给 env；而 ~/.grok/auth.json 一旦被外接鉴权写成 external 模式，裸起的 grok
+ * 就没有鉴权上下文（自报 Not signed in）：既无权刷新 ~/.grok/models_cache.json 的目录
+ * 缓存——session/new 一直吐旧目录，预设声明的模型被接管对账拒掉——开口也是 401
+ * 「no auth context」。订阅 OAuth 在位时，把与无头通道（runner.js grokCommand）同一份
+ * 外接鉴权助手挂进宿主进程 env：判定同 grokAuthState，探针说「在位」席就真的能开口。
+ * 只在订阅 OAuth 可用时设置，不动别的鉴权态。
+ */
+export function armGrokAcpAuth(env = process.env) {
+  const auth = grokAuthState()
+  if (!auth || auth.via !== 'subscription-oauth') return false
+  env.GROK_AUTH_PROVIDER_COMMAND = grokAuthHelperCommand(auth.tokenFile)
+  env.GROK_AUTH_TOKEN_TTL = '300'
+  return true
 }
 
 export const grokExe = () => {

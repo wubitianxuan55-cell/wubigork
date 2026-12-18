@@ -21,6 +21,7 @@ const PLAN = [
   ['toolbox.test.mjs', 'plugins/gaea-toolbox/lib'],
   ['memory.test.mjs', 'plugins/gaea-memory/lib'],
   ['pantheon.test.mjs', 'plugins/gaea-pantheon/lib'],
+  ['pantheon-chair.test.mjs', 'plugins/gaea-pantheon/lib'],
 ]
 let failed = 0
 const summaries = []

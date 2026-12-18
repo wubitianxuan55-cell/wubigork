@@ -173,9 +173,10 @@ const defaultModelRow = doc.find((e) => e.id === 'agent-default-model' && !e.ins
 console.log('agent-default-model:', defaultModelRow?.config?.provider, '/', defaultModelRow?.config?.model)
 if (RETIRED_MODEL_IDS.includes(defaultModelRow?.config?.model)) retiredHits.push(`agent-default-model -> ${defaultModelRow.config.model}`)
 const homePatchFile = join(root, 'home/cordis.patch.yml')
+let homeMc = null
 if (fs.existsSync(homePatchFile)) {
   const homeDoc = parseYaml(fs.readFileSync(homePatchFile, 'utf8')) || []
-  const homeMc = homeDoc.find((e) => e.id === 'gaea-modelcenter' && !e.insert)
+  homeMc = homeDoc.find((e) => e.id === 'gaea-modelcenter' && !e.insert) || null
   console.log('home override bindings:', JSON.stringify(homeMc?.config?.bindings))
   for (const [key, row] of Object.entries(homeMc?.config?.bindings || {})) {
     if (RETIRED_MODEL_IDS.includes(row?.model)) retiredHits.push(`home 覆盖块绑定 ${key} -> ${row.model}`)
@@ -186,6 +187,32 @@ if (retiredHits.length) {
     + '\n  到模型中心「板块绑定」改指在位模型（DeepSeek 账号现有 deepseek-flash / deepseek-v4-pro）')
   process.exit(1)
 }
+
+// ── 众神殿主席模型硬规则（2026-12-18 用户三次纠正后钉死，勿再忘）：主席用 Gaea 自己的
+// DeepSeek——板块绑定 pantheon 必须是原生 deepseek-account 档。acp:pantheon-codex 是 V4
+// 时代「DeepSeek 经 Codex 引擎」的旧路由（外部代理，调不到宿主编排工具）：它曾残留在
+// 全局默认模型里，没被板块绑定覆盖的新会话落到它上面，主席根因此只能出点名单。
+// 查三处：bundle 缺省绑定、home 层覆盖（存在才查，它整表替换）、profile 全局默认模型。
+const NATIVE_DEEPSEEK = 'deepseek-account'
+const chairModelHits = []
+const bundleChair = mcRow?.config?.bindings?.pantheon
+if (bundleChair?.provider !== NATIVE_DEEPSEEK) {
+  chairModelHits.push(`gaea-modelcenter 缺省绑定 pantheon -> ${bundleChair?.provider || '(缺)'}/${bundleChair?.model || ''}`)
+}
+if (homeMc?.config?.bindings) {
+  const row = homeMc.config.bindings.pantheon
+  if (row?.provider !== NATIVE_DEEPSEEK) chairModelHits.push(`home 覆盖块绑定 pantheon -> ${row?.provider || '(缺)'}/${row?.model || ''}`)
+}
+if (/^acp:/.test(defaultModelRow?.config?.provider || '')) {
+  chairModelHits.push(`agent-default-model -> ${defaultModelRow.config.provider}/${defaultModelRow.config.model}`)
+}
+if (chairModelHits.length) {
+  console.error('FAIL: 众神殿主席模型必须是 Gaea 自己的 DeepSeek（板块绑定 pantheon=deepseek-account，全局默认模型不得是 acp:* 外部代理）：\n  '
+    + chairModelHits.join('\n  ')
+    + '\n  acp:pantheon-codex 是 V4 时代的旧路由，不是主席默认')
+  process.exit(1)
+}
+console.log('chairman model rule: pantheon 绑定与全局默认模型均为 Gaea 原生 DeepSeek')
 
 // dsh-ops 必须处于有意禁用（挂起等上游）。2026-12-14 真机：插件页回写的尾部行
 // `- id: dsh-ops / disabled: false` 盖掉了上面的挂起行，之后每个新会话都创建失败
@@ -463,7 +490,7 @@ if (!profilePkg.dependencies?.['gaea-toolbox'] || !profilePkg.dsh?.profile?.bund
     console.error('FAIL: ' + message)
     process.exit(1)
   }
-  const linkDeps = Object.entries(profilePkg.dependencies || {}).filter(([, spec]) => /^link:.*[/\\]plugins[/\\][^/\\]+$/.test(String(spec)))
+  const linkDeps = Object.entries(profilePkg.dependencies || {}).filter(([, spec]) => /^link:.*[/\\]plugins[/\\](?:@[^/\\]+[/\\])?[^/\\]+$/.test(String(spec)))
   const bundles = profilePkg.dsh?.profile?.bundles || []
   const importerDeps = yaml.parse(fs.readFileSync(join(root, 'home/profiles/web/pnpm-lock.yaml'), 'utf8'))?.importers?.['.']?.dependencies || {}
   const nodeModules = join(root, 'home/profiles/web/node_modules')
@@ -634,24 +661,46 @@ if (fs.existsSync(opsManifestFile)) {
   console.log('dsh-ops package not installed under this tree: host preflight check skipped')
 }
 
-// ── 众神殿（2026-12-16 立项；2026-12-18 拍板改后端自驱编排）──
-// 钉条：模型驱动主席的两条预设行（preset-pantheon / preset-pantheon-gaea）必须
-// 缺席——建档即开场、席位程序化点名、停机判据族、终局汇总全在宿主 run 循环
-// （V4 manager.go run 对应物），gaea 席走 dsh headless CLI 通道。工具面只在
-// 插件 bundle patch 里以根级面激活（面板 RPC），face:tool 二次激活行随预设行
-// 一并撤除（旧场兼容路径保留在插件代码内，主 V5 不激活）。
-if (ins.insert.some((p) => p.config && p.config.id === 'pantheon')) {
-  console.error('FAIL: preset-pantheon 预设行必须缺席（2026-12-18 后端自驱编排拍板——模型驱动主席开场链已弃用）')
+// ── 众神殿（2026-12-16 立项；2026-12-18 原生 DSH Session 方案 A）──
+// 「众神模式」是独立主席/主对话根 preset；Gaea 是它下面的真实子席，即使被选为
+// 轮间汇总席也由 pantheon-gaea 子会话承接。旧 face:tool 二次激活面仍须缺席。
+const pantheonBundle = parseYaml(fs.readFileSync(join(root, 'plugins/gaea-pantheon/cordis.patch.yml'), 'utf8'))
+const pantheonBundleInserts = pantheonBundle.find((e) => e.insert)?.insert || []
+const pantheonMode = pantheonBundleInserts.find((p) => p.id === 'preset-pantheon' && p.config?.id === 'pantheon')
+if (!pantheonMode || pantheonMode.config?.name !== '众神模式') {
+  console.error('FAIL: gaea-pantheon bundle 必须自带原生「众神模式」preset（id=pantheon）')
+  process.exit(1)
+}
+const pantheonGaea = pantheonBundleInserts.find((p) => p.id === 'preset-pantheon-gaea' && p.config?.id === 'pantheon-gaea')
+if (!pantheonGaea || pantheonGaea.config?.name !== 'Gaea · 众神殿') {
+  console.error('FAIL: gaea-pantheon bundle 必须自带 Gaea 子席 preset（id=pantheon-gaea，name=Gaea · 众神殿）')
+  process.exit(1)
+}
+const chairPlugins = pantheonMode.config?.plugins || []
+const chairToolFace = chairPlugins.find((p) => p.name === 'gaea-pantheon' && p.config?.face === 'tool')
+const chairSkillDir = chairPlugins.find((p) => p.name === '@deepseek-ai/dsh-skill-filesystem'
+  && (p.config?.customSkillDirs || []).some((dir) => String(dir).replace(/\\\\/g, '/').endsWith('/plugins/gaea-pantheon/skills')))
+const chairSkillTool = chairPlugins.find((p) => p.name === '@deepseek-ai/dsh-tool-skill')
+if (!chairToolFace || !chairSkillDir || !chairSkillTool) {
+  console.error('FAIL: 众神殿独立主席 preset 必须挂 pantheon_* 专属工具面、gaea-pantheon 技能目录与 tool-skill')
+  process.exit(1)
+}
+if (!fs.existsSync(join(root, 'plugins/gaea-pantheon/skills/pantheon-chair/SKILL.md'))) {
+  console.error('FAIL: 缺少主席专属技能 plugins/gaea-pantheon/skills/pantheon-chair/SKILL.md')
+  process.exit(1)
+}
+if ((pantheonGaea.config?.plugins || []).some((p) => p.name === 'gaea-pantheon' && p.config?.face === 'tool')) {
+  console.error('FAIL: Gaea 子席 preset 不得挂主席专属 pantheon_* 工具面（主席与子席必须分离）')
   process.exit(1)
 }
 if (ins.insert.some((p) => p.config && p.config.id === 'pantheon-gaea')) {
-  console.error('FAIL: preset-pantheon-gaea 叶子预设行必须缺席（gaea 席已改 dsh headless 同形 CLI 席）')
+  console.error('FAIL: pantheon-gaea 子席 preset 必须随 gaea-pantheon bundle 交付，不得散落进主 profile patch')
   process.exit(1)
 }
 if (ins.insert.some((p) => p.id === 'gaea-pantheon' && p.config?.face === 'tool')) {
-  console.error('FAIL: gaea-pantheon 工具面行必须缺席（pantheon_* 九件仅旧场兼容，主 V5 不激活）')
+  console.error('FAIL: gaea-pantheon 工具面行必须缺席（pantheon_* 工具面只随 bundle 挂在主席 preset 下，主 profile 不得散落）')
   process.exit(1)
 }
-console.log('pantheon rows: backend-driven（无主席/叶子预设行——宿主 run 循环自驱，gaea=dsh headless）')
+console.log('pantheon rows: 独立主席根 pantheon（专属工具面 + 技能）+ Gaea 参会子席 pantheon-gaea 均在 bundle 内')
 
 console.log('patch check OK')

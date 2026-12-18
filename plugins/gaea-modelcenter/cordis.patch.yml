@@ -23,6 +23,14 @@
             provider: deepseek-account
             model: deepseek-v4-pro
             reasoningEffort: high
+          pantheon:
+            provider: deepseek-account
+            model: deepseek-v4-pro
+            reasoningEffort: high
+          pantheon-gaea:
+            provider: deepseek-account
+            model: deepseek-v4-pro
+            reasoningEffort: high
           wenxue:
             provider: deepseek-account
             model: deepseek-v4-pro

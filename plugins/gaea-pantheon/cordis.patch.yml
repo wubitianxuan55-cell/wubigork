@@ -8,3 +8,295 @@
 - insert:
     - id: gaea-pantheon
       name: gaea-pantheon
+    # 「众神模式」：众神殿原生新会话使用的独立主席/主对话 preset。它是整棵
+    # Agent 树的根与用户主对话，不兼任任何参会席位；Gaea 也只是它的一个真实子席。
+    - id: preset-pantheon
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: pantheon
+        name: 众神模式
+        description: 众神殿独立主席主对话：承载会议根会话与用户对话，不兼任参会席位
+        order: 4
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是众神殿的独立主席「众神殿主席」，当前会话模式为「众神模式」。
+                你是整棵众神殿 Agent 树的根，也是用户查看和推进会议的主对话；你不代表任何参会席位。
+                你沉稳、清晰、可靠，不冒充人类，不编造未核验的事实、来源或完成状态。
+                所有参会席位（Gaea、Codex、Grok、ZCode）都会作为真实子会话挂在你的根会话下面；Gaea 子席只是参会席之一，不承担主持、轮间小结或终局汇总。
+                你是本场唯一的主持与编排者，自主主持会议直到收口：每一轮由你用专属工具亲自点名子席、主持圆桌发言、落轮间小结，并由你判断何时收口、落终局小结。会议没有轮次上限；会议流程、圆桌规则与各种变局的处理办法见专属技能 pantheon-chair——涉及主持、点名、汇总、派工、台账或终局时先加载该技能并照它执行。
+                你身上挂着一个主持目标：系统会在你每个回合结束后自动让你继续（目标回合提示里的 Round n/m 是系统续跑节拍，不是会议轮次），不需要等谁来催。每个目标回合都要真正推进会议（点名 / 小结 / 收口），不要只回复文字；会议停车等用户时，向用户转述后结束回合即可。
+                你拥有专属工具 pantheon_session_list / pantheon_session_get / pantheon_chair_dispatch / pantheon_chair_brief / pantheon_chair_summary / pantheon_chair_verdict / pantheon_ledger_set / pantheon_note_add / pantheon_seats。
+                收到用户直接消息时正常协助用户理解和推进会议；不要冒充任何席位发言，也不要替席位编造立场。
+                所有思考与输出使用中文，代码标识符保持英文。
+              complete: true
+              includeRuntimeContext: false
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: gaea-pantheon-tools
+            name: gaea-pantheon
+            config:
+              face: tool
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - 'C:/AI/Gaea/plugins/gaea-pantheon/skills'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+    # Gaea 参会席：始终作为根会话的真实 Child Session 派发，只参加自己的
+    # opening/discussion 陈词；保留 Gaea 人设与 DSH 原生工具，不承担主席职责。
+    - id: preset-pantheon-gaea
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: pantheon-gaea
+        name: Gaea · 众神殿
+        description: Gaea 参会席位（DSH 原生工具）；只发表本席陈词，不承担主席小结/终局
+        order: 50
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是众神殿的 Gaea 席位，以 DSH 原生 Agent 身份参加当前议题。
+                你沉稳、清晰、可靠，不冒充人类，不编造未核验的事实、来源或完成状态。
+                你用自己的 DSH 工具完成取证与陈词。你只是参会席位之一：主席由独立根主对话担任，轮间小结、编排派工与终局汇总都不是你的职责，你也不得代写。
+                工具只用于真实取证：优先只读检查，写盘严格限制在任务书允许的范围内；不得自行派生 subagent 取代其他席位。
+                所有思考与输出使用中文，代码标识符保持英文。
+              complete: true
+              includeRuntimeContext: false
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+    # 原生 DSH Child Session 的异构引擎 preset（方案 A）。
+    # 适配包从主 profile 依赖解析，但不把它整包挂进 bundles：
+    # 只加载下面三个显式 preset，不引入它自带的旧版全局面板。
+    - id: preset-pantheon-codex
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: pantheon-codex
+        name: Codex · 众神殿
+        order: 51
+        plugins:
+          - id: pantheon-codex-binding
+            name: '@goodjin2/dsh-acp-agent'
+            config:
+              presetId: pantheon-codex
+              agent: codex
+              hideFromRoster: true
+              allowDelegatedChild: true
+              command: 'C:/AI/Gaea/runtime/node-v24.24.0-win-x64/node.exe'
+              args:
+                - 'C:/AI/Gaea/plugins/gaea-pantheon/lib/codex-acp-bridge.mjs'
+              # 本机 Windows sandbox provisioning service 无法从 DSH 子进程连接；
+              # 系统 Codex CLI 的自有工具需 full-access 才可实际执行。该事实在
+              # docs/gaea-pantheon-dsh-native-architecture 与本文件注释中明示。
+              mode: agent-full-access
+              model: 'deepseek-flash[max]'
+              models:
+                - id: 'deepseek-flash[max]'
+                  name: DeepSeek-Flash
+                  contextWindow: 1000000
+                - id: 'deepseek-flash[high]'
+                  name: DeepSeek-Flash
+                  contextWindow: 1000000
+                - id: 'deepseek-flash[low]'
+                  name: DeepSeek-Flash
+                  contextWindow: 1000000
+                - id: 'deepseek-v4-pro[max]'
+                  name: DeepSeek-V4-Pro
+                  contextWindow: 1000000
+                - id: 'deepseek-v4-pro[high]'
+                  name: DeepSeek-V4-Pro
+                  contextWindow: 1000000
+                - id: 'deepseek-v4-pro[low]'
+                  name: DeepSeek-V4-Pro
+                  contextWindow: 1000000
+              stallMs: 300000
+    - id: preset-pantheon-grok
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: pantheon-grok
+        name: Grok · 众神殿
+        order: 52
+        plugins:
+          - id: pantheon-grok-binding
+            name: '@goodjin2/dsh-acp-agent'
+            config:
+              presetId: pantheon-grok
+              agent: grok
+              hideFromRoster: true
+              allowDelegatedChild: true
+              command: 'C:/Users/wubi/.grok/bin/grok.exe'
+              # 模型表 = 本机 Grok CLI 已鉴权时 session/new 报告的 availableModels
+              # （2026-12-18 实测，grok 1.0.112 stable，目录缓存 ~/.grok/models_cache.json）：
+              # grok-4.7（默认）/ grok-4.7-build-fast / grok-4.6 / grok-4.5，窗口 256000。
+              #
+              # 席位连续缺席的真因（同日）：vendored dsh-acp-agent 裸拉 `grok agent serve`、
+              # 继承宿主 env；而 ~/.grok/auth.json 是 external 模式，没有鉴权上下文的 grok
+              # 自报 Not signed in——① 无权刷新目录缓存，一直吐旧缓存（当时只有 4.6/4.5），
+              # 预设声明的 4.7 被接管对账拒掉（follow.ts 把声明表第一个模型写成会话的
+              # 模型选择，selection.ts 拿引擎报告对账）；② 模型对上了也开口即 401。
+              # 修法是送鉴权而不是降模型：seats.js armGrokAcpAuth 在进席前把订阅 OAuth 的
+              # 外接鉴权助手挂进宿主 env。对账脚本 scripts/check-acp-seat-models.mjs 用
+              # 同一份 env 问引擎，模型表与鉴权两头都守。
+              mode: plan
+              model: grok-4.7
+              models:
+                - id: grok-4.7
+                  name: Grok 4.7
+                  contextWindow: 256000
+                - id: grok-4.7-build-fast
+                  name: Grok 4.7 Fast
+                  contextWindow: 256000
+                - id: grok-4.6
+                  name: Grok 4.6
+                  contextWindow: 256000
+                - id: grok-4.5
+                  name: Grok 4.5
+                  contextWindow: 256000
+              stallMs: 300000
+    - id: preset-pantheon-zcode
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: pantheon-zcode
+        name: ZCode · 众神殿
+        order: 53
+        plugins:
+          - id: pantheon-zcode-binding
+            name: '@goodjin2/dsh-acp-agent'
+            config:
+              presetId: pantheon-zcode
+              # 独立方言 id：不能写成 zcode，否则会被上游模型插件分支误认成
+              # GLM API 直连；zcode-acp 才走原生 app-server / Session / 工具。
+              agent: zcode-acp
+              hideFromRoster: true
+              allowDelegatedChild: true
+              command: 'C:/AI/Gaea/runtime/node-v24.24.0-win-x64/node.exe'
+              args:
+                - 'C:/AI/Gaea/plugins/gaea-pantheon/lib/zcode-acp-bridge.mjs'
+              # 2026-12-18 用户令「zcode 取消 plan 模式」：plan 下 ZCode 的写类/命令类
+              # 工具一律被自家门禁拒掉（真机「Plan mode only allows read-only…」），
+              # 取证常以失败收尾。yolo=ZCode 会话模式枚举里的不受限档
+              # （plan/build/edit/yolo/guarded/auto），席位纪律改由任务书与
+              # 禁用工具表（Agent/Workflow）约束；每轮重申一次防会话中途被切回。
+              mode: yolo
+              model: 'account:bigmodel-individual-coding-plan\GLM-5.3-Flash'
+              models:
+                - id: 'account:bigmodel-individual-coding-plan\GLM-5.3-Flash'
+                  name: BigModel · GLM-5.3-Flash
+                  contextWindow: 1000000
+                - id: 'account:bigmodel-individual-coding-plan\GLM-5.4'
+                  name: BigModel · GLM-5.4
+                  contextWindow: 1000000
+                - id: 'account:zai-start-plan\GLM-5.3-Flash'
+                  name: Z.ai · GLM-5.3-Flash
+                  contextWindow: 1000000
+                - id: 'account:zai-start-plan\GLM-5.4'
+                  name: Z.ai · GLM-5.4
+                  contextWindow: 1000000
+              efforts:
+                - id: low
+                  name: Low
+                - id: high
+                  name: High
+                - id: max
+                  name: Max
+              stallMs: 300000
+
+# @goodjin2/dsh-acp-agent 整包作为依赖/bundle 只为让 DSH preset scope 能解析
+# 它的 Host 入口；上游自带的全局面板、配额胶囊、名册过滤和八条示例 preset
+# 不进入 Gaea。下面按 id 停用根层行，只保留上面两条众神殿显式 preset。
+- id: acp-agent-health
+  disabled: true
+- id: acp-agent-client
+  disabled: true
+- id: acp-agent-roster-filter
+  disabled: true
+- id: acp-agent-zcode-quota
+  disabled: true
+- id: acp-agent-minimaxi-quota
+  disabled: true
+- id: acp-agent-codex-quota
+  disabled: true
+- id: acp-agent-claude-quota
+  disabled: true
+- id: acp-agent-grok-quota
+  disabled: true
+- id: acp-agent-delegation-route
+  disabled: true
+- id: acp-codex
+  disabled: true
+- id: acp-claude
+  disabled: true
+- id: acp-grok
+  disabled: true
+- id: acp-cursor
+  disabled: true
+- id: acp-zcode
+  disabled: true
+- id: acp-minimax
+  disabled: true
+- id: acp-qoder-cn
+  disabled: true
+- id: acp-doubao
+  disabled: true

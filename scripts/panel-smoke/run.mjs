@@ -199,10 +199,22 @@ if (!entry || typeof entry.apply !== 'function') problems.push('入口缺 apply(
 const registered = []
 // 右栏服务 stub：openTabIn / openResource 记进 state，场景断言「开了哪种页签 / 什么地址」。
 state.sidebarOpens = []
+state.betterOpens = []
 const sidebarRight = {
+  mounted: { getSnapshot: () => state.sidebarRightSession },
   openTabIn: (sessionId, kind, options) => { state.sidebarOpens.push({ sessionId, kind, options }) },
   openTab: (kind, options) => { state.sidebarOpens.push({ kind, options }) },
   openResource: (address, options) => { state.sidebarOpens.push({ address, options }) },
+}
+const betterSidebar = {
+  isTabEnabled: (id) => !(id === 'subagent' && state.subagentTabEnabled === false),
+  openTab: (seed, scope) => { state.betterOpens.push({ seed, scope }) },
+}
+const layout = {
+  selectPanel: (id) => {
+    state.layoutPanel = id
+    if (id === null && state.openedSession) state.sidebarRightSession = state.openedSession
+  },
 }
 const scenarioUiWorkspace = typeof scenario.uiWorkspace === 'function' ? scenario.uiWorkspace(state) : scenario.uiWorkspace
 if (entry && typeof entry.apply === 'function') {
@@ -227,7 +239,10 @@ if (entry && typeof entry.apply === 'function') {
       effect: (fn) => { const dispose = fn(); return typeof dispose === 'function' ? dispose : () => {} },
       sidebarRightTabs: { register: (def) => { registered.push({ ...def, tabType: true }); return () => {} } },
       sidebarRight,
-      get: (name) => (name === 'sidebarRight' ? sidebarRight : name === 'uiWorkspace' ? scenarioUiWorkspace : undefined),
+      get: (name) => (name === 'sidebarRight' ? sidebarRight
+        : name === 'betterSidebar' ? betterSidebar
+          : name === 'uiWorkspace' ? scenarioUiWorkspace
+            : name === 'layout' ? layout : undefined),
     })
   } catch (e) {
     problems.push('apply threw: ' + ((e && e.stack) || e))
@@ -235,7 +250,7 @@ if (entry && typeof entry.apply === 'function') {
 }
 const main = registered.find((r) => r.name === 'main')
 // 注册面交给场景断言（右栏页签类型/正文、会话头入口这类「注册到了没有」的面）
-state.registered = registered.map((r) => ({ name: r.name, id: r.id, key: r.key, kind: r.kind, priority: r.priority, tabType: r.tabType === true, guide: r.guide, inject: r.inject }))
+state.registered = registered.map((r) => ({ name: r.name, id: r.id, key: r.key, kind: r.kind, priority: r.priority, order: r.order, label: typeof r.label === 'function' ? r.label() : r.label, tabType: r.tabType === true, guide: r.guide, inject: r.inject }))
 const mount = window.document.getElementById('root')
 
 let pass = 0
@@ -295,6 +310,7 @@ if (scenario.gate) {
     const gateRoot = createRoot(holder)
     await act(async () => { gateRoot.render(React.createElement(gateReg.Comp, { sessionId, useSessions: (sel) => sel(sessionState) })) })
   }
+  state.registered = registered.map((r) => ({ name: r.name, id: r.id, key: r.key, kind: r.kind, priority: r.priority, order: r.order, label: typeof r.label === 'function' ? r.label() : r.label, tabType: r.tabType === true, guide: r.guide, inject: r.inject }))
   const view = registered.find((r) => r.name === 'conversation.view')
   t('门卫注册了会话视图标签', !!view, registered.map((r) => r.name + ':' + (r.id || r.key || '')).join(' | '))
   mainComp = view && view.Comp

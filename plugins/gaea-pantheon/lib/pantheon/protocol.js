@@ -114,9 +114,24 @@ const DEFAULT_LINE = /\bdefault:\s*([^\r\n]+)/i
 
 /** 把围栏代码块与引用行掩成空串（那是引用的提示词，不是提问）。 */
 function maskSurface(text) {
+  let fenceChar = ''
+  let fenceLen = 0
   return String(text || '').split('\n').map((line) => {
     const t = line.trim()
-    if (t.startsWith('```') || t.startsWith('~~~') || t.startsWith('>')) return ''
+    const fence = /^(`{3,}|~{3,})/.exec(t)
+    if (fence) {
+      const ch = fence[1][0]
+      const len = fence[1].length
+      if (!fenceChar) {
+        fenceChar = ch
+        fenceLen = len
+      } else if (ch === fenceChar && len >= fenceLen) {
+        fenceChar = ''
+        fenceLen = 0
+      }
+      return ''
+    }
+    if (fenceChar || t.startsWith('>')) return ''
     return line
   }).join('\n')
 }
@@ -281,8 +296,11 @@ export function parseChairEnvelope(text) {
   return { assignments, visible, malformed: false }
 }
 
-/** 主席终局信号（E3）：缺省=continue；终局缺 detail、未知值、JSON 坏都按
- * malformed 走降级（continue + 留痕）。只记录主席说了什么，停不停由宿主裁决。 */
+/** 主席终局信号（E3）：缺省=continue；未知值、JSON 坏按 malformed 走降级（continue + 留痕）。
+ * 只记录主席说了什么，停不停由宿主裁决。completed 不要求 detail——小结格式示例就是
+ * {"decision":"completed","alignment":"on-track","driftNote":""}（2026-12-18 真机：主席
+ * 照格式收口被误判「终局信号无法识别」）；needs-input / blocked 必须带 detail（宿主要拿它
+ * 当问题 / 原因去停车）。 */
 export function parseChairDecision(text) {
   const payload = lastChairEnvelopePayload(text)
   if (!payload) return { decision: { status: 'continue', detail: '' }, malformed: false }
@@ -292,6 +310,7 @@ export function parseChairDecision(text) {
   const status = String(decoded.decision || '').trim().toLowerCase().replace(/_/g, '-')
   const detail = trimRunes(String(decoded.detail || '').trim(), 600)
   if (!status || status === 'continue') return { decision: { status: 'continue', detail: '' }, malformed: false }
+  if (status === 'completed') return { decision: { status, detail }, malformed: false }
   if (CHAIR_DECISIONS.includes(status) && detail) return { decision: { status, detail }, malformed: false }
   return { decision: { status: 'continue', detail: '' }, malformed: true }
 }
@@ -330,16 +349,60 @@ export function chairPullBackNotice(round, streak, note) {
   return '\n\n【宿主拉回（第 ' + round + ' 轮）】' + text + ' 下一轮全员发言的第一段必须先答「本轮论证如何推进议题核心目标」；与核心目标无关的展开一律移入遗留台账，不得另起炉灶。'
 }
 
-/** 只保留能定位到参会席位的派工；定向到缺席/未知席位的条目计数由调用方留痕。 */
+/** 席位引用归一（2026-12-18 真机：主席信封写 "Grok"/"Gaea 席" 被大小写敏感的名册
+ * 匹配整批丢弃，主席的定向派工从未送达席位）。显示名、大小写、首尾空白、
+ * 「席/席位/席 位/agent/pantheon-」前后缀都归到小写 ID；归不到返回 ''。 */
+const SEAT_ALIASES = {
+  codex: ['codex', 'codex席', 'codex席位', 'pantheon-codex'],
+  gaea: ['gaea', 'gaea席', 'gaea席位', 'pantheon-gaea'],
+  grok: ['grok', 'grokbuild', 'grok-build', 'grok席', 'grok席位', 'pantheon-grok'],
+  zcode: ['zcode', 'zcode席', 'zcode席位', 'pantheon-zcode'],
+}
+
+export function normalizeSeatRef(raw, roster) {
+  const key = String(raw || '').trim().toLowerCase().replace(/\s+/g, '').replace(/^(?:agent|seat|席位|席)\s*[:：]/, '').replace(/^「|」$/g, '')
+  if (!key) return ''
+  const ids = (Array.isArray(roster) ? roster : Object.keys(SEAT_ALIASES)).map((id) => String(id).toLowerCase())
+  if (ids.includes(key)) return key
+  for (const id of Object.keys(SEAT_ALIASES)) {
+    if (!ids.includes(id)) continue
+    if (SEAT_ALIASES[id].some((alias) => alias === key || alias.replace(/席位?$/, '') === key)) return id
+  }
+  return ''
+}
+
+/** 只保留能定位到参会席位的派工；席位引用先归一（显示名/大小写都认），定向到
+ * 缺席/未知席位的条目计数由调用方留痕。 */
 export function filterChairAssignments(assignments, roster) {
-  const known = new Set(roster)
   const kept = []
   let dropped = 0
   for (const a of assignments || []) {
-    if (known.has(a.agentId)) kept.push(a)
+    const agentId = normalizeSeatRef(a.agentId, roster)
+    if (agentId) kept.push({ ...a, agentId })
     else dropped++
   }
   return { assignments: kept, dropped }
+}
+
+/** 主席点名单（信封驱动）：{"action":"dispatch","calls":[{"seat","guidance"}]}。
+ * 只认最后一个完整信封；席位归一后去重、只留名册内；calls 全无效=malformed。 */
+export function parseChairPlan(text, roster) {
+  const payload = lastChairEnvelopePayload(text)
+  const base = { calls: [], malformed: false, hasEnvelope: Boolean(payload) }
+  if (!payload) return base
+  let decoded
+  try { decoded = JSON.parse(payload.trim()) } catch { return { ...base, malformed: true } }
+  if (String(decoded.action || '').trim().toLowerCase() !== 'dispatch') return { ...base, malformed: true }
+  const calls = []
+  const seen = new Set()
+  for (const raw of Array.isArray(decoded.calls) ? decoded.calls : []) {
+    const seatId = normalizeSeatRef(raw?.seat ?? raw?.agentId, roster)
+    if (!seatId || seen.has(seatId)) continue
+    seen.add(seatId)
+    calls.push({ seatId, guidance: trimRunes(String(raw?.guidance ?? raw?.instruction ?? '').trim(), CHAIR_INSTRUCTION_RUNES) })
+  }
+  if (!calls.length) return { ...base, malformed: true }
+  return { ...base, calls }
 }
 
 /** 上一轮主席小结里对本席的定向派工（派工随贡献持久化，纯查表）。 */
@@ -425,8 +488,9 @@ export function roundReachedConsensus(contributions, expected) {
   return true
 }
 
-/** V4 consensusShortfallWarning：把「未达一致」拆成实质分歧/未声明/缺席，可审计。 */
-export function consensusShortfallWarning(rounds, roster, session, finalRound) {
+/** V4 consensusShortfallWarning：把「未达一致」拆成实质分歧/未声明/缺席，可审计。
+ *  2026-12-18 取消轮次上限后，带缺口收口的来源是用户豁免（reason），不再是轮次用尽。 */
+export function consensusShortfallWarning(roster, session, finalRound, reason = '用户豁免') {
   const signals = new Map()
   for (const c of session.contributions || []) {
     if (c.round === finalRound) signals.set(c.seatId, c.protocol?.consensus || '')
@@ -444,7 +508,7 @@ export function consensusShortfallWarning(rounds, roster, session, finalRound) {
   parts.push(disagreed.length ? '实质分歧 ' + disagreed.length + ' 席（' + disagreed.join('、') + '）' : '末轮没有席位声明仍有分歧')
   if (undeclared.length) parts.push('末轮 ' + undeclared.length + ' 席未声明共识信号（' + undeclared.join('、') + '）')
   if (absent.length) parts.push('末轮缺席 ' + absent.length + ' 席（' + absent.join('、') + '）——缺席是运行状态，不构成实质分歧')
-  return '已达到 ' + rounds + ' 轮安全上限，未达成全员一致：' + parts.join('；')
+  return '未达成全员一致即收口（' + reason + '，本场标记 Partial）：' + parts.join('；')
 }
 
 /** V4 didCheck：open blocking 台账里还有没有「未消费的可执行核验」（DID）。

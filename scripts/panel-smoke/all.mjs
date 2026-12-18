@@ -14,7 +14,8 @@ const PLAN = [
   ['dream.mjs', []], ['dream.mjs', ['--variant=resume']], ['dream.mjs', ['--variant=resume-fail']],
   ['modelcenter.mjs', []], ['toolbox.mjs', []], ['toolbox.mjs', ['--variant=pending']], ['cost.mjs', []], ['proposal.mjs', []], ['wenxue.mjs', []], ['sidepanel.mjs', []], ['feedback.mjs', []],
   ['memory.mjs', []], ['memory.mjs', ['--variant=error']],
-  ['pantheon.mjs', []], ['pantheon.mjs', ['--variant=live']], ['pantheon.mjs', ['--variant=error']],
+  ['pantheon-v5.mjs', []], ['pantheon-v5.mjs', ['--variant=live']], ['pantheon-v5.mjs', ['--variant=error']],
+  ['pantheon-topology.mjs', []],
 ]
 let failed = 0
 const summaries = []

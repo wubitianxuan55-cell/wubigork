@@ -2,7 +2,7 @@
 // + 归档发言。单进程内存缓存 + 原子写（tmp+rename）；席位执行中的直播快照走
 // 1s 节流写（V4 工具心跳节流先例）。
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ISSUE_STATUSES } from './protocol.js'
@@ -10,27 +10,33 @@ import { ISSUE_STATUSES } from './protocol.js'
 const SAFE_ID = /^[A-Za-z0-9_-]+$/
 
 const sha256 = (s) => createHash('sha256').update(String(s), 'utf8').digest('hex')
+let atomicSeq = 0
 
 function atomicWrite(file, text) {
-  const tmp = file + '.tmp'
-  writeFileSync(tmp, text, 'utf8')
-  // Windows 原子写硬缝：rename 的目标/临时文件会被外部句柄（Defender 实时扫描、
-  // 索引器）短暂锁住报 EPERM/EACCES——2026-12-18 真机实证（gaea 席落档瞬间撞上）。
-  // 短退避重试穿透瞬时锁；最后一次仍失败才抛（此时写入语义已尽力）。
-  let lastErr
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      renameSync(tmp, file)
-      return
-    } catch (e) {
-      lastErr = e
-      const code = String(e && e.code || '')
-      if (code !== 'EPERM' && code !== 'EACCES') throw e
-      const until = Date.now() + 60
-      while (Date.now() < until) { /* 忙等 60ms：rename 锁是毫秒级瞬时 */ }
+  // 每个写者独占临时名：独立开场并行落档时不能共用 session.json.tmp，
+  // 否则一个写者 rename 后另一个会撞 ENOENT，或把对方半成品覆盖。
+  const tmp = file + '.tmp-' + process.pid + '-' + (++atomicSeq) + '-' + randomUUID().slice(0, 8)
+  try {
+    writeFileSync(tmp, text, { encoding: 'utf8', flag: 'wx' })
+    // Windows 原子写硬缝：rename 的目标会被 Defender/索引器短暂锁住报
+    // EPERM/EACCES。逐次退避；临时名已隔离，失败也不会连累其他写者。
+    let lastErr
+    for (let attempt = 0; attempt < 8; attempt++) {
+      try {
+        renameSync(tmp, file)
+        return
+      } catch (e) {
+        lastErr = e
+        const code = String(e && e.code || '')
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(code)) throw e
+        const until = Date.now() + 15 * (attempt + 1)
+        while (Date.now() < until) { /* 毫秒级瞬时锁 */ }
+      }
     }
+    throw lastErr
+  } finally {
+    try { if (existsSync(tmp)) rmSync(tmp, { force: true }) } catch { /* 清理尽力而为 */ }
   }
-  throw lastErr
 }
 
 export function openStore(dataRoot) {
@@ -111,6 +117,8 @@ export function openStore(dataRoot) {
     if (pendingFlush.has(id)) return
     const timer = setTimeout(() => {
       pendingFlush.delete(id)
+      // remove() 清 cache/目录后，旧闭包不得把已删场次重新写出来。
+      if (cache.get(id) !== session) return
       try { save(session) } catch { /* 直播快照失败不致命，末轮收声有全量写 */ }
     }, 1000)
     pendingFlush.set(id, timer)
@@ -121,10 +129,14 @@ export function openStore(dataRoot) {
     sessionsDir,
     resultsDir,
 
-    /** 开新议题：状态 briefing，等主席取件。 */
-    create({ title, context = '', successCriteria = '', materials = [], rounds = 4, seats = ['codex', 'gaea', 'grok', 'zcode'], chairman = '', workspaceId = '', workspaceTitle = '', mode = 'roundtable', path = 'independent', budgetMinutes = 0, pauseEachRound = false, parentId = '', untilConsensus = false }) {
+    /** 开新议题：状态 briefing，等主席取件。rounds=0（默认）表示不设轮数上限——
+     *  2026-12-18 用户令取消开题时的轮次约束，何时收口由主席判断；非 0 的旧值只对
+     *  兜底线（点名单 / 宿主自驱）生效。 */
+    create({ title, context = '', successCriteria = '', materials = [], rounds = 0, seats = ['codex', 'gaea', 'grok', 'zcode'], chairman = '', workspaceId = '', workspaceTitle = '', mode = 'roundtable', path = 'independent', budgetMinutes = 0, pauseEachRound = false, parentId = '', untilConsensus = false }) {
       const now = Date.now()
-      const id = 'pan_' + now.toString(36) + Math.random().toString(36).slice(2, 6)
+      let id
+      do id = 'pan_' + now.toString(36) + Math.random().toString(36).slice(2, 6)
+      while (cache.has(id) || existsSync(join(sessionsDir, id)))
       const orderedSeats = [...new Set((Array.isArray(seats) ? seats : []).map((s) => String(s || '').trim()).filter(Boolean))]
       const session = {
         id,
@@ -134,9 +146,9 @@ export function openStore(dataRoot) {
         title: String(title || '').trim(),
         brief: { topic: String(title || '').trim(), context: String(context || ''), successCriteria: String(successCriteria || ''), materials },
         config: {
-          rounds: Math.min(Math.max(Number(rounds) || 4, 1), 20),
+          rounds: Math.min(Math.max(Number(rounds) || 0, 0), 999), // 0=不设轮数上限
           seats: orderedSeats,
-          chairman: orderedSeats.includes(chairman) ? chairman : (orderedSeats.includes('codex') ? 'codex' : (orderedSeats[0] || '')),
+          chairman: orderedSeats.includes(chairman) ? chairman : (orderedSeats.includes('gaea') ? 'gaea' : (orderedSeats[0] || '')),
           workspaceId: String(workspaceId || '').trim(),
           workspaceTitle: String(workspaceTitle || '').trim(),
           mode: ['roundtable', 'inquiry', 'redteam'].includes(mode) ? mode : 'roundtable',
@@ -154,6 +166,11 @@ export function openStore(dataRoot) {
         gatePending: false, // pauseEachRound 模式下：轮间停车待放行
         live: {}, // seatId → { startedAt, buffer }（进行中的直播快照；收声后清空）
         seatSessions: {}, // seatId → 引擎会话 ID（续接凭证）
+        publicSeq: 0, // Public Journal 单调序号
+        publicJournal: [], // 公共传播唯一事实源（流式/私有/失败不进入）
+        contextReceipts: [], // 每轮投递边界/哈希/消息引用/结局
+        contextCursors: {}, // seatId → 已见 publicSeq；用于下一轮增量窗口
+        failedRuns: [], // 席位执行失败的已观测轨迹（成功发言的轨迹随 contribution.trace 持久化）
         didConsumed: {}, // DID 指纹 → true（已消费的可执行核验；主席小结落档时记一笔）
         warnings: [],
       }
@@ -184,7 +201,11 @@ export function openStore(dataRoot) {
       for (const e of entries) {
         if (!e.isDirectory() || !SAFE_ID.test(e.name)) continue
         try {
-          const s = cache.get(e.name) || load(e.name)
+          let s = cache.get(e.name)
+          if (!s) {
+            s = load(e.name)
+            if (s) cache.set(e.name, s)
+          }
           if (!s) continue
           out.push({
             id: s.id, title: s.title, status: s.status, createdAt: s.createdAt, updatedAt: s.updatedAt,
@@ -223,7 +244,7 @@ export function openStore(dataRoot) {
     /** 签注：SHA256 绑定确认的是哪一版 Verdict。 */
     signoff(session, note = '') {
       if (!session.verdict) throw new Error('本场还没有终局小结，不能签注')
-      const verdictSha256 = session.verdict.verdictSha256 || sha256(JSON.stringify(session.verdict))
+      const verdictSha256 = session.verdict.verdictSha256 || verdictSha256Of(session)
       session.verdict.verdictSha256 = verdictSha256
       session.signoff = { at: Date.now(), note: String(note || ''), verdictSha256 }
       save(session)
@@ -243,7 +264,10 @@ export function openStore(dataRoot) {
     },
 
     verdictSha256Of(session) {
-      return sha256(JSON.stringify(session.verdict))
+      // 签注会把 verdictSha256 写回 verdict 本身；计算时必须剔除该元字段，
+      // 否则签注前后/二次核对会得到两个不同哈希。
+      const { verdictSha256: _ignored, ...body } = session.verdict || {}
+      return sha256(JSON.stringify(body))
     },
 
     writeResultMd,
@@ -253,6 +277,9 @@ export function openStore(dataRoot) {
 
     remove(id) {
       const dir = dirOf(id)
+      const timer = pendingFlush.get(id)
+      if (timer) clearTimeout(timer)
+      pendingFlush.delete(id)
       if (!existsSync(dir)) return false
       rmSync(dir, { recursive: true, force: true })
       cache.delete(id)
@@ -270,6 +297,11 @@ export function openStore(dataRoot) {
 
   // ── results/<id>.md ──
 
+  function verdictSha256Of(session) {
+    const { verdictSha256: _ignored, ...body } = session.verdict || {}
+    return sha256(JSON.stringify(body))
+  }
+
   function renderResultMd(session) {
     const L = []
     L.push('# 众神殿纪要 · ' + (session.title || session.id))
@@ -277,7 +309,7 @@ export function openStore(dataRoot) {
     L.push('- 场次：' + session.id)
     L.push('- 状态：' + session.status + (session.signoff ? '（已签注）' : ''))
     L.push('- 席位：' + (session.config.seats || []).join(' / '))
-    L.push('- 轮数上限：' + session.config.rounds)
+    L.push(session.config.rounds ? '- 轮数上限：' + session.config.rounds : '- 轮数上限：不设（何时收口由主席判断）')
     L.push('')
     L.push('【议题】' + (session.brief.topic || ''))
     if (session.brief.successCriteria) L.push('\n【成功标准】\n' + session.brief.successCriteria)

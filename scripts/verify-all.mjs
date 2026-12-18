@@ -31,6 +31,9 @@ steps.push(
   ['check-panel-bundles', [node, 'scripts/check-panel-bundles.mjs'], root],
   ['check-host-halves', [node, 'scripts/check-host-halves.mjs'], root],
   ['check-patch-yaml', [node, 'scripts/check-patch-yaml.mjs'], root],
+  // 席位预设的模型表 ↔ 引擎实际提供的模型（2026-12-18：Grok 席因声明 grok-4.7 而 CLI 只给
+  // grok-4.6/4.5 连续缺席）。只发 session/new，不花令牌；引擎未装/未登录如实 SKIP。
+  ['acp-seat-models', [node, 'scripts/check-acp-seat-models.mjs'], root],
   ['红队隔离 --check', [node, 'scripts/setup-gaea-redteam.mjs', '--check'], root],
   ['host-smoke', [node, 'scripts/host-smoke/all.mjs'], root],
   ['panel-smoke', [node, 'scripts/panel-smoke/all.mjs'], root],

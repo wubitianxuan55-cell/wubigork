@@ -1,6 +1,6 @@
 // gaea-pantheon — 众神殿面板（名册 / 议题列表 / 开议题 / 场次详情五页签：
 // 圆桌图（拓扑） · 圆桌直播 · 席位 · 台账与回执 · 纪要；席位节点/卡片点开
-// 席位详情抽屉：观点 / 轨迹 / 上下文）。
+// 右侧 agent 会话：点席位与主厅并排打开完整对话，过程事件嵌入助手消息）。
 // 数据走同源 POST /api/gaea-pantheon {endpoint, payload}（gaea-memory 同款 RPC 契约）。
 // 直播口径：running/waiting_input 场次 1.5s 轮询（页面不可见即停）——宿主半边在
 // 席位执行中增量落盘 live 快照，这里只读；席位探针的降频在宿主半边（60s TTL）。
@@ -65,9 +65,40 @@ interface Protocol {
 
 interface ChairAssignment { agentId: string; instruction: string }
 
+type TraceStatus = 'running' | 'completed' | 'failed' | 'cancelled' | 'info'
+type TraceType = 'run' | 'engine' | 'tool' | 'command' | 'model' | 'output' | 'retry' | 'step' | 'plan' | 'error'
+
+interface TraceItem {
+  id: string
+  type: TraceType
+  status: TraceStatus
+  label: string
+  detail?: string
+  kind?: string
+  at: number
+  elapsedMs: number
+  updatedAt: number
+  durationMs: number
+}
+
+interface FailedRun {
+  id: string
+  seatId: string
+  seatName?: string
+  round: number
+  phase: 'opening' | 'discussion' | 'moderation'
+  purpose?: ConversationPurpose
+  startedAt: number
+  finishedAt: number
+  durationMs: number
+  error: string
+  trace: TraceItem[]
+}
+
 interface Contribution {
   id: string
   phase: 'opening' | 'discussion' | 'moderation'
+  purpose?: 'opening' | 'discussion' | 'moderation' | 'verdict'
   round: number
   seatId: string
   seatName: string
@@ -84,6 +115,8 @@ interface Contribution {
   durationMs?: number
   engineSessionId?: string
   error?: string
+  startedAt?: number
+  trace?: TraceItem[]
 }
 
 interface Issue {
@@ -137,6 +170,21 @@ interface VerdictObj {
   [key: string]: unknown
 }
 
+interface DshSeatSession {
+  sessionId: string
+  presetId: string
+  mode: 'root' | 'continuable' | 'one-shot' | 'unknown'
+  name?: string
+  createdAt?: number
+}
+
+interface DshRoom {
+  rootSessionId: string
+  rootPreset?: string
+  seats?: Record<string, DshSeatSession>
+  createdAt?: number
+}
+
 interface SessionDetail {
   id: string
   title: string
@@ -149,7 +197,8 @@ interface SessionDetail {
   error?: string
   warnings?: string[]
   config: {
-    rounds: number
+    // 0 / 缺省 = 不设轮数上限（2026-12-18 用户令：何时收口由主席判断）；旧场的非 0 值只对兜底线生效
+    rounds?: number
     seats: string[]
     chairman?: string
     workspaceId?: string
@@ -160,6 +209,8 @@ interface SessionDetail {
     pauseEachRound?: boolean
     untilConsensus?: boolean
   }
+  rootSessionId?: string
+  dshRoom?: DshRoom
   brief: { topic: string; context?: string; successCriteria?: string; materials?: { name: string; content: string }[] }
   contributions: Contribution[]
   issues: Issue[]
@@ -167,7 +218,28 @@ interface SessionDetail {
   verdict?: VerdictObj | null
   signoff?: { at: number; note: string; verdictSha256: string } | null
   pendingQuestion?: { questionId: string; seatName: string; question: string; default: string; origin?: string } | null
-  live: Record<string, { startedAt: number; buffer: string }>
+  live: Record<string, {
+    startedAt: number
+    buffer: string
+    phase?: string
+    phaseCode?: 'opening' | 'discussion' | 'moderation'
+    purpose?: 'opening' | 'discussion' | 'moderation' | 'verdict'
+    trace?: TraceItem[]
+    updatedAt?: number
+    round?: number
+  }>
+  failedRuns?: FailedRun[]
+  // 编排驱动：chairman=主席主驱（主席用工具亲自点名）；plan=点名单（主席根是外部代理
+  // 模型时降级，主席点名、宿主执行）；host=宿主自驱（回退线）
+  orchestration?: { driver?: 'chairman' | 'plan' | 'host'; reason?: string; updatedAt?: number }
+  // 本轮缺席席位：`seatId@round` → 失败原因（运行状态，不是弃权）
+  seatAbsent?: Record<string, string>
+}
+
+const DRIVER_LABEL: Record<string, string> = {
+  chairman: '主席主驱 · 主席用编排工具亲自点名',
+  plan: '点名单驱动 · 主席点名、宿主执行',
+  host: '宿主自驱 · 主席只做轮间小结',
 }
 
 interface SessionRow {
@@ -175,7 +247,7 @@ interface SessionRow {
   title: string
   status: SessionStatus
   createdAt: number
-  rounds: number
+  rounds?: number
   seats: string[]
   mode?: string
   path?: string
@@ -183,11 +255,14 @@ interface SessionRow {
   openIssues: number
   hasVerdict: boolean
   signedOff: boolean
+  workspaceId?: string
+  workspaceTitle?: string
 }
 
 interface StopSignal {
   round: number
   untilConsensus: boolean
+  untilConsensusWaived?: boolean
   consensusReached: boolean
   didRemaining: number
   didLabels: string[]
@@ -506,7 +581,72 @@ const THEME_STYLE = `
 }
 .gp-medal.sm{width:23px;height:23px;font-size:9px}
 .gp-medal.live{animation:gp-breathe 1.8s var(--gp-ease) infinite}
+.gp-root.has-agent-pane{grid-template-columns:280px minmax(0,1fr) clamp(440px,42vw,680px)}
+.gp-root.is-rail-collapsed.has-agent-pane{grid-template-columns:72px minmax(0,1fr) clamp(440px,42vw,680px)}
 .gp-main{min-width:0;min-height:0;overflow:auto;padding:20px clamp(18px,2.6vw,38px) 38px;container-type:inline-size;container-name:gp-main;scrollbar-width:thin}
+.gp-agent-pane{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-left:1px solid var(--gp-line-strong);color:var(--gp-ink);background:linear-gradient(180deg,color-mix(in srgb,var(--gp-surface) 46%,var(--gp-layout)),var(--gp-layout) 28%);box-shadow:-14px 0 34px color-mix(in srgb,var(--gp-shadow) 55%,transparent);animation:gp-agent-pane-in 240ms var(--gp-ease) both}
+.gp-agent-head{display:flex;align-items:center;gap:8px;min-height:58px;padding:9px 11px 9px 12px;border-bottom:1px solid var(--gp-line);background:color-mix(in srgb,var(--gp-surface) 82%,transparent)}
+.gp-agent-back{display:inline-flex;align-items:center;gap:3px;min-height:36px;padding:0 8px 0 5px;border:1px solid transparent;border-radius:9px;color:var(--gp-muted);background:transparent;font-size:11px;white-space:nowrap}
+.gp-agent-back:hover{color:var(--gp-ink);border-color:var(--gp-line);background:var(--gp-hover)}
+.gp-agent-crumb-sep{color:var(--gp-faint);font-size:11px}
+.gp-agent-title{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.gp-agent-title strong{overflow:hidden;color:var(--gp-ink);font-size:13px;font-weight:680;text-overflow:ellipsis;white-space:nowrap}
+.gp-agent-title span{overflow:hidden;color:var(--gp-muted);font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.gp-agent-tool{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex:none;padding:0;border:1px solid transparent;border-radius:9px;color:var(--gp-muted);background:transparent}
+.gp-agent-tool:hover,.gp-agent-tool[aria-pressed="true"]{color:var(--gp-ink);border-color:var(--gp-line);background:var(--gp-hover)}
+.gp-agent-search{padding:9px 12px;border-bottom:1px solid var(--gp-line);background:color-mix(in srgb,var(--gp-surface) 52%,transparent)}
+.gp-agent-search label{display:block}
+.gp-agent-search label>span{display:block;margin:0 0 5px 2px;color:var(--gp-muted);font-size:10px;font-weight:620}
+.gp-agent-facts{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;min-height:34px;padding:6px 14px;border-bottom:1px solid var(--gp-line);color:var(--gp-muted);font-size:10px;font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--gp-layout) 74%,var(--gp-surface))}
+.gp-agent-facts span{white-space:nowrap}
+.gp-agent-facts b{color:var(--gp-ink);font-weight:650}
+.gp-agent-conversation{min-height:0;flex:1;overflow:auto;padding:16px 14px 24px;scrollbar-width:thin;scroll-behavior:smooth}
+.gp-agent-conversation:focus-visible{outline:2px solid var(--gp-selected-border);outline-offset:-2px}
+.gp-agent-turn{display:flex;flex-direction:column;gap:10px;max-width:840px;margin:0 auto 22px}
+.gp-agent-turn:last-of-type{margin-bottom:4px}
+.gp-chat-user{align-self:flex-end;max-width:90%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--gp-info) 26%,var(--gp-line));border-radius:14px 14px 4px 14px;background:color-mix(in srgb,var(--gp-info) 7%,var(--gp-surface));box-shadow:0 1px 0 var(--gp-shine)}
+.gp-chat-user>span{display:block;margin-bottom:3px;color:var(--gp-info);font-size:9.5px;font-weight:680;letter-spacing:.04em}
+.gp-chat-user>b{display:block;color:var(--gp-ink);font-size:12.5px;font-weight:660}
+.gp-chat-user p{margin:4px 0 0;color:var(--gp-muted);font-size:11.5px;line-height:1.58;white-space:pre-wrap}
+.gp-chat-assistant{display:grid;grid-template-columns:29px minmax(0,1fr);align-items:start;gap:9px}
+.gp-chat-avatar{padding-top:2px}
+.gp-chat-message{min-width:0;padding:0 1px}
+.gp-chat-message-head{display:flex;align-items:center;gap:6px 9px;flex-wrap:wrap;min-height:25px;color:var(--gp-muted);font-size:9.5px}
+.gp-chat-message-head strong{color:var(--gp-ink);font-size:12px;font-weight:680}
+.gp-chat-message-head time,.gp-chat-message-head span{white-space:nowrap}
+.gp-chat-markdown{margin-top:7px;color:var(--gp-ink);font-size:13px;line-height:1.76;overflow-wrap:anywhere}
+.gp-chat-markdown>:first-child{margin-top:0}
+.gp-chat-markdown>:last-child{margin-bottom:0}
+.gp-chat-assistant.is-live .gp-chat-message{padding:10px 11px 11px;border:1px solid color-mix(in srgb,var(--gp-info) 34%,var(--gp-line));border-radius:4px 14px 14px 14px;background:color-mix(in srgb,var(--gp-info) 4%,var(--gp-surface))}
+.gp-chat-stream{padding-left:2px}
+.gp-chat-thinking{display:flex;align-items:center;gap:7px;margin-top:9px;color:var(--gp-muted);font-size:11px}
+.gp-chat-thinking i{width:7px;height:7px;border-radius:50%;background:var(--gp-info);animation:gp-trace-pulse 1.5s ease-in-out infinite}
+.gp-agent-process{margin-top:8px;border:1px solid var(--gp-line);border-radius:10px;background:color-mix(in srgb,var(--gp-surface) 60%,transparent);overflow:hidden}
+.gp-agent-process summary{display:flex;align-items:center;gap:6px 8px;min-height:36px;padding:7px 9px;color:var(--gp-muted);font-size:10px;list-style:none;cursor:pointer;user-select:none}
+.gp-agent-process summary::-webkit-details-marker{display:none}
+.gp-agent-process summary:hover{color:var(--gp-ink);background:var(--gp-hover)}
+.gp-agent-process summary b{color:var(--gp-ink);font-weight:650}
+.gp-agent-process summary i{margin-left:auto;color:var(--gp-faint);font-style:normal}
+.gp-agent-process[open] summary{border-bottom:1px solid var(--gp-line)}
+.gp-agent-process[open] summary i{font-size:0}
+.gp-agent-process[open] summary i::after{content:'收起';font-size:10px}
+.gp-agent-process .gp-trace-list{padding:3px 9px 4px}
+.gp-agent-process.is-empty{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;color:var(--gp-muted);font-size:10px}
+.gp-agent-process.is-empty small{white-space:nowrap}
+.gp-agent-empty{max-width:360px;margin:64px auto;text-align:center;color:var(--gp-muted)}
+.gp-agent-empty .gp-medal{margin:0 auto 10px}
+.gp-agent-empty h3{margin:0;color:var(--gp-ink);font-size:14px;font-weight:660}
+.gp-agent-empty p{margin:7px 0 0;font-size:11.5px;line-height:1.7}
+.gp-agent-composer{display:grid;grid-template-columns:minmax(0,1fr) 42px;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--gp-line);background:color-mix(in srgb,var(--gp-surface) 88%,var(--gp-layout))}
+.gp-agent-composer textarea{width:100%;min-height:54px;max-height:140px;resize:vertical;padding:9px 10px;border:1px solid var(--gp-line);border-radius:12px;color:var(--gp-ink);background:var(--gp-raised);font-size:12px;line-height:1.55;outline:none}
+.gp-agent-composer textarea:focus{border-color:var(--gp-selected-border);box-shadow:0 0 0 3px color-mix(in srgb,var(--gp-selected-border) 12%,transparent)}
+.gp-agent-composer textarea::placeholder{color:var(--gp-faint)}
+.gp-agent-composer>button{display:grid;place-items:center;width:42px;height:42px;align-self:end;padding:0;border:0;border-radius:12px;color:var(--gp-ink-inverse);background:var(--gp-gold);box-shadow:0 6px 16px var(--gp-shadow)}
+.gp-agent-composer>button:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px)}
+.gp-agent-composer>button:disabled{opacity:.38;box-shadow:none}
+.gp-agent-send-error{grid-column:1/-1;color:var(--gp-danger);font-size:10.5px;line-height:1.5}
+.gp-agent-compose-off{grid-column:1/-1;display:flex;flex-direction:column;gap:2px;padding:4px 2px;color:var(--gp-muted);font-size:10.5px}
+.gp-agent-compose-off b{color:var(--gp-ink);font-size:11.5px;font-weight:640}
 .gp-main-top{display:flex;align-items:center;gap:10px;min-height:40px;margin-bottom:18px;color:var(--gp-muted);font-size:11.5px}
 .gp-main-top strong{color:var(--gp-ink);font-size:12px;font-weight:650}
 .gp-main-top .gp-crumbs{display:flex;align-items:center;gap:7px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -866,7 +1006,7 @@ const THEME_STYLE = `
   --gp-ease:cubic-bezier(.22,1,.36,1);
   position:fixed;inset:0;z-index:70;display:flex;justify-content:flex-end;background:var(--dsw-alias-bg-mask-1);animation:gp-fade 180ms var(--gp-ease) both;
 }
-.gp-drawer{display:flex;flex-direction:column;gap:12px;width:min(480px,96vw);height:100%;padding:20px;border-left:1px solid var(--gp-line-strong);color:var(--gp-ink);background:var(--gp-layout);box-shadow:-24px 0 70px var(--gp-shadow-strong);animation:gp-drawer-in 300ms var(--gp-ease) both}
+.gp-drawer{display:flex;flex-direction:column;gap:12px;width:min(580px,97vw);height:100%;padding:20px;border-left:1px solid var(--gp-line-strong);color:var(--gp-ink);background:var(--gp-layout);box-shadow:-24px 0 70px var(--gp-shadow-strong);animation:gp-drawer-in 300ms var(--gp-ease) both}
 .gp-drawer-head{display:flex;align-items:center;gap:10px;padding-bottom:13px;border-bottom:1px solid var(--gp-line)}
 .gp-drawer-identity{min-width:0;flex:1}
 .gp-drawer-identity strong{display:block;color:var(--seat-hue,var(--gp-ink));font-family:var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif);font-size:19px;font-weight:650}
@@ -875,16 +1015,68 @@ const THEME_STYLE = `
 .gp-drawer-tabs [role="tab"],.gp-drawer-tabs [role="tablist"] button{flex:1;min-height:34px;border:0;border-radius:8px;color:var(--gp-muted);background:transparent;font-size:11.5px}
 .gp-drawer-tabs [aria-selected="true"]{color:var(--gp-ink)!important;background:var(--gp-selected-fill)!important;box-shadow:inset 0 0 0 1px var(--gp-selected-border)}
 .gp-drawer-body{min-height:0;flex:1;overflow:auto;display:flex;flex-direction:column;gap:9px;padding-right:2px;scrollbar-width:thin}
-.gp-track-card{overflow:hidden;border:1px solid var(--gp-line);border-radius:12px;background:var(--gp-surface)}
-.gp-track-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:10px 12px;list-style:none;cursor:pointer;user-select:none;font-size:11px;background:var(--gp-panel)}
+.gp-track-panel{display:flex;flex-direction:column;gap:12px;padding-bottom:8px}
+.gp-track-search{position:sticky;top:-1px;z-index:3;padding:1px 0 8px;background:linear-gradient(var(--gp-layout) 78%,transparent)}
+.gp-track-search-label{display:block;margin:0 0 5px 2px;color:var(--gp-muted);font-size:10px;font-weight:620;letter-spacing:.04em}
+.gp-track-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.gp-track-stat{min-width:0;padding:10px 9px;border:1px solid var(--gp-line);border-radius:12px;background:linear-gradient(145deg,color-mix(in srgb,var(--gp-surface) 78%,transparent),color-mix(in srgb,var(--seat-hue,var(--gp-info)) 5%,transparent))}
+.gp-track-stat>span{display:block;color:var(--gp-muted);font-size:10px;letter-spacing:.04em}
+.gp-track-stat b{display:block;margin-top:3px;overflow:hidden;color:var(--gp-ink);font-size:14px;font-weight:690;font-variant-numeric:tabular-nums;text-overflow:ellipsis;white-space:nowrap}
+.gp-track-stat small{display:block;margin-top:2px;overflow:hidden;color:var(--gp-faint);font-size:9.5px;text-overflow:ellipsis;white-space:nowrap}
+.gp-track-card{overflow:hidden;border:1px solid var(--gp-line);border-radius:14px;background:var(--gp-surface);box-shadow:0 1px 0 var(--gp-shine)}
+.gp-track-head{display:flex;align-items:center;gap:8px;min-height:44px;padding:9px 12px;list-style:none;cursor:pointer;user-select:none;font-size:11px;background:linear-gradient(90deg,color-mix(in srgb,var(--seat-hue,var(--gp-info)) 6%,var(--gp-panel)),var(--gp-panel) 60%)}
+.gp-track-head::-webkit-details-marker{display:none}
 .gp-track-head:hover{background:var(--gp-hover)}
 .gp-track-card[open] .gp-track-head{border-bottom:1px solid var(--gp-line)}
-.gp-track-bar{width:78px;height:4px;margin-left:auto;border-radius:4px;background:color-mix(in srgb,var(--gp-ink) 8%,transparent);overflow:hidden}
-.gp-track-bar i{display:block;height:100%;background:var(--seat-hue,var(--gp-ink))}
+.gp-track-round-no{color:var(--gp-ink);font-family:var(--font-serif,"Noto Serif SC","Songti SC",STSong,serif);font-size:13px;font-weight:680}
+.gp-track-bar{width:70px;height:4px;margin-left:auto;border-radius:4px;background:color-mix(in srgb,var(--gp-ink) 8%,transparent);overflow:hidden}
+.gp-track-bar i{display:block;height:100%;border-radius:inherit;background:var(--seat-hue,var(--gp-ink));transition:width 240ms var(--gp-ease)}
 .gp-track-toggle{color:var(--gp-faint);font-size:9.5px}
-.gp-track-body{padding:2px 12px 7px}
-.gp-track-item{padding:7px 0;border-top:1px solid var(--gp-line);color:var(--gp-muted);font-size:11.5px;line-height:1.6;white-space:pre-wrap}
-.gp-track-item:first-child{border-top:0}
+.gp-track-body{display:flex;flex-direction:column;gap:10px;padding:10px}
+.gp-track-turn,.gp-track-failed,.gp-track-live{padding:11px;border:1px solid var(--gp-line);border-radius:12px;background:color-mix(in srgb,var(--gp-surface) 72%,var(--gp-layout))}
+.gp-track-turn-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding-bottom:9px;border-bottom:1px solid var(--gp-line)}
+.gp-track-turn-head>div:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.gp-track-turn-kicker{color:var(--seat-hue,var(--gp-info));font-size:10.5px;font-weight:690;letter-spacing:.05em}
+.gp-track-turn-head b{color:var(--gp-ink);font-size:12.5px;font-weight:620}
+.gp-track-turn-metrics{display:flex;align-items:center;justify-content:flex-end;gap:5px 8px;flex-wrap:wrap;color:var(--gp-muted);font-size:10px;font-variant-numeric:tabular-nums}
+.gp-trace-state{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:999px;font-size:9.5px;font-weight:680;line-height:1.35;white-space:nowrap}
+.gp-trace-state.is-running{color:var(--gp-info);background:color-mix(in srgb,var(--gp-info) 12%,transparent)}
+.gp-trace-state.is-completed{color:var(--gp-ok);background:color-mix(in srgb,var(--gp-ok) 12%,transparent)}
+.gp-trace-state.is-failed{color:var(--gp-danger);background:color-mix(in srgb,var(--gp-danger) 12%,transparent)}
+.gp-trace-state.is-cancelled{color:var(--gp-muted);background:color-mix(in srgb,var(--gp-muted) 10%,transparent)}
+.gp-trace-state.is-info{color:var(--gp-warn);background:color-mix(in srgb,var(--gp-warn) 12%,transparent)}
+.gp-trace-list{display:flex;flex-direction:column;padding-top:5px}
+.gp-trace-item{position:relative;display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;padding:7px 0;min-height:48px}
+.gp-trace-item:not(:last-child)::before{content:'';position:absolute;left:14px;top:33px;bottom:-12px;width:1px;background:var(--gp-line-strong)}
+.gp-trace-node{position:relative;z-index:1;display:grid;place-items:center;width:29px;height:29px;border:1px solid var(--gp-line);border-radius:9px;color:var(--gp-muted);background:var(--gp-raised)}
+.gp-trace-item.is-running .gp-trace-node{color:var(--gp-info);border-color:color-mix(in srgb,var(--gp-info) 42%,var(--gp-line));background:color-mix(in srgb,var(--gp-info) 10%,var(--gp-raised));box-shadow:0 0 0 4px color-mix(in srgb,var(--gp-info) 6%,transparent)}
+.gp-trace-item.is-completed .gp-trace-node{color:var(--gp-ok);border-color:color-mix(in srgb,var(--gp-ok) 32%,var(--gp-line))}
+.gp-trace-item.is-failed .gp-trace-node{color:var(--gp-danger);border-color:color-mix(in srgb,var(--gp-danger) 38%,var(--gp-line));background:color-mix(in srgb,var(--gp-danger) 8%,var(--gp-raised))}
+.gp-trace-content{min-width:0;padding-top:1px}
+.gp-trace-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.gp-trace-title b{min-width:0;color:var(--gp-ink);font-size:12px;font-weight:620;line-height:1.5;overflow-wrap:anywhere}
+.gp-trace-title time{flex:none;color:var(--gp-faint);font-size:9.5px;font-variant-numeric:tabular-nums}
+.gp-trace-content p{margin:3px 0 0;color:var(--gp-muted);font-size:10.5px;line-height:1.55;overflow-wrap:anywhere}
+.gp-trace-meta{display:flex;gap:4px 8px;flex-wrap:wrap;align-items:center;margin-top:4px;color:var(--gp-faint);font-size:9.5px;line-height:1.45}
+.gp-trace-meta .gp-trace-state{padding:1px 5px}
+.gp-trace-legacy{display:flex;flex-direction:column;gap:2px;margin-top:8px;padding:8px 9px;border:1px dashed var(--gp-line-strong);border-radius:9px;color:var(--gp-muted);background:color-mix(in srgb,var(--gp-surface) 52%,transparent);font-size:10.5px;line-height:1.55}
+.gp-trace-legacy b{color:var(--gp-ink);font-size:11px}
+.gp-trace-output{margin-top:7px;border-top:1px solid var(--gp-line)}
+.gp-trace-output summary{min-height:36px;padding:9px 0 2px;color:var(--gp-muted);font-size:10.5px;cursor:pointer}
+.gp-trace-output summary:hover{color:var(--gp-ink)}
+.gp-trace-output-body{padding:7px 2px 2px;color:var(--gp-ink);font-size:12px;line-height:1.7}
+.gp-track-live{border-color:color-mix(in srgb,var(--gp-info) 42%,var(--gp-line));background:linear-gradient(145deg,color-mix(in srgb,var(--gp-info) 8%,var(--gp-surface)),var(--gp-surface) 58%)}
+.gp-track-live>header{display:flex;align-items:center;gap:7px;padding-bottom:8px;border-bottom:1px solid color-mix(in srgb,var(--gp-info) 20%,var(--gp-line))}
+.gp-track-live>header b{min-width:0;flex:1;color:var(--gp-ink);font-size:12px;font-weight:650}
+.gp-track-live>header span:last-child{color:var(--gp-muted);font-size:10px;font-variant-numeric:tabular-nums}
+.gp-track-live-pulse{width:8px;height:8px;flex:none;border-radius:50%;background:var(--gp-info);box-shadow:0 0 0 4px color-mix(in srgb,var(--gp-info) 14%,transparent);animation:gp-trace-pulse 1.5s ease-in-out infinite}
+.gp-track-live-buffer{margin-top:7px;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,var(--gp-info) 6%,var(--gp-layout))}
+.gp-track-live-buffer span{display:block;color:var(--gp-info);font-size:9.5px;font-weight:680;letter-spacing:.05em}
+.gp-track-live-buffer p{margin:3px 0 0;color:var(--gp-ink);font-size:11.5px;line-height:1.6;white-space:pre-wrap}
+.gp-track-failed{border-color:color-mix(in srgb,var(--gp-danger) 34%,var(--gp-line));background:color-mix(in srgb,var(--gp-danger) 4%,var(--gp-surface))}
+.gp-track-failed>header{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;color:var(--gp-muted);font-size:10px}
+.gp-track-failed>header b{color:var(--gp-ink);font-size:12px}
+.gp-track-failed-reason{margin:8px 0 0;color:var(--gp-danger);font-size:11.5px;line-height:1.6;overflow-wrap:anywhere}
 .gp-metrics-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .gp-metric{padding:9px 8px;border:1px solid var(--gp-line);border-radius:9px;background:color-mix(in srgb,var(--gp-surface) 58%,transparent);text-align:center}
 .gp-metric span{display:block;color:var(--gp-muted);font-size:9px}
@@ -901,9 +1093,18 @@ const THEME_STYLE = `
 @keyframes gp-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes gp-fade{from{opacity:0}to{opacity:1}}
 @keyframes gp-drawer-in{from{opacity:.7;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes gp-agent-pane-in{from{opacity:.72;transform:translateX(22px)}to{opacity:1;transform:none}}
 @keyframes gp-breathe{0%,100%{box-shadow:0 0 0 2px color-mix(in srgb,var(--seat-hue,var(--gp-info)) 48%,transparent)}50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--seat-hue,var(--gp-info)) 8%,transparent)}}
 @keyframes gp-topo-dash{to{stroke-dashoffset:-22}}
 @keyframes gp-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+@keyframes gp-trace-pulse{0%,100%{transform:scale(.9);opacity:.72}50%{transform:scale(1.12);opacity:1}}
+@media (max-width:560px){
+  .gp-track-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gp-track-head{flex-wrap:wrap}
+  .gp-track-bar{display:none}
+  .gp-track-turn-head{flex-direction:column}
+  .gp-track-turn-metrics{justify-content:flex-start}
+}
 @container gp-main (max-width:880px){
   .gp-welcome-hero{grid-template-columns:minmax(0,1fr);align-items:start;gap:28px}
   .gp-welcome-copy h1{max-width:720px}
@@ -980,6 +1181,8 @@ const THEME_STYLE = `
   .gp-main{overflow:visible;padding:17px 16px 28px}
   .gp-main-top{margin-bottom:12px}
   .gp-viewbar{top:-17px}
+  .gp-root.has-agent-pane,.gp-root.is-rail-collapsed.has-agent-pane{display:block}
+  .gp-agent-pane{position:fixed;z-index:90;right:0;top:0;bottom:0;width:min(660px,100vw);box-shadow:-24px 0 70px var(--gp-shadow-strong)}
 }
 @media (max-width:720px){
   .gp-rail{display:grid;grid-template-columns:minmax(0,1fr) auto}
@@ -996,9 +1199,14 @@ const THEME_STYLE = `
   .gp-record-actions>button,.gp-record-actions .gp-btn{flex:1 1 auto}
   .gp-viewbar{position:static;padding-top:3px}
   .gp-welcome-copy h1{font-size:36px}
+  .gp-agent-back span,.gp-agent-crumb-sep{display:none}
+  .gp-agent-conversation{padding:13px 10px 20px}
+  .gp-chat-user{max-width:96%}
+  .gp-agent-facts{gap:4px 9px;padding-inline:11px}
+  .gp-agent-composer{padding:9px 10px 10px}
 }
 @media (prefers-reduced-motion:reduce){
-  .gp-root *,.gp-root *::before,.gp-root *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
+  .gp-root *,.gp-root *::before,.gp-root *::after,.gp-drawer-layer *,.gp-drawer-layer *::before,.gp-drawer-layer *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
 }
 `
 
@@ -1030,6 +1238,14 @@ async function api<T>(endpoint: string, payload: Record<string, unknown> = {}): 
   return body.value as T
 }
 
+const syncPantheonNativeWorkspaces = async (): Promise<void> => {
+  try {
+    const inv = await api<{ sessions: SessionRow[] }>('inventory')
+    assignPantheonWorkspaces(inv.sessions.map((s) => s.workspaceId || ''))
+    await api('syncWorkspaceRooms')
+  } catch { /* Host 未就绪时由面板挂载后的加载流程再试 */ }
+}
+
 const fmtTime = (ts: number) => {
   const d = new Date(ts)
   const p = (n: number) => String(n).padStart(2, '0')
@@ -1042,6 +1258,15 @@ const fmtDur = (ms: number) => {
   if (s < 90) return s + ' 秒'
   return Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒'
 }
+
+const fmtTraceSpan = (ms: number) => {
+  const value = Math.max(0, Math.round(Number(ms) || 0))
+  if (value < 1000) return value + ' ms'
+  if (value < 60000) return (value / 1000).toFixed(value < 10000 ? 1 : 0) + ' 秒'
+  return Math.floor(value / 60000) + ' 分 ' + Math.round((value % 60000) / 1000) + ' 秒'
+}
+
+const fmtTraceOffset = (ms: number) => '+' + fmtTraceSpan(ms).replace(' 秒', 's').replace(' ms', 'ms')
 
 // usage 未上报显示「—」——不伪造占用（V4 诚实口径）。
 const fmtTokens = (n?: number) => {
@@ -1069,6 +1294,34 @@ const readPantheonWorkspaces = (): PantheonWorkspace[] => {
   try { return fn() } catch { return [] }
 }
 
+const pantheonBoardAssignmentsKey = 'gaea.board-workspaces.v1'
+const pantheonBoardLabel = '众神殿'
+
+/** 把议题使用的工作空间归入「众神殿」板块，原生工作空间栏才会显示这些会话。 */
+const assignPantheonWorkspaces = (workspaceIds: string[]): void => {
+  const ids = [...new Set(workspaceIds.map((id) => String(id || '').trim()).filter(Boolean))]
+  if (!ids.length) return
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(pantheonBoardAssignmentsKey) || '{}')
+    const source = raw && raw.assignments && typeof raw.assignments === 'object' ? raw.assignments : {}
+    const assignments: Record<string, string[]> = {}
+    let changed = false
+    for (const [id, value] of Object.entries(source)) {
+      const list = Array.isArray(value) ? value.map(String).filter(Boolean) : []
+      assignments[id] = list
+    }
+    for (const id of ids) {
+      const list = assignments[id] || []
+      if (list.includes(pantheonBoardLabel)) continue
+      assignments[id] = [...list, pantheonBoardLabel]
+      changed = true
+    }
+    if (!changed) return
+    window.localStorage.setItem(pantheonBoardAssignmentsKey, JSON.stringify({ version: 2, assignments }))
+    window.dispatchEvent(new CustomEvent('gaea-board-assignments-changed'))
+  } catch { /* 无 localStorage（隐私模式）时原生树退化为未归属状态 */ }
+}
+
 
 // ── 开议题表单 ──
 
@@ -1077,9 +1330,9 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
   const [context, setContext] = useState('')
   const [successCriteria, setSuccessCriteria] = useState('')
   const [materials, setMaterials] = useState('')
-  const [rounds, setRounds] = useState(4)
   const [seats, setSeats] = useState<string[]>(['codex', 'gaea', 'grok', 'zcode'])
-  const [chairman, setChairman] = useState('codex')
+  // 主席固定为独立主席（根主对话，不兼任参会席）；config.chairman 只作旧 CLI 回退线的兼容字段
+  const [chairman, setChairman] = useState('gaea')
   const [workspaces, setWorkspaces] = useState<PantheonWorkspace[]>(() => readPantheonWorkspaces())
   const [workspaceId, setWorkspaceId] = useState(() => {
     const rows = readPantheonWorkspaces()
@@ -1120,12 +1373,12 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
       if (seats.includes(id)) return
       const next = [...seats, id]
       setSeats(next)
-      if (!chairman || !next.includes(chairman)) setChairman(next.includes('codex') ? 'codex' : (next[0] || ''))
+      if (!chairman || !next.includes(chairman)) setChairman(next.includes('gaea') ? 'gaea' : (next[0] || ''))
       return
     }
     const next = seats.filter((x) => x !== id)
     setSeats(next)
-    if (chairman === id) setChairman(next.includes('codex') ? 'codex' : (next[0] || ''))
+    if (chairman === id) setChairman(next.includes('gaea') ? 'gaea' : (next[0] || ''))
   }
 
   const moveSeat = (index: number, delta: -1 | 1) => {
@@ -1156,9 +1409,9 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
           : { name: '材料', content: block }
       })
       const pickedWorkspace = workspaces.find((w) => w.workspaceId === workspaceId)
-      const chair = seats.includes(chairman) ? chairman : (seats.includes('codex') ? 'codex' : (seats[0] || ''))
+      const chair = seats.includes(chairman) ? chairman : (seats.includes('gaea') ? 'gaea' : (seats[0] || ''))
       const out = await api<{ session: SessionDetail }>('start', {
-        title, context, successCriteria, materials: list, rounds, seats, chairman: chair,
+        title, context, successCriteria, materials: list, seats, chairman: chair,
         workspaceId: pickedWorkspace?.workspaceId || '',
         workspaceTitle: pickedWorkspace?.title || '',
         mode, path, budgetMinutes, pauseEachRound, untilConsensus,
@@ -1171,7 +1424,6 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
     }
   }
 
-  const effectiveChair = seats.includes(chairman) ? chairman : (seats.includes('codex') ? 'codex' : (seats[0] || ''))
   const pickedWorkspace = workspaces.find((w) => w.workspaceId === workspaceId)
   const filledExtras = [context, successCriteria, materials].filter((value) => value.trim()).length
   const guardCount = Number(pauseEachRound) + Number(untilConsensus)
@@ -1286,7 +1538,7 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
                 <Checkbox checked={untilConsensus} label="共识停机（全员一致且无剩余分歧才收口）" onChange={setUntilConsensus} />
               </div>
             </div>
-            <p className="gp-truth-note">开启共识停机后，未达一致时主席不能直接收口；若已无新的可执行核验动作，或轮次用尽，才可带缺口说明收口并标记为部分共识。</p>
+            <p className="gp-truth-note">开启共识停机后，未达全员一致时主席不能直接收口：会议会继续讨论，或由主席停车请你裁决；只有你在本场选择「带缺口收口」（或墙钟预算耗尽）后才会收口并标记为部分共识。会议不设轮次上限，何时结束由主席判断。</p>
           </section>
           <div className="gp-compose-footnote">
             <PanelIcon />
@@ -1302,7 +1554,7 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
             </div>
             <div className="gp-config-badges" aria-hidden="true">
               <span>{seats.length} 席</span>
-              <span>{rounds} 轮</span>
+              <span>不限轮次</span>
               {guardCount ? <span>{guardCount} 道闸</span> : null}
             </div>
           </header>
@@ -1327,20 +1579,7 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
                 )
               })}
             </div>
-            <label className="gp-config-control gp-chair-control">
-              <span>主席（轮间汇总席）</span>
-              <select
-                data-testid="gp-chairman"
-                className="gp-select"
-                value={seats.includes(chairman) ? chairman : (seats.includes('codex') ? 'codex' : (seats[0] || ''))}
-                onChange={(e) => setChairman(e.target.value)}
-                disabled={!seats.length}
-                aria-label="主席"
-              >
-                {seats.map((id) => <option key={id} value={id}>{seatLabel(id)} 席 · 负责汇总</option>)}
-              </select>
-            </label>
-            <div className="gp-field-help">主席负责轮间小结、对齐判定与下轮派工；其他席位照常独立发言。</div>
+            <div className="gp-field-help" data-testid="gp-chairman">主席固定为独立主席（根主对话，Gaea 自己的 DeepSeek）：负责主持、点名、轮间小结与终局小结，不兼任任何参会席；以上席位都是它的子席，每轮各发言一次。</div>
           </section>
 
           <section className="gp-config-section">
@@ -1353,7 +1592,7 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
                     <SeatMedal seatId={id} size="sm" />
                     <span className="gp-order-copy">
                       <strong>{seatLabel(id)}</strong>
-                      <small>{index === 0 ? '本轮首位' : `本轮第 ${index + 1} 位`}{chairman === id ? ' · 主席' : ''}</small>
+                      <small>{index === 0 ? '开场首位' : `开场第 ${index + 1} 位`}</small>
                     </span>
                     <span className="gp-order-actions">
                       <button
@@ -1379,7 +1618,7 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
                 ))}
               </ol>
             ) : <div className="gp-order-empty">至少选择一位上场席位后，才能安排发言顺序。</div>}
-            <div className="gp-field-help">后续轮次顺移首位；主席仍按参会席正常发言，不挤出名册。</div>
+            <div className="gp-field-help">第 1 轮开场按此顺序（圆桌接力逐席接力；独立开场 / 互盲驳论各席隔离、同时作答）。此后每一轮由主席定点名顺序，但每位在席席位每轮都发言一次——圆桌不跳席。</div>
           </section>
 
           <section className="gp-config-section">
@@ -1404,14 +1643,6 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
             </div>
             <div className="gp-config-row">
               <label className="gp-config-control">
-                <span>轮数上限</span>
-                <input
-                  className="gp-number"
-                  type="number" min={1} max={20} value={rounds}
-                  onChange={(e) => setRounds(Math.min(Math.max(Number(e.target.value) || 4, 1), 20))}
-                />
-              </label>
-              <label className="gp-config-control">
                 <span>墙钟预算（分钟，0 为不限）</span>
                 <input
                   className="gp-number"
@@ -1419,6 +1650,10 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
                   onChange={(e) => setBudgetMinutes(Math.max(0, Math.round(Number(e.target.value) || 0)))}
                 />
               </label>
+              <div className="gp-config-control">
+                <span>收口时机</span>
+                <div className="gp-field-help" data-testid="gp-no-round-cap">不设轮次上限：每一轮完整一圈圆桌发言 + 主席小结，由主席判断何时收口。</div>
+              </div>
             </div>
           </section>
 
@@ -1432,9 +1667,9 @@ function Composer({ onDone, onCancel, seatRows }: { onDone: (id: string) => void
           </span>
           <div className="gp-compose-summary-chips">
             <span>{pickedWorkspace?.title || pickedWorkspace?.path || '默认工作空间'}</span>
-            <span>主席 {seatLabel(effectiveChair) || '未选'}</span>
+            <span>独立主席（主对话）</span>
             <span>{modeText} · {pathText}</span>
-            <span>{rounds} 轮{Number(budgetMinutes) > 0 ? ` · ${budgetMinutes} 分预算` : ''}</span>
+            <span data-testid="gp-round-cap-chip">{Number(budgetMinutes) > 0 ? `${budgetMinutes} 分预算 · 不限轮次` : '不限轮次 · 主席定收口'}</span>
           </div>
         </div>
         {error ? <div className="gp-notice gp-notice--danger" role="alert">{error}</div> : null}
@@ -1604,14 +1839,14 @@ function UserNoteCard({ n, seatName }: { n: Note; seatName: (id: string) => stri
   )
 }
 
-// ── 议程进度（开场 → N 轮 → 收口，V4 phase-track 的轻量版） ──
+// ── 议程进度（开场 → N 轮 → 收口，V4 phase-track 的轻量版；不设轮数上限，轨道只标已走过的轮数） ──
 
 function PhaseTrack({ session }: { session: SessionDetail }) {
   const cs = session.contributions || []
   const maxRound = cs.reduce((m, c) => Math.max(m, c.round || 0), 0)
   const hasOpening = cs.some((c) => c.phase === 'opening')
+  const moderated = cs.some((c) => c.phase === 'moderation')
   const done = session.status === 'completed'
-  const pct = done ? 100 : Math.min(100, Math.round((maxRound / Math.max(1, session.config.rounds)) * 100))
   return (
     <div className="gp-phase" data-testid="gp-phase">
       <span className="gp-muted">议程</span>
@@ -1619,9 +1854,9 @@ function PhaseTrack({ session }: { session: SessionDetail }) {
         {hasOpening ? '开场完成' : '待开场'}
       </span>
       <div className="gp-phase-track" aria-hidden="true">
-        <i style={{ transform: `scaleX(${pct / 100})`, background: done ? 'var(--dsw-alias-state-success-primary)' : undefined }} />
+        <i style={{ transform: `scaleX(${done ? 100 : moderated ? 50 : 0}%)`, background: done ? 'var(--dsw-alias-state-success-primary)' : undefined }} />
       </div>
-      <span className="gp-muted">{done ? '已收口' : maxRound > 0 ? `讨论 ${maxRound}/${session.config.rounds} 轮` : `轮数上限 ${session.config.rounds}`}</span>
+      <span className="gp-muted" data-testid="gp-phase-rounds">{done ? '已收口' : maxRound > 0 ? `已讨论 ${maxRound} 轮 · 不限轮次，主席定收口` : '不限轮次 · 主席定收口'}</span>
     </div>
   )
 }
@@ -1636,7 +1871,7 @@ function StopBanner({ stop, session }: { stop?: StopSignal | null; session: Sess
     <div className="gp-notice gp-notice--warn" data-testid="gp-stop">
       <div className="gp-notice-head" style={{ color: 'var(--dsw-alias-state-warn-label)' }}>
         <span>停机信号</span>
-        <span className="gp-chip is-warm">{stop.untilConsensus ? '共识停机' : '轮次预算'}</span>
+        <span className="gp-chip is-warm">{stop.untilConsensus ? (stop.untilConsensusWaived ? '共识门已豁免' : '共识停机') : '主席定收口'}</span>
         <span>{stop.consensusReached ? `第 ${stop.round} 轮全员共识达成` : `第 ${stop.round} 轮未达全员一致`}</span>
         <span className="gp-muted">
           {stop.didRemaining > 0 ? `剩余可执行核验 ${stop.didRemaining} 项（${(stop.didLabels || []).join('、')}）` : '无未消费的核验动作'}
@@ -1936,6 +2171,223 @@ function TopologyView({ session, seats, seatName, onSeat }: { session: SessionDe
   )
 }
 
+// ── 执行轨迹：可观察过程事件（启动 / 引擎 / 工具 / 步骤 / 收声 / 失败） ──
+
+const TRACE_TYPE_LABEL: Record<TraceType, string> = {
+  run: '轮次', engine: '引擎', tool: '工具', command: '命令', model: '模型', output: '收声',
+  retry: '重试', step: '步骤', plan: '计划', error: '错误',
+}
+
+const traceStatusText = (status: TraceStatus) => ({
+  running: '进行中', completed: '完成', failed: '失败', cancelled: '已终止', info: '记录',
+}[status] || status)
+
+function TraceGlyph({ type, kind }: { type: TraceType; kind?: string }) {
+  const k = String(kind || '').toLowerCase()
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {type === 'run' ? <path d="M8 5.5v13l10-6.5-10-6.5Z" /> : null}
+      {type === 'engine' ? <><path d="M8 8h8v8H8z" /><path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3" /></> : null}
+      {type === 'tool' ? (k === 'read' || k === 'search' ? <><circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 5 5" /></> : <path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6Z" />) : null}
+      {type === 'command' ? <><path d="M4 6h16v12H4z" /><path d="m7 10 2 2-2 2m5 0h5" /></> : null}
+      {type === 'model' ? <><path d="m12 3 1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3Z" /><path d="m18.5 15 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z" /></> : null}
+      {type === 'output' ? <><path d="M4 5h16v12H9l-5 4V5Z" /><path d="M8 9h8m-8 4h5" /></> : null}
+      {type === 'retry' ? <><path d="M20 7v5h-5" /><path d="M18.2 16a7 7 0 1 1 .8-8l1 4" /></> : null}
+      {type === 'plan' ? <><path d="M8 6h12M8 12h12M8 18h12" /><path d="M4 6h.01M4 12h.01M4 18h.01" /></> : null}
+      {type === 'error' ? <><path d="m12 3 10 18H2L12 3Z" /><path d="M12 9v5m0 3h.01" /></> : null}
+      {type === 'step' ? <><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2" fill="currentColor" /></> : null}
+    </svg>
+  )
+}
+
+function TraceTimeline({ items }: { items: TraceItem[] }) {
+  return (
+    <div className="gp-trace-list" role="list" aria-label="执行步骤">
+      {items.map((item, index) => (
+        <div
+          key={item.id + '-' + index}
+          className={'gp-trace-item is-' + item.status + ' is-type-' + item.type}
+          data-testid="gp-trace-item"
+          data-trace-type={item.type}
+          data-trace-status={item.status}
+          role="listitem"
+        >
+          <span className="gp-trace-node"><TraceGlyph type={item.type} kind={item.kind} /></span>
+          <div className="gp-trace-content">
+            <div className="gp-trace-title">
+              <b>{item.label}</b>
+              <time title={item.at ? new Date(item.at).toLocaleString() : ''}>{fmtTraceOffset(item.elapsedMs)}</time>
+            </div>
+            {item.detail ? <p>{item.detail}</p> : null}
+            <div className="gp-trace-meta">
+              <span>{TRACE_TYPE_LABEL[item.type] || item.type}</span>
+              {item.kind && item.kind !== item.type ? <span>{item.kind}</span> : null}
+              <span className={'gp-trace-state is-' + item.status}>{traceStatusText(item.status)}</span>
+              {item.durationMs > 0 && item.status !== 'running' ? <span>耗时 {fmtTraceSpan(item.durationMs)}</span> : null}
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function TraceTurn({ c, phaseLabel }: { c: Contribution; phaseLabel: (p: string) => string }) {
+  const trace = Array.isArray(c.trace) ? c.trace : []
+  const out = c.usage?.outputTokens || 0
+  const tools = trace.filter((x) => x.type === 'tool' || x.type === 'command').length
+  return (
+    <article className="gp-track-turn" data-testid="gp-track-turn">
+      <header className="gp-track-turn-head">
+        <div>
+          <span className="gp-track-turn-kicker">{phaseLabel(c.phase)}</span>
+          <b>{fmtTime(c.createdAt)}</b>
+        </div>
+        <div className="gp-track-turn-metrics">
+          <span className="gp-trace-state is-completed">已落档</span>
+          {c.durationMs ? <span>{fmtTraceSpan(c.durationMs)}</span> : null}
+          {tools ? <span>{tools} 次工具</span> : null}
+          {out ? <span>↓{fmtTokens(out)}</span> : null}
+        </div>
+      </header>
+      {trace.length ? (
+        <TraceTimeline items={trace} />
+      ) : (
+        <div className="gp-trace-legacy" data-testid="gp-trace-legacy">
+          <b>只有落档结果</b>
+          <span>本轮来自旧档案或未提供过程事件的通道；不补造步骤与工具。</span>
+        </div>
+      )}
+      <details className="gp-trace-output" open={false}>
+        <summary>查看本轮陈词原文 · {[...String(c.content || '')].length} 字</summary>
+        <div className="gp-trace-output-body"><MarkdownText text={c.content} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} /></div>
+      </details>
+    </article>
+  )
+}
+
+function TraceFailedRun({ run, phaseLabel }: { run: FailedRun; phaseLabel: (p: string) => string }) {
+  return (
+    <article className="gp-track-failed" data-testid="gp-track-failed">
+      <header>
+        <span className="gp-trace-state is-failed">失败尝试</span>
+        <b>{phaseLabel(run.phase)}</b>
+        <span>{fmtTime(run.finishedAt)}</span>
+        <span>{fmtTraceSpan(run.durationMs)}</span>
+      </header>
+      <p className="gp-track-failed-reason">{run.error}</p>
+      {run.trace?.length ? <TraceTimeline items={run.trace} /> : <div className="gp-trace-legacy"><b>未捕获过程事件</b><span>仅有失败结论，不补造步骤。</span></div>}
+    </article>
+  )
+}
+
+function SeatTrackPanel({ session, seatId, actorId, q }: { session: SessionDetail; seatId: string; actorId: string; q: string }) {
+  const [now, setNow] = useState(Date.now())
+  const cs = (session.contributions || []).filter((c) => c.seatId === seatId).slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+  const live = session.live?.[actorId]
+  const failed = (session.failedRuns || []).filter((x) => x.seatId === actorId)
+  const rounds = [...new Set([
+    ...cs.map((c) => c.round),
+    ...failed.map((x) => x.round),
+    ...(live?.round ? [live.round] : []),
+  ])].sort((a, b) => a - b)
+  const needle = q.trim().toLowerCase()
+  const hit = (value: unknown) => !needle || String(value || '').toLowerCase().includes(needle)
+  const traceHit = (trace?: TraceItem[]) => !needle || (trace || []).some((x) => hit(x.label) || hit(x.detail) || hit(x.kind) || hit(TRACE_TYPE_LABEL[x.type]))
+  const contributionHit = (c: Contribution) => hit(c.content) || traceHit(c.trace)
+  const failedHit = (f: FailedRun) => hit(f.error) || traceHit(f.trace)
+  const liveHit = !needle || hit(live?.phase) || hit(live?.buffer) || traceHit(live?.trace)
+  const phaseLabel = (p: string) => p === 'moderation' ? '主席小结' : p === 'opening' ? '开场陈述' : '补充讨论'
+
+  useEffect(() => {
+    if (!live) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [Boolean(live), live?.startedAt])
+
+  const allTrace = [
+    ...cs.flatMap((c) => c.trace || []),
+    ...failed.flatMap((f) => f.trace || []),
+    ...(live?.trace || []),
+  ]
+  const toolCount = allTrace.filter((x) => x.type === 'tool' || x.type === 'command').length
+  const failedCount = failed.length
+    + cs.flatMap((c) => c.trace || []).filter((x) => x.status === 'failed').length
+    + (live?.trace || []).filter((x) => x.status === 'failed').length
+  const totalMs = cs.reduce((n, c) => n + (c.durationMs || 0), 0)
+    + failed.reduce((n, f) => n + (f.durationMs || 0), 0)
+    + (live ? Math.max(0, now - live.startedAt) : 0)
+  const maxSteps = Math.max(1, ...rounds.map((r) => (
+    cs.filter((c) => c.round === r).reduce((n, c) => n + Math.max(1, (c.trace || []).length), 0)
+    + failed.filter((f) => f.round === r).reduce((n, f) => n + Math.max(1, (f.trace || []).length), 0)
+    + (live?.round === r ? Math.max(1, (live.trace || []).length) : 0)
+  )))
+
+  if (!rounds.length) return <div className="gp-empty"><h3>还没有执行轨迹</h3><p>席位开始执行后，这里会按轮记录真实步骤、工具和收声过程。</p></div>
+  const latestRound = rounds[rounds.length - 1]
+  const visibleRounds = rounds.filter((r) => {
+    if (!needle) return true
+    return cs.some((c) => c.round === r && contributionHit(c))
+      || failed.some((f) => f.round === r && failedHit(f))
+      || (live?.round === r && liveHit)
+  })
+
+  return (
+    <div className="gp-track-panel" data-testid="gp-track-panel">
+      <div className="gp-track-overview" data-testid="gp-track-summary">
+        <div className="gp-track-stat"><span>已落档</span><b>{cs.length}</b><small>轮陈词</small></div>
+        <div className="gp-track-stat"><span>过程事件</span><b>{allTrace.length}</b><small>{cs.some((c) => c.trace?.length) ? '可观测步骤' : '旧档案仅结果'}</small></div>
+        <div className="gp-track-stat"><span>工具 / 命令</span><b>{toolCount}</b><small>真实调用</small></div>
+        <div className="gp-track-stat"><span>累计执行</span><b>{fmtTraceSpan(totalMs)}</b><small>{failedCount ? failedCount + ' 项失败' : '无失败记录'}</small></div>
+      </div>
+      {!visibleRounds.length ? <div className="gp-empty"><h3>搜索无命中</h3><p>没有步骤、工具或陈词匹配“{q.trim()}”。</p></div> : null}
+      {visibleRounds.map((r) => {
+        const own = cs.filter((c) => c.round === r && contributionHit(c))
+        const fails = failed.filter((f) => f.round === r && failedHit(f))
+        const liveHere = live?.round === r && liveHit ? live : null
+        const steps = own.reduce((n, c) => n + Math.max(1, (c.trace || []).length), 0)
+          + fails.reduce((n, f) => n + Math.max(1, (f.trace || []).length), 0)
+          + (liveHere ? Math.max(1, (liveHere.trace || []).length) : 0)
+        const roundMs = own.reduce((n, c) => n + (c.durationMs || 0), 0)
+          + fails.reduce((n, f) => n + (f.durationMs || 0), 0)
+          + (liveHere ? Math.max(0, now - liveHere.startedAt) : 0)
+        const roundTools = [...own.flatMap((c) => c.trace || []), ...fails.flatMap((f) => f.trace || []), ...(liveHere?.trace || [])]
+          .filter((x) => x.type === 'tool' || x.type === 'command').length
+        return (
+          <details key={r} className="gp-track-card" data-testid="gp-track-round" open={Boolean(needle) || r === latestRound}>
+            <summary className="gp-track-head">
+              <span className="gp-track-round-no">第 {r} 轮</span>
+              <span className="gp-muted">{own.length} 次陈述</span>
+              {roundTools ? <span className="gp-muted">{roundTools} 工具</span> : null}
+              {roundMs ? <span className="gp-muted">{fmtTraceSpan(roundMs)}</span> : null}
+              {liveHere ? <span className="gp-trace-state is-running">进行中</span> : null}
+              <span className="gp-track-bar" aria-hidden="true"><i style={{ width: Math.max(8, Math.round((steps / maxSteps) * 100)) + '%' }} /></span>
+              <span className="gp-track-toggle">开合</span>
+            </summary>
+            <div className="gp-track-body">
+              {liveHere ? (
+                <section className="gp-track-live" data-testid="gp-track-live">
+                  <header>
+                    <span className="gp-track-live-pulse" aria-hidden="true" />
+                    <b aria-live="polite">{liveHere.phase || '正在执行'}</b>
+                    <span>已运行 {fmtTraceSpan(Math.max(0, now - liveHere.startedAt))}</span>
+                  </header>
+                  {liveHere.trace?.length ? <TraceTimeline items={liveHere.trace} /> : <div className="gp-trace-legacy"><b>尚未收到过程事件</b><span>执行器仍在启动，界面不补造步骤。</span></div>}
+                  {liveHere.buffer ? <div className="gp-track-live-buffer"><span>实时收声</span><p>{plainPreview(liveHere.buffer, 360)}</p></div> : null}
+                </section>
+              ) : null}
+              {own.map((c) => <TraceTurn key={c.id} c={c} phaseLabel={phaseLabel} />)}
+              {fails.map((f) => <TraceFailedRun key={f.id} run={f} phaseLabel={phaseLabel} />)}
+              {needle && !own.length && !fails.length && !liveHere ? <div className="gp-trace-legacy"><b>本轮无命中</b><span>其他轮次仍有匹配项。</span></div> : null}
+            </div>
+          </details>
+        )
+      })}
+    </div>
+  )
+}
+
 // ── 席位详情抽屉（V4 AgentDetailPanel 的三页签适配：观点 / 轨迹 / 上下文） ──
 
 function SeatDetailDrawer({ session, seatId, seats, seatName, onClose }: { session: SessionDetail; seatId: string; seats: SeatRow[]; seatName: (id: string) => string; onClose: () => void }) {
@@ -1959,9 +2411,8 @@ function SeatDetailDrawer({ session, seatId, seats, seatName, onClose }: { sessi
     { in: 0, out: 0, cache: 0, steps: 0, ms: 0 },
   )
   const reported = cs.some((c) => c.usage && (c.usage.inputTokens || c.usage.outputTokens))
-  const maxRoundOut = Math.max(1, ...rounds.map((r) => cs.filter((c) => c.round === r).reduce((a, c) => a + (c.usage?.outputTokens || 0), 0)))
   const row = seats.find((s) => s.id === (seatId === 'chairman' ? (session.config.chairman || '') : seatId))
-  const filtered = q.trim() ? cs.filter((c) => c.content.includes(q.trim())) : cs
+  const actorId = seatId === 'chairman' ? String(session.config.chairman || 'chairman') : seatId
   const hue = SEAT_HUE[seatId] || 'var(--gp-muted)'
   return createPortal((
     <div className="gp-drawer-layer" onClick={onClose}>
@@ -1975,7 +2426,7 @@ function SeatDetailDrawer({ session, seatId, seats, seatName, onClose }: { sessi
         style={{ '--seat-hue': hue } as CSSProperties}
       >
         <header className="gp-drawer-head">
-          <SeatMedal seatId={seatId} live={Object.prototype.hasOwnProperty.call(session.live || {}, seatId)} />
+          <SeatMedal seatId={seatId} live={Object.prototype.hasOwnProperty.call(session.live || {}, actorId)} />
           <div className="gp-drawer-identity">
             <strong>{seatName(seatId)}</strong>
             <small>{seatId === 'chairman' ? '主持 · 轮间小结与派工' : row ? `${row.model} · ${row.available ? '在位' : (row.reason || '不可用')}` : '参会席'} · 公开观点 {cs.length} 条</small>
@@ -2001,33 +2452,13 @@ function SeatDetailDrawer({ session, seatId, seats, seatName, onClose }: { sessi
               : <div className="gp-empty"><h3>还没有公开观点</h3><p>本席发言落档后会按时间倒序出现在这里。</p></div>
           ) : null}
           {tab === 'track' ? (
-            <>
-              <div className="gp-field"><Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="在本席发言里搜…" /></div>
-              {rounds.length === 0 ? <div className="gp-empty"><h3>还没有轨迹</h3><p>本席尚未公开发言。</p></div> : null}
-              {rounds.map((r) => {
-                const own = filtered.filter((c) => c.round === r)
-                const out = cs.filter((c) => c.round === r).reduce((a, c) => a + (c.usage?.outputTokens || 0), 0)
-                if (q.trim() && own.length === 0) return null
-                return (
-                  <details key={r} className="gp-track-card" data-testid="gp-track-round" open={Boolean(q.trim()) || r === rounds[rounds.length - 1]}>
-                    <summary className="gp-track-head">
-                      <b>第 {r} 轮</b>
-                      <span className="gp-muted">发言 {cs.filter((c) => c.round === r).length} 条</span>
-                      {out > 0 ? <span className="gp-muted">↓{fmtTokens(out)}</span> : null}
-                      <span className="gp-track-bar" aria-hidden="true"><i style={{ width: Math.round((out / maxRoundOut) * 100) + '%' }} /></span>
-                      <span className="gp-track-toggle">开合</span>
-                    </summary>
-                    <div className="gp-track-body">
-                      {own.length ? own.map((c) => (
-                        <div key={c.id} className="gp-track-item">
-                          {plainPreview(c.content, 360)}
-                        </div>
-                      )) : <div className="gp-track-item">搜索无命中。</div>}
-                    </div>
-                  </details>
-                )
-              })}
-            </>
+            <div data-testid="gp-track">
+              <div className="gp-field gp-track-search">
+                <span className="gp-track-search-label">搜索轨迹、工具或陈词</span>
+                <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="搜索步骤、工具、文件或陈词…" />
+              </div>
+              <SeatTrackPanel session={session} seatId={seatId} actorId={actorId} q={q} />
+            </div>
           ) : null}
           {tab === 'ctx' ? (
             <div data-testid="gp-ctx">
@@ -2087,6 +2518,342 @@ function SeatDetailDrawer({ session, seatId, seats, seatName, onClose }: { sessi
       </aside>
     </div>
   ), document.body)
+}
+
+// DSH 子代理式呈现：席位是“会话节点”，右侧并排打开完整 agent 对话；
+// 过程轨迹嵌进对应助手消息，不再用 V4 的三页签详情抽屉。
+
+type ConversationPurpose = 'opening' | 'discussion' | 'moderation' | 'verdict'
+
+interface ConversationTurn {
+  key: string
+  round: number
+  purpose: ConversationPurpose
+  contributions: Contribution[]
+  failed: FailedRun[]
+  live: SessionDetail['live'][string] | null
+}
+
+const purposeOf = (c: Contribution): ConversationPurpose => (
+  c.purpose === 'verdict' ? 'verdict' : c.phase
+)
+
+const purposeLabel = (purpose: ConversationPurpose) => ({
+  opening: '开场陈述',
+  discussion: '继续讨论',
+  moderation: '轮间小结',
+  verdict: '终局汇总',
+}[purpose])
+
+function taskForTurn(session: SessionDetail, actorId: string, turn: ConversationTurn): { title: string; notes: string[] } {
+  const title = purposeLabel(turn.purpose)
+  const notes: string[] = []
+  if (turn.purpose === 'opening') notes.push('请按本场议题与材料完成独立开场陈述。')
+  else if (turn.purpose === 'discussion') notes.push('请阅读新增讨论，回应未闭合分歧并给出本轮独立判断。')
+  else if (turn.purpose === 'moderation') notes.push('请作为本场主席汇总本轮讨论、提炼分歧并给出下一步安排。')
+  else notes.push('请基于全部公开讨论与台账生成终局 Verdict。')
+
+  if (actorId !== 'chairman' && turn.purpose !== 'moderation' && turn.purpose !== 'verdict') {
+    for (let i = (session.contributions || []).length - 1; i >= 0; i--) {
+      const c = session.contributions[i]
+      if (c.phase !== 'moderation' || c.round !== turn.round - 1) continue
+      const assignment = (c.chairAssignments || []).find((a) => a.agentId === actorId)
+      if (assignment) {
+        notes.push('主席定向要求：' + assignment.instruction)
+        break
+      }
+    }
+    const delivered = (session.notes || []).filter((n) => Math.max(1, Number(n.deliveredRound) || 1) === turn.round)
+    for (const n of delivered) {
+      if (n.kind === 'ask' && n.targetSeat === actorId) notes.push('用户点名提问：' + n.text)
+      else if (n.kind === 'note') notes.push('用户补充指令：' + n.text)
+      else if (n.kind === 'answer') notes.push('用户回答：' + n.text)
+    }
+  }
+  return { title: '第 ' + turn.round + ' 轮 · ' + title, notes }
+}
+
+function AgentProcess({ c, defaultOpen }: { c: Contribution; defaultOpen: boolean }) {
+  const trace = Array.isArray(c.trace) ? c.trace : []
+  const tools = trace.filter((x) => x.type === 'tool' || x.type === 'command').length
+  if (!trace.length) {
+    return (
+      <div className="gp-agent-process is-empty" data-testid="gp-trace-legacy">
+        <span>旧档案未保存过程事件，只保留本轮落档陈词</span>
+        {c.durationMs ? <small>{fmtTraceSpan(c.durationMs)}</small> : null}
+      </div>
+    )
+  }
+  return (
+    <details className="gp-agent-process" data-testid="gp-agent-process" open={defaultOpen}>
+      <summary>
+        <span>执行过程</span>
+        <b>{trace.length} 事件</b>
+        {tools ? <span>{tools} 次工具</span> : null}
+        {c.durationMs ? <span>{fmtTraceSpan(c.durationMs)}</span> : null}
+        <i aria-hidden="true">展开</i>
+      </summary>
+      <TraceTimeline items={trace} />
+    </details>
+  )
+}
+
+function AgentAssistantMessage({ c, avatarId, seatName, defaultOpen }: { c: Contribution; avatarId: string; seatName: (id: string) => string; defaultOpen: boolean }) {
+  const out = c.usage?.outputTokens || 0
+  return (
+    <article className="gp-chat-assistant" data-testid="gp-chat-assistant">
+      <div className="gp-chat-avatar"><SeatMedal seatId={avatarId} size="sm" /></div>
+      <div className="gp-chat-message">
+        <header className="gp-chat-message-head">
+          <strong>{seatName(c.seatId)}</strong>
+          <time dateTime={new Date(c.createdAt).toISOString()}>{fmtTime(c.createdAt)}</time>
+          <span>{purposeLabel(purposeOf(c))}</span>
+          {out ? <span>输出 {fmtTokens(out)}</span> : null}
+        </header>
+        <AgentProcess c={c} defaultOpen={defaultOpen} />
+        <div className="gp-chat-markdown" data-testid="gp-chat-markdown">
+          <MarkdownText text={c.content} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} />
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function SeatConversationPane({
+  session, seatId, seats, seatName, onClose, onRefresh,
+}: {
+  session: SessionDetail
+  seatId: string
+  seats: SeatRow[]
+  seatName: (id: string) => string
+  onClose: () => void
+  onRefresh: () => void
+}) {
+  const actorId = seatId === 'chairman' ? String(session.config.chairman || 'chairman') : seatId
+  const row = seats.find((s) => s.id === actorId)
+  const cs = (session.contributions || []).filter((c) => c.seatId === seatId).slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+  const failed = (session.failedRuns || []).filter((f) => f.seatId === actorId).slice().sort((a, b) => a.startedAt - b.startedAt)
+  const live = session.live?.[actorId] || null
+  const [q, setQ] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [ask, setAsk] = useState('')
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState('')
+  const [now, setNow] = useState(Date.now())
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const followRef = useRef(true)
+  const hue = SEAT_HUE[seatId] || 'var(--gp-muted)'
+
+  useEffect(() => {
+    setQ('')
+    setSearchOpen(false)
+    setAsk('')
+    setSendError('')
+    followRef.current = true
+  }, [session.id, seatId])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  useEffect(() => {
+    if (!live) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [Boolean(live), live?.startedAt])
+  useEffect(() => {
+    const el = bodyRef.current
+    if (!el) return
+    if (followRef.current) el.scrollTop = el.scrollHeight
+  }, [session.id, seatId, cs.length, failed.length, live?.updatedAt, live?.buffer])
+
+  const turns = new Map<string, ConversationTurn>()
+  const ensureTurn = (round: number, purpose: ConversationPurpose): ConversationTurn => {
+    const key = round + ':' + purpose
+    let turn = turns.get(key)
+    if (!turn) {
+      turn = { key, round, purpose, contributions: [], failed: [], live: null }
+      turns.set(key, turn)
+    }
+    return turn
+  }
+  cs.forEach((c) => ensureTurn(c.round, purposeOf(c)).contributions.push(c))
+  failed.forEach((f) => ensureTurn(f.round, f.purpose || f.phase).failed.push(f))
+  if (live) {
+    const purpose = (live.purpose || live.phaseCode || 'discussion') as ConversationPurpose
+    ensureTurn(Number(live.round) || Math.max(1, cs.length ? cs[cs.length - 1].round : 1), purpose).live = live
+  }
+  const orderedTurns = [...turns.values()].sort((a, b) => a.round - b.round || {
+    opening: 0, discussion: 1, moderation: 2, verdict: 3,
+  }[a.purpose] - {
+    opening: 0, discussion: 1, moderation: 2, verdict: 3,
+  }[b.purpose])
+  const needle = q.trim().toLowerCase()
+  const hit = (value: unknown) => !needle || String(value || '').toLowerCase().includes(needle)
+  const traceHit = (trace?: TraceItem[]) => !needle || (trace || []).some((x) => hit(x.label) || hit(x.detail) || hit(x.kind))
+  const visibleTurns = orderedTurns.filter((turn) => {
+    if (!needle) return true
+    const task = taskForTurn(session, actorId, turn)
+    return hit(task.title) || task.notes.some(hit)
+      || turn.contributions.some((c) => hit(c.content) || traceHit(c.trace))
+      || turn.failed.some((f) => hit(f.error) || traceHit(f.trace))
+      || (turn.live && (hit(turn.live.buffer) || hit(turn.live.phase) || traceHit(turn.live.trace)))
+  })
+  const totals = cs.reduce((a, c) => ({
+    input: a.input + (c.usage?.inputTokens || 0),
+    output: a.output + (c.usage?.outputTokens || 0),
+    steps: a.steps + (c.usage?.steps || 0),
+    ms: a.ms + (c.durationMs || 0),
+  }), { input: 0, output: 0, steps: 0, ms: 0 })
+  const toolCount = [
+    ...cs.flatMap((c) => c.trace || []),
+    ...failed.flatMap((f) => f.trace || []),
+    ...(live?.trace || []),
+  ].filter((x) => x.type === 'tool' || x.type === 'command').length
+  const canAsk = seatId !== 'chairman' && (session.config.seats || []).includes(actorId) && session.status !== 'completed'
+  const sendAsk = async () => {
+    const text = ask.trim()
+    if (!text || !canAsk || sending) return
+    setSending(true)
+    setSendError('')
+    try {
+      await api('note', { id: session.id, kind: 'ask', targetSeat: actorId, text })
+      setAsk('')
+      followRef.current = true
+      onRefresh()
+    } catch (e) {
+      setSendError(String((e as Error).message || e))
+    } finally {
+      setSending(false)
+    }
+  }
+  const liveStatus = live ? (live.phase || '正在发言') : session.status === 'completed' ? '本轮议事已结束' : row?.available === false ? (row.reason || '席位不可用') : '等待下一次点名'
+
+  return (
+    <aside className="gp-agent-pane" data-testid="gp-agent-pane" aria-label={seatName(seatId) + '完整会话'} style={{ '--seat-hue': hue } as CSSProperties}>
+      <header className="gp-agent-head">
+        <button type="button" className="gp-agent-back" onClick={onClose} aria-label="返回议事主厅" data-testid="gp-agent-close">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+          <span>众神殿</span>
+        </button>
+        <span className="gp-agent-crumb-sep" aria-hidden="true">/</span>
+        <SeatMedal seatId={seatId} live={Boolean(live)} />
+        <div className="gp-agent-title">
+          <strong>{seatName(seatId)}</strong>
+          <span>{row?.model || (seatId === 'chairman' ? '本场主席' : '参会席位')} · {liveStatus}</span>
+        </div>
+        <button type="button" className="gp-agent-tool" onClick={() => setSearchOpen((v) => !v)} aria-label="搜索当前会话" aria-pressed={searchOpen}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 5 5" /></svg>
+        </button>
+        <button type="button" className="gp-agent-tool" onClick={onClose} aria-label="关闭席位会话"><IconCloseOutlineMedium /></button>
+      </header>
+      {searchOpen ? (
+        <div className="gp-agent-search">
+          <label>
+            <span>搜索当前会话</span>
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜指令、过程、工具或陈词…" />
+          </label>
+        </div>
+      ) : null}
+      <div className="gp-agent-facts" aria-label="当前席位会话摘要">
+        <span><b>{cs.length}</b> 次公开发言</span>
+        <span><b>{toolCount}</b> 次工具/命令</span>
+        <span><b>{fmtTokens(totals.input + totals.output)}</b> tokens</span>
+        <span><b>{fmtTraceSpan(totals.ms + (live ? Math.max(0, now - live.startedAt) : 0))}</b> 用时</span>
+      </div>
+      <div
+        className="gp-agent-conversation"
+        data-testid="gp-agent-conversation"
+        ref={bodyRef}
+        tabIndex={0}
+        aria-label="完整对话记录"
+        onScroll={(e) => {
+          const el = e.currentTarget
+          followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140
+        }}
+      >
+        {!orderedTurns.length ? (
+          <div className="gp-agent-empty">
+            <SeatMedal seatId={seatId} size="sm" />
+            <h3>{seatName(seatId)} 还没有对话</h3>
+            <p>本场开始点名后，发给它的任务、过程步骤、失败重试和完整陈词会按时间进入这里。</p>
+          </div>
+        ) : null}
+        {orderedTurns.length > 0 && !visibleTurns.length ? (
+          <div className="gp-agent-empty"><h3>当前会话没有匹配内容</h3><p>换个关键词再搜。</p></div>
+        ) : null}
+        {visibleTurns.map((turn) => {
+          const task = taskForTurn(session, actorId, turn)
+          const isLiveTurn = Boolean(turn.live)
+          return (
+            <section key={turn.key} className="gp-agent-turn" data-testid="gp-agent-turn">
+              <div className="gp-chat-user" data-testid="gp-chat-task">
+                <span>第 {turn.round} 轮 · 发给 {seatName(seatId)}</span>
+                <b>{task.title}</b>
+                {task.notes.map((line, i) => <p key={i}>{line}</p>)}
+              </div>
+              {turn.failed.map((run) => <TraceFailedRun key={run.id} run={run} phaseLabel={(p) => p === 'opening' ? '开场陈述' : p === 'moderation' ? '轮间小结' : '继续讨论'} />)}
+              {turn.contributions.map((c, i) => (
+                <AgentAssistantMessage key={c.id} c={c} avatarId={seatId} seatName={seatName} defaultOpen={Boolean(turn.live)} />
+              ))}
+              {turn.live ? (
+                <article className="gp-chat-assistant is-live" data-testid="gp-chat-live">
+                  <div className="gp-chat-avatar"><SeatMedal seatId={seatId} size="sm" live /></div>
+                  <div className="gp-chat-message">
+                    <header className="gp-chat-message-head">
+                      <strong>{seatName(seatId)}</strong>
+                      <span className="gp-trace-state is-running" aria-live="polite">{turn.live.phase || '正在执行'}</span>
+                      <span>已运行 {fmtTraceSpan(Math.max(0, now - turn.live.startedAt))}</span>
+                    </header>
+                    {turn.live.trace?.length ? (
+                      <details className="gp-agent-process" data-testid="gp-agent-process" open>
+                        <summary><span>实时过程</span><b>{turn.live.trace.length} 事件</b><i aria-hidden="true">展开</i></summary>
+                        <TraceTimeline items={turn.live.trace} />
+                      </details>
+                    ) : null}
+                    {turn.live.buffer ? (
+                      <div className="gp-chat-markdown gp-chat-stream"><MarkdownText text={turn.live.buffer} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} /></div>
+                    ) : <div className="gp-chat-thinking"><i /><span>等待模型返回第一段可见内容…</span></div>}
+                  </div>
+                </article>
+              ) : null}
+            </section>
+          )
+        })}
+        <div aria-hidden="true" />
+      </div>
+      <footer className="gp-agent-composer" data-testid="gp-agent-composer">
+        {sendError ? <div className="gp-agent-send-error" role="alert">{sendError}</div> : null}
+        {canAsk ? (
+          <>
+            <textarea
+              rows={2}
+              value={ask}
+              onChange={(e) => setAsk(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  void sendAsk()
+                }
+              }}
+              placeholder={'点名 ' + seatName(actorId) + '，这条指令会进入下一轮议程…'}
+              aria-label={'给 ' + seatName(actorId) + ' 发送指令'}
+              disabled={sending}
+            />
+            <button type="button" onClick={() => void sendAsk()} disabled={!ask.trim() || sending} aria-label="发送给当前席位">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 4 17 8-17 8 3-8-3-8Z" /><path d="M7 12h14" /></svg>
+            </button>
+          </>
+        ) : (
+          <div className="gp-agent-compose-off">
+            <b>{seatId === 'chairman' ? '主席由主持目标自主续跑' : '本场已经收口'}</b>
+            <span>{seatId === 'chairman' ? '主席自己点名、落轮间小结与终局；会议停车等用户回答时，在这里回答它。' : '需要继续追问时，从本场终局发起续议新场。'}</span>
+          </div>
+        )}
+      </footer>
+    </aside>
+  )
 }
 
 // ── 结构化 Verdict 卡（覆盖度逐条 / 行动提案 / 台账复核 / 原始 JSON 折叠） ──
@@ -2197,7 +2964,7 @@ function VerdictCard({ session, busy, onSignoff }: { session: SessionDetail; bus
 type TabId = 'map' | 'live' | 'seats' | 'ledger' | 'minutes'
 
 function SessionView({
-  session, reply, seats, onRefresh, onBack, onOpen,
+  session, reply, seats, onRefresh, onBack, onOpen, agentSeat, onAgentSeat,
 }: {
   session: SessionDetail
   reply: GetReply | null
@@ -2205,6 +2972,8 @@ function SessionView({
   onRefresh: () => void
   onBack: () => void
   onOpen: (id: string) => void
+  agentSeat: string
+  onAgentSeat: (id: string) => void
 }) {
   const [tab, setTab] = useState<TabId>(session.status === 'completed' ? 'minutes' : 'live')
   const [answer, setAnswer] = useState('')
@@ -2212,8 +2981,8 @@ function SessionView({
   const [askSeat, setAskSeat] = useState(session.config.seats[0] || '')
   const [askText, setAskText] = useState('')
   const [closing, setClosing] = useState(false)
-  const [drawerSeat, setDrawerSeat] = useState('')
   const [closeSummary, setCloseSummary] = useState('')
+  const [closeWaive, setCloseWaive] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [roundOpen, setRoundOpen] = useState<Record<string, boolean>>({})
@@ -2221,8 +2990,8 @@ function SessionView({
     // 换场重置页签与表单（不因状态流转自动跳页——直播 watching 不被打断）
     setTab(session.status === 'completed' ? 'minutes' : 'live')
     setClosing(false)
-    setDrawerSeat('')
     setCloseSummary('')
+    setCloseWaive(false)
     setAnswer('')
     setNote('')
     setAskText('')
@@ -2294,7 +3063,7 @@ function SessionView({
         materials: session.brief.materials || [],
         rounds: cfg.rounds,
         seats: cfg.seats,
-        chairman: cfg.chairman || (cfg.seats.includes('codex') ? 'codex' : (cfg.seats[0] || '')),
+        chairman: cfg.chairman || (cfg.seats.includes('gaea') ? 'gaea' : (cfg.seats[0] || '')),
         workspaceId: chairWorkspaceId,
         workspaceTitle: cfg.workspaceTitle || '',
         mode: cfg.mode,
@@ -2378,14 +3147,14 @@ function SessionView({
           </div>
           <h2>{session.title}</h2>
           <div className="gp-record-meta">
-            <span className="gp-chip">轮数上限 {cfg.rounds}</span>
+            <span className="gp-chip" data-testid="gp-round-cap">不限轮次 · 主席定收口</span>
             <span className="gp-chip">名册 {cfg.seats.map(seatName).join(' / ')}</span>
-            {cfg.chairman ? <span className="gp-chip is-warm">主席 {seatName(cfg.chairman)}</span> : null}
+            <span className="gp-chip is-warm">独立主席（主对话）</span>
             {cfg.workspaceTitle || cfg.workspaceId ? <span className="gp-chip">工作空间 {cfg.workspaceTitle || cfg.workspaceId}</span> : null}
             {modeLabel ? <span className="gp-chip">{modeLabel}</span> : null}
             {pathLabel ? <span className="gp-chip">{pathLabel}</span> : null}
             {budgetLabel ? <span className="gp-chip">预算 {budgetLabel} 分</span> : null}
-            {cfg.untilConsensus ? <span className="gp-chip is-warm">共识停机</span> : null}
+            {cfg.untilConsensus ? <span className="gp-chip is-warm">{cfg.untilConsensusWaived ? '共识门已豁免' : '共识停机'}</span> : null}
             {cfg.pauseEachRound ? <span className="gp-chip is-warm">每轮停车</span> : null}
             {session.parentId ? <span className="gp-chip">续议自 {session.parentId}</span> : null}
           </div>
@@ -2401,7 +3170,16 @@ function SessionView({
             <Button variant="outline" onClick={() => setClosing((v) => !v)} disabled={busy}>手动收口…</Button>
         ) : null}
         {ACTIVE_STATUSES.includes(session.status) ? (
-            <Button variant="outline" onClick={() => void act(async () => { await api('cancel', { id: session.id }) })} disabled={busy}>终止本场</Button>
+          <Button variant="outline" onClick={() => void act(async () => { await api('cancel', { id: session.id }) })} disabled={busy}>终止本场</Button>
+        ) : null}
+        {cfg.untilConsensus && !cfg.untilConsensusWaived && session.status === 'running' ? (
+          <Button
+            variant="outline"
+            data-testid="gp-waive"
+            disabled={busy}
+            title="未达全员一致也可收口：豁免后主席会带缺口落终局，本场标记为部分共识"
+            onClick={() => void act(async () => { await api('waive', { id: session.id }) })}
+          >豁免共识门（带缺口收口）</Button>
         ) : null}
           <Button variant="outline" onClick={() => {
             if (!window.confirm(session.status === 'running'
@@ -2418,9 +3196,14 @@ function SessionView({
         <section className="gp-notice gp-notice--good" data-testid="gp-closing">
           <div className="gp-notice-head">手动收口</div>
           <div className="gp-notice-body" style={{ marginBottom: 9 }}>
-            手动收口（与主席收口同一道共识门）：小结将作为终局 Verdict 的 summary 落档；
-            untilConsensus 场未达一致且未到轮上限会被拒绝，轮次用尽后放行但标记部分共识。
+            手动收口（与主席收口同一道共识门）：小结将作为终局 Verdict 的 summary 落档。
+            共识停机场未达全员一致时会被拒绝——勾选下方「带缺口收口」豁免后放行，本场标记为部分共识。
           </div>
+          {cfg.untilConsensus && !cfg.untilConsensusWaived ? (
+            <div className="gp-switch-row" style={{ marginBottom: 9 }}>
+              <Checkbox checked={closeWaive} label="带缺口收口（豁免共识门，标记为部分共识）" onChange={setCloseWaive} />
+            </div>
+          ) : null}
           <div className="gp-field">
             <textarea
               value={closeSummary} rows={3} data-testid="gp-close-summary"
@@ -2431,7 +3214,7 @@ function SessionView({
             <Button
               disabled={!closeSummary.trim() || busy}
               onClick={() => void act(async () => {
-                await api('complete', { id: session.id, verdict: { summary: closeSummary.trim() } })
+                await api('complete', { id: session.id, verdict: { summary: closeSummary.trim() }, waive: closeWaive })
                 setClosing(false)
                 setCloseSummary('')
               })}
@@ -2471,7 +3254,7 @@ function SessionView({
           <div className="gp-notice-actions">
             <Button onClick={() => void releaseGate()} disabled={busy}>放行下一轮</Button>
             <span className="gp-muted" style={{ fontSize: 11 }}>
-              放行后宿主自驱编排自动开{suggested ? `第 ${suggested} 轮` : '下一轮'}——无需再做任何操作。
+              放行后主席的主持目标自动恢复，接着主持{suggested ? `第 ${suggested} 轮` : '下一轮'}——无需再做任何操作。
             </span>
           </div>
         </section>
@@ -2554,9 +3337,9 @@ function SessionView({
             <div className="gp-start-call">
               <div>
                 <h3>本场还在等候开场</h3>
-                <p>点击右侧按钮开场：宿主自驱编排直接开跑——各席按名册顺序自动点名，进度在下方时间线与圆桌图实时可见。</p>
+                <p>点击右侧按钮开场：主席的主持目标建立后自主主持——第 1 轮全员开场陈述，此后每轮完整一圈圆桌发言 + 主席小结，由主席判断何时收口；进度在下方时间线与圆桌图实时可见。</p>
               </div>
-              <Button onClick={() => { void act(async () => { await api('resume', { id: session.id }) }) }}>唤主席开场</Button>
+              <Button onClick={() => { void act(async () => { await api('resume', { id: session.id }) }) }}>开场</Button>
             </div>
           ) : null}
 
@@ -2608,11 +3391,11 @@ function SessionView({
       ) : null}
 
       {tab === 'map' ? (
-        <TopologyView session={session} seats={seats} seatName={seatName} onSeat={setDrawerSeat} />
+        <TopologyView session={session} seats={seats} seatName={seatName} onSeat={onAgentSeat} />
       ) : null}
 
       {tab === 'seats' ? (
-        <SeatWall session={session} seats={seats} seatName={seatName} onSeat={setDrawerSeat} />
+        <SeatWall session={session} seats={seats} seatName={seatName} onSeat={onAgentSeat} />
       ) : null}
 
       {tab === 'ledger' ? (
@@ -2668,10 +3451,6 @@ function SessionView({
             </details>
           ) : null}
         </div>
-      ) : null}
-
-      {drawerSeat ? (
-        <SeatDetailDrawer session={session} seatId={drawerSeat} seats={seats} seatName={seatName} onClose={() => setDrawerSeat('')} />
       ) : null}
 
       {error ? <div className="gp-notice gp-notice--danger" role="alert">{error}</div> : null}
@@ -2797,6 +3576,7 @@ function PantheonPanel() {
   const [phase, setPhase] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle')
   const [error, setError] = useState('')
   const [railCollapsed, setRailCollapsed] = useState(readRailCollapsed)
+  const [agentSeat, setAgentSeat] = useState('')
   const selectedRef = useRef('')
   selectedRef.current = selected
 
@@ -2848,6 +3628,7 @@ function PantheonPanel() {
     setDetail(null)
     setReply(null)
     setComposing(false)
+    setAgentSeat('')
     setRefreshKey((k) => k + 1)
   }, [])
 
@@ -2873,12 +3654,14 @@ function PantheonPanel() {
     setSelected('')
     setDetail(null)
     setReply(null)
+    setAgentSeat('')
   }
   const backToHall = () => {
     setSelected('')
     setDetail(null)
     setReply(null)
     setComposing(false)
+    setAgentSeat('')
   }
 
   // 档案栏删除（2026-12-18 议题删除功能）：confirm 确认 → remove（宿主先终止在途循环再清档）。
@@ -2900,7 +3683,7 @@ function PantheonPanel() {
   }
 
   return (
-    <div className={'gp-root' + (railCollapsed ? ' is-rail-collapsed' : '')}>
+    <div className={'gp-root' + (railCollapsed ? ' is-rail-collapsed' : '') + (detail && agentSeat ? ' has-agent-pane' : '')}>
       <style>{THEME_STYLE}</style>
       <aside className={'gp-rail' + (railCollapsed ? ' is-collapsed' : '')} aria-label="众神殿档案栏">
         <header className="gp-rail-head">
@@ -3075,6 +3858,8 @@ function PantheonPanel() {
             onRefresh={refresh}
             onBack={backToHall}
             onOpen={(id) => void open(id)}
+            agentSeat={agentSeat}
+            onAgentSeat={setAgentSeat}
           />
         ) : selected ? (
           <PantheonSkeleton />
@@ -3084,13 +3869,1527 @@ function PantheonPanel() {
           <PantheonSkeleton />
         )}
       </main>
+      {detail && agentSeat ? (
+        <SeatConversationPane
+          session={detail}
+          seatId={agentSeat}
+          seats={seats}
+          seatName={(id) => {
+            if (id === 'chairman') {
+              const chairId = detail.config.chairman || ''
+              const name = chairId ? seats.find((x) => x.id === chairId)?.name : ''
+              return name ? name + ' · 主席' : '主席'
+            }
+            return seats.find((x) => x.id === id)?.name || id
+          }}
+          onClose={() => setAgentSeat('')}
+          onRefresh={refresh}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// V5 Agent Canvas — 众神殿主界面
+// 议题不是文档页，而是一张实时执行拓扑；Agent 不是卡片属性，而是可进入的会话。
+// 旧 V4 PantheonPanel/SessionView 仅保留源码兼容，不再挂载到 UI。
+// ═══════════════════════════════════════════════════════════════════════════
+
+const V5_STYLE = `
+.gp5-root{
+  --gp-gold:var(--dsw-alias-brand-primary);--gp-gold-strong:var(--dsw-alias-brand-primary);
+  --gp-gold-soft:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent);
+  --gp-gold-faint:color-mix(in srgb,var(--dsw-alias-brand-primary) 6%,transparent);
+  --gp-ink:var(--dsw-alias-label-primary);--gp-muted:var(--dsw-alias-label-secondary);--gp-faint:var(--dsw-alias-label-tertiary);
+  --gp-line:var(--dsw-alias-border-l2);--gp-line-strong:var(--dsw-alias-border-l4);
+  --gp-surface:var(--dsw-alias-bg-layer-1);--gp-layout:var(--dsw-alias-bg-base);
+  --gp-panel:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 78%,var(--dsw-alias-bg-base));
+  --gp-raised:var(--dsw-alias-bg-layer-2);--gp-hover:var(--dsw-alias-interactive-bg-hover);
+  --gp-selected-fill:var(--dsw-alias-appearance-selected-fill);--gp-selected-border:var(--dsw-alias-appearance-selected-border);
+  --gp-ink-inverse:var(--dsw-alias-label-primary-inverted);--gp-info:var(--dsw-alias-state-business-primary);
+  --gp-ok:var(--dsw-alias-state-success-primary);--gp-warn:var(--dsw-alias-state-warn-primary);
+  --gp-warn-label:var(--dsw-alias-state-warn-label);--gp-danger:var(--dsw-alias-state-error-primary);
+  --gp-done:var(--dsw-alias-state-done-primary);--gp-shadow:color-mix(in srgb,var(--dsw-alias-tooltip-bg) 16%,transparent);
+  --gp-shadow-strong:color-mix(in srgb,var(--dsw-alias-tooltip-bg) 24%,transparent);
+  --gp-shine:color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 26%,transparent);--gp-ease:cubic-bezier(.22,1,.36,1);
+  --gp5-bg:var(--dsw-alias-bg-base);--gp5-panel:var(--dsw-alias-bg-layer-1);--gp5-raised:var(--dsw-alias-bg-layer-2);
+  --gp5-line:var(--dsw-alias-border-l2);--gp5-strong:var(--dsw-alias-border-l4);
+  --gp5-ink:var(--dsw-alias-label-primary);--gp5-muted:var(--dsw-alias-label-secondary);--gp5-faint:var(--dsw-alias-label-tertiary);
+  --gp5-brand:var(--dsw-alias-brand-primary);--gp5-info:var(--dsw-alias-state-business-primary);
+  --gp5-ok:var(--dsw-alias-state-success-primary);--gp5-warn:var(--dsw-alias-state-warn-primary);--gp5-danger:var(--dsw-alias-state-error-primary);
+  --gp5-shadow:var(--gp-shadow);--gp5-shine:var(--gp-shine);
+  position:relative;display:grid;grid-template-columns:minmax(0,1fr);width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;
+  border-radius:14px;color:var(--gp5-ink);background:var(--gp5-bg);font-family:var(--font-sans,"Noto Sans SC","Microsoft YaHei UI",sans-serif);
+}
+.gp5-root.has-session-pane{grid-template-columns:236px minmax(0,1fr) clamp(440px,42vw,680px)}
+.gp5-root *,.gp5-root *::before,.gp5-root *::after{box-sizing:border-box}
+.gp5-root button,.gp5-root input,.gp5-root textarea,.gp5-root select{font:inherit}
+.gp5-root button{cursor:pointer}
+.gp5-root button:disabled{cursor:not-allowed}
+.gp5-root button:focus-visible,.gp5-root input:focus-visible,.gp5-root textarea:focus-visible,.gp5-root select:focus-visible{outline:2px solid var(--gp-selected-border);outline-offset:2px}
+.gp5-shell{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.gp5-issue-rail{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-right:1px solid var(--gp5-line);background:color-mix(in srgb,var(--gp5-panel) 86%,var(--gp5-bg))}
+.gp5-rail-head{display:flex;align-items:center;gap:9px;padding:13px 12px 10px}
+.gp5-rail-head .gp5-brand-mark{width:32px;height:32px;border-radius:9px}
+.gp5-rail-head strong{display:block;color:var(--gp5-ink);font-size:13px;font-weight:700;line-height:1.2}
+.gp5-rail-head span{display:block;margin-top:2px;color:var(--gp5-muted);font-size:9.5px}
+.gp5-rail-new{padding:0 10px 10px}
+.gp5-rail-new .gp5-btn{width:100%;justify-content:center;min-height:38px}
+.gp5-rail-tools{padding:0 10px 9px}
+.gp5-rail-search{position:relative;display:block;margin-bottom:7px}
+.gp5-rail-search input{width:100%;height:34px;padding:0 9px 0 30px;border:1px solid var(--gp5-line);border-radius:9px;color:var(--gp5-ink);background:var(--gp5-raised);font-size:10.5px}
+.gp5-rail-search svg{position:absolute;left:9px;top:9px;color:var(--gp5-faint);pointer-events:none}
+.gp5-rail-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:3px;border:1px solid var(--gp5-line);border-radius:9px;background:var(--gp5-raised)}
+.gp5-rail-filters button{min-height:27px;padding:0 3px;border:0;border-radius:6px;color:var(--gp5-muted);background:transparent;font-size:9.5px}
+.gp5-rail-filters button.is-active{color:var(--gp5-ink);background:var(--gp-selected-fill);box-shadow:inset 0 0 0 1px var(--gp-selected-border);font-weight:650}
+.gp5-rail-list{min-height:0;flex:1;overflow:auto;padding:0 7px 10px;scrollbar-width:thin}
+.gp5-rail-section{display:flex;align-items:center;justify-content:space-between;padding:7px 5px 6px;color:var(--gp5-faint);font-size:9px;font-weight:650;letter-spacing:.06em}
+.gp5-rail-rowwrap{position:relative}
+.gp5-rail-row{display:grid;grid-template-columns:7px minmax(0,1fr);align-items:start;gap:8px;width:100%;min-width:0;padding:9px 28px 9px 8px;border:1px solid transparent;border-radius:10px;color:inherit;text-align:left;background:transparent}
+.gp5-rail-row:hover{border-color:var(--gp5-line);background:var(--gp-hover)}
+.gp5-rail-row.is-active{border-color:color-mix(in srgb,var(--gp5-brand) 38%,var(--gp5-line));background:color-mix(in srgb,var(--gp5-brand) 8%,var(--gp5-panel))}
+.gp5-rail-dot{width:7px;height:7px;margin-top:5px;border-radius:50%;background:var(--gp5-faint)}
+.gp5-rail-dot.is-running{background:var(--gp5-info);box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-info) 14%,transparent)}
+.gp5-rail-dot.is-completed{background:var(--gp5-ok)}.gp5-rail-dot.is-failed{background:var(--gp5-danger)}.gp5-rail-dot.is-warn{background:var(--gp5-warn)}
+.gp5-rail-row strong{display:block;overflow:hidden;color:var(--gp5-ink);font-size:11px;font-weight:640;line-height:1.45;text-overflow:ellipsis;white-space:nowrap}
+.gp5-rail-row small{display:block;margin-top:2px;overflow:hidden;color:var(--gp5-muted);font-size:9px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}
+.gp5-rail-del{position:absolute;right:5px;top:7px;display:grid;place-items:center;width:23px;height:23px;padding:0;border:1px solid transparent;border-radius:7px;color:var(--gp5-faint);background:transparent;opacity:0}
+.gp5-rail-rowwrap:hover .gp5-rail-del,.gp5-rail-del:focus-visible{opacity:1}
+.gp5-rail-del:hover{color:var(--gp5-danger);border-color:color-mix(in srgb,var(--gp5-danger) 28%,var(--gp5-line))}
+.gp5-rail-empty{padding:24px 10px;color:var(--gp5-muted);text-align:center;font-size:10.5px;line-height:1.65}
+.gp5-rail-foot{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:10px 11px 12px;border-top:1px solid var(--gp5-line);color:var(--gp5-muted);font-size:9px}
+.gp5-rail-foot .gp-medal{width:20px;height:20px;font-size:8px}
+.gp5-rail-foot .is-off{opacity:.42}
+.gp5-topbar{display:flex;align-items:center;gap:10px;min-height:56px;padding:9px 18px;border-bottom:1px solid var(--gp5-line);background:color-mix(in srgb,var(--gp5-panel) 88%,transparent)}
+.gp5-brand{display:flex;align-items:center;gap:10px;min-width:0}
+.gp5-brand-mark{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--gp5-line);border-radius:10px;color:var(--gp5-brand);background:var(--gp5-raised)}
+.gp5-brand strong{display:block;color:var(--gp5-ink);font-size:14px;font-weight:690;line-height:1.2}
+.gp5-brand span{display:block;margin-top:2px;color:var(--gp5-muted);font-size:10px}
+.gp5-topbar-space{flex:1}
+.gp5-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--gp5-line);border-radius:9px;color:var(--gp5-ink);background:var(--gp5-raised);font-size:11.5px;font-weight:600;white-space:nowrap}
+.gp5-btn:hover:not(:disabled){border-color:var(--gp5-strong);background:var(--gp-hover)}
+.gp5-btn.is-primary{border-color:var(--gp5-brand);color:var(--gp-ink-inverse);background:var(--gp5-brand)}
+.gp5-btn.is-primary:hover:not(:disabled){filter:brightness(1.07);background:var(--gp5-brand)}
+.gp5-btn.is-quiet{border-color:transparent;background:transparent;color:var(--gp5-muted)}
+.gp5-btn.is-danger{color:var(--gp5-danger);border-color:color-mix(in srgb,var(--gp5-danger) 34%,var(--gp5-line))}
+.gp5-btn:disabled{opacity:.46}
+.gp5-home{min-height:0;flex:1;overflow:auto;padding:28px clamp(18px,4vw,54px) 44px}
+.gp5-home-inner{max-width:1160px;margin:0 auto}
+.gp5-launcher-inner{max-width:920px}
+.gp5-launch-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:24px;padding:24px;border:1px solid var(--gp5-line);border-radius:16px;background:var(--gp5-panel)}
+.gp5-launch-copy{min-width:0}
+.gp5-launch-label{display:inline-flex;padding:3px 8px;border:1px solid color-mix(in srgb,var(--gp5-brand) 30%,var(--gp5-line));border-radius:6px;color:var(--gp5-brand);background:var(--gp5-raised);font-size:10px;font-weight:650}
+.gp5-launch-card h1{margin:12px 0 0;color:var(--gp5-ink);font-size:25px;font-weight:710;letter-spacing:-.025em;line-height:1.25}
+.gp5-launch-card p{max-width:600px;margin:8px 0 0;color:var(--gp5-muted);font-size:12.5px;line-height:1.75}
+.gp5-launch-panel{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:12px;padding:14px 16px;border:1px solid var(--gp5-line);border-radius:14px;background:color-mix(in srgb,var(--gp5-panel) 72%,var(--gp5-bg))}
+.gp5-launch-stats{display:flex;align-items:center;gap:22px}
+.gp5-launch-stats div{display:flex;flex-direction:column;gap:2px}
+.gp5-launch-stats strong{color:var(--gp5-ink);font-size:18px;font-weight:680;font-variant-numeric:tabular-nums}
+.gp5-launch-stats span{color:var(--gp5-faint);font-size:10px}
+.gp5-sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.gp5-lobby{position:relative;padding:0;background:radial-gradient(ellipse 72% 48% at 50% -8%,color-mix(in srgb,var(--gp5-brand) 10%,transparent) 0,transparent 74%)}
+.gp5-lobby-inner{width:min(100%,920px);margin:0 auto;padding:clamp(58px,10vh,118px) clamp(20px,5vw,56px) 56px}
+.gp5-lobby-refresh{position:absolute;right:clamp(14px,2.4vw,30px);top:16px;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border:1px solid transparent;border-radius:10px;color:var(--gp5-muted);background:transparent;font-size:10.5px;transition:color 160ms var(--gp-ease),background-color 160ms var(--gp-ease),border-color 160ms var(--gp-ease)}
+.gp5-lobby-refresh:hover{color:var(--gp5-ink);border-color:var(--gp5-line);background:var(--gp-hover)}
+.gp5-lobby-head{display:flex;flex-direction:column;align-items:center;text-align:center}
+.gp5-lobby-kicker{display:inline-flex;align-items:center;gap:10px;color:var(--gp5-muted);font-size:11.5px;font-weight:650;letter-spacing:.18em}
+.gp5-lobby-kicker>span{display:grid;place-items:center;width:34px;height:34px;border:1px solid color-mix(in srgb,var(--gp5-brand) 32%,var(--gp5-line));border-radius:11px;color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 7%,var(--gp5-panel));letter-spacing:0}
+.gp5-lobby-head h1{margin:26px 0 0;color:var(--gp5-ink);font-size:clamp(38px,5vw,58px);font-weight:720;line-height:1.14;letter-spacing:-.025em;text-wrap:balance}
+.gp5-lobby-head h1 span{display:block;color:var(--gp5-brand);font-weight:650}
+.gp5-lobby-head p{max-width:690px;margin:20px 0 0;color:var(--gp5-muted);font-size:14px;line-height:1.9;letter-spacing:.005em;text-wrap:pretty}
+.gp5-invoke{position:relative;margin-top:38px;overflow:hidden;border:1px solid color-mix(in srgb,var(--gp5-brand) 18%,var(--gp5-line));border-radius:24px;background:var(--gp5-panel);box-shadow:0 28px 72px -50px color-mix(in srgb,var(--gp5-ink) 58%,transparent),inset 0 1px 0 var(--gp5-shine);transition:border-color 180ms var(--gp-ease),box-shadow 180ms var(--gp-ease)}
+.gp5-invoke:focus-within{border-color:color-mix(in srgb,var(--gp5-brand) 52%,var(--gp5-line));box-shadow:0 28px 72px -48px color-mix(in srgb,var(--gp5-brand) 34%,transparent),0 0 0 4px color-mix(in srgb,var(--gp5-brand) 8%,transparent),inset 0 1px 0 var(--gp5-shine)}
+.gp5-invoke textarea{display:block;width:100%;min-height:158px;max-height:360px;padding:24px 26px 10px;border:0;border-radius:24px 24px 0 0;outline:none;resize:none;color:var(--gp5-ink);background:transparent;font-size:17px;line-height:1.82;letter-spacing:.005em;scrollbar-width:thin}
+.gp5-invoke textarea::placeholder{color:var(--gp5-faint);opacity:1}
+.gp5-invoke-bar{display:flex;align-items:center;gap:12px;padding:8px 14px 14px 16px}
+.gp5-invoke-summary{min-width:0;display:flex;align-items:center;gap:9px;min-height:46px;padding:4px 10px 4px 5px;border:1px solid transparent;border-radius:13px;color:var(--gp5-ink);text-align:left;background:transparent;transition:border-color 160ms var(--gp-ease),background-color 160ms var(--gp-ease)}
+.gp5-invoke-summary:hover,.gp5-invoke-summary[aria-expanded="true"]{border-color:var(--gp5-line);background:var(--gp-hover)}
+.gp5-invoke-summary-mark{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:10px;color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 9%,var(--gp5-raised))}
+.gp5-invoke-summary-copy{min-width:0;display:flex;flex-direction:column;gap:2px}
+.gp5-invoke-summary-copy b{font-size:11.5px;font-weight:680;line-height:1.25}
+.gp5-invoke-summary-copy small{max-width:250px;overflow:hidden;color:var(--gp5-muted);font-size:9.5px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}
+.gp5-invoke-summary-action{margin-left:2px;color:var(--gp5-brand);font-size:10px;font-weight:660;white-space:nowrap}
+.gp5-invoke-keys{display:inline-flex;align-items:center;gap:5px;margin-left:auto;color:var(--gp5-faint);font-size:9.5px;white-space:nowrap}
+.gp5-invoke-keys kbd{display:inline-flex;align-items:center;min-height:22px;padding:0 6px;border:1px solid var(--gp5-line);border-radius:6px;color:var(--gp5-muted);background:var(--gp5-raised);font:inherit;font-size:9px;box-shadow:0 1px 0 var(--gp5-line)}
+.gp5-invoke-keys span+span{margin-left:5px}
+.gp5-invoke-start{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:116px;min-height:46px;padding:0 19px;border:1px solid var(--gp5-brand);border-radius:13px;color:var(--gp-ink-inverse);background:var(--gp5-brand);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--gp-ink-inverse) 18%,transparent),0 10px 24px -18px var(--gp5-brand);font-size:12.5px;font-weight:680;white-space:nowrap;transition:transform 160ms var(--gp-ease),filter 160ms var(--gp-ease),box-shadow 160ms var(--gp-ease)}
+.gp5-invoke-start:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--gp-ink-inverse) 18%,transparent),0 14px 28px -18px var(--gp5-brand)}
+.gp5-invoke-start:active:not(:disabled){transform:translateY(0) scale(.985)}
+.gp5-invoke-start:disabled{opacity:.42}
+.gp5-invoke-spinner{width:13px;height:13px;border:1.5px solid color-mix(in srgb,var(--gp-ink-inverse) 36%,transparent);border-top-color:var(--gp-ink-inverse);border-radius:50%;animation:gp5-lobby-spin .8s linear infinite}
+.gp5-invoke-settings{padding:22px 24px 20px;border-top:1px solid var(--gp5-line);background:color-mix(in srgb,var(--gp5-panel) 90%,var(--gp5-bg));animation:gp5-lobby-settings-in 180ms var(--gp-ease) both}
+.gp5-setup-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px 20px}
+.gp5-setup-field{min-width:0;display:flex;flex-direction:column;gap:8px}
+.gp5-setup-field>span{display:flex;align-items:center;gap:7px;color:var(--gp5-muted);font-size:10.5px;font-weight:650;letter-spacing:.035em}
+.gp5-setup-field>span small{color:var(--gp5-faint);font-size:9.5px;font-weight:520;letter-spacing:0}
+.gp5-setup-field select{width:100%;height:44px;padding:0 12px;border:1px solid var(--gp5-line);border-radius:12px;outline:none;color:var(--gp5-ink);background:var(--gp5-raised);font-size:11.5px}
+.gp5-setup-field select:focus{border-color:var(--gp5-brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-brand) 10%,transparent)}
+.gp5-setup-seats{grid-column:1/-1}
+.gp5-path-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;min-height:44px;padding:4px;border:1px solid var(--gp5-line);border-radius:13px;background:var(--gp5-raised)}
+.gp5-path-picker button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-width:0;padding:5px 10px;border:1px solid transparent;border-radius:9px;color:var(--gp5-muted);background:transparent;text-align:left}
+.gp5-path-picker button:hover{color:var(--gp5-ink)}
+.gp5-path-picker button.is-selected{border-color:color-mix(in srgb,var(--gp5-brand) 34%,var(--gp5-line));color:var(--gp5-ink);background:var(--gp5-panel);box-shadow:0 1px 0 var(--gp5-shine)}
+.gp5-path-picker b{font-size:11px;font-weight:680;white-space:nowrap}
+.gp5-path-picker small{overflow:hidden;color:var(--gp5-faint);font-size:8.5px;text-overflow:ellipsis;white-space:nowrap}
+.gp5-setup-seat-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.gp5-setup-seat{min-width:0;display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 8px;border:1px solid var(--gp5-line);border-radius:12px;color:var(--gp5-muted);background:var(--gp5-raised);text-align:left;transition:border-color 160ms var(--gp-ease),background-color 160ms var(--gp-ease),opacity 160ms var(--gp-ease)}
+.gp5-setup-seat:hover:not(:disabled){border-color:var(--gp5-strong);color:var(--gp5-ink)}
+.gp5-setup-seat.is-selected{border-color:color-mix(in srgb,var(--gp5-brand) 48%,var(--gp5-line));color:var(--gp5-ink);background:color-mix(in srgb,var(--gp5-brand) 7%,var(--gp5-panel))}
+.gp5-setup-seat:disabled{opacity:.42}
+.gp5-setup-seat>.gp-medal{flex:none}
+.gp5-setup-seat>span{min-width:0;display:flex;flex-direction:column;gap:2px}
+.gp5-setup-seat b,.gp5-setup-seat small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gp5-setup-seat b{font-size:10.5px;font-weight:680}
+.gp5-setup-seat small{color:var(--gp5-faint);font-size:8.5px}
+.gp5-setup-seat>i{position:relative;width:16px;height:16px;flex:none;margin-left:auto;border:1px solid var(--gp5-strong);border-radius:50%;background:var(--gp5-panel)}
+.gp5-setup-seat.is-selected>i{border-color:var(--gp5-brand);background:var(--gp5-brand)}
+.gp5-setup-seat.is-selected>i::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--gp-ink-inverse);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.gp5-setup-note{display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--gp5-line);color:var(--gp5-muted);font-size:10px;line-height:1.65}
+.gp5-setup-note>.gp5-seat-dock-chair{display:inline-flex;align-items:center;min-height:26px;flex:none;padding:0 8px;border-radius:7px;color:var(--gp5-ink);background:var(--gp5-raised);font-size:9.5px;font-weight:680;white-space:nowrap}
+.gp5-lobby-error{margin:0 18px 16px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--gp5-danger) 35%,var(--gp5-line));border-radius:10px;color:var(--gp5-danger);background:color-mix(in srgb,var(--gp5-danger) 5%,transparent);font-size:10.5px;line-height:1.55}
+.gp5-lobby-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:18px 6px 0;color:var(--gp5-faint);font-size:10px;line-height:1.5}
+.gp5-lobby-presence{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.gp5-lobby-presence i{width:6px;height:6px;border-radius:50%;background:var(--gp5-faint)}
+.gp5-lobby-presence i.is-online{background:var(--gp5-ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-ok) 12%,transparent)}
+.gp5-lobby-foot-links{min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:15px}
+.gp5-lobby-recent{min-width:0;display:inline-flex;align-items:center;gap:6px;max-width:min(48vw,360px);min-height:28px;padding:0 2px;border:0;color:var(--gp5-faint);background:transparent;font-size:10px}
+.gp5-lobby-recent:hover{color:var(--gp5-ink)}
+.gp5-lobby-recent span{flex:none;color:var(--gp5-muted)}
+.gp5-lobby-recent b{overflow:hidden;font-weight:560;text-overflow:ellipsis;white-space:nowrap}
+.gp5-legacy-toggle{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 2px;border:0;color:var(--gp5-muted);background:transparent;font-size:10px}
+.gp5-legacy-toggle:hover{color:var(--gp5-ink)}
+.gp5-legacy-toggle span{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border:1px solid var(--gp5-line);border-radius:999px;color:var(--gp5-muted);background:var(--gp5-panel);font-size:8.5px;font-variant-numeric:tabular-nums}
+.gp5-lobby-foot-note{text-align:right}
+.gp5-lobby .gp5-unbound{margin-top:10px}
+.gp5-unbound-list[hidden]{display:none}
+@keyframes gp5-lobby-settings-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@keyframes gp5-lobby-spin{to{transform:rotate(360deg)}}
+.gp5-workspace-hint{margin:12px 2px 0;color:var(--gp5-muted);font-size:11.5px;line-height:1.65}
+.gp5-unbound,.gp5-recent{margin-top:24px}
+.gp5-unbound>header,.gp5-recent>header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:10px}
+.gp5-unbound h2,.gp5-recent h2{margin:0;color:var(--gp5-ink);font-size:14px;font-weight:680}
+.gp5-unbound header p,.gp5-recent header p{margin:0;color:var(--gp5-faint);font-size:10.5px}
+.gp5-unbound-list{display:grid;gap:8px}
+.gp5-unbound-row{position:relative;display:flex;align-items:stretch;border:1px solid var(--gp5-line);border-radius:12px;background:var(--gp5-panel);transition:border-color 160ms var(--gp-ease),background-color 160ms var(--gp-ease)}
+.gp5-unbound-row:hover{border-color:var(--gp5-strong);background:var(--gp-hover)}
+.gp5-unbound-main{min-width:0;flex:1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 44px 12px 14px;border:0;border-radius:12px;color:inherit;text-align:left;background:transparent}
+.gp5-unbound-main strong{overflow:hidden;color:var(--gp5-ink);font-size:12px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
+.gp5-unbound-main>span:last-child{color:var(--gp5-muted);font-size:10px;white-space:nowrap}
+.gp5-unbound-row .gp5-card-del{right:8px;top:50%;transform:translateY(-50%)}
+.gp5-unbound-row:hover .gp5-card-del,.gp5-unbound-row .gp5-card-del:focus-visible{opacity:1}
+.gp5-home-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:22px}
+.gp5-home-hero h1{margin:0;color:var(--gp5-ink);font-size:28px;font-weight:720;letter-spacing:-.025em}
+.gp5-home-hero p{max-width:680px;margin:7px 0 0;color:var(--gp5-muted);font-size:12.5px;line-height:1.7}
+.gp5-home-tools{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.gp5-search{position:relative;flex:1;min-width:220px;max-width:420px}
+.gp5-search input{width:100%;height:38px;padding:0 11px 0 34px;border:1px solid var(--gp5-line);border-radius:10px;color:var(--gp5-ink);background:var(--gp5-panel);font-size:12px}
+.gp5-search svg{position:absolute;left:11px;top:11px;color:var(--gp5-faint);pointer-events:none}
+.gp5-home-filter{display:flex;gap:4px;padding:3px;border:1px solid var(--gp5-line);border-radius:10px;background:var(--gp5-panel)}
+.gp5-home-filter button{min-height:30px;padding:0 10px;border:0;border-radius:7px;color:var(--gp5-muted);background:transparent;font-size:10.5px}
+.gp5-home-filter button.is-active{color:var(--gp5-ink);background:var(--gp-selected-fill);box-shadow:inset 0 0 0 1px var(--gp-selected-border)}
+.gp5-roster-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto;color:var(--gp5-muted);font-size:10.5px}
+.gp5-roster-seat{display:inline-flex;align-items:center;gap:5px;padding:4px 7px 4px 4px;border:1px solid var(--gp5-line);border-radius:999px;background:var(--gp5-panel)}
+.gp5-roster-seat.is-off{opacity:.55}
+.gp5-roster-seat i{width:6px;height:6px;border-radius:50%;background:var(--gp5-ok)}
+.gp5-roster-seat.is-off i{background:var(--gp5-faint)}
+.gp5-issue-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.gp5-issue-card{position:relative;display:flex;flex-direction:column;min-width:0;min-height:170px;padding:16px;border:1px solid var(--gp5-line);border-radius:15px;color:inherit;text-align:left;background:var(--gp5-panel);transition:border-color 180ms var(--gp-ease),transform 180ms var(--gp-ease),box-shadow 180ms var(--gp-ease)}
+.gp5-issue-card:hover{border-color:var(--gp5-strong);transform:translateY(-1px);box-shadow:0 10px 26px var(--gp-shadow)}
+.gp5-issue-card-top{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.gp5-status{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid var(--gp5-line);border-radius:999px;color:var(--gp5-muted);background:var(--gp5-raised);font-size:9.5px;font-weight:650;white-space:nowrap}
+.gp5-status i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.gp5-status.is-running{color:var(--gp5-info)};.gp5-status.is-completed{color:var(--gp5-ok)};.gp5-status.is-failed{color:var(--gp5-danger)};.gp5-status.is-warn{color:var(--gp5-warn)}
+.gp5-issue-card h3{margin:0;color:var(--gp5-ink);font-size:15px;font-weight:680;line-height:1.45}
+.gp5-card-main{all:unset;display:block;width:100%;height:100%;cursor:pointer}
+.gp5-issue-card p{display:-webkit-box;margin:6px 0 12px;overflow:hidden;color:var(--gp5-muted);font-size:11px;line-height:1.65;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.gp5-card-topology{display:flex;align-items:center;gap:5px;margin-top:auto;padding-top:11px;border-top:1px solid var(--gp5-line)}
+.gp5-card-topology .gp-medal{width:22px;height:22px;font-size:8px}
+.gp5-card-topology i{width:14px;height:1px;background:var(--gp5-line-strong)}
+.gp5-card-meta{display:flex;gap:10px;margin-top:9px;color:var(--gp5-faint);font-size:9.5px;font-variant-numeric:tabular-nums}
+.gp5-card-del{position:absolute;right:10px;top:10px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:8px;color:var(--gp5-faint);background:transparent;opacity:0}
+.gp5-issue-card:hover .gp5-card-del,.gp5-card-del:focus-visible{opacity:1}
+.gp5-card-del:hover{color:var(--gp5-danger);border-color:color-mix(in srgb,var(--gp5-danger) 30%,var(--gp5-line))}
+.gp5-empty{display:grid;place-items:center;min-height:280px;border:1px dashed var(--gp5-strong);border-radius:16px;color:var(--gp5-muted);text-align:center}
+.gp5-empty h3{margin:0;color:var(--gp5-ink);font-size:15px}
+.gp5-empty p{max-width:420px;margin:7px 0 15px;font-size:11.5px;line-height:1.7}
+.gp5-compose{min-height:0;flex:1;overflow:auto;padding:26px clamp(18px,4vw,48px) 40px}
+.gp5-compose-inner{max-width:1040px;margin:0 auto}
+.gp5-compose-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:18px}
+.gp5-compose-head h1{margin:0;font-size:24px;font-weight:720;letter-spacing:-.02em}
+.gp5-compose-head p{margin:6px 0 0;color:var(--gp5-muted);font-size:11.5px;line-height:1.65}
+.gp5-compose-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);gap:14px;align-items:start}
+.gp5-paper{padding:17px;border:1px solid var(--gp5-line);border-radius:15px;background:var(--gp5-panel)}
+.gp5-paper h3{margin:0 0 13px;color:var(--gp5-ink);font-size:12.5px;font-weight:680}
+.gp5-field{display:block;margin-bottom:13px}
+.gp5-field>span{display:block;margin-bottom:5px;color:var(--gp5-muted);font-size:10.5px;font-weight:620}
+.gp5-field input,.gp5-field textarea,.gp5-field select{width:100%;padding:9px 10px;border:1px solid var(--gp5-line);border-radius:10px;color:var(--gp5-ink);background:var(--gp5-raised);font-size:12px;line-height:1.55}
+.gp5-field textarea{resize:vertical;min-height:82px}
+ .gp5-field small{display:block;margin-top:4px;color:var(--gp5-faint);font-size:9.5px;line-height:1.5}
+ .gp5-static{margin-top:2px;font-size:12px;font-weight:650;line-height:1.5;color:var(--gp5-ink)}
+.gp5-seat-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.gp5-seat-option{display:flex;align-items:center;gap:8px;min-width:0;padding:8px;border:1px solid var(--gp5-line);border-radius:10px;background:var(--gp5-raised);text-align:left}
+.gp5-seat-option.is-on{border-color:color-mix(in srgb,var(--gp5-brand) 55%,var(--gp5-line));background:color-mix(in srgb,var(--gp5-brand) 7%,var(--gp5-panel))}
+.gp5-seat-option.is-off{opacity:.5}
+.gp5-seat-option b{display:block;font-size:11px;font-weight:650}.gp5-seat-option small{display:block;margin-top:1px;color:var(--gp5-muted);font-size:9px}
+.gp5-config-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.gp5-toggle{display:flex;align-items:flex-start;gap:8px;padding:8px 0;color:var(--gp5-muted);font-size:10.5px;line-height:1.5}
+.gp5-toggle b{display:block;color:var(--gp5-ink);font-size:11px}.gp5-toggle small{display:block;margin-top:2px}
+.gp5-compose-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 2px 0;border-top:1px solid var(--gp5-line);color:var(--gp5-muted);font-size:10.5px}
+.gp5-issue-shell{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.gp5-issue-head{display:flex;align-items:center;gap:10px;min-height:62px;padding:9px 16px;border-bottom:1px solid var(--gp5-line);background:var(--gp5-panel)}
+.gp5-back{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 9px 0 6px;border:1px solid transparent;border-radius:9px;color:var(--gp5-muted);background:transparent;font-size:11px}
+.gp5-back:hover{color:var(--gp5-ink);border-color:var(--gp5-line);background:var(--gp-hover)}
+.gp5-issue-title{min-width:0;flex:1;display:flex;align-items:center;gap:9px}
+.gp5-issue-title h1{margin:0;overflow:hidden;color:var(--gp5-ink);font-size:15px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.gp5-issue-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.gp5-canvas{min-height:0;flex:1;overflow:auto;padding:18px clamp(14px,2vw,26px) 16px}
+.gp5-canvas-inner{max-width:1160px;margin:0 auto}
+.gp5-canvas-intro{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px}
+.gp5-canvas-intro h2{margin:0;color:var(--gp5-ink);font-size:15px;font-weight:680}
+.gp5-canvas-intro p{max-width:720px;margin:4px 0 0;color:var(--gp5-muted);font-size:10.5px;line-height:1.6}
+.gp5-canvas-meta{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.gp5-chip{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:0 8px;border:1px solid var(--gp5-line);border-radius:999px;color:var(--gp5-muted);background:var(--gp5-raised);font-size:9.5px;white-space:nowrap}
+.gp5-flow-card{overflow:hidden;border:1px solid var(--gp5-line);border-radius:17px;background:color-mix(in srgb,var(--gp5-panel) 84%,var(--gp5-bg));box-shadow:0 1px 0 var(--gp5-shine)}
+.gp5-flow{padding:25px 22px;background-image:radial-gradient(circle,color-mix(in srgb,var(--gp5-ink) 9%,transparent) 1px,transparent 1px);background-size:22px 22px}
+.gp5-flow-grid{display:grid;grid-template-columns:minmax(140px,.72fr) minmax(260px,1.7fr) minmax(150px,.8fr);gap:28px;align-items:center}
+.gp5-flow-source,.gp5-flow-result{position:relative;min-width:0;padding:13px;border:1px solid var(--gp5-line);border-radius:13px;background:var(--gp5-panel);box-shadow:0 6px 18px var(--gp-shadow)}
+.gp5-flow-source{border-left:3px solid var(--gp5-brand)}
+.gp5-flow-result{border-right:3px solid var(--gp5-ok)}
+.gp5-flow-source small,.gp5-flow-result small{display:block;color:var(--gp5-muted);font-size:9px;font-weight:650;letter-spacing:.06em;text-transform:uppercase}
+.gp5-flow-source b,.gp5-flow-result b{display:block;margin-top:4px;overflow:hidden;color:var(--gp5-ink);font-size:12px;font-weight:660;line-height:1.45;text-overflow:ellipsis;white-space:nowrap}
+.gp5-flow-source p,.gp5-flow-result p{margin:5px 0 0;color:var(--gp5-muted);font-size:9.5px;line-height:1.55}
+.gp5-flow-source::after,.gp5-flow-result::before{content:'';position:absolute;top:50%;width:29px;height:1px;background:var(--gp5-strong)}
+.gp5-flow-source::after{right:-29px}.gp5-flow-result::before{left:-29px}
+.gp5-lanes{display:flex;flex-direction:column;gap:10px;min-width:0}
+.gp5-lane{position:relative;min-width:0}
+.gp5-lane::before,.gp5-lane::after{content:'';position:absolute;top:50%;width:29px;height:1px;background:var(--gp5-strong)}
+.gp5-lane::before{left:-29px}.gp5-lane::after{right:-29px}
+.gp5-lane.is-live::before,.gp5-lane.is-live::after{height:2px;background:linear-gradient(90deg,transparent,var(--gp5-info),transparent);background-size:200% 100%;animation:gp5-flow-edge 1.2s linear infinite}
+.gp5-agent-node{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:9px;width:100%;min-width:0;min-height:64px;padding:9px 10px;border:1px solid var(--gp5-line);border-radius:12px;color:inherit;text-align:left;background:var(--gp5-panel);box-shadow:0 3px 10px color-mix(in srgb,var(--gp5-shadow) 45%,transparent);transition:border-color 180ms var(--gp-ease),transform 180ms var(--gp-ease),background 180ms var(--gp-ease)}
+.gp5-agent-node:hover{border-color:var(--gp5-strong);transform:translateY(-1px);background:var(--gp-hover)}
+.gp5-agent-node.is-live{border-color:color-mix(in srgb,var(--gp5-info) 58%,var(--gp5-line));background:color-mix(in srgb,var(--gp5-info) 6%,var(--gp5-panel));box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-info) 8%,transparent),0 8px 20px var(--gp-shadow)}
+.gp5-agent-node.is-live::before{content:'';position:absolute;left:-4px;top:16px;bottom:16px;width:3px;border-radius:3px;background:var(--gp5-info);box-shadow:0 0 10px color-mix(in srgb,var(--gp5-info) 55%,transparent)}
+.gp5-agent-node.is-dissent{border-color:color-mix(in srgb,var(--gp5-warn) 42%,var(--gp5-line))}
+.gp5-agent-node.is-off{opacity:.55}
+.gp5-node-copy{min-width:0}
+.gp5-node-copy strong{display:block;overflow:hidden;color:var(--gp5-ink);font-size:12px;font-weight:680;text-overflow:ellipsis;white-space:nowrap}
+.gp5-node-copy span{display:block;margin-top:2px;overflow:hidden;color:var(--gp5-muted);font-size:9.5px;text-overflow:ellipsis;white-space:nowrap}
+.gp5-node-copy small{display:block;margin-top:3px;overflow:hidden;color:var(--gp5-faint);font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.gp5-node-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.gp5-node-side time{color:var(--gp5-faint);font-size:9px;font-variant-numeric:tabular-nums}
+.gp5-node-open{color:var(--gp5-muted);font-size:9px}
+.gp5-flow-result.is-ready{border-right-color:var(--gp5-ok)}.gp5-flow-result.is-live{border-right-color:var(--gp5-info);background:color-mix(in srgb,var(--gp5-info) 5%,var(--gp5-panel))}.gp5-flow-result.is-verdict{border-right-color:var(--gp5-warn)}
+.gp5-round-dock{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;margin-top:11px;padding:10px 12px;border:1px solid var(--gp5-line);border-radius:13px;background:var(--gp5-panel)}
+.gp5-rounds{display:flex;align-items:center;gap:4px;min-width:0;overflow:auto;padding-bottom:1px}
+.gp5-rounds-label{padding:0 7px 0 2px;color:var(--gp5-muted);font-size:9.5px;font-weight:650;white-space:nowrap}
+.gp5-round{display:inline-flex;align-items:center;gap:4px;min-width:34px;min-height:30px;justify-content:center;padding:0 8px;border:1px solid transparent;border-radius:8px;color:var(--gp5-faint);background:transparent;font-size:10px;font-variant-numeric:tabular-nums}
+.gp5-round.is-done{color:var(--gp5-muted)}.gp5-round.is-current{color:var(--gp5-info);border-color:color-mix(in srgb,var(--gp5-info) 30%,var(--gp5-line));background:color-mix(in srgb,var(--gp5-info) 8%,transparent)}
+.gp5-round.is-selected{box-shadow:inset 0 0 0 1px var(--gp-selected-border);color:var(--gp5-ink);background:var(--gp-selected-fill)}
+.gp5-round-summary{color:var(--gp5-muted);font-size:9.5px;white-space:nowrap}
+.gp5-arguments{margin-top:12px;padding:14px;border:1px solid var(--gp5-line);border-radius:14px;background:var(--gp5-panel)}
+.gp5-arguments-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:10px}
+.gp5-arguments-head h2{margin:0;color:var(--gp5-ink);font-size:13.5px;font-weight:690}
+.gp5-arguments-head p{max-width:680px;margin:4px 0 0;color:var(--gp5-muted);font-size:10.5px;line-height:1.6}
+.gp5-argument-list{display:grid;gap:10px}
+.gp5-argument-card{border:1px solid var(--gp5-line);border-radius:12px;background:color-mix(in srgb,var(--gp5-raised) 72%,var(--gp5-panel));overflow:hidden}
+.gp5-argument-card>header{display:flex;align-items:center;gap:8px;padding:9px 11px;border-bottom:1px solid var(--gp5-line);background:color-mix(in srgb,var(--gp5-panel) 78%,transparent)}
+.gp5-argument-card>header>div{min-width:0;display:flex;align-items:baseline;gap:7px}
+.gp5-argument-card>header strong{color:var(--gp5-ink);font-size:11.5px;font-weight:670}
+.gp5-argument-card>header span{color:var(--gp5-muted);font-size:10px}
+.gp5-argument-card>header code{margin-left:auto;color:var(--gp5-faint);font-family:var(--font-mono,"Cascadia Code",Consolas,monospace);font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gp5-argument-card>header time{color:var(--gp5-faint);font-size:9.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gp5-argument-body{padding:11px 13px;color:var(--gp5-ink);font-size:12px;line-height:1.72;overflow-wrap:anywhere}
+.gp5-argument-body> :first-child{margin-top:0}.gp5-argument-body> :last-child{margin-bottom:0}
+.gp5-argument-body pre,.gp5-argument-body table{max-width:100%;overflow:auto}
+.gp5-argument-card>footer{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 10px}
+.gp5-arguments-empty{padding:18px 10px;color:var(--gp5-muted);text-align:center;font-size:11px}
+.gp5-control{margin-top:11px;padding:12px 13px;border:1px solid var(--gp5-line);border-radius:13px;background:var(--gp5-panel)}
+.gp5-control.is-warn{border-color:color-mix(in srgb,var(--gp5-warn) 42%,var(--gp5-line));background:color-mix(in srgb,var(--gp5-warn) 5%,var(--gp5-panel))}
+.gp5-control.is-good{border-color:color-mix(in srgb,var(--gp5-ok) 36%,var(--gp5-line));background:color-mix(in srgb,var(--gp5-ok) 4%,var(--gp5-panel))}
+.gp5-control-head{display:flex;align-items:center;gap:8px;color:var(--gp5-muted);font-size:10px}
+.gp5-control-head b{color:var(--gp5-ink);font-size:11.5px}
+.gp5-control p{margin:5px 0 0;color:var(--gp5-muted);font-size:10.5px;line-height:1.6}
+.gp5-control-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:9px}
+.gp5-control textarea{width:100%;min-height:52px;resize:vertical;padding:8px 9px;border:1px solid var(--gp5-line);border-radius:10px;color:var(--gp5-ink);background:var(--gp5-raised);font-size:11.5px;line-height:1.5}
+.gp5-verdict-band{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start;margin-top:11px;padding:14px;border:1px solid color-mix(in srgb,var(--gp5-ok) 34%,var(--gp5-line));border-radius:13px;background:color-mix(in srgb,var(--gp5-ok) 4%,var(--gp5-panel))}
+.gp5-verdict-band h3{margin:0 0 5px;color:var(--gp5-ink);font-size:12.5px;font-weight:680}
+.gp5-verdict-band p{margin:0;color:var(--gp5-muted);font-size:11px;line-height:1.65}
+.gp5-verdict-facts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.gp5-error-strip{margin:8px 16px 0;padding:8px 10px;border:1px solid color-mix(in srgb,var(--gp5-danger) 35%,var(--gp5-line));border-radius:9px;color:var(--gp5-danger);background:color-mix(in srgb,var(--gp5-danger) 5%,transparent);font-size:10.5px}
+.gp5-signoff{display:flex;gap:7px;align-items:center;min-width:260px}
+.gp5-signoff input{min-width:0;flex:1;height:34px;padding:0 9px;border:1px solid var(--gp5-line);border-radius:9px;color:var(--gp5-ink);background:var(--gp5-raised);font-size:10.5px}
+@keyframes gp5-flow-edge{to{background-position:-200% 0}}
+@media (max-width:900px){.gp5-invoke-keys{display:none}.gp5-invoke-summary{margin-right:auto}}
+@media (max-width:820px){
+  .gp5-setup-grid{grid-template-columns:minmax(0,1fr)}
+  .gp5-setup-seats{grid-column:auto}
+  .gp5-setup-seat-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gp5-setup-note{align-items:flex-start;flex-direction:column;gap:8px}
+}
+@media (max-width:1100px){.gp5-root.has-session-pane{grid-template-columns:minmax(0,1fr)}.gp5-root.has-session-pane>.gp5-issue-rail,.gp5-root.has-session-pane>.gp5-shell{display:none}.gp5-root.has-session-pane>.gp-agent-pane{width:100%;position:static}}
+@media (max-width:760px){
+  .gp5-root,.gp5-root.has-session-pane{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .gp5-issue-rail{max-height:196px;border-right:0;border-bottom:1px solid var(--gp5-line)}
+  .gp5-rail-head{padding-top:9px}.gp5-rail-new{padding-bottom:7px}.gp5-rail-list{max-height:92px}.gp5-rail-foot{display:none}
+  .gp5-home-hero,.gp5-compose-head,.gp5-canvas-intro{flex-direction:column;align-items:flex-start}
+  .gp5-launch-card{grid-template-columns:minmax(0,1fr)}
+  .gp5-launch-panel,.gp5-unbound>header,.gp5-recent>header{align-items:flex-start;flex-direction:column}
+  .gp5-unbound-main{grid-template-columns:minmax(0,1fr)}
+  .gp5-unbound-main>span:last-child{white-space:normal}
+  .gp5-issue-grid,.gp5-compose-grid{grid-template-columns:minmax(0,1fr)}
+  .gp5-flow{padding:16px 12px;overflow:auto}
+  .gp5-flow-grid{min-width:660px}
+  .gp5-round-dock,.gp5-verdict-band{grid-template-columns:minmax(0,1fr)}
+  .gp5-arguments-head{flex-direction:column}
+  .gp5-argument-card>header{flex-wrap:wrap}
+  .gp5-argument-card>header code{order:4;flex-basis:100%;margin-left:0}
+  .gp5-issue-actions{justify-content:flex-start}
+  .gp5-issue-head{align-items:flex-start;flex-wrap:wrap}
+  .gp5-roster-line{margin-left:0}
+  .gp5-lobby-inner{padding:52px 16px 38px}
+  .gp5-lobby-refresh{right:10px;top:10px}.gp5-lobby-refresh span{display:none}
+  .gp5-lobby-head h1{margin-top:22px;font-size:clamp(34px,9vw,46px)}
+  .gp5-lobby-head p{margin-top:16px;font-size:13px;line-height:1.8}
+  .gp5-invoke{margin-top:30px;border-radius:20px}
+  .gp5-invoke textarea{min-height:150px;padding:20px 18px 8px;border-radius:20px 20px 0 0;font-size:16px;line-height:1.72}
+  .gp5-invoke-bar{flex-wrap:wrap;align-items:stretch;gap:8px;padding:6px 12px 12px}
+  .gp5-invoke-summary{flex:1 1 100%;padding-left:3px}
+  .gp5-invoke-start{width:100%}
+  .gp5-invoke-settings{padding:18px 14px 16px}
+  .gp5-lobby-foot{align-items:flex-start;flex-wrap:wrap;margin-top:14px}
+  .gp5-lobby-foot-links{width:100%;justify-content:space-between}
+  .gp5-lobby-recent{max-width:72vw}
+  .gp5-lobby-foot-note{text-align:left}
+}
+@media (max-width:520px){.gp5-setup-seat-list{grid-template-columns:minmax(0,1fr)}.gp5-invoke-summary-copy small{max-width:190px}.gp5-path-picker button{padding-inline:7px}}
+@media (prefers-reduced-motion:reduce){.gp5-root *,.gp5-root *::before,.gp5-root *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+`
+
+function V5NetworkIcon() {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="5" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" />
+      <path d="m7.3 11 8.4-4M7.3 13l8.4 4" />
+    </svg>
+  )
+}
+
+const V5_STATUS_LABEL: Record<SessionStatus, string> = {
+  briefing: '待开始', running: '运行中', waiting_input: '等待输入', paused: '待放行',
+  completed: '已收口', cancelled: '已终止', failed: '执行失败', interrupted: '已中断',
+}
+const v5StatusClass = (s: SessionStatus) => (
+  s === 'running' ? 'is-running' : s === 'completed' ? 'is-completed' : s === 'failed' ? 'is-failed'
+    : ['waiting_input', 'paused', 'interrupted'].includes(s) ? 'is-warn' : ''
+)
+const v5SeatName = (seats: SeatRow[], id: string, session?: SessionDetail) => {
+  if (id === 'chairman') return '众神殿独立主席'
+  return seats.find((x) => x.id === id)?.name || id
+}
+
+type PantheonPath = 'independent' | 'round_robin' | 'blind'
+
+const PANTHEON_PATH_OPTIONS: Array<{ value: PantheonPath; label: string; note: string }> = [
+  { value: 'independent', label: '独立开场', note: '先各自判断' },
+  { value: 'round_robin', label: '顺序接力', note: '逐席接话' },
+  { value: 'blind', label: '互盲驳论', note: '并行作答' },
+]
+
+const pantheonPathLabel = (path: PantheonPath) => (
+  PANTHEON_PATH_OPTIONS.find((item) => item.value === path)?.label || '独立开场'
+)
+
+interface PantheonLobbyStart {
+  text: string
+  seats: string[]
+  path: PantheonPath
+  workspaceId: string
+  workspaceTitle: string
+}
+
+function V5Home({ sessions, seats, workspaces, onOpen, onStart, onRemove, onRefresh }: {
+  sessions: SessionRow[]
+  seats: SeatRow[]
+  workspaces: PantheonWorkspace[]
+  onOpen: (id: string) => void
+  onStart: (input: PantheonLobbyStart) => Promise<void>
+  onRemove: (row: SessionRow) => void
+  onRefresh: () => void
+}) {
+  const availableIds = seats.filter((s) => s.available).map((s) => s.id)
+  const [prompt, setPrompt] = useState('')
+  const [roster, setRoster] = useState<string[]>(availableIds)
+  const [path, setPath] = useState<PantheonPath>('independent')
+  const [workspaceId, setWorkspaceId] = useState((workspaces.find((w) => w.assigned) || workspaces[0])?.workspaceId || '')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [legacyOpen, setLegacyOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const rosterHydratedRef = useRef(seats.length > 0)
+  const recentBound = sessions.filter((s) => Boolean(s.workspaceId)).slice().sort((a, b) => b.createdAt - a.createdAt)[0]
+  const unbound = sessions.filter((s) => !s.workspaceId).slice().sort((a, b) => b.createdAt - a.createdAt)
+  const ready = seats.filter((s) => s.available).length
+  useEffect(() => {
+    if (rosterHydratedRef.current || !seats.length) return
+    rosterHydratedRef.current = true
+    setRoster(seats.filter((s) => s.available).map((s) => s.id))
+  }, [seats])
+  useEffect(() => {
+    if (!workspaces.length) {
+      if (workspaceId) setWorkspaceId('')
+      return
+    }
+    if (workspaces.some((w) => w.workspaceId === workspaceId)) return
+    setWorkspaceId((workspaces.find((w) => w.assigned) || workspaces[0]).workspaceId)
+  }, [workspaceId, workspaces])
+  const selectedWorkspace = workspaces.find((w) => w.workspaceId === workspaceId)
+  const toggleSeat = (id: string) => {
+    const row = seats.find((seat) => seat.id === id)
+    if (!row?.available) return
+    setRoster((current) => current.includes(id) ? current.filter((seatId) => seatId !== id) : [...current, id])
+  }
+  const submit = async () => {
+    const text = prompt.trim()
+    if (!text) {
+      setError('先写下你要讨论或判断的事')
+      return
+    }
+    if (!roster.length) {
+      setError('至少保留一个参会席位')
+      return
+    }
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await onStart({
+        text,
+        seats: roster,
+        path,
+        workspaceId,
+        workspaceTitle: selectedWorkspace?.title || '',
+      })
+    } catch (cause) {
+      setError(String((cause as Error)?.message || cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="gp5-shell" data-testid="gp5-home">
+      <main className="gp5-home gp5-lobby">
+        <button type="button" className="gp5-lobby-refresh" onClick={onRefresh} aria-label="刷新众神殿">
+          <IconRefreshOutlineRegular /><span>刷新</span>
+        </button>
+        <div className="gp5-lobby-inner">
+          <header className="gp5-lobby-head">
+            <div className="gp5-lobby-kicker"><span><V5NetworkIcon /></span>众神殿</div>
+            <h1 id="gp5-lobby-title">有什么事，<span>值得认真议一议？</span></h1>
+            <p id="gp5-lobby-description">写清背景、约束和你要判断的事。四席各自开场，独立主席负责把分歧带到可追溯的结论。</p>
+          </header>
+          <section className="gp5-invoke" data-testid="gp5-lobby-composer" aria-labelledby="gp5-lobby-title">
+            <label className="gp5-sr-only" htmlFor="gp5-lobby-prompt">要讨论或判断的事</label>
+            <textarea
+              id="gp5-lobby-prompt"
+              data-testid="gp5-lobby-prompt"
+              value={prompt}
+              onChange={(event) => { setPrompt(event.target.value); if (error) setError('') }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  void submit()
+                }
+              }}
+              rows={5}
+              placeholder="写下你要讨论的事。可以继续补充已知事实、边界，以及希望最终得到什么结论…"
+              aria-describedby="gp5-lobby-description gp5-lobby-keys"
+            />
+            <div className="gp5-invoke-bar">
+              <button
+                type="button"
+                className="gp5-invoke-summary"
+                aria-expanded={settingsOpen}
+                aria-controls="gp5-lobby-settings"
+                onClick={() => setSettingsOpen((open) => !open)}
+              >
+                <span className="gp5-invoke-summary-mark"><V5NetworkIcon /></span>
+                <span className="gp5-invoke-summary-copy">
+                  <b>{roster.length} 席圆桌</b>
+                  <small>{pantheonPathLabel(path)} · {selectedWorkspace?.title || '未绑定工作空间'}</small>
+                </span>
+                <span className="gp5-invoke-summary-action">{settingsOpen ? '收起' : '议事设置'}</span>
+              </button>
+              <span className="gp5-invoke-keys" id="gp5-lobby-keys">
+                <kbd>Enter</kbd><span>开始</span><kbd>Shift + Enter</kbd><span>换行</span>
+              </span>
+              <button
+                type="button"
+                className="gp5-invoke-start"
+                onClick={() => void submit()}
+                disabled={busy || !prompt.trim() || !roster.length}
+              >
+                {busy ? <><i className="gp5-invoke-spinner" aria-hidden="true" />正在开场</> : '开始议事'}
+              </button>
+            </div>
+            {settingsOpen ? (
+              <div className="gp5-invoke-settings" id="gp5-lobby-settings">
+                <div className="gp5-setup-grid">
+                  <label className="gp5-setup-field">
+                    <span>工作空间</span>
+                    <select value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}>
+                      {workspaces.length ? workspaces.map((workspace) => (
+                        <option key={workspace.workspaceId} value={workspace.workspaceId}>
+                          {workspace.title || workspace.path || workspace.workspaceId}{workspace.assigned ? '（已归入众神殿）' : ''}
+                        </option>
+                      )) : <option value="">暂无可用工作空间</option>}
+                    </select>
+                  </label>
+                  <div className="gp5-setup-field">
+                    <span>讨论路径</span>
+                    <div className="gp5-path-picker" role="group" aria-label="讨论路径">
+                      {PANTHEON_PATH_OPTIONS.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          className={path === option.value ? 'is-selected' : ''}
+                          aria-pressed={path === option.value}
+                          onClick={() => setPath(option.value)}
+                        >
+                          <b>{option.label}</b><small>{option.note}</small>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="gp5-setup-field gp5-setup-seats">
+                    <span>参会席位 <small>{roster.length}/{availableIds.length} 已选</small></span>
+                    <div className="gp5-setup-seat-list" role="group" aria-label="参会席位">
+                      {seats.map((seat) => {
+                        const selected = roster.includes(seat.id)
+                        return (
+                          <button
+                            key={seat.id}
+                            type="button"
+                            className={'gp5-setup-seat' + (selected ? ' is-selected' : '')}
+                            aria-pressed={selected}
+                            disabled={!seat.available}
+                            title={seat.reason || seat.detail || seat.model}
+                            onClick={() => toggleSeat(seat.id)}
+                          >
+                            <SeatMedal seatId={seat.id} size="sm" />
+                            <span><b>{seat.name}</b><small>{seat.available ? seat.model : '当前离线'}</small></span>
+                            <i aria-hidden="true" />
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </div>
+                <div className="gp5-setup-note">
+                  <span className="gp5-seat-dock-chair">独立主席 · 主对话</span>
+                  <span>由 Gaea 的 DeepSeek 主席负责点名、小结与收口，不占用参会席位。不限轮次。</span>
+                </div>
+              </div>
+            ) : null}
+            {error ? <div className="gp5-lobby-error" role="alert">{error}</div> : null}
+          </section>
+          <div className="gp5-lobby-foot">
+            <span className="gp5-lobby-presence" aria-label="本机席位状态">
+              <i className={ready ? 'is-online' : ''} aria-hidden="true" />
+              {seats.length && ready === seats.length ? `${seats.length} 席在位` : `${ready}/${seats.length || 4} 席在位`}
+            </span>
+            <span className="gp5-lobby-foot-links">
+              {recentBound ? (
+                <button type="button" className="gp5-lobby-recent" data-testid="gp5-recent-issue" onClick={() => onOpen(recentBound.id)}>
+                  <span>继续最近</span><b>{recentBound.title || recentBound.id}</b>
+                </button>
+              ) : null}
+              {unbound.length ? (
+                <button type="button" className="gp5-legacy-toggle" aria-expanded={legacyOpen} onClick={() => setLegacyOpen((open) => !open)}>
+                  旧议题 <span>{unbound.length}</span>
+                </button>
+              ) : <span className="gp5-lobby-foot-note">已有议题从左侧会话列表进入</span>}
+            </span>
+          </div>
+          {unbound.length ? (
+            <section className="gp5-unbound" data-testid="gp5-unbound">
+              <div className="gp5-unbound-list" data-testid="gp5-legacy-list" hidden={!legacyOpen}>
+                {unbound.map((s) => (
+                  <article key={s.id} className="gp5-unbound-row" data-testid="gp5-issue-card">
+                    <button type="button" className="gp5-unbound-main" onClick={() => onOpen(s.id)}>
+                      <span className={'gp5-status ' + v5StatusClass(s.status)}><i />{V5_STATUS_LABEL[s.status]}</span>
+                      <strong>{s.title || s.id}</strong>
+                      <span>{s.contributions} 次发言 · {s.openIssues} 条开放分歧 · {s.hasVerdict ? '已有结论' : '尚无结论'} · {fmtTime(s.createdAt)}</span>
+                    </button>
+                    <button type="button" className="gp5-card-del" aria-label={'删除议题：' + s.title} onClick={() => onRemove(s)}>×</button>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function V5Composer({ seats, workspaces, onCancel, onStarted }: {
+  seats: SeatRow[]
+  workspaces: PantheonWorkspace[]
+  onCancel: () => void
+  onStarted: (session: SessionDetail) => void
+}) {
+  const available = seats.filter((s) => s.available).map((s) => s.id)
+  const [title, setTitle] = useState('')
+  const [context, setContext] = useState('')
+  const [criteria, setCriteria] = useState('')
+  const [material, setMaterial] = useState('')
+  const [roster, setRoster] = useState<string[]>(available.length ? available : seats.map((s) => s.id))
+  const [chairman, setChairman] = useState((available.length ? available : seats.map((s) => s.id)).includes('gaea') ? 'gaea' : ((available.length ? available : seats.map((s) => s.id))[0] || ''))
+  const rosterHydratedRef = useRef(seats.length > 0)
+  useEffect(() => {
+    if (rosterHydratedRef.current || !seats.length) return
+    rosterHydratedRef.current = true
+    const ids = seats.filter((s) => s.available).map((s) => s.id)
+    const next = ids.length ? ids : seats.map((s) => s.id)
+    setRoster(next)
+    setChairman(next.includes('gaea') ? 'gaea' : (next[0] || ''))
+  }, [seats])
+  const [workspaceId, setWorkspaceId] = useState((workspaces.find((w) => w.assigned) || workspaces[0])?.workspaceId || '')
+  const [path, setPath] = useState<'independent' | 'round_robin' | 'blind'>('independent')
+  const [budgetMinutes, setBudgetMinutes] = useState(0)
+  const [pauseEachRound, setPauseEachRound] = useState(false)
+  const [untilConsensus, setUntilConsensus] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const toggle = (id: string) => setRoster((cur) => {
+    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+    if (!next.includes(chairman)) setChairman(next.includes('gaea') ? 'gaea' : (next[0] || ''))
+    return next
+  })
+  const submit = async () => {
+    if (!title.trim()) { setError('先写清楚要讨论的议题'); return }
+    if (!roster.length) { setError('至少选择一个 Agent'); return }
+    setBusy(true); setError('')
+    try {
+      const ws = workspaces.find((w) => w.workspaceId === workspaceId)
+      assignPantheonWorkspaces(workspaceId ? [workspaceId] : [])
+      const out = await api<{ session: SessionDetail }>('start', {
+        title: title.trim(), context: context.trim(), successCriteria: criteria.trim(),
+        materials: material.trim() ? [{ name: '补充材料', content: material.trim() }] : [],
+        seats: roster, chairman, workspaceId, workspaceTitle: ws?.title || '',
+        mode: 'roundtable', path, budgetMinutes, pauseEachRound, untilConsensus,
+      })
+      onStarted(out.session)
+    } catch (e) { setError(String((e as Error).message || e)) } finally { setBusy(false) }
+  }
+  return (
+    <div className="gp5-shell" data-testid="gp5-composer">
+      <header className="gp5-topbar">
+        <button type="button" className="gp5-btn is-quiet" onClick={onCancel}><span aria-hidden="true">←</span>返回众神殿</button>
+        <span className="gp5-topbar-space" />
+        <div className="gp5-brand"><span className="gp5-brand-mark"><V5NetworkIcon /></span><div><strong>新建议题</strong><span>配置完成后立即生成执行拓扑</span></div></div>
+      </header>
+      <main className="gp5-compose">
+        <div className="gp5-compose-inner">
+          <div className="gp5-compose-head"><div><h1>发起一个多 Agent 议题</h1><p>选择工作空间后，本场根 Session 会进入左侧原生工作空间栏；开始后直接进入实时执行拓扑。</p></div></div>
+          <div className="gp5-compose-grid">
+            <section className="gp5-paper">
+              <h3>议题卷</h3>
+              <label className="gp5-field"><span>要解决什么？</span><textarea rows={3} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如：重新核对 025 四标段的措施费口径，并形成可执行结论" /></label>
+              <label className="gp5-field"><span>背景与约束</span><textarea value={context} onChange={(e) => setContext(e.target.value)} placeholder="已知事实、边界、不能重复踩的坑…" /></label>
+              <label className="gp5-field"><span>成功标准</span><textarea rows={2} value={criteria} onChange={(e) => setCriteria(e.target.value)} placeholder="每行一条，收口时用于核对覆盖度" /></label>
+              <label className="gp5-field"><span>补充材料（可选）</span><textarea rows={3} value={material} onChange={(e) => setMaterial(e.target.value)} placeholder="粘贴关键原文、数据或参考材料；大文件仍建议放到工作空间" /><small>材料会归档，并作为各 Agent 的共享事实输入。</small></label>
+            </section>
+            <section className="gp5-paper">
+              <h3>协作拓扑</h3>
+              <label className="gp5-field"><span>工作空间</span><select value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}>{workspaces.length ? workspaces.map((w) => <option key={w.workspaceId} value={w.workspaceId}>{w.assigned ? '★ ' : ''}{w.title || w.workspaceId}</option>) : <option value="">不绑定工作空间</option>}</select><small>开始时会自动把所选工作空间归入「众神殿」原生侧栏。</small></label>
+              <div className="gp5-field"><span>参与 Agent</span><div className="gp5-seat-options">
+                {seats.map((s) => <button key={s.id} type="button" className={'gp5-seat-option' + (roster.includes(s.id) ? ' is-on' : '') + (s.available ? '' : ' is-off')} aria-pressed={roster.includes(s.id)} onClick={() => toggle(s.id)}><SeatMedal seatId={s.id} size="sm" /><span><b>{s.name}</b><small>{s.available ? s.model : '当前离线'}</small></span></button>)}
+              </div></div>
+              <div className="gp5-config-row">
+                <div className="gp5-field" data-testid="gp5-chairman"><span>主席</span><div className="gp5-static">独立主席（主对话，Gaea 自己的 DeepSeek）</div><small>主持、点名、轮间小结与终局小结；以上 Agent 都是它的子席，每轮各发言一次。</small></div>
+                <div className="gp5-field" data-testid="gp5-no-round-cap"><span>收口时机</span><div className="gp5-static">不限轮次 · 主席定收口</div><small>每轮完整一圈圆桌发言 + 主席小结，由主席判断何时收口。</small></div>
+              </div>
+              <div className="gp5-config-row">
+                <label className="gp5-field"><span>讨论路径</span><select value={path} onChange={(e) => setPath(e.target.value as typeof path)}><option value="independent">独立开场 → 顺序讨论</option><option value="round_robin">顺序接力</option><option value="blind">全程互盲并行</option></select></label>
+                <label className="gp5-field"><span>墙钟预算（分钟）</span><input type="number" min={0} value={budgetMinutes} onChange={(e) => setBudgetMinutes(Math.max(0, Number(e.target.value) || 0))} /><small>0 表示不限时间</small></label>
+              </div>
+              <label className="gp5-toggle"><Checkbox checked={untilConsensus} onChange={setUntilConsensus} /><span><b>共识停机</b><small>未达全员一致时继续讨论，或由主席停车请你裁决；需要提前结束时在本场「带缺口收口」。</small></span></label>
+              <label className="gp5-toggle"><Checkbox checked={pauseEachRound} onChange={setPauseEachRound} /><span><b>每轮小结后停车</b><small>等人工放行后再进入下一轮。</small></span></label>
+            </section>
+          </div>
+          {error ? <div className="gp5-error-strip" role="alert">{error}</div> : null}
+          <div className="gp5-compose-foot">
+            <span data-testid="gp5-compose-foot">{roster.length} 个 Agent · 独立主席（主对话） · 不限轮次</span>
+            <div style={{ display: 'flex', gap: 8 }}><button type="button" className="gp5-btn" onClick={onCancel} disabled={busy}>取消</button><button type="button" className="gp5-btn is-primary" onClick={() => void submit()} disabled={busy}>{busy ? '正在建立拓扑…' : '开始议事'}</button></div>
+          </div>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function V5IssueCanvas({
+  session, reply, seats, agentSeat, onAgentSeat, onBack, onRefresh,
+}: {
+  session: SessionDetail
+  reply: GetReply | null
+  seats: SeatRow[]
+  agentSeat: string
+  onAgentSeat: (id: string) => void
+  onBack: () => void
+  onRefresh: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [answer, setAnswer] = useState('')
+  const [closing, setClosing] = useState(false)
+  const [closeSummary, setCloseSummary] = useState('')
+  const [closeWaive, setCloseWaive] = useState(false)
+  const [signoffNote, setSignoffNote] = useState('')
+  const [selectedRound, setSelectedRound] = useState(0)
+  const [now, setNow] = useState(Date.now())
+  const cs = session.contributions || []
+  const live = session.live || {}
+  const activeRound = Math.max(Number(session.currentRound) || 0, ...cs.map((c) => c.round || 0), ...Object.values(live).map((x) => Number(x.round) || 0), 1)
+  const shownRound = selectedRound || activeRound
+  const anyLive = Object.keys(live).length > 0
+  useEffect(() => { setSelectedRound(0); setAnswer(''); setClosing(false); setCloseSummary(''); setSignoffNote(''); setError('') }, [session.id])
+  useEffect(() => {
+    if (!anyLive) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [anyLive])
+  const act = async (fn: () => Promise<void>) => {
+    setBusy(true); setError('')
+    try { await fn(); onRefresh() } catch (e) { setError(String((e as Error).message || e)) } finally { setBusy(false) }
+  }
+  const resume = () => act(async () => { await api('resume', { id: session.id }) })
+  const cancel = () => act(async () => { if (window.confirm('终止本场？在途 Agent 会停止，已产生的会话和发言仍保留。')) await api('cancel', { id: session.id }) })
+  const complete = () => act(async () => { await api('complete', { id: session.id, verdict: { summary: closeSummary.trim() }, waive: closeWaive }); setClosing(false); setCloseSummary(''); setCloseWaive(false) })
+  const gate = () => act(async () => { await api('note', { id: session.id, kind: 'gate', text: '放行下一轮' }) })
+  const sendAnswer = () => act(async () => { await api('note', { id: session.id, kind: 'answer', text: answer.trim() }); setAnswer('') })
+  const sign = () => act(async () => { await api('signoff', { id: session.id, note: signoffNote.trim() }) })
+  const exportMd = () => act(async () => {
+    const out = await api<{ markdown: string }>('export', { id: session.id, format: 'markdown' })
+    const blob = new Blob([out.markdown], { type: 'text/markdown' })
+    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = session.title + '.md'; a.click(); URL.revokeObjectURL(url)
+  })
+  const liveCount = Object.keys(live).length
+  const replaying = Boolean(selectedRound && selectedRound !== activeRound)
+  const dissentSeats = replaying ? new Set<string>() : new Set((session.issues || []).filter((i) => i.status === 'open' || i.status === 'dissent').flatMap((i) => [...(i.claimSeatIds || []), ...(i.dissentSeatIds || [])]))
+  // 主席是独立根主对话，不占用任何一个参会席位；Gaea 子席只作为普通席位出现。
+  const chairLive = live.chairman || null
+  const hasVerdict = Boolean(session.verdict?.summary)
+  const resumable = ['briefing', 'interrupted', 'cancelled', 'failed'].includes(session.status)
+  const doneRounds = new Set(cs.map((c) => c.round))
+  const activeNodeCount = session.config.seats.filter((id) => live[id]).length + (chairLive ? 1 : 0)
+  const roundContributions = cs.filter((c) => c.round === shownRound)
+
+  return (
+    <div className="gp5-shell" data-testid="gp5-issue">
+      <header className="gp5-issue-head">
+        <button type="button" className="gp5-back" onClick={onBack} aria-label="返回众神殿"><span aria-hidden="true">←</span>众神殿</button>
+        <div className="gp5-issue-title"><h1>{session.title}</h1><span className={'gp5-status ' + v5StatusClass(session.status)}><i />{V5_STATUS_LABEL[session.status]}</span></div>
+        <div className="gp5-issue-actions">
+          <button type="button" className="gp5-btn is-quiet" onClick={exportMd} disabled={busy}>导出</button>
+          {resumable ? <button type="button" className="gp5-btn is-primary" onClick={() => void resume()} disabled={busy}>{session.status === 'briefing' ? '开始' : '继续运行'}</button> : null}
+          {!doesNotNeedClose(session.status) ? <button type="button" className="gp5-btn" onClick={() => setClosing((v) => !v)} disabled={busy}>手动收口</button> : null}
+          {session.config.untilConsensus && !session.config.untilConsensusWaived && session.status === 'running' ? (
+            <button
+              type="button" className="gp5-btn" data-testid="gp5-waive" disabled={busy}
+              title="未达全员一致也可收口：豁免后主席会带缺口落终局，本场标记为部分共识"
+              onClick={() => void act(async () => { await api('waive', { id: session.id }) })}
+            >带缺口收口</button>
+          ) : null}
+          {!['completed', 'cancelled'].includes(session.status) ? <button type="button" className="gp5-btn is-danger" onClick={() => void cancel()} disabled={busy}>终止</button> : null}
+        </div>
+      </header>
+      {error ? <div className="gp5-error-strip" role="alert">{error}</div> : null}
+      <main className="gp5-canvas">
+        <div className="gp5-canvas-inner">
+          <div className="gp5-canvas-intro">
+            <div><h2>实时执行拓扑</h2><p>连线表示真实的派发与回传。点任意 Agent 节点，在右侧打开它的完整会话；底部的轮次轨道可以回看每一轮当时的形态。</p></div>
+            <div className="gp5-canvas-meta">
+              <span className="gp5-chip">{session.config.workspaceTitle || '未绑定工作空间'}</span>
+              <span className="gp5-chip" data-testid="gp5-round-chip">第 {shownRound} 轮 · 不限轮次</span>
+              <span className="gp5-chip">{replaying ? '历史回放 · 第 ' + shownRound + ' 轮' : activeNodeCount ? activeNodeCount + ' 个 Agent 在播' : V5_STATUS_LABEL[session.status]}</span>
+              {session.config.budgetMinutes ? <span className="gp5-chip">预算 {session.config.budgetMinutes} 分</span> : null}
+            </div>
+          </div>
+          <section className="gp5-flow-card" data-testid="gp5-flow">
+            <div className="gp5-flow">
+              <div className="gp5-flow-grid">
+                <div className="gp5-flow-source" data-testid="gp5-source-node">
+                  <small>议题输入</small><b>{session.title}</b>
+                  <p>{session.config.seats.length} 个参会 Agent · 主席 独立主对话<br />公开观点 {cs.length} · 人工输入 {(session.notes || []).length}</p>
+                </div>
+                <div className="gp5-lanes">
+                  {session.config.seats.map((id) => {
+                    const row = seats.find((s) => s.id === id)
+                    const run = replaying ? null : live[id]
+                    const current = cs.filter((c) => c.seatId === id && c.round === shownRound)
+                    const all = cs.filter((c) => c.seatId === id)
+                    const failed = (session.failedRuns || []).filter((f) => f.seatId === id && f.round === shownRound)
+                    const currentTrace = run?.trace || []
+                    const runningTool = [...currentTrace].reverse().find((x) => x.status === 'running' && (x.type === 'tool' || x.type === 'command'))
+                      || [...currentTrace].reverse().find((x) => x.status === 'running')
+                    const latestContent = current.length ? current[current.length - 1].content : ''
+                    const absentReason = !run && !current.length ? session.seatAbsent?.[id + '@' + shownRound] : undefined
+                    const stateText = run ? (run.phase || '正在执行') : current.length ? '本轮已返回' : replaying ? '本轮无发言' : absentReason ? '本轮缺席' : session.status === 'waiting_input' && session.pendingQuestion?.seatId === id ? '等待用户回答' : failed.length ? '本轮失败' : row?.available === false ? '当前离线' : all.length ? '已有会话记录' : '候场'
+                    const subline = run ? (runningTool?.label || run.phase || '正在建立会话') : latestContent ? plainPreview(latestContent, 54) : absentReason ? plainPreview(absentReason, 54) : row?.available === false ? (row.reason || '不可用') : '等待下一次点名'
+                    return (
+                      <div key={id} className={'gp5-lane' + (run ? ' is-live' : '')} style={{ '--seat-hue': SEAT_HUE[id] || 'var(--gp5-brand)' } as CSSProperties}>
+                        <button type="button" className={'gp5-agent-node' + (run ? ' is-live' : '') + (dissentSeats.has(id) ? ' is-dissent' : '') + (row?.available === false ? ' is-off' : '')} data-testid="gp5-agent-node" data-seat-id={id} onClick={() => onAgentSeat(id)} aria-pressed={agentSeat === id}>
+                          <SeatMedal seatId={id} live={Boolean(run)} />
+                          <span className="gp-node-copy"><strong>{v5SeatName(seats, id, session)}</strong><span>{subline}</span><small>{run ? '正在执行 · ' + fmtTraceSpan(Math.max(0, now - run.startedAt)) : stateText + ' · ' + (row?.model || all.length + ' 次发言')}</small></span>
+                          <span className="gp5-node-side"><span className={'gp5-status ' + (run ? 'is-running' : current.length ? 'is-completed' : failed.length ? 'is-failed' : '')}><i />{run ? '执行中' : current.length ? '已返回' : failed.length ? '失败' : absentReason ? '缺席' : '候场'}</span><span className="gp5-node-open">打开会话 →</span></span>
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+                <div className={'gp5-flow-result' + (!replaying && chairLive ? ' is-live' : !replaying && hasVerdict ? ' is-verdict' : ' is-ready')} data-testid="gp5-result-node">
+                  <small>{replaying ? '历史回放' : hasVerdict ? '终局结论' : '汇总 / 裁决'}</small>
+                  <b>{replaying ? '第 ' + shownRound + ' 轮执行切片' : hasVerdict ? String(session.verdict?.summary || '').slice(0, 42) : chairLive ? (chairLive.phase || '主席主持中') : '等待主席主持'}</b>
+                  <p title={session.orchestration?.reason || ''}>{replaying ? '只显示该轮真实发言与在途状态，不提前泄漏后续结论。' : hasVerdict ? (session.signoff ? '已签注 · Verdict 已锁定版本' : '待用户确认与签注') : (DRIVER_LABEL[session.orchestration?.driver || 'chairman'] || DRIVER_LABEL.chairman)}<br />保留分歧 {(session.issues || []).filter((i) => i.status === 'open' || i.status === 'dissent').length} 条</p>
+                </div>
+              </div>
+            </div>
+            <div className="gp5-round-dock">
+              <div className="gp5-rounds" role="group" aria-label="按轮回放">
+                <span className="gp5-rounds-label">轮次轨道</span>
+                {Array.from({ length: activeRound }, (_, i) => i + 1).map((r) => (
+                  <button key={r} type="button" className={'gp5-round' + (doneRounds.has(r) ? ' is-done' : '') + (r === activeRound ? ' is-current' : '') + (r === shownRound ? ' is-selected' : '')} data-testid="gp5-round" onClick={() => setSelectedRound(r)}>{r}</button>
+                ))}
+              </div>
+              <span className="gp5-round-summary">{selectedRound && selectedRound !== activeRound ? '回看第 ' + selectedRound + ' 轮 · ' + cs.filter((c) => c.round === selectedRound).length + ' 次发言' : anyLive ? '实时跟随当前轮' : session.status === 'completed' ? '选择轮次查看当时的发言与连线' : '等待下一动作'}</span>
+            </div>
+          </section>
+
+          <section className="gp5-arguments" data-testid="gp5-arguments">
+            <header className="gp5-arguments-head">
+              <div><h2>第 {shownRound} 轮论证结果</h2><p>按席位阅读本轮正式陈词、主席小结与协议收声；完整工具过程仍保留在各席原生会话中。</p></div>
+              <span className="gp5-chip">{roundContributions.length} 条正式记录</span>
+            </header>
+            {roundContributions.length ? (
+              <div className="gp5-argument-list">
+                {roundContributions.map((c) => {
+                  const phaseLabel = c.phase === 'moderation' ? (c.purpose === 'verdict' ? '终局汇总' : '主席小结') : c.phase === 'opening' ? '开场陈词' : '讨论陈词'
+                  const protocol = c.protocol || {}
+                  return (
+                    <article key={c.id} className="gp5-argument-card" data-testid="gp5-argument-card" data-seat-id={c.seatId}>
+                      <header>
+                        <SeatMedal seatId={c.seatId} size="sm" />
+                        <div><strong>{c.seatName || v5SeatName(seats, c.seatId, session)}</strong><span>{phaseLabel}</span></div>
+                        <code>{c.id}</code>
+                        <time>{fmtTime(c.createdAt)}</time>
+                      </header>
+                      <div className="gp5-argument-body"><MarkdownText text={c.content} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} /></div>
+                      <footer>
+                        {protocol.consensus ? <span className="gp5-chip">共识 {protocol.consensus === 'yes' ? '一致' : '仍有分歧'}</span> : null}
+                        {protocol.confidence ? <span className="gp5-chip">置信度 {protocol.confidence}</span> : null}
+                        {protocol.residual ? <span className="gp5-chip">剩余分歧 {protocol.residual}</span> : null}
+                      </footer>
+                    </article>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="gp5-arguments-empty">本轮尚未产生正式陈词。</div>
+            )}
+          </section>
+
+          {session.status === 'waiting_input' && session.pendingQuestion ? (
+            <section className="gp5-control is-warn" data-testid="gp5-control">
+              <div className="gp5-control-head"><span className="gp5-status is-warn"><i />等待用户</span><b>{session.pendingQuestion.seatName || v5SeatName(seats, session.pendingQuestion.seatId || '', session)}</b></div>
+              <p>{session.pendingQuestion.question}{session.pendingQuestion.default ? ' · 建议默认：' + session.pendingQuestion.default : ''}</p>
+              <div className="gp5-control-row"><textarea rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="回答后，流程会从当前轮继续…" aria-label="回答 Agent 的问题" /><button type="button" className="gp5-btn is-primary" onClick={() => void sendAnswer()} disabled={!answer.trim() || busy}>回答并继续</button></div>
+            </section>
+          ) : null}
+          {session.status === 'paused' && session.gatePending ? (
+            <section className="gp5-control is-warn" data-testid="gp5-control">
+              <div className="gp5-control-head"><span className="gp5-status is-warn"><i />轮间停车</span><b>等待人工放行</b></div>
+              <p>{session.gateReason || '当前轮已经收束，放行后进入下一轮。'}</p>
+              <div style={{ marginTop: 9 }}><button type="button" className="gp5-btn is-primary" onClick={() => void gate()} disabled={busy}>放行下一轮</button></div>
+            </section>
+          ) : null}
+          {resumable ? (
+            <section className="gp5-control is-warn" data-testid="gp5-control">
+              <div className="gp5-control-head"><span className="gp5-status is-warn"><i />流程已停</span><b>{V5_STATUS_LABEL[session.status]}</b></div>
+              <p>{session.error || (session.status === 'briefing' ? '本场尚未开始点名。' : '保留已有会话与发言，可以从当前待办位置继续。')}</p>
+              <div style={{ marginTop: 9 }}><button type="button" className="gp5-btn is-primary" onClick={() => void resume()} disabled={busy}>{busy ? '正在恢复…' : session.status === 'briefing' ? '开始议事' : '继续运行'}</button></div>
+            </section>
+          ) : null}
+          {closing && !doesNotNeedClose(session.status) ? (
+            <section className="gp5-control" data-testid="gp5-manual-close">
+              <div className="gp5-control-head"><b>手动收口</b></div><p>小结会成为 Verdict summary，并仍遵守共识门与覆盖度留痕。共识停机场未达全员一致时会被拒绝——勾选「带缺口收口」豁免后放行，本场标记为部分共识。</p>
+              {session.config.untilConsensus && !session.config.untilConsensusWaived ? (
+                <label className="gp5-toggle" style={{ marginTop: 8 }}><Checkbox checked={closeWaive} onChange={setCloseWaive} /><span><b>带缺口收口</b><small>豁免共识门，本场标记为部分共识。</small></span></label>
+              ) : null}
+              <div className="gp5-control-row"><textarea rows={2} value={closeSummary} onChange={(e) => setCloseSummary(e.target.value)} placeholder="写清楚为什么现在收口、核心结论是什么…" aria-label="手动收口小结" /><button type="button" className="gp5-btn is-primary" onClick={() => void complete()} disabled={!closeSummary.trim() || busy}>确认收口</button></div>
+            </section>
+          ) : null}
+          {hasVerdict ? (
+            <section className="gp5-verdict-band" data-testid="gp5-verdict-band">
+              <div><h3>{session.verdict?.summary}</h3><p>{session.verdict?.recommendation || '没有单独建议；点击任一 Agent 节点可回到原始会话核对依据。'}</p></div>
+              <div className="gp5-verdict-facts">
+                <span className="gp5-chip">覆盖 {(session.verdict?.coverage || []).length} 项</span>
+                <span className="gp5-chip">行动 {(session.verdict?.proposedActions || []).length} 项</span>
+                {session.signoff ? <span className="gp5-chip">已签注</span> : <span className="gp5-signoff"><input value={signoffNote} onChange={(e) => setSignoffNote(e.target.value)} placeholder="签注附注（可选）" aria-label="签注附注" /><button type="button" className="gp5-btn is-primary" onClick={() => void sign()} disabled={busy}>签注结论</button></span>}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      </main>
+    </div>
+  )
+}
+
+const doesNotNeedClose = (status: SessionStatus) => status === 'completed' || status === 'cancelled'
+
+const pantheonRoomIds = new Set<string>()
+let gateCtx: unknown = null
+const pantheonRoomSubscribers = new Map<string, Set<(session: SessionDetail) => void>>()
+const pantheonChildBaselines = new Map<string, number>()
+const pantheonTopologyOpened = new Set<string>()
+const waitForUi = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+function subagentChatAddress(rootSessionId: string, childSessionId: string, mode: DshSeatSession['mode'] = 'continuable') {
+  if (mode === 'root') return `dsh-resource://subagentchat/session/${encodeURIComponent(rootSessionId)}`
+  const query = new URLSearchParams({ parent: rootSessionId, mode })
+  return `dsh-resource://subagentchat/session/${encodeURIComponent(childSessionId)}?${query.toString()}`
+}
+
+function subscribePantheonRoom(rootSessionId: string, listener: (session: SessionDetail) => void) {
+  let bucket = pantheonRoomSubscribers.get(rootSessionId)
+  if (!bucket) {
+    bucket = new Set()
+    pantheonRoomSubscribers.set(rootSessionId, bucket)
+  }
+  bucket.add(listener)
+  return () => {
+    bucket?.delete(listener)
+    if (bucket?.size === 0) pantheonRoomSubscribers.delete(rootSessionId)
+  }
+}
+
+function publishPantheonRoom(session: SessionDetail | null | undefined) {
+  const rootSessionId = String(session?.dshRoom?.rootSessionId || '')
+  if (!rootSessionId || !session) return
+  pantheonRoomIds.add(rootSessionId)
+  for (const listener of [...(pantheonRoomSubscribers.get(rootSessionId) || [])]) {
+    try { listener(session) } catch { /* 单个订阅方的 UI 错误不影响议题主流程 */ }
+  }
+}
+
+function armPantheonTopologyWatch(rootSessionId: string) {
+  if (!rootSessionId || pantheonTopologyOpened.has(rootSessionId)) return
+  // 众神模式新建的会场从 0 个子席开始；若首轮轮询已经看到子席（启动竞态），
+  // 也必须把这次「父对话派生子代理」识别成 0 → N 的结果并展开原生拓扑。
+  if (!pantheonChildBaselines.has(rootSessionId)) pantheonChildBaselines.set(rootSessionId, 0)
+}
+
+function pantheonExternalChildCount(session: SessionDetail, rootSessionId: string) {
+  let count = 0
+  for (const seat of Object.values(session?.dshRoom?.seats || {})) {
+    if (seat && typeof seat.sessionId === 'string' && seat.sessionId && seat.sessionId !== rootSessionId) count += 1
+  }
+  return count
+}
+
+function openNativeSubagentTopology(rootSessionId: string): boolean {
+  const ctx = gateCtx as { get?: (name: string) => unknown } | null
+  try {
+    const better = ctx?.get?.('betterSidebar') as {
+      isTabEnabled?: (id: string) => boolean
+      openTab?: (seed: { type: string; title?: string }, scope?: { sessionId: string }) => void
+    } | undefined
+    // 用户明确在 better-sidebar 设置里关掉「任务管理」时尊重其偏好。
+    if (better?.isTabEnabled?.('subagent') === false) return false
+    if (typeof better?.openTab === 'function') {
+      // 不传 reveal:false：众神殿要求父对话派生子席时直接把原生拓扑带到眼前。
+      better.openTab({ type: 'subagent', title: '任务管理' }, { sessionId: rootSessionId })
+      return true
+    }
+    const sidebar = ctx?.get?.('sidebarRight') as {
+      mounted?: { getSnapshot?: () => string | undefined }
+      openResource?: (address: string, options?: Record<string, unknown>) => void
+    } | undefined
+    if (sidebar?.mounted?.getSnapshot?.() === rootSessionId && typeof sidebar.openResource === 'function') {
+      sidebar.openResource('sidebar://subagent', { kind: 'subagent', revealIfOpened: true })
+      return true
+    }
+  } catch (error) {
+    console.warn('[gaea-pantheon] 自动打开原生子代理拓扑失败：' + String((error as Error)?.message || error))
+  }
+  return false
+}
+
+function considerPantheonTopology(session: SessionDetail) {
+  const rootSessionId = String(session?.dshRoom?.rootSessionId || '')
+  if (!rootSessionId) return
+  const childCount = pantheonExternalChildCount(session, rootSessionId)
+  const baseline = pantheonChildBaselines.get(rootSessionId)
+  if (baseline === undefined) {
+    // 首次看到存量会场（含重开旧议题）只建立基线，不把历史子席当成刚派发。
+    pantheonChildBaselines.set(rootSessionId, childCount)
+    return
+  }
+  if (childCount <= baseline) return
+  pantheonChildBaselines.set(rootSessionId, childCount)
+  if (pantheonTopologyOpened.has(rootSessionId)) return
+  pantheonTopologyOpened.add(rootSessionId)
+  openNativeSubagentTopology(rootSessionId)
+}
+
+const PANTHEON_DOCK_STYLE = `
+[data-composer-dock]:has([data-gp5-seat-dock-host]){flex-wrap:wrap;gap:4px}
+[data-gp5-seat-dock-host]{flex:1 1 100%;display:flex;justify-content:center;min-width:0;padding-top:2px}
+.gp5-seat-dock{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;width:min(100%,780px);max-width:100%;min-width:0;padding:8px;border:1px solid var(--dsw-alias-border-l2);border-radius:18px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);font-family:var(--font-sans,"Noto Sans SC","Microsoft YaHei UI",sans-serif);font-size:11px;box-shadow:0 18px 42px -30px color-mix(in srgb,var(--dsw-alias-tooltip-bg) 32%,transparent),inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 20%,transparent)}
+.gp5-seat-dock *{box-sizing:border-box}
+.gp5-seat-dock button,.gp5-seat-dock select{font:inherit}
+.gp5-seat-dock button{cursor:pointer}
+.gp5-seat-dock button:disabled{cursor:not-allowed}
+.gp5-seat-dock-summary{min-width:0;display:flex;align-items:center;gap:9px;min-height:46px;padding:4px 10px 4px 5px;border:1px solid transparent;border-radius:13px;color:inherit;background:transparent;text-align:left;transition:border-color 160ms cubic-bezier(.22,1,.36,1),background-color 160ms cubic-bezier(.22,1,.36,1)}
+.gp5-seat-dock-summary:hover,.gp5-seat-dock-summary[aria-expanded="true"]{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-interactive-bg-hover)}
+.gp5-seat-dock-summary-mark{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:10px;color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,var(--dsw-alias-bg-layer-2))}
+.gp5-seat-dock-summary-copy{min-width:0;display:flex;flex-direction:column;gap:2px}
+.gp5-seat-dock-summary-copy b{font-size:11.5px;font-weight:680;line-height:1.25}
+.gp5-seat-dock-summary-copy small{overflow:hidden;color:var(--dsw-alias-label-secondary);font-size:9.5px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}
+.gp5-seat-dock-summary-action{margin-left:4px;color:var(--dsw-alias-brand-primary);font-size:10px;font-weight:660;white-space:nowrap}
+.gp5-seat-dock-start{display:inline-flex;align-items:center;justify-content:center;min-width:112px;min-height:44px;padding:0 17px;border:1px solid var(--dsw-alias-brand-primary);border-radius:13px;color:var(--dsw-alias-label-primary-inverted);background:var(--dsw-alias-brand-primary);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 18%,transparent);font-size:11.5px;font-weight:680;white-space:nowrap;transition:transform 160ms cubic-bezier(.22,1,.36,1),filter 160ms cubic-bezier(.22,1,.36,1)}
+.gp5-seat-dock-start:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px)}
+.gp5-seat-dock-start:active:not(:disabled){transform:translateY(0) scale(.985)}
+.gp5-seat-dock-start:disabled{opacity:.42}
+.gp5-seat-dock-summary:focus-visible,.gp5-seat-dock-start:focus-visible,.gp5-seat-dock-seat:focus-visible,.gp5-seat-dock-paths button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
+.gp5-seat-dock-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:13px;padding:15px;border-top:1px solid var(--dsw-alias-border-l2);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,var(--dsw-alias-bg-base));animation:gp5-dock-settings-in 180ms cubic-bezier(.22,1,.36,1) both}
+.gp5-seat-dock-row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.9fr);gap:16px;align-items:start}
+.gp5-seat-dock-group{min-width:0;display:flex;flex-direction:column;gap:8px}
+.gp5-seat-dock-label{color:var(--dsw-alias-label-secondary);font-size:10px;font-weight:650;letter-spacing:.035em}
+.gp5-seat-dock-seats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.gp5-seat-dock-seat{min-width:0;display:flex;align-items:center;gap:7px;min-height:46px;padding:5px 7px;border:1px solid var(--dsw-alias-border-l2);border-radius:11px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);text-align:left;transition:border-color 160ms cubic-bezier(.22,1,.36,1),background-color 160ms cubic-bezier(.22,1,.36,1),opacity 160ms cubic-bezier(.22,1,.36,1)}
+.gp5-seat-dock-seat:hover:not(:disabled){border-color:var(--dsw-alias-border-l4);color:var(--dsw-alias-label-primary)}
+.gp5-seat-dock-seat.is-on{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 46%,var(--dsw-alias-border-l2));color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 7%,var(--dsw-alias-bg-layer-1))}
+.gp5-seat-dock-seat.is-off{opacity:.42}
+.gp5-seat-dock-mark{display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:7px;color:var(--dsw-alias-label-primary-inverted);background:var(--dsw-seat-hue,var(--dsw-alias-brand-primary));font-size:8.5px;font-weight:700}
+.gp5-seat-dock-seat>span:last-child{min-width:0;display:flex;flex-direction:column;gap:1px}
+.gp5-seat-dock-seat b,.gp5-seat-dock-seat small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gp5-seat-dock-seat b{font-size:10px;font-weight:680}
+.gp5-seat-dock-seat small{color:var(--dsw-alias-label-tertiary);font-size:8px}
+.gp5-seat-dock-paths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-2)}
+.gp5-seat-dock-paths button{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:38px;padding:5px 7px;border:1px solid transparent;border-radius:8px;color:var(--dsw-alias-label-secondary);background:transparent;text-align:left}
+.gp5-seat-dock-paths button:hover{color:var(--dsw-alias-label-primary)}
+.gp5-seat-dock-paths button.is-selected{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 34%,var(--dsw-alias-border-l2));color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1)}
+.gp5-seat-dock-paths b{font-size:9.5px;font-weight:680;white-space:nowrap}
+.gp5-seat-dock-paths small{overflow:hidden;max-width:100%;color:var(--dsw-alias-label-tertiary);font-size:7.5px;text-overflow:ellipsis;white-space:nowrap}
+.gp5-seat-dock-fixed{display:flex;align-items:center;gap:9px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-size:9.5px;line-height:1.55}
+.gp5-seat-dock-chair{display:inline-flex;align-items:center;min-height:25px;flex:none;padding:0 8px;border-radius:7px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2);font-size:9px;font-weight:680;white-space:nowrap}
+.gp5-seat-dock-error{grid-column:1/-1;padding:0 8px 5px;color:var(--dsw-alias-state-error-primary);font-size:10px;line-height:1.5}
+@keyframes gp5-dock-settings-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@media (max-width:720px){.gp5-seat-dock-row{grid-template-columns:minmax(0,1fr)}.gp5-seat-dock-fixed{align-items:flex-start;flex-direction:column}}
+@media (max-width:560px){.gp5-seat-dock{grid-template-columns:minmax(0,1fr)}.gp5-seat-dock-start{width:100%}.gp5-seat-dock-summary-action{margin-left:auto}.gp5-seat-dock-panel{padding:14px 11px}}
+@media (prefers-reduced-motion:reduce){.gp5-seat-dock-panel{animation:none}.gp5-seat-dock-summary,.gp5-seat-dock-start,.gp5-seat-dock-seat{transition:none}}
+`
+
+interface PantheonDockProps {
+  sessionId?: string
+  useSessions?: (selector: (state: any) => any) => any
+  useInput?: (selector: (state: any) => any) => any
+  useWorkspaces?: (selector: (state: any) => any) => any
+  inputActions?: { setDraft?: (text: string) => void }
+}
+
+function PantheonComposerDock(props: PantheonDockProps) {
+  const sessionId = String(props.sessionId || '')
+  const preset = props.useSessions?.((state: any) => String(state?.byId?.[sessionId]?.projectionValues?.agentPreset || '')) || ''
+  const cwd = props.useSessions?.((state: any) => String(state?.byId?.[sessionId]?.cwd || '')) || ''
+  const draft = String(props.useInput?.((state: any) => state?.draft || '') || '')
+  const workspaceItems = props.useWorkspaces?.((state: any) => Array.isArray(state?.items) ? state.items : []) || []
+  const [seats, setSeats] = useState<SeatRow[]>([])
+  const [roster, setRoster] = useState<string[]>(['gaea', 'codex', 'grok', 'zcode'])
+  const [path, setPath] = useState<PantheonPath>('independent')
+  const [setupOpen, setSetupOpen] = useState(false)
+  const [bound, setBound] = useState(false)
+  const [checking, setChecking] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (preset !== 'pantheon' || !sessionId) return
+    let cancelled = false
+    setChecking(true)
+    setError('')
+    void (async () => {
+      try {
+        await api('room', { rootSessionId: sessionId })
+        if (cancelled) return
+        pantheonRoomIds.add(sessionId)
+        syncPantheonTab(true)
+        setBound(true)
+      } catch {
+        try {
+          const inv = await api<{ seats: SeatRow[] }>('inventory')
+          if (cancelled) return
+          setSeats(inv.seats || [])
+          const next = (inv.seats || []).filter((s) => s.available).map((s) => s.id)
+          if (next.length) {
+            setRoster(next)
+          }
+        } catch (e) {
+          if (!cancelled) setError(String((e as Error).message || e))
+        }
+      } finally {
+        if (!cancelled) setChecking(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [preset, sessionId])
+
+  if (preset !== 'pantheon' || !sessionId || bound || checking) return null
+
+  const seatMap = new Map(seats.map((s) => [s.id, s]))
+  const displayIds = seats.length ? seats.map((s) => s.id) : ['gaea', 'codex', 'grok', 'zcode']
+  const seatLabel = (id: string) => seatMap.get(id)?.name || ({ gaea: 'Gaea', codex: 'Codex', grok: 'Grok', zcode: 'ZCode' }[id] || id)
+  const toggleSeat = (id: string) => {
+    setRoster((cur) => {
+      const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+      return next
+    })
+  }
+  const normalizedPath = (value: string) => String(value || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+  const workspace = workspaceItems.find((w: PantheonWorkspace) => {
+    const root = normalizedPath(w.path)
+    const current = normalizedPath(cwd)
+    return root && current && (current === root || current.startsWith(root + '/'))
+  }) as PantheonWorkspace | undefined
+  const submit = async () => {
+    const text = draft.trim()
+    if (!text) { setError('先在输入框写下议题，再开始议事'); return }
+    if (!roster.length) { setError('至少保留一个参与席位'); return }
+    setBusy(true); setError('')
+    const firstLine = text.split(/\r?\n/).map((x) => x.trim()).find(Boolean) || '未命名议题'
+    try {
+      const started = await api<{ session: SessionDetail }>('start', {
+        title: [...firstLine].slice(0, 120).join(''),
+        context: text,
+        seats: roster,
+        path,
+        mode: 'roundtable',
+        workspaceId: workspace?.workspaceId || '',
+        workspaceTitle: workspace?.title || '',
+        rootSessionId: sessionId,
+      })
+      pantheonRoomIds.add(sessionId)
+      armPantheonTopologyWatch(sessionId)
+      publishPantheonRoom(started?.session)
+      props.inputActions?.setDraft?.('')
+      syncPantheonTab(true)
+      setBound(true)
+    } catch (e) {
+      setError(String((e as Error).message || e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <style>{PANTHEON_DOCK_STYLE}</style>
+      <section className={'gp5-seat-dock' + (setupOpen ? ' is-open' : '')} data-testid="gp5-seat-dock" aria-label="众神殿议事设置">
+        <button
+          type="button"
+          className="gp5-seat-dock-summary"
+          aria-expanded={setupOpen}
+          aria-controls="gp5-seat-dock-settings"
+          onClick={() => setSetupOpen((open) => !open)}
+        >
+          <span className="gp5-seat-dock-summary-mark"><V5NetworkIcon /></span>
+          <span className="gp5-seat-dock-summary-copy">
+            <b>众神圆桌</b>
+            <small>{roster.length} 席 · {pantheonPathLabel(path)} · 独立主席</small>
+          </span>
+          <span className="gp5-seat-dock-summary-action">{setupOpen ? '收起设置' : '议事设置'}</span>
+        </button>
+        <button type="button" className="gp5-seat-dock-start" onClick={() => void submit()} disabled={busy || !draft.trim() || !roster.length}>
+          {busy ? '正在开场' : '开始议事'}
+        </button>
+        {setupOpen ? (
+          <div className="gp5-seat-dock-panel" id="gp5-seat-dock-settings">
+            <div className="gp5-seat-dock-row">
+              <div className="gp5-seat-dock-group">
+                <span className="gp5-seat-dock-label">参会席位</span>
+                <div className="gp5-seat-dock-seats" role="group" aria-label="参与席位">
+                  {displayIds.map((id) => {
+                    const row = seatMap.get(id)
+                    const available = row?.available !== false
+                    const on = roster.includes(id)
+                    return (
+                      <button key={id} type="button" className={'gp5-seat-dock-seat' + (on ? ' is-on' : '') + (available ? '' : ' is-off')} aria-pressed={on} disabled={!available} title={row?.reason || row?.model || seatLabel(id)} onClick={() => toggleSeat(id)}>
+                        <span className="gp5-seat-dock-mark" style={{ '--dsw-seat-hue': SEAT_HUE[id] || 'var(--dsw-alias-brand-primary)' } as CSSProperties}>{monogramOf(id)}</span>
+                        <span><b>{seatLabel(id)}</b><small>{available ? (row?.model || '已就位') : '当前离线'}</small></span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <div className="gp5-seat-dock-group gp5-seat-dock-path-group">
+                <span className="gp5-seat-dock-label">讨论路径</span>
+                <div className="gp5-seat-dock-paths" role="group" aria-label="众神殿议事路径">
+                  {PANTHEON_PATH_OPTIONS.map((option) => (
+                    <button key={option.value} type="button" className={path === option.value ? 'is-selected' : ''} aria-pressed={path === option.value} onClick={() => setPath(option.value)}>
+                      <b>{option.label}</b><small>{option.note}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="gp5-seat-dock-fixed">
+              <span className="gp5-seat-dock-chair">独立主席 · 主对话</span>
+              <span>由 Gaea 的 DeepSeek 主席负责点名、小结与收口，不占用参会席位。不限轮次。</span>
+            </div>
+          </div>
+        ) : null}
+        {error ? <span className="gp5-seat-dock-error" role="alert">{error}</span> : null}
+      </section>
+    </>
+  )
+}
+
+/**
+ * 空白新会话会使用居中的 hero composer，而官方 composer.dock 只在底部
+ * composer 形态渲染。这里借官方 hero.options（会话作用域，带 useInput /
+ * inputActions）把同一席位设置 portal 到官方 composer 的 dock 内，仍然挂在
+ * 标准输入框正下方，不替换也不重画输入框。
+ */
+function PantheonHeroSeatPortal(props: PantheonDockProps) {
+  const sessionId = String(props.sessionId || '')
+  const preset = props.useSessions?.((state: any) => String(state?.byId?.[sessionId]?.projectionValues?.agentPreset || '')) || ''
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (preset !== 'pantheon' || !sessionId) { setHost(null); return }
+    let mounted = true
+    let node: HTMLElement | null = null
+    let observer: MutationObserver | null = null
+    const attach = (): boolean => {
+      if (!mounted) return false
+      const body = [...document.querySelectorAll<HTMLElement>('[data-conversation-session]')]
+        .find((el) => el.getAttribute('data-conversation-session') === sessionId)
+      const dock = body?.querySelector<HTMLElement>('[data-composer-dock]')
+      if (!dock) return false
+      node = document.createElement('div')
+      node.setAttribute('data-gp5-seat-dock-host', '')
+      dock.appendChild(node)
+      setHost(node)
+      return true
+    }
+    if (!attach()) {
+      observer = new MutationObserver(() => { if (attach()) { observer?.disconnect(); observer = null } })
+      observer.observe(document.body, { childList: true, subtree: true })
+    }
+    return () => {
+      mounted = false
+      observer?.disconnect()
+      node?.remove()
+      setHost(null)
+    }
+  }, [preset, sessionId])
+  if (!host || preset !== 'pantheon') return null
+  return createPortal(<PantheonComposerDock {...props} />, host)
+}
+
+async function openPantheonRoot(rootSessionId: string) {
+  pantheonRoomIds.add(rootSessionId)
+  syncPantheonTab(true)
+  const ctx = gateCtx as {
+    get?: (name: string) => unknown
+  } | null
+  const workspace = ctx?.get?.('uiWorkspace') as { openSession?: (id: string) => void } | undefined
+  const layout = ctx?.get?.('layout') as { selectPanel?: (id: string | null) => void } | undefined
+  workspace?.openSession?.(rootSessionId)
+  layout?.selectPanel?.(null)
+  await waitForUi(80)
+}
+
+function openPantheonLauncher() {
+  const ctx = gateCtx as { get?: (name: string) => unknown } | null
+  const layout = ctx?.get?.('layout') as { selectPanel?: (id: string | null) => void } | undefined
+  layout?.selectPanel?.(PANEL_ID)
+}
+
+async function openPantheonSeatConversation(room: { rootSessionId: string; childSessionId: string; mode?: DshSeatSession['mode'] }) {
+  // 用户已主动选择某个席位的完整会话：后续 watcher 不再把右栏抢回拓扑页。
+  pantheonTopologyOpened.add(room.rootSessionId)
+  await openPantheonRoot(room.rootSessionId)
+  const ctx = gateCtx as { get?: (name: string) => unknown } | null
+  const sidebar = ctx?.get?.('sidebarRight') as {
+    mounted?: { getSnapshot?: () => string | undefined }
+    openResource?: (address: string, options?: Record<string, unknown>) => void
+  } | undefined
+  for (let i = 0; i < 30; i += 1) {
+    if (sidebar?.mounted?.getSnapshot?.() === room.rootSessionId) break
+    await waitForUi(60)
+  }
+  if (!sidebar?.openResource) throw new Error('DSH 官方右侧边栏服务不可用')
+  if (sidebar.mounted?.getSnapshot?.() !== room.rootSessionId) throw new Error('官方右侧边栏尚未挂到当前主席会话')
+  sidebar.openResource(
+    subagentChatAddress(room.rootSessionId, room.childSessionId, room.mode || 'continuable'),
+    { kind: 'subagentchat', preferNewPane: true },
+  )
+}
+
+async function openPantheonIssueRoom(issueId: string) {
+  const room = await api<{ rootSessionId: string }>('prepareRoom', { id: issueId })
+  await openPantheonRoot(room.rootSessionId)
+  return room
+}
+
+function PantheonV5Panel({ sessionId: roomRootId }: { sessionId?: string } = {}) {
+  const [sessions, setSessions] = useState<SessionRow[]>([])
+  const [seats, setSeats] = useState<SeatRow[]>([])
+  const [selected, setSelected] = useState('')
+  const [detail, setDetail] = useState<SessionDetail | null>(null)
+  const [reply, setReply] = useState<GetReply | null>(null)
+  const [view, setView] = useState<'home' | 'issue'>('home')
+  const [agentSeat, setAgentSeat] = useState('')
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [workspaces, setWorkspaces] = useState<PantheonWorkspace[]>(readPantheonWorkspaces())
+  const selectedRef = useRef('')
+  const workspaceSyncedRef = useRef(false)
+  selectedRef.current = selected
+  const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const inv = await api<{ sessions: SessionRow[]; seats: SeatRow[] }>('inventory')
+        if (cancelled) return
+        setSessions(inv.sessions); setSeats(inv.seats); setPhase('ready'); setError('')
+        setWorkspaces(readPantheonWorkspaces())
+        if (!workspaceSyncedRef.current) {
+          workspaceSyncedRef.current = true
+          assignPantheonWorkspaces(inv.sessions.map((s) => s.workspaceId || ''))
+          setWorkspaces(readPantheonWorkspaces())
+          void api<{ attached: unknown[]; skipped: unknown[] }>('syncWorkspaceRooms').catch(() => {})
+        }
+        const want = selectedRef.current
+        if (want) {
+          try {
+            const d = await api<GetReply>('get', { id: want })
+            if (!cancelled) { setDetail(d.session); setReply(d) }
+          } catch {
+            if (!cancelled) { selectedRef.current = ''; setSelected(''); setDetail(null); setView('home') }
+          }
+        }
+      } catch (e) { if (!cancelled) { setPhase('failed'); setError(String((e as Error).message || e)) } }
+    }
+    void load(); return () => { cancelled = true }
+  }, [refreshKey])
+  useEffect(() => {
+    if (!roomRootId) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const room = await api<GetReply>('room', { rootSessionId: roomRootId })
+        if (cancelled) return
+        selectedRef.current = room.session.id
+        setSelected(room.session.id)
+        setDetail(room.session)
+        setReply(room)
+        setView('issue')
+        setPhase('ready')
+        setError('')
+      } catch (e) {
+        if (!cancelled) setError(String((e as Error).message || e))
+      }
+    })()
+    return () => { cancelled = true }
+  }, [roomRootId])
+  const liveActive = sessions.some((s) => s.status === 'running' || s.status === 'waiting_input')
+  useEffect(() => {
+    if (!liveActive) return
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') setRefreshKey((k) => k + 1) }, 1500)
+    return () => clearInterval(timer)
+  }, [liveActive])
+  const open = useCallback((id: string) => {
+    if (roomRootId && selectedRef.current !== id) {
+      void openPantheonIssueRoom(id).catch((e) => setError(String((e as Error).message || e)))
+      return
+    }
+    selectedRef.current = id; setSelected(id); setDetail(null); setReply(null); setAgentSeat(''); setView('issue'); setRefreshKey((k) => k + 1)
+  }, [roomRootId])
+  const back = () => { selectedRef.current = ''; setSelected(''); setDetail(null); setReply(null); setAgentSeat(''); setView('home') }
+  const startFromLobby = async (input: PantheonLobbyStart) => {
+    const freshWorkspaces = readPantheonWorkspaces()
+    const workspace = freshWorkspaces.find((row) => row.workspaceId === input.workspaceId)
+      || freshWorkspaces.find((row) => row.assigned)
+      || freshWorkspaces[0]
+    if (!workspace) throw new Error('还没有可用的工作空间，请先在左侧添加一个工作空间')
+    assignPantheonWorkspaces([workspace.workspaceId])
+    const ctx = gateCtx as { get?: (name: string) => unknown } | null
+    const uiWorkspace = ctx?.get?.('uiWorkspace') as {
+      createNamed?: (options: { workspaceId: string; agentPreset?: string }) => Promise<string>
+    } | undefined
+    if (typeof uiWorkspace?.createNamed !== 'function') throw new Error('原生工作空间暂时无法创建会话')
+    const rootSessionId = await uiWorkspace.createNamed({ workspaceId: workspace.workspaceId, agentPreset: 'pantheon' })
+    if (!rootSessionId) throw new Error('原生会话没有返回有效编号')
+    const firstLine = input.text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) || '未命名议题'
+    const started = await api<{ session: SessionDetail }>('start', {
+      title: [...firstLine].slice(0, 120).join(''),
+      context: input.text,
+      seats: input.seats,
+      path: input.path,
+      mode: 'roundtable',
+      workspaceId: workspace.workspaceId,
+      workspaceTitle: workspace.title || '',
+      rootSessionId,
+    })
+    pantheonRoomIds.add(rootSessionId)
+    armPantheonTopologyWatch(rootSessionId)
+    publishPantheonRoom(started?.session)
+    syncPantheonTab(true)
+    await openPantheonRoot(rootSessionId)
+  }
+  const goHome = () => { back(); openPantheonLauncher() }
+  const remove = async (row: SessionRow) => {
+    const running = ACTIVE_STATUSES.includes(row.status)
+    if (!window.confirm(running ? '「' + row.title + '」正在运行，删除会终止并清除全部会话与归档，确定？' : '删除「' + row.title + '」及其全部会话归档？')) return
+    try { await api('remove', { id: row.id }); if (selectedRef.current === row.id) back(); refresh() } catch (e) { setError(String((e as Error).message || e)) }
+  }
+  const openSeat = useCallback(async (seatId: string) => {
+    const issueId = selectedRef.current
+    if (!issueId) return
+    if (roomRootId) pantheonTopologyOpened.add(roomRootId)
+    setAgentSeat(seatId)
+    setError('')
+    try {
+      const room = await api<{ rootSessionId: string; childSessionId: string; mode?: DshSeatSession['mode']; reused?: boolean }>('prepareSeat', { id: issueId, seatId })
+      await openPantheonSeatConversation(room)
+    } catch (e) {
+      setAgentSeat('')
+      setError(String((e as Error).message || e))
+    }
+  }, [])
+  return (
+    <div className="gp5-root">
+      <style>{THEME_STYLE + V5_STYLE}</style>
+      {phase === 'failed' ? (
+        <div className="gp5-shell"><div className="gp5-home"><div className="gp5-empty" data-testid="gp5-error"><div><h3>众神殿数据面不可用</h3><p>{error}</p><button type="button" className="gp5-btn is-primary" onClick={refresh}>重新连接</button></div></div></div></div>
+      ) : phase === 'loading' && view === 'home' ? (
+        <div className="gp5-shell"><div className="gp5-home"><div className="gp5-empty"><div><h3>正在载入众神殿…</h3><p>读取议题、会话和 Agent 状态。</p></div></div></div></div>
+      ) : view === 'issue' && detail ? <V5IssueCanvas session={detail} reply={reply} seats={seats} agentSeat={agentSeat} onAgentSeat={(id) => void openSeat(id)} onBack={goHome} onRefresh={refresh} />
+          : view === 'issue' && selected ? <div className="gp5-shell"><div className="gp5-empty"><div><h3>正在载入议题…</h3></div></div></div>
+            : <V5Home sessions={sessions} seats={seats} workspaces={workspaces} onOpen={open} onStart={startFromLobby} onRemove={(row) => void remove(row)} onRefresh={refresh} />}
     </div>
   )
 }
 
 // ── 会话头门卫（照 wenxue：pantheon 预设会话自动开「圆桌纪要」页签） ──
 
-let gateCtx: unknown = null
 let disposeDbTab: (() => void) | null = null
 
 function syncPantheonTab(visible: boolean) {
@@ -3098,8 +5397,9 @@ function syncPantheonTab(visible: boolean) {
   const ctx = gateCtx as { slots?: { register: (...a: unknown[]) => unknown } } | null
   if (visible && disposeDbTab === null && ctx?.slots) {
     disposeDbTab = ctx.slots.register(
-      { name: 'conversation.view', id: 'pantheon-minutes', order: 39, label: () => '圆桌纪要' },
-      PantheonPanel,
+      // dsh-context 的「编队」是 order 30；众神殿固定排在它右侧相邻位置。
+      { name: 'conversation.view', id: 'pantheon-v5-room', order: 31, label: () => '众神殿' },
+      PantheonV5Panel,
     ) as () => void
   } else if (!visible && disposeDbTab !== null) {
     disposeDbTab()
@@ -3107,15 +5407,65 @@ function syncPantheonTab(visible: boolean) {
   }
 }
 
-function PantheonTabGate({ sessionId, useSessions }: { sessionId?: string; useSessions?: (selector: (state: unknown) => unknown) => unknown }) {
-  const preset = useSessions?.(((state: { byId?: Record<string, { projectionValues?: { agentPreset?: string } }> }) => {
-    const row = sessionId !== undefined ? state.byId?.[sessionId] : undefined
-    const values = row && row.projectionValues
-    return values && typeof values.agentPreset === 'string' ? values.agentPreset : undefined
-  }) as never)
+function PantheonTabGate({ sessionId }: { sessionId?: string }) {
+  const [room, setRoom] = useState(() => sessionId !== undefined && pantheonRoomIds.has(sessionId))
   useEffect(() => {
-    syncPantheonTab(preset === 'pantheon')
-  }, [preset, sessionId])
+    let cancelled = false
+    if (sessionId === undefined) {
+      setRoom(false)
+      syncPantheonTab(false)
+      return
+    }
+    const cached = pantheonRoomIds.has(sessionId)
+    setRoom(cached)
+    if (cached) syncPantheonTab(true)
+    else syncPantheonTab(false)
+    let timer: number | undefined
+    const startTimer = () => {
+      if (timer !== undefined) return
+      timer = window.setInterval(() => {
+        if (document.visibilityState !== 'hidden') void inspect()
+      }, 700)
+    }
+    const stopTimer = () => {
+      if (timer === undefined) return
+      window.clearInterval(timer)
+      timer = undefined
+    }
+    const accept = (session: SessionDetail) => {
+      if (cancelled) return
+      pantheonRoomIds.add(sessionId)
+      setRoom(true)
+      syncPantheonTab(true)
+      // 只有确认是众神殿会场才开始 700ms 轮询；普通会话挂载时只探一次 room。
+      startTimer()
+      considerPantheonTopology(session)
+    }
+    const unsubscribe = subscribePantheonRoom(sessionId, accept)
+    const inspect = async () => {
+      try {
+        const reply = await api<GetReply>('room', { rootSessionId: sessionId })
+        accept(reply.session)
+      } catch {
+        if (cancelled) return
+        // 只有从未确认过会场的 Session 才隐藏标签；已确认会场的偶发轮询失败不闪退。
+        if (!pantheonRoomIds.has(sessionId)) {
+          setRoom(false)
+          syncPantheonTab(false)
+        }
+      }
+    }
+    if (cached) startTimer()
+    void inspect()
+    return () => {
+      cancelled = true
+      unsubscribe()
+      stopTimer()
+    }
+  }, [sessionId])
+  useEffect(() => {
+    syncPantheonTab(room)
+  }, [room])
   return null
 }
 
@@ -3140,11 +5490,18 @@ function apply(ctx: unknown) {
     get?: (name: string) => unknown
   }
   if (!c?.slots) return
-  c.slots.inject('main', () => c.slots!.register({ name: 'main', key: PANEL_ID }, PantheonPanel))
+  c.slots.inject('main', () => c.slots!.register({ name: 'main', key: PANEL_ID }, PantheonV5Panel))
   c.slots.inject('sidebar.panellist', () =>
     c.slots!.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 43, label: '众神殿' }, PanelIcon),
   )
+  c.slots.inject('conversation.composer.dock', () =>
+    c.slots!.register({ name: 'conversation.composer.dock', id: 'pantheon-seat-dock', order: 20 }, PantheonComposerDock),
+  )
+  c.slots.inject('conversation.hero.options', () =>
+    c.slots!.register({ name: 'conversation.hero.options', id: 'pantheon-seat-dock-hero', order: 20 }, PantheonHeroSeatPortal),
+  )
   gateCtx = ctx
+  void syncPantheonNativeWorkspaces()
   type UiWorkspace = {
       createNamed?: (opts: { workspaceId: string; agentPreset?: string }) => Promise<string>
       openSession?: (sessionId: string) => Promise<unknown>

@@ -217,7 +217,7 @@ function materialSections(brief, archiveDir, budget = LIMITS.evidenceInlineBudge
 }
 
 /** 议题简报：分节顺序照 V4 buildBrief。archiveDir = 本场归档区绝对路径（可空）。 */
-export function buildBrief(session, archiveDir = '') {
+export function buildBrief(session, archiveDir = '', options = {}) {
   const b = session.brief || {}
   const parts = ['【议题】\n' + String(b.topic || '').trim()]
   const config = session.config || {}
@@ -226,7 +226,9 @@ export function buildBrief(session, archiveDir = '') {
   if (order.length) {
     const chairId = String(config.chairman || '').trim()
     parts.push('【本场议事设置】\n发言顺序（第 1 位起）：' + order.map((id) => seatNames[id] || id).join(' → ')
-      + (chairId ? '\n主席（轮间汇总席）：' + (seatNames[chairId] || chairId) + '（' + chairId + '）' : ''))
+      + (options.independentChair
+        ? '\n主席（独立主席 / 主对话，不兼任参会席位）：众神殿主席（chairman）\n参会席位：' + order.map((id) => seatNames[id] || id).join('、')
+        : (chairId ? '\n主席（轮间汇总席）：' + (seatNames[chairId] || chairId) + '（' + chairId + '）' : '')))
   }
   parts.push('【工具边界】\n工具为核验与取证服务：只读检查、检索、读文件、跑秒级短命令都行，证据要带出处；写盘仅限席位工作目录内的临时核查产物，业务工作区、系统配置与数据面不动。')
   if (String(b.context || '').trim()) parts.push('【背景与约束】\n' + String(b.context).trim())
@@ -262,6 +264,15 @@ function contributionLine(c, currentRound, archiveDir) {
       text = headRunes(body, LIMITS.stanceCardRunes) + '\n〔分发截断：仅保留节选，原长 ' + runes + ' 字符，全文见贡献 ID ' + c.id + '〕'
     }
   }
+  const writebacks = protocolWritebacks(c)
+  const head = '[' + c.id + '] ' + c.seatName + '（第 ' + c.round + ' 轮）\n贡献 ID：' + c.id
+  return head + '\n' + text + (writebacks.length ? '\n' + writebacks.join('\n') : '')
+}
+
+const ACT_LABEL = { claim: '主张', challenge: '质疑', respond: '回应', revise: '修正', reinforce: '补强', broaden: '拓宽' }
+const VERDICT_LABEL = { accept: '接受', partial: '部分接受', reject: '拒绝' }
+
+function protocolWritebacks(c) {
   const writebacks = []
   const p = c.protocol || {}
   if (p.consensus) writebacks.push('（协议行回写 · 该席第 ' + c.round + ' 轮共识状态：' + (p.consensus === 'yes' ? '一致' : '仍有分歧') + '）')
@@ -273,12 +284,8 @@ function contributionLine(c, currentRound, archiveDir) {
     bits.push('）')
     writebacks.push(bits.join(''))
   }
-  const head = '[' + c.id + '] ' + c.seatName + '（第 ' + c.round + ' 轮）\n贡献 ID：' + c.id
-  return head + '\n' + text + (writebacks.length ? '\n' + writebacks.join('\n') : '')
+  return writebacks
 }
-
-const ACT_LABEL = { claim: '主张', challenge: '质疑', respond: '回应', revise: '修正', reinforce: '补强', broaden: '拓宽' }
-const VERDICT_LABEL = { accept: '接受', partial: '部分接受', reject: '拒绝' }
 
 /**
  * 同轮可见性按议事路径（V4 三协议）：
@@ -302,6 +309,64 @@ function historyItemText(c, currentRound, archiveDir) {
 }
 
 const joinItems = (items, currentRound, archiveDir) => items.map((c) => historyItemText(c, currentRound, archiveDir)).join('\n\n')
+
+/**
+ * Public Journal 窗口（方案 A 的 DSH 自动议事主路径）。
+ *
+ * Context Receipt 里的 from/to 必须与实际发送给席位的动态公共上下文一一对应。
+ * 因此 DSH 路径不再二次筛选 contributions，而是只渲染调用方冻结的 journal
+ * entries；私有直聊、工具中间输出与失败片段从未进入 journal，也就无法从这里
+ * 泄漏。旧 CLI 路径未传 journalWindow 时继续走 buildHistory。
+ */
+function journalEntryLine(session, entry, currentRound, seatId, archiveDir) {
+  if (!entry || entry.kind === 'user-gate') return ''
+  const seqLabel = '[publicSeq ' + entry.publicSeq + ' · 公开' + (entry.kind === 'moderation' ? '主席小结' : entry.kind === 'contribution' ? '陈词' : '输入') + ']'
+  if (entry.kind === 'user-note' || entry.kind === 'user-answer' || entry.kind === 'user-ask') {
+    const note = (session.notes || []).find((item) => item.id === entry.noteId)
+    const noteKind = note?.kind || entry.kind.slice(5)
+    const text = String(note?.text || entry.summary || '').trim()
+    if (noteKind === 'answer') return seqLabel + '\n[用户回答 ' + (note?.id || entry.noteId || '') + '] ' + text + '（正式回答，不是插话：本轮必须把它当作已确认输入，不得再重复问同一个问题）'
+    if (noteKind === 'ask') return seqLabel + '\n[用户点名提问 ' + (note?.id || entry.noteId || '') + (entry.targetSeat ? ' → ' + entry.targetSeat + ' 席' : '') + '] ' + text + '（用户本人点名提问，优先级最高；被点名席必须直接回应）'
+    return seqLabel + '\n[用户插话 ' + (note?.id || entry.noteId || '') + '] ' + text + '（用户本人写下的公开评论，本轮必须直接回应）'
+  }
+  const c = (session.contributions || []).find((item) => item.id === entry.contributionId)
+  if (!c) {
+    const ref = entry.sessionRef
+      ? '\n（全文以 Session ' + entry.sessionRef.sessionId + ' 的公开消息为源）'
+      : ''
+    return seqLabel + '\n' + (entry.seatName || entry.seatId || '席位') + '（第 ' + (entry.round || currentRound) + ' 轮）\n' + String(entry.summary || '') + ref
+  }
+  const body = String(c.content || '').trim()
+  let rendered
+  if (c.phase === 'moderation') {
+    rendered = '【主席轮间小结 · ' + (c.seatName || c.seatId) + '】\n' + body
+  } else if (c.seatId === seatId) {
+    rendered = '（你此前的公开发言 · 第 ' + c.round + ' 轮）\n' + body
+  } else {
+    rendered = '（第 ' + c.round + ' 轮）【' + (c.seatName || c.seatId) + '】\n' + body
+  }
+  const writebacks = protocolWritebacks(c)
+  return seqLabel + '\n' + rendered + (writebacks.length ? '\n' + writebacks.join('\n') : '')
+}
+
+export function buildPublicJournalHistory(session, o = {}) {
+  const entries = (Array.isArray(o.entries) ? o.entries : []).filter((entry) => entry && entry.kind !== 'user-gate')
+  const from = Math.max(0, Number(o.fromPublicSeq) || 0)
+  const to = Math.max(from, Number(o.toPublicSeq) || 0)
+  const currentRound = Math.max(1, Number(o.currentRound) || 1)
+  const head = [
+    '【Public Journal 公共窗口】',
+    '已见游标 publicSeq=' + from + '，本轮冻结边界 publicSeq=' + to + '；窗口新增 ' + entries.length + ' 条公开条目。',
+    '这是本轮唯一的跨席位动态共享上下文：只含已提交的公开陈词、主席摘要与人工公开输入，不含任何席位的私有直聊、工具中间输出或失败片段。',
+  ].join('\n')
+  if (!entries.length) {
+    return head + '\n（本窗口没有新增公开条目。独立开场/互盲轮中这是正常现象，请按自己的独立判断完成本轮任务。）'
+  }
+  const blocks = entries
+    .map((entry) => journalEntryLine(session, entry, currentRound, String(o.seatId || ''), String(o.archiveDir || '')))
+    .filter(Boolean)
+  return head + '\n\n' + blocks.join('\n\n')
+}
 
 /**
  * 历史分发（V4 两段式 × 三形态）：
@@ -383,11 +448,13 @@ export function budgetNote(session) {
 
 export function assembleSeatPrompt(o) {
   const { seat, session, round, phase, position, total, guidance, archiveDir = '', historyMode = 'gradient' } = o
+  const journalWindow = Array.isArray(o.journalWindow) ? o.journalWindow : null
   const path = (session.config?.path) || 'independent'
   const mode = (session.config?.mode) || 'roundtable'
   const histMode = ['delta', 'full'].includes(historyMode) ? historyMode : 'gradient'
   const parts = []
   parts.push('你是众神殿圆桌讨论的参与者「' + seat.name + '」（' + seat.model + '）。本场议事形态：「' + (MODE_LABEL[mode] || mode) + '」，议事路径：「' + (PATH_LABEL[path] || path) + '」。当前是第 ' + round + ' 轮' + (phase === 'opening' ? '开场陈述' : '讨论') + '。你在本轮第 ' + position + ' 位发言，本轮共 ' + total + ' 位。')
+  if (o.independentChair) parts.push('【角色边界】本场主席由独立根主对话「众神殿主席」担任，你不是主席，也不承担轮间小结、派工或终局 Verdict；只完成本席的陈词与取证。Gaea 子席同样只是参会席之一。')
   parts.push(COLLABORATION_RULES)
   parts.push(CONTRIBUTION_CONTRACT)
   parts.push(TOOL_POLICY)
@@ -404,47 +471,133 @@ export function assembleSeatPrompt(o) {
   if (mode === 'inquiry') parts.push(INQUIRY_GUIDANCE)
   if (mode === 'redteam') parts.push(REDTEAM_GUIDANCE)
   parts.push(TRANSLATION_DISCIPLINE)
-  parts.push(buildBrief(session, archiveDir))
-  parts.push(buildHistory(session, round, seat.id, archiveDir, histMode))
-  if (phase === 'discussion' && LAYERED_NOTE[histMode]) parts.push(LAYERED_NOTE[histMode])
+  parts.push(buildBrief(session, archiveDir, { independentChair: Boolean(o.independentChair) }))
+  if (journalWindow) {
+    parts.push(buildPublicJournalHistory(session, {
+      entries: journalWindow, fromPublicSeq: o.fromPublicSeq, toPublicSeq: o.toPublicSeq,
+      currentRound: round, seatId: seat.id, archiveDir,
+    }))
+  } else {
+    parts.push(buildHistory(session, round, seat.id, archiveDir, histMode))
+    if (phase === 'discussion' && LAYERED_NOTE[histMode]) parts.push(LAYERED_NOTE[histMode])
+  }
   parts.push(buildIssueLedger(session))
-  const notes = buildUserNotes(session, round)
-  if (notes) parts.push(notes)
+  if (!journalWindow) {
+    const notes = buildUserNotes(session, round)
+    if (notes) parts.push(notes)
+  }
   if (guidance && String(guidance).trim()) {
     parts.push('【主席定向指令（第 ' + round + ' 轮小结）】\n' + String(guidance).trim() + '\n本指令来自主席小结的私有派工，优先级高于一般议程；与分歧台账、用户插话冲突时，先说明冲突点再执行。')
   }
-  if (session.notes?.some((n) => n.kind === 'answer')) parts.push('若【用户输入】里有正式回答，它覆盖对应问题；不得再向用户重复提问。')
+  if (!journalWindow && session.notes?.some((n) => n.kind === 'answer')) parts.push('若【用户输入】里有正式回答，它覆盖对应问题；不得再向用户重复提问。')
   const budget = budgetNote(session)
   if (budget) parts.push(budget)
   return clampRunes(parts.join('\n\n'))
 }
 
-/** 主席轮间小结的格式要求（主席自己写，经 pantheon_record 落档）。 */
+/** 独立主席轮间小结的格式要求（主席自己写；主席主驱时经 pantheon_chair_summary 落档，
+ *  宿主代执的降级线由 Host 收声主席回复）。 */
 export const MODERATION_FORMAT = [
   '主席轮间小结格式（总共 300 字内，三段）：',
   '1. 真分歧（≤3 条）：一句话一条，注明对峙双方贡献 ID；已达成的方向共识一句带过。',
   '2. 裁决建议：对持续 2 轮以上的分歧给证据强度对比与裁决方向；证据不足的写「交用户裁决」+选项。',
   '3. 下轮必答（1 问）：全员下一轮必须先回答的一个问题——推向收口，不推向展开。',
-  '若剩余轮次 ≤2 或已进行 ≥5 轮：本轮起必须考虑收口——核心方向已定的分歧给裁决建议，未定分歧给「用户决策选项」（各选项代价一句话）；禁止用「继续讨论」当结论。',
-  '私有信封（带外控制，宿主剥除、用户不可见）：三段之后另起一行输出 <pantheon-chair>{"decision":"continue","alignment":"on-track","driftNote":"","assignments":[{"agentId":"席位ID","instruction":"一句话指令"}]}</pantheon-chair>。信封规则：必须是输出的最后内容；alignment 必填——锚定判定，on-track=本轮各席锚定议题核心目标，drift=多数发言漂入实现细节或离题（此时必须写 driftNote 点名漂移点；连续 2 轮 drift 宿主会向全员注入拉回指令）；decision 缺省即 continue，completed/needs-input/blocked 必须带 detail 且终局时不再派工（completed 只是建议收口，宿主按台账与共识门裁决，不越权）；agentId 用参会席位 ID；没有定向指令就不要输出 assignments；信封不计入 300 字限制。',
+  '收口判断：会议没有轮次上限，何时结束由你定。出现下列情形之一就给收口动议——全员共识且无阻塞剩余分歧；成功标准已逐条回应；或继续讨论已无新证据与新核验动作（此时给裁决建议，未定分歧给「用户决策选项」，各选项代价一句话）。禁止用「继续讨论」当结论，也不要为了「再多讨论几轮」重复已经做过的核验。',
+  '私有信封（带外控制，宿主剥除、用户不可见）：三段之后另起一行输出 <pantheon-chair>{"decision":"continue","alignment":"on-track","driftNote":""}</pantheon-chair>。信封规则：必须是输出的最后内容；alignment 必填——锚定判定，on-track=本轮各席锚定议题核心目标，drift=多数发言漂入实现细节或离题（此时必须写 driftNote 点名漂移点；连续 2 轮 drift 宿主会向全员注入拉回指令）；decision 取 continue（进入下一轮）/ completed（收口动议：小结落档后紧接着用 pantheon_chair_verdict 落终局）/ needs-input（必须用户回答才能继续，带 detail：会议停车，等你向用户转述）/ blocked（无法继续，带 detail：会议停在决策门）；停车与收口动议不再派工。你能用 pantheon_chair_dispatch 亲自点名时，下一轮的定向派工直接写进该工具的 guidance，信封里不写 assignments；只有宿主代执的降级线才在信封里写 assignments（agentId 必须是本场参会席位的小写 ID，不得写显示名）。信封不计入 300 字限制。',
+  '本场开启共识停机（untilConsensus）且未达全员一致时：还有可执行核验动作就继续；已没有新核验动作就在裁决建议里给出用户决策选项，并用 needs-input 停车请用户裁决——用户可以选择继续讨论，或在议事面板豁免共识门带缺口收口。你不自行带缺口收口。',
   '定向质询形态（mode=inquiry）场次：下轮必答必须点名一条台账 ID 或目标贡献 ID；若没有任何新的可执行核验动作，明确写「建议直接收口」。',
 ].join('\n')
 
+/** 本场参会席的小写 ID 清单行（提示词里给主席/席位看的唯一合法取值）。 */
+export function seatIdList(session) {
+  const ids = Array.isArray(session?.config?.seats) ? session.config.seats : []
+  return ids.map((id) => id + '（' + ({ codex: 'Codex', gaea: 'Gaea', grok: 'Grok', zcode: 'ZCode' }[id] || id) + '）').join('、')
+}
+
+/** 各席陈词索引（最近 12 条非主席贡献：贡献 ID / 席位 / 轮次 / 协议回写 / 首行）。 */
+function contributionIndex(session) {
+  const rows = (session.contributions || []).filter((c) => c.phase !== 'moderation').slice(-12)
+  if (!rows.length) return '【陈词索引】\n（还没有席位发言。）'
+  const lines = rows.map((c) => {
+    const writebacks = protocolWritebacks(c)
+    const first = headRunes(String(c.content || '').split('\n').map((x) => x.trim()).filter(Boolean)[0] || '', 100)
+    return '- ' + c.id + ' · ' + c.seatName + ' · 第 ' + c.round + ' 轮' + (writebacks.length ? ' · ' + writebacks.map((w) => w.replace(/^（|）$/g, '')).join('；') : '') + ' · ' + first
+  })
+  const mods = (session.contributions || []).filter((c) => c.phase === 'moderation')
+  const last = mods.length ? mods[mods.length - 1] : null
+  return '【陈词索引】（全文可用 pantheon_session_get 读）\n' + lines.join('\n')
+    + (last ? '\n\n【你上一轮的小结 · 第 ' + last.round + ' 轮】\n' + String(last.content || '').trim() : '')
+}
+
+/** 点名单信封的格式要求（信封驱动的主席：外部代理模型无宿主工具时使用的兜底线）。 */
+export const CHAIR_PLAN_FORMAT = [
+  '请只输出一行控制信封（不要别的正文），决定本轮（第 N 轮 discussion）点名哪些席位：',
+  '<pantheon-chair>{"action":"dispatch","calls":[{"seat":"grok","guidance":"一句话定向指令（可省略）"},{"seat":"codex"}],"decision":"continue"}</pantheon-chair>',
+  '规则：seat 必须是本场参会席位的小写 ID；calls 的顺序即点名顺序；圆桌规则要求本轮每个在席席位各发言一次——calls 必须覆盖上面列出的全部可点名席位（漏掉的宿主会按名册顺序补在最后）；guidance 是你给该席的私有派工，优先级高于一般议程。会议没有轮次上限，何时收口由你判断。',
+  '若你判断现在就该停车或收口，改为输出 decision=completed / needs-input / blocked 并带 detail（宿主按台账与共识门裁决）。',
+].join('\n')
+
 /**
- * 参会席担任主席时的轮间汇总提示词。与普通席位提示词分开组装：它要看到
- * 全员本轮与往轮公开记录，只需输出轮间小结与主席信封，不再重复自己的陈词。
+ * 主席点名单任务书（信封驱动）：主席根跑在外部代理模型上、调用不了宿主工具时，
+ * 每轮点名前由宿主问主席要一份点名单；宿主照单执行（主席定谁发言、带什么指令）。
+ */
+export function assembleChairPlanPrompt(o) {
+  const { seat, session, round, pending = [], archiveDir = '' } = o
+  const journalWindow = Array.isArray(o.journalWindow) ? o.journalWindow : null
+  const parts = []
+  parts.push('你是本场众神殿的独立主席（主对话）「' + seat.name + '」。你是主持者：第 ' + round + ' 轮即将开始，请你点名本轮发言席。')
+  parts.push('参会席位（小写 ID）：' + seatIdList(session) + '。')
+  parts.push('本轮尚未发言、可点名的席位：' + (pending.length ? pending.join('、') : '（无）') + '。')
+  parts.push(buildBrief(session, archiveDir, { independentChair: true }))
+  if (journalWindow && journalWindow.length) {
+    parts.push(buildPublicJournalHistory(session, {
+      entries: journalWindow, fromPublicSeq: o.fromPublicSeq, toPublicSeq: o.toPublicSeq,
+      currentRound: round, seatId: 'chairman', archiveDir,
+    }))
+  } else {
+    parts.push(contributionIndex(session))
+  }
+  parts.push(buildIssueLedger(session))
+  const budget = budgetNote(session)
+  if (budget) parts.push(budget)
+  parts.push(CHAIR_PLAN_FORMAT)
+  return clampRunes(parts.join('\n\n'))
+}
+
+/**
+ * 独立主席（chairman）的轮间汇总提示词——宿主代执的降级线（主席根跑在外部代理
+ * 模型上够不着编排工具，或主席连续失联由宿主接管一轮）用它向主席要轮间小结。
+ * 与参会席提示词严格分开：主席根不兼任任何参会席位，只看全员本轮与往轮公开
+ * 记录，输出轮间小结与主席信封；信封里的 assignments 是下一轮的定向派工，宿主
+ * 照单注入该席任务书。旧 CLI 回退线仍可传入所选席位，沿用原“参会席兼任主席”文本。
  */
 export function assembleChairPrompt(o) {
   const { seat, session, round, guidance, archiveDir = '' } = o
+  const journalWindow = Array.isArray(o.journalWindow) ? o.journalWindow : null
   const parts = []
-  parts.push('你是本场众神殿的主席（轮间汇总席）「' + seat.name + '」（' + seat.model + '）。你同时是本场参会席，但本轮这一轮任务只负责第 ' + round + ' 轮轮间小结与主席信封，不替代其他席补写陈词，也不新增自己的普通发言。')
+  const independent = seat?.id === 'chairman'
+  parts.push(independent
+    ? '你是本场众神殿的独立主席（主对话）「' + seat.name + '」。你是根 Session 的主对话，不兼任任何参会席位；Gaea、Codex、Grok、ZCode 都是你的子席，Gaea 子席也不代行主席职责。本轮席位已由宿主按你的点名单（或名册）调度完毕，你只需输出第 ' + round + ' 轮轮间小结与主席信封，不得代替任何席位补写陈词或发言。'
+    : '你是本场众神殿的主席（轮间汇总席）「' + seat.name + '」（' + seat.model + '）。你同时是本场参会席，但本轮这一轮任务只负责第 ' + round + ' 轮轮间小结与主席信封，不替代其他席补写陈词，也不新增自己的普通发言。')
+  if (independent) {
+    parts.push('【独立主席职责】你是本场唯一的主持与编排者，拥有专属工具与技能 `pantheon-chair`。本次是宿主代你执行的一轮（你当前调用不了编排工具，或刚才连续无响应由宿主接管）：不要再调用落档工具，直接按下方格式输出小结与 `<pantheon-chair>` 信封，Host 会收录你的回复并把信封里的派工注入下一轮各席任务书；下一轮点名仍会先征求你的点名单。拿不准局面时可先 `pantheon_session_get` 核清公开贡献、台账与停机信号。')
+  }
   parts.push('【汇总纪律】只依据档案中的公开贡献与台账；引用他人主张必须带贡献 ID；保留少数意见；不把程序跑通冒充判断改善。你整理的是会议记录与下一步议程，最终决定权仍在用户。')
   parts.push(TRANSLATION_DISCIPLINE)
-  parts.push(buildBrief(session, archiveDir))
-  parts.push(buildHistory(session, round, 'chairman', archiveDir, 'full'))
+  parts.push(buildBrief(session, archiveDir, { independentChair: independent }))
+  if (journalWindow) {
+    parts.push(buildPublicJournalHistory(session, {
+      entries: journalWindow, fromPublicSeq: o.fromPublicSeq, toPublicSeq: o.toPublicSeq,
+      currentRound: round, seatId: 'chairman', archiveDir,
+    }))
+  } else {
+    parts.push(buildHistory(session, round, 'chairman', archiveDir, 'full'))
+  }
   parts.push(buildIssueLedger(session))
-  const notes = buildUserNotes(session, round)
-  if (notes) parts.push(notes)
+  if (!journalWindow) {
+    const notes = buildUserNotes(session, round)
+    if (notes) parts.push(notes)
+  }
   if (guidance && String(guidance).trim()) parts.push('【补充汇总指令】\n' + String(guidance).trim())
   const budget = budgetNote(session)
   if (budget) parts.push(budget)
@@ -452,7 +605,7 @@ export function assembleChairPrompt(o) {
   return clampRunes(parts.join('\n\n'))
 }
 
-/** 终局汇总（Verdict）的 JSON schema 要求（主席填，pantheon_verdict 落档）。 */
+/** 终局汇总（Verdict）的 JSON schema 要求（独立主席填；自动轮由 Host 落档，手动托管可用 pantheon_chair_verdict 落档）。 */
 export const VERDICT_SCHEMA_HINT = [
   '终局汇总只输出一个 JSON 对象（不要 Markdown 围栏），字段：',
   '{',
@@ -473,21 +626,36 @@ export const VERDICT_SCHEMA_HINT = [
 
 /**
  * 终局汇总（Verdict）提示词 —— 后端自驱编排（2026-12-18 拍板）的收口件：
- * 循环到达停机判据后由宿主程序化调用汇总席（主席优先，缺席顺延名册），
+ * 循环到达停机判据后由宿主程序化调用独立主席根主对话，
  * 输出严格按 VERDICT_SCHEMA_HINT 的 JSON；宿主解析落档（parseVerdictObject）。
  * V4 synthesisPromptMode 对应物。
  */
 export function assembleVerdictPrompt(o) {
   const { seat, session, archiveDir = '', stopHint = '' } = o
+  const journalWindow = Array.isArray(o.journalWindow) ? o.journalWindow : null
   const parts = []
-  parts.push('你是本场众神殿的汇总席「' + seat.name + '」（' + seat.model + '）。讨论已到达收口点，你负责产出终局汇总（Verdict）。只整理，不新开论证；你的职责是协助整理，不是裁判，最终取舍在用户签注。')
+  const independent = seat?.id === 'chairman'
+  parts.push(independent
+    ? '你是本场众神殿的独立主席（主对话）「' + seat.name + '」。你是根 Session 的主对话，不兼任任何参会席位；讨论已到达收口点，你负责产出终局汇总（Verdict）。不得让任何子席代写终局，也不代替任何席位补写陈词。只整理，不新开论证；你的职责是协助整理，不是裁判，最终取舍在用户签注。'
+    : '你是本场众神殿的汇总席「' + seat.name + '」（' + seat.model + '）。讨论已到达收口点，你负责产出终局汇总（Verdict）。只整理，不新开论证；你的职责是协助整理，不是裁判，最终取舍在用户签注。')
+  if (independent) parts.push('【独立主席终局职责】可使用专属技能 `pantheon-chair` 与工具核验档案（`pantheon_session_get`、`pantheon_ledger_set` 等）；自动收口的最终回复只需按下方格式输出导语 + JSON，不调用 `pantheon_chair_verdict` 重复落档。直接用户主对话/手工收口时可用 `pantheon_chair_verdict`。')
   parts.push('【汇总纪律】只依据档案中的公开贡献与台账；引用他人主张必须带贡献 ID；保留少数意见与可验证反例；缺席席位不虚构立场（缺席写进 risks）；不把程序跑通冒充判断改善。')
   parts.push(TRANSLATION_DISCIPLINE)
-  parts.push(buildBrief(session, archiveDir))
-  parts.push(buildHistory(session, Math.max(1, [...(session.contributions || [])].map((c) => c.round || 0).reduce((a, b) => Math.max(a, b), 0)), 'chairman', archiveDir, 'full'))
+  parts.push(buildBrief(session, archiveDir, { independentChair: independent }))
+  const finalRound = Math.max(1, [...(session.contributions || [])].map((c) => c.round || 0).reduce((a, b) => Math.max(a, b), 0))
+  if (journalWindow) {
+    parts.push(buildPublicJournalHistory(session, {
+      entries: journalWindow, fromPublicSeq: o.fromPublicSeq, toPublicSeq: o.toPublicSeq,
+      currentRound: finalRound, seatId: 'chairman', archiveDir,
+    }))
+  } else {
+    parts.push(buildHistory(session, finalRound, 'chairman', archiveDir, 'full'))
+  }
   parts.push(buildIssueLedger(session))
-  const notes = buildUserNotes(session, 0)
-  if (notes) parts.push(notes)
+  if (!journalWindow) {
+    const notes = buildUserNotes(session, 0)
+    if (notes) parts.push(notes)
+  }
   if (stopHint && String(stopHint).trim()) parts.push('【收口信号（宿主判据，如实参考）】\n' + String(stopHint).trim())
   parts.push('【输出形态】先给一段 200 字内的面向用户的收口导语（结论一句话 + 最大分歧一句话），随后输出终局汇总 JSON。')
   parts.push(VERDICT_SCHEMA_HINT)
