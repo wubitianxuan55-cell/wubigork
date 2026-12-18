@@ -1,4 +1,13 @@
 
+## 2026-12-18 众神殿完善第五批：多轮上下文形态对齐 V4（delta 增量投递 / full 全量窗口 / gradient 梯度）
+
+用户问「agent 多轮议论时上下文如何处理？你看看 V4」。对照 V4 seatHistoryMode（manager.go L1273-1284 选择逻辑 + seat_history.go deltaContributionItems/fullRecordBlock/buildSeatHistory + prompts.go 分层说明行族）落 V5 三形态，提交 `2dee978`。
+
+- **V4 机制结论**：每轮按席位形态动态选历史形态——seeded（Seed 进引擎会话，opt-in，grok 实弹证伪未启用）/ fullWindow（模型席默认：往轮全文内联 36000 字符预算舍最旧，Seed 证伪后的回退形态）/ delta（引擎会话续接席：只发「自你上次发言以来的新增」全文块，治双份记忆）/ gradient（首次调用与会话丢失兜底梯度）；另有 B4 预算阶梯高水位强制降级。
+- **V5 原状的问题**：所有席一律梯度——codex/grok 每轮 resume 续接却重发全量梯度（引擎会话+提示词双份记忆，正是 V4 A5① 要治的病）；zcode 直连席反而被梯度饿着（立场卡/索引，V4 给模型席的是全文）。
+- **落进 V5**：runSeat 按席位选形态——codex/grok 有 resumeId → **delta**（【你的独立上下文】换「你的往轮在引擎侧历史」注记 + 【新增】块 = 本席最后一条贡献之后的存档序条目全文（含主席小结），讨论相附 delta 说明行）；zcode → **full**（【多轮讨论记录（全文）】= seatRecordPart 统一形状逐字内联、本席标「你此前的发言 · 第 N 轮」、36000 超限舍最旧带省略标注、附「无需重新探索」纪律行）；首次/fresh/gaea 子代理 → **gradient**（原分层保真 + 梯度说明行）。opening 相不注入形态说明（V4 同款）。
+- **冒烟 58→64 项**（三形态内容断言 + opening 不注入断言）；verify-all 20 步全绿。**不迁项记档**：historySeeded（V4 证伪未启用）、B4 预算阶梯（V5 无会话预算分层，墙钟预算提示行已在）。
+- 生效须重启 3094（与 95fff9d/16a53a8 同一窗口）。
 ## 2026-12-18 众神殿完善第四批：V4 语义层追齐（真归档分发 + 两段式历史 + 工具纪律三段 + 主席锚定判定）
 
 用户令「继续对齐 V4 的众神殿板块……完善各 agent 的系统提示词、技能、工具这些约束，让众神殿能真正一起讨论问题，至少先追上 V4」。对照 V4 internal/pantheon/prompts.go（882 行）逐段核对后六项差距闭合，提交 `16a53a8`。
