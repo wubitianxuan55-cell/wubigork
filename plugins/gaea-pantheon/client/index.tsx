@@ -475,6 +475,15 @@ const THEME_STYLE = `
 .gp-session-summary{display:block;margin-top:3px;overflow:hidden;color:var(--gp-muted);font-size:10.5px;line-height:1.45;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .gp-session-side{display:flex;align-items:flex-end;flex-direction:column;gap:5px}
 .gp-session-time{color:var(--gp-faint);font-size:9.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gp-session-rowwrap{position:relative}
+.gp-session-del{
+  position:absolute;right:6px;top:7px;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;
+  border:1px solid transparent;border-radius:7px;color:var(--gp-faint);background:color-mix(in srgb,var(--gp-surface) 82%,transparent);
+  opacity:0;cursor:pointer;padding:0;font-size:12px;line-height:1;
+  transition:opacity 160ms var(--gp-ease),color 160ms var(--gp-ease),border-color 160ms var(--gp-ease),background 160ms var(--gp-ease);
+}
+.gp-session-rowwrap:hover .gp-session-del,.gp-session-del:focus-visible{opacity:1}
+.gp-session-del:hover{color:#c0392b;border-color:color-mix(in srgb,#c0392b 36%,transparent);background:color-mix(in srgb,#c0392b 10%,transparent)}
 .gp-rail-empty{padding:26px 14px;color:var(--gp-muted);text-align:center;font-size:12px;line-height:1.7}
 .gp-rail-roster{padding:13px 14px 16px;border-top:1px solid var(--gp-line);background:color-mix(in srgb,var(--gp-surface) 46%,transparent)}
 .gp-rail-roster-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;color:var(--gp-muted);font-size:10.5px}
@@ -2394,7 +2403,12 @@ function SessionView({
         {ACTIVE_STATUSES.includes(session.status) ? (
             <Button variant="outline" onClick={() => void act(async () => { await api('cancel', { id: session.id }) })} disabled={busy}>终止本场</Button>
         ) : null}
-          <Button variant="outline" onClick={() => void act(async () => { await api('remove', { id: session.id }); onBack() })} disabled={busy || session.status === 'running'} title={session.status === 'running' ? '先终止本场再删除' : ''}>删除</Button>
+          <Button variant="outline" onClick={() => {
+            if (!window.confirm(session.status === 'running'
+              ? '「' + session.title + '」正在议事——删除将终止本场并清档（发言与归档一并清除），确定？'
+              : '删除「' + session.title + '」？该场档案与归档将一并清除，不可恢复。')) return
+            void act(async () => { await api('remove', { id: session.id }); onBack() })
+          }} disabled={busy || session.status === 'running'} title={session.status === 'running' ? '先终止本场再删除' : ''}>删除</Button>
         </div>
       </header>
 
@@ -2867,6 +2881,24 @@ function PantheonPanel() {
     setComposing(false)
   }
 
+  // 档案栏删除（2026-12-18 议题删除功能）：confirm 确认 → remove（宿主先终止在途循环再清档）。
+  // 正在看的场被删 → 回议事厅；失败入 Panel 错误条（不静默）。
+  const removeSession = async (row: SessionRow) => {
+    const label = row.title || row.id
+    const running = ACTIVE_STATUSES.includes(row.status)
+    const ok = window.confirm(running
+      ? '「' + label + '」正在议事——删除将终止本场并清档（发言与归档一并清除），确定？'
+      : '删除「' + label + '」？该场档案与归档将一并清除，不可恢复。')
+    if (!ok) return
+    try {
+      await api('remove', { id: row.id })
+      if (selectedRef.current === row.id) backToHall()
+      refresh()
+    } catch (e) {
+      setError(String((e as Error).message || e))
+    }
+  }
+
   return (
     <div className={'gp-root' + (railCollapsed ? ' is-rail-collapsed' : '')}>
       <style>{THEME_STYLE}</style>
@@ -2967,27 +2999,36 @@ function PantheonPanel() {
           {shown.length ? (
             <nav className="gp-session-list" aria-label="议事场次" data-testid="gp-list">
               {shown.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  data-testid="gp-row"
-                  aria-current={selected === s.id ? 'true' : undefined}
-                  className={'gp-session-row' + (selected === s.id ? ' is-active' : '')}
-                  onClick={() => void open(s.id)}
-                >
-                  <span className="gp-session-dot" style={{ background: STATUS_HUE[s.status], color: STATUS_HUE[s.status] }} />
-                  <span className="gp-session-copy">
-                    <span className="gp-session-title">{s.title || s.id}</span>
-                    <span className="gp-session-summary">
-                      {STATUS_LABEL[s.status]} · 发言 {s.contributions} · 台账 {s.openIssues}{s.hasVerdict ? ' · 已出小结' : ''}{s.signedOff ? ' · 已签注' : ''}
+                <div key={s.id} className="gp-session-rowwrap">
+                  <button
+                    type="button"
+                    data-testid="gp-row"
+                    aria-current={selected === s.id ? 'true' : undefined}
+                    className={'gp-session-row' + (selected === s.id ? ' is-active' : '')}
+                    onClick={() => void open(s.id)}
+                  >
+                    <span className="gp-session-dot" style={{ background: STATUS_HUE[s.status], color: STATUS_HUE[s.status] }} />
+                    <span className="gp-session-copy">
+                      <span className="gp-session-title">{s.title || s.id}</span>
+                      <span className="gp-session-summary">
+                        {STATUS_LABEL[s.status]} · 发言 {s.contributions} · 台账 {s.openIssues}{s.hasVerdict ? ' · 已出小结' : ''}{s.signedOff ? ' · 已签注' : ''}
+                      </span>
                     </span>
-                  </span>
-                  <span className="gp-session-side">
-                    <time className="gp-session-time" dateTime={new Date(s.createdAt).toISOString()}>{fmtTime(s.createdAt)}</time>
-                    {s.status === 'interrupted' ? <span className="gp-chip is-warm">可续跑</span> : null}
-                    {s.openIssues > 0 && ACTIVE_STATUSES.includes(s.status) ? <span className="gp-chip">待收口 {s.openIssues}</span> : null}
-                  </span>
-                </button>
+                    <span className="gp-session-side">
+                      <time className="gp-session-time" dateTime={new Date(s.createdAt).toISOString()}>{fmtTime(s.createdAt)}</time>
+                      {s.status === 'interrupted' ? <span className="gp-chip is-warm">可续跑</span> : null}
+                      {s.openIssues > 0 && ACTIVE_STATUSES.includes(s.status) ? <span className="gp-chip">待收口 {s.openIssues}</span> : null}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="gp-row-del"
+                    className="gp-session-del"
+                    aria-label={'删除场次：' + (s.title || s.id)}
+                    title={ACTIVE_STATUSES.includes(s.status) ? '删除（将先终止本场）' : '删除本场档案'}
+                    onClick={() => void removeSession(s)}
+                  >✕</button>
+                </div>
               ))}
             </nav>
           ) : null}
@@ -3009,6 +3050,8 @@ function PantheonPanel() {
             <IconRefreshOutlineRegular />
           </button>
         </header>
+
+        {error && phase !== 'failed' ? <div className="gp-notice gp-notice--danger" role="alert">{error}</div> : null}
 
         {phase === 'failed' ? (
           <div className="gp-view gp-error-state" data-testid="gp-failed" role="alert">

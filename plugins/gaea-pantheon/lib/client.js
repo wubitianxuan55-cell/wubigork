@@ -295,6 +295,15 @@ var THEME_STYLE = `
 .gp-session-summary{display:block;margin-top:3px;overflow:hidden;color:var(--gp-muted);font-size:10.5px;line-height:1.45;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .gp-session-side{display:flex;align-items:flex-end;flex-direction:column;gap:5px}
 .gp-session-time{color:var(--gp-faint);font-size:9.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gp-session-rowwrap{position:relative}
+.gp-session-del{
+  position:absolute;right:6px;top:7px;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;
+  border:1px solid transparent;border-radius:7px;color:var(--gp-faint);background:color-mix(in srgb,var(--gp-surface) 82%,transparent);
+  opacity:0;cursor:pointer;padding:0;font-size:12px;line-height:1;
+  transition:opacity 160ms var(--gp-ease),color 160ms var(--gp-ease),border-color 160ms var(--gp-ease),background 160ms var(--gp-ease);
+}
+.gp-session-rowwrap:hover .gp-session-del,.gp-session-del:focus-visible{opacity:1}
+.gp-session-del:hover{color:#c0392b;border-color:color-mix(in srgb,#c0392b 36%,transparent);background:color-mix(in srgb,#c0392b 10%,transparent)}
 .gp-rail-empty{padding:26px 14px;color:var(--gp-muted);text-align:center;font-size:12px;line-height:1.7}
 .gp-rail-roster{padding:13px 14px 16px;border-top:1px solid var(--gp-line);background:color-mix(in srgb,var(--gp-surface) 46%,transparent)}
 .gp-rail-roster-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;color:var(--gp-muted);font-size:10.5px}
@@ -2220,10 +2229,13 @@ function SessionView({
         ACTIVE_STATUSES.includes(session.status) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: () => void act(async () => {
           await api("cancel", { id: session.id });
         }), disabled: busy, children: "\u7EC8\u6B62\u672C\u573A" }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: () => void act(async () => {
-          await api("remove", { id: session.id });
-          onBack();
-        }), disabled: busy || session.status === "running", title: session.status === "running" ? "\u5148\u7EC8\u6B62\u672C\u573A\u518D\u5220\u9664" : "", children: "\u5220\u9664" })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { variant: "outline", onClick: () => {
+          if (!window.confirm(session.status === "running" ? "\u300C" + session.title + "\u300D\u6B63\u5728\u8BAE\u4E8B\u2014\u2014\u5220\u9664\u5C06\u7EC8\u6B62\u672C\u573A\u5E76\u6E05\u6863\uFF08\u53D1\u8A00\u4E0E\u5F52\u6863\u4E00\u5E76\u6E05\u9664\uFF09\uFF0C\u786E\u5B9A\uFF1F" : "\u5220\u9664\u300C" + session.title + "\u300D\uFF1F\u8BE5\u573A\u6863\u6848\u4E0E\u5F52\u6863\u5C06\u4E00\u5E76\u6E05\u9664\uFF0C\u4E0D\u53EF\u6062\u590D\u3002")) return;
+          void act(async () => {
+            await api("remove", { id: session.id });
+            onBack();
+          });
+        }, disabled: busy || session.status === "running", title: session.status === "running" ? "\u5148\u7EC8\u6B62\u672C\u573A\u518D\u5220\u9664" : "", children: "\u5220\u9664" })
       ] })
     ] }),
     resumable && blockNote ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp-notice gp-notice--warn", children: blockNote }) : null,
@@ -2759,6 +2771,19 @@ function PantheonPanel() {
     setReply(null);
     setComposing(false);
   };
+  const removeSession = async (row) => {
+    const label = row.title || row.id;
+    const running = ACTIVE_STATUSES.includes(row.status);
+    const ok = window.confirm(running ? "\u300C" + label + "\u300D\u6B63\u5728\u8BAE\u4E8B\u2014\u2014\u5220\u9664\u5C06\u7EC8\u6B62\u672C\u573A\u5E76\u6E05\u6863\uFF08\u53D1\u8A00\u4E0E\u5F52\u6863\u4E00\u5E76\u6E05\u9664\uFF09\uFF0C\u786E\u5B9A\uFF1F" : "\u5220\u9664\u300C" + label + "\u300D\uFF1F\u8BE5\u573A\u6863\u6848\u4E0E\u5F52\u6863\u5C06\u4E00\u5E76\u6E05\u9664\uFF0C\u4E0D\u53EF\u6062\u590D\u3002");
+    if (!ok) return;
+    try {
+      await api("remove", { id: row.id });
+      if (selectedRef.current === row.id) backToHall();
+      refresh();
+    } catch (e) {
+      setError(String(e.message || e));
+    }
+  };
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp-root" + (railCollapsed ? " is-rail-collapsed" : ""), children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: THEME_STYLE }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gp-rail" + (railCollapsed ? " is-collapsed" : ""), "aria-label": "\u4F17\u795E\u6BBF\u6863\u6848\u680F", children: [
@@ -2877,40 +2902,53 @@ function PantheonPanel() {
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("br", {}),
           "\u6362\u4E2A\u5173\u952E\u8BCD\u6216\u72B6\u6001\u770B\u770B\u3002"
         ] }) : null,
-        shown.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", { className: "gp-session-list", "aria-label": "\u8BAE\u4E8B\u573A\u6B21", "data-testid": "gp-list", children: shown.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-          "button",
-          {
-            type: "button",
-            "data-testid": "gp-row",
-            "aria-current": selected === s.id ? "true" : void 0,
-            className: "gp-session-row" + (selected === s.id ? " is-active" : ""),
-            onClick: () => void open(s.id),
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp-session-dot", style: { background: STATUS_HUE[s.status], color: STATUS_HUE[s.status] } }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp-session-copy", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp-session-title", children: s.title || s.id }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp-session-summary", children: [
-                  STATUS_LABEL[s.status],
-                  " \xB7 \u53D1\u8A00 ",
-                  s.contributions,
-                  " \xB7 \u53F0\u8D26 ",
-                  s.openIssues,
-                  s.hasVerdict ? " \xB7 \u5DF2\u51FA\u5C0F\u7ED3" : "",
-                  s.signedOff ? " \xB7 \u5DF2\u7B7E\u6CE8" : ""
+        shown.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", { className: "gp-session-list", "aria-label": "\u8BAE\u4E8B\u573A\u6B21", "data-testid": "gp-list", children: shown.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp-session-rowwrap", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "button",
+            {
+              type: "button",
+              "data-testid": "gp-row",
+              "aria-current": selected === s.id ? "true" : void 0,
+              className: "gp-session-row" + (selected === s.id ? " is-active" : ""),
+              onClick: () => void open(s.id),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp-session-dot", style: { background: STATUS_HUE[s.status], color: STATUS_HUE[s.status] } }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp-session-copy", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp-session-title", children: s.title || s.id }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp-session-summary", children: [
+                    STATUS_LABEL[s.status],
+                    " \xB7 \u53D1\u8A00 ",
+                    s.contributions,
+                    " \xB7 \u53F0\u8D26 ",
+                    s.openIssues,
+                    s.hasVerdict ? " \xB7 \u5DF2\u51FA\u5C0F\u7ED3" : "",
+                    s.signedOff ? " \xB7 \u5DF2\u7B7E\u6CE8" : ""
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp-session-side", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { className: "gp-session-time", dateTime: new Date(s.createdAt).toISOString(), children: fmtTime(s.createdAt) }),
+                  s.status === "interrupted" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp-chip is-warm", children: "\u53EF\u7EED\u8DD1" }) : null,
+                  s.openIssues > 0 && ACTIVE_STATUSES.includes(s.status) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp-chip", children: [
+                    "\u5F85\u6536\u53E3 ",
+                    s.openIssues
+                  ] }) : null
                 ] })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp-session-side", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { className: "gp-session-time", dateTime: new Date(s.createdAt).toISOString(), children: fmtTime(s.createdAt) }),
-                s.status === "interrupted" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp-chip is-warm", children: "\u53EF\u7EED\u8DD1" }) : null,
-                s.openIssues > 0 && ACTIVE_STATUSES.includes(s.status) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp-chip", children: [
-                  "\u5F85\u6536\u53E3 ",
-                  s.openIssues
-                ] }) : null
-              ] })
-            ]
-          },
-          s.id
-        )) }) : null
+              ]
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "button",
+            {
+              type: "button",
+              "data-testid": "gp-row-del",
+              className: "gp-session-del",
+              "aria-label": "\u5220\u9664\u573A\u6B21\uFF1A" + (s.title || s.id),
+              title: ACTIVE_STATUSES.includes(s.status) ? "\u5220\u9664\uFF08\u5C06\u5148\u7EC8\u6B62\u672C\u573A\uFF09" : "\u5220\u9664\u672C\u573A\u6863\u6848",
+              onClick: () => void removeSession(s),
+              children: "\u2715"
+            }
+          )
+        ] }, s.id)) }) : null
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", { className: "gp-rail-roster", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp-rail-roster-head", children: [
@@ -2937,6 +2975,7 @@ function PantheonPanel() {
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: detail ? detail.id : "\u672C\u673A \xB7 \u6863\u6848\u53EA\u8BFB" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp-icon-btn", onClick: refresh, "aria-label": "\u5237\u65B0\u540D\u518C\u4E0E\u6863\u6848", title: "\u5237\u65B0\u540D\u518C\u4E0E\u6863\u6848", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconRefreshOutlineRegular, {}) })
       ] }),
+      error && phase !== "failed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp-notice gp-notice--danger", role: "alert", children: error }) : null,
       phase === "failed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp-view gp-error-state", "data-testid": "gp-failed", role: "alert", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconWarningTriangleOutlineRegular, {}),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [

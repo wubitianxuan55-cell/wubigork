@@ -236,6 +236,16 @@ export default {
     await setValue(search, '')
     await settle()
 
+    // ── 议题删除（档案栏行悬停钮，2026-12-18）──
+    window.confirm = () => false
+    await click(qa('[data-testid="gp-row-del"]')[0])
+    await settle(60)
+    t('删除需确认：confirm 拒绝则不清档', calls.filter((c) => c.body && c.body.endpoint === 'remove').length === 0)
+    window.confirm = () => true
+    await click(qa('[data-testid="gp-row-del"]')[0])
+    await settle(60)
+    t('删除确认后调 remove（宿主先终止在途循环再清档）', calls.filter((c) => c.body && c.body.endpoint === 'remove').length === 1)
+
     // ── 中断场续跑 ──
     await click(byText('[data-testid="gp-row"]', '清单重编分歧场'))
     await settle()

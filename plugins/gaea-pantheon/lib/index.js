@@ -946,9 +946,13 @@ export function createService({ home, inject = {} }) {
       }
       case 'remove': {
         const id = String(payload.id || '')
+        const victim = store.get(id)
         running.get(id)?.abort()
         running.delete(id)
-        return { ok: store.remove(id) }
+        const removed = store.remove(id)
+        // 删档必须留痕（2026-12-18：两场旧档无痕消失无从追责——宿主日志是唯一审计面）
+        console.error('[gaea-pantheon] remove: id=' + id + ' title=' + String(victim?.title || '') + ' status=' + String(victim?.status || '') + ' removed=' + removed + ' at=' + new Date().toISOString())
+        return { ok: removed }
       }
       case 'signoff': {
         const s = need(store.get(String(payload.id || '')))
