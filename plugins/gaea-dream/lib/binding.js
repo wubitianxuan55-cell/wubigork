@@ -182,6 +182,18 @@ export async function listImageEngines() {
   return out
 }
 
+// resolveEngineById 按引擎 id 取启用行（视频等显式选引擎的消费端用）。
+// 与生图绑定不同：不要求 capabilities.video，也不把未知 kind 强行当生图模型。
+export async function resolveEngineById(id) {
+  const engineId = String(id || '').trim()
+  if (!engineId) return null
+  const mc = MC_DIR()
+  const enginesDoc = mc ? await readJson(join(mc, 'engines.json')) : null
+  const row = engineRowOf(enginesDoc, engineId)
+  if (!row || row.enabled === false || !row.baseUrl) return null
+  return { id: engineId, ...row }
+}
+
 // resolveCredential 引擎取 Key（绘梦消费链，永不回显明文给面板）。
 // xai 订阅 token 以插件文件为第一源（$DSH_HOME/xai-oauth.json credential.access
 // ——dsh-xai-oauth 巡检续期直写，永远最新；凭据缝注入值实测可能滞留旧 token）。

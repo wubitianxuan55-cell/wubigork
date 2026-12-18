@@ -12,6 +12,8 @@ const gaeaRoot = join(here, '..', '..')
 const PLAN = [
   ['dream-gallery.test.mjs', 'plugins/gaea-dream/lib'],
   ['dream-runtime.test.mjs', 'plugins/gaea-dream/lib'],
+  ['dream-video.test.mjs', 'plugins/gaea-dream/lib'],
+  ['dream-speech.test.mjs', 'plugins/gaea-dream/lib'],
   ['imagegen.test.mjs', 'plugins/gaea-dream/lib'],
   ['sidepanel.test.mjs', 'plugins/gaea-sidepanel/lib'],
   ['feedback.test.mjs', 'plugins/gaea-desktop/lib'],

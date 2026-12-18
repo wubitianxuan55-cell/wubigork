@@ -1,7 +1,7 @@
 {
   "name": "gaea-dream",
   "version": "0.2.0",
-  "description": "Gaea 自建：绘梦真面板——生成工作台（模型中心生图绑定消费端，OpenAI 兼容链）+ 本机图库（纯宿主，无旁车）。",
+  "description": "Gaea 自建：绘梦真面板——模型中心生图绑定消费端（OpenAI 兼容链）+ 本机图库 + Gaea 多媒体生成通道（xAI grok-imagine-video-1.5 视频；本地 Breeze-TTS-2 / xAI grok-tts 配音，产物均本机落盘）。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

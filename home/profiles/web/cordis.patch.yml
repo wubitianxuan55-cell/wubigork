@@ -1262,13 +1262,12 @@
 # cleanup failed）。已移除；要恢复 dsh-ops 先确认上游出了适配版，别在插件页直接打开。
 - id: dsh-better-sidebar-plugin-office
   disabled: false
-# dsh-boot-video（开机动画）：2026-12-13 曾并入 gaea-desktop（客户端工厂体内嵌 + 宿主面
-# 代激活，插件页显示「已停用」）；2026-12-16 插件页把它切回「开」时与内嵌份同 id 撞
-# settings.section 注册，桌面件全灭（fix 39ab36e）。同日拍板拆回独立形态：包是市场官方件
-# （node_modules 零改动），列回 dsh.profile.bundles 作独立启动层（排在 dshmarket 之后、
-# 自建件之前，覆盖层抢早绘制）。这里不写行=默认启用；插件页开关它是安全操作，只影响
-# 片头与设置页本身，不会再连累别的件。check-patch-yaml 守着：bundles 必须列它、
-# disabled 行不许回提交树。
+# dsh-boot-suite（开机动画，2026-12-18）：已从旧 dsh-boot-video 整体切到 npm 最新
+# 2.16.19（两幕代码动画 / 导入视频 / 三段转场 / 自备 BGM / 聊天背景同一套件）。
+# 只作独立启动层：dependencies + dsh.profile.bundles 两处登记，补丁不写启用/停用行；
+# 不并入 gaea-desktop、不改 node_modules 上游包。当前 Gaea 成片与全部设置都在数据家
+#（home/dsh-startup.json → template: custom-mxt3h8mr），运行期可热换；升级/替换手册见
+# docs/gaea-boot-suite-guide-2026-12-18.md。check-patch-yaml 钉精确版本并禁旧件回潮。
 
 # ── dsh-wubi：编程/文学两板块的破甲注入通道（2026-12-16 用户令「wubi 只服务于编程模式和
 # 文学模式，其它模式不要加载」——恢复 12-15 原拍板面）──

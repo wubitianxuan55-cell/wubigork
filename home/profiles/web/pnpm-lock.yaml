@@ -23,9 +23,9 @@ importers:
       dsh-bloom-theme:
         specifier: ^0.33.0
         version: 0.33.0
-      dsh-boot-video:
-        specifier: ^1.0.2
-        version: 1.0.2
+      dsh-boot-suite:
+        specifier: 2.16.19
+        version: 2.16.19
       dsh-context:
         specifier: 0.95.3
         version: 0.95.3
@@ -1277,14 +1277,9 @@ packages:
     resolution: {integrity: sha512-RHcvnVdZWAkwtyFepTiTkFFNsp8JtQhgSw21fkS+/aSxP0ZRnKsoL/DThsOFI16at+kkk8rmoCzmnRGC1Lyu7A==}
     engines: {dsh: '>=0.2.2-rc.1'}
 
-  dsh-boot-video@1.0.2:
-    resolution: {integrity: sha512-AuEJ+JYEjxXoXWKP8afG1u5aq+615mVHpudZR2HbtQzJ7TtbDzV5444qmix+7N3GlCIXF1qW2znZxraOUhAF1A==}
+  dsh-boot-suite@2.16.19:
+    resolution: {integrity: sha512-yGJNcQauRqLh0dGT8Au05s2sP8LnY51jSKZmn5n0hbzGRbib4cwuyD9ZwLlMyT/t88bWWGMsJN+zq5vZde1Q3A==}
     engines: {node: '>=20'}
-    peerDependencies:
-      react: ^18.2.0
-    peerDependenciesMeta:
-      react:
-        optional: true
 
   dsh-context@0.95.3:
     resolution: {integrity: sha512-vWXM67QkqjGkWIB80RmXE3+e9Cj2i/0wlA72RaE1IdJC+rVs4VQOEeGCtHyguhQU0hXzYGfATFJCoxPhhXqUrw==}
@@ -3490,7 +3485,7 @@ snapshots:
 
   dsh-bloom-theme@0.33.0: {}
 
-  dsh-boot-video@1.0.2: {}
+  dsh-boot-suite@2.16.19: {}
 
   dsh-context@0.95.3:
     dependencies:

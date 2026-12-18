@@ -27,6 +27,8 @@ import { ensureGallery, jobView, runGeneration, bindingView } from './runtime.js
 import { listImageEngines, resolveBinding } from './binding.js'
 import { listLoras } from './comfyui.js'
 import { registerImageGenTool } from './imagegen.js'
+import { startVideoGeneration, videoJobView } from './video-runtime.js'
+import { synthesizeSpeech } from './speech-runtime.js'
 
 export const name = 'gaea-dream'
 
@@ -46,12 +48,27 @@ async function dispatch(ctx, body) {
     return { engines: await listImageEngines() }
   }
 
+  // 配音是同步请求（默认本地 Breeze，显式 engine=xai 为备用）：落 audio/ 并记 speech.json。
+  if (endpoint === 'generateSpeech') {
+    return { asset: await synthesizeSpeech(ctx, payload) }
+  }
+
   const store = await ensureGallery()
 
   if (endpoint === 'generate') return runGeneration(ctx, payload)
 
   if (endpoint === 'getProgress') {
     return { job: jobView() }
+  }
+
+  // xAI 视频是独立单槽（不占生图作业位）。start 立即回快照，调用方轮询
+  // getVideoProgress；成片落 storages/gaea-dream/videos，供 dsh-boot-suite 导入。
+  if (endpoint === 'startVideoGeneration') {
+    return { job: startVideoGeneration(ctx, payload) }
+  }
+
+  if (endpoint === 'getVideoProgress') {
+    return { job: videoJobView() }
   }
 
   if (endpoint === 'listLoras') {

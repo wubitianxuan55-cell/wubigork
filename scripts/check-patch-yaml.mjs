@@ -413,27 +413,47 @@ if (!profilePkg.dependencies?.['gaea-toolbox'] || !profilePkg.dsh?.profile?.bund
   console.error('FAIL: gaea-toolbox must remain the single preset-level skill/MCP manager')
   process.exit(1)
 }
-// dsh-boot-video 独立启动层（2026-12-16 拆分拍板）：上游市场官方件原样跑
-// （dependencies + dsh.profile.bundles），不再并入 gaea-desktop——双轨形态（内嵌份 +
-// 独立份同 id 撞 settings.section）正是 2026-12-16 品牌标全灭事故的根因（fix 39ab36e）。
-// 拆分后插件页开关它是安全操作；提交树里它必须处于启用形态：bundles 列了、补丁里
-// 没有停用行；内嵌工厂体不得回潮。
+// dsh-boot-suite 独立启动层（2026-12-18 用户令升级并重做开机动画）：
+//   - npm 最新版 2.16.19 精确钉住；dependencies + dsh.profile.bundles 两处都在；
+//   - 旧 dsh-boot-video 依赖/bundle 必须退场，避免两套首屏注入器并存；
+//   - 不并入 gaea-desktop、补丁里不得有 disabled:true；上游包目录保持原样，
+//     Gaea 的设置与生成素材都在 DSH_HOME（dsh-startup.json / startup-templates /
+//     storages/gaea-dream），升级换包不吃用户片头。
 {
-  const inBundles = (profilePkg.dsh?.profile?.bundles || []).includes('dsh-boot-video')
-  if (!inBundles || !profilePkg.dependencies?.['dsh-boot-video']) {
-    console.error('FAIL: dsh-boot-video 必须是独立启动层（dependencies + dsh.profile.bundles 都要列）——上游官方件原样跑，不得并回 gaea-desktop')
+  const pkgName = 'dsh-boot-suite'
+  const wantVersion = '2.16.19'
+  const inBundles = (profilePkg.dsh?.profile?.bundles || []).includes(pkgName)
+  if (!inBundles || !profilePkg.dependencies?.[pkgName]) {
+    console.error(`FAIL: ${pkgName} 必须是独立启动层（dependencies + dsh.profile.bundles 都要列）`)
     process.exit(1)
   }
-  const disabledRows = doc.filter((e) => e.id === 'boot-video' && e.disabled === true)
+  if (profilePkg.dependencies[pkgName] !== wantVersion) {
+    console.error(`FAIL: ${pkgName} 精确版本应为 ${wantVersion}（升级时同步改校验与本机验证记录）`)
+    process.exit(1)
+  }
+  if (profilePkg.dependencies?.['dsh-boot-video'] || (profilePkg.dsh?.profile?.bundles || []).includes('dsh-boot-video')) {
+    console.error('FAIL: 旧 dsh-boot-video 仍在依赖或 bundles 中——新版 dsh-boot-suite 已接管开机动画，两套不得并存')
+    process.exit(1)
+  }
+  const disabledRows = doc.filter((e) => [pkgName, 'boot-suite'].includes(e.id) && e.disabled === true)
   if (disabledRows.length) {
-    console.error('FAIL: 补丁里有 `- id: boot-video / disabled: true`（插件页写回的停用行）——开机动画启用是提交树的既定形态；插件页随手能切，提交前删掉这行')
+    console.error('FAIL: 补丁里有 dsh-boot-suite / boot-suite 的 disabled:true 行——开机动画必须保持启用')
     process.exit(1)
   }
-  if (fs.existsSync(join(root, 'plugins/gaea-desktop/client/bootvideo.client.js'))) {
-    console.error('FAIL: plugins/gaea-desktop/client/bootvideo.client.js 又出现了（内嵌工厂体已拆出）——删掉它与 client/index.tsx 里的引用')
+  if (fs.existsSync(join(root, 'plugins/gaea-desktop/client/bootvideo.client.js'))
+    || fs.existsSync(join(root, 'plugins/gaea-desktop/client/bootsuite.client.js'))) {
+    console.error('FAIL: 开机动画内嵌件又回 gaea-desktop——dsh-boot-suite 必须保持独立 bundle')
     process.exit(1)
   }
-  console.log('boot-video: standalone（上游官方件，bundles 独立启动层；gaea-desktop 不再内嵌）')
+  const installed = join(root, 'home/profiles/web/node_modules', pkgName, 'package.json')
+  if (fs.existsSync(installed)) {
+    const version = JSON.parse(fs.readFileSync(installed, 'utf8')).version
+    if (version !== wantVersion) {
+      console.error(`FAIL: 已安装 ${pkgName}@${version}，校验钉的是 ${wantVersion}——升级后同步更新守卫与本机验证记录`)
+      process.exit(1)
+    }
+  }
+  console.log(`boot-suite: ${wantVersion} standalone（bundles 独立启动层；旧 boot-video 已退场；gaea-desktop 不内嵌）`)
 }
 // 自建包登记一致性（四处缺一则重启后不加载）：profile 依赖里的 link: 自建包必须同时
 // ①插件目录在、②bundles 列了、③pnpm 锁 importer 记了同一条声明；反过来 bundles 里的
