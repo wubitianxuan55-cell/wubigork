@@ -185,6 +185,8 @@ let session
 {
   const inv = await call('inventory')
   check('inventory：路由可用、席位探针在回包里', Array.isArray(inv.seats) && inv.seats.length === 4 && Array.isArray(inv.sessions))
+  const inv2 = await call('inventory')
+  check('inventory：席位探针 60s TTL 缓存（两次调用同一数组，直播轮询不再每 1.5s 起探针子进程）', inv2.seats === inv.seats)
   const started = await call('start', { title: '测试议题', seats: ['codex', 'zcode'], context: '背景材料', successCriteria: '有结论' })
   session = started.session
   check('start：建场成功、名册与状态正确', session && session.status === 'briefing' && session.config.seats.join(',') === 'codex,zcode', JSON.stringify(session.config))

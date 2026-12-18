@@ -65,6 +65,19 @@ export function createService({ home }) {
 
   const roundOf = (session) => Math.max(0, ...(session.contributions || []).map((c) => c.round || 0))
 
+  // 席位探针 TTL 缓存（2026-12-18 前端完善批）：probeAllSeats 每席 spawnSync
+  // `--version`，直播轮询 1.5s 一次 inventory 若每次实探 = 每 1.5s 起两个子进程。
+  // 探针只查存在性/版本、不发模型请求，60s 缓存不损开议决策；主席工具面
+  // pantheon_seats 仍走实时 probeAllSeats（开议前核对名册要新鲜值）。
+  const PROBE_TTL_MS = 60 * 1000
+  let probeCache = null // { at, rows }
+  const probeSeatsCached = async () => {
+    if (probeCache && Date.now() - probeCache.at < PROBE_TTL_MS) return probeCache.rows
+    const rows = await probeAllSeats()
+    probeCache = { at: Date.now(), rows }
+    return rows
+  }
+
   // ── 记录贡献（协议解析 + 台账全生命周期 + 信封处理 + 停机捕获）──
 
   const contributionByID = (session, id) => (session.contributions || []).find((c) => c.id === id) || null
@@ -524,7 +537,7 @@ export function createService({ home }) {
     switch (endpoint) {
       case 'inventory': {
         store.flushAll()
-        const [sessions, seats] = await Promise.all([store.list(), probeAllSeats()])
+        const [sessions, seats] = await Promise.all([store.list(), probeSeatsCached()])
         return { dataRoot, sessions, seats }
       }
       case 'get': {
