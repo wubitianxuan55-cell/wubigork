@@ -4,11 +4,12 @@ packages:
 nodeLinker: hoisted
 autoInstallPeers: false
 minimumReleaseAgeExclude:
-  - dsh-context@0.93.0 || 0.94.0 || 0.94.1 || 0.95.0 || 0.95.3
-  - dshmarket@1.88.0 || 1.88.1 || 1.88.2 || 1.88.3
+  - dsh-context@0.93.0 || 0.94.0 || 0.94.1 || 0.95.0 || 0.95.3 || 0.97.0
+  - dshmarket@1.88.0 || 1.88.1 || 1.88.2 || 1.88.3 || 1.88.4
   - '@huanlin/dsh-plugin-better-sidebar-plugin-audio@0.1.1'
   - dsh-xai-oauth@0.1.6
   - dsh-ops@0.5.8
   - '@changfenhuang/dsh-genui@0.18.2'
+  - dsh-bloom-theme@0.34.0
 allowBuilds:
   protobufjs: false

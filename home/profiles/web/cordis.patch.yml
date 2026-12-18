@@ -16,6 +16,10 @@
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
+    # 2026-12-18：全局默认模型改 Gaea 自己的 DeepSeek（原生 deepseek-account）。
+    # 此前残留的 acp:pantheon-codex / deepseek-flash 是 V4 时代「DeepSeek 经 Codex
+    # 引擎」的旧路由——没被板块绑定覆盖的新会话会落到它上面，众神殿主席根因此
+    # 调不到编排工具。check-patch-yaml 守「默认模型不得是 acp:pantheon-codex」。
     provider: deepseek-account
     model: deepseek-flash
 # dsh-ops 挂起（2026-12-12 用户拍板）：0.5.7 未适配宿主 0.3.0，启用仅注入 ops_status、
@@ -1338,3 +1342,20 @@
   disabled: true
 - id: dsh-wubi-redteam-ui
   disabled: true
+- id: subagent-model-selection-settings
+  name: "@deepseek-ai/dsh-tool-subagent/model-selection-settings"
+  config:
+    enabled: true
+    allowedModels:
+      - provider: acp:pantheon-zcode
+        model: account:bigmodel-individual-coding-plan\GLM-5.3-Flash
+      - provider: acp:pantheon-grok
+        model: grok-4.7
+      - provider: acp:pantheon-codex
+        model: deepseek-flash
+      - provider: zai-coding-cn
+        model: glm-5.3-flash
+      - provider: xai
+        model: grok-4.7
+      - provider: deepseek-account
+        model: deepseek-flash

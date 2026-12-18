@@ -13,16 +13,26 @@
         provider: deepseek-account
         model: deepseek-flash
       cost:
-        provider: zai-coding-cn
-        model: glm-5.3-flash
+        provider: deepseek-account
+        model: deepseek-flash
         reasoningEffort: high
       proposal:
         provider: deepseek-account
         model: deepseek-flash
         reasoningEffort: high
-      standard:
+      # 众神殿主席（2026-12-18 用户拍板：主席用 Gaea 自己的 DeepSeek）——必须是原生
+      # deepseek-account 档；acp:pantheon-codex 那类经外部代理引擎的 DeepSeek 是 V4
+      # 时代的旧路由，调不到宿主编排工具。check-patch-yaml 守这一条。
+      pantheon:
         provider: deepseek-account
         model: deepseek-flash
+        reasoningEffort: high
+      pantheon-gaea:
+        provider: zai-coding-cn
+        model: glm-5.3-flash
+      standard:
+        provider: zai-coding-cn
+        model: glm-5.3-flash
       wenxue:
         provider: xai
         model: grok-4.7

@@ -11,6 +11,9 @@
 /.worktrees/
 /.zcode/
 /.gaea/work/
+# 旁车办公工具的文档渲染输出（sidecar officetools docrender）：造价业务件的 PDF/PNG，
+# 是用户数据不是源码，发包口径「不含用户数据」。
+/.gaea/renders/
 /_smoke_test/
 /logs/
 
@@ -56,3 +59,7 @@ desktop.ini
 
 # 旁车源码树里的构建产物（go build ./... 会在模块根吐 exe）
 sidecar/*.exe
+
+# vendored ACP adapter ships its own (untracked) dependency folder one level deeper than
+# /plugins/*/node_modules/ reaches; keep it out of git as well.
+/plugins/@goodjin2/*/node_modules/
