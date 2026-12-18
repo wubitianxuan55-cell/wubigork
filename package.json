@@ -1,10 +1,11 @@
 {
   "name": "gaea-v5-base",
-  "version": "5.0.9",
+  "version": "5.0.10",
   "private": true,
   "dependencies": {
     "@deepseek-ai/dsh": "0.3.0-rc.2",
     "@deepseek-ai/dsh-atomic-write": "0.3.0-rc.2",
+    "@goodjin2/dsh-acp-agent": "file:plugins/@goodjin2/dsh-acp-agent",
     "esbuild": "0.28.2",
     "yaml": "2.9.1",
     "zcode-acp-server": "0.118.1"
