@@ -1,4 +1,16 @@
 
+## 2026-12-18 众神殿完善第六批：V4 编排语义层追齐（台账生命周期/停机判据族/主席信封/中断恢复）
+
+用户令「先把 V4 众神殿读懂」——通读 V4 internal/pantheon 全部 22 个文件（types/manager 3653 行/runner/agents/prompts/gates/budget/did/chair_envelope+receipt/seatstate/seat_ring/seat_question/coverage/preset/discussion_act/evidence/observe/trace/transcript/attestation/eval/rolefile/export）后，把编排语义层一次落齐。提交 `88c1273`。
+
+- **分歧台账全生命周期**：respond/revise 绑条目（回应结论+证据+回应人+贡献 ID，不代替提出者撤回）；提出者自撤（consensus=yes 且无残留 → 自己的 open 条目 resolved 带去向）；质疑目标必须存在+不得自指；同席同措辞=同一分歧只推 LastSeenIn、措辞变化=演化开新条；归因（主张方/异议方/反证）只从明确引用归因。
+- **停机判据族**：untilConsensus 进 config；stop 信号（共识达成/DID 剩余可执行核验/分流 hint）随 seat_run/record/session_get 回给主席；verdict 共识门（未达一致且未到上限拒绝+给走向；到上限放行+consensusShortfallWarning+标 Partial）；DID 消费随主席小结记账；落档后 open→dissent。
+- **翻转举证审计**：no→yes 未引用贡献 ID → 从众嫌疑留痕。
+- **主席信封结构化**：<pantheon-chair> 信封解析（最后完整信封/可见文本剥除/malformed 降级）；派工上限 8+只认参会席位+终局带派工即忽略；needs-input/blocked 落停车（completed 不越权）；连续 2 轮 drift → 宿主拉回注入全员议程；重复派工 ≥3 告警；派工回执（spoke≠完成）随 get/record 回传；信封派工自动并入席位任务书。MODERATION_FORMAT 升级为信封规范原文。
+- **可靠性**：瞬时失败自动重试一次（每席每场 ≤1）；引擎报错零正文丢弃续接 ID；宿主重启 running→interrupted+RPC resume；RPC complete 手动收口走同一共识门；用户插话自动开 blocking 条目。
+- **冒烟 64→79 项**；verify-all 20 步全绿。**实弹发现**：冒烟里 codex 真席自发写出「剩余分歧+翻转条件+下一步核验」→ DID 信号正确判「继续讨论有依据」——判据族一次通过。
+- **不迁项记档**：seatguard 三道确定性闸（架构差异）、historySeeded（证伪）、B4 预算降级、环形互动检测（V4 自己未接线）、观测出处体系（origin/authority/incarnation——V5 单发架构无长驻观测面）、ToolEvidence 工具事件计数（V5 CLI 单发拿不到流内工具轨迹；codex --json 可数 item 事件留 P1）、图片附件/文件席位/协议对照 Evaluation/匿名盲评（二期素材）。
+- **途中事故**：home/cordis.patch.yml 出现运行中宿主的绑定写入（cost 从 zai-coding-cn 换 deepseek-account）——live 态不入库不回滚，提交前看 profile diff 的纪律再次生效。
 ## 2026-12-18 众神殿完善第五批：多轮上下文形态对齐 V4（delta 增量投递 / full 全量窗口 / gradient 梯度）
 
 用户问「agent 多轮议论时上下文如何处理？你看看 V4」。对照 V4 seatHistoryMode（manager.go L1273-1284 选择逻辑 + seat_history.go deltaContributionItems/fullRecordBlock/buildSeatHistory + prompts.go 分层说明行族）落 V5 三形态，提交 `2dee978`。
