@@ -12,8 +12,11 @@
 //     type="turn.completed"（或旧信封 payload.kind）+ payload.response → 权威全文
 //     {"type":"status","phase":"step_end","usage":{…}} → 步账
 //
-// grok 通道（spike）：Grok Build 引擎自起 + 命名管道 RPC。spike 通过前，
-// runGrokSeat 返回明确的 unavailable 错误；回落通道（xAI API 模型席）见文件尾。
+// grok 通道（2026-12-18 打通）：官方 Grok Build CLI（xai-org/grok-build——与桌面应用
+// 同款 agent harness 的官方无头面，装 ~/.grok/bin）。引擎通道优先；CLI 缺位/未鉴权时
+// 回落 xAI API（grok 席原有回落口）。此前 spike 的「桌面引擎自起 + 命名管道 RPC」路线
+// 撤销——官方 CLI 就是同一 harness 的正规打包（daemon.log 里的 agent harness 与 CLI
+// 同源），无需逆向桌面应用的私有管道协议。
 //
 // zcode 通道（2026-12-17 定稿，双通道）：
 //   CLI   → 种子会话续接（GAEA_PANTHEON_ZCODE_SEED_SESSION 给出 TUI 里 /model 建好的
@@ -29,7 +32,7 @@ import { spawn } from 'node:child_process'
 import { writeFileSync, mkdirSync, existsSync, rmSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { clampRunes, LIMITS } from './brief.js'
-import { isScript, resolveOnPath, zcodeEntryCandidates, zcodePersonalProvider, zcodeBuiltinProvider, zcodeApiConfig, zcodeSeedSession } from './seats.js'
+import { isScript, resolveOnPath, zcodeEntryCandidates, zcodePersonalProvider, zcodeBuiltinProvider, zcodeApiConfig, zcodeSeedSession, grokExe, grokAuthState } from './seats.js'
 
 export const DEFAULT_ROUND_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -236,6 +239,38 @@ export function zcodeCommand({ prompt, resumeId, seatWorkDir, images = [] }) {
   return { exe, args: [entry, ...args], env, cleanupPaths: cleanups }
 }
 
+/** grok：官方 Grok Build CLI 无头单轮。任务书恒走 --prompt-file（原生支持，无 argv 上限）；
+ * plan 模式只读 + --no-subagents 禁派生（席位契约）；--resume 跨轮续接（UUIDv7 会话）。
+ * 鉴权链见 seats.js grokAuthState：CLI 登录免配置；订阅 OAuth 走外接鉴权助手（读
+ * dsh-xai-oauth 的令牌文件，TTL 300s 勤续）——与桌面应用同一把令牌。 */
+export function grokCommand({ prompt, resumeId, seatWorkDir }) {
+  const exe = grokExe()
+  if (!exe) throw new Error('未找到 grok CLI（官方安装：irm https://x.ai/cli/install.ps1 | iex，装在 ~/.grok/bin）')
+  const auth = grokAuthState()
+  if (!auth) throw new Error('grok CLI 未鉴权——在终端跑一次 grok 完成浏览器登录，或完成 xAI 订阅 OAuth（Gaea 设置→模型提供方→xAI），或配 XAI_API_KEY')
+  mkdirSync(seatWorkDir, { recursive: true })
+  const promptFile = join(seatWorkDir, 'prompt-' + Date.now() + '.md')
+  writeFileSync(promptFile, clampRunes(prompt), 'utf8')
+  const args = ['--prompt-file', promptFile, '--output-format', 'json', '--permission-mode', 'plan', '--no-subagents', '--cwd', seatWorkDir]
+  if (String(resumeId || '').trim()) args.push('--resume', String(resumeId).trim())
+  const model = String(process.env.GAEA_PANTHEON_GROK_MODEL || '').trim()
+  if (model) args.push('-m', model)
+  const env = { ...process.env, NO_COLOR: '1' }
+  if (auth.via === 'subscription-oauth') {
+    const helper = join(seatWorkDir, 'grok-auth-helper.mjs')
+    writeFileSync(helper, GROK_AUTH_HELPER_MJS, 'utf8')
+    env.GROK_AUTH_PROVIDER_COMMAND = 'node ' + helper.replace(/\\/g, '/') + ' ' + auth.tokenFile.replace(/\\/g, '/')
+    env.GROK_AUTH_TOKEN_TTL = '300'
+  }
+  return { exe, args, env, cleanupPaths: [promptFile], jsonObject: true }
+}
+
+const GROK_AUTH_HELPER_MJS = [
+  "import { readFileSync } from 'node:fs'",
+  "try { const t = JSON.parse(readFileSync(process.argv[2], 'utf8'))?.credential?.access || ''; if (!t) process.exit(3); process.stdout.write(t) } catch { process.exit(3) }",
+  '',
+].join('\n')
+
 /**
  * 跑一席一轮。返回 { ok, text, usage, engineSessionId, durationMs, error? }。
  * 执行中经 onDelta( SeatLive ) 汇报直播（增量 + 阶段），由调用方节流落盘。
@@ -246,8 +281,18 @@ export async function runSeatRound(o) {
   const startedAt = Date.now()
   let command
   try {
-    if (seat.channel === 'grok') return await runGrokSeat(o, startedAt)
-    if (seat.id === 'codex') command = codexCommand({ prompt, resumeId })
+    if (seat.channel === 'grok') {
+      // 引擎通道（官方 CLI）优先；CLI 缺位/未鉴权时回落 xAI API（需 env 配置）。
+      try {
+        command = grokCommand({ prompt, resumeId, seatWorkDir })
+      } catch (cliErr) {
+        const apiBase = String(process.env.GAEA_PANTHEON_GROK_API || '').trim().replace(/\/+$/, '')
+        const key = String(process.env.GAEA_PANTHEON_GROK_KEY || '').trim()
+        if (apiBase && key) return await runOpenAiCompatSeat(o, startedAt, apiBase, key, String(process.env.GAEA_PANTHEON_GROK_MODEL || 'grok-4'))
+        return { ok: false, error: String(cliErr?.message || cliErr), durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
+      }
+    }
+    else if (seat.id === 'codex') command = codexCommand({ prompt, resumeId })
     else if (seat.id === 'zcode') {
       // 双通道：有续接凭证（用户续接 ID / 种子会话）走 CLI——真代理引擎 + 同席跨轮
       // 续接；没有就走 GLM 直连（续接语义由简报里的「已发生的讨论」承载，grok 同款）。
@@ -273,14 +318,36 @@ export async function runSeatRound(o) {
     signal?.addEventListener('abort', () => finish(new Error('已被终止')), { once: true })
     child.stdout?.setEncoding('utf8')
     child.stdout?.on('data', (chunk) => {
+      // grok CLI --output-format json 是单个 pretty JSON 对象（非 JSONL）：整段攒好收尾解析
+      if (command.jsonObject) { st.jsonRaw = (st.jsonRaw || '') + chunk; return }
       parseStream(st, String(chunk))
       if (onDelta && st.sawDelta) onDelta({ deltaReassembly: st.deltaReassembly, engineSessionId: st.engineSessionId || '' })
     })
     child.stderr?.setEncoding('utf8')
-    child.stderr?.on('data', () => { /* CLI 日志只进 stderr：不进直播 */ })
+    child.stderr?.on('data', (chunk) => { st.errTail = ((st.errTail || '') + chunk).slice(-800) })
     child.on('error', (e) => finish(e))
     child.on('close', () => finish(null))
   }).then((r) => { if (r?.err && !st.failed && !st.completed) { st.failed = true; st.failReason = String(r.err.message || r.err) } })
+  if (command.jsonObject) {
+    // grok CLI 单对象回包：{ text, stopReason, sessionId, usage{…双格式} }
+    try {
+      const j = JSON.parse(st.jsonRaw || '{}')
+      st.text = String(j.text || '').trim()
+      st.engineSessionId = String(j.sessionId || '')
+      const u = j.usage && typeof j.usage === 'object' ? j.usage : {}
+      st.usage.steps = 1
+      st.usage.inputTokens = asInt(u.input_tokens ?? u.inputTokens)
+      st.usage.cacheReadTokens = asInt(u.cache_read_input_tokens ?? u.cacheReadTokens)
+      st.usage.outputTokens = asInt(u.output_tokens ?? u.outputTokens)
+      if (!st.text && j.stopReason && j.stopReason !== 'end_turn') {
+        st.failed = true
+        st.failReason = 'grok CLI 提前停止（' + j.stopReason + '）' + (st.errTail ? '：' + st.errTail.trim() : '')
+      }
+    } catch {
+      st.failed = true
+      st.failReason = 'grok CLI 输出无法解析为 JSON' + (st.errTail ? '：' + st.errTail.trim() : '：' + String(st.jsonRaw || '').slice(0, 200))
+    }
+  }
   for (const p of command.cleanupPaths || []) { try { rmSync(p, { force: true }) } catch { /* 忽略 */ } }
   const text = finalizeStream(st)
   const engineSessionId = st.engineSessionId
@@ -295,23 +362,7 @@ export async function runSeatRound(o) {
 
 const zeroUsage = () => ({ steps: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 })
 
-// ── grok 通道（spike 占位）──
-//
-// 通道拍板（2026-12-16）：spike 自起 Grok Build 引擎宿主
-//（%LOCALAPPDATA%/Programs/cursor/resources/app/molten/dist/engine/engine-entry.cjs，
-//  --listen 命名管道 + 隔离 agents-dir；完整旗标清单见 ~/.grok/agent-host-daemon/daemon.log）
-//  后探管道 RPC 协议。spike 通过前本函数恒 unavailable；通过后在此实现适配器，
-//  并把 seats.js 的 grok 探针接上。回落通道（需用户提供 xAI key，config 化）：
-//  GAEA_PANTHEON_GROK_API + GAEA_PANTHEON_GROK_KEY 环境变量在位时走 OpenAI 兼容
-//  /chat/completions 直调（模型默认 grok-4）。
-async function runGrokSeat(o, startedAt) {
-  const apiBase = String(process.env.GAEA_PANTHEON_GROK_API || '').trim().replace(/\/+$/, '')
-  const key = String(process.env.GAEA_PANTHEON_GROK_KEY || '').trim()
-  if (apiBase && key) {
-    return runOpenAiCompatSeat(o, startedAt, apiBase, key, String(process.env.GAEA_PANTHEON_GROK_MODEL || 'grok-4'))
-  }
-  return { ok: false, error: 'Grok Build 引擎通道未接通（spike 进行中），且未配置 xAI API 回落（GAEA_PANTHEON_GROK_API/KEY）', durationMs: Date.now() - startedAt, usage: zeroUsage(), engineSessionId: '' }
-}
+// ── grok 回落通道（xAI API；引擎通道 grokCommand 不可用时才走）──
 
 /** OpenAI 兼容回落通道（非流式单发；会话续接靠全量重放——首期够用）。 */
 async function runOpenAiCompatSeat(o, startedAt, apiBase, key, model) {

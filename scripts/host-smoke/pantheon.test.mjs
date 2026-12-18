@@ -10,7 +10,7 @@
 //   RPC 面：inventory 出席位与场次、note gate 放行、export md。
 // 全程假 fetch（安全网即断言：探针/编排路径一联网就炸）、服务全走临时家。
 // 用法：node pantheon.test.mjs <plugins/gaea-pantheon/lib 目录>
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -26,7 +26,7 @@ process.env.DSH_HOME = home
 // 隔离真机状态：种子会话/直连 Key/CLI 配置全部指临时文件，测完按用例改。
 const cliCfg = join(home, 'zcode-cli-config.json')
 const setEnv = (o) => {
-  for (const k of ['GAEA_PANTHEON_ZCODE_SEED_SESSION', 'GAEA_PANTHEON_ZCODE_API', 'GAEA_PANTHEON_ZCODE_API_KEY', 'GAEA_PANTHEON_ZCODE_MODEL', 'GAEA_PANTHEON_ZCODE_MAX_TOKENS', 'GAEA_PANTHEON_ZCODE_CLI_CONFIG', 'GAEA_PANTHEON_GROK_API', 'GAEA_PANTHEON_GROK_KEY']) {
+  for (const k of ['GAEA_PANTHEON_ZCODE_SEED_SESSION', 'GAEA_PANTHEON_ZCODE_API', 'GAEA_PANTHEON_ZCODE_API_KEY', 'GAEA_PANTHEON_ZCODE_MODEL', 'GAEA_PANTHEON_ZCODE_MAX_TOKENS', 'GAEA_PANTHEON_ZCODE_CLI_CONFIG', 'GAEA_PANTHEON_GROK_API', 'GAEA_PANTHEON_GROK_KEY', 'GAEA_PANTHEON_GROK_MODEL', 'GAEA_PANTHEON_GROK_AUTH_FILE', 'XAI_API_KEY']) {
     if (o && k in o) process.env[k] = o[k]
     else delete process.env[k]
   }
@@ -124,6 +124,33 @@ setEnv({ GAEA_PANTHEON_ZCODE_CLI_CONFIG: cliCfg })
   check('直连：无配置 → 双通道指引拒绝', r.ok === false && /GAEA_PANTHEON_ZCODE_SEED_SESSION/.test(r.error) && /GAEA_PANTHEON_ZCODE_API_KEY/.test(r.error), JSON.stringify(r))
 }
 setEnv(null)
+
+// ── grok 席：鉴权发现 + 命令构造 + 探针 ─────────────────────────────
+{
+  const authFile = join(home, 'no-such-auth.json')
+  setEnv({ GAEA_PANTHEON_GROK_AUTH_FILE: authFile })
+  check('grokAuthState：三缺 → null', seatsMod.grokAuthState() === null, JSON.stringify(seatsMod.grokAuthState()))
+  setEnv({ GAEA_PANTHEON_GROK_AUTH_FILE: authFile, XAI_API_KEY: 'xai-k-test' })
+  check('grokAuthState：XAI_API_KEY → api-key', seatsMod.grokAuthState()?.via === 'api-key')
+  setEnv({ GAEA_PANTHEON_GROK_AUTH_FILE: authFile })
+  const probe0 = await seatsMod.probeSeat('grok')
+  check('探针：grok 无鉴权 → 不可用带指引', probe0.available === false && /鉴权|登录|安装/.test(probe0.reason || ''), JSON.stringify(probe0))
+  // 订阅 OAuth 令牌文件（dsh-xai-oauth 形状）落 DSH_HOME → 自动发现
+  writeFileSync(join(home, 'xai-oauth.json'), JSON.stringify({ version: 1, credential: { access: 'jwt-test-token', refresh: 'r', expires: Date.now() + 3600e3 } }), 'utf8')
+  const auth = seatsMod.grokAuthState()
+  check('grokAuthState：DSH_HOME 订阅令牌 → subscription-oauth（带令牌文件路径）', auth?.via === 'subscription-oauth' && auth.tokenFile === join(home, 'xai-oauth.json'), JSON.stringify(auth))
+  const workGk = join(home, 'seatwork-gk')
+  mkdirSync(workGk, { recursive: true })
+  setEnv({ GAEA_PANTHEON_GROK_MODEL: 'grok-4.7', GAEA_PANTHEON_GROK_AUTH_FILE: authFile })
+  const gc = runner.grokCommand({ prompt: '任务书正文', resumeId: '01a286ad-a3a5-7021-810b-b91c4bca38ef', seatWorkDir: workGk })
+  const ga = gc.args
+  check('grokCommand：--prompt-file + plan 模式 + 禁子代理 + --resume + -m', ga.includes('--prompt-file') && ga.includes('--permission-mode') && ga.includes('plan') && ga.includes('--no-subagents') && ga[ga.indexOf('--resume') + 1] === '01a286ad-a3a5-7021-810b-b91c4bca38ef' && ga[ga.indexOf('-m') + 1] === 'grok-4.7', ga.join(' '))
+  check('grokCommand：jsonObject 标记、任务书文件正文一致、收尾清单在列', gc.jsonObject === true && readFileSync(gc.cleanupPaths[0], 'utf8') === '任务书正文', 'cleanup=' + gc.cleanupPaths.join(','))
+  check('grokCommand：订阅 OAuth 注入外接鉴权助手（helper+令牌文件、TTL 300）', /grok-auth-helper\.mjs/.test(gc.env.GROK_AUTH_PROVIDER_COMMAND || '') && gc.env.GROK_AUTH_PROVIDER_COMMAND.includes(auth.tokenFile.replace(/\\/g, '/')) && gc.env.GROK_AUTH_TOKEN_TTL === '300', gc.env.GROK_AUTH_PROVIDER_COMMAND)
+  const probe1 = await seatsMod.probeSeat('grok')
+  check('探针：grok 订阅鉴权在位 → available（详情含 CLI 路径与鉴权源）', probe1.available === true && /订阅 OAuth/.test(probe1.detail || '') && /grok\.exe/.test(probe1.detail || ''), JSON.stringify(probe1))
+  setEnv(null)
+}
 
 // ── CLI 命令构造 ────────────────────────────────────────────────────
 {

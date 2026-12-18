@@ -5,8 +5,9 @@
 //   codex → codex-cli（npm 全局；~/.codex/config.toml 顶层 model_provider=deepseek）
 //   gaea  → DSH 本尊：preset-pantheon-gaea 叶子预设子代理（主席 spawn，产出经
 //           pantheon_record 落档；本文件只给定义与探针，不负责执行）
-//   grok  → Grok Build（Cursor 魔改 Molten）引擎自起宿主 + 命名管道 RPC；spike
-//           未通过前 unavailable，回落通道见 runner.js 的 grok 适配器注释
+//   grok  → 官方 Grok Build CLI（xai-org/grok-build，与桌面应用同款 agent harness，
+//           装在 ~/.grok/bin）：headless --prompt-file + --output-format json + --resume；
+//           鉴权 CLI 登录 / 订阅 OAuth 令牌复用 / XAI_API_KEY，回落通道见 runner.js
 //   zcode → 双通道：种子会话（GAEA_PANTHEON_ZCODE_SEED_SESSION）走 node + 桌面端内置
 //           zcode.cjs（不在 PATH）每轮 --resume；否则 GLM 直连（Z.ai anthropic-messages，
 //           Key 复用桌面端 ZCode 的 builtin:zai 或 env GAEA_PANTHEON_ZCODE_API_KEY）。
@@ -37,9 +38,9 @@ export const SEAT_DEFS = [
     id: 'grok',
     name: 'Grok',
     title: 'Grok 席',
-    model: 'Grok（Grok Build）',
+    model: 'Grok（Grok Build CLI）',
     channel: 'grok',
-    blurb: 'Grok Build 桌面应用的自起引擎宿主（命名管道）；通道未通时如实显示不可用。',
+    blurb: '官方 Grok Build agent harness CLI（与桌面应用同源，xai-org/grok-build）：headless 单轮 --output-format json、--resume 跨轮续接、plan 模式只读、--no-subagents 禁派生。鉴权复用桌面端 xAI 订阅 OAuth 令牌（dsh-xai-oauth 自动续期）或 CLI 自有登录。',
   },
   {
     id: 'zcode',
@@ -80,6 +81,44 @@ export const zcodeEntryCandidates = () => [
 ]
 
 const zcodePersonalProvider = () => join(homedir(), '.zcode', 'v2', 'provider_config.json')
+// ── grok 席（官方 Grok Build CLI，2026-12-18 打通）──
+// CLI 随官方安装器落 ~/.grok/bin/grok.exe（安装器会把该目录加进用户 PATH，但宿主进程的
+// PATH 是启动时快照——直连候选路径优先，PATH 兜底）。
+const grokExeCandidate = () => join(homedir(), '.grok', 'bin', 'grok.exe')
+// CLI 自有登录态文件；GAEA_PANTHEON_GROK_AUTH_FILE 可指备用路径（测试靠它隔离真机登录态）。
+const grokCliAuthFile = () => {
+  const override = String(process.env.GAEA_PANTHEON_GROK_AUTH_FILE || '').trim()
+  return override || join(homedir(), '.grok', 'auth.json')
+}
+const xaiOAuthTokenFile = () => {
+  const home = String(process.env.DSH_HOME || '').trim()
+  return home ? join(home, 'xai-oauth.json') : ''
+}
+
+/** grok CLI 鉴权态（只读本地，不发请求）：CLI 自有登录 → 订阅 OAuth 文件（dsh-xai-oauth
+ * 60s 巡检续期，JWT scope 带 grok-cli:access，与桌面同源）→ XAI_API_KEY。都没有返回 null。 */
+export function grokAuthState() {
+  try {
+    if (existsSync(grokCliAuthFile())) return { via: 'cli-login' }
+  } catch { /* 忽略 */ }
+  const tokenFile = xaiOAuthTokenFile()
+  if (tokenFile) {
+    try {
+      const token = JSON.parse(readFileSync(tokenFile, 'utf8'))?.credential?.access
+      if (typeof token === 'string' && token) return { via: 'subscription-oauth', tokenFile }
+    } catch { /* 损坏文件按未配置处理 */ }
+  }
+  if (String(process.env.XAI_API_KEY || '').trim()) return { via: 'api-key' }
+  return null
+}
+
+export const grokExe = () => {
+  const direct = grokExeCandidate()
+  try {
+    if (existsSync(direct)) return direct
+  } catch { /* 忽略 */ }
+  return resolveOnPath('grok')
+}
 const zcodeBuiltinProvider = () => join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Programs', 'ZCode', 'resources', 'config', 'provider', 'zcode-builtin.json')
 // 桌面端 ZCode 的 CLI provider 配置（builtin:zai 等引擎连接就存在这里）——GLM 直连的
 // 默认 Key 源。GAEA_PANTHEON_ZCODE_CLI_CONFIG 可指备用配置（测试也靠它隔离真机状态）。
@@ -160,8 +199,20 @@ export async function probeSeat(id) {
     }
   }
   if (def.channel === 'grok') {
-    // 通道状态由 runner.js 的 grok 适配器维护（spike 通过后在这里接探活）。
-    return { available: false, reason: 'Grok Build 引擎通道未接通（spike 进行中）；可在设置里回落 xAI API 通道' }
+    // 官方 Grok Build CLI 通道（2026-12-18 打通）：桌面同款 agent harness 的官方无头面。
+    // 探针只做存在性/鉴权探测，不发模型请求。回落通道（xAI API）由 runner 维护。
+    const exe = grokExe()
+    if (!exe) return { available: false, reason: '未找到 grok CLI（官方安装：irm https://x.ai/cli/install.ps1 | iex，装在 ~/.grok/bin）' }
+    const version = probeOnce(exe, ['--version'])
+    const auth = grokAuthState()
+    if (!auth) {
+      return {
+        available: false,
+        reason: 'grok CLI 在位但未鉴权——在终端跑一次 grok 完成浏览器登录，或先在 Gaea 设置→模型提供方→xAI 完成订阅 OAuth（自动复用），或配 XAI_API_KEY',
+      }
+    }
+    const viaLabel = auth.via === 'cli-login' ? 'CLI 登录' : auth.via === 'subscription-oauth' ? '订阅 OAuth（桌面端令牌复用）' : 'XAI_API_KEY'
+    return { available: true, detail: exe + (version ? ' · ' + version : '') + ' · ' + viaLabel }
   }
   return { available: false, reason: '未知通道' }
 }
