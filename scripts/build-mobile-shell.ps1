@@ -70,58 +70,29 @@ if ($GenKey) {
   return
 }
 
-# ---------------------------------------------------------------- boot film (the shell's own opening)
-# The shell plays the boot animation from its own package instead of streaming it.
-# On a phone the web animation re-downloads its 12.5MB film on every cold start
-# (media range requests skip the HTTP cache) -- about 50s over the tunnel -- so the
-# web side never plays it on mobile (gaea-desktop head gate) and the shell bundles
-# the host's current film as a rawfile. The host stays the single source of truth:
-#   home\dsh-startup.json -> template id -> home\startup-templates\<id>\template.json
-# Only a pure single-video template can be bundled (every layer a panel or a video,
-# exactly one video layer, no second act). Anything else (code-drawn acts, two acts,
-# animation switched off on the host) bundles nothing and the shell plays no opening.
-# Both rawfiles are generated and git-ignored: rerun this script after changing the
-# film on the host, with -Publish so the shell notices it.
+# ---------------------------------------------------------------- boot film (mobile portrait asset)
+# The shell bundles its own mobile boot film: a portrait 9:16 clip (H.264 + AAC, with
+# narration) generated with xAI through Gaea's video chain -- the same way the desktop
+# film was made (see docs\gaea-boot-suite-guide-2026-12-18.md). The tracked source lives
+# at tools\gaea-mobile-shell\boot\boot-film.mp4; this script copies it into rawfile
+# (the rawfile copy is a generated file, git-ignored) and writes boot-film.json with a
+# short fingerprint the shell logs at film start. The desktop template chain
+# (home\dsh-startup.json -> home\startup-templates) is no longer consulted: the mobile
+# film only changes when the shell is rebuilt, so the versionCode bump in
+# AppScope\app.json5 already covers update detection (no splashRev in the manifest).
 $rawDir = Join-Path $project 'entry\src\main\resources\rawfile'
 $filmFile = Join-Path $rawDir 'boot-film.mp4'
 $filmInfo = Join-Path $rawDir 'boot-film.json'
-$startupCfg = Join-Path $root 'home\dsh-startup.json'
-$filmRev = ''
-foreach ($generated in @($filmFile, $filmInfo)) { if (Test-Path $generated) { Remove-Item $generated -Force } }
-if (-not (Test-Path $startupCfg)) {
-  Write-Host "Boot film: no $startupCfg on this machine -> the shell plays no opening animation"
-} else {
-  try {
-    $cfg = [IO.File]::ReadAllText($startupCfg, [Text.Encoding]::UTF8) | ConvertFrom-Json
-    $tplDir = Join-Path $root ('home\startup-templates\' + $cfg.template)
-    $tplFile = Join-Path $tplDir 'template.json'
-    $videoLayers = @()
-    $otherLayers = @()
-    $durationMs = 0
-    if (Test-Path $tplFile) {
-      $tpl = [IO.File]::ReadAllText($tplFile, [Text.Encoding]::UTF8) | ConvertFrom-Json
-      $videoLayers = @($tpl.layers | Where-Object { $_.type -eq 'video' })
-      $otherLayers = @($tpl.layers | Where-Object { $_.type -ne 'video' -and $_.type -ne 'panel' })
-      $durationMs = [int]$tpl.duration
-    }
-    if ($cfg.enabled -eq $false) {
-      Write-Host 'Boot film: the host has the boot animation switched off -> the shell plays no opening animation'
-    } elseif ($videoLayers.Count -ne 1 -or $otherLayers.Count -gt 0 -or $cfg.act2 -or $durationMs -le 0) {
-      Write-Host "Boot film: template '$($cfg.template)' is not a pure single-video template -> the shell plays no opening animation"
-    } else {
-      $src = Join-Path $tplDir ('assets\' + $videoLayers[0].src)
-      if (-not (Test-Path $src)) { throw "template layer src not found: $src" }
-      New-Item -ItemType Directory -Force -Path $rawDir | Out-Null
-      Copy-Item $src $filmFile
-      $filmRev = (Get-FileHash $filmFile -Algorithm SHA256).Hash.ToLower().Substring(0, 16)
-      $info = "{`n  `"rev`": `"$filmRev`",`n  `"template`": `"$($cfg.template)`",`n  `"durationMs`": $durationMs`n}`n"
-      [IO.File]::WriteAllText($filmInfo, $info, (New-Object Text.UTF8Encoding $false))
-      Write-Host ("Boot film: {0} ({1:N2} MB, {2} ms, rev {3}) -> bundled" -f $videoLayers[0].src, ((Get-Item $filmFile).Length / 1MB), $durationMs, $filmRev)
-    }
-  } catch {
-    Write-Host "Boot film: could not resolve the host's film ($($_.Exception.Message)) -> the shell plays no opening animation"
-  }
+$filmSrc = Join-Path $project 'boot\boot-film.mp4'
+if (-not (Test-Path $filmSrc)) {
+  throw "Mobile boot film missing: $filmSrc. Generate a portrait clip (9:16, H.264 + AAC, about 5-8s, with narration) and save it there (see docs\gaea-mobile-shell-build.md)."
 }
+New-Item -ItemType Directory -Force -Path $rawDir | Out-Null
+Copy-Item $filmSrc $filmFile -Force
+$filmRev = (Get-FileHash $filmFile -Algorithm SHA256).Hash.ToLower().Substring(0, 16)
+$info = "{`n  `"rev`": `"$filmRev`"`n}`n"
+[IO.File]::WriteAllText($filmInfo, $info, (New-Object Text.UTF8Encoding $false))
+Write-Host ("Boot film: {0} ({1:N2} MB, rev {2}) -> bundled" -f $filmSrc, ((Get-Item $filmSrc).Length / 1MB), $filmRev)
 
 # ---------------------------------------------------------------- build
 $env:DEVECO_SDK_HOME = $sdk
@@ -171,11 +142,11 @@ if ($Publish) {
   $versionName = [regex]::Match($appJson, '"versionName"\s*:\s*"([^"]+)"').Groups[1].Value
   if (-not $versionCode -or -not $versionName) { throw 'Could not read versionCode / versionName from AppScope\app.json5' }
   New-Item -ItemType Directory -Force -Path $shellDir | Out-Null
-  # splashRev = fingerprint of the film bundled in this build ('' = no film); the shell
-  # compares it with its own bundled rev to notice that the host changed the film.
-  $json = "{`n  `"versionCode`": $versionCode,`n  `"versionName`": `"$versionName`",`n  `"splashRev`": `"$filmRev`"`n}`n"
+  # Version only: the mobile film ships inside the shell package, so "the film changed"
+  # is fully covered by the versionCode bump -- no separate film fingerprint needed.
+  $json = "{`n  `"versionCode`": $versionCode,`n  `"versionName`": `"$versionName`"`n}`n"
   Set-Content -Path (Join-Path $shellDir 'version.json') -Value $json -Encoding ASCII
-  Write-Host "Published version.json -> $shellDir (versionCode $versionCode, $versionName, splashRev '$filmRev')"
+  Write-Host "Published version.json -> $shellDir (versionCode $versionCode, $versionName)"
 }
 
 # ---------------------------------------------------------------- install over USB

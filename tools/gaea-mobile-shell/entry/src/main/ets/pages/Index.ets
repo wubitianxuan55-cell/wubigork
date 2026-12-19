@@ -1,16 +1,18 @@
 import web_webview from '@ohos.web.webview'
 import connection from '@ohos.net.connection'
 import hilog from '@ohos.hilog'
+import window from '@ohos.window'
 import common from '@ohos.app.ability.common'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { GaeaBase, GaeaNet, LOG_DOMAIN, LOG_TAG, ShellConfig } from '../common/GaeaNet'
 import { GaeaUpdater } from '../common/GaeaUpdater'
 import { GaeaPerm } from '../common/GaeaPerm'
-import { FilmInfo, GaeaFilm } from '../common/GaeaFilm'
+import { FilmInfo, GaeaFilm, NAV_PAGE_DARK_BG, NAV_PAGE_DARK_CONTENT, NAV_PAGE_LIGHT_BG, NAV_PAGE_LIGHT_CONTENT } from '../common/GaeaFilm'
 
 // Gaea 手机壳主页面：ArkUI Web 组件加载 Gaea。返回键走网页历史；网络
-// 变化时重探测内外网并热切。冷开先播壳自己的开机片（随包，不走网络），
-// 页面首载有结果且片子播完才淡出揭幕。
+// 变化时重探测内外网并热切。冷开先全屏播壳自己的竖屏开机片（随包，不走
+// 网络），页面首载有结果且片子播完才淡出揭幕；页面就绪后导航条改随页面
+// 明暗。
 //
 // 安全区：不扩展。Gaea 前端不处理 safe-area-inset（2026-12-19 实测两份样式表
 // 零命中、viewport 无 viewport-fit=cover），沉浸到状态栏/导航条底下会把顶栏和
@@ -22,16 +24,30 @@ import { FilmInfo, GaeaFilm } from '../common/GaeaFilm'
 const UA_SUFFIX: string = ' GaeaShell/1.0'
 // 网络切换瞬间会连发事件，等栈稳一下再探
 const REPROBE_DELAY_MS: number = 1000
-// 启动遮罩底色，与页面底色、PWA 清单 background_color 同源
+// Web 组件首绘前的底色，与 PWA 清单 background_color 同源（开机遮罩已改随片底走暗色）
 const THEME_COLOR: string = '#f4f0f0'
+// 开机遮罩底色，与竖屏片的近黑片底同源：冷开第一帧就是它，没有浅色闪屏，
+// 竖屏片全屏铺满时也不会显出可察觉的黑边
+const BOOT_BG: string = '#05050A'
 // 页面加载完落一行壳内真实环境：布局或开机动画不对时先看这一行
 const DIAG_SCRIPT: string = "JSON.stringify({ua:navigator.userAgent,w:innerWidth,h:innerHeight,dpr:devicePixelRatio,coarse:matchMedia('(pointer:coarse)').matches,viewport:(document.querySelector('meta[name=viewport]')||{}).content})"
+// 页面明暗的判定：dsh 前端暗色模式下 body 带 data-ds-dark-theme 标记。
+// 导航条配色据此在页面就绪后切到与页面一致。
+const PAGE_DARK_SCRIPT: string = "String(document.body.hasAttribute('data-ds-dark-theme'))"
+// 页面主题色上报（文档一开始就注入）：上游前端自己维护 <meta name="theme-color">（随应用
+// 明暗更新，阅读室在手机上也会把它换成阅读底色）。盯住它的出现与取值变化，换成 sRGB
+// 十六进制并算明暗，经 console 报给壳（onConsole）——系统状态栏 / 导航条在页面加载之后
+// 继续跟随明暗（应用切深色、阅读室切夜墨）。只观察 <head>：探针节点挂在 body 上，观察
+// 整棵树的话探针自己就会再触发一轮。字符串里不出现反斜杠。
+const THEME_REPORT_SCRIPT: string = "(function(){var last='';var cv=document.createElement('canvas');cv.width=1;cv.height=1;var cx=cv.getContext('2d');function h(n){return('0'+n.toString(16)).slice(-2)}function probe(){try{var m=document.querySelector('meta[name=theme-color]');if(!m||!m.content||!cx)return;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=m.content;cx.fillRect(0,0,1,1);var p=cx.getImageData(0,0,1,1).data;if(p[3]<250)return;var lum=(0.2126*p[0]+0.7152*p[1]+0.0722*p[2])/255;var out='#'+h(p[0])+h(p[1])+h(p[2])+(lum<0.5?'|d':'|l');if(out!==last){last=out;console.info('GaeaShell:theme:'+out)}}catch(e){}}function arm(){var o=new MutationObserver(probe);o.observe(document.head,{childList:true,subtree:true,attributes:true,attributeFilter:['content']});probe()}if(document.head){arm()}else{document.addEventListener('DOMContentLoaded',arm)}})()"
+// 上报消息前缀；消息体 = #rrggbb|d 或 #rrggbb|l
+const THEME_PREFIX: string = 'GaeaShell:theme:'
 // 开机片溶入 / 揭幕时长，与网页模板的转场 600ms 对齐
 const FILM_FADE_MS: number = 600
 // 随包开机片的 rawfile 文件名。刻意不走字面量 $rawfile('boot-film.mp4')：编译器会
-// 校验字面量指向的资源存在并报错，而这个文件是构建脚本按宿主当前模板生成的——
-// 宿主没有可随包的片子时它就不存在，工程仍须能构建（那时 GaeaFilm.bundled()
-// 为 null，下面那一支根本不渲染，这个引用不会被求值）。
+// 校验字面量指向的资源存在并报错，而这个文件是构建脚本从 boot\boot-film.mp4 拷进
+// 来的生成件——绕过构建脚本直接手跑 hvigor 时它可能还没被拷出来，工程仍须能
+// 构建（那时 GaeaFilm.bundled() 为 null，下面那一支根本不渲染，这个引用不会被求值）。
 const FILM_RAWFILE: string = 'boot-film.mp4'
 // 开机片三态：Playing 播放中 → Holding 播完了、停末帧等页面 → Gone 已揭幕
 enum FilmStage {
@@ -40,11 +56,19 @@ enum FilmStage {
   Gone = 2
 }
 
+// 系统栏一组配色（状态栏 / 导航条共用）
+class BarsColors {
+  bg: string = ''
+  content: string = ''
+}
+
 @Entry
 @Component
 struct Index {
   // 首屏网页提交前盖一层「正在连接」；onPageBegin / 主文档出错即撤
   @State loading: boolean = true
+  // Web 组件首绘底色：起步与 PWA 清单同源，页面就绪后跟随页面明暗（applyPageNavBar）
+  @State webBg: string = THEME_COLOR
   controller: web_webview.WebviewController = new web_webview.WebviewController()
   private cfg: ShellConfig = new ShellConfig()
   private netConn: connection.NetConnection | null = null
@@ -54,11 +78,18 @@ struct Index {
   private reprobeTimer: number = -1
   // 开机片：随包才有（GaeaFilm.bundled()）；pageSettled = 首载有结果（加载完或出错）
   @State filmStage: FilmStage = FilmStage.Gone
-  @State filmOpacity: number = 0
+  // 遮罩不透明度：起步就是 1——片底从冷开第一帧起常驻不透明，底下网页的残影
+  // 不会透出来；只有揭幕时才淡到 0。视频本体另由 videoOpacity 在 onStart 淡入
+  @State filmOpacity: number = 1
+  @State videoOpacity: number = 0
   private film: FilmInfo | null = null
   private pageSettled: boolean = false
   private filmEnded: boolean = false
   private revealTimer: number = -1
+  // 内外网热切的那次载入还没出结果（出结果即清网页历史）
+  private hotSwitch: boolean = false
+  // 开机片播着时记下的页面系统栏配色（揭幕时再上）
+  private pendingBars: BarsColors | null = null
 
   aboutToAppear(): void {
     this.film = GaeaFilm.bundled()
@@ -94,13 +125,27 @@ struct Index {
   }
 
   onBackPress(): boolean {
-    // 网页历史可后退则后退（不退出壳）；到头了走系统默认（退出）
+    // 网页历史可后退则后退（不退出壳）；到头了走系统默认（退到后台）。每次都落一行
+    // 取证：返回键「没反应 / 直接退后台」时先看 accessBackward 与壳侧历史条数对不对得上
+    // 网页里的 history.length。已知机制（2026-12-20 真机钉死）：页面自加载以来没收到过
+    // 真实触摸时，accessBackward 对 pushState 压出来的历史一律 false（JS 点击不算触摸），
+    // 所以自动化测返回键前必须先真实点一下页面；真实使用不受影响。
     try {
-      if (this.controller.accessBackward()) {
+      const canBack: boolean = this.controller.accessBackward()
+      let detail: string = ' entries=?'
+      try {
+        const entries = this.controller.getBackForwardEntries()
+        detail = ` entries=${entries.size} index=${entries.currentIndex}`
+      } catch (e) {
+        // 取不到条数不影响后退
+      }
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'back press: accessBackward=%{public}s%{public}s', String(canBack), detail)
+      if (canBack) {
         this.controller.backward()
         return true
       }
     } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'back press failed: %{public}s', JSON.stringify(e))
     }
     return false
   }
@@ -128,10 +173,18 @@ struct Index {
         return
       }
       hilog.info(LOG_DOMAIN, LOG_TAG, 'base -> %{public}s %{public}s', base.kind, base.url)
+      // 已经载过页面再换基址 = 内外网热切：这次载入在历史栈上叠一条新记录，旧基址那条
+      // 页面留着的话，返回键会退回它（那时多半已不可达）。载完即清（见 settlePage）
+      if (this.currentUrl !== '') {
+        this.hotSwitch = true
+        // 热切载入期间挂壳自己的「正在连接 Gaea…」：宿主裸加载页（HARNESS · Loading
+        // plugins…）要出几十秒（隧道冷载约 48 秒），不该让它顶在前面
+        this.loading = true
+      }
       this.currentUrl = base.url
       this.open(base.url)
       if (base.kind === 'lan') {
-        GaeaUpdater.check(this.getUIContext(), base.url, GaeaUpdater.installedVersionCode(), this.film === null ? '' : this.film.rev)
+        GaeaUpdater.check(this.getUIContext(), base.url, GaeaUpdater.installedVersionCode())
       }
     })
   }
@@ -151,13 +204,99 @@ struct Index {
 
   private settlePage(): void {
     // 只认首载的结果；之后的热切重载与开机片无关
+    this.clearHistoryAfterHotSwitch()
     if (this.pageSettled) {
       return
     }
     this.pageSettled = true
+    this.applyPageNavBar()
     if (this.filmEnded) {
       this.reveal('page loaded')
     }
+  }
+
+  private clearHistoryAfterHotSwitch(): void {
+    // 热切那次载入有结果（加载完或出错）后清网页历史：旧基址的页面不再留在返回栈上
+    if (!this.hotSwitch) {
+      return
+    }
+    this.hotSwitch = false
+    this.loading = false
+    try {
+      this.controller.clearHistory()
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'history cleared after hot switch')
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'clearHistory failed: %{public}s', JSON.stringify(e))
+    }
+  }
+
+  private applyPageNavBar(): void {
+    // 页面就绪后导航条跟随页面明暗（冷开时 EntryAbility 已把它压成片底的近黑）。
+    // 暗色页的判定是 body 上的 data-ds-dark-theme；探不到就保持开机时的近黑。
+    this.controller.runJavaScript(PAGE_DARK_SCRIPT).then((v: string) => {
+      // 出错页的 body 没有暗色标记，按浅色处理（ArkWeb 错误页本身就是浅色的）
+      const dark: boolean = v.indexOf('true') >= 0
+      const bg: string = dark ? NAV_PAGE_DARK_BG : NAV_PAGE_LIGHT_BG
+      const content: string = dark ? NAV_PAGE_DARK_CONTENT : NAV_PAGE_LIGHT_CONTENT
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'page nav bar -> %{public}s', dark ? 'dark' : 'light')
+      this.setNavBar(bg, content)
+      // Web 组件首绘底色同步跟页面明暗：之后内外网热切重载时，新页面画出来之前
+      // 不会闪一下与页面相反的底色
+      this.webBg = bg
+    }).catch((err: BusinessError) => {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'page theme probe failed: %{public}s', err.message)
+    })
+  }
+
+  private setNavBar(bg: string, content: string): void {
+    // 开机片还在播就先记账：页面加载完时片子往往才播到一半，这会儿就换成页面的浅色，
+    // 暗色片底下面会挂一条白条（2026-12-20 真机：末段帧导航条均色 228）。揭幕时再上。
+    if (this.filmStage !== FilmStage.Gone) {
+      this.pendingBars = { bg: bg, content: content }
+      return
+    }
+    this.paintSystemBars(bg, content)
+  }
+
+  private paintSystemBars(bg: string, content: string): void {
+    const host = this.getUIContext().getHostContext()
+    if (host === undefined) {
+      return
+    }
+    window.getLastWindow(host as common.UIAbilityContext).then((win: window.Window) => {
+      // 状态栏与导航条同底同字色。状态栏区域盖不到网页，露出的是窗口底色——一并同步，
+      // 夜墨阅读时上下才不会各留一条白边
+      win.setWindowSystemBarProperties({
+        statusBarColor: bg,
+        statusBarContentColor: content,
+        navigationBarColor: bg,
+        navigationBarContentColor: content
+      }).catch((err: BusinessError) => {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'setWindowSystemBarProperties failed: %{public}s', err.message)
+      })
+      win.setWindowBackgroundColor(bg)
+      this.webBg = bg
+    }).catch((err: BusinessError) => {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'getLastWindow failed: %{public}s', err.message)
+    })
+  }
+
+  private onPageConsole(event: OnConsoleEvent): boolean {
+    // 页面主题色上报（见 THEME_REPORT_SCRIPT）：状态栏 / 导航条跟随。回 true = 不再进 hilog
+    const message: string = event.message.getMessage()
+    if (!message.startsWith(THEME_PREFIX)) {
+      return false
+    }
+    const body: string = message.slice(THEME_PREFIX.length)
+    const bar: number = body.indexOf('|')
+    if (bar !== 7 || !body.startsWith('#')) {
+      return true
+    }
+    const bg: string = body.slice(0, bar)
+    const dark: boolean = body.slice(bar + 1) === 'd'
+    hilog.info(LOG_DOMAIN, LOG_TAG, 'page theme-color -> %{public}s %{public}s', dark ? 'dark' : 'light', bg)
+    this.setNavBar(bg, dark ? NAV_PAGE_DARK_CONTENT : NAV_PAGE_LIGHT_CONTENT)
+    return true
   }
 
   private onFilmEnded(): void {
@@ -182,6 +321,12 @@ struct Index {
     this.revealTimer = setTimeout(() => {
       this.revealTimer = -1
       this.filmStage = FilmStage.Gone
+      // 片子播着的时候记下的页面主题，现在才上
+      const pending: BarsColors | null = this.pendingBars
+      this.pendingBars = null
+      if (pending !== null) {
+        this.paintSystemBars(pending.bg, pending.content)
+      }
     }, FILM_FADE_MS + 40)
   }
 
@@ -189,9 +334,12 @@ struct Index {
     // 壳自己播开机片，网页那套在壳里就不该再播：文档一开始加载就把 dsh-boot-suite
     // 首屏兜底脚本要读的两个「已播」标记写进存储（session 模式看 sessionStorage
     // 的 :shown，daily 模式看 localStorage 的 :day），它随后读到即整体跳过。这样
-    // 12.5MB 的片子在壳里永远不上网络，也不依赖宿主那道 UA 门是否已生效（那道门
-    // 管的是手机浏览器 / PWA）。只认壳自己的两个基底地址；规则给全通配。
-    const script: string = "(function(){try{var o=location.origin;if(o==='" + this.cfg.lanBaseUrl + "'||o==='" + this.cfg.wanBaseUrl + "'){localStorage.setItem('dsh-startup-screen:day',new Date().toISOString().slice(0,10));sessionStorage.setItem('dsh-startup-screen:shown','1')}}catch(e){}})()"
+    // 片子在壳里永远不上网络（媒体分段请求不走磁盘缓存），也不依赖宿主那道 UA 门
+    // 是否已生效（那道门管的是手机浏览器 / PWA）。只认壳自己的两个基底地址；规则
+    // 给全通配。
+    const script: string = "(function(){var o=location.origin;if(o==='" + this.cfg.lanBaseUrl + "'||o==='" + this.cfg.wanBaseUrl + "'){try{localStorage.setItem('dsh-startup-screen:day',new Date().toISOString().slice(0,10));sessionStorage.setItem('dsh-startup-screen:shown','1')}catch(e){}" + THEME_REPORT_SCRIPT + "}})()"
+    // 两段（禁播 + 主题色上报）合成一条：同一条通配规则下只挂一个 ScriptItem
+    // （2026-12-20 真机：拆成两条时第二条不上报）
     const item: ScriptItem = { script: script, scriptRules: ['*'] }
     const list: Array<ScriptItem> = [item]
     return list
@@ -203,11 +351,12 @@ struct Index {
         .domStorageAccess(true)
         .javaScriptAccess(true)
         .javaScriptOnDocumentStart(this.splashSuppressScripts())
+        .onConsole((event: OnConsoleEvent) => this.onPageConsole(event))
         .zoomAccess(false)
         .onlineImageAccess(true)
         .databaseAccess(true)
         .mediaPlayGestureAccess(true)
-        .backgroundColor(THEME_COLOR)
+        .backgroundColor(this.webBg)
         .width('100%')
         .height('100%')
         .onControllerAttached(() => {
@@ -221,8 +370,10 @@ struct Index {
           }
         })
         .onPageBegin(() => {
-          // 网页自己接管画面，撤遮罩
-          this.loading = false
+          // 网页自己接管画面，撤遮罩；热切载入除外（等到有结果，见 clearHistoryAfterHotSwitch）
+          if (!this.hotSwitch) {
+            this.loading = false
+          }
         })
         .onPageEnd(() => {
           this.settlePage()
@@ -260,29 +411,31 @@ struct Index {
         })
       if (this.loading) {
         Column({ space: 12 }) {
-          LoadingProgress().width(48).height(48).color('#3399cc')
-          Text('正在连接 Gaea…').fontSize(14).fontColor('#666666')
+          LoadingProgress().width(48).height(48).color('#cccccc')
+          Text('正在连接 Gaea…').fontSize(14).fontColor('#cccccc')
         }
         .width('100%')
         .height('100%')
         .justifyContent(FlexAlign.Center)
-        .backgroundColor(THEME_COLOR)
+        .backgroundColor(BOOT_BG)
       }
       if (this.filmStage !== FilmStage.Gone) {
-        // 壳自己的开机片：黑底 + 居中的片子（与网页模板的「黑底 + 视频」两层等价）。
-        // 只在包里带了片子时才进这一支；播完后组件留在树上，停的是末帧。
+        // 壳自己的开机片：手机专属竖屏片全屏铺满（Cover——屏幕约 9:19.4，9:16 的
+        // 片子左右各裁一点，构图时已留安全边），片底近黑、遮罩同色，冷开没有浅色
+        // 闪屏也不显黑边。只在包里带了片子时才进这一支；播完后组件留在树上，停的是末帧。
         Stack({ alignContent: Alignment.Bottom }) {
           Video({ src: $rawfile(FILM_RAWFILE) })
             .width('100%')
             .height('100%')
-            .objectFit(ImageFit.Contain)
+            .objectFit(ImageFit.Cover)
+            .opacity(this.videoOpacity)
             .autoPlay(true)
             .controls(false)
             .loop(false)
             .onStart(() => {
-              hilog.info(LOG_DOMAIN, LOG_TAG, 'boot film start: rev %{public}s, %{public}d ms', this.film === null ? '' : this.film.rev, this.film === null ? 0 : this.film.durationMs)
+              hilog.info(LOG_DOMAIN, LOG_TAG, 'boot film start: rev %{public}s', this.film === null ? '' : this.film.rev)
               this.getUIContext().animateTo({ duration: FILM_FADE_MS, curve: Curve.EaseOut }, () => {
-                this.filmOpacity = 1
+                this.videoOpacity = 1
               })
             })
             .onFinish(() => {
@@ -302,7 +455,7 @@ struct Index {
         }
         .width('100%')
         .height('100%')
-        .backgroundColor('#000000')
+        .backgroundColor(BOOT_BG)
         .opacity(this.filmOpacity)
         .onClick(() => {
           this.reveal('tapped')

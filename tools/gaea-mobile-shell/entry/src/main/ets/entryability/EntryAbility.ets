@@ -9,7 +9,7 @@ import web_webview from '@ohos.web.webview'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { DEBUG } from 'BuildProfile'
 import { GaeaPerm } from '../common/GaeaPerm'
-import { GaeaFilm } from '../common/GaeaFilm'
+import { GaeaFilm, NAV_BOOT_BG, NAV_BOOT_CONTENT } from '../common/GaeaFilm'
 import { LOG_DOMAIN, LOG_TAG } from '../common/GaeaNet'
 
 // 首启预申请设备权限（相机/麦克风给网页用）：之后网页里的拍照/语音输入经由
@@ -43,6 +43,17 @@ export default class EntryAbility extends UIAbility {
       // 屏幕常亮（壳内使用 Gaea 期间不被熄屏打断）
       win.setWindowKeepScreenOn(true).catch((err: BusinessError) => {
         hilog.warn(LOG_DOMAIN, LOG_TAG, 'setWindowKeepScreenOn failed: %{public}s', err.message)
+      })
+      // 导航条先压成开机片的近黑片底；页面就绪后由 Index 按页面明暗切换。
+      // 窗口底色同步压暗：这台机子上状态栏 / 导航条是透明的，露出的是窗口底色——只设
+      // navigationBarColor 不生效，开机片播着的时候上下两条仍是系统默认的白底
+      // （2026-12-20 真机实测）
+      win.setWindowBackgroundColor(NAV_BOOT_BG)
+      win.setWindowSystemBarProperties({
+        navigationBarColor: NAV_BOOT_BG,
+        navigationBarContentColor: NAV_BOOT_CONTENT
+      }).catch((err: BusinessError) => {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'setWindowSystemBarProperties failed: %{public}s', err.message)
       })
     }).catch((err: BusinessError) => {
       hilog.warn(LOG_DOMAIN, LOG_TAG, 'getMainWindow failed: %{public}s', err.message)
