@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const PLAN = [
   ['dream.mjs', []], ['dream.mjs', ['--variant=resume']], ['dream.mjs', ['--variant=resume-fail']],
-  ['modelcenter.mjs', []], ['toolbox.mjs', []], ['toolbox.mjs', ['--variant=pending']], ['cost.mjs', []], ['proposal.mjs', []], ['wenxue.mjs', []], ['sidepanel.mjs', []], ['feedback.mjs', []],
+  ['modelcenter.mjs', []], ['toolbox.mjs', []], ['toolbox.mjs', ['--variant=pending']], ['cost.mjs', []], ['proposal.mjs', []], ['wenxue.mjs', []], ['sidepanel.mjs', []],
+  ['phone.mjs', []], ['phone-reader.mjs', []], // 手机模式：外壳层（底栏 / 沉浸申请）与文学阅读室手机形态 ['feedback.mjs', []],
   ['memory.mjs', []], ['memory.mjs', ['--variant=error']],
   ['pantheon-v5.mjs', []], ['pantheon-v5.mjs', ['--variant=live']], ['pantheon-v5.mjs', ['--variant=error']],
   ['pantheon-topology.mjs', []],

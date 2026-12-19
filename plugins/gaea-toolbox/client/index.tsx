@@ -1746,20 +1746,31 @@ const STYLES = `
   .gtb-root{overflow-y:auto;}
 }
 @container gaea-toolbox (max-width:700px){
-  .gtb-shell{height:auto;min-height:100%;padding:12px 14px 18px;gap:10px;}
-  .gtb-topbar{flex-direction:column;align-items:stretch;gap:10px;}
+  .gtb-shell{height:auto;min-height:100%;padding:8px 12px 16px;gap:10px;}
+  /* 头部收成一行：标识 + 刷新图标钮，统计另起一行（真机上整行大按钮加两行头占掉 133px） */
+  .gtb-topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"identity refresh" "summary summary";align-items:center;gap:10px 12px;}
+  .gtb-identity{grid-area:identity;}
+  .gtb-header-side{display:contents;}
+  .gtb-summary{grid-area:summary;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+  .gtb-refresh{grid-area:refresh;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;}
+  .gtb-refresh span{display:none;}
   .gtb-mark{width:40px;height:40px;border-radius:12px;}
   .gtb-kicker{display:none;}
   .gtb-id-text h1{font-size:24px;margin:2px 0;}
   .gtb-id-text p{display:none;}
-  .gtb-header-side{flex-direction:column-reverse;align-items:stretch;gap:8px;}
-  .gtb-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
   .gtb-metric strong{font-size:17px;margin-top:2px;}
   .gtb-metric span{font-size:9.5px;}
   .gtb-metric > small{display:none;}
-  .gtb-refresh{width:100%;}
+  /* 页签吸顶：切页签不必滚回顶部；搜索随内容滚走 */
   .gtb-workspace{flex:none;overflow:visible;border-radius:14px;}
-  .gtb-canvas{overflow:visible;padding:14px 12px 18px;}
+  .gtb-workspace-bar{display:contents;}
+  .gtb-nav{position:sticky;top:0;z-index:6;margin:0 -12px;padding:8px 12px;border-radius:0;background:color-mix(in srgb,var(--gtb-surface-strong) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:inset 0 -1px 0 var(--gtb-line);}
+  .gtb-filter{margin:10px 12px 0;max-width:none;}
+  .gtb-canvas{overflow:visible;padding:12px 12px 18px;}
+  /* 画布头的眉标、口号与合并提示收起：筛选行直接接在搜索后面 */
+  .gtb-eyebrow,.gtb-heading p,.gtb-merge-note{display:none;}
+  .gtb-canvas-head{margin-bottom:10px;}
+  .gtb-heading h2{font-size:18px;}
 }
 `
 

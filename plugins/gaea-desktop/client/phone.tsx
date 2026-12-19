@@ -1,0 +1,438 @@
+// Gaea 手机模式（2026-12-19）：视口 <768px 时启用的一层外壳适配，桌面端零影响。
+//
+// 手机上原先没有常驻的板块切换——要换板块得点左上角 28px 的小图标拉开抽屉，再点
+// 左缘一列无文字的图标；编程 / 众神殿这类工作区板块切过去后抽屉还停着不收。这一层
+// 补上手机该有的导航：
+//   底部板块栏 —— 挂上游布局的根级插槽 shell.bottom（此前没有任何插件登记）。它占
+//     真实布局高度而不是浮在内容上，所以输入框与各面板不会被盖住。首页 + 三个固定
+//     板块 + 更多；软键盘弹出时收起。再点一下当前工作区板块 = 打开它的会话抽屉。
+//   「更多」面板 —— 底部面板列出全部板块，点图钉固定到底栏（localStorage，最多三个）；
+//     系统面板（插件 / 市场 / 自动化任务 / 上下文洞察）也在里面。
+//   外壳样式 —— PHONE_CSS：顶栏座命中区 44px、抽屉里的图标轨改横条并放宽抽屉、
+//     会话页头让标题露出。
+//   沉浸申请 —— 面板自带全屏面（如文学阅读室）时经 window 事件 gaea-immerse 申请收掉
+//     外壳：detail = { on, panel, chrome: 'top' | 'all' }。top 收顶栏座与 48px 让位区，all
+//     再收底部板块栏。只认当前活动面板的申请，面板被切走自动挂起、切回自动恢复；面板
+//     自己卸载或退出时发 on:false。<html data-gaea-immersive="top|all"> 是给样式看的标记。
+// 切板块走的是既有事件桥 gaea-open-board（fork-sidebar 监听并执行 openBoard），这里
+// 不另造一套打开逻辑。openBoard 会在折叠态顺手展开侧栏，手机上那一展就是整个抽屉盖
+// 上来，所以板块一变（gaea-board-changed）就由 ensureDrawerClosed 收回去。
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { BoardGlyph, LAUNCHER_BOARDS, useActiveBoard } from './boardHomes.tsx'
+import { PHONE_BAR_CSS, PHONE_CSS } from './phoneStyles.ts'
+
+// 手机模式的启用线：与上游布局的抽屉断点一致（<768 选面板即收抽屉）
+const PHONE_QUERY = '(max-width: 767px)'
+const HOME_LABEL = 'Gaea 首页'
+const HOME_PANEL = 'gaea-home'
+// 入口面板型板块的 main 槽 id（fork-sidebar 的 RAIL id）：当前板块状态只跟工作区型
+// 板块走，面板型板块要从活动面板反推
+const PANEL_OF_BOARD: Record<string, string> = {
+  绘梦: 'gaea-dream',
+  模型中心: 'gaea-modelcenter',
+  工具箱: 'gaea-toolbox',
+  记忆库: 'gaea-memory',
+}
+const SYSTEM_LABELS = ['插件', '插件市场', '自动化任务', '上下文洞察']
+const BOARD_CATALOG = LAUNCHER_BOARDS.filter((board) => !SYSTEM_LABELS.includes(board.label))
+const SYSTEM_BOARDS = LAUNCHER_BOARDS.filter((board) => SYSTEM_LABELS.includes(board.label))
+
+// 图标写法同 fork-sidebar 的图标轨：竖线前描边、竖线后实心
+const HOME_GLYPH = 'M4 10.5L12 3.8l8 6.7v8a2 2 0 0 1-2 2h-4v-5.2h-4V20H6a2 2 0 0 1-2-2v-7.5Z'
+const MORE_GLYPH = '|M5 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z M12 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z M19 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z'
+const PIN_GLYPH = '|M12 2.6l2.4 2.4-.7 4.8 3.5 2.8v1.6h-4.4v5.2L12 21.6l-.8-2.2v-5.2H6.8v-1.6l3.5-2.8-.7-4.8L12 2.6Z'
+
+const PINS_KEY = 'gaea.phone.pins.v1'
+const PIN_MAX = 3
+const DEFAULT_PINS = ['聊天', '编程', '文学']
+const SHEET_HISTORY_KEY = 'gaeaPhoneSheet'
+// 沉浸申请（事件名是跨插件契约，文学阅读室等面板在用）
+const IMMERSE_EVENT = 'gaea-immerse'
+type ImmerseState = { panel: string; chrome: 'top' | 'all' }
+
+function Glyph({ spec, size = 22 }: { spec: string; size?: number }) {
+  const [line, accent] = spec.split('|')
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {line ? <path d={line} /> : null}
+      {accent ? <path d={accent} fill="currentColor" stroke="none" /> : null}
+    </svg>
+  )
+}
+
+function phoneMatches(): boolean {
+  try {
+    return typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
+  } catch {
+    return false
+  }
+}
+
+function usePhoneMode(): boolean {
+  const [on, setOn] = useState(phoneMatches)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia(PHONE_QUERY)
+    const sync = () => setOn(query.matches)
+    sync()
+    if (typeof query.addEventListener === 'function') query.addEventListener('change', sync)
+    else query.addListener(sync)
+    return () => {
+      if (typeof query.removeEventListener === 'function') query.removeEventListener('change', sync)
+      else query.removeListener(sync)
+    }
+  }, [])
+  useEffect(() => {
+    // 只读特征：页面里一眼能看出手机模式是否已加载（验证用）
+    if (on) document.documentElement.setAttribute('data-gaea-phone', '')
+    else document.documentElement.removeAttribute('data-gaea-phone')
+    return () => document.documentElement.removeAttribute('data-gaea-phone')
+  }, [on])
+  return on
+}
+
+function readLayout(ctx: any): any {
+  try {
+    const service = typeof ctx.get === 'function' ? ctx.get('layout') : null
+    // 只要到 panelInfo 才算到手（服务可能比本插件晚一拍就位）
+    return service && service.panelInfo && typeof service.panelInfo.getSnapshot === 'function' ? service : null
+  } catch {
+    return null
+  }
+}
+
+function useLayoutService(ctx: any): any {
+  const [layout, setLayout] = useState(() => readLayout(ctx))
+  useEffect(() => {
+    if (layout) return
+    let tries = 0
+    const timer = setInterval(() => {
+      const service = readLayout(ctx)
+      if (service) setLayout(service)
+      else if ((tries += 1) > 80) clearInterval(timer)
+    }, 120)
+    return () => clearInterval(timer)
+  }, [ctx, layout])
+  return layout
+}
+
+function useActivePanel(layout: any): string {
+  const info = layout ? layout.panelInfo : null
+  const subscribe = useCallback((listener: () => void) => {
+    if (!info || typeof info.subscribe !== 'function') return () => {}
+    const stop = info.subscribe(listener)
+    return typeof stop === 'function' ? stop : () => {}
+  }, [info])
+  const getSnapshot = useCallback(() => {
+    try {
+      return String((info && info.getSnapshot().activePanelId) || '')
+    } catch {
+      return ''
+    }
+  }, [info])
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
+function loadPins(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PINS_KEY) || 'null')
+    if (Array.isArray(raw)) {
+      const valid = raw.filter((x) => typeof x === 'string' && BOARD_CATALOG.some((b) => b.label === x))
+      if (valid.length) return [...new Set(valid)].slice(0, PIN_MAX)
+    }
+  } catch {
+    // 读不出按默认固定项
+  }
+  return DEFAULT_PINS
+}
+
+function savePins(pins: string[]): void {
+  try {
+    localStorage.setItem(PINS_KEY, JSON.stringify(pins))
+  } catch {
+    // 存不下只影响下次启动的固定项
+  }
+}
+
+function shellFrame(): HTMLElement | null {
+  return document.querySelector('[class*="_frame"][data-sidebar-drawer]')
+}
+
+// 抽屉正开着就点它自己的收起钮。openBoard 是异步的（建工作区 / 开会话），抽屉可能
+// 晚几百毫秒才展开，所以盯两秒：看到展开就收。
+function ensureDrawerClosed(): void {
+  const start = performance.now()
+  let clicks = 0
+  const tick = () => {
+    const frame = shellFrame()
+    if (!frame || frame.hasAttribute('data-sidebar-collapsed') || performance.now() - start > 2000) return
+    const toggle = frame.querySelector<HTMLButtonElement>('button[data-sidebar-toggle], [data-gaea-board-header-button]')
+    if (toggle && clicks < 4) {
+      clicks += 1
+      toggle.click()
+    }
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}
+
+function openDrawer(): void {
+  const frame = shellFrame()
+  if (frame && !frame.hasAttribute('data-sidebar-collapsed')) return
+  const opener = frame ? frame.querySelector<HTMLButtonElement>('button[data-sidebar-opener]') : null
+  if (opener) opener.click()
+}
+
+export function PhoneBar(props: any) {
+  const ctx = props?.ctx
+  const phone = usePhoneMode()
+  const board = useActiveBoard()
+  const layout = useLayoutService(ctx)
+  const activePanel = useActivePanel(layout)
+  const [pins, setPins] = useState(loadPins)
+  const [sheet, setSheet] = useState(false)
+  const [keyboard, setKeyboard] = useState(false)
+  const [immerse, setImmerse] = useState<ImmerseState | null>(null)
+  const activePanelRef = useRef(activePanel)
+  useEffect(() => {
+    activePanelRef.current = activePanel
+  }, [activePanel])
+
+  // 沉浸只对当前活动面板生效：面板被切走自动挂起，切回自动恢复
+  const immersed = phone && !!immerse && immerse.panel === activePanel
+  useEffect(() => {
+    if (immersed) document.documentElement.setAttribute('data-gaea-immersive', immerse?.chrome || 'top')
+    else document.documentElement.removeAttribute('data-gaea-immersive')
+    return () => document.documentElement.removeAttribute('data-gaea-immersive')
+  }, [immersed, immerse?.chrome])
+
+  useEffect(() => {
+    if (!phone) return
+    const onImmerse = (event: Event) => {
+      const detail = (event as CustomEvent).detail as { on?: boolean; panel?: string; chrome?: string } | undefined
+      if (!detail?.panel) return
+      if (detail.on) {
+        if (detail.panel !== activePanelRef.current) return
+        setImmerse({ panel: detail.panel, chrome: detail.chrome === 'all' ? 'all' : 'top' })
+      } else {
+        setImmerse((prev) => (prev && prev.panel === detail.panel ? null : prev))
+      }
+    }
+    window.addEventListener(IMMERSE_EVENT, onImmerse)
+    return () => window.removeEventListener(IMMERSE_EVENT, onImmerse)
+  }, [phone])
+
+  useEffect(() => {
+    if (!phone) return
+    // 板块一变抽屉就该收（底栏切的、抽屉横条里切的都算）——手机上抽屉盖着整个页面
+    const onBoard = () => ensureDrawerClosed()
+    window.addEventListener('gaea-board-changed', onBoard)
+    return () => window.removeEventListener('gaea-board-changed', onBoard)
+  }, [phone])
+
+  useEffect(() => {
+    // 软键盘：视口高度比本方向上到过的最大高度矮出这么多就当作弹出，底栏让位
+    const viewport = window.visualViewport
+    let tallest = 0
+    let lastWidth = window.innerWidth
+    const measure = () => {
+      const height = viewport ? viewport.height : window.innerHeight
+      if (window.innerWidth !== lastWidth) {
+        lastWidth = window.innerWidth
+        tallest = 0
+      }
+      tallest = Math.max(tallest, height)
+      setKeyboard(tallest - height > 180)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    if (viewport) viewport.addEventListener('resize', measure)
+    return () => {
+      window.removeEventListener('resize', measure)
+      if (viewport) viewport.removeEventListener('resize', measure)
+    }
+  }, [])
+
+  useEffect(() => {
+    // 「更多」面板占一条历史记录：系统返回键收面板而不是退出壳
+    const onPop = () => setSheet(!!(history.state && history.state[SHEET_HISTORY_KEY]))
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  const dismissSheet = useCallback(() => {
+    try {
+      if (history.state && history.state[SHEET_HISTORY_KEY]) history.back()
+      else setSheet(false)
+    } catch {
+      setSheet(false)
+    }
+  }, [])
+
+  const activeKey = ((): string => {
+    if (activePanel === HOME_PANEL) return HOME_LABEL
+    const panelBoard = Object.keys(PANEL_OF_BOARD).find((label) => PANEL_OF_BOARD[label] === activePanel)
+    return panelBoard || board
+  })()
+
+  const openBoard = useCallback((label: string) => {
+    dismissSheet()
+    window.dispatchEvent(new CustomEvent('gaea-open-board', { detail: { label } }))
+    ensureDrawerClosed()
+  }, [dismissSheet])
+
+  const openHome = useCallback(() => {
+    dismissSheet()
+    if (layout && typeof layout.selectPanel === 'function') {
+      try {
+        layout.selectPanel(HOME_PANEL)
+      } catch (error) {
+        console.warn('[gaea-desktop] 打开 Gaea 首页失败：', error)
+      }
+    }
+    ensureDrawerClosed()
+  }, [dismissSheet, layout])
+
+  const togglePin = useCallback((label: string) => {
+    setPins((prev) => {
+      const next = prev.includes(label)
+        ? prev.filter((x) => x !== label)
+        : [...prev, label].slice(-PIN_MAX) // 满了就顶掉最早固定的那个
+      savePins(next)
+      return next
+    })
+  }, [])
+
+  const openSheet = () => {
+    setSheet(true)
+    try {
+      history.pushState({ [SHEET_HISTORY_KEY]: 1 }, '')
+    } catch {
+      // 推不进历史就只靠点遮罩收
+    }
+  }
+
+  if (!phone) return null
+
+  const tabs: Array<{ key: string; label: string; icon: string; active: boolean; onClick: () => void }> = [
+    { key: HOME_LABEL, label: '首页', icon: HOME_GLYPH, active: activeKey === HOME_LABEL, onClick: openHome },
+    ...pins.map((label) => {
+      const meta = BOARD_CATALOG.find((b) => b.label === label)
+      const panelBoard = label in PANEL_OF_BOARD
+      return {
+        key: label,
+        label,
+        icon: meta ? meta.icon : '',
+        active: activeKey === label,
+        // 再点一下当前工作区板块 = 看它的会话列表；入口面板型板块再点不动
+        onClick: activeKey === label && !panelBoard ? openDrawer : () => openBoard(label),
+      }
+    }),
+  ]
+
+  return (
+    <>
+      <style>{PHONE_CSS}</style>
+      <style>{PHONE_BAR_CSS}</style>
+      <nav
+        className={`gph-bar${keyboard ? ' is-kb' : ''}${immersed && immerse.chrome === 'all' ? ' is-immersive' : ''}`}
+        data-gaea-phone-bar=""
+        aria-label="板块导航"
+      >
+        {tabs.map((tab) => (
+          <button
+            type="button"
+            key={tab.key}
+            className="gph-tab"
+            data-gaea-phone-tab={tab.key}
+            aria-current={tab.active ? 'page' : undefined}
+            onClick={tab.onClick}
+          >
+            <span className="gph-tab-ico"><Glyph spec={tab.icon} /></span>
+            <span>{tab.label}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          className="gph-tab"
+          data-gaea-phone-tab="更多"
+          aria-haspopup="dialog"
+          aria-expanded={sheet}
+          onClick={openSheet}
+        >
+          <span className="gph-tab-ico"><Glyph spec={MORE_GLYPH} /></span>
+          <span>更多</span>
+        </button>
+      </nav>
+      {sheet ? (
+        <div className="gph-layer" data-gaea-phone-sheet="">
+          <div className="gph-scrim" onClick={dismissSheet} />
+          <div className="gph-sheet" role="dialog" aria-modal="true" aria-label="全部板块">
+            <div className="gph-grab" aria-hidden="true" />
+            <header className="gph-sheet-head">
+              <strong>板块</strong>
+              <span>点图钉固定到底栏</span>
+            </header>
+            <div className="gph-grid">
+              {BOARD_CATALOG.map((item) => {
+                const pinned = pins.includes(item.label)
+                return (
+                  <div className={`gph-cell${activeKey === item.label ? ' is-active' : ''}`} key={item.id}>
+                    <button
+                      type="button"
+                      className="gph-board"
+                      data-gaea-phone-board={item.label}
+                      aria-current={activeKey === item.label ? 'page' : undefined}
+                      onClick={() => openBoard(item.label)}
+                    >
+                      <span className="gph-board-ico"><BoardGlyph path={item.icon} size={22} /></span>
+                      <span className="gph-board-copy"><strong>{item.label}</strong></span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`gph-pin${pinned ? ' is-on' : ''}`}
+                      aria-pressed={pinned}
+                      aria-label={`${pinned ? '取消固定' : '固定到底栏'}：${item.label}`}
+                      onClick={() => togglePin(item.label)}
+                    >
+                      <Glyph spec={PIN_GLYPH} size={16} />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+            <header className="gph-sheet-sub">系统</header>
+            <div className="gph-tools">
+              {SYSTEM_BOARDS.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  className="gph-tool"
+                  data-gaea-phone-board={item.label}
+                  onClick={() => openBoard(item.label)}
+                >
+                  <BoardGlyph path={item.icon} size={19} />
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+export function phoneApply(ctx: any): void {
+  try {
+    ctx.slots.inject('shell.bottom', () =>
+      ctx.slots.register({ name: 'shell.bottom', id: 'gaea-phone-bar' }, function PhoneBarSlot() {
+        return <PhoneBar ctx={ctx} />
+      }),
+    )
+  } catch (error) {
+    // 插槽被别的件占了不拖累品牌 / 首页 / 反馈
+    console.warn('[gaea-desktop] 手机板块栏未能挂载：', error)
+  }
+}

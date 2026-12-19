@@ -694,6 +694,122 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   .gah-tool { min-height: 42px; }
 }
 
+/* 手机模式（2026-12-19，与 phone.tsx 同线启动，桌面端不命中）：首页从展示页改成
+   启动器——「继续」卡与板块网格首屏可见，大字 hero / 地形线 / 页脚收起。
+   html[data-gaea-phone] 前缀压过上面的容器档与基础规则。 */
+@media (max-width: 767px) {
+  html[data-gaea-phone] .gah-root::before,
+  html[data-gaea-phone] .gah-root::after { display: none; }
+  html[data-gaea-phone] .gah-shell { padding: 10px 14px 18px; }
+  html[data-gaea-phone] .gah-head { min-height: 0; gap: 10px; padding-bottom: 10px; }
+  html[data-gaea-phone] .gah-brand img { width: 26px; height: 26px; }
+  html[data-gaea-phone] .gah-stage { display: block; padding: 14px 0 0; }
+
+  /* hero →「继续」卡：图标 | 板块名 + 一句话 | 进入 */
+  html[data-gaea-phone] .gah-hero {
+    overflow: hidden;
+    padding: 12px 14px 14px;
+    border: 1px solid var(--gah-line);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--gah-layer) 72%, transparent);
+    box-shadow: inset 0 1px 0 var(--gah-line-soft);
+  }
+  html[data-gaea-phone] .gah-topography { top: -30%; right: -24%; width: 88%; opacity: .1; }
+  html[data-gaea-phone] .gah-hero-meta,
+  html[data-gaea-phone] .gah-preview { animation: none; }
+  html[data-gaea-phone] .gah-hero-number { display: none; }
+  html[data-gaea-phone] .gah-preview {
+    max-width: none;
+    margin-top: 10px;
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    grid-template-areas: "glyph title btn" "glyph sub btn";
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 2px;
+  }
+  html[data-gaea-phone] .gah-preview-glyph {
+    grid-area: glyph;
+    width: 46px;
+    height: 46px;
+    margin: 0;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--gah-accent) 13%, transparent);
+  }
+  html[data-gaea-phone] .gah-preview h1 {
+    grid-area: title;
+    margin: 0;
+    font-family: var(--gah-sans);
+    font-size: 22px;
+    font-weight: 650;
+    line-height: 1.15;
+    letter-spacing: 0;
+  }
+  html[data-gaea-phone] .gah-preview h1 span { display: none; }
+  html[data-gaea-phone] .gah-preview-title {
+    grid-area: sub;
+    margin: 0;
+    color: var(--gah-copy);
+    font-size: 12px;
+    font-weight: 450;
+    line-height: 1.4;
+    letter-spacing: 0;
+  }
+  html[data-gaea-phone] .gah-preview-copy,
+  html[data-gaea-phone] .gah-hero-foot { display: none; }
+  html[data-gaea-phone] .gah-enter { grid-area: btn; min-height: 40px; margin: 0; padding: 4px 4px 4px 14px; gap: 6px; font-size: 12px; }
+  html[data-gaea-phone] .gah-enter-arrow { width: 32px; height: 32px; }
+
+  /* 索引 → 板块网格（三列） */
+  html[data-gaea-phone] .gah-index { display: block; margin-top: 18px; padding: 18px 0 0; border-top: 1px solid var(--gah-line); animation: none; }
+  html[data-gaea-phone] .gah-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  html[data-gaea-phone] .gah-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 88px;
+    padding: 10px 4px;
+    border: 1px solid var(--gah-line-soft);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--gah-layer) 60%, transparent);
+    text-align: center;
+    animation: gah-list-in 320ms calc(var(--gah-index, 0) * 18ms) var(--gah-ease) backwards;
+  }
+  html[data-gaea-phone] .gah-row::before,
+  html[data-gaea-phone] .gah-row::after,
+  html[data-gaea-phone] .gah-row-number,
+  html[data-gaea-phone] .gah-row-arrow,
+  html[data-gaea-phone] .gah-row-current,
+  html[data-gaea-phone] .gah-row-copy small { display: none; }
+  html[data-gaea-phone] .gah-row-glyph {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--gah-text) 6%, transparent);
+  }
+  html[data-gaea-phone] .gah-row-copy { align-items: center; gap: 0; }
+  html[data-gaea-phone] .gah-row-copy strong { font-size: 13px; font-weight: 600; letter-spacing: 0; }
+  html[data-gaea-phone] .gah-row[data-previewed="true"] .gah-row-glyph,
+  html[data-gaea-phone] .gah-row[data-previewed="true"] .gah-row-copy { transform: none; }
+  html[data-gaea-phone] .gah-row[data-current="true"] { border-color: color-mix(in srgb, var(--gah-accent) 48%, transparent); }
+  html[data-gaea-phone] .gah-row[data-current="true"] .gah-row-glyph {
+    color: var(--gah-accent);
+    background: color-mix(in srgb, var(--gah-accent) 15%, transparent);
+    transform: none;
+  }
+
+  /* 工具与设置：两列紧凑行 */
+  html[data-gaea-phone] .gah-utilities { margin-top: 18px; }
+  html[data-gaea-phone] .gah-tool {
+    min-height: 46px;
+    animation: gah-list-in 320ms calc(200ms + var(--gah-index, 0) * 16ms) var(--gah-ease) backwards;
+  }
+  html[data-gaea-phone] .gah-tool-copy strong { font-size: 13px; }
+  html[data-gaea-phone] .gah-foot { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gah-root *,
   .gah-root *::before,

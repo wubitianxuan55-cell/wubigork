@@ -2898,14 +2898,30 @@ function ProposalHome() {
   )
 }
 
+// 启动器最多等这么久：新会话还没接管画面（起会话被拒 / 被别的流程打断）就出提示与重试。
+// 2026-12-20 手机真机：连切板块时停在空白占位上（startSession 没回结果也没报错）
+const PROPOSAL_LAUNCH_WAIT_MS = 12000
+
 function ProposalLaunch() {
   const launched = useRef(false)
   const [failed, setFailed] = useState(false)
+  // 发起一次；拒绝与超时都走失败面。返回 false = 服务不可用（同步就失败）
+  const attempt = (): boolean => {
+    const pending = startProposalConversation()
+    if (!pending) return false
+    Promise.resolve(pending).catch((error) => {
+      console.warn('[gaea-proposal] start proposal conversation failed:', error)
+      setFailed(true)
+    })
+    return true
+  }
   useEffect(() => {
     if (launched.current) return
     launched.current = true
     // 启动失败不再白屏：给出提示与重试（2026-12-19 审计，同造价面板）。
-    if (!startProposalConversation()) setFailed(true)
+    if (!attempt()) setFailed(true)
+    const timer = window.setTimeout(() => setFailed(true), PROPOSAL_LAUNCH_WAIT_MS)
+    return () => window.clearTimeout(timer)
   }, [])
   if (failed) {
     return (
@@ -2913,7 +2929,7 @@ function ProposalLaunch() {
         <style>{ROOT_CSS}</style>
         <div className="gpl-launch" role="alert" aria-label="方案新会话打开失败" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--dsw-alias-label-secondary)', fontSize: 13 }}>
           <span>没能打开方案新会话：工作空间服务不可用，或还没有可用的工作空间。</span>
-          <Button size="sm" variant="outline" onClick={() => { if (startProposalConversation()) setFailed(false) }}>重试</Button>
+          <Button size="sm" variant="outline" onClick={() => { if (attempt()) setFailed(false) }}>重试</Button>
         </div>
       </>
     )
@@ -3114,9 +3130,10 @@ function PanelIcon() {
 let gateCtx: any = null
 let disposeDbTab: (() => void) | null = null
 
-function startProposalConversation(): boolean {
+// 起会话的结果（promise）：启动器据此兜底——拒绝、或迟迟没接管画面，都不留白屏
+function startProposalConversation(): Promise<unknown> | null {
   const workspace = gateCtx?.get?.('uiWorkspace')
-  if (typeof workspace?.startSession !== 'function') return false
+  if (typeof workspace?.startSession !== 'function') return null
   try {
     const items = workspace.workspaces?.list?.getSnapshot?.()?.items || []
     let assignments: Record<string, string[]> = {}
@@ -3129,11 +3146,11 @@ function startProposalConversation(): boolean {
     const preferred = items.find((row: any) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes('方案'))
       || items.find((row: any) => /方案|技术标|标书/.test(`${row.title || ''} ${row.path || ''}`))
       || items[0]
-    workspace.startSession(preferred?.workspaceId, { agentPreset: 'proposal' })
-    return true
+    const started = workspace.startSession(preferred?.workspaceId, { agentPreset: 'proposal' }) as unknown
+    return started && typeof (started as Promise<unknown>).then === 'function' ? (started as Promise<unknown>) : Promise.resolve(started)
   } catch (error) {
     console.warn('[gaea-proposal] start proposal conversation failed:', error)
-    return false
+    return null
   }
 }
 

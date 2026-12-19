@@ -10,6 +10,7 @@
 //                                       main（右栏页签正文、会话头按钮）；与 gate 同用时 props 并在
 //                                       会话属性之后
 //   variants（可选）                    { <名>: { seedState, steps } }
+//   phone（可选）                      true = 按手机视口渲染（视口 max-width 查询回真；state.layoutService 可切活动面板）
 //   respond(route, body, state, query)  → { value }（{ok,value} 信封）| { body, status? }（平铺回包）
 //                                       | { wait }（闸住请求）| undefined（默认空值）
 //   steps({ t, click, setValue, setSelect, qa, byText, text, calls, state, window, act, sleep })
@@ -68,11 +69,17 @@ for (const key of Object.getOwnPropertyNames(window)) {
   if (key in globalThis) continue
   try { Object.defineProperty(globalThis, key, { configurable: true, get: () => window[key] }) } catch { /* 只读的跳过 */ }
 }
-window.matchMedia = () => ({ matches: false, media: '', addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false } })
+// 场景声明 phone: true = 按手机视口渲染（视口宽度的 max-width 查询回真，面板自判的手机模式
+// 才会启用）；默认桌面。
+const PHONE_MEDIA = /max-width:\s*7[0-9]{2}px/
+window.matchMedia = (query) => ({ matches: scenario.phone === true && PHONE_MEDIA.test(String(query)), media: String(query), addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false } })
 for (const name of ['ResizeObserver', 'IntersectionObserver']) {
   if (!window[name]) window[name] = class { observe() {} unobserve() {} disconnect() {} }
 }
 window.scrollTo = () => {}
+// jsdom 也没实现元素级滚动：给空实现（真浏览器里都有），面板里按元素滚动的代码不至于在台子里炸
+if (!window.Element.prototype.scrollIntoView) window.Element.prototype.scrollIntoView = function () {}
+if (!window.Element.prototype.scrollBy) window.Element.prototype.scrollBy = function () {}
 // jsdom 窗口缺的现代浏览器全局：从 Node 主上下文借（真浏览器里都有，缺了会把
 // 面板自己的 bug 和台子的缺口混在一起）。
 for (const name of ['structuredClone', 'queueMicrotask', 'TextEncoder', 'TextDecoder', 'performance', 'crypto', 'atob', 'btoa']) {
@@ -215,12 +222,20 @@ const betterSidebar = {
   isTabEnabled: (id) => !(id === 'subagent' && state.subagentTabEnabled === false),
   openTab: (seed, scope) => { state.betterOpens.push({ seed, scope }) },
 }
+// 活动面板的快照与订阅：手机层（gaea-desktop PhoneBar）靠它判断哪个面板在前台
+const panelListeners = new Set()
 const layout = {
   selectPanel: (id) => {
     state.layoutPanel = id
     if (id === null && state.openedSession) state.sidebarRightSession = state.openedSession
+    for (const fn of panelListeners) fn()
+  },
+  panelInfo: {
+    getSnapshot: () => ({ activePanelId: state.layoutPanel || '' }),
+    subscribe: (fn) => { panelListeners.add(fn); return () => panelListeners.delete(fn) },
   },
 }
+state.layoutService = layout
 const scenarioUiWorkspace = typeof scenario.uiWorkspace === 'function' ? scenario.uiWorkspace(state) : scenario.uiWorkspace
 if (entry && typeof entry.apply === 'function') {
   // apply 在顶层抛错原本落进下面的 uncaughtException 钩子、只进 problems 不打印——进程

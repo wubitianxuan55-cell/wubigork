@@ -122,7 +122,8 @@ const CONVERSATION_BOARDS: Record<BoardName, ConversationBoard> = {
   },
 }
 
-const LAUNCHER_BOARDS: LauncherBoard[] = [
+// 手机模式（phone.tsx）的板块栏 / 「更多」面板复用这份目录与图标
+export const LAUNCHER_BOARDS: LauncherBoard[] = [
   {
     id: 'chat',
     label: '聊天',
@@ -274,7 +275,7 @@ function readActiveBoard(): string {
   }
 }
 
-function useActiveBoard(): string {
+export function useActiveBoard(): string {
   const [board, setBoard] = useState(readActiveBoard)
   useEffect(() => {
     const sync = () => setBoard(readActiveBoard())
@@ -288,7 +289,7 @@ function useActiveBoard(): string {
   return board
 }
 
-function BoardGlyph({ path, size = 20 }: { path: string; size?: number }) {
+export function BoardGlyph({ path, size = 20 }: { path: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -494,7 +495,8 @@ export function GaeaHomePanel() {
 
         <main className="gah-stage">
           <section className="gah-hero" data-board={previewBoard.id} aria-labelledby="gaea-command-title">
-            <svg key={previewBoard.id} className="gah-topography" viewBox="0 0 720 720" aria-hidden="true">
+            {/* 两个带 key 的兄弟各挂各的前缀：换板块即重挂（入场动画重放），彼此不撞 key */}
+            <svg key={`topo-${previewBoard.id}`} className="gah-topography" viewBox="0 0 720 720" aria-hidden="true">
               <g fill="none" stroke="currentColor" strokeWidth="1">
                 <path d="M515 52C656 52 698 150 672 268C646 386 705 470 588 598C471 726 338 671 226 650C114 629 35 517 69 382C103 247 69 171 190 88C311 5 374 52 515 52Z" />
                 <path d="M515 102C631 102 659 175 638 272C617 369 666 455 574 559C482 663 372 612 263 597C154 582 85 493 113 387C141 281 110 194 207 129C304 64 399 102 515 102Z" />
@@ -514,7 +516,7 @@ export function GaeaHomePanel() {
               <span className="gah-hero-number" aria-hidden="true">{String(previewIndex + 1).padStart(2, '0')} / {workspaceCount}</span>
             </div>
 
-            <div key={previewBoard.id} className="gah-preview">
+            <div key={`preview-${previewBoard.id}`} className="gah-preview">
               <span className="gah-preview-glyph"><BoardGlyph path={previewBoard.icon} size={34} /></span>
               <h1 id="gaea-command-title">{previewBoard.label}<span aria-hidden="true">.</span></h1>
               <p className="gah-preview-title">{previewBoard.title}</p>

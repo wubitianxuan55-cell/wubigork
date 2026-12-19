@@ -4024,13 +4024,25 @@ function LogsWorkspace({ refreshKey }) {
 function RailIcon() {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.IconDatabaseOutlineRegular, { size: 18 });
 }
+var COST_LAUNCH_WAIT_MS = 12e3;
 function CostLaunch() {
   const launched = (0, import_react.useRef)(false);
   const [failed, setFailed] = (0, import_react.useState)(false);
+  const attempt = () => {
+    const pending = startCostConversation();
+    if (!pending) return false;
+    Promise.resolve(pending).catch((error) => {
+      console.warn("[gaea-cost] start cost conversation failed:", error);
+      setFailed(true);
+    });
+    return true;
+  };
   (0, import_react.useEffect)(() => {
     if (launched.current) return;
     launched.current = true;
-    if (!startCostConversation()) setFailed(true);
+    if (!attempt()) setFailed(true);
+    const timer = window.setTimeout(() => setFailed(true), COST_LAUNCH_WAIT_MS);
+    return () => window.clearTimeout(timer);
   }, []);
   if (failed) {
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
@@ -4038,7 +4050,7 @@ function CostLaunch() {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-launch", role: "alert", "aria-label": "\u9020\u4EF7\u65B0\u4F1A\u8BDD\u6253\u5F00\u5931\u8D25", style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--dsw-alias-label-secondary)", fontSize: 13 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6CA1\u80FD\u6253\u5F00\u9020\u4EF7\u65B0\u4F1A\u8BDD\uFF1A\u5DE5\u4F5C\u7A7A\u95F4\u670D\u52A1\u4E0D\u53EF\u7528\uFF0C\u6216\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u5DE5\u4F5C\u7A7A\u95F4\u3002" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
-          if (startCostConversation()) setFailed(false);
+          if (attempt()) setFailed(false);
         }, children: "\u91CD\u8BD5" })
       ] })
     ] });
@@ -4169,7 +4181,7 @@ var gateCtx = null;
 var disposeDbTab = null;
 function startCostConversation() {
   const workspace = gateCtx?.get?.("uiWorkspace");
-  if (typeof workspace?.startSession !== "function") return false;
+  if (typeof workspace?.startSession !== "function") return null;
   try {
     const items = workspace.workspaces?.list?.getSnapshot?.()?.items || [];
     let assignments = {};
@@ -4180,11 +4192,11 @@ function startCostConversation() {
       assignments = {};
     }
     const preferred = items.find((row) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes("\u9020\u4EF7")) || items.find((row) => /造价|成本/.test(`${row.title || ""} ${row.path || ""}`)) || items[0];
-    workspace.startSession(preferred?.workspaceId, { agentPreset: "cost" });
-    return true;
+    const started = workspace.startSession(preferred?.workspaceId, { agentPreset: "cost" });
+    return started && typeof started.then === "function" ? started : Promise.resolve(started);
   } catch (error) {
     console.warn("[gaea-cost] start cost conversation failed:", error);
-    return false;
+    return null;
   }
 }
 var costDbTabDemand = /* @__PURE__ */ new Set();

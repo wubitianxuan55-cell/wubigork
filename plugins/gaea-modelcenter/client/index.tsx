@@ -1965,11 +1965,26 @@ const CSS_TEXT = `
   .gmc-summary-item{padding:3px 12px;}
   .gmc-summary-item strong{font-size:20px;}
   .gmc-summary-item strong small{font-size:11px;}
-  .gmc-route-band{padding:12px 14px;}
-  .gmc-route-band-list{grid-template-columns:repeat(3,minmax(0,1fr));}
-  .gmc-route-band-list button{min-height:54px;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;padding:8px 10px;}
+  /* 路由带：三列网格在手机上把模型名全截成「zai-coding-cn…」——改横滑卡片，模型名折两行 */
+  .gmc-route-band{display:flex;flex-direction:column;padding:12px;}
+  .gmc-route-band-title{flex-direction:row;align-items:center;gap:8px;padding:0 2px 10px;border-right:0;}
+  .gmc-route-band-list{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:2px;}
+  .gmc-route-band-list::-webkit-scrollbar{display:none;}
+  .gmc-route-band-list::before{display:none;}
+  .gmc-route-band-list button{flex:0 0 46%;min-height:70px;scroll-snap-align:start;padding:12px 12px 11px;border:1px solid color-mix(in srgb,var(--gmc-on-ink) 12%,transparent)!important;border-radius:12px;background:color-mix(in srgb,var(--gmc-on-ink) 5%,transparent);}
+  .gmc-route-band-list button:first-child{border-left:1px solid color-mix(in srgb,var(--gmc-on-ink) 12%,transparent);}
+  .gmc-route-band-list button::before{top:13px;left:12px;width:7px;height:7px;}
+  .gmc-route-band-list button span{margin-top:14px;}
+  .gmc-route-band-list button strong{display:-webkit-box;overflow-wrap:anywhere;white-space:normal;-webkit-box-orient:vertical;-webkit-line-clamp:2;}
   .gmc-workspace{flex:none;overflow:visible;border-radius:14px;}
   .gmc-workspace-scroll{overflow:visible;padding:12px 12px 18px;}
+  /* 工作区页签：三等分一行并吸顶（第三个原先横着溢出屏幕外） */
+  .gmc-workbench{overflow:visible;}
+  .gmc-nav{position:sticky;top:0;z-index:6;overflow:hidden;margin:0 -14px;padding:8px 14px;border-radius:14px 14px 0 0;background:color-mix(in srgb,var(--gmc-surface-strong) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);}
+  .gmc-nav-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0;}
+  .gmc-nav-item{flex:none;min-width:0;min-height:46px;grid-template-columns:22px minmax(0,1fr);gap:8px;padding:8px 10px;}
+  .gmc-nav-icon{width:22px;height:22px;border-radius:7px;}
+  .gmc-nav-copy{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 }
 `
 

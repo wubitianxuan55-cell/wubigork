@@ -1995,6 +1995,28 @@ const CSS_TEXT = `
   .gdr-home-primary,.gdr-home-secondary{flex:1 1 150px;}
   .gdr-home-grid{grid-template-columns:1fr;}
 }
+/* 手机档（2026-12-19 真机）：标识左对齐、英文小标收起，最近画面两列，动作钮到 44px */
+@container gaea-dream (max-width:700px){
+  .gdr-root{padding:8px 14px 14px;gap:8px;}
+  .gdr-hero{align-items:center;justify-content:flex-start;flex-direction:row;gap:10px;padding:2px 0 4px;}
+  .gdr-identity{justify-content:flex-start;}
+  .gdr-kicker{display:none;}
+  .gdr-identity h1{font-size:21px;}
+  .gdr-toolbar{min-height:48px;}
+  .gdr-toolbar button[class*="_button"]{min-width:44px;min-height:44px;padding:0;}
+  .gdr-home{gap:16px;padding-top:2px;}
+  .gdr-home-hero{padding:6px 0 14px;gap:10px;}
+  .gdr-home-copy h2{font-size:22px;}
+  .gdr-home-copy p{margin-top:6px;font-size:12px;line-height:1.6;}
+  .gdr-home-actions{margin-top:12px;}
+  .gdr-home-primary,.gdr-home-secondary{min-height:44px;}
+  .gdr-home-engine{padding-top:10px;}
+  .gdr-home-engine>span{display:none;}
+  .gdr-home-engine>p{overflow-wrap:anywhere;margin-bottom:4px;}
+  .gdr-home-section-head span{display:none;}
+  .gdr-home-grid,.gdr-home-skeleton{grid-template-columns:1fr 1fr;gap:6px;}
+  .gdr-home-grid article>div{padding:6px 6px 8px;}
+}
 `
 
 function apply(ctx: any) {

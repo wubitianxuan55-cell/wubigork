@@ -4146,14 +4146,30 @@ function RailIcon() {
   return <IconDatabaseOutlineRegular size={18} />
 }
 
+// 启动器最多等这么久：新会话还没接管画面（起会话被拒 / 被别的流程打断）就出提示与重试。
+// 2026-12-20 手机真机：连切板块时有一次停在空白占位上（startSession 没回结果也没报错）
+const COST_LAUNCH_WAIT_MS = 12000
+
 function CostLaunch() {
   const launched = useRef(false)
   const [failed, setFailed] = useState(false)
+  // 发起一次；拒绝与超时都走失败面。返回 false = 服务不可用（同步就失败）
+  const attempt = (): boolean => {
+    const pending = startCostConversation()
+    if (!pending) return false
+    Promise.resolve(pending).catch((error) => {
+      console.warn('[gaea-cost] start cost conversation failed:', error)
+      setFailed(true)
+    })
+    return true
+  }
   useEffect(() => {
     if (launched.current) return
     launched.current = true
     // 启动失败不再白屏：给出提示与重试（2026-12-19 审计）。
-    if (!startCostConversation()) setFailed(true)
+    if (!attempt()) setFailed(true)
+    const timer = window.setTimeout(() => setFailed(true), COST_LAUNCH_WAIT_MS)
+    return () => window.clearTimeout(timer)
   }, [])
   if (failed) {
     return (
@@ -4161,7 +4177,7 @@ function CostLaunch() {
         <style>{ROOT_CSS}</style>
         <div className="gcl-launch" role="alert" aria-label="造价新会话打开失败" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--dsw-alias-label-secondary)', fontSize: 13 }}>
           <span>没能打开造价新会话：工作空间服务不可用，或还没有可用的工作空间。</span>
-          <Button size="sm" variant="outline" onClick={() => { if (startCostConversation()) setFailed(false) }}>重试</Button>
+          <Button size="sm" variant="outline" onClick={() => { if (attempt()) setFailed(false) }}>重试</Button>
         </div>
       </>
     )
@@ -4305,9 +4321,10 @@ function apply(ctx: any) {
 let gateCtx: any = null
 let disposeDbTab: (() => void) | null = null
 
-function startCostConversation(): boolean {
+// 起会话的结果（promise）：启动器据此兜底——拒绝、或迟迟没接管画面，都不留白屏
+function startCostConversation(): Promise<unknown> | null {
   const workspace = gateCtx?.get?.('uiWorkspace')
-  if (typeof workspace?.startSession !== 'function') return false
+  if (typeof workspace?.startSession !== 'function') return null
   try {
     const items = workspace.workspaces?.list?.getSnapshot?.()?.items || []
     // 先按板块归属（导轨「归属」面板写的 localStorage 映射）找造价工作区，
@@ -4322,11 +4339,11 @@ function startCostConversation(): boolean {
     const preferred = items.find((row: any) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes('造价'))
       || items.find((row: any) => /造价|成本/.test(`${row.title || ''} ${row.path || ''}`))
       || items[0]
-    workspace.startSession(preferred?.workspaceId, { agentPreset: 'cost' })
-    return true
+    const started = workspace.startSession(preferred?.workspaceId, { agentPreset: 'cost' }) as unknown
+    return started && typeof (started as Promise<unknown>).then === 'function' ? (started as Promise<unknown>) : Promise.resolve(started)
   } catch (error) {
     console.warn('[gaea-cost] start cost conversation failed:', error)
-    return false
+    return null
   }
 }
 

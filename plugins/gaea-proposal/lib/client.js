@@ -2465,13 +2465,25 @@ function DeleteDialog({ target, onClose, onDeleted }) {
     }
   );
 }
+var PROPOSAL_LAUNCH_WAIT_MS = 12e3;
 function ProposalLaunch() {
   const launched = (0, import_react.useRef)(false);
   const [failed, setFailed] = (0, import_react.useState)(false);
+  const attempt = () => {
+    const pending = startProposalConversation();
+    if (!pending) return false;
+    Promise.resolve(pending).catch((error) => {
+      console.warn("[gaea-proposal] start proposal conversation failed:", error);
+      setFailed(true);
+    });
+    return true;
+  };
   (0, import_react.useEffect)(() => {
     if (launched.current) return;
     launched.current = true;
-    if (!startProposalConversation()) setFailed(true);
+    if (!attempt()) setFailed(true);
+    const timer = window.setTimeout(() => setFailed(true), PROPOSAL_LAUNCH_WAIT_MS);
+    return () => window.clearTimeout(timer);
   }, []);
   if (failed) {
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
@@ -2479,7 +2491,7 @@ function ProposalLaunch() {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gpl-launch", role: "alert", "aria-label": "\u65B9\u6848\u65B0\u4F1A\u8BDD\u6253\u5F00\u5931\u8D25", style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--dsw-alias-label-secondary)", fontSize: 13 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6CA1\u80FD\u6253\u5F00\u65B9\u6848\u65B0\u4F1A\u8BDD\uFF1A\u5DE5\u4F5C\u7A7A\u95F4\u670D\u52A1\u4E0D\u53EF\u7528\uFF0C\u6216\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u5DE5\u4F5C\u7A7A\u95F4\u3002" }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
-          if (startProposalConversation()) setFailed(false);
+          if (attempt()) setFailed(false);
         }, children: "\u91CD\u8BD5" })
       ] })
     ] });
@@ -2675,7 +2687,7 @@ var gateCtx = null;
 var disposeDbTab = null;
 function startProposalConversation() {
   const workspace = gateCtx?.get?.("uiWorkspace");
-  if (typeof workspace?.startSession !== "function") return false;
+  if (typeof workspace?.startSession !== "function") return null;
   try {
     const items = workspace.workspaces?.list?.getSnapshot?.()?.items || [];
     let assignments = {};
@@ -2686,11 +2698,11 @@ function startProposalConversation() {
       assignments = {};
     }
     const preferred = items.find((row) => Array.isArray(assignments[row.workspaceId]) && assignments[row.workspaceId].includes("\u65B9\u6848")) || items.find((row) => /方案|技术标|标书/.test(`${row.title || ""} ${row.path || ""}`)) || items[0];
-    workspace.startSession(preferred?.workspaceId, { agentPreset: "proposal" });
-    return true;
+    const started = workspace.startSession(preferred?.workspaceId, { agentPreset: "proposal" });
+    return started && typeof started.then === "function" ? started : Promise.resolve(started);
   } catch (error) {
     console.warn("[gaea-proposal] start proposal conversation failed:", error);
-    return false;
+    return null;
   }
 }
 var proposalDbTabDemand = /* @__PURE__ */ new Set();

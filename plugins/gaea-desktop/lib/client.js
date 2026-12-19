@@ -29,7 +29,7 @@ __export(index_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(index_exports);
-var import_react2 = require("react");
+var import_react3 = require("react");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // plugins/gaea-desktop/client/mark.ts
@@ -734,6 +734,122 @@ html[data-gaea-home-active] .dshp-dock { display: none !important; }
   .gah-tool { min-height: 42px; }
 }
 
+/* \u624B\u673A\u6A21\u5F0F\uFF082026-12-19\uFF0C\u4E0E phone.tsx \u540C\u7EBF\u542F\u52A8\uFF0C\u684C\u9762\u7AEF\u4E0D\u547D\u4E2D\uFF09\uFF1A\u9996\u9875\u4ECE\u5C55\u793A\u9875\u6539\u6210
+   \u542F\u52A8\u5668\u2014\u2014\u300C\u7EE7\u7EED\u300D\u5361\u4E0E\u677F\u5757\u7F51\u683C\u9996\u5C4F\u53EF\u89C1\uFF0C\u5927\u5B57 hero / \u5730\u5F62\u7EBF / \u9875\u811A\u6536\u8D77\u3002
+   html[data-gaea-phone] \u524D\u7F00\u538B\u8FC7\u4E0A\u9762\u7684\u5BB9\u5668\u6863\u4E0E\u57FA\u7840\u89C4\u5219\u3002 */
+@media (max-width: 767px) {
+  html[data-gaea-phone] .gah-root::before,
+  html[data-gaea-phone] .gah-root::after { display: none; }
+  html[data-gaea-phone] .gah-shell { padding: 10px 14px 18px; }
+  html[data-gaea-phone] .gah-head { min-height: 0; gap: 10px; padding-bottom: 10px; }
+  html[data-gaea-phone] .gah-brand img { width: 26px; height: 26px; }
+  html[data-gaea-phone] .gah-stage { display: block; padding: 14px 0 0; }
+
+  /* hero \u2192\u300C\u7EE7\u7EED\u300D\u5361\uFF1A\u56FE\u6807 | \u677F\u5757\u540D + \u4E00\u53E5\u8BDD | \u8FDB\u5165 */
+  html[data-gaea-phone] .gah-hero {
+    overflow: hidden;
+    padding: 12px 14px 14px;
+    border: 1px solid var(--gah-line);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--gah-layer) 72%, transparent);
+    box-shadow: inset 0 1px 0 var(--gah-line-soft);
+  }
+  html[data-gaea-phone] .gah-topography { top: -30%; right: -24%; width: 88%; opacity: .1; }
+  html[data-gaea-phone] .gah-hero-meta,
+  html[data-gaea-phone] .gah-preview { animation: none; }
+  html[data-gaea-phone] .gah-hero-number { display: none; }
+  html[data-gaea-phone] .gah-preview {
+    max-width: none;
+    margin-top: 10px;
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    grid-template-areas: "glyph title btn" "glyph sub btn";
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 2px;
+  }
+  html[data-gaea-phone] .gah-preview-glyph {
+    grid-area: glyph;
+    width: 46px;
+    height: 46px;
+    margin: 0;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--gah-accent) 13%, transparent);
+  }
+  html[data-gaea-phone] .gah-preview h1 {
+    grid-area: title;
+    margin: 0;
+    font-family: var(--gah-sans);
+    font-size: 22px;
+    font-weight: 650;
+    line-height: 1.15;
+    letter-spacing: 0;
+  }
+  html[data-gaea-phone] .gah-preview h1 span { display: none; }
+  html[data-gaea-phone] .gah-preview-title {
+    grid-area: sub;
+    margin: 0;
+    color: var(--gah-copy);
+    font-size: 12px;
+    font-weight: 450;
+    line-height: 1.4;
+    letter-spacing: 0;
+  }
+  html[data-gaea-phone] .gah-preview-copy,
+  html[data-gaea-phone] .gah-hero-foot { display: none; }
+  html[data-gaea-phone] .gah-enter { grid-area: btn; min-height: 40px; margin: 0; padding: 4px 4px 4px 14px; gap: 6px; font-size: 12px; }
+  html[data-gaea-phone] .gah-enter-arrow { width: 32px; height: 32px; }
+
+  /* \u7D22\u5F15 \u2192 \u677F\u5757\u7F51\u683C\uFF08\u4E09\u5217\uFF09 */
+  html[data-gaea-phone] .gah-index { display: block; margin-top: 18px; padding: 18px 0 0; border-top: 1px solid var(--gah-line); animation: none; }
+  html[data-gaea-phone] .gah-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  html[data-gaea-phone] .gah-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 88px;
+    padding: 10px 4px;
+    border: 1px solid var(--gah-line-soft);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--gah-layer) 60%, transparent);
+    text-align: center;
+    animation: gah-list-in 320ms calc(var(--gah-index, 0) * 18ms) var(--gah-ease) backwards;
+  }
+  html[data-gaea-phone] .gah-row::before,
+  html[data-gaea-phone] .gah-row::after,
+  html[data-gaea-phone] .gah-row-number,
+  html[data-gaea-phone] .gah-row-arrow,
+  html[data-gaea-phone] .gah-row-current,
+  html[data-gaea-phone] .gah-row-copy small { display: none; }
+  html[data-gaea-phone] .gah-row-glyph {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--gah-text) 6%, transparent);
+  }
+  html[data-gaea-phone] .gah-row-copy { align-items: center; gap: 0; }
+  html[data-gaea-phone] .gah-row-copy strong { font-size: 13px; font-weight: 600; letter-spacing: 0; }
+  html[data-gaea-phone] .gah-row[data-previewed="true"] .gah-row-glyph,
+  html[data-gaea-phone] .gah-row[data-previewed="true"] .gah-row-copy { transform: none; }
+  html[data-gaea-phone] .gah-row[data-current="true"] { border-color: color-mix(in srgb, var(--gah-accent) 48%, transparent); }
+  html[data-gaea-phone] .gah-row[data-current="true"] .gah-row-glyph {
+    color: var(--gah-accent);
+    background: color-mix(in srgb, var(--gah-accent) 15%, transparent);
+    transform: none;
+  }
+
+  /* \u5DE5\u5177\u4E0E\u8BBE\u7F6E\uFF1A\u4E24\u5217\u7D27\u51D1\u884C */
+  html[data-gaea-phone] .gah-utilities { margin-top: 18px; }
+  html[data-gaea-phone] .gah-tool {
+    min-height: 46px;
+    animation: gah-list-in 320ms calc(200ms + var(--gah-index, 0) * 16ms) var(--gah-ease) backwards;
+  }
+  html[data-gaea-phone] .gah-tool-copy strong { font-size: 13px; }
+  html[data-gaea-phone] .gah-foot { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gah-root *,
   .gah-root *::before,
@@ -1229,7 +1345,7 @@ function GaeaHomePanel() {
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M476 331C502 331 509 351 503 373C497 395 509 418 482 433C455 448 430 438 402 426C374 414 359 393 368 368C377 343 364 325 396 323C428 321 450 331 476 331Z" })
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", { cx: "460", cy: "374", r: "3.5", fill: "currentColor" })
-          ] }, previewBoard.id),
+          ] }, `topo-${previewBoard.id}`),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gah-hero-meta", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "gah-kicker", children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-kicker-state", children: previewIsCurrent ? "\u4E0A\u6B21\u505C\u7559" : "\u6B63\u5728\u9884\u89C8" }),
@@ -1253,7 +1369,7 @@ function GaeaHomePanel() {
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: previewIsCurrent ? `\u7EE7\u7EED${previewBoard.label}` : `\u8FDB\u5165${previewBoard.label}` }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gah-enter-arrow", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoardGlyph, { path: ARROW_GLYPH, size: 15 }) })
             ] })
-          ] }, previewBoard.id),
+          ] }, `preview-${previewBoard.id}`),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gah-hero-foot", "aria-hidden": "true", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "GAEA \xB7 FIELD INDEX" }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u4ECE\u4E0A\u6B21\u79BB\u5F00\u7684\u5730\u65B9\u7EE7\u7EED\uFF0C\u4E5F\u53EF\u4EE5\u91CD\u65B0\u5F00\u59CB\u3002" })
@@ -1509,13 +1625,630 @@ var CONVERSATION_HOME_CSS = `
 }
 `;
 
-// plugins/gaea-desktop/client/index.tsx
+// plugins/gaea-desktop/client/phone.tsx
+var import_react2 = require("react");
+
+// plugins/gaea-desktop/client/phoneStyles.ts
+var PHONE_CSS = `
+@media (max-width: 767px) {
+  /* \u2500\u2500 \u5916\u58F3 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+  /* \u5E95\u680F\u6240\u5728\u7684\u58F3\u884C\uFF1A\u9AD8\u5EA6\u8DDF\u5E95\u680F\u8D70\uFF0C\u4E0D\u6EDA\u52A8 */
+  [class*="_frame"] > [data-shell-bottom]:has([data-gaea-phone-bar]) { overflow: hidden; }
+
+  /* \u9876\u680F\u5EA7\uFF1A28px \u7684\u56FE\u6807\u94AE\u547D\u4E2D\u533A\u6269\u5230 44\xD744\uFF08\u8D1F\u5916\u8FB9\u8DDD\u5360\u4F4D\u4E0D\u53D8\uFF0C\u89C6\u89C9\u4F4D\u7F6E\u4E0D\u52A8\uFF09 */
+  [class*="_frame"][data-sidebar-drawer] [class*="_leadingSeat"] button {
+    min-width: 44px; min-height: 44px; margin: -8px;
+  }
+
+  /* \u62BD\u5C49\uFF1A\u56FE\u6807\u8F68\u6539\u6A2A\u6761\u7F6E\u4E8E\u9876\u90E8\uFF08\u677F\u5757\u5207\u6362\u53E6\u7531\u5E95\u680F\u627F\u62C5\uFF09\uFF0C\u4F1A\u8BDD\u6811\u62FF\u5168\u5BBD */
+  [class*="_frame"][data-sidebar-drawer] [class*="_sidebarCol"] { width: min(86vw, 340px) !important; }
+  [class*="_sidebarCol"] > [data-slot] > div { width: auto !important; flex-direction: column !important; }
+  [data-gaea-rail] {
+    width: auto !important; height: auto !important; flex: none !important;
+    flex-direction: row !important; align-items: center !important;
+    box-sizing: border-box; padding: 5px 8px !important; gap: 3px !important;
+    overflow-x: auto !important; overflow-y: hidden !important;
+    border-right: none !important; border-bottom: 1px solid var(--dsw-alias-border-l2);
+    scrollbar-width: none;
+  }
+  [data-gaea-rail]::-webkit-scrollbar { display: none; }
+  [data-gaea-rail] > div[style*="flex: 1"] { display: none !important; }
+  [data-gaea-rail] [data-gaea-rail-divider] { width: 1px; height: 22px; margin: 0 3px; flex: none; }
+  [data-gaea-rail] [data-gaea-rail-item], [data-gaea-rail] [data-gaea-rail-home] { margin: 0 !important; flex: none; }
+  [data-gaea-official-workspace] { width: 100% !important; flex: 1 1 auto !important; min-height: 0; }
+  /* \u62BD\u5C49\u91CC\u7684\u6536\u8D77\u94AE\u4E0E\u4F1A\u8BDD\u6811\u884C\u5185\u7684\u5C0F\u94AE\uFF08\xB7\xB7\xB7 / \uFF0B\uFF09\uFF1A\u547D\u4E2D\u533A\u653E\u5927\uFF0C\u5360\u4F4D\u4E0D\u53D8 */
+  button[data-sidebar-toggle] { min-width: 44px; min-height: 44px; margin: -8px; }
+  [data-sidebar-scrollport] [role="treeitem"] button[aria-label]:not([data-row-key]) {
+    min-width: 36px; min-height: 36px; margin: -6px;
+  }
+
+  /* \u2500\u2500 \u4F1A\u8BDD\u9875 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+  /* \u9875\u5934\uFF1A\u6807\u9898\u62FF\u5230\u5269\u4F59\u5BBD\u5EA6\uFF1B\u5DE5\u5177\u94AE\u547D\u4E2D\u533A 44px */
+  /* \u9875\u5934\u5DE6\u7AEF\u8BA9\u5F00\u9876\u680F\u5EA7\uFF1A\u4E0A\u6E38\u7684\u300C\u89E3\u9664\u5361\u987F\u300D\u94AE\u6B63\u597D\u843D\u5728\u4FA7\u680F\u5F00\u5173\u4E0A\uFF08\u771F\u673A\u4E24\u679A\u56FE\u6807\u53E0\u6210\u4E00\u56E2\uFF09 */
+  [class*="_header"] > [data-conversation-header-leading] { margin-left: 28px; }
+  [class*="_titleRow"] { min-width: 0; }
+  [class*="_titleRow"] > [class*="_headerUtilities"] { min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  [class*="_titleRow"] > [class*="_headerUtilities"]::-webkit-scrollbar { display: none; }
+  /* \u5DE5\u5177\u94AE\u91CC\u300C\u7F16\u961F\u9762\u677F / \u5E95\u90E8\u9762\u677F / \u4E0A\u4E0B\u6587\u8BCA\u65AD\u300D\u4E09\u4E2A\u5F00\u5173\u624B\u673A\u4E0A\u6536\u8D77\uFF1A\u5B83\u4EEC\u5404\u5360\u4E00\u4F4D\uFF0C
+     \u628A\u6807\u9898\u6324\u6210\u4E00\u4E2A\u5B57\uFF1B\u540C\u6837\u7684\u5185\u5BB9\u5728\u89C6\u56FE\u9875\u7B7E\uFF08\u5BF9\u8BDD / \u8F68\u8FF9 \xB7\xB7\xB7 \u91CC\u7684\u7F16\u961F\u3001\u4E0A\u4E0B\u6587\uFF09\u4ECD\u53EF
+     \u6253\u5F00\u3002\u6A21\u578B\u9009\u62E9\u3001\u66F4\u591A\u64CD\u4F5C\u3001\u89E3\u9664\u5361\u987F\u7559\u7740\u3002 */
+  [class*="_headerUtilities"] [data-session-panel-toggle],
+  [class*="_headerUtilities"] [aria-label="\u5C55\u5F00\u5E95\u90E8\u9762\u677F"],
+  [class*="_headerUtilities"] [aria-label="\u4E0A\u4E0B\u6587\u8BCA\u65AD"] { display: none !important; }
+  [class*="_titleCluster"] { flex: 1 1 auto; min-width: 0; }
+  [class*="_headerUtilities"] button, [class*="_headerCorner"] button, [data-conversation-header-leading] button {
+    min-width: 44px; min-height: 44px; margin: -8px; flex: none;
+  }
+  /* \u89C6\u56FE\u9875\u7B7E\uFF08\u5BF9\u8BDD / \u8F68\u8FF9 / \u9020\u4EF7\u6570\u636E\u5E93\u2026\uFF09\u4E0E\u5176\u6EA2\u51FA\u94AE\uFF1A\u9AD8\u5EA6\u5230 44px */
+  [class*="_tabs"] [role="tab"] { min-height: 44px; }
+  [class*="_viewsMoreAnchor"] button { min-width: 44px; min-height: 44px; margin: -11px; }
+
+  /* \u2500\u2500 \u6C89\u6D78\uFF08\u9762\u677F\u7ECF gaea-immerse \u7533\u8BF7\uFF09\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+  /* top\uFF1A\u6536\u6389\u9876\u680F\u5EA7\uFF08\u4FA7\u680F\u5F00\u5173\uFF09\u4E0E mainPanel \u7684 48px \u8BA9\u4F4D\u533A\u2014\u2014\u5165\u53E3\u9762\u677F\u6CA1\u6709\u4F1A\u8BDD\u9875\u5934\uFF0C
+     \u8FD9 48px \u672C\u6765\u53EA\u7ED9\u90A3\u4E00\u679A\u5F00\u5173\u3002\u9009\u62E9\u5668 specificity \u8981\u538B\u8FC7\u4E0A\u6E38\u90A3\u6761
+     .frame[data-sidebar-drawer] .mainPanel[data-global-panel]{padding-top:\u2026}\uFF080,4,0\uFF09 */
+  html[data-gaea-immersive] [data-shell-leading] { display: none !important; }
+  html[data-gaea-immersive][data-gaea-phone] [class*="_frame"][data-sidebar-drawer] [class*="_mainPanel"][data-global-panel] { padding-top: 0 !important; }
+  /* all\uFF1A\u5E95\u680F\u5F52\u96F6\uFF08.gph-bar.is-immersive\uFF09\uFF0C\u58F3\u884C\u9AD8\u5EA6\u8DDF\u5E95\u680F\u8D70 */
+}
+`;
+var PHONE_BAR_CSS = `
+.gph-bar {
+  --gph-accent: var(--dsw-alias-state-business-primary);
+  display: flex;
+  align-items: stretch;
+  height: var(--gph-bar-h, 56px);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 94%, transparent);
+  backdrop-filter: blur(16px) saturate(120%);
+  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  box-shadow: inset 0 1px 0 var(--dsw-alias-border-l2);
+  transition: height 180ms cubic-bezier(.22, 1, .36, 1), opacity 140ms ease;
+  font-family: var(--dsw-font-family, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+}
+.gph-bar.is-kb { height: 0; opacity: 0; }
+/* \u6C89\u6D78 all\uFF1A\u9762\u677F\u7533\u8BF7\u771F\u5168\u5C4F\uFF08\u5982\u6587\u5B66\u5168\u5C4F\u9605\u8BFB\uFF09\uFF0C\u5E95\u680F\u8BA9\u4F4D */
+.gph-bar.is-immersive { height: 0; opacity: 0; pointer-events: none; }
+.gph-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 540;
+  line-height: 1;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.gph-tab-ico {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 30px;
+  border-radius: 999px;
+  transition: background-color 180ms ease, color 180ms ease, transform 160ms ease;
+}
+.gph-tab[aria-current="page"] { color: var(--gph-accent); }
+.gph-tab[aria-current="page"] .gph-tab-ico { background: color-mix(in srgb, var(--gph-accent) 15%, transparent); }
+.gph-tab:active .gph-tab-ico { background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent); transform: scale(.94); }
+.gph-tab:focus-visible { outline: 2px solid var(--gph-accent); outline-offset: -3px; border-radius: 10px; }
+
+.gph-layer { position: fixed; inset: 0; z-index: 200; }
+.gph-scrim { position: absolute; inset: 0; background: var(--dsw-alias-bg-mask-1); opacity: 0; animation: gph-fade 200ms ease forwards; }
+.gph-sheet {
+  position: absolute;
+  left: 0; right: 0; bottom: var(--gph-bar-h, 56px);
+  max-height: calc(100vh - var(--gph-bar-h, 56px) - 56px);
+  overflow-y: auto;
+  padding: 8px 14px 16px;
+  box-sizing: border-box;
+  background: var(--dsw-alias-bg-layer-1);
+  border-top: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 18px 18px 0 0;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family, "PingFang SC", "Microsoft YaHei UI", sans-serif);
+  transform: translateY(100%);
+  animation: gph-rise 260ms cubic-bezier(.22, 1, .36, 1) forwards;
+}
+@keyframes gph-fade { to { opacity: 1; } }
+@keyframes gph-rise { to { transform: translateY(0); } }
+.gph-grab { width: 36px; height: 4px; margin: 2px auto 10px; border-radius: 2px; background: var(--dsw-alias-border-l2); }
+.gph-sheet-head { display: flex; align-items: baseline; gap: 10px; padding: 2px 2px 10px; }
+.gph-sheet-head strong { font-size: 15px; font-weight: 650; }
+.gph-sheet-head span { font-size: 11px; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); }
+.gph-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.gph-cell { position: relative; }
+.gph-board {
+  width: 100%;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0;
+  padding: 10px 4px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 55%, transparent);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.gph-board:active { transform: scale(.97); }
+.gph-board-ico {
+  display: grid;
+  place-items: center;
+  width: 42px; height: 42px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
+  color: var(--dsw-alias-label-secondary);
+}
+.gph-board-copy { display: flex; flex-direction: column; align-items: center; gap: 1px; max-width: 100%; }
+.gph-board-copy strong { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.gph-cell.is-active { border-color: transparent; }
+.gph-cell.is-active .gph-board { border-color: color-mix(in srgb, var(--gph-accent) 45%, transparent); background: color-mix(in srgb, var(--gph-accent) 12%, transparent); }
+.gph-cell.is-active .gph-board-ico { color: var(--gph-accent); background: color-mix(in srgb, var(--gph-accent) 16%, transparent); }
+.gph-pin {
+  position: absolute;
+  top: 3px; right: 3px;
+  width: 32px; height: 32px;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+  opacity: .55;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.gph-pin.is-on { color: var(--gph-accent); opacity: 1; }
+.gph-pin:active { background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent); opacity: 1; }
+.gph-sheet-sub { margin: 14px 2px 8px; font-size: 12px; font-weight: 650; color: var(--dsw-alias-label-secondary); }
+.gph-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.gph-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 64px;
+  margin: 0;
+  padding: 9px 2px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 55%, transparent);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.gph-tool:active { transform: scale(.96); }
+.gph-tool > svg { color: var(--dsw-alias-label-secondary); }
+.gph-board:focus-visible, .gph-pin:focus-visible, .gph-tool:focus-visible { outline: 2px solid var(--gph-accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  .gph-bar, .gph-tab-ico, .gph-board, .gph-tool { transition: none !important; animation: none !important; }
+  .gph-scrim, .gph-sheet { animation-duration: 1ms !important; }
+}
+`;
+
+// plugins/gaea-desktop/client/phone.tsx
 var import_jsx_runtime2 = require("react/jsx-runtime");
+var PHONE_QUERY = "(max-width: 767px)";
+var HOME_LABEL = "Gaea \u9996\u9875";
+var HOME_PANEL = "gaea-home";
+var PANEL_OF_BOARD = {
+  \u7ED8\u68A6: "gaea-dream",
+  \u6A21\u578B\u4E2D\u5FC3: "gaea-modelcenter",
+  \u5DE5\u5177\u7BB1: "gaea-toolbox",
+  \u8BB0\u5FC6\u5E93: "gaea-memory"
+};
+var SYSTEM_LABELS = ["\u63D2\u4EF6", "\u63D2\u4EF6\u5E02\u573A", "\u81EA\u52A8\u5316\u4EFB\u52A1", "\u4E0A\u4E0B\u6587\u6D1E\u5BDF"];
+var BOARD_CATALOG = LAUNCHER_BOARDS.filter((board) => !SYSTEM_LABELS.includes(board.label));
+var SYSTEM_BOARDS = LAUNCHER_BOARDS.filter((board) => SYSTEM_LABELS.includes(board.label));
+var HOME_GLYPH = "M4 10.5L12 3.8l8 6.7v8a2 2 0 0 1-2 2h-4v-5.2h-4V20H6a2 2 0 0 1-2-2v-7.5Z";
+var MORE_GLYPH = "|M5 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z M12 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z M19 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z";
+var PIN_GLYPH = "|M12 2.6l2.4 2.4-.7 4.8 3.5 2.8v1.6h-4.4v5.2L12 21.6l-.8-2.2v-5.2H6.8v-1.6l3.5-2.8-.7-4.8L12 2.6Z";
+var PINS_KEY = "gaea.phone.pins.v1";
+var PIN_MAX = 3;
+var DEFAULT_PINS = ["\u804A\u5929", "\u7F16\u7A0B", "\u6587\u5B66"];
+var SHEET_HISTORY_KEY = "gaeaPhoneSheet";
+var IMMERSE_EVENT = "gaea-immerse";
+function Glyph({ spec, size = 22 }) {
+  const [line, accent] = spec.split("|");
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+    "svg",
+    {
+      width: size,
+      height: size,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.75,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true",
+      children: [
+        line ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: line }) : null,
+        accent ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: accent, fill: "currentColor", stroke: "none" }) : null
+      ]
+    }
+  );
+}
+function phoneMatches() {
+  try {
+    return typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
+  } catch {
+    return false;
+  }
+}
+function usePhoneMode() {
+  const [on, setOn] = (0, import_react2.useState)(phoneMatches);
+  (0, import_react2.useEffect)(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia(PHONE_QUERY);
+    const sync = () => setOn(query.matches);
+    sync();
+    if (typeof query.addEventListener === "function") query.addEventListener("change", sync);
+    else query.addListener(sync);
+    return () => {
+      if (typeof query.removeEventListener === "function") query.removeEventListener("change", sync);
+      else query.removeListener(sync);
+    };
+  }, []);
+  (0, import_react2.useEffect)(() => {
+    if (on) document.documentElement.setAttribute("data-gaea-phone", "");
+    else document.documentElement.removeAttribute("data-gaea-phone");
+    return () => document.documentElement.removeAttribute("data-gaea-phone");
+  }, [on]);
+  return on;
+}
+function readLayout(ctx) {
+  try {
+    const service = typeof ctx.get === "function" ? ctx.get("layout") : null;
+    return service && service.panelInfo && typeof service.panelInfo.getSnapshot === "function" ? service : null;
+  } catch {
+    return null;
+  }
+}
+function useLayoutService(ctx) {
+  const [layout, setLayout] = (0, import_react2.useState)(() => readLayout(ctx));
+  (0, import_react2.useEffect)(() => {
+    if (layout) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      const service = readLayout(ctx);
+      if (service) setLayout(service);
+      else if ((tries += 1) > 80) clearInterval(timer);
+    }, 120);
+    return () => clearInterval(timer);
+  }, [ctx, layout]);
+  return layout;
+}
+function useActivePanel(layout) {
+  const info = layout ? layout.panelInfo : null;
+  const subscribe = (0, import_react2.useCallback)((listener) => {
+    if (!info || typeof info.subscribe !== "function") return () => {
+    };
+    const stop = info.subscribe(listener);
+    return typeof stop === "function" ? stop : () => {
+    };
+  }, [info]);
+  const getSnapshot = (0, import_react2.useCallback)(() => {
+    try {
+      return String(info && info.getSnapshot().activePanelId || "");
+    } catch {
+      return "";
+    }
+  }, [info]);
+  return (0, import_react2.useSyncExternalStore)(subscribe, getSnapshot, getSnapshot);
+}
+function loadPins() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PINS_KEY) || "null");
+    if (Array.isArray(raw)) {
+      const valid = raw.filter((x) => typeof x === "string" && BOARD_CATALOG.some((b) => b.label === x));
+      if (valid.length) return [...new Set(valid)].slice(0, PIN_MAX);
+    }
+  } catch {
+  }
+  return DEFAULT_PINS;
+}
+function savePins(pins) {
+  try {
+    localStorage.setItem(PINS_KEY, JSON.stringify(pins));
+  } catch {
+  }
+}
+function shellFrame() {
+  return document.querySelector('[class*="_frame"][data-sidebar-drawer]');
+}
+function ensureDrawerClosed() {
+  const start = performance.now();
+  let clicks = 0;
+  const tick = () => {
+    const frame = shellFrame();
+    if (!frame || frame.hasAttribute("data-sidebar-collapsed") || performance.now() - start > 2e3) return;
+    const toggle = frame.querySelector("button[data-sidebar-toggle], [data-gaea-board-header-button]");
+    if (toggle && clicks < 4) {
+      clicks += 1;
+      toggle.click();
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function openDrawer() {
+  const frame = shellFrame();
+  if (frame && !frame.hasAttribute("data-sidebar-collapsed")) return;
+  const opener = frame ? frame.querySelector("button[data-sidebar-opener]") : null;
+  if (opener) opener.click();
+}
+function PhoneBar(props) {
+  const ctx = props?.ctx;
+  const phone = usePhoneMode();
+  const board = useActiveBoard();
+  const layout = useLayoutService(ctx);
+  const activePanel = useActivePanel(layout);
+  const [pins, setPins] = (0, import_react2.useState)(loadPins);
+  const [sheet, setSheet] = (0, import_react2.useState)(false);
+  const [keyboard, setKeyboard] = (0, import_react2.useState)(false);
+  const [immerse, setImmerse] = (0, import_react2.useState)(null);
+  const activePanelRef = (0, import_react2.useRef)(activePanel);
+  (0, import_react2.useEffect)(() => {
+    activePanelRef.current = activePanel;
+  }, [activePanel]);
+  const immersed = phone && !!immerse && immerse.panel === activePanel;
+  (0, import_react2.useEffect)(() => {
+    if (immersed) document.documentElement.setAttribute("data-gaea-immersive", immerse?.chrome || "top");
+    else document.documentElement.removeAttribute("data-gaea-immersive");
+    return () => document.documentElement.removeAttribute("data-gaea-immersive");
+  }, [immersed, immerse?.chrome]);
+  (0, import_react2.useEffect)(() => {
+    if (!phone) return;
+    const onImmerse = (event) => {
+      const detail = event.detail;
+      if (!detail?.panel) return;
+      if (detail.on) {
+        if (detail.panel !== activePanelRef.current) return;
+        setImmerse({ panel: detail.panel, chrome: detail.chrome === "all" ? "all" : "top" });
+      } else {
+        setImmerse((prev) => prev && prev.panel === detail.panel ? null : prev);
+      }
+    };
+    window.addEventListener(IMMERSE_EVENT, onImmerse);
+    return () => window.removeEventListener(IMMERSE_EVENT, onImmerse);
+  }, [phone]);
+  (0, import_react2.useEffect)(() => {
+    if (!phone) return;
+    const onBoard = () => ensureDrawerClosed();
+    window.addEventListener("gaea-board-changed", onBoard);
+    return () => window.removeEventListener("gaea-board-changed", onBoard);
+  }, [phone]);
+  (0, import_react2.useEffect)(() => {
+    const viewport = window.visualViewport;
+    let tallest = 0;
+    let lastWidth = window.innerWidth;
+    const measure = () => {
+      const height = viewport ? viewport.height : window.innerHeight;
+      if (window.innerWidth !== lastWidth) {
+        lastWidth = window.innerWidth;
+        tallest = 0;
+      }
+      tallest = Math.max(tallest, height);
+      setKeyboard(tallest - height > 180);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    if (viewport) viewport.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      if (viewport) viewport.removeEventListener("resize", measure);
+    };
+  }, []);
+  (0, import_react2.useEffect)(() => {
+    const onPop = () => setSheet(!!(history.state && history.state[SHEET_HISTORY_KEY]));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const dismissSheet = (0, import_react2.useCallback)(() => {
+    try {
+      if (history.state && history.state[SHEET_HISTORY_KEY]) history.back();
+      else setSheet(false);
+    } catch {
+      setSheet(false);
+    }
+  }, []);
+  const activeKey = (() => {
+    if (activePanel === HOME_PANEL) return HOME_LABEL;
+    const panelBoard = Object.keys(PANEL_OF_BOARD).find((label) => PANEL_OF_BOARD[label] === activePanel);
+    return panelBoard || board;
+  })();
+  const openBoard = (0, import_react2.useCallback)((label) => {
+    dismissSheet();
+    window.dispatchEvent(new CustomEvent("gaea-open-board", { detail: { label } }));
+    ensureDrawerClosed();
+  }, [dismissSheet]);
+  const openHome = (0, import_react2.useCallback)(() => {
+    dismissSheet();
+    if (layout && typeof layout.selectPanel === "function") {
+      try {
+        layout.selectPanel(HOME_PANEL);
+      } catch (error) {
+        console.warn("[gaea-desktop] \u6253\u5F00 Gaea \u9996\u9875\u5931\u8D25\uFF1A", error);
+      }
+    }
+    ensureDrawerClosed();
+  }, [dismissSheet, layout]);
+  const togglePin = (0, import_react2.useCallback)((label) => {
+    setPins((prev) => {
+      const next = prev.includes(label) ? prev.filter((x) => x !== label) : [...prev, label].slice(-PIN_MAX);
+      savePins(next);
+      return next;
+    });
+  }, []);
+  const openSheet = () => {
+    setSheet(true);
+    try {
+      history.pushState({ [SHEET_HISTORY_KEY]: 1 }, "");
+    } catch {
+    }
+  };
+  if (!phone) return null;
+  const tabs = [
+    { key: HOME_LABEL, label: "\u9996\u9875", icon: HOME_GLYPH, active: activeKey === HOME_LABEL, onClick: openHome },
+    ...pins.map((label) => {
+      const meta = BOARD_CATALOG.find((b) => b.label === label);
+      const panelBoard = label in PANEL_OF_BOARD;
+      return {
+        key: label,
+        label,
+        icon: meta ? meta.icon : "",
+        active: activeKey === label,
+        // 再点一下当前工作区板块 = 看它的会话列表；入口面板型板块再点不动
+        onClick: activeKey === label && !panelBoard ? openDrawer : () => openBoard(label)
+      };
+    })
+  ];
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("style", { children: PHONE_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("style", { children: PHONE_BAR_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+      "nav",
+      {
+        className: `gph-bar${keyboard ? " is-kb" : ""}${immersed && immerse.chrome === "all" ? " is-immersive" : ""}`,
+        "data-gaea-phone-bar": "",
+        "aria-label": "\u677F\u5757\u5BFC\u822A",
+        children: [
+          tabs.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "gph-tab",
+              "data-gaea-phone-tab": tab.key,
+              "aria-current": tab.active ? "page" : void 0,
+              onClick: tab.onClick,
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gph-tab-ico", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Glyph, { spec: tab.icon }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: tab.label })
+              ]
+            },
+            tab.key
+          )),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "gph-tab",
+              "data-gaea-phone-tab": "\u66F4\u591A",
+              "aria-haspopup": "dialog",
+              "aria-expanded": sheet,
+              onClick: openSheet,
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gph-tab-ico", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Glyph, { spec: MORE_GLYPH }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u66F4\u591A" })
+              ]
+            }
+          )
+        ]
+      }
+    ),
+    sheet ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gph-layer", "data-gaea-phone-sheet": "", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "gph-scrim", onClick: dismissSheet }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gph-sheet", role: "dialog", "aria-modal": "true", "aria-label": "\u5168\u90E8\u677F\u5757", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "gph-grab", "aria-hidden": "true" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("header", { className: "gph-sheet-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: "\u677F\u5757" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u70B9\u56FE\u9489\u56FA\u5B9A\u5230\u5E95\u680F" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "gph-grid", children: BOARD_CATALOG.map((item) => {
+          const pinned = pins.includes(item.label);
+          return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: `gph-cell${activeKey === item.label ? " is-active" : ""}`, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: "gph-board",
+                "data-gaea-phone-board": item.label,
+                "aria-current": activeKey === item.label ? "page" : void 0,
+                onClick: () => openBoard(item.label),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gph-board-ico", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BoardGlyph, { path: item.icon, size: 22 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gph-board-copy", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: item.label }) })
+                ]
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+              "button",
+              {
+                type: "button",
+                className: `gph-pin${pinned ? " is-on" : ""}`,
+                "aria-pressed": pinned,
+                "aria-label": `${pinned ? "\u53D6\u6D88\u56FA\u5B9A" : "\u56FA\u5B9A\u5230\u5E95\u680F"}\uFF1A${item.label}`,
+                onClick: () => togglePin(item.label),
+                children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Glyph, { spec: PIN_GLYPH, size: 16 })
+              }
+            )
+          ] }, item.id);
+        }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("header", { className: "gph-sheet-sub", children: "\u7CFB\u7EDF" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "gph-tools", children: SYSTEM_BOARDS.map((item) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: "gph-tool",
+            "data-gaea-phone-board": item.label,
+            onClick: () => openBoard(item.label),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BoardGlyph, { path: item.icon, size: 19 }),
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: item.label })
+            ]
+          },
+          item.id
+        )) })
+      ] })
+    ] }) : null
+  ] });
+}
+function phoneApply(ctx) {
+  try {
+    ctx.slots.inject(
+      "shell.bottom",
+      () => ctx.slots.register({ name: "shell.bottom", id: "gaea-phone-bar" }, function PhoneBarSlot() {
+        return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(PhoneBar, { ctx });
+      })
+    );
+  } catch (error) {
+    console.warn("[gaea-desktop] \u624B\u673A\u677F\u5757\u680F\u672A\u80FD\u6302\u8F7D\uFF1A", error);
+  }
+}
+
+// plugins/gaea-desktop/client/index.tsx
+var import_jsx_runtime3 = require("react/jsx-runtime");
 var inject = ["slots", "sidebarRightTabs"];
 var PANEL_ID = "gaea-home";
 function GaeaMark(props) {
   const size = props.size ?? 22;
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
     "img",
     {
       src: MARK_DATA_URL,
@@ -1528,7 +2261,7 @@ function GaeaMark(props) {
   );
 }
 function GaeaName() {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
     "span",
     {
       style: {
@@ -1544,10 +2277,10 @@ function GaeaName() {
 }
 function GaeaHeroMark(props) {
   const size = props?.size ?? 40;
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(GaeaMark, { size });
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(GaeaMark, { size });
 }
 function GaeaPanelIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(GaeaMark, { size: 18 });
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(GaeaMark, { size: 18 });
 }
 function openHomeOnLaunch(ctx) {
   let stopped = false;
@@ -1666,7 +2399,7 @@ var feedbackFormatTime = (ts) => {
 function FeedbackTab(props) {
   const sessionId = typeof props?.sessionId === "string" ? props.sessionId : "";
   const useSessions = props?.useSessions;
-  const preset = (0, import_react2.useRef)("");
+  const preset = (0, import_react3.useRef)("");
   if (typeof useSessions === "function") {
     preset.current = useSessions((state) => {
       const row = sessionId && state && state.byId ? state.byId[sessionId] : void 0;
@@ -1674,15 +2407,15 @@ function FeedbackTab(props) {
       return values && typeof values.agentPreset === "string" ? values.agentPreset : "";
     });
   }
-  const [type, setType] = (0, import_react2.useState)("suggestion");
-  const [text, setText] = (0, import_react2.useState)("");
-  const [attach, setAttach] = (0, import_react2.useState)(false);
-  const [items, setItems] = (0, import_react2.useState)([]);
-  const [selected, setSelected] = (0, import_react2.useState)(() => /* @__PURE__ */ new Set());
-  const [notice, setNotice] = (0, import_react2.useState)("");
-  const [noticeError, setNoticeError] = (0, import_react2.useState)(false);
-  const [busy, setBusy] = (0, import_react2.useState)(false);
-  const refresh = (0, import_react2.useCallback)(async () => {
+  const [type, setType] = (0, import_react3.useState)("suggestion");
+  const [text, setText] = (0, import_react3.useState)("");
+  const [attach, setAttach] = (0, import_react3.useState)(false);
+  const [items, setItems] = (0, import_react3.useState)([]);
+  const [selected, setSelected] = (0, import_react3.useState)(() => /* @__PURE__ */ new Set());
+  const [notice, setNotice] = (0, import_react3.useState)("");
+  const [noticeError, setNoticeError] = (0, import_react3.useState)(false);
+  const [busy, setBusy] = (0, import_react3.useState)(false);
+  const refresh = (0, import_react3.useCallback)(async () => {
     try {
       const res = await fetch(`${FEEDBACK_API}`, { headers: { accept: "application/json" } });
       const doc = await res.json();
@@ -1697,10 +2430,10 @@ function FeedbackTab(props) {
     } catch {
     }
   }, []);
-  (0, import_react2.useEffect)(() => {
+  (0, import_react3.useEffect)(() => {
     void refresh();
   }, [refresh]);
-  const submit = (0, import_react2.useCallback)(async () => {
+  const submit = (0, import_react3.useCallback)(async () => {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
     setBusy(true);
@@ -1731,7 +2464,7 @@ function FeedbackTab(props) {
       setBusy(false);
     }
   }, [attach, busy, preset, refresh, sessionId, text, type]);
-  const withdraw = (0, import_react2.useCallback)(async (id) => {
+  const withdraw = (0, import_react3.useCallback)(async (id) => {
     if (!window.confirm("\u64A4\u56DE\u8FD9\u6761\u53CD\u9988\uFF1F")) return;
     try {
       const res = await fetch(`${FEEDBACK_API}?id=${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -1748,7 +2481,7 @@ function FeedbackTab(props) {
       setNotice(`\u64A4\u56DE\u5931\u8D25\uFF1A${String(error && error.message || error)}`);
     }
   }, [refresh]);
-  const toggleOne = (0, import_react2.useCallback)((id, on) => {
+  const toggleOne = (0, import_react3.useCallback)((id, on) => {
     setSelected((prev) => {
       const next = new Set(prev);
       if (on) next.add(id);
@@ -1756,10 +2489,10 @@ function FeedbackTab(props) {
       return next;
     });
   }, []);
-  const toggleAll = (0, import_react2.useCallback)((on) => {
+  const toggleAll = (0, import_react3.useCallback)((on) => {
     setSelected(on ? new Set(items.map((x) => x.id)) : /* @__PURE__ */ new Set());
   }, [items]);
-  const exportSelected = (0, import_react2.useCallback)(async () => {
+  const exportSelected = (0, import_react3.useCallback)(async () => {
     const ids = [...selected];
     if (ids.length === 0 || busy) return;
     setBusy(true);
@@ -1788,12 +2521,12 @@ function FeedbackTab(props) {
   }, [busy, refresh, selected, sessionId]);
   const canSubmit = text.trim().length > 0 && !busy;
   const allSelected = items.length > 0 && items.every((x) => selected.has(x.id));
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-root", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("style", { children: FEEDBACK_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-form", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gfb-label", children: "\u7C7B\u578B" }),
-        FEEDBACK_TYPES.map((t) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-root", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("style", { children: FEEDBACK_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-form", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gfb-label", children: "\u7C7B\u578B" }),
+        FEEDBACK_TYPES.map((t) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
           "button",
           {
             type: "button",
@@ -1804,7 +2537,7 @@ function FeedbackTab(props) {
           t.value
         ))
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
         "textarea",
         {
           className: "gfb-text",
@@ -1815,13 +2548,13 @@ function FeedbackTab(props) {
           onChange: (e) => setText(e.target.value)
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-counter", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-counter", children: [
         text.length,
         " / ",
         MAX_TEXT
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "gfb-row", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: "gfb-row", style: { gap: 5 }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "gfb-row", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { className: "gfb-row", style: { gap: 5 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
           "input",
           {
             type: "checkbox",
@@ -1831,23 +2564,23 @@ function FeedbackTab(props) {
             onChange: (e) => setAttach(e.target.checked)
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "gfb-label", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "gfb-label", children: [
           "\u9644\u5E26\u5F53\u524D\u4F1A\u8BDD",
           sessionId ? "" : "\uFF08\u5F53\u524D\u6CA1\u6709\u4F1A\u8BDD\uFF09"
         ] })
       ] }) }),
-      notice ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: `gfb-notice${noticeError ? " is-error" : ""}`, role: noticeError ? "alert" : "status", children: notice }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "gfb-submit", disabled: !canSubmit, onClick: submit, children: busy ? "\u63D0\u4EA4\u4E2D\u2026" : "\u63D0\u4EA4\u53CD\u9988" })
+      notice ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: `gfb-notice${noticeError ? " is-error" : ""}`, role: noticeError ? "alert" : "status", children: notice }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { type: "button", className: "gfb-submit", disabled: !canSubmit, onClick: submit, children: busy ? "\u63D0\u4EA4\u4E2D\u2026" : "\u63D0\u4EA4\u53CD\u9988" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-list", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "gfb-label", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-list", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "gfb-label", children: [
           "\u6211\u7684\u53CD\u9988\uFF08",
           items.length,
           "\uFF09"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("label", { className: "gfb-row", style: { gap: 4 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("label", { className: "gfb-row", style: { gap: 4 }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             "input",
             {
               type: "checkbox",
@@ -1858,9 +2591,9 @@ function FeedbackTab(props) {
               onChange: (e) => toggleAll(e.target.checked)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gfb-label", children: "\u5168\u9009" })
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gfb-label", children: "\u5168\u9009" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
           "button",
           {
             type: "button",
@@ -1875,11 +2608,11 @@ function FeedbackTab(props) {
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "gfb-withdraw", "aria-label": "\u5237\u65B0\u53CD\u9988", onClick: refresh, children: "\u5237\u65B0" })
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("button", { type: "button", className: "gfb-withdraw", "aria-label": "\u5237\u65B0\u53CD\u9988", onClick: refresh, children: "\u5237\u65B0" })
       ] }),
-      items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "gfb-empty", children: "\u8FD8\u6CA1\u6709\u53CD\u9988\u8BB0\u5F55\u3002\u5199\u4E0B\u7B2C\u4E00\u6761\u5427\u3002" }) : items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-item", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gfb-item-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "gfb-empty", children: "\u8FD8\u6CA1\u6709\u53CD\u9988\u8BB0\u5F55\u3002\u5199\u4E0B\u7B2C\u4E00\u6761\u5427\u3002" }) : items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-item", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "gfb-item-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             "input",
             {
               type: "checkbox",
@@ -1889,14 +2622,14 @@ function FeedbackTab(props) {
               onChange: (e) => toggleOne(item.id, e.target.checked)
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gfb-badge", children: feedbackTypeLabel(item.type) }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gfb-time", children: feedbackFormatTime(item.ts) }),
-          item.preset ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "gfb-meta", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gfb-badge", children: feedbackTypeLabel(item.type) }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "gfb-time", children: feedbackFormatTime(item.ts) }),
+          item.preset ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "gfb-meta", children: [
             "\u6765\u81EA ",
             item.preset,
             " \u4F1A\u8BDD"
           ] }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             "button",
             {
               type: "button",
@@ -1907,7 +2640,7 @@ function FeedbackTab(props) {
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "gfb-text-view", children: item.text })
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "gfb-text-view", children: item.text })
       ] }, item.id))
     ] })
   ] });
@@ -1963,6 +2696,7 @@ function apply(ctx) {
   openHomeOnLaunch(ctx);
   feedbackApply(ctx);
   titlebarStart();
+  phoneApply(ctx);
 }
 
   })(require, module, module.exports);
