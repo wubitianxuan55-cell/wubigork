@@ -88,12 +88,19 @@ export function rewriteHeadLinks(html, manifestHref, iconHref) {
     `<link rel="apple-touch-icon" href="${escapeAttribute(iconHref)}">` +
     `<link rel="icon" type="image/png" href="${escapeAttribute(iconHref)}">`
   const close = /<\/head\s*>/i.exec(out)
-  if (close !== null) return `${out.slice(0, close.index)}${markup}${out.slice(close.index)}`
+  // 手机端不播开机动画（2026-12-19 用户令）：开机屏由 splash.js 读
+  // dsh-startup-screen:day 判定；手机 UA 在 <head> 最前预写「今日已播」，
+  // splash 后跑读到即整体跳过——12.5MB 开机视频在手机上永不请求（桌面不受影响）。
+  // 12.5MB 过 2Mbps 隧道 ≈ 50s，session 模式下每次冷开都咬一口，这是手机端
+  // 「每次打开都慢」的主因（bundle 本身走 immutable 缓存）。
+  const mobileGuard =
+    `<script>try{if(/Android|iPhone|iPad|iPod|Mobile|OpenHarmony|HuaweiBrowser/i.test(navigator.userAgent)){localStorage.setItem('dsh-startup-screen:day',new Date().toISOString().slice(0,10))}}catch(e){}</script>`
   const open = /<head(?:\s[^>]*)?>/i.exec(out)
   if (open !== null) {
     const at = open.index + open[0].length
-    return `${out.slice(0, at)}${markup}${out.slice(at)}`
+    out = `${out.slice(0, at)}${mobileGuard}${out.slice(at)}`
   }
+  if (close !== null) return `${out.slice(0, close.index)}${markup}${out.slice(close.index)}`
   return `${markup}${out}`
 }
 
