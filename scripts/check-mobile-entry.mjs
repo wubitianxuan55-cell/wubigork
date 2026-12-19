@@ -61,5 +61,20 @@ if (/Add-PortProxy\s+'0\.0\.0\.0'/.test(setup)) fail('setup-mobile-lan.ps1 must 
 if (!/Remove-AllPortProxies @\('0\.0\.0\.0'\)/.test(setup)) fail('setup-mobile-lan.ps1 must remove any legacy wildcard portproxy row on setup')
 if (!/Start-Service -Name iphlpsvc/.test(setup)) fail('setup-mobile-lan.ps1 must start iphlpsvc when stopped (the portproxy listener dies with it)')
 
+// 5) natapp 通道（阶段 3）：配置只允许住 home\mobile（/home/* 已 git-ignored，
+//    authtoken 永不入库）；watchdog 存在且同样只认 home\mobile 的配置，全程不碰红队口。
+const wdPath = join(root, 'scripts', 'natapp-watchdog.ps1')
+let wd = ''
+try { wd = stripFullLineComments(readFileSync(wdPath, 'utf8')) } catch { fail('scripts/natapp-watchdog.ps1 missing (natapp channel watchdog)') }
+if (wd) {
+  if (!/home\\mobile\\channel\.json/.test(wd)) fail('natapp-watchdog.ps1 must read the channel config from home\\mobile\\channel.json only')
+  if (/3096/.test(wd)) fail('natapp-watchdog.ps1 must never touch the red-team port 3096')
+}
+{
+  const appRaw = stripFullLineComments(readFileSync(join('scripts', 'start-v5-app.ps1'), 'utf8'))
+  if (!appRaw.includes('home\\mobile\\channel.json')) fail('start-v5-app.ps1 must read the natapp channel config from home\\mobile\\channel.json only')
+  if (!appRaw.includes('natapp-watchdog.ps1')) fail('start-v5-app.ps1 must spawn the natapp watchdog when the channel is enabled')
+}
+
 console.log(bad ? `mobile entry check FAILED（${bad} 处）` : 'mobile entry check OK')
 process.exit(bad ? 1 : 0)

@@ -163,6 +163,45 @@ if ($mobileHosts.Count -gt 0) {
   Write-Output ("mobile trusted hosts: " + ($mobileHosts -join ', '))
 }
 
+# Mobile phase 3 (2026-12-19): natapp tunnel management. The config lives in
+# home\mobile\channel.json — the whole home\ tree is git-ignored, so the
+# authtoken never enters the repo or the conversation. enabled=true adds the
+# public domain to the trusted-host list and keeps ONE natapp client alive
+# (hidden console, per-boot log, detached watchdog for liveness + memory —
+# the OA-project lesson: natapp without a console environment balloons).
+$channelFile = Join-Path $root "home\mobile\channel.json"
+if (Test-Path $channelFile) {
+  try {
+    $channel = Get-Content $channelFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($channel.enabled -and $channel.domain) {
+      $domain = [string]$channel.domain
+      if ($mobileHosts -notcontains $domain) { $mobileHosts += $domain }
+      $env:DSH_WEB_TRUSTED_HOSTS = ($mobileHosts -join ' ')
+      Write-Output ("natapp channel: " + $domain + " (trusted host added)")
+      $clientPath = if ($channel.client) { Join-Path $root $channel.client } else { Join-Path $root "home\mobile\natapp\natapp.exe" }
+      $configPath = if ($channel.config) { Join-Path $root $channel.config } else { Join-Path $root "home\mobile\natapp\config.ini" }
+      if ((Test-Path $clientPath) -and (Test-Path $configPath)) {
+        $natappProc = Get-CimInstance Win32_Process -Filter "Name='natapp.exe'" -ErrorAction SilentlyContinue |
+          Where-Object { $_.ExecutablePath -eq $clientPath } | Select-Object -First 1
+        if (-not $natappProc) {
+          $natLog = Join-Path $root ("home\logs\natapp-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+          Start-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/c {0} -config={1} > {2} 2> {2}.err' -f $clientPath, $configPath, $natLog) | Out-Null
+          Write-Output ("natapp client started (log: " + $natLog + ")")
+        } else {
+          Write-Output "natapp client already running (reused)"
+        }
+        $maxMem = if ($channel.maxMemoryMB) { [string][int]$channel.maxMemoryMB } else { "600" }
+        $wd = Join-Path $root "scripts\natapp-watchdog.ps1"
+        Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $wd, '-MaxMemoryMB', $maxMem) | Out-Null
+      } else {
+        Write-Output "natapp channel enabled but client/config missing under home\mobile\natapp\ - tunnel NOT started"
+      }
+    }
+  } catch {
+    Write-Output ("natapp channel config unreadable: " + $_.Exception.Message)
+  }
+}
+
 # Ready poll with a 120s budget: this machine's cold boot measured 72-90s when
 # sidecar engines and plugin activation pile up — the old 90s poll was a
 # knife-edge and the retry then killed our own booting server (2026-12-15:
