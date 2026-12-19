@@ -3,7 +3,7 @@
 此目录是 Gaea V5 后续开发的**主工作区**：
 
 - V5 根仓库：`C:\AI\Gaea`
-- 当前分支：`V5.0.10`（2026-12-18 自 V5.0.9 开：众神殿主席改上游 Goal 自主主持——取消轮次上限、圆桌栏杆、技能 `pantheon-chair`；Grok 席鉴权根因修复（`armGrokAcpAuth`）与模型表对账 `check-acp-seat-models`；ZCode 席原生 ACP 接管；议题删除、后端自驱编排、首页工作场卡；开机套件 `dsh-boot-suite` 接入；V5.0.9 为上一发布线）
+- 当前分支：`V5.0.10`（2026-12-18 自 V5.0.9 开：众神殿主席改上游 Goal 自主主持——取消轮次上限、圆桌栏杆、技能 `pantheon-chair`；Grok 席鉴权根因修复（`armGrokAcpAuth`）与模型表对账 `check-acp-seat-models`；ZCode 席原生 ACP 接管；议题删除、后端自驱编排、首页工作场卡；开机套件 `dsh-boot-suite` 接入；V5.0.9 为上一发布线。2026-12-19 凌晨补修线随导包点重导：三板块/主席预设对齐标准清单（DSH 原生 goal 栈、plan-mode、web、后台作业、子代理族/ask/todo——`check-patch-yaml` 守门「standard 全集 − 刻意不挂」）、众神殿场次视图桌面化、工作区树列按板块归属过滤）
 - V5 远端：`v4-origin`
 - DSH 基座：`C:\AI\Gaea\deepseek-harness`，上游 tag `dsh-v0.3.0-rc.2`
 
