@@ -187,7 +187,9 @@ await createAgent(sessA)
 const blockA = contexts[0].text({ session: sessA })
 console.log('--- 常驻块（文学@日本之家）---\n' + blockA + '---')
 check('会话开头有记忆块', blockA.startsWith('## 记忆'), blockA.slice(0, 40))
-check('上游给 text 回调的 context 带 agent（不带你 session）时也取得到', contexts[0].text({ agent: { session: sessA } }) === blockA)
+// 上游 assembleContextFor 恒带 context.session（agent 兜底分支已删，2026-12-19 审计）：
+// text 回调只认 session，没有 session 就给空串，不抛。
+check('text 回调只认 context.session（上游恒给；缺了给空串不抛）', contexts[0].text({ session: sessA }) === blockA && contexts[0].text({}) === '' && contexts[0].text({ agent: { session: sessA } }) === '')
 check('固化条目正文进块', blockA.includes('【固化记忆】') && blockA.includes('所有人物对白直接写'))
 check('三层分组标题（固化条目只列一次，不重进索引）', blockA.includes('### 全局（1）') && blockA.includes('### 模式级 · 文学（1）') && blockA.includes('### 本工作空间（日本之家）（1）'), blockA)
 check('固化条目不在索引里重列（只出现一次引用键）', (blockA.match(/\[MEM:对白不加引号\]/g) || []).length === 1)
@@ -226,6 +228,21 @@ threw = ''
 try { await run('remember', { name: '别区条目', description: 'x', body: 'y', type: 'user' }, sessA) } catch (e) { threw = e.message }
 check('撞名拒绝：同名条目在别的归属目录', threw.includes('可见范围内已有同名记忆'), threw)
 check('撞名时没有落盘', !existsSync(join(root, 'wenxue', '_mode', '别区条目.md')))
+// 并发同名 remember 恰一条成功（2026-12-19 审计补 TOCTOU 回归）：两条写入的撞名
+// 检查都发生在任何一条落盘之前，靠写队列里的重查兜底——不然两条都过闸，落出两条
+// 可同时可见的同名记忆（引用键歧义）。
+{
+  const [pa, pb] = await Promise.allSettled([
+    run('remember', { name: '撞名竞态', description: 'd', body: 'b', level: 'global' }, sessA),
+    run('remember', { name: '撞名竞态', description: 'd', body: 'b' }, sessA),
+  ])
+  const okCount = [pa, pb].filter((p) => p.status === 'fulfilled' && String(p.value && p.value.text).includes('已存记忆')).length
+  const rejectedMsg = [pa, pb].filter((p) => p.status === 'rejected' && String(p.reason && p.reason.message).includes('可见范围内已有同名记忆')).length
+  check('并发同名 remember 恰一条成功、另一条被撞名拒', okCount === 1 && rejectedMsg === 1, JSON.stringify([pa.status, pb.status, pa.status === 'rejected' ? String(pa.reason).slice(0, 80) : '', pb.status === 'rejected' ? String(pb.reason).slice(0, 80) : '']))
+  const landed = existsSync(join(root, '_global', '撞名竞态.md'))
+  const landed2 = existsSync(join(root, 'wenxue', '_mode', '撞名竞态.md'))
+  check('撞名竞态只落一个文件', landed !== landed2, JSON.stringify([landed, landed2]))
+}
 const outNear = await run('remember', { name: '对白引号口径', description: '文学板块所有作品对白不加引号', body: '所有人物对白直接写，不用引号包裹。' }, sessA)
 check('近邻提示进审批卡与回执', approvals[approvals.length - 1].includes('高度相似') && approvals[approvals.length - 1].includes('[对白不加引号]') && outNear.text.includes('高度相似'), approvals[approvals.length - 1])
 // 完全权限会话：审批 seam 恒拒答 → 确认卡回落问答通路（ctx.userQuestions）
@@ -257,6 +274,11 @@ approval.config = { policy: 'ask' }
 outcome = 'unavailable'
 const ua1 = await run('remember', { name: '审批没人应', description: 'd', body: 'b' }, sessA)
 check('审批没人应答 → 回落问答通路确认后落盘', ua1.text.includes('已存记忆') && asks.length === 6, ua1.text)
+// cancelled = 用户把审批卡关了（已表态）——按拒绝收场，不再弹第二张问答卡
+//（2026-12-19 审计：旧行为回落问答通路，用户取消后还要再确认一次）
+outcome = 'cancelled'
+const uc1 = await run('remember', { name: '审批被取消', description: 'd', body: 'b' }, sessA)
+check('审批被取消 → 按拒绝收场，不弹第二张问答卡', uc1.text.includes('用户拒绝') && asks.length === 6 && !existsSync(join(root, 'wenxue', M.workspaceKeyOf(wsA), '审批被取消.md')), JSON.stringify([uc1, asks.length]))
 outcome = 'allowed-once'
 qReply = { answers: [{ id: 'gaea-memory:confirm', selected: ['确认'] }] }
 const outF = await run('remember', { action: 'forget', name: '日本之家人物' }, sessA)
@@ -337,6 +359,10 @@ const { resolveBindings } = await import(pathToFileURL(join(lib, 'engine.js')).h
 writeBinding('https://api.example.com/v1')
 const remote = resolveBindings({ home, env: {}, cache: {} })
 check('绑定不是本机地址 → 向量与精排都关（记忆不出这台机器）', !remote.embed.on && !remote.rerank.on && remote.embed.reason.includes('本地'), JSON.stringify(remote.embed))
+// 裸本机地址（无路径无尾斜杠）也算本机——2026-12-19 审计：旧正则要求尾斜杠，误关
+writeBinding('http://127.0.0.1:8080')
+const bare = resolveBindings({ home, env: {}, cache: {} })
+check('裸地址 http://127.0.0.1:8080 判本机（两路都开）', bare.embed.on && bare.rerank.on && bare.embed.baseUrl === 'http://127.0.0.1:8080/v1', JSON.stringify(bare.embed))
 writeBinding(FAKE)
 writeFileSync(join(mcDir, 'config.json'), JSON.stringify({ capabilities: { rerank: { engine: 'herdsman', model: 'bge-reranker-v2-m3' } } }), 'utf8')
 const unbound = resolveBindings({ home, env: {}, cache: {} })

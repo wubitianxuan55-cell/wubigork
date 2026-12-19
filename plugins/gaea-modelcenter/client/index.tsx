@@ -1,9 +1,10 @@
 // gaea-modelcenter browser half (M5) — 模型中心真面板：三页签。
-//   板块绑定：五个板块 × 预设模型（provider/model/推理档），保存即热生效
-//             （loader.update + home 层覆盖块持久化）；默认模型只读展示。
+//   板块绑定：运行树预设 × 预设模型（provider/model/推理档，清单宿主按
+//             loader 预设条目动态回），保存即热生效（loader.update + home 层
+//             覆盖块持久化）；默认模型只读展示。
 //   模型一览：七路能力绑定卡（生图/识图/TTS/ASR/OCR/向量/精排）+ 引擎模型
 //             目录按 kind 分组。
-//   引擎管理：十类引擎卡（测试/刷新/启停/默认模型/Key/GLM 端点切换）+
+//   引擎管理：十一类引擎卡（测试/刷新/启停/默认模型/Key/GLM 端点切换）+
 //             自定义引擎增改删 + 本地引擎探活。
 // 通道：同源 POST /api/gaea-modelcenter（宿主 fetch.register）；挂载拉一次，
 // 写动作后重拉对应快照，不轮询（社区插件刷新纪律）。
@@ -977,9 +978,17 @@ function ModelCenterPanel() {
   const providerModelCount = providers.reduce((sum, provider) => sum + (provider.models?.length || 0), 0)
   const modelCount = Math.max(engineModelCount, providerModelCount)
   const capabilityCount = Object.values(caps || {}).filter((row: any) => row?.engine && row?.model).length
+  // 首拉前的兜底清单与宿主 discoverBoards 同文（宿主以运行树预设为准：按声明 order
+  // 排，ACP 接管席三行不进）——旧兜底硬编码五个，漏了 code / pantheon / pantheon-gaea
+  //（2026-12-19 审计）。
+  const FALLBACK_BOARDS: Array<{ board: string; preset: string }> = [
+    { board: '编程·标准', preset: 'standard' }, { board: '聊天', preset: 'chat' }, { board: '编程', preset: 'code' },
+    { board: '造价', preset: 'cost' }, { board: '众神殿', preset: 'pantheon' }, { board: '方案', preset: 'proposal' },
+    { board: '文学', preset: 'wenxue' }, { board: '众神殿·Gaea', preset: 'pantheon-gaea' },
+  ]
   const routeBoards: Array<{ board: string; preset: string }> = bindingsSnap?.boards?.length
     ? bindingsSnap.boards
-    : [{ board: '聊天', preset: 'chat' }, { board: '编程', preset: 'standard' }, { board: '造价', preset: 'cost' }, { board: '方案', preset: 'proposal' }, { board: '文学', preset: 'wenxue' }]
+    : FALLBACK_BOARDS
   // 实时路由条：钉了目录外模型的路径（未绑定的板块看全局默认）前缀 ⚠，一眼看出哪条新会话会落空
   const routeDead = (preset: string) => {
     const issues: BindingIssue[] = bindingsSnap?.issues || []
@@ -1048,7 +1057,7 @@ function ModelCenterPanel() {
             <nav className="gmc-nav-list" aria-label="模型中心工作区">
               {Object.entries(TAB_META).map(([id, meta]) => {
                 const detail = id === 'bindings'
-                  ? `${bindingsSnap?.boards?.length || 5} 个预设`
+                  ? `${bindingsSnap?.boards?.length || routeBoards.length} 个预设`
                   : id === 'models'
                     ? `${modelCount || 0} 个模型`
                     : `${onlineEngines} / ${engines.length || 0} 在线`

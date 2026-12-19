@@ -1505,7 +1505,7 @@ var CONVERSATION_HOME_CSS = `
 
 // plugins/gaea-desktop/client/index.tsx
 var import_jsx_runtime2 = require("react/jsx-runtime");
-var inject = ["slots", "sidebarRight", "sidebarRightTabs"];
+var inject = ["slots", "sidebarRightTabs"];
 var PANEL_ID = "gaea-home";
 function GaeaMark(props) {
   const size = props.size ?? 22;

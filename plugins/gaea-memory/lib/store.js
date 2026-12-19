@@ -405,7 +405,19 @@ export async function openStore(root, { engine, log = console, now = Date.now } 
    * updated 取当前时间；旧版本留底到 _history。
    */
   function save(loc, entry, opts) {
-    return serialize(() => saveNow(loc, entry, opts))
+    return serialize(async () => {
+      // 落盘前在写队列里重查撞名（2026-12-19 审计补 TOCTOU）：planSave 的检查与 save
+      // 之间隔着审批卡/近邻两段 await，并发同名写入都能溜过检查；队列此刻的 entries
+      // 才是事实。同键（就地更新）不算撞。move 不走这里（它自带检查，且旧条目要在
+      // saveNow 之后才删，提前查会自己撞自己）。
+      const l = { level: loc.level, mode: loc.mode, ws: loc.ws }
+      const selfKey = keyOf(l, entry.name)
+      const conflicts = nameConflicts(l, entry.name, selfKey)
+      if (conflicts.length) {
+        throw new Error(`没有保存：可见范围内已有同名记忆（${conflicts.map((c) => keyOf(c, c.name)).join('、')}）——换一个 name，或改为更新那一条`)
+      }
+      return saveNow(loc, entry, opts)
+    })
   }
 
   function mutate(key, patch, opts) {

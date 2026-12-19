@@ -93,7 +93,9 @@ export default {
 
     await click(tab('角色'))
     await act(async () => { await sleep(100) })
-    t('角色页签：共用角色库与本书角色卡在', text().includes('林晚') && text().includes('顾昀') === false ? text().includes('林晚') : text().includes('林晚'), '')
+    // 2026-12-19 审计：原断言的三目两臂同值（恒真），顾昀检查被白丢——改成真能失败
+    // 的形态：共用库数据要真拉到、且把林晚渲染出来（本书角色卡按模式懒拉，不在此断言）。
+    t('角色页签：共用角色库拉到数据且渲染出林晚', text().includes('林晚') && hit('/characters') >= 1, JSON.stringify([hit('/characters'), text().slice(0, 120)]))
     const charRow = qa('button, [role="button"], tr').find((el) => (el.textContent || '').includes('林晚') && el.tagName !== 'BODY')
     if (charRow) await click(charRow)
     t('角色详情/关系：加载不崩', !text().includes('NaN'), '')

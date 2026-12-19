@@ -277,7 +277,8 @@ export function createService({ home, config = {}, fetchImpl, env, log = console
       try {
         const outcome = await approval.request({ agent: exec.agent, toolName: 'remember', callId: exec.callId, reason, signal: exec.signal })
         if (outcome === 'allowed-once') return { ok: true, how: 'allowed' }
-        if (outcome === 'rejected') return { ok: false, text: REJECT_TEXT }
+        // cancelled = 用户把审批卡关了/中止了，已表态——不再弹第二张问答卡（2026-12-19 审计）
+        if (outcome === 'rejected' || outcome === 'cancelled') return { ok: false, text: REJECT_TEXT }
         // unavailable（没有应答方）与别的非裁决态：问答通路再给一次机会
       } catch {
         // 审批 seam 抛错（回合外等）：同样回落问答通路
@@ -651,13 +652,15 @@ export async function apply(ctx, config = {}) {
 
   // 会话常驻块：每个会话开头拼一次；这里只按会话取现成的文本。挂运行期上下文（不是
   // section——业务人格是 complete 整份提示，会丢掉别的 section）；required：关掉可选
-  // 运行期上下文时记忆索引也要在。上游给 text 回调的 context 里带 agent（或 session）。
+  // 运行期上下文时记忆索引也要在。上游 assembleContextFor 恒给 context.session
+  //（dsh-agent 的 assemble/refreshContext 两处调用都带），text 只认 session——
+  // 旧的 context.agent 兜底分支上游到不了，删（2026-12-19 审计）。
   ctx.effect(() => ctx.systemPrompt.context({
     name: CONTEXT,
     order: CONTEXT_ORDER,
     required: true,
     interpolate: false, // 记忆正文可能含 {{…}}，不参与提示词变量插值
-    text: (context) => svc.blockOf(context?.session ?? context?.agent?.session),
+    text: (context) => svc.blockOf(context?.session),
   }), ID + ': context')
 
   // 已在场的会话（插件热重载、宿主后起）先补上；之后的会话在创建时拼。

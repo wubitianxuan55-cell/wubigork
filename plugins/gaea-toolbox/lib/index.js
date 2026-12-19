@@ -246,9 +246,13 @@ function probeOnce(row) {
       try { child.kill() } catch {}
       resolve({ ...res, ms: Date.now() - t0 })
     }
+    // stdin 管道断开（进程早死）时 write() 会发 error 事件——没人接会作为未处理
+    // error 直接带走宿主进程；记下原因走 exit 的既有错误路径如实报（2026-12-19 审计）
+    let stdinError = ''
+    child.stdin.on('error', (e) => { stdinError = 'stdin 写入失败: ' + String((e && e.message) || e) })
     const timer = setTimeout(() => done({ ok: false, error: '探活超时（' + PROBE_TIMEOUT_MS + 'ms）' }), PROBE_TIMEOUT_MS)
     child.on('error', (e) => done({ ok: false, error: 'spawn error: ' + String((e && e.message) || e) }))
-    child.on('exit', (code) => { if (!settled && code !== 0 && code !== null) done({ ok: false, error: '进程退出 code=' + code }) })
+    child.on('exit', (code) => { if (!settled && ((code !== 0 && code !== null) || stdinError)) done({ ok: false, error: stdinError || ('进程退出 code=' + code) }) })
     child.stdout.on('data', (d) => {
       buf += d.toString()
       let i
@@ -307,7 +311,10 @@ async function mcpRowEdit(text, commit, presetId, rowId, enable) {
   if (disabledPair && (disabledPair.value?.tag || typeof current !== 'boolean')) {
     throw new Error('该行使用条件/非布尔 disabled，工具箱不覆盖手工表达式；请直接改补丁')
   }
-  if (current === wantDisabled) return { changed: false, disabled: wantDisabled }
+  // 没写 disabled 键 = 本来就启用：按 (current ?? false) 判「要不要改」——旧判定
+  // current === wantDisabled 把 undefined 和 false 当两态，启用动作会落到插入分支
+  // 插出 disabled: true、再被写后自检弹回报错（2026-12-19 审计）
+  if ((current ?? false) === wantDisabled) return { changed: false, disabled: wantDisabled }
 
   const eol = text.includes('\r\n') ? '\r\n' : '\n'
   if (disabledPair) {
@@ -377,11 +384,11 @@ async function skillDirEdit(text, commit, presetId, dir, enable) {
     text = text.slice(0, insertAt) + indent + '- ' + JSON.stringify(String(dir).replace(/\\/g, '/')) + eol + text.slice(insertAt)
   } else {
     if (!target) return { changed: false, enabled: false }
-    if (dirs.items.length === 1) {
-      const keyPair = mapPair(dirsParentMap(doc, presetId), 'customSkillDirs')
-      const at = keyPair?.value?.range?.[0]
-      if (Number.isInteger(at)) text = text.slice(0, at) + ' []' + text.slice(at)
-    }
+    // 移除后只剩空键（customSkillDirs: → null）：findSkillDirs 对 null 按「无项」处理，
+    // 上游 dsh-skill-filesystem 的 Config（z.array().default([])）按 cordis resolveConfig
+    // 同口径实测对 null 也落默认空表——文件、宿主 schema、本包三头都认（2026-12-19）。
+    // 旧代码先往首项的 '-' 位置拼 ' []' 再删行——拼出的临时文本是坏的 YAML，全靠
+    // 后续删行把残迹抹掉，纯多余且换行形就会留残（2026-12-19 审计删）
     text = removeRangeLines(text, target.range)
   }
 

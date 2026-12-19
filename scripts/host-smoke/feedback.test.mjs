@@ -1,5 +1,5 @@
 // feedback.test.mjs — gaea-desktop 宿主半边的临时家回归（lib 自 2026-12-13 归属它；反馈
-// 部分从原 gaea-feedback 原样带入）。三块：
+// 部分从原 gaea-feedback 原样带入）。两块：
 //   反馈：提交落盘（字段齐全）、列表新→旧、撤回物理移除、多选导出 md（无会话落数据家 /
 //         带会话落工作区 .gaea/exports、ids 过滤、未知 id 跳过）、越界拒绝（非法 type /
 //         空文本 / 超长 / 缺 id / 未知 id / 空 ids）、缺 DSH_HOME 如实 503、空家撤回 404、
@@ -8,12 +8,11 @@
 //         （2026-12-14 合并审计：此前写 './gaea-icon-256.png'、路由是
 //         '/gaea-desktop/icon-256.png'，三处图标全 404，而「路由注册到了」的断言照样绿——
 //         光看注册面不够，要把写出去的地址拿去路由表里对、再真调一遍 handler。）
-//   开机素材防再冲：重装的两种落法都还原、用户删光不复活、包没装不造目录、小文件比对看内容、
-//         出岔子只告警不拖死 apply。（开机动画本体 2026-12-16 拆回独立官方件——宿主面
-//         动态激活已撤，相关测试随之摘除；防再冲是数据资产保护，留在本包。）
+//  （开机素材防再冲的测试 2026-12-19 随宿主半边的死代码一并摘除：它保护的
+//    dsh-boot-video 已由 dsh-boot-suite@2.16.19 取代、check-patch-yaml 禁其回潮。）
 // 服务全是假的，全程不联网。
 // 用法：node feedback.test.mjs <plugins/gaea-desktop/lib 目录>
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -27,16 +26,6 @@ const extraHomes = []
 const cleanup = () => { for (const d of [home, wsDir, ...extraHomes]) rmSync(d, { recursive: true, force: true }) }
 setTimeout(() => { console.error('WATCHDOG: 测试 60s 内没跑完'); cleanup(); process.exit(3) }, 60000).unref()
 process.env.DSH_HOME = home
-
-// 告警与报错收进数组：输出保持干净，同时当断言素材。本包自己的 console.log 同理
-//（检查结果行照常输出）。
-const warns = []
-const errors = []
-const pluginLogs = []
-const rawLog = console.log
-console.log = (...args) => { const line = args.map(String).join(' '); if (line.startsWith('[gaea-desktop]')) pluginLogs.push(line); else rawLog(...args) }
-console.warn = (...args) => { warns.push(args.map(String).join(' ')) }
-console.error = (...args) => { errors.push(args.map(String).join(' ')) }
 
 const mod = await import(pathToFileURL(join(lib, 'index.js')).href)
 let pass = 0, fail = 0
@@ -182,92 +171,6 @@ process.env.DSH_HOME = home
   check('空家撤回：404（不是 500）', res.status === 404 && /没有这条/.test(res.body.error || ''), JSON.stringify(res.body))
   process.env.DSH_HOME = home
 }
-
-// ── 开机素材防再冲（临时家里摆一个假包目录，只摆 assets 结构）──────────
-const mkHome = (tag, { assets = true, user, backup } = {}) => {
-  const h = mkdtempSync(join(tmpdir(), `gaea-desktop-${tag}-`))
-  extraHomes.push(h)
-  const assetsDir = join(h, 'profiles', 'web', 'node_modules', 'dsh-boot-video', 'assets')
-  const userDir = join(assetsDir, 'user')
-  const backupDir = join(h, 'storages', 'gaea-boot-video', 'user-backup')
-  if (assets) mkdirSync(assetsDir, { recursive: true })
-  if (user) { mkdirSync(userDir, { recursive: true }); for (const [name, content] of Object.entries(user)) writeFileSync(join(userDir, name), content) }
-  if (backup) { mkdirSync(backupDir, { recursive: true }); for (const [name, content] of Object.entries(backup)) writeFileSync(join(backupDir, name), content) }
-  return { h, assetsDir, userDir, backupDir, stamp: join(backupDir, '.pkg-stamp') }
-}
-// 「重装」= 包目录整个换新（新建的 assets 目录身份必变）
-const reinstall = (box) => { rmSync(join(box.h, 'profiles', 'web', 'node_modules', 'dsh-boot-video'), { recursive: true, force: true }); mkdirSync(box.assetsDir, { recursive: true }) }
-const activate = async (box) => {
-  process.env.DSH_HOME = box.h
-  const ctx = makeCtx()
-  let threw = null
-  try { mod.apply(ctx.ctx) } catch (error) { threw = error }
-  return threw
-}
-const names = (dir) => { try { return readdirSync(dir).sort().join(',') } catch { return '（目录不存在）' } }
-
-{
-  const box = mkHome('wipe-missing', { backup: { 'a.mp4': 'AAAA', 'labels.json': '{"a":"甲"}' } })
-  const threw = await activate(box)
-  check('重装落法一（user 目录整个没了）：从备份整体还原', threw === null && names(box.userDir) === 'a.mp4,labels.json' && readFileSync(join(box.userDir, 'a.mp4'), 'utf8') === 'AAAA', `${threw} | ${names(box.userDir)}`)
-  check('还原后记下包身份底账', existsSync(box.stamp) && readFileSync(box.stamp, 'utf8').includes(':'), '')
-  check('还原留一条日志（写了几个文件）', pluginLogs.some((line) => line.includes('restored from backup') && line.includes('2 file(s)')), pluginLogs.join(' | '))
-}
-{
-  const box = mkHome('wipe-empty', { user: {}, backup: { 'a.mp4': 'AAAA' } })
-  await activate(box)
-  check('没有底账时 user 空着：不还原（分不清是谁清空的）', names(box.userDir) === '', names(box.userDir))
-  reinstall(box)
-  mkdirSync(box.userDir, { recursive: true })
-  const threw = await activate(box)
-  check('重装落法二（包换了、user 还在但空着）：还原', threw === null && names(box.userDir) === 'a.mp4', `${threw} | ${names(box.userDir)}`)
-}
-{
-  const box = mkHome('user-deletes-all', { user: { 'a.mp4': 'AAAA', 'labels.json': '{"a":"甲"}' } })
-  await activate(box)
-  check('日常：user 有内容 → 增量进备份', names(box.backupDir) === '.pkg-stamp,a.mp4,labels.json', names(box.backupDir))
-  rmSync(join(box.userDir, 'a.mp4'))
-  writeFileSync(join(box.userDir, 'labels.json'), '{}')
-  const threw = await activate(box)
-  check('用户在设置页删光片子：下次激活不复活', threw === null && names(box.userDir) === 'labels.json' && readFileSync(join(box.userDir, 'labels.json'), 'utf8') === '{}', `${threw} | ${names(box.userDir)}`)
-  check('备份不因用户删除而清空（留作重装时的后手）', existsSync(join(box.backupDir, 'a.mp4')), '')
-}
-{
-  const box = mkHome('not-installed', { assets: false })
-  const threw = await activate(box)
-  check('包没装：什么都不做，不凭空造 assets/user 目录树', threw === null && !existsSync(box.assetsDir) && !existsSync(box.backupDir), `${threw} | assets ${existsSync(box.assetsDir)} backup ${existsSync(box.backupDir)}`)
-}
-{
-  const box = mkHome('same-size', { user: { 'labels.json': '{"a":"甲"}' } })
-  await activate(box)
-  writeFileSync(join(box.userDir, 'labels.json'), '{"a":"乙"}')
-  await activate(box)
-  check('小文件比对看内容：等长改名也同步进备份', readFileSync(join(box.backupDir, 'labels.json'), 'utf8') === '{"a":"乙"}', readFileSync(join(box.backupDir, 'labels.json'), 'utf8'))
-  writeFileSync(join(box.userDir, 'b.mp4'), 'BBBB')
-  await activate(box)
-  check('新增的片子进备份；再激活不重复拷（大小内容都没变）', existsSync(join(box.backupDir, 'b.mp4')), names(box.backupDir))
-}
-{
-  const box = mkHome('readonly-home')
-  writeFileSync(join(box.h, 'storages'), '这是个文件，不是目录') // 备份区建不出来
-  const before = webRoutes.length
-  const warnsBefore = warns.length
-  const threw = await activate(box)
-  check('防再冲出岔子（备份区建不出来）：apply 不抛', threw === null, String(threw))
-  check('防再冲出岔子：品牌路由照常注册、只告警不报错', webRoutes.slice(before).join(',') === '/gaea-desktop/icon-256.png,/manifest.webmanifest' && warns.length > warnsBefore && !errors.length, `${webRoutes.slice(before).join(',')} | warn ${warns.length - warnsBefore} | err ${errors.join(' | ')}`)
-}
-{
-  // 还原时单个文件拷不动：备份两样，user 里用一个同名目录占住 labels.json 的位
-  const box = mkHome('restore-blocked', { user: { 'a.mp4': 'AAAA', 'labels.json': '{"a":"甲"}' } })
-  await activate(box)
-  reinstall(box)
-  mkdirSync(join(box.userDir, 'labels.json'), { recursive: true })
-  const warnsBefore = warns.length
-  const threw = await activate(box)
-  check('还原时单个文件拷不动：跳过它、其余照常还原、apply 不抛', threw === null && existsSync(join(box.userDir, 'a.mp4')) && statSync(join(box.userDir, 'labels.json')).isDirectory() && warns.slice(warnsBefore).some((line) => line.includes('restore skipped') && line.includes('labels.json')), `${threw} | ${names(box.userDir)} | ${warns.slice(warnsBefore).join(' | ')}`)
-}
-
-process.env.DSH_HOME = home
 
 // 工作区服务缺席 + 带 sessionId 导出：回落数据家 exports，不是 500
 // （真 cordis ctx 上，没 inject 的服务属性一读就抛——用一样的抛错代理顶上）

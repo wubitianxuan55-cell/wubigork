@@ -105,12 +105,15 @@ const state = { pid: null, startedAt: 0 }
 // 不再因「/system_stats 未就绪」被误判成进程已死而拉起第二个实例抢端口/显存）。
 let starting = null
 
-// ownedAlive 本宿主登记的 PID 是否仍是 python.exe（ComfyUI）。PID 会被系统回收
-// 复用：登记的旧 PID 可能已经是别的进程，不核名字就 taskkill 会误杀。
+// ownedAlive 本宿主登记的 PID 是否仍是本实例的 ComfyUI python。只核进程名挡不住
+// PID 复用：旧 PID 被系统分给另一个 python.exe（比如用户自跑的脚本）时 tasklist
+// 照样认——再核命令行里的启动标记（main.py --port 8188）才放行（2026-12-19 审计）。
 async function ownedAlive() {
   if (!state.pid) return false
   const out = await execOut(`tasklist /FI "PID eq ${state.pid}" /FO CSV /NH`)
-  return /python(w)?\.exe/i.test(out)
+  if (!/python(w)?\.exe/i.test(out)) return false
+  const cmdline = await execOut(`powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter 'ProcessId=${state.pid}').CommandLine"`)
+  return cmdline.includes('main.py') && cmdline.includes(`--port ${COMFY_PORT}`)
 }
 
 export function comfyPaths() {
@@ -190,6 +193,12 @@ async function comfyStartOnce() {
     spawnError = String((e && e.message) || e)
     state.pid = null
   })
+  // 子进程退出（含非零码，如 ROCm 初始化崩溃）也必须终止就绪等待，否则循环
+  // 会对着一个死进程干等满 180s（2026-12-19 审计补）。
+  let spawnExited = false
+  child.on('exit', () => {
+    spawnExited = true
+  })
   child.unref()
   state.pid = child.pid || null
   state.startedAt = Date.now()
@@ -199,6 +208,10 @@ async function comfyStartOnce() {
     await new Promise((r) => setTimeout(r, 1500))
     if (spawnError) {
       return { ok: false, started: false, reason: 'spawn-failed', error: `拉起失败: ${spawnError}`, paths }
+    }
+    if (spawnExited) {
+      state.pid = null
+      return { ok: false, started: false, reason: 'spawn-exited', error: `ComfyUI 进程在就绪前退出（日志 ${paths.log}）`, paths }
     }
     const ready = await probeSystemStats()
     if (ready) {

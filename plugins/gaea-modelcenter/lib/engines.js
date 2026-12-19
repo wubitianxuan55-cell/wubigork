@@ -3,17 +3,17 @@
 // engine_connect.go 测试口径 / engine_state.json 存储布局思想）。
 //
 // 口径：
-//   - 十类引擎种子与 V4 预置一致（xai/herdsman/deepseek/glm/breeze/opencode-go/
-//     strata/llama/whirl + custom-*）；engines.json 只存可变面（地址/启停/默认
-//     模型/目录/状态），种子在代码里。
+//   - 十一类引擎种子与 V4 预置一致（xai/herdsman/deepseek/glm/breeze/opencode-go/
+//     mimo/strata/llama/whirl/comfyui + custom-*）；engines.json 只存可变面（地址/
+//     启停/默认模型/目录/状态），种子在代码里。
 //   - Key 恒不进 engines.json（V4 红线）；宿主内存取用经 keys.js
 //     （ctx.credentials 引用半边），此处只收 apiKeyFor(id) 回调。
 //   - GLM 无 /models：探活走 glmPing 最小 chat，目录用 assets/glm_catalog.json
 //     静态清单（V4 内嵌目录随包迁入）。
 //   - 分类关键词表逐条自 V4 ClassifyModelKind 迁移（llm/tts/stt/ocr/rerank/
 //     embedding/image）。
-//   - 本地引擎进程托管不做（V4 proc 层不迁，见 progress M5）：本地引擎只做
-//     TCP 探活与目录刷新；未装时如实显示 down。
+//   - 本地引擎 TCP 探活与目录刷新；whirl/ComfyUI 两件另有进程托管
+//    （lib/whirl-proc.js、lib/comfyui-proc.js），其余本地引擎未装时如实显示 down。
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -55,13 +55,9 @@ function seeds() {
     // 扩散模型工作流档（V4 comfyQwenProfiles 两族 + 2026-12-15 选型新增
     // krea2-yumme；探活走 /system_stats）。
     { id: 'comfyui', name: 'ComfyUI', type: 'comfyui', label: 'ComfyUI 本地', icon: 'desktop', isLocal: true, baseUrl: 'http://127.0.0.1:8188', enabled: true, defaultModel: 'z-image-turbo',
-      models: [
-        { id: 'z-image-turbo', kind: 'image', name: 'Z-Image-Turbo' },
-        { id: 'z-image-turbo-fast', kind: 'image', name: 'Z-Image-Turbo·快' },
-        { id: 'krea2', kind: 'image', name: 'Krea2 Turbo' },
-        { id: 'krea2-yumme', kind: 'image', name: 'Krea2 Yumme 写实' },
-        { id: 'krea2-yumme-fast', kind: 'image', name: 'Krea2 Yumme 写实·快' },
-      ] },
+      // 静态目录与下方 comfyCatalogModels 同一份（此前两处内嵌同表，改一处漏一
+      // 处——2026-12-19 审计合流）。
+      models: comfyCatalogModels() },
   ]
   return list
 }
@@ -292,17 +288,6 @@ export function createEngineStore(dir) {
       order.push(id)
       await save()
       return id
-    },
-    async updateCustom(id, { name, baseUrl }) {
-      const e = state.get(id)
-      if (!e || e.type !== 'custom') throw new Error(`自定义引擎 ${id} 不存在`)
-      if (name !== undefined && name !== '') e.label = String(name).trim()
-      if (baseUrl !== undefined && baseUrl !== '') {
-        const u = String(baseUrl).trim()
-        if (!validBaseUrl(u)) throw new Error('引擎地址无效：必须以 http:// 或 https:// 开头')
-        e.baseUrl = u
-      }
-      await save()
     },
     async removeCustom(id) {
       const e = state.get(id)

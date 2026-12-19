@@ -7,7 +7,7 @@
 // selectPanel("gaea-home")、面板冒烟断言与已存反馈数据不受影响）。
 //
 // 三个组成部分：
-//   品牌（原 brand-gaea）：四品牌插槽 + Gaea 首页（main gaea-home）+ bloom 兜底
+//   品牌（原 brand-gaea）：四品牌插槽 + Gaea 首页（main gaea-home）
 //     + 对话 hero 标题改写。slot 契约注记见 apply 内各处（0.3.0-alpha.1 实证；
 //       2026-12-14 随基座升 rc.2 复核）。
 //   观感（原 gaea-titlebar）：窗口标题后缀「DeepSeek Harness」→「Gaea」
@@ -16,10 +16,9 @@
 //   反馈（原 gaea-feedback）：右栏「反馈」页签 + 引导页入口；数据面走宿主半边
 //     /api/gaea-feedback，本地落盘、可回看/撤回/多选导出 md，不做外发。
 //
-// 开机动画（市场件 dsh-boot-video）2026-12-13 曾并入本包（工厂体内嵌+宿主面代激活），
-// 2026-12-16 拆回独立形态：上游官方件原样跑（bundles 独立启动层），本包不再含它的
-// 任何代码——双轨形态（并入份+独立份同 id 撞 settings.section 注册）正是当晚品牌标
-// 全灭事故的根因。导入片的防重装备份留在宿主半边（数据资产保护，与本件无关）。
+// 开机动画归独立上游件 dsh-boot-suite@2.16.19（2026-12-18），旧 dsh-boot-video 已退场
+//（check-patch-yaml 禁其回潮）；宿主半边的导入片防重装备份也随死代码删除
+//（2026-12-19 审计：它保护的包已不可能存在）。
 //
 // 全部走 --dsw-alias-* 主题令牌（令牌不对抗，M0 item 1）。
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -27,7 +26,8 @@ import { IconEditOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MARK_DATA_URL } from './mark.ts'
 import { GaeaFrame as BoardConversationFrame, GaeaHomePanel as BoardLauncherHome } from './boardHomes.tsx'
 
-export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs']
+// sidebarRight 服务本面板从不读（只挂 sidebarRightTabs），不入 inject（2026-12-19 审计）
+export const inject = ['slots', 'sidebarRightTabs']
 
 // ── 品牌（原 brand-gaea）────────────────────────────────────────────
 

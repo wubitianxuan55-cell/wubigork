@@ -927,7 +927,17 @@ function ModelCenterPanel() {
   const providerModelCount = providers.reduce((sum, provider) => sum + (provider.models?.length || 0), 0);
   const modelCount = Math.max(engineModelCount, providerModelCount);
   const capabilityCount = Object.values(caps || {}).filter((row) => row?.engine && row?.model).length;
-  const routeBoards = bindingsSnap?.boards?.length ? bindingsSnap.boards : [{ board: "\u804A\u5929", preset: "chat" }, { board: "\u7F16\u7A0B", preset: "standard" }, { board: "\u9020\u4EF7", preset: "cost" }, { board: "\u65B9\u6848", preset: "proposal" }, { board: "\u6587\u5B66", preset: "wenxue" }];
+  const FALLBACK_BOARDS = [
+    { board: "\u7F16\u7A0B\xB7\u6807\u51C6", preset: "standard" },
+    { board: "\u804A\u5929", preset: "chat" },
+    { board: "\u7F16\u7A0B", preset: "code" },
+    { board: "\u9020\u4EF7", preset: "cost" },
+    { board: "\u4F17\u795E\u6BBF", preset: "pantheon" },
+    { board: "\u65B9\u6848", preset: "proposal" },
+    { board: "\u6587\u5B66", preset: "wenxue" },
+    { board: "\u4F17\u795E\u6BBF\xB7Gaea", preset: "pantheon-gaea" }
+  ];
+  const routeBoards = bindingsSnap?.boards?.length ? bindingsSnap.boards : FALLBACK_BOARDS;
   const routeDead = (preset) => {
     const issues = bindingsSnap?.issues || [];
     const target = bindingsSnap?.bindings?.[preset] ? preset : "(default)";
@@ -1014,7 +1024,7 @@ function ModelCenterPanel() {
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-workbench", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("aside", { className: "gmc-nav", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", { className: "gmc-nav-list", "aria-label": "\u6A21\u578B\u4E2D\u5FC3\u5DE5\u4F5C\u533A", children: Object.entries(TAB_META).map(([id, meta]) => {
-          const detail = id === "bindings" ? `${bindingsSnap?.boards?.length || 5} \u4E2A\u9884\u8BBE` : id === "models" ? `${modelCount || 0} \u4E2A\u6A21\u578B` : `${onlineEngines} / ${engines.length || 0} \u5728\u7EBF`;
+          const detail = id === "bindings" ? `${bindingsSnap?.boards?.length || routeBoards.length} \u4E2A\u9884\u8BBE` : id === "models" ? `${modelCount || 0} \u4E2A\u6A21\u578B` : `${onlineEngines} / ${engines.length || 0} \u5728\u7EBF`;
           return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
             "button",
             {

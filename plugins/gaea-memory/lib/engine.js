@@ -15,7 +15,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-const LOOPBACK = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\//i
+// 本机地址判定：端口后接路径或串尾都算（裸地址 http://127.0.0.1:8080 曾因没有
+// 尾斜杠被误判成非本机、引擎被关——2026-12-19 审计）
+const LOOPBACK = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/i
 const PROBE_TTL_MS = 60000
 const BIND_TTL_MS = 3000
 

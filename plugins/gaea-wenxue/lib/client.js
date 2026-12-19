@@ -202,7 +202,9 @@ function Binder({ book, item, targets, onDone, onClose }) {
     try {
       const next = include ? declared.filter((rel) => rel !== item.rel).concat(item.rel) : declared.filter((rel) => rel !== item.rel);
       await bindIllustrations(book, path, next);
-      onDone(include ? `\u5DF2\u6302\u5230 ${chapterLabel(all.find((t) => t.path === path))}` : `\u5DF2\u4ECE ${chapterLabel(all.find((t) => t.path === path))} \u64A4\u4E0B`);
+      const target = all.find((t) => t.path === path);
+      const place = target ? chapterLabel(target) : path;
+      onDone(include ? `\u5DF2\u6302\u5230 ${place}` : `\u5DF2\u4ECE ${place} \u64A4\u4E0B`);
     } catch (reason) {
       setError(messageOf(reason));
       setPhase("idle");
@@ -270,7 +272,7 @@ function Generator({ book, chapter, onDone, onClose }) {
       const dataUrl = await readDataUrl(await response.blob());
       const stem = name.trim() || text.replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 24) || "\u63D2\u56FE";
       await saveIllustration({ book, number: chapter || 0, name: stem, dataUrl });
-      onDone(`\u5DF2\u751F\u6210\u5E76\u5B58\u8FDB\u300C\u63D2\u56FE/\u300D\uFF08${out.binding.engine} / ${out.binding.model}\uFF09`);
+      onDone(`\u5DF2\u751F\u6210\u5E76\u5B58\u8FDB\u300C\u63D2\u56FE/\u300D\uFF08${out.binding?.engine || "?"} / ${out.binding?.model || "?"}\uFF09`);
     } catch (reason) {
       setError(messageOf(reason));
       setPhase("idle");
@@ -3870,16 +3872,31 @@ function WenxuePanel(props) {
 }
 var gateCtx = null;
 var disposeDbTab = null;
-function syncWenxueDbTab(visible) {
+var wenxueDbTabDemand = /* @__PURE__ */ new Set();
+function syncWenxueDbTab(sessionId, visible) {
   if (gateCtx === null) return;
-  if (visible && disposeDbTab === null) {
-    disposeDbTab = gateCtx.slots.register(
-      { name: "conversation.view", id: "wenxue-charlib", order: 37, label: () => "\u6587\u5B66\u5E93" },
-      WenxuePanel
-    );
-  } else if (!visible && disposeDbTab !== null) {
-    disposeDbTab();
+  const key = sessionId ?? "";
+  if (visible) wenxueDbTabDemand.add(key);
+  else wenxueDbTabDemand.delete(key);
+  const wanted = wenxueDbTabDemand.size > 0;
+  if (wanted && disposeDbTab === null) {
+    try {
+      disposeDbTab = gateCtx.slots.register(
+        { name: "conversation.view", id: "wenxue-charlib", order: 37, label: () => "\u6587\u5B66\u5E93" },
+        WenxuePanel
+      );
+    } catch (error) {
+      disposeDbTab = null;
+      console.warn("[gaea-wenxue] register wenxue-charlib tab failed:", error);
+    }
+  } else if (!wanted && disposeDbTab !== null) {
+    const dispose = disposeDbTab;
     disposeDbTab = null;
+    try {
+      dispose();
+    } catch (error) {
+      console.warn("[gaea-wenxue] dispose wenxue-charlib tab failed:", error);
+    }
   }
 }
 function WenxueTabGate({ sessionId, useSessions }) {
@@ -3889,7 +3906,8 @@ function WenxueTabGate({ sessionId, useSessions }) {
     return values && typeof values.agentPreset === "string" ? values.agentPreset : void 0;
   });
   (0, import_react2.useEffect)(() => {
-    syncWenxueDbTab(preset === "wenxue");
+    syncWenxueDbTab(sessionId, preset === "wenxue");
+    return () => syncWenxueDbTab(sessionId, false);
   }, [preset, sessionId]);
   return null;
 }

@@ -1,11 +1,9 @@
 // gaea-desktop — Gaea 桌面端整合（宿主半边）：品牌整合 + 应用级意见反馈。
 // 2026-12-13 用户拍板「小插件并入 gaea-desktop，收敛插件数」，gaea-feedback 的
 // 宿主半边并入本包（客户端半边在 lib/client.js，build.mjs 产出）。
-// 开机动画（市场件 dsh-boot-video）2026-12-13 同批并入、2026-12-16 拆回独立形态：
-// 上游官方件在 profile 的 bundles 里作独立启动层，本包不再代激活它的宿主面。
-// 留下的只有「开机素材防再冲」——市场重装会把用户导入的片子冲掉（node_modules/
-// …/assets/user/ 整目录换新，2026-12-13 实录），备份区在数据家，与本件解耦的
-// 数据资产保护。
+// 开机动画已由独立上游件 dsh-boot-suite@2.16.19 接管（2026-12-18），旧
+// dsh-boot-video 退场且 check-patch-yaml 禁其回潮；本包曾附带的「开机素材防再冲」
+// 随之删除（2026-12-19 审计：它保护的包已不可能存在）。
 //
 // 品牌整合三件事（参考 dsh-pwa-icon / dsh-pwa-ui 自建，用户拍板不装社区件）：
 //   1. 接管精确路由 `/manifest.webmanifest`：返回 Gaea 名字 + Gaea 图标的 PWA 清单
@@ -34,7 +32,6 @@
 // 反馈与导出的 md 都留在本机。写盘串行化（审查批惯例）：并发提交/撤回排队执行。
 import { randomBytes } from 'node:crypto'
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -358,94 +355,12 @@ function registerFeedbackRoutes(ctx) {
   })
 }
 
-// ── 开机素材防再冲（2026-12-14）─────────────────────────────────────
-//
-// dsh-boot-video 的导入片存在包目录里（node_modules/.../assets/user/）——依赖一
-// 重装整目录换新，用户导入的片子就没了（2026-12-13 实录：Gaea 成片被冲，源片在
-// work/brand 才捞回）。本包激活时做一次单向保护，备份区放数据家（不入库、不怕
-// 重装）：
-//   · 包目录 user/ 在 → 增量同步进备份（新增/内容变化才拷，不删备份里的）
-//   · 重装冲掉 → 整体还原。只认重装的两种落法：user 目录整个没了；或包换了而
-//     user 空着。「包换了」看 assets 目录的身份（文件索引 + 创建时间，底账记在
-//     备份区 .pkg-stamp）——重装出来的是新建目录，这两样必变；目录里增删条目不变。
-//   · 包没装（assets 目录不在）→ 什么都不做，不凭空造 node_modules 目录树。
-// 不按「user 空」直接还原（2026-12-14 合并审计改）：上游的删除只摘那一个文件、
-// 目录留着，用户在设置页删光片子后下次激活会被整体复活。
-// 本函数是尽力而为的旁务，出错由调用点兜底告警。
-
-function protectBootVideoUserAssets() {
-  const home = process.env.DSH_HOME
-  if (!home) return
-  const assetsDir = join(home, 'profiles', 'web', 'node_modules', 'dsh-boot-video', 'assets')
-  if (!existsSync(assetsDir)) return
-  const userDir = join(assetsDir, 'user')
-  const backupDir = join(home, 'storages', 'gaea-boot-video', 'user-backup')
-  const stampFile = join(backupDir, '.pkg-stamp')
-  const SMALL_FILE = 1 << 20
-  const listMp4 = (dir) => {
-    try {
-      return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.mp4')).map((e) => e.name)
-    } catch {
-      return []
-    }
-  }
-  mkdirSync(backupDir, { recursive: true })
-  const userExisted = existsSync(userDir)
-  const userFiles = listMp4(userDir)
-  const backupFiles = listMp4(backupDir)
-  const assets = statSync(assetsDir)
-  const stampNow = `${assets.ino}:${Math.round(assets.birthtimeMs)}`
-  let stampWas = ''
-  try {
-    stampWas = readFileSync(stampFile, 'utf8').trim()
-  } catch { /* 没有底账（本保护头一回跑） */ }
-  const reinstalled = stampWas !== '' && stampWas !== stampNow
-
-  if (backupFiles.length > 0 && (!userExisted || (reinstalled && userFiles.length === 0))) {
-    // 逐个文件各自兜底：一个拷不动（被占用、杀软拦截）不该连带其余的都不还原。
-    mkdirSync(userDir, { recursive: true })
-    const wanted = [...backupFiles, ...(existsSync(join(backupDir, 'labels.json')) ? ['labels.json'] : [])]
-    let restored = 0
-    for (const f of wanted) {
-      try {
-        copyFileSync(join(backupDir, f), join(userDir, f))
-        restored += 1
-      } catch (error) {
-        console.warn(`[gaea-desktop] boot-video user asset "${f}" restore skipped:`, (error && error.message) || error)
-      }
-    }
-    console.log(`[gaea-desktop] boot-video user assets restored from backup (reinstall wipe detected): ${restored} file(s)`)
-  } else if (userExisted) {
-    const mirror = (srcName) => {
-      const src = join(userDir, srcName)
-      const dst = join(backupDir, srcName)
-      try {
-        const s = statSync(src)
-        let need = true
-        try {
-          const d = statSync(dst)
-          // 大小不同要拷；小文件再看内容——labels.json 改成等长的名字时大小不变
-          need = d.size !== s.size || (s.size <= SMALL_FILE && !readFileSync(src).equals(readFileSync(dst)))
-        } catch { /* 备份没有（或读不了）→ 要拷 */ }
-        if (need) copyFileSync(src, dst)
-      } catch { /* 源消失（被删）→ 不动备份 */ }
-    }
-    for (const f of userFiles) mirror(f)
-    if (existsSync(join(userDir, 'labels.json'))) mirror('labels.json')
-  }
-  writeFileSync(stampFile, stampNow)
-}
+// 「开机素材防再冲」protectBootVideoUserAssets 已删（2026-12-19 审计）：它备份/还原的
+// dsh-boot-video 包 2026-12-18 起由 dsh-boot-suite@2.16.19 取代，check-patch-yaml 禁旧件回潮。
 
 // ── 入口 ────────────────────────────────────────────────────────────
 
 export function apply(ctx) {
-  // 开机素材防再冲是尽力而为的旁务：它抛错（数据家只读、目录被占、杀软拦拷贝…）
-  // 不能把本包其余职责一起带走——品牌路由、反馈全挂在这儿。出错只告警。
-  try {
-    protectBootVideoUserAssets()
-  } catch (error) {
-    console.warn('[gaea-desktop] 开机素材防再冲检查失败（不影响其余功能）：', (error && error.message) || error)
-  }
   registerFileRoute(ctx, ICON_ROUTE, ICON_FILE, 'image/png')
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',

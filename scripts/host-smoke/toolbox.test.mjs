@@ -131,6 +131,10 @@ check('结构化写入保留注释和其余文本', patchNow.includes('# fixture
 const enabled = await rpc('toggleMcp', { preset: 'preset-test', rowId: 'mcp-test', enable: true })
 patchNow = readFileSync(patchFile, 'utf8')
 check('MCP 启用：只移除 disabled 行', enabled.ok && enabled.value?.disabled === false && !patchNow.includes('disabled: true'), JSON.stringify(enabled))
+// 目标行没有 disabled 键时「启用」= no-op（2026-12-19 审计：旧判定把 undefined 当
+// 另一态，落到插入分支插出 disabled: true、再被写后自检弹回报错）
+const againEnabled = await rpc('toggleMcp', { preset: 'preset-test', rowId: 'mcp-test', enable: true })
+check('MCP 已启用的行再点启用：no-op 不改文件', againEnabled.ok && againEnabled.value?.changed === false && againEnabled.value?.disabled === false && readFileSync(patchFile, 'utf8') === patchNow, JSON.stringify(againEnabled))
 
 // ── 写链并发保护 ──
 // ① 写者锁被别的写者持有（锁文件记录的 PID 仍存活）→ 不写，如实报占用。
@@ -169,6 +173,9 @@ check('再次启用', reEnabled.ok && reEnabled.value?.disabled === false, JSON.
 const skillOff = await rpc('toggleSkill', { preset: 'preset-test', dir: skillRoot, enable: false })
 patchNow = readFileSync(patchFile, 'utf8')
 check('技能停用：登记路径移除', skillOff.ok && skillOff.value?.enabled === false && !patchNow.includes(skillRoot.replace(/\//g, '\\')) && !patchNow.includes(skillRoot), JSON.stringify(skillOff))
+// 禁用最后一项后只剩空键（customSkillDirs: → null）：不得残留 ' []' 拼接残迹
+//（2026-12-19 审计：旧代码先往首项位置拼 ' []' 再删行，全靠删行抹掉残迹）
+check('技能停用：不残留 [] 拼接残迹', !patchNow.includes('[]'), JSON.stringify(patchNow.split('\n').slice(-5)))
 const skillOn = await rpc('toggleSkill', { preset: 'preset-test', dir: skillRoot, enable: true })
 patchNow = readFileSync(patchFile, 'utf8')
 check('技能启用：登记路径恢复且其余注释仍在', skillOn.ok && skillOn.value?.enabled === true && patchNow.includes('# fixture comment must survive structured edits') && patchNow.includes('customSkillDirs:'), JSON.stringify(skillOn))

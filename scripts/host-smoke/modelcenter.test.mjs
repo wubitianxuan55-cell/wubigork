@@ -5,8 +5,9 @@
 // select() 不报错、界面却落到「请选择模型」。服务全是桩，全程不联网、不碰真实存储。
 // 用法：node modelcenter.test.mjs <plugins/gaea-modelcenter/lib 目录>
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const lib = process.argv[2]
@@ -140,11 +141,38 @@ const rpc = async (endpoint, payload = {}) => {
   }))
   return { status: res.status, ...(await res.json()) }
 }
-const entriesOf = (bindings, defaultModel) => [
+// 预设条目夹具：直接读被检树的两份补丁（主补丁顶层 + gaea-pantheon 补丁的 insert
+// 列表）里全部 preset-* 预设行，照 loader Entry 的形状（options.* + disabled getter）
+// 造条目——板块清单的事实源是运行树，夹具不再手搭（2026-12-19 审计复核：手搭的八行
+// 漏了 pantheon-codex/grok/zcode 三席，真实运行树会把它们枚举出来）。
+const repoRoot = resolve(lib, '..', '..', '..')
+const requireHere = createRequire(join(repoRoot, 'node_modules/@deepseek-ai/dsh/lib/bin.js'))
+const parsePatch = (file) => requireHere('yaml').parse(readFileSync(join(repoRoot, file), 'utf8'), { customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value) => String(value) }] })
+// 预设行在补丁里的嵌套深度不一（preset-chat/standard 在顶层，其余在 insert 等子列表
+// 里——真 loader.entries() 同样连子树一起遍历），夹具递归收集全部预设行。
+const collectPresetRows = (node, out = []) => {
+  if (Array.isArray(node)) { for (const item of node) collectPresetRows(item, out); return out }
+  if (!node || typeof node !== 'object') return out
+  if (typeof node.id === 'string' && /^preset-/.test(node.id) && node.name === '@deepseek-ai/dsh-agent-preset') out.push(node)
+  for (const value of Object.values(node)) collectPresetRows(value, out)
+  return out
+}
+const PRESET_ROWS = [
+  'home/profiles/web/cordis.patch.yml',
+  'plugins/gaea-pantheon/cordis.patch.yml',
+].flatMap((file) => collectPresetRows(parsePatch(file)))
+const PRESET_ENTRIES = PRESET_ROWS.map((row) => {
+  const options = { id: row.id, name: row.name, config: row.config }
+  if (row.disabled !== undefined) options.disabled = row.disabled
+  // 真 Entry 的 disabled 是含父链的 getter：夹具照样给 getter，不给裸字段
+  return { id: row.id, options, get disabled() { return !!options.disabled } }
+})
+const entriesOf = (bindings, defaultModel, presets = PRESET_ENTRIES) => [
+  ...presets,
   { id: 'include:gaea-modelcenter', name: 'gaea-modelcenter', options: { config: { bindings } } },
   { id: 'agent-default-model', name: '@deepseek-ai/dsh-agent-default-model', options: { config: defaultModel } },
 ]
-const makeHost = ({ bindings, defaultModel = { provider: 'p1', model: 'deepseek-flash' }, listed, registered = ['p1', 'p2'], throwsFor }) => {
+const makeHost = ({ bindings, defaultModel = { provider: 'p1', model: 'deepseek-flash' }, listed, registered = ['p1', 'p2'], throwsFor, presets }) => {
   const updates = []
   const llm = {
     listProviders: () => registered.map((id) => ({ id })),
@@ -159,7 +187,7 @@ const makeHost = ({ bindings, defaultModel = { provider: 'p1', model: 'deepseek-
     on: () => () => {},
     inject: (_deps, cb) => cb({ connection: { fetch: { register: (route) => { routes[`${route.methods.join(',')} ${route.path}`] = route.fetch } } } }),
     loader: {
-      entries: () => entriesOf(bindings, defaultModel),
+      entries: () => entriesOf(bindings, defaultModel, presets),
       update: async (id, patch) => { updates.push({ id, patch }); const e = entriesOf(bindings, defaultModel).find((x) => x.id === id); if (e) e.options.config = { ...e.options.config, ...patch.config } },
     },
     get: (name) => (name === 'llm' ? llm : undefined),
@@ -178,7 +206,35 @@ const SAVED = { chat: { provider: 'p1', model: 'deepseek-v4-pro', reasoningEffor
   check('钉目录外模型 → not-in-catalog + 现有候选', byPreset.chat?.kind === 'not-in-catalog' && byPreset.chat.model === 'deepseek-chat' && byPreset.chat.candidates.join(',') === 'deepseek-flash,deepseek-v4-pro', JSON.stringify(byPreset.chat))
   check('路由未注册 → provider-unregistered（只告警）', byPreset.wenxue?.kind === 'provider-unregistered', JSON.stringify(byPreset.wenxue))
   check('在位绑定与在位默认模型不出 issue', !byPreset.cost && !byPreset['(default)'], Object.keys(byPreset).join(','))
-  check('五板块清单照旧', res.value.boards.length === 5 && res.value.defaultModel.model === 'deepseek-flash', '')
+  // 板块清单=运行树预设（夹具读真实两份补丁的 13 行预设）：八个可绑预设全进、与
+  // 预设选择器同序（声明 order 升序，同序按 id），disabled 红队两行与 ACP 接管席
+  // 三行（pantheon-codex/grok/zcode：模型由席位绑定声明，绑 DSH 模型不起作用）不进
+  //（2026-12-19 审计；同日复核：手搭夹具曾漏掉三席）。
+  const boards = res.value.boards
+  const boardPresets = boards.map((b) => b.preset)
+  check('预设夹具读到真实补丁里的 13 行预设', PRESET_ENTRIES.length === 13, String(PRESET_ENTRIES.length))
+  check('板块清单照运行树预设（同序，红队与 ACP 席不进）', res.value.defaultModel.model === 'deepseek-flash'
+    && boardPresets.join(',') === 'standard,chat,code,cost,pantheon,proposal,wenxue,pantheon-gaea', JSON.stringify(boards))
+  check('板块展示名：同板块多预设可区分', boards.map((b) => b.board).join(',') === '编程·标准,聊天,编程,造价,众神殿,方案,文学,众神殿·Gaea', JSON.stringify(boards.map((b) => b.board)))
+  // 手搭边角：没见过的预设亮声明 name、没声明亮 id；disabled 只经 getter（父链禁用）
+  // 也认；非预设条目与别的插件名不进；没 loader.entries 时回空清单
+  {
+    const mk = (id, config, extra = {}) => ({ id, options: { id, name: '@deepseek-ai/dsh-agent-preset', config, ...extra }, disabled: false })
+    const named = mk('preset-mine', { name: ' 我的助手 ', order: 60 })
+    const bare = mk('preset-bare', {})
+    const chained = mk('preset-child', {}); Object.defineProperty(chained, 'disabled', { get: () => true })
+    const presets = [
+      named, bare, chained,
+      { id: 'tool-x', options: { id: 'tool-x', name: '@deepseek-ai/dsh-agent-preset', config: {} }, disabled: false },
+      { id: 'preset-other', options: { id: 'preset-other', name: 'other-plugin', config: {} }, disabled: false },
+      { id: 'group-a', options: { id: 'group-a', name: 'cordis:group', group: true, config: [] }, disabled: false },
+    ]
+    const h = makeHost({ bindings: SAVED, listed: LIVE_SET, presets })
+    index.apply(h.ctx, { bindings: SAVED })
+    const r = await rpc('getBindings')
+    check('手搭边角：亮声明 name / 亮 id / getter 禁用不进 / 非预设不进',
+      JSON.stringify(r.value.boards) === JSON.stringify([{ board: '我的助手', preset: 'mine' }, { board: 'bare', preset: 'bare' }]), JSON.stringify(r.value.boards))
+  }
 
   // 写链：判得了的无效绑定当场拒，不碰 loader、不落盘
   const dead = await rpc('setBindings', { bindings: { ...SAVED, chat: { provider: 'p1', model: 'deepseek-chat' } } })

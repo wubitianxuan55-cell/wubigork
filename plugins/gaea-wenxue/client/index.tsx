@@ -17,7 +17,6 @@ import {
   IconPlusOutlineRegular,
   IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
-  IconSettingsOutlineRegular,
   IconShareOutlineRegular,
   IconShieldOutlineRegular,
   IconSparkleRegular,
@@ -1231,8 +1230,6 @@ function BookCover({ book, small = false, label }: { book: Book; small?: boolean
   )
 }
 
-// 「主题」按钮（文学库头栏）：打开官方设置面板的 Bloom 外观节——原生 Bloom 钮在
-// 主区面板模式下无挂载点，导航逻辑与 gaea-desktop bloomFallback 同款、本面板自足。
 function Skeleton({ rows = 8 }: { rows?: number }) {
     return (
       <div className="wxl-skeleton" role="status" aria-label="正在读取文学库">
@@ -1326,47 +1323,6 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     while (index < lines.length && !lines[index].trim()) index += 1
     if (index < lines.length && /^#\s+/.test(lines[index].trim())) index += 1
     return lines.slice(index).join('\n').replace(/^\s+/, '')
-  }
-
-  function NarrativeBody({ content }: { content: string }) {
-    const lines = content.replace(/\r/g, '').split('\n')
-    const blocks: ReactNode[] = []
-    let i = 0
-    while (i < lines.length && !lines[i].trim()) i += 1
-    if (i < lines.length && /^#\s+/.test(lines[i].trim())) i += 1
-    while (i < lines.length) {
-      const raw = lines[i]
-      const trimmed = raw.trim()
-      if (!trimmed) { i += 1; continue }
-      const heading = trimmed.match(/^(#{1,4})\s+(.+)$/)
-      if (heading) {
-        const Tag = `h${Math.min(4, Math.max(2, heading[1].length))}` as 'h2' | 'h3' | 'h4'
-        blocks.push(<Tag key={`h-${i}`}><NarrativeInline text={heading[2]} /></Tag>)
-        i += 1
-        continue
-      }
-      if (/^([-*+]|\d+[.)])\s+/.test(trimmed)) {
-        const ordered = /^\d+[.)]\s+/.test(trimmed)
-        const items: string[] = []
-        while (i < lines.length && /^([-*+]|\d+[.)])\s+/.test(lines[i].trim())) {
-          items.push(lines[i].trim().replace(/^([-*+]|\d+[.)])\s+/, ''))
-          i += 1
-        }
-        const ListTag = ordered ? 'ol' : 'ul'
-        blocks.push(<ListTag key={`list-${i}`}>{items.map((item, index) => <li key={index}><NarrativeInline text={item} /></li>)}</ListTag>)
-        continue
-      }
-      const paragraph: string[] = [raw]
-      i += 1
-      while (i < lines.length) {
-        const next = lines[i].trim()
-        if (!next || /^#{1,4}\s+/.test(next) || /^([-*+]|\d+[.)])\s+/.test(next)) break
-        paragraph.push(lines[i])
-        i += 1
-      }
-      blocks.push(<p key={`p-${i}`}><NarrativeInline text={paragraph.join('\n')} /></p>)
-    }
-    return <>{blocks.length ? blocks : <p>（本文件暂无正文）</p>}</>
   }
 
   interface ParsedBookCharacter {
@@ -3329,8 +3285,6 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     const selectedName = bookOverride !== null
       ? bookOverride
       : (books.some((book) => book.name === autoBook) ? autoBook : (books[0]?.name || autoBook || ''))
-  // 「主题」按钮：打开官方设置面板的 Bloom 外观节（与 gaea-desktop bloomFallback
-  // 同款导航逻辑，本面板自足一份；原生 Bloom 钮在主区面板模式下无挂载点）。
   // 隐藏=全隐（2026-12-16 用户拍板「下拉里面还看得见已经隐藏的书籍」）：书架网格/
   // 特写卡/「当前作品」下拉一律严格滤掉隐藏书；现书被藏时浏览选区落到第一本可见书
   // （阅读/角色/设定工作台跟随可见选区），续读由会话绑定承载。跨实例同步靠
@@ -3568,21 +3522,41 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
 let gateCtx: any = null
 let disposeDbTab: (() => void) | null = null
 
-function syncWenxueDbTab(visible: boolean) {
+// 2026-12-19 审计（与造价/方案/众神殿页签门卫同一加固）：注册/注销包 try/catch——
+// 面板被卸载后 fiber 已回收，晚到的 register/dispose 会抛 INACTIVE_EFFECT 冲出
+// effect；多开会话按 sessionId 记账，只在最后一个门卫退场才摘页签。
+const wenxueDbTabDemand = new Set<string>()
+
+function syncWenxueDbTab(sessionId: string | undefined, visible: boolean) {
   if (gateCtx === null) return
-  if (visible && disposeDbTab === null) {
-    disposeDbTab = gateCtx.slots.register(
-      { name: 'conversation.view', id: 'wenxue-charlib', order: 37, label: () => '文学库' },
-      WenxuePanel,
-    )
-  } else if (!visible && disposeDbTab !== null) {
-    disposeDbTab()
+  const key = sessionId ?? ''
+  if (visible) wenxueDbTabDemand.add(key)
+  else wenxueDbTabDemand.delete(key)
+  const wanted = wenxueDbTabDemand.size > 0
+  if (wanted && disposeDbTab === null) {
+    try {
+      disposeDbTab = gateCtx.slots.register(
+        { name: 'conversation.view', id: 'wenxue-charlib', order: 37, label: () => '文学库' },
+        WenxuePanel,
+      )
+    } catch (error) {
+      disposeDbTab = null
+      console.warn('[gaea-wenxue] register wenxue-charlib tab failed:', error)
+    }
+  } else if (!wanted && disposeDbTab !== null) {
+    const dispose = disposeDbTab
     disposeDbTab = null
+    try {
+      dispose()
+    } catch (error) {
+      console.warn('[gaea-wenxue] dispose wenxue-charlib tab failed:', error)
+    }
   }
 }
 
-// 文学板块的会话默认落在「文学库」页签（2026-12-16 用户拍板）：文学会话头渲染时，
-// 若文学库页签在且未选中，自动选中一次；每会话只自动开一次，用户手动切走不拉回。
+// 文学板块会话头挂本闸（2026-12-16 用户拍板）：会话预设是 wenxue 就注册「文学库」
+// 页签槽、不是就摘掉——旧注释写的「自动选中一次」行为已不存在，页签只注册不代选
+//（2026-12-19 审计按实现改注释）。
 function WenxueTabGate({ sessionId, useSessions }: { sessionId?: string; useSessions?: (selector: (state: any) => any) => any }) {
   const preset = useSessions?.((state: any) => {
     const row = sessionId !== undefined ? state.byId[sessionId] : undefined
@@ -3590,7 +3564,9 @@ function WenxueTabGate({ sessionId, useSessions }: { sessionId?: string; useSess
     return values && typeof values.agentPreset === 'string' ? values.agentPreset : undefined
   })
   useEffect(() => {
-    syncWenxueDbTab(preset === 'wenxue')
+    syncWenxueDbTab(sessionId, preset === 'wenxue')
+    // 门卫卸载（会话删除/槽回收）时退订自己的意图；还想挂页签的会话不受影响。
+    return () => syncWenxueDbTab(sessionId, false)
   }, [preset, sessionId])
   return null
 }

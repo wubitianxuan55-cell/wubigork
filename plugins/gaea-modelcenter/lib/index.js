@@ -11,14 +11,15 @@
 //    ctx.llm.listProviders()/listModels()/resolveModelInfo()——与原生「模型」
 //    设置页同源（系统规划 §3.11）。绑定目录体检（lib 下 bindingIssues）：
 //    getBindings 回 issues、setBindings 拒判得了的无效绑定。
-// ② 引擎注册表：十类引擎（V4 modelengine 预置子集，lib/engines.js），存储
-//    $DSH_HOME/storages/gaea-modelcenter/engines.json；Key 走 ctx.credentials
-//    （lib/keys.js），面板只回 configured 布尔。
+// ② 引擎注册表：十一类引擎（V4 modelengine 预置子集 + MiMo/ComfyUI 收编，
+//    lib/engines.js），存储 $DSH_HOME/storages/gaea-modelcenter/engines.json；
+//    Key 走 ctx.credentials（lib/keys.js），面板只回 configured 布尔。
 // ③ 能力包绑定：七路能力 engine+model（lib/caps.js，config.json），消费方
 //    （portraitgen 等）直接读文件。
 //
 // 与 V4 的偏离（声明）：健康巡检不自动跑（周期真实请求耗云端配额），面板
-// 测试按钮按需探；本地引擎进程托管不做（只探活）；统计/测评/成本归因不迁。
+// 测试按钮按需探；本地引擎进程托管仅 whirl/ComfyUI 两件（lib/whirl-proc.js、
+// lib/comfyui-proc.js，其余本地引擎只探活）；统计/测评/成本归因不迁。
 // 2026-12-13 并插件：preset-model（按预设绑模型）并入本包（lib/preset-bind.js，
 // bindings 在本包 bundle patch 行的 config）。
 import { homedir } from 'node:os'
@@ -86,6 +87,53 @@ function findEntryId(ctx, id) {
 // .config 是兜底。
 function entryConfigOf(entry) {
   return (entry && entry.options && entry.options.config) || entry.config || {}
+}
+
+// 板块清单的事实源是运行树里的预设条目（主补丁与 gaea-pantheon 补丁的
+// preset-* 行，插件名 @deepseek-ai/dsh-agent-preset），不再硬编码五个——
+// code / pantheon / pantheon-gaea 上线后旧清单漏了它们（2026-12-19 审计）。
+// disabled 条目（红队两行）不进清单；展示名照 fork-sidebar 板块口径，
+// 同板块多预设用后缀区分；没见过的预设亮它自己声明的 name，没有就亮 id。
+const PRESET_LABELS = {
+  chat: '聊天',
+  standard: '编程·标准',
+  code: '编程',
+  cost: '造价',
+  proposal: '方案',
+  wenxue: '文学',
+  pantheon: '众神殿',
+  'pantheon-gaea': '众神殿·Gaea',
+}
+
+// ACP 接管席（pantheon-codex / grok / zcode）也是 dsh-agent-preset 条目，但预设
+// 插件清单里只有 vendored dsh-acp-agent 的席位绑定：模型由席位绑定声明、
+// scripts/check-acp-seat-models.mjs 守，给它们绑 DSH 模型不起作用——不进清单
+//（2026-12-19 审计复核补：手搭夹具漏了这三行，真实运行树会把裸 id 亮出来）。
+function isAcpSeatPreset(options) {
+  const plugins = options.config && Array.isArray(options.config.plugins) ? options.config.plugins : []
+  return plugins.some((p) => p && typeof p.name === 'string' && /(?:^|\/)dsh-acp-agent$/.test(p.name))
+}
+
+function discoverBoards(ctx) {
+  const loader = ctx.loader
+  if (!loader || typeof loader.entries !== 'function') return []
+  const out = []
+  for (const entry of loader.entries()) {
+    const options = (entry && entry.options) || {}
+    const m = /^preset-([A-Za-z0-9_-]+)$/.exec(typeof options.id === 'string' ? options.id : '')
+    if (!m || options.name !== '@deepseek-ai/dsh-agent-preset') continue
+    // entry.disabled 是 loader Entry 的 getter（含父链）；裸 options.disabled 兜底
+    if (entry.disabled || options.disabled) continue
+    if (isAcpSeatPreset(options)) continue
+    const cfg = options.config || {}
+    const declared = typeof cfg.name === 'string' ? cfg.name.trim() : ''
+    const order = Number.isFinite(cfg.order) ? cfg.order : Number.MAX_SAFE_INTEGER
+    out.push({ board: PRESET_LABELS[m[1]] || declared || m[1], preset: m[1], order })
+  }
+  // 与预设选择器同序（声明 order 升序，同序按预设 id），不依赖 loader 的遍历顺序
+  return out
+    .sort((a, b) => a.order - b.order || (a.preset < b.preset ? -1 : a.preset > b.preset ? 1 : 0))
+    .map(({ board, preset }) => ({ board, preset }))
 }
 
 function readBindings(ctx) {
@@ -190,7 +238,7 @@ async function writeHomeOverride(bindings) {
     })
   } catch (e) {
     if (e && e.code === 'FILE_LOCK_TIMEOUT') {
-      throw new Error('绑定文件正被其他写者占用（插件页回写中），本次未保存；请稍后重试')
+      throw new Error('绑定文件正被其他写者占用（插件页回写中）；请稍后重试')
     }
     throw e
   }
@@ -315,13 +363,7 @@ async function dispatch(ctx, body) {
       bindings,
       defaultModel,
       issues,
-      boards: [
-        { board: '聊天', preset: 'chat' },
-        { board: '编程', preset: 'standard' },
-        { board: '造价', preset: 'cost' },
-        { board: '方案', preset: 'proposal' },
-        { board: '文学', preset: 'wenxue' },
-      ],
+      boards: discoverBoards(ctx),
     }
   }
   if (endpoint === 'setBindings') {
@@ -334,8 +376,14 @@ async function dispatch(ctx, body) {
     // 热生效：config 整对象替换触发 ordinary update（dispose→重挂载，
     // ctx.on 监听器由 cordis 自动回收重建）。
     await ctx.loader.update(id, { config: { bindings } })
-    const file = await writeHomeOverride(bindings)
-    return { bindings, homePatch: file }
+    // 热生效与持久化是两步：持久化失败时热生效已发生，报错必须如实区分——
+    // 旧文案笼统说「未保存」会让人以为这次保存全没落上（2026-12-19 审计）。
+    try {
+      const file = await writeHomeOverride(bindings)
+      return { bindings, homePatch: file }
+    } catch (e) {
+      throw new Error(`绑定已热生效（当前运行中的宿主新会话即用新绑定），但持久化失败：${String((e && e.message) || e)}——重启后失效，请稍后重试保存。`)
+    }
   }
   if (endpoint === 'getModels') {
     return { providers: await catalogGroups(ctx) }
@@ -418,24 +466,17 @@ async function dispatch(ctx, body) {
     await store.savePatch(payload)
     return { ok: true }
   }
+  // updateCustomEngine / setDefaultModel 两端点已删（2026-12-19 审计）：面板与
+  // 冒烟零引用的死 RPC（改地址走 saveEngine、默认模型走 agent-default-model 条目）。
   if (endpoint === 'addCustomEngine') {
     const id = await store.addCustom(payload)
     if (payload.apiKey) await keys.setKey(ctx, id, String(payload.apiKey))
     return { id }
   }
-  if (endpoint === 'updateCustomEngine') {
-    await store.updateCustom(String(payload.id || ''), payload)
-    if (payload.apiKey) await keys.setKey(ctx, String(payload.id), String(payload.apiKey))
-    return { ok: true }
-  }
   if (endpoint === 'removeCustomEngine') {
     const id = String(payload.id || '')
     await store.removeCustom(id)
     await keys.clearKey(ctx, id)
-    return { ok: true }
-  }
-  if (endpoint === 'setDefaultModel') {
-    await store.savePatch({ id: String(payload.id || ''), defaultModel: String(payload.model || '') })
     return { ok: true }
   }
 

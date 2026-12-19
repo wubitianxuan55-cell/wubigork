@@ -157,12 +157,15 @@ function profileFromServed(served) {
   return ''
 }
 
-// ownedAlive 本宿主登记的 PID 是否仍是 whirl-server.exe。PID 会被系统回收复用：
-// 宿主登记的旧 PID 可能已经是别的进程，不核名字就 taskkill 会误杀。
+// ownedAlive 本宿主登记的 PID 是否仍是本实例的 whirl-server.exe。只核进程名挡不住
+// PID 复用：旧 PID 被系统分给另一个同名进程时 tasklist 照样认——再核命令行里的
+// 启动标记（--port 8126 + 档位 GGUF 路径）才放行（2026-12-19 审计）。
 async function ownedAlive() {
   if (!state.pid) return false
   const out = await execOut(`tasklist /FI "PID eq ${state.pid}" /FO CSV /NH`)
-  return /whirl-server\.exe/i.test(out)
+  if (!/whirl-server\.exe/i.test(out)) return false
+  const cmdline = await execOut(`powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter 'ProcessId=${state.pid}').CommandLine"`)
+  return cmdline.includes('--port') && cmdline.includes(String(WHIRL_PORT))
 }
 
 // whirlStart 幂等拉起（V4 whirlEnsure 语义：同端口一次一个档位；已在跑如实
@@ -223,6 +226,12 @@ async function whirlStartOnce(profileId) {
     spawnError = String((e && e.message) || e)
     state.pid = null
   })
+  // 子进程退出（含非零码，如 GGUF 损毁/DLL 缺失）也必须终止就绪等待，否则循环
+  // 会对着一个死进程干等满 300s（2026-12-19 审计补）。
+  let spawnExited = false
+  child.on('exit', () => {
+    spawnExited = true
+  })
   child.unref()
   state.pid = child.pid || null
   state.startedAt = Date.now()
@@ -234,6 +243,10 @@ async function whirlStartOnce(profileId) {
     if (spawnError) {
       state.pid = null
       return { ok: false, started: false, reason: 'spawn-failed', error: `拉起失败: ${spawnError}`, paths }
+    }
+    if (spawnExited) {
+      state.pid = null
+      return { ok: false, started: false, reason: 'spawn-exited', error: 'whirl-server 进程在就绪前退出（日志 %TEMP%\\gaea-voice-v2\\whirl-server.exe.log）', paths }
     }
     const ready = await probe()
     if (ready) {
