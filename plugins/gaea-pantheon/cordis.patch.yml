@@ -15,7 +15,7 @@
       config:
         id: pantheon
         name: 众神模式
-        description: 众神殿独立主席主对话：承载会议根会话与用户对话，不兼任参会席位
+        description: 多智能体圆桌会议的会场与主对话：发出议题后由独立主席自主主持，逐轮点名 Gaea、Codex、Grok、ZCode 四席真实发言、落轮间小结，直到主席自行判断收口；未达成一致时由你确认豁免、带缺口收口，产出终局纪要。会议没有轮次上限。本模式用于发起与跟进会议，不处理会议之外的日常事务。
         order: 4
         plugins:
           - id: persona
@@ -122,7 +122,7 @@
       config:
         id: pantheon-gaea
         name: Gaea · 众神殿
-        description: Gaea 参会席位（DSH 原生工具）；只发表本席陈词，不承担主席小结/终局
+        description: 众神殿会议里的 Gaea 参会席位：主席点名时用本机原生工具完成取证、发表本席陈词，不承担主持、轮间小结与终局汇总。席位由「众神模式」的会议自动挂载，一般无需手动选择。
         order: 50
         plugins:
           - id: persona
@@ -175,6 +175,7 @@
       config:
         id: pantheon-codex
         name: Codex · 众神殿
+        description: 众神殿会议里的 Codex 参会席位：主席点名时由本机 Codex 引擎（ACP 接管）以自家原生工具完成取证与编码验证、发表本席陈词，不承担主持、轮间小结与终局汇总。席位由「众神模式」的会议自动挂载，一般无需手动选择。
         order: 51
         plugins:
           - id: pantheon-codex-binding
@@ -217,6 +218,7 @@
       config:
         id: pantheon-grok
         name: Grok · 众神殿
+        description: 众神殿会议里的 Grok 参会席位：主席点名时由本机 Grok 引擎（ACP 接管）以自家原生工具完成取证、发表本席陈词，不承担主持、轮间小结与终局汇总。席位由「众神模式」的会议自动挂载，一般无需手动选择。
         order: 52
         plugins:
           - id: pantheon-grok-binding
@@ -260,6 +262,7 @@
       config:
         id: pantheon-zcode
         name: ZCode · 众神殿
+        description: 众神殿会议里的 ZCode 参会席位：主席点名时由本机 ZCode 引擎（ACP 接管）以自家原生工具完成取证、发表本席陈词，不承担主持、轮间小结与终局汇总。席位由「众神模式」的会议自动挂载，一般无需手动选择。
         order: 53
         plugins:
           - id: pantheon-zcode-binding
