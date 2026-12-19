@@ -1,3 +1,19 @@
+## 2026-12-19 深夜 手机端阶段 5c 续：鸿蒙壳 CLI 构建打通（未签名 HAP 已产出），待签名材料与真机
+
+用户令「继续开发手机端」。本轮不靠 DevEco GUI，全程命令行；手册已重写为命令行一条龙：`docs/gaea-mobile-shell-build.md`。
+
+**卡点根因**（上一节猜的方向错了）：不是 `compatibleSdkVersion` 的写法，而是根 `build-profile.json5` 放错了层——`bundleName`/`runtimeOS` 塞进了 `app` 层（该层只认 `signingConfigs/products/buildModeSet/multiProjects/capabilities`），`targets` 塞进了 product 层（两个 oneOf 变体都不认），上一会话的两版都带着它们所以全挂。把报错原文读全就够——hvigor 把合法键集整个念出来了，不必去 GUI 建样板（DevEco 的工程模板本来也落在安装目录 `plugins/deveco-code-plugin/previewProject/`）。同批还有两处必挂：根 `oh-package.json5` 缺 `modelVersion`（`INCONSISTENT_MODEL_VERSION`）；版本串从 API 26 起是新式点分（`newDotSeparatedVersion` 正则），旧式 `X.Y.Z(N)` 只认 1–9 开头的主版本——`"6.0.1(26)"` 两套都不匹配。取值：`compatibleSdkVersion: "5.0.0(12)"`（纯血鸿蒙地板值，与 DevEco 26.0.1.450 自带样例工程同款；它是「应用支持的最低系统版本」而不是 SDK 版本，填高会拒装）+ `modelVersion: "5.0.0"`。hvigor-config 里那条指向 DevEco 安装目录的 `file:` 依赖是多余的（插件原生解析），已删。
+
+**`module.json5`**：对照官方样例补 `pages: "$profile:main_pages"`（原先缺——页面根本不注册，装上去就是白屏）、`deliveryWithInstall`/`installationFree`、`mainElement`，文案全部改 `$string:` 引用，user_grant 权限补 `usedScene`（真机安装的权限合规检查要）。
+
+**壳源码首次过 ArkTS 编译**，编译器抓到原稿一个硬 bug：`onWindowStageCreate` 参数类型写成 `window.Window`（应为 `window.WindowStage`）。另按通读收口五处真机会出事的问题：① 首载改「先设自定义 UA、再由 controller 加载」（`Web({ src: '' })` 常驻 + 启动遮罩；首载与热切同一入口，消掉 controller 未挂载时 `loadUrl` 抛错的竞态）；② 网络监听补 `netLost`——原先只听 `netAvailable`，**离开 Wi-Fi 切外网这条主路径根本没监听**；重探测去抖 + 探测序号，叠在一起的探测只认最后一次；③ `rawfile/shell-config.json` 是死文件（代码从不读，手册却让人改它），已删，地址常量归 `GaeaNet.ets` 的 `ShellConfig`；④ 更新检测改比「已装包的真实 versionCode」（`bundleManager.getBundleInfoForSelfSync`），原先靠手填常量——上一会话留下的 `version.json` 写着 `versionCode: 1` 而包是 1000000，两份真值第一天就对不上；⑤ **不扩展安全区**：原设计 `expandSafeArea([SYSTEM, KEYBOARD], [TOP, BOTTOM])` 沉浸到状态栏底下，但实测 3094 真实页面 viewport 无 `viewport-fit=cover`、两份样式表 `safe-area-inset` 零命中——页面不处理安全区，沉浸必然压住顶栏与输入框。键盘避让走 ArkUI 默认路径（这版 SDK 的 `KeyboardAvoidMode` 只有 `DEFAULT/NONE`）。新增 `GaeaPerm.ets` 授权桥：网页申请相机/麦克风时先补系统权限再回授（首启预申请只问一次，Preferences 记账）。SDK 声明逐项核过：这版 `PermissionRequestResult` 的字段是 `authResults`（不是文档旧例的 `grantResults`）。
+
+**`scripts/build-mobile-shell.ps1`**：带齐 `DEVECO_SDK_HOME`、自带 node、JBR（`PackageHap` 要 `java`，命令行不注入就 `spawn java ENOENT`）；`-GenKey` 出调试密钥库 + CSR、`-Publish` 写 `version.json`、`-Install` 走 `hdc install -r`。签名在构建后用 `hap-sign-tool` 单独做，密码永不进受版本控制的 `build-profile.json5`。已实测：纯构建出 `entry-default-unsigned.hap`（134 KB；包内 `module.json` 核过 `pages`、权限、`minAPIVersion` 12）；`-GenKey`（CSR 显式 `SHA256withECDSA`——这版 JBR 的 `-certreq` 默认 SHA384）；材料不全时 `-Publish` 如实拒绝。`-GenKey` 已跑：`home/mobile/signing/` 下 `key.p12`/`key.properties`/`certreq.csr` 就绪。
+
+**宿主侧**（`plugins/gaea-desktop/lib/index.js`）：撤掉匿名的 `/gaea-mobile/shell/gaea-shell.hap` 下载路由——壳装不了下载到的包（鸿蒙不开放自签名调试应用的应用内安装），这条路由没有任何消费者，却经隧道对公网开着；注释从「有新版即下载」改成与事实一致的「检测 + 提示 + 电脑端重装」。`feedback.test.mjs` 加第三块壳更新清单冒烟（把 `lib/index.js` 拷进临时树再 import，不读本机 git-ignored 文件），**当场抓到 HEAD 带正文的真缺陷**（`serveFile` 不分方法，已按同级清单路由的写法改对）；顺修阶段 5a 遗留的假红（清单图标断言只钉 `icons[0]`，加 192/512 档后恒红——在 HEAD 干净 worktree 上复现确认是遗留）。`verify-all --checks` 8 步全绿。
+
+**待办**：签名链只差用户侧两样——开发者实名、手机开发者模式 + USB 调试连电脑（UDID 与装机都靠它）；到齐后 AGC 建应用 → 调试证书（传 CSR）→ 调试 Profile（绑 UDID）→ `-Publish -Install`。**3094 未重启**，宿主半边的两处改动要重启才生效（须用户口令）。真机验收九条在手册里，头两条就是安全区与键盘。`.gitignore` 补了壳工程 `build/`、`oh_modules/` 等产物规则。并行会话在同树施工（`gaea-sidebar`/`fork-sidebar`/`pantheon-v5` 冒烟在途改动），本轮提交按路径精确暂存。
+
 ## 2026-12-19 手机端阶段 5c 进行中：鸿蒙壳工程骨架+服务端就绪，构建卡 build-profile schema（下会话续跑）
 
 用户令「学习 OA 打造 APP，优先局域网，不在局域网用外网，局域网时自动更新」→ 阶段 5c 鸿蒙薄壳转正。本轮已入库：

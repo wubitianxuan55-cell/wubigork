@@ -1,57 +1,89 @@
 # Gaea 手机壳构建与装机手册（2026-12-19，mobile 阶段 5c）
 
 自用鸿蒙壳：ArkTS + ArkUI `Web` 组件加载 Gaea。源码在 `tools/gaea-mobile-shell/`，
-按 DevEco Studio 标准工程结构给出（差一个 DevEco 新建工程的壳文件）。
+**命令行一条龙，不需要打开 DevEco Studio**——只借它的工具链（SDK / node / hvigor / JBR）。
 
-## 前置（一次性，全部要本人操作）
+## 前置（一次性）
 
-1. **华为账号**（手机上通常已有）。
-2. **注册开发者 + 实名**：`developer.harmonyos.com` → 注册/登录 → 个人实名认证
-   （免费档够用；自动调试签名走这条）。
-3. **装 DevEco Studio**：华为开发者官网下载（Windows 版，约 3GB），安装时
-   登录华为账号；首次启动让它补齐 HarmonyOS SDK。
-4. **手机开开发者模式**：设置 › 关于本机 → 连点「版本号」7 次 → 设置 ›
-   系统与更新 › 开发者选项 → 开「USB 调试」。
+1. **华为账号 + 开发者实名**（AGC 出证书与 Profile 的门槛）。
+2. **DevEco Studio**：本机装在 `C:\Program Files\Huawei\DevEco Studio`（SDK = HarmonyOS
+   26.0.1 / API 26）。装在别处就设环境变量 `DEVECO_HOME`。
+3. **手机开发者模式 + USB 调试**：设置 › 关于本机 → 连点「版本号」7 次 → 设置 ›
+   系统与更新 › 开发者选项 → 开「USB 调试」；连上电脑后手机上点「允许调试」。
 
 ## 构建
 
-1. DevEco Studio → File › New › Create Project → **Empty Ability**（ArkTS，
-   Stage 模型）→ 工程名随意（如 `GaeaShell`），Bundle name 保持默认。
-2. 把 `tools/gaea-mobile-shell/` 下的文件**按同路径覆盖**进新工程：
-   - `entry/src/main/module.json5`（覆盖；注意保留 DevEco 生成的
-     `startIcon`/`start_window_background` 资源引用，资源文件在
-     `entry/src/main/resources/base/media/` 由工程自带）
-   - `entry/src/main/ets/entryability/EntryAbility.ets`
-   - `entry/src/main/ets/pages/Index.ets`
-   - `entry/src/main/ets/common/GaeaNet.ets`、`GaeaUpdater.ets`
-   - `entry/src/main/resources/rawfile/shell-config.json`（新建 rawfile 目录）
-   - `entry/src/main/resources/base/profile/main_pages.json`
-   - `entry/src/main/resources/base/element/string.json`（合并进已有文件）
-3. 内外网地址改这里：`shell-config.json` 的 `lanBaseUrl` / `wanBaseUrl`
-   （当前值=本机局域网 IP 与 natapp 隧道域名；DHCP 换址后改这里重发版）。
-4. **签名**：File › Project Structure › Signing Configs → 勾
-   「Automatically generate signature」→ 选登录的华为账号 → OK（自动调试
-   证书，免费；约 3 个月过期，过期重签即可，不影响已装应用）。
-5. **Build HAP**：Build › Build App(s)/Hap(s) › Build Hap(s)。
+```
+powershell -File scripts\build-mobile-shell.ps1
+```
 
-## 装机（两种）
+脚本自己带齐环境、跑 `hvigor assembleHap`，产物
+`tools\gaea-mobile-shell\entry\build\default\outputs\default\entry-default-unsigned.hap`。
+没有签名材料时到此为止，并如实报缺哪些。
 
-- **USB**：手机连电脑 → DevEco 直接 Run（或 `hdc install <路径>/entry-default-signed.hap`）。
-- **局域网自更新**：构建产物 HAP 复制为
-  `C:\AI\Gaea\home\mobile\shell\gaea-shell.hap`，并改
-  `home\mobile\shell\version.json` 的 `versionCode`（整数递增）。壳在局域网
-  时探测到更高版本会弹窗提醒，此时电脑端 `hdc install` 重装完成更新
-  （鸿蒙对自签名调试应用不开放应用内安装，自动更新=检测+提示+重装）。
+## 签名（一次性；未签名的包真机装不上）
 
-> web 层**不需要**任何更新机制：壳只加载宿主 URL，Gaea 更新即最新。
+签名材料全在 `home\mobile\signing\`（git-ignored；密码随机生成、不回显、永不进仓库——
+签名在构建之后用 `hap-sign-tool` 单独做，不往受版本控制的 `build-profile.json5` 里写）。
 
-## 验收清单
+1. **生成调试密钥库 + CSR**：`powershell -File scripts\build-mobile-shell.ps1 -GenKey`
+   → `key.p12`、`key.properties`、`certreq.csr`。本机 2026-12-19 已生成；已有材料时
+   脚本会拒绝重跑。
+2. **AGC 建应用**：AppGallery Connect → 我的项目 → 新建项目 → 添加应用（平台
+   HarmonyOS，包名 `com.gaea.shell`）。
+3. **调试证书**：AGC › 证书、APP ID 与 Profile › 证书管理 › 新增 › 调试证书 → 上传
+   `certreq.csr` → 下载 `.cer`，存为 `home\mobile\signing\cert.cer`。
+4. **取手机 UDID**：手机 USB 连上电脑 → `hdc list targets` 出序列号 →
+   `hdc shell bm get -u` 出 UDID（hdc 在 DevEco 的 `sdk\default\openharmony\toolchains\`）。
+5. **调试 Profile**：同页 › Profile 管理 › 新增 › 调试 Profile → 选第 3 步的证书、包名
+   `com.gaea.shell`、设备列表填第 4 步的 UDID → 下载 `.p7b`，存为
+   `home\mobile\signing\profile.p7b`。
 
-1. 首启申请相机/麦克风权限（给网页用）。
-2. 局域网内打开 → 直连 `http://192.168.2.24:3094/`；关 Wi-Fi（流量）→
-   自动切 `https://wubitianxuan.nat100.top/`；回 Wi-Fi → 自动切回。
-3. 壳内 UA 带 `GaeaShell/1.0` 且含 OpenHarmony/HuaweiBrowser——宿主 UA 门
-   据此禁播开机动画（与浏览器版一致）。
-4. 返回键：网页后退；到头退出。屏幕常亮。全屏（顶底安全区贴合）。
-5. 独立窗口（无浏览器地址栏）——这本来就是原生壳，天然满足（PWA 路线的
-   独立窗口待验点在这里不复存在）。
+调试 Profile 绑设备：**换手机 / 恢复出厂后 UDID 变了要重出 Profile**。证书与 Profile 各有
+有效期（以 AGC 页面显示为准），过期后重出、重签即可，已装的应用不受影响。
+
+## 出包与装机
+
+```
+powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
+```
+
+- 构建 → 签名 → `entry-default-signed.hap`
+- `-Publish`：把 `AppScope\app.json5` 的版本号写成 `home\mobile\shell\version.json`
+  （壳的更新检测读它）
+- `-Install`：手机连着就 `hdc install -r`（没设备会明说，不会装半截）
+
+两个开关可单独用；都不带 = 只构建 + 签名。
+
+## 更新壳
+
+1. 改 `tools\gaea-mobile-shell\AppScope\app.json5` 的 `versionCode`（递增）与 `versionName`。
+2. 跑上面那条 `-Publish -Install`。
+
+壳在**局域网**内启动时探测宿主的 `/gaea-mobile/shell-version.json`，比已装包的
+`versionCode` 高就弹窗提示。但鸿蒙不开放自签名调试应用的应用内安装，**装新包始终要在
+电脑端跑这条命令**——「自动更新」= 自动检测 + 提示 + 电脑端一条命令。
+web 层不需要任何更新机制：壳只加载宿主 URL，Gaea 更新即最新。
+
+## 改地址
+
+内外网地址是编译期常量，在 `entry\src\main\ets\common\GaeaNet.ets` 的 `ShellConfig`
+（`lanBaseUrl` / `wanBaseUrl` / `probeTimeoutMs`），改完重出包。（早先手册写的
+`rawfile\shell-config.json` 是死文件、代码从不读，已删。）
+
+## 真机验收清单
+
+1. 顶栏不被状态栏压住、底部输入框不被导航条压住（壳不扩展安全区——Gaea 前端不处理
+   `safe-area-inset`）。
+2. 输入框获得焦点弹出键盘后，仍在键盘上方可见。
+3. 首次启动问一次相机/麦克风权限；拒绝后不再纠缠，网页真用到时再问。
+4. 局域网内打开 → 直连 `http://192.168.2.24:3094/`；关 Wi-Fi（流量）→ 数秒内切
+   `https://wubitianxuan.nat100.top/`；回 Wi-Fi → 切回。
+5. 壳内 UA 带 `GaeaShell/1.0`，开机动画不播。
+6. 返回键：网页后退；到头退出。屏幕常亮。
+7. 文件选择走系统面板；图片上传与预览正常。
+8. 流式输出长文不断流。
+9. 壳更新检测：改 `versionCode` 重出包并装机，再 `-Publish` → 壳启动弹「发现壳更新」。
+
+排障：`hdc shell hilog | grep GaeaShell`——选中的基底（lan / wan / none）、页面错误、
+授权结果都落这个标签。
