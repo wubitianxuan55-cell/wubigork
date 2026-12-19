@@ -655,6 +655,9 @@ var ROOT_CSS = `
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 13px;
+  /* \u4E0D\u53EF\u6536\u7F29\uFF1A\u5934\u90E8\u539F\u662F\u53EF\u6536\u7F29\u7684 flex \u9879\uFF0C\u6B63\u6587\u4E00\u957F\u5C31\u88AB\u6324\u5230\u6700\u5C0F\u9AD8\u5EA6\u2014\u2014\u624B\u673A\u6863\u4E24\u884C\u5934\u90E8
+     \u5728\u9605\u8BFB\u9875\u7B7E\u4E0B\u6574\u884C\u52A8\u4F5C\u94AE\u88AB\u6B63\u6587\u76D6\u6389\uFF082026-12-20 \u771F\u673A\uFF09 */
+  flex: none;
   min-height: 50px;
   padding: 7px 14px;
   border-bottom: .5px solid var(--wxl-line);
@@ -1540,10 +1543,18 @@ var ROOT_CSS = `
    860 \u6863\u7684\u4E24\u884C\u7F51\u683C\u5728 ~390px \u4E0B actions\uFF08\u7EA6 360px\uFF09\u628A brand \u5217\u538B\u6210 0 \u5BBD\uFF0C\u6807\u9898
    white-space:nowrap \u6EA2\u51FA\u96F6\u5BBD\u683C\u76F4\u63A5\u753B\u5230\u52A8\u4F5C\u94AE\u4E0A\uFF08\u771F\u673A\u622A\u56FE\u7684\u53E0\u5B57\u6839\u56E0\uFF09\u3002 */
 @container gaea-wenxue-library (max-width: 700px) {
-  .wxl-header { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "tabs" "actions"; gap: 6px 0; padding: 6px 10px; }
+  /* \u5934\u90E8\u4E24\u884C\uFF1Abrand \u4E0E\u9875\u7B7E\u540C\u884C\uFF08\u9875\u7B7E\u5BB9\u5668\u53EF\u6A2A\u6ED1\u3001\u4E0D\u4F1A\u628A brand \u538B\u6210 0 \u5BBD\uFF09\uFF0C\u52A8\u4F5C\u94AE\u4E00\u884C\uFF1B
+     \u9875\u7B7E\u4E0E\u52A8\u4F5C\u94AE\u52A0\u9AD8\u5230 40px\uFF08\u624B\u673A\u6863\u89E6\u63A7\uFF0C2026-12-19 \u624B\u673A\u6A21\u5F0F\uFF09 */
+  .wxl-header { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "brand tabs" "actions actions"; gap: 6px 10px; padding: 6px 10px 8px; align-items: center; }
+  .wxl-tabs { overflow-x: auto; scrollbar-width: none; }
+  .wxl-tab { min-height: 40px; }
   .wxl-title { overflow: hidden; text-overflow: ellipsis; }
   .wxl-header-actions { flex-wrap: wrap; gap: 6px 7px; }
   .wxl-header-actions > * { flex: none; }
+  .wxl-header-actions button, .wxl-header-actions select { min-height: 40px; }
+  /* \u52A8\u4F5C\u884C\u653E\u5F97\u4E0B\u56DB\u4E2A\u63A7\u4EF6\uFF1A\u5237\u65B0\u94AE\u53EA\u7559\u56FE\u6807\uFF0C\u5F53\u524D\u4F5C\u54C1\u4E0B\u62C9\u5360\u5269\u4F59\u5BBD\u5EA6 */
+  .wxl-header-actions > button { width: 40px; padding: 0; font-size: 0; justify-content: center; }
+  .wxl-header-actions select { flex: 1 1 110px; min-width: 110px; }
   .wxl-book-select { flex: 1 1 150px; max-width: none; min-width: 140px; }
   .wxl-shelf-tools > * { flex: none; }
   .wxl-search { flex: 1 1 150px; min-width: 0; }
@@ -1561,6 +1572,256 @@ var ROOT_CSS = `
     grid-template-areas: "toc" "reader";
   }
 }
+/* \u2500\u2500 \u624B\u673A\u9605\u8BFB\u5BA4\uFF08\u89C6\u53E3 <768px\uFF0C2026-12-20\uFF09\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+   \u9605\u8BFB\u9875\u7B7E\u4E0B\u6574\u5757\u4EA4\u7ED9\u9605\u8BFB\u5668\uFF1A\u6587\u5B66\u5934\u90E8\u4E0D\u663E\u793A\uFF1B\u76EE\u5F55 / \u9605\u8BFB\u8BBE\u7F6E / \u672C\u7AE0\u5C0F\u8282\u662F\u5E95\u90E8\u6D6E\u5C42\uFF1B
+   \u5DE5\u5177\u6761\uFF08\u9876\u680F + \u5E95\u90E8\u64CD\u4F5C\u6761\uFF09\u6D6E\u5728\u6B63\u6587\u4E0A\uFF0C\u70B9\u6B63\u4E2D\u547C\u51FA\u3001\u70B9\u5DE6\u53F3\u5404 30% \u7FFB\u5C4F\uFF0C\u4E00\u9635\u6CA1\u78B0\u81EA\u5DF1
+   \u6536\u8D77\u3002\u300C\u4E13\u6CE8\u9605\u8BFB\u300D\u7ECF gaea-immerse \u8BA9\u624B\u673A\u5C42\u6536\u6389\u58F3\u7684\u9876\u680F\u8BA9\u4F4D\u533A\uFF08top\uFF09\u4E0E\u5E95\u90E8\u677F\u5757\u680F
+   \uFF08all\uFF09= \u771F\u5168\u5C4F\u3002\u6B63\u6587\u94FA\u6EE1\u4E0D\u7559\u5361\u7247\u8FB9\uFF0C\u4E24\u7AEF\u5BF9\u9F50\u3002 */
+@media (max-width: 767px) {
+  .wxl-root[data-wxl-tab="read"] .wxl-header { display: none; }
+  .wxl-root .wxl-read-workspace.is-phone {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "reader";
+  }
+  .wxl-root .is-phone .wxl-reader { position: relative; background: var(--wxl-paper-bg, var(--dsw-alias-bg-base)); }
+  .wxl-root .is-phone .wxl-reader-head {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 24;
+    height: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+    gap: 2px;
+    padding: 0 6px;
+    border-bottom: .5px solid color-mix(in srgb, var(--wxl-line) 70%, transparent);
+    background: color-mix(in srgb, var(--wxl-paper-bg, var(--dsw-alias-bg-base)) 86%, transparent);
+    backdrop-filter: blur(16px) saturate(120%);
+    -webkit-backdrop-filter: blur(16px) saturate(120%);
+    transition: transform 220ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease;
+  }
+  .wxl-root .is-phone .wxl-reader-head.is-hidden { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+  .wxl-root .is-phone .wxl-reader-head-copy { text-align: center; }
+  .wxl-root .is-phone .wxl-reader-head-copy strong { font-size: 13.5px; line-height: 1.3; }
+  .wxl-root .is-phone .wxl-reader-head-copy span { margin-top: 0; font-size: 10px; line-height: 1.3; }
+  .wxl-root .is-phone .wxl-reader-tool {
+    min-width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 10px;
+    color: var(--wxl-read-text, var(--wxl-text));
+  }
+  .wxl-root .is-phone .wxl-reader-aa { font-size: 14px; }
+  /* \u8FDB\u5EA6\u7EBF\u8D34\u5728\u9605\u8BFB\u5668\u9876\u7F18\uFF1A\u5DE5\u5177\u6761\u6536\u8D77\u540E\u4E5F\u7559\u4E00\u7EBF\u65B9\u4F4D */
+  .wxl-root .is-phone .wxl-read-progress { position: absolute; top: 0; right: 0; left: 0; z-index: 25; }
+  .wxl-root .is-phone .wxl-read-progress > span { background: color-mix(in srgb, var(--wxl-accent) 72%, var(--wxl-read-text, var(--wxl-text))); }
+  .wxl-root .is-phone .wxl-reader-scroll { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .wxl-root .is-phone .wxl-reader-scroll::-webkit-scrollbar { display: none; }
+  .wxl-root .is-phone .wxl-paper {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 58px 18px 96px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .wxl-root .is-phone .wxl-paper-kicker { gap: 4px 10px; font-size: 11px; }
+  .wxl-root .is-phone .wxl-paper h1 { margin: 10px 0 16px; font-size: 24px; }
+  .wxl-root .is-phone .wxl-prose { letter-spacing: .012em; text-align: justify; }
+  .wxl-root .is-phone .wxl-prose :is(h2, h3, h4) { scroll-margin-top: 58px; }
+  .wxl-root .is-phone .wxl-reader-foot { flex-direction: column; gap: 8px; margin-top: 36px; padding-top: 18px; }
+  .wxl-root .is-phone .wxl-read-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: none;
+    min-height: 46px;
+    padding: 0 14px;
+    border: .5px solid var(--wxl-line-strong);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--wxl-panel) 72%, transparent);
+    color: var(--wxl-read-text, var(--wxl-text));
+    font-size: 12.5px;
+    text-align: left;
+  }
+  /* \u5E95\u90E8\u64CD\u4F5C\u6761\uFF1A\u4E0A\u4E00\u7AE0 / \u5B57\u53F7 / \u4E0B\u4E00\u7AE0 */
+  .wxl-root .is-phone .wxl-read-dock {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 24;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    height: 52px;
+    box-sizing: border-box;
+    padding: 0 8px;
+    border-top: .5px solid color-mix(in srgb, var(--wxl-line) 70%, transparent);
+    background: color-mix(in srgb, var(--wxl-paper-bg, var(--dsw-alias-bg-base)) 86%, transparent);
+    backdrop-filter: blur(16px) saturate(120%);
+    -webkit-backdrop-filter: blur(16px) saturate(120%);
+    transition: transform 220ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease;
+  }
+  .wxl-root .is-phone .wxl-read-dock.is-hidden { transform: translateY(100%); opacity: 0; pointer-events: none; }
+}
+.wxl-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--wxl-read-text, var(--wxl-text));
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.wxl-dock-size { display: inline-flex; align-items: center; gap: 2px; }
+.wxl-dock-step {
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--wxl-read-text, var(--wxl-text));
+  font-family: var(--wxl-serif);
+  font-size: 15px;
+  cursor: pointer;
+}
+.wxl-dock-size > span { min-width: 22px; color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 10px; font-variant-numeric: tabular-nums; text-align: center; }
+.wxl-root :is(.wxl-dock-btn, .wxl-dock-step):disabled { opacity: .35; cursor: default; }
+.wxl-root :is(.wxl-dock-btn, .wxl-dock-step):not(:disabled):active { background: var(--dsw-alias-interactive-bg-hover); }
+/* \u6D6E\u5C42\uFF1A\u9ED8\u8BA4\u505C\u5728\u5E95\u90E8\u677F\u5757\u680F\u4E4B\u4E0A\uFF1B\u5168\u5C4F\uFF08\u624B\u673A\u5C42 html[data-gaea-immersive="all"]\uFF09\u65F6\u8D34\u5E95 */
+.wxl-sheet-layer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: var(--wxl-sheet-bottom, 56px);
+  left: 0;
+  z-index: 150;
+  display: flex;
+  align-items: flex-end;
+}
+html[data-gaea-immersive="all"] .wxl-sheet-layer { bottom: 0; }
+.wxl-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 50%, transparent);
+  animation: wxl-sheet-fade 180ms ease;
+}
+.wxl-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 84%;
+  border: .5px solid var(--wxl-line-strong);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--wxl-paper-bg, var(--dsw-alias-bg-layer-1));
+  color: var(--wxl-read-text, var(--wxl-text));
+  box-shadow: 0 -12px 40px color-mix(in srgb, var(--wxl-text) 14%, transparent);
+  animation: wxl-sheet-rise 260ms cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes wxl-sheet-fade { from { opacity: 0; } }
+@keyframes wxl-sheet-rise { from { transform: translateY(100%); } }
+.wxl-sheet-grab { width: 36px; height: 4px; flex: none; margin: 8px auto 2px; border-radius: 2px; background: var(--wxl-line-strong); }
+.wxl-sheet-head { display: flex; flex: none; align-items: center; gap: 4px; padding: 2px 6px 4px 16px; }
+.wxl-sheet-head > div { min-width: 0; flex: 1 1 auto; }
+.wxl-sheet-head strong { display: block; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-sheet-head span { display: block; margin-top: 1px; color: var(--wxl-muted); font-size: 10.5px; }
+.wxl-sheet-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--wxl-read-text, var(--wxl-text));
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.wxl-sheet-tool:active { background: var(--dsw-alias-interactive-bg-hover); }
+.wxl-sheet-tools { flex: none; padding: 0 10px 6px; }
+.wxl-sheet-seg {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 0 6px 6px;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--wxl-text) 7%, transparent);
+}
+.wxl-sheet-seg button {
+  min-height: 38px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--wxl-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.wxl-sheet-seg button[aria-selected="true"] { background: var(--wxl-paper-bg, var(--dsw-alias-bg-layer-1)); color: var(--wxl-text); font-weight: 600; }
+.wxl-sheet-body { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 10px 16px; }
+.wxl-sheet .wxl-list-button { min-height: 52px; padding: 10px 12px; }
+.wxl-sheet .wxl-list-title { font-size: 13.5px; }
+.wxl-sheet .wxl-list-meta { font-size: 10.5px; }
+.wxl-sheet .wxl-read-outline button { min-height: 40px; padding: 10px 12px 10px calc(12px + var(--wxl-outline-level, 0) * 10px); font-size: 13px; }
+.wxl-sheet-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
+.wxl-sheet-label { min-width: 38px; color: var(--wxl-secondary); font-size: 12px; }
+.wxl-chips { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 8px 6px; }
+.wxl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--wxl-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.wxl-chip[aria-checked="true"] { border-color: color-mix(in srgb, var(--wxl-accent) 55%, var(--wxl-line)); background: var(--wxl-accent-soft); color: var(--wxl-accent); }
+.wxl-chip-swatch { width: 14px; height: 14px; border: .5px solid var(--wxl-line-strong); border-radius: 4px; background: var(--dsw-alias-bg-base); }
+.wxl-chip.is-surface-paper .wxl-chip-swatch { background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 92%, var(--wxl-warn) 8%); }
+.wxl-chip.is-surface-mist .wxl-chip-swatch { background: color-mix(in srgb, var(--dsw-alias-bg-base) 90%, var(--wxl-accent) 10%); }
+.wxl-chip.is-surface-night { color-scheme: dark; }
+.wxl-chip.is-surface-night .wxl-chip-swatch { background: Canvas; }
+.wxl-step {
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--wxl-read-text, var(--wxl-text));
+  font-family: var(--wxl-serif);
+  font-size: 15px;
+  cursor: pointer;
+}
+.wxl-sheet-row > input[type="range"] { flex: 1 1 120px; min-width: 0; height: 40px; margin: 0; accent-color: var(--wxl-accent); }
+.wxl-sheet-row > output { min-width: 38px; color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 10.5px; font-variant-numeric: tabular-nums; text-align: right; }
+.wxl-sheet-note { color: var(--wxl-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 /* \u79C1\u5BC6\u4FDD\u62A4\uFF08V4 wenxue-ui.css \u5F62\u6001\uFF1A\u5931\u7126\u906E\u7F69=\u677F\u5757\u5185\u6BDB\u73BB\u7483\uFF0C\u4E0D\u906E\u58F3\u5C42\uFF1Bz-index \u53D6\u58F3\u5C42\u6D6E\u9762\u4E4B\u4E0B\uFF09 */
 .wxl-privacy-mask {
   position: absolute;
@@ -2026,6 +2287,114 @@ function loadReadingPrefs() {
 function readingFontStack(key) {
   return READING_FONTS.find((font) => font.key === key)?.stack || READING_FONTS[0].stack;
 }
+var PHONE_MEDIA = "(max-width: 767px)";
+var PHONE_FOCUS_KEY = "gaea.v5.wenxue.reading.phoneFocus.v1";
+var READ_HISTORY_KEY = "wxlRead";
+var FULL_HISTORY_KEY = "wxlFull";
+var SHEET_HISTORY_KEY = "wxlSheet";
+var DEPTH_HISTORY_KEY = "wxlDepth";
+var BARS_IDLE_MS = 3500;
+var TAP_EDGE = 0.3;
+function phoneMediaMatches() {
+  try {
+    return typeof window.matchMedia === "function" && window.matchMedia(PHONE_MEDIA).matches;
+  } catch {
+    return false;
+  }
+}
+function usePhoneMedia() {
+  const [on, setOn] = (0, import_react2.useState)(phoneMediaMatches);
+  (0, import_react2.useEffect)(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia(PHONE_MEDIA);
+    const sync = () => setOn(query.matches);
+    sync();
+    if (typeof query.addEventListener === "function") query.addEventListener("change", sync);
+    else query.addListener(sync);
+    return () => {
+      if (typeof query.removeEventListener === "function") query.removeEventListener("change", sync);
+      else query.removeListener(sync);
+    };
+  }, []);
+  return on;
+}
+function loadPhoneFocus() {
+  try {
+    return localStorage.getItem(PHONE_FOCUS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function savePhoneFocus(on) {
+  try {
+    if (on) localStorage.setItem(PHONE_FOCUS_KEY, "1");
+    else localStorage.removeItem(PHONE_FOCUS_KEY);
+  } catch {
+  }
+}
+function dispatchImmerse(on, chrome) {
+  try {
+    window.dispatchEvent(new CustomEvent("gaea-immerse", { detail: { on, panel: PANEL_ID, chrome: on ? chrome : void 0 } }));
+  } catch {
+  }
+}
+function cssColorToHex(color) {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return "";
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    if (a < 250) return "";
+    return "#" + [r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return "";
+  }
+}
+var fontGroupsCache = null;
+function readingFontGroups() {
+  if (fontGroupsCache) return fontGroupsCache;
+  const keys = READING_FONTS.map((font) => font.key);
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 160;
+    canvas.height = 32;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return [keys];
+    const signature = (stack) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = `20px ${stack}`;
+      ctx.fillStyle = "#000";
+      ctx.fillText("\u6C38\u8BF4GEAR 0123", 2, 23);
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data.join();
+    };
+    const groups = /* @__PURE__ */ new Map();
+    for (const font of READING_FONTS) {
+      let stack = font.stack;
+      if (stack.startsWith("var(")) {
+        const probe = document.createElement("span");
+        probe.style.display = "none";
+        probe.className = "wxl-root";
+        document.body.appendChild(probe);
+        stack = getComputedStyle(probe).getPropertyValue("--wxl-serif") || "serif";
+        probe.remove();
+      }
+      const generic = /(?:serif|sans-serif|system-ui|monospace|cursive|fantasy)\s*$/.exec(stack)?.[0] || "serif";
+      const actual = signature(stack);
+      if (actual === signature(`"__wxl_missing__", ${generic}`)) continue;
+      const group = groups.get(actual);
+      if (group) group.push(font.key);
+      else groups.set(actual, [font.key]);
+    }
+    fontGroupsCache = [...groups.values()];
+  } catch {
+    return [keys];
+  }
+  return fontGroupsCache;
+}
 function readReadingProgressStore() {
   try {
     const value = JSON.parse(localStorage.getItem(READING_PROGRESS_KEY) || "{}");
@@ -2084,7 +2453,7 @@ function markdownHeadingList(content) {
     return match?.[2] ? [{ level: match[1].length, title: match[2] }] : [];
   });
 }
-function ReadWorkspace({ book, refreshKey, active }) {
+function ReadWorkspace({ book, refreshKey, active, onLeave }) {
   const [chapters, setChapters] = (0, import_react2.useState)([]);
   const [phase, setPhase] = (0, import_react2.useState)("idle");
   const [error, setError] = (0, import_react2.useState)("");
@@ -2099,6 +2468,11 @@ function ReadWorkspace({ book, refreshKey, active }) {
   const [settingsOpen, setSettingsOpen] = (0, import_react2.useState)(false);
   const [scrollPct, setScrollPct] = (0, import_react2.useState)(0);
   const [illustrationCount, setIllustrationCount] = (0, import_react2.useState)(0);
+  const phone = usePhoneMedia();
+  const [full, setFull] = (0, import_react2.useState)(false);
+  const [sheet, setSheet] = (0, import_react2.useState)(null);
+  const [barsHidden, setBarsHidden] = (0, import_react2.useState)(false);
+  const [barsTick, setBarsTick] = (0, import_react2.useState)(0);
   const readSeq = (0, import_react2.useRef)(0);
   const readerScrollRef = (0, import_react2.useRef)(null);
   const paperRef = (0, import_react2.useRef)(null);
@@ -2106,6 +2480,15 @@ function ReadWorkspace({ book, refreshKey, active }) {
   const pendingRestoreRef = (0, import_react2.useRef)(null);
   const latestPositionRef = (0, import_react2.useRef)({ path: "", top: 0, ratio: 0 });
   const saveTimerRef = (0, import_react2.useRef)(0);
+  const immersedRef = (0, import_react2.useRef)(false);
+  const sheetRef = (0, import_react2.useRef)(null);
+  const selectedRef = (0, import_react2.useRef)(false);
+  const readEntryRef = (0, import_react2.useRef)(false);
+  const depthRef = (0, import_react2.useRef)(0);
+  const onLeaveRef = (0, import_react2.useRef)(onLeave);
+  (0, import_react2.useEffect)(() => {
+    onLeaveRef.current = onLeave;
+  }, [onLeave]);
   const load = (0, import_react2.useCallback)(async () => {
     if (!book) {
       setChapters([]);
@@ -2219,6 +2602,136 @@ function ReadWorkspace({ book, refreshKey, active }) {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [settingsOpen]);
+  const historyState = () => {
+    try {
+      return history.state || {};
+    } catch {
+      return {};
+    }
+  };
+  const leaveReader = (0, import_react2.useCallback)(() => {
+    if (depthRef.current > 0 && historyState()[READ_HISTORY_KEY]) {
+      try {
+        history.go(-depthRef.current);
+        return;
+      } catch {
+      }
+    }
+    onLeaveRef.current?.();
+  }, []);
+  const showBars = (0, import_react2.useCallback)(() => {
+    setBarsHidden(false);
+    setBarsTick((tick) => tick + 1);
+  }, []);
+  const openSheet = (0, import_react2.useCallback)((kind) => {
+    setSheet(kind);
+    sheetRef.current = kind;
+    try {
+      const base = historyState();
+      if (base[SHEET_HISTORY_KEY]) history.replaceState({ ...base, [SHEET_HISTORY_KEY]: kind }, "");
+      else {
+        depthRef.current += 1;
+        history.pushState({ ...base, [SHEET_HISTORY_KEY]: kind, [DEPTH_HISTORY_KEY]: depthRef.current }, "");
+      }
+    } catch {
+    }
+  }, []);
+  const closeSheet = (0, import_react2.useCallback)(() => {
+    if (historyState()[SHEET_HISTORY_KEY]) {
+      try {
+        history.back();
+        return;
+      } catch {
+      }
+    }
+    setSheet(null);
+    sheetRef.current = null;
+  }, []);
+  (0, import_react2.useLayoutEffect)(() => {
+    if (!phone || !active || !book) return;
+    if (loadPhoneFocus()) setFull(true);
+  }, [phone, active, book?.name]);
+  (0, import_react2.useEffect)(() => {
+    if (phone && active) return;
+    setFull(false);
+    setSheet(null);
+    sheetRef.current = null;
+    readEntryRef.current = false;
+  }, [phone, active]);
+  (0, import_react2.useEffect)(() => {
+    if (!phone || !active || !book) {
+      if (immersedRef.current) {
+        immersedRef.current = false;
+        dispatchImmerse(false);
+      }
+      return;
+    }
+    immersedRef.current = true;
+    dispatchImmerse(true, full ? "all" : "top");
+  }, [phone, active, full, book?.name]);
+  (0, import_react2.useEffect)(() => () => {
+    if (immersedRef.current) {
+      immersedRef.current = false;
+      dispatchImmerse(false);
+    }
+  }, []);
+  (0, import_react2.useEffect)(() => {
+    if (!phone || !active) return;
+    return () => {
+      if (depthRef.current > 0 && historyState()[READ_HISTORY_KEY]) {
+        try {
+          history.go(-depthRef.current);
+        } catch {
+        }
+      }
+      depthRef.current = 0;
+    };
+  }, [phone, active]);
+  (0, import_react2.useEffect)(() => {
+    if (!phone || !active || !book) return;
+    try {
+      if (!readEntryRef.current) {
+        readEntryRef.current = true;
+        depthRef.current += 1;
+        history.pushState({ [READ_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current }, "");
+      }
+      if (full && !historyState()[FULL_HISTORY_KEY]) {
+        depthRef.current += 1;
+        history.pushState({ ...historyState(), [FULL_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current }, "");
+      }
+    } catch {
+    }
+    const onPop = () => {
+      const state = historyState();
+      if (typeof state[DEPTH_HISTORY_KEY] === "number") depthRef.current = state[DEPTH_HISTORY_KEY];
+      else if (!state[READ_HISTORY_KEY]) depthRef.current = 0;
+      const open = state[SHEET_HISTORY_KEY];
+      const next = open === "toc" || open === "settings" ? open : null;
+      setSheet(next);
+      sheetRef.current = next;
+      if (full && !state[FULL_HISTORY_KEY]) setFull(false);
+      if (!state[READ_HISTORY_KEY]) onLeaveRef.current?.();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [phone, active, full, book?.name]);
+  (0, import_react2.useEffect)(() => {
+    if (!phone || barsHidden || sheet) return;
+    const timer = window.setTimeout(() => setBarsHidden(true), BARS_IDLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [phone, barsHidden, sheet, barsTick]);
+  (0, import_react2.useEffect)(() => {
+    if (!phone || !active || !book) return;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const reader = readerScrollRef.current?.closest(".wxl-reader") ?? null;
+    if (!meta || !reader) return;
+    const previous = meta.content;
+    const color = cssColorToHex(getComputedStyle(reader).backgroundColor);
+    if (color) meta.content = color;
+    return () => {
+      if (color && meta.content === color) meta.content = previous;
+    };
+  }, [phone, active, book?.name, prefs.background]);
   (0, import_react2.useEffect)(() => {
     if (!active || contentPhase !== "ready" || current < 0 || !chapters[current]) return;
     const pending = pendingRestoreRef.current;
@@ -2295,6 +2808,54 @@ function ReadWorkspace({ book, refreshKey, active }) {
     const headings2 = paperRef.current?.querySelectorAll(".wxl-prose h2, .wxl-prose h3, .wxl-prose h4");
     headings2?.[index]?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+  const toggleFull = () => {
+    if (!phone) {
+      setFocusMode((value) => !value);
+      return;
+    }
+    if (full) {
+      savePhoneFocus(false);
+      if (historyState()[FULL_HISTORY_KEY]) {
+        try {
+          history.back();
+          return;
+        } catch {
+        }
+      }
+      setFull(false);
+      return;
+    }
+    setFull(true);
+    savePhoneFocus(true);
+    showBars();
+  };
+  const nudgeFont = (delta) => {
+    setPrefs((value) => ({ ...value, fontSize: clampNumber(value.fontSize + delta, READING_SIZE_MIN, READING_SIZE_MAX, value.fontSize) }));
+    showBars();
+  };
+  const handleReaderPointerDown = () => {
+    selectedRef.current = String(window.getSelection?.() || "").length > 0;
+  };
+  const handleReaderTap = (event) => {
+    const el = event.currentTarget;
+    if (selectedRef.current) return;
+    const target = event.target;
+    if (target?.closest?.('a, button, input, select, textarea, img, svg, [role="button"], [contenteditable="true"]')) return;
+    const rect = el.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / Math.max(1, rect.width);
+    if (x > TAP_EDGE && x < 1 - TAP_EDGE) {
+      if (barsHidden) showBars();
+      else setBarsHidden(true);
+      return;
+    }
+    const step = el.clientHeight * 0.86;
+    if (x >= 1 - TAP_EDGE) {
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) jump(1);
+      else if (typeof el.scrollBy === "function") el.scrollBy({ top: step, behavior: "smooth" });
+    } else if (el.scrollTop > 4 && typeof el.scrollBy === "function") {
+      el.scrollBy({ top: -step, behavior: "smooth" });
+    }
+  };
   if (!book) return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(EmptyState, { title: "\u5148\u9009\u62E9\u4E00\u90E8\u4F5C\u54C1", copy: "\u4ECE\u4E66\u67B6\u6253\u5F00\u4E00\u672C\u4E66\uFF0C\u6216\u5728\u9876\u90E8\u9009\u62E9\u4F5C\u54C1\u540E\u8FDB\u5165\u9605\u8BFB\u5BA4\u3002" });
   const filtered = chapters.filter((chapter2) => {
     const needle = query.trim().toLowerCase();
@@ -2304,9 +2865,10 @@ function ReadWorkspace({ book, refreshKey, active }) {
   const headings = markdownHeadingList(stripLeadingMarkdownTitle(content));
   const bookProgress = chapters.length === 0 ? 0 : Math.round((Math.max(0, current) + (chapter ? 1 : 0)) / chapters.length * 100);
   const fontLabel = READING_FONTS.find((font) => font.key === prefs.fontKey)?.label || READING_FONTS[0].label;
-  const workspaceClass = `wxl-read-workspace${tocCollapsed ? " is-toc-collapsed" : ""}${!infoOpen ? " is-info-collapsed" : ""}${focusMode ? " is-focus" : ""}`;
+  const focused = phone ? full : focusMode;
+  const workspaceClass = `wxl-read-workspace${tocCollapsed ? " is-toc-collapsed" : ""}${!infoOpen ? " is-info-collapsed" : ""}${focused ? " is-focus" : ""}${phone ? " is-phone" : ""}`;
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: workspaceClass, "data-reading-surface": prefs.background, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("aside", { className: "wxl-chapter-rail", "aria-label": "\u5B9A\u7A3F\u7AE0\u8282\u76EE\u5F55", children: [
+    !phone && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("aside", { className: "wxl-chapter-rail", "aria-label": "\u5B9A\u7A3F\u7AE0\u8282\u76EE\u5F55", children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-pane-head", children: [
         /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-pane-title", children: "\u5B9A\u7A3F\u76EE\u5F55" }),
         /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "wxl-count", children: [
@@ -2359,7 +2921,45 @@ function ReadWorkspace({ book, refreshKey, active }) {
       ] })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { className: "wxl-reader", "aria-label": "\u9605\u8BFB\u6B63\u6587", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-reader-head", children: [
+      phone ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: `wxl-reader-head is-phone${barsHidden ? " is-hidden" : ""}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          "button",
+          {
+            type: "button",
+            className: "wxl-reader-tool",
+            onClick: () => sheet === "toc" ? closeSheet() : openSheet("toc"),
+            "aria-label": "\u76EE\u5F55",
+            "aria-expanded": sheet === "toc",
+            children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconFlatListOutlineRegular, { size: 18 })
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-reader-head-copy", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: chapter ? chapter.title || chapter.name : book.name }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: chapter ? `${book.name} \xB7 ${current + 1}/${chapters.length} \xB7 \u672C\u7AE0 ${scrollPct}%` : "\u9009\u62E9\u7AE0\u8282\u5F00\u59CB\u9605\u8BFB" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          "button",
+          {
+            type: "button",
+            className: `wxl-reader-tool${sheet === "settings" ? " is-active" : ""}`,
+            onClick: () => sheet === "settings" ? closeSheet() : openSheet("settings"),
+            "aria-label": "\u9605\u8BFB\u8BBE\u7F6E",
+            "aria-expanded": sheet === "settings",
+            children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-reader-aa", children: "Aa" })
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          "button",
+          {
+            type: "button",
+            className: `wxl-reader-tool${full ? " is-active" : ""}`,
+            onClick: toggleFull,
+            "aria-label": full ? "\u9000\u51FA\u5168\u5C4F\u9605\u8BFB" : "\u5168\u5C4F\u9605\u8BFB",
+            "aria-pressed": full,
+            children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconFullscreenOutlineRegular, { size: 18 })
+          }
+        )
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-reader-head", children: [
         /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
           "button",
           {
@@ -2525,51 +3125,96 @@ function ReadWorkspace({ book, refreshKey, active }) {
           children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { width: `${scrollPct}%` } })
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-reader-scroll", ref: readerScrollRef, onScroll: handleReaderScroll, children: [
-        contentPhase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Skeleton, { rows: 14 }),
-        contentPhase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ErrorState, { title: "\u6B63\u6587\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry: () => void openChapter(current) }),
-        !chapter && contentPhase === "idle" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(EmptyState, { title: "\u9009\u62E9\u4E00\u7AE0\u5F00\u59CB\u9605\u8BFB", copy: "\u9605\u8BFB\u5BA4\u53EA\u663E\u793A\u201C\u5B9A\u7A3F\u201D\u76EE\u5F55\u4E2D\u7684\u53D1\u5E03\u7248\u672C\uFF0C\u4E0D\u6DF7\u5165\u8349\u7A3F\u3002" }),
-        chapter && contentPhase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-          "article",
-          {
-            className: "wxl-paper",
-            ref: paperRef,
-            style: {
-              "--wxl-reading-width": `${prefs.pageWidth}px`,
-              "--wxl-reading-font": readingFontStack(prefs.fontKey)
-            },
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-paper-kicker", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: chapter.number > 0 ? `\u7B2C ${chapter.number} \u7AE0` : "\u7AE0\u8282" }),
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: formatWords(chapter.words) }),
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
-                  "\u7EA6 ",
-                  readingMinutes(chapter.words),
-                  " \u5206\u949F"
-                ] })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("h1", { children: chapter.title || chapter.name }),
-              book && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { className: "wxl-chapter-images", "aria-label": "\u672C\u7AE0\u63D2\u56FE", hidden: illustrationCount === 0, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-chapter-images-head", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: "\u672C\u7AE0\u63D2\u56FE" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("em", { children: [
-                    illustrationCount,
-                    " \u5F20 \xB7 \u70B9\u5F00\u770B\u539F\u56FE"
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+        "div",
+        {
+          className: "wxl-reader-scroll",
+          ref: readerScrollRef,
+          onScroll: handleReaderScroll,
+          onClick: phone ? handleReaderTap : void 0,
+          onPointerDown: phone ? handleReaderPointerDown : void 0,
+          children: [
+            contentPhase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Skeleton, { rows: 14 }),
+            contentPhase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ErrorState, { title: "\u6B63\u6587\u8BFB\u53D6\u5931\u8D25", copy: error, onRetry: () => void openChapter(current) }),
+            !chapter && contentPhase === "idle" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(EmptyState, { title: "\u9009\u62E9\u4E00\u7AE0\u5F00\u59CB\u9605\u8BFB", copy: "\u9605\u8BFB\u5BA4\u53EA\u663E\u793A\u201C\u5B9A\u7A3F\u201D\u76EE\u5F55\u4E2D\u7684\u53D1\u5E03\u7248\u672C\uFF0C\u4E0D\u6DF7\u5165\u8349\u7A3F\u3002" }),
+            chapter && contentPhase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+              "article",
+              {
+                className: "wxl-paper",
+                ref: paperRef,
+                style: {
+                  "--wxl-reading-width": `${prefs.pageWidth}px`,
+                  "--wxl-reading-font": readingFontStack(prefs.fontKey)
+                },
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-paper-kicker", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: chapter.number > 0 ? `\u7B2C ${chapter.number} \u7AE0` : "\u7AE0\u8282" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: formatWords(chapter.words) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
+                      "\u7EA6 ",
+                      readingMinutes(chapter.words),
+                      " \u5206\u949F"
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("h1", { children: chapter.title || chapter.name }),
+                  book && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { className: "wxl-chapter-images", "aria-label": "\u672C\u7AE0\u63D2\u56FE", hidden: illustrationCount === 0, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-chapter-images-head", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: "\u672C\u7AE0\u63D2\u56FE" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("em", { children: [
+                        illustrationCount,
+                        " \u5F20 \xB7 \u70B9\u5F00\u770B\u539F\u56FE"
+                      ] })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ChapterImagesStrip, { book: book.name, chapter: chapter.path, onCount: setIllustrationCount })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-prose", style: { "--wxl-reader-size": `${prefs.fontSize}px`, "--wxl-reader-leading": prefs.lineHeight }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.MarkdownText, { text: stripLeadingMarkdownTitle(content), labels: WENXUE_MARKDOWN_LABELS }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-reader-foot", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "wxl-read-nav", disabled: current <= 0, onClick: () => void openChapter(current - 1), children: current > 0 ? `\u4E0A\u4E00\u7AE0\uFF1A${chapters[current - 1].title}` : "\u5DF2\u662F\u7B2C\u4E00\u7AE0" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "wxl-read-nav", disabled: current < 0 || current >= chapters.length - 1, onClick: () => void openChapter(current + 1), children: current < chapters.length - 1 ? `\u4E0B\u4E00\u7AE0\uFF1A${chapters[current + 1].title}` : "\u5DF2\u662F\u6700\u540E\u4E00\u7AE0" })
                   ] })
-                ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ChapterImagesStrip, { book: book.name, chapter: chapter.path, onCount: setIllustrationCount })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-prose", style: { "--wxl-reader-size": `${prefs.fontSize}px`, "--wxl-reader-leading": prefs.lineHeight }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.MarkdownText, { text: stripLeadingMarkdownTitle(content), labels: WENXUE_MARKDOWN_LABELS }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-reader-foot", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "wxl-read-nav", disabled: current <= 0, onClick: () => void openChapter(current - 1), children: current > 0 ? `\u4E0A\u4E00\u7AE0\uFF1A${chapters[current - 1].title}` : "\u5DF2\u662F\u7B2C\u4E00\u7AE0" }),
-                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "wxl-read-nav", disabled: current < 0 || current >= chapters.length - 1, onClick: () => void openChapter(current + 1), children: current < chapters.length - 1 ? `\u4E0B\u4E00\u7AE0\uFF1A${chapters[current + 1].title}` : "\u5DF2\u662F\u6700\u540E\u4E00\u7AE0" })
-              ] })
-            ]
-          }
-        )
-      ] })
+                ]
+              }
+            )
+          ]
+        }
+      ),
+      phone ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: `wxl-read-dock${barsHidden ? " is-hidden" : ""}`, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("button", { type: "button", className: "wxl-dock-btn", onClick: () => jump(-1), disabled: current <= 0, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconChevronLeftOutlineRegular, { size: 16 }),
+          "\u4E0A\u4E00\u7AE0"
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-dock-size", role: "group", "aria-label": "\u6B63\u6587\u5B57\u53F7", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "wxl-dock-step",
+              onClick: () => nudgeFont(-1),
+              disabled: prefs.fontSize <= READING_SIZE_MIN,
+              "aria-label": "\u51CF\u5C0F\u5B57\u53F7",
+              children: "A\u2212"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: prefs.fontSize }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "wxl-dock-step",
+              onClick: () => nudgeFont(1),
+              disabled: prefs.fontSize >= READING_SIZE_MAX,
+              "aria-label": "\u589E\u5927\u5B57\u53F7",
+              children: "A+"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("button", { type: "button", className: "wxl-dock-btn", onClick: () => jump(1), disabled: current < 0 || current >= chapters.length - 1, children: [
+          "\u4E0B\u4E00\u7AE0",
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconChevronRightOutlineRegular, { size: 16 })
+        ] })
+      ] }) : null
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("aside", { className: "wxl-read-aside", "aria-label": "\u9605\u8BFB\u4FE1\u606F", children: [
+    !phone && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("aside", { className: "wxl-read-aside", "aria-label": "\u9605\u8BFB\u4FE1\u606F", children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-pane-head", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-pane-title", children: "\u9605\u8BFB\u4FE1\u606F" }) }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-aside-body", children: [
         /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { className: "wxl-aside-card", children: [
@@ -2652,6 +3297,236 @@ function ReadWorkspace({ book, refreshKey, active }) {
         /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("section", { className: "wxl-aside-card", children: [
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("h3", { children: "\u8BF4\u660E" }),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { className: "wxl-aside-note", children: "\u9605\u8BFB\u5BA4\u53EA\u6536\u201C\u5B9A\u7A3F\u201D\u76EE\u5F55\u3002\u8349\u7A3F\u3001\u89D2\u8272\u548C\u8BBE\u5B9A\u4ECD\u5728\u5404\u81EA\u5DE5\u4F5C\u9762\u4E2D\u7EF4\u62A4\u3002" })
+        ] })
+      ] })
+    ] }),
+    phone && sheet ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+      ReaderSheet,
+      {
+        kind: sheet,
+        book,
+        rows: filtered,
+        chapters,
+        phase,
+        error,
+        query,
+        onQuery: setQuery,
+        current,
+        chapter,
+        headings,
+        scrollPct,
+        bookProgress,
+        prefs,
+        onPrefs: setPrefs,
+        onPick: (index) => {
+          void openChapter(index);
+          closeSheet();
+        },
+        onOutline: (index) => {
+          closeSheet();
+          jumpToHeading(index);
+        },
+        onShelf: leaveReader,
+        onClose: closeSheet
+      }
+    ) : null
+  ] });
+}
+function ReaderSheet(props) {
+  const { prefs, onPrefs } = props;
+  const [segment, setSegment] = (0, import_react2.useState)("chapters");
+  const bodyRef = (0, import_react2.useRef)(null);
+  (0, import_react2.useEffect)(() => {
+    bodyRef.current?.querySelector(".is-active")?.scrollIntoView({ block: "center" });
+  }, [props.kind, segment]);
+  const patch = (change) => onPrefs((value) => ({ ...value, ...change }));
+  const nudgeSize = (delta) => onPrefs((value) => ({ ...value, fontSize: clampNumber(value.fontSize + delta, READING_SIZE_MIN, READING_SIZE_MAX, value.fontSize) }));
+  const fontChips = readingFontGroups().filter((group) => group.length > 0).map((group) => group.includes(prefs.fontKey) ? prefs.fontKey : group[0]);
+  const showFonts = fontChips.length > 1;
+  if (props.kind === "toc") {
+    const outline = segment === "outline" && !!props.chapter && props.headings.length > 0;
+    return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet-layer", onClick: (event) => {
+      if (event.target === event.currentTarget) props.onClose();
+    }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-sheet-scrim", onClick: props.onClose }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet", role: "dialog", "aria-modal": "true", "aria-label": "\u76EE\u5F55", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-sheet-grab", "aria-hidden": "true" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: props.book.name }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
+              props.chapters.length,
+              " \u7AE0 \xB7 \u5168\u4E66 ",
+              props.bookProgress,
+              "%"
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("button", { type: "button", className: "wxl-sheet-tool", onClick: props.onShelf, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconFolderOpenOutlineRegular, { size: 16 }),
+            "\u4E66\u67B6"
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "wxl-sheet-tool", onClick: props.onClose, "aria-label": "\u6536\u8D77\u76EE\u5F55", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconCloseOutlineRegular, { size: 18 }) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-sheet-tools", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          import_dsh_client_ui_primitives2.Input,
+          {
+            className: "wxl-search",
+            value: props.query,
+            onChange: (event) => props.onQuery(event.target.value),
+            placeholder: "\u7B5B\u9009\u7AE0\u8282",
+            "aria-label": "\u7B5B\u9009\u7AE0\u8282",
+            icon: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconSearchOutlineRegular, { size: 13 })
+          }
+        ) }),
+        props.chapter && props.headings.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet-seg", role: "tablist", "aria-label": "\u76EE\u5F55\u7C7B\u578B", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("button", { type: "button", role: "tab", "aria-selected": !outline, onClick: () => setSegment("chapters"), children: [
+            "\u7AE0\u8282 ",
+            props.rows.length
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("button", { type: "button", role: "tab", "aria-selected": outline, onClick: () => setSegment("outline"), children: [
+            "\u672C\u7AE0\u5C0F\u8282 ",
+            props.headings.length
+          ] })
+        ] }) : null,
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-sheet-body", ref: bodyRef, children: outline ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-read-outline", children: props.headings.map((heading, index) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          "button",
+          {
+            type: "button",
+            style: { "--wxl-outline-level": heading.level - 1 },
+            onClick: () => props.onOutline(index),
+            children: heading.title
+          },
+          `${heading.title}:${index}`
+        )) }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
+          props.phase === "loading" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Skeleton, { rows: 8 }),
+          props.phase === "failed" && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ErrorState, { title: "\u7AE0\u8282\u8BFB\u53D6\u5931\u8D25", copy: props.error }),
+          props.phase === "ready" && props.chapters.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(EmptyState, { title: "\u8FD8\u6CA1\u6709\u5B9A\u7A3F", copy: "\u628A\u53D1\u5E03\u7A3F\u653E\u8FDB\u201C\u5B9A\u7A3F\u201D\u76EE\u5F55\uFF0C\u6216\u8BA9\u6587\u5B66\u4F1A\u8BDD\u7528 wenxue_final_write \u5165\u5E93\u3002" }),
+          props.phase === "ready" && props.rows.length === 0 && props.chapters.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(EmptyState, { title: "\u6CA1\u6709\u5339\u914D\u7684\u7AE0\u8282", copy: "\u6362\u4E2A\u5173\u952E\u8BCD\uFF0C\u6216\u6E05\u7A7A\u7B5B\u9009\u3002" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-chapter-list", children: props.rows.map((row) => {
+            const index = props.chapters.indexOf(row);
+            return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: `wxl-list-button${index === props.current ? " is-active" : ""}`,
+                onClick: () => props.onPick(index),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-list-index", children: row.number > 0 ? String(row.number).padStart(2, "0") : "\u2014" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "wxl-list-copy", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-list-title", children: row.title || row.name }),
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "wxl-list-meta", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: formatWords(row.words) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { children: [
+                        "\u7EA6 ",
+                        readingMinutes(row.words),
+                        " \u5206\u949F"
+                      ] })
+                    ] })
+                  ] })
+                ]
+              },
+              row.path
+            );
+          }) })
+        ] }) })
+      ] })
+    ] });
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet-layer", onClick: (event) => {
+    if (event.target === event.currentTarget) props.onClose();
+  }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-sheet-scrim", onClick: props.onClose }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet", role: "dialog", "aria-modal": "true", "aria-label": "\u9605\u8BFB\u8BBE\u7F6E", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-sheet-grab", "aria-hidden": "true" }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("strong", { children: "\u9605\u8BFB\u8BBE\u7F6E" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u81EA\u52A8\u4FDD\u5B58" })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "wxl-sheet-tool", onClick: props.onClose, "aria-label": "\u6536\u8D77\u9605\u8BFB\u8BBE\u7F6E", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconCloseOutlineRegular, { size: 18 }) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet-body", children: [
+        showFonts ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-sheet-label", children: "\u5B57\u4F53" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-chips", role: "radiogroup", "aria-label": "\u6B63\u6587\u5B57\u4F53", children: fontChips.map((key) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            "button",
+            {
+              type: "button",
+              role: "radio",
+              "aria-checked": prefs.fontKey === key,
+              className: "wxl-chip",
+              onClick: () => patch({ fontKey: key }),
+              children: READING_FONTS.find((font) => font.key === key)?.label
+            },
+            key
+          )) })
+        ] }) : null,
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-sheet-label", children: "\u80CC\u666F" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "wxl-chips", role: "radiogroup", "aria-label": "\u9605\u8BFB\u80CC\u666F", children: READING_BACKGROUNDS.map((item) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+            "button",
+            {
+              type: "button",
+              role: "radio",
+              "aria-checked": prefs.background === item.key,
+              className: `wxl-chip is-surface-${item.key}`,
+              onClick: () => patch({ background: item.key }),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-chip-swatch", "aria-hidden": "true" }),
+                item.label
+              ]
+            },
+            item.key
+          )) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-sheet-label", children: "\u5B57\u53F7" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "wxl-step", onClick: () => nudgeSize(-1), disabled: prefs.fontSize <= READING_SIZE_MIN, "aria-label": "\u51CF\u5C0F\u5B57\u53F7", children: "A\u2212" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            "input",
+            {
+              type: "range",
+              min: READING_SIZE_MIN,
+              max: READING_SIZE_MAX,
+              step: "1",
+              value: prefs.fontSize,
+              onChange: (event) => patch({ fontSize: clampNumber(event.target.value, READING_SIZE_MIN, READING_SIZE_MAX, prefs.fontSize) }),
+              "aria-label": "\u6B63\u6587\u5B57\u53F7"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "wxl-step", onClick: () => nudgeSize(1), disabled: prefs.fontSize >= READING_SIZE_MAX, "aria-label": "\u589E\u5927\u5B57\u53F7", children: "A+" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("output", { children: [
+            prefs.fontSize,
+            "px"
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-sheet-label", children: "\u884C\u8DDD" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            "input",
+            {
+              type: "range",
+              min: READING_LEADING_MIN,
+              max: READING_LEADING_MAX,
+              step: "0.02",
+              value: prefs.lineHeight,
+              onChange: (event) => patch({ lineHeight: clampNumber(event.target.value, READING_LEADING_MIN, READING_LEADING_MAX, prefs.lineHeight, 0.02) }),
+              "aria-label": "\u6B63\u6587\u884C\u8DDD"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("output", { children: prefs.lineHeight.toFixed(2) })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-sheet-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "wxl-sheet-label", children: "\u8FDB\u5EA6" }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "wxl-sheet-note", children: [
+            "\u672C\u7AE0 ",
+            props.scrollPct,
+            "%",
+            props.chapter ? ` \xB7 ${props.current + 1}/${props.chapters.length} \u7AE0` : "",
+            " \xB7 \u5168\u4E66 ",
+            props.bookProgress,
+            "%"
+          ] })
         ] })
       ] })
     ] })
@@ -3763,7 +4638,7 @@ function WenxuePanel(props) {
     setTab(meta.key);
     requestAnimationFrame(() => document.querySelector(`[data-wxl-tab="${meta.key}"]`)?.focus());
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-root", children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-root", "data-wxl-tab": tab, children: [
     /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("style", { children: ROOT_CSS }),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("header", { className: "wxl-header", children: [
       /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-brand", children: [
@@ -3886,7 +4761,7 @@ function WenxuePanel(props) {
           onNavigate: setTab
         }
       ) }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { hidden: tab !== "read", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ReadWorkspace, { book: currentBook, refreshKey, active: tab === "read" }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { hidden: tab !== "read", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(ReadWorkspace, { book: currentBook, refreshKey, active: tab === "read", onLeave: () => setTab("shelf") }) }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { hidden: tab !== "illustrations", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(IllustrationsView, { book: currentBook?.name || "", refreshKey }) }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { hidden: tab !== "characters", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(CharactersWorkspace, { book: currentBook, refreshKey }) }),
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { hidden: tab !== "settings", style: { height: "100%" }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(SettingsWorkspace, { book: currentBook, refreshKey }) }),

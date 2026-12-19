@@ -1,15 +1,18 @@
 // gaea-wenxue — 文学库工作台（书架 / 阅读 / 插图 / 角色 / 设定 / 日志）。
 // 书库来自 C:\AI\tuwen 下的小说工作区；角色库保持 V4 只读红线，立绘按需加载。
 // 数据经同源 /gaea/wapi/*（宿主路由代理旁车 -http 面）。
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type UIEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type UIEvent } from 'react'
 import {
   Button,
   IconCheckCircleOutlineRegular,
+  IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular,
   IconClockOutlineRegular,
+  IconCloseOutlineRegular,
   IconDataOutlineRegular,
   IconEyeOffOutlineRegular,
   IconEyeOutlineRegular,
+  IconFlatListOutlineRegular,
   IconFolderOpenOutlineRegular,
   IconFullscreenOutlineRegular,
   IconLayersOutlineRegular,
@@ -189,6 +192,9 @@ const ROOT_CSS = `
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 13px;
+  /* 不可收缩：头部原是可收缩的 flex 项，正文一长就被挤到最小高度——手机档两行头部
+     在阅读页签下整行动作钮被正文盖掉（2026-12-20 真机） */
+  flex: none;
   min-height: 50px;
   padding: 7px 14px;
   border-bottom: .5px solid var(--wxl-line);
@@ -1074,10 +1080,18 @@ const ROOT_CSS = `
    860 档的两行网格在 ~390px 下 actions（约 360px）把 brand 列压成 0 宽，标题
    white-space:nowrap 溢出零宽格直接画到动作钮上（真机截图的叠字根因）。 */
 @container gaea-wenxue-library (max-width: 700px) {
-  .wxl-header { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "tabs" "actions"; gap: 6px 0; padding: 6px 10px; }
+  /* 头部两行：brand 与页签同行（页签容器可横滑、不会把 brand 压成 0 宽），动作钮一行；
+     页签与动作钮加高到 40px（手机档触控，2026-12-19 手机模式） */
+  .wxl-header { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "brand tabs" "actions actions"; gap: 6px 10px; padding: 6px 10px 8px; align-items: center; }
+  .wxl-tabs { overflow-x: auto; scrollbar-width: none; }
+  .wxl-tab { min-height: 40px; }
   .wxl-title { overflow: hidden; text-overflow: ellipsis; }
   .wxl-header-actions { flex-wrap: wrap; gap: 6px 7px; }
   .wxl-header-actions > * { flex: none; }
+  .wxl-header-actions button, .wxl-header-actions select { min-height: 40px; }
+  /* 动作行放得下四个控件：刷新钮只留图标，当前作品下拉占剩余宽度 */
+  .wxl-header-actions > button { width: 40px; padding: 0; font-size: 0; justify-content: center; }
+  .wxl-header-actions select { flex: 1 1 110px; min-width: 110px; }
   .wxl-book-select { flex: 1 1 150px; max-width: none; min-width: 140px; }
   .wxl-shelf-tools > * { flex: none; }
   .wxl-search { flex: 1 1 150px; min-width: 0; }
@@ -1095,6 +1109,256 @@ const ROOT_CSS = `
     grid-template-areas: "toc" "reader";
   }
 }
+/* ── 手机阅读室（视口 <768px，2026-12-20）────────────────────────────────────────
+   阅读页签下整块交给阅读器：文学头部不显示；目录 / 阅读设置 / 本章小节是底部浮层；
+   工具条（顶栏 + 底部操作条）浮在正文上，点正中呼出、点左右各 30% 翻屏，一阵没碰自己
+   收起。「专注阅读」经 gaea-immerse 让手机层收掉壳的顶栏让位区（top）与底部板块栏
+   （all）= 真全屏。正文铺满不留卡片边，两端对齐。 */
+@media (max-width: 767px) {
+  .wxl-root[data-wxl-tab="read"] .wxl-header { display: none; }
+  .wxl-root .wxl-read-workspace.is-phone {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "reader";
+  }
+  .wxl-root .is-phone .wxl-reader { position: relative; background: var(--wxl-paper-bg, var(--dsw-alias-bg-base)); }
+  .wxl-root .is-phone .wxl-reader-head {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 24;
+    height: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+    gap: 2px;
+    padding: 0 6px;
+    border-bottom: .5px solid color-mix(in srgb, var(--wxl-line) 70%, transparent);
+    background: color-mix(in srgb, var(--wxl-paper-bg, var(--dsw-alias-bg-base)) 86%, transparent);
+    backdrop-filter: blur(16px) saturate(120%);
+    -webkit-backdrop-filter: blur(16px) saturate(120%);
+    transition: transform 220ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease;
+  }
+  .wxl-root .is-phone .wxl-reader-head.is-hidden { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+  .wxl-root .is-phone .wxl-reader-head-copy { text-align: center; }
+  .wxl-root .is-phone .wxl-reader-head-copy strong { font-size: 13.5px; line-height: 1.3; }
+  .wxl-root .is-phone .wxl-reader-head-copy span { margin-top: 0; font-size: 10px; line-height: 1.3; }
+  .wxl-root .is-phone .wxl-reader-tool {
+    min-width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 10px;
+    color: var(--wxl-read-text, var(--wxl-text));
+  }
+  .wxl-root .is-phone .wxl-reader-aa { font-size: 14px; }
+  /* 进度线贴在阅读器顶缘：工具条收起后也留一线方位 */
+  .wxl-root .is-phone .wxl-read-progress { position: absolute; top: 0; right: 0; left: 0; z-index: 25; }
+  .wxl-root .is-phone .wxl-read-progress > span { background: color-mix(in srgb, var(--wxl-accent) 72%, var(--wxl-read-text, var(--wxl-text))); }
+  .wxl-root .is-phone .wxl-reader-scroll { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .wxl-root .is-phone .wxl-reader-scroll::-webkit-scrollbar { display: none; }
+  .wxl-root .is-phone .wxl-paper {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 58px 18px 96px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .wxl-root .is-phone .wxl-paper-kicker { gap: 4px 10px; font-size: 11px; }
+  .wxl-root .is-phone .wxl-paper h1 { margin: 10px 0 16px; font-size: 24px; }
+  .wxl-root .is-phone .wxl-prose { letter-spacing: .012em; text-align: justify; }
+  .wxl-root .is-phone .wxl-prose :is(h2, h3, h4) { scroll-margin-top: 58px; }
+  .wxl-root .is-phone .wxl-reader-foot { flex-direction: column; gap: 8px; margin-top: 36px; padding-top: 18px; }
+  .wxl-root .is-phone .wxl-read-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: none;
+    min-height: 46px;
+    padding: 0 14px;
+    border: .5px solid var(--wxl-line-strong);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--wxl-panel) 72%, transparent);
+    color: var(--wxl-read-text, var(--wxl-text));
+    font-size: 12.5px;
+    text-align: left;
+  }
+  /* 底部操作条：上一章 / 字号 / 下一章 */
+  .wxl-root .is-phone .wxl-read-dock {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 24;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    height: 52px;
+    box-sizing: border-box;
+    padding: 0 8px;
+    border-top: .5px solid color-mix(in srgb, var(--wxl-line) 70%, transparent);
+    background: color-mix(in srgb, var(--wxl-paper-bg, var(--dsw-alias-bg-base)) 86%, transparent);
+    backdrop-filter: blur(16px) saturate(120%);
+    -webkit-backdrop-filter: blur(16px) saturate(120%);
+    transition: transform 220ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease;
+  }
+  .wxl-root .is-phone .wxl-read-dock.is-hidden { transform: translateY(100%); opacity: 0; pointer-events: none; }
+}
+.wxl-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--wxl-read-text, var(--wxl-text));
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.wxl-dock-size { display: inline-flex; align-items: center; gap: 2px; }
+.wxl-dock-step {
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--wxl-read-text, var(--wxl-text));
+  font-family: var(--wxl-serif);
+  font-size: 15px;
+  cursor: pointer;
+}
+.wxl-dock-size > span { min-width: 22px; color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 10px; font-variant-numeric: tabular-nums; text-align: center; }
+.wxl-root :is(.wxl-dock-btn, .wxl-dock-step):disabled { opacity: .35; cursor: default; }
+.wxl-root :is(.wxl-dock-btn, .wxl-dock-step):not(:disabled):active { background: var(--dsw-alias-interactive-bg-hover); }
+/* 浮层：默认停在底部板块栏之上；全屏（手机层 html[data-gaea-immersive="all"]）时贴底 */
+.wxl-sheet-layer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: var(--wxl-sheet-bottom, 56px);
+  left: 0;
+  z-index: 150;
+  display: flex;
+  align-items: flex-end;
+}
+html[data-gaea-immersive="all"] .wxl-sheet-layer { bottom: 0; }
+.wxl-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 50%, transparent);
+  animation: wxl-sheet-fade 180ms ease;
+}
+.wxl-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 84%;
+  border: .5px solid var(--wxl-line-strong);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--wxl-paper-bg, var(--dsw-alias-bg-layer-1));
+  color: var(--wxl-read-text, var(--wxl-text));
+  box-shadow: 0 -12px 40px color-mix(in srgb, var(--wxl-text) 14%, transparent);
+  animation: wxl-sheet-rise 260ms cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes wxl-sheet-fade { from { opacity: 0; } }
+@keyframes wxl-sheet-rise { from { transform: translateY(100%); } }
+.wxl-sheet-grab { width: 36px; height: 4px; flex: none; margin: 8px auto 2px; border-radius: 2px; background: var(--wxl-line-strong); }
+.wxl-sheet-head { display: flex; flex: none; align-items: center; gap: 4px; padding: 2px 6px 4px 16px; }
+.wxl-sheet-head > div { min-width: 0; flex: 1 1 auto; }
+.wxl-sheet-head strong { display: block; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.wxl-sheet-head span { display: block; margin-top: 1px; color: var(--wxl-muted); font-size: 10.5px; }
+.wxl-sheet-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--wxl-read-text, var(--wxl-text));
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.wxl-sheet-tool:active { background: var(--dsw-alias-interactive-bg-hover); }
+.wxl-sheet-tools { flex: none; padding: 0 10px 6px; }
+.wxl-sheet-seg {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 0 6px 6px;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--wxl-text) 7%, transparent);
+}
+.wxl-sheet-seg button {
+  min-height: 38px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--wxl-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.wxl-sheet-seg button[aria-selected="true"] { background: var(--wxl-paper-bg, var(--dsw-alias-bg-layer-1)); color: var(--wxl-text); font-weight: 600; }
+.wxl-sheet-body { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 10px 16px; }
+.wxl-sheet .wxl-list-button { min-height: 52px; padding: 10px 12px; }
+.wxl-sheet .wxl-list-title { font-size: 13.5px; }
+.wxl-sheet .wxl-list-meta { font-size: 10.5px; }
+.wxl-sheet .wxl-read-outline button { min-height: 40px; padding: 10px 12px 10px calc(12px + var(--wxl-outline-level, 0) * 10px); font-size: 13px; }
+.wxl-sheet-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
+.wxl-sheet-label { min-width: 38px; color: var(--wxl-secondary); font-size: 12px; }
+.wxl-chips { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 8px 6px; }
+.wxl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: .5px solid var(--wxl-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--wxl-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.wxl-chip[aria-checked="true"] { border-color: color-mix(in srgb, var(--wxl-accent) 55%, var(--wxl-line)); background: var(--wxl-accent-soft); color: var(--wxl-accent); }
+.wxl-chip-swatch { width: 14px; height: 14px; border: .5px solid var(--wxl-line-strong); border-radius: 4px; background: var(--dsw-alias-bg-base); }
+.wxl-chip.is-surface-paper .wxl-chip-swatch { background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 92%, var(--wxl-warn) 8%); }
+.wxl-chip.is-surface-mist .wxl-chip-swatch { background: color-mix(in srgb, var(--dsw-alias-bg-base) 90%, var(--wxl-accent) 10%); }
+.wxl-chip.is-surface-night { color-scheme: dark; }
+.wxl-chip.is-surface-night .wxl-chip-swatch { background: Canvas; }
+.wxl-step {
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--wxl-read-text, var(--wxl-text));
+  font-family: var(--wxl-serif);
+  font-size: 15px;
+  cursor: pointer;
+}
+.wxl-sheet-row > input[type="range"] { flex: 1 1 120px; min-width: 0; height: 40px; margin: 0; accent-color: var(--wxl-accent); }
+.wxl-sheet-row > output { min-width: 38px; color: var(--wxl-muted); font-family: var(--wxl-mono); font-size: 10.5px; font-variant-numeric: tabular-nums; text-align: right; }
+.wxl-sheet-note { color: var(--wxl-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 /* 私密保护（V4 wenxue-ui.css 形态：失焦遮罩=板块内毛玻璃，不遮壳层；z-index 取壳层浮面之下） */
 .wxl-privacy-mask {
   position: absolute;
@@ -1643,6 +1907,140 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     return READING_FONTS.find((font) => font.key === key)?.stack || READING_FONTS[0].stack
   }
 
+  // ── 手机阅读（视口 <768px，与 gaea-desktop 手机模式同线）────────────────────────
+  const PHONE_MEDIA = '(max-width: 767px)'
+  // 手机上「专注阅读」= 真全屏；按钮切换时记下偏好，下次进阅读页签照旧
+  const PHONE_FOCUS_KEY = 'gaea.v5.wenxue.reading.phoneFocus.v1'
+  // 阅读页签、全屏、阅读器浮层各占一条历史记录：系统返回键逐级退（收浮层 → 退全屏 →
+  // 回书架），而不是直接退出壳
+  const READ_HISTORY_KEY = 'wxlRead'
+  const FULL_HISTORY_KEY = 'wxlFull'
+  const SHEET_HISTORY_KEY = 'wxlSheet'
+  // 每条记录带本阅读器压在历史栈上的序号：离开时照它一次退干净
+  const DEPTH_HISTORY_KEY = 'wxlDepth'
+  // 工具条（顶栏 + 底部操作条）呼出后这么久没碰就自己收起
+  const BARS_IDLE_MS = 3500
+  // 点正中翻工具条；点左右各 30% 翻屏
+  const TAP_EDGE = 0.3
+  type ReaderSheetKind = 'toc' | 'settings'
+
+  function phoneMediaMatches(): boolean {
+    try {
+      return typeof window.matchMedia === 'function' && window.matchMedia(PHONE_MEDIA).matches
+    } catch {
+      return false
+    }
+  }
+
+  function usePhoneMedia(): boolean {
+    const [on, setOn] = useState(phoneMediaMatches)
+    useEffect(() => {
+      if (typeof window.matchMedia !== 'function') return
+      const query = window.matchMedia(PHONE_MEDIA)
+      const sync = () => setOn(query.matches)
+      sync()
+      if (typeof query.addEventListener === 'function') query.addEventListener('change', sync)
+      else query.addListener(sync)
+      return () => {
+        if (typeof query.removeEventListener === 'function') query.removeEventListener('change', sync)
+        else query.removeListener(sync)
+      }
+    }, [])
+    return on
+  }
+
+  function loadPhoneFocus(): boolean {
+    try {
+      return localStorage.getItem(PHONE_FOCUS_KEY) === '1'
+    } catch {
+      return false
+    }
+  }
+
+  function savePhoneFocus(on: boolean): void {
+    try {
+      if (on) localStorage.setItem(PHONE_FOCUS_KEY, '1')
+      else localStorage.removeItem(PHONE_FOCUS_KEY)
+    } catch {
+      // 存不下只影响下次进阅读页签是不是全屏
+    }
+  }
+
+  // 向手机层（gaea-desktop PhoneBar）申请沉浸：top = 收掉壳的顶栏让位区（面板自带顶栏）；
+  // all = 再收底部板块栏（真全屏）。手机层只认当前活动面板的申请，面板被切走时自动挂起。
+  function dispatchImmerse(on: boolean, chrome?: 'top' | 'all'): void {
+    try {
+      window.dispatchEvent(new CustomEvent('gaea-immerse', { detail: { on, panel: PANEL_ID, chrome: on ? chrome : undefined } }))
+    } catch {
+      // 没有手机层（桌面宽度的浏览器）时事件无人听
+    }
+  }
+
+  // 任意 CSS 颜色串 → #rrggbb（算不出来、半透明回空串）。computed color 可能是
+  // color(srgb …) / oklch(…)，交给画布归一最稳
+  function cssColorToHex(color: string): string {
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1
+      canvas.height = 1
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      if (!ctx) return ''
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 1, 1)
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+      if (a < 250) return ''
+      return '#' + [r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')
+    } catch {
+      return ''
+    }
+  }
+
+  // 字体可选性按像素比对：同一串字用「候选栈」与「把候选里的具名字体全抹掉、只留兜底
+  // 泛型」各画一遍，逐字节相同就说明系统里一个具名字体都没有（鸿蒙只带 HarmonyOS Sans，
+  // 宋 / 楷 / 仿宋全回落到它）。返回「画出同一副字形」的分组——设置里每组只给一个选项，
+  // 不摆点了没反应的选项；只有一组时整行不出。
+  let fontGroupsCache: ReadingFontKey[][] | null = null
+  function readingFontGroups(): ReadingFontKey[][] {
+    if (fontGroupsCache) return fontGroupsCache
+    const keys = READING_FONTS.map((font) => font.key)
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = 160
+      canvas.height = 32
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      if (!ctx) return [keys]
+      const signature = (stack: string) => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        ctx.font = `20px ${stack}`
+        ctx.fillStyle = '#000'
+        ctx.fillText('永说GEAR 0123', 2, 23)
+        return ctx.getImageData(0, 0, canvas.width, canvas.height).data.join()
+      }
+      const groups = new Map<string, ReadingFontKey[]>()
+      for (const font of READING_FONTS) {
+        let stack = font.stack
+        if (stack.startsWith('var(')) {
+          const probe = document.createElement('span')
+          probe.style.display = 'none'
+          probe.className = 'wxl-root'
+          document.body.appendChild(probe)
+          stack = getComputedStyle(probe).getPropertyValue('--wxl-serif') || 'serif'
+          probe.remove()
+        }
+        const generic = /(?:serif|sans-serif|system-ui|monospace|cursive|fantasy)\s*$/.exec(stack)?.[0] || 'serif'
+        const actual = signature(stack)
+        if (actual === signature(`"__wxl_missing__", ${generic}`)) continue
+        const group = groups.get(actual)
+        if (group) group.push(font.key)
+        else groups.set(actual, [font.key])
+      }
+      fontGroupsCache = [...groups.values()]
+    } catch {
+      return [keys]
+    }
+    return fontGroupsCache
+  }
+
   function readReadingProgressStore(): Record<string, BookReadingProgress> {
     try {
       const value = JSON.parse(localStorage.getItem(READING_PROGRESS_KEY) || '{}')
@@ -1706,7 +2104,7 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     })
   }
 
-  function ReadWorkspace({ book, refreshKey, active }: { book: Book | null; refreshKey: number; active: boolean }) {
+  function ReadWorkspace({ book, refreshKey, active, onLeave }: { book: Book | null; refreshKey: number; active: boolean; onLeave?: () => void }) {
     const [chapters, setChapters] = useState<Chapter[]>([])
     const [phase, setPhase] = useState<LoadPhase>('idle')
     const [error, setError] = useState('')
@@ -1721,6 +2119,12 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     const [settingsOpen, setSettingsOpen] = useState(false)
     const [scrollPct, setScrollPct] = useState(0)
     const [illustrationCount, setIllustrationCount] = useState(0)
+    // 手机：全屏阅读（沉浸）、底部浮层（目录 / 设置）、工具条收起态
+    const phone = usePhoneMedia()
+    const [full, setFull] = useState(false)
+    const [sheet, setSheet] = useState<ReaderSheetKind | null>(null)
+    const [barsHidden, setBarsHidden] = useState(false)
+    const [barsTick, setBarsTick] = useState(0)
     const readSeq = useRef(0)
     const readerScrollRef = useRef<HTMLDivElement>(null)
     const paperRef = useRef<HTMLElement>(null)
@@ -1728,6 +2132,15 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     const pendingRestoreRef = useRef<{ path: string; top: number; ratio: number } | null>(null)
     const latestPositionRef = useRef({ path: '', top: 0, ratio: 0 })
     const saveTimerRef = useRef(0)
+    const immersedRef = useRef(false)
+    const sheetRef = useRef<ReaderSheetKind | null>(null)
+    const selectedRef = useRef(false)
+    const readEntryRef = useRef(false)
+    const depthRef = useRef(0)
+    const onLeaveRef = useRef(onLeave)
+    useEffect(() => {
+      onLeaveRef.current = onLeave
+    }, [onLeave])
 
     const load = useCallback(async () => {
       if (!book) { setChapters([]); setCurrent(-1); setContent(''); setPhase('idle'); return }
@@ -1847,6 +2260,174 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
       }
     }, [settingsOpen])
 
+    // ── 手机 ────────────────────────────────────────────────────────────────
+    // 历史记录三级：阅读页签（wxlRead）→ 全屏（wxlFull）→ 浮层（wxlSheet）。系统返回键
+    // 逐级退：收浮层 → 退全屏 → 回书架，而不是直接退出壳。每条记录带 wxlDepth（本阅读器
+    // 压在历史栈上的第几条），离开阅读页签时照它一次退干净——面板被切走时本组件同步卸载，
+    // 靠事件通知面板收尾是来不及的（2026-12-20 真机：底栏换板块后记录残留，别的面板里
+    // 返回键白按一下）。
+    const historyState = () => {
+      try {
+        return (history.state || {}) as Record<string, unknown>
+      } catch {
+        return {}
+      }
+    }
+
+    // 回书架：压着的记录一次退完（popstate 里切页签）；历史不可用就直接切
+    const leaveReader = useCallback(() => {
+      if (depthRef.current > 0 && historyState()[READ_HISTORY_KEY]) {
+        try {
+          history.go(-depthRef.current)
+          return
+        } catch {
+          // 历史不可用就直接切页签
+        }
+      }
+      onLeaveRef.current?.()
+    }, [])
+
+    const showBars = useCallback(() => {
+      setBarsHidden(false)
+      setBarsTick((tick) => tick + 1)
+    }, [])
+
+    const openSheet = useCallback((kind: ReaderSheetKind) => {
+      setSheet(kind)
+      sheetRef.current = kind
+      try {
+        const base = historyState()
+        // 已开着浮层就只换类型不叠历史；浮层占一条历史记录，返回键收浮层
+        if (base[SHEET_HISTORY_KEY]) history.replaceState({ ...base, [SHEET_HISTORY_KEY]: kind }, '')
+        else {
+          depthRef.current += 1
+          history.pushState({ ...base, [SHEET_HISTORY_KEY]: kind, [DEPTH_HISTORY_KEY]: depthRef.current }, '')
+        }
+      } catch {
+        // 推不进历史就只靠点遮罩收
+      }
+    }, [])
+
+    const closeSheet = useCallback(() => {
+      if (historyState()[SHEET_HISTORY_KEY]) {
+        try {
+          history.back()
+          return
+        } catch {
+          // 历史不可用就直接收
+        }
+      }
+      setSheet(null)
+      sheetRef.current = null
+    }, [])
+
+    useLayoutEffect(() => {
+      // 进阅读页签：上次是全屏就照旧
+      if (!phone || !active || !book) return
+      if (loadPhoneFocus()) setFull(true)
+    }, [phone, active, book?.name])
+
+    useEffect(() => {
+      // 离开阅读页签 / 手机模式关闭：全屏与浮层一并收掉
+      if (phone && active) return
+      setFull(false)
+      setSheet(null)
+      sheetRef.current = null
+      readEntryRef.current = false
+    }, [phone, active])
+
+    useEffect(() => {
+      // 沉浸申请跟「阅读页签 + 是否全屏」走；卸载时撤回
+      if (!phone || !active || !book) {
+        if (immersedRef.current) {
+          immersedRef.current = false
+          dispatchImmerse(false)
+        }
+        return
+      }
+      immersedRef.current = true
+      dispatchImmerse(true, full ? 'all' : 'top')
+    }, [phone, active, full, book?.name])
+
+    useEffect(() => () => {
+      if (immersedRef.current) {
+        immersedRef.current = false
+        dispatchImmerse(false)
+      }
+    }, [])
+
+    useEffect(() => {
+      if (!phone || !active) return
+      return () => {
+        // 离开阅读页签（切页签 / 面板被切走卸载）：压在历史栈上的记录一次退干净
+        if (depthRef.current > 0 && historyState()[READ_HISTORY_KEY]) {
+          try {
+            history.go(-depthRef.current)
+          } catch {
+            // 历史不可用就算了
+          }
+        }
+        depthRef.current = 0
+      }
+    }, [phone, active])
+
+    useEffect(() => {
+      if (!phone || !active || !book) return
+      try {
+        // 阅读页签占一条历史记录；换了一本书不重复推
+        if (!readEntryRef.current) {
+          readEntryRef.current = true
+          depthRef.current += 1
+          history.pushState({ [READ_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current }, '')
+        }
+        // 全屏自己也占一条：返回键只退全屏。由偏好恢复出来的全屏同样要补这条
+        if (full && !historyState()[FULL_HISTORY_KEY]) {
+          depthRef.current += 1
+          history.pushState({ ...historyState(), [FULL_HISTORY_KEY]: 1, [DEPTH_HISTORY_KEY]: depthRef.current }, '')
+        }
+      } catch {
+        // 推不进历史就只靠浮层里的「书架」返回
+      }
+      const onPop = () => {
+        const state = historyState()
+        // 退到哪一条，栈上就还压着几条（不是本阅读器的记录 = 0）
+        if (typeof state[DEPTH_HISTORY_KEY] === 'number') depthRef.current = state[DEPTH_HISTORY_KEY]
+        else if (!state[READ_HISTORY_KEY]) depthRef.current = 0
+        const open = state[SHEET_HISTORY_KEY]
+        const next = open === 'toc' || open === 'settings' ? open : null
+        setSheet(next)
+        sheetRef.current = next
+        // 全屏记录被返回键退掉：只退全屏、仍留在阅读页签；偏好不动，下次进照旧全屏
+        if (full && !state[FULL_HISTORY_KEY]) setFull(false)
+        if (!state[READ_HISTORY_KEY]) onLeaveRef.current?.()
+      }
+      window.addEventListener('popstate', onPop)
+      return () => window.removeEventListener('popstate', onPop)
+    }, [phone, active, full, book?.name])
+
+    useEffect(() => {
+      // 工具条呼出后一阵没碰就收起；浮层开着时不计时
+      if (!phone || barsHidden || sheet) return
+      const timer = window.setTimeout(() => setBarsHidden(true), BARS_IDLE_MS)
+      return () => window.clearTimeout(timer)
+    }, [phone, barsHidden, sheet, barsTick])
+
+    useEffect(() => {
+      // 手机上系统状态栏 / 导航条跟随阅读底色：上游前端靠 <meta name="theme-color"> 向外壳
+      // 报主题色（壳与 PWA 浏览器都读它）。阅读时换成阅读面的实际底色——夜墨在浅色应用里
+      // 上下才不会各留一条白边；离开阅读 / 换背景时还原
+      if (!phone || !active || !book) return
+      const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+      const reader = readerScrollRef.current?.closest<HTMLElement>('.wxl-reader') ?? null
+      if (!meta || !reader) return
+      const previous = meta.content
+      const color = cssColorToHex(getComputedStyle(reader).backgroundColor)
+      if (color) meta.content = color
+      return () => {
+        if (color && meta.content === color) meta.content = previous
+      }
+    }, [phone, active, book?.name, prefs.background])
+
     useEffect(() => {
       if (!active || contentPhase !== 'ready' || current < 0 || !chapters[current]) return
       const pending = pendingRestoreRef.current
@@ -1928,6 +2509,63 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
       headings?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
 
+    const toggleFull = () => {
+      if (!phone) {
+        setFocusMode((value) => !value)
+        return
+      }
+      if (full) {
+        // 全屏的历史记录还在就退一格（popstate 里收尾），顺便清掉「记住全屏」
+        savePhoneFocus(false)
+        if (historyState()[FULL_HISTORY_KEY]) {
+          try {
+            history.back()
+            return
+          } catch {
+            // 历史不可用就直接退
+          }
+        }
+        setFull(false)
+        return
+      }
+      setFull(true)
+      savePhoneFocus(true)
+      showBars()
+    }
+
+    const nudgeFont = (delta: number) => {
+      setPrefs((value) => ({ ...value, fontSize: clampNumber(value.fontSize + delta, READING_SIZE_MIN, READING_SIZE_MAX, value.fontSize) }))
+      showBars()
+    }
+
+    const handleReaderPointerDown = () => {
+      // 按下时已有选字：这一下只是取消选择，不当翻屏
+      selectedRef.current = String(window.getSelection?.() || '').length > 0
+    }
+
+    const handleReaderTap = (event: ReactMouseEvent<HTMLDivElement>) => {
+      const el = event.currentTarget
+      if (selectedRef.current) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest?.('a, button, input, select, textarea, img, svg, [role="button"], [contenteditable="true"]')) return
+      const rect = el.getBoundingClientRect()
+      const x = (event.clientX - rect.left) / Math.max(1, rect.width)
+      if (x > TAP_EDGE && x < 1 - TAP_EDGE) {
+        // 正中：呼出 / 收起工具条
+        if (barsHidden) showBars()
+        else setBarsHidden(true)
+        return
+      }
+      const step = el.clientHeight * 0.86
+      if (x >= 1 - TAP_EDGE) {
+        // 右侧下一屏；已在章末就进下一章
+        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) jump(1)
+        else if (typeof el.scrollBy === 'function') el.scrollBy({ top: step, behavior: 'smooth' })
+      } else if (el.scrollTop > 4 && typeof el.scrollBy === 'function') {
+        el.scrollBy({ top: -step, behavior: 'smooth' })
+      }
+    }
+
     if (!book) return <EmptyState title="先选择一部作品" copy="从书架打开一本书，或在顶部选择作品后进入阅读室。" />
 
     const filtered = chapters.filter((chapter) => {
@@ -1938,10 +2576,13 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     const headings = markdownHeadingList(stripLeadingMarkdownTitle(content))
     const bookProgress = chapters.length === 0 ? 0 : Math.round(((Math.max(0, current) + (chapter ? 1 : 0)) / chapters.length) * 100)
     const fontLabel = READING_FONTS.find((font) => font.key === prefs.fontKey)?.label || READING_FONTS[0].label
-    const workspaceClass = `wxl-read-workspace${tocCollapsed ? ' is-toc-collapsed' : ''}${!infoOpen ? ' is-info-collapsed' : ''}${focusMode ? ' is-focus' : ''}`
+    const focused = phone ? full : focusMode
+    const workspaceClass = `wxl-read-workspace${tocCollapsed ? ' is-toc-collapsed' : ''}${!infoOpen ? ' is-info-collapsed' : ''}${focused ? ' is-focus' : ''}${phone ? ' is-phone' : ''}`
 
     return (
       <div className={workspaceClass} data-reading-surface={prefs.background}>
+        {/* 手机：目录 / 阅读信息是底部浮层（ReaderSheet），不占正文 */}
+        {!phone && (
         <aside className="wxl-chapter-rail" aria-label="定稿章节目录">
           <div className="wxl-pane-head">
             <span className="wxl-pane-title">定稿目录</span>
@@ -1982,7 +2623,43 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
             </div>
           </div>
         </aside>
+        )}
         <section className="wxl-reader" aria-label="阅读正文">
+          {phone ? (
+            <div className={`wxl-reader-head is-phone${barsHidden ? ' is-hidden' : ''}`}>
+              <button
+                type="button"
+                className="wxl-reader-tool"
+                onClick={() => (sheet === 'toc' ? closeSheet() : openSheet('toc'))}
+                aria-label="目录"
+                aria-expanded={sheet === 'toc'}
+              >
+                <IconFlatListOutlineRegular size={18} />
+              </button>
+              <div className="wxl-reader-head-copy">
+                <strong>{chapter ? chapter.title || chapter.name : book.name}</strong>
+                <span>{chapter ? `${book.name} · ${current + 1}/${chapters.length} · 本章 ${scrollPct}%` : '选择章节开始阅读'}</span>
+              </div>
+              <button
+                type="button"
+                className={`wxl-reader-tool${sheet === 'settings' ? ' is-active' : ''}`}
+                onClick={() => (sheet === 'settings' ? closeSheet() : openSheet('settings'))}
+                aria-label="阅读设置"
+                aria-expanded={sheet === 'settings'}
+              >
+                <span className="wxl-reader-aa">Aa</span>
+              </button>
+              <button
+                type="button"
+                className={`wxl-reader-tool${full ? ' is-active' : ''}`}
+                onClick={toggleFull}
+                aria-label={full ? '退出全屏阅读' : '全屏阅读'}
+                aria-pressed={full}
+              >
+                <IconFullscreenOutlineRegular size={18} />
+              </button>
+            </div>
+          ) : (
           <div className="wxl-reader-head">
             <button
               className={`wxl-reader-tool${tocCollapsed ? '' : ' is-active'}`}
@@ -2116,6 +2793,7 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
               <IconChevronRightOutlineRegular size={13} />
             </button>
           </div>
+          )}
           <div
             className="wxl-read-progress"
             role="progressbar"
@@ -2126,7 +2804,13 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
           >
             <span style={{ width: `${scrollPct}%` }} />
           </div>
-          <div className="wxl-reader-scroll" ref={readerScrollRef} onScroll={handleReaderScroll}>
+          <div
+            className="wxl-reader-scroll"
+            ref={readerScrollRef}
+            onScroll={handleReaderScroll}
+            onClick={phone ? handleReaderTap : undefined}
+            onPointerDown={phone ? handleReaderPointerDown : undefined}
+          >
             {contentPhase === 'loading' && <Skeleton rows={14} />}
             {contentPhase === 'failed' && <ErrorState title="正文读取失败" copy={error} onRetry={() => void openChapter(current)} />}
             {!chapter && contentPhase === 'idle' && <EmptyState title="选择一章开始阅读" copy="阅读室只显示“定稿”目录中的发布版本，不混入草稿。" />}
@@ -2168,7 +2852,41 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
               </article>
             )}
           </div>
+          {phone ? (
+            <div className={`wxl-read-dock${barsHidden ? ' is-hidden' : ''}`}>
+              <button type="button" className="wxl-dock-btn" onClick={() => jump(-1)} disabled={current <= 0}>
+                <IconChevronLeftOutlineRegular size={16} />
+                上一章
+              </button>
+              <div className="wxl-dock-size" role="group" aria-label="正文字号">
+                <button
+                  type="button"
+                  className="wxl-dock-step"
+                  onClick={() => nudgeFont(-1)}
+                  disabled={prefs.fontSize <= READING_SIZE_MIN}
+                  aria-label="减小字号"
+                >
+                  A−
+                </button>
+                <span>{prefs.fontSize}</span>
+                <button
+                  type="button"
+                  className="wxl-dock-step"
+                  onClick={() => nudgeFont(1)}
+                  disabled={prefs.fontSize >= READING_SIZE_MAX}
+                  aria-label="增大字号"
+                >
+                  A+
+                </button>
+              </div>
+              <button type="button" className="wxl-dock-btn" onClick={() => jump(1)} disabled={current < 0 || current >= chapters.length - 1}>
+                下一章
+                <IconChevronRightOutlineRegular size={16} />
+              </button>
+            </div>
+          ) : null}
         </section>
+        {!phone && (
         <aside className="wxl-read-aside" aria-label="阅读信息">
           <div className="wxl-pane-head"><span className="wxl-pane-title">阅读信息</span></div>
           <div className="wxl-aside-body">
@@ -2221,6 +2939,252 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
             </section>
           </div>
         </aside>
+        )}
+        {phone && sheet ? (
+          <ReaderSheet
+            kind={sheet}
+            book={book}
+            rows={filtered}
+            chapters={chapters}
+            phase={phase}
+            error={error}
+            query={query}
+            onQuery={setQuery}
+            current={current}
+            chapter={chapter}
+            headings={headings}
+            scrollPct={scrollPct}
+            bookProgress={bookProgress}
+            prefs={prefs}
+            onPrefs={setPrefs}
+            onPick={(index: number) => {
+              void openChapter(index)
+              closeSheet()
+            }}
+            onOutline={(index: number) => {
+              closeSheet()
+              jumpToHeading(index)
+            }}
+            onShelf={leaveReader}
+            onClose={closeSheet}
+          />
+        ) : null}
+      </div>
+    )
+  }
+
+  // 手机阅读器的底部浮层：目录（章节 / 本章小节 + 回书架）或阅读设置。占一条历史记录
+  // （ReadWorkspace 的 popstate 收尾），系统返回键收浮层。
+  function ReaderSheet(props: {
+    kind: ReaderSheetKind
+    book: Book
+    rows: Chapter[]
+    chapters: Chapter[]
+    phase: LoadPhase
+    error: string
+    query: string
+    onQuery: (value: string) => void
+    current: number
+    chapter: Chapter | null
+    headings: Array<{ level: number; title: string }>
+    scrollPct: number
+    bookProgress: number
+    prefs: ReadingPrefs
+    onPrefs: (update: (value: ReadingPrefs) => ReadingPrefs) => void
+    onPick: (index: number) => void
+    onOutline: (index: number) => void
+    onShelf: () => void
+    onClose: () => void
+  }) {
+    const { prefs, onPrefs } = props
+    const [segment, setSegment] = useState<'chapters' | 'outline'>('chapters')
+    const bodyRef = useRef<HTMLDivElement>(null)
+
+    useEffect(() => {
+      // 打开目录时把当前章滚到眼前
+      bodyRef.current?.querySelector('.is-active')?.scrollIntoView({ block: 'center' })
+    }, [props.kind, segment])
+
+    const patch = (change: Partial<ReadingPrefs>) => onPrefs((value) => ({ ...value, ...change }))
+    const nudgeSize = (delta: number) =>
+      onPrefs((value) => ({ ...value, fontSize: clampNumber(value.fontSize + delta, READING_SIZE_MIN, READING_SIZE_MAX, value.fontSize) }))
+    // 每组同一副字形只给一个选项；当前字体所在的那组用当前字体的名字
+    const fontChips = readingFontGroups()
+      .filter((group) => group.length > 0)
+      .map((group) => (group.includes(prefs.fontKey) ? prefs.fontKey : group[0]))
+    const showFonts = fontChips.length > 1
+
+    if (props.kind === 'toc') {
+      const outline = segment === 'outline' && !!props.chapter && props.headings.length > 0
+      return (
+        <div className="wxl-sheet-layer" onClick={(event) => { if (event.target === event.currentTarget) props.onClose() }}>
+          <div className="wxl-sheet-scrim" onClick={props.onClose} />
+          <div className="wxl-sheet" role="dialog" aria-modal="true" aria-label="目录">
+            <div className="wxl-sheet-grab" aria-hidden="true" />
+            <div className="wxl-sheet-head">
+              <div>
+                <strong>{props.book.name}</strong>
+                <span>{props.chapters.length} 章 · 全书 {props.bookProgress}%</span>
+              </div>
+              <button type="button" className="wxl-sheet-tool" onClick={props.onShelf}>
+                <IconFolderOpenOutlineRegular size={16} />
+                书架
+              </button>
+              <button type="button" className="wxl-sheet-tool" onClick={props.onClose} aria-label="收起目录">
+                <IconCloseOutlineRegular size={18} />
+              </button>
+            </div>
+            <div className="wxl-sheet-tools">
+              <Input
+                className="wxl-search"
+                value={props.query}
+                onChange={(event) => props.onQuery(event.target.value)}
+                placeholder="筛选章节"
+                aria-label="筛选章节"
+                icon={<IconSearchOutlineRegular size={13} />}
+              />
+            </div>
+            {props.chapter && props.headings.length > 0 ? (
+              <div className="wxl-sheet-seg" role="tablist" aria-label="目录类型">
+                <button type="button" role="tab" aria-selected={!outline} onClick={() => setSegment('chapters')}>章节 {props.rows.length}</button>
+                <button type="button" role="tab" aria-selected={outline} onClick={() => setSegment('outline')}>本章小节 {props.headings.length}</button>
+              </div>
+            ) : null}
+            <div className="wxl-sheet-body" ref={bodyRef}>
+              {outline ? (
+                <div className="wxl-read-outline">
+                  {props.headings.map((heading, index) => (
+                    <button
+                      type="button"
+                      key={`${heading.title}:${index}`}
+                      style={{ '--wxl-outline-level': heading.level - 1 } as CSSProperties}
+                      onClick={() => props.onOutline(index)}
+                    >
+                      {heading.title}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  {props.phase === 'loading' && <Skeleton rows={8} />}
+                  {props.phase === 'failed' && <ErrorState title="章节读取失败" copy={props.error} />}
+                  {props.phase === 'ready' && props.chapters.length === 0 && <EmptyState title="还没有定稿" copy="把发布稿放进“定稿”目录，或让文学会话用 wenxue_final_write 入库。" />}
+                  {props.phase === 'ready' && props.rows.length === 0 && props.chapters.length > 0 && <EmptyState title="没有匹配的章节" copy="换个关键词，或清空筛选。" />}
+                  <div className="wxl-chapter-list">
+                    {props.rows.map((row) => {
+                      const index = props.chapters.indexOf(row)
+                      return (
+                        <button
+                          type="button"
+                          className={`wxl-list-button${index === props.current ? ' is-active' : ''}`}
+                          key={row.path}
+                          onClick={() => props.onPick(index)}
+                        >
+                          <span className="wxl-list-index">{row.number > 0 ? String(row.number).padStart(2, '0') : '—'}</span>
+                          <span className="wxl-list-copy">
+                            <span className="wxl-list-title">{row.title || row.name}</span>
+                            <span className="wxl-list-meta"><span>{formatWords(row.words)}</span><span>约 {readingMinutes(row.words)} 分钟</span></span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )
+    }
+
+    return (
+      <div className="wxl-sheet-layer" onClick={(event) => { if (event.target === event.currentTarget) props.onClose() }}>
+        <div className="wxl-sheet-scrim" onClick={props.onClose} />
+        <div className="wxl-sheet" role="dialog" aria-modal="true" aria-label="阅读设置">
+          <div className="wxl-sheet-grab" aria-hidden="true" />
+          <div className="wxl-sheet-head">
+            <div>
+              <strong>阅读设置</strong>
+              <span>自动保存</span>
+            </div>
+            <button type="button" className="wxl-sheet-tool" onClick={props.onClose} aria-label="收起阅读设置">
+              <IconCloseOutlineRegular size={18} />
+            </button>
+          </div>
+          <div className="wxl-sheet-body">
+            {showFonts ? (
+              <div className="wxl-sheet-row">
+                <span className="wxl-sheet-label">字体</span>
+                <div className="wxl-chips" role="radiogroup" aria-label="正文字体">
+                  {fontChips.map((key) => (
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={prefs.fontKey === key}
+                      className="wxl-chip"
+                      key={key}
+                      onClick={() => patch({ fontKey: key })}
+                    >
+                      {READING_FONTS.find((font) => font.key === key)?.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="wxl-sheet-row">
+              <span className="wxl-sheet-label">背景</span>
+              <div className="wxl-chips" role="radiogroup" aria-label="阅读背景">
+                {READING_BACKGROUNDS.map((item) => (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={prefs.background === item.key}
+                    className={`wxl-chip is-surface-${item.key}`}
+                    key={item.key}
+                    onClick={() => patch({ background: item.key })}
+                  >
+                    <span className="wxl-chip-swatch" aria-hidden="true" />
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="wxl-sheet-row">
+              <span className="wxl-sheet-label">字号</span>
+              <button type="button" className="wxl-step" onClick={() => nudgeSize(-1)} disabled={prefs.fontSize <= READING_SIZE_MIN} aria-label="减小字号">A−</button>
+              <input
+                type="range"
+                min={READING_SIZE_MIN}
+                max={READING_SIZE_MAX}
+                step="1"
+                value={prefs.fontSize}
+                onChange={(event) => patch({ fontSize: clampNumber(event.target.value, READING_SIZE_MIN, READING_SIZE_MAX, prefs.fontSize) })}
+                aria-label="正文字号"
+              />
+              <button type="button" className="wxl-step" onClick={() => nudgeSize(1)} disabled={prefs.fontSize >= READING_SIZE_MAX} aria-label="增大字号">A+</button>
+              <output>{prefs.fontSize}px</output>
+            </div>
+            <div className="wxl-sheet-row">
+              <span className="wxl-sheet-label">行距</span>
+              <input
+                type="range"
+                min={READING_LEADING_MIN}
+                max={READING_LEADING_MAX}
+                step="0.02"
+                value={prefs.lineHeight}
+                onChange={(event) => patch({ lineHeight: clampNumber(event.target.value, READING_LEADING_MIN, READING_LEADING_MAX, prefs.lineHeight, 0.02) })}
+                aria-label="正文行距"
+              />
+              <output>{prefs.lineHeight.toFixed(2)}</output>
+            </div>
+            <div className="wxl-sheet-row">
+              <span className="wxl-sheet-label">进度</span>
+              <span className="wxl-sheet-note">
+                本章 {props.scrollPct}%{props.chapter ? ` · ${props.current + 1}/${props.chapters.length} 章` : ''} · 全书 {props.bookProgress}%
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
     )
   }
@@ -3411,7 +4375,7 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
   }
 
   return (
-    <div className="wxl-root">
+    <div className="wxl-root" data-wxl-tab={tab}>
       <style>{ROOT_CSS}</style>
       <header className="wxl-header">
         <div className="wxl-brand">
@@ -3519,7 +4483,7 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
           />
         </div>
         <div hidden={tab !== 'read'} style={{ height: '100%' }}>
-          <ReadWorkspace book={currentBook} refreshKey={refreshKey} active={tab === 'read'} />
+          <ReadWorkspace book={currentBook} refreshKey={refreshKey} active={tab === 'read'} onLeave={() => setTab('shelf')} />
         </div>
         <div hidden={tab !== 'illustrations'} style={{ height: '100%' }}>
           <IllustrationsView book={currentBook?.name || ''} refreshKey={refreshKey} />
