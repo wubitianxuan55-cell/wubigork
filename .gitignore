@@ -63,3 +63,6 @@ sidecar/*.exe
 # vendored ACP adapter ships its own (untracked) dependency folder one level deeper than
 # /plugins/*/node_modules/ reaches; keep it out of git as well.
 /plugins/@goodjin2/*/node_modules/
+
+# HarmonyOS shell build cache
+tools/gaea-mobile-shell/.hvigor/
