@@ -1,56 +1,75 @@
-# Gaea 手机壳（HarmonyOS ArkTS，阶段 5c）
+# Gaea 手机壳（HarmonyOS ArkTS，阶段 5c/5d；当前 1.2.1）
 
 纯血鸿蒙（HarmonyOS NEXT）自用壳：ArkUI `Web` 组件加载 Gaea。功能最小集：
 
-- **开机片随包**（壳自己的开场）：冷开原生播 `rawfile\boot-film.mp4`（构建时从宿主当前
-  开机动画模板同步），不走网络；播完页面还没好就停末帧等，首载有结果且播完才淡出
-  揭幕，点一下立即揭幕。网页那套开机动画在壳里不播：`javaScriptOnDocumentStart` 在
-  页面任何脚本之前把 dsh-boot-suite 首屏兜底脚本要读的两个「已播」标记写进存储。
-  根因：网页每播一次就从网络重拉 12.5MB 的视频（媒体分段请求不走磁盘缓存），过隧道
-  约 50 秒；真机实测冷开整页线传因此从 13.8MB 降到 1.01MB。
+- **开机片随包**（壳自己的开场，手机专属竖屏片）：冷开全屏播 `rawfile\boot-film.mp4`
+  （9:16 竖屏、绘梦 xAI 链生成，入库在 `boot\boot-film.mp4`，构建脚本拷进 rawfile，
+  不走网络；来历见 `docs/gaea-boot-suite-guide-2026-12-18.md` §8.5）；
+  `ImageFit.Cover` 全屏铺满（屏幕约 9:19.4，9:16 的片子左右各裁一点，构图留了安全边）。
+  遮罩层从第一帧起就不透明、底色与片底同为近黑 `#05050A`，只有视频本体在起播时淡入；
+  系统启动窗同色、图标透明——冷开没有浅色闪屏、不透网页残影，也不显黑边。
+  播完页面还没好就停末帧等，首载有结果且播完才 600ms 淡出揭幕，点一下立即揭幕。
+  网页那套开机动画在壳里不播：`javaScriptOnDocumentStart` 在页面任何脚本之前把
+  dsh-boot-suite 首屏兜底脚本要读的两个「已播」标记写进存储。根因：网页每播一次就
+  从网络重拉十几 MB 的视频（媒体分段请求不走磁盘缓存），过隧道约 50 秒；真机实测
+  冷开整页线传因此在 1.1.0 从 13.8MB 降到 1.01MB。
 - **内外网自动切换**（照 OA 案例 auto 语义）：启动探局域网（HEAD 宿主匿名图标路由，
   2.5s 超时）优先，不通切外网隧道。`netAvailable` 与 `netLost` 两种网络事件都监听、
   去抖后重探测——离开 Wi-Fi 回落流量、回到 Wi-Fi 都能热切；叠在一起的探测只认最后
-  一次的结果。切换走 `controller.loadUrl`（应用发起的导航，不带上游围栏会拒的跨站标记）。
+  一次的结果。切换走 `controller.loadUrl`（应用发起的导航，不带上游围栏会拒的跨站标记）；
+  载入期间挂壳自己的「正在连接 Gaea…」遮罩，载完清空网页历史（ArkWeb 把新页面接在旧
+  历史后面，不清的话返回键会退回旧基址上的页面）。
 - **自定义 UA**：先设 UA 再首载，追加 `GaeaShell/1.0`（后缀只让壳在日志与宿主日志里
   可辨认）。
 - **不扩展安全区**：Gaea 前端不处理 `safe-area-inset`（2026-12-19 实测两份样式表零
   命中），沉浸到状态栏/导航条底下会压住顶栏与输入框。键盘避让走 ArkUI 默认路径
   （网页视口高度压到键盘上方；真机实测 743→457，输入框可见）。屏幕常亮。
-- **返回键**：先收键盘；网页历史可后退则后退，否则回桌面。
+- **返回键**：先收键盘；网页历史可后退则后退，否则压后台（状态保留）。每次按键打一行
+  取证日志 `back press: accessBackward=… entries=… index=…`。
+- **网页侧的手机模式不在壳里**：视口 <768px 时 Gaea 页面自己切手机布局（底部板块栏、
+  文学沉浸式阅读），与 UA 无关；说明见手册「网页侧的手机模式」。
 - **文件选择 / 相机麦克风**：`onShowFileSelector` 走系统面板。设备权限声明 + 首启问
   一次（Preferences 记账，拒了不纠缠）；网页申请设备时经 `GaeaPerm` 先补系统权限，
   再把用户放行的那部分回授网页。
 - **壳更新检测**：局域网下探测宿主 `/gaea-mobile/shell-version.json`——比已装包的真实
-  `versionCode`（`bundleManager` 读，不另维护常量）高、或宿主当前开机片的指纹与包里的
-  对不上，即弹窗提示。鸿蒙不开放自签名调试应用的应用内安装，更新=检测 + 提示 +
-  电脑端重装（`scripts\build-mobile-shell.ps1 -Publish -Install`）。web 层永远随宿主更新。
+  `versionCode`（`bundleManager` 读，不另维护常量）高即弹窗提示（手机开机片随包走，
+  只在重出包时才会换，versionCode 递增已覆盖）。鸿蒙不开放自签名调试应用的应用内安装，
+  更新=检测 + 提示 + 电脑端重装（`scripts\build-mobile-shell.ps1 -Publish -Install`）。
+  web 层永远随宿主更新。
+- **系统状态栏 / 导航条随页面主题色**：两条系统栏是透明的，露出的是窗口底色——启动即把
+  窗口底色压成片底的近黑；上游前端维护的 `<meta name="theme-color">` 由壳在文档开始
+  注入的脚本盯住、经 console 上报（`GaeaShell:theme:#rrggbb|d|l`），壳据此同步状态栏、
+  导航条与窗口底色。揭幕之前只记账不上色（否则片底会挂一条白条）。首载就绪那一行仍按
+  `body` 的 `data-ds-dark-theme` 判明暗（`page nav bar -> dark/light`）。
 - **Debug 包开 DevTools 调试口**（`BuildProfile.DEBUG` 才开，Release 包不开）：电脑端经
   DevTools 协议直接量壳内页面。
 - **真机测试走工具箱**：`scripts\mobile-shell-phone.ps1`（看壳日志、冷开取证、自己开关
-  Wi-Fi 测热切、量页面、截图、按键）+ `scripts\mobile-shell-cdp.mjs`，用法见手册
-  「真机工具箱」；看壳日志前先 `quiet`（原因见手册排障）。
+  Wi-Fi 测热切、量页面、截图、按键）+ `scripts\mobile-shell-cdp.mjs`（重载、触摸、截图、
+  任意协议命令；`tap` 是真实触摸，测返回键前先点一下），用法见手册「真机工具箱」；
+  看壳日志前先 `quiet`（原因见手册排障）。
 
 **构建、签名、装机、更新全程命令行**，见 `docs/gaea-mobile-shell-build.md`；
 脚本是 `scripts\build-mobile-shell.ps1`（带齐 DevEco 的 SDK / node / JBR 环境；构建前
-同步开机片）。地址等编译期常量在 `common/GaeaNet.ets` 的 `ShellConfig`。
+把 `boot\boot-film.mp4` 拷进 rawfile）。地址等编译期常量在 `common/GaeaNet.ets` 的
+`ShellConfig`。
 
 源码 `entry/src/main/ets/`：
 
-- `pages/Index.ets` 主页面（Web 组件、开机片层、网络事件、返回键、授权桥、开机片抑制脚本）
+- `pages/Index.ets` 主页面（Web 组件、开机片层、系统栏随主题色、网络事件、热切清历史、返回键、授权桥、文档开始注入的禁播 + 主题色上报脚本）
 - `common/GaeaNet.ets` 内外网探测、`ShellConfig`
-- `common/GaeaFilm.ets` 随包开机片的信息（`rawfile\boot-film.json`，构建脚本写出）
+- `common/GaeaFilm.ets` 随包开机片的信息（`rawfile\boot-film.json`，构建脚本写出）与开机阶段的底色常量
 - `common/GaeaPerm.ets` 系统权限申请
 - `common/GaeaUpdater.ets` 壳更新检测
-- `entryability/EntryAbility.ets` 开调试口、读开机片信息、首启预申请设备权限、常亮
+- `entryability/EntryAbility.ets` 开调试口、读开机片信息、首启预申请设备权限、常亮、窗口底色初值
 
-编译约束（2026-12-19 踩过）：`$rawfile('…')` 写成字面量时编译器会校验资源存在，而开机片
-是构建时生成的、宿主没有可随包的片子时不存在——所以 `Index.ets` 里用常量转引
-（`$rawfile(FILM_RAWFILE)`），工程在没片子的机器上也能构建。
+编译约束（2026-12-19 踩过）：`$rawfile('…')` 写成字面量时编译器会校验资源存在，而
+`rawfile\boot-film.mp4` 是构建脚本拷出来的生成件——绕过脚本直接手跑 hvigor 时它可能
+还不存在——所以 `Index.ets` 里用常量转引（`$rawfile(FILM_RAWFILE)`），工程在没跑过
+构建脚本时也能编译。
 
 服务端配套（gaea-desktop 宿主半边，一条匿名路由）：
 
 - `GET /gaea-mobile/shell-version.json` → `home/mobile/shell/version.json`
-  （`-Publish` 从 `AppScope/app.json5` 与随包开机片写出，含 `splashRev`；缺失 404）。
+  （`-Publish` 从 `AppScope/app.json5` 写出版本号；缺失 404）。
 - 不提供 HAP 下载——壳装不了下载到的包，匿名面只留版本清单这一条
   （`scripts/host-smoke/feedback.test.mjs` 钉住）。

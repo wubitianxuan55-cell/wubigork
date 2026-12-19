@@ -1,9 +1,11 @@
-# Gaea 手机壳构建与装机手册（2026-12-19，mobile 阶段 5c）
+# Gaea 手机壳构建与装机手册（2026-12-19 建；2026-12-20 更新到壳 1.2.1，mobile 阶段 5c/5d）
 
 自用鸿蒙壳：ArkTS + ArkUI `Web` 组件加载 Gaea。源码在 `tools/gaea-mobile-shell/`，
 **命令行一条龙，不需要打开 DevEco Studio**——只借它的工具链（SDK / node / hvigor / JBR）。
 
-壳自己带开机片（随包，不走网络）、内外网自动热切、UA 追加 `GaeaShell/1.0`。
+壳自己带竖屏开机片（随包，不走网络）、内外网自动热切、UA 追加 `GaeaShell/1.0`，
+系统状态栏 / 导航条跟页面主题色走。网页那一侧另有一套手机模式（底部栏、沉浸式
+阅读），见下「网页侧的手机模式」一节。
 
 ## 前置（一次性）
 
@@ -27,14 +29,14 @@
 powershell -File scripts\build-mobile-shell.ps1
 ```
 
-脚本自己带齐环境、先同步开机片、跑 `hvigor assembleHap`，产物
+脚本自己带齐环境、先把 `boot\boot-film.mp4` 拷进 rawfile、跑 `hvigor assembleHap`，产物
 `tools\gaea-mobile-shell\entry\build\default\outputs\default\entry-default-unsigned.hap`。
 没有签名材料时到此为止，并如实报缺哪些。
 
-**开机片是构建时同步的**（见下「开机片」一节）：脚本读宿主当前的开机动画模板，把视频
-拷成 `rawfile\boot-film.mp4` 并写出 `boot-film.json`，这两个文件是生成件、不入库；
-宿主当前模板不是纯单视频（代码绘制的分幕、两幕）或宿主关了开机动画时，包里不带片子，
-壳就不播开场，构建照常通过。
+**开机片是构建时拷入的**（见下「开机片」一节）：脚本把入库的
+`tools\gaea-mobile-shell\boot\boot-film.mp4` 拷成 `rawfile\boot-film.mp4` 并写出
+`boot-film.json`（内容指纹），这两个文件是生成件、不入库；`boot\` 下没有片子会
+直接报错终止（手机片是必需资产，不再有「不带片子照常出包」的分支）。
 
 ## 签名（一次性；未签名的包真机装不上）
 
@@ -64,31 +66,54 @@ powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
 ```
 
 - 构建 → 签名 → `entry-default-signed.hap`
-- `-Publish`：把 `AppScope\app.json5` 的版本号、连同这次随包的开机片指纹写成
+- `-Publish`：把 `AppScope\app.json5` 的版本号写成
   `home\mobile\shell\version.json`（壳的更新检测读它）
 - `-Install`：手机连着就 `hdc install -r`（没设备会明说，不会装半截）
 
 两个开关可单独用；都不带 = 只构建 + 签名。
 
-## 开机片（壳自己的开场，不走网络）
+## 开机片（手机专属竖屏片，随包、不走网络）
 
 网页那套开机动画在手机上一播就要从网络重拉视频——媒体分段请求不走磁盘缓存，
-2026-12-19 真机实测每次冷开 12.5MB 照拉（过隧道约 50 秒），两处一起解决：
+2026-12-19 真机实测每次冷开 12.5MB 照拉（过隧道约 50 秒）。手机端因此不再复用桌面
+那部 16:9 的《Gaea · 初醒》（横片在竖屏手机上只能居中缩放，上下大片黑边），而是
+为手机单独出的一部竖屏片：
 
-- **壳本地播**：冷开时原生 `Video` 全屏播 `rawfile\boot-film.mp4`（黑底居中、带声），
-  与网页模板的「黑底 + 视频」两层等价。播完页面还没好（隧道首载要几十秒）就停住末帧
-  等并显示进度；首载有结果且片子播完，600ms 淡出揭幕；**点一下屏幕立即揭幕**。
-  只在冷开播（等价于宿主的 session 模式），回前台、内外网热切重载都不重播。
+- **片子的来源**：与桌面成片《Gaea · 初醒》同一套链路——画面走 Gaea 绘梦作业位调
+  本机 xAI `grok-imagine-video-1.5`，旁白走本机 Breeze-TTS-2 的 `char_artistic`
+  沉稳叙事男声（生成、混音、落盘的流程见 `docs\gaea-boot-suite-guide-2026-12-18.md`），
+  规格差别只是：**9:16 竖屏、H.264 + AAC、约 5–8 秒、带旁白**，构图把主体放在
+  中央安全区（手机约 9:19.4，全屏铺满时左右各裁掉一点）。
+- **入库与出包**：片子入库在 `tools\gaea-mobile-shell\boot\boot-film.mp4`；构建时
+  脚本把它拷成 `rawfile\boot-film.mp4`（生成件、不入库）并写出 `boot-film.json`
+  （内容指纹，壳在片子开播时打进日志）。`boot\` 下没有片子构建直接报错。
+- **壳怎么播**：冷开原生 `Video` 全屏 `ImageFit.Cover` 铺满、带声。遮罩层从第一帧起
+  就不透明、底色与片底同为近黑 `#05050A`，只有视频本体在起播时淡入（1.2.0 是整层从
+  透明淡入，底下网页的残影会透出来一下，2026-12-20 真机连拍抓到后改掉）；系统启动窗
+  也压成同一近黑、图标换成透明图——冷开没有浅色闪屏。播完页面还没好（隧道首载约
+  50 秒）就停住末帧等并显示进度（转圈 +「正在连接 Gaea…」）；片子播完且首载有结果，
+  600ms 淡出揭幕（日志 `boot film reveal: film ended (page settled=…)`）；**点一下屏幕
+  立即揭幕**（`boot film reveal: tapped`）。只在冷开播（等价于宿主的 session 模式），
+  回前台、内外网热切重载都不重播。
+- **系统状态栏 / 导航条跟页面主题色**（1.2.1）：这台机子上两条系统栏是透明的，露出的
+  是**窗口底色**——只设 `navigationBarColor` 不生效（1.2.0/1.2.1 实测片播期间上下两条
+  都是系统默认白底）。现在启动即把窗口底色压成片底近黑；上游前端自己维护
+  `<meta name="theme-color">`（随应用明暗更新），壳在文档开始注入一段脚本盯住它，经
+  console 把「#rrggbb|明/暗」报给壳（`onConsole`），壳据此同步状态栏、导航条与窗口底色
+  （日志 `page theme-color -> dark|light #…`）。揭幕之前页面主题只记账不上色（页面加载完
+  往往片子才播一半，这会儿换浅色会在片底挂一条白条）。文学阅读室在手机上阅读时把这个
+  元数据换成阅读面的实际底色——夜墨全屏阅读整屏一致是暗的，离开阅读还原。首载结束
+  那行 `page nav bar -> dark|light` 仍保留（看 `body` 的 `data-ds-dark-theme`）。
 - **网页那套在手机上不播**：壳在文档开始加载时（页面任何脚本之前）把 dsh-boot-suite
   首屏兜底脚本要读的两个「已播」标记写进存储，它读到即整体跳过——所以壳里网络上
   永远不出现这片子（`javaScriptOnDocumentStart`）。宿主侧另有一道按 UA 的门
   （`plugins/gaea-desktop/lib/index.js` 的 `mobileGuard`）管的是手机浏览器 / PWA。
+  注入脚本是**一条** `ScriptItem`：同一条通配规则（`['*']`）下挂两条时第二条不上报
+  （2026-12-20 实测，主题色上报脚本整整一轮没出声）——禁播与上报合成了一段。
 
-**片子的事实源仍是宿主**：`home/dsh-startup.json` 的 `template` →
-`home/startup-templates/<id>/template.json` → 其中唯一的 video 层的 `src`。在宿主设置里
-换了片之后重跑 `scripts\build-mobile-shell.ps1 -Publish -Install`；没重出包之前，壳在
-局域网启动时会并入「发现壳更新」弹窗提示宿主换了开机片（`shell-version.json` 的
-`splashRev` 与包里的指纹对不上即提示）。
+**换片**：生成一部新的竖屏片 → 覆盖 `boot\boot-film.mp4` → 递增
+`AppScope\app.json5` 的 `versionCode` → 重跑 `scripts\build-mobile-shell.ps1 -Publish -Install`。
+手机片随包走、只随壳更新，没有独立的热更或指纹对账（清单里没有开机片字段）。
 
 ## 更新壳
 
@@ -96,7 +121,7 @@ powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
 2. 跑上面那条 `-Publish -Install`。
 
 壳在**局域网**内启动时探测宿主的 `/gaea-mobile/shell-version.json`：比已装包的
-`versionCode` 高、或宿主当前开机片的指纹（`splashRev`）与包里的对不上，就弹窗提示。
+`versionCode` 高就弹窗提示（换开机片=换包，同样走 versionCode 递增）。
 但鸿蒙不开放自签名调试应用的应用内安装，**装新包始终要在电脑端跑这条命令**——
 「自动更新」= 自动检测 + 提示 + 电脑端一条命令。web 层不需要任何更新机制：壳只加载
 宿主 URL，Gaea 更新即最新。
@@ -108,6 +133,10 @@ powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
 地址（只对这两个基底写「已播」标记），所以地址只此一处。
 
 ## 真机验收（2026-12-19，Mate 70 Pro+ / HarmonyOS 7.0.0.111，壳 1.1.0）
+
+下表是 1.1.0（随包片=宿主桌面模板的 16:9 横片、居中 Contain 播放、清单带
+`splashRev`）的历史记录；1.2.0 起换成手机专属竖屏片并重做了系统栏配色，片子、
+更新检测、线传几行已在下面的 1.2.1 表里重验，其余各行沿用。
 
 | # | 项 | 结果 | 证据 |
 |---|---|---|---|
@@ -129,9 +158,87 @@ powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
 | 9 | 壳更新检测 | ✓ | 把清单 `splashRev` 改成对不上的值冷开，弹「发现壳更新」；恢复后日志 `shell update check: up to date` |
 
 两点观察（都不是壳的缺陷，记下备查）：板块内切页不入网页历史，所以返回键从新会话页
-直接回桌面而不是先回首页（前端路由的历史策略）；页面左上角有一截 `/>` 残字，是运行时
-注入到 body 开头的一个裸文本节点（桌面端被应用根节点盖住看不见，手机布局露了出来，
-上游/前端侧问题，来源未查）。
+直接回桌面而不是先回首页（前端路由的历史策略）——2026-12-20 起文学阅读室自己入了
+历史、返回键三级退出（见下节），其余板块内切页仍如此；页面左上角有一截 `/>` 残字，
+是运行时注入到 body 开头的一个裸文本节点（桌面端被应用根节点盖住看不见，手机布局
+露了出来，上游/前端侧问题，来源未查；2026-12-20 冷开后的页面里已查不到这个节点，
+观察保留）。
+
+## 真机验收（2026-12-20，壳 1.2.1：竖屏开机片 + 系统栏随主题色）
+
+1.2.0 的竖屏片当天上真机后连出两个缺陷（片头透出网页残影、片播到一半系统栏变浅色），
+1.2.1 修掉并逐项验收（Mate 70 Pro+ / HarmonyOS 7.0.0.111，versionCode 1000003）。
+工具箱用法见下节。
+
+| # | 项 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 冷开竖屏片铺满、首帧无残影 | ✓ | 冷开连拍（起播后 12 秒内 22 帧）：首帧是系统启动窗的近黑底、无图标；约 800ms 起只有片子在淡入，没有网页残影、没有浅色闪屏；9:16 的片铺满 9:19.4 的屏，主体不被裁 |
+| 2 | 片子开播、指纹对账 | ✓ | `boot film start: rev f96e6e5ed87ccd3e`，与 `boot-film.json` 一致。旁白出声工具箱量不了，**要人听一次** |
+| 3 | 点一下立即揭幕 | ✓ | 冷开 2 秒后点击：`boot film reveal: tapped (page settled=false)`，淡出后落在页面 |
+| 4 | 片完页未到：停末帧等 | ✓ | 清缓存 + 蜂窝冷开（01:12:32 片起、01:13:24 页面载完）：片播完后到载完之间的七帧系统截图都是末帧 + 转圈「正在连接 Gaea…」，状态栏暗底白字；页面一就绪自动揭幕 |
+| 5 | 只在冷开播 | ✓ | 关/开 Wi-Fi 热切两个方向之后日志里都没有新的 `boot film start` |
+| 6 | 系统栏随主题色 | ✓ | 修前片播到 2.5 秒上下两条变浅色（整帧底边均色 228）；修后片播期间两条保持暗色，揭幕后 `page theme-color -> light #f5f5f8`（浅底深字）；夜墨全屏阅读 `page theme-color -> dark #252525`，两条实测均色 57 / 38；退出阅读还原 |
+| 7 | 更新检测只比 versionCode | ✓ | 清单已无 `splashRev`；相等时 `shell update check: up to date (version 1000003)` |
+| 8 | 冷开整页线传 | ✓ | 加载账本探针（局域网）：**清缓存首载 12.33MB**、167 个资源、load 3.0 秒（B 包 9.39MB + 网关束 1.90MB 走线，片子与配音 0 字节）；**缓存热后冷开 0.97MB**、83 个资源、load 2.7 秒。隧道按 250–290KB/s 折算首载约 45–50 秒，只咬一次 |
+| 9 | 热切载入期间不露裸加载页 | ✓ | 关 Wi-Fi 触发 `base -> wan` 后的四帧：壳自己的暗底转圈「正在连接 Gaea…」，载完即撤 |
+| 10 | 热切后返回键不回旧基址 | ✓ | 热切两个方向后日志 `history cleared after hot switch`；再按返回 `back press: accessBackward=false entries=1 index=0`（历史已清，直接回桌面、状态保留） |
+| 11 | 键盘避让 / 常亮 / 文件选择 / 权限 / 先收键盘再回桌面 | 沿用 1.1.0 | 机制未动，本轮未重验 |
+| 12 | 图片上传预览、流式长文 | **待手测** | 要选个人文件 / 花模型额度 |
+| 13 | 应用真暗色主题下的系统栏 | **待手测** | 壳这侧的通路已由第 6 行的夜墨验过；应用级暗色要手动切一次主题，看两条是否跟着变 |
+
+每次按返回键壳都打一行取证：`back press: accessBackward=<网页能否后退> entries=<历史条数>
+index=<当前位置>`——`true` 时交给网页后退，`false` 时把应用压后台（状态保留）。
+
+## 网页侧的手机模式（Gaea 页面在手机上的适配）
+
+壳只是个薄壳，手机上好不好用取决于网页这一侧。判定只看视口：**宽度 <768px 即手机模式**
+（`plugins/gaea-desktop/client/phone.tsx` 的 `PHONE_QUERY`），与 UA 无关——手机浏览器、
+PWA、壳、桌面上的窄窗口走的是同一套。代码分三处：
+
+- **外壳**（`gaea-desktop/client/phone.tsx` + `phoneStyles.ts`）：底部板块栏 `PhoneBar`
+  挂在上游 `shell.bottom` 槽——首页 + 各板块一排页签，「更多」是底部弹层（常用板块可
+  钉上去，钉的选择落本地存储）；弹层开合入网页历史，返回键关。窄屏侧栏是抽屉，顶栏
+  座、会话页头各有手机档。
+- **首页**（`boardHomes.tsx` + `homeStyles.ts`）：展示页改成启动器——「继续」卡与板块
+  网格首屏可见，大字 hero / 地形线 / 页脚收起。
+- **各面板自己的手机档**：绘梦（标识左对齐、最近画面两列、动作钮 44px）、模型中心
+  （路由带改横滑卡片、工作区页签三等分吸顶）、工具箱（头部收一行、页签吸顶）、造价 /
+  方案（起会话的 promise 挂住或抛错时 12 秒内转失败态给「重试」，不再白屏干等）、
+  文学（见下）。
+
+**沉浸契约**（面板告诉外壳「把界面让出来」）：面板在 `window` 上派发 `gaea-immerse`，
+`detail = { on: true|false, panel: '<面板 id>', chrome: 'top'|'all' }`。底部栏只认**当前
+活动面板**发来的请求：`chrome: 'all'` 时底栏让位（高度归零、不可点），并在 `<html>` 上写
+`data-gaea-immersive="all"`——外壳样式据此收起左侧导轨、取消主面板顶部留白；
+`chrome: 'top'` 只做后者。面板被从底部栏切走时请求暂停、切回时恢复；`on: false` 撤销。
+别的面板冒用面板 id 不会被理。
+
+冒烟：`scripts/panel-smoke/phone.mjs`（外壳 17 条）、`phone-reader.mjs`（阅读室 39 条）；
+`run.mjs` 里场景标 `phone: true` 即让 `matchMedia` 命中手机查询。改了网页侧的插件后
+这样上手机验：跑该插件的 `build.mjs` 重建 → 手机壳里 `cdp reload`——**不用重启 3094**
+（宿主按盘上文件出包；2026-12-20 用一行样式标记做了两个方向的对照，重建后一次普通
+重载即生效，宿主日志零新增行。已开着的页面不会自己换包，要重载才拿得到）。
+
+### 文学阅读室（手机上用得最多的一块）
+
+- **进法**：书架点书卡 → 详情里「开始编辑」→ 进阅读页签。手机上阅读页签不显示板块
+  头栏，屏幕只给正文；回书架靠系统返回键或底部栏。
+- **三级返回**：阅读页签 → 全屏 → 弹层（目录 / 设置），每一级入一条网页历史——弹层
+  开着按返回先关弹层，全屏时按返回退全屏，再按回书架。从底部栏直接切到别的板块再
+  切回来不会残留历史（离开阅读时按记下的层数一次退干净）。
+- **全屏**：顶部一条 44px 的阅读头（目录、书名 · 第几章 · 本章进度、Aa、退出全屏）和
+  底部 dock 3.5 秒无操作自动隐藏，点屏幕中间唤出 / 收起。进了全屏会记住，下次打开
+  书直接全屏（`gaea.v5.wenxue.reading.phoneFocus.v1`）。
+- **点按分区**：左 30% 上翻一屏（章首不动，不回上一章）、右 30% 下翻一屏（章末直接翻
+  下一章）、中间 40% 切换栏的显隐；手指按在选中文字上的那次点按不翻页。
+- **弹层**（底部抽屉）：目录——书名、「书架」、搜索、章节 / 本章小节切换；设置——
+  字号步进 + 滑杆、行距、底色。字体行只在系统里不止一种中文字体时才出现：鸿蒙上
+  宋 / 楷 / 仿宋 / 雅黑全回落到 HarmonyOS Sans，所以不出现（想换字体得随包带字体文件，
+  待办）。
+- **底部 dock**（非全屏时）：上一章 / A− 字号 A+ / 下一章。
+- **系统栏**：阅读时把页面的 `theme-color` 元数据换成阅读面底色，壳跟着把状态栏 /
+  导航条染成同色（夜墨全屏阅读整屏一致），退出阅读还原。
+- **量级**：正文可视高度 357px → 687px（全屏 743px），每行约 18.6 个字。
 
 ## 真机工具箱（不用再手敲 hdc）
 
@@ -147,8 +254,9 @@ powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
 | 自己开关 Wi-Fi（测热切） | `wifi -Wanted on` / `wifi -Wanted off`（自动打印壳随后打出的行）；`wifistate` |
 | 量壳内页面（资源账本、视口、UA…） | `eval -Eval "<表达式>"`；长的写成一个表达式放文件：`evalfile -File f.js`。现成的加载账本探针：`evalfile -File scripts\mobile-shell-probes\load-timing.js`（首字节、load、走线量、大资源、缓存命中） |
 | 清 WebView 缓存（制造真正的首载） | `cache` |
-| 截图 / 有没有通话界面 | `shot [-Path x.jpeg]` / `callui` |
-| 按键、点击 | `back`、`click -X <x> -Y <y>`（1316×2832 物理像素） |
+| 截图 / 有没有通话界面 | `shot [-Path x.jpeg]` / `callui`（`-Path` 只给相对路径，如 `work\x.jpeg`——带盘符的绝对路径会被 hdc 拼坏） |
+| 按键、点击 | `back`、`click -X <x> -Y <y>`（1316×2832 物理像素）；按返回后看日志里的 `back press: …` 取证行 |
+| 直接驱动壳内页面（重载、触摸、截图、任意协议命令） | 先 `forward`，再 `node scripts\mobile-shell-cdp.mjs` + `reload` / `tap x,y` / `shot out.png` / `nav <url>` / `raw <Method> [json]` / `evalfile <file>`。`tap` 是真实触摸——测返回键前先点一下（见排障）；测完 `unforward` 撤掉转发 |
 | 常亮有没有生效 | `keepscreen` |
 | 拉到前台 / 强停 | `start` / `stop` |
 
@@ -195,3 +303,22 @@ powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
   403 `forbidden`（`Sec-Fetch-Site: cross-site`，上游 `dsh-client-connection` 的
   `isTrustedApiRequest`）。壳的热切走 `controller.loadUrl`（应用发起，不带跨站标记）
   不中招；在页面里做跨域名导航的测试别用 `location.assign`，用 DevTools 的 `Page.navigate`。
+- **返回键要先有一下真实触摸**：ArkWeb 的原生返回（`accessBackward()`）在页面收到过一次
+  真实触摸之前，对 `pushState` 压出来的历史一律回 `false`——于是按键直接把应用压后台，
+  看起来像「返回键跳过了全屏 / 弹层那一级」。CDP 的 `tap` 是真实触摸，页面里的 JS
+  `.click()` 不算。自动化测返回：先 `cdp tap` 一下屏幕再按。到了历史根上按返回同样是
+  压后台（状态保留），不是退出；这时 CDP 调用会超时，`start` 拉回前台、重做 `forward`。
+- **热切后要清历史**：热切是 `loadUrl` 整页加载，ArkWeb 把新页面接在旧历史后面——不清
+  的话返回键会退回旧基址上的页面（再触发一次热切，来回打转）。壳在页面稳定后
+  `clearHistory()`，日志 `history cleared after hot switch`。
+- **注入脚本一条规则只认一条**：`javaScriptOnDocumentStart` 的 `['*']` 规则下挂两条
+  `ScriptItem`，第二条不上报——主题色脚本整整一轮没出声就是这个原因，现在与禁播脚本
+  合成了一段。
+- **计算后的颜色是 `oklch(...)`**：这版 ArkWeb（Chromium 144）把 `getComputedStyle` 的
+  颜色序列化成 `oklch(…)`，上游 `theme-color` 元数据的值也是它；要十六进制就把颜色画到
+  1×1 的 canvas 上再读回来。
+- **`reload` 不是冷开**：CDP 重载不重播开机片、不重选网，但会重新走一遍加载（缓存热时
+  约 1MB；刚重建过插件包时 B 包约 9.4MB 会重拉）。改网页侧的包就靠它上手机，不用重启
+  宿主，也不用重装壳。
+- **`wifi` 子命令的耗时不等于热切耗时**：它自己要走完下拉控制中心、截图、点钮、等接口
+  几步；量热切快慢看壳日志行的时间戳。

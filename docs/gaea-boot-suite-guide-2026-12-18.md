@@ -4,6 +4,7 @@
 > 当前插件：`dsh-boot-suite@2.16.19`（当日 npm `latest`）
 > 当前 Gaea 片头：`Gaea · 初醒`，8.04 秒 / 16:9 / 1920×1088 / H.264 / 24 fps / AAC 48kHz 立体声
 > 当前成片来源：Gaea 本机 RPC → xAI `grok-imagine-video-1.5` 画面 + 本机 Breeze-TTS-2 `char_artistic` 沉稳叙事男声
+> 手机竖屏片：同一条通道出的 9:16 版，随鸿蒙壳打包（`tools/gaea-mobile-shell/boot/boot-film.mp4`），来历见 §8.5
 
 这份文档是以后升级插件、重生成片头、只换视频或回退时的操作底稿。先看「当前状态」和「文件在哪」，真正动手时按「更换片头」八步走。
 
@@ -356,6 +357,26 @@ Breeze 请求走 `POST /v1/audio/speech`：`model=breeze-tts-2`、`input=文案`
 `grok-tts` 没有删除：作为显式 `engine=xai` 的备用云端分支保留，旧版 `import-mxt3h8mr-voice.mp4` 与 orion 混合音轨也在备份中；当前不使用它，因为本机既有更强的 Gaea 专属声线。
 
 浏览器注意：全新无痕环境若从无用户手势，Chromium 会拦未静音自动播；上游套件会安全降级静音保画面不卡。实测同一浏览器对 Gaea 地址点击一次后，下一次开机重放为 `muted=false`、音频流正常解码。日常已使用过的浏览器不受首次限制；全新环境首开若无声，是浏览器策略，不是音轨丢失。
+
+### 8.5 手机竖屏片（2026-12-20 入库，壳 1.2.0 起随包）
+
+手机壳不复用这部 16:9 的片（竖屏上只能居中缩放、上下大片黑边），单独出了一部
+9:16 的竖屏片——同一条通道、同一个品牌故事：
+
+| 项目 | 值 |
+|---|---|
+| 入库成片 | `tools/gaea-mobile-shell/boot/boot-film.mp4`（5,108,011 B，sha256 `f96e6e5ed87ccd3e0e62caeb31ed65131cf7efe5db4c259263979a9ee6e53ceb`） |
+| 规格 | 8.04 秒 / 9:16 / 1088×1920 / H.264 约 4.9Mbps / 24 fps / AAC 48kHz 立体声 |
+| 提示词 | `tools/gaea-mobile-shell/boot/prompt.txt`（与桌面片同一故事：近黑深海 → 琥珀光种 → 液态光凝成玻璃螺旋 G → 晨光水平线 → 唯一屏上文字 `GAEA`；改动是竖构图，主体收在画面中央三分之二，上下留暗） |
+| 绘梦作业 | `id video-20261219-235739-lk7p45`，`requestId 51655c4c-9930-9932-8cbf-f082c154dc6e`，`grok-imagine-video-1.5`，8 秒 / `9:16` / `1080p` / 无音轨，提交后 55 秒 `done` |
+| Gaea 原始落盘 | `home/storages/gaea-dream/videos/video-20261219-235837-zej106.mp4`（13,272,318 B，sha256 `a2be4d83dcdf04841678e4a0a4f059fb62f557a5a7438d921880ad97534c5184`，H.264 约 13.1Mbps + 一路封面用的 mjpeg 流） |
+| 旁白 | 不另配：直接取桌面成片 `import-mxt3h8mr-brand-voice.mp4` 的音轨流拷贝（成片里的 AAC 流与它逐字节相同）——两部片同为 8.04 秒，那句品牌启动词对得上 |
+| 转码 | 视频重编 H.264 CRF 23（约 13.1Mbps → 4.9Mbps；CRF 21 的 6.8MB 版抽帧对比后没取），只留第一路视频流，音轨 `-c:a copy` |
+
+提交形状同 §8.2，只是 `"aspectRatio": "9:16"`。换竖屏片：绘梦出新片 → 转码压到 5MB
+上下 → 覆盖 `boot\boot-film.mp4` → 递增壳的 `versionCode` →
+`scripts\build-mobile-shell.ps1 -Publish -Install`（手机片随壳走，没有独立热更；播法、
+线传量、验收记录见 `docs/gaea-mobile-shell-build.md`「开机片」与「真机验收」）。
 
 ---
 
