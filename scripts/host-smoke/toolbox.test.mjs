@@ -82,9 +82,75 @@ const connection = {
     },
   },
 }
+
+// ── 能力面假服务（蒸馏自 dsh-tool-set 的运行树读法：list + acquireScope × getAll + skills.list）──
+const mountLog = []
+const disposals = []
+// 真运行树给裸 id（standard / cost）；compositionInventory 与补丁节点则可能带
+// preset-。两种口径混用，能力面必须统一输出成补丁节点 id。
+const canonical = (id) => String(id).startsWith('preset-') ? String(id) : 'preset-' + String(id)
+const fakeRoster = [
+  { id: 'test', name: '测试板块', order: 1 },
+  { id: 'pantheon-x', name: '众神模式', order: 4 },
+  { id: 'preset-seat-x', name: '某坐席', order: 5 },
+  { id: 'broken', name: '损坏板块', order: 6 },
+]
+const fakeComposition = [
+  { id: 'test', rows: [{ entryId: 'persona', moduleName: 'dsh-persona', enabled: true }] },
+  { id: 'pantheon-x', rows: [{ entryId: 'persona', moduleName: 'dsh-persona', enabled: true }] },
+  // 坐席=绑定行是 vendored dsh-acp-agent：必须被排除出工具箱
+  { id: 'preset-seat-x', rows: [{ entryId: 'binding', moduleName: '@goodjin2/dsh-acp-agent', enabled: true }] },
+  { id: 'broken', rows: [] },
+]
+const fakeTools = {
+  getAll(scope) {
+    if (!scope) return [{ name: 'host_tool', description: '宿主层工具' }]
+    const id = canonical(String(scope).slice('scope:'.length))
+    if (id === 'preset-pantheon-x') {
+      return [
+        { name: 'pantheon_chair_dispatch', description: '点名子席（原生）' },
+        { name: 'tool_fs_read', description: '读文件', annotations: { readOnlyHint: true } },
+        { name: 'mcp__gaea-x__probe', description: 'X 探针' },
+        { name: 'mcp__gaea-x__write', description: 'X 写入' },
+      ]
+    }
+    if (id === 'preset-test') return [{ name: 'tool_web_search', description: '联网搜索' }]
+    return []
+  },
+}
+const fakeSkills = {
+  async list({ scope }) {
+    const id = canonical(String(scope).slice('scope:'.length))
+    if (id === 'preset-pantheon-x') {
+      return [
+        { name: 'pantheon-chair', description: '主持流程', source: 'custom', invocation: { modelInvocable: true } },
+        { name: 'dsh-doc', description: 'DSH 文档', source: 'bundled' },
+        { name: 'hidden-skill', description: '不进模型目录', source: 'bundled', invocation: { modelInvocable: false } },
+      ]
+    }
+    return []
+  },
+}
+const fakeRegistry = {
+  async list() { return fakeRoster },
+  async compositionInventory() { return fakeComposition },
+  async acquireScope(id) {
+    if (id === 'broken') throw new Error('preset composition failed')
+    mountLog.push(id)
+    const key = 'scope:' + id
+    return { key, [Symbol.asyncDispose]: async () => { disposals.push(id) } }
+  },
+}
+
 const ctx = {
   effect: (fn) => fn(),
-  get: (name) => (name === 'connection' ? connection : undefined),
+  get: (name) => {
+    if (name === 'connection') return connection
+    if (name === 'agentPresets') return fakeRegistry
+    if (name === 'tools') return fakeTools
+    if (name === 'skills') return fakeSkills
+    return undefined
+  },
   inject: (_deps, cb) => cb({ connection }),
 }
 
@@ -203,6 +269,37 @@ if (linked) {
   check('readSkill：拒绝 symlink/junction 逃逸', symlinkRead.ok === false && String(symlinkRead.error?.message || '').includes('拒绝读取'), JSON.stringify(symlinkRead))
   unlinkSync(link)
 }
+
+// ── 板块能力面（face，蒸馏自 dsh-tool-set 的运行树读法）──
+// 冒烟前半段的 inventory 已建过一次 face 缓存；这里显式失效后按新假服务断言。
+mod._invalidateFaceCacheForTest()
+mountLog.length = 0
+disposals.length = 0
+const faceRes = await rpc('inventory')
+const face = faceRes?.value?.face
+check('face 随 inventory 返回且无错误', faceRes.ok && face && typeof face.at === 'number' && !faceRes.value?.faceError, JSON.stringify({ err: faceRes?.value?.faceError }))
+check('能力面 id 统一为补丁节点口径（裸运行 id 自动补 preset-）', (face?.presets || []).every((p) => String(p.id).startsWith('preset-')) && (face?.presets || []).some((p) => p.id === 'preset-pantheon-x'), JSON.stringify((face?.presets || []).map((p) => p.id)))
+const faceById = Object.fromEntries((face?.presets || []).map((p) => [p.id, p]))
+check('坐席预设不进能力面（ACP 绑定行排除）', face && face.presets.length === 3 && !faceById['preset-seat-x'], JSON.stringify((face?.presets || []).map((p) => p.id)))
+const pantheonFace = faceById['preset-pantheon-x']
+check('众神殿预设带显示名', pantheonFace && pantheonFace.name === '众神模式', JSON.stringify(pantheonFace))
+const nativeNames = (pantheonFace?.native || []).map((t) => t.name)
+check('原生工具入 native 且 mcp__ 前缀不分桶进去', nativeNames.includes('pantheon_chair_dispatch') && nativeNames.includes('tool_fs_read') && nativeNames.every((n) => !n.startsWith('mcp__')), JSON.stringify(nativeNames))
+const fsTool = (pantheonFace?.native || []).find((t) => t.name === 'tool_fs_read')
+check('只读注解透传', fsTool && fsTool.readOnly === true, JSON.stringify(fsTool))
+const gaeaX = pantheonFace?.mcp?.['gaea-x'] || []
+check('mcp__<服务>__ 前缀按服务分桶且短名还原', gaeaX.length === 2 && gaeaX.every((t) => t.full?.startsWith('mcp__gaea-x__') && !t.name.includes('__')), JSON.stringify(gaeaX))
+check('技能目录带来源与 modelInvocable', (pantheonFace?.skills || []).length === 3 && pantheonFace.skills.every((s) => typeof s.source === 'string' && typeof s.modelInvocable === 'boolean') && pantheonFace.skills.find((s) => s.name === 'hidden-skill')?.modelInvocable === false, JSON.stringify(pantheonFace?.skills))
+check('损坏预设如实带 error 且不拖垮其余', faceById['preset-broken']?.error?.includes('preset composition failed') === true && (faceById['preset-test']?.native || []).map((t) => t.name).includes('tool_web_search'), JSON.stringify(faceById['preset-broken']?.error))
+check('每个作用域都释放（acquire 与 dispose 配对）', mountLog.length === disposals.length && mountLog.length === 2, `mount=${mountLog.length} dispose=${disposals.length}`)
+const mountAfterFirst = mountLog.length
+await rpc('inventory')
+check('face 走 TTL 缓存：第二次 inventory 不重挂作用域', mountLog.length === mountAfterFirst, `mount=${mountLog.length}`)
+mod._invalidateFaceCacheForTest()
+fakeRoster.push({ id: 'preset-fresh', name: '新板块', order: 7 })
+const faceRes2 = await rpc('inventory')
+check('缓存失效后重建反映新花名册', (faceRes2?.value?.face?.presets || []).some((p) => p.id === 'preset-fresh'), JSON.stringify((faceRes2?.value?.face?.presets || []).map((p) => p.id)))
+mod._invalidateFaceCacheForTest()
 
 cleanup()
 console.log(`toolbox host smoke: ${pass} passed, ${fail} failed`)

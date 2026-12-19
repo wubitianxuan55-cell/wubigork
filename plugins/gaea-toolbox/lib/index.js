@@ -12,6 +12,11 @@
 //      config-editor 同一把写者锁里完成，提交前比对读入内容。写完宿主
 //      patch watcher 热重载；「登记配置、新会话生效」。内置插件（ui-cua 等）只读
 //      展示不在此启停。
+//   ④ 板块能力面（face，蒸馏自社区件 dsh-tool-set 的宇宙构建）：运行树
+//      agentPresets 花名册（含 bundle 内预设，坐席排除）× acquireScope 作用域 ×
+//      tools.getAll(key) 真实工具面（原生 / 按 mcp__<服务>__ 前缀分桶）×
+//      skills.list({scope}) 解析后技能目录（bundled/custom/user/project 带 source）。
+//      TTL 缓存 120s；服务缺席时为 null，面板退回补丁行读面。
 
 import { spawn } from 'node:child_process'
 import { readFile, writeFile, rename, readdir, realpath, rm } from 'node:fs/promises'
@@ -484,11 +489,151 @@ function removeRangeLines(text, range) {
   return text.slice(0, lineStart) + text.slice(lineEnd)
 }
 
+// ── 板块能力面（蒸馏自社区件 dsh-tool-set 的宇宙构建，2026-12-19）──────────
+// 事实源=运行树三服务：agentPresets（花名册 + acquireScope 逐预设挂作用域）、
+// tools.getAll(key)（该预设真实工具面，原生+MCP）、skills.list({scope})（解析后
+// 的技能目录，含 bundled/custom/user/project 各来源）。坐席预设（插件清单含
+// vendored dsh-acp-agent 绑定行）不进工具箱——同模型中心口径。服务缺席（老宿主/
+// 冒烟桩）时 face 为 null，面板退回补丁行读面，不报错。
+
+const FACE_TTL_MS = 120000
+let hostServices = { registry: null, tools: null, skills: null }
+let faceCache = null
+let faceBuilding = null
+let faceGeneration = 0
+
+// 注册表给的是运行 id（standard / cost），补丁清单给的是节点 id
+// （preset-standard / preset-cost）。能力面统一回节点口径，避免同一板块在
+// 面板里被当成两条记录；acquireScope 仍必须传注册表原始 id。
+function canonicalPresetId(id) {
+  const value = String(id || '')
+  return value.startsWith('preset-') ? value : 'preset-' + value
+}
+
+function serviceGet(ctx, name) {
+  try { return ctx.get(name) || null } catch { return null }
+}
+
+function captureServices(ctx) {
+  hostServices = {
+    registry: serviceGet(ctx, 'agentPresets'),
+    tools: serviceGet(ctx, 'tools'),
+    skills: serviceGet(ctx, 'skills'),
+  }
+}
+
+// 坐席预设集合：compositionInventory 的行清单里出现 ACP 绑定行即坐席（不建作用域就能判）。
+async function seatPresetIds(registry) {
+  const seats = new Set()
+  try {
+    if (typeof registry.compositionInventory !== 'function') return seats
+    const inventory = await registry.compositionInventory()
+    for (const record of inventory || []) {
+      if ((record.rows || []).some((row) => row && row.moduleName === '@goodjin2/dsh-acp-agent')) seats.add(canonicalPresetId(record.id))
+    }
+  } catch { /* 花名册照出，只是少了坐席排除 */ }
+  return seats
+}
+
+async function buildFace() {
+  const { registry, tools, skills } = hostServices
+  if (!registry || typeof registry.acquireScope !== 'function' || !tools || typeof tools.getAll !== 'function') return null
+  const roster = await registry.list()
+  const seats = await seatPresetIds(registry)
+  const presets = []
+  for (const row of roster) {
+    const id = canonicalPresetId(row.id)
+    if (seats.has(id)) continue
+    const entry = { id, name: row.name, order: row.order, broken: row.broken, native: [], mcp: {}, skills: [], error: null }
+    const mcpBuckets = new Map()
+    let lease = null
+    try {
+      lease = await registry.acquireScope(row.id)
+      const key = lease && lease.key
+      const defs = key ? (tools.getAll(key) || []) : []
+      for (const def of defs) {
+        if (!def || !def.name) continue
+        const description = String(def.description || '')
+        const readOnly = !!(def.annotations && def.annotations.readOnlyHint)
+        if (def.name.startsWith('mcp__')) {
+          const rest = def.name.slice(5)
+          const cut = rest.indexOf('__')
+          const server = cut > 0 ? rest.slice(0, cut) : (rest || 'mcp')
+          const short = cut > 0 ? rest.slice(cut + 2) : def.name
+          let bucket = mcpBuckets.get(server)
+          if (!bucket) { bucket = []; mcpBuckets.set(server, bucket) }
+          bucket.push({ name: short, full: def.name, description: description.slice(0, 200), readOnly })
+        } else {
+          entry.native.push({ name: def.name, description: description.slice(0, 200), readOnly })
+        }
+      }
+      if (skills && typeof skills.list === 'function' && key) {
+        try {
+          const list = (await skills.list({ scope: key })) || []
+          for (const s of list) {
+            if (!s || !s.name) continue
+            entry.skills.push({
+              name: s.name,
+              description: String(s.description || s.whenToUse || '').slice(0, 200),
+              source: String(s.source || ''),
+              modelInvocable: !(s.invocation && s.invocation.modelInvocable === false),
+            })
+          }
+        } catch { /* 技能面缺席不影响工具面 */ }
+      }
+    } catch (e) {
+      entry.error = String((e && e.message) || e)
+    } finally {
+      if (lease && typeof lease[Symbol.asyncDispose] === 'function') {
+        try { await lease[Symbol.asyncDispose]() } catch { /* 已由宿主回收 */ }
+      }
+    }
+    entry.mcp = Object.fromEntries(mcpBuckets)
+    presets.push(entry)
+  }
+  return { presets, at: Date.now() }
+}
+
+function getFace() {
+  if (faceCache && Date.now() - faceCache.at < FACE_TTL_MS) return Promise.resolve(faceCache)
+  if (!faceBuilding) {
+    const generation = faceGeneration
+    faceBuilding = buildFace()
+      .then((face) => {
+        // 空花名册（注册表尚未就绪）不写缓存，避免面板拿到空洞能力面。
+        if (generation === faceGeneration && face && face.presets.length) faceCache = face
+        return face
+      })
+      .finally(() => {
+        if (generation === faceGeneration) faceBuilding = null
+      })
+  }
+  return faceBuilding
+}
+
+function invalidateFaceCache() {
+  faceGeneration += 1
+  faceCache = null
+  faceBuilding = null
+}
+
+// 测试专用：显式失效缓存；生产写链只在 changed 时调用同一个失效函数。
+export function _invalidateFaceCacheForTest() {
+  invalidateFaceCache()
+}
+
 // ── dispatch ─────────────────────────────────────────────────────────────
 
 async function dispatch(endpoint, payload) {
   if (endpoint === 'inventory') {
     const presets = readPatchInventory()
+    let face = null
+    let faceError = null
+    try {
+      face = await getFace()
+    } catch (e) {
+      faceError = String((e && e.message) || e)
+    }
     const enriched = []
     for (const p of presets) {
       const skills = []
@@ -510,7 +655,7 @@ async function dispatch(endpoint, payload) {
         skills: skills.map((sk) => ({ ...sk, enabled: true })),
       })
     }
-    return { presets: enriched }
+    return { presets: enriched, face, faceError }
   }
   if (endpoint === 'probe') {
     const presets = readPatchInventory()
@@ -525,10 +670,14 @@ async function dispatch(endpoint, payload) {
     return { results: jobs.map((j, i) => ({ ...j, ...results[i] })) }
   }
   if (endpoint === 'toggleMcp') {
-    return toggleMcpRowDisabled(String(payload.preset), String(payload.rowId), !!payload.enable)
+    const result = await toggleMcpRowDisabled(String(payload.preset), String(payload.rowId), !!payload.enable)
+    if (result && result.changed) invalidateFaceCache()
+    return result
   }
   if (endpoint === 'toggleSkill') {
-    return toggleSkillDir(String(payload.preset), String(payload.dir), !!payload.enable)
+    const result = await toggleSkillDir(String(payload.preset), String(payload.dir), !!payload.enable)
+    if (result && result.changed) invalidateFaceCache()
+    return result
   }
   if (endpoint === 'readSkill') {
     const file = String(payload.skillFile || '')
@@ -590,6 +739,7 @@ function wire(connection) {
 }
 
 export async function apply(ctx) {
+  captureServices(ctx)
   try {
     const inv = readPatchInventory()
     const rows = inv.reduce((n, p) => n + p.mcpRows.length, 0)

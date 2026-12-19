@@ -3,7 +3,14 @@
 // 输入框、测试失败后卡片刷新）。
 const ROUTE = '/api/gaea-modelcenter'
 
-const BOARDS = [{ board: '造价', preset: 'cost' }, { board: '方案', preset: 'proposal' }, { board: '文学', preset: 'wenxue' }]
+const BOARDS = [
+  { board: '造价', preset: 'cost' },
+  { board: '方案', preset: 'proposal' },
+  { board: '文学', preset: 'wenxue' },
+  { board: 'ptc', preset: 'ptc' },
+  { board: 'minimal', preset: 'minimal' },
+  { board: 'cordis', preset: 'cordis' },
+]
 const PROVIDERS = [
   { id: 'glm', name: 'GLM (智谱)', models: [{ id: 'glm-5.3', label: 'GLM-5.3' }, { id: 'glm-5.4', label: 'GLM-5.4' }] },
   { id: 'deepseek', name: 'DeepSeek', models: [{ id: 'deepseek-v4-pro' }] },
@@ -12,7 +19,10 @@ const PROVIDERS = [
 const ISSUES = [{ preset: 'wenxue', provider: 'glm', model: 'glm-5.3', kind: 'not-in-catalog', candidates: ['glm-5.4'] }]
 const REJECT_MESSAGE = '绑定未保存：预设 proposal 的 deepseek/deepseek-v4-pro 不在当前模型目录（现有：other）。请改选在位模型。'
 const engine = (id, type, label, extra = {}) => ({
-  id, name: label, type, label, baseUrl: 'https://example.invalid/v1', enabled: true, defaultModel: '', models: [],
+  id, name: label, type, label, baseUrl: 'https://example.invalid/v1', enabled: true, defaultModel: '',
+  models: id === 'mimo'
+    ? [{ id: 'mimo-chat', label: 'MiMo Chat', kind: 'llm' }, { id: 'mimo-image', label: 'MiMo Image', kind: 'image' }]
+    : [{ id: 'bge-m3', label: 'BGE M3', kind: 'embedding' }, { id: 'local-tts', label: 'Local TTS', kind: 'tts' }],
   status: { connected: true, latencyMs: 12, lastChecked: '2026-12-13T02:00:00.000Z', modelCount: 3, error: '' }, ...extra,
 })
 
@@ -56,6 +66,8 @@ export default {
     t('绑定页：三个板块在', ['造价', '方案', '文学'].every((b) => text().includes(b)))
     t('绑定页：文学已绑 glm / glm-5.3', text().includes('glm-5.3'))
     t('概览：可用模型数', /\d+/.test(text()))
+    const routeBandText = qa('.gmc-route-band-list')[0]?.textContent || ''
+    t('预设名：上游裸 id 在路由里显示为中文预设名', ['程序化调用', '极简', '内核开发'].every((name) => routeBandText.includes(name)) && !/ptc|minimal|cordis/.test(routeBandText), routeBandText)
 
     // 目录体检（2026-12-14）：钉了目录外模型的生效绑定要显式告警（之前静默——钉旧 id 的
     // 新会话落到「请选择模型」，面板上看不出哪条坏了）；实时路由条给失效路径标 ⚠
@@ -64,9 +76,10 @@ export default {
     t('目录体检：实时路由条给失效路径标 ⚠', text().includes('⚠ glm / glm-5.3'), qa('.gmc-route-band-list')[0] && qa('.gmc-route-band-list')[0].textContent)
     t('目录体检：在位的默认路由不标 ⚠', qa('.gmc-route-band-list')[0] && (qa('.gmc-route-band-list')[0].textContent.match(/⚠/g) || []).length === 1, qa('.gmc-route-band-list')[0] && qa('.gmc-route-band-list')[0].textContent)
 
-    // 选了供应商没选模型：行内「应用」禁用 + 提示；别行「应用」不会把它当删除提交
-    // 每行三个原生下拉：供应商 / 模型 / 推理档；行序 = boards 序（cost、proposal、wenxue）
-    const rowSel = (row, k) => qa('select')[row * 3 + k]
+    // V2：左侧路由清单选板，右侧单板编辑器里只有三个原生下拉（供应商 / 模型 / 推理档）。
+    const boardItem = (label) => qa('button.gmc-board-item').find((button) => (button.textContent || '').includes(label))
+    const rowSel = (_row, k) => qa('select')[k]
+    await click(boardItem('造价'))
     const costSelect = rowSel(0, 0)
     t('造价行有供应商下拉', !!costSelect && [...costSelect.options].some((o) => o.value === 'glm'))
     await setSelect(costSelect, 'glm')
@@ -74,26 +87,48 @@ export default {
     const applyBtns = () => qa('button').filter((b) => (b.textContent || '').trim() === '应用')
     t('选供应商未选模型：本行「应用」禁用', applyBtns().length >= 1 && applyBtns()[0].disabled === true, applyBtns().map((b) => b.disabled).join(','))
     // 文学行有原绑定（glm/glm-5.3）：把它改成选了供应商未选模型——应用别行时它必须原样保留
+    await click(boardItem('文学'))
     await setSelect(rowSel(2, 0), 'deepseek')
-    t('文学行同样出现提示且应用禁用', text().includes('选了供应商后还需选模型') && applyBtns()[2].disabled === true)
+    t('切到文学行：草稿仍在且应用禁用', text().includes('选了供应商后还需选模型') && applyBtns()[0].disabled === true)
     t('目录体检：行有未保存草稿时暂不报（免得把草稿和生效值混着说）', !text().includes('绑定无效：'), text().slice(0, 300))
     // 方案行：选 deepseek + 模型后应用
+    await click(boardItem('方案'))
     await setSelect(rowSel(1, 0), 'deepseek')
     await setSelect(rowSel(1, 1), 'deepseek-v4-pro')
     // 宿主目录闸拒保存在前（重拉快照会重置草稿，所以放在成功应用之前）：面板如实
     // 显示宿主给的原因，没有落成提交，草稿还在——再点一次才走成功路径
     state.failSetBindings = true
-    await click(applyBtns()[1])
+    await click(applyBtns()[0])
     t('保存被宿主拒：显示宿主原因', text().includes('保存失败：') && text().includes('不在当前模型目录') && text().includes('请改选在位模型'), text().slice(0, 400))
     t('保存被宿主拒：没有落成提交，方案行草稿还在', !state.setBindings && text().includes('deepseek-v4-pro'), JSON.stringify(state.setBindings))
     state.failSetBindings = false
-    await click(applyBtns()[1])
+    await click(applyBtns()[0])
     t('别行应用：setBindings 提交了方案行', !!state.setBindings && state.setBindings.proposal && state.setBindings.proposal.model === 'deepseek-v4-pro', JSON.stringify(state.setBindings))
     t('别行应用：造价行（选了供应商未选模型）没有被当删除提交——这里它本无绑定，键不应凭空出现', !state.setBindings.cost)
     t('别行应用：文学行原绑定保留', state.setBindings.wenxue && state.setBindings.wenxue.model === 'glm-5.3')
     t('别行应用：文学行（选了供应商未选模型）没被改写也没被删——原绑定原样提交', state.setBindings.wenxue.provider === 'glm' && state.setBindings.wenxue.model === 'glm-5.3', JSON.stringify(state.setBindings.wenxue))
     t('回执提示有一行未提交', text().includes('1 行选了供应商未选模型，未提交（原绑定保留）'))
     t('保存成功后失败提示被回执替换', !text().includes('保存失败：'), text().slice(0, 400))
+
+    // 模型一览 V2：能力路由与模型库存分区；库存可搜索、按用途 / 引擎筛选。
+    await click(nav('模型一览'))
+    await act(async () => { await sleep(80) })
+    t('模型页：能力路由与模型目录分成两个清晰面板', qa('.gmc-capability-board').length === 1 && qa('.gmc-catalog-panel').length === 1 && qa('.gmc-capability-card').length === 7)
+    t('模型页：库存初始展示四个模型与三类筛选项', text().includes('4 / 4 个模型') && text().includes('用途') && text().includes('引擎') && text().includes('mimo-chat') && text().includes('bge-m3'))
+    const catalogInput = qa('.gmc-catalog-search input')[0]
+    await setValue(catalogInput, 'image')
+    await act(async () => { await sleep(30) })
+    t('模型页：搜索按模型名收敛库存', text().includes('1 / 4 个模型') && text().includes('mimo-image') && !text().includes('mimo-chat'), text().slice(-500))
+    await setValue(catalogInput, '')
+    await act(async () => { await sleep(30) })
+    const kindBtn = (label) => qa('.gmc-filter-row button').find((button) => (button.textContent || '').trim() === label)
+    await click(kindBtn('生图'))
+    t('模型页：用途筛选只留在位模型', text().includes('1 / 4 个模型') && text().includes('mimo-image') && !text().includes('local-tts'))
+    await click(kindBtn('全部'))
+    await click(qa('.gmc-filter-row button').filter((button) => (button.textContent || '').trim() === 'MiMo 云端')[0])
+    t('模型页：引擎筛选只留所选引擎', text().includes('2 / 4 个模型') && text().includes('mimo-chat') && !text().includes('bge-m3'))
+    await click(qa('.gmc-filter-row button').filter((button) => (button.textContent || '').trim() === '全部')[1])
+    t('模型页：清除引擎筛选后库存恢复', text().includes('4 / 4 个模型'))
 
     // 引擎页
     await click(nav('引擎管理'))

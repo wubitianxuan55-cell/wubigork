@@ -1,7 +1,7 @@
 {
   "name": "gaea-toolbox",
   "version": "0.1.0",
-  "description": "Gaea 自建：工具箱管理面板——工具目录（预设×MCP 行活取 tools/list）/技能目录（SKILL.md 扫描与启停）/MCP 行管理（探活/启停/超时展示），挂一级导轨（纯宿主+面板，modelcenter 同构）。",
+  "description": "Gaea 自建：工具箱能力索引——工具与技能按唯一身份聚合覆盖板块（运行树真实能力面 + MCP 探活），MCP 连接集中管理探活、工具清单与启停；挂一级导轨（纯宿主+面板，modelcenter 同构）。",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
