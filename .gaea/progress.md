@@ -3,7 +3,7 @@
 用户令「git打包」：下令时点工作树全量入库（含并行会话在途改动）、发布件按导包点重导、推 v4-origin。
 
 - **现场**：并行会话 7 个在途文件=众神殿场次工作区视图桌面化重排（client/index.tsx +997 行：命令甲板/轮次板/容器查询三档响应，配套冒烟与 harness 右栏展开助手）+ 工作区树列过滤推广到所有 workspace 型板块（fork-sidebar 模板 + gaea-sidebar 构件一对）。profile 两份文件零混入（插件页/市场无回写）；版本维持 5.0.10（发版后补修线，不升版）。
-- **提交构成**：`4c1bb68` 三板块对齐（goal/plan/web/jobs）→ `7f9e49f` / `c0549bd` docs → `36a25d1` 主席对齐 → `3012dc8` feat(pantheon) 桌面化 → `70f4192` feat(sidebar) 归属过滤 → docs 批（发版记录「发版后补修」节 + 本节，**导包点**）。
+- **提交构成**：`4c1bb68` 三板块对齐（goal/plan/web/jobs）→ `7f9e49f` / `c0549bd` docs → `36a25d1` 主席对齐 → `3012dc8` feat(pantheon) 桌面化 → `70f4192` feat(sidebar) 归属过滤 → docs 批两件（发版记录「发版后补修」节 + 本节；项目规则与当前交接带 12-18 拍板与「standard 全集 − 刻意不挂」守门口径）——终批=导包点，完整哈希见 zip 档案注释与 PACKAGE-INFO。
 - **验证**：verify-all 全量 21 步绿（面板重建后构件与源同步；双冒烟含并行会话的新断言）；干净树验证；`make-release.py` 四件重导（PACKAGE-INFO 记导包点完整哈希）；推 v4-origin 核对远端头=导包点。
 
 ## 2026-12-18 三板块对齐标准清单——DSH 原生 Goal 栈 / plan-mode / web / 后台作业补挂
