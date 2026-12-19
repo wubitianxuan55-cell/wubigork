@@ -30,6 +30,9 @@ const steps = checksOnly ? [] : [
 steps.push(
   ['check-panel-bundles', [node, 'scripts/check-panel-bundles.mjs'], root],
   ['check-host-halves', [node, 'scripts/check-host-halves.mjs'], root],
+  // 手机局域网入口的静态钉子：监听钉回环、信任清单只走环境变量、防火墙只放行
+  // 专用网络+本地子网（2026-12-19 计划阶段 1）。
+  ['check-mobile-entry', [node, 'scripts/check-mobile-entry.mjs'], root],
   ['check-patch-yaml', [node, 'scripts/check-patch-yaml.mjs'], root],
   // 席位预设的模型表 ↔ 引擎实际提供的模型（2026-12-18：Grok 席因声明 grok-4.7 而 CLI 只给
   // grok-4.6/4.5 连续缺席）。只发 session/new，不花令牌；引擎未装/未登录如实 SKIP。

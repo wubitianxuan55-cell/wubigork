@@ -134,6 +134,35 @@ $started = $false
 $maxAttempts = 4
 $childPid = 0
 
+# Mobile LAN entry (2026-12-19): compute the per-boot trusted-host list for the
+# /api browser-trust fence and hand it to the service wrapper via
+# DSH_WEB_TRUSTED_HOSTS (space-separated; start-v5-web.ps1 expands it into
+# repeated --trusted-host flags). Only physical, connected adapters count —
+# this machine also carries Hyper-V and VirtualNet virtual adapters, and the
+# fence would otherwise admit addresses that vanish with a hypervisor reboot.
+# Loopback and APIPA (169.254/16 self-assigned) are excluded. The natapp
+# domain joins this same list in the mobile phase 3 via home\mobile\channel.json.
+# No list (no physical adapter up) = unset = loopback-only launcher as before.
+function Get-MobileTrustedHosts {
+  $found = @()
+  $adapters = Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' }
+  foreach ($ad in $adapters) {
+    $ips = Get-NetIPAddress -InterfaceIndex $ad.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue
+    foreach ($ip in $ips) {
+      $addr = [string]$ip.IPAddress
+      if (-not $addr -or $addr -match '^(127\.|169\.254\.|0\.0\.0\.0)') { continue }
+      if ($found -notcontains $addr) { $found += $addr }
+    }
+  }
+  return ,$found
+}
+
+$mobileHosts = Get-MobileTrustedHosts
+if ($mobileHosts.Count -gt 0) {
+  $env:DSH_WEB_TRUSTED_HOSTS = ($mobileHosts -join ' ')
+  Write-Output ("mobile trusted hosts: " + ($mobileHosts -join ', '))
+}
+
 # Ready poll with a 120s budget: this machine's cold boot measured 72-90s when
 # sidecar engines and plugin activation pile up — the old 90s poll was a
 # knife-edge and the retry then killed our own booting server (2026-12-15:

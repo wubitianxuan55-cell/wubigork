@@ -15,4 +15,16 @@ $nodeDir = Join-Path $root "runtime\node-v24.24.0-win-x64"
 $env:PATH = "$nodeDir;$env:PATH"
 $bin = Join-Path $root "node_modules\@deepseek-ai\dsh\lib\bin.js"
 if (-not $env:DSH_WEB_PORT) { $env:DSH_WEB_PORT = "3094" }
-& (Join-Path $nodeDir "node.exe") $bin web --host 127.0.0.1 --port $env:DSH_WEB_PORT @args
+# Mobile LAN entry (2026-12-19): DSH_WEB_TRUSTED_HOSTS carries space-separated
+# authorities (host or host:port) for the /api browser-trust fence; the desktop
+# launcher computes the list per boot. The listener stays loopback-only. One
+# --trusted-host per authority (the flag is repeatable; commander ends a
+# variadic flag at the next option token). Absent/empty env var = the spawn
+# line below is byte-identical to the pre-mobile launcher.
+$trustedArgs = @()
+if ($env:DSH_WEB_TRUSTED_HOSTS) {
+  foreach ($authority in ($env:DSH_WEB_TRUSTED_HOSTS -split '\s+' | Where-Object { $_ })) {
+    $trustedArgs += @('--trusted-host', $authority)
+  }
+}
+& (Join-Path $nodeDir "node.exe") $bin web --host 127.0.0.1 --port $env:DSH_WEB_PORT @trustedArgs @args
