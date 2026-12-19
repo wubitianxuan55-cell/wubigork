@@ -99,11 +99,24 @@
 - 主树 verify-all 21 步全绿；干净树验证 ALL GREEN（worktree 重装依赖 + go vet / test / build 三旁车 + 十一面板 build + 静态检查 + 双冒烟 + 3095 boot 探活）。
 - 真机 3094：上午主补丁写入时宿主自动重载过一次，只读探针 `/dsh-wubi/status` 回 `injection_only: true`。其后宿主半边的后续改动与客户端 `OverlayGate` 要重启才全量生效——**本包发版时 3094 未重启**（等用户口令），重启后的真机核验项见 `.gaea/todos.md`。
 
+
+## 发版后补修批（2026-12-19 下午，git打包重导）
+
+导包点 c1914a0 之后落了四笔启用/修复与两笔批量入库，发布件由新导包点重导（zip 档案注释=新哈希）：
+
+- `ad95332`+`f048ccf` fix/docs(presets)：Agent 预设页九张模式卡说明补全（自建六卡重写、众神殿三席补空；内置五卡文案在上游 ui-agent-preset，不动）。
+- `4101f09` fix(profiles)：**dsh-ops 挂起项拍板恢复启用**——0.5.8（npm 最新）engines.dsh 原生覆盖 rc.2、无豁免过预检；check-patch-yaml 挂起断言翻成启用断言（junction 沙箱两负向仍拦）；补丁行挂 `presets.code` 接驳编程板（native 档+ops_bash，官方工具并存）。真机：内置五模式实证全通（原版 standard 会话 42 件含 ops_*），0.5.7 会话创建事故未复现。
+- `963a688` docs(gaea)：3094 冷重启（restart-3094.ps1 + start-v5-app.ps1，13:40）后终验收口——code 新会话工具面 **46 件含 ops_* 全家**；此前自定义接驳对新会话不生效=行级热重挂竞态卡住自定义绑定，接驳类变更今后一律冷重启收口。
+- `99a6d1d` feat(gaea-toolbox)：工具箱重设计——按唯一能力去重的能力索引（并行会话施工；host smoke 34 项、panel smoke 38+6 项）。
+- `6438575` chore(profiles)：插件页/市场回写三行入库（better-sidebar 启用、speech-to-text 装用、deepseek 档停用）——上一节「不在本包内」的尾行随本次打包收口，本节使用注意相应作废。
+
+重导后 3094 已是本批完整运行态（13:40 冷启动 + 终验）。
+
 ## 使用注意
 
-- **3094 需要重启**才是 V5.0.11 的完整运行态：重启走 `work\mem-eval\restart-3094.ps1`（身份校验停宿主）→ `scripts\start-v5-app.ps1`。
+- ~~3094 需要重启~~ 已于 2026-12-19 13:40 冷重启（restart-3094.ps1 停宿主 → start-v5-app.ps1 冷启动），现为含补修批的完整运行态；dsh-ops code 板接驳已真机终验（code 新会话 46 件工具面含 ops_* 全家）。
 - 主实例的 dsh-wubi 现在只向 `code` / `wenxue` 注入契约文本；清洗、`/purge`、`/rules` 写操作只在 `redteam\` 独立实例（`scripts\start-gaea-redteam.ps1`，端口 3096）。主实例里这些入口回 403 是预期行为。
 - 模型中心「板块绑定」清单现为八个：编程·标准 / 聊天 / 编程 / 造价 / 众神殿 / 方案 / 文学 / 众神殿·Gaea。三家 ACP 席不在此列，它们的模型改在席位绑定（`plugins/gaea-pantheon/cordis.patch.yml`）里，改完跑 `node scripts/check-acp-seat-models.mjs` 对账。
 - 侧栏不再监听 `gaea-open-session` / `gaea-start-board-session` 两个事件（全仓无派发方）；第三方件若依赖它们导航会话，改走 `uiWorkspace.openSession`。
-- 发版期间运行中的插件页 / 市场回写了 profile：主补丁末尾追加 `better-sidebar` / `speech-to-text` / `speech-to-text-deepseek` 三行；`home/profiles/web/package.json` 的 bundles 一度加了 `dsh-experimental-voice-input-bundle` / `dsh-read-aloud-bundle`，随后又被撤回、现与已提交版本一致。三行属下令之后落的在途改动，**不在本包内**（主补丁按块只提交了审计部分），仍留在工作树等它自己收口。
+- 发版期间插件页/市场回写的三行已随补修批 `6438575` 入库；`home/profiles/web/package.json` 与已提交版本一致（bundles 撤回属实）。
 - 发版后补修线不升版、只重导发布件（口径同 V5.0.10）。
