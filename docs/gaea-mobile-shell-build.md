@@ -114,9 +114,11 @@ powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
 | 1 | 顶栏不被状态栏压住、输入框不被导航条压住 | ✓ | 系统截图：网页与开机片都在安全区内 |
 | 2 | 弹出键盘后输入框仍在键盘上方可见 | ✓ | 键盘弹出时网页视口 743→457，输入框底边 239、发送键底边 291 |
 | 3 | 首启问一次相机/麦克风权限 | ✓ | 首载日志 `device perms pre-request granted: CAMERA,MICROPHONE`，此后不再问 |
-| 4a | 局域网直连 | ✓ | 日志 `base -> lan` |
-| 4b | 外网通道可用 | ✓ | 壳内经隧道挂载，首载约 43 秒（B 包 9.1MB 走线、A 包命中缓存），开机片 0 字节 |
-| 4c | 关/开 Wi-Fi 自动热切 | **待手测** | 关 Wi-Fi 后应数秒内出 `base -> wan`，回 Wi-Fi 出 `base -> lan` |
+| 4a | 局域网直连 | ✓ | 日志 `base -> lan`（Wi-Fi 开着冷开，52ms 探到局域网）；热切回局域网后页面 2.9 秒加载完 |
+| 4b | 外网通道可用 | ✓ | 壳内经隧道挂载，首载约 43 秒（B 包 9.1MB 走线、A 包命中缓存），开机片 0 字节；缓存热了以后冷开只走线约 1.0MB、3 秒可用 |
+| 4b′ | 隧道满载、首载迟迟不来 | ✓ | 用户真机截图（22:17，蜂窝）：片子播完停住末帧，下方转圈 +「正在连接 Gaea…」，不黑屏；页面一就绪自动揭幕（点一下可立即揭幕） |
+| 4c | 关/开 Wi-Fi 自动热切 | ✓ | 两个方向都用工具箱实测（`wifi -Wanted off` / `on`）：关 → 约 4 秒 `base -> wan`（22:46:38）；开 → 约 5 秒 `base -> lan`（22:46:59），3.2 秒后页面就绪。壳被从多任务划掉后再开关 Wi-Fi 不会切（进程已不在），要冷开才重新选网 |
+| 4d | 蜂窝下冷开 | ✓ | 探局域网超时（约 3.4 秒）后 `base -> wan`（22:33:30、22:35:19、22:37:06 三次） |
 | 5 | UA 带 `GaeaShell/1.0`；壳里开机片不走网络 | ✓ | 页面内实测 UA 与 `__DSH_STARTUP_SKIP__=true`；冷开整页线传 1.01MB（此前 13.8MB，片子+配音 0） |
 | — | 壳自己的开机片 | ✓ | 冷开原生播放、播完揭幕、点一下跳过（日志 `boot film reveal: tapped`） |
 | 6 | 返回键：先收键盘，到头回桌面 | ✓ | `uitest uiInput keyEvent Back` 三次逐步确认 |
@@ -131,26 +133,64 @@ powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
 注入到 body 开头的一个裸文本节点（桌面端被应用根节点盖住看不见，手机布局露了出来，
 上游/前端侧问题，来源未查）。
 
+## 真机工具箱（不用再手敲 hdc）
+
+`scripts\mobile-shell-phone.ps1` 包了一层 hdc（子命令清单见文件头，跑 `help` 也打印），
+`scripts\mobile-shell-cdp.mjs` 是 Chrome DevTools 协议客户端（量壳内页面的只读量具）。
+手机要连着、`OHOS_HDC_SERVER_PORT=8900`（或 `-Server 127.0.0.1:8900`）；页面类子命令要壳在跑。
+
+| 要做什么 | 命令 |
+|---|---|
+| 手机连上了吗、装的是哪版壳 | `targets` |
+| 看壳自己的日志（选网、揭幕、更新检测、热切…） | 先 `quiet` 一次，再 `log [-Tail 200]` |
+| 冷开一次，只打印这次启动的日志 | `coldstart [-Wait 16]` |
+| 自己开关 Wi-Fi（测热切） | `wifi -Wanted on` / `wifi -Wanted off`（自动打印壳随后打出的行）；`wifistate` |
+| 量壳内页面（资源账本、视口、UA…） | `eval -Eval "<表达式>"`；长的写成一个表达式放文件：`evalfile -File f.js`。现成的加载账本探针：`evalfile -File scripts\mobile-shell-probes\load-timing.js`（首字节、load、走线量、大资源、缓存命中） |
+| 清 WebView 缓存（制造真正的首载） | `cache` |
+| 截图 / 有没有通话界面 | `shot [-Path x.jpeg]` / `callui` |
+| 按键、点击 | `back`、`click -X <x> -Y <y>`（1316×2832 物理像素） |
+| 常亮有没有生效 | `keepscreen` |
+| 拉到前台 / 强停 | `start` / `stop` |
+
+例：`powershell -File scripts\mobile-shell-phone.ps1 -Server 127.0.0.1:8900 coldstart -Wait 16`。
+测热切一条命令一个方向：`wifi -Wanted off` 应打出 `base -> wan`，`wifi -Wanted on` 应打出
+`base -> lan`（先 `quiet`，否则早的行会被冲掉）。截图只许在壳前台拍，通话界面与个人文件
+列表一律不看不留（`callui` 是像素探针，拍完即删）。
+
 ## 排障
 
-- **壳自己的日志**：`hdc shell hilog -x -L I -T GaeaShell`（`-L I` 挡掉 ArkWeb 的
-  chromium 调试噪声）。三个坑：① `hilog -r` 清缓冲是异步落地的，清完立刻启动应用，
-  头几秒的行会被它抹掉——要么别清，要么清完等一两秒再启动；② 默认缓冲只有 256K，
-  冷开一分钟后早期行就被刷掉，取证前先 `hilog -G 16M -t app`（完事改回 256K）；
-  ③ hilog 的进程限流也会丢行，必要时 `hilog -Q pidoff`（完事 `pidon`）。
-- **直接量壳内页面**（Debug 包才开）：DevTools 协议经 hdc 端口转发接进去，能求值、
-  截图、重载、读资源账本，比截图猜准得多。
-  1. `hdc shell "cat /proc/net/unix" | grep devtools` → `@webview_devtools_remote_<pid>`
-  2. `hdc fport tcp:9222 localabstract:webview_devtools_remote_<pid>`
-  3. `curl http://127.0.0.1:9222/json` 拿到页面的 `webSocketDebuggerUrl`，用
-     Chrome DevTools Protocol 连上去（`Runtime.evaluate` / `Page.captureScreenshot` /
-     `Page.reload` / `Page.navigate`）。
-  应用重启后 pid 变了要重新转发；页面导航后旧的 WebSocket 地址作废，连接要设超时。
-- **按键与点击**：`hdc shell uitest uiInput keyEvent Back`、`uitest uiInput click x y`
-  （坐标是 1316×2832 的物理像素）。`uinput -K -d 2` / `-u 2` 分两次进程发的 Back 不生效。
-- **常亮有没有生效**：窗口转储（`hidumper -s WindowManagerService -a -a`）里那一列
-  Flag **不含**常亮位，别拿它判断；看 `hidumper -s PowerManagerService -a -a` 的
-  `SCREEN:` 计数，壳在前台时为 1、停掉为 0。
+取证方法上的坑今晚都查到了根因，已固化进工具箱；这里记原因，免得再摸索一遍。
+
+- **日志取证 = 先 `quiet` 再倒缓冲；别调缓冲，也别流式。** ArkWeb 的 chromium 调试日志
+  （域 `0x04510` / `0x04511`）以约 110KB/s 灌满 hilog 的 app 缓冲——**16MB 只够 2.5 分钟**
+  （实测 22:28:30→22:30:55），所以「`hilog -G 16M` 再 `hilog -x`」对冷开取证不管用，
+  默认 256K 更是一分钟就滚掉。`quiet` 把这两个域压到 WARN（`hilog -b W -D 0x04510` /
+  `-D 0x04511`；重启即失，`unquiet` 还原），之后缓冲一分钟只涨约 30 行，壳的行留得住。
+  流式（`hilog` 不带 `-x`、重定向到文件）也不行：hdc.exe 的 stdout 被重定向后是整块缓冲，
+  对照实验里一个每分钟必出一行的源 140 秒落盘 0 字节。另两个老坑仍在：`hilog -r` 清缓冲
+  异步落地（清完立刻启动应用会抹掉头几秒）；进程限流会丢行（`hilog -Q pidoff`，完事
+  `pidon`）。
+- **`log` 默认只给末 20 行。** 做增量对比（动作前 N 行、之后多出哪几行）要带 `-Tail 200`，
+  否则永远 20 行，看起来像「没有新行」。
+- **控制中心盖着时页面慢 5 倍。** 自己下拉控制中心后不收起，壳处于非活动态，网页 JS 被
+  系统降速（实测热切回局域网后首个接口调用第 10.6 秒才发出；面板收起后 1.8 秒）。量加载
+  耗时前先确认焦点窗口是 `shell0`（`SCBDropdownPanel` 是控制中心）。收起用返回键
+  （`uitest uiInput keyEvent Back`，不会穿到网页）；上滑只会滚动面板。
+- **Wi-Fi 自控的原理**（`wifi` 子命令）：从状态栏右上角下拉（`uitest uiInput swipe 1180 25
+  1180 1500 800`）→ 截图读 WLAN 钮圆点的颜色（物理像素 798,574，蓝=开）决定点不点 →
+  返回键收起 → 等 `ifconfig wlan0` 出现/消失地址 → 打印壳的新日志行。坐标是这台
+  Mate 70 Pro+ 当前控制中心布局的，改过布局要重新截图定位；手机熄屏或锁屏时手势进不去。
+- **壳的进程每次冷开都换**：DevTools 转发要重做（`forward` 先清掉本端口上的旧转发——旧
+  转发不清，每次调用都是 `fetch failed`）；页面导航后旧的 WebSocket 地址作废，连接要设超时
+  （cdp 脚本里是连接 8 秒、每条命令 15 秒）。
+- **直接量壳内页面**（Debug 包才开）：`forward` 后 `node scripts\mobile-shell-cdp.mjs …`
+  （求值、页面截图、重载、`Page.navigate`、任意协议命令）。资源账本 `transferSize` 为 0 =
+  命中缓存。
+- **常亮有没有生效**：窗口转储（`hidumper -s WindowManagerService -a -a`）里那一列 Flag
+  **不含**常亮位，别拿它判断；看 `hidumper -s PowerManagerService -a -a` 的 `SCREEN:`
+  计数，壳在前台时为 1、停掉为 0（`keepscreen`）。
+- **返回键注入**：`uitest uiInput keyEvent Back`；`uinput -K -d 2` / `-u 2` 分两次进程发
+  不生效。
 - **上游的请求来源围栏**：从局域网页面里用 `location.assign` 跳到隧道域名会拿到
   403 `forbidden`（`Sec-Fetch-Site: cross-site`，上游 `dsh-client-connection` 的
   `isTrustedApiRequest`）。壳的热切走 `controller.loadUrl`（应用发起，不带跨站标记）

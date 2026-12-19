@@ -25,8 +25,11 @@
   `versionCode`（`bundleManager` 读，不另维护常量）高、或宿主当前开机片的指纹与包里的
   对不上，即弹窗提示。鸿蒙不开放自签名调试应用的应用内安装，更新=检测 + 提示 +
   电脑端重装（`scripts\build-mobile-shell.ps1 -Publish -Install`）。web 层永远随宿主更新。
-- **Debug 包开 DevTools 调试口**（`BuildProfile.DEBUG` 才开，Release 包不开）：电脑端
-  `hdc fport` 接 DevTools 协议直接量壳内页面，接法见手册排障。
+- **Debug 包开 DevTools 调试口**（`BuildProfile.DEBUG` 才开，Release 包不开）：电脑端经
+  DevTools 协议直接量壳内页面。
+- **真机测试走工具箱**：`scripts\mobile-shell-phone.ps1`（看壳日志、冷开取证、自己开关
+  Wi-Fi 测热切、量页面、截图、按键）+ `scripts\mobile-shell-cdp.mjs`，用法见手册
+  「真机工具箱」；看壳日志前先 `quiet`（原因见手册排障）。
 
 **构建、签名、装机、更新全程命令行**，见 `docs/gaea-mobile-shell-build.md`；
 脚本是 `scripts\build-mobile-shell.ps1`（带齐 DevEco 的 SDK / node / JBR 环境；构建前
