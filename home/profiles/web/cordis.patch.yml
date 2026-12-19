@@ -32,12 +32,14 @@
   name: 'dsh-ops'
   # dsh-ops 的内置五模式只认上游原版预设 id（minimal/standard/ptc/ops-ptc/cordis——
   # 运行时 modeOf 按会话预设 id 映射）；Gaea 板块全是自定义 id（code/chat/cost/…），
-  # 光启用插件对板块会话零效果，必须按预设显式接驳（2026-12-19 真机实证：插件
-  # fiber active、配置页全开，但 code 会话工具面无任何 ops_* 工具）。
+  # 光启用插件对板块会话零效果，必须按预设显式接驳（行配置形状=装载器 schema 的
+  # 「预设 id→选项直挂」，无 options 包裹层、无 preset 键）。
   # 接驳范围=编程板（code）：native 档默认（ops_inspect_local_file / ops_glob /
   # ops_grep 常驻 + 动态工具加载）+ shell（ops_bash，Niubash 随包载荷）。
   # ops_* 全带前缀与官方工具并存；不设 replaceOfficial/hidePwsh——官方工具与宿主
   # pwsh 保留（并存兼容模式；要整体替换官方工具面再单拍板）。其余板块预设刻意不接。
+  # 2026-12-19 冷重启终验：code 新会话工具面 46 件含 ops_* 全家，接驳生效
+  # （此前多次行级重挂竞态会卡住自定义绑定——接驳变更后走冷重启最稳）。
   config:
     presets:
       code:
