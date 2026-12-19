@@ -1,3 +1,10 @@
+## 2026-12-19 手机端开工：阶段 0 清场 + 阶段 1 局域网入口代码入库（待口令装机与重启）
+
+手机端线开工（分支 `V5.0.12`，自 `V5.0.11` 开）。阶段 0 全清：`pnpm-workspace.yaml` 11 行孤儿放行项已还原（市场 `pending-rows.json` 空确认无在途后 `git checkout`）；docs 批入库（`48c8c95`：调研、计划、progress/todos/AGENTS 交接）；三处上游事实照计划重读包内文档复核——Host 栅栏（回环/绑定 IP/`trustedHosts`，无端口条目匹配任意端口，不采信转发头，来源拒 403、可信未认证 401，cookie 绑规范化 Host）、`--trusted-host`（commander 变参可重复，变参收值止于下一个 `-` 开头 token，插在 `@args` 前安全）、配对流程（申请 5 分钟 / 上限 32 条 / 全局 1 条每秒；**二维码不可用时配对审批仍可用**——正好覆盖不设 `--public-url` 的场景）。
+
+阶段 1 代码批入库（`74393c5`）：① `start-v5-web.ps1` 把 `DSH_WEB_TRUSTED_HOSTS`（空格分隔）展开为重复 `--trusted-host`，环境变量缺省时 spawn 行逐字节不变；② `scripts/start-v5-app.ps1` 起服务前枚举物理网卡 IPv4（`Get-NetAdapter -Physical` + Status Up，排除回环/APIPA；本机 WLAN 未连时清单=以太网 `192.168.2.24`）设环境变量并打印清单；③ 新增 `scripts/setup-mobile-lan.ps1`（管理员、幂等）——portproxy `0.0.0.0:3094→127.0.0.1:3094`（通配绑不出监听时自动退按网卡逐条，都不通按计划止步），防火墙入站只放行专用网络+本地子网+TCP 3094，`-Check` 只读核对（顺带探 401/403）、`-Remove` 卸载；④ 新增 `scripts/check-mobile-entry.mjs` 四条静态钉子入 verify-all（监听钉回环、信任清单只走环境变量不得硬编码、编排层先设清单再 spawn、防火墙 Private+LocalSubnet 且不碰 3096）；⑤ 重启脚本 `work\mem-eval\restart-3094.ps1` 的身份证正则要求 `--host 127.0.0.1 --port 3094` 相邻——展开参数插在 `--port` 之后，身份校验不受影响（核对过）。干测过展开三态（两 IP→重复旗标；空/缺省→零参数）与网卡枚举；`verify-all --checks` 8 步全绿。
+
+**卡在需口令点**：①管理员跑 `setup-mobile-lan.ps1`（会弹 UAC）；②重启 3094（`work\mem-eval\restart-3094.ps1` 停→编排层起新进程带信任清单）。装机时新发现：**以太网的网络类别是「公用」**，防火墙规则只放行「专用」——需改标专用（机器对该网络的信任位，已问用户）或手机连不进来。临时验证脚本在 `work/tmp-mobile/`（不入库）。后续：真机首测→natapp→手机布局→App 形态→收口。
 ## 2026-12-19 手机端调研（手机 APP 版：局域网 + 外网）
 
 用户令「搭建 gaea 的手机 APP 版，可以局域网和远程外网利用手机使用 gaea；先参考社区插件或其它软件，先调研」，随后补充：外网通道用其自有 natapp（参照 ZK-OA2.0 案例，文档在桌面、含凭据不得入库），手机是华为 Mate 70 Pro。全文 `docs/gaea-mobile-app-research-2026-12-19.md`；证据截图 `work/mobile-research-2026-12-19/`（不入库）。
