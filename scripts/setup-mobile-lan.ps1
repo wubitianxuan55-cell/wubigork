@@ -1,11 +1,15 @@
 # Gaea V5 mobile LAN entry (2026-12-19, mobile plan phase 1). One-time admin
 # setup, idempotent. Opens the loopback-only Gaea web host (default 3094) to
 # the local LAN:
-#   - portproxy (IP Helper): wildcard 0.0.0.0:<port> -> 127.0.0.1:<port>; the
-#     host listener itself never leaves loopback. If the wildcard bind cannot
-#     materialize (conflict with the loopback listener), falls back to one
-#     portproxy per physical NIC IPv4 (the documented fallback).
+#   - portproxy (IP Helper): ONE ROW PER PHYSICAL NIC IPv4, each forwarding to
+#     127.0.0.1:<port>. The host listener itself never leaves loopback. The
+#     first draft used a wildcard 0.0.0.0 row with per-NIC as fallback; the
+#     live test killed that design — the wildcard row's exclusive socket
+#     blocks the host's own loopback bind at every restart (WSAEACCES 10013),
+#     and iphlpsvc idled out taking the listener with it. Per-NIC is the only
+#     mode; any legacy wildcard row is removed on setup.
 #   - firewall: inbound TCP <port>, private profile, local subnet only.
+#   - iphlpsvc is started if stopped (the portproxy listener dies with it).
 # The host also needs the per-boot trusted-host list (computed by
 # scripts\start-v5-app.ps1 into DSH_WEB_TRUSTED_HOSTS); this script only opens
 # the transport. The red-team instance (3096) is never touched here.
@@ -16,7 +20,6 @@
 param(
   [switch]$Check,
   [switch]$Remove,
-  [switch]$PerNic,
   [int]$Port = 3094
 )
 $ErrorActionPreference = 'Stop'
@@ -91,7 +94,7 @@ function Read-HttpStatus([string]$hostHeader, [string]$connectIp) {
   try {
     $client = New-Object Net.Sockets.TcpClient
     $task = $client.ConnectAsync($connectIp, $Port)
-    try { $task.Wait(3000) } catch { $client.Close(); return 'no-conn' }
+    try { $null = $task.Wait(3000) } catch { $client.Close(); return 'no-conn' }
     if (-not $client.Connected) { $client.Close(); return 'no-conn' }
     $stream = $client.GetStream()
     $stream.ReadTimeout = 3000
@@ -123,6 +126,9 @@ if ($Check) {
   Write-Output ("portproxy rows: " + $rows.Count)
   foreach ($r in $rows) {
     Write-Output ("  listen " + $r.ListenAddress + ":" + $r.ListenPort + " -> " + $r.ConnectAddress + ":" + $r.ConnectPort)
+  }
+  if ($rows | Where-Object { $_.ListenAddress -eq '0.0.0.0' }) {
+    Write-Output "  WARNING: wildcard row holds the port exclusively and blocks the host's 127.0.0.1 bind; rerun with -PerNic"
   }
   $rule = Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
   if ($rule) {
@@ -161,7 +167,14 @@ if ($Remove) {
 if (-not (Test-IsAdmin)) {
   throw "setup needs an elevated shell (netsh + firewall). Open an elevated PowerShell and rerun scripts\setup-mobile-lan.ps1"
 }
-if (-not $iphlpsvc -or $iphlpsvc.Status -ne 'Running') { throw "IP Helper service (iphlpsvc) is not running; portproxy depends on it" }
+if (-not $iphlpsvc) { throw "IP Helper service (iphlpsvc) is missing; portproxy depends on it" }
+# The portproxy listener lives inside iphlpsvc and dies with it (2026-12-19:
+# the service idle-stopped mid-reconfig and the LAN entry went silent). The
+# setup runs elevated, so it can bring the service back itself.
+if ($iphlpsvc.Status -ne 'Running') {
+  Start-Service -Name iphlpsvc
+  (Get-Service -Name iphlpsvc).WaitForStatus('Running', '00:00:15')
+}
 if ($nicIps.Count -eq 0) { throw "no physical IPv4 found; nothing to open" }
 
 # Firewall first (so the forward path is never half-open), idempotent recreate.
@@ -170,29 +183,18 @@ New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Action Allow -Pro
   -RemoteAddress LocalSubnet -Profile Private | Out-Null
 Write-Output ("firewall rule created: " + $ruleName + " (private profile, local subnet only)")
 
-$mode = if ($PerNic) { 'pernic' } else { 'wildcard' }
-if ($mode -eq 'wildcard') {
-  Add-PortProxy '0.0.0.0'
-  if (Test-ListenerMaterialized '0.0.0.0') {
-    Write-Output "portproxy: 0.0.0.0:$Port -> 127.0.0.1:$Port (listener materialized)"
+# Per-NIC rows only (see header). A wildcard row's exclusive socket would block
+# the host's own loopback bind at every restart, so it is always removed first
+# — including when switching an older wildcard setup over.
+Remove-AllPortProxies @('0.0.0.0')
+foreach ($ip in $nicIps) {
+  Add-PortProxy $ip
+  if (Test-ListenerMaterialized $ip) {
+    Write-Output "portproxy: $ip`:$Port -> 127.0.0.1:$Port (listener materialized)"
   } else {
-    # Documented fallback (mobile plan phase 1): the wildcard bind loses to the
-    # existing loopback listener; per-NIC rows avoid the conflict entirely.
-    Write-Output "wildcard listener did not materialize; falling back to per-NIC portproxy"
-    Remove-AllPortProxies @('0.0.0.0')
-    $mode = 'pernic'
-  }
-}
-if ($mode -eq 'pernic') {
-  foreach ($ip in $nicIps) {
-    Add-PortProxy $ip
-    if (Test-ListenerMaterialized $ip) {
-      Write-Output "portproxy: $ip`:$Port -> 127.0.0.1:$Port (listener materialized)"
-    } else {
-      Remove-AllPortProxies $nicIps
-      throw ("per-NIC portproxy for " + $ip + " did not materialize either; rows cleared. " +
-        "Mobile plan phase-1 stop condition: report, do not work around")
-    }
+    Remove-AllPortProxies $nicIps
+    throw ("portproxy for " + $ip + " did not materialize; rows cleared. " +
+      "Mobile plan phase-1 stop condition: report, do not work around")
   }
 }
 

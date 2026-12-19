@@ -50,11 +50,16 @@ if (!app.includes('Get-NetAdapter -Physical')) {
   fail('start-v5-app.ps1 trusted-host list must come from physical adapters only (-Physical)')
 }
 
-// 4) 传输层开口的边界：专用网络 + 本地子网；不碰红队端口
+// 4) 传输层开口的边界：专用网络 + 本地子网；不碰红队端口；只建 per-NIC 转发行
+//（2026-12-19 实测：通配 0.0.0.0 行的独占 socket 挡死宿主回环绑定 WSAEACCES 10013，
+// iphlpsvc 空闲停机还会带走监听——通配路径已删，装机时顺带拉起 iphlpsvc）
 const setup = stripFullLineComments(read(join('scripts', 'setup-mobile-lan.ps1')))
 if (!/-RemoteAddress\s+LocalSubnet/.test(setup)) fail('setup-mobile-lan.ps1 firewall rule must scope RemoteAddress to LocalSubnet')
 if (!/-Profile\s+Private/.test(setup)) fail('setup-mobile-lan.ps1 firewall rule must be Private-profile only')
 if (/3096/.test(setup)) fail('setup-mobile-lan.ps1 must never touch the red-team port 3096')
+if (/Add-PortProxy\s+'0\.0\.0\.0'/.test(setup)) fail('setup-mobile-lan.ps1 must never add a wildcard portproxy row (blocks the host loopback bind)')
+if (!/Remove-AllPortProxies @\('0\.0\.0\.0'\)/.test(setup)) fail('setup-mobile-lan.ps1 must remove any legacy wildcard portproxy row on setup')
+if (!/Start-Service -Name iphlpsvc/.test(setup)) fail('setup-mobile-lan.ps1 must start iphlpsvc when stopped (the portproxy listener dies with it)')
 
 console.log(bad ? `mobile entry check FAILED（${bad} 处）` : 'mobile entry check OK')
 process.exit(bad ? 1 : 0)
