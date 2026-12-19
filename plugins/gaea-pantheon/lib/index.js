@@ -31,6 +31,13 @@ import { openStore } from './pantheon/store.js'
 import { extractProtocol, residualBlocks, normalizeResponseVerdict, parseChairEnvelope, parseChairDecision, parseChairAlignment, parseChairPlan, normalizeSeatRef, consecutiveDriftRounds, chairPullBackNotice, filterChairAssignments, duplicatedAssignmentWarning, CHAIR_DRIFT_PULLBACK_THRESHOLD, chairAssignmentReceipts, receiptStatusLabel, roundReachedConsensus, consensusShortfallWarning, didCheck, chairInstructionFor } from './pantheon/protocol.js'
 import { runSeatRound } from './pantheon/runner.js'
 import { probeAllSeats, probeSeat, seatDef, CHAIRMAN_DEF, armGrokAcpAuth } from './pantheon/seats.js'
+
+// 回执 / 文案里的席位显示名：认得到的席位给 name，认不到的原样给 id。
+const seatDisplayNameOf = (seatId) => {
+  const id = String(seatId || '')
+  const def = seatDef(id)
+  return (def && (def.name || def.id)) || id || '席位'
+}
 import { assembleSeatPrompt, assembleChairPrompt, assembleVerdictPrompt, assembleChairPlanPrompt, MODERATION_FORMAT, VERDICT_SCHEMA_HINT } from './pantheon/brief.js'
 
 export const name = 'gaea-pantheon'
@@ -189,6 +196,36 @@ function serviceFor(ctx, bindDshRuntime = true) {
  * createService 并经 inject 注入假 runner/探针（V4 NewManager(root, runner, emit)
  * 同款缝——循环测试不 spawn 真 CLI）。
  */
+/** 等一个 agent 空闲（席位「确认就位」的初始轮收尾）。三种出口：空闲 → resolve；
+ *  signal 中止 / whenIdle 拒绝 / 超时 → reject（超时先调 onTimeout，调用方掐掉卡住的回合）。
+ *  2026-12-19 审计前这个等待没有超时：子席引擎卡住不发事件时，点名只等用户终止。 */
+export function waitForAgentIdle(agent, { signal, timeoutMs, onTimeout = null } = {}) {
+  if (!agent || typeof agent.whenIdle !== 'function') return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    let done = false
+    let timer = null
+    const finish = (error) => {
+      if (done) return
+      done = true
+      if (timer) clearTimeout(timer)
+      signal?.removeEventListener?.('abort', onAbort)
+      if (error) reject(error)
+      else resolve()
+    }
+    const onAbort = () => finish(new Error('已被终止'))
+    if (signal?.aborted) return onAbort()
+    signal?.addEventListener?.('abort', onAbort, { once: true })
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      timer = setTimeout(() => {
+        if (done) return
+        try { onTimeout?.() } catch { /* 已停或不可中断 */ }
+        finish(new Error('席位就位轮超时（' + Math.round(timeoutMs / 1000) + ' 秒）：子席没有在限时内结束初始回合'))
+      }, timeoutMs)
+    }
+    Promise.resolve().then(() => agent.whenIdle()).then(() => finish(), (error) => finish(error))
+  })
+}
+
 export function createService({ home, inject = {} }) {
   const runSeatRoundImpl = inject.runSeatRound || runSeatRound
   const probeAllSeatsImpl = inject.probeAllSeats || probeAllSeats
@@ -1268,8 +1305,9 @@ export function createService({ home, inject = {} }) {
     const stop = stopSignalOf(cur)
     const mods = (cur.contributions || []).filter((c) => c.phase === 'moderation' && c.round === round)
     const chairCompleted = mods.length > 0 && mods[mods.length - 1].chairDecision?.status === 'completed'
-    if (stop.consensusReached) return void (await closeOut(cur, signal, { reason: 'consensus' })), 'closed'
-    if (chairCompleted) return void (await closeOut(cur, signal, { reason: 'chair' })), 'closed'
+    // 共识门拒收口时 closeOut 回 false：会议继续（主席信号早于共识是常有的情形）。
+    if (stop.consensusReached) return (await closeOut(cur, signal, { reason: 'consensus' })) ? 'closed' : 'again'
+    if (chairCompleted) return (await closeOut(cur, signal, { reason: 'chair' })) ? 'closed' : 'again'
     return 'again'
   }
 
@@ -1705,7 +1743,12 @@ export function createService({ home, inject = {} }) {
       chairTurns.delete(sessionId)
       if (turn?.goal) clearChairLive(sessionId)
       const reason = data.reason || null
-      setImmediate(() => { void chairTurnSettled(sessionId, turn, reason) })
+      // 收尾检查自己兜错：宿主装了 installFailLoud，漏出去的 rejection 会让整个 dsh 进程退出。
+      setImmediate(() => {
+        chairTurnSettled(sessionId, turn, reason).catch((error) => {
+          console.warn('[gaea-pantheon] 主席回合收尾检查失败：' + errorChainText(error))
+        })
+      })
       return
     }
     if (!turn) return
@@ -2029,10 +2072,20 @@ export function createService({ home, inject = {} }) {
       }
     }
     const phase = o.phase === 'opening' || o.phase === 'discussion' ? o.phase : (round === 1 ? 'opening' : 'discussion')
-    if (o.fresh === true) clearAbsent(cur, seatId, round)
     // 同一席同一轮不容两次在途点名（同一条回复里重复点名同一席时，第二次直接拒绝）
     const inflightKey = session.id + '\u0000' + absentKey(seatId, round)
     if (seatInflight.has(inflightKey)) return { ok: false, error: seatNameOf(seatDef(seatId)) + ' 第 ' + round + ' 轮的点名已在途，不要重复点名' }
+    if (o.fresh === true) {
+      // 技能 pantheon-chair 写的是「确需本轮再试可带 fresh=true，最多一次」——宿主此前
+      // 不设限，模型可以对同一席连着重开全新子席。这里在工具边界立同一道栏杆。
+      const retries = cur.seatFreshRetries || {}
+      const used = Number(retries[absentKey(seatId, round)] || 0)
+      if (used >= 1) {
+        return { ok: false, pending: unspokenSeatsOf(cur, round), error: seatNameOf(seatDef(seatId)) + ' 本轮已用全新会话重试过一次（每席每轮最多一次），不再重试；请如实记缺席，继续点名其余待发言席' }
+      }
+      cur.seatFreshRetries = { ...retries, [absentKey(seatId, round)]: used + 1 }
+      clearAbsent(cur, seatId, round)
+    }
     // 面板的「当前轮」与插话的 deliveredRound 读它：主席主驱下由点名推进（宿主自驱线由 hostRound 推进）
     cur.currentRound = round
     store.save(cur)
@@ -2220,6 +2273,8 @@ export function createService({ home, inject = {} }) {
     chair: '主席判定可收口',
     stalled: '本轮无可点名席位（主席小结缺位兜底）',
   }
+  // 共识门拒了也还能继续议的收口原因（其余原因推不动 → interrupted 停车，见 closeOut）。
+  const CONTINUABLE_CLOSE_REASONS = ['consensus', 'chair']
 
   async function closeOut(s, signal, { reason = '' } = {}) {
     const label = CLOSE_REASON_LABEL[reason] || String(reason || '收口')
@@ -2278,13 +2333,25 @@ export function createService({ home, inject = {} }) {
     try {
       completeVerdict(store.get(s.id), verdict)
     } catch (e) {
-      // untilConsensus 共识门拒（主席信号早于共识且未到上限）：如实记警告，回循环继续
+      // untilConsensus 共识门拒（未达全员一致且未豁免）。此前只记警告就返回，调用方一律按
+      //「已收口」退出循环——场子停在 running 却没有任何循环在推（2026-12-19 审计）。现在：
+      //   ·「全员共识」/「主席判定可收口」这两个还能继续议的原因 → 返回 false，调用方回循环继续；
+      //   · 轮次用尽 / 停滞这类宿主侧推不动的原因 → 转 interrupted 停车（面板可「带缺口
+      //     收口」豁免，或「续跑本场」）。
       const w = store.get(s.id)
+      const why = '收口被共识门拒绝（' + label + '）：' + String((e && e.message) || e)
       if (w && !['cancelled', 'completed', 'failed'].includes(w.status)) {
-        w.warnings = [...(w.warnings || []), '收口被共识门拒绝（' + label + '）：' + String((e && e.message) || e)].slice(-40)
+        w.warnings = [...(w.warnings || []), why].slice(-40)
+        if (!CONTINUABLE_CLOSE_REASONS.includes(reason)) {
+          w.status = 'interrupted'
+          w.error = why
+          if (w.live) delete w.live.chairman
+        }
         store.save(w)
       }
+      return CONTINUABLE_CLOSE_REASONS.includes(reason) ? false : true
     }
+    return true
   }
 
   // ── 用户输入（插话 / 回答 NEEDS INPUT）──
@@ -3087,34 +3154,12 @@ export function createService({ home, inject = {} }) {
       if (signal.aborted) throw new Error('已被终止')
       // 新建席位会先跑一条“确认就位”的初始轮。正式点名必须等它收声，
       // 否则 sendMessage 会被内联进初始轮，拿到“就位”而不是本轮陈词。
-      const readyAgent = targetId === rootId ? root : agents.get?.(targetId)
-      if (readyAgent && typeof readyAgent.whenIdle === 'function') {
-        await new Promise((resolve, reject) => {
-          if (signal.aborted) {
-            reject(new Error('已被终止'))
-            return
-          }
-          let done = false
-          const onWaitAbort = () => {
-            if (done) return
-            done = true
-            signal.removeEventListener('abort', onWaitAbort)
-            reject(new Error('已被终止'))
-          }
-          signal.addEventListener('abort', onWaitAbort, { once: true })
-          Promise.resolve(readyAgent.whenIdle()).then(() => {
-            if (done) return
-            done = true
-            signal.removeEventListener('abort', onWaitAbort)
-            resolve()
-          }, (error) => {
-            if (done) return
-            done = true
-            signal.removeEventListener('abort', onWaitAbort)
-            reject(error)
-          })
-        })
-      }
+      // 就位轮也是一轮回合：按回合超时兜底，超时掐掉卡住的初始回合（见 waitForAgentIdle）。
+      await waitForAgentIdle(targetId === rootId ? root : agents.get?.(targetId), {
+        signal,
+        timeoutMs: SEAT_TURN_TIMEOUT_MS,
+        onTimeout: cancelTarget,
+      })
       if (signal.aborted) throw new Error('已被终止')
       // 监听必须在“首次就位轮”彻底结束后再挂：否则 initial turn/end 会把本轮
       // completed 提前结算，正式任务反而丢事件或落成“已就位”。
@@ -3267,7 +3312,7 @@ export function createService({ home, inject = {} }) {
           session: s,
           suggestedNextRound: roundOf(s) + 1,
           stop: stopSignalOf(s),
-          chairReceipts: chairAssignmentReceipts(s).filter((r) => r.round >= roundOf(s) - 1).map((r) => ({ ...r, statusLabel: receiptStatusLabel(r.status) })),
+          chairReceipts: chairAssignmentReceipts(s, seatDisplayNameOf).filter((r) => r.round >= roundOf(s) - 1).map((r) => ({ ...r, statusLabel: receiptStatusLabel(r.status) })),
         }
       }
       case 'room': {
@@ -3278,7 +3323,7 @@ export function createService({ home, inject = {} }) {
           session,
           suggestedNextRound: roundOf(session) + 1,
           stop: stopSignalOf(session),
-          chairReceipts: chairAssignmentReceipts(session).filter((r) => r.round >= roundOf(session) - 1).map((r) => ({ ...r, statusLabel: receiptStatusLabel(r.status) })),
+          chairReceipts: chairAssignmentReceipts(session, seatDisplayNameOf).filter((r) => r.round >= roundOf(session) - 1).map((r) => ({ ...r, statusLabel: receiptStatusLabel(r.status) })),
         }
       }
       case 'prepareSeat': {
@@ -3600,7 +3645,7 @@ function registerTools(ctx) {
       const s = need(sessionOf(args.id))
       const round = Math.max(0, ...(s.contributions || []).map((c) => c.round || 0))
       const due = svc.nextWorkRoundOf(s)
-      return { text: j({ ...s, suggestedNextRound: due, dueSeats: svc.dueSeatsOf(s, due), unspokenSeats: svc.unspokenSeatsOf(s, due), stop: svc.stopSignalOf(s), chairReceipts: chairAssignmentReceipts(s).filter((r) => r.round >= round - 1).map((r) => ({ ...r, statusLabel: receiptStatusLabel(r.status) })) }) }
+      return { text: j({ ...s, suggestedNextRound: due, dueSeats: svc.dueSeatsOf(s, due), unspokenSeats: svc.unspokenSeatsOf(s, due), stop: svc.stopSignalOf(s), chairReceipts: chairAssignmentReceipts(s, seatDisplayNameOf).filter((r) => r.round >= round - 1).map((r) => ({ ...r, statusLabel: receiptStatusLabel(r.status) })) }) }
     },
   }))
 
@@ -3743,7 +3788,7 @@ function registerTools(ctx) {
 
   ctx.tools.register(defineTool({
     name: 'pantheon_seats',
-    description: '探针：四席可用性（存在性/版本，不发模型请求）。开议前核对名册用；席位不可用时如实告知用户并可从本场撤该席（用 pantheon_session_list 看名册——撤席需用户确认）。',
+    description: '探针：四席可用性（引擎在不在、鉴权通不通；不发模型请求）。开议前核对名册用；席位不可用时如实告知用户——名册在开议题时定，议事中没有撤席动作，缺席按「缺席未发言」如实记（见技能 pantheon-chair）。',
     parameters: {},
     output: TEXT_OUTPUT,
     execute: async () => ({ text: j(await svc.probeAllSeats()) }),

@@ -50,15 +50,6 @@ const MARKERS = {
   residualVerification: lineMarker('下一步核验|下一轮核验|核验路径|residual verification|verification path'),
 }
 
-// 会话引擎给的续接 ID（zcode result 事件的 sessionId / codex thread.started 的
-// thread_id）只信这种形态，未知 ID 不落档（与 V4 同一纪律）。
-const SAFE_ID = /^[A-Za-z0-9._:-]{6,120}$/
-
-export function safeEngineSessionId(raw) {
-  const v = String(raw || '').trim()
-  return SAFE_ID.test(v) ? v : ''
-}
-
 const stripEdge = (v) => String(v || '').trim().replace(/^[`'"。.;；:：()（）[\]【】]+|[`'"。.;；:：()（）[\]【】]+$/g, '')
 
 export function normalizeDiscussionAct(raw) {
@@ -279,7 +270,9 @@ export function parseChairEnvelope(text) {
     kept.push(rest.slice(0, open))
     const closeIdx = rest.indexOf(CHAIR_ENVELOPE_CLOSE, open)
     if (closeIdx < 0) break
-    rest = rest.slice(open + closeIdx + CHAIR_ENVELOPE_CLOSE.length)
+    // 信封闭合标签之后才是剩余可见文本（此前多加了 open：信封不在段首时，其后的
+    // 可见文本被多截掉 open 个字符——2026-12-19 审计修）。
+    rest = rest.slice(closeIdx + CHAIR_ENVELOPE_CLOSE.length)
   }
   const visible = kept.join('').trim()
   if (!lastPayload) return { assignments: [], visible, malformed: raw.includes(CHAIR_ENVELOPE_OPEN) }
@@ -438,16 +431,22 @@ export function duplicatedAssignmentWarning(session) {
   return ''
 }
 
-/** V4 receiptStatus：派工回执从存档派生（spoke 只证明发言，不证明完成）。 */
-export function chairAssignmentReceipts(session) {
+/** V4 receiptStatus：派工回执从存档派生（spoke 只证明发言，不证明完成）。
+ *  V5 没有 V4 的 session.participants——席位名由调用方给（seatNameOf），缺席看
+ *  seatAbsent[seat@round]（席位执行失败缺席，本轮不再点名它）。 */
+export function chairAssignmentReceipts(session, seatNameOf = null) {
   const cs = session.contributions || []
-  const names = {}
-  for (const p of session.participants || []) names[p.seatId || p.agentId] = p.name
+  const absent = session.seatAbsent || {}
+  const nameOf = (id) => {
+    let name = ''
+    try { name = seatNameOf ? String(seatNameOf(id) || '') : '' } catch { name = '' }
+    return name && name !== id ? name : id
+  }
   const receipts = []
   cs.forEach((c, index) => {
     if (c.phase !== 'moderation' || !(c.chairAssignments || []).length) return
     for (const a of c.chairAssignments) {
-      const receipt = { round: c.round, seatId: a.agentId, seatName: names[a.agentId] || a.agentId, instruction: a.instruction }
+      const receipt = { round: c.round, seatId: a.agentId, seatName: nameOf(a.agentId), instruction: a.instruction }
       let spoke = null
       for (let j = index + 1; j < cs.length; j++) {
         if (cs[j].seatId === a.agentId) { spoke = cs[j]; break }
@@ -459,8 +458,10 @@ export function chairAssignmentReceipts(session) {
         receipts.push(receipt)
         continue
       }
-      if ((session.participants || []).some((p) => (p.seatId || p.agentId) === a.agentId && p.status === 'unavailable')) {
+      const absentReason = String(absent[a.agentId + '@' + c.round] || '')
+      if (absentReason) {
         receipt.status = 'unavailable'
+        receipt.detail = absentReason
         receipts.push(receipt)
         continue
       }

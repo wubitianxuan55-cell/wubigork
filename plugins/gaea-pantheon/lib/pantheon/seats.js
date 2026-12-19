@@ -1,23 +1,21 @@
 // 四席定义与探针（2026-12-16 用户拍板：codex（DeepSeek）/ gaea（DeepSeek）/
 // grok（Grok Build）/ zcode（GLM）——异构模型家族圆桌）。
 //
-// 通道（调研实测，本机全部落位；2026-12-18 后端自驱编排拍板后 gaea 席改 CLI 形态）：
-//   codex → codex-cli（npm 全局；~/.codex/config.toml 顶层 model_provider=deepseek）
-//   gaea  → DSH 官方无头模式 `dsh headless`（--profile headless：dsh-base 全套工作工具
-//           + --session-id 跨轮续接 + --approval-policy never）：与 codex/grok/zcode
-//           同形 CLI 席，宿主自驱循环程序化调用（V4 runAgentWithRetry 对应物）。
-//   grok  → 官方 Grok Build CLI（xai-org/grok-build，与桌面应用同款 agent harness，
-//           装在 ~/.grok/bin）：headless --prompt-file + --output-format json + --resume；
-//           鉴权 CLI 登录 / 订阅 OAuth 令牌复用 / XAI_API_KEY，回落通道见 runner.js
-//   zcode → 首选社区 zcode-acp-server（Apache-2.0）：ACP 客户端驱动桌面端同款
-//           `zcode app-server --stdio`，原生会话/工具/技能/续接与桌面授权模型全部保留；
-//           仅组件缺位时回落到旧种子 CLI / GLM 直连（后者无工具无会话，明确标降级）。
+// 通道（2026-12-18 深夜终态；2026-12-19 审计改口径）：
+//   常态：四席都是主席根会话的真实 Child Session（index.js ensureSeatSession）——
+//     gaea  → 原生 DSH 预设 pantheon-gaea（模型随模型中心对该预设的绑定）；
+//     codex / grok / zcode → 预设 pantheon-codex / pantheon-grok / pantheon-zcode，由
+//           vendored dsh-acp-agent 以 ACP 接管各自的官方引擎（codex、grok agent serve、
+//           社区桥 zcode-acp-server 驱动的官方 app-server）。
+//   兜底：主席连续失联 / 用户选宿主自驱时，宿主自驱线（runner.js）按 CLI 单轮驱动同一批
+//     引擎——codex CLI、`dsh headless`、grok CLI 无头面、zcode ACP/旧种子 CLI；本文件的
+//     探针按「引擎在不在、鉴权通不通」判，对两层通道都只是存在性探测，不发模型请求。
 
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 export const SEAT_DEFS = [
@@ -25,33 +23,33 @@ export const SEAT_DEFS = [
     id: 'codex',
     name: 'Codex',
     title: 'Codex 席',
-    model: 'DeepSeek（codex-cli）',
+    model: 'DeepSeek（Codex 引擎）',
     channel: 'cli',
-    blurb: 'OpenAI Codex CLI，走本机 ~/.codex 配置的 DeepSeek 引擎；workspace-write 沙箱限每场专属 seatwork 目录，共享材料只读。',
+    blurb: 'OpenAI Codex 引擎（本机 ~/.codex 配置的 DeepSeek），经 ACP 接管成真实 DSH 子席，工具为 Codex 原生工具（agent-full-access：Codex 自有工具需完全权限才能实际执行）。',
   },
   {
     id: 'gaea',
     name: 'Gaea',
     title: 'Gaea 席',
-    model: 'DeepSeek（DSH 本尊）',
+    model: 'DSH 原生模型',
     channel: 'dsh',
-    blurb: 'DSH 本尊（官方无头模式 dsh headless）：headless profile 全套工作工具（核验取证用），--session-id 跨轮续接，--approval-policy never 免审批；由宿主自驱编排程序化调用。',
+    blurb: 'DSH 原生子席（预设 pantheon-gaea）：以 DSH 原生 Agent 身份参加，用 DSH 原生工具取证，只做开场与讨论陈词，不承担主持、小结与收口；模型取模型中心对该预设的绑定。',
   },
   {
     id: 'grok',
     name: 'Grok',
     title: 'Grok 席',
-    model: 'Grok（Grok Build CLI）',
+    model: 'Grok（Grok Build）',
     channel: 'grok',
-    blurb: '官方 Grok Build agent harness CLI（与桌面应用同源，xai-org/grok-build）：headless 单轮 --output-format json、--resume 跨轮续接、plan 模式只读、--no-subagents 禁派生。鉴权复用桌面端 xAI 订阅 OAuth 令牌（dsh-xai-oauth 自动续期）或 CLI 自有登录。',
+    blurb: '官方 Grok Build agent harness（与桌面应用同源，xai-org/grok-build），经 ACP（grok agent serve）接管成真实 DSH 子席，工具为 Grok 原生工具。鉴权：桌面端 xAI 订阅 OAuth 令牌（dsh-xai-oauth 自动续期，进席时送给子进程）或 CLI 自有登录或 XAI_API_KEY。',
   },
   {
     id: 'zcode',
     name: 'ZCode',
     title: 'ZCode 席',
-    model: 'GLM（ZCode ACP 原生引擎）',
+    model: 'GLM（ZCode）',
     channel: 'cli',
-    blurb: 'GLM 家族视角。首选社区 zcode-acp-server 驱动官方 app-server：保留 ZCode 原生会话、工具、技能与跨轮续接，并复用桌面端已授权的模型；组件缺位时才降级到旧 CLI/GLM 直连。',
+    blurb: 'ZCode 引擎（GLM 家族视角）：社区桥 zcode-acp-server 驱动官方 app-server，经 ACP 接管成真实 DSH 子席——保留 ZCode 原生会话、工具、技能与跨轮续接，并复用桌面端已授权的模型。',
   },
 ]
 
@@ -408,11 +406,26 @@ export const grokAuthHelperCommand = (tokenFile) => {
  * 外接鉴权助手挂进宿主进程 env：判定同 grokAuthState，探针说「在位」席就真的能开口。
  * 只在订阅 OAuth 可用时设置，不动别的鉴权态。
  */
+// 上一次由本函数挂进 env 的命令串：只摘自己挂的那一份，不碰别的鉴权态。
+let armedGrokProviderCommand = ''
+
 export function armGrokAcpAuth(env = process.env) {
   const auth = grokAuthState()
-  if (!auth || auth.via !== 'subscription-oauth') return false
-  env.GROK_AUTH_PROVIDER_COMMAND = grokAuthHelperCommand(auth.tokenFile)
+  const wanted = auth && auth.via === 'subscription-oauth' ? grokAuthHelperCommand(auth.tokenFile) : ''
+  if (!wanted) {
+    // 订阅 OAuth 掉线（过期未续 / 用户解绑）：宿主 env 里若还留着上一次的助手，Grok 子进程
+    // 会抱着一份指向过期令牌的提供方去起（开口即 no auth context），而不是回落 CLI 自有
+    // 登录 / XAI_API_KEY——这里把它摘掉（2026-12-19 审计：此前挂上后从不摘）。
+    if (armedGrokProviderCommand && env.GROK_AUTH_PROVIDER_COMMAND === armedGrokProviderCommand) {
+      delete env.GROK_AUTH_PROVIDER_COMMAND
+      delete env.GROK_AUTH_TOKEN_TTL
+    }
+    armedGrokProviderCommand = ''
+    return false
+  }
+  env.GROK_AUTH_PROVIDER_COMMAND = wanted
   env.GROK_AUTH_TOKEN_TTL = '300'
+  armedGrokProviderCommand = wanted
   return true
 }
 
@@ -475,15 +488,16 @@ export async function probeSeat(id) {
   const def = seatDef(id)
   if (!def) return { available: false, reason: '未知席位：' + id }
   if (def.channel === 'dsh') {
-    // gaea 席探针：dsh CLI 入口 + DeepSeek API key（headless 进程默认路由
-    // deepseek-official 需要 env DEEPSEEK_API_KEY；key 与 codex 席引擎同源——
-    // ~/.codex/config.toml 的 experimental_bearer_token，env 可覆盖）。
-    // 不发模型请求——存在性探测。
+    // gaea 席探针（2026-12-19 审计改口径）：常态下 Gaea 是根的真实 Child Session
+    //（预设 pantheon-gaea，模型随模型中心绑定），不依赖 dsh CLI 与 DeepSeek key——此前按
+    // headless 通道判「未找到 dsh CLI / 无 key」，会把一个能开口的原生席标成离线、开场
+    // 名册直接缺度。`dsh headless` 只是宿主自驱兜底线（runner.js）的通道，就绪与否只进
+    // detail。不发模型请求——存在性探测。
     const bin = dshBin()
-    if (!bin) return { available: false, reason: '未找到 dsh CLI（node_modules/@deepseek-ai/dsh/lib/bin.js；DSH_BASE 未设且仓库路径不可推）' }
-    const key = deepseekApiKey()
-    if (!key) return { available: false, reason: 'dsh CLI 在位但无 DeepSeek key：配 GAEA_PANTHEON_GAEA_KEY，或在 ~/.codex/config.toml 的 [model_providers.deepseek] 里给 experimental_bearer_token（codex 席引擎同款）' }
-    return { available: true, detail: bin + ' · headless profile · DeepSeek key（' + deepseekKeySource() + '）' }
+    const fallback = bin && deepseekApiKey()
+      ? '；宿主自驱兜底线就绪（dsh headless · DeepSeek key，' + deepseekKeySource() + '）'
+      : '；宿主自驱兜底线未就绪（需 dsh CLI 与 DeepSeek key）'
+    return { available: true, detail: '原生 DSH 子席 · 预设 pantheon-gaea · 模型随模型中心绑定' + fallback }
   }
   if (def.channel === 'cli') {
     if (def.id === 'codex') {
@@ -542,4 +556,4 @@ export async function probeAllSeats() {
   return rows
 }
 
-export { isScript, zcodePersonalProvider, zcodeBuiltinProvider, zcodeCliProviderConfig, zcodeSeedSession, tmpdir }
+export { isScript, zcodePersonalProvider, zcodeBuiltinProvider, zcodeCliProviderConfig, zcodeSeedSession }

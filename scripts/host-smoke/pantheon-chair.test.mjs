@@ -535,6 +535,25 @@ const snap = (s) => ({ status: s?.status, error: s?.error || '', hasVerdict: Boo
     retried.ok === true && /重试后的陈词/.test(retried.content || '') && !now.seatAbsent?.['codex@2'],
     JSON.stringify({ retried: { ok: retried.ok, content: retried.content }, absent: now.seatAbsent }))
 }
+{
+  // fresh=true 每席每轮限一次：技能 pantheon-chair 写的是「最多一次」，宿主此前不设限——
+  // 模型可以对同一席连着重开全新子席（2026-12-19 审计在工具边界补了同一道栏杆）。
+  const rtFresh = makeRuntime({
+    rootBehavior: async () => ({ text: 'x' }),
+    seatReply: (preset, text) => (/当前是第/.test(text)
+      ? { text: '', reason: { kind: 'error', error: { message: 'always fails' } } }
+      : { text: 'ok' }),
+  })
+  const svcFresh = mod.createService({ home: join(home, 'chair-fresh-limit'), inject: { dsh: rtFresh.runtime, probeAllSeats: allAvailable } })
+  const freshS = svcFresh.store.create({ title: '重试限次', seats: ['gaea'] })
+  const f1 = await svcFresh.chairDispatch(freshS, { seat: 'gaea' })
+  const f2 = await svcFresh.chairDispatch(freshS, { seat: 'gaea', fresh: true })
+  const promptsAfterTwo = rtFresh.prompts.length
+  const f3 = await svcFresh.chairDispatch(freshS, { seat: 'gaea', fresh: true })
+  check('C4 fresh=true 每席每轮限一次：首次失败→缺席；一次全新重试再失败后，第二次 fresh 直接拒、不再起子席',
+    f1.ok === false && f2.ok === false && !/最多一次/.test(f2.error || '') && f3.ok === false && /最多一次/.test(f3.error || '') && rtFresh.prompts.length === promptsAfterTwo,
+    JSON.stringify({ f2: f2.error, f3: f3.error }))
+}
 
 // ── D. 主席连续不动作 → 宿主接管一轮 → 交还 → 降级 ─────────────────
 {
@@ -886,6 +905,46 @@ const snap = (s) => ({ status: s?.status, error: s?.error || '', hasVerdict: Boo
   const undone = replay(true)
   check('L1 幽灵卡回归：失败工具调用在后续段不再折成 tool/{} 幽灵卡，也不跨生命周期替换', !patched.phantom && !patched.replaceOfOld, JSON.stringify(patched))
   check('L2 负向对照：撤销补丁（清空已结算卡账本）后同样的帧序会重现幽灵卡——本回归真能抓到', undone.phantom || undone.replaceOfOld, JSON.stringify(undone))
+}
+
+// ── 主席信封与派工回执的纯函数回归（2026-12-19 审计）──
+{
+  const env = protocol.parseChairEnvelope('主席开场。现在请两位表态。\n<pantheon-chair>{"assignments":[{"agentId":"zcode","instruction":"先复核 A"}]}</pantheon-chair>\n接下来按顺序发言。')
+  check('信封：闭合标签之后的可见文本一个字符不少（此前按 open+closeIdx 切片，信封不在段首就多截掉 open 个字）', env.visible === '主席开场。现在请两位表态。\n\n接下来按顺序发言。' && env.assignments.length === 1, JSON.stringify(env))
+  const session = {
+    contributions: [{ id: 'c1', seatId: 'chairman', round: 1, phase: 'moderation', chairAssignments: [{ agentId: 'zcode', instruction: '先复核 A' }, { agentId: 'grok', instruction: '补数据' }] }],
+    seatAbsent: { 'grok@1': '鉴权失败' },
+  }
+  const rc = protocol.chairAssignmentReceipts(session, (id) => ({ zcode: 'ZCode 席', grok: 'Grok 席' })[id])
+  check('回执：席位名取调用方给的显示名、缺席席位标 unavailable 并带原因（V5 无 participants）', rc.length === 2 && rc[0].seatName === 'ZCode 席' && rc[0].status === 'pending' && rc[1].seatName === 'Grok 席' && rc[1].status === 'unavailable' && rc[1].detail === '鉴权失败', JSON.stringify(rc))
+  const bare = protocol.chairAssignmentReceipts(session)
+  check('回执：不给取名函数时回落到席位 id', bare[0].seatName === 'zcode', JSON.stringify(bare[0]))
+
+  // ── 席位就位轮等待（waitForAgentIdle）：子席引擎卡住不收尾时不能无限等 ──
+  {
+    const t0 = Date.now()
+    let cancelled = 0
+    let timedOut = ''
+    try {
+      await mod.waitForAgentIdle({ whenIdle: () => new Promise(() => {}) }, { timeoutMs: 80, onTimeout: () => { cancelled += 1 } })
+    } catch (e) { timedOut = e.message }
+    check('就位轮：whenIdle 永不收尾 → 按超时拒绝、掐掉卡住的回合（此前只有用户终止能解开）', /就位轮超时/.test(timedOut) && cancelled === 1 && Date.now() - t0 < 2000, JSON.stringify({ timedOut, cancelled }))
+    let idleOk = false
+    await mod.waitForAgentIdle({ whenIdle: () => Promise.resolve() }, { timeoutMs: 1000 }).then(() => { idleOk = true })
+    check('就位轮：whenIdle 收尾 → 放行（超时不触发）', idleOk)
+    const ctl = new AbortController()
+    let aborted = ''
+    mod.waitForAgentIdle({ whenIdle: () => new Promise(() => {}) }, { signal: ctl.signal, timeoutMs: 5000 }).catch((e) => { aborted = e.message })
+    ctl.abort()
+    await new Promise((r) => setTimeout(r, 20))
+    check('就位轮：点名被终止 → 立刻以「已被终止」拒绝', /已被终止/.test(aborted), aborted)
+    let propagated = ''
+    try { await mod.waitForAgentIdle({ whenIdle: () => Promise.reject(new Error('engine gone')) }, { timeoutMs: 5000 }) } catch (e) { propagated = e.message }
+    check('就位轮：whenIdle 拒绝 → 原因原样带出', propagated === 'engine gone', propagated)
+    let noAgent = false
+    await mod.waitForAgentIdle(null, { timeoutMs: 50 }).then(() => { noAgent = true })
+    check('就位轮：拿不到 agent（无 whenIdle 服务）→ 视为就绪', noAgent)
+  }
 }
 
 console.log(`pantheon chair smoke: ${pass} passed, ${fail} failed`)

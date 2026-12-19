@@ -11,6 +11,7 @@ const SAFE_ID = /^[A-Za-z0-9_-]+$/
 
 const sha256 = (s) => createHash('sha256').update(String(s), 'utf8').digest('hex')
 let atomicSeq = 0
+const RETRY_SLEEPER = new Int32Array(new SharedArrayBuffer(4))
 
 function atomicWrite(file, text) {
   // 每个写者独占临时名：独立开场并行落档时不能共用 session.json.tmp，
@@ -29,8 +30,8 @@ function atomicWrite(file, text) {
         lastErr = e
         const code = String(e && e.code || '')
         if (!['EPERM', 'EACCES', 'EBUSY'].includes(code)) throw e
-        const until = Date.now() + 15 * (attempt + 1)
-        while (Date.now() < until) { /* 毫秒级瞬时锁 */ }
+        // 毫秒级瞬时锁：用 Atomics.wait 睡过去（主线程可用的阻塞睡眠），不空转烧核。
+        Atomics.wait(RETRY_SLEEPER, 0, 0, 15 * (attempt + 1))
       }
     }
     throw lastErr
@@ -263,12 +264,7 @@ export function openStore(dataRoot) {
       return session.verdict
     },
 
-    verdictSha256Of(session) {
-      // 签注会把 verdictSha256 写回 verdict 本身；计算时必须剔除该元字段，
-      // 否则签注前后/二次核对会得到两个不同哈希。
-      const { verdictSha256: _ignored, ...body } = session.verdict || {}
-      return sha256(JSON.stringify(body))
-    },
+    verdictSha256Of,
 
     writeResultMd,
 
@@ -282,21 +278,15 @@ export function openStore(dataRoot) {
       pendingFlush.delete(id)
       if (!existsSync(dir)) return false
       rmSync(dir, { recursive: true, force: true })
-      cache.delete(id)
-      return true
-    },
-
-    flushAll() {
-      for (const t of pendingFlush.values()) clearTimeout(t)
-      pendingFlush.clear()
-      for (const s of cache.values()) {
-        try { save(s) } catch { /* 尽力而为 */ }
-      }
-    },
+    cache.delete(id)
+    return true
+  },
   }
 
   // ── results/<id>.md ──
 
+  /** 签注会把 verdictSha256 写回 verdict 本身；计算时必须剔除该元字段，
+   *  否则签注前后/二次核对会得到两个不同哈希。 */
   function verdictSha256Of(session) {
     const { verdictSha256: _ignored, ...body } = session.verdict || {}
     return sha256(JSON.stringify(body))

@@ -1,6 +1,6 @@
 # Bundle patch layer: load lib/index.js as the host half; the dsh.client
 # declaration makes the web app load ./lib/client.js as the browser half.
-# 众神殿（2026-12-16）：本行是根级面板/图库面激活（面板 RPC + 档案）。
+# 众神殿：本行是根级面板面激活（面板 RPC + 档案）。
 # 会话工具面由预设 preset-pantheon 的插件清单行 `- name: gaea-pantheon /
 # config: { face: tool }` 二次激活本包（gaea-dream 同款双激活；tools 是
 # agent 作用域服务，根级拿不到，反向亦然——两面的服务互不越界，进程内

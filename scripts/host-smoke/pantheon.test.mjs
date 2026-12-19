@@ -224,6 +224,18 @@ setEnv(null)
   check('grok-auth-helper.mjs（逻辑的可读版）：有令牌原样输出、无令牌退出码 3', direct.status === 0 && direct.stdout === 'jwt-test-token' && directNone.status === 3 && directNone.stdout === '', JSON.stringify([direct.status, direct.stdout, directNone.status]))
   const probe1 = await seatsMod.probeSeat('grok')
   check('探针：grok 订阅鉴权在位 → available（详情含 CLI 路径与鉴权源）', probe1.available === true && /订阅 OAuth/.test(probe1.detail || '') && /grok\.exe/.test(probe1.detail || ''), JSON.stringify(probe1))
+  // 订阅 OAuth 掉线（令牌过期未续 / 用户解绑）后再进席：摘掉自己上一次挂进 env 的助手——
+  // 此前挂上后从不摘，Grok 子进程会抱着一份指向过期令牌的提供方去起，而不是回落 CLI 登录 / API Key。
+  {
+    const dshHomeSave = process.env.DSH_HOME
+    process.env.DSH_HOME = join(home, 'no-oauth-home')
+    const disarmed = seatsMod.armGrokAcpAuth(armedEnv)
+    check('armGrokAcpAuth：订阅 OAuth 掉线 → 摘掉自己挂过的外接鉴权助手（回落 CLI 登录 / API Key）', disarmed === false && armedEnv.GROK_AUTH_PROVIDER_COMMAND === undefined && armedEnv.GROK_AUTH_TOKEN_TTL === undefined, JSON.stringify(armedEnv))
+    const foreignEnv = { GROK_AUTH_PROVIDER_COMMAND: 'some-other-provider' }
+    seatsMod.armGrokAcpAuth(foreignEnv)
+    check('armGrokAcpAuth：不碰不是自己挂的提供方命令', foreignEnv.GROK_AUTH_PROVIDER_COMMAND === 'some-other-provider', JSON.stringify(foreignEnv))
+    process.env.DSH_HOME = dshHomeSave
+  }
   setEnv(null)
 }
 
@@ -249,7 +261,10 @@ setEnv(null)
   const r = runner.dshHeadlessCommand({ prompt: '任务书', resumeId: 'session-abc' })
   check('dshHeadlessCommand：--session-id 跨轮续接', r.args[r.args.indexOf('--session-id') + 1] === 'session-abc', r.args.join(' '))
   check('dshBin：DSH_BASE 优先', (() => { process.env.DSH_BASE = join(home, 'dsh-base-mock'); try { writeFileSync(join(home, 'dsh-base-mock', 'dsh', 'lib', 'bin.js'), '// mock', { recursive: true }) } catch { mkdirSync(join(home, 'dsh-base-mock', 'dsh', 'lib'), { recursive: true }); writeFileSync(join(home, 'dsh-base-mock', 'dsh', 'lib', 'bin.js'), '// mock') } const b = seatsMod.dshBin(); return b === join(home, 'dsh-base-mock', 'dsh', 'lib', 'bin.js') })(), seatsMod.dshBin())
-  check('gaea 探针：dsh CLI 在位 → available', (await seatsMod.probeSeat('gaea')).available === true, JSON.stringify(await seatsMod.probeSeat('gaea')))
+  {
+    const gaeaProbe = await seatsMod.probeSeat('gaea')
+    check('gaea 探针：按原生子席判 available（预设 pantheon-gaea、模型随模型中心绑定）', gaeaProbe.available === true && /原生 DSH 子席/.test(gaeaProbe.detail || '') && /兜底线就绪/.test(gaeaProbe.detail || ''), JSON.stringify(gaeaProbe))
+  }
   // 流解析：dsh headless 事件族（session/text/status step_end/final）
   {
     const stEvents = [
@@ -643,6 +658,7 @@ let session
     check('信封：派工指令注入席位任务书', capturedGuidance.includes('先复核 A 的前提数据'), capturedGuidance.slice(0, 200))
     const receipts = (await call('get', { id: s4.id })).chairReceipts
     check('get：chairReceipts 派工回执派生（spoke）', receipts.length >= 1 && receipts[0].status === 'spoke' && /未证明完成/.test(receipts[0].statusLabel), JSON.stringify(receipts))
+    check('get：回执的 seatName 是席位显示名（不是裸 id）', Boolean(receipts[0].seatName) && receipts[0].seatName !== receipts[0].seatId, JSON.stringify(receipts[0]))
 
     // ── 停机判据族（共识门/DID/untilConsensus verdict 拒绝）──
     const s5 = (await call('start', { title: '共识停机场', seats: ['codex', 'zcode'], untilConsensus: true, rounds: 2 })).session
@@ -716,7 +732,7 @@ setEnv(null)
     const t0 = Date.now()
     for (;;) {
       const s = store.get(id)
-      if (s && ['completed', 'failed', 'cancelled', 'paused', 'waiting_input'].includes(s.status)) return s
+      if (s && ['completed', 'failed', 'cancelled', 'paused', 'waiting_input', 'interrupted'].includes(s.status)) return s
       if (Date.now() - t0 > timeoutMs) return s
       await new Promise((r) => setTimeout(r, 25))
     }
@@ -803,6 +819,19 @@ setEnv(null)
     await svcL.dispatch('cancel', { id: s.id })
     const done = await waitSettled(svcL.store, s.id, 12000)
     check('循环⑥：用户终止 → cancelled（在途席被打断）', done.status === 'cancelled', done.status)
+  }
+
+  // ⑦ untilConsensus 场在兜底线轮数用尽时仍未达一致：共识门拒收口 → interrupted 停车
+  //    （2026-12-19 审计前：只记一条警告、循环按「已收口」退出——场子停在 running 却没有任何循环在推）
+  {
+    const svcL = mod.createService({ home: home, inject: { probeAllSeats: probeAvailable, runSeatRound: mkFakeRunner(() => '我保留意见。\n共识状态: 仍有分歧\n剩余分歧: 范围待定') } })
+    const s = (await svcL.dispatch('start', { title: '共识未达场', seats: ['codex', 'zcode'], chairman: 'codex', rounds: 1, untilConsensus: true })).session
+    const done = await waitSettled(svcL.store, s.id)
+    check('循环⑦：轮数用尽仍未达全员一致 → interrupted 停车（不是卡在 running），原因在档',
+      done.status === 'interrupted' && (done.warnings || []).some((w) => /收口被共识门拒绝/.test(w)) && /未达全员一致/.test(done.error || ''),
+      JSON.stringify({ st: done.status, err: done.error, w: (done.warnings || []).slice(-3) }))
+    const waived = await svcL.dispatch('complete', { id: s.id, waive: true, verdict: { summary: '带缺口收口', recommendation: '继续核验' } })
+    check('循环⑦：用户豁免后可带缺口收口（标 Partial）', waived.ok === true && waived.partial === true && svcL.store.get(s.id).status === 'completed', JSON.stringify(waived))
   }
 }
 
