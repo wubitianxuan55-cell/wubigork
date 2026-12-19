@@ -1,5 +1,8 @@
 {
   "string": [
+    { "name": "module_desc", "value": "Gaea 手机壳" },
+    { "name": "EntryAbility_desc", "value": "Gaea 主入口" },
+    { "name": "EntryAbility_label", "value": "Gaea" },
     { "name": "perm_camera", "value": "用于网页内拍照与扫描" },
     { "name": "perm_mic", "value": "用于网页内语音输入" }
   ]

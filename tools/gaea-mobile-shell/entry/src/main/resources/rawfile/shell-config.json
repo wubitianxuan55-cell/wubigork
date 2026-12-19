@@ -1,6 +1,0 @@
-{
-  "lanBaseUrl": "http://192.168.2.24:3094",
-  "wanBaseUrl": "https://wubitianxuan.nat100.top",
-  "probeTimeoutMs": 2500,
-  "builtinVersionCode": 1
-}

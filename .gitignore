@@ -64,5 +64,9 @@ sidecar/*.exe
 # /plugins/*/node_modules/ reaches; keep it out of git as well.
 /plugins/@goodjin2/*/node_modules/
 
-# HarmonyOS shell build cache
+# HarmonyOS shell build cache and outputs (CLI build under tools\gaea-mobile-shell)
 tools/gaea-mobile-shell/.hvigor/
+tools/gaea-mobile-shell/**/build/
+tools/gaea-mobile-shell/**/oh_modules/
+tools/gaea-mobile-shell/local.properties
+tools/gaea-mobile-shell/.idea/
