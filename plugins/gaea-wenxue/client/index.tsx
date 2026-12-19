@@ -1070,6 +1070,18 @@ const ROOT_CSS = `
   .wxl-relationship-node.is-center { width: 124px; }
   .wxl-logs-summary { grid-template-columns: 1fr; }
 }
+/* 手机档（容器 ≤700px，2026-12-19 真机）：头部改三行网格——brand/tabs/actions 各占一行。
+   860 档的两行网格在 ~390px 下 actions（约 360px）把 brand 列压成 0 宽，标题
+   white-space:nowrap 溢出零宽格直接画到动作钮上（真机截图的叠字根因）。 */
+@container gaea-wenxue-library (max-width: 700px) {
+  .wxl-header { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "tabs" "actions"; gap: 6px 0; padding: 6px 10px; }
+  .wxl-title { overflow: hidden; text-overflow: ellipsis; }
+  .wxl-header-actions { flex-wrap: wrap; gap: 6px 7px; }
+  .wxl-header-actions > * { flex: none; }
+  .wxl-book-select { flex: 1 1 150px; max-width: none; min-width: 140px; }
+  .wxl-shelf-tools > * { flex: none; }
+  .wxl-search { flex: 1 1 150px; min-width: 0; }
+}
 /* 私密保护（V4 wenxue-ui.css 形态：失焦遮罩=板块内毛玻璃，不遮壳层；z-index 取壳层浮面之下） */
 .wxl-privacy-mask {
   position: absolute;

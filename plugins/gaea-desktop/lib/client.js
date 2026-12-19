@@ -1344,6 +1344,12 @@ var CONVERSATION_HOST_CSS = `
 .gaea-conversation-frame { display: contents; }
 [data-gaea-conversation-home-host] > :not([data-gaea-board-home]) { display: none !important; }
 [data-gaea-v4-preview] { display: none !important; }
+/* \u624B\u673A/\u7A84\u5C4F\uFF082026-12-19 \u771F\u673A\uFF09\uFF1Acomposer \u7F16\u8F91\u533A\u7A7A\u6001 min-height \u5B9E\u6D4B 120px\uFF0C\u52A0\u5DE5\u5177\u6761
+   \u5360\u53BB\u4F1A\u8BDD\u9875\u8FD1\u534A\u5C4F\u3002\u4E0A\u6E38\u89C4\u5219\u6563\u5728 adoptedStyleSheets\uFF08\u8BFB\u4E0D\u51FA\u539F\u6587\uFF09\uFF0C!important \u538B\u4E0B\u9650\uFF1B
+   data-composer-input \u662F\u4E0A\u6E38\u7A33\u5B9A\u7684\u7F16\u8F91\u533A\u94A9\u5B50\u3002 */
+@media (max-width: 700px) {
+  [data-composer-input] { min-height: 72px !important; }
+}
 `;
 var CONVERSATION_HOME_CSS = `
 .gbh-root {
@@ -1928,7 +1934,9 @@ function feedbackApply(ctx) {
 var TITLEBAR_BAD = "DeepSeek Harness";
 var TITLEBAR_GOOD = "Gaea";
 var TITLEBAR_STYLE = [
-  '[class$="_input"][contenteditable="true"] { min-height: 120px !important; }'
+  // 手机/窄屏收掉这条：120px 下限在 390px 视口下占掉会话页近半屏（2026-12-19 真机）。
+  // 窄屏的 composer 下限由 boardHomes CONVERSATION_HOST_CSS 的 72px 档接管。
+  '@media (min-width: 701px) { [class$="_input"][contenteditable="true"] { min-height: 120px !important; } }'
 ].join("\n");
 function titlebarStart() {
   const fix = () => {

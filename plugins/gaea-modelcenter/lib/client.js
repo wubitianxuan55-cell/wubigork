@@ -1893,6 +1893,30 @@ var CSS_TEXT = `
 @media (prefers-reduced-motion:reduce){
   .gmc-root *,.gmc-root *::before,.gmc-root *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
 }
+/* \u624B\u673A\u6863\uFF082026-12-19 \u771F\u673A\uFF09\uFF1Ahero+\u6982\u89C8+\u8DEF\u7531\u5E26\u5360 ~740px \u56FA\u5B9A\uFF0C\u5185\u6EDA\u7A97\u53EA\u5269 60px
+   \uFF08scrollH 817 / clientH 60\uFF0C\u7B49\u4E8E\u4E0D\u80FD\u6EDA\uFF09\u3002\u538B\u6241\u4E09\u4EF6\u5957\u5E76\u628A\u6EDA\u52A8\u6743\u4EA4\u8FD8\u6574\u9875\u3002 */
+/* root \u662F\u5BB9\u5668\u672C\u8EAB\u2014\u2014\u5BB9\u5668\u67E5\u8BE2\u89C4\u5219\u4E0D\u4F5C\u7528\u4E8E\u5BB9\u5668\u5143\u7D20\uFF0C\u6EDA\u52A8\u6743\u79FB\u4EA4\u5FC5\u987B\u8D70\u666E\u901A\u5A92\u4F53\u67E5\u8BE2 */
+@media (max-width:700px){
+  .gmc-root{overflow-y:auto;}
+}
+@container gaea-modelcenter (max-width:700px){
+  .gmc-shell{height:auto;min-height:100%;padding:12px 14px 18px;gap:10px;}
+  .gmc-topbar{flex-direction:column;align-items:stretch;gap:8px;padding:0;}
+  .gmc-brand-mark{width:40px;height:40px;border-radius:12px;}
+  .gmc-brand-mark svg{width:18px;height:18px;}
+  .gmc-kicker{display:none;}
+  .gmc-identity h1{font-size:24px;}
+  .gmc-identity p{display:none;}
+  .gmc-summary{min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));}
+  .gmc-summary-item{padding:3px 12px;}
+  .gmc-summary-item strong{font-size:20px;}
+  .gmc-summary-item strong small{font-size:11px;}
+  .gmc-route-band{padding:12px 14px;}
+  .gmc-route-band-list{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .gmc-route-band-list button{min-height:54px;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;padding:8px 10px;}
+  .gmc-workspace{flex:none;overflow:visible;border-radius:14px;}
+  .gmc-workspace-scroll{overflow:visible;padding:12px 12px 18px;}
+}
 `;
 function apply(ctx) {
   ctx.slots.inject("main", () => ctx.slots.register({ name: "main", key: PANEL_ID }, ModelCenterPanel));

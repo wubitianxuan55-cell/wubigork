@@ -1536,6 +1536,18 @@ var ROOT_CSS = `
   .wxl-relationship-node.is-center { width: 124px; }
   .wxl-logs-summary { grid-template-columns: 1fr; }
 }
+/* \u624B\u673A\u6863\uFF08\u5BB9\u5668 \u2264700px\uFF0C2026-12-19 \u771F\u673A\uFF09\uFF1A\u5934\u90E8\u6539\u4E09\u884C\u7F51\u683C\u2014\u2014brand/tabs/actions \u5404\u5360\u4E00\u884C\u3002
+   860 \u6863\u7684\u4E24\u884C\u7F51\u683C\u5728 ~390px \u4E0B actions\uFF08\u7EA6 360px\uFF09\u628A brand \u5217\u538B\u6210 0 \u5BBD\uFF0C\u6807\u9898
+   white-space:nowrap \u6EA2\u51FA\u96F6\u5BBD\u683C\u76F4\u63A5\u753B\u5230\u52A8\u4F5C\u94AE\u4E0A\uFF08\u771F\u673A\u622A\u56FE\u7684\u53E0\u5B57\u6839\u56E0\uFF09\u3002 */
+@container gaea-wenxue-library (max-width: 700px) {
+  .wxl-header { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "tabs" "actions"; gap: 6px 0; padding: 6px 10px; }
+  .wxl-title { overflow: hidden; text-overflow: ellipsis; }
+  .wxl-header-actions { flex-wrap: wrap; gap: 6px 7px; }
+  .wxl-header-actions > * { flex: none; }
+  .wxl-book-select { flex: 1 1 150px; max-width: none; min-width: 140px; }
+  .wxl-shelf-tools > * { flex: none; }
+  .wxl-search { flex: 1 1 150px; min-width: 0; }
+}
 /* \u79C1\u5BC6\u4FDD\u62A4\uFF08V4 wenxue-ui.css \u5F62\u6001\uFF1A\u5931\u7126\u906E\u7F69=\u677F\u5757\u5185\u6BDB\u73BB\u7483\uFF0C\u4E0D\u906E\u58F3\u5C42\uFF1Bz-index \u53D6\u58F3\u5C42\u6D6E\u9762\u4E4B\u4E0B\uFF09 */
 .wxl-privacy-mask {
   position: absolute;

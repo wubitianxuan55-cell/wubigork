@@ -1739,6 +1739,28 @@ const STYLES = `
 @media (prefers-reduced-motion:reduce){
   .gtb-root *,.gtb-root *::before,.gtb-root *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
 }
+/* 手机档（2026-12-19 真机）：hero+统计块吃掉 ~440px 固定高度，内滚窗只剩 ~348px。
+   压扁 hero 并把滚动权交还整页（root 接管滚动，嵌套小窗取消，hero 随内容滚走）。 */
+/* root 是容器本身——容器查询规则不作用于容器元素，滚动权移交必须走普通媒体查询 */
+@media (max-width:700px){
+  .gtb-root{overflow-y:auto;}
+}
+@container gaea-toolbox (max-width:700px){
+  .gtb-shell{height:auto;min-height:100%;padding:12px 14px 18px;gap:10px;}
+  .gtb-topbar{flex-direction:column;align-items:stretch;gap:10px;}
+  .gtb-mark{width:40px;height:40px;border-radius:12px;}
+  .gtb-kicker{display:none;}
+  .gtb-id-text h1{font-size:24px;margin:2px 0;}
+  .gtb-id-text p{display:none;}
+  .gtb-header-side{flex-direction:column-reverse;align-items:stretch;gap:8px;}
+  .gtb-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+  .gtb-metric strong{font-size:17px;margin-top:2px;}
+  .gtb-metric span{font-size:9.5px;}
+  .gtb-metric > small{display:none;}
+  .gtb-refresh{width:100%;}
+  .gtb-workspace{flex:none;overflow:visible;border-radius:14px;}
+  .gtb-canvas{overflow:visible;padding:14px 12px 18px;}
+}
 `
 
 function PanelIcon() {

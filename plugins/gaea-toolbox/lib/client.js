@@ -1618,6 +1618,28 @@ var STYLES = `
 @media (prefers-reduced-motion:reduce){
   .gtb-root *,.gtb-root *::before,.gtb-root *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
 }
+/* \u624B\u673A\u6863\uFF082026-12-19 \u771F\u673A\uFF09\uFF1Ahero+\u7EDF\u8BA1\u5757\u5403\u6389 ~440px \u56FA\u5B9A\u9AD8\u5EA6\uFF0C\u5185\u6EDA\u7A97\u53EA\u5269 ~348px\u3002
+   \u538B\u6241 hero \u5E76\u628A\u6EDA\u52A8\u6743\u4EA4\u8FD8\u6574\u9875\uFF08root \u63A5\u7BA1\u6EDA\u52A8\uFF0C\u5D4C\u5957\u5C0F\u7A97\u53D6\u6D88\uFF0Chero \u968F\u5185\u5BB9\u6EDA\u8D70\uFF09\u3002 */
+/* root \u662F\u5BB9\u5668\u672C\u8EAB\u2014\u2014\u5BB9\u5668\u67E5\u8BE2\u89C4\u5219\u4E0D\u4F5C\u7528\u4E8E\u5BB9\u5668\u5143\u7D20\uFF0C\u6EDA\u52A8\u6743\u79FB\u4EA4\u5FC5\u987B\u8D70\u666E\u901A\u5A92\u4F53\u67E5\u8BE2 */
+@media (max-width:700px){
+  .gtb-root{overflow-y:auto;}
+}
+@container gaea-toolbox (max-width:700px){
+  .gtb-shell{height:auto;min-height:100%;padding:12px 14px 18px;gap:10px;}
+  .gtb-topbar{flex-direction:column;align-items:stretch;gap:10px;}
+  .gtb-mark{width:40px;height:40px;border-radius:12px;}
+  .gtb-kicker{display:none;}
+  .gtb-id-text h1{font-size:24px;margin:2px 0;}
+  .gtb-id-text p{display:none;}
+  .gtb-header-side{flex-direction:column-reverse;align-items:stretch;gap:8px;}
+  .gtb-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+  .gtb-metric strong{font-size:17px;margin-top:2px;}
+  .gtb-metric span{font-size:9.5px;}
+  .gtb-metric > small{display:none;}
+  .gtb-refresh{width:100%;}
+  .gtb-workspace{flex:none;overflow:visible;border-radius:14px;}
+  .gtb-canvas{overflow:visible;padding:14px 12px 18px;}
+}
 `;
 function PanelIcon() {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", children: [

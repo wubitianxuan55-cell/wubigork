@@ -471,7 +471,9 @@ function feedbackApply(ctx: any) {
 const TITLEBAR_BAD = 'DeepSeek Harness'
 const TITLEBAR_GOOD = 'Gaea'
 const TITLEBAR_STYLE = [
-  '[class$="_input"][contenteditable="true"] { min-height: 120px !important; }',
+  // 手机/窄屏收掉这条：120px 下限在 390px 视口下占掉会话页近半屏（2026-12-19 真机）。
+  // 窄屏的 composer 下限由 boardHomes CONVERSATION_HOST_CSS 的 72px 档接管。
+  '@media (min-width: 701px) { [class$="_input"][contenteditable="true"] { min-height: 120px !important; } }',
 ].join('\n')
 
 function titlebarStart() {

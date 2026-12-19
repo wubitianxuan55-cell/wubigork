@@ -1947,6 +1947,30 @@ const CSS_TEXT = `
 @media (prefers-reduced-motion:reduce){
   .gmc-root *,.gmc-root *::before,.gmc-root *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
 }
+/* 手机档（2026-12-19 真机）：hero+概览+路由带占 ~740px 固定，内滚窗只剩 60px
+   （scrollH 817 / clientH 60，等于不能滚）。压扁三件套并把滚动权交还整页。 */
+/* root 是容器本身——容器查询规则不作用于容器元素，滚动权移交必须走普通媒体查询 */
+@media (max-width:700px){
+  .gmc-root{overflow-y:auto;}
+}
+@container gaea-modelcenter (max-width:700px){
+  .gmc-shell{height:auto;min-height:100%;padding:12px 14px 18px;gap:10px;}
+  .gmc-topbar{flex-direction:column;align-items:stretch;gap:8px;padding:0;}
+  .gmc-brand-mark{width:40px;height:40px;border-radius:12px;}
+  .gmc-brand-mark svg{width:18px;height:18px;}
+  .gmc-kicker{display:none;}
+  .gmc-identity h1{font-size:24px;}
+  .gmc-identity p{display:none;}
+  .gmc-summary{min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));}
+  .gmc-summary-item{padding:3px 12px;}
+  .gmc-summary-item strong{font-size:20px;}
+  .gmc-summary-item strong small{font-size:11px;}
+  .gmc-route-band{padding:12px 14px;}
+  .gmc-route-band-list{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .gmc-route-band-list button{min-height:54px;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;padding:8px 10px;}
+  .gmc-workspace{flex:none;overflow:visible;border-radius:14px;}
+  .gmc-workspace-scroll{overflow:visible;padding:12px 12px 18px;}
+}
 `
 
 

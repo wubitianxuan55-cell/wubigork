@@ -611,6 +611,12 @@ const CONVERSATION_HOST_CSS = `
 .gaea-conversation-frame { display: contents; }
 [data-gaea-conversation-home-host] > :not([data-gaea-board-home]) { display: none !important; }
 [data-gaea-v4-preview] { display: none !important; }
+/* 手机/窄屏（2026-12-19 真机）：composer 编辑区空态 min-height 实测 120px，加工具条
+   占去会话页近半屏。上游规则散在 adoptedStyleSheets（读不出原文），!important 压下限；
+   data-composer-input 是上游稳定的编辑区钩子。 */
+@media (max-width: 700px) {
+  [data-composer-input] { min-height: 72px !important; }
+}
 `
 
 const CONVERSATION_HOME_CSS = `
