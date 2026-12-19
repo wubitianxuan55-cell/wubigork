@@ -409,4 +409,58 @@ export function apply(ctx) {
   }), 'gaea-desktop: manifest route')
   ctx.effect(() => ctx.webServer.tapIndex((html) => rewriteHeadLinks(html, './manifest.webmanifest', ICON_HREF)), 'gaea-desktop: head brand rewrite')
   ctx.effect(() => registerFeedbackRoutes(ctx), 'gaea-desktop: feedback route')
+  registerShellRoutes(ctx)
+}
+
+// 手机壳自更新面（2026-12-19，mobile 阶段 5c）：壳在局域网时探测
+// /gaea-mobile/shell-version.json（{versionCode, fileName}），有新版即下载
+// /gaea-mobile/shell/<fileName>。两个路由匿名——壳的 http 栈不共享 ArkWeb
+// cookie，匿名让更新链最简；安全面前提=版本号与自用签名的 HAP 低敏，且
+// 生产建议仅在局域网暴露面下使用。文件住 home\mobile\shell\（/home/* 已
+// git-ignored）；缺失即 404，放上新 HAP 与清单即生效，不阻断启动。
+function registerShellRoutes(ctx) {
+  const shellDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'home', 'mobile', 'shell')
+  const readShellFile = async (name) => {
+    try {
+      return await readFile(join(shellDir, name))
+    } catch {
+      return null
+    }
+  }
+  const serveFile = (res, body, mime) => {
+    if (body === null) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+      res.end()
+      return
+    }
+    res.writeHead(200, { 'content-type': mime, 'cache-control': 'no-store', 'content-length': String(body.length) })
+    res.end(body)
+  }
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: '/gaea-mobile/shell-version.json',
+    auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { allow: 'GET, HEAD' })
+        res.end()
+        return
+      }
+      serveFile(res, await readShellFile('version.json'), 'application/json; charset=utf-8')
+    },
+  }), 'gaea-desktop: shell version route')
+  // HAP 固定名 gaea-shell.hap（更新即覆盖同名文件，版本由 version.json 管）
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: '/gaea-mobile/shell/gaea-shell.hap',
+    auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { allow: 'GET, HEAD' })
+        res.end()
+        return
+      }
+      serveFile(res, await readShellFile('gaea-shell.hap'), 'application/octet-stream')
+    },
+  }), 'gaea-desktop: shell download route')
 }

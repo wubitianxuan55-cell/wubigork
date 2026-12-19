@@ -1,0 +1,6 @@
+{
+  "string": [
+    { "name": "perm_camera", "value": "用于网页内拍照与扫描" },
+    { "name": "perm_mic", "value": "用于网页内语音输入" }
+  ]
+}
