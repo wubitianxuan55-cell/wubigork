@@ -104,7 +104,9 @@ func wenxueBookBuildTool() *wenxueTool {
 					hards = append(hards, fmt.Sprintf("读取失败：%s（%v）", c.Path, err))
 					continue
 				}
-				trimmed := strings.TrimSpace(body)
+				// 机检同样吃剥掉 front-matter 的正文（2026-12-19 审计）：声明块
+				// 里的 `#` 注释行此前会被误认成一级标题、空声明章漏判空章。
+				trimmed := strings.TrimSpace(wenxueStripFrontMatter(body))
 				if trimmed == "" {
 					hards = append(hards, fmt.Sprintf("空章：第 %d 章 %s", c.Number, c.Path))
 					continue
@@ -152,6 +154,8 @@ func wenxueBookBuildTool() *wenxueTool {
 			}
 
 			// ── 组装：定稿按章号序拼接（final 已按 Number 排序）─────────────
+			// 剥文件头 front-matter（2026-12-19 审计）：下游 parse_markdown
+			// 不认 front-matter，不剥的话 `--- 插图: … ---` 声明块原样进正文。
 			var sb strings.Builder
 			for i, c := range chapters {
 				body, _, err := wenxueReadBody(root, c.Path)
@@ -161,7 +165,7 @@ func wenxueBookBuildTool() *wenxueTool {
 				if i > 0 {
 					sb.WriteString("\n\n")
 				}
-				sb.WriteString(strings.TrimSpace(body))
+				sb.WriteString(strings.TrimSpace(wenxueStripFrontMatter(body)))
 			}
 
 			// ── 配额面：目标 vs 实测（超容差=warn 不拦）────────────────────
@@ -293,4 +297,22 @@ func wenxueResolveBookPath(raw string) (string, error) {
 		return "", fmt.Errorf("非法工作区相对路径: %s", raw)
 	}
 	return p, nil
+}
+
+// wenxueStripFrontMatter 剥掉章节文件头的 front-matter 块（`---` 开、顶格
+// `---`/`...` 闭——块边界判定与 wenxueSetFrontMatterIllustrations 同口径），
+// 其余原样返回。BOM 一并去掉：成册产物是全新文件，首章正文前不留 U+FEFF
+// （渲染链不认）。起始线是 `---` 却没有闭界（只是一条水平线）=无 front-matter。
+func wenxueStripFrontMatter(body string) string {
+	body = strings.TrimPrefix(body, "\ufeff")
+	lines := strings.Split(body, "\n")
+	if strings.TrimSpace(strings.TrimSuffix(lines[0], "\r")) != "---" {
+		return body
+	}
+	for i := 1; i < len(lines); i++ {
+		if t := strings.TrimSpace(strings.TrimSuffix(lines[i], "\r")); t == "---" || t == "..." {
+			return strings.Join(lines[i+1:], "\n")
+		}
+	}
+	return body
 }

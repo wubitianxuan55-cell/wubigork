@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -74,29 +73,6 @@ func resolvePath(root, want string) (string, error) {
 		slashed = filepath.Join(absRoot, slashed)
 	}
 	return filepath.Clean(slashed), nil
-}
-
-// translateShellPath bash 方言路径翻译（V4 officeTranslateShellPath 同款）：
-// /d/foo → D:\foo；/tmp/... → 系统 TEMP；D:/x → D:\x。非 Windows 原样。
-func isWindows() bool { return runtime.GOOS == "windows" }
-
-func translateShellPath(raw string) string {
-	p := strings.TrimSpace(raw)
-	if p == "" || !isWindows() {
-		return p
-	}
-	if p == "/tmp" || strings.HasPrefix(p, "/tmp/") {
-		return filepath.Join(os.TempDir(), filepath.FromSlash(strings.TrimPrefix(p, "/tmp")))
-	}
-	if len(p) >= 3 && p[0] == '/' && p[2] == '/' {
-		if c := p[1]; c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
-			return strings.ToUpper(string(c)) + ":" + strings.ReplaceAll(p[2:], "/", "\\")
-		}
-	}
-	if vol := filepath.VolumeName(p); len(vol) == 2 && vol[1] == ':' && strings.Contains(p, "/") {
-		return filepath.Clean(filepath.FromSlash(p))
-	}
-	return p
 }
 
 // resolveIn V4 builtin 同款路径解析（format_convert/doc_render/md_validate 迁入

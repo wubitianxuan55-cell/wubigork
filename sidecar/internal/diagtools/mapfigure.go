@@ -66,9 +66,9 @@ type mapSize struct {
 }
 
 type mapTile struct {
-	z, x, y      int
-	left, top    int
-	size         float64
+	z, x, y   int
+	left, top int
+	size      float64
 }
 
 func mapWorldSize(zoom float64) float64 { return mapTileSize * math.Pow(2, zoom) }
@@ -120,7 +120,7 @@ func mapFitView(pts []mapPoint, s mapSize, padding int, maxZoom float64) mapView
 func mapToScreen(p mapPoint, v mapView, s mapSize) (int, int) {
 	scale := mapWorldSize(v.zoom)
 	dx := p.x - v.x
-	left := int((dx - math.Round(dx))*scale + float64(s.width)/2)
+	left := int((dx-math.Round(dx))*scale + float64(s.width)/2)
 	top := int((p.y-v.y)*scale + float64(s.height)/2)
 	return left, top
 }
@@ -139,7 +139,7 @@ func mapVisibleTiles(v mapView, s mapSize) []mapTile {
 		for tx := int(math.Floor(left * float64(count))); tx <= int(math.Floor(right*float64(count))); tx++ {
 			tiles = append(tiles, mapTile{
 				z:    z,
-				x:    ((tx%count)+count)%count,
+				x:    ((tx % count) + count) % count,
 				y:    ty,
 				left: int((float64(tx)/float64(count)-v.x)*scale + float64(s.width)/2),
 				top:  int((float64(ty)/float64(count)-v.y)*scale + float64(s.height)/2),
@@ -284,7 +284,13 @@ type mapLocated struct {
 	lat, lng float64
 }
 
-var lastGeocodeAt time.Time
+// lastGeocodeMu 护 lastGeocodeAt（2026-12-19 审计）：包级变量被并发工具调用
+// 无同步读写（数据竞态），限速判定+落账整段进锁，顺带保证限速间隔不被并发
+// 绕过。
+var (
+	lastGeocodeMu sync.Mutex
+	lastGeocodeAt time.Time
+)
 
 func photonGeocode(name string, near *mapLocated) (mapLocated, error) {
 	url := fmt.Sprintf("https://photon.komoot.io/api/?q=%s&limit=1", photonEscape(name))
@@ -292,10 +298,12 @@ func photonGeocode(name string, near *mapLocated) (mapLocated, error) {
 		url += fmt.Sprintf("&lat=%.3f&lon=%.3f&zoom=8&location_bias_scale=0.3", near.lat, near.lng)
 	}
 	// fair use：相邻请求至少隔 1.1s（上游 GEOCODE_SPACING_MS 同式）。
+	lastGeocodeMu.Lock()
 	if gap := geoSpacing - time.Since(lastGeocodeAt); gap > 0 {
 		time.Sleep(gap)
 	}
 	lastGeocodeAt = time.Now()
+	lastGeocodeMu.Unlock()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
 	if err != nil {
 		return mapLocated{}, err
@@ -350,7 +358,7 @@ var (
 
 // loadCNFont 载入中文字体（纯 .ttf——这版 freetype 不解析 .ttc 集合）：
 // simhei.ttf 优先（Windows 全机标配），msyh.ttf 兜底；全缺返回 nil
-//（降级无文字标注，如实说明）。
+// （降级无文字标注，如实说明）。
 func loadCNFont() *truetype.Font {
 	mapFontMu.Lock()
 	defer mapFontMu.Unlock()
@@ -392,10 +400,10 @@ func drawText(canvas *image.RGBA, f *truetype.Font, size float64, x, y int, s st
 // ── 工具壳 ────────────────────────────────────────────────────────────────
 
 type mapPlace struct {
-	Name string  `json:"name"`
+	Name string   `json:"name"`
 	Lat  *float64 `json:"lat,omitempty"`
 	Lng  *float64 `json:"lng,omitempty"`
-	Note string  `json:"note,omitempty"`
+	Note string   `json:"note,omitempty"`
 }
 
 type mapFigureTool struct{ workRoot string }

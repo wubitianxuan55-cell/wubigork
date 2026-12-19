@@ -1,15 +1,16 @@
 // gaea-wenxue-sidecar — Gaea V5 文学旁车（M4.1）。
 //
-// MCP stdio 服务：把 V4 文学 21 工具挂进 DSH 会话（serverName=wenxue → 工具
-// mcp__wenxue__<tool>）。与造价/方案旁车同款形态：每会话一个进程；stdout 是
-// MCP 通道，日志只写 stderr。
+// MCP stdio 服务：把 V4 文学工具族（wenxues 24 件 + md_validate 共 25 件，
+// 2026-12-19 对账更新——早先「21 工具」是 V4 移植时的旧数）挂进 DSH 会话
+// （serverName=wenxue → 工具 mcp__wenxue__<tool>）。与造价/方案旁车同款形态：
+// 每会话一个进程；stdout 是 MCP 通道，日志只写 stderr。
 //
 // 口径：
 //   - 书=文学会话工作区（V5 工作区注册表取代 V4 的「当前书」）：工具全走
 //     workRoot（GAEA_WENXUE_WORKDIR → DSH_HOME → cwd），书籍内容零 DB。
 //   - 角色库=独立 characterlib.db 只读瘦客户端（同 V4「库只读不回写」红线）；
 //     迁移经 -migrate-charlib-from（整库快照 + portraits 目录）。
-//   - 21 工具全部确定性零 LLM；book_build 走 M3.4 交付链（confirm 闸），
+//   - 25 工具全部确定性零 LLM；book_build 走 M3.4 交付链（confirm 闸），
 //     依赖本机 python+LibreOffice（缺则如实报错回落）。
 package main
 
@@ -119,7 +120,10 @@ func main() {
 	tools := wenxues.WenxueExtraTools()
 	for _, t := range tools {
 		tool := t
-		srv.AddTool(&mcp.Tool{Name: tool.Name(), Description: tool.Description(), InputSchema: tool.Schema()},
+		// 补 MCP 只读注解（2026-12-19 审计）：工具自带 readOnly 口径，此前
+		// 没透传给 MCP 层，客户端看不到 ReadOnlyHint。
+		srv.AddTool(&mcp.Tool{Name: tool.Name(), Description: tool.Description(), InputSchema: tool.Schema(),
+			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: tool.ReadOnly()}},
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				start := time.Now()
 				var probe struct {
@@ -138,7 +142,9 @@ func main() {
 	// 引用对账/列数/内容保真机检（V4 文学多代理并行场景的实测来源），只读。
 	// 书工作区文件给绝对路径（C:\AI\tuwen\<书名>\...）；workRoot 兜底相对路径。
 	mdValidateTool := officetools.NewMdValidateTool(workRoot)
-	srv.AddTool(&mcp.Tool{Name: mdValidateTool.Name(), Description: mdValidateTool.Description(), InputSchema: mdValidateTool.Schema()},
+	// md_validate 只读（同 officetools 注册口径），补 MCP 只读注解（2026-12-19 审计）。
+	srv.AddTool(&mcp.Tool{Name: mdValidateTool.Name(), Description: mdValidateTool.Description(), InputSchema: mdValidateTool.Schema(),
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			start := time.Now()
 			var probe struct {

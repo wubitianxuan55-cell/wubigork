@@ -1,14 +1,16 @@
 // gaea-proposal-sidecar — Gaea V5 方案旁车（M3.1）。
 //
-// MCP stdio 服务：把 V4 方案库域（internal/gaea/proposal 引擎 + 六工具）挂进
-// DSH 会话（serverName=gaea-proposal → 工具 mcp__gaea-proposal__<tool>）。
-// 与造价旁车同款形态：每会话一个进程；stdout 是 MCP 通道，日志只写 stderr。
+// MCP stdio 服务：把 V4 方案库域（internal/gaea/proposal 引擎 + 方案六件，后续
+// 又挂图件四件/长文三件/办公文档族）挂进 DSH 会话（serverName=gaea-proposal →
+// 工具 mcp__gaea-proposal__<tool>）。与造价旁车同款形态：每会话一个进程；
+// stdout 是 MCP 通道，日志只写 stderr。
 //
 // 口径：
 //   - V5 方案库是 V5 自有数据（照造价域「V5 重新复刻打造、数据迁过来」同款）：
 //     读写打开；写只经 proposal_save/update/delete（confirm 写入闸在工具层）。
-//   - 检索语义缝未接（SemanticSource=nil）：纯关键词路，与造价 nil 向量同口径；
-//     段落切块与向量表随迁移带过来，M5 接 embedding 时自动补齐。
+//   - 检索语义缝已接（2026-12-14 能力消费接线，注释更新 2026-12-19）：模型中心
+//     embed/rerank 绑定 → retrieval 客户端 → proposal.Semantic；任一路未绑定
+//     = nil = 纯关键词路（如实退化）。
 //   - 托管图片根 = <库目录>/proposal-assets（迁移时从 V4 整树拷入）。
 //   - schema 版本对表 fail-closed（旁车不迁移；-provision / -migrate-proposal-from
 //     负责建库与迁数）。
@@ -75,7 +77,9 @@ func main() {
 	}
 
 	if *httpAddr != "" {
-		if err := runHTTPProposal(*httpAddr, workRoot); err != nil {
+		// -db 在面板模式下同样生效（2026-12-19 审计，造价侧同款修复）：此前
+		// 面板恒开缺省库，显式 -db 被忽略。
+		if err := runHTTPProposal(*httpAddr, path, workRoot); err != nil {
 			log.Fatalf("HTTP 面退出: %v", err)
 		}
 		return
@@ -136,10 +140,24 @@ func main() {
 					Action string `json:"action"`
 				}
 				_ = json.Unmarshal(req.Params.Arguments, &probe)
-				out, err := run(ctx, req.Params.Arguments)
-				callLog.Log(xlog.Entry{Tool: name, Action: probe.Action, DurationMS: time.Since(start).Milliseconds(), OK: err == nil, Args: string(req.Params.Arguments)})
-				if err != nil {
-					return nil, err
+				// 工具体兜底 recover（2026-12-19 审计，造价根 main.go 同款）：
+				// 第三方解析器（excelize/python 链）遇到畸形文件可能 panic——
+				// 不兜底会带走整个会话旁车进程。
+				out, callErr := func() (out string, err error) {
+					defer func() {
+						if r := recover(); r != nil {
+							err = fmt.Errorf("工具内部错误（panic 已兜住，旁车仍在）: %v", r)
+						}
+					}()
+					return run(ctx, req.Params.Arguments)
+				}()
+				errText := ""
+				if callErr != nil {
+					errText = callErr.Error()
+				}
+				callLog.Log(xlog.Entry{Tool: name, Action: probe.Action, DurationMS: time.Since(start).Milliseconds(), OK: callErr == nil, Err: errText, Args: string(req.Params.Arguments)})
+				if callErr != nil {
+					return nil, callErr
 				}
 				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: out}}}, nil
 			})

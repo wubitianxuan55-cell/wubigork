@@ -109,18 +109,3 @@ func resolvePythonWithMatplotlib() (string, error) {
 	}
 	return diagramPythonPath, nil
 }
-
-// pythonDiagSnapshot 返回最近一次解析的逐候选诊断（失败回执/探针用）。
-func pythonDiagSnapshot() []string {
-	return append([]string(nil), diagramPythonDiag...)
-}
-
-// ResolvePythonWithMatplotlibExported 诊断探针（App 绑定）用的导出包装。
-func ResolvePythonWithMatplotlibExported() (string, error) {
-	return resolvePythonWithMatplotlib()
-}
-
-// PythonDiagSnapshotExported 诊断探针（App 绑定）用的导出包装。
-func PythonDiagSnapshotExported() []string {
-	return pythonDiagSnapshot()
-}

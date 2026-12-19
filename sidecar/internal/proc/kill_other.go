@@ -33,12 +33,6 @@ func KillTreePID(pid int) {
 	}
 }
 
-// ReleaseTracked is a no-op off Windows: independent process groups already
-// survive their parent. KillTreePID remains available for re-adopted sessions.
-func ReleaseTracked(*exec.Cmd, uintptr) error {
-	return nil
-}
-
 // SetProcessGroupKill makes cmd start in its own process group so KillTree can
 // reap its whole tree. Use it for children started outside StartTracked (e.g. a
 // one-shot CombinedOutput). It is a no-op on Windows, where the Job Object that

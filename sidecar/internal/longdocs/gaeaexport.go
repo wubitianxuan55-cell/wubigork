@@ -478,7 +478,10 @@ func markdownToSlides(md, title string) map[string]interface{} {
 	}
 }
 
-// exportXlsx 把 Markdown 中的表格提取为工作表（无表格时正文写入 Sheet1）。
+// exportXlsx 把 Markdown 中的表格提取为工作表：正文文本落「摘要」页标题下，
+// 首张表落「数据」页、其余落「表2+」；无表时「摘要」页整页更名「数据」。
+// （2026-12-19 审计修复：此前正文恒写「数据」页，而该页只在首张表 flush 时
+// 才存在——表前正文与无表文档的正文全部静默丢失，写入错误被 `_ =` 吞掉。）
 func exportXlsx(in ExportDeliverableInput, outPath string) error {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
@@ -495,10 +498,8 @@ func exportXlsx(in ExportDeliverableInput, outPath string) error {
 		sheet := "表" + strconv.Itoa(tableIdx)
 		if tableIdx == 1 {
 			sheet = "数据"
-			_ = f.SetSheetName("摘要", sheet)
-		} else {
-			_, _ = f.NewSheet(sheet)
 		}
+		_, _ = f.NewSheet(sheet)
 		for ri, line := range curTable {
 			line = strings.Trim(line, "|")
 			cells := strings.Split(line, "|")
@@ -522,7 +523,7 @@ func exportXlsx(in ExportDeliverableInput, outPath string) error {
 		flushTable()
 		text := strings.TrimSpace(line)
 		if text != "" && !strings.HasPrefix(text, "#") {
-			_ = f.SetCellValue("数据", "A"+strconv.Itoa(bodyRow), text)
+			_ = f.SetCellValue("摘要", "A"+strconv.Itoa(bodyRow), text)
 			bodyRow++
 		}
 	}

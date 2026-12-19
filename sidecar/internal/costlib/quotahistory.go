@@ -74,16 +74,6 @@ func (t LibraryTool) quotaHistory(s *workcost.Store, p costLibraryArgs) (string,
 	return b.String(), nil
 }
 
-// clAppendUnique 追加去重（保序）。
-func clAppendUnique(xs []string, s string) []string {
-	for _, x := range xs {
-		if x == s {
-			return xs
-		}
-	}
-	return append(xs, s)
-}
-
 // clFactorOverviewMax 换算系数速览列几块。
 const clFactorOverviewMax = 5
 

@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -38,10 +39,13 @@ type Record struct {
 	Note         string          `json:"note,omitempty"`
 }
 
-// Recorder 追加式证据卡写入器（单进程内复用；目录懒建）。
+// Recorder 追加式证据卡写入器（单进程内复用；目录懒建）。mu 护 file 的懒初始化
+// （2026-12-19 审计）：session 记录器被并发工具调用共用，无锁时并发首写会各起
+// 一个 journal 文件名且对 file 字段无同步读写（数据竞态）。
 type Recorder struct {
 	workRoot string
 	actor    string
+	mu       sync.Mutex
 	file     string
 }
 
@@ -51,6 +55,8 @@ func NewRecorder(workRoot, actor string) *Recorder {
 }
 
 func (r *Recorder) journalFile() (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.file != "" {
 		return r.file, nil
 	}
@@ -86,9 +92,6 @@ func FileHash(path string) string {
 // SummaryLimit 单条摘要/载荷上限（V4 evidence.SummaryLimit 同口径 8KB）：
 // 超限的载荷不随卡落盘（宁漏勿误，避免截断 JSON 被误读）。
 const SummaryLimit = 8 * 1024
-
-// Actor 返回记录器的写入来源标识。
-func (r *Recorder) Actor() string { return r.actor }
 
 // Baseline 把 before 快照落盘（.gaea/work/rollback/），返回文件路径。
 func (r *Recorder) Baseline(target string, before any) (string, error) {

@@ -41,13 +41,6 @@ type WenxueImageItem struct {
 	ModTime int64  `json:"modTime"` // unix 秒（前端排序展示）
 }
 
-// wenxueGalleryItems 图册清单的包级体（无 App 依赖； WenxueGalleryList 委托 +
-// 章节插图同章号配对共用，P1-2）。未选书（工作空间=根）时同样收集（各书
-// .gaea/uploads 均在内）。
-func wenxueGalleryItems() ([]WenxueImageItem, error) {
-	return wenxueGalleryItemsIn(workRoot())
-}
-
 // ExportGalleryItems 面板「插图」页签跨包口：按给定根（书目录）给图册清单，
 // 条目路径相对该根。空目录回空表。
 func ExportGalleryItems(root string) []WenxueImageItem {
@@ -58,8 +51,8 @@ func ExportGalleryItems(root string) []WenxueImageItem {
 	return items
 }
 
-// wenxueGalleryItemsIn 图册清单的清单体（wenxueGalleryItems 委托；面板按书目录
-// 直取——HTTP 面没有「本次调用的 book 覆写」可依赖，workRoot() 在那儿恒是书库根）。
+// wenxueGalleryItemsIn 图册清单的清单体（面板按书目录直取——HTTP 面没有
+// 「本次调用的 book 覆写」可依赖，workRoot() 在那儿恒是书库根）。
 func wenxueGalleryItemsIn(ws string) ([]WenxueImageItem, error) {
 	out := make([]WenxueImageItem, 0, 32)
 	err := filepath.WalkDir(ws, func(p string, d os.DirEntry, werr error) error {

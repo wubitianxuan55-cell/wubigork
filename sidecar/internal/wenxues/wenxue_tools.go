@@ -1,5 +1,6 @@
-// Package wenxues 文学 21 工具的移植层（M4.1）：V4 internal/app/{wenxue_tools,
-// wenxue_book_build,wenxue_funnel}.go 逐字拷贝，机械改写见下（均已声明）。
+// Package wenxues 文学 24 工具的移植层（M4.1；加 md_validate 共 25 件——
+// 2026-12-19 对账更新，早先「21 工具」是 V4 移植时的旧数）：V4 internal/app/
+// {wenxue_tools,wenxue_book_build,wenxue_funnel}.go 逐字拷贝，机械改写见下（均已声明）。
 //
 //   - workRoot() → 包级 workRoot()（main 启动注入 GAEA_WENXUE_WORKDIR →
 //     DSH_HOME → cwd；V5 口径：文学会话工作区=小说目录，当前书概念由工作区承载）；
@@ -373,7 +374,8 @@ func wenxueArchiveOverwritten(root, rel string) string {
 	stem := strings.TrimSuffix(filepath.Base(rel), filepath.Ext(rel))
 	name := fmt.Sprintf("%s-%s-%s.md", stem, time.Now().Format("20060102-150405"), randomSuffix(3))
 	target := filepath.Join(dir, name)
-	if err := os.WriteFile(target, old, 0o644); err != nil {
+	// 原子替换（2026-12-19 审计）：归档是覆盖前的唯一快照，不吃半截写入。
+	if err := wenxueWriteFileAtomic(target, []byte(old)); err != nil {
 		return ""
 	}
 	const keep = 10
@@ -1049,7 +1051,9 @@ func wenxueChapterWriteTool() *wenxueTool {
 				prevWords = wenxueCountWords(string(b))
 				prevHanzi = wenxueCountHanzi(string(b))
 			}
-			if err := os.WriteFile(abs, []byte(in.Content), 0o644); err != nil {
+			// 原子替换（2026-12-19 审计）：正文落盘先写临时件再改名（同
+			// wenxue_chapter_images 回写），半截写入不留残章。
+			if err := wenxueWriteFileAtomic(abs, []byte(in.Content)); err != nil {
 				return "", err
 			}
 			meta, _ := wenxueParseChapterFile(root, rel)
@@ -1914,7 +1918,8 @@ func wenxueCandidateWriteTool() *wenxueTool {
 			if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 				return "", err
 			}
-			if err := os.WriteFile(abs, []byte(in.Content), 0o644); err != nil {
+			// 原子替换（2026-12-19 审计）：同 chapter_write，半截写入不留残稿。
+			if err := wenxueWriteFileAtomic(abs, []byte(in.Content)); err != nil {
 				return "", err
 			}
 			wenxueFunnelAppend(root, wenxueFunnelEvent{
@@ -1996,14 +2001,16 @@ func wenxueCandidatePromoteTool() *wenxueTool {
 			if err := os.MkdirAll(filepath.Dir(archiveAbs), 0o755); err != nil {
 				return "", err
 			}
-			if err := os.WriteFile(archiveAbs, []byte(currentBody), 0o644); err != nil {
+			// 原子替换（2026-12-19 审计）：归档旧稿与提正同批落盘，半截写入会
+			// 同时毁掉归档与正稿两份。
+			if err := wenxueWriteFileAtomic(archiveAbs, []byte(currentBody)); err != nil {
 				return "", err
 			}
 			chapterAbs, err := wxResolve(root, chapter.Path)
 			if err != nil {
 				return "", err
 			}
-			if err := os.WriteFile(chapterAbs, []byte(candidateBody), 0o644); err != nil {
+			if err := wenxueWriteFileAtomic(chapterAbs, []byte(candidateBody)); err != nil {
 				return "", err
 			}
 			saved, _ := wenxueParseChapterFile(root, chapter.Path)
@@ -2260,7 +2267,8 @@ func wenxueCharacterWriteTool() *wenxueTool {
 			if !strings.HasPrefix(strings.TrimSpace(content), "# ") {
 				content = "# " + name + "\n\n" + content
 			}
-			if err := os.WriteFile(abs, []byte(content), 0o644); err != nil {
+			// 原子替换（2026-12-19 审计）：角色卡半截写入不留残卡。
+			if err := wenxueWriteFileAtomic(abs, []byte(content)); err != nil {
 				return "", err
 			}
 			return wenxueJSON(map[string]any{
@@ -2418,7 +2426,8 @@ func wenxueCharacterImportTool() *wenxueTool {
 				return "", err
 			}
 			content := wenxueCardFromLibraryChar(c)
-			if err := os.WriteFile(abs, []byte(content), 0o644); err != nil {
+			// 原子替换（2026-12-19 审计）：同上，库侧快照落盘不吃半截写入。
+			if err := wenxueWriteFileAtomic(abs, []byte(content)); err != nil {
 				return "", err
 			}
 			return wenxueJSON(map[string]any{
@@ -2945,16 +2954,18 @@ func wenxueFinalWriteTool() *wenxueTool {
 					rel = fmt.Sprintf("%s/%s.md", dir, wenxueNewChapterFilename(existing, num, title))
 				}
 			}
-			if !wenxueIsUnderFinalDir(root, rel) {
-				return "", fmt.Errorf("wenxue_final_write 只允许写定稿目录内（%s）；草稿请用 wenxue_chapter_write", strings.Join(wenxueDirCandidates(root, "final"), "/"))
-			}
-			// 绝对路径收编（fb-稚龙-1211 第三批 #7）：同 chapter_write。
+			// 绝对路径收编（fb-稚龙-1211 第三批 #7）：同 chapter_write。收编
+			// 放在定稿域检查之前（2026-12-19 审计）：域检查吃的是相对前缀，
+			// 工作区内绝对路径先被它拒掉，收编块永远轮不到执行。
 			if filepath.IsAbs(rel) {
 				if r, rerr := filepath.Rel(root, filepath.Clean(rel)); rerr == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
 					rel = filepath.ToSlash(r)
 				} else {
 					return "", fmt.Errorf("仅接受工作区相对路径（如 定稿/xxx.md），收到工作区外绝对路径: %s", rel)
 				}
+			}
+			if !wenxueIsUnderFinalDir(root, rel) {
+				return "", fmt.Errorf("wenxue_final_write 只允许写定稿目录内（%s）；草稿请用 wenxue_chapter_write", strings.Join(wenxueDirCandidates(root, "final"), "/"))
 			}
 			abs, err := wxResolve(root, rel)
 			if err != nil {
@@ -2974,7 +2985,8 @@ func wenxueFinalWriteTool() *wenxueTool {
 			if b, err := os.ReadFile(abs); err == nil {
 				prevWords = wenxueCountWords(string(b))
 			}
-			if err := os.WriteFile(abs, []byte(in.Content), 0o644); err != nil {
+			// 原子替换（2026-12-19 审计）：同 chapter_write，定稿半截写入不留残章。
+			if err := wenxueWriteFileAtomic(abs, []byte(in.Content)); err != nil {
 				return "", err
 			}
 			meta, _ := wenxueParseChapterFile(root, rel)
@@ -3139,7 +3151,8 @@ func wenxueFinalSyncTool() *wenxueTool {
 							writeFails++
 							continue
 						}
-						if err := os.WriteFile(abs, []byte(body), 0o644); err != nil {
+						// 原子替换（2026-12-19 审计）：批量落章同理，半截写入计 fail。
+						if err := wenxueWriteFileAtomic(abs, []byte(body)); err != nil {
 							writeFails++
 							continue
 						}
@@ -3222,7 +3235,8 @@ func wenxueChapterDeliverTool() *wenxueTool {
 			if err := os.MkdirAll(filepath.Dir(outAbs), 0o755); err != nil {
 				return "", err
 			}
-			if err := os.WriteFile(outAbs, []byte(body), 0o644); err != nil {
+			// 原子替换（2026-12-19 审计）：交付件半截写入不留残件。
+			if err := wenxueWriteFileAtomic(outAbs, []byte(body)); err != nil {
 				return "", err
 			}
 			wenxueFunnelAppend(root, wenxueFunnelEvent{
@@ -4528,6 +4542,11 @@ func wenxueTopEntries(counts map[string]int, samples map[string]string, top int)
 //   - sentenceHeads / sentenceTails：按。！？；…切句，句首/句尾前 k 个汉字
 //     （k=3，可调 2~4）Top N 带「一句样例」——句架复现直接可读。
 func wenxueNgramReport(root string, chapters []wenxueChapterMeta, pick func(wenxueChapterMeta) bool, top, k, minCount int) (string, error) {
+	// 缺省 k=3（2026-12-19 审计）：schema 承诺「缺省 3，可 2~4」，此前 k=0 落进
+	// 下面的 <2 钳位变成 2，与文档不符。
+	if k == 0 {
+		k = 3
+	}
 	var target *wenxueChapterMeta
 	for i := range chapters {
 		if pick(chapters[i]) {
@@ -4646,6 +4665,10 @@ func wenxueNgramReport(root string, chapters []wenxueChapterMeta, pick func(wenx
 // 短句：最长连排与 ≥3 连排的游程数）；全书聚合给句首词频 Top N（句界与 ngram
 // 同款：。！？；…\n，收束引号剥除）。
 func wenxueSentenceReport(root string, chapters []wenxueChapterMeta, pick func(wenxueChapterMeta) bool, top, k int) (string, error) {
+	// 缺省 k=3（2026-12-19 审计）：同 ngram，schema 承诺「缺省 3」此前实际缺省 2。
+	if k == 0 {
+		k = 3
+	}
 	if k < 2 {
 		k = 2
 	}
@@ -4889,7 +4912,8 @@ func wenxueStyleReportTool() *wenxueTool {
 					if jerr != nil {
 						return "", fmt.Errorf("基线序列化失败: %w", jerr)
 					}
-					if werr := os.WriteFile(basePath, []byte(body), 0o644); werr != nil {
+					// 原子替换（2026-12-19 审计）：文风基线是后续对账的基准，不吃半截写入。
+					if werr := wenxueWriteFileAtomic(basePath, []byte(body)); werr != nil {
 						return "", fmt.Errorf("基线落盘失败: %w", werr)
 					}
 					resp["baselineSaved"] = filepath.ToSlash(filepath.Join(".gaea", "style-baseline.json"))

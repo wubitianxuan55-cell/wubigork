@@ -1040,6 +1040,28 @@ func ldvHeaderFooterSections(path string) (bool, string, int) {
 
 // ── ink：像素判色 ───────────────────────────────────────────────────────────
 
+// ldvMaxDecodePixels 判色图解码的像素总数上限（2026-12-19 审计）：image.Decode
+// 按声明尺寸整幅解压，超大图（伪造的宽高头）会把内存打爆。先 DecodeConfig
+// 读头核尺寸再解码；上限 40M 像素（≈ A4@300dpi 的 4.6 倍，正常渲染页远够用）。
+const ldvMaxDecodePixels = 40_000_000
+
+// ldvDecodeImage 先探尺寸再解码的 image.Decode（ink 门与 pngDecode 共用）：
+// 超限拒绝，不进整幅解压。
+func ldvDecodeImage(f *os.File) (image.Image, error) {
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > ldvMaxDecodePixels {
+		return nil, fmt.Errorf("图片尺寸超限（%dx%d，像素总数上限 %d）——解码拒绝", cfg.Width, cfg.Height, ldvMaxDecodePixels)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	img, _, err := image.Decode(f)
+	return img, err
+}
+
 func (t longdocVerifyTool) runInk(p *ldvParams) (string, error) {
 	pngPath, err := longdocResolvePath(p.PNG)
 	if err != nil {
@@ -1050,7 +1072,7 @@ func (t longdocVerifyTool) runInk(p *ldvParams) (string, error) {
 		return "", fmt.Errorf("读取图片失败: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	img, _, err := image.Decode(f)
+	img, err := ldvDecodeImage(f)
 	if err != nil {
 		return "", fmt.Errorf("解码图片失败（ink 门吃 doc_render 出的 PNG）: %w", err)
 	}
@@ -1147,19 +1169,22 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 	}
 	r := &ldvReceipt{}
 
-	// ① 像素面：72dpi 渲染逐页墨覆盖。
-	pngs, perr := docmd.RenderPDFPageRange(ctx, pdfPath, filepath.Join(os.TempDir(), "gaea-layout-page"), 72, 0, 0)
+	// ① 像素面：72dpi 渲染逐页墨覆盖。页 PNG 落每次独立临时目录（2026-12-19
+	// 审计）：固定名共享目录会被并发 verify 互删互踩（pdftoppm 按同名落页、
+	// RenderPDFPageRange 先清同前缀旧页）。
+	pageDir, derr := os.MkdirTemp("", "gaea-layout-page-*")
+	if derr != nil {
+		return "", derr
+	}
+	defer func() { _ = os.RemoveAll(pageDir) }()
+	pngs, perr := docmd.RenderPDFPageRange(ctx, pdfPath, filepath.Join(pageDir, "page"), 72, 0, 0)
 	type pageInk struct {
 		Page                  int
 		InkPctPage, InkPctOcc float64 // 整页面积分母 / 已占用版面（墨 bbox）分母
 	}
 	var inks []pageInk
 	if perr == nil {
-		defer func() {
-			for _, png := range pngs {
-				_ = os.Remove(png)
-			}
-		}()
+		// 逐页 PNG 的清理由上方 RemoveAll(pageDir) 统一承担（2026-12-19 审计改）。
 		for i, png := range pngs {
 			ink, pctPage, pctOcc := ldvPageInk(png)
 			if ink < 0 {
@@ -1288,8 +1313,19 @@ func ldvPageInk(png string) (float64, float64, float64) {
 	return pctPage, pctPage, pctOcc
 }
 
-// pngDecode image.Decode 的 png 特化（ink 门同款管线）。
+// pngDecode image.Decode 的 png 特化（ink 门同款管线）；同样先探尺寸再解码
+// （2026-12-19 审计：png.Decode 也不吃超大宽高头的解压炸弹）。
 func pngDecode(f *os.File) (image.Image, error) {
+	cfg, err := png.DecodeConfig(f)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > ldvMaxDecodePixels {
+		return nil, fmt.Errorf("图片尺寸超限（%dx%d，像素总数上限 %d）——解码拒绝", cfg.Width, cfg.Height, ldvMaxDecodePixels)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
 	return png.Decode(f)
 }
 

@@ -60,13 +60,14 @@ func (t *CadAskTool) Schema() json.RawMessage {
 
 // Execute 轻形态读图：解析 → 清单 → 渲染 → 回执。
 func (t *CadAskTool) Execute(_ context.Context, args json.RawMessage) (string, error) {
+	// Confirm 入参字段已删（2026-12-19 审计）：解析后无任何消费方，本工具只读
+	// 不设写入闸——schema 里也没有这个参数，传了此前只是被静默忽略。
 	var p struct {
 		Path     string `json:"path"`
 		Question string `json:"question"`
 		Sheet    int    `json:"sheet"`
 		Width    int    `json:"width"`
 		Ask      bool   `json:"ask"`
-		Confirm  *bool  `json:"confirm"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("cad_ask 参数解析失败: %w", err)

@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
-	"strconv"
 	"sync"
 	"time"
 
@@ -315,24 +314,4 @@ func (c *Client) Dispose() {
 	}
 	c.disposed = true
 	c.killLocked()
-}
-
-// Alive 进程是否仍在（诊断用）。
-func (c *Client) Alive() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.cmd != nil && c.cmd.ProcessState == nil
-}
-
-// Ping 轻量探活（helper Run 的 ping→pong）。
-func (c *Client) Ping(ctx context.Context) error {
-	raw, err := c.Call(ctx, "ping", nil, 15*time.Second)
-	if err != nil {
-		return err
-	}
-	var pong string
-	if err := json.Unmarshal(raw, &pong); err != nil || pong != "pong" {
-		return fmt.Errorf("office helper ping 异常回执: %s", strconv.Quote(string(raw)))
-	}
-	return nil
 }

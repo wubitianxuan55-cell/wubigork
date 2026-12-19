@@ -809,13 +809,35 @@ func measureTocEntries(in ExportDeliverableInput,
 		normPages[i] = longdocNormForMatch(p)
 	}
 	entries := append([]ExportTocEntry(nil), in.TocEntries...)
+	keys := make([]string, len(entries))
 	for i := range entries {
-		key := longdocNormForMatch(entries[i].Text)
+		keys[i] = longdocNormForMatch(entries[i].Text)
+	}
+	// 目录页自匹配防护（2026-12-19 审计）：pass-1 的占位目录页本身含全部条目
+	// 文本，「首个命中页」会命到目录页自己（每条页码恒=目录页）。先按「单页
+	// 命中过半且 ≥2 条」判出目录页，匹配时整页跳过。
+	tocPage := make([]bool, len(normPages))
+	for pi, np := range normPages {
+		hits := 0
+		for _, k := range keys {
+			if k != "" && strings.Contains(np, k) {
+				hits++
+			}
+		}
+		if hits >= 2 && hits*2 >= len(entries) {
+			tocPage[pi] = true
+		}
+	}
+	for i := range entries {
+		key := keys[i]
 		if key == "" {
 			continue
 		}
 		matched := false
 		for pi, np := range normPages {
+			if tocPage[pi] {
+				continue
+			}
 			if strings.Contains(np, key) {
 				entries[i].Page = fmt.Sprintf("%d", pi+1)
 				matched = true
@@ -828,6 +850,9 @@ func measureTocEntries(in ExportDeliverableInput,
 		if !matched {
 			if bare := longdocNormForMatch(longdocStripHeadingNumber(entries[i].Text)); bare != "" && bare != key {
 				for pi, np := range normPages {
+					if tocPage[pi] {
+						continue
+					}
 					if strings.Contains(np, bare) {
 						entries[i].Page = fmt.Sprintf("%d", pi+1)
 						break

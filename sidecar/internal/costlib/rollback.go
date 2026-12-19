@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"sort"
 	"strings"
 
 	"gaea-sidecar/internal/evidence"
@@ -576,9 +575,4 @@ func projectIDFromTarget(target string) int64 {
 		id = id*10 + int64(ch-'0')
 	}
 	return id
-}
-
-// sortRecsByID 按 id 倒序（新→旧）。
-func sortRecsByID(recs []evidence.Record) {
-	sort.Slice(recs, func(i, j int) bool { return recs[i].ID > recs[j].ID })
 }

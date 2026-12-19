@@ -1,6 +1,7 @@
 package wenxues
 
-// seams.go — 文学 21 工具的宿主缝（V5 旁车新增，非 V4 原文件）。
+// seams.go — 文学工具族（wenxues 24 件 + md_validate 共 25 件）的宿主缝
+// （V5 旁车新增，非 V4 原文件；2026-12-19 对账更新旧「21 工具」数）。
 
 import (
 	"context"
@@ -17,12 +18,14 @@ import (
 )
 
 // Tool 文学工具的最小注册接口（wenxueTool 满足；SpaceTag/CachePaths 装配面
-// 方法保留但 V5 旁车无消费方）。
+// 方法保留但 V5 旁车无消费方）。ReadOnly 供注册口透传 MCP 只读注解
+// （2026-12-19 审计：此前注解缺失）。
 type Tool interface {
 	Name() string
 	Description() string
 	Schema() json.RawMessage
 	Execute(ctx context.Context, args json.RawMessage) (string, error)
+	ReadOnly() bool
 }
 
 // workRootValue 包级工作区根（main 启动注入；M4.2 拍板=C:/AI/tuwen 书库根，
@@ -225,10 +228,8 @@ type ChapterMeta = wenxueChapterMeta
 func ExportListChapters(root string) []ChapterMeta      { return wenxueListChapters(root) }
 func ExportListFinalChapters(root string) []ChapterMeta { return wenxueListFinalChapters(root) }
 
-// ExportFindDir / ExportResolveBookPath / ExportReadBookFile 面板设定/阅读跨包口。
+// ExportFindDir / ExportReadBookFile 面板设定/阅读跨包口。
 func ExportFindDir(root, kind string) string { return wenxueFindDir(root, kind) }
-
-func ExportResolveBookPath(raw string) (string, error) { return wenxueResolveBookPath(raw) }
 
 // ExportReadBookFile 读书内文本文件（设定/定稿页签）：绝对=直通（限书库根内
 // 由调用方以 book 目录校验），相对锚 workRoot；上限 512KB 防巨文件。

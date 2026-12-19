@@ -30,14 +30,13 @@ func logsDirForProposal(dbPath string) string {
 	return filepath.Clean(filepath.Join(filepath.Dir(dbPath), "..", "..", "logs", "gaea-proposal"))
 }
 
-func runHTTPProposal(addr, workRoot string) error {
+func runHTTPProposal(addr, dbPath, workRoot string) error {
 	if err := panelface.RequireLoopback(addr); err != nil {
 		return err
 	}
-	path, err := resolveProposalDBPath("")
-	if err != nil {
-		return err
-	}
+	// dbPath 由 main 解析好传入（-db 在面板模式下同样生效；2026-12-19 审计——
+	// 此处此前自行按缺省口径重解析，显式 -db 被忽略）。
+	path := dbPath
 	if _, err := os.Stat(path); err != nil {
 		return fmt.Errorf("方案库不存在: %s", path)
 	}
@@ -307,6 +306,12 @@ func runHTTPProposal(addr, workRoot string) error {
 
 	wrap := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
+			// /api/logs 自记录跳过（2026-12-19 审计，造价侧同款口径）：查询端点
+			// 每次刷新都把自己写进所查的日志，日志被查询噪音灌满（避免自激）。
+			if strings.HasPrefix(r.URL.Path, "/api/logs") {
+				h(w, r)
+				return
+			}
 			start := time.Now()
 			sw := &statusWriter{ResponseWriter: w, code: 200}
 			h(sw, r)

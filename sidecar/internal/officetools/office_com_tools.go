@@ -897,15 +897,6 @@ func (t officeComEditTool) execute(ctx context.Context, session string, args jso
 	return out, nil
 }
 
-// normalizeOpNames 把 ops 还原成下发给 helper 的 JSON 数组文本，顺手把每条的
-// 操作名归一（见 normalizeOpName）。返回数组文本与被改写清单（"原名→归一名"）。
-// 除被改写的那条外其余 op 原样透传，不做字段级校验——未知字段会被 helper 的
-// Bag.Unread 点名，不悄悄失效。
-func normalizeOpNames(ops []json.RawMessage) (string, []string) {
-	out, nameNotes, _ := normalizeOps(ops)
-	return out, nameNotes
-}
-
 // normalizeOps 是下发前对 ops 的全部整形：操作名归一（notes=被改写清单）与
 // caption 自带图号/表号剥离（captionNotes）。两类备注在回执里分开列——各自的
 // 纠正提示不同。
