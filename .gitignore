@@ -70,3 +70,7 @@ tools/gaea-mobile-shell/**/build/
 tools/gaea-mobile-shell/**/oh_modules/
 tools/gaea-mobile-shell/local.properties
 tools/gaea-mobile-shell/.idea/
+# shell boot film: generated at build time from the host's current boot template
+# (scripts\build-mobile-shell.ps1); 12.5MB of derived asset, not source
+tools/gaea-mobile-shell/entry/src/main/resources/rawfile/boot-film.mp4
+tools/gaea-mobile-shell/entry/src/main/resources/rawfile/boot-film.json

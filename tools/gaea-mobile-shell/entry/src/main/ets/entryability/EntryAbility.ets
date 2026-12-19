@@ -5,8 +5,11 @@ import window from '@ohos.window'
 import hilog from '@ohos.hilog'
 import preferences from '@ohos.data.preferences'
 import common from '@ohos.app.ability.common'
+import web_webview from '@ohos.web.webview'
 import { BusinessError } from '@kit.BasicServicesKit'
+import { DEBUG } from 'BuildProfile'
 import { GaeaPerm } from '../common/GaeaPerm'
+import { GaeaFilm } from '../common/GaeaFilm'
 import { LOG_DOMAIN, LOG_TAG } from '../common/GaeaNet'
 
 // 首启预申请设备权限（相机/麦克风给网页用）：之后网页里的拍照/语音输入经由
@@ -18,6 +21,11 @@ const KEY_PRE_REQUESTED: string = 'device_perms_requested'
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    // DevTools 调试口只开在 Debug 包：电脑端 hdc fport 接上后直接量壳内页面
+    // （UA、视口、布局、网络请求）。Release 包不开——开着等于 USB 可调试网页。
+    web_webview.WebviewController.setWebDebuggingAccess(DEBUG)
+    // 随包开机片的信息先读进来，页面一挂就能决定播不播开场
+    GaeaFilm.load(this.context)
   }
 
   onDestroy(): void {

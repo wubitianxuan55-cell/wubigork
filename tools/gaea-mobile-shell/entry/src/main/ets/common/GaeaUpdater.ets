@@ -1,13 +1,13 @@
 import http from '@ohos.net.http'
-import promptAction from '@ohos.promptAction'
 import bundleManager from '@ohos.bundle.bundleManager'
 import hilog from '@ohos.hilog'
+import { UIContext } from '@kit.ArkUI'
 import { LOG_DOMAIN, LOG_TAG } from './GaeaNet'
 
 // 壳更新检测（局域网限定）：探测宿主 shell-version.json，发现比本机已装包
-// 更高的 versionCode 即弹窗提示。鸿蒙对自签名调试应用不开放应用内安装，故
-// 「自动更新」= 检测 + 提示 + 电脑端 hdc/DevEco 重装；web 层永远随宿主更新
-// （壳只加载 URL），无需壳内热更。
+// 更高的 versionCode、或宿主换了开机片而壳里还是旧片，即弹窗提示。鸿蒙对
+// 自签名调试应用不开放应用内安装，故「自动更新」= 检测 + 提示 + 电脑端
+// hdc/DevEco 重装；web 层永远随宿主更新（壳只加载 URL），无需壳内热更。
 
 // 宿主侧匿名路由（gaea-desktop 注册），读 home\mobile\shell\version.json
 const VERSION_PATH: string = '/gaea-mobile/shell-version.json'
@@ -15,6 +15,8 @@ const VERSION_PATH: string = '/gaea-mobile/shell-version.json'
 export interface ShellVersion {
   versionCode: number
   versionName?: string
+  // 宿主当前开机片的指纹（'' = 宿主没配可随包的片子）
+  splashRev?: string
 }
 
 export class GaeaUpdater {
@@ -24,12 +26,16 @@ export class GaeaUpdater {
     try {
       return bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionCode
     } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'installed version code unavailable: %{public}s', JSON.stringify(e))
       return 0
     }
   }
 
-  static async check(lanBaseUrl: string, installedCode: number): Promise<void> {
+  // ui = 页面的 UIContext（弹窗要走它，promptAction.showDialog 已弃用）；
+  // installedCode = 本机已装包的版本号；bundledFilmRev = 包里开机片的指纹（'' = 没带）
+  static async check(ui: UIContext, lanBaseUrl: string, installedCode: number, bundledFilmRev: string): Promise<void> {
     if (installedCode <= 0) {
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'shell update check skipped: no installed version code')
       return
     }
     const client = http.createHttp()
@@ -41,21 +47,37 @@ export class GaeaUpdater {
         usingCache: false
       })
       if (res.responseCode !== 200) {
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'shell update check: manifest http %{public}d, skipped', res.responseCode)
         return
       }
       const info = JSON.parse(res.result as string) as ShellVersion
-      if (typeof info.versionCode !== 'number' || info.versionCode <= installedCode) {
+      const newer: boolean = typeof info.versionCode === 'number' && info.versionCode > installedCode
+      // 宿主换了开机片而壳里对不上：同一个提示口——片子随包走，换片要在电脑端重出包
+      const filmStale: boolean = typeof info.splashRev === 'string' && info.splashRev !== '' && info.splashRev !== bundledFilmRev
+      const hostFilm: string = info.splashRev === undefined ? '' : info.splashRev
+      if (!newer && !filmStale) {
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'shell update check: up to date (version %{public}d, film %{public}s)', installedCode, bundledFilmRev)
         return
       }
-      const name: string = info.versionName === undefined || info.versionName === '' ? 'v' + info.versionCode : info.versionName
-      hilog.info(LOG_DOMAIN, LOG_TAG, 'shell update available: %{public}s (%{public}d > %{public}d)', name, info.versionCode, installedCode)
-      await promptAction.showDialog({
+      let message: string = '宿主的开机片有更新。请回到电脑端重跑 scripts\\build-mobile-shell.ps1 -Publish -Install 更新壳。'
+      if (newer) {
+        const name: string = info.versionName === undefined || info.versionName === '' ? 'v' + info.versionCode : info.versionName
+        message = '新版本 ' + name + ' 已就绪。请回到电脑端，用 hdc 或 DevEco Studio 重装新的 HAP 完成更新。'
+      }
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'shell update available: version %{public}d > %{public}d, host film %{public}s vs bundled %{public}s', info.versionCode, installedCode, hostFilm, bundledFilmRev)
+      ui.showAlertDialog({
         title: '发现壳更新',
-        message: '新版本 ' + name + ' 已就绪。请回到电脑端，用 hdc 或 DevEco Studio 重装新的 HAP 完成更新。',
-        buttons: [{ text: '知道了', color: '#3399cc' }]
+        message: message,
+        confirm: {
+          value: '知道了',
+          fontColor: '#3399cc',
+          action: () => {
+          }
+        }
       })
     } catch (e) {
       // 网络不可用 / 清单格式不对 / 弹窗失败：忽略，下次探测再查
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'shell update check failed: %{public}s', JSON.stringify(e))
     } finally {
       client.destroy()
     }
