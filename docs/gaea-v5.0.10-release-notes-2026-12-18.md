@@ -75,3 +75,15 @@
 - vendored `@goodjin2/dsh-acp-agent` 自带两个依赖（`@deepseek-ai/schemastery`、`proper-lockfile`），由仓库根 `npm install` 落在包目录内的 `node_modules`（不入库）；干净装机后若席位预设加载报缺依赖，在仓库根重跑 `npm install`。
 - profile 里 link 依赖是本机绝对路径（`C:/AI/Gaea/...`），跨机器装机需按 `clean-tree-verify` 的做法改写为相对路径。
 - 3094 上若在插件页手动开启 dsh-ops，`check-patch-yaml` 会红且下次发包前须删掉回写行。
+
+## 发版后补修（2026-12-19 凌晨，发布件重导）
+
+四批随导包点重导入包（哈希见 zip 档案注释）：
+
+- **三板块预设对齐标准清单**（`4c1bb68`）：造价 / 方案 / 文学补挂 DSH 原生 Goal 栈（`/goal` 命令 + `get_goal` / `create_goal` / `update_goal`）、plan-mode、`web_search` / `web_fetch`，造价与方案另补后台作业 `job_*`。根因=上游 agent-preset 无继承、预设是摊平清单，手抄「精简面」时整批漏掉；`check-patch-yaml` 新增「板块行清单 ⊇ `preset-standard` 全集 − 有案可查的刻意不挂」守门断言。真机实证：三板块 `/goal`、`/plan` 指令面在位，造价整条 Goal 链跑通（建目标→两轮续行→自行收口），请求头工具面 60/61 件。
+- **主席预设对齐标准清单**（`36a25d1`）：`preset-pantheon` 补子代理族（subagent / subagent_fork / 管理 / workflow）、`ask_user_question`、`todo_write`、plan-mode、`present`、`job_*`；仍刻意不挂 goal 两件（主持目标由插件宿主侧托管）与 schedule / cordis / document / 插件管理。守门同一断言覆盖主席。
+- **众神殿场次工作区视图桌面化**（`3012dc8`）：命令甲板（决策摘要+手动收口）+ 轮次板（按轮回放、陈词索引/搜索/筛选）+ 容器查询三档响应；冒烟对齐新结构并加右栏展开助手。
+- **工作区树列过滤推广**（`70f4192`）：所有 workspace 型板块按归属过滤树列（原仅文学限书库）；文学仍纳入 tuwen 根与「文学」工作区。
+
+验证：verify-all 全量 21 步绿 + 干净树验证；发布件由导包点重导（`make-release.py`，PACKAGE-INFO 记新哈希）。
+
