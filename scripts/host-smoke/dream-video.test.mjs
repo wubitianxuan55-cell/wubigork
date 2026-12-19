@@ -38,6 +38,12 @@ const server = createServer((req, res) => {
       const submitted = submits[n - 1] || {}
       const seen = (polls.get(n) || 0) + 1
       polls.set(n, seen)
+      // 轮询容错夹具：flaky poll 首次查询 503、dead poll 每次查询 503
+      if (/dead poll/.test(submitted.prompt || '') || (/flaky poll/.test(submitted.prompt || '') && seen === 1)) {
+        res.writeHead(503, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: { message: 'transient fixture' } }))
+        return
+      }
       res.writeHead(200, { 'content-type': 'application/json' })
       if (/this one fails/.test(submitted.prompt || '')) {
         res.end(JSON.stringify({ status: 'failed', error: { message: 'policy fixture' } }))
@@ -146,6 +152,16 @@ try {
   } catch (e) { failed = e.message }
   check('failed 状态带远端原因且作业释放', /视频生成失败/.test(failed) && vr.videoJobView().status === 'failed' && vr.videoJobView().active === false, failed + ' ' + JSON.stringify(vr.videoJobView()))
   check('失败不伪造索引项', JSON.parse(readFileSync(join(home, 'storages', 'gaea-dream', 'videos.json'), 'utf8')).items.length === 3)
+
+  console.log('轮询抖动容错')
+  // 单次查询失败不判死：xAI 侧任务仍在跑并计费，一失败就重开一单 = 重复花钱
+  const flaky = await vr.runVideoGeneration({}, { prompt: 'flaky poll' }, { pollIntervalMs: 5, timeoutMs: 5000 })
+  check('首次查询 503 后继续轮询并完成', flaky.status === 'done' && polls.get(5) >= 2, JSON.stringify(flaky.status) + ' polls=' + polls.get(5))
+  check('抖动后照常落索引', JSON.parse(readFileSync(join(home, 'storages', 'gaea-dream', 'videos.json'), 'utf8')).items.length === 4)
+  let dead = ''
+  try { await vr.runVideoGeneration({}, { prompt: 'dead poll' }, { pollIntervalMs: 5, timeoutMs: 5000 }) } catch (e) { dead = e.message }
+  check('连续失败到上限才放弃、带最后错误、作业释放', /查询视频任务失败/.test(dead) && vr.videoJobView().status === 'failed' && vr.videoJobView().active === false, dead)
+  check('容错失败不伪造索引项', JSON.parse(readFileSync(join(home, 'storages', 'gaea-dream', 'videos.json'), 'utf8')).items.length === 4)
 } finally {
   globalThis.fetch = realFetch
   server.closeAllConnections?.()

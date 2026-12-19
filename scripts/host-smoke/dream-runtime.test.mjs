@@ -2,7 +2,7 @@
 // onImage 钩子、单作业位互斥、失败收场、取消、comfyui 档校验。
 // 用法：node runtime.test.mjs <plugins/gaea-dream/lib 目录>
 import { createServer } from 'node:http'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -85,6 +85,18 @@ try {
   await first
   check('第一单完成后作业位释放', rt.jobView().active === false && rt.jobView().status === '完成', JSON.stringify(rt.jobView()))
 
+  console.log('单作业位互斥：检查与占位之间没有 await 窗口')
+  // 两个调用在同一 tick 发出：旧实现在「查 job.active」与「begin() 置位」之间还隔着
+  // await resolveBinding / resolveCredential，两单都会通过检查、双双开单。
+  const pair = await Promise.allSettled([
+    rt.runGeneration({}, { prompt: 'race a' }),
+    rt.runGeneration({}, { prompt: 'race b' }),
+  ])
+  const rejectedRace = pair.filter((r) => r.status === 'rejected' && /已有生成任务在进行中/.test(String(r.reason && r.reason.message))).length
+  check('同一 tick 发两单：恰有一单被拒、一单完成', rejectedRace === 1 && pair.filter((r) => r.status === 'fulfilled').length === 1,
+    JSON.stringify(pair.map((r) => r.status + (r.reason ? ':' + r.reason.message : ''))))
+  check('预检抛错同样释放作业位（下一单能开）', rt.jobView().active === false && await rt.runGeneration({}, { prompt: 'after race' }).then(() => true, () => false))
+
   console.log('失败收场')
   mode = 'fail'
   let err = ''
@@ -119,7 +131,10 @@ try {
   try { await rt.runGeneration({}, { prompt: 'x', mode: 'img2img' }) } catch (e) { noRef = e.message }
   check('图生图缺参考图被拒（不开作业位）', /图生图需要参考图/.test(noRef) && rt.jobView().active === false, noRef)
 
-  check('无残留 tmp', !existsSync(join(home, 'storages', 'gaea-dream', 'gallery.json.tmp')))
+  // 实际 tmp 名带 pid（gallery.json.<pid>.tmp）：按后缀扫目录，别写死文件名（旧断言查的是
+  // 字面名 gallery.json.tmp，恒为真）
+  const leftovers = readdirSync(join(home, 'storages', 'gaea-dream')).filter((f) => f.endsWith('.tmp'))
+  check('无残留 tmp', leftovers.length === 0, leftovers.join(','))
 } finally {
   globalThis.fetch = realFetch
   mode = 'ok'

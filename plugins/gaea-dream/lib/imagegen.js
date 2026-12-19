@@ -43,11 +43,11 @@ const PARAMETERS = {
     items: { type: 'string' },
     description: '可选：参考图（图生图垫底图），最多 4 张；工作区相对/绝对路径或 data URL。仅 ComfyUI 引擎支持，只有第一张作垫底图。',
   },
-  denoise: { type: 'number', description: '可选：图生图重绘幅度 0-1（默认 0.65，低值更贴近参考图；仅 ComfyUI 消费）' },
+  denoise: { type: 'number', description: '可选：图生图重绘幅度 0-1（默认 0.55，低值更贴近参考图；仅 ComfyUI 消费）' },
   size: { type: 'string', description: '可选：尺寸，如 1024x1024 / 1024x1792' },
   model: { type: 'string', description: '可选：图片模型名（模型中心目录里的档，如 z-image-turbo / krea2），默认用生图能力绑定的模型' },
   n: { type: 'integer', description: '可选：生成数量（默认 1，最多 4）' },
-  seed: { type: 'integer', description: '可选：随机种子，相同种子+提示词可复现结果' },
+  seed: { type: 'integer', description: '可选：随机种子（仅 ComfyUI 引擎生效；相同种子+提示词可复现结果）' },
   lora: { type: 'string', description: '可选：LoRA 文件名（逗号分隔多个；仅 ComfyUI 消费）' },
 }
 

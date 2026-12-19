@@ -1,6 +1,6 @@
 // dream-speech.test.mjs — Gaea xAI grok-tts 临时目录回归。
 import { createServer } from 'node:http'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -80,6 +80,38 @@ try {
   let voice = ''
   try { await mod.synthesizeSpeech({}, { engine: 'xai', text: 'x', voiceId: 'bad' }) } catch (e) { voice = e.message }
   check('未知音色拒绝', /未知 xAI 音色/.test(voice), voice)
+
+  console.log('索引写入工序与元数据')
+  const dir = join(home, 'storages', 'gaea-dream')
+  const speechJson = join(dir, 'speech.json')
+  // 并发配音：旧实现的索引 tmp 名只带 pid、读-改-写不串行——撞同名 tmp 且后写者盖掉前写者的条目
+  const trio = await Promise.all(['并发一', '并发二', '并发三'].map((text) => mod.synthesizeSpeech({}, { engine: 'xai', text, voiceId: 'orion' })))
+  const afterConcurrent = JSON.parse(readFileSync(speechJson, 'utf8')).items
+  check('三路并发全部落盘、索引不丢更新', trio.every((x) => x.file) && afterConcurrent.length === 5, String(afterConcurrent.length))
+  const tmpLeft = readdirSync(dir).filter((f) => f.endsWith('.tmp'))
+  check('并发后无残留 tmp', tmpLeft.length === 0, tmpLeft.join(','))
+  writeFileSync(speechJson, '{"items": [ broken')
+  await mod.synthesizeSpeech({}, { engine: 'xai', text: '坏索引之后的新条', voiceId: 'orion' })
+  const kept = readdirSync(dir).filter((f) => f.startsWith('speech.json.corrupt-'))
+  check('损坏的 speech.json 改名留底、不被静默盖掉', kept.length === 1 && kept.some((f) => readFileSync(join(dir, f), 'utf8').includes('broken')), kept.join(','))
+  check('留底后新索引从空表起', JSON.parse(readFileSync(speechJson, 'utf8')).items.length === 1)
+  check('格式夹具不合规格时不臆造采样率', local.format && local.format.codec === 'wav' && local.format.sample_rate === undefined, JSON.stringify(local.format))
+  const wavHead = Buffer.alloc(44)
+  wavHead.write('RIFF', 0); wavHead.writeUInt32LE(36, 4); wavHead.write('WAVE', 8)
+  wavHead.write('fmt ', 12); wavHead.writeUInt32LE(16, 16); wavHead.writeUInt16LE(1, 20); wavHead.writeUInt16LE(2, 22)
+  wavHead.writeUInt32LE(48000, 24); wavHead.writeUInt32LE(192000, 28); wavHead.writeUInt16LE(4, 32); wavHead.writeUInt16LE(16, 34)
+  const sg = await import(pathToFileURL(join(lib, 'speech-gen.js')).href)
+  const fmt = sg.sniffWavFormat(wavHead)
+  check('WAV 头的 fmt 块读出真实采样率/位深/声道', fmt && fmt.sample_rate === 48000 && fmt.bit_rate === 1536000 && fmt.channels === 2 && fmt.bits_per_sample === 16, JSON.stringify(fmt))
+  check('找不到 fmt 块回 null', sg.sniffWavFormat(wav) === null)
+
+  console.log('默认引擎跟随模型中心绑定（不靠巧合的默认值）')
+  // 上面的「跟随绑定到本地 Breeze」与兜底默认（breeze）同值——配置读失败也绿。这里把绑定
+  // 改成 xAI 再不带 engine 调一次：读到配置才会走 xAI（2026-12-19 审计：readFile 导入被
+  // 误删时 try/catch 吞成 {}，旧断言照样通过）。
+  writeFileSync(join(mc, 'config.json'), JSON.stringify({ capabilities: { tts: { engine: 'xai', model: 'grok-tts' } } }))
+  const bound = await mod.synthesizeSpeech({}, { text: '绑定生效。', voiceId: 'orion' })
+  check('模型中心绑 xAI 时不带 engine 的调用走 xAI', bound.engine === 'xai' && bound.model === 'grok-tts', JSON.stringify({ engine: bound.engine, model: bound.model }))
 } finally {
   globalThis.fetch = realFetch
   server.closeAllConnections?.()

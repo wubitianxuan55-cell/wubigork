@@ -1177,6 +1177,8 @@ var HERDSMAN_TEMPLATES = {
 };
 
 // plugins/gaea-dream/client/data/imageTemplates.ts
+var CUSTOM_CATEGORY_ID = "custom";
+var ALL_CATEGORY_ID = "all";
 var CORE_CATEGORIES = [
   { id: "enhance", label: "\u901A\u7528\u589E\u5F3A" },
   { id: "style", label: "\u827A\u672F\u98CE\u683C" },
@@ -2388,8 +2390,6 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
     ] })
   ] });
 }
-var CUSTOM_CATEGORY_ID = "custom";
-var ALL_CATEGORY_ID = "all";
 function TemplateModal({ open, onClose, onApply, customTemplates, onSaveCustom, onDeleteCustom, currentPrompt }) {
   const [cat, setCat] = (0, import_react.useState)(ALL_CATEGORY_ID);
   const [search, setSearch] = (0, import_react.useState)("");
@@ -2938,7 +2938,7 @@ function DreamPanel() {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gdr-identity", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-brand-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PanelIcon, {}) }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "CREATIVE STUDIO \xB7 V5.0.10" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gdr-kicker", children: "CREATIVE STUDIO \xB7 V5.0.11" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: "\u7ED8\u68A6" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u628A\u63D0\u793A\u8BCD\u3001\u6A21\u578B\u4E0E\u53C2\u6570\u6536\u8FDB\u540C\u4E00\u5F20\u521B\u4F5C\u753B\u5E03\u3002" })
         ] })

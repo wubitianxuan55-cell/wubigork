@@ -3,9 +3,9 @@
 // 与生图的单槽 job 分开：视频生成动辄数分钟，不应堵住绘梦图片工作台。
 // 视频产物落 $DSH_HOME/storages/gaea-dream/videos/，索引 videos.json；
 // 当前接口只做显式 engine=xai 的视频生成，不改模型中心既有 image 能力绑定。
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { galleryDir } from './gallery.js'
+import { galleryDir, writeSideIndex } from './gallery.js'
 import { resolveCredential, resolveEngineById } from './binding.js'
 import { generateXaiVideo, normalizeVideoPayload } from './video-gen.js'
 
@@ -26,20 +26,10 @@ function newId(d = new Date()) {
   return `video-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-async function readIndex(path) {
-  try {
-    const doc = JSON.parse(await readFile(path, 'utf8'))
-    return doc && Array.isArray(doc.items) ? doc.items : []
-  } catch {
-    return []
-  }
-}
-
 async function saveVideoAsset(buffer, meta) {
   const root = galleryDir()
   if (!root) throw new Error('DSH_HOME 未设置，视频生成无落盘目录')
   const dir = join(root, 'videos')
-  const indexPath = join(root, 'videos.json')
   const id = newId()
   const file = `videos/${id}.${meta.ext}`
   await mkdir(dir, { recursive: true })
@@ -47,7 +37,6 @@ async function saveVideoAsset(buffer, meta) {
   const tmp = target + '.' + process.pid + '.tmp'
   await writeFile(tmp, buffer)
   await rename(tmp, target)
-  const items = await readIndex(indexPath)
   const item = {
     id, file, mime: meta.mime, bytes: buffer.length,
     prompt: meta.prompt, engine: 'xai', model: meta.model,
@@ -61,11 +50,8 @@ async function saveVideoAsset(buffer, meta) {
       imageToVideo: !!(meta.request && meta.request.image),
     },
   }
-  items.unshift(item)
-  const out = JSON.stringify({ version: 1, items }, null, 2)
-  const indexTmp = indexPath + '.' + process.pid + '.tmp'
-  await writeFile(indexTmp, out, 'utf8')
-  await rename(indexTmp, indexPath)
+  // 索引读-改-写走 gallery 的串行链（作业位护着视频单，但与手工/脚本写入仍可能并发）
+  await writeSideIndex(join(root, 'videos.json'), (items) => [item, ...items])
   return item
 }
 

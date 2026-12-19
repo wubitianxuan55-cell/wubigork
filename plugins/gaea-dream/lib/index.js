@@ -1,8 +1,8 @@
 // gaea-dream host half (M5 收尾，纯宿主——模型中心同构，无旁车)。
 //
 // 双通道（同一注册路径分流）：
-//   POST /api/gaea-dream  {endpoint, payload} —— JSON RPC（skill-mcp-center /
-//     gaea-modelcenter 同款 connection.fetch.register）。
+//   POST /api/gaea-dream  {endpoint, payload} —— JSON RPC（gaea-modelcenter
+//     同款 connection.fetch.register）。
 //   GET  /api/gaea-dream?asset=<id> —— 图库图片字节流（plugin-manager
 //     serveDetailFile 同款 GET + searchParams；面板 <img src> 直接消费）。
 //
@@ -15,8 +15,11 @@
 //   ③ 图库 listGallery/deleteAsset + GET 资产流。
 //
 // 与 V4 的偏离（声明）：ComfyUI 原生链已迁（lib/comfyui.js：工作流族/LoRA/图生图/
-// WS 进度），进程托管在模型中心；文生视频/抠图/扩图/识图试用/导演 不入首增量
-//（能力消费方接线域，后续增量）。会话侧 image_gen 工具原在 gaea-imagegen 插件
+// WS 进度），进程托管在模型中心；抠图/扩图/识图试用/导演 不入首增量
+//（能力消费方接线域，后续增量）。视频与配音的宿主链已入（2026-12-18，
+// lib/video-gen.js + video-runtime.js：xAI 异步链；lib/speech-gen.js +
+// speech-runtime.js：本地 Breeze 默认、xAI 备用）——供 dsh-boot-suite 开机片，
+// 只走 RPC，面板未出工作台。会话侧 image_gen 工具原在 gaea-imagegen 插件
 //（挂预设里），2026-12-13 并入本包：lib/imagegen.js 复用 lib/runtime.js 这同一条
 // 生成链——两边共用一个作业位。双激活靠 config.face 区分：根级（bundle patch 行）
 // 走面板/图库面；预设插件清单行带 `config: { face: 'tool' }` 走会话工具面
@@ -26,6 +29,7 @@ import { readFile } from 'node:fs/promises'
 import { ensureGallery, jobView, runGeneration, bindingView } from './runtime.js'
 import { listImageEngines, resolveBinding } from './binding.js'
 import { listLoras } from './comfyui.js'
+import { sniffImageType } from './gallery.js'
 import { registerImageGenTool } from './imagegen.js'
 import { startVideoGeneration, videoJobView } from './video-runtime.js'
 import { synthesizeSpeech } from './speech-runtime.js'
@@ -120,7 +124,7 @@ function registerRpc(ctx) {
       connection.rpc.handle('/gaea-dream', (endpoint, payload) => dispatch(ctx, { endpoint, payload }))
     }
   }
-  // connection 晚于本插件激活：ctx.inject 挂（skill-mcp-center 同款）。
+  // connection 晚于本插件激活：ctx.inject 挂（gaea-modelcenter 同款）。
   ctx.inject(['connection'], (cctx) => {
     const connection = cctx.connection ?? cctx.get?.('connection')
     if (connection) wire(connection)
@@ -151,7 +155,9 @@ async function serveAsset(request) {
   const bytes = new Uint8Array(buffer)
   return new Response(bytes, {
     headers: {
-      'content-type': item.mime || 'image/png',
+      // 类型按字节嗅探、不取索引里的 mime：索引是盘上可改的 JSON，取它回 content-type
+      // 等于让索引决定这段字节在源内以什么类型渲染。
+      'content-type': sniffImageType(buffer).mime,
       'cache-control': 'no-store',
       'content-length': String(bytes.byteLength),
     },

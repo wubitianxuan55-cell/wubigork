@@ -1,22 +1,13 @@
 // speech-runtime.js — Gaea 配音作业：显式 xAI grok-tts、同步合成、音频与索引落盘。
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { galleryDir } from './gallery.js'
+import { galleryDir, writeSideIndex } from './gallery.js'
 import { resolveCredential, resolveEngineById } from './binding.js'
 import { generateBreezeSpeech, generateXaiSpeech } from './speech-gen.js'
 
 function audioId(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0')
   return `speech-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${Math.random().toString(36).slice(2, 8)}`
-}
-
-async function readIndex(path) {
-  try {
-    const doc = JSON.parse(await readFile(path, 'utf8'))
-    return doc && Array.isArray(doc.items) ? doc.items : []
-  } catch {
-    return []
-  }
 }
 
 async function configuredSpeech() {
@@ -73,11 +64,7 @@ export async function synthesizeSpeech(ctx, payload = {}, hooks = {}) {
     format: out.meta.format, ...(out.meta.instructions ? { instructions: out.meta.instructions } : {}),
     createdAt: new Date().toISOString(),
   }
-  const indexPath = join(root, 'speech.json')
-  const items = await readIndex(indexPath)
-  items.unshift(item)
-  const indexTmp = indexPath + '.' + process.pid + '.tmp'
-  await writeFile(indexTmp, JSON.stringify({ version: 1, items }, null, 2), 'utf8')
-  await rename(indexTmp, indexPath)
+  // 索引读-改-写走 gallery 的串行链（并发配音各写各的 tmp，不撞名不丢更新）
+  await writeSideIndex(join(root, 'speech.json'), (items) => [item, ...items])
   return item
 }

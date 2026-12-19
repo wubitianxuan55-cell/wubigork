@@ -1,5 +1,5 @@
-// runtime.js — 绘梦生成运行时：面板 RPC（index.js）与 image_gen 工具（gaea-imagegen
-// 插件）共用的一条生成链。图库句柄、单作业位、进度作业态、绑定视图都收在这里，
+// runtime.js — 绘梦生成运行时：面板 RPC（index.js）与 image_gen 工具（本包
+// lib/imagegen.js）共用的一条生成链。图库句柄、单作业位、进度作业态、绑定视图都收在这里，
 // 两个调用方拿到的是同一份状态（面板正在出图时工具那一单同样被拒，反之亦然）。
 import { createGalleryStore, galleryDir } from './gallery.js'
 import { resolveBinding, resolveCredential } from './binding.js'
@@ -62,6 +62,18 @@ export async function runGeneration(ctx, payload = {}, hooks = {}) {
   // 单作业位（绘梦一次一张）：并发生成会让两单的作业态互相覆盖——前一单的
   // 收尾把后一单标成「完成」，ComfyUI 那头也只是排队。直接拒并如实说。
   if (job.active) throw new Error('已有生成任务在进行中，请等当前任务结束')
+  // 检查与占位之间不能有 await：开单前还要 await resolveBinding / resolveCredential，
+  // 而面板 generate 与会话 image_gen 共用这一个作业位——两个并发请求会在这个窗口里
+  // 互相插队、双双开单。这里同步占位，整单在外层 finally 释放（预检抛错同样释放）。
+  job.active = true
+  try {
+    return await generateLocked(ctx, payload, hooks, store)
+  } finally {
+    job.active = false
+  }
+}
+
+async function generateLocked(ctx, payload, hooks, store) {
   const n = normalizeCount(payload.count)
   const prompt = String(payload.prompt || '').trim()
   if (!prompt) throw new Error('提示词不能为空') // ComfyUI 链没有自带这道校验，空提示词照样吃一轮显存
@@ -165,8 +177,6 @@ export async function runGeneration(ctx, payload = {}, hooks = {}) {
       }
     } catch (e) {
       failure = e
-    } finally {
-      job.active = false
     }
     settle(failure) // 成功也要收场：状态落「完成」、进度落 100%（此前成功路径从不 settle）
     return done()
@@ -192,8 +202,6 @@ export async function runGeneration(ctx, payload = {}, hooks = {}) {
     }
   } catch (e) {
     settle(e)
-  } finally {
-    job.active = false
   }
   settle(null)
   return done()

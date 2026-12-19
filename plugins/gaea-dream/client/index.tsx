@@ -7,7 +7,8 @@
 // 引擎按「类型」分链（isComfyBinding）：comfyui 类型走原生链（文生图/图生图/
 // 步数/种子/LoRA/参考图 + 实时进度），其余走 OpenAI 兼容口。条目带 params
 //（生成参数）供「复用参数」还原；面板重开后宿主侧作业仍在跑则接续进度。
-// 视频/抠图/扩图/识图/导演 待能力消费方接线增量（与 V4 的偏离见 lib/index.js 头注）。
+// 视频/配音的宿主链已入但面板未出工作台（供 dsh-boot-suite 开机片，见 lib/index.js 头注）；
+// 抠图/扩图/识图/导演 待能力消费方接线增量（与 V4 的偏离同见头注）。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Button,
@@ -28,7 +29,7 @@ const ROUTE = '/api/gaea-dream'
 
 // V4 生图模板库（内置 7 类 79 + herdsman 12 类 152 + 自定义；提示词数据
 // 逐字迁自 frontend/src/data/imageTemplates.ts 与 templates/ 分片）。
-import { CATEGORIES, TEMPLATES, loadCustomTemplates, saveCustomTemplates, generateTemplateId } from './data/imageTemplates'
+import { ALL_CATEGORY_ID, CATEGORIES, CUSTOM_CATEGORY_ID, TEMPLATES, loadCustomTemplates, saveCustomTemplates, generateTemplateId } from './data/imageTemplates'
 import type { Template } from './data/imageTemplates'
 
 // 模板推荐画幅（比例）→ 面板画幅档（64 倍数，ComfyUI 约束）
@@ -632,9 +633,6 @@ function StudioTab({ binding, engines, onSwitchEngine, form, setForm, results, g
 }
 
 // ── 模板库弹窗（V4 生图模板库迁入：内置 231 + 自定义） ──────────
-
-const CUSTOM_CATEGORY_ID = 'custom'
-const ALL_CATEGORY_ID = 'all'
 
 function TemplateModal({ open, onClose, onApply, customTemplates, onSaveCustom, onDeleteCustom, currentPrompt }: {
   open: boolean
@@ -1262,7 +1260,7 @@ function DreamPanel() {
         <div className="gdr-identity">
           <span className="gdr-brand-mark"><PanelIcon /></span>
           <div>
-            <span className="gdr-kicker">CREATIVE STUDIO · V5.0.10</span>
+            <span className="gdr-kicker">CREATIVE STUDIO · V5.0.11</span>
             <h1>绘梦</h1>
             <p>把提示词、模型与参数收进同一张创作画布。</p>
           </div>

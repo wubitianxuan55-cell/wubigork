@@ -12,6 +12,7 @@ const MAX_JSON_BYTES = 1024 * 1024
 const MAX_VIDEO_BYTES = 512 * 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000
 const DEFAULT_POLL_MS = 5000
+const MAX_POLL_FAILURES = 3 // 状态轮询连续失败上限（单次失败不判死，见轮询循环）
 
 export const VIDEO_MODEL_RE = /^grok-imagine-video(?:-[a-z0-9.]+)*$/
 export const VIDEO_ASPECT_RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '21:9', '5:2']
@@ -207,30 +208,40 @@ export async function generateXaiVideo({
   let status = 'pending'
   let result = null
   let polls = 0
+  let pollFailures = 0
   while (Date.now() < deadline) {
     if (signal && signal.aborted) throw abortError(signal)
     if (polls > 0) await wait(pollMs, signal)
     const ctl = new AbortController()
     const timer = setTimeout(() => ctl.abort(new Error('视频状态查询超时')), Math.min(60000, Math.max(1000, deadline - Date.now())))
     const combined = signal ? AbortSignal.any([signal, ctl.signal]) : ctl.signal
+    let doc
     try {
       const resp = await fetch(base + '/videos/' + encodeURIComponent(requestId), { headers: authHeaders, signal: combined })
-      const doc = await responseJson(resp)
+      doc = await responseJson(resp)
       if (!resp.ok) throw new Error(`查询视频任务失败（HTTP ${resp.status}）: ${errorMessage(doc, `HTTP ${resp.status}`)}`)
-      status = String(doc && doc.status || '').toLowerCase()
-      polls += 1
-      if (typeof hooks.onProgress === 'function') {
-        hooks.onProgress({ status: status || 'pending', requestId, polls })
-      }
-      if (status === 'done') {
-        result = doc
-        break
-      }
-      if (['failed', 'cancelled', 'canceled', 'expired'].includes(status)) {
-        throw new Error(`视频生成${status === 'failed' ? '失败' : `已${status}`}: ${errorMessage(doc, status)}`)
-      }
+    } catch (e) {
+      if (signal && signal.aborted) throw abortError(signal)
+      // 轮询抖动容错：单次查询失败（网络错 / 超时 / 5xx）不判死——xAI 那头任务仍在跑
+      // 并计费，这里一失败用户只能重开一单 = 重复提交重复花钱。连续失败到上限才放弃。
+      pollFailures += 1
+      if (pollFailures >= MAX_POLL_FAILURES) throw e
+      continue
     } finally {
       clearTimeout(timer)
+    }
+    pollFailures = 0
+    status = String(doc && doc.status || '').toLowerCase()
+    polls += 1
+    if (typeof hooks.onProgress === 'function') {
+      hooks.onProgress({ status: status || 'pending', requestId, polls })
+    }
+    if (status === 'done') {
+      result = doc
+      break
+    }
+    if (['failed', 'cancelled', 'canceled', 'expired'].includes(status)) {
+      throw new Error(`视频生成${status === 'failed' ? '失败' : `已${status}`}: ${errorMessage(doc, status)}`)
     }
   }
   if (!result) throw new Error('视频生成超时')
@@ -252,9 +263,3 @@ export async function generateXaiVideo({
     request: body,
   }
 }
-
-export const VIDEO_LIMITS = Object.freeze({
-  maxBytes: MAX_VIDEO_BYTES,
-  defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
-  defaultPollMs: DEFAULT_POLL_MS,
-})

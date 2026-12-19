@@ -9,7 +9,7 @@
 // 原子写（tmp+rename）。删除=文件+索引双删；导出/下载由面板直接消费 GET 资产
 // 路由（宿主流出字节）。
 import { open, readFile, readdir, stat, writeFile, rename, mkdir, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 const IMAGE_NAME_RE = /^([A-Za-z0-9_-]+)\.(png|jpg|webp|gif)$/
 const IMAGE_FILE_RE = /^images\/[A-Za-z0-9_-]+\.(png|jpg|webp|gif)$/ // 索引里的 file 字段（相对存储目录）
@@ -260,4 +260,46 @@ export function galleryDir() {
   const home = (process.env.DSH_HOME || '').trim()
   if (!home) return null
   return join(home, 'storages', 'gaea-dream')
+}
+
+// ── 旁车索引（videos.json / speech.json）的读写工序 ──
+// 这两份索引没有图库那套「按盘重建」：索引丢了，文件本体还在但元数据永久找不回。
+//   读：不存在回空表；损坏（解析失败 / items 不是数组）改名留底（.corrupt-<戳>）后
+//       回空表——不当「不存在」静默盖掉（同 gallery.json 口径）。
+//   写：读-改-写整段进同一路径的串行链 + 唯一 tmp + 原子 rename。并发调用各写各的
+//       tmp、后写者在前写者落盘后的基础上改——不撞同名 tmp，也不丢更新。
+const sideIndexChains = new Map()
+
+export async function readSideIndex(indexPath) {
+  let raw = null
+  try {
+    raw = await readFile(indexPath, 'utf8')
+  } catch {
+    return []
+  }
+  try {
+    const doc = JSON.parse(raw)
+    if (doc && Array.isArray(doc.items)) return doc.items
+  } catch { /* 落到下面留底 */ }
+  const keep = `${indexPath}.corrupt-${Date.now()}`
+  try {
+    await rename(indexPath, keep)
+    console.warn(`[gaea-dream] ${basename(indexPath)} 解析失败，已改名留底：${keep}`)
+  } catch { /* 留底失败也只能按空表走 */ }
+  return []
+}
+
+// writeSideIndex mutate(items) 回写后的整表；返回的 promise 在落盘完成后结算。
+export function writeSideIndex(indexPath, mutate) {
+  const previous = sideIndexChains.get(indexPath) || Promise.resolve()
+  const run = async () => {
+    const items = await mutate(await readSideIndex(indexPath))
+    await mkdir(dirname(indexPath), { recursive: true })
+    const tmp = `${indexPath}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`
+    await writeFile(tmp, JSON.stringify({ version: 1, items }, null, 2), 'utf8')
+    await rename(tmp, indexPath)
+  }
+  const next = previous.then(run, run)
+  sideIndexChains.set(indexPath, next.catch(() => {}))
+  return next
 }

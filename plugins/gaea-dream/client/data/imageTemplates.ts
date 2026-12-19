@@ -23,14 +23,14 @@ export interface CustomTemplate extends Template {
 /** 分类元数据 */
 export interface TemplateCategory {
   id: string
-  label: string  /** 分类图标（可选，herdsman 分类自带 emoji） */
+  /** 分类图标（可选，herdsman 分类自带 emoji） */
   icon?: string
+  label: string
 }
 
 export const CUSTOM_CATEGORY_ID = 'custom'
 /** 「全部模板」虚拟分类（模板库入口，浏览/搜索全量） */
 export const ALL_CATEGORY_ID = 'all'
-export const ALL_CATEGORY: TemplateCategory = { id: ALL_CATEGORY_ID, label: '全部模板' }
 
 // ─── 分类：7 大类 ───
 
@@ -43,10 +43,6 @@ export const CORE_CATEGORIES: TemplateCategory[] = [
   { id: 'light', label: '光影氛围' },
   { id: 'scene', label: '应用场景' },
 ]
-
-export function getCategory(id: string): TemplateCategory | undefined {
-  return CATEGORIES.find((c) => c.id === id)
-}
 
 // ─── 预设模板：7 大类 79 个 ───
 

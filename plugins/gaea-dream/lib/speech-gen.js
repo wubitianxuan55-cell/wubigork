@@ -3,7 +3,6 @@
 // Breeze 是模型中心能力绑定的首选：克隆音色/语气执导走本机 WAV。
 // xAI 作为显式 engine=xai 的备用同步分支，凭据不把 token 透给调用方。
 const MAX_AUDIO_BYTES = 64 * 1024 * 1024
-const MAX_JSON_BYTES = 256 * 1024
 
 export const XAI_VOICES = [
   'eve', 'ara', 'rex', 'sal', 'leo',
@@ -86,6 +85,28 @@ export function sniffAudioType(buffer) {
   return null
 }
 
+// sniffWavFormat 从 WAV 头的 fmt 块读真实采样率/位深/声道（索引元数据按事实记，
+// 不写臆造值）；头不合规格式（找不到 fmt 块）回 null，调用方不带数值字段落索引。
+export function sniffWavFormat(buffer) {
+  if (!buffer || buffer.length < 12 || buffer.subarray(0, 4).toString('latin1') !== 'RIFF' || buffer.subarray(8, 12).toString('latin1') !== 'WAVE') return null
+  let off = 12
+  while (off + 8 <= buffer.length) {
+    const id = buffer.subarray(off, off + 4).toString('latin1')
+    const size = buffer.readUInt32LE(off + 4)
+    if (id === 'fmt ') {
+      if (off + 8 + 16 > buffer.length) return null
+      const channels = buffer.readUInt16LE(off + 10)
+      const sampleRate = buffer.readUInt32LE(off + 12)
+      const byteRate = buffer.readUInt32LE(off + 16)
+      const bitsPerSample = buffer.readUInt16LE(off + 22)
+      if (!sampleRate || !channels) return null
+      return { codec: 'wav', sample_rate: sampleRate, bit_rate: byteRate ? byteRate * 8 : sampleRate * channels * Math.max(bitsPerSample, 8), channels, bits_per_sample: bitsPerSample }
+    }
+    off += 8 + size + (size % 2)
+  }
+  return null
+}
+
 export async function generateXaiSpeech({ baseUrl, apiKey, payload, signal }) {
   const body = normalizeSpeechPayload(payload)
   const apiBases = bases(baseUrl)
@@ -163,7 +184,7 @@ export async function generateBreezeSpeech({ baseUrl, payload, signal }) {
       buffer: raw, ...kind, request: body,
       meta: {
         voiceId: body.voice, language: String(payload.language || 'zh'), speed: null,
-        format: { codec: kind.ext, sample_rate: 24000, bit_rate: 768000 },
+        format: { codec: kind.ext, ...(sniffWavFormat(raw) || {}) },
         instructions: body.instructions || '',
       },
     }
@@ -174,5 +195,3 @@ export async function generateBreezeSpeech({ baseUrl, payload, signal }) {
     clearTimeout(timer)
   }
 }
-
-export const SPEECH_LIMITS = Object.freeze({ maxAudioBytes: MAX_AUDIO_BYTES, maxTextChars: 60000 })

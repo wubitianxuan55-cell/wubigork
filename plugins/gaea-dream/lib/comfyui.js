@@ -331,6 +331,10 @@ export async function comfyGenerate({ baseUrl, profileId, prompt, width, height,
       }
       const t = msg.type
       const d = msg.data || {}
+      // 只认本单的进度：ComfyUI 的 WS 是广播，别的客户端（浏览器里开着的 ComfyUI 页、
+      // 上一单的尾包）的 progress / executing 也走这条连接。消息带 prompt_id 而对不上
+      // 就丢（旧版 ComfyUI 的消息不带该字段，照旧放行）。
+      if (d.prompt_id && d.prompt_id !== promptId) return
       if (t === 'progress_state' && d.nodes) {
         let value = 0
         let max = 0
