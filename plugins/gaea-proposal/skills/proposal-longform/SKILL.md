@@ -5,9 +5,9 @@ description: "长篇技术方案编制工作流（方案运行模式）：先清
 
 > 【V5 会话运行环境注记】本技能正文按 gaea 桌面端工具面撰写。DSH 会话侧工具映射：
 > - **方案库六工具已接入**（全名 mcp__gaea-proposal__proposal_save / proposal_search / proposal_read / proposal_update / proposal_delete / proposal_export）——「方案库：取材与录入」「维护」两节照常执行；写入纪律按 V5 闸：save 无 confirm 一律先出演练回执，update/delete 无 confirm 给预演，用户确认后带 confirm:true。
-> - **longdoc_manifest / longdoc_build / longdoc_verify 已接入**（全名 mcp__gaea-proposal__longdoc_manifest 等）——「四阶段」「插图三律」「导出安全与交付边界」「质量纪律」照常执行。V5 写入闸：manifest 的 init/set 与 longdoc_build 需 confirm=true（先机检全绿、用户同意再正式执行）。**doc_render / md_validate 未迁**：页数由用户侧 Word/WPS 核对或如实注明未实测；ink 门已支持 docx 直入（内部渲染页图），无需 doc_render。
-> - **format_convert / ocr / office_generate / office_edit 未开通**（办公栈 M5+）——源文件转换由用户在 Word/WPS 完成或会话内可用方式完成：PDF 源先转 docx 交用户修正表格后再转 .md 的流程改为「用户直接提供修好的 .md/.txt」；转换只做一次的纪律不变。
-> - **diagram_gen / chart_gen / site_plan 已接入**（全名 mcp__gaea-proposal__diagram_gen 等）——「图件分类与工具路由」「图件工艺」照常执行。image_gen / vision / diagram（Mermaid）/ echart_render 未开通（生图识图 M5）：效果图类暂缺、底图坐标人工核对、Mermaid 轻量图用会话工具或文字表达替代，并如实告知。
+> - **longdoc_manifest / longdoc_build / longdoc_verify 已接入**（全名 mcp__gaea-proposal__longdoc_manifest 等）——「四阶段」「插图三律」「导出安全与交付边界」「质量纪律」照常执行。V5 写入闸：manifest 的 init/set 与 longdoc_build 需 confirm=true（先机检全绿、用户同意再正式执行）。**doc_render / md_validate 已迁入**（2026-12-14 文档工具族）：页数用 doc_render 的 total_pages 取（不再由用户侧 Word/WPS 核对）；ink 门 docx 直入判色可用。
+> - **format_convert / ocr / office_generate 已接入**（2026-12-14 文档工具族）——备源流程照第 1 步原文走：PDF→docx 交用户修正表格→确认后再转 .md；office_edit 属 COM 实时档七件（office_open/read/edit/render/save/close/selection，用户开着 Word/WPS 窗口时可用；本机无 Office/WPS 时缺席）；转换只做一次的纪律不变。
+> - **diagram_gen / chart_gen / site_plan 已接入**（全名 mcp__gaea-proposal__diagram_gen 等）——「图件分类与工具路由」「图件工艺」照常执行。**vision 已接入**（office_batch + vision，引擎=模型中心「识图」绑定）：site_plan 底图定参照坐标可照正文执行。image_gen / diagram（Mermaid）/ echart_render 仍未开通：效果图类暂缺（见「图件路由」image_gen 条的标注）、Mermaid 轻量图用会话工具或文字表达替代，并如实告知。
 > - **schedule 族未迁入 V5**（用户拍板裁撤进度计划板块）——进度章节用文字+表格表达，CPM 交叉验证不适用。
 > - edit_file → 会话编辑工具（edit / write）；路径建议一律给绝对路径（会话工作区内文件直接可用）。
 
@@ -75,7 +75,7 @@ description: "长篇技术方案编制工作流（方案运行模式）：先清
 - 结构图（流程图/框架图/组织架构/工艺流程）：diagram_gen——量字定框、中文清晰、回执自带 layout 体检；**禁用 image_gen**（扩散模型画中文必乱码），也不要手搓 matplotlib 画框图。
 - 统计图（柱/线/饼/散点）：chart_gen。
 - 平面布置图/总平面布置图/分区图/动线图（有真实底图的）：site_plan——必须画在项目实际底图上；坐标不确定先 grid=true 出校准版、vision 读底图定参照坐标，再出正式版；**禁用 image_gen**（扩散不认底图，必乱画）、**禁止凭空手绘方块冒充布置图**。
-- 效果图/鸟瞰渲染/氛围图（无文字标注要求）：image_gen——可带 ref_images（≤4 张，工作区相对/绝对路径）垫项目底图或锚风格（图生图重绘幅度 denoise 默认 0.65，越低越贴参考图）；**仅 ComfyUI/herdsman 生图后端支持参考图**，xAI/GLM 只文生图（调用会报错，按报错指引改 deterministic 渲染器或提示用户切后端）。带区位关系的氛围图优先 site_plan 叠绘（可定位、可复现），image_gen 只承担纯视觉氛围。
+- 效果图/鸟瞰渲染/氛围图（无文字标注要求）：image_gen——可带 ref_images（≤4 张，工作区相对/绝对路径）垫项目底图或锚风格（图生图重绘幅度 denoise 默认 0.65，越低越贴参考图）；**仅 ComfyUI/herdsman 生图后端支持参考图**，xAI/GLM 只文生图（调用会报错，按报错指引改 deterministic 渲染器或提示用户切后端）。带区位关系的氛围图优先 site_plan 叠绘（可定位、可复现），image_gen 只承担纯视觉氛围。**（V5 未开通本工具，本条留作桌面端口径备查——见卷首注记。）**
 - 思维导图/时序图等轻量图：diagram（Mermaid）。
 
 ## 图件工艺（先定版面再画图）
@@ -90,7 +90,7 @@ description: "长篇技术方案编制工作流（方案运行模式）：先清
 - **交付落点纪律（2026-11-24 用户拍板）**：交付面板只收录工作区根下「交付/」文件夹里的文件——最终交付物 output_path 一律声明到 交付/（如 交付/包3技术标_第六版.docx，其下可再分层如 交付/南岸/）；草稿/章节/中间过程放别的子文件夹（_draft/、章节/ 等），不进面板不刷交付卡；.gaea/exports 缺省落点不进交付面，正式交付必须显式声明 交付/ 路径。
 - **模板与目录（longdoc_build 内建，勿再自写后处理脚本）**：缺省模板=标书（宋体正文/黑体黑标题/章另起页/页眉下框线；封面五要素 subtitle=包号/author=投标人/bid_copy/bid_date）；toc=true 自动两遍法目录（占位出档→渲染实测页码→回填进 **TOC 域缓存**：打开文档即见准确条目与页码，WPS/Word 里 F9 或打印预览时目录全联动重排——条目/编号/页码随章节结构自动重算），不再需要自写「字体替换/补页眉/目录页码回填」三套脚本。
 - **编号联动（2026-11-24，导出层内建）**：标题编号/图表编号/目录在 docx 里是 WPS/Word 原生联动形态——标题=样式层多级列表（WPS 里插删章节自动重排），题注=SEQ 域+书签、正文引用=REF 域（域值重算后图表重排），目录=TOC 域+实测缓存（F9 全联动重排）。源 md 仍写「第1章」「1.1」「图3-1」字面编号（清单机检/proposal_save/引用对账全按 md 字面），导出时自动剥前缀转联动编号，**不要**在导出前手删 md 编号。公文模板例外：GB/T 9704 口径保持字面编号不联动。
-- **格式模板（写方案先用模板，不再每次调格式）**：格式参数一次登记成 JSON——用户提供格式样例 docx 时先跑「python .gaea/skills/docx/scripts/make_template.py 样例.docx <名>.json」抽骨架（人工核对一遍）或手写（schema 见 create_docx.py 顶部「格式模板」注释），落工作区 .gaea/templates/docx/<名>.json 即生效；此后该客户/该类方案 longdoc_build/office_generate 的 template 直接传模板名，字体/标题层级/编号/页眉框线/封面形态全部按模板出，不做逐次手调。技能自带两份种子：「标书-环境工程」（技术标交付口径）与「技术方案-通用」（深蓝标题通用方案）。
+- **格式模板（写方案先用模板，不再每次调格式）**：格式参数一次登记成 JSON——手写 JSON 落工作区 .gaea/templates/docx/<名>.json 即生效（schema 字段见 create_docx.py 的 normalize_template：font/fontSize/lineSpacing/pageSize/marginsCm/tableFill/headings/coverStyle 等）；此后该客户/该类方案 longdoc_build/office_generate 的 template 直接传模板名，字体/标题层级/编号/页眉框线/封面形态全部按模板出，不做逐次手调。未登记格式模板时用内置五模板名：通用/公文/报告/合同/标书（2026-12-19 审计：V4 的 make_template.py 抽骨架脚本与「标书-环境工程」「技术方案-通用」两份种子未随 V5 迁入，不再引用）。
 - 页数两套口径同时登记进大纲：**单册页数**（各章导出后 doc_render 取，编制规划用）与**整册页数**（组装后取，对外表述用）；两者差额（组装封面/目录/章间空页）是正常现象，对外只报整册口径并注明渲染器（Word 与 LibreOffice 渲染页数不同，静态目录页码=LibreOffice 实测口径，Word 打印可能 ±1~2 页）。
 - COM 链（office_edit/office_save 直接改 Word 时）：office_save 默认**不再隐式 fill_gaps**（补空改分页会搅目录页码）；确需补空顺序=office_edit fill_gaps → update_fields → office_save，顺序不可反。style_format 改样式只改样式表——正文 run 手工设过的颜色/字号仍覆盖样式，用 office_edit clear_char_format {style} 批量清除后再核。
 

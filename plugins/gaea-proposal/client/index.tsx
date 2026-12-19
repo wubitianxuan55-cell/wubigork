@@ -2900,11 +2900,24 @@ function ProposalHome() {
 
 function ProposalLaunch() {
   const launched = useRef(false)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     if (launched.current) return
     launched.current = true
-    startProposalConversation()
+    // 启动失败不再白屏：给出提示与重试（2026-12-19 审计，同造价面板）。
+    if (!startProposalConversation()) setFailed(true)
   }, [])
+  if (failed) {
+    return (
+      <>
+        <style>{ROOT_CSS}</style>
+        <div className="gpl-launch" role="alert" aria-label="方案新会话打开失败" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--dsw-alias-label-secondary)', fontSize: 13 }}>
+          <span>没能打开方案新会话：工作空间服务不可用，或还没有可用的工作空间。</span>
+          <Button size="sm" variant="outline" onClick={() => { if (startProposalConversation()) setFailed(false) }}>重试</Button>
+        </div>
+      </>
+    )
+  }
   return (
     <>
       <style>{ROOT_CSS}</style>
@@ -3124,16 +3137,35 @@ function startProposalConversation(): boolean {
   }
 }
 
-function syncProposalDbTab(visible: boolean) {
+// 2026-12-19 审计：注册/注销包 try/catch——面板被卸载后 fiber 已回收，晚到的
+// register/dispose 会抛 INACTIVE_EFFECT 冲出 effect；多开会话按 sessionId 记账，
+// 只在最后一个门卫退场（卸载/预设切走）才摘页签，避免摘掉别的会话还要的页签。
+const proposalDbTabDemand = new Set<string>()
+
+function syncProposalDbTab(sessionId: string | undefined, visible: boolean) {
   if (gateCtx === null) return
-  if (visible && disposeDbTab === null) {
-    disposeDbTab = gateCtx.slots.register(
-      { name: 'conversation.view', id: 'proposal-db', order: 36, label: () => '方案库' },
-      ProposalPanel,
-    )
-  } else if (!visible && disposeDbTab !== null) {
-    disposeDbTab()
+  const key = sessionId ?? ''
+  if (visible) proposalDbTabDemand.add(key)
+  else proposalDbTabDemand.delete(key)
+  const wanted = proposalDbTabDemand.size > 0
+  if (wanted && disposeDbTab === null) {
+    try {
+      disposeDbTab = gateCtx.slots.register(
+        { name: 'conversation.view', id: 'proposal-db', order: 36, label: () => '方案库' },
+        ProposalPanel,
+      )
+    } catch (error) {
+      disposeDbTab = null
+      console.warn('[gaea-proposal] register proposal-db tab failed:', error)
+    }
+  } else if (!wanted && disposeDbTab !== null) {
+    const dispose = disposeDbTab
     disposeDbTab = null
+    try {
+      dispose()
+    } catch (error) {
+      console.warn('[gaea-proposal] dispose proposal-db tab failed:', error)
+    }
   }
 }
 
@@ -3144,7 +3176,9 @@ function ProposalTabGate({ sessionId, useSessions }: { sessionId?: string; useSe
     return values && typeof values.agentPreset === 'string' ? values.agentPreset : undefined
   })
   useEffect(() => {
-    syncProposalDbTab(preset === 'proposal')
+    syncProposalDbTab(sessionId, preset === 'proposal')
+    // 门卫卸载（会话删除/槽回收）时退订自己的意图；还想挂页签的会话不受影响。
+    return () => syncProposalDbTab(sessionId, false)
   }, [preset, sessionId])
   return null
 }

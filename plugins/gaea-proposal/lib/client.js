@@ -2467,11 +2467,23 @@ function DeleteDialog({ target, onClose, onDeleted }) {
 }
 function ProposalLaunch() {
   const launched = (0, import_react.useRef)(false);
+  const [failed, setFailed] = (0, import_react.useState)(false);
   (0, import_react.useEffect)(() => {
     if (launched.current) return;
     launched.current = true;
-    startProposalConversation();
+    if (!startProposalConversation()) setFailed(true);
   }, []);
+  if (failed) {
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gpl-launch", role: "alert", "aria-label": "\u65B9\u6848\u65B0\u4F1A\u8BDD\u6253\u5F00\u5931\u8D25", style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--dsw-alias-label-secondary)", fontSize: 13 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6CA1\u80FD\u6253\u5F00\u65B9\u6848\u65B0\u4F1A\u8BDD\uFF1A\u5DE5\u4F5C\u7A7A\u95F4\u670D\u52A1\u4E0D\u53EF\u7528\uFF0C\u6216\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u5DE5\u4F5C\u7A7A\u95F4\u3002" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
+          if (startProposalConversation()) setFailed(false);
+        }, children: "\u91CD\u8BD5" })
+      ] })
+    ] });
+  }
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gpl-launch", "aria-label": "\u6B63\u5728\u6253\u5F00\u65B9\u6848\u65B0\u4F1A\u8BDD" })
@@ -2681,16 +2693,31 @@ function startProposalConversation() {
     return false;
   }
 }
-function syncProposalDbTab(visible) {
+var proposalDbTabDemand = /* @__PURE__ */ new Set();
+function syncProposalDbTab(sessionId, visible) {
   if (gateCtx === null) return;
-  if (visible && disposeDbTab === null) {
-    disposeDbTab = gateCtx.slots.register(
-      { name: "conversation.view", id: "proposal-db", order: 36, label: () => "\u65B9\u6848\u5E93" },
-      ProposalPanel
-    );
-  } else if (!visible && disposeDbTab !== null) {
-    disposeDbTab();
+  const key = sessionId ?? "";
+  if (visible) proposalDbTabDemand.add(key);
+  else proposalDbTabDemand.delete(key);
+  const wanted = proposalDbTabDemand.size > 0;
+  if (wanted && disposeDbTab === null) {
+    try {
+      disposeDbTab = gateCtx.slots.register(
+        { name: "conversation.view", id: "proposal-db", order: 36, label: () => "\u65B9\u6848\u5E93" },
+        ProposalPanel
+      );
+    } catch (error) {
+      disposeDbTab = null;
+      console.warn("[gaea-proposal] register proposal-db tab failed:", error);
+    }
+  } else if (!wanted && disposeDbTab !== null) {
+    const dispose = disposeDbTab;
     disposeDbTab = null;
+    try {
+      dispose();
+    } catch (error) {
+      console.warn("[gaea-proposal] dispose proposal-db tab failed:", error);
+    }
   }
 }
 function ProposalTabGate({ sessionId, useSessions }) {
@@ -2700,7 +2727,8 @@ function ProposalTabGate({ sessionId, useSessions }) {
     return values && typeof values.agentPreset === "string" ? values.agentPreset : void 0;
   });
   (0, import_react.useEffect)(() => {
-    syncProposalDbTab(preset === "proposal");
+    syncProposalDbTab(sessionId, preset === "proposal");
+    return () => syncProposalDbTab(sessionId, false);
   }, [preset, sessionId]);
   return null;
 }

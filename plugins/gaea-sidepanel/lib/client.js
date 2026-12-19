@@ -207,7 +207,9 @@ function Binder({ book, item, targets, onDone, onClose }) {
     try {
       const next = include ? declared.filter((rel) => rel !== item.rel).concat(item.rel) : declared.filter((rel) => rel !== item.rel);
       await bindIllustrations(book, path, next);
-      onDone(include ? `\u5DF2\u6302\u5230 ${chapterLabel(all.find((t) => t.path === path))}` : `\u5DF2\u4ECE ${chapterLabel(all.find((t) => t.path === path))} \u64A4\u4E0B`);
+      const target = all.find((t) => t.path === path);
+      const place = target ? chapterLabel(target) : path;
+      onDone(include ? `\u5DF2\u6302\u5230 ${place}` : `\u5DF2\u4ECE ${place} \u64A4\u4E0B`);
     } catch (reason) {
       setError(messageOf(reason));
       setPhase("idle");
@@ -275,7 +277,7 @@ function Generator({ book, chapter, onDone, onClose }) {
       const dataUrl = await readDataUrl(await response.blob());
       const stem = name.trim() || text.replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 24) || "\u63D2\u56FE";
       await saveIllustration({ book, number: chapter || 0, name: stem, dataUrl });
-      onDone(`\u5DF2\u751F\u6210\u5E76\u5B58\u8FDB\u300C\u63D2\u56FE/\u300D\uFF08${out.binding.engine} / ${out.binding.model}\uFF09`);
+      onDone(`\u5DF2\u751F\u6210\u5E76\u5B58\u8FDB\u300C\u63D2\u56FE/\u300D\uFF08${out.binding?.engine || "?"} / ${out.binding?.model || "?"}\uFF09`);
     } catch (reason) {
       setError(messageOf(reason));
       setPhase("idle");

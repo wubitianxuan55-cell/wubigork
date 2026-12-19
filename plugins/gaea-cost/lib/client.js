@@ -2700,7 +2700,7 @@ function QuotasWorkspace({ refreshKey, onChanged }) {
     }
   }, [query, specialty, selectedCode]);
   const loadMore = async () => {
-    const params = new URLSearchParams({ keyword: query, specialty, offset: String(page.offset + page.items.length) });
+    const params = new URLSearchParams({ keyword: query, specialty, offset: String(page.items.length) });
     try {
       const payload = await api(`/quotas?${params}`);
       setPage(pageOf({ ...payload.quotas, items: [...page.items, ...payload.quotas?.items || []] }));
@@ -3295,7 +3295,7 @@ function ResourcesWorkspace({ refreshKey, onChanged }) {
   }, [query, kind, selectedId]);
   const loadMore = async () => {
     try {
-      const params = new URLSearchParams({ keyword: query, kind, offset: String(page.offset + page.items.length) });
+      const params = new URLSearchParams({ keyword: query, kind, offset: String(page.items.length) });
       const payload = await api(`/resources?${params}`);
       setPage(pageOf({ ...payload.resources, items: [...page.items, ...payload.resources?.items || []] }));
     } catch (reason) {
@@ -4026,11 +4026,23 @@ function RailIcon() {
 }
 function CostLaunch() {
   const launched = (0, import_react.useRef)(false);
+  const [failed, setFailed] = (0, import_react.useState)(false);
   (0, import_react.useEffect)(() => {
     if (launched.current) return;
     launched.current = true;
-    startCostConversation();
+    if (!startCostConversation()) setFailed(true);
   }, []);
+  if (failed) {
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gcl-launch", role: "alert", "aria-label": "\u9020\u4EF7\u65B0\u4F1A\u8BDD\u6253\u5F00\u5931\u8D25", style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--dsw-alias-label-secondary)", fontSize: 13 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6CA1\u80FD\u6253\u5F00\u9020\u4EF7\u65B0\u4F1A\u8BDD\uFF1A\u5DE5\u4F5C\u7A7A\u95F4\u670D\u52A1\u4E0D\u53EF\u7528\uFF0C\u6216\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u5DE5\u4F5C\u7A7A\u95F4\u3002" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Button, { size: "sm", variant: "outline", onClick: () => {
+          if (startCostConversation()) setFailed(false);
+        }, children: "\u91CD\u8BD5" })
+      ] })
+    ] });
+  }
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: ROOT_CSS }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gcl-launch", "aria-label": "\u6B63\u5728\u6253\u5F00\u9020\u4EF7\u65B0\u4F1A\u8BDD" })
@@ -4175,16 +4187,31 @@ function startCostConversation() {
     return false;
   }
 }
-function syncCostDbTab(visible) {
+var costDbTabDemand = /* @__PURE__ */ new Set();
+function syncCostDbTab(sessionId, visible) {
   if (gateCtx === null) return;
-  if (visible && disposeDbTab === null) {
-    disposeDbTab = gateCtx.slots.register(
-      { name: "conversation.view", id: "cost-db", order: 35, label: () => "\u9020\u4EF7\u6570\u636E\u5E93" },
-      CostPanel
-    );
-  } else if (!visible && disposeDbTab !== null) {
-    disposeDbTab();
+  const key = sessionId ?? "";
+  if (visible) costDbTabDemand.add(key);
+  else costDbTabDemand.delete(key);
+  const wanted = costDbTabDemand.size > 0;
+  if (wanted && disposeDbTab === null) {
+    try {
+      disposeDbTab = gateCtx.slots.register(
+        { name: "conversation.view", id: "cost-db", order: 35, label: () => "\u9020\u4EF7\u6570\u636E\u5E93" },
+        CostPanel
+      );
+    } catch (error) {
+      disposeDbTab = null;
+      console.warn("[gaea-cost] register cost-db tab failed:", error);
+    }
+  } else if (!wanted && disposeDbTab !== null) {
+    const dispose = disposeDbTab;
     disposeDbTab = null;
+    try {
+      dispose();
+    } catch (error) {
+      console.warn("[gaea-cost] dispose cost-db tab failed:", error);
+    }
   }
 }
 function CostTabGate({ sessionId, useSessions }) {
@@ -4194,7 +4221,8 @@ function CostTabGate({ sessionId, useSessions }) {
     return values && typeof values.agentPreset === "string" ? values.agentPreset : void 0;
   });
   (0, import_react.useEffect)(() => {
-    syncCostDbTab(preset === "cost");
+    syncCostDbTab(sessionId, preset === "cost");
+    return () => syncCostDbTab(sessionId, false);
   }, [preset, sessionId]);
   return null;
 }

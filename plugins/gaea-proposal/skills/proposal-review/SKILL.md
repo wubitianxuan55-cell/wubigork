@@ -4,7 +4,7 @@ description: "技术方案评审（方案运行模式 · 交稿前必跑）：�
 ---
 
 > 【V5 会话运行环境注记】本技能正文按 gaea 桌面端工具面撰写。DSH 会话侧工具映射：
-> - **longdoc_manifest / longdoc_verify 已接入**（全名 mcp__gaea-proposal__…）——四查照常执行；**doc_render / md_validate 未迁**：渲染取页由用户侧核对或注明未实测；ink 门 docx 直入判色可用。检查项如实执行，不冒充全绿。
+> - **longdoc_manifest / longdoc_verify 已接入**（全名 mcp__gaea-proposal__…）——四查照常执行；**doc_render / md_validate 已迁入**（2026-12-14 文档工具族）：渲染取页用 doc_render 的 total_pages，不再由用户侧核对；ink 门 docx 直入判色可用。检查项如实执行，不冒充全绿。
 > - **schedule 族未迁入 V5**——进度类数字的 CPM 交叉验证不适用，进度章节按文字+表格核对口径自洽。
 > - 全文提取（docx 解包/pdftotext）在会话内可用时照用；「视觉模型只读大结构」的纪律不变。
 

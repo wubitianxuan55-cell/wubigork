@@ -39,8 +39,16 @@ export default {
     state.projects = state.projects || [project(1, '滨江安置房一期'), project(2, '城北学校改扩建')]
     if (path === '/projects') return ok({ projects: state.projects })
     if (path === '/quotas') {
-      const items = [quota(11, 'A1-1', '挖基础土方'), quota(12, 'A1-2', '回填土夯实', { usageCount: 0 })]
-      return ok({ quotas: state.emptyQuotas ? { total: 0, offset: 0, hasMore: false, items: null } : { items, total: 25, offset: Number(q.offset) || 0, hasMore: false } })
+      if (state.emptyQuotas) return ok({ quotas: { total: 0, offset: 0, hasMore: false, items: null } })
+      // 分页假数据：每页 2 条共 6 条；把每次请求的 offset 记进账本，给「加载更多不跳条」断言用
+      const all = [
+        quota(11, 'A1-1', '挖基础土方'), quota(12, 'A1-2', '回填土夯实', { usageCount: 0 }),
+        quota(13, 'A1-3', '打预制方桩'), quota(14, 'A1-4', '运余土'),
+        quota(15, 'A1-5', '浇垫层'), quota(16, 'A1-6', '砌砖基础'),
+      ]
+      const offset = Number(q.offset) || 0
+      state.quotaOffsetLog = [...(state.quotaOffsetLog || []), offset]
+      return ok({ quotas: { items: all.slice(offset, offset + 2), total: 25, offset, hasMore: offset + 2 < all.length } })
     }
     if (path === '/resources') {
       const items = [resource(21, 'C0101', '螺纹钢 HRB400 Φ20'), resource(22, 'C0102', '商品混凝土 C30')]
@@ -118,6 +126,15 @@ export default {
     await click(tab('企业定额'))
     await act(async () => { await sleep(80) })
     t('定额页签：两条定额在', text().includes('挖基础土方') && text().includes('回填土夯实'))
+    // 加载更多：offset 必须以「已加载条数」为准——旧实现把 page.offset（上一块起点）
+    // 和累计条数加了两遍，第三页起跳条（2026-12-19 审计）
+    await click(btn('加载更多定额'))
+    await act(async () => { await sleep(80) })
+    await click(btn('加载更多定额'))
+    await act(async () => { await sleep(80) })
+    t('加载更多：两次请求的 offset 等于已加载条数（2、4，不跳条）', (state.quotaOffsetLog || []).slice(-2).join(',') === '2,4', JSON.stringify(state.quotaOffsetLog))
+    t('加载更多：六条定额全部在（无跳条/重复）', ['A1-3', 'A1-4', 'A1-5', 'A1-6'].every((c) => text().includes(c)), '')
+    t('加载更多：取尽后按钮消失', !btn('加载更多定额'))
     await click(rowOf('回填土夯实'))
     t('定额详情：含量分析与综合单价在', text().includes('综合单价') || text().includes('含量'), '')
     state.composeNull = true

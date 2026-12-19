@@ -26,7 +26,9 @@ import {
   Input,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 
-export const WENXUE_API = '/gaea/wapi'
+// 2026-12-19 审计：下面这些只有本文件用（wenxue/sidepanel 只引 IllustrationsView、
+// ChapterImagesStrip、IllustrationIcon、shelfBooks），不再外抛。
+const WENXUE_API = '/gaea/wapi'
 const DREAM_API = '/api/gaea-dream'
 const MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 
@@ -68,11 +70,11 @@ export interface ChapterImagesPayload {
   auto: number
 }
 
-export function messageOf(error: unknown): string {
+function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export async function wapi<T = any>(path: string, options?: RequestInit): Promise<T> {
+async function wapi<T = any>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(WENXUE_API + path, options)
   const payload = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }))
   if (!response.ok || !payload.ok) throw new Error(payload.error || `HTTP ${response.status}`)
@@ -83,16 +85,16 @@ function postJSON<T = any>(path: string, body: unknown): Promise<T> {
   return wapi<T>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 }
 
-export const illustrationUrl = (book: string, rel: string, version?: number) =>
+const illustrationUrl = (book: string, rel: string, version?: number) =>
   `${WENXUE_API}/image?book=${encodeURIComponent(book)}&rel=${encodeURIComponent(rel)}${version ? `&v=${version}` : ''}`
 
-export const fetchChapterImages = (book: string, chapter: string) =>
+const fetchChapterImages = (book: string, chapter: string) =>
   wapi<ChapterImagesPayload>(`/chapter-images?book=${encodeURIComponent(book)}&chapter=${encodeURIComponent(chapter)}`)
 
-export const bindIllustrations = (book: string, chapter: string, rels: string[]) =>
+const bindIllustrations = (book: string, chapter: string, rels: string[]) =>
   postJSON<ChapterImagesPayload>('/illustration/bind', { book, chapter, rels })
 
-export const saveIllustration = (input: { book: string; number: number; name: string; dataUrl: string }) =>
+const saveIllustration = (input: { book: string; number: number; name: string; dataUrl: string }) =>
   postJSON<{ ok: boolean; rel: string }>('/illustration/save', input)
 
 /** 书库根下的书（名 + 路径）：右栏按会话工作区认书用。 */
@@ -141,7 +143,7 @@ function fmtDate(seconds: number): string {
 const chapterLabel = (target: IllustrationTarget) =>
   `${target.number > 0 ? `第 ${target.number} 章` : '未编号'} ${target.title || target.name}（${target.stage}）`
 
-export const ILLUSTRATION_CSS = `
+const ILLUSTRATION_CSS = `
 .gil-root {
   --gil-line: var(--dsw-alias-border-l2);
   --gil-line-strong: var(--dsw-alias-border-l4);
@@ -264,7 +266,10 @@ function Binder({ book, item, targets, onDone, onClose }: {
     try {
       const next = include ? declared.filter((rel) => rel !== item.rel).concat(item.rel) : declared.filter((rel) => rel !== item.rel)
       await bindIllustrations(book, path, next)
-      onDone(include ? `已挂到 ${chapterLabel(all.find((t) => t.path === path)!)}` : `已从 ${chapterLabel(all.find((t) => t.path === path)!)} 撤下`)
+      // 图册刷新后章节列表可能已变，find 可能落空——不用非空断言，落空退回路径名（2026-12-19 审计）。
+      const target = all.find((t) => t.path === path)
+      const place = target ? chapterLabel(target) : path
+      onDone(include ? `已挂到 ${place}` : `已从 ${place} 撤下`)
     } catch (reason) {
       setError(messageOf(reason))
       setPhase('idle')
@@ -346,7 +351,8 @@ function Generator({ book, chapter, onDone, onClose }: {
       const dataUrl = await readDataUrl(await response.blob())
       const stem = name.trim() || text.replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 24) || '插图'
       await saveIllustration({ book, number: chapter || 0, name: stem, dataUrl })
-      onDone(`已生成并存进「插图/」（${out.binding.engine} / ${out.binding.model}）`)
+      // 老宿主的 generate 回执可能没有 binding——可选用法，不因它炸掉成功提示（2026-12-19 审计）。
+      onDone(`已生成并存进「插图/」（${out.binding?.engine || '?'} / ${out.binding?.model || '?'}）`)
     } catch (reason) {
       setError(messageOf(reason))
       setPhase('idle')

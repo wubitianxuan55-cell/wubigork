@@ -1778,11 +1778,6 @@ function period(value?: string): string {
   return m ? `${m[1]} 年 ${Number(m[2])} 月` : value
 }
 
-function dateTime(value?: string): string {
-  if (!value) return '-'
-  return value.replace('T', ' ').replace(/(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/, '')
-}
-
 function fileBase(value?: string): string {
   if (!value) return '未记录来源文件'
   const parts = value.split(/[\\/]/)
@@ -2995,7 +2990,9 @@ function QuotasWorkspace({ refreshKey, onChanged }: { refreshKey: number; onChan
   }, [query, specialty, selectedCode])
 
   const loadMore = async () => {
-    const params = new URLSearchParams({ keyword: query, specialty, offset: String(page.offset + page.items.length) })
+    // offset 以本列表已加载条数为准：page.offset 是服务端回的「本页起点」，loadMore
+    // 后被载荷展开覆盖成最后一块的起点，再加累计条数会从第三页起跳条（2026-12-19 审计）。
+    const params = new URLSearchParams({ keyword: query, specialty, offset: String(page.items.length) })
     try {
       const payload = await api<{ quotas: PageResult<Quota> }>(`/quotas?${params}`)
       setPage(pageOf({ ...payload.quotas, items: [...page.items, ...(payload.quotas?.items || [])] }))
@@ -3529,7 +3526,9 @@ function ResourcesWorkspace({ refreshKey, onChanged }: { refreshKey: number; onC
 
   const loadMore = async () => {
     try {
-      const params = new URLSearchParams({ keyword: query, kind, offset: String(page.offset + page.items.length) })
+      // offset 以本列表已加载条数为准：page.offset 是「本页起点」，翻一页后就不再等于
+      // 列表起点，加上累计条数会跳条（2026-12-19 审计，同定额列表）。
+      const params = new URLSearchParams({ keyword: query, kind, offset: String(page.items.length) })
       const payload = await api<{ resources: PageResult<Resource> }>(`/resources?${params}`)
       setPage(pageOf({ ...payload.resources, items: [...page.items, ...(payload.resources?.items || [])] }))
     } catch (reason) {
@@ -4149,11 +4148,24 @@ function RailIcon() {
 
 function CostLaunch() {
   const launched = useRef(false)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     if (launched.current) return
     launched.current = true
-    startCostConversation()
+    // 启动失败不再白屏：给出提示与重试（2026-12-19 审计）。
+    if (!startCostConversation()) setFailed(true)
   }, [])
+  if (failed) {
+    return (
+      <>
+        <style>{ROOT_CSS}</style>
+        <div className="gcl-launch" role="alert" aria-label="造价新会话打开失败" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--dsw-alias-label-secondary)', fontSize: 13 }}>
+          <span>没能打开造价新会话：工作空间服务不可用，或还没有可用的工作空间。</span>
+          <Button size="sm" variant="outline" onClick={() => { if (startCostConversation()) setFailed(false) }}>重试</Button>
+        </div>
+      </>
+    )
+  }
   return (
     <>
       <style>{ROOT_CSS}</style>
@@ -4318,16 +4330,35 @@ function startCostConversation(): boolean {
   }
 }
 
-function syncCostDbTab(visible: boolean) {
+// 2026-12-19 审计：注册/注销包 try/catch——面板被卸载后 fiber 已回收，晚到的
+// register/dispose 会抛 INACTIVE_EFFECT 冲出 effect；多开会话按 sessionId 记账，
+// 只在最后一个门卫退场（卸载/预设切走）才摘页签，避免摘掉别的会话还要的页签。
+const costDbTabDemand = new Set<string>()
+
+function syncCostDbTab(sessionId: string | undefined, visible: boolean) {
   if (gateCtx === null) return
-  if (visible && disposeDbTab === null) {
-    disposeDbTab = gateCtx.slots.register(
-      { name: 'conversation.view', id: 'cost-db', order: 35, label: () => '造价数据库' },
-      CostPanel,
-    )
-  } else if (!visible && disposeDbTab !== null) {
-    disposeDbTab()
+  const key = sessionId ?? ''
+  if (visible) costDbTabDemand.add(key)
+  else costDbTabDemand.delete(key)
+  const wanted = costDbTabDemand.size > 0
+  if (wanted && disposeDbTab === null) {
+    try {
+      disposeDbTab = gateCtx.slots.register(
+        { name: 'conversation.view', id: 'cost-db', order: 35, label: () => '造价数据库' },
+        CostPanel,
+      )
+    } catch (error) {
+      disposeDbTab = null
+      console.warn('[gaea-cost] register cost-db tab failed:', error)
+    }
+  } else if (!wanted && disposeDbTab !== null) {
+    const dispose = disposeDbTab
     disposeDbTab = null
+    try {
+      dispose()
+    } catch (error) {
+      console.warn('[gaea-cost] dispose cost-db tab failed:', error)
+    }
   }
 }
 
@@ -4338,7 +4369,9 @@ function CostTabGate({ sessionId, useSessions }: { sessionId?: string; useSessio
     return values && typeof values.agentPreset === 'string' ? values.agentPreset : undefined
   })
   useEffect(() => {
-    syncCostDbTab(preset === 'cost')
+    syncCostDbTab(sessionId, preset === 'cost')
+    // 门卫卸载（会话删除/槽回收）时退订自己的意图；还想挂页签的会话不受影响。
+    return () => syncCostDbTab(sessionId, false)
   }, [preset, sessionId])
   return null
 }
