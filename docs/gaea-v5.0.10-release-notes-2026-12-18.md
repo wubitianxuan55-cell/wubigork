@@ -82,6 +82,7 @@
 
 - **三板块预设对齐标准清单**（`4c1bb68`）：造价 / 方案 / 文学补挂 DSH 原生 Goal 栈（`/goal` 命令 + `get_goal` / `create_goal` / `update_goal`）、plan-mode、`web_search` / `web_fetch`，造价与方案另补后台作业 `job_*`。根因=上游 agent-preset 无继承、预设是摊平清单，手抄「精简面」时整批漏掉；`check-patch-yaml` 新增「板块行清单 ⊇ `preset-standard` 全集 − 有案可查的刻意不挂」守门断言。真机实证：三板块 `/goal`、`/plan` 指令面在位，造价整条 Goal 链跑通（建目标→两轮续行→自行收口），请求头工具面 60/61 件。
 - **主席预设对齐标准清单**（`36a25d1`）：`preset-pantheon` 补子代理族（subagent / subagent_fork / 管理 / workflow）、`ask_user_question`、`todo_write`、plan-mode、`present`、`job_*`；仍刻意不挂 goal 两件（主持目标由插件宿主侧托管）与 schedule / cordis / document / 插件管理。守门同一断言覆盖主席。
+- **修正：主席的通用子代理族撤回**（`c9e2753`，2026-12-19 用户令）：昨晚补子代理族源于误解（以为主席无法与子席交互）——主席编排唯一通道是专属点名工具 `pantheon_chair_dispatch`，圆桌栏杆（全员圆桌 / 一圈点完才小结 / 先小结再收口）全在那个工具边界，通用子代理会绕过圆桌规则与分歧台账。`c0df38d` 重写撤旧后端编排时本就不带 delegation，本次恢复该意图；`check-patch-yaml` 主席刻意不挂清单加 delegation，守门负向测试反转（加回即 FAIL）。与三板块清单的差异只剩 delegation、goal 两件、schedule / cordis / document / 插件管理两件。
 - **众神殿场次工作区视图桌面化**（`3012dc8`）：命令甲板（决策摘要+手动收口）+ 轮次板（按轮回放、陈词索引/搜索/筛选）+ 容器查询三档响应；冒烟对齐新结构并加右栏展开助手。
 - **工作区树列过滤推广**（`70f4192`）：所有 workspace 型板块按归属过滤树列（原仅文学限书库）；文学仍纳入 tuwen 根与「文学」工作区。
 

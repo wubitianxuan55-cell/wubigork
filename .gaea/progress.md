@@ -1,3 +1,12 @@
+## 2026-12-19 上午 主席通用子代理族撤回——编排唯一通道钉回 pantheon_chair_dispatch
+
+用户确认昨晚「子代理为什么没有，还是 ask」源于误解：以为主席无法与子席交互。实际上主席编排唯一通道 = 专属点名工具 `pantheon_chair_dispatch`（圆桌栏杆全在工具边界）；通用子代理会让主席绕过圆桌规则与分歧台账，属漏洞，用户令修复。
+
+- **fix `c9e2753`**：`preset-pantheon` 摘除 delegation 组（-35 行）；昨晚同批补的 plan-mode / ask_user_question / todo_write / present / job_* 保留（与该误解无关，属主对话正当面）。`c0df38d` 重写撤旧后端编排时本就不带 delegation——本次恢复该设计意图。`check-patch-yaml` 主席刻意不挂清单加 delegation（理由入注释），负向测试反转：给主席加回 delegation 即 FAIL（`preset-pantheon 不得挂 delegation`）。
+- **与三板块清单的差异**现在只有：delegation、goal 两件（宿主托管主持目标）、schedule / cordis / document / 插件管理两件。
+- **验证**：verify-all --checks 7 步全绿；3094 重启（09:55，探活 200、启动日志零报错）；真机间接验证——众神模式预设重组后 `/plan` 仍在指令菜单（重组已发生，delegation 摘除必然生效；主席完整工具面待下一场真实会议从请求头核对，未擅自开会）。
+- **随包**：发版记录补修节加「修正」条目；docs 批为导包点，`make-release.py` 四件重导，推 v4-origin 钉头。
+
 ## 2026-12-19 凌晨 git 打包——三板块/主席对齐 + 桌面化重排 + 侧栏过滤全量入库，发布件重导
 
 用户令「git打包」：下令时点工作树全量入库（含并行会话在途改动）、发布件按导包点重导、推 v4-origin。
