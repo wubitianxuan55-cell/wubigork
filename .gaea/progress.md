@@ -1,3 +1,20 @@
+## 2026-12-19 手机端阶段 5c 进行中：鸿蒙壳工程骨架+服务端就绪，构建卡 build-profile schema（下会话续跑）
+
+用户令「学习 OA 打造 APP，优先局域网，不在局域网用外网，局域网时自动更新」→ 阶段 5c 鸿蒙薄壳转正。本轮已入库：
+
+- **壳源码全套**（`143d49c`）：`tools/gaea-mobile-shell/` ArkTS 工程——内外网 auto 探测（LAN 优先 2.5s 超时切外网+网络变化热切）、自定义 UA（壳内禁播开机动画，与浏览器版 UA 门一致）、全屏安全区、屏幕常亮、返回键走网页历史、文件选择/相机麦克风授权桥、壳更新检测弹窗。
+- **服务端更新面**（同批）：gaea-desktop 插件两条匿名路由 `/gaea-mobile/shell-version.json` 与 `/gaea-mobile/shell/gaea-shell.hap`（读 `home\mobile\shell\`，git-ignored；缺失 404 不阻断启动；HAP 固定名防目录穿越）。语义如实落档：web 层永远随宿主更新（壳只加载 URL）；壳自身更新=检测+提示+电脑端重装（鸿蒙不开放自签名应用的应用内安装）。
+- **构建装机手册**：`docs/gaea-mobile-shell-build.md`。
+
+**工具链全部就位**：DevEco Studio 26.0.1.450（用户从官网 zip 装的，实际装在 `C:\Program Files\Huawei\DevEco Studio`；`C:\AI\deveco\` 的解压目录是冗余可删）；SDK `sdk\default` = HarmonyOS 26.0.1 / **apiVersion 26**；内嵌 node `tools\node\node.exe`；hvigor 6.26.22 + hvigor-ohos-plugin 6.26.22；ohpm 26.0.1.220；JBR。构建命令已验证能跑到配置校验：`DEVECO_SDK_HOME='C:\Program Files\Huawei\DevEco Studio\sdk' + tools\node\node.exe tools\hvigor\bin\hvigorw.js --mode module -p product=default assembleHap --no-daemon`（在 `tools\gaea-mobile-shell\` cwd 下跑）。
+
+**卡点（下会话第一个活）**：根 `build-profile.json5` 的 `products[0]` 过不了 hvigor 的 json-schema oneOf 校验——试过两版：无 compatibleSdkVersion / `"compatibleSdkVersion": "6.0.1(26)"`+product 级 runtimeOS 均被拒。hvigor-ohos-plugin 的 schema 文件没定位到（src/model 下无 schema 目录；ajv 在 node_modules）。**续跑口径**：最短路径=在 DevEco Studio GUI 里 New Project → Empty Ability 建一个样板工程，**抄它的 build-profile.json5（含正确的 compatibleSdkVersion 写法与字段集合）覆盖我们的**，再拷 AppScope/entry 骨架差异；备选=读 `hvigor-ohos-plugin/src/model/project/core-project-model-impl.js` 里 compatibleSdkVersion 的处理逻辑反推 schema。GUI 建工程需要 IDE 起来（用户侧点 New Project 就行，工程位置随意，抄完即弃）。
+
+**签名是第二关**（构建通过后）：AGC 网页流程——创建 HarmonyOS 应用（包名 com.gaea.shell）→ 调试证书（需 CSR；JBR 自带 keytool 可生成 p12+csr）→ 调试 Profile（要绑设备 **UDID**，需要手机开发者模式+USB 调试+SDK toolchains 里 hdc 取）→ build-profile 填 signingConfigs → signed hap → `hdc install`。AGC 网页用 IAB 已登录的华为账号即可。用户侧未确认项：开发者实名、手机开发者模式/USB 调试（签名与 UDID 两处都依赖，下会话开工先催这两样）。
+
+**华为官网登录态**：IAB 里已登录华为账号（developer.huawei.com），AGC 同账号可直接进。DevEco 安装包下载已完成（`devecostudio-windows-26.0.1.450.zip` 在 Downloads，可删）。
+
+手机端全阶段状态：0 清场 ✓ / 1 局域网入口 ✓ / 2 真机首测 ✓（三类问题修复+全板块走查）/ 3 natapp 公网 ✓（wubitianxuan.nat100.top，cookie 无 Secure 取舍已记）/ 4 布局修补首批 ✓ / 5a PWA ✓ / 5b 推送未立项 / **5c 构建中（本节）** / 6 收口发版待口令。
 ## 2026-12-19 手机端阶段 3 收口：natapp 公网通道全链验收通过（wubitianxuan.nat100.top）
 
 用户在 natapp 控制台开出**独立域名**隧道（nat100.top 固定域名 HTTPS，与 OA 隧道不同域）、下载 natapp v3.0.6 客户端、authtoken 进 `home\mobile\natapp\config.ini`（`/home/*` 整体 git-ignored，凭据不入库）。机械部分全为预置件（`48f3148`：通道配置、启动器单实例纳管、看门狗、就绪探测、静态钉子），上线零改动——填好 `channel.json`（enabled+domain）重启即通。
