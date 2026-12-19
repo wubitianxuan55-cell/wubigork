@@ -146,12 +146,13 @@ const stdRows = stdPreset.config.plugins.map((p) => p.id)
 // 刻意不挂清单：键=预设，值=standard 里不挂的行 id。增删必须同步写 preset 行上方注释。
 // 共有：schedule（定时）/ cordis（编程域）/ document（与 Gaea 文档工具重叠；主席无文档生产面）/
 // 插件管理两件（standard 里本就 disabled）。文学另有命令行族：无 shell 则 job_* 没有驱动面。
-// 众神殿主席另有 goal 两件：主持目标由 gaea-pantheon 宿主侧建、续、停、收。
+// 众神殿主席另有 delegation 与 goal：编排唯一通道 = pantheon_chair_dispatch（圆桌栏杆在工具
+// 边界，通用子代理会绕过圆桌规则与分歧台账，2026-12-19 用户令撤回）；主持目标由宿主侧托管。
 const deliberatelyAbsent = {
   cost: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
   proposal: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
   wenxue: ['tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market', 'tool-bash', 'tool-pwsh', 'tool-jobs'],
-  'preset-pantheon': ['command-goal', 'tool-goal', 'tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
+  'preset-pantheon': ['delegation', 'command-goal', 'tool-goal', 'tool-schedule', 'tool-cordis', 'tool-document', 'tool-plugin-manager', 'tool-plugin-market'],
 }
 // 对一个预设做「⊇ preset-standard 全集 − 刻意不挂」断言；清单里的 id 必须真是 standard 的行
 function assertStandardSuperset(id, preset) {

@@ -69,11 +69,15 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
-          # 对齐标准清单（2026-12-18 用户令：各模式 = standard 全集 + 专属件；用户问「子代理
-          # 为什么没有，还是 ask」）：本预设重写时是手写清单，漏了 plan-mode / 子代理族 /
-          # ask_user_question / todo_write / present / job_*。仍刻意不挂：goal 两件（主持目标由
-          # gaea-pantheon 宿主侧建、续、停、收，模型侧工具会与它抢所有权）、schedule / cordis /
-          # document / 插件管理两件（与三板块同一张清单）。升级时对照 preset-standard 复核。
+          # 对齐标准清单（2026-12-18 用户令：各模式 = standard 全集 + 专属件）：本预设重写时
+          # 是手写清单，漏了 plan-mode / ask_user_question / todo_write / present / job_*。
+          # 仍刻意不挂（2026-12-19 用户令把 delegation 撤回——昨晚问「子代理为什么没有」源于
+          # 误以为主席无法与子席交互；主席编排唯一通道 = pantheon_chair_dispatch 专属点名，
+          # 圆桌栏杆（全员圆桌 / 一圈点完才小结 / 先小结再收口）全在那个工具边界上，通用
+          # 子代理会绕过圆桌规则与分歧台账；c0df38d 重写撤旧编排时本就不带 delegation）：
+          # delegation、goal 两件（主持目标由 gaea-pantheon 宿主侧建、续、停、收，模型侧工具
+          # 会与它抢所有权）、schedule / cordis / document / 插件管理两件。升级时对照
+          # preset-standard 复核。
           - id: planning
             name: cordis:group
             group: true
@@ -103,34 +107,6 @@
             config:
               - id: compaction-basic
                 name: '@deepseek-ai/dsh-compaction-basic'
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
-            config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                config:
-                  interrupt: false
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  modelSelection: true
-                  modelDiscovery: true
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
