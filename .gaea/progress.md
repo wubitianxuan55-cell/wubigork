@@ -1,3 +1,16 @@
+## 2026-12-19 手机端阶段 4 首批：真机三处布局修复入库 + 模拟器迭代环建成（58a3ff3）
+
+用户真机首测回报三类问题并交 13 张截图（`work/mobile-research-2026-12-19/`）。逐张对照后诊断全部钉到几何级，四笔修复入库（`58a3ff3`，IAB 390px + 模拟器 448px 真触屏双重复验）：
+
+- **文学首页错乱**（真机 688）：860 档容器查询的两行网格在 ~390px 下 actions 行吃满 360px，brand 列压成 0 宽而标题 `white-space:nowrap` 溢出零宽格——字直接画到动作钮上。修：新增 ≤700px 容器档，头部改三行网格（brand/tabs/actions 各一行），shelf 工具钮防缩瘪。复验：三行整齐零重叠。
+- **会话输入框过大**（真机 684）：composer 编辑区空态 min-height 120px——根因是**我们自己早期注入的全局规则**（gaea-desktop titlebar 观感件 `[class$="_input"][contenteditable="true"]{min-height:120px!important}`），不是上游。修：该规则限定桌面宽度（≥701px），窄屏由 CONVERSATION_HOST_CSS 新增的 72px 档接管（钩子 `[data-composer-input]` 上游稳定）。复验：编辑区 120→72px，composer 卡 190→142px。
+- **工具箱/模型中心头部固定、滚动空间小甚至不能滚**（真机 686/693）：hero+统计（+模型中心路由带）占 440-740px 固定高度，内滚窗实测工具箱仅 348px、**模型中心仅 60px**（scrollH 817——等于不能滚）。修：≤700px 档 hero 压扁（kicker/描述收起、统计四列紧凑）+ 滚动权交还整页。**踩坑一枚**：`.gtb-root`/`.gmc-root` 是容器查询的容器本身，**容器查询规则不作用于容器元素**——root 的 overflow-y 覆盖必须走普通媒体查询，首版漏了导致内容反被 root 裁切，复测抓到后已修。复验：模型中心整页滚动（1488/796）、工具箱内容 12365px 全流式可达。
+
+**模拟器迭代环建成**（用户点破「有模拟器为什么不用」后补装）：本机原无安卓工具链——装 JDK 17（C:\AI\jdk-17）+ Android SDK cmdline-tools（腾讯镜像，dl.google.com 实测可达）/platform-tools/emulator/system-image android-35 google_apis x86_64（自带 Chrome）到 C:\AI\android-sdk，AVD `gaea-phone`（Pixel 8 Pro 档 ≈448px，最贴近 Mate 的 440）。全链验证：模拟器 Chrome → `http://192.168.2.24:3094/`（LAN 路径=portproxy+栅栏）→ 登录页「Request to pair」→ 配对码 VLEH 5C4P 两端一致 → 电脑端批准 → **进入 Gaea**。配对端 wubi 首跑声明正常弹出并确认；Chrome 冷恢复瞬间出现过一次匿名页，重载即自愈（cookie 有效）。此后「改→build→重启→模拟器截图」零用户往返。基线截图存 `work/mobile-research-2026-12-19/baseline/`（home/wenxue/toolbox/modelcenter-448.png）。
+
+**验收对照（用户三类问题全部闭环）**：文学首页错乱✓、输入框过大✓、模型中心与工具箱滚动✓。顺带确认：造价洞察页/众神殿/记忆库/首页/方案抽屉/绘梦在真机上本来就正常（比内置浏览器模拟时预想的少）。防火墙包日志已还原默认（诊断完即关）。
+
+**遗留（下批候选，未立项）**：① 模型中心路由带 3 列压缩后模型名轻微交叠（我引入的，strong 的 ellipsis 在窄列未生效，需查 min-width 链）；② 会话头标题被动作钮挤成一字（真机 684 顶部"("——上游会话头，计划既有的已知缺陷#3，窄屏收进「更多」或图标化）；③ adb reverse（模拟器 127.0.0.1 直连宿主回环）被栅栏 403 的原因未钉死——Host=127.0.0.1 理应回环放行，与真机无关但留疑；④ iphlpsvc 空闲停机观察项仍开着；⑤ `--trusted-host` 只认 IPv4 字面量，DHCP 换址或 WLAN 连上后需重启 3094 才更新清单（真机复核前提醒）。
 ## 2026-12-19 手机端阶段 1 激活完成：装机、重启、全链验证通过（三起实测事故当次收口）
 
 用户对通用式提问回「你刚刚问的问题通用」=放行，随后一口气完成激活：**UAC×3**（①装机 wrapper：以太网 2 网络类别 公用→专用 + 装机脚本；②切 per-NIC；③拉起 iphlpsvc）→ 孤儿清理（隔代文学守护 38440）→ restart-3094 停宿主 → 编排层拉起 → 全链验证。**终态**：宿主命令行 `web --host 127.0.0.1 --port 3094 --trusted-host 192.168.2.24 --no-open`（加载态只读铁证）；回环 401、**经 portproxy 的局域网 401**、负向陌生 Host 403；桌面回归复用同 pid 66432；verify-all --checks 8 步全绿。
