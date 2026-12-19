@@ -1,5 +1,5 @@
 // feedback.test.mjs — gaea-desktop 宿主半边的临时家回归（lib 自 2026-12-13 归属它；反馈
-// 部分从原 gaea-feedback 原样带入）。两块：
+// 部分从原 gaea-feedback 原样带入）。三块：
 //   反馈：提交落盘（字段齐全）、列表新→旧、撤回物理移除、多选导出 md（无会话落数据家 /
 //         带会话落工作区 .gaea/exports、ids 过滤、未知 id 跳过）、越界拒绝（非法 type /
 //         空文本 / 超长 / 缺 id / 未知 id / 空 ids）、缺 DSH_HOME 如实 503、空家撤回 404、
@@ -8,11 +8,13 @@
 //         （2026-12-14 合并审计：此前写 './gaea-icon-256.png'、路由是
 //         '/gaea-desktop/icon-256.png'，三处图标全 404，而「路由注册到了」的断言照样绿——
 //         光看注册面不够，要把写出去的地址拿去路由表里对、再真调一遍 handler。）
+//   壳更新清单（手机壳阶段 5c）：/gaea-mobile/ 下的匿名面只此一条（版本清单），
+//         HAP 下载路由已撤——壳装不了下载到的包，留着只是白开一条匿名口。
 //  （开机素材防再冲的测试 2026-12-19 随宿主半边的死代码一并摘除：它保护的
 //    dsh-boot-video 已由 dsh-boot-suite@2.16.19 取代、check-patch-yaml 禁其回潮。）
 // 服务全是假的，全程不联网。
 // 用法：node feedback.test.mjs <plugins/gaea-desktop/lib 目录>
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -77,8 +79,9 @@ check('品牌三路由同包注册（manifest/icon/tapIndex）', webRoutes.inclu
   check('图标路由真出图：200 image/png，PNG 文件头', icon.status === 200 && /image\/png/.test(icon.headers['content-type'] || '') && icon.bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), `${icon.status} ${icon.headers['content-type']} ${icon.bytes.length} 字节`)
   const manifest = await serve('/manifest.webmanifest')
   const manifestDoc = JSON.parse(manifest.bytes.toString('utf8'))
-  const manifestIconPath = new URL(manifestDoc.icons[0].src, 'http://gaea.local/manifest.webmanifest').pathname
-  check('清单图标地址解析后也是注册得出的路由', manifest.status === 200 && manifestIconPath === '/gaea-desktop/icon-256.png' && webRoutes.includes(manifestIconPath), `${manifestDoc.icons[0].src} → ${manifestIconPath}`)
+  // 逐个图标对（阶段 5a 起清单有三档 192/256/512；旧断言只钉 icons[0]，加档后成了假红）
+  const manifestIconPaths = manifestDoc.icons.map((icon) => new URL(icon.src, 'http://gaea.local/manifest.webmanifest').pathname)
+  check('清单图标地址解析后也是注册得出的路由', manifest.status === 200 && manifestIconPaths.length > 0 && manifestIconPaths.every((p) => webRoutes.includes(p)), manifestIconPaths.join(' '))
   check('清单：Gaea 名字 + standalone', manifestDoc.name === 'Gaea' && manifestDoc.display === 'standalone', JSON.stringify(manifestDoc))
 }
 
@@ -186,6 +189,46 @@ process.env.DSH_HOME = home
   mod.apply(throwing)
   res = await doc(call('POST', '/export', { ids: twoIds, sessionId: 's1' }))
   check('工作区服务缺席：带会话导出回落数据家（200，不 500）', res.status === 200 && res.body.ok === true && String(res.body.path).includes(join(home, 'storages', 'gaea-feedback', 'exports')), JSON.stringify(res.body))
+}
+
+// ── 壳更新清单：匿名面只此一条，读 home\mobile\shell\version.json ──────────
+// index.js 是单文件模块、路径全由 import.meta.url 推出：拷进临时树再 import，相对路径
+// 就落在测试自己的假家里——不读本机 home\mobile\shell（git-ignored，干净树里没有）。
+{
+  const tree = mkdtempSync(join(tmpdir(), 'gaea-shell-tree-'))
+  extraHomes.push(tree)
+  const libCopy = join(tree, 'plugins', 'gaea-desktop', 'lib')
+  mkdirSync(libCopy, { recursive: true })
+  copyFileSync(join(lib, 'index.js'), join(libCopy, 'index.js'))
+  const shellMod = await import(pathToFileURL(join(libCopy, 'index.js')).href)
+  const shellDefs = []
+  shellMod.apply({
+    effect: (fn) => fn(),
+    inject: (_deps, cb) => cb({ connection: { fetch: { register: () => {} } } }),
+    get: () => undefined,
+    webServer: { register: (def) => { shellDefs.push(def) }, tapIndex: () => () => {} },
+  })
+  const mobile = shellDefs.filter((d) => d.path.startsWith('/gaea-mobile/'))
+  const versionDef = mobile.find((d) => d.path === '/gaea-mobile/shell-version.json')
+  check('壳更新面：/gaea-mobile/ 下匿名路由只此一条（无 HAP 下载）', mobile.length === 1 && !!versionDef && versionDef.auth === 'anonymous', shellDefs.map((d) => `${d.auth} ${d.path}`).join(' | '))
+  const shellHit = async (method) => {
+    const chunks = []
+    const res = { writeHead: (status, headers) => { res.status = status; res.headers = headers }, end: (chunk) => { if (chunk) chunks.push(Buffer.from(chunk)) } }
+    await versionDef.handler({ method, url: versionDef.path }, res)
+    return { status: res.status, headers: res.headers || {}, bytes: Buffer.concat(chunks) }
+  }
+  let shell = await shellHit('GET')
+  check('清单缺席：404，不 500', shell.status === 404, String(shell.status))
+  const shellDir = join(tree, 'home', 'mobile', 'shell')
+  mkdirSync(shellDir, { recursive: true })
+  writeFileSync(join(shellDir, 'version.json'), '{\n  "versionCode": 1000000,\n  "versionName": "1.0.0"\n}\n')
+  shell = await shellHit('GET')
+  const shellDoc = JSON.parse(shell.bytes.toString('utf8'))
+  check('清单在场：200 JSON 原样带出，no-store', shell.status === 200 && /application\/json/.test(shell.headers['content-type'] || '') && shell.headers['cache-control'] === 'no-store' && shellDoc.versionCode === 1000000 && shellDoc.versionName === '1.0.0', `${shell.status} ${JSON.stringify(shell.headers)} ${shell.bytes.length} 字节`)
+  shell = await shellHit('HEAD')
+  check('HEAD：200 无正文', shell.status === 200 && shell.bytes.length === 0, `${shell.status} ${shell.bytes.length} 字节`)
+  shell = await shellHit('POST')
+  check('POST：405 并给出 allow', shell.status === 405 && /GET/.test(shell.headers.allow || ''), `${shell.status} ${shell.headers.allow}`)
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

@@ -412,12 +412,14 @@ export function apply(ctx) {
   registerShellRoutes(ctx)
 }
 
-// 手机壳自更新面（2026-12-19，mobile 阶段 5c）：壳在局域网时探测
-// /gaea-mobile/shell-version.json（{versionCode, fileName}），有新版即下载
-// /gaea-mobile/shell/<fileName>。两个路由匿名——壳的 http 栈不共享 ArkWeb
-// cookie，匿名让更新链最简；安全面前提=版本号与自用签名的 HAP 低敏，且
-// 生产建议仅在局域网暴露面下使用。文件住 home\mobile\shell\（/home/* 已
-// git-ignored）；缺失即 404，放上新 HAP 与清单即生效，不阻断启动。
+// 手机壳更新检测面（2026-12-19，mobile 阶段 5c）：壳在局域网时探测
+// /gaea-mobile/shell-version.json（{versionCode, versionName}，由
+// scripts\build-mobile-shell.ps1 -Publish 从 AppScope\app.json5 写出），比
+// 已装包的 versionCode 高即弹窗提示。路由匿名——壳的 http 栈不共享 ArkWeb
+// cookie，匿名让探测最简；清单只有版本号，低敏。文件住 home\mobile\shell\
+// （/home/* 已 git-ignored）；缺失即 404，不阻断启动。
+// 不提供 HAP 下载：鸿蒙不开放自签名调试应用的应用内安装，壳装不了下载到的
+// 包——更新=电脑端 hdc 重装（build-mobile-shell.ps1 -Install）。
 function registerShellRoutes(ctx) {
   const shellDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'home', 'mobile', 'shell')
   const readShellFile = async (name) => {
@@ -427,14 +429,16 @@ function registerShellRoutes(ctx) {
       return null
     }
   }
-  const serveFile = (res, body, mime) => {
+  const serveFile = (res, method, body, mime) => {
     if (body === null) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
       res.end()
       return
     }
     res.writeHead(200, { 'content-type': mime, 'cache-control': 'no-store', 'content-length': String(body.length) })
-    res.end(body)
+    // HEAD 只回头：正文是否被底层吞掉不该交给运行时去保证
+    if (method !== 'HEAD') res.end(body)
+    else res.end()
   }
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
@@ -442,25 +446,11 @@ function registerShellRoutes(ctx) {
     auth: 'anonymous',
     handler: async (req, res) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
-        res.writeHead(405, { allow: 'GET, HEAD' })
+        res.writeHead(405, { 'allow': 'GET, HEAD' })
         res.end()
         return
       }
-      serveFile(res, await readShellFile('version.json'), 'application/json; charset=utf-8')
+      serveFile(res, req.method, await readShellFile('version.json'), 'application/json; charset=utf-8')
     },
   }), 'gaea-desktop: shell version route')
-  // HAP 固定名 gaea-shell.hap（更新即覆盖同名文件，版本由 version.json 管）
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    path: '/gaea-mobile/shell/gaea-shell.hap',
-    auth: 'anonymous',
-    handler: async (req, res) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        res.writeHead(405, { allow: 'GET, HEAD' })
-        res.end()
-        return
-      }
-      serveFile(res, await readShellFile('gaea-shell.hap'), 'application/octet-stream')
-    },
-  }), 'gaea-desktop: shell download route')
 }
