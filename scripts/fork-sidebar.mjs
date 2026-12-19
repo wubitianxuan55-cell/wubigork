@@ -305,23 +305,15 @@ function GaeaRailWrap(props){
   react.useEffect(()=>{const onOpen=e=>{const label=e&&e.detail&&e.detail.label;const target=RAIL.find(b=>b.label===label);if(target){void openBoardRef.current(target);return}const tool=DSH.find(p=>p.label===label);if(tool)selectPanel(tool.id)};const onStart=e=>startBoardRef.current(e&&e.detail&&e.detail.label);const onSession=e=>{const sessionId=e&&e.detail&&e.detail.sessionId;if(typeof sessionId==="string"&&sessionId)void Promise.resolve(openSessionById(sessionId))};window.addEventListener("gaea-open-board",onOpen);window.addEventListener("gaea-start-board-session",onStart);window.addEventListener("gaea-open-session",onSession);return()=>{window.removeEventListener("gaea-open-board",onOpen);window.removeEventListener("gaea-start-board-session",onStart);window.removeEventListener("gaea-open-session",onSession)}},[]);
   const allowedWorkspaceKey=Array.from(allowedWorkspaceIds).sort().join("|");
   const allowedSessionKey=Array.from(allowedSessionIds).sort().join("|");
-  // ── 工作区树列过滤器（2026-12-16）──两条规则合一处写，避免双写者打架：
-  //   ①隐私：书架隐藏清单里的书，其工作区行（含会话行）任何板块都摘（读
-  //     window.__gaeaWenxuePrivacy.hiddenList——gaea-wenxue 暴露，键值与面板同源）；
-  //   ②板块：文学板块（书架首页）下只列书库工作区（tuwen 根 / 「文学」赋牌 / 名为
-  //     「文学」的工作区），其它板块照常全列；
-  //   现工作区（含当前选中会话的行）永远豁免——正在用的列不消失，续读不断。
-  // 宿主树是官方 store 渲染，不动 store，DOM 按文档序过滤（project 行后的会话行
-  // 归属该项目行，嵌套/平铺两种树形都成立）。UI 事件与隐私广播都触发重过滤。
-  // ── 工作区树列过滤器（2026-12-16）──CSS 规则表方案（不是逐行改 style——那要在
-  // 渲染后跑，天生闪现）。规则按 data-row-key 生成进常驻 <style>：行一挂载就被
-  // 既有规则盖住，展开「其余会话」不闪隐私行。三类行都按所属工作区判定：
+  // ── 工作区树列过滤器 ──CSS 规则表方案（不是逐行改 style——那要在渲染后跑，
+  // 官方树重绘也会冲掉内联隐藏）。规则按 data-row-key 生成进常驻 <style>：行一
+  // 挂载就被既有规则盖住，展开「其余会话」不闪其它板块或隐私行。三类行都按所属工作区判定：
   //   workspace:<wid> / session:<sid> / overflow:<wid>（「展开其余 N 个会话」按钮，
   //   键就是所属工作区 id——2026-12-16 用户抓到的漏点）。
   //   ①隐私：书架隐藏清单里的书，其工作区行+会话行+展开钮任何板块都摘（清单读
   //     window.__gaeaWenxuePrivacy.hiddenList——gaea-wenxue 暴露，同源同键）；
-  //   ②板块：文学板块（书架首页）下只列书库工作区（tuwen 根 / 「文学」赋牌 / 名为
-  //     「文学」），其它板块照常全列；
+  //   ②板块：所有工作区型板块只列归入当前板块的工作区；文学另纳入 tuwen 根 /
+  //     名为「文学」的书库工作区；入口面板不限制；
   //   现工作区（含当前选中会话的行）永远豁免——正在用的列不消失，续读不断。
   // 判定用文档序游走：project 行后的 session/overflow 行归属该项目行（平铺/嵌套
   // 树形都成立）；映射进 known 表常驻，宿主树重渲染也即刻被规则覆盖。
@@ -335,9 +327,11 @@ function GaeaRailWrap(props){
     const applyTreeFilter=()=>{
       raf=0;
       const hiddenList=((window).__gaeaWenxuePrivacy&&window.__gaeaWenxuePrivacy.hiddenList?window.__gaeaWenxuePrivacy.hiddenList():null)||[];
-      const wenxueBoard=__gaeaBoard==="文学";
+      const currentBoard=board;
+      const wenxueBoard=currentBoard==="文学";
+      const boardRestricted=((__GAEA_BOARD_META[currentBoard]||{}).mode||"panel")==="workspace";
       const items=(wsSnapRef.current.items||[]);
-      const hiddenWids=new Set();const lit=new Set();
+      const hiddenWids=new Set();const lit=new Set();const boardAllowedWids=new Set();
       items.forEach(w=>{
         const wid=String(w.workspaceId);const title=String(w.title||"").trim();
         if(hiddenList.includes(title))hiddenWids.add(wid);
@@ -346,6 +340,7 @@ function GaeaRailWrap(props){
           const np=p.toLowerCase();
           if(np==="c:/ai/tuwen"||np.startsWith("c:/ai/tuwen/")||title==="文学"||(assignments[w.workspaceId]||[]).includes("文学"))lit.add(wid);
         }
+        if((assignments[w.workspaceId]||[]).includes(currentBoard)||lit.has(wid))boardAllowedWids.add(wid);
       });
       const sel=document.querySelector('[data-row-key^="session:"][aria-selected="true"]');
       let activeWid="";let walker=sel;
@@ -359,7 +354,9 @@ function GaeaRailWrap(props){
           curHide=hiddenWids.has(curWid)||(wenxueBoard&&curWid!==activeWid&&!lit.has(curWid));
           if(curWid===activeWid)curHide=false;
         }
-        known.set(key,curHide);
+        const rowWid=key.indexOf("workspace:")===0?key.slice(10):key.indexOf("overflow:")===0?key.slice(9):curWid;
+        const boardHide=boardRestricted&&!boardAllowedWids.has(rowWid);
+        known.set(key,curHide||boardHide);
       });
       let css="";
       known.forEach((hide,key)=>{if(hide)css+='[data-row-key="'+key+'"]{display:none!important}'});
@@ -368,11 +365,11 @@ function GaeaRailWrap(props){
     const schedule=()=>{if(raf)cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{raf=0;applyTreeFilter()})};
     applyTreeFilter();
     const obs=new MutationObserver(schedule);
-    obs.observe(document.body,{childList:true,subtree:true});
+    obs.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["data-row-key","aria-selected"]});
     window.addEventListener("gaea.wenxue.privacy",schedule);
     window.addEventListener("focus",schedule);
     return()=>{obs.disconnect();window.removeEventListener("gaea.wenxue.privacy",schedule);window.removeEventListener("focus",schedule);if(raf)cancelAnimationFrame(raf);styleEl.remove()};
-  },[board,assignmentsKey]);
+  },[board,assignmentsKey,allowedWorkspaceKey,allowedSessionKey]);
   react.useLayoutEffect(()=>{
     if(boardMode!=="workspace")return;
     const root=document.querySelector("[data-gaea-official-workspace]");
@@ -380,11 +377,6 @@ function GaeaRailWrap(props){
     const apply=()=>{
       const addWorkspace=root.querySelector('button[aria-label="添加工作区"]');
       if(addWorkspace)addWorkspace.style.display=boardMeta.fixedWorkspace?"none":"";
-      root.querySelectorAll('[data-row-key]').forEach(row=>{
-        const key=row.getAttribute("data-row-key")||"";
-        const allowed=key.startsWith("workspace:")?allowedWorkspaceIds.has(key):key.startsWith("session:")?allowedSessionIds.has(key):key.startsWith("overflow:")?allowedWorkspaceIds.has("workspace:"+key.slice(9)):true;
-        row.style.display=allowed?"":"none";
-      });
     };
     apply();
     const observer=new MutationObserver(apply);
