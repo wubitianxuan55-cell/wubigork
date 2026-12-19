@@ -1081,6 +1081,19 @@ const ROOT_CSS = `
   .wxl-book-select { flex: 1 1 150px; max-width: none; min-width: 140px; }
   .wxl-shelf-tools > * { flex: none; }
   .wxl-search { flex: 1 1 150px; min-width: 0; }
+  /* 私密保护弹窗：锚定按钮 right:0 往左伸 300px，~390px 屏左半出界——窄屏改贴边横幅。
+     .wxl-root 前缀提特异性：本档源序在基础规则之前，同特异性会被 absolute 覆盖 */
+  .wxl-root .wxl-privacy-pop { position: fixed; top: 132px; right: 10px; left: 10px; width: auto; }
+  /* 阅读工作区：is-info-collapsed（0,2,0）压过 650 档单列改排（0,1,0），276px 信息列
+     在窄屏把纸面挤到 251px——这里用同级特异性+靠后源序覆盖回单列（本档在 is-* 规则后） */
+  .wxl-read-workspace,
+  .wxl-read-workspace.is-info-collapsed,
+  .wxl-read-workspace.is-toc-collapsed,
+  .wxl-read-workspace.is-focus {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(160px, 32%) minmax(0, 1fr);
+    grid-template-areas: "toc" "reader";
+  }
 }
 /* 私密保护（V4 wenxue-ui.css 形态：失焦遮罩=板块内毛玻璃，不遮壳层；z-index 取壳层浮面之下） */
 .wxl-privacy-mask {

@@ -1547,6 +1547,19 @@ var ROOT_CSS = `
   .wxl-book-select { flex: 1 1 150px; max-width: none; min-width: 140px; }
   .wxl-shelf-tools > * { flex: none; }
   .wxl-search { flex: 1 1 150px; min-width: 0; }
+  /* \u79C1\u5BC6\u4FDD\u62A4\u5F39\u7A97\uFF1A\u951A\u5B9A\u6309\u94AE right:0 \u5F80\u5DE6\u4F38 300px\uFF0C~390px \u5C4F\u5DE6\u534A\u51FA\u754C\u2014\u2014\u7A84\u5C4F\u6539\u8D34\u8FB9\u6A2A\u5E45\u3002
+     .wxl-root \u524D\u7F00\u63D0\u7279\u5F02\u6027\uFF1A\u672C\u6863\u6E90\u5E8F\u5728\u57FA\u7840\u89C4\u5219\u4E4B\u524D\uFF0C\u540C\u7279\u5F02\u6027\u4F1A\u88AB absolute \u8986\u76D6 */
+  .wxl-root .wxl-privacy-pop { position: fixed; top: 132px; right: 10px; left: 10px; width: auto; }
+  /* \u9605\u8BFB\u5DE5\u4F5C\u533A\uFF1Ais-info-collapsed\uFF080,2,0\uFF09\u538B\u8FC7 650 \u6863\u5355\u5217\u6539\u6392\uFF080,1,0\uFF09\uFF0C276px \u4FE1\u606F\u5217
+     \u5728\u7A84\u5C4F\u628A\u7EB8\u9762\u6324\u5230 251px\u2014\u2014\u8FD9\u91CC\u7528\u540C\u7EA7\u7279\u5F02\u6027+\u9760\u540E\u6E90\u5E8F\u8986\u76D6\u56DE\u5355\u5217\uFF08\u672C\u6863\u5728 is-* \u89C4\u5219\u540E\uFF09 */
+  .wxl-read-workspace,
+  .wxl-read-workspace.is-info-collapsed,
+  .wxl-read-workspace.is-toc-collapsed,
+  .wxl-read-workspace.is-focus {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(160px, 32%) minmax(0, 1fr);
+    grid-template-areas: "toc" "reader";
+  }
 }
 /* \u79C1\u5BC6\u4FDD\u62A4\uFF08V4 wenxue-ui.css \u5F62\u6001\uFF1A\u5931\u7126\u906E\u7F69=\u677F\u5757\u5185\u6BDB\u73BB\u7483\uFF0C\u4E0D\u906E\u58F3\u5C42\uFF1Bz-index \u53D6\u58F3\u5C42\u6D6E\u9762\u4E4B\u4E0B\uFF09 */
 .wxl-privacy-mask {
