@@ -14,10 +14,11 @@
 //    dsh-boot-video 已由 dsh-boot-suite@2.16.19 取代、check-patch-yaml 禁其回潮。）
 // 服务全是假的，全程不联网。
 // 用法：node feedback.test.mjs <plugins/gaea-desktop/lib 目录>
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { runInNewContext } from 'node:vm'
 
 const lib = process.argv[2]
 // 安全网：本回归里任何联网都是缺陷（宿主半边的路由只碰本地文件）。
@@ -83,6 +84,49 @@ check('品牌三路由同包注册（manifest/icon/tapIndex）', webRoutes.inclu
   const manifestIconPaths = manifestDoc.icons.map((icon) => new URL(icon.src, 'http://gaea.local/manifest.webmanifest').pathname)
   check('清单图标地址解析后也是注册得出的路由', manifest.status === 200 && manifestIconPaths.length > 0 && manifestIconPaths.every((p) => webRoutes.includes(p)), manifestIconPaths.join(' '))
   check('清单：Gaea 名字 + standalone', manifestDoc.name === 'Gaea' && manifestDoc.display === 'standalone', JSON.stringify(manifestDoc))
+}
+
+// ── 手机不播开机动画：门脚本必须在 <head> 最前，且把上游首屏兜底脚本会读的两个键都
+//    预写成「已播」——session 模式读 sessionStorage 的 :shown，daily 模式才读 localStorage
+//    的 :day（2026-12-19 鸿蒙壳真机钉死：只写日标记时，宿主现行 session 模式下门形同虚设，
+//    12.5MB 视频每次冷开照拉）。判定规则不自己转述：取已装 dsh-boot-suite 的原文，与门
+//    脚本放进同一个假 window 真跑——手机 UA 两种模式都必须「不播」，桌面 UA 两种都「照播」。
+{
+  const tapOut = taps[0]('<!doctype html><html><head><title>t</title></head><body></body></html>')
+  const first = /<head(?:\s[^>]*)?><script>([\s\S]*?)<\/script>/i.exec(tapOut)
+  check('开机动画门：<head> 开标签后第一个脚本', first !== null && /dsh-startup-screen/.test(first[1]), tapOut.slice(0, 200))
+  // 短 head 是「</head> 先找后插门」的照妖镜：下标陈旧时品牌链接会拼进门脚本的正则里
+  check('页面头收尾：品牌三条紧贴 </head>（门脚本插完再定位）', /<link rel="manifest"[^>]*><link rel="apple-touch-icon"[^>]*><link rel="icon"[^>]*><\/head>/i.test(tapOut), tapOut)
+  const guard = first ? first[1] : '0'
+  const bootSuiteHost = join(lib, '..', '..', '..', 'home', 'profiles', 'web', 'node_modules', 'dsh-boot-suite', 'lib', 'host-startup.js')
+  if (!existsSync(bootSuiteHost)) {
+    console.log('  skip  开机动画门行为：本机没有已装的 dsh-boot-suite（', bootSuiteHost, '），规则对不上无法核对')
+  } else {
+    const bootSrc = readFileSync(bootSuiteHost, 'utf8')
+    // 只取两条判定语句（到第二条 off=true; 为止，语句完整可执行）；「off 即置 SKIP」另钉一句
+    const rule = /var c=window\.__DSH_STARTUP__\|\|\{\};[\s\S]*?===new Date\(\)\.toISOString\(\)\.slice\(0,10\)\)off=true;/.exec(bootSrc)
+    check('已装 dsh-boot-suite 的首屏判定规则取得（形状变了先核对上游再改这里）', rule !== null && bootSrc.includes('if(off){window.__DSH_STARTUP_SKIP__=true;'), `${bootSrc.length} 字节`)
+    if (rule !== null) {
+      const decide = (ua, mode) => {
+        const store = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)) } } }
+        const sandbox = { navigator: { userAgent: ua }, localStorage: store(), sessionStorage: store(), document: { getElementById: () => null }, window: { __DSH_STARTUP__: { enabled: true, mode } } }
+        sandbox.window.localStorage = sandbox.localStorage
+        sandbox.window.sessionStorage = sandbox.sessionStorage
+        try {
+          runInNewContext(`${guard}\n${rule[0]}`, sandbox)
+        } catch (err) {
+          return `门脚本或上游规则执行抛错：${err.message}`
+        }
+        return sandbox.off === true
+      }
+      const phone = 'Mozilla/5.0 (Phone; OpenHarmony 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36  ArkWeb/7.0.0.111 Mobile GaeaShell/1.0'
+      const desk = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36'
+      const phoneS = decide(phone, 'session'), phoneD = decide(phone, 'daily')
+      check('手机 UA：session 与 daily 两种模式都不播', phoneS === true && phoneD === true, `${phoneS} | ${phoneD}`)
+      const deskS = decide(desk, 'session'), deskD = decide(desk, 'daily')
+      check('桌面 UA：两种模式都照播（门不碰桌面）', deskS === false && deskD === false, `${deskS} | ${deskD}`)
+    }
+  }
 }
 
 const call = (method, url, body) => routes['GET,POST,DELETE /api/gaea-feedback'](

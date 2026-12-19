@@ -87,19 +87,24 @@ export function rewriteHeadLinks(html, manifestHref, iconHref) {
     `<link rel="manifest" href="${escapeAttribute(manifestHref)}">` +
     `<link rel="apple-touch-icon" href="${escapeAttribute(iconHref)}">` +
     `<link rel="icon" type="image/png" href="${escapeAttribute(iconHref)}">`
-  const close = /<\/head\s*>/i.exec(out)
-  // 手机端不播开机动画（2026-12-19 用户令）：开机屏由 splash.js 读
-  // dsh-startup-screen:day 判定；手机 UA 在 <head> 最前预写「今日已播」，
-  // splash 后跑读到即整体跳过——12.5MB 开机视频在手机上永不请求（桌面不受影响）。
-  // 12.5MB 过 2Mbps 隧道 ≈ 50s，session 模式下每次冷开都咬一口，这是手机端
-  // 「每次打开都慢」的主因（bundle 本身走 immutable 缓存）。
+  // 手机端不播开机动画（2026-12-19 用户令）：播不播由 dsh-boot-suite 的首屏兜底
+  // 脚本判定——session 模式看 sessionStorage 的 :shown，daily 模式才看 localStorage
+  // 的 :day（2026-12-19 深夜鸿蒙壳真机钉死：只预写日标记时，宿主现行 session 模式
+  // 下这道门形同虚设，每次冷开照播、12.5MB 照拉）。手机 UA 在 <head> 最前把两个键
+  // 一起预写成「已播」，宿主配在哪种模式都整体跳过——开机视频在手机上永不请求
+  // （桌面不受影响）。12.5MB 过 2Mbps 隧道 ≈ 50s，是手机端「每次打开都慢」的主因
+  // （bundle 本身走 immutable 缓存）。
   const mobileGuard =
-    `<script>try{if(/Android|iPhone|iPad|iPod|Mobile|OpenHarmony|HuaweiBrowser/i.test(navigator.userAgent)){localStorage.setItem('dsh-startup-screen:day',new Date().toISOString().slice(0,10))}}catch(e){}</script>`
+    `<script>try{if(/Android|iPhone|iPad|iPod|Mobile|OpenHarmony|HuaweiBrowser/i.test(navigator.userAgent)){var d=new Date().toISOString().slice(0,10);localStorage.setItem('dsh-startup-screen:day',d);sessionStorage.setItem('dsh-startup-screen:shown','1')}}catch(e){}</script>`
   const open = /<head(?:\s[^>]*)?>/i.exec(out)
   if (open !== null) {
     const at = open.index + open[0].length
     out = `${out.slice(0, at)}${mobileGuard}${out.slice(at)}`
   }
+  // </head> 的位置必须在插完门脚本之后找：先找后插，下标就陈旧了，品牌链接会被
+  // 拼进门脚本的正则字面量中间（2026-12-19 冒烟钉死；真实 head 很长时只是错位到
+  // head 尾部，短 head 里整段门脚本直接成语法错误）。
+  const close = /<\/head\s*>/i.exec(out)
   if (close !== null) return `${out.slice(0, close.index)}${markup}${out.slice(close.index)}`
   return `${markup}${out}`
 }
