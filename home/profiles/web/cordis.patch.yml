@@ -23,13 +23,25 @@
     # 调不到编排工具。check-patch-yaml 守「默认模型不得是 acp:pantheon-codex」。
     provider: deepseek-account
     model: deepseek-flash
-# dsh-ops 挂起（2026-12-12 用户拍板）：包在本 profile（^0.5.8，engines.dsh 已声明适配
-# 0.3.0-rc.2——挂起当时「0.5.7 未适配宿主」的理由已不成立）；启用与否待用户拍板，
-# 摘掉 disabled 即恢复（ops_status / ops_bash 等）。
-# 注意：dshmarket 兼容性发现会往本文件尾部回写 disable 行，每次重启后扫一眼。
+# dsh-ops 已启用（2026-12-19 用户拍板恢复）：装在本 profile 的 0.5.8（npm 最新即 0.5.8）
+# engines.dsh 原生覆盖 0.3.0-rc.2、无豁免过宿主预检——2026-12-12 挂起与 2026-12-14 事故的
+# 根因都是 0.5.7 不适配宿主，该版本已不在线上。恢复工具面：ops_status / ops_bash 等。
+# 注意：dshmarket 兼容性发现会往本文件尾部回写 disable 行（后行覆盖前行）——每次重启后扫一眼，
+# 见尾行 disable 即删。
 - id: dsh-ops
-  disabled: true
   name: 'dsh-ops'
+  # dsh-ops 的内置五模式只认上游原版预设 id（minimal/standard/ptc/ops-ptc/cordis——
+  # 运行时 modeOf 按会话预设 id 映射）；Gaea 板块全是自定义 id（code/chat/cost/…），
+  # 光启用插件对板块会话零效果，必须按预设显式接驳（2026-12-19 真机实证：插件
+  # fiber active、配置页全开，但 code 会话工具面无任何 ops_* 工具）。
+  # 接驳范围=编程板（code）：native 档默认（ops_inspect_local_file / ops_glob /
+  # ops_grep 常驻 + 动态工具加载）+ shell（ops_bash，Niubash 随包载荷）。
+  # ops_* 全带前缀与官方工具并存；不设 replaceOfficial/hidePwsh——官方工具与宿主
+  # pwsh 保留（并存兼容模式；要整体替换官方工具面再单拍板）。其余板块预设刻意不接。
+  config:
+    presets:
+      code:
+        shell: true
 # 聊天预设（DSH 自带 chat）提示词整体换 Gaea：清单照抄 bundle
 # （node_modules/@deepseek-ai/dsh-web-app/presets/chat.patch.yml），仅 persona.prefix
 # 换成 Gaea 身份。registry README:101：按 id 的用户覆盖=整表替换子插件清单，
@@ -396,7 +408,8 @@
       config:
         id: cost
         name: 造价
-        description: 工程造价测算的工作台：从图纸与清单出发做量价核算——定额与价格检索、CAD 图纸解析读图、在测算样表上填表编制、公式重算与交付前机检一条链；也带办公文档转换与本地识图。写入一律先演练、经你确认才正式执行，测算结果可入库沉淀、全程可追溯。适合新做测算、清单对比对账、历史数据导入与造价库维护。
+        description: 工程造价测算的工作台：从图纸与清单出发做量价核算——定额与价格检索、CAD
+          图纸解析读图、在测算样表上填表编制、公式重算与交付前机检一条链；也带办公文档转换与本地识图。写入一律先演练、经你确认才正式执行，测算结果可入库沉淀、全程可追溯。适合新做测算、清单对比对账、历史数据导入与造价库维护。
         order: 3
         plugins:
           - id: persona
@@ -588,7 +601,8 @@
       config:
         id: proposal
         name: 方案
-        description: 长篇技术方案编制的工作台：先查方案库取历史骨架与素材，清单先行、分章写作、逐章落盘，再组装导出 docx/pdf/md；配示意图、统计图表、场地布置图与区位分布图，交稿前机检加评审，历史方案可回库沉淀。适合投标技术标、实施方案、调查报告等几十页以上的长文编制。
+        description: 长篇技术方案编制的工作台：先查方案库取历史骨架与素材，清单先行、分章写作、逐章落盘，再组装导出
+          docx/pdf/md；配示意图、统计图表、场地布置图与区位分布图，交稿前机检加评审，历史方案可回库沉淀。适合投标技术标、实施方案、调查报告等几十页以上的长文编制。
         order: 4
         plugins:
           - id: persona
@@ -771,7 +785,8 @@
       config:
         id: wenxue
         name: 文学
-        description: 小说创作的工作台：大纲、写作、续写、改写、润色与文本评审，长中短篇都接；章节草稿、同章多候选、定稿专区、角色库、时间线与自动体检一条龙，成书可组装导出 docx/pdf/md，封面与插图可调用绘梦生图。创作主权在你——主题、人物与结局的取舍不越权代改，尺度按每本书自己的分级档案执行。
+        description: 小说创作的工作台：大纲、写作、续写、改写、润色与文本评审，长中短篇都接；章节草稿、同章多候选、定稿专区、角色库、时间线与自动体检一条龙，成书可组装导出
+          docx/pdf/md，封面与插图可调用绘梦生图。创作主权在你——主题、人物与结局的取舍不越权代改，尺度按每本书自己的分级档案执行。
         order: 5
         plugins:
           - id: persona
@@ -1383,7 +1398,8 @@
 
 # 2026-12-14：这里曾多出一行 `- id: dsh-ops / disabled: false`（后行覆盖前面的挂起行），
 # dsh-ops 0.5.7 未适配宿主 0.3.0，一启用每个新会话都创建失败（Publication lifecycle
-# cleanup failed）。已移除；要恢复 dsh-ops 先确认上游出了适配版，别在插件页直接打开。
+# cleanup failed）。该尾行已删。2026-12-19 dsh-ops 已在头部正式启用（0.5.8 适配 rc.2）；
+# 此处再出现任何 dsh-ops 尾行（disable 或重复行）都会覆盖头部行，见即删。
 - id: dsh-better-sidebar-plugin-office
   disabled: false
 # dsh-boot-suite（开机动画，2026-12-18）：已从旧 dsh-boot-video 整体切到 npm 最新

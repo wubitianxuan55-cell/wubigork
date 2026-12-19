@@ -283,13 +283,14 @@ if (chairModelHits.length) {
 }
 console.log('chairman model rule: pantheon 绑定与全局默认模型均为 Gaea 原生 DeepSeek')
 
-// dsh-ops 必须处于有意禁用（挂起等上游）。2026-12-14 真机：插件页回写的尾部行
-// `- id: dsh-ops / disabled: false` 盖掉了上面的挂起行，之后每个新会话都创建失败
-// （gateway/internal: failed to create session: AggregateError: Publication lifecycle cleanup failed）。
+// dsh-ops 必须处于启用态（2026-12-19 用户拍板恢复；0.5.8 的 engines.dsh 原生覆盖 rc.2，
+// 豁免禁令与正向预检见下方 compat 节）。2026-12-14 真机教训仍守两条：0.5.7 未适配宿主时
+// 启用即每个新会话创建失败（Publication lifecycle cleanup failed）——不许回装旧版；插件页/
+// 兼容性发现回写的尾部 disable 行会盖掉这里的前行（后行覆盖前行）——同 id 必须恰一条且不带 disabled。
 const ops = doc.filter((e) => e.id === 'dsh-ops')
 console.log('dsh-ops entries:', ops.length, 'disabled:', ops.map((o) => !!o.disabled).join(','))
-if (ops.length !== 1 || !ops[0].disabled) {
-  console.error('FAIL: dsh-ops should be exactly one disabled (suspended) entry —— 尾部多出的 `disabled: false` 行要删掉（后行覆盖前行）')
+if (ops.length !== 1 || ops[0].disabled) {
+  console.error('FAIL: dsh-ops should be exactly one enabled entry —— 挂起行或尾部多出的 disable 行都会关掉它（后行覆盖前行）；0.5.8 已适配 rc.2，不许再挂起')
   process.exit(1)
 }
 // ── M6 产物 / 插图 ──
