@@ -4,7 +4,7 @@ Gaea V5 = 基于 DeepSeek Harness（DSH）插件化的下一代。基座是 DSH 
 V5 的一切工作（分支、插件、gaea 旁车）从这里开始。**V4（`C:\AI\wubigrok`）与所有既有
 DSH 安装完全隔离，互不影响。**
 
-当前版本：**V5.0.10**（2026-12-18 发布线）。基座是 npm 发行的 `@deepseek-ai/dsh`（现钉
+当前版本：**V5.0.11**（2026-12-19 发布线：全板块代码审计修复）。基座是 npm 发行的 `@deepseek-ai/dsh`（现钉
 `0.3.0-rc.2`，装在根目录的 `node_modules`），不从克隆树构建。根目录 `C:\AI\Gaea` 是 V5 自己的 Git 仓库；上游
 `deepseek-harness\` 克隆由 `.gitignore` 排除，保持上游 `origin` 与 checkout 原样，只作只读参照。
 **2026-12-12 起，`C:\AI\Gaea` 是后续开发主工作区；V4 固定保留在
@@ -64,11 +64,11 @@ C:\AI\Gaea\
 ## 左栏与工作空间
 
 - 一级导航固定为 56px 图标轨：顶部是 Gaea 标（点它回 Gaea 首页），入口：聊天、编程、造价、方案、
-  文学、绘梦、模型中心、工具箱、记忆库，以及 DSH 的插件、市场、自动化任务、上下文洞察和底部设置。
-- 聊天、编程、造价、方案、文学使用官方 `@deepseek-ai/dsh-client-ui-workspace` /
+  文学、众神殿、绘梦、模型中心、工具箱、记忆库，以及 DSH 的插件、市场、自动化任务、上下文洞察和底部设置。
+- 聊天、编程、造价、方案、文学、众神殿使用官方 `@deepseek-ai/dsh-client-ui-workspace` /
   `SidebarRoot`，不自行实现工作空间树、搜索、创建或会话操作。
 - 聊天固定绑定官方 `default-workspace`，隐藏“添加工作区”，显示该工作区下的会话栏。
-- 编程、造价、方案、文学各自可拥有任意多个工作空间。归属以官方 `workspaceId` 为键，
+- 编程、造价、方案、文学、众神殿各自可拥有任意多个工作空间。归属以官方 `workspaceId` 为键，
   持久化在浏览器 `localStorage['gaea.board-workspaces.v1']`；目录名和路径不参与归属识别。
 - 当前板块新建的工作空间自动归入当前板块；选择已有但未归属的工作空间时，按当前活动
   会话的官方工作区 ID 自动归档。板块首次没有工作空间时，会创建并打开一个默认工作空间。
@@ -80,7 +80,7 @@ C:\AI\Gaea\
 ```sh
 npm install                          # 根目录：基座 @deepseek-ai/dsh，以及面板构建、检查要用的依赖
 cd home\profiles\web && pnpm install && cd ..\..\..   # profile：上游与社区插件
-node scripts\verify-all.mjs          # 重建十个面板与三个旁车 exe（→ runtime\bin\）+ 全部检查与冒烟；日常改完跑这一条
+node scripts\verify-all.mjs          # 重建十一个面板与三个旁车 exe（→ runtime\bin\）+ 全部检查与冒烟；日常改完跑这一条
 .\start-v5-web.ps1                   # → http://127.0.0.1:3094
 ```
 
@@ -93,8 +93,9 @@ node scripts\verify-all.mjs          # 重建十个面板与三个旁车 exe（�
 
 系统收敛期：暂停新增功能与 V4 `❓` 对齐项，按系统审计逐项消除重复控制面、模糊上下文和
 不合理耦合；新项先过「真实反复需求 / 上游能否原生完成 / 现有能力能否覆盖」三问。
-红队清洗已分叉到独立 `redteam\` 实例（`scripts\start-gaea-redteam.ps1`，端口 3096），主 V5
-不加载 `dsh-wubi`；产物只保留 DSH 官方 `present` / changed-files / changes-review。详见
+红队清洗已分叉到独立 `redteam\` 实例（`scripts\start-gaea-redteam.ps1`，端口 3096）；主 V5
+自 2026-12-16 起装载 `dsh-wubi` 但**只作编程与文学两板块的注入通道**（清洗三开关与三扳手全关，
+`check-patch-yaml` 反向守门）；产物只保留 DSH 官方 `present` / changed-files / changes-review。详见
 `docs\gaea-redteam-isolation-2026-12-15.md`、`docs\gaea-deliverables-official-only-2026-12-15.md`。
 
 长期记忆已定稿（收敛期里用户明确放开的一项）：Gaea 唯一的记忆件是自建 `plugins\gaea-memory`

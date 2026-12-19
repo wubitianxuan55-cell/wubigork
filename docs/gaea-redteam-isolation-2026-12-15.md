@@ -54,3 +54,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start-gaea-redteam.p
 - 根 DSH 版本变化后，setup 的锁文件 stamp 自动触发独立红队 host 重装；再在 `redteam/` 逐项对齐补丁。不要为对齐而在主根 `node_modules` 上运行 `--apply`。
 - 主 profile 的两个红队预设定义是红队实例的单一生成源；改它们后跑 setup，无需另维护一份 YAML。
 - 后续不再把“主 V5 全局清洗”视为可用配置。需要红队时启动独立入口；日常 3094 始终保持上游权限策略。
+
+## 追记（本文上面是 2026-12-15 当时的状态，以下两条是之后的变化）
+
+- **2026-12-16**：主 V5 重新装载 `dsh-wubi`，但**只作编程 / 文学两板块的注入通道**（`injectPresets` 恰 `[code, wenxue]`、契约文本随补丁行 `injectTextByPreset` 走；`cleaningTools: false`，清洗三开关与 `hooksDenyBypass` 全关，演练台三件停用）。上文「硬保护」第 4 条的前半句（主 profile 不得含 `dsh-wubi`）自此不再成立；后半句（两个红队预设在主 patch 必须 `disabled`）与「清洗目标只能是岛」不变。
+- **2026-12-19（代码审计）**：主实例行补 `injectionOnly: true`。此前白名单只拦注入正文——`assemble` 重写对每个会话无条件执行（standard、主席、ACP 席的系统提示照样被剥身份段、置顶能力协议），禁区闸 / 新会话钉完全权限 / cwd 记账 / continue-retry 这些全局钩子照装，清洗与规则的写路由、`/purge apply|uninstall`、`/rules` 写 op 对主实例开放（上文第 1 条的岛闸只管「整件启停」与 CLI `--apply`，管不到进程内路由）。置 true 后主实例只剩「向白名单预设注入文本」；写入口一律拒；客户端据 `/dsh-wubi/status` 的 `injection_only` 不挂清洗 overlay。缺键 false = 岛与独立清洗实例行为不变。守门=`check-patch-yaml`（钉键 + 禁死键），行为面回归=`scripts\host-smoke\wubi-inject.test.mjs`。

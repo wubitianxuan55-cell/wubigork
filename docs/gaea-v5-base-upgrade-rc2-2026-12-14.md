@@ -50,7 +50,7 @@ V5 现钉 `0.3.0-alpha.1`（2026-12-11 发布）。下表两个候选版本都�
 | `package.json` | `"@deepseek-ai/dsh": "0.3.0-alpha.1"` → `"0.3.0-rc.2"` |
 | `home/profiles/web/compatibility.json` | `@changfenhuang/dsh-genui@0.18.0`、`dsh-nebula-memory@2.11.5` 两条豁免的数组里加 `"0.3.0-rc.2"`。**dsh-ops 不得豁免。** 另两条（`dshmarket@1.88.0`、`dsh-xai-oauth@0.1.5`）的键早就不对现装版本，现装版本自身声明已覆盖 0.3.0，可以顺手清掉——清之前用 `check-patch-yaml.mjs` 的判定复核 |
 | `scripts/check-patch-yaml.mjs` | 第 294 行的豁免断言写死了 `'0.3.0-alpha.1'`（第 287 行注释也提到）→ 改 rc.2 |
-| `scripts/m0-01-install-base.sh` | 第 32 行的钉版 |
+| `scripts/m0-01-install-base.sh` | 第 32 行的钉版（**该脚本已于 2026-12-19 审计删除**：它只是「装基座 + 钉版」的一次性安装脚本，钉版事实源在根 `package.json`，脚本留着只会再漂一处；下次升版此行无物可改） |
 | `home/profiles/web/cordis.patch.yml` | 第 100 行注释：preset-standard 复刻自 alpha.1 的 `standard.patch.yml`。rc.2 的官方预设没变，升级后复核一次再改注释 |
 | `plugins/gaea-desktop/client/index.tsx` | 第 11 行注释里的「0.3.0-alpha.1 实证」 |
 | `package-lock.json`、`home/profiles/web/pnpm-lock.yaml` | 重装生成 |

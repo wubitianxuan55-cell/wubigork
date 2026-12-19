@@ -1,3 +1,21 @@
+## 2026-12-19 V5.0.11 发版——全板块代码审计修复线
+
+用户令「继续优化完善gaeaV5，进行各个板块代码审计」，随后令「git打包推送5.0.11，做好文件记录和记忆更新」。收敛期口径：不加功能、不做待拍板的重构项，只修真缺陷 / 死代码 / 与事实不符的文案 / 测试缺口。做法：先读挂载真值（主补丁 + 两份 bundle 补丁 + 上游 loader / skill-filesystem 的真实接口）→ 十路只读子代理分区出审计报告 → 主代理逐条读码核实（核实不成立的如实不改、记档）→ 自修一部分、三路施工子代理并行做互不重叠的文件集 → 主代理逐文件审 diff。发布记录 `docs/gaea-v5.0.11-release-notes-2026-12-19.md`。
+
+- **dsh-wubi 主实例收口（`3b5f393`）**：2026-12-16 起主 V5 装载 dsh-wubi 只为给编程 / 文学注入契约，但只有注入正文守了白名单——`assemble` 对每个会话无条件重写（standard、主席、三家 ACP 席的系统提示照样被剥身份段、置顶能力协议），禁区闸 / 新会话钉完全权限 / cwd 记账 / continue-retry 照装，清洗与规则的写路由、`/purge apply|uninstall`、`/rules` 写操作对主实例开放。新增 `injectionOnly`（缺键 false=岛不变），主补丁行置 true：白名单外会话组装原样、钩子不装、写入口一律 403、状态路由回 `injection_only`；客户端覆盖层经 `OverlayGate` 按状态挂（启动期 503 退避重试，穷尽才放开）。`check-patch-yaml` 钉键并禁旧行为键；新冒烟 `wubi-inject` 74 项。
+- **众神殿（`e668145`）**：客户端 6240→约 2570 行——esbuild + acorn 按标识符引用图证明不可达后删 52 个死顶层声明（经典 V4 面板整族）与 655 条孤儿 CSS，删前逐块反向核对；修类名错位 / labels 每渲染新建 / 未用状态；页签门卫 try/catch。宿主：信封切片多截、共识门拒收口后场子卡 running（→ interrupted 可豁免）、回执席位名与缺席记法、`chairTurnSettled` 漏 rejection（installFailLoud 下会带走进程）、就位轮等待加超时 `waitForAgentIdle`、`armGrokAcpAuth` 订阅掉线摘钩、`fresh` 每席每轮限一次、探针与模型简介按原生 DSH 子席改写、死导出清理。
+- **绘梦（`558ea5b`）**：作业位同步占位（检查与占位之间的 await 窗口可双双开单）；`speech.json` / `videos.json` 索引串行链 + 唯一 tmp + 原子 rename、损坏留底；视频轮询连续 3 次失败才判死；ComfyUI WS 进度按 `prompt_id` 过滤；图库 content-type 按字节嗅探；配音格式按 WAV 头实读；`image_gen` 描述对齐事实（denoise 0.55、seed 仅 ComfyUI）。
+- **造价 / 方案面板（`20cf811`）**：「加载更多」offset 取整页大小致第 3 页起反复取同段；启动失败给可重试告警；页签门卫加固；`_shared/client/illustrations.tsx` 去非空断言；技能头注与二十九件工具清单同文；新冒烟 `cost-proxy` / `proposal-proxy` 各 19。
+- **Go 旁车（`26bb902`）**：地理编码限速时间戳与证据记录器日志懒初始化加互斥锁；方案旁车工具闭包补 panic recover、`-db` 在 `-http` 模式生效；建书 / 机检吃剥掉 front-matter 的正文；目录两遍法跳过目录页；`final_write` 路径收编顺序；10 处非原子写；13 件只读工具补 `ReadOnlyHint`；解码上限；xlsx 导出保留正文；死代码 12 处。`-race` 本机无 gcc 跑不了。
+- **模型中心 / 记忆 / 工具箱 / 桌面 / 文学面板 / 侧栏（`48484e4`）**：板块绑定清单改运行树枚举（旧清单硬编码五个）；`setBindings` 半失败如实区分；`ownedAlive` 加核命令行；whirl / ComfyUI 就绪等待监听 exit；`remember` 撞名 TOCTOU 在写队列里重查；审批 cancelled 不弹第二卡；`isLoopback` 裸地址；工具箱 stdin error 监听、启用行 no-op、技能目录坏拼接；桌面删「开机素材防再冲」与 `bloomFallback`；侧栏删两件调试 dump、恒假 preset 分支、无派发方的事件监听。
+- **脚本与守门（`56a4865`）、升版（`f2bdc08`）**：删 `m0-01-install-base.sh` 与 `plugins/test-gaea`；`clean-tree-verify` 补 go vet / test 与 `check-acp-seat-models`；三个脚本头注对齐现状。
+- **审 diff 纠回的三处**（子代理报告不等于事实）：① 板块清单——手搭夹具只有 8 行，真实两份补丁里 `preset-pantheon-codex/grok/zcode` 也是 `dsh-agent-preset` 条目，照原样上线三家 ACP 席会以裸 id 出现在模型绑定清单；补「插件清单含 dsh-acp-agent 即不进清单」+ 与预设选择器同序，夹具改直读真实补丁（13 行），冒烟 24→27。② 工具箱技能目录只剩空键——拿上游 `dsh-skill-filesystem` 真实导出的 Config 按 cordis `resolveConfig` 同口径实测，null / 缺键 / `[]` 都落默认空表，改法成立。③ `ownedAlive` 命令行探测本机实跑核对（正向 / 负向 / 死 PID）。另：我给子代理的「文学 / 众神殿页签门卫是稳妥参照」假设不成立（两处都没有 try/catch 与清理），四处统一加固。
+- **核实后不改**：旁车 `proposal_save` 的 required、`costproject` 哨兵、`doc_render` 的 ReadOnlyHint；裸 `python` 统一；RAIL 的 `workspace:true` 字面量（门禁对账钉串）。
+- **验证**：verify-all 21 步（110s）；host smoke **15 份 662 项**（wubi-inject 74 / pantheon 187 / chair 55 / memory 87 / modelcenter 27 / toolbox 22 / feedback 33 / cost-proxy 19 / proposal-proxy 19 / dream 34·25·22·18 / imagegen 35 / sidepanel 5）；panel smoke 17 场景；干净树验证 ALL GREEN（10/10）。负向对照：众神殿信封 / 回执 / 收口三条新断言换回已提交代码均复现失败；造价分页同；wubi `readOverlayAllowed` 抓到「共享在途 Promise 后忘了 return」的真 bug。
+- **真机**：3094 上午主补丁写入时自动重载过一次，只读探针（curl + cookie jar）`/dsh-wubi/status` 回 `injection_only: true`、页面 200；其后宿主半边的后续改动与客户端 `OverlayGate` 需重启才全量生效——**未重启，等用户口令**。
+- **不入包的在途改动**：发版期间运行中的插件页 / 市场回写了 profile——主补丁末尾追加 `better-sidebar` / `speech-to-text` / `speech-to-text-deepseek` 三行（11:58）；`home/profiles/web/package.json` 的 bundles 一度加 `dsh-experimental-voice-input-bundle` / `dsh-read-aloud-bundle`（11:55），12:00 又被撤回、与已提交版本一致（`home/` 下同时段有 dsh-market 遥测与发现日志写入）。属下令之后落的并行在途改动；主补丁按块只暂存审计部分（`git apply --cached`，`work/audit-2026-12-19/stage-main-patch-mine.mjs`），三行留在工作树。
+- **发版**：`make-release.py` 四件落 `releases/V5.0.11/`，推 v4-origin 钉头，远端头核对以 PACKAGE-INFO 的完整提交号为准。
+
 ## 2026-12-19 上午 主席通用子代理族撤回——编排唯一通道钉回 pantheon_chair_dispatch
 
 用户确认昨晚「子代理为什么没有，还是 ask」源于误解：以为主席无法与子席交互。实际上主席编排唯一通道 = 专属点名工具 `pantheon_chair_dispatch`（圆桌栏杆全在工具边界）；通用子代理会让主席绕过圆桌规则与分歧台账，属漏洞，用户令修复。
