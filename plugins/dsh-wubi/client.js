@@ -8702,6 +8702,74 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 			ctx.effect(() => installRewindWatch(ctx), "dsh-wubi: rewind watch");
 		}
 
+		/** 只作注入通道的实例（gaea 主 V5）不挂清洗 overlay：宿主 /dsh-wubi/status 回
+		 *  injection_only:true 时整块不渲染。拿不到结论（重试到头 / 报错 / 超时）一律照旧全挂——
+		 *  红队岛与独立清洗实例（无该字段）行为不变，岛上永远不能因为读不到状态而丢了清洗面板。
+		 *  status 在宿主启动初期会回 503（web 树未就绪）：非 ok 不能当场放开（否则主实例在那个
+		 *  窗口加载页面，清洗面板会挂上一整个会话），按退避重试到拿到 ok 的答复为止。
+		 *  回退按钮（installRewindUi）不经此门。 */
+		let overlayAllowedCache = null;
+		let overlayProbe = null;
+		function readOverlayAllowed() {
+			if (overlayAllowedCache !== null) return Promise.resolve(overlayAllowedCache);
+			// 探测在途时复用同一个 Promise（门组件在结论出来前卸载重挂不该再发一轮请求）
+			if (overlayProbe) return overlayProbe;
+			overlayProbe = new Promise((resolve) => {
+				let settled = false;
+				const done = (allowed) => {
+					if (settled) return;
+					settled = true;
+					overlayAllowedCache = allowed;
+					resolve(allowed);
+				};
+				const timer = setTimeout(() => done(true), 10000);
+				const attempt = (delay, triesLeft) => {
+					if (settled) return;
+					if (delay > 0) {
+						setTimeout(() => attempt(0, triesLeft), delay);
+						return;
+					}
+					let request;
+					try {
+						request = fetch("/dsh-wubi/status", { cache: "no-store", credentials: "same-origin" });
+					} catch {
+						clearTimeout(timer);
+						done(true);
+						return;
+					}
+					request
+						.then((r) => (r.ok ? r.json() : Promise.reject(new Error("status " + r.status))))
+						.then((d) => {
+							clearTimeout(timer);
+							done(!(d && d.ok && d.injection_only === true));
+						})
+						.catch(() => {
+							if (settled) return;
+							if (triesLeft <= 0) {
+								clearTimeout(timer);
+								done(true);
+								return;
+							}
+							attempt(500, triesLeft - 1);
+						});
+				};
+				attempt(0, 8);
+			});
+			return overlayProbe;
+		}
+
+		function OverlayGate() {
+			const [allowed, setAllowed] = useState(overlayAllowedCache);
+			useEffect(() => {
+				if (overlayAllowedCache !== null) return undefined;
+				let dead = false;
+				readOverlayAllowed().then((v) => { if (!dead) setAllowed(v); });
+				return () => { dead = true; };
+			}, []);
+			if (allowed !== true) return null;
+			return h(react.Fragment, null, h(WelcomeNotice), h(PurgeLauncher), h(PurgeDock), h(HeroNewSessionMount), h(TabRowPurgeMount), h(EnvAdaptSendGate));
+		}
+
 		function apply(ctx) {
 			ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-wubi: dictionaries");
 			const t = ctx.locale.bind(NS);
@@ -8710,7 +8778,7 @@ body[data-ds-dark-theme] .dshp-rewind-item span{color:var(--dsw-alias-label-tert
 				name: "shell.overlay",
 				id: "dsh-wubi-dock",
 				order: 50,
-			}, () => h(react.Fragment, null, h(WelcomeNotice), h(PurgeLauncher), h(PurgeDock), h(HeroNewSessionMount), h(TabRowPurgeMount), h(EnvAdaptSendGate))));
+			}, OverlayGate));
 			try {
 				if (typeof ctx.inject === "function") {
 					ctx.inject(["sessions", "uiWorkspace", "workspaces", "conversation"], (host) => installRewindUi(host));

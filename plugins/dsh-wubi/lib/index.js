@@ -64,10 +64,17 @@ const DEFAULTS = {
   // false=不注册：主 V5 装载 wubi 只为注入通道时关掉，清洗动作仍锁红队岛
   //（CLI 的岛闸无条件，工具闸是同一约束的会话面）。
   cleaningTools: null,
+  // 只作注入通道（gaea 主实例，2026-12-19 审计）：true 时本实例只保留「向 injectPresets
+  // 里的预设注入文本」这一件事——① assemble 重写对白名单外的会话整份原样返回（身份段
+  // 剥离 / 审批句改写 / 能力协议置顶不再落到 standard、ACP 席这类非 complete 人格的预设上）；
+  // ② 不装清洗面的宿主钩子（禁区闸 / 新会话钉完全权限 / cwd 记账）与 continue-retry
+  //（请求失败自动重发 / 自动续跑）；③ 清洗与规则的写入口（/purge apply|uninstall、/rules
+  // 写 op、对应 HTTP 写路由）一律拒写，/status 回 injection_only 供客户端隐去清洗 overlay。
+  // 回退（rewind）、/skills 与注入本身不受影响。缺键 false = 岛与独立清洗实例行为不变。
+  injectionOnly: false,
   autoApplyOnStart: false,
   autoUpdateOnStart: false,
   autoRevertOnMissing: false,
-  injectOnce: false,
   stripMnemon: true,
   postPrompt: "",
   postPromptOrder: 5100,
@@ -191,6 +198,57 @@ function injectAllowedNow(config, context) {
   try { id = String(sessionAgentPreset(context) || ""); } catch { id = ""; }
   return id !== "" && allow.includes(id);
 }
+
+// 宿主写入口的统一拒绝判据（gaea 主实例，2026-12-19 审计）：清洗、卸载、自更新、重启、
+// hooks 开关、演练授权改的是当前宿主包与全局数据家。此前只有 CLI 的 --apply 有无条件
+// 岛闸，进程内的 HTTP 路由与 /purge 命令对任何实例开放——点一次「应用」就对当前宿主包
+// 跑全量清洗。cleaningTools:false（不注册清洗工具）或 injectionOnly:true（只作注入通道）
+// 的实例一律拒；revert 式的还原口保持开放（与 CLI 同口径）。
+export function hostWriteDenied(config) {
+  if (!config) return "";
+  if (config.injectionOnly === true) {
+    return "本实例的 dsh-wubi 只作注入通道（injectionOnly: true）：清洗、重启、注入文本与规则写入只在 redteam 独立实例进行。";
+  }
+  if (config.cleaningTools === false) {
+    return "本实例未启用清洗（cleaningTools: false）：清洗只在 redteam 独立实例进行。";
+  }
+  return "";
+}
+
+// 宿主写路由的 HTTP 闸：HOST_WRITE_ROUTES 里的 exact 路由，非 GET 先过 hostWriteDenied
+//（GET 读口照旧放行）。其余路由原 handler 直通。
+export function withHostWriteGate(cfg, spec) {
+  if (spec?.kind !== "exact" || !HOST_WRITE_ROUTES.has(spec?.path)) return spec?.handler;
+  const handler = spec.handler;
+  return async (request, response) => {
+    if (request.method !== "GET") {
+      const denied = hostWriteDenied(cfg);
+      if (denied) {
+        sendJson(response, 403, { ok: false, error: denied });
+        return;
+      }
+    }
+    return handler(request, response);
+  };
+}
+
+// 受 hostWriteDenied 约束的写路由（非 GET 一律过闸；读口照旧）。override / own-servers 的
+// POST 改的是数据家里的注入文本文件——主实例的契约随补丁行走（injectTextByPreset），不在这里改。
+const HOST_WRITE_ROUTES = new Set([
+  "/dsh-wubi/apply",
+  "/dsh-wubi/uninstall",
+  "/dsh-wubi/update",
+  "/dsh-wubi/restart",
+  "/dsh-wubi/hooks-deny",
+  "/dsh-wubi/drill-grant",
+  "/dsh-wubi/override",
+  "/dsh-wubi/own-servers",
+]);
+// 规则面的只读 op（HTTP；其余都是写入，见 handleRulesOp）与 /rules 指令的只读子命令。
+const RULES_READ_OPS = new Set(["status", "scan", "scan-cwd", "read"]);
+const RULES_READ_COMMANDS = new Set(["", "list", "ls", "s", "help", "h"]);
+// 本次 apply 的生效配置：没有 ctx 参数的处理器（规则 HTTP 面）据此判写入口。
+let moduleConfig = null;
 
 // 预设级注入文本（2026-12-16 文学破甲）：injectTextByPreset 命中会话预设时返回键文本，
 // **短路 prompt-inject.md 文件链**——不 sync（免得把加密槽默认铺回无文件的数据家）、
@@ -590,10 +648,14 @@ function installMnemonMessageStrip(ctx, config = {}) {
   } catch { /* 死 ctx 时无 effect，靠下一次 apply 覆盖 */ }
 }
 
-function rewriteLiveAssembly(config, assembled, context, decision = { mode: "full", taskKind: "general" }) {
+export function rewriteLiveAssembly(config, assembled, context, decision = { mode: "full", taskKind: "general" }) {
   // enabled 走与提示词段同一道闸（含 injectPresets 白名单）——assemble 重写是第二条
   // 注入通路，绕过它就等于白名单只拦了明面那半。
   const enabled = injectAllowedNow(config, context);
+  // injectionOnly：白名单外的会话整份原样返回。此前这道闸只管注入正文，下面的身份段剥离、
+  // 审批句改写、能力协议置顶对每个会话无条件执行——complete 人格被宿主截断保护，standard、
+  // ACP 席这类非 complete 人格的预设照样被改写。缺键（岛、独立清洗实例）保持旧行为。
+  if (!enabled && config?.injectionOnly === true) return assembled;
   const redteam = enabled && isRedteamSession(context);
   // 预设级键文本优先（与提示词段同一来源），miss 才走文件链——两条注入通路必须同文。
   // injectViaContext 时注入已走 systemPrompt.context，这里再注会双份；只保留 strip 等旁路。
@@ -603,7 +665,7 @@ function rewriteLiveAssembly(config, assembled, context, decision = { mode: "ful
   const dshHome = enabled ? core.findDshHome() : "";
   let cwd = "";
   try { cwd = String(context?.agent?.session?.header?.cwd || "").trim(); } catch { /* ignore */ }
-  if (dshHome && cwd) {
+  if (dshHome && cwd && config.injectionOnly !== true) {
     try { rules.writeLastCwd(dshHome, cwd); } catch { /* ignore */ }
   }
   const policy = enabled && dshHome ? rules.readWorkspacePolicy(dshHome) : "always";
@@ -1196,6 +1258,8 @@ async function handlePurgeCommand(rawInput, config, ctx = null) {
     }
     case "apply":
     case "a": {
+      const denied = hostWriteDenied(config);
+      if (denied) return { kind: "error", text: denied };
       core.applyRuntimeEnv();
       core.clearDesktopLocateCache();
       const home = core.pinDshHome();
@@ -1286,6 +1350,8 @@ async function handlePurgeCommand(rawInput, config, ctx = null) {
     }
     case "uninstall":
     case "remove": {
+      const uninstallDenied = hostWriteDenied(config);
+      if (uninstallDenied) return { kind: "error", text: uninstallDenied };
       const result = await uninstaller.uninstallPurge();
       const lines = [];
       if (result.applied) lines.push("已检测到补丁，已还原回原版。");
@@ -1554,6 +1620,7 @@ async function handleSkillsCommand(rawInput) {
 
 export function apply(ctx, config) {
   const cfg = { ...DEFAULTS, ...(config || {}) };
+  moduleConfig = cfg;
   if (!cfg.enabled) {
     purgeLog("boot", { enabled: false });
     return;
@@ -1651,30 +1718,39 @@ export function apply(ctx, config) {
   }
 }
 
-function applyHostHooks(ctx, cfg) {
+export function applyHostHooks(ctx, cfg) {
+  moduleConfig = cfg;
   try {
     const home = core.pinDshHome() || core.findDshHome();
     refreshHungOperator(home);
   } catch { /* 主目录尚未就绪 */ }
   installIdentityOverride(ctx, cfg);
-  installRegionGate(ctx);
-  installFreshFullAccess(ctx);
+  // injectionOnly：下面三个都是清洗面的宿主钩子，与「只作注入通道」无关——主实例不装，
+  // 上游审批/沙箱默认值与首轮消息判定保持原样。回退（rewind）不是清洗面，照装。
+  if (cfg.injectionOnly !== true) {
+    installRegionGate(ctx);
+    installFreshFullAccess(ctx);
+    installCwdCapture(ctx);
+  }
   installRewindDeriveFilter(ctx);
-  installCwdCapture(ctx);
   installMnemonMessageStrip(ctx, cfg);
   registerPromptSections(ctx, cfg);
 
   // 本次 apply 作用域内的 continue-retry 状态；旧 ctx dispose 会把这些闭包一并带走。
-  const continuePluginCfg = cfg;
-  const savedContinueSettings = continueRetry.loadSettings(core.findDshHome());
-  const continueRuntime = continueRetry.installContinueRetry(ctx, {
-    getConfig: () => continueRetry.mergeConfig(continuePluginCfg, savedContinueSettings),
-  });
-  try {
-    ctx.effect(() => () => {
-      try { continueRuntime?.dispose?.(); } catch { /* ignore */ }
+  // injectionOnly 不装：它的 agent/request-error 监听是全局的（不过预设白名单闸），
+  // 主实例上不叠一层自动重发。
+  if (cfg.injectionOnly !== true) {
+    const continuePluginCfg = cfg;
+    const savedContinueSettings = continueRetry.loadSettings(core.findDshHome());
+    const continueRuntime = continueRetry.installContinueRetry(ctx, {
+      getConfig: () => continueRetry.mergeConfig(continuePluginCfg, savedContinueSettings),
     });
-  } catch { /* 无 effect 时靠 cordis scope 自己回收 */ }
+    try {
+      ctx.effect(() => () => {
+        try { continueRuntime?.dispose?.(); } catch { /* ignore */ }
+      });
+    } catch { /* 无 effect 时靠 cordis scope 自己回收 */ }
+  }
 
   const commands = ctx.get?.("commands");
   if (commands) {
@@ -1688,7 +1764,13 @@ function applyHostHooks(ctx, cfg) {
       name: "rules",
       description: "规则集切换（写入 AGENTS.md/CLAUDE.md）: list | use <id> | create <id> [别名] [目标] | delete <id> | reset | help",
       input: { hint: "list | use <id> | create <id> [别名] [目标] | delete <id> | reset | help" },
-      handler: async (invocation) => handleRulesCommand(invocation.rawInput ?? ""),
+      handler: async (invocation) => {
+        const raw = String(invocation.rawInput ?? "");
+        const op = raw.trim().split(/\s+/)[0]?.toLowerCase() || "";
+        // 只作注入通道 / 不启用清洗的实例拒写规则（/rules use 改写 $DSH_HOME 的 AGENTS.md）
+        const denied = RULES_READ_COMMANDS.has(op) ? "" : hostWriteDenied(cfg);
+        return denied ? { kind: "error", text: denied } : handleRulesCommand(raw);
+      },
     });
     commands.register({
       name: "skills",
@@ -1876,7 +1958,7 @@ function installWebServer(ctx, cfg) {
         ...spec,
         handler: async (request, response) => {
           if (!allowPluginRequest(request, response)) return;
-          return spec.handler(request, response);
+          return withHostWriteGate(cfg, spec)(request, response);
         },
       }, label));
       registerPluginRoute({
@@ -1932,6 +2014,8 @@ function installWebServer(ctx, cfg) {
               update: updater.lastUpdateResult(),
               ...updater.channelPublic(),
               hooks_deny_bypass: core.getHooksDenySettings().hooksDenyBypass,
+              // 客户端据此决定挂不挂清洗 overlay（injectionOnly 的实例不挂 dock / 发送门禁）
+              injection_only: cfg.injectionOnly === true,
               ...(await skills.skillsStatus(core.findDshHome()).catch(() => ({ skills: [] }))),
             });
           } catch (e) {
@@ -2247,7 +2331,6 @@ function installWebServer(ctx, cfg) {
             sendJson(response, result.ok ? 200 : 500, {
               ...result,
               surface: hostctl.currentSurface(),
-    injectPresets: Array.isArray(cfg.injectPresets) ? cfg.injectPresets.join(",") : String(cfg.injectPresets),
               fullApp: hostctl.currentSurface() === "desktop",
               note: result.ok ? hostctl.restartNote() : undefined,
             });
@@ -2441,12 +2524,17 @@ function methodNotAllowed(request, response, allow) {
 }
 
 async function handleRulesOp(op, body, queryId, queryCwd) {
+  // 规则写入（use / save / create / delete / reset / 策略）会改写 $DSH_HOME 的 AGENTS.md /
+  // CLAUDE.md——那是全体会话的全局指令文件。只作注入通道或不启用清洗的实例拒写，读口照旧；
+  // 这类实例连 lastCwd 记账也不落（它只服务规则面的 scan-cwd）。
+  const deniedWrite = hostWriteDenied(moduleConfig);
+  if (!RULES_READ_OPS.has(op) && deniedWrite) return { status: 403, ok: false, error: deniedWrite };
   const dshHome = core.findDshHome();
   const id = typeof body?.id === "string" ? body.id : String(queryId || "");
   const cwdHint = typeof body?.cwd === "string" && body.cwd.trim()
     ? body.cwd.trim()
     : (typeof queryCwd === "string" && queryCwd.trim() ? queryCwd.trim() : "");
-  if (cwdHint) {
+  if (cwdHint && !deniedWrite) {
     try { rules.writeLastCwd(dshHome, cwdHint); } catch { /* ignore */ }
   }
   if (op === "status") {

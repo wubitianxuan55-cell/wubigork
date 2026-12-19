@@ -22,6 +22,9 @@ const PLAN = [
   ['memory.test.mjs', 'plugins/gaea-memory/lib'],
   ['pantheon.test.mjs', 'plugins/gaea-pantheon/lib'],
   ['pantheon-chair.test.mjs', 'plugins/gaea-pantheon/lib'],
+  ['wubi-inject.test.mjs', 'plugins/dsh-wubi/lib'],
+  ['cost-proxy.test.mjs', 'plugins/gaea-cost/lib'],
+  ['proposal-proxy.test.mjs', 'plugins/gaea-proposal/lib'],
 ]
 let failed = 0
 const summaries = []

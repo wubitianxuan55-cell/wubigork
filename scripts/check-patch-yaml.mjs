@@ -293,8 +293,8 @@ if (ops.length !== 1 || !ops[0].disabled) {
   process.exit(1)
 }
 // ── M6 产物 / 插图 ──
-// 三个板块预设都挂产物交付卡（present）：模型正式交付产出文件时在回合尾部出卡片，
-// 与右栏「产物」页签同看。
+// 三个板块预设都挂产物交付卡（present）：模型正式交付产出文件时在回合尾部出卡片。
+// 产物只走 DSH 官方交付面（present / changed-files / changes-review），自建产物页已撤。
 for (const [label, target] of [['cost', costPreset], ['proposal', propPreset], ['wenxue', wxPreset]]) {
   if (target.config.plugins.find((p) => p.id === 'present')?.name !== '@deepseek-ai/dsh-tool-present') {
     console.error('FAIL: preset-' + label + ' must mount present (@deepseek-ai/dsh-tool-present)')
@@ -582,15 +582,18 @@ if (memoryExempt.length) {
   console.error('FAIL: compatibility.json must NOT exempt memory plugins (' + memoryExempt.join(', ') + ') —— 换原生兼容的件')
   process.exit(1)
 }
-// dsh-wubi（2026-12-16 文学破甲改道）：主 V5 装载 wubi 只取**注入通道**——injectPresets
-// 恰 [wenxue]、注入文本随行（injectTextByPreset，键命中短路 prompt-inject.md 文件链）、
-// 清洗全关（auto 三开关 + cleaningTools + hooksDenyBypass）；bundle 自带的 system-prompt
-// 清洗行必须覆盖回官方默认；演练台三件（dsh-wubi-redteam/-store/-ui）在主实例停用。
-// 清洗动作本身仍锁红队岛（CLI 岛闸无条件；wubi 代码默认 requireIsland 行为不变）。
+// dsh-wubi（2026-12-16 文学破甲改道；2026-12-19 审计收口 injectionOnly）：主 V5 装载 wubi
+// 只取**注入通道**——injectPresets 恰 [code, wenxue]、注入文本随行（injectTextByPreset，键命中
+// 短路 prompt-inject.md 文件链）、injectionOnly:true（白名单外的会话 assemble 整份原样；不装
+// 清洗面宿主钩子与 continue-retry；清洗 / 注入文本 / 规则写入口拒写；客户端隐去清洗 overlay）；
+// 清洗全关（auto 三开关 + cleaningTools + hooksDenyBypass）；bundle 自带的 system-prompt 清洗行
+// 必须覆盖回官方默认；演练台三件（dsh-wubi-redteam/-store/-ui）在主实例停用。
+// 清洗动作本身仍锁红队岛（CLI 岛闸无条件；wubi 代码缺 injectionOnly 键 = 行为不变），
+// 行为面回归 = host-smoke/wubi-inject.test.mjs。
 {
   const wubiDep = String(profilePkg.dependencies?.['dsh-wubi'] || '')
   if (!/^link:.*[/\\]plugins[/\\]dsh-wubi$/.test(wubiDep) || !profilePkg.dsh?.profile?.bundles?.includes('dsh-wubi')) {
-    console.error('FAIL: main V5 profile must carry dsh-wubi as link dependency + bundle（文学破甲的注入通道）')
+    console.error('FAIL: main V5 profile must carry dsh-wubi as link dependency + bundle（编程/文学破甲的注入通道）')
     process.exit(1)
   }
   const wubiRows = doc.filter((e) => e.id === 'dsh-wubi' && !e.insert)
@@ -604,9 +607,17 @@ if (memoryExempt.length) {
     console.error('FAIL: dsh-wubi injectPresets 必须恰 [code, wenxue]（用户拍板：wubi 只服务编程与文学，其它模式不加载；红队两预设只在岛）')
     process.exit(1)
   }
-  for (const [key, want] of [['requireIsland', false], ['cleaningTools', false], ['hooksDenyBypass', false], ['injectViaContext', true], ['autoApplyOnStart', false], ['autoUpdateOnStart', false], ['autoRevertOnMissing', false]]) {
+  for (const [key, want] of [['requireIsland', false], ['cleaningTools', false], ['hooksDenyBypass', false], ['injectViaContext', true], ['injectionOnly', true], ['autoApplyOnStart', false], ['autoUpdateOnStart', false], ['autoRevertOnMissing', false], ['stripMnemon', true], ['capabilityProtocol', true], ['postPrompt', '']]) {
     if (wc[key] !== want) {
-      console.error(`FAIL: dsh-wubi ${key} 必须 ${want}（主实例只取注入通道，清洗面锁红队岛）`)
+      console.error(`FAIL: dsh-wubi ${key} 必须 ${JSON.stringify(want)}（主实例只取注入通道，清洗面锁红队岛）`)
+      process.exit(1)
+    }
+  }
+  // injectionOnly 下 continue-retry 根本不装，injectOnce 是没人读的死键——行里不留
+  //「写着 autoRetry: true、实际不跑」的配置与行为不同文。
+  for (const key of ['injectOnce', 'autoRetry', 'retryMax', 'autoContinue', 'continueMax', 'continueText']) {
+    if (key in wc) {
+      console.error(`FAIL: dsh-wubi 行不该再写 ${key}（injectionOnly 下 continue-retry 不装；死键）`)
       process.exit(1)
     }
   }
@@ -667,7 +678,7 @@ if (memoryExempt.length) {
     console.error('FAIL: 主树缺 home/prompt-inject.md（占位文，防 wubi sync 把加密槽 YG 默认铺回主家；从补丁行提取契约落盘）')
     process.exit(1)
   }
-  console.log('dsh-wubi: main=code+wenxue 注入通道（清洗锁岛，演练台停用，system-prompt 官方默认）')
+  console.log('dsh-wubi: main=code+wenxue 注入通道（injectionOnly，清洗锁岛，演练台停用，system-prompt 官方默认）')
 }
 for (const [id, why] of [['redteam', 'cleaning/host patch surface'], ['redteam-worker', 'subagent preset']]) {
   const row = ins.insert.find((p) => p.config?.id === id)
@@ -676,12 +687,17 @@ for (const [id, why] of [['redteam', 'cleaning/host patch surface'], ['redteam-w
     process.exit(1)
   }
 }
-// 红队隔离实例的注入白名单：只服务 redteam/redteam-worker；主 V5 的编程预设不再受 wubi 注入。
+// 红队隔离实例的注入白名单：只服务 redteam/redteam-worker；主 V5 的 code/wenxue 走主 profile 的
+// 覆盖行，岛行不得带 injectionOnly（清洗面全开）。
 const wubiPatch = parseYaml(fs.readFileSync(join(root, 'plugins/dsh-wubi/cordis.patch.yml'), 'utf8'))
 const wubiRow = (wubiPatch || []).find((e) => e.insert)?.insert?.find((r) => r.id === 'dsh-wubi')
 const wubiAllow = wubiRow?.config?.injectPresets
 if (!Array.isArray(wubiAllow) || wubiAllow.length !== 2 || !['redteam', 'redteam-worker'].every((p) => wubiAllow.includes(p))) {
   console.error('FAIL: isolated dsh-wubi injectPresets must be exactly [redteam, redteam-worker]')
+  process.exit(1)
+}
+if (wubiRow?.config?.injectionOnly === true) {
+  console.error('FAIL: isolated dsh-wubi row must not set injectionOnly（红队岛清洗面全开）')
   process.exit(1)
 }
 for (const file of ['scripts/setup-gaea-redteam.mjs', 'scripts/start-gaea-redteam.ps1']) {

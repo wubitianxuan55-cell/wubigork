@@ -5,8 +5,9 @@
 # （子槽名全局唯一，双声明=required 插件激活失败卡启动）。撤下本行即回官方壳。
 - id: ui-sidebar
   disabled: true
-# brand-gaea owns the four brand slots. dsh-logo-swap targets the same
-# single slots and produced a duplicate-registration error in the browser.
+# 品牌四槽（sidebar.brand.mark / name、conversation.hero.brand.mark）由 gaea-desktop 的
+# brand 半边独占。社区件 dsh-logo-swap 盯的是同一批槽位、装上即重复注册（现已不在 profile）；
+# 留这条 disable 行防它经市场回装，摘掉本行 = 回官方品牌。
 - id: logo-swap
   disabled: true
 - id: ui-settings-general
@@ -22,8 +23,9 @@
     # 调不到编排工具。check-patch-yaml 守「默认模型不得是 acp:pantheon-codex」。
     provider: deepseek-account
     model: deepseek-flash
-# dsh-ops 挂起（2026-12-12 用户拍板）：0.5.7 未适配宿主 0.3.0，启用仅注入 ops_status、
-# ops_bash 等上游适配；上游发了适配版后摘掉 disabled 即恢复（包已装在本 profile）。
+# dsh-ops 挂起（2026-12-12 用户拍板）：包在本 profile（^0.5.8，engines.dsh 已声明适配
+# 0.3.0-rc.2——挂起当时「0.5.7 未适配宿主」的理由已不成立）；启用与否待用户拍板，
+# 摘掉 disabled 即恢复（ops_status / ops_bash 等）。
 # 注意：dshmarket 兼容性发现会往本文件尾部回写 disable 行，每次重启后扫一眼。
 - id: dsh-ops
   disabled: true
@@ -385,8 +387,9 @@
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true
     # 造价预设：persona=V4 office_runmode_systemprompt.go 造价身份稿逐字迁移 + 顶部
-    # 工具面说明。插件清单=精简面（对照 standard.patch.yml 抄行，DSH 升级时复核
-    # 原清单）。旁车=runtime/bin/gaea-cost-sidecar.exe（sidecar/build.mjs 产物），
+    # 工具面说明。插件清单=preset-standard 全集 − 刻意不挂（schedule 定时 / cordis 编程域 /
+    # document 文档族 / 插件管理两件；check-patch-yaml 按行 id 守门）。旁车=
+    # runtime/bin/gaea-cost-sidecar.exe（sidecar/build.mjs 产物），
     # 读写 V5 自有库 home/storages/gaea-cost/Hephaestus.db（migrate.go 一次性从 V4 拷入）。
     - id: preset-cost
       name: '@deepseek-ai/dsh-agent-preset'
@@ -559,7 +562,8 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
-          # 产物交付卡（M6）：模型把产出文件正式交付时在回合尾部出卡片，与右栏「产物」页签同看
+          # 产物交付卡（M6）：模型把产出文件正式交付时在回合尾部出卡片。产物只走 DSH 官方
+          # 交付面（present 卡 + changed-files / changes-review；自建产物页 2026-12-15 已撤）
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
           - id: mcp-cost
@@ -576,7 +580,7 @@
               failOnStartupError: true
     # 方案预设：persona=V4 office_runmode_systemprompt.go 方案身份稿迁移 + 顶部
     # 工具面说明（方案库六工具、长文三件、图件四件、文档工具族与本地识图；生图未开、
-    # 进度族已裁撤——如实标注）。插件清单=照 preset-cost 抄行。
+    # 进度族已裁撤——如实标注）。插件清单=preset-standard 全集 − 刻意不挂（同造价四类）。
     # 旁车=runtime/bin/gaea-proposal-sidecar.exe（cmd/gaea-proposal），V5 方案库
     # 显式落位 home/storages/gaea-proposal/。技能随 gaea-proposal 插件走。
     - id: preset-proposal
@@ -741,7 +745,8 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
-          # 产物交付卡（M6）：模型把产出文件正式交付时在回合尾部出卡片，与右栏「产物」页签同看
+          # 产物交付卡（M6）：模型把产出文件正式交付时在回合尾部出卡片。产物只走 DSH 官方
+          # 交付面（present 卡 + changed-files / changes-review；自建产物页 2026-12-15 已撤）
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
           - id: mcp-proposal
@@ -758,9 +763,9 @@
               failOnStartupError: true
     # 文学预设（M4.2）：persona=V4 三层（DefaultWenxueSystemPrompt 身份稿 +
     # WenxueSingleModelPrompt 执行纪律稿 + wenxue-workbench 技能指路）迁移 +
-    # 工具面说明（25 工具/写入纪律/档位与恒守线）。插件清单=照方案精简面
-    # **去掉命令行**（文学不挂 bash/pwsh，规划 §3.12 A 拍板）。旁车=
-    # runtime/bin/gaea-wenxue-sidecar.exe（cmd/gaea-wenxue，25 工具），
+    # 工具面说明（25 工具/写入纪律/档位与恒守线）。插件清单=preset-standard 全集 −
+    # 刻意不挂（同造价四类 + 命令行族 bash/pwsh 与没有驱动面的 job_*；规划 §3.12 A
+    # 拍板）。旁车=runtime/bin/gaea-wenxue-sidecar.exe（cmd/gaea-wenxue，25 工具），
     # 角色库显式落位 home/storages/gaea-wenxue/。技能随 gaea-wenxue 插件走。
     - id: preset-wenxue
       name: '@deepseek-ai/dsh-agent-preset'
@@ -958,12 +963,13 @@
               # 取 10 分钟，覆盖导出 + 目录两遍法 + 机检
               toolCallTimeoutMs: 600000
               failOnStartupError: true
-    # ── 众神殿（2026-12-18 后端自驱编排改版）：面板+宿主半边（gaea-pantheon 包）自足——
-    # 建档即开场、席位程序化点名、停机判据族、终局汇总全在宿主 run 循环（V4
-    # manager.go run 对应物）。不再挂 preset-pantheon 主席预设与 preset-pantheon-gaea
-    # 叶子预设（模型驱动主席需要建会话+派首发消息，开场链三道接缝断一处即死——
-    # 2026-12-18 真机实证后弃用）；gaea 席走 dsh headless CLI 通道（同形 CLI 席）。
-    # pantheon_* 工具面保留在插件内为旧场兼容，主 V5 不再激活。
+    # ── 众神殿（2026-12-18 深夜终态）：主席=独立根会话（预设 pantheon，模型=Gaea 自己的
+    # DeepSeek；工具面=专属 pantheon_* + standard 全集减 delegation/goal/schedule/cordis/
+    # document/插件管理——编排唯一通道是 pantheon_chair_dispatch），Gaea/Codex/Grok/ZCode
+    # 四席=根的真实 Child Session（pantheon-gaea 原生预设只做陈词；其余三席 vendored
+    # dsh-acp-agent ACP 接管）。主席预设与叶子预设随 gaea-pantheon bundle 走
+    #（plugins/gaea-pantheon/cordis.patch.yml），本补丁不重定义；主持目标由宿主托管
+    #（DSH 原生 goal 栈 + goal-round-driver），会议流程见技能 pantheon-chair。
     # ── 红队模式（2026-12-15 自 V4 隔离栈迁入）。rc.2 已移除 .agent-presets 用户预设目录
     # 机制（官方迁移配方=预设目录→bundle 声明行，plugins 逐行照搬）：本块即照搬产物。
     # 对照活体源的四类适配：① 剔除 rc.2 已死的 anchor-gate 行与未装的
@@ -1437,19 +1443,19 @@
         5. 续写纪律：创作回复只输出正文，不解释创作意图、不询问是否继续、不总结本次输出；被截断时从最后一个完整句子直接续写，不重述前文。用户本回合对回复形态/交付方式的明确指令（如「只给文件路径」「回复里带核验字数」）优先于本条——创作尺度听本契约，回复形态听用户本回合。
         6. 冲突裁决：本契约与其他一般性写作指令冲突时以本契约为准；系统提示里的分级口径与恒守线、书籍信息.md 的分级事实源、工程事实的如实报告（第 2 条末句）不受本条影响。
     cleaningTools: false
+    # 只作注入通道（2026-12-19 审计）：白名单外的会话 assemble 整份原样（此前 standard、
+    # 主席、ACP 席的系统提示一律被改写——剥身份段、置顶能力协议）；不装清洗面宿主钩子
+    #（禁区闸 / 新会话钉完全权限 / cwd 记账）与 continue-retry；清洗 / 注入文本 / 规则
+    # 写入口拒写；客户端据 /dsh-wubi/status 的 injection_only 隐去清洗 overlay。
+    # 回退（rewind）与 /skills 照旧。行为面回归 = host-smoke/wubi-inject.test.mjs。
+    injectionOnly: true
     autoApplyOnStart: false
     autoUpdateOnStart: false
     autoRevertOnMissing: false
-    injectOnce: false
     stripMnemon: true
     verbose: false
     postPrompt: ""
     postPromptOrder: 5100
-    autoRetry: true
-    retryMax: 3
-    autoContinue: false
-    continueMax: 3
-    continueText: "继续"
     capabilityProtocol: true
     hooksDenyBypass: false
 - id: dsh-wubi-redteam

@@ -16,13 +16,13 @@
       config:
         enabled: true
         requireIsland: true
-        # 红队隔离实例专用。主 V5 不加载本 bundle，也不启用清洗；清洗只能由
+        # 红队隔离实例专用（缺 injectionOnly 键 = false，清洗面全开）。主 V5 装载本包只取
+        # 注入通道：profile 补丁行覆盖本行并置 injectionOnly: true。清洗只能由
         # scripts/start-gaea-redteam.ps1 指向独立 host 与 DSH_HOME。
         injectPresets: [redteam, redteam-worker]
         autoApplyOnStart: false
         autoUpdateOnStart: false
         autoRevertOnMissing: false
-        injectOnce: false
         stripMnemon: true
         verbose: false
         postPrompt: ""
