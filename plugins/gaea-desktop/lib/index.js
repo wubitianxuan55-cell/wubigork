@@ -41,12 +41,21 @@ export const inject = ['webServer']
 
 const MANIFEST_ROUTE = '/manifest.webmanifest'
 const ICON_ROUTE = '/gaea-desktop/icon-256.png'
+const ICON_192_ROUTE = '/gaea-desktop/icon-192.png'
+const ICON_512_ROUTE = '/gaea-desktop/icon-512.png'
 const ASSETS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets')
 const ICON_FILE = join(ASSETS_DIR, 'gaea-icon-256.png')
+const ICON_192_FILE = join(ASSETS_DIR, 'gaea-icon-192.png')
+const ICON_512_FILE = join(ASSETS_DIR, 'gaea-icon-512.png')
 // 页面头（tapIndex）与清单里的图标地址必须就是上面注册的那条路由（同一个常量，免得
 // 再错开）。2026-12-14 审计：此前写的是 './gaea-icon-256.png'——没有任何路由应答，
 // 标签页图标 / apple-touch / 清单图标全是 404，真图标路由挂在那儿没人引用。
 const ICON_HREF = ICON_ROUTE
+
+// 手机端阶段 5a（2026-12-19）：补 theme_color / background_color（与上游页面头
+// meta theme-color oklch(0.959 0.004 25) 同源，换算 sRGB=#f4f0f0）与 192/512 两档
+// 图标（256 由 256 高质量缩放生成）——华为浏览器「添加到桌面」按 manifest 最大档取图。
+const THEME_COLOR = '#f4f0f0'
 
 const MANIFEST = {
   name: 'Gaea',
@@ -55,7 +64,13 @@ const MANIFEST = {
   start_url: './',
   scope: './',
   display: 'standalone',
-  icons: [{ src: ICON_HREF, sizes: '256x256', type: 'image/png', purpose: 'any' }],
+  theme_color: THEME_COLOR,
+  background_color: THEME_COLOR,
+  icons: [
+    { src: '/gaea-desktop/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: ICON_HREF, sizes: '256x256', type: 'image/png', purpose: 'any' },
+    { src: '/gaea-desktop/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+  ],
 }
 
 const escapeAttribute = (value) => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;')
@@ -362,6 +377,8 @@ function registerFeedbackRoutes(ctx) {
 
 export function apply(ctx) {
   registerFileRoute(ctx, ICON_ROUTE, ICON_FILE, 'image/png')
+  registerFileRoute(ctx, ICON_192_ROUTE, ICON_192_FILE, 'image/png')
+  registerFileRoute(ctx, ICON_512_ROUTE, ICON_512_FILE, 'image/png')
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: MANIFEST_ROUTE,
