@@ -4266,6 +4266,294 @@ const V5_STYLE = `
 @media (prefers-reduced-motion:reduce){.gp5-root *,.gp5-root *::before,.gp5-root *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 `
 
+const V5_DESK_STYLE = `
+.gp5-root{container-type:inline-size;container-name:gp5-desk}
+.gp5-desk-header{min-height:66px;padding:10px clamp(16px,2.4vw,28px);background:color-mix(in srgb,var(--gp5-panel) 92%,var(--gp5-bg))}
+.gp5-issue-heading{min-width:0}
+.gp5-issue-heading>span{display:block;margin-bottom:2px;color:var(--gp5-brand);font-size:9px;font-weight:720;letter-spacing:.1em}
+.gp5-desk-header .gp5-issue-title{align-items:flex-start;flex-direction:column;gap:2px}
+.gp5-desk-header .gp5-issue-title h1{max-width:100%;font-size:15.5px;letter-spacing:-.012em}
+.gp5-desk-header .gp5-issue-title .gp5-status{margin-top:0}
+.gp5-desk-header .gp5-issue-actions{gap:4px;flex-wrap:nowrap}
+.gp5-desk-header .gp5-btn{min-height:34px;padding-inline:11px;border-radius:10px}
+.gp5-desk-canvas{padding:clamp(18px,2.2vw,30px) clamp(18px,3vw,46px) clamp(176px,19vh,228px)}
+.gp5-desk-inner{width:100%;max-width:1480px}
+.gp5-command-deck{position:relative;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(370px,.65fr);overflow:hidden;border:1px solid color-mix(in srgb,var(--gp5-brand) 16%,var(--gp5-line));border-radius:22px;background:var(--gp5-panel);box-shadow:0 26px 64px -48px color-mix(in srgb,var(--gp5-ink) 44%,transparent),inset 0 1px 0 var(--gp5-shine)}
+.gp5-brief-lead{position:relative;min-width:0;padding:clamp(24px,2.6vw,36px);background:radial-gradient(ellipse 74% 100% at 0 0,color-mix(in srgb,var(--gp5-brand) 8%,transparent) 0,transparent 72%)}
+.gp5-brief-lead::before{content:"";position:absolute;left:0;top:30px;bottom:30px;width:3px;border-radius:0 3px 3px 0;background:var(--gp5-brand)}
+.gp5-overline{display:flex;align-items:center;gap:8px;color:var(--gp5-muted);font-size:9.5px;font-weight:720;letter-spacing:.11em;line-height:1.3}
+.gp5-overline-mark{display:inline-grid;place-items:center;width:24px;height:24px;border:1px solid color-mix(in srgb,var(--gp5-brand) 24%,var(--gp5-line));border-radius:8px;color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 6%,var(--gp5-panel));letter-spacing:0}
+.gp5-live-dot{width:6px;height:6px;flex:none;border-radius:50%;background:var(--gp5-faint)}
+.gp5-live-dot.is-live{background:var(--gp5-info);box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-info) 13%,transparent);animation:gp5-desk-pulse 1.8s ease-in-out infinite}
+.gp5-brief-lead h2{max-width:760px;margin:14px 0 0;color:var(--gp5-ink);font-size:clamp(25px,2.45vw,36px);font-weight:735;line-height:1.23;letter-spacing:-.035em;text-wrap:balance}
+.gp5-brief-lead>p{max-width:72ch;margin:13px 0 0;color:var(--gp5-muted);font-size:12.5px;line-height:1.78;text-wrap:pretty}
+.gp5-brief-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:18px}
+.gp5-brief-meta .gp5-chip{min-height:25px;background:color-mix(in srgb,var(--gp5-raised) 72%,transparent)}
+.gp5-pulse-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin:0;padding:1px;border-left:1px solid var(--gp5-line);background:var(--gp5-line)}
+.gp5-pulse-item{min-width:0;padding:21px clamp(18px,2vw,26px);background:color-mix(in srgb,var(--gp5-panel) 91%,var(--gp5-bg))}
+.gp5-pulse-item dt{color:var(--gp5-muted);font-size:9.5px;font-weight:680;letter-spacing:.05em}
+.gp5-pulse-item dd{display:flex;align-items:baseline;gap:4px;margin:6px 0 0;color:var(--gp5-ink);font-variant-numeric:tabular-nums}
+.gp5-pulse-item dd strong{font-size:clamp(25px,2.3vw,33px);font-weight:720;letter-spacing:-.04em;line-height:1}
+.gp5-pulse-item dd span{color:var(--gp5-muted);font-size:12px;font-weight:620}
+.gp5-pulse-item small{display:block;margin-top:7px;overflow:hidden;color:var(--gp5-faint);font-size:9.5px;line-height:1.45;text-overflow:ellipsis;white-space:nowrap}
+.gp5-action-zone{display:grid;gap:10px;margin-top:14px}
+.gp5-action-zone:empty{display:none}
+.gp5-action-zone .gp5-control{margin-top:0;border-radius:16px;box-shadow:inset 0 1px 0 var(--gp5-shine)}
+.gp5-desk-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,354px);gap:18px;align-items:start;margin-top:16px}
+.gp5-desk-main{min-width:0;display:flex;flex-direction:column;gap:16px}
+.gp5-round-board{border-radius:20px;background:var(--gp5-panel);box-shadow:inset 0 1px 0 var(--gp5-shine)}
+.gp5-round-board-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:21px 22px 13px}
+.gp5-round-board-head h2,.gp5-arguments-head h2{margin:5px 0 0;color:var(--gp5-ink);font-size:19px;font-weight:710;letter-spacing:-.02em;line-height:1.3}
+.gp5-round-board-head .gp5-chip{margin-top:1px;background:color-mix(in srgb,var(--gp5-raised) 72%,transparent)}
+.gp5-round-board .gp5-round-dock{gap:14px;margin:0;padding:0 22px 16px;border:0;border-radius:0;background:transparent}
+.gp5-round-board .gp5-rounds{gap:3px;padding:3px;border:1px solid var(--gp5-line);border-radius:12px;background:var(--gp5-raised)}
+.gp5-round-board .gp5-rounds-label{padding-left:7px}
+.gp5-round-board .gp5-round{min-height:28px;border-radius:8px}
+.gp5-round-board .gp5-round:hover{color:var(--gp5-ink);background:var(--gp-hover)}
+.gp5-round-board .gp5-round.is-current:not(.is-selected){color:var(--gp5-info);background:color-mix(in srgb,var(--gp5-info) 8%,var(--gp5-rail-bg,var(--gp5-panel)))}
+.gp5-round-board .gp5-round-summary{max-width:42ch;overflow:hidden;text-overflow:ellipsis}
+.gp5-round-board .gp5-flow{overflow:visible;padding:19px 20px 20px;border-top:1px solid var(--gp5-line);background:var(--gp5-panel);background-image:none}
+.gp5-round-board .gp5-flow-grid{display:grid;grid-template-columns:minmax(168px,.58fr) minmax(0,2.1fr);gap:10px;align-items:stretch;min-width:0}
+.gp5-round-board .gp5-flow-source{display:flex;flex-direction:column;justify-content:center;padding:15px 16px;border-left:3px solid var(--gp5-brand);border-radius:14px;box-shadow:none}
+.gp5-round-board .gp5-flow-source::after,.gp5-round-board .gp5-flow-result::before,.gp5-round-board .gp5-lane::before,.gp5-round-board .gp5-lane::after{content:none}
+.gp5-round-board .gp5-flow-source small,.gp5-round-board .gp5-flow-result small{color:var(--gp5-brand);font-size:8.5px;letter-spacing:.09em}
+.gp5-round-board .gp5-flow-source b{margin-top:7px;font-size:12.5px;line-height:1.55;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.gp5-round-board .gp5-flow-source p{margin-top:8px;font-size:9.5px;line-height:1.7}
+.gp5-round-board .gp5-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gp5-round-board .gp5-lane{min-width:0}
+.gp5-round-board .gp5-agent-node{min-height:72px;padding:10px 11px;border-radius:14px;box-shadow:none}
+.gp5-round-board .gp5-agent-node:hover{transform:translateY(-1px);box-shadow:0 8px 22px -18px color-mix(in srgb,var(--gp5-ink) 48%,transparent)}
+.gp5-round-board .gp5-agent-node.is-live{box-shadow:inset 3px 0 0 var(--gp5-info);background:color-mix(in srgb,var(--gp5-info) 6%,var(--gp5-panel))}
+.gp5-round-board .gp5-agent-node.is-live::before{display:none}
+.gp5-round-board .gp5-node-copy strong{font-size:11.5px}
+.gp5-round-board .gp5-node-copy span{font-size:9px;line-height:1.45}
+.gp5-round-board .gp5-node-copy small{font-size:8.5px}
+.gp5-round-board .gp5-node-side{gap:3px}
+.gp5-round-board .gp5-node-side .gp5-status{min-height:21px;padding:1px 6px;font-size:8.5px}
+.gp5-round-board .gp5-node-open{font-size:8.5px;white-space:nowrap}
+.gp5-round-board .gp5-flow-result{grid-column:1/-1;display:grid;grid-template-columns:minmax(92px,.35fr) minmax(190px,.9fr) minmax(0,1.45fr);align-items:center;gap:14px;padding:13px 15px;border-right:3px solid var(--gp5-ok);border-radius:14px;box-shadow:none}
+.gp5-round-board .gp5-flow-result small{font-size:8.5px}
+.gp5-round-board .gp5-flow-result b{display:block;margin:0;font-size:11.5px;line-height:1.55;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.gp5-round-board .gp5-flow-result p{margin:0;font-size:9.5px;line-height:1.65}
+.gp5-round-board .gp5-flow-result.is-verdict{border-right-color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 5%,var(--gp5-panel))}
+.gp5-desk-main .gp5-arguments{overflow:hidden;margin-top:0;padding:0;border-radius:20px;background:var(--gp5-panel);box-shadow:inset 0 1px 0 var(--gp5-shine)}
+.gp5-arguments-head{align-items:flex-end;margin:0;padding:22px 22px 15px;border-bottom:1px solid var(--gp5-line)}
+.gp5-arguments-head p{max-width:74ch;margin-top:5px;font-size:10.5px;line-height:1.65}
+.gp5-argument-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--gp5-line);background:color-mix(in srgb,var(--gp5-raised) 54%,var(--gp5-panel))}
+.gp5-argument-lens{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--gp5-line);border-radius:11px;background:var(--gp5-panel)}
+.gp5-argument-lens button{min-height:28px;padding:0 10px;border:0;border-radius:8px;color:var(--gp5-muted);background:transparent;font-size:9.5px;font-weight:620;white-space:nowrap;transition:color 160ms var(--gp-ease),background-color 160ms var(--gp-ease),box-shadow 160ms var(--gp-ease)}
+.gp5-argument-lens button:hover{color:var(--gp5-ink)}
+.gp5-argument-lens button[aria-pressed="true"]{color:var(--gp5-ink);background:var(--gp-selected-fill);box-shadow:inset 0 0 0 1px var(--gp-selected-border);font-weight:690}
+.gp5-argument-search{position:relative;flex:0 1 250px;min-width:180px}
+.gp5-argument-search svg{position:absolute;left:10px;top:10px;color:var(--gp5-faint);pointer-events:none}
+.gp5-argument-search input{width:100%;height:34px;padding:0 10px 0 31px;border:1px solid var(--gp5-line);border-radius:10px;outline:0;color:var(--gp5-ink);background:var(--gp5-panel);font-size:10.5px}
+.gp5-argument-search input::placeholder{color:var(--gp5-faint)}
+.gp5-argument-search input:focus{border-color:color-mix(in srgb,var(--gp5-brand) 58%,var(--gp5-line));box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-brand) 9%,transparent)}
+.gp5-argument-workspace{display:grid;grid-template-columns:minmax(238px,.72fr) minmax(0,1.28fr);min-height:430px}
+.gp5-argument-index{min-width:0;max-height:690px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:9px;border-right:1px solid var(--gp5-line);background:color-mix(in srgb,var(--gp5-raised) 46%,var(--gp5-panel));scrollbar-width:thin}
+.gp5-argument-card{position:relative;appearance:none;display:grid;grid-template-columns:28px minmax(0,1fr);align-items:start;gap:9px;width:100%;min-width:0;padding:11px 10px;border:1px solid transparent;border-radius:12px;color:inherit;background:transparent;text-align:left;transition:border-color 170ms var(--gp-ease),background-color 170ms var(--gp-ease),transform 170ms var(--gp-ease)}
+.gp5-argument-card:hover{border-color:var(--gp5-line);background:var(--gp-hover)}
+.gp5-argument-card:active{transform:scale(.992)}
+.gp5-argument-card.is-active{border-color:color-mix(in srgb,var(--seat-hue,var(--gp5-brand)) 34%,var(--gp5-line));background:var(--gp5-panel);box-shadow:0 8px 22px -20px color-mix(in srgb,var(--gp5-ink) 50%,transparent)}
+.gp5-argument-card.is-active::before{content:"";position:absolute;left:-1px;top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;background:var(--seat-hue,var(--gp5-brand))}
+.gp5-argument-item-copy{min-width:0;display:block}
+.gp5-argument-item-top{display:flex;align-items:baseline;gap:7px;min-width:0}
+.gp5-argument-item-top b{overflow:hidden;color:var(--gp5-ink);font-size:10.5px;font-weight:690;text-overflow:ellipsis;white-space:nowrap}
+.gp5-argument-item-top em{flex:none;color:var(--gp5-muted);font-size:8.5px;font-style:normal}
+.gp5-argument-item-preview{display:-webkit-box;margin-top:5px;overflow:hidden;color:var(--gp5-muted);font-size:10px;line-height:1.6;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.gp5-argument-item-copy small{display:block;margin-top:7px;color:var(--gp5-faint);font-size:8.5px;font-variant-numeric:tabular-nums;line-height:1.35}
+.gp5-argument-reader{min-width:0;background:var(--gp5-panel)}
+.gp5-argument-document{display:flex;flex-direction:column;min-height:100%;height:100%;background:radial-gradient(ellipse 64% 62% at 100% 0,color-mix(in srgb,var(--seat-hue,var(--gp5-brand)) 5%,transparent) 0,transparent 72%)}
+.gp5-document-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:19px 22px 12px}
+.gp5-document-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.gp5-document-identity>div{min-width:0}
+.gp5-document-identity small{display:block;color:var(--gp5-muted);font-size:9px;font-weight:670;letter-spacing:.06em}
+.gp5-document-identity h3{overflow:hidden;margin:3px 0 0;color:var(--gp5-ink);font-size:15px;font-weight:720;letter-spacing:-.01em;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
+.gp5-document-actions{display:flex;align-items:center;gap:7px;flex:none}
+.gp5-document-actions time{color:var(--gp5-faint);font-size:9px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gp5-document-copy{min-height:29px;padding:0 9px;border:1px solid var(--gp5-line);border-radius:9px;color:var(--gp5-muted);background:var(--gp5-panel);font-size:9px;font-weight:620;white-space:nowrap;transition:color 160ms var(--gp-ease),border-color 160ms var(--gp-ease),background-color 160ms var(--gp-ease)}
+.gp5-document-copy:hover{color:var(--gp5-ink);border-color:var(--gp5-strong);background:var(--gp-hover)}
+.gp5-document-copy:active{transform:scale(.98)}
+.gp5-document-origin{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:0 22px 13px;border-bottom:1px solid var(--gp5-line)}
+.gp5-document-origin code{max-width:100%;overflow:hidden;color:var(--gp5-faint);font-family:var(--font-mono,"Cascadia Code",Consolas,monospace);font-size:8.5px;text-overflow:ellipsis;white-space:nowrap}
+.gp5-argument-document .gp5-argument-body{width:100%;max-width:880px;padding:21px 24px 28px;color:var(--gp5-ink);font-size:13px;line-height:1.9;overflow-wrap:anywhere}
+.gp5-argument-document .gp5-argument-body h1,.gp5-argument-document .gp5-argument-body h2,.gp5-argument-document .gp5-argument-body h3{letter-spacing:-.015em;text-wrap:balance}
+.gp5-argument-document .gp5-argument-body p{margin:0 0 1em}
+.gp5-argument-document>footer{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding:0 23px 21px}
+.gp5-argument-document>footer .gp5-chip{background:color-mix(in srgb,var(--gp5-raised) 72%,transparent)}
+.gp5-argument-nomatch,.gp5-argument-no-document{padding:28px 18px;color:var(--gp5-muted);font-size:10.5px;line-height:1.7;text-align:center}
+.gp5-argument-no-document{display:grid;place-items:center;min-height:280px}
+.gp5-decision-rail{position:sticky;top:0;display:flex;flex-direction:column;gap:12px;min-width:0;max-height:calc(100vh - 118px);overflow:auto;padding:0 2px 12px 0;scrollbar-width:thin}
+.gp5-rail-card{flex:none;min-width:0;overflow:hidden;border:1px solid var(--gp5-line);border-radius:18px;background:var(--gp5-panel);box-shadow:inset 0 1px 0 var(--gp5-shine)}
+.gp5-rail-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:18px 18px 12px}
+.gp5-rail-card-head h2{margin:5px 0 0;color:var(--gp5-ink);font-size:16px;font-weight:710;letter-spacing:-.018em;line-height:1.35}
+.gp5-rail-card-head .gp5-status,.gp5-rail-card-head>.gp5-chip{margin-top:2px}
+.gp5-outcome-card{border-color:color-mix(in srgb,var(--gp5-brand) 24%,var(--gp5-line));background:radial-gradient(ellipse 90% 55% at 100% 0,color-mix(in srgb,var(--gp5-brand) 8%,transparent) 0,transparent 72%),var(--gp5-panel)}
+.gp5-outcome-card.gp5-verdict-band{display:block;margin:0;padding:0}
+.gp5-verdict-overview{padding:0 18px 18px}
+.gp5-verdict-summary h3{margin:0;color:var(--gp5-ink);font-size:14.5px;font-weight:650;line-height:1.76;letter-spacing:-.005em;text-wrap:pretty}
+.gp5-verdict-summary:not(.is-expanded) h3{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:5}
+.gp5-verdict-toggle{display:inline-flex;align-items:center;min-height:28px;margin:5px 0 0;padding:0;border:0;color:var(--gp5-brand);background:transparent;font-size:9.5px;font-weight:680}
+.gp5-verdict-toggle:hover{text-decoration:underline;text-underline-offset:3px}
+.gp5-verdict-recommendation{margin-top:13px;padding:12px 13px;border-left:2px solid var(--gp5-brand);border-radius:0 11px 11px 0;background:color-mix(in srgb,var(--gp5-brand) 5%,var(--gp5-raised))}
+.gp5-verdict-recommendation span,.gp5-rail-section-title{display:block;color:var(--gp5-muted);font-size:8.5px;font-weight:720;letter-spacing:.08em}
+.gp5-verdict-recommendation p{margin:5px 0 0;color:var(--gp5-ink);font-size:10.5px;line-height:1.7}
+.gp5-outcome-card .gp5-verdict-facts{justify-content:flex-start;gap:5px;margin-top:12px}
+.gp5-outcome-card .gp5-signoff{display:grid;grid-template-columns:minmax(0,1fr) auto;width:100%;min-width:0;margin-top:12px;gap:6px}
+.gp5-outcome-card .gp5-signoff input{height:35px;background:var(--gp5-panel)}
+.gp5-outcome-card .gp5-signoff .gp5-btn{min-height:35px;padding-inline:10px}
+.gp5-action-list{display:flex;flex-direction:column;gap:7px;padding:0 14px 15px}
+.gp5-action-item{display:grid;grid-template-columns:23px minmax(0,1fr);gap:9px;padding:10px;border:1px solid var(--gp5-line);border-radius:12px;background:color-mix(in srgb,var(--gp5-raised) 70%,var(--gp5-panel))}
+.gp5-action-item>i{display:grid;place-items:center;width:23px;height:23px;border-radius:8px;color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 9%,var(--gp5-panel));font-size:9px;font-style:normal;font-weight:740;font-variant-numeric:tabular-nums}
+.gp5-action-item strong{display:block;color:var(--gp5-ink);font-size:10.5px;font-weight:670;line-height:1.55}
+.gp5-action-item p{margin:4px 0 0;color:var(--gp5-muted);font-size:9.5px;line-height:1.6}
+.gp5-action-item small{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;color:var(--gp5-faint);font-size:8.5px;line-height:1.45}
+.gp5-action-item small span{padding:2px 5px;border:1px solid var(--gp5-line);border-radius:6px;background:var(--gp5-panel)}
+.gp5-rail-disclosure{border-top:1px solid var(--gp5-line)}
+.gp5-rail-disclosure summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:0 18px;color:var(--gp5-muted);font-size:9.5px;font-weight:650;cursor:pointer;list-style:none;user-select:none}
+.gp5-rail-disclosure summary::-webkit-details-marker{display:none}
+.gp5-rail-disclosure summary::after{content:"＋";color:var(--gp5-faint);font-size:11px}
+.gp5-rail-disclosure[open] summary::after{content:"－"}
+.gp5-rail-disclosure summary:hover{color:var(--gp5-ink);background:var(--gp-hover)}
+.gp5-rail-disclosure summary:focus-visible{outline:2px solid var(--gp-selected-border);outline-offset:-3px;border-radius:8px}
+.gp5-rail-disclosure-body{padding:0 18px 16px}
+.gp5-fact-list{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.gp5-fact-list li{padding:9px 10px;border:1px solid var(--gp5-line);border-radius:10px;color:var(--gp5-muted);background:var(--gp5-raised);font-size:9.5px;line-height:1.62}
+.gp5-fact-list strong{display:block;margin-bottom:2px;color:var(--gp5-ink);font-size:10px;font-weight:670}
+.gp5-coverage-list{display:flex;flex-direction:column;gap:6px}
+.gp5-coverage-row{display:grid;grid-template-columns:17px minmax(0,1fr);gap:7px;align-items:start;color:var(--gp5-muted);font-size:9.5px;line-height:1.55}
+.gp5-coverage-row::before{content:"";display:block;width:7px;height:7px;margin:4px 0 0 3px;border-radius:50%;background:var(--gp5-ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-ok) 11%,transparent)}
+.gp5-coverage-row b{display:block;color:var(--gp5-ink);font-weight:650}
+.gp5-focus-panel{padding:0 18px 18px}
+.gp5-focus-panel>p{margin:0;color:var(--gp5-muted);font-size:11px;line-height:1.75}
+.gp5-focus-steps{display:flex;flex-direction:column;margin-top:14px}
+.gp5-focus-step{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:7px;min-height:39px;border-top:1px solid var(--gp5-line);color:var(--gp5-muted);font-size:9.5px}
+.gp5-focus-step:first-child{border-top:0}
+.gp5-focus-step i{position:relative;display:block;width:11px;height:11px;border:1px solid var(--gp5-strong);border-radius:50%;background:var(--gp5-panel)}
+.gp5-focus-step.is-done i{border-color:var(--gp5-ok);background:var(--gp5-ok)}
+.gp5-focus-step.is-done i::after{content:"";position:absolute;left:3px;top:1px;width:3px;height:5px;border:solid var(--gp-ink-inverse);border-width:0 1px 1px 0;transform:rotate(45deg)}
+.gp5-focus-step.is-live i{border-color:var(--gp5-info);box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-info) 11%,transparent)}
+.gp5-focus-step b{color:var(--gp5-ink);font-weight:630}
+.gp5-focus-step em{color:var(--gp5-faint);font-size:8.5px;font-style:normal;white-space:nowrap}
+.gp5-issue-count{display:inline-flex;align-items:center;justify-content:center;min-width:25px;height:25px;padding:0 7px;border-radius:8px;color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 8%,var(--gp5-panel));font-size:10px;font-weight:740;font-variant-numeric:tabular-nums}
+.gp5-issue-list{display:flex;flex-direction:column;gap:8px;padding:0 14px 14px}
+.gp5-issue-row{padding:11px 12px;border:1px solid var(--gp5-line);border-radius:12px;background:color-mix(in srgb,var(--gp5-raised) 72%,var(--gp5-panel))}
+.gp5-issue-row.is-blocking{border-color:color-mix(in srgb,var(--gp5-warn) 42%,var(--gp5-line));background:color-mix(in srgb,var(--gp5-warn) 4%,var(--gp5-panel))}
+.gp5-issue-row-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gp5-issue-row-head span:first-child{display:inline-flex;align-items:center;gap:5px;color:var(--gp5-muted);font-size:8.5px;font-weight:690}
+.gp5-issue-row.is-blocking .gp5-issue-row-head span:first-child{color:var(--gp5-warn)}
+.gp5-issue-row-head span:first-child::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.gp5-issue-row-head small{color:var(--gp5-faint);font-size:8.5px;font-variant-numeric:tabular-nums}
+.gp5-issue-row>strong{display:block;margin-top:7px;color:var(--gp5-ink);font-size:10.5px;font-weight:670;line-height:1.58}
+.gp5-issue-row dl{display:flex;flex-direction:column;gap:4px;margin:8px 0 0}
+.gp5-issue-row dl div{display:grid;grid-template-columns:50px minmax(0,1fr);gap:6px;font-size:8.8px;line-height:1.55}
+.gp5-issue-row dt{color:var(--gp5-faint)}
+.gp5-issue-row dd{margin:0;color:var(--gp5-muted)}
+.gp5-issues-empty{display:flex;align-items:flex-start;gap:9px;margin:0 14px 15px;padding:12px;border:1px dashed var(--gp5-line);border-radius:12px;color:var(--gp5-muted);background:color-mix(in srgb,var(--gp5-raised) 48%,transparent)}
+.gp5-issues-empty>i{display:grid;place-items:center;width:23px;height:23px;flex:none;border-radius:8px;color:var(--gp5-ok);background:color-mix(in srgb,var(--gp5-ok) 10%,var(--gp5-panel));font-size:10px;font-style:normal;font-weight:760}
+.gp5-issues-empty strong{display:block;color:var(--gp5-ink);font-size:10px;font-weight:660}
+.gp5-issues-empty p{margin:3px 0 0;font-size:9px;line-height:1.55}
+.gp5-rail-compact-list{display:flex;flex-direction:column;gap:8px;padding:0 18px 17px}
+.gp5-rail-compact-item{margin:0;color:var(--gp5-muted);font-size:9.5px;line-height:1.65}
+.gp5-rail-compact-item b{display:block;margin-bottom:2px;color:var(--gp5-ink);font-size:9px;font-weight:680}
+.gp5-rail-warning-list{margin:0;padding:0 18px 16px 30px;color:var(--gp5-muted);font-size:9.5px;line-height:1.7}
+.gp5-rail-warning-list li+li{margin-top:4px}
+/* 固定视口工作台：页面本身不滚动，内容只在各自面板内滚动。 */
+[data-conversation-session]:has(.gp5-root) [data-conversation-region="composer"]{display:none!important}
+.gp5-desk-canvas{min-height:0;overflow:hidden;padding:14px clamp(16px,2.4vw,38px)}
+.gp5-desk-inner{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;max-width:1480px}
+.gp5-command-deck{flex:none;grid-template-columns:minmax(0,1fr) minmax(430px,.62fr);border-radius:16px;box-shadow:0 18px 44px -40px color-mix(in srgb,var(--gp5-ink) 42%,transparent),inset 0 1px 0 var(--gp5-shine)}
+.gp5-brief-lead{padding:10px 16px}
+.gp5-brief-lead::before{top:15px;bottom:15px}
+.gp5-overline-mark{width:21px;height:21px;border-radius:7px}
+.gp5-brief-lead h2{margin-top:3px;font-size:20px;line-height:1.26;letter-spacing:-.025em}
+.gp5-brief-lead>p{display:-webkit-box;max-width:96ch;margin-top:2px;overflow:hidden;font-size:9.5px;line-height:1.45;-webkit-box-orient:vertical;-webkit-line-clamp:1}
+.gp5-brief-meta{display:none;margin-top:10px}
+.gp5-pulse-grid{grid-template-columns:repeat(4,minmax(0,1fr));border-top:0;border-left:1px solid var(--gp5-line)}
+.gp5-pulse-item{padding:10px 14px}
+.gp5-pulse-item dt{font-size:8.5px}
+.gp5-pulse-item dd{margin-top:2px}
+.gp5-pulse-item dd strong{font-size:22px}
+.gp5-pulse-item dd span{font-size:10px}
+.gp5-pulse-item small{margin-top:3px;font-size:8.5px;line-height:1.35}
+.gp5-action-zone{display:grid;flex:none;gap:8px;max-height:142px;margin-top:10px;overflow:auto;scrollbar-width:thin}
+.gp5-workspace-nav{display:flex;flex:none;align-items:center;gap:4px;min-height:42px;margin-top:10px;padding:4px;border:1px solid var(--gp5-line);border-radius:13px;background:color-mix(in srgb,var(--gp5-raised) 64%,var(--gp5-panel))}
+.gp5-workspace-tab{display:flex;align-items:center;gap:7px;min-height:32px;padding:0 14px;border:0;border-radius:9px;color:var(--gp5-muted);background:transparent;font-size:10.5px;font-weight:650;white-space:nowrap;transition:color 160ms var(--gp-ease),background-color 160ms var(--gp-ease),box-shadow 160ms var(--gp-ease),transform 160ms var(--gp-ease)}
+.gp5-workspace-tab:hover{color:var(--gp5-ink);background:var(--gp-hover)}
+.gp5-workspace-tab:active{transform:scale(.985)}
+.gp5-workspace-tab[aria-pressed="true"]{color:var(--gp5-ink);background:var(--gp5-panel);box-shadow:inset 0 0 0 1px var(--gp-selected-border),0 4px 12px -10px color-mix(in srgb,var(--gp5-ink) 45%,transparent);font-weight:710}
+.gp5-workspace-tab small{padding:1px 6px;border-radius:6px;color:var(--gp5-faint);background:color-mix(in srgb,var(--gp5-raised) 82%,var(--gp5-panel));font-size:8.5px;font-weight:650;font-variant-numeric:tabular-nums}
+.gp5-workspace-tab[aria-pressed="true"] small{color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 8%,var(--gp5-panel))}
+.gp5-workspace-nav-note{min-width:0;margin-left:auto;padding-right:9px;overflow:hidden;color:var(--gp5-faint);font-size:9px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}
+.gp5-desk-grid{display:grid;flex:1;grid-template-columns:minmax(0,1fr) minmax(310px,354px);gap:16px;align-items:stretch;min-height:0;margin-top:10px;overflow:hidden}
+.gp5-desk-main{min-width:0;min-height:0;overflow:hidden}
+.gp5-desk-grid.is-decision .gp5-desk-main{display:none}
+.gp5-desk-grid.is-decision .gp5-decision-rail{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:12px;height:100%;max-height:none;padding:0 2px 12px 0;overflow:auto}
+.gp5-desk-grid.is-decision .gp5-decision-rail>.gp5-outcome-card{grid-column:1/-1}
+.gp5-round-board{display:flex;flex-direction:column;height:100%;min-height:0}
+.gp5-round-board .gp5-flow{min-height:0;overflow:auto;scrollbar-width:thin}
+.gp5-desk-main .gp5-arguments{display:flex;flex-direction:column;height:100%;min-height:0}
+.gp5-argument-workspace{display:grid;flex:1;grid-template-columns:minmax(238px,.72fr) minmax(0,1.28fr);min-height:0;overflow:hidden}
+.gp5-argument-index{min-height:0;max-height:none;overflow:auto}
+.gp5-argument-reader{min-width:0;min-height:0;overflow:hidden}
+.gp5-argument-document .gp5-argument-body{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+.gp5-decision-rail{position:static;top:auto;height:100%;min-height:0;max-height:none;overflow:auto;padding:0 2px 12px 0}
+@keyframes gp5-desk-pulse{0%,100%{opacity:.55;transform:scale(.86)}50%{opacity:1;transform:scale(1.08)}}
+@container gp5-desk (max-width:1220px){
+  .gp5-desk-header{flex-wrap:wrap}
+  .gp5-desk-header .gp5-issue-title{flex:1 1 280px}
+  .gp5-desk-header .gp5-issue-actions{flex-wrap:wrap;justify-content:flex-end}
+  .gp5-command-deck{grid-template-columns:minmax(0,1fr) minmax(330px,.68fr)}
+  .gp5-pulse-item{padding:9px 11px}
+  .gp5-pulse-item small{display:none}
+  .gp5-workspace-nav-note{display:none}
+  .gp5-round-board .gp5-flow-grid{grid-template-columns:minmax(0,1fr)}
+  .gp5-round-board .gp5-flow-source{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px 12px;flex-wrap:wrap}
+  .gp5-round-board .gp5-flow-source b{margin-top:0}
+  .gp5-round-board .gp5-flow-source p{margin:0 0 0 auto}
+  .gp5-round-board .gp5-flow-result{grid-template-columns:minmax(0,1fr);gap:5px}
+  .gp5-argument-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .gp5-argument-index{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid var(--gp5-line)}
+  .gp5-argument-card{flex:0 0 245px}
+  .gp5-argument-no-document{min-height:160px}
+}
+@container gp5-desk (max-width:880px){
+  .gp5-desk-header .gp5-issue-actions{flex-wrap:wrap;justify-content:flex-start}
+  .gp5-command-deck{grid-template-columns:minmax(0,1fr)}
+  .gp5-brief-lead{padding:15px 18px}
+  .gp5-brief-lead h2{margin-top:2px;font-size:18px}
+  .gp5-brief-lead>p{display:none}
+  .gp5-brief-meta{margin-top:8px}
+  .gp5-pulse-grid{grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--gp5-line);border-left:0}
+  .gp5-pulse-item{padding:10px 12px}
+  .gp5-pulse-item small{display:none}
+  .gp5-workspace-tab{flex:1;justify-content:center;padding-inline:8px}
+  .gp5-workspace-tab small{display:none}
+  .gp5-desk-grid{grid-template-columns:minmax(0,1fr)}
+  .gp5-decision-rail{display:none}
+  .gp5-desk-grid.is-decision .gp5-decision-rail{display:grid;grid-template-columns:minmax(0,1fr)}
+  .gp5-desk-grid.is-decision .gp5-decision-rail>.gp5-outcome-card{grid-column:auto}
+}
+@container gp5-desk (max-width:700px){
+  .gp5-desk-canvas{padding-inline:12px}
+  .gp5-command-deck{border-radius:18px}
+  .gp5-round-board-head{align-items:flex-start;flex-direction:column;padding-inline:17px}
+  .gp5-round-board .gp5-round-dock{align-items:flex-start;grid-template-columns:minmax(0,1fr);padding-inline:17px}
+  .gp5-round-board .gp5-round-summary{max-width:none;white-space:normal}
+  .gp5-round-board .gp5-flow{padding:15px}
+  .gp5-round-board .gp5-lanes{grid-template-columns:minmax(0,1fr)}
+  .gp5-arguments-head{align-items:flex-start;flex-direction:column;padding:19px 17px 14px}
+  .gp5-argument-toolbar{align-items:stretch;flex-direction:column}
+  .gp5-argument-search{flex-basis:auto;width:100%}
+  .gp5-argument-lens{overflow:auto}
+  .gp5-argument-lens button{flex:1}
+  .gp5-document-head{padding-inline:17px}
+  .gp5-document-origin{padding-inline:17px}
+  .gp5-argument-document .gp5-argument-body{padding:18px}
+  .gp5-argument-document>footer{padding-inline:18px}
+}
+`
+
 function V5NetworkIcon() {
   return (
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -4649,13 +4937,34 @@ function V5IssueCanvas({
   const [closeWaive, setCloseWaive] = useState(false)
   const [signoffNote, setSignoffNote] = useState('')
   const [selectedRound, setSelectedRound] = useState(0)
+  const [focusContributionId, setFocusContributionId] = useState('')
+  const [argumentQuery, setArgumentQuery] = useState('')
+  const [argumentLens, setArgumentLens] = useState<'all' | 'members' | 'chair'>('all')
+  const [copiedContributionId, setCopiedContributionId] = useState('')
+  const [verdictExpanded, setVerdictExpanded] = useState(false)
+  const [workspaceView, setWorkspaceView] = useState<'arena' | 'arguments' | 'decision'>(() => (
+    ['briefing', 'running', 'waiting_input', 'paused'].includes(session.status) ? 'arena' : 'arguments'
+  ))
   const [now, setNow] = useState(Date.now())
   const cs = session.contributions || []
   const live = session.live || {}
   const activeRound = Math.max(Number(session.currentRound) || 0, ...cs.map((c) => c.round || 0), ...Object.values(live).map((x) => Number(x.round) || 0), 1)
   const shownRound = selectedRound || activeRound
   const anyLive = Object.keys(live).length > 0
-  useEffect(() => { setSelectedRound(0); setAnswer(''); setClosing(false); setCloseSummary(''); setSignoffNote(''); setError('') }, [session.id])
+  useEffect(() => {
+    setSelectedRound(0)
+    setFocusContributionId('')
+    setArgumentQuery('')
+    setArgumentLens('all')
+    setCopiedContributionId('')
+    setVerdictExpanded(false)
+    setWorkspaceView(['briefing', 'running', 'waiting_input', 'paused'].includes(session.status) ? 'arena' : 'arguments')
+    setAnswer('')
+    setClosing(false)
+    setCloseSummary('')
+    setSignoffNote('')
+    setError('')
+  }, [session.id])
   useEffect(() => {
     if (!anyLive) return
     setNow(Date.now())
@@ -4682,19 +4991,90 @@ function V5IssueCanvas({
   const dissentSeats = replaying ? new Set<string>() : new Set((session.issues || []).filter((i) => i.status === 'open' || i.status === 'dissent').flatMap((i) => [...(i.claimSeatIds || []), ...(i.dissentSeatIds || [])]))
   // 主席是独立根主对话，不占用任何一个参会席位；Gaea 子席只作为普通席位出现。
   const chairLive = live.chairman || null
-  const hasVerdict = Boolean(session.verdict?.summary)
   const resumable = ['briefing', 'interrupted', 'cancelled', 'failed'].includes(session.status)
   const doneRounds = new Set(cs.map((c) => c.round))
   const activeNodeCount = session.config.seats.filter((id) => live[id]).length + (chairLive ? 1 : 0)
   const roundContributions = cs.filter((c) => c.round === shownRound)
+  const orderedRoundContributions = roundContributions.slice().sort((a, b) => a.createdAt - b.createdAt)
+  const lensContributions = orderedRoundContributions.filter((c) => (
+    argumentLens === 'all' ? true : argumentLens === 'chair' ? c.phase === 'moderation' : c.phase !== 'moderation'
+  ))
+  const normalizedArgumentQuery = argumentQuery.trim().toLowerCase()
+  const visibleContributions = normalizedArgumentQuery
+    ? lensContributions.filter((c) => [
+        c.seatName,
+        v5SeatName(seats, c.seatId, session),
+        c.phase === 'moderation' ? (c.purpose === 'verdict' ? '终局汇总' : '主席小结') : c.phase === 'opening' ? '开场陈词' : '讨论陈词',
+        c.content,
+        c.protocol?.consensus || '',
+      ].join('\n').toLowerCase().includes(normalizedArgumentQuery))
+    : lensContributions
+  const defaultFocusedContribution = [...orderedRoundContributions].reverse().find((c) => c.phase === 'moderation') || orderedRoundContributions.at(-1) || null
+  const focusedContribution = visibleContributions.find((c) => c.id === focusContributionId)
+    || visibleContributions.find((c) => c.id === defaultFocusedContribution?.id)
+    || visibleContributions.find((c) => c.phase === 'moderation')
+    || visibleContributions[0]
+    || null
+  const verdict: VerdictObj = session.verdict || {}
+  const verdictSummary = String(verdict.summary || '').trim()
+  const verdictRecommendation = String(verdict.recommendation || '').trim()
+  const proposedActions = verdict.proposedActions || []
+  const coverage = verdict.coverage || []
+  const conditions = verdict.conditions || []
+  const risks = verdict.risks || []
+  const disagreements = verdict.disagreements || []
+  const openIssues = (session.issues || []).filter((issue) => issue.status === 'open' || issue.status === 'dissent')
+  const sortedOpenIssues = openIssues.slice().sort((a, b) => Number(Boolean(b.blocking)) - Number(Boolean(a.blocking)) || (b.lastSeenIn || b.round) - (a.lastSeenIn || a.round))
+  const resolvedIssues = (session.issues || []).filter((issue) => issue.status === 'resolved')
+  const blockingIssueCount = openIssues.filter((issue) => issue.blocking).length
+  const roundResponders = new Set(orderedRoundContributions.filter((c) => c.phase !== 'moderation').map((c) => c.seatId)).size
+  const totalSeats = session.config.seats.length
+  const chairRoundContribution = [...orderedRoundContributions].reverse().find((c) => c.phase === 'moderation')
+  const chairSettled = Boolean(chairRoundContribution)
+  const addressedCoverage = coverage.filter((item) => item.status === 'addressed').length
+  const latestChairContribution = [...cs].reverse().find((c) => c.phase === 'moderation')
+  const hasVerdict = Boolean(verdictSummary)
+  const memberCount = orderedRoundContributions.filter((c) => c.phase !== 'moderation').length
+  const chairCount = orderedRoundContributions.length - memberCount
+  const headline = hasVerdict
+    ? session.signoff ? '结论已签注，版本已经锁定' : '讨论已收口，结论等待你签注'
+    : session.status === 'waiting_input' ? '有一项关键问题正在等你回答'
+      : session.status === 'paused' ? '本轮已经停车，等待人工放行'
+        : session.status === 'running'
+          ? chairLive ? '主席正在形成本轮判断'
+            : activeNodeCount > 0 ? `第 ${activeRound} 轮正在持续推进`
+              : '主席正在决定下一步'
+          : session.status === 'briefing' ? '会场已经就绪，等待点名开场'
+            : session.status === 'completed' ? '讨论已经收口，尚未形成结构化结论'
+              : V5_STATUS_LABEL[session.status]
+  const decisionDetail = hasVerdict
+    ? verdictRecommendation || verdictSummary
+    : session.pendingQuestion ? session.pendingQuestion.question
+      : session.status === 'paused' && session.gateReason ? session.gateReason
+        : session.status === 'running' && chairLive ? (chairLive.phase || plainPreview(chairLive.buffer || '', 150) || '主席正在阅读本轮正式陈词并整理下一步。')
+          : session.error || (latestChairContribution ? plainPreview(latestChairContribution.content, 170) : '')
+            || (session.brief.context || '').trim() || (session.brief.successCriteria || '').trim() || '每个席位只在正式收声后进入公开记录；过程仍保留在各自原生会话中。'
+  const copyArgument = async (content: string, id: string) => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('当前环境不支持剪贴板')
+      await navigator.clipboard.writeText(content)
+      setCopiedContributionId(id)
+      window.setTimeout(() => setCopiedContributionId((current) => current === id ? '' : current), 1600)
+    } catch (cause) {
+      setError('复制陈词失败：' + String((cause as Error)?.message || cause))
+    }
+  }
 
   return (
     <div className="gp5-shell" data-testid="gp5-issue">
-      <header className="gp5-issue-head">
+      <header className="gp5-issue-head gp5-desk-header">
         <button type="button" className="gp5-back" onClick={onBack} aria-label="返回众神殿"><span aria-hidden="true">←</span>众神殿</button>
-        <div className="gp5-issue-title"><h1>{session.title}</h1><span className={'gp5-status ' + v5StatusClass(session.status)}><i />{V5_STATUS_LABEL[session.status]}</span></div>
+        <div className="gp5-issue-title">
+          <div className="gp5-issue-heading"><span>圆桌工作台 · 第 {shownRound} 轮</span><h1>{session.title}</h1></div>
+          <span className={'gp5-status ' + v5StatusClass(session.status)}><i />{V5_STATUS_LABEL[session.status]}</span>
+        </div>
         <div className="gp5-issue-actions">
-          <button type="button" className="gp5-btn is-quiet" onClick={exportMd} disabled={busy}>导出</button>
+          <button type="button" className="gp5-btn is-quiet" onClick={exportMd} disabled={busy}>导出纪要</button>
           {resumable ? <button type="button" className="gp5-btn is-primary" onClick={() => void resume()} disabled={busy}>{session.status === 'briefing' ? '开始' : '继续运行'}</button> : null}
           {!doesNotNeedClose(session.status) ? <button type="button" className="gp5-btn" onClick={() => setClosing((v) => !v)} disabled={busy}>手动收口</button> : null}
           {session.config.untilConsensus && !session.config.untilConsensusWaived && session.status === 'running' ? (
@@ -4708,140 +5088,407 @@ function V5IssueCanvas({
         </div>
       </header>
       {error ? <div className="gp5-error-strip" role="alert">{error}</div> : null}
-      <main className="gp5-canvas">
-        <div className="gp5-canvas-inner">
-          <div className="gp5-canvas-intro">
-            <div><h2>实时执行拓扑</h2><p>连线表示真实的派发与回传。点任意 Agent 节点，在右侧打开它的完整会话；底部的轮次轨道可以回看每一轮当时的形态。</p></div>
-            <div className="gp5-canvas-meta">
-              <span className="gp5-chip">{session.config.workspaceTitle || '未绑定工作空间'}</span>
-              <span className="gp5-chip" data-testid="gp5-round-chip">第 {shownRound} 轮 · 不限轮次</span>
-              <span className="gp5-chip">{replaying ? '历史回放 · 第 ' + shownRound + ' 轮' : activeNodeCount ? activeNodeCount + ' 个 Agent 在播' : V5_STATUS_LABEL[session.status]}</span>
-              {session.config.budgetMinutes ? <span className="gp5-chip">预算 {session.config.budgetMinutes} 分</span> : null}
+      <main className="gp5-canvas gp5-desk-canvas">
+        <div className="gp5-canvas-inner gp5-desk-inner">
+          <section className="gp5-command-deck" data-testid="gp5-decision-brief" aria-labelledby="gp5-decision-headline">
+            <div className="gp5-brief-lead">
+              <div className="gp5-overline">
+                <span className="gp5-overline-mark"><V5NetworkIcon /></span>
+                <span>场次简报</span>
+                <i className={'gp5-live-dot' + (!replaying && anyLive ? ' is-live' : '')} aria-hidden="true" />
+                <span>{replaying ? '历史回放' : anyLive ? `${activeNodeCount} 个 Agent 在播` : V5_STATUS_LABEL[session.status]}</span>
+              </div>
+              <h2 id="gp5-decision-headline" aria-live="polite">{headline}</h2>
+              <p>{decisionDetail}</p>
+              <div className="gp5-brief-meta">
+                <span className="gp5-chip">{session.config.workspaceTitle || '未绑定工作空间'}</span>
+                <span className="gp5-chip" data-testid="gp5-round-chip">第 {shownRound} 轮 · 不限轮次</span>
+                <span className="gp5-chip">{pantheonPathLabel((session.config.path || 'independent') as PantheonPath)}</span>
+                {session.config.budgetMinutes ? <span className="gp5-chip">预算 {session.config.budgetMinutes} 分</span> : null}
+              </div>
             </div>
+            <dl className="gp5-pulse-grid" aria-label="本场关键指标">
+              <div className="gp5-pulse-item">
+                <dt>席位回执</dt>
+                <dd><strong>{roundResponders}</strong><span>/{totalSeats}</span></dd>
+                <small>第 {shownRound} 轮已有正式陈词</small>
+              </div>
+              <div className="gp5-pulse-item">
+                <dt>正式论证</dt>
+                <dd><strong>{roundContributions.length}</strong><span>条</span></dd>
+                <small>全场累计 {cs.length} 条可追溯记录</small>
+              </div>
+              <div className="gp5-pulse-item">
+                <dt>未解分歧</dt>
+                <dd><strong>{openIssues.length}</strong><span>项</span></dd>
+                <small>{blockingIssueCount ? `${blockingIssueCount} 项正在阻塞收口` : '当前没有阻塞项'}</small>
+              </div>
+              {hasVerdict ? (
+                <div className="gp5-pulse-item">
+                  <dt>建议行动</dt>
+                  <dd><strong>{proposedActions.length}</strong><span>项</span></dd>
+                  <small>{addressedCoverage ? `验收目标已覆盖 ${addressedCoverage}/${coverage.length}` : '结论已形成，等待执行'}</small>
+                </div>
+              ) : (
+                <div className="gp5-pulse-item">
+                  <dt>当前在播</dt>
+                  <dd><strong>{activeNodeCount}</strong><span>席</span></dd>
+                  <small>{chairLive ? '主席正在汇总本轮判断' : anyLive ? '席位执行进度实时更新' : '等待下一次点名'}</small>
+                </div>
+              )}
+            </dl>
+          </section>
+
+          <div className="gp5-action-zone">
+            {session.status === 'waiting_input' && session.pendingQuestion ? (
+              <section className="gp5-control is-warn" data-testid="gp5-control">
+                <div className="gp5-control-head"><span className="gp5-status is-warn"><i />等待用户</span><b>{session.pendingQuestion.seatName || v5SeatName(seats, session.pendingQuestion.seatId || '', session)}</b></div>
+                <p>{session.pendingQuestion.question}{session.pendingQuestion.default ? ' · 建议默认：' + session.pendingQuestion.default : ''}</p>
+                <div className="gp5-control-row"><textarea rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="回答后，流程会从当前轮继续…" aria-label="回答 Agent 的问题" /><button type="button" className="gp5-btn is-primary" onClick={() => void sendAnswer()} disabled={!answer.trim() || busy}>回答并继续</button></div>
+              </section>
+            ) : null}
+            {session.status === 'paused' && session.gatePending ? (
+              <section className="gp5-control is-warn" data-testid="gp5-control">
+                <div className="gp5-control-head"><span className="gp5-status is-warn"><i />轮间停车</span><b>等待人工放行</b></div>
+                <p>{session.gateReason || '当前轮已经收束，放行后进入下一轮。'}</p>
+                <div style={{ marginTop: 9 }}><button type="button" className="gp5-btn is-primary" onClick={() => void gate()} disabled={busy}>放行下一轮</button></div>
+              </section>
+            ) : null}
+            {resumable ? (
+              <section className="gp5-control is-warn" data-testid="gp5-control">
+                <div className="gp5-control-head"><span className="gp5-status is-warn"><i />流程已停</span><b>{V5_STATUS_LABEL[session.status]}</b></div>
+                <p>{session.error || (session.status === 'briefing' ? '本场尚未开始点名。' : '保留已有会话与发言，可以从当前待办位置继续。')}</p>
+                <div style={{ marginTop: 9 }}><button type="button" className="gp5-btn is-primary" onClick={() => void resume()} disabled={busy}>{busy ? '正在恢复…' : session.status === 'briefing' ? '开始议事' : '继续运行'}</button></div>
+              </section>
+            ) : null}
+            {closing && !doesNotNeedClose(session.status) ? (
+              <section className="gp5-control" data-testid="gp5-manual-close">
+                <div className="gp5-control-head"><b>手动收口</b></div><p>小结会成为 Verdict summary，并仍遵守共识门与覆盖度留痕。共识停机场未达全员一致时会被拒绝——勾选「带缺口收口」豁免后放行，本场标记为部分共识。</p>
+                {session.config.untilConsensus && !session.config.untilConsensusWaived ? (
+                  <label className="gp5-toggle" style={{ marginTop: 8 }}><Checkbox checked={closeWaive} onChange={setCloseWaive} /><span><b>带缺口收口</b><small>豁免共识门，本场标记为部分共识。</small></span></label>
+                ) : null}
+                <div className="gp5-control-row"><textarea rows={2} value={closeSummary} onChange={(e) => setCloseSummary(e.target.value)} placeholder="写清楚为什么现在收口、核心结论是什么…" aria-label="手动收口小结" /><button type="button" className="gp5-btn is-primary" onClick={() => void complete()} disabled={!closeSummary.trim() || busy}>确认收口</button></div>
+              </section>
+            ) : null}
           </div>
-          <section className="gp5-flow-card" data-testid="gp5-flow">
-            <div className="gp5-flow">
-              <div className="gp5-flow-grid">
-                <div className="gp5-flow-source" data-testid="gp5-source-node">
-                  <small>议题输入</small><b>{session.title}</b>
-                  <p>{session.config.seats.length} 个参会 Agent · 主席 独立主对话<br />公开观点 {cs.length} · 人工输入 {(session.notes || []).length}</p>
-                </div>
-                <div className="gp5-lanes">
-                  {session.config.seats.map((id) => {
-                    const row = seats.find((s) => s.id === id)
-                    const run = replaying ? null : live[id]
-                    const current = cs.filter((c) => c.seatId === id && c.round === shownRound)
-                    const all = cs.filter((c) => c.seatId === id)
-                    const failed = (session.failedRuns || []).filter((f) => f.seatId === id && f.round === shownRound)
-                    const currentTrace = run?.trace || []
-                    const runningTool = [...currentTrace].reverse().find((x) => x.status === 'running' && (x.type === 'tool' || x.type === 'command'))
-                      || [...currentTrace].reverse().find((x) => x.status === 'running')
-                    const latestContent = current.length ? current[current.length - 1].content : ''
-                    const absentReason = !run && !current.length ? session.seatAbsent?.[id + '@' + shownRound] : undefined
-                    const stateText = run ? (run.phase || '正在执行') : current.length ? '本轮已返回' : replaying ? '本轮无发言' : absentReason ? '本轮缺席' : session.status === 'waiting_input' && session.pendingQuestion?.seatId === id ? '等待用户回答' : failed.length ? '本轮失败' : row?.available === false ? '当前离线' : all.length ? '已有会话记录' : '候场'
-                    const subline = run ? (runningTool?.label || run.phase || '正在建立会话') : latestContent ? plainPreview(latestContent, 54) : absentReason ? plainPreview(absentReason, 54) : row?.available === false ? (row.reason || '不可用') : '等待下一次点名'
-                    return (
-                      <div key={id} className={'gp5-lane' + (run ? ' is-live' : '')} style={{ '--seat-hue': SEAT_HUE[id] || 'var(--gp5-brand)' } as CSSProperties}>
-                        <button type="button" className={'gp5-agent-node' + (run ? ' is-live' : '') + (dissentSeats.has(id) ? ' is-dissent' : '') + (row?.available === false ? ' is-off' : '')} data-testid="gp5-agent-node" data-seat-id={id} onClick={() => onAgentSeat(id)} aria-pressed={agentSeat === id}>
-                          <SeatMedal seatId={id} live={Boolean(run)} />
-                          <span className="gp-node-copy"><strong>{v5SeatName(seats, id, session)}</strong><span>{subline}</span><small>{run ? '正在执行 · ' + fmtTraceSpan(Math.max(0, now - run.startedAt)) : stateText + ' · ' + (row?.model || all.length + ' 次发言')}</small></span>
-                          <span className="gp5-node-side"><span className={'gp5-status ' + (run ? 'is-running' : current.length ? 'is-completed' : failed.length ? 'is-failed' : '')}><i />{run ? '执行中' : current.length ? '已返回' : failed.length ? '失败' : absentReason ? '缺席' : '候场'}</span><span className="gp5-node-open">打开会话 →</span></span>
-                        </button>
-                      </div>
-                    )
-                  })}
-                </div>
-                <div className={'gp5-flow-result' + (!replaying && chairLive ? ' is-live' : !replaying && hasVerdict ? ' is-verdict' : ' is-ready')} data-testid="gp5-result-node">
-                  <small>{replaying ? '历史回放' : hasVerdict ? '终局结论' : '汇总 / 裁决'}</small>
-                  <b>{replaying ? '第 ' + shownRound + ' 轮执行切片' : hasVerdict ? String(session.verdict?.summary || '').slice(0, 42) : chairLive ? (chairLive.phase || '主席主持中') : '等待主席主持'}</b>
-                  <p title={session.orchestration?.reason || ''}>{replaying ? '只显示该轮真实发言与在途状态，不提前泄漏后续结论。' : hasVerdict ? (session.signoff ? '已签注 · Verdict 已锁定版本' : '待用户确认与签注') : (DRIVER_LABEL[session.orchestration?.driver || 'chairman'] || DRIVER_LABEL.chairman)}<br />保留分歧 {(session.issues || []).filter((i) => i.status === 'open' || i.status === 'dissent').length} 条</p>
-                </div>
-              </div>
-            </div>
-            <div className="gp5-round-dock">
-              <div className="gp5-rounds" role="group" aria-label="按轮回放">
-                <span className="gp5-rounds-label">轮次轨道</span>
-                {Array.from({ length: activeRound }, (_, i) => i + 1).map((r) => (
-                  <button key={r} type="button" className={'gp5-round' + (doneRounds.has(r) ? ' is-done' : '') + (r === activeRound ? ' is-current' : '') + (r === shownRound ? ' is-selected' : '')} data-testid="gp5-round" onClick={() => setSelectedRound(r)}>{r}</button>
-                ))}
-              </div>
-              <span className="gp5-round-summary">{selectedRound && selectedRound !== activeRound ? '回看第 ' + selectedRound + ' 轮 · ' + cs.filter((c) => c.round === selectedRound).length + ' 次发言' : anyLive ? '实时跟随当前轮' : session.status === 'completed' ? '选择轮次查看当时的发言与连线' : '等待下一动作'}</span>
-            </div>
-          </section>
 
-          <section className="gp5-arguments" data-testid="gp5-arguments">
-            <header className="gp5-arguments-head">
-              <div><h2>第 {shownRound} 轮论证结果</h2><p>按席位阅读本轮正式陈词、主席小结与协议收声；完整工具过程仍保留在各席原生会话中。</p></div>
-              <span className="gp5-chip">{roundContributions.length} 条正式记录</span>
-            </header>
-            {roundContributions.length ? (
-              <div className="gp5-argument-list">
-                {roundContributions.map((c) => {
-                  const phaseLabel = c.phase === 'moderation' ? (c.purpose === 'verdict' ? '终局汇总' : '主席小结') : c.phase === 'opening' ? '开场陈词' : '讨论陈词'
-                  const protocol = c.protocol || {}
-                  return (
-                    <article key={c.id} className="gp5-argument-card" data-testid="gp5-argument-card" data-seat-id={c.seatId}>
-                      <header>
-                        <SeatMedal seatId={c.seatId} size="sm" />
-                        <div><strong>{c.seatName || v5SeatName(seats, c.seatId, session)}</strong><span>{phaseLabel}</span></div>
-                        <code>{c.id}</code>
-                        <time>{fmtTime(c.createdAt)}</time>
-                      </header>
-                      <div className="gp5-argument-body"><MarkdownText text={c.content} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} /></div>
-                      <footer>
-                        {protocol.consensus ? <span className="gp5-chip">共识 {protocol.consensus === 'yes' ? '一致' : '仍有分歧'}</span> : null}
-                        {protocol.confidence ? <span className="gp5-chip">置信度 {protocol.confidence}</span> : null}
-                        {protocol.residual ? <span className="gp5-chip">剩余分歧 {protocol.residual}</span> : null}
-                      </footer>
-                    </article>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="gp5-arguments-empty">本轮尚未产生正式陈词。</div>
-            )}
-          </section>
+          <nav className="gp5-workspace-nav" aria-label="众神殿工作区视图">
+            <button type="button" className="gp5-workspace-tab" aria-pressed={workspaceView === 'arena'} onClick={() => setWorkspaceView('arena')}>
+              <span>会场态势</span><small>{roundResponders}/{totalSeats}</small>
+            </button>
+            <button type="button" className="gp5-workspace-tab" aria-pressed={workspaceView === 'arguments'} onClick={() => setWorkspaceView('arguments')}>
+              <span>论证阅读</span><small>{roundContributions.length} 条</small>
+            </button>
+            <button type="button" className="gp5-workspace-tab" aria-pressed={workspaceView === 'decision'} onClick={() => setWorkspaceView('decision')}>
+              <span>决议与分歧</span><small>{hasVerdict ? (session.signoff ? '已签注' : '待签注') : `${openIssues.length} 未决`}</small>
+            </button>
+            <span className="gp5-workspace-nav-note">切换视图不会改变轮次；长内容只在当前面板内滚动</span>
+          </nav>
 
-          {session.status === 'waiting_input' && session.pendingQuestion ? (
-            <section className="gp5-control is-warn" data-testid="gp5-control">
-              <div className="gp5-control-head"><span className="gp5-status is-warn"><i />等待用户</span><b>{session.pendingQuestion.seatName || v5SeatName(seats, session.pendingQuestion.seatId || '', session)}</b></div>
-              <p>{session.pendingQuestion.question}{session.pendingQuestion.default ? ' · 建议默认：' + session.pendingQuestion.default : ''}</p>
-              <div className="gp5-control-row"><textarea rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="回答后，流程会从当前轮继续…" aria-label="回答 Agent 的问题" /><button type="button" className="gp5-btn is-primary" onClick={() => void sendAnswer()} disabled={!answer.trim() || busy}>回答并继续</button></div>
-            </section>
-          ) : null}
-          {session.status === 'paused' && session.gatePending ? (
-            <section className="gp5-control is-warn" data-testid="gp5-control">
-              <div className="gp5-control-head"><span className="gp5-status is-warn"><i />轮间停车</span><b>等待人工放行</b></div>
-              <p>{session.gateReason || '当前轮已经收束，放行后进入下一轮。'}</p>
-              <div style={{ marginTop: 9 }}><button type="button" className="gp5-btn is-primary" onClick={() => void gate()} disabled={busy}>放行下一轮</button></div>
-            </section>
-          ) : null}
-          {resumable ? (
-            <section className="gp5-control is-warn" data-testid="gp5-control">
-              <div className="gp5-control-head"><span className="gp5-status is-warn"><i />流程已停</span><b>{V5_STATUS_LABEL[session.status]}</b></div>
-              <p>{session.error || (session.status === 'briefing' ? '本场尚未开始点名。' : '保留已有会话与发言，可以从当前待办位置继续。')}</p>
-              <div style={{ marginTop: 9 }}><button type="button" className="gp5-btn is-primary" onClick={() => void resume()} disabled={busy}>{busy ? '正在恢复…' : session.status === 'briefing' ? '开始议事' : '继续运行'}</button></div>
-            </section>
-          ) : null}
-          {closing && !doesNotNeedClose(session.status) ? (
-            <section className="gp5-control" data-testid="gp5-manual-close">
-              <div className="gp5-control-head"><b>手动收口</b></div><p>小结会成为 Verdict summary，并仍遵守共识门与覆盖度留痕。共识停机场未达全员一致时会被拒绝——勾选「带缺口收口」豁免后放行，本场标记为部分共识。</p>
-              {session.config.untilConsensus && !session.config.untilConsensusWaived ? (
-                <label className="gp5-toggle" style={{ marginTop: 8 }}><Checkbox checked={closeWaive} onChange={setCloseWaive} /><span><b>带缺口收口</b><small>豁免共识门，本场标记为部分共识。</small></span></label>
+          <div className={'gp5-desk-grid is-' + workspaceView}>
+            <div className="gp5-desk-main">
+              {workspaceView === 'arena' ? (
+                <section className="gp5-flow-card gp5-round-board" data-testid="gp5-flow" aria-labelledby="gp5-round-board-title">
+                <header className="gp5-round-board-head">
+                  <div>
+                    <div className="gp5-overline"><i className={'gp5-live-dot' + (!replaying && anyLive ? ' is-live' : '')} aria-hidden="true" /><span>本轮会场</span></div>
+                    <h2 id="gp5-round-board-title">第 {shownRound} 轮 · {replaying ? '历史回放' : anyLive ? '实时推进' : '收束状态'}</h2>
+                  </div>
+                  <span className="gp5-chip">{replaying ? '只还原当轮，不提前显示后续结论' : hasVerdict ? '结论已沉淀' : '点击席位打开完整原生会话'}</span>
+                </header>
+                <div className="gp5-round-dock">
+                  <div className="gp5-rounds" role="group" aria-label="按轮回放">
+                    <span className="gp5-rounds-label">轮次轨道</span>
+                    {Array.from({ length: activeRound }, (_, i) => i + 1).map((r) => (
+                      <button key={r} type="button" className={'gp5-round' + (doneRounds.has(r) ? ' is-done' : '') + (r === activeRound ? ' is-current' : '') + (r === shownRound ? ' is-selected' : '')} data-testid="gp5-round" onClick={() => setSelectedRound(r)}>{r}</button>
+                    ))}
+                  </div>
+                  <span className="gp5-round-summary">{selectedRound && selectedRound !== activeRound ? '回看第 ' + selectedRound + ' 轮 · ' + cs.filter((c) => c.round === selectedRound).length + ' 次发言' : anyLive ? '实时跟随当前轮' : session.status === 'completed' ? '选择轮次查看当时的发言与连线' : '等待下一动作'}</span>
+                </div>
+                <div className="gp5-flow">
+                  <div className="gp5-flow-grid">
+                    <div className="gp5-flow-source" data-testid="gp5-source-node">
+                      <small>议题输入</small><b>{session.title}</b>
+                      <p>{session.config.seats.length} 个参会 Agent · 主席 独立主对话<br />公开观点 {cs.length} · 人工输入 {(session.notes || []).length}</p>
+                    </div>
+                    <div className="gp5-lanes">
+                      {session.config.seats.map((id) => {
+                        const row = seats.find((s) => s.id === id)
+                        const run = replaying ? null : live[id]
+                        const current = cs.filter((c) => c.seatId === id && c.round === shownRound)
+                        const all = cs.filter((c) => c.seatId === id)
+                        const failed = (session.failedRuns || []).filter((f) => f.seatId === id && f.round === shownRound)
+                        const currentTrace = run?.trace || []
+                        const runningTool = [...currentTrace].reverse().find((x) => x.status === 'running' && (x.type === 'tool' || x.type === 'command'))
+                          || [...currentTrace].reverse().find((x) => x.status === 'running')
+                        const latestContent = current.length ? current[current.length - 1].content : ''
+                        const absentReason = !run && !current.length ? session.seatAbsent?.[id + '@' + shownRound] : undefined
+                        const stateText = run ? (run.phase || '正在执行') : current.length ? '本轮已返回' : replaying ? '本轮无发言' : absentReason ? '本轮缺席' : session.status === 'waiting_input' && session.pendingQuestion?.seatId === id ? '等待用户回答' : failed.length ? '本轮失败' : row?.available === false ? '当前离线' : all.length ? '已有会话记录' : '候场'
+                        const subline = run ? (runningTool?.label || run.phase || '正在建立会话') : latestContent ? plainPreview(latestContent, 54) : absentReason ? plainPreview(absentReason, 54) : row?.available === false ? (row.reason || '不可用') : '等待下一次点名'
+                        return (
+                          <div key={id} className={'gp5-lane' + (run ? ' is-live' : '')} style={{ '--seat-hue': SEAT_HUE[id] || 'var(--gp5-brand)' } as CSSProperties}>
+                            <button type="button" className={'gp5-agent-node' + (run ? ' is-live' : '') + (dissentSeats.has(id) ? ' is-dissent' : '') + (row?.available === false ? ' is-off' : '')} data-testid="gp5-agent-node" data-seat-id={id} onClick={() => onAgentSeat(id)} aria-pressed={agentSeat === id}>
+                              <SeatMedal seatId={id} live={Boolean(run)} />
+                              <span className="gp-node-copy"><strong>{v5SeatName(seats, id, session)}</strong><span>{subline}</span><small>{run ? '正在执行 · ' + fmtTraceSpan(Math.max(0, now - run.startedAt)) : stateText + ' · ' + (row?.model || all.length + ' 次发言')}</small></span>
+                              <span className="gp5-node-side"><span className={'gp5-status ' + (run ? 'is-running' : current.length ? 'is-completed' : failed.length ? 'is-failed' : '')}><i />{run ? '执行中' : current.length ? '已返回' : failed.length ? '失败' : absentReason ? '缺席' : '候场'}</span><span className="gp5-node-open">原生会话 →</span></span>
+                            </button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                    <div className={'gp5-flow-result' + (!replaying && chairLive ? ' is-live' : !replaying && hasVerdict ? ' is-verdict' : ' is-ready')} data-testid="gp5-result-node">
+                      <small>{replaying ? '历史回放' : hasVerdict ? '终局结论' : '汇总 / 裁决'}</small>
+                      <b>{replaying ? '第 ' + shownRound + ' 轮执行切片' : hasVerdict ? String(session.verdict?.summary || '').slice(0, 88) : chairLive ? (chairLive.phase || '主席主持中') : '等待主席主持'}</b>
+                      <p title={session.orchestration?.reason || ''}>{replaying ? '只显示该轮真实发言与在途状态，不提前泄漏后续结论。' : hasVerdict ? (session.signoff ? '已签注 · Verdict 已锁定版本' : '待用户确认与签注') : (DRIVER_LABEL[session.orchestration?.driver || 'chairman'] || DRIVER_LABEL.chairman)}<br />保留分歧 {openIssues.length} 条</p>
+                    </div>
+                  </div>
+                </div>
+                </section>
               ) : null}
-              <div className="gp5-control-row"><textarea rows={2} value={closeSummary} onChange={(e) => setCloseSummary(e.target.value)} placeholder="写清楚为什么现在收口、核心结论是什么…" aria-label="手动收口小结" /><button type="button" className="gp5-btn is-primary" onClick={() => void complete()} disabled={!closeSummary.trim() || busy}>确认收口</button></div>
-            </section>
-          ) : null}
-          {hasVerdict ? (
-            <section className="gp5-verdict-band" data-testid="gp5-verdict-band">
-              <div><h3>{session.verdict?.summary}</h3><p>{session.verdict?.recommendation || '没有单独建议；点击任一 Agent 节点可回到原始会话核对依据。'}</p></div>
-              <div className="gp5-verdict-facts">
-                <span className="gp5-chip">覆盖 {(session.verdict?.coverage || []).length} 项</span>
-                <span className="gp5-chip">行动 {(session.verdict?.proposedActions || []).length} 项</span>
-                {session.signoff ? <span className="gp5-chip">已签注</span> : <span className="gp5-signoff"><input value={signoffNote} onChange={(e) => setSignoffNote(e.target.value)} placeholder="签注附注（可选）" aria-label="签注附注" /><button type="button" className="gp5-btn is-primary" onClick={() => void sign()} disabled={busy}>签注结论</button></span>}
-              </div>
-            </section>
-          ) : null}
+
+              {workspaceView === 'arguments' ? (
+                <section className="gp5-arguments" data-testid="gp5-arguments" aria-labelledby="gp5-arguments-title">
+                <header className="gp5-arguments-head">
+                  <div>
+                    <div className="gp5-overline"><span>论证阅读</span></div>
+                    <h2 id="gp5-arguments-title">第 {shownRound} 轮正式陈词</h2>
+                    <p>左侧按席位定位观点，右侧阅读 Markdown 全文；完整工具过程仍留在各席原生会话。</p>
+                  </div>
+                  <span className="gp5-chip">{roundContributions.length} 条正式记录</span>
+                </header>
+                {roundContributions.length ? (
+                  <>
+                    <div className="gp5-argument-toolbar">
+                      <div className="gp5-argument-lens" role="group" aria-label="筛选陈词类型">
+                        <button type="button" aria-pressed={argumentLens === 'all'} onClick={() => setArgumentLens('all')}>全部 {orderedRoundContributions.length}</button>
+                        <button type="button" aria-pressed={argumentLens === 'members'} onClick={() => setArgumentLens('members')}>席位陈词 {memberCount}</button>
+                        <button type="button" aria-pressed={argumentLens === 'chair'} onClick={() => setArgumentLens('chair')}>主席收声 {chairCount}</button>
+                      </div>
+                      <label className="gp5-argument-search">
+                        <span className="gp5-sr-only">搜索本轮陈词</span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.2 4.2" /></svg>
+                        <input value={argumentQuery} onChange={(event) => setArgumentQuery(event.target.value)} placeholder="搜索席位、观点或协议…" aria-label="搜索本轮陈词" />
+                      </label>
+                    </div>
+                    <div className="gp5-argument-workspace">
+                      <div className="gp5-argument-index" role="list" aria-label="本轮陈词索引">
+                        {visibleContributions.length ? visibleContributions.map((c) => {
+                          const phaseLabel = c.phase === 'moderation' ? (c.purpose === 'verdict' ? '终局汇总' : '主席小结') : c.phase === 'opening' ? '开场陈词' : '讨论陈词'
+                          const active = focusedContribution?.id === c.id
+                          const consensus = c.protocol?.consensus ? (c.protocol.consensus === 'yes' ? '共识一致' : '仍有分歧') : ''
+                          return (
+                            <button
+                              key={c.id} type="button" role="listitem"
+                              className={'gp5-argument-card' + (active ? ' is-active' : '')}
+                              data-testid="gp5-argument-card" data-seat-id={c.seatId}
+                              aria-pressed={active} onClick={() => setFocusContributionId(c.id)}
+                              style={{ '--seat-hue': SEAT_HUE[c.seatId] || 'var(--gp5-brand)' } as CSSProperties}
+                            >
+                              <SeatMedal seatId={c.seatId} size="sm" />
+                              <span className="gp5-argument-item-copy">
+                                <span className="gp5-argument-item-top"><b>{c.seatName || v5SeatName(seats, c.seatId, session)}</b><em>{phaseLabel}</em></span>
+                                <span className="gp5-argument-item-preview">{plainPreview(c.content, 116)}</span>
+                                <small>{fmtTime(c.createdAt)}{consensus ? ' · ' + consensus : ''}</small>
+                              </span>
+                            </button>
+                          )
+                        }) : <div className="gp5-argument-nomatch">没有符合条件的陈词。换个关键词，或切回「全部」。</div>}
+                      </div>
+                      <div className="gp5-argument-reader">
+                        {focusedContribution ? (() => {
+                          const c = focusedContribution
+                          const phaseLabel = c.phase === 'moderation' ? (c.purpose === 'verdict' ? '终局汇总' : '主席小结') : c.phase === 'opening' ? '开场陈词' : '讨论陈词'
+                          const protocol = c.protocol || {}
+                          return (
+                            <article className="gp5-argument-document" data-testid="gp5-argument-document" data-contribution-id={c.id} data-seat-id={c.seatId} style={{ '--seat-hue': SEAT_HUE[c.seatId] || 'var(--gp5-brand)' } as CSSProperties}>
+                              <header className="gp5-document-head">
+                                <div className="gp5-document-identity">
+                                  <SeatMedal seatId={c.seatId} />
+                                  <div><small>{phaseLabel}</small><h3>{c.seatName || v5SeatName(seats, c.seatId, session)}</h3></div>
+                                </div>
+                                <div className="gp5-document-actions">
+                                  <time>{fmtTime(c.createdAt)}</time>
+                                  <button type="button" className="gp5-document-copy" onClick={() => void copyArgument(c.content, c.id)}>{copiedContributionId === c.id ? '已复制' : '复制全文'}</button>
+                                </div>
+                              </header>
+                              <div className="gp5-document-origin">
+                                <code>{c.id}</code>
+                                {c.durationMs ? <span className="gp5-chip">历时 {fmtTraceSpan(c.durationMs)}</span> : null}
+                                {c.usage?.steps ? <span className="gp5-chip">{c.usage.steps} 步</span> : null}
+                              </div>
+                              <div className="gp5-argument-body"><MarkdownText text={c.content} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }} /></div>
+                              <footer>
+                                {protocol.consensus ? <span className="gp5-chip">共识 {protocol.consensus === 'yes' ? '一致' : '仍有分歧'}</span> : null}
+                                {protocol.confidence ? <span className="gp5-chip">置信度 {protocol.confidence}</span> : null}
+                                {protocol.residual ? <span className="gp5-chip">剩余分歧 {protocol.residual}</span> : null}
+                                {protocol.discussionAct ? <span className="gp5-chip">动作 {protocol.discussionAct}</span> : null}
+                              </footer>
+                            </article>
+                          )
+                        })() : <div className="gp5-argument-no-document">选择左侧一条陈词开始阅读。</div>}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="gp5-arguments-empty">本轮尚未产生正式陈词。</div>
+                )}
+                </section>
+              ) : null}
+            </div>
+
+            <aside className="gp5-decision-rail" aria-label="决策摘要">
+              <section
+                className={'gp5-rail-card gp5-outcome-card' + (hasVerdict ? ' gp5-verdict-band' : '')}
+                data-testid={hasVerdict ? 'gp5-verdict-band' : 'gp5-outcome-live'}
+              >
+                <header className="gp5-rail-card-head">
+                  <div>
+                    <div className="gp5-overline"><span>{hasVerdict ? '决议资产' : '场次焦点'}</span></div>
+                    <h2>{hasVerdict ? '终局结论' : '当前正在发生什么'}</h2>
+                  </div>
+                  <span className={'gp5-status ' + v5StatusClass(session.status)}><i />{hasVerdict ? (session.signoff ? '已签注' : '待签注') : V5_STATUS_LABEL[session.status]}</span>
+                </header>
+                {hasVerdict ? (
+                  <>
+                    <div className="gp5-verdict-overview">
+                      <div className={'gp5-verdict-summary' + (verdictExpanded ? ' is-expanded' : '')}>
+                        <h3>{verdictSummary}</h3>
+                      </div>
+                      {verdictSummary.length > 140 ? (
+                        <button type="button" className="gp5-verdict-toggle" onClick={() => setVerdictExpanded((open) => !open)}>{verdictExpanded ? '收起摘要' : '展开完整摘要'}</button>
+                      ) : null}
+                      {verdictRecommendation ? (
+                        <div className="gp5-verdict-recommendation"><span>建议采用</span><p>{verdictRecommendation}</p></div>
+                      ) : null}
+                      <div className="gp5-verdict-facts">
+                        <span className="gp5-chip">覆盖 {coverage.length} 项</span>
+                        <span className="gp5-chip">行动 {proposedActions.length} 项</span>
+                        {session.signoff ? <span className="gp5-chip">已签注</span> : <span className="gp5-signoff"><input value={signoffNote} onChange={(e) => setSignoffNote(e.target.value)} placeholder="签注附注（可选）" aria-label="签注附注" /><button type="button" className="gp5-btn is-primary" onClick={() => void sign()} disabled={busy}>签注结论</button></span>}
+                      </div>
+                    </div>
+                    {proposedActions.length ? (
+                      <>
+                        <span className="gp5-rail-section-title" style={{ padding: '0 18px 8px' }}>建议行动</span>
+                        <div className="gp5-action-list">
+                          {proposedActions.map((item, index) => (
+                            <article key={item.id || index} className="gp5-action-item">
+                              <i>{String(index + 1).padStart(2, '0')}</i>
+                              <div>
+                                <strong>{item.action || '未命名行动'}</strong>
+                                {item.rationale ? <p>{item.rationale}</p> : null}
+                                {(item.suggestedOwner || item.risk || item.acceptanceEvidence) ? (
+                                  <small>
+                                    {item.suggestedOwner ? <span>负责 {item.suggestedOwner}</span> : null}
+                                    {item.risk ? <span>风险 {item.risk}</span> : null}
+                                    {item.acceptanceEvidence ? <span>验收 {item.acceptanceEvidence}</span> : null}
+                                  </small>
+                                ) : null}
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      </>
+                    ) : null}
+                    {(conditions.length || risks.length || disagreements.length) ? (
+                      <details className="gp5-rail-disclosure">
+                        <summary>成立条件、风险与未决项 <span>{conditions.length + risks.length + disagreements.length}</span></summary>
+                        <div className="gp5-rail-disclosure-body">
+                          <ul className="gp5-fact-list">
+                            {conditions.map((item, index) => <li key={'condition-' + index}><strong>成立条件</strong>{item}</li>)}
+                            {risks.map((item, index) => <li key={'risk-' + index}><strong>风险</strong>{item}</li>)}
+                            {disagreements.map((item, index) => <li key={'disagreement-' + index}><strong>保留分歧</strong>{item}</li>)}
+                          </ul>
+                        </div>
+                      </details>
+                    ) : null}
+                    {coverage.length ? (
+                      <details className="gp5-rail-disclosure">
+                        <summary>验收覆盖 · {addressedCoverage}/{coverage.length}</summary>
+                        <div className="gp5-rail-disclosure-body">
+                          <div className="gp5-coverage-list">
+                            {coverage.map((item, index) => (
+                              <div key={index} className="gp5-coverage-row"><div><b>{item.criterion || '未命名验收项'}</b>{item.note || item.status || '已处理'}</div></div>
+                            ))}
+                          </div>
+                        </div>
+                      </details>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className="gp5-focus-panel">
+                    <p>{decisionDetail}</p>
+                    <div className="gp5-focus-steps" aria-label="本轮推进步骤">
+                      <div className={'gp5-focus-step' + (roundResponders ? ' is-done' : '')}><i aria-hidden="true" /><b>席位形成正式陈词</b><em>{roundResponders}/{totalSeats} 已回执</em></div>
+                      <div className={'gp5-focus-step' + (chairSettled ? ' is-done' : chairLive ? ' is-live' : '')}><i aria-hidden="true" /><b>独立主席收束本轮</b><em>{chairSettled ? '已收声' : chairLive ? '主持中' : '待开始'}</em></div>
+                      <div className="gp5-focus-step"><i aria-hidden="true" /><b>形成结论并交由你签注</b><em>{hasVerdict ? '已形成' : '尚未形成'}</em></div>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section className="gp5-rail-card" data-testid="gp5-issues">
+                <header className="gp5-rail-card-head">
+                  <div><div className="gp5-overline"><span>分歧台账</span></div><h2>还没解开的分歧</h2></div>
+                  <span className="gp5-issue-count" aria-label={`${openIssues.length} 条未解分歧`}>{openIssues.length}</span>
+                </header>
+                {sortedOpenIssues.length ? (
+                  <div className="gp5-issue-list">
+                    {sortedOpenIssues.map((issue) => (
+                      <article key={issue.id} className={'gp5-issue-row' + (issue.blocking ? ' is-blocking' : '')}>
+                        <div className="gp5-issue-row-head"><span>{issue.blocking ? '阻塞收口' : issue.status === 'dissent' ? '保留异议' : '待闭合'}</span><small>R{issue.lastSeenIn || issue.round} · {issue.seatName || v5SeatName(seats, issue.seatId || '', session)}</small></div>
+                        <strong>{issue.summary}</strong>
+                        <dl>
+                          {issue.disposition ? <div><dt>当前处置</dt><dd>{issue.disposition}</dd></div> : null}
+                          {issue.verification ? <div><dt>下一步</dt><dd>{issue.verification}</dd></div> : null}
+                          {issue.flipCondition ? <div><dt>翻转条件</dt><dd>{issue.flipCondition}</dd></div> : null}
+                          {issue.challengedClaim ? <div><dt>争点</dt><dd>{issue.challengedClaim}</dd></div> : null}
+                        </dl>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="gp5-issues-empty"><i aria-hidden="true">✓</i><div><strong>当前没有未闭合分歧</strong><p>新分歧一旦进入台账，会连同阻塞级别、翻转条件和下一步核验出现在这里。</p></div></div>
+                )}
+                {resolvedIssues.length ? (
+                  <details className="gp5-rail-disclosure">
+                    <summary>已闭合记录 <span>{resolvedIssues.length}</span></summary>
+                    <div className="gp5-rail-disclosure-body">
+                      <ul className="gp5-fact-list">
+                        {resolvedIssues.map((issue) => <li key={issue.id}><strong>{issue.summary}</strong>{issue.resolutionEvidence || issue.disposition || `已在第 ${issue.resolvedIn || issue.round} 轮闭合`}</li>)}
+                      </ul>
+                    </div>
+                  </details>
+                ) : null}
+              </section>
+
+              {(session.notes || []).length ? (
+                <section className="gp5-rail-card" data-testid="gp5-notes">
+                  <header className="gp5-rail-card-head">
+                    <div><div className="gp5-overline"><span>人工输入</span></div><h2>你在会中的介入</h2></div>
+                    <span className="gp5-issue-count">{session.notes.length}</span>
+                  </header>
+                  <div className="gp5-rail-compact-list">
+                    {session.notes.slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 4).map((note) => (
+                      <blockquote key={note.id} className="gp5-rail-compact-item">
+                        <b>{note.kind === 'answer' ? '回答' : note.kind === 'ask' ? '向席位提问' : note.kind === 'gate' ? '人工放行' : '补充说明'} · {fmtTime(note.createdAt)}</b>
+                        {note.text}
+                      </blockquote>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
+              {(session.warnings || []).length ? (
+                <section className="gp5-rail-card" data-testid="gp5-warnings">
+                  <header className="gp5-rail-card-head">
+                    <div><div className="gp5-overline"><span>运行提醒</span></div><h2>需要留意的过程信号</h2></div>
+                    <span className="gp5-issue-count">{session.warnings!.length}</span>
+                  </header>
+                  <ul className="gp5-rail-warning-list">{session.warnings!.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+                </section>
+              ) : null}
+            </aside>
+          </div>
         </div>
       </main>
     </div>
@@ -4948,24 +5595,21 @@ function considerPantheonTopology(session: SessionDetail) {
 const PANTHEON_DOCK_STYLE = `
 [data-composer-dock]:has([data-gp5-seat-dock-host]){flex-wrap:wrap;gap:4px}
 [data-gp5-seat-dock-host]{flex:1 1 100%;display:flex;justify-content:center;min-width:0;padding-top:2px}
-.gp5-seat-dock{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;width:min(100%,780px);max-width:100%;min-width:0;padding:8px;border:1px solid var(--dsw-alias-border-l2);border-radius:18px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);font-family:var(--font-sans,"Noto Sans SC","Microsoft YaHei UI",sans-serif);font-size:11px;box-shadow:0 18px 42px -30px color-mix(in srgb,var(--dsw-alias-tooltip-bg) 32%,transparent),inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 20%,transparent)}
+.gp5-seat-dock{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;width:min(100%,780px);max-width:100%;min-width:0;color:var(--dsw-alias-label-primary);font-family:var(--font-sans,"Noto Sans SC","Microsoft YaHei UI",sans-serif);font-size:11px}
 .gp5-seat-dock *{box-sizing:border-box}
 .gp5-seat-dock button,.gp5-seat-dock select{font:inherit}
 .gp5-seat-dock button{cursor:pointer}
 .gp5-seat-dock button:disabled{cursor:not-allowed}
-.gp5-seat-dock-summary{min-width:0;display:flex;align-items:center;gap:9px;min-height:46px;padding:4px 10px 4px 5px;border:1px solid transparent;border-radius:13px;color:inherit;background:transparent;text-align:left;transition:border-color 160ms cubic-bezier(.22,1,.36,1),background-color 160ms cubic-bezier(.22,1,.36,1)}
-.gp5-seat-dock-summary:hover,.gp5-seat-dock-summary[aria-expanded="true"]{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-interactive-bg-hover)}
+.gp5-seat-dock-summary{min-width:280px;max-width:100%;display:flex;align-items:center;gap:9px;min-height:50px;padding:6px 12px 6px 7px;border:1px solid var(--dsw-alias-border-l2);border-radius:18px;color:inherit;background:var(--dsw-alias-bg-layer-1);text-align:left;box-shadow:0 18px 42px -30px color-mix(in srgb,var(--dsw-alias-tooltip-bg) 32%,transparent),inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 20%,transparent);transition:border-color 160ms cubic-bezier(.22,1,.36,1),background-color 160ms cubic-bezier(.22,1,.36,1),transform 160ms cubic-bezier(.22,1,.36,1)}
+.gp5-seat-dock-summary:hover,.gp5-seat-dock-summary[aria-expanded="true"]{border-color:var(--dsw-alias-border-l4);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 92%,var(--dsw-alias-bg-layer-2));transform:translateY(-1px)}
+.gp5-seat-dock-summary:active{transform:translateY(0) scale(.99)}
 .gp5-seat-dock-summary-mark{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:10px;color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,var(--dsw-alias-bg-layer-2))}
 .gp5-seat-dock-summary-copy{min-width:0;display:flex;flex-direction:column;gap:2px}
 .gp5-seat-dock-summary-copy b{font-size:11.5px;font-weight:680;line-height:1.25}
 .gp5-seat-dock-summary-copy small{overflow:hidden;color:var(--dsw-alias-label-secondary);font-size:9.5px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}
 .gp5-seat-dock-summary-action{margin-left:4px;color:var(--dsw-alias-brand-primary);font-size:10px;font-weight:660;white-space:nowrap}
-.gp5-seat-dock-start{display:inline-flex;align-items:center;justify-content:center;min-width:112px;min-height:44px;padding:0 17px;border:1px solid var(--dsw-alias-brand-primary);border-radius:13px;color:var(--dsw-alias-label-primary-inverted);background:var(--dsw-alias-brand-primary);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 18%,transparent);font-size:11.5px;font-weight:680;white-space:nowrap;transition:transform 160ms cubic-bezier(.22,1,.36,1),filter 160ms cubic-bezier(.22,1,.36,1)}
-.gp5-seat-dock-start:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px)}
-.gp5-seat-dock-start:active:not(:disabled){transform:translateY(0) scale(.985)}
-.gp5-seat-dock-start:disabled{opacity:.42}
-.gp5-seat-dock-summary:focus-visible,.gp5-seat-dock-start:focus-visible,.gp5-seat-dock-seat:focus-visible,.gp5-seat-dock-paths button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
-.gp5-seat-dock-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:13px;padding:15px;border-top:1px solid var(--dsw-alias-border-l2);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,var(--dsw-alias-bg-base));animation:gp5-dock-settings-in 180ms cubic-bezier(.22,1,.36,1) both}
+.gp5-seat-dock-summary:focus-visible,.gp5-seat-dock-seat:focus-visible,.gp5-seat-dock-paths button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
+.gp5-seat-dock-panel{flex:1 0 100%;display:flex;flex-direction:column;gap:13px;padding:15px;border:1px solid var(--dsw-alias-border-l2);border-radius:18px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 18px 42px -30px color-mix(in srgb,var(--dsw-alias-tooltip-bg) 32%,transparent),inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 20%,transparent);animation:gp5-dock-settings-in 180ms cubic-bezier(.22,1,.36,1) both}
 .gp5-seat-dock-row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.9fr);gap:16px;align-items:start}
 .gp5-seat-dock-group{min-width:0;display:flex;flex-direction:column;gap:8px}
 .gp5-seat-dock-label{color:var(--dsw-alias-label-secondary);font-size:10px;font-weight:650;letter-spacing:.035em}
@@ -4987,11 +5631,11 @@ const PANTHEON_DOCK_STYLE = `
 .gp5-seat-dock-paths small{overflow:hidden;max-width:100%;color:var(--dsw-alias-label-tertiary);font-size:7.5px;text-overflow:ellipsis;white-space:nowrap}
 .gp5-seat-dock-fixed{display:flex;align-items:center;gap:9px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-size:9.5px;line-height:1.55}
 .gp5-seat-dock-chair{display:inline-flex;align-items:center;min-height:25px;flex:none;padding:0 8px;border-radius:7px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2);font-size:9px;font-weight:680;white-space:nowrap}
-.gp5-seat-dock-error{grid-column:1/-1;padding:0 8px 5px;color:var(--dsw-alias-state-error-primary);font-size:10px;line-height:1.5}
+.gp5-seat-dock-error{flex:1 0 100%;padding:6px 10px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 34%,var(--dsw-alias-border-l2));border-radius:10px;color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-bg-layer-1);font-size:10px;line-height:1.5;text-align:center}
 @keyframes gp5-dock-settings-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 @media (max-width:720px){.gp5-seat-dock-row{grid-template-columns:minmax(0,1fr)}.gp5-seat-dock-fixed{align-items:flex-start;flex-direction:column}}
-@media (max-width:560px){.gp5-seat-dock{grid-template-columns:minmax(0,1fr)}.gp5-seat-dock-start{width:100%}.gp5-seat-dock-summary-action{margin-left:auto}.gp5-seat-dock-panel{padding:14px 11px}}
-@media (prefers-reduced-motion:reduce){.gp5-seat-dock-panel{animation:none}.gp5-seat-dock-summary,.gp5-seat-dock-start,.gp5-seat-dock-seat{transition:none}}
+@media (max-width:560px){.gp5-seat-dock-summary{min-width:0;width:100%}.gp5-seat-dock-summary-action{margin-left:auto}.gp5-seat-dock-panel{padding:14px 11px}}
+@media (prefers-reduced-motion:reduce){.gp5-seat-dock-panel{animation:none}.gp5-seat-dock-summary,.gp5-seat-dock-seat{transition:none}}
 `
 
 interface PantheonDockProps {
@@ -5016,6 +5660,9 @@ function PantheonComposerDock(props: PantheonDockProps) {
   const [checking, setChecking] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const submitRef = useRef<() => void>(() => {})
+  const draftRef = useRef(draft)
+  draftRef.current = draft
 
   useEffect(() => {
     if (preset !== 'pantheon' || !sessionId) return
@@ -5048,8 +5695,6 @@ function PantheonComposerDock(props: PantheonDockProps) {
     return () => { cancelled = true }
   }, [preset, sessionId])
 
-  if (preset !== 'pantheon' || !sessionId || bound || checking) return null
-
   const seatMap = new Map(seats.map((s) => [s.id, s]))
   const displayIds = seats.length ? seats.map((s) => s.id) : ['gaea', 'codex', 'grok', 'zcode']
   const seatLabel = (id: string) => seatMap.get(id)?.name || ({ gaea: 'Gaea', codex: 'Codex', grok: 'Grok', zcode: 'ZCode' }[id] || id)
@@ -5069,6 +5714,7 @@ function PantheonComposerDock(props: PantheonDockProps) {
     const text = draft.trim()
     if (!text) { setError('先在输入框写下议题，再开始议事'); return }
     if (!roster.length) { setError('至少保留一个参与席位'); return }
+    if (busy) return
     setBusy(true); setError('')
     const firstLine = text.split(/\r?\n/).map((x) => x.trim()).find(Boolean) || '未命名议题'
     try {
@@ -5094,11 +5740,47 @@ function PantheonComposerDock(props: PantheonDockProps) {
       setBusy(false)
     }
   }
+  submitRef.current = () => { if (!busy) void submit() }
+
+  useEffect(() => {
+    if (preset !== 'pantheon' || !sessionId || bound || checking) return
+    const body = [...document.querySelectorAll<HTMLElement>('[data-conversation-session]')]
+      .find((element) => element.getAttribute('data-conversation-session') === sessionId)
+    const card = body?.querySelector<HTMLElement>('[data-composer-card]')
+    if (!card) return
+    // 原生发送箭头和 Enter 都进入同一个开场动作。拦截只在空白根尚未绑定会场时
+    // 存在；start 成功后 dock 卸载，后续输入恢复为普通主席对话。
+    const interceptClick = (event: MouseEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const button = target.closest<HTMLButtonElement>('button[aria-busy]')
+      if (!button || button.disabled || !card.contains(button) || !draftRef.current.trim()) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      submitRef.current()
+    }
+    const interceptEnter = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+      const target = event.target
+      if (!(target instanceof Element) || !target.closest('[data-composer-input]') || !draftRef.current.trim()) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      submitRef.current()
+    }
+    card.addEventListener('click', interceptClick, true)
+    card.addEventListener('keydown', interceptEnter, true)
+    return () => {
+      card.removeEventListener('click', interceptClick, true)
+      card.removeEventListener('keydown', interceptEnter, true)
+    }
+  }, [preset, sessionId, bound, checking])
+
+  if (preset !== 'pantheon' || !sessionId || bound || checking) return null
 
   return (
     <>
       <style>{PANTHEON_DOCK_STYLE}</style>
-      <section className={'gp5-seat-dock' + (setupOpen ? ' is-open' : '')} data-testid="gp5-seat-dock" aria-label="众神殿议事设置">
+      <section className={'gp5-seat-dock' + (setupOpen ? ' is-open' : '')} data-testid="gp5-seat-dock" aria-label="众神殿议事设置" aria-busy={busy}>
         <button
           type="button"
           className="gp5-seat-dock-summary"
@@ -5108,13 +5790,10 @@ function PantheonComposerDock(props: PantheonDockProps) {
         >
           <span className="gp5-seat-dock-summary-mark"><V5NetworkIcon /></span>
           <span className="gp5-seat-dock-summary-copy">
-            <b>众神圆桌</b>
+            <b>{busy ? '正在开场…' : '众神圆桌'}</b>
             <small>{roster.length} 席 · {pantheonPathLabel(path)} · 独立主席</small>
           </span>
           <span className="gp5-seat-dock-summary-action">{setupOpen ? '收起设置' : '议事设置'}</span>
-        </button>
-        <button type="button" className="gp5-seat-dock-start" onClick={() => void submit()} disabled={busy || !draft.trim() || !roster.length}>
-          {busy ? '正在开场' : '开始议事'}
         </button>
         {setupOpen ? (
           <div className="gp5-seat-dock-panel" id="gp5-seat-dock-settings">
@@ -5247,6 +5926,22 @@ async function openPantheonIssueRoom(issueId: string) {
 }
 
 function PantheonV5Panel({ sessionId: roomRootId }: { sessionId?: string } = {}) {
+  // 众神殿会单独进入阅读态：首次激活「众神殿」页签时把右侧栏折到边轨，
+  // 让论证区拿到完整横向空间。只处理进入页签这一拍；用户随后手动展开时，
+  // 后续轮询与会话刷新都不会再把右栏抢回去。
+  useEffect(() => {
+    if (!roomRootId) return
+    const ctx = gateCtx as { get?: (name: string) => unknown } | null
+    const sidebar = ctx?.get?.('sidebarRight') as {
+      isExpanded?: () => boolean
+      toggleExpanded?: () => void
+    } | undefined
+    try {
+      if (sidebar?.isExpanded?.() && typeof sidebar.toggleExpanded === 'function') sidebar.toggleExpanded()
+    } catch (cause) {
+      console.warn('[gaea-pantheon] 折叠右侧栏失败：' + String((cause as Error)?.message || cause))
+    }
+  }, [roomRootId])
   const [sessions, setSessions] = useState<SessionRow[]>([])
   const [seats, setSeats] = useState<SeatRow[]>([])
   const [selected, setSelected] = useState('')
@@ -5376,7 +6071,7 @@ function PantheonV5Panel({ sessionId: roomRootId }: { sessionId?: string } = {})
   }, [])
   return (
     <div className="gp5-root">
-      <style>{THEME_STYLE + V5_STYLE}</style>
+      <style>{THEME_STYLE + V5_STYLE + V5_DESK_STYLE}</style>
       {phase === 'failed' ? (
         <div className="gp5-shell"><div className="gp5-home"><div className="gp5-empty" data-testid="gp5-error"><div><h3>众神殿数据面不可用</h3><p>{error}</p><button type="button" className="gp5-btn is-primary" onClick={refresh}>重新连接</button></div></div></div></div>
       ) : phase === 'loading' && view === 'home' ? (

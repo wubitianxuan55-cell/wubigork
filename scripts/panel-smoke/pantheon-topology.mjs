@@ -55,10 +55,13 @@ function rowOf(session) {
 export default {
   id: 'gaea-pantheon',
   gate: { sessionId: ROOT, preset: 'pantheon' },
-  uiWorkspace: () => ({
-    openSession: async () => {},
-    workspaces: { list: { getSnapshot: () => ({ items: [{ workspaceId: 'ws-core', title: 'Gaea', path: 'C:/AI/Gaea' }] }) } },
-  }),
+  uiWorkspace: (state) => {
+    state.sidebarRightExpanded = true
+    return {
+      openSession: async () => {},
+      workspaces: { list: { getSnapshot: () => ({ items: [{ workspaceId: 'ws-core', title: 'Gaea', path: 'C:/AI/Gaea' }] }) } },
+    }
+  },
   stubs: (React) => ({
     MarkdownText: (props) => React.createElement('pre', { 'data-stub': 'MarkdownText' }, props.text),
   }),
@@ -71,20 +74,25 @@ export default {
     if (endpoint === 'get') return ok({ session, suggestedNextRound: 2, stop: null, chairReceipts: [] })
     if (endpoint === 'syncWorkspaceRooms') return ok({ attached: [], skipped: [] })
   },
-  async steps({ t, qa, state, text, act, sleep }) {
+  async steps({ t, qa, state, text, act, sleep, click, byText }) {
     const wait = (ms) => act(async () => { await sleep(ms) })
     await wait(80)
     t('门卫把众神殿页签挂在编队（order 30）右侧相邻位', state.registered.some((r) => r.name === 'conversation.view' && r.id === 'pantheon-v5-room' && r.order === 31), JSON.stringify(state.registered))
+    t('首次激活众神殿页签时自动折叠右侧工作空间列', state.sidebarRightExpanded === false && state.sidebarRightToggles === 1, JSON.stringify({ expanded: state.sidebarRightExpanded, toggles: state.sidebarRightToggles }))
     t('会场初始 0 个子席：不自动打开任务管理', state.betterOpens.length === 0)
 
+    state.sidebarRightExpanded = true
     state.roomChildren = 1
     await wait(850)
+    t('用户随后手动展开右栏后，轮询与重绘不会再次抢着折叠', state.sidebarRightExpanded === true && state.sidebarRightToggles === 1, JSON.stringify({ expanded: state.sidebarRightExpanded, toggles: state.sidebarRightToggles }))
     t('父对话首次派生子席：强制打开 better-sidebar 原生任务管理（默认 graph）', state.betterOpens.length === 1
       && state.betterOpens[0]?.seed?.type === 'subagent'
       && state.betterOpens[0]?.seed?.title === '任务管理'
       && state.betterOpens[0]?.scope?.sessionId === ROOT)
     await wait(850)
     t('每个根会话只自动打开一次，轮询不再抢焦点', state.betterOpens.length === 1)
+    await click(byText('button', '论证阅读'))
+    await wait(50)
     const argumentCards = qa('[data-testid="gp5-argument-card"]')
     const argumentText = qa('[data-testid="gp5-arguments"]')[0]?.textContent || ''
     t('众神殿标签页同步显示当前轮逐席论证正文', qa('[data-testid="gp5-arguments"]').length === 1

@@ -1346,6 +1346,293 @@ var V5_STYLE = `
 @media (max-width:520px){.gp5-setup-seat-list{grid-template-columns:minmax(0,1fr)}.gp5-invoke-summary-copy small{max-width:190px}.gp5-path-picker button{padding-inline:7px}}
 @media (prefers-reduced-motion:reduce){.gp5-root *,.gp5-root *::before,.gp5-root *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 `;
+var V5_DESK_STYLE = `
+.gp5-root{container-type:inline-size;container-name:gp5-desk}
+.gp5-desk-header{min-height:66px;padding:10px clamp(16px,2.4vw,28px);background:color-mix(in srgb,var(--gp5-panel) 92%,var(--gp5-bg))}
+.gp5-issue-heading{min-width:0}
+.gp5-issue-heading>span{display:block;margin-bottom:2px;color:var(--gp5-brand);font-size:9px;font-weight:720;letter-spacing:.1em}
+.gp5-desk-header .gp5-issue-title{align-items:flex-start;flex-direction:column;gap:2px}
+.gp5-desk-header .gp5-issue-title h1{max-width:100%;font-size:15.5px;letter-spacing:-.012em}
+.gp5-desk-header .gp5-issue-title .gp5-status{margin-top:0}
+.gp5-desk-header .gp5-issue-actions{gap:4px;flex-wrap:nowrap}
+.gp5-desk-header .gp5-btn{min-height:34px;padding-inline:11px;border-radius:10px}
+.gp5-desk-canvas{padding:clamp(18px,2.2vw,30px) clamp(18px,3vw,46px) clamp(176px,19vh,228px)}
+.gp5-desk-inner{width:100%;max-width:1480px}
+.gp5-command-deck{position:relative;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(370px,.65fr);overflow:hidden;border:1px solid color-mix(in srgb,var(--gp5-brand) 16%,var(--gp5-line));border-radius:22px;background:var(--gp5-panel);box-shadow:0 26px 64px -48px color-mix(in srgb,var(--gp5-ink) 44%,transparent),inset 0 1px 0 var(--gp5-shine)}
+.gp5-brief-lead{position:relative;min-width:0;padding:clamp(24px,2.6vw,36px);background:radial-gradient(ellipse 74% 100% at 0 0,color-mix(in srgb,var(--gp5-brand) 8%,transparent) 0,transparent 72%)}
+.gp5-brief-lead::before{content:"";position:absolute;left:0;top:30px;bottom:30px;width:3px;border-radius:0 3px 3px 0;background:var(--gp5-brand)}
+.gp5-overline{display:flex;align-items:center;gap:8px;color:var(--gp5-muted);font-size:9.5px;font-weight:720;letter-spacing:.11em;line-height:1.3}
+.gp5-overline-mark{display:inline-grid;place-items:center;width:24px;height:24px;border:1px solid color-mix(in srgb,var(--gp5-brand) 24%,var(--gp5-line));border-radius:8px;color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 6%,var(--gp5-panel));letter-spacing:0}
+.gp5-live-dot{width:6px;height:6px;flex:none;border-radius:50%;background:var(--gp5-faint)}
+.gp5-live-dot.is-live{background:var(--gp5-info);box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-info) 13%,transparent);animation:gp5-desk-pulse 1.8s ease-in-out infinite}
+.gp5-brief-lead h2{max-width:760px;margin:14px 0 0;color:var(--gp5-ink);font-size:clamp(25px,2.45vw,36px);font-weight:735;line-height:1.23;letter-spacing:-.035em;text-wrap:balance}
+.gp5-brief-lead>p{max-width:72ch;margin:13px 0 0;color:var(--gp5-muted);font-size:12.5px;line-height:1.78;text-wrap:pretty}
+.gp5-brief-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:18px}
+.gp5-brief-meta .gp5-chip{min-height:25px;background:color-mix(in srgb,var(--gp5-raised) 72%,transparent)}
+.gp5-pulse-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin:0;padding:1px;border-left:1px solid var(--gp5-line);background:var(--gp5-line)}
+.gp5-pulse-item{min-width:0;padding:21px clamp(18px,2vw,26px);background:color-mix(in srgb,var(--gp5-panel) 91%,var(--gp5-bg))}
+.gp5-pulse-item dt{color:var(--gp5-muted);font-size:9.5px;font-weight:680;letter-spacing:.05em}
+.gp5-pulse-item dd{display:flex;align-items:baseline;gap:4px;margin:6px 0 0;color:var(--gp5-ink);font-variant-numeric:tabular-nums}
+.gp5-pulse-item dd strong{font-size:clamp(25px,2.3vw,33px);font-weight:720;letter-spacing:-.04em;line-height:1}
+.gp5-pulse-item dd span{color:var(--gp5-muted);font-size:12px;font-weight:620}
+.gp5-pulse-item small{display:block;margin-top:7px;overflow:hidden;color:var(--gp5-faint);font-size:9.5px;line-height:1.45;text-overflow:ellipsis;white-space:nowrap}
+.gp5-action-zone{display:grid;gap:10px;margin-top:14px}
+.gp5-action-zone:empty{display:none}
+.gp5-action-zone .gp5-control{margin-top:0;border-radius:16px;box-shadow:inset 0 1px 0 var(--gp5-shine)}
+.gp5-desk-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,354px);gap:18px;align-items:start;margin-top:16px}
+.gp5-desk-main{min-width:0;display:flex;flex-direction:column;gap:16px}
+.gp5-round-board{border-radius:20px;background:var(--gp5-panel);box-shadow:inset 0 1px 0 var(--gp5-shine)}
+.gp5-round-board-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:21px 22px 13px}
+.gp5-round-board-head h2,.gp5-arguments-head h2{margin:5px 0 0;color:var(--gp5-ink);font-size:19px;font-weight:710;letter-spacing:-.02em;line-height:1.3}
+.gp5-round-board-head .gp5-chip{margin-top:1px;background:color-mix(in srgb,var(--gp5-raised) 72%,transparent)}
+.gp5-round-board .gp5-round-dock{gap:14px;margin:0;padding:0 22px 16px;border:0;border-radius:0;background:transparent}
+.gp5-round-board .gp5-rounds{gap:3px;padding:3px;border:1px solid var(--gp5-line);border-radius:12px;background:var(--gp5-raised)}
+.gp5-round-board .gp5-rounds-label{padding-left:7px}
+.gp5-round-board .gp5-round{min-height:28px;border-radius:8px}
+.gp5-round-board .gp5-round:hover{color:var(--gp5-ink);background:var(--gp-hover)}
+.gp5-round-board .gp5-round.is-current:not(.is-selected){color:var(--gp5-info);background:color-mix(in srgb,var(--gp5-info) 8%,var(--gp5-rail-bg,var(--gp5-panel)))}
+.gp5-round-board .gp5-round-summary{max-width:42ch;overflow:hidden;text-overflow:ellipsis}
+.gp5-round-board .gp5-flow{overflow:visible;padding:19px 20px 20px;border-top:1px solid var(--gp5-line);background:var(--gp5-panel);background-image:none}
+.gp5-round-board .gp5-flow-grid{display:grid;grid-template-columns:minmax(168px,.58fr) minmax(0,2.1fr);gap:10px;align-items:stretch;min-width:0}
+.gp5-round-board .gp5-flow-source{display:flex;flex-direction:column;justify-content:center;padding:15px 16px;border-left:3px solid var(--gp5-brand);border-radius:14px;box-shadow:none}
+.gp5-round-board .gp5-flow-source::after,.gp5-round-board .gp5-flow-result::before,.gp5-round-board .gp5-lane::before,.gp5-round-board .gp5-lane::after{content:none}
+.gp5-round-board .gp5-flow-source small,.gp5-round-board .gp5-flow-result small{color:var(--gp5-brand);font-size:8.5px;letter-spacing:.09em}
+.gp5-round-board .gp5-flow-source b{margin-top:7px;font-size:12.5px;line-height:1.55;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.gp5-round-board .gp5-flow-source p{margin-top:8px;font-size:9.5px;line-height:1.7}
+.gp5-round-board .gp5-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gp5-round-board .gp5-lane{min-width:0}
+.gp5-round-board .gp5-agent-node{min-height:72px;padding:10px 11px;border-radius:14px;box-shadow:none}
+.gp5-round-board .gp5-agent-node:hover{transform:translateY(-1px);box-shadow:0 8px 22px -18px color-mix(in srgb,var(--gp5-ink) 48%,transparent)}
+.gp5-round-board .gp5-agent-node.is-live{box-shadow:inset 3px 0 0 var(--gp5-info);background:color-mix(in srgb,var(--gp5-info) 6%,var(--gp5-panel))}
+.gp5-round-board .gp5-agent-node.is-live::before{display:none}
+.gp5-round-board .gp5-node-copy strong{font-size:11.5px}
+.gp5-round-board .gp5-node-copy span{font-size:9px;line-height:1.45}
+.gp5-round-board .gp5-node-copy small{font-size:8.5px}
+.gp5-round-board .gp5-node-side{gap:3px}
+.gp5-round-board .gp5-node-side .gp5-status{min-height:21px;padding:1px 6px;font-size:8.5px}
+.gp5-round-board .gp5-node-open{font-size:8.5px;white-space:nowrap}
+.gp5-round-board .gp5-flow-result{grid-column:1/-1;display:grid;grid-template-columns:minmax(92px,.35fr) minmax(190px,.9fr) minmax(0,1.45fr);align-items:center;gap:14px;padding:13px 15px;border-right:3px solid var(--gp5-ok);border-radius:14px;box-shadow:none}
+.gp5-round-board .gp5-flow-result small{font-size:8.5px}
+.gp5-round-board .gp5-flow-result b{display:block;margin:0;font-size:11.5px;line-height:1.55;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.gp5-round-board .gp5-flow-result p{margin:0;font-size:9.5px;line-height:1.65}
+.gp5-round-board .gp5-flow-result.is-verdict{border-right-color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 5%,var(--gp5-panel))}
+.gp5-desk-main .gp5-arguments{overflow:hidden;margin-top:0;padding:0;border-radius:20px;background:var(--gp5-panel);box-shadow:inset 0 1px 0 var(--gp5-shine)}
+.gp5-arguments-head{align-items:flex-end;margin:0;padding:22px 22px 15px;border-bottom:1px solid var(--gp5-line)}
+.gp5-arguments-head p{max-width:74ch;margin-top:5px;font-size:10.5px;line-height:1.65}
+.gp5-argument-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--gp5-line);background:color-mix(in srgb,var(--gp5-raised) 54%,var(--gp5-panel))}
+.gp5-argument-lens{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--gp5-line);border-radius:11px;background:var(--gp5-panel)}
+.gp5-argument-lens button{min-height:28px;padding:0 10px;border:0;border-radius:8px;color:var(--gp5-muted);background:transparent;font-size:9.5px;font-weight:620;white-space:nowrap;transition:color 160ms var(--gp-ease),background-color 160ms var(--gp-ease),box-shadow 160ms var(--gp-ease)}
+.gp5-argument-lens button:hover{color:var(--gp5-ink)}
+.gp5-argument-lens button[aria-pressed="true"]{color:var(--gp5-ink);background:var(--gp-selected-fill);box-shadow:inset 0 0 0 1px var(--gp-selected-border);font-weight:690}
+.gp5-argument-search{position:relative;flex:0 1 250px;min-width:180px}
+.gp5-argument-search svg{position:absolute;left:10px;top:10px;color:var(--gp5-faint);pointer-events:none}
+.gp5-argument-search input{width:100%;height:34px;padding:0 10px 0 31px;border:1px solid var(--gp5-line);border-radius:10px;outline:0;color:var(--gp5-ink);background:var(--gp5-panel);font-size:10.5px}
+.gp5-argument-search input::placeholder{color:var(--gp5-faint)}
+.gp5-argument-search input:focus{border-color:color-mix(in srgb,var(--gp5-brand) 58%,var(--gp5-line));box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-brand) 9%,transparent)}
+.gp5-argument-workspace{display:grid;grid-template-columns:minmax(238px,.72fr) minmax(0,1.28fr);min-height:430px}
+.gp5-argument-index{min-width:0;max-height:690px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:9px;border-right:1px solid var(--gp5-line);background:color-mix(in srgb,var(--gp5-raised) 46%,var(--gp5-panel));scrollbar-width:thin}
+.gp5-argument-card{position:relative;appearance:none;display:grid;grid-template-columns:28px minmax(0,1fr);align-items:start;gap:9px;width:100%;min-width:0;padding:11px 10px;border:1px solid transparent;border-radius:12px;color:inherit;background:transparent;text-align:left;transition:border-color 170ms var(--gp-ease),background-color 170ms var(--gp-ease),transform 170ms var(--gp-ease)}
+.gp5-argument-card:hover{border-color:var(--gp5-line);background:var(--gp-hover)}
+.gp5-argument-card:active{transform:scale(.992)}
+.gp5-argument-card.is-active{border-color:color-mix(in srgb,var(--seat-hue,var(--gp5-brand)) 34%,var(--gp5-line));background:var(--gp5-panel);box-shadow:0 8px 22px -20px color-mix(in srgb,var(--gp5-ink) 50%,transparent)}
+.gp5-argument-card.is-active::before{content:"";position:absolute;left:-1px;top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;background:var(--seat-hue,var(--gp5-brand))}
+.gp5-argument-item-copy{min-width:0;display:block}
+.gp5-argument-item-top{display:flex;align-items:baseline;gap:7px;min-width:0}
+.gp5-argument-item-top b{overflow:hidden;color:var(--gp5-ink);font-size:10.5px;font-weight:690;text-overflow:ellipsis;white-space:nowrap}
+.gp5-argument-item-top em{flex:none;color:var(--gp5-muted);font-size:8.5px;font-style:normal}
+.gp5-argument-item-preview{display:-webkit-box;margin-top:5px;overflow:hidden;color:var(--gp5-muted);font-size:10px;line-height:1.6;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.gp5-argument-item-copy small{display:block;margin-top:7px;color:var(--gp5-faint);font-size:8.5px;font-variant-numeric:tabular-nums;line-height:1.35}
+.gp5-argument-reader{min-width:0;background:var(--gp5-panel)}
+.gp5-argument-document{display:flex;flex-direction:column;min-height:100%;height:100%;background:radial-gradient(ellipse 64% 62% at 100% 0,color-mix(in srgb,var(--seat-hue,var(--gp5-brand)) 5%,transparent) 0,transparent 72%)}
+.gp5-document-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:19px 22px 12px}
+.gp5-document-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.gp5-document-identity>div{min-width:0}
+.gp5-document-identity small{display:block;color:var(--gp5-muted);font-size:9px;font-weight:670;letter-spacing:.06em}
+.gp5-document-identity h3{overflow:hidden;margin:3px 0 0;color:var(--gp5-ink);font-size:15px;font-weight:720;letter-spacing:-.01em;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
+.gp5-document-actions{display:flex;align-items:center;gap:7px;flex:none}
+.gp5-document-actions time{color:var(--gp5-faint);font-size:9px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gp5-document-copy{min-height:29px;padding:0 9px;border:1px solid var(--gp5-line);border-radius:9px;color:var(--gp5-muted);background:var(--gp5-panel);font-size:9px;font-weight:620;white-space:nowrap;transition:color 160ms var(--gp-ease),border-color 160ms var(--gp-ease),background-color 160ms var(--gp-ease)}
+.gp5-document-copy:hover{color:var(--gp5-ink);border-color:var(--gp5-strong);background:var(--gp-hover)}
+.gp5-document-copy:active{transform:scale(.98)}
+.gp5-document-origin{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:0 22px 13px;border-bottom:1px solid var(--gp5-line)}
+.gp5-document-origin code{max-width:100%;overflow:hidden;color:var(--gp5-faint);font-family:var(--font-mono,"Cascadia Code",Consolas,monospace);font-size:8.5px;text-overflow:ellipsis;white-space:nowrap}
+.gp5-argument-document .gp5-argument-body{width:100%;max-width:880px;padding:21px 24px 28px;color:var(--gp5-ink);font-size:13px;line-height:1.9;overflow-wrap:anywhere}
+.gp5-argument-document .gp5-argument-body h1,.gp5-argument-document .gp5-argument-body h2,.gp5-argument-document .gp5-argument-body h3{letter-spacing:-.015em;text-wrap:balance}
+.gp5-argument-document .gp5-argument-body p{margin:0 0 1em}
+.gp5-argument-document>footer{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding:0 23px 21px}
+.gp5-argument-document>footer .gp5-chip{background:color-mix(in srgb,var(--gp5-raised) 72%,transparent)}
+.gp5-argument-nomatch,.gp5-argument-no-document{padding:28px 18px;color:var(--gp5-muted);font-size:10.5px;line-height:1.7;text-align:center}
+.gp5-argument-no-document{display:grid;place-items:center;min-height:280px}
+.gp5-decision-rail{position:sticky;top:0;display:flex;flex-direction:column;gap:12px;min-width:0;max-height:calc(100vh - 118px);overflow:auto;padding:0 2px 12px 0;scrollbar-width:thin}
+.gp5-rail-card{flex:none;min-width:0;overflow:hidden;border:1px solid var(--gp5-line);border-radius:18px;background:var(--gp5-panel);box-shadow:inset 0 1px 0 var(--gp5-shine)}
+.gp5-rail-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:18px 18px 12px}
+.gp5-rail-card-head h2{margin:5px 0 0;color:var(--gp5-ink);font-size:16px;font-weight:710;letter-spacing:-.018em;line-height:1.35}
+.gp5-rail-card-head .gp5-status,.gp5-rail-card-head>.gp5-chip{margin-top:2px}
+.gp5-outcome-card{border-color:color-mix(in srgb,var(--gp5-brand) 24%,var(--gp5-line));background:radial-gradient(ellipse 90% 55% at 100% 0,color-mix(in srgb,var(--gp5-brand) 8%,transparent) 0,transparent 72%),var(--gp5-panel)}
+.gp5-outcome-card.gp5-verdict-band{display:block;margin:0;padding:0}
+.gp5-verdict-overview{padding:0 18px 18px}
+.gp5-verdict-summary h3{margin:0;color:var(--gp5-ink);font-size:14.5px;font-weight:650;line-height:1.76;letter-spacing:-.005em;text-wrap:pretty}
+.gp5-verdict-summary:not(.is-expanded) h3{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:5}
+.gp5-verdict-toggle{display:inline-flex;align-items:center;min-height:28px;margin:5px 0 0;padding:0;border:0;color:var(--gp5-brand);background:transparent;font-size:9.5px;font-weight:680}
+.gp5-verdict-toggle:hover{text-decoration:underline;text-underline-offset:3px}
+.gp5-verdict-recommendation{margin-top:13px;padding:12px 13px;border-left:2px solid var(--gp5-brand);border-radius:0 11px 11px 0;background:color-mix(in srgb,var(--gp5-brand) 5%,var(--gp5-raised))}
+.gp5-verdict-recommendation span,.gp5-rail-section-title{display:block;color:var(--gp5-muted);font-size:8.5px;font-weight:720;letter-spacing:.08em}
+.gp5-verdict-recommendation p{margin:5px 0 0;color:var(--gp5-ink);font-size:10.5px;line-height:1.7}
+.gp5-outcome-card .gp5-verdict-facts{justify-content:flex-start;gap:5px;margin-top:12px}
+.gp5-outcome-card .gp5-signoff{display:grid;grid-template-columns:minmax(0,1fr) auto;width:100%;min-width:0;margin-top:12px;gap:6px}
+.gp5-outcome-card .gp5-signoff input{height:35px;background:var(--gp5-panel)}
+.gp5-outcome-card .gp5-signoff .gp5-btn{min-height:35px;padding-inline:10px}
+.gp5-action-list{display:flex;flex-direction:column;gap:7px;padding:0 14px 15px}
+.gp5-action-item{display:grid;grid-template-columns:23px minmax(0,1fr);gap:9px;padding:10px;border:1px solid var(--gp5-line);border-radius:12px;background:color-mix(in srgb,var(--gp5-raised) 70%,var(--gp5-panel))}
+.gp5-action-item>i{display:grid;place-items:center;width:23px;height:23px;border-radius:8px;color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 9%,var(--gp5-panel));font-size:9px;font-style:normal;font-weight:740;font-variant-numeric:tabular-nums}
+.gp5-action-item strong{display:block;color:var(--gp5-ink);font-size:10.5px;font-weight:670;line-height:1.55}
+.gp5-action-item p{margin:4px 0 0;color:var(--gp5-muted);font-size:9.5px;line-height:1.6}
+.gp5-action-item small{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;color:var(--gp5-faint);font-size:8.5px;line-height:1.45}
+.gp5-action-item small span{padding:2px 5px;border:1px solid var(--gp5-line);border-radius:6px;background:var(--gp5-panel)}
+.gp5-rail-disclosure{border-top:1px solid var(--gp5-line)}
+.gp5-rail-disclosure summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:0 18px;color:var(--gp5-muted);font-size:9.5px;font-weight:650;cursor:pointer;list-style:none;user-select:none}
+.gp5-rail-disclosure summary::-webkit-details-marker{display:none}
+.gp5-rail-disclosure summary::after{content:"\uFF0B";color:var(--gp5-faint);font-size:11px}
+.gp5-rail-disclosure[open] summary::after{content:"\uFF0D"}
+.gp5-rail-disclosure summary:hover{color:var(--gp5-ink);background:var(--gp-hover)}
+.gp5-rail-disclosure summary:focus-visible{outline:2px solid var(--gp-selected-border);outline-offset:-3px;border-radius:8px}
+.gp5-rail-disclosure-body{padding:0 18px 16px}
+.gp5-fact-list{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.gp5-fact-list li{padding:9px 10px;border:1px solid var(--gp5-line);border-radius:10px;color:var(--gp5-muted);background:var(--gp5-raised);font-size:9.5px;line-height:1.62}
+.gp5-fact-list strong{display:block;margin-bottom:2px;color:var(--gp5-ink);font-size:10px;font-weight:670}
+.gp5-coverage-list{display:flex;flex-direction:column;gap:6px}
+.gp5-coverage-row{display:grid;grid-template-columns:17px minmax(0,1fr);gap:7px;align-items:start;color:var(--gp5-muted);font-size:9.5px;line-height:1.55}
+.gp5-coverage-row::before{content:"";display:block;width:7px;height:7px;margin:4px 0 0 3px;border-radius:50%;background:var(--gp5-ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-ok) 11%,transparent)}
+.gp5-coverage-row b{display:block;color:var(--gp5-ink);font-weight:650}
+.gp5-focus-panel{padding:0 18px 18px}
+.gp5-focus-panel>p{margin:0;color:var(--gp5-muted);font-size:11px;line-height:1.75}
+.gp5-focus-steps{display:flex;flex-direction:column;margin-top:14px}
+.gp5-focus-step{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:7px;min-height:39px;border-top:1px solid var(--gp5-line);color:var(--gp5-muted);font-size:9.5px}
+.gp5-focus-step:first-child{border-top:0}
+.gp5-focus-step i{position:relative;display:block;width:11px;height:11px;border:1px solid var(--gp5-strong);border-radius:50%;background:var(--gp5-panel)}
+.gp5-focus-step.is-done i{border-color:var(--gp5-ok);background:var(--gp5-ok)}
+.gp5-focus-step.is-done i::after{content:"";position:absolute;left:3px;top:1px;width:3px;height:5px;border:solid var(--gp-ink-inverse);border-width:0 1px 1px 0;transform:rotate(45deg)}
+.gp5-focus-step.is-live i{border-color:var(--gp5-info);box-shadow:0 0 0 3px color-mix(in srgb,var(--gp5-info) 11%,transparent)}
+.gp5-focus-step b{color:var(--gp5-ink);font-weight:630}
+.gp5-focus-step em{color:var(--gp5-faint);font-size:8.5px;font-style:normal;white-space:nowrap}
+.gp5-issue-count{display:inline-flex;align-items:center;justify-content:center;min-width:25px;height:25px;padding:0 7px;border-radius:8px;color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 8%,var(--gp5-panel));font-size:10px;font-weight:740;font-variant-numeric:tabular-nums}
+.gp5-issue-list{display:flex;flex-direction:column;gap:8px;padding:0 14px 14px}
+.gp5-issue-row{padding:11px 12px;border:1px solid var(--gp5-line);border-radius:12px;background:color-mix(in srgb,var(--gp5-raised) 72%,var(--gp5-panel))}
+.gp5-issue-row.is-blocking{border-color:color-mix(in srgb,var(--gp5-warn) 42%,var(--gp5-line));background:color-mix(in srgb,var(--gp5-warn) 4%,var(--gp5-panel))}
+.gp5-issue-row-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gp5-issue-row-head span:first-child{display:inline-flex;align-items:center;gap:5px;color:var(--gp5-muted);font-size:8.5px;font-weight:690}
+.gp5-issue-row.is-blocking .gp5-issue-row-head span:first-child{color:var(--gp5-warn)}
+.gp5-issue-row-head span:first-child::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.gp5-issue-row-head small{color:var(--gp5-faint);font-size:8.5px;font-variant-numeric:tabular-nums}
+.gp5-issue-row>strong{display:block;margin-top:7px;color:var(--gp5-ink);font-size:10.5px;font-weight:670;line-height:1.58}
+.gp5-issue-row dl{display:flex;flex-direction:column;gap:4px;margin:8px 0 0}
+.gp5-issue-row dl div{display:grid;grid-template-columns:50px minmax(0,1fr);gap:6px;font-size:8.8px;line-height:1.55}
+.gp5-issue-row dt{color:var(--gp5-faint)}
+.gp5-issue-row dd{margin:0;color:var(--gp5-muted)}
+.gp5-issues-empty{display:flex;align-items:flex-start;gap:9px;margin:0 14px 15px;padding:12px;border:1px dashed var(--gp5-line);border-radius:12px;color:var(--gp5-muted);background:color-mix(in srgb,var(--gp5-raised) 48%,transparent)}
+.gp5-issues-empty>i{display:grid;place-items:center;width:23px;height:23px;flex:none;border-radius:8px;color:var(--gp5-ok);background:color-mix(in srgb,var(--gp5-ok) 10%,var(--gp5-panel));font-size:10px;font-style:normal;font-weight:760}
+.gp5-issues-empty strong{display:block;color:var(--gp5-ink);font-size:10px;font-weight:660}
+.gp5-issues-empty p{margin:3px 0 0;font-size:9px;line-height:1.55}
+.gp5-rail-compact-list{display:flex;flex-direction:column;gap:8px;padding:0 18px 17px}
+.gp5-rail-compact-item{margin:0;color:var(--gp5-muted);font-size:9.5px;line-height:1.65}
+.gp5-rail-compact-item b{display:block;margin-bottom:2px;color:var(--gp5-ink);font-size:9px;font-weight:680}
+.gp5-rail-warning-list{margin:0;padding:0 18px 16px 30px;color:var(--gp5-muted);font-size:9.5px;line-height:1.7}
+.gp5-rail-warning-list li+li{margin-top:4px}
+/* \u56FA\u5B9A\u89C6\u53E3\u5DE5\u4F5C\u53F0\uFF1A\u9875\u9762\u672C\u8EAB\u4E0D\u6EDA\u52A8\uFF0C\u5185\u5BB9\u53EA\u5728\u5404\u81EA\u9762\u677F\u5185\u6EDA\u52A8\u3002 */
+[data-conversation-session]:has(.gp5-root) [data-conversation-region="composer"]{display:none!important}
+.gp5-desk-canvas{min-height:0;overflow:hidden;padding:14px clamp(16px,2.4vw,38px)}
+.gp5-desk-inner{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;max-width:1480px}
+.gp5-command-deck{flex:none;grid-template-columns:minmax(0,1fr) minmax(430px,.62fr);border-radius:16px;box-shadow:0 18px 44px -40px color-mix(in srgb,var(--gp5-ink) 42%,transparent),inset 0 1px 0 var(--gp5-shine)}
+.gp5-brief-lead{padding:10px 16px}
+.gp5-brief-lead::before{top:15px;bottom:15px}
+.gp5-overline-mark{width:21px;height:21px;border-radius:7px}
+.gp5-brief-lead h2{margin-top:3px;font-size:20px;line-height:1.26;letter-spacing:-.025em}
+.gp5-brief-lead>p{display:-webkit-box;max-width:96ch;margin-top:2px;overflow:hidden;font-size:9.5px;line-height:1.45;-webkit-box-orient:vertical;-webkit-line-clamp:1}
+.gp5-brief-meta{display:none;margin-top:10px}
+.gp5-pulse-grid{grid-template-columns:repeat(4,minmax(0,1fr));border-top:0;border-left:1px solid var(--gp5-line)}
+.gp5-pulse-item{padding:10px 14px}
+.gp5-pulse-item dt{font-size:8.5px}
+.gp5-pulse-item dd{margin-top:2px}
+.gp5-pulse-item dd strong{font-size:22px}
+.gp5-pulse-item dd span{font-size:10px}
+.gp5-pulse-item small{margin-top:3px;font-size:8.5px;line-height:1.35}
+.gp5-action-zone{display:grid;flex:none;gap:8px;max-height:142px;margin-top:10px;overflow:auto;scrollbar-width:thin}
+.gp5-workspace-nav{display:flex;flex:none;align-items:center;gap:4px;min-height:42px;margin-top:10px;padding:4px;border:1px solid var(--gp5-line);border-radius:13px;background:color-mix(in srgb,var(--gp5-raised) 64%,var(--gp5-panel))}
+.gp5-workspace-tab{display:flex;align-items:center;gap:7px;min-height:32px;padding:0 14px;border:0;border-radius:9px;color:var(--gp5-muted);background:transparent;font-size:10.5px;font-weight:650;white-space:nowrap;transition:color 160ms var(--gp-ease),background-color 160ms var(--gp-ease),box-shadow 160ms var(--gp-ease),transform 160ms var(--gp-ease)}
+.gp5-workspace-tab:hover{color:var(--gp5-ink);background:var(--gp-hover)}
+.gp5-workspace-tab:active{transform:scale(.985)}
+.gp5-workspace-tab[aria-pressed="true"]{color:var(--gp5-ink);background:var(--gp5-panel);box-shadow:inset 0 0 0 1px var(--gp-selected-border),0 4px 12px -10px color-mix(in srgb,var(--gp5-ink) 45%,transparent);font-weight:710}
+.gp5-workspace-tab small{padding:1px 6px;border-radius:6px;color:var(--gp5-faint);background:color-mix(in srgb,var(--gp5-raised) 82%,var(--gp5-panel));font-size:8.5px;font-weight:650;font-variant-numeric:tabular-nums}
+.gp5-workspace-tab[aria-pressed="true"] small{color:var(--gp5-brand);background:color-mix(in srgb,var(--gp5-brand) 8%,var(--gp5-panel))}
+.gp5-workspace-nav-note{min-width:0;margin-left:auto;padding-right:9px;overflow:hidden;color:var(--gp5-faint);font-size:9px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}
+.gp5-desk-grid{display:grid;flex:1;grid-template-columns:minmax(0,1fr) minmax(310px,354px);gap:16px;align-items:stretch;min-height:0;margin-top:10px;overflow:hidden}
+.gp5-desk-main{min-width:0;min-height:0;overflow:hidden}
+.gp5-desk-grid.is-decision .gp5-desk-main{display:none}
+.gp5-desk-grid.is-decision .gp5-decision-rail{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:12px;height:100%;max-height:none;padding:0 2px 12px 0;overflow:auto}
+.gp5-desk-grid.is-decision .gp5-decision-rail>.gp5-outcome-card{grid-column:1/-1}
+.gp5-round-board{display:flex;flex-direction:column;height:100%;min-height:0}
+.gp5-round-board .gp5-flow{min-height:0;overflow:auto;scrollbar-width:thin}
+.gp5-desk-main .gp5-arguments{display:flex;flex-direction:column;height:100%;min-height:0}
+.gp5-argument-workspace{display:grid;flex:1;grid-template-columns:minmax(238px,.72fr) minmax(0,1.28fr);min-height:0;overflow:hidden}
+.gp5-argument-index{min-height:0;max-height:none;overflow:auto}
+.gp5-argument-reader{min-width:0;min-height:0;overflow:hidden}
+.gp5-argument-document .gp5-argument-body{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+.gp5-decision-rail{position:static;top:auto;height:100%;min-height:0;max-height:none;overflow:auto;padding:0 2px 12px 0}
+@keyframes gp5-desk-pulse{0%,100%{opacity:.55;transform:scale(.86)}50%{opacity:1;transform:scale(1.08)}}
+@container gp5-desk (max-width:1220px){
+  .gp5-desk-header{flex-wrap:wrap}
+  .gp5-desk-header .gp5-issue-title{flex:1 1 280px}
+  .gp5-desk-header .gp5-issue-actions{flex-wrap:wrap;justify-content:flex-end}
+  .gp5-command-deck{grid-template-columns:minmax(0,1fr) minmax(330px,.68fr)}
+  .gp5-pulse-item{padding:9px 11px}
+  .gp5-pulse-item small{display:none}
+  .gp5-workspace-nav-note{display:none}
+  .gp5-round-board .gp5-flow-grid{grid-template-columns:minmax(0,1fr)}
+  .gp5-round-board .gp5-flow-source{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px 12px;flex-wrap:wrap}
+  .gp5-round-board .gp5-flow-source b{margin-top:0}
+  .gp5-round-board .gp5-flow-source p{margin:0 0 0 auto}
+  .gp5-round-board .gp5-flow-result{grid-template-columns:minmax(0,1fr);gap:5px}
+  .gp5-argument-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .gp5-argument-index{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid var(--gp5-line)}
+  .gp5-argument-card{flex:0 0 245px}
+  .gp5-argument-no-document{min-height:160px}
+}
+@container gp5-desk (max-width:880px){
+  .gp5-desk-header .gp5-issue-actions{flex-wrap:wrap;justify-content:flex-start}
+  .gp5-command-deck{grid-template-columns:minmax(0,1fr)}
+  .gp5-brief-lead{padding:15px 18px}
+  .gp5-brief-lead h2{margin-top:2px;font-size:18px}
+  .gp5-brief-lead>p{display:none}
+  .gp5-brief-meta{margin-top:8px}
+  .gp5-pulse-grid{grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--gp5-line);border-left:0}
+  .gp5-pulse-item{padding:10px 12px}
+  .gp5-pulse-item small{display:none}
+  .gp5-workspace-tab{flex:1;justify-content:center;padding-inline:8px}
+  .gp5-workspace-tab small{display:none}
+  .gp5-desk-grid{grid-template-columns:minmax(0,1fr)}
+  .gp5-decision-rail{display:none}
+  .gp5-desk-grid.is-decision .gp5-decision-rail{display:grid;grid-template-columns:minmax(0,1fr)}
+  .gp5-desk-grid.is-decision .gp5-decision-rail>.gp5-outcome-card{grid-column:auto}
+}
+@container gp5-desk (max-width:700px){
+  .gp5-desk-canvas{padding-inline:12px}
+  .gp5-command-deck{border-radius:18px}
+  .gp5-round-board-head{align-items:flex-start;flex-direction:column;padding-inline:17px}
+  .gp5-round-board .gp5-round-dock{align-items:flex-start;grid-template-columns:minmax(0,1fr);padding-inline:17px}
+  .gp5-round-board .gp5-round-summary{max-width:none;white-space:normal}
+  .gp5-round-board .gp5-flow{padding:15px}
+  .gp5-round-board .gp5-lanes{grid-template-columns:minmax(0,1fr)}
+  .gp5-arguments-head{align-items:flex-start;flex-direction:column;padding:19px 17px 14px}
+  .gp5-argument-toolbar{align-items:stretch;flex-direction:column}
+  .gp5-argument-search{flex-basis:auto;width:100%}
+  .gp5-argument-lens{overflow:auto}
+  .gp5-argument-lens button{flex:1}
+  .gp5-document-head{padding-inline:17px}
+  .gp5-document-origin{padding-inline:17px}
+  .gp5-argument-document .gp5-argument-body{padding:18px}
+  .gp5-argument-document>footer{padding-inline:18px}
+}
+`;
 function V5NetworkIcon() {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", { cx: "5", cy: "12", r: "2.5" }),
@@ -1644,6 +1931,12 @@ function V5IssueCanvas({
   const [closeWaive, setCloseWaive] = (0, import_react.useState)(false);
   const [signoffNote, setSignoffNote] = (0, import_react.useState)("");
   const [selectedRound, setSelectedRound] = (0, import_react.useState)(0);
+  const [focusContributionId, setFocusContributionId] = (0, import_react.useState)("");
+  const [argumentQuery, setArgumentQuery] = (0, import_react.useState)("");
+  const [argumentLens, setArgumentLens] = (0, import_react.useState)("all");
+  const [copiedContributionId, setCopiedContributionId] = (0, import_react.useState)("");
+  const [verdictExpanded, setVerdictExpanded] = (0, import_react.useState)(false);
+  const [workspaceView, setWorkspaceView] = (0, import_react.useState)(() => ["briefing", "running", "waiting_input", "paused"].includes(session.status) ? "arena" : "arguments");
   const [now, setNow] = (0, import_react.useState)(Date.now());
   const cs = session.contributions || [];
   const live = session.live || {};
@@ -1652,6 +1945,12 @@ function V5IssueCanvas({
   const anyLive = Object.keys(live).length > 0;
   (0, import_react.useEffect)(() => {
     setSelectedRound(0);
+    setFocusContributionId("");
+    setArgumentQuery("");
+    setArgumentLens("all");
+    setCopiedContributionId("");
+    setVerdictExpanded(false);
+    setWorkspaceView(["briefing", "running", "waiting_input", "paused"].includes(session.status) ? "arena" : "arguments");
     setAnswer("");
     setClosing(false);
     setCloseSummary("");
@@ -1712,26 +2011,77 @@ function V5IssueCanvas({
   const replaying = Boolean(selectedRound && selectedRound !== activeRound);
   const dissentSeats = replaying ? /* @__PURE__ */ new Set() : new Set((session.issues || []).filter((i) => i.status === "open" || i.status === "dissent").flatMap((i) => [...i.claimSeatIds || [], ...i.dissentSeatIds || []]));
   const chairLive = live.chairman || null;
-  const hasVerdict = Boolean(session.verdict?.summary);
   const resumable = ["briefing", "interrupted", "cancelled", "failed"].includes(session.status);
   const doneRounds = new Set(cs.map((c) => c.round));
   const activeNodeCount = session.config.seats.filter((id) => live[id]).length + (chairLive ? 1 : 0);
   const roundContributions = cs.filter((c) => c.round === shownRound);
+  const orderedRoundContributions = roundContributions.slice().sort((a, b) => a.createdAt - b.createdAt);
+  const lensContributions = orderedRoundContributions.filter((c) => argumentLens === "all" ? true : argumentLens === "chair" ? c.phase === "moderation" : c.phase !== "moderation");
+  const normalizedArgumentQuery = argumentQuery.trim().toLowerCase();
+  const visibleContributions = normalizedArgumentQuery ? lensContributions.filter((c) => [
+    c.seatName,
+    v5SeatName(seats, c.seatId, session),
+    c.phase === "moderation" ? c.purpose === "verdict" ? "\u7EC8\u5C40\u6C47\u603B" : "\u4E3B\u5E2D\u5C0F\u7ED3" : c.phase === "opening" ? "\u5F00\u573A\u9648\u8BCD" : "\u8BA8\u8BBA\u9648\u8BCD",
+    c.content,
+    c.protocol?.consensus || ""
+  ].join("\n").toLowerCase().includes(normalizedArgumentQuery)) : lensContributions;
+  const defaultFocusedContribution = [...orderedRoundContributions].reverse().find((c) => c.phase === "moderation") || orderedRoundContributions.at(-1) || null;
+  const focusedContribution = visibleContributions.find((c) => c.id === focusContributionId) || visibleContributions.find((c) => c.id === defaultFocusedContribution?.id) || visibleContributions.find((c) => c.phase === "moderation") || visibleContributions[0] || null;
+  const verdict = session.verdict || {};
+  const verdictSummary = String(verdict.summary || "").trim();
+  const verdictRecommendation = String(verdict.recommendation || "").trim();
+  const proposedActions = verdict.proposedActions || [];
+  const coverage = verdict.coverage || [];
+  const conditions = verdict.conditions || [];
+  const risks = verdict.risks || [];
+  const disagreements = verdict.disagreements || [];
+  const openIssues = (session.issues || []).filter((issue) => issue.status === "open" || issue.status === "dissent");
+  const sortedOpenIssues = openIssues.slice().sort((a, b) => Number(Boolean(b.blocking)) - Number(Boolean(a.blocking)) || (b.lastSeenIn || b.round) - (a.lastSeenIn || a.round));
+  const resolvedIssues = (session.issues || []).filter((issue) => issue.status === "resolved");
+  const blockingIssueCount = openIssues.filter((issue) => issue.blocking).length;
+  const roundResponders = new Set(orderedRoundContributions.filter((c) => c.phase !== "moderation").map((c) => c.seatId)).size;
+  const totalSeats = session.config.seats.length;
+  const chairRoundContribution = [...orderedRoundContributions].reverse().find((c) => c.phase === "moderation");
+  const chairSettled = Boolean(chairRoundContribution);
+  const addressedCoverage = coverage.filter((item) => item.status === "addressed").length;
+  const latestChairContribution = [...cs].reverse().find((c) => c.phase === "moderation");
+  const hasVerdict = Boolean(verdictSummary);
+  const memberCount = orderedRoundContributions.filter((c) => c.phase !== "moderation").length;
+  const chairCount = orderedRoundContributions.length - memberCount;
+  const headline = hasVerdict ? session.signoff ? "\u7ED3\u8BBA\u5DF2\u7B7E\u6CE8\uFF0C\u7248\u672C\u5DF2\u7ECF\u9501\u5B9A" : "\u8BA8\u8BBA\u5DF2\u6536\u53E3\uFF0C\u7ED3\u8BBA\u7B49\u5F85\u4F60\u7B7E\u6CE8" : session.status === "waiting_input" ? "\u6709\u4E00\u9879\u5173\u952E\u95EE\u9898\u6B63\u5728\u7B49\u4F60\u56DE\u7B54" : session.status === "paused" ? "\u672C\u8F6E\u5DF2\u7ECF\u505C\u8F66\uFF0C\u7B49\u5F85\u4EBA\u5DE5\u653E\u884C" : session.status === "running" ? chairLive ? "\u4E3B\u5E2D\u6B63\u5728\u5F62\u6210\u672C\u8F6E\u5224\u65AD" : activeNodeCount > 0 ? `\u7B2C ${activeRound} \u8F6E\u6B63\u5728\u6301\u7EED\u63A8\u8FDB` : "\u4E3B\u5E2D\u6B63\u5728\u51B3\u5B9A\u4E0B\u4E00\u6B65" : session.status === "briefing" ? "\u4F1A\u573A\u5DF2\u7ECF\u5C31\u7EEA\uFF0C\u7B49\u5F85\u70B9\u540D\u5F00\u573A" : session.status === "completed" ? "\u8BA8\u8BBA\u5DF2\u7ECF\u6536\u53E3\uFF0C\u5C1A\u672A\u5F62\u6210\u7ED3\u6784\u5316\u7ED3\u8BBA" : V5_STATUS_LABEL[session.status];
+  const decisionDetail = hasVerdict ? verdictRecommendation || verdictSummary : session.pendingQuestion ? session.pendingQuestion.question : session.status === "paused" && session.gateReason ? session.gateReason : session.status === "running" && chairLive ? chairLive.phase || plainPreview(chairLive.buffer || "", 150) || "\u4E3B\u5E2D\u6B63\u5728\u9605\u8BFB\u672C\u8F6E\u6B63\u5F0F\u9648\u8BCD\u5E76\u6574\u7406\u4E0B\u4E00\u6B65\u3002" : session.error || (latestChairContribution ? plainPreview(latestChairContribution.content, 170) : "") || (session.brief.context || "").trim() || (session.brief.successCriteria || "").trim() || "\u6BCF\u4E2A\u5E2D\u4F4D\u53EA\u5728\u6B63\u5F0F\u6536\u58F0\u540E\u8FDB\u5165\u516C\u5F00\u8BB0\u5F55\uFF1B\u8FC7\u7A0B\u4ECD\u4FDD\u7559\u5728\u5404\u81EA\u539F\u751F\u4F1A\u8BDD\u4E2D\u3002";
+  const copyArgument = async (content, id) => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("\u5F53\u524D\u73AF\u5883\u4E0D\u652F\u6301\u526A\u8D34\u677F");
+      await navigator.clipboard.writeText(content);
+      setCopiedContributionId(id);
+      window.setTimeout(() => setCopiedContributionId((current) => current === id ? "" : current), 1600);
+    } catch (cause) {
+      setError("\u590D\u5236\u9648\u8BCD\u5931\u8D25\uFF1A" + String(cause?.message || cause));
+    }
+  };
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-shell", "data-testid": "gp5-issue", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gp5-issue-head", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gp5-issue-head gp5-desk-header", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gp5-back", onClick: onBack, "aria-label": "\u8FD4\u56DE\u4F17\u795E\u6BBF", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { "aria-hidden": "true", children: "\u2190" }),
         "\u4F17\u795E\u6BBF"
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-issue-title", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: session.title }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-issue-heading", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+            "\u5706\u684C\u5DE5\u4F5C\u53F0 \xB7 \u7B2C ",
+            shownRound,
+            " \u8F6E"
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", { children: session.title })
+        ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-status " + v5StatusClass(session.status), children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {}),
           V5_STATUS_LABEL[session.status]
         ] })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-issue-actions", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-quiet", onClick: exportMd, disabled: busy, children: "\u5BFC\u51FA" }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-quiet", onClick: exportMd, disabled: busy, children: "\u5BFC\u51FA\u7EAA\u8981" }),
         resumable ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void resume(), disabled: busy, children: session.status === "briefing" ? "\u5F00\u59CB" : "\u7EE7\u7EED\u8FD0\u884C" }) : null,
         !doesNotNeedClose(session.status) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn", onClick: () => setClosing((v) => !v), disabled: busy, children: "\u624B\u52A8\u6536\u53E3" }) : null,
         session.config.untilConsensus && !session.config.untilConsensusWaived && session.status === "running" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
@@ -1752,212 +2102,582 @@ function V5IssueCanvas({
       ] })
     ] }),
     error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-error-strip", role: "alert", children: error }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("main", { className: "gp5-canvas", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-canvas-inner", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-canvas-intro", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u5B9E\u65F6\u6267\u884C\u62D3\u6251" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u8FDE\u7EBF\u8868\u793A\u771F\u5B9E\u7684\u6D3E\u53D1\u4E0E\u56DE\u4F20\u3002\u70B9\u4EFB\u610F Agent \u8282\u70B9\uFF0C\u5728\u53F3\u4FA7\u6253\u5F00\u5B83\u7684\u5B8C\u6574\u4F1A\u8BDD\uFF1B\u5E95\u90E8\u7684\u8F6E\u6B21\u8F68\u9053\u53EF\u4EE5\u56DE\u770B\u6BCF\u4E00\u8F6E\u5F53\u65F6\u7684\u5F62\u6001\u3002" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-canvas-meta", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-chip", children: session.config.workspaceTitle || "\u672A\u7ED1\u5B9A\u5DE5\u4F5C\u7A7A\u95F4" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", "data-testid": "gp5-round-chip", children: [
-            "\u7B2C ",
-            shownRound,
-            " \u8F6E \xB7 \u4E0D\u9650\u8F6E\u6B21"
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("main", { className: "gp5-canvas gp5-desk-canvas", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-canvas-inner gp5-desk-inner", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-command-deck", "data-testid": "gp5-decision-brief", "aria-labelledby": "gp5-decision-headline", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-brief-lead", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-overline", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-overline-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(V5NetworkIcon, {}) }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u573A\u6B21\u7B80\u62A5" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { className: "gp5-live-dot" + (!replaying && anyLive ? " is-live" : ""), "aria-hidden": "true" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: replaying ? "\u5386\u53F2\u56DE\u653E" : anyLive ? `${activeNodeCount} \u4E2A Agent \u5728\u64AD` : V5_STATUS_LABEL[session.status] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-chip", children: replaying ? "\u5386\u53F2\u56DE\u653E \xB7 \u7B2C " + shownRound + " \u8F6E" : activeNodeCount ? activeNodeCount + " \u4E2A Agent \u5728\u64AD" : V5_STATUS_LABEL[session.status] }),
-          session.config.budgetMinutes ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
-            "\u9884\u7B97 ",
-            session.config.budgetMinutes,
-            " \u5206"
-          ] }) : null
-        ] })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-flow-card", "data-testid": "gp5-flow", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-flow", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-flow-grid", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-flow-source", "data-testid": "gp5-source-node", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: "\u8BAE\u9898\u8F93\u5165" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: session.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-              session.config.seats.length,
-              " \u4E2A\u53C2\u4F1A Agent \xB7 \u4E3B\u5E2D \u72EC\u7ACB\u4E3B\u5BF9\u8BDD",
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("br", {}),
-              "\u516C\u5F00\u89C2\u70B9 ",
-              cs.length,
-              " \xB7 \u4EBA\u5DE5\u8F93\u5165 ",
-              (session.notes || []).length
-            ] })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-lanes", children: session.config.seats.map((id) => {
-            const row = seats.find((s) => s.id === id);
-            const run = replaying ? null : live[id];
-            const current = cs.filter((c) => c.seatId === id && c.round === shownRound);
-            const all = cs.filter((c) => c.seatId === id);
-            const failed = (session.failedRuns || []).filter((f) => f.seatId === id && f.round === shownRound);
-            const currentTrace = run?.trace || [];
-            const runningTool = [...currentTrace].reverse().find((x) => x.status === "running" && (x.type === "tool" || x.type === "command")) || [...currentTrace].reverse().find((x) => x.status === "running");
-            const latestContent = current.length ? current[current.length - 1].content : "";
-            const absentReason = !run && !current.length ? session.seatAbsent?.[id + "@" + shownRound] : void 0;
-            const stateText = run ? run.phase || "\u6B63\u5728\u6267\u884C" : current.length ? "\u672C\u8F6E\u5DF2\u8FD4\u56DE" : replaying ? "\u672C\u8F6E\u65E0\u53D1\u8A00" : absentReason ? "\u672C\u8F6E\u7F3A\u5E2D" : session.status === "waiting_input" && session.pendingQuestion?.seatId === id ? "\u7B49\u5F85\u7528\u6237\u56DE\u7B54" : failed.length ? "\u672C\u8F6E\u5931\u8D25" : row?.available === false ? "\u5F53\u524D\u79BB\u7EBF" : all.length ? "\u5DF2\u6709\u4F1A\u8BDD\u8BB0\u5F55" : "\u5019\u573A";
-            const subline = run ? runningTool?.label || run.phase || "\u6B63\u5728\u5EFA\u7ACB\u4F1A\u8BDD" : latestContent ? plainPreview(latestContent, 54) : absentReason ? plainPreview(absentReason, 54) : row?.available === false ? row.reason || "\u4E0D\u53EF\u7528" : "\u7B49\u5F85\u4E0B\u4E00\u6B21\u70B9\u540D";
-            return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-lane" + (run ? " is-live" : ""), style: { "--seat-hue": SEAT_HUE[id] || "var(--gp5-brand)" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gp5-agent-node" + (run ? " is-live" : "") + (dissentSeats.has(id) ? " is-dissent" : "") + (row?.available === false ? " is-off" : ""), "data-testid": "gp5-agent-node", "data-seat-id": id, onClick: () => onAgentSeat(id), "aria-pressed": agentSeat === id, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SeatMedal, { seatId: id, live: Boolean(run) }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp-node-copy", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: v5SeatName(seats, id, session) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: subline }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: run ? "\u6B63\u5728\u6267\u884C \xB7 " + fmtTraceSpan(Math.max(0, now - run.startedAt)) : stateText + " \xB7 " + (row?.model || all.length + " \u6B21\u53D1\u8A00") })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-node-side", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-status " + (run ? "is-running" : current.length ? "is-completed" : failed.length ? "is-failed" : ""), children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {}),
-                  run ? "\u6267\u884C\u4E2D" : current.length ? "\u5DF2\u8FD4\u56DE" : failed.length ? "\u5931\u8D25" : absentReason ? "\u7F3A\u5E2D" : "\u5019\u573A"
-                ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-node-open", children: "\u6253\u5F00\u4F1A\u8BDD \u2192" })
-              ] })
-            ] }) }, id);
-          }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-flow-result" + (!replaying && chairLive ? " is-live" : !replaying && hasVerdict ? " is-verdict" : " is-ready"), "data-testid": "gp5-result-node", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: replaying ? "\u5386\u53F2\u56DE\u653E" : hasVerdict ? "\u7EC8\u5C40\u7ED3\u8BBA" : "\u6C47\u603B / \u88C1\u51B3" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: replaying ? "\u7B2C " + shownRound + " \u8F6E\u6267\u884C\u5207\u7247" : hasVerdict ? String(session.verdict?.summary || "").slice(0, 42) : chairLive ? chairLive.phase || "\u4E3B\u5E2D\u4E3B\u6301\u4E2D" : "\u7B49\u5F85\u4E3B\u5E2D\u4E3B\u6301" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { title: session.orchestration?.reason || "", children: [
-              replaying ? "\u53EA\u663E\u793A\u8BE5\u8F6E\u771F\u5B9E\u53D1\u8A00\u4E0E\u5728\u9014\u72B6\u6001\uFF0C\u4E0D\u63D0\u524D\u6CC4\u6F0F\u540E\u7EED\u7ED3\u8BBA\u3002" : hasVerdict ? session.signoff ? "\u5DF2\u7B7E\u6CE8 \xB7 Verdict \u5DF2\u9501\u5B9A\u7248\u672C" : "\u5F85\u7528\u6237\u786E\u8BA4\u4E0E\u7B7E\u6CE8" : DRIVER_LABEL[session.orchestration?.driver || "chairman"] || DRIVER_LABEL.chairman,
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("br", {}),
-              "\u4FDD\u7559\u5206\u6B67 ",
-              (session.issues || []).filter((i) => i.status === "open" || i.status === "dissent").length,
-              " \u6761"
-            ] })
-          ] })
-        ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-round-dock", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-rounds", role: "group", "aria-label": "\u6309\u8F6E\u56DE\u653E", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-rounds-label", children: "\u8F6E\u6B21\u8F68\u9053" }),
-            Array.from({ length: activeRound }, (_, i) => i + 1).map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-round" + (doneRounds.has(r) ? " is-done" : "") + (r === activeRound ? " is-current" : "") + (r === shownRound ? " is-selected" : ""), "data-testid": "gp5-round", onClick: () => setSelectedRound(r), children: r }, r))
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-round-summary", children: selectedRound && selectedRound !== activeRound ? "\u56DE\u770B\u7B2C " + selectedRound + " \u8F6E \xB7 " + cs.filter((c) => c.round === selectedRound).length + " \u6B21\u53D1\u8A00" : anyLive ? "\u5B9E\u65F6\u8DDF\u968F\u5F53\u524D\u8F6E" : session.status === "completed" ? "\u9009\u62E9\u8F6E\u6B21\u67E5\u770B\u5F53\u65F6\u7684\u53D1\u8A00\u4E0E\u8FDE\u7EBF" : "\u7B49\u5F85\u4E0B\u4E00\u52A8\u4F5C" })
-        ] })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-arguments", "data-testid": "gp5-arguments", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gp5-arguments-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { id: "gp5-decision-headline", "aria-live": "polite", children: headline }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: decisionDetail }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-brief-meta", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-chip", children: session.config.workspaceTitle || "\u672A\u7ED1\u5B9A\u5DE5\u4F5C\u7A7A\u95F4" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", "data-testid": "gp5-round-chip", children: [
               "\u7B2C ",
               shownRound,
-              " \u8F6E\u8BBA\u8BC1\u7ED3\u679C"
+              " \u8F6E \xB7 \u4E0D\u9650\u8F6E\u6B21"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u6309\u5E2D\u4F4D\u9605\u8BFB\u672C\u8F6E\u6B63\u5F0F\u9648\u8BCD\u3001\u4E3B\u5E2D\u5C0F\u7ED3\u4E0E\u534F\u8BAE\u6536\u58F0\uFF1B\u5B8C\u6574\u5DE5\u5177\u8FC7\u7A0B\u4ECD\u4FDD\u7559\u5728\u5404\u5E2D\u539F\u751F\u4F1A\u8BDD\u4E2D\u3002" })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
-            roundContributions.length,
-            " \u6761\u6B63\u5F0F\u8BB0\u5F55"
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-chip", children: pantheonPathLabel(session.config.path || "independent") }),
+            session.config.budgetMinutes ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
+              "\u9884\u7B97 ",
+              session.config.budgetMinutes,
+              " \u5206"
+            ] }) : null
           ] })
         ] }),
-        roundContributions.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-argument-list", children: roundContributions.map((c) => {
-          const phaseLabel = c.phase === "moderation" ? c.purpose === "verdict" ? "\u7EC8\u5C40\u6C47\u603B" : "\u4E3B\u5E2D\u5C0F\u7ED3" : c.phase === "opening" ? "\u5F00\u573A\u9648\u8BCD" : "\u8BA8\u8BBA\u9648\u8BCD";
-          const protocol = c.protocol || {};
-          return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { className: "gp5-argument-card", "data-testid": "gp5-argument-card", "data-seat-id": c.seatId, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SeatMedal, { seatId: c.seatId, size: "sm" }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: c.seatName || v5SeatName(seats, c.seatId, session) }),
-                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: phaseLabel })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: c.id }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { children: fmtTime(c.createdAt) })
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", { className: "gp5-pulse-grid", "aria-label": "\u672C\u573A\u5173\u952E\u6307\u6807", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-pulse-item", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u5E2D\u4F4D\u56DE\u6267" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: roundResponders }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                "/",
+                totalSeats
+              ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-argument-body", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.MarkdownText, { text: c.content, labels: { code: { copyLabel: "\u590D\u5236", copiedLabel: "\u5DF2\u590D\u5236" }, footnotes: "\u811A\u6CE8" } }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", { children: [
-              protocol.consensus ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
-                "\u5171\u8BC6 ",
-                protocol.consensus === "yes" ? "\u4E00\u81F4" : "\u4ECD\u6709\u5206\u6B67"
-              ] }) : null,
-              protocol.confidence ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
-                "\u7F6E\u4FE1\u5EA6 ",
-                protocol.confidence
-              ] }) : null,
-              protocol.residual ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
-                "\u5269\u4F59\u5206\u6B67 ",
-                protocol.residual
-              ] }) : null
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+              "\u7B2C ",
+              shownRound,
+              " \u8F6E\u5DF2\u6709\u6B63\u5F0F\u9648\u8BCD"
             ] })
-          ] }, c.id);
-        }) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-arguments-empty", children: "\u672C\u8F6E\u5C1A\u672A\u4EA7\u751F\u6B63\u5F0F\u9648\u8BCD\u3002" })
-      ] }),
-      session.status === "waiting_input" && session.pendingQuestion ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-control is-warn", "data-testid": "gp5-control", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-control-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-status is-warn", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {}),
-            "\u7B49\u5F85\u7528\u6237"
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: session.pendingQuestion.seatName || v5SeatName(seats, session.pendingQuestion.seatId || "", session) })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-          session.pendingQuestion.question,
-          session.pendingQuestion.default ? " \xB7 \u5EFA\u8BAE\u9ED8\u8BA4\uFF1A" + session.pendingQuestion.default : ""
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-control-row", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", { rows: 2, value: answer, onChange: (e) => setAnswer(e.target.value), placeholder: "\u56DE\u7B54\u540E\uFF0C\u6D41\u7A0B\u4F1A\u4ECE\u5F53\u524D\u8F6E\u7EE7\u7EED\u2026", "aria-label": "\u56DE\u7B54 Agent \u7684\u95EE\u9898" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void sendAnswer(), disabled: !answer.trim() || busy, children: "\u56DE\u7B54\u5E76\u7EE7\u7EED" })
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-pulse-item", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u6B63\u5F0F\u8BBA\u8BC1" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: roundContributions.length }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u6761" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+              "\u5168\u573A\u7D2F\u8BA1 ",
+              cs.length,
+              " \u6761\u53EF\u8FFD\u6EAF\u8BB0\u5F55"
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-pulse-item", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u672A\u89E3\u5206\u6B67" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: openIssues.length }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u9879" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: blockingIssueCount ? `${blockingIssueCount} \u9879\u6B63\u5728\u963B\u585E\u6536\u53E3` : "\u5F53\u524D\u6CA1\u6709\u963B\u585E\u9879" })
+          ] }),
+          hasVerdict ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-pulse-item", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u5EFA\u8BAE\u884C\u52A8" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: proposedActions.length }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u9879" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: addressedCoverage ? `\u9A8C\u6536\u76EE\u6807\u5DF2\u8986\u76D6 ${addressedCoverage}/${coverage.length}` : "\u7ED3\u8BBA\u5DF2\u5F62\u6210\uFF0C\u7B49\u5F85\u6267\u884C" })
+          ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-pulse-item", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u5F53\u524D\u5728\u64AD" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: activeNodeCount }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5E2D" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: chairLive ? "\u4E3B\u5E2D\u6B63\u5728\u6C47\u603B\u672C\u8F6E\u5224\u65AD" : anyLive ? "\u5E2D\u4F4D\u6267\u884C\u8FDB\u5EA6\u5B9E\u65F6\u66F4\u65B0" : "\u7B49\u5F85\u4E0B\u4E00\u6B21\u70B9\u540D" })
+          ] })
         ] })
-      ] }) : null,
-      session.status === "paused" && session.gatePending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-control is-warn", "data-testid": "gp5-control", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-control-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-status is-warn", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {}),
-            "\u8F6E\u95F4\u505C\u8F66"
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-action-zone", children: [
+        session.status === "waiting_input" && session.pendingQuestion ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-control is-warn", "data-testid": "gp5-control", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-control-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-status is-warn", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {}),
+              "\u7B49\u5F85\u7528\u6237"
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: session.pendingQuestion.seatName || v5SeatName(seats, session.pendingQuestion.seatId || "", session) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u7B49\u5F85\u4EBA\u5DE5\u653E\u884C" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: session.gateReason || "\u5F53\u524D\u8F6E\u5DF2\u7ECF\u6536\u675F\uFF0C\u653E\u884C\u540E\u8FDB\u5165\u4E0B\u4E00\u8F6E\u3002" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { marginTop: 9 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void gate(), disabled: busy, children: "\u653E\u884C\u4E0B\u4E00\u8F6E" }) })
-      ] }) : null,
-      resumable ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-control is-warn", "data-testid": "gp5-control", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-control-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-status is-warn", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {}),
-            "\u6D41\u7A0B\u5DF2\u505C"
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+            session.pendingQuestion.question,
+            session.pendingQuestion.default ? " \xB7 \u5EFA\u8BAE\u9ED8\u8BA4\uFF1A" + session.pendingQuestion.default : ""
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: V5_STATUS_LABEL[session.status] })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: session.error || (session.status === "briefing" ? "\u672C\u573A\u5C1A\u672A\u5F00\u59CB\u70B9\u540D\u3002" : "\u4FDD\u7559\u5DF2\u6709\u4F1A\u8BDD\u4E0E\u53D1\u8A00\uFF0C\u53EF\u4EE5\u4ECE\u5F53\u524D\u5F85\u529E\u4F4D\u7F6E\u7EE7\u7EED\u3002") }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { marginTop: 9 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void resume(), disabled: busy, children: busy ? "\u6B63\u5728\u6062\u590D\u2026" : session.status === "briefing" ? "\u5F00\u59CB\u8BAE\u4E8B" : "\u7EE7\u7EED\u8FD0\u884C" }) })
-      ] }) : null,
-      closing && !doesNotNeedClose(session.status) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-control", "data-testid": "gp5-manual-close", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-control-head", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u624B\u52A8\u6536\u53E3" }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u5C0F\u7ED3\u4F1A\u6210\u4E3A Verdict summary\uFF0C\u5E76\u4ECD\u9075\u5B88\u5171\u8BC6\u95E8\u4E0E\u8986\u76D6\u5EA6\u7559\u75D5\u3002\u5171\u8BC6\u505C\u673A\u573A\u672A\u8FBE\u5168\u5458\u4E00\u81F4\u65F6\u4F1A\u88AB\u62D2\u7EDD\u2014\u2014\u52FE\u9009\u300C\u5E26\u7F3A\u53E3\u6536\u53E3\u300D\u8C41\u514D\u540E\u653E\u884C\uFF0C\u672C\u573A\u6807\u8BB0\u4E3A\u90E8\u5206\u5171\u8BC6\u3002" }),
-        session.config.untilConsensus && !session.config.untilConsensusWaived ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gp5-toggle", style: { marginTop: 8 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Checkbox, { checked: closeWaive, onChange: setCloseWaive }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u5E26\u7F3A\u53E3\u6536\u53E3" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: "\u8C41\u514D\u5171\u8BC6\u95E8\uFF0C\u672C\u573A\u6807\u8BB0\u4E3A\u90E8\u5206\u5171\u8BC6\u3002" })
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-control-row", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", { rows: 2, value: answer, onChange: (e) => setAnswer(e.target.value), placeholder: "\u56DE\u7B54\u540E\uFF0C\u6D41\u7A0B\u4F1A\u4ECE\u5F53\u524D\u8F6E\u7EE7\u7EED\u2026", "aria-label": "\u56DE\u7B54 Agent \u7684\u95EE\u9898" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void sendAnswer(), disabled: !answer.trim() || busy, children: "\u56DE\u7B54\u5E76\u7EE7\u7EED" })
           ] })
         ] }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-control-row", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", { rows: 2, value: closeSummary, onChange: (e) => setCloseSummary(e.target.value), placeholder: "\u5199\u6E05\u695A\u4E3A\u4EC0\u4E48\u73B0\u5728\u6536\u53E3\u3001\u6838\u5FC3\u7ED3\u8BBA\u662F\u4EC0\u4E48\u2026", "aria-label": "\u624B\u52A8\u6536\u53E3\u5C0F\u7ED3" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void complete(), disabled: !closeSummary.trim() || busy, children: "\u786E\u8BA4\u6536\u53E3" })
-        ] })
-      ] }) : null,
-      hasVerdict ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-verdict-band", "data-testid": "gp5-verdict-band", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: session.verdict?.summary }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: session.verdict?.recommendation || "\u6CA1\u6709\u5355\u72EC\u5EFA\u8BAE\uFF1B\u70B9\u51FB\u4EFB\u4E00 Agent \u8282\u70B9\u53EF\u56DE\u5230\u539F\u59CB\u4F1A\u8BDD\u6838\u5BF9\u4F9D\u636E\u3002" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-verdict-facts", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
-            "\u8986\u76D6 ",
-            (session.verdict?.coverage || []).length,
-            " \u9879"
+        session.status === "paused" && session.gatePending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-control is-warn", "data-testid": "gp5-control", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-control-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-status is-warn", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {}),
+              "\u8F6E\u95F4\u505C\u8F66"
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u7B49\u5F85\u4EBA\u5DE5\u653E\u884C" })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
-            "\u884C\u52A8 ",
-            (session.verdict?.proposedActions || []).length,
-            " \u9879"
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: session.gateReason || "\u5F53\u524D\u8F6E\u5DF2\u7ECF\u6536\u675F\uFF0C\u653E\u884C\u540E\u8FDB\u5165\u4E0B\u4E00\u8F6E\u3002" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { marginTop: 9 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void gate(), disabled: busy, children: "\u653E\u884C\u4E0B\u4E00\u8F6E" }) })
+        ] }) : null,
+        resumable ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-control is-warn", "data-testid": "gp5-control", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-control-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-status is-warn", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {}),
+              "\u6D41\u7A0B\u5DF2\u505C"
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: V5_STATUS_LABEL[session.status] })
           ] }),
-          session.signoff ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-chip", children: "\u5DF2\u7B7E\u6CE8" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-signoff", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { value: signoffNote, onChange: (e) => setSignoffNote(e.target.value), placeholder: "\u7B7E\u6CE8\u9644\u6CE8\uFF08\u53EF\u9009\uFF09", "aria-label": "\u7B7E\u6CE8\u9644\u6CE8" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void sign(), disabled: busy, children: "\u7B7E\u6CE8\u7ED3\u8BBA" })
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: session.error || (session.status === "briefing" ? "\u672C\u573A\u5C1A\u672A\u5F00\u59CB\u70B9\u540D\u3002" : "\u4FDD\u7559\u5DF2\u6709\u4F1A\u8BDD\u4E0E\u53D1\u8A00\uFF0C\u53EF\u4EE5\u4ECE\u5F53\u524D\u5F85\u529E\u4F4D\u7F6E\u7EE7\u7EED\u3002") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { marginTop: 9 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void resume(), disabled: busy, children: busy ? "\u6B63\u5728\u6062\u590D\u2026" : session.status === "briefing" ? "\u5F00\u59CB\u8BAE\u4E8B" : "\u7EE7\u7EED\u8FD0\u884C" }) })
+        ] }) : null,
+        closing && !doesNotNeedClose(session.status) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-control", "data-testid": "gp5-manual-close", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-control-head", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u624B\u52A8\u6536\u53E3" }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u5C0F\u7ED3\u4F1A\u6210\u4E3A Verdict summary\uFF0C\u5E76\u4ECD\u9075\u5B88\u5171\u8BC6\u95E8\u4E0E\u8986\u76D6\u5EA6\u7559\u75D5\u3002\u5171\u8BC6\u505C\u673A\u573A\u672A\u8FBE\u5168\u5458\u4E00\u81F4\u65F6\u4F1A\u88AB\u62D2\u7EDD\u2014\u2014\u52FE\u9009\u300C\u5E26\u7F3A\u53E3\u6536\u53E3\u300D\u8C41\u514D\u540E\u653E\u884C\uFF0C\u672C\u573A\u6807\u8BB0\u4E3A\u90E8\u5206\u5171\u8BC6\u3002" }),
+          session.config.untilConsensus && !session.config.untilConsensusWaived ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gp5-toggle", style: { marginTop: 8 }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Checkbox, { checked: closeWaive, onChange: setCloseWaive }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u5E26\u7F3A\u53E3\u6536\u53E3" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: "\u8C41\u514D\u5171\u8BC6\u95E8\uFF0C\u672C\u573A\u6807\u8BB0\u4E3A\u90E8\u5206\u5171\u8BC6\u3002" })
+            ] })
+          ] }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-control-row", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", { rows: 2, value: closeSummary, onChange: (e) => setCloseSummary(e.target.value), placeholder: "\u5199\u6E05\u695A\u4E3A\u4EC0\u4E48\u73B0\u5728\u6536\u53E3\u3001\u6838\u5FC3\u7ED3\u8BBA\u662F\u4EC0\u4E48\u2026", "aria-label": "\u624B\u52A8\u6536\u53E3\u5C0F\u7ED3" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void complete(), disabled: !closeSummary.trim() || busy, children: "\u786E\u8BA4\u6536\u53E3" })
           ] })
+        ] }) : null
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", { className: "gp5-workspace-nav", "aria-label": "\u4F17\u795E\u6BBF\u5DE5\u4F5C\u533A\u89C6\u56FE", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gp5-workspace-tab", "aria-pressed": workspaceView === "arena", onClick: () => setWorkspaceView("arena"), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u4F1A\u573A\u6001\u52BF" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+            roundResponders,
+            "/",
+            totalSeats
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gp5-workspace-tab", "aria-pressed": workspaceView === "arguments", onClick: () => setWorkspaceView("arguments"), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8BBA\u8BC1\u9605\u8BFB" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+            roundContributions.length,
+            " \u6761"
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gp5-workspace-tab", "aria-pressed": workspaceView === "decision", onClick: () => setWorkspaceView("decision"), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u51B3\u8BAE\u4E0E\u5206\u6B67" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: hasVerdict ? session.signoff ? "\u5DF2\u7B7E\u6CE8" : "\u5F85\u7B7E\u6CE8" : `${openIssues.length} \u672A\u51B3` })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-workspace-nav-note", children: "\u5207\u6362\u89C6\u56FE\u4E0D\u4F1A\u6539\u53D8\u8F6E\u6B21\uFF1B\u957F\u5185\u5BB9\u53EA\u5728\u5F53\u524D\u9762\u677F\u5185\u6EDA\u52A8" })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-desk-grid is-" + workspaceView, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-desk-main", children: [
+          workspaceView === "arena" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-flow-card gp5-round-board", "data-testid": "gp5-flow", "aria-labelledby": "gp5-round-board-title", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gp5-round-board-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-overline", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { className: "gp5-live-dot" + (!replaying && anyLive ? " is-live" : ""), "aria-hidden": "true" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u672C\u8F6E\u4F1A\u573A" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { id: "gp5-round-board-title", children: [
+                  "\u7B2C ",
+                  shownRound,
+                  " \u8F6E \xB7 ",
+                  replaying ? "\u5386\u53F2\u56DE\u653E" : anyLive ? "\u5B9E\u65F6\u63A8\u8FDB" : "\u6536\u675F\u72B6\u6001"
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-chip", children: replaying ? "\u53EA\u8FD8\u539F\u5F53\u8F6E\uFF0C\u4E0D\u63D0\u524D\u663E\u793A\u540E\u7EED\u7ED3\u8BBA" : hasVerdict ? "\u7ED3\u8BBA\u5DF2\u6C89\u6DC0" : "\u70B9\u51FB\u5E2D\u4F4D\u6253\u5F00\u5B8C\u6574\u539F\u751F\u4F1A\u8BDD" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-round-dock", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-rounds", role: "group", "aria-label": "\u6309\u8F6E\u56DE\u653E", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-rounds-label", children: "\u8F6E\u6B21\u8F68\u9053" }),
+                Array.from({ length: activeRound }, (_, i) => i + 1).map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-round" + (doneRounds.has(r) ? " is-done" : "") + (r === activeRound ? " is-current" : "") + (r === shownRound ? " is-selected" : ""), "data-testid": "gp5-round", onClick: () => setSelectedRound(r), children: r }, r))
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-round-summary", children: selectedRound && selectedRound !== activeRound ? "\u56DE\u770B\u7B2C " + selectedRound + " \u8F6E \xB7 " + cs.filter((c) => c.round === selectedRound).length + " \u6B21\u53D1\u8A00" : anyLive ? "\u5B9E\u65F6\u8DDF\u968F\u5F53\u524D\u8F6E" : session.status === "completed" ? "\u9009\u62E9\u8F6E\u6B21\u67E5\u770B\u5F53\u65F6\u7684\u53D1\u8A00\u4E0E\u8FDE\u7EBF" : "\u7B49\u5F85\u4E0B\u4E00\u52A8\u4F5C" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-flow", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-flow-grid", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-flow-source", "data-testid": "gp5-source-node", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: "\u8BAE\u9898\u8F93\u5165" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: session.title }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+                  session.config.seats.length,
+                  " \u4E2A\u53C2\u4F1A Agent \xB7 \u4E3B\u5E2D \u72EC\u7ACB\u4E3B\u5BF9\u8BDD",
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("br", {}),
+                  "\u516C\u5F00\u89C2\u70B9 ",
+                  cs.length,
+                  " \xB7 \u4EBA\u5DE5\u8F93\u5165 ",
+                  (session.notes || []).length
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-lanes", children: session.config.seats.map((id) => {
+                const row = seats.find((s) => s.id === id);
+                const run = replaying ? null : live[id];
+                const current = cs.filter((c) => c.seatId === id && c.round === shownRound);
+                const all = cs.filter((c) => c.seatId === id);
+                const failed = (session.failedRuns || []).filter((f) => f.seatId === id && f.round === shownRound);
+                const currentTrace = run?.trace || [];
+                const runningTool = [...currentTrace].reverse().find((x) => x.status === "running" && (x.type === "tool" || x.type === "command")) || [...currentTrace].reverse().find((x) => x.status === "running");
+                const latestContent = current.length ? current[current.length - 1].content : "";
+                const absentReason = !run && !current.length ? session.seatAbsent?.[id + "@" + shownRound] : void 0;
+                const stateText = run ? run.phase || "\u6B63\u5728\u6267\u884C" : current.length ? "\u672C\u8F6E\u5DF2\u8FD4\u56DE" : replaying ? "\u672C\u8F6E\u65E0\u53D1\u8A00" : absentReason ? "\u672C\u8F6E\u7F3A\u5E2D" : session.status === "waiting_input" && session.pendingQuestion?.seatId === id ? "\u7B49\u5F85\u7528\u6237\u56DE\u7B54" : failed.length ? "\u672C\u8F6E\u5931\u8D25" : row?.available === false ? "\u5F53\u524D\u79BB\u7EBF" : all.length ? "\u5DF2\u6709\u4F1A\u8BDD\u8BB0\u5F55" : "\u5019\u573A";
+                const subline = run ? runningTool?.label || run.phase || "\u6B63\u5728\u5EFA\u7ACB\u4F1A\u8BDD" : latestContent ? plainPreview(latestContent, 54) : absentReason ? plainPreview(absentReason, 54) : row?.available === false ? row.reason || "\u4E0D\u53EF\u7528" : "\u7B49\u5F85\u4E0B\u4E00\u6B21\u70B9\u540D";
+                return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-lane" + (run ? " is-live" : ""), style: { "--seat-hue": SEAT_HUE[id] || "var(--gp5-brand)" }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gp5-agent-node" + (run ? " is-live" : "") + (dissentSeats.has(id) ? " is-dissent" : "") + (row?.available === false ? " is-off" : ""), "data-testid": "gp5-agent-node", "data-seat-id": id, onClick: () => onAgentSeat(id), "aria-pressed": agentSeat === id, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SeatMedal, { seatId: id, live: Boolean(run) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp-node-copy", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: v5SeatName(seats, id, session) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: subline }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: run ? "\u6B63\u5728\u6267\u884C \xB7 " + fmtTraceSpan(Math.max(0, now - run.startedAt)) : stateText + " \xB7 " + (row?.model || all.length + " \u6B21\u53D1\u8A00") })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-node-side", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-status " + (run ? "is-running" : current.length ? "is-completed" : failed.length ? "is-failed" : ""), children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {}),
+                      run ? "\u6267\u884C\u4E2D" : current.length ? "\u5DF2\u8FD4\u56DE" : failed.length ? "\u5931\u8D25" : absentReason ? "\u7F3A\u5E2D" : "\u5019\u573A"
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-node-open", children: "\u539F\u751F\u4F1A\u8BDD \u2192" })
+                  ] })
+                ] }) }, id);
+              }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-flow-result" + (!replaying && chairLive ? " is-live" : !replaying && hasVerdict ? " is-verdict" : " is-ready"), "data-testid": "gp5-result-node", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: replaying ? "\u5386\u53F2\u56DE\u653E" : hasVerdict ? "\u7EC8\u5C40\u7ED3\u8BBA" : "\u6C47\u603B / \u88C1\u51B3" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: replaying ? "\u7B2C " + shownRound + " \u8F6E\u6267\u884C\u5207\u7247" : hasVerdict ? String(session.verdict?.summary || "").slice(0, 88) : chairLive ? chairLive.phase || "\u4E3B\u5E2D\u4E3B\u6301\u4E2D" : "\u7B49\u5F85\u4E3B\u5E2D\u4E3B\u6301" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { title: session.orchestration?.reason || "", children: [
+                  replaying ? "\u53EA\u663E\u793A\u8BE5\u8F6E\u771F\u5B9E\u53D1\u8A00\u4E0E\u5728\u9014\u72B6\u6001\uFF0C\u4E0D\u63D0\u524D\u6CC4\u6F0F\u540E\u7EED\u7ED3\u8BBA\u3002" : hasVerdict ? session.signoff ? "\u5DF2\u7B7E\u6CE8 \xB7 Verdict \u5DF2\u9501\u5B9A\u7248\u672C" : "\u5F85\u7528\u6237\u786E\u8BA4\u4E0E\u7B7E\u6CE8" : DRIVER_LABEL[session.orchestration?.driver || "chairman"] || DRIVER_LABEL.chairman,
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("br", {}),
+                  "\u4FDD\u7559\u5206\u6B67 ",
+                  openIssues.length,
+                  " \u6761"
+                ] })
+              ] })
+            ] }) })
+          ] }) : null,
+          workspaceView === "arguments" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-arguments", "data-testid": "gp5-arguments", "aria-labelledby": "gp5-arguments-title", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gp5-arguments-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-overline", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8BBA\u8BC1\u9605\u8BFB" }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { id: "gp5-arguments-title", children: [
+                  "\u7B2C ",
+                  shownRound,
+                  " \u8F6E\u6B63\u5F0F\u9648\u8BCD"
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u5DE6\u4FA7\u6309\u5E2D\u4F4D\u5B9A\u4F4D\u89C2\u70B9\uFF0C\u53F3\u4FA7\u9605\u8BFB Markdown \u5168\u6587\uFF1B\u5B8C\u6574\u5DE5\u5177\u8FC7\u7A0B\u4ECD\u7559\u5728\u5404\u5E2D\u539F\u751F\u4F1A\u8BDD\u3002" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
+                roundContributions.length,
+                " \u6761\u6B63\u5F0F\u8BB0\u5F55"
+              ] })
+            ] }),
+            roundContributions.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-argument-toolbar", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-argument-lens", role: "group", "aria-label": "\u7B5B\u9009\u9648\u8BCD\u7C7B\u578B", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", "aria-pressed": argumentLens === "all", onClick: () => setArgumentLens("all"), children: [
+                    "\u5168\u90E8 ",
+                    orderedRoundContributions.length
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", "aria-pressed": argumentLens === "members", onClick: () => setArgumentLens("members"), children: [
+                    "\u5E2D\u4F4D\u9648\u8BCD ",
+                    memberCount
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", "aria-pressed": argumentLens === "chair", onClick: () => setArgumentLens("chair"), children: [
+                    "\u4E3B\u5E2D\u6536\u58F0 ",
+                    chairCount
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gp5-argument-search", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-sr-only", children: "\u641C\u7D22\u672C\u8F6E\u9648\u8BCD" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", "aria-hidden": "true", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", { cx: "11", cy: "11", r: "6.5" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "m16 16 4.2 4.2" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { value: argumentQuery, onChange: (event) => setArgumentQuery(event.target.value), placeholder: "\u641C\u7D22\u5E2D\u4F4D\u3001\u89C2\u70B9\u6216\u534F\u8BAE\u2026", "aria-label": "\u641C\u7D22\u672C\u8F6E\u9648\u8BCD" })
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-argument-workspace", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-argument-index", role: "list", "aria-label": "\u672C\u8F6E\u9648\u8BCD\u7D22\u5F15", children: visibleContributions.length ? visibleContributions.map((c) => {
+                  const phaseLabel = c.phase === "moderation" ? c.purpose === "verdict" ? "\u7EC8\u5C40\u6C47\u603B" : "\u4E3B\u5E2D\u5C0F\u7ED3" : c.phase === "opening" ? "\u5F00\u573A\u9648\u8BCD" : "\u8BA8\u8BBA\u9648\u8BCD";
+                  const active = focusedContribution?.id === c.id;
+                  const consensus = c.protocol?.consensus ? c.protocol.consensus === "yes" ? "\u5171\u8BC6\u4E00\u81F4" : "\u4ECD\u6709\u5206\u6B67" : "";
+                  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                    "button",
+                    {
+                      type: "button",
+                      role: "listitem",
+                      className: "gp5-argument-card" + (active ? " is-active" : ""),
+                      "data-testid": "gp5-argument-card",
+                      "data-seat-id": c.seatId,
+                      "aria-pressed": active,
+                      onClick: () => setFocusContributionId(c.id),
+                      style: { "--seat-hue": SEAT_HUE[c.seatId] || "var(--gp5-brand)" },
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SeatMedal, { seatId: c.seatId, size: "sm" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-argument-item-copy", children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-argument-item-top", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: c.seatName || v5SeatName(seats, c.seatId, session) }),
+                            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: phaseLabel })
+                          ] }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-argument-item-preview", children: plainPreview(c.content, 116) }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+                            fmtTime(c.createdAt),
+                            consensus ? " \xB7 " + consensus : ""
+                          ] })
+                        ] })
+                      ]
+                    },
+                    c.id
+                  );
+                }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-argument-nomatch", children: "\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u9648\u8BCD\u3002\u6362\u4E2A\u5173\u952E\u8BCD\uFF0C\u6216\u5207\u56DE\u300C\u5168\u90E8\u300D\u3002" }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-argument-reader", children: focusedContribution ? (() => {
+                  const c = focusedContribution;
+                  const phaseLabel = c.phase === "moderation" ? c.purpose === "verdict" ? "\u7EC8\u5C40\u6C47\u603B" : "\u4E3B\u5E2D\u5C0F\u7ED3" : c.phase === "opening" ? "\u5F00\u573A\u9648\u8BCD" : "\u8BA8\u8BBA\u9648\u8BCD";
+                  const protocol = c.protocol || {};
+                  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { className: "gp5-argument-document", "data-testid": "gp5-argument-document", "data-contribution-id": c.id, "data-seat-id": c.seatId, style: { "--seat-hue": SEAT_HUE[c.seatId] || "var(--gp5-brand)" }, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gp5-document-head", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-document-identity", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SeatMedal, { seatId: c.seatId }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("small", { children: phaseLabel }),
+                          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: c.seatName || v5SeatName(seats, c.seatId, session) })
+                        ] })
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-document-actions", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("time", { children: fmtTime(c.createdAt) }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-document-copy", onClick: () => void copyArgument(c.content, c.id), children: copiedContributionId === c.id ? "\u5DF2\u590D\u5236" : "\u590D\u5236\u5168\u6587" })
+                      ] })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-document-origin", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: c.id }),
+                      c.durationMs ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
+                        "\u5386\u65F6 ",
+                        fmtTraceSpan(c.durationMs)
+                      ] }) : null,
+                      c.usage?.steps ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
+                        c.usage.steps,
+                        " \u6B65"
+                      ] }) : null
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-argument-body", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.MarkdownText, { text: c.content, labels: { code: { copyLabel: "\u590D\u5236", copiedLabel: "\u5DF2\u590D\u5236" }, footnotes: "\u811A\u6CE8" } }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", { children: [
+                      protocol.consensus ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
+                        "\u5171\u8BC6 ",
+                        protocol.consensus === "yes" ? "\u4E00\u81F4" : "\u4ECD\u6709\u5206\u6B67"
+                      ] }) : null,
+                      protocol.confidence ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
+                        "\u7F6E\u4FE1\u5EA6 ",
+                        protocol.confidence
+                      ] }) : null,
+                      protocol.residual ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
+                        "\u5269\u4F59\u5206\u6B67 ",
+                        protocol.residual
+                      ] }) : null,
+                      protocol.discussionAct ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
+                        "\u52A8\u4F5C ",
+                        protocol.discussionAct
+                      ] }) : null
+                    ] })
+                  ] });
+                })() : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-argument-no-document", children: "\u9009\u62E9\u5DE6\u4FA7\u4E00\u6761\u9648\u8BCD\u5F00\u59CB\u9605\u8BFB\u3002" }) })
+              ] })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-arguments-empty", children: "\u672C\u8F6E\u5C1A\u672A\u4EA7\u751F\u6B63\u5F0F\u9648\u8BCD\u3002" })
+          ] }) : null
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", { className: "gp5-decision-rail", "aria-label": "\u51B3\u7B56\u6458\u8981", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "section",
+            {
+              className: "gp5-rail-card gp5-outcome-card" + (hasVerdict ? " gp5-verdict-band" : ""),
+              "data-testid": hasVerdict ? "gp5-verdict-band" : "gp5-outcome-live",
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gp5-rail-card-head", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-overline", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: hasVerdict ? "\u51B3\u8BAE\u8D44\u4EA7" : "\u573A\u6B21\u7126\u70B9" }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: hasVerdict ? "\u7EC8\u5C40\u7ED3\u8BBA" : "\u5F53\u524D\u6B63\u5728\u53D1\u751F\u4EC0\u4E48" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-status " + v5StatusClass(session.status), children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", {}),
+                    hasVerdict ? session.signoff ? "\u5DF2\u7B7E\u6CE8" : "\u5F85\u7B7E\u6CE8" : V5_STATUS_LABEL[session.status]
+                  ] })
+                ] }),
+                hasVerdict ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-verdict-overview", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-verdict-summary" + (verdictExpanded ? " is-expanded" : ""), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: verdictSummary }) }),
+                    verdictSummary.length > 140 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-verdict-toggle", onClick: () => setVerdictExpanded((open) => !open), children: verdictExpanded ? "\u6536\u8D77\u6458\u8981" : "\u5C55\u5F00\u5B8C\u6574\u6458\u8981" }) : null,
+                    verdictRecommendation ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-verdict-recommendation", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5EFA\u8BAE\u91C7\u7528" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: verdictRecommendation })
+                    ] }) : null,
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-verdict-facts", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
+                        "\u8986\u76D6 ",
+                        coverage.length,
+                        " \u9879"
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-chip", children: [
+                        "\u884C\u52A8 ",
+                        proposedActions.length,
+                        " \u9879"
+                      ] }),
+                      session.signoff ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-chip", children: "\u5DF2\u7B7E\u6CE8" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-signoff", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { value: signoffNote, onChange: (e) => setSignoffNote(e.target.value), placeholder: "\u7B7E\u6CE8\u9644\u6CE8\uFF08\u53EF\u9009\uFF09", "aria-label": "\u7B7E\u6CE8\u9644\u6CE8" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: () => void sign(), disabled: busy, children: "\u7B7E\u6CE8\u7ED3\u8BBA" })
+                      ] })
+                    ] })
+                  ] }),
+                  proposedActions.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-rail-section-title", style: { padding: "0 18px 8px" }, children: "\u5EFA\u8BAE\u884C\u52A8" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-action-list", children: proposedActions.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { className: "gp5-action-item", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: String(index + 1).padStart(2, "0") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: item.action || "\u672A\u547D\u540D\u884C\u52A8" }),
+                        item.rationale ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: item.rationale }) : null,
+                        item.suggestedOwner || item.risk || item.acceptanceEvidence ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+                          item.suggestedOwner ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                            "\u8D1F\u8D23 ",
+                            item.suggestedOwner
+                          ] }) : null,
+                          item.risk ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                            "\u98CE\u9669 ",
+                            item.risk
+                          ] }) : null,
+                          item.acceptanceEvidence ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                            "\u9A8C\u6536 ",
+                            item.acceptanceEvidence
+                          ] }) : null
+                        ] }) : null
+                      ] })
+                    ] }, item.id || index)) })
+                  ] }) : null,
+                  conditions.length || risks.length || disagreements.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", { className: "gp5-rail-disclosure", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
+                      "\u6210\u7ACB\u6761\u4EF6\u3001\u98CE\u9669\u4E0E\u672A\u51B3\u9879 ",
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: conditions.length + risks.length + disagreements.length })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-rail-disclosure-body", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", { className: "gp5-fact-list", children: [
+                      conditions.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u6210\u7ACB\u6761\u4EF6" }),
+                        item
+                      ] }, "condition-" + index)),
+                      risks.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u98CE\u9669" }),
+                        item
+                      ] }, "risk-" + index)),
+                      disagreements.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u4FDD\u7559\u5206\u6B67" }),
+                        item
+                      ] }, "disagreement-" + index))
+                    ] }) })
+                  ] }) : null,
+                  coverage.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", { className: "gp5-rail-disclosure", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
+                      "\u9A8C\u6536\u8986\u76D6 \xB7 ",
+                      addressedCoverage,
+                      "/",
+                      coverage.length
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-rail-disclosure-body", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-coverage-list", children: coverage.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-coverage-row", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: item.criterion || "\u672A\u547D\u540D\u9A8C\u6536\u9879" }),
+                      item.note || item.status || "\u5DF2\u5904\u7406"
+                    ] }) }, index)) }) })
+                  ] }) : null
+                ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-focus-panel", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: decisionDetail }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-focus-steps", "aria-label": "\u672C\u8F6E\u63A8\u8FDB\u6B65\u9AA4", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-focus-step" + (roundResponders ? " is-done" : ""), children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { "aria-hidden": "true" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u5E2D\u4F4D\u5F62\u6210\u6B63\u5F0F\u9648\u8BCD" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("em", { children: [
+                        roundResponders,
+                        "/",
+                        totalSeats,
+                        " \u5DF2\u56DE\u6267"
+                      ] })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-focus-step" + (chairSettled ? " is-done" : chairLive ? " is-live" : ""), children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { "aria-hidden": "true" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u72EC\u7ACB\u4E3B\u5E2D\u6536\u675F\u672C\u8F6E" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: chairSettled ? "\u5DF2\u6536\u58F0" : chairLive ? "\u4E3B\u6301\u4E2D" : "\u5F85\u5F00\u59CB" })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-focus-step", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { "aria-hidden": "true" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u5F62\u6210\u7ED3\u8BBA\u5E76\u4EA4\u7531\u4F60\u7B7E\u6CE8" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: hasVerdict ? "\u5DF2\u5F62\u6210" : "\u5C1A\u672A\u5F62\u6210" })
+                    ] })
+                  ] })
+                ] })
+              ]
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-rail-card", "data-testid": "gp5-issues", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gp5-rail-card-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-overline", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u5206\u6B67\u53F0\u8D26" }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u8FD8\u6CA1\u89E3\u5F00\u7684\u5206\u6B67" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-issue-count", "aria-label": `${openIssues.length} \u6761\u672A\u89E3\u5206\u6B67`, children: openIssues.length })
+            ] }),
+            sortedOpenIssues.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-issue-list", children: sortedOpenIssues.map((issue) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { className: "gp5-issue-row" + (issue.blocking ? " is-blocking" : ""), children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-issue-row-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: issue.blocking ? "\u963B\u585E\u6536\u53E3" : issue.status === "dissent" ? "\u4FDD\u7559\u5F02\u8BAE" : "\u5F85\u95ED\u5408" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
+                  "R",
+                  issue.lastSeenIn || issue.round,
+                  " \xB7 ",
+                  issue.seatName || v5SeatName(seats, issue.seatId || "", session)
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: issue.summary }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", { children: [
+                issue.disposition ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u5F53\u524D\u5904\u7F6E" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: issue.disposition })
+                ] }) : null,
+                issue.verification ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u4E0B\u4E00\u6B65" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: issue.verification })
+                ] }) : null,
+                issue.flipCondition ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u7FFB\u8F6C\u6761\u4EF6" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: issue.flipCondition })
+                ] }) : null,
+                issue.challengedClaim ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "\u4E89\u70B9" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: issue.challengedClaim })
+                ] }) : null
+              ] })
+            ] }, issue.id)) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-issues-empty", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { "aria-hidden": "true", children: "\u2713" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "\u5F53\u524D\u6CA1\u6709\u672A\u95ED\u5408\u5206\u6B67" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u65B0\u5206\u6B67\u4E00\u65E6\u8FDB\u5165\u53F0\u8D26\uFF0C\u4F1A\u8FDE\u540C\u963B\u585E\u7EA7\u522B\u3001\u7FFB\u8F6C\u6761\u4EF6\u548C\u4E0B\u4E00\u6B65\u6838\u9A8C\u51FA\u73B0\u5728\u8FD9\u91CC\u3002" })
+              ] })
+            ] }),
+            resolvedIssues.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", { className: "gp5-rail-disclosure", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
+                "\u5DF2\u95ED\u5408\u8BB0\u5F55 ",
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: resolvedIssues.length })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-rail-disclosure-body", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "gp5-fact-list", children: resolvedIssues.map((issue) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: issue.summary }),
+                issue.resolutionEvidence || issue.disposition || `\u5DF2\u5728\u7B2C ${issue.resolvedIn || issue.round} \u8F6E\u95ED\u5408`
+              ] }, issue.id)) }) })
+            ] }) : null
+          ] }),
+          (session.notes || []).length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-rail-card", "data-testid": "gp5-notes", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gp5-rail-card-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-overline", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u4EBA\u5DE5\u8F93\u5165" }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u4F60\u5728\u4F1A\u4E2D\u7684\u4ECB\u5165" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-issue-count", children: session.notes.length })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-rail-compact-list", children: session.notes.slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 4).map((note) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("blockquote", { className: "gp5-rail-compact-item", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [
+                note.kind === "answer" ? "\u56DE\u7B54" : note.kind === "ask" ? "\u5411\u5E2D\u4F4D\u63D0\u95EE" : note.kind === "gate" ? "\u4EBA\u5DE5\u653E\u884C" : "\u8865\u5145\u8BF4\u660E",
+                " \xB7 ",
+                fmtTime(note.createdAt)
+              ] }),
+              note.text
+            ] }, note.id)) })
+          ] }) : null,
+          (session.warnings || []).length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-rail-card", "data-testid": "gp5-warnings", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", { className: "gp5-rail-card-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-overline", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u8FD0\u884C\u63D0\u9192" }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u9700\u8981\u7559\u610F\u7684\u8FC7\u7A0B\u4FE1\u53F7" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-issue-count", children: session.warnings.length })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { className: "gp5-rail-warning-list", children: session.warnings.map((warning, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: warning }, index)) })
+          ] }) : null
         ] })
-      ] }) : null
+      ] })
     ] }) })
   ] });
 }
@@ -2044,24 +2764,21 @@ function considerPantheonTopology(session) {
 var PANTHEON_DOCK_STYLE = `
 [data-composer-dock]:has([data-gp5-seat-dock-host]){flex-wrap:wrap;gap:4px}
 [data-gp5-seat-dock-host]{flex:1 1 100%;display:flex;justify-content:center;min-width:0;padding-top:2px}
-.gp5-seat-dock{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;width:min(100%,780px);max-width:100%;min-width:0;padding:8px;border:1px solid var(--dsw-alias-border-l2);border-radius:18px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);font-family:var(--font-sans,"Noto Sans SC","Microsoft YaHei UI",sans-serif);font-size:11px;box-shadow:0 18px 42px -30px color-mix(in srgb,var(--dsw-alias-tooltip-bg) 32%,transparent),inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 20%,transparent)}
+.gp5-seat-dock{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;width:min(100%,780px);max-width:100%;min-width:0;color:var(--dsw-alias-label-primary);font-family:var(--font-sans,"Noto Sans SC","Microsoft YaHei UI",sans-serif);font-size:11px}
 .gp5-seat-dock *{box-sizing:border-box}
 .gp5-seat-dock button,.gp5-seat-dock select{font:inherit}
 .gp5-seat-dock button{cursor:pointer}
 .gp5-seat-dock button:disabled{cursor:not-allowed}
-.gp5-seat-dock-summary{min-width:0;display:flex;align-items:center;gap:9px;min-height:46px;padding:4px 10px 4px 5px;border:1px solid transparent;border-radius:13px;color:inherit;background:transparent;text-align:left;transition:border-color 160ms cubic-bezier(.22,1,.36,1),background-color 160ms cubic-bezier(.22,1,.36,1)}
-.gp5-seat-dock-summary:hover,.gp5-seat-dock-summary[aria-expanded="true"]{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-interactive-bg-hover)}
+.gp5-seat-dock-summary{min-width:280px;max-width:100%;display:flex;align-items:center;gap:9px;min-height:50px;padding:6px 12px 6px 7px;border:1px solid var(--dsw-alias-border-l2);border-radius:18px;color:inherit;background:var(--dsw-alias-bg-layer-1);text-align:left;box-shadow:0 18px 42px -30px color-mix(in srgb,var(--dsw-alias-tooltip-bg) 32%,transparent),inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 20%,transparent);transition:border-color 160ms cubic-bezier(.22,1,.36,1),background-color 160ms cubic-bezier(.22,1,.36,1),transform 160ms cubic-bezier(.22,1,.36,1)}
+.gp5-seat-dock-summary:hover,.gp5-seat-dock-summary[aria-expanded="true"]{border-color:var(--dsw-alias-border-l4);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 92%,var(--dsw-alias-bg-layer-2));transform:translateY(-1px)}
+.gp5-seat-dock-summary:active{transform:translateY(0) scale(.99)}
 .gp5-seat-dock-summary-mark{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:10px;color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,var(--dsw-alias-bg-layer-2))}
 .gp5-seat-dock-summary-copy{min-width:0;display:flex;flex-direction:column;gap:2px}
 .gp5-seat-dock-summary-copy b{font-size:11.5px;font-weight:680;line-height:1.25}
 .gp5-seat-dock-summary-copy small{overflow:hidden;color:var(--dsw-alias-label-secondary);font-size:9.5px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}
 .gp5-seat-dock-summary-action{margin-left:4px;color:var(--dsw-alias-brand-primary);font-size:10px;font-weight:660;white-space:nowrap}
-.gp5-seat-dock-start{display:inline-flex;align-items:center;justify-content:center;min-width:112px;min-height:44px;padding:0 17px;border:1px solid var(--dsw-alias-brand-primary);border-radius:13px;color:var(--dsw-alias-label-primary-inverted);background:var(--dsw-alias-brand-primary);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 18%,transparent);font-size:11.5px;font-weight:680;white-space:nowrap;transition:transform 160ms cubic-bezier(.22,1,.36,1),filter 160ms cubic-bezier(.22,1,.36,1)}
-.gp5-seat-dock-start:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px)}
-.gp5-seat-dock-start:active:not(:disabled){transform:translateY(0) scale(.985)}
-.gp5-seat-dock-start:disabled{opacity:.42}
-.gp5-seat-dock-summary:focus-visible,.gp5-seat-dock-start:focus-visible,.gp5-seat-dock-seat:focus-visible,.gp5-seat-dock-paths button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
-.gp5-seat-dock-panel{grid-column:1/-1;display:flex;flex-direction:column;gap:13px;padding:15px;border-top:1px solid var(--dsw-alias-border-l2);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,var(--dsw-alias-bg-base));animation:gp5-dock-settings-in 180ms cubic-bezier(.22,1,.36,1) both}
+.gp5-seat-dock-summary:focus-visible,.gp5-seat-dock-seat:focus-visible,.gp5-seat-dock-paths button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
+.gp5-seat-dock-panel{flex:1 0 100%;display:flex;flex-direction:column;gap:13px;padding:15px;border:1px solid var(--dsw-alias-border-l2);border-radius:18px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 18px 42px -30px color-mix(in srgb,var(--dsw-alias-tooltip-bg) 32%,transparent),inset 0 1px 0 color-mix(in srgb,var(--dsw-alias-label-primary-inverted) 20%,transparent);animation:gp5-dock-settings-in 180ms cubic-bezier(.22,1,.36,1) both}
 .gp5-seat-dock-row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.9fr);gap:16px;align-items:start}
 .gp5-seat-dock-group{min-width:0;display:flex;flex-direction:column;gap:8px}
 .gp5-seat-dock-label{color:var(--dsw-alias-label-secondary);font-size:10px;font-weight:650;letter-spacing:.035em}
@@ -2083,11 +2800,11 @@ var PANTHEON_DOCK_STYLE = `
 .gp5-seat-dock-paths small{overflow:hidden;max-width:100%;color:var(--dsw-alias-label-tertiary);font-size:7.5px;text-overflow:ellipsis;white-space:nowrap}
 .gp5-seat-dock-fixed{display:flex;align-items:center;gap:9px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-size:9.5px;line-height:1.55}
 .gp5-seat-dock-chair{display:inline-flex;align-items:center;min-height:25px;flex:none;padding:0 8px;border-radius:7px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2);font-size:9px;font-weight:680;white-space:nowrap}
-.gp5-seat-dock-error{grid-column:1/-1;padding:0 8px 5px;color:var(--dsw-alias-state-error-primary);font-size:10px;line-height:1.5}
+.gp5-seat-dock-error{flex:1 0 100%;padding:6px 10px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 34%,var(--dsw-alias-border-l2));border-radius:10px;color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-bg-layer-1);font-size:10px;line-height:1.5;text-align:center}
 @keyframes gp5-dock-settings-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 @media (max-width:720px){.gp5-seat-dock-row{grid-template-columns:minmax(0,1fr)}.gp5-seat-dock-fixed{align-items:flex-start;flex-direction:column}}
-@media (max-width:560px){.gp5-seat-dock{grid-template-columns:minmax(0,1fr)}.gp5-seat-dock-start{width:100%}.gp5-seat-dock-summary-action{margin-left:auto}.gp5-seat-dock-panel{padding:14px 11px}}
-@media (prefers-reduced-motion:reduce){.gp5-seat-dock-panel{animation:none}.gp5-seat-dock-summary,.gp5-seat-dock-start,.gp5-seat-dock-seat{transition:none}}
+@media (max-width:560px){.gp5-seat-dock-summary{min-width:0;width:100%}.gp5-seat-dock-summary-action{margin-left:auto}.gp5-seat-dock-panel{padding:14px 11px}}
+@media (prefers-reduced-motion:reduce){.gp5-seat-dock-panel{animation:none}.gp5-seat-dock-summary,.gp5-seat-dock-seat{transition:none}}
 `;
 function PantheonComposerDock(props) {
   const sessionId = String(props.sessionId || "");
@@ -2103,6 +2820,10 @@ function PantheonComposerDock(props) {
   const [checking, setChecking] = (0, import_react.useState)(true);
   const [busy, setBusy] = (0, import_react.useState)(false);
   const [error, setError] = (0, import_react.useState)("");
+  const submitRef = (0, import_react.useRef)(() => {
+  });
+  const draftRef = (0, import_react.useRef)(draft);
+  draftRef.current = draft;
   (0, import_react.useEffect)(() => {
     if (preset !== "pantheon" || !sessionId) return;
     let cancelled = false;
@@ -2135,7 +2856,6 @@ function PantheonComposerDock(props) {
       cancelled = true;
     };
   }, [preset, sessionId]);
-  if (preset !== "pantheon" || !sessionId || bound || checking) return null;
   const seatMap = new Map(seats.map((s) => [s.id, s]));
   const displayIds = seats.length ? seats.map((s) => s.id) : ["gaea", "codex", "grok", "zcode"];
   const seatLabel = (id) => seatMap.get(id)?.name || ({ gaea: "Gaea", codex: "Codex", grok: "Grok", zcode: "ZCode" }[id] || id);
@@ -2161,6 +2881,7 @@ function PantheonComposerDock(props) {
       setError("\u81F3\u5C11\u4FDD\u7559\u4E00\u4E2A\u53C2\u4E0E\u5E2D\u4F4D");
       return;
     }
+    if (busy) return;
     setBusy(true);
     setError("");
     const firstLine = text.split(/\r?\n/).map((x) => x.trim()).find(Boolean) || "\u672A\u547D\u540D\u8BAE\u9898";
@@ -2187,9 +2908,42 @@ function PantheonComposerDock(props) {
       setBusy(false);
     }
   };
+  submitRef.current = () => {
+    if (!busy) void submit();
+  };
+  (0, import_react.useEffect)(() => {
+    if (preset !== "pantheon" || !sessionId || bound || checking) return;
+    const body = [...document.querySelectorAll("[data-conversation-session]")].find((element) => element.getAttribute("data-conversation-session") === sessionId);
+    const card = body?.querySelector("[data-composer-card]");
+    if (!card) return;
+    const interceptClick = (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const button = target.closest("button[aria-busy]");
+      if (!button || button.disabled || !card.contains(button) || !draftRef.current.trim()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      submitRef.current();
+    };
+    const interceptEnter = (event) => {
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest("[data-composer-input]") || !draftRef.current.trim()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      submitRef.current();
+    };
+    card.addEventListener("click", interceptClick, true);
+    card.addEventListener("keydown", interceptEnter, true);
+    return () => {
+      card.removeEventListener("click", interceptClick, true);
+      card.removeEventListener("keydown", interceptEnter, true);
+    };
+  }, [preset, sessionId, bound, checking]);
+  if (preset !== "pantheon" || !sessionId || bound || checking) return null;
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: PANTHEON_DOCK_STYLE }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-seat-dock" + (setupOpen ? " is-open" : ""), "data-testid": "gp5-seat-dock", "aria-label": "\u4F17\u795E\u6BBF\u8BAE\u4E8B\u8BBE\u7F6E", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "gp5-seat-dock" + (setupOpen ? " is-open" : ""), "data-testid": "gp5-seat-dock", "aria-label": "\u4F17\u795E\u6BBF\u8BAE\u4E8B\u8BBE\u7F6E", "aria-busy": busy, children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
         "button",
         {
@@ -2201,7 +2955,7 @@ function PantheonComposerDock(props) {
           children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gp5-seat-dock-summary-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(V5NetworkIcon, {}) }),
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gp5-seat-dock-summary-copy", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "\u4F17\u795E\u5706\u684C" }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: busy ? "\u6B63\u5728\u5F00\u573A\u2026" : "\u4F17\u795E\u5706\u684C" }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("small", { children: [
                 roster.length,
                 " \u5E2D \xB7 ",
@@ -2213,7 +2967,6 @@ function PantheonComposerDock(props) {
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-seat-dock-start", onClick: () => void submit(), disabled: busy || !draft.trim() || !roster.length, children: busy ? "\u6B63\u5728\u5F00\u573A" : "\u5F00\u59CB\u8BAE\u4E8B" }),
       setupOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-seat-dock-panel", id: "gp5-seat-dock-settings", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-seat-dock-row", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-seat-dock-group", children: [
@@ -2327,6 +3080,16 @@ async function openPantheonIssueRoom(issueId) {
   return room;
 }
 function PantheonV5Panel({ sessionId: roomRootId } = {}) {
+  (0, import_react.useEffect)(() => {
+    if (!roomRootId) return;
+    const ctx = gateCtx;
+    const sidebar = ctx?.get?.("sidebarRight");
+    try {
+      if (sidebar?.isExpanded?.() && typeof sidebar.toggleExpanded === "function") sidebar.toggleExpanded();
+    } catch (cause) {
+      console.warn("[gaea-pantheon] \u6298\u53E0\u53F3\u4FA7\u680F\u5931\u8D25\uFF1A" + String(cause?.message || cause));
+    }
+  }, [roomRootId]);
   const [sessions, setSessions] = (0, import_react.useState)([]);
   const [seats, setSeats] = (0, import_react.useState)([]);
   const [selected, setSelected] = (0, import_react.useState)("");
@@ -2497,7 +3260,7 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
     }
   }, []);
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gp5-root", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: THEME_STYLE + V5_STYLE }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: THEME_STYLE + V5_STYLE + V5_DESK_STYLE }),
     phase === "failed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-shell", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-home", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-empty", "data-testid": "gp5-error", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u4F17\u795E\u6BBF\u6570\u636E\u9762\u4E0D\u53EF\u7528" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: error }),

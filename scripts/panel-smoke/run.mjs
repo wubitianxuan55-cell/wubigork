@@ -205,6 +205,11 @@ const sidebarRight = {
   openTabIn: (sessionId, kind, options) => { state.sidebarOpens.push({ sessionId, kind, options }) },
   openTab: (kind, options) => { state.sidebarOpens.push({ kind, options }) },
   openResource: (address, options) => { state.sidebarOpens.push({ address, options }) },
+  isExpanded: () => state.sidebarRightExpanded === true,
+  toggleExpanded: () => {
+    state.sidebarRightExpanded = state.sidebarRightExpanded !== true
+    state.sidebarRightToggles = (state.sidebarRightToggles || 0) + 1
+  },
 }
 const betterSidebar = {
   isTabEnabled: (id) => !(id === 'subagent' && state.subagentTabEnabled === false),
