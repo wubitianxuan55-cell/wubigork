@@ -4,6 +4,7 @@
 #
 #   mobile-shell-phone.ps1 targets              devices hdc sees (COMx rows are Bluetooth serial ports) + installed shell version
 #   mobile-shell-phone.ps1 forward              re-forward DevTools tcp:9222 to the running shell (drop stale forwards) + list page targets
+#   mobile-shell-phone.ps1 unforward            drop the DevTools forwards when the testing session is over
 #   mobile-shell-phone.ps1 eval -Eval "<js>"    evaluate in the shell page (does forward first)
 #   mobile-shell-phone.ps1 evalfile -File f.js   same from a file (ONE expression, e.g. "(async () => {...})()"); long probes go here
 #   mobile-shell-phone.ps1 cache                clear the WebView HTTP cache (forces a true first load next time)
@@ -137,6 +138,15 @@ switch ($Command) {
     $p = Forward
     Write-Output "forwarded tcp:$Port -> webview_devtools_remote_$p"
     & $nodeExe $cdp targets
+  }
+  'unforward' {
+    # end of a testing session: leave no DevTools forward behind on this port
+    $dropped = 0
+    foreach ($line in ((Hdc fport ls) -split "`n")) {
+      $parts = $line.Trim() -split '\s+'
+      if ($parts.Count -ge 3 -and $parts[1] -eq "tcp:$Port") { Hdc fport rm $parts[1] $parts[2] | Out-Null; $dropped++ }
+    }
+    Write-Output "removed $dropped forward(s) on tcp:$Port"
   }
   'eval' {
     if (-not $Eval) { throw 'pass -Eval "<js expression>"' }

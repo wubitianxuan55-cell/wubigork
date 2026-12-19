@@ -12,6 +12,7 @@
 //   node scripts/mobile-shell-cdp.mjs shot <out.png>              page-only screenshot (no native overlays, no keyboard)
 //   node scripts/mobile-shell-cdp.mjs reload
 //   node scripts/mobile-shell-cdp.mjs nav <url>                   browser-initiated navigation (no page initiator, no cross-site header)
+//   node scripts/mobile-shell-cdp.mjs tap <x,y[;x,y...]>          real touch tap at CSS-pixel coordinates
 //   node scripts/mobile-shell-cdp.mjs raw <Method> ['{"json":"params"}']
 //
 // Facts that cost an evening (2026-12-19):
@@ -100,11 +101,25 @@ async function main() {
       await c.send('Page.navigate', { url: arg })
       console.log('navigating ' + arg)
     } else if (cmd === 'raw') {
-      const params = process.argv[5] ? JSON.parse(process.argv[5]) : {}
+      // argv: node script raw <Method> <json>  (2026-12-20 fix: this read argv[5], so every
+      // parameterised command went out with an empty params object and came back "Invalid parameters")
+      const params = process.argv[4] ? JSON.parse(process.argv[4]) : {}
       const r = await c.send(arg, params, 20000)
       console.log(JSON.stringify(r))
+    } else if (cmd === 'tap') {
+      // Real touch tap at CSS-pixel coordinates: "x,y" (several: "x,y;x,y"). The page sees the
+      // full touch -> pointer -> click pipeline; element.click() skips pointerdown and hit testing.
+      for (const pair of String(arg || '').split(';')) {
+        const [x, y] = pair.split(',').map(Number)
+        if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('tap wants x,y in CSS pixels')
+        await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await new Promise((resolve) => setTimeout(resolve, 350))
+      }
+      console.log('tapped ' + arg)
     } else if (!cmd || cmd === 'help') {
-      console.log('usage: targets | eval <expr> | evalfile <file> | shot <out.png> | reload | nav <url> | raw <Method> [json]')
+      console.log('usage: targets | eval <expr> | evalfile <file> | shot <out.png> | reload | nav <url> | tap x,y | raw <Method> [json]')
     } else {
       throw new Error('unknown command ' + cmd)
     }
