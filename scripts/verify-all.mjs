@@ -2,7 +2,7 @@
 // clean-tree-verify 验的是已提交的 HEAD（worktree）；日常改完还没提交时靠这条——它不建
 // worktree、不重装依赖，跑的就是眼前这棵树。面板 bundle 每次全部重建，所以改了
 // plugins\_shared\client\ 也不用记得「哪几个 bundle 要重 build」。
-//   node scripts\verify-all.mjs            全链：重建 10 个面板 → 旁车 go test / vet / build → 静态检查 → 双冒烟
+//   node scripts\verify-all.mjs            全链：重建 11 个面板 → 旁车 go test / vet / build → 静态检查 → 双冒烟
 //   node scripts\verify-all.mjs --checks   跳过重建与旁车，只跑静态检查与冒烟（只改了 patch / 宿主半边时用）
 // 面板冒烟要的 react/react-dom/jsdom 不在工作区里：取 GAEA_SMOKE_NODE_MODULES，没设就指
 // ~\.zcode\smoke-deps\package.json（AGENTS.md「构建与验证」）；两处都没有则如实失败并给重装命令。

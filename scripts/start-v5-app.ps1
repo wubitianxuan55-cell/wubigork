@@ -1,10 +1,10 @@
 # Gaea V5 desktop launcher (this-machine install; desktop shortcut entry).
 # ASCII only (ps1 BOM rule).
 # Flow: ensure the web host is running on 3094 (start detached via the repo-root
-# start-v5-web.ps1 --no-open, log home/logs/v5-app-launch.log), resolve the
-# app URL with token (home/run/web-url.txt handoff; fallback = newest token
-# line in home/logs/*.log), then open an Edge --app window (no address bar;
-# fallback Chrome --app, then default browser).
+# start-v5-web.ps1 --no-open, log home/logs/v5-app-launch-<timestamp>.log), resolve
+# the app URL with token (home/run/web-url.txt handoff; fallback = newest token
+# line in home/logs/v5-*.log), then open it in the default browser (user decision
+# 2026-12-13: no desktop shell and no --app window).
 # Re-running while the host is up reuses it (no second server) — but only when
 # the handoff token still works; a stale handoff is replaced by a fresh launch
 # (2026-12-15 live hit: the reuse path rewrote a stale token as if current).

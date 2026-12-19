@@ -2,7 +2,7 @@
 //
 // 流程：git worktree（当前 HEAD，detached）→ 便携 Node 从主树拷 → 改写 worktree
 // profile 的插件 link 依赖为相对路径（隔离插件代码）+ 旁车 exe 路径改写为本树 →
-// pnpm install → go build 三旁车 → 十一个面板 build → 四项静态检查 → 面板+宿主冒烟
+// pnpm install → 旁车 go vet / test / build → 十一个面板 build → 五项静态检查 → 面板+宿主冒烟
 // （临时家）→ boot 冒烟（3095，探活 401 配对页）→ 收尾（停进程、worktree 移除）。
 //
 // （2026-12-13 并插件后无 brand-gaea file: 依赖——旧边界已消失）work/ 不入库，
@@ -97,7 +97,11 @@ try {
     run('pnpm install', { cwd: join(tree, 'home/profiles/web'), timeout: 900000 })
   })
 
-  step('6/10 go build 三旁车 + 桌面壳 + 品牌 ico/png', () => {
+  step('6/10 旁车 go vet + go test + build 三旁车 + 桌面壳 + 品牌 ico/png', () => {
+    // 干净树也跑 vet / test（2026-12-19 审计补）：此前只 build——工作树 verify-all 绿、提交时
+    // 漏了文件的话，发布件的源码从没被测过。与 verify-all 同口径：vet → test → build。
+    run('go vet ./...', { cwd: join(tree, 'sidecar'), timeout: 600000 })
+    run('go test ./...', { cwd: join(tree, 'sidecar'), timeout: 900000 })
     run(`node ${JSON.stringify(join(tree, 'sidecar/build.mjs'))}`, { cwd: tree, timeout: 600000 })
     for (const exe of ['gaea-cost-sidecar.exe', 'gaea-proposal-sidecar.exe', 'gaea-wenxue-sidecar.exe']) {
       if (!existsSync(join(tree, 'runtime/bin', exe))) throw new Error('缺 ' + exe)
@@ -113,10 +117,12 @@ try {
     }
   })
 
-  step('8/10 静态检查四项（含红队隔离）', () => {
+  step('8/10 静态检查五项（含红队隔离、席位模型表）', () => {
     run(`node ${JSON.stringify(join(tree, 'scripts/check-panel-bundles.mjs'))}`, { cwd: tree, timeout: 300000 })
     run(`node ${JSON.stringify(join(tree, 'scripts/check-host-halves.mjs'))}`, { cwd: tree, timeout: 300000 })
     run(`node ${JSON.stringify(join(tree, 'scripts/check-patch-yaml.mjs'))}`, { cwd: tree, timeout: 300000 })
+    // 席位预设的模型表 ↔ 引擎实际提供的模型（与 verify-all 同口径；引擎未装/未登录如实 SKIP）
+    run(`node ${JSON.stringify(join(tree, 'scripts/check-acp-seat-models.mjs'))}`, { cwd: tree, timeout: 300000 })
     run(`node ${JSON.stringify(join(tree, 'scripts/setup-gaea-redteam.mjs'))} --check`, { cwd: tree, timeout: 120000 })
   })
 
