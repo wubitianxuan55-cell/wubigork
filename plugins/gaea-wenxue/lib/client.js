@@ -1942,6 +1942,49 @@ function initials(name) {
 function cleanExcerpt(text) {
   return text.replace(/^#{1,6}\s+/gm, "").replace(/^\s*[-*+]\s+/gm, "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
 }
+var SHELL_UA_MARK = "GaeaShell";
+var SHELL_FONT_FAMILIES = { song: "Gaea Song", kai: "Gaea Kai" };
+var SHELL_SERIF_STACK = '"Gaea Song", "Iowan Old Style", "Songti SC", "STSong", "Noto Serif CJK SC", serif';
+var SONG_STACK = '"Gaea Song", "SimSun", "Songti SC", "Noto Serif CJK SC", serif';
+var KAI_STACK = '"Gaea Kai", "KaiTi", "Kaiti SC", "STKaiti", serif';
+var shellFontPhase = /* @__PURE__ */ new Map();
+var shellFontPending = /* @__PURE__ */ new Map();
+var shellFontGeneration = 0;
+function shellFontsUsable() {
+  try {
+    return navigator.userAgent.indexOf(SHELL_UA_MARK) >= 0 && typeof FontFace !== "undefined" && !!document.fonts;
+  } catch {
+    return false;
+  }
+}
+function shellFontsReady() {
+  const ready = /* @__PURE__ */ new Set();
+  for (const key of Object.keys(SHELL_FONT_FAMILIES)) {
+    if (shellFontPhase.get(key) === "ready") ready.add(key);
+  }
+  return ready;
+}
+function ensureShellFont(key) {
+  const phase = shellFontPhase.get(key);
+  if (phase === "ready") return Promise.resolve(true);
+  if (phase === "failed") return Promise.resolve(false);
+  const waiting = shellFontPending.get(key);
+  if (waiting) return waiting;
+  const family = SHELL_FONT_FAMILIES[key];
+  if (!family) return Promise.resolve(false);
+  shellFontPhase.set(key, "loading");
+  const pending = new FontFace(family, `url("${location.origin}/__gaea_fonts/${key}.woff2")`, { display: "swap" }).load().then((face) => {
+    document.fonts.add(face);
+    shellFontPhase.set(key, "ready");
+    shellFontGeneration += 1;
+    return true;
+  }).catch(() => {
+    shellFontPhase.set(key, "failed");
+    return false;
+  });
+  shellFontPending.set(key, pending);
+  return pending;
+}
 function coverStyle(name) {
   let hash = 0;
   for (const char of name) hash = hash * 31 + char.charCodeAt(0) >>> 0;
@@ -2236,9 +2279,9 @@ function ShelfWorkspace({
 }
 var READING_FONTS = [
   { key: "default", label: "\u4E66\u5B8B", stack: "var(--wxl-serif)" },
-  { key: "song", label: "\u5B8B\u4F53", stack: '"SimSun", "Songti SC", "Noto Serif CJK SC", serif' },
-  { key: "yahei", label: "\u96C5\u9ED1", stack: '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif' },
-  { key: "kai", label: "\u6977\u4F53", stack: '"KaiTi", "Kaiti SC", "STKaiti", serif' },
+  { key: "song", label: "\u5B8B\u4F53", stack: SONG_STACK },
+  { key: "yahei", label: "\u9ED1\u4F53", stack: '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif' },
+  { key: "kai", label: "\u6977\u4F53", stack: KAI_STACK },
   { key: "fangsong", label: "\u4EFF\u5B8B", stack: '"FangSong", "Fangsong SC", "STFangsong", serif' }
 ];
 var READING_BACKGROUNDS = [
@@ -2332,6 +2375,23 @@ function savePhoneFocus(on) {
   } catch {
   }
 }
+function useShellFonts(keys) {
+  const [ready, setReady] = (0, import_react2.useState)(shellFontsReady);
+  (0, import_react2.useEffect)(() => {
+    if (!shellFontsUsable()) return;
+    let alive = true;
+    const sync = () => {
+      if (!alive) return;
+      const next = shellFontsReady();
+      setReady((prev) => prev.size === next.size && Array.from(next).every((key) => prev.has(key)) ? prev : next);
+    };
+    for (const key of keys) void ensureShellFont(key).then(sync);
+    return () => {
+      alive = false;
+    };
+  });
+  return ready;
+}
 function dispatchImmerse(on, chrome) {
   try {
     window.dispatchEvent(new CustomEvent("gaea-immerse", { detail: { on, panel: PANEL_ID, chrome: on ? chrome : void 0 } }));
@@ -2355,12 +2415,13 @@ function cssColorToHex(color) {
   }
 }
 var fontGroupsCache = null;
+var fontGroupsStamp = -1;
 function readingFontGroups() {
-  if (fontGroupsCache) return fontGroupsCache;
+  if (fontGroupsCache && fontGroupsStamp === shellFontGeneration) return fontGroupsCache;
   const keys = READING_FONTS.map((font) => font.key);
   try {
     const canvas = document.createElement("canvas");
-    canvas.width = 160;
+    canvas.width = 120;
     canvas.height = 32;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return [keys];
@@ -2368,28 +2429,32 @@ function readingFontGroups() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.font = `20px ${stack}`;
       ctx.fillStyle = "#000";
-      ctx.fillText("\u6C38\u8BF4GEAR 0123", 2, 23);
+      ctx.fillText("\u6C38\u8BF4\u6587\u7AE0", 2, 23);
       return ctx.getImageData(0, 0, canvas.width, canvas.height).data.join();
     };
     const groups = /* @__PURE__ */ new Map();
     for (const font of READING_FONTS) {
       let stack = font.stack;
       if (stack.startsWith("var(")) {
-        const probe = document.createElement("span");
-        probe.style.display = "none";
-        probe.className = "wxl-root";
-        document.body.appendChild(probe);
-        stack = getComputedStyle(probe).getPropertyValue("--wxl-serif") || "serif";
-        probe.remove();
+        const paper = document.querySelector(".wxl-paper");
+        if (paper) {
+          stack = getComputedStyle(paper).getPropertyValue("--wxl-serif") || "serif";
+        } else {
+          const probe = document.createElement("span");
+          probe.style.display = "none";
+          probe.className = "wxl-root";
+          document.body.appendChild(probe);
+          stack = getComputedStyle(probe).getPropertyValue("--wxl-serif") || "serif";
+          probe.remove();
+        }
       }
-      const generic = /(?:serif|sans-serif|system-ui|monospace|cursive|fantasy)\s*$/.exec(stack)?.[0] || "serif";
       const actual = signature(stack);
-      if (actual === signature(`"__wxl_missing__", ${generic}`)) continue;
       const group = groups.get(actual);
       if (group) group.push(font.key);
       else groups.set(actual, [font.key]);
     }
     fontGroupsCache = [...groups.values()];
+    fontGroupsStamp = shellFontGeneration;
   } catch {
     return [keys];
   }
@@ -2462,6 +2527,7 @@ function ReadWorkspace({ book, refreshKey, active, onLeave }) {
   const [content, setContent] = (0, import_react2.useState)("");
   const [contentPhase, setContentPhase] = (0, import_react2.useState)("idle");
   const [prefs, setPrefs] = (0, import_react2.useState)(loadReadingPrefs);
+  const shellFonts = useShellFonts(prefs.fontKey === "kai" ? ["song", "kai"] : ["song"]);
   const [focusMode, setFocusMode] = (0, import_react2.useState)(false);
   const [tocCollapsed, setTocCollapsed] = (0, import_react2.useState)(prefs.hideToc);
   const [infoOpen, setInfoOpen] = (0, import_react2.useState)(false);
@@ -3144,7 +3210,9 @@ function ReadWorkspace({ book, refreshKey, active, onLeave }) {
                 ref: paperRef,
                 style: {
                   "--wxl-reading-width": `${prefs.pageWidth}px`,
-                  "--wxl-reading-font": readingFontStack(prefs.fontKey)
+                  "--wxl-reading-font": readingFontStack(prefs.fontKey),
+                  // 壳随包宋体就绪后，「书宋」（--wxl-serif）在纸面上换成它
+                  ...shellFonts.has("song") ? { "--wxl-serif": SHELL_SERIF_STACK } : {}
                 },
                 children: [
                   /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "wxl-paper-kicker", children: [
@@ -3336,6 +3404,7 @@ function ReaderSheet(props) {
   const { prefs, onPrefs } = props;
   const [segment, setSegment] = (0, import_react2.useState)("chapters");
   const bodyRef = (0, import_react2.useRef)(null);
+  useShellFonts(["song", "kai"]);
   (0, import_react2.useEffect)(() => {
     bodyRef.current?.querySelector(".is-active")?.scrollIntoView({ block: "center" });
   }, [props.kind, segment]);

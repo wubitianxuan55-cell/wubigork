@@ -131,5 +131,38 @@ export default {
     await wait(200)
     const finalState = history.state || {}
     t('「书架」：浮层与全屏记录一起退、回到书架', tab() === 'shelf' && !finalState.wxlRead && !finalState.wxlFull && !finalState.wxlSheet, JSON.stringify(history.state))
+
+    // ── 壳随包字体 ─────────────────────────────────────────────────────────────
+    // jsdom 没有画布，字体分组的像素比对走不了（回到「全部可选」）；这里验的是接线：UA 不带
+    // GaeaShell 时一款都不请求；带上之后请求的是壳的拦截地址，随包宋体就绪即「书宋」在
+    // 纸面上换成它，楷体等到设置浮层打开才加载
+    const requested = []
+    const added = []
+    window.FontFace = class {
+      constructor(family, source) {
+        this.family = family
+        requested.push(`${family} ${source}`)
+      }
+      load() {
+        return Promise.resolve(this)
+      }
+    }
+    doc.fonts = { add: (face) => { added.push(face.family) } }
+    const setUa = (value) => Object.defineProperty(window.navigator, 'userAgent', { value, configurable: true })
+    const paperStyle = () => (doc.querySelector('.wxl-paper') || {}).getAttribute?.('style') || ''
+    setUa('Mozilla/5.0 (Phone; OpenHarmony 7.0) Mobile')
+    await click(qa('[data-wxl-tab]').find((b) => b.getAttribute('data-wxl-tab') === 'read'))
+    await wait(200)
+    t('不在壳里：不请求随包字体', requested.length === 0, JSON.stringify(requested))
+    await click(qa('[data-wxl-tab]').find((b) => b.getAttribute('data-wxl-tab') === 'shelf'))
+    await wait(100)
+    setUa('Mozilla/5.0 (Phone; OpenHarmony 7.0) GaeaShell/1.3 Mobile')
+    await click(qa('[data-wxl-tab]').find((b) => b.getAttribute('data-wxl-tab') === 'read'))
+    await wait(250)
+    t('在壳里：只请求随包宋体，地址是壳的拦截入口', requested.length === 1 && /^Gaea Song url\(".*\/__gaea_fonts\/song\.woff2"\)$/.test(requested[0]), JSON.stringify(requested))
+    t('随包宋体就绪：「书宋」在纸面上换成它', /--wxl-serif:\s*"Gaea Song"/.test(paperStyle()), paperStyle())
+    await click(tool('阅读设置'))
+    await wait(250)
+    t('设置浮层打开：楷体也加载进来', requested.length === 2 && /^Gaea Kai url\(".*\/__gaea_fonts\/kai\.woff2"\)$/.test(requested[1]) && added.includes('Gaea Kai'), JSON.stringify({ requested, added }))
   },
 }

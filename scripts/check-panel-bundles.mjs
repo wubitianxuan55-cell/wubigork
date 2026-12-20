@@ -45,7 +45,7 @@ const BROWSER_GLOBALS = new Set((
   'HTMLIFrameElement Node Element DocumentFragment DOMParser Image history location open close alert confirm ' +
   'prompt getComputedStyle matchMedia ResizeObserver IntersectionObserver MutationObserver DOMRect ' +
   'XMLHttpRequest WebSocket Worker postMessage caches indexedDB screen innerWidth innerHeight outerWidth ' +
-  'outerHeight devicePixelRatio scrollX scrollY scrollTo scrollBy'
+  'outerHeight devicePixelRatio scrollX scrollY scrollTo scrollBy FontFace FontFaceSet'
 ).split(/\s+/).filter(Boolean))
 
 const globals = new Set([...Object.getOwnPropertyNames(globalThis), ...BROWSER_GLOBALS])

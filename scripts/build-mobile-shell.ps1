@@ -94,6 +94,27 @@ $info = "{`n  `"rev`": `"$filmRev`"`n}`n"
 [IO.File]::WriteAllText($filmInfo, $info, (New-Object Text.UTF8Encoding $false))
 Write-Host ("Boot film: {0} ({1:N2} MB, rev {2}) -> bundled" -f $filmSrc, ((Get-Item $filmSrc).Length / 1MB), $filmRev)
 
+# ---------------------------------------------------------------- bundled reading fonts
+# HarmonyOS ships a single CJK face, so the reader's font picker is a no-op on the
+# phone. The shell bundles two open-licence reading fonts (subset WOFF2, sources and
+# provenance in tools\gaea-mobile-shell\fonts\README.md): the page fetches
+# ${origin}/__gaea_fonts/<key>.woff2 and the shell answers from rawfile (onInterceptRequest).
+# The key list has one source of truth -- GaeaAssets.FONT_KEYS in GaeaAssets.ets.
+$assetsEts = Get-Content -Raw (Join-Path $project 'entry\src\main\ets\common\GaeaAssets.ets')
+$keyMatch = [regex]::Match($assetsEts, 'FONT_KEYS:\s*Array<string>\s*=\s*\[(.*?)\]')
+if (-not $keyMatch.Success) { throw 'Could not read GaeaAssets.FONT_KEYS from GaeaAssets.ets' }
+$fontKeys = [regex]::Matches($keyMatch.Groups[1].Value, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value }
+if (@($fontKeys).Count -eq 0) { throw 'GaeaAssets.FONT_KEYS is empty' }
+$fontsSrc = Join-Path $project 'fonts'
+$fontsRaw = Join-Path $rawDir 'fonts'
+New-Item -ItemType Directory -Force -Path $fontsRaw | Out-Null
+foreach ($key in $fontKeys) {
+  $fontSrc = Join-Path $fontsSrc "$key.woff2"
+  if (-not (Test-Path $fontSrc)) { throw "Bundled font missing: $fontSrc (see tools\gaea-mobile-shell\fonts\README.md)" }
+  Copy-Item $fontSrc (Join-Path $fontsRaw "$key.woff2") -Force
+  Write-Host ("Font: {0} ({1:N2} MB) -> bundled" -f $key, ((Get-Item $fontSrc).Length / 1MB))
+}
+
 # ---------------------------------------------------------------- build
 $env:DEVECO_SDK_HOME = $sdk
 $env:Path = "$jbrBin;$env:Path"

@@ -5,6 +5,7 @@ import window from '@ohos.window'
 import common from '@ohos.app.ability.common'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { GaeaBase, GaeaNet, LOG_DOMAIN, LOG_TAG, ShellConfig } from '../common/GaeaNet'
+import { AssetRef, FONT_MARK, GaeaAssets } from '../common/GaeaAssets'
 import { GaeaUpdater } from '../common/GaeaUpdater'
 import { GaeaPerm } from '../common/GaeaPerm'
 import { FilmInfo, GaeaFilm, NAV_PAGE_DARK_BG, NAV_PAGE_DARK_CONTENT, NAV_PAGE_LIGHT_BG, NAV_PAGE_LIGHT_CONTENT } from '../common/GaeaFilm'
@@ -13,6 +14,9 @@ import { FilmInfo, GaeaFilm, NAV_PAGE_DARK_BG, NAV_PAGE_DARK_CONTENT, NAV_PAGE_L
 // 变化时重探测内外网并热切。冷开先全屏播壳自己的竖屏开机片（随包，不走
 // 网络），页面首载有结果且片子播完才淡出揭幕；页面就绪后导航条改随页面
 // 明暗。
+//
+// 随包资源统一走 onInterceptRequest 供给页面（零网络）：界面包（局域网上存过，
+// 外网启动时本地供给，见 GaeaAssets）与中文字体（rawfile\fonts）。
 //
 // 安全区：不扩展。Gaea 前端不处理 safe-area-inset（2026-12-19 实测两份样式表
 // 零命中、viewport 无 viewport-fit=cover），沉浸到状态栏/导航条底下会把顶栏和
@@ -49,6 +53,14 @@ const FILM_FADE_MS: number = 600
 // 来的生成件——绕过构建脚本直接手跑 hvigor 时它可能还没被拷出来，工程仍须能
 // 构建（那时 GaeaFilm.bundled() 为 null，下面那一支根本不渲染，这个引用不会被求值）。
 const FILM_RAWFILE: string = 'boot-film.mp4'
+// 页面资源账本里的界面包（路径 + 查询串、解码后字节数）：局域网上据此把大包另存一份
+const ASSET_LIST_SCRIPT: string = "JSON.stringify(performance.getEntriesByType('resource').filter(function(r){return r.name.indexOf('/plugins/??')>0&&r.name.indexOf('.map')<0}).map(function(r){var i=r.name.indexOf('/plugins/??');return {u:r.name.slice(i),s:r.decodedBodySize}}))"
+// 页面加载完等一会儿再存界面包（先让首屏跑完）
+const ASSET_SYNC_DELAY_MS: number = 2500
+// 页面 → 壳的界面包指令前缀：GaeaShell:assets:list | clear（工具箱经 CDP 发 console.info）
+const ASSET_PREFIX: string = 'GaeaShell:assets:'
+// 随包字体从 rawfile 读进来的最长等待：读不出来（没带字体）照常起页面
+const FONTS_WAIT_MS: number = 1500
 // 开机片三态：Playing 播放中 → Holding 播完了、停末帧等页面 → Gone 已揭幕
 enum FilmStage {
   Playing = 0,
@@ -90,12 +102,23 @@ struct Index {
   private hotSwitch: boolean = false
   // 开机片播着时记下的页面系统栏配色（揭幕时再上）
   private pendingBars: BarsColors | null = null
+  // 界面包本地副本（应用沙箱），见 GaeaAssets
+  private assets: GaeaAssets | null = null
+  // 随包字体的字节内容（key = kai / song …），页面经拦截入口取用
+  private fontBytes: Map<string, Uint8Array> = new Map<string, Uint8Array>()
+  // 字体读进来了（或等不到）才起页面：拦截入口要能第一时间供给
+  private fontsReady: Promise<void> = Promise.resolve()
 
   aboutToAppear(): void {
     this.film = GaeaFilm.bundled()
     if (this.film !== null) {
       this.filmStage = FilmStage.Playing
     }
+    const host = this.getUIContext().getHostContext()
+    if (host !== undefined) {
+      this.assets = GaeaAssets.open((host as common.UIAbilityContext).filesDir)
+    }
+    this.fontsReady = this.loadShellFonts(host === undefined ? null : host as common.UIAbilityContext)
     this.applyBase()
     const conn: connection.NetConnection = connection.createNetConnection()
     this.netConn = conn
@@ -168,7 +191,7 @@ struct Index {
   private applyBase(): void {
     // 只认最后一次探测的结果：重探测叠在一起时，晚到的旧结果不许覆盖新的
     const seq: number = ++this.probeSeq
-    GaeaNet.pickBase(this.cfg).then((base: GaeaBase) => {
+    this.fontsReady.then((): Promise<GaeaBase> => GaeaNet.pickBase(this.cfg)).then((base: GaeaBase) => {
       if (seq !== this.probeSeq || base.url === this.currentUrl) {
         return
       }
@@ -189,6 +212,116 @@ struct Index {
     })
   }
 
+  private loadShellFonts(host: common.UIAbilityContext | null): Promise<void> {
+    // 随包字体逐个读进内存（几个 MB）；读不到的那个记一行就算了，页面会用系统字体兜底。
+    // 整体有时限：rawfile 读取卡住也不许挡着起页面。
+    if (host === null) {
+      return Promise.resolve()
+    }
+    const loads: Array<Promise<void>> = GaeaAssets.FONT_KEYS.map((key: string): Promise<void> => {
+      return host.resourceManager.getRawFileContent(`fonts/${key}.woff2`).then((bytes: Uint8Array): void => {
+        this.fontBytes.set(key, bytes)
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'bundled font %{public}s (%{public}d bytes)', key, bytes.byteLength)
+      }).catch((err: BusinessError): void => {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'bundled font %{public}s is not in the package', key)
+      })
+    })
+    const timeout: Promise<void> = new Promise<void>((resolve: () => void) => {
+      setTimeout(() => {
+        resolve()
+      }, FONTS_WAIT_MS)
+    })
+    return Promise.race([Promise.all(loads).then((): void => {
+    }), timeout])
+  }
+
+  private interceptRequest(event: OnInterceptRequestEvent): WebResourceResponse | null {
+    // 回 null = 照常走网络
+    try {
+      const url: string = event.request.getRequestUrl()
+      // ① 随包字体：页面请求 ${基底}/__gaea_fonts/<key>.woff2，直接从内存里的 rawfile 内容供给
+      //（键不带扩展名——FONT_KEYS 是 kai / song）
+      const fontAt: number = url.indexOf(FONT_MARK)
+      if (fontAt > 0 && (url.startsWith(this.cfg.lanBaseUrl + FONT_MARK) || url.startsWith(this.cfg.wanBaseUrl + FONT_MARK))) {
+        let fontKey: string = url.slice(fontAt + FONT_MARK.length)
+        const dot: number = fontKey.indexOf('.')
+        if (dot > 0) {
+          fontKey = fontKey.slice(0, dot)
+        }
+        const bytes: Uint8Array | undefined = this.fontBytes.get(fontKey)
+        return bytes === undefined ? null : GaeaAssets.fontResponse(bytes)
+      }
+      // ② 界面包：只在走外网时接管；局域网那一路照旧走网络与 ArkWeb 缓存
+      const assets: GaeaAssets | null = this.assets
+      if (assets === null || this.currentUrl !== this.cfg.wanBaseUrl || !GaeaAssets.isCombo(url)) {
+        return null
+      }
+      const ref: string = GaeaAssets.refOf(url)
+      // 带着绕缓存请求头的请求（DevTools 重载）：放行到网络拿新内容，并丢掉本地副本——
+      // 下次在局域网上重新存。否则「同一地址、内容已变」的更新（宿主没重算版本号）会被
+      // 本地副本一直挡着。
+      for (const header of event.request.getRequestHeader()) {
+        const name: string = header.headerKey.toLowerCase()
+        const value: string = header.headerValue.toLowerCase()
+        const bypass: boolean = (name === 'cache-control' && (value.indexOf('no-cache') >= 0 || value.indexOf('max-age=0') >= 0)) ||
+          (name === 'pragma' && value.indexOf('no-cache') >= 0)
+        if (bypass) {
+          assets.forget(ref)
+          hilog.info(LOG_DOMAIN, LOG_TAG, 'assets: %{public}s asked past the cache, local copy dropped', GaeaAssets.label(ref))
+          return null
+        }
+      }
+      return assets.response(ref)
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'intercept failed: %{public}s', JSON.stringify(e))
+      return null
+    }
+  }
+
+  private scheduleAssetSync(): void {
+    // 只在局域网上存：外网那份等它自己从网络下（隧道下另下一遍不划算）
+    if (this.assets === null || this.currentUrl !== this.cfg.lanBaseUrl) {
+      return
+    }
+    const base: string = this.currentUrl
+    setTimeout(() => {
+      this.syncAssets(base)
+    }, ASSET_SYNC_DELAY_MS)
+  }
+
+  private syncAssets(base: string): void {
+    const assets: GaeaAssets | null = this.assets
+    if (assets === null || base !== this.currentUrl) {
+      return
+    }
+    this.controller.runJavaScript(ASSET_LIST_SCRIPT).then((raw: string) => {
+      const refs: Array<AssetRef> = []
+      // runJavaScript 回来的是结果值的 JSON 序列化：脚本本身返回字符串，所以要解两层
+      // （2026-12-20 真机：只解一层得到的是字符串，被当成「账本里没有包」静默跳过）
+      let parsed: Array<AssetRef> | string = JSON.parse(raw) as Array<AssetRef> | string
+      if (typeof parsed === 'string') {
+        parsed = JSON.parse(parsed) as Array<AssetRef>
+      }
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item !== null && item !== undefined && typeof item.u === 'string' && typeof item.s === 'number' &&
+            GaeaAssets.isCombo(item.u) && item.u.length < 4096 && item.s > 0) {
+            refs.push({ u: item.u, s: item.s } as AssetRef)
+          }
+        }
+      }
+      if (refs.length === 0) {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'assets: the page ledger reports no combo scripts')
+        return
+      }
+      return assets.sync(refs, base).then((saved: number) => {
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'assets: sync done, %{public}d new (%{public}s)', saved, assets.describe())
+      })
+    }).catch((err: BusinessError) => {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'assets: sync skipped: %{public}s', err.message)
+    })
+  }
+
   private open(url: string): void {
     // 首载与热切同一入口。controller 未挂载时 loadUrl 会抛——此时 URL 已记在
     // currentUrl，由 onControllerAttached 补载。
@@ -205,6 +338,7 @@ struct Index {
   private settlePage(): void {
     // 只认首载的结果；之后的热切重载与开机片无关
     this.clearHistoryAfterHotSwitch()
+    this.scheduleAssetSync()
     if (this.pageSettled) {
       return
     }
@@ -284,6 +418,19 @@ struct Index {
   private onPageConsole(event: OnConsoleEvent): boolean {
     // 页面主题色上报（见 THEME_REPORT_SCRIPT）：状态栏 / 导航条跟随。回 true = 不再进 hilog
     const message: string = event.message.getMessage()
+    if (message.startsWith(ASSET_PREFIX)) {
+      // 界面包副本的查看 / 清空（工具箱经 CDP 发 console.info；清了之后外网启动重新从网络取）
+      const assets: GaeaAssets | null = this.assets
+      if (assets !== null) {
+        const before: string = assets.describe()
+        if (message.slice(ASSET_PREFIX.length) === 'clear') {
+          hilog.info(LOG_DOMAIN, LOG_TAG, 'assets: cleared %{public}d (%{public}s before)', assets.clear(), before)
+        } else {
+          hilog.info(LOG_DOMAIN, LOG_TAG, 'assets: %{public}s', before)
+        }
+      }
+      return true
+    }
     if (!message.startsWith(THEME_PREFIX)) {
       return false
     }
@@ -351,6 +498,7 @@ struct Index {
         .domStorageAccess(true)
         .javaScriptAccess(true)
         .javaScriptOnDocumentStart(this.splashSuppressScripts())
+        .onInterceptRequest((event: OnInterceptRequestEvent): WebResourceResponse | null => this.interceptRequest(event))
         .onConsole((event: OnConsoleEvent) => this.onPageConsole(event))
         .zoomAccess(false)
         .onlineImageAccess(true)

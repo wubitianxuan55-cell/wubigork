@@ -1497,6 +1497,65 @@ function cleanExcerpt(text: string): string {
     .trim()
 }
 
+// ── 壳随包中文字体 ─────────────────────────────────────────────────────────────
+// 鸿蒙只有一种中文字体（HarmonyOS Sans），宋 / 楷在手机上全回落成它。手机壳随包带两款
+// 开源字体：页面请求 ${origin}/__gaea_fonts/<key>.woff2，壳拦截后从 rawfile 供给（零网络）。
+// 只在壳里（UA 带 GaeaShell）才请求；不在壳里时这些族名不存在，照旧落到后面的系统字体。
+const SHELL_UA_MARK = 'GaeaShell'
+const SHELL_FONT_FAMILIES: Record<string, string> = { song: 'Gaea Song', kai: 'Gaea Kai' }
+// 「书宋」在壳里的取值：随包宋体排在最前
+const SHELL_SERIF_STACK = '"Gaea Song", "Iowan Old Style", "Songti SC", "STSong", "Noto Serif CJK SC", serif'
+const SONG_STACK = '"Gaea Song", "SimSun", "Songti SC", "Noto Serif CJK SC", serif'
+const KAI_STACK = '"Gaea Kai", "KaiTi", "Kaiti SC", "STKaiti", serif'
+type ShellFontPhase = 'loading' | 'ready' | 'failed'
+const shellFontPhase = new Map<string, ShellFontPhase>()
+const shellFontPending = new Map<string, Promise<boolean>>()
+// 每有一款随包字体就绪加一：字体分组（像素比对）要重算
+let shellFontGeneration = 0
+
+function shellFontsUsable(): boolean {
+  try {
+    return navigator.userAgent.indexOf(SHELL_UA_MARK) >= 0 && typeof FontFace !== 'undefined' && !!document.fonts
+  } catch {
+    return false
+  }
+}
+
+function shellFontsReady(): Set<string> {
+  const ready = new Set<string>()
+  for (const key of Object.keys(SHELL_FONT_FAMILIES)) {
+    if (shellFontPhase.get(key) === 'ready') ready.add(key)
+  }
+  return ready
+}
+
+// 加载一款随包字体（同一款只加载一次）； resolves = 这款能不能用
+function ensureShellFont(key: string): Promise<boolean> {
+  const phase = shellFontPhase.get(key)
+  if (phase === 'ready') return Promise.resolve(true)
+  if (phase === 'failed') return Promise.resolve(false)
+  const waiting = shellFontPending.get(key)
+  if (waiting) return waiting
+  const family = SHELL_FONT_FAMILIES[key]
+  if (!family) return Promise.resolve(false)
+  shellFontPhase.set(key, 'loading')
+  const pending = new FontFace(family, `url("${location.origin}/__gaea_fonts/${key}.woff2")`, { display: 'swap' })
+    .load()
+    .then((face) => {
+      document.fonts.add(face)
+      shellFontPhase.set(key, 'ready')
+      shellFontGeneration += 1
+      return true
+    })
+    .catch(() => {
+      // 壳里没带这一款（或读坏了）：下次进阅读不再重试，正文落到后面的系统字体
+      shellFontPhase.set(key, 'failed')
+      return false
+    })
+  shellFontPending.set(key, pending)
+  return pending
+}
+
 function coverStyle(name: string): CSSProperties {
   let hash = 0
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
@@ -1824,9 +1883,9 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
 
   const READING_FONTS = [
     { key: 'default', label: '书宋', stack: 'var(--wxl-serif)' },
-    { key: 'song', label: '宋体', stack: '"SimSun", "Songti SC", "Noto Serif CJK SC", serif' },
-    { key: 'yahei', label: '雅黑', stack: '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif' },
-    { key: 'kai', label: '楷体', stack: '"KaiTi", "Kaiti SC", "STKaiti", serif' },
+    { key: 'song', label: '宋体', stack: SONG_STACK },
+    { key: 'yahei', label: '黑体', stack: '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif' },
+    { key: 'kai', label: '楷体', stack: KAI_STACK },
     { key: 'fangsong', label: '仿宋', stack: '"FangSong", "Fangsong SC", "STFangsong", serif' },
   ] as const
 
@@ -1966,6 +2025,27 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     }
   }
 
+  // 壳随包字体：把点名的那几款加载好，返回已就绪的集合（不在壳里时恒为空集）。阅读
+  // 工作区常驻不重挂，所以每次渲染都查一遍：已就绪 / 已失败的款立即返回，集合没变就不
+  // 触发重渲染（否则会自己把自己渲染进死循环）
+  function useShellFonts(keys: ReadonlyArray<string>): Set<string> {
+    const [ready, setReady] = useState<Set<string>>(shellFontsReady)
+    useEffect(() => {
+      if (!shellFontsUsable()) return
+      let alive = true
+      const sync = () => {
+        if (!alive) return
+        const next = shellFontsReady()
+        setReady((prev) => (prev.size === next.size && Array.from(next).every((key) => prev.has(key)) ? prev : next))
+      }
+      for (const key of keys) void ensureShellFont(key).then(sync)
+      return () => {
+        alive = false
+      }
+    })
+    return ready
+  }
+
   // 向手机层（gaea-desktop PhoneBar）申请沉浸：top = 收掉壳的顶栏让位区（面板自带顶栏）；
   // all = 再收底部板块栏（真全屏）。手机层只认当前活动面板的申请，面板被切走时自动挂起。
   function dispatchImmerse(on: boolean, chrome?: 'top' | 'all'): void {
@@ -1995,17 +2075,19 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     }
   }
 
-  // 字体可选性按像素比对：同一串字用「候选栈」与「把候选里的具名字体全抹掉、只留兜底
-  // 泛型」各画一遍，逐字节相同就说明系统里一个具名字体都没有（鸿蒙只带 HarmonyOS Sans，
-  // 宋 / 楷 / 仿宋全回落到它）。返回「画出同一副字形」的分组——设置里每组只给一个选项，
-  // 不摆点了没反应的选项；只有一组时整行不出。
+  // 字体可选性按像素比对：每个候选用它自己的字体栈把同一串汉字画一遍，逐字节相同的归为
+  // 一组（同一个系统字体、或都回落到同一个兜底）——设置里每组只给一个选项；只有一组时
+  // 整行不出（鸿蒙只带 HarmonyOS Sans、宋 / 楷 / 仿宋全回落到它时就是这样）。壳里带了
+  // 随包字体后宋、楷各自成组，系统黑体也是一组。只比汉字：拉丁字形不同不该把同一个
+  // 中文字体拆成两组。随包字体每就绪一款重算一次（shellFontGeneration）。
   let fontGroupsCache: ReadingFontKey[][] | null = null
+  let fontGroupsStamp = -1
   function readingFontGroups(): ReadingFontKey[][] {
-    if (fontGroupsCache) return fontGroupsCache
+    if (fontGroupsCache && fontGroupsStamp === shellFontGeneration) return fontGroupsCache
     const keys = READING_FONTS.map((font) => font.key)
     try {
       const canvas = document.createElement('canvas')
-      canvas.width = 160
+      canvas.width = 120
       canvas.height = 32
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
       if (!ctx) return [keys]
@@ -2013,28 +2095,33 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
         ctx.clearRect(0, 0, canvas.width, canvas.height)
         ctx.font = `20px ${stack}`
         ctx.fillStyle = '#000'
-        ctx.fillText('永说GEAR 0123', 2, 23)
+        ctx.fillText('永说文章', 2, 23)
         return ctx.getImageData(0, 0, canvas.width, canvas.height).data.join()
       }
       const groups = new Map<string, ReadingFontKey[]>()
       for (const font of READING_FONTS) {
         let stack = font.stack
         if (stack.startsWith('var(')) {
-          const probe = document.createElement('span')
-          probe.style.display = 'none'
-          probe.className = 'wxl-root'
-          document.body.appendChild(probe)
-          stack = getComputedStyle(probe).getPropertyValue('--wxl-serif') || 'serif'
-          probe.remove()
+          // 「书宋」= --wxl-serif 的实际取值：阅读纸面上有行内覆盖（壳随包宋体）时以它为准
+          const paper = document.querySelector<HTMLElement>('.wxl-paper')
+          if (paper) {
+            stack = getComputedStyle(paper).getPropertyValue('--wxl-serif') || 'serif'
+          } else {
+            const probe = document.createElement('span')
+            probe.style.display = 'none'
+            probe.className = 'wxl-root'
+            document.body.appendChild(probe)
+            stack = getComputedStyle(probe).getPropertyValue('--wxl-serif') || 'serif'
+            probe.remove()
+          }
         }
-        const generic = /(?:serif|sans-serif|system-ui|monospace|cursive|fantasy)\s*$/.exec(stack)?.[0] || 'serif'
         const actual = signature(stack)
-        if (actual === signature(`"__wxl_missing__", ${generic}`)) continue
         const group = groups.get(actual)
         if (group) group.push(font.key)
         else groups.set(actual, [font.key])
       }
       fontGroupsCache = [...groups.values()]
+      fontGroupsStamp = shellFontGeneration
     } catch {
       return [keys]
     }
@@ -2113,6 +2200,9 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     const [content, setContent] = useState('')
     const [contentPhase, setContentPhase] = useState<LoadPhase>('idle')
     const [prefs, setPrefs] = useState<ReadingPrefs>(loadReadingPrefs)
+    // 壳随包字体：「书宋」与「宋体」要随包宋体，「楷体」要随包楷体——当前字号档用到哪款
+    // 就加载哪款（楷体等到设置浮层打开或选中时才加载）
+    const shellFonts = useShellFonts(prefs.fontKey === 'kai' ? ['song', 'kai'] : ['song'])
     const [focusMode, setFocusMode] = useState(false)
     const [tocCollapsed, setTocCollapsed] = useState(prefs.hideToc)
     const [infoOpen, setInfoOpen] = useState(false)
@@ -2821,6 +2911,8 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
                 style={{
                   '--wxl-reading-width': `${prefs.pageWidth}px`,
                   '--wxl-reading-font': readingFontStack(prefs.fontKey),
+                  // 壳随包宋体就绪后，「书宋」（--wxl-serif）在纸面上换成它
+                  ...(shellFonts.has('song') ? { '--wxl-serif': SHELL_SERIF_STACK } : {}),
                 } as CSSProperties}
               >
                 <div className="wxl-paper-kicker">
@@ -2999,6 +3091,8 @@ function Skeleton({ rows = 8 }: { rows?: number }) {
     const { prefs, onPrefs } = props
     const [segment, setSegment] = useState<'chapters' | 'outline'>('chapters')
     const bodyRef = useRef<HTMLDivElement>(null)
+    // 设置浮层打开时把壳随包字体都加载好：字体分组靠像素比对，楷体没加载前画不出自己的字形
+    useShellFonts(['song', 'kai'])
 
     useEffect(() => {
       // 打开目录时把当前章滚到眼前
