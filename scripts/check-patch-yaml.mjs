@@ -791,4 +791,30 @@ if (ins.insert.some((p) => p.id === 'gaea-pantheon' && p.config?.face === 'tool'
 }
 console.log('pantheon rows: 独立主席根 pantheon（专属工具面 + 技能）+ Gaea 参会子席 pantheon-gaea 均在 bundle 内')
 
+// ── 语音输入走本机 + 语音编排不自研（2026-12-20）──
+// 上游可选 bundle「语音输入」已挂：识别 speech-to-text 钉上游自带的本地 sensevoice-local，
+// 云端 speech-to-text-deepseek 禁用——录音不出本机。插件页 / 市场回写把云端识别行加回来、
+// 或把默认 Provider 改回 auto 时这里拦。
+// 语音输出：上游「朗读」bundle 出厂只带 DeepSeek 云端合成，本机 Breeze-TTS-2 目前没有
+// 「注册进上游 text-to-speech 的现成 Provider」（上游与社区市场 2026-12-20 盘过，见
+// docs/gaea-voice-2026-12-20.md）。**语音编排不自研**（用户令，V4 手搓代价的教训）：这里
+// 拦住自建语音编排件回潮——要本机合成，等上游 / 社区出件再挂。
+{
+  const fail = (message) => {
+    console.error('FAIL: ' + message)
+    process.exit(1)
+  }
+  const bundles = profilePkg.dsh?.profile?.bundles || []
+  const voiceInput = '@deepseek-ai/dsh-experimental-voice-input-bundle'
+  if (!bundles.includes(voiceInput)) fail(`语音 bundle ${voiceInput} 不在 dsh.profile.bundles 里（语音输入入口缺席）`)
+  const row = (id) => doc.find((e) => e.id === id)
+  const stt = row('speech-to-text'), sttCloud = row('speech-to-text-deepseek')
+  if (stt?.config?.defaultProvider !== 'sensevoice-local') fail('speech-to-text 的 defaultProvider 必须是 sensevoice-local（识别走本机 SenseVoice）')
+  if (sttCloud?.disabled !== true) fail('speech-to-text-deepseek（云端识别）必须 disabled:true —— 录音不出本机')
+  const handRolled = [...new Set([...Object.keys(profilePkg.dependencies || {}), ...bundles]
+    .filter((name) => /^gaea-/.test(name) && /speech|tts|voice|asr/i.test(name)))]
+  if (handRolled.length) fail(`语音编排不自研（2026-12-20 用户令）：profile 里不得挂自建语音件 ${handRolled.join(', ')}`)
+  console.log('speech wired: 输入 sensevoice-local（本机），云端识别行禁用；无自建语音编排件')
+}
+
 console.log('patch check OK')
