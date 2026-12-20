@@ -7,7 +7,7 @@
 **工作空间梳理**（`docs/gaea-workspace-map-2026-12-20.md` 是文件地图）：
 
 - 盘点：`work\` 顶层 150 项（38 目录、111 散文件、1 个 junction）。判「是否仍被引用」= 扫全仓跟踪文件与记忆目录里对 `work\<名字>` 的引用（`work-inventory.cjs` / `work-refs.cjs`，在 `work\mobile-fonts-2026-12-20\tools\`）。
-- 归档：无人引用的 131 项（2026-12-12 至 12-18 的探针、一次性脚本、旧日志、已退役件的参考副本）移进 `work\_archive\2026-12-20\`，按主题九个子目录，**只移动未删除**；根目录的 `_smoke_test\`（12-12 文档工具冒烟的生成件）一并归入。`work\` 顶层从 150 项收到 20 项。
+- 归档：无人引用的 131 项（2026-12-12 至 12-18 的探针、一次性脚本、旧日志、已退役件的参考副本）移进 `work\_archive\2026-12-20\`，按主题九个子目录，**只移动未删除**；根目录的 `_smoke_test\`（12-12 文档工具冒烟的生成件）一并归入。`work\` 顶层从 150 项收到 18 项（发版收尾时本轮的两份验证日志归进了会话目录）。
 - 删除（看过目标后才删）：12-18 废弃路线的凭据残留 `zcode-cred-secret.bin` 与 `zcode-seat-home\cred-secret.bin`（查实无活代码引用——ZCode 席走 `ZCODE_HOME` / `GAEA_PANTHEON_ZCODE_HOME`）、空令牌文件 `tmp-token.txt`、`home\logs` 里旧启动器与手工重启的 47 份过期日志、根目录空的 `.hvigor\` 缓存；本轮走查的 46 张含个人信息的截图。
 - 摘链接：`work\retired-main-dsh-wubi-link` 是指向 `plugins\dsh-wubi` 的 junction（12-15 退役主树链接时留下的），递归删除会顺着它追进真插件目录——用 `cmd /c rmdir` 只摘链接，目标完好。`pantheon-dsh-spike\` 里还有两个链接，清理前要先看。
 - 归位：`releases\` 顶层那套 V5.0.1 带提交号的 zip + sha256 归入 `releases\V5.0.1\`。
