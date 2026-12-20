@@ -1909,7 +1909,8 @@ async function rpc(endpoint, payload = {}) {
   throw new Error(result.error && result.error.message || `${endpoint} failed`);
 }
 var h = (n) => `${Math.round(n * 10) / 10}px`;
-var assetUrl = (id) => `${ROUTE}?asset=${encodeURIComponent(id)}`;
+var THUMB_WIDTH = 640;
+var assetUrl = (id, width) => `${ROUTE}?asset=${encodeURIComponent(id)}${width ? `&w=${width}` : ""}`;
 function extOf(mime) {
   if (mime === "image/jpeg") return "jpg";
   if (mime === "image/webp") return "webp";
@@ -2125,7 +2126,7 @@ function AssetCard({ item, onOpen, onDelete, onReuse }) {
         "img",
         {
           className: "gdr-card-img",
-          src: assetUrl(item.id),
+          src: assetUrl(item.id, THUMB_WIDTH),
           alt: item.prompt || "\u751F\u6210\u56FE",
           loading: "lazy",
           onLoad: known ? void 0 : (e) => {
@@ -3135,7 +3136,7 @@ function DreamHome({ binding, engines, items, total, loaded, onStudio, onGallery
         ] })
       ] }),
       recent.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gdr-home-grid", children: recent.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-home-image", onClick: () => onOpen(index), title: "\u67E5\u770B\u5927\u56FE", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", { src: assetUrl(item.id), alt: item.prompt || "\u6700\u8FD1\u751F\u6210\u7684\u753B\u9762", loading: "lazy" }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gdr-home-image", onClick: () => onOpen(index), title: "\u67E5\u770B\u5927\u56FE", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", { src: assetUrl(item.id, THUMB_WIDTH), alt: item.prompt || "\u6700\u8FD1\u751F\u6210\u7684\u753B\u9762", loading: "lazy" }) }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { title: item.prompt, children: item.prompt || "\u672A\u547D\u540D\u753B\u9762" }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
@@ -3649,7 +3650,7 @@ var CSS_TEXT = `
 .gdr-home-copy p{margin-top:10px;font-size:11px;line-height:1.7;}
 .gdr-home-actions{margin-top:${h(17)};}
 .gdr-home-primary,.gdr-home-secondary{min-height:36px;border-radius:8px;padding:0 ${h(13)};box-shadow:none;}
-.gdr-home-primary{gap:${h(7)};padding:0 ${h(13)};background:var(--dsw-alias-label-primary);box-shadow:none;}
+.gdr-home-primary{gap:${h(7)};padding:0 ${h(13)};background:var(--dsw-alias-label-primary);color:var(--dsw-alias-label-primary-inverted);box-shadow:none;}
 .gdr-home-primary span{display:inline;}
 .gdr-home-primary i{width:auto;height:auto;display:inline;border-radius:0;background:transparent;font-size:10px;}
 .gdr-home-primary:hover{transform:translateY(-1px);box-shadow:none;}
@@ -3699,6 +3700,9 @@ var CSS_TEXT = `
   .gdr-home-engine{padding-top:10px;}
   .gdr-home-engine>span{display:none;}
   .gdr-home-engine>p{overflow-wrap:anywhere;margin-bottom:4px;}
+  .gdr-home-section-head{align-items:center;}
+  /* \u300C\u67E5\u770B\u5168\u90E8\u300D\u684C\u9762\u6863\u662F\u88F8\u6587\u5B57\u94FE\uFF0C\u771F\u673A\u4E0A\u547D\u4E2D\u533A\u53EA\u6709 45\xD710\uFF1A\u7ED9\u8DB3 36px \u9AD8\u4E0E\u5185\u8FB9\u8DDD */
+  .gdr-home-section-head button{min-height:36px;margin-right:-10px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);}
   .gdr-home-section-head span{display:none;}
   .gdr-home-grid,.gdr-home-skeleton{grid-template-columns:1fr 1fr;gap:6px;}
   .gdr-home-grid article>div{padding:6px 6px 8px;}

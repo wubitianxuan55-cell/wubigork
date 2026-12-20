@@ -76,6 +76,23 @@ export default {
     const moreCalls = calls.filter((c) => c.body && c.body.endpoint === 'listGallery').map((c) => c.body.payload.offset)
     t('分页偏移正确 0/60/120', JSON.stringify(moreCalls.slice(-3)) === '[0,60,120]', JSON.stringify(moreCalls))
 
+    // 列表取缩略图、灯箱取原图（手机流量：原图动辄几 MB，缩略图几十 KB）
+    const srcOf = (sel) => qa(`${sel} img`).map((el) => el.getAttribute('src') || '')
+    const cardSrcs = srcOf('.gdr-card')
+    t('图库卡片取缩略图（&w=640）', cardSrcs.length === 130 && cardSrcs.every((s) => /^\/api\/gaea-dream\?asset=2026\d+-100\d+-abc123&w=640$/.test(s)), `${cardSrcs.length} ${cardSrcs[0]}`)
+    await click(qa('.gdr-card-open')[0])
+    const lightSrcs = srcOf('.gdr-lightbox-img')
+    t('灯箱取原图（不带 w）', lightSrcs.length === 1 && /^\/api\/gaea-dream\?asset=2026\d+-100\d+-abc123$/.test(lightSrcs[0]), lightSrcs[0])
+    await click(qa('.gdr-lightbox button').find((b) => (b.textContent || '').trim() === '关闭'))
+    t('关闭灯箱', qa('.gdr-lightbox').length === 0)
+    await click(qa('button').find((b) => (b.textContent || '').trim() === '首页'))
+    const homeSrcs = srcOf('.gdr-home-image')
+    t('首页「最近画面」取缩略图（&w=640）', homeSrcs.length === 4 && homeSrcs.every((s) => /asset=[^&]+&w=640$/.test(s)), `${homeSrcs.length} ${homeSrcs[0]}`)
+    await click(qa('button').find((b) => (b.textContent || '').trim() === '图库'))
+    await act(async () => { await sleep(60) })
+    // 切回图库页签会重拉第一页（tab 生效处的 pullGallery）——130 张回到首屏 60 张是既有行为
+    t('回图库页签：重拉第一页 60 张', cards().length === 60 && !!moreBtn(), cards().length)
+
     // 复用参数：带 params 的条目（同引擎）→ 模式/步数/种子/LoRA/重绘幅度全带回
     state.galleryItems = [item(1, { prompt: ' reused prompt ', model: 'z-image-turbo', size: '1536x1024', params: { mode: 'img2img', steps: 12, seed: 777, loras: ['style_a.safetensors'], denoise: 0.7 } })]
     const refresh = qa('button').find((b) => (b.textContent || '').trim() === '刷新')

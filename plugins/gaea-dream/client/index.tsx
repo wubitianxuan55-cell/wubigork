@@ -3,7 +3,8 @@
 //         + 生成（OpenAI 兼容链，宿主代发）+ 结果舞台（放大/下载/复用/删除）。
 //   图库：本机图库网格（storages/gaea-dream），大图灯箱 + 元数据 + 下载/复用/删除。
 // 通道：同源 POST /api/gaea-dream（宿主 fetch.register）；图片走同源 GET
-// ?asset=<id> 字节流。<img src> 直接消费，删除后 no-store 立即失效。
+// ?asset=<id>[&w=640] 字节流。列表取缩略图、灯箱/下载取原图；原图可存但每次须向
+// 宿主校验，删除后再校验即 404（缓存口径在宿主 serveAsset）。
 // 引擎按「类型」分链（isComfyBinding）：comfyui 类型走原生链（文生图/图生图/
 // 步数/种子/LoRA/参考图 + 实时进度），其余走 OpenAI 兼容口。条目带 params
 //（生成参数）供「复用参数」还原；面板重开后宿主侧作业仍在跑则接续进度。
@@ -84,7 +85,12 @@ async function rpc(endpoint: string, payload: Record<string, unknown> = {}): Pro
 
 const h = (n: number) => `${Math.round(n * 10) / 10}px`
 
-const assetUrl = (id: string) => `${ROUTE}?asset=${encodeURIComponent(id)}`
+// 列表 / 卡片 /「最近画面」要缩略图（宿主按宽度缩成 WebP，几十 KB；原图动辄几 MB），
+// 灯箱「查看大图」与下载取原图。
+const THUMB_WIDTH = 640
+
+const assetUrl = (id: string, width?: number) =>
+  `${ROUTE}?asset=${encodeURIComponent(id)}${width ? `&w=${width}` : ''}`
 
 function extOf(mime: string) {
   if (mime === 'image/jpeg') return 'jpg'
@@ -333,7 +339,7 @@ function AssetCard({ item, onOpen, onDelete, onReuse }: {
   return (
     <article className="gdr-card">
       <button type="button" className="gdr-card-open" style={{ aspectRatio }} onClick={onOpen} aria-label={`查看图片：${item.prompt || '生成图'}`}>
-        <img className="gdr-card-img" src={assetUrl(item.id)} alt={item.prompt || '生成图'} loading="lazy"
+        <img className="gdr-card-img" src={assetUrl(item.id, THUMB_WIDTH)} alt={item.prompt || '生成图'} loading="lazy"
           onLoad={known ? undefined : (e) => { const el = e.currentTarget; setNatural(clampRatio(el.naturalWidth / el.naturalHeight)) }} />
         <span className="gdr-card-view">查看大图</span>
       </button>
@@ -1447,7 +1453,7 @@ function DreamHome({ binding, engines, items, total, loaded, onStudio, onGallery
             {recent.map((item, index) => (
               <article key={item.id}>
                 <button type="button" className="gdr-home-image" onClick={() => onOpen(index)} title="查看大图">
-                  <img src={assetUrl(item.id)} alt={item.prompt || '最近生成的画面'} loading="lazy" />
+                  <img src={assetUrl(item.id, THUMB_WIDTH)} alt={item.prompt || '最近生成的画面'} loading="lazy" />
                 </button>
                 <div><strong title={item.prompt}>{item.prompt || '未命名画面'}</strong><span>{item.engine || '本地引擎'} · {item.model || '默认模型'}</span></div>
                 <button type="button" className="gdr-home-reuse" onClick={() => onReuse(item)} title="复用参数">复用 ↗</button>
@@ -1963,7 +1969,7 @@ const CSS_TEXT = `
 .gdr-home-copy p{margin-top:10px;font-size:11px;line-height:1.7;}
 .gdr-home-actions{margin-top:${h(17)};}
 .gdr-home-primary,.gdr-home-secondary{min-height:36px;border-radius:8px;padding:0 ${h(13)};box-shadow:none;}
-.gdr-home-primary{gap:${h(7)};padding:0 ${h(13)};background:var(--dsw-alias-label-primary);box-shadow:none;}
+.gdr-home-primary{gap:${h(7)};padding:0 ${h(13)};background:var(--dsw-alias-label-primary);color:var(--dsw-alias-label-primary-inverted);box-shadow:none;}
 .gdr-home-primary span{display:inline;}
 .gdr-home-primary i{width:auto;height:auto;display:inline;border-radius:0;background:transparent;font-size:10px;}
 .gdr-home-primary:hover{transform:translateY(-1px);box-shadow:none;}
@@ -2013,6 +2019,9 @@ const CSS_TEXT = `
   .gdr-home-engine{padding-top:10px;}
   .gdr-home-engine>span{display:none;}
   .gdr-home-engine>p{overflow-wrap:anywhere;margin-bottom:4px;}
+  .gdr-home-section-head{align-items:center;}
+  /* 「查看全部」桌面档是裸文字链，真机上命中区只有 45×10：给足 36px 高与内边距 */
+  .gdr-home-section-head button{min-height:36px;margin-right:-10px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);}
   .gdr-home-section-head span{display:none;}
   .gdr-home-grid,.gdr-home-skeleton{grid-template-columns:1fr 1fr;gap:6px;}
   .gdr-home-grid article>div{padding:6px 6px 8px;}

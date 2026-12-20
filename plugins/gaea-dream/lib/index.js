@@ -5,6 +5,7 @@
 //     同款 connection.fetch.register）。
 //   GET  /api/gaea-dream?asset=<id> —— 图库图片字节流（plugin-manager
 //     serveDetailFile 同款 GET + searchParams；面板 <img src> 直接消费）。
+//     &w=<320|640|1280> 要缩略图（WebP，图库旁 thumbs/ 现生成，见 lib/thumbs.js）。
 //
 // 域三块：
 //   ① 绑定读口 getBinding：读模型中心共享文件（lib/binding.js，与 portraitgen
@@ -25,11 +26,12 @@
 // 走面板/图库面；预设插件清单行带 `config: { face: 'tool' }` 走会话工具面
 //（tools 是 agent 作用域服务，根级拿不到，反向亦然——两面的服务互不越界）。
 // 作业位单槽：同时只跑一单生成（并发生成被拒），图库条目带 params（复用参数）。
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { ensureGallery, jobView, runGeneration, bindingView } from './runtime.js'
 import { listImageEngines, resolveBinding } from './binding.js'
 import { listLoras } from './comfyui.js'
 import { sniffImageType } from './gallery.js'
+import { thumbWidthOf, ensureThumbnail, removeThumbs } from './thumbs.js'
 import { registerImageGenTool } from './imagegen.js'
 import { startVideoGeneration, videoJobView } from './video-runtime.js'
 import { synthesizeSpeech } from './speech-runtime.js'
@@ -89,6 +91,7 @@ async function dispatch(ctx, body) {
   if (endpoint === 'deleteAsset') {
     const id = String(payload.id || '')
     await store.remove(id)
+    await removeThumbs(id)
     return { ok: true }
   }
 
@@ -135,10 +138,29 @@ function jsonFail(message) {
   return new Response(JSON.stringify({ ok: false, error: { code: 'internal', message } }), { headers: { 'content-type': 'application/json' } })
 }
 
-// serveAsset GET 资产流：?asset=<id>。命中 200 图片字节（no-store，删除后
-// 立即失效）；未命中/越界 404 文本——不回路径细节（存储布局不外泄）。
+// serveAsset GET 资产流：?asset=<id>[&w=<宽度>]。
+//   &w= … 缩略图（lib/thumbs.js 做得出就回 WebP，做不出——视频流、动图、sharp 不可用——退回原图）。
+//   原图：未命中/越界 404 文本——不回路径细节（存储布局不外泄）。
+//
+// 原图的缓存口径（2026-12-20 起不再是 no-store）：可以存，但每次用之前必须校验——
+// ETag 取文件大小 + 修改时间。原来是 no-store，面板每开一次整个图库重下一遍（手机端
+// 实测「最近画面」四张原图 7MB）。「删除后立即失效」的意图不变：条目删掉后索引里没了，
+// 再校验拿到 404。缩略图按内容寻址（文件名带原图字节数），可以长缓存。
+const ORIGINAL_CACHE = 'private, max-age=0, must-revalidate'
+const THUMB_CACHE = 'private, max-age=31536000, immutable'
+
+async function etagOf(path) {
+  try {
+    const s = await stat(path)
+    return `W/"${s.size}-${Math.floor(s.mtimeMs)}"`
+  } catch {
+    return ''
+  }
+}
+
 async function serveAsset(request) {
-  const params = new URL(request.url).searchParams
+  const url = new URL(request.url)
+  const params = url.searchParams
   const id = params.get('asset') || ''
   const store = await ensureGallery()
   const item = store.get(id)
@@ -153,15 +175,32 @@ async function serveAsset(request) {
     return new Response('asset file missing', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } })
   }
   const bytes = new Uint8Array(buffer)
-  return new Response(bytes, {
-    headers: {
-      // 类型按字节嗅探、不取索引里的 mime：索引是盘上可改的 JSON，取它回 content-type
-      // 等于让索引决定这段字节在源内以什么类型渲染。
-      'content-type': sniffImageType(buffer).mime,
-      'cache-control': 'no-store',
-      'content-length': String(bytes.byteLength),
-    },
-  })
+  const width = thumbWidthOf(params)
+  if (width > 0) {
+    const thumb = await ensureThumbnail(store, item, path, bytes.byteLength, width)
+    if (thumb) {
+      return new Response(thumb, {
+        headers: {
+          'content-type': 'image/webp',
+          'cache-control': THUMB_CACHE,
+          'content-length': String(thumb.byteLength),
+        },
+      })
+    }
+  }
+  // 类型按字节嗅探、不取索引里的 mime：索引是盘上可改的 JSON，取它回 content-type
+  // 等于让索引决定这段字节在源内以什么类型渲染。
+  const etag = await etagOf(path)
+  if (etag && request.headers.get('if-none-match') === etag) {
+    return new Response(null, { status: 304, headers: { etag, 'cache-control': ORIGINAL_CACHE } })
+  }
+  const headers = {
+    'content-type': sniffImageType(buffer).mime,
+    'cache-control': ORIGINAL_CACHE,
+    'content-length': String(bytes.byteLength),
+  }
+  if (etag) headers.etag = etag
+  return new Response(bytes, { headers })
 }
 
 // inject 收空：本包现在双作用域激活（根级面板 + 预设会话工具面），根级专属服务

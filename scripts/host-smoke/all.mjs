@@ -11,6 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const gaeaRoot = join(here, '..', '..')
 const PLAN = [
   ['dream-gallery.test.mjs', 'plugins/gaea-dream/lib'],
+  ['dream-assets.test.mjs', 'plugins/gaea-dream/lib'],
   ['dream-runtime.test.mjs', 'plugins/gaea-dream/lib'],
   ['dream-video.test.mjs', 'plugins/gaea-dream/lib'],
   ['dream-speech.test.mjs', 'plugins/gaea-dream/lib'],
