@@ -1,3 +1,14 @@
+## 2026-12-20 语音输入接本机模型 + 语音输出待定（用户令「使用上游内置的语音插件接入我们的本地模型，实现语音输入和输出」→ 两道纠偏「不要自己手搓语音编排，V4 就花了巨大代价」「你去看看 V4 怎么处理的编排」）
+
+全文 `docs/gaea-voice-2026-12-20.md`。
+
+- **语音输入已通，全是上游件**：上游语音输入 bundle（用户 11:53 在插件页启用）+ 上游自带的本地 SenseVoice Provider；主补丁只钉了 `speech-to-text` → `sensevoice-local`、云端识别行禁用。模型（int8 约 239MB）经上游「下载并准备」流程落到 `home/speech-to-text/sensevoice`（HF 两源直连，约 20 秒），重启后复用。宿主 RPC 实测：3.2 秒中文录音 94ms 出转写、英文 71ms。真实页面的麦克风按钮与手机壳未核（我走到首页启动器没开会话；局域网 http 不是安全上下文拿不到麦克风、壳要声明麦克风权限——两条都待真机）。
+- **语音输出没有「接本机模型」的现成件**：上游朗读 bundle 出厂只带 DeepSeek 云端合成（按字符计费，Gaea 没改这一行）；社区市场（索引 16,552 件，语音相关 283 件）没有注册进上游 `text-to-speech` 的本地 / OpenAI 兼容 Provider——语音件都自带一套朗读管线。`dsh-xiaomi-tts` 写「支持 Breeze」实际是 Breeze 云端 API；能指本机 Breeze 的是 `@goodandready/dsh-tts` 的 `custom` 引擎（OpenAI 兼容 `/v1/audio/speech`），但它换掉的是上游朗读界面。
+- **自研桥已撤**：我曾自建 `plugins/gaea-speech`（按上游 `SynthesisProvider` 契约把本机 Breeze 登记进 `text-to-speech`，真机已通），用户令撤——目录、链接、冒烟、补丁行全清，3094 已重启；代码留底在 `%TEMP%\gaea-voice\removed\`（不入库）。`check-patch-yaml` 新增「语音编排不自研」断言（profile 里不得挂自建 `gaea-*speech|tts|voice|asr` 件，负向验过）与语音输入断言。
+- **V4 回顾**（`C:\AI\wubigrok`）：语音线全自建，约 2 万行（Go 实时管线 + TTS 五家 + 前端语音球与播放队列 + 探针脚本），约 280 个提交跨四个半月；路径是手调阈值 → 社区蒸馏（Pipecat / LiveKit / TEN / HF speech-to-speech）→ Python sidecar 冷启 70 秒 → 用户令 Go 重写、再令「不要手搓，看复刻源码」→ 按上游源码同构重写 → 真机连续翻车、逐行对源审计（高危 2、中危 15 全是移植漏抄或自创机制）→「解决不了就搁置」后定位播放面收官。V4 收敛的纪律：症状先对源再动刀、禁症状→补一层、移植审计覆盖全部行为面。
+- **验证**：verify-all --checks 8 步全绿；守门正负向都验。3094 经正规流程重启两次（12:20 装桥、12:33 撤桥）。一次事故：探针脚本配对失败的异常栈回显了带启动令牌的 URL，12:33 的重启已让它作废，脚本改成只报退出码。
+- **待用户定语音输出**：① 维持上游出厂走 DeepSeek 云端合成；② 等上游出本地合成 Provider；③ 装社区件 `@goodandready/dsh-tts` 指本机 Breeze 并停用上游朗读 bundle。顺带看到：`[gaea-memory] 向量化不可用…HTTP 400`（旧状况，未查）。
+
 ## 2026-12-20 V5.0.13 发版 + 工作空间梳理（用户令「git打包推送V5.0.13版本，做好文件记录，梳理整理工作空间文件」）
 
 **发版**：新分支 `V5.0.13`（自 V5.0.12 线顶点 `2aeaa91`；V5.0.12 是手机端施工线，未单独发版、未推送，内容全在本线）。按「git打包」口径先看工作树：并行会话 2026-12-19 留下的五处在途改动全是成品——`c04b684` feat(sidebar)（侧栏收起后导轨给「展开侧边栏」入口，带冒烟断言）、`3371244` chore(profiles)（模型中心两处回写入库：聊天板绑 `acp:pantheon-grok/grok-4.7`、全局默认模型 `zai-coding-cn/glm-5.4`；两处原注释被面板整块重写带走，规则本身没变）。升版 `285174b`：根 `package.json` / `package-lock.json` 版本、绘梦 kicker（从仓库根重建 bundle）、ACP 席 `clientInfo`——**V5.0.12 线开线时没有升过版本字样，这几处此前停在 5.0.11**。验证：主树 verify-all 22 步全绿（升版后重建十一面板、bundle 零漂移）；干净树验证 ALL GREEN（10/10）。发布记录 `docs/gaea-v5.0.13-release-notes-2026-12-20.md`，导包用 `work\mem-eval\make-release.py` 四件（导出点=本次 docs 批，提交号见 zip 档案注释与 PACKAGE-INFO），推送 `git push v4-origin <导包点>:refs/heads/V5.0.13` 并 `ls-remote` 核对。
