@@ -26,6 +26,7 @@ const PLAN = [
   ['wubi-inject.test.mjs', 'plugins/dsh-wubi/lib'],
   ['cost-proxy.test.mjs', 'plugins/gaea-cost/lib'],
   ['proposal-proxy.test.mjs', 'plugins/gaea-proposal/lib'],
+  ['speech-bridge.test.mjs', 'plugins/gaea-speech/lib'],
 ]
 let failed = 0
 const summaries = []

@@ -791,30 +791,64 @@ if (ins.insert.some((p) => p.id === 'gaea-pantheon' && p.config?.face === 'tool'
 }
 console.log('pantheon rows: 独立主席根 pantheon（专属工具面 + 技能）+ Gaea 参会子席 pantheon-gaea 均在 bundle 内')
 
-// ── 语音输入走本机 + 语音编排不自研（2026-12-20）──
-// 上游可选 bundle「语音输入」已挂：识别 speech-to-text 钉上游自带的本地 sensevoice-local，
-// 云端 speech-to-text-deepseek 禁用——录音不出本机。插件页 / 市场回写把云端识别行加回来、
-// 或把默认 Provider 改回 auto 时这里拦。
-// 语音输出：上游「朗读」bundle 出厂只带 DeepSeek 云端合成，本机 Breeze-TTS-2 目前没有
-// 「注册进上游 text-to-speech 的现成 Provider」（上游与社区市场 2026-12-20 盘过，见
-// docs/gaea-voice-2026-12-20.md）。**语音编排不自研**（用户令，V4 手搓代价的教训）：这里
-// 拦住自建语音编排件回潮——要本机合成，等上游 / 社区出件再挂。
+// ── 语音：编排只用上游件，自建只许一座桥（2026-12-20）──
+// 「语音输入」与「朗读」两个 bundle 都是上游件：麦克风与喇叭按钮、识别调度、朗读切段与播放一概
+// 用它们的。Gaea 自己只做一座桥 plugins/gaea-speech——上游合成注册表 text-to-speech 出厂只带
+// DeepSeek 云端一件（只讲 /v1/tools/tts 的 DeepSeek 方言），桥把本机 Breeze-TTS-2 按 OpenAI 方言
+// 接过来、登记成 breeze-local（用户 2026-12-20 令「使用 dsh 自带插件，我们做桥」；之前那道令是
+// 「不要自己手搓语音编排」——桥不是编排，这里钉住这条界线。V4 的语音线整条自建约 2 万行，别再
+// 走回去；经过见 docs/gaea-voice-2026-12-20.md）。
+// 钉四件事：
+//   1 两个上游语音 bundle 都在；识别与合成都钉本机、云端行禁用——录音与朗读不出本机
+//     （插件页 / 市场回写把云端行加回来、或把默认 Provider 改回去时这里拦）；
+//   2 桥接了线：dependencies 与 dsh.profile.bundles 里都有 gaea-speech；
+//   3 自建语音件只许这一座桥，别的 gaea-*speech|tts|voice|asr 一律拦；
+//   4 桥必须是桥：没有浏览器半边、自己的补丁只登记一个条目、源码只碰上游合成注册表——
+//     长出界面 / 工具 / 路由 / 会话就是编排。
 {
   const fail = (message) => {
     console.error('FAIL: ' + message)
     process.exit(1)
   }
+  const BRIDGE = 'gaea-speech'
   const bundles = profilePkg.dsh?.profile?.bundles || []
-  const voiceInput = '@deepseek-ai/dsh-experimental-voice-input-bundle'
-  if (!bundles.includes(voiceInput)) fail(`语音 bundle ${voiceInput} 不在 dsh.profile.bundles 里（语音输入入口缺席）`)
+  const deps = Object.keys(profilePkg.dependencies || {})
+  for (const [bundle, what] of [
+    ['@deepseek-ai/dsh-experimental-voice-input-bundle', '语音输入'],
+    ['@deepseek-ai/dsh-read-aloud-bundle', '朗读'],
+  ]) {
+    if (!bundles.includes(bundle)) fail(`${what} bundle ${bundle} 不在 dsh.profile.bundles 里（${what}编排必须用上游件）`)
+  }
   const row = (id) => doc.find((e) => e.id === id)
-  const stt = row('speech-to-text'), sttCloud = row('speech-to-text-deepseek')
-  if (stt?.config?.defaultProvider !== 'sensevoice-local') fail('speech-to-text 的 defaultProvider 必须是 sensevoice-local（识别走本机 SenseVoice）')
-  if (sttCloud?.disabled !== true) fail('speech-to-text-deepseek（云端识别）必须 disabled:true —— 录音不出本机')
-  const handRolled = [...new Set([...Object.keys(profilePkg.dependencies || {}), ...bundles]
-    .filter((name) => /^gaea-/.test(name) && /speech|tts|voice|asr/i.test(name)))]
-  if (handRolled.length) fail(`语音编排不自研（2026-12-20 用户令）：profile 里不得挂自建语音件 ${handRolled.join(', ')}`)
-  console.log('speech wired: 输入 sensevoice-local（本机），云端识别行禁用；无自建语音编排件')
+  for (const [id, provider, why] of [
+    ['speech-to-text', 'sensevoice-local', '识别走本机 SenseVoice'],
+    ['text-to-speech', 'breeze-local', '朗读走本机 Breeze 桥'],
+  ]) {
+    if (row(id)?.config?.defaultProvider !== provider) fail(`${id} 的 defaultProvider 必须是 ${provider}（${why}）`)
+  }
+  for (const [id, what] of [['speech-to-text-deepseek', '识别'], ['text-to-speech-deepseek', '合成']]) {
+    if (row(id)?.disabled !== true) fail(`${id}（云端${what}）必须 disabled:true —— 录音与朗读不出本机`)
+  }
+  if (!deps.includes(BRIDGE) || !bundles.includes(BRIDGE)) fail(`桥 ${BRIDGE} 没接线（dependencies 与 dsh.profile.bundles 都要有它）`)
+  const others = [...new Set([...deps, ...bundles]
+    .filter((name) => /^gaea-/.test(name) && /speech|tts|voice|asr/i.test(name) && name !== BRIDGE))]
+  if (others.length) fail(`语音编排只用上游件（2026-12-20 用户令）：自建语音件只许桥 ${BRIDGE}，profile 里不得挂 ${others.join(', ')}`)
+  const bridgeDir = join(root, 'plugins', BRIDGE)
+  const bridgePkg = JSON.parse(fs.readFileSync(join(bridgeDir, 'package.json'), 'utf8'))
+  if (bridgePkg.dsh?.client) fail(`桥 ${BRIDGE} 不得有浏览器半边（dsh.client）——界面是上游朗读 bundle 的`)
+  const bridgePatch = parseYaml(fs.readFileSync(join(bridgeDir, 'cordis.patch.yml'), 'utf8')) || []
+  const bridgeRows = bridgePatch.length === 1 ? (bridgePatch[0].insert || []) : []
+  if (bridgePatch.length !== 1 || bridgeRows.length !== 1 || bridgeRows[0].id !== 'text-to-speech-breeze' || bridgeRows[0].name !== BRIDGE) {
+    fail(`桥 ${BRIDGE} 的补丁只许登记一个条目 text-to-speech-breeze（不改上游行、不加别的条目）`)
+  }
+  // 只扫代码、不扫注释：桥的源码里对宿主的访问只许 inject / effect / textToSpeech。
+  const code = fs.readdirSync(join(bridgeDir, 'lib')).filter((file) => file.endsWith('.js'))
+    .map((file) => fs.readFileSync(join(bridgeDir, 'lib', file), 'utf8')).join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+  const outside = [...new Set([...code.matchAll(/\b(?:ctx|scope)\.(\w+)/g)].map((match) => match[1]))]
+    .filter((name) => !['inject', 'effect', 'textToSpeech'].includes(name))
+  if (outside.length) fail(`桥 ${BRIDGE} 只许碰上游合成注册表（textToSpeech），源码里出现了 ${outside.map((name) => `ctx.${name}`).join(' / ')}——界面 / 工具 / 路由 / 会话都是编排，用上游件`)
+  console.log(`speech wired: 输入 sensevoice-local（本机）+ 输出 breeze-local（桥 ${BRIDGE} → 本机 Breeze），云端识别与合成行禁用；自建语音件只有这座桥`)
 }
 
 console.log('patch check OK')
