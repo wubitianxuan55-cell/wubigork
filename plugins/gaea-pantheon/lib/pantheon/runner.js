@@ -520,7 +520,7 @@ export async function runZcodeAcpSeat(o, startedAt = Date.now(), acp = zcodeAcpS
     await request('initialize', {
       protocolVersion: 1,
       clientCapabilities: {},
-      clientInfo: { name: 'Gaea Pantheon', version: '5.0.11' },
+      clientInfo: { name: 'Gaea Pantheon', version: '5.0.13' },
     })
     let session
     let resumedUsingId = ''
