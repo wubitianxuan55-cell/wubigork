@@ -1,4 +1,4 @@
-# Gaea 手机壳（HarmonyOS ArkTS，阶段 5c/5d；当前 1.2.1）
+# Gaea 手机壳（HarmonyOS ArkTS，阶段 5c–5e；当前 1.3.0）
 
 纯血鸿蒙（HarmonyOS NEXT）自用壳：ArkUI `Web` 组件加载 Gaea。功能最小集：
 
@@ -13,8 +13,21 @@
   dsh-boot-suite 首屏兜底脚本要读的两个「已播」标记写进存储。根因：网页每播一次就
   从网络重拉十几 MB 的视频（媒体分段请求不走磁盘缓存），过隧道约 50 秒；真机实测
   冷开整页线传因此在 1.1.0 从 13.8MB 降到 1.01MB。
-- **内外网自动切换**（照 OA 案例 auto 语义）：启动探局域网（HEAD 宿主匿名图标路由，
-  2.5s 超时）优先，不通切外网隧道。`netAvailable` 与 `netLost` 两种网络事件都监听、
+- **界面包本地复用**（1.3.0）：走隧道冷开不必每次拉十几 MB 的界面包。页面加载完约
+  2.5 秒，壳经 `runJavaScript` 收下资源账本里 `/plugins/??` 的大包（路径 + 查询串）；
+  在局域网上时另存一份到应用沙箱（`common/GaeaAssets.ets`，按路径 + 查询串取摘要做
+  键），之后这些请求由 `onInterceptRequest` 直接从沙箱回、不过隧道。插件包一更新（查询
+  串变了）就另存新的、清掉旧的。局域网与隧道各有各的 HTTP 缓存，换基址后的首载仍要
+  走线——界面包另存就是为了这一步。清缓存清不掉沙箱这一份：DevTools 里发
+  `console.info('GaeaShell:assets:clear')`，`GaeaShell:assets:list` 列清单。
+- **中文字体随包**（1.3.0）：`fonts\kai.woff2` / `song.woff2`（子集，来历与许可见
+  `fonts\README.md`）由构建脚本拷进 rawfile，壳启动时读进内存；页面请求
+  `/__gaea_fonts/<key>.woff2` 时直接回给、不走网络。网页侧只在 UA 含 `GaeaShell` 时
+  加载它们（阅读室设置里于是有书宋 / 黑体 / 楷体三档）。
+- **内外网自动切换**（照 OA 案例 auto 语义）：有 Wi-Fi / 有线时局域网与隧道并行探
+  （HEAD 宿主匿名图标路由，2.5s 超时），局域网先回音就用局域网，隧道先回音时只给
+  局域网 500ms 宽限；默认网络只有蜂窝时跳过局域网探测（否则每次回蜂窝都要先白等它
+  超时，实测 3.4 秒 → 0.23 秒）。`netAvailable` 与 `netLost` 两种网络事件都监听、
   去抖后重探测——离开 Wi-Fi 回落流量、回到 Wi-Fi 都能热切；叠在一起的探测只认最后
   一次的结果。切换走 `controller.loadUrl`（应用发起的导航，不带上游围栏会拒的跨站标记）；
   载入期间挂壳自己的「正在连接 Gaea…」遮罩，载完清空网页历史（ArkWeb 把新页面接在旧
@@ -50,17 +63,19 @@
 
 **构建、签名、装机、更新全程命令行**，见 `docs/gaea-mobile-shell-build.md`；
 脚本是 `scripts\build-mobile-shell.ps1`（带齐 DevEco 的 SDK / node / JBR 环境；构建前
-把 `boot\boot-film.mp4` 拷进 rawfile）。地址等编译期常量在 `common/GaeaNet.ets` 的
-`ShellConfig`。
+把 `boot\boot-film.mp4` 与 `fonts\*.woff2` 拷进 rawfile）。地址等编译期常量在
+`common/GaeaNet.ets` 的 `ShellConfig`。
 
 源码 `entry/src/main/ets/`：
 
-- `pages/Index.ets` 主页面（Web 组件、开机片层、系统栏随主题色、网络事件、热切清历史、返回键、授权桥、文档开始注入的禁播 + 主题色上报脚本）
+- `pages/Index.ets` 主页面（Web 组件、开机片层、系统栏随主题色、网络事件、热切清历史、返回键、授权桥、文档开始注入的禁播 + 主题色上报脚本、界面包另存的触发与请求拦截、随包字体供给）
 - `common/GaeaNet.ets` 内外网探测、`ShellConfig`
+- `common/GaeaAssets.ets` 界面包的沙箱存放与本地供给（索引、摘要键、原子写、过期清理）
 - `common/GaeaFilm.ets` 随包开机片的信息（`rawfile\boot-film.json`，构建脚本写出）与开机阶段的底色常量
 - `common/GaeaPerm.ets` 系统权限申请
 - `common/GaeaUpdater.ets` 壳更新检测
 - `entryability/EntryAbility.ets` 开调试口、读开机片信息、首启预申请设备权限、常亮、窗口底色初值
+- `fonts/` 随包中文字体（`kai.woff2` / `song.woff2` 子集、许可、子集脚本与 README）
 
 编译约束（2026-12-19 踩过）：`$rawfile('…')` 写成字面量时编译器会校验资源存在，而
 `rawfile\boot-film.mp4` 是构建脚本拷出来的生成件——绕过脚本直接手跑 hvigor 时它可能
