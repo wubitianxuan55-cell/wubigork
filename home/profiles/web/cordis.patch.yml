@@ -17,12 +17,8 @@
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
-    # 2026-12-18：全局默认模型改 Gaea 自己的 DeepSeek（原生 deepseek-account）。
-    # 此前残留的 acp:pantheon-codex / deepseek-flash 是 V4 时代「DeepSeek 经 Codex
-    # 引擎」的旧路由——没被板块绑定覆盖的新会话会落到它上面，众神殿主席根因此
-    # 调不到编排工具。check-patch-yaml 守「默认模型不得是 acp:pantheon-codex」。
-    provider: deepseek-account
-    model: deepseek-flash
+    provider: zai-coding-cn
+    model: glm-5.4
 # dsh-ops 已摘除（2026-12-20 用户令）：0.5.8 的会话 bash 层对账（lib/session-shells.js
 # reconcile）陷入「撤下→重新发布」循环（由何种会话状态触发未钉死），每轮触发全量工具面重算，
 # 宿主主线程单核 100% 阵发满载、持续数小时——所有请求排队，桌面与手机端页面首字节 4–20 秒
