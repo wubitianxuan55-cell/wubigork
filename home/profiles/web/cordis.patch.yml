@@ -23,27 +23,12 @@
     # 调不到编排工具。check-patch-yaml 守「默认模型不得是 acp:pantheon-codex」。
     provider: deepseek-account
     model: deepseek-flash
-# dsh-ops 已启用（2026-12-19 用户拍板恢复）：装在本 profile 的 0.5.8（npm 最新即 0.5.8）
-# engines.dsh 原生覆盖 0.3.0-rc.2、无豁免过宿主预检——2026-12-12 挂起与 2026-12-14 事故的
-# 根因都是 0.5.7 不适配宿主，该版本已不在线上。恢复工具面：ops_status / ops_bash 等。
-# 注意：dshmarket 兼容性发现会往本文件尾部回写 disable 行（后行覆盖前行）——每次重启后扫一眼，
-# 见尾行 disable 即删。
-- id: dsh-ops
-  name: 'dsh-ops'
-  # dsh-ops 的内置五模式只认上游原版预设 id（minimal/standard/ptc/ops-ptc/cordis——
-  # 运行时 modeOf 按会话预设 id 映射）；Gaea 板块全是自定义 id（code/chat/cost/…），
-  # 光启用插件对板块会话零效果，必须按预设显式接驳（行配置形状=装载器 schema 的
-  # 「预设 id→选项直挂」，无 options 包裹层、无 preset 键）。
-  # 接驳范围=编程板（code）：native 档默认（ops_inspect_local_file / ops_glob /
-  # ops_grep 常驻 + 动态工具加载）+ shell（ops_bash，Niubash 随包载荷）。
-  # ops_* 全带前缀与官方工具并存；不设 replaceOfficial/hidePwsh——官方工具与宿主
-  # pwsh 保留（并存兼容模式；要整体替换官方工具面再单拍板）。其余板块预设刻意不接。
-  # 2026-12-19 冷重启终验：code 新会话工具面 46 件含 ops_* 全家，接驳生效
-  # （此前多次行级重挂竞态会卡住自定义绑定——接驳变更后走冷重启最稳）。
-  config:
-    presets:
-      code:
-        shell: true
+# dsh-ops 已摘除（2026-12-20 用户令）：0.5.8 的会话 bash 层对账（lib/session-shells.js
+# reconcile）陷入「撤下→重新发布」循环（由何种会话状态触发未钉死），每轮触发全量工具面重算，
+# 宿主主线程单核 100% 阵发满载、持续数小时——所有请求排队，桌面与手机端页面首字节 4–20 秒
+# （2026-12-20 剖析实证：80% 采样在该循环，经 dsh-context 的 register 包装放大）。
+# 不要再装回；本文件任何位置出现 dsh-ops 行（含 dshmarket 回写的 disable 尾行）都见即删，
+# check-patch-yaml 守「零条目 + package.json 不装」。
 # 聊天预设（DSH 自带 chat）提示词整体换 Gaea：清单照抄 bundle
 # （node_modules/@deepseek-ai/dsh-web-app/presets/chat.patch.yml），仅 persona.prefix
 # 换成 Gaea 身份。registry README:101：按 id 的用户覆盖=整表替换子插件清单，
@@ -1400,8 +1385,9 @@
 
 # 2026-12-14：这里曾多出一行 `- id: dsh-ops / disabled: false`（后行覆盖前面的挂起行），
 # dsh-ops 0.5.7 未适配宿主 0.3.0，一启用每个新会话都创建失败（Publication lifecycle
-# cleanup failed）。该尾行已删。2026-12-19 dsh-ops 已在头部正式启用（0.5.8 适配 rc.2）；
-# 此处再出现任何 dsh-ops 尾行（disable 或重复行）都会覆盖头部行，见即删。
+# cleanup failed）。该尾行已删。2026-12-19 曾在头部正式启用（0.5.8 适配 rc.2），
+# 2026-12-20 用户令摘除（对账死循环吃满宿主，见头部墓碑注）；此后任何 dsh-ops 行
+# （disable、重复行、dshmarket 回写）都不该出现，见即删。
 - id: dsh-better-sidebar-plugin-office
   disabled: false
 # dsh-boot-suite（开机动画，2026-12-18）：已从旧 dsh-boot-video 整体切到 npm 最新

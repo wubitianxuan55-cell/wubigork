@@ -283,16 +283,17 @@ if (chairModelHits.length) {
 }
 console.log('chairman model rule: pantheon 绑定与全局默认模型均为 Gaea 原生 DeepSeek')
 
-// dsh-ops 必须处于启用态（2026-12-19 用户拍板恢复；0.5.8 的 engines.dsh 原生覆盖 rc.2，
-// 豁免禁令与正向预检见下方 compat 节）。2026-12-14 真机教训仍守两条：0.5.7 未适配宿主时
-// 启用即每个新会话创建失败（Publication lifecycle cleanup failed）——不许回装旧版；插件页/
-// 兼容性发现回写的尾部 disable 行会盖掉这里的前行（后行覆盖前行）——同 id 必须恰一条且不带 disabled。
-const ops = doc.filter((e) => e.id === 'dsh-ops')
-console.log('dsh-ops entries:', ops.length, 'disabled:', ops.map((o) => !!o.disabled).join(','))
-if (ops.length !== 1 || ops[0].disabled) {
-  console.error('FAIL: dsh-ops should be exactly one enabled entry —— 挂起行或尾部多出的 disable 行都会关掉它（后行覆盖前行）；0.5.8 已适配 rc.2，不许再挂起')
+// dsh-ops 已摘除（2026-12-20 用户令）：0.5.8 的会话 bash 层对账（lib/session-shells.js
+// reconcile）进入「撤下→重新发布」死循环，每轮触发全量工具面重算，宿主主线程单核 100%
+// 持续满载，桌面与手机端页面首字节 4–20 秒（剖析实证：80% 采样在该循环）。补丁里不允许
+// 再出现任何 dsh-ops 行——启用行、挂起行、插件页/兼容性发现回写的 disable 尾行都算
+//（2026-12-14「后行覆盖前行」的教训一并守住）。要装回先过用户拍板，并带上防循环的版本依据。
+const ops = doc.filter((e) => e.id === 'dsh-ops' || e.name === 'dsh-ops')
+if (ops.length) {
+  console.error('FAIL: dsh-ops is removed (2026-12-20) —— 补丁里不该再有它的行（启用 / 挂起 / disable 尾行都删）')
   process.exit(1)
 }
+console.log('dsh-ops: absent from the profile patch')
 // ── M6 产物 / 插图 ──
 // 三个板块预设都挂产物交付卡（present）：模型正式交付产出文件时在回合尾部出卡片。
 // 产物只走 DSH 官方交付面（present / changed-files / changes-review），自建产物页已撤。
@@ -732,19 +733,20 @@ if (fs.existsSync(memoryManifestFile)) {
   }
   console.log('gaea-memory passes host preflight without exemption')
 }
-// dsh-ops 正向核对（2026-12-15 改向）：0.5.7 的 engines.dsh 停在 0.2.3 线、不含 rc.2，全靠
-// 按宿主版本登记的豁免硬撑；0.5.8 起原生覆盖 0.3.0-rc.2，豁免表随之清空。所以它现在必须
-// 无豁免过门——装回 0.5.7、或宿主升版后它又落后时，这里如实失败（不许再豁免）。
-const opsManifestFile = join(root, 'home/profiles/web/node_modules/dsh-ops/package.json')
-if (fs.existsSync(opsManifestFile)) {
-  const opsIssue = boot.evaluatePluginCompatibility(JSON.parse(fs.readFileSync(opsManifestFile, 'utf8')), compat)
-  if (opsIssue) {
-    console.error(`FAIL: host compatibility gate denies dsh-ops (${JSON.stringify(opsIssue.requirements || opsIssue)}) —— 不许豁免；升级 dsh-ops 到覆盖当前宿主版本的版本`)
+// dsh-ops 正向预检随摘除撤下（2026-12-20；它已不是依赖，装没装都不该被挂起等待启用）。
+// 改守 profile 清单：依赖表与 bundles 都不许再出现它——插件页/市场回写把它加回来时这里拦。
+const profileManifestFile = join(root, 'home/profiles/web/package.json')
+if (fs.existsSync(profileManifestFile)) {
+  const profileManifest = JSON.parse(fs.readFileSync(profileManifestFile, 'utf8'))
+  const opsInManifest = [
+    'dsh-ops' in (profileManifest.dependencies || {}) ? 'dependencies' : '',
+    (profileManifest.dsh?.profile?.bundles || []).includes('dsh-ops') ? 'bundles' : '',
+  ].filter(Boolean)
+  if (opsInManifest.length) {
+    console.error('FAIL: dsh-ops is removed (2026-12-20) —— home/profiles/web/package.json 里不该再有它：' + opsInManifest.join(', '))
     process.exit(1)
   }
-  console.log('dsh-ops passes host preflight without exemption')
-} else {
-  console.log('dsh-ops package not installed under this tree: host preflight check skipped')
+  console.log('dsh-ops: absent from the profile manifest')
 }
 
 // ── 众神殿（2026-12-16 立项；2026-12-18 原生 DSH Session 方案 A）──
