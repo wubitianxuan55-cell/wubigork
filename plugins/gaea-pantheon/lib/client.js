@@ -35,6 +35,7 @@ var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primit
 var import_jsx_runtime = require("react/jsx-runtime");
 var PANEL_ID = "gaea-pantheon";
 var ROUTE = "/api/gaea-pantheon";
+var PANTHEON_LOAD_WAIT_MS = 12e3;
 var DRIVER_LABEL = {
   chairman: "\u4E3B\u5E2D\u4E3B\u9A71 \xB7 \u4E3B\u5E2D\u7528\u7F16\u6392\u5DE5\u5177\u4EB2\u81EA\u70B9\u540D",
   plan: "\u70B9\u540D\u5355\u9A71\u52A8 \xB7 \u4E3B\u5E2D\u70B9\u540D\u3001\u5BBF\u4E3B\u6267\u884C",
@@ -2159,6 +2160,7 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
   const [view, setView] = (0, import_react.useState)("home");
   const [agentSeat, setAgentSeat] = (0, import_react.useState)("");
   const [phase, setPhase] = (0, import_react.useState)("loading");
+  const [slow, setSlow] = (0, import_react.useState)(false);
   const [error, setError] = (0, import_react.useState)("");
   const [refreshKey, setRefreshKey] = (0, import_react.useState)(0);
   const [workspaces, setWorkspaces] = (0, import_react.useState)(readPantheonWorkspaces());
@@ -2166,6 +2168,12 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
   const workspaceSyncedRef = (0, import_react.useRef)(false);
   selectedRef.current = selected;
   const refresh = (0, import_react.useCallback)(() => setRefreshKey((k) => k + 1), []);
+  (0, import_react.useEffect)(() => {
+    setSlow(false);
+    if (phase !== "loading") return;
+    const timer = window.setTimeout(() => setSlow(true), PANTHEON_LOAD_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase, refreshKey]);
   (0, import_react.useEffect)(() => {
     let cancelled = false;
     const load = async () => {
@@ -2322,7 +2330,8 @@ function PantheonV5Panel({ sessionId: roomRootId } = {}) {
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: refresh, children: "\u91CD\u65B0\u8FDE\u63A5" })
     ] }) }) }) }) : phase === "loading" && view === "home" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-shell", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-home", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-empty", children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u6B63\u5728\u8F7D\u5165\u4F17\u795E\u6BBF\u2026" }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u8BFB\u53D6\u8BAE\u9898\u3001\u4F1A\u8BDD\u548C Agent \u72B6\u6001\u3002" })
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u8BFB\u53D6\u8BAE\u9898\u3001\u4F1A\u8BDD\u548C Agent \u72B6\u6001\u3002" }),
+      slow && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gp5-btn is-primary", onClick: refresh, children: "\u91CD\u65B0\u8FDE\u63A5" })
     ] }) }) }) }) : view === "issue" && detail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(V5IssueCanvas, { session: detail, seats, agentSeat, onAgentSeat: (id) => void openSeat(id), onBack: goHome, onRefresh: refresh }) : view === "issue" && selected ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-shell", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "gp5-empty", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u6B63\u5728\u8F7D\u5165\u8BAE\u9898\u2026" }) }) }) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(V5Home, { sessions, seats, workspaces, onOpen: open, onStart: startFromLobby, onRemove: (row) => void remove(row), onRefresh: refresh })
   ] });
 }

@@ -1661,6 +1661,9 @@ var PHONE_CSS = `
   [data-sidebar-scrollport] [role="treeitem"] button[aria-label]:not([data-row-key]) {
     min-width: 36px; min-height: 36px; margin: -6px;
   }
+  /* \u62BD\u5C49\u300C\u5DE5\u4F5C\u533A\u300D\u884C\u7684\u5C0F\u94AE\uFF08\u641C\u7D22 / \u89C6\u56FE\u9009\u9879 / \u6DFB\u52A0\u5DE5\u4F5C\u533A\uFF09\u4E0E\u677F\u5934\u300C\u5F52\u5C5E\u300D\u94AE\uFF1A\u540C\u6837\u653E\u5927 */
+  [data-sidebar-workspace-header] button { min-width: 36px; min-height: 36px; margin: -4px; }
+  [data-gaea-assign-toggle] { min-height: 32px; margin-top: -3px; margin-bottom: -3px; }
 
   /* \u2500\u2500 \u4F1A\u8BDD\u9875 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
   /* \u9875\u5934\uFF1A\u6807\u9898\u62FF\u5230\u5269\u4F59\u5BBD\u5EA6\uFF1B\u5DE5\u5177\u94AE\u547D\u4E2D\u533A 44px */
@@ -1682,6 +1685,17 @@ var PHONE_CSS = `
   /* \u89C6\u56FE\u9875\u7B7E\uFF08\u5BF9\u8BDD / \u8F68\u8FF9 / \u9020\u4EF7\u6570\u636E\u5E93\u2026\uFF09\u4E0E\u5176\u6EA2\u51FA\u94AE\uFF1A\u9AD8\u5EA6\u5230 44px */
   [class*="_tabs"] [role="tab"] { min-height: 44px; }
   [class*="_viewsMoreAnchor"] button { min-width: 44px; min-height: 44px; margin: -11px; }
+
+  /* \u8F93\u5165\u533A\u7684\u5C0F\u94AE\uFF08\u5DE5\u4F5C\u533A / \u8BBF\u95EE\u6A21\u5F0F / \u56DE\u9000 / \u6A21\u578B\uFF09\u4E0E\u5E95\u90E8\u9762\u677F\u5F00\u5173\uFF1A\u4E0A\u6E38\u505A\u7684\u662F 28px \u9AD8\u7684
+     \u684C\u9762\u5BC6\u5EA6\u94AE\uFF0C\u771F\u673A\u4E0A\u70B9\u4E0D\u51C6\u3002\u547D\u4E2D\u533A\u7EB5\u5411\u6269\u5230 36px\u2014\u2014\u8D1F\u5916\u8FB9\u8DDD\u5360\u4F4D\u4E0D\u53D8\uFF0C\u5DE5\u5177\u884C\u7684\u5185\u5BB9\u533A
+     \u6B63\u597D 36px\uFF0C\u4E0D\u4F1A\u538B\u5230\u76F8\u90BB\u63A7\u4EF6\uFF08\u771F\u673A\u91CF\u7684\uFF1A\u884C\u5185\u8FB9\u8DDD 4/8/8\uFF0C\u94AE\u5C45\u4E2D\u5404\u7559 4px\uFF09\u3002 */
+  button[aria-label^="\u9009\u62E9\u5DE5\u4F5C\u533A"], button[aria-label^="\u8BBF\u95EE\u6A21\u5F0F"], button[aria-label^="\u9009\u62E9\u6A21\u578B"],
+  button.dshp-rewind, [data-dsh-bottom-toggle] {
+    min-height: 36px; margin-top: -4px; margin-bottom: -4px;
+  }
+  [data-dsh-bottom-toggle] { min-width: 36px; margin-left: -4px; margin-right: -4px; }
+  /* \u8D77\u59CB\u9875\u5DE5\u4F5C\u533A\u884C\u91CC\u7684\u9884\u8BBE\u5E2D\u94AE\uFF08\u300C\u7F16\u7A0B\u300D\u300C\u804A\u5929\u6A21\u5F0F\u300D\u90A3\u679A\uFF09\uFF1A\u540C\u4E3A 28px\uFF0C\u4E00\u5E76\u5230 36px */
+  [class*="_heroWorkspaceRow"] button { min-height: 36px; margin-top: -4px; margin-bottom: -4px; }
 
   /* \u2500\u2500 \u6C89\u6D78\uFF08\u9762\u677F\u7ECF gaea-immerse \u7533\u8BF7\uFF09\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
   /* top\uFF1A\u6536\u6389\u9876\u680F\u5EA7\uFF08\u4FA7\u680F\u5F00\u5173\uFF09\u4E0E mainPanel \u7684 48px \u8BA9\u4F4D\u533A\u2014\u2014\u5165\u53E3\u9762\u677F\u6CA1\u6709\u4F1A\u8BDD\u9875\u5934\uFF0C
@@ -1868,6 +1882,7 @@ var SYSTEM_BOARDS = LAUNCHER_BOARDS.filter((board) => SYSTEM_LABELS.includes(boa
 var HOME_GLYPH = "M4 10.5L12 3.8l8 6.7v8a2 2 0 0 1-2 2h-4v-5.2h-4V20H6a2 2 0 0 1-2-2v-7.5Z";
 var MORE_GLYPH = "|M5 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z M12 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z M19 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z";
 var PIN_GLYPH = "|M12 2.6l2.4 2.4-.7 4.8 3.5 2.8v1.6h-4.4v5.2L12 21.6l-.8-2.2v-5.2H6.8v-1.6l3.5-2.8-.7-4.8L12 2.6Z";
+var SETTINGS_GLYPH = "M4 7.5h16 M4 16.5h16|M9 7.5m-2.3 0a2.3 2.3 0 1 0 4.6 0 2.3 2.3 0 1 0-4.6 0Z M15.5 16.5m-2.3 0a2.3 2.3 0 1 0 4.6 0 2.3 2.3 0 1 0-4.6 0Z";
 var PINS_KEY = "gaea.phone.pins.v1";
 var PIN_MAX = 3;
 var DEFAULT_PINS = ["\u804A\u5929", "\u7F16\u7A0B", "\u6587\u5B66"];
@@ -2113,6 +2128,29 @@ function PhoneBar(props) {
     } catch {
     }
   };
+  const openSettings = (0, import_react2.useCallback)(() => {
+    dismissSheet();
+    openDrawer();
+    const deadline = performance.now() + 2e3;
+    let askedAt = 0;
+    const tick = () => {
+      const now = performance.now();
+      if (now > deadline) return;
+      const item = document.querySelector('[role="menu"] [role="menuitem"][data-dsh-automatic-focus]');
+      if (item) {
+        item.click();
+        ensureDrawerClosed();
+        return;
+      }
+      const trigger = document.querySelector('[data-gaea-rail] button[aria-haspopup="menu"]');
+      if (trigger && trigger.getAttribute("aria-expanded") !== "true" && now - askedAt > 400) {
+        askedAt = now;
+        trigger.click();
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, [dismissSheet]);
   if (!phone) return null;
   const tabs = [
     { key: HOME_LABEL, label: "\u9996\u9875", icon: HOME_GLYPH, active: activeKey === HOME_LABEL, onClick: openHome },
@@ -2129,6 +2167,7 @@ function PhoneBar(props) {
       };
     })
   ];
+  const moreActive = activeKey !== HOME_LABEL && !tabs.some((tab) => tab.key === activeKey);
   return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(import_jsx_runtime2.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("style", { children: PHONE_CSS }),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("style", { children: PHONE_BAR_CSS }),
@@ -2162,6 +2201,7 @@ function PhoneBar(props) {
               "data-gaea-phone-tab": "\u66F4\u591A",
               "aria-haspopup": "dialog",
               "aria-expanded": sheet,
+              "aria-current": moreActive ? "page" : void 0,
               onClick: openSheet,
               children: [
                 /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "gph-tab-ico", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Glyph, { spec: MORE_GLYPH }) }),
@@ -2211,20 +2251,35 @@ function PhoneBar(props) {
           ] }, item.id);
         }) }),
         /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("header", { className: "gph-sheet-sub", children: "\u7CFB\u7EDF" }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "gph-tools", children: SYSTEM_BOARDS.map((item) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-          "button",
-          {
-            type: "button",
-            className: "gph-tool",
-            "data-gaea-phone-board": item.label,
-            onClick: () => openBoard(item.label),
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BoardGlyph, { path: item.icon, size: 19 }),
-              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: item.label })
-            ]
-          },
-          item.id
-        )) })
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "gph-tools", children: [
+          SYSTEM_BOARDS.map((item) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "gph-tool",
+              "data-gaea-phone-board": item.label,
+              onClick: () => openBoard(item.label),
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(BoardGlyph, { path: item.icon, size: 19 }),
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: item.label })
+              ]
+            },
+            item.id
+          )),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "gph-tool",
+              "data-gaea-phone-tool": "settings",
+              onClick: openSettings,
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Glyph, { spec: SETTINGS_GLYPH, size: 19 }),
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: "\u8BBE\u7F6E" })
+              ]
+            }
+          )
+        ] })
       ] })
     ] }) : null
   ] });

@@ -1565,8 +1565,9 @@ var STYLES = `
   .gm-metric:last-child:nth-child(odd){grid-column:auto;}
   .gm-rail-filters{flex:1 0 100%;}
   .gm-rail-filters .gm-rail-eyebrow{display:none;}
-  .gm-filter-list{flex-direction:row;flex-wrap:wrap;gap:5px;}
-  .gm-filter{width:auto;min-height:30px;padding:0 9px;border:1px solid var(--gm-line);border-radius:8px;background:var(--gm-panel);font-size:10.5px;}
+  /* \u7B5B\u9009\u6807\u7B7E\u6A2A\u6392\u6210\u94AE\uFF1A36px \u9AD8\u624D\u70B9\u5F97\u51C6\uFF08\u89E6\u63A7\u4E0B\u9650\uFF09\uFF0C\u5B57\u53F7\u8DDF\u7740\u5230 12px */
+  .gm-filter-list{flex-direction:row;flex-wrap:wrap;gap:6px;}
+  .gm-filter{width:auto;min-height:36px;padding:0 11px;border:1px solid var(--gm-line);border-radius:9px;background:var(--gm-panel);font-size:12px;}
   .gm-filter.is-active{border-color:color-mix(in srgb,var(--gm-accent) 30%,var(--gm-line));}
   .gm-rail-engine,.gm-rail-foot{display:none;}
   .gm-main-head{padding:11px 14px;}

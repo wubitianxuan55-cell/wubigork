@@ -70,5 +70,43 @@ export default {
     await act(async () => { window.history.back() })
     await act(async () => { await sleep(80) })
     t('系统返回（历史后退）收「更多」面板', !doc.querySelector('[data-gaea-phone-sheet]'))
+
+    // 「更多」→「设置」直达：替用户点 抽屉开关 → 账号菜单 → 菜单里自动聚焦的那项（设置）。
+    // 这里把上游的三步 DOM 摆出来（壳架 / 导轨里的账号钮 / 弹出的菜单），只认结构属性。
+    const frame = doc.createElement('div')
+    frame.className = 'x_frame'
+    frame.setAttribute('data-sidebar-drawer', '')
+    frame.setAttribute('data-sidebar-collapsed', '')
+    const opener = doc.createElement('button')
+    opener.setAttribute('data-sidebar-opener', '')
+    const rail = doc.createElement('div')
+    rail.setAttribute('data-gaea-rail', '')
+    const trigger = doc.createElement('button')
+    trigger.setAttribute('aria-haspopup', 'menu')
+    const menu = doc.createElement('div')
+    menu.setAttribute('role', 'menu')
+    const picks = []
+    const item = (focus) => {
+      const el = doc.createElement('button')
+      el.setAttribute('role', 'menuitem')
+      if (focus) el.setAttribute('data-dsh-automatic-focus', '')
+      el.addEventListener('click', () => { picks.push(focus ? 'settings' : 'sign-out') })
+      return el
+    }
+    menu.appendChild(item(true))
+    menu.appendChild(item(false))
+    opener.addEventListener('click', () => { frame.removeAttribute('data-sidebar-collapsed'); doc.body.appendChild(rail) })
+    trigger.addEventListener('click', () => { trigger.setAttribute('aria-expanded', 'true'); doc.body.appendChild(menu) })
+    rail.appendChild(trigger)
+    frame.appendChild(opener)
+    doc.body.appendChild(frame)
+    await click(more)
+    const settingsTool = qa('[data-gaea-phone-tool="settings"]')[0]
+    t('「更多」里有「设置」入口', !!settingsTool && /设置/.test(settingsTool.textContent))
+    if (settingsTool) await click(settingsTool)
+    await act(async () => { await sleep(120) })
+    t('「设置」直达：开抽屉 → 点账号菜单 → 只点自动聚焦的那项', JSON.stringify(picks) === '["settings"]', JSON.stringify(picks))
+    t('点完收「更多」面板', !doc.querySelector('[data-gaea-phone-sheet]'))
+    frame.remove(); rail.remove(); menu.remove()
   },
 }

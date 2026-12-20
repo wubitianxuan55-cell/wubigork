@@ -37,6 +37,9 @@ export const PHONE_CSS = `
   [data-sidebar-scrollport] [role="treeitem"] button[aria-label]:not([data-row-key]) {
     min-width: 36px; min-height: 36px; margin: -6px;
   }
+  /* 抽屉「工作区」行的小钮（搜索 / 视图选项 / 添加工作区）与板头「归属」钮：同样放大 */
+  [data-sidebar-workspace-header] button { min-width: 36px; min-height: 36px; margin: -4px; }
+  [data-gaea-assign-toggle] { min-height: 32px; margin-top: -3px; margin-bottom: -3px; }
 
   /* ── 会话页 ─────────────────────────────────────────────────── */
   /* 页头：标题拿到剩余宽度；工具钮命中区 44px */
@@ -58,6 +61,17 @@ export const PHONE_CSS = `
   /* 视图页签（对话 / 轨迹 / 造价数据库…）与其溢出钮：高度到 44px */
   [class*="_tabs"] [role="tab"] { min-height: 44px; }
   [class*="_viewsMoreAnchor"] button { min-width: 44px; min-height: 44px; margin: -11px; }
+
+  /* 输入区的小钮（工作区 / 访问模式 / 回退 / 模型）与底部面板开关：上游做的是 28px 高的
+     桌面密度钮，真机上点不准。命中区纵向扩到 36px——负外边距占位不变，工具行的内容区
+     正好 36px，不会压到相邻控件（真机量的：行内边距 4/8/8，钮居中各留 4px）。 */
+  button[aria-label^="选择工作区"], button[aria-label^="访问模式"], button[aria-label^="选择模型"],
+  button.dshp-rewind, [data-dsh-bottom-toggle] {
+    min-height: 36px; margin-top: -4px; margin-bottom: -4px;
+  }
+  [data-dsh-bottom-toggle] { min-width: 36px; margin-left: -4px; margin-right: -4px; }
+  /* 起始页工作区行里的预设席钮（「编程」「聊天模式」那枚）：同为 28px，一并到 36px */
+  [class*="_heroWorkspaceRow"] button { min-height: 36px; margin-top: -4px; margin-bottom: -4px; }
 
   /* ── 沉浸（面板经 gaea-immerse 申请）──────────────────────────── */
   /* top：收掉顶栏座（侧栏开关）与 mainPanel 的 48px 让位区——入口面板没有会话页头，

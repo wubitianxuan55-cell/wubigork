@@ -1604,8 +1604,9 @@ const STYLES = `
   .gm-metric:last-child:nth-child(odd){grid-column:auto;}
   .gm-rail-filters{flex:1 0 100%;}
   .gm-rail-filters .gm-rail-eyebrow{display:none;}
-  .gm-filter-list{flex-direction:row;flex-wrap:wrap;gap:5px;}
-  .gm-filter{width:auto;min-height:30px;padding:0 9px;border:1px solid var(--gm-line);border-radius:8px;background:var(--gm-panel);font-size:10.5px;}
+  /* 筛选标签横排成钮：36px 高才点得准（触控下限），字号跟着到 12px */
+  .gm-filter-list{flex-direction:row;flex-wrap:wrap;gap:6px;}
+  .gm-filter{width:auto;min-height:36px;padding:0 11px;border:1px solid var(--gm-line);border-radius:9px;background:var(--gm-panel);font-size:12px;}
   .gm-filter.is-active{border-color:color-mix(in srgb,var(--gm-accent) 30%,var(--gm-line));}
   .gm-rail-engine,.gm-rail-foot{display:none;}
   .gm-main-head{padding:11px 14px;}

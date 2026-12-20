@@ -41,6 +41,8 @@ const SYSTEM_BOARDS = LAUNCHER_BOARDS.filter((board) => SYSTEM_LABELS.includes(b
 const HOME_GLYPH = 'M4 10.5L12 3.8l8 6.7v8a2 2 0 0 1-2 2h-4v-5.2h-4V20H6a2 2 0 0 1-2-2v-7.5Z'
 const MORE_GLYPH = '|M5 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z M12 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z M19 10.75a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5Z'
 const PIN_GLYPH = '|M12 2.6l2.4 2.4-.7 4.8 3.5 2.8v1.6h-4.4v5.2L12 21.6l-.8-2.2v-5.2H6.8v-1.6l3.5-2.8-.7-4.8L12 2.6Z'
+// 设置：两道滑杆（描边）+ 两个滑块（实心）
+const SETTINGS_GLYPH = 'M4 7.5h16 M4 16.5h16|M9 7.5m-2.3 0a2.3 2.3 0 1 0 4.6 0 2.3 2.3 0 1 0-4.6 0Z M15.5 16.5m-2.3 0a2.3 2.3 0 1 0 4.6 0 2.3 2.3 0 1 0-4.6 0Z'
 
 const PINS_KEY = 'gaea.phone.pins.v1'
 const PIN_MAX = 3
@@ -313,6 +315,36 @@ export function PhoneBar(props: any) {
     }
   }
 
+  // 系统设置：上游只把入口放在侧栏的账号菜单里——手机上账号钮在导轨横条的最右端，
+  // 要把横条滚到底才看得见。「更多」里给个直达：开抽屉 → 点账号菜单 → 点菜单第一项
+  //（自动聚焦的那项就是设置），再把抽屉收回去。只认上游的结构属性（aria-haspopup /
+  // role=menu / data-dsh-automatic-focus），不认文案；等两秒等不到就收手，不报错。
+  const openSettings = useCallback(() => {
+    dismissSheet()
+    openDrawer()
+    const deadline = performance.now() + 2000
+    let askedAt = 0
+    const tick = () => {
+      const now = performance.now()
+      if (now > deadline) return
+      const item = document.querySelector<HTMLButtonElement>('[role="menu"] [role="menuitem"][data-dsh-automatic-focus]')
+      if (item) {
+        item.click()
+        ensureDrawerClosed()
+        return
+      }
+      // 账号钮不连点：菜单是异步弹出的，aria-expanded 要等 React 提交才翻——逐帧点等于
+      // 开了又关（真机 2026-12-20 踩到）。点过一次就等；四百毫秒还没弹出来才算没点上。
+      const trigger = document.querySelector<HTMLButtonElement>('[data-gaea-rail] button[aria-haspopup="menu"]')
+      if (trigger && trigger.getAttribute('aria-expanded') !== 'true' && now - askedAt > 400) {
+        askedAt = now
+        trigger.click()
+      }
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }, [dismissSheet])
+
   if (!phone) return null
 
   const tabs: Array<{ key: string; label: string; icon: string; active: boolean; onClick: () => void }> = [
@@ -330,6 +362,9 @@ export function PhoneBar(props: any) {
       }
     }),
   ]
+  // 当前板块不在固定页签里（「更多」里的面板型板块、系统页）就让「更多」格亮着——
+  // 否则打开绘梦 / 模型中心这些板块时底栏一格都不亮，看不出自己在哪
+  const moreActive = activeKey !== HOME_LABEL && !tabs.some((tab) => tab.key === activeKey)
 
   return (
     <>
@@ -359,6 +394,7 @@ export function PhoneBar(props: any) {
           data-gaea-phone-tab="更多"
           aria-haspopup="dialog"
           aria-expanded={sheet}
+          aria-current={moreActive ? 'page' : undefined}
           onClick={openSheet}
         >
           <span className="gph-tab-ico"><Glyph spec={MORE_GLYPH} /></span>
@@ -416,6 +452,15 @@ export function PhoneBar(props: any) {
                   <span>{item.label}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                className="gph-tool"
+                data-gaea-phone-tool="settings"
+                onClick={openSettings}
+              >
+                <Glyph spec={SETTINGS_GLYPH} size={19} />
+                <span>设置</span>
+              </button>
             </div>
           </div>
         </div>

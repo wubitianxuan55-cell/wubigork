@@ -40,6 +40,8 @@ import {
 // 主区面板 id（导轨 openBoard 对本 id selectPanel；panellist 同键登记）
 const PANEL_ID = 'gaea-pantheon'
 const ROUTE = '/api/gaea-pantheon'
+// 首页清单的载入兜底时限：到点还在载入就露出「重新连接」（接口挂住时不至于永远停在占位卡上）
+const PANTHEON_LOAD_WAIT_MS = 12000
 
 interface SeatRow {
   id: string
@@ -2273,6 +2275,8 @@ function PantheonV5Panel({ sessionId: roomRootId }: { sessionId?: string } = {})
   const [view, setView] = useState<'home' | 'issue'>('home')
   const [agentSeat, setAgentSeat] = useState('')
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading')
+  // 载入兜底：清单接口挂住时占位卡不能永远转下去——超时后露出重连入口（与造价 / 方案面板的做法一致）
+  const [slow, setSlow] = useState(false)
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   const [workspaces, setWorkspaces] = useState<PantheonWorkspace[]>(readPantheonWorkspaces())
@@ -2280,6 +2284,12 @@ function PantheonV5Panel({ sessionId: roomRootId }: { sessionId?: string } = {})
   const workspaceSyncedRef = useRef(false)
   selectedRef.current = selected
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), [])
+  useEffect(() => {
+    setSlow(false)
+    if (phase !== 'loading') return
+    const timer = window.setTimeout(() => setSlow(true), PANTHEON_LOAD_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [phase, refreshKey])
   useEffect(() => {
     let cancelled = false
     const load = async () => {
@@ -2397,7 +2407,7 @@ function PantheonV5Panel({ sessionId: roomRootId }: { sessionId?: string } = {})
       {phase === 'failed' ? (
         <div className="gp5-shell"><div className="gp5-home"><div className="gp5-empty" data-testid="gp5-error"><div><h3>众神殿数据面不可用</h3><p>{error}</p><button type="button" className="gp5-btn is-primary" onClick={refresh}>重新连接</button></div></div></div></div>
       ) : phase === 'loading' && view === 'home' ? (
-        <div className="gp5-shell"><div className="gp5-home"><div className="gp5-empty"><div><h3>正在载入众神殿…</h3><p>读取议题、会话和 Agent 状态。</p></div></div></div></div>
+        <div className="gp5-shell"><div className="gp5-home"><div className="gp5-empty"><div><h3>正在载入众神殿…</h3><p>读取议题、会话和 Agent 状态。</p>{slow && <button type="button" className="gp5-btn is-primary" onClick={refresh}>重新连接</button>}</div></div></div></div>
       ) : view === 'issue' && detail ? <V5IssueCanvas session={detail} seats={seats} agentSeat={agentSeat} onAgentSeat={(id) => void openSeat(id)} onBack={goHome} onRefresh={refresh} />
           : view === 'issue' && selected ? <div className="gp5-shell"><div className="gp5-empty"><div><h3>正在载入议题…</h3></div></div></div>
             : <V5Home sessions={sessions} seats={seats} workspaces={workspaces} onOpen={open} onStart={startFromLobby} onRemove={(row) => void remove(row)} onRefresh={refresh} />}
