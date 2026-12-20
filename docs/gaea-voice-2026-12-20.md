@@ -42,6 +42,12 @@
   按上游逻辑喇叭按钮应当出现（未在页面上核）；点一次才合成、才计费。Gaea 没有改这一行。
 - **上游只带 DeepSeek 云端合成 Provider，没有本地合成 Provider**（上游仓库 `packages/experimental` 下
   `text-to-speech` 只有注册表与 `text-to-speech-deepseek` 一件）。
+- **自带朗读为什么指不到本机 Breeze**（2026-12-20 用户追问后对源钉死）：件本身只有 `providerId` / `idleTimeoutMs`
+  两个配置项；接口地址来自 DSH 凭据服务（账号走 `DEEPSEEK_BASE_URL` 或官方站，API Key 走官方站或模型路由插件连的
+  部署），但请求形状写死为 DeepSeek 方言——`POST <origin>/v1/tools/tts`，请求体
+  `{text, voice_id, format:'pcm', filter_markdown:false}`（`text-to-speech-deepseek/src/request.ts`）；本机 Breeze 只开
+  `POST /v1/audio/speech`（OpenAI 方言，见其 `docs/server.md`），实测对 `/v1/tools/tts` 回 404。两头之间缺一个方言
+  翻译，上游没带——之前手搓的桥就是这个翻译。
 - **社区市场（awesome-dsh-plugin.com 索引 16,552 件，描述涉及 TTS/ASR/朗读的 283 件）没有「注册进上游
   `text-to-speech` 的本地 / OpenAI 兼容 Provider」**。语音件都是自带一套朗读管线（自己的喇叭按钮、设置页、回退链）：
 
