@@ -15,7 +15,7 @@
     "dsh-video-preview": "0.1.5",
     "dsh-wubi": "link:C:/AI/Gaea/plugins/dsh-wubi",
     "dsh-xai-oauth": "^0.1.6",
-    "dshmarket": "1.88.4",
+    "dshmarket": "1.88.6",
     "gaea-cost": "link:C:/AI/Gaea/plugins/gaea-cost",
     "gaea-desktop": "link:C:/AI/Gaea/plugins/gaea-desktop",
     "gaea-dream": "link:C:/AI/Gaea/plugins/gaea-dream",
@@ -56,7 +56,9 @@
         "dsh-video-preview",
         "dsh-unlag",
         "@huanlin/dsh-plugin-better-sidebar-plugin-office",
-        "@changfenhuang/dsh-genui"
+        "@changfenhuang/dsh-genui",
+        "@deepseek-ai/dsh-experimental-voice-input-bundle",
+        "@deepseek-ai/dsh-read-aloud-bundle"
       ]
     }
   },

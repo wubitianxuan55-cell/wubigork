@@ -1483,11 +1483,13 @@
   name: dsh-better-sidebar
   config:
     agentOpenTools: true
+# 语音输入走本机（2026-12-20）：上游语音输入 bundle 的识别服务出厂是 auto（云端 deepseek-asr
+# 排在本地前）；这里钉本地 sensevoice-local、云端行禁用——录音不出本机。识别模型（SenseVoice
+# int8 约 239MB）经 bundle 详情「下载并准备」落到 home/speech-to-text/sensevoice。
 - id: speech-to-text
   name: "@deepseek-ai/dsh-experimental-speech-to-text"
   config:
     autoOrder:
-      - deepseek-asr
       - sensevoice-local
     defaultProvider: sensevoice-local
 - id: speech-to-text-deepseek

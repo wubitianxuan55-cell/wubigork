@@ -35,9 +35,6 @@ importers:
       dsh-context:
         specifier: 0.97.0
         version: 0.97.0
-      dsh-ops:
-        specifier: ^0.5.8
-        version: 0.5.8
       dsh-unlag:
         specifier: 1.17.20
         version: 1.17.20
@@ -51,8 +48,8 @@ importers:
         specifier: ^0.1.6
         version: 0.1.6
       dshmarket:
-        specifier: 1.88.4
-        version: 1.88.4
+        specifier: 1.88.6
+        version: 1.88.6
       gaea-cost:
         specifier: link:C:/AI/Gaea/plugins/gaea-cost
         version: link:../../../plugins/gaea-cost
@@ -1383,21 +1380,6 @@ packages:
       react-dom:
         optional: true
 
-  dsh-ops@0.5.8:
-    resolution: {integrity: sha512-WL03ENp/8N3MFgU8f5tmD7aR1haHxqIF59yBb1O/onrzUn01zeAj61ahvWtAAldmsLNlLeWjCVE/qB/5/HcpZQ==}
-    engines: {dsh: 0.3.0-alpha.1 || 0.3.0-rc.1 || 0.3.0-rc.2, node: ^24.22.3 || >=26.13.1}
-    cpu: [x64, arm64]
-    os: [win32, linux, darwin]
-    hasBin: true
-    peerDependencies:
-      '@deepseek-ai/cordis': ~4.1.0 || 4.2.0-alpha.1 || 4.2.0-alpha.2 || 4.2.0-alpha.4 || ~4.2.0
-      '@deepseek-ai/dsh': 0.3.0-alpha.1 || 0.3.0-rc.1 || 0.3.0-rc.2
-    peerDependenciesMeta:
-      '@deepseek-ai/cordis':
-        optional: true
-      '@deepseek-ai/dsh':
-        optional: true
-
   dsh-unlag@1.17.20:
     resolution: {integrity: sha512-0Ke8ounQ/tTDlktKCtwZKljW4+g+9sD531D+9wF7YoTK4f17XO6E9iHN4tIKWrmIMicrroiDJ+5BJP5CQTD9KQ==}
     engines: {dsh: '>=0.2.0-rc.1'}
@@ -1415,8 +1397,8 @@ packages:
       '@deepseek-ai/dsh-credentials': ^0.1.0-rc.5 || ^0.2.0-rc.1 || ^0.3.0-rc.1
       '@deepseek-ai/dsh-home-paths': ^0.1.0-rc.5 || ^0.2.0-rc.1 || ^0.3.0-rc.1
 
-  dshmarket@1.88.4:
-    resolution: {integrity: sha512-It9CYi5gpTpcxxDfIcVFjOUxObdv3hgQvbF80i2K2Pqt4w8QbuobJPhbBUTDiLQxENaqwQzyM6v5v+WfevKk8Q==}
+  dshmarket@1.88.6:
+    resolution: {integrity: sha512-hp2heEVsa+UFhNHmJQczvzXXmiA3BzhtcERAFINADoQnC2PMlQ9aiMnw7aFk4f1UaMEX3p5Tguyt8QUrT2VNIg==}
     peerDependencies:
       '@deepseek-ai/cordis': ^4.0.1
       '@deepseek-ai/dsh-settings': ^0.1.0-rc.7 || ^0.1.1-rc.2 || ^0.1.2-alpha.2 || ^0.2.0-rc.1 || ^0.2.1-alpha.3 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1
@@ -1728,11 +1710,6 @@ packages:
 
   safe-buffer@5.1.2:
     resolution: {integrity: sha512-Gd2UZBJDkXlY7GbJxfsE8/nvKkUEU1G38c1siN6QP6a9PT9MmHB8GnpscSmMJSoF8LOIrt8ud/wPtojys4G6+g==}
-
-  semver@7.8.6:
-    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
-    engines: {node: '>=10'}
-    hasBin: true
 
   setimmediate@1.0.5:
     resolution: {integrity: sha512-MATJdZp8sLqDl/68LfQmbP8zKPLQNV6BIZoIgrscFDQ+RsvK/BxeDQOgyxKKoh0y/8h3BqVFnCqQ/gd+reiIXA==}
@@ -3697,10 +3674,6 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  dsh-ops@0.5.8:
-    dependencies:
-      semver: 7.8.6
-
   dsh-unlag@1.17.20: {}
 
   dsh-video-preview@0.1.5: {}
@@ -3709,7 +3682,7 @@ snapshots:
     dependencies:
       '@deepseek-ai/schemastery': 3.19.0
 
-  dshmarket@1.88.4:
+  dshmarket@1.88.6:
     dependencies:
       js-yaml: 4.3.3
       undici: 7.30.5
@@ -4077,8 +4050,6 @@ snapshots:
       tslib: 2.9.1
 
   safe-buffer@5.1.2: {}
-
-  semver@7.8.6: {}
 
   setimmediate@1.0.5: {}
 
