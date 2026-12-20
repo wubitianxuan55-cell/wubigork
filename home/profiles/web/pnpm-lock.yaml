@@ -77,6 +77,9 @@ importers:
       gaea-sidepanel:
         specifier: link:C:/AI/Gaea/plugins/gaea-sidepanel
         version: link:../../../plugins/gaea-sidepanel
+      gaea-speech:
+        specifier: link:C:/AI/Gaea/plugins/gaea-speech
+        version: link:../../../plugins/gaea-speech
       gaea-toolbox:
         specifier: link:C:/AI/Gaea/plugins/gaea-toolbox
         version: link:../../../plugins/gaea-toolbox

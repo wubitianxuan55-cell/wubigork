@@ -1,0 +1,13 @@
+# Bundle patch layer: load lib/index.js as the host half (no browser half).
+# 本地语音桥（2026-12-20）：上游朗读 bundle 的合成 Provider 之一——本机 Breeze-TTS-2。
+#   text-to-speech（上游注册表）行在主补丁里把 defaultProvider 指到 breeze-local、
+#   text-to-speech-deepseek（云端）行禁用；本行只是 Provider 自己的登记处。
+# config（都可省，见 lib/bridge.js 的 DEFAULTS）：
+#   baseUrl          显式服务地址（含 /v1）。留空 = 跟随模型中心 breeze 引擎行的地址与启用位，
+#                    再退种子 http://127.0.0.1:8012/v1
+#   defaultVoice     默认音色（清单首位）。用户在朗读详情里选过的音色保存在上游
+#                    text-to-speech 行的 voice，优先于这里
+#   idleTimeoutMs    等下一段音频的最长时间（首包也计入），默认 30000
+- insert:
+    - id: text-to-speech-breeze
+      name: gaea-speech

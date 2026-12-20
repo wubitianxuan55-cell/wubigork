@@ -25,6 +25,7 @@
     "gaea-proposal": "link:C:/AI/Gaea/plugins/gaea-proposal",
     "gaea-sidebar": "link:C:/AI/Gaea/plugins/gaea-sidebar",
     "gaea-sidepanel": "link:C:/AI/Gaea/plugins/gaea-sidepanel",
+    "gaea-speech": "link:C:/AI/Gaea/plugins/gaea-speech",
     "gaea-toolbox": "link:C:/AI/Gaea/plugins/gaea-toolbox",
     "gaea-wenxue": "link:C:/AI/Gaea/plugins/gaea-wenxue"
   },
@@ -50,6 +51,7 @@
         "gaea-pantheon",
         "gaea-toolbox",
         "gaea-memory",
+        "gaea-speech",
         "dsh-xai-oauth",
         "gaea-desktop",
         "dsh-wubi",

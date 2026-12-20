@@ -1494,3 +1494,13 @@
     defaultProvider: sensevoice-local
 - id: speech-to-text-deepseek
   disabled: true
+# 语音输出走本机（2026-12-20，用户令「使用 dsh 自带插件，我们做桥」）：朗读的喇叭按钮、切段、播放
+# 全是上游朗读 bundle 的；Gaea 只做一座桥（plugins/gaea-speech，只做方言翻译，没有界面）。上游
+# 注册表 text-to-speech 出厂只带 DeepSeek 云端合成（按字符计费）：这里把默认 Provider 指到桥登记的
+# breeze-local、云端合成行禁用——朗读不出本机。本机 Breeze-TTS-2 没起时喇叭按钮不出现。
+- id: text-to-speech
+  name: "@deepseek-ai/dsh-text-to-speech"
+  config:
+    defaultProvider: breeze-local
+- id: text-to-speech-deepseek
+  disabled: true
