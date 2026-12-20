@@ -1,6 +1,6 @@
 # Gaea V5 项目规则
 
-> 当前发布线：`V5.0.11`（V5.0.10 为上一发布线；2026-12-19：全板块代码审计修复线——dsh-wubi 主实例 `injectionOnly` / 众神殿死代码清理与宿主缺陷 / 绘梦·造价·方案·模型中心·记忆·工具箱·桌面·文学面板缺陷 / Go 旁车并发与原子写；2026-12-18：众神殿主席改上游 Goal 自主主持（取消轮次上限 / 圆桌栏杆）/ Grok 席鉴权根因修复 / ZCode 席原生 ACP / 开机套件 dsh-boot-suite）
+> 当前发布线：`V5.0.13`（V5.0.11 为上一发布线；2026-12-20：手机端主线落地——局域网入口 / natapp 公网通道 / 鸿蒙壳 1.3.0 / 网页侧手机模式与文学阅读室重做，以及宿主整体变慢的根因修复（摘除 dsh-ops）与绘梦缩略图；2026-12-19：全板块代码审计修复线——dsh-wubi 主实例 `injectionOnly` / 众神殿死代码清理与宿主缺陷 / 绘梦·造价·方案·模型中心·记忆·工具箱·桌面·文学面板缺陷 / Go 旁车并发与原子写；2026-12-18：众神殿主席改上游 Goal 自主主持（取消轮次上限 / 圆桌栏杆）/ Grok 席鉴权根因修复 / ZCode 席原生 ACP / 开机套件 dsh-boot-suite）
 > 工作根：`C:\AI\Gaea`
 > DSH 基座：`C:\AI\Gaea\deepseek-harness`，tag `dsh-v0.3.0-rc.2`，commit `3c8592f541`
 > **开机动画（2026-12-18 当前）**：`dsh-boot-suite@2.16.19` 独立 bundle，旧 `dsh-boot-video` 已退场；Gaea 成片 `Gaea · 初醒` 的画面由 Gaea 调本机 xAI `grok-imagine-video-1.5` 生成，旁白由本机 Breeze-TTS-2 的沉稳叙事男声 `char_artistic` 生成，不手搓动画。设置、来源、换片/升级/回退与全部字段字典见 `docs\gaea-boot-suite-guide-2026-12-18.md`。下文提及 `dsh-boot-video` 的段落只保留为旧事故/迁移史，不再描述当前装机件。

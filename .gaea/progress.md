@@ -1,3 +1,20 @@
+## 2026-12-20 V5.0.13 发版 + 工作空间梳理（用户令「git打包推送V5.0.13版本，做好文件记录，梳理整理工作空间文件」）
+
+**发版**：新分支 `V5.0.13`（自 V5.0.12 线顶点 `2aeaa91`；V5.0.12 是手机端施工线，未单独发版、未推送，内容全在本线）。按「git打包」口径先看工作树：并行会话 2026-12-19 留下的五处在途改动全是成品——`c04b684` feat(sidebar)（侧栏收起后导轨给「展开侧边栏」入口，带冒烟断言）、`3371244` chore(profiles)（模型中心两处回写入库：聊天板绑 `acp:pantheon-grok/grok-4.7`、全局默认模型 `zai-coding-cn/glm-5.4`；两处原注释被面板整块重写带走，规则本身没变）。升版 `285174b`：根 `package.json` / `package-lock.json` 版本、绘梦 kicker（从仓库根重建 bundle）、ACP 席 `clientInfo`——**V5.0.12 线开线时没有升过版本字样，这几处此前停在 5.0.11**。验证：主树 verify-all 22 步全绿（升版后重建十一面板、bundle 零漂移）；干净树验证 ALL GREEN（10/10）。发布记录 `docs/gaea-v5.0.13-release-notes-2026-12-20.md`，导包用 `work\mem-eval\make-release.py` 四件（导出点=本次 docs 批，提交号见 zip 档案注释与 PACKAGE-INFO），推送 `git push v4-origin <导包点>:refs/heads/V5.0.13` 并 `ls-remote` 核对。
+
+**一处更正**：补丁里 dsh-ops 的墓碑注释初版把没钉死的触发条件写成了事实（「在有活跃会话时」），入库前改准；这是注释改动，按上游默认的预设配置监听触发了一次宿主重载（重载后探活 3ms）。
+
+**工作空间梳理**（`docs/gaea-workspace-map-2026-12-20.md` 是文件地图）：
+
+- 盘点：`work\` 顶层 150 项（38 目录、111 散文件、1 个 junction）。判「是否仍被引用」= 扫全仓跟踪文件与记忆目录里对 `work\<名字>` 的引用（`work-inventory.cjs` / `work-refs.cjs`，在 `work\mobile-fonts-2026-12-20\tools\`）。
+- 归档：无人引用的 131 项（2026-12-12 至 12-18 的探针、一次性脚本、旧日志、已退役件的参考副本）移进 `work\_archive\2026-12-20\`，按主题九个子目录，**只移动未删除**；根目录的 `_smoke_test\`（12-12 文档工具冒烟的生成件）一并归入。`work\` 顶层从 150 项收到 20 项。
+- 删除（看过目标后才删）：12-18 废弃路线的凭据残留 `zcode-cred-secret.bin` 与 `zcode-seat-home\cred-secret.bin`（查实无活代码引用——ZCode 席走 `ZCODE_HOME` / `GAEA_PANTHEON_ZCODE_HOME`）、空令牌文件 `tmp-token.txt`、`home\logs` 里旧启动器与手工重启的 47 份过期日志、根目录空的 `.hvigor\` 缓存；本轮走查的 46 张含个人信息的截图。
+- 摘链接：`work\retired-main-dsh-wubi-link` 是指向 `plugins\dsh-wubi` 的 junction（12-15 退役主树链接时留下的），递归删除会顺着它追进真插件目录——用 `cmd /c rmdir` 只摘链接，目标完好。`pantheon-dsh-spike\` 里还有两个链接，清理前要先看。
+- 归位：`releases\` 顶层那套 V5.0.1 带提交号的 zip + sha256 归入 `releases\V5.0.1\`。
+- 量具的坑：Git Bash 里对 `work\` 逐项 `du -sh` 跑了几分钟没出结果（目录里有嵌套依赖树），改用 node 走一遍（不跟链接、跳过 node_modules）才拿到体积与敏感文件名。
+
+**随包现状**：dsh-ops 零条目；3094 运行的是「摘除 dsh-ops + 绘梦缩略图」那一版（10:27 重启），升版里的 ACP `clientInfo` 要下次重启才报 5.0.13。**留待用户**：手机端四项手测、natapp 隧道要不要开访问保护。
+
 ## 2026-12-20 上午 手机端阶段 5e：字体随包 + 界面包本地复用 + 整体变慢根因（dsh-ops 摘除）+ 绘梦缩略图，壳 1.3.0
 
 用户令「继续优化完善手机端，补充语言包，完善UI运行界面，远程启动每次都需要下载吗，能不能优化」（「语言包」按字体包办，已当面说明），中途三问：「https://natapp.cn/article/dsh 官方文档看看有没有遗漏」「不只是手机端，连电脑端也出现加载缓慢」「浅色一样加载变得缓慢，桌面端也是」，随后两令：「OPS插件删除」「重启」。操作细节在手册 `docs/gaea-mobile-shell-build.md`（新增「壳 1.3.0」一节，工具箱与排障各有补充）。
