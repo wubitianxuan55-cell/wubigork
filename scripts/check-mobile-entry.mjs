@@ -8,8 +8,9 @@
 //      且清单只取物理网卡的 IPv4（-Physical 过滤，排除回环 / APIPA）；
 //   4. setup-mobile-lan.ps1 的防火墙规则只放行专用网络 + 本地子网，且全程不碰 3096
 //      （红队实例永不外露）。
-// 5–7. natapp 通道与直连通道（2026-12-21，公网 IPv6 + 域名，Caddy 终止 HTTPS）的配置只许
-//      住 home\mobile、开口只许专用网络，以及壳的三个基底（公网两条必须 https）。
+// 5–8. natapp 通道与直连通道（2026-12-21，公网 IPv6 + 域名，Caddy 终止 HTTPS）的配置只许
+//      住 home\mobile、开口只许专用网络，壳的三个基底（公网两条必须 https、直连带显式端口），
+//      以及证书脚本（acme.sh 走 DNS-01：下载件钉版本与校验和、只向 LE 正式环境申请、令牌不经脚本）。
 // ps1 的扫描一律先剥掉整行注释再扫，避免文档性文字撞上代码断言。
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -106,6 +107,32 @@ if (!/home\\mobile\\caddy/.test(app)) fail('start-v5-app.ps1 must keep caddy and
   }
   const lan = base('lanBaseUrl')
   if (!lan || !/^http:\/\/\d+\.\d+\.\d+\.\d+:\d+$/.test(lan)) fail('GaeaNet.ets lanBaseUrl must be an http IPv4 literal with a port: ' + lan)
+  // 直连带显式端口：这条线路上游封了入站 443（2026-12-21 抓包），不带端口就是回到被封的口上
+  const wan = base('wanBaseUrl')
+  if (wan && !/^https:\/\/[^\s/:]+:\d+$/.test(wan)) fail('GaeaNet.ets wanBaseUrl must carry an explicit port (inbound 443 is blocked upstream on this line): ' + wan)
+}
+
+// 8) 证书（2026-12-21）：Caddy 自己的 ACME 在这条线路上验证不了（LE 只走 80 / 443），
+//    所以证书由 acme.sh 走 DNS-01 签、Caddy 只读文件。钉死：两个下载件钉版本 + SHA256；
+//    只向 Let's Encrypt 正式环境申请；dynv6 令牌只从 wuDesk 的文件里读、经环境变量递给
+//    acme.sh，脚本里不得出现令牌字面量；入口脚本只有配置点名了证书文件才写 tls 行。
+{
+  const certPath = join(root, 'scripts', 'setup-mobile-cert.ps1')
+  let cert = ''
+  try { cert = stripFullLineComments(readFileSync(certPath, 'utf8')) } catch { fail('scripts/setup-mobile-cert.ps1 missing (DNS-01 certificate setup)') }
+  if (cert) {
+    if (!/\$acmeVersion\s*=\s*'\d+\.\d+\.\d+'/.test(cert)) fail('setup-mobile-cert.ps1 must pin the acme.sh version')
+    if ((cert.match(/\$acme(Sh|DnsApi)Hash\s*=\s*'[0-9a-f]{64}'/g) || []).length !== 2) fail('setup-mobile-cert.ps1 must pin SHA256 for both acme.sh and its dynv6 provider')
+    if (!/--server',\s*'letsencrypt'/.test(cert)) fail('setup-mobile-cert.ps1 must issue from Let\'s Encrypt production only')
+    if (!/EnvironmentVariables\['DYNV6_TOKEN'\]/.test(cert)) fail('setup-mobile-cert.ps1 must hand the dynv6 token to acme.sh through the environment')
+    if (/Bearer\s+[A-Za-z0-9_-]{8,}/.test(cert)) fail('setup-mobile-cert.ps1 must never contain the dynv6 token itself')
+    if (!/Read-Token/.test(cert)) fail('setup-mobile-cert.ps1 must read the dynv6 token from the DDNS task\'s file')
+    if (!/EnvironmentVariables\['CURL_HOME'\]/.test(cert)) fail('setup-mobile-cert.ps1 must pin the API hosts to IPv6 for acme.sh (CURL_HOME)')
+    if (/3096/.test(cert)) fail('setup-mobile-cert.ps1 must never touch the red-team port 3096')
+  }
+  if (direct && !/\$certFiles\.Cert\.Replace\('\\', '\/'\), \$certFiles\.Key\.Replace\('\\', '\/'\)/.test(direct)) {
+    fail('setup-mobile-direct.ps1 must serve the named certificate files (tls line from $certFiles)')
+  }
 }
 
 console.log(bad ? `mobile entry check FAILED（${bad} 处）` : 'mobile entry check OK')

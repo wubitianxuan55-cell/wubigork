@@ -4,24 +4,32 @@
 # over HTTPS, without touching the host process:
 #   - Caddyfile under home\mobile\caddy, GENERATED here from the "direct"
 #     object of home\mobile\channel.json (single source: domain, public port,
-#     binary, config path): https://<domain> { reverse_proxy 127.0.0.1:<port> }.
-#     Caddy obtains and renews the certificate itself (Let's Encrypt validates
-#     over the AAAA record), streams responses and websockets, and passes the
-#     Host header through -- the host's /api browser-trust fence then sees the
-#     authority the launcher puts into DSH_WEB_TRUSTED_HOSTS. HTTP/3 is off:
-#     only TCP is opened below.
+#     binary, config path): https://<domain>[:port] { reverse_proxy 127.0.0.1:<port> }.
+#     Certificate: when the object names "cert" and "key" files (written by
+#     scripts\setup-mobile-cert.ps1, DNS-01 through the domain provider), Caddy
+#     just serves those files. Without them Caddy obtains and renews the
+#     certificate itself -- which needs inbound 80/443 from Let's Encrypt, and
+#     on this line those ports are blocked upstream (measured 2026-12-21).
+#     Caddy streams responses and websockets and passes the Host header through
+#     -- the host's /api browser-trust fence then sees the authority the
+#     launcher puts into DSH_WEB_TRUSTED_HOSTS. HTTP/3 is off: only TCP is
+#     opened below.
 #   - firewall: inbound TCP <public port>, private profile, any remote address
 #     (only the public IPv6 is reachable from outside; the IPv4 side sits
-#     behind carrier NAT).
+#     behind carrier NAT). Rules left over from an earlier public port are
+#     dropped when the port changes.
 # The host listener stays loopback-only; scripts\start-v5-app.ps1 keeps ONE
 # caddy process alive. The red-team instance is never touched here.
 #   powershell -File scripts\setup-mobile-direct.ps1           set up (admin)
 #   powershell -File scripts\setup-mobile-direct.ps1 -Check    read-only report
+#   powershell -File scripts\setup-mobile-direct.ps1 -CaddyfileOnly
+#                                                              regenerate the Caddyfile and reload a running caddy (no firewall change, no elevation)
 #   powershell -File scripts\setup-mobile-direct.ps1 -Remove   drop the firewall rule (Caddyfile and certificates kept)
 # ASCII only (ps1 BOM rule).
 param(
   [switch]$Check,
   [switch]$Remove,
+  [switch]$CaddyfileOnly,
   [int]$Port = 3094
 )
 $ErrorActionPreference = 'Stop'
@@ -58,6 +66,15 @@ function Get-CaddyConfig {
   return (Join-Path $caddyDir 'Caddyfile')
 }
 
+function Get-CertFiles {
+  # @{ Cert = <full chain>; Key = <private key> } when the "direct" object names
+  # both files (scripts\setup-mobile-cert.ps1 writes them); $null otherwise.
+  if ($direct -and $direct.cert -and $direct.key) {
+    return @{ Cert = (Join-Path $root ([string]$direct.cert)); Key = (Join-Path $root ([string]$direct.key)) }
+  }
+  return $null
+}
+
 function Get-CaddyfileText([string]$domain, [int]$publicPort) {
   $site = if ($publicPort -eq 443) { "https://$domain" } else { "https://${domain}:$publicPort" }
   $lines = @(
@@ -70,10 +87,17 @@ function Get-CaddyfileText([string]$domain, [int]$publicPort) {
     "`t}",
     '}',
     '',
-    ($site + ' {'),
-    "`treverse_proxy 127.0.0.1:$Port",
-    '}'
+    ($site + ' {')
   )
+  $certFiles = Get-CertFiles
+  if ($certFiles) {
+    # Forward slashes: a bare Windows path reads as an escaped string here.
+    $lines += "`t# certificate files from scripts\setup-mobile-cert.ps1 (DNS-01): inbound 80/443"
+    $lines += "`t# are blocked upstream on this line, so Caddy's own ACME cannot validate."
+    $lines += ('{0}tls {1} {2}' -f "`t", $certFiles.Cert.Replace('\', '/'), $certFiles.Key.Replace('\', '/'))
+  }
+  $lines += "`treverse_proxy 127.0.0.1:$Port"
+  $lines += '}'
   return (($lines -join "`r`n") + "`r`n")
 }
 
@@ -99,21 +123,28 @@ function Read-HttpStatus([string]$url) {
 
 function Read-TlsCert([string]$hostname, [int]$publicPort) {
   # The certificate as presented on the wire. The callback accepts anything:
-  # this is a report, not a trust decision.
-  $client = New-Object Net.Sockets.TcpClient
+  # this is a report, not a trust decision. A dual-mode socket, because the
+  # name resolves to AAAA only and a default TcpClient is IPv4-only.
+  $socket = New-Object Net.Sockets.Socket([Net.Sockets.AddressFamily]::InterNetworkV6, [Net.Sockets.SocketType]::Stream, [Net.Sockets.ProtocolType]::Tcp)
+  $ssl = $null
+  $pending = $null
   try {
-    # Nothing listening: ConnectAsync faults on Wait instead of returning false
-    $task = $client.ConnectAsync($hostname, $publicPort)
-    try { $null = $task.Wait(6000) } catch { return 'no-conn' }
-    if (-not $client.Connected) { return 'no-conn' }
-    $ssl = [Net.Security.SslStream]::new($client.GetStream(), $false, [Net.Security.RemoteCertificateValidationCallback]{ $true })
+    $socket.DualMode = $true
+    # Windows PowerShell runs on .NET Framework: no Task-returning ConnectAsync
+    # with an address there, so the Begin/End pair with a bounded wait.
+    $address = [Net.Dns]::GetHostAddresses($hostname) | Select-Object -First 1
+    $pending = $socket.BeginConnect($address, $publicPort, $null, $null)
+    if (-not $pending.AsyncWaitHandle.WaitOne(6000)) { return 'no-conn' }
+    $socket.EndConnect($pending)
+    $ssl = [Net.Security.SslStream]::new((New-Object Net.Sockets.NetworkStream($socket, $false)), $false, [Net.Security.RemoteCertificateValidationCallback]{ $true })
     $ssl.AuthenticateAsClient($hostname)
     $cert = New-Object Security.Cryptography.X509Certificates.X509Certificate2($ssl.RemoteCertificate)
     return ($cert.Issuer + ' | ' + $cert.Subject + ' | expires ' + $cert.NotAfter.ToString('yyyy-MM-dd'))
   } catch {
     return ('error: ' + $_.Exception.Message)
   } finally {
-    $client.Close()
+    if ($ssl) { $ssl.Dispose() }
+    $socket.Close()
   }
 }
 
@@ -125,7 +156,7 @@ $enabled = [bool]($direct -and $direct.enabled)
 $ruleName = "Gaea V5 mobile direct (TCP $publicPort)"
 
 if ($Check) {
-  Write-Output "== mobile direct entry check (https://$domain -> 127.0.0.1:$Port) =="
+  Write-Output ("== mobile direct entry check (https://" + $(if ($publicPort -eq 443) { $domain } else { $domain + ':' + $publicPort }) + " -> 127.0.0.1:$Port) ==")
   Write-Output ("admin shell: " + (Test-IsAdmin))
   Write-Output ("direct config: domain=" + $(if ($domain) { $domain } else { '(none)' }) + " enabled=" + $enabled + " publicPort=" + $publicPort)
   if (Test-Path $caddyBin) {
@@ -151,6 +182,13 @@ if ($Check) {
   } else {
     Write-Output "firewall rule: absent"
   }
+  $stale = @(Get-NetFirewallRule -DisplayName 'Gaea V5 mobile direct (TCP *)' -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -ne $ruleName })
+  if ($stale.Count -gt 0) {
+    Write-Output ("firewall rules left over from an earlier public port (rerun the setup to drop them): " + (($stale | ForEach-Object { $_.DisplayName }) -join '; '))
+  }
+  $listener = Get-NetTCPConnection -State Listen -LocalPort $publicPort -ErrorAction SilentlyContinue | Select-Object -First 1
+  Write-Output ("listener on TCP " + $publicPort + ": " + $(if ($listener) { 'present pid=' + $listener.OwningProcess } else { 'NONE (caddy not running or still on another port -- rerun the setup, then reload caddy)' }))
   $global = @(Get-NetIPAddress -AddressFamily IPv6 -ErrorAction SilentlyContinue |
     Where-Object { $_.IPAddress -match '^[23][0-9a-f]{3}:' } | Select-Object -ExpandProperty IPAddress -Unique)
   Write-Output ("public IPv6 on this machine: " + $(if ($global.Count -gt 0) { ($global -join ', ') } else { 'none -- the direct route is down' }))
@@ -163,10 +201,21 @@ if ($Check) {
   $proc = Get-CimInstance Win32_Process -Filter "Name='caddy.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.ExecutablePath -eq $caddyBin } | Select-Object -First 1
   Write-Output ("caddy process: " + $(if ($proc) { 'running pid=' + $proc.ProcessId } else { 'not running' }))
+  $certFiles = Get-CertFiles
+  if ($certFiles) {
+    $fileState = if ((Test-Path $certFiles.Cert) -and (Test-Path $certFiles.Key)) {
+      $fileCert = New-Object Security.Cryptography.X509Certificates.X509Certificate2($certFiles.Cert)
+      ('files present, issuer=' + $fileCert.Issuer + ', expires ' + $fileCert.NotAfter.ToString('yyyy-MM-dd'))
+    } else { 'CONFIGURED FILES MISSING: ' + $certFiles.Cert + ' / ' + $certFiles.Key }
+    Write-Output ("certificate mode: files -- " + $fileState + "  (scripts\setup-mobile-cert.ps1 -Check for renewal)")
+  } else {
+    Write-Output "certificate mode: caddy's own ACME -- needs inbound 80/443 from Let's Encrypt, which this line blocks upstream (see the manual)"
+  }
   if ($domain) {
-    Write-Output ("certificate: " + (Read-TlsCert $domain $publicPort))
-    Write-Output ("probe https://" + $domain + "/ -> " + (Read-HttpStatus ("https://" + $domain + '/')) +
-      "  (200/401 = path and fence both work; 403 = host not yet restarted with the trusted-host list; no-conn = caddy, certificate or firewall)")
+    $authority = if ($publicPort -eq 443) { $domain } else { $domain + ':' + $publicPort }
+    Write-Output ("certificate on the wire: " + (Read-TlsCert $domain $publicPort))
+    Write-Output ("probe https://" + $authority + "/ -> " + (Read-HttpStatus ("https://" + $authority + '/')) +
+      "  (200/401 = path and fence both work; 403 = host not started with the domain in its trusted-host list; no-conn = caddy, certificate or firewall)")
   }
   return
 }
@@ -175,8 +224,38 @@ if (-not $domain) { throw "no direct domain: add a `"direct`" object with a doma
 
 if ($Remove) {
   if (-not (Test-IsAdmin)) { throw "remove needs an elevated shell (firewall)" }
-  Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
+  Get-NetFirewallRule -DisplayName 'Gaea V5 mobile direct (TCP *)' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
   Write-Output "removed firewall rule (Caddyfile and certificates kept; set direct.enabled=false in home\mobile\channel.json to stop the launcher from starting caddy)"
+  return
+}
+
+function Write-Caddyfile {
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $caddyConfig) | Out-Null
+  Set-Content -Path $caddyConfig -Value (Get-CaddyfileText $domain $publicPort) -Encoding ASCII
+  Write-Output ("Caddyfile written: " + $caddyConfig)
+}
+
+function Reload-Caddy {
+  $running = Get-CimInstance Win32_Process -Filter "Name='caddy.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -eq $caddyBin } | Select-Object -First 1
+  if (-not $running) { Write-Output 'caddy reload: not running (the launcher starts it with the current Caddyfile)'; return }
+  # A running caddy picks the new Caddyfile up through its local admin endpoint.
+  # Through cmd: caddy logs to stderr, which a redirected native call under
+  # ErrorActionPreference=Stop turns into a terminating error before it finishes.
+  $reloadOut = @(& cmd.exe /c ('"{0}" reload --config "{1}" --adapter caddyfile 2>&1' -f $caddyBin, $caddyConfig))
+  $reloadExit = $LASTEXITCODE
+  $notable = @($reloadOut | Where-Object { $_ -match '"level":"(error|warn)"|provided config is unchanged|serving initial configuration' } |
+    Where-Object { $_ -notmatch 'not formatted' } |
+    ForEach-Object { if ($_ -match '"msg":"([^"]+)"') { $matches[1] } else { $_ } })
+  Write-Output ("caddy reload: exit " + $reloadExit + $(if ($notable.Count -gt 0) { ' (' + ($notable -join '; ') + ')' } else { '' }))
+}
+
+if ($CaddyfileOnly) {
+  # No firewall change here, so no elevation: scripts\setup-mobile-cert.ps1
+  # calls this after it installs the certificate files.
+  if (-not (Test-Path $caddyBin)) { throw "caddy binary missing: $caddyBin (see docs\gaea-mobile-shell-build.md, the direct-entry section)" }
+  Write-Caddyfile
+  Reload-Caddy
   return
 }
 
@@ -186,12 +265,17 @@ if (-not (Test-IsAdmin)) {
 if (-not (Test-Path $caddyBin)) { throw "caddy binary missing: $caddyBin (see docs\gaea-mobile-shell-build.md, the direct-entry section)" }
 
 # Caddyfile first (the launcher will not start caddy without it), then the
-# firewall -- the rule must exist before caddy asks for its first certificate.
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $caddyConfig) | Out-Null
-Set-Content -Path $caddyConfig -Value (Get-CaddyfileText $domain $publicPort) -Encoding ASCII
-Write-Output ("Caddyfile written: " + $caddyConfig)
+# firewall -- so that a reload never exposes a port the firewall still blocks.
+Write-Caddyfile
 
 Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
 New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Action Allow -Protocol TCP -LocalPort $publicPort -Profile Private | Out-Null
 Write-Output ("firewall rule created: " + $ruleName + " (private profile, TCP " + $publicPort + ")")
-Write-Output "done. now restart the host via scripts\start-v5-app.ps1: the domain joins the trusted-host list and the launcher starts caddy (first certificate takes a few seconds after that)"
+$stale = @(Get-NetFirewallRule -DisplayName 'Gaea V5 mobile direct (TCP *)' -ErrorAction SilentlyContinue |
+  Where-Object { $_.DisplayName -ne $ruleName })
+if ($stale.Count -gt 0) {
+  $stale | Remove-NetFirewallRule
+  Write-Output ("dropped firewall rule(s) of the earlier public port: " + (($stale | ForEach-Object { $_.DisplayName }) -join '; '))
+}
+Reload-Caddy
+Write-Output "done. A host (re)start via scripts\start-v5-app.ps1 adds the domain to the trusted-host list and lets the launcher keep caddy alive; the phone shell needs the same public port in its direct base URL (tools\gaea-mobile-shell\entry\src\main\ets\common\GaeaNet.ets)."

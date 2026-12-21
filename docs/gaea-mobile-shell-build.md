@@ -1,4 +1,4 @@
-# Gaea 手机壳构建与装机手册（2026-12-19 建；2026-12-21 更新到壳 1.4.0）
+# Gaea 手机壳构建与装机手册（2026-12-19 建；2026-12-21 更新到壳 1.4.1）
 
 自用鸿蒙壳：ArkTS + ArkUI `Web` 组件加载 Gaea。源码在 `tools/gaea-mobile-shell/`，
 **命令行一条龙，不需要打开 DevEco Studio**——只借它的工具链（SDK / node / hvigor / JBR）。
@@ -162,7 +162,11 @@ web 层不需要任何更新机制：壳只加载宿主 URL，Gaea 更新即最�
 对一遍；修法 = 管理员重跑 `setup-mobile-lan.ps1`（建新行、清死行）+ 重启宿主（信任清单）
 + 重出包装机。
 
-## 壳 1.4.0（2026-12-21）：IPv6 直连，隧道降为兜底
+## 壳 1.4.0 → 1.4.1（2026-12-21）：IPv6 直连，隧道降为兜底
+
+**直连地址是 `https://wudesk.dns.army:8443`**——带端口，因为这条线路的上游封了入站的
+80 / 443（光猫或运营商，见「证书」一节）；证书走 DNS 验证签。1.4.0 是按 443 出的包（从没
+装过机），1.4.1 才是带 8443 的。
 
 用户令：手机端不再走 natapp 隧道，改走 wuDesk 那条路。wuDesk 的「服务器」（hbbs /
 hbbr）只说 RustDesk 自己的协议，不给 HTTP 转发；能复用的是为它开的**公网 IPv6 +
@@ -187,30 +191,46 @@ Heysocks 的 TUN 劫持了全部 DNS（查不到 AAAA），要看真实解析只
 不用装，但不划算：启动令牌和 30 天签名 cookie 明文上公网（宿主带 shell 工具）；非安全
 上下文下麦克风不可用，手机端语音输入直接废；稳定地址随前缀变，端口转发行还得跟着维护。
 
-**入口怎么搭**（开发机侧三件，宿主监听与桌面入口都不动）：
+**入口怎么搭**（宿主监听与桌面入口都不动）：
 
 1. **Caddy 2.11.9**，放 `home\mobile\caddy\caddy.exe`（不入库；官方 release 的
    `caddy_2.11.9_windows_amd64.zip`，`caddy_2.11.9_checksums.txt` 里是 **SHA512**——
    拿 SHA256 去比会对不上，下到的包是
-   `98753d5d4265…09b06871`）。`https://wudesk.dns.army` → `reverse_proxy 127.0.0.1:3094`：
-   证书自己向 Let's Encrypt 签、自己续（验证走 AAAA 记录进来），响应流式透传、WebSocket
-   透传，Host 头原样交给宿主；HTTP/3 关掉（防火墙只开 TCP，开了只会让客户端白试一次）。
+   `98753d5d4265…09b06871`）。站点 `https://wudesk.dns.army:8443` → `reverse_proxy
+   127.0.0.1:3094`：响应流式透传、WebSocket 透传，Host 头原样交给宿主（宿主的信任清单对
+   「不带端口的域名」按任意端口匹配——上游源码 `api-request-trust.ts`——所以 443 换成 8443
+   **不用重启宿主**）；HTTP/3 关掉（防火墙只开 TCP，开了只会让客户端白试一次）。
+   **证书不由 Caddy 自己签**：`direct` 段点名了证书文件，Caddy 只读文件（下一件）。
 2. **`home\mobile\channel.json` 加 `direct` 段**（`domain` / `publicPort` / `bin` /
-   `config`），与 natapp 那几项同住一个文件。`scripts\setup-mobile-direct.ps1`（管理员，
-   幂等）按它**生成** `Caddyfile` 并建入站规则「Gaea V5 mobile direct (TCP 443)」（专用
-   网络、任意来源——从外面只有公网 IPv6 进得来）；`-Check` 是只读报告（Caddy、Caddyfile
-   是否与生成器一致、防火墙、本机 IPv6、域名解析、证书、探活），`-Remove` 只撤规则。
-   不要手改 Caddyfile：重跑脚本就会覆盖。
-3. **`scripts\start-v5-app.ps1`**：`direct` 段的域名进 `DSH_WEB_TRUSTED_HOSTS`（和局域网
-   地址、natapp 域名是同一份清单，所以**要重启宿主才生效**），并保活一个 caddy。证书存在
-   `home\mobile\caddy\data`——XDG 目录只在拉起那一刻设置、随即还原，宿主子进程看不到。
-   没开 `direct` 或没有 `direct` 段 = 什么都不发生。
+   `config`，后来证书脚本又写入 `cert` / `key`），与 natapp 那几项同住一个文件。
+   `scripts\setup-mobile-direct.ps1`（管理员，幂等）按它**生成** `Caddyfile` 并建入站规则
+   「Gaea V5 mobile direct (TCP 8443)」（专用网络、任意来源——从外面只有公网 IPv6 进得来；
+   换端口时旧端口的规则一并清掉），运行中的 caddy 就地 reload、不重启；`-Check` 是只读
+   报告（Caddy、Caddyfile 是否与生成器一致、防火墙与旧规则残留、端口监听、本机 IPv6、
+   域名解析、证书文件与线上证书、探活），`-CaddyfileOnly` 只重生成并 reload（不动防火墙、
+   不提权，证书脚本用的是它），`-Remove` 撤规则。不要手改 Caddyfile：重跑脚本就会覆盖。
+3. **证书：DNS 验证**（`scripts\setup-mobile-cert.ps1`，不提权）。Caddy 自己的 ACME 在这条
+   线路上走不通——Let's Encrypt 的两种验证只连 80 / 443，而这两个口在上游被封
+   （2026-12-21 抓包：同一窗口里 21116 到了 130 个包、443 一个没到，本机防火墙规则、
+   监听、Caddy 都核过是好的）；Caddy 标准版又没有任何 DNS 模块。所以用 **acme.sh** 走
+   DNS-01：它的 dynv6 提供商是现成件，用的就是 wuDesk DDNS 任务那枚 HTTP 令牌
+   （`C:\dev\rustdesk-server\data\ddns.txt`，脚本只读不抄；acme.sh 自己会把令牌存进
+   `home\mobile\acme\account.conf`——不入库，同等敏感）。主脚本与提供商两个文件都钉在
+   3.1.8、校 SHA256（`b605e8d6…`、`6dbf8e68…`），一起放在 `home\mobile\acme\`（不入库），
+   由 Git Bash 跑。签出来的证书（Let's Encrypt 正式环境，EC P-384，90 天）复制到
+   `home\mobile\acme\wudesk.dns.army.fullchain.cer` / `.key`，续期后 acme.sh 自己
+   `caddy reload`；每日 09:37 的计划任务「Gaea V5 mobile certificate (acme.sh)」跑
+   `setup-mobile-cert.ps1 -Cron`（只在登录状态下跑，不要 Windows 密码）。`-Check` 看证书、
+   任务、日志并带上入口检查，`-Renew` 立刻续。
+4. **`scripts\start-v5-app.ps1`**：`direct` 段的域名（带端口）进 `DSH_WEB_TRUSTED_HOSTS`
+   （和局域网地址、natapp 域名是同一份清单），并保活一个 caddy。XDG 目录只在拉起那一刻
+   设置、随即还原，宿主子进程看不到。没开 `direct` 或没有 `direct` 段 = 什么都不发生。
 
 **壳怎么选**（`GaeaNet.ets`）：三个基底同时起探，按优先级 局域网 → 直连 → 隧道 取
 「已回音且通」的第一个；低优先级先回音时只给高优先级一小段宽限（远端先回、局域网
 500ms，隧道先回、直连 400ms）。纯蜂窝下不探局域网。日志行从 `base -> wan …` 变成
 `base -> direct …` / `base -> tunnel …` / `base -> lan …`，前面另有一行
-`base race won by <谁>`。
+`base race won by <谁>`。直连那一行应打出 `base -> direct https://wudesk.dns.army:8443`。
 
 **首次要配对**：`wudesk.dns.army` 是另一个源，手机第一次打开要输一次启动令牌
 （`home\run\web-url.txt`），之后 30 天签名 cookie 与隧道那份各算各的。
@@ -219,16 +239,17 @@ Heysocks 的 TUN 劫持了全部 DNS（查不到 AAAA），要看真实解析只
 |---|---|---|---|
 | 1 | 局域网入口重建 | ✓ | `setup-mobile-lan.ps1 -Check`：只剩 `192.168.100.24:3094` 一行，探活 401（重启前 403）；`192.168.2.24` 死行已清 |
 | 2 | 信任清单 | ✓ | 启动器输出 `mobile trusted hosts: 192.168.100.24` 与 `direct channel: https://wudesk.dns.army (trusted host added)`；桌面首字节 57ms、图标 200 |
-| 3 | 守门 | ✓ | `check-mobile-entry` 加两条钉子（直连通道的开口边界与配置位置、公网两条基底必须 https） |
-| 4 | 出包 | ✓ 未装机 | 壳 1.4.0 / versionCode 1000005 已签名；`version.json` 已发布 |
-| 5 | 证书签发 | 待 | 13:44 首签失败：LE「Unable to contact … no IPv4 addresses to try as fallback」。出站链路 14:00 起恢复后，14:01、14:02 两次重签仍是同一句——问题在入站，见下一行。LE 对同一域名有「每小时 5 次验证失败」的限额，别反复重启 caddy 去撞 |
-| 6 | 外网可达 | 待 | 出站恢复后 ping.pe：443 与 21116 同时 95 节点全败（今早 21116 是 94 节点全通）。**两次抓包钉死**：100 秒窗口里发往稳定地址 `…:7159` 的包一个没到网卡；本机用稳定地址出站也收不到回包，同一块网卡用临时地址 0.11 秒就通；光猫对临时地址、链路本地地址都正常发 NS、本机都答 NA，唯独对稳定地址一个 NS 都不发 = **光猫对这一个地址的邻居表项坏了**（开发机反复待机之后），与端口无关、与本机无关。恢复 = 重启光猫（今早实测），预防 = 开发机不睡（另线在办）。**443 是否被运营商封仍未测出**，入站恢复后重测 |
-| 7 | 蜂窝冷开走直连 | 待（手机不在） | 应打出 `base -> direct https://wudesk.dns.army` |
+| 3 | 守门 | ✓ | `check-mobile-entry` 加三条钉子（直连通道的开口边界与配置位置、公网两条基底必须 https 且直连带显式端口、证书脚本钉版本与校验和 / 只向 LE 正式环境申请 / 令牌不进脚本） |
+| 4 | 出包 | ✓ 未装机 | 壳 1.4.1 / versionCode 1000006 已签名（包里核到 `wudesk.dns.army:8443`）；`version.json` 已发布。1.4.0 是按 443 出的，作废 |
+| 5 | 证书签发 | ✓ | **Caddy 自己的 ACME 签不出来**：LE 原话 `Unable to contact "wudesk.dns.army" at "240e:…", no IPv4 addresses to try as fallback`，14:01–17:33 试了十几轮全败，中途撞了 LE 的失败限额、Caddy 自己退到了测试环境（staging，签出来也不受信）。改走 DNS-01：17:36 acme.sh 写 TXT → 17:37 `Success` → `Cert success`；签发者 `CN=YE2, O=Let's Encrypt`，2027-03-21 到期，ARI 建议下次续期 2027-02-19 |
+| 6 | 外网可达 | ✓（8443） | 443 被封在上游：ping.pe 打 443 是 94 节点全败、同一地址的 21116 是 94 节点全通；抓包同一窗口 21116 到 130 包、443 零包，本机防火墙规则（专用网络、TCP 443、放行、无拦截规则盖着）、监听 `:::443`、网卡专用网络都核过。换 8443：ping.pe 94 节点 93–94 通；公网 HTTPS GET `https://wudesk.dns.army:8443/` 返回 401（过栅栏、待配对）。下午「出站通、入站全断」那次是光猫的邻居表项坏了（见排障），与这次是两回事 |
+| 7 | 蜂窝冷开走直连 | 待（手机不在） | 应打出 `base -> direct https://wudesk.dns.army:8443` |
 | 8 | 没有 IPv6 时落回隧道 | 待（手机不在） | 无 IPv6 网络下冷开应打出 `base -> tunnel …` |
 | 9 | 首次配对、流式、上传、语音输入 | 待（手机不在） | 配对一次后逐项手测 |
 
-**2026-12-21 15:19 用户令搁置**（「IPV6 不稳定，暂时放一边」）：手机照旧走隧道；直连这套
-不拆——caddy 每 20 分钟重试一次，光猫链路稳了证书自动签出、直连自动生效。
+经过：15:19 用户令搁置（「IPV6 不稳定，暂时放一边」）；17:00 用户报「IPv6 现在通了」后
+重开——入站确实好了（稳定地址出站 0.11 秒收回包），但 443 仍不通，于是查到上游封口，
+换端口、改 DNS 验证，17:40 通了。**手机上仍是 1.3.0**，1.4.1 待装机。
 
 ### 出门带 Windows / Mac 笔记本时：ToDesk 端口映射
 
@@ -248,7 +269,7 @@ Heysocks 的 TUN 劫持了全部 DNS（查不到 AAAA），要看真实解析只
   核不到痕迹，以手测为准）：用户评价画面非常清晰、速度很好——**这是出门时最好的一条
   路**，不经过 natapp、不依赖 IPv6。
 - **手机上**：用不上。手机当不了主控端，2026-12-21 用户在手机 App 里核过，没有这个
-  入口。手机壳的路仍是 局域网 / 隧道 / IPv6 直连（搁置）。
+  入口。手机壳的路仍是 局域网 / 隧道 / IPv6 直连。
 - **只映射 TCP**（用户在客户端看到的说明）：Gaea 用到的 HTTP 与 WebSocket 都在 TCP 上，
   不受影响；HTTP/3（QUIC，走 UDP）本来就没开。仍未知：非会员能不能用、映射条数上限
   ——官方公告与帮助文档都没写。
@@ -519,22 +540,38 @@ PWA、壳、桌面上的窄窗口走的是同一套。代码分三处：
   是结果值的 JSON 序列化——脚本自己返回字符串时要解两层；`onInterceptRequest` 里先
   `setResponseIsReady(false)` 占位、数据备好后再 `setResponseIsReady(true)`，不然请求
   一直挂着。
-- **直连不通按这个顺序查**：① `powershell -File scripts\setup-mobile-direct.ps1 -Check`
-  （caddy 在不在、Caddyfile 是否与生成器一致、防火墙、本机公网 IPv6、域名解析到哪、
-  证书、本机探活）→ ② 光猫以外的 IPv6 通不通：先 `ping -6 fe80::1%19`（光猫），再
+- **直连不通按这个顺序查**：① `powershell -File scripts\setup-mobile-cert.ps1 -Check`（证书
+  文件与线上证书、续期任务，再带上入口检查：caddy 在不在、Caddyfile 是否与生成器一致、
+  防火墙与旧规则残留、8443 有没有监听、本机公网 IPv6、域名解析到哪、本机探活）→ ② 光猫
+  以外的 IPv6 通不通：先 `ping -6 fe80::1%19`（光猫），再
   `curl.exe -g -6 -m 6 https://[2400:3200::1]/`——**前者通、后者不通 = 断在光猫以外，和
   本机无关**；`C:\dev\rustdesk-server\data\ddns.log` 的 `ipv6 beyond the ONT` 行有
   时间线。重启光猫能恢复（2026-12-21 早上实测）。别拿 ping 判 IPv6（电信对 ICMPv6
   限速，这台 Windows 默认也不回 IPv6 回显）→ ③ 外网到底连不连得上：内置浏览器开
-  `https://tcp.ping.pe/wudesk.dns.army:443`，十几秒后数 `successful` / `failed`；同一
-  地址的 `:21116` 作对照（今早 94 节点全通）→ ④ 本机探活回 403 = 宿主不是带着域名启动
-  的，重启宿主。
-- **证书签不出来**：Caddy 日志在 `home\logs\caddy-<时间>.log.err`。`Unable to contact
-  "wudesk.dns.army" at "240e:…", no IPv4 addresses to try as fallback` = Let's Encrypt
-  的验证节点连不进来 = 入站 IPv6 断着（TLS-ALPN 与 HTTP-01 两种验证倒在同一句话上，
-  看着像两次失败，其实是一个原因）。链路恢复后 caddy 自己重试；想立刻重试就结束
-  caddy 进程、再跑一次启动器。**先建防火墙规则再起 caddy**——首次验证在启动后几秒内
-  就到。
+  `https://tcp.ping.pe/wudesk.dns.army:8443`，十几秒后数 `successful` / `failed`；同一
+  地址的 `:21116` 作对照（链路正常时 94 节点全通）→ ④ 对照口通、8443 不通，分不清是本机
+  拦的还是上游封的：管理员跑 `scripts\inbound-port-capture.ps1 -Ports 8443,21116
+  -Seconds 60`（一次 UAC），启动后立刻从外网打这两个口，它按端口和方向数到网卡的 IPv6
+  包——**Rx 为 0 = 包根本没到，上游封的**（`-ParseOnly` 可以重新汇总一份旧抓包）→
+  ⑤ 本机探活回 403 = 宿主的信任清单里没有这个域名（启动器每 boot 现算，重启宿主才会
+  带上；不带端口的域名按任意端口匹配，换了端口不用重启）。
+- **Caddy 自己签不出证书是必然的**，别再往那边查：LE 的两种验证只连 80 / 443，这条线路
+  上游封了这两个口。Caddy 日志 `home\logs\caddy-<时间>.log.err` 里的 `Unable to contact
+  "wudesk.dns.army" at "240e:…", no IPv4 addresses to try as fallback` = 验证节点连不进来；
+  TLS-ALPN 与 HTTP-01 倒在同一句话上，看着像两次失败，其实是一个原因。失败多了 Caddy 会
+  撞 LE 的限额（同一域名每小时 5 次验证失败）并自己退到测试环境（日志里
+  `ca=…acme-staging…`——那里签出来的证书不受信）。现在证书走 DNS 验证，Caddy 只读文件，
+  `home\mobile\caddy\data\caddy\acme\` 下那两个账号目录是那一下午的残留，没用、也无害。
+- **证书侧看 `scripts\setup-mobile-cert.ps1 -Check`**：证书到期日、续期任务上次 / 下次
+  运行、`acme.sh.log` 末尾。acme.sh 的输出都在 `home\logs\acme-<时间>.log`（手动）与
+  `acme-cron.log`（每日任务）。两个坑：① **写 TXT 那一步经代理不稳**——开发机的默认路由是
+  TUN（假 IP、IPv4 走代理），第一次签就有一笔 TLS 握手死在半路（curl 35），而 acme.sh
+  在写记录失败后会转成「手动模式」、照样去 LE 触发一次注定失败的验证（吃掉一次配额）。
+  所以脚本每次运行前把 `dynv6.com` 和 `acme-v02.api.letsencrypt.org` 的真实 AAAA 现解析
+  出来，写进只给 acme.sh 进程看的 curl 默认配置（`CURL_HOME` →
+  `home\mobile\acme\curl\.curlrc`）——IPv6 不经代理，TLS 0.45 秒、6 次全成；没有 IPv6 路
+  时不钉、照旧走代理，只是慢。② acme.sh 3.1.8 只接受 `--keylength ec-384`（`ec-256` 要
+  `--force`）；DNS 提供商是单独的文件，要和主脚本一起放进 `home\mobile\acme\dnsapi\`。
 - **出站通、入站全端口不通**（2026-12-21 下午钉的；比早上「出入都不通」更隐蔽，
   `ddns.log` 的「过不过得了光猫」只量出站，照不出来）。三步对照：①
   `curl.exe -g -6 -k -m 6 --interface <稳定地址> https://[2400:3200::1]/` 与不带
@@ -547,7 +584,10 @@ PWA、壳、桌面上的窄窗口走的是同一套。代码分三处：
   都搜不到**）。本机 Tx 出去了、一个 Rx 都没有、光猫对别的地址照常发 NS 而唯独对稳定地址
   一个不发 = 光猫的邻居表项坏了 → 重启光猫；预防 = 开发机不睡。只按端口过滤
   （`-p 443`）的抓包看不到 ICMPv6，第一次就是这么漏掉的。
-- **Caddy 标准版不带任何 DNS 提供商模块**（`caddy list-modules` 里没有
-  `dns.providers.*`）。Let's Encrypt 的两种验证只走 80 / 443；要是这两个口被运营商封了
-  （国内家宽常见，本机是否如此**尚未测出**——见 1.4.0 验收表第 6 行），就得换 DNS-01
-  验证 + 非标准端口，那要另配工具，记在这里免得到时重查。
+- **为什么证书客户端是 acme.sh，而不是给 Caddy 加 DNS 模块**（2026-12-21 查过，免得重查）：
+  Caddy 标准版不带任何 DNS 提供商模块（`caddy list-modules` 里没有 `dns.providers.*`）；
+  官方 `caddy-dns` 的 70 个模块里没有 dynv6、也没有通用 HTTP 模块；dynv6 文档推荐的
+  RFC 2136 动态更新（Caddy 有 `rfc2136` 模块）走 53 端口，会被开发机的 TUN 劫持，且要
+  用户在 dynv6 网页上另建 TSIG 密钥。acme.sh 自带 dynv6 提供商、走 HTTP API、用的就是现有
+  令牌，不需要任何自写适配代码。RFC 2136 那条路留作备选：哪天开发机不再挂 TUN，换
+  xcaddy 自编译的 Caddy 就能让 Caddy 自己管证书。

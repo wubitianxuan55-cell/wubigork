@@ -78,7 +78,9 @@ const pair = (old, add) => {
   const cands = []
   old.forEach((o, i) => add.forEach((a, j) => {
     const s = similarity(o, a)
-    if (s >= 0.34) cands.push([s, i, j])
+    // below this a line counts as added, not rewritten: check `git diff --cached`
+    // for a leftover old line when a needle line was rewritten almost entirely
+    if (s >= 0.2) cands.push([s, i, j])
   }))
   cands.sort((x, y) => y[0] - x[0])
   for (const [, i, j] of cands) {

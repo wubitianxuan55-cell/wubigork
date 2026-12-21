@@ -41,7 +41,9 @@ interface Candidate {
 // 读过，是死文件，已删——别再照旧手册去改它）。
 export class ShellConfig {
   lanBaseUrl: string = 'http://192.168.100.24:3094'
-  wanBaseUrl: string = 'https://wudesk.dns.army'
+  // 带端口：这条线路上游封了入站的 80 / 443（2026-12-21 抓包钉死），非标准端口放行；
+  // 端口要与 home\mobile\channel.json 里 direct.publicPort 一致
+  wanBaseUrl: string = 'https://wudesk.dns.army:8443'
   tunnelBaseUrl: string = 'https://wubitianxuan.nat100.top'
   probeTimeoutMs: number = 2500
   // 远端先回音之后，留给局域网的宽限（家里通常 50 毫秒内回音）
