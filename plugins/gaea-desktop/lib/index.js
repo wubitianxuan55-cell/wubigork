@@ -418,14 +418,12 @@ export function apply(ctx) {
   registerShellRoutes(ctx)
 }
 
-// 手机壳更新检测面（2026-12-19，mobile 阶段 5c）：壳在局域网时探测
-// /gaea-mobile/shell-version.json（{versionCode, versionName}，由
-// scripts\build-mobile-shell.ps1 -Publish 从 AppScope\app.json5 写出），比
-// 已装包的 versionCode 高即弹窗提示。路由匿名——壳的 http 栈不共享 ArkWeb
-// cookie，匿名让探测最简；清单只有版本号，低敏。文件住 home\mobile\shell\
-// （/home/* 已 git-ignored）；缺失即 404，不阻断启动。
-// 不提供 HAP 下载：鸿蒙不开放自签名调试应用的应用内安装，壳装不了下载到的
-// 包——更新=电脑端 hdc 重装（build-mobile-shell.ps1 -Install）。
+// 手机壳更新检测面（2026-12-19 建，mobile 阶段 5c；2026-12-21 起鸿蒙壳走「指定设备发布」）：
+// 壳在任意基底上探测 /gaea-mobile/shell-version.json（{versionCode, versionName, manifest}，
+// 由 scripts\publish-mobile-shell.ps1 写出），比已装包的 versionCode 高就挂更新卡；点「更新」
+// 拉起应用市场，按 manifest 指的发布清单取包安装（见本函数末尾的发布路由）。路由匿名——
+// 壳的 http 栈不共享 ArkWeb cookie，匿名让探测最简；清单只有版本号与地址，低敏。文件住
+// home\mobile\shell\（/home/* 已 git-ignored）；缺失即 404，不阻断启动。
 function registerShellRoutes(ctx) {
   const shellDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'home', 'mobile', 'shell')
   const readShellFile = async (name) => {
@@ -534,4 +532,103 @@ function registerShellRoutes(ctx) {
       stream.pipe(res)
     },
   }), 'gaea-desktop: android shell package route')
+
+  // 鸿蒙壳的指定设备发布（2026-12-21；原内部测试）。应用市场的安装器不带 cookie 来取
+  // 发布清单与安装包，两条都必须匿名：包由发布证书 + 绑了手机 UDID 的 Profile 签，只有
+  // 登记过的设备装得上——公开可下不等于可装；清单只有版本号、地址与哈希。
+  //   GET|HEAD /gaea-mobile/harmony/manifest.json5   发布清单（publish-mobile-shell.ps1 签过）
+  //   GET|HEAD /gaea-mobile/harmony/<name>.hap       安装包：答 HEAD 给大小、答 Range 回 206
+  //                                                  （应用市场分片下载，官方文档的服务器要求）
+  // 清单的 deployDomain 不许带端口，所以这套只经隧道域名对外；三个基底同源，走哪个都一样。
+  // 只出 home\mobile\shell\harmony 顶层的 entry-<版本号>.hap（带版本号：各版本的 URL 不同，
+  // 安装器或网关按 URL 缓存也不会拿旧包对新清单），条目名不许带路径。
+  const harmonyDir = join(shellDir, 'harmony')
+  const HAP_NAME = /^entry-\d+\.hap$/
+  const serveHarmony = async (req, res, name, mime, downloadName) => {
+    let size = 0
+    try {
+      size = (await stat(join(harmonyDir, name))).size
+    } catch {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+      res.end()
+      return
+    }
+    const headers = {
+      'content-type': mime,
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'content-length': String(size),
+    }
+    let start = 0
+    let end = size - 1
+    let partial = false
+    if (downloadName !== null) {
+      headers['accept-ranges'] = 'bytes'
+      headers['content-disposition'] = `attachment; filename="${downloadName}"`
+      // 单段 Range（bytes=a-b / a- / -n）；多段或看不懂的一律整包
+      const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '')
+      if (range !== null && (range[1] !== '' || range[2] !== '')) {
+        start = range[1] === '' ? Math.max(0, size - Number(range[2])) : Number(range[1])
+        if (range[1] !== '' && range[2] !== '') {
+          end = Math.min(end, Number(range[2]))
+        }
+        if (start >= size || start > end) {
+          res.writeHead(416, { 'content-range': `bytes */${size}`, 'cache-control': 'no-store' })
+          res.end()
+          return
+        }
+        partial = true
+      }
+    }
+    headers['content-length'] = String(end - start + 1)
+    if (partial) {
+      headers['content-range'] = `bytes ${start}-${end}/${size}`
+    }
+    res.writeHead(partial ? 206 : 200, headers)
+    // HEAD 只回头：正文是否被底层吞掉不该交给运行时去保证
+    if (req.method === 'HEAD') {
+      res.end()
+      return
+    }
+    const stream = createReadStream(join(harmonyDir, name), partial ? { start, end } : undefined)
+    stream.on('error', () => res.destroy())
+    stream.pipe(res)
+  }
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: '/gaea-mobile/harmony/manifest.json5',
+    auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { allow: 'GET, HEAD' })
+        res.end()
+        return
+      }
+      await serveHarmony(req, res, 'manifest.json5', 'application/json; charset=utf-8', null)
+    },
+  }), 'gaea-desktop: harmony distribution manifest route')
+  // 路径不带结尾斜杠（上游规定：prefix p 匹配 p 与 p/ 下的任何路径）。
+  const HARMONY_ROUTE = '/gaea-mobile/harmony'
+  const HARMONY_PREFIX = HARMONY_ROUTE + '/'
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'prefix',
+    path: HARMONY_ROUTE,
+    auth: 'anonymous',
+    handler: async (req, res) => {
+      // 请求行里的路径自己解析（handler 只拿得到原始 req）；查询串、编码过的斜杠、子目录一律不算
+      let name = ''
+      try {
+        const pathname = new URL(req.url || '/', 'http://gaea.local').pathname
+        name = pathname.startsWith(HARMONY_PREFIX) ? pathname.slice(HARMONY_PREFIX.length) : ''
+      } catch {
+        name = ''
+      }
+      if ((req.method !== 'GET' && req.method !== 'HEAD') || !HAP_NAME.test(name)) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+        res.end()
+        return
+      }
+      await serveHarmony(req, res, name, 'application/hap', name)
+    },
+  }), 'gaea-desktop: harmony distribution package route')
 }

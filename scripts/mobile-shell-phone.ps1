@@ -72,6 +72,12 @@ function Test-ChromiumFlood {
   $n = ((Hdc shell 'hilog -x -z 3000 -D 0x04510,0x04511') -split "`n" | Where-Object { $_.Trim() }).Count
   return ($n -gt 2000)
 }
+function Enable-ShellInfoLogs {
+  # A release-signed shell follows the device's global log level (hilog.loggable.global = W on
+  # this phone), so its info lines never reach the buffer; a debug build prints them regardless
+  # (2026-12-21). Lift the level for the shell's tag only -- a temporary setting, gone on reboot.
+  Hdc shell 'hilog -b I -T GaeaShell' | Out-Null
+}
 function Forward {
   # drop every forward on this port first: stale ones make every call fail with "fetch failed"
   foreach ($line in ((Hdc fport ls) -split "`n")) {
@@ -228,14 +234,17 @@ switch ($Command) {
     # the web engine logs under the app's domains 0x04510 / 0x04511; the shell's own lines live in domain 0x0000 (tag GaeaShell)
     Write-Output (Hdc shell 'hilog -b W -D 0x04510')
     Write-Output (Hdc shell 'hilog -b W -D 0x04511')
+    Enable-ShellInfoLogs
     Write-Output 'web engine debug/info logs are off until reboot (unquiet restores them); log / coldstart now see every shell line'
   }
   'unquiet' {
     Write-Output (Hdc shell 'hilog -b D -D 0x04510')
     Write-Output (Hdc shell 'hilog -b D -D 0x04511')
+    Write-Output (Hdc shell 'hilog -b W -T GaeaShell')
   }
   'coldstart' {
     if (Test-ChromiumFlood) { Write-Output 'note: web engine log flood is on (run mobile-shell-phone.ps1 quiet first); early lines may be pushed out' }
+    Enable-ShellInfoLogs
     Hdc shell "aa force-stop $bundle" | Out-Null
     Start-Sleep -Milliseconds 1200
     $before = @(Get-ShellLog).Count

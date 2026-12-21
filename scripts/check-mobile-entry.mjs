@@ -16,6 +16,9 @@
 // 10. 安卓壳（卓易通里的探针 + 自助更新）：包名必须与鸿蒙 bundleName 不同、两个壳的三个基底必须一致、
 //      安装包只由宿主发（版本文件匿名、包要配对、路径不带结尾斜杠）、Caddy 不得自己当文件服务器、
 //      构建脚本带三道包内闸、写 version.json、不打印签名密码。
+// 11. 鸿蒙壳的指定设备发布（原内部测试）：发布清单与安装包由宿主匿名发（应用市场安装器不带 cookie）、
+//      包名带版本号且答 Range、发布脚本用发布证书 + 指定设备发布 Profile、清单签名工具钉七个 SHA256、
+//      deployDomain 取隧道基底（裸域名）、壳只认 https 清单、工具箱给发布包抬起日志级别。
 // ps1 的扫描一律先剥掉整行注释再扫，避免文档性文字撞上代码断言。
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -225,6 +228,50 @@ if (!/home\\mobile\\caddy/.test(app)) fail('start-v5-app.ps1 must keep caddy and
     ]) if (!androidBuild.includes(needle)) fail('build-android-shell.ps1 ' + why)
     if (/Write-Host[^\n]*(\$\{?password|\$kv\[['"](storePassword|keyPassword))/.test(androidBuild)) fail('build-android-shell.ps1 must never print a signing password')
   }
+}
+
+// 11) 鸿蒙壳的指定设备发布（2026-12-21，真机实证：壳内更新卡 → 应用市场安装器 → 覆盖安装、数据保留）。
+//     应用市场的安装器不带 cookie，发布清单与安装包两条路由都必须匿名；清单是精确路由、包是前缀路由
+//     （路径不带结尾斜杠），只出顶层 entry-<版本号>.hap，并按官方的服务器要求答 HEAD 给大小、答 Range 回 206。
+//     发布脚本只拿 home\mobile\signing\release 的发布证书与指定设备发布 Profile 签包，清单签名工具七个文件
+//     逐个钉 SHA256，包名带版本号，deployDomain 取壳的隧道基底且不许带端口，-Verify 复核包签名与清单签名，
+//     不打印签名密码。壳的 DeepLink 前缀固定、只认 https 清单；工具箱 quiet 要给发布包抬起壳标签的日志级别。
+{
+  let desktop = ''
+  try { desktop = read(join('plugins', 'gaea-desktop', 'lib', 'index.js')) } catch { fail('plugins/gaea-desktop/lib/index.js missing (serves the mobile shell files)') }
+  if (desktop) {
+    if (!/path: '\/gaea-mobile\/harmony\/manifest\.json5',\s*auth: 'anonymous',\s*handler:/.test(desktop)) fail('gaea-desktop must serve the distribution manifest anonymously (the store installer fetches without cookies)')
+    const harmonyConst = (desktop.match(/const HARMONY_ROUTE = '([^']+)'\s*\n/) || [])[1]
+    if (harmonyConst !== '/gaea-mobile/harmony') fail('gaea-desktop: the distribution package route must be named by const HARMONY_ROUTE = /gaea-mobile/harmony (no trailing slash)')
+    if (!/kind: 'prefix',\s*path: HARMONY_ROUTE,\s*auth: 'anonymous',\s*handler:/.test(desktop)) fail('gaea-desktop: the distribution package route must be an anonymous prefix route going straight from path to handler')
+    if (!/const HAP_NAME = \/\^entry-\\d\+\\\.hap\$\/\s*\n/.test(desktop) || !/HAP_NAME\.test\(name\)/.test(desktop)) fail('gaea-desktop: the distribution package route must admit only entry-<versionCode>.hap at the top level')
+    if (!/headers\['accept-ranges'\] = 'bytes'/.test(desktop) || !/partial \? 206 : 200/.test(desktop)) fail('gaea-desktop: the distribution package route must advertise byte ranges and answer Range with 206')
+    if (!/join\(shellDir, 'harmony'\)/.test(desktop)) fail('gaea-desktop: distribution files must be read from home\\mobile\\shell\\harmony')
+  }
+  let publish = ''
+  try { publish = stripFullLineComments(read(join('scripts', 'publish-mobile-shell.ps1'))) } catch { fail('scripts/publish-mobile-shell.ps1 missing (publishes the shell for designated device distribution)') }
+  if (publish) {
+    if ((publish.match(/Hash = '[0-9a-f]{64}'/g) || []).length !== 7) fail('publish-mobile-shell.ps1 must pin SHA256 for the manifest sign tool and its six dependencies')
+    if (!/@\('key\.p12', 'key\.properties', 'cert\.cer', 'profile-device\.p7b'\)/.test(publish)) fail('publish-mobile-shell.ps1 must sign with the release certificate and the designated-device profile from home\\mobile\\signing\\release')
+    if (!/tunnelBaseUrl: string = 'https:\/\/\(\[\^'\]\+\)'/.test(publish)) fail('publish-mobile-shell.ps1 must take deployDomain from the shell\'s tunnel base (GaeaNet.ets)')
+    if (!/-match ':\\d\+\$'\) \{ throw "the tunnel base carries a port/.test(publish)) fail('publish-mobile-shell.ps1 must refuse a deployDomain that carries a port')
+    if (!/"manifest`": `"/.test(publish)) fail('publish-mobile-shell.ps1 must write the manifest url into version.json')
+    if (!/entry-\{0\}\.hap/.test(publish)) fail('publish-mobile-shell.ps1 must name the package entry-<versionCode>.hap (each version its own URL)')
+    if (!/verify-app -inFile \$hapOut/.test(publish)) fail('publish-mobile-shell.ps1 -Verify must verify the published package signature')
+    if (!/-operation verify -inputFile \$manifestOut/.test(publish)) fail('publish-mobile-shell.ps1 -Verify must verify the manifest signature against the release key')
+    if (/Write-Host[^\n]*(\$\{?password|\$kv\[['"](storePassword|keyPassword))/.test(publish)) fail('publish-mobile-shell.ps1 must never print a signing password')
+  }
+  const updater = read(join('tools', 'gaea-mobile-shell', 'entry', 'src', 'main', 'ets', 'common', 'GaeaUpdater.ets'))
+  if (!/STORE_LINK_PREFIX: string = 'store:\/\/enterprise\/manifest\?url='/.test(updater)) fail('GaeaUpdater.ets must open the store through store://enterprise/manifest?url=')
+  if (!/manifest\.startsWith\('https:\/\/'\)/.test(updater)) fail('GaeaUpdater.ets must only open an https distribution manifest')
+  {
+    // deployDomain 不许带端口，而发布清单只能挂在隧道域名上（直连入口带 8443）——隧道基底必须是裸域名
+    const net = read(join('tools', 'gaea-mobile-shell', 'entry', 'src', 'main', 'ets', 'common', 'GaeaNet.ets'))
+    const tunnel = (net.match(/tunnelBaseUrl: string = '([^']+)'/) || [])[1]
+    if (tunnel && !/^https:\/\/[A-Za-z0-9.-]+$/.test(tunnel)) fail('GaeaNet.ets tunnelBaseUrl must be a bare https domain: it is the deployDomain of the distribution manifest (no port): ' + tunnel)
+  }
+  const phone = stripFullLineComments(read(join('scripts', 'mobile-shell-phone.ps1')))
+  if (!/Hdc shell 'hilog -b I -T GaeaShell'/.test(phone)) fail('mobile-shell-phone.ps1 must lift the shell tag\'s log level (quiet and coldstart): release builds follow the device\'s global level and drop info lines')
 }
 
 console.log(bad ? `mobile entry check FAILED（${bad} 处）` : 'mobile entry check OK')

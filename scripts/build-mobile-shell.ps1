@@ -5,22 +5,27 @@
 # ASCII only (ps1 BOM rule).
 #
 #   build-mobile-shell.ps1             build; sign when material is present
-#   build-mobile-shell.ps1 -Publish    ... and write home\mobile\shell\version.json (the shell's update check reads it)
 #   build-mobile-shell.ps1 -Install    ... and hdc install the signed HAP when the phone is connected
 #   build-mobile-shell.ps1 -GenKey     one-time: create the debug keystore + CSR under home\mobile\signing\
 #   build-mobile-shell.ps1 -GenReleaseKey  one-time: the release keystore + CSR under home\mobile\signing\release\
-#   build-mobile-shell.ps1 -Release    build a RELEASE-signed .app for AGC (invited testing = remote updates)
+#   build-mobile-shell.ps1 -Release    build a RELEASE-signed .app for AGC (invited testing)
+#   publish-mobile-shell.ps1           the shell the phone actually updates from: designated device
+#                                      distribution (release HAP + signed manifest + version.json)
+#
+# -Publish is refused on purpose: version.json (what the shell's update check reads) belongs to
+# publish-mobile-shell.ps1 since 2026-12-21. A debug build writing it would advertise a version
+# the store installer cannot deliver, and drop the manifest url the card needs.
 #
 # Debug material lives in home\mobile\signing\ (git-ignored, never in the repo):
 #   key.p12, cert.cer, profile.p7b, key.properties (keyAlias / storePassword / keyPassword).
 # -GenKey makes key.p12, key.properties and certreq.csr; upload the CSR to AGC for the
-# debug certificate (cert.cer) and create the debug profile (profile.p7b) bound to
-# the phone's UDID. Signing runs after the build with hap-sign-tool, so no password
+# debug certificate (cert.cer) and create the debug profile (profile.p7b) bound to the
+# phone's UDID. Signing runs after the build with hap-sign-tool, so no password
 # ever enters the tracked build-profile.json5.
 # The release material lives in home\mobile\signing\release\ with the same file
-# names: upload its certreq.csr to AGC for a RELEASE certificate and a release
-# profile. -Release lets hvigor sign (see the release section below) and hands out
-# home\mobile\shell\gaea-shell-<version>-<versionCode>.app -- the package AGC takes.
+# names: upload its certreq.csr to AGC for a RELEASE certificate; publish-mobile-shell.ps1
+# signs with that certificate and the designated-device profile (profile-device.p7b), -Release
+# lets hvigor sign an .app (see the release section below) for AGC's invited testing.
 param(
   [switch]$Publish,
   [switch]$Install,
@@ -29,6 +34,9 @@ param(
   [switch]$Release
 )
 $ErrorActionPreference = 'Stop'
+if ($Publish) {
+  throw '-Publish is gone: the shell on the phone takes its updates through designated device distribution. Bump AppScope\app.json5 and run scripts\publish-mobile-shell.ps1 (it writes home\mobile\shell\version.json and the manifest the update card opens). For a cable install of a debug build use -Install alone.'
+}
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $project = Join-Path $root 'tools\gaea-mobile-shell'
 $signingDir = Join-Path $root 'home\mobile\signing'
@@ -155,7 +163,7 @@ foreach ($key in $fontKeys) {
 # The config is removed afterwards so the debug flow below never sees it.
 $signConfigDir = Join-Path $project '.sign'
 if ($Release) {
-  if ($Publish -or $Install) { throw '-Release cannot be combined with -Publish / -Install (those are for the debug HAP)' }
+  if ($Install) { throw '-Release cannot be combined with -Install (that is for the debug HAP)' }
   $missing = @(@('key.p12', 'cert.cer', 'profile.p7b', 'key.properties') | ForEach-Object { Join-Path $releaseSigningDir $_ } | Where-Object { -not (Test-Path $_) })
   if ($missing.Count -gt 0) {
     throw ("Release signing material missing (run -GenReleaseKey once, then fetch the RELEASE cert.cer / profile.p7b from AGC): " + (($missing | ForEach-Object { Split-Path -Leaf $_ }) -join ', '))
@@ -242,18 +250,8 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path $signed)) { throw 'hap-sign-tool fai
 Write-Host ''
 Write-Host "Signed HAP: $signed"
 
-# ---------------------------------------------------------------- publish version.json
-if ($Publish) {
-  $version = Read-AppVersion
-  New-Item -ItemType Directory -Force -Path $shellDir | Out-Null
-  # Version only: the mobile film ships inside the shell package, so "the film changed"
-  # is fully covered by the versionCode bump -- no separate film fingerprint needed.
-  $json = "{`n  `"versionCode`": $($version.Code),`n  `"versionName`": `"$($version.Name)`"`n}`n"
-  Set-Content -Path (Join-Path $shellDir 'version.json') -Value $json -Encoding ASCII
-  Write-Host "Published version.json -> $shellDir (versionCode $($version.Code), $($version.Name))"
-}
-
 # ---------------------------------------------------------------- install over USB
+# (version.json is not written here any more: see the note on -Publish at the top.)
 if ($Install) {
   $targets = (@(& $hdc list targets) -join ' ').Trim()
   if (-not $targets -or $targets -match 'Empty') {

@@ -17,6 +17,7 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Writable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 
@@ -235,9 +236,12 @@ process.env.DSH_HOME = home
   check('工作区服务缺席：带会话导出回落数据家（200，不 500）', res.status === 200 && res.body.ok === true && String(res.body.path).includes(join(home, 'storages', 'gaea-feedback', 'exports')), JSON.stringify(res.body))
 }
 
-// ── 壳更新清单：匿名面只此一条，读 home\mobile\shell\version.json ──────────
+// ── 壳更新面：/gaea-mobile/ 下五条路由各就各位，读 home\mobile\shell\ 下的文件 ──
 // index.js 是单文件模块、路径全由 import.meta.url 推出：拷进临时树再 import，相对路径
 // 就落在测试自己的假家里——不读本机 home\mobile\shell（git-ignored，干净树里没有）。
+// 两个壳两种口径（2026-12-21 真机实证）：鸿蒙壳走「指定设备发布」，清单与安装包由应用
+// 市场的安装器来取——它不带 cookie，两条都必须匿名（包绑了设备 UDID，公开可下不等于可装）；
+// 安卓壳自己下载，下载时带着 WebView 的 cookie，安装包那条要配对。
 {
   const tree = mkdtempSync(join(tmpdir(), 'gaea-shell-tree-'))
   extraHomes.push(tree)
@@ -254,25 +258,85 @@ process.env.DSH_HOME = home
   })
   const mobile = shellDefs.filter((d) => d.path.startsWith('/gaea-mobile/'))
   const versionDef = mobile.find((d) => d.path === '/gaea-mobile/shell-version.json')
-  check('壳更新面：/gaea-mobile/ 下匿名路由只此一条（无 HAP 下载）', mobile.length === 1 && !!versionDef && versionDef.auth === 'anonymous', shellDefs.map((d) => `${d.auth} ${d.path}`).join(' | '))
-  const shellHit = async (method) => {
+  const manifestDef = mobile.find((d) => d.path === '/gaea-mobile/harmony/manifest.json5')
+  const harmonyDef = mobile.find((d) => d.path === '/gaea-mobile/harmony')
+  const androidPkgDef = mobile.find((d) => d.path === '/gaea-mobile/android')
+  const roster = mobile.map((d) => `${d.kind} ${d.auth} ${d.path}`).join(' | ')
+  check('壳更新面：/gaea-mobile/ 下恰五条，鉴权各就各位', mobile.length === 5
+    && !!versionDef && versionDef.auth === 'anonymous'
+    && !!mobile.find((d) => d.path === '/gaea-mobile/shell-android.json' && d.auth === 'anonymous')
+    && !!androidPkgDef && androidPkgDef.auth === undefined
+    && !!manifestDef && manifestDef.kind === 'exact' && manifestDef.auth === 'anonymous'
+    && !!harmonyDef && harmonyDef.kind === 'prefix' && harmonyDef.auth === 'anonymous', roster)
+  // 包路由是流式应答（createReadStream().pipe(res)），所以 res 得是个真 Writable
+  const hit = async (def, method, url, headers = {}) => {
     const chunks = []
-    const res = { writeHead: (status, headers) => { res.status = status; res.headers = headers }, end: (chunk) => { if (chunk) chunks.push(Buffer.from(chunk)) } }
-    await versionDef.handler({ method, url: versionDef.path }, res)
-    return { status: res.status, headers: res.headers || {}, bytes: Buffer.concat(chunks) }
+    const res = new Writable({
+      write(chunk, _enc, done) { chunks.push(Buffer.from(chunk)); done() },
+    })
+    res.writeHead = (status, h) => { res.status = status; res.headers = h }
+    // handler 的同步抛出（流建立前的分支）也要落到结果里，而不是炸掉整份冒烟
+    try {
+      await def.handler({ method, url, headers }, res)
+    } catch (err) {
+      res.error = err
+    }
+    // 流式应答在 handler 返回之后还在写：等流收尾（或被销毁）再收正文
+    if (!res.writableFinished && !res.destroyed) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 2000)
+        res.once('finish', () => { clearTimeout(timer); resolve() })
+        res.once('close', () => { clearTimeout(timer); resolve() })
+      })
+    }
+    return { status: res.status, headers: res.headers || {}, bytes: Buffer.concat(chunks), error: res.error }
   }
-  let shell = await shellHit('GET')
-  check('清单缺席：404，不 500', shell.status === 404, String(shell.status))
+  const urlOf = (def) => def.path
+  let shell = await hit(versionDef, 'GET', urlOf(versionDef))
+  check('版本清单缺席：404，不 500', shell.status === 404, String(shell.status))
   const shellDir = join(tree, 'home', 'mobile', 'shell')
   mkdirSync(shellDir, { recursive: true })
   writeFileSync(join(shellDir, 'version.json'), '{\n  "versionCode": 1000000,\n  "versionName": "1.0.0"\n}\n')
-  shell = await shellHit('GET')
+  shell = await hit(versionDef, 'GET', urlOf(versionDef))
   const shellDoc = JSON.parse(shell.bytes.toString('utf8'))
-  check('清单在场：200 JSON 原样带出，no-store', shell.status === 200 && /application\/json/.test(shell.headers['content-type'] || '') && shell.headers['cache-control'] === 'no-store' && shellDoc.versionCode === 1000000 && shellDoc.versionName === '1.0.0', `${shell.status} ${JSON.stringify(shell.headers)} ${shell.bytes.length} 字节`)
-  shell = await shellHit('HEAD')
-  check('HEAD：200 无正文', shell.status === 200 && shell.bytes.length === 0, `${shell.status} ${shell.bytes.length} 字节`)
-  shell = await shellHit('POST')
-  check('POST：405 并给出 allow', shell.status === 405 && /GET/.test(shell.headers.allow || ''), `${shell.status} ${shell.headers.allow}`)
+  check('版本清单在场：200 JSON 原样带出，no-store', shell.status === 200 && /application\/json/.test(shell.headers['content-type'] || '') && shell.headers['cache-control'] === 'no-store' && shellDoc.versionCode === 1000000 && shellDoc.versionName === '1.0.0', `${shell.status} ${JSON.stringify(shell.headers)} ${shell.bytes.length} 字节`)
+  shell = await hit(versionDef, 'HEAD', urlOf(versionDef))
+  check('版本清单 HEAD：200 无正文', shell.status === 200 && shell.bytes.length === 0, `${shell.status} ${shell.bytes.length} 字节`)
+  shell = await hit(versionDef, 'POST', urlOf(versionDef))
+  check('版本清单 POST：405 并给出 allow', shell.status === 405 && /GET/.test(shell.headers.allow || ''), `${shell.status} ${shell.headers.allow}`)
+
+  // 鸿蒙壳的发布清单与安装包（scripts\publish-mobile-shell.ps1 的产物形态）
+  let out = await hit(manifestDef, 'GET', urlOf(manifestDef))
+  check('发布清单缺席：404，不 500', out.status === 404, String(out.status))
+  const harmonyDir = join(shellDir, 'harmony')
+  mkdirSync(harmonyDir, { recursive: true })
+  writeFileSync(join(harmonyDir, 'manifest.json5'), '{"app":{"bundleName":"com.gaea.shell"},"sign":"x"}')
+  const hap = Buffer.alloc(5000)
+  for (let i = 0; i < hap.length; i++) hap[i] = (i * 7 + 3) % 256
+  writeFileSync(join(harmonyDir, 'entry-1000000.hap'), hap)
+  out = await hit(manifestDef, 'GET', urlOf(manifestDef))
+  let published = null
+  try { published = JSON.parse(out.bytes.toString('utf8')) } catch { published = null }
+  check('发布清单在场：200 JSON，no-store，原样带出', out.status === 200 && /application\/json/.test(out.headers['content-type'] || '') && out.headers['cache-control'] === 'no-store' && published !== null && published.app.bundleName === 'com.gaea.shell' && published.sign === 'x', `${out.status} ${JSON.stringify(out.headers)} ${out.bytes.length} 字节`)
+  out = await hit(manifestDef, 'POST', urlOf(manifestDef))
+  check('发布清单 POST：405', out.status === 405, String(out.status))
+  const HAP = '/gaea-mobile/harmony/entry-1000000.hap'
+  out = await hit(harmonyDef, 'HEAD', HAP)
+  check('安装包 HEAD：200 给大小、accept-ranges、attachment、application/hap、无正文', out.status === 200 && out.headers['content-length'] === '5000' && out.headers['accept-ranges'] === 'bytes' && out.headers['content-type'] === 'application/hap' && out.headers['content-disposition'] === 'attachment; filename="entry-1000000.hap"' && out.headers['cache-control'] === 'no-store' && out.bytes.length === 0, `${out.status} ${JSON.stringify(out.headers)} ${out.bytes.length} 字节`)
+  out = await hit(harmonyDef, 'GET', HAP, { range: 'bytes=0-999' })
+  check('安装包 Range 0-999：206、content-range、正文是那一段', out.status === 206 && out.headers['content-range'] === 'bytes 0-999/5000' && out.headers['content-length'] === '1000' && out.bytes.equals(hap.subarray(0, 1000)), `${out.status} ${out.headers['content-range']} ${out.bytes.length} 字节`)
+  out = await hit(harmonyDef, 'GET', HAP, { range: 'bytes=4990-' })
+  check('安装包 Range 开区间到尾：206 取末 10 字节', out.status === 206 && out.headers['content-range'] === 'bytes 4990-4999/5000' && out.bytes.equals(hap.subarray(4990)), `${out.status} ${out.headers['content-range']} ${out.bytes.length} 字节`)
+  out = await hit(harmonyDef, 'GET', HAP, { range: 'bytes=99999-' })
+  check('安装包 Range 越界：416 带 content-range */大小', out.status === 416 && out.headers['content-range'] === 'bytes */5000' && out.bytes.length === 0, `${out.status} ${out.headers['content-range']}`)
+  out = await hit(harmonyDef, 'GET', HAP)
+  check('安装包整取：200 逐字节一致', out.status === 200 && out.bytes.equals(hap), `${out.status} ${out.bytes.length} 字节`)
+  for (const bad of ['/gaea-mobile/harmony/entry.hap', '/gaea-mobile/harmony/sub/entry-1.hap', '/gaea-mobile/harmony/key.p12', '/gaea-mobile/harmony/../key.p12', '/gaea-mobile/harmony/entry-1.hap.exe']) {
+    out = await hit(harmonyDef, 'GET', bad)
+    check(`安装包负向 ${bad}：404`, out.status === 404 && out.bytes.length === 0, String(out.status))
+  }
+  out = await hit(harmonyDef, 'POST', HAP)
+  check('安装包 POST：404', out.status === 404, String(out.status))
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

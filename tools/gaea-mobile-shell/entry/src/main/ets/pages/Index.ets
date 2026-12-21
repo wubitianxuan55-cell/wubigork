@@ -6,7 +6,7 @@ import common from '@ohos.app.ability.common'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { GaeaBase, GaeaNet, LOG_DOMAIN, LOG_TAG, ShellConfig } from '../common/GaeaNet'
 import { AssetRef, FONT_MARK, GaeaAssets } from '../common/GaeaAssets'
-import { GaeaUpdater } from '../common/GaeaUpdater'
+import { GaeaUpdater, ShellUpdate } from '../common/GaeaUpdater'
 import { GaeaPerm } from '../common/GaeaPerm'
 import { FilmInfo, GaeaFilm, NAV_PAGE_DARK_BG, NAV_PAGE_DARK_CONTENT, NAV_PAGE_LIGHT_BG, NAV_PAGE_LIGHT_CONTENT } from '../common/GaeaFilm'
 
@@ -61,6 +61,9 @@ const ASSET_SYNC_DELAY_MS: number = 2500
 const ASSET_PREFIX: string = 'GaeaShell:assets:'
 // 随包字体从 rawfile 读进来的最长等待：读不出来（没带字体）照常起页面
 const FONTS_WAIT_MS: number = 1500
+// 首载完等一会儿再查壳更新（别跟首屏抢网络）；回前台重查的最短间隔
+const UPDATE_CHECK_DELAY_MS: number = 3000
+const UPDATE_RECHECK_MS: number = 30 * 60 * 1000
 // 开机片三态：Playing 播放中 → Holding 播完了、停末帧等页面 → Gone 已揭幕
 enum FilmStage {
   Playing = 0,
@@ -108,6 +111,14 @@ struct Index {
   private fontBytes: Map<string, Uint8Array> = new Map<string, Uint8Array>()
   // 字体读进来了（或等不到）才起页面：拦截入口要能第一时间供给
   private fontsReady: Promise<void> = Promise.resolve()
+  // 壳更新卡（见 GaeaUpdater）：宿主公布了更高的 versionCode 且带发布清单时挂上；
+  // 「稍后」只管本次运行（同一版本号不再挂，冷开或换版本才会再出）
+  @State update: ShellUpdate | null = null
+  @State updateBusy: boolean = false
+  private updateCheckedAt: number = 0
+  private updateDismissed: number = 0
+  // 回前台时 EntryAbility 记一笔（AppStorage），这里据此节流重查
+  @StorageLink('gaeaForegroundTick') @Watch('onForegroundTick') foregroundTick: number = 0
 
   aboutToAppear(): void {
     this.film = GaeaFilm.bundled()
@@ -206,9 +217,60 @@ struct Index {
       }
       this.currentUrl = base.url
       this.open(base.url)
-      if (base.kind === 'lan') {
-        GaeaUpdater.check(this.getUIContext(), base.url, GaeaUpdater.installedVersionCode())
+    })
+  }
+
+  // 壳更新：查当前基底上的版本清单，比已装包新就挂更新卡。首载完查一次，回前台
+  // 按间隔重查；查不到（没新版本 / 宿主不可达 / 清单没带发布地址）什么都不显示。
+  private checkForUpdate(reason: string): void {
+    if (!this.pageSettled || this.currentUrl === '') {
+      // 页面还没起来：首载完那次会查
+      return
+    }
+    const now: number = Date.now()
+    if (reason === 'foreground' && this.updateCheckedAt !== 0 && now - this.updateCheckedAt < UPDATE_RECHECK_MS) {
+      return
+    }
+    this.updateCheckedAt = now
+    const base: string = this.currentUrl
+    GaeaUpdater.check(base, GaeaUpdater.installedVersionCode()).then((found: ShellUpdate | null) => {
+      // 查的这会儿换了基址、已经挂着卡、或者这一版被「稍后」过：不动
+      if (found === null || base !== this.currentUrl || this.update !== null || found.versionCode === this.updateDismissed) {
+        return
       }
+      this.update = found
+    })
+  }
+
+  private onForegroundTick(): void {
+    this.checkForUpdate('foreground')
+  }
+
+  private dismissUpdate(): void {
+    const update: ShellUpdate | null = this.update
+    if (update === null) {
+      return
+    }
+    hilog.info(LOG_DOMAIN, LOG_TAG, 'shell update card dismissed (version %{public}d)', update.versionCode)
+    this.updateDismissed = update.versionCode
+    this.update = null
+  }
+
+  private installUpdate(): void {
+    // 拉起应用市场的指定设备发布安装流程；应用市场在前面装（同签名高版本=覆盖安装，
+    // 壳的数据与配对都保留），装完壳会被系统重启
+    const update: ShellUpdate | null = this.update
+    const host = this.getUIContext().getHostContext()
+    if (update === null || host === undefined || this.updateBusy) {
+      return
+    }
+    this.updateBusy = true
+    GaeaUpdater.openInstaller(host as common.UIAbilityContext, update.manifest).then((): void => {
+      this.updateBusy = false
+    }).catch((err: BusinessError) => {
+      // 没有能接这个链接的应用市场（16000001 / 16000019）：卡留着，再点还能试
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'shell update: the store did not open: %{public}d %{public}s', err.code, err.message)
+      this.updateBusy = false
     })
   }
 
@@ -344,6 +406,9 @@ struct Index {
     }
     this.pageSettled = true
     this.applyPageNavBar()
+    setTimeout(() => {
+      this.checkForUpdate('page loaded')
+    }, UPDATE_CHECK_DELAY_MS)
     if (this.filmEnded) {
       this.reveal('page loaded')
     }
@@ -494,7 +559,8 @@ struct Index {
   }
 
   build() {
-    Stack() {
+    // 顶对齐只为壳更新卡：其余子组件都是满幅的，对齐方式对它们没有影响
+    Stack({ alignContent: Alignment.Top }) {
       Web({ src: '', controller: this.controller })
         .domStorageAccess(true)
         .javaScriptAccess(true)
@@ -567,6 +633,39 @@ struct Index {
         .height('100%')
         .justifyContent(FlexAlign.Center)
         .backgroundColor(BOOT_BG)
+      }
+      if (this.update !== null) {
+        // 壳更新卡：盖在页面顶部，只占自己那一块（卡以外的触摸照常落到页面）；
+        // 半透明深底浅字，明暗两种页面底色上都读得清
+        Row({ space: 8 }) {
+          Text('Gaea 壳 ' + this.update.versionName + ' 可更新')
+            .fontSize(13)
+            .fontColor('#f2f2f2')
+            .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          Button('稍后')
+            .height(30)
+            .fontSize(13)
+            .fontColor('#d0d0d0')
+            .backgroundColor(Color.Transparent)
+            .onClick(() => {
+              this.dismissUpdate()
+            })
+          Button(this.updateBusy ? '正在打开…' : '更新')
+            .height(30)
+            .fontSize(13)
+            .enabled(!this.updateBusy)
+            .onClick(() => {
+              this.installUpdate()
+            })
+        }
+        .width('92%')
+        .padding({ left: 14, right: 6, top: 6, bottom: 6 })
+        .borderRadius(14)
+        .backgroundColor('#d91f1f26')
+        .alignItems(VerticalAlign.Center)
+        .margin({ top: 6 })
       }
       if (this.filmStage !== FilmStage.Gone) {
         // 壳自己的开机片：手机专属竖屏片全屏铺满（Cover——屏幕约 9:19.4，9:16 的

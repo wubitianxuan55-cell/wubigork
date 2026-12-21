@@ -64,6 +64,9 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    // 回前台记一笔：页面据此（按间隔节流）重查壳更新——见 Index 的 foregroundTick
+    const tick: number | undefined = AppStorage.get<number>('gaeaForegroundTick')
+    AppStorage.setOrCreate('gaeaForegroundTick', (tick === undefined ? 0 : tick) + 1)
   }
 
   onBackground(): void {
