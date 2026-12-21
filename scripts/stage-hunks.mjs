@@ -6,9 +6,8 @@
 //   node scripts/stage-hunks.mjs docs/gaea-mobile-shell-build.md        (list hunks only)
 // The patch is applied to the index with --recount, so dropped hunks do not
 // matter. When both sessions prepend to the same spot the diff merges into ONE
-// hunk and there is nothing to select: build the blob instead —
-//   git show HEAD:<file> > head.md ; <prepend your section> ; sha=$(git hash-object -w out.md)
-//   git update-index --cacheinfo 100644,$sha,<file>
+// hunk and there is nothing to select: pick your lines by content instead —
+//   node scripts/stage-lines.mjs <file> <needle>   (stage-lines.mjs)
 import { execFileSync, spawnSync } from 'node:child_process'
 
 const [file, keepArg] = process.argv.slice(2)
