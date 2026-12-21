@@ -1,11 +1,12 @@
-# Gaea 手机壳构建与装机手册（2026-12-19 建；2026-12-21 更新到壳 1.4.1）
+# Gaea 手机壳构建与装机手册（2026-12-19 建；2026-12-22 更新到壳 1.6.0）
 
 自用鸿蒙壳：ArkTS + ArkUI `Web` 组件加载 Gaea。源码在 `tools/gaea-mobile-shell/`，
 **命令行一条龙，不需要打开 DevEco Studio**——只借它的工具链（SDK / node / hvigor / JBR）。
 
-壳自己带竖屏开机片（随包，不走网络）、内外网自动热切、UA 追加 `GaeaShell/1.0`，
-系统状态栏 / 导航条跟页面主题色走。网页那一侧另有一套手机模式（底部栏、沉浸式
-阅读），见下「网页侧的手机模式」一节。
+壳自己带竖屏开机片（随包，不走网络）、内外网自动热切、UA 追加 `GaeaShell/1.0 Android`
+（`Android` 是给上游的手机行为认的，见「壳 1.6.0」）、系统状态栏 / 导航条跟页面主题色走；
+退后台之后有会话在跑时挂系统长时任务，「答完了 / 在等你确认」发系统通知，点通知直达
+会话。网页那一侧另有一套手机模式（底部栏、沉浸式阅读），见下「网页侧的手机模式」一节。
 
 ## 前置（一次性）
 
@@ -490,6 +491,125 @@ Heysocks 的 TUN 劫持了全部 DNS（查不到 AAAA），要看真实解析只
   不受影响；HTTP/3（QUIC，走 UDP）本来就没开。仍未知：非会员能不能用、映射条数上限
   ——官方公告与帮助文档都没写。
 
+## 壳 1.6.0（2026-12-22）：蒸馏 dsh-mobile-plugin / dsh-go 之后的第一批
+
+来源是用户令「先调研参考 dsh-mobile-plugin、dsh-go 等软件，蒸馏优点」。调研结论、取舍与
+下一批候选都在 `docs/gaea-mobile-distill-2026-12-21.md`，这里只记做成了什么、怎么验的。
+版本 1.6.0 / versionCode 1000009，手机上现装的就是它（`hdc install -r` 装的），宿主发布
+路由上的也是它。五件事：**手机行为生效、离桌提醒、下载有着落、外链外送、连不上有重试**。
+
+### 迭代环：发布签名的包可以直接 `hdc install -r`
+
+指定设备发布的包与手机上现装的签名相同，`hdc install -r` 就地覆盖，**配对、授权、本地
+界面包都保留**，不必走应用市场。改一次壳代码的验证环因此是一分钟：
+
+```
+powershell -File scripts\publish-mobile-shell.ps1      # 出包 + 签名 + 写清单（versionCode 不动）
+hdc -s 127.0.0.1:8900 install -r home\mobile\shell\harmony\entry-<versionCode>.hap
+powershell -File scripts\mobile-shell-phone.ps1 -Server 127.0.0.1:8900 coldstart
+```
+
+迭代期间不升 versionCode 也行：壳的更新检测拿自己的 versionCode 对路由上的 `version.json`，
+相同就是 `shell update check: up to date`；正式发一版给别人 / 留档时再升。调试包
+（`build-mobile-shell.ps1 -Install`）签名不同，**盖不住发布版**——现装的是发布版，要用
+调试口（DevTools / `eval` / `cdp`）就先卸再装调试包。发布包没有调试口，验证靠 `log`
++ `shot` + `uitest click`；**`uitest uiInput inputText` 打不进 WebView**，发布包上没法
+自动打字，发消息用首页快捷块（它把提示词填进输入框，再点发送键）。
+
+### UA：让上游的手机行为在鸿蒙上生效
+
+上游 `isMobileDevice()`（`dsh-client-ui-primitives` 的 `focus.ts`）是写死的
+`/Android|iPhone|iPad|iPod/i`，不认 OpenHarmony——它管着一整套手机行为：输入条不自动
+聚焦、发送后收键盘、模型选择器的手机档、展开钮……鸿蒙上此前全没开（基线：一进会话
+板块键盘就弹出来，答完正文被挤在输入条上面那一条里）。壳的 UA 后缀从 `GaeaShell/1.0`
+改成 **`GaeaShell/1.0 Android`**（默认 UA 原样保留），上游整套行为即生效。宿主的手机门
+（`/Android|iPhone|iPad|iPod|Mobile|OpenHarmony|HuaweiBrowser/i`）与文学板块认的
+`GaeaShell` 标记都照旧匹配。这条缺口值得报上游；上游认了 HarmonyOS 之后，补的 `Android`
+可以撤。
+
+### 离桌提醒：退后台之后「答完了 / 在等你确认」发系统通知
+
+**平台事实（对照实验钉的）**：壳一退后台，页面 JS **立即冻结**——不挂系统长时任务时
+后台 62 秒里只有 1 拍心跳，还是回前台那一瞬补的；挂上 `DATA_TRANSFER` 长时任务后 30 拍
+无空洞，页面照常运行、console 照常回传。所以整套提醒是围着「有没有会话在跑」转的：
+
+- **网页侧的桥**（`plugins/gaea-desktop/client/mobile/shellBridge.ts`，约 150 行，UA 带
+  `GaeaShell` 才装）：只读上游现成的两个客户端服务——`sessions.list`（每行带 `running`，
+  子代理在跑算根会话在跑，防「假完成」）与 `uiSession.pendingInteractions`。在跑数变化、
+  一轮答完、开始等确认，经 `console.info('GaeaShell:b:' + JSON)` 报给壳（与主题色上报
+  同一条路）。没有任何自建的宿主接口。
+- **壳侧**（`common/GaeaNotify.ets`）：页面报在跑数 > 0 时退后台才挂长时任务，在跑数归零
+  1.5 秒后摘、回前台即摘——没任务时照常冻结，不占系统资源。答完 / 等确认的事件到了发一条
+  本地通知，WantAgent 带 `sessionId` → `EntryAbility.onNewWant` → `AppStorage`
+  （`gaeaOpenSession` / `gaeaOpenTick`）→ 页面就绪时 `window.__gaeaShell.emit({t:'open',
+  sessionId})` → 桥调上游 `uiWorkspace.openSession`。冷开时带来的请求等页面就绪再交。
+- **不吵**（同类手机端的通行做法）：前台一律不发；退后台不足 3 秒发生的不发；一轮不足
+  10 秒的「答完」不发；同一会话的「等确认」两分钟内只报一次；通知 id 按「类型 + 会话」
+  固定，同类再来的原地更新那一条。
+- **授权**：本地通知要用户在系统弹窗里点一次「允许」。首次页面就绪时问一次（preferences
+  `gaea_shell` 的 `notify_asked`），拒了不再纠缠、其余照常。授权状态是这台手机的既有设置，
+  重装包不会重问。
+- 长时任务挂上时系统通知栏常驻一条「Gaea 正在后台运行」，系统画的，摘任务即消失。
+
+要动的三处声明（缺一处都不成）：`module.json5` 的 ability 上 `backgroundModes:
+["dataTransfer"]`——不声明 `startBackgroundRunning` 报 **`9800005 bgMode is invalid`**；
+权限 `ohos.permission.KEEP_BACKGROUND_RUNNING`；`startBackgroundRunning` 的 WantAgent。
+长时任务被系统「低速传输」判定提前收走的阈值没量过（见蒸馏记录「未核实」）：几分钟没有
+流量的工具轮可能等不到提醒，届时不报、不出错。
+
+### 下载有着落
+
+不接的话 ArkWeb 对 `<a download>` / `Content-Disposition: attachment` 一声不响。壳接管
+`web_webview.WebDownloadManager.setDownloadDelegate`（`common/GaeaDownload.ets`）：文件先落
+应用缓存目录，下完弹系统面板选去向——图片 / 视频走「保存到图库」安全控件（免权限），其它
+文件走系统文件保存面板。这版 SDK 的三个坑（编译器 / 真机纠的偏，注释都在源码里）：
+`WebDownloadDelegate` 是「登记回调」的容器，`new` 出来往四个回调上挂，不是拿来继承的；
+图库的源文件 URI 不能手工拼（`file://` + 沙箱路径缺包名那一段，系统报 `14000011`），用
+`fileUri.getUriFromPath`；`fileIo.openSync` 回的是 `File` 对象，拷贝吃它的 `.fd`。
+
+### 外链外送，不把 Gaea 页面顶掉
+
+`multiWindowAccess(true)` + `onWindowNew`：站外地址交给系统浏览器
+（`openLink`），同源的非空新窗口在当前视图里开；`onLoadIntercept` 把当前视图里的整页站外
+跳转同样外送（重定向不拦）。两个坑：这版 SDK 的 `ControllerHandler` 只有
+`setWebController`，不绑控制器 = 弹窗根本不建，所以没有「拒掉弹窗」可写；`onLoadIntercept`
+的事件里请求在 `event.data`（`WebResourceRequest`），不是 `event.request`。
+**依赖弹窗回传的网页登录（OAuth 弹窗）在壳里因此不成立**——账号登录在桌面端做。外链
+逻辑已编译、同源加载回归无异常，**真机没有现成的链接触点，没点过**。
+
+### 「连不上 Gaea」卡
+
+主文档加载失败（三个基底都探不通时落到局域网地址，或探通了又断）不再停在开机片上干等：
+盖一张浅色卡——「连不上 Gaea / 开发机可能休眠或断网了，换到能连上的网络后再试。」加错误
+码与地址，一个「重试」（重探基底并重载）。攒着的「打开这个会话」请求留着，等下一载成功
+再交；系统栏在失败态上浅色，与卡面一致。
+
+**教训（第一版白屏的原因）**：`onErrorReceive` 之后 `onPageEnd` **照常触发**——ArkWeb 的
+出错页也算「加载结束」。先记失败、后当成功收尾，就把失败态盖掉了。现在 `onPageBegin`
+清标记、`onErrorReceive`（主文档）置标记、`onPageEnd` 带着标记收尾（`settlePage(failed)`）。
+
+### 真机验收（2026-12-22 凌晨，壳 1.6.0 / versionCode 1000009）
+
+Mate 70 Pro+ / HarmonyOS 7.0.0.111，发布包。证据行取自壳日志（先 `quiet` 再 `coldstart` /
+`log -Tail 200`）与 `shot`。
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 进会话板块不自动弹键盘 | ✓ | 壳 1.5.1 上进「聊天」键盘即弹；1.6.0 上不弹 |
+| 发送后收键盘 | ✓ | 先点输入框让键盘真实弹出（截图里键盘占下半幅）→ 点快捷块「整理会议纪要」（填进输入框）→ 点发送：键盘收起，回答在整幅屏里流（`busy sessions 2 -> 3`） |
+| 退后台期间一轮答完发通知 | ✓ | `busy sessions 1 -> 2` → `continuous task started (2 running)` → `busy sessions 2 -> 1` → `notification posted: 回答完成 (…)` |
+| 开始等确认发通知 | ✓ | `notification posted: 在等你确认 (…)`，通知栏点开是该会话名 |
+| 点通知直达会话 | ✓ | `open request handed to the page`，屏幕落在那一轮的回答上 |
+| 通知授权 | ✓ | 首次页面就绪弹系统「允许 Gaea 发送通知」，点允许后出声（此后不再问） |
+| 短问答不提醒 | ✓ | `turn finished too fast to notify (… ms)` |
+| 同一会话的等待不重复 | 修后未复验 | 修前 23 秒里叠了三条同名通知；修后（两分钟窗口 + 固定 id）只有冒烟，真机没再触发多步审批 |
+| 下载到图库 | ✓ | 绘梦点「下载」→ `download start: … (image/png, … bytes)` → `download saved to gallery`，图库里有一张测试图 |
+| 非图片下载（系统保存面板） | 未验 | 没有现成入口可点 |
+| 连不上卡 + 重试 | ✓ | 飞行模式冷开：`page error -106 ERR_INTERNET_DISCONNECTED: http://192.168.100.24:3094/` → 卡；关飞行模式点「重试」→ `page evt pageshow fresh`、`page nav bar -> light`、`assets: sync done`、首页载入 |
+| 失败态系统栏浅色 | ✓ | 同上那张卡，状态栏深色图标 / 导航条浅底 |
+| 外链 | 未验 | 见上 |
+| 冒烟与守门 | ✓ | panel smoke 21 个场景全过（新增 `shell-bridge.mjs` 12 条；`home-split.mjs` 补「不在壳里不装桥」一条）；`verify-all --checks` 全绿 |
+
 ## 真机验收（2026-12-21 深夜，壳 1.5.0 → 1.5.1：指定设备发布 = 不连线的更新）
 
 Mate 70 Pro+ / HarmonyOS 7.0.0.111，开发者模式开着。证据行取自壳日志（`coldstart` / `log`）与
@@ -608,15 +728,20 @@ index=<当前位置>`——`true` 时交给网页后退，`false` 时把应用�
 ## 网页侧的手机模式（Gaea 页面在手机上的适配）
 
 壳只是个薄壳，手机上好不好用取决于网页这一侧。判定只看视口：**宽度 <768px 即手机模式**
-（`plugins/gaea-desktop/client/phone.tsx` 的 `PHONE_QUERY`），与 UA 无关——手机浏览器、
+（`plugins/gaea-desktop/client/mobile/media.ts` 的 `PHONE_QUERY`），与 UA 无关——手机浏览器、
 PWA、壳、桌面上的窄窗口走的是同一套。代码分三处：
 
-- **外壳**（`gaea-desktop/client/phone.tsx` + `phoneStyles.ts`）：底部板块栏 `PhoneBar`
+- **独立手机层**（`gaea-desktop/client/mobile/`）：桌面和手机共用板块目录、宿主服务与
+  事件入口，但界面树分开。手机宽度下，`GaeaHomePanel` 直接渲染 `MobileHome`，不挂
+  桌面 `.gah-root`；会话首页由 `MobileConversationHeading` /
+  `MobileConversationActions` 单独渲染，桌面仍用原来的 `gbh-*`。管理面板保留同一份
+  状态与数据逻辑，只由 `panelStyles.ts` 的手机视觉层接管，不再往桌面主样式里叠改。
+- **外壳**（`mobile/PhoneShell.tsx` + `shellStyles.ts`）：底部板块栏 `PhoneBar`
   挂在上游 `shell.bottom` 槽——首页 + 各板块一排页签，「更多」是底部弹层（常用板块可
   钉上去，钉的选择落本地存储）；弹层开合入网页历史，返回键关。窄屏侧栏是抽屉，顶栏
   座、会话页头各有手机档。
-- **首页**（`boardHomes.tsx` + `homeStyles.ts`）：展示页改成启动器——「继续」卡与板块
-  网格首屏可见，大字 hero / 地形线 / 页脚收起。
+- **首页**（`mobile/MobileHome.tsx`）：手机专属启动器——「继续」卡承担唯一主操作，
+  七个工作场改两列大入口并保留用途说明，工具与设置收在下方；它不加载桌面首页样式。
 - **各面板自己的手机档**：绘梦（标识左对齐、最近画面两列、动作钮 44px、列表取缩略图）、
   模型中心（路由带改横滑卡片、工作区页签三等分吸顶）、工具箱（头部收一行、页签吸顶）、
   造价 / 方案（起会话的 promise 挂住或抛错时 12 秒内转失败态给「重试」，不再白屏干等）、
@@ -636,7 +761,7 @@ PWA、壳、桌面上的窄窗口走的是同一套。代码分三处：
 `chrome: 'top'` 只做后者。面板被从底部栏切走时请求暂停、切回时恢复；`on: false` 撤销。
 别的面板冒用面板 id 不会被理。
 
-冒烟：`scripts/panel-smoke/phone.mjs`（外壳 20 条）、`phone-reader.mjs`（阅读室 43 条）；
+冒烟：`scripts/panel-smoke/home-split.mjs`（桌面／手机树分流 6 条，含「不在壳里不装任务提醒桥」）、`phone.mjs`（外壳 24 条）、`phone-reader.mjs`（阅读室 43 条）、`shell-bridge.mjs`（壳的任务提醒桥 12 条：场景声明 UA 与两个客户端服务的替身，断言 console 报文序列与点通知回来的打开动作）；
 `run.mjs` 里场景标 `phone: true` 即让 `matchMedia` 命中手机查询。改了网页侧的插件后
 这样上手机验：跑该插件的 `build.mjs` 重建 → 手机壳里 `cdp reload`——**不用重启 3094**
 （宿主按盘上文件出包；2026-12-20 用一行样式标记做了两个方向的对照，重建后一次普通
@@ -682,6 +807,8 @@ PWA、壳、桌面上的窄窗口走的是同一套。代码分三处：
 | 直接驱动壳内页面（重载、触摸、截图、任意协议命令） | 先 `forward`，再 `node scripts\mobile-shell-cdp.mjs` + `reload` / `tap x,y` / `shot out.png` / `nav <url>` / `raw <Method> [json]` / `evalfile <file>`。`tap` 是真实触摸——测返回键前先点一下（见排障）；测完 `unforward` 撤掉转发 |
 | 常亮有没有生效 | `keepscreen` |
 | 拉到前台 / 强停 | `start` / `stop` |
+| 改了壳代码后装机验证 | `scripts\publish-mobile-shell.ps1` → `hdc -s 127.0.0.1:8900 install -r home\mobile\shell\harmony\entry-<versionCode>.hap` → `coldstart`（发布签名的包同签名覆盖，配对保留；见「壳 1.6.0 → 迭代环」）。发布包上 `uitest uiInput inputText` 打不进网页，验证靠 `log` + `shot` + `click` |
+| 后台提醒取证 | 发完消息把壳压后台（`back` 到历史根，或 `uitest uiInput keyEvent Home`），等 `log -Tail 200` 里出 `continuous task started` / `notification posted: …`；`start` 回来看落点 |
 | 给新文档预置脚本、或连着观察一阵 | `cdp` 每条命令各开一个连接，带状态的协议命令（如 `Page.addScriptToEvaluateOnNewDocument`）落不到下一条——自己写个单会话脚本：一次连接里 `Page.enable → addScript → reload → 采集`（连 8 秒、每条命令 15 秒超时照抄 `mobile-shell-cdp.mjs`） |
 | 宿主是不是被吃满了（桌面和手机一起慢） | `node scripts/host-cpu-profile.mjs 60`（见排障首条） |
 
@@ -835,3 +962,23 @@ PWA、壳、桌面上的窄窗口走的是同一套。代码分三处：
   用户在 dynv6 网页上另建 TSIG 密钥。acme.sh 自带 dynv6 提供商、走 HTTP API、用的就是现有
   令牌，不需要任何自写适配代码。RFC 2136 那条路留作备选：哪天开发机不再挂 TUN，换
   xcaddy 自编译的 Caddy 就能让 Caddy 自己管证书。
+- **加载失败后一片空白、「连不上」卡不出来**（壳 1.6.0 第一版的白屏）：`onErrorReceive`
+  之后 `onPageEnd` **照常触发**——ArkWeb 的出错页也算「加载结束」，后到的成功收尾把
+  失败态盖掉了。主文档加载成没成要自己记账（`onPageBegin` 清、`onErrorReceive` 置、
+  `onPageEnd` 带着标记收尾），别拿「`onPageEnd` 来了」当加载成功。
+- **退后台之后页面不动、通知不来**：壳没挂长时任务时页面 JS 退后台即冻（对照实验：
+  后台 62 秒 1 拍心跳，还是回前台补的；挂 `DATA_TRANSFER` 长时任务后 30 拍无空洞）。壳只在
+  页面报「有会话在跑」时才挂——日志该有 `continuous task started (N running)`；没有就看
+  `busy sessions` 有没有大于 0。`continuous task not started: … 9800005` =
+  `module.json5` 的 ability 没声明 `backgroundModes`。`notifications not enabled: …
+  1600004` = 用户没给通知权限（只在首次页面就绪问一次，之后去系统设置里开）。
+- **状态栏出现带计时的「相机 / 麦克风」胶囊**：那是系统隐私指示，说明**此刻**有应用在用，
+  计时是从它开始用算起。先分清是谁——2026-12-22 凌晨那一颗从 00:00 起走了十多分钟，差点
+  当成壳在偷开相机：壳的日志里只有 CEF 的权限*查询*行（`GetPermissionStatus, … not in
+  camera permission map`，没有任何授予）。把可疑的应用 `aa force-stop` 一个个停掉再看
+  胶囊在不在，停掉壳之后露出来的那个后台应用就是持有者——那次是自动化点击落空后误触了
+  桌面坞里的**系统相机**，它在后台一直开着。手机扣在桌面上时相机界面会提示后置摄像头
+  被遮挡，别把这条当成壳的报错。
+- **自动化的点击可能落到别处**：`uitest uiInput click` 打在不接收它的界面上（比如系统
+  权限弹窗刚收起的头一拍、控制中心没完全收起时）不会报错，坐标底下是什么就点什么——
+  桌面坞里是相机 / 电话。连着做一串点击时，中间多拍一张 `shot` 确认界面还是壳。

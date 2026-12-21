@@ -1,3 +1,20 @@
+## 2026-12-21 → 22 手机端蒸馏第一批（壳 1.6.0）：调研 dsh-mobile-plugin / dsh-go 之后，落地手机行为 / 离桌提醒 / 下载 / 外链 / 连不上重试
+
+用户令「继续优化迭代手机端，先调研参考 dsh-mobile-plugin、dsh-go 等软件，蒸馏优点」，随后「已经没有在用，你继续」（手机可以随便装、随便重启）。此前对这两件只有「采不采用」的结论，这次回答的是「它们好在哪、哪些优点在薄壳路线上搬得动」。调研全文与取舍在 `docs/gaea-mobile-distill-2026-12-21.md`，做成了什么在手册「壳 1.6.0」。采纳结论不变：不采用它们的 App，蒸馏优点。
+
+- **调研（三个只读子代理，下载物一律不执行）**：`report-dsh-mobile-plugin.md`（0.5.209：宿主半边 MIT 开源、App 闭源 RN，自有移动 API 约 240 条路由、中继、逐请求端到端加密；鸿蒙版有「后台 / 锁屏时审批卡没有系统通知」的未决 issue）、`report-dsh-go.md`（2.2.0：Flutter 客户端 + 手机自带运行时；鸿蒙长时任务用的是需要受限权限的 `MODE_TASK_KEEPING`——在其克隆里核过；没有应用内自更新）、`report-peers-upstream.md`（Claude Remote Control / HAPI / Happy / OpenCode / Maude 等的离桌提醒通行做法；纯血鸿蒙没有 Web Push；上游 DSH 没有手机端、rc.3 / rc.4 与手机无关）。原件在 `docs/research/mobile-distill-2026-12-21/`。
+- **真机基线（壳 1.5.1）**：一进会话板块软键盘自动弹出、发送后不收；壳退后台后网页是冻着的。
+- **平台事实（对照实验钉死，决定方案）**：不挂系统长时任务时页面 JS 退后台**立即冻结**（后台 62 秒只有 1 拍心跳，还是回前台补的）；挂 `DATA_TRANSFER` 长时任务后 30 拍无空洞、console 照常回传。要先在 `module.json5` 的 ability 上声明 `backgroundModes: ["dataTransfer"]`，否则 `9800005 bgMode is invalid`。
+- **上游的一个缺口**：`isMobileDevice()`（`dsh-client-ui-primitives` 的 `focus.ts`）是写死的 `/Android|iPhone|iPad|iPod/i`，不认 OpenHarmony——上游整套手机行为在鸿蒙上全没开。壳 UA 后缀改成 `GaeaShell/1.0 Android` 即生效（默认 UA 原样保留，宿主手机门与文学的 `GaeaShell` 标记照旧匹配）。值得报上游。
+- **五件事（壳 1.6.0 / versionCode 1000009）**：① 手机行为生效（不自动弹键盘、发送后收键盘）；② 离桌提醒——网页侧 `plugins/gaea-desktop/client/mobile/shellBridge.ts`（约 150 行，只读上游 `sessions.list` 与 `uiSession.pendingInteractions`，经 console `GaeaShell:b:` 报给壳），壳侧 `common/GaeaNotify.ets`（有会话在跑才挂长时任务；答完 / 等确认发本地通知；前台 / 退后台不足 3 秒 / 一轮不足 10 秒 / 同会话两分钟内重复 一律不发；WantAgent 带 `sessionId` → Ability → 页面 `uiWorkspace.openSession`）；③ 下载（`common/GaeaDownload.ets`：图片 / 视频走「保存到图库」，其它走系统保存面板）；④ 外链外送（`multiWindowAccess` + `onWindowNew` + `onLoadIntercept`）；⑤ 「连不上 Gaea」卡 + 重试。
+- **迭代环**：发布签名的包 `hdc install -r` 就地覆盖（同签名、配对保留），不必走应用市场——`publish-mobile-shell.ps1` → `hdc install -r` → `coldstart`，一分钟一轮，本批十余次。
+- **真机（Mate 70 Pro+）**：键盘不弹 / 发送后收起（点输入框让键盘真实弹出 → 快捷块填入 → 发送）；`busy sessions 1 -> 2 → continuous task started (2 running) → busy sessions 2 -> 1 → notification posted: 回答完成`、`notification posted: 在等你确认`、`open request handed to the page`；短问答 `turn finished too fast to notify`；绘梦下载 → `download saved to gallery`；飞行模式冷开 `page error -106` → 卡 → 网络回来点重试载入首页；失败态系统栏浅色。**未验**：外链（没有链接触点）、非图片下载、通知去重（修前叠过三条，修后只有冒烟）、长时任务被「低速传输」收走的阈值。
+- **踩坑（都已落进源码注释与手册排障）**：`onErrorReceive` 之后 `onPageEnd` 照常触发（出错页也算加载结束）——第一版因此白屏；`WebDownloadDelegate` 是登记回调的容器不是基类；图库 URI 手工拼报 `14000011`（用 `fileUri.getUriFromPath`）；`ControllerHandler` 只有 `setWebController`；`onLoadIntercept` 的请求在 `event.data`；内容类型枚举在 `notificationManager.ContentType`、槽位类型在 `@ohos.notification` 的 `SlotType`；拼接注入脚本要在下一段前补 `;`；`openSync` 回的是 `File`。
+- **「相机」胶囊虚惊**：状态栏出现从 00:00 起计时的「相机」胶囊，差点当成壳偷开相机——壳日志里只有权限查询行；停掉壳后露出来的是后台开着的**系统相机**（自动化点击落空后误触了桌面坞的相机图标）。停掉即消。
+- **测试留下的痕迹（都在用户机器上）**：聊天默认工作区多了四个探针会话（「梳理今日任务」一个、「整理会议纪要」三个，后者用 Grok 4.7）；通知权限已点「允许」；图库里一张绘梦测试图；dsh-genui 0.21.0 的用量统计弹窗点了「知道了」（没改它的开关，按它给出的默认走；要不要关由用户在 设置 → GenUI 定）。发布包上 `uitest uiInput inputText` 打不进 WebView，所以文字都是快捷块填的。
+- **冒烟**：新增 `shell-bridge.mjs`（12 条；`run.mjs` 加 UA 替身、`scenario.services`、console 收 `state.shellNotes`），`home-split.mjs` 补「不在壳里不装桥」；顺手修掉 `all.mjs` 里一行尾注释吞掉 `['feedback.mjs', []],` 的旧 bug（反馈场景早就不在全量计划里）。panel smoke 21 个场景全绿。
+- **下一批候选（未立项，按价值排序）**：生物锁、设置面「手机」区、`gaea://` 深链、面板内切页入网页历史、宿主侧 IM 提醒（要用户给 webhook）、回前台的诚实提示、通知里直接批 / 拒、触感、系统级定时提醒、流式渲染性能——详见蒸馏记录。
+
 ## 2026-12-21 深夜 鸿蒙壳推送更新打通：指定设备发布（AGC 发布证书 + 设备 Profile、宿主发布路由、壳内更新卡），真机 1.5.0 → 1.5.1 验过
 
 用户令「继续开发手机端鸿蒙版，实现推送更新」。上次停在 AGC 登录——这个会话开始时控制台已是登录态，顺着办完；路线定**指定设备发布**（原内部测试：包放宿主、不提交应用市场审核、应用市场按清单取包核设备安装），当晚真机验过首次安装与应用内更新两段。全文见手册「更新壳」「指定设备发布」「真机验收（2026-12-21 深夜）」。
@@ -57,6 +74,15 @@
 - **AGC 侧未办（卡在用户）**：控制台登录态过期，内置浏览器停在华为账号登录页（二维码）——发布证书（上传 `signing\release\certreq.csr`）、发布 Profile、上传与邀请都待登录后继续。发布密钥库丢了就不能再更新，随 `home\mobile\` 备份。
 - **官方 FAQ 核实的限制（2026-10～12 更新，链接在手册「远程更新」）**：测试版自安装起 **90 天失效**；必须发布证书（错误码 999）；在架测试版合计上限 100（论坛帖的「3 个」已过时）；仅中国大陆、API ≥ 10；建版本时「使用场景」只勾「测试」；AppTest 内部群组 5–10 分钟过审但测试用户须是团队子账号（个人账号走外部群组 / AppGallery 邀请测试，约 0.5–2 小时）；邀请码方式已下架；隐私政策可选「隐私托管」。**应用个人使用、不商用（用户定）**，AGC 表单一律照填。要不要改走正式上架（免 90 天限制、要备案）待用户定。
 - **同一个 PowerShell 坑第二次踩**：Stop 模式下对原生命令 `2>&1` 会把 stderr 变成终止错误（签名工具的日志走 stderr）——探针里改 `Continue` 再接。 hap-sign-tool 的证书文件只认 `.cer` 后缀、`verify-app` 的是 `-outCertChain`、`sign-profile` 没有 `-outForm`——这版以 `-h` 全文为准，别凭印象。
+
+## 2026-12-20 手机端独立界面线：桌面／手机分树，手机各板块重排
+
+用户令「使用技能重新设计手机端各个板块UI，要贴合手机使用」，中途补充「桌面端和手机端能不能分开，移动端独立设计」。
+
+- **分流口径**：不再把手机规则继续叠进桌面首页与会话首页。`plugins/gaea-desktop/client/mobile/` 现在是独立手机界面层：`PhoneShell.tsx` 管底栏与「更多」，`shellStyles.ts` 管上游外壳的手机适配，`MobileHome.tsx` 是独立启动器（手机宽度不渲染 `.gah-root`），`ConversationHome.tsx` 是会话首页的独立标题与横滑快捷动作（不渲染桌面 `gbh-*`），`panelStyles.ts` 只承接绘梦／模型中心／工具箱／记忆库／众神殿／文学管理页／造价／方案的手机视觉。后台状态、宿主事件、模型调用与各面板业务逻辑仍共用。
+- **手机视觉**：首页改「继续卡 + 两列工作场」，保留七项用途说明；底部导航 64px 级命中区并入安全区，更多面板改两列说明卡，图钉 44px；聊天／编程／造价／方案首屏改板块专属短标题、干净的输入卡与 52px 横滑快捷条；各专属面板统一 20–24px 卡面、横滑状态带、44px 高频触控和单列主阅读。左侧抽屉及其归属区保留原有上游实现，不在手机重设计范围内；后续对归属位置/弹层的尝试均已完整撤回。
+- **踩到并修掉的边界**：`PhoneShell` 与 `GaeaHomePanel` 会同时订阅手机模式，两个 hook 都清根标记时，首页切板块会误删 `data-gaea-phone`，导致面板样式整层失效。现按订阅数计数，只有最后一个手机视图卸载才摘标记；`phone.mjs` 增加「首页卸载后外壳保留根标记」回归。
+- **验证**：真机壳 `cdp reload` 后核过移动首页 `mobileHome=true / desktopHome=false`、会话页 `mobileHeading=true / desktopHeading=false`，快捷条点击能把提示词写入输入框；真机逐个量过可见高频按钮，最终无小于 44px 的目标。`home-split.mjs` 5 条、`phone.mjs` 24 条通过；完整 panel smoke 19 场景全绿，`verify-all --checks` 8 步全绿。只改了客户端与文档，3094 未重启。左侧抽屉的独立重做已因实际效果不如原版而完整撤回。
 
 ## 2026-12-20 语音输入与输出都接上本机模型（四道令：「使用上游内置的语音插件接入我们的本地模型，实现语音输入和输出」→「不要自己手搓语音编排，V4 就花了巨大代价」→「你去看看 V4 怎么处理的编排」→「使用 dsh 自带插件，我们做桥」；另「测试一下使用云端的语音速度」）
 
