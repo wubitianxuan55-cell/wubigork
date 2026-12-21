@@ -8,6 +8,8 @@
 //      且清单只取物理网卡的 IPv4（-Physical 过滤，排除回环 / APIPA）；
 //   4. setup-mobile-lan.ps1 的防火墙规则只放行专用网络 + 本地子网，且全程不碰 3096
 //      （红队实例永不外露）。
+// 5–7. natapp 通道与直连通道（2026-12-21，公网 IPv6 + 域名，Caddy 终止 HTTPS）的配置只许
+//      住 home\mobile、开口只许专用网络，以及壳的三个基底（公网两条必须 https）。
 // ps1 的扫描一律先剥掉整行注释再扫，避免文档性文字撞上代码断言。
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -74,6 +76,36 @@ if (wd) {
   const appRaw = stripFullLineComments(readFileSync(join('scripts', 'start-v5-app.ps1'), 'utf8'))
   if (!appRaw.includes('home\\mobile\\channel.json')) fail('start-v5-app.ps1 must read the natapp channel config from home\\mobile\\channel.json only')
   if (!appRaw.includes('natapp-watchdog.ps1')) fail('start-v5-app.ps1 must spawn the natapp watchdog when the channel is enabled')
+}
+
+// 6) 直连通道（2026-12-21，IPv6 路）：开口只许配置里的那一个 TCP 端口 + 专用网络；
+//    Caddyfile 由脚本按 channel.json 的 direct 段生成、只住 home\mobile\caddy、只转给
+//    回环宿主；编排层从 direct 段取域名进同一份信任清单、保活一个 caddy；不碰红队口。
+const directPath = join(root, 'scripts', 'setup-mobile-direct.ps1')
+let direct = ''
+try { direct = stripFullLineComments(readFileSync(directPath, 'utf8')) } catch { fail('scripts/setup-mobile-direct.ps1 missing (direct channel setup)') }
+if (direct) {
+  if (!/-Profile\s+Private/.test(direct)) fail('setup-mobile-direct.ps1 firewall rule must be Private-profile only')
+  if (!/-Protocol\s+TCP\s+-LocalPort\s+\$publicPort\b/.test(direct)) fail('setup-mobile-direct.ps1 must open only the configured public TCP port')
+  if (!/reverse_proxy 127\.0\.0\.1:\$Port/.test(direct)) fail('setup-mobile-direct.ps1 Caddyfile must proxy to the loopback host only')
+  if (!/home\\mobile\\channel\.json/.test(direct)) fail('setup-mobile-direct.ps1 must read the direct config from home\\mobile\\channel.json only')
+  if (!/home\\mobile\\caddy/.test(direct)) fail('setup-mobile-direct.ps1 must keep the Caddyfile under home\\mobile\\caddy')
+  if (/3096/.test(direct)) fail('setup-mobile-direct.ps1 must never touch the red-team port 3096')
+}
+if (!/\$channel\.direct\b/.test(app)) fail('start-v5-app.ps1 must take the direct channel from home\\mobile\\channel.json ($channel.direct)')
+if (!/home\\mobile\\caddy/.test(app)) fail('start-v5-app.ps1 must keep caddy and its certificates under home\\mobile\\caddy')
+
+// 7) 壳的三个基底：两个公网基底（直连、隧道）必须是 https——公网明文会把启动令牌和
+//    签名 cookie 裸露出去，而且非安全上下文下麦克风不可用；局域网基底是带端口的 IPv4 字面量。
+{
+  const net = read(join('tools', 'gaea-mobile-shell', 'entry', 'src', 'main', 'ets', 'common', 'GaeaNet.ets'))
+  const base = (name) => (net.match(new RegExp(name + ": string = '([^']+)'")) || [])[1]
+  for (const name of ['wanBaseUrl', 'tunnelBaseUrl']) {
+    const url = base(name)
+    if (!url || !url.startsWith('https://')) fail('GaeaNet.ets ' + name + ' must be an https origin: ' + url)
+  }
+  const lan = base('lanBaseUrl')
+  if (!lan || !/^http:\/\/\d+\.\d+\.\d+\.\d+:\d+$/.test(lan)) fail('GaeaNet.ets lanBaseUrl must be an http IPv4 literal with a port: ' + lan)
 }
 
 console.log(bad ? `mobile entry check FAILED（${bad} 处）` : 'mobile entry check OK')

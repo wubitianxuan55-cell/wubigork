@@ -202,6 +202,59 @@ if (Test-Path $channelFile) {
   }
 }
 
+# Mobile direct entry (2026-12-21): the route wuDesk opened -- public IPv6 + a
+# dynamic domain -- carries Gaea over HTTPS without the tunnel. The "direct"
+# object of home\mobile\channel.json names the public domain, the public port
+# and the Caddy binary + Caddyfile under home\mobile\caddy (scripts\
+# setup-mobile-direct.ps1 generates the Caddyfile and opens the firewall). The
+# domain joins the trusted-host list (Caddy passes the Host header through)
+# and ONE caddy process is kept alive. Its certificates live beside the
+# binary: the XDG dirs are set only around the spawn and restored right after,
+# so the service child started below never sees them. Missing or disabled =
+# nothing happens; the tunnel above stays as the shell's fallback.
+if (Test-Path $channelFile) {
+  try {
+    $channel = Get-Content $channelFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $direct = $channel.direct
+    if ($direct -and $direct.enabled -and $direct.domain) {
+      $directDomain = [string]$direct.domain
+      $directPort = if ($direct.publicPort) { [int]$direct.publicPort } else { 443 }
+      $directAuthority = if ($directPort -eq 443) { $directDomain } else { $directDomain + ':' + $directPort }
+      if ($mobileHosts -notcontains $directAuthority) { $mobileHosts += $directAuthority }
+      $env:DSH_WEB_TRUSTED_HOSTS = ($mobileHosts -join ' ')
+      Write-Output ("direct channel: https://" + $directAuthority + " (trusted host added)")
+      $directBin = if ($direct.bin) { Join-Path $root $direct.bin } else { Join-Path $root 'home\mobile\caddy\caddy.exe' }
+      $directConfig = if ($direct.config) { Join-Path $root $direct.config } else { Join-Path $root 'home\mobile\caddy\Caddyfile' }
+      if ((Test-Path $directBin) -and (Test-Path $directConfig)) {
+        $caddyProc = Get-CimInstance Win32_Process -Filter "Name='caddy.exe'" -ErrorAction SilentlyContinue |
+          Where-Object { $_.ExecutablePath -eq $directBin } | Select-Object -First 1
+        if (-not $caddyProc) {
+          # Same detached spawn as the natapp client (cmd carries the redirection:
+          # no caller handle is inherited). Caddy needs no console.
+          $caddyLog = Join-Path $root ("home\logs\caddy-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+          $xdgData = $env:XDG_DATA_HOME
+          $xdgConfig = $env:XDG_CONFIG_HOME
+          $env:XDG_DATA_HOME = Join-Path $root 'home\mobile\caddy\data'
+          $env:XDG_CONFIG_HOME = Join-Path $root 'home\mobile\caddy\config'
+          try {
+            Start-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/c {0} run --config={1} > {2} 2> {2}.err' -f $directBin, $directConfig, $caddyLog) | Out-Null
+          } finally {
+            $env:XDG_DATA_HOME = $xdgData
+            $env:XDG_CONFIG_HOME = $xdgConfig
+          }
+          Write-Output ("caddy started (log: " + $caddyLog + ")")
+        } else {
+          Write-Output "caddy already running (reused)"
+        }
+      } else {
+        Write-Output "direct channel enabled but caddy binary / Caddyfile missing under home\mobile\caddy - direct entry NOT started"
+      }
+    }
+  } catch {
+    Write-Output ("direct channel config unreadable: " + $_.Exception.Message)
+  }
+}
+
 # Ready poll with a 120s budget: this machine's cold boot measured 72-90s when
 # sidecar engines and plugin activation pile up — the old 90s poll was a
 # knife-edge and the retry then killed our own booting server (2026-12-15:

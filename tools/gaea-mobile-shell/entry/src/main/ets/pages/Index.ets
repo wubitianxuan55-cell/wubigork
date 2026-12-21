@@ -242,7 +242,7 @@ struct Index {
       // ① 随包字体：页面请求 ${基底}/__gaea_fonts/<key>.woff2，直接从内存里的 rawfile 内容供给
       //（键不带扩展名——FONT_KEYS 是 kai / song）
       const fontAt: number = url.indexOf(FONT_MARK)
-      if (fontAt > 0 && (url.startsWith(this.cfg.lanBaseUrl + FONT_MARK) || url.startsWith(this.cfg.wanBaseUrl + FONT_MARK))) {
+      if (fontAt > 0 && this.cfg.isKnownBase(url)) {
         let fontKey: string = url.slice(fontAt + FONT_MARK.length)
         const dot: number = fontKey.indexOf('.')
         if (dot > 0) {
@@ -251,9 +251,9 @@ struct Index {
         const bytes: Uint8Array | undefined = this.fontBytes.get(fontKey)
         return bytes === undefined ? null : GaeaAssets.fontResponse(bytes)
       }
-      // ② 界面包：只在走外网时接管；局域网那一路照旧走网络与 ArkWeb 缓存
+      // ② 界面包：只在走外网（直连或隧道）时接管；局域网那一路照旧走网络与 ArkWeb 缓存
       const assets: GaeaAssets | null = this.assets
-      if (assets === null || this.currentUrl !== this.cfg.wanBaseUrl || !GaeaAssets.isCombo(url)) {
+      if (assets === null || this.currentUrl === this.cfg.lanBaseUrl || !GaeaAssets.isCombo(url)) {
         return null
       }
       const ref: string = GaeaAssets.refOf(url)
@@ -482,9 +482,10 @@ struct Index {
     // 首屏兜底脚本要读的两个「已播」标记写进存储（session 模式看 sessionStorage
     // 的 :shown，daily 模式看 localStorage 的 :day），它随后读到即整体跳过。这样
     // 片子在壳里永远不上网络（媒体分段请求不走磁盘缓存），也不依赖宿主那道 UA 门
-    // 是否已生效（那道门管的是手机浏览器 / PWA）。只认壳自己的两个基底地址；规则
+    // 是否已生效（那道门管的是手机浏览器 / PWA）。只认壳自己的三个基底地址；规则
     // 给全通配。
-    const script: string = "(function(){var o=location.origin;if(o==='" + this.cfg.lanBaseUrl + "'||o==='" + this.cfg.wanBaseUrl + "'){try{localStorage.setItem('dsh-startup-screen:day',new Date().toISOString().slice(0,10));sessionStorage.setItem('dsh-startup-screen:shown','1')}catch(e){}" + THEME_REPORT_SCRIPT + "}})()"
+    const origins: Array<string> = this.cfg.origins().map((base: string): string => "o==='" + base + "'")
+    const script: string = "(function(){var o=location.origin;if(" + origins.join('||') + "){try{localStorage.setItem('dsh-startup-screen:day',new Date().toISOString().slice(0,10));sessionStorage.setItem('dsh-startup-screen:shown','1')}catch(e){}" + THEME_REPORT_SCRIPT + "}})()"
     // 两段（禁播 + 主题色上报）合成一条：同一条通配规则下只挂一个 ScriptItem
     // （2026-12-20 真机：拆成两条时第二条不上报）
     const item: ScriptItem = { script: script, scriptRules: ['*'] }

@@ -13,6 +13,12 @@
 # The host also needs the per-boot trusted-host list (computed by
 # scripts\start-v5-app.ps1 into DSH_WEB_TRUSTED_HOSTS); this script only opens
 # the transport. The red-team instance (3096) is never touched here.
+# Stale rows (2026-12-21): the router moved to AP mode, this machine's IPv4
+# changed, and the old row kept listening on an address that no longer existed
+# -- the LAN entry went silent with no error anywhere. Setup now drops every
+# row on this port whose listen address is not a current physical IPv4, -Check
+# flags them, and -Check also compares the shell's compile-time LAN address
+# with the machine (the shell has to be rebuilt when the subnet changes).
 #   powershell -File scripts\setup-mobile-lan.ps1           set up (admin)
 #   powershell -File scripts\setup-mobile-lan.ps1 -Check    read-only report
 #   powershell -File scripts\setup-mobile-lan.ps1 -Remove   uninstall both rows
@@ -23,6 +29,7 @@ param(
   [int]$Port = 3094
 )
 $ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $ruleName = "Gaea V5 mobile LAN (TCP $Port)"
 
 function Test-IsAdmin {
@@ -76,6 +83,14 @@ function Remove-AllPortProxies([string[]]$addresses) {
   }
 }
 
+function Remove-StalePortProxies([string[]]$live) {
+  $all = Get-PortProxyRows
+  foreach ($r in ($all | Where-Object { $_.ListenPort -eq $Port -and $live -notcontains $_.ListenAddress })) {
+    Remove-AllPortProxies @($r.ListenAddress)
+    Write-Output ("removed stale portproxy row: " + $r.ListenAddress + ":" + $Port + " -> " + $r.ConnectAddress + ":" + $r.ConnectPort)
+  }
+}
+
 function Test-ListenerMaterialized([string]$localAddress) {
   # The portproxy rule can exist while its underlying bind silently failed;
   # only a live LISTEN row proves the transport works.
@@ -125,10 +140,28 @@ if ($Check) {
   $rows = Get-PortProxyRows
   Write-Output ("portproxy rows: " + $rows.Count)
   foreach ($r in $rows) {
-    Write-Output ("  listen " + $r.ListenAddress + ":" + $r.ListenPort + " -> " + $r.ConnectAddress + ":" + $r.ConnectPort)
+    $stale = ($r.ListenPort -eq $Port) -and ($nicIps -notcontains $r.ListenAddress)
+    $mark = if ($stale) { "   STALE: listen address is not on any physical NIC (rerun the setup)" } else { "" }
+    Write-Output ("  listen " + $r.ListenAddress + ":" + $r.ListenPort + " -> " + $r.ConnectAddress + ":" + $r.ConnectPort + $mark)
   }
   if ($rows | Where-Object { $_.ListenAddress -eq '0.0.0.0' }) {
     Write-Output "  WARNING: wildcard row holds the port exclusively and blocks the host's 127.0.0.1 bind; rerun with -PerNic"
+  }
+  # The shell carries the LAN address as a compile-time constant: a subnet
+  # change strands it silently, and the phone then falls through to the tunnel
+  # even at home.
+  $netEts = Join-Path $root 'tools\gaea-mobile-shell\entry\src\main\ets\common\GaeaNet.ets'
+  if (Test-Path $netEts) {
+    $m = [regex]::Match((Get-Content $netEts -Raw -Encoding UTF8), "lanBaseUrl:\s*string\s*=\s*'([^']+)'")
+    $shellLan = if ($m.Success) { $m.Groups[1].Value } else { '' }
+    $shellHost = if ($shellLan -match '^https?://([^:/]+)') { $Matches[1] } else { '' }
+    if ($nicIps.Count -gt 0 -and $nicIps -notcontains $shellHost) {
+      Write-Output ("WARNING: shell lanBaseUrl " + $shellLan + " matches no physical IPv4 -- rebuild the shell (scripts\build-mobile-shell.ps1)")
+    } else {
+      Write-Output ("shell lanBaseUrl: " + $shellLan + " (matches this machine)")
+    }
+  } else {
+    Write-Output "shell lanBaseUrl: GaeaNet.ets not found under tools\gaea-mobile-shell"
   }
   $rule = Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
   if ($rule) {
@@ -158,7 +191,8 @@ if ($Check) {
 
 if ($Remove) {
   if (-not (Test-IsAdmin)) { throw "remove needs an elevated shell (netsh + firewall)" }
-  Remove-AllPortProxies (@('0.0.0.0') + $nicIps)
+  $every = @((Get-PortProxyRows | Where-Object { $_.ListenPort -eq $Port }) | Select-Object -ExpandProperty ListenAddress)
+  Remove-AllPortProxies (@('0.0.0.0') + $nicIps + $every)
   Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue
   Write-Output "removed portproxy rows and firewall rule"
   return
@@ -197,6 +231,9 @@ foreach ($ip in $nicIps) {
       "Mobile plan phase-1 stop condition: report, do not work around")
   }
 }
+# Rows for addresses this machine no longer has (subnet change) are dead weight:
+# drop them once the live ones are up.
+Remove-StalePortProxies $nicIps
 
 # Post-setup probes: loopback must still answer; the LAN path exercises the
 # portproxy. 403 on the LAN probe is expected until the host restarts with the

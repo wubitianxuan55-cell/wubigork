@@ -1,4 +1,4 @@
-# Gaea 手机壳构建与装机手册（2026-12-19 建；2026-12-20 更新到壳 1.3.0，mobile 阶段 5e）
+# Gaea 手机壳构建与装机手册（2026-12-19 建；2026-12-21 更新到壳 1.4.0）
 
 自用鸿蒙壳：ArkTS + ArkUI `Web` 组件加载 Gaea。源码在 `tools/gaea-mobile-shell/`，
 **命令行一条龙，不需要打开 DevEco Studio**——只借它的工具链（SDK / node / hvigor / JBR）。
@@ -128,9 +128,73 @@ powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
 
 ## 改地址
 
-内外网地址是编译期常量，在 `entry\src\main\ets\common\GaeaNet.ets` 的 `ShellConfig`
-（`lanBaseUrl` / `wanBaseUrl` / `probeTimeoutMs`），改完重出包。开机片抑制脚本也读这两个
-地址（只对这两个基底写「已播」标记），所以地址只此一处。
+三个基底都是编译期常量，在 `entry\src\main\ets\common\GaeaNet.ets` 的 `ShellConfig`
+（`lanBaseUrl` / `wanBaseUrl`＝直连 / `tunnelBaseUrl`＝隧道 / `probeTimeoutMs` /
+`lanGraceMs` / `directGraceMs`），改完重出包。开机片抑制脚本、随包字体拦截、界面包接管
+读的是同一份（`isKnownBase` / `origins`），所以地址只此一处。两条公网基底必须是
+`https://`——`check-mobile-entry` 守着：明文会把启动令牌和签名 cookie 裸露出去，非安全
+上下文下麦克风也不可用。
+
+**改了网段要两头一起改。** 2026-12-20 路由器改 AP、开发机从 `192.168.2.24` 变成
+`192.168.100.24`，壳里的常量和端口转发行却还是旧地址——手机在家里连 Wi-Fi 也掉到隧道
+去了，而且哪里都不报错，直到 12-21 才查出来。现在 `scripts\setup-mobile-lan.ps1 -Check`
+会把「监听地址已不在任何物理网卡上」的转发行标成 STALE，并把壳里的局域网地址和本机网卡
+对一遍；修法 = 管理员重跑 `setup-mobile-lan.ps1`（建新行、清死行）+ 重启宿主（信任清单）
++ 重出包装机。
+
+## 壳 1.4.0（2026-12-21）：IPv6 直连，隧道降为兜底
+
+用户令：手机端不再走 natapp 隧道，改走 wuDesk 那条路。wuDesk 的「服务器」（hbbs /
+hbbr）只说 RustDesk 自己的协议，不给 HTTP 转发；能复用的是为它开的**公网 IPv6 +
+`wudesk.dns.army`**（dynv6 动态域名，计划任务 `wuDesk DDNS` 每 5 分钟维护；来龙去脉、
+光猫与路由器的改法、排障命令见 `C:\AI\wuDesk\docs\REMOTE-ACCESS.md`）。家里的公网 IPv4
+走不通（光猫 WAN 是运营商内网），所以直连只有 IPv6 这一条：**所在网络得有 IPv6**——手机
+蜂窝基本都有，外面的 Wi-Fi 很多没有，所以隧道留着当兜底。
+
+**为什么是 HTTPS 直连而不是明文。** 原隧道是 `https://`（natapp 固定域名 HTTPS 隧道，
+证书也是 Let's Encrypt 签的，所以手机 ArkWeb 信任这家 CA 已有实证）。明文版一件新东西都
+不用装，但不划算：启动令牌和 30 天签名 cookie 明文上公网（宿主带 shell 工具）；非安全
+上下文下麦克风不可用，手机端语音输入直接废；稳定地址随前缀变，端口转发行还得跟着维护。
+
+**入口怎么搭**（开发机侧三件，宿主监听与桌面入口都不动）：
+
+1. **Caddy 2.11.9**，放 `home\mobile\caddy\caddy.exe`（不入库；官方 release 的
+   `caddy_2.11.9_windows_amd64.zip`，`caddy_2.11.9_checksums.txt` 里是 **SHA512**——
+   拿 SHA256 去比会对不上，下到的包是
+   `98753d5d4265…09b06871`）。`https://wudesk.dns.army` → `reverse_proxy 127.0.0.1:3094`：
+   证书自己向 Let's Encrypt 签、自己续（验证走 AAAA 记录进来），响应流式透传、WebSocket
+   透传，Host 头原样交给宿主；HTTP/3 关掉（防火墙只开 TCP，开了只会让客户端白试一次）。
+2. **`home\mobile\channel.json` 加 `direct` 段**（`domain` / `publicPort` / `bin` /
+   `config`），与 natapp 那几项同住一个文件。`scripts\setup-mobile-direct.ps1`（管理员，
+   幂等）按它**生成** `Caddyfile` 并建入站规则「Gaea V5 mobile direct (TCP 443)」（专用
+   网络、任意来源——从外面只有公网 IPv6 进得来）；`-Check` 是只读报告（Caddy、Caddyfile
+   是否与生成器一致、防火墙、本机 IPv6、域名解析、证书、探活），`-Remove` 只撤规则。
+   不要手改 Caddyfile：重跑脚本就会覆盖。
+3. **`scripts\start-v5-app.ps1`**：`direct` 段的域名进 `DSH_WEB_TRUSTED_HOSTS`（和局域网
+   地址、natapp 域名是同一份清单，所以**要重启宿主才生效**），并保活一个 caddy。证书存在
+   `home\mobile\caddy\data`——XDG 目录只在拉起那一刻设置、随即还原，宿主子进程看不到。
+   没开 `direct` 或没有 `direct` 段 = 什么都不发生。
+
+**壳怎么选**（`GaeaNet.ets`）：三个基底同时起探，按优先级 局域网 → 直连 → 隧道 取
+「已回音且通」的第一个；低优先级先回音时只给高优先级一小段宽限（远端先回、局域网
+500ms，隧道先回、直连 400ms）。纯蜂窝下不探局域网。日志行从 `base -> wan …` 变成
+`base -> direct …` / `base -> tunnel …` / `base -> lan …`，前面另有一行
+`base race won by <谁>`。
+
+**首次要配对**：`wudesk.dns.army` 是另一个源，手机第一次打开要输一次启动令牌
+（`home\run\web-url.txt`），之后 30 天签名 cookie 与隧道那份各算各的。
+
+| # | 项 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 局域网入口重建 | ✓ | `setup-mobile-lan.ps1 -Check`：只剩 `192.168.100.24:3094` 一行，探活 401（重启前 403）；`192.168.2.24` 死行已清 |
+| 2 | 信任清单 | ✓ | 启动器输出 `mobile trusted hosts: 192.168.100.24` 与 `direct channel: https://wudesk.dns.army (trusted host added)`；桌面首字节 57ms、图标 200 |
+| 3 | 守门 | ✓ | `check-mobile-entry` 加两条钉子（直连通道的开口边界与配置位置、公网两条基底必须 https） |
+| 4 | 出包 | ✓ 未装机 | 壳 1.4.0 / versionCode 1000005 已签名；`version.json` 已发布 |
+| 5 | 证书签发 | 待 | 13:44 首次签发失败：LE「Unable to contact … no IPv4 addresses to try as fallback」——当时光猫的 IPv6 又断了（13:25 起，光猫通、公网不通，`ddns.log` 有记）。链路恢复后 caddy 自己重试 |
+| 6 | 外网 443 可达 | 待 | ping.pe 对照：443 与 21116 同时 95 节点全败——链路断着，测不出 443 本身通不通；恢复后重测 |
+| 7 | 蜂窝冷开走直连 | 待（手机不在） | 应打出 `base -> direct https://wudesk.dns.army` |
+| 8 | 没有 IPv6 时落回隧道 | 待（手机不在） | 无 IPv6 网络下冷开应打出 `base -> tunnel …` |
+| 9 | 首次配对、流式、上传、语音输入 | 待（手机不在） | 配对一次后逐项手测 |
 
 ## 真机验收（2026-12-19，Mate 70 Pro+ / HarmonyOS 7.0.0.111，壳 1.1.0）
 
@@ -398,3 +462,23 @@ PWA、壳、桌面上的窄窗口走的是同一套。代码分三处：
   是结果值的 JSON 序列化——脚本自己返回字符串时要解两层；`onInterceptRequest` 里先
   `setResponseIsReady(false)` 占位、数据备好后再 `setResponseIsReady(true)`，不然请求
   一直挂着。
+- **直连不通按这个顺序查**：① `powershell -File scripts\setup-mobile-direct.ps1 -Check`
+  （caddy 在不在、Caddyfile 是否与生成器一致、防火墙、本机公网 IPv6、域名解析到哪、
+  证书、本机探活）→ ② 光猫以外的 IPv6 通不通：先 `ping -6 fe80::1%19`（光猫），再
+  `curl.exe -g -6 -m 6 https://[2400:3200::1]/`——**前者通、后者不通 = 断在光猫以外，和
+  本机无关**；`C:\dev\rustdesk-server\data\ddns.log` 的 `ipv6 beyond the ONT` 行有
+  时间线。重启光猫能恢复（2026-12-21 早上实测）。别拿 ping 判 IPv6（电信对 ICMPv6
+  限速，这台 Windows 默认也不回 IPv6 回显）→ ③ 外网到底连不连得上：内置浏览器开
+  `https://tcp.ping.pe/wudesk.dns.army:443`，十几秒后数 `successful` / `failed`；同一
+  地址的 `:21116` 作对照（今早 94 节点全通）→ ④ 本机探活回 403 = 宿主不是带着域名启动
+  的，重启宿主。
+- **证书签不出来**：Caddy 日志在 `home\logs\caddy-<时间>.log.err`。`Unable to contact
+  "wudesk.dns.army" at "240e:…", no IPv4 addresses to try as fallback` = Let's Encrypt
+  的验证节点连不进来 = 入站 IPv6 断着（TLS-ALPN 与 HTTP-01 两种验证倒在同一句话上，
+  看着像两次失败，其实是一个原因）。链路恢复后 caddy 自己重试；想立刻重试就结束
+  caddy 进程、再跑一次启动器。**先建防火墙规则再起 caddy**——首次验证在启动后几秒内
+  就到。
+- **Caddy 标准版不带任何 DNS 提供商模块**（`caddy list-modules` 里没有
+  `dns.providers.*`）。Let's Encrypt 的两种验证只走 80 / 443；要是这两个口被运营商封了
+  （国内家宽常见，本机是否如此**尚未测出**——见 1.4.0 验收表第 6 行），就得换 DNS-01
+  验证 + 非标准端口，那要另配工具，记在这里免得到时重查。

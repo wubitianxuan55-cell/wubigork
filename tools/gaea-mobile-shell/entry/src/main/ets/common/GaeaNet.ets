@@ -3,15 +3,18 @@ import connection from '@ohos.net.connection'
 import hilog from '@ohos.hilog'
 import { BusinessError } from '@kit.BasicServicesKit'
 
-// 内外网自动切换（照 OA 案例 auto 语义）：优先局域网，不通才走外网。
+// 三个基底按优先级选：局域网 → 直连 → 隧道。全部并发起探，谁先回音、且比它高的
+// 都已回音就用谁；低优先级先回音时只给高优先级一小段宽限（Candidate.graceMs）。
 // 探测对象用 gaea-desktop 的匿名图标路由——任何 HTTP 应答（200/401）都算
 // 「宿主活着」，连接层失败才算不可达。
 //
-// 2026-12-20 改成两步（蜂窝下冷开实测白等 3.4 秒才切外网）：
-// ① 当前默认网络是纯蜂窝时，局域网地址根本不可达——不探，直接探外网；
-// ② 有 Wi-Fi / 有线时两边并行探：局域网先回音就用局域网；外网先回音时只给
-//    局域网一小段宽限（家里通常 50 毫秒内回音），到点还没回音就用外网，
-//    不再等满一个探测超时。
+//   局域网  开发机的内网地址（2026-12-20 路由器改 AP 后是 192.168.100.24，光猫上
+//           做了静态绑定）。当前默认网络是纯蜂窝时不探——根本不可达（实测白等）。
+//   直连    开发机的公网 IPv6 + 动态域名，家里自己开的入口，HTTPS 由开发机上的
+//           Caddy 终止（2026-12-21 起）。所在网络得有 IPv6：手机蜂窝基本都有，
+//           外面的 Wi-Fi 很多没有。不再经第三方，也不吃隧道的限速。
+//   隧道    natapp 固定域名隧道（IPv4）。直连不通时的兜底：所在网络没有 IPv6、
+//           或光猫的 IPv6 悄悄断掉时自动落回。
 
 // hilog 域号与标签（真机排障：hdc shell hilog | grep GaeaShell）
 export const LOG_DOMAIN: number = 0x0000
@@ -21,18 +24,41 @@ export const LOG_TAG: string = 'GaeaShell'
 const PROBE_PATH: string = '/gaea-desktop/icon-256.png'
 
 export interface GaeaBase {
+  // lan | direct | tunnel；none = 都不通（仍指向局域网：ArkWeb 的错误页比空屏信息多）
   kind: string
   url: string
+}
+
+// 一个探测候选；数组下标即优先级
+interface Candidate {
+  kind: string
+  url: string
+  // 它先回音之后，留给每个更高优先级候选的宽限
+  graceMs: number
 }
 
 // 地址是编译期常量，改这里重出包（原先的 rawfile/shell-config.json 从没被代码
 // 读过，是死文件，已删——别再照旧手册去改它）。
 export class ShellConfig {
-  lanBaseUrl: string = 'http://192.168.2.24:3094'
-  wanBaseUrl: string = 'https://wubitianxuan.nat100.top'
+  lanBaseUrl: string = 'http://192.168.100.24:3094'
+  wanBaseUrl: string = 'https://wudesk.dns.army'
+  tunnelBaseUrl: string = 'https://wubitianxuan.nat100.top'
   probeTimeoutMs: number = 2500
-  // 外网先回音之后，留给局域网的宽限
+  // 远端先回音之后，留给局域网的宽限（家里通常 50 毫秒内回音）
   lanGraceMs: number = 500
+  // 隧道先回音之后，留给直连的宽限（直连的链路快一个量级，值得多等这一下）
+  directGraceMs: number = 400
+
+  // 请求是不是发给我们自己的三个基底之一
+  isKnownBase(url: string): boolean {
+    return url.startsWith(this.lanBaseUrl) || url.startsWith(this.wanBaseUrl) || url.startsWith(this.tunnelBaseUrl)
+  }
+
+  // 三个基底的 origin 列表（页面脚本里比对 location.origin 用）
+  origins(): Array<string> {
+    const list: Array<string> = [this.lanBaseUrl, this.wanBaseUrl, this.tunnelBaseUrl]
+    return list
+  }
 }
 
 export class GaeaNet {
@@ -73,48 +99,84 @@ export class GaeaNet {
     }
   }
 
-  static async pickBase(cfg: ShellConfig): Promise<GaeaBase> {
-    if (!GaeaNet.hasLanBearer()) {
-      hilog.info(LOG_DOMAIN, LOG_TAG, 'cellular only: skipping the lan probe')
-      const wanOk = await GaeaNet.probe(cfg.wanBaseUrl, cfg.probeTimeoutMs)
-      if (wanOk) {
-        return { kind: 'wan', url: cfg.wanBaseUrl } as GaeaBase
-      }
-      return { kind: 'none', url: cfg.lanBaseUrl } as GaeaBase
-    }
-    return GaeaNet.raceBase(cfg)
-  }
-
-  // 两边并行探，局域网优先
-  static raceBase(cfg: ShellConfig): Promise<GaeaBase> {
+  static pickBase(cfg: ShellConfig): Promise<GaeaBase> {
     return new Promise<GaeaBase>((resolve) => {
-      let settled = false
-      let lanAnswered = false
-      const finish = (base: GaeaBase): void => {
-        if (!settled) {
-          settled = true
-          resolve(base)
-        }
+      const hasLan: boolean = GaeaNet.hasLanBearer()
+      if (!hasLan) {
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'cellular only: skipping the lan probe')
       }
-      GaeaNet.probe(cfg.lanBaseUrl, cfg.probeTimeoutMs).then((ok: boolean) => {
-        lanAnswered = true
-        if (ok) {
-          finish({ kind: 'lan', url: cfg.lanBaseUrl } as GaeaBase)
+      const candidates: Array<Candidate> = [
+        { kind: 'lan', url: cfg.lanBaseUrl, graceMs: 0 } as Candidate,
+        { kind: 'direct', url: cfg.wanBaseUrl, graceMs: cfg.lanGraceMs } as Candidate,
+        { kind: 'tunnel', url: cfg.tunnelBaseUrl, graceMs: cfg.directGraceMs } as Candidate
+      ]
+      const probes: Array<Promise<boolean>> = [
+        hasLan ? GaeaNet.probe(cfg.lanBaseUrl, cfg.probeTimeoutMs) : Promise.resolve(false),
+        GaeaNet.probe(cfg.wanBaseUrl, cfg.probeTimeoutMs),
+        GaeaNet.probe(cfg.tunnelBaseUrl, cfg.probeTimeoutMs)
+      ]
+      // 与 candidates 同下标：-1 还没回音，0 不通，1 通
+      const state: Array<number> = [-1, -1, -1]
+      const timers: Array<number> = []
+      let settled = false
+      const finish = (base: GaeaBase): void => {
+        if (settled) {
+          return
         }
-      })
-      GaeaNet.probe(cfg.wanBaseUrl, cfg.probeTimeoutMs).then((ok: boolean) => {
-        if (ok) {
-          setTimeout(() => {
-            if (!lanAnswered) {
-              finish({ kind: 'wan', url: cfg.wanBaseUrl } as GaeaBase)
-            }
-          }, cfg.lanGraceMs)
+        settled = true
+        for (const t of timers) {
+          clearTimeout(t)
         }
-      })
-      // 两边都没回音：仍指向局域网（ArkWeb 的错误页比空屏信息多）
-      setTimeout(() => {
+        resolve(base)
+      }
+      // 从高往低找第一个「通」的候选；比它高的必须都已回音
+      const evaluate = (): void => {
+        if (settled) {
+          return
+        }
+        for (let i = 0; i < candidates.length; i++) {
+          if (state[i] === -1) {
+            return
+          }
+          if (state[i] === 1) {
+            hilog.info(LOG_DOMAIN, LOG_TAG, 'base race won by %{public}s (%{public}s)', candidates[i].kind, candidates[i].url)
+            finish({ kind: candidates[i].kind, url: candidates[i].url } as GaeaBase)
+            return
+          }
+        }
         finish({ kind: 'none', url: cfg.lanBaseUrl } as GaeaBase)
-      }, cfg.probeTimeoutMs + cfg.lanGraceMs + 800)
+      }
+      const onAnswer = (index: number, ok: boolean): void => {
+        if (settled || state[index] !== -1) {
+          return
+        }
+        state[index] = ok ? 1 : 0
+        if (ok) {
+          // 比它高的还没回音：各给自己的宽限，到点记为不通
+          for (let h = 0; h < index; h++) {
+            const hi: number = h
+            if (state[hi] === -1) {
+              timers.push(setTimeout(() => {
+                if (state[hi] === -1) {
+                  state[hi] = 0
+                }
+                evaluate()
+              }, candidates[hi].graceMs))
+            }
+          }
+        }
+        evaluate()
+      }
+      for (let i = 0; i < probes.length; i++) {
+        const at: number = i
+        probes[i].then((ok: boolean): void => {
+          onAnswer(at, ok)
+        })
+      }
+      // 总闸：万一哪个探测既不回音也不超时
+      timers.push(setTimeout(() => {
+        finish({ kind: 'none', url: cfg.lanBaseUrl } as GaeaBase)
+      }, cfg.probeTimeoutMs + cfg.lanGraceMs + 800))
     })
   }
 }
