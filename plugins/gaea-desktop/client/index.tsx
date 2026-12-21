@@ -15,8 +15,10 @@
 //     （选择器不依赖构建哈希类名，侧边对话输入器同形态受益）。
 //   反馈（原 gaea-feedback）：右栏「反馈」页签 + 引导页入口；数据面走宿主半边
 //     /api/gaea-feedback，本地落盘、可回看/撤回/多选导出 md，不做外发。
-//   手机模式（2026-12-19，phone.tsx）：视口 <768px 时的底部板块栏 + 「更多」面板 +
+//   手机模式（client/mobile/）：视口 <768px 时独立渲染的底部板块栏 + 「更多」面板 +
 //     外壳样式（抽屉横条、顶栏座命中区、会话页头）；桌面端不渲染。
+//   壳的任务提醒桥（client/mobile/shellBridge.ts，只在鸿蒙壳里装）：把在跑的会话数、
+//     一轮答完 / 开始等确认报给壳，壳在后台发本地通知；点通知回来打开那个会话。
 //
 // 开机动画归独立上游件 dsh-boot-suite@2.16.19（2026-12-18），旧 dsh-boot-video 已退场
 //（check-patch-yaml 禁其回潮）；宿主半边的导入片防重装备份也随死代码删除
@@ -27,7 +29,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconEditOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MARK_DATA_URL } from './mark.ts'
 import { GaeaFrame as BoardConversationFrame, GaeaHomePanel as BoardLauncherHome } from './boardHomes.tsx'
-import { phoneApply } from './phone.tsx'
+import { phoneApply } from './mobile/PhoneShell.tsx'
+import { shellBridgeApply } from './mobile/shellBridge.ts'
 
 // sidebarRight 服务本面板从不读（只挂 sidebarRightTabs），不入 inject（2026-12-19 审计）
 export const inject = ['slots', 'sidebarRightTabs']
@@ -510,4 +513,5 @@ export function apply(ctx: any): void {
   feedbackApply(ctx)
   titlebarStart()
   phoneApply(ctx)
+  shellBridgeApply(ctx)
 }

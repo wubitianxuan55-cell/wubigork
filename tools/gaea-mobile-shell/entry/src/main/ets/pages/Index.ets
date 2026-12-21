@@ -4,10 +4,13 @@ import hilog from '@ohos.hilog'
 import window from '@ohos.window'
 import common from '@ohos.app.ability.common'
 import { BusinessError } from '@kit.BasicServicesKit'
+import { OpenLinkOptions } from '@kit.AbilityKit'
 import { GaeaBase, GaeaNet, LOG_DOMAIN, LOG_TAG, ShellConfig } from '../common/GaeaNet'
 import { AssetRef, FONT_MARK, GaeaAssets } from '../common/GaeaAssets'
 import { GaeaUpdater, ShellUpdate } from '../common/GaeaUpdater'
 import { GaeaPerm } from '../common/GaeaPerm'
+import { GaeaNotify } from '../common/GaeaNotify'
+import { GaeaDownloads } from '../common/GaeaDownload'
 import { FilmInfo, GaeaFilm, NAV_PAGE_DARK_BG, NAV_PAGE_DARK_CONTENT, NAV_PAGE_LIGHT_BG, NAV_PAGE_LIGHT_CONTENT } from '../common/GaeaFilm'
 
 // Gaea 手机壳主页面：ArkUI Web 组件加载 Gaea。返回键走网页历史；网络
@@ -25,7 +28,13 @@ import { FilmInfo, GaeaFilm, NAV_PAGE_DARK_BG, NAV_PAGE_DARK_CONTENT, NAV_PAGE_L
 
 // 壳身份后缀，接在 ArkWeb 默认 UA 之后。默认 UA 已含 OpenHarmony——宿主的手机
 // UA 门据此禁播开机动画，后缀只让壳在日志里可辨认。
-const UA_SUFFIX: string = ' GaeaShell/1.0'
+//
+// 「Android」一枚是给上游前端看的（2026-12-21 真机钉死）：上游的手机判定
+// isMobileDevice() 是写死的 UA 正则 /Android|iPhone|iPad|iPod/i，不认 OpenHarmony，
+// 鸿蒙上整套「手机行为」都不开——输入条自动聚焦（一进会话板块软键盘就弹出来）、
+// 发送后不收键盘（答正文被挤在输入条上面那一条里）、模型选择器走桌面档。默认 UA
+// 原样保留（OpenHarmony 在前），宿主的门两头都认。
+const UA_SUFFIX: string = ' GaeaShell/1.0 Android'
 // 网络切换瞬间会连发事件，等栈稳一下再探
 const REPROBE_DELAY_MS: number = 1000
 // Web 组件首绘前的底色，与 PWA 清单 background_color 同源（开机遮罩已改随片底走暗色）
@@ -46,6 +55,22 @@ const PAGE_DARK_SCRIPT: string = "String(document.body.hasAttribute('data-ds-dar
 const THEME_REPORT_SCRIPT: string = "(function(){var last='';var cv=document.createElement('canvas');cv.width=1;cv.height=1;var cx=cv.getContext('2d');function h(n){return('0'+n.toString(16)).slice(-2)}function probe(){try{var m=document.querySelector('meta[name=theme-color]');if(!m||!m.content||!cx)return;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=m.content;cx.fillRect(0,0,1,1);var p=cx.getImageData(0,0,1,1).data;if(p[3]<250)return;var lum=(0.2126*p[0]+0.7152*p[1]+0.0722*p[2])/255;var out='#'+h(p[0])+h(p[1])+h(p[2])+(lum<0.5?'|d':'|l');if(out!==last){last=out;console.info('GaeaShell:theme:'+out)}}catch(e){}}function arm(){var o=new MutationObserver(probe);o.observe(document.head,{childList:true,subtree:true,attributes:true,attributeFilter:['content']});probe()}if(document.head){arm()}else{document.addEventListener('DOMContentLoaded',arm)}})()"
 // 上报消息前缀；消息体 = #rrggbb|d 或 #rrggbb|l
 const THEME_PREFIX: string = 'GaeaShell:theme:'
+// 页面 → 壳 的任务提醒桥（gaea-desktop client/mobile/shellBridge.ts）：消息体是一行 JSON。
+// 页面只在壳里装这座桥，所以桌面浏览器 / 手机浏览器那边永远没有消息过来。
+const BRIDGE_PREFIX: string = 'GaeaShell:b:'
+// busy = 在跑的会话数；done = 一轮答完（ms = 这一轮跑了多久，-1 = 未知）；ask = 开始等审批 / 提问
+interface BridgeMessage {
+  t?: string
+  n?: number
+  id?: string
+  title?: string
+  ms?: number
+}
+// 页面可见性 / 网络事件探针：定排障用（「回前台页面是灰的」一类问题先看这几行）。字符串里不出现反斜杠。
+// 开头的分号不能省：它接在主题上报那段（以 `})()` 结尾的表达式语句）后面，不加就是「拿探针
+// 当参数去调用前一段的返回值」，抛 TypeError、探针一行都不出（2026-12-21 真机踩到）。
+const PROBE_PREFIX: string = 'GaeaShell:x:'
+const PROBE_SCRIPT: string = ";(function(){var say=function(t){console.info('GaeaShell:x:'+t)};document.addEventListener('visibilitychange',function(){say('vis '+document.visibilityState)});window.addEventListener('pagehide',function(){say('evt pagehide')});window.addEventListener('pageshow',function(e){say('evt pageshow '+(e.persisted?'persisted':'fresh'))});window.addEventListener('online',function(){say('net online')});window.addEventListener('offline',function(){say('net offline')})})()"
 // 开机片溶入 / 揭幕时长，与网页模板的转场 600ms 对齐
 const FILM_FADE_MS: number = 600
 // 随包开机片的 rawfile 文件名。刻意不走字面量 $rawfile('boot-film.mp4')：编译器会
@@ -119,6 +144,13 @@ struct Index {
   private updateDismissed: number = 0
   // 回前台时 EntryAbility 记一笔（AppStorage），这里据此节流重查
   @StorageLink('gaeaForegroundTick') @Watch('onForegroundTick') foregroundTick: number = 0
+  // 点通知回来要打开的会话（EntryAbility 记进 AppStorage；页面就绪后交给网页）
+  @StorageLink('gaeaOpenSession') openSession: string = ''
+  @StorageLink('gaeaOpenTick') @Watch('onOpenTick') openTick: number = 0
+  // 主文档加载失败（宿主休眠 / 断网 / 基底换了）：盖一张「连不上 Gaea」卡给重试，
+  // 而不是把内核的错误页直接怼在脸上
+  @State unreachable: boolean = false
+  @State unreachableDetail: string = ''
 
   aboutToAppear(): void {
     this.film = GaeaFilm.bundled()
@@ -128,6 +160,8 @@ struct Index {
     const host = this.getUIContext().getHostContext()
     if (host !== undefined) {
       this.assets = GaeaAssets.open((host as common.UIAbilityContext).filesDir)
+      // 网页里的下载由壳接管（绘梦存图 / 文档成稿）
+      GaeaDownloads.install(host as common.UIAbilityContext)
     }
     this.fontsReady = this.loadShellFonts(host === undefined ? null : host as common.UIAbilityContext)
     this.applyBase()
@@ -203,7 +237,15 @@ struct Index {
     // 只认最后一次探测的结果：重探测叠在一起时，晚到的旧结果不许覆盖新的
     const seq: number = ++this.probeSeq
     this.fontsReady.then((): Promise<GaeaBase> => GaeaNet.pickBase(this.cfg)).then((base: GaeaBase) => {
-      if (seq !== this.probeSeq || base.url === this.currentUrl) {
+      if (seq !== this.probeSeq) {
+        return
+      }
+      if (base.url === this.currentUrl) {
+        // 基底没变但上一载是失败的（点了重试 / 网络回来了）：同一地址再载一次
+        if (this.unreachable) {
+          this.loading = true
+          this.open(base.url)
+        }
         return
       }
       hilog.info(LOG_DOMAIN, LOG_TAG, 'base -> %{public}s %{public}s', base.kind, base.url)
@@ -244,6 +286,105 @@ struct Index {
 
   private onForegroundTick(): void {
     this.checkForUpdate('foreground')
+  }
+
+  private onOpenTick(): void {
+    this.deliverOpenRequest()
+  }
+
+  // 点通知回来要打开的会话：页面就绪后才交得出（冷开时页面要好几秒才起来）
+  private deliverOpenRequest(): void {
+    if (!this.pageSettled || !this.attached || this.openSession === '') {
+      return
+    }
+    const sessionId: string = this.openSession
+    this.openSession = ''
+    const script: string = 'window.__gaeaShell&&window.__gaeaShell.emit({t:"open",sessionId:' + JSON.stringify(sessionId) + '})'
+    this.controller.runJavaScript(script).then((): void => {
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'open request handed to the page')
+    }).catch((err: BusinessError) => {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'open request not delivered: %{public}s', err.message)
+    })
+  }
+
+  // 网页 → 壳 的任务提醒桥（见 BRIDGE_PREFIX）
+  private onBridgeMessage(body: string): void {
+    let message: BridgeMessage
+    try {
+      message = JSON.parse(body) as BridgeMessage
+    } catch (e) {
+      return
+    }
+    const host = this.getUIContext().getHostContext()
+    if (host === undefined) {
+      return
+    }
+    if (message.t === 'busy' && typeof message.n === 'number') {
+      GaeaNotify.setBusy(message.n)
+      return
+    }
+    if ((message.t === 'done' || message.t === 'ask') && typeof message.id === 'string' && message.id !== '') {
+      const title: string = typeof message.title === 'string' ? message.title : ''
+      const turnMs: number = typeof message.ms === 'number' ? message.ms : -1
+      GaeaNotify.event(host as common.UIAbilityContext, message.t, message.id, title, turnMs)
+    }
+  }
+
+  // 「连不上 Gaea」卡上的重试：重探基底并重载（同一基底也重载，所以先清 currentUrl）
+  private retryLoad(): void {
+    this.unreachable = false
+    this.loading = true
+    this.currentUrl = ''
+    this.applyBase()
+  }
+
+  // 站外地址：http(s) 且不是我们自己的三个基底
+  private isExternal(url: string): boolean {
+    return (url.indexOf('http://') === 0 || url.indexOf('https://') === 0) && !this.cfg.isKnownBase(url)
+  }
+
+  // 外链交给系统浏览器：壳里只有 Gaea 一个视图，不让别的网站把它顶掉
+  private openInSystemBrowser(url: string): void {
+    const host = this.getUIContext().getHostContext()
+    if (host === undefined) {
+      return
+    }
+    (host as common.UIAbilityContext).openLink(url, { appLinkingOnly: false } as OpenLinkOptions).then((): void => {
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'external link opened in the system browser: %{public}s', url)
+    }).catch((err: BusinessError) => {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'external link not opened: %{public}d %{public}s', err.code, err.message)
+    })
+  }
+
+  // 新窗口（target=_blank / window.open）：壳不开第二个窗口——这版 SDK 的 ControllerHandler
+  // 只有 setWebController，不绑控制器弹窗就不会被创建。站外地址交给系统浏览器，站内的在
+  // 当前视图里打开。依赖弹窗回传的网页流程（OAuth 弹窗登录）在壳里因此不成立：账号登录在
+  // 桌面端做。
+  private onNewWindow(event: OnWindowNewEvent): void {
+    const url: string = event.targetUrl
+    if (this.isExternal(url)) {
+      this.openInSystemBrowser(url)
+      return
+    }
+    if (url !== '' && url !== 'about:blank') {
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'in-app window opened in place: %{public}s', url)
+      this.controller.loadUrl(url)
+    }
+  }
+
+  // 当前视图里的整页站外跳转（不带 target=_blank 的外链）同样交给系统浏览器。
+  // 重定向不拦——登录回跳一类流程靠它走完
+  private interceptLoad(event: OnLoadInterceptEvent): boolean {
+    try {
+      const request: WebResourceRequest = event.data
+      if (request.isMainFrame() && !request.isRedirect() && this.isExternal(request.getRequestUrl())) {
+        this.openInSystemBrowser(request.getRequestUrl())
+        return true
+      }
+    } catch (e) {
+      // 判不了就照常加载
+    }
+    return false
   }
 
   private dismissUpdate(): void {
@@ -397,20 +538,36 @@ struct Index {
     }
   }
 
-  private settlePage(): void {
-    // 只认首载的结果；之后的热切重载与开机片无关
+  private settlePage(failed: boolean): void {
     this.clearHistoryAfterHotSwitch()
-    this.scheduleAssetSync()
-    if (this.pageSettled) {
+    if (failed) {
+      // 失败的那一载：开机片不必再等（露出「连不上」卡）；要打开的会话留着，等下一载成功再交。
+      // 「连不上」卡是浅色的：系统栏按浅色上（片还没揭完就先记着，揭幕时再上）
+      this.pageSettled = true
+      this.setNavBar(NAV_PAGE_LIGHT_BG, NAV_PAGE_LIGHT_CONTENT)
+      if (this.filmEnded) {
+        this.reveal('page failed')
+      }
       return
     }
-    this.pageSettled = true
+    this.unreachable = false
+    this.scheduleAssetSync()
+    // 网页已经能收消息了：把攒着的「打开这个会话」交出去（点通知回来 / 冷开时带来的）
+    this.deliverOpenRequest()
     this.applyPageNavBar()
-    setTimeout(() => {
-      this.checkForUpdate('page loaded')
-    }, UPDATE_CHECK_DELAY_MS)
-    if (this.filmEnded) {
-      this.reveal('page loaded')
+    if (!this.pageSettled) {
+      this.pageSettled = true
+      // 本地通知要用户在系统弹窗里点一次「允许」：首次页面就绪时问一次（见 GaeaNotify）
+      const host = this.getUIContext().getHostContext()
+      if (host !== undefined) {
+        GaeaNotify.requestOnce(host as common.UIAbilityContext)
+      }
+      setTimeout(() => {
+        this.checkForUpdate('page loaded')
+      }, UPDATE_CHECK_DELAY_MS)
+      if (this.filmEnded) {
+        this.reveal('page loaded')
+      }
     }
   }
 
@@ -483,6 +640,14 @@ struct Index {
   private onPageConsole(event: OnConsoleEvent): boolean {
     // 页面主题色上报（见 THEME_REPORT_SCRIPT）：状态栏 / 导航条跟随。回 true = 不再进 hilog
     const message: string = event.message.getMessage()
+    if (message.startsWith(BRIDGE_PREFIX)) {
+      this.onBridgeMessage(message.slice(BRIDGE_PREFIX.length))
+      return true
+    }
+    if (message.startsWith(PROBE_PREFIX)) {
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'page %{public}s', message.slice(PROBE_PREFIX.length))
+      return true
+    }
     if (message.startsWith(ASSET_PREFIX)) {
       // 界面包副本的查看 / 清空（工具箱经 CDP 发 console.info；清了之后外网启动重新从网络取）
       const assets: GaeaAssets | null = this.assets
@@ -550,7 +715,7 @@ struct Index {
     // 是否已生效（那道门管的是手机浏览器 / PWA）。只认壳自己的三个基底地址；规则
     // 给全通配。
     const origins: Array<string> = this.cfg.origins().map((base: string): string => "o==='" + base + "'")
-    const script: string = "(function(){var o=location.origin;if(" + origins.join('||') + "){try{localStorage.setItem('dsh-startup-screen:day',new Date().toISOString().slice(0,10));sessionStorage.setItem('dsh-startup-screen:shown','1')}catch(e){}" + THEME_REPORT_SCRIPT + "}})()"
+    const script: string = "(function(){var o=location.origin;if(" + origins.join('||') + "){try{localStorage.setItem('dsh-startup-screen:day',new Date().toISOString().slice(0,10));sessionStorage.setItem('dsh-startup-screen:shown','1')}catch(e){}" + THEME_REPORT_SCRIPT + PROBE_SCRIPT + "}})()"
     // 两段（禁播 + 主题色上报）合成一条：同一条通配规则下只挂一个 ScriptItem
     // （2026-12-20 真机：拆成两条时第二条不上报）
     const item: ScriptItem = { script: script, scriptRules: ['*'] }
@@ -565,6 +730,11 @@ struct Index {
         .domStorageAccess(true)
         .javaScriptAccess(true)
         .javaScriptOnDocumentStart(this.splashSuppressScripts())
+        .multiWindowAccess(true)
+        .onWindowNew((event: OnWindowNewEvent) => {
+          this.onNewWindow(event)
+        })
+        .onLoadIntercept((event: OnLoadInterceptEvent): boolean => this.interceptLoad(event))
         .onInterceptRequest((event: OnInterceptRequestEvent): WebResourceResponse | null => this.interceptRequest(event))
         .onConsole((event: OnConsoleEvent) => this.onPageConsole(event))
         .zoomAccess(false)
@@ -585,13 +755,18 @@ struct Index {
           }
         })
         .onPageBegin(() => {
+          // 新的一载开始：上一载的失败态作废（重试 / 网络回来后的重载都从这里翻篇）
+          this.unreachable = false
           // 网页自己接管画面，撤遮罩；热切载入除外（等到有结果，见 clearHistoryAfterHotSwitch）
           if (!this.hotSwitch) {
             this.loading = false
           }
         })
         .onPageEnd(() => {
-          this.settlePage()
+          // 主文档加载失败时 onErrorReceive 之后 onPageEnd 照样会触发（错误页也算一次
+          // 「加载结束」）：失败态还在就按失败收尾，别把它当成功清掉——否则屏幕上只剩
+          // 一片空白，没有「连不上」卡（2026-12-22 飞行模式冷开踩到）
+          this.settlePage(this.unreachable)
           this.controller.runJavaScript(DIAG_SCRIPT).then((env: string) => {
             hilog.info(LOG_DOMAIN, LOG_TAG, 'page env %{public}s', env)
           }).catch((err: BusinessError) => {
@@ -599,10 +774,14 @@ struct Index {
           })
         })
         .onErrorReceive((event: OnErrorReceiveEvent) => {
-          // 主文档加载失败：撤遮罩，露出 ArkWeb 的错误页；开机片也不必再等
+          // 主文档加载失败：撤遮罩、盖「连不上」卡（内核的错误页压在卡底下）；开机片也不必再等
           hilog.warn(LOG_DOMAIN, LOG_TAG, 'page error %{public}d %{public}s: %{public}s', event.error.getErrorCode(), event.error.getErrorInfo(), event.request.getRequestUrl())
           this.loading = false
-          this.settlePage()
+          if (event.request.isMainFrame()) {
+            this.unreachable = true
+            this.unreachableDetail = '错误 ' + event.error.getErrorCode().toString() + ' · ' + this.currentUrl
+          }
+          this.settlePage(true)
         })
         .onShowFileSelector((event: OnShowFileSelectorEvent) => {
           // 返回 false = 走系统文件选择面板
@@ -666,6 +845,34 @@ struct Index {
         .backgroundColor('#d91f1f26')
         .alignItems(VerticalAlign.Center)
         .margin({ top: 6 })
+      }
+      if (this.unreachable) {
+        // 「连不上 Gaea」卡：只占自己那一块（卡以外的触摸落到底下压着的内核错误页）。
+        // 浅底深字——内核错误页本身就是浅色的
+        Column({ space: 10 }) {
+          Text('连不上 Gaea').fontSize(18).fontWeight(FontWeight.Medium).fontColor('#1f1f1f')
+          Text('开发机可能休眠或断网了，换到能连上的网络后再试。')
+            .fontSize(13)
+            .fontColor('#5c5c5c')
+            .textAlign(TextAlign.Center)
+          Text(this.unreachableDetail)
+            .fontSize(11)
+            .fontColor('#8a8a8a')
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          Button('重试')
+            .height(38)
+            .fontSize(14)
+            .onClick(() => {
+              this.retryLoad()
+            })
+        }
+        .width('84%')
+        .padding({ left: 22, right: 22, top: 20, bottom: 20 })
+        .borderRadius(20)
+        .backgroundColor('#ffffff')
+        .alignItems(HorizontalAlign.Center)
+        .margin({ top: 140 })
       }
       if (this.filmStage !== FilmStage.Gone) {
         // 壳自己的开机片：手机专属竖屏片全屏铺满（Cover——屏幕约 9:19.4，9:16 的

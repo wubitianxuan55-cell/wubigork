@@ -10,6 +10,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { DEBUG } from 'BuildProfile'
 import { GaeaPerm } from '../common/GaeaPerm'
 import { GaeaFilm, NAV_BOOT_BG, NAV_BOOT_CONTENT } from '../common/GaeaFilm'
+import { GaeaNotify } from '../common/GaeaNotify'
 import { LOG_DOMAIN, LOG_TAG } from '../common/GaeaNet'
 
 // 首启预申请设备权限（相机/麦克风给网页用）：之后网页里的拍照/语音输入经由
@@ -26,6 +27,28 @@ export default class EntryAbility extends UIAbility {
     web_webview.WebviewController.setWebDebuggingAccess(DEBUG)
     // 随包开机片的信息先读进来，页面一挂就能决定播不播开场
     GaeaFilm.load(this.context)
+    this.takeOpenWant(want)
+  }
+
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    this.takeOpenWant(want)
+  }
+
+  // 点「回答完成 / 等你确认」的通知回来：通知的 WantAgent 带了 sessionId。记进 AppStorage
+  //（带自增序号），Index 等页面就绪后取走、交给网页打开那个会话（见 GaeaNotify）
+  private takeOpenWant(want: Want): void {
+    try {
+      const sessionId: Object | undefined = want.parameters?.sessionId
+      if (typeof sessionId !== 'string' || sessionId === '') {
+        return
+      }
+      AppStorage.setOrCreate('gaeaOpenSession', sessionId)
+      const tick: number | undefined = AppStorage.get<number>('gaeaOpenTick')
+      AppStorage.setOrCreate('gaeaOpenTick', (tick === undefined ? 0 : tick) + 1)
+      hilog.info(LOG_DOMAIN, LOG_TAG, 'open request for a session')
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'open request dropped: %{public}s', JSON.stringify(e))
+    }
   }
 
   onDestroy(): void {
@@ -67,9 +90,13 @@ export default class EntryAbility extends UIAbility {
     // 回前台记一笔：页面据此（按间隔节流）重查壳更新——见 Index 的 foregroundTick
     const tick: number | undefined = AppStorage.get<number>('gaeaForegroundTick')
     AppStorage.setOrCreate('gaeaForegroundTick', (tick === undefined ? 0 : tick) + 1)
+    // 摘长时任务：回前台页面本来就活着
+    GaeaNotify.onForeground(this.context)
   }
 
   onBackground(): void {
+    // 有任务在跑才挂长时任务（页面冻结与否的分界线，见 GaeaNotify）
+    GaeaNotify.onBackground(this.context)
   }
 
   private preRequestOnce(ctx: common.UIAbilityContext): void {

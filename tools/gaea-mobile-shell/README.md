@@ -1,4 +1,4 @@
-# Gaea 手机壳（HarmonyOS ArkTS，阶段 5c–5e；当前 1.3.0）
+# Gaea 手机壳（HarmonyOS ArkTS，阶段 5c–5e 及 2026-12-21/22 蒸馏批；当前 1.6.0）
 
 纯血鸿蒙（HarmonyOS NEXT）自用壳：ArkUI `Web` 组件加载 Gaea。功能最小集：
 
@@ -32,8 +32,23 @@
   一次的结果。切换走 `controller.loadUrl`（应用发起的导航，不带上游围栏会拒的跨站标记）；
   载入期间挂壳自己的「正在连接 Gaea…」遮罩，载完清空网页历史（ArkWeb 把新页面接在旧
   历史后面，不清的话返回键会退回旧基址上的页面）。
-- **自定义 UA**：先设 UA 再首载，追加 `GaeaShell/1.0`（后缀只让壳在日志与宿主日志里
-  可辨认）。
+- **自定义 UA**：先设 UA 再首载，追加 `GaeaShell/1.0 Android`（`GaeaShell` 让壳在日志与
+  宿主日志里可辨认；`Android` 是给上游的手机行为认的——上游 `isMobileDevice()` 是写死的
+  UA 正则、不认 OpenHarmony，补上这个标记才有「输入条不自动聚焦、发送后收键盘」那一套。
+  上游认了 HarmonyOS 之后撤）。
+- **离桌提醒（1.6.0）**：壳退后台页面 JS 立即冻结（对照实验钉的）；网页侧的桥
+  （`plugins/gaea-desktop/client/mobile/shellBridge.ts`）只读上游 `sessions.list` 与
+  `uiSession.pendingInteractions`，经 console（`GaeaShell:b:`）把「有会话在跑 / 一轮答完 /
+  开始等确认」报给壳。壳只在有会话在跑时为退后台挂 `DATA_TRANSFER` 长时任务
+  （`common/GaeaNotify.ets`），答完 / 等确认发本地通知，点通知回到那个会话；前台、退后台
+  不足 3 秒、一轮不足 10 秒、同会话两分钟内重复的一律不发。通知授权在首次页面就绪时问一次。
+- **下载有着落（1.6.0）**：`common/GaeaDownload.ets` 接管网页下载——图片 / 视频走「保存到
+  图库」安全控件，其它文件走系统文件保存面板。
+- **外链外送（1.6.0）**：站外地址交给系统浏览器（`multiWindowAccess` + `onWindowNew` +
+  `onLoadIntercept`），不把 Gaea 页面顶掉。依赖弹窗回传的网页登录在壳里不成立，账号登录在
+  桌面端做。
+- **「连不上 Gaea」卡（1.6.0）**：主文档加载失败时盖一张卡，带错误码与「重试」（重探基底
+  并重载）；要打开的会话请求留着，等下一载成功再交。
 - **不扩展安全区**：Gaea 前端不处理 `safe-area-inset`（2026-12-19 实测两份样式表零
   命中），沉浸到状态栏/导航条底下会压住顶栏与输入框。键盘避让走 ArkUI 默认路径
   （网页视口高度压到键盘上方；真机实测 743→457，输入框可见）。屏幕常亮。
@@ -50,7 +65,8 @@
   更新卡；点「更新」经 `openLink` 拉起应用市场，由它按清单取包、核设备、覆盖安装（数据与
   配对保留；手机开机片随包走，换片 = 换包）。发版 = 升 `AppScope/app.json5` 的版本号 +
   `scripts\publish-mobile-shell.ps1`。调试包走数据线 `build-mobile-shell.ps1 -Install`，与发布版
-  签名不同、不能互相覆盖。web 层永远随宿主更新。
+  签名不同、不能互相覆盖。**发布签名的包也可以 `hdc install -r` 就地覆盖**（同签名、配对保留）——
+  改壳代码后的迭代环是 发布脚本 → `hdc install -r` → 冷开，不必走应用市场（手册「壳 1.6.0」）。web 层永远随宿主更新。
 - **系统状态栏 / 导航条随页面主题色**：两条系统栏是透明的，露出的是窗口底色——启动即把
   窗口底色压成片底的近黑；上游前端维护的 `<meta name="theme-color">` 由壳在文档开始
   注入的脚本盯住、经 console 上报（`GaeaShell:theme:#rrggbb|d|l`），壳据此同步状态栏、
@@ -76,8 +92,10 @@
 - `common/GaeaAssets.ets` 界面包的沙箱存放与本地供给（索引、摘要键、原子写、过期清理）
 - `common/GaeaFilm.ets` 随包开机片的信息（`rawfile\boot-film.json`，构建脚本写出）与开机阶段的底色常量
 - `common/GaeaPerm.ets` 系统权限申请
+- `common/GaeaNotify.ets` 离桌提醒：为它服务的长时任务、本地通知、通知授权问一次
+- `common/GaeaDownload.ets` 网页下载的接管（存图库 / 系统保存面板）
 - `common/GaeaUpdater.ets` 壳更新：查版本清单、拉起应用市场的指定设备发布安装流程
-- `entryability/EntryAbility.ets` 开调试口、读开机片信息、首启预申请设备权限、常亮、窗口底色初值、回前台记一笔（更新卡据此重查）
+- `entryability/EntryAbility.ets` 开调试口、读开机片信息、首启预申请设备权限、常亮、窗口底色初值、回前台记一笔（更新卡据此重查）、点通知带来的「打开会话」请求、前后台切换时挂 / 摘长时任务
 - `fonts/` 随包中文字体（`kai.woff2` / `song.woff2` 子集、许可、子集脚本与 README）
 
 编译约束（2026-12-19 踩过）：`$rawfile('…')` 写成字面量时编译器会校验资源存在，而

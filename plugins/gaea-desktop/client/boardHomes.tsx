@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { GAEA_HOME_CSS } from './homeStyles.ts'
 import { MARK_DATA_URL } from './mark.ts'
+import { MobileConversationActions, MobileConversationHeading } from './mobile/ConversationHome.tsx'
+import { MobileHome } from './mobile/MobileHome.tsx'
+import { usePhoneMode } from './mobile/media.ts'
 
 type BoardName = '聊天' | '编程' | '造价' | '方案' | '文学'
 
@@ -122,7 +125,7 @@ const CONVERSATION_BOARDS: Record<BoardName, ConversationBoard> = {
   },
 }
 
-// 手机模式（phone.tsx）的板块栏 / 「更多」面板复用这份目录与图标
+// 手机外壳（client/mobile/PhoneShell.tsx）的板块栏 / 「更多」面板复用这份目录与图标
 export const LAUNCHER_BOARDS: LauncherBoard[] = [
   {
     id: 'chat',
@@ -393,6 +396,7 @@ export function GaeaFrame(props: any) {
   const [host, setHost] = useState<HTMLElement | null>(null)
   const [actionsHost, setActionsHost] = useState<HTMLElement | null>(null)
   const board = useActiveBoard()
+  const phone = usePhoneMode()
   const conversationBoard: BoardName = (board in CONVERSATION_BOARDS ? board : '聊天') as BoardName
 
   useEffect(() => {
@@ -446,8 +450,22 @@ export function GaeaFrame(props: any) {
     <div ref={frameRef} className="gaea-conversation-frame">
       <style>{CONVERSATION_HOST_CSS}</style>
       {props.children ?? null}
-      {host ? createPortal(<ConversationHeadingHome board={conversationBoard} />, host) : null}
-      {actionsHost ? createPortal(<ConversationQuickActions board={conversationBoard} />, actionsHost) : null}
+      {host ? createPortal(
+        phone
+          ? <MobileConversationHeading board={conversationBoard} />
+          : <ConversationHeadingHome board={conversationBoard} />,
+        host,
+      ) : null}
+      {actionsHost ? createPortal(
+        phone
+          ? <MobileConversationActions
+              board={conversationBoard}
+              prompts={CONVERSATION_BOARDS[conversationBoard].prompts}
+              onPick={focusComposerWith}
+            />
+          : <ConversationQuickActions board={conversationBoard} />,
+        actionsHost,
+      ) : null}
     </div>
   )
 }
@@ -459,6 +477,7 @@ export function GaeaHomePanel() {
     return () => root.removeAttribute('data-gaea-home-active')
   }, [])
 
+  const phone = usePhoneMode()
   const activeBoard = useActiveBoard()
   const [previewBoardId, setPreviewBoardId] = useState<string | null>(null)
   const openBoard = (label: string) => {
@@ -471,6 +490,17 @@ export function GaeaHomePanel() {
     .filter((board) => board.group !== 'core')
     .sort((a, b) => LAUNCHER_GROUP_ORDER[a.group] - LAUNCHER_GROUP_ORDER[b.group])
   const currentBoard = workspaceBoards.find((board) => board.label === activeBoard) ?? workspaceBoards[0]
+  if (phone) {
+    return (
+      <MobileHome
+        activeBoard={activeBoard}
+        boards={workspaceBoards}
+        utilities={utilityBoards}
+        markUrl={MARK_DATA_URL}
+        onOpen={openBoard}
+      />
+    )
+  }
   const previewBoard = workspaceBoards.find((board) => board.id === previewBoardId) ?? currentBoard
   const previewIndex = workspaceBoards.findIndex((board) => board.id === previewBoard.id)
   const previewIsCurrent = previewBoard.label === activeBoard
@@ -611,7 +641,7 @@ export function GaeaHomePanel() {
 
 const CONVERSATION_HOST_CSS = `
 .gaea-conversation-frame { display: contents; }
-[data-gaea-conversation-home-host] > :not([data-gaea-board-home]) { display: none !important; }
+[data-gaea-conversation-home-host] > :not([data-gaea-board-home]):not([data-mobile-board-home]) { display: none !important; }
 [data-gaea-v4-preview] { display: none !important; }
 /* 手机/窄屏（2026-12-19 真机）：composer 编辑区空态 min-height 实测 120px，加工具条
    占去会话页近半屏。上游规则散在 adoptedStyleSheets（读不出原文），!important 压下限；

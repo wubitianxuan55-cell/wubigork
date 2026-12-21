@@ -54,11 +54,22 @@ vc.on('jsdomError', (e) => {
 })
 vc.on('error', (...args) => problems.push('console.error: ' + args.map((a) => (a && a.stack) || String(a)).join(' ')))
 vc.on('warn', (...args) => warns.push('console.warn: ' + args.map((a) => (a && a.stack) || String(a)).join(' ')))
+// 页面 → 鸿蒙壳的 console 消息（主题色上报、任务提醒桥）：在 jsdom 的虚拟控制台上收，
+// 场景经 state.shellNotes 读——壳不在场时这些消息别处没人听（GaeaShell:x: 探针是壳自己注入的，这里不会有）
+const shellNotes = []
+vc.on('info', (...args) => {
+  const first = String(args[0])
+  if (first.indexOf('GaeaShell:') === 0) shellNotes.push(first)
+})
 
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
   url: 'http://127.0.0.1:3094/', pretendToBeVisual: true, virtualConsole: vc, runScripts: 'dangerously',
 })
 const { window } = dom
+// 场景声明 userAgent = 把页面 UA 换成它（按 UA 装的件——如壳的任务提醒桥——才有得测）
+if (typeof scenario.userAgent === 'string') {
+  Object.defineProperty(window.navigator, 'userAgent', { configurable: true, get: () => scenario.userAgent })
+}
 // Node 25 自带若干只读 getter 全局（window/navigator/localStorage…取值是 undefined）：
 // 这些一律改指 jsdom 窗口；其余 Node 没有的全局按名补（惰性取 window 上的）。
 const OVERRIDE = ['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'location', 'history', 'screen', 'self', 'top', 'parent']
@@ -262,7 +273,9 @@ if (entry && typeof entry.apply === 'function') {
       get: (name) => (name === 'sidebarRight' ? sidebarRight
         : name === 'betterSidebar' ? betterSidebar
           : name === 'uiWorkspace' ? scenarioUiWorkspace
-            : name === 'layout' ? layout : undefined),
+            : name === 'layout' ? layout
+              // 场景声明 services = 额外的客户端服务替身（按名取；没声明的名字是 undefined）
+              : scenario.services && Object.hasOwn(scenario.services, name) ? scenario.services[name] : undefined),
     })
   } catch (e) {
     problems.push('apply threw: ' + ((e && e.stack) || e))
@@ -272,6 +285,8 @@ const main = registered.find((r) => r.name === 'main')
 // 注册面交给场景断言（右栏页签类型/正文、会话头入口这类「注册到了没有」的面）
 state.registered = registered.map((r) => ({ name: r.name, id: r.id, key: r.key, kind: r.kind, priority: r.priority, order: r.order, label: typeof r.label === 'function' ? r.label() : r.label, tabType: r.tabType === true, guide: r.guide, inject: r.inject }))
 const mount = window.document.getElementById('root')
+// 页面报给壳的 console 消息（同一个数组，后续收到的场景也看得到）
+state.shellNotes = shellNotes
 
 let pass = 0
 let fail = 0

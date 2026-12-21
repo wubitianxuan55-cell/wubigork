@@ -18,11 +18,11 @@
 // 不另造一套打开逻辑。openBoard 会在折叠态顺手展开侧栏，手机上那一展就是整个抽屉盖
 // 上来，所以板块一变（gaea-board-changed）就由 ensureDrawerClosed 收回去。
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { BoardGlyph, LAUNCHER_BOARDS, useActiveBoard } from './boardHomes.tsx'
-import { PHONE_BAR_CSS, PHONE_CSS } from './phoneStyles.ts'
+import { BoardGlyph, LAUNCHER_BOARDS, useActiveBoard } from '../boardHomes.tsx'
+import { usePhoneMode } from './media.ts'
+import { MOBILE_PANEL_CSS } from './panelStyles.ts'
+import { PHONE_BAR_CSS, PHONE_CSS } from './shellStyles.ts'
 
-// 手机模式的启用线：与上游布局的抽屉断点一致（<768 选面板即收抽屉）
-const PHONE_QUERY = '(max-width: 767px)'
 const HOME_LABEL = 'Gaea 首页'
 const HOME_PANEL = 'gaea-home'
 // 入口面板型板块的 main 槽 id（fork-sidebar 的 RAIL id）：当前板块状态只跟工作区型
@@ -61,37 +61,6 @@ function Glyph({ spec, size = 22 }: { spec: string; size?: number }) {
       {accent ? <path d={accent} fill="currentColor" stroke="none" /> : null}
     </svg>
   )
-}
-
-function phoneMatches(): boolean {
-  try {
-    return typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches
-  } catch {
-    return false
-  }
-}
-
-function usePhoneMode(): boolean {
-  const [on, setOn] = useState(phoneMatches)
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return
-    const query = window.matchMedia(PHONE_QUERY)
-    const sync = () => setOn(query.matches)
-    sync()
-    if (typeof query.addEventListener === 'function') query.addEventListener('change', sync)
-    else query.addListener(sync)
-    return () => {
-      if (typeof query.removeEventListener === 'function') query.removeEventListener('change', sync)
-      else query.removeListener(sync)
-    }
-  }, [])
-  useEffect(() => {
-    // 只读特征：页面里一眼能看出手机模式是否已加载（验证用）
-    if (on) document.documentElement.setAttribute('data-gaea-phone', '')
-    else document.documentElement.removeAttribute('data-gaea-phone')
-    return () => document.documentElement.removeAttribute('data-gaea-phone')
-  }, [on])
-  return on
 }
 
 function readLayout(ctx: any): any {
@@ -264,6 +233,7 @@ export function PhoneBar(props: any) {
   }, [])
 
   const dismissSheet = useCallback(() => {
+    setSheet(false)
     try {
       if (history.state && history.state[SHEET_HISTORY_KEY]) history.back()
       else setSheet(false)
@@ -370,6 +340,7 @@ export function PhoneBar(props: any) {
     <>
       <style>{PHONE_CSS}</style>
       <style>{PHONE_BAR_CSS}</style>
+      <style>{MOBILE_PANEL_CSS}</style>
       <nav
         className={`gph-bar${keyboard ? ' is-kb' : ''}${immersed && immerse.chrome === 'all' ? ' is-immersive' : ''}`}
         data-gaea-phone-bar=""
@@ -407,8 +378,11 @@ export function PhoneBar(props: any) {
           <div className="gph-sheet" role="dialog" aria-modal="true" aria-label="全部板块">
             <div className="gph-grab" aria-hidden="true" />
             <header className="gph-sheet-head">
-              <strong>板块</strong>
-              <span>点图钉固定到底栏</span>
+              <div>
+                <strong>全部板块</strong>
+                <span>点右侧图钉，固定到下方导航</span>
+              </div>
+              <span className="gph-sheet-count">{BOARD_CATALOG.length + SYSTEM_BOARDS.length + 1} 个入口</span>
             </header>
             <div className="gph-grid">
               {BOARD_CATALOG.map((item) => {
@@ -423,7 +397,10 @@ export function PhoneBar(props: any) {
                       onClick={() => openBoard(item.label)}
                     >
                       <span className="gph-board-ico"><BoardGlyph path={item.icon} size={22} /></span>
-                      <span className="gph-board-copy"><strong>{item.label}</strong></span>
+                      <span className="gph-board-copy">
+                        <strong>{item.label}</strong>
+                        <small>{item.title}</small>
+                      </span>
                     </button>
                     <button
                       type="button"
