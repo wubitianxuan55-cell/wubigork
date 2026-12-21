@@ -31,7 +31,8 @@
 // 删除/整写 tmp+rename 原子换）。不进 home/logs（那是运维日志）；不做任何外发——
 // 反馈与导出的 md 都留在本机。写盘串行化（审查批惯例）：并发提交/撤回排队执行。
 import { randomBytes } from 'node:crypto'
-import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -458,4 +459,79 @@ function registerShellRoutes(ctx) {
       serveFile(res, req.method, await readShellFile('version.json'), 'application/json; charset=utf-8')
     },
   }), 'gaea-desktop: shell version route')
+
+  // 安卓壳的远程更新（2026-12-21，真机实证：华为手机的卓易通收自建 APK，装得上也跑得起来）。
+  // 与鸿蒙不同，安卓壳能自己把新版本装上，所以这里把包也发出去：
+  //   GET /gaea-mobile/shell-android.json   版本号（{versionCode, versionName, apk, sha256, size}，
+  //                                          scripts\build-android-shell.ps1 写出），匿名——只有版本号，
+  //                                          壳一启动就探，匿名让探测最简（同上）；
+  //   GET /gaea-mobile/android/<name>.apk   安装包本身，要配对 cookie（路由不写匿名）——壳下载时
+  //                                          带上 WebView 在该基底的 cookie，所以只有配对过的壳能取。
+  // 只出 home\mobile\shell\android 顶层的 *.apk，条目名不许带路径；三个基底（局域网 / 直连 / 隧道）
+  // 同源，手机在哪个网络都从当前基底取，不依赖它有没有 IPv6。
+  const androidDir = join(shellDir, 'android')
+  const APK_NAME = /^[A-Za-z0-9._-]+\.apk$/
+  const readAndroidFile = async (name) => {
+    try {
+      return await readFile(join(androidDir, name))
+    } catch {
+      return null
+    }
+  }
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: '/gaea-mobile/shell-android.json',
+    auth: 'anonymous',
+    handler: async (req, res) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { allow: 'GET, HEAD' })
+        res.end()
+        return
+      }
+      serveFile(res, req.method, await readAndroidFile('version.json'), 'application/json; charset=utf-8')
+    },
+  }), 'gaea-desktop: android shell version route')
+  // 路径不带结尾斜杠（上游规定：prefix p 匹配 p 与 p/ 下的任何路径）。
+  const ANDROID_ROUTE = '/gaea-mobile/android'
+  const ANDROID_PREFIX = ANDROID_ROUTE + '/'
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'prefix',
+    path: ANDROID_ROUTE,
+    handler: async (req, res) => {
+      // 请求行里的路径自己解析（handler 只拿得到原始 req）；查询串、编码过的斜杠、子目录一律不算
+      let name = ''
+      try {
+        const pathname = new URL(req.url || '/', 'http://gaea.local').pathname
+        name = pathname.startsWith(ANDROID_PREFIX) ? pathname.slice(ANDROID_PREFIX.length) : ''
+      } catch {
+        name = ''
+      }
+      if ((req.method !== 'GET' && req.method !== 'HEAD') || !APK_NAME.test(name)) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+        res.end()
+        return
+      }
+      let size = 0
+      try {
+        size = (await stat(join(androidDir, name))).size
+      } catch {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+        res.end()
+        return
+      }
+      res.writeHead(200, {
+        'content-type': 'application/vnd.android.package-archive',
+        'content-length': String(size),
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+      })
+      if (req.method === 'HEAD') {
+        res.end()
+        return
+      }
+      const stream = createReadStream(join(androidDir, name))
+      stream.on('error', () => res.destroy())
+      stream.pipe(res)
+    },
+  }), 'gaea-desktop: android shell package route')
 }

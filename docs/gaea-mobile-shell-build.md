@@ -185,7 +185,7 @@ web 层不需要任何更新机制：壳只加载宿主 URL，Gaea 更新即最�
    （`build-mobile-shell.ps1 -Release`，见「出包与装机」），AGC 侧的步骤、限制与现状见下
    「远程更新」。
 
-### 远程更新：AGC 邀请测试（2026-12-21 搭建中）
+### 远程更新：AGC（2026-12-21 搭建中；当晚因二选一定安卓一度搁置，同晚用户令回到鸿蒙壳——**下个会话从这里接着办**）
 
 应用是**个人使用、不商用**（2026-12-21 用户定）；AGC 里凡问用途、是否收费，一律照这个填。
 
@@ -213,7 +213,22 @@ web 层不需要任何更新机制：壳只加载宿主 URL，Gaea 更新即最�
 **现状（2026-12-21）**：发布密钥库 + CSR 已生成、出包脚本已验；AGC 侧的发布证书、发布
 Profile、上传与邀请**还没办**——控制台登录态过期，等用户登录后继续。个人开发者账号能否用
 邀请测试、机审要不要隐私政策（开发者中心有「隐私托管」）、表单里还有哪些必填项，
-**到页面里才见分晓**，办完回填这里。
+**到页面里才见分晓**，办完回填这里。**用户已卸载手机端**（2026-12-21 晚），重装调试版照旧
+`build-mobile-shell.ps1 -Install`。
+
+**另一条官方路：指定设备发布（原「内部测试」）——2026-12-21 读文档核实，没办过**：
+
+- 包**上传到自己的服务器或第三方云**即可，「无需提交应用至华为应用市场」；手机端点一个 DeepLink
+  `store://enterprise/manifest?url=<https 地址的 json5 清单>` 安装（只有华为浏览器认、必须用户点；
+  更新场景可用 `openlink`）。清单字段里有 `deployDomain`（不可带协议头或端口）、`packageUrl`（https）、
+  `packageHash`（SHA256）、`sign`；文件服务器要答 HEAD（给出大小）与 Range（206）。
+- 同样要**发布证书 + 指定设备发布 Profile**（登记设备 UDID，上限 100 台）。
+- FAQ 原话：「应用版本有效期是以设备首次安装的时间为起点…向后推 90 个自然日…无法启动」；
+  「设备需开启开发者模式才能运行应用」。
+- SDK 里的 `@kit.AppGalleryKit`：`updateManager.checkAppUpdate` / `showUpdateDialog`（5.0.0(12)+，
+  只对上架应用）、`productViewManager.loadProduct`（4.1.0(11)+）。第三方应用没有静默安装。
+
+三条路的共同点：**测试版 90 天硬失效**（正式上架除外，要备案）。选哪条待用户定。
 
 官方 FAQ（文档中心 › 常见问题 › 应用市场服务）：软件包上传与打包签名（侧栏
 「HarmonyOS 开发者中心软件包上传与打包签名常见问题」，错误码 999 / 1015 / 993、`.app` 内
@@ -221,6 +236,99 @@ HAP 不必签名、发布 CSR 有效期都出自它）、
 [邀请测试创建与使用](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/appgallery-kit-faq-0001)、
 [应用测试及上架发布全流程](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/appgallery-kit-faq-0024)、
 [隐私协议弹窗与托管](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/appgallery-kit-faq-0027)。
+
+## 安卓壳（2026-12-21：做完并真机验过，当晚用户令暂停；手机主线继续走鸿蒙壳）
+
+**经过**：用户令「安卓版好还是鸿蒙版好，二选一，现阶段不要都去搞」→ 定安卓——华为手机上卓易通收
+自建 APK，装得上也跑得起来（Mate 70 Pro+ 实证），而安卓壳能**自己从宿主取新版本装上**：没有 90 天
+失效、不用 AGC、不连开发机。安卓壳当晚做完、真机验过；**同晚用户令「安卓版到此暂停，手机端我会
+卸载，下一个会话继续鸿蒙版本」**。现状：**手机主线是鸿蒙壳**（它的远程更新见上「远程更新」，下个
+会话从 AGC 登录那里接着办）；安卓壳**整件保留可用、不删不续**——再捡起来时这一节就是全部家底。
+
+安卓壳是鸿蒙壳的精简孪生：一个 WebView 加几个小类，无 Gradle、无 AndroidX。
+包名故意是 `com.gaea.shell.android`、Java 包仍是 `com.gaea.shell`——卓易通把原生的 `com.gaea.shell`
+算成同名应用，包名相同时拒装（「相同包名、不同签名」，真机 2026-12-21）。
+
+**与鸿蒙壳的对照**：选基底同一套竞速（局域网 → 直连 → 隧道，先到者用、给更高优先级一小段宽限：
+远端先回给局域网 500ms、隧道先回给直连 400ms）；换网重探有防抖（见下）；随包宋 / 楷字体；
+**没有**开机片、系统条跟色、沉浸契约、界面包本地复用（线已暂停，都没做）。
+
+### 构建与发布一版
+
+1. 改 `tools\gaea-android-shell\AndroidManifest.xml` 的 `android:versionCode`（递增）与 `android:versionName`。
+2. `powershell -File scripts\build-android-shell.ps1` → `home\mobile\shell\android\gaea-shell-<versionName>.apk`，
+   并重写同目录的 `version.json`（`{versionCode, versionName, apk, sha256, size, builtAt}`，只留最近两版）。
+   **发布即生效，宿主不用重启**（路由按请求读盘）。签名钥匙在 `home\mobile\signing\android\`（不入库）——
+   **丢了就再也不能覆盖更新**，随 `home\mobile\` 备份。
+3. 手机上的壳下次冷开就看到。`-Debug` 只出调试包到 `home\run\android-shell-build\`，**不进发布目录**
+   （调试包可被 adb 接管，不该成为推给手机的更新）。
+
+`check-mobile-entry` 第 10 条钉着这些（包名与鸿蒙不同、三基底两壳一致、宿主路由的匿名 / 配对边界、
+构建脚本写 `version.json`、调试包不发布）。
+
+### 应用内更新怎么走
+
+宿主侧（`plugins\gaea-desktop\lib\index.js` 的 `registerShellRoutes`）出两条路由：
+
+- `GET /gaea-mobile/shell-android.json`——**匿名**，只有版本号；
+- `GET /gaea-mobile/android/<name>.apk`——**要配对 cookie**（默认鉴权）。只出 `home\mobile\shell\android`
+  顶层的 `*.apk`，条目名只许 `[A-Za-z0-9._-]+\.apk`。prefix 路由的 `path` **不能带结尾斜杠**
+  （上游 `startsWith(prefix + '/')`，带了斜杠永远匹配不上——2026-12-21 踩过，重启两次才钉死）。
+
+壳侧（`GaeaUpdate.java` + `UpdateFileProvider.java` + `MainActivity`）：
+
+1. 页面载入后查一次版本文件；回前台再查（30 分钟节流；输入法弹着不弹）。有更新 = 顶部一条
+   「Gaea 壳有新版本 x · 点此更新」+「稍后」。「稍后」只管本次运行，下次冷开再提醒。
+2. 点更新 → 用 WebView 在当前基底的 cookie 下载 → 比对发布的大小与 SHA-256（不符就删、显示
+   「下载失败：… · 点此重试」，不出安装器）→ 交系统安装器（经只读的 `UpdateFileProvider`）。
+3. 首次会先跳系统的「允许来自此来源」页；授权后回到壳**自动接着装**，已校验的包不重复下载。
+   授权更新后仍在。安装器问「要更新此应用吗」→ 点「更新」（安卓没有第三方应用的静默安装）→
+   装完系统停在「App installed · Open」，点 Open 回到 Gaea：**配对与数据都保住**。
+
+**验证记录**：模拟器（API 35）2026-12-21 全流程 + 负向（校验不符拒装）+ 覆盖安装保配对；真机
+Mate 70 Pro+ 卓易通容器里 1.4.2 → 1.4.3 应用内更新**用户手测通过**（宿主不记访问日志，以手测为准）。
+已发布 1.4.4（versionCode 1000009）。
+
+### 第一次装到手机（只有这一次要线）
+
+手机上原有的 1.4.1 没有更新代码，要手动装一版带更新的，之后全走应用内更新：
+
+```
+hdc file send C:\AI\Gaea\home\mobile\shell\android\<包>.apk /storage/media/100/local/files/Docs/<包>.apk
+hdc shell aa start -a MainAbility -b com.huawei.hmos.filemanager      # 文件管理 › 我的手机，点包 › 继续安装
+```
+
+（Git Bash 下 `hdc file send` 的源路径必须是 Windows 绝对路径，设备路径前加 `MSYS_NO_PATHCONV=1`。）
+
+### 真机上测卓易通里的安卓壳
+
+容器里没有 adb：只有截图 + `uitest dumpLayout`（能看见 `android.widget.*` 节点）。桌面图标带「卓」
+角标的那个 Gaea 是安卓壳（另一个是鸿蒙壳）。要冷开就 `aa force-stop com.droi.tong` 再点图标。容器里的
+logcat 没取到过（没验 hilog 里有没有）。模拟器上有 adb：`adb logcat -s GaeaShell` 出每次探测的结果
+（状态码或异常 + 耗时）与更新检查（`update check: published N, installed M`）；调试包才有 WebView
+DevTools（`adb forward tcp:9224 localabstract:webview_devtools_remote_<pid>`，配 `scripts\mobile-shell-cdp.mjs`
+加 `CDP_PORT`；登录用 `raw Page.navigate` 打开启动令牌链接——别用 `nav`，它会把带令牌的地址回显）。
+
+### 换网防抖（2026-12-21 模拟器钉出来的）
+
+Android 的 `registerDefaultNetworkCallback` **一注册就立刻回调一次当前网络**，壳原先把它当换网、
+在页面加载时再探一轮：此时局域网被首屏 12MB 挤到超时（2.5 秒）、隧道却答了 → 7 秒后从局域网跳到
+隧道（另一个源、没配对 → 401）。现在：注册时那次不算换网；重探后**往低优先级落**（局域网 → 隧道）
+必须先用 5 秒再确认当前基底真不通（`onLost` 除外——网络都没了没什么可确认的）；往上回（回家连上
+Wi-Fi）立刻切；叠在一起的几轮只认最后一轮。另：选基底原先等三个探测都结束（局域网 20 毫秒就答了，
+页面却等到 2.5 秒才载，家里 Wi-Fi 没 IPv6 时每次冷开都白等）——换成鸿蒙壳那套竞速后冷开即载。
+鸿蒙壳 `GaeaNet.ets` / `Index.ets` 的热切没有「往下落先确认」这一条，也没动——这两条可以照搬过去。
+
+### 别用 `printf … | nc` 探宿主
+
+发完请求 stdin 到 EOF，toybox `nc` 会把自己的写端关掉（半关闭）；Node 的 HTTP 服务端在客户端 FIN
+到达、而应答还没写出时会直接销毁连接——于是「同步应答的路由有回音、`await` 之后才应答的路由
+没回音」。当晚差点据此判成宿主故障。要测就用真实客户端（壳自己的栈、curl）。
+
+### 没做的：回来整页重载
+
+DSH Go 的 WebView 在后台超 60 秒回来会整页重载（它是 SSH 转发端口会变的场景）。这里实测后台
+75 秒回来页面是活的（点板块照常加载实时数据，上游客户端自己重连），盲目重载只会丢页面里的状态——不做。
 
 ## 改地址
 

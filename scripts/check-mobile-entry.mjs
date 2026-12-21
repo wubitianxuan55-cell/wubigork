@@ -13,6 +13,9 @@
 //      以及证书脚本（acme.sh 走 DNS-01：下载件钉版本与校验和、只向 LE 正式环境申请、令牌不经脚本）。
 // 9. 发布签名（AGC 邀请测试的 .app）：hvigor 签名配置只住不入库的 .sign\、build-profile 只留配置名、
 //      -Release 走 assembleApp 并自清、交付件不改名、加密器自检且不打印密码。
+// 10. 安卓壳（卓易通里的探针 + 自助更新）：包名必须与鸿蒙 bundleName 不同、两个壳的三个基底必须一致、
+//      安装包只由宿主发（版本文件匿名、包要配对、路径不带结尾斜杠）、Caddy 不得自己当文件服务器、
+//      构建脚本带三道包内闸、写 version.json、不打印签名密码。
 // ps1 的扫描一律先剥掉整行注释再扫，避免文档性文字撞上代码断言。
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -165,6 +168,62 @@ if (!/home\\mobile\\caddy/.test(app)) fail('start-v5-app.ps1 must keep caddy and
     if (/console\.(log|error|info|warn)\([^)]*\$\{[^}]*(plaintext|encrypted|storePassword|keyPassword)/.test(signer)) fail('hvigor-sign-config.mjs must never print a password')
     if (!/tools\/gaea-mobile-shell\/\.sign\/sign-config\.json5/.test(signer)) fail('hvigor-sign-config.mjs must default to tools/gaea-mobile-shell/.sign/sign-config.json5')
     if (!/path\.join\(dir, 'material'\)/.test(signer)) fail('hvigor-sign-config.mjs must keep the material folder next to the keystore (that is where hvigor reads it)')
+  }
+}
+
+// 10) 安卓壳（2026-12-21，真机实证）：华为手机上的卓易通把原生鸿蒙壳也算作同名应用——
+//     相同包名、不同签名直接拒装（Mate 70 Pro+ 实测），所以安卓包名必须与鸿蒙 bundleName
+//     不同；两个壳的三个基底必须逐条一致（换地址只改一处会被这里拦下）；安装包只由宿主发
+//     （plugins\gaea-desktop：版本文件匿名、安装包要配对 cookie、前缀路径不带结尾斜杠、只出
+//     顶层的 *.apk），公网入口（Caddy）一律转给宿主、不得自己当文件服务器；构建脚本必须带着
+//     「dex 在包里 / 条目名无反斜杠 / 字体在包里」三道闸（aapt2 在 Windows 上会把嵌套 assets
+//     写成反斜杠条目名，.NET 的 ZipFile 曾悄悄产出没有 classes.dex 的包）、写出壳要读的
+//     version.json，且不打印签名密码。
+{
+  const manifest = read(join('tools', 'gaea-android-shell', 'AndroidManifest.xml'))
+  const pkg = (manifest.match(/\bpackage="([^"]+)"/) || [])[1]
+  const harmony = read(join('tools', 'gaea-mobile-shell', 'AppScope', 'app.json5'))
+  const bundle = (harmony.match(/"bundleName"\s*:\s*"([^"]+)"/) || [])[1]
+  if (!pkg || !bundle) fail('AndroidManifest.xml package / app.json5 bundleName not found')
+  if (pkg && bundle && pkg === bundle) fail('the Android package name must differ from the HarmonyOS bundleName (Zhuoyitong counts the native app as the same app and refuses it: same package name, different signature)')
+  if (!/"com\.gaea\.shell\.MainActivity"/.test(manifest)) fail('AndroidManifest.xml must name the activity fully qualified (the manifest package and the Java package differ)')
+  const java = read(join('tools', 'gaea-android-shell', 'src', 'com', 'gaea', 'shell', 'GaeaNet.java'))
+  const ets = read(join('tools', 'gaea-mobile-shell', 'entry', 'src', 'main', 'ets', 'common', 'GaeaNet.ets'))
+  for (const [javaName, etsName] of [['LAN', 'lanBaseUrl'], ['DIRECT', 'wanBaseUrl'], ['TUNNEL', 'tunnelBaseUrl']]) {
+    const j = (java.match(new RegExp('String ' + javaName + ' = "([^"]+)"')) || [])[1]
+    const e = (ets.match(new RegExp(etsName + ": string = '([^']+)'")) || [])[1]
+    if (!j || !e) fail('GaeaNet: base ' + javaName + ' / ' + etsName + ' not found in both shells')
+    if (j && e && j !== e) fail('GaeaNet: the two shells disagree on ' + javaName + ' (android ' + j + ' / harmonyos ' + e + ')')
+  }
+  if (/file_server|shell\\android|@apk/.test(direct)) fail('setup-mobile-direct.ps1 must proxy everything to the host: the Android package is served by the host (paired-only), never by Caddy as files')
+  let desktop = ''
+  try { desktop = read(join('plugins', 'gaea-desktop', 'lib', 'index.js')) } catch { fail('plugins/gaea-desktop/lib/index.js missing (serves the mobile shell files)') }
+  if (desktop) {
+    if (!/path: '\/gaea-mobile\/shell-android\.json',\s*auth: 'anonymous',/.test(desktop)) fail('gaea-desktop must serve /gaea-mobile/shell-android.json anonymously (version numbers only; the shell probes it at start)')
+    // 上游规定前缀路由的路径不带结尾斜杠（匹配是 startsWith(prefix + '/')）——2026-12-21 带斜杠登记过一次，路由存在却永远匹配不上。
+    const routeConst = (desktop.match(/const ANDROID_ROUTE = '([^']+)'\s*\n/) || [])[1]
+    if (!routeConst) fail('gaea-desktop: the package route must be named by a const ANDROID_ROUTE')
+    for (const m of desktop.matchAll(/path: (ANDROID_ROUTE|'[^']*\')/g)) {
+      const literal = m[1] === 'ANDROID_ROUTE' ? routeConst : m[1].slice(1, -1)
+      if (literal && /^\/gaea-mobile\/android/.test(literal) && literal.endsWith('/')) fail('gaea-desktop: the package route must not end with a slash (upstream prefix rule): ' + literal)
+    }
+    if (!/kind: 'prefix',\s*path: ANDROID_ROUTE,\s*handler:/.test(desktop)) fail('gaea-desktop: the package route must go straight from path to handler — no auth: anonymous, the package is paired-only')
+    if (!/const APK_NAME = \/\^\[A-Za-z0-9\._-\]\+\\\.apk\$\/\s*\n/.test(desktop) || !/APK_NAME\.test\(name\)/.test(desktop)) fail('gaea-desktop: the package route must admit only a top-level *.apk name')
+    if (!/home', 'mobile', 'shell'\)/.test(desktop) || !/join\(shellDir, 'android'\)/.test(desktop)) fail('gaea-desktop: shell files must be read from home\\mobile\\shell (android under it)')
+  }
+  let androidBuild = ''
+  try { androidBuild = stripFullLineComments(read(join('scripts', 'build-android-shell.ps1'))) } catch { fail('scripts/build-android-shell.ps1 missing (builds the Android shell)') }
+  if (androidBuild) {
+    for (const [needle, why] of [
+      ["'uf', $baseApk, '-C', $dex, 'classes.dex'", 'must add classes.dex with the JDK jar tool'],
+      ['classes.dex is missing from the apk', 'must refuse a package without classes.dex'],
+      ['apk entry names with backslashes', 'must refuse entry names with backslashes (AssetManager cannot open them)'],
+      ['assets/$font', 'must check the bundled fonts are in the package'],
+      ['home\\mobile\\signing\\android', 'must keep the signing key under home\\mobile\\signing\\android (git-ignored)'],
+      ["Join-Path $deliver 'version.json'", 'must write version.json next to the package (what the shell update check reads)'],
+      ["`\"sha256`\": `\"$hash`\"", 'must publish the package hash in version.json (the shell verifies the download against it)'],
+    ]) if (!androidBuild.includes(needle)) fail('build-android-shell.ps1 ' + why)
+    if (/Write-Host[^\n]*(\$\{?password|\$kv\[['"](storePassword|keyPassword))/.test(androidBuild)) fail('build-android-shell.ps1 must never print a signing password')
   }
 }
 
