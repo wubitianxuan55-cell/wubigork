@@ -375,7 +375,7 @@ Breeze 请求走 `POST /v1/audio/speech`：`model=breeze-tts-2`、`input=文案`
 
 提交形状同 §8.2，只是 `"aspectRatio": "9:16"`。换竖屏片：绘梦出新片 → 转码压到 5MB
 上下 → 覆盖 `boot\boot-film.mp4` → 递增壳的 `versionCode` →
-`scripts\build-mobile-shell.ps1 -Publish -Install`（手机片随壳走，没有独立热更；播法、
+`scripts\publish-mobile-shell.ps1`（手机片随壳走，没有独立热更；手机上的壳自己更新。播法、
 线传量、验收记录见 `docs/gaea-mobile-shell-build.md`「开机片」与「真机验收」）。
 
 ---

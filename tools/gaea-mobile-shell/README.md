@@ -44,11 +44,13 @@
 - **文件选择 / 相机麦克风**：`onShowFileSelector` 走系统面板。设备权限声明 + 首启问
   一次（Preferences 记账，拒了不纠缠）；网页申请设备时经 `GaeaPerm` 先补系统权限，
   再把用户放行的那部分回授网页。
-- **壳更新检测**：局域网下探测宿主 `/gaea-mobile/shell-version.json`——比已装包的真实
-  `versionCode`（`bundleManager` 读，不另维护常量）高即弹窗提示（手机开机片随包走，
-  只在重出包时才会换，versionCode 递增已覆盖）。鸿蒙不开放自签名调试应用的应用内安装，
-  更新=检测 + 提示 + 电脑端重装（`scripts\build-mobile-shell.ps1 -Publish -Install`）。
-  web 层永远随宿主更新。
+- **壳更新（指定设备发布，2026-12-21）**：手机上装的是发布版（发布证书 + 指定设备发布
+  Profile 签）。壳在当前基底上探测宿主 `/gaea-mobile/shell-version.json`——比已装包的真实
+  `versionCode`（`bundleManager` 读，不另维护常量）高、且带发布清单地址，就在页面顶部挂
+  更新卡；点「更新」经 `openLink` 拉起应用市场，由它按清单取包、核设备、覆盖安装（数据与
+  配对保留；手机开机片随包走，换片 = 换包）。发版 = 升 `AppScope/app.json5` 的版本号 +
+  `scripts\publish-mobile-shell.ps1`。调试包走数据线 `build-mobile-shell.ps1 -Install`，与发布版
+  签名不同、不能互相覆盖。web 层永远随宿主更新。
 - **系统状态栏 / 导航条随页面主题色**：两条系统栏是透明的，露出的是窗口底色——启动即把
   窗口底色压成片底的近黑；上游前端维护的 `<meta name="theme-color">` 由壳在文档开始
   注入的脚本盯住、经 console 上报（`GaeaShell:theme:#rrggbb|d|l`），壳据此同步状态栏、
@@ -62,8 +64,9 @@
   看壳日志前先 `quiet`（原因见手册排障）。
 
 **构建、签名、装机、更新全程命令行**，见 `docs/gaea-mobile-shell-build.md`；
-脚本是 `scripts\build-mobile-shell.ps1`（带齐 DevEco 的 SDK / node / JBR 环境；构建前
-把 `boot\boot-film.mp4` 与 `fonts\*.woff2` 拷进 rawfile）。地址等编译期常量在
+脚本是 `scripts\build-mobile-shell.ps1`（调试包；带齐 DevEco 的 SDK / node / JBR 环境；构建前
+把 `boot\boot-film.mp4` 与 `fonts\*.woff2` 拷进 rawfile）与 `scripts\publish-mobile-shell.ps1`
+（发布版：release HAP → 签 → 发布清单 → 签清单）。地址等编译期常量在
 `common/GaeaNet.ets` 的 `ShellConfig`。
 
 源码 `entry/src/main/ets/`：
@@ -73,8 +76,8 @@
 - `common/GaeaAssets.ets` 界面包的沙箱存放与本地供给（索引、摘要键、原子写、过期清理）
 - `common/GaeaFilm.ets` 随包开机片的信息（`rawfile\boot-film.json`，构建脚本写出）与开机阶段的底色常量
 - `common/GaeaPerm.ets` 系统权限申请
-- `common/GaeaUpdater.ets` 壳更新检测
-- `entryability/EntryAbility.ets` 开调试口、读开机片信息、首启预申请设备权限、常亮、窗口底色初值
+- `common/GaeaUpdater.ets` 壳更新：查版本清单、拉起应用市场的指定设备发布安装流程
+- `entryability/EntryAbility.ets` 开调试口、读开机片信息、首启预申请设备权限、常亮、窗口底色初值、回前台记一笔（更新卡据此重查）
 - `fonts/` 随包中文字体（`kai.woff2` / `song.woff2` 子集、许可、子集脚本与 README）
 
 编译约束（2026-12-19 踩过）：`$rawfile('…')` 写成字面量时编译器会校验资源存在，而
@@ -82,9 +85,12 @@
 还不存在——所以 `Index.ets` 里用常量转引（`$rawfile(FILM_RAWFILE)`），工程在没跑过
 构建脚本时也能编译。
 
-服务端配套（gaea-desktop 宿主半边，一条匿名路由）：
+服务端配套（gaea-desktop 宿主半边，`/gaea-mobile/` 下五条路由）：
 
 - `GET /gaea-mobile/shell-version.json` → `home/mobile/shell/version.json`
-  （`-Publish` 从 `AppScope/app.json5` 写出版本号；缺失 404）。
-- 不提供 HAP 下载——壳装不了下载到的包，匿名面只留版本清单这一条
-  （`scripts/host-smoke/feedback.test.mjs` 钉住）。
+  （`publish-mobile-shell.ps1` 写出版本号与发布清单地址；缺失 404；匿名）。
+- `GET|HEAD /gaea-mobile/harmony/manifest.json5` → 发布清单；`GET|HEAD /gaea-mobile/harmony/entry-<versionCode>.hap`
+  → 安装包（答 HEAD 给大小、答 Range 回 206）。两条都匿名：应用市场的安装器不带 cookie，
+  而包装着绑了设备 UDID 的 Profile，公开可下不等于可装（`scripts/host-smoke/feedback.test.mjs` 钉住）。
+- `GET /gaea-mobile/shell-android.json` 与 `/gaea-mobile/android/<name>.apk`：安卓壳的
+  （版本文件匿名、安装包要配对；安卓线 2026-12-21 起暂停，留着无害）。

@@ -25,7 +25,7 @@
 3. 覆盖本目录的 `<key>.woff2`；
 4. 新增 key 时在 `entry/src/main/ets/common/GaeaAssets.ets` 的 `FONT_KEYS` 里登记
    ——构建脚本以它为准把字体拷进 rawfile，缺哪个报错终止；
-5. 递增 `AppScope/app.json5` 的 `versionCode`，跑
-   `scripts\build-mobile-shell.ps1 -Publish -Install`。
+5. 递增 `AppScope/app.json5` 的 `versionCode`，跑 `scripts\publish-mobile-shell.ps1`
+   （手机上的壳自己更新；调试包走数据线时是 `scripts\build-mobile-shell.ps1 -Install`）。
 
 生成件 `resources\rawfile\fonts\` 不入库。

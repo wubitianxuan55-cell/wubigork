@@ -41,15 +41,16 @@ powershell -File scripts\build-mobile-shell.ps1
 ## 签名（一次性；未签名的包真机装不上）
 
 签名材料全在 `home\mobile\signing\`（git-ignored；密码随机生成、不回显、永不进仓库）。
-两套材料、两种签法：
+三套用法、同一条密钥线（调试一把、发布一把）：
 
-| | 调试（经 hdc 装机） | 发布（AGC 测试 / 上架） |
-|---|---|---|
-| 目录 | `home\mobile\signing\` | `home\mobile\signing\release\` |
-| 密钥库 + CSR | `-GenKey` | `-GenReleaseKey`（密钥有效期 30 年：AGC 要求发布 CSR 背后的密钥 ≥25 年） |
-| AGC 证书 | 调试证书（有效期 1 年） | 发布证书（有效期 3 年） |
-| AGC Profile | 调试 Profile，绑手机 UDID | 发布 Profile，不绑设备 |
-| 谁来签 | 构建之后脚本用 `hap-sign-tool` 另签 HAP | hvigor 自己签（`-Release`），签的是 `.app` |
+| | 调试（数据线装机） | 指定设备发布（手机自己更新） | 邀请测试 / 上架（AGC） |
+|---|---|---|---|
+| 目录 | `home\mobile\signing\` | `home\mobile\signing\release\` | `home\mobile\signing\release\` |
+| 密钥库 + CSR | `-GenKey` | `-GenReleaseKey`（密钥 30 年：AGC 要求发布 CSR 背后的密钥 ≥25 年） | 同左 |
+| AGC 证书 | 调试证书 `cert.cer`（1 年） | 发布证书 `release\cert.cer`（3 年） | 同左 |
+| AGC Profile | 调试 Profile `profile.p7b`，绑手机 UDID | **指定设备发布 Profile** `release\profile-device.p7b`，绑手机 UDID | 发布 Profile `release\profile.p7b`，不绑设备 |
+| 谁来签 | 构建之后脚本用 `hap-sign-tool` 另签 HAP | `publish-mobile-shell.ps1` 用 `hap-sign-tool` 签 HAP | hvigor 自己签（`-Release`），签的是 `.app` |
+| 怎么到手机 | `build-mobile-shell.ps1 -Install` | 应用市场按发布清单取包（见「更新壳」） | 上传 AGC |
 
 1. **生成调试密钥库 + CSR**：`powershell -File scripts\build-mobile-shell.ps1 -GenKey`
    → `key.p12`、`key.properties`、`certreq.csr`。本机 2026-12-19 已生成；已有材料时
@@ -63,30 +64,35 @@ powershell -File scripts\build-mobile-shell.ps1
 5. **调试 Profile**：同页 › Profile 管理 › 新增 › 调试 Profile → 选第 3 步的证书、包名
    `com.gaea.shell`、设备列表填第 4 步的 UDID → 下载 `.p7b`，存为
    `home\mobile\signing\profile.p7b`。
-6. **发布材料**（2026-12-21 起为远程更新而办）：`build-mobile-shell.ps1 -GenReleaseKey`
-   → `release\key.p12`、`key.properties`、`certreq.csr`（本机已生成）。AGC 同一页新增
-   **发布证书**、上传这份 CSR → 下载存 `release\cert.cer`；再新增**发布 Profile**（选这张
-   发布证书、包名 `com.gaea.shell`）→ 下载存 `release\profile.p7b`。发布证书与发布 Profile
-   只能配对使用，和调试的那套不能混。
+6. **发布材料**（2026-12-21 办齐）：`build-mobile-shell.ps1 -GenReleaseKey` → `release\key.p12`、
+   `key.properties`、`certreq.csr`。AGC 同一页新增**发布证书**（上传这份 CSR → 下载存
+   `release\cert.cer`；本机叫 `gaea-shell-release`，2029-12-21 到期）；再新增 Profile，类型选
+   **「指定设备发布」**、选这张发布证书、包名 `com.gaea.shell`、勾上手机 → 下载存
+   `release\profile-device.p7b`（本机叫 `gaea-shell-device`，2027-06-21 到期，绑 Mate 70 Pro+）。
+   官方文档「测试流程」页写着该功能「仅支持企业开发者」，**与实际页面不符**——个人账号的
+   类型里就有「指定设备发布」，当晚建成了。要改走 AGC 邀请测试时另建一枚类型「发布」的
+   Profile 存 `release\profile.p7b`。发布证书与发布类 Profile 只能配对使用，和调试那套不能混。
 
 发布密钥库**丢了就不能再更新**（证书必须出自同一份 `.p12`），随 `home\mobile\` 一起备份。
-调试 Profile 绑设备：**换手机 / 恢复出厂后 UDID 变了要重出 Profile**。证书与 Profile 各有
-有效期（以 AGC 页面显示为准），过期后重出、重签即可，已装的应用不受影响。
+调试 Profile 绑设备：**换手机 / 恢复出厂后 UDID 变了要重出 Profile**（指定设备发布 Profile 同理，
+AGC 的 Profile 行上「编辑设备」可改绑）。证书与 Profile 各有有效期（以 AGC 页面显示为准），
+过期后重出、重签即可，已装的应用不受影响。
 
 ## 出包与装机
 
 ```
-powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
+powershell -File scripts\build-mobile-shell.ps1 -Install
 ```
 
 - 构建 → 签名 → `entry-default-signed.hap`
-- `-Publish`：把 `AppScope\app.json5` 的版本号写成
-  `home\mobile\shell\version.json`（壳的更新检测读它）
 - `-Install`：手机连着就 `hdc install -r`（没设备会明说，不会装半截）
+- 不带开关 = 只构建 + 签名
 
-两个开关可单独用；都不带 = 只构建 + 签名。
+这是**调试包**的路（数据线）。手机日常用的发布版不在这里出：升版后跑
+`scripts\publish-mobile-shell.ps1`，壳自己从宿主取更新（见「更新壳」）。`-Publish` 已撤
+（2026-12-21）：`version.json` 归发布脚本写，调试包再写会把发布脚本的产物盖掉。
 
-**发布包（给 AGC 做远程更新）**：
+**AGC 用的 `.app`（邀请测试 / 上架才用；指定设备发布不需要）**：
 
 ```
 powershell -File scripts\build-mobile-shell.ps1 -Release
@@ -155,87 +161,113 @@ powershell -File scripts\build-mobile-shell.ps1 -Release
   （2026-12-20 实测，主题色上报脚本整整一轮没出声）——禁播与上报合成了一段。
 
 **换片**：生成一部新的竖屏片 → 覆盖 `boot\boot-film.mp4` → 递增
-`AppScope\app.json5` 的 `versionCode` → 重跑 `scripts\build-mobile-shell.ps1 -Publish -Install`。
+`AppScope\app.json5` 的 `versionCode` → 跑 `scripts\publish-mobile-shell.ps1`。
 手机片随包走、只随壳更新，没有独立的热更或指纹对账（清单里没有开机片字段）。
 
 ## 更新壳
 
-1. 改 `tools\gaea-mobile-shell\AppScope\app.json5` 的 `versionCode`（递增）与 `versionName`。
-2. 跑上面那条 `-Publish -Install`。
+手机上的壳是**发布版**（发布证书 + 指定设备发布 Profile 签），更新不连线、不提交应用市场审核：
 
-壳在**局域网**内启动时探测宿主的 `/gaea-mobile/shell-version.json`：比已装包的
-`versionCode` 高就弹窗提示（换开机片=换包，同样走 versionCode 递增）。
+1. 改 `tools\gaea-mobile-shell\AppScope\app.json5` 的 `versionCode`（递增，必改——已装的只认
+   更高的 versionCode）与 `versionName`。
+2. `powershell -File scripts\publish-mobile-shell.ps1`（约 30 秒：调试脚本做前置准备 → 出 release
+   HAP → 签 → 从签好的包里读版本信息写发布清单 → 签清单 → 写 `version.json`）。
+   `-Verify` 只复核已发布的三样（包签名 / 清单里的哈希 / 清单签名），不改任何东西。
+3. 手机上下一次冷开、或隔 30 分钟以上回前台时，壳顶部挂出「Gaea 壳 x.y.z 可更新 · 稍后 / 更新」；
+   点「更新」→ 系统问「是否允许安装应用？」→「安装」→ 应用市场经隧道取包（9.7MB 约 40 秒）
+   → 覆盖安装，**数据与配对保留**。2026-12-21 真机实证：1.5.0 → 1.5.1，装完冷开权限询问不再出、
+   更新卡消失、日志 `shell update check: up to date (version 1000008)`。
+
 web 层不需要任何更新机制：壳只加载宿主 URL，Gaea 更新即最新；要换壳的只有原生部分
-（地址、字体、开机片、拦截与选网逻辑），密集开发期之外很少。
+（地址、字体、开机片、拦截与选网逻辑），密集开发期之外很少。开机片随包走，换片 = 换包。
 
-**壳自己怎么装到手机上，三档（2026-12-21 核实）：**
+调试包（数据线 `build-mobile-shell.ps1 -Install`）与发布版签名不同，**不能互相覆盖**：手机上装着
+发布版时要换回调试包，得先卸载（数据与配对清掉）。
 
-1. **应用内自装——不行，别再试。** 鸿蒙的应用分发只走应用市场（华为开发者论坛官方帖
-   [关于上架分发使用指导](https://developer.huawei.com/consumer/cn/forum/topic/0207182700762738106)
-   原话：「当前系统分发策略是唯一分发策略，只能经过应用市场下载安装应用」「应用市场基于
-   安全合规、用户隐私角度的考虑不提供热修复能力」）。应用内安装接口 `@ohos.bundle.installer`
-   **不在公开 SDK 里**（本机 DevEco 的 API 26 实测：`ets\api\` 与 `api\bundle\`、
-   `api\bundleManager\` 下都没有），`ohos.permission.INSTALL_BUNDLE` 是 system_basic 级；
-   `enterprise.bundleManager` 的 `install()` 只认设备管理员应用（错误码 9200001）。所以调试
-   签名的包只能经 hdc 装，代码里不写装不上的自动安装。
-2. **不插线：局域网无线调试**（未实测，手机回位后验）。手机与开发机在同一 Wi-Fi 时，
-   开发者选项里开「无线调试」，电脑端 `hdc tconn <手机IP>:<端口>`，之后照常
-   `build-mobile-shell.ps1 -Install`。仍然要开发机在、要同一局域网。
-3. **真远程更新：AGC 邀请测试**——人在哪都行，靠应用市场分发。出包链 2026-12-21 已打通
-   （`build-mobile-shell.ps1 -Release`，见「出包与装机」），AGC 侧的步骤、限制与现状见下
-   「远程更新」。
+### 指定设备发布（鸿蒙壳的推送更新；2026-12-21 打通并真机验过）
 
-### 远程更新：AGC（2026-12-21 搭建中；当晚因二选一定安卓一度搁置，同晚用户令回到鸿蒙壳——**下个会话从这里接着办**）
+鸿蒙不开放第三方应用的应用内自装，唯一的分发渠道是应用市场；「指定设备发布」（原「内部测试」）
+是华为留给企业内部分发的官方口子：**包放在自己的服务器上、不用提交应用市场审核**，应用市场
+只负责按清单取包、核设备、装上。官方原话「对于应用更新场景，可以使用 openlink 方式直接拉起
+下载安装」。
 
-应用是**个人使用、不商用**（2026-12-21 用户定）；AGC 里凡问用途、是否收费，一律照这个填。
+**一次性准备（已办齐）**
 
-**每版怎么走**（流程与数字取自官方常见问题，2026-10～12 更新，链接见节末）：
+- AGC（`developer.huawei.com/consumer/cn/hdc-console/`）：发布证书 `gaea-shell-release`
+  （2029-12-21 到期）、指定设备发布 Profile `gaea-shell-device`（2027-06-21 到期，绑 Mate 70 Pro+
+  的 UDID `C65A…2369`），设备登记在「ID、证书和Profile › 设备」。Profile 到期前重出一张存成
+  `release\profile-device.p7b`、再发一版即可。
+- 材料：`home\mobile\signing\release\`（发布密钥库丢了就不能再更新，随 `home\mobile\` 备份）。
+- 清单签名工具 `manifest-sign-tool` 1.0.0：官方「构建 Deeplink 实现下载应用」页把「验签工具」
+  链到华为的 Gitee 仓库 `arkin-internal-testing/internal-testing`。`publish-mobile-shell.ps1`
+  首次运行时把它下到 `home\mobile\tools\manifest-sign-tool\`，七个文件逐个钉 SHA256。读过后再用：
+  22KB 主程序只做「取清单 `app` 段 → Gson 压缩序列化 → SHA256withECDSA → Base64 写进 `sign`」，
+  字节码里没有联网与起进程的代码；六个依赖是与 Maven Central 对过 SHA1 的原版开源件。
 
-1. `AppScope\app.json5` 的 `versionCode` 递增（AGC 不收相同版本号）→ `build-mobile-shell.ps1 -Release`。
-2. 开发者中心 › 应用测试：先建**测试用户群组**，再建**测试版本**——上传那个 `.app`（用原文件名），
-   「使用场景」只勾「测试」；提交后解析（最长约 10 分钟）→ 审核。**提交审核前先跟用户确认。**
-3. 测试用户点邀请链接、同意之后，手机上 应用市场 › 我的 › 应用尝鲜 里出现测试版
-   （直达链接 `https://appgallery.huawei.com/app/testZone`）；**首次要先卸掉调试版**再装
-   （签名证书不同，「下载成功、安装失败」就是这个）。
+**每版的走向**
 
-**已核实的限制：**
+1. 宿主两条**匿名**路由（`plugins\gaea-desktop\lib\index.js`，文件住 `home\mobile\shell\harmony\`）：
+   `/gaea-mobile/harmony/manifest.json5`（发布清单）与 `/gaea-mobile/harmony/entry-<versionCode>.hap`
+   （答 HEAD 给大小、答 Range 回 206——官方的服务器要求）。匿名是因为应用市场的安装器不带
+   cookie；包装着绑了 UDID 的 Profile，公开可下不等于可装。包名带版本号：各版本 URL 不同，
+   安装器或网关按 URL 缓存也不会拿旧包去对新清单（那是错误码 10020）。
+2. **域名只能是隧道** `wubitianxuan.nat100.top`：清单的 `deployDomain` 不许带端口，且要与图标、
+   包、清单自身三者同域——直连入口在 8443 上，当不了它。所以手机在家走局域网时，更新包也是
+   经隧道下的（约 268KB/s，9.7MB 约 40 秒）；清单与包在三个基底上同源。
+3. 清单里的包名 / `versionCode` / `minAPIVersion` 都要与包内 `module.json` 一致（错误码 10024），
+   脚本一律从签好的 HAP 里读回来写：`minAPIVersion 50000012` ↔ `5.0.0(12)`、
+   `targetAPIVersion 260001026` ↔ `26.0.1`（API 20 起版本串是新式点分）。
+4. 壳：`GaeaUpdater.ets` 在当前基底上查 `/gaea-mobile/shell-version.json`，`versionCode` 比已装
+   的高且带 `manifest` 地址就挂更新卡（`Index.ets`：首载完 3 秒查一次，回前台按 30 分钟节流
+   重查，「稍后」只管本次运行）。点「更新」=
+   `UIAbilityContext.openLink('store://enterprise/manifest?url=' + encodeURIComponent(清单地址))`。
+   没有能接这个链接的应用市场时卡留着，再点还能试。
 
-- **测试版自安装起 90 天失效**（官方原文：「已安装的用户仍然可以继续测试，直到安装时间
-  超过 90 天」）——日常用的话每 90 天内要更新一次，代码没变也得递增版本号重出一版。
-  正式上架没有这个限制，但要备案。
-- 必须用**发布证书**打包（调试证书的包只能本地装）；在架测试版本合计上限 100；仅分发
-  中国大陆；要求 API ≥ 10（壳是 12）。
-- 两套测试：AppGallery 邀请测试；新开发者中心的 AppTest 邀请测试分**内部群组**（极速审核
-  5–10 分钟，但测试用户必须是团队子账号——个人账号用不了）和**外部群组**（正常审核约
-  0.5–2 小时，公开链接邀请）。旧的「邀请码」方式已下架。
-- 邀请测试不支持应用内「检查更新」类接口（壳本来也不自己更新，无影响）。
+**首次装到手机 / 从调试版换过来（只有这一次要线）**
 
-**现状（2026-12-21）**：发布密钥库 + CSR 已生成、出包脚本已验；AGC 侧的发布证书、发布
-Profile、上传与邀请**还没办**——控制台登录态过期，等用户登录后继续。个人开发者账号能否用
-邀请测试、机审要不要隐私政策（开发者中心有「隐私托管」）、表单里还有哪些必填项，
-**到页面里才见分晓**，办完回填这里。**用户已卸载手机端**（2026-12-21 晚），重装调试版照旧
-`build-mobile-shell.ps1 -Install`。
+卸载调试版（`hdc uninstall com.gaea.shell`——数据与配对清掉）→ 拉起安装器（与壳内 `openLink`
+同一个隐式 Want）：
 
-**另一条官方路：指定设备发布（原「内部测试」）——2026-12-21 读文档核实，没办过**：
+```
+hdc shell aa start -A ohos.want.action.viewData -U "store://enterprise/manifest?url=https%3A%2F%2Fwubitianxuan.nat100.top%2Fgaea-mobile%2Fharmony%2Fmanifest.json5"
+```
 
-- 包**上传到自己的服务器或第三方云**即可，「无需提交应用至华为应用市场」；手机端点一个 DeepLink
-  `store://enterprise/manifest?url=<https 地址的 json5 清单>` 安装（只有华为浏览器认、必须用户点；
-  更新场景可用 `openlink`）。清单字段里有 `deployDomain`（不可带协议头或端口）、`packageUrl`（https）、
-  `packageHash`（SHA256）、`sign`；文件服务器要答 HEAD（给出大小）与 Range（206）。
-- 同样要**发布证书 + 指定设备发布 Profile**（登记设备 UDID，上限 100 台）。
-- FAQ 原话：「应用版本有效期是以设备首次安装的时间为起点…向后推 90 个自然日…无法启动」；
-  「设备需开启开发者模式才能运行应用」。
-- SDK 里的 `@kit.AppGalleryKit`：`updateManager.checkAppUpdate` / `showUpdateDialog`（5.0.0(12)+，
-  只对上架应用）、`productViewManager.loadProduct`（4.1.0(11)+）。第三方应用没有静默安装。
+（或在华为浏览器里点一个 `window.open(该链接)` 的页面——只认华为浏览器、只认点击触发。）
+系统弹「“wubitianxuan.nat100.top”想要安装“Gaea”」→「安装」→ 桌面「正在下载」→ 装好。
+之后打开要**重新配对**（每个基底各一次：局域网 / 直连 / 隧道的 cookie 各管各的）。
 
-三条路的共同点：**测试版 90 天硬失效**（正式上架除外，要备案）。选哪条待用户定。
+**限制（官方 FAQ）**
 
-官方 FAQ（文档中心 › 常见问题 › 应用市场服务）：软件包上传与打包签名（侧栏
-「HarmonyOS 开发者中心软件包上传与打包签名常见问题」，错误码 999 / 1015 / 993、`.app` 内
-HAP 不必签名、发布 CSR 有效期都出自它）、
-[邀请测试创建与使用](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/appgallery-kit-faq-0001)、
+- **版本自设备首次安装起 90 天失效**（过期后应用打不开；重发一版即可）。1.5.1 装于
+  2026-12-21 → **2027-03-21 前要再发一版**（没改代码也得递增版本号重出）。
+- 设备要开着**开发者模式**（没开应用起不来）；登记设备上限 100 台；仅分发中国大陆；
+  只支持 HAP 与应用内 HSP。
+
+**排障**：壳日志里找 `shell update …` 行（见「真机工具箱」）；应用市场的提示对错误码——
+10002 清单取不到（先 `curl https://wubitianxuan.nat100.top/gaea-mobile/harmony/manifest.json5`，
+再 `publish-mobile-shell.ps1 -Verify`）、10000 DeepLink 的域名与 `deployDomain` 不一致、
+10019 清单签名与包的签名密钥不一致、10020 包哈希不符（多半是下载不完整，重试）、
+10021 证书不对或设备不在 Profile 里、10024 清单与包内信息不一致。全表在官方
+「指定设备发布 › 错误码」页。
+
+**没走的两条（备查）**：AGC 邀请测试——每版上传 `.app`（`build-mobile-shell.ps1 -Release`）过机审
+（约 0.5–2 小时），要应用介绍 / 图标 / 隐私声明一整套表单，测试用户在应用市场「尝鲜」里装；
+正式上架——免 90 天限制但要备案。两者同样要发布证书；`@kit.AppGalleryKit` 的
+`updateManager.checkAppUpdate` 官方写明不支持测试版，只对上架应用有效。
+
+官方文档：「上架分发与运营 › 上架 › 指定设备发布（原内部测试）」七页——
+[业务介绍](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/agc-help-internal-test-overview-0000002253054942)、
+[测试流程](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/agc-help-internal-test-guide-0000002295325149)、
+[准备打包所需配置文件](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/agc-help-internal-test-prepare-0000002262046566)、
+[编译打包应用](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/agc-help-internal-test-build-app-0000002295372093)、
+[构建 Deeplink 实现下载应用](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/agc-help-internal-test-release-app-0000002260691994)、
+[错误码](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/agc-help-internal-test-errorcode-0000002295325157)、
+[FAQ](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/agc-help-internal-test-faq-0000002295372101)；
+[申请指定设备发布 Profile](https://developer.huawei.com/consumer/cn/doc/doccenter-getting-started/agc-help-internaltest-profile-0000002283260129)。
+邀请测试侧：[邀请测试创建与使用](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/appgallery-kit-faq-0001)、
 [应用测试及上架发布全流程](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/appgallery-kit-faq-0024)、
-[隐私协议弹窗与托管](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/appgallery-kit-faq-0027)。
+[隐私协议弹窗与托管](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/appgallery-kit-faq-0027)、
+[应用内版本更新 FAQ](https://developer.huawei.com/consumer/cn/doc/harmonyos-faqs/appgallery-kit-faq-0006)。
 
 ## 安卓壳（2026-12-21：做完并真机验过，当晚用户令暂停；手机主线继续走鸿蒙壳）
 
@@ -458,6 +490,28 @@ Heysocks 的 TUN 劫持了全部 DNS（查不到 AAAA），要看真实解析只
   不受影响；HTTP/3（QUIC，走 UDP）本来就没开。仍未知：非会员能不能用、映射条数上限
   ——官方公告与帮助文档都没写。
 
+## 真机验收（2026-12-21 深夜，壳 1.5.0 → 1.5.1：指定设备发布 = 不连线的更新）
+
+Mate 70 Pro+ / HarmonyOS 7.0.0.111，开发者模式开着。证据行取自壳日志（`coldstart` / `log`）与
+`mobile-shell-phone.ps1 targets` / `shot`。
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 壳内 DeepLink 能拉起应用市场的安装器 | ✓ | 清单还不存在时点「更新」：系统弹「无法获取应用 — 下载来源验证失败（错误码 10002）」，壳日志 `shell update: store opened for …` |
+| 首次安装（先卸调试版） | ✓ | `aa start -A ohos.want.action.viewData -U …` → 「“wubitianxuan.nat100.top”想要安装“Gaea”」→「安装」→ 桌面「正在下载」→ 约 1 分钟后 `targets` 报 `versionCode=1000007 versionName=1.5.0` |
+| 发布版冷开 | ✓ | 配对页（卸载清了数据）+ 首次启动的权限询问（1/2 相机、2/2 麦克风）；`base -> lan`、`shell update check: up to date (version 1000007)` |
+| 更新卡 | ✓ | 发 1.5.1 后冷开：`shell update available: version 1000008 > 1000007`，页面顶部「Gaea 壳 1.5.1 可更新 · 稍后 / 更新」，卡以外区域照常可点 |
+| 「稍后」 | ✓ | `shell update card dismissed (version …)`，卡消失，本次运行不再出 |
+| 应用内更新 | ✓ | 点「更新」→ 系统安装确认（盖在壳上）→「安装」→ 后台下载、约 1分钟后 `targets` 报 `versionCode=1000008 versionName=1.5.1` |
+| 覆盖安装保数据 | ✓ | 更新后冷开不再出权限询问；`shell update check: up to date (version 1000008)`；更新卡消失 |
+| 公网路由（应用市场走的那条） | ✓ | 隧道与直连：清单 200；包 HEAD 200（`content-length` / `accept-ranges: bytes` / `attachment` / `application/hap`）；`range: bytes=0-2000` → 206 + `content-range`；整包经隧道 9,712,802 字节 / 36 秒 |
+| 负向 | ✓ | 带结尾斜杠 / 子目录 / 无版本号的 `entry.hap` / `../key.p12` / `manifest.json5.bak` 一律 404；包 POST 404、清单 POST 405；Range 越界 416 |
+| 守门 | ✓ | `check-mobile-entry` 第 11 条（负向探针 12 条全中）；host-smoke `feedback.test.mjs` 57 过（壳更新面 18 条）；`verify-all --checks` 8 步全绿 |
+
+**发布包的日志比调试包少一级**：这台手机 `hilog.loggable.global = W`，调试包不受它管，发布包
+的 info 行被系统丢掉——更新检测、选网、揭幕这些取证行全在 info 级。工具箱的 `quiet` 与
+`coldstart` 现在会把壳标签抬到 info（`hilog -b I -T GaeaShell`，重启即失，`unquiet` 还原）。
+
 ## 真机验收（2026-12-19，Mate 70 Pro+ / HarmonyOS 7.0.0.111，壳 1.1.0）
 
 下表是 1.1.0（随包片=宿主桌面模板的 16:9 横片、居中 Contain 播放、清单带
@@ -618,7 +672,7 @@ PWA、壳、桌面上的窄窗口走的是同一套。代码分三处：
 | 要做什么 | 命令 |
 |---|---|
 | 手机连上了吗、装的是哪版壳 | `targets` |
-| 看壳自己的日志（选网、揭幕、更新检测、热切…） | 先 `quiet` 一次，再 `log [-Tail 200]` |
+| 看壳自己的日志（选网、揭幕、更新检测、热切…） | 先 `quiet` 一次，再 `log [-Tail 200]`（发布包的 info 行默认被系统丢掉——`quiet` / `coldstart` 会把壳标签抬到 info，见排障第二条） |
 | 冷开一次，只打印这次启动的日志 | `coldstart [-Wait 16]` |
 | 自己开关 Wi-Fi（测热切） | `wifi -Wanted on` / `wifi -Wanted off`（自动打印壳随后打出的行）；`wifistate` |
 | 量壳内页面（资源账本、视口、UA…） | `eval -Eval "<表达式>"`；长的写成一个表达式放文件：`evalfile -File f.js`。现成的加载账本探针：`evalfile -File scripts\mobile-shell-probes\load-timing.js`（首字节、load、走线量、大资源、缓存命中） |
@@ -649,6 +703,12 @@ PWA、壳、桌面上的窄窗口走的是同一套。代码分三处：
   对照实验里一个每分钟必出一行的源 140 秒落盘 0 字节。另两个老坑仍在：`hilog -r` 清缓冲
   异步落地（清完立刻启动应用会抹掉头几秒）；进程限流会丢行（`hilog -Q pidoff`，完事
   `pidon`）。
+- **发布包的 info 行默认不进日志。** 这台手机 `hilog.loggable.global = W`：调试包不受全局
+  级别管，发布包（指定设备发布签的那种）的 info 行被系统丢掉，只剩 warn 以上——2026-12-21
+  发布版冷开只看到一行 `assets: the page ledger reports no combo scripts`，`base ->` /
+  `shell update …` 全没有，差一点当成「更新检测没跑」。`hilog -b I -T GaeaShell` 只把壳的
+  标签抬到 info 就全回来了；工具箱的 `quiet` 与 `coldstart` 都会做这一步（重启即失，`unquiet`
+  还原成 W）。
 - **`log` 默认只给末 20 行。** 做增量对比（动作前 N 行、之后多出哪几行）要带 `-Tail 200`，
   否则永远 20 行，看起来像「没有新行」。
 - **控制中心盖着时页面慢 5 倍。** 自己下拉控制中心后不收起，壳处于非活动态，网页 JS 被
