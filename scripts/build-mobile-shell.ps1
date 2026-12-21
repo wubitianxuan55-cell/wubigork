@@ -8,17 +8,25 @@
 #   build-mobile-shell.ps1 -Publish    ... and write home\mobile\shell\version.json (the shell's update check reads it)
 #   build-mobile-shell.ps1 -Install    ... and hdc install the signed HAP when the phone is connected
 #   build-mobile-shell.ps1 -GenKey     one-time: create the debug keystore + CSR under home\mobile\signing\
+#   build-mobile-shell.ps1 -GenReleaseKey  one-time: the release keystore + CSR under home\mobile\signing\release\
+#   build-mobile-shell.ps1 -Release    build a RELEASE-signed .app for AGC (invited testing = remote updates)
 #
-# Signing material lives in home\mobile\signing\ (git-ignored, never in the repo):
+# Debug material lives in home\mobile\signing\ (git-ignored, never in the repo):
 #   key.p12, cert.cer, profile.p7b, key.properties (keyAlias / storePassword / keyPassword).
 # -GenKey makes key.p12, key.properties and certreq.csr; upload the CSR to AGC for the
 # debug certificate (cert.cer) and create the debug profile (profile.p7b) bound to
 # the phone's UDID. Signing runs after the build with hap-sign-tool, so no password
 # ever enters the tracked build-profile.json5.
+# The release material lives in home\mobile\signing\release\ with the same file
+# names: upload its certreq.csr to AGC for a RELEASE certificate and a release
+# profile. -Release lets hvigor sign (see the release section below) and hands out
+# home\mobile\shell\gaea-shell-<version>-<versionCode>.app -- the package AGC takes.
 param(
   [switch]$Publish,
   [switch]$Install,
-  [switch]$GenKey
+  [switch]$GenKey,
+  [switch]$GenReleaseKey,
+  [switch]$Release
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -45,29 +53,50 @@ foreach ($p in @($node, $hvigorw, $java, $keytool, $signTool, $hdc)) {
 $compatibleApi = 12
 
 # ---------------------------------------------------------------- one-time key material
-if ($GenKey) {
-  New-Item -ItemType Directory -Force -Path $signingDir | Out-Null
-  $p12 = Join-Path $signingDir 'key.p12'
-  $props = Join-Path $signingDir 'key.properties'
-  $csr = Join-Path $signingDir 'certreq.csr'
+function New-KeyMaterial([string]$dir, [string]$alias, [string]$what, [int]$validityDays) {
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  $p12 = Join-Path $dir 'key.p12'
+  $props = Join-Path $dir 'key.properties'
+  $csr = Join-Path $dir 'certreq.csr'
   if ((Test-Path $p12) -or (Test-Path $props)) {
-    throw "Signing material already exists in $signingDir - delete it by hand if you really want a new key."
+    throw "Signing material already exists in $dir - delete it by hand if you really want a new key."
   }
   # Random hex password, never printed. PKCS12 keeps one password for store and key.
   $bytes = New-Object byte[] 18
   ([System.Security.Cryptography.RandomNumberGenerator]::Create()).GetBytes($bytes)
   $password = ($bytes | ForEach-Object { $_.ToString('x2') }) -join ''
-  $alias = 'gaeashell'
-  & $keytool -genkeypair -alias $alias -keyalg EC -sigalg SHA256withECDSA -keysize 256 -keystore $p12 -storetype PKCS12 -validity 3650 -dname 'CN=Gaea Shell, OU=gaea, O=gaea, C=CN' -storepass $password -keypass $password
+  & $keytool -genkeypair -alias $alias -keyalg EC -sigalg SHA256withECDSA -keysize 256 -keystore $p12 -storetype PKCS12 -validity $validityDays -dname 'CN=Gaea Shell, OU=gaea, O=gaea, C=CN' -storepass $password -keypass $password
   if ($LASTEXITCODE -ne 0) { throw 'keytool -genkeypair failed' }
   # -sigalg on -certreq is spelled out on purpose: this JBR defaults the CSR to
   # SHA384withECDSA, AGC documents SHA256withECDSA.
   & $keytool -certreq -alias $alias -keyalg EC -sigalg SHA256withECDSA -keystore $p12 -storepass $password -file $csr
   if ($LASTEXITCODE -ne 0) { throw 'keytool -certreq failed' }
   Set-Content -Path $props -Encoding ASCII -Value @("keyAlias=$alias", "storePassword=$password", "keyPassword=$password")
-  Write-Host "Keystore: $p12"
-  Write-Host "CSR (upload to AGC for the debug certificate): $csr"
+  Write-Host "$what keystore: $p12"
+  Write-Host "$what CSR (upload to AGC): $csr"
+}
+if ($GenKey) {
+  New-KeyMaterial $signingDir 'gaeashell' 'Debug' 3650
+  Write-Host 'AGC: certificate management > new > DEBUG certificate > upload the CSR; then a DEBUG profile bound to the phone UDID.'
   return
+}
+$releaseSigningDir = Join-Path $signingDir 'release'
+if ($GenReleaseKey) {
+  # AGC's certificate page asks for 25 years or more on the key behind a release CSR
+  # ("25 years refers to the CSR file", developer FAQ on upload and signing); 30 years here.
+  New-KeyMaterial $releaseSigningDir 'gaeashell-release' 'Release' 10950
+  Write-Host 'AGC: certificate management > new > RELEASE certificate > upload the CSR; then a RELEASE profile for com.gaea.shell.'
+  Write-Host 'Keep this key: a lost release key means a new release certificate before the next update.'
+  return
+}
+
+# versionCode / versionName of the shell, for the names of what gets handed out.
+function Read-AppVersion {
+  $appJson = Get-Content (Join-Path $project 'AppScope\app.json5') -Raw
+  $code = [regex]::Match($appJson, '"versionCode"\s*:\s*(\d+)').Groups[1].Value
+  $name = [regex]::Match($appJson, '"versionName"\s*:\s*"([^"]+)"').Groups[1].Value
+  if (-not $code -or -not $name) { throw 'Could not read versionCode / versionName from AppScope\app.json5' }
+  return @{ Code = $code; Name = $name }
 }
 
 # ---------------------------------------------------------------- boot film (mobile portrait asset)
@@ -115,7 +144,64 @@ foreach ($key in $fontKeys) {
   Write-Host ("Font: {0} ({1:N2} MB) -> bundled" -f $key, ((Get-Item $fontSrc).Length / 1MB))
 }
 
-# ---------------------------------------------------------------- build
+# ---------------------------------------------------------------- release .app (AGC)
+# AGC (invited testing = remote updates) only takes a release-signed .app. hvigor does
+# the whole chain itself -- SignHap, PackageApp, SignApp -- once it finds a signing
+# config: the product names it ("signingConfig": "release" in build-profile.json5) and
+# the material comes from the git-ignored .sign\sign-config.json5, written here with the
+# passwords in hvigor's encrypted form (scripts\hvigor-sign-config.mjs). The signed .app
+# carries one app-level signature; the HAP inside it is the unsigned build output by
+# design (checked against hvigor's own output), so nothing is signed by hand here.
+# The config is removed afterwards so the debug flow below never sees it.
+$signConfigDir = Join-Path $project '.sign'
+if ($Release) {
+  if ($Publish -or $Install) { throw '-Release cannot be combined with -Publish / -Install (those are for the debug HAP)' }
+  $missing = @(@('key.p12', 'cert.cer', 'profile.p7b', 'key.properties') | ForEach-Object { Join-Path $releaseSigningDir $_ } | Where-Object { -not (Test-Path $_) })
+  if ($missing.Count -gt 0) {
+    throw ("Release signing material missing (run -GenReleaseKey once, then fetch the RELEASE cert.cer / profile.p7b from AGC): " + (($missing | ForEach-Object { Split-Path -Leaf $_ }) -join ', '))
+  }
+  $env:DEVECO_SDK_HOME = $sdk
+  $env:Path = "$jbrBin;$env:Path"
+  try {
+    & $node (Join-Path $root 'scripts\hvigor-sign-config.mjs') --signing-dir $releaseSigningDir --name release --out (Join-Path $signConfigDir 'sign-config.json5')
+    if ($LASTEXITCODE -ne 0) { throw 'hvigor-sign-config.mjs failed' }
+    Push-Location $project
+    try {
+      & $node $hvigorw --mode project -p product=default -p buildMode=release assembleApp --no-daemon
+      $buildExit = $LASTEXITCODE
+    } finally {
+      Pop-Location
+    }
+    if ($buildExit -ne 0) { throw "hvigor assembleApp failed (exit $buildExit)" }
+  } finally {
+    if (Test-Path $signConfigDir) { Remove-Item -Recurse -Force $signConfigDir }
+  }
+  $appOutDir = Join-Path $project 'build\outputs\default'
+  $apps = @(Get-ChildItem $appOutDir -Filter '*-signed.app' -File -ErrorAction SilentlyContinue)
+  if ($apps.Count -ne 1) { throw "Expected exactly one signed .app under $appOutDir, found $($apps.Count)" }
+  $signedApp = $apps[0].FullName
+  # Verify the app-level signature with the signing tool itself before handing the file out.
+  $verifyCer = Join-Path $env:TEMP 'gaea-shell-verify.cer'
+  $verifyP7b = Join-Path $env:TEMP 'gaea-shell-verify.p7b'
+  & $java -jar $signTool verify-app -inFile $signedApp -outCertChain $verifyCer -outProfile $verifyP7b
+  $verifyExit = $LASTEXITCODE
+  Remove-Item $verifyCer, $verifyP7b -Force -ErrorAction SilentlyContinue
+  if ($verifyExit -ne 0) { throw "verify-app failed on $signedApp (exit $verifyExit)" }
+  $version = Read-AppVersion
+  # The file keeps the name hvigor gave it and moves into a versioned folder: AGC's
+  # package check (error 1015) fails an .app that was renamed after Build App.
+  New-Item -ItemType Directory -Force -Path $shellDir | Out-Null
+  $deliverDir = Join-Path $shellDir ("gaea-shell-{0}-{1}" -f $version.Name, $version.Code)
+  New-Item -ItemType Directory -Force -Path $deliverDir | Out-Null
+  Copy-Item $signedApp $deliverDir -Force
+  Write-Host ''
+  Write-Host ("Release .app (signed, verified): {0}" -f (Join-Path $deliverDir (Split-Path -Leaf $signedApp)))
+  Write-Host 'Upload it to AGC as a test version (invited testing) under its own name. The debug build on the phone has to be uninstalled first: different certificate.'
+  return
+}
+
+# ---------------------------------------------------------------- build (debug HAP)
+if (Test-Path $signConfigDir) { Remove-Item -Recurse -Force $signConfigDir }
 $env:DEVECO_SDK_HOME = $sdk
 $env:Path = "$jbrBin;$env:Path"
 $outDir = Join-Path $project 'entry\build\default\outputs\default'
@@ -158,16 +244,13 @@ Write-Host "Signed HAP: $signed"
 
 # ---------------------------------------------------------------- publish version.json
 if ($Publish) {
-  $appJson = Get-Content (Join-Path $project 'AppScope\app.json5') -Raw
-  $versionCode = [regex]::Match($appJson, '"versionCode"\s*:\s*(\d+)').Groups[1].Value
-  $versionName = [regex]::Match($appJson, '"versionName"\s*:\s*"([^"]+)"').Groups[1].Value
-  if (-not $versionCode -or -not $versionName) { throw 'Could not read versionCode / versionName from AppScope\app.json5' }
+  $version = Read-AppVersion
   New-Item -ItemType Directory -Force -Path $shellDir | Out-Null
   # Version only: the mobile film ships inside the shell package, so "the film changed"
   # is fully covered by the versionCode bump -- no separate film fingerprint needed.
-  $json = "{`n  `"versionCode`": $versionCode,`n  `"versionName`": `"$versionName`"`n}`n"
+  $json = "{`n  `"versionCode`": $($version.Code),`n  `"versionName`": `"$($version.Name)`"`n}`n"
   Set-Content -Path (Join-Path $shellDir 'version.json') -Value $json -Encoding ASCII
-  Write-Host "Published version.json -> $shellDir (versionCode $versionCode, $versionName)"
+  Write-Host "Published version.json -> $shellDir (versionCode $($version.Code), $($version.Name))"
 }
 
 # ---------------------------------------------------------------- install over USB

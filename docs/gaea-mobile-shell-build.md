@@ -40,8 +40,16 @@ powershell -File scripts\build-mobile-shell.ps1
 
 ## 签名（一次性；未签名的包真机装不上）
 
-签名材料全在 `home\mobile\signing\`（git-ignored；密码随机生成、不回显、永不进仓库——
-签名在构建之后用 `hap-sign-tool` 单独做，不往受版本控制的 `build-profile.json5` 里写）。
+签名材料全在 `home\mobile\signing\`（git-ignored；密码随机生成、不回显、永不进仓库）。
+两套材料、两种签法：
+
+| | 调试（经 hdc 装机） | 发布（AGC 测试 / 上架） |
+|---|---|---|
+| 目录 | `home\mobile\signing\` | `home\mobile\signing\release\` |
+| 密钥库 + CSR | `-GenKey` | `-GenReleaseKey`（密钥有效期 30 年：AGC 要求发布 CSR 背后的密钥 ≥25 年） |
+| AGC 证书 | 调试证书（有效期 1 年） | 发布证书（有效期 3 年） |
+| AGC Profile | 调试 Profile，绑手机 UDID | 发布 Profile，不绑设备 |
+| 谁来签 | 构建之后脚本用 `hap-sign-tool` 另签 HAP | hvigor 自己签（`-Release`），签的是 `.app` |
 
 1. **生成调试密钥库 + CSR**：`powershell -File scripts\build-mobile-shell.ps1 -GenKey`
    → `key.p12`、`key.properties`、`certreq.csr`。本机 2026-12-19 已生成；已有材料时
@@ -55,7 +63,13 @@ powershell -File scripts\build-mobile-shell.ps1
 5. **调试 Profile**：同页 › Profile 管理 › 新增 › 调试 Profile → 选第 3 步的证书、包名
    `com.gaea.shell`、设备列表填第 4 步的 UDID → 下载 `.p7b`，存为
    `home\mobile\signing\profile.p7b`。
+6. **发布材料**（2026-12-21 起为远程更新而办）：`build-mobile-shell.ps1 -GenReleaseKey`
+   → `release\key.p12`、`key.properties`、`certreq.csr`（本机已生成）。AGC 同一页新增
+   **发布证书**、上传这份 CSR → 下载存 `release\cert.cer`；再新增**发布 Profile**（选这张
+   发布证书、包名 `com.gaea.shell`）→ 下载存 `release\profile.p7b`。发布证书与发布 Profile
+   只能配对使用，和调试的那套不能混。
 
+发布密钥库**丢了就不能再更新**（证书必须出自同一份 `.p12`），随 `home\mobile\` 一起备份。
 调试 Profile 绑设备：**换手机 / 恢复出厂后 UDID 变了要重出 Profile**。证书与 Profile 各有
 有效期（以 AGC 页面显示为准），过期后重出、重签即可，已装的应用不受影响。
 
@@ -71,6 +85,35 @@ powershell -File scripts\build-mobile-shell.ps1 -Publish -Install
 - `-Install`：手机连着就 `hdc install -r`（没设备会明说，不会装半截）
 
 两个开关可单独用；都不带 = 只构建 + 签名。
+
+**发布包（给 AGC 做远程更新）**：
+
+```
+powershell -File scripts\build-mobile-shell.ps1 -Release
+```
+
+发布材料（上面第 6 步）齐了才跑得通，约 15 秒：
+
+- **hvigor 自己签**：脚本先调 `scripts\hvigor-sign-config.mjs` 把 `signing\release\` 的材料写成
+  `tools\gaea-mobile-shell\.sign\sign-config.json5`（不入库；密码换成 hvigor 只认的加密格式，
+  写完按 hvigor 的解法回读自检一遍），再 `hvigorw --mode project -p buildMode=release
+  assembleApp`，最后 `hap-sign-tool verify-app` 验签。交付件在
+  `home\mobile\shell\gaea-shell-<版本>-<versionCode>\gaea-mobile-shell-default-signed.app`——
+  **文件名保持 hvigor 给的原样**（AGC 错误码 1015：打包后改过名的包过不了安全检查，
+  版本靠目录名区分）。出完包脚本就删 `.sign\`。
+- **`.app` 里只有应用级签名，里面的 HAP 是未签名的——设计如此，别补**：hvigor 自己
+  `Build App(s)` 的产物逐字节核过一样；`hap-sign-tool sign-app` 直接吃 `.app` 也只加应用级
+  签名块、内层原样不动；官方 FAQ 写明「上架时应用市场会拆包并重新签名，无需在 DevEco
+  Studio 中签名」。官方口径也是「发布证书对 APP 签名、调试证书对 HAP 签名」。
+- **密码为什么不进 `build-profile.json5`**：hvigor 这版（6.26）的签名密码只认它自家的加密
+  格式（明文短于 32 字符直接 `INVALID_DATA`），而 `.sign\sign-config.json5` 是它 schema 里
+  写明的「独立签名配置来源、优先级高于 build-profile.json5」。`build-profile.json5` 里只留
+  一行 `"signingConfig": "release"` 点名；没有 `.sign\` 时 hvigor 只告警、跳过签名，
+  调试流程照旧（回归跑过）。加密器的算法是从插件源码
+  `hvigor-ohos-plugin\src\utils\decipher-util.js` 逆出来的，DevEco 升级后若签名报
+  `KEY_PASSWORD_VALID_FAILED` / `SIGNING_FAILED_…`，先对着那份源码重核 `material\` 的结构。
+- `-Release` 会把模块目录里的 `entry-default-signed.hap` 换成发布签名的那份；之后要 hdc
+  装调试包，重跑一次不带开关的构建（约 10 秒）就换回来。
 
 ## 开机片（手机专属竖屏片，随包、不走网络）
 
@@ -138,13 +181,46 @@ web 层不需要任何更新机制：壳只加载宿主 URL，Gaea 更新即最�
 2. **不插线：局域网无线调试**（未实测，手机回位后验）。手机与开发机在同一 Wi-Fi 时，
    开发者选项里开「无线调试」，电脑端 `hdc tconn <手机IP>:<端口>`，之后照常
    `build-mobile-shell.ps1 -Install`。仍然要开发机在、要同一局域网。
-3. **真远程更新：AGC 邀请测试**（同一官方帖：「邀请测试是机审，一般是 1–2 小时完成，
-   邀请测试不用备案信息，公开测试需要备案」；最多 3 个版本同时在架、测试用户上限 1000）。
-   每版出**发布签名**的 `.app` 上传 AGC 测试版本 → 机审 → 测试用户在应用市场「尝鲜」里
-   更新，人在哪都行。一次性代价：发布证书 + 发布 Profile（AGC 网页）、**首次要先卸掉
-   调试版**再装（证书不匹配，原帖点名的「下载成功、安装失败」就是这个）；每版代价：
-   等机审 1–2 小时。适合「日常用发布测试版、开发迭代走 hdc」的双轨。个人开发者账号能否
-   用邀请测试、机审要不要隐私政策链接，**未实测**，搭的时候再核。
+3. **真远程更新：AGC 邀请测试**——人在哪都行，靠应用市场分发。出包链 2026-12-21 已打通
+   （`build-mobile-shell.ps1 -Release`，见「出包与装机」），AGC 侧的步骤、限制与现状见下
+   「远程更新」。
+
+### 远程更新：AGC 邀请测试（2026-12-21 搭建中）
+
+应用是**个人使用、不商用**（2026-12-21 用户定）；AGC 里凡问用途、是否收费，一律照这个填。
+
+**每版怎么走**（流程与数字取自官方常见问题，2026-10～12 更新，链接见节末）：
+
+1. `AppScope\app.json5` 的 `versionCode` 递增（AGC 不收相同版本号）→ `build-mobile-shell.ps1 -Release`。
+2. 开发者中心 › 应用测试：先建**测试用户群组**，再建**测试版本**——上传那个 `.app`（用原文件名），
+   「使用场景」只勾「测试」；提交后解析（最长约 10 分钟）→ 审核。**提交审核前先跟用户确认。**
+3. 测试用户点邀请链接、同意之后，手机上 应用市场 › 我的 › 应用尝鲜 里出现测试版
+   （直达链接 `https://appgallery.huawei.com/app/testZone`）；**首次要先卸掉调试版**再装
+   （签名证书不同，「下载成功、安装失败」就是这个）。
+
+**已核实的限制：**
+
+- **测试版自安装起 90 天失效**（官方原文：「已安装的用户仍然可以继续测试，直到安装时间
+  超过 90 天」）——日常用的话每 90 天内要更新一次，代码没变也得递增版本号重出一版。
+  正式上架没有这个限制，但要备案。
+- 必须用**发布证书**打包（调试证书的包只能本地装）；在架测试版本合计上限 100；仅分发
+  中国大陆；要求 API ≥ 10（壳是 12）。
+- 两套测试：AppGallery 邀请测试；新开发者中心的 AppTest 邀请测试分**内部群组**（极速审核
+  5–10 分钟，但测试用户必须是团队子账号——个人账号用不了）和**外部群组**（正常审核约
+  0.5–2 小时，公开链接邀请）。旧的「邀请码」方式已下架。
+- 邀请测试不支持应用内「检查更新」类接口（壳本来也不自己更新，无影响）。
+
+**现状（2026-12-21）**：发布密钥库 + CSR 已生成、出包脚本已验；AGC 侧的发布证书、发布
+Profile、上传与邀请**还没办**——控制台登录态过期，等用户登录后继续。个人开发者账号能否用
+邀请测试、机审要不要隐私政策（开发者中心有「隐私托管」）、表单里还有哪些必填项，
+**到页面里才见分晓**，办完回填这里。
+
+官方 FAQ（文档中心 › 常见问题 › 应用市场服务）：软件包上传与打包签名（侧栏
+「HarmonyOS 开发者中心软件包上传与打包签名常见问题」，错误码 999 / 1015 / 993、`.app` 内
+HAP 不必签名、发布 CSR 有效期都出自它）、
+[邀请测试创建与使用](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/appgallery-kit-faq-0001)、
+[应用测试及上架发布全流程](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/appgallery-kit-faq-0024)、
+[隐私协议弹窗与托管](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/appgallery-kit-faq-0027)。
 
 ## 改地址
 

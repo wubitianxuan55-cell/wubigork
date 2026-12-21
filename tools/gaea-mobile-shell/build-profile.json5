@@ -4,6 +4,10 @@
     "products": [
       {
         "name": "default",
+        // 发布包（AGC 邀请测试）用的签名配置名。材料不在这里：build-mobile-shell.ps1 -Release
+        // 出包时把它写进不入库的 .sign\sign-config.json5（密码是 hvigor 的加密格式），没有这个
+        // 文件 hvigor 就跳过签名——调试流程（构建后用 hap-sign-tool 另签）不受影响。
+        "signingConfig": "release",
         // 最低支持系统版本（纯血鸿蒙 NEXT 地板值）。不是 SDK 版本——SDK 版本由已装的
         // DevEco SDK 决定；这里填高会让低版本系统的手机拒装。
         "compatibleSdkVersion": "5.0.0(12)",

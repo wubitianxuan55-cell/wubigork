@@ -70,6 +70,8 @@ tools/gaea-mobile-shell/**/build/
 tools/gaea-mobile-shell/**/oh_modules/
 tools/gaea-mobile-shell/local.properties
 tools/gaea-mobile-shell/.idea/
+# hvigor's per-project signing source (release .app builds): carries encrypted keystore passwords
+tools/gaea-mobile-shell/.sign/
 # shell bundled assets copied at build time (scripts\build-mobile-shell.ps1): derived copies, not source
 tools/gaea-mobile-shell/entry/src/main/resources/rawfile/boot-film.mp4
 tools/gaea-mobile-shell/entry/src/main/resources/rawfile/boot-film.json

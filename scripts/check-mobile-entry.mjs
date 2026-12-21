@@ -11,6 +11,8 @@
 // 5–8. natapp 通道与直连通道（2026-12-21，公网 IPv6 + 域名，Caddy 终止 HTTPS）的配置只许
 //      住 home\mobile、开口只许专用网络，壳的三个基底（公网两条必须 https、直连带显式端口），
 //      以及证书脚本（acme.sh 走 DNS-01：下载件钉版本与校验和、只向 LE 正式环境申请、令牌不经脚本）。
+// 9. 发布签名（AGC 邀请测试的 .app）：hvigor 签名配置只住不入库的 .sign\、build-profile 只留配置名、
+//      -Release 走 assembleApp 并自清、交付件不改名、加密器自检且不打印密码。
 // ps1 的扫描一律先剥掉整行注释再扫，避免文档性文字撞上代码断言。
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -132,6 +134,37 @@ if (!/home\\mobile\\caddy/.test(app)) fail('start-v5-app.ps1 must keep caddy and
   }
   if (direct && !/\$certFiles\.Cert\.Replace\('\\', '\/'\), \$certFiles\.Key\.Replace\('\\', '\/'\)/.test(direct)) {
     fail('setup-mobile-direct.ps1 must serve the named certificate files (tls line from $certFiles)')
+  }
+}
+
+// 9) 发布签名（2026-12-21，AGC 邀请测试的出包链）：hvigor 的签名配置带加密后的密钥库密码，
+//    只许住不入库的 tools\gaea-mobile-shell\.sign\（.gitignore 钉着它）；受版本控制的
+//    build-profile.json5 里只许出现配置名、不得出现任何材料字段；-Release 走工程级
+//    assembleApp、出完包必须删 .sign\、交付件保持 hvigor 给的原名（AGC 错误码 1015）；
+//    加密器每次都按 hvigor 的解法回读自检、不得把密码写到标准输出。
+{
+  const ignore = read('.gitignore')
+  if (!/^tools\/gaea-mobile-shell\/\.sign\/?\s*$/m.test(ignore)) fail('.gitignore must ignore tools/gaea-mobile-shell/.sign/ (hvigor signing config with encrypted passwords)')
+  const profile = read(join('tools', 'gaea-mobile-shell', 'build-profile.json5'))
+  if (!/"signingConfig"\s*:\s*"release"/.test(profile)) fail('build-profile.json5 product must name the release signing config ("signingConfig": "release")')
+  if (/"(storePassword|keyPassword|storeFile|keyAlias|certpath)"\s*:/.test(profile)) fail('build-profile.json5 must not carry signing material, only the config name')
+  const build = stripFullLineComments(read(join('scripts', 'build-mobile-shell.ps1')))
+  const releaseStart = build.indexOf('if ($Release) {')
+  // The debug build's hvigor line ends the release branch (comment-only lines are stripped above).
+  const releaseEnd = build.indexOf('--mode module -p product=default assembleHap')
+  const releaseBlock = releaseStart === -1 || releaseEnd === -1 ? '' : build.slice(releaseStart, releaseEnd)
+  if (!releaseBlock) fail('build-mobile-shell.ps1 lost its -Release branch')
+  if (!/--mode project -p product=default -p buildMode=release assembleApp/.test(releaseBlock)) fail('build-mobile-shell.ps1 -Release must run the project-level assembleApp in release mode')
+  if (!/verify-app -inFile \$signedApp/.test(releaseBlock)) fail('build-mobile-shell.ps1 -Release must verify the signed .app before handing it out')
+  if (!/Remove-Item -Recurse -Force \$signConfigDir/.test(releaseBlock)) fail('build-mobile-shell.ps1 -Release must remove .sign\\ when it finishes (also on failure)')
+  if (!/Copy-Item \$signedApp \$deliverDir -Force/.test(releaseBlock)) fail('build-mobile-shell.ps1 -Release must copy the .app into a versioned folder under its own name (AGC rejects a renamed package, error 1015)')
+  let signer = ''
+  try { signer = read(join('scripts', 'hvigor-sign-config.mjs')) } catch { fail('scripts/hvigor-sign-config.mjs missing (writes hvigor\'s sign-config for the release .app)') }
+  if (signer) {
+    if (!/if \(back !== plaintext\[field\]\) throw/.test(signer)) fail('hvigor-sign-config.mjs must self-test every encrypted password the way hvigor decrypts it')
+    if (/console\.(log|error|info|warn)\([^)]*\$\{[^}]*(plaintext|encrypted|storePassword|keyPassword)/.test(signer)) fail('hvigor-sign-config.mjs must never print a password')
+    if (!/tools\/gaea-mobile-shell\/\.sign\/sign-config\.json5/.test(signer)) fail('hvigor-sign-config.mjs must default to tools/gaea-mobile-shell/.sign/sign-config.json5')
+    if (!/path\.join\(dir, 'material'\)/.test(signer)) fail('hvigor-sign-config.mjs must keep the material folder next to the keystore (that is where hvigor reads it)')
   }
 }
 
