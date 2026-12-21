@@ -166,10 +166,21 @@ web 层不需要任何更新机制：壳只加载宿主 URL，Gaea 更新即最�
 
 用户令：手机端不再走 natapp 隧道，改走 wuDesk 那条路。wuDesk 的「服务器」（hbbs /
 hbbr）只说 RustDesk 自己的协议，不给 HTTP 转发；能复用的是为它开的**公网 IPv6 +
-`wudesk.dns.army`**（dynv6 动态域名，计划任务 `wuDesk DDNS` 每 5 分钟维护；来龙去脉、
-光猫与路由器的改法、排障命令见 `C:\AI\wuDesk\docs\REMOTE-ACCESS.md`）。家里的公网 IPv4
+`wudesk.dns.army`**（dynv6 动态域名；Gaea 依赖它哪几样见下一段，排障见文末。光猫与路由器
+怎么改的属于 wuDesk 那条线的经过，记在 `C:\AI\wuDesk\docs\REMOTE-ACCESS.md`——**不在本
+仓库**，那边的树重置后可能消失，所以这里只留速查、不依赖它）。家里的公网 IPv4
 走不通（光猫 WAN 是运营商内网），所以直连只有 IPv6 这一条：**所在网络得有 IPv6**——手机
 蜂窝基本都有，外面的 Wi-Fi 很多没有，所以隧道留着当兜底。
+
+**Gaea 依赖这条路线的哪几样**（速查）：光猫（华为 HS8145V5）开 IPv6——地址 SLAAC、前缀
+DHCPv6-PD，**光猫重拨后前缀会变**；路由器改桥接 / AP，全屋一个网段（所以开发机的局域网
+地址是 `192.168.100.24`）。开发机的公网 IPv6 有两个：**稳定地址**（尾段 `…:7159`，域名
+指的就是它）和一个随机后缀的临时地址（出站默认走它，别拿它配东西）。域名的 AAAA 由
+计划任务 `wuDesk DDNS` 每 5 分钟对一遍（脚本 `C:\AI\wuDesk\tools\ddns.ps1`，日志
+`C:\dev\rustdesk-server\data\ddns.log`；令牌只在该目录的 `ddns.txt`，不抄进任何文档）。
+域名信任、Caddy、防火墙这三件在 Gaea 这边，见下面「入口怎么搭」。另：这台开发机上
+Heysocks 的 TUN 劫持了全部 DNS（查不到 AAAA），要看真实解析只问光猫 `192.168.100.1`
+（仅 UDP）或走 DoH。
 
 **为什么是 HTTPS 直连而不是明文。** 原隧道是 `https://`（natapp 固定域名 HTTPS 隧道，
 证书也是 Let's Encrypt 签的，所以手机 ArkWeb 信任这家 CA 已有实证）。明文版一件新东西都
