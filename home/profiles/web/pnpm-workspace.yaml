@@ -12,5 +12,7 @@ minimumReleaseAgeExclude:
   - '@changfenhuang/dsh-genui@0.18.2 || 0.21.0'
   - dsh-bloom-theme@0.34.0
   - dsh-boot-suite@2.16.20
+  - '@agentclientprotocol/codex-acp@2.17.0'
+  - dsh-better-sidebar@0.36.0
 allowBuilds:
   protobufjs: false
