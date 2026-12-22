@@ -68,7 +68,12 @@
       - id: tool-registry-native
         name: '@deepseek-ai/dsh-tool-registry-native'
         config:
-          allow: [web_search, web_fetch]
+          # 上游 allow 只留网页两工具；Gaea 追加记忆两件（chat 人格写明记忆纪律、
+          # check-patch-yaml 断言在查）与 render_ui（GenUI 富卡）——rc.2 时代 chat
+          # 实测 9 件（含 cua_run_code/sidebar_open 等），上游意图=剪掉电脑操控与
+          # 插件杂物，记忆与出卡是 Gaea 跨板块设计、剪了就是回归（2026-12-23 真机
+          # 实证：只照抄上游两件时模型报「memory_search 不在工具列表」）。
+          allow: [web_search, web_fetch, memory_search, remember, render_ui]
       - id: tool-web
         name: '@deepseek-ai/dsh-tool-web'
         config:
