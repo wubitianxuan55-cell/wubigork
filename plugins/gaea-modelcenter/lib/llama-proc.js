@@ -14,7 +14,7 @@
 //     qwen35 = Qwen3.6-35B MTP-r2 whirlfix2 + mmproj 识图，ctx 32768，服务级 --reasoning off
 //     （V4 现役语义：缺省不思考，显式开走请求 chat_template_kwargs.enable_thinking）；
 //     qwen4 = **无限制版**（2026-12-22 用户令）HauhauCS Aggressive Q4_K_P 单文件 42.8 GB
-//     （与 qwen35 同家同款量化命名；官方 UD-Q4_K_M + 外挂 MTP 留 ..\UD-Q4_K_M 回滚位），
+//     （与 qwen35 同家同款量化命名；官方 UD-Q4_K_M 已按用户令删除，2026-12-22），
 //     MTP 头内嵌（Qwen 2026-12 新版权重，--spec-type draft-mtp 深度 2〔README 通用档〕，
 //     无外挂 draft），ctx 131072，思考原生（--reasoning auto + --reasoning-format deepseek
 //     + 官方思考套件采样旗面）。引擎升级 b13598（1.2.0-dev，2026-12-22 release）后
@@ -63,7 +63,7 @@ export const LLAMA_PROFILES = [
     // 2026-12-22 用户令换无限制版：HauhauCS Aggressive（与 qwen35 whirlfix2 同家同款
     // 量化命名），单文件 GGUF、MTP 头内嵌（Qwen 2026-12 新版 MTP 权重）——无外挂
     // draft 文件，--spec-type draft-mtp 即可；README 通用档建议 draft 深度 2（编码 3）。
-    // 官方 UD-Q4_K_M + 外挂 MTP 仍在 ..\UD-Q4_K_M（回滚位）。ctx 按官方卡 131072。
+    // 官方 UD-Q4_K_M（35.5 GB）已按用户令删除（2026-12-22）。ctx 按官方卡 131072。
     modelDir: 'qwen4-35b-a3b-gguf\\HauhauCS-Aggressive',
     modelFile: 'Qwen4-35B-A3B-Uncensored-HauhauCS-Aggressive-Q4_K_P.gguf',
     mmproj: 'mmproj-Qwen4-35B-A3B-Uncensored-HauhauCS-Aggressive-f16.gguf',

@@ -1015,7 +1015,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
               style: { width: "auto" },
               options: (llama && llama.profiles || [
                 { id: "qwen35", label: "qwen3.6-35b-a3b-mtp\uFF08\u81EA\u7BA1 llama\uFF09" },
-                { id: "qwen4", label: "qwen4-35b-a3b UD-Q4_K_M + MTP\uFF08\u81EA\u7BA1 llama\uFF09" }
+                { id: "qwen4", label: "qwen4-35b-a3b \u65E0\u9650\u5236 + MTP\uFF08\u81EA\u7BA1 llama\uFF09" }
               ]).map((p) => ({ value: p.id, label: p.label }))
             }
           ),

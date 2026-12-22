@@ -1053,7 +1053,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
               style={{ width: 'auto' }}
               options={((llama && llama.profiles) || [
                 { id: 'qwen35', label: 'qwen3.6-35b-a3b-mtp（自管 llama）' },
-                { id: 'qwen4', label: 'qwen4-35b-a3b UD-Q4_K_M + MTP（自管 llama）' },
+                { id: 'qwen4', label: 'qwen4-35b-a3b 无限制 + MTP（自管 llama）' },
               ]).map((p) => ({ value: p.id, label: p.label }))}
             />
             <Button size="sm" disabled={busyId !== ''} onClick={() => {
