@@ -2,7 +2,7 @@
 
 > 当前发布线：`V5.0.14`（V5.0.13 为上一发布线；2026-12-22：模型中心本地引擎扩容、手机端两壳并进、语音与路由收口；2026-12-20：手机端主线落地——局域网入口 / natapp 公网通道 / 鸿蒙壳 1.3.0 / 网页侧手机模式与文学阅读室重做，以及宿主整体变慢的根因修复（摘除 dsh-ops）与绘梦缩略图；2026-12-19：全板块代码审计修复线——dsh-wubi 主实例 `injectionOnly` / 众神殿死代码清理与宿主缺陷 / 绘梦·造价·方案·模型中心·记忆·工具箱·桌面·文学面板缺陷 / Go 旁车并发与原子写；2026-12-18：众神殿主席改上游 Goal 自主主持（取消轮次上限 / 圆桌栏杆）/ Grok 席鉴权根因修复 / ZCode 席原生 ACP / 开机套件 dsh-boot-suite）
 > 工作根：`C:\AI\Gaea`
-> DSH 基座：`C:\AI\Gaea\deepseek-harness`，tag `dsh-v0.3.0-rc.2`，commit `3c8592f541`
+> DSH 基座：`C:\AI\Gaea\deepseek-harness`，tag `dsh-v0.3.0-rc.4`，commit `22a53e17f6`
 > **开机动画（2026-12-18 当前）**：`dsh-boot-suite@2.16.19` 独立 bundle，旧 `dsh-boot-video` 已退场；Gaea 成片 `Gaea · 初醒` 的画面由 Gaea 调本机 xAI `grok-imagine-video-1.5` 生成，旁白由本机 Breeze-TTS-2 的沉稳叙事男声 `char_artistic` 生成，不手搓动画。设置、来源、换片/升级/回退与全部字段字典见 `docs\gaea-boot-suite-guide-2026-12-18.md`。下文提及 `dsh-boot-video` 的段落只保留为旧事故/迁移史，不再描述当前装机件。
 
 ## 边界
@@ -14,7 +14,7 @@
 - **V4 只做维护、后期可能退役，新功能一律做在 V5**（2026-12-14 用户拍板）。V4 与 V5 的造价库 / 方案库 / 角色库是各自独立的副本，现阶段不做同步——不要提议同步或合并，除非用户主动要求。微信助手等 V4 独有功能不迁，不算 V5 的欠账。
 - **系统收敛期（2026-12-15 用户拍板）**：V4 对齐大头已收官，先不再按清单惯性补功能或界面。按系统审计建议逐项消除重复控制面、模糊上下文和不合理耦合；新的产品或重构项先过“真实反复需求 / 上游能否原生完成 / 现有能力能否覆盖”三问。红队隔离见 `docs\gaea-redteam-isolation-2026-12-15.md`。
 - **V5 已独立进化，不以 V4 口径为准；各模式 = standard 全集 + 专属件（2026-12-18 用户拍板）**：V4 的现行状态（含其排除项）不再作 V5 取舍依据。业务板块（造价/方案/文学）与众神殿主席预设的插件行 = `preset-standard` 全集 − 有案可查的刻意不挂；`scripts\check-patch-yaml.mjs` 按行 id 做包含断言（刻意不挂清单在脚本里，增删须同步预设行上方注释）。上游 `dsh-agent-preset` 无继承，预设各是摊平清单——加能力先对 standard 差集，别再手抄精简面。
-- **基座升级**：现钉 `0.3.0-rc.2`（2026-12-14 升完，断点 0，过程见 progress 同日条目；执行单 `docs\gaea-v5-base-upgrade-rc2-2026-12-14.md` 已销单）。下次升级照预检方法：版本闸用宿主 `evaluatePluginCompatibility` 传目标版本求值、读 dsh 包内 `docs\upgrade-guide\v<当前版本>\`、下包逐文件比对（registry 的 integrity 哈希判断不了内容）。豁免表按精确宿主版本登记，升一次补一次；顺手复核过期键能不能清。
+- **基座升级**：现钉 `0.3.0-rc.4`（2026-12-14 升 rc.2 断点 0；2026-12-22 升 rc.4，过程见 progress 同日条目；执行单 `docs\gaea-v5-base-upgrade-rc2-2026-12-14.md` 预检方法节仍有效，预检脚本已固化为 `scripts\dsh-upgrade-precheck.mjs`〔gate=版本闸 / tarballs=逐文件比〕）。下次升级照预检方法：版本闸用宿主 `evaluatePluginCompatibility` 传目标版本求值、读 dsh 包内 `docs\upgrade-guide\v<当前版本>\`（目录名=「从这个版本升上来要看」；rc.2→rc.4 有 chat-tools / computer-use-skill / cua-default-enabled 三专题）、下包逐文件比对（registry 的 integrity 哈希判断不了内容；`@deepseek-ai/cordis` 不随 dsh 锁步，脚本按 dsh 声明现解版本）。豁免表按精确宿主版本登记，升一次补一次；顺手复核过期键能不能清。
 
 ## 红队隔离实例（dsh-wubi / REA，2026-12-15 收敛；2026-12-16 编程/文学破甲改道）
 

@@ -29,6 +29,9 @@
 # （node_modules/@deepseek-ai/dsh-web-app/presets/chat.patch.yml），仅 persona.prefix
 # 换成 Gaea 身份。registry README:101：按 id 的用户覆盖=整表替换子插件清单，
 # 不与内置未来变更自动合并——DSH 升级时须对照原清单复核本节。
+# 2026-12-22 升 rc.4 复核：官方清单新增 tool-registry-native（allow 只留网页两工具，
+# 聊天模式不再吃 ui-cua 等插件工具）与 optional-working-directory-context 两行，
+# 已照抄（docs/upgrade-guide/v0.3.0-rc.2/chat-tools）。
 # 提示词出处：身份=V4 config_paths.go:21-22 身份段（去办公范围）；语言=V4
 # LanguagePolicy（config_paths.go:88-90）压缩；对话态度/联网=新写。
 - id: preset-chat
@@ -56,8 +59,16 @@
             说成自己的知识。
           complete: true
           includeRuntimeContext: false
+      - id: optional-working-directory-context
+        name: '@deepseek-ai/dsh-working-directory-context'
+        config:
+          required: false
       - id: latest-reminder
         name: '@deepseek-ai/dsh-latest-reminder'
+      - id: tool-registry-native
+        name: '@deepseek-ai/dsh-tool-registry-native'
+        config:
+          allow: [web_search, web_fetch]
       - id: tool-web
         name: '@deepseek-ai/dsh-tool-web'
         config:
@@ -75,8 +86,8 @@
             name: '@deepseek-ai/dsh-command-compact'
 - id: preset-standard
   # 编程预设：官方 standard.patch.yml 清单逐行复刻（dsh-v0.3.0-alpha.1
-  # tag 复刻；2026-12-14 升 rc.2 时复核官方 standard 未变，源同
-  # packages/bundle/web-app/presets/standard.patch.yml）。
+  # tag 复刻；2026-12-14 升 rc.2 与 2026-12-22 升 rc.4 时复核官方 standard
+  # 均未变，源同 packages/bundle/web-app/presets/standard.patch.yml）。
   # 整表替换语义：DSH 升级时对照原清单复核本节（同 preset-chat 纪律）。
   name: '@deepseek-ai/dsh-agent-preset'
   config:
@@ -1295,7 +1306,7 @@
 - id: ui-theme
   name: "@deepseek-ai/dsh-client-ui-theme"
   config:
-    preference: light
+    preference: dark
 
 # 本地/云端引擎进对话路由（pi-ai 自托管/目录路由，README「Add a route from
 # another composition layer」款）。insert 行按路由键合并、不覆盖 dsh-xai-oauth

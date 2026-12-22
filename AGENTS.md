@@ -5,7 +5,7 @@
 - V5 根仓库：`C:\AI\Gaea`
 - 当前分支：`V5.0.14`（2026-12-22 发版线：**模型中心本地引擎扩容 + 手机端两壳并进 + 语音与路由收口**——自 V5.0.13 发版（2026-12-20）的全部提交收口发版：llama 引擎接入 / Breeze TTS 进托管位 / qwen4 无限制版 256K、自托管路由占位鉴权规矩与 whirl 推理档声明、鸿蒙壳指定设备发布推送更新与蒸馏批 1.6.0、安卓壳重启并功能补齐 1.5.2（卓易通自更新那条腿，与鸿蒙壳并存）、语音输入输出接本机模型（gaea-speech 桥）、公网 IPv6 直连入口 8443、dsh-boot-suite 2.16.20；发布记录 `docs/gaea-v5.0.14-release-notes-2026-12-22.md`；V5.0.13 为上一发布线（2026-12-20 发版线：**手机端主线落地 + 宿主整体变慢根因修复**——自 V5.0.12 线的全部提交收口发版，V5.0.12 是 2026-12-19 开的手机端施工线、未单独发版；鸿蒙薄壳 `tools\gaea-mobile-shell\` + natapp 公网隧道 + 手机布局，状态见下「当前交接」）；V5.0.11 为上一发布线，**全板块代码审计修复线**——dsh-wubi 主实例 `injectionOnly: true`（只作 code/wenxue 注入通道，清洗写入口一律拒）；众神殿客户端死代码清理（6240→约 2570 行）+ 宿主七处缺陷；绘梦作业位 / 索引 / 轮询 / 格式元数据七处；造价/方案面板分页与启动提示；Go 旁车并发锁、原子写、建书 front-matter、目录页跳过、13 件只读注解、panic 兜底；模型中心板块绑定清单改运行树枚举、记忆 remember 撞名 TOCTOU、工具箱 / 桌面 / 文学面板 / 侧栏缺陷与死代码；host smoke 12→15 份。V5.0.10 为上一发布线：众神殿主席改上游 Goal 自主主持（取消轮次上限、圆桌栏杆、技能 `pantheon-chair`）、Grok 席鉴权根因修复（`armGrokAcpAuth`）与模型表对账 `check-acp-seat-models`、ZCode 席原生 ACP 接管、开机套件 `dsh-boot-suite` 接入、三板块/主席预设对齐标准清单（`check-patch-yaml` 守门「standard 全集 − 刻意不挂」））
 - V5 远端：`v4-origin`
-- DSH 基座：`C:\AI\Gaea\deepseek-harness`，上游 tag `dsh-v0.3.0-rc.2`
+- DSH 基座：`C:\AI\Gaea\deepseek-harness`，上游 tag `dsh-v0.3.0-rc.4`
 
 V4 不在本目录，固定保留在：
 
