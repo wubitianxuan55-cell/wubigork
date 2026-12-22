@@ -142,3 +142,10 @@ opencode-go / strata / llama / whirl（本地推理，本机未装如实 down）
 - **修法**：两条路由各加一行占位 `headers: { Authorization: 'Bearer local' }`（引擎不校验）；改路由行热重载即生效，不用重启 3094。
 - **对照（`scripts/route-probe.mjs`，真机）**：修前 `whirl/qwen35_whirl`、`herdsman/minimax-h3` 都报 `No API key for provider: …（PI_AI_ERROR）`、用量 0；修后引擎未起 → `ECONNREFUSED`；假引擎占 8126 → 通且记到 `authorization="Bearer local"`；真引擎（`whirlStart` 27 秒就绪）→ 出话「好的。」，引擎侧预填充 1510 tok/s、解码 75–90 tok/s、常驻约 40 GB 内存。
 - **守门与量具**：`check-patch-yaml.mjs` 末段守「无钥匙的 openai-completions 路由必须带头」，负向自测 `scripts/check-patch-yaml-selfhost-neg.mjs`；量具 `scripts/route-probe.mjs`（建会话 → 选模型 → 发一句 → 读事件 → 出话或失败原因 → 归档）、`scripts/modelcenter-call.mjs`（调面板后端端点）。**`session/selectModel` 会顺手把默认模型写回补丁**，探针自带还原。
+
+## 勘误与修复（2026-12-22 下午，「does not support reasoning effort "high"」）
+
+- **事实**：wenxue 绑定（whirl + `reasoningEffort: high`）在 session/selectModel 即抛 `provider "whirl" model "qwen35_whirl" does not support reasoning effort "high"`（`UNSUPPORTED_REASONING_EFFORT`，请求不出宿主）。根因与上一条同族但不同点：whirl 路由的手写 models 条目没声明推理能力，上游 dsh-llm 对 `reasoning === undefined` 的模型带显式推理档就在宿主内拒——**手写模型不声明 `reasoningEfforts` 就按非思考模型对账**。绑定与界面选模型同一条路，所以新会话开口即撞。
+- **线格式对照（引擎直测）**：whirl 是 llama.cpp 系 Qwen3.6（MTP）思考模型——带 `reasoning_effort: high` 照样出 `reasoning_content`（参数被忽略）；带 `chat_template_kwargs.enable_thinking=false` 零思考直出。因此路由补 `reasoningEfforts`（off 空值 + low/high/max）+ `compat.thinkingFormat: qwen-chat-template`：有档=enable_thinking true、off=false，双向真机验过（会话日志里 effort high 带 reasoning 块、默认只 text）。
+- **行为变化**：声明后 defaultEffort=off——**whirl 默认会话不思考，要思考给档**；wenxue 绑定钉 high 照旧思考。herdsman 路由的 Qwen 条目同样缺声明，接消费方前先起引擎实测再照抄（补丁注释已记）。
+- **面板防复发**：绑定编辑器换供应商/模型时推理档一并清空（草稿此前从原绑定整行带来，档不跟模型走正是坑源）；模型中心冒烟 +3 条（52 全绿）。量具同上：`scripts/route-probe.mjs`（修前复现、修后对照），会话日志取证用 `work/tmp-ops-neg/session-events.mjs`（多帧 zstd 分帧解码）。

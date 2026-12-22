@@ -117,6 +117,19 @@ export default {
     t('回执提示有一行未提交', text().includes('1 行选了供应商未选模型，未提交（原绑定保留）'))
     t('保存成功后失败提示被回执替换', !text().includes('保存失败：'), text().slice(0, 400))
 
+    // 换供应商/模型清空推理档（2026-12-22 whirl）：草稿带着上一任模型的推理档换模型，
+    // 保存后 session/selectModel 会抛 UNSUPPORTED_REASONING_EFFORT（请求不出宿主）——
+    // 推理档跟着模型走，编辑器换模型/换供应商时必须重置
+    await click(boardItem('文学'))
+    const effSel = () => qa('select')[2]
+    await setSelect(effSel(), 'high')
+    t('文学行：推理档可设 high', effSel().value === 'high', effSel().value)
+    await setSelect(qa('select')[1], 'glm-5.4')
+    t('换模型：推理档清空', effSel().value === '', effSel().value)
+    await setSelect(effSel(), 'high')
+    await setSelect(qa('select')[0], 'deepseek')
+    t('换供应商：推理档清空', effSel().value === '', effSel().value)
+
     // 模型一览 V2：能力路由与模型库存分区；库存可搜索、按用途 / 引擎筛选。
     await click(nav('模型一览'))
     await act(async () => { await sleep(80) })

@@ -356,11 +356,13 @@ function BindingsTab({ bindingsSnap, providers, onChanged }: {
         <div className="gmc-binding-controls gmc-grid3">
           <label className="gmc-field">
             <span className="gmc-dim">供应商</span>
-            <Select value={draft.provider} options={providerOptions} onChange={(v) => setDraft({ provider: v, model: '' })} />
+            {/* 换供应商/模型时推理档一并清空：推理档跟着模型走，把上一任模型的档带过去会在
+                session/selectModel 抛 UNSUPPORTED_REASONING_EFFORT（2026-12-22 whirl）。 */}
+            <Select value={draft.provider} options={providerOptions} onChange={(v) => setDraft({ provider: v, model: '', reasoningEffort: '' })} />
           </label>
           <label className="gmc-field">
             <span className="gmc-dim">模型</span>
-            <ModelPicker value={draft.model} models={provider?.models || []} providerId={draft.provider} onChange={(v) => setDraft({ model: v })} />
+            <ModelPicker value={draft.model} models={provider?.models || []} providerId={draft.provider} onChange={(v) => setDraft({ model: v, reasoningEffort: '' })} />
           </label>
           <label className="gmc-field">
             <span className="gmc-dim">推理档</span>

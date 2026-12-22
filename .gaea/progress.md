@@ -1,3 +1,11 @@
+## 2026-12-22 对话路由「does not support reasoning effort "high"」：whirl 思考模型没声明推理档，已修并真机验通
+
+- **事实**：用户报 whirl 引擎对话报 `provider "whirl" model "qwen35_whirl" does not support reasoning effort "high"`。route-probe 修前复现：wenxue 绑定（用户经面板改的 whirl+high，在途未提交）带着 `reasoningEffort: high`，而 whirl 路由的手写 models 条目没声明推理能力——上游 dsh-llm `resolveCallWithInfo` 对 `reasoning === undefined` 的模型带显式推理档即在宿主内抛 `UNSUPPORTED_REASONING_EFFORT`（session/selectModel 同一条路，绑定与界面选模型都会撞，请求不出宿主）。**手写模型不声明 `reasoningEfforts` 就按非思考模型对账**（pi-ai 路由 README 同款语义）。
+- **引擎直测（对照实验钉线格式）**：whirl 引擎（llama.cpp 系，qwen35moe/MTP）带 `reasoning_effort: high` 出 `reasoning_content`（思考在跑、该参数被忽略）；带 `chat_template_kwargs.enable_thinking=false` 后零思考直出——所以正确线格式是 pi-ai 的 `qwen-chat-template`（有档=enable_thinking true、off=false），不是把档拼进 reasoning_effort。
+- **修法（两件）**：① 路由声明——`home/profiles/web/cordis.patch.yml` 的 qwen35_whirl 条目补 `reasoningEfforts`（off 空值=受支持走协议自己的 off；low/high/max 钉线值）+ `compat.thinkingFormat: qwen-chat-template`，热重载即生效；注释块记了新规矩（自托管思考模型必须声明，herdsman 接消费方前先实测）。② 面板防复发——绑定编辑器换供应商/模型时推理档一并清空（此前草稿从原绑定整行带来，档不跟模型走正是这个坑的来源）。
+- **验证**：route-probe `--effort high` 通（出话「好的。」）、`--preset wenxue --effort high`（真实绑定路径）也通；会话日志解码（work/tmp-ops-neg/session-events.mjs，多帧 zstd）——effort high 的会话 assistant 消息带 reasoning 块（思考在线），不带档的默认会话只有 text 块（思考默认关）。模型中心冒烟加 3 条（52 全绿）。
+- **行为变化（随声明而来，如实记）**：声明 off 受支持后 defaultEffort=off——**whirl 默认会话从此不思考，要思考在绑定/选模型给档**；wenxue 绑定钉 high 所以文学板块照旧思考。herdsman 路由的 Qwen 条目同样缺声明（引擎没在跑、没实测就不抄），待接消费方时补。守门对本改动全绿（工作树仍被在途 dsh-boot-suite 钉版拦，与本改动无关）。
+
 ## 2026-12-22 Breeze TTS 进模型中心的引擎托管位：不再常驻（用户令「breeze-server 不要常驻，改成引擎位置启动停止」）
 
 - **事实**：breeze-server 此前没有任何东西管——12-17 10:25 被一个早已退出的父进程拉起，成了孤儿进程跑了五天（私有提交 3.99 GB，物理内存早被系统换出到 0.01 GB）。V4 有进程托管，V5 只迁了 whirl / ComfyUI，Breeze 这块没迁；仓库里只有消费方（语音桥 `plugins/gaea-speech`、绘梦配音链、计时探针），没有启动器。

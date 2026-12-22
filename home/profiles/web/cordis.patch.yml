@@ -1315,6 +1315,11 @@
 # 上线起都缺这一行——当天只验了引擎直连，路由本身没被真实对话走过。头里的令牌是占位、
 # 引擎不校验。check-patch-yaml 守这一条；验路由用 scripts/route-probe.mjs（修前复现、修后
 # 对照）。strata/llama 无路由、breeze 为 TTS 专用，接消费方时照此加行。
+# **自托管路由的思考模型必须声明 reasoningEfforts**（2026-12-22 用户报 whirl 绑定带推理档
+# 被拒）：手写 models 条目不声明就按非思考模型对账，session/selectModel（绑定与界面选模型
+# 同一条路）带 reasoningEffort 即在宿主内抛「does not support reasoning effort」，请求不出。
+# qwen-chat-template 线格式已对 whirl 引擎实测（enable_thinking 双向都认）；herdsman 引擎
+# 2026-12-22 没在跑，其 Qwen 条目同样缺声明——接消费方前先起引擎实测 enable_thinking 再照抄。
 - insert:
     - id: llm-pi-ai-herdsman
       name: '@deepseek-ai/dsh-llm-pi-ai/provider'
@@ -1363,6 +1368,18 @@
         models:
           - id: qwen35_whirl
             name: Qwen3.6-35B（WHIRL 本地）
+            # Qwen3.6 是思考模型（引擎直测 2026-12-22：带思考出 reasoning_content，
+            # chat_template_kwargs.enable_thinking=false 后不出）——手写模型不声明
+            # reasoningEfforts 就按非思考模型对账，绑定带推理档即抛
+            # UNSUPPORTED_REASONING_EFFORT（request 未出宿主）。qwen-chat-template
+            # 是 llama.cpp 系引擎的正确线格式：有档=enable_thinking true、off=false。
+            reasoningEfforts:
+              off:
+              low: low
+              high: high
+              max: max
+            compat:
+              thinkingFormat: qwen-chat-template
 - id: llm-pi-ai-glm
   name: "@deepseek-ai/dsh-llm-pi-ai/provider"
   config:

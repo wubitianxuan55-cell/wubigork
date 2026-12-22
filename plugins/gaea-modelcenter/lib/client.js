@@ -312,11 +312,11 @@ function BindingsTab({ bindingsSnap, providers, onChanged }) {
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-binding-controls gmc-grid3", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gmc-field", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: "\u4F9B\u5E94\u5546" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { value: draft.provider, options: providerOptions, onChange: (v) => setDraft({ provider: v, model: "" }) })
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Select, { value: draft.provider, options: providerOptions, onChange: (v) => setDraft({ provider: v, model: "", reasoningEffort: "" }) })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gmc-field", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: "\u6A21\u578B" }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModelPicker, { value: draft.model, models: provider?.models || [], providerId: draft.provider, onChange: (v) => setDraft({ model: v }) })
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModelPicker, { value: draft.model, models: provider?.models || [], providerId: draft.provider, onChange: (v) => setDraft({ model: v, reasoningEffort: "" }) })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "gmc-field", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gmc-dim", children: "\u63A8\u7406\u6863" }),
