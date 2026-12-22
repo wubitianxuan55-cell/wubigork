@@ -23,6 +23,11 @@
 //
 // 地址来源：条目配置 baseUrl → 模型中心 breeze 引擎行（engines.json 的地址与启用位）→ 种子
 // http://127.0.0.1:8012/v1。模型中心里停用该引擎 = 本 Provider 不可用。
+//
+// 引擎进程不归桥管（桥只做桥）：breeze-server 默认不跑，由模型中心「本地引擎进程托管」位
+// 启停（plugins/gaea-modelcenter/lib/breeze-proc.js，2026-12-22 用户令）。它没在跑时本桥把可用性
+// 标成 failed、按 probeIntervalMs 重探——上游朗读件在非 ready 时不画喇叭按钮——启动后最多
+// probeIntervalMs 就回来。failed 的文案里给出去哪启动。
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SpeechSynthesisError } from '@deepseek-ai/dsh-text-to-speech'
@@ -55,6 +60,8 @@ const DEFAULT_SAMPLE_RATE = 24000
 /** 每块音频的时长（毫秒）：与上游朗读 Remote 的帧长一致。 */
 const FRAME_MS = 200
 const LOG = '[gaea-speech]'
+/** 服务没在跑时的去处（文案只进宿主诊断与宿主日志）。 */
+const START_HINT = '——引擎默认不跑，到模型中心「本地引擎进程托管（Breeze TTS）」点启动'
 
 /** 首包 / 段内空闲超时的标记原因（只在本模块内判别）。 */
 class IdleTimeout extends Error {
@@ -172,7 +179,7 @@ export function createBreezeBridge(config = {}) {
       if (!list.length) return { phase: 'failed', message: `Breeze 没有登记任何音色（${next}）` }
       return { phase: 'ready', base: next, sampleRate: Number(health && health.sample_rate) || DEFAULT_SAMPLE_RATE, voices: list }
     } catch (error) {
-      return { phase: 'failed', message: `本地 Breeze-TTS 服务无应答（${next}）：${describe(error)}` }
+      return { phase: 'failed', message: `本地 Breeze-TTS 服务无应答（${next}）：${describe(error)}${START_HINT}` }
     }
   }
 
@@ -210,7 +217,7 @@ export function createBreezeBridge(config = {}) {
 
   /** 连不上服务：可用性转 failed，并按短间隔重新探测，等服务回来。 */
   function markDown(error) {
-    publish({ phase: 'failed', message: `本地 Breeze-TTS 服务不可达（${base}）：${describe(error)}` })
+    publish({ phase: 'failed', message: `本地 Breeze-TTS 服务不可达（${base}）：${describe(error)}${START_HINT}` })
     schedule(options.probeIntervalMs)
   }
 

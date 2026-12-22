@@ -27,6 +27,7 @@ const PLAN = [
   ['cost-proxy.test.mjs', 'plugins/gaea-cost/lib'],
   ['proposal-proxy.test.mjs', 'plugins/gaea-proposal/lib'],
   ['speech-bridge.test.mjs', 'plugins/gaea-speech/lib'],
+  ['breeze-proc.test.mjs', 'plugins/gaea-modelcenter/lib'],
 ]
 let failed = 0
 const summaries = []

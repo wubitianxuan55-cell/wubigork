@@ -15,6 +15,8 @@
 //     能停）；至多 5 秒确认。
 //   - 端口被占但未就绪（实例启动中）：复用现有进程不重复拉起（V4 同防线，
 //     避免双实例抢端口/SQLite 锁）。
+// 2026-12-22：生命周期已收进 lib/engine-proc.js（Breeze 进托管位时新建，带假引擎回归
+// scripts/host-smoke/breeze-proc.test.mjs）；本件是它之前的同构件，下次动时迁到那上面。
 import { spawn, exec } from 'node:child_process'
 import { accessSync, closeSync, constants as fsConstants, mkdirSync, openSync } from 'node:fs'
 import http from 'node:http'

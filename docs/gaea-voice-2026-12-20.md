@@ -166,6 +166,14 @@
 - **手机壳没核**：壳里的麦克风权限与朗读。
 - 云端 DeepSeek 合成保持上游出厂可用（一行配置切回），只是默认不走它。
 
+### 2.7 Breeze 引擎进程进模型中心的托管位（2026-12-22，用户令「breeze-server 不要常驻，改成引擎位置启动停止」）
+
+- **此前**：没有任何东西管这个进程——12-17 被手工拉起后成了孤儿进程跑了五天（私有提交 3.99 GB）。§2.5–2.6 里「本机 Breeze 常驻在 8012」的前提到此为止。
+- **现在**：`plugins/gaea-modelcenter/lib/breeze-proc.js`（规格：装机 `C:\AI\breeze-tts2`、`breeze-server.exe <模型> --host 127.0.0.1 --port 8012 --voices-dir <exe 目录>\voices`、就绪 = `GET /health`）跑在共用的生命周期核 `lib/engine-proc.js` 上；端点 `breezeStatus / breezeStart / breezeStop`（`node scripts/modelcenter-call.mjs breezeStart`），面板「引擎管理」页运行卡里第三张「本地引擎进程托管（Breeze TTS）」。**默认不跑**：用朗读前点启动（约 8 秒就绪、约 4 GB 提交），不用点停止。
+- **对桥与朗读的影响**：桥不改逻辑——引擎没在跑时可用性是 failed（文案里多了去处），上游朗读件在非 ready 时不画喇叭按钮，桥每 15 秒重探，启动后最多 15 秒回来。`scripts/breeze-timing.mjs` 这类直打脚本要先确认引擎在跑。
+- **声线**：36 条全是已保存的（`voices` 目录），停机不丢；缓存声线仍随重启消失。
+- **验证**：假引擎回归 `scripts/host-smoke/breeze-proc.test.mjs` 31 项；真机停孤儿 → 托管启动 8.1 秒 → 直打合成首包 212 ms、80 字 14.6 秒音频用时 8.4 秒（与 §2.5 基线一致）→ 桥重新认出 → 幂等 → 停止；真浏览器里卡片的 DOM 量化与页面上点启动 / 停止都验过。
+
 ## 3. V4 语音编排回顾（用户令「去看看 V4 怎么处理的编排」）
 
 V4（`C:\AI\wubigrok`，Wails + Go）没有上游语音件可依，整条语音线是自建的：

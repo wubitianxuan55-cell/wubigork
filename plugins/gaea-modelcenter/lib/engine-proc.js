@@ -1,0 +1,198 @@
+// engine-proc.js — 本地引擎进程托管的共用生命周期：拉起（幂等）/ 就绪等待 / 两级停止。
+//
+// 来历（2026-12-22）：whirl-proc.js 与 comfyui-proc.js 是两份同构拷贝（各约 150 行相同的拉起 /
+// 等待 / 停止代码），都没有测试——它们的逻辑一启动就是真引擎。Breeze 进托管位（用户令
+// 「breeze-server 不要常驻，改成引擎位置启动停止」）时不再抄第三份：生命周期收进这里，规格由
+// 调用方给。Breeze 是第一个用户（breeze-proc.js）；whirl / ComfyUI 两份同构件没动（它们刚在
+// 真机验过），下次动它们时迁到这上面。
+// 回归：scripts/host-smoke/breeze-proc.test.mjs 用假引擎进程在临时端口上跑完整生命周期，不碰
+// 真实引擎。
+//
+// 口径：
+//   - 一个端口上同一时刻一个实例：已在跑（能应答就绪探测）如实返回 already-running，不静默换
+//     档位、不重复拉起；拉起进行中再点「启动」复用同一次（模型加载的几分钟里不会因「未就绪」
+//     被误判成进程已死而拉起第二个实例抢端口/内存）。
+//   - 就绪等待：轮询规格给的 probe()，至多 startWaitMs；子进程在就绪前退出（GGUF 损毁 / DLL
+//     缺失）或 spawn 出错时立即返回，不对着死进程干等；超时按 stopOnTimeout 处置并如实报。
+//   - 两级停止：先杀本宿主登记的进程树——登记的 PID 先核进程名、再核命令行里的启动标记（PID
+//     被系统复用成别的进程时不动它）；再兜底杀端口监听 PID（外部启动的实例也能停——它占着
+//     本引擎端口，按定义该停）。
+//   - 进程 detached：宿主重启不连坐（宿主重启后它成了「外部实例」，仍能停）。
+import { spawn, exec } from 'node:child_process'
+import { closeSync, mkdirSync, openSync } from 'node:fs'
+import net from 'node:net'
+import { dirname } from 'node:path'
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const message = (e) => String((e && e.message) || e)
+
+export function tcpUp(port, timeoutMs = 800) {
+  return new Promise((resolve) => {
+    const s = net.connect({ host: '127.0.0.1', port })
+    const done = (v) => { s.removeAllListeners(); s.destroy(); resolve(v) }
+    s.once('connect', () => done(true))
+    s.once('error', () => done(false))
+    s.setTimeout(timeoutMs, () => done(false))
+  })
+}
+
+function execOut(cmd) {
+  return new Promise((resolve) => {
+    exec(cmd, { windowsHide: true }, (err, stdout) => resolve(err ? '' : String(stdout || '')))
+  })
+}
+
+/** `netstat -ano -p tcp` 输出里监听 port 的 PID：只认本地地址恰以 :port 结尾的 LISTENING 行。 */
+export function listenerPidFromNetstat(text, port) {
+  const suffix = ':' + port
+  for (const line of String(text).split(/\r?\n/)) {
+    const cols = line.trim().split(/\s+/)
+    if (cols.length < 5 || cols[0] !== 'TCP' || cols[3] !== 'LISTENING') continue
+    if (!cols[1].endsWith(suffix)) continue
+    const pid = Number(cols[4])
+    if (Number.isInteger(pid) && pid > 0) return pid
+  }
+  return null
+}
+
+/**
+ * 建一个本地引擎的托管实例。
+ * @param spec - id（日志用）/ label（错误文案里的名字）/ port / processName（RegExp，登记进程的
+ *   进程名）/ cmdlineMarks（命令行里必须出现的启动标记，缺省 ['--port', 端口]）/ paths()（诊断
+ *   路径，状态里原样带回）/ command()（→ {program,args,cwd,env,paths} 或 {problem:{reason,error},
+ *   paths}）/ probe()（→ 就绪事实或 null）/ logFile / startWaitMs / pollMs / stopWaitMs /
+ *   stopOnTimeout（缺省 true）。
+ * @returns status / start / stop 三个口。
+ */
+export function createEngineProc(spec) {
+  const { id, port } = spec
+  const label = spec.label || id
+  const startWaitMs = spec.startWaitMs ?? 180_000
+  const pollMs = spec.pollMs ?? 1000
+  const stopWaitMs = spec.stopWaitMs ?? 5_000
+  const marks = spec.cmdlineMarks || ['--port', String(port)]
+  const state = { pid: null, startedAt: 0 }
+  let starting = null
+
+  // 登记的 PID 是否仍是本实例：只核进程名挡不住 PID 复用——再核命令行里的启动标记才放行。
+  async function ownedAlive() {
+    if (!state.pid) return false
+    const out = await execOut(`tasklist /FI "PID eq ${state.pid}" /FO CSV /NH`)
+    if (!spec.processName.test(out)) return false
+    const cmdline = await execOut(`powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter 'ProcessId=${state.pid}').CommandLine"`)
+    return marks.every((mark) => cmdline.includes(mark))
+  }
+
+  async function portListenerPid() {
+    return listenerPidFromNetstat(await execOut('netstat -ano -p tcp'), port)
+  }
+
+  async function probeOrNull() {
+    try { return await spec.probe() } catch { return null }
+  }
+
+  async function status() {
+    const [facts, tcp] = await Promise.all([probeOrNull(), tcpUp(port)])
+    return {
+      port,
+      tcp,
+      running: tcp,
+      ready: !!facts,
+      facts: facts || null,
+      owned: state.pid !== null,
+      startedAt: state.startedAt ? new Date(state.startedAt).toISOString() : null,
+      paths: spec.paths(),
+    }
+  }
+
+  function start() {
+    if (starting) return starting
+    starting = startOnce().finally(() => { starting = null })
+    return starting
+  }
+
+  async function startOnce() {
+    if (state.pid !== null) {
+      const facts = await probeOrNull()
+      if (facts) return { ok: true, started: false, reason: 'already-running', facts, paths: spec.paths() }
+      if (await ownedAlive()) {
+        return { ok: false, started: false, reason: 'starting', error: `${label} 仍在加载（端口 ${port} 已监听但未就绪），请稍候再点「刷新」查看状态`, paths: spec.paths() }
+      }
+      state.pid = null // 登记的进程死了：清登记
+    }
+    const facts = await probeOrNull()
+    if (facts) return { ok: true, started: false, reason: 'already-running', facts, external: true, paths: spec.paths() }
+    if (await tcpUp(port)) {
+      return { ok: false, started: false, reason: 'starting', error: `端口 ${port} 已有监听但未就绪（可能正在加载），稍候再试`, paths: spec.paths() }
+    }
+    const plan = spec.command()
+    if (plan.problem) return { ok: false, started: false, reason: plan.problem.reason, error: plan.problem.error, paths: plan.paths }
+
+    mkdirSync(dirname(spec.logFile), { recursive: true })
+    const logFd = openSync(spec.logFile, 'a')
+    let child
+    try {
+      child = spawn(plan.program, plan.args, {
+        cwd: plan.cwd,
+        detached: true,
+        stdio: ['ignore', logFd, logFd],
+        windowsHide: true,
+        env: plan.env || process.env,
+      })
+    } catch (e) {
+      closeSync(logFd)
+      return { ok: false, started: false, reason: 'spawn-failed', error: `拉起失败: ${message(e)}`, paths: plan.paths }
+    }
+    // 父进程这份日志句柄用完即关（子进程持有自己的副本）；spawn 的异步 error（ENOENT 等）
+    // 必须有人接，否则作为未处理 error 事件直接带走宿主进程。
+    closeSync(logFd)
+    let spawnError = null
+    let spawnExited = false
+    child.on('error', (e) => {
+      spawnError = message(e)
+      state.pid = null
+    })
+    // 就绪前退出要终止等待；就绪后退出生效的进程也及时清登记（状态不再显示「宿主托管」）。
+    child.on('exit', () => {
+      spawnExited = true
+      if (state.pid === child.pid) state.pid = null
+    })
+    child.unref()
+    state.pid = child.pid || null
+    state.startedAt = Date.now()
+
+    const began = Date.now()
+    for (;;) {
+      await sleep(pollMs)
+      if (spawnError) return { ok: false, started: false, reason: 'spawn-failed', error: `拉起失败: ${spawnError}`, paths: plan.paths }
+      if (spawnExited) return { ok: false, started: false, reason: 'spawn-exited', error: `${label} 进程在就绪前退出（日志 ${spec.logFile}）`, paths: plan.paths }
+      const ready = await probeOrNull()
+      if (ready) return { ok: true, started: true, waitedMs: Date.now() - began, facts: ready, paths: plan.paths }
+      if (Date.now() - began > startWaitMs) {
+        if (spec.stopOnTimeout !== false) await stop()
+        return { ok: false, started: false, reason: 'timeout', error: `${label} ${Math.round(startWaitMs / 1000)}s 未就绪（日志 ${spec.logFile}）`, paths: plan.paths }
+      }
+    }
+  }
+
+  async function stop() {
+    let killed = false
+    const pids = new Set()
+    if (state.pid && (await ownedAlive())) pids.add(state.pid) // PID 被复用成别的进程就不动它
+    const portPid = await portListenerPid()
+    if (portPid) pids.add(portPid)
+    for (const pid of pids) {
+      await execOut(`taskkill /PID ${pid} /T /F`)
+      killed = true
+    }
+    state.pid = null
+    const deadline = Date.now() + stopWaitMs
+    while (Date.now() < deadline) {
+      if (!(await tcpUp(port))) return { ok: true, stopped: killed, portPid: portPid || null }
+      await sleep(500)
+    }
+    return { ok: false, stopped: false, error: `停止后端口 ${port} 仍有监听` }
+  }
+
+  return { id, port, status, start, stop }
+}

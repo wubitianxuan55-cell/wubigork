@@ -8,8 +8,11 @@
 //       node scripts/modelcenter-call.mjs whirlStop
 //
 // 端点清单见 plugins/gaea-modelcenter/lib/index.js 的 dispatch（whirlStatus / whirlStart / whirlStop /
-// probe / saveEngine / setBindings …）。端点名以 status / probe / Status 结尾的只读；带 Start / Stop /
-// save / set 的会改状态——脚本不替你拦，调用前自己看清。
+// breezeStatus / breezeStart / breezeStop / comfyStatus / comfyStart / comfyStop / probeLocal / probe /
+// saveEngine / setBindings …）。端点名以 status / Status / probe 开头的只读；带 Start / Stop /
+// save / set 的会改状态——脚本不替你拦，调用前自己看清。Start 会把本机引擎拉起来常驻（占内存），
+// 验证完记得 Stop。
+// 注意：别在 try 里 process.exit——它不走 finally，cookie 罐会留在临时目录（2026-12-22 首版踩过）。
 //
 // 注意：配对用 home/run/web-url.txt 里的启动令牌；cookie 只落系统临时目录、跑完即删，全程不打印
 // 令牌与 cookie 名。带中文的 payload 别经命令行传（Git Bash 会按代码页转码）。

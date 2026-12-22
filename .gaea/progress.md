@@ -1,3 +1,14 @@
+## 2026-12-22 Breeze TTS 进模型中心的引擎托管位：不再常驻（用户令「breeze-server 不要常驻，改成引擎位置启动停止」）
+
+- **事实**：breeze-server 此前没有任何东西管——12-17 10:25 被一个早已退出的父进程拉起，成了孤儿进程跑了五天（私有提交 3.99 GB，物理内存早被系统换出到 0.01 GB）。V4 有进程托管，V5 只迁了 whirl / ComfyUI，Breeze 这块没迁；仓库里只有消费方（语音桥 `plugins/gaea-speech`、绘梦配音链、计时探针），没有启动器。
+- **做法**：不再抄第三份同构 proc——新建共用生命周期核 `plugins/gaea-modelcenter/lib/engine-proc.js`（拉起 / 幂等 / 就绪等待 / 两级停止，规格由调用方给），`breeze-proc.js` 只写 Breeze 的规格（装机解析、启动参数、`/health` 探测）与三个口 `breezeStatus / breezeStart / breezeStop`；面板「引擎管理」页的运行卡里第三张「本地引擎进程托管（Breeze TTS）」。whirl / ComfyUI 两份同构件没动（头注指明迁移去处）。
+- **口径**：装机 `C:\AI\breeze-tts2`（`GAEA_BREEZE_ROOT` 可覆写；bin 下多个版本取最高，`GAEA_BREEZE_BIN` / `GAEA_BREEZE_MODEL` 可指定）；拉起 `breeze-server.exe <模型> --host 127.0.0.1 --port 8012 --voices-dir <exe 目录>\voices`（声线目录给绝对路径——服务端缺省是相对 cwd 的；服务另开 WebSocket 口 ws_port=8013）；就绪 = `GET /health`（模型加载完才应答），至多 120 秒、超时自动停并如实报。声线 36 条全是已保存的，停机不丢。
+- **行为**：默认不跑；用朗读前在模型中心点「启动」，不用点「停止」。停着时上游朗读件不画喇叭按钮（非 ready 不画，不报错），桥每 15 秒重探，启动后最多 15 秒回来；桥的 failed 文案里加了去处（仍是一座桥，守门的「桥必须是桥」段照过）。绘梦配音的 Breeze 链同理——没起就失败，或把配音绑到 xAI。
+- **测试**：`scripts/host-smoke/breeze-proc.test.mjs`（31 项）用假引擎进程在临时端口上跑完整生命周期（拉起 → 就绪 → 幂等 → 停止 → 外部实例可停且不重复拉起 → 就绪前退出不干等 → 超时自动停 → 缺件不拉起），不碰真实引擎；面板冒烟模型中心场景加 7 条（三张卡标题、停着的样子、启动 → 就绪 → 声线数与托管标 → 停止 → 回到未运行、提示文案）。host smoke 18 份全绿。
+- **真机**：热重载（home 层补丁顶上加一行注释触发，验完删掉，在途文件指纹前后一致）→ `breezeStatus` 如实报出孤儿实例（就绪、36 条声线、非托管）→ `breezeStop` 靠端口 PID 兜底杀掉它（portPid 21868）→ `breezeStart` 托管启动 8.1 秒就绪、36 条声线 → 直打合成首包 212 ms、80 字出 14.6 秒音频用时 8.4 秒 → 宿主日志里桥重新认出（`[gaea-speech] Breeze 就绪…36 条音色`）→ 再点启动 already-running → 停止后进程为零、8012 无监听。真浏览器（内置浏览器 1280×720，DOM 量化、不截图）：三张卡顺序正确、行高与分隔线同款、九个子块无叠压、无横向溢出；页面上点「启动」约 11 秒后「已就绪（36 条声线）· 宿主托管」，点「停止」回到「未运行」。**最终状态 = 停着**。
+- **守门全脚本**：工作树上 `check-patch-yaml` 被在途的 dsh-boot-suite 钉版拦在前面（见下一节），用一份只读临时副本把钉版对到已装的 2.16.20 跑到底——含「桥必须是桥」段与自托管路由段，`patch check OK`（副本已删）。
+- **候选（未立项）**：`whirl-proc.js` / `comfyui-proc.js` 两份同构拷贝迁到 `engine-proc.js` 上（它们没有测试）。
+
 ## 2026-12-22 对话路由「No API key for provider: whirl」：whirl / herdsman 两条自托管路由从上线起发不出请求，已修并真机验通
 
 用户报「修复 No API key for provider: whirl，whirl引擎无法使用」。当时默认模型与文学板块绑定已被切到 whirl。

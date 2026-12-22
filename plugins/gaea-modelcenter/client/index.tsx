@@ -686,6 +686,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
   const [xaiAuth, setXaiAuth] = useState<any>(null)
   const [whirl, setWhirl] = useState<any>(null)
   const [comfy, setComfy] = useState<any>(null)
+  const [breeze, setBreeze] = useState<any>(null)
 
   const probe = useCallback(async () => {
     try {
@@ -708,12 +709,20 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
     } catch { /* 静默 */ }
   }, [])
 
+  const pullBreeze = useCallback(async () => {
+    try {
+      const v = await rpc('breezeStatus')
+      setBreeze(v)
+    } catch { /* 静默 */ }
+  }, [])
+
   useEffect(() => {
     void probe()
     void pullWhirl()
     void pullComfy()
+    void pullBreeze()
     rpc('xaiAuthStatus').then((v) => setXaiAuth(v)).catch(() => { /* 静默 */ })
-  }, [probe, pullWhirl, pullComfy])
+  }, [probe, pullWhirl, pullComfy, pullBreeze])
 
   // act 引擎动作：回 true/false（不抛——调用方靠返回值决定后续，如存 Key 成功才清输入框）。
   const act = async (id: string, endpoint: string, extra: Record<string, unknown> = {}, note?: string) => {
@@ -974,6 +983,49 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 绘梦 ComfyUI 链的引擎位：z-image-turbo / krea2 两族工作流（绑到生图能力即进绘梦）。启动加载 ROCm PyTorch（8060S iGPU）。
                 {comfy.paths && !comfy.paths.dirExists ? ` main.py 缺失（${comfy.paths.dir}）` : ''}
                 {comfy.paths && !comfy.paths.pythonStandalone ? ` 警告：未找到 standalone-env（ROCm），将用系统 Python（CPU-only）` : ''}
+              </div>
+            </>
+          ) : (
+            <div className="gmc-dim">状态读取中…</div>
+          )}
+        </div>
+        <div className="gmc-row" style={{ justifyContent: 'space-between', marginTop: h(10) }}>
+          <div style={{ fontWeight: 600 }}>本地引擎进程托管（Breeze TTS）</div>
+          <div className="gmc-row" style={{ gap: h(6) }}>
+            <Button size="sm" disabled={busyId !== ''} onClick={() => {
+              setBusyId('breeze-start')
+              rpc('breezeStart')
+                .then((v) => setMsg(v.ok ? `Breeze 已就绪（${v.waitedMs ? `${Math.round(v.waitedMs / 1000)}s` : '已在跑'}）` : `启动失败：${v.error || v.reason}`))
+                .catch((e) => setMsg(`启动失败：${e?.message || e}`))
+                .finally(() => { setBusyId(''); void pullBreeze(); void probe() })
+            }}>
+              {busyId === 'breeze-start' ? '启动中（加载模型，至多 2 分钟）…' : '启动'}
+            </Button>
+            <Button size="sm" variant="outline" disabled={busyId !== '' || !(breeze && breeze.running)}
+              onClick={() => {
+                setBusyId('breeze-stop')
+                rpc('breezeStop')
+                  .then((v) => setMsg(v.ok ? 'Breeze 已停止' : `停止失败：${v.error || ''}`))
+                  .catch((e) => setMsg(`停止失败：${e?.message || e}`))
+                  .finally(() => { setBusyId(''); void pullBreeze(); void probe() })
+            }}>
+              {busyId === 'breeze-stop' ? '停止中…' : '停止'}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void pullBreeze()}>刷新</Button>
+          </div>
+        </div>
+        <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
+          {breeze ? (
+            <>
+              <div className="gmc-row" style={{ gap: h(8), alignItems: 'center' }}>
+                <StateDot state={breeze.ready ? 'done' : breeze.running ? 'ongoing' : 'idle'} size={6} />
+                <span>breeze-server · 8012 · {breeze.ready ? `已就绪（${breeze.facts?.voices ?? '?'} 条声线）` : breeze.running ? '监听中，模型加载中' : '未运行'}</span>
+                {breeze.owned && <Tag>宿主托管</Tag>}
+              </div>
+              <div className="gmc-dim">
+                朗读与绘梦配音的本机语音引擎。默认不跑：用朗读前在这里启动，不用就停——停着时聊天回复下方的喇叭按钮不出现，启动后约 15 秒内回来。
+                {breeze.paths && !breeze.paths.binExists ? ` breeze-server.exe 缺失（${breeze.paths.binDir} 下没找到 breeze-tts-2-*）` : ''}
+                {breeze.paths && !breeze.paths.modelExists ? ` 模型 GGUF 缺失（${breeze.paths.model}）` : ''}
               </div>
             </>
           ) : (

@@ -16,6 +16,8 @@
 // 与 V4 的偏离（声明）：空闲自动停（idle reaper）不做——V4 的 TouchEngine 来自
 // 其自研聊天链的每次调用，V5 对话走 DSH pi-ai 路由，宿主侧看不到请求无法记账；
 // 停止一律面板显式操作或宿主重启（detached 进程不连坐）。
+// 2026-12-22：生命周期已收进 lib/engine-proc.js（Breeze 进托管位时新建，带假引擎回归
+// scripts/host-smoke/breeze-proc.test.mjs）；本件是它之前的同构件，下次动时迁到那上面。
 import { spawn, exec } from 'node:child_process'
 import { accessSync, closeSync, constants as fsConstants, mkdirSync, openSync } from 'node:fs'
 import http from 'node:http'

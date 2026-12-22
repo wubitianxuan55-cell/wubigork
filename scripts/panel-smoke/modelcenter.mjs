@@ -55,6 +55,13 @@ export default {
     if (ep === 'testEngine') { state.mimoStatus = { connected: false, latencyMs: 0, lastChecked: '2026-12-13T02:05:00.000Z', error: 'HTTP 401 unauthorized' }; return { ok: false, error: { code: 'internal', message: 'HTTP 401' } } }
     if (ep === 'probeLocal') return { value: { local: [] } }
     if (ep === 'whirlStatus' || ep === 'comfyStatus') return { value: { ok: true, ready: false, running: false, owned: false, profiles: [], paths: {} } }
+    // Breeze 托管（2026-12-22 起）：停着 / 就绪由 state.breezeReady 翻，形状同宿主 breeze-proc.js 的返回
+    if (ep === 'breezeStatus') {
+      const on = !!state.breezeReady
+      return { value: { port: 8012, running: on, ready: on, owned: on, facts: on ? { sampleRate: 24000, wsPort: 8013, voices: 36 } : null, startedAt: on ? '2026-12-22T05:05:59.124Z' : null, paths: { binExists: true, modelExists: true } } }
+    }
+    if (ep === 'breezeStart') { state.breezeReady = true; return { value: { ok: true, started: true, waitedMs: 8061 } } }
+    if (ep === 'breezeStop') { state.breezeReady = false; return { value: { ok: true, stopped: true } } }
     if (ep === 'xaiAuthStatus') return { value: { mode: 'none' } }
     return
   },
@@ -134,6 +141,23 @@ export default {
     await click(nav('引擎管理'))
     await act(async () => { await sleep(60) })
     t('引擎页：MiMo 卡在', text().includes('MiMo 云端'))
+
+    // 本地引擎进程托管三张卡（2026-12-22 起 Breeze 进托管位）：标题在、停着时的样子、启停走通
+    const runtimeCard = qa('.gmc-runtime-card')[0]
+    const runtimeRows = runtimeCard ? [...runtimeCard.children].filter((el) => el.classList.contains('gmc-row')) : []
+    const cardTitles = runtimeRows.map((row) => (row.firstElementChild?.textContent || '').trim()).filter((s) => s.startsWith('本地引擎进程托管'))
+    t('引擎页：本地引擎托管三张卡——WHIRL / ComfyUI / Breeze TTS', ['本地引擎进程托管（WHIRL）', '本地引擎进程托管（ComfyUI）', '本地引擎进程托管（Breeze TTS）'].every((x) => cardTitles.includes(x)), cardTitles.join(' | '))
+    const breezeRow = runtimeRows.find((row) => (row.firstElementChild?.textContent || '').trim() === '本地引擎进程托管（Breeze TTS）')
+    const breezeBtn = (label) => breezeRow && [...breezeRow.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === label)
+    const cardText = () => (runtimeCard && runtimeCard.textContent) || ''
+    t('引擎页：Breeze 卡停着时显示「未运行」、停止钮禁用', /breeze-server · 8012 · 未运行/.test(cardText()) && breezeBtn('停止')?.disabled === true, cardText().slice(-300))
+    await click(breezeBtn('启动'))
+    t('引擎页：点启动后提示已就绪与用时', text().includes('Breeze 已就绪（8s）'), text().slice(0, 300))
+    t('引擎页：Breeze 卡显示已就绪、声线数与「宿主托管」', /breeze-server · 8012 · 已就绪（36 条声线）/.test(cardText()) && (cardText().match(/宿主托管/g) || []).length === 1, cardText().slice(-300))
+    t('引擎页：就绪后停止钮可点', breezeBtn('停止')?.disabled === false)
+    await click(breezeBtn('停止'))
+    t('引擎页：点停止后回到「未运行」', text().includes('Breeze 已停止') && /breeze-server · 8012 · 未运行/.test(cardText()), text().slice(0, 300))
+    t('引擎页：Breeze 卡的提示说了「默认不跑、用前启动」', cardText().includes('默认不跑：用朗读前在这里启动，不用就停'), cardText().slice(-400))
     const keyBtn = qa('button').find((b) => (b.textContent || '').includes('Key · 已设置'))
     t('MiMo 引擎有 Key 入口（needsKey 补 mimo）', !!keyBtn, qa('button').map((b) => (b.textContent || '').trim()).filter(Boolean).slice(0, 20).join(' | '))
     await click(keyBtn)

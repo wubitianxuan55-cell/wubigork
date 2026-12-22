@@ -18,8 +18,10 @@
 //    （portraitgen 等）直接读文件。
 //
 // 与 V4 的偏离（声明）：健康巡检不自动跑（周期真实请求耗云端配额），面板
-// 测试按钮按需探；本地引擎进程托管仅 whirl/ComfyUI 两件（lib/whirl-proc.js、
-// lib/comfyui-proc.js，其余本地引擎只探活）；统计/测评/成本归因不迁。
+// 测试按钮按需探；本地引擎进程托管三件——whirl / ComfyUI（lib/whirl-proc.js、
+// lib/comfyui-proc.js，同构两份）与 Breeze（lib/breeze-proc.js，生命周期在共用的
+// lib/engine-proc.js；2026-12-22 用户令「不要常驻，改成引擎位置启动停止」），其余
+// 本地引擎只探活；统计/测评/成本归因不迁。
 // 2026-12-13 并插件：preset-model（按预设绑模型）并入本包（lib/preset-bind.js，
 // bindings 在本包 bundle patch 行的 config）。
 import { homedir } from 'node:os'
@@ -34,6 +36,7 @@ import * as keys from './keys.js'
 import * as xai from './xai-oauth.js'
 import * as whirl from './whirl-proc.js'
 import * as comfy from './comfyui-proc.js'
+import * as breeze from './breeze-proc.js'
 
 export const name = 'gaea-modelcenter'
 
@@ -529,6 +532,17 @@ async function dispatch(ctx, body) {
   }
   if (endpoint === 'comfyStop') {
     return await comfy.comfyStop()
+  }
+
+  // -- Breeze 进程托管（朗读 / 绘梦配音的本机语音引擎；默认不跑，面板启停） --
+  if (endpoint === 'breezeStatus') {
+    return await breeze.breezeStatus()
+  }
+  if (endpoint === 'breezeStart') {
+    return await breeze.breezeStart()
+  }
+  if (endpoint === 'breezeStop') {
+    return await breeze.breezeStop()
   }
 
   throw new Error(`未知端点: ${endpoint}`)
