@@ -1314,7 +1314,9 @@
 # 钥匙或 Authorization 头就在发请求前抛「No API key for provider: <路由>」。两条路由 12-13
 # 上线起都缺这一行——当天只验了引擎直连，路由本身没被真实对话走过。头里的令牌是占位、
 # 引擎不校验。check-patch-yaml 守这一条；验路由用 scripts/route-probe.mjs（修前复现、修后
-# 对照）。strata/llama 无路由、breeze 为 TTS 专用，接消费方时照此加行。
+# 对照）。strata 无路由、breeze 为 TTS 专用，接消费方时照此加行；llama 已接（2026-12-22，
+# 托管卡 lib/llama-proc.js + 路由见下 llm-pi-ai-llama——两档均真机验通：qwen35 ctx 32K
+# 缺省不思考，qwen4 = 无限制版 128K 思考原生〔引擎已升 b13598〕）。
 # **自托管路由的思考模型必须声明 reasoningEfforts**（2026-12-22 用户报 whirl 绑定带推理档
 # 被拒）：手写 models 条目不声明就按非思考模型对账，session/selectModel（绑定与界面选模型
 # 同一条路）带 reasoningEffort 即在宿主内抛「does not support reasoning effort」，请求不出。
@@ -1373,6 +1375,43 @@
             # reasoningEfforts 就按非思考模型对账，绑定带推理档即抛
             # UNSUPPORTED_REASONING_EFFORT（request 未出宿主）。qwen-chat-template
             # 是 llama.cpp 系引擎的正确线格式：有档=enable_thinking true、off=false。
+            reasoningEfforts:
+              off:
+              low: low
+              high: high
+              max: max
+            compat:
+              thinkingFormat: qwen-chat-template
+    - id: llm-pi-ai-llama
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: llama
+        displayName: Llama 本地
+        api: openai-completions
+        baseURL: 'http://127.0.0.1:8124/v1'
+        headers:
+          Authorization: 'Bearer local'
+        models:
+          - id: qwen35
+            name: Qwen3.6-35B（Llama 本地）
+            # 8124 llama-server qwen35 档（llama-proc 托管，ctx 32768）。同一份
+            # Qwen3.6 模板：服务级 --reasoning off 缺省不思考，enable_thinking=true
+            # 才思考（2026-12-22 引擎直测双向都认）——线格式与 whirl 同款。
+            contextWindow: 32768
+            reasoningEfforts:
+              off:
+              low: low
+              high: high
+              max: max
+            compat:
+              thinkingFormat: qwen-chat-template
+          - id: qwen4
+            name: Qwen4-35B 无限制（Llama 本地）
+            # 8124 qwen4 档 = HauhauCS Aggressive 无限制版（2026-12-22 用户令），
+            # ctx 131072，思考原生：缺省开思考（--reasoning auto），enable_thinking=false
+            # 关（2026-12-22 b13598 引擎直测双向都认）——同一 qwen-chat-template 线格式。
+            # 42.8GB + 128K 大档，跑它之前先停 WHIRL（63.6GB 机器装不下两份）。
+            contextWindow: 131072
             reasoningEfforts:
               off:
               low: low

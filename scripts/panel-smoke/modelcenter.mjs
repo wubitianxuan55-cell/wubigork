@@ -62,6 +62,13 @@ export default {
     }
     if (ep === 'breezeStart') { state.breezeReady = true; return { value: { ok: true, started: true, waitedMs: 8061 } } }
     if (ep === 'breezeStop') { state.breezeReady = false; return { value: { ok: true, stopped: true } } }
+    // Llama 托管（2026-12-22 接入）：停着 / 就绪由 state.llamaReady 翻，形状同宿主 llama-proc.js 的返回
+    if (ep === 'llamaStatus') {
+      const on = !!state.llamaReady
+      return { value: { port: 8124, running: on, ready: on, owned: on, activeProfile: on ? 'qwen35' : '', facts: on ? { served: ['qwen35'], activeProfile: 'qwen35' } : null, startedAt: on ? '2026-12-22T06:00:00.000Z' : null, profiles: [{ id: 'qwen35', label: 'qwen3.6-35b-a3b-mtp（自管 llama）' }, { id: 'qwen4', label: 'qwen4-35b-a3b UD-Q4_K_M + MTP（自管 llama）' }], paths: { binExists: true, profiles: [{ id: 'qwen35', modelExists: true }, { id: 'qwen4', modelExists: true }] } } }
+    }
+    if (ep === 'llamaStart') { state.llamaReady = true; return { value: { ok: true, started: true, waitedMs: 42000, profile: 'qwen35', facts: { served: ['qwen35'], activeProfile: 'qwen35' } } } }
+    if (ep === 'llamaStop') { state.llamaReady = false; return { value: { ok: true, stopped: true } } }
     if (ep === 'xaiAuthStatus') return { value: { mode: 'none' } }
     return
   },
@@ -171,6 +178,21 @@ export default {
     await click(breezeBtn('停止'))
     t('引擎页：点停止后回到「未运行」', text().includes('Breeze 已停止') && /breeze-server · 8012 · 未运行/.test(cardText()), text().slice(0, 300))
     t('引擎页：Breeze 卡的提示说了「默认不跑、用前启动」', cardText().includes('默认不跑：用朗读前在这里启动，不用就停'), cardText().slice(-400))
+
+    // Llama 托管卡（2026-12-22 接入）：四张卡、档位下拉、启停走通、提示两档语义
+    t('引擎页：本地引擎托管四张卡——WHIRL / ComfyUI / Breeze TTS / Llama', ['本地引擎进程托管（WHIRL）', '本地引擎进程托管（ComfyUI）', '本地引擎进程托管（Breeze TTS）', '本地引擎进程托管（Llama）'].every((x) => cardTitles.includes(x)), cardTitles.join(' | '))
+    const llamaRow = runtimeRows.find((row) => (row.firstElementChild?.textContent || '').trim() === '本地引擎进程托管（Llama）')
+    const llamaBtn = (label) => llamaRow && [...llamaRow.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === label)
+    const llamaSelect = llamaRow ? [...llamaRow.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'qwen4')) : null
+    t('引擎页：Llama 卡有档位下拉（qwen35 / qwen4 两档）', !!llamaSelect && llamaSelect.options.length === 2, llamaSelect ? llamaSelect.options.length : '无下拉')
+    t('引擎页：Llama 卡停着时显示「未运行」、停止钮禁用', /· 8124 · 未运行/.test(cardText()) && llamaBtn('停止')?.disabled === true, cardText().slice(-300))
+    await click(llamaBtn('启动'))
+    t('引擎页：Llama 点启动后提示已就绪与用时', text().includes('Llama 已就绪（42s）'), text().slice(0, 300))
+    t('引擎页：Llama 卡显示已就绪、served 档位与「宿主托管」', /· 8124 · 已就绪（qwen35）/.test(cardText()) && (cardText().match(/宿主托管/g) || []).length === 1, cardText().slice(-300))
+    t('引擎页：Llama 卡的提示说了换档规矩、两档思考语义与 qwen4 独跑内存', cardText().includes('换档位要先停止再启动') && cardText().includes('qwen35 缺省不思考') && cardText().includes('qwen4 无限制版思考原生') && cardText().includes('跑它之前先停掉 WHIRL'), cardText().slice(-500))
+    await click(llamaBtn('停止'))
+    t('引擎页：Llama 点停止后回到「未运行」', text().includes('Llama 已停止') && /· 8124 · 未运行/.test(cardText()), cardText().slice(-300))
+    t('引擎页：strata 提示不再捎带 llama（llama 已有自己的托管卡）', !cardText().includes('strata/llama'), cardText().slice(-200))
     const keyBtn = qa('button').find((b) => (b.textContent || '').includes('Key · 已设置'))
     t('MiMo 引擎有 Key 入口（needsKey 补 mimo）', !!keyBtn, qa('button').map((b) => (b.textContent || '').trim()).filter(Boolean).slice(0, 20).join(' | '))
     await click(keyBtn)

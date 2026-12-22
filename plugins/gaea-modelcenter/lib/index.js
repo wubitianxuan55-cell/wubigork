@@ -37,6 +37,7 @@ import * as xai from './xai-oauth.js'
 import * as whirl from './whirl-proc.js'
 import * as comfy from './comfyui-proc.js'
 import * as breeze from './breeze-proc.js'
+import * as llama from './llama-proc.js'
 
 export const name = 'gaea-modelcenter'
 
@@ -512,7 +513,7 @@ async function dispatch(ctx, body) {
     return { local: await probeLocal(store) }
   }
 
-  // -- 本地引擎进程托管（首迁 whirl；llama/strata 同构后续） --
+  // -- 本地引擎进程托管（whirl / comfyui / breeze / llama；strata 同构待迁） --
   if (endpoint === 'whirlStatus') {
     return await whirl.whirlStatus()
   }
@@ -543,6 +544,17 @@ async function dispatch(ctx, body) {
   }
   if (endpoint === 'breezeStop') {
     return await breeze.breezeStop()
+  }
+
+  // -- Llama 进程托管（2026-12-22 接入：engine-proc 核上首个新档，V4 qwen35_proc 口径） --
+  if (endpoint === 'llamaStatus') {
+    return await llama.llamaStatus()
+  }
+  if (endpoint === 'llamaStart') {
+    return await llama.llamaStart(payload.profile)
+  }
+  if (endpoint === 'llamaStop') {
+    return await llama.llamaStop()
   }
 
   throw new Error(`未知端点: ${endpoint}`)

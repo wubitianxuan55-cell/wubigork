@@ -689,6 +689,8 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
   const [whirl, setWhirl] = useState<any>(null)
   const [comfy, setComfy] = useState<any>(null)
   const [breeze, setBreeze] = useState<any>(null)
+  const [llama, setLlama] = useState<any>(null)
+  const [llamaProfile, setLlamaProfile] = useState('qwen35')
 
   const probe = useCallback(async () => {
     try {
@@ -718,13 +720,21 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
     } catch { /* 静默 */ }
   }, [])
 
+  const pullLlama = useCallback(async () => {
+    try {
+      const v = await rpc('llamaStatus')
+      setLlama(v)
+    } catch { /* 静默 */ }
+  }, [])
+
   useEffect(() => {
     void probe()
     void pullWhirl()
     void pullComfy()
     void pullBreeze()
+    void pullLlama()
     rpc('xaiAuthStatus').then((v) => setXaiAuth(v)).catch(() => { /* 静默 */ })
-  }, [probe, pullWhirl, pullComfy, pullBreeze])
+  }, [probe, pullWhirl, pullComfy, pullBreeze, pullLlama])
 
   // act 引擎动作：回 true/false（不抛——调用方靠返回值决定后续，如存 Key 成功才清输入框）。
   const act = async (id: string, endpoint: string, extra: Record<string, unknown> = {}, note?: string) => {
@@ -1035,6 +1045,58 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
           )}
         </div>
         <div className="gmc-row" style={{ justifyContent: 'space-between', marginTop: h(10) }}>
+          <div style={{ fontWeight: 600 }}>本地引擎进程托管（Llama）</div>
+          <div className="gmc-row" style={{ gap: h(6) }}>
+            <Select
+              value={llamaProfile}
+              onChange={setLlamaProfile}
+              style={{ width: 'auto' }}
+              options={((llama && llama.profiles) || [
+                { id: 'qwen35', label: 'qwen3.6-35b-a3b-mtp（自管 llama）' },
+                { id: 'qwen4', label: 'qwen4-35b-a3b UD-Q4_K_M + MTP（自管 llama）' },
+              ]).map((p) => ({ value: p.id, label: p.label }))}
+            />
+            <Button size="sm" disabled={busyId !== ''} onClick={() => {
+              setBusyId('llama-start')
+              rpc('llamaStart', { profile: llamaProfile })
+                .then((v) => setMsg(v.ok ? `Llama 已就绪（${v.waitedMs ? `${Math.round(v.waitedMs / 1000)}s` : '已在跑'}）· 服务 ${(v.facts && v.facts.served && v.facts.served[0]) || v.profile}` : `启动失败：${v.error || v.reason}`))
+                .catch((e) => setMsg(`启动失败：${e?.message || e}`))
+                .finally(() => { setBusyId(''); void pullLlama(); void probe() })
+            }}>
+              {busyId === 'llama-start' ? '启动中（加载 35B，至多 5 分钟）…' : '启动'}
+            </Button>
+            <Button size="sm" variant="outline" disabled={busyId !== '' || !(llama && llama.running)}
+              onClick={() => {
+                setBusyId('llama-stop')
+                rpc('llamaStop')
+                  .then((v) => setMsg(v.ok ? 'Llama 已停止' : `停止失败：${v.error || ''}`))
+                  .catch((e) => setMsg(`停止失败：${e?.message || e}`))
+                  .finally(() => { setBusyId(''); void pullLlama(); void probe() })
+            }}>
+              {busyId === 'llama-stop' ? '停止中…' : '停止'}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void pullLlama()}>刷新</Button>
+          </div>
+        </div>
+        <div className="gmc-stack" style={{ marginTop: h(6), gap: h(4) }}>
+          {llama ? (
+            <>
+              <div className="gmc-row" style={{ gap: h(8), alignItems: 'center' }}>
+                <StateDot state={llama.ready ? 'done' : llama.running ? 'ongoing' : 'idle'} size={6} />
+                <span>{(llama.activeProfile || llamaProfile) || 'llama'} · 8124 · {llama.ready ? `已就绪（${(llama.facts && llama.facts.served || []).join(', ')}）` : llama.running ? '监听中，模型加载中' : '未运行'}</span>
+                {llama.owned && <Tag>宿主托管</Tag>}
+              </div>
+              <div className="gmc-dim">
+                对话路由 llama（qwen35 / qwen4）常驻模型选择器、与引擎是否在跑无关——用 Llama 前先在这里启动，没起就选它，对话会报连接错误。换档位要先停止再启动（同端口一次一个档位）。qwen35 缺省不思考（绑定/选模型给推理档才思考），qwen4 无限制版思考原生。qwen4 是 42.8 GB + 128K 上下文的大档：跑它之前先停掉 WHIRL，两份 35B 同驻会顶满物理内存。
+                {llama.paths && !llama.paths.binExists ? ` llama-server.exe 缺失（${llama.paths.bin}）` : ''}
+                {llama.paths && (llama.paths.profiles || []).filter((p: any) => !p.modelExists).map((p: any) => ` 档位 GGUF 缺失（${p.model}）`).join('')}
+              </div>
+            </>
+          ) : (
+            <div className="gmc-dim">状态读取中…</div>
+          )}
+        </div>
+        <div className="gmc-row" style={{ justifyContent: 'space-between', marginTop: h(10) }}>
           <div style={{ fontWeight: 600 }}>本地引擎探活</div>
           <Button size="sm" variant="outline" onClick={() => void probe()}>探活</Button>
         </div>
@@ -1049,7 +1111,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
           ))}
           {!localRows.length && <div className="gmc-dim">探活中…</div>}
         </div>
-        <div className="gmc-dim" style={{ marginTop: h(6) }}>strata/llama 进程托管待后续同构迁入；无空闲自动停（对话流量在 DSH 侧，宿主看不到用量），停止请用上方按钮。</div>
+        <div className="gmc-dim" style={{ marginTop: h(6) }}>strata 进程托管待后续同构迁入；无空闲自动停（对话流量在 DSH 侧，宿主看不到用量），停止请用上方按钮。</div>
       </div>
     </div>
   )
