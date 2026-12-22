@@ -8,8 +8,11 @@
 //   - 就绪：轮询 /v1/models 至多 300 秒（35B 加载慢），超时自动停并如实报。
 //   - 停止：先杀本宿主登记的进程树，再兜底杀 8126 端口监听 PID（外部启动的
 //     实例也能停）；至多 5 秒确认。
-//   - 协议：OpenAI /v1 免鉴权——pi-ai 的 whirl 路由（patch insert 行）直接消费，
-//     路由模型 id = --alias（qwen35_whirl）。
+//   - 协议：OpenAI /v1 免鉴权（引擎不校验）。但 pi-ai 不发没有凭据的请求——对话路由行
+//     （profile 补丁的 llm-pi-ai-whirl）必须带占位 headers.Authorization，否则对话报
+//     「No API key for provider: whirl」且请求不出宿主（2026-12-22 用户报 whirl 不可用，
+//     根因即此；check-patch-yaml 守这一条，scripts/route-probe.mjs 验路由）。路由模型
+//     id = --alias（qwen35_whirl）；路由常驻模型选择器，与引擎是否在跑无关。
 // 与 V4 的偏离（声明）：空闲自动停（idle reaper）不做——V4 的 TouchEngine 来自
 // 其自研聊天链的每次调用，V5 对话走 DSH pi-ai 路由，宿主侧看不到请求无法记账；
 // 停止一律面板显式操作或宿主重启（detached 进程不连坐）。

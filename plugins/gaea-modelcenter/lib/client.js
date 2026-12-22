@@ -888,7 +888,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }) {
           whirl.owned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Tag, { children: "\u5BBF\u4E3B\u6258\u7BA1" })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gmc-dim", children: [
-          "\u542F\u52A8\u5373\u5360\u7528\u663E\u5B58\u8DD1 35B\uFF088060S \u5B9E\u6D4B 102 tok/s\uFF0Cllama \u7684 1.91 \u500D\uFF09\uFF1B\u6A21\u578B id qwen35_whirl \u8FDB\u5BF9\u8BDD\u8DEF\u7531\uFF08\u5F15\u64CE\u8FD0\u884C\u65F6\u7ED1\u5B9A\u4E0B\u62C9\u51FA\u73B0 WHIRL\uFF09\u3002",
+          "\u542F\u52A8\u540E\u5E38\u9A7B\u7EA6 40 GB \u5185\u5B58\u8DD1 35B\uFF08UMA \u663E\u5B58\u5373\u5185\u5B58\uFF1B\u5B9E\u6D4B\u89E3\u7801 75\u2013100 tok/s\u3001\u9884\u586B\u5145 1100\u20131500 tok/s\uFF09\u3002\u5BF9\u8BDD\u8DEF\u7531 whirl / qwen35_whirl \u5E38\u9A7B\u6A21\u578B\u9009\u62E9\u5668\u3001\u4E0E\u5F15\u64CE\u662F\u5426\u5728\u8DD1\u65E0\u5173\u2014\u2014\u7528 WHIRL \u524D\u5148\u5728\u8FD9\u91CC\u542F\u52A8\uFF0C\u6CA1\u8D77\u5C31\u9009\u5B83\uFF0C\u5BF9\u8BDD\u4F1A\u62A5\u8FDE\u63A5\u9519\u8BEF\u3002",
           whirl.paths && !whirl.paths.binExists ? ` whirl-server.exe \u7F3A\u5931\uFF08${whirl.paths.bin}\uFF09` : "",
           whirl.paths && !whirl.paths.modelExists ? ` \u6863\u4F4D GGUF \u7F3A\u5931\uFF08${whirl.paths.model}\uFF09` : ""
         ] })

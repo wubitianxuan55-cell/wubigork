@@ -134,3 +134,11 @@ opencode-go / strata / llama / whirl（本地推理，本机未装如实 down）
   completions 出话（带 reasoning_content 思维链）；绑定下拉出现 whirl；
   引擎测试连接连通 1 模型 14ms。
 - llama（llama-server 8124）/strata（python server.py 8091）同构后续迁入。
+
+## 勘误与修复（2026-12-22，「No API key for provider: whirl」）
+
+- **上面「对话路由」一条有两处错**：① whirl 路由并不「引擎运行时出现、停机自动隐藏」——路由行常驻模型选择器，与引擎是否在跑无关；② 更要紧的是这条路由从上线起就发不出请求。whirl / herdsman 两条自托管路由行既不写 `apiKeyEnv` 也不带 `Authorization` 头；上游 `dsh-llm-pi-ai` 对不写 `apiKeyEnv` 的路由不编占位钥匙，pi-ai 的 openai-completions 见不到钥匙或头就在发请求前抛 `No API key for provider: <路由>`——请求不出宿主。上面「实测」里的「直打 completions 出话」验的是引擎直连，不是这条路由。
+- **时间线**：行为自 `dsh-v0.1.0-rc.7` 起就在（上游提交 `d6126c25f2`），rc.1 → rc.2 这块一字未改，不是升级打断的；两条路由 12-13 落地起全历史没有过钥匙或头。
+- **修法**：两条路由各加一行占位 `headers: { Authorization: 'Bearer local' }`（引擎不校验）；改路由行热重载即生效，不用重启 3094。
+- **对照（`scripts/route-probe.mjs`，真机）**：修前 `whirl/qwen35_whirl`、`herdsman/minimax-h3` 都报 `No API key for provider: …（PI_AI_ERROR）`、用量 0；修后引擎未起 → `ECONNREFUSED`；假引擎占 8126 → 通且记到 `authorization="Bearer local"`；真引擎（`whirlStart` 27 秒就绪）→ 出话「好的。」，引擎侧预填充 1510 tok/s、解码 75–90 tok/s、常驻约 40 GB 内存。
+- **守门与量具**：`check-patch-yaml.mjs` 末段守「无钥匙的 openai-completions 路由必须带头」，负向自测 `scripts/check-patch-yaml-selfhost-neg.mjs`；量具 `scripts/route-probe.mjs`（建会话 → 选模型 → 发一句 → 读事件 → 出话或失败原因 → 归档）、`scripts/modelcenter-call.mjs`（调面板后端端点）。**`session/selectModel` 会顺手把默认模型写回补丁**，探针自带还原。

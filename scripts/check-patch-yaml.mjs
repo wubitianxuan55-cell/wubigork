@@ -851,4 +851,40 @@ console.log('pantheon rows: 独立主席根 pantheon（专属工具面 + 技能�
   console.log(`speech wired: 输入 sensevoice-local（本机）+ 输出 breeze-local（桥 ${BRIDGE} → 本机 Breeze），云端识别与合成行禁用；自建语音件只有这座桥`)
 }
 
+// ── 自托管对话路由必须自带凭据（2026-12-22，「No API key for provider: whirl」）──
+// 上游 dsh-llm-pi-ai 对不写 apiKeyEnv 的路由不去编占位钥匙（index.ts resolveApiKey：不写就交给
+// pi-ai 自己的凭据发现），pi-ai 的 openai-completions 见不到钥匙或 Authorization 头就在发请求前抛
+// 「No API key for provider: <路由>」——请求根本不出宿主，引擎起没起无关。本机引擎（whirl /
+// herdsman）免鉴权，但路由行仍要带占位 headers.Authorization（上游测试「authenticates an
+// unauthenticated route through a configured header」就是这个形状）。两条路由 12-13 上线起都缺这一
+// 行：当天只验了引擎直连（直打 /v1/completions 出话）与绑定下拉出现，路由本身没被真实对话走过，
+// 九天后用户把默认模型切到 whirl 才踩到；rc.1 → rc.2 这块一字未改，不是升级打断的。
+// 钉两件事（验路由改动一律跑 scripts/route-probe.mjs：修前复现、修后对照）：
+//   1 insert 里 name 为 dsh-llm-pi-ai/provider、不写 apiKeyEnv 的 openai-completions 路由，
+//     headers 里必须有非空的 Authorization（或 cf-aig-authorization）——与 pi-ai 的判法一致；
+//   2 herdsman / whirl 两条本机路由必须在这份名单里（改名、加 apiKeyEnv、换协议都要同步改这里）。
+{
+  const fail = (message) => {
+    console.error('FAIL: ' + message)
+    process.exit(1)
+  }
+  // 补丁里有两个 insert 块：预设块（上面的 ins）与路由块——路由行在后者，扫全部 insert 块。
+  const routes = doc.flatMap((e) => (e && Array.isArray(e.insert) ? e.insert : []))
+    .filter((p) => p && p.name === '@deepseek-ai/dsh-llm-pi-ai/provider' && p.config)
+  const selfHosted = routes.filter((p) => p.config.apiKeyEnv === undefined && p.config.api === 'openai-completions')
+  for (const p of selfHosted) {
+    const headers = p.config.headers || {}
+    const bearer = Object.keys(headers).some((name) => /^(authorization|cf-aig-authorization)$/i.test(name)
+      && typeof headers[name] === 'string' && headers[name].trim().length > 0)
+    if (!bearer) {
+      fail(`自托管路由 ${p.id || p.config.provider} 没有凭据：引擎免鉴权，但路由行必须带占位 headers.Authorization`
+        + `（否则对话报 No API key for provider: ${p.config.provider}，请求不出宿主）`)
+    }
+  }
+  for (const id of ['llm-pi-ai-herdsman', 'llm-pi-ai-whirl']) {
+    if (!selfHosted.some((p) => p.id === id)) fail(`自托管路由 ${id} 不在 insert 的无钥匙 openai-completions 路由里（改名 / 加 apiKeyEnv / 换协议都要同步改这里）`)
+  }
+  console.log(`self-hosted routes: ${selfHosted.map((p) => `${p.id}（${p.config.provider}，占位 Authorization 头）`).join(' + ')}`)
+}
+
 console.log('patch check OK')

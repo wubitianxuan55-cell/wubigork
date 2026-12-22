@@ -1306,9 +1306,15 @@
 #   opencode-go           OpenCode Go（出厂目录路由）
 #   xiaomi-token-plan-cn  小米 MiMo（token-plan-cn.xiaomimimo.com，即 V4 mimo，
 #                         mimo-v2.5-pro/flash）
-# herdsman 为自托管路由（本地 OpenAI 兼容）：模型精选对话三款，目录随本机
-# herdsman 加载变化，改这里或经原生设置页调。strata/llama/whirl 未装机、
-# breeze 为 TTS 专用（无对话路由），装机/接消费方时再加行。
+# herdsman / whirl 为自托管路由（本地 OpenAI 兼容，引擎本身免鉴权）：herdsman 模型精选
+# 对话三款，目录随本机 herdsman 加载变化，改这里或经原生设置页调；whirl 是宿主托管进程
+# （模型中心启停卡，8126，模型 id = --alias）。
+# **自托管路由必须带占位 Authorization 头**（2026-12-22 用户报 whirl 不可用，根因即此）：
+# 上游 dsh-llm-pi-ai 对不写 apiKeyEnv 的路由不去编钥匙，pi-ai 的 openai-completions 见不到
+# 钥匙或 Authorization 头就在发请求前抛「No API key for provider: <路由>」。两条路由 12-13
+# 上线起都缺这一行——当天只验了引擎直连，路由本身没被真实对话走过。头里的令牌是占位、
+# 引擎不校验。check-patch-yaml 守这一条；验路由用 scripts/route-probe.mjs（修前复现、修后
+# 对照）。strata/llama 无路由、breeze 为 TTS 专用，接消费方时照此加行。
 - insert:
     - id: llm-pi-ai-herdsman
       name: '@deepseek-ai/dsh-llm-pi-ai/provider'
@@ -1317,6 +1323,8 @@
         displayName: Herdsman 本地
         api: openai-completions
         baseURL: 'http://127.0.0.1:8080/v1'
+        headers:
+          Authorization: 'Bearer local'
         models:
           - id: 'Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-Q4_K_P-MTP-r2-whirlfix2'
             name: Qwen3.6-35B（本地）
@@ -1350,6 +1358,8 @@
         displayName: WHIRL 本地
         api: openai-completions
         baseURL: 'http://127.0.0.1:8126/v1'
+        headers:
+          Authorization: 'Bearer local'
         models:
           - id: qwen35_whirl
             name: Qwen3.6-35B（WHIRL 本地）

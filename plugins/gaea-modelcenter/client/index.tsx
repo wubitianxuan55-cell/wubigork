@@ -928,7 +928,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 {whirl.owned && <Tag>宿主托管</Tag>}
               </div>
               <div className="gmc-dim">
-                启动即占用显存跑 35B（8060S 实测 102 tok/s，llama 的 1.91 倍）；模型 id qwen35_whirl 进对话路由（引擎运行时绑定下拉出现 WHIRL）。
+                启动后常驻约 40 GB 内存跑 35B（UMA 显存即内存；实测解码 75–100 tok/s、预填充 1100–1500 tok/s）。对话路由 whirl / qwen35_whirl 常驻模型选择器、与引擎是否在跑无关——用 WHIRL 前先在这里启动，没起就选它，对话会报连接错误。
                 {whirl.paths && !whirl.paths.binExists ? ` whirl-server.exe 缺失（${whirl.paths.bin}）` : ''}
                 {whirl.paths && !whirl.paths.modelExists ? ` 档位 GGUF 缺失（${whirl.paths.model}）` : ''}
               </div>
