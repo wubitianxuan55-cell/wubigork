@@ -1,12 +1,14 @@
 # Gaea Android shell
 
-A thin Android `WebView` around the Gaea host. Built and verified on 2026-12-21, **paused the same night by
-the user**: the phone line continues with the HarmonyOS shell (`tools\gaea-mobile-shell`), and this package
-is kept complete and working, not developed further. What it showed: Huawei phones on HarmonyOS 5+ install
-Android packages through the "卓易通 / Zhuoyitong" compatibility layer, and an Android package can update
-itself from the host — no app store, no review, no expiry, no cable.
+A thin Android `WebView` around the Gaea host. Built and verified on 2026-12-21, paused the same night by
+the user, **resumed on 2026-12-22** ("先完成功能补齐"): the shell now carries the HarmonyOS shell's
+feature set (1.5.2 / versionCode 1000012), verified on the emulator (API 35, with adb/logcat/CDP) and on
+a Mate 70 Pro+ in the Zhuoyitong container. What the line showed from day one: Huawei phones on HarmonyOS
+5+ install Android packages through the "卓易通 / Zhuoyitong" compatibility layer, and an Android package
+can update itself from the host — no app store, no review, no expiry, no cable.
 
-Verified on a Mate 70 Pro+ (HarmonyOS 7.0.0.111) in the Zhuoyitong container and on the Android emulator.
+The HarmonyOS shell (`tools\gaea-mobile-shell`) remains the phone release line; the two shells share the
+fonts, the icon and the boot film (copied in at build time from the HarmonyOS side so they cannot drift).
 Handbook: `docs\gaea-mobile-shell-build.md`, section 「安卓壳」.
 
 The package name is `com.gaea.shell.android` on purpose while the Java package stays `com.gaea.shell`:
@@ -17,20 +19,43 @@ APK with that package name ("same package name, different signature").
 
 - Picks one of three bases (LAN -> public direct -> tunnel) with the same race as the HarmonyOS shell:
   all probed at once, the first answer wins once every higher-priority base has answered or used up its
-  grace (500 ms for the LAN, 400 ms for the direct entry).
-- Probes again when the network changes, without flapping: the callback that reports the network the app
-  already runs on is not a change; moving *down* (LAN -> direct/tunnel) first asks the current base once
-  more with 5 s; only the last probe round may move the page.
+  grace (500 ms for the LAN, 400 ms for the direct entry). On a cellular-only network the LAN probe is
+  skipped outright (nothing there can answer).
+- Probes again when the network changes, without flapping: the callback that reports the network the
+  app already runs on is not a change; moving *down* (LAN -> direct/tunnel) first asks the current base
+  once more with 5 s; only the last probe round may move the page.
 - **Updates itself**: asks the host for a newer version when the page has loaded and when the app comes
   back (at most every 30 minutes, not while the keyboard is up); a card at the top downloads the package
   with the WebView's cookie, checks the published size and SHA-256, and hands it to the system installer.
   First time it sends the user to the system's "allow from this source" page and continues by itself on
   return. An update installs over the running build (same signature) and keeps the pairing.
 - Bundled reading fonts (`/__gaea_fonts/<key>.woff2`, from the HarmonyOS shell's `fonts\`), file upload,
-  microphone / camera prompts, downloads.
+  microphone / camera prompts, downloads — images and videos into the gallery (MediaStore,
+  `Pictures/Gaea` / `Movies/Gaea`), everything else through the system DownloadManager.
+- **Boot film**: the bundled vertical film plays natively at a cold start (copied to the cache dir once —
+  MediaPlayer's android_asset URIs fail to prepare), full-screen cover, tap to skip; the reveal waits for
+  both the film ending and the page settling.
+- **System bars follow the page theme colour**: the shell injects the theme-colour reporter (the same
+  script the HarmonyOS shell arms), the page reports `#rrggbb|d/l` over the console, the status bar,
+  navigation bar, window background and WebView background all follow.
+- **Interface-bundle copy**: the two big `/plugins/??` combo files are stored while on the LAN (from the
+  page's resource ledger, sizes matched before reuse) and answered from that copy on the two public
+  bases with zero network; cache-bypass requests (DevTools hard reload) drop the copy.
+  `GaeaShell:assets:list|clear` console commands for the toolbox.
+- **Away-from-desk reminders**: the page reports running-session counts and done/ask events over the
+  console; with sessions running, going to the background starts a dataSync foreground service so the
+  process (and the page's reporting) survives; done/ask become local notifications (same four suppression
+  rules as the HarmonyOS shell: turn under 10 s, background under 3 s, same-session ask within 2 min,
+  never while the person is watching); tapping one brings the shell back and opens that session through
+  `window.__gaeaShell`.
+- External links go to the system browser; a failed main-frame load shows the shell's own
+  "连不上 Gaea" card with a retry; Back at the history root moves the task to the background (process
+  and page kept), not out of the app.
 
-Not ported from the HarmonyOS shell (the line was paused before any of it): reading-room immersion and the
-back key, system bars following the theme colour, local copy of the interface bundle, boot film.
+Not ported (and not needed on Android): special back-key handling for the reading room (the Android
+back key already walks the web history the immersion builds), and the web boot animation suppression —
+the Android user agent already matches the host's head-start inline gate that pre-writes the "shown"
+markers.
 
 No Gradle, no AndroidX, no dependencies: the build is aapt2 + javac + d8 + apksigner.
 

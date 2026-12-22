@@ -299,6 +299,66 @@ hdc shell aa start -A ohos.want.action.viewData -U "store://enterprise/manifest?
 `check-mobile-entry` 第 10 条钉着这些（包名与鸿蒙不同、三基底两壳一致、宿主路由的匿名 / 配对边界、
 构建脚本写 `version.json`、调试包不发布）。
 
+### 壳 1.5.0 → 1.5.2（2026-12-22）：功能补齐七件与三个坑
+
+**七件**（对齐鸿蒙壳 1.6.0）：
+
+1. **离桌提醒全链**——网页侧桥（`gaea-desktop/client/mobile/shellBridge.ts`，认 UA 里的
+   `GaeaShell`，安卓壳 1.4.x 起就带着所以消息早就在发）→ 壳侧 `GaeaNotify`：busy / done / ask
+   三种 console 消息；有会话在跑才在退后台时拉起 `GaeaKeepService`（dataSync 前台服务，进程不
+   冻结、页面照常上报）；done / ask 发本地通知（一轮 <10 秒不提醒、退后台 <3 秒不提醒、同一会话
+   ask 间隔 ≥2 分钟、在场一律不发——与鸿蒙壳同四条抑制规则）；点通知经 intent extra
+   `gaea.sessionId` → `window.__gaeaShell.emit({t:'open'})` 打开那个会话。POST_NOTIFICATIONS
+   首载问一次（SharedPreferences 记「问过了」）。busy 计数把子代理归并到根（页面侧做的）。
+2. **界面包本地复用**——`/plugins/??` 组合大包（两份 ~44MB）在局域网落定后从页面资源账本
+   （`performance.getEntriesByType('resource')`）取路径 + 解码字节数，带 cookie 下载存
+   `files/gaea-assets/`（键 = 路径+查询串的 FNV-1a 双向 16 位十六进制，`Math.imul` 同余语义；
+   index.json 原子写）；外网两基底上同一请求由拦截器从副本流式直供（带绕缓存头的请求放行并丢
+   副本）。同步触发两处：落定后 2.5 秒 + **桥首次报 busy 时**（配对页变应用不换文档、没有第二次
+   落定，1.5.2 补的）。`GaeaShell:assets:list|clear` console 指令照搬（工具箱经 CDP 用）。
+3. **开机片**——随包 `assets/boot-film.mp4`（构建脚本从 `tools\gaea-mobile-shell\boot\` 母本拷入，
+   附 rev 清单）；首跑拷到 cacheDir 再播（见坑 1）；CoverVideoView 按 MediaMetadataRetriever 读的
+   片宽高做 cover 缩放（父裁边）；播完 × 页面落定双条件揭幕（600ms 淡出），点按即揭，播不出来
+   不扣页面。
+4. **系统条随页面主题色**——文档开始注入 theme-color 上报脚本（与鸿蒙壳同一段，防双挂加了
+   window 哨兵），`#rrggbb|d/l` 经 console 回壳 → `setStatusBarColor/setNavigationBarColor` +
+   明暗图标 flag + 窗口底色 / WebView 底色同色（夜墨阅读不露白边）。开机片盖着时先记账、揭幕再上
+   （鸿蒙壳同款规矩）。
+5. **图库下载**——DownloadListener 里 image/* / video/*（mime 或扩展名）走自有下载（cookie +
+   identity）→ MediaStore insert（`Pictures/Gaea`、`Movies/Gaea`，IS_PENDING 两段提交，失败删行，
+   API 29+ 免权限）+ toast「已存入图库」；其余照旧系统 DownloadManager；API <29 一律 DownloadManager。
+6. **纯蜂窝跳局域网探测**——`hasLanBearer`：默认网络带 Wi-Fi / 以太网承载才探 LAN（探不到按老办法
+   两边都探），鸿蒙壳 3.4s→0.23s 同源。
+7. **返回到根 = 退后台**——`moveTaskToBack`，进程与页面保留（鸿蒙壳同款）。
+
+**三个坑（1.5.2 当晚钉死，都是编译期/运行期直接抛的）**：
+
+- **MediaPlayer 的 android_asset URI 播不了**：`VideoView.setVideoURI(file:///android_asset/…)`
+  prepare 即 error what=1，模拟器与卓易通容器一致。修法 = 首跑把 assets 里的 mp4 拷到 cacheDir
+  （长度对上就复用）再 `setVideoPath`。
+- **这台 SDK 的 android.jar 是裁过的**：`VideoView.getVideoWidth/getHeight` 不存在（javac 找不到
+  符号，与 `--release` 无关）。片宽高改用 MediaMetadataRetriever 读（读不到按 9:16 兜底）。
+- **WebView 方法跨线程即抛**：`web.getSettings()` 在 IO 线程调（界面包同步取 UA）直接
+  RuntimeException「All WebView methods must be called on the same thread」。UA 在 configure() 时
+  缓存成字段，后台线程只读字段。
+
+**配对三条（2026-12-22 真机 + 模拟器钉的）**：
+
+- 配对申请的 TTL 是 **5 分钟**（`expiresInMs`），配对页会自动提交申请（按钮从「申请配对」变
+  「重新申请」）。
+- **批准最可靠的路 = 桌面端设置 → 远程连接的批准按钮**。`remoteConnection/pairingRequests` +
+  `remoteConnection/decidePairing {id, decision:'allow'}`（owner cookie，令牌链 `web-url.txt` 换的）
+  在模拟器上通（申请 15 秒内批掉）；手机上发起的申请在列表里**时常查不到**（成因未深挖）——别依赖
+  RPC 批手机。
+- 每个基底是独立源、各配各的（LAN / 直连 / 隧道三份 cookie）。装新壳/清数据后，手机在家 Wi-Fi
+  冷开会落到 LAN 配对页；蜂窝冷开落到直连配对页。
+
+**容器安装器的脾气**：「智能查验应用依赖环境…」要联网查华为，失败报「无法安装 · 联网检测失败」
+——点「重试」就过（2026-12-22 实测）；「安装成功」页不一定自动拉起，点「打开」或回桌面点图标。
+安装三步（包 → 继续安装 → 打开）都能用 `uitest dumpLayout` 读到 `android.widget.Button` 节点后
+`mobile-shell-phone.ps1 click` 驱动；**截图是缩放图（~928 宽），点击坐标必须是物理像素
+（1316×2832），按 1.418 换算**。
+
 ### 应用内更新怎么走
 
 宿主侧（`plugins\gaea-desktop\lib\index.js` 的 `registerShellRoutes`）出两条路由：
@@ -377,7 +437,10 @@ DSH Go 的 WebView 在后台超 60 秒回来会整页重载（它是 SSH 转发�
 去了，而且哪里都不报错，直到 12-21 才查出来。现在 `scripts\setup-mobile-lan.ps1 -Check`
 会把「监听地址已不在任何物理网卡上」的转发行标成 STALE，并把壳里的局域网地址和本机网卡
 对一遍；修法 = 管理员重跑 `setup-mobile-lan.ps1`（建新行、清死行）+ 重启宿主（信任清单）
-+ 重出包装机。
++ 重出包装机。**行还在、`-Check` 末尾 `probe 192.168.100.24 → no-conn` 也是病**：iphlpsvc
+空闲停机把 portproxy 监听带走了（2026-12-22 实测——手机安卓壳与模拟器同晚双双「LAN 探不到」
+落到隧道/直连，`netstat` 里只剩 127.0.0.1:3094 在听）；管理员重跑本脚本重建行即恢复，宿主与
+防火墙都不用动。
 
 ## 壳 1.4.0 → 1.4.1（2026-12-21）：IPv6 直连，隧道降为兜底
 

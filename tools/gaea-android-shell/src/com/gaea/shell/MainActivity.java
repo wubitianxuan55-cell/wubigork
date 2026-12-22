@@ -3,10 +3,13 @@ package com.gaea.shell;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.DownloadManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.res.AssetFileDescriptor;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.Uri;
@@ -17,7 +20,9 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.ConsoleMessage;
 import android.webkit.DownloadListener;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -30,23 +35,81 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.VideoView;
 
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Gaea on Android: one WebView loading the host, nothing else. Everything the user sees
- * is Gaea's own web interface in its mobile mode; the shell only picks the base to load,
- * grants the page the device permissions it asks for, and answers the bundled-font route.
- * No JavaScript bridge into the page.
+ * Gaea on Android: one WebView loading the host; everything the user sees is Gaea's own web
+ * interface in its mobile mode. The shell picks the base to load, grants the page the device
+ * permissions it asks for, answers the bundled-font route, keeps a local copy of the big
+ * interface bundles, plays the bundled boot film at a cold start, follows the page theme
+ * colour with the system bars, relays the away-from-desk reminders (foreground service +
+ * local notifications) and updates itself from the host. No JavaScript bridge into the page:
+ * the page talks to the shell over console messages (the same prefixes the HarmonyOS shell
+ * listens to), the shell talks back only through window.__gaeaShell, which the page itself
+ * installs when it recognises the shell in the user agent.
  */
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements GaeaAssets.WebViewBridge {
   private static final int PICK_FILE = 1001;
   private static final int ASK_PERMISSIONS = 1002;
   private static final int INK = 0xFF05050A;
+  /** Boot-film background, the same near-black as the HarmonyOS shell's film frame. */
+  private static final String BOOT_BG_HEX = "#05050A";
   /** Time the current base gets to prove it is alive before the shell moves down to another one. */
   private static final int CONFIRM_MS = 5000;
+  /** Boot-film states: Playing -> (Holding = film ended, page not ready) -> Gone (revealed). */
+  private static final int FILM_PLAYING = 0;
+  private static final int FILM_HOLDING = 1;
+  private static final int FILM_GONE = 2;
+  private static final long FILM_FADE_MS = 600;
+  private static final long ASSET_SYNC_DELAY_MS = 2500;
+  /**
+   * The page's combo-bundle ledger: the /plugins/?? files with their decoded byte sizes.
+   * The same expression the HarmonyOS shell runs; it returns a JSON string.
+   */
+  private static final String ASSET_LIST_SCRIPT =
+      "JSON.stringify(performance.getEntriesByType('resource').filter(function(r){"
+          + "return r.name.indexOf('/plugins/??')>0&&r.name.indexOf('.map')<0}).map(function(r){"
+          + "var i=r.name.indexOf('/plugins/??');return {u:r.name.slice(i),s:r.decodedBodySize}}))";
+  /**
+   * The page reports its <meta name=theme-color> (the upstream frontend maintains it across
+   * dark mode and the reading room) as #rrggbb|d or |l over the console — the same reporting
+   * script the HarmonyOS shell injects at document start. Without a document-start hook on
+   * classic WebView it is armed once at onPageStarted; its immediate probe catches a colour
+   * already set, the MutationObserver catches everything after. Armed once per document.
+   */
+  private static final String THEME_REPORT_SCRIPT =
+      "(function(){var last='';var cv=document.createElement('canvas');cv.width=1;cv.height=1;"
+          + "var cx=cv.getContext('2d');function h(n){return('0'+n.toString(16)).slice(-2)}"
+          + "function probe(){try{var m=document.querySelector('meta[name=theme-color]');"
+          + "if(!m||!m.content||!cx)return;cx.clearRect(0,0,1,1);cx.fillStyle='#000';"
+          + "cx.fillStyle=m.content;cx.fillRect(0,0,1,1);var p=cx.getImageData(0,0,1,1).data;"
+          + "if(p[3]<250)return;var lum=(0.2126*p[0]+0.7152*p[1]+0.0722*p[2])/255;"
+          + "var out='#'+h(p[0])+h(p[1])+h(p[2])+(lum<0.5?'|d':'|l');"
+          + "if(out!==last){last=out;console.info('GaeaShell:theme:'+out)}}catch(e){}}"
+          + "function arm(){var o=new MutationObserver(probe);"
+          + "o.observe(document.head,{childList:true,subtree:true,attributes:true,"
+          + "attributeFilter:['content']});probe()}"
+          + "if(document.head){arm()}else{document.addEventListener('DOMContentLoaded',arm)}})()";
+  private static final String THEME_INJECT_SCRIPT =
+      "(function(){if(window.__gaeaThemeArm)return;window.__gaeaThemeArm=1;"
+          + THEME_REPORT_SCRIPT + "})()";
+  /** What the page env line should show when a layout looks wrong on a device. */
+  private static final String DIAG_SCRIPT =
+      "JSON.stringify({w:innerWidth,h:innerHeight,dpr:devicePixelRatio,"
+          + "coarse:matchMedia('(pointer:coarse)').matches})";
 
   private FrameLayout root;
   private WebView web;
@@ -76,6 +139,32 @@ public class MainActivity extends Activity {
   private boolean mainFrameFailed;
   private boolean networkWatched;
 
+  // -- boot film ------------------------------------------------------------------
+  private FrameLayout filmOverlay;
+  private CoverVideoView filmVideo;
+  private View filmHolding;
+  private int filmStage = FILM_GONE;
+  private boolean filmEnded;
+  private boolean revealingFilm;
+
+  // -- page theme following --------------------------------------------------------
+  /** Theme reported while the film still covers the screen; painted at the reveal. */
+  private int[] pendingTheme;
+
+  // -- local copy of the interface bundle ------------------------------------------
+  private GaeaAssets assets;
+  /** One post-app-load sync attempt per LAN episode (the flag resets when the base changes). */
+  private boolean assetsSyncedForApp;
+  /**
+   * The WebView's user agent with the shell marker, captured in configure(): background threads
+   * (the asset sync, downloads) forward it without touching the WebView — every WebView method
+   * throws off the UI thread (found while building 1.5.2).
+   */
+  private String shellUserAgent;
+
+  // -- open a session from a notification tap --------------------------------------
+  private String pendingOpenSession;
+
   private final Runnable hideNotice = new Runnable() {
     @Override public void run() {
       notice.setVisibility(View.GONE);
@@ -86,6 +175,9 @@ public class MainActivity extends Activity {
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
+    GaeaNotify.init(this);
+    assets = GaeaAssets.open(this);
+    paintBars(Color.parseColor(BOOT_BG_HEX), false);
     root = new FrameLayout(this);
     web = new WebView(this);
     web.setBackgroundColor(INK);
@@ -132,9 +224,19 @@ public class MainActivity extends Activity {
     banner.addView(bannerLater, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     banner.setVisibility(View.GONE);
     root.addView(banner, 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+    buildFilmOverlay();
     setContentView(root);
     configure();
+    // A tap on a reminder while the process was dead lands in onCreate instead of onNewIntent.
+    Intent start = getIntent();
+    if (start != null) pendingOpenSession = start.getStringExtra(GaeaNotify.EXTRA_SESSION);
     connect();
+  }
+
+  @Override
+  protected void onStart() {
+    super.onStart();
+    GaeaNotify.onForeground(this);
   }
 
   @Override
@@ -155,8 +257,16 @@ public class MainActivity extends Activity {
 
   @Override
   protected void onPause() {
-    if (web != null) web.onPause();
+    // While the keep service holds (sessions running), the WebView keeps running through the
+    // background: its timers and console are exactly what the reminders are made of.
+    if (web != null && !GaeaNotify.isKeeping()) web.onPause();
     super.onPause();
+  }
+
+  @Override
+  protected void onStop() {
+    GaeaNotify.onBackground(this);
+    super.onStop();
   }
 
   @Override
@@ -165,6 +275,7 @@ public class MainActivity extends Activity {
       ConnectivityManager manager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
       if (manager != null) manager.unregisterNetworkCallback(networkCallback);
     }
+    if (filmVideo != null) filmVideo.stopPlayback();
     if (web != null) {
       web.loadUrl("about:blank");
       web.destroy();
@@ -180,7 +291,20 @@ public class MainActivity extends Activity {
     } else if (web != null && web.canGoBack()) {
       web.goBack();
     } else {
-      super.onBackPressed();
+      // At the history root: to the launcher with the process and the page kept, like the
+      // HarmonyOS shell — closing here would drop pairing state for no reason.
+      moveTaskToBack(true);
+    }
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    if (intent == null) return;
+    String sessionId = intent.getStringExtra(GaeaNotify.EXTRA_SESSION);
+    if (sessionId != null && !sessionId.isEmpty()) {
+      pendingOpenSession = sessionId;
+      deliverOpenRequest();
     }
   }
 
@@ -196,6 +320,7 @@ public class MainActivity extends Activity {
   public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
     super.onRequestPermissionsResult(requestCode, permissions, results);
     if (requestCode == ASK_PERMISSIONS) answerWebPermission();
+    // 1003 (POST_NOTIFICATIONS, asked by GaeaNotify) needs no follow-up: denied posts just fail.
   }
 
   // ------------------------------------------------------------------ connecting
@@ -203,12 +328,13 @@ public class MainActivity extends Activity {
   /** Probes the bases and loads whichever answers first by priority. */
   private void connect() {
     showNotice("正在连接 Gaea…", false);
-    GaeaNet.pick(new GaeaNet.Callback() {
+    GaeaNet.pick(this, new GaeaNet.Callback() {
       @Override public void onPicked(final String picked) {
         runOnUiThread(new Runnable() {
           @Override public void run() {
             base = picked;
             mainFrameFailed = false;
+            assetsSyncedForApp = false;
             android.util.Log.i("GaeaShell", "base -> " + base);
             web.loadUrl(base + "/");
           }
@@ -249,7 +375,7 @@ public class MainActivity extends Activity {
     final String from = base;
     // Rounds can overlap (a network going and coming count as two events): only the last one may move the page.
     final int round = ++probeRound;
-    GaeaNet.pick(new GaeaNet.Callback() {
+    GaeaNet.pick(this, new GaeaNet.Callback() {
       @Override public void onPicked(final String picked) {
         final boolean downwards = confirmDownwards && GaeaNet.priority(picked) > GaeaNet.priority(from) && GaeaNet.priority(from) >= 0;
         if (!picked.equals(from) && downwards && GaeaNet.alive(from, CONFIRM_MS)) {
@@ -261,6 +387,7 @@ public class MainActivity extends Activity {
             if (round != probeRound || !from.equals(base) || picked.equals(base)) return;
             base = picked;
             mainFrameFailed = false;
+            assetsSyncedForApp = false;
             android.util.Log.i("GaeaShell", "base -> " + base + " (network changed)");
             web.loadUrl(base + "/");
           }
@@ -284,8 +411,9 @@ public class MainActivity extends Activity {
     settings.setDisplayZoomControls(false);
     // The LAN base is plain http on purpose; the two public bases are https all the way.
     settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-    // The page keys its shell-only behaviour (bundled reading fonts) on this marker.
+    // The page keys its shell-only behaviour (bundled reading fonts, the reminder bridge) on this marker.
     settings.setUserAgentString(settings.getUserAgentString() + " GaeaShell/1.0 GaeaAndroid/1.0");
+    shellUserAgent = settings.getUserAgentString();
     CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
     // DevTools only for a debuggable package (scripts\build-android-shell.ps1 -Debug); handed-out packages keep it off.
     WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
@@ -305,16 +433,27 @@ public class MainActivity extends Activity {
 
       @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         Uri url = request.getUrl();
-        if (!GaeaNet.isKnownBase(url) || !"GET".equals(request.getMethod())) return null;
-        return GaeaAssets.font(MainActivity.this, url.getPath());
+        if (!GaeaNet.isKnownBase(url)) return null;
+        if (request.isForMainFrame()) return null;
+        if (!"GET".equals(request.getMethod())) return null;
+        WebResourceResponse font = GaeaAssets.font(MainActivity.this, url.getPath());
+        if (font != null) return font;
+        return interceptCombo(view, request, url);
+      }
+
+      @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+        // Arm the theme reporter as early as a classic WebView allows.
+        view.evaluateJavascript(THEME_INJECT_SCRIPT, null);
       }
 
       @Override public void onPageFinished(WebView view, String url) {
         if (mainFrameFailed) return;
-        pageShown = true;
-        showNotice("已连接 · " + GaeaNet.label(base) + "\n" + base, true);
-        watchNetwork();
-        checkForUpdate();
+        settlePage();
+        view.evaluateJavascript(DIAG_SCRIPT, new ValueCallback<String>() {
+          @Override public void onReceiveValue(String value) {
+            android.util.Log.i("GaeaShell", "page env " + value);
+          }
+        });
       }
 
       @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
@@ -328,6 +467,25 @@ public class MainActivity extends Activity {
       @Override public void onProgressChanged(WebView view, int progress) {
         // The page has started painting: get the "connecting" card out of its way.
         if (progress >= 30 && !mainFrameFailed) notice.setVisibility(View.GONE);
+      }
+
+      @Override public boolean onConsoleMessage(ConsoleMessage message) {
+        String text = message == null ? null : message.message();
+        if (text != null) {
+          if (text.startsWith("GaeaShell:b:")) {
+            onBridgeMessage(text.substring("GaeaShell:b:".length()));
+            return true;
+          }
+          if (text.startsWith("GaeaShell:theme:")) {
+            onPageTheme(text.substring("GaeaShell:theme:".length()));
+            return true;
+          }
+          if (text.startsWith("GaeaShell:assets:")) {
+            onAssetsCommand(text.substring("GaeaShell:assets:".length()));
+            return true;
+          }
+        }
+        return super.onConsoleMessage(message);
       }
 
       @Override public void onPermissionRequest(PermissionRequest request) {
@@ -369,17 +527,363 @@ public class MainActivity extends Activity {
     web.setDownloadListener(new DownloadListener() {
       @Override public void onDownloadStart(String url, String userAgent, String disposition,
                                             String mimeType, long contentLength) {
-        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-        if (manager == null) return;
-        DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-        if (mimeType != null) request.setMimeType(mimeType);
-        request.addRequestHeader("User-Agent", userAgent);
-        String cookies = CookieManager.getInstance().getCookie(url);
-        if (cookies != null) request.addRequestHeader("Cookie", cookies);
-        request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-        manager.enqueue(request);
+        GaeaDownload.handle(MainActivity.this, url, userAgent, disposition, mimeType);
       }
     });
+  }
+
+  /**
+   * The interface-bundle half of the interceptor: on the two public bases a stored copy answers
+   * a combo request with zero network; on the LAN (and for anything not stored) null passes the
+   * request through. A bypass request (DevTools hard reload) drops the stored copy first.
+   */
+  private WebResourceResponse interceptCombo(WebView view, WebResourceRequest request, Uri url) {
+    String full = url.toString();
+    if (!GaeaAssets.isCombo(full) || GaeaNet.LAN.equals(base)) return null;
+    String ref = GaeaAssets.refOf(full);
+    if (ref.isEmpty()) return null;
+    if (GaeaAssets.asksPastCache(request.getRequestHeaders())) {
+      assets.forget(ref);
+      return null;
+    }
+    return assets.response(ref);
+  }
+
+  /** The page → shell reminder bridge (see GaeaNotify) and its console prefix. */
+  private void onBridgeMessage(String body) {
+    try {
+      JSONObject message = new JSONObject(body);
+      String t = message.optString("t");
+      if ("busy".equals(t)) {
+        GaeaNotify.setBusy(this, message.optInt("n", 0));
+        // A busy report means the app UI is alive in this document — its combo bundles are in
+        // the resource ledger now. The settle-time sync can't see them when the pairing page
+        // turned into the app without a reload, so try once more here (LAN only).
+        if (message.optInt("n", 0) > 0 && !assetsSyncedForApp) {
+          assetsSyncedForApp = true;
+          scheduleAssetSync();
+        }
+        return;
+      }
+      if ("done".equals(t) || "ask".equals(t)) {
+        String id = message.optString("id");
+        if (!id.isEmpty()) {
+          GaeaNotify.event(this, t, id, message.optString("title"), message.optLong("ms", -1));
+        }
+      }
+    } catch (Exception ignored) {
+      // A malformed line only costs one reminder.
+    }
+  }
+
+  /** theme-color report: #rrggbb|d or #rrggbb|l — the system bars follow the page. */
+  private void onPageTheme(String body) {
+    if (body.length() != 9 || body.charAt(0) != '#' || body.charAt(7) != '|') return;
+    try {
+      int color = Color.parseColor(body.substring(0, 7));
+      boolean dark = body.charAt(8) == 'd';
+      android.util.Log.i("GaeaShell", "page theme-color -> " + (dark ? "dark " : "light ") + body.substring(0, 7));
+      applyBars(color, dark);
+    } catch (Exception ignored) {
+      // A colour the parser does not know: keep the previous one.
+    }
+  }
+
+  private void applyBars(int color, boolean dark) {
+    if (filmStage != FILM_GONE) {
+      // The film covers the screen; paint when the reveal comes (a light bar would show
+      // against the dark frame, the HarmonyOS shell learned this the hard way).
+      pendingTheme = new int[] { color, dark ? 1 : 0 };
+      return;
+    }
+    paintBars(color, dark);
+  }
+
+  private void paintBars(int color, boolean dark) {
+    try {
+      getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+      getWindow().setStatusBarColor(color);
+      getWindow().setNavigationBarColor(color);
+      getWindow().setBackgroundDrawable(new ColorDrawable(color));
+      View decor = getWindow().getDecorView();
+      int flags = decor.getSystemUiVisibility();
+      if (dark) {
+        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (Build.VERSION.SDK_INT >= 26) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+      } else {
+        flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+      }
+      decor.setSystemUiVisibility(flags);
+      if (web != null) web.setBackgroundColor(color);
+    } catch (Exception e) {
+      // Bars that refuse to follow (a container may ignore it) cost nothing else.
+      android.util.Log.w("GaeaShell", "system bars not painted: " + e.getClass().getSimpleName());
+    }
+  }
+
+  /** GaeaShell:assets:list|clear, sent from the toolbox over CDP: inspect or drop the local copies. */
+  private void onAssetsCommand(String command) {
+    if ("clear".equals(command)) {
+      final String before = assets.describe();
+      // clear() is synchronized and quick; still keep the file deletes off the UI thread.
+      new Thread(new Runnable() {
+        @Override public void run() {
+          int cleared = assets.clear();
+          android.util.Log.i("GaeaShell", "assets: cleared " + cleared + " (" + before + ")");
+        }
+      }, "gaea-assets-clear").start();
+    } else {
+      android.util.Log.i("GaeaShell", "assets: " + assets.describe());
+    }
+  }
+
+  /** Page settled successfully: notifications may ask, reminders may deliver, the bundle copies sync. */
+  private void settlePage() {
+    pageShown = true;
+    showNotice("已连接 · " + GaeaNet.label(base) + "\n" + base, true);
+    watchNetwork();
+    GaeaNotify.requestOnce(this);
+    deliverOpenRequest();
+    maybeRevealFilm("page loaded");
+    scheduleAssetSync();
+    checkForUpdate();
+  }
+
+  /** A reminder tap asked the page to open a session; the page needs window.__gaeaShell first. */
+  private void deliverOpenRequest() {
+    final String sessionId = pendingOpenSession;
+    if (sessionId == null || sessionId.isEmpty() || !pageShown) return;
+    pendingOpenSession = null;
+    final String script = "(function(){var id=" + JSONObject.quote(sessionId) + ";var n=0;"
+        + "var iv=setInterval(function(){if(window.__gaeaShell){"
+        + "try{window.__gaeaShell.emit({t:'open',sessionId:id})}catch(e){}clearInterval(iv)}"
+        + "else if(++n>=10){clearInterval(iv)}}},200)})()";
+    web.evaluateJavascript(script, new ValueCallback<String>() {
+      @Override public void onReceiveValue(String value) {
+        android.util.Log.i("GaeaShell", "open request handed to the page");
+      }
+    });
+  }
+
+  /** On the LAN the combo bundles are stored for the next public-base start (see GaeaAssets). */
+  private void scheduleAssetSync() {
+    if (!GaeaNet.LAN.equals(base)) return;
+    final String expected = base;
+    web.postDelayed(new Runnable() {
+      @Override public void run() {
+        if (!expected.equals(base) || mainFrameFailed) return;
+        GaeaAssets.syncLater(MainActivity.this, expected);
+      }
+    }, ASSET_SYNC_DELAY_MS);
+  }
+
+  // ------------------------------------------------------------------ the boot film
+
+  /** The bundled vertical film over the WebView at a cold start; tap = skip. */
+  private void buildFilmOverlay() {
+    if (!GaeaFilm.assetPresent(this)) {
+      android.util.Log.i("GaeaShell", "boot film not in the package: opening in the open");
+      return;
+    }
+    String rev = GaeaFilm.bundledRev(this);
+    android.util.Log.i("GaeaShell", "boot film present, rev " + (rev == null ? "?" : rev));
+    filmStage = FILM_PLAYING;
+    filmOverlay = new FrameLayout(this);
+    filmOverlay.setBackgroundColor(Color.parseColor(BOOT_BG_HEX));
+    filmVideo = new CoverVideoView(this);
+    // The film is 9:16; read the real pixel dimensions once so the cover math has them.
+    try {
+      android.media.MediaMetadataRetriever meta = new android.media.MediaMetadataRetriever();
+      try {
+        android.content.res.AssetFileDescriptor fd = getAssets().openFd("boot-film.mp4");
+        try {
+          meta.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+          filmVideo.videoWidth = Integer.parseInt(
+              meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+          filmVideo.videoHeight = Integer.parseInt(
+              meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+        } finally {
+          fd.close();
+        }
+      } finally {
+        meta.release();
+      }
+    } catch (Exception e) {
+      // No dimensions: the assumption below still frames the film right (it is 9:16).
+      filmVideo.videoWidth = 9;
+      filmVideo.videoHeight = 16;
+      android.util.Log.w("GaeaShell", "boot film dimensions unreadable, assuming 9:16");
+    }
+    filmVideo.setOnPreparedListener(new android.media.MediaPlayer.OnPreparedListener() {
+      @Override public void onPrepared(android.media.MediaPlayer mp) {
+        mp.setVolume(1f, 1f);
+        filmVideo.start();
+        filmVideo.animate().alpha(1f).setDuration(FILM_FADE_MS).setListener(null);
+        android.util.Log.i("GaeaShell", "boot film start");
+      }
+    });
+    filmVideo.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
+      @Override public void onCompletion(android.media.MediaPlayer mp) {
+        filmEnded = true;
+        if (pageShown) {
+          maybeRevealFilm("film ended");
+        } else {
+          // Film done, page still loading (a tunnel start takes half a minute): hold the last
+          // frame with a small progress line.
+          filmStage = FILM_HOLDING;
+          if (filmHolding != null) filmHolding.setVisibility(View.VISIBLE);
+        }
+      }
+    });
+    filmVideo.setOnErrorListener(new android.media.MediaPlayer.OnErrorListener() {
+      @Override public boolean onError(android.media.MediaPlayer mp, int what, int extra) {
+        android.util.Log.w("GaeaShell", "boot film failed to play (" + what + "), revealing the page");
+        filmEnded = true;   // a film that cannot play must not hold the page hostage
+        maybeRevealFilm("film error");
+        return true;
+      }
+    });
+    filmOverlay.addView(filmVideo, new FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+    LinearLayout holding = new LinearLayout(this);
+    holding.setOrientation(LinearLayout.HORIZONTAL);
+    holding.setGravity(Gravity.CENTER_VERTICAL);
+    holding.setPadding(24, 16, 24, 16);
+    ProgressBar spinner = new ProgressBar(this);
+    spinner.setIndeterminate(true);
+    LinearLayout.LayoutParams spinnerLayout =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    spinnerLayout.rightMargin = 24;
+    holding.addView(spinner, spinnerLayout);
+    TextView holdingText = new TextView(this);
+    holdingText.setText("正在连接 Gaea…");
+    holdingText.setTextColor(0xFFCCCCCC);
+    holdingText.setTextSize(13);
+    holding.addView(holdingText, new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    FrameLayout.LayoutParams holdingLayout = new FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+    holdingLayout.bottomMargin = 160;
+    holding.setVisibility(View.GONE);
+    filmOverlay.addView(holding, holdingLayout);
+    filmHolding = holding;
+    filmOverlay.setOnClickListener(new View.OnClickListener() {
+      @Override public void onClick(View view) {
+        filmEnded = true;
+        maybeRevealFilm("tapped");
+      }
+    });
+    // The layer covers the screen from the first frame (opaque near-black, no light flash);
+    // the video itself fades in once it really plays.
+    filmVideo.setAlpha(0f);
+    root.addView(filmOverlay, matchParent());
+    File film = filmFile();
+    if (film != null) {
+      filmVideo.setVideoPath(film.getAbsolutePath());
+    } else {
+      // Nothing playable: do not hold the page hostage behind a black layer.
+      android.util.Log.w("GaeaShell", "boot film not playable, revealing the page");
+      filmEnded = true;
+      maybeRevealFilm("film missing");
+    }
+  }
+
+  /**
+   * The film plays from a real file: MediaPlayer's android_asset URI fails at prepare on this
+   * API level (error what=1, seen on the emulator and in the Zhuoyitong container alike), so
+   * the packaged film is copied to the cache dir once and played from there. The copy is kept
+   * while its size matches the packaged file, so a new film re-copies itself.
+   */
+  private File filmFile() {
+    File file = new File(getCacheDir(), "boot-film.mp4");
+    InputStream in = null;
+    FileOutputStream out = null;
+    try {
+      AssetFileDescriptor packaged = getAssets().openFd("boot-film.mp4");
+      long expected = packaged.getLength();
+      packaged.close();
+      if (file.isFile() && expected > 0 && file.length() == expected) return file;
+      File part = new File(getCacheDir(), "boot-film.mp4.part");
+      in = getAssets().open("boot-film.mp4");
+      out = new FileOutputStream(part);
+      byte[] buffer = new byte[64 * 1024];
+      int count;
+      while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
+      out.close();
+      out = null;
+      if (!part.renameTo(file)) {
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
+        //noinspection ResultOfMethodCallIgnored
+        part.renameTo(file);
+      }
+      android.util.Log.i("GaeaShell", "boot film copied to cache (" + file.length() + " bytes)");
+      return file;
+    } catch (Exception e) {
+      return null;
+    } finally {
+      try {
+        if (in != null) in.close();
+      } catch (Exception ignored) {
+        // nothing to do
+      }
+      try {
+        if (out != null) out.close();
+      } catch (Exception ignored) {
+        // nothing to do
+      }
+    }
+  }
+
+  /**
+   * The reveal waits for the page AND the film: whichever finishes last cuts to the page
+   * (the HarmonyOS rule). A tap and a film error set filmEnded first, so they go through.
+   */
+  private void maybeRevealFilm(String reason) {
+    if (filmStage == FILM_GONE || revealingFilm || !filmEnded) return;
+    revealingFilm = true;
+    android.util.Log.i("GaeaShell", "boot film reveal: " + reason + " (page settled=" + pageShown + ")");
+    filmOverlay.animate().alpha(0f).setDuration(FILM_FADE_MS).withEndAction(new Runnable() {
+      @Override public void run() {
+        revealingFilm = false;
+        filmStage = FILM_GONE;
+        filmOverlay.setVisibility(View.GONE);
+        filmVideo.stopPlayback();
+        // The theme reported while the film played goes on now.
+        if (pendingTheme != null) {
+          paintBars(pendingTheme[0], pendingTheme[1] == 1);
+          pendingTheme = null;
+        }
+      }
+    });
+  }
+
+  /**
+   * VideoView letterboxes; the phone screen is taller than the 9:16 film, so "cover" means
+   * scaling to the larger ratio and letting the frame edges crop outside the parent. The
+   * video dimensions come in from outside: the stripped android.jar in this SDK has no
+   * getVideoWidth/Height on VideoView (found while building 1.5.0).
+   */
+  private static class CoverVideoView extends VideoView {
+    int videoWidth;
+    int videoHeight;
+
+    CoverVideoView(Context context) {
+      super(context);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+      int width = MeasureSpec.getSize(widthMeasureSpec);
+      int height = MeasureSpec.getSize(heightMeasureSpec);
+      if (videoWidth > 0 && videoHeight > 0) {
+        double scale = Math.max((double) width / videoWidth, (double) height / videoHeight);
+        width = (int) Math.ceil(videoWidth * scale);
+        height = (int) Math.ceil(videoHeight * scale);
+      }
+      setMeasuredDimension(width, height);
+    }
   }
 
   private void hideCustomView() {
@@ -507,5 +1011,50 @@ public class MainActivity extends Activity {
 
   private static FrameLayout.LayoutParams matchParent() {
     return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+  }
+
+  // ------------------------------------------------------------------ the asset-sync bridge (background thread side)
+
+  @Override
+  public String pageCombos(String baseUrl) {
+    // evaluateJavascript must run on the UI thread; this comes from the sync executor.
+    final AtomicReference<String> out = new AtomicReference<String>("");
+    final CountDownLatch done = new CountDownLatch(1);
+    runOnUiThread(new Runnable() {
+      @Override public void run() {
+        if (web == null) {
+          done.countDown();
+          return;
+        }
+        web.evaluateJavascript(ASSET_LIST_SCRIPT, new ValueCallback<String>() {
+          @Override public void onReceiveValue(String value) {
+            // The result of a script returning a string arrives JSON-encoded: unwrap once.
+            try {
+              Object decoded = new org.json.JSONTokener(value).nextValue();
+              out.set(decoded instanceof String ? (String) decoded : value);
+            } catch (Exception e) {
+              out.set(value);
+            }
+            done.countDown();
+          }
+        });
+      }
+    });
+    try {
+      done.await(15, TimeUnit.SECONDS);
+    } catch (InterruptedException ignored) {
+      Thread.currentThread().interrupt();
+    }
+    return out.get();
+  }
+
+  @Override
+  public GaeaAssets assets() {
+    return assets;
+  }
+
+  @Override
+  public String userAgent() {
+    return shellUserAgent;
   }
 }

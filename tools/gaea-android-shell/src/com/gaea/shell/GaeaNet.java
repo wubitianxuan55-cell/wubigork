@@ -1,5 +1,8 @@
 package com.gaea.shell;
 
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.util.Log;
@@ -32,6 +35,26 @@ public final class GaeaNet {
     void onPicked(String base);
   }
 
+  /**
+   * Whether the current default network could reach a LAN address at all: some transport other
+   * than cellular (Wi-Fi, ethernet) must be present. Cellular only -> the LAN probe cannot
+   * answer and only held the start back (the HarmonyOS shell measured 3.4 s -> 0.23 s cold
+   * starts for this). Unreadable carrier types -> probe both anyway; slower beats wrong.
+   */
+  public static boolean hasLanBearer(Context context) {
+    if (context == null) return true;
+    try {
+      ConnectivityManager manager = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+      NetworkCapabilities caps = manager == null || manager.getActiveNetwork() == null
+          ? null : manager.getNetworkCapabilities(manager.getActiveNetwork());
+      if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return true;
+      return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+          || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
+    } catch (Exception e) {
+      return true;
+    }
+  }
+
   private GaeaNet() {}
 
   /** True when the url belongs to one of the three bases. */
@@ -61,14 +84,21 @@ public final class GaeaNet {
    * answers in tens of milliseconds at home) starts the page at once instead of after the slower
    * probes' timeouts. Any HTTP answer (401 included) means the host is there; only a connection
    * failure means it is not. Nothing reachable -> the direct entry, so the page shows the shell's
-   * own error state. The callback runs on the probing thread.
+   * own error state. On a cellular-only network the LAN probe cannot answer and is skipped
+   * outright. The callback runs on the probing thread.
    */
-  public static void pick(final Callback callback) {
+  public static void pick(final Context context, final Callback callback) {
+    final boolean probeLan = hasLanBearer(context);
+    if (!probeLan) {
+      Log.i("GaeaShell", "cellular only: skipping the lan probe");
+    }
     final Object lock = new Object();
     final int[] state = { -1, -1, -1 };   // per base: -1 not answered yet, 0 unreachable, 1 reachable
     final boolean[] settled = { false };
     final ScheduledExecutorService grace = Executors.newSingleThreadScheduledExecutor();
+    if (!probeLan) state[0] = 0;
     for (int i = 0; i < BASES.length; i++) {
+      if (!probeLan && i == 0) continue;
       final int index = i;
       new Thread(new Runnable() {
         @Override public void run() {

@@ -5,8 +5,8 @@
      Mate 70 Pro+, 2026-12-21). The Java package below stays com.gaea.shell. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gaea.shell.android"
-    android:versionCode="1000009"
-    android:versionName="1.4.4-android">
+    android:versionCode="1000012"
+    android:versionName="1.5.2-android">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33" />
 
@@ -18,6 +18,11 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- the shell's own update: opens the system installer on a package it downloaded (the user still taps install) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- away-from-desk reminders: one runtime ask (POST_NOTIFICATIONS), a dataSync foreground
+         service keeps the process (and the page's reporting) alive in the background -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -49,5 +54,11 @@
             android:authorities="com.gaea.shell.android.update"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <!-- the dataSync foreground service behind the away-from-desk reminders (GaeaNotify) -->
+        <service
+            android:name="com.gaea.shell.GaeaKeepService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>
