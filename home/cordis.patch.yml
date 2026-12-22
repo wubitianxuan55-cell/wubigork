@@ -6,7 +6,7 @@
   config:
     bindings:
       chat:
-        provider: "acp:pantheon-grok"
+        provider: xai
         model: grok-4.7
         reasoningEffort: high
       code:
@@ -31,6 +31,5 @@
         provider: zai-coding-cn
         model: glm-5.3-flash
       wenxue:
-        provider: xai
-        model: grok-4.7
-        reasoningEffort: high
+        provider: llama
+        model: qwen4

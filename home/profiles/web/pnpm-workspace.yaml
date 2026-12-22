@@ -9,7 +9,8 @@ minimumReleaseAgeExclude:
   - '@huanlin/dsh-plugin-better-sidebar-plugin-audio@0.1.1'
   - dsh-xai-oauth@0.1.6
   - dsh-ops@0.5.8
-  - '@changfenhuang/dsh-genui@0.18.2'
+  - '@changfenhuang/dsh-genui@0.18.2 || 0.21.0'
   - dsh-bloom-theme@0.34.0
+  - dsh-boot-suite@2.16.20
 allowBuilds:
   protobufjs: false

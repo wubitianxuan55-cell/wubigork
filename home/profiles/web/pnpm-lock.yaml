@@ -12,29 +12,29 @@ importers:
         specifier: 2.16.1
         version: 2.16.1
       '@changfenhuang/dsh-genui':
-        specifier: 0.18.2
-        version: 0.18.2
+        specifier: 0.21.0
+        version: 0.21.0
       '@goodjin2/dsh-acp-agent':
         specifier: link:C:/AI/Gaea/plugins/@goodjin2/dsh-acp-agent
         version: link:../../../plugins/@goodjin2/dsh-acp-agent
       '@huanlin/dsh-plugin-better-sidebar-plugin-audio':
         specifier: 0.1.1
-        version: 0.1.1(dsh-better-sidebar@0.35.1)
+        version: 0.1.1(dsh-better-sidebar@0.35.1(@deepseek-ai/schemastery@3.20.1))
       '@huanlin/dsh-plugin-better-sidebar-plugin-office':
         specifier: 0.2.0
-        version: 0.2.0(dsh-better-sidebar@0.35.1)
+        version: 0.2.0(dsh-better-sidebar@0.35.1(@deepseek-ai/schemastery@3.20.1))
       dsh-better-sidebar:
         specifier: 0.35.1
-        version: 0.35.1
+        version: 0.35.1(@deepseek-ai/schemastery@3.20.1)
       dsh-bloom-theme:
         specifier: ^0.34.0
         version: 0.34.0
       dsh-boot-suite:
-        specifier: 2.16.19
-        version: 2.16.19
+        specifier: 2.16.20
+        version: 2.16.20
       dsh-context:
         specifier: 0.97.0
-        version: 0.97.0
+        version: 0.97.0(@deepseek-ai/schemastery@3.20.1)
       dsh-unlag:
         specifier: 1.17.20
         version: 1.17.20
@@ -49,7 +49,7 @@ importers:
         version: 0.1.6
       dshmarket:
         specifier: 1.88.6
-        version: 1.88.6
+        version: 1.88.6(@deepseek-ai/schemastery@3.20.1)
       gaea-cost:
         specifier: link:C:/AI/Gaea/plugins/gaea-cost
         version: link:../../../plugins/gaea-cost
@@ -114,8 +114,8 @@ packages:
     resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
     engines: {node: '>=6.9.0'}
 
-  '@changfenhuang/dsh-genui@0.18.2':
-    resolution: {integrity: sha512-cvWQTA7BHbnYI/NmFrDIIZ8tb/9R8bkjqOzWrqwrZui2q5kXkTdF+wTfHjQTlmE6sYUj/xJQzIJvhTtfmJl8YA==}
+  '@changfenhuang/dsh-genui@0.21.0':
+    resolution: {integrity: sha512-gBRvgfzrUFBhKoRCawbhyBMurgJ2XPnB6WTxY+WbSKDm+frTtBKPSmezFwlOUflX/2xERA44Gc9T85gLK0w08Q==}
     engines: {dsh: ^0.2.0-rc.1 <0.2.3-alpha.1 || ^0.2.1-alpha.1 <0.2.3-alpha.1 || ^0.2.2-alpha.2 <0.2.3-alpha.1 || ^0.2.3-alpha.2 || ^0.3.0-alpha.1 <0.4.0-0, node: ^22.19.0 || >=24.0.0, pnpm: '>=11.7.0 <12'}
     peerDependencies:
       '@deepseek-ai/cordis': ^4.0.1 || ^4.0.6-alpha.1 || ^4.2.0-alpha.2
@@ -171,11 +171,17 @@ packages:
       '@deepseek-ai/dsh-util-values':
         optional: true
 
+  '@deepseek-ai/cosmokit@1.10.1':
+    resolution: {integrity: sha512-Bt+qKeTm3T+07KAgycJ4CovtSOBeb3XVxqDGa6tKj/UR7qaw2qFeXvGEzdfziQ2pBNSEO21myoREMI6Yy4XyxA==}
+
   '@deepseek-ai/cosmokit@1.9.0':
     resolution: {integrity: sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA==}
 
   '@deepseek-ai/schemastery@3.19.0':
     resolution: {integrity: sha512-bDXoYQa7ghAhmdYD5VPlzKxEzJV/aKkz5l4V5h1u06z8GAPN1ROewSjvR9WiXhpa52E9fng8lpH5QdCRIQgnyQ==}
+
+  '@deepseek-ai/schemastery@3.20.1':
+    resolution: {integrity: sha512-VO/7ZNkNYFUgyZu/ncJBvBmSI6K9WIdUbPByaFxHHANPS+89XTOYBNffU3MWJv6V9ZT0LfmaQDHzW8G8zrxZOQ==}
 
   '@flatten-js/interval-tree@1.1.3':
     resolution: {integrity: sha512-xhFWUBoHJFF77cJO1D6REjdgJEMRf2Y2Z+eKEPav8evGKcLSnj1ud5pLXQSbGuxF3VSvT1rWhMfVpXEKJLTL+A==}
@@ -1361,8 +1367,8 @@ packages:
     resolution: {integrity: sha512-VQ9ncbnfxwrGEHigcKgm77jDyEPQC6ir+NMRgc6Ml/tGcXb75qnaX16IUyz24l4IxRkZySmqyS820825Z9L+Ng==}
     engines: {dsh: '>=0.2.2-rc.1'}
 
-  dsh-boot-suite@2.16.19:
-    resolution: {integrity: sha512-yGJNcQauRqLh0dGT8Au05s2sP8LnY51jSKZmn5n0hbzGRbib4cwuyD9ZwLlMyT/t88bWWGMsJN+zq5vZde1Q3A==}
+  dsh-boot-suite@2.16.20:
+    resolution: {integrity: sha512-F/VroDfPhhfJJJibQt9fLCNqd01BKVqKB9Vg6CxmrGzz636kxA3I/u1pO1JDmRSSQDiRfq34zjccvUbBnZULFw==}
     engines: {node: '>=20'}
 
   dsh-context@0.97.0:
@@ -1644,6 +1650,11 @@ packages:
     resolution: {integrity: sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg==}
     engines: {node: '>=12.0.0'}
 
+  qrcode.react@4.2.0:
+    resolution: {integrity: sha512-QpgqWi8rD9DsS9EP3z7BT+5lY5SFhsqGjpgW5DY/i3mK4M9DTBNz3ErMi8BWYEfI3L0d8GIbGmcdFAS1uIRGjA==}
+    peerDependencies:
+      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+
   quickselect@3.0.0:
     resolution: {integrity: sha512-XdjUArbK4Bm5fLLvlm5KpTFOiOThgfWWI4axAZDWg4E/0mKdZyI9tNEfds27qCi1ze/vwTR16kvmmGhRra3c2g==}
 
@@ -1892,19 +1903,28 @@ snapshots:
 
   '@babel/runtime@7.29.17': {}
 
-  '@changfenhuang/dsh-genui@0.18.2':
+  '@changfenhuang/dsh-genui@0.21.0':
     dependencies:
+      '@deepseek-ai/schemastery': 3.20.1
       katex: 0.16.47
       mdast-util-from-markdown: 2.0.3
+      qrcode.react: 4.2.0(react@18.3.1)
       react: 18.3.1
     transitivePeerDependencies:
       - supports-color
+
+  '@deepseek-ai/cosmokit@1.10.1': {}
 
   '@deepseek-ai/cosmokit@1.9.0': {}
 
   '@deepseek-ai/schemastery@3.19.0':
     dependencies:
       '@deepseek-ai/cosmokit': 1.9.0
+      '@standard-schema/spec': 1.1.0
+
+  '@deepseek-ai/schemastery@3.20.1':
+    dependencies:
+      '@deepseek-ai/cosmokit': 1.10.1
       '@standard-schema/spec': 1.1.0
 
   '@flatten-js/interval-tree@1.1.3': {}
@@ -1936,11 +1956,11 @@ snapshots:
       protobufjs: 7.6.6
       yargs: 17.7.3
 
-  '@huanlin/dsh-plugin-better-sidebar-plugin-audio@0.1.1(dsh-better-sidebar@0.35.1)':
+  '@huanlin/dsh-plugin-better-sidebar-plugin-audio@0.1.1(dsh-better-sidebar@0.35.1(@deepseek-ai/schemastery@3.20.1))':
     optionalDependencies:
-      dsh-better-sidebar: 0.35.1
+      dsh-better-sidebar: 0.35.1(@deepseek-ai/schemastery@3.20.1)
 
-  '@huanlin/dsh-plugin-better-sidebar-plugin-office@0.2.0(dsh-better-sidebar@0.35.1)':
+  '@huanlin/dsh-plugin-better-sidebar-plugin-office@0.2.0(dsh-better-sidebar@0.35.1(@deepseek-ai/schemastery@3.20.1))':
     dependencies:
       '@aiden0z/pptx-renderer': 1.4.0
       '@univerjs/preset-sheets-core': 0.25.1(rxjs@7.8.2)
@@ -1949,7 +1969,7 @@ snapshots:
       rxjs: 7.8.2
       xlsx: 0.18.5
     optionalDependencies:
-      dsh-better-sidebar: 0.35.1
+      dsh-better-sidebar: 0.35.1(@deepseek-ai/schemastery@3.20.1)
     transitivePeerDependencies:
       - '@types/react'
       - '@types/react-dom'
@@ -3662,8 +3682,9 @@ snapshots:
       '@babel/runtime': 7.29.17
       csstype: 3.2.4
 
-  dsh-better-sidebar@0.35.1:
+  dsh-better-sidebar@0.35.1(@deepseek-ai/schemastery@3.20.1):
     dependencies:
+      '@deepseek-ai/schemastery': 3.20.1
       ws: 8.23.2
     transitivePeerDependencies:
       - bufferutil
@@ -3671,10 +3692,11 @@ snapshots:
 
   dsh-bloom-theme@0.34.0: {}
 
-  dsh-boot-suite@2.16.19: {}
+  dsh-boot-suite@2.16.20: {}
 
-  dsh-context@0.97.0:
+  dsh-context@0.97.0(@deepseek-ai/schemastery@3.20.1):
     dependencies:
+      '@deepseek-ai/schemastery': 3.20.1
       zod: 4.6.7
 
   dsh-unlag@1.17.20: {}
@@ -3685,10 +3707,12 @@ snapshots:
     dependencies:
       '@deepseek-ai/schemastery': 3.19.0
 
-  dshmarket@1.88.6:
+  dshmarket@1.88.6(@deepseek-ai/schemastery@3.20.1):
     dependencies:
       js-yaml: 4.3.3
       undici: 7.30.5
+    optionalDependencies:
+      '@deepseek-ai/schemastery': 3.20.1
 
   echarts@6.1.0:
     dependencies:
@@ -3994,6 +4018,10 @@ snapshots:
       '@protobufjs/utf8': 1.1.2
       '@types/node': 26.6.12
       long: 5.3.2
+
+  qrcode.react@4.2.0(react@18.3.1):
+    dependencies:
+      react: 18.3.1
 
   quickselect@3.0.0: {}
 
