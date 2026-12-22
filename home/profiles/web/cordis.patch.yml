@@ -17,8 +17,8 @@
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
-    provider: zai-coding-cn
-    model: glm-5.4
+    provider: llama
+    model: qwen4
 # dsh-ops 已摘除（2026-12-20 用户令）：0.5.8 的会话 bash 层对账（lib/session-shells.js
 # reconcile）陷入「撤下→重新发布」循环（由何种会话状态触发未钉死），每轮触发全量工具面重算，
 # 宿主主线程单核 100% 阵发满载、持续数小时——所有请求排队，桌面与手机端页面首字节 4–20 秒
@@ -1408,10 +1408,11 @@
           - id: qwen4
             name: Qwen4-35B 无限制（Llama 本地）
             # 8124 qwen4 档 = HauhauCS Aggressive 无限制版（2026-12-22 用户令），
-            # ctx 131072，思考原生：缺省开思考（--reasoning auto），enable_thinking=false
-            # 关（2026-12-22 b13598 引擎直测双向都认）——同一 qwen-chat-template 线格式。
-            # 42.8GB + 128K 大档，跑它之前先停 WHIRL（63.6GB 机器装不下两份）。
-            contextWindow: 131072
+            # ctx 262144（原生 1M 在 63.6GB 机器装不下——KV f16 ~25KB/token，256K 是
+            # 不降质最大安全档），思考原生：缺省开思考（--reasoning auto），
+            # enable_thinking=false 关（2026-12-22 b13598 引擎直测双向都认）——同一
+            # qwen-chat-template 线格式。42.8GB + 256K 大档，跑它之前先停 WHIRL。
+            contextWindow: 262144
             reasoningEfforts:
               off:
               low: low

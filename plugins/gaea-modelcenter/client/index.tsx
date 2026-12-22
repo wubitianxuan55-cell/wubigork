@@ -1087,7 +1087,7 @@ function EnginesTab({ engines, keyFlags, providers, onChanged }: {
                 {llama.owned && <Tag>宿主托管</Tag>}
               </div>
               <div className="gmc-dim">
-                对话路由 llama（qwen35 / qwen4）常驻模型选择器、与引擎是否在跑无关——用 Llama 前先在这里启动，没起就选它，对话会报连接错误。换档位要先停止再启动（同端口一次一个档位）。qwen35 缺省不思考（绑定/选模型给推理档才思考），qwen4 无限制版思考原生。qwen4 是 42.8 GB + 128K 上下文的大档：跑它之前先停掉 WHIRL，两份 35B 同驻会顶满物理内存。
+                对话路由 llama（qwen35 / qwen4）常驻模型选择器、与引擎是否在跑无关——用 Llama 前先在这里启动，没起就选它，对话会报连接错误。换档位要先停止再启动（同端口一次一个档位）。qwen35 缺省不思考（绑定/选模型给推理档才思考），qwen4 无限制版思考原生。qwen4 是 42.8 GB + 256K 上下文的大档（原生 1M 在本机装不下，256K 是 f16 KV 不降质最大安全档）：跑它之前先停掉 WHIRL，两份 35B 同驻会顶满物理内存。
                 {llama.paths && !llama.paths.binExists ? ` llama-server.exe 缺失（${llama.paths.bin}）` : ''}
                 {llama.paths && (llama.paths.profiles || []).filter((p: any) => !p.modelExists).map((p: any) => ` 档位 GGUF 缺失（${p.model}）`).join('')}
               </div>

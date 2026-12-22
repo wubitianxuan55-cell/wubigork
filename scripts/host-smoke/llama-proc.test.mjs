@@ -81,7 +81,7 @@ say('③ 启动计划：qwen4（无限制版，思考原生档）')
   const a = plan.args || []
   const idx = (k) => a.indexOf(k)
   const q4 = inst.profiles.find((p) => p.id === 'qwen4')
-  check('ctx 131072 + --reasoning auto（思考原生）', a[idx('--ctx-size') + 1] === '131072' && a[idx('--reasoning') + 1] === 'auto')
+  check('ctx 262144 + --reasoning auto（思考原生）', a[idx('--ctx-size') + 1] === '262144' && a[idx('--reasoning') + 1] === 'auto')
   check('--reasoning-format deepseek（思考进 reasoning_content）', a[idx('--reasoning-format') + 1] === 'deepseek')
   check('内嵌 MTP：--spec-type draft-mtp + 深度 2（README 通用档），无 -md / --spec-draft-ngl', a[idx('--spec-type') + 1] === 'draft-mtp' && a[idx('--spec-draft-n-max') + 1] === '2' && !a.includes('-md') && !a.includes('--spec-draft-ngl'))
   check('官方思考套件采样旗面原样附加', a.includes('--temp') && a[idx('--top-k') + 1] === '20' && a[idx('--min-p') + 1] === '0.0' && a[idx('--presence-penalty') + 1] === '0.0')

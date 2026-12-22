@@ -63,11 +63,13 @@ export const LLAMA_PROFILES = [
     // 2026-12-22 用户令换无限制版：HauhauCS Aggressive（与 qwen35 whirlfix2 同家同款
     // 量化命名），单文件 GGUF、MTP 头内嵌（Qwen 2026-12 新版 MTP 权重）——无外挂
     // draft 文件，--spec-type draft-mtp 即可；README 通用档建议 draft 深度 2（编码 3）。
-    // 官方 UD-Q4_K_M（35.5 GB）已按用户令删除（2026-12-22）。ctx 按官方卡 131072。
+    // 官方 UD-Q4_K_M（35.5 GB）已按用户令删除（2026-12-22）。ctx 262144：原生 1M 在
+    // 本机装不下（KV f16 ~25KB/token，1M=25GB + 权重 42.8GB > 63.6GB 物理）——256K
+    // 是 f16 KV 不降质的最大安全档（KV 6.4GB，独跑合计 ~51GB，实测 2026-12-22）。
     modelDir: 'qwen4-35b-a3b-gguf\\HauhauCS-Aggressive',
     modelFile: 'Qwen4-35B-A3B-Uncensored-HauhauCS-Aggressive-Q4_K_P.gguf',
     mmproj: 'mmproj-Qwen4-35B-A3B-Uncensored-HauhauCS-Aggressive-f16.gguf',
-    ctxSize: 131072,
+    ctxSize: 262144,
     reasoning: 'auto', // 思考原生：模板缺省开思考；关思考走请求 enable_thinking=false（README 同口径）
     reasoningFormat: 'deepseek', // 思考进 message.reasoning_content
     specType: 'draft-mtp', // MTP 头内嵌于 GGUF（无外挂 draft）
