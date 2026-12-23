@@ -72,7 +72,7 @@ if (!propPersona?.config?.complete) {
 }
 // M3.2 工具面说明：六工具 + 写入闸 + 路径口径 + 未开通清单（长文 M3.4/图件 M3.3/
 // 办公栈 M5/生图 M5/进度族已裁撤）+ 技能引用
-for (const needle of ['mcp__gaea-proposal__proposal_save', '开放二十九个', '文档工具族已开通（2026-12-14 迁入）', 'md_validate（机检）', 'vision（本地识图：读 doc_render 渲出的页图', 'diagram_gen（框架图/流程图', 'chart_gen（matplotlib 统计图', 'site_plan（平面布置图', 'map_figure（地图底图图件', 'longdoc_manifest（章节清单', 'longdoc_build（按清单序组装', 'longdoc_verify（五门机检', 'confirm', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '建议一律给绝对路径', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal']) {
+for (const needle of ['mcp__gaea-proposal__proposal_save', '开放二十九个', '文档工具族已开通（2026-12-14 迁入）', 'md_validate（机检）', 'vision（本地识图：读 doc_render 渲出的页图', 'diagram_gen（框架图/流程图', 'chart_gen（matplotlib 统计图', 'site_plan（平面布置图', 'map_figure（地图底图图件', 'longdoc_manifest（章节清单', 'longdoc_build（按清单序组装', 'longdoc_verify（六门机检', 'provenance 口径纯度', 'waterfall', 'tornado', '图中文本清单', 'confirm', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '建议一律给绝对路径', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal']) {
   if (!propPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: proposal persona missing M3.2 tool-face note: ' + needle)
     process.exit(1)

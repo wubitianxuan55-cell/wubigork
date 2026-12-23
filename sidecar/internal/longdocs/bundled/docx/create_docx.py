@@ -53,7 +53,7 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Cm, Inches, Pt, RGBColor
+from docx.shared import Cm, Inches, Pt, RGBColor, Twips
 
 
 FALLBACK_FONT = "宋体"
@@ -518,6 +518,33 @@ def add_cover_bid(doc, title, package, bidder, copy_mark, date_text, font, size)
     doc.add_page_break()
 
 
+def _table_col_widths(header, rows, total_twips):
+    # 列宽按内容权重分配（V5 修订 2026-12-23 太化南厂反馈 3.4：此前只有
+    # Table Grid + 等宽 tblGrid，LibreOffice 把长文本列压成多行）。权重=各列
+    # 最大单元格字符数（CJK 记 2），下限 4；权重和归一到版心宽。
+    weights = []
+    for i in range(len(header)):
+        cells = [str(header[i])]
+        for r in rows:
+            if i < len(r):
+                cells.append(str(r[i]))
+        w = 0.0
+        for c in cells:
+            cw = sum(2 if ord(ch) > 0x2E7F else 1 for ch in c[:40])
+            if cw > w:
+                w = cw
+        weights.append(max(w, 4.0))
+    total = sum(weights)
+    return [int(total_twips * w / total) for w in weights]
+
+
+def _row_no_split(tr):
+    # 行不跨页拆分（w:cantSplit）：表行被硬拆到两页是打印缺陷。
+    trPr = tr.get_or_add_trPr()
+    cant = OxmlElement("w:cantSplit")
+    trPr.append(cant)
+
+
 def add_table(doc, header, rows, font, size, fill):
     ncols = len(header)
     if ncols == 0:
@@ -525,6 +552,19 @@ def add_table(doc, header, rows, font, size, fill):
     table = doc.add_table(rows=1, cols=ncols)
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+    # 列宽按内容权重写进 tblGrid（python-docx 对 column.width 赋值会同步写
+    # gridCol 与各格 tcW）。
+    sec = doc.sections[-1] if doc.sections else None
+    usable = int((sec.page_width - sec.left_margin - sec.right_margin).twips) if sec is not None else 9000
+    widths = _table_col_widths(header, rows, usable)
+    for i, col in enumerate(table.columns):
+        col.width = Twips(widths[i])
+    # 表头跨页重复（w:tblHeader）+ 全部行不拆分（w:cantSplit）。
+    trPr = table.rows[0]._tr.get_or_add_trPr()
+    trPr.append(OxmlElement("w:tblHeader"))
+    for row in table.rows:
+        _row_no_split(row._tr)
     hdr = table.rows[0].cells
     for i, h in enumerate(header):
         hdr[i].text = ""
@@ -537,7 +577,9 @@ def add_table(doc, header, rows, font, size, fill):
         shd.set(qn("w:fill"), fill)
         tcPr.append(shd)
     for row in rows:
-        cells = table.add_row().cells
+        new_row = table.add_row()
+        _row_no_split(new_row._tr)
+        cells = new_row.cells
         for i, val in enumerate(row):
             if i >= ncols:
                 break
@@ -590,13 +632,22 @@ def render_blocks(doc, blocks, font, size, line_spacing, style,
                 try:
                     add_doc_picture(doc, resolved)
                     doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    # 图后紧跟题注时，图段落 keepNext——图与题注同页（太化南厂
+                    # 反馈 3.4：题注/表注孤行靠渲染图逐页人眼发现）。
+                    nxt = blocks[bidx + 1] if bidx + 1 < len(blocks) else None
+                    if nxt is not None and nxt.get("type") == "caption":
+                        doc.paragraphs[-1].paragraph_format.keep_with_next = True
                 except Exception as e:
                     FAILED_IMAGES.append(f"{b['path']} ({e})")
         elif btype == "pagebreak":
             doc.add_page_break()
         elif btype == "caption":
-            add_caption(doc, b, font, size, caption_marks if number_headings else None,
-                        caption_style=style.get("caption"))
+            cp = add_caption(doc, b, font, size, caption_marks if number_headings else None,
+                             caption_style=style.get("caption"))
+            # 表题注在表前：keepNext 让题注跟表体同页（表注孤行缺陷收口）。
+            nxt = blocks[bidx + 1] if bidx + 1 < len(blocks) else None
+            if nxt is not None and nxt.get("type") == "table":
+                cp.paragraph_format.keep_with_next = True
         elif btype == "code":
             p = doc.add_paragraph()
             p.paragraph_format.line_spacing = 1.15

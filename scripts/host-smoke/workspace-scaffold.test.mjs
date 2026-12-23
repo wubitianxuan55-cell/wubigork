@@ -58,6 +58,7 @@ check('共享: 三块规范并存', modeBlocks(shared).length === 3 && readAgent
 check('共享: 后进模式不改先模式的块', readAgents(shared).includes(costOnly.slice(costOnly.indexOf('mode=cost'), costOnly.indexOf('<!-- /gaea:conventions -->'))))
 check('共享: 台账只一本', (readAgents(shared) ? existsSync(join(shared, '项目文件台账.md')) : false))
 check('共享: 方案块含混合协作指路（造价交付 + 禁自编）', readAgents(shared).includes('造价/交付/') && readAgents(shared).includes('只从造价成果取'))
+check('共享: 方案块含改版口径（底稿口径 + 保长不扩写）', readAgents(shared).includes('唯一底稿与最终口径') && readAgents(shared).includes('保长不扩写'))
 const r4 = ws.ensureWorkspace(shared, 'chat', { home: homeProbe })
 check('共享: 台账不重复登记（变更里无台账项）', r4.changed.every((c) => !c.includes('台账')), JSON.stringify(r4))
 
@@ -103,11 +104,11 @@ writeFileSync(join(refresh, 'AGENTS.md'), [
 ].join('\n') + '\n', 'utf8')
 ws.ensureWorkspace(refresh, 'cost', { home: homeProbe })
 const afterCost = readAgents(refresh)
-check('刷新: 造价块换新', afterCost.includes('v2 mode=cost') && afterCost.includes('Gaea · 造价') && !afterCost.includes('旧版造价规范'))
+check('刷新: 造价块换新', afterCost.includes('v3 mode=cost') && afterCost.includes('Gaea · 造价') && !afterCost.includes('旧版造价规范'))
 check('刷新: 聊天块保持旧版不动', afterCost.includes('v0 mode=chat') && afterCost.includes('旧版聊天规范'))
 ws.ensureWorkspace(refresh, 'chat', { home: homeProbe })
 const afterChat = readAgents(refresh)
-check('刷新: 聊天块随后换新', afterChat.includes('v2 mode=chat') && !afterChat.includes('旧版聊天规范'))
+check('刷新: 聊天块随后换新', afterChat.includes('v3 mode=chat') && !afterChat.includes('旧版聊天规范'))
 
 // ── 台账不覆盖已有人工台账 ────────────────────────────────────
 const ledgerKeep = fresh('ledger-keep')

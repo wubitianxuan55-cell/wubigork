@@ -83,6 +83,7 @@ type ldvParams struct {
 	ExpectFigs   *int      `json:"expect_figs"`
 	ExpectTabs   *int      `json:"expect_tabs"`
 	Placeholders []string  `json:"placeholders"`
+	Required     []string  `json:"required"` // provenance：现行口径必备词（缺一 fail）
 }
 
 type longdocVerifyTool struct{}
@@ -91,14 +92,14 @@ func (longdocVerifyTool) Name() string   { return "longdoc_verify" }
 func (longdocVerifyTool) ReadOnly() bool { return true }
 
 func (longdocVerifyTool) Description() string {
-	return "方案档专属交付验证（只读、确定性、零 LLM；技术标实测验证体系工具化）。五门：chapter=单章验收（题注↔引用↔章末索引三方同步+图引存在性+docx 内嵌图 md5 逐一比对+占位残留+禁用词否定语境排除+口径词计数）；cross=跨章核查（图表编号跨章唯一+引用↔题注并集对账+跨章引用语义初筛〔引用句↔被引标题 bigram 重合，低重合=引用错表高疑标记，不判 fail〕+禁用词全册+口径词×各章出现矩阵+各章字数）；book=整册终验（docx 内嵌数/占位文本/章标题在册/styles.xml 颜色字号字面量读数/页眉页脚域/分节数/源 md 完整）；ink=渲染页像素判色（doc_render 出图后暗部平均色，饱和度差>25 判彩色——标题改色是否真生效用它）；layout=版面机检（空白页/墨覆盖两口径〔整页面积与已占用版面分母同给〕/图片有效 ppi/文本越界 bbox——图文占比不再靠手搓脚本三版口径打架）。期望图表数/禁用词/口径词等项目耦合项全部调用时传参。清单结构机检另有 longdoc_manifest check；编号撞号跳号单章内形态用 md_validate（paths 多文件=全册并集对账）。"
+	return "方案档专属交付验证（只读、确定性、零 LLM；技术标实测验证体系工具化）。六门：chapter=单章验收（题注↔引用↔章末索引三方同步+图引存在性+docx 内嵌图 md5 逐一比对+占位残留+禁用词否定语境排除+口径词计数）；cross=跨章核查（图表编号跨章唯一+引用↔题注并集对账+跨章引用语义初筛〔引用句↔被引标题 bigram 重合，低重合=引用错表高疑标记，不判 fail〕+禁用词全册+口径词×各章出现矩阵+各章字数）；book=整册终验（docx 内嵌数/占位文本/章标题在册/styles.xml 颜色字号字面量读数〔只列在用标题样式〕/页眉页脚域/分节数/源 md 完整）；ink=渲染页像素判色（doc_render 出图后暗部平均色，饱和度差>25 判彩色——标题改色是否真生效用它）；layout=版面机检（空白页/墨覆盖两口径〔整页面积与已占用版面分母同给〕/图片有效 ppi/文本越界 bbox/稀疏页 warn）；provenance=口径纯度门（禁用词/旧口径词/必备词对成册交付全文层扫描：docx 正文含表格+页眉+页脚、pdf 逐页文本；图内文字不在文本层，由技能纪律承接）。期望图表数/禁用词/口径词等项目耦合项全部调用时传参。清单结构机检另有 longdoc_manifest check；编号撞号跳号单章内形态用 md_validate（paths 多文件=全册并集对账）。"
 }
 
 func (longdocVerifyTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object","required":["action"],
 "properties":{
-  "action":{"type":"string","enum":["chapter","cross","book","ink","layout"],"description":"chapter=单章验收；cross=跨章核查；book=整册终验；ink=像素判色（png 或 docx 直入，内部渲染页图）；layout=版面机检（空白页/墨覆盖两口径/图片有效dpi/文本越界——docx 或 pdf 输入）"},
+  "action":{"type":"string","enum":["chapter","cross","book","ink","layout","provenance"],"description":"chapter=单章验收；cross=跨章核查；book=整册终验；ink=像素判色（png 或 docx 直入，内部渲染页图）；layout=版面机检（空白页/墨覆盖两口径/图片有效dpi/文本越界/稀疏页——docx 或 pdf 输入）；provenance=口径纯度（禁用词/旧口径词/必备词对 docx 正文+页眉+页脚或 pdf 逐页文本层全扫）"},
   "path":{"type":"string","description":"chapter：章节 md 路径；layout：也可用它指 docx 文件（与 docx 二选一）"},
   "paths":{"type":"array","items":{"type":"string"},"description":"cross/book：md 清单（book=各章源文件，用于章标题在册与源文件完整）"},
   "docx":{"type":"string","description":"chapter/book/layout：docx 输入（chapter=单章导出件，book=整册，layout=版面机检对象）"},
@@ -108,6 +109,7 @@ func (longdocVerifyTool) Schema() json.RawMessage {
   "forbidden":{"type":"array","items":{"type":"string"},"description":"禁用词（真命中计 fail；前 30 字含否定语境——不以/避免/禁止/不得等——不计）"},
   "keys":{"type":"array","items":{"type":"string"},"description":"口径词（各文件出现次数矩阵，只报不判）"},
   "bad_keys":{"type":"array","items":{"type":"string"},"description":"旧口径残留词（出现即 fail）"},
+  "required":{"type":"array","items":{"type":"string"},"description":"provenance：现行口径必备词（正文/表格/页眉/页脚全文层缺一 fail，如现行成本版本号）"},
   "expect_figs":{"type":"integer","description":"chapter：期望图题注数（缺省只查连续性与对账不查总数）"},
   "expect_tabs":{"type":"integer","description":"chapter：期望表题注数"},
   "placeholders":{"type":"array","items":{"type":"string"},"description":"docx 占位残留词（默认 图片加载失败/TODO/【待补充】/【占位）"}
@@ -140,6 +142,11 @@ func (longdocVerifyTool) ReadTarget(args json.RawMessage) (string, bool) {
 		primary = p.Docx
 		if strings.TrimSpace(primary) == "" {
 			primary = p.Path // 模型按直觉给 layout 传 path：收作 docx 别名（2026-12-09 反馈 fb1796307448098503700-1，此前被报成 path access denied）
+		}
+	case "provenance":
+		primary = p.Docx
+		if strings.TrimSpace(primary) == "" {
+			primary = p.Path
 		}
 	}
 	if strings.TrimSpace(primary) == "" {
@@ -227,8 +234,10 @@ func (t longdocVerifyTool) Execute(ctx context.Context, args json.RawMessage) (s
 			return "", fmt.Errorf("layout 门需要 docx=<docx 文件路径>（工作区内相对/绝对路径均可；path= 也收）")
 		}
 		return t.runLayout(ctx, &p)
+	case "provenance":
+		return t.runProvenance(&p)
 	default:
-		return "", fmt.Errorf("未知 action %q（chapter/cross/book/ink）", p.Action)
+		return "", fmt.Errorf("未知 action %q（chapter/cross/book/ink/layout/provenance）", p.Action)
 	}
 }
 
@@ -921,10 +930,16 @@ func (t longdocVerifyTool) runBook(p *ldvParams) (string, error) {
 		}
 	}
 	// ③ styles.xml 字面量读数（heading 系颜色/字号/另起页——证据非判定）。
-	if styles := ldvReadStyles(dxPath); len(styles) > 0 {
-		r.line("[3] 样式表读数（解包字面量，最终事实源——run 级直接格式仍可能覆盖，判色用 ink 门）：")
+	// 只列正文在用的标题样式；声明了但没引用的（模板默认样式残留）给计数不逐条
+	// 列（2026-12-23 太化南厂反馈 5.5：Heading 3~9 全量入列是噪音）。
+	usedStyles := ldvUsedParaStyles(dxPath)
+	if styles, unused := ldvReadStyles(dxPath, usedStyles); len(styles) > 0 || unused > 0 {
+		r.line("[3] 样式表读数（解包字面量，最终事实源——run 级直接格式仍可能覆盖，判色用 ink 门；只列在用标题样式）：")
 		for _, s := range styles {
 			r.line("    %s", s)
+		}
+		if unused > 0 {
+			r.line("    另有未使用的内置标题样式 %d 个（默认样式残留，不算问题）", unused)
 		}
 	}
 	// ④ 页眉页脚与分节（存在性+域指令；分节数=页码连续性口径）。
@@ -948,6 +963,7 @@ var ldvStyleBlockRe = regexp.MustCompile(`(?s)<w:style [^>]*w:styleId="([^"]+)"[
 var ldvColorRe = regexp.MustCompile(`<w:color w:val="([^"]+)"`)
 var ldvSzRe = regexp.MustCompile(`<w:sz w:val="(\d+)"`)
 var ldvStyleNameRe = regexp.MustCompile(`<w:name w:val="([^"]+)"`)
+var ldvPStyleRe = regexp.MustCompile(`<w:pStyle w:val="([^"]+)"`)
 
 // ldvPageBreakBeforeRe 另起页元素（含可选 w:val）。OOXML 语义：元素缺省=开，
 // w:val 取 0/false/off=关、其余（含缺省/1/true/on）=开（2026-11-21 反馈 P1-5：
@@ -970,15 +986,33 @@ func ldvReadZipEntry(zr *zip.ReadCloser, name string) string {
 	return ""
 }
 
-// ldvReadStyles heading 系样式的字面量读数（颜色/字号/另起页）。
-func ldvReadStyles(path string) []string {
+// ldvUsedParaStyles 正文里实际引用的段落样式集（w:pStyle val=styleId）——
+// book 样式段只列在用样式（太化南厂反馈 5.5：模板声明过的 Heading 3~9 默认
+// 样式全量入列是噪音）。
+func ldvUsedParaStyles(path string) map[string]bool {
+	used := map[string]bool{}
 	zr, err := zip.OpenReader(path)
 	if err != nil {
-		return nil
+		return used
+	}
+	defer func() { _ = zr.Close() }()
+	for _, m := range ldvPStyleRe.FindAllStringSubmatch(ldvReadZipEntry(zr, "word/document.xml"), -1) {
+		used[m[1]] = true
+	}
+	return used
+}
+
+// ldvReadStyles heading 系样式的字面量读数（颜色/字号/另起页）。在用的逐条
+// 列出；声明了但正文没引用的内置标题样式只给计数（默认样式残留不算问题）。
+func ldvReadStyles(path string, used map[string]bool) ([]string, int) {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return nil, 0
 	}
 	defer func() { _ = zr.Close() }()
 	src := ldvReadZipEntry(zr, "word/styles.xml")
 	var out []string
+	unused := 0
 	for _, m := range ldvStyleBlockRe.FindAllStringSubmatch(src, -1) {
 		name := m[1]
 		if nm := ldvStyleNameRe.FindStringSubmatch(m[2]); nm != nil {
@@ -1002,9 +1036,137 @@ func ldvReadStyles(path string) []string {
 				pb = "是"
 			}
 		}
+		if used != nil && len(used) > 0 && !used[m[1]] {
+			unused++ // 声明了但正文没引用（默认样式残留）——只计数
+			continue
+		}
 		out = append(out, fmt.Sprintf("%-14s 颜色=%-8s 字号(半磅)=%-4s 另起页=%s", name, color, size, pb))
 	}
+	return out, unused
+}
+
+// ── provenance 门（口径纯度，2026-12-23 太化南厂反馈 2.2/5.4）──
+
+// ldvTextLayer 一个文本层：哪里 + 去标签文本。
+type ldvTextLayer struct {
+	Where string
+	Text  string
+}
+
+// ldvDocxTextLayers docx 的文本层清单（正文含表格 + 全部页眉 + 全部页脚）。
+// 页眉页脚的正文文本此前没有任何工具能扫（book 只查存在性与页脚域指令）——
+// 反馈 5.4 的「版本词残留在页眉/图注」从此有确定扫描面。
+func ldvDocxTextLayers(path string) []ldvTextLayer {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = zr.Close() }()
+	var out []ldvTextLayer
+	if doc := ldvReadZipEntry(zr, "word/document.xml"); doc != "" {
+		out = append(out, ldvTextLayer{Where: "正文（含表格）", Text: ldvStripTags(doc)})
+	}
+	for _, f := range zr.File {
+		name := f.Name
+		var where string
+		switch {
+		case strings.HasPrefix(name, "word/header"):
+			where = "页眉 " + strings.TrimPrefix(name, "word/")
+		case strings.HasPrefix(name, "word/footer"):
+			where = "页脚 " + strings.TrimPrefix(name, "word/")
+		default:
+			continue
+		}
+		rc, oerr := f.Open()
+		if oerr != nil {
+			continue
+		}
+		b, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		if t := ldvStripTags(string(b)); strings.TrimSpace(t) != "" {
+			out = append(out, ldvTextLayer{Where: where, Text: t})
+		}
+	}
 	return out
+}
+
+// ldvProvenanceScan 单层扫描：旧口径/禁用词出现即 fail（否定语境排除复用
+// ldvWordChecks 口径），返回真命中总数。
+func ldvProvenanceScan(r *ldvReceipt, where, text string, bad []string) int {
+	hits := 0
+	for _, w := range bad {
+		real, excluded := 0, 0
+		for _, at := range ldvAllIndexes(text, w) {
+			if ldvNegContext(text, at) {
+				excluded++
+				continue
+			}
+			real++
+		}
+		if real > 0 {
+			hits += real
+			r.fail("%s：旧口径/禁用词「%s」真命中 %d 处（否定语境排除 %d）", where, w, real, excluded)
+		}
+	}
+	return hits
+}
+
+// runProvenance 口径纯度门：bad_keys/forbidden（禁用与旧口径词）+ required
+// （现行口径必备词）对成册交付做全文层扫描。docx=正文（含表格）+全部页眉+
+// 全部页脚；pdf=逐页文本层。图内文字（PNG 像素）不在文本层——回执点名，走
+// 技能纪律（图源清单/OCR；图中禁写内部版本代码，口径由正文题注承担）。
+func (t longdocVerifyTool) runProvenance(p *ldvParams) (string, error) {
+	src := strings.TrimSpace(p.Docx)
+	if src == "" {
+		src = strings.TrimSpace(p.Path)
+	}
+	if src == "" {
+		return "", fmt.Errorf("provenance 门需要 docx=<成册文件>（.docx 或 .pdf；path= 亦可）")
+	}
+	bad := append(append([]string{}, p.BadKeys...), p.Forbidden...)
+	if len(bad) == 0 && len(p.Required) == 0 {
+		return "", fmt.Errorf("provenance 门需要词表：bad_keys/forbidden（禁用与旧口径词）与 required（现行口径必备词）至少给其一")
+	}
+	abs, err := longdocResolvePath(src)
+	if err != nil {
+		return "", err
+	}
+	r := &ldvReceipt{}
+	joined := ""
+	switch ext := strings.ToLower(filepath.Ext(abs)); ext {
+	case ".docx":
+		layers := ldvDocxTextLayers(abs)
+		if len(layers) == 0 {
+			return "", fmt.Errorf("docx 读取失败（不是 docx 或包坏了）：%s", src)
+		}
+		for _, lay := range layers {
+			ldvProvenanceScan(r, lay.Where, lay.Text, bad)
+			joined += lay.Text + "\n"
+		}
+		if media, _, _, zerr := ldvDocxFacts(abs); zerr == nil && len(media) > 0 {
+			r.line("内嵌图 %d 个：图内文字不在文本层扫描面——逐张 OCR 或按图源清单核对后随附口径说明", len(media))
+		}
+	case ".pdf":
+		pages, terr := docmd.PDFPageTexts(abs)
+		if terr != nil {
+			return "", fmt.Errorf("pdf 文本层读取失败: %w", terr)
+		}
+		for i, pg := range pages {
+			ldvProvenanceScan(r, fmt.Sprintf("第%d页", i+1), pg, bad)
+			joined += pg + "\n"
+		}
+	default:
+		return "", fmt.Errorf("provenance 门收 .docx 或 .pdf，收到 %s", ext)
+	}
+	for _, req := range p.Required {
+		if !strings.Contains(joined, req) {
+			r.fail("必备口径词「%s」未出现——现行口径没写进交付（正文/表格/页眉/页脚全扫过）", req)
+		}
+	}
+	if len(r.issues) == 0 {
+		r.line("✓ 口径纯度：禁用/旧口径词 %d 个、必备口径词 %d 个全部通过", len(bad), len(p.Required))
+	}
+	return r.String("longdoc_verify · provenance"), nil
 }
 
 // ldvHeaderFooterSections 页眉/页脚存在与页脚域指令、分节数。
@@ -1183,6 +1345,7 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 		InkPctPage, InkPctOcc float64 // 整页面积分母 / 已占用版面（墨 bbox）分母
 	}
 	var inks []pageInk
+	sparse := 0
 	if perr == nil {
 		// 逐页 PNG 的清理由上方 RemoveAll(pageDir) 统一承担（2026-12-19 审计改）。
 		for i, png := range pngs {
@@ -1195,7 +1358,21 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 			inks = append(inks, pageInk{Page: i + 1, InkPctPage: pctPage, InkPctOcc: pctOcc})
 			if ink < 0.005 {
 				r.fail("空白页：第 %d 页墨覆盖 %.2f%%（<0.5%%）——成册出现空白页=分页/空段问题", i+1, pctPage*100)
+				continue
 			}
+			// 稀疏页（2026-12-23 太化南厂反馈 5.2）：正文页墨覆盖 <8% 给 warn——
+			// P17 墨覆盖 4.5%/已占用 6.6% 目视明显空白，此前唯一阈值 0.5% 只拦
+			// 真空白页。封面与目录（前 2 页）与尾页豁免；大段空白多半由图表整体
+			// 换页造成，warn 不 fail，交目视确认。
+			if pctPage < 0.08 && i+1 > 2 && i+1 < len(pngs) {
+				sparse++
+				if sparse <= 8 {
+					r.line("    [warn] 疑似稀疏页：第 %d 页墨覆盖 %.1f%%／已占用版面 %.1f%%（<8%%）——大段空白多半由图表整体换页造成，目视确认", i+1, pctPage*100, pctOcc*100)
+				}
+			}
+		}
+		if sparse > 8 {
+			r.line("    [warn] 疑似稀疏页共 %d 页（上列前 8）", sparse)
 		}
 	} else {
 		// 硬检面没执行不能算通过（2026-12-06 审计 AP3-02）：poppler 缺席或超时时
@@ -1225,19 +1402,22 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 		r.fail("版面机检未执行：文本 bbox 面不可用（%v）——文本越界没查，本回执不代表版面通过", terr)
 	}
 
-	// ③ 图片面：有效 ppi。
+	// ③ 图片面：有效 ppi + 图面折算占版。
 	imgs, ierr := docmd.PDFImagesInfo(pdfPath)
 	if ierr == nil {
 		low := 0
-		var imgAreaTotal float64
-		var pageArea float64
-		if len(pages) > 0 {
-			pageArea = pages[0].Width * pages[0].Height
+		var imgAreaPt float64
+		var pagesAreaPt float64
+		for _, pg := range pages {
+			pagesAreaPt += pg.Width * pg.Height
 		}
 		for _, im := range imgs {
-			// 插入尺寸（pt）=像素/ppi；页面积占比（图号占页折算的数据源）。
-			if pageArea > 0 && im.XPPI > 0 && im.YPPI > 0 {
-				imgAreaTotal += (float64(im.Width) / im.XPPI) * (float64(im.Height) / im.YPPI)
+			// 插入尺寸（in）=像素/ppi → ×72 折 pt²。此前分子按 in²、分母按 pt²
+			// （且只取第一页），差 72²=5184 倍——真实 16% 占版报成 0.0%（太化南厂
+			// 实测，2026-12-23 修）。分母=全册逐页版面合计；页数据缺席时如实说
+			// 不可算，不报 0%。
+			if im.XPPI > 0 && im.YPPI > 0 {
+				imgAreaPt += (float64(im.Width) / im.XPPI * 72) * (float64(im.Height) / im.YPPI * 72)
 			}
 			if im.XPPI < 96 || im.YPPI < 96 {
 				low++
@@ -1246,7 +1426,11 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 				}
 			}
 		}
-		r.line("[3] 图片 %d 张（有效 ppi<96 共 %d 张）；图面折算占版 %.1f%%", len(imgs), low, pct(imgAreaTotal, pageArea))
+		if pagesAreaPt > 0 {
+			r.line("[3] 图片 %d 张（有效 ppi<96 共 %d 张）；图面折算占版 %.1f%%（图面合计 %.0f pt² / 全册版面 %.0f pt²；同位图重叠按上界计）", len(imgs), low, imgAreaPt/pagesAreaPt*100, imgAreaPt, pagesAreaPt)
+		} else {
+			r.line("[3] 图片 %d 张（有效 ppi<96 共 %d 张）；图面折算占版不可算（无页面积数据）", len(imgs), low)
+		}
 	} else {
 		r.line("[3] 图片面不可用（%v）", ierr)
 	}
@@ -1262,7 +1446,7 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 			r.line("    P%-3d %5.1f%%  %5.1f%%", k.Page, k.InkPctPage*100, k.InkPctOcc*100)
 		}
 	}
-	r.line("layout 门说明：空白页/文本越界=硬伤；图片低 ppi=warn；表格断表/图题同页等语义面留技能层。")
+	r.line("layout 门说明：空白页/文本越界=硬伤；低 ppi 图片与稀疏页（正文页墨覆盖<8%%，封面/目录/尾页豁免）=warn；表格断表/图题同页等语义面留技能层。")
 	return r.String("longdoc_verify · layout"), nil
 }
 

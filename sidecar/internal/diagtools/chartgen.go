@@ -22,7 +22,7 @@ type chartGen struct{ workDir string }
 func (chartGen) Name() string { return "chart_gen" }
 
 func (chartGen) Description() string {
-	return "matplotlib 统计图（V5 主口；V4 的 echart_render 需桌面壳未迁入）：单系列支持 bar 柱状图、line 折线图、pie 饼图、scatter 散点图、hbar 横向条形图、area 面积图、donut 环形图；多系列对比（多年份/多分组/多指标）传 series 数组，配合 grouped_bar 分组柱状、stacked_bar 堆叠柱状、bar 并列柱状、line 多折线。需要系统中安装 Python 和 matplotlib。"
+	return "matplotlib 统计图（V5 主口；V4 的 echart_render 需桌面壳未迁入）：单系列支持 bar 柱状图、line 折线图、pie 饼图、scatter 散点图、hbar 横向条形图、area 面积图、donut 环形图、waterfall 瀑布/桥图（量差归因：正负分色+连接线，show_total 追加合计柱）；多系列对比（多年份/多分组/多指标）传 series 数组，配合 grouped_bar 分组柱状、stacked_bar 堆叠柱状、bar 并列柱状、line 多折线、tornado 龙卷风图（敏感性：两系列围绕 baseline 左右展开）。参数 baseline=参考虚线、thousands=千分位（数值标签与刻度）；回执附图中文本清单（口径审计用——图内文字不进 docx 文本层扫描）。需要系统中安装 Python 和 matplotlib。"
 }
 
 func (chartGen) Schema() json.RawMessage {
@@ -32,14 +32,17 @@ func (chartGen) Schema() json.RawMessage {
   "labels":{"type":"array","items":{"type":"string"},"description":"类别标签列表（多系列时作为共用类别轴）"},
   "values":{"type":"array","items":{"type":"number"},"description":"单系列数据值（与 labels 等长；传 series 时可省略）"},
   "series":{"type":"array","description":"多系列数据（对比场景）：每组 {name, values}，values 与 labels 等长；配合 grouped_bar/stacked_bar/bar/line 使用","items":{"type":"object","properties":{"name":{"type":"string","description":"系列名（图例显示）"},"values":{"type":"array","items":{"type":"number"},"description":"该系列数据值，与 labels 等长"}},"required":["values"]}},
-  "chart_type":{"type":"string","description":"图表类型：bar（柱状）、line（折线）、pie（饼图）、scatter（散点）、hbar（横向条形）、area（面积）、donut（环形）、grouped_bar（分组柱状，多系列）、stacked_bar（堆叠柱状，多系列）","default":"bar"},
+  "chart_type":{"type":"string","description":"图表类型：bar（柱状）、line（折线）、pie（饼图）、scatter（散点）、hbar（横向条形）、area（面积）、donut（环形）、waterfall（瀑布/桥图：values=各因素增减量，正绿负红+连接线，show_total=true 追加合计柱）、grouped_bar（分组柱状，多系列）、stacked_bar（堆叠柱状，多系列）、tornado（龙卷风/敏感性：恰 2 个系列围绕 baseline 左右展开）","default":"bar"},
   "title":{"type":"string","description":"图表标题"},
   "output":{"type":"string","description":"输出图片路径（.png 或 .svg）","default":"chart.png"},
   "width_in":{"type":"number","description":"图宽（英寸，2..20；缺省 10）。文档用图按落纸宽度出图：16cm 版心≈6.3，图上 9pt 字落纸即 9pt；缺省 10in 宽插进文档会缩到约 60%、字号跟着缩","default":10},
   "height_in":{"type":"number","description":"图高（英寸，1..20；缺省 6）。版心图建议 3.5 左右","default":6},
   "dpi":{"type":"integer","description":"输出分辨率（72..300；缺省 150）","default":150},
   "xlabel":{"type":"string","description":"X轴标签"},
-  "ylabel":{"type":"string","description":"Y轴标签"}
+  "ylabel":{"type":"string","description":"Y轴标签"},
+  "baseline":{"type":"number","description":"参考线（虚线）：竖图画水平参考线、hbar/tornado 画竖直参考线；tornado 的基准值（各系列值相对它左右展开）"},
+  "thousands":{"type":"boolean","description":"千分位格式：数值标签与数值刻度加千分位（如 12,345；默认关）"},
+  "show_total":{"type":"boolean","description":"waterfall：末尾追加「合计」柱（累计值）"}
 },
 "required":["labels"]
 }`)
@@ -77,6 +80,9 @@ type chartInput struct {
 	WidthIn   float64            `json:"width_in,omitempty"`
 	HeightIn  float64            `json:"height_in,omitempty"`
 	DPI       int                `json:"dpi,omitempty"`
+	Baseline  *float64           `json:"baseline,omitempty"` // 参考线/龙卷风基准
+	Thousands bool               `json:"thousands,omitempty"`
+	ShowTotal bool               `json:"show_total,omitempty"` // waterfall：追加合计柱
 }
 
 // chart_gen 出图尺寸缺省与钳制域。缺省 10×6in 不动（存量行为）；文档契约靠
@@ -89,11 +95,12 @@ const (
 )
 
 // chartSeriesTypes 允许携带 series 多系列的类型；grouped_bar/stacked_bar 必须
-// 多系列，bar/line 携带 series 时升级为并列柱状/多折线。
-var chartSeriesTypes = map[string]bool{"grouped_bar": true, "stacked_bar": true, "bar": true, "line": true}
+// 多系列，bar/line 携带 series 时升级为并列柱状/多折线；tornado 必须恰 2 系列
+//（龙卷风：低/高情景围绕 baseline 左右展开）。
+var chartSeriesTypes = map[string]bool{"grouped_bar": true, "stacked_bar": true, "bar": true, "line": true, "tornado": true}
 
 // chartSingleTypes 单系列（labels+values）合法类型白名单。
-var chartSingleTypes = map[string]bool{"bar": true, "line": true, "pie": true, "scatter": true, "hbar": true, "area": true, "donut": true}
+var chartSingleTypes = map[string]bool{"bar": true, "line": true, "pie": true, "scatter": true, "hbar": true, "area": true, "donut": true, "waterfall": true}
 
 // parseChartInput 解析并校验参数。校验规则独立成纯函数供测试覆盖（真实渲染
 // 依赖 Python+matplotlib，走独立冒烟测试）。
@@ -110,7 +117,10 @@ func parseChartInput(raw json.RawMessage) (chartInput, error) {
 	}
 	multi := len(p.Series) > 0
 	if multi && !chartSeriesTypes[p.ChartType] {
-		return p, fmt.Errorf("chart_type=%s 不支持 series 多系列（请用 grouped_bar/stacked_bar/bar/line）", p.ChartType)
+		return p, fmt.Errorf("chart_type=%s 不支持 series 多系列（请用 grouped_bar/stacked_bar/bar/line/tornado）", p.ChartType)
+	}
+	if multi && p.ChartType == "tornado" && len(p.Series) != 2 {
+		return p, fmt.Errorf("tornado 需要恰 2 个系列（低/高情景，围绕 baseline 左右展开），收到 %d 个", len(p.Series))
 	}
 	if multi {
 		for i, s := range p.Series {
@@ -120,11 +130,11 @@ func parseChartInput(raw json.RawMessage) (chartInput, error) {
 		}
 		return clampChartSize(p), nil
 	}
-	if p.ChartType == "grouped_bar" || p.ChartType == "stacked_bar" {
+	if p.ChartType == "grouped_bar" || p.ChartType == "stacked_bar" || p.ChartType == "tornado" {
 		return p, fmt.Errorf("chart_type=%s 需要 series 参数提供多系列数据", p.ChartType)
 	}
 	if !chartSingleTypes[p.ChartType] {
-		return p, fmt.Errorf("未知 chart_type=%s（支持 bar/line/pie/scatter/hbar/area/donut/grouped_bar/stacked_bar）", p.ChartType)
+		return p, fmt.Errorf("未知 chart_type=%s（支持 bar/line/pie/scatter/hbar/area/donut/waterfall/grouped_bar/stacked_bar/tornado）", p.ChartType)
 	}
 	if len(p.Values) == 0 {
 		return p, fmt.Errorf("values 不能为空")
@@ -199,6 +209,20 @@ ylabel = params.get('ylabel', '')
 fig_w = float(params.get('width_in') or 10)
 fig_h = float(params.get('height_in') or 6)
 dpi = int(params.get('dpi') or 150)
+baseline = params.get('baseline')   # 参考线/龙卷风基准（None=不画）
+thousands = bool(params.get('thousands'))
+show_total = bool(params.get('show_total'))
+
+def fmt_num(v):
+    # 数值标签格式：thousands=true 时千分位（负号正常，-1,234）；否则原样。
+    if not thousands:
+        return str(v)
+    try:
+        if float(v) == int(v):
+            return format(int(v), ',')
+        return format(float(v), ',.2f')
+    except Exception:
+        return str(v)
 
 PALETTE = [matplotlib.colors.to_hex(c) for c in plt.rcParams['axes.prop_cycle'].by_key().get('color', ['C0'])]
 EDGE = matplotlib.colors.to_hex(plt.rcParams['figure.facecolor'])
@@ -243,16 +267,70 @@ elif multi and ctype == 'line':
     ax.set_xticks(x)
     ax.set_xticklabels(labels, rotation=45, ha='right')
     legend(ax)
+elif multi and ctype == 'tornado':
+    # 龙卷风/敏感性图（2026-12-23 太化南厂反馈 4.1）：恰 2 个系列（低/高情景）
+    # 围绕 baseline 左右展开成对横向条。base 缺省 0。
+    base = float(baseline) if baseline is not None else 0.0
+    y = np.arange(len(labels))
+    lo = np.array(series[0].get('values'), dtype=float)
+    hi = np.array(series[1].get('values'), dtype=float)
+    ax.barh(y, lo - base, left=base, height=0.55, color='#C62828',
+            label=series[0].get('name') or '低情景', edgecolor=EDGE)
+    ax.barh(y, hi - base, left=base, height=0.55, color='#2E7D32',
+            label=series[1].get('name') or '高情景', edgecolor=EDGE)
+    for i in range(len(labels)):
+        ax.text(lo[i] + (0 if lo[i] >= base else 0), i, fmt_num(lo[i]),
+                va='center', ha='right' if lo[i] < base else 'left', fontsize=8)
+        ax.text(hi[i], i, fmt_num(hi[i]), va='center',
+                ha='left' if hi[i] >= base else 'right', fontsize=8)
+    ax.axvline(base, color='#555555', linewidth=1, linestyle='--')
+    ax.set_yticks(list(y))
+    ax.set_yticklabels(labels)
+    legend(ax)
+elif ctype == 'waterfall':
+    # 瀑布/桥图（量差归因，2026-12-23 太化南厂反馈 4.1）：values=各因素增减量，
+    # 正绿负红，累计台阶+虚线连接线；show_total=true 末尾追加合计柱。
+    cum = 0.0
+    bottoms, heights, colors = [], [], []
+    for v in values:
+        bottoms.append(min(cum, cum + v))
+        heights.append(abs(v))
+        colors.append('#2E7D32' if v >= 0 else '#C62828')
+        cum += v
+    cats = list(labels)
+    if show_total:
+        cats = cats + ['合计']
+        bottoms.append(0)
+        heights.append(cum)
+        colors.append('#37474F')
+    x = range(len(cats))
+    ax.bar(x, heights, bottom=bottoms, width=0.6, color=colors, edgecolor=EDGE)
+    # 连接线：上一根柱的端点拉到下一根柱。
+    run = 0.0
+    for i, v in enumerate(values):
+        end = run + v
+        if i + 1 < len(values):
+            ax.plot([i + 0.3, i + 1 - 0.3], [end, end], color='#999999',
+                    linewidth=0.9, linestyle='--')
+        lab_y = max(run, end)
+        ax.text(i, lab_y + abs(end - run) * 0.02 + (max(abs(min(bottoms)), abs(max(b + h for b, h in zip(bottoms, heights)))) * 0.02),
+                fmt_num(v), ha='center', va='bottom', fontsize=8)
+        run = end
+    if show_total:
+        ax.text(len(values), cum, fmt_num(cum), ha='center', va='bottom', fontsize=9, fontweight='bold')
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(cats, rotation=45, ha='right')
+    ax.axhline(0, color='#555555', linewidth=0.9)
 elif ctype == 'bar':
     ax.bar(labels, values, color=PALETTE[0], edgecolor=EDGE)
     for i, v in enumerate(values):
-        ax.text(i, v + max(values) * 0.01, str(v), ha='center', fontsize=9)
+        ax.text(i, v + max(values) * 0.01, fmt_num(v), ha='center', fontsize=9)
     ax.set_xticks(range(len(labels)))
     ax.set_xticklabels(labels, rotation=45, ha='right')
 elif ctype == 'line':
     ax.plot(range(len(labels)), values, marker='o', linewidth=2, color=PALETTE[0], markersize=6)
     for i, v in enumerate(values):
-        ax.text(i, v, str(v), ha='center', va='bottom', fontsize=9)
+        ax.text(i, v, fmt_num(v), ha='center', va='bottom', fontsize=9)
     ax.set_xticks(range(len(labels)))
     ax.set_xticklabels(labels, rotation=45, ha='right')
 elif ctype == 'pie':
@@ -277,7 +355,7 @@ elif ctype == 'hbar':
     ax.grid(axis='y', visible=False)
     ax.grid(axis='x', alpha=0.25, linewidth=0.6)
     for i, v in enumerate(values):
-        ax.text(v + max(values) * 0.01, i, str(v), va='center', fontsize=9)
+        ax.text(v + max(values) * 0.01, i, fmt_num(v), va='center', fontsize=9)
 elif ctype == 'area':
     x = range(len(labels))
     ax.plot(x, values, marker='o', linewidth=2, color=PALETTE[0], markersize=5)
@@ -291,6 +369,23 @@ elif ctype == 'scatter':
         ax.set_xticks(x)
         ax.set_xticklabels(labels, rotation=45, ha='right')
 
+# 参考线（2026-12-23 批）：竖图画水平虚线，hbar 画竖直虚线；tornado 已自画基准线。
+if baseline is not None and ctype != 'tornado' and not is_pieish:
+    from matplotlib.ticker import FuncFormatter
+    if ctype == 'hbar':
+        ax.axvline(float(baseline), color='#888888', linewidth=1, linestyle='--')
+    else:
+        ax.axhline(float(baseline), color='#888888', linewidth=1, linestyle='--')
+
+# 千分位刻度（数值轴；饼族无坐标轴不适用）。
+if thousands and not is_pieish and ctype not in ('scatter',):
+    from matplotlib.ticker import FuncFormatter
+    fmt_tick = FuncFormatter(lambda v, _p: format(int(v), ','))
+    if ctype == 'hbar':
+        ax.xaxis.set_major_formatter(fmt_tick)
+    else:
+        ax.yaxis.set_major_formatter(fmt_tick)
+
 if title:
     ax.set_title(title, fontsize=14, fontweight='bold')
 if xlabel:
@@ -301,11 +396,21 @@ if ylabel:
 plt.tight_layout()
 layout_report = check_figure_layout(fig)
 plt.savefig(output, dpi=dpi, bbox_inches='tight')
-plt.close()
 
+# 图中文本清单（2026-12-23 太化南厂反馈 4.3）：图内实际渲染出的全部文字
+#（含数值标签/图例/刻度）——口径审计用（版本词残留在图里时 docx 文本层扫不到，
+# 按这份清单核对，或对图跑 OCR）。
+import matplotlib.text as _mtext
+texts_seen = []
+for _t in fig.findobj(match=_mtext.Text):
+    _s = _t.get_text().strip()
+    if _s and _s not in texts_seen:
+        texts_seen.append(_s)
+plt.close()
 size_bytes = os.path.getsize(output)
 print(json.dumps({"ok": True, "output": output, "size_bytes": size_bytes,
                   "font_note": _font_note, "layout": layout_report,
+                  "texts": texts_seen[:80],
                   "width_in": fig_w, "height_in": fig_h, "dpi": dpi},
                  ensure_ascii=False))
 `
@@ -342,6 +447,9 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 		"width_in":   p.WidthIn,
 		"height_in":  p.HeightIn,
 		"dpi":        p.DPI,
+		"baseline":   p.Baseline,
+		"thousands":  p.Thousands,
+		"show_total": p.ShowTotal,
 	}
 	inputJSON, _ := json.Marshal(input)
 
@@ -361,6 +469,7 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 		SizeBytes int64              `json:"size_bytes"`
 		FontNote  string             `json:"font_note"`
 		Layout    figureLayoutReport `json:"layout"`
+		Texts     []string           `json:"texts"`
 	}
 	if err := json.Unmarshal(output, &result); err != nil {
 		return "", fmt.Errorf("解析结果失败: %w\n输出: %s", err, string(output))
@@ -370,6 +479,15 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 	}
 
 	layoutNote := "\n" + formatFigureLayout(result.Layout, result.FontNote)
+	// 图中文本清单（口径审计面）：图内实际渲染出的全部文字——版本词/旧数残留
+	// 在图里时 docx 文本层扫不到，按这份清单核对（太化南厂反馈 4.3）。
+	if len(result.Texts) > 0 {
+		inv := result.Texts
+		if len(inv) > 20 {
+			inv = inv[:20]
+		}
+		layoutNote += fmt.Sprintf("\n图中文本 %d 条（口径审计用；前 %d）：%s", len(result.Texts), len(inv), strings.Join(inv, "｜"))
+	}
 	sizeNote := fmt.Sprintf("%.1f×%.1f in @%ddpi", p.WidthIn, p.HeightIn, p.DPI)
 	if p.WidthIn >= 9 {
 		sizeNote += "；10in 宽的图插进 16cm 版心会缩到约 60%，文档用图建议 width_in≈6.3、height_in≈3.5（图上字号即落纸字号）"

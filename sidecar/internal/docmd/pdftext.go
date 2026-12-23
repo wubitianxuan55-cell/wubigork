@@ -88,6 +88,8 @@ func findPdfimages() string {
 
 // PDFImagesInfo 列 PDF 内嵌图片（页/像素尺寸/有效 ppi）。pdfimages -list 输出
 // 定宽表：page num type width height color comp bpc enc interp object ID x-ppi y-ppi size ratio——按空白切列取第 1/4/5/13/14 列（列数随版本稳定在这些位）。
+// type 列只收 image：带透明通道的图是「image + smask」成对行（同尺寸同 ppi），
+// smask 照单全收会把计数翻倍（太化南厂实测 8 图报 16、5 图报 10，2026-12-23）。
 func PDFImagesInfo(pdfPath string) ([]PDFImageInfo, error) {
 	exe := pdfimagesLookup()
 	if exe == "" {
@@ -103,6 +105,9 @@ func PDFImagesInfo(pdfPath string) ([]PDFImageInfo, error) {
 		// 表头/分隔行以字母开头；数据行以数字开头且列数充足。
 		if len(fields) < 14 {
 			continue
+		}
+		if strings.ToLower(fields[2]) != "image" {
+			continue // smask/stencil 等非图本体行不进统计
 		}
 		page, err1 := parseIntSafe(fields[0])
 		w, err2 := parseIntSafe(fields[3])
