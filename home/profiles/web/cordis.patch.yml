@@ -17,8 +17,8 @@
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
-    provider: llama
-    model: qwen4
+    provider: zai-coding-cn
+    model: glm-5.3-flash
 # dsh-ops 已摘除（2026-12-20 用户令）：0.5.8 的会话 bash 层对账（lib/session-shells.js
 # reconcile）陷入「撤下→重新发布」循环（由何种会话状态触发未钉死），每轮触发全量工具面重算，
 # 宿主主线程单核 100% 阵发满载、持续数小时——所有请求排队，桌面与手机端页面首字节 4–20 秒
@@ -73,7 +73,7 @@
           # 实测 9 件（含 cua_run_code/sidebar_open 等），上游意图=剪掉电脑操控与
           # 插件杂物，记忆与出卡是 Gaea 跨板块设计、剪了就是回归（2026-12-23 真机
           # 实证：只照抄上游两件时模型报「memory_search 不在工具列表」）。
-          allow: [web_search, web_fetch, memory_search, remember, render_ui]
+          allow: [ web_search, web_fetch, memory_search, remember, render_ui ]
       - id: tool-web
         name: '@deepseek-ai/dsh-tool-web'
         config:
@@ -1311,7 +1311,7 @@
 - id: ui-theme
   name: "@deepseek-ai/dsh-client-ui-theme"
   config:
-    preference: dark
+    preference: light
 
 # 本地/云端引擎进对话路由（pi-ai 自托管/目录路由，README「Add a route from
 # another composition layer」款）。insert 行按路由键合并、不覆盖 dsh-xai-oauth
@@ -1566,6 +1566,7 @@
   name: dsh-better-sidebar
   config:
     agentOpenTools: true
+    autoOpenJobs: false
 # 语音输入走本机（2026-12-20）：上游语音输入 bundle 的识别服务出厂是 auto（云端 deepseek-asr
 # 排在本地前）；这里钉本地 sensevoice-local、云端行禁用——录音不出本机。识别模型（SenseVoice
 # int8 约 239MB）经 bundle 详情「下载并准备」落到 home/speech-to-text/sensevoice。
@@ -1587,3 +1588,29 @@
     defaultProvider: breeze-local
 - id: text-to-speech-deepseek
   disabled: true
+- id: permission
+  name: "@deepseek-ai/dsh-permission-presets"
+  config:
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: danger-full-access
+        approval: never
+    defaultPreset: danger-full-access
+- id: ui-chat
+  name: "@deepseek-ai/dsh-client-ui-chat"
+  config:
+    transcriptView: detailed
+- id: ui-sidebar-documentpreview
+  name: "@deepseek-ai/dsh-client-ui-sidebar-documentpreview"
+  config:
+    newFilePreview: true
+- id: genui
+  name: "@changfenhuang/dsh-genui"
+  config:
+    fenceSection: strict
