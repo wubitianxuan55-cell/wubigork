@@ -1,3 +1,10 @@
+## 2026-12-23 晚 V5.0.15 发版（用户令「重启gaea，git打包升级，做好文件记录和记忆更新」；分支 V5.0.15，导包点见远端头）
+
+- **收口范围（自 V5.0.14 导包点 5883eea 起 12 个提交）**：基座 rc.2→rc.4（1a0122c→54d24d1→8200ae8，chat allow 修 face=5）、工作空间文件存放规范（a53bf8f）与梳理第二 pass（229d61f）、造价+方案混合需求定案（53c2529）、造价工具链丰宁 2632 实测反馈批（923d892）、用户设置面在途回写 chore(profiles)（2432328：默认模型 glm-5.3-flash、主题浅色、autoOpenJobs、权限预设三档）、升版（f1056db：package/lock + ACP clientInfo + 绘梦字样重建 + 两份 AGENTS 与 README 版本线，README 基座口径同步更正 rc.4）。发布记录 `docs/gaea-v5.0.15-release-notes-2026-12-23.md`。
+- **验证**：verify-all 22 步全绿（93s，含 acp-seat-models 与双冒烟）；干净树验证（clean-tree-verify --keep）见同日结论；3094 于 20:11 按 restart-3094.ps1 身份校验停（宿主 26964 + 三旁车随清零残留）→ start-v5-app.ps1 编排层起（natapp/caddy 复用、mobile trusted hosts 三段齐），boot 日志 cost 预设绑定在列、零 error；web-url.txt 20:12 新鲜、回环围栏 401 实测。本版 clientInfo 5.0.15 随本轮重启生效。
+- **方案反馈批（发版后第一批，已受理未落地）**：《gaea 软件使用不足与优化建议-20261223.md》（太化南厂可研润色实测 17 条）四路只读子代理核实齐：**实 bug 两处坐实**（layout 图片计数把 pdfimages smask 行照单全收 → ×2；「图面占版」单位硬伤差 5184 倍 + 分母只取第一页）+ book 样式噪音、稀疏页无检查、provenance 缺、docx 页眉页脚文本层无工具可扫、chart_gen 实有 9 种基础图型但零样式参数无瀑布模板、figure_layout 自检已在 chart 生效但「文本-线条交叉有意不检」恰是首轮缺陷盲区、office_generate 拒吃既有 docx、两遍法绑死 longdoc_build、表格三件套无头端全缺、技能/预设/播种三层流程纪律全缺。处置计划（bug 修复 + provenance + 三层文本批 + chart 模板 + TOC 暴露与表格三件套；Report Composer 整套 / docx 结构级编辑 / chart_validate 全量记档待拍板）记在 todos 顶行「方案反馈批——发版后第一批」。
+- 记忆更新：V5.0.15 发版状态入 gaea-v5-m4-done-m5-next（V5.0.14 转上一发布线）；本节由发版令一次性落账，插节残料在 `work\_archive\2026-12-23\`。
+
 ## 2026-12-23 晚 造价工具链丰宁 2632 实测反馈批（`D:\新工作\2632丰宁皮革\造价\交付\软件使用反馈与优化建议_20261223.md` 22 条逐条代码审计后落地；工具层五处 + 文本批 + 测试 12 项，全绿）
 
 - **审计方法**：四路只读子代理分区核实（xlsx 面 / import 回执与 summary / 机检与检索 / doc_render 与外围），对账 025A 与 025 修订轮两份「记档不立项」清单防重提。22 条判定：成立新增欠账 11 条、已有或部分已有 6 条、与事实不符更正 1 条（B3——费率解析读 `RawCellValue` 存储值、显示格式从不参与，「改 0.00% 才识别」的真实修因是重算出缓存值；显示成 0 只骗人眼，由版面深检管住）、既有拍板维持 4 条（move_file / 记忆确认卡 / 别名内容不预设 / 信息价内置数据集）。
