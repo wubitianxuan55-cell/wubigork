@@ -4,6 +4,8 @@
 //
 //   node scripts/route-probe.mjs <provider> <model> [prompt]   走一条路由发一句话
 //   选项：--preset <id>        会话预设（缺省=会话默认预设 standard）
+//         --cwd <dir>          会话工作区目录（session/create 的 cwd，与 workspaceId 互斥；
+//                              缺省落默认工作区）——验工作区级播种/规范块刷新用
 //         --effort <level>     推理档（随 session/selectModel 一并下发）
 //         --timeout-ms <n>     等收口上限（缺省 180000；到点如实报 timeout）
 //         --keep               探针会话不归档（留着到界面上看）
@@ -113,13 +115,14 @@ function rpc(method, request) {
 }
 
 const argv = process.argv.slice(2)
-const flags = { preset: '', effort: '', timeoutMs: 180_000, keep: false, json: false }
+const flags = { preset: '', cwd: '', effort: '', timeoutMs: 180_000, keep: false, json: false }
 const positional = []
 for (let i = 0; i < argv.length; i += 1) {
   const arg = argv[i]
   if (arg === '--keep') flags.keep = true
   else if (arg === '--json') flags.json = true
   else if (arg === '--preset') flags.preset = argv[++i] || ''
+  else if (arg === '--cwd') flags.cwd = argv[++i] || ''
   else if (arg === '--effort') flags.effort = argv[++i] || ''
   else if (arg === '--timeout-ms') flags.timeoutMs = Number(argv[++i]) || 180_000
   else positional.push(arg)
@@ -216,7 +219,10 @@ try {
   previous = currentDefault()
   if (!previous) throw new Error('读不到当前默认模型（补丁里没有 agent-default-model 条目）——选模型会改写默认模型，不还原不能跑')
 
-  const created = rpc('session/create', flags.preset ? { agentPreset: flags.preset } : {})
+  const created = rpc('session/create', {
+    ...(flags.cwd ? { cwd: flags.cwd } : {}),
+    ...(flags.preset ? { agentPreset: flags.preset } : {}),
+  })
   sessionId = created.sessionId
   if (!sessionId) throw new Error(`session/create 没回 sessionId: ${JSON.stringify(created).slice(0, 200)}`)
   console.log(`会话 ${sessionId}${created.agentPreset ? `（预设 ${created.agentPreset}）` : ''}`)

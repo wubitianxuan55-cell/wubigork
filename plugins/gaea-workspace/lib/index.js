@@ -34,7 +34,7 @@ export const inject = ['systemPrompt']
 
 const MARKER_START = (version, mode) => `<!-- gaea:conventions v${version} mode=${mode} -->`
 const MARKER_END = '<!-- /gaea:conventions -->'
-const CONVENTIONS_VERSION = 1
+const CONVENTIONS_VERSION = 2
 
 // 该模式的规范块标记对（含区间内容）。mode 是白名单词，无正则元字符。
 const modeBlockRe = (mode) => new RegExp(`<!-- gaea:conventions v(\\d+) mode=${mode} -->[\\s\\S]*?<!-- /gaea:conventions -->`)
@@ -63,6 +63,7 @@ export const MODE_SPECS = {
     lines: [
       '- 本工作空间用于造价项目，本模式文件树在 `造价/`：正式交付物（测算簿、报告、清单整理件、汇报材料）写 `造价/交付/`，可按标段/主题分子目录；只放最终版，一次用最终文件名写对，被替代的过程版移 `造价/交付/归档-<日期>/`。',
       '- 批量新收资料建议归 `造价/原始文件/`；WPS/Office 实时交互稿（office_open 编辑的活文档）保存进 `造价/交互文件/`，按任务主题命名。',
+      '- 混合需求（同一项目还要编制方案文档）：范围、工艺、工程量以方案文档为准——先查根目录台账里登记的方案交付，文档在 `方案/` 树（`方案/交付/`、`方案/原始文件/`）；**方案与投资估算里的价格一律不取**（口径见 cost-estimate 技能「投资估算是另一套口径」）。',
       LEDGER_LINE,
     ],
   },
@@ -74,6 +75,7 @@ export const MODE_SPECS = {
     lines: [
       '- 本工作空间用于方案项目，本模式文件树在 `方案/`：正式交付物（可研/评估报告、标书长文、导出件）写 `方案/交付/`，可按标段/主题分子目录；只放最终版，一次用最终文件名写对，被替代的过程版移 `方案/交付/归档-<日期>/`。',
       '- 批量新收资料建议归 `方案/原始文件/`；WPS/Office 实时交互稿（office_open 编辑的活文档）保存进 `方案/交互文件/`，按任务主题命名。',
+      '- 混合需求（同一项目还要造价测算）：投资估算 / 造价章节的数字只从造价成果取——先查根目录台账里登记的造价交付（`造价/交付/`），关键数字读其 README，整簿对账用 format_convert 转读费用汇总表；**不在方案档内自编或重算造价数字**；造价改版后按其 README 修订记录同步本方案引用的数字。',
       LEDGER_LINE,
     ],
   },

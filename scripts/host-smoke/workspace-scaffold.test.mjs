@@ -38,6 +38,7 @@ check('cost: 播种 ok 且有变更', r1.ok === true && r1.changed.length > 0, J
 check('cost: 树=造价/ 下三目录 + 共用 .gaea/work', ['造价/交付', '造价/交互文件', '造价/原始文件', '.gaea/work'].every((d) => existsSync(join(cost, d))))
 check('cost: AGENTS.md 一块造价规范', modeBlocks(cost).length === 1 && readAgents(cost).includes('mode=cost') && readAgents(cost).includes('文件存放规范（Gaea · 造价）'))
 check('cost: 规范含共同纪律与造价交付纪律', readAgents(cost).includes('.gaea/work/<任务名>') && readAgents(cost).includes('造价/交付/归档-<日期>'))
+check('cost: 规范含混合协作指路（方案树 + 价格墙）', readAgents(cost).includes('方案/交付/') && readAgents(cost).includes('价格一律不取'))
 check('cost: 根台账已建', existsSync(join(cost, '项目文件台账.md')) && readFileSync(join(cost, '项目文件台账.md'), 'utf8').includes('| 日期 | 文件 | 说明 |'))
 
 // ── 幂等：再跑一遍零变更、单块、内容逐字不变 ──────────────────
@@ -56,6 +57,7 @@ check('共享: 三棵模式树并存', ['造价/交付', '方案/交付', '方�
 check('共享: 三块规范并存', modeBlocks(shared).length === 3 && readAgents(shared).includes('mode=cost') && readAgents(shared).includes('mode=proposal') && readAgents(shared).includes('mode=chat'))
 check('共享: 后进模式不改先模式的块', readAgents(shared).includes(costOnly.slice(costOnly.indexOf('mode=cost'), costOnly.indexOf('<!-- /gaea:conventions -->'))))
 check('共享: 台账只一本', (readAgents(shared) ? existsSync(join(shared, '项目文件台账.md')) : false))
+check('共享: 方案块含混合协作指路（造价交付 + 禁自编）', readAgents(shared).includes('造价/交付/') && readAgents(shared).includes('只从造价成果取'))
 const r4 = ws.ensureWorkspace(shared, 'chat', { home: homeProbe })
 check('共享: 台账不重复登记（变更里无台账项）', r4.changed.every((c) => !c.includes('台账')), JSON.stringify(r4))
 
@@ -101,11 +103,11 @@ writeFileSync(join(refresh, 'AGENTS.md'), [
 ].join('\n') + '\n', 'utf8')
 ws.ensureWorkspace(refresh, 'cost', { home: homeProbe })
 const afterCost = readAgents(refresh)
-check('刷新: 造价块换新', afterCost.includes('v1 mode=cost') && afterCost.includes('Gaea · 造价') && !afterCost.includes('旧版造价规范'))
+check('刷新: 造价块换新', afterCost.includes('v2 mode=cost') && afterCost.includes('Gaea · 造价') && !afterCost.includes('旧版造价规范'))
 check('刷新: 聊天块保持旧版不动', afterCost.includes('v0 mode=chat') && afterCost.includes('旧版聊天规范'))
 ws.ensureWorkspace(refresh, 'chat', { home: homeProbe })
 const afterChat = readAgents(refresh)
-check('刷新: 聊天块随后换新', afterChat.includes('v1 mode=chat') && !afterChat.includes('旧版聊天规范'))
+check('刷新: 聊天块随后换新', afterChat.includes('v2 mode=chat') && !afterChat.includes('旧版聊天规范'))
 
 // ── 台账不覆盖已有人工台账 ────────────────────────────────────
 const ledgerKeep = fresh('ledger-keep')
