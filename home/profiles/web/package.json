@@ -27,7 +27,8 @@
     "gaea-sidepanel": "link:C:/AI/Gaea/plugins/gaea-sidepanel",
     "gaea-speech": "link:C:/AI/Gaea/plugins/gaea-speech",
     "gaea-toolbox": "link:C:/AI/Gaea/plugins/gaea-toolbox",
-    "gaea-wenxue": "link:C:/AI/Gaea/plugins/gaea-wenxue"
+    "gaea-wenxue": "link:C:/AI/Gaea/plugins/gaea-wenxue",
+    "gaea-workspace": "link:C:/AI/Gaea/plugins/gaea-workspace"
   },
   "dsh": {
     "profile": {
@@ -52,6 +53,7 @@
         "gaea-toolbox",
         "gaea-memory",
         "gaea-speech",
+        "gaea-workspace",
         "dsh-xai-oauth",
         "gaea-desktop",
         "dsh-wubi",

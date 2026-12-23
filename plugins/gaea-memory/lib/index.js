@@ -667,6 +667,23 @@ export async function apply(ctx, config = {}) {
   for (const agent of getService('agents')?.list?.() ?? []) void svc.buildBlock(agent?.session)
   // 返回 Promise：宿主会等它跑完再放行首个模型步，首步就带着记忆块。
   ctx.on('agent/created', (payload) => svc.buildBlock(payload?.agent?.session))
+  // agent/created 是 scope 载体派发，插件 fiber 的监听器收不到（2026-12-23 真机实证：
+  // 新建会话的 runtime-context 里无记忆块，块一直靠宿主启动补播兜着）——补主挂点：
+  // agent-preset/selected 是发布边界外的总线事件，插件收得到（gaea-modelcenter 同款）。
+  // 板块建草稿/切预设即发，记忆块由此跟住新建会话。
+  ctx.on('agent-preset/selected', (sessionId) => {
+    // 草稿刚创建时 agent 可能还没发布（发布在 agent/created 边界，载体派发又到不了
+    // 插件监听器）——分几拍轮询等发布，谁先到谁触发。
+    void (async () => {
+      for (const delay of [0, 300, 1000, 2500]) {
+        await new Promise((r) => setTimeout(r, delay))
+        try {
+          const agent = ctx.get('agents')?.get?.(sessionId)
+          if (agent?.session) { void svc.buildBlock(agent.session); return }
+        } catch { /* 单事件失败不拦会话创建 */ }
+      }
+    })()
+  })
   ctx.on('agent/disposed', (payload) => svc.forgetBlock(payload?.agent?.session))
 
   ctx.effect(() => () => svc.close(), ID + ': store.close')

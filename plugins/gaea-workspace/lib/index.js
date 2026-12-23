@@ -1,0 +1,318 @@
+// gaea-workspace 宿主半边 — 工作空间文件存放规范（V4 文件落盘规范的 V5 回归）。
+//
+// 背景（2026-12-23 用户令）：V5 丢了 V4 的落盘纪律，文件随意新建保存——过程件散在
+// 工作区根、交付物与源文件混放（D:\新工作 四个项目现场即证）。本插件把「哪类文件进
+// 哪个目录」按板块模式固化，并在会话创建时播种到工作空间。用户同日补令：**各模式的
+// 文件树要单独设计——一个工作空间会被不同模式共同使用**，所以不是一套通用树，而是
+// 每个模式一棵以模式名命名的树，在同一工作空间里并存、互不混放：
+//   造价 → 造价/交付 造价/交互文件 造价/原始文件      （+共用 .gaea/work/<任务名>/）
+//   方案 → 方案/交付 方案/交互文件 方案/原始文件      （共用根 台账）
+//   聊天 → 聊天/交付                                  （+共用 .gaea/work/<任务名>/）
+//   编程 → 不建模式目录（仓库就是成品域），过程件走 .gaea/work/<任务名>/
+// 造价/方案首次播种时附根目录 项目文件台账.md 模板（用户在太化南厂手工维护过，
+// 改为随产出登记，全工作空间一本）。
+//
+// 载体：工作区 AGENTS.md——上游 dsh-agent-instructions 每会话自动注入，模型开局就
+// 看到。标记 gaea:conventions 区间由本插件维护，**按模式一块一格**：该模式块缺失=
+// 追加；同版本=跳过；旧版本=只替换那一个模式的块（其余模式的块不动）；用户自己写的
+// AGENTS.md（无任何标记）一律一字不碰。
+//
+// 挂点：agent-preset/selected 为主（板块建草稿/切预设即发，草稿创建一刻就播种），
+// systemPrompt.context 回调兜底（首条消息装配时 cwd 已定，同步播种），agent/created
+// 留守，加载时对在场会话补播。为什么不是 agent/created 单挂：它是 scope 载体派发，
+// 插件 fiber 的 ctx.on 收不到（见 apply 内取证注记）。播种是毫秒级本地 fs，首条消息
+// 就带规范。
+//
+// 硬边界（一律跳过）：预设不在四模式表（文学/众神殿/ACP 席/子代理杂 preset）；目录
+// 不存在；盘根；DSH_HOME 之内（会话日志/席位工作等宿主数据域）；有 书籍信息.md 的
+// 文学书工作区（书的骨架归 gaea-wenxue 建书链路 /gaea/wapi/book/create）。
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+export const name = 'gaea-workspace'
+export const inject = ['systemPrompt']
+
+const MARKER_START = (version, mode) => `<!-- gaea:conventions v${version} mode=${mode} -->`
+const MARKER_END = '<!-- /gaea:conventions -->'
+const CONVENTIONS_VERSION = 1
+
+// 该模式的规范块标记对（含区间内容）。mode 是白名单词，无正则元字符。
+const modeBlockRe = (mode) => new RegExp(`<!-- gaea:conventions v(\\d+) mode=${mode} -->[\\s\\S]*?<!-- /gaea:conventions -->`)
+const ANY_MARKER_RE = /<!-- gaea:conventions v\d+ mode=[a-z]+ -->/
+
+// 各模式规范块正文。共同纪律在前（多模式并存、源文件原位、过程件进 .gaea/work/、
+// 交付回执带链接），模式差异在后。改文案时同步 bump CONVENTIONS_VERSION，已播种的
+// 该模式块在下次会话整块刷新（其余模式块不动）。
+const COMMON_LINES = [
+  '- 一个工作空间可能被多个模式共同使用：**每个模式有自己的文件树**（`造价/`、`方案/`、`聊天/` 等，以模式名命名的顶层目录），按当前会话的模式用对应的树，不要混进别的模式树或根目录。',
+  '- 源文件原位不动：用户放进的资料（图纸/清单/文档/数据/照片）不移动、不重命名、不覆盖。',
+  '- 过程件（脚本、中间表、提取文本、临时图、草稿）一律写 `.gaea/work/<任务名>/`，目录不存在先建；不散落工作区根、不与源文件混放。',
+  '- `.gaea/` 是 Gaea 工作数据目录，不做手动整理。',
+  '- 交付回执给可点击链接：`[文件名](相对路径)`，别只报文件名。',
+]
+
+const LEDGER_LINE = '- 交付产出同步登记**根目录** `项目文件台账.md`（全工作空间一本，各模式共用）：一行一条 `日期 · 相对路径 · 一句话说明`。'
+
+// dirs=播种的标准树（相对工作区根）；ledger=是否附根台账模板。
+export const MODE_SPECS = {
+  cost: {
+    label: '造价',
+    tree: '造价',
+    dirs: [join('造价', '交付'), join('造价', '交互文件'), join('造价', '原始文件'), join('.gaea', 'work')],
+    ledger: true,
+    lines: [
+      '- 本工作空间用于造价项目，本模式文件树在 `造价/`：正式交付物（测算簿、报告、清单整理件、汇报材料）写 `造价/交付/`，可按标段/主题分子目录；只放最终版，一次用最终文件名写对，被替代的过程版移 `造价/交付/归档-<日期>/`。',
+      '- 批量新收资料建议归 `造价/原始文件/`；WPS/Office 实时交互稿（office_open 编辑的活文档）保存进 `造价/交互文件/`，按任务主题命名。',
+      LEDGER_LINE,
+    ],
+  },
+  proposal: {
+    label: '方案',
+    tree: '方案',
+    dirs: [join('方案', '交付'), join('方案', '交互文件'), join('方案', '原始文件'), join('.gaea', 'work')],
+    ledger: true,
+    lines: [
+      '- 本工作空间用于方案项目，本模式文件树在 `方案/`：正式交付物（可研/评估报告、标书长文、导出件）写 `方案/交付/`，可按标段/主题分子目录；只放最终版，一次用最终文件名写对，被替代的过程版移 `方案/交付/归档-<日期>/`。',
+      '- 批量新收资料建议归 `方案/原始文件/`；WPS/Office 实时交互稿（office_open 编辑的活文档）保存进 `方案/交互文件/`，按任务主题命名。',
+      LEDGER_LINE,
+    ],
+  },
+  chat: {
+    label: '聊天',
+    tree: '聊天',
+    dirs: [join('聊天', '交付'), join('.gaea', 'work')],
+    ledger: false,
+    lines: [
+      '- 本模式的文件树在 `聊天/`：用户要的成品文件写 `聊天/交付/`（可按主题分子目录）；一次性中间产物写 `.gaea/work/<任务名>/`。',
+    ],
+  },
+  code: {
+    label: '编程',
+    tree: '',
+    dirs: [],
+    ledger: false,
+    lines: [
+      '- 本模式在代码仓库里工作，不建模式目录：改动按仓库既有惯例直接进行；一次性脚本/补丁/中间件写 `.gaea/work/<任务名>/`（目录不存在先建），`.gaea/` 不提交进仓库。',
+    ],
+  },
+}
+
+// 预设 → 模式。预设真 id 以补丁行 config.id 为准（preset-standard 是行 id，会话头里
+// 记的是 standard——2026-12-23 真机日志钉死）。无板块默认预设 standard 按聊天规范对待。
+// 只认白名单：文学/众神殿/ACP 席位等其余预设一律不动别人的工作区。
+export const PRESET_MODE = {
+  cost: 'cost',
+  proposal: 'proposal',
+  chat: 'chat',
+  standard: 'chat',
+  code: 'code',
+}
+
+export function modeOf(preset) {
+  return PRESET_MODE[preset] || null
+}
+
+function blockOf(mode) {
+  const spec = MODE_SPECS[mode]
+  return [
+    MARKER_START(CONVENTIONS_VERSION, mode),
+    `## 文件存放规范（Gaea · ${spec.label}）`,
+    '',
+    ...COMMON_LINES,
+    ...spec.lines,
+    '- 本节由 Gaea 自动维护（gaea:conventions 标记区间，各模式一块）；项目专属约定写在下方 Notes，别删标记。',
+    MARKER_END,
+  ].join('\n')
+}
+
+const LEDGER_MD = [
+  '# 项目文件台账',
+  '',
+  '> 会话每产出一份正式交付物（各模式 `交付/` 下）同步登记一行：`日期 · 相对路径 · 一句话说明`。',
+  '',
+  '| 日期 | 文件 | 说明 |',
+  '| --- | --- | --- |',
+].join('\n') + '\n'
+
+const AGENTS_NAME = 'AGENTS.md'
+const LEDGER_NAME = '项目文件台账.md'
+
+function isVolumeRoot(path) {
+  return /^[a-zA-Z]:[\\/]?$/.test(String(path).trim())
+}
+
+function norm(p) {
+  try {
+    return realpathSync(p)
+  } catch {
+    return String(p).replace(/[\\/]+$/, '')
+  }
+}
+
+// shouldSkip：播种前的硬边界。返回跳过原因（字符串）或 null（放行）。
+// home 参数默认取 DSH_HOME（宿主数据域：会话日志、席位工作、各插件 storages——
+// 这些目录即使被当成 cwd 也不是用户工作空间）。
+export function shouldSkip(root, home) {
+  const raw = home === undefined ? (process.env.DSH_HOME || '').trim() : home
+  if (raw && raw.length > 3) {
+    const realHome = norm(raw)
+    const rootN = norm(root)
+    if (rootN === realHome || rootN.startsWith(realHome + '\\') || rootN.startsWith(realHome + '/')) return 'inside DSH home'
+  }
+  if (isVolumeRoot(root)) return 'volume root'
+  if (existsSync(join(root, '书籍信息.md'))) return 'wenxue book workspace'
+  return null
+}
+
+// ensureWorkspace：向一个工作空间播种 mode 的文件树与规范块。幂等；返回
+// {ok, changed:[...]} 或 {ok:false, reason}（边界跳过不算错误）。只写缺的东西：
+// 目录 mkdir recursive；台账只补模板不覆盖；AGENTS.md 按模式块三态——文件不存在=
+// 建壳+本模式块；有本模式块=同版本跳过、旧版本只换那块；只有别的模式块=在本块之后
+// 追加本模式块；无任何标记（用户自己的）=一字不碰。
+export function ensureWorkspace(rootRaw, mode, opts = {}) {
+  const root = String(rootRaw || '').trim()
+  if (!root) return { ok: false, reason: 'no cwd' }
+  if (!MODE_SPECS[mode]) return { ok: false, reason: `unknown mode: ${mode}` }
+  let real = root
+  try {
+    real = realpathSync(root)
+  } catch {
+    return { ok: false, reason: 'dir missing' }
+  }
+  const skip = shouldSkip(real, opts.home)
+  if (skip) return { ok: false, reason: skip }
+  const spec = MODE_SPECS[mode]
+  const changed = []
+  for (const dir of spec.dirs) {
+    const target = join(real, dir)
+    if (!existsSync(target)) {
+      mkdirSync(target, { recursive: true })
+      changed.push(dir)
+    }
+  }
+  if (spec.ledger) {
+    const ledger = join(real, LEDGER_NAME)
+    if (!existsSync(ledger)) {
+      writeFileSync(ledger, LEDGER_MD, 'utf8')
+      changed.push(LEDGER_NAME)
+    }
+  }
+  const agents = join(real, AGENTS_NAME)
+  const block = blockOf(mode)
+  if (!existsSync(agents)) {
+    writeFileSync(agents, `# Project memory\n\n${block}\n\n## Notes\n\n<!-- 在这里记录项目约定、架构决策、编码规范等。每个项目独立。 -->\n`, 'utf8')
+    changed.push(AGENTS_NAME)
+  } else {
+    const current = readFileSync(agents, 'utf8')
+    const mine = current.match(modeBlockRe(mode))
+    if (mine) {
+      if (Number(mine[1]) !== CONVENTIONS_VERSION) {
+        // 同模式旧版本：只替换这一个模式的块，其余模式块一字不动。
+        atomicWrite(agents, current.replace(modeBlockRe(mode), block))
+        changed.push(`${AGENTS_NAME}(${mode} v${mine[1]}→v${CONVENTIONS_VERSION})`)
+      }
+      // 同版本：无操作。
+    } else if (ANY_MARKER_RE.test(current)) {
+      // 别的模式块已在：接在最后一个规范块后面追加本模式块。
+      const at = current.lastIndexOf(MARKER_END)
+      if (at >= 0) {
+        const at2 = at + MARKER_END.length
+        atomicWrite(agents, current.slice(0, at2) + '\n\n' + block + current.slice(at2))
+        changed.push(`${AGENTS_NAME}(+${mode})`)
+      }
+      // 有起始标记却找不到收尾（被用户截坏）：不硬修，留给用户。
+    }
+    // 无任何标记：用户自己维护的 AGENTS.md，一字不碰。
+  }
+  return { ok: true, changed }
+}
+
+function atomicWrite(target, text) {
+  const tmp = target + '.gaea-tmp'
+  writeFileSync(tmp, text, 'utf8')
+  renameSync(tmp, target)
+}
+
+// apply：挂点四件。所有异常就地吞掉（console.warn）——播种失败绝不能影响会话创建。
+//
+// 挂点选择有一段真机取证（2026-12-23）：上游 agent/created 走 scope 载体派发
+// （dsh-agent agentEvents → ctx.serial(carrier, …)），只达该 agent scope 链内的
+// 监听器或无 scope 标签的全局监听器，插件 fiber 的 ctx.on 收不到（gaea-memory 的
+// 同款挂法同样收不到，记忆块对新建会话一直靠宿主启动补播兜着——顺带修复）。而
+// agent-preset/selected 是会话日志观察器在发布边界外发的总线事件，插件收得到
+// （gaea-modelcenter 同款）。所以：
+//   ① agent-preset/selected——主挂点：板块建草稿/切预设即发，草稿创建一刻就播种，
+//     正合「随工作空间建立同步完成」；setImmediate 让一拍（发布边界内 session
+//     append 禁重入，gaea-modelcenter 同款纪律）。
+//   ② systemPrompt.context 回调——兜底：上下文装配时（首条消息/刷新）cwd 已定，
+//     同步播种保证首回合就带规范；文本恒空串，只借调用时机。
+//   ③ agent/created——留着（启动/恢复路径若经它发，接住）；收不到也无害。
+//   ④ 加载时对在场会话补播（热重载/宿主后起）。
+export function apply(ctx) {
+  const getService = (name) => {
+    try {
+      return ctx.get(name)
+    } catch {
+      return undefined
+    }
+  }
+  const cwdOf = (session) => {
+    const headerCwd = typeof session?.header?.cwd === 'string' ? session.header.cwd.trim() : ''
+    try {
+      const svc = getService('workingDirectory')
+      const v = svc && typeof svc.get === 'function' ? svc.get(session) : undefined
+      if (typeof v === 'string' && v.trim()) return v.trim()
+    } catch { /* 服务形态异常：回落 header cwd */ }
+    return headerCwd
+  }
+  const ensureSync = (session, presetOverride) => {
+    try {
+      const current = cwdOf(session)
+      if (!current) return
+      const mode = modeOf(presetOverride ?? session?.header?.agentPreset)
+      if (!mode) return
+      const result = ensureWorkspace(current, mode)
+      if (result.ok && result.changed.length) {
+        console.info(`[gaea-workspace] 已播种（${MODE_SPECS[mode].label}）：${current} -> ${result.changed.join(', ')}`)
+      }
+      return result
+    } catch (e) {
+      console.warn(`[gaea-workspace] 播种失败: ${String((e && e.message) || e)}`)
+    }
+  }
+  const ensureBySessionId = (sessionId, presetOverride) => {
+    try {
+      if (!sessionId) return
+      const agent = getService('agents')?.get?.(sessionId)
+      if (agent?.session) ensureSync(agent.session, presetOverride)
+    } catch (e) {
+      console.warn(`[gaea-workspace] 播种前置失败: ${String((e && e.message) || e)}`)
+    }
+  }
+
+  ctx.on('agent-preset/selected', (sessionId, presetId) => {
+    setImmediate(() => ensureBySessionId(sessionId, presetId))
+  })
+  ctx.on('agent/created', (payload) => {
+    setImmediate(() => ensureSync(payload?.agent?.session))
+  })
+  // 兜底回调：上下文装配时 cwd 必已定，同步播种（幂等、毫秒级），首回合就带规范。
+  ctx.effect(() => ctx.systemPrompt.context({
+    name: 'gaea-workspace',
+    order: 4200,
+    required: true,
+    interpolate: false,
+    text: (context) => {
+      try {
+        ensureSync(context?.session)
+      } catch { /* 回调里绝不抛 */ }
+      return ''
+    },
+  }), 'gaea-workspace: conventions ensure')
+  // 已在场的会话（插件热重载、宿主后起）先补上；之后的会话走上面三个挂点。
+  for (const agent of getService('agents')?.list?.() ?? []) {
+    try {
+      ensureSync(agent?.session)
+    } catch { /* 单个失败不拦别人 */ }
+  }
+}

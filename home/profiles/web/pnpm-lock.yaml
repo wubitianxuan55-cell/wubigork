@@ -86,6 +86,9 @@ importers:
       gaea-wenxue:
         specifier: link:C:/AI/Gaea/plugins/gaea-wenxue
         version: link:../../../plugins/gaea-wenxue
+      gaea-workspace:
+        specifier: link:C:/AI/Gaea/plugins/gaea-workspace
+        version: link:../../../plugins/gaea-workspace
 
 packages:
 

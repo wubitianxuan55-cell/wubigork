@@ -1,0 +1,21 @@
+{
+  "name": "gaea-workspace",
+  "version": "0.1.0",
+  "description": "Gaea 自建：工作空间文件存放规范——会话创建时按板块模式播种该模式独立命名的一棵文件树（造价/方案/聊天 各含交付·交互文件·原始文件，编程在仓库不建目录；共用 .gaea/work 与根项目文件台账），并把「哪类文件进哪个目录」规范块按模式写入工作区 AGENTS.md（上游每会话自动注入；多模式同空间并存、各一块）。V4 文件落盘规范的 V5 回归。",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
