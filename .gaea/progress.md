@@ -1,3 +1,12 @@
+## 2026-12-23 上午 工作空间文件梳理第二 pass（用户令「继续优化完善gaea，你先进行工作空间文件资料和梳理，该清理的清理」；照 12-20 文件地图「下次整理照做」四步走，work\ 顶层 20 项 = 17 目录 + 3 文件）
+
+- **删除**：`work\_archive\2026-12-20\`（12-20 归档批 131 项，约 154 MB）整目录删——地图口径「确认不要了可整目录删」，三日无人引用；删前全树复扫 reparse point 零命中。
+- **隐患摘除**：`work\tmp-ops-neg\tree\` 沙箱里指向真 `plugins\` 与真 `home\profiles\web\node_modules\` 的两根联接已摘（`cmd /c rmdir` 只摘链不追目标）——「递归删除顺联接追进真目录」的常驻隐患清零（12-22 那次事故的机制面），沙箱要用时 `build-sandbox.ps1` 重建；沙箱的配置副本、解码器与探针工具原样保留。work 下现存联接只剩 `pantheon-dsh-spike\` 三根（被引用现场，原地不动）。
+- **归档**（`work\_archive\2026-12-23\`，只移动未删除；同目录本就有 rc.4 线的 `rc4-upgrade-keep\`）：`mobile-distill-process\` ← 原顶层 `mobile-distill-2026-12-21\`（发布迭代日志 publish-e1..e12 与 dsh-go 报告原件；入库件在 `docs\research\mobile-distill-2026-12-21\`，报告里引用的克隆目录早已不在，只作经过记录）；`ws-scaffold-residue\` ← 原顶层 `tmp-ops-ws-scaffold\`（上午存放规范线的插节片段与一次性孤儿清点脚本，片段已消费进 progress/todos 首节）。
+- **归拢**：12-22 手机壳「应用已过期」事件证据九件（bmdump×2、exp.launch.log、expdialog.json、shell-expired-1/2 与 shell-state-3/4/5 截图）从顶层散件并成 `work\shell-expired-evidence-2026-12-22\`——progress 12-22 节里点名的旧散件路径以本节为准。
+- **瘦身**：`work\tmp-llama-upgrade\` 116 MB → 212 KB——删可再取的下载件（llama-b13598-vulkan.zip、b13598 解包副本、aria2.zip 与解包目录；引擎现役在 `bin\`、回滚位 `bin\bin-mainline-20261120\`，当日 SHA256 对官方清单核过）；`ab-tune.ps1` / `ab-filler.txt` / `spec-ab.ps1` 三件量具被记忆点名「留着随时可跑」，原地保留。
+- **未动与核验**：顶层其余各项经 work-refs.cjs 复核在册（45 项引用）；profile 两份在途回写（默认模型 glm-5.3-flash、主题浅色、better-sidebar autoOpenJobs、末尾 permission / ui-chat / documentpreview / genui 四条新行）是用户经设置面/插件页改的，按发版纪律随下次打包入库，本次不碰；本地引擎口（llama 8124 / whirl 8126 / Breeze 8012 / herdsman 8080）核过零监听、无引擎常驻。文件地图已增补 12-23 段（`docs\gaea-workspace-map-2026-12-20.md`）。本次梳理的插节残料在 `work\_archive\2026-12-23\cleanup-2026-12-23\`。
+
 ## 2026-12-23 上午 工作空间文件存放规范落地（用户令「各个模式应该建立一套文件存放规范，随工作空间建立同步完成」＋补令「各模式文件树单独设计——一个工作空间会被不同模式共同使用」；gaea-workspace 插件 0.1.0，未发版）
 
 - **调研（两路只读子代理 + 本机盘面）**：V4 的存放规划三层齐——切工作区自动播种 `.gaea/`（work/exports/commands/sessions/pinned/agent-todos）、每板块内嵌纪律文本（过程件 `.gaea/work/<任务名>/`、方案档成品 `交付/`〔2026-11-24 用户拍板〕、COM 交互稿 `交互文件/`、文学五目录）、跨工作空间库落用户级数据根；V5 只剩文学板块有这套（wenxue-workbench 技能＋建书旁车），造价/方案/编程/聊天全裸奔——真实现场 `D:\新工作` 四个项目：报告散在根、有的项目用户手写了 `项目文件台账.md` 自我弥补。上游 rc.4：workspace 只登记不建目录、无任何脚手架/模板机制、无 workspace/created 事件；AGENTS.md 是上游每会话自动注入的现成载体（文学书已靠它跑通）。社区盘过：dsh-workspace-settings（会话默认值）不干这件事，无现成件。
