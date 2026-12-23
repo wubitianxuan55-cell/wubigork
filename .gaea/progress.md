@@ -1,3 +1,16 @@
+## 2026-12-23 深夜 方案反馈批落地（用户令「开始」；V5.0.15 发版后第一批，提交 b553444；3094 第二次重启换新 exe）
+
+《gaea软件使用不足与优化建议-20261223.md》（太化南厂可研润色实测 17 条）四路核实（见上节）后施工，工具层五处 + 文本批三层全落地：
+
+- **longdoc_verify layout 两实 bug 修**：①图片计数滤 `pdfimages -list` 的 smask 行（解析器此前不读 type 列——带透明通道的图 image+smask 成对、同尺寸同 ppi，8 图报 16 与实测吻合，docmd/pdftext.go）；②「图面折算占版」单位硬伤（分子 in² / 分母 pt² 差 72²=5184 倍，真实 16% 报 0.0%）改 ×72 统一 + 分母改全册逐页版面合计 + 页数据缺席如实说不可算（longdocverify.go）。**稀疏页 warn**：正文页墨覆盖 <8%（封面/目录/尾页豁免）——P17 4.5%/6.6% 目视明显空白此前唯一阈值 0.5% 不告警。
+- **book 样式段只列在用**：document.xml 的 w:pStyle 收集在用集，声明未引用的内置标题样式给计数不逐条列（Heading 3~9 噪音收口）。
+- **provenance 口径纯度门（新 action）**：bad_keys/forbidden（禁用与旧口径词，否定语境排除复用既有口径）+ required（现行口径必备词）——扫描面 docx 正文含表格 + **全部页眉 + 全部页脚**（页眉页脚正文此前任何工具都扫不到，反馈 5.4 点名）或 pdf 逐页文本；图内文字不在文本层，回执点名走图中文本清单/OCR。
+- **chart_gen 扩面**：waterfall 瀑布/桥图（values=增减量、正绿负红、累计台阶+虚线连接线、show_total 追加合计柱）与 tornado 敏感性龙卷风（恰 2 系列绕 baseline 左右展开）；baseline 参考虚线、thousands 千分位（标签+刻度）；回执附**图中文本清单**（图内渲染出的全部文字，口径审计用——反馈 4.3）。真渲染冒烟 2 例（瀑布/龙卷风出图+清单）。
+- **create_docx.py 表格三件套**：列宽按内容权重写 tblGrid（等宽压长文本列的 LibreOffice 坑）、表头跨页重复 w:tblHeader、行不拆分 w:cantSplit、表题注 keepNext 跟表体同页（反馈 3.4）。工作区播种脚本查找序=工作区副本优先，全工作区只有黄甲有一份旧副本（留观；造价/方案工作区均无副本，内嵌新版即生效）。
+- **文本批三层**：proposal-longform 新增「改版 / 精编既有报告」节（底稿口径门=候选底稿卡+口径卡+冲突一句话确认+旧稿归档；篇幅预算默认保长不扩写；图表预算/一图一结论；口径纯度门参数示例）+ description 与图件路由更新（waterfall/tornado/图中文本清单）；proposal-review 四查扩五查（口径纯度节）；proposal 预设行六处同步（对齐口径加底稿门与篇幅预算句、六门五查、chart 清单、交稿五查、记忆段补「检索为空回退扫台账现行口径段建口径卡 + 口径确认当场 remember」——同造价款）；播种方案块 v3 加改版口径行（CONVENTIONS_VERSION 3，已播种工作区下次会话自动整块刷新）；check-patch-yaml 钉面更新（六门/provenance/waterfall/tornado/图中文本清单）；workspace 冒烟 34 项（+1 改版口径断言）。
+- **记档不立项**：TOC 对账独立 action（自有链 longdoc_build 两遍法已保证目录准确，任意 docx 写回与 Report Composer 同批拍板）；Report Composer 整套、docx 结构级编辑（docx_edit_blocks）、chart_validate 独立工具、文本-线条交叉检查（figure_layout 注释钉了误伤面——表格线穿字底等正常排版会被大量误伤）。
+- **验证与生效**：go test 全仓 17 包绿 + vet；check-patch-yaml OK；chart 真渲染测试过；workspace 冒烟 34 项绿；verify-all 22 步全绿（22 步 81s 全绿）。3094 于 20:44 第二次重启（用户确认「我没有在用」后走窗口）：宿主停→三 exe 换新（口径纯度/图中文本/tblHeader marker 实证）→编排层起（围栏 401、令牌 20:44 新鲜）；顺带清掉 20:17 干净树验证 --keep 留下的 3095 临时 boot。方案批新工具与预设行、播种块 v3 自本轮重启与新会话全量生效。
+
 ## 2026-12-23 晚 V5.0.15 发版（用户令「重启gaea，git打包升级，做好文件记录和记忆更新」；分支 V5.0.15，导包点见远端头）
 
 - **收口范围（自 V5.0.14 导包点 5883eea 起 12 个提交）**：基座 rc.2→rc.4（1a0122c→54d24d1→8200ae8，chat allow 修 face=5）、工作空间文件存放规范（a53bf8f）与梳理第二 pass（229d61f）、造价+方案混合需求定案（53c2529）、造价工具链丰宁 2632 实测反馈批（923d892）、用户设置面在途回写 chore(profiles)（2432328：默认模型 glm-5.3-flash、主题浅色、autoOpenJobs、权限预设三档）、升版（f1056db：package/lock + ACP clientInfo + 绘梦字样重建 + 两份 AGENTS 与 README 版本线，README 基座口径同步更正 rc.4）。发布记录 `docs/gaea-v5.0.15-release-notes-2026-12-23.md`。
