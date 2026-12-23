@@ -41,6 +41,16 @@ var opHandlers = map[string]func(*excelize.File, Op) (string, error){
 	"copy_range":        applyCopyRange,
 	"clear_where":       applyClearWhere,
 	"clone_rows":        applyCloneRows,
+
+	// ── V5 修订（2026-12-23 丰宁 2632 实测反馈批）：版式原语——样式/打印区/
+	// 筛选/校验/行高/折叠方向全部走这里，不再冒 openpyxl 整簿脚本重写工作簿
+	// 弄丢样式与大纲的风险。──
+	"copy_row_style":      applyCopyRowStyle,
+	"set_print_area":      applySetPrintArea,
+	"set_auto_filter":     applySetAutoFilter,
+	"set_data_validation": applySetDataValidation,
+	"set_row_height":      applySetRowHeight,
+	"set_sheet_props":     applySetSheetProps,
 }
 
 func applySetFormula(f *excelize.File, op Op) (string, error) {
@@ -1345,6 +1355,210 @@ func applySetRowOutline(f *excelize.File, op Op) (string, error) {
 		return fmt.Sprintf("折叠 %s（级别 %d，已收起）", scope, op.Level), nil
 	}
 	return fmt.Sprintf("设置行大纲 %s（级别 %d）", scope, op.Level), nil
+}
+
+// ── V5 修订（2026-12-23 丰宁 2632 实测反馈批）：版式原语。R14/R15 的教训是
+// 为刷样式/扩打印区被迫 openpyxl 整簿 load→save，_style 与 outlineLevel 的
+// 错位残留跟着写回去、三色规范静默损坏——这些动作全部收进 op 原语，走
+// excelize + 保存后自动重算的既有兜底。──
+
+// applyCopyRowStyle 把原型行 srcRow 的样式逐列刷到 range 覆盖的行区间：
+// 清单/定额/明细三色规范、边框、数字格式按原型整行还原。srcRow 不在 range 内
+// 时取的是原型；在 range 内也没关系（自己刷自己）。
+func applyCopyRowStyle(f *excelize.File, op Op) (string, error) {
+	if op.SrcRow < 1 {
+		return "", fmt.Errorf("srcRow 缺失（原型行号，从 1 起）")
+	}
+	if op.Range == "" {
+		return "", fmt.Errorf("range 缺失（目标行区间，如 A310:N400——列决定刷哪些列）")
+	}
+	coords, err := parseRange(op.Range)
+	if err != nil {
+		return "", err
+	}
+	r1, c1, r2, c2 := coords[0], coords[1], coords[2], coords[3]
+	if (c2-c1+1)*(r2-r1+1) > maxCellsPerOp {
+		return "", fmt.Errorf("样式区域过大（超过 %d 格）", maxCellsPerOp)
+	}
+	// 逐列取原型行样式 ID：同列一个 ID，刷整列区间。
+	styleByCol := map[int]int{}
+	for c := c1; c <= c2; c++ {
+		axis, _ := excelize.CoordinatesToCellName(c, op.SrcRow)
+		id, err := f.GetCellStyle(op.Sheet, axis)
+		if err != nil {
+			return "", fmt.Errorf("读原型行 %s 样式失败: %w", axis, err)
+		}
+		styleByCol[c] = id
+	}
+	for r := r1; r <= r2; r++ {
+		for c := c1; c <= c2; c++ {
+			axis, _ := excelize.CoordinatesToCellName(c, r)
+			if err := f.SetCellStyle(op.Sheet, axis, axis, styleByCol[c]); err != nil {
+				return "", fmt.Errorf("刷 %s 样式失败: %w", axis, err)
+			}
+		}
+	}
+	extra := ""
+	if op.CopyHeight {
+		h, err := f.GetRowHeight(op.Sheet, op.SrcRow)
+		if err != nil {
+			return "", fmt.Errorf("读原型行高失败: %w", err)
+		}
+		for r := r1; r <= r2; r++ {
+			if err := f.SetRowHeight(op.Sheet, r, h); err != nil {
+				return "", fmt.Errorf("刷第 %d 行高失败: %w", r, err)
+			}
+		}
+		extra += "｜行高"
+	}
+	if op.CopyOutline {
+		lv, err := f.GetRowOutlineLevel(op.Sheet, op.SrcRow)
+		if err != nil {
+			return "", fmt.Errorf("读原型行大纲失败: %w", err)
+		}
+		for r := r1; r <= r2; r++ {
+			if err := f.SetRowOutlineLevel(op.Sheet, r, lv); err != nil {
+				return "", fmt.Errorf("刷第 %d 行大纲失败: %w", r, err)
+			}
+		}
+		extra += "｜大纲级别"
+	}
+	return fmt.Sprintf("按第 %d 行原型刷样式 %s（%d 行 × %d 列%s）", op.SrcRow, op.Range, r2-r1+1, c2-c1+1, extra), nil
+}
+
+// applySetPrintArea 设置工作表打印区域（内置定义名 _xlnm.Print_Area，表级）。
+// range="auto" 按当前实际内容范围整段设——模板扩行后打印区停在旧范围就是这个 op 修。
+func applySetPrintArea(f *excelize.File, op Op) (string, error) {
+	if op.Range == "" {
+		return "", fmt.Errorf("range 缺失（打印区域如 A1:N310，或 \"auto\"=按实际内容范围）")
+	}
+	ref := op.Range
+	if strings.EqualFold(ref, "auto") {
+		coords, err := usedRangeCoords(f, op.Sheet)
+		if err != nil {
+			return "", err
+		}
+		tl, _ := excelize.CoordinatesToCellName(coords[1], coords[0], true)
+		br, _ := excelize.CoordinatesToCellName(coords[3], coords[2], true)
+		ref = tl + ":" + br
+	} else {
+		coords, err := parseRange(ref)
+		if err != nil {
+			return "", err
+		}
+		tl, _ := excelize.CoordinatesToCellName(coords[1], coords[0], true)
+		br, _ := excelize.CoordinatesToCellName(coords[3], coords[2], true)
+		ref = tl + ":" + br
+	}
+	// 打印区是簿级定义名（表级作用域）；重设前先删旧的，避免 ErrDefinedNameDuplicate。
+	_ = f.DeleteDefinedName(&excelize.DefinedName{Name: "_xlnm.Print_Area", Scope: op.Sheet})
+	refers := fmt.Sprintf("'%s'!%s", strings.ReplaceAll(op.Sheet, "'", "''"), ref)
+	if err := f.SetDefinedName(&excelize.DefinedName{Name: "_xlnm.Print_Area", RefersTo: refers, Scope: op.Sheet}); err != nil {
+		return "", fmt.Errorf("设置打印区域失败: %w", err)
+	}
+	return fmt.Sprintf("打印区域 %s!%s（旧打印区已替换）", op.Sheet, ref), nil
+}
+
+// applySetAutoFilter 设置自动筛选范围；range="auto" 按实际内容范围。
+// 筛选/校验范围停在模板旧行数（扩行后不跟随）的问题同理。
+func applySetAutoFilter(f *excelize.File, op Op) (string, error) {
+	if op.Range == "" {
+		return "", fmt.Errorf("range 缺失（筛选范围如 A5:N310，或 \"auto\"）")
+	}
+	ref := op.Range
+	if strings.EqualFold(ref, "auto") {
+		coords, err := usedRangeCoords(f, op.Sheet)
+		if err != nil {
+			return "", err
+		}
+		tl, _ := excelize.CoordinatesToCellName(coords[1], coords[0])
+		br, _ := excelize.CoordinatesToCellName(coords[3], coords[2])
+		ref = tl + ":" + br
+	}
+	if err := f.AutoFilter(op.Sheet, ref, []excelize.AutoFilterOptions{}); err != nil {
+		return "", fmt.Errorf("设置筛选失败: %w", err)
+	}
+	return fmt.Sprintf("筛选范围 %s!%s（旧筛选已替换）", op.Sheet, ref), nil
+}
+
+// applySetDataValidation 新增数据校验（下拉 list 或数值区间）。注意：这是
+// **追加**一条校验，不改、不删旧校验——模板旧范围里的既有校验仍在。扩行后
+// 「校验只到旧行数」的修法 = 同一规则再对新区间加一条（同格两条同规则无害）。
+func applySetDataValidation(f *excelize.File, op Op) (string, error) {
+	if op.Range == "" {
+		return "", fmt.Errorf("range 缺失（校验作用范围，如 E10:E310）")
+	}
+	dv := excelize.NewDataValidation(true)
+	switch {
+	case len(op.List) > 0:
+		if err := dv.SetDropList(op.List); err != nil {
+			return "", fmt.Errorf("设置下拉选项失败: %w", err)
+		}
+	case op.NumType != "" && op.NumMin != nil && op.NumMax != nil:
+		var t excelize.DataValidationType
+		switch strings.ToLower(op.NumType) {
+		case "decimal":
+			t = excelize.DataValidationTypeDecimal
+		case "whole":
+			t = excelize.DataValidationTypeWhole
+		default:
+			return "", fmt.Errorf("numType 只支持 decimal（小数）| whole（整数）")
+		}
+		if err := dv.SetRange(*op.NumMin, *op.NumMax, t, excelize.DataValidationOperatorBetween); err != nil {
+			return "", fmt.Errorf("设置数值区间失败: %w", err)
+		}
+	default:
+		return "", fmt.Errorf("校验规则缺失：list 给下拉选项数组，或 numType+numMin+numMax 给数值区间")
+	}
+	dv.SetSqref(op.Range)
+	if err := f.AddDataValidation(op.Sheet, dv); err != nil {
+		return "", fmt.Errorf("追加数据校验失败: %w", err)
+	}
+	kind := "数值区间校验"
+	if len(op.List) > 0 {
+		kind = fmt.Sprintf("下拉校验（%d 项）", len(op.List))
+	}
+	return fmt.Sprintf("%s → %s!%s（追加式：旧校验仍在原范围）", kind, op.Sheet, op.Range), nil
+}
+
+// applySetRowHeight 设置行高（磅）。清单特征长文本叠字的修法之一（配合
+// copy_row_style 的行高刷与 wrapText）。
+func applySetRowHeight(f *excelize.File, op Op) (string, error) {
+	if op.Row < 1 {
+		return "", fmt.Errorf("row 缺失（起始行号）")
+	}
+	if op.Height <= 0 {
+		return "", fmt.Errorf("height 缺失或非法（磅，如 15、30）")
+	}
+	count := op.Count
+	if count <= 0 {
+		count = 1
+	}
+	if count > maxCellsPerOp {
+		return "", fmt.Errorf("行数过大（超过 %d 行）", maxCellsPerOp)
+	}
+	for r := op.Row; r < op.Row+count; r++ {
+		if err := f.SetRowHeight(op.Sheet, r, op.Height); err != nil {
+			return "", fmt.Errorf("设置第 %d 行高失败: %w", r, err)
+		}
+	}
+	return fmt.Sprintf("行高 %.1f 磅 → %s 第 %d~%d 行", op.Height, op.Sheet, op.Row, op.Row+count-1), nil
+}
+
+// applySetSheetProps 设置工作表属性（当前只暴露折叠方向：汇总行在明细下方）。
+// 三色规范要求 summaryBelow=false（明细在上、汇总在下时 Excel 的折叠才不反向）。
+func applySetSheetProps(f *excelize.File, op Op) (string, error) {
+	if op.SummaryBelow == nil {
+		return "", fmt.Errorf("summaryBelow 缺失（true=汇总在明细下方，false=上方；三级树样表用 false）")
+	}
+	if err := f.SetSheetProps(op.Sheet, &excelize.SheetPropsOptions{OutlineSummaryBelow: op.SummaryBelow}); err != nil {
+		return "", fmt.Errorf("设置工作表属性失败: %w", err)
+	}
+	what := "汇总在明细上方（summaryBelow=false）"
+	if *op.SummaryBelow {
+		what = "汇总在明细下方（summaryBelow=true）"
+	}
+	return fmt.Sprintf("%s 工作表属性：%s", op.Sheet, what), nil
 }
 
 // cellWriteValue 把读到的原始值按源格类型还原成写回用的值（sort / copy_range /

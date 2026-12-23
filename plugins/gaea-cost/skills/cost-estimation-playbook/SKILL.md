@@ -3,7 +3,7 @@ name: cost-estimation-playbook
 description: "造价运行模式的 workcost 测算工作流总纲：五步工作流（读资料→查库→样表编制→两道门→入库复核）、资料优先级与清单口径、录入链 import_open→add→check→commit、归类与口径纪律细则。涉及造价库导入、整理或维护前必读。"
 ---
 
-> 【工具面·DSH 会话侧】（2026-12-16 校准）read_file→read、write_file→write；format_convert **已开通**（docx/xlsx/pptx/pdf 转 Markdown；to=xlsx/to=docx 走本机 WPS）；office_edit 属 **COM 实时档七件**（本机装 Office/WPS 时在工具列，在用户开着的窗口里改、保存走 office_save）；**move_file 未开通**——正名交付直接用 write 按绝对路径写最终文件名；文件被用户开着锁住时走 COM 实时档，或另名交付并在交付说明里点明最新文件名。xlsx_apply / xlsx_recalc / xlsx_audit 已接入会话工具面（全名 mcp__gaea-cost__xlsx_recalc 等）——第 1 道门照常：xlsx_apply 填表（保存后自动公式重算，格式类小改也走它）→ xlsx_recalc 重算 → import_project 对账。检索口径：字面匹配 + 别名展开（砼↔混凝土），无同义语义召回。
+> 【工具面·DSH 会话侧】（2026-12-23 校准）read_file→read、write_file→write；format_convert **已开通**（docx/xlsx/pptx/pdf 转 Markdown；to=xlsx/to=docx 走本机 WPS）；office_edit 属 **COM 实时档七件**（本机装 Office/WPS 时在工具列，在用户开着的窗口里改、保存走 office_save）；**move_file 未开通**——正名交付直接用 write 按绝对路径写最终文件名；文件被用户开着锁住时走 COM 实时档，或另名交付并在交付说明里点明最新文件名。xlsx_apply / xlsx_recalc / xlsx_audit 已接入会话工具面（全名 mcp__gaea-cost__xlsx_recalc 等）——第 1 道门照常：xlsx_apply 填表（保存后自动公式重算）→ xlsx_recalc 重算 → import_project 对账。**版式与格式类改动一律走 xlsx_apply 原语**（2026-12-23 批：copy_row_style 原型刷样式 / set_row_outline 折叠 / set_row_height / set_print_area / set_auto_filter / set_data_validation / set_sheet_props——严禁 openpyxl 整簿 load→save 刷样式）；xlsx_audit 除公式面外查三级树**结构体检**（序号/大纲/三色规范）与**版面深检**（打印区/筛选/校验覆盖、合并格压数据、wrap 行高、数字格式吞小数）。检索口径：字面匹配 + 别名展开（砼↔混凝土），无同义语义召回。
 
 
 # 成本测算工作流（造价运行模式）
@@ -21,7 +21,7 @@ description: "造价运行模式的 workcost 测算工作流总纲：五步工�
 3. **取样表、读说明书**：cost_library action=template 取测算样表（版式真源），旁边同时落一份《使用说明书》md——动表前先 read_file 读它。
 4. **查库定价**：**定额先查后建**——每道工序先 cost_project action=quotas 带 specialty 搜库内同专业定额，有同工序同规格的就填库内编码与名称，库里没有才新建（清单只能挂定额、不直挂工料机；三层各拆到哪为止见 cost-estimate 技能「清单 / 定额 / 工料机」一节）。工料机同样先查后建：cost_project action=quotas / resources（带 specialty）查本专业定额与工料机价，填进样表的工料机价格表。本专业没有的定额，用 cost_library action=borrow_quota 以外专业的同类定额为底生成本专业的（含量行照搬，按本项目特征核对调整）。**样表每组 2 个定额块、每块 4 行明细只是示例槽位，数量没有上限**：一条清单挂几个定额块、一条定额写几行明细，按真实工序与消耗定；槽位不够就在块内插行（配方见说明书第三节），不要迁就槽位删工序、硬拆定额，也不要只写 4 行就停。**新建的定额逐条过 cost-estimate 技能的「编定额自查清单」**（复用性 / 摊销与进出场本体口径 / 工况参数 / 扩大基数 / 系数守恒 / 不设纯材料定额 / 买来的服务写外委）；可询价的成品或服务做单资源定额，在定额行备注写「单资源定额：<是什么>」。
 5. **填表**：综合单价表按三级树表填（清单 → 定额 → 人工·材料·机械·外委明细，行型看层级列）；清单表给工程量 / 分部；封面 B2 写项目名；费用汇总填费率。**在样表上扩、不要脚本整簿重生成**：块数、组数不够用 xlsx_apply 的 clone_rows（配方见 cost-estimate 技能），值用 fill_range / set_value 批量填——ops 多就让脚本生成 ops_json（**xlsx_apply 保存后自动公式重算，格式类小改——折叠 / 缩进 / 列宽——一律走它，不要整簿脚本**）。脚本整簿重生成的做法实测十三轮里结构 bug 不断，样表的合并格、折叠级别也跟着丢，每轮还得人工核对全表。用户要紧凑布局或多级折叠时才整簿脚本，并守说明书第三节的五条铁律（2026-12-01 实测：整簿脚本十二轮里引用错位两次、残留旧序号一次；2026-12-17 补第五条——openpyxl 保存后必须重算）。
-6. **两道门**：xlsx_recalc（回执写「零错误，达到交付门」才算过）→ cost_library import_project dry_run=true（回执的「工作簿内对账」要打勾、「疑似明细行溢出」要为 0——那是拿工作簿自己的缓存值逐级复算金额链，对不上就是公式链断了，回表修）。
+6. **两道门**：xlsx_recalc（回执写「零错误，达到交付门」才算过）→ cost_library import_project dry_run=true（回执的「工作簿内对账」要打勾、「疑似明细行溢出」要为 0、「缺价红牌」要为 0、「换算系数×单位族」红牌要为 0——对账是拿工作簿自己的缓存值逐级复算金额链外加系数×单位族机检；0 价拆在独立红牌段按受影响金额排榜，全部补实才能过门。长回执逐类核对加 export_receipt=true 落全量 JSON）。
 7. **交用户检查，同意后入库（红线）**：把工作簿交给用户（可点击路径 + 直接费 / 含税合计 + 过门结论 + 已知遗留），**等用户明确说可以入库**，才去掉 dry_run 正式 import_project（会弹确认卡）。演练通过不等于可以入库；半成品草稿入库会污染造价库，事后修改很麻烦。入库后 cost_audit 复核。
 
 ## 库内维护与机检（cost_project_apply / cost_audit）
@@ -34,7 +34,7 @@ description: "造价运行模式的 workcost 测算工作流总纲：五步工�
 - **定额修订留痕**：重导测算簿或 save_quota 改了既有定额的名称 / 单位 / 备注 / 含量行，旧版自动存快照（内容没变不留）；save_quota 演练回执先给「将改动」，正式回执点名「定额修订留痕」，历次版本用 cost_library action=quota_history code=<定额码> 查。改既有定额前看一眼谁在用它——所有引用它的项目下次读取即按新含量重算。
 - **机检与复检**：cost_audit 对项目跑确定性机检。**HardCount>0 必须先修复再交付**（身份/单位缺失、无计价路径、定额悬空、资源悬空、计量标准悬空、清单 0 行空壳；资源悬空的回执附可改的回存骨架）；信息项（费率>1、规格档错配、引用的资源属于别的地区、跨项目查漏、库级健康）汇报给用户判断，不阻塞。改过数据后的复检看回执头部**数据指纹**（清单行数+挂接条数+定额含量摘要+四费率——挂接或含量变了指纹必变）——指纹没变就是旧结果，不得当复检通过。
 - **交付三律**（导出库内测算表时同样适用；交付 xlsx 用 xlsx 能力导出并在正文给可点击路径）：
-   - **版面先行**：生成脚本先定打印设置——长表（≥10 列）横向 A4+按宽适应一页+表头行重复；xlsx_audit 的版面段是确定性判据（纵向长表未适应=⚠ 压扁告警），**视觉模型不判版式**（实测整册压成单列它仍答「版式清晰规范」）。
+   - **版面先行**：生成脚本先定打印设置——长表（≥10 列）横向 A4+按宽适应一页+表头行重复；xlsx_audit 的版面段是确定性判据（纵向长表未适应=⚠ 压扁告警），**视觉模型不判版式**（实测整册压成单列它仍答「版式清晰规范」）。**扩行后打印区 / 筛选 / 数据校验只到旧行数**也是 ⚠（2026-12-23 批：xlsx_audit 版面深检比对实际内容范围）——用 xlsx_apply 的 set_print_area / set_auto_filter（range="auto"）与 set_data_validation 修。三级树样表交付前看「结构体检」段：序号连续性 / 大纲级别×行型 / 三色规范原型比对要零 ⚠，错位用 copy_row_style(srcRow=原型行, copyOutline=true) 整段刷回。
    - **勾稽恒等式**：交付前核对——导出表内合计==cost_project action=summary 的现算直接费；每行人+材+机==合价（手填价行整价归材料）；汇总行填**金额**不是单价（实测填错单价差出百万量级，靠 594 公式重算才暴露）。对不上先看 summary 的**分部小计**定位是哪一块：库内口径是每条定额单价舍到分、清单综合单价取到分再乘工程量，工作簿三层都要 ROUND（见 cost-estimate 技能），对齐后一致（综合单价差 ±0.01 是舍入位次差，不用查；差得更多才查）。
    - **落盘**：.gaea/work/ 写过程件 + 正式交付写 `造价/交付/`（工作区 AGENTS.md「文件存放规范」节为事实源）+ write 按绝对路径落正式名。
    - **正名交付**：固定文件名 + write 覆盖同一文件名，不逐轮换文件名堆版本；用户开着文件锁住时走 COM 实时档（office_open → office_edit → office_save）实时改，或另名交付并在交付说明里点明最新文件名。

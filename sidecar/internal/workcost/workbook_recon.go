@@ -23,6 +23,7 @@ package workcost
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 )
 
@@ -48,6 +49,8 @@ var reconKindLabel = map[string]string{
 	"total":       "费用汇总直接费 ≠ 清单表合价合计",
 	"empty_price": "工料机价格表有编码没有单价",
 	"dup_quota":   "同一清单重复挂同一条定额",
+	"coef_family": "换算系数与定额单位族不符（疑似 ×10/×100 错位）",
+	"dim_mismatch": "清单与定额量纲不同族（借用口径待确认）",
 }
 
 // Text 回执里的一行。
@@ -56,7 +59,8 @@ func (is ReconIssue) Text() string {
 	if is.Row > 0 {
 		head += fmt.Sprintf("（第 %d 行）", is.Row)
 	}
-	if is.Kind == "empty_price" || is.Kind == "dup_quota" {
+	// 系数/量纲类不带金额链（shown/expect 是系数或空），按点名+修法口径出。
+	if is.Kind == "empty_price" || is.Kind == "dup_quota" || is.Kind == "dim_mismatch" {
 		return head + "——" + is.Detail
 	}
 	return fmt.Sprintf("%s：表内 %.2f / 应为 %.2f（差 %+.2f）——%s", head, is.Shown, is.Expect, is.Expect-is.Shown, is.Detail)
@@ -129,6 +133,14 @@ func WorkbookRecon(b *ProjectBundle) []ReconIssue {
 		}
 		if dup {
 			continue
+		}
+		// 换算系数 × 单位族 / 量纲不同族（2026-12-23 丰宁 2632 实测 B4：100m² 定额
+		// 填 F=1，11 组单价虚高 100 倍、错 600 多万——公式链与初版演练都拦不住，
+		// 因为系数本身是「合法值」，错的是它与定额单位的关系。确定性判据：
+		// 清单与定额单位同族同期数 → 期望系数 = 清单基数/定额基数，偏离 ≥5 倍红牌；
+		// 量纲不同族（m³ 挂 m²）→ 提示核实借用口径）。
+		for _, blk := range blocks {
+			checkFactorFamily(it, blk, &issues)
 		}
 		var (
 			lineCount   int
@@ -212,4 +224,110 @@ func WorkbookRecon(b *ProjectBundle) []ReconIssue {
 		}
 	}
 	return issues
+}
+
+// ── 换算系数 × 单位族（V5 修订 2026-12-23 丰宁 2632 反馈 B4）──
+
+// unitScale 识别扩大基数单位："100m²"→(100,"m²")；"m³"→(1,"m³")；认不出→(0,"")。
+// 只认本检需要的记量单位；中文单位、台次、樘等不参与（保守，不误报）。
+var reUnitScale = regexp.MustCompile(`^(1000|100|10)?\s*(m²|m³|m|t|kg|g|l)$`)
+
+func unitScale(u string) (scale int, dim string) {
+	u = strings.NewReplacer("㎡", "m²", "M²", "m²", "M³", "m³", "M³", "m³",
+		"m2", "m²", "m3", "m³", "M2", "m²", "M3", "m³", " ", "").Replace(u)
+	m := reUnitScale.FindStringSubmatch(u)
+	if m == nil {
+		return 0, ""
+	}
+	scale = 1
+	if m[1] != "" {
+		fmt.Sscanf(m[1], "%d", &scale)
+	}
+	return scale, m[2]
+}
+
+// unitFamily 量纲族：m²/m³/m/l 各一族（几何错挂就是这几族互串），质量三族合一
+// （t↔kg↔g 是合法换算，不因记法不同报）。其余单位空族=不参与。
+func unitFamily(dim string) string {
+	switch dim {
+	case "m", "m²", "m³", "l":
+		return dim
+	case "t", "kg", "g":
+		return "质量"
+	}
+	return ""
+}
+
+// checkFactorFamily 一块定额的换算系数对它的单位族核期望值（系数 0/空按 1 计，
+// 与 blockFactor 同口径）。同族同期数：期望 = 清单基数 / 定额基数，偏离 ≥5 倍或
+// ≤1/5 红牌（丰宁实测：100m² 填 F=1 → ×100）。量纲不同族（体积挂面积）点名
+// 核实——清单 m³ 挂 m² 地面定额的错套就是这形态。借用口径确属有意时在编制
+// 说明写明，本项仍会点名（红牌是检查项，不是拒绝项）。
+func checkFactorFamily(it *ProjectItem, blk ProjectQuotaBlock, issues *[]ReconIssue) {
+	itemUnit := strings.TrimSpace(it.Unit)
+	quotaUnit := strings.TrimSpace(blk.Unit)
+	if quotaUnit == "" {
+		quotaUnit = itemUnit // 定额块单位空=跟随清单单位（解析口径）
+	}
+	if itemUnit == "" || quotaUnit == "" {
+		return
+	}
+	iScale, iDim := unitScale(itemUnit)
+	qScale, qDim := unitScale(quotaUnit)
+	if iDim == "" || qDim == "" {
+		return
+	}
+	iFam, qFam := unitFamily(iDim), unitFamily(qDim)
+	if iFam == "" || qFam == "" {
+		return
+	}
+	if iFam != qFam {
+		if iFam == "质量" && qFam == "质量" {
+			return
+		}
+		*issues = append(*issues, ReconIssue{Kind: "dim_mismatch", Code: it.Code, Row: blk.Row,
+			Detail: fmt.Sprintf("清单单位「%s」挂定额单位「%s」（%s）——量纲不同族，核实是不是错套（丰宁实测：导流沟 m³ 按 m² 地面计）；确属借用口径就在编制说明写明换算说明", itemUnit, quotaUnit, blk.Code)})
+		return
+	}
+	if iDim != qDim {
+		return // 同族不同 token（l↔m³、t↔kg）：合法换算，不核系数
+	}
+	expected := float64(iScale) / float64(qScale)
+	if expected <= 0 {
+		return
+	}
+	f := blockFactor(blk.Factor)
+	ratio := f / expected
+	if ratio < 5 && ratio > 0.2 {
+		return
+	}
+	impact := 0.0
+	if blk.Amount != 0 && it.Quantity > 0 {
+		impact = math.Abs(f-expected) * blk.Amount * it.Quantity
+	}
+	detail := fmt.Sprintf("定额 %s「%s」单位 %s，清单单位 %s → 期望系数 %s，实际 %s（偏离 %.0f 倍）——丰宁实测 100m² 填 F=1 一类错位，11 组虚高 100 倍错 600 多万；改定额行工程量列并重算",
+		blk.Code, blk.Title, quotaUnit, itemUnit, factorText(expected), factorText(f), ratio)
+	if impact > 0.005 {
+		detail += fmt.Sprintf("；按缓存值估算金额影响 %s", clMoneyLite(impact))
+	}
+	*issues = append(*issues, ReconIssue{Kind: "coef_family", Code: it.Code, Row: blk.Row, Shown: f, Expect: expected, Detail: detail})
+}
+
+// factorText 系数的展示（0.01 不显示成科学计数）。
+func factorText(v float64) string {
+	switch {
+	case v == float64(int64(v)):
+		return fmt.Sprintf("%d", int64(v))
+	case v*100 == float64(int64(v*100)):
+		return fmt.Sprintf("%.2f", v)
+	}
+	return fmt.Sprintf("%g", v)
+}
+
+// clMoneyLite 金额影响的大数展示（万位可读）。
+func clMoneyLite(v float64) string {
+	if v >= 10000 {
+		return fmt.Sprintf("%.2f 万", v/10000)
+	}
+	return fmt.Sprintf("%.2f 元", v)
 }

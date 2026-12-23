@@ -142,6 +142,60 @@ V4 源码树与 V4 库。
   路径正名）、同码多档警示入 cost-estimate 易错点、十项口径表加第 11 项
   「含量真源」。
 
+### V5 自有修订（2026-12-23 丰宁 2632 实测反馈批）
+
+《软件使用反馈与优化建议_20261223.md》（丰宁皮革土壤修复项目 R1–R16 多轮
+编制与重审的一线反馈）逐条代码审计后落地；前两轮（025A / 025 修订轮）已否
+项照旧维持。工具层五处 + 文本批：
+
+- `xlsxedit`（Op + apply_one.go）：六个版式原语 op——`copy_row_style`（按原型
+  行整段刷样式，可 copyHeight/copyOutline 连行高与大纲级别）、`set_print_area`
+  （内置定义名 `_xlnm.Print_Area`，range="auto" 按实际内容范围）、
+  `set_auto_filter`、`set_data_validation`（list 下拉 / decimal·whole 区间，
+  追加式）、`set_row_height`、`set_sheet_props`（OutlineSummaryBelow 折叠方向）。
+  反馈 A1/A2 的主修：R14/R15 为刷版式被迫 openpyxl 整簿脚本，样式错位残留
+  静默损坏三色规范——此后版式修复全走 op 原语。
+- `xlsxedit/structure.go`（新）：三级树结构体检引擎——A 列序号连续性
+  （清单 n / 定额 n.b / 明细 n.b.k）、疑似缺序号、大纲级别×行型（1/2/3）、
+  行型内样式与原型行（众数样式 ID）比对、折叠初始态；`officetools/audit.go`
+  渲染「结构体检」段（每类给总数 + 样例行）。
+- `officetools/audit.go`：版面段扩成深检——打印区/筛选/数据校验覆盖实际内容
+  范围（模板扩行停在旧行数）、合并格压数据区、wrap 长文本行高估算、数字格式
+  把 (0,1) 小数显示成 0（`#,##0` 显示 0.05 的坑，反馈 B3 的「人眼半边」）；
+  反馈 D1 主修。
+- `workcost`（workbook_recon.go + projectimport_sheets.go）：演练对账新增
+  「换算系数×单位族」红牌（期望系数 = 清单基数 ÷ 定额基数，偏离 ≥5 倍点名并
+  按缓存值估金额影响——反馈 B4 主修，丰宁 100m² 填 F=1 错 600 万）与
+  「量纲不同族」确认（m³ 挂 m² 一类，B5 部分）；清单表按名称关键词识别
+  「暂列金额/暂估价/计日工/总承包服务费」备查行，自动跳过不进清单直接费
+  （反馈 B2 主修，7 行暂列报对账差 319 万）。
+- `costlib`（pricered.go 新 + library.go + schema.go）：演练回执「缺价红牌」
+  独立段（0 价从对账不平拆出，按受影响清单合价排榜、带消耗量——反馈 A3
+  主修）；`export_receipt=true` 演练全量清单落 `.gaea/work/receipts/*.json`
+  （反馈 B1 主修，终端逐段 12 条截断的出路）。
+- `docmd/render.go` + `officetools/docrender.go`：pages 支持多段一次调用
+  （"1-3,10,46"，逐段 pdftoppm、去重合并）；渲染前只清本请求区间的旧页 PNG
+  （同 rev 共享目录的并行/连发调用不再互踩——反馈 E2 的 page not found
+  根因修复；全档渲染与 longdocs 语义不变）。
+- 同步文本批：cost-estimate（工具面注记重写 / 0 价红牌纪律 / 系数守恒补机检 /
+  单资源定额人工口径必确认 / 信息价 CSV 清洗入库路径 / 备查行口径 / 修订纪律
+  加「版式只走原语」/ 两道门加红牌项 / 费率显示格式更正）、playbook（工具面 /
+  两道门 / 版面先行）、soil-remediation-costing（询价待办改红牌口径）、cost
+  预设行工具面句、使用说明书（样式复制改指 copy_row_style / 交付门清单加
+  结构体检行）。
+
+  审计更正反馈一处与事实不符：费率解析读 `RawCellValue` 存储值、显示格式从不
+  参与（0.00015 吃零的历史决策）——「改 0.00% 才识别」的真实修因是重算出了
+  缓存值；显示成 0 只骗人眼，由版面深检的「数字格式吞小数」项管住。
+
+  记档不立项（含前两轮已否维持）：价格状态/置信度 schema 字段（共享 schema
+  迁移牵 V4，待拍板）、综合单价统计离群黄牌（噪声面先看系数规则实战）、
+  名称语义错套 INFO（intake same/near/param 已有体系）、单资源人工缺失机检
+  （纪律条已入技能）、语义检索接线（预留位在、接 embedding 规模大）、信息价
+  内置数据集与单位换算（数据工程；bulk_price/import 链可承载用户已爬 CSV）、
+  项目级快照/检查点与 scorecard（操作级证据卡+文件基线已全覆盖）、move_file
+  （025A 已否）、记忆确认卡（025A 已有出路）。
+
 ### M6 插图（2026-12-13，文学旁车 HTTP 面）
 
 `cmd/gaea-wenxue/httpface.go` 新增五路由（面板守护 `-http`）：

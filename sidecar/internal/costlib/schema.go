@@ -29,6 +29,7 @@ const clSchemaCoreA = `{
   "path":{"type":"string","description":"工作簿路径（import_project / compare_bills 必填，.xlsx，综合单价表须是三级树表、其余表参考；template 可选=模版落盘路径（**建议给绝对路径**；相对路径按旁车服务目录解析），缺省 .gaea/exports）"},
   "baseline":{"type":"string","description":"compare_bills：基准清单表路径（.xlsx / .csv，**建议绝对路径**）。一行一条清单，表头含 编码 / 名称 / 单位 / 工程量，可带 综合单价 / 合价 / 项目特征；直接给另一份三级树测算簿也收（2026-12-16：清单行取自其综合单价三级表，两簿清单对清单）"},
   "out":{"type":"string","description":"quota_dump：导出 JSON 的落盘路径（**建议绝对路径**；缺省 .gaea/exports/quota-dump-<时间戳>.json）"},
+  "export_receipt":{"type":"boolean","description":"import_project 演练（dry_run=true）：回执全量清单落盘 .json（告警/跳过/拒收/对账/缺价红牌），终端只列样例；路径缺省 .gaea/work/receipts/import-dryrun-<时间戳>.json"},
   "kind":{"type":"string","enum":["specialty","region","category","alias"],"description":"字典类别（dict_add/dict_update/dict_delete 用）：specialty=专业 / region=地区 / category=工料机分类 / alias=检索别名"},
   "name":{"type":"string","description":"字典项名称（dict_* 用；分类=完整路径，如 材料/土建材料/钢材）；bill_template 用它给清单名称"},
   "rename":{"type":"string","description":"dict_update：改成什么名字"},

@@ -13,6 +13,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gaea-sidecar/internal/xlsxedit"
@@ -33,11 +34,13 @@ func NewXlsxAuditTool(workRoot string) *XlsxAuditTool {
 // Name 工具名（MCP 全名 mcp__gaea-cost__xlsx_audit）。
 func (t *XlsxAuditTool) Name() string { return "xlsx_audit" }
 
-// Description 与 V4 逐字一致。
+// Description 与 V4 逐字一致（V5 追加结构与版面体检两句）。
 func (t *XlsxAuditTool) Description() string {
 	return "对既有 .xlsx 做交付前质量审计（只读，不改文件）：扫描公式错误值（#REF!/#DIV/0!/#VALUE!/#N/A/#NAME? 等）、" +
 		"自引用循环（A→B→A 深循环由 xlsx_recalc 的 LibreOffice 重算链报）、有公式但未重算的单元格，外加打印版面的确定性检查。" +
 		"回执第一行是健康体检：打开性（zip 与 XML 是否完好，坏了直接报打不开）、公式格里有多少没有缓存值、定义名（含表级归属）/ 数据验证 / 合并格等结构面。" +
+		"V5 追加结构体检：认出三级树测算样表就查序号连续性（清单 n / 定额 n.b / 明细 n.b.k）、大纲级别×行型、行型内样式与原型行（三色规范）、折叠初始态——openpyxl 批量脚本弄坏的非公式面公式零错误也查得出来。" +
+		"V5 追加版面深检：打印区域/筛选/数据校验覆盖实际内容范围、合并格压数据区、wrap 长文本行高不足、数字格式把 (0,1) 小数显示成 0（#,##0 显示 0.05 的坑）。" +
 		"交付纪律：公式错误必须为零——xlsx_recalc 的回执已附同款审计，重算后零错误即达交付门，不必紧接着重复调用；" +
 		"重算后又改过文件、或要复核不是自己重算的文件时用本工具。" +
 		"生成公式表时公式优先，不要用脚本算完把数值硬编码进单元格。"
@@ -94,7 +97,8 @@ func (t *XlsxAuditTool) Execute(_ context.Context, args json.RawMessage) (string
 	if lerr != nil {
 		layout = nil // 版面检查失败不拦审计（诚实缺省，无版面段）
 	}
-	return head + healthLine + "\n" + formatAuditReport(rep, in.Limit) + strings.Join(layout, ""), nil
+	structure := xlsxStructureNotes(path)
+	return head + healthLine + "\n" + formatAuditReport(rep, in.Limit) + strings.Join(structure, "") + strings.Join(layout, ""), nil
 }
 
 // xlsxFileFingerprint 文件指纹（2026-11-21 造价门实测 5.1：同轮改文件后复检，
@@ -113,10 +117,62 @@ func xlsxFileFingerprint(path string) string {
 	return fmt.Sprintf("文件指纹：size=%d mtime=%s sha16=%x\n", fi.Size(), fi.ModTime().Format("01-02 15:04:05"), sum[:8])
 }
 
+// xlsxStructureNotes 三级树测算样表的结构体检段（V5 修订 2026-12-23 丰宁 2632
+// 反馈 A1）：序号连续性 / 大纲级别×行型 / 三色规范原型比对 / 折叠初始态——
+// openpyxl 批量脚本最常弄坏的非公式面，公式零错误照样不可交付。未认出三级树
+// 的簿返回 nil（普通数据表不误报）。
+func xlsxStructureNotes(path string) []string {
+	reps, err := xlsxedit.StructureAudit(path)
+	if err != nil || len(reps) == 0 {
+		return nil
+	}
+	out := []string{"结构体检（三级树测算样表，确定性判据；修版式走 xlsx_apply 的 copy_row_style / set_row_outline / set_sheet_props，别用整簿脚本）:\n"}
+	for _, rep := range reps {
+		out = append(out, "  - "+rep.StructureSummaryLine()+"\n")
+		// 按 Kind 汇总：总数 + 样例行。
+		kinds := make([]string, 0, len(rep.KindTotals))
+		for k := range rep.KindTotals {
+			kinds = append(kinds, k)
+		}
+		sort.Strings(kinds)
+		for _, kind := range kinds {
+			label := xlsxedit.StructureKindLabel[kind]
+			if label == "" {
+				label = kind
+			}
+			lines := ""
+			for _, fd := range rep.Findings {
+				if fd.Kind == kind && fd.Row > 0 {
+					if lines != "" {
+						lines += "、"
+					}
+					lines += fmt.Sprintf("第%d行", fd.Row)
+					if len(lines) > 80 {
+						break
+					}
+				}
+			}
+			out = append(out, fmt.Sprintf("    ⚠ %s %d 处（样例行：%s）\n", label, rep.KindTotals[kind], lines))
+		}
+		if rep.NoOutline > 0 {
+			out = append(out, fmt.Sprintf("    ℹ 行型行未设大纲级别 %d 行（如样式整行重刷过，大纲会丢——copy_row_style 带 copyOutline 补回）\n", rep.NoOutline))
+		}
+		if rep.Truncated {
+			out = append(out, "    …发现超出样例上限，只列样例；全量核对以计数为准。\n")
+		}
+	}
+	out = append(out, "  结构告警处理：序号断档/缺序号回表补；大纲错位与样式偏离用 copy_row_style(srcRow=原型行, copyOutline=true) 整段刷回；改完 xlsx_recalc 后重查。\n")
+	return out
+}
+
 // xlsxLayoutNotes 打印版面确定性检查（2026-11-21 造价门实测 5.2：doc_render 出
 // 图后问视觉模型「是否被截断/列宽是否合理」，整册纵向 A4 压成单列它照样秒回
 // 「版式清晰规范」——版面问题用确定性判据：读 page_setup 与已用列数，长表纵向
 // 且未按宽适应=必压扁；vision 只作参考）。
+//
+// V5 修订（2026-12-23 丰宁 2632 反馈 D1）：版面段从「方向+FitToWidth」扩成
+// 五类——打印区/筛选/数据校验覆盖实际内容范围、合并格压数据区、wrap 长文本
+// 行高不足、数字格式把小数显示成 0（#,##0 显示 0.05 的坑）、外加原有方向检查。
 func xlsxLayoutNotes(path string) ([]string, error) {
 	f, err := excelize.OpenFile(path)
 	if err != nil {
@@ -159,6 +215,7 @@ func xlsxLayoutNotes(path string) ([]string, error) {
 			warned++
 		}
 		out = append(out, fmt.Sprintf("  - %s：%d 列，%s，FitToWidth=%d%s\n", sheet, used, display, fit, note))
+		out = append(out, xlsxLayoutDeepChecks(f, sheet)...)
 	}
 	if warned > 0 {
 		out = append(out, fmt.Sprintf("  版面告警 %d 张表（⚠ 项修打印设置后重查；视觉模型看不出整体压扁，以此为准）\n", warned))
@@ -166,6 +223,230 @@ func xlsxLayoutNotes(path string) ([]string, error) {
 		out = append(out, "  版面无告警（长表均横向或已按宽适应）。\n")
 	}
 	return out, nil
+}
+
+// layoutDeepCellCap 单表深检扫描的单元格上限（防超大表拖死回合）。
+const layoutDeepCellCap = 6000
+
+// xlsxLayoutDeepChecks 单表版面深检（V5 修订 2026-12-23 丰宁 2632 反馈 D1）：
+// 打印区/筛选/数据校验覆盖实际内容范围（模板扩行后停在旧范围是本次实测主病）、
+// 合并格压数据区、wrap 长文本行高不足、数字格式把小数显示成 0。全部确定性，
+// 读取失败按无发现处理（体检不硬拦）。
+func xlsxLayoutDeepChecks(f *excelize.File, sheet string) []string {
+	var out []string
+	rows, err := f.GetRows(sheet)
+	if err != nil || len(rows) < 1 {
+		return nil
+	}
+	lastRow, width := len(rows), 0
+	for _, r := range rows {
+		if len(r) > width {
+			width = len(r)
+		}
+	}
+	// ① 覆盖面：打印区 / 筛选 / 数据校验只到旧行数。
+	defined := f.GetDefinedName()
+	if r1, c1, r2, c2, ok := definedNameDims(defined, sheet, "_xlnm.Print_Area"); ok {
+		if r2 < lastRow || c2 < width {
+			out = append(out, fmt.Sprintf("    ⚠ 打印区域到 %s 只覆盖 %d 行×%d 列，实际内容 %d 行×%d 列——模板扩行没跟随（xlsx_apply op=set_print_area, range=auto 修）\n", cellA1(r1, c1), r2, c2, lastRow, width))
+		}
+	}
+	if _, _, r2, _, ok := definedNameDims(defined, sheet, "_xlnm._FilterDatabase"); ok {
+		if r2 < lastRow {
+			out = append(out, fmt.Sprintf("    ⚠ 筛选范围只覆盖到第 %d 行，实际内容 %d 行——扩行没跟随（xlsx_apply op=set_auto_filter, range=auto 修）\n", r2, lastRow))
+		}
+	}
+	if dvs, err := f.GetDataValidations(sheet); err == nil {
+		dvMax := 0
+		for _, dv := range dvs {
+			if dv == nil {
+				continue
+			}
+			for _, seg := range strings.Fields(dv.Sqref) {
+				if r2, _, ok := rangeEndDims(seg); ok && r2 > dvMax {
+					dvMax = r2
+				}
+			}
+		}
+		if dvMax > 0 && dvMax < lastRow {
+			out = append(out, fmt.Sprintf("    ⚠ 数据校验只到第 %d 行，实际内容 %d 行——扩行没跟随（同一规则 xlsx_apply op=set_data_validation 对新区间追加）\n", dvMax, lastRow))
+		}
+	}
+	// ② 合并格压数据区（锚点格之外藏着非空值——打印/预览只显示锚点值）。
+	if merges, err := f.GetMergeCells(sheet); err == nil {
+		hidden := 0
+		for i, mc := range merges {
+			if i >= 60 {
+				break
+			}
+			r1, c1, r2, c2, ok := axisDims(mc.GetStartAxis(), mc.GetEndAxis())
+			if !ok || (r1 == r2 && c1 == c2) {
+				continue
+			}
+			for r := r1; r <= r2; r++ {
+				for c := c1; c <= c2; c++ {
+					if r == r1 && c == c1 {
+						continue
+					}
+					axis, _ := excelize.CoordinatesToCellName(c, r)
+					if v, err := f.GetCellValue(sheet, axis); err == nil && strings.TrimSpace(v) != "" {
+						hidden++
+						if hidden <= 3 {
+							out = append(out, fmt.Sprintf("    ⚠ 合并格 %s:%s 压住了有内容的格 %s（值「%s」不显示，打印与预览都看不见）\n", cellA1(r1, c1), cellA1(r2, c2), axis, clipRunes(v, 20)))
+						}
+						break
+					}
+				}
+			}
+		}
+		if hidden > 3 {
+			out = append(out, fmt.Sprintf("    ⚠ 合并格压数据共 %d 处（只列前 3）\n", hidden))
+		}
+	}
+	// ③④ 单遍扫格：numFmt 把 (0,1) 小数显示成 0；wrap 长文本行高不足。
+	scanned := 0
+	zeroShown := 0
+	wrapBad := 0
+	for i, row := range rows {
+		if i >= 500 || scanned >= layoutDeepCellCap {
+			break
+		}
+		for j, v := range row {
+			if j >= 20 || scanned >= layoutDeepCellCap {
+				break
+			}
+			scanned++
+			v = strings.TrimSpace(v)
+			if v == "" {
+				continue
+			}
+			axis, _ := excelize.CoordinatesToCellName(j+1, i+1)
+			styleID, err := f.GetCellStyle(sheet, axis)
+			if err != nil || styleID == 0 {
+				continue
+			}
+			st, err := f.GetStyle(styleID)
+			if err != nil || st == nil {
+				continue
+			}
+			fmtStr := numFmtString(st)
+			if n, perr := strconv.ParseFloat(v, 64); perr == nil && n > 0 && n < 1 &&
+				fmtStr != "" && !strings.Contains(fmtStr, "%") && !strings.Contains(fmtStr, ".") && fmtStr != "General" {
+				zeroShown++
+				if zeroShown <= 3 {
+					out = append(out, fmt.Sprintf("    ⚠ %s 存 %.4g、格式 %q 会显示成 0——费率/小数格改带小数的格式（如 0.00%%）\n", axis, n, fmtStr))
+				}
+				continue
+			}
+			if st.Alignment != nil && st.Alignment.WrapText {
+				runes := 0
+				for _, r := range v {
+					if r > 0x2E7F { // CJK 及全角按 2 个显示位宽
+						runes += 2
+					} else {
+						runes++
+					}
+				}
+				if runes <= 24 {
+					continue
+				}
+				colName, _ := excelize.ColumnNumberToName(j + 1)
+				cw, err := f.GetColWidth(sheet, colName)
+				if err != nil || cw <= 0 {
+					cw = 8.43
+				}
+				lines := (runes + int(cw) - 1) / maxInt(int(cw), 1)
+				if lines < 2 {
+					continue
+				}
+				need := float64(lines) * 14.5
+				if rh, err := f.GetRowHeight(sheet, i+1); err == nil && rh > 0 && need > rh+1.2 && wrapBad < 4 {
+					wrapBad++
+					out = append(out, fmt.Sprintf("    ⚠ %s wrap 文本约 %d 行需行高 ≈%.0f，现行高 %.1f——打印叠字（xlsx_apply op=set_row_height 修）\n", axis, lines, need, rh))
+				}
+			}
+		}
+	}
+	if zeroShown > 3 {
+		out = append(out, fmt.Sprintf("    ⚠ 数字格式吞小数共 %d 格（只列前 3）\n", zeroShown))
+	}
+	return out
+}
+
+// numFmtString 单元格样式的显示格式串（自定义优先；内建只展开与本检相关的
+// 整数显示码，其余按内建码推断不出就返回空串=跳过检查）。
+func numFmtString(st *excelize.Style) string {
+	if st.CustomNumFmt != nil && *st.CustomNumFmt != "" {
+		return *st.CustomNumFmt
+	}
+	switch st.NumFmt {
+	case 1:
+		return "0"
+	case 3:
+		return "#,##0"
+	case 49:
+		return "@" // 文本
+	}
+	return ""
+}
+
+// definedNameDims 在定义名表里找 sheet 作用域的 name，解析出起止行列。
+func definedNameDims(defined []excelize.DefinedName, sheet, name string) (r1, c1, r2, c2 int, ok bool) {
+	for _, dn := range defined {
+		if dn.Name != name || dn.Scope != sheet {
+			continue
+		}
+		ref := dn.RefersTo
+		if i := strings.LastIndex(ref, "!"); i >= 0 {
+			ref = ref[i+1:]
+		}
+		return rangeEndDimsFull(strings.ReplaceAll(ref, "$", ""))
+	}
+	return 0, 0, 0, 0, false
+}
+
+// rangeEndDims 解析 "A1:N30" / "N30" 的终点（校验 sqref 逐段用）。
+func rangeEndDims(seg string) (r2, c2 int, ok bool) {
+	_, _, r2, c2, ok = rangeEndDimsFull(strings.ReplaceAll(seg, "$", ""))
+	return r2, c2, ok
+}
+
+// rangeEndDimsFull 解析起止行列（无冒号=单格，起止相同）。
+func rangeEndDimsFull(ref string) (r1, c1, r2, c2 int, ok bool) {
+	parts := strings.SplitN(ref, ":", 2)
+	end := parts[0]
+	if len(parts) == 2 {
+		end = parts[1]
+	}
+	c2, r2, err := excelize.CellNameToCoordinates(strings.TrimSpace(end))
+	if err != nil {
+		return 0, 0, 0, 0, false
+	}
+	r1, c1 = r2, c2
+	if len(parts) == 2 {
+		if c, r, err := excelize.CellNameToCoordinates(strings.TrimSpace(parts[0])); err == nil {
+			r1, c1 = r, c
+		}
+	}
+	return r1, c1, r2, c2, true
+}
+
+// axisDims 合并格起止轴 → 行列。
+func axisDims(start, end string) (r1, c1, r2, c2 int, ok bool) {
+	return rangeEndDimsFull(strings.ReplaceAll(start+"_"+end, "$", ""))
+}
+
+// cellA1 行列 → A1 记法。
+func cellA1(r, c int) string {
+	s, _ := excelize.CoordinatesToCellName(c, r)
+	return s
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 // formatAuditReport 把审计报告排版成给模型看的文本（纯函数，便于单测）。

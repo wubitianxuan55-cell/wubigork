@@ -126,6 +126,10 @@ type costLibraryArgs struct {
 	Baseline string `json:"baseline"`
 	// Out quota_dump 的导出落盘路径（缺省 .gaea/exports 带时间戳）。
 	Out string `json:"out"`
+	// ExportReceipt import_project 演练（dry_run=true）：回执全量清单落盘 JSON
+	//（告警/跳过/拒收/对账/缺价红牌），终端只列样例（2026-12-23 丰宁 2632 反馈 B1）。
+	// 与 import_status 的 export（暂存区行导出路径，string）不同名不同义。
+	ExportReceipt bool `json:"export_receipt"`
 
 	// 字典扁平动作（dict_add/dict_update/dict_delete）：kind+name 直接给在顶层，
 	// 与嵌套 dict 对象并存（2026-11-25 铜陵反馈 #1/#13：action=dict 与参数 dict
@@ -1171,6 +1175,9 @@ func (t LibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (string
 			}
 		}
 	}
+	if n := clCountSkips(b.Skipped, workcost.BillProvisionSkipReason); n > 0 {
+		fmt.Fprintf(&out, "ℹ **备查/暂列行 %d 条**已按清单计价规范跳过——金额进费用汇总的暂列金额/计日工等对应行，不进清单直接费、不当清单项统计（此前这类行混进清单项造成对账假阳性，丰宁实测 7 行暂列报对账差 319 万）。\n", n)
+	}
 	if len(b.Warnings) > 0 {
 		fmt.Fprintf(&out, "**告警 %d 条**（公式无缓存值/列未识别等，列前 %d 条）:\n", len(b.Warnings), clCap(len(b.Warnings)))
 		for i, w := range b.Warnings {
@@ -1206,12 +1213,23 @@ func (t LibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (string
 		}
 	}
 	recon := workcost.WorkbookRecon(b)
+	// 对账段只留真金额链断裂：empty_price（有编码没单价）拆去独立红牌段（丰宁
+	// 实测 27 处「对账不平」里 26 处是 0 价、1 处是暂列行，混报让人另写脚本重组
+	// 金额链）；暂列行已在解析端按备查行跳过，不再进来。
+	var reconOther []workcost.ReconIssue
+	for _, is := range recon {
+		if is.Kind != "empty_price" {
+			reconOther = append(reconOther, is)
+		}
+	}
+	reds := clPriceReds(b)
 	if p.DryRun {
 		// 将被拒收的清单行（2026-12-09 反馈 fb1796212687681409900-2 / fb1796220944974395900-11）：
 		// 演练此前不跑计量标准契约，正式导入才拒收——演练绿、正式红。现在演练跑与
 		// applyBillItems 同一段预检（既有项目按名解析，老行豁免口径一致），按原因
 		// 聚合点名；正式导入不再整批拒绝，能落的落、拒的按此口径出现在「未落成」。
-		if billRej := clPreviewBillMeasureRejections(s, b); len(billRej) > 0 {
+		billRej := clPreviewBillMeasureRejections(s, b)
+		if len(billRej) > 0 {
 			fmt.Fprintf(&out, "**将被拒收的清单行 %d 条**（缺计量标准 / 编码契约不合规——正式导入这些行不落库，其余行照常；列前 %d 条）——先补 measure_code（action=measure 查表；确无标准项再 measure_add，多个可 measures 数组一次加）或改码；名称/单位与计量项目对不上而确属借用的，行上带 measure_borrowed=true（工作簿加「借用口径」列写「是」也可以）:\n", len(billRej), clCap(len(billRej)))
 			for i, line := range billRej {
 				if i >= clCap(len(billRej)) {
@@ -1234,13 +1252,44 @@ func (t LibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (string
 			}
 			out.WriteString("修法：在块内插明细行（xlsx_apply insert_rows——后面的行与清单表的引用自动下移），再把定额行 H 的 SUM 区间、清单行 H / K / L / M 里该块的区间扩到新行；配方见使用说明书第三节与 5.5 节。修完 xlsx_recalc 再演练。\n")
 		}
+		// 缺价红牌（V5 修订 2026-12-23 丰宁 2632 反馈 A3）：0 价从「对账不平」拆出
+		// 独立段——综合单价按 0 计、金额是下限，补价后直接增加。此前 26 个 0 价混
+		// 在对账不平的 12 条截断里没人发现（HDPE 膜/C30 混凝土大面积 0 价、500 多
+		// 万没人发现），改名「询价待办」数值仍是 0 被用户一句点破。
+		if len(reds) > 0 {
+			fmt.Fprintf(&out, "⛔ **缺价红牌 %d 条**——工料机价格表这些编码没有单价，综合单价按 0 计，**金额是下限**（补价后直接增加），不许带 0 价交版:\n", len(reds))
+			for i, red := range reds {
+				if i >= clCap(len(reds)) {
+					fmt.Fprintf(&out, "- …共 %d 条（全量在演练回执落盘 export=true）\n", len(reds))
+					break
+				}
+				line := fmt.Sprintf("- [%s] %s", red.Code, red.Title)
+				if red.Unit != "" {
+					line += "（" + red.Unit + "）"
+				}
+				extra := ""
+				if red.Consumption > 0 {
+					extra += fmt.Sprintf("｜本簿消耗量合计 %.4g", red.Consumption)
+				}
+				if red.Items > 0 {
+					extra += fmt.Sprintf("｜涉及清单 %d 行", red.Items)
+				}
+				if red.Affected > 0 {
+					extra += fmt.Sprintf("｜受影响清单合价 %.2f", red.Affected)
+				}
+				fmt.Fprintf(&out, "%s%s\n", line, extra)
+			}
+			out.WriteString("修法：库里有就查库（cost_project action=resources），没有按信息价/询价补（cost_library set_price 或 save_resource）；补价影响 = 消耗量 × 单价。全部补实并 xlsx_recalc 后再演练。\n")
+		}
 		// 工作簿内对账（2026-11-27 AI 反馈 #15）：拿工作簿自己的缓存值按金额链逐级
 		// 复算。公式链断了导入不会报错，只会把错的金额原样搬进库——演练就点名。
-		if len(recon) > 0 {
-			fmt.Fprintf(&out, "⚠ **工作簿内对账不平 %d 处**（定额行 = Σ明细；清单行 = Σ(定额 × 系数) 与按明细重算；三费拆分；清单表引用；直接费合计）——先回表修公式链，修完 xlsx_recalc 再演练，不要带着导入（列前 %d 条）:\n", len(recon), clCap(len(recon)))
-			for i, is := range recon {
-				if i >= clCap(len(recon)) {
-					fmt.Fprintf(&out, "- …共 %d 处\n", len(recon))
+		// 缺价红牌已拆出，本段只剩真金额链断裂（定额行/清单行公式、三费拆分、
+		// 清单表引用、直接费合计）与系数×单位族错位。
+		if len(reconOther) > 0 {
+			fmt.Fprintf(&out, "⚠ **工作簿内对账不平 %d 处**（定额行 = Σ明细；清单行 = Σ(定额 × 系数) 与按明细重算；三费拆分；清单表引用；直接费合计；换算系数×单位族）——先回表修公式链，修完 xlsx_recalc 再演练，不要带着导入（列前 %d 条）:\n", len(reconOther), clCap(len(reconOther)))
+			for i, is := range reconOther {
+				if i >= clCap(len(reconOther)) {
+					fmt.Fprintf(&out, "- …共 %d 处\n", len(reconOther))
 					break
 				}
 				fmt.Fprintf(&out, "- %s\n", is.Text())
@@ -1285,6 +1334,14 @@ func (t LibraryTool) importProject(s *workcost.Store, p costLibraryArgs) (string
 		}
 		out.WriteString("\n落库口径：工料机按身份与地区 UPSERT（编码被占则消歧成「码-N」，含量行跟着落规范编码）；定额按专业内统一编码，**库内已有同工序同规格的（同专业、名称与单位归一后相同）自动挂到那一条、含量以库内为准**（回执「同名归并」逐条列出），没有才用簿里的码新建；综合单价表的定额块逐块落成工序定额，一个清单挂多条定额时按 1:N 落挂接（定额行的系数进该定额的工程量）；清单行没有定额块的照落、不挂定额、点名「清单未走定额」（清单只能挂定额，没有纯手填行）；有价的工料机各记一条价格事实（期 + 地区）。\n")
 		out.WriteString("**下一步（入库红线）**：把工作簿交用户检查——给可点击路径、直接费与含税合计、过门结论、已知遗留；**用户明确同意后才去掉 dry_run 正式导入**。演练通过不等于可以入库，半成品草稿不入库。\n")
+		// 演练回执全量落盘（V5 修订 2026-12-23 丰宁 2632 反馈 B1）：终端逐段 12 条
+		// 截断是演练回执的老毛病——export=true 把全量清单写 JSON，排查不再靠另写
+		// 脚本复算。
+		if p.ExportReceipt {
+			if rp := clDumpDryRunReceipt(t.workRoot, display, b, rejected, billRej, reconOther, reds); rp != "" {
+				fmt.Fprintf(&out, "**演练回执全量清单**: %s（终端只列样例；告警/跳过/拒收/对账/缺价红牌全量在此）\n", rp)
+			}
+		}
 		return out.String(), nil
 	}
 	res := s.ApplyProjectBundle(b)

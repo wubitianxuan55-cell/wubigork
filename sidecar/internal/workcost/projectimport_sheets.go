@@ -675,6 +675,14 @@ func parseBillSheet(f *excelize.File, sheet string, b *ProjectBundle) {
 			strings.Contains(code, "小计") || strings.Contains(code, "合计") {
 			continue
 		}
+		// 备查/暂列行（V5 修订 2026-12-23 丰宁 2632 反馈 B2）：「暂列金额/暂估价/
+		// 计日工/总承包服务费」按清单计价规范进费用汇总的对应行，不是清单项——
+		// 此前被当普通清单项统计导入，对账假阳性（7 行暂列报对账差 319 万，
+		// 用户只能清编码+写备注绕过）。按名称关键词识别，跳过并单独计数。
+		if isBillProvisionRow(title) || isBillProvisionRow(code) {
+			b.skip(f, sheet, r, BillProvisionSkipReason)
+			continue
+		}
 		div := strings.TrimSpace(cellAt(f, sheet, r, cDiv))
 		cellQty, _ := excelize.CoordinatesToCellName(cQty, r)
 		qtyExpr := formulaOf(f, sheet, cellQty)
@@ -1150,4 +1158,26 @@ func sheetMaxRow(f *excelize.File, sheet string, limit int) int {
 		return limit
 	}
 	return n
+}
+
+// ── 备查/暂列行识别（V5 修订 2026-12-23 丰宁 2632 反馈 B2）──
+
+// BillProvisionSkipReason 备查/暂列行跳过原因（回执「跳过行」里按它计数，
+// dry_run 另给独立段落——金额进费用汇总对应行，不进清单直接费）。
+const BillProvisionSkipReason = "备查/暂列行（金额进费用汇总对应行，不进清单直接费）"
+
+// isBillProvisionRow 清单表名称/编码是「暂列金额/暂估价/计日工/总承包服务费」
+// 一类备查行。按清单计价规范这些不是清单项；关键词保守取标准叫法，宁漏勿滥
+// （漏了的行照旧被当清单项，点不出来）。
+func isBillProvisionRow(s string) bool {
+	t := strings.TrimSpace(s)
+	if t == "" {
+		return false
+	}
+	for _, kw := range []string{"暂列", "暂估", "计日工", "总承包服务费", "备查"} {
+		if strings.Contains(t, kw) {
+			return true
+		}
+	}
+	return false
 }

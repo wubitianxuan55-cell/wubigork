@@ -45,7 +45,7 @@ func (t *DocRenderTool) Schema() json.RawMessage {
 "type":"object",
 "properties":{
   "path":{"type":"string","description":"文档路径（相对工作区或绝对）：docx/pptx/xlsx/pdf"},
-  "pages":{"type":"string","description":"可选页区间：\"3\" 或 \"2-5\"（1-based 含端点），缺省渲染全部页"},
+  "pages":{"type":"string","description":"可选页区间：\"3\" / \"2-5\" / \"1-3,10,46\"（1-based 含端点，逗号分段），缺省渲染全部页"},
   "dpi":{"type":"integer","description":"可选渲染分辨率，缺省 110（视觉验收够用，越高越慢）"}
 },
 "required":["path"]
@@ -58,6 +58,36 @@ var renderableExts = map[string]bool{
 }
 
 var rePageSpan = regexp.MustCompile(`^(\d+)(?:-(\d+))?$`)
+
+// parsePageSegments 解析 pages 参数："3" / "2-5" / "1-3,10,46" → 区间列表
+//（1-based 含端点）。空串 = 全档渲染，返回 nil。
+func parsePageSegments(sp string) ([][2]int, error) {
+	sp = strings.TrimSpace(sp)
+	if sp == "" {
+		return nil, nil
+	}
+	var segs [][2]int
+	for _, part := range strings.Split(sp, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		m := rePageSpan.FindStringSubmatch(part)
+		if m == nil {
+			return nil, fmt.Errorf("pages 只支持 \"3\" / \"2-5\" / \"1-3,10,46\"（1-based 含端点，逗号分段），收到 %q", part)
+		}
+		first, _ := strconv.Atoi(m[1])
+		last := first
+		if m[2] != "" {
+			last, _ = strconv.Atoi(m[2])
+		}
+		if first < 1 || last < first {
+			return nil, fmt.Errorf("pages 区间无效: %q", sp)
+		}
+		segs = append(segs, [2]int{first, last})
+	}
+	return segs, nil
+}
 
 // posixStylePathHint V4 builtin 同款（/d/... bash 方言提示）。
 func posixStylePathHint(p string) string {
@@ -91,19 +121,20 @@ func (t *DocRenderTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	}
 	rev := anchor.Rev1(raw)
 
+	// pages 多段（V5 修订 2026-12-23 丰宁 2632 反馈 E2）："1-3,10,46" 一次调用
+	// 渲染不连续页——此前只收连续区间，并行调用还会互踩（渲染前清空共享 rev
+	// 目录的全部旧页，先前页面文件 not found）。现在按段渲染、只清本请求区间。
+	segs, serr := parsePageSegments(p.Pages)
+	if serr != nil {
+		return "", serr
+	}
 	first, last := 0, 0
-	if sp := strings.TrimSpace(p.Pages); sp != "" {
-		m := rePageSpan.FindStringSubmatch(sp)
-		if m == nil {
-			return "", fmt.Errorf("pages 只支持连续区间 \"3\" 或 \"2-5\"（1-based 含端点），不支持逗号列表")
+	for _, s := range segs {
+		if first == 0 || s[0] < first {
+			first = s[0]
 		}
-		first, _ = strconv.Atoi(m[1])
-		last = first
-		if m[2] != "" {
-			last, _ = strconv.Atoi(m[2])
-		}
-		if first < 1 || last < first {
-			return "", fmt.Errorf("pages 区间无效: %q", sp)
+		if s[1] > last {
+			last = s[1]
 		}
 	}
 
@@ -133,7 +164,17 @@ func (t *DocRenderTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	if err := os.MkdirAll(pagesDir, 0o755); err != nil {
 		return "", fmt.Errorf("创建页目录失败: %w", err)
 	}
-	pngs, err := docmd.RenderPDFPageRange(ctx, pdfPath, filepath.Join(pagesDir, "page"), dpi, first, last)
+	var pngs []string
+	if len(segs) > 1 {
+		pngs, err = docmd.RenderPDFPageSegments(ctx, pdfPath, filepath.Join(pagesDir, "page"), dpi, segs)
+	} else {
+		// 单段（含全档）：走原路径——全档渲染保留「先清旧页」语义。
+		f, l := 0, 0
+		if len(segs) == 1 {
+			f, l = segs[0][0], segs[0][1]
+		}
+		pngs, err = docmd.RenderPDFPageRange(ctx, pdfPath, filepath.Join(pagesDir, "page"), dpi, f, l)
+	}
 	if err != nil {
 		return "", fmt.Errorf("渲染页 PNG 失败（需本机 poppler/pdftoppm）: %w", err)
 	}

@@ -61,6 +61,18 @@ type Op struct {
 	// ── V5 修订（2026-12-16 025A 实测优化批；内核同步约束已解除，见 sidecar/README.md）──
 	Level  int  `json:"level,omitempty"`  // set_row_outline：大纲级别 1~7（excelize 无清除 API，改分级换 level 重设）
 	Hidden bool `json:"hidden,omitempty"` // set_row_outline：true=收起该区间行（false=展开）
+
+	// ── V5 修订（2026-12-23 丰宁 2632 实测反馈批；版式原语——批量改版式不再
+	// 冒 openpyxl 整簿脚本重写工作簿的风险）──
+	SrcRow       int      `json:"srcRow,omitempty"`       // copy_row_style：原型行号（逐列取样式刷到 range 各行）
+	CopyHeight   bool     `json:"copyHeight,omitempty"`   // copy_row_style：连行高一起刷
+	CopyOutline  bool     `json:"copyOutline,omitempty"`  // copy_row_style：连大纲级别一起刷
+	Height       float64  `json:"height,omitempty"`       // set_row_height：行高（磅）
+	List         []string `json:"list,omitempty"`         // set_data_validation：下拉选项（非空即下拉校验）
+	NumType      string   `json:"numType,omitempty"`      // set_data_validation：decimal|whole（与 numMin/numMax 配套）
+	NumMin       *float64 `json:"numMin,omitempty"`       // set_data_validation：数值下界
+	NumMax       *float64 `json:"numMax,omitempty"`       // set_data_validation：数值上界
+	SummaryBelow *bool    `json:"summaryBelow,omitempty"` // set_sheet_props：汇总行显示在明细下方（折叠方向；true=下方）
 }
 
 // Where 是 delete_rows 的删行条件：col 列满足 is 条件即删该行。
