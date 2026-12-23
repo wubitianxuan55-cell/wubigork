@@ -1266,7 +1266,7 @@ function DreamPanel() {
         <div className="gdr-identity">
           <span className="gdr-brand-mark"><PanelIcon /></span>
           <div>
-            <span className="gdr-kicker">CREATIVE STUDIO · V5.0.14</span>
+            <span className="gdr-kicker">CREATIVE STUDIO · V5.0.15</span>
             <h1>绘梦</h1>
             <p>把提示词、模型与参数收进同一张创作画布。</p>
           </div>
