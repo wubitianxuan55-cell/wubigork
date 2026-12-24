@@ -10,9 +10,10 @@
 - **连带修复**：全量测试抓到文学成册回归——`wenxue_book_build` 走共用的 longdocs 导出链、传相对 output_path，被「相对落点须带工作区锚」拦下；成册链的工作区就是书库根（main 里两边 `SetWorkRoot` 注入同一个值），显式带 `longdocs.WorkRoot()` 传入，落点 / 图片基点 / 登记模板查找都仍在书库根、行为不变。造价预设人格的路径口径句同步改新规（造价旁车同一套 officetools）。
 - **文本批**：proposal-longform（卷首路径口径注记、四阶段的区间字数与模板选型、口径纯度门带 tone 与位置上下文、落纸读数与图题规则、共享事实卡分「内部事实·不进正文 / 可直接引用的正式依据」两栏、版式内建勿再自写后处理、登记模板目录跟工作区、质量纪律加「正式文本只写正式依据」）；proposal-review（四查加版面与落纸、五查加内部口吻）；方案预设人格三处（工具面句、工作流 3/4 条、质量纪律加一条）；播种方案块 v4 加「正文只引用正式依据」行（CONVENTIONS_VERSION 3→4，workspace-scaffold 冒烟钉同步）；check-patch-yaml 钉面 needle 同步并加九条新钉；旁车 README 记档。
 - **验证**：旁车 go vet 干净、go test 18 包绿（实弹必跑）；`sidecar/build.mjs` 三映像 01:07 已构建进 `runtime/bin`（在跑的 12:30 旧映像被改名 `.exe~`，重启后可删）；verify-all `--checks` 8 步全绿（check-panel-bundles / host-halves / mobile-entry / patch-yaml / acp-seat-models / 红队隔离 / host-smoke / panel-smoke）；**跳过 11 个面板包重建**（本批无客户端包改动，且并行会话在 gaea-modelcenter 有在途改动）。
+- **预设行热重载的副作用（实测，重启前要知道）**：改方案预设人格文案时，宿主每写稳一次就另起一个方案旁车（启动日志 `.err` 里 00:46:55 / 00:46:58 / 00:47:02 三组 `gaea-proposal-sidecar ready`，只剩最后一个活着）；改造价预设路径口径句后，00:55:33 又起一个造价旁车；开机那批旧实例（14:37:57）不死——此刻方案、造价各两个实例并存，新实例起在 01:07 构建之前、跑的仍是 12:30 映像。也就是说**重启前新开的方案 / 造价会话可能已是新预设文案配旧旁车**（旧旁车不认 `技术方案（正式）` 与 `workspace`，相对路径照旧落宿主根）——重启前先别用这两个板块出正式件。
 - **对报告的更正**：doc_render「绝对路径也找不到」是误判（文件被写到了宿主根）；diagram_gen 分列的触发条件是画布高宽比不是节点数；chart_gen 回执原有静态落纸提示；md_validate 原本没有任何词表检查。
 - **记档不立项**：任意 docx 的目录页码原地重写（仍待拍板——用户当晚 `post_step2.py` 做的「按最终 PDF 回填目录页码」只对被手工改过的交付件有意义，自有链两遍法已保证）、自绘图通用自检脚本模板与文本压线检测（5.3——文本与线条交叉有意不报）、图签模板（5.4）、provenance 对插图自动 OCR（6.2 第 4 条）、tone 命中的替换建议（6.3）、diagram_gen 节点 >9 的紧凑布局（5.2 第 3 条，技能改为先拆图或改横向）、`docx_apply` 等原地改路径仍按启动根（读语义）。
-- **收尾处置**：宿主根 `C:\AI\Gaea\.gaea\templates\docx\{compact,formal}.json`（与用户工作区原件逐字节相同的副本）与空目录 `C:\AI\Gaea\方案\交付\` 已清；宿主根 `.gaea\renders\`（160MB、当晚落错的渲染缓存，含造价文档 PDF，git-ignored）留用户定。端到端现场在 `%TEMP%\gaea-e2e\`，不入库。
+- **收尾处置**：宿主根 `C:\AI\Gaea\.gaea\templates\docx\{compact,formal}.json`（与用户工作区原件逐字节相同的副本）与空目录 `C:\AI\Gaea\方案\交付\` 已清；宿主根 `.gaea\renders\`（160MB、当晚落错的渲染缓存，含造价文档 PDF，git-ignored）留用户定。端到端现场（`%TEMP%\gaea-e2e\`，160MB）已清。
 
 ## 2026-12-24 午 含表 Markdown 导 docx 必崩修复（丰宁 2632 实测缺陷报告；V5.0.15 发版后补修线，未发版；**14:36 用户令「重启gaea」已重启生效**）
 
