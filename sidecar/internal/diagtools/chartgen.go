@@ -96,7 +96,7 @@ const (
 
 // chartSeriesTypes 允许携带 series 多系列的类型；grouped_bar/stacked_bar 必须
 // 多系列，bar/line 携带 series 时升级为并列柱状/多折线；tornado 必须恰 2 系列
-//（龙卷风：低/高情景围绕 baseline 左右展开）。
+// （龙卷风：低/高情景围绕 baseline 左右展开）。
 var chartSeriesTypes = map[string]bool{"grouped_bar": true, "stacked_bar": true, "bar": true, "line": true, "tornado": true}
 
 // chartSingleTypes 单系列（labels+values）合法类型白名单。
@@ -400,17 +400,31 @@ plt.savefig(output, dpi=dpi, bbox_inches='tight')
 # 图中文本清单（2026-12-23 太化南厂反馈 4.3）：图内实际渲染出的全部文字
 #（含数值标签/图例/刻度）——口径审计用（版本词残留在图里时 docx 文本层扫不到，
 # 按这份清单核对，或对图跑 OCR）。
+# 落纸字号估算（2026-12-24 太化南厂基坑支护实测反馈）：同一次扫描顺带取图内
+# 非空文本的最小字号，print_scale_report 按插入宽度折算落纸字号——图字缩水
+# 不再等用户反馈才发现。画布宽用实际 width_in（chart 的坐标轴留白占比小，
+# figsize 即可代表出图宽，与 diagram 取成图宽的口径差异见各自注释）。
 import matplotlib.text as _mtext
 texts_seen = []
+_min_font_pt = None
 for _t in fig.findobj(match=_mtext.Text):
     _s = _t.get_text().strip()
-    if _s and _s not in texts_seen:
+    if not _s:
+        continue
+    try:
+        _fs = float(_t.get_fontsize())
+        if _min_font_pt is None or _fs < _min_font_pt:
+            _min_font_pt = _fs
+    except Exception:
+        pass
+    if _s not in texts_seen:
         texts_seen.append(_s)
 plt.close()
 size_bytes = os.path.getsize(output)
 print(json.dumps({"ok": True, "output": output, "size_bytes": size_bytes,
                   "font_note": _font_note, "layout": layout_report,
                   "texts": texts_seen[:80],
+                  "print_scale": print_scale_report(fig_w, _min_font_pt or 0.0),
                   "width_in": fig_w, "height_in": fig_h, "dpi": dpi},
                  ensure_ascii=False))
 `
@@ -463,13 +477,14 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 	}
 
 	var result struct {
-		OK        bool               `json:"ok"`
-		Error     string             `json:"error"`
-		Output    string             `json:"output"`
-		SizeBytes int64              `json:"size_bytes"`
-		FontNote  string             `json:"font_note"`
-		Layout    figureLayoutReport `json:"layout"`
-		Texts     []string           `json:"texts"`
+		OK         bool               `json:"ok"`
+		Error      string             `json:"error"`
+		Output     string             `json:"output"`
+		SizeBytes  int64              `json:"size_bytes"`
+		FontNote   string             `json:"font_note"`
+		Layout     figureLayoutReport `json:"layout"`
+		Texts      []string           `json:"texts"`
+		PrintScale figurePrintScale   `json:"print_scale"`
 	}
 	if err := json.Unmarshal(output, &result); err != nil {
 		return "", fmt.Errorf("解析结果失败: %w\n输出: %s", err, string(output))
@@ -487,6 +502,15 @@ func (c chartGen) Execute(ctx context.Context, args json.RawMessage) (string, er
 			inv = inv[:20]
 		}
 		layoutNote += fmt.Sprintf("\n图中文本 %d 条（口径审计用；前 %d）：%s", len(result.Texts), len(inv), strings.Join(inv, "｜"))
+	}
+	// 落纸字号（2026-12-24 太化南厂基坑支护实测反馈）：按 16.6cm 版心等比缩放
+	// 后的图内最小字号，跌破 6.5pt 明确警告并建议重出尺寸（比「图字太小」的
+	// 用户反馈早一轮暴露）。宽 ≥9in 的静态提示保留在下方 sizeNote。
+	if pw := figurePrintWarn(result.PrintScale, "建议 width_in≈6.3、height_in≈3.5 重出"); pw != "" {
+		layoutNote += "\n⚠ " + pw
+	} else if result.PrintScale.At16_6.MinFontPt > 0 {
+		layoutNote += fmt.Sprintf("\n落纸字号（16.6cm 版心）≈%.1fpt（画布 %.1fin，图内最小 %.0fpt）",
+			result.PrintScale.At16_6.MinFontPt, result.PrintScale.FigWidthIn, result.PrintScale.MinFontPt)
 	}
 	sizeNote := fmt.Sprintf("%.1f×%.1f in @%ddpi", p.WidthIn, p.HeightIn, p.DPI)
 	if p.WidthIn >= 9 {

@@ -16,11 +16,14 @@ package officetools
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"gaea-sidecar/internal/wspath"
 )
 
 // fileEditAfter 文件类证据卡的 after：绝对路径 + 改后文件内容哈希。回滚时按
@@ -84,4 +87,100 @@ func resolveIn(root, want string) string {
 		return want
 	}
 	return p
+}
+
+// ── 本次调用的工作区锚（2026-12-24 太化南厂基坑支护实测反馈 1.1）──────────────
+//
+// 旁车是宿主开机拉起的常驻单例，MCP 链不送会话 cwd：构造时注入的 workRoot 在
+// 生产上是启动根（宿主根 C:\AI\Gaea），不是会话工作区。技能让模型写
+// 「方案/交付/x.docx」这类工作区相对路径，文件就落到了宿主根下（当晚调用日志：
+// 22:44:43 longdoc_build 回执成功，3 秒后 doc_render 按会话工作区的绝对路径去读
+// → 文件不存在；自定义模板放在会话工作区 .gaea/templates/ 下 → 「不支持的模板」）。
+//
+// 规矩：相对路径的锚只来自本次调用的参数——显式 workspace > keys 里第一个能
+// 推出工作区的绝对路径（wspath.InferWorkspace：向上找含 .gaea 且带工作区特征
+// 的祖先）。读与原地改：推不出时退回启动根（根不对=「不存在」报错，不会写错
+// 地方）。新文件落点：推不出即拒——不静默落别处。进程级不留「上次的工作区」：
+// 常驻单例同时服务多个会话，粘住上一次会把 B 会话的文件写进 A 会话的工作区。
+
+// ErrNoWorkspace 相对路径无法定位：本次调用推不出会话工作区。
+var ErrNoWorkspace = errors.New("相对路径无法定位会话工作区")
+
+type pathBase struct {
+	boot     string // 启动根（构造注入；生产=宿主根）
+	ws       string // 本次调用推出的工作区锚；空=推不出
+	badWs    string // 调用方给了 workspace 但不是绝对路径（新文件落点据此报错）
+	explicit bool
+}
+
+// newPathBase 从调用参数推工作区锚（规则见 wspath.CallAnchor）。keys 依序取
+// 第一个能推出工作区的绝对路径。
+func newPathBase(boot string, args json.RawMessage, keys ...string) pathBase {
+	ws, bad := wspath.CallAnchor(args, keys...)
+	return pathBase{boot: strings.TrimSpace(boot), ws: ws, badWs: bad, explicit: ws != ""}
+}
+
+// read 读 / 原地改的路径解析：绝对直通；相对=工作区锚 > 启动根 > 原样。
+func (b pathBase) read(raw string) string {
+	q := strings.TrimSpace(raw)
+	if q == "" {
+		return ""
+	}
+	fromSlash := filepath.FromSlash(q)
+	if filepath.IsAbs(fromSlash) {
+		return filepath.Clean(fromSlash)
+	}
+	if b.ws != "" {
+		return filepath.Join(b.ws, fromSlash)
+	}
+	if b.boot != "" {
+		return filepath.Join(b.boot, fromSlash)
+	}
+	return q
+}
+
+// writeNew 新文件落点的路径解析：绝对直通；相对必须有工作区锚，推不出即拒。
+func (b pathBase) writeNew(raw, what string) (string, error) {
+	q := strings.TrimSpace(raw)
+	if q == "" {
+		return "", fmt.Errorf("缺少 %s", what)
+	}
+	fromSlash := filepath.FromSlash(q)
+	if filepath.IsAbs(fromSlash) {
+		return filepath.Clean(fromSlash), nil
+	}
+	if b.ws != "" {
+		return filepath.Join(b.ws, fromSlash), nil
+	}
+	if b.badWs != "" {
+		return "", fmt.Errorf("%w：workspace 必须是会话工作目录的绝对路径，收到 %q", ErrNoWorkspace, b.badWs)
+	}
+	boot := b.boot
+	if boot == "" {
+		boot = "（旁车进程目录）"
+	}
+	return "", fmt.Errorf("%w：%s=%q 是相对路径，本次调用里没有能推出会话工作区的绝对路径参数（启动根 %s 不是会话工作区）。改传绝对路径（如 D:/项目/方案/交付/x.docx），或带 workspace=<会话工作目录的绝对路径>", ErrNoWorkspace, what, raw, boot)
+}
+
+// anchorNote 回执里的解析说明：相对路径被按会话工作区解析时点明锚的是哪个根。
+func (b pathBase) anchorNote(raw string) string {
+	q := strings.TrimSpace(raw)
+	if q == "" || filepath.IsAbs(filepath.FromSlash(q)) || b.ws == "" {
+		return ""
+	}
+	return fmt.Sprintf("（相对路径按会话工作区解析：%s）", b.ws)
+}
+
+// noAnchorNote 路径不存在时的补充说明：相对路径且没推出工作区 → 点明它被按
+// 启动根解析、旁车不知道会话工作区，请改绝对路径或带 workspace。
+func (b pathBase) noAnchorNote(raw string) string {
+	q := strings.TrimSpace(raw)
+	if q == "" || filepath.IsAbs(filepath.FromSlash(q)) || b.ws != "" {
+		return ""
+	}
+	boot := b.boot
+	if boot == "" {
+		boot = "（旁车进程目录）"
+	}
+	return fmt.Sprintf("（入参是相对路径，本次调用推不出会话工作区，已按启动根 %s 解析；旁车不知道本会话的工作目录——请传文档的绝对路径，或带 workspace=<会话工作目录的绝对路径>）", boot)
 }

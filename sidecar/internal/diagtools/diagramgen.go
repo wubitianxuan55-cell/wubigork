@@ -46,17 +46,18 @@ type diagramGen struct{ workDir string }
 func (diagramGen) Name() string { return "diagram_gen" }
 
 func (diagramGen) Description() string {
-	return "生成框架图/流程图（matplotlib，中文清晰）：架构图、层级框架图、业务流程/流程图。flow 模式按 edges 拓扑自动分层+交叉消减+坐标精排（连线短且不压节点），支持分支/汇合（layout=vertical 自上而下分层，默认；horizontal 从左到右按列展开，层数多时自动 S 形多行折排）与回边（循环画成侧向绕行的虚线弧）。A4 版式约束：画布高/宽超 A4 纵排可用比例（~1.75）时竖排自动列分（竖向蛇形，层序列分装多列并排），保证插入 A4 正文 140mm 版心不二次缩水；回执带 aspect 与 a4_note。节点框按文字实测尺寸自适应（量字定框），长文字自动按标点禁则折行。drawio=true 可同时导出 .drawio（mxGraphModel XML，可用 drawio 桌面版人工精修）。输入节点与连线，输出 PNG。文字密集的结构图请用本工具，不要用文生图（Flux/Z-Image-Turbo 会把中文画成乱码）。"
+	return "生成框架图/流程图（matplotlib，中文清晰）：架构图、层级框架图、业务流程/流程图。flow 模式按 edges 拓扑自动分层+交叉消减+坐标精排（连线短且不压节点），支持分支/汇合（layout=vertical 自上而下分层，默认；horizontal 从左到右按列展开，层数多时自动 S 形多行折排）与回边（循环画成侧向绕行的虚线弧）。A4 版式约束：画布高/宽超 A4 纵排可用比例（~1.75）时竖排自动列分（竖向蛇形，层序列分装多列并排），保证插入 A4 正文 140mm 版心不二次缩水；回执带 aspect 与 a4_note。节点框按文字实测尺寸自适应（量字定框），长文字自动按标点禁则折行，数字量纲片段（如 -9.0 m）整体不拆。图题缺省不画进图内（题注由正文题注承担，避免双标题；show_title=true 才画）；回执带图中文本清单、每节点折行结果与落纸字号估算（print_scale）。drawio=true 可同时导出 .drawio（mxGraphModel XML，可用 drawio 桌面版人工精修）。输入节点与连线，输出 PNG。文字密集的结构图请用本工具，不要用文生图（Flux/Z-Image-Turbo 会把中文画成乱码）。"
 }
 
 func (diagramGen) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object",
 "properties":{
-  "title":{"type":"string","description":"图表标题（中文可正常渲染）"},
+  "title":{"type":"string","description":"图名（元数据：.drawio 页名与回执标识用；缺省不画进图内——图题由正文题注承担，避免双标题；确需图内大标题时传 show_title=true）"},
+  "show_title":{"type":"boolean","description":"true=把 title 画成图内大标题（缺省 false：图题只由正文题注承担，2026-12-24 太化南厂实测反馈双标题问题）"},
   "kind":{"type":"string","enum":["framework","flow"],"description":"framework=分层框架图（按 level 分组横向排布，edges 提供时按节点连线）；flow=流程图（按 edges 拓扑分层+交叉消减+A4 列分，支持分支/汇合与回边（循环画成虚线弧）","default":"framework"},
   "layout":{"type":"string","enum":["vertical","horizontal"],"description":"flow 模式布局方向：vertical=自上而下分层（默认）；horizontal=从左到右按列展开，层数多时自动 S 形多行折排","default":"vertical"},
-  "nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string","description":"节点文字（过长按实测宽度+标点禁则自动折行）"},"level":{"type":"integer","description":"framework 模式的分层号，0 为顶层"},"group":{"type":"string","description":"framework 模式的层名（同 level 节点建议同一 group）"}},"required":["id","label"]},"description":"节点列表"},
+  "nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string","description":"节点文字（过长按实测宽度+标点禁则自动折行，数字量纲片段如 -9.0 m 整体不拆）"},"level":{"type":"integer","description":"framework 模式的分层号，0 为顶层"},"group":{"type":"string","description":"framework 模式的层名（同 level 节点建议同一 group）"}},"required":["id","label"]},"description":"节点列表"},
   "edges":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"label":{"type":"string"}},"required":["from","to"]},"description":"连线（flow 模式决定拓扑分层，支持分支/汇合；framework 模式提供时按节点连线，不提供则层间画聚合箭头）"},
   "drawio":{"type":"boolean","description":"true=同时导出 .drawio（mxGraphModel XML，drawio 桌面版可人工精修）"},
   "drawio_output":{"type":"string","description":".drawio 输出路径（可选，缺省=输出图同目录同名 .drawio）"},
@@ -217,7 +218,7 @@ func splitBackEdges(ids []string, edges [][2]string) map[int]bool {
 // 交叉消减→邻居中位数坐标精排（2026-11-29 drawio 蒸馏 mxMedianHybridCrossingReduction
 // / mxCoordinateAssignment 思想移植）；层间连线走通道布线（横移只在带间空隙）。
 var diagramScript = `
-import json, sys, os
+import json, sys, os, re
 import logging, warnings
 warnings.filterwarnings("ignore")
 logging.getLogger("matplotlib").setLevel(logging.ERROR)
@@ -255,6 +256,7 @@ for font in ['Microsoft YaHei', 'SimHei', 'Noto Sans CJK SC', 'PingFang SC']:
 
 params = json.loads(sys.stdin.buffer.read().decode('utf-8'))
 title = params.get('title', '')
+show_title = bool(params.get('show_title'))   # 缺省不画图内标题（2026-12-24 太化南厂实测反馈双标题）
 kind = params.get('kind', 'framework')
 layout = params.get('layout', 'vertical')
 nodes = params.get('nodes') or []   # nil 切片=显式 null（同 chart_gen series 修复）
@@ -315,8 +317,17 @@ def text_inch(s, fontsize):
     t.remove()
     return bb.width / DPI, bb.height / DPI
 
+# __WRAP_BLOCK_BEGIN__
+# （上面标记行是 diagtools 测试整段抽取 wrap_kinsoku 真跑的定位点：两根标记行
+#   都必须独占一行，且本块注释里不得再出现标记原文，否则抽取会被截断）
 _CLOSING = '，。、；：！？）】》」』%％…—·”’'
 _OPENING = '（【《「『“‘'
+
+# 2026-12-24 太化南厂基坑支护实测反馈：「约-9.0 m平台」被折成「约-9」/「.0 m」——
+# 数字量纲片段（带符号小数/千分位数字 + 可选的一个空格与单位：ASCII 字母单位、
+# %、℃ 或常见中文量纲字）整体不拆，折行不得落在片段内部。
+_NUMFRAG_RE = re.compile(
+    r'[-+−]?\d+(?:[.,]\d+)*(?:\s?(?:%|％|°C|℃|[A-Za-zµμ]+|[毫米厘分米千米平方方吨条根株块件座个处]))?')
 
 def _fit_chars(s, budget_inch, fontsize):
     """二分找实测宽度 ≤ budget 的最大前缀长度。"""
@@ -330,6 +341,20 @@ def _fit_chars(s, budget_inch, fontsize):
             hi = mid - 1
     return best
 
+def _avoid_numfrag_break(s, brk, budget_inch, fontsize):
+    """折点落在数字量纲片段内部时整体不拆（2026-12-24 太化南厂实测反馈）：
+    挪到片段起点（起点>0，片段整体留给下一行）或片段终点（片段顶头且整段
+    装得进本行预算时）；片段顶头又比整行预算还长才放弃保护逐字切（此时若
+    仍挪折点会原地不动，外层 while 死循环——这就是循环出口）。"""
+    for m in _NUMFRAG_RE.finditer(s):
+        if m.start() < brk < m.end():
+            if m.start() > 0:
+                return m.start()
+            if text_inch(m.group(), fontsize)[0] <= budget_inch:
+                return m.end()
+            return brk
+    return brk
+
 def _wrap_one(s, budget_inch, fontsize):
     if not s:
         return s
@@ -341,6 +366,10 @@ def _wrap_one(s, budget_inch, fontsize):
         brk = _fit_chars(rest, budget_inch, fontsize)
         if brk <= 0:
             brk = 1
+        # 数字量纲片段整体不拆（先于标点禁则：片段首字符是 -/+/数字，不在
+        # 禁则集里，后置的回退/悬挂不会把折点重新推进片段内部；brk 每轮至少
+        # 前进 1 字符，循环必有出口）。
+        brk = _avoid_numfrag_break(rest, brk, budget_inch, fontsize)
         # 行尾禁则：不得以开括号/开引号收尾 → 回退到它之前
         while brk > 1 and rest[brk - 1] in _OPENING:
             brk -= 1
@@ -356,8 +385,10 @@ def _wrap_one(s, budget_inch, fontsize):
     return '\n'.join(lines)
 
 def wrap_kinsoku(s, budget_inch, fontsize):
-    """按实测宽度折行+标点禁则。调用方给的显式换行先按行拆分再逐段折。"""
+    """按实测宽度折行+标点禁则（数字量纲片段整体不拆）。调用方给的显式换行
+    先按行拆分再逐段折。"""
     return '\n'.join(_wrap_one(p, budget_inch, fontsize) for p in str(s).split('\n'))
+# __WRAP_BLOCK_END__
 
 def node_box(nd, fontsize, budget_inch):
     """节点 → {'id','label','w','h'}：折行文字实测 bbox + 内边距。"""
@@ -1161,7 +1192,11 @@ else:
 # 全部边画完：边标签统一量位定标落图（防重叠），再进标题与排版体检
 flush_edge_labels()
 
-if title:
+# 2026-12-24 太化南厂基坑支护实测反馈：title 一传就画进图内，与正文题注形成
+# 双标题——图题只由正文题注承担，图内标题仅在 show_title=true 时画；title 本身
+# 仍作元数据（.drawio 页名、回执标识）全部保留。不画标题也不留标题位空白：
+# 下方紧致裁剪按非零 bbox 并集取界，空标题的 window extent 是 0×0 会被滤掉。
+if title and show_title:
     ax.set_title(title, fontsize=15, fontweight="bold", color=NAVY)
 plt.tight_layout()
 layout_report = check_figure_layout(fig, layout_boxes)
@@ -1190,6 +1225,41 @@ if _bbs:
     _d = float(fig.dpi)
     _bbox_arg = _Bbox([[_u.x0 / _d, _u.y0 / _d], [_u.x1 / _d, _u.y1 / _d]])
 plt.savefig(output, dpi=150, bbox_inches=_bbox_arg)
+
+# ── 回执增强（2026-12-24 太化南厂基坑支护实测反馈批）────────────────────
+# 图中文本清单（与 chart_gen 的 texts 同口径，口径审计用）；图内最小字号；
+# 落纸字号估算 print_scale——图按 7~10in 画布出、插进 A4 版心后图内字缩到
+# ~5pt，用户两轮反馈「图字太小」才被发现，把缩水比提前算给调用方。画布宽取
+# 成图宽（bbox_inches 裁剪后的实际出图宽）：插版心按整图宽等比缩放，量
+# figsize 会低估缩水；_bbox_arg 兜底 "tight" 时回退 figsize。
+import matplotlib.text as _mtext
+texts_seen = []
+_min_font_pt = None
+for _t in fig.findobj(match=_mtext.Text):
+    _s = _t.get_text().strip()
+    if not _s:
+        continue
+    try:
+        _fs = float(_t.get_fontsize())
+        if _min_font_pt is None or _fs < _min_font_pt:
+            _min_font_pt = _fs
+    except Exception:
+        pass
+    if _s not in texts_seen:
+        texts_seen.append(_s)
+if hasattr(_bbox_arg, 'width'):
+    saved_w_in = float(_bbox_arg.width)
+else:
+    saved_w_in = fig_w
+print_scale = print_scale_report(saved_w_in, _min_font_pt or 0.0)
+wrapped_nodes = []
+for lb in layout_boxes:
+    try:
+        _txt = lb['text'].get_text()
+    except Exception:
+        continue
+    if '\n' in _txt:
+        wrapped_nodes.append({'node': lb['name'], 'lines': _txt.split('\n')})
 plt.close()
 
 # ── .drawio 导出（mxGraphModel XML，drawio 桌面版可人工精修）────────────
@@ -1263,7 +1333,10 @@ result = {"ok": True, "output": output, "size_bytes": size_bytes,
           "nodes": len(nodes), "font_note": _font_note,
           "layout": layout_report,
           "avoid_routes": _avoid_count,
-          "aspect": round(fig_h / fig_w, 2)}
+          "aspect": round(fig_h / fig_w, 2),
+          "wrapped": wrapped_nodes,
+          "texts": texts_seen[:80],
+          "print_scale": print_scale}
 if fig_h / fig_w > A4_RATIO:
     result["a4_note"] = ("画布高/宽=%.2f 超 A4 纵排可用比例（~%.2f）：插入 140mm 版心会按高度二次缩放、"
                          "有效字号跌破 6pt——请改 layout=horizontal、拆分多图，或接受按高缩放"
@@ -1276,10 +1349,11 @@ print(json.dumps(result, ensure_ascii=False))
 
 func (d diagramGen) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var p struct {
-		Title  string `json:"title,omitempty"`
-		Kind   string `json:"kind,omitempty"`
-		Layout string `json:"layout,omitempty"`
-		Nodes  []struct {
+		Title     string `json:"title,omitempty"`
+		ShowTitle bool   `json:"show_title,omitempty"` // true 才把 title 画进图内（缺省只作元数据）
+		Kind      string `json:"kind,omitempty"`
+		Layout    string `json:"layout,omitempty"`
+		Nodes     []struct {
 			ID    string `json:"id"`
 			Label string `json:"label"`
 			Level int    `json:"level,omitempty"`
@@ -1397,11 +1471,19 @@ func (d diagramGen) Execute(ctx context.Context, args json.RawMessage) (string, 
 		return "", fmt.Errorf("diagram_gen: %v", res["error"])
 	}
 	var checked struct {
-		FontNote string             `json:"font_note"`
-		Layout   figureLayoutReport `json:"layout"`
+		FontNote   string             `json:"font_note"`
+		Layout     figureLayoutReport `json:"layout"`
+		PrintScale figurePrintScale   `json:"print_scale"`
 	}
 	if err := json.Unmarshal(out, &checked); err == nil {
-		res["layout_warning"] = formatFigureLayout(checked.Layout, checked.FontNote)
+		warn := formatFigureLayout(checked.Layout, checked.FontNote)
+		// 落纸字号警告（2026-12-24 太化南厂基坑支护实测反馈）：按 16.6cm 版心
+		// 插入后图内最小字号跌破 6.5pt 时并入 layout_warning 汇总，别再等用户
+		// 两轮反馈「图字太小」。
+		if w := figurePrintWarn(checked.PrintScale, "建议减少节点/加大画布字号或拆图"); w != "" {
+			warn += "\n⚠ " + w
+		}
+		res["layout_warning"] = warn
 	}
 	outJSON, _ := json.Marshal(res)
 	return string(outJSON), nil

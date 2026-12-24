@@ -22,9 +22,12 @@ package wspath
 // 见 internal/gaea/tool/builtin/confine.go 的 realPath 口径）。
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -141,4 +144,128 @@ func RelIfWithin(root, p string) (string, error) {
 		return ResolveRelWithin(root, rel)
 	}
 	return ResolveRelWithin(root, q)
+}
+
+// ── 会话工作区锚（2026-12-24 太化南厂基坑支护实测反馈 1.1）──────────────────
+//
+// 旁车是宿主开机拉起的常驻单例，MCP 链不送会话 cwd——进程级的「工作区根」在 V5
+// 实为启动根（宿主根），技能让模型写「方案/交付/x.docx」这类工作区相对路径时，
+// 文件就落到了 C:\AI\Gaea\ 下。会话工作区只有模型知道，旁车只能从本次调用的
+// 参数里推：绝对路径向上找含 .gaea 子目录的祖先。
+
+// MarkerDir 工作区标记目录：Gaea 工作空间规范在工作区根播种 .gaea/（work/、
+// templates/、skills/…）。
+const MarkerDir = ".gaea"
+
+// workspaceSigns 工作区特征：只有 .gaea 不够——用户主目录也有一份 ~/.gaea
+// （用户级技能目录），单看它会一路找到 C:\Users\<用户> 把主目录认成工作区
+// （本函数首版即被单测当场拦下）。带以下之一才算工作区根。
+var workspaceSigns = []string{
+	filepath.Join(MarkerDir, "work"), // 播种的过程件目录
+	"AGENTS.md",                      // 工作区规范（播种器写入 / 用户自建）
+	"项目文件台账.md",                      // 播种的根台账
+}
+
+// InferWorkspace 从绝对路径向上找最近一个「含 .gaea 且带工作区特征」的祖先目录；
+// 找不到返回空串（调用方按「推不出工作区」处理，不许猜）。路径本身不存在也可以
+// 推（新建的落点）——只看目录链。用户主目录不认（那里的 .gaea 是技能目录）。
+func InferWorkspace(absPath string) string {
+	p := strings.TrimSpace(absPath)
+	if p == "" || !filepath.IsAbs(filepath.FromSlash(p)) {
+		return ""
+	}
+	dir := filepath.Clean(filepath.FromSlash(p))
+	if fi, err := os.Stat(dir); err == nil && !fi.IsDir() {
+		dir = filepath.Dir(dir)
+	}
+	home, _ := os.UserHomeDir()
+	home = filepath.Clean(home)
+	for {
+		if dir != home && isWorkspaceRoot(dir) {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
+func isWorkspaceRoot(dir string) bool {
+	if fi, err := os.Stat(filepath.Join(dir, MarkerDir)); err != nil || !fi.IsDir() {
+		return false
+	}
+	for _, s := range workspaceSigns {
+		if _, err := os.Stat(filepath.Join(dir, s)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// AnchorFromPaths 依次对候选路径调 InferWorkspace，返回第一个推得的工作区
+// （空=都推不出）。相对路径与空串跳过。
+func AnchorFromPaths(cands ...string) string {
+	for _, c := range cands {
+		if ws := InferWorkspace(c); ws != "" {
+			return ws
+		}
+	}
+	return ""
+}
+
+// CallAnchor 从工具调用参数里推会话工作区锚：显式 workspace（须是绝对路径）>
+// keys 依序取第一个能推出工作区的绝对路径。keys 的值可以是字符串、字符串数组
+// 或对象数组（longdoc_manifest 的 chapters[].sources 这类——深度优先收集其中的
+// 字符串值，对象内按键名排序保证稳定）。返回（工作区锚；非法的 workspace 原值），
+// 推不出时工作区锚为空串。
+func CallAnchor(args json.RawMessage, keys ...string) (string, string) {
+	var m map[string]any
+	if err := json.Unmarshal(args, &m); err != nil {
+		return "", ""
+	}
+	if ws, ok := m["workspace"].(string); ok && strings.TrimSpace(ws) != "" {
+		ws = strings.TrimSpace(ws)
+		if filepath.IsAbs(filepath.FromSlash(ws)) {
+			return filepath.Clean(filepath.FromSlash(ws)), ""
+		}
+		return "", ws
+	}
+	for _, k := range keys {
+		if v, ok := m[k]; ok {
+			if ws := anchorInValue(v); ws != "" {
+				return ws, ""
+			}
+		}
+	}
+	return "", ""
+}
+
+func anchorInValue(v any) string {
+	switch t := v.(type) {
+	case string:
+		return InferWorkspace(t)
+	case []any:
+		for _, e := range t {
+			if ws := anchorInValue(e); ws != "" {
+				return ws
+			}
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if k == "markdown" || k == "content" || k == "text" {
+				continue // 正文大字段不是路径
+			}
+			if ws := anchorInValue(t[k]); ws != "" {
+				return ws
+			}
+		}
+	}
+	return ""
 }

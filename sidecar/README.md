@@ -196,6 +196,59 @@ V4 源码树与 V4 库。
   项目级快照/检查点与 scorecard（操作级证据卡+文件基线已全覆盖）、move_file
   （025A 已否）、记忆确认卡（025A 已有出路）。
 
+### V5 自有修订（2026-12-24 太化南厂 2631 基坑支护实测反馈批）
+
+《软件使用不足与优化建议-20261224（基坑支护工艺专项方案）》是一次真实编制
+（10 自绘图、3 轮版式返工、口径清理）的一线反馈，逐条对照代码与调用日志
+（`home/logs/gaea-proposal/calls-*.jsonl`）后落地。工具层五处：
+
+- `wspath/resolve.go`：会话工作区锚原语——`InferWorkspace`（绝对路径向上推：
+  含 `.gaea` 且带工作区特征之一，排除用户主目录）、`CallAnchor`（同一次调用里
+  从指定参数推工作区，多会话共用单例不留粘滞）。根因：旁车是宿主开机拉起的
+  常驻单例（rc.4 的 mcp-client 无 roots），启动根=宿主根 `C:\AI\Gaea`，旧口径
+  「相对路径锚启动根」把交付物静默写到了宿主根（当晚 22:44:43 的调用即此）。
+- `officetools`：路径基 `pathBase`——读=锚 > 启动根 > 原样；**新文件落点=相对
+  路径且推不出工作区即拒**（`ErrNoWorkspace`，回执给改法）。doc_render 页图落
+  文档所在工作区的 `.gaea/renders/`（推不出才落启动根），回执带 `source` /
+  `renders_dir`；office_generate 带 `workspace`、模板说明与回执绝对路径；
+  md_validate 新增 `tone` 组（内部口吻词，与 provenance 共用 `LdvTonePatterns`，
+  不点名不跑）。`docx_apply` 等原地改路径仍按启动根（读语义，记档）。
+- `longdocs`：内置模板加 `技术方案（正式）`/`技术方案（精简）`
+  （`BuiltinDocxTemplates`，作 `normalize_template` 缺省层）；登记模板目录跟
+  会话工作区（`.gaea/templates/docx/`，报错列出找过的目录）；相对 output_path
+  须带工作区锚；`title_in_body`（文档标题不再拼成一级标题：有封面只上封面、
+  无封面作正文首行）；回执带整册绝对路径与每张图的落纸读数 `images_detail`
+  （像素 / 原生尺寸 / 插入宽度 / 有效 ppi / 缩放，`FormatImageMetrics` 给 ⚠）；
+  manifest 章节加 `words_range`、回执写字数口径（只数汉字）；provenance 改
+  **逐段扫描**（块间不拼接——旧版把上节末「回填完成」与下节标题拼出「成本」
+  假命中）、命中带位置（第 N 段 / 表 K·行 M）与上下文、`allow` 白名单（短语级
+  / 语境级）、否定语境按分句、ASCII 词边界、`tone=true` 内部口吻词扫描。
+- 内嵌 `create_docx.py`：两档模板与 `--print-schema` / `--check-template`
+  （字段级校验，错模板 exit 3 不再带病出档）；`--title-in-body`；表格——编码/
+  数字格整格不折行、小表（≤15 行）整表同页、表后衬底空段只留「后接另一张表」
+  与「全文末块」（此前每表必加，叠上章标题另起页就是只有页码的空白页）；图满
+  版心（模板 `imageWidth: text`，以有效分辨率 ≥150ppi 为限）；`images_detail`。
+- `diagtools`：diagram_gen 缺省不画图内标题（`show_title=true` 才画，title 仍作
+  .drawio 页名——与正文题注双标题的根治）、节点折行数字量纲片段（「-9.0 m」）
+  整体不拆、回执带每节点折行结果与图中文本清单；chart_gen / diagram_gen 回执
+  带 `print_scale`（按 16.6cm 版心插入后的图内最小字号），跌破 6.5pt 并入警告。
+- 连带：`wenxue_book_build` 显式带书库根当工作区锚（相对落点新规的回归，全量
+  测试抓到）。`docmd.PDFWord` 补 Y 坐标（分页实测量具用）。
+- 测试：`bundled_docx_layout_live_test.go`——LibreOffice 真渲染 + pdftotext
+  词框量「表尾离页底余量」，场景按 k/r/d 三道步长铺满页底区间；每个测试自带
+  余量断言，场景集没覆盖到触发位置时直接报「量具没有牙」（旧版 16 个偶数场景
+  恰好全跨过一行宽的触发窗口，负向自测不红才发现）。
+
+  对报告的更正：doc_render「绝对路径也找不到」是误判（文件被写到了宿主根）；
+  diagram_gen 分列的触发条件是画布高宽比不是节点数；chart_gen 回执原有静态
+  落纸提示；md_validate 原本没有任何词表检查。
+
+  记档不立项：任意 docx 的目录页码原地重写（待拍板）、自绘图通用自检脚本模板
+  与文本压线检测（5.3——文本与线条交叉有意不报）、图签模板（5.4）、provenance
+  对插图自动 OCR（6.2 第 4 条，技能仍要求按图中文本清单人工核）、tone 命中的
+  替换建议（6.3）、diagram_gen 节点 >9 的紧凑布局（5.2 第 3 条，技能改为先
+  拆图或改横向）。
+
 ### M6 插图（2026-12-13，文学旁车 HTTP 面）
 
 `cmd/gaea-wenxue/httpface.go` 新增五路由（面板守护 `-http`）：

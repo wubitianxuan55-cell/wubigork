@@ -59,7 +59,8 @@ func (t *VisionTool) Execute(ctx context.Context, args json.RawMessage) (string,
 	if p.ImagePath == "" {
 		return "", fmt.Errorf("image_path 不能为空")
 	}
-	imagePath := resolveIn(t.workRoot, p.ImagePath)
+	base := newPathBase(t.workRoot, args, "image_path")
+	imagePath := base.read(p.ImagePath)
 	text, err := vision.RecognizeImage(ctx, imagePath, p.Prompt)
 	if err != nil {
 		return "", visionWrapErr(err)

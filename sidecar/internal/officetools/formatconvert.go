@@ -172,9 +172,17 @@ func (t *FormatConvertTool) Execute(ctx context.Context, args json.RawMessage) (
 	if p.AllPages && !isPDF {
 		return "", fmt.Errorf("all_pages 只对 PDF 有效（%s 不是 PDF）", filepath.Base(p.Path))
 	}
-	p.Path = t.resolve(p.Path)
+	// 路径锚（2026-12-24 太化南厂基坑支护实测反馈 1.1）：输入是绝对路径时，相对
+	// 的 output 按输入文档所在的工作区解析；output 相对又推不出工作区 → 拒
+	// （此前静默落到启动根）。输入相对且推不出 → 退回启动根，找不到即报。
+	base := newPathBase(t.workRoot, args, "path")
+	p.Path = base.read(p.Path)
 	if p.Output != "" {
-		p.Output = t.resolve(p.Output)
+		out, oerr := base.writeNew(p.Output, "output")
+		if oerr != nil {
+			return "", oerr
+		}
+		p.Output = out
 	}
 	if p.To == "xlsx" {
 		return t.toExcel(ctx, p)
@@ -336,15 +344,6 @@ func formatConvertAssetDir(output string) string {
 	ext := filepath.Ext(output)
 	stem := strings.TrimSuffix(filepath.Base(output), ext)
 	return filepath.Join(filepath.Dir(output), stem+"-assets")
-}
-
-// resolve 工作区相对路径解析（V5 缝：绝对直通，相对锚 workRoot）。
-func (t *FormatConvertTool) resolve(want string) string {
-	p, err := resolvePath(t.workRoot, want)
-	if err != nil {
-		return want
-	}
-	return p
 }
 
 // ── to=xlsx：PDF / 图片 → Excel ─────────────────────────────────────

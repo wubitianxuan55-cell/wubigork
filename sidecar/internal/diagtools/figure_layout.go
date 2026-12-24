@@ -15,6 +15,10 @@ import (
 // 在 Python 渲染进程内直接读取 matplotlib Text 的 renderer bbox，做文本-文本
 // 重叠、文本出界、节点框内溢出、最小字号与 bold 可用性检查；结果随工具回执
 // 返回。文本与线条交叉有意不报：表格线穿过字底边等正常排版会被大量误伤。
+//
+// 2026-12-24 太化南厂基坑支护实测反馈批新增 print_scale_report（Python 半边）：
+// 落纸字号估算——图按 7~10in 画布出、插进 A4 版心后图内字缩到 ~5pt，用户两轮
+// 反馈「图字太小」才被发现；把缩水比与落纸字号提前算进回执。
 const figureLayoutPython = `
 def check_figure_layout(fig, boxed_labels=None, max_issues=12,
                         min_font_pt=6.0, overlap_threshold=0.18):
@@ -137,6 +141,20 @@ def check_figure_layout(fig, boxed_labels=None, max_issues=12,
             "text_line_crossings": "not_checked"
         }
     }
+
+
+def print_scale_report(fig_width_in, min_font_pt):
+    """落纸字号估算（2026-12-24 太化南厂基坑支护实测反馈）：图插进 A4 版心按
+    宽等比缩放，落纸字号 = 图内字号 × (插入宽度 / 画布宽)。16.6cm≈6.535in
+    （A4 正文 140mm 版心），14cm≈5.512in。min_font_pt 由调用方传图内非空文本
+    的最小 get_fontsize（check_figure_layout 之后的独立扫描，同口径）。"""
+    def _fit(w_in):
+        scale = (w_in / fig_width_in) if fig_width_in > 0 else 0.0
+        return {"scale": round(scale, 3),
+                "min_font_pt": round(min_font_pt * scale, 2)}
+    return {"fig_width_in": round(float(fig_width_in), 2),
+            "min_font_pt": round(float(min_font_pt), 1),
+            "at_16_6cm": _fit(6.535), "at_14cm": _fit(5.512)}
 `
 
 type figureLayoutReport struct {
@@ -203,4 +221,34 @@ func layoutIssueLabel(kind string) string {
 	default:
 		return kind
 	}
+}
+
+// figurePrintScale / figurePrintFit — 落纸字号估算回执（2026-12-24 太化南厂
+// 基坑支护实测反馈：图按 7~10in 画布出、插进 A4 版心后图内字缩到 ~5pt，用户
+// 两轮反馈「图字太小」才被发现；diagram_gen 与 chart_gen 的 print_scale 同构）。
+type figurePrintScale struct {
+	FigWidthIn float64        `json:"fig_width_in"`
+	MinFontPt  float64        `json:"min_font_pt"`
+	At16_6     figurePrintFit `json:"at_16_6cm"`
+	At14       figurePrintFit `json:"at_14cm"`
+}
+
+type figurePrintFit struct {
+	Scale     float64 `json:"scale"`
+	MinFontPt float64 `json:"min_font_pt"`
+}
+
+// figurePrintMinFontPt 成图可读下限：按 16.6cm 版心插入后图内最小字号跌破它
+// 即警告（2026-12-24 太化南厂实测反馈定的线，与 engineering-figures 6pt 成图
+// 下限同源并留 0.5pt 余量）。
+const figurePrintMinFontPt = 6.5
+
+// figurePrintWarn 落纸字号（按 16.6cm 版心）低于下限时的警告文案；达标或
+// 数据缺失（MinFontPt<=0）返回空串。advice 由各工具按自身形态给重出建议。
+func figurePrintWarn(ps figurePrintScale, advice string) string {
+	if ps.At16_6.MinFontPt <= 0 || ps.At16_6.MinFontPt >= figurePrintMinFontPt {
+		return ""
+	}
+	return fmt.Sprintf("按 16.6cm 版心插入后图内最小字号仅约 %.1fpt，低于 %.1fpt；%s",
+		ps.At16_6.MinFontPt, figurePrintMinFontPt, advice)
 }

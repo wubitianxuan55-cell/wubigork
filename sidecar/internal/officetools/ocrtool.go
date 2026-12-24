@@ -71,9 +71,10 @@ func (t *OcrTool) Execute(_ context.Context, args json.RawMessage) (string, erro
 	if strings.TrimSpace(p.ImagePath) == "" {
 		return "", fmt.Errorf("ocr: image_path 不能为空")
 	}
-	imagePath := resolveIn(t.workRoot, p.ImagePath)
+	base := newPathBase(t.workRoot, args, "image_path")
+	imagePath := base.read(p.ImagePath)
 	if _, err := os.Stat(imagePath); err != nil {
-		return "", fmt.Errorf("图片不存在：%s", p.ImagePath)
+		return "", fmt.Errorf("图片不存在：%s%s", p.ImagePath, base.noAnchorNote(p.ImagePath))
 	}
 	localFirst, err := ocrLegLocalFirst()
 	if err != nil {

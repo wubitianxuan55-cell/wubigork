@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"gaea-sidecar/internal/docmd"
+	"gaea-sidecar/internal/longdocs"
 )
 
 // MdValidateTool Markdown/Office 文档编号机检（2026-11-20 实测反馈①：9 个子代理
@@ -29,6 +30,8 @@ import (
 //   - numbering：题注编号（表X-Y/图X-Y，含 Table/Figure）唯一性+同章内连续性
 //   - orphans：正文引用↔题注双向对账（引用了不存在的表/图；题注从未被引用）
 //   - table_columns：Markdown 表格块内各行列数一致性
+//   - tone：内部口吻/过程口径词（2026-12-24 太化南厂基坑支护实测反馈 6.3，点名才跑）
+//     ——词表与 longdoc_verify provenance 的 tone 共用，逐命中一条硬伤带行号
 //   - content：内容保真对账（沿江包1 复盘刀4）——以 source_pdf 原件文字层为基准
 //     做 12 字滑窗 n-gram 命中率对账（表格 <98%、段落缺失 >5% 列硬伤，附缺失片段）
 //
@@ -50,9 +53,10 @@ func (MdValidateTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object",
 "properties":{
-  "path":{"type":"string","description":"文档路径（相对工作区或绝对）：.md 或 .docx；与 paths 至少给一个"},
+  "path":{"type":"string","description":"文档路径（建议绝对路径）：.md 或 .docx；与 paths 至少给一个。相对路径只在带 workspace 或同调用有能推出会话工作区的绝对路径时按会话工作区解析"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——path/paths 写相对路径时用它作锚"},
   "paths":{"type":"array","items":{"type":"string"},"description":"多文件全册模式（可单独给）：各章 md/docx 一起对账，跨章引用闭合即通过、撞号跨文件检出"},
-  "checks":{"type":"array","items":{"type":"string","enum":["numbering","orphans","table_columns","content"]},"description":"可选，默认全跑（content 需 source_pdf，没给则跳过）"},
+  "checks":{"type":"array","items":{"type":"string","enum":["numbering","orphans","table_columns","content","tone"]},"description":"可选，默认跑 numbering/orphans/table_columns（content 需 source，没给则跳过）。tone=内部口吻与过程口径词（按用户…确认/确认意见/已确认口径/底稿/过程稿/版本1222/本次修改/已删除 等，与 longdoc_verify provenance 的 tone 同一张词表）——正式方案交稿前必点名"},
   "source":{"type":"string","description":"基准件路径（content 内容保真对账必填）：PDF 直读文字层；文字层乱码/扫描的原件先备一份基准 md/txt 再传。对派生 md 做逐表/逐段 12 字滑窗 n-gram 命中率对账，表格 <98%、段落缺失 >5% 列硬伤并附缺失片段——错字/丢字单看任一版本发现不了"},
   "hints":{"type":"boolean","description":"false=只报硬伤（撞号/跳号/孤立引用/列数/内容对账）；提示类（未引用题注/跨章待核）只报总数。默认 true 全报"},
   "baseline":{"type":"string","description":"基线文档路径（旧版 md/docx）：给出后按内容主键做差集，只报相对基线新增的缺陷——直接回答「这批问题是原有的还是本次引入的」"}
@@ -256,7 +260,55 @@ func mdvAnalyze(loaded []mdvLoaded, run map[string]bool, multi bool, contentGram
 			issues = append(issues, mdvCheckContent(lf.name, lf.lines, contentGrams)...)
 		}
 	}
+	if run["tone"] {
+		for _, lf := range loaded {
+			issues = append(issues, mdvCheckTone(lf.name, lf.lines)...)
+		}
+	}
 	return issues, bNote
+}
+
+// mdvCheckTone 内部口吻/过程口径词（词表=longdocs.LdvTonePatterns，与 longdoc_verify
+// provenance 的 tone 同一张表）。按行匹配、逐命中一条硬伤带行号与上下文——md 是
+// 源文件，行号即精确位置：起草阶段就该清掉，不要等进了 docx 才被 provenance 拦。
+// 不跳过代码块/引用行：正式方案里这些位置同样不许出现。
+func mdvCheckTone(file string, lines []string) []mdvIssue {
+	var out []mdvIssue
+	for i, ln := range lines {
+		for _, m := range longdocs.ToneMatches(ln) {
+			label, word := m[0].(string), m[1].(string)
+			out = append(out, mdvIssue{kind: "tone", file: file, line: i + 1, severity: mdvHard,
+				key:     "tone:" + word + ":" + strings.TrimSpace(ln),
+				summary: fmt.Sprintf("内部口吻/过程口径（%s）「%s」：%s——正式文本只写正式依据（文件名/标准号/设计口径），不写沟通过程、过程稿名与内部版本代号", label, word, mdvSnipLine(ln, word))})
+		}
+	}
+	return out
+}
+
+// mdvSnipLine 命中处的上下文：命中词前后各 18 字（不越出行），命中词用【】标出。
+func mdvSnipLine(ln, word string) string {
+	rs := []rune(ln)
+	ws := []rune(word)
+	for i := 0; i+len(ws) <= len(rs); i++ {
+		if string(rs[i:i+len(ws)]) == word {
+			a, b := i, i+len(ws)
+			for k := 0; k < 18 && a > 0; k++ {
+				a--
+			}
+			for k := 0; k < 18 && b < len(rs); k++ {
+				b++
+			}
+			out := string(rs[a:i]) + "【" + word + "】" + string(rs[i+len(ws):b])
+			if a > 0 {
+				out = "…" + out
+			}
+			if b < len(rs) {
+				out += "…"
+			}
+			return out
+		}
+	}
+	return word
 }
 
 func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
@@ -271,6 +323,9 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("md_validate 参数解析失败: %w", err)
 	}
+	// 路径锚（2026-12-24 太化南厂基坑支护实测反馈 1.1）：相对路径按同一次调用里的
+	// 绝对路径所在工作区解析（显式 workspace 优先）；推不出退回启动根。
+	base := newPathBase(v.workRoot, args, "path", "paths", "source", "baseline")
 	if strings.TrimSpace(p.Path) == "" && len(p.Paths) == 0 {
 		return "", fmt.Errorf("path 与 paths 至少给一个")
 	}
@@ -295,11 +350,11 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	// 自诊断，100 章机检被迫手写 100 项 paths（约 3KB 参数）。
 	var files2 []string
 	for _, f := range uniq {
-		src := resolveIn(v.workRoot, f)
+		src := base.read(f)
 		info, err := os.Stat(src)
 		if err != nil {
 			if os.IsNotExist(err) {
-				return "", fmt.Errorf("路径不存在: %s（入参 %s）%s", src, f, posixStylePathHint(f))
+				return "", fmt.Errorf("路径不存在: %s（入参 %s）%s%s", src, f, posixStylePathHint(f), base.noAnchorNote(f))
 			}
 			return "", fmt.Errorf("读取 %s 失败: %w%s", src, err, posixStylePathHint(f))
 		}
@@ -334,7 +389,7 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 
 	var loaded []mdvLoaded
 	for _, f := range files2 {
-		src := resolveIn(v.workRoot, f)
+		src := base.read(f)
 		ext := strings.ToLower(filepath.Ext(src))
 		var text string
 		switch ext {
@@ -373,7 +428,7 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 			}
 			delete(run, "content")
 		} else {
-			src := resolveIn(v.workRoot, p.Source)
+			src := base.read(p.Source)
 			baseText, err := mdvLoadText(src)
 			if err != nil {
 				return "", err
@@ -389,7 +444,7 @@ func (v MdValidateTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	hasBaseline := strings.TrimSpace(p.Baseline) != ""
 	baseKeys := map[string]bool{}
 	if strings.TrimSpace(p.Baseline) != "" {
-		baseSrc := resolveIn(v.workRoot, p.Baseline)
+		baseSrc := base.read(p.Baseline)
 		baseText, err := mdvLoadText(baseSrc)
 		if err != nil {
 			return "", err

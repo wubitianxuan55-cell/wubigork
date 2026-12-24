@@ -23,6 +23,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"gaea-sidecar/internal/longdocs"
 )
 
 func wenxueBookBuildTool() *wenxueTool {
@@ -215,6 +217,11 @@ func wenxueBookBuildTool() *wenxueTool {
 				Author:     p.Author,
 				Header:     p.Header,
 				Footer:     p.Footer,
+				// 相对 output_path 的锚（2026-12-24 起 longdocs 导出链要求相对落点
+				// 带工作区锚——方案旁车的启动根是宿主根，不再默认当工作区）：成册链
+				// 的工作区=书库根（main 与本板 SetWorkRoot 注入同一个值），落点、
+				// 图片基点、登记模板查找都仍在书库根，行为与此前一致。
+				Workspace: longdocs.WorkRoot(),
 			}
 			if in.Template == "" {
 				in.Template = "通用"

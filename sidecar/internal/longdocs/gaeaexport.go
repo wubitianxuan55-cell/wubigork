@@ -12,10 +12,21 @@ import (
 	"time"
 
 	"github.com/xuri/excelize/v2"
+
+	"gaea-sidecar/internal/wspath"
 )
 
 // deliverableNameRe 是交付物文件名非法字符正则（刀E v4.249 普查#20：包级）。
 var deliverableNameRe = regexp.MustCompile(`[\\/:*?"<>|]+`)
+
+// BuiltinDocxTemplates 内置 docx 模板名（2026-12-24 太化南厂基坑支护实测反馈
+// 2.1：原五模板里没有「正式技术方案」版式——报告/通用 1.5 行距 12pt 蓝标题成册
+// 45~50 页，标书带正本/投标人与页眉框线，用户只能手写模板）。
+var BuiltinDocxTemplates = []string{"通用", "公文", "报告", "合同", "标书", "技术方案（正式）", "技术方案（精简）"}
+
+// ErrNoWorkspace 相对路径无法定位：推不出会话工作区（见 officetools 同名错误；
+// 本包不依赖 officetools，各自声明、措辞同口径）。
+var ErrNoWorkspace = fmt.Errorf("相对路径无法定位会话工作区")
 
 // ExportDeliverableInput 是统一交付出口的入参：受控 Markdown + 目标格式。
 type ExportDeliverableInput struct {
@@ -44,7 +55,29 @@ type ExportDeliverableInput struct {
 	// 众神殿裁决 action-3）：agent 侧 office_generate 必填，验收=声明路径与
 	// 实际落点逐字节一致。空=历史默认（ExportsDir+时间戳命名），UI 绑定契约
 	// 不变——默认分支让位方式：显式声明优先，缺省走旧路径。
+	// 2026-12-24 起：相对路径必须有 Workspace 锚（见下），推不出即拒——旁车是
+	// 常驻单例、启动根不是会话工作区，此前相对路径静默落到宿主根。
 	OutputPath string `json:"output_path"`
+	// Workspace 会话工作区根（绝对路径）：相对 OutputPath 的锚，也是登记模板
+	// （.gaea/templates/docx/）与图片相对路径（--base-dir）的查找根。绝对
+	// OutputPath 落在工作区内时由导出链自行推出，调用方可不填。
+	Workspace string `json:"workspace,omitempty"`
+	// TitleInBody 文档标题进正文首行（普通居中段落，不进目录、不编号，且其后
+	// 首个标题不另起页）。缺省 false：标题只上封面/页眉——longdoc_build 此前
+	// 把整册标题当一级标题拼在正文前，章另起页的模板里它独占一页、目录还多出
+	// 一条（2026-12-24 太化南厂基坑支护实测反馈 4.1）。
+	TitleInBody bool `json:"title_in_body,omitempty"`
+}
+
+// ExportImageMetric 一张内嵌图的落纸读数（create_docx.py 收尾回执）。
+type ExportImageMetric struct {
+	Path       string  `json:"path"`
+	PxW        int     `json:"px_w"`
+	PxH        int     `json:"px_h"`
+	NativeIn   float64 `json:"native_in"`   // 原生印刷宽（英寸，按图片 dpi 元数据）
+	InsertedCm float64 `json:"inserted_cm"` // 实际插入宽
+	EffPPI     float64 `json:"eff_ppi"`     // 有效分辨率 = 像素宽 / 插入宽（英寸）
+	Scale      float64 `json:"scale"`       // 插入宽 / 原生宽
 }
 
 // ExportDeliverableResult 是交付结果（工作区相对路径）。
@@ -53,6 +86,12 @@ type ExportDeliverableResult struct {
 	Name   string `json:"name"`
 	Format string `json:"format"`
 	Size   int64  `json:"size"`
+	// AbsPath 实际落点的绝对路径（回执首行给它——模型/用户据此接着调 doc_render，
+	// 不必自己再拼）；Workspace 本次用的会话工作区锚（空=没推出）。
+	AbsPath   string `json:"absPath"`
+	Workspace string `json:"workspace,omitempty"`
+	// ImageMetrics docx：各内嵌图的落纸读数（脚本回执带 images_detail 时有）。
+	ImageMetrics []ExportImageMetric `json:"imageMetrics,omitempty"`
 	// Images docx：重开核验的内嵌图片数（create_docx.py 收尾回执）。ImagesKnown
 	// =脚本回执解析成功——office_generate 回执拿它做图引对账（2026-12-09 反馈
 	// fb1796301578841368900-1：回执此前只有 bytes，图片丢没丢看不出来）。
@@ -91,8 +130,9 @@ func gaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, 
 	if in.Template == "" {
 		in.Template = "通用"
 	}
-	if !docxTemplateAllowed(in.Template) {
-		return ExportDeliverableResult{}, "", fmt.Errorf("不支持的模板 %q（内置：通用/公文/报告/合同/标书；或已登记格式模板名——工作区 .gaea/templates/docx/<名>.json，make_template.py 登记）", in.Template)
+	ws := strings.TrimSpace(in.Workspace)
+	if !docxTemplateAllowed(in.Template, ws) {
+		return ExportDeliverableResult{}, "", fmt.Errorf("不支持的模板 %q（内置：%s；或登记格式模板名——工作区 .gaea/templates/docx/<名>.json）。本次查找过的目录里都没有 %s.json：%s", in.Template, strings.Join(BuiltinDocxTemplates, "/"), in.Template, strings.Join(docxTemplateSearchedDirs(ws), " ｜ "))
 	}
 
 	title := strings.TrimSpace(in.Title)
@@ -112,11 +152,23 @@ func gaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, 
 	// （S4 产物路径分区：work 恒 .gaea/exports 现状不动，play 落 .gaea/play/exports）。
 	var outPath string
 	if strings.TrimSpace(in.OutputPath) != "" {
-		// 声明写路径解析（V5 P1-① 口径，M4.3 南岸实测 P1 修复）：绝对路径=显式
-		// 意图直通（会话工作区随项目任意，常在其它盘符）；相对路径锚 workRoot。
-		p := filepath.Clean(in.OutputPath)
+		// 声明写路径解析（2026-12-24 太化南厂基坑支护实测反馈 1.1 改口径）：
+		// 绝对路径=显式意图直通（会话工作区随项目任意，常在其它盘符），并顺带
+		// 推出所在工作区；相对路径必须有 Workspace 锚——旁车是常驻单例，启动根
+		// 是宿主根而非会话工作区，旧口径「相对路径锚 workRoot」把交付物静默写到
+		// 了 C:\AI\Gaea\方案\交付\ 下（当晚 22:44:43 的调用即此）。
+		p := filepath.Clean(filepath.FromSlash(strings.TrimSpace(in.OutputPath)))
 		if !filepath.IsAbs(p) {
-			p = filepath.Join(workRoot(), p)
+			if ws == "" {
+				boot := workRoot()
+				if boot == "" {
+					boot = "（旁车进程目录）"
+				}
+				return ExportDeliverableResult{}, "", fmt.Errorf("%w：output_path=%q 是相对路径，本次调用没有给出会话工作区（启动根 %s 不是会话工作区）。改传绝对路径（<会话工作目录>/方案/交付/x.docx），或带 workspace=<会话工作目录的绝对路径>", ErrNoWorkspace, in.OutputPath, boot)
+			}
+			p = filepath.Join(ws, p)
+		} else if ws == "" {
+			ws = wspath.InferWorkspace(p)
 		}
 		if ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(p), ".")); ext != format {
 			return ExportDeliverableResult{}, "", fmt.Errorf("output_path 扩展名 %q 与 format %q 不一致", ext, format)
@@ -125,6 +177,7 @@ func gaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, 
 			return ExportDeliverableResult{}, "", err
 		}
 		outPath = p
+		in.Workspace = ws
 	} else {
 		exportsDir := filepath.Join(workRoot(), ".gaea", "exports")
 		_ = os.MkdirAll(exportsDir, 0o755)
@@ -138,18 +191,20 @@ func gaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, 
 
 	degrade := ""
 	var docxImages, docxImagesKnown = -1, false
+	var docxMetrics []ExportImageMetric
 	switch format {
 	case "md":
 		if err := os.WriteFile(outPath, []byte(in.Markdown), 0o644); err != nil {
 			return ExportDeliverableResult{}, "", err
 		}
 	case "docx":
-		note, images, err := exportDocxNotes(in, title, outPath)
+		note, images, metrics, err := exportDocxNotes(in, title, outPath)
 		if err != nil {
 			return ExportDeliverableResult{}, "", err
 		}
 		degrade = note
 		docxImages, docxImagesKnown = images, images >= 0
+		docxMetrics = metrics
 	case "pptx":
 		if err := exportPptx(in, title, outPath); err != nil {
 			return ExportDeliverableResult{}, "", err
@@ -177,12 +232,15 @@ func gaeaExportDeliverable(in ExportDeliverableInput) (ExportDeliverableResult, 
 		display = filepath.ToSlash(outPath)
 	}
 	return ExportDeliverableResult{
-		Path:        display,
-		Name:        filepath.Base(outPath),
-		Format:      format,
-		Size:        info.Size(),
-		Images:      docxImages,
-		ImagesKnown: docxImagesKnown,
+		Path:         display,
+		Name:         filepath.Base(outPath),
+		Format:       format,
+		Size:         info.Size(),
+		AbsPath:      filepath.ToSlash(outPath),
+		Workspace:    in.Workspace,
+		Images:       docxImages,
+		ImagesKnown:  docxImagesKnown,
+		ImageMetrics: docxMetrics,
 	}, degrade, nil
 }
 
@@ -208,35 +266,75 @@ func resolveDocxTemplateIn(base, name string) string {
 	return ""
 }
 
-func resolveDocxTemplate(name string) string {
-	return resolveDocxTemplateIn(workRoot(), name)
+// docxTemplateRoots 模板查找根：会话工作区优先，其次启动根。
+func docxTemplateRoots(ws string) []string {
+	ws = strings.TrimSpace(ws)
+	if ws == "" || strings.EqualFold(filepath.Clean(ws), filepath.Clean(workRoot())) {
+		return []string{workRoot()}
+	}
+	return []string{ws, workRoot()}
 }
 
-// docxTemplateAllowed 内置五模板名或已登记格式模板（工作区/技能 format_templates）。
-func docxTemplateAllowed(name string) bool {
-	switch name {
-	case "通用", "公文", "报告", "合同", "标书":
+// resolveDocxTemplate 登记模板解析：ws（会话工作区）> workRoot（启动根）。
+// 2026-12-24 太化南厂基坑支护实测反馈 1.1：此前只查启动根——模板 JSON 放在
+// 会话工作区 .gaea/templates/docx/ 下报「不支持的模板」，复制到宿主根才生效
+// （宿主根因此多出一份「模板两份」）。
+func resolveDocxTemplateWs(ws, name string) string {
+	for _, root := range docxTemplateRoots(ws) {
+		if c := resolveDocxTemplateIn(root, name); c != "" {
+			return c
+		}
+	}
+	return ""
+}
+
+// docxTemplateSearchedDirs 报「不支持的模板」时列出的查找目录（供模型自诊断）。
+func docxTemplateSearchedDirs(ws string) []string {
+	var out []string
+	for _, root := range docxTemplateRoots(ws) {
+		if strings.TrimSpace(root) == "" {
+			continue
+		}
+		out = append(out, filepath.ToSlash(filepath.Join(root, ".gaea", "templates", "docx")))
+	}
+	return out
+}
+
+// docxTemplateAllowed 内置模板名或已登记格式模板（会话工作区 / 启动根下的
+// .gaea/templates/docx 与技能 format_templates）。
+func docxTemplateAllowed(name, ws string) bool {
+	if isBuiltinDocxTemplate(name) {
 		return true
 	}
-	return resolveDocxTemplate(name) != ""
+	return resolveDocxTemplateWs(ws, name) != ""
 }
+
+// isBuiltinDocxTemplate 内置模板名（初版五个 + 2026-12-24 的技术方案两档）。
+func isBuiltinDocxTemplate(name string) bool {
+	return containsString(BuiltinDocxTemplates, name)
+}
+
+// docxLegacyBuiltinTemplates 初版脚本就有的五个内置模板名（其后的内置名要按
+// 名字探测工作区播种的旧脚本认不认，见 docxExtFlags）。
+var docxLegacyBuiltinTemplates = []string{"通用", "公文", "报告", "合同", "标书"}
 
 // exportDocx 经 create_docx.py（python-docx）从 Markdown 排版 Word。
 func exportDocx(in ExportDeliverableInput, title, outPath string) error {
-	_, _, err := exportDocxNotes(in, title, outPath)
+	_, _, _, err := exportDocxNotes(in, title, outPath)
 	return err
 }
 
 // officeCreateDocxScript 本工作区实际会用到的 create_docx.py（空=没找到）。
 func officeCreateDocxScript() string { return findSkillScript("docx", "scripts", "create_docx.py") }
 
-// exportDocxNotes 同 exportDocx，并返回降级备注（空串=没降级）：本机脚本不支持的
-// 扩展参数不发——发了就是 argparse 报错整单失败（2026-11-28 黄甲反馈：封面参数
-// 让 longdoc_build 硬失败，目录两遍法 pass-1 报错后回落成空 TOC 域）。
-func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, int, error) {
+// exportDocxNotes 同 exportDocx，并返回降级备注（空串=没降级）、重开核验的
+// 内嵌图片数与各图落纸读数：本机脚本不支持的扩展参数不发——发了就是 argparse
+// 报错整单失败（2026-11-28 黄甲反馈：封面参数让 longdoc_build 硬失败，目录
+// 两遍法 pass-1 报错后回落成空 TOC 域）。
+func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, int, []ExportImageMetric, error) {
 	script := officeCreateDocxScript()
 	if script == "" {
-		return "", -1, fmt.Errorf("未找到 create_docx.py（.gaea/skills/docx/scripts）")
+		return "", -1, nil, fmt.Errorf("未找到 create_docx.py（.gaea/skills/docx/scripts）")
 	}
 	// 中间 md 用随机临时名（2026-11-21 复盘 A1/A2：旧实现落 <输出stem>.md 再删，
 	// 输出名与章节源 md 同 stem 时先覆写后删除，源文件 11 次丢失——中间文件只许
@@ -246,17 +344,17 @@ func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, 
 	// 并不成立）。
 	tmp, err := os.CreateTemp(filepath.Dir(outPath), ".gaea-tmp-md-*.md")
 	if err != nil {
-		return "", -1, err
+		return "", -1, nil, err
 	}
 	mdPath := tmp.Name()
 	if _, err := tmp.Write([]byte(in.Markdown)); err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(mdPath)
-		return "", -1, err
+		return "", -1, nil, err
 	}
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(mdPath)
-		return "", -1, err
+		return "", -1, nil, err
 	}
 	defer func() { _ = os.Remove(mdPath) }()
 
@@ -297,78 +395,104 @@ func exportDocxNotes(in ExportDeliverableInput, title, outPath string) (string, 
 	if len(in.TocEntries) > 0 && want("--toc-spec") {
 		spec, serr := json.Marshal(in.TocEntries)
 		if serr != nil {
-			return "", -1, serr
+			return "", -1, nil, serr
 		}
 		tocTmp, terr := os.CreateTemp(filepath.Dir(outPath), ".gaea-tmp-toc-*.json")
 		if terr != nil {
-			return "", -1, terr
+			return "", -1, nil, terr
 		}
 		tocPath := tocTmp.Name()
 		if _, werr := tocTmp.Write(spec); werr != nil {
 			_ = tocTmp.Close()
 			_ = os.Remove(tocPath)
-			return "", -1, werr
+			return "", -1, nil, werr
 		}
 		if cerr := tocTmp.Close(); cerr != nil {
 			_ = os.Remove(tocPath)
-			return "", -1, cerr
+			return "", -1, nil, cerr
 		}
 		defer func() { _ = os.Remove(tocPath) }()
 		args = append(args, "--toc-spec", tocPath)
 	}
-	// 登记格式模板（工作区/技能 format_templates 命中）→ --template-file；未命中、
-	// 或脚本太旧不认 → 内置模板名（登记名不是内置名时退回「通用」）。
-	if tf := resolveDocxTemplate(in.Template); tf != "" && want("--template-file") {
+	// 登记格式模板（会话工作区 / 启动根的 .gaea/templates/docx 命中）→
+	// --template-file；未命中、或脚本太旧不认 → 内置模板名（登记名不是内置名时
+	// 退回「通用」）。
+	if tf := resolveDocxTemplateWs(in.Workspace, in.Template); tf != "" && want("--template-file") {
 		args = append(args, "--template-file", tf)
 	} else {
-		args = append(args, "--template", builtinDocxTemplateName(in.Template))
+		name := builtinDocxTemplateName(in.Template)
+		// 工作区自己播种的旧脚本不认识后加的内置模板名（按名字探测）：传了会
+		// 静默落到「通用」——退回最接近的旧模板并写进降级备注。
+		switch {
+		case containsString(docxLegacyBuiltinTemplates, name), want(name):
+		case name == "技术方案（正式）":
+			name = "标书" // 同为章另起页的正式口径
+		default:
+			name = "通用"
+		}
+		args = append(args, "--template", name)
 	}
 	if hn := strings.TrimSpace(in.HeadingNumbering); hn != "" && want("--heading-numbering") {
 		args = append(args, "--heading-numbering", hn)
 	}
-	// 图片相对路径的第三解析基点=工作区根（另两个恒为进程 cwd 与输出 docx 同目录）：
-	// 模型按 output_path 同口径写 `![](测试输出/x.png)`，旧脚本只按进程 cwd 解析
-	// 找不到，只能改绝对路径（2026-12-03 实弹）。旧脚本不认本参数不发，走降级备注。
-	if docxScriptSupports(script, "--base-dir") && workRoot() != "" {
-		args = append(args, "--base-dir", workRoot())
+	// 文档标题进正文首行（longdoc_build 无封面时的缺省；见 ExportDeliverableInput
+	// .TitleInBody）。旧脚本不认不发——标题由 markdown 首个一级标题承担（旧行为）。
+	if in.TitleInBody && want("--title-in-body") {
+		args = append(args, "--title-in-body")
+	}
+	// 图片相对路径的第三解析基点=会话工作区根（另两个恒为进程 cwd 与输出 docx
+	// 同目录）：模型按 output_path 同口径写 `![](测试输出/x.png)`，旧脚本只按进程
+	// cwd 解析找不到，只能改绝对路径（2026-12-03 实弹）。2026-12-24 起根=会话
+	// 工作区（此前是启动根——工作区里的图按相对路径写同样找不到）。
+	baseDir := strings.TrimSpace(in.Workspace)
+	if baseDir == "" {
+		baseDir = workRoot()
+	}
+	if docxScriptSupports(script, "--base-dir") && baseDir != "" {
+		args = append(args, "--base-dir", baseDir)
 	}
 	// 300s：整册（>6 万字 + 几十图几十表）python-docx 生成曾实测贴着 120s 超时
 	// 四连败（2026-12-09 反馈 fb1795953297340458800-1，同一 manifest 前日成功）；
 	// 本链是 python 子进程不是 Word COM，不存在「冷启动」一说，纯粹是大文档慢。
 	out, err := runPythonOut(args, 300)
 	if err != nil {
-		return "", -1, fmt.Errorf("Word 导出失败（python-docx 生成阶段）: %w", err)
+		return "", -1, nil, fmt.Errorf("Word 导出失败（python-docx 生成阶段）: %w", err)
 	}
 	// 脚本收尾回执 JSON 里的 images = 重开文件核验的内嵌图片数——office_generate
 	// 回执拿它做「原文图引 ↔ 内嵌」对账（2026-12-09 反馈 fb1796301578841368900-1：
 	// 此前回执只有 bytes，图片丢没丢看不出来）。
-	return docxScriptDegradeNote(script, skipped), docxScriptImages(out), nil
+	images, metrics := docxScriptReceipt(out)
+	return docxScriptDegradeNote(script, skipped), images, metrics, nil
 }
 
-// docxScriptImages 从 create_docx.py 的 stdout 末行 JSON 里取 images（重开核验的
-// inline_shapes 数）；解析不出 = -1（不阻塞交付）。
-func docxScriptImages(stdout string) int {
+// docxScriptReceipt 从 create_docx.py 的 stdout 末段 JSON 回执里取 images（重开
+// 核验的 inline_shapes 数）与 images_detail（各图落纸读数）；解析不出 = -1 / nil
+// （不阻塞交付）。
+func docxScriptReceipt(stdout string) (int, []ExportImageMetric) {
+	images := -1
+	var metrics []ExportImageMetric
 	for _, line := range strings.Split(strings.TrimSpace(stdout), "\n") {
 		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, "{") {
 			continue
 		}
 		var receipt struct {
-			OK     bool `json:"ok"`
-			Images int  `json:"images"`
+			OK           bool                `json:"ok"`
+			Images       int                 `json:"images"`
+			ImagesDetail []ExportImageMetric `json:"images_detail"`
 		}
 		if json.Unmarshal([]byte(line), &receipt) == nil && receipt.OK {
-			return receipt.Images
+			images = receipt.Images
+			metrics = receipt.ImagesDetail
 		}
 	}
-	return -1
+	return images, metrics
 }
 
 // builtinDocxTemplateName 给只认内置模板名的旧脚本用的模板名：登记的格式模板名
-// 不是内置五模板之一时退回「通用」。
+// 不是内置模板之一时退回「通用」。
 func builtinDocxTemplateName(name string) string {
-	switch name {
-	case "通用", "公文", "报告", "合同", "标书":
+	if isBuiltinDocxTemplate(name) {
 		return name
 	}
 	return "通用"
@@ -557,4 +681,43 @@ func firstLine(s string) string {
 		return strings.TrimSpace(s[:i])
 	}
 	return strings.TrimSpace(s)
+}
+
+// FormatImageMetrics 图片落纸读数的回执文本（office_generate 与 longdoc_build
+// 共用；没有读数回空串）。缩放 <0.75（图内字被压到四分之三以下）或有效分辨率
+// <110ppi（放大插入）给 warn。图内字号脚本不知道，按「若图内 8pt」举例折算。
+func FormatImageMetrics(ms []ExportImageMetric) string {
+	if len(ms) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	warns := 0
+	const maxRows = 40
+	for i, m := range ms {
+		flag := ""
+		switch {
+		case m.Scale > 0 && m.Scale < 0.75:
+			flag = fmt.Sprintf("  ⚠ 缩至 %.0f%%：图内 8pt 字落纸约 %.1fpt——按版心宽度重绘（diagram_gen/chart_gen 文档用图 width_in≈6.3～7.2in、标注≥7.6pt）", m.Scale*100, 8*m.Scale)
+			warns++
+		case m.EffPPI > 0 && m.EffPPI < 110:
+			flag = fmt.Sprintf("  ⚠ 放大插入，有效 %0.fppi（<110 打印可能糊）", m.EffPPI)
+			warns++
+		}
+		if i < maxRows {
+			name := m.Path
+			if j := strings.LastIndexAny(name, "/\\"); j >= 0 {
+				name = name[j+1:]
+			}
+			fmt.Fprintf(&b, "  图 %d %s：%d×%dpx，原生 %.1fin，插入 %.1fcm，有效 %0.fppi，缩放 %.2f%s\n",
+				i+1, name, m.PxW, m.PxH, m.NativeIn, m.InsertedCm, m.EffPPI, m.Scale, flag)
+		}
+	}
+	head := fmt.Sprintf("图片落纸（%d 张）：\n", len(ms))
+	if len(ms) > maxRows {
+		head = fmt.Sprintf("图片落纸（%d 张，列前 %d 张）：\n", len(ms), maxRows)
+	}
+	if warns > 0 {
+		head = fmt.Sprintf("图片落纸（%d 张，%d 张告警 ⚠）：\n", len(ms), warns)
+	}
+	return head + b.String()
 }

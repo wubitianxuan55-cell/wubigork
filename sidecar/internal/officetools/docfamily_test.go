@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -220,13 +221,26 @@ func TestOfficeGenerateShell(t *testing.T) {
 	longdocsSetWorkRootForTest(t, root)
 	rec := evidence.NewRecorder(root, "session")
 	tool := NewOfficeGenerateTool(rec)
+	// 相对 output_path 没有会话工作区锚 → 拒（2026-12-24 太化南厂基坑支护实测反馈 1.1：
+	// 此前静默落到旁车启动根）。
+	if _, err := tool.Execute(context.Background(), json.RawMessage(
+		`{"markdown":"# 测试交付\n\n正文一段。","format":"md","output_path":"交付/测试.md"}`)); err == nil || !errors.Is(err, longdocs.ErrNoWorkspace) {
+		t.Fatalf("相对 output_path 无锚应报 ErrNoWorkspace: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "交付")); !os.IsNotExist(err) {
+		t.Fatalf("被拒的调用不许建目录: %v", err)
+	}
 	out, err := tool.Execute(context.Background(), json.RawMessage(
-		`{"markdown":"# 测试交付\n\n正文一段。","format":"md","output_path":"交付/测试.md"}`))
+		`{"markdown":"# 测试交付\n\n正文一段。","format":"md","output_path":"交付/测试.md","workspace":`+jsonMarshal(root)+`}`))
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}
 	if !strings.Contains(out, "已生成 md") || !strings.Contains(out, "声明路径与实际落点一致") {
 		t.Fatalf("回执不对: %s", out)
+	}
+	// 回执首行的落点是解析后的绝对路径（模型接着调 doc_render 直接用）。
+	if !strings.Contains(out, filepath.ToSlash(filepath.Join(root, "交付", "测试.md"))) {
+		t.Fatalf("回执应带绝对落点: %s", out)
 	}
 	if _, err := os.Stat(filepath.Join(root, "交付", "测试.md")); err != nil {
 		t.Fatalf("产物没落盘: %v", err)
@@ -253,13 +267,20 @@ func TestOfficeBatchStubbed(t *testing.T) {
 		return os.WriteFile(outPath, []byte("pdf"), 0o644)
 	}
 	tool := NewOfficeBatchTool(root)
+	// out_dir 相对路径的锚（2026-12-24）：显式 workspace（临时根没有 .gaea 特征，
+	// 推不出工作区——生产上 files 在工作区内时由其绝对路径自证）。
 	out, err := tool.Execute(context.Background(), json.RawMessage(
-		`{"files":[` + jsonMarshal(src1) + `,` + jsonMarshal(src2) + `,` + jsonMarshal(src3) + `],"out_dir":"pdf-out"}`))
+		`{"files":[` + jsonMarshal(src1) + `,` + jsonMarshal(src2) + `,` + jsonMarshal(src3) + `],"out_dir":"pdf-out","workspace":` + jsonMarshal(root) + `}`))
 	if err != nil {
 		t.Fatalf("batch: %v", err)
 	}
 	if !strings.Contains(out, "2/3 成功") || !strings.Contains(out, "失败 1 个") || !strings.Contains(out, "c.docx") {
 		t.Fatalf("批转回执不对: %s", out)
+	}
+	// 相对 out_dir 推不出会话工作区 → 拒（此前静默落到启动根）。
+	if _, err := tool.Execute(context.Background(), json.RawMessage(
+		`{"files":[` + jsonMarshal(src1) + `],"out_dir":"pdf-out"}`)); err == nil || !errors.Is(err, ErrNoWorkspace) {
+		t.Fatalf("相对 out_dir 无锚应报 ErrNoWorkspace， got %v", err)
 	}
 	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"files":[],"out_dir":"x"}`)); err == nil {
 		t.Fatal("空 files 应报错")

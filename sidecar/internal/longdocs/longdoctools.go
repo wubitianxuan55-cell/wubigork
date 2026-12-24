@@ -47,6 +47,7 @@ import (
 	"unicode/utf8"
 
 	"gaea-sidecar/internal/docmd"
+	"gaea-sidecar/internal/wspath"
 )
 
 // longdocManifestFile 是清单的磁盘形态（唯一事实源；正文漂移由 check 闸）。
@@ -74,6 +75,10 @@ type longdocChapter struct {
 	// Figs/Tables 期望图表数（2026-11-21 反馈 P2-9：配额验收进 check，0=不校验）。
 	Figs   int `json:"figs,omitempty"`
 	Tables int `json:"tables,omitempty"`
+	// WordsRange 字数区间 [下限, 上限]（可选；2026-12-24 太化南厂基坑支护实测反馈
+	// 7.1：目标字数按「汉字+数字」初估、实测只数汉字，首轮 10 章全部 -22%~-59%
+	// 逐章下调——给了区间就按区间判，不再按 Words±30%）。
+	WordsRange []int `json:"words_range,omitempty"`
 }
 
 // longdocFinding 是机检发现（hard=阻断构建）。
@@ -107,6 +112,60 @@ func longdocResolvePath(raw string) (string, error) {
 		abs = filepath.Join(workRoot(), abs)
 	}
 	return abs, nil
+}
+
+// longdocAnchor 一次调用的路径锚（2026-12-24 太化南厂基坑支护实测反馈 1.1）。
+//
+// 旁车是宿主开机拉起的常驻单例，MCP 链不送会话 cwd：longdocResolvePath 把相对
+// 路径锚到启动根（宿主根 C:\AI\Gaea）——技能让模型写「方案/交付/x.docx」，交付物
+// 就落到了宿主根下，模型接着按会话工作区的绝对路径调 doc_render 读不到。规则：
+// 显式 workspace > 本次调用里能推出工作区的绝对路径参数（keys）> 已解析出的绝对
+// 路径所在工作区（learn）。都没有的相对路径一律拒绝，不静默落别处。
+type longdocAnchor struct {
+	ws    string
+	badWs string
+}
+
+func longdocCallAnchor(args json.RawMessage, keys ...string) longdocAnchor {
+	ws, bad := wspath.CallAnchor(args, keys...)
+	return longdocAnchor{ws: ws, badWs: bad}
+}
+
+// learn 绝对路径落在某个工作区内 → 记作锚（已有锚不动：显式/先到的优先）。
+func (a *longdocAnchor) learn(absPath string) {
+	if a.ws == "" {
+		a.ws = wspath.InferWorkspace(absPath)
+	}
+}
+
+// resolve 路径解析：绝对直通；相对必须有锚。
+func (a longdocAnchor) resolve(raw, what string) (string, error) {
+	q := strings.TrimSpace(raw)
+	if q == "" {
+		return "", fmt.Errorf("缺少 %s", what)
+	}
+	fromSlash := filepath.FromSlash(q)
+	if filepath.IsAbs(fromSlash) {
+		return filepath.Clean(fromSlash), nil
+	}
+	if a.ws != "" {
+		return filepath.Join(a.ws, fromSlash), nil
+	}
+	if a.badWs != "" {
+		return "", fmt.Errorf("%w：workspace 必须是会话工作目录的绝对路径，收到 %q", ErrNoWorkspace, a.badWs)
+	}
+	boot := workRoot()
+	if boot == "" {
+		boot = "（旁车进程目录）"
+	}
+	return "", fmt.Errorf("%w：%s=%q 是相对路径，本次调用推不出会话工作区（启动根 %s 不是会话工作区）。改传绝对路径（<会话工作目录>/%s），或带 workspace=<会话工作目录的绝对路径>", ErrNoWorkspace, what, raw, boot, q)
+}
+
+func (a longdocAnchor) display() string {
+	if a.ws == "" {
+		return "（未推出——文件不在任何工作区内）"
+	}
+	return a.ws
 }
 
 // loadLongdocManifest 读清单文件（不存在=可读错误，set/init 场景可建）。
@@ -383,7 +442,8 @@ func (t longdocManifestTool) Schema() json.RawMessage {
 "properties":{
   "action":{"type":"string","enum":["init","set","get","check"],"description":"init=建空清单（登记标题）；set=整册覆盖写清单（清单是唯一事实源，整册提交）；get=读清单；check=跑确定性机检"},
   "confirm":{"type":"boolean","description":"V5 写入闸：init/set 写清单文件，用户确认后带 confirm=true；不带时被拒绝（get/check 只读不受影响）"},
-  "manifest":{"type":"string","description":"清单文件路径（工作区相对，默认放 .gaea/work/longdoc/<文档名>/manifest.json）"},
+  "manifest":{"type":"string","description":"清单文件路径（建议绝对路径：<会话工作目录>/.gaea/work/longdoc/<文档名>/manifest.json。相对路径须带 workspace，或本调用里有能推出会话工作区的绝对路径如 chapters[].sources）"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——manifest/章节路径写相对路径时用它作锚"},
   "title":{"type":"string","description":"整册标题（init/set）"},
   "requirements":{"type":"array","description":"评分点/硬性要求登记（set）","items":{"type":"object","properties":{"id":{"type":"string"},"text":{"type":"string"}}}},
   "chapters":{"type":"array","description":"章节清单（set 整册覆盖）","items":{"type":"object","properties":{
@@ -392,7 +452,8 @@ func (t longdocManifestTool) Schema() json.RawMessage {
     "path":{"type":"string","description":"章节正文 md 路径（相对清单目录或绝对路径）"},
     "sources":{"type":"array","items":{"type":"string"},"description":"本章来源文件（悬空来源会被机检拦截）"},
     "requirements":{"type":"array","items":{"type":"string"},"description":"本章映射的评分点 id"},
-    "words":{"type":"integer","description":"目标字数"},
+    "words":{"type":"integer","description":"目标字数（口径=汉字数：只数汉字，表格与题注里的汉字也计，数字/标点/英文不计；0=不校验；与实测偏差>30% 出 warn，不拦组装）"},
+    "words_range":{"type":"array","items":{"type":"integer"},"description":"字数区间 [下限, 上限]（可选，汉字数口径同 words；给了按区间判，不再按 words±30%）"},
     "figs":{"type":"integer","description":"期望图数（0=不校验）"},
     "tables":{"type":"integer","description":"期望表数（0=不校验）"}
   }}}
@@ -437,7 +498,9 @@ func (t longdocManifestTool) Execute(_ context.Context, args json.RawMessage) (s
 			return "", fmt.Errorf("【V5 写入闸】登记章节清单需 confirm=true（%s 会写入清单文件——整册的唯一事实源）。把要登记的章节面（章节号/标题/字数/评分点映射）给用户核对，用户同意后带 confirm:true 重发", p.Action)
 		}
 	}
-	manifestPath, err := longdocResolvePath(p.Manifest)
+	// 路径锚（2026-12-24）：显式 workspace > chapters[].sources 等绝对路径推出的工作区。
+	anc := longdocCallAnchor(args, "chapters")
+	manifestPath, err := anc.resolve(p.Manifest, "manifest")
 	if err != nil {
 		return "", err
 	}
@@ -523,12 +586,14 @@ func (t longdocBuildTool) Schema() json.RawMessage {
 "type":"object",
 "required":["manifest","format","output_path"],
 "properties":{
-  "manifest":{"type":"string","description":"清单文件路径（longdoc_manifest 维护）"},
+  "manifest":{"type":"string","description":"清单文件路径（longdoc_manifest 维护；建议绝对路径）。相对路径按会话工作区解析——锚来自 workspace，或本调用里能推出工作区的绝对路径"},
   "format":{"type":"string","enum":["docx","pdf","md"],"description":"交付格式"},
-  "output_path":{"type":"string","description":"声明写路径（工作区相对路径）；扩展名须与 format 一致"},
-  "template":{"type":"string","description":"docx 模板：内置名 通用|公文|报告|合同|标书（缺省 标书：宋体/黑标题/章另起页），或登记格式模板名（工作区 .gaea/templates/docx/<名>.json 优先，其次技能 format_templates/；make_template.py 从格式样例登记）"},
-  "cover":{"type":"boolean","description":"生成封面"},
-  "toc":{"type":"boolean","description":"生成目录（长文默认建议开）"},
+  "output_path":{"type":"string","description":"交付文件落点（建议绝对路径：<会话工作目录>/方案/交付/<文件名>.docx）。相对路径按会话工作区解析（锚=workspace 或 manifest 所在工作区），推不出工作区即拒绝——不会再落到旁车启动根；扩展名须与 format 一致"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——manifest/output_path 写相对路径时用它作锚；登记模板也先查它下面的 .gaea/templates/docx/"},
+  "template":{"type":"string","description":"docx 模板：内置名 通用|公文|报告|合同|标书|技术方案（正式）|技术方案（精简），或登记格式模板名（会话工作区 .gaea/templates/docx/<名>.json 优先，其次启动根同目录）。技术方案（正式）=宋体五号 10.5pt/1.25 行距/黑体黑标题 16-13-11pt/章另起页/页边距 2.2-2.1-2.2-2.2cm/表头浅蓝灰/图片满版心——专项方案、可研、技术报告用；技术方案（精简）=10pt/1.08/章不另起页/边距 1.6cm——内部讨论稿用；标书=投标文件（封面五要素+页眉下框线）；缺省 标书"},
+  "cover":{"type":"boolean","description":"生成封面（封面已承载文档标题；正文与目录从第 1 章起——不再插入重复的标题 H1）"},
+  "toc":{"type":"boolean","description":"生成目录（长文默认建议开；两遍法实测页码回填）"},
+  "title_in_body":{"type":"boolean","description":"文档标题进正文首行（普通居中段落，不进目录不编号，其后首个标题不另起页）。缺省：有封面=否，无封面=是"},
   "subtitle":{"type":"string","description":"标书封面包号（如 第 3 包）"},
   "author":{"type":"string","description":"标书封面投标人；页眉缺省时自动作为页眉"},
   "bid_copy":{"type":"string","enum":["正本","副本"],"description":"标书封面正本/副本标记，缺省 正本"},
@@ -548,36 +613,38 @@ func (t longdocBuildTool) WritePaths(args json.RawMessage) ([]string, error) {
 	if err := json.Unmarshal(args, &p); err != nil {
 		return nil, fmt.Errorf("参数解析失败: %w", err)
 	}
+	anc := longdocCallAnchor(args, "manifest")
 	out := []string{}
-	if abs, err := longdocResolvePath(p.Manifest); err == nil {
+	if abs, err := anc.resolve(p.Manifest, "manifest"); err == nil {
 		out = append(out, abs)
+		anc.learn(abs)
 	}
 	if strings.TrimSpace(p.OutputPath) != "" {
-		abs, err := longdocResolvePath(p.OutputPath)
+		abs, err := anc.resolve(p.OutputPath, "output_path")
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, abs)
-		return out, nil
+		return append(out, abs), nil
 	}
 	return nil, fmt.Errorf("缺少写路径参数（output_path）")
 }
 
 func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (string, error) {
 	var p struct {
-		Manifest   string `json:"manifest"`
-		Format     string `json:"format"`
-		OutputPath string `json:"output_path"`
-		Confirm    bool   `json:"confirm"`
-		Template   string `json:"template"`
-		Cover      bool   `json:"cover"`
-		TOC        bool   `json:"toc"`
-		Subtitle   string `json:"subtitle"`
-		Author     string `json:"author"`
-		BidCopy    string `json:"bid_copy"`
-		BidDate    string `json:"bid_date"`
-		Header     string `json:"header"`
-		Footer     string `json:"footer"`
+		Manifest    string `json:"manifest"`
+		Format      string `json:"format"`
+		OutputPath  string `json:"output_path"`
+		Confirm     bool   `json:"confirm"`
+		Template    string `json:"template"`
+		Cover       bool   `json:"cover"`
+		TOC         bool   `json:"toc"`
+		TitleInBody *bool  `json:"title_in_body"`
+		Subtitle    string `json:"subtitle"`
+		Author      string `json:"author"`
+		BidCopy     string `json:"bid_copy"`
+		BidDate     string `json:"bid_date"`
+		Header      string `json:"header"`
+		Footer      string `json:"footer"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("longdoc_build 参数解析失败: %w", err)
@@ -595,7 +662,16 @@ func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (stri
 	default:
 		return "", fmt.Errorf("不支持的格式 %q（docx/pdf/md；xlsx 交付走 xlsx 能力，pptx 走 pptx 技能）", format)
 	}
-	manifestPath, err := longdocResolvePath(p.Manifest)
+	// 路径锚（2026-12-24 太化南厂基坑支护实测反馈 1.1）：manifest 多为绝对路径，
+	// 它所在的工作区即 output_path 的锚——「output_path 写相对的 方案/交付/x.docx」
+	// 从此落到会话工作区，不再落到旁车启动根。都推不出 → 拒绝并指路。
+	anc := longdocCallAnchor(args, "manifest")
+	manifestPath, err := anc.resolve(p.Manifest, "manifest")
+	if err != nil {
+		return "", err
+	}
+	anc.learn(manifestPath)
+	outAbs, err := anc.resolve(p.OutputPath, "output_path")
 	if err != nil {
 		return "", err
 	}
@@ -609,15 +685,14 @@ func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (stri
 	if hard > 0 {
 		return "", fmt.Errorf("机检发现 %d 项硬伤，拒绝组装：%s（全量明细 longdoc_manifest action=check；修复后复检再 build）", hard, compactLongdocFindings(findings))
 	}
-	// 按清单序拼接（章节号升序；同号按登记序稳定）。整册标题在册时置顶——
-	// 各章自带一级标题，模板按两级标题排版。
+	// 按清单序拼接（章节号升序；同号按登记序稳定）。整册标题不再拼进正文
+	// （2026-12-24 太化南厂基坑支护实测反馈 4.1：此前把标题当一级标题置顶——
+	// 章另起页的模板里它独占一页、目录多出一条；有封面时更是重复）。标题由
+	// 封面/页眉承担；无封面时进正文首行（普通段落，见 TitleInBody）。
 	chapters := append([]longdocChapter(nil), m.Chapters...)
 	sort.SliceStable(chapters, func(i, j int) bool { return chapters[i].No < chapters[j].No })
 	baseDir := filepath.Dir(manifestPath)
 	var sb strings.Builder
-	if t := strings.TrimSpace(m.Title); t != "" {
-		sb.WriteString("# " + t + "\n\n")
-	}
 	for i, ch := range chapters {
 		cp := ch.Path
 		if !filepath.IsAbs(cp) {
@@ -644,19 +719,27 @@ func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (stri
 	// ——实测同一内容 472→419 页，页数是投标显性指标；标书口径=宋体/黑标题/
 	// 章另起页）。封面五要素与页眉参数透传；页眉缺省取投标人/bid_copy 缺省
 	// 正本/日期缺省今天——三处缺省单源在 create_docx.py（模板语义归模板）。
+	title := strings.TrimSpace(m.Title)
+	titleInBody := !p.Cover
+	if p.TitleInBody != nil {
+		titleInBody = *p.TitleInBody
+	}
 	in := ExportDeliverableInput{
-		Markdown:   sb.String(),
-		Format:     format,
-		OutputPath: p.OutputPath,
-		Template:   p.Template,
-		Cover:      p.Cover,
-		TOC:        p.TOC,
-		Subtitle:   p.Subtitle,
-		Author:     p.Author,
-		BidCopy:    p.BidCopy,
-		BidDate:    p.BidDate,
-		Header:     p.Header,
-		Footer:     p.Footer,
+		Markdown:    sb.String(),
+		Format:      format,
+		OutputPath:  outAbs,
+		Workspace:   anc.ws,
+		Title:       title,
+		TitleInBody: titleInBody && title != "",
+		Template:    p.Template,
+		Cover:       p.Cover,
+		TOC:         p.TOC,
+		Subtitle:    p.Subtitle,
+		Author:      p.Author,
+		BidCopy:     p.BidCopy,
+		BidDate:     p.BidDate,
+		Header:      p.Header,
+		Footer:      p.Footer,
 	}
 	if in.Template == "" {
 		in.Template = "标书"
@@ -675,7 +758,7 @@ func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (stri
 			// （2026-11-28 黄甲反馈）。
 			tocNote = "；目录=TOC 域（本机 create_docx.py 是旧版，不支持页码回填；打开后 Ctrl+A→F9 刷新页码）"
 		default:
-			if entries := longdocTocEntries(sb.String()); len(entries) > 0 {
+			if entries := longdocTocEntries(in.Markdown); len(entries) > 0 {
 				in.TocEntries = entries
 				measured, merr := longdocMeasureTocPages(in)
 				switch {
@@ -695,14 +778,12 @@ func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (stri
 	}
 	// SHA256 Go 自算（终案口径：哈希不以渲染链为准）；页数留给 doc_render。
 	var hash string
-	if outAbs, err := longdocResolvePath(res.Path); err == nil {
-		if data, rerr := os.ReadFile(outAbs); rerr == nil {
-			sum := sha256.Sum256(data)
-			hash = hex.EncodeToString(sum[:])
-		}
+	if data, rerr := os.ReadFile(res.AbsPath); rerr == nil {
+		sum := sha256.Sum256(data)
+		hash = hex.EncodeToString(sum[:])
 	}
 	// Journal 证据卡（office_generate 同款单点记账）。
-	appendOfficeEvidence("longdoc_build", res.Path,
+	appendOfficeEvidence("longdoc_build", res.AbsPath,
 		"按清单组装整册（机检通过后构建）",
 		fmt.Sprintf("format=%s 章节=%d size=%d bytes sha256=%s", res.Format, len(chapters), res.Size, shortHash(hash)),
 		"", "")
@@ -712,29 +793,34 @@ func (t longdocBuildTool) Execute(_ context.Context, args json.RawMessage) (stri
 	imgNote := ""
 	if imgRefs := longdocCountImageRefs(sb.String()); imgRefs > 0 {
 		if format == "docx" {
-			if outAbs, aerr := longdocResolvePath(res.Path); aerr == nil {
-				if embedded, derr := longdocCountEmbeddedImages(outAbs); derr == nil {
-					if embedded < imgRefs {
-						return "", fmt.Errorf("导出后图片对账失败：图引 %d 处仅嵌入 %d 处——交付物 %s 缺图不得交付，修复图源后重新 build", imgRefs, embedded, res.Path)
-					}
-					imgNote = fmt.Sprintf("；图片对账：引用 %d / 嵌入 %d 一致", imgRefs, embedded)
-				} else {
-					imgNote = fmt.Sprintf("；图片对账未完成（%v）——交付前抽 doc_render 核图", derr)
+			if embedded, derr := longdocCountEmbeddedImages(res.AbsPath); derr == nil {
+				if embedded < imgRefs {
+					return "", fmt.Errorf("导出后图片对账失败：图引 %d 处仅嵌入 %d 处——交付物 %s 缺图不得交付，修复图源后重新 build", imgRefs, embedded, res.AbsPath)
 				}
+				imgNote = fmt.Sprintf("；图片对账：引用 %d / 嵌入 %d 一致", imgRefs, embedded)
+			} else {
+				imgNote = fmt.Sprintf("；图片对账未完成（%v）——交付前抽 doc_render 核图", derr)
 			}
 		} else {
 			imgNote = fmt.Sprintf("；图引 %d 处（%s 渲染核图走 doc_render）", imgRefs, format)
 		}
 	}
-	// 降级备注放回执最前面（本机 create_docx.py 是旧版时哪些能力没生效）。
-	degradeHead := ""
+	// 回执（2026-12-24 太化南厂基坑支护实测反馈 1.1/5.1）：首行给**解析后的绝对
+	// 路径**与本次的工作区锚——模型接着调 doc_render 直接用它，不必自己拼；其后
+	// 是模板与图片落纸读数（缩放比例小=图内字被缩小，当场告警而不是等用户看图）。
+	hashNote := "sha256 未读回"
+	if hash != "" {
+		hashNote = "sha256=" + shortHash(hash)
+	}
+	var b strings.Builder
 	if degrade != "" {
-		degradeHead = "⚠ " + degrade + "\n"
+		b.WriteString("⚠ " + degrade + "\n")
 	}
-	if hash == "" {
-		return degradeHead + fmt.Sprintf("整册已组装导出：%s（%d 章，%d bytes；sha256 未读回）。机检 0 硬伤%s%s；页数用 doc_render 渲染取，交付面板可复核。", res.Path, len(chapters), res.Size, imgNote, tocNote), nil
-	}
-	return degradeHead + fmt.Sprintf("整册已组装导出：%s（%d 章，%d bytes，sha256=%s）。机检 0 硬伤%s%s；页数用 doc_render 渲染取，交付面板可复核。", res.Path, len(chapters), res.Size, shortHash(hash), imgNote, tocNote), nil
+	fmt.Fprintf(&b, "整册已组装导出：%s（%d 章，%d bytes，%s）\n", res.AbsPath, len(chapters), res.Size, hashNote)
+	fmt.Fprintf(&b, "工作区：%s；模板：%s；标题：%s\n", anc.display(), in.Template, title)
+	fmt.Fprintf(&b, "机检 0 硬伤%s%s；页数用 doc_render 渲染取（path 传上面的绝对路径，页图落 <工作区>/.gaea/renders/），交付面板可复核。\n", imgNote, tocNote)
+	b.WriteString(FormatImageMetrics(res.ImageMetrics))
+	return b.String(), nil
 }
 
 // longdocTocHeadingRe 组装文本的 H1/H2 标题行（目录条目源）。
@@ -947,6 +1033,8 @@ func longdocQuotaSummary(m *longdocManifestFile, manifestPath string) string {
 		Words   int    `json:"words"`
 		Target  int    `json:"words_target,omitempty"`
 		Dev     int    `json:"dev_pct,omitempty"`
+		RangeLo int    `json:"words_min,omitempty"`
+		RangeHi int    `json:"words_max,omitempty"`
 		Figs    int    `json:"figs"`
 		FigExp  int    `json:"figs_expect,omitempty"`
 		Tables  int    `json:"tables"`
@@ -957,6 +1045,9 @@ func longdocQuotaSummary(m *longdocManifestFile, manifestPath string) string {
 	var warns []string
 	for _, ch := range m.Chapters {
 		q := chQuota{No: ch.No, Title: ch.Title, Target: ch.Words, FigExp: ch.Figs, TablExp: ch.Tables}
+		if len(ch.WordsRange) == 2 && ch.WordsRange[0] <= ch.WordsRange[1] {
+			q.RangeLo, q.RangeHi = ch.WordsRange[0], ch.WordsRange[1]
+		}
 		p := ch.Path
 		if p != "" && !filepath.IsAbs(p) {
 			p = filepath.Join(baseDir, p)
@@ -973,7 +1064,12 @@ func longdocQuotaSummary(m *longdocManifestFile, manifestPath string) string {
 					}
 				}
 			}
-			if q.Target > 0 {
+			switch {
+			case q.RangeHi > 0:
+				if q.Words < q.RangeLo || q.Words > q.RangeHi {
+					warns = append(warns, fmt.Sprintf("第 %d 章字数 %d 不在区间 [%d, %d] 内——复核篇幅规划", ch.No, q.Words, q.RangeLo, q.RangeHi))
+				}
+			case q.Target > 0:
 				q.Dev = (q.Words - q.Target) * 100 / q.Target
 				if q.Dev > 30 || q.Dev < -30 {
 					warns = append(warns, fmt.Sprintf("第 %d 章字数偏差 %d%%（目标 %d，实际 %d）——配额超差，复核篇幅规划", ch.No, q.Dev, q.Target, q.Words))
@@ -999,6 +1095,9 @@ func longdocQuotaSummary(m *longdocManifestFile, manifestPath string) string {
 			sb.WriteString("  - " + w + "\n")
 		}
 	}
+	// 字数口径写进回执（2026-12-24 太化南厂基坑支护实测反馈 7.1：目标按「汉字+
+	// 数字」初估、实测只数汉字，首轮 10 章全部超差逐章下调）。
+	sb.WriteString("字数口径：只数汉字（表格与题注里的汉字也计；数字、标点、英文不计）；words=0 不校验，给了 words_range 按区间判。\n")
 	fmt.Fprintf(&sb, "配额摘要 JSON：%s\n", b)
 	return sb.String()
 }

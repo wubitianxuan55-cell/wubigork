@@ -19,6 +19,7 @@ import (
 
 	"gaea-sidecar/internal/anchor"
 	"gaea-sidecar/internal/docmd"
+	"gaea-sidecar/internal/wspath"
 )
 
 // DocRenderTool doc_render 只读渲染入口。
@@ -44,7 +45,8 @@ func (t *DocRenderTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object",
 "properties":{
-  "path":{"type":"string","description":"文档路径（相对工作区或绝对）：docx/pptx/xlsx/pdf"},
+  "path":{"type":"string","description":"文档路径（建议绝对路径）：docx/pptx/xlsx/pdf。相对路径只在带 workspace、或本次调用有能推出会话工作区的绝对路径参数时才按会话工作区解析，否则按旁车启动根解析（通常找不到）"},
+  "workspace":{"type":"string","description":"可选：会话工作目录的绝对路径——path 写相对路径时用它作锚"},
   "pages":{"type":"string","description":"可选页区间：\"3\" / \"2-5\" / \"1-3,10,46\"（1-based 含端点，逗号分段），缺省渲染全部页"},
   "dpi":{"type":"integer","description":"可选渲染分辨率，缺省 110（视觉验收够用，越高越慢）"}
 },
@@ -60,7 +62,7 @@ var renderableExts = map[string]bool{
 var rePageSpan = regexp.MustCompile(`^(\d+)(?:-(\d+))?$`)
 
 // parsePageSegments 解析 pages 参数："3" / "2-5" / "1-3,10,46" → 区间列表
-//（1-based 含端点）。空串 = 全档渲染，返回 nil。
+// （1-based 含端点）。空串 = 全档渲染，返回 nil。
 func parsePageSegments(sp string) ([][2]int, error) {
 	sp = strings.TrimSpace(sp)
 	if sp == "" {
@@ -89,6 +91,16 @@ func parsePageSegments(sp string) ([][2]int, error) {
 	return segs, nil
 }
 
+// docRenderRendersDir 渲染产物目录：文档所在的工作区（wspath.InferWorkspace）下的
+// .gaea/renders；文档不在任何工作区内（散件）退回启动根 boot。
+func docRenderRendersDir(src, boot string) string {
+	ws := wspath.InferWorkspace(src)
+	if ws == "" {
+		ws = boot
+	}
+	return filepath.Join(ws, ".gaea", "renders")
+}
+
 // posixStylePathHint V4 builtin 同款（/d/... bash 方言提示）。
 func posixStylePathHint(p string) string {
 	if strings.HasPrefix(strings.TrimSpace(p), "/") {
@@ -107,17 +119,17 @@ func (t *DocRenderTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	if err := json.Unmarshal(args, &p); err != nil {
 		return "", fmt.Errorf("invalid args: %w", err)
 	}
-	src, rerr := resolvePath(t.workRoot, p.Path)
-	if rerr != nil {
-		return "", fmt.Errorf("非法工作区相对路径: %s", p.Path)
-	}
+	// 路径锚（2026-12-24 太化南厂基坑支护实测反馈 1.1）：相对 path 只认显式 workspace
+	// （doc_render 没有别的路径参数可自证）；推不出退回启动根，找不到即报并说明。
+	pb := newPathBase(t.workRoot, args)
+	src := pb.read(p.Path)
 	ext := strings.ToLower(filepath.Ext(src))
 	if !renderableExts[ext] {
 		return "", fmt.Errorf("不支持的格式 %q（支持 docx/pptx/xlsx/pdf 及 odf 系）", ext)
 	}
 	raw, err := os.ReadFile(src)
 	if err != nil {
-		return "", fmt.Errorf("读取文档失败: %w%s", err, posixStylePathHint(p.Path))
+		return "", fmt.Errorf("读取文档失败: %w%s%s", err, posixStylePathHint(p.Path), pb.noAnchorNote(p.Path))
 	}
 	rev := anchor.Rev1(raw)
 
@@ -138,7 +150,9 @@ func (t *DocRenderTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		}
 	}
 
-	rendersDir := filepath.Join(t.workRoot, ".gaea", "renders")
+	// 渲染产物跟随文档所在的工作区（<会话工作区>/.gaea/renders/，用户侧直接可取）——
+	// 此前恒落启动根 C:\AI\Gaea\.gaea\renders，会话工作区里看不到（同一反馈 8）。
+	rendersDir := docRenderRendersDir(src, t.workRoot)
 	if err := os.MkdirAll(rendersDir, 0o755); err != nil {
 		return "", fmt.Errorf("创建渲染目录失败: %w", err)
 	}
@@ -192,10 +206,12 @@ func (t *DocRenderTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		total = len(pngs)
 	}
 	resp := map[string]any{
-		"pdf":   pdfPath,
-		"rev":   rev,
-		"dpi":   dpi,
-		"count": len(pngs),
+		"pdf":         pdfPath,
+		"source":      src,
+		"renders_dir": rendersDir,
+		"rev":         rev,
+		"dpi":         dpi,
+		"count":       len(pngs),
 	}
 	// 回执瘦身（2026-11-21 复盘 B8：未传 pages 的 195 页方案一次回近 200 条
 	// 路径刷屏）。全档渲染且页数>8 只列首尾页+目录；指定 pages=有意逐页，

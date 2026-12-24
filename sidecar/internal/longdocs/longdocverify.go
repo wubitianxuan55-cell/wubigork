@@ -26,6 +26,7 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"image"
 	_ "image/jpeg"
@@ -50,8 +51,64 @@ var ldvImageRe = regexp.MustCompile(`!\[[^\]]*\]\(([^)]+)\)`)
 var ldvIndexHeadingRe = regexp.MustCompile(`图表索引`)
 var ldvHanRe = regexp.MustCompile(`\p{Han}`)
 
-// ldvNegPrefixes 否定语境前缀（命中词前 30 字含其一=反面引用，不计禁用）。
-var ldvNegPrefixes = []string{"不以", "避免", "禁止", "不得", "不能", "不宜", "无须", "无需"}
+// ldvNegPrefixes 否定语境前缀：命中词**所在分句**（同一逗号/句号/顿号/冒号之内、
+// 命中之前 30 字）含其一=反面引用，不计禁用。2026-12-24 太化南厂基坑支护实测反馈
+// 6.2 之前是「命中前 30 字含其一」且作用在整份去标签文本上——跨段拼接会把上一段
+// 的否定词算到下一段头上（该报的不报），「不设排桩」又不在表里（不该报的报了）。
+// 分句内判：否定词只管它自己那半句。
+var ldvNegPrefixes = []string{
+	"不以", "避免", "禁止", "不得", "不能", "不宜", "无须", "无需",
+	"不设", "不采用", "不使用", "不含", "不包括", "未设", "未采用", "取消", "不再",
+}
+
+// LdvTonePatterns 正式文本里的内部口吻 / 过程口径词（2026-12-24 太化南厂基坑支护实测
+// 反馈 6.1：正文出现「按用户 2026-12-24 确认口径编制」「施工方案版本1222」「原归纳
+// 底稿仅作过程资料」，用户两次指出——本次最严重的交付质量事故）。longdoc_verify
+// provenance 的 tone=true 与 md_validate 的 checks=[tone] 共用这一份。投标文件里的
+// 「我方 / 本单位 / 我公司」是正常称谓，不在表内；命中恒带位置与上下文，由人判。
+var LdvTonePatterns = []LdvTonePattern{
+	// 只收「沟通过程」语感的组合：「满足用户要求」「用户反馈的问题」是正式表述，不收。
+	{"内部称谓·用户", `按用户|经用户.{0,8}(确认|同意|要求)|与用户.{0,6}(沟通|确认|对接|商定)|向用户.{0,6}(确认|说明|汇报)|告知用户|用户.{0,10}(确认意见|确认口径|意见如下|反馈意见)`},
+	{"内部称谓·对话", `本助手|AI ?助手|本次对话|会话中`},
+	{"确认过程", `确认意见|已确认口径|确认口径|内部口径|口径确认`},
+	{"过程稿", `底稿|过程稿|过程资料|归纳稿|工作稿|归纳仅作`},
+	{"内部版本代号", `版本\s*\d{3,4}|版\s*\d{4}`},
+	{"修改过程", `本次修改|本次调整|本次更新|本次删除|已删除|绘制与说明|已按要求(修改|调整)`},
+}
+
+type LdvTonePattern struct {
+	Label string
+	Re    string
+}
+
+var ldvToneRes = func() []struct {
+	Label string
+	Re    *regexp.Regexp
+} {
+	out := make([]struct {
+		Label string
+		Re    *regexp.Regexp
+	}, 0, len(LdvTonePatterns))
+	for _, p := range LdvTonePatterns {
+		out = append(out, struct {
+			Label string
+			Re    *regexp.Regexp
+		}{p.Label, regexp.MustCompile(p.Re)})
+	}
+	return out
+}()
+
+// ToneMatches 在一个文本块里找内部口吻词，返回（标签，命中原文，块内字节起点）。
+// officetools.md_validate 的 tone 组与 provenance 共用（词表单一事实源）。
+func ToneMatches(text string) [][3]any {
+	var out [][3]any
+	for _, p := range ldvToneRes {
+		for _, loc := range p.Re.FindAllStringIndex(text, -1) {
+			out = append(out, [3]any{p.Label, text[loc[0]:loc[1]], loc[0]})
+		}
+	}
+	return out
+}
 
 // ldvDefaultPlaceholders docx 占位残留默认词（外加调用方自定义）。
 var ldvDefaultPlaceholders = []string{"图片加载失败", "TODO", "【待补充】", "【占位"}
@@ -84,6 +141,8 @@ type ldvParams struct {
 	ExpectTabs   *int      `json:"expect_tabs"`
 	Placeholders []string  `json:"placeholders"`
 	Required     []string  `json:"required"` // provenance：现行口径必备词（缺一 fail）
+	Allow        []string  `json:"allow"`    // provenance：允许语境（命中所在分句含其一=不计）
+	Tone         bool      `json:"tone"`     // provenance：扫内部口吻/过程口径词（LdvTonePatterns）
 }
 
 type longdocVerifyTool struct{}
@@ -99,7 +158,7 @@ func (longdocVerifyTool) Schema() json.RawMessage {
 	return json.RawMessage(`{
 "type":"object","required":["action"],
 "properties":{
-  "action":{"type":"string","enum":["chapter","cross","book","ink","layout","provenance"],"description":"chapter=单章验收；cross=跨章核查；book=整册终验；ink=像素判色（png 或 docx 直入，内部渲染页图）；layout=版面机检（空白页/墨覆盖两口径/图片有效dpi/文本越界/稀疏页——docx 或 pdf 输入）；provenance=口径纯度（禁用词/旧口径词/必备词对 docx 正文+页眉+页脚或 pdf 逐页文本层全扫）"},
+  "action":{"type":"string","enum":["chapter","cross","book","ink","layout","provenance"],"description":"chapter=单章验收；cross=跨章核查；book=整册终验；ink=像素判色（png 或 docx 直入，内部渲染页图）；layout=版面机检（空白页/墨覆盖两口径/图片有效dpi/文本越界/稀疏页——docx 或 pdf 输入）；provenance=口径纯度（禁用词/旧口径词/必备词对 docx 正文+页眉+页脚或 pdf 逐页文本层全扫；逐段匹配不跨段拼接，命中带位置与前后文；tone=true 扫内部口吻与过程口径词）"},
   "path":{"type":"string","description":"chapter：章节 md 路径；layout：也可用它指 docx 文件（与 docx 二选一）"},
   "paths":{"type":"array","items":{"type":"string"},"description":"cross/book：md 清单（book=各章源文件，用于章标题在册与源文件完整）"},
   "docx":{"type":"string","description":"chapter/book/layout：docx 输入（chapter=单章导出件，book=整册，layout=版面机检对象）"},
@@ -108,7 +167,9 @@ func (longdocVerifyTool) Schema() json.RawMessage {
   "bands":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"top":{"type":"number"},"bottom":{"type":"number"}}},"description":"ink：水平采样条带（y 比例 0-1）；缺省 页眉/标题行/正文两段/页脚"},
   "forbidden":{"type":"array","items":{"type":"string"},"description":"禁用词（真命中计 fail；前 30 字含否定语境——不以/避免/禁止/不得等——不计）"},
   "keys":{"type":"array","items":{"type":"string"},"description":"口径词（各文件出现次数矩阵，只报不判）"},
-  "bad_keys":{"type":"array","items":{"type":"string"},"description":"旧口径残留词（出现即 fail）"},
+  "bad_keys":{"type":"array","items":{"type":"string"},"description":"旧口径残留词（出现即 fail；逐段匹配不跨段拼接，命中回执带位置与前后文）"},
+  "allow":{"type":"array","items":{"type":"string"},"description":"provenance：允许语境（白名单）。允许短语本身含命中词=短语级放行，只放行落在该短语里的命中（排桩 只许出现在「带排桩方案比选图」里：allow=[\"带排桩方案比选图\"]，别处的 排桩 照报）；允许短语不含命中词=语境级放行，命中所在分句含它即不计"},
+  "tone":{"type":"boolean","description":"provenance：扫内部口吻与过程口径词（按用户…确认/确认意见/已确认口径/底稿/过程稿/版本1222/本次修改/已删除 等）——正式交付里出现即 fail，带位置与上下文；交稿前必开"},
   "required":{"type":"array","items":{"type":"string"},"description":"provenance：现行口径必备词（正文/表格/页眉/页脚全文层缺一 fail，如现行成本版本号）"},
   "expect_figs":{"type":"integer","description":"chapter：期望图题注数（缺省只查连续性与对账不查总数）"},
   "expect_tabs":{"type":"integer","description":"chapter：期望表题注数"},
@@ -574,14 +635,26 @@ func ldvWordChecks(r *ldvReceipt, text string, forbidden, keys, badKeys []string
 	}
 }
 
-// ldvNegContext 命中词前 30 字（rune）是否含否定语境前缀。
-func ldvNegContext(text string, byteAt int) bool {
-	ctxRunes := []rune(text[:byteAt])
-	start := len(ctxRunes) - 30
-	if start < 0 {
-		start = 0
+// ldvClauseDelims 分句边界（标点、制表符、换行）。词表的否定语境与白名单都只在
+// 分句之内生效。
+const ldvClauseDelims = "。；！？\t\n，、："
+
+// ldvClauseBefore 命中词所在分句里、命中之前的那段文字（最多回看 30 字）。
+func ldvClauseBefore(text string, byteAt int) string {
+	rs := []rune(text[:byteAt])
+	i := len(rs)
+	for i > 0 && !strings.ContainsRune(ldvClauseDelims, rs[i-1]) {
+		i--
 	}
-	ctx := string(ctxRunes[start:])
+	if len(rs)-i > 30 {
+		i = len(rs) - 30
+	}
+	return string(rs[i:])
+}
+
+// ldvNegContext 命中词所在分句（命中之前）是否含否定语境前缀。
+func ldvNegContext(text string, byteAt int) bool {
+	ctx := ldvClauseBefore(text, byteAt)
 	for _, n := range ldvNegPrefixes {
 		if strings.Contains(ctx, n) {
 			return true
@@ -1045,35 +1118,119 @@ func ldvReadStyles(path string, used map[string]bool) ([]string, int) {
 	return out, unused
 }
 
-// ── provenance 门（口径纯度，2026-12-23 太化南厂反馈 2.2/5.4）──
+// ── provenance 门（口径纯度，2026-12-23 太化南厂反馈 2.2/5.4；2026-12-24 逐段化）──
 
-// ldvTextLayer 一个文本层：哪里 + 去标签文本。
-type ldvTextLayer struct {
-	Where string
+// ldvBlock 词表匹配的最小单位：docx=一个段落（表格单元格里的段落各算一块；手工
+// 换行再切），pdf=一页里的一个段落（空行分段；段内软换行拼接）。块内文本连续，
+// 块与块之间永不拼接——此前把整份 document.xml 去标签拼成一个大字符串做子串
+// 匹配，上一段末尾「回填完成」+ 下一段开头「本章图表索引」拼出「成本」，
+// bad_keys=["成本"] 误报（2026-12-24 太化南厂基坑支护实测反馈 6.2）。
+type ldvBlock struct {
+	Where string // 层名：正文（含表格）/ 页眉 header1.xml / 第N页
+	Loc   string // 块内位置：第N段 / 第N段（表K·行M）
 	Text  string
 }
 
-// ldvDocxTextLayers docx 的文本层清单（正文含表格 + 全部页眉 + 全部页脚）。
-// 页眉页脚的正文文本此前没有任何工具能扫（book 只查存在性与页脚域指令）——
-// 反馈 5.4 的「版本词残留在页眉/图注」从此有确定扫描面。
-func ldvDocxTextLayers(path string) []ldvTextLayer {
+// ldvDocxParagraphs 按段落切出一个 docx 部件（document / header / footer）的文本块。
+// 只收 w:t（域指令 instrText、修订删除文本 delText 不算正文）；w:tab→制表符，
+// w:br / w:cr→块边界。文本框里的嵌套段落并入外层段落。
+func ldvDocxParagraphs(xmlData, where string) []ldvBlock {
+	dec := xml.NewDecoder(strings.NewReader(xmlData))
+	var out []ldvBlock
+	pDepth, tblDepth, tblIdx, rowIdx, paraNo := 0, 0, 0, 0, 0
+	inT := false
+	var cur strings.Builder
+	flush := func() {
+		for _, part := range strings.Split(cur.String(), "\n") {
+			if txt := strings.TrimSpace(part); txt != "" {
+				loc := fmt.Sprintf("第%d段", paraNo)
+				if tblDepth >= 1 {
+					loc = fmt.Sprintf("第%d段（表%d·行%d）", paraNo, tblIdx, rowIdx)
+				}
+				out = append(out, ldvBlock{Where: where, Loc: loc, Text: txt})
+			}
+		}
+		cur.Reset()
+	}
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			break
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "p":
+				pDepth++
+				if pDepth == 1 {
+					paraNo++
+					cur.Reset()
+				}
+			case "tbl":
+				tblDepth++
+				if tblDepth == 1 {
+					tblIdx++
+					rowIdx = 0
+				}
+			case "tr":
+				if tblDepth >= 1 {
+					rowIdx++
+				}
+			case "t":
+				inT = true
+			case "tab":
+				if pDepth >= 1 {
+					cur.WriteByte('\t')
+				}
+			case "br", "cr":
+				if pDepth >= 1 {
+					cur.WriteByte('\n')
+				}
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "t":
+				inT = false
+			case "p":
+				if pDepth == 1 {
+					flush()
+				}
+				if pDepth > 0 {
+					pDepth--
+				}
+			case "tbl":
+				if tblDepth > 0 {
+					tblDepth--
+				}
+			}
+		case xml.CharData:
+			if inT && pDepth >= 1 {
+				cur.Write(t)
+			}
+		}
+	}
+	return out
+}
+
+// ldvDocxBlocks docx 的文本块：正文（含表格）+ 全部页眉 + 全部页脚。页眉页脚的正文
+// 此前没有任何工具能扫（book 只查存在性与页脚域指令）。
+func ldvDocxBlocks(path string) []ldvBlock {
 	zr, err := zip.OpenReader(path)
 	if err != nil {
 		return nil
 	}
 	defer func() { _ = zr.Close() }()
-	var out []ldvTextLayer
+	var out []ldvBlock
 	if doc := ldvReadZipEntry(zr, "word/document.xml"); doc != "" {
-		out = append(out, ldvTextLayer{Where: "正文（含表格）", Text: ldvStripTags(doc)})
+		out = append(out, ldvDocxParagraphs(doc, "正文（含表格）")...)
 	}
 	for _, f := range zr.File {
-		name := f.Name
 		var where string
 		switch {
-		case strings.HasPrefix(name, "word/header"):
-			where = "页眉 " + strings.TrimPrefix(name, "word/")
-		case strings.HasPrefix(name, "word/footer"):
-			where = "页脚 " + strings.TrimPrefix(name, "word/")
+		case strings.HasPrefix(f.Name, "word/header"):
+			where = "页眉 " + strings.TrimPrefix(f.Name, "word/")
+		case strings.HasPrefix(f.Name, "word/footer"):
+			where = "页脚 " + strings.TrimPrefix(f.Name, "word/")
 		default:
 			continue
 		}
@@ -1083,38 +1240,172 @@ func ldvDocxTextLayers(path string) []ldvTextLayer {
 		}
 		b, _ := io.ReadAll(rc)
 		_ = rc.Close()
-		if t := ldvStripTags(string(b)); strings.TrimSpace(t) != "" {
-			out = append(out, ldvTextLayer{Where: where, Text: t})
+		out = append(out, ldvDocxParagraphs(string(b), where)...)
+	}
+	return out
+}
+
+// ldvPdfBlocks pdf 的文本块：逐页取文字层，页内按空行分段，段内软换行拼接。
+func ldvPdfBlocks(pages []string) []ldvBlock {
+	var out []ldvBlock
+	for i, pg := range pages {
+		where := fmt.Sprintf("第%d页", i+1)
+		for n, para := range regexp.MustCompile(`\n\s*\n`).Split(pg, -1) {
+			if txt := strings.TrimSpace(strings.ReplaceAll(para, "\n", "")); txt != "" {
+				out = append(out, ldvBlock{Where: where, Loc: fmt.Sprintf("第%d段", n+1), Text: txt})
+			}
 		}
 	}
 	return out
 }
 
-// ldvProvenanceScan 单层扫描：旧口径/禁用词出现即 fail（否定语境排除复用
-// ldvWordChecks 口径），返回真命中总数。
-func ldvProvenanceScan(r *ldvReceipt, where, text string, bad []string) int {
+// ldvAsciiBoundaryOK 纯 ASCII 字母数字的词表项要求两侧不是 ASCII 字母数字
+// （bad_keys=["AI"] 不许命中「SAID」）。CJK 词无词边界，恒真。
+func ldvAsciiBoundaryOK(text string, at, n int) bool {
+	key := text[at : at+n]
+	for _, r := range key {
+		if !(r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z') {
+			return true
+		}
+	}
+	isAlnum := func(b byte) bool { return b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' }
+	if at > 0 && isAlnum(text[at-1]) {
+		return false
+	}
+	if at+n < len(text) && isAlnum(text[at+n]) {
+		return false
+	}
+	return true
+}
+
+// ldvAllowHit 白名单（allow）两种写法，按短语与命中词的关系自动区分：
+//   - 允许短语本身含命中词 → 短语级放行：只放行落在该短语某次出现之内的命中
+//     （allow=["带排桩方案比选图"] 放行「排桩」在这几个字里的出现，别处的
+//     「排桩」照报——实测反馈 6.2 点名的那种精确放行）；
+//   - 允许短语不含命中词 → 语境级放行：命中所在分句含该短语即放行
+//     （allow=["经监理批准"]）。
+func ldvAllowHit(text string, at, n int, allow []string) bool {
+	if len(allow) == 0 {
+		return false
+	}
+	hit := text[at : at+n]
+	for _, a := range allow {
+		if a = strings.TrimSpace(a); a == "" {
+			continue
+		}
+		if strings.Contains(a, hit) {
+			for _, s := range ldvAllIndexes(text, a) {
+				if s <= at && at+n <= s+len(a) {
+					return true
+				}
+			}
+			continue
+		}
+		if ldvClauseOf(text, at, n, a) {
+			return true
+		}
+	}
+	return false
+}
+
+// ldvClauseOf 命中词所在分句（逗号/句号/顿号/冒号之内）是否含 sub。
+func ldvClauseOf(text string, at, n int, sub string) bool {
+	rs := []rune(text)
+	start := len([]rune(text[:at]))
+	end := start + len([]rune(text[at:at+n]))
+	i, j := start, end
+	for i > 0 && !strings.ContainsRune(ldvClauseDelims, rs[i-1]) {
+		i--
+	}
+	for j < len(rs) && !strings.ContainsRune(ldvClauseDelims, rs[j]) {
+		j++
+	}
+	return strings.Contains(string(rs[i:j]), sub)
+}
+
+// ldvContext 命中处的前后文（各 16 字，不越出本块），命中词用【】标出。
+func ldvContext(text string, at, n int) string {
+	rs := []rune(text)
+	start := len([]rune(text[:at]))
+	end := start + len([]rune(text[at:at+n]))
+	i, j := start, end
+	for k := 0; k < 16 && i > 0; k++ {
+		i--
+	}
+	for k := 0; k < 16 && j < len(rs); k++ {
+		j++
+	}
+	return string(rs[i:start]) + "【" + text[at:at+n] + "】" + string(rs[end:j])
+}
+
+// ldvProvenanceScan 逐块扫禁用/旧口径词：真命中 fail（带位置与上下文），否定语境
+// 与白名单排除各记一行 info（排除也看得见，不许悄悄放过）。返回真命中总数。
+func ldvProvenanceScan(r *ldvReceipt, blocks []ldvBlock, bad, allow []string) int {
+	const maxShown = 6
 	hits := 0
 	for _, w := range bad {
-		real, excluded := 0, 0
-		for _, at := range ldvAllIndexes(text, w) {
-			if ldvNegContext(text, at) {
-				excluded++
-				continue
-			}
-			real++
+		w = strings.TrimSpace(w)
+		if w == "" {
+			continue
 		}
-		if real > 0 {
-			hits += real
-			r.fail("%s：旧口径/禁用词「%s」真命中 %d 处（否定语境排除 %d）", where, w, real, excluded)
+		real, neg, alw, shown := 0, 0, 0, 0
+		for _, b := range blocks {
+			for _, at := range ldvAllIndexes(b.Text, w) {
+				if !ldvAsciiBoundaryOK(b.Text, at, len(w)) {
+					continue
+				}
+				switch {
+				case ldvAllowHit(b.Text, at, len(w), allow):
+					alw++
+					r.line("[info] 白名单语境排除「%s」：%s · %s：「%s」", w, b.Where, b.Loc, ldvContext(b.Text, at, len(w)))
+				case ldvNegContext(b.Text, at):
+					neg++
+					r.line("[info] 否定语境排除「%s」：%s · %s：「%s」", w, b.Where, b.Loc, ldvContext(b.Text, at, len(w)))
+				default:
+					real++
+					if shown < maxShown {
+						shown++
+						r.fail("旧口径/禁用词「%s」：%s · %s：「%s」", w, b.Where, b.Loc, ldvContext(b.Text, at, len(w)))
+					}
+				}
+			}
+		}
+		if real > maxShown {
+			r.fail("旧口径/禁用词「%s」另有 %d 处（共 %d 处，上面只列前 %d）", w, real-maxShown, real, maxShown)
+		}
+		hits += real
+		if real == 0 && neg+alw > 0 {
+			r.line("[4] 禁用词「%s」：真命中 0（否定语境排除 %d，白名单排除 %d）", w, neg, alw)
 		}
 	}
 	return hits
 }
 
+// ldvToneScan 内部口吻/过程口径词：出现即 fail，带标签、位置与上下文。
+func ldvToneScan(r *ldvReceipt, blocks []ldvBlock) int {
+	const maxShownPer = 8
+	total := 0
+	shownBy := map[string]int{}
+	for _, b := range blocks {
+		for _, m := range ToneMatches(b.Text) {
+			label, word, at := m[0].(string), m[1].(string), m[2].(int)
+			total++
+			if shownBy[label] < maxShownPer {
+				shownBy[label]++
+				r.fail("内部口吻/过程口径（%s）「%s」：%s · %s：「%s」——正式文本只写正式依据（文件名/标准号/设计口径），不写沟通过程、过程稿名与内部版本代号", label, word, b.Where, b.Loc, ldvContext(b.Text, at, len(word)))
+			}
+		}
+	}
+	if total == 0 {
+		r.line("✓ 内部口吻/过程口径词 %d 组：0 命中", len(LdvTonePatterns))
+	}
+	return total
+}
+
 // runProvenance 口径纯度门：bad_keys/forbidden（禁用与旧口径词）+ required
-// （现行口径必备词）对成册交付做全文层扫描。docx=正文（含表格）+全部页眉+
-// 全部页脚；pdf=逐页文本层。图内文字（PNG 像素）不在文本层——回执点名，走
-// 技能纪律（图源清单/OCR；图中禁写内部版本代码，口径由正文题注承担）。
+// （现行口径必备词）+ tone（内部口吻）对成册交付做全文层扫描。docx=正文（含
+// 表格）+全部页眉+全部页脚；pdf=逐页文本层。逐段匹配，块间不拼接。图内文字
+// （PNG 像素）不在文本层——回执点名，走技能纪律（图源清单/OCR）。
 func (t longdocVerifyTool) runProvenance(p *ldvParams) (string, error) {
 	src := strings.TrimSpace(p.Docx)
 	if src == "" {
@@ -1124,47 +1415,63 @@ func (t longdocVerifyTool) runProvenance(p *ldvParams) (string, error) {
 		return "", fmt.Errorf("provenance 门需要 docx=<成册文件>（.docx 或 .pdf；path= 亦可）")
 	}
 	bad := append(append([]string{}, p.BadKeys...), p.Forbidden...)
-	if len(bad) == 0 && len(p.Required) == 0 {
-		return "", fmt.Errorf("provenance 门需要词表：bad_keys/forbidden（禁用与旧口径词）与 required（现行口径必备词）至少给其一")
+	if len(bad) == 0 && len(p.Required) == 0 && !p.Tone {
+		return "", fmt.Errorf("provenance 门需要词表：bad_keys/forbidden（禁用与旧口径词）与 required（现行口径必备词）至少给其一；或 tone=true 扫内部口吻")
 	}
 	abs, err := longdocResolvePath(src)
 	if err != nil {
 		return "", err
 	}
-	r := &ldvReceipt{}
-	joined := ""
+	var blocks []ldvBlock
+	mediaCount := 0
 	switch ext := strings.ToLower(filepath.Ext(abs)); ext {
 	case ".docx":
-		layers := ldvDocxTextLayers(abs)
-		if len(layers) == 0 {
+		blocks = ldvDocxBlocks(abs)
+		if len(blocks) == 0 {
 			return "", fmt.Errorf("docx 读取失败（不是 docx 或包坏了）：%s", src)
 		}
-		for _, lay := range layers {
-			ldvProvenanceScan(r, lay.Where, lay.Text, bad)
-			joined += lay.Text + "\n"
-		}
-		if media, _, _, zerr := ldvDocxFacts(abs); zerr == nil && len(media) > 0 {
-			r.line("内嵌图 %d 个：图内文字不在文本层扫描面——逐张 OCR 或按图源清单核对后随附口径说明", len(media))
+		if media, _, _, zerr := ldvDocxFacts(abs); zerr == nil {
+			mediaCount = len(media)
 		}
 	case ".pdf":
 		pages, terr := docmd.PDFPageTexts(abs)
 		if terr != nil {
 			return "", fmt.Errorf("pdf 文本层读取失败: %w", terr)
 		}
-		for i, pg := range pages {
-			ldvProvenanceScan(r, fmt.Sprintf("第%d页", i+1), pg, bad)
-			joined += pg + "\n"
-		}
+		blocks = ldvPdfBlocks(pages)
 	default:
 		return "", fmt.Errorf("provenance 门收 .docx 或 .pdf，收到 %s", ext)
 	}
+	r := &ldvReceipt{}
+	r.line("扫描面：%d 个文本块（逐段匹配，段与段不拼接；命中带位置与前后文）", len(blocks))
+	ldvProvenanceScan(r, blocks, bad, p.Allow)
+	if p.Tone {
+		ldvToneScan(r, blocks)
+	}
 	for _, req := range p.Required {
-		if !strings.Contains(joined, req) {
+		req = strings.TrimSpace(req)
+		found := false
+		for _, b := range blocks {
+			for _, at := range ldvAllIndexes(b.Text, req) {
+				if ldvAsciiBoundaryOK(b.Text, at, len(req)) {
+					found = true
+					break
+				}
+			}
+		}
+		if !found {
 			r.fail("必备口径词「%s」未出现——现行口径没写进交付（正文/表格/页眉/页脚全扫过）", req)
 		}
 	}
+	if mediaCount > 0 {
+		r.line("内嵌图 %d 个：图内文字不在文本层扫描面——逐张 OCR 或按图源清单核对后随附口径说明", mediaCount)
+	}
 	if len(r.issues) == 0 {
-		r.line("✓ 口径纯度：禁用/旧口径词 %d 个、必备口径词 %d 个全部通过", len(bad), len(p.Required))
+		toneNote := ""
+		if p.Tone {
+			toneNote = "、内部口吻词"
+		}
+		r.line("✓ 口径纯度：禁用/旧口径词 %d 个、必备口径词 %d 个%s全部通过", len(bad), len(p.Required), toneNote)
 	}
 	return r.String("longdoc_verify · provenance"), nil
 }
@@ -1340,12 +1647,7 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 	}
 	defer func() { _ = os.RemoveAll(pageDir) }()
 	pngs, perr := docmd.RenderPDFPageRange(ctx, pdfPath, filepath.Join(pageDir, "page"), 72, 0, 0)
-	type pageInk struct {
-		Page                  int
-		InkPctPage, InkPctOcc float64 // 整页面积分母 / 已占用版面（墨 bbox）分母
-	}
-	var inks []pageInk
-	sparse := 0
+	var inks []ldvInkRow
 	if perr == nil {
 		// 逐页 PNG 的清理由上方 RemoveAll(pageDir) 统一承担（2026-12-19 审计改）。
 		for i, png := range pngs {
@@ -1355,24 +1657,13 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 				r.line("[warn] 第 %d 页 PNG 解码失败，该页未查空白页", i+1)
 				continue
 			}
-			inks = append(inks, pageInk{Page: i + 1, InkPctPage: pctPage, InkPctOcc: pctOcc})
+			inks = append(inks, ldvInkRow{Page: i + 1, InkPctPage: pctPage, InkPctOcc: pctOcc})
 			if ink < 0.005 {
 				r.fail("空白页：第 %d 页墨覆盖 %.2f%%（<0.5%%）——成册出现空白页=分页/空段问题", i+1, pctPage*100)
 				continue
 			}
-			// 稀疏页（2026-12-23 太化南厂反馈 5.2）：正文页墨覆盖 <8% 给 warn——
-			// P17 墨覆盖 4.5%/已占用 6.6% 目视明显空白，此前唯一阈值 0.5% 只拦
-			// 真空白页。封面与目录（前 2 页）与尾页豁免；大段空白多半由图表整体
-			// 换页造成，warn 不 fail，交目视确认。
-			if pctPage < 0.08 && i+1 > 2 && i+1 < len(pngs) {
-				sparse++
-				if sparse <= 8 {
-					r.line("    [warn] 疑似稀疏页：第 %d 页墨覆盖 %.1f%%／已占用版面 %.1f%%（<8%%）——大段空白多半由图表整体换页造成，目视确认", i+1, pctPage*100, pctOcc*100)
-				}
-			}
-		}
-		if sparse > 8 {
-			r.line("    [warn] 疑似稀疏页共 %d 页（上列前 8）", sparse)
+			// 稀疏页判定挪到 ⑤（相对全册正文页中位数判，并豁免图面占页——像素面
+			// 与图片面都齐了才算）。
 		}
 	} else {
 		// 硬检面没执行不能算通过（2026-12-06 审计 AP3-02）：poppler 缺席或超时时
@@ -1402,7 +1693,8 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 		r.fail("版面机检未执行：文本 bbox 面不可用（%v）——文本越界没查，本回执不代表版面通过", terr)
 	}
 
-	// ③ 图片面：有效 ppi + 图面折算占版。
+	// ③ 图片面：有效 ppi + 图面折算占版（逐页图面同时留给 ⑤ 的稀疏页豁免）。
+	var imgs []docmd.PDFImageInfo
 	imgs, ierr := docmd.PDFImagesInfo(pdfPath)
 	if ierr == nil {
 		low := 0
@@ -1446,8 +1738,112 @@ func (t longdocVerifyTool) runLayout(ctx context.Context, p *ldvParams) (string,
 			r.line("    P%-3d %5.1f%%  %5.1f%%", k.Page, k.InkPctPage*100, k.InkPctOcc*100)
 		}
 	}
-	r.line("layout 门说明：空白页/文本越界=硬伤；低 ppi 图片与稀疏页（正文页墨覆盖<8%%，封面/目录/尾页豁免）=warn；表格断表/图题同页等语义面留技能层。")
+	// ⑤ 稀疏页（2026-12-23 太化南厂反馈 5.2 起；2026-12-25 改相对口径）：旧口径
+	// 「正文页墨覆盖 <8% 绝对线」在五号字正文册上把 38 页里的 35 页都报成稀疏页
+	// （太化南厂基坑支护实测——满页文字的墨覆盖本来就只有 5~7%，那条线只对上一份
+	// 字号更大的册子碰巧合适）。现在线 = 全册正文页墨覆盖中位数的一半（夹在
+	// [0.5%, 8%]）：只报「不到半页」的正文页；封面（前 2 页）、目录页（按点线引导符
+	// 认，跨页的尾部也算）与尾页豁免；图面占该页 ≥25% 的页豁免（线条图墨少，但版面
+	// 是被占着的）。warn 不 fail。
+	if len(inks) > 0 {
+		imgArea := map[int]float64{}
+		for _, im := range imgs {
+			if im.XPPI > 0 && im.YPPI > 0 {
+				imgArea[im.Page] += (float64(im.Width) / im.XPPI * 72) * (float64(im.Height) / im.YPPI * 72)
+			}
+		}
+		isToc := func(page int) bool { return page <= len(pages) && ldvTocPage(pages[page-1]) }
+		var body []float64
+		for _, k := range inks {
+			if k.Page > 2 && k.Page < len(inks) && !isToc(k.Page) && k.InkPctPage >= 0.005 {
+				body = append(body, k.InkPctPage)
+			}
+		}
+		limit := ldvSparseLimit(body)
+		byPage := map[int]ldvInkRow{}
+		for _, k := range inks {
+			byPage[k.Page] = k
+		}
+		exempt := func(page int) bool {
+			if isToc(page) {
+				return true
+			}
+			if page > len(pages) {
+				return false // 页尺寸数据缺席：不豁免
+			}
+			return imgArea[page] >= 0.25*pages[page-1].Width*pages[page-1].Height
+		}
+		sparse := ldvSparsePages(inks, limit, len(inks), exempt)
+		r.line("[5] 稀疏页 %d 页（线=正文页墨覆盖中位数的一半=%.1f%%；封面/目录/尾页与图面占页 ≥25%% 的页豁免）", len(sparse), limit*100)
+		for i, p := range sparse {
+			if i >= 8 {
+				r.line("    …余 %d 页略", len(sparse)-i)
+				break
+			}
+			r.line("    [warn] 疑似稀疏页：第 %d 页墨覆盖 %.1f%%／已占用版面 %.1f%%——不到半页，多半由图表整体换页造成，目视确认", p, byPage[p].InkPctPage*100, byPage[p].InkPctOcc*100)
+		}
+	}
+	r.line("layout 门说明：空白页/文本越界=硬伤；低 ppi 图片与稀疏页（正文页墨覆盖不足全册正文页中位数的一半，封面/目录/尾页豁免）=warn；表格断表/图题同页等语义面留技能层。")
 	return r.String("longdoc_verify · layout"), nil
+}
+
+// ldvPageInk 单页墨覆盖：整页面积分母 / 已占用版面（墨 bbox）分母两个口径。
+type ldvInkRow struct {
+	Page                  int
+	InkPctPage, InkPctOcc float64
+}
+
+// ldvSparseLimit 稀疏页判定线 = 正文页墨覆盖中位数的一半，夹在 [0.5%, 8%]；没有
+// 正文页数据时给 4%（与旧绝对线同量级的保守值）。
+func ldvSparseLimit(body []float64) float64 {
+	if len(body) == 0 {
+		return 0.04
+	}
+	sorted := append([]float64(nil), body...)
+	sort.Float64s(sorted)
+	med := sorted[len(sorted)/2]
+	if len(sorted)%2 == 0 {
+		med = (sorted[len(sorted)/2-1] + med) / 2
+	}
+	limit := med * 0.5
+	if limit < 0.005 {
+		limit = 0.005
+	}
+	if limit > 0.08 {
+		limit = 0.08
+	}
+	return limit
+}
+
+// ldvSparsePages 稀疏页页码（升序）：墨覆盖在 [0.5%, 线) 之间的正文页（前 2 页与
+// 第 last 页豁免；空白页归硬伤不在这里重复；刚好在线上=正好半页，不报）；exempt=true
+// 的页豁免。
+func ldvSparsePages(inks []ldvInkRow, limit float64, last int, exempt func(page int) bool) []int {
+	var out []int
+	for _, k := range inks {
+		if k.Page <= 2 || k.Page >= last || k.InkPctPage < 0.005 || k.InkPctPage >= limit {
+			continue
+		}
+		if exempt != nil && exempt(k.Page) {
+			continue
+		}
+		out = append(out, k.Page)
+	}
+	return out
+}
+
+// ldvTocPage 目录页判定：静态目录行的点线引导符在 pdftotext -bbox 里是带一串点号的
+// 词（「编制说明.......4」），一页上这种词 ≥3 个即目录页——目录跨页时尾部那几行也认
+// 得出来（太化南厂实测：目录第 2 页只有 10 来条，按「前 2 页豁免」会把它当稀疏页）；
+// 正文里不会连出三个带点线引导符的词。
+func ldvTocPage(pg docmd.PDFPageText) bool {
+	n := 0
+	for _, w := range pg.Words {
+		if strings.Contains(w.Text, "........") {
+			n++
+		}
+	}
+	return n >= 3
 }
 
 // ldvPageInk 单页墨分析：返回 (墨像素占比, 整页分母覆盖, 已占用分母覆盖)；

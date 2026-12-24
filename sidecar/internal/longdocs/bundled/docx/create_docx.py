@@ -70,6 +70,9 @@ TEMPLATES = {
     "报告": {"font": "微软雅黑", "heading": (0x2E, 0x74, 0xB5), "headingFont": "", "fill": "DCE6F1"},
     "合同": {"font": "宋体", "heading": (0, 0, 0), "headingFont": "", "fill": "F2F2F2"},
     "标书": {"font": "宋体", "heading": (0, 0, 0), "headingFont": "黑体", "fill": "F2F2F2"},
+    # 技术方案两档的版式参数在 BUILTIN_TEMPLATES；这里只放标题色/字体兜底。
+    "技术方案（正式）": {"font": "宋体", "heading": (0, 0, 0), "headingFont": "黑体", "fill": "E8EEF5"},
+    "技术方案（精简）": {"font": "宋体", "heading": (0, 0, 0), "headingFont": "黑体", "fill": "EEF2F6"},
 }
 
 # 标题多级编号（2026-11-24：编号从标题字面文本改为 WPS/Word 原生多级列表——
@@ -77,11 +80,46 @@ TEMPLATES = {
 # 自动重排；解析时剥标题字面前缀，渲染外观不变（lvlText 同款）。None=不挂自动
 # 编号：公文走 GB/T 9704 字面口径（一、/（一）/1. 是规范的一部分，不联动）。
 _NUM_STD = ["第%1章", "%1.%2", "%1.%2.%3"]
+# 内置「技术方案」两档（2026-12-24 太化南厂基坑支护实测反馈 2.1）。原五模板里没有
+# 正式技术方案版式：报告/通用是 1.5 行距 12pt 蓝标题（成册 45~50 页），标书带
+# 正本/投标人与页眉下框线——一线只能手写模板压页数。两档与登记模板同一套字段
+# （BUILTIN_TEMPLATES 是 normalize_template 的缺省层，单一事实源；登记模板写
+# "base": "技术方案（正式）" 即可只改个别项）：
+#   技术方案（正式）：宋体五号 10.5pt / 1.25 行距 / 黑体黑标题 16-13-11pt /
+#     章另起页 / 页边距 2.2-2.1-2.2-2.2cm（A4 版心宽 16.6cm）/ 表头浅蓝灰 /
+#     图片满版心——专项方案、可研、技术报告。
+#   技术方案（精简）：10pt / 1.08 / 14-11.5-10pt / 章不另起页 / 边距 1.6cm——
+#     内部讨论稿。
+BUILTIN_TEMPLATES = {
+    "技术方案（正式）": {
+        "font": "宋体", "fontSize": 10.5, "lineSpacing": 1.25, "pageSize": "A4",
+        "marginsCm": [2.2, 2.1, 2.2, 2.2], "tableFill": "E8EEF5",
+        "coverStyle": "standard", "headerBorder": False, "imageWidth": "text",
+        "headings": {
+            "1": {"font": "黑体", "size": 16, "bold": True, "color": "000000", "pageBreakBefore": True, "spaceBefore": 0, "spaceAfter": 12},
+            "2": {"font": "黑体", "size": 13, "bold": True, "color": "000000", "spaceBefore": 10, "spaceAfter": 4},
+            "3": {"font": "黑体", "size": 11, "bold": True, "color": "000000", "spaceBefore": 6, "spaceAfter": 2},
+        },
+    },
+    "技术方案（精简）": {
+        "font": "宋体", "fontSize": 10, "lineSpacing": 1.08, "pageSize": "A4",
+        "marginsCm": [1.6, 1.5, 1.8, 1.8], "tableFill": "EEF2F6",
+        "coverStyle": "standard", "headerBorder": False, "imageWidth": "text",
+        "headings": {
+            "1": {"font": "黑体", "size": 14, "bold": True, "color": "000000", "pageBreakBefore": False, "spaceBefore": 8, "spaceAfter": 4},
+            "2": {"font": "黑体", "size": 11.5, "bold": True, "color": "000000", "spaceBefore": 6, "spaceAfter": 2},
+            "3": {"font": "黑体", "size": 10, "bold": True, "color": "000000", "spaceBefore": 3, "spaceAfter": 1},
+        },
+    },
+}
+
 HEADING_NUMBERING = {
     "通用": _NUM_STD,
     "报告": _NUM_STD,
     "合同": _NUM_STD,
     "标书": _NUM_STD,
+    "技术方案（正式）": _NUM_STD,
+    "技术方案（精简）": _NUM_STD,
     "公文": None,
 }
 
@@ -285,6 +323,9 @@ def add_caption(doc, b, font, size, caption_marks, caption_style=None):
     实测弃用——章插删时题注章号不随动，重出整册即同步）。书签只套编号标签，
     供正文 REF 域回显（LO Reference 按书签内容实时求值，缓存字面兜底）。
     模板可给 caption={font,size,bold,center} 定题注形态（如黑体 12 居中）。"""
+    # JSON spec 直给的 caption 块里 chap/seq 可能是数字（Markdown 解析来的恒为
+    # 字符串）——归一，免得 add_run 拿到 int 抛 TypeError。
+    b = dict(b, chap=str(b.get("chap", "")), seq=str(b.get("seq", "")), suffix=str(b.get("suffix") or ""))
     p = doc.add_paragraph()
     if caption_style and caption_style.get("center"):
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -444,7 +485,7 @@ def _fld_instr_run(p, instr):
 # 缓存=两遍法实测的真实条目+页码（打开即准确，不吃「旧页码」坑）；WPS/Word 里
 # F9 或打印预览时域重算，条目/编号/页码从标题全联动重排。LibreOffice 渲染链
 # 显示缓存结果，doc_render 预览不受影响。
-def add_toc_static(doc, entries, font, size):
+def add_toc_static(doc, entries, font, size, tab_at=None):
     from docx.enum.text import WD_TAB_ALIGNMENT, WD_TAB_LEADER
     if not entries:
         return
@@ -452,13 +493,17 @@ def add_toc_static(doc, entries, font, size):
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     set_run_font(p.add_run("目 录"), font, size + 4, bold=True)
     last = len(entries) - 1
+    # 页码右对齐位=版心右缘（tab_at=版心宽 EMU）。此前写死 15.0cm：宽边距模板里
+    # 超出版心、窄边距模板里页码离右缘一大截（2026-12-24 太化南厂实测顺带）。
+    if not tab_at or tab_at <= 0:
+        tab_at = int(Cm(15.0))
     for i, e in enumerate(entries):
         p = doc.add_paragraph()
         lvl = int(e.get("level") or 1)
         if lvl >= 2:
             p.paragraph_format.left_indent = Cm(0.74 * (lvl - 1))
         ts = p.paragraph_format.tab_stops
-        ts.add_tab_stop(Cm(15.0), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+        ts.add_tab_stop(tab_at, WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
         if i == 0:
             _fld_char_run(p, "begin")
             _fld_instr_run(p, r'TOC \o "1-2" \h \z \u')
@@ -468,6 +513,7 @@ def add_toc_static(doc, entries, font, size):
         if i == last:
             _fld_char_run(p, "end")
     doc.add_page_break()
+
 
 
 def add_cover(doc, title, subtitle, author, font, size, heading_color):
@@ -591,13 +637,36 @@ _TABLE_CELL_PAD_TWIPS = 216
 _TABLE_SHORT_UNITS = 5.0
 
 
+def _is_cjk(ch):
+    return ord(ch) > 0x2E7F
+
+
+def _char_units(ch):
+    """一个字符的宽度（字宽 em）：CJK 一个字宽；符号区（≥ U+2000：≥ ≤ → ± ℃ 等，
+    中文字体里是全宽）一个字宽；其余 ASCII 记 0.6。"""
+    o = ord(ch)
+    return 1.0 if o > 0x2E7F or o >= 0x2000 else 0.6
+
+
+def _breakable_side(ch):
+    return ch == "" or ch.isspace() or _is_cjk(ch)
+
+
 def _cell_need(text):
     """单元格内容的宽度需求（单位：字宽 em）。取「最宽的不可断片段」与「短单元格的
-    整格宽」的较大值：CJK 逐字可断按一个字宽计，ASCII 词 / 数字串不可断；空格与
-    连字符后可断。"""
+    整格宽」的较大值：CJK 逐字可断按一个字宽计，ASCII 词 / 数字串不可断；空格后
+    可断；连字符仅当一侧是 CJK 或空白（词间连字符）才可断。
+    整格是编码/数字格（不含 CJK、不含空白——XCTMMM-311、1,511.9、2026-12-24、
+    ≥0.85）时整格是一个不可断片段：此前连字符后一律可断，下限只按「XCTMMM-」计，
+    LibreOffice 就在连字符后折行把编号拆成两行（2026-12-24 太化南厂基坑支护实测
+    反馈 3.1）。"""
+    s = str(text)
+    if s and not any(_is_cjk(c) for c in s) and not any(c.isspace() for c in s):
+        return sum(_char_units(c) for c in s)
     token = whole = widest = 0.0
-    for ch in str(text):
-        if ord(ch) > 0x2E7F:
+    chars = list(s)
+    for i, ch in enumerate(chars):
+        if _is_cjk(ch):
             widest = max(widest, token, 1.0)
             token = 0.0
             whole += 1.0
@@ -605,13 +674,16 @@ def _cell_need(text):
             widest = max(widest, token)
             token = 0.0
         else:
-            token += 0.6
-            whole += 0.6
+            u = _char_units(ch)
+            token += u
+            whole += u
             if ch in "-/·":
-                widest = max(widest, token)
-                token = 0.0
+                if ch != "-" or _breakable_side(chars[i - 1] if i else "") or _breakable_side(chars[i + 1] if i + 1 < len(chars) else ""):
+                    widest = max(widest, token)
+                    token = 0.0
     widest = max(widest, token)
     return widest if whole > _TABLE_SHORT_UNITS else max(widest, whole)
+
 
 
 def _row_no_split(tr):
@@ -643,10 +715,28 @@ def _text_width_twips(sec):
     return twips if twips > 0 else FALLBACK_TEXT_WIDTH_TWIPS
 
 
-def add_table(doc, header, rows, font, size, fill):
+# 小表阈值（表头+数据行合计）：不超过即整表同页（2026-12-24 太化南厂基坑支护实测
+# 反馈 3.2：表 4-1 跨页后新页只剩「合计」一行、表 7-1 新页只剩 2 行——cantSplit 只管
+# 单行不被拆开，管不住整表被分页切开）。
+_TABLE_KEEP_ROWS = 15
+
+
+def _keep_row_with_next(row):
+    """行内各格段落 keepNext：Word/WPS/LibreOffice 都据此把该行与下一行绑在同一页。
+    合并单元格会重复出现，按 tc 去重。"""
+    seen = set()
+    for cell in row.cells:
+        if id(cell._tc) in seen:
+            continue
+        seen.add(id(cell._tc))
+        for para in cell.paragraphs:
+            para.paragraph_format.keep_with_next = True
+
+
+def add_table(doc, header, rows, font, size, fill, spacer=True):
     ncols = len(header)
     if ncols == 0:
-        return
+        return None
     table = doc.add_table(rows=1, cols=ncols)
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -685,15 +775,31 @@ def add_table(doc, header, rows, font, size, fill):
             cells[i].text = ""
             p = cells[i].paragraphs[0]
             set_run_font(p.add_run(str(val)), font, size - 0.5)
-    doc.add_paragraph()
+    # 表头行恒与下一行同页（长表页底不留孤表头）；小表整表同页。
+    _keep_row_with_next(table.rows[0])
+    if len(table.rows) <= _TABLE_KEEP_ROWS:
+        for row in table.rows[1:-1]:
+            _keep_row_with_next(row)
+    # 表后衬底空段落：只在后面紧跟另一张表（相邻表无段落会被合并）或表是全文最后
+    # 一块（body 须以段落收尾）时保留。此前每表必加——章标题另起页的模板里，表后
+    # 空段被挤到新页顶部、标题再另起一页，就成了只有页码的空白页；LibreOffice 还
+    # 把它画成带框空行（2026-12-24 太化南厂基坑支护实测反馈 4.4）。
+    if spacer:
+        doc.add_paragraph()
+    return table
+
 
 
 def render_blocks(doc, blocks, font, size, line_spacing, style,
-                  number_headings=True, unnumber_idx=-1, caption_marks=None):
+                  number_headings=True, unnumber_idx=-1, caption_marks=None, no_break_first=False):
     table_fill = style["table_fill"]
     heading_styles = style["headingStyles"]
+    first_heading = True
     for bidx, b in enumerate(blocks):
         btype = b.get("type", "paragraph")
+        nxt = blocks[bidx + 1] if bidx + 1 < len(blocks) else None
+        nxt_type = nxt.get("type") if nxt is not None else None
+        after_table = bidx > 0 and blocks[bidx - 1].get("type") == "table"
         if btype in ("heading1", "heading2", "heading3"):
             level = int(btype[-1])
             hs = heading_styles[level]
@@ -706,20 +812,31 @@ def render_blocks(doc, blocks, font, size, line_spacing, style,
             p.style = doc.styles[f"Heading {level}"]
             for r in p.runs:
                 set_run_font(r, hs["font"], hs["size"], bold=hs["bold"], color=hs["color"])
+            # 正文首行有文档标题时，首个标题不另起页（标题与第 1 章同处正文首页；
+            # 段落级直格式压过样式层的 pageBreakBefore）。
+            if no_break_first and first_heading:
+                p.paragraph_format.page_break_before = False
+            first_heading = False
             # 整册大标题（与 --title 同文的首个一级标题）：在册但不进编号序列
             if number_headings and bidx == unnumber_idx:
                 unnumber_paragraph(p)
         elif btype == "paragraph":
             p = doc.add_paragraph()
             p.paragraph_format.line_spacing = line_spacing
+            if after_table:
+                p.paragraph_format.space_before = Pt(6)
             emit_with_refs(p, b.get("text", ""), font, size, caption_marks if number_headings else None)
         elif btype == "list":
             for item in b.get("items", []):
                 p = doc.add_paragraph(style="List Number" if b.get("ordered") else "List Bullet")
                 p.paragraph_format.line_spacing = line_spacing
+                if after_table:
+                    p.paragraph_format.space_before = Pt(6)
+                    after_table = False
                 set_run_font(p.add_run(str(item)), font, size)
         elif btype == "table":
-            add_table(doc, b.get("header", []), b.get("rows", []), font, size, table_fill)
+            add_table(doc, b.get("header", []), b.get("rows", []), font, size, table_fill,
+                      spacer=(nxt_type == "table" or nxt_type is None))
         elif btype == "image":
             # 2026-11-21 复盘 A3：图片路径解析失败不再静默降级为占位文字（旧形态
             # 回执仍报成功、机检全绿，交付过 18 张图全是失败提示的整册）。改为
@@ -729,11 +846,12 @@ def render_blocks(doc, blocks, font, size, line_spacing, style,
                 FAILED_IMAGES.append(f"{b['path']} (相对路径按输出目录/工作区根均未找到)")
             else:
                 try:
-                    add_doc_picture(doc, resolved)
+                    add_doc_picture(doc, resolved, style.get("imageWidth", "max"))
                     doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    if after_table:
+                        doc.paragraphs[-1].paragraph_format.space_before = Pt(6)
                     # 图后紧跟题注时，图段落 keepNext——图与题注同页（太化南厂
                     # 反馈 3.4：题注/表注孤行靠渲染图逐页人眼发现）。
-                    nxt = blocks[bidx + 1] if bidx + 1 < len(blocks) else None
                     if nxt is not None and nxt.get("type") == "caption":
                         doc.paragraphs[-1].paragraph_format.keep_with_next = True
                 except Exception as e:
@@ -743,19 +861,23 @@ def render_blocks(doc, blocks, font, size, line_spacing, style,
         elif btype == "caption":
             cp = add_caption(doc, b, font, size, caption_marks if number_headings else None,
                              caption_style=style.get("caption"))
+            if after_table:
+                cp.paragraph_format.space_before = Pt(6)
             # 表题注在表前：keepNext 让题注跟表体同页（表注孤行缺陷收口）。
-            nxt = blocks[bidx + 1] if bidx + 1 < len(blocks) else None
             if nxt is not None and nxt.get("type") == "table":
                 cp.paragraph_format.keep_with_next = True
         elif btype == "code":
             p = doc.add_paragraph()
             p.paragraph_format.line_spacing = 1.15
+            if after_table:
+                p.paragraph_format.space_before = Pt(6)
             set_run_font(p.add_run(b.get("text", "")), "Consolas", size - 1)
             pPr = p._p.get_or_add_pPr()
             shd = OxmlElement("w:shd")
             shd.set(qn("w:val"), "clear")
             shd.set(qn("w:fill"), "F2F2F2")
             pPr.append(shd)
+
 
 
 MARKDOWN_TABLE_RE = re.compile(r"^\s*\|.*\|\s*$")
@@ -873,6 +995,144 @@ def caption_bookmark_name(b):
 # pageBreakBefore,spaceBefore,spaceAfter}}（缺省级推 base+内置偏移）；
 # numbering=false 字面 | ["第%1章","%1.%2","%1.%2.%3"] 自定层级 | 缺省继承 base；
 # headerBorder/coverStyle("bid"|"standard") 页眉框线与封面形态。
+# 模板字段清单（校验与 --print-schema 的单一事实源）。2026-12-24 太化南厂基坑支护
+# 实测反馈 2.2：schema 只写「见 normalize_template」、没文档没校验——marginsCm 写成
+# 对象直接 KeyError: 0 堆栈，tableFontSize 写了被静默忽略，coverStyle 写 simple
+# 实际按 standard。现在字段级报错、不认识的字段点名。
+_TEMPLATE_TOP_KEYS = {
+    "base": "继承的内置模板名：通用/公文/报告/合同/标书/技术方案（正式）/技术方案（精简）",
+    "description": "模板说明（文字，不参与排版）",
+    "font": "正文字体名，如 宋体",
+    "headingFont": "各级标题字体（headings 里单独给了以它为准）",
+    "fontSize": "正文字号 pt（数字，6~30）",
+    "lineSpacing": "行距倍数（数字，0.8~3）",
+    "pageSize": "A4 或 Letter",
+    "marginsCm": "页边距 [上, 下, 左, 右]——4 个数字的数组，单位 cm",
+    "tableFill": "表头底色，6 位十六进制（不带 #），如 E8EEF5",
+    "headings": "标题样式：{\"1\"|\"2\"|\"3\": {font, size, bold, color, pageBreakBefore, spaceBefore, spaceAfter}}",
+    "numbering": "false=标题用字面编号不联动；或层级格式数组 [\"第%1章\", \"%1.%2\", \"%1.%2.%3\"]",
+    "caption": "题注样式 {font, size, bold, center}",
+    "coverStyle": "封面形态：standard（标题+副题+署名）或 bid（标书五要素）",
+    "headerBorder": "页眉下框线（true/false）",
+    "headerText": "页眉缺省文字（调用传参优先）",
+    "footerText": "页脚缺省文字（调用传参优先；可含 {page}）",
+    "bid": "标书语义 true/false（封面/页眉/章另起页的缺省随标书）",
+    "imageWidth": "插图宽度：text=满版心（放大以有效分辨率≥150ppi 为限）或 max=原生宽度、只在超版心时缩",
+}
+_HEADING_KEYS = {
+    "font": "字体名", "size": "字号 pt（数字）", "bold": "是否加粗（true/false）",
+    "color": "颜色：6 位十六进制字符串或 [r, g, b]", "pageBreakBefore": "是否另起页（true/false）",
+    "spaceBefore": "段前 pt（数字）", "spaceAfter": "段后 pt（数字）",
+}
+_CAPTION_KEYS = {"font": "字体名", "size": "字号 pt（数字）", "bold": "是否加粗（true/false）", "center": "是否居中（true/false）"}
+
+
+class TemplateError(Exception):
+    """登记格式模板的字段级错误（人话消息，不带堆栈）。"""
+
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _show(v):
+    try:
+        return json.dumps(v, ensure_ascii=False)
+    except Exception:
+        return repr(v)
+
+
+def _color_ok(v):
+    if isinstance(v, (list, tuple)):
+        return len(v) == 3 and all(_is_num(x) and 0 <= x <= 255 for x in v)
+    return isinstance(v, str) and re.fullmatch(r"#?[0-9A-Fa-f]{6}", v.strip()) is not None
+
+
+def validate_template(raw):
+    """登记格式模板的字段级校验，返回错误清单（空=通过）。类型错误指明期望类型，
+    不认识的字段点名——不再等到 python-docx 深处抛堆栈。"""
+    if not isinstance(raw, dict):
+        return ["模板根必须是 JSON 对象，收到 %s" % _show(raw)[:60]]
+    errs = []
+    for k in raw:
+        if k not in _TEMPLATE_TOP_KEYS:
+            errs.append("%s：不认识的字段（写了也不生效）——支持的字段见 --print-schema" % k)
+    base = raw.get("base")
+    if base is not None and base not in TEMPLATES:
+        errs.append("base：只能是内置模板名，收到 %s（可选：%s）" % (_show(base), " / ".join(TEMPLATES)))
+    m = raw.get("marginsCm")
+    if m is not None and not (isinstance(m, list) and len(m) == 4 and all(_is_num(x) and 0.5 <= x <= 5 for x in m)):
+        errs.append("marginsCm：期望 4 个数字的数组 [上, 下, 左, 右]（单位 cm，如 [2.2, 2.1, 2.2, 2.2]），收到 %s" % _show(m))
+    for k, lo, hi in (("fontSize", 6, 30), ("lineSpacing", 0.8, 3)):
+        v = raw.get(k)
+        if v is not None and not (_is_num(v) and lo <= v <= hi):
+            errs.append("%s：期望 %g~%g 的数字，收到 %s" % (k, lo, hi, _show(v)))
+    for k, want in (("pageSize", ("A4", "Letter")), ("coverStyle", ("standard", "bid")), ("imageWidth", ("text", "max"))):
+        v = raw.get(k)
+        if v is not None and v not in want:
+            errs.append("%s：只能是 %s，收到 %s" % (k, " / ".join(want), _show(v)))
+    for k in ("headerBorder", "bid"):
+        v = raw.get(k)
+        if v is not None and not isinstance(v, bool):
+            errs.append("%s：期望 true/false，收到 %s" % (k, _show(v)))
+    for k in ("font", "headingFont", "tableFill", "headerText", "footerText"):
+        v = raw.get(k)
+        if v is not None and not isinstance(v, str):
+            errs.append("%s：期望字符串，收到 %s" % (k, _show(v)))
+    if not _color_ok(raw.get("tableFill", "D5E8F0")):
+        errs.append("tableFill：期望 6 位十六进制颜色（如 E8EEF5），收到 %s" % _show(raw.get("tableFill")))
+    n = raw.get("numbering")
+    if n is not None and n is not False and not (isinstance(n, list) and 1 <= len(n) <= 3 and all(isinstance(x, str) and x.strip() for x in n)):
+        errs.append("numbering：期望 false 或 1~3 个层级格式字符串的数组（如 [\"第%1章\", \"%1.%2\"]），收到 %s" % _show(n))
+    for k in ("font", "headerText", "footerText"):
+        v = raw.get(k)
+        if isinstance(v, str) and not v.strip():
+            errs.append("%s：空串——不想要这个字段就删掉它" % k)
+    hs = raw.get("headings")
+    if hs is not None:
+        if not isinstance(hs, dict):
+            errs.append("headings：期望对象 {\"1\": {...}, \"2\": {...}, \"3\": {...}}，收到 %s" % _show(hs))
+        else:
+            for lvl, d in hs.items():
+                if str(lvl) not in ("1", "2", "3"):
+                    errs.append("headings.%s：层级键只能是 \"1\"/\"2\"/\"3\"（字符串）" % _show(lvl))
+                    continue
+                if not isinstance(d, dict):
+                    errs.append("headings.%s：期望对象，收到 %s" % (lvl, _show(d)))
+                    continue
+                for fk, fv in d.items():
+                    if fk not in _HEADING_KEYS:
+                        errs.append("headings.%s.%s：不认识的字段（写了也不生效；字号字段名是 size）" % (lvl, fk))
+                    elif fk in ("size", "spaceBefore", "spaceAfter"):
+                        if not _is_num(fv):
+                            errs.append("headings.%s.%s：期望数字（%s），收到 %s" % (lvl, fk, _HEADING_KEYS[fk], _show(fv)))
+                    elif fk in ("bold", "pageBreakBefore"):
+                        if not isinstance(fv, bool):
+                            errs.append("headings.%s.%s：期望 true/false，收到 %s" % (lvl, fk, _show(fv)))
+                    elif fk == "color":
+                        if not _color_ok(fv):
+                            errs.append("headings.%s.color：期望 6 位十六进制或 [r, g, b]，收到 %s" % (lvl, _show(fv)))
+                    elif not isinstance(fv, str):
+                        errs.append("headings.%s.%s：期望字符串，收到 %s" % (lvl, fk, _show(fv)))
+    cap = raw.get("caption")
+    if cap is not None:
+        if not isinstance(cap, dict):
+            errs.append("caption：期望对象 {font, size, bold, center}，收到 %s" % _show(cap))
+        else:
+            for fk, fv in cap.items():
+                if fk not in _CAPTION_KEYS:
+                    errs.append("caption.%s：不认识的字段（写了也不生效）" % fk)
+                elif fk == "size":
+                    if not _is_num(fv):
+                        errs.append("caption.size：期望数字（字号 pt），收到 %s" % _show(fv))
+                elif fk in ("bold", "center"):
+                    if not isinstance(fv, bool):
+                        errs.append("caption.%s：期望 true/false，收到 %s" % (fk, _show(fv)))
+                elif not isinstance(fv, str):
+                    errs.append("caption.%s：期望字符串，收到 %s" % (fk, _show(fv)))
+    return errs
+
+
 _INHERIT = object()
 
 
@@ -886,29 +1146,34 @@ def _parse_color(v, fallback):
 
 
 def normalize_template(raw, base_key):
-    """登记模板 JSON → 归一规格（builtin 键走 TEMPLATES 同一出口）。"""
+    """登记模板 JSON → 归一规格（builtin 键走 TEMPLATES 同一出口）。缺省层=
+    内置同名规格（BUILTIN_TEMPLATES）——登记模板写 base 继承、只改个别项；
+    显式写了的（含 false/0）压过缺省。"""
     base = TEMPLATES.get(base_key) or TEMPLATES["通用"]
-    size = float(raw.get("fontSize") or 12)
+    merged = dict(BUILTIN_TEMPLATES.get(base_key) or {})
+    merged.update(raw or {})
+    size = float(merged.get("fontSize") or 12)
     base_sizes = {1: size + 4, 2: size + 2, 3: size + 0.5}
-    font = raw.get("font") or base["font"] or FALLBACK_FONT
-    heading_font_default = raw.get("headingFont") or base.get("headingFont") or ""
-    headings_raw = raw.get("headings") or {}
-    cap = raw.get("caption") or {}
+    font = merged.get("font") or base["font"] or FALLBACK_FONT
+    heading_font_default = merged.get("headingFont") or base.get("headingFont") or ""
+    headings_raw = merged.get("headings") or {}
+    cap = merged.get("caption") or {}
     spec = {
-        "bid": bool(raw.get("bid", base_key == "标书")),
+        "bid": bool(merged.get("bid", base_key == "标书")),
         "font": font,
         "fontSize": size,
-        "lineSpacing": float(raw.get("lineSpacing") or 1.5),
-        "pageSize": raw.get("pageSize") or "A4",
-        "marginsCm": raw.get("marginsCm") or [2.54, 2.54, 3.17, 3.17],
-        "tableFill": raw.get("tableFill") or base.get("fill") or "D5E8F0",
-        "coverStyle": raw.get("coverStyle") or ("bid" if base_key == "标书" else "standard"),
-        "headerBorder": bool(raw.get("headerBorder", base_key == "标书")),
+        "lineSpacing": float(merged.get("lineSpacing") or 1.5),
+        "pageSize": merged.get("pageSize") or "A4",
+        "marginsCm": merged.get("marginsCm") or [2.54, 2.54, 3.17, 3.17],
+        "tableFill": merged.get("tableFill") or base.get("fill") or "D5E8F0",
+        "coverStyle": merged.get("coverStyle") or ("bid" if base_key == "标书" else "standard"),
+        "headerBorder": bool(merged.get("headerBorder", base_key == "标书")),
+        "imageWidth": merged.get("imageWidth") or "max",
         # 页眉/页脚文本缺省（调用时传参优先；页脚 Go 链恒传「第 {page} 页」，此
         # 字段主要给 CLI 直用面）。
-        "headerText": raw.get("headerText") or "",
-        "footerText": raw.get("footerText") or "",
-        "numbering": raw.get("numbering", _INHERIT),
+        "headerText": merged.get("headerText") or "",
+        "footerText": merged.get("footerText") or "",
+        "numbering": merged.get("numbering", _INHERIT),
         "caption": None,
         "headingStyles": {},
     }
@@ -933,14 +1198,22 @@ def normalize_template(raw, base_key):
     return spec
 
 
+
 def builtin_spec(tmpl_key):
     return normalize_template({}, tmpl_key)
 
 
 def load_format_template(path):
-    with open(path, encoding="utf-8") as f:
-        raw = json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = json.load(f)
+    except json.JSONDecodeError as e:
+        raise TemplateError("格式模板不是合法 JSON：%s（第 %s 行第 %s 列）" % (path, e.lineno, e.colno))
+    errs = validate_template(raw)
+    if errs:
+        raise TemplateError("格式模板有误：%s\n  - %s" % (path, "\n  - ".join(errs)))
     return normalize_template(raw, raw.get("base") or "通用")
+
 
 
 # 标题样式落样式表层（run 直接格式同款双保险；章标题另起页按模板）——样式层
@@ -963,6 +1236,19 @@ def apply_heading_styles(doc, spec):
         rFonts.set(qn("w:eastAsia"), hs["font"])
         if hs["pageBreakBefore"]:
             st.paragraph_format.page_break_before = True
+
+
+def add_body_title(doc, title, spec):
+    """正文首行的文档标题（--title-in-body）：普通段落——居中、加粗、取一级标题的
+    字体字号与颜色，不用标题样式，所以不进目录域、不进编号序列；其后首个标题不
+    另起页（render_blocks no_break_first），标题与第 1 章同处正文首页。
+    2026-12-24 太化南厂基坑支护实测反馈 4.1：此前整册标题被当一级标题拼在正文
+    前——章另起页的模板里它独占一页，目录还多出一条。"""
+    hs = spec["headingStyles"][1]
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_after = Pt(hs["spaceAfter"] or 12)
+    set_run_font(p.add_run(title), hs["font"], hs["size"], bold=True, color=hs["color"])
 
 
 def build(doc, title, subtitle, author, opts, blocks):
@@ -994,6 +1280,7 @@ def build(doc, title, subtitle, author, opts, blocks):
         "table_fill": spec["tableFill"],
         "headingStyles": spec["headingStyles"],
         "caption": spec["caption"],
+        "imageWidth": spec.get("imageWidth", "max"),
     }
     size = float(opts.get("fontSize") or spec["fontSize"] or 12)
     line_spacing = float(opts.get("lineSpacing") or spec["lineSpacing"])
@@ -1017,13 +1304,18 @@ def build(doc, title, subtitle, author, opts, blocks):
         else:
             add_cover(doc, title, subtitle, author, font, size, cover_color)
     if opts.get("toc"):
+        tab_at = int(sec.page_width or 0) - int(sec.left_margin or 0) - int(sec.right_margin or 0)
         if opts.get("tocEntries"):
-            add_toc_static(doc, decorate_toc_entries(opts["tocEntries"], numbering_fmts, title), font, size)
+            add_toc_static(doc, decorate_toc_entries(opts["tocEntries"], numbering_fmts, title), font, size, tab_at)
         else:
             add_toc(doc, font, size)
     apply_heading_styles(doc, spec)
     if numbering_fmts:
         apply_heading_numbering(doc, numbering_fmts)
+    # 文档标题进正文首行（longdoc_build 无封面时的缺省）：普通段落，见 add_body_title。
+    title_in_body = bool(opts.get("titleInBody")) and bool((title or "").strip())
+    if title_in_body:
+        add_body_title(doc, title.strip(), spec)
     # 题注书签表：撞号时首题注持签（撞号本身由 longdoc_verify 机检拦）。
     caption_marks = {}
     if numbering_fmts:
@@ -1033,12 +1325,14 @@ def build(doc, title, subtitle, author, opts, blocks):
     render_blocks(doc, blocks, font, size, line_spacing, style,
                   number_headings=numbering_fmts is not None,
                   unnumber_idx=find_title_block_index(blocks, title),
-                  caption_marks=caption_marks)
+                  caption_marks=caption_marks,
+                  no_break_first=title_in_body)
     # default style so hand-added paragraphs use the same font
     normal = doc.styles["Normal"]
     normal.font.name = font
     normal.font.size = Pt(size)
     normal._element.rPr.rFonts.set(qn("w:eastAsia"), font)
+
 
 
 # 图片加载失败记账（A3：失败即整体拒绝导出，见 main 的硬失败闸）。
@@ -1068,27 +1362,106 @@ def resolve_image_path(p):
     return None
 
 
-def add_doc_picture(doc, path):
-    """按原生印刷宽度插图，超过版心宽才缩到版心宽。
+# 各图落纸读数（create_docx.py 收尾回执的 images_detail；Go 侧据此告警）。
+IMAGE_METRICS = []
+# 满版心放大时的有效分辨率下限：低于它就不放大（放大也只会更糊）。
+_IMAGE_MIN_PPI = 150.0
 
-    旧实现一律 14cm：echart_render 按文档契约出的 16cm 原生图被无谓缩 12.5%
-    （9pt 字变 7.9pt）。原生宽度取自图片 dpi 元数据（PNG 无 pHYs 时 python-docx
-    按 72dpi 估，宽图一律落「超版心缩放」分支，结果同样不溢出）。
-    """
+
+def _png_has_phys(path):
+    """PNG 是否带 pHYs（dpi 元数据）。python-docx 对没有 pHYs 的 PNG 按 72dpi 估
+    原生尺寸——1654px 的图会被当成 23 英寸宽，「原生宽/缩放比例」全是假数，
+    这时不报缩放读数（matplotlib 出的 PNG 都带 pHYs，不受影响）。"""
+    try:
+        with open(path, "rb") as f:
+            if f.read(8) != b"\x89PNG\r\n\x1a\n":
+                return True  # 非 PNG：按 python-docx 读到的 dpi 算
+            while True:
+                lenb = f.read(4)
+                typ = f.read(4)
+                if len(lenb) < 4 or len(typ) < 4:
+                    return False
+                if typ == b"pHYs":
+                    return True
+                if typ in (b"IDAT", b"IEND"):
+                    return False
+                f.seek(4 + int.from_bytes(lenb, "big"), 1)  # 数据 + CRC
+    except Exception:
+        return True
+
+
+def _image_native(shape, doc):
+    """内嵌图的原生像素、横向 dpi、原生尺寸是否可信（带 dpi 元数据）。"""
+    try:
+        blip = shape._inline.graphic.graphicData.pic.blipFill.blip
+        img = doc.part.related_parts[blip.embed].image
+        return int(img.px_width or 0), int(img.px_height or 0), float(img.horz_dpi or 72)
+    except Exception:
+        return 0, 0, 0.0
+
+
+def add_doc_picture(doc, path, mode="max"):
+    """插图宽度。mode="max"：按原生印刷宽度插，超过版心宽才缩到版心宽（旧行为）。
+    mode="text"（模板 imageWidth:text，技术方案两档缺省）：满版心插入——图按 7~10
+    英寸画布出、插进 14~15cm 版心后图内字缩到 5pt 是实测两轮返工的根源
+    （2026-12-24 太化南厂基坑支护实测反馈 5.1）；放大以有效分辨率不低于
+    _IMAGE_MIN_PPI 为限。每图记一条落纸读数（IMAGE_METRICS）。"""
     sec = doc.sections[-1]
-    avail = sec.page_width - sec.left_margin - sec.right_margin
+    avail = int(sec.page_width or 0) - int(sec.left_margin or 0) - int(sec.right_margin or 0)
     shape = doc.add_picture(path)
-    if avail > 0 and shape.width > avail:
-        ratio = avail / shape.width
-        shape.width = avail
-        shape.height = int(shape.height * ratio)
+    native = int(shape.width)
+    px_w, px_h, _dpi = _image_native(shape, doc)
+    native_known = native > 0 and _png_has_phys(path)
+    target = None
+    if avail > 0:
+        if native > avail:
+            target = avail
+        elif mode == "text" and native < avail and px_w:
+            cap = int(px_w / _IMAGE_MIN_PPI * 914400)
+            target = max(native, min(avail, cap))
+    if target and target != native:
+        ratio = target / native
+        shape.width = target
+        shape.height = int(int(shape.height) * ratio)
+    width = int(shape.width)
+    IMAGE_METRICS.append({
+        "path": path,
+        "px_w": px_w,
+        "px_h": px_h,
+        "native_in": round(native / 914400, 2) if native_known else 0,
+        "inserted_cm": round(width / 360000, 2),
+        "eff_ppi": round(px_w / (width / 914400)) if px_w and width else 0,
+        "scale": round(width / native, 3) if native_known else 0,
+    })
     return shape
+
+
+
+TEMPLATE_SCHEMA_DOC = """格式模板 JSON 字段（--template-file / 工作区 .gaea/templates/docx/<名>.json）
+""" + "".join("  %-14s %s\n" % (k, v) for k, v in _TEMPLATE_TOP_KEYS.items()) + \
+    "  headings 每级可写：" + "，".join("%s=%s" % (k, v) for k, v in _HEADING_KEYS.items()) + """
+示例（正式技术方案，可直接抄）：
+{
+  "base": "技术方案（正式）",
+  "description": "XX 类技术方案版式",
+  "font": "宋体", "fontSize": 10.5, "lineSpacing": 1.25, "pageSize": "A4",
+  "marginsCm": [2.2, 2.1, 2.2, 2.2], "tableFill": "E8EEF5",
+  "coverStyle": "standard", "headerBorder": false, "imageWidth": "text",
+  "headings": {
+    "1": {"font": "黑体", "size": 16, "bold": true, "color": "000000", "pageBreakBefore": true, "spaceBefore": 0, "spaceAfter": 12},
+    "2": {"font": "黑体", "size": 13, "bold": true, "color": "000000", "spaceBefore": 10, "spaceAfter": 4},
+    "3": {"font": "黑体", "size": 11, "bold": true, "color": "000000", "spaceBefore": 6, "spaceAfter": 2}
+  }
+}
+内置模板（template 直接传名）：""" + " / ".join(TEMPLATES) + """
+校验单个模板文件：python create_docx.py --check-template <模板.json>（通过打印归一后的规格，字段有误逐条列出、退出码 3）
+"""
 
 
 def main():
     ap = argparse.ArgumentParser(description="Create a .docx from Markdown or JSON spec")
-    ap.add_argument("input", help="Markdown (.md) or JSON spec file")
-    ap.add_argument("output", help="output .docx path")
+    ap.add_argument("input", nargs="?", help="Markdown (.md) or JSON spec file")
+    ap.add_argument("output", nargs="?", help="output .docx path")
     ap.add_argument("--spec", action="store_true", help="input is a JSON spec")
     ap.add_argument("--title", default="")
     ap.add_argument("--cover", action="store_true")
@@ -1096,16 +1469,36 @@ def main():
     ap.add_argument("--header", default="")
     ap.add_argument("--footer", default="第 {page} 页")
     ap.add_argument("--font", default="")
-    ap.add_argument("--template", default="通用", help="通用|公文|报告|合同|标书")
+    ap.add_argument("--template", default="通用", help="通用|公文|报告|合同|标书|技术方案（正式）|技术方案（精简）")
     ap.add_argument("--subtitle", default="", help="副题（标书=包号）")
     ap.add_argument("--author", default="", help="署名（标书=投标人）")
     ap.add_argument("--bid-copy", default="正本", help="标书封面正本/副本标记")
     ap.add_argument("--bid-date", default="", help="标书封面日期（缺省=今天）")
     ap.add_argument("--toc-spec", default="", help="静态目录 JSON 文件：[{text,level,page}]，代替 TOC 域（页码由两遍法回填）")
-    ap.add_argument("--heading-numbering", default="auto", choices=["auto","on","off"], help="标题/图表编号联动：auto=按模板（公文 off），off=全字面（文学成册）")
+    ap.add_argument("--heading-numbering", default="auto", choices=["auto", "on", "off"], help="标题/图表编号联动：auto=按模板（公文 off），off=全字面（文学成册）")
     ap.add_argument("--template-file", default="", help="登记格式模板 JSON（格式参数一次性登记：字体/标题层级/编号/页眉框线/封面形态）；给定时代替 --template")
     ap.add_argument("--base-dir", default="", help="图片相对路径的第三解析基点（工作区根；office_generate 传入）。前两个基点恒为进程 cwd 与输出 docx 同目录")
+    ap.add_argument("--title-in-body", action="store_true", help="文档标题进正文首行（普通居中段落，不进目录不编号，其后首个标题不另起页）；不给则标题只上封面/页眉")
+    ap.add_argument("--check-template", default="", help="只校验这份格式模板 JSON（字段级报错；通过则打印归一后的规格），不生成文档")
+    ap.add_argument("--print-schema", action="store_true", help="打印格式模板字段说明与示例后退出")
     args = ap.parse_args()
+
+    if args.print_schema:
+        print(TEMPLATE_SCHEMA_DOC)
+        return 0
+    if args.check_template:
+        try:
+            spec = load_format_template(args.check_template)
+        except TemplateError as e:
+            print(str(e), file=sys.stderr)
+            return 3
+        except OSError as e:
+            print("读不到模板文件：%s" % e, file=sys.stderr)
+            return 3
+        print(json.dumps(spec, ensure_ascii=False, indent=2, default=str))
+        return 0
+    if not args.input or not args.output:
+        ap.error("需要 input 与 output（只校验模板用 --check-template，看字段用 --print-schema）")
 
     global OUTPUT_PATH, BASE_DIR
     OUTPUT_PATH = os.path.abspath(args.output)
@@ -1137,13 +1530,19 @@ def main():
             "bidDate": args.bid_date,
             "headingNumbering": args.heading_numbering,
             "templateFile": args.template_file,
+            "titleInBody": args.title_in_body,
         }
         if args.toc_spec:
             with open(args.toc_spec, encoding="utf-8") as tf:
                 opts["tocEntries"] = json.load(tf)
 
     doc = Document()
-    build(doc, title, subtitle, author, opts, blocks)
+    try:
+        build(doc, title, subtitle, author, opts, blocks)
+    except TemplateError as e:
+        # 模板字段级错误：人话消息、不带堆栈（此前 KeyError: 0 一路抛到 python-docx 深处）。
+        print(str(e), file=sys.stderr)
+        return 3
     # A3 硬失败闸：有图片没嵌进去就拒绝产出——绝不导出「图全是失败提示」的整册。
     if FAILED_IMAGES:
         print("[docx] 图片加载失败 %d 处，拒绝导出（相对路径按输出目录/工作区根解析；检查路径或改绝对路径后重试）: %s"
@@ -1154,8 +1553,10 @@ def main():
     # verify by reopening
     check = Document(args.output)
     print(json.dumps({"ok": True, "path": args.output, "paragraphs": len(check.paragraphs),
-                      "tables": len(check.tables), "images": len(check.inline_shapes)}, ensure_ascii=False))
+                      "tables": len(check.tables), "images": len(check.inline_shapes),
+                      "images_detail": IMAGE_METRICS}, ensure_ascii=False))
     return 0
+
 
 
 if __name__ == "__main__":

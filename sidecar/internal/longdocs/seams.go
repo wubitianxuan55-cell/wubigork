@@ -28,6 +28,11 @@ func workRoot() string { return workRootValue }
 // SetWorkRoot 注入工作区根（main 在解析完 GAEA_PROPOSAL_WORKDIR 后调用）。
 func SetWorkRoot(root string) { workRootValue = root }
 
+// WorkRoot 启动注入的工作区根（旁车启动根）。给知道「自己的工作区就是它」的调用方
+// 当 ExportDeliverableInput.Workspace 传——文学成册（书库根）是这种；方案旁车的
+// 启动根是宿主根、不是会话工作区，longdoc_build 不许拿它当锚（2026-12-24）。
+func WorkRoot() string { return workRootValue }
+
 // NewLongdocManifestTool / NewLongdocBuildTool / NewLongdocVerifyTool 构造器（MCP 注册口）。
 func NewLongdocManifestTool(workRoot string) longdocManifestTool {
 	return longdocManifestTool{workRoot: workRoot}

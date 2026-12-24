@@ -72,7 +72,10 @@ if (!propPersona?.config?.complete) {
 }
 // M3.2 工具面说明：六工具 + 写入闸 + 路径口径 + 未开通清单（长文 M3.4/图件 M3.3/
 // 办公栈 M5/生图 M5/进度族已裁撤）+ 技能引用
-for (const needle of ['mcp__gaea-proposal__proposal_save', '开放二十九个', '文档工具族已开通（2026-12-14 迁入）', 'md_validate（机检）', 'vision（本地识图：读 doc_render 渲出的页图', 'diagram_gen（框架图/流程图', 'chart_gen（matplotlib 统计图', 'site_plan（平面布置图', 'map_figure（地图底图图件', 'longdoc_manifest（章节清单', 'longdoc_build（按清单序组装', 'longdoc_verify（六门机检', 'provenance 口径纯度', 'waterfall', 'tornado', '图中文本清单', 'confirm', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '建议一律给绝对路径', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal']) {
+// 2026-12-24 太化南厂基坑支护实测批钉面：路径口径（相对落点推不出工作区即拒）、
+// 技术方案两档内置模板、版式内建不写后处理、tone 内部口吻扫描、words_range 字数口径、
+// diagram_gen 缺省不画图内标题——这些句子被后续编辑删掉时这里会红。
+for (const needle of ['mcp__gaea-proposal__proposal_save', '开放二十九个', '文档工具族已开通（2026-12-14 迁入）', 'md_validate（机检；checks=[tone]', 'vision（本地识图：读 doc_render 渲出的页图', 'diagram_gen（框架图/流程图', 'chart_gen（matplotlib 统计图', 'site_plan（平面布置图', 'map_figure（地图底图图件', 'longdoc_manifest（章节清单', 'longdoc_build（按清单序组装', 'longdoc_verify（六门机检', 'provenance 口径纯度', 'waterfall', 'tornado', '图中文本清单', 'confirm', 'proposal_search', 'proposal_read', 'proposal_update', 'proposal_delete', 'proposal_export', 'detect_headings', 'confirm:true', '一律给绝对路径', '新文件落点直接拒绝', 'schedule_*（已裁撤', 'proposal-longform', 'soil-remediation-proposal', '技术方案（正式）', '技术方案（精简）', 'tone=true', 'words_range=[下限,上限]', 'show_title=true', '不要自写后处理脚本', '正式文本只写正式依据']) {
   if (!propPersona?.config?.prefix?.includes(needle)) {
     console.error('FAIL: proposal persona missing M3.2 tool-face note: ' + needle)
     process.exit(1)

@@ -141,9 +141,10 @@ type PDFPageText struct {
 	Words  []PDFWord
 }
 
-// PDFWord 一个词的 bbox（pt）。
+// PDFWord 一个词的 bbox（pt；Y 自页顶向下——pdftotext -bbox 的坐标口径）。
 type PDFWord struct {
 	XMin, XMax float64
+	YMin, YMax float64
 	Text       string
 }
 
@@ -161,7 +162,7 @@ func PDFTextBBoxes(pdfPath string) ([]PDFPageText, error) {
 	}
 	var pages []PDFPageText
 	rePage := regexp.MustCompile(`<page width="([0-9.]+)" height="([0-9.]+)"`)
-	reWord := regexp.MustCompile(`<word xMin="([0-9.eE+-]+)" yMin="[0-9.eE+-]+" xMax="([0-9.eE+-]+)" yMax="[0-9.eE+-]+">([^<]*)</word>`)
+	reWord := regexp.MustCompile(`<word xMin="([0-9.eE+-]+)" yMin="([0-9.eE+-]+)" xMax="([0-9.eE+-]+)" yMax="([0-9.eE+-]+)">([^<]*)</word>`)
 	for _, block := range strings.Split(string(out), "<page ") {
 		if block == string(out) {
 			continue // 首段（<page 前的 head）无页
@@ -175,8 +176,10 @@ func PDFTextBBoxes(pdfPath string) ([]PDFPageText, error) {
 		page := PDFPageText{Width: w, Height: h}
 		for _, wm := range reWord.FindAllStringSubmatch(block, -1) {
 			xmin, _ := strconvParseFloat(wm[1])
-			xmax, _ := strconvParseFloat(wm[2])
-			page.Words = append(page.Words, PDFWord{XMin: xmin, XMax: xmax, Text: wm[3]})
+			xmax, _ := strconvParseFloat(wm[3])
+			ymin, _ := strconvParseFloat(wm[2])
+			ymax, _ := strconvParseFloat(wm[4])
+			page.Words = append(page.Words, PDFWord{XMin: xmin, XMax: xmax, YMin: ymin, YMax: ymax, Text: wm[5]})
 		}
 		pages = append(pages, page)
 	}

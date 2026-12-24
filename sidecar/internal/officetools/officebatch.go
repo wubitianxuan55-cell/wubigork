@@ -8,6 +8,7 @@
 //     是 600s，大批量会撞宿主侧超时；超大批拆批提交）；
 //   - 「任务中心进度/取消/重试」语义不迁（同步调用天然无此面），回执建议段
 //     改写为拆批口径。
+//
 // 转换内核与 V4 同一条：docmd.ConvertToPdfFile（LibreOffice 独立 profile），
 // 逐文件失败不中断批次。
 package officetools
@@ -81,9 +82,12 @@ func (t *OfficeBatchTool) Execute(_ context.Context, args json.RawMessage) (stri
 	if len(in.Files) > OfficeBatchMaxFiles {
 		return "", fmt.Errorf("单批最多 %d 个文件（当前 %d），请拆批提交", OfficeBatchMaxFiles, len(in.Files))
 	}
-	outDir, err := resolvePath(t.workRoot, in.OutDir)
+	// 路径锚（2026-12-24）：out_dir 相对路径按 files 里的绝对路径所在工作区解析；
+	// 推不出工作区 → 拒，不静默落到启动根。
+	base := newPathBase(t.workRoot, args, "files")
+	outDir, err := base.writeNew(in.OutDir, "out_dir")
 	if err != nil {
-		return "", fmt.Errorf("非法 out_dir：%s", in.OutDir)
+		return "", err
 	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", fmt.Errorf("创建产物目录失败: %v", err)
@@ -96,11 +100,7 @@ func (t *OfficeBatchTool) Execute(_ context.Context, args json.RawMessage) (stri
 	results := make([]fileResult, 0, len(in.Files))
 	okCount := 0
 	for _, f := range in.Files {
-		src, rerr := resolvePath(t.workRoot, f)
-		if rerr != nil {
-			results = append(results, fileResult{src: f, err: fmt.Errorf("非法路径")})
-			continue
-		}
+		src := base.read(f)
 		dst := filepath.Join(outDir, strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))+".pdf")
 		if cerr := officeBatchConvert(src, dst); cerr != nil {
 			results = append(results, fileResult{src: src, dst: dst, err: cerr})

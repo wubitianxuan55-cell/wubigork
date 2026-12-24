@@ -240,6 +240,9 @@ func TestBundledCreateDocxLive(t *testing.T) {
 		HeadingNumbering: "on",
 		Markdown:         liveMD,
 		OutputPath:       "out/live.docx",
+		// 相对 output_path 的锚（2026-12-24）：显式 Workspace；不带给相对路径
+		// 会被拒（见 TestExportRelativeOutputNeedsWorkspace）。
+		Workspace: root,
 		TocEntries: []ExportTocEntry{
 			{Text: "回归报告", Level: 1, Page: "—"},
 			{Text: "1 概述", Level: 2, Page: "—"},
