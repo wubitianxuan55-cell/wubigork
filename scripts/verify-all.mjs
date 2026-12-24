@@ -43,6 +43,11 @@ steps.push(
 )
 
 const env = { ...process.env }
+// 内嵌 create_docx.py 的实弹回归（sidecar/internal/longdocs/bundled_docx_live_test.go）：
+// 开发机上 python + python-docx 是 docx 导出链的硬前提，缺席要红、不许 Skip 蒙混
+// （2026-12-24 丰宁反馈：含表导出整链崩了，verify-all 却步步全绿——此前没有测试
+// 用真 python-docx 跑过内嵌脚本）。
+env.GAEA_LIVE_PYTHON_REQUIRED = '1'
 if (!env.GAEA_SMOKE_NODE_MODULES) {
   const fallback = join(homedir(), '.zcode', 'smoke-deps', 'package.json').replace(/\\/g, '/')
   if (existsSync(fallback)) env.GAEA_SMOKE_NODE_MODULES = fallback

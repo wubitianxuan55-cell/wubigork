@@ -518,24 +518,100 @@ def add_cover_bid(doc, title, package, bidder, copy_mark, date_text, font, size)
     doc.add_page_break()
 
 
-def _table_col_widths(header, rows, total_twips):
+def _table_col_widths(header, rows, total_twips, em):
     # 列宽按内容权重分配（V5 修订 2026-12-23 太化南厂反馈 3.4：此前只有
     # Table Grid + 等宽 tblGrid，LibreOffice 把长文本列压成多行）。权重=各列
     # 最大单元格字符数（CJK 记 2），下限 4；权重和归一到版心宽。
-    weights = []
-    for i in range(len(header)):
-        cells = [str(header[i])]
-        for r in rows:
-            if i < len(r):
-                cells.append(str(r[i]))
-        w = 0.0
-        for c in cells:
+    # 列宽下限（2026-12-24 丰宁实测）：纯按权重分配时短标签列 / 数值列被压到
+    # 277~800 twips，扣掉内边距连「等级」「43.50%」都放不下（约 50 列里 12 列
+    # 装不下自己的内容）。下限=列内最大单元格需求（_cell_need）+ 内边距；不足
+    # 的列钉在下限，余宽按权重分给其余列。em=字宽（twips）。
+    ncols = len(header)
+    weights, floors = [], []
+    # 单列下限封顶：给其余各列至少留一个字宽 + 内边距。
+    cap = max(total_twips - (ncols - 1) * (em + _TABLE_CELL_PAD_TWIPS), em + _TABLE_CELL_PAD_TWIPS)
+    for i in range(ncols):
+        w, need = 0.0, 1.0
+        for c in _col_cells(header, rows, i):
             cw = sum(2 if ord(ch) > 0x2E7F else 1 for ch in c[:40])
-            if cw > w:
-                w = cw
+            w = max(w, cw)
+            need = max(need, _cell_need(c))
         weights.append(max(w, 4.0))
+        floors.append(min(need * em * 1.08 + _TABLE_CELL_PAD_TWIPS, cap))
     total = sum(weights)
-    return [int(total_twips * w / total) for w in weights]
+    widths = [total_twips * w / total for w in weights]
+    fixed = [False] * ncols
+    for _ in range(ncols):
+        below = [i for i in range(ncols) if not fixed[i] and widths[i] < floors[i]]
+        if not below:
+            break
+        for i in below:
+            fixed[i] = True
+        rest = total_twips - sum(floors[i] for i in range(ncols) if fixed[i])
+        free_w = sum(weights[i] for i in range(ncols) if not fixed[i])
+        if rest <= 0 or free_w <= 0:
+            break
+        for i in range(ncols):
+            if not fixed[i]:
+                widths[i] = rest * weights[i] / free_w
+    for i in range(ncols):
+        if fixed[i]:
+            widths[i] = floors[i]
+    # 下限之和超出版心（窄版心多列）：水线法——小需求的列先足额，其余的平分余宽。
+    # 等比压缩会把只要一个字宽的列也压到放不下一个字，不可取。
+    if sum(widths) > total_twips:
+        order = sorted(range(ncols), key=lambda i: floors[i])
+        left, count = float(total_twips), ncols
+        for j, i in enumerate(order):
+            if floors[i] * count <= left:
+                widths[i] = floors[i]
+                left -= floors[i]
+                count -= 1
+            else:
+                for k in order[j:]:
+                    widths[k] = left / count
+                break
+    ints = [int(w) for w in widths]
+    # 截断的舍入余数给最宽列：列宽和严格等于版心宽。
+    widest = max(range(ncols), key=lambda i: weights[i])
+    ints[widest] += total_twips - sum(ints)
+    return ints
+
+
+def _col_cells(header, rows, i):
+    yield str(header[i])
+    for r in rows:
+        if i < len(r):
+            yield str(r[i])
+
+
+# 单元格左右内边距（twips）：Table Grid 缺省各 108（0.19cm）。
+_TABLE_CELL_PAD_TWIPS = 216
+# 短单元格阈值（字宽单位）：整格不超过这么多就不折行——「序号」「839.85」一行放下。
+_TABLE_SHORT_UNITS = 5.0
+
+
+def _cell_need(text):
+    """单元格内容的宽度需求（单位：字宽 em）。取「最宽的不可断片段」与「短单元格的
+    整格宽」的较大值：CJK 逐字可断按一个字宽计，ASCII 词 / 数字串不可断；空格与
+    连字符后可断。"""
+    token = whole = widest = 0.0
+    for ch in str(text):
+        if ord(ch) > 0x2E7F:
+            widest = max(widest, token, 1.0)
+            token = 0.0
+            whole += 1.0
+        elif ch.isspace():
+            widest = max(widest, token)
+            token = 0.0
+        else:
+            token += 0.6
+            whole += 0.6
+            if ch in "-/·":
+                widest = max(widest, token)
+                token = 0.0
+    widest = max(widest, token)
+    return widest if whole > _TABLE_SHORT_UNITS else max(widest, whole)
 
 
 def _row_no_split(tr):
@@ -543,6 +619,28 @@ def _row_no_split(tr):
     trPr = tr.get_or_add_trPr()
     cant = OxmlElement("w:cantSplit")
     trPr.append(cant)
+
+
+# 版心宽兜底值（twips）：A4 12240 − 3.17cm×2（1797×2）= 8646，取整留余。
+FALLBACK_TEXT_WIDTH_TWIPS = 9000
+
+
+def _text_width_twips(sec):
+    """版心宽（twips）= 页宽 − 左右页边距；逐项转 int 再算。
+
+    python-docx 的 Length 虽是 int 子类却不定义 __sub__：两个 Length 相减的
+    结果已是普通 int，再取 .twips 就是 AttributeError（2026-12-24 丰宁反馈：
+    「(page_width - left_margin - right_margin).twips」让含表 Markdown 导 docx
+    必崩，三旁车的 docx / pdf 导出整链不可用）。页宽 / 页边距未显式设置
+    （None）或算出非正值时取兜底值。
+    """
+    if sec is None:
+        return FALLBACK_TEXT_WIDTH_TWIPS
+    page_w, left, right = sec.page_width, sec.left_margin, sec.right_margin
+    if page_w is None or left is None or right is None:
+        return FALLBACK_TEXT_WIDTH_TWIPS
+    twips = (int(page_w) - int(left) - int(right)) // 635
+    return twips if twips > 0 else FALLBACK_TEXT_WIDTH_TWIPS
 
 
 def add_table(doc, header, rows, font, size, fill):
@@ -556,8 +654,9 @@ def add_table(doc, header, rows, font, size, fill):
     # 列宽按内容权重写进 tblGrid（python-docx 对 column.width 赋值会同步写
     # gridCol 与各格 tcW）。
     sec = doc.sections[-1] if doc.sections else None
-    usable = int((sec.page_width - sec.left_margin - sec.right_margin).twips) if sec is not None else 9000
-    widths = _table_col_widths(header, rows, usable)
+    usable = _text_width_twips(sec)
+    # 字宽（em，twips）= 表头字号 × 20：列宽下限按它估单元格内容宽度。
+    widths = _table_col_widths(header, rows, usable, int(round(size * 20)))
     for i, col in enumerate(table.columns):
         col.width = Twips(widths[i])
     # 表头跨页重复（w:tblHeader）+ 全部行不拆分（w:cantSplit）。
@@ -660,6 +759,8 @@ def render_blocks(doc, blocks, font, size, line_spacing, style,
 
 
 MARKDOWN_TABLE_RE = re.compile(r"^\s*\|.*\|\s*$")
+# 独占一行的图引；容忍引用前缀「> 」（题注行同款：引用块里的图也是图）。
+IMAGE_LINE_RE = re.compile(r"^(?:>\s*)*!\[([^\]]*)\]\(([^)]+)\)\s*$")
 
 
 def parse_markdown(md_text):
@@ -716,8 +817,10 @@ def parse_markdown(md_text):
                 i += 1
             blocks.append({"type": "list", "ordered": ordered, "items": items})
             continue
-        # image line
-        img = re.match(r"^!\[([^\]]*)\]\(([^)]+)\)\s*$", stripped)
+        # image line。此前两处会静默丢图（2026-12-24 丰宁实测 4 处图引只嵌进 3 张）：
+        # ① 带引用前缀「> 」的图行不认；② 图行紧跟在正文行后面（中间无空行）被下面
+        # 的段落累积吃进上一段——两种都把 Markdown 原样印进交付物，图引对账也数不到。
+        img = IMAGE_LINE_RE.match(stripped)
         if img:
             blocks.append({"type": "image", "path": img.group(2), "alt": img.group(1)})
             i += 1
@@ -726,7 +829,8 @@ def parse_markdown(md_text):
         buf = []
         while i < len(lines):
             s = lines[i].strip()
-            if not s or s.startswith("#") or s.startswith("```") or MARKDOWN_TABLE_RE.match(s) or re.match(r"^([-*+]|\d+[.)])\s+", s):
+            if (not s or s.startswith("#") or s.startswith("```") or MARKDOWN_TABLE_RE.match(s)
+                    or re.match(r"^([-*+]|\d+[.)])\s+", s) or IMAGE_LINE_RE.match(s)):
                 break
             if CAPTION_LINE_RE.match(s):
                 flush_para(blocks, buf)
