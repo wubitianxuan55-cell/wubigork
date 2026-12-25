@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -233,6 +234,39 @@ func fileExists(dir, name string) bool {
 	return err == nil
 }
 
+// ── 书架缓存（2026-12-26 夜间自进化批，fbmy32bqtb-a）────────────────────
+// scanShelf 每请求全量走书库根（ReadDir + 逐书读章节/定稿清单、角色、分级），
+// 纯 I/O 放大：12-25 账本 GET /api/shelf p50 81ms / p90 1590ms / max 3092ms。
+// 书架是高频读、低频写的面：15s TTL 缓存合并突发，锁同时把并发未命中排队成
+// 一次扫描。书架改动最多 15 秒后可见（可接受）；空根扫出来是 nil，nil 不缓存
+// ——没书的根每请求仍是一次便宜的 ReadDir，也自愈「刚建第一本书」的可见性。
+const shelfCacheTTL = 15 * time.Second
+
+type shelfCache struct {
+	mu      sync.Mutex
+	scan    func(string) []bookEntry
+	ttl     time.Duration
+	data    []bookEntry
+	fetched time.Time
+}
+
+func newShelfCache(scan func(string) []bookEntry, ttl time.Duration) *shelfCache {
+	return &shelfCache{scan: scan, ttl: ttl}
+}
+
+func (c *shelfCache) get(root string) []bookEntry {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.data != nil && time.Since(c.fetched) < c.ttl {
+		return c.data
+	}
+	c.data = c.scan(root)
+	c.fetched = time.Now()
+	return c.data
+}
+
+var shelf = newShelfCache(scanShelf, shelfCacheTTL)
+
 // readAdultLevel 读书籍信息.md 的成人等级行（V4 wenxueAdultLevelFromInfo 同口径）。
 func readAdultLevel(dir string) string {
 	raw, err := os.ReadFile(filepath.Join(dir, "书籍信息.md"))
@@ -276,7 +310,7 @@ func runHTTPWenxue(addr, workRoot, charlibPath string) error {
 
 	// ── 书架 ──
 	mux.HandleFunc("GET /api/shelf", func(w http.ResponseWriter, r *http.Request) {
-		books := nonNil(scanShelf(workRoot))
+		books := nonNil(shelf.get(workRoot))
 		writeJSON(w, map[string]any{"ok": true, "root": workRoot, "books": books})
 	})
 

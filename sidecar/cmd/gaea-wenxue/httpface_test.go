@@ -5,7 +5,55 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+// TestShelfCacheMergesBursts — fbmy32bqtb-a（2026-12-26 夜间自进化批）：
+// /api/shelf 的 15s TTL 缓存把请求突发合并成一次全量扫描；TTL 过期后重扫；
+// 空根（nil 结果）不缓存，下一请求再扫（自愈「刚建第一本书」的可见性）。
+func TestShelfCacheMergesBursts(t *testing.T) {
+	calls := 0
+	scan := func(root string) []bookEntry {
+		calls++
+		if calls == 1 {
+			return []bookEntry{{Name: "日本之家", Path: root}}
+		}
+		return []bookEntry{{Name: "日本之家", Path: root}, {Name: "孺子帝", Path: root}}
+	}
+	c := newShelfCache(scan, 40*time.Millisecond)
+
+	a := c.get("root")
+	b := c.get("root")
+	if calls != 1 {
+		t.Fatalf("TTL 内两次请求应只扫一次，扫了 %d 次", calls)
+	}
+	if len(b) != 1 || b[0].Name != "日本之家" {
+		t.Fatalf("TTL 内应吃到缓存：len=%d", len(b))
+	}
+	_ = a
+
+	time.Sleep(60 * time.Millisecond)
+	c2 := c.get("root")
+	if calls != 2 {
+		t.Fatalf("TTL 过期后应重扫，扫了 %d 次", calls)
+	}
+	if len(c2) != 2 {
+		t.Fatalf("重扫应拿到新书（2 本），拿到 %d 本", len(c2))
+	}
+
+	emptyCalls := 0
+	empty := newShelfCache(func(root string) []bookEntry {
+		emptyCalls++
+		return nil
+	}, time.Hour)
+	if got := empty.get("root"); got != nil {
+		t.Fatalf("空根应回 nil，拿到 %v", got)
+	}
+	_ = empty.get("root")
+	if emptyCalls != 2 {
+		t.Fatalf("nil 不缓存：两次请求应扫两次，扫了 %d 次", emptyCalls)
+	}
+}
 
 func TestPortraitProfileFromMarkdownExtractsIdentityAnchors(t *testing.T) {
 	raw := `# 林小满
