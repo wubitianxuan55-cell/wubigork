@@ -6,7 +6,8 @@
 - **面板口文案与行为**：模型中心「本地引擎进程托管（Qwenox）」卡——启动文案「Heretic 36GB，至多 10 分钟」（实测 NVMe 12s、repack 缓存热时极快；冷 repack ~20s+装载）；卡片说明含键位口径与互斥提示。
 - **遗留**：① engines.json 是启动后 store 合并写——首启前后 `order`/`engines.qwenox` 已手工预置（与种子同形），下次 store 自写时不变；② qwenox 卡的探活行（probeLocal）随 engines.js 种子自动纳入；③ Qwenox 与 llama 卡之间的互斥只拦启动，不做自动停（保持用户对生产引擎的显式控制权）；④ verify-all 未整跑（本轮改动面=模型中心插件宿主半边+路由行+客户端包，冒烟三份+守门+panel smoke+route-probe 全绿已覆盖）。
 - **git 打包入库（2026-12-25 用户令「git打包」，本线 V5.0.15 补修线、不升版、未推送远端）**：四批——feat(modelcenter) Qwenox 接入全套（哈希见 git log，含 client/index.tsx、engine-proc pipe-ignore、llama-proc START_WAIT_MS=900s、qwenox-proc 新件、路由行 hunk、home/cordis.patch.yml 重载行）→ chore(profiles) 默认模型改 deepseek-account/deepseek-flash（用户设置面改，点名）+ glimmer15 退役注记 → chore(bench) FLM 实测 CSV + package-lock peer 归一 → docs 本行。**verify-all 21/22 绿**：唯一红步 acp-seat-models=pantheon-grok 目录缓存陈旧（642 分钟，只有 4.6/4.5）+ 刷新 fetch 失败——实测 cli-chat-proxy.grok.com 当下 ECONNRESET（网络侧），凭据续不了、与本批改动面无关，网络恢复后重跑收口；其余 21 步含 check-patch-yaml/panel smoke/三份托管冒烟/旁车 go test 全绿。
-- **推送（同令「全部git打包」）**：V5.0.15 → v4-origin 快进 677e728..9fb9d82，远端头已核对=9fb9d82；远端分支自此含全部发版后补修批（造价丰宁 923d892、方案两批 b553444/6048b4d、含表导出修复 dcab47f、重启记账 bae1082/bcffbf2、Qwenox 接入四件 8425c41/88fff41/ea6c0a7/9fb9d82）。发布工件（releases/5.0.15 四件）未重导——补修线不升版，重导待发版令。
+- **推送（同令「全部git打包」）**
+- **重启 3094（2026-12-25 11:55 用户令「重启gaea」）**：restart-3094 身份校验停宿主（隔代 wenxue 面板守护 12312 清；11:38 起的冠军实例 5336 成孤儿、restart 脚本白名单外 SKIP→手动 Stop-Process 清）→ start-v5-app.ps1 起（natapp/caddy 复用）→ 401 探活 5s、预设重组窗口 2 分钟守过 → llamaStart qwen4 恢复（324s，D 盘 USB 慢装口径内）→ ready 在位。本次重启同时清掉「新旁车映像与预设人格文案要重启才生效」的欠账（12-25 凌晨方案第二批的欠账行随 todos ✅）。：V5.0.15 → v4-origin 快进 677e728..9fb9d82，远端头已核对=9fb9d82；远端分支自此含全部发版后补修批（造价丰宁 923d892、方案两批 b553444/6048b4d、含表导出修复 dcab47f、重启记账 bae1082/bcffbf2、Qwenox 接入四件 8425c41/88fff41/ea6c0a7/9fb9d82）。发布工件（releases/5.0.15 四件）未重导——补修线不升版，重导待发版令。
 
 ## 2026-12-25 上午 冠军挪 D 盘（联接方案）+ Qwenox fork 落地两补丁（用户令：「硬盘有限，冠军版先移到D盘。C盘只保留一个。Qwenox是否是开源的，如果是开源的，我们fork回来，自我优化，完善缺点」）
 
