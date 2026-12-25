@@ -72,6 +72,45 @@ async function rpc<T>(endpoint: string, payload?: unknown): Promise<T> {
 }
 
 const ORIGIN_LABEL: Record<string, string> = { manual: '手写', agent: '模型存入', imported: '导入' }
+
+// ── 私密保护（限制级文学记忆遮蔽）──────────────────────────────────────
+// 文学板块限制级（成人档）书籍的工作空间记忆，标题 / 摘要 / 正文默认遮蔽，不能被
+// 直接看到。分级事实源 = 各书 书籍信息.md 的「成人等级」行（经文学面 /gaea/wapi/shelf
+// 读出）；书查不到（含文学面拉不到）时按遮蔽处理——保护优先，开关一键放行。
+const PRIVACY_KEY = 'gaea.v5.memory.privacy.v1'
+const SHELF_TIMEOUT_MS = 2500
+const ADULT_LEVEL_SAFE = '全年龄'
+
+function loadPrivacyMasked(): boolean {
+  try {
+    const value = JSON.parse(localStorage.getItem(PRIVACY_KEY) || '{}') as { masked?: boolean }
+    return value.masked !== false // 默认遮蔽：存不下 / 没存过都按要保护算
+  } catch {
+    return true
+  }
+}
+
+function savePrivacyMasked(masked: boolean): void {
+  try {
+    localStorage.setItem(PRIVACY_KEY, JSON.stringify({ masked }))
+  } catch {
+    // 存不下只影响下次打开是不是保持上次的选择
+  }
+}
+
+function normPathKey(path: string): string {
+  return path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+}
+
+// isRestrictedEntry 文学工作空间条目是否属限制级：按工作区路径对书架分级，其次按
+// 工作区名；书架里没有的书（含书架还没拉到 / 拉取失败）一律按限制级算。
+function isRestrictedEntry(entry: Entry, levels: { byPath: Record<string, string>; byName: Record<string, string> }): boolean {
+  if (entry.mode !== 'wenxue' || entry.level !== 'workspace') return false
+  const byPath = entry.wsPath ? levels.byPath[normPathKey(entry.wsPath)] : undefined
+  const level = byPath !== undefined ? byPath : (entry.wsName ? levels.byName[entry.wsName] : undefined)
+  return level === undefined || level === '' ? true : level !== ADULT_LEVEL_SAFE
+}
+
 const TYPE_OPTIONS = [
   { id: 'user', label: '用户' },
   { id: 'feedback', label: '反馈' },
@@ -319,6 +358,14 @@ function IconWarning({ size = 15 }: IconProps) {
     </IconBase>
   )
 }
+function IconShield({ size = 15 }: IconProps) {
+  return (
+    <IconBase size={size}>
+      <path d="M12 2.8 20 6v5.2c0 4.9-3.2 8.6-8 10-4.8-1.4-8-5.1-8-10V6l8-3.2Z" />
+      <path d="M9.2 11.8l2 2 3.6-3.9" />
+    </IconBase>
+  )
+}
 function PanelIcon() {
   return (
     <IconBase size={18}>
@@ -334,28 +381,34 @@ type CardProps = {
   entry: Entry
   selected: boolean
   badge?: boolean
+  restricted?: boolean
+  masked?: boolean
   onSelect: (key: string) => void
 }
 
-function EntryCard({ entry, selected, badge, onSelect }: CardProps) {
+function EntryCard({ entry, selected, badge, restricted, masked, onSelect }: CardProps) {
   const invalid = entry.status === 'invalid'
   const archived = entry.status === 'archived'
+  const hidden = !!restricted && !!masked
   return (
     <button
       type="button"
-      className={'gm-card is-' + entry.level + (selected ? ' is-selected' : '') + (invalid ? ' is-invalid' : '') + (archived ? ' is-archived' : '')}
+      className={'gm-card is-' + entry.level + (selected ? ' is-selected' : '') + (invalid ? ' is-invalid' : '') + (archived ? ' is-archived' : '') + (hidden ? ' is-masked' : '')}
       data-key={entry.key}
       aria-pressed={selected}
+      aria-label={hidden ? `限制级记忆，已遮蔽（${entry.wsName}）` : undefined}
       onClick={() => onSelect(entry.key)}
     >
       <span className="gm-card-main">
         <span className="gm-card-title">
-          <strong>{entry.title}</strong>
+          <strong>{hidden ? '限制级记忆' : entry.title}</strong>
+          {hidden && <span className="gm-state is-restricted">限制级 · 已遮蔽</span>}
           {entry.pinned && <span className="gm-pin" title="固化：正文进每场会话的记忆块"><IconPin />固化</span>}
           {invalid && <span className="gm-state">已失效</span>}
           {archived && <span className="gm-state">回收站</span>}
         </span>
-        {entry.summary && <span className="gm-card-summary">{entry.summary}</span>}
+        {!hidden && entry.summary && <span className="gm-card-summary">{entry.summary}</span>}
+        {hidden && <span className="gm-card-summary">内容已遮蔽 · 成人档书籍「{entry.wsName}」的记忆，点私隐开关显示</span>}
         <span className="gm-card-meta">
           <span>{entry.typeLabel}</span>
           {badge && <span>{entry.level === 'workspace' ? '工作空间 · ' + entry.wsName : entry.levelLabel}</span>}
@@ -410,6 +463,11 @@ function MemoryPanel() {
   const [moveLevel, setMoveLevel] = useState<Level>('global')
   const [moveMode, setMoveMode] = useState('')
   const [moveWs, setMoveWs] = useState('')
+  // 私密保护：限制级文学记忆默认遮蔽（详见 PRIVACY_KEY 注释）
+  const [privacyMasked, setPrivacyMasked] = useState<boolean>(loadPrivacyMasked)
+  const [bookLevels, setBookLevels] = useState<{ byPath: Record<string, string>; byName: Record<string, string> }>({ byPath: {}, byName: {} })
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({})
+  const [previewRevealed, setPreviewRevealed] = useState(false)
   const seq = useRef(0)
   const selectedRef = useRef<string | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
@@ -434,6 +492,47 @@ function MemoryPanel() {
   }, [])
 
   useEffect(() => { void reload() }, [reload])
+
+  // 有文学工作空间记忆才去拉书架分级（惰性拉起文学面；拿不到按遮蔽处理，不打扰面板）
+  useEffect(() => {
+    if (!inv?.entries?.some((e) => e.mode === 'wenxue' && e.level === 'workspace')) return
+    let alive = true
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), SHELF_TIMEOUT_MS)
+    void (async () => {
+      try {
+        const res = await fetch('/gaea/wapi/shelf', { signal: controller.signal })
+        if (!res.ok || !alive) return
+        const data = await res.json().catch(() => null) as { books?: { name?: string; path?: string; adultLevel?: string }[] } | null
+        const byPath: Record<string, string> = {}
+        const byName: Record<string, string> = {}
+        for (const b of data?.books || []) {
+          if (!b) continue
+          if (typeof b.path === 'string' && b.path) byPath[normPathKey(b.path)] = typeof b.adultLevel === 'string' ? b.adultLevel : ''
+          if (typeof b.name === 'string' && b.name) byName[b.name] = typeof b.adultLevel === 'string' ? b.adultLevel : ''
+        }
+        if (alive) setBookLevels({ byPath, byName })
+      } catch {
+        // 文学面不在 / 超时：书查不到 → isRestrictedEntry 一律按限制级算
+      }
+    })()
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [inv?.entries])
+
+  const restrictedOf = useCallback((e: Entry) => isRestrictedEntry(e, bookLevels), [bookLevels])
+  const togglePrivacy = useCallback(() => {
+    setPrivacyMasked((on) => {
+      savePrivacyMasked(!on)
+      return !on
+    })
+    // 重新遮蔽时把已放行的详情/预览一并收回：开关是总闸，不放行过的都按遮蔽算
+    setRevealed({})
+    setPreviewRevealed(false)
+  }, [])
+  const revealEntry = useCallback((key: string) => setRevealed((prev) => ({ ...prev, [key]: true })), [])
 
   // 检索：输入停 250ms 再查；清空即回到三层目录。
   useEffect(() => {
@@ -544,8 +643,9 @@ function MemoryPanel() {
       pinned: live.filter((e) => e.pinned).length,
       invalid: live.filter((e) => e.status === 'invalid').length,
       modesWithItems: new Set(live.filter((e) => e.mode).map((e) => e.mode)).size,
+      restricted: live.filter((e) => isRestrictedEntry(e, bookLevels)).length,
     }
-  }, [inv])
+  }, [inv, bookLevels])
 
   const toggle = (id: string) => setCollapsed((c) => ({ ...c, [id]: !c[id] }))
   const isOpen = (id: string) => !collapsed[id]
@@ -669,16 +769,28 @@ function MemoryPanel() {
     ? (detail.level === 'workspace' ? '工作空间 · ' + detail.wsName : detail.levelLabel)
       + (detail.mode ? ' · ' + (inv?.modes.find((m) => m.mode === detail.mode)?.label || detail.mode) : '')
     : ''
+  // 限制级详情遮蔽：私密保护开着且没点「显示」时，标题 / 摘要 / 正文 / 操作钮都不出
+  const detailRestricted = detail ? restrictedOf(detail) : false
+  const detailHidden = !!detail && detailRestricted && privacyMasked && !revealed[detail.key]
+  const detailLevelText = detail && detail.wsName ? bookLevels.byName[detail.wsName] || bookLevels.byPath[normPathKey(detail.wsPath || '')] : ''
+  // 会话视角预览：含限制级条目时注入块也遮蔽（「显示」只放行这次预览）
+  const previewRestrictedCount = preview ? preview.visible.filter((e) => restrictedOf(e)).length : 0
+  const previewMasked = !!preview && previewRestrictedCount > 0 && privacyMasked && !previewRevealed
 
-  const renderCard = (e: Entry, badge = false) => (
-    <EntryCard
-      key={e.key}
-      entry={e}
-      badge={badge}
-      selected={selected === e.key}
-      onSelect={(k) => void openEntry(k)}
-    />
-  )
+  const renderCard = (e: Entry, badge = false) => {
+    const restricted = restrictedOf(e)
+    return (
+      <EntryCard
+        key={e.key}
+        entry={e}
+        badge={badge}
+        restricted={restricted}
+        masked={privacyMasked}
+        selected={selected === e.key}
+        onSelect={(k) => void openEntry(k)}
+      />
+    )
+  }
   const groupHead = (id: string, title: string, count: number, onAdd?: () => void) => (
     <div className="gm-group-head">
       <button type="button" className="gm-group-toggle" aria-expanded={isOpen(id)} onClick={() => toggle(id)}>
@@ -717,6 +829,18 @@ function MemoryPanel() {
         </div>
         <div className="gm-head-actions">
           {inv && <span className="gm-revision" title={inv.root}>本地索引 · r{inv.revision}</span>}
+          <button
+            type="button"
+            className={'gm-btn' + (privacyMasked ? ' is-soft' : '')}
+            aria-pressed={privacyMasked}
+            title={counts.restricted > 0
+              ? (privacyMasked ? `${counts.restricted} 条限制级记忆已遮蔽；点开直接显示` : '限制级记忆正在直接显示；点开重新遮蔽')
+              : '文学限制级（成人档）书籍的记忆默认遮蔽；当前没有需要遮蔽的条目'}
+            onClick={togglePrivacy}
+          >
+            <IconShield />
+            <span className="gm-btn-label">{privacyMasked ? (counts.restricted > 0 ? `私密保护 · ${counts.restricted} 条已遮蔽` : '私密保护 · 开') : '私密保护 · 关'}</span>
+          </button>
           <button type="button" className="gm-btn gm-refresh" aria-label="刷新记忆库" title="刷新" onClick={() => void reload()}>
             <IconRefresh />
             <span className="gm-btn-label">刷新</span>
@@ -1108,12 +1232,16 @@ function MemoryPanel() {
                 {composer.near && (
                   <div className="gm-near" role="alert">
                     <div className="gm-near-title"><IconWarning /><span>与已有记忆高度相似，先确认一下</span></div>
-                    {composer.near.map((n) => (
-                      <div key={n.key} className="gm-near-row">
-                        <strong>「{n.title}」</strong><code>[MEM:{n.name}]</code>
-                        <span className="gm-muted">{n.summary}</span>
-                      </div>
-                    ))}
+                    {composer.near.map((n) => {
+                      const nHidden = restrictedOf(n) && privacyMasked
+                      return (
+                        <div key={n.key} className="gm-near-row">
+                          <strong>「{nHidden ? '限制级记忆' : n.title}」</strong>{!nHidden && <code>[MEM:{n.name}]</code>}
+                          {!nHidden && <span className="gm-muted">{n.summary}</span>}
+                          {nHidden && <span className="gm-muted">限制级 · 已遮蔽</span>}
+                        </div>
+                      )
+                    })}
                   </div>
                 )}
                 {composer.error && <p className="gm-error gm-inline-error" role="alert">{composer.error}</p>}
@@ -1143,11 +1271,24 @@ function MemoryPanel() {
               <section className="gm-detail" aria-label="记忆详情">
                 <div className="gm-detail-head">
                   <span className="gm-detail-kicker"><i className={'gm-level-dot is-' + detail.level} aria-hidden="true" />{detailScope}</span>
-                  {editing ? <h2>编辑记忆</h2> : <h2>{detail.title}</h2>}
-                  {!editing && detail.summary && <p className="gm-detail-summary">{detail.summary}</p>}
+                  {editing ? <h2>编辑记忆</h2> : <h2>{detailHidden ? '限制级记忆' : detail.title}</h2>}
+                  {!editing && !detailHidden && detail.summary && <p className="gm-detail-summary">{detail.summary}</p>}
                 </div>
 
-                {editing ? (
+                {detailHidden ? (
+                  <>
+                    <div className="gm-detail-mask" role="note" aria-label="限制级内容已遮蔽">
+                      <span className="gm-detail-mask-mark"><IconShield size={20} /></span>
+                      <p>这条记忆属于限制级书籍「{detail.wsName}」（{detailLevelText || '成人档'}），私密保护开着时标题、摘要与正文都不直接显示。</p>
+                      <button type="button" className="gm-btn" onClick={() => revealEntry(detail.key)}>显示</button>
+                    </div>
+                    <p className="gm-detail-meta">
+                      <span>{detailScope}</span>
+                      <span>{ORIGIN_LABEL[detail.origin] || detail.origin} · {fmtDate(detail.created)} 建</span>
+                      {detail.useCount > 0 && <span>用过 {detail.useCount} 次{detail.lastUsed ? ' · 最近 ' + fmtDate(detail.lastUsed) : ''}</span>}
+                    </p>
+                  </>
+                ) : editing ? (
                   <div className="gm-form gm-edit-form">
                     <label>标题<input id="gm-edit-title" defaultValue={detail.title} /></label>
                     <label>一句摘要<input id="gm-edit-summary" defaultValue={detail.summary} placeholder="索引里给未来会话看的那句" /></label>
@@ -1261,11 +1402,22 @@ function MemoryPanel() {
                     </select>
                   </label>
                 </div>
-                <button type="button" className="gm-btn" onClick={() => void runPreview()}>预览</button>
+                <button type="button" className="gm-btn" onClick={() => { setPreviewRevealed(false); void runPreview() }}>预览</button>
                 {preview && (
                   <>
-                    <p className="gm-muted gm-preview-visible">{preview.visible.length} 条可见：{preview.visible.map((e) => e.title).join('、') || '无'}</p>
-                    <pre className="gm-pre">{preview.text || '（这个会话没有可见记忆，不注入记忆块）'}</pre>
+                    <p className="gm-muted gm-preview-visible">
+                      {preview.visible.length} 条可见：
+                      {preview.visible.map((e) => (restrictedOf(e) && privacyMasked && !previewRevealed ? '限制级记忆' : e.title)).join('、') || '无'}
+                    </p>
+                    {previewMasked ? (
+                      <div className="gm-detail-mask" role="note" aria-label="注入块已遮蔽">
+                        <span className="gm-detail-mask-mark"><IconShield size={20} /></span>
+                        <p>这个会话的注入块含 {previewRestrictedCount} 条限制级记忆，私密保护开着时不直接显示；会话里模型仍按三层隔离正常拿到。</p>
+                        <button type="button" className="gm-btn" onClick={() => setPreviewRevealed(true)}>显示</button>
+                      </div>
+                    ) : (
+                      <pre className="gm-pre">{preview.text || '（这个会话没有可见记忆，不注入记忆块）'}</pre>
+                    )}
                   </>
                 )}
               </div>
@@ -1428,6 +1580,9 @@ const STYLES = `
 .gm-card:hover::before,.gm-card.is-selected::before{opacity:1;transform:scaleY(1);}
 .gm-card.is-selected{background:var(--gm-accent-wash-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 20%,transparent);}
 .gm-card.is-invalid{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-danger) 24%,transparent);opacity:.82;}
+.gm-card.is-masked{border-style:dashed;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 16%,transparent);}
+.gm-card.is-masked .gm-card-title strong{color:color-mix(in srgb,var(--gm-ink) 66%,var(--gm-paper));letter-spacing:.02em;}
+.gm-state.is-restricted{border-color:color-mix(in srgb,var(--gm-accent) 30%,var(--gm-line));background:var(--gm-accent-wash);color:var(--gm-accent-ink);font-weight:620;}
 .gm-card.is-archived{opacity:.58;}
 .gm-card.is-archived:hover,.gm-card.is-selected{opacity:1;}
 .gm-card-main{display:flex;flex-direction:column;gap:4px;min-width:0;}
@@ -1510,6 +1665,9 @@ const STYLES = `
 .gm-detail-warn,.gm-detail-note{margin:0;padding:12px 13px;border-radius:11px;font-size:11.5px;line-height:1.6;text-wrap:pretty;}
 .gm-detail-warn{border:1px solid color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));background:var(--gm-danger-wash);color:var(--gm-danger);}
 .gm-detail-note{border:1px solid var(--gm-line);background:var(--gm-panel);color:var(--gm-secondary);}
+.gm-detail-mask{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 15px;border:1px dashed color-mix(in srgb,var(--gm-accent) 26%,var(--gm-line));border-radius:11px;background:color-mix(in srgb,var(--gm-accent-wash) 55%,transparent);}
+.gm-detail-mask p{margin:0;flex:1 1 240px;color:var(--gm-secondary);font-size:11.5px;line-height:1.6;text-wrap:pretty;}
+.gm-detail-mask-mark{display:inline-flex;color:var(--gm-accent-ink);}
 .gm-detail-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:15px;border-top:1px solid var(--gm-line);}
 .gm-detail-actions .gm-btn{min-width:0;padding:0 9px;}
 .gm-form{display:flex;flex-direction:column;gap:12px;}

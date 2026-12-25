@@ -1,7 +1,10 @@
 // memory.mjs — 记忆库面板冒烟：三层目录（全局 / 模式·模式级+工作空间 / 回收站）与状态
 // 形态（固化 / 失效 / 回收站）、检索、详情与操作（读 / 固化）、记一条便签（拆三段、选
-// 落点、近邻拦截 →「仍存为新条」）、会话视角预览；变体 error=库打不开时如实报错不出树。
+// 落点、近邻拦截 →「仍存为新条」）、会话视角预览；私密保护：限制级文学工作空间记忆
+//（书架分级≠全年龄）默认遮蔽，详情/预览给「显示」放行，头部开关一键放开/收回；
+// 变体 error=库打不开时如实报错不出树。
 const ROUTE = '/api/gaea-memory'
+const SHELF_ROUTE = '/gaea/wapi/shelf'
 
 const mk = (key, title, summary, extra) => ({
   key, name: key.split('/').pop(), title, summary, type: 'project', typeLabel: '项目', pinned: false, tags: [], origin: 'manual',
@@ -28,6 +31,9 @@ export default {
   id: 'gaea-memory',
   pick(registered) { registeredAll = registered; return {} },
   respond(route, body, state) {
+    if (route === SHELF_ROUTE) {
+      return { body: { ok: true, books: [{ name: '日本之家', path: 'C:/Books/日本之家', adultLevel: '深度成人（无限制）' }] } }
+    }
     if (route !== ROUTE) return
     const ep = body && body.endpoint
     const p = (body && body.payload) || {}
@@ -88,7 +94,7 @@ export default {
     const reg = state.registered || []
     const plist = registeredAll.find((r) => r.name === 'sidebar.panellist' && r.id === 'gaea-memory')
     t('main + sidebar.panellist 双登记（导轨 selectPanel 靠后者找到面板；标签「记忆库」排 54）', reg.some((r) => r.name === 'main' && r.key === 'gaea-memory') && !!plist && plist.label === '记忆库' && plist.order === 54 && typeof plist.Comp === 'function', JSON.stringify([reg.map((r) => [r.name, r.key || r.id]), plist && [plist.label, plist.order]]))
-    t('走线：POST /api/gaea-memory {endpoint, payload}', calls.length > 0 && calls.every((c) => c.route === '/api/gaea-memory' && c.method === 'POST' && c.body && typeof c.body.endpoint === 'string' && c.body.payload && typeof c.body.payload === 'object'))
+    t('走线：面板数据全走 POST /api/gaea-memory {endpoint, payload}；书架分级走 GET /gaea/wapi/shelf', calls.length > 0 && calls.filter((c) => c.route === ROUTE).every((c) => c.method === 'POST' && c.body && typeof c.body.endpoint === 'string' && c.body.payload && typeof c.body.payload === 'object') && calls.some((c) => c.route === SHELF_ROUTE && c.method === 'GET'))
 
     // ── 头部：计数与引擎状态 ──
     t('标题在', text().includes('记忆库') && text().includes('三层隔离'))
@@ -105,7 +111,11 @@ export default {
     t('模式组内分「模式级 / 工作空间」', subheads.filter((s) => s.startsWith('模式级')).length === 2 && subheads.filter((s) => s.startsWith('工作空间')).length === 2, subheads.join(' | '))
     const wsToggle = qa('.gm-ws-toggle')[0]
     t('工作区行：展示名 + 路径 + 计数', !!wsToggle && wsToggle.textContent.includes('日本之家') && wsToggle.textContent.includes('C:/Books/日本之家') && !!qa('.gm-ws')[0].querySelector('.gm-card'), wsToggle && wsToggle.textContent)
-    t('念卡带一句钩子与来路', text().includes('主角妹妹叫小雪') && text().includes('模型存入') && text().includes('用过 3 次'))
+    const wsCard = qa('.gm-card').find((c) => c.getAttribute('data-key') === WW.key)
+    t('私密保护：限制级念卡遮蔽（标题换名 + 摘要藏住；书名在所在工作区组头上），全年龄/模式级照常', !!wsCard && wsCard.classList.contains('is-masked') && (wsCard.textContent || '').includes('限制级记忆') && (wsCard.textContent || '').includes('内容已遮蔽') && !(wsCard.textContent || '').includes('小雪') && !!qa('.gm-ws-toggle')[0] && qa('.gm-ws-toggle')[0].textContent.includes('日本之家') && text().includes('用户要短回答，先给结论') && text().includes('文学板块的所有作品对白不加引号'))
+    t('念卡带来路与行迹（遮蔽卡的 meta 保留）', text().includes('模型存入') && text().includes('用过 3 次') && text().includes('更新'))
+    const privBtn = () => qa('.gm-head-actions button').find((b) => (b.textContent || '').includes('私密保护'))
+    t('头部私隐开关：计数 1 条已遮蔽', !!privBtn() && (privBtn().textContent || '').includes('1 条已遮蔽'), privBtn() && privBtn().textContent)
     const pinned = qa('.gm-card').find((c) => c.getAttribute('data-key') === WM.key)
     t('层级靠左侧色线（is-global / is-mode / is-workspace）', !!pinned && pinned.classList.contains('is-mode') && qa('.gm-card.is-global').length === 2 && qa('.gm-card.is-workspace').length === 1 && qa('.gm-card.is-mode').length === 3)
     t('固化靠形态：图钉文字（不挂徽章排）', !!pinned && pinned.querySelector('.gm-pin') !== null && (pinned.querySelector('.gm-pin').textContent || '').includes('固化') && qa('.gm-pin').length === 1)
@@ -125,7 +135,10 @@ export default {
     await settle(40)
     t('点念卡 → 读详情', !!lastCall('read') && lastCall('read').body.payload.key === WW.key)
     const detail = qa('.gm-detail')[0]
-    t('笔记卡：正文当文章读 + 行迹', !!detail && detail.textContent.includes('主角的妹妹叫小雪，住在札幌。') && detail.textContent.includes('[MEM:日本之家人物]') && detail.textContent.includes('模型存入'), detail && detail.textContent.slice(0, 160))
+    t('限制级详情默认遮蔽：标题换名 + 无正文 + 无操作钮，只有「显示」', !!detail && (detail.textContent || '').includes('限制级记忆') && (detail.textContent || '').includes('深度成人（无限制）') && !(detail.textContent || '').includes('小雪') && !button('编辑') && !button('固化') && !!button('显示'), detail && detail.textContent.slice(0, 160))
+    await click(button('显示'))
+    await settle(40)
+    t('显示 → 正文当文章读 + 行迹 + 操作钮齐', !!detail && detail.textContent.includes('主角的妹妹叫小雪，住在札幌。') && detail.textContent.includes('[MEM:日本之家人物]') && detail.textContent.includes('模型存入') && !!button('编辑') && !!button('固化') && !!button('标为失效') && !!button('移入回收站') && !!button('移动归属') && !button('彻底删除…'), detail && detail.textContent.slice(0, 160))
     t('操作：编辑 / 固化 / 标为失效 / 移入回收站 / 移动归属', !!button('编辑') && !!button('固化') && !!button('标为失效') && !!button('移入回收站') && !!button('移动归属') && !button('彻底删除…'))
     await click(button('固化'))
     await settle(40)
@@ -144,7 +157,7 @@ export default {
     await setValue(search, '小雪')
     await settle(420)
     t('检索走 search，结果带相关度', state.queries && state.queries.includes('小雪') && qa('.gm-hit').length === 1 && qa('.gm-score').length === 1 && text().includes('的命中 1 条'), JSON.stringify(state.queries))
-    t('检索时目录树让位', qa('.gm-tree').length === 0 && text().includes('工作空间 · 日本之家'))
+    t('检索时目录树让位；命中的限制级卡也遮蔽', qa('.gm-tree').length === 0 && text().includes('工作空间 · 日本之家') && (qa('.gm-hit .gm-card')[0]?.textContent || '').includes('限制级记忆') && !(qa('.gm-hit .gm-card')[0]?.textContent || '').includes('小雪'))
     await click(button('清除'))
     await settle(60)
     t('清除检索回到三层目录', qa('.gm-tree').length === 1 && qa('.gm-card').length === 6)
@@ -199,6 +212,17 @@ export default {
     await click(button('预览'))
     await settle(40)
     t('预览走 preview（模式 + 工作区路径）', state.preview && state.preview.mode === 'wenxue' && state.preview.wsPath === 'C:/Books/日本之家', JSON.stringify(state.preview))
-    t('预览显示该会话的记忆块与可见条目', qa('.gm-pre')[0]?.textContent.includes('本工作空间（日本之家）') && text().includes('3 条可见') && text().includes('回复要简洁、对白不加引号、日本之家的人物'))
+    t('预览遮蔽：可见条目里的限制级换名，注入块不直接显示', qa('.gm-pre').length === 0 && text().includes('3 条可见') && text().includes('回复要简洁、对白不加引号、限制级记忆') && text().includes('1 条限制级记忆') && !!button('显示'), qa('.gm-detail-mask').map((m) => (m.textContent || '').slice(0, 80)).join(' | '))
+    await click(button('显示'))
+    await settle(40)
+    t('预览显示后：注入块全文与真实标题都在', qa('.gm-pre')[0]?.textContent.includes('本工作空间（日本之家）') && text().includes('回复要简洁、对白不加引号、日本之家的人物'))
+
+    // ── 私密保护开关 ──
+    await click(privBtn())
+    await settle(40)
+    t('关掉私隐：真实标题与摘要回来，遮蔽卡清零', text().includes('日本之家的人物') && text().includes('主角妹妹叫小雪') && qa('.gm-card.is-masked').length === 0 && (privBtn().textContent || '').includes('私密保护 · 关'))
+    await click(privBtn())
+    await settle(40)
+    t('重新开启：全收回——卡片遮蔽回来、放行过的预览也回到遮蔽态', qa('.gm-card.is-masked').length === 1 && !text().includes('主角妹妹叫小雪') && qa('.gm-pre').length === 0 && text().includes('1 条限制级记忆') && (privBtn().textContent || '').includes('1 条已遮蔽'))
   },
 }

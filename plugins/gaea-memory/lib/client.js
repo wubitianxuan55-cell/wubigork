@@ -55,6 +55,32 @@ async function rpc(endpoint, payload) {
   throw new Error(json.error && json.error.message || "\u8BF7\u6C42\u5931\u8D25");
 }
 var ORIGIN_LABEL = { manual: "\u624B\u5199", agent: "\u6A21\u578B\u5B58\u5165", imported: "\u5BFC\u5165" };
+var PRIVACY_KEY = "gaea.v5.memory.privacy.v1";
+var SHELF_TIMEOUT_MS = 2500;
+var ADULT_LEVEL_SAFE = "\u5168\u5E74\u9F84";
+function loadPrivacyMasked() {
+  try {
+    const value = JSON.parse(localStorage.getItem(PRIVACY_KEY) || "{}");
+    return value.masked !== false;
+  } catch {
+    return true;
+  }
+}
+function savePrivacyMasked(masked) {
+  try {
+    localStorage.setItem(PRIVACY_KEY, JSON.stringify({ masked }));
+  } catch {
+  }
+}
+function normPathKey(path) {
+  return path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+function isRestrictedEntry(entry, levels) {
+  if (entry.mode !== "wenxue" || entry.level !== "workspace") return false;
+  const byPath = entry.wsPath ? levels.byPath[normPathKey(entry.wsPath)] : void 0;
+  const level = byPath !== void 0 ? byPath : entry.wsName ? levels.byName[entry.wsName] : void 0;
+  return level === void 0 || level === "" ? true : level !== ADULT_LEVEL_SAFE;
+}
 var TYPE_OPTIONS = [
   { id: "user", label: "\u7528\u6237" },
   { id: "feedback", label: "\u53CD\u9988" },
@@ -259,26 +285,35 @@ function IconWarning({ size = 15 }) {
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 9v4.5M12 17h.01" })
   ] });
 }
+function IconShield({ size = 15 }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(IconBase, { size, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 2.8 20 6v5.2c0 4.9-3.2 8.6-8 10-4.8-1.4-8-5.1-8-10V6l8-3.2Z" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M9.2 11.8l2 2 3.6-3.9" })
+  ] });
+}
 function PanelIcon() {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(IconBase, { size: 18, children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M5 4.5h14A1.5 1.5 0 0 1 20.5 6v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5Z" }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M7 8.5h10M7 12h10M7 15.5h5" })
   ] });
 }
-function EntryCard({ entry, selected, badge, onSelect }) {
+function EntryCard({ entry, selected, badge, restricted, masked, onSelect }) {
   const invalid = entry.status === "invalid";
   const archived = entry.status === "archived";
+  const hidden = !!restricted && !!masked;
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
     "button",
     {
       type: "button",
-      className: "gm-card is-" + entry.level + (selected ? " is-selected" : "") + (invalid ? " is-invalid" : "") + (archived ? " is-archived" : ""),
+      className: "gm-card is-" + entry.level + (selected ? " is-selected" : "") + (invalid ? " is-invalid" : "") + (archived ? " is-archived" : "") + (hidden ? " is-masked" : ""),
       "data-key": entry.key,
       "aria-pressed": selected,
+      "aria-label": hidden ? `\u9650\u5236\u7EA7\u8BB0\u5FC6\uFF0C\u5DF2\u906E\u853D\uFF08${entry.wsName}\uFF09` : void 0,
       onClick: () => onSelect(entry.key),
       children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-card-main", children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-card-title", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: entry.title }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: hidden ? "\u9650\u5236\u7EA7\u8BB0\u5FC6" : entry.title }),
+          hidden && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-state is-restricted", children: "\u9650\u5236\u7EA7 \xB7 \u5DF2\u906E\u853D" }),
           entry.pinned && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-pin", title: "\u56FA\u5316\uFF1A\u6B63\u6587\u8FDB\u6BCF\u573A\u4F1A\u8BDD\u7684\u8BB0\u5FC6\u5757", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconPin, {}),
             "\u56FA\u5316"
@@ -286,7 +321,12 @@ function EntryCard({ entry, selected, badge, onSelect }) {
           invalid && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-state", children: "\u5DF2\u5931\u6548" }),
           archived && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-state", children: "\u56DE\u6536\u7AD9" })
         ] }),
-        entry.summary && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-card-summary", children: entry.summary }),
+        !hidden && entry.summary && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-card-summary", children: entry.summary }),
+        hidden && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-card-summary", children: [
+          "\u5185\u5BB9\u5DF2\u906E\u853D \xB7 \u6210\u4EBA\u6863\u4E66\u7C4D\u300C",
+          entry.wsName,
+          "\u300D\u7684\u8BB0\u5FC6\uFF0C\u70B9\u79C1\u9690\u5F00\u5173\u663E\u793A"
+        ] }),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: "gm-card-meta", children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: entry.typeLabel }),
           badge && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: entry.level === "workspace" ? "\u5DE5\u4F5C\u7A7A\u95F4 \xB7 " + entry.wsName : entry.levelLabel }),
@@ -330,6 +370,10 @@ function MemoryPanel() {
   const [moveLevel, setMoveLevel] = (0, import_react.useState)("global");
   const [moveMode, setMoveMode] = (0, import_react.useState)("");
   const [moveWs, setMoveWs] = (0, import_react.useState)("");
+  const [privacyMasked, setPrivacyMasked] = (0, import_react.useState)(loadPrivacyMasked);
+  const [bookLevels, setBookLevels] = (0, import_react.useState)({ byPath: {}, byName: {} });
+  const [revealed, setRevealed] = (0, import_react.useState)({});
+  const [previewRevealed, setPreviewRevealed] = (0, import_react.useState)(false);
   const seq = (0, import_react.useRef)(0);
   const selectedRef = (0, import_react.useRef)(null);
   const searchRef = (0, import_react.useRef)(null);
@@ -358,6 +402,42 @@ function MemoryPanel() {
   (0, import_react.useEffect)(() => {
     void reload();
   }, [reload]);
+  (0, import_react.useEffect)(() => {
+    if (!inv?.entries?.some((e) => e.mode === "wenxue" && e.level === "workspace")) return;
+    let alive = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), SHELF_TIMEOUT_MS);
+    void (async () => {
+      try {
+        const res = await fetch("/gaea/wapi/shelf", { signal: controller.signal });
+        if (!res.ok || !alive) return;
+        const data = await res.json().catch(() => null);
+        const byPath = {};
+        const byName = {};
+        for (const b of data?.books || []) {
+          if (!b) continue;
+          if (typeof b.path === "string" && b.path) byPath[normPathKey(b.path)] = typeof b.adultLevel === "string" ? b.adultLevel : "";
+          if (typeof b.name === "string" && b.name) byName[b.name] = typeof b.adultLevel === "string" ? b.adultLevel : "";
+        }
+        if (alive) setBookLevels({ byPath, byName });
+      } catch {
+      }
+    })();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [inv?.entries]);
+  const restrictedOf = (0, import_react.useCallback)((e) => isRestrictedEntry(e, bookLevels), [bookLevels]);
+  const togglePrivacy = (0, import_react.useCallback)(() => {
+    setPrivacyMasked((on) => {
+      savePrivacyMasked(!on);
+      return !on;
+    });
+    setRevealed({});
+    setPreviewRevealed(false);
+  }, []);
+  const revealEntry = (0, import_react.useCallback)((key) => setRevealed((prev) => ({ ...prev, [key]: true })), []);
   (0, import_react.useEffect)(() => {
     const q = query.trim();
     if (!q) {
@@ -466,9 +546,10 @@ function MemoryPanel() {
       archived: all.filter((e) => e.status === "archived").length,
       pinned: live.filter((e) => e.pinned).length,
       invalid: live.filter((e) => e.status === "invalid").length,
-      modesWithItems: new Set(live.filter((e) => e.mode).map((e) => e.mode)).size
+      modesWithItems: new Set(live.filter((e) => e.mode).map((e) => e.mode)).size,
+      restricted: live.filter((e) => isRestrictedEntry(e, bookLevels)).length
     };
-  }, [inv]);
+  }, [inv, bookLevels]);
   const toggle = (id) => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
   const isOpen = (id) => !collapsed[id];
   const act = async (fn, done) => {
@@ -589,16 +670,26 @@ function MemoryPanel() {
   ];
   const inspectorActive = Boolean(composer || selected || previewOpen);
   const detailScope = detail ? (detail.level === "workspace" ? "\u5DE5\u4F5C\u7A7A\u95F4 \xB7 " + detail.wsName : detail.levelLabel) + (detail.mode ? " \xB7 " + (inv?.modes.find((m) => m.mode === detail.mode)?.label || detail.mode) : "") : "";
-  const renderCard = (e, badge = false) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-    EntryCard,
-    {
-      entry: e,
-      badge,
-      selected: selected === e.key,
-      onSelect: (k) => void openEntry(k)
-    },
-    e.key
-  );
+  const detailRestricted = detail ? restrictedOf(detail) : false;
+  const detailHidden = !!detail && detailRestricted && privacyMasked && !revealed[detail.key];
+  const detailLevelText = detail && detail.wsName ? bookLevels.byName[detail.wsName] || bookLevels.byPath[normPathKey(detail.wsPath || "")] : "";
+  const previewRestrictedCount = preview ? preview.visible.filter((e) => restrictedOf(e)).length : 0;
+  const previewMasked = !!preview && previewRestrictedCount > 0 && privacyMasked && !previewRevealed;
+  const renderCard = (e, badge = false) => {
+    const restricted = restrictedOf(e);
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      EntryCard,
+      {
+        entry: e,
+        badge,
+        restricted,
+        masked: privacyMasked,
+        selected: selected === e.key,
+        onSelect: (k) => void openEntry(k)
+      },
+      e.key
+    );
+  };
   const groupHead = (id, title, count, onAdd) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-group-head", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-group-toggle", "aria-expanded": isOpen(id), onClick: () => toggle(id), children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconChevron, { open: isOpen(id) }),
@@ -632,6 +723,20 @@ function MemoryPanel() {
           "\u672C\u5730\u7D22\u5F15 \xB7 r",
           inv.revision
         ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: "gm-btn" + (privacyMasked ? " is-soft" : ""),
+            "aria-pressed": privacyMasked,
+            title: counts.restricted > 0 ? privacyMasked ? `${counts.restricted} \u6761\u9650\u5236\u7EA7\u8BB0\u5FC6\u5DF2\u906E\u853D\uFF1B\u70B9\u5F00\u76F4\u63A5\u663E\u793A` : "\u9650\u5236\u7EA7\u8BB0\u5FC6\u6B63\u5728\u76F4\u63A5\u663E\u793A\uFF1B\u70B9\u5F00\u91CD\u65B0\u906E\u853D" : "\u6587\u5B66\u9650\u5236\u7EA7\uFF08\u6210\u4EBA\u6863\uFF09\u4E66\u7C4D\u7684\u8BB0\u5FC6\u9ED8\u8BA4\u906E\u853D\uFF1B\u5F53\u524D\u6CA1\u6709\u9700\u8981\u906E\u853D\u7684\u6761\u76EE",
+            onClick: togglePrivacy,
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconShield, {}),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-btn-label", children: privacyMasked ? counts.restricted > 0 ? `\u79C1\u5BC6\u4FDD\u62A4 \xB7 ${counts.restricted} \u6761\u5DF2\u906E\u853D` : "\u79C1\u5BC6\u4FDD\u62A4 \xB7 \u5F00" : "\u79C1\u5BC6\u4FDD\u62A4 \xB7 \u5173" })
+            ]
+          }
+        ),
         /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", { type: "button", className: "gm-btn gm-refresh", "aria-label": "\u5237\u65B0\u8BB0\u5FC6\u5E93", title: "\u5237\u65B0", onClick: () => void reload(), children: [
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconRefresh, {}),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-btn-label", children: "\u5237\u65B0" })
@@ -1029,19 +1134,23 @@ function MemoryPanel() {
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconWarning, {}),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "\u4E0E\u5DF2\u6709\u8BB0\u5FC6\u9AD8\u5EA6\u76F8\u4F3C\uFF0C\u5148\u786E\u8BA4\u4E00\u4E0B" })
             ] }),
-            composer.near.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-near-row", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
-                "\u300C",
-                n.title,
-                "\u300D"
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("code", { children: [
-                "[MEM:",
-                n.name,
-                "]"
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-muted", children: n.summary })
-            ] }, n.key))
+            composer.near.map((n) => {
+              const nHidden = restrictedOf(n) && privacyMasked;
+              return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-near-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [
+                  "\u300C",
+                  nHidden ? "\u9650\u5236\u7EA7\u8BB0\u5FC6" : n.title,
+                  "\u300D"
+                ] }),
+                !nHidden && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("code", { children: [
+                  "[MEM:",
+                  n.name,
+                  "]"
+                ] }),
+                !nHidden && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-muted", children: n.summary }),
+                nHidden && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-muted", children: "\u9650\u5236\u7EA7 \xB7 \u5DF2\u906E\u853D" })
+              ] }, n.key);
+            })
           ] }),
           composer.error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-error gm-inline-error", role: "alert", children: composer.error }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-actions gm-composer-actions", children: [
@@ -1068,10 +1177,37 @@ function MemoryPanel() {
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { className: "gm-level-dot is-" + detail.level, "aria-hidden": "true" }),
               detailScope
             ] }),
-            editing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u7F16\u8F91\u8BB0\u5FC6" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: detail.title }),
-            !editing && detail.summary && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-detail-summary", children: detail.summary })
+            editing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "\u7F16\u8F91\u8BB0\u5FC6" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: detailHidden ? "\u9650\u5236\u7EA7\u8BB0\u5FC6" : detail.title }),
+            !editing && !detailHidden && detail.summary && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "gm-detail-summary", children: detail.summary })
           ] }),
-          editing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-form gm-edit-form", children: [
+          detailHidden ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-detail-mask", role: "note", "aria-label": "\u9650\u5236\u7EA7\u5185\u5BB9\u5DF2\u906E\u853D", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-detail-mask-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconShield, { size: 20 }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+                "\u8FD9\u6761\u8BB0\u5FC6\u5C5E\u4E8E\u9650\u5236\u7EA7\u4E66\u7C4D\u300C",
+                detail.wsName,
+                "\u300D\uFF08",
+                detailLevelText || "\u6210\u4EBA\u6863",
+                "\uFF09\uFF0C\u79C1\u5BC6\u4FDD\u62A4\u5F00\u7740\u65F6\u6807\u9898\u3001\u6458\u8981\u4E0E\u6B63\u6587\u90FD\u4E0D\u76F4\u63A5\u663E\u793A\u3002"
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", onClick: () => revealEntry(detail.key), children: "\u663E\u793A" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "gm-detail-meta", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: detailScope }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                ORIGIN_LABEL[detail.origin] || detail.origin,
+                " \xB7 ",
+                fmtDate(detail.created),
+                " \u5EFA"
+              ] }),
+              detail.useCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+                "\u7528\u8FC7 ",
+                detail.useCount,
+                " \u6B21",
+                detail.lastUsed ? " \xB7 \u6700\u8FD1 " + fmtDate(detail.lastUsed) : ""
+              ] })
+            ] })
+          ] }) : editing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-form gm-edit-form", children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
               "\u6807\u9898",
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { id: "gm-edit-title", defaultValue: detail.title })
@@ -1223,14 +1359,25 @@ function MemoryPanel() {
                 ] })
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", onClick: () => void runPreview(), children: "\u9884\u89C8" }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", onClick: () => {
+              setPreviewRevealed(false);
+              void runPreview();
+            }, children: "\u9884\u89C8" }),
             preview && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
               /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "gm-muted gm-preview-visible", children: [
                 preview.visible.length,
                 " \u6761\u53EF\u89C1\uFF1A",
-                preview.visible.map((e) => e.title).join("\u3001") || "\u65E0"
+                preview.visible.map((e) => restrictedOf(e) && privacyMasked && !previewRevealed ? "\u9650\u5236\u7EA7\u8BB0\u5FC6" : e.title).join("\u3001") || "\u65E0"
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { className: "gm-pre", children: preview.text || "\uFF08\u8FD9\u4E2A\u4F1A\u8BDD\u6CA1\u6709\u53EF\u89C1\u8BB0\u5FC6\uFF0C\u4E0D\u6CE8\u5165\u8BB0\u5FC6\u5757\uFF09" })
+              previewMasked ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "gm-detail-mask", role: "note", "aria-label": "\u6CE8\u5165\u5757\u5DF2\u906E\u853D", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "gm-detail-mask-mark", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IconShield, { size: 20 }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+                  "\u8FD9\u4E2A\u4F1A\u8BDD\u7684\u6CE8\u5165\u5757\u542B ",
+                  previewRestrictedCount,
+                  " \u6761\u9650\u5236\u7EA7\u8BB0\u5FC6\uFF0C\u79C1\u5BC6\u4FDD\u62A4\u5F00\u7740\u65F6\u4E0D\u76F4\u63A5\u663E\u793A\uFF1B\u4F1A\u8BDD\u91CC\u6A21\u578B\u4ECD\u6309\u4E09\u5C42\u9694\u79BB\u6B63\u5E38\u62FF\u5230\u3002"
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "gm-btn", onClick: () => setPreviewRevealed(true), children: "\u663E\u793A" })
+              ] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { className: "gm-pre", children: preview.text || "\uFF08\u8FD9\u4E2A\u4F1A\u8BDD\u6CA1\u6709\u53EF\u89C1\u8BB0\u5FC6\uFF0C\u4E0D\u6CE8\u5165\u8BB0\u5FC6\u5757\uFF09" })
             ] })
           ] })
         ] })
@@ -1389,6 +1536,9 @@ var STYLES = `
 .gm-card:hover::before,.gm-card.is-selected::before{opacity:1;transform:scaleY(1);}
 .gm-card.is-selected{background:var(--gm-accent-wash-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 20%,transparent);}
 .gm-card.is-invalid{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-danger) 24%,transparent);opacity:.82;}
+.gm-card.is-masked{border-style:dashed;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gm-accent) 16%,transparent);}
+.gm-card.is-masked .gm-card-title strong{color:color-mix(in srgb,var(--gm-ink) 66%,var(--gm-paper));letter-spacing:.02em;}
+.gm-state.is-restricted{border-color:color-mix(in srgb,var(--gm-accent) 30%,var(--gm-line));background:var(--gm-accent-wash);color:var(--gm-accent-ink);font-weight:620;}
 .gm-card.is-archived{opacity:.58;}
 .gm-card.is-archived:hover,.gm-card.is-selected{opacity:1;}
 .gm-card-main{display:flex;flex-direction:column;gap:4px;min-width:0;}
@@ -1471,6 +1621,9 @@ var STYLES = `
 .gm-detail-warn,.gm-detail-note{margin:0;padding:12px 13px;border-radius:11px;font-size:11.5px;line-height:1.6;text-wrap:pretty;}
 .gm-detail-warn{border:1px solid color-mix(in srgb,var(--gm-danger) 28%,var(--gm-line));background:var(--gm-danger-wash);color:var(--gm-danger);}
 .gm-detail-note{border:1px solid var(--gm-line);background:var(--gm-panel);color:var(--gm-secondary);}
+.gm-detail-mask{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 15px;border:1px dashed color-mix(in srgb,var(--gm-accent) 26%,var(--gm-line));border-radius:11px;background:color-mix(in srgb,var(--gm-accent-wash) 55%,transparent);}
+.gm-detail-mask p{margin:0;flex:1 1 240px;color:var(--gm-secondary);font-size:11.5px;line-height:1.6;text-wrap:pretty;}
+.gm-detail-mask-mark{display:inline-flex;color:var(--gm-accent-ink);}
 .gm-detail-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:15px;border-top:1px solid var(--gm-line);}
 .gm-detail-actions .gm-btn{min-width:0;padding:0 9px;}
 .gm-form{display:flex;flex-direction:column;gap:12px;}
